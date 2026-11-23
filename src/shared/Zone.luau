@@ -1,0 +1,72 @@
+--!strict
+-- The Zone (T-008, GDD 3.11). Pure: no Instance / `game` access. Times are absolute seconds (server clock).
+--
+-- +PointsPerTouch per ball touch (capped at MaxPoints). When full and not already active, `activate` drains
+-- the meter to 0 and makes the Zone active for `Duration` seconds (active while now < activeUntil).
+-- Touches during an active Zone still earn points toward the next activation.
+--
+-- Config is injectable for tests: `Zone.new(cfg?)` stores the table on the state.
+
+local Config = require("./Config")
+
+export type ZoneConfig = {
+	PointsPerTouch: number,
+	MaxPoints: number,
+	Duration: number,
+	PowerMultiplier: number,
+	HitboxMultiplier: number,
+	StaminaCostMultiplier: number,
+}
+
+export type State = {
+	points: number,
+	activeUntil: number?,
+	config: ZoneConfig,
+}
+
+export type Multipliers = {
+	power: number,
+	hitbox: number,
+	staminaCost: number,
+}
+
+local INACTIVE: Multipliers = table.freeze({ power = 1, hitbox = 1, staminaCost = 1 })
+
+local Zone = {}
+
+function Zone.new(cfg: ZoneConfig?): State
+	return { points = 0, activeUntil = nil, config = cfg or (Config.Zone :: any) }
+end
+
+function Zone.addTouch(z: State)
+	z.points = math.min(z.config.MaxPoints, z.points + z.config.PointsPerTouch)
+end
+
+function Zone.isActive(z: State, now: number): boolean
+	local untilTime = z.activeUntil
+	return untilTime ~= nil and now < untilTime
+end
+
+function Zone.canActivate(z: State, now: number): boolean
+	return z.points >= z.config.MaxPoints and not Zone.isActive(z, now)
+end
+
+-- Returns false (no change) if the Zone can't be activated.
+function Zone.activate(z: State, now: number): boolean
+	if not Zone.canActivate(z, now) then
+		return false
+	end
+	z.points = 0
+	z.activeUntil = now + z.config.Duration
+	return true
+end
+
+function Zone.multipliers(z: State, now: number): Multipliers
+	if not Zone.isActive(z, now) then
+		return INACTIVE
+	end
+	local c = z.config
+	return { power = c.PowerMultiplier, hitbox = c.HitboxMultiplier, staminaCost = c.StaminaCostMultiplier }
+end
+
+return Zone
