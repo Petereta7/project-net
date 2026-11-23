@@ -217,8 +217,8 @@
     - else clean crossing.
     Extend `BallSim.Plan` with `faultTime?`, `faultPos?`, `faultReason: ("Antenna")?`. `Landed` reasons: `"In" | "Out" | "Antenna"`.
   - Also do **R-001** in this task.
-- **Required tests** (g = 80, radius 0.75): launch p0=(−20,10,0) v0=(30,25,0) → lands where y = 0.75: t = (25+√(625+4·40·9.25))/80 ≈ 0.8952 s,
-  x ≈ 6.856 → IN side B. Launch p0=(−20,10,14.5) v0=(30,25,0) → crossing at |z|=14.5 > 15−0.75 → Antenna fault at t≈0.6667.
+- **Required tests** (g = 80, radius 0.75): launch p0=(−20,10,0) v0=(30,25,0) → lands where y = 0.75: t = (25+√(625+4·40·9.25))/80 ≈ 0.8860 s,
+  x ≈ 6.580 → IN side B. Launch p0=(−20,10,14.5) v0=(30,25,0) → crossing at |z|=14.5 > 15−0.75 → Antenna fault at t≈0.6667.
   Launch p0=(−20,10,13) v0=(30,25,0) → clean crossing, lands IN.
 - **Acceptance:** [ ] tests pass [ ] playtest: antenna launch logs `Antenna` fault; normal launch lands IN with no pop-up (screen_capture right after landing)
 
