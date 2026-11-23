@@ -221,7 +221,7 @@
 - What changed: new `Config.Ball.TapeDamping = 0.55` (TUNE, T-014). `BallSim.plan` adds the tape case after the antenna and net checks (new `Plan.tapeTime/tapePos`). New `BallSim.tapeDeflect(traj, t, damping?)`: curves are dropped and p0.X is snapped to 0. BallService logs `[NET] Ball tape …` and re-plans; BallRenderer predicts the tape locally, the same way it predicts a net bounce.
 - Note: "horizontal velocity × TapeDamping" is applied to both vx and vz.
 
-### T-015 — DONE @ 56a0a7d
+### T-015 — DONE @ d9d0517
 - Checks: `stylua --check` ✓ | `selene src` 0/0/0 ✓ | `lune run tests/run` 9 spec files, **86 passed, 0 failed** ✓ (new TouchMath.spec: 9 specs) | `rojo build` ✓ | `tools/analyze.sh` (luau-lsp) clean ✓ | CI: see push | Studio playtest ✓ (details below)
 - Required tests (TouchMath.spec, g 80, contact (0,3,0), yaw +X, charge 1):
   - pitch 0, error 0 → apex y **15**, lands at **(26, 0.75, 0)** ✓
