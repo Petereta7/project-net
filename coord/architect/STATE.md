@@ -1,7 +1,7 @@
 # Architect state (memory between scheduled runs)
 
 - **Last reviewed commit:** 5c7dc83
-- **Current milestone:** M1 (M0 done: T-001/2/3/7 accepted)
+- **Current milestone:** M2 built — HUMAN FEEL-TEST PHASE (no OPEN tasks on purpose; wait for HUMAN.md feel notes / animation prompts before queueing more)
 - **Next task ID:** T-031
 - **Next review ID:** R-011
 - **Next answer ID:** A-027
@@ -9,6 +9,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 2026-11-23 ~15:15 local: R-010 closed — ALL CORE MECHANICS BUILT (jump, receive, set, spike/feint, block/wipe, dive, ball feel, HUD). Queue intentionally empty: the Coder idles until the human's feel notes arrive. Turn each note into a precise tuning task.
 - Run 23:09 UTC (ran right after a concurrent run that reviewed up to 7d28e12 — nothing new to review). Queue was empty → wrote T-028 aim camera (CameraController was still a placeholder; default camera swings while RMB held; Shift=sprint also toggled Roblox shift lock), T-029 touch readout (early/late ms, reject reasons — for the feel-test phase), T-030 ball shadow. Asked human to confirm SPIKED camera (HUMAN.md). R-010 then landed (5c7dc83) → verified and CLOSED. No open reviews; OPEN tasks T-028..T-030.
 - T-027 accepted, R-009 closed. ONLY R-010 left for core mechanics. Then: human feel-test phase (HUMAN.md asks), animation prompts from human.
 - T-025 HUD accepted; T-026 cancelled (dup from concurrent run — ALWAYS grep TASKS.md for an existing task before writing one). R-002, R-008 closed. Left for core: R-010, T-027 HUD extras. Then human feel-test phase.

@@ -17,7 +17,7 @@ diving, setting, spiking** — matching SPIKED's feel. Plan accordingly:
 |---|---|---|
 | M0 | Toolchain & skeleton | Rojo syncs into Studio; CI green; bootstrap prints "Server ready"/"Client ready"; empty Service/Controller pattern in place |
 | M1 | Court + ball | Court (in/out lines, net, antennas) built from code; Trajectory module unit-tested; server can launch a ball and every client renders it smoothly; landing + in/out detection |
-| M2 | Player toolkit | Sprint, stamina, charged jump, bump stance + receive, set F/R, spike, block, dive; touch validation with lag compensation; HUD charge/stamina bars |
+| M2 ✅ (built 2026-11-23, feel-tuning pending) | Player toolkit | Sprint, stamina, charged jump, bump stance + receive, set F/R, spike, block, dive; touch validation with lag compensation; HUD charge/stamina bars |
 | M3 | Match flow & rules | Teams, serve (floater + jump), 3-touch rule, double touch, scoring, rotation, set/match end, spectators, late join resync |
 | M4 | Advanced techs | Wipe, feint, vault, The Zone |
 | M5 | Techniques | Two slots, cooldowns, all GDD 3.12 techniques, spin/roll system with odds |
