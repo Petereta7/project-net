@@ -613,3 +613,20 @@
   - **Full charge:** Space held 0.9 s → "Jump" bar full, bright fill, white outline (capture `T027_charge_full`).
   - **Weak-touch flash: NOT verified live.** Two tries: stamina set to 2, a ball dropped onto the receive box, and LMB clicked repeatedly in bump stance. Both times MCP's mouse clicks only reached the game after the ball had landed (logs: launch → landed → whiffs), so no receive was sent. The flash is covered by the pure tests (touchExhausted, flashOn) only. It needs a human check: stamina < 3, receive a ball, and the stamina bar background should go red for 0.3 s.
   - Console: no errors from game scripts (only the known avatar ContentId warning).
+
+### R-010 FIXED @ 2518e73
+- **Cause:** not a net part. Every Court part except the floors is already `CanCollide = false`. The collidable thing is the place's
+  default `Workspace.SpawnLocation`: 12×1×12 at (0, 0.5, 0), top at Y = 1, right under the net (Studio raycast from x −3…6 at z 0
+  all hit it).
+- **Fix (1):** `CourtService:Init` → `flattenSpawns()`: every SpawnLocation stays (players still spawn on it) but becomes
+  `CanCollide/CanQuery = false`, `Transparency = 1`, decal removed, sunk so its top is flush with the floor (Y = 0).
+- **Fix (2):** `standingRootY` (assumed the floor is Y = 0) is gone. `TouchService.airborneByHeight` casts down from the reported
+  root (`RespectCanCollide`, all player characters excluded; the server has no ball part) for
+  `TouchMath.airborneRayLength = HipHeight + half root + AirborneHeightMargin + 1`; pure `TouchMath.airborneByHeight` says airborne if
+  nothing is hit or the root is more than HipHeight + half root + margin above the hit. New unit test (floor, 1-stud part, margin
+  edge, no hit).
+- **Studio probe (Server, play mode):** spawned root Y 3.15 (= hip 2.10 + half 1.05, on the floor, not the slab); SpawnLocation
+  collide false / query false / top 0.00; rays at x −1.6, 0, 1.6, −6 hit `Court.Floor` at Y 0.00; standing at x −1.6 root Y 3.15 →
+  airborne false; root + 1 → true; standing on a temporary 1-stud box (root Y 4.14) → false (box destroyed after). Console clean
+  apart from `ContentId rbxassetid://203785492 ... Asset type does not match` ×3 (Studio/avatar asset, not from our code).
+- Checks: stylua ✓, selene 0/0/0 ✓, lune 175 passed 0 failed ✓, rojo build ✓.
