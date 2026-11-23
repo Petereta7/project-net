@@ -6,6 +6,8 @@
 -- clock against the planned times, plus an out-of-bounds check on the current position.
 --
 --   net hit   -> new trajectory from the hit point (BallSim.netBounce), broadcast
+--   tape      -> (centre within one radius above the net top, T-014) "[NET] Ball tape ...", new trajectory
+--                continuing over the net, slowed (BallSim.tapeDeflect), broadcast
 --   antenna   -> (crossing outside the crossing space, T-010) rally ends at the crossing time:
 --                "[NET] Ball fault Antenna ...", Landed:Fire(pos, false, side, "Antenna") where side is the side
 --                the ball came from; the ball stops at the crossing point and drops (BallSim.dropAt), broadcast
@@ -176,6 +178,22 @@ local function step()
 			)
 		)
 		setState(BallSim.netBounce(state.traj, netTime), state.kind, state.toucher, state.touchTime)
+		return
+	end
+
+	local tapeTime = plan.tapeTime
+	if tapeTime and now >= tapeTime then
+		local tapePos = plan.tapePos :: Vector3
+		print(
+			string.format(
+				"[NET] Ball tape at (%.2f, %.2f, %.2f), %.3f s after touch",
+				tapePos.X,
+				tapePos.Y,
+				tapePos.Z,
+				tapeTime - state.touchTime
+			)
+		)
+		setState(BallSim.tapeDeflect(state.traj, tapeTime), state.kind, state.toucher, state.touchTime)
 		return
 	end
 

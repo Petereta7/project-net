@@ -3,8 +3,8 @@
 --
 -- One local, anchored, non-colliding part. Each RenderStepped it is placed at
 -- Trajectory.positionAt(traj, workspace:GetServerTimeNow()), clamped to the predicted landing point so a
--- landed ball rests on the floor (the plan's landing point is the ball centre, one radius up). Net bounces and
--- antenna-fault drops are predicted locally (see render).
+-- landed ball rests on the floor (the plan's landing point is the ball centre, one radius up). Net bounces, tape
+-- deflections and antenna-fault drops are predicted locally (see render).
 -- Hidden (parented to nil) while there is no trajectory.
 -- With Config.Ball.ShowLandingMarker, a flat disc marks the predicted landing point while the ball is in flight.
 
@@ -74,6 +74,12 @@ local function render()
 	local netTime = p.netTime
 	if netTime and now >= netTime then
 		t = BallSim.netBounce(t, netTime)
+		p = BallSim.plan(t)
+		traj, plan = t, p
+	end
+	local tapeTime = p.tapeTime
+	if tapeTime and now >= tapeTime then
+		t = BallSim.tapeDeflect(t, tapeTime)
 		p = BallSim.plan(t)
 		traj, plan = t, p
 	end

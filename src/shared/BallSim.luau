@@ -7,6 +7,7 @@
 --   * the net plane (X = 0), first crossing before landing:
 --       - |z| > Court.halfWidth() - radius (touches an antenna or passes outside it) -> antenna fault
 --       - else y < net top -> net hit (bounce)
+--       - else y < net top + radius -> tape (T-014): the ball grazes the tape and continues over, slowed
 --       - else clean crossing
 -- BallService calls `plan` once per trajectory and then only compares times on Heartbeat.
 
@@ -23,6 +24,8 @@ export type Plan = {
 	landPos: Vector3, -- ball centre at landing (Y = Court.FLOOR_Y + radius)
 	netTime: number?, -- set if the ball hits the net before landing
 	netPos: Vector3?,
+	tapeTime: number?, -- set if the ball grazes the net tape before landing (T-014)
+	tapePos: Vector3?,
 	faultTime: number?, -- set if the ball commits a fault (rally ends here) before landing
 	faultPos: Vector3?,
 	faultReason: FaultReason?,
@@ -64,6 +67,9 @@ function BallSim.plan(traj: Trajectory): Plan
 		elseif pos.Y < Court.netTopY() then
 			plan.netTime = crossTime
 			plan.netPos = pos
+		elseif pos.Y < Court.netTopY() + BallSim.radius() then
+			plan.tapeTime = crossTime
+			plan.tapePos = pos
 		end
 	end
 	return plan
@@ -79,6 +85,23 @@ function BallSim.netBounce(traj: Trajectory, t: number, damping: number?): Traje
 	return Trajectory.new(
 		Vector3.new(0, pos.Y, pos.Z),
 		Vector3.new(-vel.X * k, vel.Y, vel.Z),
+		t,
+		nil,
+		traj.gravity
+	)
+end
+
+-- New trajectory after grazing the net tape (T-014): the ball continues over the net (same X direction) with
+-- horizontal velocity x `damping` (default Config.Ball.TapeDamping) and vertical velocity max(vy, 0) x damping,
+-- so it pops up slightly or dies over the net. Curves are dropped; p0.X is snapped to exactly 0 so the new
+-- path never re-reports the net plane.
+function BallSim.tapeDeflect(traj: Trajectory, t: number, damping: number?): Trajectory
+	local k = damping or Config.Ball.TapeDamping
+	local pos = Trajectory.positionAt(traj, t)
+	local vel = Trajectory.velocityAt(traj, t)
+	return Trajectory.new(
+		Vector3.new(0, pos.Y, pos.Z),
+		Vector3.new(vel.X * k, math.max(vel.Y, 0) * k, vel.Z * k),
 		t,
 		nil,
 		traj.gravity
