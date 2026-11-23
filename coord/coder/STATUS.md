@@ -183,3 +183,25 @@
   - Dive: `Spend` already refuses when stamina is short; no dive code exists yet. Sprint at 0 is unchanged.
 - Notes for Architect:
   - `GetPowerMultiplier` still gives exhausted power only at exactly 0 stamina. Touch tasks should multiply the power by `SpendForTouch`'s return value and by the Zone power, not use `GetPowerMultiplier` together with it, or a short-paid touch would be reduced twice. Proposal: touch tasks use `SpendForTouch(...) * GetZoneMultipliers().power`.
+
+### T-013 — DONE @ ebfd7c9
+- Checks: stylua ✓ | selene ✓ (0/0/0) | tests 72/72 ✓ (new PracticeMath.spec: 10 specs, including the required `solveLaunch((24,9,0),(−6,0.75,3),1.2,80)` → target at t0+1.2 within 1e-4) | rojo build ✓ | luau-lsp analyze ✓ | CI: see push | Studio playtest ✓
+- Playtest (MCP, Server + Client; player navigated to (−15, 3, 2), keys pressed with `user_keyboard_input`):
+  - **6 Receive** → `Practice launch Receive … p0=(24.00, 9.00, 7.60) target=(−12.76, 0.75, 0.24) T=1.20 s` → `Ball landed IN side A at (−12.76, 0.75, 0.24), 1.200 s after touch`. Three launches landed 2.9 / 3.6 / 3.6 studs from the player (≤ 4 ✓). screen_capture `T013_Receive` shows the ball landing next to the player and the mode label.
+  - **7 Set** (player x −14.17) → lands at (−12.17, 0.75, 2.13), which is 2 studs net-side ✓, after 1.600 s (apex ≈ 30.6). Capture `T013_Set`.
+  - **8 Spike** → `p0=(−8, 4, 2.13) v0=(9.67, 41.38, 0) target=(−3.00, 14.70, 2.13) T=0.52 s`. The apex is at 14.7 = 7.5 + 7·0.6 + 3 ✓. If nobody touches it, the ball drifts over the net and lands on side B at x 2.71. Capture `T013_Spike2` (side view) shows the ball high above the net on side A.
+  - **9 Block** (player at (−2, 3, −6)) → `p0=(2, 11, −5.29) v0=(−34.92, −24.33, 0)`. A client probe saw the ball at (−1.47, **8.19**, −5.29) 0.08 s after the trajectory arrived, so it passes over the net through the blocker's lane. It lands at (−8, 0.75) after 0.286 s. Capture `T013_Block`.
+  - **Interval:** a client probe on `BallTrajectory` measured the next launch 4.03 s after the previous landing (Heartbeat granularity) ✓. Mode change → first ball ≈ 1 s (`StartDelay`).
+  - **0 Off** → `Practice mode Off`; no launches in the next 6 s ✓. Malformed `PracticeCommand` payloads (5, "Receive", {}, {mode=1}, {mode="Serve"}, {mode=NaN}, {mode=1000-char string}) were all ignored, with no errors and no mode change ✓.
+  - The console's only non-NET lines are 3× `ContentId rbxassetid://203785492 … Asset type does not match`. They're already there at startup, before any practice code runs, and come from the place/avatar, not from src.
+- What changed:
+  - `BallSim.solveLaunch(p0, target, flightTime, g?) → v0` = (target − p0)/T + (0, gT/2, 0).
+  - New pure `shared/PracticeMath` (+ spec): `Modes`, `isMode`, `spikeApexY()`, `launch(mode, playerPos, rand, g?) → { p0, v0, target, flightTime }`. Every mode is swept over side A (x −29…−0.5, z −15…15, three rand values: >1000 cases). None hits the net or an antenna.
+  - `Config.Practice` (all TUNE values cite T-013). Positions are stored as distances from the net, because Config.spec requires non-negative numbers.
+  - `PracticeService` (server): validates `PracticeCommand { mode }`. It targets the player who last chose a mode. The first ball comes `StartDelay` after the choice, then each next one `Interval` after `BallService.Landed`. Launches use `SetTrajectory(traj, "Serve")` and are logged. It adds a visual-only machine Part on side B (it slides to the launch Z) and the Studio bridge `NetDebug.PracticeDebug(userId, mode)`. A player leaving turns the machine Off.
+  - `PracticeController` (client): keys 6/7/8/9/0 (`Actions.PracticeReceive…PracticeOff`, commented as dev bindings) fire the remote. A TextLabel shows `Practice: <mode>` plus a key hint. New remote `PracticeCommand` (`Types.PracticeCommandPayload`).
+- Notes for Architect (decisions to confirm):
+  - **Spike-mode set comes from side A**, from a setter spot at (−8, 4, lane), not from the machine on side B. A ball from x=24 that peaks at x=−3 and 14.7 high would need about 72 studs/s horizontal, which doesn't look like a set. From the setter spot it rises for 0.52 s at ~9.7 studs/s horizontal.
+  - **Targets are pushed away from the net** so balls always clear it: Receive |x| ≥ 6, Set ≥ 2, Block ≥ 8. A Block ball from (2, 11) can't land closer and still clear the tape. Every target and lane Z is clamped to the crossing space (±14.25), so no practice ball is an antenna fault.
+  - Default mode is **Off**, so DebugLaunch probes and other tests aren't disturbed until a key is pressed.
+  - `PracticeCommand` isn't rate-limited. Spamming it only keeps resetting the next launch time.
