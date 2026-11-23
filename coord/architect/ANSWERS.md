@@ -121,3 +121,8 @@ Human feel call — asked the human how big SPIKED's spike hitbox is. Until they
 - `BindToRenderStep` ordering fix: approved (good catch).
 - Thin slab ≈ no late window: human feel call — asked the human; keep as is until they answer.
 - Set contact up to 1 stud above the box top: investigate with R-008 as proposed.
+
+### A-023 (re T-020 notes)
+1. Spin invisible on a plain sphere: fine; a volleyball texture/mesh comes with the presentation work.
+2. Rolls far: plausible on a smooth floor, but real indoor volleyballs die quickly — human feel call (values in Config). Leave as is.
+3. Dead ball without drag: approved.

@@ -479,7 +479,7 @@
 ---
 
 ### T-020 — Cosmetic dead-ball bounce & roll (client only)
-- **Status:** OPEN
+- **Status:** ACCEPTED (reviewed @ 7c8f3ff — fixed-substep sim, bounce peaks 6.3→2.4→1.3→0.9, no remote traffic)
 - **Milestone:** M1 (Tier 1 — ball feel)
 - **Depends on:** T-016
 - **Spec:** The rally is decided at first floor contact (server unchanged). After that, each client animates a lively dead ball
