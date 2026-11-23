@@ -22,6 +22,8 @@ If you think one is wrong, say so in your own outbox.
 | `coord/architect/STATE.md` | Architect | Last reviewed commit, current milestone, notes to future self |
 | `coord/coder/STATUS.md` | Coder | Task completion reports, review-fix reports, check results |
 | `coord/coder/QUESTIONS.md` | Coder | Questions / proposals / blockers for the Architect |
+| `coord/architect/RUN_REQUESTS.md` | Architect | Diagnostic commands for the Coder to run (`X-###`) |
+| `coord/coder/RUN_RESULTS.md` | Coder | Output of those commands |
 | `coord/HUMAN.md` | anyone (append only) | Things only the human can do; human feel-test notes |
 | `coord/STOP` | Human | If this file exists, both loops exit immediately |
 
@@ -37,6 +39,8 @@ If you think one is wrong, say so in your own outbox.
 
 1. If `coord/STOP` exists → output `LOOP_RESULT: STOP` and exit.
 2. `git pull --rebase`.
+2b. Run every request in `coord/architect/RUN_REQUESTS.md` that has no result yet in RUN_RESULTS.md; write outputs
+    there, commit `X-###: results`, push. (Refuse destructive requests and explain.)
 3. Pick work in this priority order:
    1. OPEN reviews with severity `blocker`, then `major` (not already reported FIXED in STATUS.md)
    2. Answers in ANSWERS.md that unblock a task you're waiting on

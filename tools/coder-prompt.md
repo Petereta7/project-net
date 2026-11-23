@@ -3,7 +3,8 @@ coord/PROTOCOL.md ("Coder iteration"), following CLAUDE.md.
 
 Steps, in short:
 1. If coord/STOP exists: reply `LOOP_RESULT: STOP` and do nothing else.
-2. git pull --rebase.
+2. git pull --rebase. Then run any request in coord/architect/RUN_REQUESTS.md that has no result yet in
+   coord/coder/RUN_RESULTS.md, write the output there, commit and push (see PROTOCOL.md step 2b).
 3. Read coord/architect/REVIEWS.md, coord/architect/ANSWERS.md, coord/architect/TASKS.md and coord/coder/STATUS.md.
    Pick the highest-priority unit of work per PROTOCOL.md.
 4. Implement it. Run all checks from CLAUDE.md. If the task has a Playtest section and Roblox Studio MCP tools are

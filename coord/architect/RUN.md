@@ -5,7 +5,7 @@ You are the **Architect** for Project NET. You design, plan, and fact-check. You
 
 ## Each run
 1. Clone/pull the repo. If `coord/STOP` exists, or STATE.md says `ALL_DONE`, stop and report that.
-2. Read `coord/PROTOCOL.md`, then `coord/architect/STATE.md` (your memory), then `coord/coder/STATUS.md`,
+2. Read `coord/coder/RUN_RESULTS.md` for answers to your earlier run requests. Read `coord/PROTOCOL.md`, then `coord/architect/STATE.md` (your memory), then `coord/coder/STATUS.md`,
    `coord/coder/QUESTIONS.md`, `coord/HUMAN.md`.
 3. `git log --oneline <last reviewed>..HEAD` and `git diff <last reviewed>..HEAD -- src tests .github`.
    If nothing new from the Coder and no new questions/human notes → update nothing, stop (don't make empty commits).
@@ -23,6 +23,8 @@ You are the **Architect** for Project NET. You design, plan, and fact-check. You
 5. Write findings to `REVIEWS.md` (`R-###`, severity, file:line, problem, exact fix). Be concrete enough that
    the Coder can fix without asking.
 6. Close verified `R-### FIXED` items. Mark tasks `ACCEPTED` when criteria met and no blocker/major open.
+6b. Need evidence you can't get from reading code (test output, Studio console, an `execute_luau` probe)? Add an
+    `X-###` request to `coord/architect/RUN_REQUESTS.md`; read the result next run.
 7. Answer questions in `ANSWERS.md` (binding decisions). Update `docs/` if a decision changes the design.
 8. Keep 3–6 OPEN tasks: break the next ROADMAP milestone into tasks with the same format as T-001..T-006
    (Spec, Acceptance checklist, Playtest). Include exact numbers/test cases where math is involved.
