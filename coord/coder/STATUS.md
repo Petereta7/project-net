@@ -589,3 +589,9 @@
 - **Test (TouchMath.spec):** frames at 10.00/10.05 with the path swapped in at 10.03 and fraction 0.2 give an entry time of 10.01, which is clamped to 10.03. 10.04 stays unchanged, and nil start leaves the time unchanged. `touchWindowReason` gives `stale` for the unclamped time and nil for the clamped one.
 - Checks: stylua ✓ | selene 0/0/0 ✓ | lune 15 spec files, **171 passed, 0 failed** ✓ | rojo build ✓. No playtest (none specified; the swap race can't be timed through MCP).
 - T-026 is still held on Q-004.
+
+### R-009 FIXED @ 54ed8c3
+- **What:** new local `airborne(owner, humanoid)` in `HitboxVisualizer`: the local player uses `FloorMaterial == Air` (same rule as ActionController); other players use `humanoid:GetState()` ∈ {`Jumping`, `Freefall`} (Humanoid state replicates). Both the Spike "possible" check and the other-player Block check (`TouchMath.blockActive(..., airborne, ...)`, which also read FloorMaterial) now use it. Header comments updated.
+- Checks: stylua ✓ | selene 0/0/0 ✓ | lune 15 spec files, **171 passed, 0 failed** ✓ | rojo build ✓.
+- Playtest: skipped. It needs a 2-player Studio test (Test → Clients), which MCP can't drive. The fix uses the state path you suggested, so it doesn't depend on whether remote FloorMaterial updates.
+- T-026 is still held on Q-004.
