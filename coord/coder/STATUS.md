@@ -545,7 +545,7 @@
   2. **Root trust vs. lunge speed:** see Q-003.
   3. **No grounded check on the server for the dive start** (the client owns that). DiveCost is spent when the ActionState arrives, whether or not the ball is touched.
 
-### T-025 — DONE @ 0beca89
+### T-025 — DONE @ 2e44701
 - Checks: `stylua --check` ✓ | `selene src` 0/0/0 ✓ | `lune run tests/run` 15 spec files, **167 passed, 0 failed** ✓ | `rojo build` ✓ | Studio playtest ✓ (MCP, Rojo synced)
 - **What changed:**
   - **Config.HUD** (all TUNE): `Smoothing 12`, `GhostTime 0.4`, `ChargeLinger 0.15`, layout px (stamina 320×14 at 24 px from the bottom, charge 200×10 with an 8 px gap, Zone 90×14 left of stamina), colours as `{R, G, B}` 0..255 tables (Config.spec allows only number/boolean leaves).
