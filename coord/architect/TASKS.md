@@ -342,19 +342,23 @@
   - `Trajectory.new(p0, v0, t0, curves?, gravity?, drag?)` stores `drag` (k ≥ 0). If `k < 1e-6` use the existing parabola code
     path unchanged. Otherwise `positionAt`/`velocityAt` use the GDD 3.1b closed form. `planeCrossTime` (no curves): closed form
     `dt = −ln(1 − k·(value − p)/v)/k`, nil if the log argument ≤ 0 or dt ≤ 0. `timeAtHeight`/`landing`/`apexTime` with drag:
-    apex is closed form (`vy = 0` → `dt = ln(1 + k·v0y/g)/k`); the descending height root uses bisection between apex and a
-    bracket found by doubling (tolerance 1e-5 s). Curves + drag: curves are added on top as today.
+    apex is closed form (`vy = 0` → `dt = ln(1 + k·v0y/g)/k`, **only when v0y > 0** — else apex dt = 0, since the log goes negative for downward hits); the descending
+    height root uses bisection between `lo = max(0, apexDt)` and a bracket found by doubling (tolerance 1e-5 s). If p0.Y < y and v0y ≤ 0 → nil. Curves + drag: curves are added on top as today, but the `planeCrossTime` scan window must be drag-aware: the linear part stalls at
+    `p + v/k`, so use `dt = −ln(1 − k·d/|v|)/k` for the window (d = |value − p| + reach) and `DEFAULT_HORIZON` when `k·d ≥ |v|`.
   - `BallSim.solveLaunch(p0, target, T, g?, k?)` with drag: `e = (1 − e^(−kT))/k`, `v0x = Δx/e`, `v0z = Δz/e`,
     `v0y = vty + (Δy − vty·T)/e` with `vty = −g/k`.
-  - `Config.BallFeel = { Default = {GravityScale=1, Drag=0}, Serve = {GravityScale=1, Drag=0.1}, Receive = {GravityScale=1, Drag=0.15},
-    Set = {GravityScale=0.85, Drag=0.1}, Spike = {GravityScale=1.4, Drag=0.35}, Feint = {GravityScale=1, Drag=0.1},
-    Block = {GravityScale=1.2, Drag=0.2}, Dive = {GravityScale=1, Drag=0.15} }` (all TUNE). `BallService:SetTrajectory` /
+  - `Config.BallFeel = { Default = {GravityScale=1.00, Drag=0}, Serve = {GravityScale=1.05, Drag=0.20}, Receive = {GravityScale=0.95, Drag=0.22},
+    Set = {GravityScale=0.82, Drag=0.12}, Spike = {GravityScale=1.45, Drag=0.65}, Feint = {GravityScale=1.15, Drag=0.30},
+    Block = {GravityScale=1.35, Drag=0.35}, Dive = {GravityScale=0.90, Drag=0.20} }` (all TUNE; revised 2026-11-22 from a
+    second-opinion review, spike numbers checked: 140 studs/s from y=13 near the net needs ≈ −15° pitch to land in).
+  - Also set `Receive.MaxAngularErrorDegrees = 22` (was 35: a 0-charge dig at 26 studs strayed ≈15 studs sideways — out of the court). `BallService:SetTrajectory` /
     the touch builders create trajectories with `Config.Ball.Gravity × GravityScale` and `Drag` for the kind.
   - `BallSim.netBounce`, `tapeDeflect` and `dropAt` must carry the incoming trajectory's gravity **and** drag (A-011).
   - `BallTrajectoryPayload` gains `gravity: number, drag: number` (A-003 anticipated this); the client rebuilds with them.
   - Re-express `TouchMath.receiveVelocity` and `PracticeMath` launches via `solveLaunch` with the kind's g/k (receive: target at
     the GDD distance, flight time chosen so the apex is ≈ ArcHeight above contact — solve T numerically or keep T as a Config value
-    `Receive.FlightTime` `TUNE 1.15`, your choice; report it).
+    `Receive.FlightTime` `TUNE 1.15`, your choice; report it). **Keep ArcHeight as the driver** (T-015's apex-based receive): it gives T ≈ 1.14 s without drag and
+    ≈ 1.18 s with Receive feel (g 76, k 0.22) — verified numerically.
 - **Required tests:** drag k=0.35, g=80, p0=(0,10,0), v0=(40,10,0): `positionAt(0.5)` ≈ (18.3478, 5.1456, 0) (1e-3, verified by
   numeric integration). `solveLaunch((24,9,0),(−6,0.75,3),1.2,80,0.2)` → `positionAt(t0+1.2)` = target (1e-4). k = 1e-9 behaves
   exactly like k = 0. Landing/planeCross with drag agree with a brute-force 1 ms sampling within 1e-3 s.

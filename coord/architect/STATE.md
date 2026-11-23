@@ -9,6 +9,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- Second-opinion AI review folded into T-016: new BallFeel numbers, MaxAngularErrorDegrees 22, downward-hit apex trap, drag-aware planeCross window. Its claim that receive T≈1.65–1.75 s was WRONG (≈1.14–1.18 s, verified).
 - T-015 accepted (first touch!). R-003 major (rewound contact + landing grace), T-021 receive buffer + swept hitbox. Block = T-022, Dive = T-023 when written. Human is consulting another AI for ball-feel numbers; sent them a brief (ball-physics-brief.md).
 - Added T-020 cosmetic bounce/roll. Block = T-021, Dive = T-022 when written. Dive pop: high to mid-court (GDD 3.8 note). Don't trust client-sent ball positions (server rewinds its own trajectory).
 - A-012: MCP mouse input may fail when Studio unfocused (human tabbed out during T-015). Coder should use FireServer probes + Studio-only client input bridge.
