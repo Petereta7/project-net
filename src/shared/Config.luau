@@ -76,24 +76,32 @@ local Config = {
 		ShortDistance = 8, -- GDD 3.4 / T-015, studs, pass distance with the camera pitched fully up or down
 		LongDistance = 26, -- GDD 3.4 / T-015, studs, pass distance with a level camera
 		ArcHeight = 12, -- GDD 3.4 / T-015, studs, apex above the contact point (high, soft arc)
-		-- T-021 receive hitbox: oriented box (thick slab at the body centre, tilted forward), see TouchMath.receiveBox.
-		BoxForward = 1, -- T-021 TUNE, studs, box centre = root part + horizontal facing x this ...
-		BoxUp = 0, -- T-021 TUNE, studs, ... + up x this
-		BoxSize = { -- T-021 TUNE, studs, before the Zone hitbox multiplier
-			Width = 7, -- sideways (box local X)
-			Thickness = 3, -- perpendicular to the length axis (box local Y)
-			Length = 7, -- along the tilted forward axis (box local Z)
+		-- T-021 / R-006 receive hitbox: thin oriented slab centred on the body, front edge low, back edge high, barely
+		-- larger than the character (~4 studs across the arms). See TouchMath.receiveBox.
+		BoxForward = 0, -- R-006 TUNE, studs, box centre = root part + horizontal facing x this ...
+		BoxUp = 0, -- R-006 TUNE, studs, ... + up x this
+		BoxSize = { -- R-006 TUNE, studs, before the Zone hitbox multiplier
+			Width = 4.6, -- sideways (box local X)
+			Thickness = 0.8, -- perpendicular to the length axis (box local Y)
+			Length = 3, -- along the tilted forward axis (box local Z)
 		},
-		BoxTiltFromFlat = 30, -- T-021 TUNE, degrees the length axis is tilted above horizontal
-		BoxTiltFrontUp = true, -- T-021, true = front edge higher; flip to false to tilt the other way
+		BoxTiltFromFlat = 30, -- T-021 TUNE, degrees the length axis is tilted from horizontal
+		BoxTiltFrontUp = false, -- R-006, false = front edge lower than the back edge (human feel test)
 		BufferTime = 0.2, -- T-021 TUNE, s: LMB released before the ball is in the box arms the receive this long
 		PoseDuration = 0.3, -- T-015, seconds the placeholder bump pose (arms forward) is shown on the client
 	},
 
 	Set = {
-		HitboxRadius = 5, -- GDD 3.5, sphere above head
+		-- R-007 set hitbox: yaw-only box covering the character from the waist (root part height) to just above the
+		-- head. See TouchMath.setBox.
+		BoxForward = 0, -- R-007 TUNE, studs, box centre = root part + horizontal facing x this ...
+		BoxUp = 1.6, -- R-007 TUNE, studs, ... + up x this (half the height: the bottom sits at the waist)
+		BoxSize = { -- R-007 TUNE, studs, before the Zone hitbox multiplier
+			Width = 4.6, -- sideways (box local X)
+			Height = 3.2, -- vertical (box local Y)
+			Depth = 3, -- along the facing (box local Z)
+		},
 		BufferTime = 0.1, -- T-021 TUNE, s: F / R pressed before the ball is in the set hitbox stays armed this long
-		HitboxUp = 3, -- T-018 TUNE, studs, hitbox centre = root part + up x this (above the head)
 		TravelTime = 1.1, -- GDD 3.5, seconds
 		ShortDistance = 6, -- T-018 TUNE, studs, set distance with the camera pitched fully up or down
 		LongDistance = 18, -- T-018 TUNE, studs, set distance with a level camera

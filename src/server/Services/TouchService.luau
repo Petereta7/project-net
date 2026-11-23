@@ -29,8 +29,9 @@
 -- BallService:SetTrajectory(traj, "Receive", userId), and a "[NET] Receive by <name> charge ..." log line.
 --
 -- Set (T-018, GDD 3.5), on the ground or in the air, no stance: the same no_ball / stale / no_character checks, then
---   out_of_range   ball at t is farther than Set.HitboxRadius x Zone hitbox mult + Config.Net.HitTolerance from the
---                  set hitbox centre (rewound root + up x Set.HitboxUp; TouchMath.inSetHitbox)
+--   out_of_range   R-007: the ball centre's path over [t - Config.Net.HitSweepTime, t] (not before t0) misses the set
+--                  box of the rewound root CFrame (TouchMath.setSweepHit: waist-up box x Zone hitbox mult, half-
+--                  extents + Config.Net.HitTolerance)
 -- On success: power = SpendForTouch(SetCost) x Zone power, AddTouch, TouchMath.buildSet (no random error), log
 -- "[NET] Set by <name> ...", BallService:SetTrajectory(traj, "Set", userId).
 --
@@ -255,8 +256,9 @@ local function set(player: Player, request: Request, t: number): string
 	end
 	local zone = PlayerStateService:GetZoneMultipliers(player)
 	local hitboxMult = if zone then zone.hitbox else 1
+	local ballBefore = Trajectory.positionAt(traj, math.max(t - Config.Net.HitSweepTime, traj.t0))
 	local ballAtT = Trajectory.positionAt(traj, t)
-	if not TouchMath.inSetHitbox(ballAtT, sample.cframe.Position, hitboxMult, Config.Net.HitTolerance) then
+	if not TouchMath.setSweepHit(ballBefore, ballAtT, sample.cframe, hitboxMult, Config.Net.HitTolerance) then
 		return reject(player, request, "out_of_range")
 	end
 

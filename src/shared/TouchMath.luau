@@ -9,12 +9,12 @@
 -- Set (T-018, GDD 3.5): F sends the ball along the horizontal camera look, R the opposite way (character facing if the
 -- camera looks straight up/down). Distance = lerp(Set.ShortDistance, Set.LongDistance, 1 - |pitch| / 90) x power, to a
 -- target Set.TargetAboveNet above the net top (a hittable point, not the floor), reached in exactly Set.TravelTime
--- with the Set ball feel. Set hitbox: sphere of radius Set.HitboxRadius (x Zone) centred Set.HitboxUp above the root.
+-- with the Set ball feel. Set hitbox (R-007): yaw-only box from the waist to just above the head (TouchMath.setBox).
 --
--- Receive hitbox (T-021): an oriented box, a thick slab at the body centre tilted forward (TouchMath.receiveBox). The
+-- Receive hitbox (T-021, R-006): an oriented box, a thin slab at the body centre, front edge low (TouchMath.receiveBox). The
 -- hit test sweeps the ball path between two instants (segment vs box, slab method) with the ball radius added to the
 -- half-extents, so a fast ball can't skip through between frames (TouchMath.receiveSweepHit).
--- T-022: receiveHitbox / setHitbox return each hitbox's geometry; the hit tests and the client's HitboxVisualizer both
+-- T-022: receiveBox / setBox return each hitbox's geometry; the hit tests and the client's HitboxVisualizer both
 -- use them, so the drawing can't disagree with the real check.
 
 local BallSim = require("./BallSim")
@@ -152,22 +152,40 @@ function TouchMath.buildSet(
 	return Trajectory.new(contact, v0, t, nil, g, k)
 end
 
--- T-022: the set hitbox as a sphere (centre, radius) for a root part at `rootPos`: centred Set.HitboxUp above it,
--- radius Set.HitboxRadius x `hitboxMult` (no latency tolerance). Shared by the hit test and the debug visualizer.
-function TouchMath.setHitbox(rootPos: Vector3, hitboxMult: number): (Vector3, number)
-	return rootPos + Vector3.yAxis * Config.Set.HitboxUp, Config.Set.HitboxRadius * hitboxMult
+-- R-007: the set hitbox as an oriented box (box CFrame, full size) for a root part CFrame `root`: yaw only, no tilt.
+-- Centre = root + facing x Set.BoxForward + up x Set.BoxUp; local size = (Width, Height, Depth) x `hitboxMult` (Zone).
+-- Covers waist (root height) to just above the head. Shared by the hit tests and the debug visualizer.
+function TouchMath.setBox(root: CFrame, hitboxMult: number): (CFrame, Vector3)
+	local c = Config.Set
+	local facing = TouchMath.flatUnit(root.LookVector) or Vector3.xAxis
+	local centre = root.Position + facing * c.BoxForward + Vector3.yAxis * c.BoxUp
+	local size = Vector3.new(c.BoxSize.Width, c.BoxSize.Height, c.BoxSize.Depth) * hitboxMult
+	return CFrame.new(centre, centre + facing), size
 end
 
--- T-018: is the ball centre inside the set hitbox (TouchMath.setHitbox, radius + `tolerance`)? Server passes
--- Config.Net.HitTolerance, the client 0.
-function TouchMath.inSetHitbox(
-	ballPos: Vector3,
-	rootPos: Vector3,
+-- R-007: where along the ball centre's move from `from` to `to` (fraction 0..1) it first enters the set box of a root
+-- at CFrame `root`, or nil. Half-extents + `tolerance` (server Config.Net.HitTolerance, client 0); the ball centre is
+-- tested (no ball radius), so "waist up" means the ball centre is above the waist. from == to is a point test.
+function TouchMath.setSweepFraction(
+	from: Vector3,
+	to: Vector3,
+	root: CFrame,
+	hitboxMult: number,
+	tolerance: number
+): number?
+	local box, size = TouchMath.setBox(root, hitboxMult)
+	return TouchMath.segmentHitsBox(from, to, box, size, tolerance)
+end
+
+-- R-007: does the ball centre's move from `from` to `to` touch the set box? (setSweepFraction ~= nil)
+function TouchMath.setSweepHit(
+	from: Vector3,
+	to: Vector3,
+	root: CFrame,
 	hitboxMult: number,
 	tolerance: number
 ): boolean
-	local centre, radius = TouchMath.setHitbox(rootPos, hitboxMult)
-	return (ballPos - centre).Magnitude <= radius + tolerance
+	return TouchMath.setSweepFraction(from, to, root, hitboxMult, tolerance) ~= nil
 end
 
 -- T-017: the client's guess of the server's touch power (A-009) from its last PlayerState: 1 if `stamina` covers

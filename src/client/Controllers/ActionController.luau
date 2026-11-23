@@ -16,7 +16,7 @@
 -- error 0, power guessed from the last PlayerState via TouchMath.predictTouchPower) goes to BallRenderer:Predict,
 -- which draws it at once and reconciles with the server's answer.
 -- T-018 Set (GDD 3.5): pressing SetForward (F) / SetBackward (R), on the ground or in the air, with the drawn ball inside
--- the set hitbox (TouchMath.inSetHitbox, no tolerance) fires { kind = "Set", aim, charge = 1, clientTime, setBack },
+-- the set box (TouchMath.setSweepHit, swept, no tolerance) fires { kind = "Set", aim, charge = 1, clientTime, setBack },
 -- predicts TouchMath.buildSet (no random error) and shows a placeholder pose (both hands above the head) for
 -- Config.Set.PoseDuration. T-021: outside the hitbox the press is armed for Config.Set.BufferTime and fires the moment
 -- the ball enters it (log "[NET] Set buffered ..."); nothing is sent if it never does.
@@ -138,9 +138,14 @@ local function receiveBoxFraction(root: BasePart): number?
 	return TouchMath.receiveSweepFraction(from, ballPos, root.CFrame, hitboxMult(), 0)
 end
 
+-- R-007: did the drawn ball's move from the previous frame to this one touch the waist-up set box?
 local function ballInSetHitbox(root: BasePart): boolean
 	local ballPos = BallRenderer:GetBallPosition()
-	return ballPos ~= nil and TouchMath.inSetHitbox(ballPos, root.Position, hitboxMult(), 0)
+	if not ballPos then
+		return false
+	end
+	local from = BallRenderer:GetPreviousBallPosition() or ballPos
+	return TouchMath.setSweepHit(from, ballPos, root.CFrame, hitboxMult(), 0)
 end
 
 -- Send the receive request (the ball is known to be in the box), predict it, show the pose.
