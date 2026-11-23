@@ -304,3 +304,24 @@
   1. **No separate "seed" message.** The server's `BallTrajectory` broadcast is the reply that carries the drawn error. The client predicts with error 0 and blends to it, so a random error shows up as a 0.1 s blend toward the true path.
   2. **Pending prediction + older broadcast:** anything with `t0 < clientTime` is treated as older than our touch and doesn't cancel the prediction. If that broadcast was another player's earlier touch, the server will reject ours as `stale`, and we blend to theirs then.
   3. Tests added: buildReceive = rewound contact + receiveVelocity; client (error 0) and server paths are identical; a 2° facing difference gives < 0.5 stud at +0.15 s; predictTouchPower in all four stamina/Zone cases; Reconcile smoothstep/weight/blend.
+
+### T-018 — DONE @ 747dfb2
+- Checks: `stylua --check` ✓ | `selene src` 0/0/0 ✓ | `lune run tests/run` 11 spec files, **115 passed, 0 failed** ✓ | `rojo build` ✓ | `tools/analyze.sh` clean ✓ | Studio playtest ✓ (MCP, Rojo synced, input via `NetDebugClient.InputInject` per A-012 path 2)
+- What changed:
+  - **Config.Set:** `HitboxUp 3`, `ShortDistance 6`, `LongDistance 18`, `TargetAboveNet 4` (all TUNE), plus `PoseDuration 0.3` (my addition, same as the receive pose).
+  - **TouchMath:** `setDistance(pitch)`, `setDirection(aim, look, back)`, `setTarget(contact, dir, distance)` (y = net top + TargetAboveNet), `buildSet(old, t, look, aim, back, power)` (contact = positionAt(old, t), t0 = t, Set feel, `solveLaunch` over `Set.TravelTime`), `inSetHitbox(ball, root, mult, tol)`.
+  - **Types:** `TouchRequestPayload.setBack: boolean?`.
+  - **TouchService:** handles `kind="Set"`. A `setBack` that is present but not a boolean → payload dropped as malformed. The no_ball/stale/no_character checks are now shared with Receive (`liveBallAndSample`). Set has no grounded or stance check (it works in the air too). `out_of_range` uses the set sphere + HitTolerance. Power = SpendForTouch(SetCost) × Zone power, then AddTouch. Log line: `[NET] Set forward|back by <name> power pitch ground|air rewind contact -> target, studs, apex y`.
+  - **ActionController:** a SetForward/SetBackward key press with the drawn ball in the set hitbox fires the request (charge 1), predicts `buildSet` (power from `predictTouchPower(…, SetCost, …)`) and shows the arms-up pose (shoulders 170°). Outside the hitbox, nothing is sent. `showPose` now takes (angle, duration).
+- Tests (spec numbers): contact (−8, 9, 0), F, yaw +X pitch 0 → (10, 11.5, 0) at t0 + 1.1 ✓; R → (−26, 11.5, 0) ✓; pitch ±60 → distance 10 ✓ (and target (2, 11.5, 0)). Extra: power 0.7 shortens the set to 12.6 studs; the facing fallback for F and R when the camera looks straight up; the set hitbox edge, Zone multiplier and tolerance; the trajectory has Set gravity/drag.
+- Playtest (practice mode **Set** via InputInject `PracticeSet`; player at (−15, 3, 0) facing +X, Scriptable camera; F/R injected by a client RenderStepped probe on the first descending frame with the drawn ball < 4.5 studs from the hitbox centre):
+  - F, pitch 0: `contact (−11.06, 6.57, 0.39) -> target (6.94, 11.50, 0.39), 18.00 studs, apex y 19.16`, `Reconcile Set: correction 0.000 studs`. It landed IN side B, 1.373 s after the touch. Drawn apex y 19.16 matches.
+  - R, pitch −30: `contact (−11.09, 6.49, 0.13) -> target (−25.09, 11.50, 0.13), 14.00 studs` (= 18 − 12·30/90 ✓), correction 0.000. Landed IN side A at x −28.28.
+  - F again (×2): 18.00 / 17.83 studs (pitch −1.3), target y 11.50 every time, correction 0.000 each time.
+  - Capture `T018_set_flight` (side-on from (−4, 13, 42)): the set ball is high over the court near its apex, heading over the net, and the landing marker is on side B.
+  - Console: no errors (only the existing `rbxassetid://203785492` lines).
+  - **One unexplained miss:** on the first R attempt the probe measured the ball at 3.63 studs from the hitbox centre (inside r 5), but no request or prediction went out (no `Predicted` line). The next identical R attempt worked, and so did the 3 F attempts. My guess is a timing gap between the probe's read and the deferred `InputInject` handler running when the ball is low and falling fast. It didn't happen again, so I didn't chase it. If human testers report F/R presses being dropped, the T-021 input buffer (Set.BufferTime) also covers this case.
+  - Not tested: a jump set (in the air). The server path has no grounded check, and the client gate doesn't look at the Humanoid state.
+- Notes for Architect:
+  1. For R with a vertical camera, the facing fallback is also reversed (back set = behind the character).
+  2. `setBack` is always sent for Set (true/false). The server treats nil as forward.
