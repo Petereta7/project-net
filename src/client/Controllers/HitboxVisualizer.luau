@@ -18,7 +18,8 @@
 --   * R-007: the set hitbox is a yaw-only box from the waist to just above the head (TouchMath.setBox, Block part);
 --     "inside" is the same swept ball-centre test ActionController uses.
 --   * T-019: the spike hitbox is a sphere around the raised hitting hand (TouchMath.spikeHand, Ball part); lit while the
---     character is airborne (spikes are mid-air only), "inside" is the same swept ball-centre test ActionController uses.
+--     character is airborne (spikes are mid-air only; R-009: other players by replicated Humanoid state), "inside"
+--     is the same swept ball-centre test ActionController uses.
 --   * T-023: the block box sits above the head (TouchMath.blockBox, Block part, drawn without the ball radius the hit
 --     test adds); lit while active: the local player's ActionController:IsBlockActive(), other players' server flag
 --     (Player attribute "NetBlocking") + airborne + within Block.MaxNetDistance of the net (TouchMath.blockActive).
@@ -170,22 +171,33 @@ local function inside(kind: HitboxKind, ballPos: Vector3, root: BasePart, hitbox
 	return TouchMath.setSweepHit(from, ballPos, root.CFrame, hitboxMult, 0)
 end
 
+-- R-009: is this character in the air? FloorMaterial is computed by the machine simulating the Humanoid, so it is
+-- only trusted for the local player (same rule as ActionController). Other players' characters are simulated on their
+-- own clients; their Humanoid state replicates, so Jumping / Freefall means airborne.
+local function airborne(owner: Player, humanoid: Humanoid): boolean
+	if owner == player then
+		return humanoid.FloorMaterial == Enum.Material.Air
+	end
+	local state = humanoid:GetState()
+	return state == Enum.HumanoidStateType.Jumping or state == Enum.HumanoidStateType.Freefall
+end
+
 -- Is `kind` currently possible for this character? Receive only for the local player in bump stance; spike while
--- airborne (FloorMaterial replicates for every character).
+-- airborne (see airborne).
 local function possible(kind: HitboxKind, owner: Player, humanoid: Humanoid, root: BasePart): boolean
 	if kind == "Receive" then
 		return owner == player
 			and InputController:IsDown("BumpStance")
 			and humanoid.FloorMaterial ~= Enum.Material.Air
 	elseif kind == "Spike" then
-		return humanoid.FloorMaterial == Enum.Material.Air
+		return airborne(owner, humanoid)
 	elseif kind == "Block" then
 		if owner == player then
 			return ActionController:IsBlockActive()
 		end
 		return TouchMath.blockActive(
 			owner:GetAttribute("NetBlocking") == true,
-			humanoid.FloorMaterial == Enum.Material.Air,
+			airborne(owner, humanoid),
 			root.Position
 		)
 	elseif kind == "Dive" then
