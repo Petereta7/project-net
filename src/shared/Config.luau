@@ -28,7 +28,8 @@ local Config = {
 	Stamina = {
 		Max = 100, -- GDD 3.2
 		SprintCostPerSecond = 12, -- GDD 3.2
-		JumpCost = 8, -- GDD 3.2 (base; charge surcharge TBD)
+		JumpCost = 8, -- GDD 3.2 / 3.3, base cost
+		JumpChargeCost = 4, -- GDD 3.3, extra stamina x charge (0..1)
 		SpikeCost = 10, -- GDD 3.2
 		BlockCost = 6, -- GDD 3.2
 		DiveCost = 15, -- GDD 3.2
@@ -42,8 +43,8 @@ local Config = {
 
 	Jump = {
 		ChargeTime = 0.5, -- GDD 3.3, seconds for charge 0 -> 1
-		MinHeight = 6, -- GDD 3.3, studs (tap)
-		MaxHeight = 13, -- GDD 3.3, studs (full charge)
+		MinHeight = 3, -- GDD 3.3, studs (tap)
+		MaxHeight = 7, -- GDD 3.3, studs (full charge)
 	},
 
 	Receive = {
@@ -63,6 +64,13 @@ local Config = {
 		MinSpeed = 60, -- GDD 3.6, studs/s at charge 0
 		MaxSpeed = 140, -- GDD 3.6, studs/s at charge 1
 		WipeBandHeight = 1, -- GDD 3.6, top band of blocker hitbox, studs
+	},
+
+	Feint = {
+		Speed = 22, -- GDD 3.6, studs/s
+		BlockerClearance = 1.5, -- GDD 3.6, studs apex clears highest opposing blocker's hands
+		NetClearance = 3, -- GDD 3.6, studs above net top when no blocker
+		MaxLandingDistanceFromNet = 6, -- GDD 3.6, studs
 	},
 
 	Block = {

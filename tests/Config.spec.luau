@@ -106,6 +106,14 @@ return function(test)
 		expect.truthy(Config.Rules.SetsCasual <= Config.Rules.SetsRanked, "Casual sets <= Ranked sets")
 	end)
 
+	test("feint is slower than any spike and lands inside the court half", function()
+		expect.truthy(Config.Feint.Speed < Config.Spike.MinSpeed, "Feint speed < Spike min speed")
+		expect.truthy(
+			Config.Feint.MaxLandingDistanceFromNet < Config.Court.Length / 2,
+			"Feint landing distance fits in one court half"
+		)
+	end)
+
 	test("court dimensions are positive", function()
 		local c = Config.Court
 		expect.truthy(
