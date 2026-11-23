@@ -38,7 +38,7 @@ export type BallTrajectoryPayload = {
 }
 
 -- Client -> server. Every field is untrusted and must be type-checked and clamped (ARCHITECTURE 3.4).
--- T-015/T-018/T-019: kinds "Receive", "Set", "Spike" and "Feint" are handled so far; `aim` is the camera LookVector (its pitch picks the pass distance).
+-- T-015/T-018/T-019/T-023: kinds "Receive", "Set", "Spike", "Feint" and "Block" are handled so far; `aim` is the camera LookVector (its pitch picks the pass distance).
 export type TouchRequestPayload = {
 	kind: TouchKind,
 	aim: Vector3,
@@ -53,7 +53,8 @@ export type TouchRequestPayload = {
 
 -- Server -> requesting client when a touch is invalid, so it can cancel FX.
 -- Reasons (T-015): "unsupported_kind", "no_ball", "stale", "no_character", "not_grounded", "not_in_stance",
--- "out_of_range"; T-019: "not_airborne", "root_mismatch".
+-- "out_of_range"; T-019: "not_airborne", "root_mismatch"; T-023: "too_far_from_net", "not_blocking", "wrong_direction",
+-- "already_blocked".
 export type TouchRejectedPayload = {
 	kind: TouchKind,
 	clientTime: number,
@@ -83,10 +84,13 @@ export type PlayerStatePayload = {
 -- `jumpCharge` is set only on the message sent when the jump key is released (0..1, clamped by the server);
 -- the server charges Stamina.jumpCost(jumpCharge) when it sees the character leave the ground.
 -- `bumpStance` (T-015): bump stance held on the ground; TouchService requires it for a Receive.
+-- `blocking` (T-023): RMB held with block intent (pressed while no spike charge was running); TouchService requires it
+-- for a Block (and checks airborne + net distance itself).
 export type ActionStatePayload = {
 	sprinting: boolean,
 	recharging: boolean,
 	bumpStance: boolean,
+	blocking: boolean,
 	jumpCharge: number?,
 }
 

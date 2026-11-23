@@ -136,10 +136,17 @@ local Config = {
 	},
 
 	Block = {
-		Width = 4, -- GDD 3.7, studs
-		Height = 3, -- GDD 3.7, studs above hands
+		-- T-023 block hitbox: yaw-only box above the head (hands raised), see TouchMath.blockBox.
+		Width = 4.6, -- T-023 TUNE (GDD 3.7 said 4), studs, sideways (box local X)
+		Height = 3, -- GDD 3.7, studs (box local Y)
+		Depth = 1.2, -- T-023 TUNE, studs, along the facing (box local Z)
+		BoxUp = 3.2, -- T-023 TUNE, studs, box centre = root part + up x this ...
+		BoxForward = 0.6, -- T-023 TUNE, studs, ... + horizontal facing x this
 		ReflectSpeedMultiplier = 0.6, -- GDD 3.7, x incoming speed
-		MaxNetDistance = 4, -- GDD 3.7, studs from net plane
+		MaxNetDistance = 4, -- GDD 3.7, studs from net plane (root part X)
+		DownAngle = 30, -- T-023 TUNE, degrees below horizontal the blocked ball leaves at
+		WipeCarry = 0.8, -- T-023 TUNE, wipe: horizontal velocity = incoming horizontal x this
+		WipeLift = 0.25, -- T-023 TUNE, wipe: vy = +|incoming speed| x this
 	},
 
 	Dive = {

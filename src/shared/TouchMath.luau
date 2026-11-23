@@ -20,7 +20,12 @@
 -- Feint (T-019): RMB during the charge. Lands Feint.MaxLandingDistanceFromNet past the net along the camera yaw, with the
 -- smallest flight time (average horizontal speed at most Feint.Speed) whose path clears NetTopY + Feint.NetClearance at
 -- the net plane (TouchMath.feintFlightTime).
--- T-022: receiveBox / setBox / spikeHand return each hitbox's geometry; the hit tests and the client's HitboxVisualizer both
+-- Block (T-023, GDD 3.7): RMB held in the air within Block.MaxNetDistance of the net (TouchMath.blockActive). Hitbox: a
+-- yaw-only box above the head (TouchMath.blockBox), ball radius added like the receive. The ball leaves along the
+-- horizontal facing pitched Block.DownAngle down (mirrored incoming horizontal if the blocker faces its own court) at
+-- |v_in| x ReflectSpeedMultiplier x power; an incoming Spike caught in the top Spike.WipeBandHeight of the box is a
+-- wipe instead (deflects on, TouchMath.wipeVelocity). Feints clear active opposing blockers (TouchMath.feintClearY).
+-- T-022: receiveBox / setBox / spikeHand / blockBox return each hitbox's geometry; the hit tests and the client's HitboxVisualizer both
 -- use them, so the drawing can't disagree with the real check.
 
 local BallSim = require("./BallSim")
@@ -194,6 +199,126 @@ function TouchMath.setSweepHit(
 	return TouchMath.setSweepFraction(from, to, root, hitboxMult, tolerance) ~= nil
 end
 
+-- T-023: the block hitbox as an oriented box (box CFrame, full size) for a root part CFrame `root`: yaw only, hands
+-- raised above the head. Centre = root + up x Block.BoxUp + horizontal facing x Block.BoxForward; local size =
+-- (Width, Height, Depth) x `hitboxMult` (Zone). Shared by the hit tests and the debug visualizer.
+function TouchMath.blockBox(root: CFrame, hitboxMult: number): (CFrame, Vector3)
+	local b = Config.Block
+	local facing = TouchMath.flatUnit(root.LookVector) or Vector3.xAxis
+	local centre = root.Position + Vector3.yAxis * b.BoxUp + facing * b.BoxForward
+	local size = Vector3.new(b.Width, b.Height, b.Depth) * hitboxMult
+	return CFrame.new(centre, centre + facing), size
+end
+
+-- T-023: absolute Y of the top of the block box (feint clearance).
+function TouchMath.blockTopY(root: CFrame, hitboxMult: number): number
+	local box, size = TouchMath.blockBox(root, hitboxMult)
+	return box.Position.Y + size.Y / 2
+end
+
+-- T-023: is a root at `rootPos` close enough to the net plane (X = 0) to block? |X| <= Block.MaxNetDistance.
+function TouchMath.blockInNetRange(rootPos: Vector3): boolean
+	return math.abs(rootPos.X) <= Config.Block.MaxNetDistance
+end
+
+-- T-023: is the block box active? RMB held with block intent (`held`, see ActionController), airborne, in net range.
+function TouchMath.blockActive(held: boolean, isAirborne: boolean, rootPos: Vector3): boolean
+	return held and isAirborne and TouchMath.blockInNetRange(rootPos)
+end
+
+-- T-023: the X sign of the blocker's own court (-1 = side A, +1 = side B) for a root CFrame. A root exactly on the net
+-- plane belongs to the side its facing points away from.
+function TouchMath.blockerSide(root: CFrame): number
+	local x = root.Position.X
+	if math.abs(x) > 1e-6 then
+		return if x < 0 then -1 else 1
+	end
+	return if root.LookVector.X > 0 then -1 else 1
+end
+
+-- T-023: is a ball with velocity `v` coming into the blocker's own court? Only those can be blocked; this also stops a
+-- blocked ball (now leaving) from being blocked again by the same hands on the next frame.
+function TouchMath.blockIncoming(v: Vector3, root: CFrame): boolean
+	return v.X * TouchMath.blockerSide(root) > 0
+end
+
+-- T-023: where along the ball's move from `from` to `to` (fraction 0..1) it first touches the block box of a root at
+-- CFrame `root`, or nil. Ball radius (Ball.Diameter / 2) + `tolerance` is added to each half-extent (server
+-- Config.Net.HitTolerance, client 0).
+function TouchMath.blockSweepFraction(
+	from: Vector3,
+	to: Vector3,
+	root: CFrame,
+	hitboxMult: number,
+	tolerance: number
+): number?
+	local box, size = TouchMath.blockBox(root, hitboxMult)
+	return TouchMath.segmentHitsBox(from, to, box, size, Config.Ball.Diameter / 2 + tolerance)
+end
+
+-- T-023: does the ball's move from `from` to `to` touch the block box? (blockSweepFraction ~= nil)
+function TouchMath.blockSweepHit(
+	from: Vector3,
+	to: Vector3,
+	root: CFrame,
+	hitboxMult: number,
+	tolerance: number
+): boolean
+	return TouchMath.blockSweepFraction(from, to, root, hitboxMult, tolerance) ~= nil
+end
+
+-- T-023: is the ball centre `contact` in the top Spike.WipeBandHeight of the block box (or above its top, inside the
+-- hit test's inflation)?
+function TouchMath.blockInWipeBand(contact: Vector3, root: CFrame, hitboxMult: number): boolean
+	local box, size = TouchMath.blockBox(root, hitboxMult)
+	return box:PointToObjectSpace(contact).Y >= size.Y / 2 - Config.Spike.WipeBandHeight
+end
+
+-- T-023: velocity of a normal block of an incoming ball `vIn`: direction = normalise(h x cos(a) - up x sin(a)),
+-- a = Block.DownAngle, h = the blocker's horizontal facing, or (facing points into the blocker's own court: wrong X
+-- sign) the incoming horizontal velocity mirrored across the net plane (straight across if that is zero).
+-- Speed = |vIn| x Block.ReflectSpeedMultiplier x `power`.
+function TouchMath.blockVelocity(vIn: Vector3, root: CFrame, power: number): Vector3
+	local b = Config.Block
+	local side = TouchMath.blockerSide(root)
+	local facing = TouchMath.flatUnit(root.LookVector)
+	local h: Vector3
+	if facing and facing.X * side < 0 then
+		h = facing
+	else
+		h = TouchMath.flatUnit(Vector3.new(-vIn.X, 0, vIn.Z)) or Vector3.new(-side, 0, 0)
+	end
+	local a = math.rad(b.DownAngle)
+	local dir = h * math.cos(a) - Vector3.yAxis * math.sin(a)
+	return dir * vIn.Magnitude * b.ReflectSpeedMultiplier * power
+end
+
+-- T-023: velocity of a wipe (incoming Spike off the top of the hands): horizontal = incoming horizontal x
+-- Block.WipeCarry, vy = +|vIn| x Block.WipeLift. Power plays no part (the hitter's ball carries on).
+function TouchMath.wipeVelocity(vIn: Vector3): Vector3
+	local b = Config.Block
+	return Vector3.new(vIn.X * b.WipeCarry, vIn.Magnitude * b.WipeLift, vIn.Z * b.WipeCarry)
+end
+
+-- T-023: the block trajectory for a touch at time `t` on `old` (server and predicting client). Contact =
+-- positionAt(old, t), t0 = t (R-003), Block ball feel. `incomingKind` = the touch kind of `old` (a Spike can be
+-- wiped). Returns the trajectory and whether it was a wipe.
+function TouchMath.buildBlock(
+	old: Trajectory.Trajectory,
+	t: number,
+	root: CFrame,
+	hitboxMult: number,
+	power: number,
+	incomingKind: string?
+): (Trajectory.Trajectory, boolean)
+	local contact = Trajectory.positionAt(old, t)
+	local vIn = Trajectory.velocityAt(old, t)
+	local g, k = BallSim.feelFor("Block")
+	local wipe = incomingKind == "Spike" and TouchMath.blockInWipeBand(contact, root, hitboxMult)
+	local v0 = if wipe then TouchMath.wipeVelocity(vIn) else TouchMath.blockVelocity(vIn, root, power)
+	return Trajectory.new(contact, v0, t, nil, g, k), wipe
+end
+
 -- T-019: spike charge (0..1) after holding LMB for `heldSeconds`.
 function TouchMath.spikeCharge(heldSeconds: number): number
 	return math.clamp(heldSeconds / Config.Spike.ChargeTime, 0, 1)
@@ -303,10 +428,21 @@ function TouchMath.feintTarget(contact: Vector3, aim: Vector3, look: Vector3): V
 	return Vector3.new(landX, BallSim.floorContactY(), contact.Z + dir.Z * s)
 end
 
--- T-019: does a ball launched from `contact` with `v0` (gravity g, drag k) clear NetTopY + Feint.NetClearance where
+-- T-023: the height a feint must clear where it crosses the net plane: NetTopY + Feint.NetClearance, or the highest
+-- active opposing block box top (`blockerTops`, absolute Y) + Feint.BlockerClearance if that is higher.
+function TouchMath.feintClearY(blockerTops: { number }?): number
+	local f = Config.Feint
+	local clearY = Court.netTopY() + f.NetClearance
+	local tops: { number } = blockerTops or {}
+	for _, top in tops do
+		clearY = math.max(clearY, top + f.BlockerClearance)
+	end
+	return clearY
+end
+
+-- T-019: does a ball launched from `contact` with `v0` (gravity g, drag k) clear `clearY` (TouchMath.feintClearY) where
 -- it crosses the net plane? A path that never crosses it counts as clearing only if `contact` is already above that.
-local function feintClears(contact: Vector3, v0: Vector3, g: number, k: number): boolean
-	local clearY = Court.netTopY() + Config.Feint.NetClearance
+local function feintClears(contact: Vector3, v0: Vector3, g: number, k: number, clearY: number): boolean
 	local traj = Trajectory.new(contact, v0, 0, nil, g, k)
 	local tc = Trajectory.planeCrossTime(traj, "X", 0)
 	if not tc then
@@ -317,13 +453,21 @@ end
 
 -- T-019: flight time of a feint from `contact` to `target`: the smallest T (searched in 0.01 s steps from
 -- max(horizontal distance / Feint.Speed, 0.05), so it is never faster across than Feint.Speed) up to Feint.MaxFlightTime
--- whose solveLaunch path clears the net; Feint.FallbackFlightTime if none does.
-function TouchMath.feintFlightTime(contact: Vector3, target: Vector3, g: number, k: number): number
+-- whose solveLaunch path clears the net (T-023: and the active opposing blockers' hands, `blockerTops`);
+-- Feint.FallbackFlightTime if none does.
+function TouchMath.feintFlightTime(
+	contact: Vector3,
+	target: Vector3,
+	g: number,
+	k: number,
+	blockerTops: { number }?
+): number
 	local f = Config.Feint
+	local clearY = TouchMath.feintClearY(blockerTops)
 	local horizontal = Vector3.new(target.X - contact.X, 0, target.Z - contact.Z).Magnitude
 	local flight = math.max(horizontal / f.Speed, 0.05)
 	while flight <= f.MaxFlightTime do
-		if feintClears(contact, BallSim.solveLaunch(contact, target, flight, g, k), g, k) then
+		if feintClears(contact, BallSim.solveLaunch(contact, target, flight, g, k), g, k, clearY) then
 			return flight
 		end
 		flight += 0.01
@@ -333,16 +477,18 @@ end
 
 -- T-019: the feint trajectory for a touch at time `t` on `old` (server and predicting client; no random error, no
 -- power scaling: a feint is a placement, not a power shot). `look` = hitter facing, `aim` = camera LookVector.
+-- T-023: `blockerTops` = top Y of every active opposing block box (TouchMath.blockTopY); the feint clears them.
 function TouchMath.buildFeint(
 	old: Trajectory.Trajectory,
 	t: number,
 	look: Vector3,
-	aim: Vector3
+	aim: Vector3,
+	blockerTops: { number }?
 ): Trajectory.Trajectory
 	local contact = Trajectory.positionAt(old, t)
 	local g, k = BallSim.feelFor("Feint")
 	local target = TouchMath.feintTarget(contact, aim, look)
-	local flight = TouchMath.feintFlightTime(contact, target, g, k)
+	local flight = TouchMath.feintFlightTime(contact, target, g, k, blockerTops)
 	return Trajectory.new(contact, BallSim.solveLaunch(contact, target, flight, g, k), t, nil, g, k)
 end
 

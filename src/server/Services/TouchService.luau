@@ -10,7 +10,7 @@
 --   * charge is clamped to 0..1, aim normalised, t = TouchMath.rewindTime(clientTime, now)
 --     (clamp(clientTime, now - Config.Net.MaxRewind, now));
 --   * optional setBack must be a boolean if present (T-018);
---   * kinds "Receive", "Set", "Spike" and "Feint" are handled so far (others -> "unsupported_kind").
+--   * kinds "Receive", "Set", "Spike", "Feint" and "Block" are handled so far (others -> "unsupported_kind").
 -- Receive checks, in order (failures -> Net.TouchRejected { kind, clientTime, reason } to that client):
 --   no_ball        no ball in play (none, or its landing is final / it faulted, or t is at/after its landing).
 --                  R-003: BallService keeps the ball live for Config.Net.LandingGrace after the planned landing, so
@@ -48,7 +48,25 @@
 -- (aim x lerp(MinSpeed, MaxSpeed, charge) x power) or TouchMath.buildFeint (placement, no power), log
 -- "[NET] Spike|Feint by <name> ...", BallService:SetTrajectory(traj, kind, userId).
 --
--- A-020: every kind above (Receive, Set, Spike / Feint) judges against the request's `root` when present (resolveRoot:
+-- T-023 Feint: TouchMath.buildFeint gets the block box tops of every active opposing blocker (blockerTops: other players
+-- with the IsBlocking flag whose rewound sample at t is airborne, in net range and on the other side of the net from the
+-- hitter), so the feint clears their hands by Feint.BlockerClearance.
+--
+-- Block (T-023, GDD 3.7), in the air only, sent automatically by the client when the ball enters its active block box:
+-- the same no_ball / stale / no_character checks, then
+--   already_blocked  the live trajectory is this player's own Block (or wipe): the same hands can't block it again
+--   root_mismatch    as for the others (A-020)
+--   not_airborne     as for Spike
+--   too_far_from_net the (reported) root is farther than Block.MaxNetDistance from the net plane
+--   not_blocking     the client has not reported the block held (Net.ActionState.blocking)
+--   wrong_direction  the ball at t is not moving into the blocker's own court (TouchMath.blockIncoming)
+--   out_of_range     the ball path over TouchMath.serverSweepSegment(traj, t) misses the block box (TouchMath.
+--                    blockSweepHit: x Zone hitbox mult, half-extents + ball radius + Config.Net.HitTolerance)
+-- On success: power = SpendForTouch(BlockCost) x Zone power, AddTouch (Zone points; it is not a team touch once Rules
+-- exist), TouchMath.buildBlock with the live trajectory's kind (an incoming Spike in the top Spike.WipeBandHeight is a
+-- wipe), log "[NET] Block by <name> ..." or "[NET] Wipe off <name> ...", BallService:SetTrajectory(traj, "Block", userId).
+--
+-- A-020: every kind above (Receive, Set, Spike / Feint, Block) judges against the request's `root` when present (resolveRoot:
 -- root_mismatch if it is farther than RootTrustDistance from every history sample since t - MaxRewind; otherwise it
 -- replaces the rewound sample for the hitbox and facing) and logs "[NET] root offset X.XX (<kind> by <name>)" per
 -- accepted touch: the distance from the reported root to the nearest history sample. Without `root` the rewound
@@ -403,6 +421,27 @@ local function set(player: Player, request: Request, t: number): string
 	return "ok"
 end
 
+-- T-023: block box tops (absolute Y) of every active opposing blocker at time t: other players reporting the block held
+-- whose rewound sample is airborne, within Block.MaxNetDistance of the net, and on the other side from `hitterRoot`.
+local function blockerTops(hitter: Player, hitterRoot: CFrame, t: number): { number }
+	local tops = {}
+	local hitterSide = TouchMath.blockerSide(hitterRoot)
+	for other in history do
+		if other ~= hitter and PlayerStateService:IsBlocking(other) then
+			local s = sampleAt(other, t)
+			if
+				s
+				and TouchMath.blockActive(true, s.airborne, s.cframe.Position)
+				and TouchMath.blockerSide(s.cframe) ~= hitterSide
+			then
+				local zone = PlayerStateService:GetZoneMultipliers(other)
+				table.insert(tops, TouchMath.blockTopY(s.cframe, if zone then zone.hitbox else 1))
+			end
+		end
+	end
+	return tops
+end
+
 -- T-019: spike or feint (request.kind), mid-air only.
 local function spike(player: Player, request: Request, t: number): string
 	local traj, sample, reason = liveBallAndSample(player, t)
@@ -430,7 +469,13 @@ local function spike(player: Player, request: Request, t: number): string
 	PlayerStateService:AddTouch(player)
 	local isFeint = request.kind == "Feint"
 	local newTraj = if isFeint
-		then TouchMath.buildFeint(traj, t, rootCFrame.LookVector, request.aim)
+		then TouchMath.buildFeint(
+			traj,
+			t,
+			rootCFrame.LookVector,
+			request.aim,
+			blockerTops(player, rootCFrame, t)
+		)
 		else TouchMath.buildSpike(traj, t, request.aim, request.charge, power)
 	local contact = newTraj.p0
 	local landTime, landPos = Trajectory.landing(newTraj, BallSim.floorContactY())
@@ -458,6 +503,76 @@ local function spike(player: Player, request: Request, t: number): string
 	return "ok"
 end
 
+-- T-023: block (auto-sent by the client when the ball enters its active block box), mid-air at the net only.
+local function block(player: Player, request: Request, t: number): string
+	local traj, sample, reason = liveBallAndSample(player, t)
+	if not traj or not sample then
+		return reject(player, request, reason or "no_ball")
+	end
+	local incomingKind, toucher = BallService:GetLiveTouch()
+	if incomingKind == "Block" and toucher == player.UserId then
+		return reject(player, request, "already_blocked")
+	end
+	local rootCFrame, offset, airborne, rootReason = resolveRoot(player, request, t, sample)
+	if not rootCFrame then
+		return reject(player, request, rootReason or "root_mismatch")
+	end
+	if not airborne then
+		return reject(player, request, "not_airborne")
+	end
+	if not TouchMath.blockInNetRange(rootCFrame.Position) then
+		return reject(player, request, "too_far_from_net")
+	end
+	if not PlayerStateService:IsBlocking(player) then
+		return reject(player, request, "not_blocking")
+	end
+	local vIn = Trajectory.velocityAt(traj, t)
+	if not TouchMath.blockIncoming(vIn, rootCFrame) then
+		return reject(player, request, "wrong_direction")
+	end
+	local zone = PlayerStateService:GetZoneMultipliers(player)
+	local hitboxMult = if zone then zone.hitbox else 1
+	local ballBefore, ballAfter = TouchMath.serverSweepSegment(traj, t)
+	if
+		not TouchMath.blockSweepHit(ballBefore, ballAfter, rootCFrame, hitboxMult, Config.Net.HitTolerance)
+	then
+		return reject(player, request, "out_of_range")
+	end
+
+	local power = PlayerStateService:SpendForTouch(player, Config.Stamina.BlockCost)
+		* (if zone then zone.power else 1)
+	PlayerStateService:AddTouch(player)
+	local newTraj, wipe = TouchMath.buildBlock(traj, t, rootCFrame, hitboxMult, power, incomingKind)
+	local contact = newTraj.p0
+	local landTime, landPos = Trajectory.landing(newTraj, BallSim.floorContactY())
+	print(
+		string.format(
+			"[NET] %s %s power %.2f incoming %s v_in (%.1f, %.1f, %.1f) rewind %.3f s contact (%.2f, %.2f, %.2f) -> v_out (%.1f, %.1f, %.1f), lands (%.2f, %.2f, %.2f) after %.3f s (if unblocked by the net)",
+			if wipe then "Wipe off" else "Block by",
+			player.Name,
+			power,
+			tostring(incomingKind),
+			vIn.X,
+			vIn.Y,
+			vIn.Z,
+			now() - t,
+			contact.X,
+			contact.Y,
+			contact.Z,
+			newTraj.v0.X,
+			newTraj.v0.Y,
+			newTraj.v0.Z,
+			landPos.X,
+			landPos.Y,
+			landPos.Z,
+			landTime - t
+		)
+	)
+	logRootOffset(player, "Block", offset)
+	BallService:SetTrajectory(newTraj, "Block", player.UserId, request.clientTime)
+	return "ok"
+end
+
 -- Net.TouchRequest handler. Returns a result string for the debug bridge.
 local function onTouchRequest(player: Player, payload: unknown): string
 	local request = parse(payload)
@@ -471,6 +586,8 @@ local function onTouchRequest(player: Player, payload: unknown): string
 		return set(player, request, t)
 	elseif request.kind == "Spike" or request.kind == "Feint" then
 		return spike(player, request, t)
+	elseif request.kind == "Block" then
+		return block(player, request, t)
 	end
 	return reject(player, request, "unsupported_kind")
 end

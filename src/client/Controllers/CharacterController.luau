@@ -3,8 +3,9 @@
 --
 -- Reads actions only through InputController. Stamina is server-authoritative (PlayerStateService); this
 -- controller uses the last Net.PlayerState payload to decide whether sprinting / jump-charging is allowed and tells
--- the server what it is doing via Net.ActionState { sprinting, recharging, bumpStance, jumpCharge? }, sent only on
--- change (bumpStance = bump stance held on the ground, T-015; TouchService needs it for a Receive).
+-- the server what it is doing via Net.ActionState { sprinting, recharging, bumpStance, blocking, jumpCharge? }, sent
+-- only on change (bumpStance = bump stance held on the ground, T-015; TouchService needs it for a Receive. blocking =
+-- ActionController:IsBlockHeld(), T-023; TouchService needs it for a Block).
 --
 --   * Speed: Walk, Sprint (Sprint held + moving + stamina > 0), Walk x BumpStanceSpeedMultiplier (bump stance held
 --     on the ground; overrides sprint), 0 while recharging.
@@ -23,6 +24,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Stamina = require(ReplicatedStorage.Shared.Stamina)
 local Types = require(ReplicatedStorage.Shared.Types)
+local ActionController = require(script.Parent.ActionController)
 local InputController = require(script.Parent.InputController)
 
 local CharacterController = {}
@@ -37,6 +39,7 @@ local sprintLocked = false
 local sentSprinting = false
 local sentRecharging = false
 local sentStance = false
+local sentBlocking = false
 
 local charging = false
 local chargeStart = 0
@@ -49,10 +52,12 @@ local function send(sprinting: boolean, recharging: boolean, stance: boolean, ju
 	sentSprinting = sprinting
 	sentRecharging = recharging
 	sentStance = stance
+	sentBlocking = ActionController:IsBlockHeld()
 	local payload: Types.ActionStatePayload = {
 		sprinting = sprinting,
 		recharging = recharging,
 		bumpStance = stance,
+		blocking = sentBlocking,
 		jumpCharge = jumpCharge,
 	}
 	actionRemote:FireServer(payload)
@@ -114,7 +119,12 @@ local function update()
 		charging = false -- walked off a ledge mid-charge
 	end
 
-	if sprinting ~= sentSprinting or recharging ~= sentRecharging or stance ~= sentStance then
+	if
+		sprinting ~= sentSprinting
+		or recharging ~= sentRecharging
+		or stance ~= sentStance
+		or ActionController:IsBlockHeld() ~= sentBlocking
+	then
 		send(sprinting, recharging, stance, nil)
 	end
 end

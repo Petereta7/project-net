@@ -14,6 +14,9 @@
 --                   and must send `sprinting = true` again (re-press Sprint) to resume.
 --   * recharging -> Stamina.tick at RechargePerSecond (overrides any drain).
 --   * bumpStance -> (T-015) remembered for TouchService (IsInBumpStance); a Receive needs it.
+--   * blocking   -> (T-023) remembered for TouchService (IsBlocking); a Block needs it. Mirrored to the Player attribute
+--                   "NetBlocking" (on change) so other clients can light that player's block box and predict feints
+--                   over it.
 --   * jumpCharge -> remembered for JUMP_CHARGE_TTL s. When the character's Humanoid enters Jumping (or Freefall
 --                   straight from a grounded state while a charge is pending), the server charges
 --                   Stamina.spendForJump(charge, Zone cost) once per airtime (the jump itself happens client-side,
@@ -55,6 +58,7 @@ type PlayerState = {
 	zone: Zone.State,
 	recharging: boolean,
 	bumpStance: boolean, -- T-015, reported by the client
+	blocking: boolean, -- T-023, reported by the client
 	sprinting: boolean, -- requested by the client and allowed (forced false at 0 stamina)
 	drainPerSecond: number, -- extra base continuous cost via SetDraining (Zone applied per tick), 0 when none
 	pendingJumpCharge: number?, -- last jumpCharge reported by the client...
@@ -128,6 +132,7 @@ local function add(player: Player)
 		zone = Zone.new(),
 		recharging = false,
 		bumpStance = false,
+		blocking = false,
 		sprinting = false,
 		drainPerSecond = 0,
 		pendingJumpCharge = nil,
@@ -170,9 +175,14 @@ local function onActionState(player: Player, payload: unknown)
 		return
 	end
 	local p = payload :: { [any]: unknown }
-	local sprinting, recharging, bumpStance, jumpCharge =
-		p.sprinting, p.recharging, p.bumpStance, p.jumpCharge
-	if type(sprinting) ~= "boolean" or type(recharging) ~= "boolean" or type(bumpStance) ~= "boolean" then
+	local sprinting, recharging, bumpStance, blocking, jumpCharge =
+		p.sprinting, p.recharging, p.bumpStance, p.blocking, p.jumpCharge
+	if
+		type(sprinting) ~= "boolean"
+		or type(recharging) ~= "boolean"
+		or type(bumpStance) ~= "boolean"
+		or type(blocking) ~= "boolean"
+	then
 		return
 	end
 	if jumpCharge ~= nil and (type(jumpCharge) ~= "number" or jumpCharge ~= jumpCharge) then
@@ -180,6 +190,10 @@ local function onActionState(player: Player, payload: unknown)
 	end
 	state.recharging = recharging
 	state.bumpStance = bumpStance
+	if state.blocking ~= blocking then
+		state.blocking = blocking
+		player:SetAttribute("NetBlocking", blocking)
+	end
 	state.sprinting = sprinting and state.stamina.value > 0
 	if type(jumpCharge) == "number" then
 		local t = now()
@@ -300,6 +314,12 @@ end
 function PlayerStateService:IsInBumpStance(player: Player): boolean
 	local state = states[player]
 	return state ~= nil and state.bumpStance
+end
+
+-- T-023: last block-held flag the client reported (TouchService also checks airborne + net distance).
+function PlayerStateService:IsBlocking(player: Player): boolean
+	local state = states[player]
+	return state ~= nil and state.blocking
 end
 
 -- True if this Humanoid state counts as standing on the ground.

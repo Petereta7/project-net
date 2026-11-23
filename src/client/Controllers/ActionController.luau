@@ -29,6 +29,15 @@
 -- predicts TouchMath.buildSpike / buildFeint. Otherwise the release is armed for Config.Spike.BufferTime (log
 -- "[NET] Spike buffered ..."); running out or landing first is a whiff (log "[NET] Spike whiff ..."), nothing is sent.
 -- A-020: Receive and Set requests carry `root = HumanoidRootPart CFrame` too (the server's copy of the character lags).
+-- T-023 Block (GDD 3.7, §2): an RMB press while no spike charge is running sets the block-held flag (IsBlockHeld, sent to
+-- the server in Net.ActionState.blocking by CharacterController) until RMB is released; an RMB press during a charge is
+-- a feint and never a block (RMB must be released and pressed again). The block box (TouchMath.blockBox) is active while
+-- held, airborne and within Block.MaxNetDistance of the net (TouchMath.blockActive); a placeholder pose (both arms
+-- straight up) shows while it is. Every frame while active the drawn ball is swept against it; when the ball *enters*
+-- it (fires once per entry) moving into our court (TouchMath.blockIncoming) the client sends { kind = "Block", aim =
+-- horizontal facing, charge = 1, clientTime = entry time, root } and predicts TouchMath.buildBlock with the drawn
+-- path's kind (an incoming Spike caught in the top band is a wipe). Feint predictions clear other players' active
+-- block boxes (Player attribute "NetBlocking" + their drawn character), like the server.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -38,6 +47,7 @@ local Workspace = game:GetService("Workspace")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Net = require(ReplicatedStorage.Shared.Net)
 local TouchMath = require(ReplicatedStorage.Shared.TouchMath)
+local Trajectory = require(ReplicatedStorage.Shared.Trajectory)
 local Types = require(ReplicatedStorage.Shared.Types)
 local BallRenderer = require(script.Parent.BallRenderer)
 local InputController = require(script.Parent.InputController)
@@ -52,6 +62,9 @@ local SPIKE_COCK_SHOULDER_ANGLE = math.rad(160)
 local SPIKE_SWING_SHOULDER_ANGLE = math.rad(45)
 local SPIKE_COCK_POSE_MAX = 3 -- s, the cocked pose ends by itself after this (a charge never lasts that long in the air)
 local HITTING_ARM = { "RightShoulder" }
+-- T-023 block pose: both arms straight up while the block box is active.
+local BLOCK_POSE_SHOULDER_ANGLE = math.rad(180)
+local BLOCK_POSE_MAX = 3 -- s, the pose ends by itself after this (airtime is far shorter)
 
 local ActionController = {}
 
@@ -73,6 +86,12 @@ local armedSpike: ArmedSpike? = nil
 local spikeCharging = false
 local spikeChargeStart = 0
 local spikeFeint = false
+-- T-023 block: RMB held with block intent; the ball is inside the box since the last entry (fire once per entry);
+-- the block pose is shown (and the poseToken that showed it).
+local blockHeld = false
+local blockLatched = false
+local blockPosed = false
+local blockPoseToken = 0
 local lastStepClock = os.clock()
 local poseToken = 0
 -- Posed frames -> original CFrame while the pose is shown: a Motor6D's C0, or for avatars whose joints are
@@ -243,6 +262,31 @@ local function fireSet(root: BasePart, back: boolean, clientTime: number)
 	showPose(SET_POSE_SHOULDER_ANGLE, Config.Set.PoseDuration)
 end
 
+-- T-023: block box tops of other players whose block is active as drawn on this client (server flag "NetBlocking",
+-- their character airborne and in net range) on the other side of the net from `hitterRoot`. Zone multiplier 1 (theirs
+-- is not replicated); the server's answer corrects any difference.
+local function predictedBlockerTops(hitterRoot: CFrame): { number }
+	local tops = {}
+	local hitterSide = TouchMath.blockerSide(hitterRoot)
+	for _, other in Players:GetPlayers() do
+		local character = other.Character
+		if other ~= player and other:GetAttribute("NetBlocking") == true and character then
+			local humanoid = character:FindFirstChildOfClass("Humanoid")
+			local root = character:FindFirstChild("HumanoidRootPart")
+			if
+				humanoid
+				and root
+				and root:IsA("BasePart")
+				and TouchMath.blockActive(true, humanoid.FloorMaterial == Enum.Material.Air, root.Position)
+				and TouchMath.blockerSide(root.CFrame) ~= hitterSide
+			then
+				table.insert(tops, TouchMath.blockTopY(root.CFrame, 1))
+			end
+		end
+	end
+	return tops
+end
+
 -- T-019: send the spike / feint request (the ball is known to be in the sphere) and predict it. The swing pose was
 -- already shown at release.
 local function fireSpike(root: BasePart, charge: number, feint: boolean, clientTime: number)
@@ -261,7 +305,13 @@ local function fireSpike(root: BasePart, charge: number, feint: boolean, clientT
 	local old = BallRenderer:GetTrajectory()
 	if old and payload.clientTime > old.t0 then
 		local predicted = if feint
-			then TouchMath.buildFeint(old, payload.clientTime, root.CFrame.LookVector, payload.aim)
+			then TouchMath.buildFeint(
+				old,
+				payload.clientTime,
+				root.CFrame.LookVector,
+				payload.aim,
+				predictedBlockerTops(root.CFrame)
+			)
 			else TouchMath.buildSpike(
 				old,
 				payload.clientTime,
@@ -270,6 +320,73 @@ local function fireSpike(root: BasePart, charge: number, feint: boolean, clientT
 				TouchMath.predictTouchPower(stamina, Config.Stamina.SpikeCost, zoneActive)
 			)
 		BallRenderer:Predict(predicted, payload.clientTime, payload.kind)
+	end
+end
+
+-- T-023: send the block request (the ball just entered the active block box) and predict it.
+local function fireBlock(root: BasePart, clientTime: number)
+	local payload: Types.TouchRequestPayload = {
+		kind = "Block",
+		aim = TouchMath.flatUnit(root.CFrame.LookVector) or Vector3.xAxis,
+		charge = 1,
+		clientTime = clientTime,
+		root = root.CFrame,
+	}
+	requestRemote:FireServer(payload)
+	local old = BallRenderer:GetTrajectory()
+	if old and clientTime > old.t0 then
+		local power = TouchMath.predictTouchPower(stamina, Config.Stamina.BlockCost, zoneActive)
+		local predicted = TouchMath.buildBlock(
+			old,
+			clientTime,
+			root.CFrame,
+			hitboxMult(),
+			power,
+			BallRenderer:GetTrajectoryKind()
+		)
+		BallRenderer:Predict(predicted, clientTime, payload.kind)
+	end
+end
+
+-- T-023: is the block box active right now (held, airborne, in net range)?
+local function blockActiveNow(root: BasePart?): boolean
+	return root ~= nil and TouchMath.blockActive(blockHeld, airborne(), root.Position)
+end
+
+-- T-023: every frame: block pose on / off, and fire once when the drawn ball enters the active box moving into our court.
+local function stepBlock()
+	local _, root = getHumanoid()
+	local active = blockActiveNow(root)
+	if active and not blockPosed then
+		blockPosed = true
+		showPose(BLOCK_POSE_SHOULDER_ANGLE, BLOCK_POSE_MAX)
+		blockPoseToken = poseToken
+	elseif not active and blockPosed then
+		blockPosed = false
+		if poseToken == blockPoseToken then
+			poseToken += 1
+			endPose()
+		end
+	end
+	local ballPos = BallRenderer:GetBallPosition()
+	if not active or not root or not ballPos then
+		blockLatched = false
+		return
+	end
+	local from = BallRenderer:GetPreviousBallPosition() or ballPos
+	local fraction = TouchMath.blockSweepFraction(from, ballPos, root.CFrame, hitboxMult(), 0)
+	if not fraction then
+		blockLatched = false
+		return
+	end
+	if blockLatched then
+		return
+	end
+	blockLatched = true
+	local clientTime = entryServerTime(fraction)
+	local traj = BallRenderer:GetTrajectory()
+	if traj and TouchMath.blockIncoming(Trajectory.velocityAt(traj, clientTime), root.CFrame) then
+		fireBlock(root, clientTime)
 	end
 end
 
@@ -418,6 +535,7 @@ local function stepBuffers()
 		end
 	end
 	stepSpike(t, frameStart)
+	stepBlock()
 	local s = armedSet
 	if s then
 		local _, root = getHumanoid()
@@ -432,6 +550,17 @@ local function stepBuffers()
 			end
 		end
 	end
+end
+
+-- T-023: RMB held with block intent (pressed while no spike charge ran). Sent as Net.ActionState.blocking.
+function ActionController:IsBlockHeld(): boolean
+	return blockHeld
+end
+
+-- T-023: is the local block box active (held, airborne, within Block.MaxNetDistance of the net)?
+function ActionController:IsBlockActive(): boolean
+	local _, root = getHumanoid()
+	return blockActiveNow(root)
 end
 
 -- T-021: is a receive release armed right now (HitboxVisualizer pulses the receive box while it is)?
@@ -480,8 +609,11 @@ function ActionController:Start()
 				spikeFeint = true
 				print("[NET] Spike charge -> Feint")
 			end
+		elseif action == "BumpStance" and isDown then
+			blockHeld = true -- T-023: no spike charge running -> block intent (a feint press never gets here)
 		elseif action == "BumpStance" and not isDown then
 			receiveCharging = false -- stance dropped mid-charge
+			blockHeld = false
 		end
 	end)
 
@@ -494,6 +626,8 @@ function ActionController:Start()
 		armedSet = nil
 		armedSpike = nil
 		spikeCharging = false
+		blockLatched = false
+		blockPosed = false
 		table.clear(posedJoints)
 	end)
 end

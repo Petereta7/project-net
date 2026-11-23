@@ -6,7 +6,7 @@
 -- Geometry comes from the same shared functions the touch checks use (TouchMath.receiveBox / setBox), updated
 -- every RenderStepped, so the drawing can't disagree with the real check (the server additionally adds
 -- Config.Net.HitTolerance, which is not drawn: the client checks with tolerance 0, like ActionController).
---   * Colour per kind: receive blue, set yellow, spike red (block purple, dive orange reserved for later tasks).
+--   * Colour per kind: receive blue, set yellow, spike red, block purple (dive orange reserved for a later task).
 --   * Lit (LIT_TRANSPARENCY) while the move is possible, dim (DIM_TRANSPARENCY) while it isn't, green while the
 --     drawn ball (BallRenderer:GetBallPosition) is inside it.
 --   * Receive is possible for the local player in bump stance on the ground (same rule as ActionController). Other
@@ -19,6 +19,9 @@
 --     "inside" is the same swept ball-centre test ActionController uses.
 --   * T-019: the spike hitbox is a sphere around the raised hitting hand (TouchMath.spikeHand, Ball part); lit while the
 --     character is airborne (spikes are mid-air only), "inside" is the same swept ball-centre test ActionController uses.
+--   * T-023: the block box sits above the head (TouchMath.blockBox, Block part, drawn without the ball radius the hit
+--     test adds); lit while active: the local player's ActionController:IsBlockActive(), other players' server flag
+--     (Player attribute "NetBlocking") + airborne + within Block.MaxNetDistance of the net (TouchMath.blockActive).
 --   * Ball collision sphere: a SphereHandleAdornment of radius Ball.Diameter / 2 (AlwaysOnTop) at the drawn ball.
 -- Parts are created once per player and reused (no per-frame Instance creation); destroyed when the player leaves.
 
@@ -47,19 +50,19 @@ local PULSE_MIN_TRANSPARENCY = 0.45
 local PULSE_MAX_TRANSPARENCY = 0.85
 local PULSE_HZ = 6
 
-type HitboxKind = "Receive" | "Set" | "Spike"
+type HitboxKind = "Receive" | "Set" | "Spike" | "Block"
 
 type KindDef = {
 	kind: HitboxKind,
 	color: Color3,
 }
 
--- Drawing order and colours. Block (purple 170,80,255), Dive (orange 255,150,40) get added here when their
--- hitboxes exist in code.
+-- Drawing order and colours. Dive (orange 255,150,40) gets added here when its hitbox exists in code.
 local KINDS: { KindDef } = {
 	{ kind = "Receive", color = Color3.fromRGB(60, 140, 255) },
 	{ kind = "Set", color = Color3.fromRGB(255, 220, 40) },
 	{ kind = "Spike", color = Color3.fromRGB(255, 60, 60) },
+	{ kind = "Block", color = Color3.fromRGB(170, 80, 255) },
 }
 
 type Visual = {
@@ -139,6 +142,8 @@ local function geometry(kind: HitboxKind, root: BasePart, hitboxMult: number): (
 	elseif kind == "Spike" then
 		local centre, radius = TouchMath.spikeHand(root.CFrame, hitboxMult)
 		return CFrame.new(centre), Vector3.one * (2 * radius)
+	elseif kind == "Block" then
+		return TouchMath.blockBox(root.CFrame, hitboxMult)
 	end
 	return TouchMath.setBox(root.CFrame, hitboxMult)
 end
@@ -150,19 +155,30 @@ local function inside(kind: HitboxKind, ballPos: Vector3, root: BasePart, hitbox
 		return TouchMath.receiveSweepHit(from, ballPos, root.CFrame, hitboxMult, 0)
 	elseif kind == "Spike" then
 		return TouchMath.spikeSweepHit(from, ballPos, root.CFrame, hitboxMult, 0)
+	elseif kind == "Block" then
+		return TouchMath.blockSweepHit(from, ballPos, root.CFrame, hitboxMult, 0)
 	end
 	return TouchMath.setSweepHit(from, ballPos, root.CFrame, hitboxMult, 0)
 end
 
 -- Is `kind` currently possible for this character? Receive only for the local player in bump stance; spike while
 -- airborne (FloorMaterial replicates for every character).
-local function possible(kind: HitboxKind, owner: Player, humanoid: Humanoid): boolean
+local function possible(kind: HitboxKind, owner: Player, humanoid: Humanoid, root: BasePart): boolean
 	if kind == "Receive" then
 		return owner == player
 			and InputController:IsDown("BumpStance")
 			and humanoid.FloorMaterial ~= Enum.Material.Air
 	elseif kind == "Spike" then
 		return humanoid.FloorMaterial == Enum.Material.Air
+	elseif kind == "Block" then
+		if owner == player then
+			return ActionController:IsBlockActive()
+		end
+		return TouchMath.blockActive(
+			owner:GetAttribute("NetBlocking") == true,
+			humanoid.FloorMaterial == Enum.Material.Air,
+			root.Position
+		)
 	end
 	return true
 end
@@ -209,7 +225,7 @@ local function render()
 				local pulse = PULSE_MIN_TRANSPARENCY
 					+ (PULSE_MAX_TRANSPARENCY - PULSE_MIN_TRANSPARENCY) * wave
 				style(v, def.color, pulse)
-			elseif possible(def.kind, owner, humanoid) then
+			elseif possible(def.kind, owner, humanoid, root) then
 				style(v, def.color, LIT_TRANSPARENCY)
 			else
 				style(v, def.color, DIM_TRANSPARENCY)

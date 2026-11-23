@@ -53,6 +53,7 @@ type Trajectory = Trajectory.Trajectory
 type Track = {
 	traj: Trajectory,
 	plan: BallSim.Plan,
+	kind: Types.TouchKind, -- T-023: touch kind of the path (the server's payload.kind, or the predicted kind)
 }
 
 type Pending = {
@@ -101,8 +102,8 @@ local function makePart(name: string): Part
 	return part
 end
 
-local function newTrack(traj: Trajectory): Track
-	return { traj = traj, plan = BallSim.plan(traj) }
+local function newTrack(traj: Trajectory, kind: Types.TouchKind): Track
+	return { traj = traj, plan = BallSim.plan(traj), kind = kind }
 end
 
 -- Predict net bounces / tape deflections / antenna drops locally (same deterministic BallSim as the server) so the
@@ -154,7 +155,8 @@ local function onTrajectory(payload: Types.BallTrajectoryPayload?)
 		return
 	end
 	local track = newTrack(
-		Trajectory.new(payload.p0, payload.v0, payload.t0, payload.curves, payload.gravity, payload.drag)
+		Trajectory.new(payload.p0, payload.v0, payload.t0, payload.curves, payload.gravity, payload.drag),
+		payload.kind
 	)
 	authoritative = track
 	ball.Parent = Workspace
@@ -302,13 +304,19 @@ function BallRenderer:GetTrajectory(): Trajectory?
 	return if track then track.traj else nil
 end
 
+-- T-023: the touch kind of the drawn path (nil when hidden). A predicted block uses it to tell a wipe (incoming Spike).
+function BallRenderer:GetTrajectoryKind(): Types.TouchKind?
+	local track = drawn
+	return if track then track.kind else nil
+end
+
 -- T-017: draw `traj` (the local player's predicted touch, sent with `clientTime`) at once, until the server answers.
 function BallRenderer:Predict(traj: Trajectory, clientTime: number, kind: Types.TouchKind)
 	if not authoritative then
 		return
 	end
 	blend = nil
-	drawn = newTrack(traj)
+	drawn = newTrack(traj, kind)
 	pending = { clientTime = clientTime, kind = kind, sentAt = os.clock() }
 	print(
 		string.format(

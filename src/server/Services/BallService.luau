@@ -187,6 +187,16 @@ function BallService:GetLiveTrajectory(): (Trajectory?, number?, number?)
 	return state.traj, state.plan.landTime, state.issuedAt
 end
 
+-- T-023: the touch kind and toucher (UserId, nil for launches) of the live trajectory; nil when no ball is in play.
+-- Net bounces keep the kind of the touch that sent the ball (a spike off the net is still a Spike).
+function BallService:GetLiveTouch(): (Types.TouchKind?, number?)
+	local state = current
+	if not state or state.landed then
+		return nil, nil
+	end
+	return state.kind, state.toucher
+end
+
 -- Debug (server only, for MCP execute_luau / tests): launch from p0 with v0 starting now. `kind` (default "Serve")
 -- picks the ball feel (gravity + drag, Config.BallFeel, T-016) and is broadcast as the touch kind.
 function BallService:DebugLaunch(p0: Vector3, v0: Vector3, curves: { Types.Curve }?, kind: Types.TouchKind?)
