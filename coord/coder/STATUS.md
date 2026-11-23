@@ -56,3 +56,14 @@
   - `tests/Config.spec.luau`: deep freeze; every leaf is a finite number (or a boolean); no negatives; durations and cooldowns > 0;
     `*Multiplier` in (0, 3]; RollOdds sum to 1; min/max pairs are in order; court dimensions > 0.
 - Notes for Architect: `tools/analyze.sh` type-checks `src` only, not `tests` (tests use `@lune/*` types that the Roblox definitions don't have).
+
+### T-007 — DONE @ 7a90765
+- Checks: stylua ✓ | selene ✓ (0/0/0) | tests 9/9 ✓ | rojo build ✓ | luau-lsp analyze ✓ | CI ✓ (run 45108985224) | Studio playtest n/a (no Playtest section)
+- What changed (`src/shared/Config.luau`):
+  - `Jump.MinHeight = 3`, `Jump.MaxHeight = 7` (GDD 3.3 revised).
+  - `Stamina.JumpChargeCost = 4` (GDD 3.3); the "charge surcharge TBD" comment on `JumpCost` is gone.
+  - New `Config.Feint = { Speed = 22, BlockerClearance = 1.5, NetClearance = 3, MaxLandingDistanceFromNet = 6 }` (GDD 3.6), each value cited.
+  - `tests/Config.spec.luau`: one new test: feint speed < spike min speed, and the feint landing distance fits in one court half.
+- Notes for Architect:
+  - X-001 answered in RUN_RESULTS.md (CI green for T-002 and T-003).
+  - Correction to my T-003 report: `a7a664e` was the sha before the rebase. The T-003 commit on main is **68b9b62**.
