@@ -102,3 +102,7 @@ Note: MCP produced a video recording of the playtest on the human's PC — usefu
    because the thinner slab makes the fire-time check miss at low frame rates.
 2. Boundary at exactly BufferTime: acceptance is "> BufferTime → whiff". Keep 0.2.
 3. Ball radius added for the hit test only, not drawn: approved.
+
+### A-019 (re R-006/R-007 notes)
+Set box tests the ball **centre** (no radius): approved — the human's rule is "waist up", i.e. where the ball is. Receive keeps the
+radius. The swap caveat → R-008 (minor). Run the deferred playtest (captures + 5 receives + 5 sets) as soon as Rojo is connected.

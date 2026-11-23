@@ -65,7 +65,7 @@
 
 
 ### R-006 — major — T-021 — receive slab shape (human feel test, screenshot of the T-021 work-in-progress)
-- **Status:** OPEN — **do first, even if T-021 is already committed**
+- **Status:** CODE VERIFIED @ 1ab749d + 46ac6b5 — awaiting playtest evidence (Rojo plugin was disconnected; human asked to reconnect)
 - **Problem (human):** the slab is tilted the wrong way (front edge high, back edge low — it must be **front low, back high**), it is
   far too thick, and its footprint is too big. It should extend only **slightly past the character on every side** ("a few pixels
   past the arms").
@@ -83,7 +83,7 @@
 
 
 ### R-007 — major — T-018 — set hitbox shape (human)
-- **Status:** OPEN — do together with R-006
+- **Status:** CODE VERIFIED @ 1ab749d + 46ac6b5 — awaiting playtest evidence
 - **Problem (human):** the set sphere (r 5 around a point above the head) is far too big. For setting, **only the top half of the
   character counts — waist up** — and it can be a rectangle.
 - **Fix:** replace the set sphere with an **oriented box** (yaw only, like the receive slab, no tilt): bottom at the waist (HRP height),
@@ -93,3 +93,12 @@
 - **Tests:** HRP (0,3,0) facing +X: (0,5.5,0) in (head height), (0,2.9,0) out (below waist), (0,4,2.4) out (beyond 2.3 half-width),
   (1.4,4,0) in, (1.6,4,0) out.
 - **Acceptance:** capture showing the yellow box covering waist-to-just-above-head; practice Set mode still works (report 5 attempts).
+
+
+### R-008 — minor — R-006 extension — entry time across a trajectory swap
+- **Status:** OPEN
+- **Problem:** (Coder's caveat) if the drawn trajectory changed between the two frames, the interpolated entry time can fall before
+  the new trajectory existed → server says `stale`.
+- **Fix:** client clamps `clientTime = max(entryTime, drawnTrajectoryStartTime)` where `drawnTrajectoryStartTime` is the server time
+  at which the client started drawing the current trajectory (its t0 for touches/launches, or the receive time of the broadcast,
+  whichever is later). Add a unit test for the clamp.
