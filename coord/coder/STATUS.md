@@ -155,3 +155,20 @@
   - **Jumps at low stamina are never refused**: the client jumps immediately and the server takes what's left (down to 0). GDD 3.2 forbids only jump-*charging* at 0, which the client enforces. The server doesn't validate jump height. An exploiter could jump at charge 1 while reporting 0; a later anti-cheat task could compare the root's vertical velocity with the reported charge.
   - Bump stance only changes speed for now. It isn't sent to the server (that comes with the receive task).
   - ActionState isn't rate-limited. A spamming client only sets booleans, which is cheap, but I can add a limiter if you want one.
+
+### T-010 — DONE @ c1504dc
+### R-001 FIXED @ c1504dc
+- Checks: stylua ✓ | selene ✓ (0/0/0) | tests 58/58 ✓ (BallSim.spec: acceptance 1 updated to land at y = 0.75, plus 5 new specs) | rojo build ✓ | luau-lsp analyze ✓ | CI: see push | Studio playtest ✓
+- Playtest (MCP, Server + Client):
+  - Startup log: `[NET] Removed place Baseplate; court provides its own floor`. `Workspace.Baseplate` is gone and `Court.OutFloor.Transparency` = 0 ✓.
+  - `BallDebugLaunch((-20,10,14.5),(30,25,0))` → `[NET] Ball fault Antenna by side A at (0.00, 8.89, 14.50), 0.667 s after touch` ✓
+  - `BallDebugLaunch((-20,10,0),(30,25,0))` → `[NET] Ball landed IN side B at (6.58, 0.75, 0.00), 0.886 s after touch` ✓. Client `Ball.Position` right after landing: (6.58, 0.75, 0), the same as in flight, so there's no pop-up. screen_capture shows the ball resting on the floor and the grey run-off floor around the court ✓.
+- What changed:
+  - `BallSim`: `radius()`, `floorContactY()`, `crossingHalfWidth()` (= halfWidth − radius). `plan` lands at y = radius. At the first X=0 crossing before landing it checks antenna first (`|z| > crossingHalfWidth` → `faultTime/faultPos/faultReason="Antenna"`), then the net (y < netTop). `BallSim.dropAt(traj, t)` is a zero-velocity trajectory from the fault point. A crossing exactly at the edge is clean.
+  - `BallService`: on `faultTime` it logs, replaces the trajectory with `dropAt` (broadcast, marked landed so the rally is over), and fires `Landed(pos, false, side, "Antenna")`. Floor and out-of-bounds landings now fire reason `"In"`/`"Out"`. Exported type `LandedReason`.
+  - `BallRenderer`: predicts the fault drop locally (same as the net bounce), puts the ball at `landPos` (already the centre) after landing, and draws the marker on the floor under `landPos`.
+  - `CourtService` (R-001): destroys `Workspace.Baseplate` if present and logs once. OutFloor is visible (`OUT_FLOOR_COLOR` grey, SmoothPlastic) with its top 0.05 studs below the court floor (`OUT_FLOOR_DROP`, was 0.01 × thickness) to avoid z-fighting.
+  - Config: the `Ball.Diameter` comment now says radius is used for collisions (no value change).
+- Notes for Architect:
+  - **Antenna `side`** is the side the ball came from (the sign of vx at the crossing), not `Court.sideOf(crossPos)`, which would always say B on the plane. So it names the faulting side. Rules.pointWinner (T-011) uses possession anyway.
+  - The antenna check applies at any height, both above the antenna top and outside the net. That follows the crossing-space rule as specified.
