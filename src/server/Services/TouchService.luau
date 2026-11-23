@@ -20,7 +20,8 @@
 --   no_character   no character / root part / history
 --   not_grounded   the character was in the air at t
 --   not_in_stance  the client has not reported bump stance (Net.ActionState.bumpStance)
---   out_of_range   T-021: the ball path over [t - Config.Net.HitSweepTime, t] (not before the trajectory's t0) misses
+--   out_of_range   T-021/R-006: the ball path over [t - Net.HitSweepTime, t + Net.HitSweepTime] (TouchMath.
+--                  serverSweepSegment; not before the trajectory's t0) misses
 --                  the receive box of the rewound root CFrame (TouchMath.receiveSweepHit: box x Zone hitbox mult, half-
 --                  extents + ball radius + Config.Net.HitTolerance)
 -- On success: power = SpendForTouch(ReceiveCost) x Zone power (A-009), AddTouch, yaw = rewound facing, pitch from
@@ -29,7 +30,7 @@
 -- BallService:SetTrajectory(traj, "Receive", userId), and a "[NET] Receive by <name> charge ..." log line.
 --
 -- Set (T-018, GDD 3.5), on the ground or in the air, no stance: the same no_ball / stale / no_character checks, then
---   out_of_range   R-007: the ball centre's path over [t - Config.Net.HitSweepTime, t] (not before t0) misses the set
+--   out_of_range   R-007: the ball centre's path over TouchMath.serverSweepSegment(traj, t) misses the set
 --                  box of the rewound root CFrame (TouchMath.setSweepHit: waist-up box x Zone hitbox mult, half-
 --                  extents + Config.Net.HitTolerance)
 -- On success: power = SpendForTouch(SetCost) x Zone power, AddTouch, TouchMath.buildSet (no random error), log
@@ -206,10 +207,15 @@ local function receive(player: Player, request: Request, t: number): string
 	local zone = PlayerStateService:GetZoneMultipliers(player)
 	local hitboxMult = if zone then zone.hitbox else 1
 	local look = sample.cframe.LookVector
-	local ballBefore = Trajectory.positionAt(traj, math.max(t - Config.Net.HitSweepTime, traj.t0))
-	local ballAtT = Trajectory.positionAt(traj, t)
+	local ballBefore, ballAfter = TouchMath.serverSweepSegment(traj, t)
 	if
-		not TouchMath.receiveSweepHit(ballBefore, ballAtT, sample.cframe, hitboxMult, Config.Net.HitTolerance)
+		not TouchMath.receiveSweepHit(
+			ballBefore,
+			ballAfter,
+			sample.cframe,
+			hitboxMult,
+			Config.Net.HitTolerance
+		)
 	then
 		return reject(player, request, "out_of_range")
 	end
@@ -256,9 +262,10 @@ local function set(player: Player, request: Request, t: number): string
 	end
 	local zone = PlayerStateService:GetZoneMultipliers(player)
 	local hitboxMult = if zone then zone.hitbox else 1
-	local ballBefore = Trajectory.positionAt(traj, math.max(t - Config.Net.HitSweepTime, traj.t0))
-	local ballAtT = Trajectory.positionAt(traj, t)
-	if not TouchMath.setSweepHit(ballBefore, ballAtT, sample.cframe, hitboxMult, Config.Net.HitTolerance) then
+	local ballBefore, ballAfter = TouchMath.serverSweepSegment(traj, t)
+	if
+		not TouchMath.setSweepHit(ballBefore, ballAfter, sample.cframe, hitboxMult, Config.Net.HitTolerance)
+	then
 		return reject(player, request, "out_of_range")
 	end
 

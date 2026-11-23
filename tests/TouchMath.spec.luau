@@ -255,6 +255,87 @@ return function(test)
 		expect.vecNear(sbox.LookVector, Vector3.xAxis, 1e-9, "set box looks along the facing")
 		expect.vecNear(ssize, Vector3.new(4.6, 3.2, 3), 1e-9, "set size (Width, Height, Depth)")
 	end)
+	-- R-006 / R-007: a ball at 60 studs/s crosses a thin hitbox between two 15-fps frames (0.067 s apart). The client
+	-- sends the interpolated entry time; the server's sweep around that t hits, while one around the fire time misses.
+	local function fallingBall(fromY: number, speed: number?): Trajectory.Trajectory
+		-- Straight down at x = 0, z = 0 (gravity ~0, so the speed stays constant; default 60 studs/s).
+		return Trajectory.new(Vector3.new(0, fromY, 0), Vector3.new(0, -(speed or 60), 0), 0, nil, 1e-6, 0)
+	end
+	local FRAME = 0.067
+
+	test(
+		"R-006: receive slab crossed between two frames -> entry-time clientTime hits on the server",
+		function()
+			local root = CFrame.new(Vector3.new(0, 3, 0), Vector3.new(1, 3, 0))
+			local traj = fallingBall(4.6) -- inflated slab spans y [1.67, 4.33] here; frame 2 at y 0.58
+			local t1, t2 = 0, FRAME
+			local a, b = Trajectory.positionAt(traj, t1), Trajectory.positionAt(traj, t2)
+			expect.equal(TouchMath.receiveSweepHit(a, a, root, 1, 0), false, "frame 1: above the slab")
+			expect.equal(
+				TouchMath.receiveSweepHit(b, b, root, 1, 0),
+				false,
+				"frame 2: already below the slab"
+			)
+			local fraction = TouchMath.receiveSweepFraction(a, b, root, 1, 0)
+			expect.truthy(fraction ~= nil, "the swept test sees the crossing")
+			local entry = TouchMath.entryTime(t1, t2, fraction :: number)
+			expect.truthy(entry > t1 and entry < t2, "entry time inside the crossing frame")
+			local p = Trajectory.positionAt(traj, entry)
+			expect.truthy(
+				TouchMath.receiveSweepHit(p, p, root, 1, 1e-6),
+				"ball at the entry time touches the slab (on the face, float tolerance)"
+			)
+			local s1, s2 = TouchMath.serverSweepSegment(traj, entry)
+			expect.truthy(
+				TouchMath.receiveSweepHit(s1, s2, root, 1, 0),
+				"server check at the entry time: hit"
+			)
+			local f1, f2 = TouchMath.serverSweepSegment(traj, t2)
+			expect.equal(
+				TouchMath.receiveSweepHit(f1, f2, root, 1, 0),
+				false,
+				"server check at the fire time: miss"
+			)
+		end
+	)
+
+	test(
+		"R-007: set box crossed between two frames (90 studs/s) -> entry-time clientTime hits on the server",
+		function()
+			local root = CFrame.new(Vector3.new(0, 3, 0), Vector3.new(1, 3, 0))
+			-- 90 studs/s: the 3.2-tall box is crossed between frames (frame 1 y 7 above the top 6.2, frame 2 y 0.97), and the
+			-- fire-time window (y 0.97 +- 1.5) stays below the waist (3.0).
+			local traj = fallingBall(7, 90)
+			local t1, t2 = 0, FRAME
+			local a, b = Trajectory.positionAt(traj, t1), Trajectory.positionAt(traj, t2)
+			expect.equal(TouchMath.setSweepHit(a, a, root, 1, 0), false, "frame 1: above the box")
+			expect.equal(TouchMath.setSweepHit(b, b, root, 1, 0), false, "frame 2: below the waist")
+			local fraction = TouchMath.setSweepFraction(a, b, root, 1, 0)
+			expect.truthy(fraction ~= nil, "the swept test sees the crossing")
+			local entry = TouchMath.entryTime(t1, t2, fraction :: number)
+			expect.near(Trajectory.positionAt(traj, entry).Y, 6.2, 1e-3, "entered at the top face")
+			local s1, s2 = TouchMath.serverSweepSegment(traj, entry)
+			expect.truthy(TouchMath.setSweepHit(s1, s2, root, 1, 0), "server check at the entry time: hit")
+			local f1, f2 = TouchMath.serverSweepSegment(traj, t2)
+			expect.equal(
+				TouchMath.setSweepHit(f1, f2, root, 1, 0),
+				false,
+				"server check at the fire time: miss"
+			)
+		end
+	)
+
+	test("R-006: serverSweepSegment spans [max(t - HitSweepTime, t0), t + HitSweepTime]", function()
+		local traj = fallingBall(10)
+		local h = Config.Net.HitSweepTime
+		local a, b = TouchMath.serverSweepSegment(traj, 0.5)
+		expect.vecNear(a, Trajectory.positionAt(traj, 0.5 - h), 1e-9, "start")
+		expect.vecNear(b, Trajectory.positionAt(traj, 0.5 + h), 1e-9, "end")
+		local a0 = TouchMath.serverSweepSegment(traj, 0.001)
+		expect.vecNear(a0, traj.p0, 1e-9, "not before t0")
+		expect.near(TouchMath.entryTime(1, 2, 0.25), 1.25, 1e-12, "entryTime")
+	end)
+
 	test("R-003 probe: t = landTime - 0.05 arriving at landTime + 0.08 is accepted", function()
 		local old, landTime = receive(0, 0)
 		local arrival = landTime + 0.08

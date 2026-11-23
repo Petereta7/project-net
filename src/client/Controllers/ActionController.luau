@@ -138,18 +138,28 @@ local function receiveBoxFraction(root: BasePart): number?
 	return TouchMath.receiveSweepFraction(from, ballPos, root.CFrame, hitboxMult(), 0)
 end
 
--- R-007: did the drawn ball's move from the previous frame to this one touch the waist-up set box?
-local function ballInSetHitbox(root: BasePart): boolean
+-- R-007: where along the drawn ball's move from the previous frame to this one it first touched the waist-up set box.
+local function setBoxFraction(root: BasePart): number?
 	local ballPos = BallRenderer:GetBallPosition()
 	if not ballPos then
-		return false
+		return nil
 	end
 	local from = BallRenderer:GetPreviousBallPosition() or ballPos
-	return TouchMath.setSweepHit(from, ballPos, root.CFrame, hitboxMult(), 0)
+	return TouchMath.setSweepFraction(from, ballPos, root.CFrame, hitboxMult(), 0)
+end
+
+-- R-006: the server time the drawn ball entered the hitbox (interpolated between the previous and current frame by the
+-- swept fraction). Sent as clientTime so a thin hitbox crossed between two frames is checked where it was crossed.
+local function entryServerTime(fraction: number): number
+	local fromTime, toTime = BallRenderer:GetBallTimes()
+	if not fromTime or not toTime then
+		return Workspace:GetServerTimeNow()
+	end
+	return TouchMath.entryTime(fromTime, toTime, fraction)
 end
 
 -- Send the receive request (the ball is known to be in the box), predict it, show the pose.
-local function fireReceive(root: BasePart, charge: number)
+local function fireReceive(root: BasePart, charge: number, clientTime: number)
 	local camera = Workspace.CurrentCamera
 	if not camera then
 		return
@@ -158,7 +168,7 @@ local function fireReceive(root: BasePart, charge: number)
 		kind = "Receive",
 		aim = camera.CFrame.LookVector,
 		charge = charge,
-		clientTime = Workspace:GetServerTimeNow(),
+		clientTime = clientTime,
 	}
 	requestRemote:FireServer(payload)
 	local old = BallRenderer:GetTrajectory()
@@ -172,7 +182,7 @@ local function fireReceive(root: BasePart, charge: number)
 end
 
 -- Send the set request (the ball is known to be in the hitbox), predict it, show the pose.
-local function fireSet(root: BasePart, back: boolean)
+local function fireSet(root: BasePart, back: boolean, clientTime: number)
 	local camera = Workspace.CurrentCamera
 	if not camera then
 		return
@@ -181,7 +191,7 @@ local function fireSet(root: BasePart, back: boolean)
 		kind = "Set",
 		aim = camera.CFrame.LookVector,
 		charge = 1,
-		clientTime = Workspace:GetServerTimeNow(),
+		clientTime = clientTime,
 		setBack = back,
 	}
 	requestRemote:FireServer(payload)
@@ -205,8 +215,9 @@ local function releaseReceive()
 		return
 	end
 	local charge = receiveCharge()
-	if receiveBoxFraction(root) then
-		fireReceive(root, charge)
+	local fraction = receiveBoxFraction(root)
+	if fraction then
+		fireReceive(root, charge, entryServerTime(fraction))
 		return
 	end
 	-- T-021: not in the box yet -> arm. A ball that has already passed never enters again, so that is still a whiff.
@@ -220,9 +231,10 @@ local function trySet(back: boolean)
 	if not root then
 		return
 	end
-	if ballInSetHitbox(root) then
+	local fraction = setBoxFraction(root)
+	if fraction then
 		armedSet = nil
-		fireSet(root, back)
+		fireSet(root, back, entryServerTime(fraction))
 		return
 	end
 	local t = os.clock()
@@ -253,7 +265,7 @@ local function stepBuffers()
 					t - r.releasedAt
 				)
 			)
-			fireReceive(root, r.charge)
+			fireReceive(root, r.charge, entryServerTime(fraction :: number))
 		elseif t > r.expires then
 			armedReceive = nil
 			print(string.format("[NET] Receive buffer expired after %.3f s (whiff)", t - r.releasedAt))
@@ -264,10 +276,13 @@ local function stepBuffers()
 		local _, root = getHumanoid()
 		if not root or t > s.expires then
 			armedSet = nil
-		elseif ballInSetHitbox(root) then
-			armedSet = nil
-			print(string.format("[NET] Set buffered: fired %.3f s after press", t - s.pressedAt))
-			fireSet(root, s.back)
+		else
+			local fraction = setBoxFraction(root)
+			if fraction then
+				armedSet = nil
+				print(string.format("[NET] Set buffered: fired %.3f s after press", t - s.pressedAt))
+				fireSet(root, s.back, entryServerTime(fraction))
+			end
 		end
 	end
 end

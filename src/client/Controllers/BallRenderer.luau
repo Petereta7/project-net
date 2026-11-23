@@ -71,6 +71,9 @@ local blend: Blend? = nil
 local inFlight = false
 -- T-021: where the ball was drawn on the previous frame while in flight (nil if it wasn't), for swept hit tests.
 local previousPos: Vector3? = nil
+-- R-006: server times (GetServerTimeNow) the current and previous drawn positions were computed for.
+local drawTime: number? = nil
+local previousTime: number? = nil
 
 local function makePart(name: string): Part
 	local part = Instance.new("Part")
@@ -219,6 +222,8 @@ local function render()
 		end
 	end
 	previousPos = if inFlight and ball.Parent ~= nil then ball.Position else nil
+	previousTime = if previousPos then drawTime else nil
+	drawTime = now
 	inFlight = flying
 	ball.Position = pos
 
@@ -248,6 +253,15 @@ function BallRenderer:GetPreviousBallPosition(): Vector3?
 		return nil
 	end
 	return previousPos
+end
+
+-- R-006: the server times of the previous and current drawn positions (previous falls back to current when there was
+-- no previous frame in flight). ActionController turns a swept-hit fraction into the entry time it sends.
+function BallRenderer:GetBallTimes(): (number?, number?)
+	if not inFlight or ball.Parent == nil or not drawTime then
+		return nil, nil
+	end
+	return previousTime or drawTime, drawTime
 end
 
 -- T-017: the trajectory the drawn ball follows now (nil when hidden). ActionController builds its prediction from

@@ -307,4 +307,18 @@ function TouchMath.receiveSweepHit(
 	return TouchMath.receiveSweepFraction(from, to, root, hitboxMult, tolerance) ~= nil
 end
 
+-- R-006: the ball path segment the server tests for a touch at rewound time `t`: from the position at
+-- max(t - Net.HitSweepTime, traj.t0) to the position at t + Net.HitSweepTime. The client sends the interpolated time
+-- the ball entered the hitbox (TouchMath.entryTime), so a thin hitbox crossed between two client frames is still hit.
+function TouchMath.serverSweepSegment(traj: Trajectory.Trajectory, t: number): (Vector3, Vector3)
+	local h = Config.Net.HitSweepTime
+	return Trajectory.positionAt(traj, math.max(t - h, traj.t0)), Trajectory.positionAt(traj, t + h)
+end
+
+-- R-006: the time the ball entered a hitbox, from the times of the two drawn frames it was swept between and the
+-- swept-hit fraction (0 = already inside at the earlier frame).
+function TouchMath.entryTime(fromTime: number, toTime: number, fraction: number): number
+	return fromTime + (toTime - fromTime) * fraction
+end
+
 return TouchMath

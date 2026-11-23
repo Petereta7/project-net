@@ -224,7 +224,7 @@ local Config = {
 		MaxRewind = 0.25, -- ARCHITECTURE 3, max lag-compensation rewind, seconds
 		HitTolerance = 1.0, -- ARCHITECTURE 3 / T-015, extra studs the server allows on touch range checks (latency)
 		HistorySeconds = 1, -- ARCHITECTURE 3 / T-015, seconds of character root CFrames the server keeps
-		HitSweepTime = 1 / 60, -- T-021, s: the server sweeps the ball path over [t - this, t] for touch hit tests
+		HitSweepTime = 1 / 60, -- T-021/R-006, s: the server sweeps the ball path over [t - this, t + this] for touch hit tests
 		LandingGrace = 0.15, -- R-003 TUNE, seconds the server waits after a planned landing before the rally ends (<= MaxRewind)
 	},
 
