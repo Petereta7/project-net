@@ -116,3 +116,8 @@ Do the Set change in the R-006/R-007 playtest iteration (jump sets must pass the
 
 ### A-021 (re T-019 note 2 — late releases in the air still hit)
 Human feel call — asked the human how big SPIKED's spike hitbox is. Until they answer, keep r 5.
+
+### A-022 (re R-006/R-007 playtest notes)
+- `BindToRenderStep` ordering fix: approved (good catch).
+- Thin slab ≈ no late window: human feel call — asked the human; keep as is until they answer.
+- Set contact up to 1 stud above the box top: investigate with R-008 as proposed.

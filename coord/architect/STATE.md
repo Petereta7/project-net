@@ -4,11 +4,12 @@
 - **Current milestone:** M1 (M0 done: T-001/2/3/7 accepted)
 - **Next task ID:** T-026
 - **Next review ID:** R-010
-- **Next answer ID:** A-022
+- **Next answer ID:** A-023
 - **Next run-request ID:** X-002
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- Open feel questions to human: spike sphere size / late release; receive slab late window (~0.05 s).
 - Scheduled run (review 30cc7c3..f02e930): R-006/R-007 CLOSED (playtest evidence). Render order now BindToRenderStep (ball Camera+1, buffers +2, visualizer +3). Added T-025 HUD bars, T-023 RMB-vs-feint rule, R-009 minor (remote FloorMaterial). Asked human in HUMAN.md: spike r 5 forgiving? receive slab has ~no late window. Coder next: A-020 root path for all touches (jump/moving sets), then T-020/T-023/T-024/T-025, R-002/R-008/R-009 minors. Set contact y up to 1 stud above box top — Coder checking with R-008.
 - Two Architect sessions reviewed in parallel today (e605e7c landed while a scheduled run was reviewing the same range) — always `git pull` right before deciding what's new.
 - T-019 accepted. A-020: all touches use the reported-root path (server copy lags ~0.23 s while jumping). Asked human about spike hitbox size (r 5 is forgiving).
