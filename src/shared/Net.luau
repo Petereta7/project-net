@@ -1,0 +1,74 @@
+--!strict
+-- Single source of RemoteEvent names. The server creates them in ReplicatedStorage.Remotes at boot
+-- (Net.createRemotes); clients wait for them. Payload types are documented in Types.luau.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local FOLDER_NAME = "Remotes"
+
+local Net = {}
+
+Net.Names = table.freeze({
+	"BallTrajectory", -- Types.BallTrajectoryPayload, server -> all
+	"TouchRequest", -- Types.TouchRequestPayload, client -> server
+	"TouchRejected", -- Types.TouchRejectedPayload, server -> client
+	"MatchState", -- Types.MatchStatePayload, server -> all
+	"PlayerState", -- Types.PlayerStatePayload, server -> client
+})
+
+-- Server only. Creates the Remotes folder and one RemoteEvent per name. Idempotent.
+function Net.createRemotes()
+	assert(RunService:IsServer(), "Net.createRemotes is server-only")
+	local folder = ReplicatedStorage:FindFirstChild(FOLDER_NAME)
+	if not folder then
+		local newFolder = Instance.new("Folder")
+		newFolder.Name = FOLDER_NAME
+		newFolder.Parent = ReplicatedStorage
+		folder = newFolder
+	end
+	assert(folder, "Remotes folder missing")
+	for _, name in Net.Names do
+		if not folder:FindFirstChild(name) then
+			local remote = Instance.new("RemoteEvent")
+			remote.Name = name
+			remote.Parent = folder
+		end
+	end
+end
+
+local function getRemote(name: string): RemoteEvent
+	local folder: Instance
+	if RunService:IsServer() then
+		local found = ReplicatedStorage:FindFirstChild(FOLDER_NAME)
+		assert(found, "Net.createRemotes must run before remotes are used")
+		folder = found
+	else
+		folder = ReplicatedStorage:WaitForChild(FOLDER_NAME)
+	end
+	local remote = if RunService:IsServer() then folder:FindFirstChild(name) else folder:WaitForChild(name)
+	assert(remote and remote:IsA("RemoteEvent"), `Remote {name} missing`)
+	return remote
+end
+
+function Net.BallTrajectory(): RemoteEvent
+	return getRemote("BallTrajectory")
+end
+
+function Net.TouchRequest(): RemoteEvent
+	return getRemote("TouchRequest")
+end
+
+function Net.TouchRejected(): RemoteEvent
+	return getRemote("TouchRejected")
+end
+
+function Net.MatchState(): RemoteEvent
+	return getRemote("MatchState")
+end
+
+function Net.PlayerState(): RemoteEvent
+	return getRemote("PlayerState")
+end
+
+return Net

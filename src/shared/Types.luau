@@ -1,0 +1,70 @@
+--!strict
+-- Shared type definitions, including every RemoteEvent payload (see Net.luau).
+
+export type TeamId = "A" | "B"
+
+export type TouchKind = "Serve" | "Receive" | "Set" | "Spike" | "Feint" | "Block" | "Dive"
+
+-- Lateral sinusoid added to a trajectory (floater wobble, curve techniques). GDD 3.1 / T-004.
+export type Curve = {
+	amplitude: Vector3,
+	frequency: number,
+	phase: number,
+}
+
+export type MatchStateName =
+	"Lobby"
+	| "TeamSelect"
+	| "PreServe"
+	| "Serving"
+	| "Rally"
+	| "PointScored"
+	| "MatchEnd"
+
+-- Remote payloads ----------------------------------------------------------------------------------
+
+-- Server -> all clients, whenever the ball gets a new trajectory (ARCHITECTURE 3.2).
+export type BallTrajectoryPayload = {
+	p0: Vector3,
+	v0: Vector3,
+	t0: number, -- server time (workspace:GetServerTimeNow())
+	curves: { Curve }?,
+	kind: TouchKind,
+	toucher: number?, -- UserId of last toucher; nil for debug launches
+}
+
+-- Client -> server. Every field is untrusted and must be type-checked and clamped (ARCHITECTURE 3.4).
+export type TouchRequestPayload = {
+	kind: TouchKind,
+	aim: Vector3,
+	charge: number, -- 0..1
+	clientTime: number, -- client's estimate of server time at the touch
+}
+
+-- Server -> requesting client when a touch is invalid, so it can cancel FX.
+export type TouchRejectedPayload = {
+	kind: TouchKind,
+	clientTime: number,
+	reason: string,
+}
+
+-- Server -> all clients: full snapshot so late joiners resync (ARCHITECTURE 4).
+export type MatchStatePayload = {
+	state: MatchStateName,
+	score: { A: number, B: number },
+	setsWon: { A: number, B: number },
+	servingTeam: TeamId?,
+	server: number?, -- UserId of serving player
+	touches: number, -- touches by the side currently in possession
+	timer: number?, -- seconds remaining in a timed state
+}
+
+-- Server -> owning client: authoritative player state.
+export type PlayerStatePayload = {
+	stamina: number,
+	zonePoints: number,
+	zoneActive: boolean,
+}
+
+-- Roblox requires a module to return exactly one non-nil value; this module only exports types.
+return {}

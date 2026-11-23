@@ -1,0 +1,150 @@
+--!strict
+-- All gameplay tunables (GDD "TUNE" values) live here and nowhere else.
+-- Units: studs, seconds, stamina points, multipliers. Each value cites its GDD / ARCHITECTURE source.
+-- The whole table is deep-frozen; tests that need different values inject them (see T-004).
+
+local function deepFreeze<T>(value: T): T
+	local t = value :: any
+	for _, child in t do
+		if type(child) == "table" and not table.isfrozen(child) then
+			deepFreeze(child)
+		end
+	end
+	table.freeze(t)
+	return value
+end
+
+local Config = {
+	Ball = {
+		Gravity = 80, -- GDD 3.1, studs/s^2 pulling along -Y
+	},
+
+	Movement = {
+		WalkSpeed = 16, -- GDD 3.2, studs/s
+		SprintSpeed = 24, -- GDD 3.2, studs/s
+		BumpStanceSpeedMultiplier = 0.6, -- GDD 3.2
+	},
+
+	Stamina = {
+		Max = 100, -- GDD 3.2
+		SprintCostPerSecond = 12, -- GDD 3.2
+		JumpCost = 8, -- GDD 3.2 (base; charge surcharge TBD)
+		SpikeCost = 10, -- GDD 3.2
+		BlockCost = 6, -- GDD 3.2
+		DiveCost = 15, -- GDD 3.2
+		SetCost = 4, -- GDD 3.2
+		ReceiveCost = 3, -- GDD 3.2
+		RegenPerSecond = 10, -- GDD 3.2
+		RegenDelay = 1, -- GDD 3.2, seconds without spending before regen starts
+		RechargePerSecond = 30, -- GDD 3.2, while holding Recharge (rooted)
+		ExhaustedPowerMultiplier = 0.7, -- GDD 3.2, power of actions at 0 stamina
+	},
+
+	Jump = {
+		ChargeTime = 0.5, -- GDD 3.3, seconds for charge 0 -> 1
+		MinHeight = 6, -- GDD 3.3, studs (tap)
+		MaxHeight = 13, -- GDD 3.3, studs (full charge)
+	},
+
+	Receive = {
+		ChargeTime = 0.35, -- GDD 3.4, seconds for charge 0 -> 1
+		HitboxRadius = 4, -- GDD 3.4, sphere in front of chest
+		MaxAngularErrorDegrees = 35, -- GDD 3.4, error at charge 0 (scaled by 1 - charge)
+	},
+
+	Set = {
+		HitboxRadius = 5, -- GDD 3.5, sphere above head
+		TravelTime = 1.1, -- GDD 3.5, seconds
+	},
+
+	Spike = {
+		ChargeTime = 0.4, -- GDD 3.6, seconds for charge 0 -> 1
+		HitboxRadius = 5, -- GDD 3.6, sphere around raised hand
+		MinSpeed = 60, -- GDD 3.6, studs/s at charge 0
+		MaxSpeed = 140, -- GDD 3.6, studs/s at charge 1
+		WipeBandHeight = 1, -- GDD 3.6, top band of blocker hitbox, studs
+	},
+
+	Block = {
+		Width = 4, -- GDD 3.7, studs
+		Height = 3, -- GDD 3.7, studs above hands
+		ReflectSpeedMultiplier = 0.6, -- GDD 3.7, x incoming speed
+		MaxNetDistance = 4, -- GDD 3.7, studs from net plane
+	},
+
+	Dive = {
+		Distance = 14, -- GDD 3.8, studs
+		Duration = 0.35, -- GDD 3.8, seconds
+		Recovery = 0.8, -- GDD 3.8, seconds on floor
+		VaultWindow = 0.15, -- GDD 3.9, Sprint+Jump window after dive end, seconds
+	},
+
+	Serve = {
+		Clock = 8, -- GDD 3.10, seconds
+		FloaterCurveCountMin = 2, -- GDD 3.10, sinusoidal wobble components
+		FloaterCurveCountMax = 3, -- GDD 3.10
+	},
+
+	Zone = {
+		PointsPerTouch = 1, -- GDD 3.11
+		MaxPoints = 100, -- GDD 3.11
+		Duration = 20, -- GDD 3.11, seconds
+		PowerMultiplier = 1.15, -- GDD 3.11
+		HitboxMultiplier = 1.15, -- GDD 3.11
+		StaminaCostMultiplier = 0.7, -- GDD 3.11 (-30%)
+	},
+
+	Techniques = {
+		Cooldowns = {
+			HandBreaker = 80, -- GDD 3.12, seconds
+			IronWall = 100, -- GDD 3.12
+			LightningTempo = 50, -- GDD 3.12
+			FreezeFrame = 60, -- GDD 3.12
+			SpinCurve = 70, -- GDD 3.12
+			SkyfallServe = 30, -- GDD 3.12
+			Cushion = 55, -- GDD 3.12
+			RoyalServe = 120, -- GDD 3.12
+			AutoSave = 40, -- GDD 3.12
+			Hex = 120, -- GDD 3.12
+			RallyCry = 90, -- GDD 3.12
+		},
+		HexPowerMultiplier = 0.8, -- GDD 3.12 (-20% power)
+		HexHitboxMultiplier = 0.8, -- GDD 3.12 (-20% hitbox)
+		HexDuration = 60, -- GDD 3.12, seconds
+		RallyCryZoneBonus = 10, -- GDD 3.12, Zone points if already in Zone
+		WideGuardHitboxMultiplier = 1.2, -- GDD 3.12 (+20%)
+		CommonPassiveMinBonus = 0.01, -- GDD 3.12 (+1%)
+		CommonPassiveMaxBonus = 0.05, -- GDD 3.12 (+5%)
+		RollOdds = {
+			Common = 0.94, -- GDD 3.12
+			Rare = 0.04, -- GDD 3.12
+			Legendary = 0.015, -- GDD 3.12
+			Unique = 0.005, -- GDD 3.12
+		},
+	},
+
+	Rules = {
+		MaxTouches = 3, -- GDD 3.13, per side, block excluded
+		PointsToWinSet = 25, -- GDD 3.13
+		WinBy = 2, -- GDD 3.13
+		SetsCasual = 1, -- GDD 3.13, best of
+		SetsRanked = 3, -- GDD 3.13, best of
+		NetTouchFault = true, -- GDD 3.13, player net touch during play is a fault
+		PointScoredDuration = 2, -- ARCHITECTURE 4, seconds
+		MatchEndDuration = 10, -- ARCHITECTURE 4, seconds
+	},
+
+	Net = {
+		MaxRewind = 0.25, -- ARCHITECTURE 3, max lag-compensation rewind, seconds
+	},
+
+	Court = {
+		Length = 60, -- T-002, studs along X (both halves)
+		Width = 30, -- T-002, studs along Z
+		NetHeight = 7.5, -- T-002, studs, top of net
+		NetThickness = 0.3, -- T-002, studs
+		OutMargin = 15, -- T-002, studs beyond lines before ball is out of play
+	},
+}
+
+return deepFreeze(Config)
