@@ -359,7 +359,7 @@
   2. The server's `Net.HitTolerance` isn't drawn. The boxes show the client check, which decides whether a request is sent.
   3. When T-021 lands, the receive box becomes an oriented box. The visualizer will switch to a Block part with the CFrame and size from `TouchMath.receiveBox`, and its armed window will pulse.
 
-### T-021 — DONE @ f70478e
+### T-021 — DONE @ 3c0394e
 - Checks: `stylua --check` ✓ | `selene src` 0/0/0 ✓ | `lune run tests/run` 11 spec files, **120 passed, 0 failed** ✓ | `rojo build` ✓ | `tools/analyze.sh` clean ✓ | Studio playtest ✓ (MCP Server + Client, Rojo synced, input via `NetDebugClient.InputInject` per A-012 path 2)
 - What changed:
   - **Config.Receive:** `BoxForward 1`, `BoxUp 0`, `BoxSize { Width 7, Thickness 3, Length 7 }`, `BoxTiltFromFlat 30`, `BufferTime 0.2` (all TUNE). The tilt sign is **`BoxTiltFrontUp = true`** (a boolean, because Config.spec requires every number to be ≥ 0; set it to `false` to tilt the front edge down). Removed `HitboxRadius` and `HitboxForward`. Added `Set.BufferTime 0.1` and `Spike.BufferTime 0.1`. Also added **`Net.HitSweepTime = 1/60`** (the server's sweep window, so the number lives in Config).
