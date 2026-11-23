@@ -79,7 +79,12 @@ local Config = {
 
 	Set = {
 		HitboxRadius = 5, -- GDD 3.5, sphere above head
+		HitboxUp = 3, -- T-018 TUNE, studs, hitbox centre = root part + up x this (above the head)
 		TravelTime = 1.1, -- GDD 3.5, seconds
+		ShortDistance = 6, -- T-018 TUNE, studs, set distance with the camera pitched fully up or down
+		LongDistance = 18, -- T-018 TUNE, studs, set distance with a level camera
+		TargetAboveNet = 4, -- T-018 TUNE, studs, the set target is this far above the net top (a hittable point)
+		PoseDuration = 0.3, -- T-018, seconds the placeholder set pose (both hands above the head) is shown
 	},
 
 	Spike = {

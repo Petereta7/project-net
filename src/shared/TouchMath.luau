@@ -6,11 +6,17 @@
 -- contact (ball centre at BallSim.floorContactY) = lerp(ShortDistance, LongDistance, 1 - |pitch| / 90) x power,
 -- where pitch is the camera pitch in degrees (level camera -> long pass, up or down -> short pass).
 --
+-- Set (T-018, GDD 3.5): F sends the ball along the horizontal camera look, R the opposite way (character facing if the
+-- camera looks straight up/down). Distance = lerp(Set.ShortDistance, Set.LongDistance, 1 - |pitch| / 90) x power, to a
+-- target Set.TargetAboveNet above the net top (a hittable point, not the floor), reached in exactly Set.TravelTime
+-- with the Set ball feel. Set hitbox: sphere of radius Set.HitboxRadius (x Zone) centred Set.HitboxUp above the root.
+--
 -- Receive hitbox: a sphere of radius Config.Receive.HitboxRadius (x Zone hitbox multiplier) centred
 -- Config.Receive.HitboxForward studs in front of the HumanoidRootPart along its horizontal facing.
 
 local BallSim = require("./BallSim")
 local Config = require("./Config")
+local Court = require("./Court")
 local Trajectory = require("./Trajectory")
 
 local TouchMath = {}
@@ -101,6 +107,58 @@ function TouchMath.buildReceive(
 	local g, k = BallSim.feelFor("Receive") -- T-016: per-kind gravity + drag
 	local v0 = TouchMath.receiveVelocity(contact, look, TouchMath.pitchDegrees(aim), 1, errorDeg, g, power, k)
 	return Trajectory.new(contact, v0, t, nil, g, k)
+end
+
+-- T-018: horizontal set distance for a camera pitch (degrees, clamped to +-90), before the power multiplier.
+function TouchMath.setDistance(pitchDeg: number): number
+	local p = math.abs(math.clamp(pitchDeg, -90, 90))
+	local s = Config.Set
+	return s.ShortDistance + (s.LongDistance - s.ShortDistance) * (1 - p / 90)
+end
+
+-- T-018: horizontal unit direction of a set: the horizontal camera look (`aim`), or the character facing (`look`) if
+-- the camera looks (almost) straight up or down; reversed for a back set (R).
+function TouchMath.setDirection(aim: Vector3, look: Vector3, back: boolean): Vector3
+	local dir = TouchMath.flatUnit(aim) or TouchMath.flatUnit(look) or Vector3.xAxis
+	return if back then -dir else dir
+end
+
+-- T-018: the set target point: `distance` from the contact along `dir` (horizontal), at the net top + TargetAboveNet.
+function TouchMath.setTarget(contact: Vector3, dir: Vector3, distance: number): Vector3
+	local flat = Vector3.new(contact.X, 0, contact.Z) + dir * distance
+	return Vector3.new(flat.X, Court.netTopY() + Config.Set.TargetAboveNet, flat.Z)
+end
+
+-- T-018: the set trajectory for a touch at time `t` on `old` (shared by the server and the predicting client; sets
+-- have no random error). Contact = positionAt(old, t), t0 = t (R-003). `look` = hitter facing (fallback direction),
+-- `aim` = camera LookVector, `back` = R, `power` = touch power multiplier (scales the distance).
+function TouchMath.buildSet(
+	old: Trajectory.Trajectory,
+	t: number,
+	look: Vector3,
+	aim: Vector3,
+	back: boolean,
+	power: number
+): Trajectory.Trajectory
+	local contact = Trajectory.positionAt(old, t)
+	local g, k = BallSim.feelFor("Set")
+	local dir = TouchMath.setDirection(aim, look, back)
+	local distance = TouchMath.setDistance(TouchMath.pitchDegrees(aim)) * power
+	local target = TouchMath.setTarget(contact, dir, distance)
+	local v0 = BallSim.solveLaunch(contact, target, Config.Set.TravelTime, g, k)
+	return Trajectory.new(contact, v0, t, nil, g, k)
+end
+
+-- T-018: is the ball centre inside the set hitbox (sphere Set.HitboxRadius x `hitboxMult` + `tolerance`, centred
+-- Set.HitboxUp above `rootPos`)? Server passes Config.Net.HitTolerance, the client 0.
+function TouchMath.inSetHitbox(
+	ballPos: Vector3,
+	rootPos: Vector3,
+	hitboxMult: number,
+	tolerance: number
+): boolean
+	local centre = rootPos + Vector3.yAxis * Config.Set.HitboxUp
+	return (ballPos - centre).Magnitude <= Config.Set.HitboxRadius * hitboxMult + tolerance
 end
 
 -- T-017: the client's guess of the server's touch power (A-009) from its last PlayerState: 1 if `stamina` covers

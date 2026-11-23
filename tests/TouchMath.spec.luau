@@ -235,4 +235,74 @@ return function(test)
 			"Zone, short"
 		)
 	end)
+	-- T-018 Set. Real Config: short 6 / long 18, target net top 7.5 + 4 = 11.5, travel 1.1 s, hitbox r 5 up 3.
+	local SET_CONTACT = Vector3.new(-8, 9, 0)
+	local function setOld(): Trajectory.Trajectory
+		-- A live ball that is at SET_CONTACT at T0 + 0.5 (plain drop-in from above).
+		local g, k = BallSim.feelFor("Receive")
+		local start = SET_CONTACT + Vector3.new(-3, 6, 0)
+		local v0 = BallSim.solveLaunch(start, SET_CONTACT, 0.5, g, k)
+		return Trajectory.new(start, v0, T0, nil, g, k)
+	end
+
+	test("set F, camera yaw +X pitch 0: passes (10, 11.5, 0) at t0 + 1.1", function()
+		local old = setOld()
+		local t = T0 + 0.5
+		expect.vecNear(Trajectory.positionAt(old, t), SET_CONTACT, 1e-9, "old trajectory at contact")
+		local traj = TouchMath.buildSet(old, t, Vector3.xAxis, Vector3.xAxis, false, 1)
+		expect.vecNear(traj.p0, SET_CONTACT, 1e-9, "starts at the contact")
+		expect.near(traj.t0, t, 1e-12, "t0 = t")
+		expect.vecNear(Trajectory.positionAt(traj, t + 1.1), Vector3.new(10, 11.5, 0), 1e-4, "target")
+		local g, k = BallSim.feelFor("Set")
+		expect.near(traj.gravity, g, 1e-12, "Set gravity")
+		expect.near(traj.drag, k, 1e-12, "Set drag")
+	end)
+
+	test("set R, same camera: passes (-26, 11.5, 0)", function()
+		local old = setOld()
+		local t = T0 + 0.5
+		local traj = TouchMath.buildSet(old, t, Vector3.xAxis, Vector3.xAxis, true, 1)
+		expect.vecNear(Trajectory.positionAt(traj, t + 1.1), Vector3.new(-26, 11.5, 0), 1e-4, "back target")
+	end)
+
+	test("set pitch 60 -> distance 10; power scales; facing fallback", function()
+		expect.near(TouchMath.setDistance(60), 10, 1e-9, "pitch 60")
+		expect.near(TouchMath.setDistance(-60), 10, 1e-9, "pitch -60")
+		expect.near(TouchMath.setDistance(0), 18, 1e-9, "level")
+		expect.near(TouchMath.setDistance(90), 6, 1e-9, "straight up")
+		local old = setOld()
+		local t = T0 + 0.5
+		local aim60 = Vector3.new(math.cos(math.rad(60)), math.sin(math.rad(60)), 0)
+		local traj = TouchMath.buildSet(old, t, Vector3.xAxis, aim60, false, 1)
+		expect.vecNear(Trajectory.positionAt(traj, t + 1.1), Vector3.new(2, 11.5, 0), 1e-4, "pitch 60 target")
+		local weak = TouchMath.buildSet(old, t, Vector3.xAxis, Vector3.xAxis, false, 0.7)
+		expect.vecNear(
+			Trajectory.positionAt(weak, t + 1.1),
+			Vector3.new(-8 + 18 * 0.7, 11.5, 0),
+			1e-4,
+			"power 0.7"
+		)
+		-- Camera straight up: facing (+Z) is used; R reverses it.
+		expect.vecNear(
+			TouchMath.setDirection(Vector3.yAxis, Vector3.zAxis, false),
+			Vector3.zAxis,
+			1e-12,
+			"fallback F"
+		)
+		expect.vecNear(
+			TouchMath.setDirection(Vector3.yAxis, Vector3.zAxis, true),
+			-Vector3.zAxis,
+			1e-12,
+			"fallback R"
+		)
+	end)
+
+	test("set hitbox: sphere r 5 centred 3 above the root, Zone mult + tolerance", function()
+		local root = Vector3.new(0, 3, 0) -- centre (0, 6, 0)
+		expect.truthy(TouchMath.inSetHitbox(Vector3.new(0, 11, 0), root, 1, 0), "on the edge above")
+		expect.equal(TouchMath.inSetHitbox(Vector3.new(0, 11.1, 0), root, 1, 0), false, "just outside")
+		expect.truthy(TouchMath.inSetHitbox(Vector3.new(0, 11.7, 0), root, 1.15, 0), "Zone 5.75")
+		expect.truthy(TouchMath.inSetHitbox(Vector3.new(0, 12, 0), root, 1, 1), "tolerance 1")
+		expect.equal(TouchMath.inSetHitbox(Vector3.new(5.1, 6, 0), root, 1, 0), false, "sideways outside")
+	end)
 end

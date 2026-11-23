@@ -11,6 +11,10 @@
 -- T-017: in the same frame as the request, the predicted receive (TouchMath.buildReceive on the drawn trajectory,
 -- error 0, power guessed from the last PlayerState via TouchMath.predictTouchPower) goes to BallRenderer:Predict,
 -- which draws it at once and reconciles with the server's answer.
+-- T-018 Set (GDD 3.5): pressing SetForward (F) / SetBackward (R), on the ground or in the air, with the drawn ball inside
+-- the set hitbox (TouchMath.inSetHitbox, no tolerance) fires { kind = "Set", aim, charge = 1, clientTime, setBack },
+-- predicts TouchMath.buildSet (no random error) and shows a placeholder pose (both hands above the head) for
+-- Config.Set.PoseDuration. Outside the hitbox nothing is sent.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -25,6 +29,8 @@ local InputController = require(script.Parent.InputController)
 
 -- Placeholder pose (visual only): shoulder joints rotated this far about their X axis -> arms point forward.
 local POSE_SHOULDER_ANGLE = math.rad(90)
+-- T-018 set pose: arms raised above the head.
+local SET_POSE_SHOULDER_ANGLE = math.rad(170)
 local SHOULDER_JOINTS = { "RightShoulder", "LeftShoulder" }
 
 local ActionController = {}
@@ -74,7 +80,7 @@ local function endPose()
 	table.clear(posedJoints)
 end
 
-local function showPose()
+local function showPose(angle: number, duration: number)
 	endPose()
 	local character = player.Character
 	if not character then
@@ -82,7 +88,7 @@ local function showPose()
 	end
 	for _, name in SHOULDER_JOINTS do
 		local joint = character:FindFirstChild(name, true)
-		local rotation = CFrame.Angles(POSE_SHOULDER_ANGLE, 0, 0)
+		local rotation = CFrame.Angles(angle, 0, 0)
 		if joint and joint:IsA("Motor6D") then
 			posedJoints[joint] = joint.C0
 			joint.C0 = joint.C0 * rotation
@@ -94,7 +100,7 @@ local function showPose()
 	end
 	poseToken += 1
 	local token = poseToken
-	task.delay(Config.Receive.PoseDuration, function()
+	task.delay(duration, function()
 		if poseToken == token then
 			endPose()
 		end
@@ -134,7 +140,37 @@ local function releaseReceive()
 			TouchMath.buildReceive(old, payload.clientTime, root.CFrame.LookVector, payload.aim, 0, power)
 		BallRenderer:Predict(predicted, payload.clientTime, payload.kind)
 	end
-	showPose()
+	showPose(POSE_SHOULDER_ANGLE, Config.Receive.PoseDuration)
+end
+
+-- T-018: F / R pressed. No charge; outside the hitbox nothing is sent.
+local function trySet(back: boolean)
+	local _, root = getHumanoid()
+	local ballPos = BallRenderer:GetBallPosition()
+	local camera = Workspace.CurrentCamera
+	if not root or not ballPos or not camera then
+		return
+	end
+	local hitboxMult = if zoneActive then Config.Zone.HitboxMultiplier else 1
+	if not TouchMath.inSetHitbox(ballPos, root.Position, hitboxMult, 0) then
+		return
+	end
+	local payload: Types.TouchRequestPayload = {
+		kind = "Set",
+		aim = camera.CFrame.LookVector,
+		charge = 1,
+		clientTime = Workspace:GetServerTimeNow(),
+		setBack = back,
+	}
+	requestRemote:FireServer(payload)
+	local old = BallRenderer:GetTrajectory()
+	if old and payload.clientTime > old.t0 then
+		local power = TouchMath.predictTouchPower(stamina, Config.Stamina.SetCost, zoneActive)
+		local predicted =
+			TouchMath.buildSet(old, payload.clientTime, root.CFrame.LookVector, payload.aim, back, power)
+		BallRenderer:Predict(predicted, payload.clientTime, payload.kind)
+	end
+	showPose(SET_POSE_SHOULDER_ANGLE, Config.Set.PoseDuration)
 end
 
 local function onRejected(payload: Types.TouchRejectedPayload)
@@ -166,6 +202,8 @@ function ActionController:Start()
 			else
 				receiveCharging = false
 			end
+		elseif (action == "SetForward" or action == "SetBackward") and isDown then
+			trySet(action == "SetBackward")
 		elseif action == "BumpStance" and not isDown then
 			receiveCharging = false -- stance dropped mid-charge
 		end

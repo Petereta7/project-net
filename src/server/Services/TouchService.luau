@@ -9,7 +9,8 @@
 --   * malformed payloads (not a table, wrong types, NaN / inf, zero aim) are dropped silently;
 --   * charge is clamped to 0..1, aim normalised, t = TouchMath.rewindTime(clientTime, now)
 --     (clamp(clientTime, now - Config.Net.MaxRewind, now));
---   * kind "Receive" is the only one handled so far (others -> "unsupported_kind").
+--   * optional setBack must be a boolean if present (T-018);
+--   * kinds "Receive" and "Set" are handled so far (others -> "unsupported_kind").
 -- Receive checks, in order (failures -> Net.TouchRejected { kind, clientTime, reason } to that client):
 --   no_ball        no ball in play (none, or its landing is final / it faulted, or t is at/after its landing).
 --                  R-003: BallService keeps the ball live for Config.Net.LandingGrace after the planned landing, so
@@ -25,6 +26,12 @@
 -- aim, error drawn in +-TouchMath.receiveMaxErrorDegrees(charge), new trajectory from the *rewound contact* (R-003:
 -- p0 = old trajectory at t, t0 = t; clients evaluate it at the current time, so there is no backwards jump),
 -- BallService:SetTrajectory(traj, "Receive", userId), and a "[NET] Receive by <name> charge ..." log line.
+--
+-- Set (T-018, GDD 3.5), on the ground or in the air, no stance: the same no_ball / stale / no_character checks, then
+--   out_of_range   ball at t is farther than Set.HitboxRadius x Zone hitbox mult + Config.Net.HitTolerance from the
+--                  set hitbox centre (rewound root + up x Set.HitboxUp; TouchMath.inSetHitbox)
+-- On success: power = SpendForTouch(SetCost) x Zone power, AddTouch, TouchMath.buildSet (no random error), log
+-- "[NET] Set by <name> ...", BallService:SetTrajectory(traj, "Set", userId).
 --
 -- Debug bridge (Studio only): ServerStorage.NetDebug.TouchDebugRequest (BindableFunction (userId, payload) -> string)
 -- runs the same handler for that player and returns "ok", "ignored" (malformed) or the rejection reason.
@@ -55,6 +62,7 @@ type Request = {
 	aim: Vector3,
 	charge: number,
 	clientTime: number,
+	setBack: boolean,
 }
 
 local KNOWN_KINDS: { [string]: boolean } = {
@@ -101,11 +109,16 @@ local function parse(payload: unknown): Request?
 	if not finite(charge) or not finite(clientTime) then
 		return nil
 	end
+	local setBack = p.setBack
+	if setBack ~= nil and type(setBack) ~= "boolean" then
+		return nil
+	end
 	return {
 		kind = kind :: Types.TouchKind,
 		aim = a.Unit,
 		charge = math.clamp(charge, 0, 1),
 		clientTime = clientTime,
+		setBack = setBack == true,
 	}
 end
 
@@ -159,18 +172,28 @@ local function reject(player: Player, request: Request, reason: string): string
 	return reason
 end
 
-local function receive(player: Player, request: Request, t: number): string
+-- Checks shared by every touch kind: a live ball that can be hit at t, and the rewound character sample.
+-- Returns (live trajectory, sample) or (nil, nil, rejection reason).
+local function liveBallAndSample(player: Player, t: number): (Trajectory.Trajectory?, Sample?, string?)
 	local traj, landTime = BallService:GetLiveTrajectory()
 	if not traj or not landTime then
-		return reject(player, request, "no_ball")
+		return nil, nil, "no_ball"
 	end
 	local windowReason = TouchMath.touchWindowReason(t, traj.t0, landTime)
 	if windowReason then
-		return reject(player, request, windowReason)
+		return nil, nil, windowReason
 	end
 	local sample = sampleAt(player, t)
 	if not sample then
-		return reject(player, request, "no_character")
+		return nil, nil, "no_character"
+	end
+	return traj, sample, nil
+end
+
+local function receive(player: Player, request: Request, t: number): string
+	local traj, sample, reason = liveBallAndSample(player, t)
+	if not traj or not sample then
+		return reject(player, request, reason or "no_ball")
 	end
 	if not sample.grounded then
 		return reject(player, request, "not_grounded")
@@ -229,6 +252,49 @@ local function receive(player: Player, request: Request, t: number): string
 	return "ok"
 end
 
+local function set(player: Player, request: Request, t: number): string
+	local traj, sample, reason = liveBallAndSample(player, t)
+	if not traj or not sample then
+		return reject(player, request, reason or "no_ball")
+	end
+	local zone = PlayerStateService:GetZoneMultipliers(player)
+	local hitboxMult = if zone then zone.hitbox else 1
+	local ballAtT = Trajectory.positionAt(traj, t)
+	if not TouchMath.inSetHitbox(ballAtT, sample.cframe.Position, hitboxMult, Config.Net.HitTolerance) then
+		return reject(player, request, "out_of_range")
+	end
+
+	local power = PlayerStateService:SpendForTouch(player, Config.Stamina.SetCost)
+		* (if zone then zone.power else 1)
+	PlayerStateService:AddTouch(player)
+	local look = sample.cframe.LookVector
+	local newTraj = TouchMath.buildSet(traj, t, look, request.aim, request.setBack, power)
+	local contact = newTraj.p0
+	local target = Trajectory.positionAt(newTraj, t + Config.Set.TravelTime)
+	local apex = Trajectory.positionAt(newTraj, Trajectory.apexTime(newTraj))
+	print(
+		string.format(
+			"[NET] Set %s by %s power %.2f pitch %.1f %s rewind %.3f s contact (%.2f, %.2f, %.2f) -> target (%.2f, %.2f, %.2f), %.2f studs, apex y %.2f",
+			if request.setBack then "back" else "forward",
+			player.Name,
+			power,
+			TouchMath.pitchDegrees(request.aim),
+			if sample.grounded then "ground" else "air",
+			now() - t,
+			contact.X,
+			contact.Y,
+			contact.Z,
+			target.X,
+			target.Y,
+			target.Z,
+			Vector3.new(target.X - contact.X, 0, target.Z - contact.Z).Magnitude,
+			apex.Y
+		)
+	)
+	BallService:SetTrajectory(newTraj, "Set", player.UserId)
+	return "ok"
+end
+
 -- Net.TouchRequest handler. Returns a result string for the debug bridge.
 local function onTouchRequest(player: Player, payload: unknown): string
 	local request = parse(payload)
@@ -238,6 +304,8 @@ local function onTouchRequest(player: Player, payload: unknown): string
 	local t = TouchMath.rewindTime(request.clientTime, now())
 	if request.kind == "Receive" then
 		return receive(player, request, t)
+	elseif request.kind == "Set" then
+		return set(player, request, t)
 	end
 	return reject(player, request, "unsupported_kind")
 end

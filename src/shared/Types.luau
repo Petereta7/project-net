@@ -37,12 +37,13 @@ export type BallTrajectoryPayload = {
 }
 
 -- Client -> server. Every field is untrusted and must be type-checked and clamped (ARCHITECTURE 3.4).
--- T-015: only kind "Receive" is handled so far; `aim` is the camera LookVector (its pitch picks the pass distance).
+-- T-015/T-018: kinds "Receive" and "Set" are handled so far; `aim` is the camera LookVector (its pitch picks the pass distance).
 export type TouchRequestPayload = {
 	kind: TouchKind,
 	aim: Vector3,
 	charge: number, -- 0..1
 	clientTime: number, -- client's estimate of server time at the touch
+	setBack: boolean?, -- T-018: kind "Set" only; true = back set (R), false / nil = forward set (F)
 }
 
 -- Server -> requesting client when a touch is invalid, so it can cancel FX.
