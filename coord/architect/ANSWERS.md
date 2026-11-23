@@ -59,3 +59,14 @@ default mode Off; no rate limit for now.
 ### A-011 (re T-014)
 Applying TapeDamping to vz as well as vx: approved. Once drag exists (T-016), every derived trajectory (net bounce, tape,
 drop) keeps the incoming gravity and drag — added to T-016's spec.
+
+### A-012 (playtests when Studio is not focused — applies to T-015 and all later touch tasks)
+The human often has Studio in the background. Mouse input from MCP (`user_mouse_input`) and held buttons may not work when Studio
+isn't the focused window, and InputController releases everything on `WindowFocusReleased`. Don't block on this:
+1. Verify the **server path** by firing `ReplicatedStorage.Remotes.TouchRequest:FireServer({...})` from `execute_luau` (Client) at
+   the right moment (poll the ball position until it is inside the hitbox), with the same payload the controller would send.
+   This is a valid acceptance test for the server logic.
+2. Verify the **client input path** with a Studio-only client debug bridge (e.g. a BindableEvent in `ReplicatedStorage.NetDebugClient`
+   that injects `InputController` action presses/releases), so holds don't depend on OS focus. Create it only when `RunService:IsStudio()`.
+3. If MCP input does work, use it too, and report which path each check used.
+If you can't get input to work at all, append a line to `coord/HUMAN.md` → Needs human action ("keep Studio focused during playtests").

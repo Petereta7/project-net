@@ -9,6 +9,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- A-012: MCP mouse input may fail when Studio unfocused (human tabbed out during T-015). Coder should use FireServer probes + Studio-only client input bridge.
 - Queued T-018 Set, T-019 Spike+Feint (both after T-016). Still to write: T-020 Block (+wipe, blocker clearance for feint), T-021 Dive, then animations.
 - Human confirmed controls (GDD §2 'Confirmed by the human'): LMB alone on ground does nothing; receive = hold RMB, hold LMB to charge, release LMB. Check T-015/spike/block tasks against this.
 - T-014 accepted. Human paused the loop (~04:40 UTC) to playtest; T-015 was mid-way. OPEN: T-015, T-016, T-017 — still need Set/Spike/Block/Dive tasks.
