@@ -1,14 +1,15 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** c486f23
+- **Last reviewed commit:** 30cc7c3
 - **Current milestone:** M1 (M0 done: T-001/2/3/7 accepted)
 - **Next task ID:** T-025
 - **Next review ID:** R-009
-- **Next answer ID:** A-020
+- **Next answer ID:** A-022
 - **Next run-request ID:** X-002
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- T-019 accepted. A-020: all touches use the reported-root path (server copy lags ~0.23 s while jumping). Asked human about spike hitbox size (r 5 is forgiving).
 - 2026-11-23 ~13:55 local: human is back; 5-minute check-ins RESUMED (were paused overnight). Resume them when the human says "I'm back". Coder had an uncommitted, cut-off T-019 (spike) iteration on the laptop — it resumes it first. R-006/R-007 still need their playtest evidence (Rojo must be connected). OPEN: T-019, T-020, T-023, T-024, R-002, R-008.
 - Wrote T-024 Dive. All six core moves now specified (receive, set, spike/feint, block/wipe, dive, jump). Next to write: HUD bars, then animations once the human sends prompts.
 - Wrote T-023 Block (+wipe), client-detected like other touches. Next: Dive T-024 (high pop to mid-court ≈22 apex, ~1.5 s).

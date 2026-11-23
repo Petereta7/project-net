@@ -454,7 +454,7 @@
 ---
 
 ### T-019 — Spike + Feint
-- **Status:** OPEN
+- **Status:** ACCEPTED (reviewed @ b4c3494 — speed 99.7 at charge 0.5 consistent with drag; feint lands 6.00; whiffs; Q-002 answered A-020)
 - **Milestone:** M2 (Tier 1)
 - **Depends on:** T-016
 - **Spec:** (GDD 3.6)

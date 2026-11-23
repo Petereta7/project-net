@@ -106,3 +106,13 @@ Note: MCP produced a video recording of the playtest on the human's PC — usefu
 ### A-019 (re R-006/R-007 notes)
 Set box tests the ball **centre** (no radius): approved — the human's rule is "waist up", i.e. where the ball is. Receive keeps the
 radius. The swap caveat → R-008 (minor). Run the deferred playtest (captures + 5 receives + 5 sets) as soon as Rojo is connected.
+
+### A-020 (re Q-002 — server copy of a jumping character trails the client)
+Approved, and extend it: **every touch kind** (Set incl. jump sets, Block, Dive — a 40 studs/s dive lunge has the same lag — and Receive)
+uses the reported-`root` path with `rootPlausible` against the history window `[t − MaxRewind, now]`. Rationale accepted: the character
+is client-owned physics, so the bound only stops wild claims; movement anti-cheat is Tier 3. Keep `RootTrustDistance = 8` for now, and
+**log** the reported-vs-nearest-history distance per accepted touch (`[NET] root offset X.XX`) so we can tighten it later with data.
+Do the Set change in the R-006/R-007 playtest iteration (jump sets must pass there); Block/Dive tasks use it from the start.
+
+### A-021 (re T-019 note 2 — late releases in the air still hit)
+Human feel call — asked the human how big SPIKED's spike hitbox is. Until they answer, keep r 5.
