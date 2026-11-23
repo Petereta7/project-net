@@ -1,5 +1,15 @@
 # Roadmap
 
+## ⚠ Human priority (2026-11-22) — read first
+The human mainly cares about **ball physics** and the **base character mechanics: jumping, blocking, receiving,
+diving, setting, spiking** — matching SPIKED's feel. Plan accordingly:
+1. **Tier 1 (do now):** M1 ball physics, M2 player toolkit, feel tuning from HUMAN.md notes, plus a **practice mode**
+   so the human can test every mechanic solo. Polish for these (animations/camera/SFX for the core moves) counts as Tier 1.
+2. **Tier 2 (only as needed to test Tier 1):** minimal serve + rally + touch rules (M3 subset), wipe/feint (M4).
+3. **Tier 3 (deferred — do not plan unless the human asks):** techniques/rolls (M5), menus/meta/DataStore/currency/
+   ranked (M7), mobile/gamepad (M6 part), Zone activation UI.
+
+
 > Owner: **Architect**. The Architect turns each milestone into concrete tasks in `coord/architect/TASKS.md`
 > a few at a time, so later tasks can absorb review findings.
 

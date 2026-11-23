@@ -2,13 +2,14 @@
 
 - **Last reviewed commit:** d7d7460
 - **Current milestone:** M1 (M0 done: T-001/2/3/7 accepted)
-- **Next task ID:** T-013
+- **Next task ID:** T-014
 - **Next review ID:** R-003
 - **Next answer ID:** A-007
 - **Next run-request ID:** X-002
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- **HUMAN PRIORITY:** ball physics + jump/block/receive/dive/set/spike only (ROADMAP tiers). T-011 deferred. T-013 practice ball machine added. Next tasks to write: bump stance + receive, dive, set, spike (incl. charge/aim), block, TouchService lag-comp validation, then core-move animations/camera.
 - T-008 accepted. R-002 (no Zone points while active), T-012 exhaustion rules. OPEN: T-009, T-010, T-011, T-012. Next to write: bump stance+dive, TouchService (lag-comp), receive/set/spike/block.
 - T-006 accepted: first visible ball. M1 remaining: T-010 (radius contact, antenna fault, R-001). Queued T-011 Rules (pure). Then M2 touches.
 - T-004, T-005 accepted. R-001 (minor: remove Baseplate at runtime, visible OutFloor) to be done with T-006. Next: T-006 is the first visible ball — check the screen capture + numbers (land x≈7.06; net case y≈3.56 at t≈0.333).

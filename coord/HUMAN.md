@@ -8,6 +8,9 @@
      "Spike feels too slow — SPIKED spikes cross the court in about 0.4s"
      "Receive window too forgiving"  The Architect turns these into tuning tasks. -->
 
+## Priorities (from human)
+- 2026-11-22: Focus on ball physics + base mechanics (jump, block, receive, dive, set, spike). Everything else deferred. See docs/ROADMAP.md.
+
 ## Decisions escalated to human
 <!-- Agents append disagreements here; human writes the decision underneath. -->
 

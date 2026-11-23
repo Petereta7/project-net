@@ -225,7 +225,7 @@
 ---
 
 ### T-011 — Rules module: touches, faults, scoring (pure)
-- **Status:** OPEN
+- **Status:** DEFERRED (Tier 2 — human priority is core mechanics; Architect will reopen when the rally loop is needed)
 - **Milestone:** M3 (pure part pulled forward)
 - **Depends on:** T-003
 - **Spec:** `src/shared/Rules.luau`, pure, unit-tested. Players identified by an opaque id (number) + team (`"A"|"B"`).
@@ -262,6 +262,27 @@
 - **Required tests:** spendForTouch(10) with 100 → 90, returns 1; with 5 → 0, returns 0.7; with 0 → 0, returns 0.7.
   Affordable charge: value 10 → charge 0.5 (8 + 4·0.5 = 10); value 6 → charge 0, value → 0.
 - **Acceptance:** [ ] tests in CI
+
+---
+
+### T-013 — Practice mode: ball machine
+- **Status:** OPEN
+- **Milestone:** M2 (Tier 1 — lets the human test every mechanic solo)
+- **Depends on:** T-010
+- **Spec:**
+  - `PracticeService` (server): when enabled (`Config.Practice.Enabled`, default true for now), a ball machine on side B
+    launches a ball toward the player (who is on side A) every `Config.Practice.Interval` (`TUNE 4s`) after the previous ball lands.
+  - Modes, chosen by the player with chat-free keys (client → new remote `PracticeCommand { mode }`, validated):
+    `"Receive"` (served-like ball: from (24, 9, rand z) aimed to land within 4 studs of the player), `"Set"` (soft high ball
+    dropping ~2 studs in front of the player at the net-side), `"Spike"` (a set-like ball whose apex is 3 studs above
+    `NetTopY + Jump.MaxHeight·0.6` and 3 studs from the net on side A, above the player's X/Z lane), `"Block"` (a spike from
+    side B at y≈11 aimed down across the net at the player), `"Off"`. Keys: 6/7/8/9/0 (Practice only; add to Actions as
+    `PracticeReceive`, … with a comment that they're dev bindings).
+  - Launch velocities are solved from target point + flight time (pure helper `BallSim.solveLaunch(p0, target, flightTime, g)` → v0,
+    unit-tested: launched ball passes through target at exactly flightTime).
+  - Small on-screen text (TextLabel) showing current practice mode.
+- **Required tests:** `solveLaunch((24,9,0),(−6,0.75,3),1.2,80)` → positionAt(t0+1.2) ≈ target (1e-4).
+- **Acceptance:** [ ] spec passes [ ] playtest: each mode launches correctly (log launches; screen_capture one per mode)
 
 ---
 
