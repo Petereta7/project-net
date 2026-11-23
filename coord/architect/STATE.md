@@ -9,6 +9,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- Human confirmed: SPIKED camera = shift lock, always on (GDD 2, T-028). T-028 is the next Coder task.
 - 2026-11-23 ~15:23 local: human PAUSED the 5-minute check-ins. Don't reschedule them until the human asks. Hourly backup still runs.
 - T-028 aim camera accepted (hourly run queued it; good reasons: RMB rotated default camera, Shift toggled shift lock). Ask human whether SPIKED's camera is mouse-locked over-the-shoulder.
 - 2026-11-23 ~15:15 local: R-010 closed — ALL CORE MECHANICS BUILT (jump, receive, set, spike/feint, block/wipe, dive, ball feel, HUD). Queue intentionally empty: the Coder idles until the human's feel notes arrive. Turn each note into a precise tuning task.

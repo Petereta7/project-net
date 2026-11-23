@@ -47,6 +47,8 @@ the ball; abilities ("Techniques", our name for SPIKED's "weapons") on cooldowns
 - While holding RMB on the ground, hold LMB = charge the receive; **releasing LMB performs the receive**.
 - LMB on its own on the ground does **nothing**.
 - LMB held **in the air** = charge spike; release = spike.
+- **Camera = shift lock, always on** (human, 2026-11-23): the mouse is locked to the screen centre (crosshair) and the character always
+  faces where the camera looks; there is no toggle. Our version: T-028 (`Config.Camera.LockMouse`, `FaceCamera`), hold LeftAlt to free the cursor.
 
 Gamepad + mobile: Phase 6. Input must go through an action-mapping layer from day one so remapping is trivial.
 

@@ -633,7 +633,7 @@
   **rotates while RMB is held**, and RMB is bump stance / block / feint, so the view swings whenever you get ready to receive; (2) spikes,
   sets and pass distance all aim with the camera (GDD 2, 3.4–3.6) but there is no crosshair and no way to aim without holding RMB;
   (3) `StarterPlayer.EnableMouseLockOption` defaults to true, so **LeftShift (= Sprint) also toggles Roblox's shift lock**.
-  The human is asked in HUMAN.md to confirm SPIKED's camera; everything below is behind Config switches so the answer is a value change.
+  **Confirmed by the human (2026-11-23): SPIKED uses shift lock, always on (no toggle)** — GDD 2. Keep the Config switches for testing.
 - **Spec:**
   - `default.project.json`: `StarterPlayer` gets `"$properties": { "EnableMouseLockOption": false }`.
   - **New `Config.Camera`** (all `TUNE`): `Distance 12`, `MinZoom 6`, `MaxZoom 20`, `ZoomStep 2` (mouse wheel), `FocusHeight 2` (focus =
