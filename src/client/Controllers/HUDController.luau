@@ -1,11 +1,222 @@
 --!strict
--- HUDController: stamina, charge, zone and score HUD.
--- Placeholder (T-002): Init/Start are no-ops until the owning task fills them in.
+-- HUDController (T-025): stamina, charge and Zone bars (GDD 3.2, 3.11). Our own flat placeholder look.
+--
+-- One ScreenGui "NetHUD" (ResetOnSpawn = false), built once in Start. Every Instance is created up front; the per-frame
+-- update only writes Size / Text / BackgroundColor3 / Visible when the value changed. No remotes of its own: it reads
+-- the last Net.PlayerState payload, CharacterController:GetJumpCharge and ActionController:GetCharge. Layout numbers in
+-- Config.HUD; the maths in HUDMath (tested).
+--
+-- * Stamina bar (bottom centre): shown value eases toward stamina / Stamina.Max (HUD.Smoothing). Red while stamina <
+--   Stamina.SpikeCost. A white "ghost" segment shows stamina spent in the last HUD.GhostTime
+--   (HUDMath.ghostTop). Rounded number on the right.
+-- * Charge bar (above stamina): visible while a charge runs (Spike/Feint > Receive > Jump), label on the right; stays
+--   up HUD.ChargeLinger after the charge ends.
+-- * Zone bar (left of stamina): zonePoints / Zone.MaxPoints; while the Zone runs it drains over Zone.Duration from the
+--   local clock at which zoneActive flipped true, and snaps back to the server value when it flips false.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local HUDMath = require(ReplicatedStorage.Shared.HUDMath)
+local Net = require(ReplicatedStorage.Shared.Net)
+local Types = require(ReplicatedStorage.Shared.Types)
+local ActionController = require(script.Parent.ActionController)
+local CharacterController = require(script.Parent.CharacterController)
 
 local HUDController = {}
 
+local HUD = Config.HUD
+local EPS = 1e-4
+
+local function rgb(c: { R: number, G: number, B: number }): Color3
+	return Color3.fromRGB(c.R, c.G, c.B)
+end
+
+-- Server state (last PlayerState payload).
+local stamina: number = Config.Stamina.Max
+local zonePoints = 0
+local zoneActive = false
+local zoneStartClock = 0
+
+-- Display state.
+local shownStamina = 1 -- fraction 0..1
+local drops: { HUDMath.Drop } = {} -- recent stamina drops (the ghost covers those within HUD.GhostTime)
+local chargeLabel: string? = nil
+local chargeFraction = 0
+local chargeSeenClock = -math.huge -- os.clock of the last frame a charge ran
+
+type Bar = { back: Frame, fill: Frame, label: TextLabel }
+
+local staminaBar: Bar
+local staminaGhost: Frame
+local chargeBar: Bar
+local zoneBar: Bar
+
+-- Last written values (so unchanged properties are not rewritten every frame).
+local written: { [Instance]: { [string]: any } } = {}
+
+local function set(inst: Instance, prop: string, value: any)
+	local cache = written[inst]
+	if not cache then
+		cache = {}
+		written[inst] = cache
+	end
+	local old = cache[prop]
+	if old == value then
+		return
+	end
+	if type(value) == "number" and type(old) == "number" and math.abs(value - old) < EPS then
+		return
+	end
+	cache[prop] = value;
+	(inst :: any)[prop] = value
+end
+
+local function makeBar(parent: Instance, name: string, width: number, height: number, colour: Color3): Bar
+	local back = Instance.new("Frame")
+	back.Name = name
+	back.AnchorPoint = Vector2.new(0.5, 1)
+	back.Size = UDim2.fromOffset(width, height)
+	back.BackgroundColor3 = rgb(HUD.BackColour)
+	back.BackgroundTransparency = HUD.BackTransparency
+	back.BorderSizePixel = 0
+
+	local fill = Instance.new("Frame")
+	fill.Name = "Fill"
+	fill.Size = UDim2.fromScale(1, 1)
+	fill.BackgroundColor3 = colour
+	fill.BorderSizePixel = 0
+	fill.ZIndex = 3
+	fill.Parent = back
+
+	local label = Instance.new("TextLabel")
+	label.Name = "Label"
+	label.AnchorPoint = Vector2.new(0, 0.5)
+	label.Position = UDim2.new(1, 6, 0.5, 0)
+	label.Size = UDim2.fromOffset(HUD.LabelWidth, height + 6)
+	label.BackgroundTransparency = 1
+	label.TextColor3 = Color3.new(1, 1, 1)
+	label.TextStrokeTransparency = 0.5
+	label.TextXAlignment = Enum.TextXAlignment.Left
+	label.Font = Enum.Font.GothamBold
+	label.TextSize = math.max(10, height)
+	label.Text = ""
+	label.Parent = back
+
+	back.Parent = parent
+	return { back = back, fill = fill, label = label }
+end
+
+-- Fill width as a 0..1 fraction (cached as a number so tiny easing steps below EPS are skipped).
+local function writeFill(frame: Frame, fraction: number)
+	local cache = written[frame]
+	local old = cache and cache.Size
+	if type(old) == "number" and math.abs(old - fraction) < EPS then
+		return
+	end
+	if not cache then
+		cache = {}
+		written[frame] = cache
+	end
+	cache.Size = fraction
+	frame.Size = UDim2.fromScale(fraction, 1)
+end
+
+local function build()
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "NetHUD"
+	gui.ResetOnSpawn = false
+	gui.IgnoreGuiInset = false
+
+	local staminaY = -HUD.BottomOffset
+	staminaBar = makeBar(gui, "Stamina", HUD.StaminaWidth, HUD.StaminaHeight, rgb(HUD.StaminaColour))
+	staminaBar.back.Position = UDim2.new(0.5, 0, 1, staminaY)
+
+	staminaGhost = Instance.new("Frame")
+	staminaGhost.Name = "Ghost"
+	staminaGhost.Size = UDim2.fromScale(0, 1)
+	staminaGhost.BackgroundColor3 = rgb(HUD.GhostColour)
+	staminaGhost.BorderSizePixel = 0
+	staminaGhost.ZIndex = 2
+	staminaGhost.Visible = false
+	staminaGhost.Parent = staminaBar.back
+
+	chargeBar = makeBar(gui, "Charge", HUD.ChargeWidth, HUD.ChargeHeight, rgb(HUD.ChargeColour))
+	chargeBar.back.Position = UDim2.new(0.5, 0, 1, staminaY - HUD.StaminaHeight - HUD.ChargeGap)
+	chargeBar.back.Visible = false
+
+	zoneBar = makeBar(gui, "Zone", HUD.ZoneWidth, HUD.ZoneHeight, rgb(HUD.ZoneColour))
+	zoneBar.back.AnchorPoint = Vector2.new(1, 1)
+	zoneBar.back.Position =
+		UDim2.new(0.5, -(HUD.StaminaWidth / 2 + HUD.ZoneGap + HUD.LabelWidth), 1, staminaY)
+
+	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+end
+
+local function onPlayerState(payload: Types.PlayerStatePayload)
+	local oldFraction = HUDMath.fill(stamina, Config.Stamina.Max)
+	local newFraction = HUDMath.fill(payload.stamina, Config.Stamina.Max)
+	if newFraction < oldFraction - EPS then
+		-- Stamina spent: remember the value before the drop (the ghost reaches up to it for HUD.GhostTime).
+		table.insert(drops, { at = os.clock(), from = oldFraction })
+	end
+	stamina = payload.stamina
+	zonePoints = payload.zonePoints
+	if payload.zoneActive and not zoneActive then
+		zoneStartClock = os.clock()
+	end
+	zoneActive = payload.zoneActive
+end
+
+local function update(dt: number)
+	local now = os.clock()
+
+	-- Stamina
+	local target = HUDMath.fill(stamina, Config.Stamina.Max)
+	shownStamina = HUDMath.ease(shownStamina, target, dt, HUD.Smoothing)
+	writeFill(staminaBar.fill, shownStamina)
+	local low = HUDMath.staminaColourState(stamina) == "low"
+	set(staminaBar.fill, "BackgroundColor3", rgb(if low then HUD.StaminaLowColour else HUD.StaminaColour))
+	set(staminaBar.label, "Text", tostring(math.floor(stamina + 0.5)))
+
+	local ghostTop = HUDMath.ghostTop(drops, now, HUD.GhostTime)
+	local ghostOn = ghostTop ~= nil and ghostTop > target + EPS
+	set(staminaGhost, "Visible", ghostOn)
+	if ghostOn then
+		set(staminaGhost, "Position", UDim2.fromScale(target, 0))
+		set(staminaGhost, "Size", UDim2.fromScale((ghostTop :: number) - target, 1))
+	end
+
+	-- Charge
+	local actionKind, actionCharge = ActionController:GetCharge()
+	local label, fraction = HUDMath.pickCharge(CharacterController:GetJumpCharge(), actionKind, actionCharge)
+	if label then
+		chargeLabel = label
+		chargeFraction = fraction
+		chargeSeenClock = now
+	end
+	local chargeVisible = chargeLabel ~= nil and now - chargeSeenClock <= HUD.ChargeLinger
+	set(chargeBar.back, "Visible", chargeVisible)
+	if chargeVisible then
+		writeFill(chargeBar.fill, chargeFraction)
+		set(chargeBar.label, "Text", chargeLabel)
+	end
+
+	-- Zone
+	local zone = HUDMath.zoneFill(zonePoints, zoneActive, now - zoneStartClock)
+	writeFill(zoneBar.fill, zone)
+	set(zoneBar.fill, "BackgroundColor3", rgb(if zoneActive then HUD.ZoneActiveColour else HUD.ZoneColour))
+	set(zoneBar.label, "Text", if zoneActive then "ZONE" else tostring(math.floor(zonePoints + 0.5)))
+end
+
 function HUDController:Init() end
 
-function HUDController:Start() end
+function HUDController:Start()
+	build()
+	Net.PlayerState().OnClientEvent:Connect(onPlayerState)
+	RunService.RenderStepped:Connect(update)
+end
 
 return HUDController

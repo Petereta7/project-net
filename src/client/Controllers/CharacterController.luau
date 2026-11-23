@@ -311,6 +311,14 @@ local function onPlayerState(payload: Types.PlayerStatePayload)
 	end
 end
 
+-- T-025: the (stamina-capped) jump charge while the jump key is held, else nil (HUD charge bar).
+function CharacterController:GetJumpCharge(): number?
+	if charging then
+		return currentCharge()
+	end
+	return nil
+end
+
 function CharacterController:Init()
 	actionRemote = Net.ActionState()
 end

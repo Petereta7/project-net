@@ -259,6 +259,31 @@ local Config = {
 		LandingGrace = 0.15, -- R-003 TUNE, seconds the server waits after a planned landing before the rally ends (<= MaxRewind)
 	},
 
+	-- T-025 HUD layout (all TUNE, our own plain look). Sizes / offsets in pixels; colours are 0..255 RGB.
+	HUD = {
+		Smoothing = 12, -- T-025, 1/s: shown stamina eases toward the server value at this rate
+		GhostTime = 0.4, -- T-025, s: white segment showing stamina just spent
+		ChargeLinger = 0.15, -- T-025, s: charge bar stays visible after the charge ends (a tap is still seen)
+		BottomOffset = 24, -- T-025, px from the screen bottom to the stamina bar
+		StaminaWidth = 320, -- T-025, px
+		StaminaHeight = 14, -- T-025, px
+		ChargeWidth = 200, -- T-025, px
+		ChargeHeight = 10, -- T-025, px
+		ChargeGap = 8, -- T-025, px between the stamina bar top and the charge bar bottom
+		ZoneWidth = 90, -- T-025, px
+		ZoneHeight = 14, -- T-025, px
+		ZoneGap = 16, -- T-025, px between the zone bar's right edge and the stamina bar's left edge
+		LabelWidth = 40, -- T-025, px, numeric / text labels next to the bars
+		StaminaColour = { R = 90, G = 205, B = 110 }, -- T-025
+		StaminaLowColour = { R = 225, G = 60, B = 60 }, -- T-025, stamina < Stamina.SpikeCost
+		GhostColour = { R = 255, G = 255, B = 255 }, -- T-025
+		ChargeColour = { R = 240, G = 200, B = 70 }, -- T-025
+		ZoneColour = { R = 120, G = 140, B = 255 }, -- T-025
+		ZoneActiveColour = { R = 190, G = 110, B = 255 }, -- T-025, while the Zone runs (bar = time left)
+		BackColour = { R = 25, G = 25, B = 30 }, -- T-025, bar background
+		BackTransparency = 0.35, -- T-025
+	},
+
 	Court = {
 		Length = 60, -- T-002, studs along X (both halves)
 		Width = 30, -- T-002, studs along Z

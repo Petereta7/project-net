@@ -674,6 +674,18 @@ function ActionController:IsReceiveArmed(): boolean
 	return armedReceive ~= nil
 end
 
+-- T-025: the running receive / spike charge for the HUD: ("Spike" | "Feint", charge) while a spike charge runs (a
+-- feint once RMB converted it), ("Receive", charge) while a receive charge runs, else (nil, 0).
+function ActionController:GetCharge(): (string?, number)
+	if spikeCharging then
+		return if spikeFeint then "Feint" else "Spike", TouchMath.spikeCharge(os.clock() - spikeChargeStart)
+	end
+	if receiveCharging then
+		return "Receive", receiveCharge()
+	end
+	return nil, 0
+end
+
 local function onRejected(payload: Types.TouchRejectedPayload)
 	poseToken += 1
 	endPose()
