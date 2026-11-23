@@ -24,16 +24,16 @@ local Config = {
 	},
 
 	-- GDD 3.1b / T-016, per-touch-kind ball feel (all TUNE): gravity = Ball.Gravity x GravityScale, linear air
-	-- drag Drag (1/s, 0 = plain parabola). Spikes dive hard, sets float, receives are soft.
+	-- drag Drag (1/s, 0 = plain parabola). Spikes dive hard, sets float, receives are soft. Revised 2026-11-22 (T-016).
 	BallFeel = {
-		Default = { GravityScale = 1, Drag = 0 },
-		Serve = { GravityScale = 1, Drag = 0.1 },
-		Receive = { GravityScale = 1, Drag = 0.15 },
-		Set = { GravityScale = 0.85, Drag = 0.1 },
-		Spike = { GravityScale = 1.4, Drag = 0.35 },
-		Feint = { GravityScale = 1, Drag = 0.1 },
-		Block = { GravityScale = 1.2, Drag = 0.2 },
-		Dive = { GravityScale = 1, Drag = 0.15 },
+		Default = { GravityScale = 1.00, Drag = 0 },
+		Serve = { GravityScale = 1.05, Drag = 0.20 },
+		Receive = { GravityScale = 0.95, Drag = 0.22 },
+		Set = { GravityScale = 0.82, Drag = 0.12 },
+		Spike = { GravityScale = 1.45, Drag = 0.65 },
+		Feint = { GravityScale = 1.15, Drag = 0.30 },
+		Block = { GravityScale = 1.35, Drag = 0.35 },
+		Dive = { GravityScale = 0.90, Drag = 0.20 },
 	},
 
 	Movement = {
@@ -67,7 +67,7 @@ local Config = {
 	Receive = {
 		ChargeTime = 0.35, -- GDD 3.4, seconds for charge 0 -> 1
 		HitboxRadius = 4, -- GDD 3.4, sphere in front of chest
-		MaxAngularErrorDegrees = 35, -- GDD 3.4, error at charge 0 (scaled by 1 - charge)
+		MaxAngularErrorDegrees = 22, -- GDD 3.4 / T-016 (was 35), error at charge 0 (scaled by 1 - charge)
 		ShortDistance = 8, -- GDD 3.4 / T-015, studs, pass distance with the camera pitched fully up or down
 		LongDistance = 26, -- GDD 3.4 / T-015, studs, pass distance with a level camera
 		ArcHeight = 12, -- GDD 3.4 / T-015, studs, apex above the contact point (high, soft arc)
