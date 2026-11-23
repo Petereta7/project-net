@@ -595,3 +595,21 @@
 - Checks: stylua ✓ | selene 0/0/0 ✓ | lune 15 spec files, **171 passed, 0 failed** ✓ | rojo build ✓.
 - Playtest: skipped. It needs a 2-player Studio test (Test → Clients), which MCP can't drive. The fix uses the state path you suggested, so it doesn't depend on whether remote FloorMaterial updates.
 - T-026 is still held on Q-004.
+
+### T-027 — DONE @ 9fde5e0
+- Checks: `stylua --check` ✓ | `selene src` 0/0/0 ✓ | `lune run tests/run` 15 spec files, **174 passed, 0 failed** ✓ | `rojo build` ✓ | Studio playtest ✓ partly (MCP, Rojo synced; see below)
+- **What changed** (client-only, no new remotes):
+  - **Weak-touch flash:** new pure `TouchMath.touchExhausted(stamina, baseCost, zoneActive)` (stamina < cost × Zone cost multiplier). `predictTouchPower` now uses it, so the two can't drift apart. ActionController calls `noteWeakTouch(cost)` when it sends a Receive, Set, Spike or Block, using the same last-PlayerState stamina as the prediction. Feints are skipped because their power is fixed. It exposes `GetLastWeakTouch(): number?` (os.clock). For `HUD.WeakFlashTime` (0.3 s) the HUD tints the stamina bar **background** red (`HUD.WeakFlashColour`, opaque). **Deviation:** a weak touch almost always happens below 10 stamina, where T-025 already makes the fill red, so a red fill flash would not be visible. I went with the "local prediction" source only. The server's trajectory reply doesn't carry power, so a reconcile-based trigger would need a payload change.
+  - **RECHARGING:** overlay text centred in the stamina bar while `CharacterController:IsRecharging()` is true. That returns the recharging flag last sent to the server (V held **and** grounded, the same rule that actually recharges).
+  - **Full charge:** when the charge is at 1 (`HUDMath.chargeFull`), the fill uses `HUD.ChargeFullColour` (pale bright yellow) and a white `UIStroke` (`HUD.ChargeFullStroke` 2 px) outlines the bar. This works for every charge kind (Jump/Receive/Spike/Feint).
+  - **Zone:** `"T — ZONE READY"` label above the Zone bar when `HUDMath.zoneReady` (points ≥ MaxPoints and not active). While the Zone runs, the label beside the bar shows `HUDMath.zoneLabel` → `"13s"` (seconds rounded up). This replaces T-025's `"ZONE"`.
+  - **Practice label:** top-centre (anchor 0.5, 8 px below the inset), centre-aligned, width 480 px.
+  - New `Config.HUD` keys (TUNE): `WeakFlashTime`, `WeakFlashColour`, `ChargeFullColour`, `ChargeFullStroke`, `OverlayTextSize`, `ZoneStatusWidth/Height`, `ZoneReadyColour`.
+- **Tests:** HUDMath.spec has 2 new tests: zoneReady/zoneSecondsLeft/zoneLabel, and the flashOn window plus chargeFull. TouchMath.spec has 1 new test: touchExhausted with and without the Zone.
+- **Playtest (Studio):**
+  - **Zone ready:** 100 touches via the debug bridge → "T — ZONE READY" in yellow above a full Zone bar, label "100" (capture `T027_zone_ready`). The practice label is top-centre in the same capture.
+  - **Zone countdown:** activateZone (the T key sent through MCP didn't register, so I used the debug bridge as in T-025). Label/fill trace: `19s/0.930 → 18s/0.879 → 17s/0.828 → 16s/0.778` at 1 s steps, status hidden. Capture `T027_zone_countdown` shows "13s" with a purple draining bar.
+  - **RECHARGING:** V held → "RECHARGING" in the stamina bar (capture `T027_recharging`).
+  - **Full charge:** Space held 0.9 s → "Jump" bar full, bright fill, white outline (capture `T027_charge_full`).
+  - **Weak-touch flash: NOT verified live.** Two tries: stamina set to 2, a ball dropped onto the receive box, and LMB clicked repeatedly in bump stance. Both times MCP's mouse clicks only reached the game after the ball had landed (logs: launch → landed → whiffs), so no receive was sent. The flash is covered by the pure tests (touchExhausted, flashOn) only. It needs a human check: stamina < 3, receive a ball, and the stamina bar background should go red for 0.3 s.
+  - Console: no errors from game scripts (only the known avatar ContentId warning).
