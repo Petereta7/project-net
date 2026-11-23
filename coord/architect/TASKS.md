@@ -594,4 +594,21 @@
 
 ---
 
+### T-026 — HUD: stamina, charge, Zone bars
+- **Status:** OPEN
+- **Milestone:** M2 (Tier 1 — last core item)
+- **Depends on:** T-019
+- **Spec:** `HUDController` (client), one ScreenGui, simple placeholder styling (flat colours, no images), scaled for 1080p and 720p:
+  - **Stamina bar** (bottom-centre): fill = stamina/Max from PlayerState; colour shifts green → yellow → red below 30%; flashes red
+    when a touch was weakened by exhaustion (power < 1); shows "RECHARGING" while V is held.
+  - **Charge meter** (just above the character's screen position, or under the crosshair): visible only while charging a receive, jump
+    or spike; fill = current charge; turns white/bright at full charge (a full receive matters — GDD 3.4); hides on release.
+  - **Zone meter** (bottom-left): points/100; glows and shows "T — ZONE READY" when activatable; while active shows remaining seconds.
+  - **Practice mode label** (exists) moves top-centre.
+  - All driven by existing state (PlayerState payloads, ActionController charge values via a small read API) — no new remotes.
+- **Acceptance:** [ ] screen_capture with all three bars visible mid-charge [ ] stamina bar drops while sprinting and recovers
+  [ ] charge meter reaches full and brightens [ ] no per-frame Instance creation
+
+---
+
 _Next batch (Tier 1): core-move animations (human will send detailed prompts), then human feel tuning._
