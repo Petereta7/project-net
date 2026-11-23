@@ -2,6 +2,7 @@
 
 ## Needs human action
 <!-- Agents: append `- [ ] (T-### / who) what you need` here. Human: tick it when done. -->
+- [ ] (R-006/R-007 / Coder) Studio is open but the **Rojo plugin isn't connected**: the place still has old scripts (`Receive.HitboxRadius`, no T-021 box). `rojo serve` is running on :34872. Please click Connect in the Rojo plugin so the R-006/R-007 playtest (side capture of the slab, 5 receives, 5 sets) can run next iteration.
 
 ## Feel-test notes (human → Architect)
 <!-- After playing SPIKED and our build side by side, write things like:
