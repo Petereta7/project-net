@@ -305,7 +305,7 @@
   2. **Pending prediction + older broadcast:** anything with `t0 < clientTime` is treated as older than our touch and doesn't cancel the prediction. If that broadcast was another player's earlier touch, the server will reject ours as `stale`, and we blend to theirs then.
   3. Tests added: buildReceive = rewound contact + receiveVelocity; client (error 0) and server paths are identical; a 2° facing difference gives < 0.5 stud at +0.15 s; predictTouchPower in all four stamina/Zone cases; Reconcile smoothstep/weight/blend.
 
-### T-018 — DONE @ 747dfb2
+### T-018 — DONE @ 3d73efc
 - Checks: `stylua --check` ✓ | `selene src` 0/0/0 ✓ | `lune run tests/run` 11 spec files, **115 passed, 0 failed** ✓ | `rojo build` ✓ | `tools/analyze.sh` clean ✓ | Studio playtest ✓ (MCP, Rojo synced, input via `NetDebugClient.InputInject` per A-012 path 2)
 - What changed:
   - **Config.Set:** `HitboxUp 3`, `ShortDistance 6`, `LongDistance 18`, `TargetAboveNet 4` (all TUNE), plus `PoseDuration 0.3` (my addition, same as the receive pose).
