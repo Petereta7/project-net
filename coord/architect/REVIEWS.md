@@ -34,7 +34,7 @@
 
 
 ### R-004 — major — T-015/R-003 — TouchService + BallService (first valid touch must win)
-- **Status:** OPEN
+- **Status:** CLOSED (verified @ 22e5ece — 4 spec cases + live probe: second request inside the window → stale)
 - **Problem:** Since R-003 a touch's new trajectory starts at `t0 = t` (the rewound contact), so the `stale` rule (`traj.t0 >= t`)
   only rejects requests whose `t` is *before* the winning touch. A second request with `t2` in `(t1, time the server processed the
   first touch]` is judged against the **new** trajectory, which did not exist on any client at `t2`. Example: two teammates both
@@ -52,7 +52,7 @@
   4. Losing client: gets `TouchRejected stale` and T-017 blends it back — already handled.
 
 ### R-005 — minor — T-017 — BallRenderer.onTrajectory (matching the server's answer)
-- **Status:** OPEN
+- **Status:** CLOSED (verified @ 22e5ece — requestTime echoed exactly)
 - **Problem:** The answer to a predicted touch is recognised by `payload.t0 >= clientTime − 1e-6`. The server's t0 is
   `clamp(clientTime, now − MaxRewind, now)`; if `clientTime` is a hair ahead of the server clock (GetServerTimeNow skew larger than
   the one-way latency, or a clock resync between send and receive) then `t0 = now < clientTime`, the answer is treated as "older",
