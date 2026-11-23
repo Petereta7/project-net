@@ -325,3 +325,16 @@
 - Notes for Architect:
   1. For R with a vertical camera, the facing fallback is also reversed (back set = behind the character).
   2. `setBack` is always sent for Set (true/false). The server treats nil as forward.
+
+### R-004 FIXED @ 22e5ece
+### R-005 FIXED @ 22e5ece
+- Checks: `stylua --check` ✓ | `selene src` 0/0/0 ✓ | `lune run tests/run` 11 spec files, **116 passed, 0 failed** ✓ | `rojo build` ✓ | `tools/analyze.sh` clean ✓ | Studio probe ✓ (MCP Server + Client, Rojo synced, server path via `NetDebug.TouchDebugRequest`)
+- R-004:
+  - `BallState.issuedAt`. Touches set it to `GetServerTimeNow()` in `SetTrajectory`. Net bounce and tape use the event time (`netTime`/`tapeTime` = new traj.t0). The antenna drop uses `drop.t0`. Practice and debug launches (no `requestTime`) use `traj.t0`. `GetLiveTrajectory()` → `(traj, landTime, issuedAt)`.
+  - `SetTrajectory(traj, kind, toucher?, requestTime?)`: a non-nil `requestTime` marks a player touch (issuedAt = now). Receive and Set pass `request.clientTime`.
+  - `TouchMath.touchWindowReason(t, t0, landTime, issuedAt)`: no_ball first, then `stale` if `t0 >= t or t < issuedAt`. The 4 spec cases are tested, and the existing cases now pass issuedAt = t0.
+  - Probe (Set, player at (−15, 3, 0), ball hovering in the set hitbox): request 1 with t1 = now − 0.100 → `ok` (issued about 0.10 s after t1). Request 2 with t2 = t1 + 0.05 (< issuedAt) → **`stale`** (`[NET] Touch rejected Set: stale`). Request 3 with t = now, 0.03 s later → `ok`, from the new set path. Before the fix, request 2 would have been judged against the new trajectory.
+- R-005:
+  - `BallTrajectoryPayload.requestTime: number?`, filled from `BallState.requestTime`. Bounce, tape and drop rebroadcasts build a new state without it, so they send nil.
+  - `BallRenderer.onTrajectory`: if `payload.requestTime == p.clientTime`, it is our answer (blend and log), whatever the t0. Otherwise the t0 rule decides as before (another touch won → blend; older → keep the prediction). The Reconcile log adds `(another touch won)` in that case.
+  - Probe: the client's `BallTrajectory` listener received `Receive req=nil` (launch), then `Set t0=…9.0276 req=…9.0276` and `Set t0=…9.1610 req=…9.1610`, so requestTime is echoed exactly. The skew case itself (server t0 < clientTime) wasn't reproduced live, because it needs clock skew. The matching is a plain equality on the echoed number.
