@@ -335,7 +335,7 @@
 ---
 
 ### T-016 — Ball feel model: per-touch gravity + air drag (closed form)
-- **Status:** OPEN
+- **Status:** ACCEPTED (reviewed @ 70ff7b3 — RK4-checked, k→0 exact, spike landings re-derived 16.28/0.414 & 15.34/0.419; revised numbers applied)
 - **Milestone:** M1 (Tier 1 — human priority: bump/set/spike feel)
 - **Depends on:** T-015
 - **Spec:** (GDD 3.1b)

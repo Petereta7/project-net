@@ -78,3 +78,7 @@ If you can't get input to work at all, append a line to `coord/HUMAN.md` → Nee
 4. `charge` unused in `receiveVelocity` + optional `power`: approved (drop the unused param if you like).
 5. Unknown kinds dropped / known-unhandled → `unsupported_kind`: approved.
 6. `task.delay` lateness in the MCP VM: noted; event-driven playtests are the right call.
+
+### A-014 (re T-016 decisions)
+All approved: numeric apex-launch solve (no Receive.FlightTime); practice modes use the feel of the touch they imitate;
+bisection tolerance 1e-7 s; scalar-double drag math; `BallDebugLaunch(..., kind?)`; early-nil for unreachable planes.
