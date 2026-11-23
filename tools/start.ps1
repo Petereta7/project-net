@@ -9,14 +9,21 @@ Write-Host "== Project NET launcher ==" -ForegroundColor Cyan
 # 1. Latest code + scripts
 git pull --rebase --autostash
 
-# 2. Rojo server (port 34872) in its own minimized window
-if (Get-NetTCPConnection -LocalPort 34872 -State Listen -ErrorAction SilentlyContinue) {
-    Write-Host "Rojo already running."
-} else {
-    Write-Host "Starting Rojo..."
-    Start-Process powershell -WindowStyle Minimized -ArgumentList @(
-        "-NoExit", "-Command", "Set-Location '$repo'; `$host.UI.RawUI.WindowTitle = 'Rojo (leave open)'; rojo serve"
-    )
+# 2. Rojo server (port 34872) in its own minimized window.
+#    If a Rojo is already running, restart it so there is exactly one healthy server.
+$existing = Get-Process -Name "rojo" -ErrorAction SilentlyContinue
+if ($existing) {
+    Write-Host "Restarting existing Rojo server..."
+    $existing | Stop-Process -Force
+    Start-Sleep -Seconds 2
+}
+Write-Host "Starting Rojo..."
+Start-Process powershell -WindowStyle Minimized -WorkingDirectory $repo -ArgumentList @(
+    "-NoExit", "-Command", "`$host.UI.RawUI.WindowTitle = 'Rojo (leave open)'; rojo serve"
+)
+Start-Sleep -Seconds 3
+if (-not (Get-NetTCPConnection -LocalPort 34872 -State Listen -ErrorAction SilentlyContinue)) {
+    Write-Host "Rojo did not start - open the 'Rojo (leave open)' window to see why." -ForegroundColor Red
 }
 
 # 3. Roblox Studio with the project place
@@ -30,7 +37,7 @@ if (Get-Process -Name "RobloxStudioBeta" -ErrorAction SilentlyContinue) {
 }
 
 Write-Host ""
-Write-Host "ONE CLICK NEEDED: when Studio has loaded, click Rojo -> Connect (Plugins tab)." -ForegroundColor Yellow
+Write-Host "ONE CLICK NEEDED: when Studio has loaded, click Rojo -> Connect (Plugins tab). If Studio was already open, click Connect again." -ForegroundColor Yellow
 Write-Host "The loop starts in 60 seconds (it works on non-Studio tasks if you're not connected yet)."
 Start-Sleep -Seconds 60
 
