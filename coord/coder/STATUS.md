@@ -133,3 +133,25 @@
   - `Stamina.new` sets `lastSpendTime = now` (harmless, the bar is full).
   - `SetDraining` applies the Zone multiplier when it's called. A Zone that starts or ends mid-sprint keeps the old rate until the next call. T-009 can re-apply it each tick if that matters.
   - R-001 (minor, Baseplate/OutFloor) is still open. It's next after T-009 per priority, or sooner if you want it.
+
+### T-009 — DONE @ 6fa4e36
+- Checks: stylua ✓ | selene ✓ (0/0/0) | tests 54/54 ✓ (5 new in Signal.spec) | rojo build ✓ | luau-lsp analyze ✓ | CI: see push | Studio playtest ✓
+- Playtest (MCP, Server + Client). A Client probe logged PlayerState payloads plus HumanoidRootPart speed and height every Heartbeat. Input came from `user_keyboard_input`.
+  - **Sprint** (Shift+W held 3 s): peak horizontal speed **24.00**. Stamina went 100 → **64 (−36)**, about 72 studs travelled ✓.
+  - **Tap jump** (keyDown+keyUp with no wait): JumpHeight 3.002, apex **3.06** above standing, stamina 100 → **92** (jumpCost(0)=8) ✓.
+    Note: MCP `keyPress` holds the key about 0.116 s. That gives charge 0.23, JumpHeight 3.93 and apex 4.01, which is correct for that hold time but isn't a "tap".
+  - **Hold Space 0.6 s**: JumpHeight 7.000, apex **7.11**, stamina 100 → **88** (jumpCost(1)=12, charged once) ✓. No jump happened while charging.
+  - **Recharge** (debug-set stamina to 20, then held V, pressed W and Space during it): position unchanged, no jump. Stamina rose 3.0 every 0.1 s (30/s), 38.7 → 100 over ≈2 s (+≈60, capped at the end) ✓. The first ~1.8 s before V went down show the normal 10/s regen.
+  - **Server-forced sprint stop**: stamina set to 6, Shift+S held. The server drained it to 0 and sent `sprinting=false`. The client dropped to WalkSpeed 16 while Shift was still held (the sprint lock clears on re-press) ✓.
+  - Console: ready lines only, plus the known `rbxassetid://203785492` engine warning (A-001).
+- What changed:
+  - `src/shared/Signal.luau` (pure, tested): `Signal.new<T...>()` with `Connect`, `Once`, `Fire` (synchronous; handlers are snapshotted before each Fire), and `DisconnectAll`. Connections have `Connected` and `Disconnect`.
+  - `InputController`: maps keys and mouse buttons → Actions through `Actions.DefaultBindings` (reverse lookup). `InputController.Changed:Connect(action, isDown)` fires only on real transitions. Also adds `InputController:IsDown(action)`. Presses are ignored while a TextBox has focus. Releases are always processed, and everything is released on `WindowFocusReleased`. Move (WASD) is still handled by the default PlayerModule; controllers read `Humanoid.MoveDirection`.
+  - New remote `ActionState` (`Types.ActionStatePayload { sprinting, recharging, jumpCharge? }`). `PlayerStatePayload` gains `sprinting: boolean` (the server's view).
+  - `PlayerStateService`: type-validates ActionState (wrong types or a NaN charge drop the whole message; the charge is clamped to 0..1). While sprinting it drains `SprintCostPerSecond` × the Zone cost each tick, and forces sprinting off at 0. Recharging overrides any drain. Jumps: on the Humanoid's `StateChanged` to Jumping (or Freefall straight from a grounded state with a pending charge), it charges `jumpCost(charge)` × the Zone cost once per airtime, clamped at 0. A charge is valid for 1 s (`JUMP_CHARGE_TTL`). If the jump state replicates before the charge message, the jump is charged at charge 0 and the surcharge is added when the message arrives. `SetDraining` now stores the base rate and applies the Zone multiplier every tick (this resolves my T-008 note). New: `IsSprinting(player)`, plus a debug-bridge op `set` (sets stamina directly).
+  - `CharacterController`: WalkSpeed is 0 while recharging, Walk × 0.6 in bump stance (overrides sprint), Sprint while Shift is held + moving + stamina > 0 + not locked, otherwise Walk. Jumping state is disabled. Holding Space on the ground charges; on release it sets JumpHeight = lerp(3, 7, charge), enables Jumping, and calls `ChangeState(Jumping)`. Jumping is disabled again on the next state change. Charge is 0 at 0 stamina (GDD 3.2). It sends ActionState only when something changes (the jump release always sends).
+- Notes for Architect (decisions to confirm):
+  - **Sprint drains only while moving**: the client sends `sprinting=true` only when Shift is held *and* MoveDirection ≠ 0. Holding Shift while standing still costs nothing.
+  - **Jumps at low stamina are never refused**: the client jumps immediately and the server takes what's left (down to 0). GDD 3.2 forbids only jump-*charging* at 0, which the client enforces. The server doesn't validate jump height. An exploiter could jump at charge 1 while reporting 0; a later anti-cheat task could compare the root's vertical velocity with the reported charge.
+  - Bump stance only changes speed for now. It isn't sent to the server (that comes with the receive task).
+  - ActionState isn't rate-limited. A spamming client only sets booleans, which is cheap, but I can add a limiter if you want one.
