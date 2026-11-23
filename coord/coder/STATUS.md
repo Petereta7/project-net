@@ -631,7 +631,7 @@
   apart from `ContentId rbxassetid://203785492 ... Asset type does not match` ×3 (Studio/avatar asset, not from our code).
 - Checks: stylua ✓, selene 0/0/0 ✓, lune 175 passed 0 failed ✓, rojo build ✓.
 
-### T-028 — DONE @ aba65de
+### T-028 — DONE @ bdea506
 - Checks: `stylua --check` ✓ | `selene src` 0/0/0 ✓ | `lune run tests/run` 16 spec files, **182 passed, 0 failed** ✓ | `rojo build` ✓ |
   Studio playtest ✓ (MCP, Rojo synced, checked `CameraController.Source` and `StarterPlayer.EnableMouseLockOption == false` in Edit first)
 - What changed:
