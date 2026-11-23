@@ -18,6 +18,12 @@ export type Action =
 	| "Technique1"
 	| "Technique2"
 	| "Menu"
+	-- Dev bindings (T-013): practice ball machine modes. Only used while Config.Practice.Enabled.
+	| "PracticeReceive"
+	| "PracticeSet"
+	| "PracticeSpike"
+	| "PracticeBlock"
+	| "PracticeOff"
 
 export type Binding = Enum.KeyCode | Enum.UserInputType
 
@@ -37,6 +43,11 @@ Actions.List = table.freeze({
 	"Technique1",
 	"Technique2",
 	"Menu",
+	"PracticeReceive",
+	"PracticeSet",
+	"PracticeSpike",
+	"PracticeBlock",
+	"PracticeOff",
 } :: { Action })
 
 -- Move uses four directional keys; every other action is a single button (possibly several bindings).
@@ -60,6 +71,12 @@ Actions.DefaultBindings = table.freeze({
 	Technique1 = { Enum.KeyCode.One },
 	Technique2 = { Enum.KeyCode.Two },
 	Menu = { Enum.KeyCode.M },
+	-- Dev bindings (T-013, practice mode only).
+	PracticeReceive = { Enum.KeyCode.Six },
+	PracticeSet = { Enum.KeyCode.Seven },
+	PracticeSpike = { Enum.KeyCode.Eight },
+	PracticeBlock = { Enum.KeyCode.Nine },
+	PracticeOff = { Enum.KeyCode.Zero },
 } :: { [Action]: { Binding } })
 
 return Actions

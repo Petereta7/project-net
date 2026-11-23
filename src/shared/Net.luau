@@ -16,6 +16,7 @@ Net.Names = table.freeze({
 	"MatchState", -- Types.MatchStatePayload, server -> all
 	"PlayerState", -- Types.PlayerStatePayload, server -> client
 	"ActionState", -- Types.ActionStatePayload, client -> server (T-009)
+	"PracticeCommand", -- Types.PracticeCommandPayload, client -> server (T-013)
 })
 
 -- Server only. Creates the Remotes folder and one RemoteEvent per name. Idempotent.
@@ -74,6 +75,10 @@ end
 
 function Net.ActionState(): RemoteEvent
 	return getRemote("ActionState")
+end
+
+function Net.PracticeCommand(): RemoteEvent
+	return getRemote("PracticeCommand")
 end
 
 return Net

@@ -145,6 +145,32 @@ local Config = {
 		MatchEndDuration = 10, -- ARCHITECTURE 4, seconds
 	},
 
+	-- Practice ball machine (T-013, ROADMAP Tier 1 practice mode). Side A = -X, the machine stands on side B (+X).
+	-- Positions are distances from the net plane (X = 0) so every value stays non-negative.
+	Practice = {
+		Enabled = true, -- T-013, dev/practice mode (turn off once matches exist)
+		Interval = 4, -- T-013 TUNE, seconds from the previous ball landing to the next launch
+		StartDelay = 1, -- T-013, seconds from choosing a mode to the first launch
+		MachineNetDistance = 24, -- T-013, machine launch point X on side B
+		MachineHeight = 9, -- T-013, machine launch point Y
+		MachineZRange = 10, -- T-013, launch Z is random in +-this
+		ReceiveFlightTime = 1.2, -- T-013 TUNE, seconds, serve-like ball
+		ReceiveSpread = 4, -- T-013, studs; lands within this of the player
+		ReceiveMinNetDistance = 6, -- T-013, studs; target never closer to the net (so the ball clears it)
+		SetFlightTime = 1.6, -- T-013 TUNE, seconds, soft high ball
+		SetLeadDistance = 2, -- T-013, studs in front of the player (net-side)
+		SetMinNetDistance = 2, -- T-013, studs; target never closer to the net
+		SpikeReachFraction = 0.6, -- T-013, apex = net top + Jump.MaxHeight x this + SpikeApexAboveReach
+		SpikeApexAboveReach = 3, -- T-013, studs
+		SpikeApexNetDistance = 3, -- T-013, studs from the net on side A
+		SpikeSetterNetDistance = 8, -- T-013, the set comes from a setter spot this far from the net on side A
+		SpikeSetterHeight = 4, -- T-013, studs
+		BlockSpikerNetDistance = 2, -- T-013, the attack is hit this far from the net on side B
+		BlockSpikerHeight = 11, -- T-013, studs (GDD: spike from y ~ 11)
+		BlockSpeed = 50, -- T-013 TUNE, studs/s along the straight line to the target
+		BlockMinNetDistance = 8, -- T-013, studs; target never closer to the net (so the ball clears it)
+	},
+
 	Net = {
 		MaxRewind = 0.25, -- ARCHITECTURE 3, max lag-compensation rewind, seconds
 	},

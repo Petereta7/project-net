@@ -77,5 +77,11 @@ export type ActionStatePayload = {
 	jumpCharge: number?,
 }
 
+-- Client -> server (T-013): choose the practice ball machine mode. Untrusted: the server checks `mode` is one of
+-- PracticeMath.Modes ("Off" | "Receive" | "Set" | "Spike" | "Block").
+export type PracticeCommandPayload = {
+	mode: string,
+}
+
 -- Roblox requires a module to return exactly one non-nil value; this module only exports types.
 return {}

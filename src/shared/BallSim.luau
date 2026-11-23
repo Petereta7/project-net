@@ -91,4 +91,13 @@ function BallSim.dropAt(traj: Trajectory, t: number): Trajectory
 	return Trajectory.new(Trajectory.positionAt(traj, t), Vector3.zero, t, nil, traj.gravity)
 end
 
+-- Launch velocity so a ball leaving p0 passes through `target` exactly `flightTime` seconds later (no curves).
+-- v0 = (target - p0) / T + (0, g T / 2, 0). `gravity` defaults to Config.Ball.Gravity. Used by the practice
+-- machine (T-013) and anything else that aims at a point.
+function BallSim.solveLaunch(p0: Vector3, target: Vector3, flightTime: number, gravity: number?): Vector3
+	assert(flightTime > 0, "BallSim.solveLaunch: flightTime must be > 0")
+	local g = gravity or Config.Ball.Gravity
+	return (target - p0) / flightTime + Vector3.new(0, g * flightTime / 2, 0)
+end
+
 return BallSim

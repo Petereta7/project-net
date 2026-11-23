@@ -1,0 +1,106 @@
+--!strict
+-- PracticeMath (T-013): where the practice ball machine launches from and how fast. Pure: no Instance / `game`.
+--
+-- The player trains on side A (-X); the machine stands on side B (+X). Every mode picks a start point p0, a target
+-- point and a flight time, then BallSim.solveLaunch gives v0. Targets on the floor use the ball-centre contact
+-- height (BallSim.floorContactY), so the planned landing is exactly the target.
+--
+--   Receive: serve-like ball from the machine (random Z) landing within ReceiveSpread of the player.
+--   Set:     soft high ball from the machine landing SetLeadDistance in front (net-side) of the player.
+--   Spike:   a set from a setter spot on side A whose apex is SpikeApexNetDistance from the net, above the
+--            player's Z lane, at net top + Jump.MaxHeight x SpikeReachFraction + SpikeApexAboveReach.
+--   Block:   an attack hit from side B near the net at BlockSpikerHeight, straight down the player's Z lane at
+--            BlockSpeed (straight-line distance / BlockSpeed = flight time).
+-- Floor targets are pushed away from the net (per-mode MinNetDistance) and every target / lane Z is clamped to the
+-- crossing space, so every ball clears the net and the antennas (the machine's Z range is inside it too).
+--
+-- `rand` returns uniform numbers in [0, 1) (Random:NextNumber on the server, fixed values in tests).
+
+local BallSim = require("./BallSim")
+local Config = require("./Config")
+local Court = require("./Court")
+
+export type Mode = "Off" | "Receive" | "Set" | "Spike" | "Block"
+
+export type Launch = {
+	p0: Vector3,
+	v0: Vector3,
+	target: Vector3, -- point the ball passes through at t0 + flightTime (landing point, or apex for Spike)
+	flightTime: number,
+}
+
+local PracticeMath = {}
+
+PracticeMath.Modes = table.freeze({ "Off", "Receive", "Set", "Spike", "Block" } :: { Mode })
+
+function PracticeMath.isMode(value: unknown): boolean
+	return type(value) == "string" and table.find(PracticeMath.Modes, value :: any) ~= nil
+end
+
+local function clampLane(z: number): number
+	local half = BallSim.crossingHalfWidth()
+	return math.clamp(z, -half, half)
+end
+
+-- Floor target on side A: X pushed to at most -minNetDistance, Z inside the crossing space.
+local function floorTarget(x: number, z: number, minNetDistance: number): Vector3
+	return Vector3.new(math.min(x, -minNetDistance), BallSim.floorContactY(), clampLane(z))
+end
+
+local function machineStart(rand: () -> number): Vector3
+	local p = Config.Practice
+	local z = (rand() * 2 - 1) * p.MachineZRange
+	return Vector3.new(p.MachineNetDistance, p.MachineHeight, z)
+end
+
+-- Apex height of the Spike-mode set.
+function PracticeMath.spikeApexY(): number
+	local p = Config.Practice
+	return Court.netTopY() + Config.Jump.MaxHeight * p.SpikeReachFraction + p.SpikeApexAboveReach
+end
+
+-- Launch for `mode` (not "Off") aimed at a player standing at `playerPos` (only X/Z are used).
+function PracticeMath.launch(mode: Mode, playerPos: Vector3, rand: () -> number, gravity: number?): Launch
+	assert(mode ~= "Off", "PracticeMath.launch: mode Off has no launch")
+	local p = Config.Practice
+	local g = gravity or Config.Ball.Gravity
+	local p0: Vector3
+	local target: Vector3
+	local flightTime: number
+
+	if mode == "Receive" then
+		p0 = machineStart(rand)
+		local angle = rand() * 2 * math.pi
+		local r = math.sqrt(rand()) * p.ReceiveSpread -- uniform over the disc
+		target = floorTarget(
+			playerPos.X + r * math.cos(angle),
+			playerPos.Z + r * math.sin(angle),
+			p.ReceiveMinNetDistance
+		)
+		flightTime = p.ReceiveFlightTime
+	elseif mode == "Set" then
+		p0 = machineStart(rand)
+		target = floorTarget(playerPos.X + p.SetLeadDistance, playerPos.Z, p.SetMinNetDistance)
+		flightTime = p.SetFlightTime
+	elseif mode == "Spike" then
+		local laneZ = clampLane(playerPos.Z)
+		p0 = Vector3.new(-p.SpikeSetterNetDistance, p.SpikeSetterHeight, laneZ)
+		local apexY = PracticeMath.spikeApexY()
+		target = Vector3.new(-p.SpikeApexNetDistance, apexY, laneZ)
+		flightTime = math.sqrt(2 * (apexY - p0.Y) / g) -- rising the whole way: target is the apex
+	else
+		local laneZ = clampLane(playerPos.Z)
+		p0 = Vector3.new(p.BlockSpikerNetDistance, p.BlockSpikerHeight, laneZ)
+		target = floorTarget(playerPos.X, laneZ, p.BlockMinNetDistance)
+		flightTime = (target - p0).Magnitude / p.BlockSpeed
+	end
+
+	return {
+		p0 = p0,
+		v0 = BallSim.solveLaunch(p0, target, flightTime, g),
+		target = target,
+		flightTime = flightTime,
+	}
+end
+
+return PracticeMath
