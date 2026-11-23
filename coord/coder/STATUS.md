@@ -577,3 +577,9 @@
 - **Tests (pure, Dive.spec):** a diver at x −6 facing −X, with t − diveAt = 0.2, gives predicted x = −6 − lungeOffset(0.2). A claim 1 stud off passes (offset 1.000), and a claim 12 studs off fails. The test also checks that the history-only distance (start→predicted) is larger than the trust distance. `validDirection` is tested with flatten/normalise, vertical, zero, NaN, inf, string, nil and table inputs.
 - **Checks:** stylua ✓, selene 0/0 ✓, lune 169 passed / 0 failed ✓, rojo build ✓.
 - **Playtest:** none in the spec, so none was run. The next Studio dive playtest should show `Dive lunge path` offsets only when the history check fails.
+
+### R-002 FIXED @ c57d12c
+- `Zone.addTouch(z, now)` returns without adding points while `isActive(z, now)`. The header comment was updated (A-006 / GDD 3.11). The only caller, `PlayerStateService:AddTouch`, now passes the server clock.
+- Spec: new case: activate at t=5. A touch at 10 and a touch at 24.9 leave points at 0, and a touch at 25.0 gives 1. The existing "can't activate while active" case now refills at t=20, after the Zone ends.
+- Checks: stylua ✓ | selene 0/0/0 ✓ | lune 15 spec files, **170 passed, 0 failed** ✓ | rojo build ✓. No playtest (pure rule change; none specified).
+- Still not starting T-026, which waits on Q-004.
