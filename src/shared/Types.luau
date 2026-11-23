@@ -89,6 +89,9 @@ export type PlayerStatePayload = {
 -- `diveAt` (T-024): set only on the message sent when a dive starts: the client's estimate of the server time it
 -- started. The server clamps it to [now - Net.MaxRewind, now], spends Stamina.DiveCost (refuses if short or still in
 -- the previous dive) and opens the dive window for TouchService.
+-- `diveDir` (A-025): sent with `diveAt`, the dive direction (horizontal unit vector). The server validates it
+-- (DiveMath.validDirection; invalid -> the whole message is dropped) and uses it to accept dive touches whose root is
+-- near the predicted lunge path.
 export type ActionStatePayload = {
 	sprinting: boolean,
 	recharging: boolean,
@@ -96,6 +99,7 @@ export type ActionStatePayload = {
 	blocking: boolean,
 	jumpCharge: number?,
 	diveAt: number?,
+	diveDir: Vector3?,
 }
 
 -- Client -> server (T-013): choose the practice ball machine mode. Untrusted: the server checks `mode` is one of

@@ -106,4 +106,44 @@ return function(test)
 		local target = TouchMath.divePopTarget(Vector3.new(15, 1, -8), 1)
 		expect.vecNear(target, Vector3.new(10, 0.75, -4), 1e-9, "side B target")
 	end)
+
+	test("A-025: claimed root near the predicted lunge path passes, far off fails", function()
+		local start = Vector3.new(-6, 3, 0)
+		local dir = -Vector3.xAxis
+		local predicted = DiveMath.predictedRoot(start, dir, 0.2)
+		expect.vecNear(predicted, Vector3.new(-6 - DiveMath.lungeOffset(0.2), 3, 0), 1e-9, "predicted x")
+		local trust = Config.Net.RootTrustDistance
+		expect.truthy(
+			DiveMath.lungeRootPlausible(predicted + Vector3.new(0, 0, 1), start, dir, 0.2, trust),
+			"1 stud off passes"
+		)
+		expect.near(
+			DiveMath.lungeRootOffset(predicted + Vector3.new(0, 0, 1), start, dir, 0.2),
+			1,
+			1e-9,
+			"offset 1"
+		)
+		expect.truthy(
+			not DiveMath.lungeRootPlausible(predicted + Vector3.new(12, 0, 0), start, dir, 0.2, trust),
+			"12 studs off fails"
+		)
+		-- The trailing server copy (still at the start) would be 11.7 studs from the claim: the history check alone fails.
+		expect.truthy((predicted - start).Magnitude > trust, "history alone would reject")
+	end)
+
+	test("A-025: validDirection accepts finite horizontal vectors, flattens and normalises", function()
+		expect.vecNear(
+			DiveMath.validDirection(Vector3.new(-3, 5, 0)) :: Vector3,
+			-Vector3.xAxis,
+			1e-9,
+			"flattened unit"
+		)
+		expect.equal(DiveMath.validDirection(Vector3.new(0, 1, 0)), nil, "vertical")
+		expect.equal(DiveMath.validDirection(Vector3.zero), nil, "zero")
+		expect.equal(DiveMath.validDirection(Vector3.new(0 / 0, 0, 1)), nil, "NaN")
+		expect.equal(DiveMath.validDirection(Vector3.new(math.huge, 0, 1)), nil, "inf")
+		expect.equal(DiveMath.validDirection("x"), nil, "string")
+		expect.equal(DiveMath.validDirection(nil), nil, "nil")
+		expect.equal(DiveMath.validDirection({ X = 1, Y = 0, Z = 0 }), nil, "table")
+	end)
 end

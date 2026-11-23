@@ -57,6 +57,41 @@ function DiveMath.canAfford(stamina: number, zoneActive: boolean): boolean
 	return stamina >= DiveMath.cost(zoneActive)
 end
 
+-- A-025: the dive direction a client reported (Net.ActionState `diveDir`), validated: a Vector3 with finite X / Z and a
+-- non-zero horizontal part -> its horizontal unit vector; anything else -> nil.
+function DiveMath.validDirection(v: unknown): Vector3?
+	if typeof(v) ~= "Vector3" then
+		return nil
+	end
+	local d = v :: Vector3
+	if d.X ~= d.X or d.Z ~= d.Z or math.abs(d.X) == math.huge or math.abs(d.Z) == math.huge then
+		return nil
+	end
+	return TouchMath.flatUnit(d)
+end
+
+-- A-025: where the lunge puts the root `elapsed` seconds after the dive start, starting at `start` along the unit
+-- horizontal `dir`: start + dir x lungeOffset(elapsed).
+function DiveMath.predictedRoot(start: Vector3, dir: Vector3, elapsed: number): Vector3
+	return start + dir * DiveMath.lungeOffset(elapsed)
+end
+
+-- A-025: distance from a claimed root to the predicted lunge position (see predictedRoot).
+function DiveMath.lungeRootOffset(claimed: Vector3, start: Vector3, dir: Vector3, elapsed: number): number
+	return (claimed - DiveMath.predictedRoot(start, dir, elapsed)).Magnitude
+end
+
+-- A-025: is a dive touch's claimed root within `maxDistance` of the predicted lunge position?
+function DiveMath.lungeRootPlausible(
+	claimed: Vector3,
+	start: Vector3,
+	dir: Vector3,
+	elapsed: number,
+	maxDistance: number
+): boolean
+	return DiveMath.lungeRootOffset(claimed, start, dir, elapsed) <= maxDistance
+end
+
 -- Horizontal unit dive direction: the move direction, else the facing `look`, else +X.
 function DiveMath.direction(moveDir: Vector3, look: Vector3): Vector3
 	return TouchMath.flatUnit(moveDir) or TouchMath.flatUnit(look) or Vector3.xAxis

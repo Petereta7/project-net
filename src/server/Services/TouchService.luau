@@ -72,7 +72,11 @@
 --                 diveAt + Dive.Duration + Dive.HitWindowAfter]; PlayerStateService:GetDive, the dive start was paid
 --                 and validated there)
 --   dive_used     this dive already received the ball
---   root_mismatch as for the others (A-020)
+--   root_mismatch as for the others (A-020), except that (A-025) a claimed root that fails the history check is still
+--                 accepted if it is within RootTrustDistance of the predicted lunge position
+--                 DiveMath.predictedRoot(server root at diveAt, stored dive direction, t - diveAt): the lunge starts at
+--                 80 studs/s, so the server's trailing copy can be 8-16 studs behind the client's root (Q-003). Logged
+--                 "[NET] root offset X.XX (Dive lunge path by <name>)".
 --   out_of_range  the ball path over TouchMath.serverSweepSegment(traj, t) misses the dive box (TouchMath.diveSweepHit:
 --                 x Zone hitbox mult, half-extents + ball radius + Config.Net.HitTolerance)
 -- On success: no stamina (paid at the dive start), MarkDiveTouched, AddTouch, TouchMath.buildDive toward the diver's
@@ -592,7 +596,7 @@ local function dive(player: Player, request: Request, t: number): string
 	if not traj or not sample then
 		return reject(player, request, reason or "no_ball")
 	end
-	local diveAt, used = PlayerStateService:GetDive(player)
+	local diveAt, used, diveDir = PlayerStateService:GetDive(player)
 	if not diveAt or not DiveMath.inHitWindow(t, diveAt) then
 		return reject(player, request, "not_diving")
 	end
@@ -600,6 +604,19 @@ local function dive(player: Player, request: Request, t: number): string
 		return reject(player, request, "dive_used")
 	end
 	local rootCFrame, offset, _, rootReason = resolveRoot(player, request, t, sample)
+	local offsetLabel = "Dive"
+	if not rootCFrame and request.root and diveDir then
+		-- A-025: the lunge path is deterministic once its start is known.
+		local start = sampleAt(player, diveAt)
+		if start then
+			local claimed = request.root :: CFrame
+			local lungeOffset =
+				DiveMath.lungeRootOffset(claimed.Position, start.cframe.Position, diveDir, t - diveAt)
+			if lungeOffset <= Config.Net.RootTrustDistance then
+				rootCFrame, offset, offsetLabel = claimed, lungeOffset, "Dive lunge path"
+			end
+		end
+	end
 	if not rootCFrame then
 		return reject(player, request, rootReason or "root_mismatch")
 	end
@@ -632,7 +649,7 @@ local function dive(player: Player, request: Request, t: number): string
 			flight
 		)
 	)
-	logRootOffset(player, "Dive", offset)
+	logRootOffset(player, offsetLabel, offset)
 	BallService:SetTrajectory(newTraj, "Dive", player.UserId, request.clientTime)
 	return "ok"
 end

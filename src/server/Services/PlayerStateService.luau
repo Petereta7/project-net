@@ -23,6 +23,9 @@
 --                   the PlayerState payload is re-sent so the client sees the real stamina), else the dive window opens
 --                   for TouchService (GetDive / MarkDiveTouched) and the Player attribute "NetDiveAt" is set (other
 --                   clients light that player's dive box).
+--   * diveDir    -> (A-025) required with diveAt: the dive direction, validated by DiveMath.validDirection (invalid or
+--                   missing -> the whole message is dropped). Stored with the accepted dive for TouchService
+--                   (GetDive), which accepts dive touches whose root is near the predicted lunge path.
 --   * jumpCharge -> remembered for JUMP_CHARGE_TTL s. When the character's Humanoid enters Jumping (or Freefall
 --                   straight from a grounded state while a charge is pending), the server charges
 --                   Stamina.spendForJump(charge, Zone cost) once per airtime (the jump itself happens client-side,
@@ -67,6 +70,7 @@ type PlayerState = {
 	bumpStance: boolean, -- T-015, reported by the client
 	blocking: boolean, -- T-023, reported by the client
 	diveAt: number?, -- T-024, server time the last accepted dive started
+	diveDir: Vector3?, -- A-025, horizontal unit direction of that dive
 	diveTouched: boolean, -- T-024, that dive already received the ball
 	sprinting: boolean, -- requested by the client and allowed (forced false at 0 stamina)
 	drainPerSecond: number, -- extra base continuous cost via SetDraining (Zone applied per tick), 0 when none
@@ -143,6 +147,7 @@ local function add(player: Player)
 		bumpStance = false,
 		blocking = false,
 		diveAt = nil,
+		diveDir = nil,
 		diveTouched = false,
 		sprinting = false,
 		drainPerSecond = 0,
@@ -180,7 +185,7 @@ local function remove(player: Player)
 end
 
 -- T-024: a dive started at (client-claimed) server time `claimed`.
-local function startDive(player: Player, state: PlayerState, claimed: number)
+local function startDive(player: Player, state: PlayerState, claimed: number, dir: Vector3)
 	local t = now()
 	local at = math.clamp(claimed, t - Config.Net.MaxRewind, t)
 	if DiveMath.busy(at, state.diveAt) then
@@ -193,6 +198,7 @@ local function startDive(player: Player, state: PlayerState, claimed: number)
 		return
 	end
 	state.diveAt = at
+	state.diveDir = dir
 	state.diveTouched = false
 	player:SetAttribute("NetDiveAt", at)
 	print(string.format("[NET] Dive start by %s stamina %.1f", player.Name, state.stamina.value))
@@ -221,6 +227,10 @@ local function onActionState(player: Player, payload: unknown)
 	if diveAt ~= nil and (type(diveAt) ~= "number" or diveAt ~= diveAt or math.abs(diveAt) == math.huge) then
 		return -- T-024: not a finite number
 	end
+	local diveDir = if diveAt ~= nil then DiveMath.validDirection(p.diveDir) else nil
+	if diveAt ~= nil and not diveDir then
+		return -- A-025: a dive start needs a valid direction
+	end
 	state.recharging = recharging
 	state.bumpStance = bumpStance
 	if state.blocking ~= blocking then
@@ -247,7 +257,7 @@ local function onActionState(player: Player, payload: unknown)
 		end
 	end
 	if type(diveAt) == "number" then
-		startDive(player, state, diveAt)
+		startDive(player, state, diveAt, diveDir :: Vector3)
 	end
 end
 
@@ -358,13 +368,14 @@ function PlayerStateService:IsBlocking(player: Player): boolean
 	return state ~= nil and state.blocking
 end
 
--- T-024: server time of the last accepted dive start (nil if none) and whether that dive already received the ball.
-function PlayerStateService:GetDive(player: Player): (number?, boolean)
+-- T-024: server time of the last accepted dive start (nil if none), whether that dive already received the ball and
+-- (A-025) its horizontal unit direction.
+function PlayerStateService:GetDive(player: Player): (number?, boolean, Vector3?)
 	local state = states[player]
 	if not state then
-		return nil, false
+		return nil, false, nil
 	end
-	return state.diveAt, state.diveTouched
+	return state.diveAt, state.diveTouched, state.diveDir
 end
 
 -- T-024: the current dive received the ball (one dive receive per dive).

@@ -73,7 +73,8 @@ local function send(
 	recharging: boolean,
 	stance: boolean,
 	jumpCharge: number?,
-	diveAt: number?
+	diveAt: number?,
+	dir: Vector3?
 )
 	sentSprinting = sprinting
 	sentRecharging = recharging
@@ -86,6 +87,7 @@ local function send(
 		blocking = sentBlocking,
 		jumpCharge = jumpCharge,
 		diveAt = diveAt,
+		diveDir = dir,
 	}
 	actionRemote:FireServer(payload)
 end
@@ -174,7 +176,7 @@ local function tryDive(h: Humanoid)
 	lv.PlaneVelocity = Vector2.new(diveDir.X, diveDir.Z) * DiveMath.lungeSpeed(0)
 	lv.Enabled = true
 	local diveAt = Workspace:GetServerTimeNow()
-	send(false, false, false, nil, diveAt)
+	send(false, false, false, nil, diveAt, diveDir)
 	ActionController:StartDive(diveAt, diveDir)
 	print(
 		string.format("[NET] Dive start dir (%.2f, %.2f) stamina %.1f", diveDir.X, diveDir.Z, serverStamina)
