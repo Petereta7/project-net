@@ -4,7 +4,10 @@
 --
 -- Workspace.Court
 --   Floor       visible court surface (top at Y = 0)
---   OutFloor    invisible, collidable floor covering the out zone (court + OutMargin on every side)
+--   OutFloor    visible grey run-off floor covering the out zone (court + OutMargin on every side)
+--
+-- Init also removes the place's default Workspace.Baseplate (R-001): its top is coplanar with the court floor
+-- (z-fighting) and the court provides its own floor. SpawnLocation is left alone.
 --   Lines       baseline/sideline/centre-line parts, painted inside the court edge
 --   Net         net mesh (CanCollide false: players and the ball never physically hit it; BallService handles the net)
 --   NetBand     band along the top of the net
@@ -18,6 +21,8 @@ local Court = require(ReplicatedStorage.Shared.Court)
 
 -- Placeholder look (not gameplay values).
 local FLOOR_COLOR = Color3.fromRGB(214, 160, 96)
+local OUT_FLOOR_COLOR = Color3.fromRGB(120, 120, 125)
+local OUT_FLOOR_DROP = 0.05 -- studs the out floor's top sits below the court floor (avoids z-fighting)
 local LINE_COLOR = Color3.fromRGB(245, 245, 245)
 local NET_COLOR = Color3.fromRGB(30, 30, 30)
 local NET_TRANSPARENCY = 0.6
@@ -60,13 +65,12 @@ local function buildFloors(folder: Folder)
 	floor.CanQuery = true
 	floor.Material = Enum.Material.WoodPlanks
 
-	-- Slightly below the court floor so the two never z-fight if the out floor is ever made visible.
+	-- Slightly below the court floor so the two never z-fight.
 	local outSize = Vector3.new(c.Length + 2 * c.OutMargin, thickness, c.Width + 2 * c.OutMargin)
 	local outFloor =
-		makePart(folder, "OutFloor", outSize, Vector3.new(0, y - thickness * 0.01, 0), FLOOR_COLOR)
+		makePart(folder, "OutFloor", outSize, Vector3.new(0, y - OUT_FLOOR_DROP, 0), OUT_FLOOR_COLOR)
 	outFloor.CanCollide = true
 	outFloor.CanQuery = true
-	outFloor.Transparency = 1
 end
 
 local function buildLines(folder: Folder)
@@ -137,6 +141,11 @@ local function buildNet(folder: Folder)
 end
 
 function CourtService:Init()
+	local baseplate = Workspace:FindFirstChild("Baseplate")
+	if baseplate then
+		baseplate:Destroy()
+		print("[NET] Removed place Baseplate; court provides its own floor")
+	end
 	local existing = Workspace:FindFirstChild("Court")
 	if existing then
 		existing:Destroy()

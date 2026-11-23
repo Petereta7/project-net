@@ -6,8 +6,12 @@
 -- clock against the planned times, plus an out-of-bounds check on the current position.
 --
 --   net hit   -> new trajectory from the hit point (BallSim.netBounce), broadcast
---   floor     -> "[NET] Ball landed IN|OUT side A|B", BallService.Landed:Fire(pos, isIn, side); ball rests there
---   far out   -> (court + Config.Court.OutMargin) same as floor with isIn = false
+--   antenna   -> (crossing outside the crossing space, T-010) rally ends at the crossing time:
+--                "[NET] Ball fault Antenna ...", Landed:Fire(pos, false, side, "Antenna") where side is the side
+--                the ball came from; the ball stops at the crossing point and drops (BallSim.dropAt), broadcast
+--   floor     -> "[NET] Ball landed IN|OUT side A|B", BallService.Landed:Fire(pos, isIn, side, "In"|"Out");
+--                ball rests there (pos is the ball centre, Y = radius)
+--   far out   -> (court + Config.Court.OutMargin) same as floor with isIn = false, reason "Out"
 --
 -- After landing the trajectory is kept (clients clamp it to the landing point), so the ball stays visible on
 -- the floor until something calls BallService:Clear() or sets a new trajectory.
@@ -31,6 +35,7 @@ local Trajectory = require(ReplicatedStorage.Shared.Trajectory)
 local Types = require(ReplicatedStorage.Shared.Types)
 
 type Trajectory = Trajectory.Trajectory
+export type LandedReason = "In" | "Out" | "Antenna"
 
 type BallState = {
 	traj: Trajectory,
@@ -43,7 +48,7 @@ type BallState = {
 
 local BallService = {}
 
--- Server-side event: (pos: Vector3, isIn: boolean, side: "A" | "B"). Fired once per landing.
+-- Server-side event: (pos: Vector3, isIn: boolean, side: "A" | "B", reason: LandedReason). Fired once per rally end.
 BallService.Landed = Instance.new("BindableEvent")
 BallService.Landed.Name = "BallLanded"
 
@@ -68,10 +73,11 @@ end
 local function land(state: BallState, pos: Vector3, isIn: boolean, time: number)
 	state.landed = true
 	local side = Court.sideOf(pos)
+	local reason: LandedReason = if isIn then "In" else "Out"
 	print(
 		string.format(
 			"[NET] Ball landed %s side %s at (%.2f, %.2f, %.2f), %.3f s after touch",
-			if isIn then "IN" else "OUT",
+			string.upper(reason),
 			side,
 			pos.X,
 			pos.Y,
@@ -79,10 +85,33 @@ local function land(state: BallState, pos: Vector3, isIn: boolean, time: number)
 			time - state.touchTime
 		)
 	)
-	BallService.Landed:Fire(pos, isIn, side)
+	BallService.Landed:Fire(pos, isIn, side, reason)
 end
 
-local function setState(traj: Trajectory, kind: Types.TouchKind, toucher: number?, touchTime: number)
+-- Forward declared: fault() replaces the trajectory with the drop.
+local setState: (traj: Trajectory, kind: Types.TouchKind, toucher: number?, touchTime: number) -> ()
+
+local function fault(state: BallState, pos: Vector3, reason: LandedReason, time: number)
+	-- Side the ball came from (the faulting side); the crossing point itself is on the net plane.
+	local side: Court.Side = if Trajectory.velocityAt(state.traj, time).X > 0 then "A" else "B"
+	print(
+		string.format(
+			"[NET] Ball fault %s by side %s at (%.2f, %.2f, %.2f), %.3f s after touch",
+			reason,
+			side,
+			pos.X,
+			pos.Y,
+			pos.Z,
+			time - state.touchTime
+		)
+	)
+	setState(BallSim.dropAt(state.traj, time), state.kind, state.toucher, state.touchTime)
+	local dropped = current :: BallState
+	dropped.landed = true -- rally is over; the drop is visual only
+	BallService.Landed:Fire(pos, false, side, reason)
+end
+
+function setState(traj: Trajectory, kind: Types.TouchKind, toucher: number?, touchTime: number)
 	current = {
 		traj = traj,
 		plan = BallSim.plan(traj),
@@ -147,6 +176,17 @@ local function step()
 			)
 		)
 		setState(BallSim.netBounce(state.traj, netTime), state.kind, state.toucher, state.touchTime)
+		return
+	end
+
+	local faultTime = plan.faultTime
+	if faultTime and now >= faultTime then
+		fault(
+			state,
+			plan.faultPos :: Vector3,
+			(plan.faultReason :: BallSim.FaultReason) :: LandedReason,
+			faultTime
+		)
 		return
 	end
 

@@ -1,10 +1,13 @@
 --!strict
--- Ball collision planning (T-006, ARCHITECTURE 3.6, GDD 3.1). Pure: no Instance / `game` access.
+-- Ball collision planning (T-006, T-010, ARCHITECTURE 3.6, GDD 3.1 / 3.13). Pure: no Instance / `game` access.
 --
--- Given a Trajectory, works out analytically what it hits next:
---   * the floor (Court.FLOOR_Y; the ball centre is the contact point), and
---   * the net: the first crossing of the net plane (X = 0) before landing, if the ball is below the net top
---     and within the net's width at that moment.
+-- Given a Trajectory, works out analytically what happens next:
+--   * the floor: the ball's bottom touches it, i.e. the centre reaches Court.FLOOR_Y + radius. In/out is judged
+--     at the landing position's X/Z (the point under the centre).
+--   * the net plane (X = 0), first crossing before landing:
+--       - |z| > Court.halfWidth() - radius (touches an antenna or passes outside it) -> antenna fault
+--       - else y < net top -> net hit (bounce)
+--       - else clean crossing
 -- BallService calls `plan` once per trajectory and then only compares times on Heartbeat.
 
 local Config = require("./Config")
@@ -13,28 +16,52 @@ local Trajectory = require("./Trajectory")
 
 type Trajectory = Trajectory.Trajectory
 
+export type FaultReason = "Antenna"
+
 export type Plan = {
 	landTime: number,
-	landPos: Vector3,
+	landPos: Vector3, -- ball centre at landing (Y = Court.FLOOR_Y + radius)
 	netTime: number?, -- set if the ball hits the net before landing
 	netPos: Vector3?,
+	faultTime: number?, -- set if the ball commits a fault (rally ends here) before landing
+	faultPos: Vector3?,
+	faultReason: FaultReason?,
 }
 
 local BallSim = {}
+
+function BallSim.radius(): number
+	return Config.Ball.Diameter / 2
+end
+
+-- Height of the ball centre when it rests on / touches the floor.
+function BallSim.floorContactY(): number
+	return Court.FLOOR_Y + BallSim.radius()
+end
 
 -- Half of the net's extent along Z (net overhangs the sidelines by Config.Court.NetOverhang).
 function BallSim.netHalfWidth(): number
 	return Court.halfWidth() + Config.Court.NetOverhang
 end
 
+-- Largest |z| of the ball centre at the net plane that still counts as inside the crossing space
+-- (the antennas stand on the sidelines; the ball must not touch them).
+function BallSim.crossingHalfWidth(): number
+	return Court.halfWidth() - BallSim.radius()
+end
+
 function BallSim.plan(traj: Trajectory): Plan
-	local landTime, landPos = Trajectory.landing(traj, Court.FLOOR_Y)
+	local landTime, landPos = Trajectory.landing(traj, BallSim.floorContactY())
 	local plan: Plan = { landTime = landTime, landPos = landPos }
 
 	local crossTime = Trajectory.planeCrossTime(traj, "X", 0, landTime)
 	if crossTime and crossTime < landTime then
 		local pos = Trajectory.positionAt(traj, crossTime)
-		if pos.Y < Court.netTopY() and math.abs(pos.Z) <= BallSim.netHalfWidth() then
+		if math.abs(pos.Z) > BallSim.crossingHalfWidth() then
+			plan.faultTime = crossTime
+			plan.faultPos = pos
+			plan.faultReason = "Antenna"
+		elseif pos.Y < Court.netTopY() then
 			plan.netTime = crossTime
 			plan.netPos = pos
 		end
@@ -56,6 +83,12 @@ function BallSim.netBounce(traj: Trajectory, t: number, damping: number?): Traje
 		nil,
 		traj.gravity
 	)
+end
+
+-- New trajectory after a fault: the ball stops where it is at `t` and drops straight down (no curves,
+-- zero velocity). Used for antenna faults; it has no net crossing, so its plan only contains the landing.
+function BallSim.dropAt(traj: Trajectory, t: number): Trajectory
+	return Trajectory.new(Trajectory.positionAt(traj, t), Vector3.zero, t, nil, traj.gravity)
 end
 
 return BallSim

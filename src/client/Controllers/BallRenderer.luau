@@ -3,7 +3,8 @@
 --
 -- One local, anchored, non-colliding part. Each RenderStepped it is placed at
 -- Trajectory.positionAt(traj, workspace:GetServerTimeNow()), clamped to the predicted landing point so a
--- landed ball rests on the floor. Net bounces are predicted locally (see render).
+-- landed ball rests on the floor (the plan's landing point is the ball centre, one radius up). Net bounces and
+-- antenna-fault drops are predicted locally (see render).
 -- Hidden (parented to nil) while there is no trajectory.
 -- With Config.Ball.ShowLandingMarker, a flat disc marks the predicted landing point while the ball is in flight.
 
@@ -13,6 +14,7 @@ local Workspace = game:GetService("Workspace")
 
 local BallSim = require(ReplicatedStorage.Shared.BallSim)
 local Config = require(ReplicatedStorage.Shared.Config)
+local Court = require(ReplicatedStorage.Shared.Court)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Trajectory = require(ReplicatedStorage.Shared.Trajectory)
 local Types = require(ReplicatedStorage.Shared.Types)
@@ -75,14 +77,18 @@ local function render()
 		p = BallSim.plan(t)
 		traj, plan = t, p
 	end
+	local faultTime = p.faultTime
+	if faultTime and now >= faultTime then
+		t = BallSim.dropAt(t, faultTime)
+		p = BallSim.plan(t)
+		traj, plan = t, p
+	end
 	local inFlight = now < p.landTime
-	ball.Position = if inFlight
-		then Trajectory.positionAt(t, now)
-		else p.landPos + Vector3.new(0, Config.Ball.Diameter / 2, 0)
+	ball.Position = if inFlight then Trajectory.positionAt(t, now) else p.landPos
 
 	if Config.Ball.ShowLandingMarker and inFlight then
-		marker.CFrame = CFrame.new(p.landPos + Vector3.new(0, MARKER_LIFT, 0))
-			* CFrame.Angles(0, 0, math.pi / 2)
+		local floorPoint = Vector3.new(p.landPos.X, Court.FLOOR_Y + MARKER_LIFT, p.landPos.Z)
+		marker.CFrame = CFrame.new(floorPoint) * CFrame.Angles(0, 0, math.pi / 2)
 		marker.Parent = Workspace
 	else
 		marker.Parent = nil

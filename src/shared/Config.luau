@@ -18,7 +18,7 @@ local Config = {
 	Ball = {
 		Gravity = 80, -- GDD 3.1, studs/s^2 pulling along -Y
 		NetDamping = 0.3, -- T-006 TUNE, X velocity is reflected and multiplied by this on a net hit
-		Diameter = 1.5, -- T-006, studs, visual size only (collisions use the ball centre)
+		Diameter = 1.5, -- T-006 / T-010, studs; floor contact and antenna clearance use radius = Diameter / 2
 		ShowLandingMarker = true, -- T-006, client shows the predicted landing point (testing aid)
 	},
 
