@@ -451,7 +451,7 @@
   2. **Standing on something:** with the practice ball aiming at x −2, the root y while standing near the net was **4.15** (1 stud higher than the 3.15 on open court). The Set log then said `air`, because the height check assumes the floor is at Y = 0. This is harmless for Set, which only uses it for the label. For Spike, though, a player standing on whatever is 1 stud high near x ≈ −1.6 (a net base / post part?) would pass `not_airborne` via the height check. I didn't chase it; it may need a raycast to the floor instead of `standingRootY`.
   3. R-006/R-007 now have their jump-set and moving-set evidence (above), plus the earlier captures and 5/5 sets.
 
-### T-020 — DONE @ d4dde23
+### T-020 — DONE @ 7c8f3ff
 - Checks: `stylua --check` ✓ | `selene src` 0/0/0 ✓ | `lune run tests/run` 12 spec files, **142 passed, 0 failed** ✓ | `rojo build` ✓ | `tools/analyze.sh` clean ✓ | Studio playtest ✓ (MCP, Rojo synced: checked that `Shared.DeadBall` exists and Config has `RollDeceleration`; practice Receive started via `NetDebug.PracticeDebug`)
 - What changed:
   - New pure `shared/DeadBall` (+ `tests/DeadBall.spec`, 8 tests). It starts from `velocityAt(traj, landTime)` at `landPos` and is integrated in fixed 1/120 s sub-steps, so it doesn't depend on the frame rate. Each floor contact does `vy = −vy·BounceRestitution` and horizontal × `BounceFriction`. A rebound below `BounceStopSpeed` switches it to rolling, which loses `RollDeceleration` per second until it stops. Below the net top and inside the net's Z span (the same solid net as `BallSim.plan`), it does `vx = −vx·NetDamping` and the ball stays on its side. At the run-off floor edge (court + OutMargin − radius) that velocity component is zeroed. Rolling spins the ball about up × v at speed / radius.
