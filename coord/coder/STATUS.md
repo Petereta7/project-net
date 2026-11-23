@@ -657,7 +657,7 @@
   2. Close pull-ins (step 4) put the camera inside the character's head. The character is excluded from the ray, so nothing hides it. A later polish item could fade the local character's transparency below ~3 studs.
   3. `NetCamera` and Roblox's CameraModule both bind at `RenderPriority.Camera`. That's harmless here: with CameraType Scriptable the CameraModule has no active controller and doesn't touch MouseBehavior. Step 3 and step 6 traces showed no flicker.
 
-### T-029 — DONE @ 24ecdf8
+### T-029 — DONE @ e99dd21 (rebased from 24ecdf8)
 - Checks: `stylua --check` ✓ | `selene src` 0/0/0 ✓ | `lune run tests/run` 17 spec files, **187 passed, 0 failed** ✓ | `rojo build` ✓ |
   `tools/analyze.sh` (luau-lsp) clean ✓ | Studio playtest ✓ (MCP, Rojo synced)
 - What changed:
@@ -688,8 +688,8 @@
     whiffs instead and gives **`Set  WHIFF  no ball`** (yellow), which is also shown.
   - Capture `T029_readout`: 5 lines in the three colours. That capture showed the lines overlapping the practice-mode label (top centre) on a
     ~1000 px viewport. I moved the readout down to 40 px from the top; capture `T029_position` shows it clear of the label.
-  - `ShowTouchReadout = false` (temporary Config edit, reverted before commit) → no `NetTouchReadout` in PlayerGui ✓. With it on, the GUI has 6
-    descendants (gui, frame, 5 labels... = ScreenGui + Frame + 5 labels counted as descendants of the gui: 6) and the count doesn't grow with touches ✓.
+  - `ShowTouchReadout = false` (temporary Config edit, reverted before commit) → no `NetTouchReadout` in PlayerGui ✓. With it on, the GUI has 6 descendants (1 Frame + 5 TextLabels)
+    and the count doesn't grow with touches ✓.
   - Console: no errors (only the existing `rbxassetid://203785492` lines).
 - Notes for Architect:
   1. The no-answer line uses the rejected red. The spec gives colours only for accepted, whiff and rejected.
