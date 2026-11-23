@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 6f06302
+- **Last reviewed commit:** c072fcb
 - **Current milestone:** M2 built — feel-test phase. Feel-test aids queued by the hourly run: T-029 touch readout, T-030 ball shadow (OK to build). Nothing else until human notes.
 - **Next task ID:** T-031
 - **Next review ID:** R-011

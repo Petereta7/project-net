@@ -695,7 +695,7 @@
 ---
 
 ### T-029 — Touch readout (feel-test aid, practice/debug only)
-- **Status:** OPEN
+- **Status:** ACCEPTED (reviewed @ e99dd21 — readout lines for accepted / whiff (late by) / rejected / no answer)
 - **Milestone:** M2 / Tier 1 (supports the human feel-test phase)
 - **Depends on:** — (independent of T-028)
 - **Why:** the human is about to compare our touches with SPIKED. Open feel questions (HUMAN.md: late receives, spike sphere size) need
