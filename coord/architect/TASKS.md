@@ -626,7 +626,7 @@
 ---
 
 ### T-028 — Aim camera: mouse-locked over-the-shoulder camera + crosshair — **do next**
-- **Status:** OPEN
+- **Status:** ACCEPTED (reviewed @ bdea506 — locked over-the-shoulder camera, crosshair, LeftShift no longer toggles shift lock; behind Config switches pending the human's answer on SPIKED's camera)
 - **Milestone:** M2 / Tier 1 polish (camera for the core moves)
 - **Depends on:** —
 - **Why:** `CameraController` is still the T-002 placeholder, so we run Roblox's default camera. Three problems: (1) the default camera
