@@ -8,6 +8,9 @@
 -- placeholder bump pose (both arms forward) for Config.Receive.PoseDuration. Otherwise the charge is simply lost
 -- (no request). Releasing the stance or leaving the ground cancels a charge.
 -- Net.TouchRejected ends the pose early and logs "[NET] Touch rejected <kind>: <reason>".
+-- T-017: in the same frame as the request, the predicted receive (TouchMath.buildReceive on the drawn trajectory,
+-- error 0, power guessed from the last PlayerState via TouchMath.predictTouchPower) goes to BallRenderer:Predict,
+-- which draws it at once and reconciles with the server's answer.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -30,10 +33,13 @@ local player = Players.LocalPlayer
 local requestRemote: RemoteEvent
 
 local zoneActive = false
+local stamina: number = Config.Stamina.Max
 local receiveCharging = false
 local receiveChargeStart = 0
 local poseToken = 0
-local posedJoints: { [Motor6D]: CFrame } = {} -- joint -> original C0 while the pose is shown
+-- Posed frames -> original CFrame while the pose is shown: a Motor6D's C0, or for avatars whose joints are
+-- AnimationConstraints (physics-based rigs) the joint's Attachment0 (its CFrame plays the role of C0).
+local posedJoints: { [Instance]: CFrame } = {}
 
 local function getHumanoid(): (Humanoid?, BasePart?)
 	local character = player.Character
@@ -56,9 +62,13 @@ local function inStance(): boolean
 end
 
 local function endPose()
-	for joint, c0 in posedJoints do
-		if joint.Parent then
-			joint.C0 = c0
+	for frame, original in posedJoints do
+		if frame.Parent then
+			if frame:IsA("Motor6D") then
+				frame.C0 = original
+			elseif frame:IsA("Attachment") then
+				frame.CFrame = original
+			end
 		end
 	end
 	table.clear(posedJoints)
@@ -72,9 +82,14 @@ local function showPose()
 	end
 	for _, name in SHOULDER_JOINTS do
 		local joint = character:FindFirstChild(name, true)
+		local rotation = CFrame.Angles(POSE_SHOULDER_ANGLE, 0, 0)
 		if joint and joint:IsA("Motor6D") then
 			posedJoints[joint] = joint.C0
-			joint.C0 = joint.C0 * CFrame.Angles(POSE_SHOULDER_ANGLE, 0, 0)
+			joint.C0 = joint.C0 * rotation
+		elseif joint and joint:IsA("AnimationConstraint") and joint.Attachment0 then
+			local attachment = joint.Attachment0 :: Attachment
+			posedJoints[attachment] = attachment.CFrame
+			attachment.CFrame = attachment.CFrame * rotation
 		end
 	end
 	poseToken += 1
@@ -112,6 +127,13 @@ local function releaseReceive()
 		clientTime = Workspace:GetServerTimeNow(),
 	}
 	requestRemote:FireServer(payload)
+	local old = BallRenderer:GetTrajectory()
+	if old and payload.clientTime > old.t0 then
+		local power = TouchMath.predictTouchPower(stamina, Config.Stamina.ReceiveCost, zoneActive)
+		local predicted =
+			TouchMath.buildReceive(old, payload.clientTime, root.CFrame.LookVector, payload.aim, 0, power)
+		BallRenderer:Predict(predicted, payload.clientTime, payload.kind)
+	end
 	showPose()
 end
 
@@ -129,6 +151,7 @@ function ActionController:Start()
 	Net.TouchRejected().OnClientEvent:Connect(onRejected)
 	Net.PlayerState().OnClientEvent:Connect(function(payload: Types.PlayerStatePayload)
 		zoneActive = payload.zoneActive
+		stamina = payload.stamina
 	end)
 
 	InputController.Changed:Connect(function(action, isDown)

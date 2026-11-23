@@ -4,9 +4,20 @@
 -- One local, anchored, non-colliding part. Each RenderStepped it is placed at
 -- Trajectory.positionAt(traj, workspace:GetServerTimeNow()), clamped to the predicted landing point so a
 -- landed ball rests on the floor (the plan's landing point is the ball centre, one radius up). Net bounces, tape
--- deflections and antenna-fault drops are predicted locally (see render).
+-- deflections and antenna-fault drops are predicted locally (see advance).
 -- Hidden (parented to nil) while there is no trajectory.
 -- With Config.Ball.ShowLandingMarker, a flat disc marks the predicted landing point while the ball is in flight.
+--
+-- T-017 client prediction: ActionController calls BallRenderer:Predict(traj, clientTime, kind) when the local player
+-- sends a TouchRequest; the predicted path (same shared builder as the server, error 0) is drawn at once. Then:
+--   * the next BallTrajectory with t0 >= the touch time (the server's answer, or another touch that won) -> the
+--     drawn ball blends from the prediction to it over Config.Ball.ReconcileTime (Reconcile.blend, smoothstep) and
+--     logs "[NET] Reconcile <kind>: correction X studs";
+--   * an older BallTrajectory (e.g. the server's net-bounce broadcast while the request is in flight) only
+--     replaces the fallback path; the prediction stays drawn;
+--   * TouchRejected for that clientTime, or no answer within Config.Ball.PredictionTimeout -> blend back to the
+--     server's path the same way.
+-- Other players' touches are drawn as before (switch at once, no blend). nil payload -> hide immediately.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -16,6 +27,7 @@ local BallSim = require(ReplicatedStorage.Shared.BallSim)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Court = require(ReplicatedStorage.Shared.Court)
 local Net = require(ReplicatedStorage.Shared.Net)
+local Reconcile = require(ReplicatedStorage.Shared.Reconcile)
 local Trajectory = require(ReplicatedStorage.Shared.Trajectory)
 local Types = require(ReplicatedStorage.Shared.Types)
 
@@ -26,15 +38,36 @@ local MARKER_TRANSPARENCY = 0.4
 local MARKER_DIAMETER_SCALE = 1.5 -- marker disc diameter relative to the ball
 local MARKER_THICKNESS = 0.05
 local MARKER_LIFT = 0.03 -- above the floor/lines so it doesn't z-fight
+local SAME_TIME_EPSILON = 1e-6 -- s, server t0 vs our clientTime
 
 type Trajectory = Trajectory.Trajectory
+
+-- A trajectory plus its landing / net plan; advance() replaces both in place as local net bounces etc. happen.
+type Track = {
+	traj: Trajectory,
+	plan: BallSim.Plan,
+}
+
+type Pending = {
+	clientTime: number,
+	kind: Types.TouchKind,
+	sentAt: number, -- os.clock() when predicted
+}
+
+type Blend = {
+	from: Track,
+	start: number, -- os.clock()
+}
 
 local BallRenderer = {}
 
 local ball: Part
 local marker: Part
-local traj: Trajectory? = nil
-local plan: BallSim.Plan? = nil
+local authoritative: Track? = nil -- the server's latest path (locally advanced through net bounces etc.)
+local drawn: Track? = nil -- what is drawn: `authoritative`, or a local prediction while `pending`
+local pending: Pending? = nil
+local blend: Blend? = nil
+local inFlight = false
 
 local function makePart(name: string): Part
 	local part = Instance.new("Part")
@@ -48,56 +81,140 @@ local function makePart(name: string): Part
 	return part
 end
 
-local function onTrajectory(payload: Types.BallTrajectoryPayload?)
-	if payload == nil then
-		traj = nil
-		plan = nil
-		ball.Parent = nil
-		marker.Parent = nil
-		return
-	end
-	local newTraj =
-		Trajectory.new(payload.p0, payload.v0, payload.t0, payload.curves, payload.gravity, payload.drag)
-	traj = newTraj
-	plan = BallSim.plan(newTraj)
-	ball.Parent = Workspace
+local function newTrack(traj: Trajectory): Track
+	return { traj = traj, plan = BallSim.plan(traj) }
 end
 
-local inFlight = false
-
-local function render()
-	local t, p = traj, plan
-	if not t or not p then
-		inFlight = false
-		return
-	end
-	local now = Workspace:GetServerTimeNow()
-	-- Predict the net bounce locally (same deterministic BallSim as the server) so the ball never visibly
-	-- passes through the net while the server's bounce trajectory is in transit. The server's broadcast
-	-- replaces this with an identical trajectory.
+-- Predict net bounces / tape deflections / antenna drops locally (same deterministic BallSim as the server) so the
+-- ball never visibly passes through the net while the server's broadcast is in transit; the broadcast replaces it
+-- with an identical trajectory. Returns where the track's ball is at `now` and whether it is still in flight.
+local function advance(track: Track, now: number): (Vector3, boolean)
+	local t, p = track.traj, track.plan
 	local netTime = p.netTime
 	if netTime and now >= netTime then
 		t = BallSim.netBounce(t, netTime)
 		p = BallSim.plan(t)
-		traj, plan = t, p
 	end
 	local tapeTime = p.tapeTime
 	if tapeTime and now >= tapeTime then
 		t = BallSim.tapeDeflect(t, tapeTime)
 		p = BallSim.plan(t)
-		traj, plan = t, p
 	end
 	local faultTime = p.faultTime
 	if faultTime and now >= faultTime then
 		t = BallSim.dropAt(t, faultTime)
 		p = BallSim.plan(t)
-		traj, plan = t, p
 	end
-	inFlight = now < p.landTime
-	ball.Position = if inFlight then Trajectory.positionAt(t, now) else p.landPos
+	track.traj, track.plan = t, p
+	local flying = now < p.landTime
+	return if flying then Trajectory.positionAt(t, now) else p.landPos, flying
+end
+
+-- Draw `target` from now on, blending from whatever was drawn until now.
+local function blendTo(target: Track)
+	local from = drawn
+	if from and from ~= target then
+		blend = { from = from, start = os.clock() }
+	end
+	drawn = target
+end
+
+local function hide()
+	authoritative, drawn, pending, blend = nil, nil, nil, nil
+	inFlight = false
+	ball.Parent = nil
+	marker.Parent = nil
+end
+
+local function onTrajectory(payload: Types.BallTrajectoryPayload?)
+	if payload == nil then
+		hide()
+		return
+	end
+	local track = newTrack(
+		Trajectory.new(payload.p0, payload.v0, payload.t0, payload.curves, payload.gravity, payload.drag)
+	)
+	authoritative = track
+	ball.Parent = Workspace
+	local p = pending
+	if not p then
+		blend = nil
+		drawn = track -- nothing predicted (other players, serves, bounces): switch at once as before
+		return
+	end
+	if payload.t0 < p.clientTime - SAME_TIME_EPSILON then
+		return -- older than our touch (e.g. a net bounce broadcast in transit): keep drawing the prediction
+	end
+	-- The server's answer (or another touch that won): blend from the prediction to it.
+	pending = nil
+	local now = Workspace:GetServerTimeNow()
+	local serverPos = advance(track, now)
+	local predicted = drawn
+	if predicted then
+		local predictedPos = advance(predicted, now)
+		print(
+			string.format(
+				"[NET] Reconcile %s: correction %.3f studs, reply after %.3f s",
+				payload.kind,
+				(serverPos - predictedPos).Magnitude,
+				os.clock() - p.sentAt
+			)
+		)
+	end
+	blendTo(track)
+end
+
+local function cancelPrediction(reason: string)
+	if not pending then
+		return
+	end
+	pending = nil
+	print(`[NET] Prediction cancelled ({reason}): blending back to the server path`)
+	local auth = authoritative
+	if auth then
+		blendTo(auth)
+	end
+end
+
+local function onRejected(payload: Types.TouchRejectedPayload)
+	local p = pending
+	if p and p.clientTime == payload.clientTime then
+		cancelPrediction(`rejected {payload.reason}`)
+	end
+end
+
+local function render()
+	local p = pending
+	if p and os.clock() - p.sentAt > Config.Ball.PredictionTimeout then
+		cancelPrediction("timeout")
+	end
+	local track = drawn
+	if not track then
+		inFlight = false
+		return
+	end
+	local now = Workspace:GetServerTimeNow()
+	local auth = authoritative
+	if auth and auth ~= track then
+		advance(auth, now) -- keep the fallback path current while a prediction is drawn
+	end
+	local pos, flying = advance(track, now)
+	local b = blend
+	if b then
+		local elapsed = os.clock() - b.start
+		if elapsed >= Config.Ball.ReconcileTime then
+			blend = nil
+		else
+			local fromPos = advance(b.from, now)
+			pos = Reconcile.blend(fromPos, pos, elapsed, Config.Ball.ReconcileTime)
+		end
+	end
+	inFlight = flying
+	ball.Position = pos
 
 	if Config.Ball.ShowLandingMarker and inFlight then
-		local floorPoint = Vector3.new(p.landPos.X, Court.FLOOR_Y + MARKER_LIFT, p.landPos.Z)
+		local landPos = track.plan.landPos
+		local floorPoint = Vector3.new(landPos.X, Court.FLOOR_Y + MARKER_LIFT, landPos.Z)
 		marker.CFrame = CFrame.new(floorPoint) * CFrame.Angles(0, 0, math.pi / 2)
 		marker.Parent = Workspace
 	else
@@ -112,6 +229,31 @@ function BallRenderer:GetBallPosition(): Vector3?
 		return nil
 	end
 	return ball.Position
+end
+
+-- T-017: the trajectory the drawn ball follows now (nil when hidden). ActionController builds its prediction from
+-- it; the server rewinds its own copy of the same path.
+function BallRenderer:GetTrajectory(): Trajectory?
+	local track = drawn
+	return if track then track.traj else nil
+end
+
+-- T-017: draw `traj` (the local player's predicted touch, sent with `clientTime`) at once, until the server answers.
+function BallRenderer:Predict(traj: Trajectory, clientTime: number, kind: Types.TouchKind)
+	if not authoritative then
+		return
+	end
+	blend = nil
+	drawn = newTrack(traj)
+	pending = { clientTime = clientTime, kind = kind, sentAt = os.clock() }
+	print(
+		string.format(
+			"[NET] Predicted %s at clientTime %.3f (frame clock %.4f)",
+			kind,
+			clientTime,
+			os.clock()
+		)
+	)
 end
 
 function BallRenderer:Init()
@@ -130,6 +272,7 @@ end
 
 function BallRenderer:Start()
 	Net.BallTrajectory().OnClientEvent:Connect(onTrajectory)
+	Net.TouchRejected().OnClientEvent:Connect(onRejected)
 	RunService.RenderStepped:Connect(render)
 end
 

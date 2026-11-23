@@ -201,12 +201,11 @@ local function receive(player: Player, request: Request, t: number): string
 	local errorDeg = (rng:NextNumber() * 2 - 1) * maxError
 	local pitch = TouchMath.pitchDegrees(request.aim)
 	-- R-003: contact = the ball at the rewound time t (t < landTime, so never below the floor). The new path starts
-	-- there at t0 = t; clients evaluate it at the current time, as if the hit happened at t.
+	-- there at t0 = t; clients evaluate it at the current time, as if the hit happened at t. T-017: the same shared
+	-- builder predicts this on the hitting client (with error 0).
 	local tNow = now()
-	local contact = ballAtT
-	local g, k = BallSim.feelFor("Receive") -- T-016: per-kind gravity + drag
-	local v0 = TouchMath.receiveVelocity(contact, look, pitch, request.charge, errorDeg, g, power, k)
-	local newTraj = Trajectory.new(contact, v0, t, nil, g, k)
+	local newTraj = TouchMath.buildReceive(traj, t, look, request.aim, errorDeg, power)
+	local contact = newTraj.p0
 	local _, landPos = Trajectory.landing(newTraj, BallSim.floorContactY())
 	print(
 		string.format(

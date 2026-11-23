@@ -84,6 +84,35 @@ function TouchMath.receiveVelocity(
 	return BallSim.solveLaunch(contact, target, flightTime, g, k)
 end
 
+-- T-017: the receive trajectory for a touch at time `t` on the live trajectory `old`. Shared by the server (the
+-- authoritative touch, with the drawn random error) and the hitting client (prediction, error 0), so both build the
+-- same path from the same inputs. R-003: the new path starts at the rewound contact p0 = positionAt(old, t), t0 = t.
+-- `look` = the hitter's facing (made horizontal), `aim` = camera LookVector (its pitch picks the distance),
+-- `power` = touch power multiplier (stamina x Zone).
+function TouchMath.buildReceive(
+	old: Trajectory.Trajectory,
+	t: number,
+	look: Vector3,
+	aim: Vector3,
+	errorDeg: number,
+	power: number
+): Trajectory.Trajectory
+	local contact = Trajectory.positionAt(old, t)
+	local g, k = BallSim.feelFor("Receive") -- T-016: per-kind gravity + drag
+	local v0 = TouchMath.receiveVelocity(contact, look, TouchMath.pitchDegrees(aim), 1, errorDeg, g, power, k)
+	return Trajectory.new(contact, v0, t, nil, g, k)
+end
+
+-- T-017: the client's guess of the server's touch power (A-009) from its last PlayerState: 1 if `stamina` covers
+-- `baseCost` (x the Zone cost reduction while the Zone is active), else Stamina.ExhaustedPowerMultiplier; then x the
+-- Zone power. Mirrors PlayerStateService:SpendForTouch x Zone power; the server's answer replaces it anyway.
+function TouchMath.predictTouchPower(stamina: number, baseCost: number, zoneActive: boolean): number
+	local z = Config.Zone
+	local cost = baseCost * (if zoneActive then z.StaminaCostMultiplier else 1)
+	local power = if stamina >= cost then 1 else Config.Stamina.ExhaustedPowerMultiplier
+	return power * (if zoneActive then z.PowerMultiplier else 1)
+end
+
 -- Rewound touch time (ARCHITECTURE 3): the client's claimed time clamped to [now - Config.Net.MaxRewind, now].
 function TouchMath.rewindTime(clientTime: number, now: number): number
 	return math.clamp(clientTime, now - Config.Net.MaxRewind, now)

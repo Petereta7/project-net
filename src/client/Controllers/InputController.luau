@@ -9,14 +9,23 @@
 -- Move (WASD) is not emitted: Roblox's default PlayerModule keeps driving the Humanoid, and controllers read
 -- Humanoid.MoveDirection. Presses are ignored while a TextBox (chat) has focus; releases are always processed so
 -- nothing gets stuck down. Everything is released when the window loses focus.
+--
+-- Debug bridge (Studio only, A-012): ReplicatedStorage.NetDebugClient.InputInject is a client-local BindableEvent
+-- (action: string, isDown: boolean) that presses / releases an action as if from a real input, so MCP playtests
+-- don't depend on OS window focus. Usage from execute_luau (Client):
+--     game.ReplicatedStorage.NetDebugClient.InputInject:Fire("BumpStance", true)
 
-local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
 
 local Actions = require(ReplicatedStorage.Shared.Actions)
 local Signal = require(ReplicatedStorage.Shared.Signal)
 
 type Action = Actions.Action
+
+-- Binding recorded for debug-injected presses (no real input uses it).
+local DEBUG_BINDING: Actions.Binding = Enum.UserInputType.None
 
 local InputController = {}
 
@@ -103,6 +112,22 @@ function InputController:Start()
 		end
 	end)
 	UserInputService.WindowFocusReleased:Connect(releaseAll)
+
+	if RunService:IsStudio() then
+		local folder = ReplicatedStorage:FindFirstChild("NetDebugClient") or Instance.new("Folder")
+		folder.Name = "NetDebugClient"
+		folder.Parent = ReplicatedStorage
+		local inject = Instance.new("BindableEvent")
+		inject.Name = "InputInject"
+		inject.Event:Connect(function(action: unknown, isDown: unknown)
+			if type(action) ~= "string" or held[action :: Action] == nil or type(isDown) ~= "boolean" then
+				warn("InputInject(action: Action, isDown: boolean)")
+				return
+			end
+			setHeld(action :: Action, DEBUG_BINDING, isDown)
+		end)
+		inject.Parent = folder
+	end
 end
 
 return InputController

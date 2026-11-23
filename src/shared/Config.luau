@@ -21,6 +21,8 @@ local Config = {
 		TapeDamping = 0.55, -- T-014 TUNE, ball grazing the tape: horizontal velocity and max(vy, 0) multiplied by this
 		Diameter = 1.5, -- T-006 / T-010, studs; floor contact and antenna clearance use radius = Diameter / 2
 		ShowLandingMarker = true, -- T-006, client shows the predicted landing point (testing aid)
+		ReconcileTime = 0.1, -- T-017 TUNE, s: drawn ball blends from the local prediction to the server's path (smoothstep)
+		PredictionTimeout = 1, -- T-017, s: no server answer to a predicted touch by then -> blend back to the server's path
 	},
 
 	-- GDD 3.1b / T-016, per-touch-kind ball feel (all TUNE): gravity = Ball.Gravity x GravityScale, linear air

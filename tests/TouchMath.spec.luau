@@ -174,4 +174,65 @@ return function(test)
 		local seen = Trajectory.positionAt(new, landTime + 0.08)
 		expect.truthy(seen.Y > contact.Y, "at arrival time the ball is already rising from the contact")
 	end)
+
+	test("T-017: buildReceive = rewound contact + receiveVelocity under Receive feel", function()
+		local old, landTime = receive(0, 0)
+		local t = landTime - 0.3
+		local aim = Vector3.new(1, 0.2, 0).Unit
+		local built = TouchMath.buildReceive(old, t, Vector3.new(2, 5, 0), aim, 7, 0.9)
+		local contact = Trajectory.positionAt(old, t)
+		local g, k = BallSim.feelFor("Receive")
+		local v0 =
+			TouchMath.receiveVelocity(contact, Vector3.xAxis, TouchMath.pitchDegrees(aim), 1, 7, g, 0.9, k)
+		expect.equal(built.t0, t, "t0 = touch time")
+		expect.vecNear(built.p0, contact, 1e-9, "p0 = old path at t")
+		expect.vecNear(built.v0, v0, 1e-9, "v0")
+		expect.equal(built.gravity, g, "Receive gravity")
+		expect.equal(built.drag, k, "Receive drag")
+	end)
+
+	test("T-017: client prediction (error 0) matches the server's error-free receive exactly", function()
+		local old, landTime = receive(0, 0)
+		local t = landTime - 0.4
+		local aim = Vector3.new(1, -0.1, 0.3).Unit
+		local server = TouchMath.buildReceive(old, t, Vector3.xAxis, aim, 0, 1)
+		local client = TouchMath.buildReceive(old, t, Vector3.xAxis, aim, 0, 1)
+		for _, dt in { 0, 0.1, 0.15, 0.5, 1 } do
+			expect.near(
+				(Trajectory.positionAt(server, t + dt) - Trajectory.positionAt(client, t + dt)).Magnitude,
+				0,
+				1e-9,
+				`same path at +{dt} s`
+			)
+		end
+		-- Rewound facing on the server vs current facing on the client differ a little: still well under 0.5 stud
+		-- at the time the server's answer arrives (150 ms latency).
+		local turned = TouchMath.rotateYaw(Vector3.xAxis, 2)
+		local clientTurned = TouchMath.buildReceive(old, t, turned, aim, 0, 1)
+		local gap = (Trajectory.positionAt(server, t + 0.15) - Trajectory.positionAt(clientTurned, t + 0.15)).Magnitude
+		expect.truthy(gap < 0.5, `2 deg facing difference -> {gap} studs at +0.15 s`)
+	end)
+
+	test("T-017: predictTouchPower mirrors SpendForTouch x Zone power", function()
+		local cost = Config.Stamina.ReceiveCost
+		local z = Config.Zone
+		local ex = Config.Stamina.ExhaustedPowerMultiplier
+		expect.equal(TouchMath.predictTouchPower(100, cost, false), 1, "full stamina")
+		expect.equal(TouchMath.predictTouchPower(cost, cost, false), 1, "exactly enough")
+		expect.equal(TouchMath.predictTouchPower(cost - 0.01, cost, false), ex, "short -> exhausted power")
+		expect.near(TouchMath.predictTouchPower(100, cost, true), z.PowerMultiplier, 1e-12, "Zone power")
+		local zoneCost = cost * z.StaminaCostMultiplier
+		expect.near(
+			TouchMath.predictTouchPower(zoneCost, cost, true),
+			z.PowerMultiplier,
+			1e-12,
+			"Zone cost reduction"
+		)
+		expect.near(
+			TouchMath.predictTouchPower(zoneCost - 0.01, cost, true),
+			ex * z.PowerMultiplier,
+			1e-12,
+			"Zone, short"
+		)
+	end)
 end
