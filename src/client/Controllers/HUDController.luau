@@ -13,6 +13,13 @@
 --   up HUD.ChargeLinger after the charge ends.
 -- * Zone bar (left of stamina): zonePoints / Zone.MaxPoints; while the Zone runs it drains over Zone.Duration from the
 --   local clock at which zoneActive flipped true, and snaps back to the server value when it flips false.
+-- T-027 extras (client-only, no new remotes):
+-- * The stamina bar background flashes red for HUD.WeakFlashTime after this client sent a touch weakened by exhaustion
+--   (ActionController:GetLastWeakTouch, from the same stamina the prediction uses).
+-- * "RECHARGING" overlay text in the stamina bar while Recharge is held and in effect (CharacterController:IsRecharging).
+-- * At full charge the charge fill turns HUD.ChargeFullColour and a white UIStroke outlines the bar.
+-- * The Zone label shows the seconds left while active; "T — ZONE READY" shows above the Zone bar when it can be
+--   activated (HUDMath.zoneReady).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -51,6 +58,9 @@ type Bar = { back: Frame, fill: Frame, label: TextLabel }
 
 local staminaBar: Bar
 local staminaGhost: Frame
+local rechargeText: TextLabel
+local chargeStroke: UIStroke
+local zoneStatus: TextLabel
 local chargeBar: Bar
 local zoneBar: Bar
 
@@ -143,14 +153,49 @@ local function build()
 	staminaGhost.Visible = false
 	staminaGhost.Parent = staminaBar.back
 
+	rechargeText = Instance.new("TextLabel")
+	rechargeText.Name = "Recharging"
+	rechargeText.Size = UDim2.fromScale(1, 1)
+	rechargeText.BackgroundTransparency = 1
+	rechargeText.TextColor3 = Color3.new(1, 1, 1)
+	rechargeText.TextStrokeTransparency = 0.3
+	rechargeText.Font = Enum.Font.GothamBold
+	rechargeText.TextSize = HUD.OverlayTextSize
+	rechargeText.Text = "RECHARGING"
+	rechargeText.ZIndex = 4
+	rechargeText.Visible = false
+	rechargeText.Parent = staminaBar.back
+
 	chargeBar = makeBar(gui, "Charge", HUD.ChargeWidth, HUD.ChargeHeight, rgb(HUD.ChargeColour))
 	chargeBar.back.Position = UDim2.new(0.5, 0, 1, staminaY - HUD.StaminaHeight - HUD.ChargeGap)
 	chargeBar.back.Visible = false
+
+	chargeStroke = Instance.new("UIStroke")
+	chargeStroke.Name = "FullOutline"
+	chargeStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	chargeStroke.Color = Color3.new(1, 1, 1)
+	chargeStroke.Thickness = HUD.ChargeFullStroke
+	chargeStroke.Enabled = false
+	chargeStroke.Parent = chargeBar.back
 
 	zoneBar = makeBar(gui, "Zone", HUD.ZoneWidth, HUD.ZoneHeight, rgb(HUD.ZoneColour))
 	zoneBar.back.AnchorPoint = Vector2.new(1, 1)
 	zoneBar.back.Position =
 		UDim2.new(0.5, -(HUD.StaminaWidth / 2 + HUD.ZoneGap + HUD.LabelWidth), 1, staminaY)
+
+	zoneStatus = Instance.new("TextLabel")
+	zoneStatus.Name = "Status"
+	zoneStatus.AnchorPoint = Vector2.new(0.5, 1)
+	zoneStatus.Position = UDim2.new(0.5, 0, 0, -2)
+	zoneStatus.Size = UDim2.fromOffset(HUD.ZoneStatusWidth, HUD.ZoneStatusHeight)
+	zoneStatus.BackgroundTransparency = 1
+	zoneStatus.TextColor3 = rgb(HUD.ZoneReadyColour)
+	zoneStatus.TextStrokeTransparency = 0.4
+	zoneStatus.Font = Enum.Font.GothamBold
+	zoneStatus.TextSize = HUD.ZoneStatusHeight - 4
+	zoneStatus.Text = "T — ZONE READY"
+	zoneStatus.Visible = false
+	zoneStatus.Parent = zoneBar.back
 
 	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 end
@@ -178,8 +223,13 @@ local function update(dt: number)
 	shownStamina = HUDMath.ease(shownStamina, target, dt, HUD.Smoothing)
 	writeFill(staminaBar.fill, shownStamina)
 	local low = HUDMath.staminaColourState(stamina) == "low"
+	-- T-027: the fill is usually red already when a touch is weak, so the flash tints the whole bar background.
+	local flash = HUDMath.flashOn(ActionController:GetLastWeakTouch(), now, HUD.WeakFlashTime)
+	set(staminaBar.back, "BackgroundColor3", rgb(if flash then HUD.WeakFlashColour else HUD.BackColour))
+	set(staminaBar.back, "BackgroundTransparency", if flash then 0 else HUD.BackTransparency)
 	set(staminaBar.fill, "BackgroundColor3", rgb(if low then HUD.StaminaLowColour else HUD.StaminaColour))
 	set(staminaBar.label, "Text", tostring(math.floor(stamina + 0.5)))
+	set(rechargeText, "Visible", CharacterController:IsRecharging())
 
 	local ghostTop = HUDMath.ghostTop(drops, now, HUD.GhostTime)
 	local ghostOn = ghostTop ~= nil and ghostTop > target + EPS
@@ -202,13 +252,17 @@ local function update(dt: number)
 	if chargeVisible then
 		writeFill(chargeBar.fill, chargeFraction)
 		set(chargeBar.label, "Text", chargeLabel)
+		local full = HUDMath.chargeFull(chargeFraction)
+		set(chargeBar.fill, "BackgroundColor3", rgb(if full then HUD.ChargeFullColour else HUD.ChargeColour))
+		set(chargeStroke, "Enabled", full)
 	end
 
 	-- Zone
-	local zone = HUDMath.zoneFill(zonePoints, zoneActive, now - zoneStartClock)
-	writeFill(zoneBar.fill, zone)
+	local zoneElapsed = now - zoneStartClock
+	writeFill(zoneBar.fill, HUDMath.zoneFill(zonePoints, zoneActive, zoneElapsed))
 	set(zoneBar.fill, "BackgroundColor3", rgb(if zoneActive then HUD.ZoneActiveColour else HUD.ZoneColour))
-	set(zoneBar.label, "Text", if zoneActive then "ZONE" else tostring(math.floor(zonePoints + 0.5)))
+	set(zoneBar.label, "Text", HUDMath.zoneLabel(zonePoints, zoneActive, zoneElapsed))
+	set(zoneStatus, "Visible", HUDMath.zoneReady(zonePoints, zoneActive))
 end
 
 function HUDController:Init() end

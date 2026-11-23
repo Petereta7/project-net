@@ -282,6 +282,14 @@ local Config = {
 		ZoneActiveColour = { R = 190, G = 110, B = 255 }, -- T-025, while the Zone runs (bar = time left)
 		BackColour = { R = 25, G = 25, B = 30 }, -- T-025, bar background
 		BackTransparency = 0.35, -- T-025
+		WeakFlashTime = 0.3, -- T-027, s: stamina bar flashes red after a touch weakened by exhaustion
+		WeakFlashColour = { R = 200, G = 20, B = 20 }, -- T-027, stamina bar background during that flash
+		ChargeFullColour = { R = 255, G = 245, B = 190 }, -- T-027, charge fill at full charge (brighter)
+		ChargeFullStroke = 2, -- T-027, px white outline on the charge bar at full charge
+		OverlayTextSize = 11, -- T-027, px "RECHARGING" text inside the stamina bar
+		ZoneStatusWidth = 160, -- T-027, px "T — ZONE READY" label above the Zone bar
+		ZoneStatusHeight = 16, -- T-027, px
+		ZoneReadyColour = { R = 255, G = 230, B = 120 }, -- T-027, "ZONE READY" text
 	},
 
 	Court = {

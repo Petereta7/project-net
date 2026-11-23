@@ -443,6 +443,15 @@ return function(test)
 		expect.truthy(gap < 0.5, `2 deg facing difference -> {gap} studs at +0.15 s`)
 	end)
 
+	test("T-027: touchExhausted = stamina below the (Zone-reduced) cost", function()
+		local cost = Config.Stamina.SpikeCost
+		local zoneCost = cost * Config.Zone.StaminaCostMultiplier
+		expect.equal(TouchMath.touchExhausted(cost, cost, false), false)
+		expect.equal(TouchMath.touchExhausted(cost - 0.01, cost, false), true)
+		expect.equal(TouchMath.touchExhausted(zoneCost, cost, true), false)
+		expect.equal(TouchMath.touchExhausted(zoneCost - 0.01, cost, true), true)
+	end)
+
 	test("T-017: predictTouchPower mirrors SpendForTouch x Zone power", function()
 		local cost = Config.Stamina.ReceiveCost
 		local z = Config.Zone

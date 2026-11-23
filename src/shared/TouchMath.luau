@@ -582,10 +582,16 @@ end
 -- `baseCost` (x the Zone cost reduction while the Zone is active), else Stamina.ExhaustedPowerMultiplier; then x the
 -- Zone power. Mirrors PlayerStateService:SpendForTouch x Zone power; the server's answer replaces it anyway.
 function TouchMath.predictTouchPower(stamina: number, baseCost: number, zoneActive: boolean): number
-	local z = Config.Zone
-	local cost = baseCost * (if zoneActive then z.StaminaCostMultiplier else 1)
-	local power = if stamina >= cost then 1 else Config.Stamina.ExhaustedPowerMultiplier
-	return power * (if zoneActive then z.PowerMultiplier else 1)
+	local power = if TouchMath.touchExhausted(stamina, baseCost, zoneActive)
+		then Config.Stamina.ExhaustedPowerMultiplier
+		else 1
+	return power * (if zoneActive then Config.Zone.PowerMultiplier else 1)
+end
+
+-- T-027: is a touch costing `baseCost` weakened by exhaustion (stamina below its cost, Zone cost multiplier applied)?
+function TouchMath.touchExhausted(stamina: number, baseCost: number, zoneActive: boolean): boolean
+	local cost = baseCost * (if zoneActive then Config.Zone.StaminaCostMultiplier else 1)
+	return stamina < cost
 end
 
 -- Rewound touch time (ARCHITECTURE 3): the client's claimed time clamped to [now - Config.Net.MaxRewind, now].

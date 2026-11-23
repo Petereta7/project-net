@@ -248,6 +248,16 @@ local function entryServerTime(fraction: number): number
 	)
 end
 
+-- T-027: os.clock of the last touch this client sent while exhausted (HUD flash), nil = none yet.
+local lastWeakTouchAt: number? = nil
+
+-- T-027: note a touch costing `baseCost` as weak if the last PlayerState says it can't be paid in full.
+local function noteWeakTouch(baseCost: number)
+	if TouchMath.touchExhausted(stamina, baseCost, zoneActive) then
+		lastWeakTouchAt = os.clock()
+	end
+end
+
 -- Send the receive request (the ball is known to be in the box), predict it, show the pose.
 local function fireReceive(root: BasePart, charge: number, clientTime: number)
 	local camera = Workspace.CurrentCamera
@@ -262,6 +272,7 @@ local function fireReceive(root: BasePart, charge: number, clientTime: number)
 		root = root.CFrame,
 	}
 	requestRemote:FireServer(payload)
+	noteWeakTouch(Config.Stamina.ReceiveCost)
 	local old = BallRenderer:GetTrajectory()
 	if old and payload.clientTime > old.t0 then
 		local power = TouchMath.predictTouchPower(stamina, Config.Stamina.ReceiveCost, zoneActive)
@@ -287,6 +298,7 @@ local function fireSet(root: BasePart, back: boolean, clientTime: number)
 		root = root.CFrame,
 	}
 	requestRemote:FireServer(payload)
+	noteWeakTouch(Config.Stamina.SetCost)
 	local old = BallRenderer:GetTrajectory()
 	if old and payload.clientTime > old.t0 then
 		local power = TouchMath.predictTouchPower(stamina, Config.Stamina.SetCost, zoneActive)
@@ -337,6 +349,9 @@ local function fireSpike(root: BasePart, charge: number, feint: boolean, clientT
 		root = root.CFrame,
 	}
 	requestRemote:FireServer(payload)
+	if not feint then
+		noteWeakTouch(Config.Stamina.SpikeCost) -- a feint's power is fixed (no exhaustion penalty)
+	end
 	local old = BallRenderer:GetTrajectory()
 	if old and payload.clientTime > old.t0 then
 		local predicted = if feint
@@ -368,6 +383,7 @@ local function fireBlock(root: BasePart, clientTime: number)
 		root = root.CFrame,
 	}
 	requestRemote:FireServer(payload)
+	noteWeakTouch(Config.Stamina.BlockCost)
 	local old = BallRenderer:GetTrajectory()
 	if old and clientTime > old.t0 then
 		local power = TouchMath.predictTouchPower(stamina, Config.Stamina.BlockCost, zoneActive)
@@ -689,6 +705,11 @@ function ActionController:GetCharge(): (string?, number)
 		return "Receive", receiveCharge()
 	end
 	return nil, 0
+end
+
+-- T-027: os.clock of the last touch sent while exhausted (power < full), nil = none yet (HUD stamina flash).
+function ActionController:GetLastWeakTouch(): number?
+	return lastWeakTouchAt
 end
 
 local function onRejected(payload: Types.TouchRejectedPayload)

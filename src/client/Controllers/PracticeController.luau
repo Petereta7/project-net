@@ -1,5 +1,5 @@
 --!strict
--- PracticeController (T-013): practice ball machine mode keys + a small on-screen label.
+-- PracticeController (T-013): practice ball machine mode keys + a small on-screen label (top-centre, T-027).
 --
 -- While Config.Practice.Enabled, pressing a Practice* action (dev bindings 6/7/8/9/0, see shared/Actions) sends
 -- Net.PracticeCommand { mode } and shows the chosen mode. The server (PracticeService) validates the mode and runs
@@ -23,9 +23,10 @@ local MODE_BY_ACTION: { [Actions.Action]: PracticeMath.Mode } = {
 	PracticeOff = "Off",
 }
 
--- Label layout (top-left, under the Roblox top bar).
-local LABEL_POSITION = UDim2.fromOffset(12, 48)
-local LABEL_SIZE = UDim2.fromOffset(360, 24)
+-- Label layout (T-027: top-centre, under the Roblox top bar).
+local LABEL_ANCHOR = Vector2.new(0.5, 0)
+local LABEL_POSITION = UDim2.new(0.5, 0, 0, 8)
+local LABEL_SIZE = UDim2.fromOffset(480, 24)
 local LABEL_TEXT_SIZE = 16
 local LABEL_TEXT_COLOR = Color3.fromRGB(255, 255, 255)
 local LABEL_STROKE_TRANSPARENCY = 0.4
@@ -49,13 +50,14 @@ local function createLabel()
 	local text = Instance.new("TextLabel")
 	text.Name = "Mode"
 	text.BackgroundTransparency = 1
+	text.AnchorPoint = LABEL_ANCHOR
 	text.Position = LABEL_POSITION
 	text.Size = LABEL_SIZE
 	text.Font = Enum.Font.GothamMedium
 	text.TextSize = LABEL_TEXT_SIZE
 	text.TextColor3 = LABEL_TEXT_COLOR
 	text.TextStrokeTransparency = LABEL_STROKE_TRANSPARENCY
-	text.TextXAlignment = Enum.TextXAlignment.Left
+	text.TextXAlignment = Enum.TextXAlignment.Center
 	text.Parent = gui
 	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 	label = text

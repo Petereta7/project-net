@@ -321,6 +321,11 @@ function CharacterController:GetJumpCharge(): number?
 	return nil
 end
 
+-- T-027: is Recharge (V) held and in effect (on the ground) — the state last sent to the server (HUD label).
+function CharacterController:IsRecharging(): boolean
+	return sentRecharging
+end
+
 function CharacterController:Init()
 	actionRemote = Net.ActionState()
 end

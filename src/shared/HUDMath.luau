@@ -68,4 +68,32 @@ function HUDMath.ghostTop(drops: { Drop }, now: number, ghostTime: number): numb
 	return top
 end
 
+-- T-027: the Zone can be activated (meter full, not already running) — same rule as Zone.canActivate.
+function HUDMath.zoneReady(points: number, active: boolean): boolean
+	return not active and points >= Config.Zone.MaxPoints
+end
+
+-- T-027: whole seconds left on a running Zone (`activeElapsed` s since it started), rounded up, never below 0.
+function HUDMath.zoneSecondsLeft(activeElapsed: number): number
+	return math.max(0, math.ceil(Config.Zone.Duration - activeElapsed))
+end
+
+-- T-027: text next to the Zone bar: seconds left while active ("12s"), else the rounded points.
+function HUDMath.zoneLabel(points: number, active: boolean, activeElapsed: number): string
+	if active then
+		return `{HUDMath.zoneSecondsLeft(activeElapsed)}s`
+	end
+	return tostring(math.floor(points + 0.5))
+end
+
+-- T-027: is the "weak touch" flash on? `lastWeakAt` = os.clock of the last touch weakened by exhaustion (nil = never).
+function HUDMath.flashOn(lastWeakAt: number?, now: number, flashTime: number): boolean
+	return lastWeakAt ~= nil and now >= lastWeakAt and now - lastWeakAt < flashTime
+end
+
+-- T-027: a charge at (or within float noise of) 1 counts as full.
+function HUDMath.chargeFull(fraction: number): boolean
+	return fraction >= 1 - 1e-6
+end
+
 return HUDMath
