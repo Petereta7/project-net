@@ -152,6 +152,13 @@ local Config = {
 		NetHeight = 7.5, -- T-002, studs, top of net
 		NetThickness = 0.3, -- T-002, studs
 		OutMargin = 15, -- T-002, studs beyond lines before ball is out of play
+		LineWidth = 0.3, -- T-005, studs, boundary lines painted inside the court edge (lines count as in)
+		FloorThickness = 1, -- T-005, studs, floor parts; top surface at Y = 0
+		NetDepth = 3, -- T-005, studs, vertical extent of the net mesh below NetHeight
+		NetBandHeight = 0.3, -- T-005, studs, net-top band
+		NetOverhang = 1, -- T-005, studs the net extends past each sideline
+		AntennaHeight = 2.5, -- T-005, studs an antenna rises above the net top
+		AntennaThickness = 0.2, -- T-005, studs
 	},
 }
 

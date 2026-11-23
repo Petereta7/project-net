@@ -1,0 +1,154 @@
+--!strict
+-- CourtService: builds the court from code at startup (T-005). Geometry comes from Config.Court via the
+-- pure Court module; colours/materials below are placeholders (art pass later).
+--
+-- Workspace.Court
+--   Floor       visible court surface (top at Y = 0)
+--   OutFloor    invisible, collidable floor covering the out zone (court + OutMargin on every side)
+--   Lines       baseline/sideline/centre-line parts, painted inside the court edge
+--   Net         net mesh (CanCollide false: players and the ball never physically hit it; BallService handles the net)
+--   NetBand     band along the top of the net
+--   AntennaPos / AntennaNeg   antennas at Z = +/- Width/2
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Court = require(ReplicatedStorage.Shared.Court)
+
+-- Placeholder look (not gameplay values).
+local FLOOR_COLOR = Color3.fromRGB(214, 160, 96)
+local LINE_COLOR = Color3.fromRGB(245, 245, 245)
+local NET_COLOR = Color3.fromRGB(30, 30, 30)
+local NET_TRANSPARENCY = 0.6
+local BAND_COLOR = Color3.fromRGB(245, 245, 245)
+local ANTENNA_COLOR = Color3.fromRGB(220, 40, 40)
+
+local CourtService = {}
+
+local function makePart(parent: Instance, name: string, size: Vector3, position: Vector3, color: Color3): Part
+	local part = Instance.new("Part")
+	part.Name = name
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanTouch = false
+	part.CanQuery = false
+	part.CastShadow = false
+	part.TopSurface = Enum.SurfaceType.Smooth
+	part.BottomSurface = Enum.SurfaceType.Smooth
+	part.Material = Enum.Material.SmoothPlastic
+	part.Size = size
+	part.Position = position
+	part.Color = color
+	part.Parent = parent
+	return part
+end
+
+local function buildFloors(folder: Folder)
+	local c = Config.Court
+	local thickness = c.FloorThickness
+	local y = -thickness / 2
+
+	local floor = makePart(
+		folder,
+		"Floor",
+		Vector3.new(c.Length, thickness, c.Width),
+		Vector3.new(0, y, 0),
+		FLOOR_COLOR
+	)
+	floor.CanCollide = true
+	floor.CanQuery = true
+	floor.Material = Enum.Material.WoodPlanks
+
+	-- Slightly below the court floor so the two never z-fight if the out floor is ever made visible.
+	local outSize = Vector3.new(c.Length + 2 * c.OutMargin, thickness, c.Width + 2 * c.OutMargin)
+	local outFloor =
+		makePart(folder, "OutFloor", outSize, Vector3.new(0, y - thickness * 0.01, 0), FLOOR_COLOR)
+	outFloor.CanCollide = true
+	outFloor.CanQuery = true
+	outFloor.Transparency = 1
+end
+
+local function buildLines(folder: Folder)
+	local c = Config.Court
+	local lines = Instance.new("Folder")
+	lines.Name = "Lines"
+	lines.Parent = folder
+
+	local w = c.LineWidth
+	local hl, hw = Court.halfLength(), Court.halfWidth()
+	-- Lines sit on top of the floor; thickness equals width/10 so they read as paint.
+	local h = w / 10
+	local y = h / 2
+
+	-- Baselines (along Z) at X = +/- (hl - w/2): outer edge on the boundary, line counts as in.
+	for _, sx in { -1, 1 } do
+		local name = if sx < 0 then "BaselineA" else "BaselineB"
+		makePart(lines, name, Vector3.new(w, h, c.Width), Vector3.new(sx * (hl - w / 2), y, 0), LINE_COLOR)
+	end
+	-- Sidelines (along X) at Z = +/- (hw - w/2).
+	for _, sz in { -1, 1 } do
+		local name = if sz < 0 then "SidelineNeg" else "SidelinePos"
+		makePart(lines, name, Vector3.new(c.Length, h, w), Vector3.new(0, y, sz * (hw - w / 2)), LINE_COLOR)
+	end
+	-- Centre line under the net.
+	makePart(lines, "CentreLine", Vector3.new(w, h, c.Width), Vector3.new(0, y, 0), LINE_COLOR)
+end
+
+local function buildNet(folder: Folder)
+	local c = Config.Court
+	local top = Court.netTopY()
+	local netWidth = c.Width + 2 * c.NetOverhang
+
+	local net = makePart(
+		folder,
+		"Net",
+		Vector3.new(c.NetThickness, c.NetDepth, netWidth),
+		Vector3.new(0, top - c.NetDepth / 2, 0),
+		NET_COLOR
+	)
+	net.Material = Enum.Material.Fabric
+	net.Transparency = NET_TRANSPARENCY
+
+	makePart(
+		folder,
+		"NetBand",
+		Vector3.new(c.NetThickness, c.NetBandHeight, netWidth),
+		Vector3.new(0, top - c.NetBandHeight / 2, 0),
+		BAND_COLOR
+	)
+
+	-- Antennas: from the bottom of the net up to AntennaHeight above the net top, standing on each sideline.
+	local antennaBottom = top - c.NetDepth
+	local antennaLength = c.NetDepth + c.AntennaHeight
+	for _, sz in { -1, 1 } do
+		local antenna = makePart(
+			folder,
+			if sz < 0 then "AntennaNeg" else "AntennaPos",
+			Vector3.new(c.AntennaThickness, antennaLength, c.AntennaThickness),
+			Vector3.new(0, antennaBottom + antennaLength / 2, sz * Court.halfWidth()),
+			ANTENNA_COLOR
+		)
+		antenna.Shape = Enum.PartType.Cylinder
+		-- Cylinders extend along their local X; rotate so the antenna stands upright.
+		antenna.Size = Vector3.new(antennaLength, c.AntennaThickness, c.AntennaThickness)
+		antenna.CFrame = CFrame.new(antenna.Position) * CFrame.Angles(0, 0, math.pi / 2)
+	end
+end
+
+function CourtService:Init()
+	local existing = Workspace:FindFirstChild("Court")
+	if existing then
+		existing:Destroy()
+	end
+	local folder = Instance.new("Folder")
+	folder.Name = "Court"
+	buildFloors(folder)
+	buildLines(folder)
+	buildNet(folder)
+	folder.Parent = Workspace
+end
+
+function CourtService:Start() end
+
+return CourtService
