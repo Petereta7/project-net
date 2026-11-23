@@ -7,7 +7,9 @@
 --   OutFloor    visible grey run-off floor covering the out zone (court + OutMargin on every side)
 --
 -- Init also removes the place's default Workspace.Baseplate (R-001): its top is coplanar with the court floor
--- (z-fighting) and the court provides its own floor. SpawnLocation is left alone.
+-- (z-fighting) and the court provides its own floor. R-010: every SpawnLocation is kept (players still spawn on it)
+-- but made non-collidable, non-queryable and invisible, and sunk so its top is flush with the floor (Y = 0); the place's
+-- default one is a 12x1x12 slab under the net that players otherwise stand on, 1 stud above the court.
 --   Lines       baseline/sideline/centre-line parts, painted inside the court edge
 --   Net         net mesh (CanCollide false: players and the ball never physically hit it; BallService handles the net)
 --   NetBand     band along the top of the net
@@ -140,7 +142,24 @@ local function buildNet(folder: Folder)
 	end
 end
 
+-- R-010: neutralise place SpawnLocations (see header).
+local function flattenSpawns()
+	for _, d in Workspace:GetDescendants() do
+		if d:IsA("SpawnLocation") then
+			d.CanCollide = false
+			d.CanQuery = false
+			d.Transparency = 1
+			local decal = d:FindFirstChildOfClass("Decal")
+			if decal then
+				decal:Destroy()
+			end
+			d.Position = Vector3.new(d.Position.X, -d.Size.Y / 2, d.Position.Z)
+		end
+	end
+end
+
 function CourtService:Init()
+	flattenSpawns()
 	local baseplate = Workspace:FindFirstChild("Baseplate")
 	if baseplate then
 		baseplate:Destroy()

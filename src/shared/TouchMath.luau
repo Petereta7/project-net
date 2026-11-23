@@ -568,6 +568,27 @@ function TouchMath.rootPlausible(claimed: Vector3, recent: { Vector3 }, maxDista
 	return TouchMath.nearestDistance(claimed, recent) <= maxDistance
 end
 
+-- R-010: is a reported root airborne by height? `floorY` is the top of the collidable surface found by a downward ray from
+-- the root (nil = nothing below within the ray, i.e. airborne). Standing height above that surface is HipHeight + half
+-- the root part height; airborne once the root is more than Config.Net.AirborneHeightMargin above it.
+function TouchMath.airborneByHeight(
+	rootY: number,
+	floorY: number?,
+	hipHeight: number,
+	rootHalfHeight: number
+): boolean
+	if floorY == nil then
+		return true
+	end
+	return rootY - floorY > hipHeight + rootHalfHeight + Config.Net.AirborneHeightMargin
+end
+
+-- R-010: how far down the airborne ray looks: standing height + margin, plus slack so a root slightly above the margin
+-- still finds its floor (beyond this, nil floor = airborne, which is the right answer anyway).
+function TouchMath.airborneRayLength(hipHeight: number, rootHalfHeight: number): number
+	return hipHeight + rootHalfHeight + Config.Net.AirborneHeightMargin + 1
+end
+
 -- A-020: distance from `claimed` to the nearest of `recent` (math.huge if `recent` is empty). Logged per accepted touch
 -- as "[NET] root offset" so Config.Net.RootTrustDistance can be tightened with data.
 function TouchMath.nearestDistance(claimed: Vector3, recent: { Vector3 }): number

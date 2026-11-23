@@ -41,7 +41,8 @@
 --                  trails it by ~0.23 s mid-jump) is farther than Config.Net.RootTrustDistance from every history
 --                  sample since t - MaxRewind (TouchMath.rootPlausible). A plausible `root` replaces the rewound sample.
 --   not_airborne   on the ground at t: the history airborne flag (the state or the FloorMaterial says air, see Sample)
---                  is false and the reported root is not AirborneHeightMargin above standing height
+--                  is false and the reported root is not AirborneHeightMargin above standing height over the collidable
+--                  surface below it (R-010: downward ray, characters excluded, TouchMath.airborneByHeight)
 --   out_of_range   the ball centre's path over TouchMath.serverSweepSegment(traj, t) misses the spike sphere around
 --                  the raised hand of that root (TouchMath.spikeSweepHit: radius x Zone hitbox mult + Config.Net.HitTolerance)
 -- On success: power = SpendForTouch(SpikeCost) x Zone power (a feint costs the same), AddTouch, TouchMath.buildSpike
@@ -285,15 +286,29 @@ local function recentPositions(player: Player, fromTime: number): { Vector3 }
 	return out
 end
 
--- T-019: root height of this character standing on the court floor (Y = 0): HipHeight + half the root part height.
-local function standingRootY(player: Player): number?
+-- R-010: is a reported root airborne by height? Casts down from the root against collidable parts only (characters
+-- excluded), so standing on any surface - not just the Y = 0 floor - counts as standing. Nil if the character is gone.
+local function airborneByHeight(player: Player, rootPos: Vector3): boolean?
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 	if not humanoid or not root or not root:IsA("BasePart") then
 		return nil
 	end
-	return humanoid.HipHeight + root.Size.Y / 2
+	local half = root.Size.Y / 2
+	local exclude = {}
+	for _, other in Players:GetPlayers() do
+		if other.Character then
+			table.insert(exclude, other.Character)
+		end
+	end
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = exclude
+	params.RespectCanCollide = true
+	local length = TouchMath.airborneRayLength(humanoid.HipHeight, half)
+	local hit = Workspace:Raycast(rootPos, Vector3.new(0, -length, 0), params)
+	return TouchMath.airborneByHeight(rootPos.Y, hit and hit.Position.Y, humanoid.HipHeight, half)
 end
 
 -- A-020: the root CFrame a touch is judged against. The server's copy of a client-owned character trails the client
@@ -316,9 +331,7 @@ local function resolveRoot(
 	if offset > Config.Net.RootTrustDistance then
 		return nil, nil, false, "root_mismatch"
 	end
-	local standing = standingRootY(player)
-	local airborne = sample.airborne
-		or (standing ~= nil and claimed.Position.Y > standing + Config.Net.AirborneHeightMargin)
+	local airborne = sample.airborne or airborneByHeight(player, claimed.Position) == true
 	return claimed, offset, airborne, nil
 end
 

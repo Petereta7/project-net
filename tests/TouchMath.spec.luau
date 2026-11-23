@@ -690,6 +690,23 @@ return function(test)
 		expect.equal(TouchMath.rootPlausible(Vector3.new(-6, 4, 0), {}, d), false, "no history")
 	end)
 
+	test("R-010: airborneByHeight measures from the surface below, not from Y = 0", function()
+		local hip, half = 2, 1 -- R15 default: standing root Y = 3 above the surface
+		local m = Config.Net.AirborneHeightMargin
+		expect.equal(TouchMath.airborneByHeight(3, 0, hip, half), false, "standing on the floor")
+		expect.equal(
+			TouchMath.airborneByHeight(4, 1, hip, half),
+			false,
+			"standing on a 1-stud part: not airborne"
+		)
+		expect.truthy(TouchMath.airborneByHeight(4, 0, hip, half), "1 stud above the floor: airborne")
+		expect.equal(TouchMath.airborneByHeight(3 + m, 0, hip, half), false, "exactly at the margin")
+		expect.truthy(TouchMath.airborneByHeight(3 + m + 0.01, 0, hip, half), "just past the margin")
+		expect.truthy(TouchMath.airborneByHeight(3, nil, hip, half), "no surface within the ray")
+		local len = TouchMath.airborneRayLength(hip, half)
+		expect.truthy(len > hip + half + m, "ray reaches past the airborne threshold")
+	end)
+
 	test("A-020: nearestDistance is the distance to the closest history sample", function()
 		local recent = { Vector3.new(-6, 3, 0), Vector3.new(-5, 3, 0), Vector3.new(-4, 3, 0) }
 		expect.near(
