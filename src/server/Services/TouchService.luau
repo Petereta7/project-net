@@ -7,10 +7,13 @@
 --
 -- Net.TouchRequest { kind, aim, charge, clientTime } (Types.TouchRequestPayload), every field untrusted:
 --   * malformed payloads (not a table, wrong types, NaN / inf, zero aim) are dropped silently;
---   * charge is clamped to 0..1, aim normalised, t = clamp(clientTime, now - Config.Net.MaxRewind, now);
+--   * charge is clamped to 0..1, aim normalised, t = TouchMath.rewindTime(clientTime, now)
+--     (clamp(clientTime, now - Config.Net.MaxRewind, now));
 --   * kind "Receive" is the only one handled so far (others -> "unsupported_kind").
 -- Receive checks, in order (failures -> Net.TouchRejected { kind, clientTime, reason } to that client):
---   no_ball        no ball in play (none, or it already landed / faulted, or t is after its landing)
+--   no_ball        no ball in play (none, or its landing is final / it faulted, or t is at/after its landing).
+--                  R-003: BallService keeps the ball live for Config.Net.LandingGrace after the planned landing, so
+--                  a request with t < landTime that arrives a few ms late is still judged against it.
 --   stale          the current trajectory started at or after t (another touch / bounce happened since; this is
 --                  also what makes the first valid request win within one trajectory)
 --   no_character   no character / root part / history
@@ -19,7 +22,8 @@
 --   out_of_range   ball at t is farther than HitboxRadius x Zone hitbox mult + Config.Net.HitTolerance from the
 --                  receive hitbox centre of the rewound root CFrame (TouchMath.inReceiveHitbox)
 -- On success: power = SpendForTouch(ReceiveCost) x Zone power (A-009), AddTouch, yaw = rewound facing, pitch from
--- aim, error drawn in +-TouchMath.receiveMaxErrorDegrees(charge), new trajectory from the ball's position *now*,
+-- aim, error drawn in +-TouchMath.receiveMaxErrorDegrees(charge), new trajectory from the *rewound contact* (R-003:
+-- p0 = old trajectory at t, t0 = t; clients evaluate it at the current time, so there is no backwards jump),
 -- BallService:SetTrajectory(traj, "Receive", userId), and a "[NET] Receive by <name> charge ..." log line.
 --
 -- Debug bridge (Studio only): ServerStorage.NetDebug.TouchDebugRequest (BindableFunction (userId, payload) -> string)
@@ -157,11 +161,12 @@ end
 
 local function receive(player: Player, request: Request, t: number): string
 	local traj, landTime = BallService:GetLiveTrajectory()
-	if not traj or not landTime or t >= landTime then
+	if not traj or not landTime then
 		return reject(player, request, "no_ball")
 	end
-	if traj.t0 >= t then
-		return reject(player, request, "stale")
+	local windowReason = TouchMath.touchWindowReason(t, traj.t0, landTime)
+	if windowReason then
+		return reject(player, request, windowReason)
 	end
 	local sample = sampleAt(player, t)
 	if not sample then
@@ -195,13 +200,13 @@ local function receive(player: Player, request: Request, t: number): string
 	local maxError = TouchMath.receiveMaxErrorDegrees(request.charge)
 	local errorDeg = (rng:NextNumber() * 2 - 1) * maxError
 	local pitch = TouchMath.pitchDegrees(request.aim)
-	-- Contact = the ball now (not at t): the new path must start where every client currently sees the ball. Never
-	-- past the planned landing, in case this Heartbeat hasn't processed the landing yet.
+	-- R-003: contact = the ball at the rewound time t (t < landTime, so never below the floor). The new path starts
+	-- there at t0 = t; clients evaluate it at the current time, as if the hit happened at t.
 	local tNow = now()
-	local contact = Trajectory.positionAt(traj, math.min(tNow, landTime))
+	local contact = ballAtT
 	local g, k = BallSim.feelFor("Receive") -- T-016: per-kind gravity + drag
 	local v0 = TouchMath.receiveVelocity(contact, look, pitch, request.charge, errorDeg, g, power, k)
-	local newTraj = Trajectory.new(contact, v0, tNow, nil, g, k)
+	local newTraj = Trajectory.new(contact, v0, t, nil, g, k)
 	local _, landPos = Trajectory.landing(newTraj, BallSim.floorContactY())
 	print(
 		string.format(
@@ -231,8 +236,7 @@ local function onTouchRequest(player: Player, payload: unknown): string
 	if not request then
 		return "ignored"
 	end
-	local tNow = now()
-	local t = math.clamp(request.clientTime, tNow - Config.Net.MaxRewind, tNow)
+	local t = TouchMath.rewindTime(request.clientTime, now())
 	if request.kind == "Receive" then
 		return receive(player, request, t)
 	end

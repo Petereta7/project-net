@@ -12,7 +12,9 @@
 --                "[NET] Ball fault Antenna ...", Landed:Fire(pos, false, side, "Antenna") where side is the side
 --                the ball came from; the ball stops at the crossing point and drops (BallSim.dropAt), broadcast
 --   floor     -> "[NET] Ball landed IN|OUT side A|B", BallService.Landed:Fire(pos, isIn, side, "In"|"Out");
---                ball rests there (pos is the ball centre, Y = radius)
+--                ball rests there (pos is the ball centre, Y = radius). R-003: clients draw the landing at the planned
+--                time, but the server only makes it final (log + Landed) Config.Net.LandingGrace later
+--                (BallSim.landingFinal); until then the ball stays live so a late lag-compensated touch can win.
 --   far out   -> (court + Config.Court.OutMargin) same as floor with isIn = false, reason "Out"
 --
 -- After landing the trajectory is kept (clients clamp it to the landing point), so the ball stays visible on
@@ -228,7 +230,10 @@ local function step()
 	end
 
 	if now >= plan.landTime then
-		land(state, plan.landPos, Court.isIn(plan.landPos), plan.landTime)
+		-- R-003: landing grace; no out-of-bounds check meanwhile (the ball is resting at landPos).
+		if BallSim.landingFinal(plan.landTime, now) then
+			land(state, plan.landPos, Court.isIn(plan.landPos), plan.landTime)
+		end
 		return
 	end
 

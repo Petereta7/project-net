@@ -128,4 +128,50 @@ return function(test)
 		expect.truthy(TouchMath.inReceiveHitbox(Vector3.new(-3.5, 3, 0), root, look, 1.15, 0), "zone mult")
 		expect.truthy(not TouchMath.inReceiveHitbox(Vector3.new(-12.1, 3, 0), root, look, 1, 0), "behind")
 	end)
+	test("R-003 probe: t = landTime - 0.05 arriving at landTime + 0.08 is accepted", function()
+		local old, landTime = receive(0, 0)
+		local arrival = landTime + 0.08
+		expect.truthy(
+			not BallSim.landingFinal(landTime, arrival),
+			"landing not final during the grace window"
+		)
+		local t = TouchMath.rewindTime(landTime - 0.05, arrival)
+		expect.near(t, landTime - 0.05, 1e-9, "within MaxRewind, not clamped")
+		expect.equal(TouchMath.touchWindowReason(t, old.t0, landTime), nil, "accepted")
+		expect.truthy(
+			BallSim.landingFinal(landTime, landTime + Config.Net.LandingGrace),
+			"final after the grace"
+		)
+	end)
+
+	test("R-003: touch window rejects t at/after landing and stale trajectories", function()
+		expect.equal(TouchMath.touchWindowReason(10, 9, 10), "no_ball", "t == landTime")
+		expect.equal(TouchMath.touchWindowReason(10.05, 9, 10), "no_ball", "t after landTime")
+		expect.equal(TouchMath.touchWindowReason(9, 9, 10), "stale", "trajectory started at t")
+		expect.equal(TouchMath.touchWindowReason(9.5, 9, 10), nil, "inside the window")
+		expect.equal(
+			TouchMath.rewindTime(0, 100),
+			100 - Config.Net.MaxRewind,
+			"old claim clamped to MaxRewind"
+		)
+		expect.equal(TouchMath.rewindTime(200, 100), 100, "future claim clamped to now")
+	end)
+
+	test("R-003: new trajectory starts at the rewound contact, continuous and above the floor", function()
+		local old, landTime = receive(0, 0)
+		local t = landTime - 0.05
+		local contact = Trajectory.positionAt(old, t)
+		expect.truthy(contact.Y > BallSim.floorContactY(), "rewound contact is above the floor")
+		local g, k = BallSim.feelFor("Receive")
+		local v0 = TouchMath.receiveVelocity(contact, Vector3.xAxis, 0, 1, 0, g, 1, k)
+		local new = Trajectory.new(contact, v0, t, nil, g, k)
+		expect.near(
+			(Trajectory.positionAt(new, t) - contact).Magnitude,
+			0,
+			1e-9,
+			"starts at the contact at t"
+		)
+		local seen = Trajectory.positionAt(new, landTime + 0.08)
+		expect.truthy(seen.Y > contact.Y, "at arrival time the ball is already rising from the contact")
+	end)
 end

@@ -28,6 +28,7 @@ local function isDurationKey(key: string): boolean
 		or endsWith(key, "Recovery")
 		or endsWith(key, "Clock")
 		or key == "MaxRewind"
+		or key == "LandingGrace"
 end
 
 return function(test)
@@ -71,6 +72,10 @@ return function(test)
 			end
 		end)
 		expect.truthy(count >= 15, `expected to check many durations, only found {count}`)
+	end)
+
+	test("landing grace fits inside the rewind window (R-003)", function()
+		expect.truthy(Config.Net.LandingGrace <= Config.Net.MaxRewind, "LandingGrace <= MaxRewind")
 	end)
 
 	test("multipliers are in (0, 3]", function()

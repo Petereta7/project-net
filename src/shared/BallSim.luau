@@ -54,6 +54,13 @@ function BallSim.crossingHalfWidth(): number
 	return Court.halfWidth() - BallSim.radius()
 end
 
+-- R-003: has the landing planned at `landTime` become final at server time `now`? The ball is drawn resting at
+-- landTime as before, but the rally only ends Config.Net.LandingGrace later, so a lag-compensated touch whose rewound
+-- time is before landTime can still arrive and win.
+function BallSim.landingFinal(landTime: number, now: number): boolean
+	return now >= landTime + Config.Net.LandingGrace
+end
+
 function BallSim.plan(traj: Trajectory): Plan
 	local landTime, landPos = Trajectory.landing(traj, BallSim.floorContactY())
 	local plan: Plan = { landTime = landTime, landPos = landPos }

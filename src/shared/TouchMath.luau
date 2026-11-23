@@ -84,6 +84,25 @@ function TouchMath.receiveVelocity(
 	return BallSim.solveLaunch(contact, target, flightTime, g, k)
 end
 
+-- Rewound touch time (ARCHITECTURE 3): the client's claimed time clamped to [now - Config.Net.MaxRewind, now].
+function TouchMath.rewindTime(clientTime: number, now: number): number
+	return math.clamp(clientTime, now - Config.Net.MaxRewind, now)
+end
+
+-- Can a touch at rewound time `t` hit the live trajectory that started at `t0` and lands at `landTime`?
+-- nil = yes; "no_ball" = t is at/after the landing; "stale" = the trajectory started at/after t (another touch or
+-- bounce happened since, so the first valid request within one trajectory wins). R-003: the new trajectory then
+-- starts at (positionAt(old, t), t), so a later stale request can never rewind past it.
+function TouchMath.touchWindowReason(t: number, t0: number, landTime: number): string?
+	if t >= landTime then
+		return "no_ball"
+	end
+	if t0 >= t then
+		return "stale"
+	end
+	return nil
+end
+
 -- Centre of the receive hitbox for a root part at `rootPos` facing `look`.
 function TouchMath.receiveHitboxCentre(rootPos: Vector3, look: Vector3): Vector3
 	local facing = TouchMath.flatUnit(look) or Vector3.zero
