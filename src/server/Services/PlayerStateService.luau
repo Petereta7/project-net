@@ -1,15 +1,26 @@
 --!strict
--- PlayerStateService: authoritative per-player Stamina + Zone (T-008, GDD 3.2 / 3.11).
+-- PlayerStateService: authoritative per-player Stamina + Zone (T-008, GDD 3.2 / 3.11) and movement costs (T-009).
 --
 -- One Stamina and one Zone state per player, ticked on Heartbeat with the server clock. The owning client gets a
 -- Net.PlayerState payload (Types.PlayerStatePayload) at most SEND_HZ times per second, and only when it differs
 -- from the last one sent (stamina rounded to 0.1). Joining sends the first payload on the next send tick.
 --
 -- Other services (touches, movement) call the API below. `Spend` applies the Zone stamina-cost reduction.
--- Recharge/sprint inputs arrive in T-009 (ActionState); until then `SetRecharging`/`SetDraining` are the hooks.
+--
+-- Movement (T-009): the owning client sends Net.ActionState { sprinting, recharging, jumpCharge? } on change.
+--   * sprinting  -> drain Config.Stamina.SprintCostPerSecond (x Zone cost) every tick. When stamina hits 0 the
+--                   server forces sprinting off; the client sees `sprinting = false` with stamina 0 in PlayerState
+--                   and must send `sprinting = true` again (re-press Sprint) to resume.
+--   * recharging -> Stamina.tick at RechargePerSecond (overrides any drain).
+--   * jumpCharge -> remembered for JUMP_CHARGE_TTL s. When the character's Humanoid enters Jumping (or Freefall
+--                   straight from a grounded state while a charge is pending), the server charges
+--                   Stamina.jumpCost(charge) x Zone cost once per airtime, clamped at 0 (the jump itself happens
+--                   client-side, so a jump at low stamina is never refused). No pending charge -> charge 0; if the
+--                   jumpCharge message then arrives within JUMP_CHARGE_TTL of that jump (the remote and the
+--                   Humanoid state replicate on different channels), the surcharge is added then.
 --
 -- Debug bridge (Studio only, see BallService for why): ServerStorage.NetDebug.PlayerStateDebug is a BindableFunction
--- (op: string, userId: number, arg: number?) -> any, ops: "spend", "touch", "activateZone", "get".
+-- (op: string, userId: number, arg: number?) -> any, ops: "spend", "set", "touch", "activateZone", "get".
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -17,6 +28,7 @@ local RunService = game:GetService("RunService")
 local ServerStorage = game:GetService("ServerStorage")
 local Workspace = game:GetService("Workspace")
 
+local Config = require(ReplicatedStorage.Shared.Config)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Stamina = require(ReplicatedStorage.Shared.Stamina)
 local Types = require(ReplicatedStorage.Shared.Types)
@@ -24,12 +36,29 @@ local Zone = require(ReplicatedStorage.Shared.Zone)
 
 local SEND_HZ = 10 -- T-008
 local STAMINA_ROUND = 0.1 -- T-008, payload resolution
+local JUMP_CHARGE_TTL = 1 -- T-009, seconds a reported jumpCharge waits for the jump to be seen
+
+local GROUNDED_STATES: { [Enum.HumanoidStateType]: boolean } = {
+	[Enum.HumanoidStateType.Running] = true,
+	[Enum.HumanoidStateType.RunningNoPhysics] = true,
+	[Enum.HumanoidStateType.Landed] = true,
+	[Enum.HumanoidStateType.Climbing] = true,
+	[Enum.HumanoidStateType.Swimming] = true,
+}
 
 type PlayerState = {
 	stamina: Stamina.State,
 	zone: Zone.State,
 	recharging: boolean,
-	drainPerSecond: number, -- continuous cost (sprint), 0 when not draining
+	sprinting: boolean, -- requested by the client and allowed (forced false at 0 stamina)
+	drainPerSecond: number, -- extra base continuous cost via SetDraining (Zone applied per tick), 0 when none
+	pendingJumpCharge: number?, -- last jumpCharge reported by the client...
+	pendingJumpTime: number, -- ...and when it arrived (server time)
+	jumpPaid: boolean, -- stamina already charged for the current airtime
+	jumpPaidTime: number, -- when it was charged
+	paidWithoutCharge: boolean, -- charged at charge 0 because no jumpCharge had arrived yet (late message pays extra)
+	characterConn: RBXScriptConnection?,
+	stateConn: RBXScriptConnection?,
 	lastSent: Types.PlayerStatePayload?,
 }
 
@@ -43,17 +72,125 @@ local function now(): number
 	return Workspace:GetServerTimeNow()
 end
 
+local function costMultiplier(state: PlayerState, t: number): number
+	return Zone.multipliers(state.zone, t).staminaCost
+end
+
+-- Like Stamina.spend, but never fails: takes whatever is left.
+local function spendClamped(state: PlayerState, amount: number, t: number)
+	if not Stamina.spend(state.stamina, amount, t) then
+		Stamina.spend(state.stamina, state.stamina.value, t)
+	end
+end
+
+local function onHumanoidState(state: PlayerState, old: Enum.HumanoidStateType, new: Enum.HumanoidStateType)
+	if GROUNDED_STATES[new] then
+		state.jumpPaid = false
+		return
+	end
+	local t = now()
+	local pending = state.pendingJumpCharge
+	if pending and t - state.pendingJumpTime > JUMP_CHARGE_TTL then
+		pending = nil
+		state.pendingJumpCharge = nil
+	end
+	local isJump = new == Enum.HumanoidStateType.Jumping
+		or (new == Enum.HumanoidStateType.Freefall and GROUNDED_STATES[old] == true and pending ~= nil)
+	if not isJump or state.jumpPaid then
+		return
+	end
+	state.jumpPaid = true
+	state.jumpPaidTime = t
+	state.paidWithoutCharge = pending == nil
+	state.pendingJumpCharge = nil
+	spendClamped(state, Stamina.jumpCost(pending or 0) * costMultiplier(state, t), t)
+end
+
+local function watchCharacter(state: PlayerState, character: Model)
+	if state.stateConn then
+		state.stateConn:Disconnect()
+		state.stateConn = nil
+	end
+	state.jumpPaid = false
+	local humanoid = character:WaitForChild("Humanoid", 10)
+	if humanoid and humanoid:IsA("Humanoid") and character.Parent then
+		state.stateConn = humanoid.StateChanged:Connect(function(old, new)
+			onHumanoidState(state, old, new)
+		end)
+	end
+end
+
 local function add(player: Player)
 	if states[player] then
 		return
 	end
-	states[player] = {
+	local state: PlayerState = {
 		stamina = Stamina.new(now()),
 		zone = Zone.new(),
 		recharging = false,
+		sprinting = false,
 		drainPerSecond = 0,
+		pendingJumpCharge = nil,
+		pendingJumpTime = 0,
+		jumpPaid = false,
+		jumpPaidTime = 0,
+		paidWithoutCharge = false,
+		characterConn = nil,
+		stateConn = nil,
 		lastSent = nil,
 	}
+	states[player] = state
+	state.characterConn = player.CharacterAdded:Connect(function(character)
+		watchCharacter(state, character)
+	end)
+	if player.Character then
+		task.spawn(watchCharacter, state, player.Character)
+	end
+end
+
+local function remove(player: Player)
+	local state = states[player]
+	if not state then
+		return
+	end
+	states[player] = nil
+	if state.characterConn then
+		state.characterConn:Disconnect()
+	end
+	if state.stateConn then
+		state.stateConn:Disconnect()
+	end
+end
+
+-- Net.ActionState handler. Every field is untrusted (ARCHITECTURE 5): wrong types drop the whole message.
+local function onActionState(player: Player, payload: unknown)
+	local state = states[player]
+	if not state or type(payload) ~= "table" then
+		return
+	end
+	local p = payload :: { [any]: unknown }
+	local sprinting, recharging, jumpCharge = p.sprinting, p.recharging, p.jumpCharge
+	if type(sprinting) ~= "boolean" or type(recharging) ~= "boolean" then
+		return
+	end
+	if jumpCharge ~= nil and (type(jumpCharge) ~= "number" or jumpCharge ~= jumpCharge) then
+		return -- not a number, or NaN
+	end
+	state.recharging = recharging
+	state.sprinting = sprinting and state.stamina.value > 0
+	if type(jumpCharge) == "number" then
+		local t = now()
+		local charge = math.clamp(jumpCharge, 0, 1)
+		if state.paidWithoutCharge and t - state.jumpPaidTime <= JUMP_CHARGE_TTL then
+			-- The jump replicated before this message: it was charged at charge 0, so add the surcharge now.
+			state.paidWithoutCharge = false
+			local extra = Stamina.jumpCost(charge) - Stamina.jumpCost(0)
+			spendClamped(state, extra * costMultiplier(state, t), t)
+		else
+			state.pendingJumpCharge = charge
+			state.pendingJumpTime = t
+		end
+	end
 end
 
 local function toPayload(state: PlayerState, t: number): Types.PlayerStatePayload
@@ -61,11 +198,15 @@ local function toPayload(state: PlayerState, t: number): Types.PlayerStatePayloa
 		stamina = math.round(state.stamina.value / STAMINA_ROUND) * STAMINA_ROUND,
 		zonePoints = state.zone.points,
 		zoneActive = Zone.isActive(state.zone, t),
+		sprinting = state.sprinting,
 	}
 end
 
 local function samePayload(a: Types.PlayerStatePayload, b: Types.PlayerStatePayload): boolean
-	return a.stamina == b.stamina and a.zonePoints == b.zonePoints and a.zoneActive == b.zoneActive
+	return a.stamina == b.stamina
+		and a.zonePoints == b.zonePoints
+		and a.zoneActive == b.zoneActive
+		and a.sprinting == b.sprinting
 end
 
 local function sendChanged(t: number)
@@ -82,8 +223,15 @@ end
 local function step(dt: number)
 	local t = now()
 	for _, state in states do
-		if state.drainPerSecond > 0 and not state.recharging then
-			Stamina.drain(state.stamina, state.drainPerSecond, dt, t)
+		local perSecond = state.drainPerSecond
+		if state.sprinting then
+			perSecond += Config.Stamina.SprintCostPerSecond
+		end
+		if perSecond > 0 and not state.recharging then
+			Stamina.drain(state.stamina, perSecond * costMultiplier(state, t), dt, t)
+			if state.stamina.value <= 0 then
+				state.sprinting = false -- server-forced; the client re-presses Sprint to resume
+			end
 		else
 			Stamina.tick(state.stamina, dt, t, state.recharging)
 		end
@@ -109,15 +257,15 @@ function PlayerStateService:Spend(player: Player, baseAmount: number): boolean
 		return false
 	end
 	local t = now()
-	local amount = baseAmount * Zone.multipliers(state.zone, t).staminaCost
-	return Stamina.spend(state.stamina, amount, t)
+	return Stamina.spend(state.stamina, baseAmount * costMultiplier(state, t), t)
 end
 
--- Continuous cost per second (e.g. Config.Stamina.SprintCostPerSecond), 0 to stop. Zone reduction applied.
+-- Extra continuous base cost per second, 0 to stop (sprint itself comes from ActionState). The Zone reduction is
+-- applied every tick, so a Zone that starts or ends mid-drain takes effect immediately.
 function PlayerStateService:SetDraining(player: Player, basePerSecond: number)
 	local state = states[player]
 	if state then
-		state.drainPerSecond = basePerSecond * Zone.multipliers(state.zone, now()).staminaCost
+		state.drainPerSecond = basePerSecond
 	end
 end
 
@@ -126,6 +274,11 @@ function PlayerStateService:SetRecharging(player: Player, recharging: boolean)
 	if state then
 		state.recharging = recharging
 	end
+end
+
+function PlayerStateService:IsSprinting(player: Player): boolean
+	local state = states[player]
+	return state ~= nil and state.sprinting
 end
 
 -- Action power multiplier: exhausted stamina x Zone power.
@@ -166,8 +319,13 @@ local function createDebugBridge()
 	fn.OnInvoke = function(op: string, userId: number, arg: number?): any
 		local player = Players:GetPlayerByUserId(userId)
 		assert(player, `PlayerStateDebug: no player with UserId {userId}`)
+		local state = states[player]
 		if op == "spend" then
 			return PlayerStateService:Spend(player, arg or 0)
+		elseif op == "set" then
+			assert(state, "PlayerStateDebug: no state")
+			state.stamina.value = math.clamp(arg or 0, 0, state.stamina.config.Max)
+			return true
 		elseif op == "touch" then
 			for _ = 1, arg or 1 do
 				PlayerStateService:AddTouch(player)
@@ -176,7 +334,6 @@ local function createDebugBridge()
 		elseif op == "activateZone" then
 			return PlayerStateService:ActivateZone(player)
 		elseif op == "get" then
-			local state = states[player]
 			return if state then toPayload(state, now()) else nil
 		end
 		error(`PlayerStateDebug: unknown op {op}`)
@@ -186,13 +343,12 @@ end
 
 function PlayerStateService:Init()
 	remote = Net.PlayerState()
+	Net.ActionState().OnServerEvent:Connect(onActionState)
 end
 
 function PlayerStateService:Start()
 	Players.PlayerAdded:Connect(add)
-	Players.PlayerRemoving:Connect(function(player: Player)
-		states[player] = nil
-	end)
+	Players.PlayerRemoving:Connect(remove)
 	for _, player in Players:GetPlayers() do
 		add(player)
 	end

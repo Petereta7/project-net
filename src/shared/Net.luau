@@ -15,6 +15,7 @@ Net.Names = table.freeze({
 	"TouchRejected", -- Types.TouchRejectedPayload, server -> client
 	"MatchState", -- Types.MatchStatePayload, server -> all
 	"PlayerState", -- Types.PlayerStatePayload, server -> client
+	"ActionState", -- Types.ActionStatePayload, client -> server (T-009)
 })
 
 -- Server only. Creates the Remotes folder and one RemoteEvent per name. Idempotent.
@@ -69,6 +70,10 @@ end
 
 function Net.PlayerState(): RemoteEvent
 	return getRemote("PlayerState")
+end
+
+function Net.ActionState(): RemoteEvent
+	return getRemote("ActionState")
 end
 
 return Net

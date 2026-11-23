@@ -65,6 +65,16 @@ export type PlayerStatePayload = {
 	stamina: number,
 	zonePoints: number,
 	zoneActive: boolean,
+	sprinting: boolean, -- server's view; forced false when stamina hits 0 (T-009)
+}
+
+-- Client -> server, sent only when a field changes (T-009). Untrusted: the server type-checks every field.
+-- `jumpCharge` is set only on the message sent when the jump key is released (0..1, clamped by the server);
+-- the server charges Stamina.jumpCost(jumpCharge) when it sees the character leave the ground.
+export type ActionStatePayload = {
+	sprinting: boolean,
+	recharging: boolean,
+	jumpCharge: number?,
 }
 
 -- Roblox requires a module to return exactly one non-nil value; this module only exports types.
