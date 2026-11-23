@@ -339,7 +339,7 @@
   - `BallRenderer.onTrajectory`: if `payload.requestTime == p.clientTime`, it is our answer (blend and log), whatever the t0. Otherwise the t0 rule decides as before (another touch won → blend; older → keep the prediction). The Reconcile log adds `(another touch won)` in that case.
   - Probe: the client's `BallTrajectory` listener received `Receive req=nil` (launch), then `Set t0=…9.0276 req=…9.0276` and `Set t0=…9.1610 req=…9.1610`, so requestTime is echoed exactly. The skew case itself (server t0 < clientTime) wasn't reproduced live, because it needs clock skew. The matching is a plain equality on the echoed number.
 
-### T-022 — DONE @ 2594429
+### T-022 — DONE @ fa2f56c
 - Checks: `stylua --check` ✓ | `selene src` 0/0/0 ✓ | `lune run tests/run` 11 spec files, **117 passed, 0 failed** ✓ | `rojo build` ✓ | `tools/analyze.sh` clean ✓ | Studio playtest ✓ (MCP, Rojo synced, stance via `NetDebugClient.InputInject`, practice ball via `Remotes.PracticeCommand`, still ball via `NetDebug.BallDebugLaunch`)
 - What changed:
   - **Config:** `Debug = { ShowHitboxes = true }`.
