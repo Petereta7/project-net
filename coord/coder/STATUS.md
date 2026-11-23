@@ -205,3 +205,18 @@
   - **Targets are pushed away from the net** so balls always clear it: Receive |x| ≥ 6, Set ≥ 2, Block ≥ 8. A Block ball from (2, 11) can't land closer and still clear the tape. Every target and lane Z is clamped to the crossing space (±14.25), so no practice ball is an antenna fault.
   - Default mode is **Off**, so DebugLaunch probes and other tests aren't disturbed until a key is pressed.
   - `PracticeCommand` isn't rate-limited. Spamming it only keeps resetting the next launch time.
+
+### T-014 — DONE @ dd29a34
+- Checks: `stylua --check` ✓, `selene src` 0/0/0 ✓, `lune run tests/run` 8 spec files, **77 passed, 0 failed** ✓, `rojo build` ✓, `tools/analyze.sh` (luau-lsp) clean ✓.
+- Tests (BallSim.spec), all from p0=(−10, 6, 0), vx=30, crossing X=0 at t=1/3:
+  - Centre at netTop + 0.3 (7.8) → `tapeTime` = 1/3. `tapeDeflect` starts at x = 0 with vx = 0.55·vx_before in the **same** direction and vy = max(vy, 0)·0.55. The new plan has no tape or net entry and lands on side B ✓.
+  - A falling ball on the tape (vy < 0) → vy becomes 0 and the ball dies over the net on side B ✓.
+  - Centre at netTop + radius + 0.01 → clean crossing (no tape, net or fault) ✓. Centre at netTop − 0.01 → still a net hit ✓.
+- Playtest (Studio MCP, `BallDebugLaunch`):
+  - Grazing launch `v0=(30, 18.73, 0)` →
+    `[NET] Ball tape at (-0.00, 7.80, 0.00), 0.333 s after touch` →
+    `[NET] Ball landed IN side B at (6.93, 0.75, 0.00), 0.753 s after touch`.
+    Hand check: vx 16.5, vy clamped to 0 (it was −7.93), falls 7.05 studs in 0.420 s → x 6.93, t 0.753 ✓.
+  - Clean launch, centre at netTop + 0.76, `v0=(30, 20.11, 0)` → no tape log, `landed IN side B at (10.77, 0.75, 0.00)` ✓.
+- What changed: new `Config.Ball.TapeDamping = 0.55` (TUNE, T-014). `BallSim.plan` adds the tape case after the antenna and net checks (new `Plan.tapeTime/tapePos`). New `BallSim.tapeDeflect(traj, t, damping?)`: curves are dropped and p0.X is snapped to 0. BallService logs `[NET] Ball tape …` and re-plans; BallRenderer predicts the tape locally, the same way it predicts a net bounce.
+- Note: "horizontal velocity × TapeDamping" is applied to both vx and vz.
