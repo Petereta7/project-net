@@ -234,13 +234,18 @@ local function spikeFraction(root: BasePart): number?
 end
 
 -- R-006: the server time the drawn ball entered the hitbox (interpolated between the previous and current frame by the
--- swept fraction). Sent as clientTime so a thin hitbox crossed between two frames is checked where it was crossed.
+-- swept fraction), clamped to when the drawn path started (R-008). Sent as clientTime so a thin hitbox crossed
+-- between two frames is checked where it was crossed.
 local function entryServerTime(fraction: number): number
 	local fromTime, toTime = BallRenderer:GetBallTimes()
 	if not fromTime or not toTime then
 		return Workspace:GetServerTimeNow()
 	end
-	return TouchMath.entryTime(fromTime, toTime, fraction)
+	-- R-008: never before the drawn path started (the previous frame may have been on the old path).
+	return TouchMath.clampEntryTime(
+		TouchMath.entryTime(fromTime, toTime, fraction),
+		BallRenderer:GetDrawnStartTime()
+	)
 end
 
 -- Send the receive request (the ball is known to be in the box), predict it, show the pose.

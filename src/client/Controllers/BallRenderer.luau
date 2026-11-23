@@ -46,6 +46,8 @@ local MARKER_DIAMETER_SCALE = 1.5 -- marker disc diameter relative to the ball
 local MARKER_THICKNESS = 0.05
 local MARKER_LIFT = 0.03 -- above the floor/lines so it doesn't z-fight
 local SAME_TIME_EPSILON = 1e-6 -- s, server t0 vs our clientTime
+-- R-008: the earliest entry time sent for a path is this far after its t0 (the server calls t <= t0 stale).
+local AFTER_START_EPSILON = 1e-3 -- s
 
 type Trajectory = Trajectory.Trajectory
 
@@ -54,6 +56,7 @@ type Track = {
 	traj: Trajectory,
 	plan: BallSim.Plan,
 	kind: Types.TouchKind, -- T-023: touch kind of the path (the server's payload.kind, or the predicted kind)
+	shownAt: number, -- R-008: server time the client got this path (broadcast receipt / prediction)
 }
 
 type Pending = {
@@ -103,7 +106,7 @@ local function makePart(name: string): Part
 end
 
 local function newTrack(traj: Trajectory, kind: Types.TouchKind): Track
-	return { traj = traj, plan = BallSim.plan(traj), kind = kind }
+	return { traj = traj, plan = BallSim.plan(traj), kind = kind, shownAt = Workspace:GetServerTimeNow() }
 end
 
 -- Predict net bounces / tape deflections / antenna drops locally (same deterministic BallSim as the server) so the
@@ -295,6 +298,17 @@ function BallRenderer:GetBallTimes(): (number?, number?)
 		return nil, nil
 	end
 	return previousTime or drawTime, drawTime
+end
+
+-- R-008: the server time the client started drawing the current path: the later of when it got the path and the
+-- path's own t0 (which moves forward on a locally predicted net bounce / tape / antenna drop). nil when hidden.
+-- ActionController clamps entry times to it so a touch never claims a time before the path it aimed at existed.
+function BallRenderer:GetDrawnStartTime(): number?
+	local track = drawn
+	if not track then
+		return nil
+	end
+	return math.max(track.shownAt, track.traj.t0 + AFTER_START_EPSILON)
 end
 
 -- T-017: the trajectory the drawn ball follows now (nil when hidden). ActionController builds its prediction from

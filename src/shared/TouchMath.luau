@@ -711,4 +711,13 @@ function TouchMath.entryTime(fromTime: number, toTime: number, fraction: number)
 	return fromTime + (toTime - fromTime) * fraction
 end
 
+-- R-008: an entry time interpolated across a trajectory swap can fall before the drawn path existed (the server
+-- would answer `stale`); clamp it to the time the client started drawing that path. nil start = no clamp.
+function TouchMath.clampEntryTime(entryTime: number, drawnStartTime: number?): number
+	if drawnStartTime == nil then
+		return entryTime
+	end
+	return math.max(entryTime, drawnStartTime)
+end
+
 return TouchMath

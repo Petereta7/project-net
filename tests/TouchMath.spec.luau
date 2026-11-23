@@ -336,6 +336,21 @@ return function(test)
 		expect.near(TouchMath.entryTime(1, 2, 0.25), 1.25, 1e-12, "entryTime")
 	end)
 
+	test("R-008: entry time clamped to the drawn path's start", function()
+		-- frames at 10.00 and 10.05; the path was swapped in at 10.03; the swept fraction 0.2 gives 10.01
+		local entry = TouchMath.entryTime(10, 10.05, 0.2)
+		expect.near(TouchMath.clampEntryTime(entry, 10.03), 10.03, 1e-12, "before the swap -> clamped")
+		expect.near(TouchMath.clampEntryTime(10.04, 10.03), 10.04, 1e-12, "after the swap -> unchanged")
+		expect.near(TouchMath.clampEntryTime(entry, nil), entry, 1e-12, "no drawn path -> unchanged")
+		local clamped = TouchMath.clampEntryTime(entry, 10.03)
+		expect.equal(TouchMath.touchWindowReason(clamped, 10.02, 12, 10.02), nil, "clamped time is not stale")
+		expect.equal(
+			TouchMath.touchWindowReason(entry, 10.02, 12, 10.02),
+			"stale",
+			"unclamped time was stale"
+		)
+	end)
+
 	test("R-003 probe: t = landTime - 0.05 arriving at landTime + 0.08 is accepted", function()
 		local old, landTime = receive(0, 0)
 		local arrival = landTime + 0.08
