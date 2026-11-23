@@ -118,7 +118,7 @@ Gamepad + mobile: Phase 6. Input must go through an action-mapping layer from da
 - Net then over = play on. Lands out / doesn't cross = point to receiving team.
 
 ### 3.11 The Zone
-- +1 Zone point per ball touch (any kind). Max 100. Press T when full → Zone active `TUNE 20s`:
+- +1 Zone point per ball touch (any kind), **not earned while the Zone is active**. Max 100. Press T when full → Zone active `TUNE 20s`:
   `TUNE` +15% power, +15% hitbox size, stamina costs −30%. Meter drains to 0 on activation.
 
 ### 3.12 Techniques (our version of SPIKED "weapons")

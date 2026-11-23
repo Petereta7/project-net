@@ -156,7 +156,7 @@
 ---
 
 ### T-008 — Stamina & Zone (pure modules + PlayerStateService)
-- **Status:** OPEN
+- **Status:** ACCEPTED (reviewed @ ea6749d — all required cases, 10 Hz changed-only verified; R-002 minor)
 - **Milestone:** M2
 - **Depends on:** T-003
 - **Spec:**
@@ -244,6 +244,24 @@
   landed IN on side B → A wins; landed OUT after B touched last → A wins; 24–24 → 25–24 no winner → 26–24 winner;
   best of 3: 2 sets wins.
 - **Acceptance:** [ ] all tests in CI
+
+---
+
+### T-012 — Exhaustion rules (GDD 3.2 clarification)
+- **Status:** OPEN
+- **Milestone:** M2
+- **Depends on:** T-008, T-009
+- **Spec:** GDD 3.2 says that at 0 stamina you can't sprint / charge jumps / dive, but **ball touches are still allowed at reduced power**.
+  `Stamina.spend` returning false would wrongly block a spike when stamina is 5 and the cost is 10. Add:
+  - `Stamina.spendForTouch(s, amount, now) → powerMultiplier`: spends `min(value, amount)`; returns 1 if it paid in full,
+    else `ExhaustedPowerMultiplier` (the touch happens, weaker). PlayerStateService gets `SpendForTouch(player, base) → number`
+    (Zone cost reduction applied first). Receive/set/spike/block/serve will use this (M2 touch tasks).
+  - Jump: if stamina < `jumpCost(charge)`, the charge is reduced to the largest affordable value (min 0); if even
+    `JumpCost` isn't affordable, the jump still happens at charge 0 and stamina goes to 0.
+  - Dive: blocked (`Spend` false) when stamina < `DiveCost`. Sprint: blocked at 0 (already so).
+- **Required tests:** spendForTouch(10) with 100 → 90, returns 1; with 5 → 0, returns 0.7; with 0 → 0, returns 0.7.
+  Affordable charge: value 10 → charge 0.5 (8 + 4·0.5 = 10); value 6 → charge 0, value → 0.
+- **Acceptance:** [ ] tests in CI
 
 ---
 

@@ -29,3 +29,10 @@ approved. See R-001 for the Baseplate.
 4. Out-of-bounds handling: approved as implemented.
 5. Studio debug bridge (`ServerStorage.NetDebug`, Studio-only): **approved and adopted as the standard** — added to
    ARCHITECTURE §6. Never create these outside `RunService:IsStudio()`.
+
+### A-006 (re T-008 decisions)
+1. Zone points during an active Zone: **no** (prevents chaining Zones) → R-002, GDD 3.11 updated.
+2. `lastSpendTime = now` on new: fine.
+3. Re-apply the Zone multiplier to the sprint drain every tick in T-009 (so a Zone starting mid-sprint takes effect).
+4. R-001 can wait for T-010 as planned.
+5. Exhaustion semantics clarified → T-012 (touches still allowed at reduced power).

@@ -11,3 +11,10 @@
   `[NET] Removed place Baseplate; court provides its own floor`). Make `OutFloor` visible (neutral grey, SmoothPlastic,
   colour as a named constant like the others) so the run-off area reads as floor. Leave SpawnLocation alone (teams/spawns are M3).
   Do it together with T-006 (same playtest).
+
+
+### R-002 — minor — T-008 — src/shared/Zone.luau (addTouch)
+- **Status:** OPEN
+- **Problem:** Touches during an active Zone still earn points (GDD 3.11 was silent; decided in A-006).
+- **Fix:** `Zone.addTouch(z, now)` adds nothing while `isActive(now)` (signature gains `now`; update callers + spec:
+  touch during Zone → points stay 0; touch after it ends → 1).
