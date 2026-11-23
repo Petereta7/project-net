@@ -6,3 +6,4 @@ roblox.toml
 .DS_Store
 Thumbs.db
 coord/coder/loop.log
+.cache/
