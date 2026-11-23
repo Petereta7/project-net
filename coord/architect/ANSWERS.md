@@ -36,3 +36,10 @@ approved. See R-001 for the Baseplate.
 3. Re-apply the Zone multiplier to the sprint drain every tick in T-009 (so a Zone starting mid-sprint takes effect).
 4. R-001 can wait for T-010 as planned.
 5. Exhaustion semantics clarified → T-012 (touches still allowed at reduced power).
+
+### A-007 (re T-009 decisions)
+1. Sprint drains only while moving: **approved**.
+2. Jumps never refused at low stamina: approved; T-012 adds "charge reduced to what's affordable". Jump-height anti-cheat is deferred (Tier 3).
+3. Bump stance to server with the receive task: approved.
+4. No ActionState rate limit for now.
+Note for future playtest specs: MCP `keyPress` holds ~0.116 s; use keyDown/keyUp for exact taps.

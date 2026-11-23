@@ -180,7 +180,7 @@
 ---
 
 ### T-009 — Movement: sprint, charged jump, recharge (client + server authority)
-- **Status:** OPEN
+- **Status:** ACCEPTED (reviewed @ c1db1c7 — all four measurements on target; server-forced sprint stop verified)
 - **Milestone:** M2
 - **Depends on:** T-002, T-008
 - **Spec:**
