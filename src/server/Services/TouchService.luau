@@ -1,7 +1,7 @@
 --!strict
 -- TouchService (T-015, ARCHITECTURE 3.4): validates client touch requests and turns valid ones into trajectories.
 --
--- History: every Heartbeat each player's HumanoidRootPart CFrame (and whether the Humanoid is grounded) is appended
+-- History: every Heartbeat each player's HumanoidRootPart CFrame (and the grounded / airborne flags, see Sample) is appended
 -- to a per-player buffer; samples older than Config.Net.HistorySeconds are dropped. Lookups interpolate between the
 -- two samples around the requested time (lag compensation).
 --
@@ -10,7 +10,7 @@
 --   * charge is clamped to 0..1, aim normalised, t = TouchMath.rewindTime(clientTime, now)
 --     (clamp(clientTime, now - Config.Net.MaxRewind, now));
 --   * optional setBack must be a boolean if present (T-018);
---   * kinds "Receive" and "Set" are handled so far (others -> "unsupported_kind").
+--   * kinds "Receive", "Set", "Spike" and "Feint" are handled so far (others -> "unsupported_kind").
 -- Receive checks, in order (failures -> Net.TouchRejected { kind, clientTime, reason } to that client):
 --   no_ball        no ball in play (none, or its landing is final / it faulted, or t is at/after its landing).
 --                  R-003: BallService keeps the ball live for Config.Net.LandingGrace after the planned landing, so
@@ -36,6 +36,18 @@
 -- On success: power = SpendForTouch(SetCost) x Zone power, AddTouch, TouchMath.buildSet (no random error), log
 -- "[NET] Set by <name> ...", BallService:SetTrajectory(traj, "Set", userId).
 --
+-- Spike / Feint (T-019, GDD 3.6), in the air only: the same no_ball / stale / no_character checks, then
+--   root_mismatch  the request's `root` (the hitter's own root CFrame; the server's copy of a client-owned character
+--                  trails it by ~0.23 s mid-jump) is farther than Config.Net.RootTrustDistance from every history
+--                  sample since t - MaxRewind (TouchMath.rootPlausible). A plausible `root` replaces the rewound sample.
+--   not_airborne   on the ground at t: the history airborne flag (the state or the FloorMaterial says air, see Sample)
+--                  is false and the reported root is not AirborneHeightMargin above standing height
+--   out_of_range   the ball centre's path over TouchMath.serverSweepSegment(traj, t) misses the spike sphere around
+--                  the raised hand of that root (TouchMath.spikeSweepHit: radius x Zone hitbox mult + Config.Net.HitTolerance)
+-- On success: power = SpendForTouch(SpikeCost) x Zone power (a feint costs the same), AddTouch, TouchMath.buildSpike
+-- (aim x lerp(MinSpeed, MaxSpeed, charge) x power) or TouchMath.buildFeint (placement, no power), log
+-- "[NET] Spike|Feint by <name> ...", BallService:SetTrajectory(traj, kind, userId).
+--
 -- Debug bridge (Studio only): ServerStorage.NetDebug.TouchDebugRequest (BindableFunction (userId, payload) -> string)
 -- runs the same handler for that player and returns "ok", "ignored" (malformed) or the rejection reason.
 
@@ -54,10 +66,14 @@ local Types = require(ReplicatedStorage.Shared.Types)
 local BallService = require(script.Parent.BallService)
 local PlayerStateService = require(script.Parent.PlayerStateService)
 
+-- T-019: the server's Humanoid state and FloorMaterial of a client-owned character lag the client and often disagree
+-- (measured mid-jump: state Running with FloorMaterial Air, or Freefall with Plastic). Each flag is permissive for the
+-- move that needs it: `grounded` (receive) if either says ground, `airborne` (spike) if either says air.
 type Sample = {
 	time: number,
 	cframe: CFrame,
 	grounded: boolean,
+	airborne: boolean,
 }
 
 type Request = {
@@ -66,6 +82,7 @@ type Request = {
 	charge: number,
 	clientTime: number,
 	setBack: boolean,
+	root: CFrame?,
 }
 
 local KNOWN_KINDS: { [string]: boolean } = {
@@ -116,12 +133,24 @@ local function parse(payload: unknown): Request?
 	if setBack ~= nil and type(setBack) ~= "boolean" then
 		return nil
 	end
+	local root = p.root
+	if root ~= nil then
+		if typeof(root) ~= "CFrame" then
+			return nil
+		end
+		local c = root :: CFrame
+		local pos, look = c.Position, c.LookVector
+		if not (finite(pos.X) and finite(pos.Y) and finite(pos.Z) and finite(look.X) and finite(look.Z)) then
+			return nil
+		end
+	end
 	return {
 		kind = kind :: Types.TouchKind,
 		aim = a.Unit,
 		charge = math.clamp(charge, 0, 1),
 		clientTime = clientTime,
 		setBack = setBack == true,
+		root = root :: CFrame?,
 	}
 end
 
@@ -141,7 +170,12 @@ local function sampleAt(player: Player, t: number): Sample?
 			local b = buffer[i + 1]
 			local alpha = (t - a.time) / (b.time - a.time)
 			local nearest = if alpha < 0.5 then a else b
-			return { time = t, cframe = a.cframe:Lerp(b.cframe, alpha), grounded = nearest.grounded }
+			return {
+				time = t,
+				cframe = a.cframe:Lerp(b.cframe, alpha),
+				grounded = nearest.grounded,
+				airborne = a.airborne or b.airborne,
+			}
 		end
 	end
 	return buffer[1]
@@ -155,9 +189,14 @@ local function record()
 		local root = character and character:FindFirstChild("HumanoidRootPart")
 		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 		if root and root:IsA("BasePart") and humanoid then
-			local grounded = PlayerStateService:IsGroundedState(humanoid:GetState())
-				or humanoid.FloorMaterial ~= Enum.Material.Air
-			table.insert(buffer, { time = t, cframe = root.CFrame, grounded = grounded })
+			local stateGrounded = PlayerStateService:IsGroundedState(humanoid:GetState())
+			local floorGrounded = humanoid.FloorMaterial ~= Enum.Material.Air
+			table.insert(buffer, {
+				time = t,
+				cframe = root.CFrame,
+				grounded = stateGrounded or floorGrounded,
+				airborne = not stateGrounded or not floorGrounded,
+			})
 		end
 		while #buffer > 0 and buffer[1].time < cutoff do
 			table.remove(buffer, 1)
@@ -300,6 +339,92 @@ local function set(player: Player, request: Request, t: number): string
 	return "ok"
 end
 
+-- T-019: root positions in the history from `fromTime` on (the server's recent view of the character).
+local function recentPositions(player: Player, fromTime: number): { Vector3 }
+	local out = {}
+	for _, s in history[player] or {} do
+		if s.time >= fromTime then
+			table.insert(out, s.cframe.Position)
+		end
+	end
+	return out
+end
+
+-- T-019: root height of this character standing on the court floor (Y = 0): HipHeight + half the root part height.
+local function standingRootY(player: Player): number?
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not humanoid or not root or not root:IsA("BasePart") then
+		return nil
+	end
+	return humanoid.HipHeight + root.Size.Y / 2
+end
+
+-- T-019: spike or feint (request.kind), mid-air only.
+local function spike(player: Player, request: Request, t: number): string
+	local traj, sample, reason = liveBallAndSample(player, t)
+	if not traj or not sample then
+		return reject(player, request, reason or "no_ball")
+	end
+	-- The server's copy of the character trails the client, so a plausible reported root replaces the rewound one.
+	local rootCFrame = sample.cframe
+	local airborne = sample.airborne
+	local claimed = request.root
+	if claimed then
+		local recent = recentPositions(player, t - Config.Net.MaxRewind)
+		if not TouchMath.rootPlausible(claimed.Position, recent, Config.Net.RootTrustDistance) then
+			return reject(player, request, "root_mismatch")
+		end
+		rootCFrame = claimed
+		local standing = standingRootY(player)
+		airborne = airborne
+			or (standing ~= nil and claimed.Position.Y > standing + Config.Net.AirborneHeightMargin)
+	end
+	if not airborne then
+		return reject(player, request, "not_airborne")
+	end
+	local zone = PlayerStateService:GetZoneMultipliers(player)
+	local hitboxMult = if zone then zone.hitbox else 1
+	local ballBefore, ballAfter = TouchMath.serverSweepSegment(traj, t)
+	if
+		not TouchMath.spikeSweepHit(ballBefore, ballAfter, rootCFrame, hitboxMult, Config.Net.HitTolerance)
+	then
+		return reject(player, request, "out_of_range")
+	end
+
+	local power = PlayerStateService:SpendForTouch(player, Config.Stamina.SpikeCost)
+		* (if zone then zone.power else 1)
+	PlayerStateService:AddTouch(player)
+	local isFeint = request.kind == "Feint"
+	local newTraj = if isFeint
+		then TouchMath.buildFeint(traj, t, rootCFrame.LookVector, request.aim)
+		else TouchMath.buildSpike(traj, t, request.aim, request.charge, power)
+	local contact = newTraj.p0
+	local landTime, landPos = Trajectory.landing(newTraj, BallSim.floorContactY())
+	print(
+		string.format(
+			"[NET] %s by %s charge %.2f power %.2f pitch %.1f rewind %.3f s contact (%.2f, %.2f, %.2f) speed %.1f -> lands (%.2f, %.2f, %.2f) after %.3f s (if unblocked by the net)",
+			request.kind,
+			player.Name,
+			request.charge,
+			power,
+			TouchMath.pitchDegrees(request.aim),
+			now() - t,
+			contact.X,
+			contact.Y,
+			contact.Z,
+			newTraj.v0.Magnitude,
+			landPos.X,
+			landPos.Y,
+			landPos.Z,
+			landTime - t
+		)
+	)
+	BallService:SetTrajectory(newTraj, request.kind, player.UserId, request.clientTime)
+	return "ok"
+end
+
 -- Net.TouchRequest handler. Returns a result string for the debug bridge.
 local function onTouchRequest(player: Player, payload: unknown): string
 	local request = parse(payload)
@@ -311,6 +436,8 @@ local function onTouchRequest(player: Player, payload: unknown): string
 		return receive(player, request, t)
 	elseif request.kind == "Set" then
 		return set(player, request, t)
+	elseif request.kind == "Spike" or request.kind == "Feint" then
+		return spike(player, request, t)
 	end
 	return reject(player, request, "unsupported_kind")
 end

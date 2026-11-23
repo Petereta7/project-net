@@ -38,18 +38,22 @@ export type BallTrajectoryPayload = {
 }
 
 -- Client -> server. Every field is untrusted and must be type-checked and clamped (ARCHITECTURE 3.4).
--- T-015/T-018: kinds "Receive" and "Set" are handled so far; `aim` is the camera LookVector (its pitch picks the pass distance).
+-- T-015/T-018/T-019: kinds "Receive", "Set", "Spike" and "Feint" are handled so far; `aim` is the camera LookVector (its pitch picks the pass distance).
 export type TouchRequestPayload = {
 	kind: TouchKind,
 	aim: Vector3,
-	charge: number, -- 0..1
+	charge: number, -- 0..1 (Receive / Spike charge; Set sends 1; Feint sends the charge it had, unused)
 	clientTime: number, -- client's estimate of server time at the touch
 	setBack: boolean?, -- T-018: kind "Set" only; true = back set (R), false / nil = forward set (F)
+	-- T-019: kinds "Spike" / "Feint": the hitter's HumanoidRootPart CFrame on its own screen when it fired. The server's
+	-- copy of a client-owned character trails it (~0.23 s measured mid-jump), so the server checks this against its
+	-- history (TouchMath.rootPlausible) and then uses it for the hitbox instead of the lagging rewound sample.
+	root: CFrame?,
 }
 
 -- Server -> requesting client when a touch is invalid, so it can cancel FX.
 -- Reasons (T-015): "unsupported_kind", "no_ball", "stale", "no_character", "not_grounded", "not_in_stance",
--- "out_of_range".
+-- "out_of_range"; T-019: "not_airborne", "root_mismatch".
 export type TouchRejectedPayload = {
 	kind: TouchKind,
 	clientTime: number,

@@ -6,7 +6,7 @@
 -- Geometry comes from the same shared functions the touch checks use (TouchMath.receiveBox / setBox), updated
 -- every RenderStepped, so the drawing can't disagree with the real check (the server additionally adds
 -- Config.Net.HitTolerance, which is not drawn: the client checks with tolerance 0, like ActionController).
---   * Colour per kind: receive blue, set yellow (spike red, block purple, dive orange reserved for T-019+).
+--   * Colour per kind: receive blue, set yellow, spike red (block purple, dive orange reserved for later tasks).
 --   * Lit (LIT_TRANSPARENCY) while the move is possible, dim (DIM_TRANSPARENCY) while it isn't, green while the
 --     drawn ball (BallRenderer:GetBallPosition) is inside it.
 --   * Receive is possible for the local player in bump stance on the ground (same rule as ActionController). Other
@@ -17,6 +17,8 @@
 --     While the local player's receive is armed (input buffer, ActionController:IsReceiveArmed) the box pulses.
 --   * R-007: the set hitbox is a yaw-only box from the waist to just above the head (TouchMath.setBox, Block part);
 --     "inside" is the same swept ball-centre test ActionController uses.
+--   * T-019: the spike hitbox is a sphere around the raised hitting hand (TouchMath.spikeHand, Ball part); lit while the
+--     character is airborne (spikes are mid-air only), "inside" is the same swept ball-centre test ActionController uses.
 --   * Ball collision sphere: a SphereHandleAdornment of radius Ball.Diameter / 2 (AlwaysOnTop) at the drawn ball.
 -- Parts are created once per player and reused (no per-frame Instance creation); destroyed when the player leaves.
 
@@ -45,18 +47,19 @@ local PULSE_MIN_TRANSPARENCY = 0.45
 local PULSE_MAX_TRANSPARENCY = 0.85
 local PULSE_HZ = 6
 
-type HitboxKind = "Receive" | "Set"
+type HitboxKind = "Receive" | "Set" | "Spike"
 
 type KindDef = {
 	kind: HitboxKind,
 	color: Color3,
 }
 
--- Drawing order and colours. Spike (red 255,60,60), Block (purple 170,80,255), Dive (orange 255,150,40) get
--- added here when their hitboxes exist in code.
+-- Drawing order and colours. Block (purple 170,80,255), Dive (orange 255,150,40) get added here when their
+-- hitboxes exist in code.
 local KINDS: { KindDef } = {
 	{ kind = "Receive", color = Color3.fromRGB(60, 140, 255) },
 	{ kind = "Set", color = Color3.fromRGB(255, 220, 40) },
+	{ kind = "Spike", color = Color3.fromRGB(255, 60, 60) },
 }
 
 type Visual = {
@@ -73,10 +76,10 @@ local ballSphere: SphereHandleAdornment
 local visuals: { [Player]: { [HitboxKind]: Visual } } = {}
 local localZoneActive = false
 
-local function makePart(name: string): Part
+local function makePart(name: string, shape: Enum.PartType): Part
 	local part = Instance.new("Part")
 	part.Name = name
-	part.Shape = Enum.PartType.Block
+	part.Shape = shape
 	part.Anchored = true
 	part.CanCollide = false
 	part.CanTouch = false
@@ -94,7 +97,8 @@ local function visualsFor(owner: Player): { [HitboxKind]: Visual }
 	end
 	local created: { [HitboxKind]: Visual } = {}
 	for _, def in KINDS do
-		created[def.kind] = { part = makePart(`{owner.Name}_{def.kind}Hitbox`) }
+		local shape = if def.kind == "Spike" then Enum.PartType.Ball else Enum.PartType.Block
+		created[def.kind] = { part = makePart(`{owner.Name}_{def.kind}Hitbox`, shape) }
 	end
 	visuals[owner] = created
 	return created
@@ -132,6 +136,9 @@ end
 local function geometry(kind: HitboxKind, root: BasePart, hitboxMult: number): (CFrame, Vector3)
 	if kind == "Receive" then
 		return TouchMath.receiveBox(root.CFrame, hitboxMult)
+	elseif kind == "Spike" then
+		local centre, radius = TouchMath.spikeHand(root.CFrame, hitboxMult)
+		return CFrame.new(centre), Vector3.one * (2 * radius)
 	end
 	return TouchMath.setBox(root.CFrame, hitboxMult)
 end
@@ -141,16 +148,21 @@ local function inside(kind: HitboxKind, ballPos: Vector3, root: BasePart, hitbox
 	local from = BallRenderer:GetPreviousBallPosition() or ballPos
 	if kind == "Receive" then
 		return TouchMath.receiveSweepHit(from, ballPos, root.CFrame, hitboxMult, 0)
+	elseif kind == "Spike" then
+		return TouchMath.spikeSweepHit(from, ballPos, root.CFrame, hitboxMult, 0)
 	end
 	return TouchMath.setSweepHit(from, ballPos, root.CFrame, hitboxMult, 0)
 end
 
--- Is `kind` currently possible for this character? Only known for the local player's receive (bump stance).
+-- Is `kind` currently possible for this character? Receive only for the local player in bump stance; spike while
+-- airborne (FloorMaterial replicates for every character).
 local function possible(kind: HitboxKind, owner: Player, humanoid: Humanoid): boolean
 	if kind == "Receive" then
 		return owner == player
 			and InputController:IsDown("BumpStance")
 			and humanoid.FloorMaterial ~= Enum.Material.Air
+	elseif kind == "Spike" then
+		return humanoid.FloorMaterial == Enum.Material.Air
 	end
 	return true
 end

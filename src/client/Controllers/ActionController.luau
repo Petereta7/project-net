@@ -20,6 +20,14 @@
 -- predicts TouchMath.buildSet (no random error) and shows a placeholder pose (both hands above the head) for
 -- Config.Set.PoseDuration. T-021: outside the hitbox the press is armed for Config.Set.BufferTime and fires the moment
 -- the ball enters it (log "[NET] Set buffered ..."); nothing is sent if it never does.
+-- T-019 Spike (GDD 3.6): in the air (not in bump stance), pressing PrimaryHit (LMB) starts a charge 0 -> 1 over
+-- Config.Spike.ChargeTime with a placeholder cocked pose (hitting arm raised); LMB on the ground does nothing. Pressing
+-- BumpStance (RMB) during the charge turns it into a Feint. Landing cancels the charge. On release the swing pose shows
+-- for Config.Spike.PoseDuration; if the drawn ball is in the spike sphere (TouchMath.spikeSweepFraction, swept, no
+-- tolerance) it fires { kind = "Spike" | "Feint", aim = camera LookVector, charge, clientTime = entry time, root =
+-- HumanoidRootPart CFrame } and
+-- predicts TouchMath.buildSpike / buildFeint. Otherwise the release is armed for Config.Spike.BufferTime (log
+-- "[NET] Spike buffered ..."); running out or landing first is a whiff (log "[NET] Spike whiff ..."), nothing is sent.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -38,6 +46,11 @@ local POSE_SHOULDER_ANGLE = math.rad(90)
 -- T-018 set pose: arms raised above the head.
 local SET_POSE_SHOULDER_ANGLE = math.rad(170)
 local SHOULDER_JOINTS = { "RightShoulder", "LeftShoulder" }
+-- T-019 spike poses (hitting arm only): cocked above and behind the head while charging, swung forward on release.
+local SPIKE_COCK_SHOULDER_ANGLE = math.rad(160)
+local SPIKE_SWING_SHOULDER_ANGLE = math.rad(45)
+local SPIKE_COCK_POSE_MAX = 3 -- s, the cocked pose ends by itself after this (a charge never lasts that long in the air)
+local HITTING_ARM = { "RightShoulder" }
 
 local ActionController = {}
 
@@ -51,8 +64,14 @@ local receiveChargeStart = 0
 -- T-021 input buffer: a release / press waiting for the ball to enter the hitbox (os.clock times).
 type ArmedReceive = { expires: number, releasedAt: number, charge: number }
 type ArmedSet = { expires: number, pressedAt: number, back: boolean }
+type ArmedSpike = { expires: number, releasedAt: number, charge: number, feint: boolean }
 local armedReceive: ArmedReceive? = nil
 local armedSet: ArmedSet? = nil
+local armedSpike: ArmedSpike? = nil
+-- T-019 spike charge (os.clock start) and whether RMB turned it into a feint.
+local spikeCharging = false
+local spikeChargeStart = 0
+local spikeFeint = false
 local lastStepClock = os.clock()
 local poseToken = 0
 -- Posed frames -> original CFrame while the pose is shown: a Motor6D's C0, or for avatars whose joints are
@@ -70,6 +89,11 @@ local function getHumanoid(): (Humanoid?, BasePart?)
 		return nil, nil
 	end
 	return humanoid, root
+end
+
+local function airborne(): boolean
+	local humanoid = getHumanoid()
+	return humanoid ~= nil and humanoid.FloorMaterial == Enum.Material.Air
 end
 
 local function inStance(): boolean
@@ -92,13 +116,13 @@ local function endPose()
 	table.clear(posedJoints)
 end
 
-local function showPose(angle: number, duration: number)
+local function showPose(angle: number, duration: number, joints: { string }?)
 	endPose()
 	local character = player.Character
 	if not character then
 		return
 	end
-	for _, name in SHOULDER_JOINTS do
+	for _, name in joints or SHOULDER_JOINTS do
 		local joint = character:FindFirstChild(name, true)
 		local rotation = CFrame.Angles(angle, 0, 0)
 		if joint and joint:IsA("Motor6D") then
@@ -146,6 +170,16 @@ local function setBoxFraction(root: BasePart): number?
 	end
 	local from = BallRenderer:GetPreviousBallPosition() or ballPos
 	return TouchMath.setSweepFraction(from, ballPos, root.CFrame, hitboxMult(), 0)
+end
+
+-- T-019: where along the drawn ball's move from the previous frame to this one it first entered the spike sphere.
+local function spikeFraction(root: BasePart): number?
+	local ballPos = BallRenderer:GetBallPosition()
+	if not ballPos then
+		return nil
+	end
+	local from = BallRenderer:GetPreviousBallPosition() or ballPos
+	return TouchMath.spikeSweepFraction(from, ballPos, root.CFrame, hitboxMult(), 0)
 end
 
 -- R-006: the server time the drawn ball entered the hitbox (interpolated between the previous and current frame by the
@@ -205,6 +239,76 @@ local function fireSet(root: BasePart, back: boolean, clientTime: number)
 	showPose(SET_POSE_SHOULDER_ANGLE, Config.Set.PoseDuration)
 end
 
+-- T-019: send the spike / feint request (the ball is known to be in the sphere) and predict it. The swing pose was
+-- already shown at release.
+local function fireSpike(root: BasePart, charge: number, feint: boolean, clientTime: number)
+	local camera = Workspace.CurrentCamera
+	if not camera then
+		return
+	end
+	local payload: Types.TouchRequestPayload = {
+		kind = if feint then "Feint" else "Spike",
+		aim = camera.CFrame.LookVector,
+		charge = charge,
+		clientTime = clientTime,
+		root = root.CFrame,
+	}
+	requestRemote:FireServer(payload)
+	local old = BallRenderer:GetTrajectory()
+	if old and payload.clientTime > old.t0 then
+		local predicted = if feint
+			then TouchMath.buildFeint(old, payload.clientTime, root.CFrame.LookVector, payload.aim)
+			else TouchMath.buildSpike(
+				old,
+				payload.clientTime,
+				payload.aim,
+				charge,
+				TouchMath.predictTouchPower(stamina, Config.Stamina.SpikeCost, zoneActive)
+			)
+		BallRenderer:Predict(predicted, payload.clientTime, payload.kind)
+	end
+end
+
+-- T-019: LMB pressed in the air: start charging (a new charge drops an armed release).
+local function startSpike()
+	armedSpike = nil
+	spikeCharging = true
+	spikeChargeStart = os.clock()
+	spikeFeint = false
+	showPose(SPIKE_COCK_SHOULDER_ANGLE, SPIKE_COCK_POSE_MAX, HITTING_ARM)
+end
+
+-- T-019: drop a charge without swinging (landed).
+local function cancelSpike()
+	if spikeCharging then
+		spikeCharging = false
+		poseToken += 1
+		endPose()
+	end
+end
+
+-- T-019: LMB released while charging: swing, then fire now or arm the buffer.
+local function releaseSpike()
+	if not spikeCharging then
+		return
+	end
+	spikeCharging = false
+	local _, root = getHumanoid()
+	if not root then
+		return
+	end
+	local charge = TouchMath.spikeCharge(os.clock() - spikeChargeStart)
+	local feint = spikeFeint
+	showPose(SPIKE_SWING_SHOULDER_ANGLE, Config.Spike.PoseDuration, HITTING_ARM)
+	local fraction = spikeFraction(root)
+	if fraction then
+		fireSpike(root, charge, feint, entryServerTime(fraction))
+		return
+	end
+	local t = os.clock()
+	armedSpike = { expires = t + Config.Spike.BufferTime, releasedAt = t, charge = charge, feint = feint }
+end
+
 local function releaseReceive()
 	if not receiveCharging then
 		return
@@ -241,6 +345,44 @@ local function trySet(back: boolean)
 	armedSet = { expires = t + Config.Set.BufferTime, pressedAt = t, back = back }
 end
 
+-- T-019: landing cancels a charge. An armed spike fires when the ball enters the sphere (entry time interpolated
+-- inside the frame like the receive); running out of buffer or landing first is a whiff.
+local function stepSpike(t: number, frameStart: number)
+	if spikeCharging and not airborne() then
+		cancelSpike()
+		print("[NET] Spike charge cancelled: landed")
+	end
+	local a = armedSpike
+	if not a then
+		return
+	end
+	local _, root = getHumanoid()
+	if not root or not airborne() then
+		armedSpike = nil
+		print(string.format("[NET] Spike whiff: landed %.3f s after release", t - a.releasedAt))
+		return
+	end
+	local fraction = spikeFraction(root)
+	local from = math.max(frameStart, a.releasedAt)
+	local enteredAt = if fraction then from + (t - from) * fraction else nil
+	if enteredAt and enteredAt <= a.expires then
+		armedSpike = nil
+		print(
+			string.format(
+				"[NET] %s buffered: ball entered %.3f s after release",
+				if a.feint then "Feint" else "Spike",
+				enteredAt - a.releasedAt
+			)
+		)
+		fireSpike(root, a.charge, a.feint, entryServerTime(fraction :: number))
+	elseif t > a.expires then
+		armedSpike = nil
+		print(
+			string.format("[NET] Spike whiff: ball not in the hitbox %.3f s after release", t - a.releasedAt)
+		)
+	end
+end
+
 -- T-021: every frame, fire an armed receive / set the moment the ball enters its hitbox, or let it expire.
 -- The receive entry time is interpolated inside the frame (previous step -> now, by the swept-hit fraction), so a ball
 -- that entered before the arm expired still counts when the frame that shows it comes later (low frame rates).
@@ -271,6 +413,7 @@ local function stepBuffers()
 			print(string.format("[NET] Receive buffer expired after %.3f s (whiff)", t - r.releasedAt))
 		end
 	end
+	stepSpike(t, frameStart)
 	local s = armedSet
 	if s then
 		local _, root = getHumanoid()
@@ -316,7 +459,11 @@ function ActionController:Start()
 					armedReceive = nil -- a new charge replaces an armed release
 					receiveCharging = true
 					receiveChargeStart = os.clock()
+				elseif airborne() then
+					startSpike()
 				end
+			elseif spikeCharging then
+				releaseSpike()
 			elseif inStance() then
 				releaseReceive()
 			else
@@ -324,6 +471,11 @@ function ActionController:Start()
 			end
 		elseif (action == "SetForward" or action == "SetBackward") and isDown then
 			trySet(action == "SetBackward")
+		elseif action == "BumpStance" and isDown and spikeCharging then
+			if not spikeFeint then
+				spikeFeint = true
+				print("[NET] Spike charge -> Feint")
+			end
 		elseif action == "BumpStance" and not isDown then
 			receiveCharging = false -- stance dropped mid-charge
 		end
@@ -335,6 +487,8 @@ function ActionController:Start()
 		receiveCharging = false
 		armedReceive = nil
 		armedSet = nil
+		armedSpike = nil
+		spikeCharging = false
 		table.clear(posedJoints)
 	end)
 end

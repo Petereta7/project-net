@@ -544,4 +544,125 @@ return function(test)
 		local low = TouchMath.setSweepHit(Vector3.new(-5, 2.5, 0), Vector3.new(5, 2.5, 0), fx, 1, 0)
 		expect.equal(low, false, "below the waist: miss")
 	end)
+	-- T-019 -----------------------------------------------------------------------------------------------------
+	local SPIKE_CONTACT = Vector3.new(-3, 14.7, 0)
+
+	local function spikeOld(): Trajectory.Trajectory
+		-- A live ball that is at SPIKE_CONTACT at T0 + 0.5.
+		local g, k = BallSim.feelFor("Set")
+		local start = SPIKE_CONTACT + Vector3.new(-4, -3, 0)
+		local v0 = BallSim.solveLaunch(start, SPIKE_CONTACT, 0.5, g, k)
+		return Trajectory.new(start, v0, T0, nil, g, k)
+	end
+
+	test("T-019: spike charge 1, aim (1,-0.3,0), power 1 -> |v0| 140 along aim", function()
+		local aim = Vector3.new(1, -0.3, 0).Unit
+		local old = spikeOld()
+		local t = T0 + 0.5
+		local traj = TouchMath.buildSpike(old, t, aim, 1, 1)
+		expect.vecNear(traj.p0, SPIKE_CONTACT, 1e-5, "contact")
+		expect.near(traj.t0, t, 1e-12, "t0 = t")
+		expect.near(traj.v0.Magnitude, 140, 1e-4, "speed")
+		expect.vecNear(traj.v0.Unit, aim, 1e-6, "along aim")
+		local g, k = BallSim.feelFor("Spike")
+		expect.near(traj.gravity, g, 1e-12, "spike gravity")
+		expect.near(traj.drag, k, 1e-12, "spike drag")
+	end)
+
+	test("T-019: spike speed lerps 60..140, scales with power, charge from hold time", function()
+		expect.near(TouchMath.spikeSpeed(0), 60, 1e-12, "charge 0")
+		expect.near(TouchMath.spikeSpeed(0.5), 100, 1e-12, "charge 0.5")
+		expect.near(TouchMath.spikeSpeed(2), 140, 1e-12, "charge clamped")
+		expect.near(TouchMath.spikeVelocity(Vector3.xAxis * 5, 1, 0.7).Magnitude, 98, 1e-9, "power 0.7")
+		expect.near(TouchMath.spikeCharge(0.2), 0.5, 1e-12, "0.2 s of 0.4")
+		expect.near(TouchMath.spikeCharge(1), 1, 1e-12, "capped")
+	end)
+
+	test("T-019: spike hitbox sphere around the raised hand, swept", function()
+		local root = CFrame.new(Vector3.new(0, 10, 0), Vector3.new(1, 10, 0))
+		local centre, radius = TouchMath.spikeHand(root, 1)
+		expect.vecNear(centre, Vector3.new(1, 13, 0), 1e-9, "hand = root + up 3 + facing 1")
+		expect.near(radius, 5, 1e-12, "radius")
+		local function inSpike(p: Vector3, mult: number?, tol: number?): boolean
+			return TouchMath.spikeSweepHit(p, p, root, mult or 1, tol or 0)
+		end
+		expect.truthy(inSpike(Vector3.new(1, 17.9, 0)), "4.9 above the hand: in")
+		expect.equal(inSpike(Vector3.new(1, 18.1, 0)), false, "5.1 above: out")
+		expect.truthy(inSpike(Vector3.new(1, 18.6, 0), 1.15), "Zone x1.15: r 5.75")
+		expect.truthy(inSpike(Vector3.new(1, 18.6, 0), 1, Config.Net.HitTolerance), "server tolerance")
+		-- A fast ball crossing between two frames is caught at its entry point.
+		local frac = TouchMath.spikeSweepFraction(Vector3.new(-9, 13, 0), Vector3.new(11, 13, 0), root, 1, 0)
+		expect.near(frac :: number, 0.25, 1e-9, "enters at x = -4")
+		expect.equal(
+			TouchMath.spikeSweepFraction(Vector3.new(-9, 19, 0), Vector3.new(11, 19, 0), root, 1, 0),
+			nil,
+			"passes above: miss"
+		)
+		expect.equal(
+			TouchMath.spikeSweepFraction(Vector3.new(-20, 13, 0), Vector3.new(-10, 13, 0), root, 1, 0),
+			nil,
+			"stops short: miss"
+		)
+	end)
+
+	test("T-019: feint from (-3, 14.7, 0), aim yaw +X: clears 10.5 at the net, lands x in (0, 6]", function()
+		local old = spikeOld()
+		local t = T0 + 0.5
+		local aim = Vector3.new(1, -0.2, 0).Unit
+		local traj = TouchMath.buildFeint(old, t, Vector3.xAxis, aim)
+		expect.vecNear(traj.p0, SPIKE_CONTACT, 1e-5, "contact")
+		local tc = Trajectory.planeCrossTime(traj, "X", 0)
+		expect.truthy(tc, "crosses the net plane")
+		local atNet = Trajectory.positionAt(traj, tc :: number)
+		expect.truthy(atNet.Y >= 10.5, `y at the net {atNet.Y} >= 10.5`)
+		local _, landPos = Trajectory.landing(traj, BallSim.floorContactY())
+		expect.truthy(landPos.X > 0 and landPos.X <= 6 + 1e-6, `lands at x {landPos.X}`)
+		expect.near(landPos.Z, 0, 1e-6, "straight along the yaw")
+		local g, k = BallSim.feelFor("Feint")
+		expect.near(traj.gravity, g, 1e-12, "feint gravity")
+		expect.near(traj.drag, k, 1e-12, "feint drag")
+		-- Average horizontal speed contact -> landing point never exceeds Feint.Speed (drag makes the launch a bit faster).
+		local landTime = Trajectory.landing(traj, BallSim.floorContactY())
+		local average = Vector3.new(landPos.X - traj.p0.X, 0, landPos.Z - traj.p0.Z).Magnitude
+			/ (landTime - t)
+		expect.truthy(
+			average <= Config.Feint.Speed + 1e-6,
+			`average horizontal speed {average} <= Feint.Speed`
+		)
+	end)
+
+	test("T-019: feint target follows the yaw, goes straight across when aimed away", function()
+		local diag = TouchMath.feintTarget(SPIKE_CONTACT, Vector3.new(1, 0, 1), Vector3.xAxis)
+		expect.vecNear(diag, Vector3.new(6, 0.75, 9), 1e-9, "45 deg: 9 studs along x and z")
+		local back = TouchMath.feintTarget(SPIKE_CONTACT, -Vector3.xAxis, Vector3.xAxis)
+		expect.vecNear(back, Vector3.new(6, 0.75, 0), 1e-9, "aimed away: straight across")
+		local fromB = TouchMath.feintTarget(Vector3.new(3, 14.7, 2), -Vector3.xAxis, -Vector3.xAxis)
+		expect.vecNear(fromB, Vector3.new(-6, 0.75, 2), 1e-9, "from side B")
+		local up = TouchMath.feintTarget(SPIKE_CONTACT, Vector3.yAxis, Vector3.xAxis)
+		expect.vecNear(up, Vector3.new(6, 0.75, 0), 1e-9, "camera straight up: facing")
+	end)
+
+	test("T-019: feint from low near the net still clears (longer flight)", function()
+		local contact = Vector3.new(-1, 8, 0)
+		local g, k = BallSim.feelFor("Feint")
+		local target = TouchMath.feintTarget(contact, Vector3.xAxis, Vector3.xAxis)
+		local flight = TouchMath.feintFlightTime(contact, target, g, k)
+		expect.truthy(flight > 7 / Config.Feint.Speed, `flight {flight} longer than the speed limit`)
+		local traj = Trajectory.new(contact, BallSim.solveLaunch(contact, target, flight, g, k), 0, nil, g, k)
+		local tc = Trajectory.planeCrossTime(traj, "X", 0) :: number
+		expect.truthy(Trajectory.positionAt(traj, tc).Y >= 10.5, "clears")
+	end)
+
+	test("T-019: reported root plausible within RootTrustDistance of a recent history position", function()
+		local recent = { Vector3.new(-6, 3.75, 0), Vector3.new(-6, 4.4, 0), Vector3.new(-6, 5.5, 0) }
+		local d = Config.Net.RootTrustDistance
+		expect.truthy(
+			TouchMath.rootPlausible(Vector3.new(-6, 7.9, 0), recent, d),
+			"peak of a jump the server lags"
+		)
+		expect.truthy(TouchMath.rootPlausible(Vector3.new(-6, 5.5 + d, 0), recent, d), "exactly at the bound")
+		expect.equal(TouchMath.rootPlausible(Vector3.new(-6, 5.6 + d, 0), recent, d), false, "past the bound")
+		expect.equal(TouchMath.rootPlausible(Vector3.new(20, 4, 0), recent, d), false, "teleport claim")
+		expect.equal(TouchMath.rootPlausible(Vector3.new(-6, 4, 0), {}, d), false, "no history")
+	end)
 end

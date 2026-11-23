@@ -112,7 +112,10 @@ local Config = {
 	Spike = {
 		ChargeTime = 0.4, -- GDD 3.6, seconds for charge 0 -> 1
 		HitboxRadius = 5, -- GDD 3.6, sphere around raised hand
-		BufferTime = 0.1, -- T-021 TUNE, s: spike input buffer (used by T-019)
+		HandUp = 3, -- T-019 TUNE, studs, hitbox centre = root part + up x this ...
+		HandForward = 1, -- T-019 TUNE, studs, ... + horizontal facing x this (the raised hitting hand)
+		BufferTime = 0.1, -- T-021 TUNE, s: LMB released before the ball is in the spike hitbox stays armed this long
+		PoseDuration = 0.25, -- T-019, seconds the placeholder swing pose is shown after release
 		MinSpeed = 60, -- GDD 3.6, studs/s at charge 0
 		MaxSpeed = 140, -- GDD 3.6, studs/s at charge 1
 		WipeBandHeight = 1, -- GDD 3.6, top band of blocker hitbox, studs
@@ -122,7 +125,10 @@ local Config = {
 		Speed = 22, -- GDD 3.6, studs/s
 		BlockerClearance = 1.5, -- GDD 3.6, studs apex clears highest opposing blocker's hands
 		NetClearance = 3, -- GDD 3.6, studs above net top when no blocker
-		MaxLandingDistanceFromNet = 6, -- GDD 3.6, studs
+		MaxLandingDistanceFromNet = 6, -- GDD 3.6, studs; T-019 lands exactly this far from the net along the camera yaw
+		MinAcrossNet = 0.25, -- T-019, horizontal aim must point at least this much (unit X) across the net, else straight across
+		MaxFlightTime = 3, -- T-019, s: longest flight searched for one that clears the net
+		FallbackFlightTime = 1, -- T-019, s: flight used if none up to MaxFlightTime clears
 	},
 
 	Block = {
@@ -225,6 +231,8 @@ local Config = {
 		HitTolerance = 1.0, -- ARCHITECTURE 3 / T-015, extra studs the server allows on touch range checks (latency)
 		HistorySeconds = 1, -- ARCHITECTURE 3 / T-015, seconds of character root CFrames the server keeps
 		HitSweepTime = 1 / 60, -- T-021/R-006, s: the server sweeps the ball path over [t - this, t + this] for touch hit tests
+		RootTrustDistance = 8, -- T-019 TUNE, studs: a spiker's reported root may be this far from every server history sample
+		AirborneHeightMargin = 0.5, -- T-019 TUNE, studs: a reported root this far above standing height counts as airborne
 		LandingGrace = 0.15, -- R-003 TUNE, seconds the server waits after a planned landing before the rally ends (<= MaxRewind)
 	},
 

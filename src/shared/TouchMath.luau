@@ -14,7 +14,13 @@
 -- Receive hitbox (T-021, R-006): an oriented box, a thin slab at the body centre, front edge low (TouchMath.receiveBox). The
 -- hit test sweeps the ball path between two instants (segment vs box, slab method) with the ball radius added to the
 -- half-extents, so a fast ball can't skip through between frames (TouchMath.receiveSweepHit).
--- T-022: receiveBox / setBox return each hitbox's geometry; the hit tests and the client's HitboxVisualizer both
+-- Spike (T-019, GDD 3.6): mid-air, LMB charge 0..1 over Spike.ChargeTime; the ball leaves along the full 3D camera aim at
+-- lerp(Spike.MinSpeed, Spike.MaxSpeed, charge) x power. Hitbox: a sphere of Spike.HitboxRadius around the raised hitting
+-- hand (TouchMath.spikeHand), ball-centre test, swept like the others.
+-- Feint (T-019): RMB during the charge. Lands Feint.MaxLandingDistanceFromNet past the net along the camera yaw, with the
+-- smallest flight time (average horizontal speed at most Feint.Speed) whose path clears NetTopY + Feint.NetClearance at
+-- the net plane (TouchMath.feintFlightTime).
+-- T-022: receiveBox / setBox / spikeHand return each hitbox's geometry; the hit tests and the client's HitboxVisualizer both
 -- use them, so the drawing can't disagree with the real check.
 
 local BallSim = require("./BallSim")
@@ -186,6 +192,170 @@ function TouchMath.setSweepHit(
 	tolerance: number
 ): boolean
 	return TouchMath.setSweepFraction(from, to, root, hitboxMult, tolerance) ~= nil
+end
+
+-- T-019: spike charge (0..1) after holding LMB for `heldSeconds`.
+function TouchMath.spikeCharge(heldSeconds: number): number
+	return math.clamp(heldSeconds / Config.Spike.ChargeTime, 0, 1)
+end
+
+-- T-019: spike launch speed at `charge` (0..1), before power: lerp(Spike.MinSpeed, Spike.MaxSpeed, charge).
+function TouchMath.spikeSpeed(charge: number): number
+	local s = Config.Spike
+	return s.MinSpeed + (s.MaxSpeed - s.MinSpeed) * math.clamp(charge, 0, 1)
+end
+
+-- T-019: spike launch velocity: the full 3D `aim` (normalised; zero -> +X) x spikeSpeed(charge) x `power`.
+function TouchMath.spikeVelocity(aim: Vector3, charge: number, power: number): Vector3
+	local dir = if aim.Magnitude > 1e-6 then aim.Unit else Vector3.xAxis
+	return dir * TouchMath.spikeSpeed(charge) * power
+end
+
+-- T-019: the spike trajectory for a touch at time `t` on `old` (server and predicting client; no random error).
+-- Contact = positionAt(old, t), t0 = t (R-003), Spike ball feel. Aiming into the net is allowed (net physics handles it).
+function TouchMath.buildSpike(
+	old: Trajectory.Trajectory,
+	t: number,
+	aim: Vector3,
+	charge: number,
+	power: number
+): Trajectory.Trajectory
+	local contact = Trajectory.positionAt(old, t)
+	local g, k = BallSim.feelFor("Spike")
+	return Trajectory.new(contact, TouchMath.spikeVelocity(aim, charge, power), t, nil, g, k)
+end
+
+-- T-019: the spike hitbox, a sphere (centre, radius) around the raised hitting hand of a root at CFrame `root`:
+-- root + up x Spike.HandUp + horizontal facing x Spike.HandForward, radius Spike.HitboxRadius x `hitboxMult` (Zone).
+function TouchMath.spikeHand(root: CFrame, hitboxMult: number): (Vector3, number)
+	local s = Config.Spike
+	local facing = TouchMath.flatUnit(root.LookVector) or Vector3.xAxis
+	return root.Position + Vector3.yAxis * s.HandUp + facing * s.HandForward, s.HitboxRadius * hitboxMult
+end
+
+-- T-019: fraction (0..1) along the segment a -> b where it first touches the sphere (`centre`, `radius`), or nil.
+-- 0 if a is already inside; a == b is a point test.
+function TouchMath.segmentHitsSphere(a: Vector3, b: Vector3, centre: Vector3, radius: number): number?
+	local f = a - centre
+	local c = f:Dot(f) - radius * radius
+	if c <= 0 then
+		return 0
+	end
+	local d = b - a
+	local qa = d:Dot(d)
+	if qa < 1e-12 then
+		return nil
+	end
+	local qb = 2 * f:Dot(d)
+	local disc = qb * qb - 4 * qa * c
+	if disc < 0 then
+		return nil
+	end
+	local s = (-qb - math.sqrt(disc)) / (2 * qa)
+	if s >= 0 and s <= 1 then
+		return s
+	end
+	return nil
+end
+
+-- T-019: where along the ball centre's move from `from` to `to` it first enters the spike sphere of a root at `root`
+-- (radius + `tolerance`: server Config.Net.HitTolerance, client 0), or nil.
+function TouchMath.spikeSweepFraction(
+	from: Vector3,
+	to: Vector3,
+	root: CFrame,
+	hitboxMult: number,
+	tolerance: number
+): number?
+	local centre, radius = TouchMath.spikeHand(root, hitboxMult)
+	return TouchMath.segmentHitsSphere(from, to, centre, radius + tolerance)
+end
+
+-- T-019: does the ball centre's move from `from` to `to` touch the spike sphere? (spikeSweepFraction ~= nil)
+function TouchMath.spikeSweepHit(
+	from: Vector3,
+	to: Vector3,
+	root: CFrame,
+	hitboxMult: number,
+	tolerance: number
+): boolean
+	return TouchMath.spikeSweepFraction(from, to, root, hitboxMult, tolerance) ~= nil
+end
+
+-- T-019: where a feint from `contact` lands: on the other side of the net (the side `contact` is not over; at the net
+-- plane itself, the side the aim points to), Feint.MaxLandingDistanceFromNet from the net, along the horizontal camera
+-- `aim` (character facing `look` if the camera looks straight up / down). An aim that doesn't point at least
+-- Feint.MinAcrossNet across the net goes straight across instead. Y = BallSim.floorContactY().
+function TouchMath.feintTarget(contact: Vector3, aim: Vector3, look: Vector3): Vector3
+	local f = Config.Feint
+	local dir = TouchMath.flatUnit(aim) or TouchMath.flatUnit(look) or Vector3.xAxis
+	local across: number
+	if math.abs(contact.X) < 1e-6 then
+		across = if dir.X < 0 then -1 else 1
+	else
+		across = if contact.X < 0 then 1 else -1
+	end
+	if dir.X * across < f.MinAcrossNet then
+		dir = Vector3.new(across, 0, 0)
+	end
+	local landX = across * f.MaxLandingDistanceFromNet
+	local s = (landX - contact.X) / dir.X
+	return Vector3.new(landX, BallSim.floorContactY(), contact.Z + dir.Z * s)
+end
+
+-- T-019: does a ball launched from `contact` with `v0` (gravity g, drag k) clear NetTopY + Feint.NetClearance where
+-- it crosses the net plane? A path that never crosses it counts as clearing only if `contact` is already above that.
+local function feintClears(contact: Vector3, v0: Vector3, g: number, k: number): boolean
+	local clearY = Court.netTopY() + Config.Feint.NetClearance
+	local traj = Trajectory.new(contact, v0, 0, nil, g, k)
+	local tc = Trajectory.planeCrossTime(traj, "X", 0)
+	if not tc then
+		return contact.Y >= clearY
+	end
+	return Trajectory.positionAt(traj, tc).Y >= clearY
+end
+
+-- T-019: flight time of a feint from `contact` to `target`: the smallest T (searched in 0.01 s steps from
+-- max(horizontal distance / Feint.Speed, 0.05), so it is never faster across than Feint.Speed) up to Feint.MaxFlightTime
+-- whose solveLaunch path clears the net; Feint.FallbackFlightTime if none does.
+function TouchMath.feintFlightTime(contact: Vector3, target: Vector3, g: number, k: number): number
+	local f = Config.Feint
+	local horizontal = Vector3.new(target.X - contact.X, 0, target.Z - contact.Z).Magnitude
+	local flight = math.max(horizontal / f.Speed, 0.05)
+	while flight <= f.MaxFlightTime do
+		if feintClears(contact, BallSim.solveLaunch(contact, target, flight, g, k), g, k) then
+			return flight
+		end
+		flight += 0.01
+	end
+	return f.FallbackFlightTime
+end
+
+-- T-019: the feint trajectory for a touch at time `t` on `old` (server and predicting client; no random error, no
+-- power scaling: a feint is a placement, not a power shot). `look` = hitter facing, `aim` = camera LookVector.
+function TouchMath.buildFeint(
+	old: Trajectory.Trajectory,
+	t: number,
+	look: Vector3,
+	aim: Vector3
+): Trajectory.Trajectory
+	local contact = Trajectory.positionAt(old, t)
+	local g, k = BallSim.feelFor("Feint")
+	local target = TouchMath.feintTarget(contact, aim, look)
+	local flight = TouchMath.feintFlightTime(contact, target, g, k)
+	return Trajectory.new(contact, BallSim.solveLaunch(contact, target, flight, g, k), t, nil, g, k)
+end
+
+-- T-019: is a client-reported root position plausible? True if it is within `maxDistance` (Config.Net.RootTrustDistance)
+-- of at least one of the server's recent history positions. The character is client-owned physics, so this is a sanity
+-- bound against wild claims, not an exact check.
+function TouchMath.rootPlausible(claimed: Vector3, recent: { Vector3 }, maxDistance: number): boolean
+	for _, p in recent do
+		if (p - claimed).Magnitude <= maxDistance then
+			return true
+		end
+	end
+	return false
 end
 
 -- T-017: the client's guess of the server's touch power (A-009) from its last PlayerState: 1 if `stamina` covers

@@ -17,3 +17,23 @@
 - **Roblox datatypes in Lune:** `@lune/roblox` exposes real `Vector3` (and CFrame, Color3, ...). The runner puts them into the global
   environment (`getfenv()`; `_G` does not work, since modules don't fall back to it) before requiring specs. So no shim is needed,
   and `typeof(v) == "Vector3"` works the same as in Roblox.
+
+### Q-002 — The server's copy of a jumping character trails the client by ~0.23 s (T-019; affects jump sets too)
+- **Measured (Studio play, 60 Hz Heartbeat on both sides, same GetServerTimeNow clock):** one jump, client root peaks at server
+  time 786.489, the server's copy of the same root peaks at 786.722. Mid-rise the server's root is up to ~5 studs lower than the
+  client's at the same timestamp. The server's Humanoid state / FloorMaterial lag and disagree too (state Running with
+  FloorMaterial Air at y 7.3; Freefall with Plastic at y 5.3).
+- **Effect:** rewinding the *ball* to the client's `clientTime` is exact (shared trajectory), but the character history at that
+  time shows where the server *will later learn* the character was, ~0.23 s earlier in its jump. The first spike that the client
+  correctly saw inside the 5-stud sphere was rejected `out_of_range` (and before that `not_airborne`). A **jump set (F in the
+  air, A-016)** was rejected `out_of_range` the same way in this playtest. Ground receives are unaffected because the
+  character stands still vertically.
+- **What I did for T-019 (spike/feint only, isolated):** the request carries `root: CFrame?` (the hitter's own root at fire
+  time). The server accepts it if it is within `Net.RootTrustDistance` (`TUNE 8`) of any history position since
+  `t - MaxRewind` (`TouchMath.rootPlausible`, tested), then uses it for the sphere test and the feint fallback facing. Airborne =
+  history flag (state **or** FloorMaterial says air) or reported root `Net.AirborneHeightMargin` (`TUNE 0.5`) above standing
+  height (HipHeight + root half-height). The character is client-owned physics anyway, so this trusts nothing the client doesn't
+  already control; the bound only stops wild claims.
+- **Proposal:** (1) keep this for Spike/Feint; (2) use the same `root` path for **Set** (jump sets fail today) and later Block;
+  (3) optionally keep Receive on the rewound sample. Alternative if you'd rather not trust the client root: defer the server
+  decision until the history reaches `t + measured lag` (adds ~0.25 s before other clients see the touch).
