@@ -17,6 +17,12 @@
 --   * blocking   -> (T-023) remembered for TouchService (IsBlocking); a Block needs it. Mirrored to the Player attribute
 --                   "NetBlocking" (on change) so other clients can light that player's block box and predict feints
 --                   over it.
+--   * diveAt     -> (T-024) set once when a dive starts (client's estimate of the server time). Clamped to
+--                   [now - Net.MaxRewind, now]; ignored while the previous dive is still running (DiveMath.busy); else
+--                   Stamina.DiveCost (x Zone cost) is Spent: if short the dive is refused (log "[NET] Dive refused ...",
+--                   the PlayerState payload is re-sent so the client sees the real stamina), else the dive window opens
+--                   for TouchService (GetDive / MarkDiveTouched) and the Player attribute "NetDiveAt" is set (other
+--                   clients light that player's dive box).
 --   * jumpCharge -> remembered for JUMP_CHARGE_TTL s. When the character's Humanoid enters Jumping (or Freefall
 --                   straight from a grounded state while a charge is pending), the server charges
 --                   Stamina.spendForJump(charge, Zone cost) once per airtime (the jump itself happens client-side,
@@ -35,6 +41,7 @@ local ServerStorage = game:GetService("ServerStorage")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local DiveMath = require(ReplicatedStorage.Shared.DiveMath)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Stamina = require(ReplicatedStorage.Shared.Stamina)
 local Types = require(ReplicatedStorage.Shared.Types)
@@ -59,6 +66,8 @@ type PlayerState = {
 	recharging: boolean,
 	bumpStance: boolean, -- T-015, reported by the client
 	blocking: boolean, -- T-023, reported by the client
+	diveAt: number?, -- T-024, server time the last accepted dive started
+	diveTouched: boolean, -- T-024, that dive already received the ball
 	sprinting: boolean, -- requested by the client and allowed (forced false at 0 stamina)
 	drainPerSecond: number, -- extra base continuous cost via SetDraining (Zone applied per tick), 0 when none
 	pendingJumpCharge: number?, -- last jumpCharge reported by the client...
@@ -133,6 +142,8 @@ local function add(player: Player)
 		recharging = false,
 		bumpStance = false,
 		blocking = false,
+		diveAt = nil,
+		diveTouched = false,
 		sprinting = false,
 		drainPerSecond = 0,
 		pendingJumpCharge = nil,
@@ -168,6 +179,25 @@ local function remove(player: Player)
 	end
 end
 
+-- T-024: a dive started at (client-claimed) server time `claimed`.
+local function startDive(player: Player, state: PlayerState, claimed: number)
+	local t = now()
+	local at = math.clamp(claimed, t - Config.Net.MaxRewind, t)
+	if DiveMath.busy(at, state.diveAt) then
+		print(string.format("[NET] Dive ignored (previous dive still running) %s", player.Name))
+		return
+	end
+	if not Stamina.spend(state.stamina, Config.Stamina.DiveCost * costMultiplier(state, t), t) then
+		print(string.format("[NET] Dive refused (stamina %.1f) %s", state.stamina.value, player.Name))
+		state.lastSent = nil -- re-send PlayerState so the client sees the real stamina
+		return
+	end
+	state.diveAt = at
+	state.diveTouched = false
+	player:SetAttribute("NetDiveAt", at)
+	print(string.format("[NET] Dive start by %s stamina %.1f", player.Name, state.stamina.value))
+end
+
 -- Net.ActionState handler. Every field is untrusted (ARCHITECTURE 5): wrong types drop the whole message.
 local function onActionState(player: Player, payload: unknown)
 	local state = states[player]
@@ -175,8 +205,8 @@ local function onActionState(player: Player, payload: unknown)
 		return
 	end
 	local p = payload :: { [any]: unknown }
-	local sprinting, recharging, bumpStance, blocking, jumpCharge =
-		p.sprinting, p.recharging, p.bumpStance, p.blocking, p.jumpCharge
+	local sprinting, recharging, bumpStance, blocking, jumpCharge, diveAt =
+		p.sprinting, p.recharging, p.bumpStance, p.blocking, p.jumpCharge, p.diveAt
 	if
 		type(sprinting) ~= "boolean"
 		or type(recharging) ~= "boolean"
@@ -187,6 +217,9 @@ local function onActionState(player: Player, payload: unknown)
 	end
 	if jumpCharge ~= nil and (type(jumpCharge) ~= "number" or jumpCharge ~= jumpCharge) then
 		return -- not a number, or NaN
+	end
+	if diveAt ~= nil and (type(diveAt) ~= "number" or diveAt ~= diveAt or math.abs(diveAt) == math.huge) then
+		return -- T-024: not a finite number
 	end
 	state.recharging = recharging
 	state.bumpStance = bumpStance
@@ -212,6 +245,9 @@ local function onActionState(player: Player, payload: unknown)
 			state.pendingJumpCharge = charge
 			state.pendingJumpTime = t
 		end
+	end
+	if type(diveAt) == "number" then
+		startDive(player, state, diveAt)
 	end
 end
 
@@ -320,6 +356,23 @@ end
 function PlayerStateService:IsBlocking(player: Player): boolean
 	local state = states[player]
 	return state ~= nil and state.blocking
+end
+
+-- T-024: server time of the last accepted dive start (nil if none) and whether that dive already received the ball.
+function PlayerStateService:GetDive(player: Player): (number?, boolean)
+	local state = states[player]
+	if not state then
+		return nil, false
+	end
+	return state.diveAt, state.diveTouched
+end
+
+-- T-024: the current dive received the ball (one dive receive per dive).
+function PlayerStateService:MarkDiveTouched(player: Player)
+	local state = states[player]
+	if state then
+		state.diveTouched = true
+	end
 end
 
 -- True if this Humanoid state counts as standing on the ground.

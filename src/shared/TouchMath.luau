@@ -25,7 +25,9 @@
 -- horizontal facing pitched Block.DownAngle down (mirrored incoming horizontal if the blocker faces its own court) at
 -- |v_in| x ReflectSpeedMultiplier x power; an incoming Spike caught in the top Spike.WipeBandHeight of the box is a
 -- wipe instead (deflects on, TouchMath.wipeVelocity). Feints clear active opposing blockers (TouchMath.feintClearY).
--- T-022: receiveBox / setBox / spikeHand / blockBox return each hitbox's geometry; the hit tests and the client's HitboxVisualizer both
+-- Dive (T-024, GDD 3.8): a floor-hugging box along the dive direction (TouchMath.diveBox, ball radius added); the ball
+-- pops high (apex Dive.PopApexY) toward the diver's own mid-court (TouchMath.buildDive). Timing is in DiveMath.
+-- T-022: receiveBox / setBox / spikeHand / blockBox / diveBox return each hitbox's geometry; the hit tests and the client's HitboxVisualizer both
 -- use them, so the drawing can't disagree with the real check.
 
 local BallSim = require("./BallSim")
@@ -317,6 +319,73 @@ function TouchMath.buildBlock(
 	local wipe = incomingKind == "Spike" and TouchMath.blockInWipeBand(contact, root, hitboxMult)
 	local v0 = if wipe then TouchMath.wipeVelocity(vIn) else TouchMath.blockVelocity(vIn, root, power)
 	return Trajectory.new(contact, v0, t, nil, g, k), wipe
+end
+
+-- T-024: the dive hitbox as an oriented box (box CFrame, full size) for a root part CFrame `root`: yaw only, hugging
+-- the floor along the facing (the dive direction). Centre = root + horizontal facing x Dive.BoxForward - up x
+-- Dive.BoxDown; local size = (Width, Height, Length) x `hitboxMult` (Zone). Shared by the hit tests and the visualizer.
+function TouchMath.diveBox(root: CFrame, hitboxMult: number): (CFrame, Vector3)
+	local d = Config.Dive
+	local facing = TouchMath.flatUnit(root.LookVector) or Vector3.xAxis
+	local centre = root.Position + facing * d.BoxForward - Vector3.yAxis * d.BoxDown
+	local size = Vector3.new(d.BoxSize.Width, d.BoxSize.Height, d.BoxSize.Length) * hitboxMult
+	return CFrame.new(centre, centre + facing), size
+end
+
+-- T-024: where along the ball's move from `from` to `to` (fraction 0..1) it first touches the dive box of a root at
+-- CFrame `root`, or nil. Ball radius + `tolerance` (server Config.Net.HitTolerance, client 0) added to each half-extent.
+function TouchMath.diveSweepFraction(
+	from: Vector3,
+	to: Vector3,
+	root: CFrame,
+	hitboxMult: number,
+	tolerance: number
+): number?
+	local box, size = TouchMath.diveBox(root, hitboxMult)
+	return TouchMath.segmentHitsBox(from, to, box, size, Config.Ball.Diameter / 2 + tolerance)
+end
+
+-- T-024: does the ball's move from `from` to `to` touch the dive box? (diveSweepFraction ~= nil)
+function TouchMath.diveSweepHit(
+	from: Vector3,
+	to: Vector3,
+	root: CFrame,
+	hitboxMult: number,
+	tolerance: number
+): boolean
+	return TouchMath.diveSweepFraction(from, to, root, hitboxMult, tolerance) ~= nil
+end
+
+-- T-024: where a dive pop lands: the diver's own side mid-court, (side x Dive.PopTargetX, floor contact Y, contact.Z / 2).
+-- `side` = the X sign of the diver's court (-1 = side A, +1 = side B; TouchMath.blockerSide of the diver's root).
+function TouchMath.divePopTarget(contact: Vector3, side: number): Vector3
+	return Vector3.new(side * Config.Dive.PopTargetX, BallSim.floorContactY(), contact.Z * 0.5)
+end
+
+-- T-024 (GDD 3.8 note): launch velocity of a dive pop from `contact` with gravity g / drag k: vertical speed puts the
+-- apex at absolute Y = Dive.PopApexY, the flight time is when that vertical motion comes back down to the floor
+-- contact height, and solveLaunch aims at TouchMath.divePopTarget in that time. Returns (velocity, flight time).
+-- Power plays no part (a dive is a save).
+function TouchMath.diveVelocity(contact: Vector3, side: number, g: number, k: number): (Vector3, number)
+	local floorY = BallSim.floorContactY()
+	local vy = BallSim.apexLaunchSpeed(Config.Dive.PopApexY - contact.Y, g, k)
+	local vertical = Trajectory.new(contact, Vector3.new(0, vy, 0), 0, nil, g, k)
+	local landAt = Trajectory.timeAtHeight(vertical, floorY)
+	local flight: number = if landAt and landAt > 0 then landAt else BallSim.apexDuration(vy, g, k) + 1e-3
+	return BallSim.solveLaunch(contact, TouchMath.divePopTarget(contact, side), flight, g, k), flight
+end
+
+-- T-024: the dive pop trajectory for a touch at time `t` on `old` (server and predicting client; no random error).
+-- Contact = positionAt(old, t), t0 = t (R-003), Dive ball feel. Returns the trajectory and its flight time.
+function TouchMath.buildDive(
+	old: Trajectory.Trajectory,
+	t: number,
+	side: number
+): (Trajectory.Trajectory, number)
+	local contact = Trajectory.positionAt(old, t)
+	local g, k = BallSim.feelFor("Dive")
+	local v0, flight = TouchMath.diveVelocity(contact, side, g, k)
+	return Trajectory.new(contact, v0, t, nil, g, k), flight
 end
 
 -- T-019: spike charge (0..1) after holding LMB for `heldSeconds`.

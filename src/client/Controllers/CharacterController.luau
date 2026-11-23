@@ -15,12 +15,23 @@
 --     state is enabled for this one jump, and the Humanoid is put into Jumping. The charge is capped at what the
 --     reported stamina affords (T-012; 0 at 0 stamina).
 --   * Recharge (held, on the ground): WalkSpeed 0, no jump, any jump charge is cancelled.
+--   * Dive (T-024, GDD 3.8): Q on the ground (or up to Dive.LandBuffer before landing: it dives on touchdown), not
+--     recharging, not already diving, and the last reported stamina covers DiveMath.cost (else nothing happens, log
+--     "[NET] Dive blocked ..."). Direction = MoveDirection, else facing (DiveMath.direction); the character turns to it
+--     (AutoRotate off). A LinearVelocity (plane X/Z, world, no force limit) on the root drives the lunge at
+--     DiveMath.lungeSpeed for Dive.Duration (Dive.Distance in total, ease-out), then the horizontal velocity is zeroed
+--     and Dive.Recovery follows: WalkSpeed 0, no jump, no sprint. HipHeight x DIVE_HIP_HEIGHT_SCALE for the whole dive
+--     (placeholder "low to the floor"; the pose itself is ActionController's). Net.ActionState carries `diveAt` (server
+--     time of the start) once; ActionController:StartDive arms the dive box.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local Workspace = game:GetService("Workspace")
+
 local Config = require(ReplicatedStorage.Shared.Config)
+local DiveMath = require(ReplicatedStorage.Shared.DiveMath)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Stamina = require(ReplicatedStorage.Shared.Stamina)
 local Types = require(ReplicatedStorage.Shared.Types)
@@ -44,11 +55,26 @@ local sentBlocking = false
 local charging = false
 local chargeStart = 0
 
+-- T-024 dive (placeholder look, not a gameplay value): HipHeight is scaled by this while diving.
+local DIVE_HIP_HEIGHT_SCALE = 0.6
+local diveQueuedUntil = 0 -- os.clock: Q pressed in the air dives on touchdown until then
+local diveStartClock: number? = nil -- os.clock of the running dive's start
+local diveDir = Vector3.xAxis
+local diveSavedHipHeight = 0
+local diveLungeEnded = false
+local diveVelocity: LinearVelocity? = nil
+
 local function isGrounded(h: Humanoid): boolean
 	return h.FloorMaterial ~= Enum.Material.Air
 end
 
-local function send(sprinting: boolean, recharging: boolean, stance: boolean, jumpCharge: number?)
+local function send(
+	sprinting: boolean,
+	recharging: boolean,
+	stance: boolean,
+	jumpCharge: number?,
+	diveAt: number?
+)
 	sentSprinting = sprinting
 	sentRecharging = recharging
 	sentStance = stance
@@ -59,6 +85,7 @@ local function send(sprinting: boolean, recharging: boolean, stance: boolean, ju
 		bumpStance = stance,
 		blocking = sentBlocking,
 		jumpCharge = jumpCharge,
+		diveAt = diveAt,
 	}
 	actionRemote:FireServer(payload)
 end
@@ -89,12 +116,138 @@ local function releaseJump()
 	h:ChangeState(Enum.HumanoidStateType.Jumping)
 end
 
+-- T-024: the LinearVelocity that drives the lunge (created once per character, disabled when not lunging).
+local function lungeConstraint(root: BasePart): LinearVelocity
+	local existing = diveVelocity
+	if existing and existing.Parent then
+		return existing
+	end
+	local attachment = Instance.new("Attachment")
+	attachment.Name = "NetDiveAttachment"
+	attachment.Parent = root
+	local lv = Instance.new("LinearVelocity")
+	lv.Name = "NetDiveVelocity"
+	lv.Attachment0 = attachment
+	lv.RelativeTo = Enum.ActuatorRelativeTo.World
+	lv.VelocityConstraintMode = Enum.VelocityConstraintMode.Plane
+	lv.PrimaryTangentAxis = Vector3.xAxis
+	lv.SecondaryTangentAxis = Vector3.zAxis
+	lv.ForceLimitsEnabled = false
+	lv.Enabled = false
+	lv.Parent = root
+	diveVelocity = lv
+	return lv
+end
+
+local function diving(): boolean
+	return diveStartClock ~= nil
+end
+
+-- T-024: Q pressed (or the queued press landed). Starts the dive if it is allowed.
+local function tryDive(h: Humanoid)
+	local root = h.RootPart
+	if not root or diving() or InputController:IsDown("Recharge") then
+		return
+	end
+	if not DiveMath.canAfford(serverStamina, serverZoneActive) then
+		print(
+			string.format(
+				"[NET] Dive blocked: stamina %.1f < %.1f",
+				serverStamina,
+				DiveMath.cost(serverZoneActive)
+			)
+		)
+		return
+	end
+	diveQueuedUntil = 0
+	charging = false
+	diveDir = DiveMath.direction(h.MoveDirection, root.CFrame.LookVector)
+	diveStartClock = os.clock()
+	diveLungeEnded = false
+	diveSavedHipHeight = h.HipHeight
+	h.AutoRotate = false
+	h.WalkSpeed = 0
+	h.HipHeight = diveSavedHipHeight * DIVE_HIP_HEIGHT_SCALE
+	local pos = root.Position
+	root.CFrame = CFrame.lookAt(pos, pos + diveDir)
+	local lv = lungeConstraint(root)
+	lv.PlaneVelocity = Vector2.new(diveDir.X, diveDir.Z) * DiveMath.lungeSpeed(0)
+	lv.Enabled = true
+	local diveAt = Workspace:GetServerTimeNow()
+	send(false, false, false, nil, diveAt)
+	ActionController:StartDive(diveAt, diveDir)
+	print(
+		string.format("[NET] Dive start dir (%.2f, %.2f) stamina %.1f", diveDir.X, diveDir.Z, serverStamina)
+	)
+end
+
+-- T-024: lunge end -> stop the drive and the horizontal slide.
+local function endLunge(h: Humanoid)
+	diveLungeEnded = true
+	local lv = diveVelocity
+	if lv then
+		lv.Enabled = false
+	end
+	local root = h.RootPart
+	if root then
+		local v = root.AssemblyLinearVelocity
+		root.AssemblyLinearVelocity = Vector3.new(0, v.Y, 0)
+	end
+end
+
+-- T-024: recovery over -> back on the feet.
+local function endDive(h: Humanoid)
+	diveStartClock = nil
+	h.HipHeight = diveSavedHipHeight
+	h.AutoRotate = true
+end
+
+-- T-024: every Heartbeat while diving. Returns true while the dive (lunge or recovery) runs.
+local function stepDive(h: Humanoid): boolean
+	local start = diveStartClock
+	if not start then
+		return false
+	end
+	local elapsed = os.clock() - start
+	local d = Config.Dive
+	if elapsed >= d.Duration + d.Recovery then
+		endDive(h)
+		return false
+	end
+	if elapsed < d.Duration then
+		local lv = diveVelocity
+		if lv then
+			lv.PlaneVelocity = Vector2.new(diveDir.X, diveDir.Z) * DiveMath.lungeSpeed(elapsed)
+		end
+	elseif not diveLungeEnded then
+		endLunge(h)
+	end
+	h.WalkSpeed = 0
+	return true
+end
+
 local function update()
 	local h = humanoid
 	if not h or h.Health <= 0 then
 		return
 	end
+	if stepDive(h) then
+		charging = false
+		if
+			sentSprinting
+			or sentRecharging
+			or sentStance
+			or ActionController:IsBlockHeld() ~= sentBlocking
+		then
+			send(false, false, false, nil)
+		end
+		return
+	end
 	local grounded = isGrounded(h)
+	if grounded and os.clock() <= diveQueuedUntil then
+		tryDive(h)
+		return
+	end
 	local recharging = InputController:IsDown("Recharge") and grounded
 	local stance = InputController:IsDown("BumpStance") and grounded
 	local moving = h.MoveDirection.Magnitude > 0
@@ -132,6 +285,9 @@ end
 local function onCharacter(character: Model)
 	humanoid = nil
 	charging = false
+	diveStartClock = nil
+	diveQueuedUntil = 0
+	diveVelocity = nil
 	local h = character:WaitForChild("Humanoid", 10)
 	if not h or not h:IsA("Humanoid") then
 		return
@@ -166,7 +322,7 @@ function CharacterController:Start()
 		if action == "Jump" then
 			local h = humanoid
 			if isDown then
-				if h and isGrounded(h) and not InputController:IsDown("Recharge") then
+				if h and isGrounded(h) and not InputController:IsDown("Recharge") and not diving() then
 					charging = true
 					chargeStart = os.clock()
 				end
@@ -175,6 +331,15 @@ function CharacterController:Start()
 			end
 		elseif action == "Sprint" and not isDown then
 			sprintLocked = false
+		elseif action == "Dive" and isDown then
+			local h = humanoid
+			if h and h.Health > 0 then
+				if isGrounded(h) then
+					tryDive(h)
+				elseif not diving() then
+					diveQueuedUntil = os.clock() + Config.Dive.LandBuffer -- T-024: dive on touchdown
+				end
+			end
 		end
 	end)
 

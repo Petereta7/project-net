@@ -38,11 +38,11 @@ export type BallTrajectoryPayload = {
 }
 
 -- Client -> server. Every field is untrusted and must be type-checked and clamped (ARCHITECTURE 3.4).
--- T-015/T-018/T-019/T-023: kinds "Receive", "Set", "Spike", "Feint" and "Block" are handled so far; `aim` is the camera LookVector (its pitch picks the pass distance).
+-- T-015/T-018/T-019/T-023/T-024: kinds "Receive", "Set", "Spike", "Feint", "Block" and "Dive" are handled so far; `aim` is the camera LookVector (its pitch picks the pass distance).
 export type TouchRequestPayload = {
 	kind: TouchKind,
 	aim: Vector3,
-	charge: number, -- 0..1 (Receive / Spike charge; Set sends 1; Feint sends the charge it had, unused)
+	charge: number, -- 0..1 (Receive / Spike charge; Set, Block and Dive send 1; Feint sends the charge it had, unused)
 	clientTime: number, -- client's estimate of server time at the touch
 	setBack: boolean?, -- T-018: kind "Set" only; true = back set (R), false / nil = forward set (F)
 	-- T-019 / A-020: every touch kind: the hitter's HumanoidRootPart CFrame on its own screen when it fired. The server's
@@ -54,7 +54,7 @@ export type TouchRequestPayload = {
 -- Server -> requesting client when a touch is invalid, so it can cancel FX.
 -- Reasons (T-015): "unsupported_kind", "no_ball", "stale", "no_character", "not_grounded", "not_in_stance",
 -- "out_of_range"; T-019: "not_airborne", "root_mismatch"; T-023: "too_far_from_net", "not_blocking", "wrong_direction",
--- "already_blocked".
+-- "already_blocked"; T-024: "not_diving", "dive_used".
 export type TouchRejectedPayload = {
 	kind: TouchKind,
 	clientTime: number,
@@ -86,12 +86,16 @@ export type PlayerStatePayload = {
 -- `bumpStance` (T-015): bump stance held on the ground; TouchService requires it for a Receive.
 -- `blocking` (T-023): RMB held with block intent (pressed while no spike charge was running); TouchService requires it
 -- for a Block (and checks airborne + net distance itself).
+-- `diveAt` (T-024): set only on the message sent when a dive starts: the client's estimate of the server time it
+-- started. The server clamps it to [now - Net.MaxRewind, now], spends Stamina.DiveCost (refuses if short or still in
+-- the previous dive) and opens the dive window for TouchService.
 export type ActionStatePayload = {
 	sprinting: boolean,
 	recharging: boolean,
 	bumpStance: boolean,
 	blocking: boolean,
 	jumpCharge: number?,
+	diveAt: number?,
 }
 
 -- Client -> server (T-013): choose the practice ball machine mode. Untrusted: the server checks `mode` is one of

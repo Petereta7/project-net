@@ -10,7 +10,7 @@
 --   * charge is clamped to 0..1, aim normalised, t = TouchMath.rewindTime(clientTime, now)
 --     (clamp(clientTime, now - Config.Net.MaxRewind, now));
 --   * optional setBack must be a boolean if present (T-018);
---   * kinds "Receive", "Set", "Spike", "Feint" and "Block" are handled so far (others -> "unsupported_kind").
+--   * kinds "Receive", "Set", "Spike", "Feint", "Block" and "Dive" are handled so far (others -> "unsupported_kind").
 -- Receive checks, in order (failures -> Net.TouchRejected { kind, clientTime, reason } to that client):
 --   no_ball        no ball in play (none, or its landing is final / it faulted, or t is at/after its landing).
 --                  R-003: BallService keeps the ball live for Config.Net.LandingGrace after the planned landing, so
@@ -66,7 +66,19 @@
 -- exist), TouchMath.buildBlock with the live trajectory's kind (an incoming Spike in the top Spike.WipeBandHeight is a
 -- wipe), log "[NET] Block by <name> ..." or "[NET] Wipe off <name> ...", BallService:SetTrajectory(traj, "Block", userId).
 --
--- A-020: every kind above (Receive, Set, Spike / Feint, Block) judges against the request's `root` when present (resolveRoot:
+-- Dive (T-024, GDD 3.8), sent automatically by the client when the ball enters its active dive box: the same no_ball /
+-- stale / no_character checks, then
+--   not_diving    t is outside the hit window of the player's last accepted dive (DiveMath.inHitWindow: [diveAt,
+--                 diveAt + Dive.Duration + Dive.HitWindowAfter]; PlayerStateService:GetDive, the dive start was paid
+--                 and validated there)
+--   dive_used     this dive already received the ball
+--   root_mismatch as for the others (A-020)
+--   out_of_range  the ball path over TouchMath.serverSweepSegment(traj, t) misses the dive box (TouchMath.diveSweepHit:
+--                 x Zone hitbox mult, half-extents + ball radius + Config.Net.HitTolerance)
+-- On success: no stamina (paid at the dive start), MarkDiveTouched, AddTouch, TouchMath.buildDive toward the diver's
+-- own mid-court (side of the root), log "[NET] Dive by <name> ...", BallService:SetTrajectory(traj, "Dive", userId).
+--
+-- A-020: every kind above (Receive, Set, Spike / Feint, Block, Dive) judges against the request's `root` when present (resolveRoot:
 -- root_mismatch if it is farther than RootTrustDistance from every history sample since t - MaxRewind; otherwise it
 -- replaces the rewound sample for the hitbox and facing) and logs "[NET] root offset X.XX (<kind> by <name>)" per
 -- accepted touch: the distance from the reported root to the nearest history sample. Without `root` the rewound
@@ -83,6 +95,7 @@ local Workspace = game:GetService("Workspace")
 
 local BallSim = require(ReplicatedStorage.Shared.BallSim)
 local Config = require(ReplicatedStorage.Shared.Config)
+local DiveMath = require(ReplicatedStorage.Shared.DiveMath)
 local Net = require(ReplicatedStorage.Shared.Net)
 local TouchMath = require(ReplicatedStorage.Shared.TouchMath)
 local Trajectory = require(ReplicatedStorage.Shared.Trajectory)
@@ -573,6 +586,57 @@ local function block(player: Player, request: Request, t: number): string
 	return "ok"
 end
 
+-- T-024: dive receive (auto-sent by the client when the ball enters its active dive box).
+local function dive(player: Player, request: Request, t: number): string
+	local traj, sample, reason = liveBallAndSample(player, t)
+	if not traj or not sample then
+		return reject(player, request, reason or "no_ball")
+	end
+	local diveAt, used = PlayerStateService:GetDive(player)
+	if not diveAt or not DiveMath.inHitWindow(t, diveAt) then
+		return reject(player, request, "not_diving")
+	end
+	if used then
+		return reject(player, request, "dive_used")
+	end
+	local rootCFrame, offset, _, rootReason = resolveRoot(player, request, t, sample)
+	if not rootCFrame then
+		return reject(player, request, rootReason or "root_mismatch")
+	end
+	local zone = PlayerStateService:GetZoneMultipliers(player)
+	local hitboxMult = if zone then zone.hitbox else 1
+	local ballBefore, ballAfter = TouchMath.serverSweepSegment(traj, t)
+	if not TouchMath.diveSweepHit(ballBefore, ballAfter, rootCFrame, hitboxMult, Config.Net.HitTolerance) then
+		return reject(player, request, "out_of_range")
+	end
+
+	PlayerStateService:MarkDiveTouched(player)
+	PlayerStateService:AddTouch(player)
+	local newTraj, flight = TouchMath.buildDive(traj, t, TouchMath.blockerSide(rootCFrame))
+	local contact = newTraj.p0
+	local apex = Trajectory.positionAt(newTraj, Trajectory.apexTime(newTraj))
+	local landPos = Trajectory.positionAt(newTraj, t + flight)
+	print(
+		string.format(
+			"[NET] Dive by %s %.3f s into the dive, rewind %.3f s contact (%.2f, %.2f, %.2f) -> apex y %.2f, lands (%.2f, %.2f, %.2f) after %.3f s",
+			player.Name,
+			t - diveAt,
+			now() - t,
+			contact.X,
+			contact.Y,
+			contact.Z,
+			apex.Y,
+			landPos.X,
+			landPos.Y,
+			landPos.Z,
+			flight
+		)
+	)
+	logRootOffset(player, "Dive", offset)
+	BallService:SetTrajectory(newTraj, "Dive", player.UserId, request.clientTime)
+	return "ok"
+end
+
 -- Net.TouchRequest handler. Returns a result string for the debug bridge.
 local function onTouchRequest(player: Player, payload: unknown): string
 	local request = parse(payload)
@@ -588,6 +652,8 @@ local function onTouchRequest(player: Player, payload: unknown): string
 		return spike(player, request, t)
 	elseif request.kind == "Block" then
 		return block(player, request, t)
+	elseif request.kind == "Dive" then
+		return dive(player, request, t)
 	end
 	return reject(player, request, "unsupported_kind")
 end

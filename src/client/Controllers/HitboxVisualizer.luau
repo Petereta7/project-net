@@ -6,7 +6,7 @@
 -- Geometry comes from the same shared functions the touch checks use (TouchMath.receiveBox / setBox), updated
 -- every RenderStepped, so the drawing can't disagree with the real check (the server additionally adds
 -- Config.Net.HitTolerance, which is not drawn: the client checks with tolerance 0, like ActionController).
---   * Colour per kind: receive blue, set yellow, spike red, block purple (dive orange reserved for a later task).
+--   * Colour per kind: receive blue, set yellow, spike red, block purple, dive orange.
 --   * Lit (LIT_TRANSPARENCY) while the move is possible, dim (DIM_TRANSPARENCY) while it isn't, green while the
 --     drawn ball (BallRenderer:GetBallPosition) is inside it.
 --   * Receive is possible for the local player in bump stance on the ground (same rule as ActionController). Other
@@ -22,6 +22,9 @@
 --   * T-023: the block box sits above the head (TouchMath.blockBox, Block part, drawn without the ball radius the hit
 --     test adds); lit while active: the local player's ActionController:IsBlockActive(), other players' server flag
 --     (Player attribute "NetBlocking") + airborne + within Block.MaxNetDistance of the net (TouchMath.blockActive).
+--   * T-024: the dive box hugs the floor ahead of the root (TouchMath.diveBox, Block part, drawn without the ball radius);
+--     lit while the dive's hit window is open: the local player's ActionController:IsDiveBoxActive(), other players'
+--     server dive start (Player attribute "NetDiveAt") + DiveMath.inHitWindow at the current server time.
 --   * Ball collision sphere: a SphereHandleAdornment of radius Ball.Diameter / 2 (AlwaysOnTop) at the drawn ball.
 -- Parts are created once per player and reused (no per-frame Instance creation); destroyed when the player leaves.
 
@@ -31,6 +34,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local DiveMath = require(ReplicatedStorage.Shared.DiveMath)
 local Net = require(ReplicatedStorage.Shared.Net)
 local TouchMath = require(ReplicatedStorage.Shared.TouchMath)
 local Types = require(ReplicatedStorage.Shared.Types)
@@ -50,19 +54,20 @@ local PULSE_MIN_TRANSPARENCY = 0.45
 local PULSE_MAX_TRANSPARENCY = 0.85
 local PULSE_HZ = 6
 
-type HitboxKind = "Receive" | "Set" | "Spike" | "Block"
+type HitboxKind = "Receive" | "Set" | "Spike" | "Block" | "Dive"
 
 type KindDef = {
 	kind: HitboxKind,
 	color: Color3,
 }
 
--- Drawing order and colours. Dive (orange 255,150,40) gets added here when its hitbox exists in code.
+-- Drawing order and colours.
 local KINDS: { KindDef } = {
 	{ kind = "Receive", color = Color3.fromRGB(60, 140, 255) },
 	{ kind = "Set", color = Color3.fromRGB(255, 220, 40) },
 	{ kind = "Spike", color = Color3.fromRGB(255, 60, 60) },
 	{ kind = "Block", color = Color3.fromRGB(170, 80, 255) },
+	{ kind = "Dive", color = Color3.fromRGB(255, 150, 40) },
 }
 
 type Visual = {
@@ -144,6 +149,8 @@ local function geometry(kind: HitboxKind, root: BasePart, hitboxMult: number): (
 		return CFrame.new(centre), Vector3.one * (2 * radius)
 	elseif kind == "Block" then
 		return TouchMath.blockBox(root.CFrame, hitboxMult)
+	elseif kind == "Dive" then
+		return TouchMath.diveBox(root.CFrame, hitboxMult)
 	end
 	return TouchMath.setBox(root.CFrame, hitboxMult)
 end
@@ -157,6 +164,8 @@ local function inside(kind: HitboxKind, ballPos: Vector3, root: BasePart, hitbox
 		return TouchMath.spikeSweepHit(from, ballPos, root.CFrame, hitboxMult, 0)
 	elseif kind == "Block" then
 		return TouchMath.blockSweepHit(from, ballPos, root.CFrame, hitboxMult, 0)
+	elseif kind == "Dive" then
+		return TouchMath.diveSweepHit(from, ballPos, root.CFrame, hitboxMult, 0)
 	end
 	return TouchMath.setSweepHit(from, ballPos, root.CFrame, hitboxMult, 0)
 end
@@ -179,6 +188,12 @@ local function possible(kind: HitboxKind, owner: Player, humanoid: Humanoid, roo
 			humanoid.FloorMaterial == Enum.Material.Air,
 			root.Position
 		)
+	elseif kind == "Dive" then
+		if owner == player then
+			return ActionController:IsDiveBoxActive()
+		end
+		local diveAt = owner:GetAttribute("NetDiveAt")
+		return type(diveAt) == "number" and DiveMath.inHitWindow(Workspace:GetServerTimeNow(), diveAt)
 	end
 	return true
 end

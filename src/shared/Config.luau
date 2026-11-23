@@ -154,6 +154,18 @@ local Config = {
 		Duration = 0.35, -- GDD 3.8, seconds
 		Recovery = 0.8, -- GDD 3.8, seconds on floor
 		VaultWindow = 0.15, -- GDD 3.9, Sprint+Jump window after dive end, seconds
+		LandBuffer = 0.1, -- T-024, s: Q pressed this long before landing dives on touchdown
+		-- T-024 dive hitbox: yaw-only box hugging the floor along the dive direction, see TouchMath.diveBox.
+		BoxForward = 1.5, -- T-024 TUNE, studs, box centre = root part + horizontal facing x this ...
+		BoxDown = 1.5, -- T-024 TUNE (spec BoxUp -1.5; Config numbers are non-negative), studs, ... - up x this
+		BoxSize = { -- T-024 TUNE, studs, before the Zone hitbox multiplier
+			Width = 3.5, -- sideways (box local X)
+			Height = 2, -- vertical (box local Y)
+			Length = 5, -- along the dive direction (box local Z)
+		},
+		HitWindowAfter = 0.2, -- T-024 TUNE, s: the dive box stays active this long into the recovery
+		PopTargetX = 10, -- T-024 TUNE, studs from the net on the diver's own side (mid-court) the pop lands
+		PopApexY = 22, -- T-024 TUNE (GDD 3.8 note), absolute apex height of the dive pop
 	},
 
 	Serve = {

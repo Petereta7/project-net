@@ -38,6 +38,12 @@
 -- horizontal facing, charge = 1, clientTime = entry time, root } and predicts TouchMath.buildBlock with the drawn
 -- path's kind (an incoming Spike caught in the top band is a wipe). Feint predictions clear other players' active
 -- block boxes (Player attribute "NetBlocking" + their drawn character), like the server.
+-- T-024 Dive (GDD 3.8): CharacterController starts the dive (Q, lunge, recovery) and calls StartDive(diveAt, dir). From
+-- then until the recovery ends (DiveMath.busy) every other touch input is ignored and any charge / armed release is
+-- dropped; a placeholder pose (body pitched forward, arms extended along the floor) shows. While the dive's hit window
+-- is open (DiveMath.inHitWindow: lunge + Dive.HitWindowAfter) the drawn ball is swept against the dive box
+-- (TouchMath.diveBox); the first entry (once per dive) sends { kind = "Dive", aim = dive direction, charge = 1,
+-- clientTime = entry time, root } and predicts TouchMath.buildDive (pop to our own mid-court).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -45,6 +51,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local DiveMath = require(ReplicatedStorage.Shared.DiveMath)
 local Net = require(ReplicatedStorage.Shared.Net)
 local TouchMath = require(ReplicatedStorage.Shared.TouchMath)
 local Trajectory = require(ReplicatedStorage.Shared.Trajectory)
@@ -65,6 +72,11 @@ local HITTING_ARM = { "RightShoulder" }
 -- T-023 block pose: both arms straight up while the block box is active.
 local BLOCK_POSE_SHOULDER_ANGLE = math.rad(180)
 local BLOCK_POSE_MAX = 3 -- s, the pose ends by itself after this (airtime is far shorter)
+-- T-024 dive pose: arms raised over the head relative to the torso, the body pitched forward about the root joint, so
+-- the arms reach forward along the floor.
+local DIVE_POSE_SHOULDER_ANGLE = math.rad(180)
+local DIVE_POSE_BODY_PITCH = math.rad(-75)
+local ROOT_JOINTS = { "Root", "RootJoint" } -- R15 (LowerTorso) / R6 (HumanoidRootPart)
 
 local ActionController = {}
 
@@ -92,6 +104,10 @@ local blockHeld = false
 local blockLatched = false
 local blockPosed = false
 local blockPoseToken = 0
+-- T-024 dive: server-time start of the local dive (nil = none yet), its direction, and whether it already fired.
+local diveAt: number? = nil
+local diveDir = Vector3.xAxis
+local diveFired = false
 local lastStepClock = os.clock()
 local poseToken = 0
 -- Posed frames -> original CFrame while the pose is shown: a Motor6D's C0, or for avatars whose joints are
@@ -136,16 +152,11 @@ local function endPose()
 	table.clear(posedJoints)
 end
 
-local function showPose(angle: number, duration: number, joints: { string }?)
-	endPose()
-	local character = player.Character
-	if not character then
-		return
-	end
-	local names: { string } = joints or SHOULDER_JOINTS
+-- Rotate each named joint of `character` about its X axis by `angle`, remembering the original for endPose.
+local function rotateJoints(character: Model, names: { string }, angle: number)
+	local rotation = CFrame.Angles(angle, 0, 0)
 	for _, name in names do
 		local joint = character:FindFirstChild(name, true)
-		local rotation = CFrame.Angles(angle, 0, 0)
 		if joint and joint:IsA("Motor6D") then
 			posedJoints[joint] = joint.C0
 			joint.C0 = joint.C0 * rotation
@@ -154,6 +165,25 @@ local function showPose(angle: number, duration: number, joints: { string }?)
 			posedJoints[attachment] = attachment.CFrame
 			attachment.CFrame = attachment.CFrame * rotation
 		end
+	end
+end
+
+-- `extra` (T-024): more joint groups rotated by their own angles in the same pose.
+local function showPose(
+	angle: number,
+	duration: number,
+	joints: { string }?,
+	extra: { { names: { string }, angle: number } }?
+)
+	endPose()
+	local character = player.Character
+	if not character then
+		return
+	end
+	rotateJoints(character, joints or SHOULDER_JOINTS, angle)
+	local groups: { { names: { string }, angle: number } } = extra or {}
+	for _, group in groups do
+		rotateJoints(character, group.names, group.angle)
 	end
 	poseToken += 1
 	local token = poseToken
@@ -390,6 +420,52 @@ local function stepBlock()
 	end
 end
 
+-- T-024: is the local dive still running (lunge or recovery)?
+local function diving(): boolean
+	return DiveMath.busy(Workspace:GetServerTimeNow(), diveAt)
+end
+
+-- T-024: send the dive receive (the ball just entered the active dive box) and predict the pop.
+local function fireDive(root: BasePart, clientTime: number)
+	local payload: Types.TouchRequestPayload = {
+		kind = "Dive",
+		aim = diveDir,
+		charge = 1,
+		clientTime = clientTime,
+		root = root.CFrame,
+	}
+	requestRemote:FireServer(payload)
+	local old = BallRenderer:GetTrajectory()
+	if old and clientTime > old.t0 then
+		local predicted = TouchMath.buildDive(old, clientTime, TouchMath.blockerSide(root.CFrame))
+		BallRenderer:Predict(predicted, clientTime, payload.kind)
+	end
+end
+
+-- T-024: every frame while the dive's hit window is open, fire once when the drawn ball enters the dive box.
+local function stepDive()
+	if diveFired or not DiveMath.inHitWindow(Workspace:GetServerTimeNow(), diveAt) then
+		return
+	end
+	local _, root = getHumanoid()
+	local ballPos = BallRenderer:GetBallPosition()
+	if not root or not ballPos then
+		return
+	end
+	local from = BallRenderer:GetPreviousBallPosition() or ballPos
+	local fraction = TouchMath.diveSweepFraction(from, ballPos, root.CFrame, hitboxMult(), 0)
+	if not fraction then
+		return
+	end
+	local clientTime = entryServerTime(fraction)
+	if not DiveMath.inHitWindow(clientTime, diveAt) then
+		return
+	end
+	diveFired = true
+	print(string.format("[NET] Dive touch %.3f s into the dive", clientTime - (diveAt :: number)))
+	fireDive(root, clientTime)
+end
+
 -- T-019: LMB pressed in the air: start charging (a new charge drops an armed release).
 local function startSpike()
 	armedSpike = nil
@@ -536,6 +612,7 @@ local function stepBuffers()
 	end
 	stepSpike(t, frameStart)
 	stepBlock()
+	stepDive()
 	local s = armedSet
 	if s then
 		local _, root = getHumanoid()
@@ -563,6 +640,35 @@ function ActionController:IsBlockActive(): boolean
 	return blockActiveNow(root)
 end
 
+-- T-024: CharacterController started a dive at server time `at` along horizontal `dir`: drop every charge / armed
+-- release, show the dive pose for the whole dive, and arm the dive box for this dive.
+function ActionController:StartDive(at: number, dir: Vector3)
+	diveAt = at
+	diveDir = dir
+	diveFired = false
+	receiveCharging = false
+	armedReceive = nil
+	armedSet = nil
+	armedSpike = nil
+	spikeCharging = false
+	blockHeld = false
+	blockPosed = false
+	local d = Config.Dive
+	showPose(DIVE_POSE_SHOULDER_ANGLE, d.Duration + d.Recovery, SHOULDER_JOINTS, {
+		{ names = ROOT_JOINTS, angle = DIVE_POSE_BODY_PITCH },
+	})
+end
+
+-- T-024: is the local dive running (lunge or recovery)? Movement, jumps and other touches are locked while it is.
+function ActionController:IsDiving(): boolean
+	return diving()
+end
+
+-- T-024: is the local dive box active (lunge + Dive.HitWindowAfter)?
+function ActionController:IsDiveBoxActive(): boolean
+	return DiveMath.inHitWindow(Workspace:GetServerTimeNow(), diveAt)
+end
+
 -- T-021: is a receive release armed right now (HitboxVisualizer pulses the receive box while it is)?
 function ActionController:IsReceiveArmed(): boolean
 	return armedReceive ~= nil
@@ -586,6 +692,9 @@ function ActionController:Start()
 	end)
 
 	InputController.Changed:Connect(function(action, isDown)
+		if isDown and diving() then
+			return -- T-024: no other touch input during a dive (releases still clear state)
+		end
 		if action == "PrimaryHit" then
 			if isDown then
 				if inStance() then
@@ -628,6 +737,7 @@ function ActionController:Start()
 		spikeCharging = false
 		blockLatched = false
 		blockPosed = false
+		diveAt = nil
 		table.clear(posedJoints)
 	end)
 end
