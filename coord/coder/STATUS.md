@@ -251,3 +251,25 @@
   4. **`charge` argument:** `receiveVelocity`'s `charge` is accepted but not used; the error is drawn by the caller as specified. I added an optional `power` argument because "power mult scales distance" needed somewhere to go.
   5. **Payload handling:** unknown `kind` strings count as malformed and are dropped silently. Known but not-yet-handled kinds (Spike, Set …) get `unsupported_kind`.
   6. **Tooling:** in the MCP `execute_luau` VM, `task.delay(1, …)` fired ≈6 s late. Playtests now trigger launches from remote events instead of timers.
+
+### T-016 — DONE @ 8ec8ce1
+- Checks: `stylua --check` ✓ | `selene src` 0/0/0 ✓ | `lune run tests/run` 10 spec files, **101 passed, 0 failed** ✓ | `rojo build` ✓ | `tools/analyze.sh` (luau-lsp) clean ✓ | Studio playtest ✓ (MCP, Server + Client; Rojo synced, verified by reading the module sources in Studio)
+- Required tests (new `tests/TrajectoryDrag.spec.luau`):
+  - k=0.35, g=80, p0=(0,10,0), v0=(40,10,0): `positionAt(0.5)` = (18.3478, 5.1456, 0) within 1e-3 ✓. It also matches an in-test RK4 integration of dv/dt = −g·ŷ − k·v to 1e-4.
+  - `solveLaunch((24,9,0),(−6,0.75,3),1.2,80,0.2)` → `positionAt(t0+1.2)` = target within 1e-4 ✓.
+  - k = 1e-9 gives **exactly** (`==`) the same results as k = 0 for positionAt, velocityAt, apexTime, timeAtHeight, planeCrossTime and solveLaunch ✓.
+  - Landing and planeCrossTime agree with 1 ms brute-force sampling within 1e-3 s, on 4 cases with k from 0.15 to 2.0 ✓.
+  - Also tested: velocityAt = d/dt positionAt and tends to the terminal velocity; closed-form apex has vy = 0; planeCross returns nil when drag stops the ball short of the plane (reach v/k); curves + drag; netBounce/tapeDeflect/dropAt keep g and k (A-011); `feelFor` for every kind; bad drag (negative/NaN/inf) is rejected. TouchMath: the receive under Receive feel still has apex 15 and lands at 26 / 8 / rotated 10°. PracticeMath: every mode flies with its feel and passes through its target.
+- Playtest:
+  - **Practice modes re-run** (`NetDebug.PracticeDebug`, player at (−15,3,2), (−14,3,2) for Set, (−2,3,−6) for Block):
+    Receive `T=1.20 s` → landed IN at the target (−14.02, 0.75, 1.58), **1.200 s** ✓ · Set → (−12.00, 0.75, 2.00) = 2 studs net-side of the player, **1.600 s** ✓ · Spike `target=(−3.00, 14.70, 2.00)` (apex), T=0.56 s (was 0.52 without drag) ✓ · Block → (−8.00, 0.75, −6.00) after **0.286 s** ✓. No net hits or faults. No new console errors (only the pre-existing `rbxassetid://203785492` avatar lines).
+  - **Spike-kind launch** `BallDebugLaunch(Vector3(−3,13,0), Vector3(50,−8,0), nil, "Spike")` → `[NET] DebugLaunch Spike g=112.0 drag=0.35` → landed at x **16.28** after **0.414 s**. That matches the pure-module prediction exactly. The same launch as the old parabola (g 80, k 0) lands at x 20.12 after 0.462 s.
+  - Client: the `BallTrajectory` payload has `kind=Spike g=112 k=0.35`. The rendered ball at x 3.974 had y **10.758**, which is exactly on the drag path (the old parabola is at 11.106 for that x).
+  - Captures `T016_SpikeVsParabola_Side` and `T016_SpikeVsParabola_Side2` (two opposite side views): blue dots = old parabola, red = Spike feel (traces were temporary server parts, gone when play stopped). The red path drops away visibly steeper and shorter, and the ball rests at its end.
+- Decisions to confirm (Architect):
+  - **Receive flight time:** I solve for it numerically instead of adding `Receive.FlightTime`. `BallSim.apexLaunchSpeed(ArcHeight, g, k)` makes the apex exactly ArcHeight above contact, with or without drag (bisection on (g/k²)(u − ln(1+u))). T = the descending time to floor contact, and `solveLaunch` aims at the GDD distance with that T. With Receive feel (g 80, k 0.15) from contact y 3: vy ≈ 45.8, T ≈ 1.16 s (close to your 1.15 suggestion).
+  - **Practice modes use the feel of the touch they imitate**, and broadcast that kind: Receive→`Serve`, Set→`Receive`, Spike→`Set`, Block→`Spike`. `PracticeMath.launch` lost its `gravity?` argument; `Launch` now carries `kind/gravity/drag`. The Spike-mode apex time is solved under drag (`apexDuration`).
+  - **Bisection tolerance is 1e-7 s**, not 1e-5. With 1e-5 the landing time was off by up to 5e-6 s, and the practice tests' 1e-6 checks failed. The extra cost is about 7 iterations.
+  - **Drag math is done in scalar doubles.** Roblox/Lune `Vector3` is float32, and `vt·dt + (v0 − vt)·reach` cancels large terms (vt = −g/k ≈ −229), which cost about 1e-4 studs. Results are still stored in float32 Vector3s, so tests compare at 1e-4.
+  - `BallDebugLaunch(p0, v0, curves?, kind?)`: `kind` picks the feel (default `"Serve"`, which now has drag 0.1). Unknown kinds and `"Default"` are rejected.
+  - With curves + drag, the planeCrossTime scan window uses the drag-aware linear crossing. If the curves can't bring the ball back across the plane, it returns nil early.
