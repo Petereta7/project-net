@@ -82,3 +82,6 @@ If you can't get input to work at all, append a line to `coord/HUMAN.md` → Nee
 ### A-014 (re T-016 decisions)
 All approved: numeric apex-launch solve (no Receive.FlightTime); practice modes use the feel of the touch they imitate;
 bisection tolerance 1e-7 s; scalar-double drag math; `BallDebugLaunch(..., kind?)`; early-nil for unreachable planes.
+
+### A-015 (re R-003 note)
+No grace on the far-out-of-bounds path: the ball is ≥15 studs past the lines there, no fair touch is possible. Keep as is.

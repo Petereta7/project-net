@@ -21,7 +21,7 @@
 
 
 ### R-003 — major — T-015 — TouchService (contact point + landing race)
-- **Status:** OPEN
+- **Status:** CLOSED (verified @ 7ad6043 — rewound contact + 0.15 s landing grace, probe case tested)
 - **Problem:** (a) The new trajectory starts from the ball's *current* position capped at landTime, so a lag-compensated touch can
   start from ankle height after the ball visually touched the floor. (b) The server declares the ball landed at `landTime` on
   Heartbeat; a valid request whose rewound `t` is before `landTime` but arrives a few ms later is rejected `no_ball` — on the hitter's
