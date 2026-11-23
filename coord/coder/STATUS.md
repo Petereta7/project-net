@@ -252,7 +252,7 @@
   5. **Payload handling:** unknown `kind` strings count as malformed and are dropped silently. Known but not-yet-handled kinds (Spike, Set …) get `unsupported_kind`.
   6. **Tooling:** in the MCP `execute_luau` VM, `task.delay(1, …)` fired ≈6 s late. Playtests now trigger launches from remote events instead of timers.
 
-### T-016 — DONE @ 8ec8ce1
+### T-016 — DONE @ 70ff7b3 (main work 076134c, revised numbers 70ff7b3)
 - Checks: `stylua --check` ✓ | `selene src` 0/0/0 ✓ | `lune run tests/run` 10 spec files, **101 passed, 0 failed** ✓ | `rojo build` ✓ | `tools/analyze.sh` (luau-lsp) clean ✓ | Studio playtest ✓ (MCP, Server + Client; Rojo synced, verified by reading the module sources in Studio)
 - Required tests (new `tests/TrajectoryDrag.spec.luau`):
   - k=0.35, g=80, p0=(0,10,0), v0=(40,10,0): `positionAt(0.5)` = (18.3478, 5.1456, 0) within 1e-3 ✓. It also matches an in-test RK4 integration of dv/dt = −g·ŷ − k·v to 1e-4.
@@ -273,3 +273,6 @@
   - **Drag math is done in scalar doubles.** Roblox/Lune `Vector3` is float32, and `vt·dt + (v0 − vt)·reach` cancels large terms (vt = −g/k ≈ −229), which cost about 1e-4 studs. Results are still stored in float32 Vector3s, so tests compare at 1e-4.
   - `BallDebugLaunch(p0, v0, curves?, kind?)`: `kind` picks the feel (default `"Serve"`, which now has drag 0.1). Unknown kinds and `"Default"` are rejected.
   - With curves + drag, the planeCrossTime scan window uses the drag-aware linear crossing. If the curves can't bring the ball back across the plane, it returns nil early.
+- **Spec revision b1eabd3 arrived during this iteration (seen on pull). Applied in 70ff7b3:** the new `Config.BallFeel` numbers and `Receive.MaxAngularErrorDegrees = 22`. All checks were re-run: 101/101 tests, stylua/selene/analyze/rojo ✓. The playtest numbers above used the original values (Spike g 112 / k 0.35). The same module code under the revised values, run in a Studio module probe: receive (g 76, k 0.22) from y 3 at a level camera → vy 44.49, **T = 1.177 s**, apex 15.000, lands at x 26.000 (matches your ≈1.18 s). The Spike debug launch above would now land at x 15.34 after 0.419 s (g 116, k 0.65). The practice sweep (>1000 cases, Block mode now uses k 0.65) still clears the net everywhere.
+  - Revised edge cases: apex dt = 0 when v0y ≤ 0 ✓ (it was already this way); bisection lo = max(0, apexDt) ✓; p0.Y < y with v0y ≤ 0 → nil ✓ (tested: the `landing` t0/p0 case).
+  - planeCrossTime window with curves + drag: I use the drag-aware crossing to `value ± reach` on the far side, and `DEFAULT_HORIZON` when the stall point p + v/k falls short. That is the same as your formula when the plane is ahead. When the plane is behind and the ball is already more than `reach` past it and moving away, I return nil right away instead of scanning.
