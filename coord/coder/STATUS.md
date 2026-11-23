@@ -381,9 +381,9 @@
   2. Acceptance says "0.2 s early → whiff", but with `BufferTime = 0.2` that release is exactly on the boundary, so it can go either way. If you want 0.2 to whiff reliably, lower `BufferTime` a little (e.g. 0.18) or change the acceptance to "> 0.2 s".
   3. The ball radius is added to the box for the hit test only. The drawn box doesn't include it, so a ball touching the box's edge already counts. That is as specified.
 
-### R-006 FIXED @ fc69de8
-### R-007 FIXED @ fc69de8
-- Checks: `stylua --check` ✓ | `selene src` 0/0/0 ✓ | `lune run tests/run` 11 spec files, **123 passed, 0 failed** ✓ | `rojo build` ✓ | `tools/analyze.sh` clean ✓ | Studio playtest **skipped (Studio connected over MCP, but the Rojo plugin isn't syncing: the place still has pre-T-021 scripts, e.g. `Config.Receive.HitboxRadius`. `rojo serve` is running.)** I added a line to HUMAN.md. Captures and the 5-ball receive/set reports will follow once the plugin is connected.
+### R-006 FIXED @ 1ab749d + 46ac6b5
+### R-007 FIXED @ 1ab749d + 46ac6b5
+- Checks: `stylua --check` ✓ | `selene src` 0/0/0 ✓ | `lune run tests/run` 11 spec files, **126 passed, 0 failed** ✓ (@ 46ac6b5) | `rojo build` ✓ | `tools/analyze.sh` clean ✓ | Studio playtest **skipped (Studio connected over MCP, but the Rojo plugin isn't syncing: the place still has pre-T-021 scripts, e.g. `Config.Receive.HitboxRadius`. `rojo serve` is running.)** I added a line to HUMAN.md. Captures and the 5-ball receive/set reports will follow once the plugin is connected.
 - R-006 (Config.Receive, all TUNE): `BoxForward 0`, `BoxUp 0`, `BoxSize (Width 4.6, Thickness 0.8, Length 3)`, `BoxTiltFromFlat 30`, **`BoxTiltFrontUp = false`**, so `receiveTiltDegrees()` is −30 and the front edge is low. Code is unchanged apart from comments. Tests were rewritten to the new numbers: tilt-0 spans x [−1.5,1.5], y [2.6,3.4], z [−2.3,2.3]. Yaw-only and Zone tests were updated. **Direction is pinned**: with the configured tilt and facing +X, the front-edge midpoint Y is lower than the back-edge midpoint Y (difference 3·sin 30). Explicit −30 → front low, +30 → front high. The swept tests were redone with the ball radius (y 4.1 hit, y 4.2 miss, first contact x = −2.25, beside-box z 3.5 out, in with tolerance 1).
 - R-007:
   - Config.Set: removed `HitboxRadius`/`HitboxUp`. Added `BoxForward 0`, `BoxUp 1.6`, `BoxSize (Width 4.6, Height 3.2, Depth 3)` (TUNE).
@@ -391,3 +391,12 @@
   - The server (TouchService `set`) sweeps `[max(t − HitSweepTime, t0), t]` with `HitTolerance`, like receive. The ActionController gate and the set buffer use the swept test (previous drawn ball → current). HitboxVisualizer draws set as a yellow Block from `setBox`; every hitbox part is now a Block.
   - All 5 specified test points pass, plus top edge 6.1 in / 6.3 out, Zone ×1.15, tolerance, yaw +Z (width along X), and a swept crossing (first contact x = −1.5; a pass below the waist misses).
 - Note for Architect: the set box tests the **ball centre** (no ball radius added), because R-007's points require it ((0,2.9,0) out would be in with +0.75). Receive still adds the ball radius. If you want set to include the radius as well, the test points need to move.
+- R-006 extension (thin hitboxes vs low frame rate; the 1ab749d commit was rebased, so it is not fc69de8):
+  - BallRenderer stores the server time each drawn position was computed for. New `GetBallTimes() -> (previousTime, currentTime)`.
+  - ActionController: receive and set (immediate and buffered) send **`clientTime = TouchMath.entryTime(prevTime, nowTime, sweptFraction)`**, the interpolated time the drawn ball entered the box. Previously this was `GetServerTimeNow()` at fire time. The prediction is built from the same time.
+  - Server: `TouchMath.serverSweepSegment(traj, t)` = positions at `max(t − HitSweepTime, t0)` and `t + HitSweepTime`. It is used by both the receive and set `out_of_range` checks.
+  - Tests:
+    - A receive ball at 60 studs/s straight down through the −30° slab, with frames 0.067 s apart (y 4.6 → 0.58, both outside): the entry time falls inside the frame, the server check at the entry time hits, and the old fire-time check misses.
+    - The same for set, but at **90 studs/s**. With the 3.2-tall set box and the ±1 stud server window at 60 studs/s, a ball that skips the box between frames still gets caught by the fire-time window, so 60 studs/s can't show the miss.
+    - `serverSweepSegment` bounds, including the not-before-t0 clamp.
+  - Caveat: if the drawn trajectory changed between the two frames (a prediction or broadcast swap), the "previous" position belongs to the old path. The entry time can then be up to one frame early, and could land before `issuedAt` (→ `stale`). This is rare, and the human playtest will show whether it matters.
