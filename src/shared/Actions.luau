@@ -18,6 +18,7 @@ export type Action =
 	| "Technique1"
 	| "Technique2"
 	| "Menu"
+	| "FreeMouse" -- T-028: hold to unlock the camera's mouse lock (Studio clicks, menus)
 	-- Dev bindings (T-013): practice ball machine modes. Only used while Config.Practice.Enabled.
 	| "PracticeReceive"
 	| "PracticeSet"
@@ -43,6 +44,7 @@ Actions.List = table.freeze({
 	"Technique1",
 	"Technique2",
 	"Menu",
+	"FreeMouse",
 	"PracticeReceive",
 	"PracticeSet",
 	"PracticeSpike",
@@ -71,6 +73,7 @@ Actions.DefaultBindings = table.freeze({
 	Technique1 = { Enum.KeyCode.One },
 	Technique2 = { Enum.KeyCode.Two },
 	Menu = { Enum.KeyCode.M },
+	FreeMouse = { Enum.KeyCode.LeftAlt },
 	-- Dev bindings (T-013, practice mode only).
 	PracticeReceive = { Enum.KeyCode.Six },
 	PracticeSet = { Enum.KeyCode.Seven },

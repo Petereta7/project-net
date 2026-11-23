@@ -23,6 +23,9 @@
 --     and Dive.Recovery follows: WalkSpeed 0, no jump, no sprint. HipHeight x DIVE_HIP_HEIGHT_SCALE for the whole dive
 --     (placeholder "low to the floor"; the pose itself is ActionController's). Net.ActionState carries `diveAt` (server
 --     time of the start) once; ActionController:StartDive arms the dive box.
+--   * Facing (T-028): with Config.Camera.FaceCamera, AutoRotate is off and every frame (RenderStep "NetFaceCamera",
+--     right after the camera) the root turns to the camera's flat look (CameraController:GetLook), like shift lock.
+--     The dive owns the facing while it runs and hands it back at the end (AutoRotate = not FaceCamera).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -36,6 +39,7 @@ local Net = require(ReplicatedStorage.Shared.Net)
 local Stamina = require(ReplicatedStorage.Shared.Stamina)
 local Types = require(ReplicatedStorage.Shared.Types)
 local ActionController = require(script.Parent.ActionController)
+local CameraController = require(script.Parent.CameraController)
 local InputController = require(script.Parent.InputController)
 
 local CharacterController = {}
@@ -201,7 +205,7 @@ end
 local function endDive(h: Humanoid)
 	diveStartClock = nil
 	h.HipHeight = diveSavedHipHeight
-	h.AutoRotate = true
+	h.AutoRotate = not Config.Camera.FaceCamera
 end
 
 -- T-024: every Heartbeat while diving. Returns true while the dive (lunge or recovery) runs.
@@ -284,6 +288,25 @@ local function update()
 	end
 end
 
+-- T-028: turn the character to the camera's flat look (skipped while diving, dead, or looking straight up / down).
+local function faceCamera()
+	local h = humanoid
+	if not h or h.Health <= 0 or diving() then
+		return
+	end
+	local root = h.RootPart
+	if not root then
+		return
+	end
+	local look = CameraController:GetLook()
+	local flat = Vector3.new(look.X, 0, look.Z)
+	if flat.Magnitude < 1e-3 then
+		return
+	end
+	local pos = root.Position
+	root.CFrame = CFrame.lookAt(pos, pos + flat)
+end
+
 local function onCharacter(character: Model)
 	humanoid = nil
 	charging = false
@@ -296,6 +319,7 @@ local function onCharacter(character: Model)
 	end
 	h.UseJumpPower = false
 	h.JumpHeight = Config.Jump.MinHeight
+	h.AutoRotate = not Config.Camera.FaceCamera
 	h:SetStateEnabled(Enum.HumanoidStateType.Jumping, false)
 	h.StateChanged:Connect(function(_old: Enum.HumanoidStateType, new: Enum.HumanoidStateType)
 		if new ~= Enum.HumanoidStateType.Jumping then
@@ -363,6 +387,9 @@ function CharacterController:Start()
 		task.spawn(onCharacter, player.Character)
 	end
 	RunService.Heartbeat:Connect(update)
+	if Config.Camera.FaceCamera then
+		RunService:BindToRenderStep("NetFaceCamera", Enum.RenderPriority.Camera.Value + 1, faceCamera)
+	end
 end
 
 return CharacterController

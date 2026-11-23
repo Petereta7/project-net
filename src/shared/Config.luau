@@ -292,6 +292,27 @@ local Config = {
 		ZoneReadyColour = { R = 255, G = 230, B = 120 }, -- T-027, "ZONE READY" text
 	},
 
+	-- T-028 aim camera (all TUNE). Mouse-locked over-the-shoulder camera; angles in degrees, distances in studs.
+	Camera = {
+		Distance = 12, -- T-028 TUNE, studs from the focus to the camera (start zoom)
+		MinZoom = 6, -- T-028 TUNE, studs, closest mouse-wheel zoom
+		MaxZoom = 20, -- T-028 TUNE, studs, farthest mouse-wheel zoom
+		ZoomStep = 2, -- T-028 TUNE, studs per mouse-wheel notch
+		FocusHeight = 2, -- T-028 TUNE, studs: focus = root position + (0, this, 0)
+		ShoulderRight = 1.5, -- T-028 TUNE, studs the camera sits right of the focus (over the shoulder)
+		MaxPitch = 80, -- T-028 TUNE, degrees up / down
+		YawDegreesPerPixel = 0.36, -- T-028 TUNE, Roblox default camera rate (0.002 pi rad / px)
+		PitchDegreesPerPixel = 0.27, -- T-028 TUNE, Roblox default camera rate (0.0015 pi rad / px)
+		MinDistance = 1, -- T-028 TUNE, studs: a camera pulled in by an obstacle never gets closer than this
+		CollisionPadding = 0.5, -- T-028 TUNE, studs the pulled-in camera stays in front of the obstacle
+		LockMouse = true, -- T-028 TUNE, mouse locked to the centre and drives the camera (false: free cursor, no turning)
+		FaceCamera = true, -- T-028 TUNE, character yaw follows the camera (like shift lock); false: Roblox AutoRotate
+		CrosshairSize = 6, -- T-028, px, square crosshair dot
+		CrosshairStroke = 1, -- T-028, px dark outline
+		CrosshairColour = { R = 255, G = 255, B = 255 }, -- T-028
+		CrosshairStrokeColour = { R = 20, G = 20, B = 25 }, -- T-028
+	},
+
 	Court = {
 		Length = 60, -- T-002, studs along X (both halves)
 		Width = 30, -- T-002, studs along Z
