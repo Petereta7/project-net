@@ -172,3 +172,14 @@
 - Notes for Architect:
   - **Antenna `side`** is the side the ball came from (the sign of vx at the crossing), not `Court.sideOf(crossPos)`, which would always say B on the plane. So it names the faulting side. Rules.pointWinner (T-011) uses possession anyway.
   - The antenna check applies at any height, both above the antenna top and outside the net. That follows the crossing-space rule as specified.
+
+### T-012 — DONE @ b15ffbe
+- Checks: stylua ✓ | selene ✓ (0/0/0) | tests 62/62 ✓ (Stamina.spec: +4 specs) | rojo build ✓ | luau-lsp analyze ✓ | CI: see push | Playtest: none in spec (acceptance = tests in CI)
+- What changed:
+  - `Stamina.spendForTouch(s, amount, now) → powerMultiplier`: spends `min(value, amount)`, always resets the regen delay, returns 1 if paid in full, else `ExhaustedPowerMultiplier`. Required cases: 100 → 90 and returns 1; 5 → 0 and returns 0.7; 0 → 0 and returns 0.7 ✓.
+  - `Stamina.affordableJumpCharge(budget, cfg?)`: 10 → 0.5, 6 → 0, ≥12 → 1 ✓. `Stamina.spendForJump(s, charge, now, costMultiplier?) → usedCharge` reduces the charge to what's affordable and clamps the cost at the stamina left. Value 6 → charge 0 and stamina 0 ✓. Also tested with a Zone multiplier of 0.7.
+  - `PlayerStateService:SpendForTouch(player, base) → number`: applies the Zone cost reduction first and never refuses. Jumps now go through `spendForJump`, and the old `spendClamped` is gone. If the jumpCharge message arrives late, the surcharge is also capped at what's affordable, based on the charge actually paid (`paidCharge`).
+  - `CharacterController`: the client caps its jump charge (and so its jump height) with the same `affordableJumpCharge(stamina / ZoneCost)`. It uses the last PlayerState payload (now also reads `zoneActive`), so the visible jump matches what the server charges, within the 10 Hz payload staleness.
+  - Dive: `Spend` already refuses when stamina is short; no dive code exists yet. Sprint at 0 is unchanged.
+- Notes for Architect:
+  - `GetPowerMultiplier` still gives exhausted power only at exactly 0 stamina. Touch tasks should multiply the power by `SpendForTouch`'s return value and by the Zone power, not use `GetPowerMultiplier` together with it, or a short-paid touch would be reduced twice. Proposal: touch tasks use `SpendForTouch(...) * GetZoneMultipliers().power`.
