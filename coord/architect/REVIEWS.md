@@ -31,3 +31,34 @@
   the hitter's view). (b) Defer the landing decision by `Net.LandingGrace` (`TUNE 0.15 s`, ≤ MaxRewind): render the landing at
   `landTime` as now, but only fire `Landed`/log after `landTime + LandingGrace`; during the grace window accept requests with
   `t < landTime` against the old trajectory. Add a server probe test: request with t = landTime − 0.05 arriving at landTime + 0.08 → accepted.
+
+
+### R-004 — major — T-015/R-003 — TouchService + BallService (first valid touch must win)
+- **Status:** OPEN
+- **Problem:** Since R-003 a touch's new trajectory starts at `t0 = t` (the rewound contact), so the `stale` rule (`traj.t0 >= t`)
+  only rejects requests whose `t` is *before* the winning touch. A second request with `t2` in `(t1, time the server processed the
+  first touch]` is judged against the **new** trajectory, which did not exist on any client at `t2`. Example: two teammates both
+  release a receive on the same ball ~80 ms apart; the first is accepted with t1, the second (t2 = t1 + 0.08, arriving later) finds
+  the freshly received ball ~1.5 studs from its arms and is accepted too → instant double receive that overwrites the first pass.
+  This breaks T-015's "first valid request wins within one trajectory".
+- **Fix:**
+  1. `BallService` state gains `issuedAt: number` = the server time at which that trajectory became the authoritative one:
+     `Workspace:GetServerTimeNow()` in `SetTrajectory` (touches); for net bounce / tape / antenna drop use the event time
+     (`traj.t0`), because clients predict those locally, so a touch after the event time on the bounced path is legitimate.
+     `GetLiveTrajectory()` returns it as a third value.
+  2. `TouchMath.touchWindowReason(t, t0, landTime, issuedAt)` → `"stale"` if `t0 >= t` **or** `t < issuedAt` (same order: no_ball first).
+  3. Tests: `(10.1, 10.0, 12, 10.2)` → `"stale"`; `(10.25, 10.0, 12, 10.2)` → nil; `(10.1, 10.0, 12, 10.0)` → nil;
+     `(12.0, 10.0, 12, 10.2)` → `"no_ball"`. Practice/debug launches: `issuedAt = t0`.
+  4. Losing client: gets `TouchRejected stale` and T-017 blends it back — already handled.
+
+### R-005 — minor — T-017 — BallRenderer.onTrajectory (matching the server's answer)
+- **Status:** OPEN
+- **Problem:** The answer to a predicted touch is recognised by `payload.t0 >= clientTime − 1e-6`. The server's t0 is
+  `clamp(clientTime, now − MaxRewind, now)`; if `clientTime` is a hair ahead of the server clock (GetServerTimeNow skew larger than
+  the one-way latency, or a clock resync between send and receive) then `t0 = now < clientTime`, the answer is treated as "older",
+  and the prediction stays drawn until the 1 s timeout → a visible 1 s divergence and a late snap.
+- **Fix:** add `requestTime: number?` to `BallTrajectoryPayload` (Types.luau): TouchService passes the request's raw (unclamped,
+  validated) `clientTime` into `BallService:SetTrajectory(traj, kind, toucher, requestTime?)`; bounce/tape/drop rebroadcasts send nil.
+  `onTrajectory` with a pending prediction: `payload.requestTime == p.clientTime` → our answer (blend + log as now);
+  else `payload.t0 >= p.clientTime − SAME_TIME_EPSILON` → another touch won (blend to it); else older → keep the prediction.
+  Do it in the same commit as R-004 (both touch the payload/BallService state).

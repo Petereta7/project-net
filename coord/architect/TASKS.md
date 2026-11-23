@@ -416,7 +416,7 @@
 ---
 
 ### T-017 — Fluid touches: client-side prediction + smooth reconciliation
-- **Status:** OPEN
+- **Status:** ACCEPTED (reviewed @ 6fa1ca8 — pose + contact on the same frame, 0.000-stud correction at 150 ms lag; R-005 minor)
 - **Milestone:** M2 (Tier 1)
 - **Depends on:** T-015, T-016
 - **Spec:**
@@ -467,7 +467,7 @@
     gravity scale + drag. Aiming into the net is allowed (net physics handles it).
   - **Feint:** pressing RMB while LMB is charging converts the request to `kind="Feint"`: speed `Feint.Speed`; land on the opponent side
     at `min(Feint.MaxLandingDistanceFromNet, …)` from the net along the camera yaw; choose the flight so the ball clears
-    `NetTopY + Feint.NetClearance` at the net plane (blocker clearance comes with T-020). Solve with `solveLaunch` and the smallest
+    `NetTopY + Feint.NetClearance` at the net plane (blocker clearance comes with the Block/wipe tasks). Solve with `solveLaunch` and the smallest
     flight time that clears; fall back to a 1.0 s flight if none.
   - Placeholder poses: arm cocked while charging, swing on release.
   - Client prediction per T-017.
