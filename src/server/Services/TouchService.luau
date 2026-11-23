@@ -20,8 +20,9 @@
 --   no_character   no character / root part / history
 --   not_grounded   the character was in the air at t
 --   not_in_stance  the client has not reported bump stance (Net.ActionState.bumpStance)
---   out_of_range   ball at t is farther than HitboxRadius x Zone hitbox mult + Config.Net.HitTolerance from the
---                  receive hitbox centre of the rewound root CFrame (TouchMath.inReceiveHitbox)
+--   out_of_range   T-021: the ball path over [t - Config.Net.HitSweepTime, t] (not before the trajectory's t0) misses
+--                  the receive box of the rewound root CFrame (TouchMath.receiveSweepHit: box x Zone hitbox mult, half-
+--                  extents + ball radius + Config.Net.HitTolerance)
 -- On success: power = SpendForTouch(ReceiveCost) x Zone power (A-009), AddTouch, yaw = rewound facing, pitch from
 -- aim, error drawn in +-TouchMath.receiveMaxErrorDegrees(charge), new trajectory from the *rewound contact* (R-003:
 -- p0 = old trajectory at t, t0 = t; clients evaluate it at the current time, so there is no backwards jump),
@@ -204,15 +205,10 @@ local function receive(player: Player, request: Request, t: number): string
 	local zone = PlayerStateService:GetZoneMultipliers(player)
 	local hitboxMult = if zone then zone.hitbox else 1
 	local look = sample.cframe.LookVector
+	local ballBefore = Trajectory.positionAt(traj, math.max(t - Config.Net.HitSweepTime, traj.t0))
 	local ballAtT = Trajectory.positionAt(traj, t)
 	if
-		not TouchMath.inReceiveHitbox(
-			ballAtT,
-			sample.cframe.Position,
-			look,
-			hitboxMult,
-			Config.Net.HitTolerance
-		)
+		not TouchMath.receiveSweepHit(ballBefore, ballAtT, sample.cframe, hitboxMult, Config.Net.HitTolerance)
 	then
 		return reject(player, request, "out_of_range")
 	end

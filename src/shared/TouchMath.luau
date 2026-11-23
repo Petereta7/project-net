@@ -11,8 +11,9 @@
 -- target Set.TargetAboveNet above the net top (a hittable point, not the floor), reached in exactly Set.TravelTime
 -- with the Set ball feel. Set hitbox: sphere of radius Set.HitboxRadius (x Zone) centred Set.HitboxUp above the root.
 --
--- Receive hitbox: a sphere of radius Config.Receive.HitboxRadius (x Zone hitbox multiplier) centred
--- Config.Receive.HitboxForward studs in front of the HumanoidRootPart along its horizontal facing.
+-- Receive hitbox (T-021): an oriented box, a thick slab at the body centre tilted forward (TouchMath.receiveBox). The
+-- hit test sweeps the ball path between two instants (segment vs box, slab method) with the ball radius added to the
+-- half-extents, so a fast ball can't skip through between frames (TouchMath.receiveSweepHit).
 -- T-022: receiveHitbox / setHitbox return each hitbox's geometry; the hit tests and the client's HitboxVisualizer both
 -- use them, so the drawing can't disagree with the real check.
 
@@ -199,29 +200,93 @@ function TouchMath.touchWindowReason(t: number, t0: number, landTime: number, is
 	return nil
 end
 
--- Centre of the receive hitbox for a root part at `rootPos` facing `look`.
-function TouchMath.receiveHitboxCentre(rootPos: Vector3, look: Vector3): Vector3
-	local facing = TouchMath.flatUnit(look) or Vector3.zero
-	return rootPos + facing * Config.Receive.HitboxForward
+-- T-021: the receive box tilt in degrees, signed: +BoxTiltFromFlat if BoxTiltFrontUp (front edge higher), else minus.
+function TouchMath.receiveTiltDegrees(): number
+	local r = Config.Receive
+	return if r.BoxTiltFrontUp then r.BoxTiltFromFlat else -r.BoxTiltFromFlat
 end
 
--- T-022: the receive hitbox as a sphere (centre, radius): receiveHitboxCentre, radius Receive.HitboxRadius x
--- `hitboxMult` (no latency tolerance). Shared by the hit test and the debug visualizer.
-function TouchMath.receiveHitbox(rootPos: Vector3, look: Vector3, hitboxMult: number): (Vector3, number)
-	return TouchMath.receiveHitboxCentre(rootPos, look), Config.Receive.HitboxRadius * hitboxMult
+-- T-021: the receive hitbox as an oriented box (box CFrame, full size) for a root part CFrame `root`. Follows the root's
+-- yaw only: centre = root + facing x Receive.BoxForward + up x Receive.BoxUp; the box looks along the horizontal
+-- facing, then is rotated `tiltDeg` (default TouchMath.receiveTiltDegrees(); positive = front edge up) about its
+-- sideways axis. Local size = (Width, Thickness, Length) x `hitboxMult` (Zone); no latency tolerance. Shared by the hit
+-- test and the debug visualizer.
+function TouchMath.receiveBox(root: CFrame, hitboxMult: number, tiltDeg: number?): (CFrame, Vector3)
+	local r = Config.Receive
+	local facing = TouchMath.flatUnit(root.LookVector) or Vector3.xAxis
+	local centre = root.Position + facing * r.BoxForward + Vector3.yAxis * r.BoxUp
+	local tilt = tiltDeg or TouchMath.receiveTiltDegrees()
+	local box = CFrame.new(centre, centre + facing) * CFrame.Angles(math.rad(tilt), 0, 0)
+	local size = Vector3.new(r.BoxSize.Width, r.BoxSize.Thickness, r.BoxSize.Length) * hitboxMult
+	return box, size
 end
 
--- Is the ball centre inside the receive hitbox (TouchMath.receiveHitbox, radius + `tolerance`)? `hitboxMult` = Zone
--- hitbox multiplier, `tolerance` extra studs (the server adds Config.Net.HitTolerance for latency; the client passes 0).
-function TouchMath.inReceiveHitbox(
-	ballPos: Vector3,
-	rootPos: Vector3,
-	look: Vector3,
+-- One slab of the slab method: narrows [tMin, tMax] to where o + d * s lies within [-h, h]. nil = no overlap.
+local function slab(o: number, d: number, h: number, tMin: number, tMax: number): (number?, number?)
+	if math.abs(d) < 1e-12 then
+		if math.abs(o) > h then
+			return nil, nil
+		end
+		return tMin, tMax
+	end
+	local s1, s2 = (-h - o) / d, (h - o) / d
+	if s1 > s2 then
+		s1, s2 = s2, s1
+	end
+	local lo, hi = math.max(tMin, s1), math.min(tMax, s2)
+	if lo > hi then
+		return nil, nil
+	end
+	return lo, hi
+end
+
+-- T-021: does the segment a -> b touch the box (CFrame `box`, full size `size`) grown by `inflate` studs on every
+-- half-extent? Returns the fraction along the segment (0..1) of the first contact, or nil. a == b is a point test.
+function TouchMath.segmentHitsBox(
+	a: Vector3,
+	b: Vector3,
+	box: CFrame,
+	size: Vector3,
+	inflate: number
+): number?
+	local la = box:PointToObjectSpace(a)
+	local d = box:PointToObjectSpace(b) - la
+	local half = size / 2 + Vector3.one * inflate
+	local lo, hi = slab(la.X, d.X, half.X, 0, 1)
+	if not lo or not hi then
+		return nil
+	end
+	lo, hi = slab(la.Y, d.Y, half.Y, lo, hi)
+	if not lo or not hi then
+		return nil
+	end
+	lo, hi = slab(la.Z, d.Z, half.Z, lo, hi)
+	return lo
+end
+
+-- T-021: where along the ball's move from `from` to `to` (fraction 0..1) it first touches the receive box of a root at
+-- CFrame `root`, or nil if it doesn't. The ball radius (Ball.Diameter / 2) plus `tolerance` is added to each
+-- half-extent (the server passes Config.Net.HitTolerance, the client 0). `hitboxMult` = Zone hitbox multiplier.
+function TouchMath.receiveSweepFraction(
+	from: Vector3,
+	to: Vector3,
+	root: CFrame,
+	hitboxMult: number,
+	tolerance: number
+): number?
+	local box, size = TouchMath.receiveBox(root, hitboxMult)
+	return TouchMath.segmentHitsBox(from, to, box, size, Config.Ball.Diameter / 2 + tolerance)
+end
+
+-- T-021: does the ball's move from `from` to `to` touch the receive box? (receiveSweepFraction ~= nil)
+function TouchMath.receiveSweepHit(
+	from: Vector3,
+	to: Vector3,
+	root: CFrame,
 	hitboxMult: number,
 	tolerance: number
 ): boolean
-	local centre, radius = TouchMath.receiveHitbox(rootPos, look, hitboxMult)
-	return (ballPos - centre).Magnitude <= radius + tolerance
+	return TouchMath.receiveSweepFraction(from, to, root, hitboxMult, tolerance) ~= nil
 end
 
 return TouchMath

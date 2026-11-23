@@ -3,7 +3,7 @@
 -- every character in the game, plus the ball's collision sphere. Local-only parts (created on this client, so never
 -- replicated): Anchored, CanCollide / CanTouch / CanQuery false, CastShadow false, Neon.
 --
--- Geometry comes from the same shared functions the touch checks use (TouchMath.receiveHitbox / setHitbox), updated
+-- Geometry comes from the same shared functions the touch checks use (TouchMath.receiveBox / setHitbox), updated
 -- every RenderStepped, so the drawing can't disagree with the real check (the server additionally adds
 -- Config.Net.HitTolerance, which is not drawn: the client checks with tolerance 0, like ActionController).
 --   * Colour per kind: receive blue, set yellow (spike red, block purple, dive orange reserved for T-019+).
@@ -12,6 +12,9 @@
 --   * Receive is possible for the local player in bump stance on the ground (same rule as ActionController). Other
 --     players' stance and Zone state are not replicated to this client, so their receive box is always dim and drawn
 --     with Zone multiplier 1. Set is possible whenever the character is alive (ground or air).
+--   * T-021: the receive hitbox is an oriented box (TouchMath.receiveBox; drawn as a Block part, without the ball radius
+--     the hit test adds); "inside" uses the same swept test as ActionController (previous drawn ball position -> current).
+--     While the local player's receive is armed (input buffer, ActionController:IsReceiveArmed) the box pulses.
 --   * Ball collision sphere: a SphereHandleAdornment of radius Ball.Diameter / 2 (AlwaysOnTop) at the drawn ball.
 -- Parts are created once per player and reused (no per-frame Instance creation); destroyed when the player leaves.
 
@@ -24,6 +27,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Net = require(ReplicatedStorage.Shared.Net)
 local TouchMath = require(ReplicatedStorage.Shared.TouchMath)
 local Types = require(ReplicatedStorage.Shared.Types)
+local ActionController = require(script.Parent.ActionController)
 local BallRenderer = require(script.Parent.BallRenderer)
 local InputController = require(script.Parent.InputController)
 
@@ -34,6 +38,10 @@ local INSIDE_TRANSPARENCY = 0.7
 local INSIDE_COLOR = Color3.fromRGB(60, 255, 90)
 local BALL_SPHERE_COLOR = Color3.fromRGB(255, 255, 255)
 local BALL_SPHERE_TRANSPARENCY = 0.6
+-- T-021: while a receive is armed its box pulses between these transparencies, PULSE_HZ times a second.
+local PULSE_MIN_TRANSPARENCY = 0.45
+local PULSE_MAX_TRANSPARENCY = 0.85
+local PULSE_HZ = 6
 
 type HitboxKind = "Receive" | "Set"
 
@@ -63,10 +71,10 @@ local ballSphere: SphereHandleAdornment
 local visuals: { [Player]: { [HitboxKind]: Visual } } = {}
 local localZoneActive = false
 
-local function makePart(name: string): Part
+local function makePart(name: string, shape: Enum.PartType): Part
 	local part = Instance.new("Part")
 	part.Name = name
-	part.Shape = Enum.PartType.Ball
+	part.Shape = shape
 	part.Anchored = true
 	part.CanCollide = false
 	part.CanTouch = false
@@ -84,7 +92,8 @@ local function visualsFor(owner: Player): { [HitboxKind]: Visual }
 	end
 	local created: { [HitboxKind]: Visual } = {}
 	for _, def in KINDS do
-		created[def.kind] = { part = makePart(`{owner.Name}_{def.kind}Hitbox`) }
+		local shape = if def.kind == "Receive" then Enum.PartType.Block else Enum.PartType.Ball
+		created[def.kind] = { part = makePart(`{owner.Name}_{def.kind}Hitbox`, shape) }
 	end
 	visuals[owner] = created
 	return created
@@ -118,18 +127,20 @@ local function aliveRoot(character: Model?): (Humanoid?, BasePart?)
 	return humanoid, root
 end
 
--- Geometry (centre, radius) of `kind` for a root part, from the shared TouchMath functions.
-local function geometry(kind: HitboxKind, root: BasePart, hitboxMult: number): (Vector3, number)
+-- Placement (part CFrame, part size) of `kind` for a root part, from the shared TouchMath functions.
+local function geometry(kind: HitboxKind, root: BasePart, hitboxMult: number): (CFrame, Vector3)
 	if kind == "Receive" then
-		return TouchMath.receiveHitbox(root.Position, root.CFrame.LookVector, hitboxMult)
+		return TouchMath.receiveBox(root.CFrame, hitboxMult)
 	end
-	return TouchMath.setHitbox(root.Position, hitboxMult)
+	local centre, radius = TouchMath.setHitbox(root.Position, hitboxMult)
+	return CFrame.new(centre), Vector3.one * (radius * 2)
 end
 
 -- Is the drawn ball inside `kind`? The same check ActionController runs before sending a request (tolerance 0).
 local function inside(kind: HitboxKind, ballPos: Vector3, root: BasePart, hitboxMult: number): boolean
 	if kind == "Receive" then
-		return TouchMath.inReceiveHitbox(ballPos, root.Position, root.CFrame.LookVector, hitboxMult, 0)
+		local from = BallRenderer:GetPreviousBallPosition() or ballPos
+		return TouchMath.receiveSweepHit(from, ballPos, root.CFrame, hitboxMult, 0)
 	end
 	return TouchMath.inSetHitbox(ballPos, root.Position, hitboxMult, 0)
 end
@@ -174,14 +185,18 @@ local function render()
 		local hitboxMult = if owner == player and localZoneActive then Config.Zone.HitboxMultiplier else 1
 		for _, def in KINDS do
 			local v = set[def.kind]
-			local centre, radius = geometry(def.kind, root, hitboxMult)
-			local diameter = radius * 2
-			if v.part.Size.X ~= diameter then
-				v.part.Size = Vector3.one * diameter
+			local cframe, size = geometry(def.kind, root, hitboxMult)
+			if v.part.Size ~= size then
+				v.part.Size = size
 			end
-			v.part.CFrame = CFrame.new(centre)
+			v.part.CFrame = cframe
 			if ballPos and inside(def.kind, ballPos, root, hitboxMult) then
 				style(v, INSIDE_COLOR, INSIDE_TRANSPARENCY)
+			elseif def.kind == "Receive" and owner == player and ActionController:IsReceiveArmed() then
+				local wave = 0.5 + 0.5 * math.sin(os.clock() * PULSE_HZ * 2 * math.pi)
+				local pulse = PULSE_MIN_TRANSPARENCY
+					+ (PULSE_MAX_TRANSPARENCY - PULSE_MIN_TRANSPARENCY) * wave
+				style(v, def.color, pulse)
 			elseif possible(def.kind, owner, humanoid) then
 				style(v, def.color, LIT_TRANSPARENCY)
 			else

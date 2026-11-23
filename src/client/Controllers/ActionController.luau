@@ -2,11 +2,15 @@
 -- ActionController: charge meters; sends touch requests (ARCHITECTURE 3.3).
 --
 -- T-015 Receive (GDD 3.4): while bump stance (RMB) is held on the ground, holding PrimaryHit (LMB) charges 0 -> 1 over
--- Config.Receive.ChargeTime. On release, if the ball this client draws (BallRenderer) is inside the receive hitbox
--- (TouchMath.inReceiveHitbox, Zone hitbox multiplier from the last PlayerState, no tolerance), it fires
--- Net.TouchRequest { kind = "Receive", aim = camera LookVector, charge, clientTime = GetServerTimeNow() } and shows a
--- placeholder bump pose (both arms forward) for Config.Receive.PoseDuration. Otherwise the charge is simply lost
--- (no request). Releasing the stance or leaving the ground cancels a charge.
+-- Config.Receive.ChargeTime. On release, if the drawn ball (BallRenderer) touched the receive box this frame (T-021:
+-- TouchMath.receiveSweepHit on the segment previous drawn position -> current, Zone hitbox multiplier from the last
+-- PlayerState, no tolerance), it fires Net.TouchRequest { kind = "Receive", aim = camera LookVector, charge,
+-- clientTime = GetServerTimeNow() } and shows a placeholder bump pose (both arms forward) for Config.Receive.PoseDuration.
+-- T-021 input buffer: otherwise the release *arms* the receive for Config.Receive.BufferTime with the charge it had at
+-- release; every frame while armed the same swept test runs and the request fires the moment the ball enters the box
+-- (log "[NET] Receive buffered ..."). An arm that runs out is a whiff (log "[NET] Receive buffer expired ..."); losing
+-- the stance / leaving the ground or starting a new charge drops it. Releasing the stance or leaving the ground
+-- cancels a charge.
 -- Net.TouchRejected ends the pose early and logs "[NET] Touch rejected <kind>: <reason>".
 -- T-017: in the same frame as the request, the predicted receive (TouchMath.buildReceive on the drawn trajectory,
 -- error 0, power guessed from the last PlayerState via TouchMath.predictTouchPower) goes to BallRenderer:Predict,
@@ -14,10 +18,12 @@
 -- T-018 Set (GDD 3.5): pressing SetForward (F) / SetBackward (R), on the ground or in the air, with the drawn ball inside
 -- the set hitbox (TouchMath.inSetHitbox, no tolerance) fires { kind = "Set", aim, charge = 1, clientTime, setBack },
 -- predicts TouchMath.buildSet (no random error) and shows a placeholder pose (both hands above the head) for
--- Config.Set.PoseDuration. Outside the hitbox nothing is sent.
+-- Config.Set.PoseDuration. T-021: outside the hitbox the press is armed for Config.Set.BufferTime and fires the moment
+-- the ball enters it (log "[NET] Set buffered ..."); nothing is sent if it never does.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -42,6 +48,12 @@ local zoneActive = false
 local stamina: number = Config.Stamina.Max
 local receiveCharging = false
 local receiveChargeStart = 0
+-- T-021 input buffer: a release / press waiting for the ball to enter the hitbox (os.clock times).
+type ArmedReceive = { expires: number, releasedAt: number, charge: number }
+type ArmedSet = { expires: number, pressedAt: number, back: boolean }
+local armedReceive: ArmedReceive? = nil
+local armedSet: ArmedSet? = nil
+local lastStepClock = os.clock()
 local poseToken = 0
 -- Posed frames -> original CFrame while the pose is shown: a Motor6D's C0, or for avatars whose joints are
 -- AnimationConstraints (physics-based rigs) the joint's Attachment0 (its CFrame plays the role of C0).
@@ -111,25 +123,36 @@ local function receiveCharge(): number
 	return math.clamp((os.clock() - receiveChargeStart) / Config.Receive.ChargeTime, 0, 1)
 end
 
-local function releaseReceive()
-	if not receiveCharging then
-		return
-	end
-	receiveCharging = false
-	local _, root = getHumanoid()
+local function hitboxMult(): number
+	return if zoneActive then Config.Zone.HitboxMultiplier else 1
+end
+
+-- T-021: where along the drawn ball's move from the previous frame to this one (fraction 0..1) it first touched the
+-- receive box, or nil if it didn't.
+local function receiveBoxFraction(root: BasePart): number?
 	local ballPos = BallRenderer:GetBallPosition()
-	local camera = Workspace.CurrentCamera
-	if not root or not ballPos or not camera then
-		return
+	if not ballPos then
+		return nil
 	end
-	local hitboxMult = if zoneActive then Config.Zone.HitboxMultiplier else 1
-	if not TouchMath.inReceiveHitbox(ballPos, root.Position, root.CFrame.LookVector, hitboxMult, 0) then
-		return -- whiff: charge lost, nothing sent
+	local from = BallRenderer:GetPreviousBallPosition() or ballPos
+	return TouchMath.receiveSweepFraction(from, ballPos, root.CFrame, hitboxMult(), 0)
+end
+
+local function ballInSetHitbox(root: BasePart): boolean
+	local ballPos = BallRenderer:GetBallPosition()
+	return ballPos ~= nil and TouchMath.inSetHitbox(ballPos, root.Position, hitboxMult(), 0)
+end
+
+-- Send the receive request (the ball is known to be in the box), predict it, show the pose.
+local function fireReceive(root: BasePart, charge: number)
+	local camera = Workspace.CurrentCamera
+	if not camera then
+		return
 	end
 	local payload: Types.TouchRequestPayload = {
 		kind = "Receive",
 		aim = camera.CFrame.LookVector,
-		charge = receiveCharge(),
+		charge = charge,
 		clientTime = Workspace:GetServerTimeNow(),
 	}
 	requestRemote:FireServer(payload)
@@ -143,16 +166,10 @@ local function releaseReceive()
 	showPose(POSE_SHOULDER_ANGLE, Config.Receive.PoseDuration)
 end
 
--- T-018: F / R pressed. No charge; outside the hitbox nothing is sent.
-local function trySet(back: boolean)
-	local _, root = getHumanoid()
-	local ballPos = BallRenderer:GetBallPosition()
+-- Send the set request (the ball is known to be in the hitbox), predict it, show the pose.
+local function fireSet(root: BasePart, back: boolean)
 	local camera = Workspace.CurrentCamera
-	if not root or not ballPos or not camera then
-		return
-	end
-	local hitboxMult = if zoneActive then Config.Zone.HitboxMultiplier else 1
-	if not TouchMath.inSetHitbox(ballPos, root.Position, hitboxMult, 0) then
+	if not camera then
 		return
 	end
 	local payload: Types.TouchRequestPayload = {
@@ -171,6 +188,88 @@ local function trySet(back: boolean)
 		BallRenderer:Predict(predicted, payload.clientTime, payload.kind)
 	end
 	showPose(SET_POSE_SHOULDER_ANGLE, Config.Set.PoseDuration)
+end
+
+local function releaseReceive()
+	if not receiveCharging then
+		return
+	end
+	receiveCharging = false
+	local _, root = getHumanoid()
+	if not root then
+		return
+	end
+	local charge = receiveCharge()
+	if receiveBoxFraction(root) then
+		fireReceive(root, charge)
+		return
+	end
+	-- T-021: not in the box yet -> arm. A ball that has already passed never enters again, so that is still a whiff.
+	local t = os.clock()
+	armedReceive = { expires = t + Config.Receive.BufferTime, releasedAt = t, charge = charge }
+end
+
+-- T-018: F / R pressed. No charge. T-021: outside the hitbox the press is armed for Set.BufferTime.
+local function trySet(back: boolean)
+	local _, root = getHumanoid()
+	if not root then
+		return
+	end
+	if ballInSetHitbox(root) then
+		armedSet = nil
+		fireSet(root, back)
+		return
+	end
+	local t = os.clock()
+	armedSet = { expires = t + Config.Set.BufferTime, pressedAt = t, back = back }
+end
+
+-- T-021: every frame, fire an armed receive / set the moment the ball enters its hitbox, or let it expire.
+-- The receive entry time is interpolated inside the frame (previous step -> now, by the swept-hit fraction), so a ball
+-- that entered before the arm expired still counts when the frame that shows it comes later (low frame rates).
+local function stepBuffers()
+	local t = os.clock()
+	local frameStart = lastStepClock
+	lastStepClock = t
+	local r = armedReceive
+	if r then
+		local _, root = getHumanoid()
+		local fraction = if root then receiveBoxFraction(root) else nil
+		local from = math.max(frameStart, r.releasedAt)
+		local enteredAt = if fraction then from + (t - from) * fraction else nil
+		if not root or not inStance() then
+			armedReceive = nil
+		elseif enteredAt and enteredAt <= r.expires then
+			armedReceive = nil
+			print(
+				string.format(
+					"[NET] Receive buffered: ball entered %.3f s after release (fired at %.3f s)",
+					enteredAt - r.releasedAt,
+					t - r.releasedAt
+				)
+			)
+			fireReceive(root, r.charge)
+		elseif t > r.expires then
+			armedReceive = nil
+			print(string.format("[NET] Receive buffer expired after %.3f s (whiff)", t - r.releasedAt))
+		end
+	end
+	local s = armedSet
+	if s then
+		local _, root = getHumanoid()
+		if not root or t > s.expires then
+			armedSet = nil
+		elseif ballInSetHitbox(root) then
+			armedSet = nil
+			print(string.format("[NET] Set buffered: fired %.3f s after press", t - s.pressedAt))
+			fireSet(root, s.back)
+		end
+	end
+end
+
+-- T-021: is a receive release armed right now (HitboxVisualizer pulses the receive box while it is)?
+function ActionController:IsReceiveArmed(): boolean
+	return armedReceive ~= nil
 end
 
 local function onRejected(payload: Types.TouchRejectedPayload)
@@ -194,6 +293,7 @@ function ActionController:Start()
 		if action == "PrimaryHit" then
 			if isDown then
 				if inStance() then
+					armedReceive = nil -- a new charge replaces an armed release
 					receiveCharging = true
 					receiveChargeStart = os.clock()
 				end
@@ -209,8 +309,12 @@ function ActionController:Start()
 		end
 	end)
 
+	RunService.RenderStepped:Connect(stepBuffers)
+
 	player.CharacterAdded:Connect(function()
 		receiveCharging = false
+		armedReceive = nil
+		armedSet = nil
 		table.clear(posedJoints)
 	end)
 end

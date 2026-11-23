@@ -1,5 +1,5 @@
 --!strict
--- TouchMath (T-015). Real Config: Receive short 8 / long 26 / arc 12, hitbox r 4 forward 2; ball radius 0.75.
+-- TouchMath (T-015). Real Config: Receive short 8 / long 26 / arc 12, receive box 7x3x7 forward 1 (T-021); ball radius 0.75.
 
 local BallSim = require("../src/shared/BallSim")
 local Config = require("../src/shared/Config")
@@ -118,22 +118,107 @@ return function(test)
 		expect.near(TouchMath.pitchDegrees(Vector3.zero), 0, 1e-9, "zero vector")
 	end)
 
-	test("receive hitbox: centre 2 studs ahead, radius 4 x mult + tolerance", function()
-		local root = Vector3.new(-10, 3, 0)
-		local look = Vector3.new(1, 0.3, 0)
-		expect.vecNear(TouchMath.receiveHitboxCentre(root, look), Vector3.new(-8, 3, 0), 1e-9, "centre")
-		expect.truthy(TouchMath.inReceiveHitbox(Vector3.new(-4.01, 3, 0), root, look, 1, 0), "inside")
-		expect.truthy(not TouchMath.inReceiveHitbox(Vector3.new(-3.9, 3, 0), root, look, 1, 0), "outside")
-		expect.truthy(TouchMath.inReceiveHitbox(Vector3.new(-3.9, 3, 0), root, look, 1, 1), "tolerance")
-		expect.truthy(TouchMath.inReceiveHitbox(Vector3.new(-3.5, 3, 0), root, look, 1.15, 0), "zone mult")
-		expect.truthy(not TouchMath.inReceiveHitbox(Vector3.new(-12.1, 3, 0), root, look, 1, 0), "behind")
+	test(
+		"T-021: receive box, tilt 0, facing +X, root (0,3,0): x [-2.5,4.5], y [1.5,4.5], z [-3.5,3.5]",
+		function()
+			local root = CFrame.new(Vector3.new(0, 3, 0), Vector3.new(1, 3, 0))
+			local box, size = TouchMath.receiveBox(root, 1, 0)
+			expect.vecNear(box.Position, Vector3.new(1, 3, 0), 1e-6, "centre")
+			expect.vecNear(size, Vector3.new(7, 3, 7), 1e-9, "size (Width, Thickness, Length)")
+			local function inBox(p: Vector3): boolean
+				return TouchMath.segmentHitsBox(p, p, box, size, 0) ~= nil
+			end
+			expect.truthy(inBox(Vector3.new(4, 3, 3)), "(4,3,3) in")
+			expect.truthy(not inBox(Vector3.new(4, 4.6, 0)), "(4,4.6,0) out")
+			expect.truthy(inBox(Vector3.new(-2.49, 1.51, -3.49)), "near corner (-2.5, 1.5, -3.5) in")
+			expect.truthy(inBox(Vector3.new(4.49, 4.49, 3.49)), "near corner (4.5, 4.5, 3.5) in")
+			expect.truthy(not inBox(Vector3.new(-2.6, 3, 0)), "x -2.6 out")
+			expect.truthy(not inBox(Vector3.new(4.6, 3, 0)), "x 4.6 out")
+			expect.truthy(not inBox(Vector3.new(1, 1.4, 0)), "y 1.4 out")
+			expect.truthy(not inBox(Vector3.new(1, 3, 3.6)), "z 3.6 out")
+			expect.truthy(not inBox(Vector3.new(1, 3, -3.6)), "z -3.6 out")
+		end
+	)
+
+	test("T-021: receive box follows root yaw only, Zone mult scales the size", function()
+		-- Root pitched up and facing -Z: the box still looks along -Z (horizontal), centre 1 stud ahead.
+		local root = CFrame.new(Vector3.new(5, 3, 5), Vector3.new(5, 4, 4))
+		local box, size = TouchMath.receiveBox(root, 1.15, 0)
+		expect.vecNear(box.Position, Vector3.new(5, 3, 4), 1e-6, "centre")
+		expect.vecNear(box.LookVector, Vector3.new(0, 0, -1), 1e-6, "look horizontal")
+		expect.vecNear(size, Vector3.new(7, 3, 7) * 1.15, 1e-9, "zone size")
 	end)
 
-	test("T-022: receiveHitbox / setHitbox geometry (shared with the visualizer)", function()
+	test(
+		"T-021: receive box, tilt 30: point 3 studs along the length axis in, +1.6 along the normal out",
+		function()
+			local root = CFrame.new(Vector3.new(0, 3, 0), Vector3.new(1, 3, 0))
+			local box, size = TouchMath.receiveBox(root, 1, 30)
+			local c, s = math.cos(math.rad(30)), math.sin(math.rad(30))
+			local onAxis = Vector3.new(0, 3, 0) + Vector3.xAxis * (1 + 3 * c) + Vector3.yAxis * (3 * s)
+			expect.truthy(
+				TouchMath.segmentHitsBox(onAxis, onAxis, box, size, 0) ~= nil,
+				"on the length axis: in"
+			)
+			local normal = box.UpVector
+			expect.vecNear(normal, Vector3.new(-s, c, 0), 1e-6, "thickness normal tilted back")
+			local off = onAxis + normal * 1.6
+			expect.truthy(
+				TouchMath.segmentHitsBox(off, off, box, size, 0) == nil,
+				"1.6 along the normal: out"
+			)
+			local inside = onAxis + normal * 1.4
+			expect.truthy(
+				TouchMath.segmentHitsBox(inside, inside, box, size, 0) ~= nil,
+				"1.4 along the normal: in"
+			)
+			-- The front edge is higher than the back (BoxTiltFrontUp = true by default).
+			expect.truthy(box.LookVector.Y > 0, "front edge up")
+			expect.near(TouchMath.receiveTiltDegrees(), Config.Receive.BoxTiltFromFlat, 1e-9, "default tilt")
+		end
+	)
+
+	test("T-021: swept hit with ball radius 0.75", function()
+		expect.near(Config.Ball.Diameter / 2, 0.75, 1e-9, "ball radius")
+		local root = CFrame.new(Vector3.new(0, 3, 0), Vector3.new(1, 3, 0))
+		local a, b = Vector3.new(-10, 3, 0), Vector3.new(10, 3, 0)
+		local box0, size0 = TouchMath.receiveBox(root, 1, 0)
+		local box30, size30 = TouchMath.receiveBox(root, 1, 30)
+		local r = Config.Ball.Diameter / 2
+		expect.truthy(TouchMath.segmentHitsBox(a, b, box0, size0, r) ~= nil, "through, tilt 0")
+		expect.truthy(TouchMath.segmentHitsBox(a, b, box30, size30, r) ~= nil, "through, tilt 30")
+		local a6, b6 = Vector3.new(-10, 6, 0), Vector3.new(10, 6, 0)
+		expect.truthy(TouchMath.segmentHitsBox(a6, b6, box0, size0, r) == nil, "y 6 > 4.5 + 0.75: miss")
+		local a5, b5 = Vector3.new(-10, 5.2, 0), Vector3.new(10, 5.2, 0)
+		expect.truthy(TouchMath.segmentHitsBox(a5, b5, box0, size0, r) ~= nil, "y 5.2 < 4.5 + 0.75: hit")
+		-- Both endpoints outside the box on opposite sides (a frame skips over it): still a hit, first contact fraction.
+		local frac = TouchMath.segmentHitsBox(a, b, box0, size0, r)
+		expect.near(frac :: number, (-2.5 - r + 10) / 20, 1e-6, "first contact at x = -3.25")
+		-- Segment that stops short of the box: miss.
+		expect.truthy(
+			TouchMath.segmentHitsBox(a, Vector3.new(-3.3, 3, 0), box0, size0, r) == nil,
+			"stops short"
+		)
+		-- receiveSweepHit uses the configured tilt + ball radius + tolerance.
+		expect.truthy(TouchMath.receiveSweepHit(a, b, root, 1, 0), "receiveSweepHit through")
+		expect.near(
+			TouchMath.receiveSweepFraction(a, b, root, 1, 0) :: number,
+			TouchMath.segmentHitsBox(a, b, box30, size30, r) :: number,
+			1e-9,
+			"receiveSweepFraction = segmentHitsBox with the configured tilt"
+		)
+		local far = Vector3.new(1, 3, 5.0) -- z: 3.5 + 0.75 = 4.25 < 5 <= 4.25 + 1
+		expect.truthy(not TouchMath.receiveSweepHit(far, far, root, 1, 0), "beside the box: out")
+		expect.truthy(
+			TouchMath.receiveSweepHit(far, far, root, 1, Config.Net.HitTolerance),
+			"with tolerance 1: in"
+		)
+	end)
+
+	test("T-022: receiveBox / setHitbox geometry (shared with the visualizer)", function()
 		local root = Vector3.new(-10, 3, 0)
-		local c, r = TouchMath.receiveHitbox(root, Vector3.new(1, 0.3, 0), 1.15)
-		expect.vecNear(c, Vector3.new(-8, 3, 0), 1e-9, "receive centre")
-		expect.near(r, 4.6, 1e-9, "receive radius 4 x 1.15")
+		local _, size = TouchMath.receiveBox(CFrame.new(root, root + Vector3.xAxis), 1.15)
+		expect.vecNear(size, Vector3.new(7, 3, 7) * 1.15, 1e-9, "receive size x 1.15")
 		local sc, sr = TouchMath.setHitbox(root, 1)
 		expect.vecNear(sc, Vector3.new(-10, 6, 0), 1e-9, "set centre")
 		expect.near(sr, 5, 1e-9, "set radius")

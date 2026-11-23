@@ -69,6 +69,8 @@ local drawn: Track? = nil -- what is drawn: `authoritative`, or a local predicti
 local pending: Pending? = nil
 local blend: Blend? = nil
 local inFlight = false
+-- T-021: where the ball was drawn on the previous frame while in flight (nil if it wasn't), for swept hit tests.
+local previousPos: Vector3? = nil
 
 local function makePart(name: string): Part
 	local part = Instance.new("Part")
@@ -123,6 +125,7 @@ end
 local function hide()
 	authoritative, drawn, pending, blend = nil, nil, nil, nil
 	inFlight = false
+	previousPos = nil
 	ball.Parent = nil
 	marker.Parent = nil
 end
@@ -196,6 +199,7 @@ local function render()
 	local track = drawn
 	if not track then
 		inFlight = false
+		previousPos = nil
 		return
 	end
 	local now = Workspace:GetServerTimeNow()
@@ -214,6 +218,7 @@ local function render()
 			pos = Reconcile.blend(fromPos, pos, elapsed, Config.Ball.ReconcileTime)
 		end
 	end
+	previousPos = if inFlight and ball.Parent ~= nil then ball.Position else nil
 	inFlight = flying
 	ball.Position = pos
 
@@ -234,6 +239,15 @@ function BallRenderer:GetBallPosition(): Vector3?
 		return nil
 	end
 	return ball.Position
+end
+
+-- T-021: where the ball was drawn on the frame before GetBallPosition's (nil if it was not in flight then). The
+-- segment previous -> current is what the client's swept receive test checks.
+function BallRenderer:GetPreviousBallPosition(): Vector3?
+	if not inFlight or ball.Parent == nil then
+		return nil
+	end
+	return previousPos
 end
 
 -- T-017: the trajectory the drawn ball follows now (nil when hidden). ActionController builds its prediction from

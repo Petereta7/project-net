@@ -72,17 +72,27 @@ local Config = {
 
 	Receive = {
 		ChargeTime = 0.35, -- GDD 3.4, seconds for charge 0 -> 1
-		HitboxRadius = 4, -- GDD 3.4, sphere in front of chest
 		MaxAngularErrorDegrees = 22, -- GDD 3.4 / T-016 (was 35), error at charge 0 (scaled by 1 - charge)
 		ShortDistance = 8, -- GDD 3.4 / T-015, studs, pass distance with the camera pitched fully up or down
 		LongDistance = 26, -- GDD 3.4 / T-015, studs, pass distance with a level camera
 		ArcHeight = 12, -- GDD 3.4 / T-015, studs, apex above the contact point (high, soft arc)
-		HitboxForward = 2, -- GDD 3.4 / T-015, studs, hitbox centre = root part + horizontal facing x this
+		-- T-021 receive hitbox: oriented box (thick slab at the body centre, tilted forward), see TouchMath.receiveBox.
+		BoxForward = 1, -- T-021 TUNE, studs, box centre = root part + horizontal facing x this ...
+		BoxUp = 0, -- T-021 TUNE, studs, ... + up x this
+		BoxSize = { -- T-021 TUNE, studs, before the Zone hitbox multiplier
+			Width = 7, -- sideways (box local X)
+			Thickness = 3, -- perpendicular to the length axis (box local Y)
+			Length = 7, -- along the tilted forward axis (box local Z)
+		},
+		BoxTiltFromFlat = 30, -- T-021 TUNE, degrees the length axis is tilted above horizontal
+		BoxTiltFrontUp = true, -- T-021, true = front edge higher; flip to false to tilt the other way
+		BufferTime = 0.2, -- T-021 TUNE, s: LMB released before the ball is in the box arms the receive this long
 		PoseDuration = 0.3, -- T-015, seconds the placeholder bump pose (arms forward) is shown on the client
 	},
 
 	Set = {
 		HitboxRadius = 5, -- GDD 3.5, sphere above head
+		BufferTime = 0.1, -- T-021 TUNE, s: F / R pressed before the ball is in the set hitbox stays armed this long
 		HitboxUp = 3, -- T-018 TUNE, studs, hitbox centre = root part + up x this (above the head)
 		TravelTime = 1.1, -- GDD 3.5, seconds
 		ShortDistance = 6, -- T-018 TUNE, studs, set distance with the camera pitched fully up or down
@@ -94,6 +104,7 @@ local Config = {
 	Spike = {
 		ChargeTime = 0.4, -- GDD 3.6, seconds for charge 0 -> 1
 		HitboxRadius = 5, -- GDD 3.6, sphere around raised hand
+		BufferTime = 0.1, -- T-021 TUNE, s: spike input buffer (used by T-019)
 		MinSpeed = 60, -- GDD 3.6, studs/s at charge 0
 		MaxSpeed = 140, -- GDD 3.6, studs/s at charge 1
 		WipeBandHeight = 1, -- GDD 3.6, top band of blocker hitbox, studs
@@ -205,6 +216,7 @@ local Config = {
 		MaxRewind = 0.25, -- ARCHITECTURE 3, max lag-compensation rewind, seconds
 		HitTolerance = 1.0, -- ARCHITECTURE 3 / T-015, extra studs the server allows on touch range checks (latency)
 		HistorySeconds = 1, -- ARCHITECTURE 3 / T-015, seconds of character root CFrames the server keeps
+		HitSweepTime = 1 / 60, -- T-021, s: the server sweeps the ball path over [t - this, t] for touch hit tests
 		LandingGrace = 0.15, -- R-003 TUNE, seconds the server waits after a planned landing before the rally ends (<= MaxRewind)
 	},
 
