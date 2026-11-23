@@ -30,6 +30,8 @@ export type BallTrajectoryPayload = {
 	v0: Vector3,
 	t0: number, -- server time (workspace:GetServerTimeNow())
 	curves: { Curve }?,
+	gravity: number, -- T-016, studs/s^2 of this trajectory (Config.Ball.Gravity x BallFeel GravityScale)
+	drag: number, -- T-016, linear air drag k (0 = plain parabola)
 	kind: TouchKind,
 	toucher: number?, -- UserId of last toucher; nil for debug launches
 }

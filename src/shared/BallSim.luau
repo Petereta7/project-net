@@ -14,6 +14,7 @@
 local Config = require("./Config")
 local Court = require("./Court")
 local Trajectory = require("./Trajectory")
+local Types = require("./Types")
 
 type Trajectory = Trajectory.Trajectory
 
@@ -87,7 +88,8 @@ function BallSim.netBounce(traj: Trajectory, t: number, damping: number?): Traje
 		Vector3.new(-vel.X * k, vel.Y, vel.Z),
 		t,
 		nil,
-		traj.gravity
+		traj.gravity,
+		traj.drag
 	)
 end
 
@@ -104,23 +106,94 @@ function BallSim.tapeDeflect(traj: Trajectory, t: number, damping: number?): Tra
 		Vector3.new(vel.X * k, math.max(vel.Y, 0) * k, vel.Z * k),
 		t,
 		nil,
-		traj.gravity
+		traj.gravity,
+		traj.drag
 	)
 end
 
 -- New trajectory after a fault: the ball stops where it is at `t` and drops straight down (no curves,
 -- zero velocity). Used for antenna faults; it has no net crossing, so its plan only contains the landing.
+-- Gravity and drag are carried over (A-011).
 function BallSim.dropAt(traj: Trajectory, t: number): Trajectory
-	return Trajectory.new(Trajectory.positionAt(traj, t), Vector3.zero, t, nil, traj.gravity)
+	return Trajectory.new(Trajectory.positionAt(traj, t), Vector3.zero, t, nil, traj.gravity, traj.drag)
+end
+
+-- Gravity and drag for a touch kind (GDD 3.1b, Config.BallFeel): (Config.Ball.Gravity x GravityScale, Drag).
+-- Unknown kinds use BallFeel.Default.
+function BallSim.feelFor(kind: Types.TouchKind?): (number, number)
+	local feels = Config.BallFeel :: any
+	local feel = (kind and feels[kind]) or Config.BallFeel.Default
+	return Config.Ball.Gravity * feel.GravityScale, feel.Drag
 end
 
 -- Launch velocity so a ball leaving p0 passes through `target` exactly `flightTime` seconds later (no curves).
--- v0 = (target - p0) / T + (0, g T / 2, 0). `gravity` defaults to Config.Ball.Gravity. Used by the practice
--- machine (T-013) and anything else that aims at a point.
-function BallSim.solveLaunch(p0: Vector3, target: Vector3, flightTime: number, gravity: number?): Vector3
+-- No drag: v0 = (target - p0) / T + (0, g T / 2, 0). With drag k (T-016): e = (1 - e^(-kT)) / k,
+-- v0x = dx / e, v0z = dz / e, v0y = vty + (dy - vty T) / e with vty = -g / k. `gravity` defaults to
+-- Config.Ball.Gravity, `drag` to 0. Used by the practice machine (T-013), touches, and anything that aims at a point.
+function BallSim.solveLaunch(
+	p0: Vector3,
+	target: Vector3,
+	flightTime: number,
+	gravity: number?,
+	drag: number?
+): Vector3
 	assert(flightTime > 0, "BallSim.solveLaunch: flightTime must be > 0")
 	local g = gravity or Config.Ball.Gravity
-	return (target - p0) / flightTime + Vector3.new(0, g * flightTime / 2, 0)
+	local k = drag or 0
+	local delta = target - p0
+	if k < Trajectory.DRAG_EPSILON then
+		return delta / flightTime + Vector3.new(0, g * flightTime / 2, 0)
+	end
+	local e = (1 - math.exp(-k * flightTime)) / k
+	local vty = -g / k
+	return Vector3.new(delta.X / e, vty + (delta.Y - vty * flightTime) / e, delta.Z / e)
+end
+
+-- Initial vertical speed whose apex is `rise` studs above the start (rise >= 0), with gravity g and drag k.
+-- No drag: sqrt(2 g rise). With drag the rise is (g / k^2)(u - ln(1 + u)) with u = k vy / g, monotonic in u,
+-- solved by bracketing + bisection (relative tolerance 1e-10).
+function BallSim.apexLaunchSpeed(rise: number, gravity: number?, drag: number?): number
+	local g = gravity or Config.Ball.Gravity
+	local k = drag or 0
+	if rise <= 0 then
+		return 0
+	end
+	if k < Trajectory.DRAG_EPSILON then
+		return math.sqrt(2 * g * rise)
+	end
+	local function riseOf(u: number): number
+		return g / (k * k) * (u - math.log(1 + u))
+	end
+	local lo, hi = 0, 1
+	while riseOf(hi) < rise do
+		lo = hi
+		hi *= 2
+	end
+	for _ = 1, 200 do
+		local m = (lo + hi) / 2
+		if riseOf(m) < rise then
+			lo = m
+		else
+			hi = m
+		end
+		if hi - lo <= 1e-10 * hi then
+			break
+		end
+	end
+	return (lo + hi) / 2 * g / k
+end
+
+-- Seconds from launch to the apex for an initial vertical speed vy (> 0): vy / g, or ln(1 + k vy / g) / k.
+function BallSim.apexDuration(vy: number, gravity: number?, drag: number?): number
+	local g = gravity or Config.Ball.Gravity
+	local k = drag or 0
+	if vy <= 0 then
+		return 0
+	end
+	if k < Trajectory.DRAG_EPSILON then
+		return vy / g
+	end
+	return math.log(1 + k * vy / g) / k
 end
 
 return BallSim

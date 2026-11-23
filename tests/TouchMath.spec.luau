@@ -61,6 +61,31 @@ return function(test)
 		expect.near(Trajectory.positionAt(traj, Trajectory.apexTime(traj)).Y, 15, 1e-6, "apex")
 	end)
 
+	test("receive with Receive ball feel (drag): apex 15, lands at x 26 / 8 / rotated 10 deg", function()
+		local g, k = BallSim.feelFor("Receive")
+		expect.truthy(k > 0, "receive feel has drag")
+		local function dragReceive(pitch: number, errorDeg: number): (Trajectory.Trajectory, Vector3)
+			local v0 = TouchMath.receiveVelocity(CONTACT, Vector3.xAxis, pitch, 1, errorDeg, g, 1, k)
+			local traj = Trajectory.new(CONTACT, v0, T0, nil, g, k)
+			local _, landPos = Trajectory.landing(traj, BallSim.floorContactY())
+			return traj, landPos
+		end
+		local traj, level = dragReceive(0, 0)
+		expect.near(
+			Trajectory.positionAt(traj, Trajectory.apexTime(traj)).Y,
+			15,
+			1e-4,
+			"apex 12 above contact"
+		)
+		expect.vecNear(level, Vector3.new(26, 0.75, 0), 1e-3, "level camera -> 26")
+		local _, steep = dragReceive(90, 0)
+		expect.vecNear(steep, Vector3.new(8, 0.75, 0), 1e-3, "pitch 90 -> 8")
+		local _, rotated = dragReceive(0, 10)
+		local flat = Vector3.new(rotated.X, 0, rotated.Z)
+		expect.near(flat.Magnitude, 26, 1e-3, "distance unchanged")
+		expect.near(math.deg(math.acos(flat.Unit:Dot(Vector3.xAxis))), 10, 1e-3, "rotated 10 deg")
+	end)
+
 	test("receive: yaw is flattened and normalised", function()
 		local v0 = TouchMath.receiveVelocity(CONTACT, Vector3.new(0, 5, -3), 0, 1, 0, G)
 		expect.near(v0.X, 0, 1e-9, "no X")

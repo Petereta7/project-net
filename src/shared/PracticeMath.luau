@@ -15,10 +15,16 @@
 -- crossing space, so every ball clears the net and the antennas (the machine's Z range is inside it too).
 --
 -- `rand` returns uniform numbers in [0, 1) (Random:NextNumber on the server, fixed values in tests).
+--
+-- Ball feel (T-016, GDD 3.1b): each mode imitates a touch kind and flies with that kind's gravity + drag
+-- (BallSim.feelFor): Receive -> "Serve" (a serve to receive), Set -> "Receive" (a pass to set), Spike -> "Set"
+-- (a set to hit), Block -> "Spike" (an attack to block). The Launch carries kind / gravity / drag so the
+-- server builds the trajectory with exactly the values the launch was solved for.
 
 local BallSim = require("./BallSim")
 local Config = require("./Config")
 local Court = require("./Court")
+local Types = require("./Types")
 
 export type Mode = "Off" | "Receive" | "Set" | "Spike" | "Block"
 
@@ -27,7 +33,23 @@ export type Launch = {
 	v0: Vector3,
 	target: Vector3, -- point the ball passes through at t0 + flightTime (landing point, or apex for Spike)
 	flightTime: number,
+	kind: Types.TouchKind, -- touch kind the ball imitates (its feel); BallService broadcasts it
+	gravity: number,
+	drag: number,
 }
+
+-- Touch kind whose ball feel a practice mode imitates.
+local function feelKind(mode: Mode): Types.TouchKind
+	local kind: Types.TouchKind = "Spike"
+	if mode == "Receive" then
+		kind = "Serve"
+	elseif mode == "Set" then
+		kind = "Receive"
+	elseif mode == "Spike" then
+		kind = "Set"
+	end
+	return kind
+end
 
 local PracticeMath = {}
 
@@ -60,10 +82,11 @@ function PracticeMath.spikeApexY(): number
 end
 
 -- Launch for `mode` (not "Off") aimed at a player standing at `playerPos` (only X/Z are used).
-function PracticeMath.launch(mode: Mode, playerPos: Vector3, rand: () -> number, gravity: number?): Launch
+function PracticeMath.launch(mode: Mode, playerPos: Vector3, rand: () -> number): Launch
 	assert(mode ~= "Off", "PracticeMath.launch: mode Off has no launch")
 	local p = Config.Practice
-	local g = gravity or Config.Ball.Gravity
+	local kind: Types.TouchKind = feelKind(mode)
+	local g, k = BallSim.feelFor(kind)
 	local p0: Vector3
 	local target: Vector3
 	local flightTime: number
@@ -87,7 +110,8 @@ function PracticeMath.launch(mode: Mode, playerPos: Vector3, rand: () -> number,
 		p0 = Vector3.new(-p.SpikeSetterNetDistance, p.SpikeSetterHeight, laneZ)
 		local apexY = PracticeMath.spikeApexY()
 		target = Vector3.new(-p.SpikeApexNetDistance, apexY, laneZ)
-		flightTime = math.sqrt(2 * (apexY - p0.Y) / g) -- rising the whole way: target is the apex
+		-- rising the whole way: target is the apex
+		flightTime = BallSim.apexDuration(BallSim.apexLaunchSpeed(apexY - p0.Y, g, k), g, k)
 	else
 		local laneZ = clampLane(playerPos.Z)
 		p0 = Vector3.new(p.BlockSpikerNetDistance, p.BlockSpikerHeight, laneZ)
@@ -97,9 +121,12 @@ function PracticeMath.launch(mode: Mode, playerPos: Vector3, rand: () -> number,
 
 	return {
 		p0 = p0,
-		v0 = BallSim.solveLaunch(p0, target, flightTime, g),
+		v0 = BallSim.solveLaunch(p0, target, flightTime, g, k),
 		target = target,
 		flightTime = flightTime,
+		kind = kind,
+		gravity = g,
+		drag = k,
 	}
 end
 

@@ -1,5 +1,6 @@
 --!strict
--- PracticeMath + BallSim.solveLaunch (T-013). Real Config (g = 80, net top 7.5, ball radius 0.75).
+-- PracticeMath + BallSim.solveLaunch (T-013, T-016 drag). Real Config (g = 80, net top 7.5, ball radius 0.75).
+-- Launches fly with their BallFeel gravity + drag (launch.gravity / launch.drag).
 
 local BallSim = require("../src/shared/BallSim")
 local Config = require("../src/shared/Config")
@@ -18,7 +19,7 @@ local function constant(value: number): () -> number
 end
 
 local function trajOf(launch: PracticeMath.Launch): Trajectory.Trajectory
-	return Trajectory.new(launch.p0, launch.v0, T0, nil, G)
+	return Trajectory.new(launch.p0, launch.v0, T0, nil, launch.gravity, launch.drag)
 end
 
 local function expectClean(launch: PracticeMath.Launch, label: string)
@@ -56,7 +57,7 @@ return function(test)
 	test("Receive: from the machine, lands within ReceiveSpread of the player at flightTime", function()
 		local player = Vector3.new(-15, 3, 2)
 		for _, r in { 0, 0.25, 0.5, 0.999 } do
-			local launch = PracticeMath.launch("Receive", player, constant(r), G)
+			local launch = PracticeMath.launch("Receive", player, constant(r))
 			expect.equal(launch.p0.X, Config.Practice.MachineNetDistance, "machine x")
 			expect.equal(launch.p0.Y, Config.Practice.MachineHeight, "machine y")
 			expect.truthy(math.abs(launch.p0.Z) <= Config.Practice.MachineZRange, "machine z in range")
@@ -73,14 +74,14 @@ return function(test)
 	end)
 
 	test("Receive: a player on side B / at the net still gets a ball that clears it", function()
-		local launch = PracticeMath.launch("Receive", Vector3.new(5, 3, 0), constant(0.5), G)
+		local launch = PracticeMath.launch("Receive", Vector3.new(5, 3, 0), constant(0.5))
 		expect.truthy(launch.target.X <= -Config.Practice.ReceiveMinNetDistance, "target pushed to side A")
 		expectClean(launch, "receive from side B")
 	end)
 
 	test("Set: lands SetLeadDistance net-side of the player", function()
 		local player = Vector3.new(-10, 3, -4)
-		local launch = PracticeMath.launch("Set", player, constant(0.5), G)
+		local launch = PracticeMath.launch("Set", player, constant(0.5))
 		local plan = BallSim.plan(trajOf(launch))
 		expect.near(plan.landTime - T0, Config.Practice.SetFlightTime, 1e-6, "lands at flightTime")
 		expect.vecNear(
@@ -100,7 +101,7 @@ return function(test)
 		"Spike: apex 3 studs from the net on side A at net top + 0.6 max jump + 3, in the player's lane",
 		function()
 			local player = Vector3.new(-6, 3, 5)
-			local launch = PracticeMath.launch("Spike", player, constant(0.5), G)
+			local launch = PracticeMath.launch("Spike", player, constant(0.5))
 			local traj = trajOf(launch)
 			local apexT = Trajectory.apexTime(traj)
 			expect.near(apexT - T0, launch.flightTime, 1e-6, "target is the apex")
@@ -114,7 +115,7 @@ return function(test)
 
 	test("Block: attack from side B at y 11, down the player's lane, lands on side A", function()
 		local player = Vector3.new(-1.5, 3, -6)
-		local launch = PracticeMath.launch("Block", player, constant(0.5), G)
+		local launch = PracticeMath.launch("Block", player, constant(0.5))
 		expect.vecNear(launch.p0, Vector3.new(2, 11, -6), 1e-9, "spiker point")
 		local plan = BallSim.plan(trajOf(launch))
 		expect.vecNear(plan.landPos, Vector3.new(-8, 0.75, -6), 1e-4, "landing pushed to BlockMinNetDistance")
@@ -136,7 +137,7 @@ return function(test)
 			for x = -29, -0.5, 2.5 do
 				for z = -15, 15, 3 do
 					for _, r in { 0, 0.5, 0.999 } do
-						local launch = PracticeMath.launch(mode, Vector3.new(x, 3, z), constant(r), G)
+						local launch = PracticeMath.launch(mode, Vector3.new(x, 3, z), constant(r))
 						expectClean(launch, `{mode} at ({x}, {z}) r={r}`)
 						checked += 1
 					end
@@ -146,9 +147,27 @@ return function(test)
 		expect.truthy(checked > 1000, "swept many cases")
 	end)
 
+	test("each mode flies with the ball feel of the touch it imitates (T-016)", function()
+		local expected = { Receive = "Serve", Set = "Receive", Spike = "Set", Block = "Spike" }
+		for mode, kind in expected do
+			local launch =
+				PracticeMath.launch(mode :: PracticeMath.Mode, Vector3.new(-12, 3, 0), constant(0.5))
+			local g, k = BallSim.feelFor(kind :: any)
+			expect.equal(launch.kind, kind, `{mode} kind`)
+			expect.equal(launch.gravity, g, `{mode} gravity`)
+			expect.equal(launch.drag, k, `{mode} drag`)
+			expect.vecNear(
+				Trajectory.positionAt(trajOf(launch), T0 + launch.flightTime),
+				launch.target,
+				1e-4,
+				`{mode} passes through the target`
+			)
+		end
+	end)
+
 	test("launch rejects Off", function()
 		expect.throws(function()
-			PracticeMath.launch("Off", Vector3.zero, constant(0), G)
+			PracticeMath.launch("Off", Vector3.zero, constant(0))
 		end, "Off")
 	end)
 end

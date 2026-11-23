@@ -199,8 +199,9 @@ local function receive(player: Player, request: Request, t: number): string
 	-- past the planned landing, in case this Heartbeat hasn't processed the landing yet.
 	local tNow = now()
 	local contact = Trajectory.positionAt(traj, math.min(tNow, landTime))
-	local v0 = TouchMath.receiveVelocity(contact, look, pitch, request.charge, errorDeg, traj.gravity, power)
-	local newTraj = Trajectory.new(contact, v0, tNow, nil, traj.gravity)
+	local g, k = BallSim.feelFor("Receive") -- T-016: per-kind gravity + drag
+	local v0 = TouchMath.receiveVelocity(contact, look, pitch, request.charge, errorDeg, g, power, k)
+	local newTraj = Trajectory.new(contact, v0, tNow, nil, g, k)
 	local _, landPos = Trajectory.landing(newTraj, BallSim.floorContactY())
 	print(
 		string.format(

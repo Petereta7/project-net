@@ -5,7 +5,8 @@
 -- that player (the last one who chose a mode): the first ball goes Config.Practice.StartDelay after the choice, and
 -- each next one Config.Practice.Interval after the previous rally ends (BallService.Landed, which also covers net
 -- bounces that land, antenna faults and balls touched by the player). "Off" stops it. Launch maths is pure, in
--- PracticeMath; balls are sent with BallService:SetTrajectory(traj, "Serve") and logged:
+-- PracticeMath; balls are sent with BallService:SetTrajectory(traj, launch.kind) (the touch kind the mode imitates,
+-- with its BallFeel gravity + drag, T-016) and logged:
 --     [NET] Practice launch Receive p0=(...) v0=(...) target=(...) T=1.20 s
 -- The machine itself is a visual-only Part on side B that slides to each launch's Z.
 --
@@ -87,7 +88,7 @@ local function launch()
 			l.flightTime
 		)
 	)
-	BallService:SetTrajectory(Trajectory.new(l.p0, l.v0, now()), "Serve")
+	BallService:SetTrajectory(Trajectory.new(l.p0, l.v0, now(), nil, l.gravity, l.drag), l.kind)
 end
 
 -- Returns false if the mode is invalid or practice is disabled.

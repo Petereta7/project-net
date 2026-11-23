@@ -56,7 +56,8 @@ local function onTrajectory(payload: Types.BallTrajectoryPayload?)
 		marker.Parent = nil
 		return
 	end
-	local newTraj = Trajectory.new(payload.p0, payload.v0, payload.t0, payload.curves)
+	local newTraj =
+		Trajectory.new(payload.p0, payload.v0, payload.t0, payload.curves, payload.gravity, payload.drag)
 	traj = newTraj
 	plan = BallSim.plan(newTraj)
 	ball.Parent = Workspace

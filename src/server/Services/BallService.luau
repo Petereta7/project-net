@@ -21,7 +21,7 @@
 --
 -- Debug bridge (Studio only): Studio MCP `execute_luau` runs in its own Luau VM, where `require` returns a fresh,
 -- un-Init'ed copy of this module. So in Studio, Start() also creates ServerStorage.NetDebug.BallDebugLaunch
--- (BindableFunction: (p0, v0, curves?) -> ()) that forwards to the live BallService:DebugLaunch. Instances are
+-- (BindableFunction: (p0, v0, curves?, kind?) -> ()) that forwards to the live BallService:DebugLaunch. Instances are
 -- shared across VMs. Usage: game.ServerStorage.NetDebug.BallDebugLaunch:Invoke(Vector3.new(...), Vector3.new(...))
 
 local Players = game:GetService("Players")
@@ -31,6 +31,7 @@ local ServerStorage = game:GetService("ServerStorage")
 local Workspace = game:GetService("Workspace")
 
 local BallSim = require(ReplicatedStorage.Shared.BallSim)
+local Config = require(ReplicatedStorage.Shared.Config)
 local Court = require(ReplicatedStorage.Shared.Court)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Trajectory = require(ReplicatedStorage.Shared.Trajectory)
@@ -63,6 +64,8 @@ local function toPayload(state: BallState): Types.BallTrajectoryPayload
 		v0 = state.traj.v0,
 		t0 = state.traj.t0,
 		curves = state.traj.curves,
+		gravity = state.traj.gravity,
+		drag = state.traj.drag,
 		kind = state.kind,
 		toucher = state.toucher,
 	}
@@ -150,12 +153,18 @@ function BallService:GetLiveTrajectory(): (Trajectory?, number?)
 	return state.traj, state.plan.landTime
 end
 
--- Debug (server only, for MCP execute_luau / tests): launch from p0 with v0 starting now.
-function BallService:DebugLaunch(p0: Vector3, v0: Vector3, curves: { Types.Curve }?)
-	local traj = Trajectory.new(p0, v0, Workspace:GetServerTimeNow(), curves)
+-- Debug (server only, for MCP execute_luau / tests): launch from p0 with v0 starting now. `kind` (default "Serve")
+-- picks the ball feel (gravity + drag, Config.BallFeel, T-016) and is broadcast as the touch kind.
+function BallService:DebugLaunch(p0: Vector3, v0: Vector3, curves: { Types.Curve }?, kind: Types.TouchKind?)
+	local launchKind: Types.TouchKind = kind or "Serve"
+	local g, k = BallSim.feelFor(launchKind)
+	local traj = Trajectory.new(p0, v0, Workspace:GetServerTimeNow(), curves, g, k)
 	print(
 		string.format(
-			"[NET] DebugLaunch p0=(%.2f, %.2f, %.2f) v0=(%.2f, %.2f, %.2f)",
+			"[NET] DebugLaunch %s g=%.1f drag=%.2f p0=(%.2f, %.2f, %.2f) v0=(%.2f, %.2f, %.2f)",
+			launchKind,
+			g,
+			k,
 			p0.X,
 			p0.Y,
 			p0.Z,
@@ -164,7 +173,7 @@ function BallService:DebugLaunch(p0: Vector3, v0: Vector3, curves: { Types.Curve
 			v0.Z
 		)
 	)
-	BallService:SetTrajectory(traj, "Serve")
+	BallService:SetTrajectory(traj, launchKind)
 end
 
 local function step()
@@ -249,12 +258,16 @@ function BallService:Start()
 		folder.Parent = ServerStorage
 		local launch = Instance.new("BindableFunction")
 		launch.Name = "BallDebugLaunch"
-		launch.OnInvoke = function(p0: Vector3, v0: Vector3, curves: { Types.Curve }?)
+		launch.OnInvoke = function(p0: Vector3, v0: Vector3, curves: { Types.Curve }?, kind: string?)
 			assert(
 				typeof(p0) == "Vector3" and typeof(v0) == "Vector3",
-				"BallDebugLaunch(p0: Vector3, v0: Vector3)"
+				"BallDebugLaunch(p0: Vector3, v0: Vector3, curves?, kind?)"
 			)
-			BallService:DebugLaunch(p0, v0, curves)
+			assert(
+				kind == nil or (Config.BallFeel :: any)[kind] ~= nil and kind ~= "Default",
+				"BallDebugLaunch: unknown kind"
+			)
+			BallService:DebugLaunch(p0, v0, curves, kind :: Types.TouchKind?)
 		end
 		launch.Parent = folder
 	end

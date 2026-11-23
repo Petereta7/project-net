@@ -11,6 +11,7 @@
 
 local BallSim = require("./BallSim")
 local Config = require("./Config")
+local Trajectory = require("./Trajectory")
 
 local TouchMath = {}
 
@@ -53,8 +54,13 @@ end
 
 -- Launch velocity of a receive from `contact`. `yawDir` is the facing (made horizontal + unit here), `errorDeg` the
 -- yaw error already drawn by the caller (within +-receiveMaxErrorDegrees(charge)), `g` gravity, `power` the touch
--- power multiplier (stamina x Zone, default 1) which scales the distance. `_charge` is accepted for the T-015 API;
--- its only effect today is the error range the caller draws from.
+-- power multiplier (stamina x Zone, default 1) which scales the distance, `drag` the air drag k (default 0; the server
+-- passes BallSim.feelFor("Receive")). `_charge` is accepted for the T-015 API; its only effect today is the error
+-- range the caller draws from.
+--
+-- T-016: the vertical speed puts the apex exactly ArcHeight above the contact (with drag too), the flight time T is
+-- when that vertical motion comes back down to BallSim.floorContactY, and BallSim.solveLaunch aims at the floor point
+-- `distance` away along the (rotated) yaw with that T, so the landing is exact under drag.
 function TouchMath.receiveVelocity(
 	contact: Vector3,
 	yawDir: Vector3,
@@ -62,16 +68,20 @@ function TouchMath.receiveVelocity(
 	_charge: number,
 	errorDeg: number,
 	g: number,
-	power: number?
+	power: number?,
+	drag: number?
 ): Vector3
+	local k = drag or 0
 	local dir = TouchMath.rotateYaw(TouchMath.flatUnit(yawDir) or Vector3.xAxis, errorDeg)
 	local distance = TouchMath.receiveDistance(pitchDeg) * (power or 1)
-	local arc = Config.Receive.ArcHeight
-	local vy = math.sqrt(2 * g * arc)
-	local drop = contact.Y - BallSim.floorContactY()
-	local flightTime = (vy + math.sqrt(math.max(0, vy * vy + 2 * g * drop))) / g
-	local horizontal = dir * (distance / flightTime)
-	return Vector3.new(horizontal.X, vy, horizontal.Z)
+	local floorY = BallSim.floorContactY()
+	local vy = BallSim.apexLaunchSpeed(Config.Receive.ArcHeight, g, k)
+	local vertical = Trajectory.new(contact, Vector3.new(0, vy, 0), 0, nil, g, k)
+	local landAt = Trajectory.timeAtHeight(vertical, floorY) -- t0 = 0, so this is the flight time
+	-- Degenerate (contact below the floor contact height with no rise): aim for just after the apex.
+	local flightTime: number = if landAt and landAt > 0 then landAt else BallSim.apexDuration(vy, g, k) + 1e-3
+	local target = Vector3.new(contact.X, floorY, contact.Z) + dir * distance
+	return BallSim.solveLaunch(contact, target, flightTime, g, k)
 end
 
 -- Centre of the receive hitbox for a root part at `rootPos` facing `look`.

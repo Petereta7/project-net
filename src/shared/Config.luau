@@ -23,6 +23,19 @@ local Config = {
 		ShowLandingMarker = true, -- T-006, client shows the predicted landing point (testing aid)
 	},
 
+	-- GDD 3.1b / T-016, per-touch-kind ball feel (all TUNE): gravity = Ball.Gravity x GravityScale, linear air
+	-- drag Drag (1/s, 0 = plain parabola). Spikes dive hard, sets float, receives are soft.
+	BallFeel = {
+		Default = { GravityScale = 1, Drag = 0 },
+		Serve = { GravityScale = 1, Drag = 0.1 },
+		Receive = { GravityScale = 1, Drag = 0.15 },
+		Set = { GravityScale = 0.85, Drag = 0.1 },
+		Spike = { GravityScale = 1.4, Drag = 0.35 },
+		Feint = { GravityScale = 1, Drag = 0.1 },
+		Block = { GravityScale = 1.2, Drag = 0.2 },
+		Dive = { GravityScale = 1, Drag = 0.15 },
+	},
+
 	Movement = {
 		WalkSpeed = 16, -- GDD 3.2, studs/s
 		SprintSpeed = 24, -- GDD 3.2, studs/s
