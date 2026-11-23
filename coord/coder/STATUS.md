@@ -206,7 +206,7 @@
   - Default mode is **Off**, so DebugLaunch probes and other tests aren't disturbed until a key is pressed.
   - `PracticeCommand` isn't rate-limited. Spamming it only keeps resetting the next launch time.
 
-### T-014 — DONE @ dd29a34
+### T-014 — DONE @ 6befd2d
 - Checks: `stylua --check` ✓, `selene src` 0/0/0 ✓, `lune run tests/run` 8 spec files, **77 passed, 0 failed** ✓, `rojo build` ✓, `tools/analyze.sh` (luau-lsp) clean ✓.
 - Tests (BallSim.spec), all from p0=(−10, 6, 0), vx=30, crossing X=0 at t=1/3:
   - Centre at netTop + 0.3 (7.8) → `tapeTime` = 1/3. `tapeDeflect` starts at x = 0 with vx = 0.55·vx_before in the **same** direction and vy = max(vy, 0)·0.55. The new plan has no tape or net entry and lands on side B ✓.
