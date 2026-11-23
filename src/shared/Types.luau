@@ -45,7 +45,7 @@ export type TouchRequestPayload = {
 	charge: number, -- 0..1 (Receive / Spike charge; Set sends 1; Feint sends the charge it had, unused)
 	clientTime: number, -- client's estimate of server time at the touch
 	setBack: boolean?, -- T-018: kind "Set" only; true = back set (R), false / nil = forward set (F)
-	-- T-019: kinds "Spike" / "Feint": the hitter's HumanoidRootPart CFrame on its own screen when it fired. The server's
+	-- T-019 / A-020: every touch kind: the hitter's HumanoidRootPart CFrame on its own screen when it fired. The server's
 	-- copy of a client-owned character trails it (~0.23 s measured mid-jump), so the server checks this against its
 	-- history (TouchMath.rootPlausible) and then uses it for the hitbox instead of the lagging rewound sample.
 	root: CFrame?,

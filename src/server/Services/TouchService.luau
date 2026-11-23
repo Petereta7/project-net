@@ -48,6 +48,12 @@
 -- (aim x lerp(MinSpeed, MaxSpeed, charge) x power) or TouchMath.buildFeint (placement, no power), log
 -- "[NET] Spike|Feint by <name> ...", BallService:SetTrajectory(traj, kind, userId).
 --
+-- A-020: every kind above (Receive, Set, Spike / Feint) judges against the request's `root` when present (resolveRoot:
+-- root_mismatch if it is farther than RootTrustDistance from every history sample since t - MaxRewind; otherwise it
+-- replaces the rewound sample for the hitbox and facing) and logs "[NET] root offset X.XX (<kind> by <name>)" per
+-- accepted touch: the distance from the reported root to the nearest history sample. Without `root` the rewound
+-- sample is used.
+--
 -- Debug bridge (Studio only): ServerStorage.NetDebug.TouchDebugRequest (BindableFunction (userId, payload) -> string)
 -- runs the same handler for that player and returns "ok", "ignored" (malformed) or the rejection reason.
 
@@ -232,6 +238,62 @@ local function liveBallAndSample(player: Player, t: number): (Trajectory.Traject
 	return traj, sample, nil
 end
 
+-- T-019: root positions in the history from `fromTime` on (the server's recent view of the character).
+local function recentPositions(player: Player, fromTime: number): { Vector3 }
+	local out = {}
+	local samples: { Sample } = history[player] or {}
+	for _, s in samples do
+		if s.time >= fromTime then
+			table.insert(out, s.cframe.Position)
+		end
+	end
+	return out
+end
+
+-- T-019: root height of this character standing on the court floor (Y = 0): HipHeight + half the root part height.
+local function standingRootY(player: Player): number?
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not humanoid or not root or not root:IsA("BasePart") then
+		return nil
+	end
+	return humanoid.HipHeight + root.Size.Y / 2
+end
+
+-- A-020: the root CFrame a touch is judged against. The server's copy of a client-owned character trails the client
+-- (~0.23 s mid-jump, 1-2 studs for a walking setter), so every touch kind sends its own root; a claim within
+-- Config.Net.RootTrustDistance of some history sample since t - MaxRewind replaces the rewound sample. Without a claim
+-- the rewound sample is used. Returns (root CFrame, offset to the nearest history sample or nil, airborne at t) or
+-- (nil, nil, false, "root_mismatch").
+local function resolveRoot(
+	player: Player,
+	request: Request,
+	t: number,
+	sample: Sample
+): (CFrame?, number?, boolean, string?)
+	local claimed = request.root
+	if not claimed then
+		return sample.cframe, nil, sample.airborne, nil
+	end
+	local recent = recentPositions(player, t - Config.Net.MaxRewind)
+	local offset = TouchMath.nearestDistance(claimed.Position, recent)
+	if offset > Config.Net.RootTrustDistance then
+		return nil, nil, false, "root_mismatch"
+	end
+	local standing = standingRootY(player)
+	local airborne = sample.airborne
+		or (standing ~= nil and claimed.Position.Y > standing + Config.Net.AirborneHeightMargin)
+	return claimed, offset, airborne, nil
+end
+
+-- A-020: one log line per accepted touch with a reported root.
+local function logRootOffset(player: Player, kind: string, offset: number?)
+	if offset then
+		print(string.format("[NET] root offset %.2f (%s by %s)", offset, kind, player.Name))
+	end
+end
+
 local function receive(player: Player, request: Request, t: number): string
 	local traj, sample, reason = liveBallAndSample(player, t)
 	if not traj or not sample then
@@ -243,18 +305,16 @@ local function receive(player: Player, request: Request, t: number): string
 	if not PlayerStateService:IsInBumpStance(player) then
 		return reject(player, request, "not_in_stance")
 	end
+	local rootCFrame, offset, _, rootReason = resolveRoot(player, request, t, sample)
+	if not rootCFrame then
+		return reject(player, request, rootReason or "root_mismatch")
+	end
 	local zone = PlayerStateService:GetZoneMultipliers(player)
 	local hitboxMult = if zone then zone.hitbox else 1
-	local look = sample.cframe.LookVector
+	local look = rootCFrame.LookVector
 	local ballBefore, ballAfter = TouchMath.serverSweepSegment(traj, t)
 	if
-		not TouchMath.receiveSweepHit(
-			ballBefore,
-			ballAfter,
-			sample.cframe,
-			hitboxMult,
-			Config.Net.HitTolerance
-		)
+		not TouchMath.receiveSweepHit(ballBefore, ballAfter, rootCFrame, hitboxMult, Config.Net.HitTolerance)
 	then
 		return reject(player, request, "out_of_range")
 	end
@@ -290,6 +350,7 @@ local function receive(player: Player, request: Request, t: number): string
 			Vector3.new(landPos.X - contact.X, 0, landPos.Z - contact.Z).Magnitude
 		)
 	)
+	logRootOffset(player, "Receive", offset)
 	BallService:SetTrajectory(newTraj, "Receive", player.UserId, request.clientTime)
 	return "ok"
 end
@@ -299,19 +360,21 @@ local function set(player: Player, request: Request, t: number): string
 	if not traj or not sample then
 		return reject(player, request, reason or "no_ball")
 	end
+	local rootCFrame, offset, airborne, rootReason = resolveRoot(player, request, t, sample)
+	if not rootCFrame then
+		return reject(player, request, rootReason or "root_mismatch")
+	end
 	local zone = PlayerStateService:GetZoneMultipliers(player)
 	local hitboxMult = if zone then zone.hitbox else 1
 	local ballBefore, ballAfter = TouchMath.serverSweepSegment(traj, t)
-	if
-		not TouchMath.setSweepHit(ballBefore, ballAfter, sample.cframe, hitboxMult, Config.Net.HitTolerance)
-	then
+	if not TouchMath.setSweepHit(ballBefore, ballAfter, rootCFrame, hitboxMult, Config.Net.HitTolerance) then
 		return reject(player, request, "out_of_range")
 	end
 
 	local power = PlayerStateService:SpendForTouch(player, Config.Stamina.SetCost)
 		* (if zone then zone.power else 1)
 	PlayerStateService:AddTouch(player)
-	local look = sample.cframe.LookVector
+	local look = rootCFrame.LookVector
 	local newTraj = TouchMath.buildSet(traj, t, look, request.aim, request.setBack, power)
 	local contact = newTraj.p0
 	local target = Trajectory.positionAt(newTraj, t + Config.Set.TravelTime)
@@ -323,7 +386,7 @@ local function set(player: Player, request: Request, t: number): string
 			player.Name,
 			power,
 			TouchMath.pitchDegrees(request.aim),
-			if sample.grounded then "ground" else "air",
+			if airborne then "air" else "ground",
 			now() - t,
 			contact.X,
 			contact.Y,
@@ -335,31 +398,9 @@ local function set(player: Player, request: Request, t: number): string
 			apex.Y
 		)
 	)
+	logRootOffset(player, "Set", offset)
 	BallService:SetTrajectory(newTraj, "Set", player.UserId, request.clientTime)
 	return "ok"
-end
-
--- T-019: root positions in the history from `fromTime` on (the server's recent view of the character).
-local function recentPositions(player: Player, fromTime: number): { Vector3 }
-	local out = {}
-	local samples: { Sample } = history[player] or {}
-	for _, s in samples do
-		if s.time >= fromTime then
-			table.insert(out, s.cframe.Position)
-		end
-	end
-	return out
-end
-
--- T-019: root height of this character standing on the court floor (Y = 0): HipHeight + half the root part height.
-local function standingRootY(player: Player): number?
-	local character = player.Character
-	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	local root = character and character:FindFirstChild("HumanoidRootPart")
-	if not humanoid or not root or not root:IsA("BasePart") then
-		return nil
-	end
-	return humanoid.HipHeight + root.Size.Y / 2
 end
 
 -- T-019: spike or feint (request.kind), mid-air only.
@@ -368,19 +409,9 @@ local function spike(player: Player, request: Request, t: number): string
 	if not traj or not sample then
 		return reject(player, request, reason or "no_ball")
 	end
-	-- The server's copy of the character trails the client, so a plausible reported root replaces the rewound one.
-	local rootCFrame = sample.cframe
-	local airborne = sample.airborne
-	local claimed = request.root
-	if claimed then
-		local recent = recentPositions(player, t - Config.Net.MaxRewind)
-		if not TouchMath.rootPlausible(claimed.Position, recent, Config.Net.RootTrustDistance) then
-			return reject(player, request, "root_mismatch")
-		end
-		rootCFrame = claimed
-		local standing = standingRootY(player)
-		airborne = airborne
-			or (standing ~= nil and claimed.Position.Y > standing + Config.Net.AirborneHeightMargin)
+	local rootCFrame, offset, airborne, rootReason = resolveRoot(player, request, t, sample)
+	if not rootCFrame then
+		return reject(player, request, rootReason or "root_mismatch")
 	end
 	if not airborne then
 		return reject(player, request, "not_airborne")
@@ -422,6 +453,7 @@ local function spike(player: Player, request: Request, t: number): string
 			landTime - t
 		)
 	)
+	logRootOffset(player, request.kind, offset)
 	BallService:SetTrajectory(newTraj, request.kind, player.UserId, request.clientTime)
 	return "ok"
 end

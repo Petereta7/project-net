@@ -665,4 +665,22 @@ return function(test)
 		expect.equal(TouchMath.rootPlausible(Vector3.new(20, 4, 0), recent, d), false, "teleport claim")
 		expect.equal(TouchMath.rootPlausible(Vector3.new(-6, 4, 0), {}, d), false, "no history")
 	end)
+
+	test("A-020: nearestDistance is the distance to the closest history sample", function()
+		local recent = { Vector3.new(-6, 3, 0), Vector3.new(-5, 3, 0), Vector3.new(-4, 3, 0) }
+		expect.near(
+			TouchMath.nearestDistance(Vector3.new(-3, 3, 0), recent),
+			1,
+			1e-9,
+			"walking setter ahead of history"
+		)
+		expect.near(
+			TouchMath.nearestDistance(Vector3.new(-5, 7, 0), recent),
+			4,
+			1e-9,
+			"jump peak above history"
+		)
+		expect.near(TouchMath.nearestDistance(Vector3.new(-5, 3, 0), recent), 0, 1e-9, "on a sample")
+		expect.equal(TouchMath.nearestDistance(Vector3.new(0, 0, 0), {}), math.huge, "no history")
+	end)
 end

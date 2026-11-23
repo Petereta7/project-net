@@ -28,6 +28,7 @@
 -- HumanoidRootPart CFrame } and
 -- predicts TouchMath.buildSpike / buildFeint. Otherwise the release is armed for Config.Spike.BufferTime (log
 -- "[NET] Spike buffered ..."); running out or landing first is a whiff (log "[NET] Spike whiff ..."), nothing is sent.
+-- A-020: Receive and Set requests carry `root = HumanoidRootPart CFrame` too (the server's copy of the character lags).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -204,6 +205,7 @@ local function fireReceive(root: BasePart, charge: number, clientTime: number)
 		aim = camera.CFrame.LookVector,
 		charge = charge,
 		clientTime = clientTime,
+		root = root.CFrame,
 	}
 	requestRemote:FireServer(payload)
 	local old = BallRenderer:GetTrajectory()
@@ -228,6 +230,7 @@ local function fireSet(root: BasePart, back: boolean, clientTime: number)
 		charge = 1,
 		clientTime = clientTime,
 		setBack = back,
+		root = root.CFrame,
 	}
 	requestRemote:FireServer(payload)
 	local old = BallRenderer:GetTrajectory()

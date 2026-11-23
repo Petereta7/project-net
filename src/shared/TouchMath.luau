@@ -350,12 +350,17 @@ end
 -- of at least one of the server's recent history positions. The character is client-owned physics, so this is a sanity
 -- bound against wild claims, not an exact check.
 function TouchMath.rootPlausible(claimed: Vector3, recent: { Vector3 }, maxDistance: number): boolean
+	return TouchMath.nearestDistance(claimed, recent) <= maxDistance
+end
+
+-- A-020: distance from `claimed` to the nearest of `recent` (math.huge if `recent` is empty). Logged per accepted touch
+-- as "[NET] root offset" so Config.Net.RootTrustDistance can be tightened with data.
+function TouchMath.nearestDistance(claimed: Vector3, recent: { Vector3 }): number
+	local best = math.huge
 	for _, p in recent do
-		if (p - claimed).Magnitude <= maxDistance then
-			return true
-		end
+		best = math.min(best, (p - claimed).Magnitude)
 	end
-	return false
+	return best
 end
 
 -- T-017: the client's guess of the server's touch power (A-009) from its last PlayerState: 1 if `stamina` covers
