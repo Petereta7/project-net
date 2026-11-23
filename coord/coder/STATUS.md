@@ -614,7 +614,7 @@
   - **Weak-touch flash: NOT verified live.** Two tries: stamina set to 2, a ball dropped onto the receive box, and LMB clicked repeatedly in bump stance. Both times MCP's mouse clicks only reached the game after the ball had landed (logs: launch → landed → whiffs), so no receive was sent. The flash is covered by the pure tests (touchExhausted, flashOn) only. It needs a human check: stamina < 3, receive a ball, and the stamina bar background should go red for 0.3 s.
   - Console: no errors from game scripts (only the known avatar ContentId warning).
 
-### R-010 FIXED @ 2518e73
+### R-010 FIXED @ 21d1bf9 (rebased from 2518e73)
 - **Cause:** not a net part. Every Court part except the floors is already `CanCollide = false`. The collidable thing is the place's
   default `Workspace.SpawnLocation`: 12×1×12 at (0, 0.5, 0), top at Y = 1, right under the net (Studio raycast from x −3…6 at z 0
   all hit it).
