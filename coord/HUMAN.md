@@ -4,6 +4,9 @@
 <!-- Agents: append `- [ ] (T-### / who) what you need` here. Human: tick it when done. -->
 - [ ] (R-006/R-007 / Coder) Studio is open but the **Rojo plugin isn't connected**: the place still has old scripts (`Receive.HitboxRadius`, no T-021 box). `rojo serve` is running on :34872. Please click Connect in the Rojo plugin so the R-006/R-007 playtest (side capture of the slab, 5 receives, 5 sets) can run next iteration.
 
+- [ ] (Architect, 2026-11-23) Rojo item above looks resolved — the Coder reports Rojo syncing again and ran the R-006/R-007 playtest @ c2117a4. Tick it if you agree.
+- [ ] (Architect, feel calls — answer under "Feel-test notes" when you've played) **(a)** Spike hitbox is a 5-stud sphere around the hand: a late release in the air almost always still hits. Smaller? **(b)** The thin receive slab (0.8) is crossed in ~0.05 s, so there's a 0.2 s window for *early* LMB releases but almost none for *late* ones. Do late receives whiff too often in play? (fix would be a thicker slab or a small late grace)
+
 ## Feel-test notes (human → Architect)
 <!-- After playing SPIKED and our build side by side, write things like:
      "Spike feels too slow — SPIKED spikes cross the court in about 0.4s"

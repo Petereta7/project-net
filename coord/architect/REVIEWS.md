@@ -65,7 +65,7 @@
 
 
 ### R-006 — major — T-021 — receive slab shape (human feel test, screenshot of the T-021 work-in-progress)
-- **Status:** CODE VERIFIED @ 1ab749d + 46ac6b5 — awaiting playtest evidence (Rojo plugin was disconnected; human asked to reconnect)
+- **Status:** CLOSED (verified @ c2117a4 — side capture front-low/back-high 4.6×0.8×3; receives 4/5, the miss never touched the slab; render-order fix 8401b79)
 - **Problem (human):** the slab is tilted the wrong way (front edge high, back edge low — it must be **front low, back high**), it is
   far too thick, and its footprint is too big. It should extend only **slightly past the character on every side** ("a few pixels
   past the arms").
@@ -83,7 +83,7 @@
 
 
 ### R-007 — major — T-018 — set hitbox shape (human)
-- **Status:** CODE VERIFIED @ 1ab749d + 46ac6b5 — awaiting playtest evidence
+- **Status:** CLOSED (verified @ c2117a4 — capture waist-to-above-head; standing sets 5/5; moving-setter `out_of_range` is the A-020 root-path work)
 - **Problem (human):** the set sphere (r 5 around a point above the head) is far too big. For setting, **only the top half of the
   character counts — waist up** — and it can be a rectangle.
 - **Fix:** replace the set sphere with an **oriented box** (yaw only, like the receive slab, no tilt): bottom at the waist (HRP height),
@@ -102,3 +102,14 @@
 - **Fix:** client clamps `clientTime = max(entryTime, drawnTrajectoryStartTime)` where `drawnTrajectoryStartTime` is the server time
   at which the client started drawing the current trajectory (its t0 for touches/launches, or the receive time of the broadcast,
   whichever is later). Add a unit test for the clamp.
+
+
+### R-009 — minor — T-019 — HitboxVisualizer: spike "possible" for other players uses their FloorMaterial
+- **Status:** OPEN
+- **Problem:** `possible("Spike")` lights another player's spike sphere from `humanoid.FloorMaterial`. That property is computed by the
+  machine simulating the Humanoid; on a client, other players' characters are not simulated there, so their FloorMaterial may never
+  leave its last value (could not confirm on create.roblox.com this run — the docs fetch was blocked). Debug-only, but it would show a
+  wrong lit/dim state in multi-player tests.
+- **Fix:** for `owner ~= player`, use `humanoid:GetState()` (`Jumping`/`Freefall` = airborne; Humanoid state replicates), keep
+  FloorMaterial for the local player (same rule as ActionController). Or verify with a 2-player Studio test and report — if
+  FloorMaterial does update for remote characters, close as not-a-bug.

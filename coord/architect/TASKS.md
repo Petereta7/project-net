@@ -505,6 +505,9 @@
     client, server and HitboxVisualizer, purple): centre = HRP + up·`Block.BoxUp` (`TUNE 3.2`, hands raised above the head) +
     facing·`Block.BoxForward` (`TUNE 0.6`); size `(Width 4.6, Height Block.Height 3, Depth 1.2)` (`TUNE`). Active only while RMB is held,
     airborne, and the HRP is within `Block.MaxNetDistance` of the net plane. Lit when active, dim otherwise.
+  - **RMB vs Feint (GDD §2):** an RMB press **while a spike charge is in progress** is a feint, never a block. The block is active only
+    if RMB went down while no spike charge was running (e.g. jump → hold RMB). An RMB press that turned a charge into a feint does not
+    start a block when the charge is released; RMB must be released and pressed again. Reported root per A-020.
   - **Detection is client-side, like the other touches** (a blocker's screen is the truth for "the ball hit my hands"): while the block is
     active the client sweeps the drawn ball (prev → current frame) against the block box; on contact it automatically sends
     `TouchRequest { kind="Block", aim=facing, charge=1, clientTime=entryTime }`. Server validates as the others (rewind, sweep ±HitSweepTime,
@@ -558,4 +561,37 @@
 
 ---
 
-_Next batch (Tier 1): core-move animations (human will send detailed prompts) + HUD bars (stamina, charge, zone), then human feel tuning._
+### T-025 — HUD: stamina, charge and Zone bars
+- **Status:** OPEN
+- **Milestone:** M2 (Tier 1 — ROADMAP M2 exit: "HUD charge/stamina bars")
+- **Depends on:** T-019 (spike charge exists)
+- **Spec:** (GDD 3.2, 3.11; our own plain look — no SPIKED UI art)
+  - `HUDController` builds one `ScreenGui` "NetHUD" in PlayerGui (`ResetOnSpawn = false`, `IgnoreGuiInset = false`), created once.
+    Layout numbers (sizes, offsets, colours, smoothing) go in a new `Config.HUD` table (`TUNE`).
+  - **Stamina bar** (bottom centre, `Config.HUD.StaminaSize` e.g. 320×14 px, 24 px above the bottom): fill = stamina / `Stamina.Max` from the
+    last `Net.PlayerState`. Displayed value eases toward the target: `shown += (target − shown)·(1 − e^(−HUD.Smoothing·dt))`
+    (`TUNE Smoothing 12`/s). Colour: normal green-ish; **red when stamina < `Stamina.SpikeCost`** (can't afford a full-power spike —
+    power drops to `ExhaustedPowerMultiplier`); a thin white "ghost" segment shows the amount just spent for `HUD.GhostTime` (`TUNE 0.4 s`).
+    Numeric label `"73"` (rounded) at the right end.
+  - **Charge bar** (just above stamina, narrower): visible only while a charge is running; fill = 0..1 of whichever is active, label
+    = `Jump` / `Receive` / `Spike` / `Feint`. Sources: `CharacterController:GetJumpCharge(): number?` (the capped `currentCharge()` while
+    the jump key is held, else nil) and `ActionController:GetCharge(): (string?, number)` (receive or spike/feint charge; `"Feint"`
+    once RMB converted it). Priority if two report at once: Spike/Feint > Receive > Jump. Hidden 0.15 s after the charge ends
+    (`HUD.ChargeLinger`) so a tap is still visible.
+  - **Zone bar** (left of stamina, small): fill = zonePoints / `Zone.MaxPoints`. While `zoneActive`, it shows the remaining time
+    instead: the client notes the local clock when `zoneActive` flips true and drains the bar over `Zone.Duration`; snaps to the server
+    value when it flips false.
+  - Pure module `src/shared/HUDMath.luau` (tested): `fill(value, max) -> 0..1` (clamped, max ≤ 0 → 0); `ease(shown, target, dt, rate)`;
+    `pickCharge(jump: number?, actionKind: string?, actionCharge: number) -> (label: string?, fraction: number)` with the priority above;
+    `staminaColourState(stamina) -> "normal" | "low"`; `zoneFill(points, active, activeElapsed) -> 0..1`.
+  - No new remotes; no per-frame Instance creation (update `Size`/`Text`/`BackgroundColor3` only when changed).
+- **Required tests (pure):** fill(73, 100) = 0.73, fill(150, 100) = 1, fill(5, 0) = 0; ease(0, 1, 1/60, 12) = 1 − e^(−0.2) ≈ 0.18127;
+  pickCharge(0.5, "Spike", 0.25) → ("Spike", 0.25); pickCharge(0.5, nil, 0) → ("Jump", 0.5); pickCharge(nil, "Feint", 0.8) → ("Feint", 0.8);
+  pickCharge(nil, nil, 0) → (nil, 0); staminaColourState(9.9) = "low", (10) = "normal"; zoneFill(40, false, 0) = 0.4,
+  zoneFill(100, true, 5) = 0.75 (Duration 20), zoneFill(100, true, 25) = 0.
+- **Acceptance:** [ ] tests [ ] captures: idle (full stamina), sprinting (bar dropping, ghost visible), holding jump (charge "Jump"
+  filling), mid-air spike charge then RMB (label flips to "Feint") [ ] stamina turns red below 10 [ ] no errors; no new remote traffic.
+
+---
+
+_Next batch (Tier 1): core-move animations (human will send detailed prompts), then human feel tuning._
