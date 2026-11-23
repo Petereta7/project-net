@@ -92,7 +92,7 @@
   `screen_capture` from (−55,30,40) looking at the origin: a wood-textured 60×30 court with white boundary and centre lines on the grey baseplate, a dark semi-transparent net across the middle with a white top band, and red antennas rising above both ends. No z-fighting is visible. The place's own SpawnLocation sits near the centre of side A. That comes from the place, not from us; it may need moving once teams spawn (M3).
 - Notes for Architect: the court floor top (Y = 0) is coplanar with the default Baseplate top. The opaque Floor renders over it fine in the capture. If the Baseplate is removed later, `OutFloor` is what players stand on outside the lines (it's invisible, so it looks like void for now).
 
-### T-006 — DONE @ 9eacd2c
+### T-006 — DONE @ deef1ea
 - Checks: stylua ✓ | selene ✓ (0/0/0) | tests 37/37 ✓ (5 new in BallSim.spec) | rojo build ✓ | luau-lsp analyze ✓ | CI: see push | Studio playtest ✓
 - Playtest (MCP, Server + Client), console output:
   ```
@@ -103,7 +103,7 @@
   [NET] Ball landed IN side A at (-1.23, 0.00, 0.00), 0.469 s after touch
   ```
   - Launch 1: the net crossing at y≈8.89 is checked in the spec (the server logs nothing for a clean crossing). Landing IN side B at x=7.06, 0.902 s after launch ✓.
-  - Launch 2: hits the net plane at 0.333 s at y=3.56, bounces (vx −30 → +... reflected ×0.3 = −9) and lands on side A ✓.
+  - Launch 2: hits the net plane at 0.333 s at y=3.56, bounces (vx +30 reflected ×0.3 → −9) and lands on side A ✓.
   - No per-frame traffic: a Client probe counted `BallTrajectory` events for 5 s (301 RenderStepped frames) while launch 2 ran. Result: **2 events** (launch + net bounce) ✓.
   - `screen_capture` mid-flight (high lob (−20,10,0) v0=(18,70,0), camera at (0,25,75)): the yellow ball is high above the court, and the red landing-marker disc is on the side-B floor at about x≈14. The server then logged `landed IN side B at (13.89, 0.00, 0.00)`, which matches the marker. Client probe after launch 1: Ball part at (7.06, 0.75, 0) (resting on the floor), marker hidden.
   - Late joiners: not playtested (the MCP session has one client). Code path: `PlayerAdded` → `FireClient` with the current trajectory. Client RemoteEvents queue events until `OnClientEvent` is connected.
