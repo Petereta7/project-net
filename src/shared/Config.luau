@@ -17,6 +17,9 @@ end
 local Config = {
 	Debug = {
 		ShowHitboxes = true, -- T-022, client draws every touch hitbox of every character (human: on all the time for now)
+		ShowTouchReadout = true, -- T-029, practice/debug touch readout (shown only while Practice.Enabled too)
+		ReadoutLines = 5, -- T-029, lines kept in the readout (newest on top)
+		ReadoutLateWindow = 0.5, -- T-029, s: a whiff within this long after the ball left the hitbox reads "late <ms>"
 	},
 
 	Ball = {

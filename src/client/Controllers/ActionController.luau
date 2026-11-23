@@ -44,6 +44,11 @@
 -- is open (DiveMath.inHitWindow: lunge + Dive.HitWindowAfter) the drawn ball is swept against the dive box
 -- (TouchMath.diveBox); the first entry (once per dive) sends { kind = "Dive", aim = dive direction, charge = 1,
 -- clientTime = entry time, root } and predicts TouchMath.buildDive (pop to our own mid-court).
+-- T-029 touch readout data (no UI here): every request fired emits ActionController.TouchReport { outcome = "request",
+-- kind, charge, power (local prediction's power, 1 if none), timing (s the ball entered the hitbox after the release
+-- for a buffered fire, nil if it was inside at the release / automatic block & dive), clientTime }. A receive / set /
+-- spike buffer that runs out (or a spike that lands first) emits { outcome = "whiff", kind, late }: `late` = s between
+-- the last frame the drawn ball's sweep touched that hitbox and the release, if within Debug.ReadoutLateWindow.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -53,6 +58,8 @@ local Workspace = game:GetService("Workspace")
 local Config = require(ReplicatedStorage.Shared.Config)
 local DiveMath = require(ReplicatedStorage.Shared.DiveMath)
 local Net = require(ReplicatedStorage.Shared.Net)
+local Signal = require(ReplicatedStorage.Shared.Signal)
+local TouchReadout = require(ReplicatedStorage.Shared.TouchReadout)
 local TouchMath = require(ReplicatedStorage.Shared.TouchMath)
 local Trajectory = require(ReplicatedStorage.Shared.Trajectory)
 local Types = require(ReplicatedStorage.Shared.Types)
@@ -79,6 +86,42 @@ local DIVE_POSE_BODY_PITCH = math.rad(-75)
 local ROOT_JOINTS = { "Root", "RootJoint" } -- R15 (LowerTorso) / R6 (HumanoidRootPart)
 
 local ActionController = {}
+
+-- T-029: one report per fired request or whiff (TouchReadoutController shows them).
+export type TouchReport = {
+	outcome: "request" | "whiff",
+	kind: string,
+	charge: number,
+	power: number,
+	timing: number?,
+	clientTime: number?,
+	late: number?,
+}
+ActionController.TouchReport = Signal.new() :: Signal.Signal<TouchReport>
+
+local function reportRequest(kind: string, charge: number, power: number, timing: number?, clientTime: number)
+	ActionController.TouchReport:Fire({
+		outcome = "request",
+		kind = kind,
+		charge = charge,
+		power = power,
+		timing = timing,
+		clientTime = clientTime,
+	})
+end
+
+-- T-029: os.clock of the last frame the drawn ball's sweep touched each hitbox ("Receive", "Set", "Spike").
+local lastInside: { [string]: number } = {}
+
+local function reportWhiff(kind: string, box: string, releasedAt: number)
+	ActionController.TouchReport:Fire({
+		outcome = "whiff",
+		kind = kind,
+		charge = 0,
+		power = 0,
+		late = TouchReadout.lateBy(lastInside[box], releasedAt, Config.Debug.ReadoutLateWindow),
+	})
+end
 
 local player = Players.LocalPlayer
 local requestRemote: RemoteEvent
@@ -259,7 +302,7 @@ local function noteWeakTouch(baseCost: number)
 end
 
 -- Send the receive request (the ball is known to be in the box), predict it, show the pose.
-local function fireReceive(root: BasePart, charge: number, clientTime: number)
+local function fireReceive(root: BasePart, charge: number, clientTime: number, timing: number?)
 	local camera = Workspace.CurrentCamera
 	if not camera then
 		return
@@ -273,9 +316,10 @@ local function fireReceive(root: BasePart, charge: number, clientTime: number)
 	}
 	requestRemote:FireServer(payload)
 	noteWeakTouch(Config.Stamina.ReceiveCost)
+	local power = TouchMath.predictTouchPower(stamina, Config.Stamina.ReceiveCost, zoneActive)
+	reportRequest(payload.kind, charge, power, timing, clientTime)
 	local old = BallRenderer:GetTrajectory()
 	if old and payload.clientTime > old.t0 then
-		local power = TouchMath.predictTouchPower(stamina, Config.Stamina.ReceiveCost, zoneActive)
 		local predicted =
 			TouchMath.buildReceive(old, payload.clientTime, root.CFrame.LookVector, payload.aim, 0, power)
 		BallRenderer:Predict(predicted, payload.clientTime, payload.kind)
@@ -284,7 +328,7 @@ local function fireReceive(root: BasePart, charge: number, clientTime: number)
 end
 
 -- Send the set request (the ball is known to be in the hitbox), predict it, show the pose.
-local function fireSet(root: BasePart, back: boolean, clientTime: number)
+local function fireSet(root: BasePart, back: boolean, clientTime: number, timing: number?)
 	local camera = Workspace.CurrentCamera
 	if not camera then
 		return
@@ -299,9 +343,10 @@ local function fireSet(root: BasePart, back: boolean, clientTime: number)
 	}
 	requestRemote:FireServer(payload)
 	noteWeakTouch(Config.Stamina.SetCost)
+	local power = TouchMath.predictTouchPower(stamina, Config.Stamina.SetCost, zoneActive)
+	reportRequest(payload.kind, 1, power, timing, clientTime)
 	local old = BallRenderer:GetTrajectory()
 	if old and payload.clientTime > old.t0 then
-		local power = TouchMath.predictTouchPower(stamina, Config.Stamina.SetCost, zoneActive)
 		local predicted =
 			TouchMath.buildSet(old, payload.clientTime, root.CFrame.LookVector, payload.aim, back, power)
 		BallRenderer:Predict(predicted, payload.clientTime, payload.kind)
@@ -336,7 +381,7 @@ end
 
 -- T-019: send the spike / feint request (the ball is known to be in the sphere) and predict it. The swing pose was
 -- already shown at release.
-local function fireSpike(root: BasePart, charge: number, feint: boolean, clientTime: number)
+local function fireSpike(root: BasePart, charge: number, feint: boolean, clientTime: number, timing: number?)
 	local camera = Workspace.CurrentCamera
 	if not camera then
 		return
@@ -352,6 +397,8 @@ local function fireSpike(root: BasePart, charge: number, feint: boolean, clientT
 	if not feint then
 		noteWeakTouch(Config.Stamina.SpikeCost) -- a feint's power is fixed (no exhaustion penalty)
 	end
+	local spikePower = TouchMath.predictTouchPower(stamina, Config.Stamina.SpikeCost, zoneActive)
+	reportRequest(payload.kind, charge, if feint then 1 else spikePower, timing, clientTime)
 	local old = BallRenderer:GetTrajectory()
 	if old and payload.clientTime > old.t0 then
 		local predicted = if feint
@@ -362,13 +409,7 @@ local function fireSpike(root: BasePart, charge: number, feint: boolean, clientT
 				payload.aim,
 				predictedBlockerTops(root.CFrame)
 			)
-			else TouchMath.buildSpike(
-				old,
-				payload.clientTime,
-				payload.aim,
-				charge,
-				TouchMath.predictTouchPower(stamina, Config.Stamina.SpikeCost, zoneActive)
-			)
+			else TouchMath.buildSpike(old, payload.clientTime, payload.aim, charge, spikePower)
 		BallRenderer:Predict(predicted, payload.clientTime, payload.kind)
 	end
 end
@@ -384,9 +425,10 @@ local function fireBlock(root: BasePart, clientTime: number)
 	}
 	requestRemote:FireServer(payload)
 	noteWeakTouch(Config.Stamina.BlockCost)
+	local power = TouchMath.predictTouchPower(stamina, Config.Stamina.BlockCost, zoneActive)
+	reportRequest(payload.kind, 1, power, nil, clientTime)
 	local old = BallRenderer:GetTrajectory()
 	if old and clientTime > old.t0 then
-		local power = TouchMath.predictTouchPower(stamina, Config.Stamina.BlockCost, zoneActive)
 		local predicted = TouchMath.buildBlock(
 			old,
 			clientTime,
@@ -456,6 +498,7 @@ local function fireDive(root: BasePart, clientTime: number)
 		root = root.CFrame,
 	}
 	requestRemote:FireServer(payload)
+	reportRequest(payload.kind, 1, 1, nil, clientTime)
 	local old = BallRenderer:GetTrajectory()
 	if old and clientTime > old.t0 then
 		local predicted = TouchMath.buildDive(old, clientTime, TouchMath.blockerSide(root.CFrame))
@@ -578,6 +621,7 @@ local function stepSpike(t: number, frameStart: number)
 	if not root or not airborne() then
 		armedSpike = nil
 		print(string.format("[NET] Spike whiff: landed %.3f s after release", t - a.releasedAt))
+		reportWhiff(if a.feint then "Feint" else "Spike", "Spike", a.releasedAt)
 		return
 	end
 	local fraction = spikeFraction(root)
@@ -592,12 +636,36 @@ local function stepSpike(t: number, frameStart: number)
 				enteredAt - a.releasedAt
 			)
 		)
-		fireSpike(root, a.charge, a.feint, entryServerTime(fraction :: number))
+		fireSpike(
+			root,
+			a.charge,
+			a.feint,
+			entryServerTime(fraction :: number),
+			(enteredAt :: number) - a.releasedAt
+		)
 	elseif t > a.expires then
 		armedSpike = nil
 		print(
 			string.format("[NET] Spike whiff: ball not in the hitbox %.3f s after release", t - a.releasedAt)
 		)
+		reportWhiff(if a.feint then "Feint" else "Spike", "Spike", a.releasedAt)
+	end
+end
+
+-- T-029: remember the last frame the drawn ball's sweep touched each hitbox (for "WHIFF late <ms>").
+local function trackInside(t: number)
+	local _, root = getHumanoid()
+	if not root or not BallRenderer:GetBallPosition() then
+		return
+	end
+	if receiveBoxFraction(root) then
+		lastInside.Receive = t
+	end
+	if setBoxFraction(root) then
+		lastInside.Set = t
+	end
+	if spikeFraction(root) then
+		lastInside.Spike = t
 	end
 end
 
@@ -608,6 +676,7 @@ local function stepBuffers()
 	local t = os.clock()
 	local frameStart = lastStepClock
 	lastStepClock = t
+	trackInside(t)
 	local r = armedReceive
 	if r then
 		local _, root = getHumanoid()
@@ -625,10 +694,16 @@ local function stepBuffers()
 					t - r.releasedAt
 				)
 			)
-			fireReceive(root, r.charge, entryServerTime(fraction :: number))
+			fireReceive(
+				root,
+				r.charge,
+				entryServerTime(fraction :: number),
+				(enteredAt :: number) - r.releasedAt
+			)
 		elseif t > r.expires then
 			armedReceive = nil
 			print(string.format("[NET] Receive buffer expired after %.3f s (whiff)", t - r.releasedAt))
+			reportWhiff("Receive", "Receive", r.releasedAt)
 		end
 	end
 	stepSpike(t, frameStart)
@@ -637,14 +712,18 @@ local function stepBuffers()
 	local s = armedSet
 	if s then
 		local _, root = getHumanoid()
-		if not root or t > s.expires then
+		if not root then
 			armedSet = nil
+		elseif t > s.expires then
+			armedSet = nil
+			reportWhiff("Set", "Set", s.pressedAt)
 		else
 			local fraction = setBoxFraction(root)
 			if fraction then
 				armedSet = nil
+				local from = math.max(frameStart, s.pressedAt)
 				print(string.format("[NET] Set buffered: fired %.3f s after press", t - s.pressedAt))
-				fireSet(root, s.back, entryServerTime(fraction))
+				fireSet(root, s.back, entryServerTime(fraction), from + (t - from) * fraction - s.pressedAt)
 			end
 		end
 	end
