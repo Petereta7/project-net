@@ -612,7 +612,7 @@
 ---
 
 ### T-027 — HUD extras (small, on top of T-025)
-- **Status:** OPEN
+- **Status:** ACCEPTED (reviewed @ 9fde5e0 — 4 of 5 extras verified live; weak-touch flash covered by tests + human check in HUMAN.md)
 - **Milestone:** M2 (Tier 1)
 - **Depends on:** T-025
 - **Spec:** client-only, existing state, no new remotes. Keep T-025's stamina colour rule.

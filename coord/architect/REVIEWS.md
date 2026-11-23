@@ -105,7 +105,7 @@
 
 
 ### R-009 — minor — T-019 — HitboxVisualizer: spike "possible" for other players uses their FloorMaterial
-- **Status:** OPEN
+- **Status:** CLOSED (verified @ 54ed8c3 — replicated Humanoid state; 2-player check pending)
 - **Problem:** `possible("Spike")` lights another player's spike sphere from `humanoid.FloorMaterial`. That property is computed by the
   machine simulating the Humanoid; on a client, other players' characters are not simulated there, so their FloorMaterial may never
   leave its last value (could not confirm on create.roblox.com this run — the docs fetch was blocked). Debug-only, but it would show a

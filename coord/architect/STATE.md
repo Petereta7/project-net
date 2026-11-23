@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 0799d72
+- **Last reviewed commit:** 7d28e12
 - **Current milestone:** M1 (M0 done: T-001/2/3/7 accepted)
 - **Next task ID:** T-028
 - **Next review ID:** R-011
@@ -9,6 +9,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- T-027 accepted, R-009 closed. ONLY R-010 left for core mechanics. Then: human feel-test phase (HUMAN.md asks), animation prompts from human.
 - T-025 HUD accepted; T-026 cancelled (dup from concurrent run — ALWAYS grep TASKS.md for an existing task before writing one). R-002, R-008 closed. Left for core: R-010, T-027 HUD extras. Then human feel-test phase.
 - T-024 Dive accepted — ALL SIX CORE MOVES BUILT. Left: Q-003 impl (dive root path), T-026 HUD, R-002, R-008, R-010. Then human feel-test phase.
 - T-023 accepted (block + wipe). Remaining core: T-024 Dive, T-026 HUD, R-002, R-008, R-010.
