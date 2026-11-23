@@ -338,3 +338,23 @@
   - `BallTrajectoryPayload.requestTime: number?`, filled from `BallState.requestTime`. Bounce, tape and drop rebroadcasts build a new state without it, so they send nil.
   - `BallRenderer.onTrajectory`: if `payload.requestTime == p.clientTime`, it is our answer (blend and log), whatever the t0. Otherwise the t0 rule decides as before (another touch won → blend; older → keep the prediction). The Reconcile log adds `(another touch won)` in that case.
   - Probe: the client's `BallTrajectory` listener received `Receive req=nil` (launch), then `Set t0=…9.0276 req=…9.0276` and `Set t0=…9.1610 req=…9.1610`, so requestTime is echoed exactly. The skew case itself (server t0 < clientTime) wasn't reproduced live, because it needs clock skew. The matching is a plain equality on the echoed number.
+
+### T-022 — DONE @ 2594429
+- Checks: `stylua --check` ✓ | `selene src` 0/0/0 ✓ | `lune run tests/run` 11 spec files, **117 passed, 0 failed** ✓ | `rojo build` ✓ | `tools/analyze.sh` clean ✓ | Studio playtest ✓ (MCP, Rojo synced, stance via `NetDebugClient.InputInject`, practice ball via `Remotes.PracticeCommand`, still ball via `NetDebug.BallDebugLaunch`)
+- What changed:
+  - **Config:** `Debug = { ShowHitboxes = true }`.
+  - **TouchMath:** added `receiveHitbox(rootPos, look, mult) -> (centre, radius)` and `setHitbox(rootPos, mult) -> (centre, radius)`. `inReceiveHitbox` and `inSetHitbox` now call them, so the hit tests and the visualizer share one geometry source. Added a spec case: receive centre and radius ×1.15, set centre and radius.
+  - **New client `HitboxVisualizer` controller:** for every player's live character, one pooled Neon Ball part per hitbox kind (receive blue, set yellow). The parts go in a local `Workspace.NetHitboxes` folder and are Anchored, with CanCollide/CanTouch/CanQuery and CastShadow off. They are created once per player, destroyed on PlayerRemoving, and repositioned every RenderStepped. Colour and Transparency are only written when they change.
+    - Transparency is 0.8 while the move is possible and 0.92 (dim) when it isn't. While the drawn ball is inside, the part turns green (0.7). "Inside" is the same `inReceiveHitbox` / `inSetHitbox` call ActionController makes, with tolerance 0.
+    - Ball collision sphere: a `SphereHandleAdornment` of radius 0.75 (AlwaysOnTop) on Terrain, at `BallRenderer:GetBallPosition()`. It is hidden when no ball is in flight. The landing marker is unchanged.
+  - No new remotes.
+- Playtest:
+  - Idle: receive transparency 0.92 (dim), set 0.80 (lit). Capture `T022_dim`.
+  - After `InputInject("BumpStance", true)`: receive 0.80 (lit). Capture `T022_lit`.
+  - Practice Receive ball, character facing the machine: receive green from t=2.165 to t=2.265 s (≈0.1 s, matching T-015), set green from 2.048 to 2.249 s. In the first run the character faced away from the ball, so only the set box went green; that is correct, the receive sphere sits 2 studs in front. A video of both runs is at `%LOCALAPPDATA%/Roblox/tmp-capture-storage/mcp/E6D73779-…/wob-51872000046.mp4`, which only exists on the human's PC.
+  - A still capture during that 0.1 s window wasn't feasible over MCP. Instead I used `BallDebugLaunch` to send a ball straight up from the receive centre (Set feel, about 0.88 s inside). Capture `T022_green` shows both spheres green with the ball inside.
+  - Console: no errors (only the existing `rbxassetid://203785492` lines).
+- Notes for Architect:
+  1. Other players' bump stance and Zone state aren't replicated to other clients (ActionState and PlayerState only reach the server and the owner). So their receive box is always dim and drawn with Zone multiplier 1. If you want them lit, that needs replicated state, for example a character attribute set by PlayerStateService. Proposal: leave it until matches with several players matter.
+  2. The server's `Net.HitTolerance` isn't drawn. The boxes show the client check, which decides whether a request is sent.
+  3. When T-021 lands, the receive box becomes an oriented box. The visualizer will switch to a Block part with the CFrame and size from `TouchMath.receiveBox`, and its armed window will pulse.
