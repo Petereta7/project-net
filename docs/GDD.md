@@ -12,6 +12,8 @@ SPIKED's internal numbers (speeds, charge times, hitbox sizes, stamina costs) ar
 Every number in this doc marked `TUNE` is a starting guess and lives in `src/shared/Config.luau`.
 The human playtests SPIKED side-by-side and logs feel notes in `coord/HUMAN.md`; the Architect turns
 those notes into tuning tasks. **Never hard-code a gameplay number outside Config.luau.**
+Testing aid (T-031): in Studio a live tuning menu (P) overrides listed Config values until the server stops; its Export
+lines go into HUMAN.md and become Config changes. Config stays the only source of defaults.
 
 ## 1. Core loop
 

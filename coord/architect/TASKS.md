@@ -759,4 +759,65 @@
 
 ---
 
-_Next batch (Tier 1): core-move animations (human will send detailed prompts), then human feel tuning (HUMAN.md notes).__
+### T-031 — Live tuning menu (human request: adjust power / speed / arc while playing)
+- **Status:** OPEN (after T-030)
+- **Milestone:** M2 / Tier 1 (feel tuning — human request 2026-11-23)
+- **Depends on:** T-028 (mouse lock must release while the menu is open)
+- **Why:** the human wants to fine-tune power, velocity and arc of every touch from inside the game while playing, instead of a
+  HUMAN.md note → Architect task → Coder edit → resync round trip per number. Config stays the single source of defaults
+  (GDD 0); the menu sets **runtime overrides** that last until the server stops, and exports the changed values so they can be
+  written back into Config.
+- **Spec:**
+  - **New shared `src/shared/TuneList.luau`** — the allowlist. Each entry `{ path: string, min: number, max: number, step: number,
+    group: string, label: string }`; `path` is the Config path (`"Spike.MaxSpeed"`). Starting list (add others only if trivial):
+    - **Arc (BallFeel)** — `BallFeel.<Kind>.GravityScale` (0.3–3, step 0.05) and `.Drag` (0–2, step 0.01) for Serve, Receive, Set,
+      Spike, Feint, Block, Dive.
+    - **Receive** — LongDistance, ShortDistance, ArcHeight, ChargeTime, MaxAngularErrorDegrees, BufferTime.
+    - **Set** — TravelTime, LongDistance, ShortDistance, TargetAboveNet, BufferTime.
+    - **Spike** — MinSpeed, MaxSpeed, ChargeTime, HitboxRadius, BufferTime.
+    - **Feint** — Speed, MaxLandingDistanceFromNet.  **Block** — ReflectSpeedMultiplier, DownAngle.
+    - **Dive** — Distance, PopApexY, PopTargetX.  **Jump** — MinHeight, MaxHeight, ChargeTime.  **Movement** — WalkSpeed, SprintSpeed.
+    - Ranges, unless listed above: `[default × 0.25, default × 3]`, step = a round number near default / 20 (e.g. MaxSpeed 140 → 5).
+      Every path must exist in Config and be a number (TuneList.spec checks this). Keep `Tune.get(a) ≤ Tune.get(b)` pairs sane:
+      MinSpeed ≤ MaxSpeed, ShortDistance ≤ LongDistance, MinHeight ≤ MaxHeight — setting one past the other clamps it to the other.
+  - **New shared `src/shared/Tune.luau`** (pure, stateful, no Instances): `get(path): number` (override or Config default),
+    `set(path, value): (boolean, number?)` (rejects unknown paths and non-finite / non-number values; clamps to the entry range and
+    the pair rules; returns the stored value), `reset(path)`, `resetAll()`, `snapshot(): {[string]: number}` (overrides only),
+    `applySnapshot(t)` (resetAll, then `set` each entry — same validation), `exportLines(): {string}` sorted by path, each
+    `string.format("%s = %s -- was %s", path, fmt(v), fmt(default))` with `fmt = %.4g`, and a `Changed` Signal.
+    `canEdit(isStudio, allowFlag, userId, creatorId): boolean` = `isStudio or (allowFlag and userId == creatorId)`.
+  - **Readers:** every listed value is read **at use time** through `Tune.get(...)` (server touch builders, TouchMath / BallSim feel,
+    client prediction, hitbox visuals, CharacterController). No require-time caching of listed values. Values applied to Instances
+    (WalkSpeed, jump power) are re-applied on `Tune.Changed`. Unlisted Config values keep reading Config directly.
+  - **Networking:** two new remotes in `Net.Names`: `TuneRequest` (client → server: `{ path, value }` or `{ reset = path | "all" }`)
+    and `TuneState` (server → all: the full snapshot). Server: drop the request unless `Tune.canEdit(RunService:IsStudio(),
+    Config.Debug.AllowLiveTuning, player.UserId, game.CreatorId)`; type-check every field; max 20 requests/s per player (drop the
+    rest); apply with `Tune.set`; broadcast the snapshot; send it to each player on join. Clients only `applySnapshot` what the
+    server sends (never set locally), so client prediction and the server always use the same numbers.
+  - `Config.Debug.AllowLiveTuning = false` (Studio always allowed; true would also allow the place creator in a live server).
+  - **UI (`TuneMenuController`, client):** new action `TuneMenu` (default **P**) toggles a panel on the right (ScreenGui `NetTune`,
+    built once). Collapsible group headers in the order above; each row: label, current value TextBox (Enter applies), −/+ buttons
+    (one step), reset button; changed values highlighted with their default shown. Footer: **Reset all**, **Export** (shows
+    `exportLines()` in a selectable multi-line TextBox and prints them to the Output). While open: mouse lock released (same path as
+    FreeMouse) and touch / jump / dive actions ignored; movement still works. P or Esc closes.
+  - GDD 0 gets a one-line note (Architect does it): live overrides exist for testing; Config is still the source of defaults.
+- **Required tests:**
+  - `Tune.spec`: `get("Spike.MaxSpeed") = 140` with no overrides; `set("Spike.MaxSpeed", 120)` → `(true, 120)`, get = 120;
+    `set("Spike.MaxSpeed", 1000)` → stored = the entry max; `set("Spike.MinSpeed", 130)` with MaxSpeed 120 → MinSpeed 120;
+    `set` with NaN, `math.huge`, `"5"`, nil, an unknown path `"Spike.Nope"` and an unlisted path `"Stamina.Max"` → false, unchanged;
+    `reset` / `resetAll` restore defaults; `snapshot` → `applySnapshot` round trip; after `set("Spike.MaxSpeed", 120)` and
+    `set("BallFeel.Spike.Drag", 0.5)`: `exportLines() = { "BallFeel.Spike.Drag = 0.5 -- was 0.65", "Spike.MaxSpeed = 120 -- was 140" }`;
+    `canEdit(true, false, 1, 2) = true`, `canEdit(false, false, 1, 1) = false`, `canEdit(false, true, 1, 1) = true`,
+    `canEdit(false, true, 1, 2) = false`. Each test starts with `resetAll()`.
+  - `TuneList.spec`: every path exists in Config as a number, default inside [min, max], step > 0, no duplicate paths.
+  - One builder test: with `Spike.MaxSpeed` overridden to 100, the charge-1 spike launch speed (before drag) is 100.
+- **Playtest (MCP):** open with P (capture: panel, cursor free); `Spike.MaxSpeed` 140 → 100 → practice spike at full charge shows
+  a lower `v` in the touch readout (report both numbers); `BallFeel.Set.GravityScale` 0.82 → 0.6 → practice set apex higher
+  (report both apexes); Reset all → defaults back; Export prints the changed lines; malformed `TuneRequest`s (wrong types, NaN,
+  unknown path, 50 in one frame) change nothing / are rate-limited; console clean.
+- **Acceptance:** [ ] tests [ ] playtest numbers + captures [ ] overrides replicate to the client (client `Tune.get` matches server)
+  [ ] no listed value cached at require time (grep report) [ ] menu off-limits outside Studio unless `AllowLiveTuning`
+
+---
+
+_Next batch (Tier 1): core-move animations (human will send detailed prompts), then human feel tuning (HUMAN.md notes)._

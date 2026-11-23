@@ -2,13 +2,14 @@
 
 - **Last reviewed commit:** c072fcb
 - **Current milestone:** M2 built — feel-test phase. Feel-test aids queued by the hourly run: T-029 touch readout, T-030 ball shadow (OK to build). Nothing else until human notes.
-- **Next task ID:** T-031
+- **Next task ID:** T-032
 - **Next review ID:** R-011
 - **Next answer ID:** A-027
 - **Next run-request ID:** X-002
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- Human asked for an in-game tuning menu (power / speed / arc) → T-031 (runtime overrides via Tune + TuneList allowlist, server-authoritative, Studio-only by default, Export → HUMAN.md → Config). Queued after T-030.
 - Human confirmed: SPIKED camera = shift lock, always on (GDD 2, T-028). T-028 is the next Coder task.
 - 2026-11-23 ~15:23 local: human PAUSED the 5-minute check-ins. Don't reschedule them until the human asks. Hourly backup still runs.
 - T-028 aim camera accepted (hourly run queued it; good reasons: RMB rotated default camera, Shift toggled shift lock). Ask human whether SPIKED's camera is mouse-locked over-the-shoulder.
