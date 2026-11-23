@@ -497,7 +497,7 @@
 
 
 ### T-023 — Block (+ wipe)
-- **Status:** OPEN
+- **Status:** ACCEPTED (reviewed @ cba2db4 — 4 blocks IN side B at 0.6× / 30° down, 4 wipes into the blocker's backcourt, negatives correct)
 - **Milestone:** M2 (Tier 1)
 - **Depends on:** T-019, R-006 (entry-time pattern)
 - **Spec:** (GDD 3.7, controls GDD §2: **RMB held in the air = block**)

@@ -115,7 +115,7 @@ Gamepad + mobile: Phase 6. Input must go through an action-mapping layer from da
   within `TUNE 6` studs of the net. Stamina cost = spike cost.
 
 ### 3.7 Block
-- Mid-air, hold RMB. Block hitbox = wall in front of player at net, width `TUNE 4`, height `TUNE 3` above hands.
+- Mid-air, hold RMB. Block hitbox = box above the raised hands at the net (T-023): `TUNE` 4.6 wide × 3 tall × 1.2 deep.
 - Ball touching active block → reflected back to attacker side, speed `TUNE 0.6x` incoming, angled down.
 - Block touch does **not** count toward the team's 3 touches (real volleyball rule).
 - Block only possible within `TUNE 4 studs` of net.

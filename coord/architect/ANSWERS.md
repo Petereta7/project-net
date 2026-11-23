@@ -126,3 +126,10 @@ Human feel call — asked the human how big SPIKED's spike hitbox is. Until they
 1. Spin invisible on a plain sphere: fine; a volleyball texture/mesh comes with the presentation work.
 2. Rolls far: plausible on a smooth floor, but real indoor volleyballs die quickly — human feel call (values in Config). Leave as is.
 3. Dead ball without drag: approved.
+
+### A-024 (re T-023 notes)
+1. `wrong_direction`, `already_blocked`, once-per-entry latch: approved.
+2. Wipe ignores power: approved. When Rules (T-011) is reopened, the wipe must be distinguishable — broadcast `kind = "Block"` with
+   `wipe = true` in the payload (add the field then, not now).
+3. Feint-over-blocker needs two players: unit test is enough for now; it will be checked in the first multi-player feel test.
+4. Practice spike blockable as is: fine. GDD 3.7 updated to the 4.6 width.

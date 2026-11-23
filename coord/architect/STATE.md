@@ -1,14 +1,15 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 8e1781a
+- **Last reviewed commit:** a520e25
 - **Current milestone:** M1 (M0 done: T-001/2/3/7 accepted)
 - **Next task ID:** T-027
 - **Next review ID:** R-011
-- **Next answer ID:** A-024
+- **Next answer ID:** A-025
 - **Next run-request ID:** X-002
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- T-023 accepted (block + wipe). Remaining core: T-024 Dive, T-026 HUD, R-002, R-008, R-010.
 - Wrote T-026 HUD bars. After it: core mechanics complete → human feel-test phase, then animations (human prompts).
 - T-020 accepted (dead-ball bounce). Later polish: volleyball texture so roll spin shows. Remaining core: T-023 Block, T-024 Dive, R-002, R-008, R-010; then HUD bars task (not yet written).
 - A-020 done (moving/jump sets 3/3 each; root offsets 2.0–4.4). R-010: collidable part near net + raycast airborne check.
