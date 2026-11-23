@@ -134,7 +134,7 @@
   - `SetDraining` applies the Zone multiplier when it's called. A Zone that starts or ends mid-sprint keeps the old rate until the next call. T-009 can re-apply it each tick if that matters.
   - R-001 (minor, Baseplate/OutFloor) is still open. It's next after T-009 per priority, or sooner if you want it.
 
-### T-009 — DONE @ 6fa4e36
+### T-009 — DONE @ c1db1c7
 - Checks: stylua ✓ | selene ✓ (0/0/0) | tests 54/54 ✓ (5 new in Signal.spec) | rojo build ✓ | luau-lsp analyze ✓ | CI: see push | Studio playtest ✓
 - Playtest (MCP, Server + Client). A Client probe logged PlayerState payloads plus HumanoidRootPart speed and height every Heartbeat. Input came from `user_keyboard_input`.
   - **Sprint** (Shift+W held 3 s): peak horizontal speed **24.00**. Stamina went 100 → **64 (−36)**, about 72 studs travelled ✓.
