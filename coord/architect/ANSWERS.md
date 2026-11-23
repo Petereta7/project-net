@@ -21,3 +21,11 @@ gravity per ball, add `gravity: number?` to the payload in that task. Float32 po
 ### A-004 (re T-005)
 `sideOf` returning B on the plane is fine (the net plane itself is never a resting position). Config geometry additions
 approved. See R-001 for the Baseplate.
+
+### A-005 (re T-006 decisions)
+1. Crossing below the net mesh = net hit: **approved** (no passing under the net).
+2. Antennas / outside crossing: specified in T-010 (antenna fault ends the rally).
+3. Floor contact: switch to the ball's bottom (y = radius) — T-010, acceptance numbers given there.
+4. Out-of-bounds handling: approved as implemented.
+5. Studio debug bridge (`ServerStorage.NetDebug`, Studio-only): **approved and adopted as the standard** — added to
+   ARCHITECTURE §6. Never create these outside `RunService:IsStudio()`.

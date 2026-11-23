@@ -102,7 +102,8 @@ late joiners resync.
 
 ## 6. Testing levels
 1. **Unit (Lune, CI):** Trajectory, Rules, Hitboxes, Config sanity.
-2. **Studio smoke (Claude Code via MCP):** start play, read console for errors, run `execute_luau` probes
+2. **Studio smoke (Claude Code via MCP):** (MCP `execute_luau` runs in a separate VM — live services expose
+   Studio-only debug bridges as BindableFunctions in `ServerStorage.NetDebug`, created only when `RunService:IsStudio()`.) start play, read console for errors, run `execute_luau` probes
    (e.g. spawn ball with known trajectory, assert landing point), stop play.
 3. **Input playtest (Claude Code via MCP):** drive character with keyboard/mouse tools, `screen_capture` to verify visuals.
 4. **Human feel test:** human plays and writes notes in `coord/HUMAN.md`.

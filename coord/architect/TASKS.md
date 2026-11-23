@@ -135,7 +135,7 @@
 ---
 
 ### T-006 — Ball service + renderer (first end-to-end ball)
-- **Status:** OPEN
+- **Status:** ACCEPTED (reviewed @ deef1ea — numbers match, 2 events only, debug bridge good; follow-ups in T-010)
 - **Milestone:** M1
 - **Depends on:** T-004, T-005
 - **Spec:** (ARCHITECTURE.md §3)
@@ -200,6 +200,50 @@
   - [ ] Tap Space vs hold Space 0.6 s → measured apex height ≈3 vs ≈7 studs above standing (±0.5)
   - [ ] Hold V 2 s from low stamina → +≈60, character doesn't move
   - [ ] Signal spec passes
+
+---
+
+### T-010 — Ball: contact at radius, antenna & crossing-space faults (+ R-001)
+- **Status:** OPEN
+- **Milestone:** M1
+- **Depends on:** T-006
+- **Spec:** (answers to T-006 questions, see A-005)
+  - Floor contact uses the ball's bottom: landing height = `Config.Ball.Diameter / 2` (not 0). In/out is judged at the
+    landing position's X/Z (the point under the ball centre), lines count as in. The renderer no longer pops up on landing.
+  - Crossing space (GDD 3.1 / 3.13, real volleyball rule): when the ball crosses the net plane X=0 before landing,
+    - `|z| > Court.halfWidth() − ballRadius` (touches an antenna or passes outside it) → **antenna fault**: rally ends at the
+      crossing time, `BallService.Landed(pos, false, side)` with a new 4th arg `reason: "Antenna"`; ball stops at the crossing point and drops.
+    - else if `y < netTop` → net hit (current behaviour, bounce).
+    - else clean crossing.
+    Extend `BallSim.Plan` with `faultTime?`, `faultPos?`, `faultReason: ("Antenna")?`. `Landed` reasons: `"In" | "Out" | "Antenna"`.
+  - Also do **R-001** in this task.
+- **Required tests** (g = 80, radius 0.75): launch p0=(−20,10,0) v0=(30,25,0) → lands where y = 0.75: t = (25+√(625+4·40·9.25))/80 ≈ 0.8952 s,
+  x ≈ 6.856 → IN side B. Launch p0=(−20,10,14.5) v0=(30,25,0) → crossing at |z|=14.5 > 15−0.75 → Antenna fault at t≈0.6667.
+  Launch p0=(−20,10,13) v0=(30,25,0) → clean crossing, lands IN.
+- **Acceptance:** [ ] tests pass [ ] playtest: antenna launch logs `Antenna` fault; normal launch lands IN with no pop-up (screen_capture right after landing)
+
+---
+
+### T-011 — Rules module: touches, faults, scoring (pure)
+- **Status:** OPEN
+- **Milestone:** M3 (pure part pulled forward)
+- **Depends on:** T-003
+- **Spec:** `src/shared/Rules.luau`, pure, unit-tested. Players identified by an opaque id (number) + team (`"A"|"B"`).
+  - Rally state `{ possession: TeamId?, touches: number, lastToucher: number?, lastWasBlock: boolean, servingTeam: TeamId }`.
+  - `Rules.newRally(servingTeam)`; `Rules.applyTouch(state, playerId, team, kind: TouchKind, isOneVsOne: boolean) → (ok: boolean, fault: string?)`:
+    - Touch by the other team (or first touch after serve crossing): possession switches, touches = (kind == "Block" ? 0 : 1).
+    - Block never counts toward the 3; a player who blocked may touch next (that touch is #1).
+    - Same team: touches += 1 unless Block; > `Config.Rules.MaxTouches` → fault `"FourTouches"`.
+    - Same player twice in a row (not after own block, not in 1v1) → fault `"DoubleTouch"`.
+    - Serve: `kind == "Serve"` sets possession = servingTeam, touches = 0 (serve isn't a team touch).
+  - `Rules.pointWinner(state, landedSide: TeamId, landedIn: boolean, reason) → TeamId`: In → the team on the *other* side
+    of where it landed wins; Out/Antenna → the team that did NOT touch last (`possession` team loses).
+    Fault from applyTouch → the faulting team loses.
+  - Score: `Rules.newScore()`, `Rules.addPoint(score, team) → setWinner: TeamId?` (`PointsToWinSet`, `WinBy`), `matchWinner(sets, bestOf)`.
+- **Required tests:** 3 touches OK / 4th faults; block + 3 touches OK; same player twice faults, but OK after own block and OK in 1v1;
+  landed IN on side B → A wins; landed OUT after B touched last → A wins; 24–24 → 25–24 no winner → 26–24 winner;
+  best of 3: 2 sets wins.
+- **Acceptance:** [ ] all tests in CI
 
 ---
 
