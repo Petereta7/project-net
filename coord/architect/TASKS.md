@@ -381,4 +381,49 @@
 
 ---
 
+### T-018 — Set (F forward / R backward)
+- **Status:** OPEN
+- **Milestone:** M2 (Tier 1)
+- **Depends on:** T-016
+- **Spec:** (GDD 3.5, controls in GDD §2 "Confirmed by the human")
+  - Keys F / R, on the ground **or** in the air (jump set). Request `TouchRequest { kind="Set", aim=camera LookVector, charge=1,
+    clientTime }` with a new optional field `setBack: boolean` (R). No charge for sets.
+  - Hitbox: sphere `Set.HitboxRadius` centred `Set.HitboxUp` (`TUNE 3`) above the HRP (above the head). Same lag-compensated check as T-015.
+  - Direction: horizontal part of the camera look (F) or its opposite (R); if the horizontal part is ~0, use character facing.
+    Distance from camera pitch like the receive: `lerp(Set.ShortDistance TUNE 6, Set.LongDistance TUNE 18, 1 − |pitch|/90)`.
+  - Target = contact + dir·distance at height `NetTopY + Set.TargetAboveNet` (`TUNE 4`) — i.e. a hittable point, not the floor.
+    v0 = `solveLaunch(ballPos, target, Set.TravelTime, g·BallFeel.Set.GravityScale, BallFeel.Set.Drag)`.
+  - Power from A-009 scales the distance (exhausted sets fall short). Cost `Stamina.SetCost`. Placeholder pose: both hands above head.
+  - Client prediction per T-017 (sets have no random error).
+- **Required tests (pure, in TouchMath):** contact (−8, 9, 0), F with camera yaw +X and pitch 0 → trajectory passes through
+  (10, 11.5, 0) at t0 + 1.1 (1e-4); R with the same camera → passes through (−26, 11.5, 0); pitch 60° → distance 10.
+- **Acceptance:** [ ] tests [ ] playtest with practice mode **Set** (key 7): set forward and back, log measured targets; capture one set apex
+
+---
+
+### T-019 — Spike + Feint
+- **Status:** OPEN
+- **Milestone:** M2 (Tier 1)
+- **Depends on:** T-016
+- **Spec:** (GDD 3.6)
+  - In the air only. Hold LMB charges 0→1 over `Spike.ChargeTime`; release = spike request `{ kind="Spike", aim=camera LookVector, charge, clientTime }`.
+    LMB on the ground alone does nothing (GDD §2).
+  - Hitbox: sphere `Spike.HitboxRadius` centred at the raised hitting hand: HRP + up·`Spike.HandUp` (`TUNE 3`) + facing·`Spike.HandForward` (`TUNE 1`).
+    Released outside the hitbox → whiff (TouchRejected `out_of_range`, client plays a swing with no ball contact). Server requires the
+    player airborne (Humanoid state Jumping/Freefall at rewound time — keep a grounded flag in the T-015 history).
+  - Velocity = aim (full 3D, normalised) × `lerp(MinSpeed, MaxSpeed, charge)` × power (A-009). Trajectory uses `BallFeel.Spike`
+    gravity scale + drag. Aiming into the net is allowed (net physics handles it).
+  - **Feint:** pressing RMB while LMB is charging converts the request to `kind="Feint"`: speed `Feint.Speed`; land on the opponent side
+    at `min(Feint.MaxLandingDistanceFromNet, …)` from the net along the camera yaw; choose the flight so the ball clears
+    `NetTopY + Feint.NetClearance` at the net plane (blocker clearance comes with T-020). Solve with `solveLaunch` and the smallest
+    flight time that clears; fall back to a 1.0 s flight if none.
+  - Placeholder poses: arm cocked while charging, swing on release.
+  - Client prediction per T-017.
+- **Required tests (pure):** charge 1, aim (1,−0.3,0) normalised, contact (−3, 14.7, 0), power 1 → v0 magnitude 140 along aim;
+  feint from (−3, 14.7, 0) aim yaw +X → crosses x = 0 at y ≥ 10.5 and lands at x ∈ (0, 6].
+- **Acceptance:** [ ] tests [ ] playtest with practice mode **Spike** (key 8): jump, charge, spike — log ball speed and landing; one
+  feint; one whiff (late release). Screen captures of a spike mid-flight.
+
+---
+
 _Next batch (Tier 1): Set (F/R), Spike (charge + camera aim), Block, Dive, then core-move animations + HUD bars._
