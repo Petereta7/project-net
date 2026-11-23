@@ -467,7 +467,7 @@
   2. **Rolls far:** a receive arriving at about 23 studs/s horizontal keeps most of its speed (0.82 per bounce), and in the playtest it rolled all the way to the run-off edge. If that looks wrong, the TUNE values to change are `BounceFriction` and `RollDeceleration`.
   3. The dead ball uses plain `Ball.Gravity` without drag, because it's cosmetic and the spec didn't say.
 
-### T-023 — DONE @ daec0a5
+### T-023 — DONE @ cba2db4
 - Checks: `stylua --check` ✓ | `selene src` 0/0/0 ✓ | `lune run tests/run` 13 spec files, **153 passed, 0 failed** ✓ | `rojo build` ✓ | `tools/analyze.sh` clean ✓ | Studio playtest ✓ (MCP, Rojo synced, input via `NetDebugClient.InputInject`)
 - **What changed:**
   - **Config.Block:** added `Depth 1.2`, `BoxUp 3.2`, `BoxForward 0.6`, `DownAngle 30`, `WipeCarry 0.8`, `WipeLift 0.25` (all TUNE). **`Width` changed 4 → 4.6** per the T-023 spec (the GDD says 4).
