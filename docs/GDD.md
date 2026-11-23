@@ -62,7 +62,11 @@ Gamepad + mobile: Phase 6. Input must go through an action-mapping layer from da
 - At 0 stamina: can't sprint/jump-charge/dive; actions still allowed at reduced power `TUNE 0.7x`.
 
 ### 3.3 Charged jump
-- Hold Space: charge 0→1 over `TUNE 0.5s`. Jump height lerp(`TUNE 6`, `TUNE 13`) studs.
+- Hold Space: charge 0→1 over `TUNE 0.5s`. Jump height lerp(`TUNE 3`, `TUNE 7`) studs.
+  (Scale check: an R15 character's raised hand is ≈6.5 studs up and the net top is 7.5, so a full jump puts
+  contact ≈13.5 studs ≈ 1.8× net height — exaggerated anime-style but still blockable. Revised from 6/13, which
+  put contact at ≈2.6× net height and made blocks irrelevant.)
+- Jump stamina = base `TUNE 8` + `TUNE 4` × charge.
 - Tap = minimum jump. Mid-air: no double jump.
 
 ### 3.4 Receive (bump)
@@ -85,8 +89,9 @@ Gamepad + mobile: Phase 6. Input must go through an action-mapping layer from da
 - Direction = camera aim ray (full 3D: pitch steers how steep). Speed lerp(`TUNE 60`, `TUNE 140`) studs/s.
 - **Wipe (tool):** if the spike ray is aimed at the **top edge of an opposing blocker's hands**
   (blocker hitbox top band `TUNE 1 stud`), the ball deflects off the block and out of bounds → point to attacker.
-- **Feint:** pressing RMB while charging converts to a feint: low speed, arc just clears blocker height,
-  steep drop near the net.
+- **Feint:** pressing RMB while charging converts to a feint: speed `TUNE 22` studs/s, aimed so the apex clears
+  the highest opposing blocker's hands by `TUNE 1.5` studs (or the net top + `TUNE 3` if no blocker), landing
+  within `TUNE 6` studs of the net. Stamina cost = spike cost.
 
 ### 3.7 Block
 - Mid-air, hold RMB. Block hitbox = wall in front of player at net, width `TUNE 4`, height `TUNE 3` above hands.

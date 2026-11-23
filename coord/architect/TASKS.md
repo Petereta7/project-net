@@ -24,7 +24,7 @@
 ---
 
 ### T-002 — Service/Controller bootstrap, Config, Net, Actions
-- **Status:** OPEN
+- **Status:** ACCEPTED (reviewed @ fbfd97b — clean; playtest evidence good)
 - **Milestone:** M0
 - **Depends on:** T-001
 - **Spec:** (see ARCHITECTURE.md §2, §5)
@@ -67,6 +67,19 @@
 - **Acceptance:**
   - [ ] `lune run tests/run` passes locally and in CI; a deliberately failing test makes CI red (verify once, then remove)
   - [ ] Q-001 written
+
+---
+
+### T-007 — Config corrections (quick)
+- **Status:** OPEN
+- **Milestone:** M0
+- **Depends on:** T-002
+- **Spec:** GDD.md was revised (3.3 jump, 3.6 feint) after review of T-002:
+  - `Config.Jump.MinHeight = 3`, `Config.Jump.MaxHeight = 7` (GDD 3.3, revised).
+  - `Config.Stamina.JumpChargeCost = 4` — extra stamina × charge (GDD 3.3). Remove the "(charge surcharge TBD)" comment.
+  - `Config.Feint = { Speed = 22, BlockerClearance = 1.5, NetClearance = 3, MaxLandingDistanceFromNet = 6 }` (GDD 3.6).
+- **Acceptance:**
+  - [ ] Values present, cited, CI green. Tiny task — do it right after T-003.
 
 ---
 
