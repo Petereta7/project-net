@@ -62,3 +62,16 @@
   `onTrajectory` with a pending prediction: `payload.requestTime == p.clientTime` → our answer (blend + log as now);
   else `payload.t0 >= p.clientTime − SAME_TIME_EPSILON` → another touch won (blend to it); else older → keep the prediction.
   Do it in the same commit as R-004 (both touch the payload/BallService state).
+
+
+### R-006 — major — T-021 — receive slab shape (human feel test, screenshot of the T-021 work-in-progress)
+- **Status:** OPEN — **do first, even if T-021 is already committed**
+- **Problem (human):** the slab is tilted the wrong way (front edge high, back edge low — it must be **front low, back high**), it is
+  far too thick, and its footprint is too big. It should extend only **slightly past the character on every side** ("a few pixels
+  past the arms").
+- **Fix (Config, all TUNE):** flip the tilt sign (front edge lower); `Receive.BoxSize = (Width 4.6, Thickness 0.8, Length 3)`
+  (a blocky character is ≈4 studs wide across the arms); `Receive.BoxForward = 0`, `Receive.BoxUp = 0` (centred on the body);
+  keep `BoxTiltFromFlat = 30°`. Update the T-021 tests to the new numbers (keep one test per tilt sign so the direction is pinned:
+  with facing +X and the new sign, the box's front-edge midpoint has a **lower** Y than its back-edge midpoint).
+- **Acceptance:** screen_capture from the side showing the slab front-low/back-high and barely wider than the arms; receive still
+  works in a practice Receive playtest (report hit/miss over 5 balls — if it becomes too hard, say so; the human decides the size).

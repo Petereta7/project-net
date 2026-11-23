@@ -88,7 +88,7 @@ Gamepad + mobile: Phase 6. Input must go through an action-mapping layer from da
 ### 3.4 Receive (bump)
 - RMB on ground → bump stance. Hold LMB to charge receive (0→1 over `TUNE 0.35s`).
 - Release when the ball is inside the receive hitbox: a **thick slab at the centre of the body, tilted forward so it's closer to flat
-  than upright** (human, from SPIKED; `TUNE` ≈ 7 wide × 3 thick × 7 long, ≈30° above horizontal). Hitboxes are drawn on screen (debug).
+  than upright** (human, from SPIKED; **front edge low, back edge high**, thin, barely larger than the character: `TUNE` ≈ 4.6 wide × 0.8 thick × 3 long, ≈30° from flat). Hitboxes are drawn on screen (debug).
 - **Confirmed by the human (SPIKED):** the receive fires only when LMB is **released** (holding RMB alone never receives), and the
   receive hitbox **stays active for a short time after release** (`Receive.BufferTime`, TUNE 0.15–0.3 s) — the ball entering it in
   that window is received.

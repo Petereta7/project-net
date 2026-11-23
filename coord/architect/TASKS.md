@@ -399,8 +399,8 @@
   (add `Set.BufferTime`, `Spike.BufferTime` to Config now, used by T-018/T-019).
   **Hitbox shape (human, from SPIKED): a thick slab at the centre of the body, tilted forward so it is closer to flat than upright.**
   Oriented box in the character's frame (follows HRP yaw only): centre = HRP + facing·`Receive.BoxForward` (`TUNE 1`) + up·`Receive.BoxUp`
-  (`TUNE 0`); size `Receive.BoxSize = (Width 7 sideways, Thickness 3, Length 7)` (`TUNE`). The Length axis lies in the forward/up plane,
-  tilted `Receive.BoxTiltFromFlat` (`TUNE 30°`) above horizontal (front edge higher); Thickness is perpendicular to it. Build it as
+  (`TUNE 0`); size `Receive.BoxSize = (Width 4.6 sideways, Thickness 0.8, Length 3)` (`TUNE`, revised by R-006). The Length axis lies in the forward/up plane,
+  tilted `Receive.BoxTiltFromFlat` (`TUNE 30°`) from horizontal with the **front edge lower, back edge higher** (human, R-006); Thickness is perpendicular to it. Build it as
   `CFrame.new(centre, centre + facing) * CFrame.Angles(math.rad(tilt), 0, 0)` with local size (Width, Thickness, Length) — and make the
   sign of the tilt a single Config value so the human can flip it after seeing it (T-022 visuals). Zone hitbox multiplier scales the
   size; server adds `Net.HitTolerance` to each half-extent. Remove `Receive.HitboxRadius`/`HitboxForward` once unused.

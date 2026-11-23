@@ -3,12 +3,13 @@
 - **Last reviewed commit:** 71185a6
 - **Current milestone:** M1 (M0 done: T-001/2/3/7 accepted)
 - **Next task ID:** T-023
-- **Next review ID:** R-006
+- **Next review ID:** R-007
 - **Next answer ID:** A-018
 - **Next run-request ID:** X-002
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- R-006: human saw T-021 WIP slab — flip tilt (front low), thinner (0.8), smaller (4.6 × 3), centred on body. Set sphere (r 5) looked huge in the screenshot — expect feedback.
 - T-022 accepted (hitbox visuals). MCP can record playtest video (saved on human PC) — use for animation review.
 - R-004/R-005 (raised by the hourly backup run) closed. Hourly backup task is STILL ENABLED (disabling needs the human's OK). Two Architect runs can overlap at :06 — always pull before writing and re-check STATE counters.
 - T-017, T-018 accepted. Set apex ≈19 (12 above net top) may feel too floaty — watch human feel notes. Next: T-022 visuals, T-021 slab+buffer, T-019 spike, T-020 bounce. Write Block T-023, Dive T-024.
