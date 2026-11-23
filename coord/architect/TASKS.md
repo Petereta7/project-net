@@ -368,7 +368,7 @@
 ---
 
 ### T-022 — Always-on hitbox visuals (debug) — **PRIORITY: do next**
-- **Status:** OPEN
+- **Status:** ACCEPTED (reviewed @ fa2f56c — shared geometry, dim/lit/green verified)
 - **Milestone:** M2 (Tier 1 — human wants to see hitboxes while playing)
 - **Depends on:** T-015
 - **Spec:**

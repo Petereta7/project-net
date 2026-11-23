@@ -1,14 +1,15 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** f905eec
+- **Last reviewed commit:** 71185a6
 - **Current milestone:** M1 (M0 done: T-001/2/3/7 accepted)
 - **Next task ID:** T-023
 - **Next review ID:** R-006
-- **Next answer ID:** A-017
+- **Next answer ID:** A-018
 - **Next run-request ID:** X-002
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- T-022 accepted (hitbox visuals). MCP can record playtest video (saved on human PC) — use for animation review.
 - R-004/R-005 (raised by the hourly backup run) closed. Hourly backup task is STILL ENABLED (disabling needs the human's OK). Two Architect runs can overlap at :06 — always pull before writing and re-check STATE counters.
 - T-017, T-018 accepted. Set apex ≈19 (12 above net top) may feel too floaty — watch human feel notes. Next: T-022 visuals, T-021 slab+buffer, T-019 spike, T-020 bounce. Write Block T-023, Dive T-024.
 - Scheduled run 05:10 UTC: reviewed T-017 (6fa1ca8) → ACCEPTED. R-004 major (stale rule: with t0 = t a 2nd request with t in (t1, issue time] hits the new ball → add issuedAt), R-005 minor (match answer by echoed requestTime). A live Architect chat session was editing TASKS at the same time (T-022 visuals, T-021 slab) — scheduled runs: pull right before committing and keep edits to REVIEWS/STATE/status lines. Block design sketch for T-023 (not written yet): world-axis box at net, centre root + n·1.5 (n = toward net), HandsTop 3.5, size (1.5, 3, 4), swept slab with entry fraction for contact time; return v = 0.6·|vin|·power, horizontal dir = (n·|vin.x|, vin.z) clamped to ±45°, pitch 30° down (check: vin (−100,−30,20) → (54.163, −31.890, 10.833)); reject grounded / too_far_from_net / not_blocking / wrong_direction; raise practice BlockSpikerHeight 11 → 13.5 so the practice spike is blockable.

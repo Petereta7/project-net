@@ -90,3 +90,9 @@ No grace on the far-out-of-bounds path: the ball is ≥15 studs past the lines t
 T-017: no separate seed message — approved; `t0 < clientTime` handling approved; `PredictionTimeout` approved.
 T-018: reversed facing fallback for R — approved; always sending `setBack` — approved. The one dropped R press is covered by
 T-021's buffer (Set.BufferTime). Jump sets: add a jump-set case to T-019's playtest (same session).
+
+### A-017 (re T-022 notes)
+1. Other players' stance/Zone not replicated: leave it until multi-player matches matter.
+2. Not drawing HitTolerance: correct (the drawing shows the client gate).
+3. T-021 switches the visualizer to the oriented slab: yes.
+Note: MCP produced a video recording of the playtest on the human's PC — useful for animation review later (T-0xx animation tasks).
