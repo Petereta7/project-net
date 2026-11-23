@@ -1,0 +1,116 @@
+--!strict
+-- Config sanity (T-003): every number finite, durations > 0, multipliers / probabilities in sane ranges.
+
+local Config = require("../src/shared/Config") :: any
+local expect = require("./expect")
+
+-- Walk Config, calling visit(path, key, value) for every non-table leaf.
+local function walk(node: { [string]: any }, path: string, visit: (string, string, any) -> ())
+	for key, value in node do
+		local childPath = if path == "" then key else `{path}.{key}`
+		if type(value) == "table" then
+			walk(value, childPath, visit)
+		else
+			visit(childPath, key, value)
+		end
+	end
+end
+
+local function endsWith(s: string, suffix: string): boolean
+	return string.sub(s, -#suffix) == suffix
+end
+
+local function isDurationKey(key: string): boolean
+	return endsWith(key, "Time")
+		or endsWith(key, "Duration")
+		or endsWith(key, "Window")
+		or endsWith(key, "Delay")
+		or endsWith(key, "Recovery")
+		or endsWith(key, "Clock")
+		or key == "MaxRewind"
+end
+
+return function(test)
+	test("is deep-frozen", function()
+		expect.truthy(table.isfrozen(Config), "Config")
+		for groupName, group in Config do
+			if type(group) == "table" then
+				expect.truthy(table.isfrozen(group), groupName)
+			end
+		end
+		expect.throws(function()
+			Config.Ball.Gravity = 1
+		end, "writing a frozen value")
+	end)
+
+	test("every leaf is a finite number or a boolean", function()
+		walk(Config, "", function(path, _, value)
+			if type(value) == "boolean" then
+				return
+			end
+			expect.equal(type(value), "number", path)
+			expect.truthy(value == value, `{path} is NaN`)
+			expect.truthy(math.abs(value) ~= math.huge, `{path} is infinite`)
+		end)
+	end)
+
+	test("every number is non-negative", function()
+		walk(Config, "", function(path, _, value)
+			if type(value) == "number" then
+				expect.truthy(value >= 0, `{path} = {value} is negative`)
+			end
+		end)
+	end)
+
+	test("durations and cooldowns are > 0", function()
+		local count = 0
+		walk(Config, "", function(path, key, value)
+			if isDurationKey(key) or string.find(path, "Cooldowns", 1, true) then
+				count += 1
+				expect.truthy(value > 0, `{path} = {value} must be > 0`)
+			end
+		end)
+		expect.truthy(count >= 15, `expected to check many durations, only found {count}`)
+	end)
+
+	test("multipliers are in (0, 3]", function()
+		local count = 0
+		walk(Config, "", function(path, key, value)
+			if endsWith(key, "Multiplier") then
+				count += 1
+				expect.truthy(value > 0 and value <= 3, `{path} = {value} out of (0, 3]`)
+			end
+		end)
+		expect.truthy(count >= 8, `expected many multipliers, only found {count}`)
+	end)
+
+	test("roll odds sum to 1 and passive bonus range is ordered", function()
+		local sum = 0
+		for _, p in Config.Techniques.RollOdds do
+			expect.truthy(p > 0 and p < 1, "each roll probability in (0, 1)")
+			sum += p
+		end
+		expect.near(sum, 1, 1e-9, "RollOdds sum")
+		local t = Config.Techniques
+		expect.truthy(t.CommonPassiveMinBonus <= t.CommonPassiveMaxBonus, "passive min <= max")
+	end)
+
+	test("min/max pairs are ordered", function()
+		expect.truthy(Config.Movement.WalkSpeed < Config.Movement.SprintSpeed, "Walk < Sprint")
+		expect.truthy(Config.Jump.MinHeight < Config.Jump.MaxHeight, "Jump min < max")
+		expect.truthy(Config.Spike.MinSpeed < Config.Spike.MaxSpeed, "Spike min < max")
+		expect.truthy(
+			Config.Serve.FloaterCurveCountMin <= Config.Serve.FloaterCurveCountMax,
+			"Floater curve count min <= max"
+		)
+		expect.truthy(Config.Rules.SetsCasual <= Config.Rules.SetsRanked, "Casual sets <= Ranked sets")
+	end)
+
+	test("court dimensions are positive", function()
+		local c = Config.Court
+		expect.truthy(
+			c.Length > 0 and c.Width > 0 and c.NetHeight > 0 and c.NetThickness > 0,
+			"court dimensions > 0"
+		)
+	end)
+end
