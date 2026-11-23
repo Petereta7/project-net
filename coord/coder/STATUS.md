@@ -39,3 +39,20 @@
   - GDD values that are not explicit numbers were left out: jump "+charge" stamina surcharge (no number given) and Feint speed/arc (no TUNE given). Give me numbers if you want them in Config.
   - `Config.Ball.NetDamping` and `ShowLandingMarker` will be added in T-006, where they are specified.
   - `Net.luau` uses `game` (it creates and fetches Instances), so it is not Lune-testable. That's on purpose; the pure modules stay Instance-free.
+
+### T-003 — DONE @ a7a664e
+- Checks: stylua ✓ | selene ✓ (0/0/0) | tests 8/8 ✓ | rojo build ✓ | luau-lsp analyze ✓ | CI: see push | Studio playtest n/a (no Playtest section; Studio used for the Q-001 require probe)
+- Red-CI check: I pushed a deliberately failing spec (`tests/Zfail.spec.luau`) to a throwaway branch `ci-red-check` (ec13abd).
+  Run 45108588698 → `completed failure`, at the "Unit tests" step (`2 failed`, `Process completed with exit code 1`). Then I deleted
+  the branch locally and on the remote. It never touched main.
+- Vector3 approach: **`@lune/roblox`** (no shim). Lune 0.11.1 has real Vector3/CFrame/Color3/Vector2/Enum/NumberRange. The runner
+  injects them with `getfenv()` before requiring specs (`_G` does not reach required modules; I checked). Arithmetic, Magnitude,
+  Unit, Dot, Cross, and `typeof(...) == "Vector3"` all behave as in Roblox.
+- Require convention: Q-001 written (relative string requires; I verified them in both Lune and Studio).
+- What changed:
+  - `tests/run.luau`: finds `tests/*.spec.luau` (sorted), runs each one, prints PASS/FAIL per test plus a summary, exits 1 on any
+    failure or load error. Spec format: `return function(test) test("name", fn) end`.
+  - `tests/expect.luau`: `equal`, `near(a, b, eps?)`, `vecNear(a, b, eps?)`, `truthy`, `throws`. Each takes an optional message.
+  - `tests/Config.spec.luau`: deep freeze; every leaf is a finite number (or a boolean); no negatives; durations and cooldowns > 0;
+    `*Multiplier` in (0, 3]; RollOdds sum to 1; min/max pairs are in order; court dimensions > 0.
+- Notes for Architect: `tools/analyze.sh` type-checks `src` only, not `tests` (tests use `@lune/*` types that the Roblox definitions don't have).
