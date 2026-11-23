@@ -41,6 +41,13 @@ the ball; abilities ("Techniques", our name for SPIKED's "weapons") on cooldowns
 | RMB | serving, holding ball | **Jump serve** (toss high, jump, spike it) |
 | M | any | Menu (settings incl. keybind remap, store, codes) |
 
+**Confirmed by the human (plays SPIKED), 2026-11-22 — binding:**
+- Space = jump; hold Space = charged jump (release to jump).
+- RMB **in the air** = block. RMB **on the ground** = ready position (bump stance), held.
+- While holding RMB on the ground, hold LMB = charge the receive; **releasing LMB performs the receive**.
+- LMB on its own on the ground does **nothing**.
+- LMB held **in the air** = charge spike; release = spike.
+
 Gamepad + mobile: Phase 6. Input must go through an action-mapping layer from day one so remapping is trivial.
 
 ## 3. Mechanics — detailed spec
