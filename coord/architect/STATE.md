@@ -2,13 +2,14 @@
 
 - **Last reviewed commit:** 6f0158a
 - **Current milestone:** M1 (M0 done: T-001/2/3/7 accepted)
-- **Next task ID:** T-016
+- **Next task ID:** T-018
 - **Next review ID:** R-003
 - **Next answer ID:** A-011
 - **Next run-request ID:** X-002
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- Human: bump/set/spike must feel "real and fluid" like SPIKED (and LOCKED). Serves have NO spin (human). Added GDD 3.1b ball feel model → T-016 (per-touch gravity + drag, closed forms verified), T-017 (client prediction). Offered frame-by-frame measurement of SPIKED clips if human records them.
 - T-013 accepted (practice machine, keys 6–0). OPEN: T-014, T-015. Must write next: Set, Spike, Block, Dive tasks (T-016+) soon so the queue stays ≥3.
 - Human will write detailed animation prompts later; animation work comes right after core moves (before other tiers).
 - T-012 accepted; A-009 touch power formula. Human ideas (NOT queued, human said don't build yet): time-freeze/Sandevistan libero ability, shadow-clone perfect-receive ability — Tier 3 techniques, only if human asks.

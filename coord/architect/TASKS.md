@@ -334,4 +334,50 @@
 
 ---
 
+### T-016 — Ball feel model: per-touch gravity + air drag (closed form)
+- **Status:** OPEN
+- **Milestone:** M1 (Tier 1 — human priority: bump/set/spike feel)
+- **Depends on:** T-015
+- **Spec:** (GDD 3.1b)
+  - `Trajectory.new(p0, v0, t0, curves?, gravity?, drag?)` stores `drag` (k ≥ 0). If `k < 1e-6` use the existing parabola code
+    path unchanged. Otherwise `positionAt`/`velocityAt` use the GDD 3.1b closed form. `planeCrossTime` (no curves): closed form
+    `dt = −ln(1 − k·(value − p)/v)/k`, nil if the log argument ≤ 0 or dt ≤ 0. `timeAtHeight`/`landing`/`apexTime` with drag:
+    apex is closed form (`vy = 0` → `dt = ln(1 + k·v0y/g)/k`); the descending height root uses bisection between apex and a
+    bracket found by doubling (tolerance 1e-5 s). Curves + drag: curves are added on top as today.
+  - `BallSim.solveLaunch(p0, target, T, g?, k?)` with drag: `e = (1 − e^(−kT))/k`, `v0x = Δx/e`, `v0z = Δz/e`,
+    `v0y = vty + (Δy − vty·T)/e` with `vty = −g/k`.
+  - `Config.BallFeel = { Default = {GravityScale=1, Drag=0}, Serve = {GravityScale=1, Drag=0.1}, Receive = {GravityScale=1, Drag=0.15},
+    Set = {GravityScale=0.85, Drag=0.1}, Spike = {GravityScale=1.4, Drag=0.35}, Feint = {GravityScale=1, Drag=0.1},
+    Block = {GravityScale=1.2, Drag=0.2}, Dive = {GravityScale=1, Drag=0.15} }` (all TUNE). `BallService:SetTrajectory` /
+    the touch builders create trajectories with `Config.Ball.Gravity × GravityScale` and `Drag` for the kind.
+  - `BallTrajectoryPayload` gains `gravity: number, drag: number` (A-003 anticipated this); the client rebuilds with them.
+  - Re-express `TouchMath.receiveVelocity` and `PracticeMath` launches via `solveLaunch` with the kind's g/k (receive: target at
+    the GDD distance, flight time chosen so the apex is ≈ ArcHeight above contact — solve T numerically or keep T as a Config value
+    `Receive.FlightTime` `TUNE 1.15`, your choice; report it).
+- **Required tests:** drag k=0.35, g=80, p0=(0,10,0), v0=(40,10,0): `positionAt(0.5)` ≈ (18.3478, 5.1456, 0) (1e-3, verified by
+  numeric integration). `solveLaunch((24,9,0),(−6,0.75,3),1.2,80,0.2)` → `positionAt(t0+1.2)` = target (1e-4). k = 1e-9 behaves
+  exactly like k = 0. Landing/planeCross with drag agree with a brute-force 1 ms sampling within 1e-3 s.
+- **Acceptance:** [ ] tests [ ] practice modes still pass their T-013 checks (re-run) [ ] screen_capture of a Spike-kind launch
+  (use `BallDebugLaunch` with kind) showing a visibly steeper dive than the old parabola (two captures side by side)
+
+---
+
+### T-017 — Fluid touches: client-side prediction + smooth reconciliation
+- **Status:** OPEN
+- **Milestone:** M2 (Tier 1)
+- **Depends on:** T-015, T-016
+- **Spec:**
+  - When the local player sends a TouchRequest, the client immediately builds the **same** trajectory the server will build
+    (shared pure builder in `TouchMath`, same inputs; random receive error → server sends the seed back, so until then the
+    client predicts with error 0) and renders it at once.
+  - When the server's `BallTrajectory` for that touch arrives, `BallRenderer` blends from the predicted position to the
+    authoritative one over `Config.Ball.ReconcileTime` (`TUNE 0.1 s`, smoothstep). If the server **rejects** the touch, blend back
+    to the old trajectory the same way.
+  - Other players' touches are rendered as today (no prediction).
+- **Acceptance:** [ ] with 150 ms simulated latency (Studio: File → Studio Settings → Network → Incoming Replication Lag 0.15) the
+  ball leaves the player's arms on the same frame as the bump pose (screen_capture sequence / logged frame times), and the
+  correction after the server reply is < 0.5 stud for an error-free receive.
+
+---
+
 _Next batch (Tier 1): Set (F/R), Spike (charge + camera aim), Block, Dive, then core-move animations + HUD bars._

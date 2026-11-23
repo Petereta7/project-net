@@ -55,6 +55,15 @@ Gamepad + mobile: Phase 6. Input must go through an action-mapping layer from da
 - Collisions: net (top band + mesh), antenna, floor, ceiling/out-of-bounds walls. Net touch from a serve
   that still crosses = let (play on). Ball hitting floor ends rally.
 
+### 3.1b Ball feel model (human priority: bump/set/spike must feel "real and fluid" like SPIKED)
+- Each touch kind has its own **gravity scale** and **air drag** (linear drag, closed form — landing stays exactly predictable):
+  spikes dive harder and are fastest right off the hand; sets float; receives are soft. Values in `Config.BallFeel`, tuned
+  from human feel notes and (if provided) frame-by-frame measurement of SPIKED clips.
+- With drag k: `v(t) = vt + (v0 − vt)·e^(−k·dt)`, `p(t) = p0 + vt·dt + (v0 − vt)·(1 − e^(−k·dt))/k`, `vt = (0, −g/k, 0)`; k = 0 → plain parabola.
+- **Fluid touches:** the toucher's client shows the new ball path immediately (prediction) and blends into the server's
+  path over ~0.1 s, so hits never wait for a round trip.
+- No spin/curve on serves, bumps, sets or spikes (curves stay available for future techniques only).
+
 ### 3.2 Movement & stamina
 - Walk `TUNE 16`, sprint `TUNE 24` studs/s. Bump stance speed multiplier `TUNE 0.6`.
 - Stamina 0–100. Costs `TUNE`: sprint 12/s, jump 8 (+charge), spike 10, block 6, dive 15, set 4, receive 3.
@@ -111,8 +120,7 @@ Gamepad + mobile: Phase 6. Input must go through an action-mapping layer from da
 
 ### 3.10 Serve
 - Serving player spawns behind baseline with ball; `TUNE 8s` serve clock.
-- **Floater (LMB):** toss low, hit. Medium speed, random lateral wobble (2–3 sinusoidal curve
-  components with random phase) → hard to read.
+- **Floater (LMB):** toss low, hit. Medium speed, **no curve/spin** (human, who has played SPIKED: serves don't spin).
 - **Jump serve (RMB):** toss high in front; player must run, charge-jump, and spike it (uses Spike rules).
   Missing the toss = fault.
 - Net then over = play on. Lands out / doesn't cross = point to receiving team.
