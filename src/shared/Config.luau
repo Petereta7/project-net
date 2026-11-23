@@ -15,6 +15,10 @@ local function deepFreeze<T>(value: T): T
 end
 
 local Config = {
+	Debug = {
+		ShowHitboxes = true, -- T-022, client draws every touch hitbox of every character (human: on all the time for now)
+	},
+
 	Ball = {
 		Gravity = 80, -- GDD 3.1, studs/s^2 pulling along -Y
 		NetDamping = 0.3, -- T-006 TUNE, X velocity is reflected and multiplied by this on a net hit

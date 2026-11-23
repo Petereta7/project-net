@@ -13,6 +13,8 @@
 --
 -- Receive hitbox: a sphere of radius Config.Receive.HitboxRadius (x Zone hitbox multiplier) centred
 -- Config.Receive.HitboxForward studs in front of the HumanoidRootPart along its horizontal facing.
+-- T-022: receiveHitbox / setHitbox return each hitbox's geometry; the hit tests and the client's HitboxVisualizer both
+-- use them, so the drawing can't disagree with the real check.
 
 local BallSim = require("./BallSim")
 local Config = require("./Config")
@@ -149,16 +151,22 @@ function TouchMath.buildSet(
 	return Trajectory.new(contact, v0, t, nil, g, k)
 end
 
--- T-018: is the ball centre inside the set hitbox (sphere Set.HitboxRadius x `hitboxMult` + `tolerance`, centred
--- Set.HitboxUp above `rootPos`)? Server passes Config.Net.HitTolerance, the client 0.
+-- T-022: the set hitbox as a sphere (centre, radius) for a root part at `rootPos`: centred Set.HitboxUp above it,
+-- radius Set.HitboxRadius x `hitboxMult` (no latency tolerance). Shared by the hit test and the debug visualizer.
+function TouchMath.setHitbox(rootPos: Vector3, hitboxMult: number): (Vector3, number)
+	return rootPos + Vector3.yAxis * Config.Set.HitboxUp, Config.Set.HitboxRadius * hitboxMult
+end
+
+-- T-018: is the ball centre inside the set hitbox (TouchMath.setHitbox, radius + `tolerance`)? Server passes
+-- Config.Net.HitTolerance, the client 0.
 function TouchMath.inSetHitbox(
 	ballPos: Vector3,
 	rootPos: Vector3,
 	hitboxMult: number,
 	tolerance: number
 ): boolean
-	local centre = rootPos + Vector3.yAxis * Config.Set.HitboxUp
-	return (ballPos - centre).Magnitude <= Config.Set.HitboxRadius * hitboxMult + tolerance
+	local centre, radius = TouchMath.setHitbox(rootPos, hitboxMult)
+	return (ballPos - centre).Magnitude <= radius + tolerance
 end
 
 -- T-017: the client's guess of the server's touch power (A-009) from its last PlayerState: 1 if `stamina` covers
@@ -197,8 +205,14 @@ function TouchMath.receiveHitboxCentre(rootPos: Vector3, look: Vector3): Vector3
 	return rootPos + facing * Config.Receive.HitboxForward
 end
 
--- Is the ball centre inside the receive hitbox? `hitboxMult` = Zone hitbox multiplier, `tolerance` extra studs
--- (the server adds Config.Net.HitTolerance for latency; the client passes 0).
+-- T-022: the receive hitbox as a sphere (centre, radius): receiveHitboxCentre, radius Receive.HitboxRadius x
+-- `hitboxMult` (no latency tolerance). Shared by the hit test and the debug visualizer.
+function TouchMath.receiveHitbox(rootPos: Vector3, look: Vector3, hitboxMult: number): (Vector3, number)
+	return TouchMath.receiveHitboxCentre(rootPos, look), Config.Receive.HitboxRadius * hitboxMult
+end
+
+-- Is the ball centre inside the receive hitbox (TouchMath.receiveHitbox, radius + `tolerance`)? `hitboxMult` = Zone
+-- hitbox multiplier, `tolerance` extra studs (the server adds Config.Net.HitTolerance for latency; the client passes 0).
 function TouchMath.inReceiveHitbox(
 	ballPos: Vector3,
 	rootPos: Vector3,
@@ -206,8 +220,8 @@ function TouchMath.inReceiveHitbox(
 	hitboxMult: number,
 	tolerance: number
 ): boolean
-	local centre = TouchMath.receiveHitboxCentre(rootPos, look)
-	return (ballPos - centre).Magnitude <= Config.Receive.HitboxRadius * hitboxMult + tolerance
+	local centre, radius = TouchMath.receiveHitbox(rootPos, look, hitboxMult)
+	return (ballPos - centre).Magnitude <= radius + tolerance
 end
 
 return TouchMath
