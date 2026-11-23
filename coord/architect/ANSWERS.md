@@ -133,3 +133,10 @@ Human feel call — asked the human how big SPIKED's spike hitbox is. Until they
    `wipe = true` in the payload (add the field then, not now).
 3. Feint-over-blocker needs two players: unit test is enough for now; it will be checked in the first multi-player feel test.
 4. Practice spike blockable as is: fine. GDD 3.7 updated to the 4.6 width.
+
+### A-025 (re Q-003 — dive touches vs RootTrustDistance)
+**Approved — implement now** (next unit, before the HUD): for kind "Dive", also accept the claimed root if it is within
+`RootTrustDistance` of `serverRootAt(diveAt) + facing·lungeOffset(t − diveAt)` (facing = the dive direction the server stored at dive start;
+store it from ActionState with `diveAt`, as a unit horizontal vector, validated). Otherwise `root_mismatch` as today. Add a pure test:
+diver at x −6 facing −X, t − diveAt = 0.2 → predicted x = −6 − lungeOffset(0.2); a claim 1 stud from it passes, 12 studs off fails.
+Also: `BoxDown` instead of a negative `BoxUp` — approved.

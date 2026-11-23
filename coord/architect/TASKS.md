@@ -532,7 +532,7 @@
 ---
 
 ### T-024 — Dive (Q)
-- **Status:** OPEN
+- **Status:** ACCEPTED (reviewed @ 661075e — lunge 13.85/14.05 studs, dive pop apex 22.00 lands (−10, 0.75, 0) in 1.498 s ≈ spec 1.53 for its contact, blocked < 15 stamina)
 - **Milestone:** M2 (Tier 1 — last core move)
 - **Depends on:** T-021, R-006 (entry-time pattern)
 - **Spec:** (GDD 3.8 incl. the 2026-11-22 design note)
