@@ -62,9 +62,12 @@ local function onTrajectory(payload: Types.BallTrajectoryPayload?)
 	ball.Parent = Workspace
 end
 
+local inFlight = false
+
 local function render()
 	local t, p = traj, plan
 	if not t or not p then
+		inFlight = false
 		return
 	end
 	local now = Workspace:GetServerTimeNow()
@@ -89,7 +92,7 @@ local function render()
 		p = BallSim.plan(t)
 		traj, plan = t, p
 	end
-	local inFlight = now < p.landTime
+	inFlight = now < p.landTime
 	ball.Position = if inFlight then Trajectory.positionAt(t, now) else p.landPos
 
 	if Config.Ball.ShowLandingMarker and inFlight then
@@ -99,6 +102,15 @@ local function render()
 	else
 		marker.Parent = nil
 	end
+end
+
+-- T-015: where the ball is drawn this frame while it is in flight (nil when hidden or landed). Used by
+-- ActionController for the client-side hitbox check before sending a TouchRequest.
+function BallRenderer:GetBallPosition(): Vector3?
+	if not inFlight or ball.Parent == nil then
+		return nil
+	end
+	return ball.Position
 end
 
 function BallRenderer:Init()

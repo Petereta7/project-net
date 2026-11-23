@@ -55,6 +55,11 @@ local Config = {
 		ChargeTime = 0.35, -- GDD 3.4, seconds for charge 0 -> 1
 		HitboxRadius = 4, -- GDD 3.4, sphere in front of chest
 		MaxAngularErrorDegrees = 35, -- GDD 3.4, error at charge 0 (scaled by 1 - charge)
+		ShortDistance = 8, -- GDD 3.4 / T-015, studs, pass distance with the camera pitched fully up or down
+		LongDistance = 26, -- GDD 3.4 / T-015, studs, pass distance with a level camera
+		ArcHeight = 12, -- GDD 3.4 / T-015, studs, apex above the contact point (high, soft arc)
+		HitboxForward = 2, -- GDD 3.4 / T-015, studs, hitbox centre = root part + horizontal facing x this
+		PoseDuration = 0.3, -- T-015, seconds the placeholder bump pose (arms forward) is shown on the client
 	},
 
 	Set = {
@@ -174,6 +179,8 @@ local Config = {
 
 	Net = {
 		MaxRewind = 0.25, -- ARCHITECTURE 3, max lag-compensation rewind, seconds
+		HitTolerance = 1.0, -- ARCHITECTURE 3 / T-015, extra studs the server allows on touch range checks (latency)
+		HistorySeconds = 1, -- ARCHITECTURE 3 / T-015, seconds of character root CFrames the server keeps
 	},
 
 	Court = {

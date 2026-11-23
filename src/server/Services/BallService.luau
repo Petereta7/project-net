@@ -140,6 +140,16 @@ function BallService:GetTrajectory(): Trajectory?
 	return if current then current.traj else nil
 end
 
+-- T-015: the current trajectory while the ball is still in play (nil when there is no ball or it has landed /
+-- faulted), plus its planned landing time.
+function BallService:GetLiveTrajectory(): (Trajectory?, number?)
+	local state = current
+	if not state or state.landed then
+		return nil, nil
+	end
+	return state.traj, state.plan.landTime
+end
+
 -- Debug (server only, for MCP execute_luau / tests): launch from p0 with v0 starting now.
 function BallService:DebugLaunch(p0: Vector3, v0: Vector3, curves: { Types.Curve }?)
 	local traj = Trajectory.new(p0, v0, Workspace:GetServerTimeNow(), curves)

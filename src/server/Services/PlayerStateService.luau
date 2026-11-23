@@ -13,6 +13,7 @@
 --                   server forces sprinting off; the client sees `sprinting = false` with stamina 0 in PlayerState
 --                   and must send `sprinting = true` again (re-press Sprint) to resume.
 --   * recharging -> Stamina.tick at RechargePerSecond (overrides any drain).
+--   * bumpStance -> (T-015) remembered for TouchService (IsInBumpStance); a Receive needs it.
 --   * jumpCharge -> remembered for JUMP_CHARGE_TTL s. When the character's Humanoid enters Jumping (or Freefall
 --                   straight from a grounded state while a charge is pending), the server charges
 --                   Stamina.spendForJump(charge, Zone cost) once per airtime (the jump itself happens client-side,
@@ -40,6 +41,7 @@ local SEND_HZ = 10 -- T-008
 local STAMINA_ROUND = 0.1 -- T-008, payload resolution
 local JUMP_CHARGE_TTL = 1 -- T-009, seconds a reported jumpCharge waits for the jump to be seen
 
+-- Humanoid states that count as "on the ground" (also used by TouchService).
 local GROUNDED_STATES: { [Enum.HumanoidStateType]: boolean } = {
 	[Enum.HumanoidStateType.Running] = true,
 	[Enum.HumanoidStateType.RunningNoPhysics] = true,
@@ -52,6 +54,7 @@ type PlayerState = {
 	stamina: Stamina.State,
 	zone: Zone.State,
 	recharging: boolean,
+	bumpStance: boolean, -- T-015, reported by the client
 	sprinting: boolean, -- requested by the client and allowed (forced false at 0 stamina)
 	drainPerSecond: number, -- extra base continuous cost via SetDraining (Zone applied per tick), 0 when none
 	pendingJumpCharge: number?, -- last jumpCharge reported by the client...
@@ -124,6 +127,7 @@ local function add(player: Player)
 		stamina = Stamina.new(now()),
 		zone = Zone.new(),
 		recharging = false,
+		bumpStance = false,
 		sprinting = false,
 		drainPerSecond = 0,
 		pendingJumpCharge = nil,
@@ -166,14 +170,16 @@ local function onActionState(player: Player, payload: unknown)
 		return
 	end
 	local p = payload :: { [any]: unknown }
-	local sprinting, recharging, jumpCharge = p.sprinting, p.recharging, p.jumpCharge
-	if type(sprinting) ~= "boolean" or type(recharging) ~= "boolean" then
+	local sprinting, recharging, bumpStance, jumpCharge =
+		p.sprinting, p.recharging, p.bumpStance, p.jumpCharge
+	if type(sprinting) ~= "boolean" or type(recharging) ~= "boolean" or type(bumpStance) ~= "boolean" then
 		return
 	end
 	if jumpCharge ~= nil and (type(jumpCharge) ~= "number" or jumpCharge ~= jumpCharge) then
 		return -- not a number, or NaN
 	end
 	state.recharging = recharging
+	state.bumpStance = bumpStance
 	state.sprinting = sprinting and state.stamina.value > 0
 	if type(jumpCharge) == "number" then
 		local t = now()
@@ -288,6 +294,17 @@ function PlayerStateService:SetRecharging(player: Player, recharging: boolean)
 	if state then
 		state.recharging = recharging
 	end
+end
+
+-- T-015: last bump-stance flag the client reported (TouchService also checks the character is grounded).
+function PlayerStateService:IsInBumpStance(player: Player): boolean
+	local state = states[player]
+	return state ~= nil and state.bumpStance
+end
+
+-- True if this Humanoid state counts as standing on the ground.
+function PlayerStateService:IsGroundedState(humanoidState: Enum.HumanoidStateType): boolean
+	return GROUNDED_STATES[humanoidState] == true
 end
 
 function PlayerStateService:IsSprinting(player: Player): boolean

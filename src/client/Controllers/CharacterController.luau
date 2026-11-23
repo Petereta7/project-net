@@ -3,7 +3,8 @@
 --
 -- Reads actions only through InputController. Stamina is server-authoritative (PlayerStateService); this
 -- controller uses the last Net.PlayerState payload to decide whether sprinting / jump-charging is allowed and tells
--- the server what it is doing via Net.ActionState { sprinting, recharging, jumpCharge? }, sent only on change.
+-- the server what it is doing via Net.ActionState { sprinting, recharging, bumpStance, jumpCharge? }, sent only on
+-- change (bumpStance = bump stance held on the ground, T-015; TouchService needs it for a Receive).
 --
 --   * Speed: Walk, Sprint (Sprint held + moving + stamina > 0), Walk x BumpStanceSpeedMultiplier (bump stance held
 --     on the ground; overrides sprint), 0 while recharging.
@@ -35,6 +36,7 @@ local serverZoneActive = false
 local sprintLocked = false
 local sentSprinting = false
 local sentRecharging = false
+local sentStance = false
 
 local charging = false
 local chargeStart = 0
@@ -43,12 +45,14 @@ local function isGrounded(h: Humanoid): boolean
 	return h.FloorMaterial ~= Enum.Material.Air
 end
 
-local function send(sprinting: boolean, recharging: boolean, jumpCharge: number?)
+local function send(sprinting: boolean, recharging: boolean, stance: boolean, jumpCharge: number?)
 	sentSprinting = sprinting
 	sentRecharging = recharging
+	sentStance = stance
 	local payload: Types.ActionStatePayload = {
 		sprinting = sprinting,
 		recharging = recharging,
+		bumpStance = stance,
 		jumpCharge = jumpCharge,
 	}
 	actionRemote:FireServer(payload)
@@ -73,7 +77,7 @@ local function releaseJump()
 		return
 	end
 	local charge = currentCharge()
-	send(sentSprinting, sentRecharging, charge)
+	send(sentSprinting, sentRecharging, sentStance, charge)
 	h.UseJumpPower = false
 	h.JumpHeight = Config.Jump.MinHeight + (Config.Jump.MaxHeight - Config.Jump.MinHeight) * charge
 	h:SetStateEnabled(Enum.HumanoidStateType.Jumping, true)
@@ -110,8 +114,8 @@ local function update()
 		charging = false -- walked off a ledge mid-charge
 	end
 
-	if sprinting ~= sentSprinting or recharging ~= sentRecharging then
-		send(sprinting, recharging, nil)
+	if sprinting ~= sentSprinting or recharging ~= sentRecharging or stance ~= sentStance then
+		send(sprinting, recharging, stance, nil)
 	end
 end
 

@@ -35,6 +35,7 @@ export type BallTrajectoryPayload = {
 }
 
 -- Client -> server. Every field is untrusted and must be type-checked and clamped (ARCHITECTURE 3.4).
+-- T-015: only kind "Receive" is handled so far; `aim` is the camera LookVector (its pitch picks the pass distance).
 export type TouchRequestPayload = {
 	kind: TouchKind,
 	aim: Vector3,
@@ -43,6 +44,8 @@ export type TouchRequestPayload = {
 }
 
 -- Server -> requesting client when a touch is invalid, so it can cancel FX.
+-- Reasons (T-015): "unsupported_kind", "no_ball", "stale", "no_character", "not_grounded", "not_in_stance",
+-- "out_of_range".
 export type TouchRejectedPayload = {
 	kind: TouchKind,
 	clientTime: number,
@@ -71,9 +74,11 @@ export type PlayerStatePayload = {
 -- Client -> server, sent only when a field changes (T-009). Untrusted: the server type-checks every field.
 -- `jumpCharge` is set only on the message sent when the jump key is released (0..1, clamped by the server);
 -- the server charges Stamina.jumpCost(jumpCharge) when it sees the character leave the ground.
+-- `bumpStance` (T-015): bump stance held on the ground; TouchService requires it for a Receive.
 export type ActionStatePayload = {
 	sprinting: boolean,
 	recharging: boolean,
+	bumpStance: boolean,
 	jumpCharge: number?,
 }
 

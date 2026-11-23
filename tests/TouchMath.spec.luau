@@ -1,0 +1,106 @@
+--!strict
+-- TouchMath (T-015). Real Config: Receive short 8 / long 26 / arc 12, hitbox r 4 forward 2; ball radius 0.75.
+
+local BallSim = require("../src/shared/BallSim")
+local Config = require("../src/shared/Config")
+local TouchMath = require("../src/shared/TouchMath")
+local Trajectory = require("../src/shared/Trajectory")
+local expect = require("./expect")
+
+local G = 80
+local T0 = 1000
+local CONTACT = Vector3.new(0, 3, 0)
+
+local function receive(
+	pitch: number,
+	errorDeg: number,
+	power: number?
+): (Trajectory.Trajectory, number, Vector3)
+	local v0 = TouchMath.receiveVelocity(CONTACT, Vector3.xAxis, pitch, 1, errorDeg, G, power)
+	local traj = Trajectory.new(CONTACT, v0, T0, nil, G)
+	local landTime, landPos = Trajectory.landing(traj, BallSim.floorContactY())
+	return traj, landTime, landPos
+end
+
+return function(test)
+	test("receive, level camera, full charge: apex 15, lands at x 26 (y 0.75)", function()
+		local traj, _, landPos = receive(0, 0)
+		local apex = Trajectory.positionAt(traj, Trajectory.apexTime(traj))
+		expect.near(apex.Y, 15, 1e-6, "apex y = contact 3 + ArcHeight 12")
+		expect.near(landPos.Y, 0.75, 1e-6, "floor contact y")
+		expect.vecNear(landPos, Vector3.new(26, 0.75, 0), 1e-4, "landing point")
+	end)
+
+	test("receive, pitch +-90: short pass lands at x 8", function()
+		local _, _, up = receive(90, 0)
+		expect.vecNear(up, Vector3.new(8, 0.75, 0), 1e-4, "pitch 90")
+		local _, _, down = receive(-90, 0)
+		expect.vecNear(down, Vector3.new(8, 0.75, 0), 1e-4, "pitch -90")
+		local _, _, beyond = receive(200, 0)
+		expect.vecNear(beyond, Vector3.new(8, 0.75, 0), 1e-4, "pitch clamped to 90")
+	end)
+
+	test("receive, pitch 45: halfway distance (17)", function()
+		local _, _, landPos = receive(45, 0)
+		expect.near(landPos.X, 17, 1e-4, "x")
+	end)
+
+	test("receive, error 10 deg: landing direction rotated 10 deg, same distance", function()
+		local _, _, landPos = receive(0, 10)
+		local flat = Vector3.new(landPos.X, 0, landPos.Z)
+		expect.near(flat.Magnitude, 26, 1e-4, "distance unchanged")
+		expect.near(math.deg(math.acos(flat.Unit:Dot(Vector3.xAxis))), 10, 1e-4, "angle from facing")
+		-- Same convention as CFrame.Angles(0, rad, 0).
+		local expected = CFrame.Angles(0, math.rad(10), 0):VectorToWorldSpace(Vector3.xAxis)
+		expect.vecNear(flat.Unit, expected, 1e-6, "rotation direction")
+	end)
+
+	test("receive: power scales the distance, apex unchanged", function()
+		local traj, _, landPos = receive(0, 0, 0.7)
+		expect.near(landPos.X, 26 * 0.7, 1e-4, "x")
+		expect.near(Trajectory.positionAt(traj, Trajectory.apexTime(traj)).Y, 15, 1e-6, "apex")
+	end)
+
+	test("receive: yaw is flattened and normalised", function()
+		local v0 = TouchMath.receiveVelocity(CONTACT, Vector3.new(0, 5, -3), 0, 1, 0, G)
+		expect.near(v0.X, 0, 1e-9, "no X")
+		expect.truthy(v0.Z < 0, "goes toward -Z")
+		local ref = TouchMath.receiveVelocity(CONTACT, Vector3.new(0, 0, -1), 0, 1, 0, G)
+		expect.vecNear(v0, ref, 1e-9, "same as the unit horizontal facing")
+	end)
+
+	test("receiveMaxErrorDegrees scales with 1 - charge", function()
+		expect.near(TouchMath.receiveMaxErrorDegrees(1), 0, 1e-9, "charge 1")
+		expect.near(
+			TouchMath.receiveMaxErrorDegrees(0),
+			Config.Receive.MaxAngularErrorDegrees,
+			1e-9,
+			"charge 0"
+		)
+		expect.near(
+			TouchMath.receiveMaxErrorDegrees(0.5),
+			Config.Receive.MaxAngularErrorDegrees / 2,
+			1e-9,
+			"0.5"
+		)
+		expect.near(TouchMath.receiveMaxErrorDegrees(5), 0, 1e-9, "clamped")
+	end)
+
+	test("pitchDegrees", function()
+		expect.near(TouchMath.pitchDegrees(Vector3.new(1, 0, 0)), 0, 1e-9, "level")
+		expect.near(TouchMath.pitchDegrees(Vector3.new(0, 2, 0)), 90, 1e-9, "up")
+		expect.near(TouchMath.pitchDegrees(Vector3.new(1, -1, 0)), -45, 1e-5, "down 45")
+		expect.near(TouchMath.pitchDegrees(Vector3.zero), 0, 1e-9, "zero vector")
+	end)
+
+	test("receive hitbox: centre 2 studs ahead, radius 4 x mult + tolerance", function()
+		local root = Vector3.new(-10, 3, 0)
+		local look = Vector3.new(1, 0.3, 0)
+		expect.vecNear(TouchMath.receiveHitboxCentre(root, look), Vector3.new(-8, 3, 0), 1e-9, "centre")
+		expect.truthy(TouchMath.inReceiveHitbox(Vector3.new(-4.01, 3, 0), root, look, 1, 0), "inside")
+		expect.truthy(not TouchMath.inReceiveHitbox(Vector3.new(-3.9, 3, 0), root, look, 1, 0), "outside")
+		expect.truthy(TouchMath.inReceiveHitbox(Vector3.new(-3.9, 3, 0), root, look, 1, 1), "tolerance")
+		expect.truthy(TouchMath.inReceiveHitbox(Vector3.new(-3.5, 3, 0), root, look, 1.15, 0), "zone mult")
+		expect.truthy(not TouchMath.inReceiveHitbox(Vector3.new(-12.1, 3, 0), root, look, 1, 0), "behind")
+	end)
+end
