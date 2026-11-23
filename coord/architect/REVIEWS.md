@@ -116,7 +116,7 @@
 
 
 ### R-010 — minor — A-020 / T-005 — something collidable ~1 stud high near the net; height-based airborne check
-- **Status:** OPEN
+- **Status:** CLOSED (verified @ 21d1bf9 — cause was the place SpawnLocation (12×1×12, top Y 1) under the net, now non-collidable and flush; airborne check is a downward RespectCanCollide ray excluding characters; unit test + server probe: floor → false, +1 → true, 1-stud box → false)
 - **Problem:** (Coder note) standing near x ≈ −1.6 the root sat 1 stud higher than on open court, so the character is standing on a part
   near the net. CourtService was specified with the net non-collidable for players; some net-area part (base/post/band?) is collidable.
   Also `standingRootY` assumes the floor is Y = 0, so standing on that part passes the Spike `not_airborne` check.
