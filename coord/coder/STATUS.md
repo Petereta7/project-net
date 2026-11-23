@@ -656,3 +656,42 @@
   1. **Interpretation:** `LockMouse = false` hands the camera back to Roblox entirely (no Scriptable camera, no crosshair). Read literally, the spec would keep a Scriptable camera that can never turn. "Restore today's behaviour" made me read it as the former. `GetLook` then reports Roblox's camera, so `FaceCamera = true` with `LockMouse = false` still works, shift-lock style.
   2. Close pull-ins (step 4) put the camera inside the character's head. The character is excluded from the ray, so nothing hides it. A later polish item could fade the local character's transparency below ~3 studs.
   3. `NetCamera` and Roblox's CameraModule both bind at `RenderPriority.Camera`. That's harmless here: with CameraType Scriptable the CameraModule has no active controller and doesn't touch MouseBehavior. Step 3 and step 6 traces showed no flicker.
+
+### T-029 — DONE @ 24ecdf8
+- Checks: `stylua --check` ✓ | `selene src` 0/0/0 ✓ | `lune run tests/run` 17 spec files, **187 passed, 0 failed** ✓ | `rojo build` ✓ |
+  `tools/analyze.sh` (luau-lsp) clean ✓ | Studio playtest ✓ (MCP, Rojo synced)
+- What changed:
+  - **Config.Debug:** `ShowTouchReadout = true`, `ReadoutLines = 5`, `ReadoutLateWindow = 0.5`.
+  - **New pure `shared/TouchReadout`:** `timingText`, `formatAccepted`, `formatWhiff`, `formatRejected`, `formatNoAnswer` as specified, plus
+    `lateBy(lastInside, releasedAt, window)` (nil if no inside frame, inside after the release, or older than the window).
+  - **ActionController:** `ActionController.TouchReport` Signal, no UI. Every fired request reports `{ outcome = "request", kind, charge, power,
+    timing, clientTime }`. Power is the local prediction's power (feint and dive 1). Timing is `entry − release` for buffered receive / spike / set
+    and nil when fired at once; block and dive are automatic, so nil ("in box"). Every frame it records the last os.clock at which the drawn ball's
+    sweep touched the receive / set / spike hitbox. An expired receive / set / spike buffer, or a spike whose player lands first, reports
+    `{ outcome = "whiff", kind, late }`. The set buffer now reports its expiry; before, it expired silently. The buffered set's entry time is now
+    interpolated inside the frame, the same way the receive does it.
+  - **New `TouchReadoutController`:** builds nothing and connects nothing unless `ShowTouchReadout and Practice.Enabled`. A request is matched to
+    the `BallTrajectory` with `toucher == LocalPlayer.UserId` and `requestTime == clientTime`, which gives an accepted line (`|v0|`, and the
+    horizontal distance from p0 to `BallSim.plan(...).landPos`). It is matched to a `TouchRejected` by `clientTime`, which gives a red line. If neither
+    arrives within `Ball.PredictionTimeout`, it shows a "(no server answer)" line. ScreenGui `NetTouchReadout`: top-right, `Enum.Font.Code`, newest
+    line on top, 5 TextLabels created once and reused. No server changes, no new remotes.
+- Required tests (`tests/TouchReadout.spec.luau`, 5 tests): every spec case ✓, plus `lateBy` window cases.
+- Playtest. Practice mode off. Root placed at (−15, 3.14, 0) facing +X. Ball dropped with `BallDebugLaunch((−15,10,0), 0)`. Entry and exit times
+  came from the same trajectory scanned with `TouchMath.receiveSweepFraction` in 1 ms steps: enters 0.368 s and exits 0.448 s after t0. Stance and LMB
+  were driven by InputInject, with the release timed against `GetServerTimeNow`:
+  - (a) release 0.094 s before entry → **`Receive  c1.00  p1.00  early 93 ms  v50.8  d26.0`** (white). Server: Receive accepted, 26.00 studs.
+  - (b) release 0.049 s after entry (ball inside) → **`Receive  c1.00  p1.00  in box  v51.0  d26.0`** (white).
+  - (c) release 0.102 s after the measured exit → **`Receive  WHIFF  late 99 ms`** (yellow). Console: `Receive buffer expired after 0.218 s (whiff)`.
+  - (d) BumpStance down + LMB down + LMB up in the same frame while the ball is inside. The client is already in stance; the server hasn't
+    received the stance yet → **`Receive  REJECTED  not_in_stance`** (red). Console: `Prediction cancelled (rejected not_in_stance)`.
+    "Set while far away" can't produce a request: the client only sends a set when the drawn ball is in the set box. A far-away F press
+    whiffs instead and gives **`Set  WHIFF  no ball`** (yellow), which is also shown.
+  - Capture `T029_readout`: 5 lines in the three colours. That capture showed the lines overlapping the practice-mode label (top centre) on a
+    ~1000 px viewport. I moved the readout down to 40 px from the top; capture `T029_position` shows it clear of the label.
+  - `ShowTouchReadout = false` (temporary Config edit, reverted before commit) → no `NetTouchReadout` in PlayerGui ✓. With it on, the GUI has 6
+    descendants (gui, frame, 5 labels... = ScreenGui + Frame + 5 labels counted as descendants of the gui: 6) and the count doesn't grow with touches ✓.
+  - Console: no errors (only the existing `rbxassetid://203785492` lines).
+- Notes for Architect:
+  1. The no-answer line uses the rejected red. The spec gives colours only for accepted, whiff and rejected.
+  2. Whiffs from a dropped stance (an armed receive dropped by releasing RMB or leaving the ground) don't report a line, because that isn't a
+     timing miss. Only buffer expiry, and a spike whose player lands first, report one.
