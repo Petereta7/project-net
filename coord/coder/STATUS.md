@@ -119,7 +119,7 @@
   - Floor contact uses the ball centre at Y=0 (needed for the x≈7.06 acceptance). Visually the ball pops up by its radius (0.75) when it lands. If you want contact at y = radius, the acceptance numbers shift slightly.
   - On out-of-bounds (past OutMargin), the server reports the landing at that moment. The client keeps flying the ball until it reaches the out floor (y=0) and rests there.
 
-### T-008 — DONE @ ba7d316
+### T-008 — DONE @ ea6749d
 - Checks: stylua ✓ | selene ✓ (0/0/0) | tests 49/49 ✓ (8 new in Stamina.spec, 4 in Zone.spec) | rojo build ✓ | luau-lsp analyze ✓ | CI: see push | Studio playtest ✓
 - Required tests: all pass with real Config values. Spend 10 → 90. Tick to 0.5 → 90. Tick 0.5→2.0 → 100 (capped). Recharge from 50 for 1 s → 80. Spend 20 with 15 left → false, value unchanged. Drain 12/s for 10 s → 0 and never negative. jumpCost(0)=8, jumpCost(1)=12. Zone: 100 touches → canActivate; activated at 5 → active at 24.9, inactive at 25.0, points 0.
 - Playtest (MCP, Server + Client): a Client `execute_luau` hooked `Remotes.PlayerState.OnClientEvent` and logged into a LocalPlayer attribute. The Server drove the debug bridge. Server readout: start 100, spend 30 → 70, after 3 s → 90 (1 s delay, then 10/s), 100 touches → zp 100, activate → true, spend 10 in Zone → 83 (cost ×0.7), za=true.
