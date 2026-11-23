@@ -176,15 +176,16 @@ function TouchMath.rewindTime(clientTime: number, now: number): number
 	return math.clamp(clientTime, now - Config.Net.MaxRewind, now)
 end
 
--- Can a touch at rewound time `t` hit the live trajectory that started at `t0` and lands at `landTime`?
--- nil = yes; "no_ball" = t is at/after the landing; "stale" = the trajectory started at/after t (another touch or
--- bounce happened since, so the first valid request within one trajectory wins). R-003: the new trajectory then
--- starts at (positionAt(old, t), t), so a later stale request can never rewind past it.
-function TouchMath.touchWindowReason(t: number, t0: number, landTime: number): string?
+-- Can a touch at rewound time `t` hit the live trajectory that started at `t0`, lands at `landTime` and became
+-- authoritative at `issuedAt`? nil = yes; "no_ball" = t is at/after the landing; "stale" = the trajectory started
+-- at/after t, or (R-004) t is before the server issued it: since R-003 a touch's path starts at the rewound contact
+-- (t0 = t1), but no client saw it before the server processed that touch, so a second request with t in
+-- (t1, issuedAt) was aimed at the old ball and loses. The first valid request within one trajectory wins.
+function TouchMath.touchWindowReason(t: number, t0: number, landTime: number, issuedAt: number): string?
 	if t >= landTime then
 		return "no_ball"
 	end
-	if t0 >= t then
+	if t0 >= t or t < issuedAt then
 		return "stale"
 	end
 	return nil

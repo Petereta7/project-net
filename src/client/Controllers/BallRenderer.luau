@@ -10,7 +10,8 @@
 --
 -- T-017 client prediction: ActionController calls BallRenderer:Predict(traj, clientTime, kind) when the local player
 -- sends a TouchRequest; the predicted path (same shared builder as the server, error 0) is drawn at once. Then:
---   * the next BallTrajectory with t0 >= the touch time (the server's answer, or another touch that won) -> the
+--   * the server's answer (payload.requestTime == our clientTime, R-005) or the next BallTrajectory with
+--     t0 >= the touch time (another touch that won) -> the
 --     drawn ball blends from the prediction to it over Config.Ball.ReconcileTime (Reconcile.blend, smoothstep) and
 --     logs "[NET] Reconcile <kind>: correction X studs";
 --   * an older BallTrajectory (e.g. the server's net-bounce broadcast while the request is in flight) only
@@ -142,7 +143,10 @@ local function onTrajectory(payload: Types.BallTrajectoryPayload?)
 		drawn = track -- nothing predicted (other players, serves, bounces): switch at once as before
 		return
 	end
-	if payload.t0 < p.clientTime - SAME_TIME_EPSILON then
+	-- R-005: our answer is recognised by the echoed request time, not by t0 (the server clamps t0 to its clock, so
+	-- with clock skew it can be slightly before our clientTime).
+	local isOurAnswer = payload.requestTime == p.clientTime
+	if not isOurAnswer and payload.t0 < p.clientTime - SAME_TIME_EPSILON then
 		return -- older than our touch (e.g. a net bounce broadcast in transit): keep drawing the prediction
 	end
 	-- The server's answer (or another touch that won): blend from the prediction to it.
@@ -154,8 +158,9 @@ local function onTrajectory(payload: Types.BallTrajectoryPayload?)
 		local predictedPos = advance(predicted, now)
 		print(
 			string.format(
-				"[NET] Reconcile %s: correction %.3f studs, reply after %.3f s",
+				"[NET] Reconcile %s%s: correction %.3f studs, reply after %.3f s",
 				payload.kind,
+				if isOurAnswer then "" else " (another touch won)",
 				(serverPos - predictedPos).Magnitude,
 				os.clock() - p.sentAt
 			)

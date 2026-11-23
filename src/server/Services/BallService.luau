@@ -49,6 +49,11 @@ type BallState = {
 	toucher: number?,
 	landed: boolean,
 	touchTime: number, -- t0 of the last touch/launch; kept across net bounces (for logs)
+	-- R-004: server time at which this trajectory became authoritative. Touches: the time the server processed the
+	-- touch (no client could have hit the new path before then). Bounce/tape/drop and practice/debug launches: the
+	-- event time traj.t0 (clients predict those locally, so a touch after t0 on that path is legitimate).
+	issuedAt: number,
+	requestTime: number?, -- R-005: the touch request's raw clientTime, echoed to clients; nil otherwise
 }
 
 local BallService = {}
@@ -70,6 +75,7 @@ local function toPayload(state: BallState): Types.BallTrajectoryPayload
 		drag = state.traj.drag,
 		kind = state.kind,
 		toucher = state.toucher,
+		requestTime = state.requestTime,
 	}
 end
 
@@ -96,7 +102,14 @@ local function land(state: BallState, pos: Vector3, isIn: boolean, time: number)
 end
 
 -- Forward declared: fault() replaces the trajectory with the drop.
-local setState: (traj: Trajectory, kind: Types.TouchKind, toucher: number?, touchTime: number) -> ()
+local setState: (
+	traj: Trajectory,
+	kind: Types.TouchKind,
+	toucher: number?,
+	touchTime: number,
+	issuedAt: number,
+	requestTime: number?
+) -> ()
 
 local function fault(state: BallState, pos: Vector3, reason: LandedReason, time: number)
 	-- Side the ball came from (the faulting side); the crossing point itself is on the net plane.
@@ -112,13 +125,21 @@ local function fault(state: BallState, pos: Vector3, reason: LandedReason, time:
 			time - state.touchTime
 		)
 	)
-	setState(BallSim.dropAt(state.traj, time), state.kind, state.toucher, state.touchTime)
+	local drop = BallSim.dropAt(state.traj, time)
+	setState(drop, state.kind, state.toucher, state.touchTime, drop.t0)
 	local dropped = current :: BallState
 	dropped.landed = true -- rally is over; the drop is visual only
 	BallService.Landed:Fire(pos, false, side, reason)
 end
 
-function setState(traj: Trajectory, kind: Types.TouchKind, toucher: number?, touchTime: number)
+function setState(
+	traj: Trajectory,
+	kind: Types.TouchKind,
+	toucher: number?,
+	touchTime: number,
+	issuedAt: number,
+	requestTime: number?
+)
 	current = {
 		traj = traj,
 		plan = BallSim.plan(traj),
@@ -126,13 +147,24 @@ function setState(traj: Trajectory, kind: Types.TouchKind, toucher: number?, tou
 		toucher = toucher,
 		landed = false,
 		touchTime = touchTime,
+		issuedAt = issuedAt,
+		requestTime = requestTime,
 	}
 	broadcast()
 end
 
--- Replace the ball's trajectory (a new touch) and broadcast it. `kind`/`toucher` are passed through to clients.
-function BallService:SetTrajectory(traj: Trajectory, kind: Types.TouchKind, toucher: number?)
-	setState(traj, kind, toucher, traj.t0)
+-- Replace the ball's trajectory and broadcast it. `kind`/`toucher` are passed through to clients.
+-- `requestTime` (R-004/R-005): set for player touches = the request's raw clientTime. It is echoed to clients so
+-- the hitter recognises the answer, and marks the trajectory as issued now (touches before now are stale).
+-- nil for practice/debug launches: issued at traj.t0.
+function BallService:SetTrajectory(
+	traj: Trajectory,
+	kind: Types.TouchKind,
+	toucher: number?,
+	requestTime: number?
+)
+	local issuedAt = if requestTime then Workspace:GetServerTimeNow() else traj.t0
+	setState(traj, kind, toucher, traj.t0, issuedAt, requestTime)
 end
 
 -- Remove the ball (clients hide it).
@@ -146,13 +178,13 @@ function BallService:GetTrajectory(): Trajectory?
 end
 
 -- T-015: the current trajectory while the ball is still in play (nil when there is no ball or it has landed /
--- faulted), plus its planned landing time.
-function BallService:GetLiveTrajectory(): (Trajectory?, number?)
+-- faulted), plus its planned landing time and (R-004) the server time it became authoritative.
+function BallService:GetLiveTrajectory(): (Trajectory?, number?, number?)
 	local state = current
 	if not state or state.landed then
-		return nil, nil
+		return nil, nil, nil
 	end
-	return state.traj, state.plan.landTime
+	return state.traj, state.plan.landTime, state.issuedAt
 end
 
 -- Debug (server only, for MCP execute_luau / tests): launch from p0 with v0 starting now. `kind` (default "Serve")
@@ -198,7 +230,7 @@ local function step()
 				netTime - state.touchTime
 			)
 		)
-		setState(BallSim.netBounce(state.traj, netTime), state.kind, state.toucher, state.touchTime)
+		setState(BallSim.netBounce(state.traj, netTime), state.kind, state.toucher, state.touchTime, netTime)
 		return
 	end
 
@@ -214,7 +246,13 @@ local function step()
 				tapeTime - state.touchTime
 			)
 		)
-		setState(BallSim.tapeDeflect(state.traj, tapeTime), state.kind, state.toucher, state.touchTime)
+		setState(
+			BallSim.tapeDeflect(state.traj, tapeTime),
+			state.kind,
+			state.toucher,
+			state.touchTime,
+			tapeTime
+		)
 		return
 	end
 

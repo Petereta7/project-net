@@ -175,11 +175,11 @@ end
 -- Checks shared by every touch kind: a live ball that can be hit at t, and the rewound character sample.
 -- Returns (live trajectory, sample) or (nil, nil, rejection reason).
 local function liveBallAndSample(player: Player, t: number): (Trajectory.Trajectory?, Sample?, string?)
-	local traj, landTime = BallService:GetLiveTrajectory()
-	if not traj or not landTime then
+	local traj, landTime, issuedAt = BallService:GetLiveTrajectory()
+	if not traj or not landTime or not issuedAt then
 		return nil, nil, "no_ball"
 	end
-	local windowReason = TouchMath.touchWindowReason(t, traj.t0, landTime)
+	local windowReason = TouchMath.touchWindowReason(t, traj.t0, landTime, issuedAt)
 	if windowReason then
 		return nil, nil, windowReason
 	end
@@ -248,7 +248,7 @@ local function receive(player: Player, request: Request, t: number): string
 			Vector3.new(landPos.X - contact.X, 0, landPos.Z - contact.Z).Magnitude
 		)
 	)
-	BallService:SetTrajectory(newTraj, "Receive", player.UserId)
+	BallService:SetTrajectory(newTraj, "Receive", player.UserId, request.clientTime)
 	return "ok"
 end
 
@@ -291,7 +291,7 @@ local function set(player: Player, request: Request, t: number): string
 			apex.Y
 		)
 	)
-	BallService:SetTrajectory(newTraj, "Set", player.UserId)
+	BallService:SetTrajectory(newTraj, "Set", player.UserId, request.clientTime)
 	return "ok"
 end
 

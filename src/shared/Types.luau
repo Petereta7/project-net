@@ -34,6 +34,7 @@ export type BallTrajectoryPayload = {
 	drag: number, -- T-016, linear air drag k (0 = plain parabola)
 	kind: TouchKind,
 	toucher: number?, -- UserId of last toucher; nil for debug launches
+	requestTime: number?, -- R-005: raw clientTime of the touch request this answers; nil for bounces/tape/drop/launches
 }
 
 -- Client -> server. Every field is untrusted and must be type-checked and clamped (ARCHITECTURE 3.4).
