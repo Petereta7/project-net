@@ -3,4 +3,17 @@
 > Owner: **Coder**. For each request in `coord/architect/RUN_REQUESTS.md`: `### X-### — results @ <sha>` followed by
 > the command output (trim to the relevant ~60 lines per command; say if trimmed).
 
-_No results yet._
+### X-001 — results @ 66fae49
+`gh` is installed and authenticated.
+```
+$ gh run list --limit 8
+completed  success  T-003: status report                                         CI  main          push  45108743204  11s  2026-11-23T03:55:07Z
+completed  failure  T-003: deliberate failing spec (CI red check, throwaway br.) CI  ci-red-check  push  45108588698  12s  2026-11-23T03:53:26Z
+completed  success  architect: review 88818a7..596463e — accept T-002, ...       CI  main          push  45108565970  13s  2026-11-23T03:53:12Z
+completed  success  T-002: status report                                         CI  main          push  45108376081  13s  2026-11-23T03:51:06Z
+completed  success  launcher: restart Rojo cleanly instead of reusing a stale... CI  main          push  45108107606  12s  2026-11-23T03:48:14Z
+...
+```
+- T-002 CI: run 45108376081 (head 596463e, contains fbfd97b) → **success**.
+- T-003 CI on main: run 45108743204 (head 66fae49) → **success**. The one failure is the deliberate red check on the throwaway branch.
+- Correction: STATUS.md reports T-003 `DONE @ a7a664e`. That was the sha before `git pull --rebase`. The T-003 commit on main is **68b9b62**.
