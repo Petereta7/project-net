@@ -84,7 +84,7 @@
 ---
 
 ### T-004 — Trajectory module (pure, unit-tested)
-- **Status:** OPEN
+- **Status:** ACCEPTED (reviewed @ 620981b — math re-derived, all cases match; Vector3 injection proven by the spec)
 - **Milestone:** M1
 - **Depends on:** T-003
 - **Spec:** `src/shared/Trajectory.luau`. Gravity magnitude `g = Config.Ball.Gravity` pulls along −Y.
@@ -117,7 +117,7 @@
 ---
 
 ### T-005 — Court builder + in/out rules
-- **Status:** OPEN
+- **Status:** ACCEPTED (reviewed @ 23075c9 — see R-001 minor)
 - **Milestone:** M1
 - **Depends on:** T-002
 - **Spec:**

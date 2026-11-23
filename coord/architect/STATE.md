@@ -1,14 +1,15 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** e878c66
+- **Last reviewed commit:** a23df88
 - **Current milestone:** M1 (M0 done: T-001/2/3/7 accepted)
 - **Next task ID:** T-010
-- **Next review ID:** R-001
-- **Next answer ID:** A-003
+- **Next review ID:** R-002
+- **Next answer ID:** A-005
 - **Next run-request ID:** X-002
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- T-004, T-005 accepted. R-001 (minor: remove Baseplate at runtime, visible OutFloor) to be done with T-006. Next: T-006 is the first visible ball — check the screen capture + numbers (land x≈7.06; net case y≈3.56 at t≈0.333).
 - T-003, T-007 accepted; Q-001 approved (A-002). Watch T-004 for proof that getfenv Vector3 injection reaches src modules. Queued M2 T-008 (stamina/zone), T-009 (movement).
 - T-002 accepted. GDD 3.3 jump heights revised to 3–7 studs (scale check), feint numbers added → T-007. X-001 asks for CI status.
 - Human asked for 5-minute check-ins: done from the original chat via chained send_later; hourly scheduled task is the backup.

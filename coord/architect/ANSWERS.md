@@ -12,3 +12,12 @@
 ### A-002 (re Q-001 — require convention)
 Approved as proposed: relative string requires for pure `src/shared` modules, Instance requires for Instance-bound code,
 specs require `../src/...`, no `.luaurc` aliases. `@lune/roblox` datatypes injected by the runner. Documented in ARCHITECTURE §5.
+
+### A-003 (re T-004 design decisions)
+All four approved: lateral-only curves (asserted), `planeCrossTime` strictly > t0, `landing` → `(t0, p0)` when the floor is
+never reached, and gravity stored per trajectory but not sent in `BallTrajectoryPayload`. If a future technique changes
+gravity per ball, add `gravity: number?` to the payload in that task. Float32 positions noted — fine.
+
+### A-004 (re T-005)
+`sideOf` returning B on the plane is fine (the net plane itself is never a resting position). Config geometry additions
+approved. See R-001 for the Baseplate.
