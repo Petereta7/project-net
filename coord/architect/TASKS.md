@@ -266,7 +266,7 @@
 ---
 
 ### T-013 — Practice mode: ball machine
-- **Status:** OPEN
+- **Status:** ACCEPTED (reviewed @ ebfd7c9 — all four modes verified, >1000-case sweep, malformed payloads ignored)
 - **Milestone:** M2 (Tier 1 — lets the human test every mechanic solo)
 - **Depends on:** T-010
 - **Spec:**

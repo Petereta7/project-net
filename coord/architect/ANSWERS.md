@@ -51,3 +51,7 @@ Grazing the tape is now specified separately (T-014).
 ### A-009 (re T-012 note — power for touches)
 Approved: every touch uses `power = SpendForTouch(player, base) × GetZoneMultipliers(player).power`. Do **not** also apply
 `GetPowerMultiplier`. This applies to T-015 and all later touch tasks.
+
+### A-010 (re T-013 decisions)
+All approved: spike-mode set from a side-A setter spot; targets pushed off the net and clamped to the crossing space;
+default mode Off; no rate limit for now.

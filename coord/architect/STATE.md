@@ -1,14 +1,16 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** d76e662
+- **Last reviewed commit:** 6f0158a
 - **Current milestone:** M1 (M0 done: T-001/2/3/7 accepted)
 - **Next task ID:** T-016
 - **Next review ID:** R-003
-- **Next answer ID:** A-010
+- **Next answer ID:** A-011
 - **Next run-request ID:** X-002
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- T-013 accepted (practice machine, keys 6–0). OPEN: T-014, T-015. Must write next: Set, Spike, Block, Dive tasks (T-016+) soon so the queue stays ≥3.
+- Human will write detailed animation prompts later; animation work comes right after core moves (before other tiers).
 - T-012 accepted; A-009 touch power formula. Human ideas (NOT queued, human said don't build yet): time-freeze/Sandevistan libero ability, shadow-clone perfect-receive ability — Tier 3 techniques, only if human asks.
 - T-010 accepted, R-001 closed. OPEN: T-012, T-013, T-014, T-015 (first real touch). Next to write: Set, Spike, Block, Dive (same TouchService pattern).
 - T-009 accepted (sprint 24, jumps 3.06/7.11 apex, recharge 30/s). MCP input works while Studio is NOT focused (human was in another window during T-009 tests).
