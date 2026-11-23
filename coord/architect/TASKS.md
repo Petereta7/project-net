@@ -1,0 +1,144 @@
+# Task queue
+
+> Owner: **Architect**. Coder: read-only. Report completion in `coord/coder/STATUS.md`.
+> Work top to bottom; respect `Depends on`.
+
+---
+
+### T-001 — Toolchain bootstrap
+- **Status:** OPEN
+- **Milestone:** M0
+- **Depends on:** —
+- **Spec:**
+  - `rokit install` installs every tool in `rokit.toml`. If a pinned version doesn't exist, pick the nearest
+    released version and report it in STATUS.md (the Architect will update docs).
+  - `rojo serve` syncs the project into an open Studio place (the human installs the Rojo Studio plugin; see docs/SETUP.md).
+  - Make `.github/workflows/ci.yml` pass on GitHub. If the Rokit install step is wrong, fix it (you own CI config).
+  - Add `luau-lsp analyze` to CI with Roblox type definitions and a Rojo sourcemap
+    (`rojo sourcemap default.project.json -o sourcemap.json`). If you can't get definitions working, report why in STATUS.md.
+- **Acceptance:**
+  - [ ] All tools install; versions listed in STATUS.md
+  - [ ] CI run green on GitHub (paste run URL or `gh run list` output in STATUS.md)
+  - [ ] luau-lsp analyze step present (or reason reported)
+
+---
+
+### T-002 — Service/Controller bootstrap, Config, Net, Actions
+- **Status:** OPEN
+- **Milestone:** M0
+- **Depends on:** T-001
+- **Spec:** (see ARCHITECTURE.md §2, §5)
+  - `src/server/init.server.luau`: requires every ModuleScript in `Services/`, calls `:Init()` on all, then `:Start()` on all,
+    then prints `[NET] Server ready`.
+  - `src/client/init.client.luau`: same for `Controllers/`, prints `[NET] Client ready`.
+  - Empty placeholder modules for each Service/Controller named in ARCHITECTURE.md §2 (each with `Init`/`Start` no-ops).
+  - `src/shared/Config.luau`: a frozen (`table.freeze`, deep) table containing **every** `TUNE` value in GDD.md, grouped
+    (`Config.Ball`, `Config.Movement`, `Config.Stamina`, `Config.Jump`, `Config.Receive`, `Config.Set`, `Config.Spike`,
+    `Config.Block`, `Config.Dive`, `Config.Serve`, `Config.Zone`, `Config.Rules`, `Config.Net`, `Config.Court`).
+    Add `Config.Court = { Length = 60, Width = 30, NetHeight = 7.5, NetThickness = 0.3, OutMargin = 15 }` (studs, `TUNE`).
+    Each value has a trailing comment citing the GDD section, e.g. `Gravity = 80, -- GDD 3.1`.
+  - `src/shared/Net.luau`: one list of remote names (`BallTrajectory`, `TouchRequest`, `TouchRejected`, `MatchState`,
+    `PlayerState`). Server side creates RemoteEvents in `ReplicatedStorage.Remotes`; client side waits for them.
+    Export a typed getter per remote. Payload types documented in `Types.luau`.
+  - `src/shared/Actions.luau`: action enum (Move, Sprint, Jump, BumpStance, PrimaryHit, SetForward, SetBackward, Dive,
+    Recharge, Zone, Technique1, Technique2, Menu) + default KB/M bindings from GDD §2.
+- **Acceptance:**
+  - [ ] `--!strict` everywhere, selene + stylua clean, CI green
+  - [ ] Studio playtest console shows both ready lines and zero errors/warnings from our scripts
+  - [ ] Every GDD `TUNE` value present in Config exactly once
+- **Playtest:** `start_stop_play` → `get_console_output` → confirm ready lines → stop.
+
+---
+
+### T-003 — Lune unit test runner
+- **Status:** OPEN
+- **Milestone:** M0
+- **Depends on:** T-001
+- **Spec:**
+  - `tests/run.luau`: discovers every `tests/*.spec.luau`, runs them, prints pass/fail per test, exits non-zero on any failure.
+  - Tiny assertion helper `tests/expect.luau`: `equal`, `near(a, b, eps)`, `vecNear(a, b, eps)`, `truthy`, `throws`.
+  - Shared modules use `Vector3`. Investigate whether `@lune/roblox` exposes Roblox datatypes (Vector3) in Lune 0.11.
+    If yes, inject them as globals in the runner before requiring modules. If not, write `tests/shim/Vector3.luau`
+    (add/sub/mul/div/Magnitude/Unit/Dot/Cross, X/Y/Z) and inject it. Report which approach you used.
+  - Shared modules must be requirable from Lune by path (Rojo-style `script.Parent` requires won't work in Lune).
+    Decide on a require convention that works in both (e.g. string requires relative to file, which Roblox now
+    supports, or a small resolver). **Write your decision as Q-001 in QUESTIONS.md before going far** — this affects every module.
+  - `tests/Config.spec.luau`: all numbers finite, all durations > 0, all multipliers in sane ranges.
+- **Acceptance:**
+  - [ ] `lune run tests/run` passes locally and in CI; a deliberately failing test makes CI red (verify once, then remove)
+  - [ ] Q-001 written
+
+---
+
+### T-004 — Trajectory module (pure, unit-tested)
+- **Status:** OPEN
+- **Milestone:** M1
+- **Depends on:** T-003
+- **Spec:** `src/shared/Trajectory.luau`. Gravity magnitude `g = Config.Ball.Gravity` pulls along −Y.
+  ```
+  type Curve = { amplitude: Vector3, frequency: number, phase: number }  -- lateral sinusoid offsets, may be a list
+  type Trajectory = { p0: Vector3, v0: Vector3, t0: number, curves: {Curve}? }
+  Trajectory.new(p0, v0, t0, curves?) -> Trajectory
+  Trajectory.positionAt(traj, t) -> Vector3     -- p0 + v0*dt + 0.5*(-g)*dt^2 on Y, + Σ amp*sin(2π f dt + phase) - amp*sin(phase)
+  Trajectory.velocityAt(traj, t) -> Vector3
+  Trajectory.apexTime(traj) -> number           -- absolute time; t0 if v0.Y <= 0
+  Trajectory.timeAtHeight(traj, y) -> number?   -- LATER (descending) root, absolute time; nil if never reached
+  Trajectory.landing(traj, floorY) -> (number, Vector3)  -- time + position at floorY (descending root)
+  Trajectory.planeCrossTime(traj, axis: "X"|"Z", value) -> number?  -- first t > t0 where position.axis == value
+  ```
+  Curve offset must be 0 at `t0` (hence the `- amp*sin(phase)` term). With curves, `planeCrossTime` / `landing` may
+  use numeric root finding (bisection, tolerance 1e-4 s) — document it.
+- **Required test cases** (g = 80 injected via a test Config override, not the real Config):
+  - p0=(0,10,0), v0=(10,20,0), t0=0 → apexTime 0.25, positionAt(0.25)=(2.5,12.5,0)
+  - landing(floorY=0) → t ≈ 0.809017 (= (2+√20)/8), position ≈ (8.09017, 0, 0)
+  - timeAtHeight(13) → nil (apex is 12.5)
+  - planeCrossTime("X", 5) → 0.5
+  - t0 = 100 shifts every absolute time by +100
+  - curve with amplitude (0,0,2), f=1, phase=0.3: offset at t0 is exactly 0; at dt=0.25 Z = 2*(sin(π/2+0.3) - sin(0.3))
+- **Acceptance:**
+  - [ ] all cases pass in CI
+  - [ ] no Instance/`game` access in the module
+  - [ ] Config dependency injectable for tests (e.g. `Trajectory.withGravity(g)` or optional param)
+
+---
+
+### T-005 — Court builder + in/out rules
+- **Status:** OPEN
+- **Milestone:** M1
+- **Depends on:** T-002
+- **Spec:**
+  - `src/shared/Court.luau` (pure): court centered at origin, net along the Z axis at X=0 (teams on −X / +X).
+    `Court.isIn(pos: Vector3): boolean` (lines count as in), `Court.sideOf(pos): "A" | "B"` (A = −X),
+    `Court.netTopY()`. Dimensions from `Config.Court`.
+  - Server builds the court at startup from code (`src/server/Services/CourtService.luau`): floor, boundary lines
+    (thin parts), net (CanCollide false for players, visual mesh), net-top band part, two antennas, invisible out-zone floor.
+    All parts in `Workspace.Court`, anchored. Material/colours are placeholders.
+  - `tests/Court.spec.luau`: corners, line edges, just-outside points, sides.
+- **Acceptance:**
+  - [ ] Court appears in playtest; `screen_capture` attached to STATUS.md (describe what you see if images can't be committed)
+  - [ ] spec passes; no hard-coded dimensions outside Config
+
+---
+
+### T-006 — Ball service + renderer (first end-to-end ball)
+- **Status:** OPEN
+- **Milestone:** M1
+- **Depends on:** T-004, T-005
+- **Spec:** (ARCHITECTURE.md §3)
+  - `BallService` holds the current Trajectory, fires `BallTrajectory` to all clients on change, and on Heartbeat checks:
+    floor contact (`Trajectory.landing`), net plane crossing below net top (= net hit: reflect X velocity × `Config.Ball.NetDamping` `TUNE 0.3`),
+    out of `Config.Court.OutMargin` bounds. On floor contact: print `[NET] Ball landed IN side A` / `OUT` etc. and fire a server BindableEvent `BallLanded(pos, isIn, side)`.
+  - Debug API (server only, for MCP `execute_luau`): `BallService:DebugLaunch(p0, v0)`.
+  - `BallRenderer` (client): one ball part (Anchored, CanCollide false), position set from `Trajectory.positionAt(traj, workspace:GetServerTimeNow())`
+    every `RenderStepped`. Hidden when no trajectory. Late joiners get the current trajectory on join.
+  - Landing marker on the floor (client) showing the predicted landing point — `Config.Ball.ShowLandingMarker` (default true, for testing; may be disabled later).
+- **Acceptance:**
+  - [ ] Via `execute_luau` on Server: launch from (−20,10,0) with v0=(30,25,0) → crosses net at y≈8.89 (above 7.5),
+        console reports landing IN on side B at x≈7.06 (t≈0.902 s after launch, g=80); ball visibly flies (screen_capture mid-flight)
+  - [ ] Launch from (−10,6,0) with v0=(30,6,0) → reaches net plane at t≈0.333 s with y≈3.56 (below net top) → bounces back, lands side A
+  - [ ] No per-frame RemoteEvent traffic (only on trajectory change)
+- **Playtest:** start play (Server+Client), run the two launches via `execute_luau` (datamodel Server), read console, capture screen, stop.
+
+---
+
+_Next batch (Architect will write after reviewing M0/M1): M2 player toolkit — PlayerStateService (stamina/zone), CharacterController (sprint, charged jump, bump stance, dive), TouchService with lag-compensated validation, receive/set/spike/block touches, HUD._

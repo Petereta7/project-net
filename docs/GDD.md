@@ -1,0 +1,154 @@
+# Game Design Document — Project NET (working title)
+
+> Owner: **Architect** (Claude chat). Coder: treat this file as read-only; ask questions in `coord/coder/QUESTIONS.md`.
+>
+> Goal: replicate the *feel and mechanics* of the Roblox game **SPIKED** (Haikyuu-inspired volleyball).
+> We copy **mechanics only**. We do NOT copy its name, logo, UI art, models, animations, sounds, code,
+> or ability names. All abilities below have our own names. (Game mechanics are fine to replicate; assets and branding are not.)
+
+## 0. What is known vs. what must be tuned
+
+SPIKED's internal numbers (speeds, charge times, hitbox sizes, stamina costs) are **not public**.
+Every number in this doc marked `TUNE` is a starting guess and lives in `src/shared/Config.luau`.
+The human playtests SPIKED side-by-side and logs feel notes in `coord/HUMAN.md`; the Architect turns
+those notes into tuning tasks. **Never hard-code a gameplay number outside Config.luau.**
+
+## 1. Core loop
+
+Two teams (default 6v6; support 1v1, 2v2, 3v3, 4v4 for testing/modes) on a volleyball court.
+Server -> rally -> point -> rotate serve -> repeat until match win. Players earn Zone points by touching
+the ball; abilities ("Techniques", our name for SPIKED's "weapons") on cooldowns change plays.
+
+## 2. Controls (keyboard + mouse — primary platform)
+
+| Input | Context | Action |
+|---|---|---|
+| WASD | any | Move |
+| Shift (hold) | ground | Sprint (drains stamina) |
+| Space (hold → release) | ground | **Charged jump** — longer hold = higher jump, capped |
+| RMB (hold) | ground | **Bump stance** (receive posture, slower movement) |
+| LMB (hold → release) | in bump stance | **Receive** — must be fully charged for a clean receive; direction = facing |
+| LMB (hold → release) | mid-air | **Spike** — hold charges power; release hits toward camera aim |
+| RMB (during spike charge) | mid-air | **Feint** — cancels spike into a soft tip over the blocker that drops fast |
+| RMB (hold) | mid-air | **Block** — ball touching you returns to opponent side |
+| F | ball in reach | **Set forward** (toward camera direction) |
+| R | ball in reach | **Set backward** (behind you) |
+| Q | any | **Dive** — lunge along move direction, receives the ball if it enters dive hitbox |
+| V (hold) | ground, idle | Recharge stamina faster (can't act while held) |
+| T | Zone meter full | Activate **The Zone** |
+| 1 / 2 | any | Technique slot 1 / 2 |
+| LMB | serving, holding ball | **Floater serve** (toss, then hit; ball wobbles/curves randomly) |
+| RMB | serving, holding ball | **Jump serve** (toss high, jump, spike it) |
+| M | any | Menu (settings incl. keybind remap, store, codes) |
+
+Gamepad + mobile: Phase 6. Input must go through an action-mapping layer from day one so remapping is trivial.
+
+## 3. Mechanics — detailed spec
+
+### 3.1 Ball
+- Ball is **not** a Roblox physics object during rallies. It follows an **analytic trajectory**
+  `p(t) = p0 + v0·t + ½·g·t²` plus optional curve term (floater wobble, curve techniques).
+- Every touch creates a new `Trajectory {p0, v0, t0, curve, kind, lastToucher}` from the server.
+- Clients render the ball by evaluating the trajectory at synced server time → zero physics desync.
+- Landing point is computable in closed form → used for in/out calls and AI/telegraph.
+- Gravity `TUNE: 80 studs/s²` (Roblox default 196.2 feels too fast for volleyball arcs).
+- Collisions: net (top band + mesh), antenna, floor, ceiling/out-of-bounds walls. Net touch from a serve
+  that still crosses = let (play on). Ball hitting floor ends rally.
+
+### 3.2 Movement & stamina
+- Walk `TUNE 16`, sprint `TUNE 24` studs/s. Bump stance speed multiplier `TUNE 0.6`.
+- Stamina 0–100. Costs `TUNE`: sprint 12/s, jump 8 (+charge), spike 10, block 6, dive 15, set 4, receive 3.
+- Regen `TUNE 10/s` after 1s without spending; holding V `TUNE 30/s`, but player is rooted.
+- At 0 stamina: can't sprint/jump-charge/dive; actions still allowed at reduced power `TUNE 0.7x`.
+
+### 3.3 Charged jump
+- Hold Space: charge 0→1 over `TUNE 0.5s`. Jump height lerp(`TUNE 6`, `TUNE 13`) studs.
+- Tap = minimum jump. Mid-air: no double jump.
+
+### 3.4 Receive (bump)
+- RMB on ground → bump stance. Hold LMB to charge receive (0→1 over `TUNE 0.35s`).
+- Release when the ball is inside receive hitbox (`TUNE` sphere r=4 in front of chest).
+- **Only a fully charged receive is a clean receive.** Partial charge → ball pops off at reduced
+  accuracy (random angular error scaled by `1-charge`, `TUNE max 35°`).
+- Direction = character facing (yaw). **Distance from camera pitch:** camera level → long pass;
+  camera pitched up or down → short pass. `distance = lerp(short, long, 1 - |pitch|/90°)`.
+- Receive arc is high and soft (good for setters).
+
+### 3.5 Set (F forward / R backward)
+- Available when ball within set hitbox (`TUNE` r=5 above head). Works on ground or mid-air (jump set).
+- Direction: horizontal component of camera look (F) or its opposite (R). Height high, travel time `TUNE 1.1s`.
+- Set is the precise, low-randomness touch. Tempo techniques modify travel time.
+
+### 3.6 Spike
+- Mid-air only. Hold LMB to charge power (0→1 over `TUNE 0.4s`); must release while ball in spike hitbox
+  (`TUNE` sphere r=5 around raised hand). Releasing outside hitbox = whiff (charge lost).
+- Direction = camera aim ray (full 3D: pitch steers how steep). Speed lerp(`TUNE 60`, `TUNE 140`) studs/s.
+- **Wipe (tool):** if the spike ray is aimed at the **top edge of an opposing blocker's hands**
+  (blocker hitbox top band `TUNE 1 stud`), the ball deflects off the block and out of bounds → point to attacker.
+- **Feint:** pressing RMB while charging converts to a feint: low speed, arc just clears blocker height,
+  steep drop near the net.
+
+### 3.7 Block
+- Mid-air, hold RMB. Block hitbox = wall in front of player at net, width `TUNE 4`, height `TUNE 3` above hands.
+- Ball touching active block → reflected back to attacker side, speed `TUNE 0.6x` incoming, angled down.
+- Block touch does **not** count toward the team's 3 touches (real volleyball rule).
+- Block only possible within `TUNE 4 studs` of net.
+
+### 3.8 Dive (Q)
+- Lunge `TUNE 14 studs` over `TUNE 0.35s` along move direction (or facing if idle). Dive hitbox
+  `TUNE` capsule along body. Any ball entering it is auto-received with a low, short pop-up.
+- Recovery `TUNE 0.8s` on floor (can't act).
+
+### 3.9 Vault
+- Quick burst of movement toward a point away from the ball to chase bad receives/wiped balls.
+  Implemented as: Sprint + Q while airborne, or Sprint + Jump within `TUNE 0.15s` of a dive end → long
+  horizontal hop. **Open question for human:** confirm exact SPIKED input for vault (log in HUMAN.md).
+
+### 3.10 Serve
+- Serving player spawns behind baseline with ball; `TUNE 8s` serve clock.
+- **Floater (LMB):** toss low, hit. Medium speed, random lateral wobble (2–3 sinusoidal curve
+  components with random phase) → hard to read.
+- **Jump serve (RMB):** toss high in front; player must run, charge-jump, and spike it (uses Spike rules).
+  Missing the toss = fault.
+- Net then over = play on. Lands out / doesn't cross = point to receiving team.
+
+### 3.11 The Zone
+- +1 Zone point per ball touch (any kind). Max 100. Press T when full → Zone active `TUNE 20s`:
+  `TUNE` +15% power, +15% hitbox size, stamina costs −30%. Meter drains to 0 on activation.
+
+### 3.12 Techniques (our version of SPIKED "weapons")
+Two equipped slots (keys 1, 2). Rolled from a gacha-style spin with rarities. Our names are original.
+
+| Our name | Category | Inspired by (effect) | Cooldown TUNE |
+|---|---|---|---|
+| Hand Breaker | Spike | Spike aimed at blocker's hands goes **through** the block | 80s |
+| Iron Wall | Block | Block ignores/negates all spike techniques incl. Hand Breaker | 100s |
+| Lightning Tempo | Set | Next set travels much faster (quick attack) | 50s |
+| Freeze Frame | Set | Set pauses briefly at apex, giving hitter extra time | 60s |
+| Spin Curve | Spike | After block/receive, ball curves following aim tilt | 70s |
+| Skyfall Serve | Serve | Serve with random fall path | 30s |
+| Cushion | Block | Wipes off your block slow down (free receive for your team) | 55s |
+| Royal Serve | Serve | Auto-toss + guaranteed strong jump-serve setup | 120s |
+| Auto Save | Receive | Auto-saves balls within short radius with your leg | 40s |
+| Hex | Debuff | Opponents −20% power & hitbox 60s, cancels their Zone | 120s |
+| Rally Cry | Support | Forces teammates into Zone; +10 Zone pts if already in | 90s |
+| Common passives (94% pool) | Passive | +1–5% power / hitbox / receive | — |
+| Wide Guard (passive) | Receive | Receive & dive hitbox +20% | — |
+
+Roll odds `TUNE`: Common/passive 94%, Rare 4%, Legendary 1.5%, Unique 0.5%. Rolls cost in-game currency.
+
+### 3.13 Rules
+- Max 3 touches per side (block excluded). Same player can't touch twice in a row (except after a block,
+  and except 1v1 mode).
+- Rally scoring. Set to `TUNE 25` (win by 2); match = best of `TUNE 1` set (casual) / 3 (ranked).
+- Rotation: serve rotates through team order on side-out.
+- Faults: ball lands out, 4 touches, double touch, net touch by player during play (`TUNE` on/off), foot fault on serve.
+
+## 4. Meta (later phases)
+- Currency (our name: **Coins**), earned per match/win; codes redeemable in menu.
+- Technique spins, inventory, equip loadout. Positions/roles shown in lobby (Setter, Spiker, Libero, Blocker).
+- Ranked queue with rating. DataStore persistence with session locking.
+
+## 5. Feel targets (subjective, check with human)
+- Rallies of 3–8 touches typical. Spikes readable but punishing. Receive timing "hard to master, easy to learn".
+- Input → visible reaction < 100 ms locally (client predicts own animation; server confirms ball).

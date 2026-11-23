@@ -1,0 +1,8 @@
+sourcemap.json
+*.rbxl
+*.rbxlx
+*.lock
+roblox.toml
+.DS_Store
+Thumbs.db
+coord/coder/loop.log
