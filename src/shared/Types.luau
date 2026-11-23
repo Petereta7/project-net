@@ -24,6 +24,7 @@ export type MatchStateName =
 -- Remote payloads ----------------------------------------------------------------------------------
 
 -- Server -> all clients, whenever the ball gets a new trajectory (ARCHITECTURE 3.2).
+-- The remote fires with nil instead of a payload when the ball is removed (BallService:Clear).
 export type BallTrajectoryPayload = {
 	p0: Vector3,
 	v0: Vector3,

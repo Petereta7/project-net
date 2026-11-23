@@ -13,6 +13,9 @@ export type Side = "A" | "B"
 
 local Court = {}
 
+-- Height of the court floor surface. CourtService builds the floor with its top here.
+Court.FLOOR_Y = 0
+
 function Court.halfLength(): number
 	return Config.Court.Length / 2
 end
