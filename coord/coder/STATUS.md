@@ -118,3 +118,18 @@
   - Crossings outside the net width (|z| > 16) are not net hits. Antenna collisions and "crossed outside the antennas" are **not** handled yet (GDD 3.1). That needs a rule.
   - Floor contact uses the ball centre at Y=0 (needed for the x≈7.06 acceptance). Visually the ball pops up by its radius (0.75) when it lands. If you want contact at y = radius, the acceptance numbers shift slightly.
   - On out-of-bounds (past OutMargin), the server reports the landing at that moment. The client keeps flying the ball until it reaches the out floor (y=0) and rests there.
+
+### T-008 — DONE @ ba7d316
+- Checks: stylua ✓ | selene ✓ (0/0/0) | tests 49/49 ✓ (8 new in Stamina.spec, 4 in Zone.spec) | rojo build ✓ | luau-lsp analyze ✓ | CI: see push | Studio playtest ✓
+- Required tests: all pass with real Config values. Spend 10 → 90. Tick to 0.5 → 90. Tick 0.5→2.0 → 100 (capped). Recharge from 50 for 1 s → 80. Spend 20 with 15 left → false, value unchanged. Drain 12/s for 10 s → 0 and never negative. jumpCost(0)=8, jumpCost(1)=12. Zone: 100 touches → canActivate; activated at 5 → active at 24.9, inactive at 25.0, points 0.
+- Playtest (MCP, Server + Client): a Client `execute_luau` hooked `Remotes.PlayerState.OnClientEvent` and logged into a LocalPlayer attribute. The Server drove the debug bridge. Server readout: start 100, spend 30 → 70, after 3 s → 90 (1 s delay, then 10/s), 100 touches → zp 100, activate → true, spend 10 in Zone → 83 (cost ×0.7), za=true.
+  Client received: `100/0/false` (join), then nothing while idle, `70` on the spend, then `70.5, 71.5, … 89.5` every ≈0.100 s during regen (10 Hz), then `83 / zp 0 / zoneActive true`. No payloads while nothing changed ✓. Console: ready lines only, plus the known `rbxassetid://203785492` engine warning (A-001).
+- What changed:
+  - `src/shared/Stamina.luau` (pure): `new(now, cfg?)`, `spend`, `drain`, `tick(s, dt, now, recharging)` (regen counts only the part of (now−dt, now] after `lastSpendTime + RegenDelay`), `powerMultiplier`, `jumpCost(charge, cfg?)` (charge clamped 0..1). The config table is stored on the state (`s.config`), the same pattern as `traj.gravity`.
+  - `src/shared/Zone.luau` (pure): `new(cfg?)`, `addTouch` (capped at MaxPoints), `isActive(now)` (now < activeUntil), `canActivate(now)`, `activate(now) → boolean`, `multipliers(now) → { power, hitbox, staminaCost }` (all 1 when inactive).
+  - `PlayerStateService`: per-player states (players present at Start are included, removed on leave), Heartbeat tick, PlayerState sent at most 10 Hz to the owner and only when the payload differs (stamina rounded to 0.1). API for later tasks: `Spend` (applies the Zone ×0.7), `SetDraining(perSecond)`, `SetRecharging`, `GetStamina`, `GetPowerMultiplier` (exhausted × Zone power), `GetZoneMultipliers`, `AddTouch`, `ActivateZone`. Studio-only debug bridge `ServerStorage.NetDebug.PlayerStateDebug:Invoke(op, userId, arg?)` with ops `spend|touch|activateZone|get`.
+- Notes for Architect (decisions to confirm):
+  - Touches during an active Zone still earn points toward the next activation (GDD 3.11 doesn't say). Easy to flip.
+  - `Stamina.new` sets `lastSpendTime = now` (harmless, the bar is full).
+  - `SetDraining` applies the Zone multiplier when it's called. A Zone that starts or ends mid-sprint keeps the old rate until the next call. T-009 can re-apply it each tick if that matters.
+  - R-001 (minor, Baseplate/OutFloor) is still open. It's next after T-009 per priority, or sooner if you want it.
