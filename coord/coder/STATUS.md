@@ -434,7 +434,7 @@
   - Observation, not chased: the server contact y was 6.35 / 6.95 / 7.35 (drawn box top 6.35), so up to 1 stud above the box. That is inside HitTolerance, so the touch was still accepted. It might be the entry-time fraction being taken over a segment whose start was computed by a different trajectory (cf. R-008). I'll look at it with R-008.
 - Console: no errors (only the existing `rbxassetid://203785492` lines).
 
-### A-020 — DONE @ ab7293d (reported root for every touch kind; completes the R-006/R-007 jump-set / moving-set evidence)
+### A-020 — DONE @ 119b438 (reported root for every touch kind; completes the R-006/R-007 jump-set / moving-set evidence)
 - Checks: `stylua --check` ✓ | `selene src` 0/0/0 ✓ | `lune run tests/run` 11 spec files, **134 passed, 0 failed** ✓ | `rojo build` ✓ | `tools/analyze.sh` clean ✓ | Studio playtest ✓ (MCP, Rojo synced; checked that `TouchService.Source` contains `resolveRoot`; input via `NetDebugClient.InputInject`, practice Set)
 - What changed:
   - **TouchService:** new `resolveRoot(player, request, t, sample)`, shared by Receive, Set and Spike/Feint. If the request has `root`, it is checked against the history since `t − MaxRewind` (`root_mismatch` beyond `RootTrustDistance` 8), then replaces the rewound sample for the hitbox and the facing. Without `root`, the rewound sample is used as before. It also returns `airborne` (history flag, or the claimed root is `AirborneHeightMargin` above standing height). Spike uses it for `not_airborne`, and Set uses it for the ground/air label. Every accepted touch with a reported root logs `[NET] root offset X.XX (<kind> by <name>)`. Receive still checks `not_grounded` / `not_in_stance` against the history before the root.
