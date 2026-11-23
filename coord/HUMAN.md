@@ -7,6 +7,7 @@
 - [ ] (Architect, 2026-11-23) Rojo item above looks resolved — the Coder reports Rojo syncing again and ran the R-006/R-007 playtest @ c2117a4. Tick it if you agree.
 - [ ] (Architect, feel calls — answer under "Feel-test notes" when you've played) **(a)** Spike hitbox is a 5-stud sphere around the hand: a late release in the air almost always still hits. Smaller? **(b)** The thin receive slab (0.8) is crossed in ~0.05 s, so there's a 0.2 s window for *early* LMB releases but almost none for *late* ones. Do late receives whiff too often in play? (fix would be a thicker slab or a small late grace)
 - [ ] (T-027 / Coder) Quick check MCP can't time: with stamina below 3 (e.g. sprint it down), receive a ball. The stamina bar background should flash red for 0.3 s (a touch weakened by exhaustion).
+- [ ] (Architect, T-028 camera) Does SPIKED lock the mouse to the centre (shift-lock style, crosshair) with your character always facing where the camera looks? T-028 builds it that way (both are Config switches: `Camera.LockMouse`, `Camera.FaceCamera`). Say if SPIKED differs — e.g. character faces the move direction, or camera distance/shoulder offset feels off.
 
 ## Feel-test notes (human → Architect)
 <!-- After playing SPIKED and our build side by side, write things like:

@@ -625,4 +625,138 @@
 
 ---
 
-_Next batch (Tier 1): core-move animations (human will send detailed prompts), then human feel tuning._
+### T-028 — Aim camera: mouse-locked over-the-shoulder camera + crosshair — **do next**
+- **Status:** OPEN
+- **Milestone:** M2 / Tier 1 polish (camera for the core moves)
+- **Depends on:** —
+- **Why:** `CameraController` is still the T-002 placeholder, so we run Roblox's default camera. Three problems: (1) the default camera
+  **rotates while RMB is held**, and RMB is bump stance / block / feint, so the view swings whenever you get ready to receive; (2) spikes,
+  sets and pass distance all aim with the camera (GDD 2, 3.4–3.6) but there is no crosshair and no way to aim without holding RMB;
+  (3) `StarterPlayer.EnableMouseLockOption` defaults to true, so **LeftShift (= Sprint) also toggles Roblox's shift lock**.
+  The human is asked in HUMAN.md to confirm SPIKED's camera; everything below is behind Config switches so the answer is a value change.
+- **Spec:**
+  - `default.project.json`: `StarterPlayer` gets `"$properties": { "EnableMouseLockOption": false }`.
+  - **New `Config.Camera`** (all `TUNE`): `Distance 12`, `MinZoom 6`, `MaxZoom 20`, `ZoomStep 2` (mouse wheel), `FocusHeight 2` (focus =
+    root position + (0, FocusHeight, 0)), `ShoulderRight 1.5`, `MaxPitch 80` (deg), `YawDegreesPerPixel 0.36`, `PitchDegreesPerPixel 0.27`
+    (Roblox's default camera rate, 0.002π / 0.0015π rad per pixel), `MinDistance 1`, `CollisionPadding 0.5`, `LockMouse true`,
+    `FaceCamera true` (character yaw follows the camera, like shift lock).
+  - **New pure `src/shared/CameraMath.luau`** (angles in degrees at the API, radians inside):
+    - `applyDelta(yaw, pitch, dx, dy, yawRate, pitchRate, maxPitch) -> (yaw, pitch)`: `yaw − dx·yawRate`, `clamp(pitch − dy·pitchRate, ±maxPitch)`.
+      (Mouse right → turn right → yaw decreases; mouse down → look down.)
+    - `rotation(yaw, pitch): CFrame` = `CFrame.fromOrientation(rad(pitch), rad(yaw), 0)` (YXZ order: yaw about Y, then pitch about X).
+    - `lookVector(yaw, pitch) = (−sin y·cos p, sin p, −cos y·cos p)`.
+    - `desiredPosition(focus, yaw, pitch, distance, shoulderRight) = focus + rotation(yaw, pitch) * (shoulderRight, 0, distance)` (vector part).
+    - `pullIn(focus, desired, hitDistance: number?, padding, minDistance) -> Vector3`: nil hit → `desired`; otherwise the point on the
+      ray focus→desired at `max(minDistance, hitDistance − padding)` from focus.
+    - `yawFromLook(look: Vector3) -> number` (deg) for initial yaw from the character facing: `deg(atan2(−look.X, −look.Z))`.
+  - **CameraController** (client): on Start and on every CharacterAdded: `camera.CameraType = Scriptable`, yaw = `yawFromLook(root facing)`,
+    pitch 0. `RunService:BindToRenderStep("NetCamera", Enum.RenderPriority.Camera.Value, step)`:
+    - Mouse lock is **active** when `LockMouse` and not (`FreeMouse` held, a TextBox focused, or `GuiService.MenuIsOpen`). While active, set
+      `UserInputService.MouseBehavior = LockCenter` and `MouseIconEnabled = false` **every frame** (the default camera/control scripts may
+      reset them), read `UserInputService:GetMouseDelta()` and feed it to `applyDelta`. While not active: `MouseBehavior = Default`,
+      icon on, angles unchanged. Wheel (`InputChanged`, `MouseWheel`, `Position.Z`) zooms between MinZoom/MaxZoom by ZoomStep.
+    - Position = `desiredPosition(...)`, then `pullIn` using `Workspace:Raycast(focus, desired − focus, params)` (Exclude: all player
+      characters, the ball, the landing marker, hitbox visuals). `camera.CFrame = CFrame.new(pos) * rotation(yaw, pitch)`.
+    - Read API: `CameraController:GetYaw(): number`, `:GetLook(): Vector3`.
+    - Sensitivity check (playtest): log the raw `GetMouseDelta` for one MCP mouse move with Roblox's Camera Sensitivity at 1 and at 2.
+      If the delta doubles, the user setting is already applied (expected); if not, multiply by
+      `UserSettings():GetService("UserGameSettings").MouseSensitivity`. Report which.
+  - **New action `FreeMouse`** (`Actions`, default `LeftAlt`, hold): unlocks the cursor (for Studio clicks / menus).
+  - **Character facing** stays owned by `CharacterController` (it already owns AutoRotate for the dive): when `FaceCamera` and not diving,
+    `AutoRotate = false` and each frame (its own RenderStep at `Enum.RenderPriority.Camera.Value + 1`, after NetCamera) set `root.CFrame = CFrame.lookAt(pos, pos + flat(CameraController:GetLook()))` (skip if the flat look is ~0).
+    The dive end restores `AutoRotate = not Config.Camera.FaceCamera` instead of `true`. With `FaceCamera false` nothing changes from today.
+  - **Crosshair:** ScreenGui `NetCrosshair` (`IgnoreGuiInset = true` so its centre is the viewport centre = the camera's LookVector ray,
+    `ResetOnSpawn false`), one 6×6 px white Frame, AnchorPoint (0.5, 0.5), Position (0.5, 0.5), 1 px dark `UIStroke`. Visible while mouse
+    lock is active. Layout numbers in `Config.Camera` (Crosshair size / colours).
+  - No change to what touches send: `aim` is still `Workspace.CurrentCamera.CFrame.LookVector`, which is now this camera.
+  - Debug bridge (Studio only, like `InputInject`): `NetDebugClient.CameraLook` BindableEvent `(yaw, pitch)` sets the angles, because MCP can't
+    produce `GetMouseDelta` reliably.
+- **Required tests (`tests/CameraMath.spec.luau`):**
+  - `desiredPosition((0,5,0), 0, 0, 12, 1.5) = (1.5, 5, 12)`; `lookVector(0, 0) = (0, 0, −1)`.
+  - `desiredPosition((0,5,0), 90, 0, 12, 1.5) = (12, 5, −1.5)`; `lookVector(90, 0) = (−1, 0, 0)`.
+  - `desiredPosition((0,5,0), 0, 30, 12, 0) = (0, −1, 10.3923)` (looking up puts the camera below the focus).
+  - `lookVector(30, −20) = (−0.4698, −0.3420, −0.8138)` (eps 1e-4) and equals `rotation(30, −20).LookVector`.
+  - `applyDelta(0, 0, 100, 50, 0.2, 0.2, 80) = (−20, −10)`; `applyDelta(0, 75, 0, −100, 0.2, 0.2, 80) = (0, 80)` (clamped).
+  - `pullIn((0,5,0), (0,5,12), nil, 0.5, 1) = (0,5,12)`; hit 8 → `(0,5,7.5)`; hit 0.6 → `(0,5,1)`.
+  - `yawFromLook((−1,0,0)) = 90`, `yawFromLook((0,0,−1)) = 0`; round trip `lookVector(yawFromLook(v), 0) ≈ v` for v = (0.6, 0, 0.8).
+- **Playtest (MCP):**
+  1. Spawn; log camera CFrame and root. `CameraLook(90, 0)` → camera position = focus + (12, 0, −1.5) within 0.05, root LookVector ≈ (−1, 0, 0)
+     within 0.02 one frame later.
+  2. Hold RMB (InputInject BumpStance) and move the mouse (MCP) → camera angles unchanged except by mouse delta; stance works.
+  3. Press LeftShift for 1 s → sprint drains stamina, **shift lock does not toggle** (`Players.LocalPlayer.DevEnableMouseLock == false`).
+  4. Place a temporary wall 5 studs behind the character (Server execute_luau, delete afterwards) → camera distance to focus ≤ 4.5.
+  5. Practice Spike (key 8) with `CameraLook(yaw toward the net, −20)`: the spike's `v0` pitch (from BallTrajectory) ≈ −20° (± drag/aim tolerance,
+     report the number). Receive with pitch 0 vs −60 → pass distances ≈ long vs short (report both).
+  6. Hold LeftAlt → cursor visible, MouseBehavior Default; release → locked again. Captures: normal view with crosshair; wall pull-in.
+  7. Dive (Q) still pitches the character and recovers; facing follows the camera again after recovery.
+- **Acceptance:** [ ] tests [ ] playtest 1–7 numbers/captures [ ] no RMB camera swing [ ] Shift no longer toggles shift lock
+  [ ] `FaceCamera false` / `LockMouse false` restore today's behaviour (quick check, report)
+
+---
+
+### T-029 — Touch readout (feel-test aid, practice/debug only)
+- **Status:** OPEN
+- **Milestone:** M2 / Tier 1 (supports the human feel-test phase)
+- **Depends on:** — (independent of T-028)
+- **Why:** the human is about to compare our touches with SPIKED. Open feel questions (HUMAN.md: late receives, spike sphere size) need
+  numbers on screen: was I early or late, and by how much? Which reason rejected my touch?
+- **Spec:**
+  - `Config.Debug.ShowTouchReadout = true` (shown only while it is true **and** `Config.Practice.Enabled`), `Config.Debug.ReadoutLines = 5`,
+    `Config.Debug.ReadoutLateWindow = 0.5` (s).
+  - **New pure `src/shared/TouchReadout.luau`** (string formatting only):
+    - `timingText(timing: number?)`: nil → `"in box"` (released while the ball was inside); `t ≥ 0` → `"early %d ms"` with
+      `math.round(t·1000)` (ball entered after the release, inside the buffer).
+    - `formatAccepted(r: { kind, charge, power, timing: number?, speed, distance })` →
+      `string.format("%s  c%.2f  p%.2f  %s  v%.1f  d%.1f", kind, charge, power, timingText(timing), speed, distance)`.
+    - `formatWhiff(kind, late: number?)`: `late` = seconds since the ball last **left** the hitbox before the release (only if within
+      `ReadoutLateWindow`) → `"%s  WHIFF  late %d ms"`; nil → `"%s  WHIFF  no ball"`.
+    - `formatRejected(kind, reason)` → `"%s  REJECTED  %s"`; `formatNoAnswer(kind)` → `"%s  (no server answer)"`.
+  - **Client (ActionController + a small `TouchReadoutController` that owns the UI):**
+    - ActionController records, per fired request: kind, charge, local prediction power (1 if none), and timing = `entryTime − releaseTime`
+      when the ball entered the hitbox during the buffer after the release, or nil when it was already inside at the release.
+      For whiffs it records the last time the ball's swept centre was inside that hitbox (the existing per-frame inside checks) and
+      emits a whiff line. Expose this as a Signal (`ActionController.TouchReport`), no UI code in ActionController.
+    - Accepted: the `BallTrajectory` whose `toucher` is the local UserId and `requestTime` matches → speed = `|v0|`, distance = horizontal
+      distance from `p0` to `BallSim.plan(traj).landPos`. Rejected: `TouchRejected` with matching `clientTime` → reason. Neither within
+      `Ball.PredictionTimeout` → no-answer line.
+    - UI: ScreenGui `NetTouchReadout`, top-right, monospace (`Enum.Font.Code`), newest line on top, last `ReadoutLines` lines; accepted
+      white, whiff yellow, rejected red. Lines are TextLabels created once and reused (no per-touch Instance creation).
+  - No server changes, no new remotes.
+- **Required tests (`tests/TouchReadout.spec.luau`):**
+  - `formatAccepted({ kind = "Receive", charge = 1, power = 1, timing = 0.08, speed = 41.234, distance = 24.56 })`
+    = `"Receive  c1.00  p1.00  early 80 ms  v41.2  d24.6"`.
+  - `formatAccepted({ kind = "Spike", charge = 0.5, power = 0.6, timing = nil, speed = 99.7, distance = 16.28 })`
+    = `"Spike  c0.50  p0.60  in box  v99.7  d16.3"`.
+  - `formatWhiff("Receive", 0.04) = "Receive  WHIFF  late 40 ms"`; `formatWhiff("Spike", nil) = "Spike  WHIFF  no ball"`.
+  - `formatRejected("Set", "out_of_range") = "Set  REJECTED  out_of_range"`; `timingText(0) = "early 0 ms"`.
+- **Playtest (MCP):** practice Receive (key 6): (a) release ~0.1 s before the ball reaches the slab → an "early ~100 ms" line; (b) release
+  while inside → "in box"; (c) release ~0.1 s after it passed → "WHIFF late ~100 ms" (report the measured value); (d) a forced rejection
+  (e.g. Set while far away via InputInject) → red REJECTED line. One capture with ≥ 3 lines.
+- **Acceptance:** [ ] tests [ ] playtest (a)–(d) [ ] off when `ShowTouchReadout = false` [ ] no new remotes, no per-frame Instance creation
+
+---
+
+### T-030 — Ball ground shadow (depth cue)
+- **Status:** OPEN
+- **Milestone:** M2 / Tier 1 polish (ball readability)
+- **Depends on:** —
+- **Why:** the landing marker shows *where* the ball comes down, not *how high* it is right now; judging spike/receive timing needs a
+  height cue. A shadow directly under the ball is our own simple version (plain dark disc, no SPIKED art).
+- **Spec:**
+  - `Config.Ball.ShowShadow = true`, `ShadowScaleLow 1.2`, `ShadowScaleHigh 0.6`, `ShadowTransparencyLow 0.35`,
+    `ShadowTransparencyHigh 0.8`, `ShadowFadeHeight 30` (all `TUNE`).
+  - **Pure** `BallSim.shadow(height: number): (diameter, transparency)` with `a = clamp(height / ShadowFadeHeight, 0, 1)`:
+    `diameter = Ball.Diameter · lerp(ScaleLow, ScaleHigh, a)`, `transparency = lerp(TransparencyLow, TransparencyHigh, a)`;
+    `height` = ball centre Y − `BallSim.floorContactY()`.
+  - BallRenderer: one more flat cylinder part (`BallShadow`, black, Anchored, CanCollide/CanTouch/CanQuery false, CastShadow false),
+    created with the marker, positioned each render at `(ball.X, Court floor + 0.03, ball.Z)` (just under the marker's height so they don't
+    z-fight) while a ball exists; hidden (Transparency 1) when there is no ball. No per-frame Instance creation.
+- **Required tests (BallSim.spec):** `shadow(0) = (1.8, 0.35)`; `shadow(15) = (1.35, 0.575)`; `shadow(60) = (0.9, 0.8)`; `shadow(−1) = (1.8, 0.35)`
+  (eps 1e-6; Diameter 1.5).
+- **Playtest:** practice Set (key 7): capture with the ball near its apex (shadow small, faint) and near the floor (shadow large, dark),
+  marker and shadow both visible and not flickering.
+- **Acceptance:** [ ] tests [ ] two captures [ ] no errors
+
+---
+
+_Next batch (Tier 1): core-move animations (human will send detailed prompts), then human feel tuning (HUMAN.md notes).__
