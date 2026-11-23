@@ -2,13 +2,14 @@
 
 - **Last reviewed commit:** debd1e5
 - **Current milestone:** M1 (M0 done: T-001/2/3/7 accepted)
-- **Next task ID:** T-022
+- **Next task ID:** T-023
 - **Next review ID:** R-004
 - **Next answer ID:** A-016
 - **Next run-request ID:** X-002
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- Human: receive hitbox = thick slab at body centre tilted forward (closer to flat). T-022 always-on hitbox visuals + T-021 moved before T-017 (priority). Block = T-023, Dive = T-024.
 - Human: SPIKED's receive hitbox is a box around the character's middle → T-021 now uses an oriented box. Open question to human: does the receive fire automatically when the ball enters the box (while charged), or only on LMB release?
 - R-003 closed. OPEN: T-017..T-021. Write Block T-022, Dive T-023.
 - T-016 accepted (ball feel live, revised numbers). OPEN: R-003 (major), T-017, T-018, T-019, T-020, T-021. Write Block (T-022) + Dive (T-023) next.

@@ -367,6 +367,53 @@
 
 ---
 
+### T-022 — Always-on hitbox visuals (debug) — **PRIORITY: do next**
+- **Status:** OPEN
+- **Milestone:** M2 (Tier 1 — human wants to see hitboxes while playing)
+- **Depends on:** T-015
+- **Spec:**
+  - `Config.Debug = { ShowHitboxes = true }` (human request: on all the time for now).
+  - Client `HitboxVisualizer` controller: for **every** character in the game, draw each touch hitbox that exists in code (receive now;
+    set/spike/block/dive as those tasks land) as local-only parts: Anchored, CanCollide/CanTouch/CanQuery false, CastShadow false,
+    ~0.8 transparency, Neon material, updated every RenderStepped from the **same shared geometry functions** the touch code uses
+    (e.g. `TouchMath.receiveBox(rootCFrame, mult)`), so the drawing can never disagree with the real check. Colour per hitbox kind
+    (receive blue, set yellow, spike red, block purple, dive orange); brighten/turn green while the ball is inside it.
+  - Only show a hitbox while it is "live" for the local player's state? **No** — show them always (human wants to see them), but dim
+    (0.92 transparency) when the move isn't currently possible (e.g. receive box while not in bump stance).
+  - Also draw the ball's own collision sphere (radius 0.75 wireframe/SelectionSphere) and keep the landing marker.
+  - Performance: reuse parts, no per-frame Instance creation.
+- **Acceptance:** [ ] screen_capture with the receive hitbox visible around the character, dim and lit states [ ] green while the ball is inside
+  (capture during a practice Receive ball) [ ] no new remotes
+
+---
+
+### T-021 — Receive box hitbox + input buffer (forgiving timing)
+- **Status:** OPEN — **PRIORITY: do right after T-022, before T-017**
+- **Milestone:** M2 (Tier 1 — feel)
+- **Depends on:** T-015
+- **Spec:** T-015 showed a fast ball is inside the receive hitbox for only ≈0.1 s. Add input buffering (standard in action games):
+  releasing LMB (fully or partly charged) while the ball is **not yet** in the hitbox **arms** the receive for `Receive.BufferTime`
+  (`TUNE 0.15 s`). While armed, the client checks every frame and fires the request the moment the ball enters the hitbox, with the
+  charge it had at release. Releasing after the ball has passed still whiffs. Same idea, `TUNE 0.1 s`, will apply to sets/spikes
+  (add `Set.BufferTime`, `Spike.BufferTime` to Config now, used by T-018/T-019).
+  **Hitbox shape (human, from SPIKED): a thick slab at the centre of the body, tilted forward so it is closer to flat than upright.**
+  Oriented box in the character's frame (follows HRP yaw only): centre = HRP + facing·`Receive.BoxForward` (`TUNE 1`) + up·`Receive.BoxUp`
+  (`TUNE 0`); size `Receive.BoxSize = (Width 7 sideways, Thickness 3, Length 7)` (`TUNE`). The Length axis lies in the forward/up plane,
+  tilted `Receive.BoxTiltFromFlat` (`TUNE 30°`) above horizontal (front edge higher); Thickness is perpendicular to it. Build it as
+  `CFrame.new(centre, centre + facing) * CFrame.Angles(math.rad(tilt), 0, 0)` with local size (Width, Thickness, Length) — and make the
+  sign of the tilt a single Config value so the human can flip it after seeing it (T-022 visuals). Zone hitbox multiplier scales the
+  size; server adds `Net.HitTolerance` to each half-extent. Remove `Receive.HitboxRadius`/`HitboxForward` once unused.
+  Hit test uses the **swept** ball path between the previous and current frame (segment vs box, slab method, ball radius added to
+  the half-extents) so a fast ball can't skip through between frames (client and server — server checks the segment over [t − 1/60, t]).
+- **Required tests (pure)** (write the box as a CFrame + size and test through one shared `TouchMath.receiveBox(rootCFrame, mult)`):
+  - Tilt 0, facing +X, HRP (0,3,0): box spans x ∈ [−2.5, 4.5], y ∈ [1.5, 4.5], z ∈ [−3.5, 3.5]; (4,3,3) in, (4,4.6,0) out (bare box).
+  - Tilt 30°: the point HRP + facing·(1 + 3·cos30°) + up·(3·sin30°) (on the length axis, 3 studs from centre) → in; the same point
+    moved 1.6 along the box's thickness normal → out (1.6 > 1.5).
+  - Swept with ball radius 0.75: segment (−10,3,0)→(10,3,0) → hit at tilt 0 and 30°; segment (−10,6,0)→(10,6,0) at tilt 0 → miss (6 > 4.5 + 0.75).
+- **Acceptance:** [ ] tests [ ] playtest: release 0.12 s early → receive still happens (log shows `buffered`); release 0.2 s early → whiff
+
+---
+
 ### T-017 — Fluid touches: client-side prediction + smooth reconciliation
 - **Status:** OPEN
 - **Milestone:** M2 (Tier 1)
@@ -447,28 +494,5 @@
 
 ---
 
-### T-021 — Receive box hitbox + input buffer (forgiving timing)
-- **Status:** OPEN
-- **Milestone:** M2 (Tier 1 — feel)
-- **Depends on:** T-015
-- **Spec:** T-015 showed a fast ball is inside the receive hitbox for only ≈0.1 s. Add input buffering (standard in action games):
-  releasing LMB (fully or partly charged) while the ball is **not yet** in the hitbox **arms** the receive for `Receive.BufferTime`
-  (`TUNE 0.15 s`). While armed, the client checks every frame and fires the request the moment the ball enters the hitbox, with the
-  charge it had at release. Releasing after the ball has passed still whiffs. Same idea, `TUNE 0.1 s`, will apply to sets/spikes
-  (add `Set.BufferTime`, `Spike.BufferTime` to Config now, used by T-018/T-019).
-  **Hitbox shape (human: SPIKED uses a box around the character's middle):** replace the receive sphere with an **oriented box** in the
-  character's frame (rotates with the HRP yaw only, not pitch): centre = HRP + facing·`Receive.BoxForward` (`TUNE 1`) + up·`Receive.BoxUp`
-  (`TUNE 0`); size `Receive.BoxSize = (Width 7, Height 6, Depth 5)` (`TUNE`, X = sideways, Y = up, Z = forward). Zone hitbox multiplier
-  scales the size; server adds `Net.HitTolerance` to each half-extent. Remove `Receive.HitboxRadius`/`HitboxForward` once unused.
-  Hit test uses the **swept** ball path between the previous and current frame (segment vs box, slab method, ball radius added to
-  the half-extents) so a fast ball can't skip through between frames (client and server — server checks the segment over [t − 1/60, t]).
-- **Required tests (pure)** — HRP at (0,3,0), BoxForward 1, BoxUp 0, size (7,6,5), so the box centre is HRP + facing·1:
-  - Facing +X (box spans x ∈ [−1.5, 3.5], y ∈ [0, 6], z ∈ [−3.5, 3.5]). **Bare box, no ball radius:** point (2,3,3) → in; (2,3,4) → out.
-  - Swept with ball radius 0.75 (half-extents grow by 0.75): segment (−10,3,0)→(10,3,0) → hit; segment (−10,7,0)→(10,7,0) → miss
-    (7 > 6 + 0.75); segment (−10,6.5,0)→(10,6.5,0) → hit.
-  - Facing +Z: point (3,3,2) → in; (4,3,2) → out.
-- **Acceptance:** [ ] tests [ ] playtest: release 0.12 s early → receive still happens (log shows `buffered`); release 0.2 s early → whiff
-
----
 
 _Next batch (Tier 1): Set (F/R), Spike (charge + camera aim), Block, Dive, then core-move animations + HUD bars._
