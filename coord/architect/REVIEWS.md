@@ -14,7 +14,7 @@
 
 
 ### R-002 — minor — T-008 — src/shared/Zone.luau (addTouch)
-- **Status:** OPEN
+- **Status:** CLOSED (verified @ c57d12c)
 - **Problem:** Touches during an active Zone still earn points (GDD 3.11 was silent; decided in A-006).
 - **Fix:** `Zone.addTouch(z, now)` adds nothing while `isActive(now)` (signature gains `now`; update callers + spec:
   touch during Zone → points stay 0; touch after it ends → 1).
@@ -96,7 +96,7 @@
 
 
 ### R-008 — minor — R-006 extension — entry time across a trajectory swap
-- **Status:** OPEN
+- **Status:** CLOSED (verified @ 2a54335)
 - **Problem:** (Coder's caveat) if the drawn trajectory changed between the two frames, the interpolated entry time can fall before
   the new trajectory existed → server says `stale`.
 - **Fix:** client clamps `clientTime = max(entryTime, drawnTrajectoryStartTime)` where `drawnTrajectoryStartTime` is the server time

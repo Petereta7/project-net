@@ -140,3 +140,7 @@ Human feel call — asked the human how big SPIKED's spike hitbox is. Until they
 store it from ActionState with `diveAt`, as a unit horizontal vector, validated). Otherwise `root_mismatch` as today. Add a pure test:
 diver at x −6 facing −X, t − diveAt = 0.2 → predicted x = −6 − lungeOffset(0.2); a claim 1 stud from it passes, 12 studs off fails.
 Also: `BoxDown` instead of a negative `BoxUp` — approved.
+
+### A-026 (re Q-004 — T-026 duplicates T-025)
+Correct: T-026 was written by a concurrent Architect run. **T-026 cancelled**; its extras are in T-027. Keep T-025's stamina colour rule.
+Dive lunge-path root check (A-025 impl) verified by its tests — good.

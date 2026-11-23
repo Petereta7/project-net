@@ -562,7 +562,7 @@
 ---
 
 ### T-025 — HUD: stamina, charge and Zone bars
-- **Status:** OPEN
+- **Status:** ACCEPTED (reviewed @ 2e44701 — bars, ghost fix, charge priority, red threshold verified)
 - **Milestone:** M2 (Tier 1 — ROADMAP M2 exit: "HUD charge/stamina bars")
 - **Depends on:** T-019 (spike charge exists)
 - **Spec:** (GDD 3.2, 3.11; our own plain look — no SPIKED UI art)
@@ -595,7 +595,7 @@
 ---
 
 ### T-026 — HUD: stamina, charge, Zone bars
-- **Status:** OPEN
+- **Status:** CANCELLED (duplicate of T-025, written by a concurrent Architect run — see Q-004; extras moved to T-027)
 - **Milestone:** M2 (Tier 1 — last core item)
 - **Depends on:** T-019
 - **Spec:** `HUDController` (client), one ScreenGui, simple placeholder styling (flat colours, no images), scaled for 1080p and 720p:
@@ -608,6 +608,20 @@
   - All driven by existing state (PlayerState payloads, ActionController charge values via a small read API) — no new remotes.
 - **Acceptance:** [ ] screen_capture with all three bars visible mid-charge [ ] stamina bar drops while sprinting and recovers
   [ ] charge meter reaches full and brightens [ ] no per-frame Instance creation
+
+---
+
+### T-027 — HUD extras (small, on top of T-025)
+- **Status:** OPEN
+- **Milestone:** M2 (Tier 1)
+- **Depends on:** T-025
+- **Spec:** client-only, existing state, no new remotes. Keep T-025's stamina colour rule.
+  - Stamina bar flashes red (0.3 s) when a touch was weakened by exhaustion (local prediction power < 1, or reconcile shows it).
+  - "RECHARGING" label on the stamina bar while V is held.
+  - Charge bar brightens (white outline / brighter fill) at full charge — a full receive matters (GDD 3.4).
+  - Zone bar shows "T — ZONE READY" when activatable; countdown seconds while active.
+  - Practice mode label moves to top-centre.
+- **Acceptance:** [ ] one capture per extra (or a logged property trace where a capture can't be timed)
 
 ---
 
