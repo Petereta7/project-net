@@ -122,7 +122,8 @@ local function showPose(angle: number, duration: number, joints: { string }?)
 	if not character then
 		return
 	end
-	for _, name in joints or SHOULDER_JOINTS do
+	local names: { string } = joints or SHOULDER_JOINTS
+	for _, name in names do
 		local joint = character:FindFirstChild(name, true)
 		local rotation = CFrame.Angles(angle, 0, 0)
 		if joint and joint:IsA("Motor6D") then
@@ -481,7 +482,8 @@ function ActionController:Start()
 		end
 	end)
 
-	RunService.RenderStepped:Connect(stepBuffers)
+	-- After BallRenderer has drawn this frame's ball (see BallRenderer.RenderPriority).
+	RunService:BindToRenderStep("NetActionBuffers", BallRenderer.RenderPriority + 1, stepBuffers)
 
 	player.CharacterAdded:Connect(function()
 		receiveCharging = false

@@ -342,7 +342,8 @@ end
 -- T-019: root positions in the history from `fromTime` on (the server's recent view of the character).
 local function recentPositions(player: Player, fromTime: number): { Vector3 }
 	local out = {}
-	for _, s in history[player] or {} do
+	local samples: { Sample } = history[player] or {}
+	for _, s in samples do
 		if s.time >= fromTime then
 			table.insert(out, s.cframe.Position)
 		end

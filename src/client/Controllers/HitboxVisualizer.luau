@@ -249,7 +249,8 @@ function HitboxVisualizer:Start()
 		localZoneActive = payload.zoneActive
 	end)
 	Players.PlayerRemoving:Connect(destroyFor)
-	RunService.RenderStepped:Connect(render)
+	-- After the ball is drawn and the action buffers have run (see BallRenderer.RenderPriority).
+	RunService:BindToRenderStep("NetHitboxVisualizer", BallRenderer.RenderPriority + 2, render)
 end
 
 return HitboxVisualizer

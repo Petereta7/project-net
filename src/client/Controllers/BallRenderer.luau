@@ -62,6 +62,11 @@ type Blend = {
 
 local BallRenderer = {}
 
+-- R-006 playtest fix: explicit per-frame order. Plain RenderStepped connections run in an unspecified order, so the
+-- action buffers could test last frame's ball segment (0.067 s stale at 15 fps) and expire a ball that had entered.
+-- The ball is drawn first; ActionController (hit tests, buffers) binds at +1, HitboxVisualizer at +2.
+BallRenderer.RenderPriority = Enum.RenderPriority.Camera.Value + 1
+
 local ball: Part
 local marker: Part
 local authoritative: Track? = nil -- the server's latest path (locally advanced through net bounces etc.)
@@ -306,7 +311,7 @@ end
 function BallRenderer:Start()
 	Net.BallTrajectory().OnClientEvent:Connect(onTrajectory)
 	Net.TouchRejected().OnClientEvent:Connect(onRejected)
-	RunService.RenderStepped:Connect(render)
+	RunService:BindToRenderStep("NetBallRender", BallRenderer.RenderPriority, render)
 end
 
 return BallRenderer
