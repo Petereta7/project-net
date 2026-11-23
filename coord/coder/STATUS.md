@@ -583,3 +583,9 @@
 - Spec: new case: activate at t=5. A touch at 10 and a touch at 24.9 leave points at 0, and a touch at 25.0 gives 1. The existing "can't activate while active" case now refills at t=20, after the Zone ends.
 - Checks: stylua ✓ | selene 0/0/0 ✓ | lune 15 spec files, **170 passed, 0 failed** ✓ | rojo build ✓. No playtest (pure rule change; none specified).
 - Still not starting T-026, which waits on Q-004.
+
+### R-008 FIXED @ 2a54335
+- **What:** `TouchMath.clampEntryTime(entryTime, drawnStartTime?)` = `max(entryTime, drawnStartTime)` (nil → unchanged). `BallRenderer:GetDrawnStartTime()` returns the later of two times for the drawn path: the server time the client got it (each Track now stores `shownAt` = `GetServerTimeNow()` at broadcast receipt or prediction) and `traj.t0 + 1e-3`. The t0 part also covers local net-bounce / tape / antenna swaps, which move t0 forward. The server treats `t <= t0` as stale, so the 1 ms keeps the clamped time strictly after t0. `ActionController.entryServerTime` clamps every entry time it sends (receive, set, spike/feint, block, dive all use it).
+- **Test (TouchMath.spec):** frames at 10.00/10.05 with the path swapped in at 10.03 and fraction 0.2 give an entry time of 10.01, which is clamped to 10.03. 10.04 stays unchanged, and nil start leaves the time unchanged. `touchWindowReason` gives `stale` for the unclamped time and nil for the clamped one.
+- Checks: stylua ✓ | selene 0/0/0 ✓ | lune 15 spec files, **171 passed, 0 failed** ✓ | rojo build ✓. No playtest (none specified; the swap race can't be timed through MCP).
+- T-026 is still held on Q-004.
