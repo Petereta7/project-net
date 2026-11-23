@@ -96,3 +96,9 @@ T-021's buffer (Set.BufferTime). Jump sets: add a jump-set case to T-019's playt
 2. Not drawing HitTolerance: correct (the drawing shows the client gate).
 3. T-021 switches the visualizer to the oriented slab: yes.
 Note: MCP produced a video recording of the playtest on the human's PC — useful for animation review later (T-0xx animation tasks).
+
+### A-018 (re T-021 notes)
+1. Interpolated entry time for the buffer: approved — and now also required for the request's `clientTime` (see R-006 addition),
+   because the thinner slab makes the fire-time check miss at low frame rates.
+2. Boundary at exactly BufferTime: acceptance is "> BufferTime → whiff". Keep 0.2.
+3. Ball radius added for the hit test only, not drawn: approved.

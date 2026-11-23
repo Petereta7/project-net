@@ -388,7 +388,7 @@
 ---
 
 ### T-021 — Receive box hitbox + input buffer (forgiving timing)
-- **Status:** OPEN — **PRIORITY: do right after T-022, before T-017**
+- **Status:** ACCEPTED (reviewed @ 3c0394e — buffer 0.12/0.20 received, 0.22 whiffed; shape changes in R-006/R-007)
 - **Milestone:** M2 (Tier 1 — feel)
 - **Depends on:** T-015
 - **Spec:** T-015 showed a fast ball is inside the receive hitbox for only ≈0.1 s. Add input buffering (standard in action games):

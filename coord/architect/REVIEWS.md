@@ -69,10 +69,15 @@
 - **Problem (human):** the slab is tilted the wrong way (front edge high, back edge low — it must be **front low, back high**), it is
   far too thick, and its footprint is too big. It should extend only **slightly past the character on every side** ("a few pixels
   past the arms").
-- **Fix (Config, all TUNE):** flip the tilt sign (front edge lower); `Receive.BoxSize = (Width 4.6, Thickness 0.8, Length 3)`
+- **Fix (Config, all TUNE):** `BoxTiltFrontUp = false` (front edge lower); `Receive.BoxSize = (Width 4.6, Thickness 0.8, Length 3)`
   (a blocky character is ≈4 studs wide across the arms); `Receive.BoxForward = 0`, `Receive.BoxUp = 0` (centred on the body);
   keep `BoxTiltFromFlat = 30°`. Update the T-021 tests to the new numbers (keep one test per tilt sign so the direction is pinned:
   with facing +X and the new sign, the box's front-edge midpoint has a **lower** Y than its back-edge midpoint).
+- **Also required — thin hitboxes vs low frame rate:** with a 0.8-stud slab, a 60 studs/s ball crosses it in ~0.013 s, far less
+  than one 15-fps frame (≈0.067 s). The client must send `clientTime` = the **interpolated entry time** (the swept-hit fraction you
+  already compute for the buffer), not the fire time, and the server must sweep `[t − HitSweepTime, t + HitSweepTime]` around that
+  rewound t. Add a test: ball at 60 studs/s crossing the slab between two frames 0.067 s apart → client entry time inside the crossing,
+  server check at that t → hit. Same for sets (R-007).
 - **Acceptance:** screen_capture from the side showing the slab front-low/back-high and barely wider than the arms; receive still
   works in a practice Receive playtest (report hit/miss over 5 balls — if it becomes too hard, say so; the human decides the size).
 

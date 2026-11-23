@@ -1,14 +1,15 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 71185a6
+- **Last reviewed commit:** 0dbfeed
 - **Current milestone:** M1 (M0 done: T-001/2/3/7 accepted)
 - **Next task ID:** T-023
 - **Next review ID:** R-008
-- **Next answer ID:** A-018
+- **Next answer ID:** A-019
 - **Next run-request ID:** X-002
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- T-021 accepted. R-006 extended: clientTime = interpolated entry time + server sweep ±HitSweepTime (thin slab at 15 fps). Studio runs ~15 fps in background.
 - R-007: set hitbox = box waist-up (human). Hitbox sizes now come from human feel tests; keep them in Config.
 - R-006: human saw T-021 WIP slab — flip tilt (front low), thinner (0.8), smaller (4.6 × 3), centred on body. Set sphere (r 5) looked huge in the screenshot — expect feedback.
 - T-022 accepted (hitbox visuals). MCP can record playtest video (saved on human PC) — use for animation review.
