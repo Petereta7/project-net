@@ -462,9 +462,11 @@
   scales the size; server adds `Net.HitTolerance` to each half-extent. Remove `Receive.HitboxRadius`/`HitboxForward` once unused.
   Hit test uses the **swept** ball path between the previous and current frame (segment vs box, slab method, ball radius added to
   the half-extents) so a fast ball can't skip through between frames (client and server — server checks the segment over [t − 1/60, t]).
-- **Required tests (pure):** box centre (0,3,0), facing +X, size (7,6,5): point (2,3,3) → in (Z is sideways here: 3 ≤ 3.5); (2,3,4) → out;
-  segment (−10,3,0)→(10,3,0) → hit; segment (−10,8,0)→(10,8,0) → out unless ball radius brings it within (6/2 + 0.75 = 3.75 ≥ 5? no → out);
-  rotate facing to +Z and (3,3,2) → in.
+- **Required tests (pure)** — HRP at (0,3,0), BoxForward 1, BoxUp 0, size (7,6,5), so the box centre is HRP + facing·1:
+  - Facing +X (box spans x ∈ [−1.5, 3.5], y ∈ [0, 6], z ∈ [−3.5, 3.5]). **Bare box, no ball radius:** point (2,3,3) → in; (2,3,4) → out.
+  - Swept with ball radius 0.75 (half-extents grow by 0.75): segment (−10,3,0)→(10,3,0) → hit; segment (−10,7,0)→(10,7,0) → miss
+    (7 > 6 + 0.75); segment (−10,6.5,0)→(10,6.5,0) → hit.
+  - Facing +Z: point (3,3,2) → in; (4,3,2) → out.
 - **Acceptance:** [ ] tests [ ] playtest: release 0.12 s early → receive still happens (log shows `buffered`); release 0.2 s early → whiff
 
 ---
