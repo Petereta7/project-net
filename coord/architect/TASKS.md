@@ -496,4 +496,36 @@
 ---
 
 
+### T-023 — Block (+ wipe)
+- **Status:** OPEN
+- **Milestone:** M2 (Tier 1)
+- **Depends on:** T-019, R-006 (entry-time pattern)
+- **Spec:** (GDD 3.7, controls GDD §2: **RMB held in the air = block**)
+  - **Block box** (oriented, yaw only, same pattern as the receive/set boxes — one shared `TouchMath.blockBox(rootCFrame, mult)` used by
+    client, server and HitboxVisualizer, purple): centre = HRP + up·`Block.BoxUp` (`TUNE 3.2`, hands raised above the head) +
+    facing·`Block.BoxForward` (`TUNE 0.6`); size `(Width 4.6, Height Block.Height 3, Depth 1.2)` (`TUNE`). Active only while RMB is held,
+    airborne, and the HRP is within `Block.MaxNetDistance` of the net plane. Lit when active, dim otherwise.
+  - **Detection is client-side, like the other touches** (a blocker's screen is the truth for "the ball hit my hands"): while the block is
+    active the client sweeps the drawn ball (prev → current frame) against the block box; on contact it automatically sends
+    `TouchRequest { kind="Block", aim=facing, charge=1, clientTime=entryTime }`. Server validates as the others (rewind, sweep ±HitSweepTime,
+    airborne, within net distance, block-held flag from ActionState — add `blocking: boolean`), cost `Stamina.BlockCost`.
+  - **Normal block:** out direction = normalise(facingHorizontal·cos(a) − up·sin(a)), `a = Block.DownAngle` (`TUNE 30°`); if facing points
+    back into the blocker's own court (X sign wrong), mirror the incoming horizontal velocity instead. Speed = |v_in at contact| ×
+    `ReflectSpeedMultiplier` (0.6) × power. Trajectory with `BallFeel.Block`.
+  - **Wipe:** if the contact point (ball centre at entry) is within the **top `Spike.WipeBandHeight`** (1 stud) of the block box and the
+    incoming ball was a Spike → the ball deflects off the hands and carries on: horizontal = incoming horizontal × `Block.WipeCarry`
+    (`TUNE 0.8`), vy = +|v_in| × `Block.WipeLift` (`TUNE 0.25`). (Lands in the blocker's backcourt / out — point to the attacker once rules
+    exist.) Log `[NET] Wipe off <blocker>`.
+  - Block does **not** count as a team touch (Rules come later) but does count for Zone points.
+  - Feint clearance now uses blockers: in `buildFeint`, if any opponent's block box is active, clear its top by `Feint.BlockerClearance`.
+  - Placeholder pose: both arms straight up.
+- **Required tests (pure):** blocker on side A facing +X, incoming v = (−100, −30, 0) at contact, power 1 → v_out ≈ (54.2, −31.3, 0)
+  (speed 62.6). Same contact in the top band of an incoming Spike → wipe v_out ≈ (−80, 26.1, 0). Facing −X (wrong way) → mirrored
+  incoming horizontal. Block box inactive beyond 4 studs from the net.
+- **Acceptance:** [ ] tests [ ] playtest with practice mode **Block** (key 9): jump at the net, hold RMB → `[NET] Block by …` and the ball
+  goes back to side B; one wipe (aim the practice spike at the top of the hands via a debug launch) → `[NET] Wipe off …`;
+  capture of the purple block box at the net.
+
+---
+
 _Next batch (Tier 1): Set (F/R), Spike (charge + camera aim), Block, Dive, then core-move animations + HUD bars._
