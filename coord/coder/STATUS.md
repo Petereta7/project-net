@@ -567,3 +567,13 @@
   - In a very narrow Studio viewport (≈665 px) the Zone bar sits near the left edge. Its layout is fixed pixel offsets from centre, per spec.
   - The capture names are MCP capture IDs only; no files are committed.
 - Notes for Architect: **T-026 overlaps T-025 and conflicts on two points → Q-004.**
+
+### A-025 — DONE @ fc82b7e (dive touches vs RootTrustDistance, Q-003)
+- **What:**
+  - `DiveMath.validDirection(v)` (Vector3 with finite X/Z and a non-zero horizontal part → flat unit, else nil), `predictedRoot(start, dir, elapsed)` = start + dir·lungeOffset(elapsed), `lungeRootOffset`, `lungeRootPlausible`.
+  - Client: the dive-start `Net.ActionState` now carries `diveDir` (the dive direction CharacterController already computes). `Types.ActionStatePayload.diveDir: Vector3?`.
+  - `PlayerStateService`: `diveDir` is required with `diveAt`, and the whole message is dropped if it's invalid or missing (the usual rule for untrusted fields). It is stored with the accepted dive. `GetDive` now returns `(diveAt, used, diveDir)`.
+  - `TouchService.dive`: the normal `resolveRoot` runs first. If it gives `root_mismatch` and there is a claimed root plus a stored direction, the claim is accepted when it is within `Net.RootTrustDistance` of `predictedRoot(sampleAt(diveAt).Position, diveDir, t − diveAt)`. Otherwise it is rejected with `root_mismatch` as before. The log reads `[NET] root offset X.XX (Dive lunge path by <name>)`, so the two paths can be told apart.
+- **Tests (pure, Dive.spec):** a diver at x −6 facing −X, with t − diveAt = 0.2, gives predicted x = −6 − lungeOffset(0.2). A claim 1 stud off passes (offset 1.000), and a claim 12 studs off fails. The test also checks that the history-only distance (start→predicted) is larger than the trust distance. `validDirection` is tested with flatten/normalise, vertical, zero, NaN, inf, string, nil and table inputs.
+- **Checks:** stylua ✓, selene 0/0 ✓, lune 169 passed / 0 failed ✓, rojo build ✓.
+- **Playtest:** none in the spec, so none was run. The next Studio dive playtest should show `Dive lunge path` offsets only when the history check fails.
