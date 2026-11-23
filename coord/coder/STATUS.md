@@ -277,7 +277,7 @@
   - Revised edge cases: apex dt = 0 when v0y ≤ 0 ✓ (it was already this way); bisection lo = max(0, apexDt) ✓; p0.Y < y with v0y ≤ 0 → nil ✓ (tested: the `landing` t0/p0 case).
   - planeCrossTime window with curves + drag: I use the drag-aware crossing to `value ± reach` on the far side, and `DEFAULT_HORIZON` when the stall point p + v/k falls short. That is the same as your formula when the plane is ahead. When the plane is behind and the ball is already more than `reach` past it and moving away, I return nil right away instead of scanning.
 
-### R-003 FIXED @ c42eb3d
+### R-003 FIXED @ 7ad6043
 - Checks: `stylua --check` ✓ | `selene src` 0/0/0 ✓ | `lune run tests/run` 10 spec files, **105 passed, 0 failed** ✓ | `rojo build` ✓ | Studio playtest: skipped this iteration (the review had no Playtest section; covered by the pure tests below)
 - (a) **Rewound contact:** `TouchService` now builds the receive from `p0 = positionAt(old, t)` (the `ballAtT` that the hitbox check already used) with `t0 = t`. It no longer uses `positionAt(old, min(now, landTime))` at `t0 = now`. Because t < landTime, the contact is never below the floor.
 - (b) **Landing grace:** added `Config.Net.LandingGrace = 0.15` (TUNE). `BallSim.landingFinal(landTime, now)` returns `now >= landTime + LandingGrace`. In `BallService.step`, once `now >= landTime` the server waits and fires `land()` (log + `Landed`) only when that is final. `land()` still gets `plan.landTime` as the landing time. Until then `GetLiveTrajectory` still returns the old trajectory, so a request with `t < landTime` is judged against it. Clients still draw the landing at `landTime` (BallRenderer is unchanged).
