@@ -3,7 +3,7 @@
 --
 -- +PointsPerTouch per ball touch (capped at MaxPoints). When full and not already active, `activate` drains
 -- the meter to 0 and makes the Zone active for `Duration` seconds (active while now < activeUntil).
--- Touches during an active Zone still earn points toward the next activation.
+-- Touches during an active Zone earn nothing (GDD 3.11, A-006 / R-002).
 --
 -- Config is injectable for tests: `Zone.new(cfg?)` stores the table on the state.
 
@@ -38,13 +38,16 @@ function Zone.new(cfg: ZoneConfig?): State
 	return { points = 0, activeUntil = nil, config = cfg or (Config.Zone :: any) }
 end
 
-function Zone.addTouch(z: State)
-	z.points = math.min(z.config.MaxPoints, z.points + z.config.PointsPerTouch)
-end
-
 function Zone.isActive(z: State, now: number): boolean
 	local untilTime = z.activeUntil
 	return untilTime ~= nil and now < untilTime
+end
+
+function Zone.addTouch(z: State, now: number)
+	if Zone.isActive(z, now) then
+		return
+	end
+	z.points = math.min(z.config.MaxPoints, z.points + z.config.PointsPerTouch)
 end
 
 function Zone.canActivate(z: State, now: number): boolean

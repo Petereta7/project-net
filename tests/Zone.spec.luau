@@ -8,7 +8,7 @@ local expect = require("./expect")
 local function full()
 	local z = Zone.new()
 	for _ = 1, 100 do
-		Zone.addTouch(z)
+		Zone.addTouch(z, 0)
 	end
 	return z
 end
@@ -17,12 +17,12 @@ return function(test)
 	test("99 touches can't activate, 100 can; points capped", function()
 		local z = Zone.new()
 		for _ = 1, 99 do
-			Zone.addTouch(z)
+			Zone.addTouch(z, 0)
 		end
 		expect.equal(Zone.canActivate(z, 0), false, "99")
-		Zone.addTouch(z)
+		Zone.addTouch(z, 0)
 		expect.truthy(Zone.canActivate(z, 0), "100")
-		Zone.addTouch(z)
+		Zone.addTouch(z, 0)
 		expect.equal(z.points, Config.Zone.MaxPoints, "capped")
 	end)
 
@@ -40,10 +40,21 @@ return function(test)
 		z = full()
 		Zone.activate(z, 0)
 		for _ = 1, 100 do
-			Zone.addTouch(z)
+			Zone.addTouch(z, 20)
 		end
 		expect.equal(Zone.canActivate(z, 10), false, "already active")
 		expect.truthy(Zone.canActivate(z, 20), "after it ends")
+	end)
+
+	test("R-002: touch during Zone earns nothing; touch after it ends earns 1", function()
+		local z = full()
+		Zone.activate(z, 5)
+		Zone.addTouch(z, 10)
+		expect.equal(z.points, 0, "during Zone")
+		Zone.addTouch(z, 24.9)
+		expect.equal(z.points, 0, "just before the end")
+		Zone.addTouch(z, 25)
+		expect.equal(z.points, Config.Zone.PointsPerTouch, "after it ends")
 	end)
 
 	test("multipliers", function()

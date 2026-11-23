@@ -414,7 +414,7 @@ end
 function PlayerStateService:AddTouch(player: Player)
 	local state = states[player]
 	if state then
-		Zone.addTouch(state.zone)
+		Zone.addTouch(state.zone, now())
 	end
 end
 
