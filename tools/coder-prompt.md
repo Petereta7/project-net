@@ -5,6 +5,8 @@ Steps, in short:
 1. If coord/STOP exists: reply `LOOP_RESULT: STOP` and do nothing else.
 2. git pull --rebase. Then run any request in coord/architect/RUN_REQUESTS.md that has no result yet in
    coord/coder/RUN_RESULTS.md, write the output there, commit and push (see PROTOCOL.md step 2b).
+2c. If `git status` shows uncommitted changes, a previous iteration was cut off (turn limit). Continue and finish THAT work
+   first (check what it was from the diff and STATUS.md), then commit it.
 3. Read coord/architect/REVIEWS.md, coord/architect/ANSWERS.md, coord/architect/TASKS.md and coord/coder/STATUS.md.
    Pick the highest-priority unit of work per PROTOCOL.md.
 4. Implement it. Run all checks from CLAUDE.md. If the task has a Playtest section and Roblox Studio MCP tools are
@@ -16,5 +18,7 @@ Steps, in short:
 
 If any tool call was denied by permissions during this iteration, list each one under a `Denied tools:` line in
 your STATUS.md report so the Architect can allow it.
+
+Big tasks: commit working, tested slices as you go (e.g. pure module + tests first), so a cut-off iteration loses little.
 
 Never edit docs/** or coord/architect/**. Never force-push.

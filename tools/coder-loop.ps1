@@ -15,12 +15,17 @@ for ($i = 1; $i -le $MaxIter; $i++) {
     $header = "=== iteration $i  $(Get-Date) ==="
     Write-Host $header; Add-Content $Log $header
 
-    $out = (& claude -p $Prompt --permission-mode auto --max-turns 80 2>&1 | Out-String)
+    $out = (& claude -p $Prompt --permission-mode auto --max-turns 250 2>&1 | Out-String)
     Add-Content $Log $out
     $m = [regex]::Matches($out, "LOOP_RESULT: [A-Z]+")
     $result = if ($m.Count -gt 0) { $m[$m.Count - 1].Value } else { "" }
     if ($result) { Write-Host "-> $result" } else { Write-Host "-> no LOOP_RESULT (error or usage limit?)" }
 
+    if (-not $result -and $out -match "max turns") {
+        Write-Host "-> hit the turn limit; continuing the same task next iteration"
+        Start-Sleep -Seconds $WorkSleep
+        continue
+    }
     if     ($result -like "*STOP*")   { exit 0 }
     elseif ($result -like "*WORKED*") { Start-Sleep -Seconds $WorkSleep }
     elseif ($result -like "*IDLE*")   { Start-Sleep -Seconds $IdleSleep }
