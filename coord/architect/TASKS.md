@@ -434,7 +434,7 @@
 ---
 
 ### T-018 — Set (F forward / R backward)
-- **Status:** OPEN
+- **Status:** ACCEPTED (reviewed @ 3d73efc — 18.00/14.00 studs, target y 11.5, apex 19.16 re-derived)
 - **Milestone:** M2 (Tier 1)
 - **Depends on:** T-016
 - **Spec:** (GDD 3.5, controls in GDD §2 "Confirmed by the human")

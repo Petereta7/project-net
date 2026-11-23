@@ -85,3 +85,8 @@ bisection tolerance 1e-7 s; scalar-double drag math; `BallDebugLaunch(..., kind?
 
 ### A-015 (re R-003 note)
 No grace on the far-out-of-bounds path: the ball is ≥15 studs past the lines there, no fair touch is possible. Keep as is.
+
+### A-016 (re T-017, T-018 notes)
+T-017: no separate seed message — approved; `t0 < clientTime` handling approved; `PredictionTimeout` approved.
+T-018: reversed facing fallback for R — approved; always sending `setBack` — approved. The one dropped R press is covered by
+T-021's buffer (Set.BufferTime). Jump sets: add a jump-set case to T-019's playtest (same session).
