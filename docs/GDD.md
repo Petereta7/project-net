@@ -99,7 +99,8 @@ Gamepad + mobile: Phase 6. Input must go through an action-mapping layer from da
 - Receive arc is high and soft (good for setters).
 
 ### 3.5 Set (F forward / R backward)
-- Available when ball within set hitbox (`TUNE` r=5 above head). Works on ground or mid-air (jump set).
+- Available when the ball is within the set hitbox: a **box covering the upper half of the character, waist up** (human; `TUNE`
+  ≈ 4.6 wide × 3.2 tall × 3 deep, bottom at the waist, top just above the head). Works on ground or mid-air (jump set).
 - Direction: horizontal component of camera look (F) or its opposite (R). Height high, travel time `TUNE 1.1s`.
 - Set is the precise, low-randomness touch. Tempo techniques modify travel time.
 

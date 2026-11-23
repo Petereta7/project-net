@@ -75,3 +75,16 @@
   with facing +X and the new sign, the box's front-edge midpoint has a **lower** Y than its back-edge midpoint).
 - **Acceptance:** screen_capture from the side showing the slab front-low/back-high and barely wider than the arms; receive still
   works in a practice Receive playtest (report hit/miss over 5 balls — if it becomes too hard, say so; the human decides the size).
+
+
+### R-007 — major — T-018 — set hitbox shape (human)
+- **Status:** OPEN — do together with R-006
+- **Problem (human):** the set sphere (r 5 around a point above the head) is far too big. For setting, **only the top half of the
+  character counts — waist up** — and it can be a rectangle.
+- **Fix:** replace the set sphere with an **oriented box** (yaw only, like the receive slab, no tilt): bottom at the waist (HRP height),
+  top slightly above the head; `Set.BoxSize = (Width 4.6, Height 3.2, Depth 3)` (`TUNE`), centre = HRP + up·`Set.BoxUp` (`TUNE 1.6`),
+  `Set.BoxForward = 0`. One shared `TouchMath.setBox(rootCFrame, mult)` used by the client gate, the server check (+HitTolerance on
+  each half-extent, swept segment like the receive) and the HitboxVisualizer (yellow Block part). Remove `Set.HitboxRadius`/`HitboxUp`.
+- **Tests:** HRP (0,3,0) facing +X: (0,5.5,0) in (head height), (0,2.9,0) out (below waist), (0,4,2.4) out (beyond 2.3 half-width),
+  (1.4,4,0) in, (1.6,4,0) out.
+- **Acceptance:** capture showing the yellow box covering waist-to-just-above-head; practice Set mode still works (report 5 attempts).
