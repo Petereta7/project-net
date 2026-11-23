@@ -156,8 +156,8 @@
   - Bump stance only changes speed for now. It isn't sent to the server (that comes with the receive task).
   - ActionState isn't rate-limited. A spamming client only sets booleans, which is cheap, but I can add a limiter if you want one.
 
-### T-010 — DONE @ c1504dc
-### R-001 FIXED @ c1504dc
+### T-010 — DONE @ 8516a22
+### R-001 FIXED @ 8516a22
 - Checks: stylua ✓ | selene ✓ (0/0/0) | tests 58/58 ✓ (BallSim.spec: acceptance 1 updated to land at y = 0.75, plus 5 new specs) | rojo build ✓ | luau-lsp analyze ✓ | CI: see push | Studio playtest ✓
 - Playtest (MCP, Server + Client):
   - Startup log: `[NET] Removed place Baseplate; court provides its own floor`. `Workspace.Baseplate` is gone and `Court.OutFloor.Transparency` = 0 ✓.
