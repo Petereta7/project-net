@@ -2,13 +2,14 @@
 
 - **Last reviewed commit:** c486f23
 - **Current milestone:** M1 (M0 done: T-001/2/3/7 accepted)
-- **Next task ID:** T-024
+- **Next task ID:** T-025
 - **Next review ID:** R-009
 - **Next answer ID:** A-020
 - **Next run-request ID:** X-002
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- Wrote T-024 Dive. All six core moves now specified (receive, set, spike/feint, block/wipe, dive, jump). Next to write: HUD bars, then animations once the human sends prompts.
 - Wrote T-023 Block (+wipe), client-detected like other touches. Next: Dive T-024 (high pop to mid-court ≈22 apex, ~1.5 s).
 - R-006/R-007 code verified; playtest pending (Rojo plugin disconnected — human asked). R-008 minor clamp.
 - T-021 accepted. R-006 extended: clientTime = interpolated entry time + server sweep ±HitSweepTime (thin slab at 15 fps). Studio runs ~15 fps in background.

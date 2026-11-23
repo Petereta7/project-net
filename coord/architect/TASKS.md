@@ -528,4 +528,34 @@
 
 ---
 
-_Next batch (Tier 1): Set (F/R), Spike (charge + camera aim), Block, Dive, then core-move animations + HUD bars._
+### T-024 — Dive (Q)
+- **Status:** OPEN
+- **Milestone:** M2 (Tier 1 — last core move)
+- **Depends on:** T-021, R-006 (entry-time pattern)
+- **Spec:** (GDD 3.8 incl. the 2026-11-22 design note)
+  - **Input:** Q on the ground (or within 0.1 s of landing). Direction = current move direction, else facing. Blocked (nothing happens) if
+    the client's last known stamina < `Stamina.DiveCost`; server spends it (`Spend`, refuses if short — then it tells the client via PlayerState).
+    ActionState gains `diveAt: number?` (server time of the dive start, sent once).
+  - **Movement (client-owned character):** lunge `Dive.Distance` (14) over `Dive.Duration` (0.35 s) with an ease-out speed profile
+    (pure `DiveMath.lungeOffset(t)` → distance along dir; offset(0)=0, offset(Duration)=Distance, monotonic), drive it with a
+    LinearVelocity/AlignPosition on the HRP; character low to the floor (placeholder: HipHeight reduced + body pitched forward).
+    Then `Dive.Recovery` (0.8 s) on the floor: no movement, no jump, no touches except the dive itself. Server keeps a `diving` window
+    for validation (HRP history from T-015 already covers position).
+  - **Dive hitbox** (orange, shared `TouchMath.diveBox(rootCFrame, mult)`): oriented box hugging the floor along the dive direction —
+    centre = HRP + facing·`Dive.BoxForward` (`TUNE 1.5`) + up·`Dive.BoxUp` (`TUNE −1.5`), size `(Width 3.5, Height 2, Length 5)` (`TUNE`).
+    Active during the lunge and the first `Dive.HitWindowAfter` (`TUNE 0.2 s`) of recovery. **Auto-receive:** client sweeps the drawn ball
+    against it (entry-time pattern), sends `TouchRequest { kind="Dive", aim=dir, charge=1, clientTime=entryTime }`; server validates
+    (rewind, sweep, in dive window, box with HitTolerance, `Wide Guard`-style multipliers later). Cost already paid at dive start.
+  - **Dive pop (GDD 3.8 note): high toward mid-court to buy recovery time.** Target = own side mid-court point
+    `(sideSign·Dive.PopTargetX, 0.75, contact.Z·0.5)` with `Dive.PopTargetX` `TUNE 10`; apex at absolute Y = `Dive.PopApexY` (`TUNE 22`).
+    Vertical speed from `BallSim.apexLaunchSpeed(PopApexY − contact.y, g_dive, k_dive)`, flight time = its descending time to 0.75,
+    horizontal via `solveLaunch` to the target in that time. `BallFeel.Dive`. Power scales nothing here (a dive is a save).
+  - Placeholder pose: arms extended forward along the floor.
+- **Required tests (pure):** lungeOffset monotonic, endpoints 0 and 14; dive pop from contact (−20, 1.2, 6) on side A → apex y = 22 (1e-3),
+  lands at (−10, 0.75, 3) (1e-3), flight time between 1.4 and 1.9 s (report it).
+- **Acceptance:** [ ] tests [ ] playtest with practice mode **Receive** (key 6): stand 8 studs from the landing marker, dive toward it →
+  `[NET] Dive by …`, ball pops to ≈22 high toward mid-court; a dive with < 15 stamina does nothing; capture of the orange box mid-dive.
+
+---
+
+_Next batch (Tier 1): core-move animations (human will send detailed prompts) + HUD bars (stamina, charge, zone), then human feel tuning._
