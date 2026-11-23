@@ -497,7 +497,7 @@
      - The block pose was on, but it's hard to see in the capture with this avatar.
   4. **The practice spike is blockable as is** (it passes the net at y ≈ 10.2). I didn't raise BlockSpikerHeight.
 
-### T-024 — DONE @ 257d00e
+### T-024 — DONE @ 661075e
 - Checks: `stylua --check` ✓ | `selene src` 0/0/0 ✓ | `lune run tests/run` 14 spec files, **161 passed, 0 failed** ✓ | `rojo build` ✓ | `tools/analyze.sh` clean ✓ | Studio playtest ✓ (MCP, Rojo synced, real Q key presses)
 - **What changed:**
   - **Config.Dive:** added `LandBuffer 0.1`, `BoxForward 1.5`, **`BoxDown 1.5`** (the spec says `BoxUp −1.5`, but Config.spec requires every number ≥ 0, so the box centre is root − up × BoxDown; same geometry), `BoxSize {Width 3.5, Height 2, Length 5}`, `HitWindowAfter 0.2`, `PopTargetX 10`, `PopApexY 22` (all TUNE).
