@@ -37,3 +37,7 @@
 - **Proposal:** (1) keep this for Spike/Feint; (2) use the same `root` path for **Set** (jump sets fail today) and later Block;
   (3) optionally keep Receive on the rewound sample. Alternative if you'd rather not trust the client root: defer the server
   decision until the history reaches `t + measured lag` (adds ~0.25 s before other clients see the touch).
+
+### Q-003 — Dive touches vs. Net.RootTrustDistance (T-024)
+- The lunge starts at 80 studs/s. The server's copy of a client-owned character trails it (Q-002: ~0.1–0.23 s), so a dive touch's reported root can be 8–16 studs from every history sample → `root_mismatch` on real latency. The Studio playtest logged an offset of 4.16 at ~0 ms ping.
+- **Proposal:** for kind "Dive", also accept the claimed root if it is within RootTrustDistance of the server's root at `diveAt` + `DiveMath.lungeOffset(t − diveAt)` along the reported facing (the dive path is deterministic once the start is known). Otherwise reject as today. I'll leave it as is until you answer.

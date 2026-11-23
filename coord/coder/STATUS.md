@@ -496,3 +496,51 @@
      - The RMB-pressed-during-charge → no-block rule was not exercised live (that's code logic only).
      - The block pose was on, but it's hard to see in the capture with this avatar.
   4. **The practice spike is blockable as is** (it passes the net at y ≈ 10.2). I didn't raise BlockSpikerHeight.
+
+### T-024 — DONE @ 257d00e
+- Checks: `stylua --check` ✓ | `selene src` 0/0/0 ✓ | `lune run tests/run` 14 spec files, **161 passed, 0 failed** ✓ | `rojo build` ✓ | `tools/analyze.sh` clean ✓ | Studio playtest ✓ (MCP, Rojo synced, real Q key presses)
+- **What changed:**
+  - **Config.Dive:** added `LandBuffer 0.1`, `BoxForward 1.5`, **`BoxDown 1.5`** (the spec says `BoxUp −1.5`, but Config.spec requires every number ≥ 0, so the box centre is root − up × BoxDown; same geometry), `BoxSize {Width 3.5, Height 2, Length 5}`, `HitWindowAfter 0.2`, `PopTargetX 10`, `PopApexY 22` (all TUNE).
+  - **New `src/shared/DiveMath.luau` (pure):**
+    - `lungeOffset(t)`: ease-out, D·(1 − (1 − t/T)²). `lungeSpeed(t)` is its derivative: 80 studs/s at the start, 0 at the end.
+    - `inHitWindow(t, diveAt)` = [diveAt, diveAt + 0.55]. `busy(t, diveAt)` = lunge + recovery (1.15 s).
+    - `cost` / `canAfford` (Zone-reduced cost), and `direction` (move direction, else facing).
+  - **TouchMath:** `diveBox`, `diveSweepFraction/Hit` (ball radius added), `divePopTarget`, `diveVelocity`, and `buildDive`, which returns the trajectory and its flight time. The apex comes from `apexLaunchSpeed`, the flight time is its descent to 0.75, and `solveLaunch` hits the target in that time. Power plays no part. The side is `blockerSide(root)` (the X sign of the diver's own court).
+  - **ActionState** gains optional `diveAt` (server time, sent once).
+  - **PlayerStateService** clamps `diveAt` to [now − MaxRewind, now] and ignores it while the previous dive is still running.
+    - It then `Spend`s DiveCost (× Zone).
+    - If stamina is short: it logs `[NET] Dive refused …` and forces a PlayerState resend.
+    - On success: it opens the dive window (`GetDive` / `MarkDiveTouched`) and sets the Player attribute `NetDiveAt`.
+  - **TouchService Dive:** no_ball / stale / no_character, then **`not_diving`** (t outside the hit window), **`dive_used`** (one receive per dive), root_mismatch, out_of_range (box + ball radius + HitTolerance).
+    - No stamina (already paid at the dive start). AddTouch counts it for Zone.
+    - Logs `[NET] Dive by …` with apex and landing, plus the root offset.
+  - **CharacterController (dive per ARCHITECTURE):**
+    - **Start:** Q on the ground, or up to 0.1 s before landing (it dives on touchdown). Not while recharging or already diving, and only if the last known stamina covers the cost; otherwise `[NET] Dive blocked …` and nothing happens.
+    - **Lunge:** the character turns to the dive direction (AutoRotate off). A world-space `LinearVelocity` (plane X/Z, no force limit) drives it at `lungeSpeed`.
+    - **After the lunge:** horizontal velocity is zeroed, then 0.8 s of recovery with WalkSpeed 0, no jump, no sprint.
+    - **Pose:** HipHeight × 0.6 for the whole dive (placeholder "low to the floor").
+  - **ActionController:**
+    - `StartDive(diveAt, dir)` drops every charge and armed release, and ignores touch presses until the recovery ends.
+    - Pose: shoulders 180° plus the R15 `Root` / R6 `RootJoint` pitched −75°, so the arms reach forward along the floor.
+    - While the hit window is open it sweeps the drawn ball against the dive box. It fires `Dive` once per dive with the entry time and root, and predicts `buildDive`.
+  - **HitboxVisualizer:** orange dive box. Lit by `IsDiveBoxActive` for the local player, and by the `NetDiveAt` attribute + `inHitWindow` for other players.
+- **Required tests (tests/Dive.spec.luau, 8 tests):**
+  - lungeOffset monotonic (101 samples), endpoints 0 and 14 ✓.
+  - Pop from (−20, 1.2, 6), side A: **apex y 22.000, lands (−10, 0.75, 3)** (1e-3) ✓. **Flight time 1.5298 s** (in 1.4–1.9) ✓.
+  - Extras: lungeSpeed = numeric derivative; window / busy edges; cost incl. Zone; direction; box geometry + sweep; side B target.
+- **Playtest (Studio, R15):**
+  - **Lunge:** Q from standing went x −12 → −25.85 (**13.85 studs**). A second run measured **14.05**. HipHeight came back to 2.10 afterwards. Server: `[NET] Dive start by Peter3ta stamina 85.0` (15 spent).
+  - **Below 15 stamina:** server stamina pinned at 5 → `[NET] Dive blocked: stamina 5.2 < 15.0`. The character didn't move, and nothing was sent.
+  - **Dive receive:** I pressed Q (diving toward −X from x −6). A server watcher on `NetDiveAt` launched a Receive-feel ball (`BallDebugLaunch`) to land 8 studs ahead 0.12 s after the dive start. Result:
+    - `[NET] Dive by Peter3ta 0.066 s into the dive, rewind 0.033 s contact (-13.39, 2.97, 0.00) -> apex y 22.00, lands (-10.00, 0.75, 0.00) after 1.498 s`
+    - `[NET] Ball landed IN side A at (-10.00, 0.75, 0.00)`
+    - Client: `Reconcile Dive: correction 0.000 studs`
+  - **Orange box:** frame-by-frame log of `…_DiveHitbox`. Dim (0.92) at rest, centre = root + 1.5 forward, y 1.65. **Lit (0.80) from 1.132 to 1.682 s = 0.55 s** (lunge + 0.2). Drawn at floor height y 0.73–0.76 while diving. Captures `ScreenCapture_dive_mid` / `_dive_box` show the pitched pose. A clean side capture of the lit box failed: the Studio camera override can't frame the player in Play mode.
+  - Console: 0 errors from game scripts on client or server.
+- **Not done / deviations:**
+  - The spec's playtest uses practice **Receive** (key 6) with a human dive. MCP can't time a key press to the ~0.1 s it needs, so I used the dive-triggered launch above (same server/client path).
+  - Execute_luau has its own module cache, so it can't fire the game's InputController.
+- Notes for Architect:
+  1. **The dive timing window is tight with these TUNE numbers.** The box top is at ball-centre y ≈ 2.5 (lowered root −1.5 + 1 + radius 0.75), so a falling ball is inside its height only for the last ~0.04 s before landing. Standing 8 studs away, the box covers the landing point only for dive starts between about 0.17 s and 0.04 s before touchdown. At 14–16 studs, the 0.2 s window after the lunge widens it to ~0.35 s. Feel-test candidate: a taller box, or less HipHeight drop.
+  2. **Root trust vs. lunge speed:** see Q-003.
+  3. **No grounded check on the server for the dive start** (the client owns that). DiveCost is spent when the ActionState arrives, whether or not the ball is touched.
