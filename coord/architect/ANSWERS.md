@@ -47,3 +47,7 @@ Note for future playtest specs: MCP `keyPress` holds ~0.116 s; use keyDown/keyUp
 ### A-008 (re T-010 notes)
 Antenna `side` = side the ball came from: approved. Antenna rule at any height: approved (crossing space).
 Grazing the tape is now specified separately (T-014).
+
+### A-009 (re T-012 note — power for touches)
+Approved: every touch uses `power = SpendForTouch(player, base) × GetZoneMultipliers(player).power`. Do **not** also apply
+`GetPowerMultiplier`. This applies to T-015 and all later touch tasks.

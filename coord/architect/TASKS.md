@@ -248,7 +248,7 @@
 ---
 
 ### T-012 — Exhaustion rules (GDD 3.2 clarification)
-- **Status:** OPEN
+- **Status:** ACCEPTED (reviewed @ b15ffbe — all required cases; client/server jump charge capped consistently)
 - **Milestone:** M2
 - **Depends on:** T-008, T-009
 - **Spec:** GDD 3.2 says that at 0 stamina you can't sprint / charge jumps / dive, but **ball touches are still allowed at reduced power**.
