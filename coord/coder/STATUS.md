@@ -630,3 +630,29 @@
   airborne false; root + 1 → true; standing on a temporary 1-stud box (root Y 4.14) → false (box destroyed after). Console clean
   apart from `ContentId rbxassetid://203785492 ... Asset type does not match` ×3 (Studio/avatar asset, not from our code).
 - Checks: stylua ✓, selene 0/0/0 ✓, lune 175 passed 0 failed ✓, rojo build ✓.
+
+### T-028 — DONE @ aba65de
+- Checks: `stylua --check` ✓ | `selene src` 0/0/0 ✓ | `lune run tests/run` 16 spec files, **182 passed, 0 failed** ✓ | `rojo build` ✓ |
+  Studio playtest ✓ (MCP, Rojo synced, checked `CameraController.Source` and `StarterPlayer.EnableMouseLockOption == false` in Edit first)
+- What changed:
+  - `default.project.json`: `StarterPlayer.EnableMouseLockOption = false`.
+  - **Config.Camera** (spec values, all TUNE) + `CrosshairSize 6`, `CrosshairStroke 1`, `CrosshairColour`, `CrosshairStrokeColour` (0..255 RGB tables like `Config.HUD`, because Config.spec allows only numbers/booleans).
+  - **New `shared/CameraMath`**: `applyDelta`, `rotation`, `lookVector`, `desiredPosition`, `pullIn`, `yawFromLook` as specified.
+  - **Actions:** `FreeMouse` = LeftAlt (hold).
+  - **CameraController:** Scriptable camera, `BindToRenderStep("NetCamera", Camera)`. Mouse lock while `LockMouse` and not (FreeMouse / TextBox focus / `GuiService.MenuIsOpen`); LockCenter + icon off every frame; wheel zoom; ray pull-in (excludes all characters + `Workspace.NetHitboxes`; ball and marker are already CanQuery false). It also sets `CameraType = Scriptable` every frame if something reset it. `GetYaw`, `GetLook`, `IsMouseLocked`. Crosshair `NetCrosshair`. Studio debug `NetDebugClient.CameraLook(yaw, pitch)`.
+  - **CharacterController:** `AutoRotate = not FaceCamera` on spawn and at dive end; `BindToRenderStep("NetFaceCamera", Camera + 1)` turns the root to the flat camera look (skipped while diving, dead, or looking straight up/down).
+- Required tests (`tests/CameraMath.spec.luau`, 7 tests): every case in the spec ✓.
+- Playtest:
+  1. `CameraLook(90, 0)` → camera − focus = **(12.000, 0.000, −1.500)**, root LookVector **(−1.000, 0, 0)**. CameraType Scriptable, MouseBehavior LockCenter, icon off, crosshair visible.
+  2. BumpStance held (InputInject) + MCP mouse move 400→500 px: camera angles **unchanged** (yaw 90.00, pitch 0.00), WalkSpeed 9.60 (stance speed). **MCP mouse moves don't reach `GetMouseDelta`** (0 non-zero deltas over the move), so the sensitivity check can't be done here. `UserGameSettings.MouseSensitivity` = 1.00. Not multiplied in code; I asked the human in HUMAN.md to compare Camera Sensitivity 1 and 2 with a real mouse.
+  3. W + LeftShift (real MCP key input) for 1 s: stamina 100 → **88**, max WalkSpeed **24.0**, MouseBehavior stayed LockCenter the whole time, `DevEnableMouseLock == false` → shift lock doesn't toggle ✓.
+  4. Temporary 1×30×30 wall with its face 5 studs behind the root (Server, destroyed afterwards): camera-to-focus distance **4.539**. That is 0.04 over the spec's ≤ 4.5, and it's geometry, not a bug: the focus→camera ray runs 7.1° off the wall normal (shoulder 1.5 over distance 12), so it hits at 5/cos 7.1° = 5.04, minus padding 0.5 = 4.54. Capture `T028_wall_pullin`: close behind the head, crosshair visible.
+  5. Practice Spike, `CameraLook(−90, −20)` (looking +X toward the net, 20° down), jump 0.25 s, LMB 0.2 s: 5/5 spikes, server `pitch -20.0`, client-side v0 pitch **−20.00°**, direction (0.940, 0, ·), speed 100.2–103.3, all landed IN side B, reconcile 0.000. Receive (practice, stance held, root placed at the crossing, LMB released 0.1 s early so the buffer fires): pitch 0 → **26.00 studs** (2/2), pitch −60 → **14.00 studs** (3/3). All received.
+  6. LeftAlt (real MCP key) trace: `LockCenter icon=false xhair=true → Default icon=true xhair=false → LockCenter icon=false xhair=true` ✓. Capture `T028_normal`: over-the-shoulder view, character left of centre, 6 px white dot with a dark outline at the screen centre.
+  7. Dive with the camera looking −Z, then the camera turned to +X 0.1 s into the dive: mid-dive root still faces (0, −0.02, −1.00), HipHeight 1.26 (lowered), and it moved 13.96 studs. After recovery the root faces **(1.00, 0, 0)** (follows the camera again), HipHeight 2.10. AutoRotate stays false throughout (FaceCamera).
+  - **`LockMouse = false`, `FaceCamera = false`** (temporary Config edit, reverted before commit): CameraType **Custom** (Roblox default camera), AutoRotate **true**, no `NetCrosshair`, MouseBehavior Default, icon on, no `CameraLook` bindable. That matches pre-T-028 behaviour ✓.
+  - Console: no errors (only the existing `rbxassetid://203785492` lines).
+- Notes for Architect:
+  1. **Interpretation:** `LockMouse = false` hands the camera back to Roblox entirely (no Scriptable camera, no crosshair). Read literally, the spec would keep a Scriptable camera that can never turn. "Restore today's behaviour" made me read it as the former. `GetLook` then reports Roblox's camera, so `FaceCamera = true` with `LockMouse = false` still works, shift-lock style.
+  2. Close pull-ins (step 4) put the camera inside the character's head. The character is excluded from the ray, so nothing hides it. A later polish item could fade the local character's transparency below ~3 studs.
+  3. `NetCamera` and Roblox's CameraModule both bind at `RenderPriority.Camera`. That's harmless here: with CameraType Scriptable the CameraModule has no active controller and doesn't touch MouseBehavior. Step 3 and step 6 traces showed no flicker.
