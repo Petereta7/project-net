@@ -393,7 +393,8 @@
 - **Depends on:** T-015
 - **Spec:** T-015 showed a fast ball is inside the receive hitbox for only ≈0.1 s. Add input buffering (standard in action games):
   releasing LMB (fully or partly charged) while the ball is **not yet** in the hitbox **arms** the receive for `Receive.BufferTime`
-  (`TUNE 0.15 s`). While armed, the client checks every frame and fires the request the moment the ball enters the hitbox, with the
+  (`TUNE 0.2 s`; human confirmed SPIKED's hitbox stays active a little after release). The visualizer (T-022) shows the armed
+  window (receive box pulses while armed). While armed, the client checks every frame and fires the request the moment the ball enters the hitbox, with the
   charge it had at release. Releasing after the ball has passed still whiffs. Same idea, `TUNE 0.1 s`, will apply to sets/spikes
   (add `Set.BufferTime`, `Spike.BufferTime` to Config now, used by T-018/T-019).
   **Hitbox shape (human, from SPIKED): a thick slab at the centre of the body, tilted forward so it is closer to flat than upright.**
