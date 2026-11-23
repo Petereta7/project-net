@@ -204,7 +204,7 @@
 ---
 
 ### T-010 — Ball: contact at radius, antenna & crossing-space faults (+ R-001)
-- **Status:** OPEN
+- **Status:** ACCEPTED (reviewed @ 8516a22 — 0.886 s / x 6.58 and antenna fault at 0.667 s match)
 - **Milestone:** M1
 - **Depends on:** T-006
 - **Spec:** (answers to T-006 questions, see A-005)
@@ -286,4 +286,52 @@
 
 ---
 
-_Next batch: M2 continued — bump stance + dive, TouchService with lag-compensated validation, receive/set/spike/block touches, HUD._
+### T-014 — Net tape (ball grazing the top of the net)
+- **Status:** OPEN
+- **Milestone:** M1 (Tier 1 ball physics)
+- **Depends on:** T-010
+- **Spec:** Today a crossing with centre y ≥ net top is clean even if the ball's bottom clips the tape. Add a third case in
+  `BallSim.plan` at the first X=0 crossing (after the antenna check): `netTop ≤ y < netTop + radius` → **tape**: the ball
+  continues over (no bounce back) with horizontal velocity × `Config.Ball.TapeDamping` (`TUNE 0.55`) and vertical velocity
+  set to `max(vy, 0) × TapeDamping` (pops up slightly / dies over the net). New `Plan.tapeTime?/tapePos?`;
+  `BallSim.tapeDeflect(traj, t)` like `netBounce` (p0.X snapped to 0). Server re-plans after it; client predicts it like the net bounce.
+  y < netTop stays a net hit (bounce back).
+- **Required tests:** p0=(−10,6,0), choose v0 so the centre crosses X=0 at y = netTop + 0.3 → tape; the new trajectory starts at x=0
+  with |vx| = 0.55·|vx_before| in the **same** direction and lands on side B. Centre at netTop + radius + 0.01 → clean crossing.
+- **Acceptance:** [ ] tests [ ] playtest log shows `tape` for a grazing launch
+
+---
+
+### T-015 — TouchService core + bump stance + Receive (first real touch)
+- **Status:** OPEN
+- **Milestone:** M2 (Tier 1)
+- **Depends on:** T-012, T-013
+- **Spec:**
+  - **Config** additions (cite GDD 3.4 / ARCHITECTURE 3): `Receive.ShortDistance = 8`, `Receive.LongDistance = 26`, `Receive.ArcHeight = 12`
+    (apex above contact), `Receive.HitboxForward = 2` (hitbox centre = HRP + facing·2), `Net.HitTolerance = 1.0` (extra studs
+    the server allows for latency), `Net.HistorySeconds = 1`.
+  - **Pure `src/shared/TouchMath.luau`:** `receiveVelocity(contact: Vector3, yawDir: Vector3 (unit, horizontal), pitchDeg: number,
+    charge: number, errorDeg: number, g: number) → Vector3`. Distance = lerp(Short, Long, 1 − |pitch|/90) (pitch clamped ±90).
+    Yaw rotated by `errorDeg` (caller passes a random value in ±MaxAngularErrorDegrees·(1−charge)). Apex = contact.y + ArcHeight;
+    vy = √(2g·ArcHeight); flight time to y = floorContactY: t = (vy + √(vy² + 2g(contact.y − floorY)))/g; horizontal speed = distance / t.
+  - **Client:** RMB on ground → bump stance (ActionState gains `bumpStance: boolean`); LMB held in stance charges 0→1 over
+    `Receive.ChargeTime`; on release, if the client sees the ball inside the receive hitbox, fire `TouchRequest { kind="Receive",
+    aim=camera LookVector, charge, clientTime=GetServerTimeNow() }` and play a placeholder bump pose immediately (arms forward).
+  - **Server `TouchService`:** keeps a ring buffer of each player's HRP CFrame (Heartbeat, `Net.HistorySeconds`). On TouchRequest:
+    type-check every field (Vector3/number/finite/known kind), clamp charge 0..1, normalise aim; `t = clamp(clientTime, now − MaxRewind, now)`;
+    reject if the current trajectory started after `t`. Player must be grounded and in bump stance. Ball position at `t` must be within
+    `HitboxRadius × zone hitbox mult + HitTolerance` of the rewound hitbox centre. Then `PlayerStateService:SpendForTouch` (power mult
+    scales distance), `AddTouch`, build the trajectory from the **ball's current position** with `TouchMath.receiveVelocity`
+    (yaw = player facing at t, pitch from aim), `BallService:SetTrajectory(traj, "Receive", userId)`. First valid request wins
+    within one ball trajectory (ignore later ones for that trajectory). Failures → `TouchRejected { kind, clientTime, reason }`.
+- **Required tests (TouchMath):** contact (0,3,0), yaw (1,0,0), pitch 0, charge 1, error 0, g 80 → the resulting trajectory's apex
+  y = 15 and it lands (y = 0.75) at x ≈ 26; pitch 90 → lands at x ≈ 8; error 10° → landing direction rotated 10°.
+- **Acceptance:**
+  - [ ] TouchMath spec in CI; malformed TouchRequest payloads (wrong types, NaN, huge numbers) are rejected without errors (server probe)
+  - [ ] Playtest with the practice machine in Receive mode: move to the marker (`character_navigation`), enter stance, charge, release
+        in time → `[NET] Receive by <name> charge 1.00` and the ball lands ≈26 studs away with level camera; a late release → TouchRejected
+        `out_of_range`. Report measured distances.
+
+---
+
+_Next batch (Tier 1): Set (F/R), Spike (charge + camera aim), Block, Dive, then core-move animations + HUD bars._

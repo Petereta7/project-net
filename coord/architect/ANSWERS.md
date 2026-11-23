@@ -43,3 +43,7 @@ approved. See R-001 for the Baseplate.
 3. Bump stance to server with the receive task: approved.
 4. No ActionState rate limit for now.
 Note for future playtest specs: MCP `keyPress` holds ~0.116 s; use keyDown/keyUp for exact taps.
+
+### A-008 (re T-010 notes)
+Antenna `side` = side the ball came from: approved. Antenna rule at any height: approved (crossing space).
+Grazing the tape is now specified separately (T-014).

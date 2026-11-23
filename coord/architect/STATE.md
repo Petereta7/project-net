@@ -1,14 +1,15 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 6cea036
+- **Last reviewed commit:** ab5ff1e
 - **Current milestone:** M1 (M0 done: T-001/2/3/7 accepted)
-- **Next task ID:** T-014
+- **Next task ID:** T-016
 - **Next review ID:** R-003
-- **Next answer ID:** A-008
+- **Next answer ID:** A-009
 - **Next run-request ID:** X-002
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- T-010 accepted, R-001 closed. OPEN: T-012, T-013, T-014, T-015 (first real touch). Next to write: Set, Spike, Block, Dive (same TouchService pattern).
 - T-009 accepted (sprint 24, jumps 3.06/7.11 apex, recharge 30/s). MCP input works while Studio is NOT focused (human was in another window during T-009 tests).
 - **HUMAN PRIORITY:** ball physics + jump/block/receive/dive/set/spike only (ROADMAP tiers). T-011 deferred. T-013 practice ball machine added. Next tasks to write: bump stance + receive, dive, set, spike (incl. charge/aim), block, TouchService lag-comp validation, then core-move animations/camera.
 - T-008 accepted. R-002 (no Zone points while active), T-012 exhaustion rules. OPEN: T-009, T-010, T-011, T-012. Next to write: bump stance+dive, TouchService (lag-comp), receive/set/spike/block.
