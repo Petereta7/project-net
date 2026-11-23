@@ -27,6 +27,10 @@ local Config = {
 		ShowLandingMarker = true, -- T-006, client shows the predicted landing point (testing aid)
 		ReconcileTime = 0.1, -- T-017 TUNE, s: drawn ball blends from the local prediction to the server's path (smoothstep)
 		PredictionTimeout = 1, -- T-017, s: no server answer to a predicted touch by then -> blend back to the server's path
+		BounceRestitution = 0.55, -- T-020 TUNE, dead ball (cosmetic): rebound vy = -vy x this at each floor contact
+		BounceFriction = 0.82, -- T-020 TUNE, dead ball: horizontal velocity x this at each floor contact
+		BounceStopSpeed = 2, -- T-020 TUNE, studs/s: a rebound slower than this switches the dead ball to rolling
+		RollDeceleration = 12, -- T-020 TUNE, studs/s^2: rolling dead ball slows by this until it stops
 	},
 
 	-- GDD 3.1b / T-016, per-touch-kind ball feel (all TUNE): gravity = Ball.Gravity x GravityScale, linear air

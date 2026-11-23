@@ -19,6 +19,11 @@
 --   * TouchRejected for that clientTime, or no answer within Config.Ball.PredictionTimeout -> blend back to the
 --     server's path the same way.
 -- Other players' touches are drawn as before (switch at once, no blend). nil payload -> hide immediately.
+--
+-- T-020 dead ball: once the drawn track has landed (and no blend is running), the ball bounces and rolls locally
+-- (DeadBall, cosmetic, no network traffic) starting from the trajectory's velocity at landTime. Any change of the
+-- drawn track (next touch, practice launch, prediction) cancels it at once. The dead ball is never "in flight", so
+-- it is not touchable and the landing marker stays hidden.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -27,6 +32,7 @@ local Workspace = game:GetService("Workspace")
 local BallSim = require(ReplicatedStorage.Shared.BallSim)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Court = require(ReplicatedStorage.Shared.Court)
+local DeadBall = require(ReplicatedStorage.Shared.DeadBall)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Reconcile = require(ReplicatedStorage.Shared.Reconcile)
 local Trajectory = require(ReplicatedStorage.Shared.Trajectory)
@@ -79,6 +85,9 @@ local previousPos: Vector3? = nil
 -- R-006: server times (GetServerTimeNow) the current and previous drawn positions were computed for.
 local drawTime: number? = nil
 local previousTime: number? = nil
+-- T-020: the cosmetic dead-ball animation and the track it belongs to (cancelled when `drawn` changes).
+local dead: DeadBall.State? = nil
+local deadFor: Track? = nil
 
 local function makePart(name: string): Part
 	local part = Instance.new("Part")
@@ -132,6 +141,7 @@ end
 
 local function hide()
 	authoritative, drawn, pending, blend = nil, nil, nil, nil
+	dead, deadFor = nil, nil
 	inFlight = false
 	previousPos = nil
 	ball.Parent = nil
@@ -210,6 +220,9 @@ local function render()
 		previousPos = nil
 		return
 	end
+	if deadFor ~= track then
+		dead, deadFor = nil, nil
+	end
 	local now = Workspace:GetServerTimeNow()
 	local auth = authoritative
 	if auth and auth ~= track then
@@ -226,11 +239,24 @@ local function render()
 			pos = Reconcile.blend(fromPos, pos, elapsed, Config.Ball.ReconcileTime)
 		end
 	end
+	local rotation = CFrame.identity
+	if not flying and not blend then
+		local d: DeadBall.State
+		if dead then
+			d = dead
+		else
+			local landTime = track.plan.landTime
+			d = DeadBall.new(track.plan.landPos, Trajectory.velocityAt(track.traj, landTime), landTime)
+			dead, deadFor = d, track
+		end
+		DeadBall.advanceTo(d, now)
+		pos, rotation = d.pos, d.rotation
+	end
 	previousPos = if inFlight and ball.Parent ~= nil then ball.Position else nil
 	previousTime = if previousPos then drawTime else nil
 	drawTime = now
 	inFlight = flying
-	ball.Position = pos
+	ball.CFrame = CFrame.new(pos) * rotation
 
 	if Config.Ball.ShowLandingMarker and inFlight then
 		local landPos = track.plan.landPos
