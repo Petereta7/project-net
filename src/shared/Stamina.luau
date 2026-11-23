@@ -78,4 +78,34 @@ function Stamina.jumpCost(charge: number, cfg: StaminaConfig?): number
 	return c.JumpCost + c.JumpChargeCost * math.clamp(charge, 0, 1)
 end
 
+-- Ball-touch cost (T-012, GDD 3.2): touches are never refused for lack of stamina. Spends min(value, amount) and
+-- returns the power multiplier for the touch: 1 if it was paid in full, else ExhaustedPowerMultiplier.
+-- Counts as spending (resets the regen delay) even when nothing was left to pay.
+function Stamina.spendForTouch(s: State, amount: number, now: number): number
+	local paidInFull = s.value >= amount
+	s.value = math.max(0, s.value - amount)
+	s.lastSpendTime = now
+	return if paidInFull then 1 else s.config.ExhaustedPowerMultiplier
+end
+
+-- Largest charge in 0..1 whose jumpCost fits in `budget` stamina (T-012); 0 when even the base cost doesn't fit.
+-- Callers with a cost multiplier (Zone) pass value / multiplier as the budget.
+function Stamina.affordableJumpCharge(budget: number, cfg: StaminaConfig?): number
+	local c = cfg or default()
+	if c.JumpChargeCost <= 0 then
+		return if budget >= c.JumpCost then 1 else 0
+	end
+	return math.clamp((budget - c.JumpCost) / c.JumpChargeCost, 0, 1)
+end
+
+-- Jump cost (T-012, GDD 3.2): the jump always happens. The requested charge is reduced to the largest affordable
+-- one; if even the base cost isn't affordable the jump is charge 0 and stamina goes to 0. `costMultiplier`
+-- (default 1) scales the cost (Zone). Returns the charge actually used.
+function Stamina.spendForJump(s: State, charge: number, now: number, costMultiplier: number?): number
+	local mult = costMultiplier or 1
+	local used = math.min(math.clamp(charge, 0, 1), Stamina.affordableJumpCharge(s.value / mult, s.config))
+	Stamina.spendForTouch(s, Stamina.jumpCost(used, s.config) * mult, now)
+	return used
+end
+
 return Stamina

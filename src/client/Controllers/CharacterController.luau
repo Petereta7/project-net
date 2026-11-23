@@ -10,7 +10,8 @@
 --   * Sprint lock: when the server reports stamina 0 and sprinting false, sprint stays off until Sprint is re-pressed.
 --   * Charged jump: the Humanoid's Jumping state is disabled, so pressing Jump never jumps instantly. Holding Jump on
 --     the ground charges 0 -> 1 over Config.Jump.ChargeTime; on release JumpHeight = lerp(Min, Max, charge), the
---     state is enabled for this one jump, and the Humanoid is put into Jumping. At 0 stamina the charge is 0.
+--     state is enabled for this one jump, and the Humanoid is put into Jumping. The charge is capped at what the
+--     reported stamina affords (T-012; 0 at 0 stamina).
 --   * Recharge (held, on the ground): WalkSpeed 0, no jump, any jump charge is cancelled.
 
 local Players = game:GetService("Players")
@@ -19,6 +20,7 @@ local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Net = require(ReplicatedStorage.Shared.Net)
+local Stamina = require(ReplicatedStorage.Shared.Stamina)
 local Types = require(ReplicatedStorage.Shared.Types)
 local InputController = require(script.Parent.InputController)
 
@@ -29,6 +31,7 @@ local actionRemote: RemoteEvent
 local humanoid: Humanoid? = nil
 
 local serverStamina = Config.Stamina.Max
+local serverZoneActive = false
 local sprintLocked = false
 local sentSprinting = false
 local sentRecharging = false
@@ -52,10 +55,11 @@ local function send(sprinting: boolean, recharging: boolean, jumpCharge: number?
 end
 
 local function currentCharge(): number
-	if serverStamina <= 0 then
-		return 0 -- GDD 3.2: no jump-charge at 0 stamina
-	end
-	return math.clamp((os.clock() - chargeStart) / Config.Jump.ChargeTime, 0, 1)
+	-- T-012: the charge is capped at what the last reported stamina affords (0 at 0 stamina, GDD 3.2); the server
+	-- applies the same cap when it charges the jump.
+	local mult = if serverZoneActive then Config.Zone.StaminaCostMultiplier else 1
+	local affordable = Stamina.affordableJumpCharge(serverStamina / mult)
+	return math.min(math.clamp((os.clock() - chargeStart) / Config.Jump.ChargeTime, 0, 1), affordable)
 end
 
 local function releaseJump()
@@ -131,6 +135,7 @@ end
 
 local function onPlayerState(payload: Types.PlayerStatePayload)
 	serverStamina = payload.stamina
+	serverZoneActive = payload.zoneActive
 	if serverStamina <= 0 and not payload.sprinting then
 		sprintLocked = true
 	end

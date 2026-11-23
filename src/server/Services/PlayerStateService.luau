@@ -5,7 +5,8 @@
 -- Net.PlayerState payload (Types.PlayerStatePayload) at most SEND_HZ times per second, and only when it differs
 -- from the last one sent (stamina rounded to 0.1). Joining sends the first payload on the next send tick.
 --
--- Other services (touches, movement) call the API below. `Spend` applies the Zone stamina-cost reduction.
+-- Other services (touches, movement) call the API below. `Spend` / `SpendForTouch` apply the Zone stamina-cost
+-- reduction. `Spend` refuses when short (dive); `SpendForTouch` never refuses (ball touches, GDD 3.2).
 --
 -- Movement (T-009): the owning client sends Net.ActionState { sprinting, recharging, jumpCharge? } on change.
 --   * sprinting  -> drain Config.Stamina.SprintCostPerSecond (x Zone cost) every tick. When stamina hits 0 the
@@ -14,8 +15,9 @@
 --   * recharging -> Stamina.tick at RechargePerSecond (overrides any drain).
 --   * jumpCharge -> remembered for JUMP_CHARGE_TTL s. When the character's Humanoid enters Jumping (or Freefall
 --                   straight from a grounded state while a charge is pending), the server charges
---                   Stamina.jumpCost(charge) x Zone cost once per airtime, clamped at 0 (the jump itself happens
---                   client-side, so a jump at low stamina is never refused). No pending charge -> charge 0; if the
+--                   Stamina.spendForJump(charge, Zone cost) once per airtime (the jump itself happens client-side,
+--                   so a jump at low stamina is never refused; T-012: the charge paid is reduced to the largest
+--                   affordable one, and below the base cost stamina just goes to 0). No pending charge -> charge 0; if the
 --                   jumpCharge message then arrives within JUMP_CHARGE_TTL of that jump (the remote and the
 --                   Humanoid state replicate on different channels), the surcharge is added then.
 --
@@ -57,6 +59,7 @@ type PlayerState = {
 	jumpPaid: boolean, -- stamina already charged for the current airtime
 	jumpPaidTime: number, -- when it was charged
 	paidWithoutCharge: boolean, -- charged at charge 0 because no jumpCharge had arrived yet (late message pays extra)
+	paidCharge: number, -- charge actually paid for the current airtime (T-012: reduced to what was affordable)
 	characterConn: RBXScriptConnection?,
 	stateConn: RBXScriptConnection?,
 	lastSent: Types.PlayerStatePayload?,
@@ -74,13 +77,6 @@ end
 
 local function costMultiplier(state: PlayerState, t: number): number
 	return Zone.multipliers(state.zone, t).staminaCost
-end
-
--- Like Stamina.spend, but never fails: takes whatever is left.
-local function spendClamped(state: PlayerState, amount: number, t: number)
-	if not Stamina.spend(state.stamina, amount, t) then
-		Stamina.spend(state.stamina, state.stamina.value, t)
-	end
 end
 
 local function onHumanoidState(state: PlayerState, old: Enum.HumanoidStateType, new: Enum.HumanoidStateType)
@@ -103,7 +99,7 @@ local function onHumanoidState(state: PlayerState, old: Enum.HumanoidStateType, 
 	state.jumpPaidTime = t
 	state.paidWithoutCharge = pending == nil
 	state.pendingJumpCharge = nil
-	spendClamped(state, Stamina.jumpCost(pending or 0) * costMultiplier(state, t), t)
+	state.paidCharge = Stamina.spendForJump(state.stamina, pending or 0, t, costMultiplier(state, t))
 end
 
 local function watchCharacter(state: PlayerState, character: Model)
@@ -135,6 +131,7 @@ local function add(player: Player)
 		jumpPaid = false,
 		jumpPaidTime = 0,
 		paidWithoutCharge = false,
+		paidCharge = 0,
 		characterConn = nil,
 		stateConn = nil,
 		lastSent = nil,
@@ -182,10 +179,15 @@ local function onActionState(player: Player, payload: unknown)
 		local t = now()
 		local charge = math.clamp(jumpCharge, 0, 1)
 		if state.paidWithoutCharge and t - state.jumpPaidTime <= JUMP_CHARGE_TTL then
-			-- The jump replicated before this message: it was charged at charge 0, so add the surcharge now.
+			-- The jump replicated before this message: it was charged at state.paidCharge (0, or less if stamina
+			-- was short), so add the surcharge now, reduced to what is still affordable (T-012).
 			state.paidWithoutCharge = false
-			local extra = Stamina.jumpCost(charge) - Stamina.jumpCost(0)
-			spendClamped(state, extra * costMultiplier(state, t), t)
+			local mult = costMultiplier(state, t)
+			local paid = state.paidCharge
+			local budget = state.stamina.value / mult + Stamina.jumpCost(paid)
+			local used = math.max(paid, math.min(charge, Stamina.affordableJumpCharge(budget)))
+			Stamina.spendForTouch(state.stamina, (Stamina.jumpCost(used) - Stamina.jumpCost(paid)) * mult, t)
+			state.paidCharge = used
 		else
 			state.pendingJumpCharge = charge
 			state.pendingJumpTime = t
@@ -258,6 +260,18 @@ function PlayerStateService:Spend(player: Player, baseAmount: number): boolean
 	end
 	local t = now()
 	return Stamina.spend(state.stamina, baseAmount * costMultiplier(state, t), t)
+end
+
+-- Ball-touch cost (T-012, GDD 3.2): never refused. Spends the base amount (Zone reduction applied first), or what
+-- is left if that's less, and returns the touch power multiplier from stamina: 1 if paid in full, else
+-- Config.Stamina.ExhaustedPowerMultiplier. Use for receive / set / spike / block / serve; dives use Spend.
+function PlayerStateService:SpendForTouch(player: Player, baseAmount: number): number
+	local state = states[player]
+	if not state then
+		return 1
+	end
+	local t = now()
+	return Stamina.spendForTouch(state.stamina, baseAmount * costMultiplier(state, t), t)
 end
 
 -- Extra continuous base cost per second, 0 to stop (sprint itself comes from ActionState). The Zone reduction is
