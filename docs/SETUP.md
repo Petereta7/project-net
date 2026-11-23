@@ -27,7 +27,13 @@ rokit install
    without asking permission.
 6. Game Settings → Security → turn on **Allow HTTP Requests** only if a task asks for it (not needed so far).
 
-## 4. Start the Coder loop
+## 4. Start everything (Windows: one double-click)
+Double-click **`Start ProjectNET.bat`** in the repo folder (tip: right-click → Send to → Desktop (create shortcut)).
+It pulls the latest code, starts Rojo in a minimized window, opens `Documents\ProjectNET.rbxl` in Studio,
+keeps the PC awake, and runs the Coder loop. The only click: **Plugins → Rojo → Connect** once Studio loads.
+To start it automatically when you log in: press Win+R, type `shell:startup`, and put the shortcut in that folder.
+
+## 4b. Start the Coder loop manually
 Keep Studio open and `rojo serve` running, then in a second terminal:
 - Mac / Git Bash: `./tools/coder-loop.sh`
 - Windows PowerShell: `powershell -ExecutionPolicy Bypass -File tools\coder-loop.ps1`

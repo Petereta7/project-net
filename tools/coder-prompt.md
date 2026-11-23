@@ -13,4 +13,7 @@ Steps, in short:
 6. End your reply with exactly one line: `LOOP_RESULT: WORKED` (did work), `LOOP_RESULT: IDLE` (nothing available),
    or `LOOP_RESULT: STOP`.
 
+If any tool call was denied by permissions during this iteration, list each one under a `Denied tools:` line in
+your STATUS.md report so the Architect can allow it.
+
 Never edit docs/** or coord/architect/**. Never force-push.

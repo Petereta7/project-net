@@ -15,7 +15,7 @@ for ((i = 1; i <= MAX_ITER; i++)); do
   if [ -f coord/STOP ]; then echo "coord/STOP found - exiting."; exit 0; fi
   echo "=== iteration $i  $(date) ===" | tee -a "$LOG"
 
-  out=$(claude -p "$(cat tools/coder-prompt.md)" --permission-mode acceptEdits --max-turns 80 2>&1)
+  out=$(claude -p "$(cat tools/coder-prompt.md)" --permission-mode auto --max-turns 80 2>&1)
   printf '%s\n' "$out" >> "$LOG"
   result=$(printf '%s\n' "$out" | grep -o 'LOOP_RESULT: [A-Z]*' | tail -1)
   echo "-> ${result:-no LOOP_RESULT (error or usage limit?)}"

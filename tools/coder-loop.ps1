@@ -15,7 +15,7 @@ for ($i = 1; $i -le $MaxIter; $i++) {
     $header = "=== iteration $i  $(Get-Date) ==="
     Write-Host $header; Add-Content $Log $header
 
-    $out = (& claude -p $Prompt --permission-mode acceptEdits --max-turns 80 2>&1 | Out-String)
+    $out = (& claude -p $Prompt --permission-mode auto --max-turns 80 2>&1 | Out-String)
     Add-Content $Log $out
     $m = [regex]::Matches($out, "LOOP_RESULT: [A-Z]+")
     $result = if ($m.Count -gt 0) { $m[$m.Count - 1].Value } else { "" }
