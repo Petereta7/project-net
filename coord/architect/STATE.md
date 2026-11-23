@@ -1,14 +1,15 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 596463e
-- **Current milestone:** M0
-- **Next task ID:** T-008
+- **Last reviewed commit:** e878c66
+- **Current milestone:** M1 (M0 done: T-001/2/3/7 accepted)
+- **Next task ID:** T-010
 - **Next review ID:** R-001
-- **Next answer ID:** A-002
+- **Next answer ID:** A-003
 - **Next run-request ID:** X-002
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- T-003, T-007 accepted; Q-001 approved (A-002). Watch T-004 for proof that getfenv Vector3 injection reaches src modules. Queued M2 T-008 (stamina/zone), T-009 (movement).
 - T-002 accepted. GDD 3.3 jump heights revised to 3–7 studs (scale check), feint numbers added → T-007. X-001 asks for CI status.
 - Human asked for 5-minute check-ins: done from the original chat via chained send_later; hourly scheduled task is the backup.
 - T-001 accepted. CI uses CompeyDev/setup-rokit; type check via tools/analyze.sh (luau-lsp, globalTypes.None defs). Human's Git uses autocrlf — .gitattributes forces LF.

@@ -51,7 +51,7 @@
 ---
 
 ### T-003 — Lune unit test runner
-- **Status:** OPEN
+- **Status:** ACCEPTED (reviewed @ 68b9b62 — runner, red-CI proof, Q-001 verified in both runtimes)
 - **Milestone:** M0
 - **Depends on:** T-001
 - **Spec:**
@@ -71,7 +71,7 @@
 ---
 
 ### T-007 — Config corrections (quick)
-- **Status:** OPEN
+- **Status:** ACCEPTED (reviewed @ 7a90765)
 - **Milestone:** M0
 - **Depends on:** T-002
 - **Spec:** GDD.md was revised (3.3 jump, 3.6 feint) after review of T-002:
@@ -111,6 +111,7 @@
 - **Acceptance:**
   - [ ] all cases pass in CI
   - [ ] no Instance/`game` access in the module
+  - [ ] proves the runner's `getfenv()` Vector3 injection reaches a required src module (Trajectory itself uses Vector3 — if it fails, switch the runner to another mechanism and report)
   - [ ] Config dependency injectable for tests (e.g. `Trajectory.withGravity(g)` or optional param)
 
 ---
@@ -154,4 +155,52 @@
 
 ---
 
-_Next batch (Architect will write after reviewing M0/M1): M2 player toolkit — PlayerStateService (stamina/zone), CharacterController (sprint, charged jump, bump stance, dive), TouchService with lag-compensated validation, receive/set/spike/block touches, HUD._
+### T-008 — Stamina & Zone (pure modules + PlayerStateService)
+- **Status:** OPEN
+- **Milestone:** M2
+- **Depends on:** T-003
+- **Spec:**
+  - `src/shared/Stamina.luau` (pure). State `{ value: number, lastSpendTime: number }`.
+    `Stamina.new(now) ` → full (`Config.Stamina.Max`). `Stamina.spend(s, amount, now): boolean` — false and no change if
+    `value < amount`; otherwise subtract, set `lastSpendTime = now`. `Stamina.drain(s, perSecond, dt, now)` — continuous cost
+    (sprint), clamps at 0, sets lastSpendTime. `Stamina.tick(s, dt, now, recharging: boolean)` — if recharging: +`RechargePerSecond`·dt
+    immediately (ignores delay); else +`RegenPerSecond`·dt only for the part of dt after `lastSpendTime + RegenDelay`. Clamp to Max.
+    `Stamina.powerMultiplier(s)` → `ExhaustedPowerMultiplier` when value is 0 else 1. `Stamina.jumpCost(charge)` → `JumpCost + JumpChargeCost·charge`.
+  - `src/shared/Zone.luau` (pure). State `{ points, activeUntil? }`. `addTouch`, `canActivate` (points ≥ Max and not active),
+    `activate(now)` (points → 0, activeUntil = now + Duration), `isActive(now)`. Multipliers exposed via `Zone.multipliers(z, now)`.
+  - Both modules take an optional config table for tests (same pattern as Trajectory).
+  - `PlayerStateService` (server): one Stamina + Zone per player, ticked on Heartbeat; sends `PlayerState` payload to the owning
+    client at 10 Hz **only when changed** (round stamina to 0.1).
+- **Required tests** (g irrelevant; use real Config values): spend 10 at t=0 → 90; tick to t=0.5 (not recharging) → 90;
+  tick from 0.5 to 2.0 → 90 + 10×(2.0−1.0) = 100 (capped); recharging from 50 for 1 s → 80 regardless of delay;
+  spend 20 when value 15 → false, value stays 15; drain 12/s for 10 s from 100 → 0, never negative;
+  jumpCost(0)=8, jumpCost(1)=12; Zone: 100 touches → canActivate; activate at t=5 → active at 24.9, inactive at 25.0, points 0.
+- **Acceptance:** [ ] all tests pass in CI  [ ] PlayerState payloads observed in a playtest (`execute_luau` on Client printing received payloads)
+
+---
+
+### T-009 — Movement: sprint, charged jump, recharge (client + server authority)
+- **Status:** OPEN
+- **Milestone:** M2
+- **Depends on:** T-002, T-008
+- **Spec:**
+  - `InputController`: maps raw input → `Actions` via `Actions.DefaultBindings`; exposes `InputController.Changed:Connect(action, isDown)`
+    (a small Signal implementation in `src/shared/Signal.luau`, pure, tested). No other controller reads `UserInputService` directly.
+  - Add remote `ActionState` (client → server): `{ sprinting: boolean, recharging: boolean }`, sent only on change. Server
+    validates types; PlayerStateService drains/regens accordingly. Server is authoritative: if stamina hits 0, server forces
+    sprinting false and tells the client via PlayerState.
+  - `CharacterController`: WalkSpeed = Walk/Sprint/BumpStance speeds from Config; sprint only while stamina > 0.
+    Charged jump: hold Space charges 0→1 over `Config.Jump.ChargeTime`; on release set `Humanoid.UseJumpPower = false`,
+    `Humanoid.JumpHeight = lerp(MinHeight, MaxHeight, charge)`, then jump. Disable the default instant jump (character must
+    not jump on press). Recharge (V held): rooted (WalkSpeed 0, no jump).
+  - Jump stamina: client sends nothing extra — server deducts `Stamina.jumpCost(charge)` when it sees the Humanoid enter
+    `Jumping`/`Freefall` state from `Running`; charge reported in a new `ActionState` field `jumpCharge: number?` sent on release (clamped 0..1).
+- **Acceptance:**
+  - [ ] Playtest via MCP: `user_keyboard_input` hold Shift+W 3 s → speed ≈24 (read HumanoidRootPart velocity via `execute_luau` Client) and stamina drops ≈36
+  - [ ] Tap Space vs hold Space 0.6 s → measured apex height ≈3 vs ≈7 studs above standing (±0.5)
+  - [ ] Hold V 2 s from low stamina → +≈60, character doesn't move
+  - [ ] Signal spec passes
+
+---
+
+_Next batch: M2 continued — bump stance + dive, TouchService with lag-compensated validation, receive/set/spike/block touches, HUD._

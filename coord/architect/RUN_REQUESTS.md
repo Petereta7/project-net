@@ -8,7 +8,7 @@
 > installing unknown software, touching anything outside the repo/Studio) and says why in RUN_RESULTS.md.
 > Format: `### X-### — OPEN|DONE` then a fenced block of commands or an MCP action description.
 
-### X-001 — OPEN
+### X-001 — DONE (CI green for T-002, T-003)
 Confirm CI for T-002 (I can't read GitHub Actions from my side):
 ```
 gh run list --limit 3

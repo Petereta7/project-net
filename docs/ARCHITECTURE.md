@@ -97,6 +97,8 @@ late joiners resync.
 - No `wait()`/`spawn()`/`delay()`; use `task.*`. No deprecated APIs.
 - StyLua formatting, selene clean (roblox std).
 - Each new pure module ships with a `tests/<Module>.spec.luau`.
+- Requires (A-002): pure `src/shared` modules use relative string requires (`require("./Config")`) so they load in both
+  Roblox and Lune; Instance-bound code uses Instance requires. No `.luaurc` aliases.
 
 ## 6. Testing levels
 1. **Unit (Lune, CI):** Trajectory, Rules, Hitboxes, Config sanity.
