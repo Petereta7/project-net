@@ -285,7 +285,7 @@
 - Tests: the probe case **t = landTime − 0.05 arriving at landTime + 0.08 → landing not final, t not clamped, window accepts** ✓. Also covered: no_ball when t ≥ landTime and stale when t0 ≥ t; rewind clamps; the new trajectory starts exactly at the contact at t and has already risen above it by the arrival time; and the Config check `LandingGrace ≤ MaxRewind` (LandingGrace is also counted as a duration > 0).
 - Note: during the grace window the far-out-of-bounds check is skipped, because the ball is resting at landPos. The far-out check still ends the rally immediately when the ball leaves the margin *before* landTime, with no grace there. Tell me if you want grace on that path too.
 
-### T-017 — DONE @ 455d79a
+### T-017 — DONE @ 6fa1ca8
 - Checks: `stylua --check` ✓ | `selene src` 0/0/0 ✓ | `lune run tests/run` 11 spec files, **111 passed, 0 failed** ✓ | `rojo build` ✓ | `tools/analyze.sh` clean ✓ | Studio playtest ✓ (MCP, Server + Client, Rojo synced; latency set via `settings().Network.IncomingReplicationLag = 0.15`, then reset to 0)
 - What changed:
   - **`TouchMath.buildReceive(old, t, look, aim, errorDeg, power)`**: the shared builder. Contact = `positionAt(old, t)`, t0 = t, Receive feel. `TouchService` now calls it (same behaviour as R-003). The client calls it with error 0.
