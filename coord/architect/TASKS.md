@@ -447,7 +447,7 @@
 
 ---
 
-### T-021 — Receive input buffer (forgiving timing)
+### T-021 — Receive box hitbox + input buffer (forgiving timing)
 - **Status:** OPEN
 - **Milestone:** M2 (Tier 1 — feel)
 - **Depends on:** T-015
@@ -456,9 +456,15 @@
   (`TUNE 0.15 s`). While armed, the client checks every frame and fires the request the moment the ball enters the hitbox, with the
   charge it had at release. Releasing after the ball has passed still whiffs. Same idea, `TUNE 0.1 s`, will apply to sets/spikes
   (add `Set.BufferTime`, `Spike.BufferTime` to Config now, used by T-018/T-019).
-  Also: hitbox check uses the **swept** ball path between the previous and current frame (segment–sphere distance) so a fast ball
-  can't skip through the sphere between frames (client and server — server checks the segment over [t − 1/60, t]).
-- **Required tests (pure):** segment–sphere test: segment (−10,3,0)→(10,3,0) vs sphere centre (0,3,2) r 2.5 → hit; r 1.9 → miss.
+  **Hitbox shape (human: SPIKED uses a box around the character's middle):** replace the receive sphere with an **oriented box** in the
+  character's frame (rotates with the HRP yaw only, not pitch): centre = HRP + facing·`Receive.BoxForward` (`TUNE 1`) + up·`Receive.BoxUp`
+  (`TUNE 0`); size `Receive.BoxSize = (Width 7, Height 6, Depth 5)` (`TUNE`, X = sideways, Y = up, Z = forward). Zone hitbox multiplier
+  scales the size; server adds `Net.HitTolerance` to each half-extent. Remove `Receive.HitboxRadius`/`HitboxForward` once unused.
+  Hit test uses the **swept** ball path between the previous and current frame (segment vs box, slab method, ball radius added to
+  the half-extents) so a fast ball can't skip through between frames (client and server — server checks the segment over [t − 1/60, t]).
+- **Required tests (pure):** box centre (0,3,0), facing +X, size (7,6,5): point (2,3,3) → in (Z is sideways here: 3 ≤ 3.5); (2,3,4) → out;
+  segment (−10,3,0)→(10,3,0) → hit; segment (−10,8,0)→(10,8,0) → out unless ball radius brings it within (6/2 + 0.75 = 3.75 ≥ 5? no → out);
+  rotate facing to +Z and (3,3,2) → in.
 - **Acceptance:** [ ] tests [ ] playtest: release 0.12 s early → receive still happens (log shows `buffered`); release 0.2 s early → whiff
 
 ---

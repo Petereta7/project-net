@@ -9,6 +9,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- Human: SPIKED's receive hitbox is a box around the character's middle → T-021 now uses an oriented box. Open question to human: does the receive fire automatically when the ball enters the box (while charged), or only on LMB release?
 - R-003 closed. OPEN: T-017..T-021. Write Block T-022, Dive T-023.
 - T-016 accepted (ball feel live, revised numbers). OPEN: R-003 (major), T-017, T-018, T-019, T-020, T-021. Write Block (T-022) + Dive (T-023) next.
 - Second-opinion AI review folded into T-016: new BallFeel numbers, MaxAngularErrorDegrees 22, downward-hit apex trap, drag-aware planeCross window. Its claim that receive T≈1.65–1.75 s was WRONG (≈1.14–1.18 s, verified).

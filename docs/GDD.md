@@ -87,7 +87,8 @@ Gamepad + mobile: Phase 6. Input must go through an action-mapping layer from da
 
 ### 3.4 Receive (bump)
 - RMB on ground → bump stance. Hold LMB to charge receive (0→1 over `TUNE 0.35s`).
-- Release when the ball is inside receive hitbox (`TUNE` sphere r=4 in front of chest).
+- Release when the ball is inside the receive hitbox: an **oriented box around the character's middle** (human, from SPIKED;
+  `TUNE` ≈ 7 wide × 6 tall × 5 deep, slightly in front).
 - **Only a fully charged receive is a clean receive.** Partial charge → ball pops off at reduced
   accuracy (random angular error scaled by `1-charge`, `TUNE max 35°`).
 - Direction = character facing (yaw). **Distance from camera pitch:** camera level → long pass;
