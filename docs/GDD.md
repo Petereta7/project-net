@@ -116,6 +116,8 @@ Gamepad + mobile: Phase 6. Input must go through an action-mapping layer from da
 - Block only possible within `TUNE 4 studs` of net.
 
 ### 3.8 Dive (Q)
+- Design note (2026-11-22): dive receives should pop the ball **high toward mid-court** (≈22 studs apex, longer flight ≈1.5 s)
+  to buy recovery time — exact numbers set in the dive task (TUNE).
 - Lunge `TUNE 14 studs` over `TUNE 0.35s` along move direction (or facing if idle). Dive hitbox
   `TUNE` capsule along body. Any ball entering it is auto-received with a low, short pop-up.
 - Recovery `TUNE 0.8s` on floor (can't act).

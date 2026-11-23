@@ -426,4 +426,21 @@
 
 ---
 
+### T-020 — Cosmetic dead-ball bounce & roll (client only)
+- **Status:** OPEN
+- **Milestone:** M1 (Tier 1 — ball feel)
+- **Depends on:** T-016
+- **Spec:** The rally is decided at first floor contact (server unchanged). After that, each client animates a lively dead ball
+  locally — **no network traffic**, not deterministic, purely visual:
+  - Start from the trajectory's velocity at `landTime` (with drag). Each floor contact: `vy = −vy × Ball.BounceRestitution` (`TUNE 0.55`),
+    horizontal × `Ball.BounceFriction` (`TUNE 0.82`). When the rebound `vy < Ball.BounceStopSpeed` (`TUNE 2`), switch to rolling:
+    horizontal speed decreases by `Ball.RollDeceleration` (`TUNE 12` studs/s²) until 0. Integrate per frame (it's cosmetic).
+  - Dead ball crossing the net plane below the net top → `vx = −vx × NetDamping`. Stays on the floor area (OutFloor bounds); stop at the edge.
+  - Spin the ball visually around the axis perpendicular to its motion while rolling (angular speed = speed / radius).
+  - A new `BallTrajectory` (next touch / practice launch) instantly cancels the dead-ball animation. The landing marker is hidden as today.
+- **Acceptance:** [ ] screen_capture sequence (≥4 frames) of a landing showing 2+ visible bounces then a roll [ ] no new remote traffic
+  (count `BallTrajectory` events as in T-006) [ ] server landing logs unchanged
+
+---
+
 _Next batch (Tier 1): Set (F/R), Spike (charge + camera aim), Block, Dive, then core-move animations + HUD bars._
