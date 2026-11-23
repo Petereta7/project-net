@@ -466,3 +466,33 @@
   1. **Spin isn't visible yet:** the ball is a plain-coloured sphere. The rotation is computed and applied (a test pins axis −Z and angle = distance/r for a +X roll), so it will show once the ball has a texture or seams.
   2. **Rolls far:** a receive arriving at about 23 studs/s horizontal keeps most of its speed (0.82 per bounce), and in the playtest it rolled all the way to the run-off edge. If that looks wrong, the TUNE values to change are `BounceFriction` and `RollDeceleration`.
   3. The dead ball uses plain `Ball.Gravity` without drag, because it's cosmetic and the spec didn't say.
+
+### T-023 — DONE @ daec0a5
+- Checks: `stylua --check` ✓ | `selene src` 0/0/0 ✓ | `lune run tests/run` 13 spec files, **153 passed, 0 failed** ✓ | `rojo build` ✓ | `tools/analyze.sh` clean ✓ | Studio playtest ✓ (MCP, Rojo synced, input via `NetDebugClient.InputInject`)
+- **What changed:**
+  - **Config.Block:** added `Depth 1.2`, `BoxUp 3.2`, `BoxForward 0.6`, `DownAngle 30`, `WipeCarry 0.8`, `WipeLift 0.25` (all TUNE). **`Width` changed 4 → 4.6** per the T-023 spec (the GDD says 4).
+  - **TouchMath (pure):** `blockBox`, `blockTopY`, `blockInNetRange`, `blockActive`, `blockerSide`, `blockIncoming`, `blockSweepFraction/Hit` (ball radius added like the receive), `blockInWipeBand`, `blockVelocity`, `wipeVelocity`, `buildBlock` (returns traj + wipe flag). `buildFeint` / `feintFlightTime` take an optional `blockerTops`; `feintClearY` = max(net top + NetClearance, highest top + BlockerClearance), checked at the net plane.
+  - **ActionState** gains `blocking: boolean` (required, so a message without it is dropped as malformed). PlayerStateService stores it (`IsBlocking`) and mirrors it to the Player attribute `NetBlocking` when it changes.
+  - **BallService:GetLiveTouch()** returns (kind, toucher). Net bounces keep the kind, so a spike that hits the net can still be wiped.
+  - **TouchService Block:** no_ball / stale / no_character, then `already_blocked`, root_mismatch, `not_airborne`, `too_far_from_net`, `not_blocking`, `wrong_direction`, `out_of_range`. Cost BlockCost. AddTouch counts it for Zone. Logs `[NET] Block by …` / `[NET] Wipe off …` + root offset. The feint gets `blockerTops` from opposing players who report the block held and whose rewound sample is airborne and in net range.
+  - **ActionController:** an RMB press with no spike charge running sets the block-held flag until release, and a feint press never does. The box is active when held + airborne + within 4 studs. While it's active the arms-up pose shows. The client fires once per entry, and only if the ball is coming into our court. It predicts `buildBlock` with the drawn path's kind (BallRenderer tracks it now: `GetTrajectoryKind`). The feint prediction uses other players' `NetBlocking` + drawn characters.
+  - **HitboxVisualizer:** purple block box. For the local player it is lit while `IsBlockActive`. For other players it is lit by `NetBlocking` + air + net range.
+- **Required tests (tests/Block.spec.luau, 11 tests):** v_in (−100,−30,0), power 1 → (54.25, −31.32, 0), speed 62.6 ✓. Top band of an incoming Spike → (−80, 26.1, 0) ✓. Facing −X → mirrored incoming horizontal ✓, including an angled ball and a diagonal facing. Inactive at 4.01 studs (both sides), active at exactly 4 ✓. Extras: power, side B, geometry/Zone, the sweep with radius and server tolerance, blockIncoming, and the feint clearing a blocker (and lower without one).
+- **Playtest (practice Block, key 9; a client probe holds RMB and pins the root in the air at x −1 facing +X. Each launch it sets the root height so the ball enters either the box middle or 0.4 below its top):**
+  - **Normal ×4:** e.g. `[NET] Block by Peter3ta power 1.00 incoming Spike v_in (-37.4, -25.6, 0.0) … contact (0.69, 10.17, 0.00) -> v_out (23.6, -13.6, -0.0), lands (7.81, 0.75, 0.00)`. |v_out| 27.2 = 45.3 × 0.6, 30° down, landed **IN side B**. Reconcile correction 0.000 each time.
+  - **Wipe ×4:** e.g. `[NET] Wipe off Peter3ta … v_in (-37.3, -25.9, 0.0) … contact (0.56, 10.09, 0.00) -> v_out (-29.9, 11.4, 0.0), lands (-14.20, 0.75, 0.00)`, landed in side A (the blocker's backcourt). Correction 0.000.
+  - Root offsets 0.18–1.14.
+  - **Negatives:** RMB released → the ball passes and lands at (−8, 0.75, 0); nothing sent. RMB held but pinned at x −5 → nothing sent; the ball lands at (−8, 0.75, 0).
+  - **Capture `T023_block_box_net`:** the purple box sits above the head at the net, with the yellow set box and red spike sphere around it.
+  - Console: no errors (only the existing `rbxassetid://203785492` lines).
+- Notes for Architect:
+  1. **Extra reject reasons beyond the spec:**
+     - `wrong_direction`: the ball isn't moving into the blocker's court. It also stops a blocked ball from being blocked again on the next frame, and you can't block your own team's ball.
+     - `already_blocked`: the live path is this player's own Block. This is mainly for wipes, which keep travelling into the blocker's court through the same box.
+     - The client fires once per entry into the box (latched until the ball leaves).
+  2. **The wipe ignores power** (spec: horizontal × 0.8, vy = |v| × 0.25). Its kind is broadcast as "Block", which needs a Rules decision later: the point goes to the attacker.
+  3. **Not verified live:**
+     - The feint over a blocker needs 2 players. It is covered only by the pure test.
+     - The RMB-pressed-during-charge → no-block rule was not exercised live (that's code logic only).
+     - The block pose was on, but it's hard to see in the capture with this avatar.
+  4. **The practice spike is blockable as is** (it passes the net at y ≈ 10.2). I didn't raise BlockSpikerHeight.
