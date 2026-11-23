@@ -91,3 +91,30 @@
 - Playtest (MCP): console shows `[NET] Server ready`, `[NET] Client ready`, and no errors from our scripts (only the known `rbxassetid://203785492` engine warning, see A-001). A server-side `execute_luau` dump of the parts matched the expected sizes and positions (e.g. Floor 60×1×30 @ y −0.5, Net 0.3×3×32 @ y 6, NetBand top at 7.5, antennas at z ±15, up-vector (0,1,0)).
   `screen_capture` from (−55,30,40) looking at the origin: a wood-textured 60×30 court with white boundary and centre lines on the grey baseplate, a dark semi-transparent net across the middle with a white top band, and red antennas rising above both ends. No z-fighting is visible. The place's own SpawnLocation sits near the centre of side A. That comes from the place, not from us; it may need moving once teams spawn (M3).
 - Notes for Architect: the court floor top (Y = 0) is coplanar with the default Baseplate top. The opaque Floor renders over it fine in the capture. If the Baseplate is removed later, `OutFloor` is what players stand on outside the lines (it's invisible, so it looks like void for now).
+
+### T-006 — DONE @ 9eacd2c
+- Checks: stylua ✓ | selene ✓ (0/0/0) | tests 37/37 ✓ (5 new in BallSim.spec) | rojo build ✓ | luau-lsp analyze ✓ | CI: see push | Studio playtest ✓
+- Playtest (MCP, Server + Client), console output:
+  ```
+  [NET] DebugLaunch p0=(-20.00, 10.00, 0.00) v0=(30.00, 25.00, 0.00)
+  [NET] Ball landed IN side B at (7.06, 0.00, 0.00), 0.902 s after touch
+  [NET] DebugLaunch p0=(-10.00, 6.00, 0.00) v0=(30.00, 6.00, 0.00)
+  [NET] Ball hit the net at (-0.00, 3.56, 0.00), 0.333 s after touch
+  [NET] Ball landed IN side A at (-1.23, 0.00, 0.00), 0.469 s after touch
+  ```
+  - Launch 1: the net crossing at y≈8.89 is checked in the spec (the server logs nothing for a clean crossing). Landing IN side B at x=7.06, 0.902 s after launch ✓.
+  - Launch 2: hits the net plane at 0.333 s at y=3.56, bounces (vx −30 → +... reflected ×0.3 = −9) and lands on side A ✓.
+  - No per-frame traffic: a Client probe counted `BallTrajectory` events for 5 s (301 RenderStepped frames) while launch 2 ran. Result: **2 events** (launch + net bounce) ✓.
+  - `screen_capture` mid-flight (high lob (−20,10,0) v0=(18,70,0), camera at (0,25,75)): the yellow ball is high above the court, and the red landing-marker disc is on the side-B floor at about x≈14. The server then logged `landed IN side B at (13.89, 0.00, 0.00)`, which matches the marker. Client probe after launch 1: Ball part at (7.06, 0.75, 0) (resting on the floor), marker hidden.
+  - Late joiners: not playtested (the MCP session has one client). Code path: `PlayerAdded` → `FireClient` with the current trajectory. Client RemoteEvents queue events until `OnClientEvent` is connected.
+- What changed:
+  - `src/shared/BallSim.luau` (pure): `plan(traj)` → `{ landTime, landPos, netTime?, netPos? }`. Floor = `Court.FLOOR_Y` (0), with the ball centre as the contact point. A net hit is the first X=0 crossing before landing where y < net top **and** |z| ≤ net half-width (court + NetOverhang). `netBounce(traj, t, damping?)` reflects X velocity × `NetDamping` and keeps Y/Z velocity. It folds the curve velocity into v0 and drops the curves. It snaps p0.X to exactly 0 so the bounce never re-reports the net (`planeCrossTime` is strictly > t0).
+  - `BallService`: `SetTrajectory(traj, kind, toucher?)`, `Clear()`, `GetTrajectory()`, `DebugLaunch(p0, v0, curves?)`, and `BallService.Landed` (BindableEvent `(pos, isIn, side)`). It plans once per trajectory; Heartbeat only compares the clock against the planned times and checks `Court.isOutOfBounds` on the current position (logged as OUT, `isIn=false`). After landing it keeps the trajectory, so the ball rests on the floor until `Clear()`/the next touch. `Net.BallTrajectory` fires with `nil` on `Clear()` (documented in Types.luau).
+  - `BallRenderer`: one local anchored Ball part. It shows `positionAt(traj, GetServerTimeNow())` while in flight, then rests at the landing point. The client predicts the net bounce locally (same deterministic BallSim), so the ball never visibly passes through the net while the server's bounce is in transit. The landing marker is a flat disc shown only in flight when `Config.Ball.ShowLandingMarker` is set. Placeholder colours are named constants.
+  - Config.Ball: `NetDamping = 0.3` (TUNE), `Diameter = 1.5` (visual only), `ShowLandingMarker = true`. Court: `Court.FLOOR_Y = 0`.
+- **Debug bridge (please note):** Studio MCP `execute_luau` runs in its own Luau VM, so `require(BallService)` there returns a fresh, un-Init'ed copy. Calling `DebugLaunch` on it fails (`remote` is nil); I confirmed this in the playtest. So in Studio only (`RunService:IsStudio()`), BallService creates `ServerStorage.NetDebug.BallDebugLaunch`, a BindableFunction that forwards to the live `DebugLaunch`. Use this in future playtest specs: `game.ServerStorage.NetDebug.BallDebugLaunch:Invoke(p0, v0)`. The same goes for any other live-service debug API: it needs an Instance bridge. `BallService.Landed` is also per-VM, so MCP probes should read the console.
+- Notes for Architect (decisions to confirm):
+  - Launch 2's net-plane crossing (y=3.56) is actually **below** the bottom of the net mesh (7.5 − NetDepth 3 = 4.5). I followed the spec literally: any crossing below the net top within the net's width counts as a net hit. That also stops balls from passing under the net.
+  - Crossings outside the net width (|z| > 16) are not net hits. Antenna collisions and "crossed outside the antennas" are **not** handled yet (GDD 3.1). That needs a rule.
+  - Floor contact uses the ball centre at Y=0 (needed for the x≈7.06 acceptance). Visually the ball pops up by its radius (0.75) when it lands. If you want contact at y = radius, the acceptance numbers shift slightly.
+  - On out-of-bounds (past OutMargin), the server reports the landing at that moment. The client keeps flying the ball until it reaches the out floor (y=0) and rests there.
