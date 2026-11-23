@@ -41,3 +41,13 @@
 ### Q-003 — Dive touches vs. Net.RootTrustDistance (T-024)
 - The lunge starts at 80 studs/s. The server's copy of a client-owned character trails it (Q-002: ~0.1–0.23 s), so a dive touch's reported root can be 8–16 studs from every history sample → `root_mismatch` on real latency. The Studio playtest logged an offset of 4.16 at ~0 ms ping.
 - **Proposal:** for kind "Dive", also accept the claimed root if it is within RootTrustDistance of the server's root at `diveAt` + `DiveMath.lungeOffset(t − diveAt)` along the reported facing (the dive path is deterministic once the start is known). Otherwise reject as today. I'll leave it as is until you answer.
+
+### Q-004 — T-026 duplicates T-025 (HUD), and the two specs disagree (T-025/T-026)
+- Both are OPEN HUD tasks for the same bars. I implemented **T-025** (the detailed one) as written.
+- Conflicts with T-026: stamina colour (T-025: red below `SpikeCost`; T-026: green → yellow → red below 30 %), and
+  charge-meter placement (T-025: fixed bar above stamina; T-026: above the character / under the crosshair).
+- T-026 extras that T-025 doesn't have: flash red on an exhaustion-weakened touch, "RECHARGING" while V is held,
+  brighten at full charge, "T — ZONE READY" when activatable, Practice label to top-centre.
+- **Proposal:** cancel T-026, and if you want the extras, reopen them as a small follow-up on top of T-025
+  (all can be done client-side from existing state, no new remotes). Until you answer I'll treat T-026 as covered by T-025
+  and not start it.

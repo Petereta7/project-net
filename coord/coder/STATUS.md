@@ -544,3 +544,26 @@
   1. **The dive timing window is tight with these TUNE numbers.** The box top is at ball-centre y ≈ 2.5 (lowered root −1.5 + 1 + radius 0.75), so a falling ball is inside its height only for the last ~0.04 s before landing. Standing 8 studs away, the box covers the landing point only for dive starts between about 0.17 s and 0.04 s before touchdown. At 14–16 studs, the 0.2 s window after the lunge widens it to ~0.35 s. Feel-test candidate: a taller box, or less HipHeight drop.
   2. **Root trust vs. lunge speed:** see Q-003.
   3. **No grounded check on the server for the dive start** (the client owns that). DiveCost is spent when the ActionState arrives, whether or not the ball is touched.
+
+### T-025 — DONE @ 0beca89
+- Checks: `stylua --check` ✓ | `selene src` 0/0/0 ✓ | `lune run tests/run` 15 spec files, **167 passed, 0 failed** ✓ | `rojo build` ✓ | Studio playtest ✓ (MCP, Rojo synced)
+- **What changed:**
+  - **Config.HUD** (all TUNE): `Smoothing 12`, `GhostTime 0.4`, `ChargeLinger 0.15`, layout px (stamina 320×14 at 24 px from the bottom, charge 200×10 with an 8 px gap, Zone 90×14 left of stamina), colours as `{R, G, B}` 0..255 tables (Config.spec allows only number/boolean leaves).
+  - **New `src/shared/HUDMath.luau` (pure):** `fill`, `ease`, `pickCharge`, `staminaColourState`, `zoneFill` exactly as specified. One addition: **`ghostTop(drops, now, ghostTime)`**. Stamina arrives at 10 Hz while sprinting, so "re-arm the ghost on every drop" made the ghost grow to cover everything spent since the sprint started (seen in the first playtest). Now the ghost covers only drops in the last `GhostTime`. It trails a draining bar by ~0.4 s worth of stamina.
+  - **`CharacterController:GetJumpCharge(): number?`**: the capped `currentCharge()` while charging, else nil. **`ActionController:GetCharge(): (string?, number)`**: Spike/Feint (feint once RMB converted) > Receive, else `(nil, 0)`.
+  - **`HUDController`:** builds `NetHUD` once (`ResetOnSpawn false`, `IgnoreGuiInset false`). A RenderStepped update writes `Size`/`Text`/`BackgroundColor3`/`Visible`/`Position` only when the value changed (per-instance cache; fills skip changes < 1e-4). No Instance creation after build, no remotes (reads `Net.PlayerState`).
+    - Zone bar: shows points (label = number). While `zoneActive` it drains from the local clock at the false→true flip and the label shows "ZONE".
+- **Required tests (tests/HUDMath.spec.luau, 6 tests):** all listed cases ✓ (ease = 0.18127), plus Receive-over-Jump priority and ghostTop window pruning.
+- **Playtest (Studio):**
+  - **Idle:** full green bar, "100"; charge bar hidden; Zone "0" (capture `T025_idle`).
+  - **Sprinting (Shift+S, 2 s):** bar dropping (74), white ghost segment just right of the fill (captures `T025_sprint`, `T025_sprint2`).
+  - **Holding jump (sampled every 0.05 s):** "Jump" bar 0.00 → 0.13 → … → 0.97 over 0.5 s. Hidden ~0.1 s after release (linger). Stamina 100 → 88 (jumpCost(1) = 12) with the ghost shown for 0.4 s. The bar eased 1.00 → 0.88 in ~0.25 s, then regen 88 → 100.
+  - **Mid-air spike charge → RMB:** root anchored 15 studs up so MCP latency doesn't land the character first. LMB down → "Spike" bar (capture `T025_spike`); RMB click → label "Feint" (capture `T025_feint`). `[NET] Spike charge -> Feint` logged.
+  - **Red below 10:** stamina set to 0 via the debug bridge. Colour (225, 60, 60) for 1..9, back to green at exactly 10 ✓.
+  - **Zone:** 100 points → activateZone → purple bar labelled "ZONE", draining 1.00 → 0.95 in 1.0 s (= 1/20 per s) ✓ (capture `T025_lowzone`).
+  - Console: no errors from game scripts (only the avatar ContentId warning, unrelated).
+- **Not done / deviations:**
+  - `ghostTop` was added (see above).
+  - In a very narrow Studio viewport (≈665 px) the Zone bar sits near the left edge. Its layout is fixed pixel offsets from centre, per spec.
+  - The capture names are MCP capture IDs only; no files are committed.
+- Notes for Architect: **T-026 overlaps T-025 and conflicts on two points → Q-004.**
