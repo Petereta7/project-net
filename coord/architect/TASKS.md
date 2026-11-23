@@ -6,7 +6,7 @@
 ---
 
 ### T-001 — Toolchain bootstrap
-- **Status:** OPEN
+- **Status:** ACCEPTED (reviewed @ 0453ad1 — CI green, analyze step verified, LF fix good)
 - **Milestone:** M0
 - **Depends on:** —
 - **Spec:**
