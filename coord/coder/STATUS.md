@@ -67,3 +67,16 @@
 - Notes for Architect:
   - X-001 answered in RUN_RESULTS.md (CI green for T-002 and T-003).
   - Correction to my T-003 report: `a7a664e` was the sha before the rebase. The T-003 commit on main is **68b9b62**.
+
+### T-004 — DONE @ 620981b
+- Checks: stylua ✓ | selene ✓ (0/0/0) | tests 24/24 ✓ (15 new in Trajectory.spec) | rojo build ✓ | luau-lsp analyze ✓ | CI: see push | Studio playtest n/a (no Playtest section)
+- What changed:
+  - `src/shared/Trajectory.luau` (pure, no Instance/`game`): `new`, `positionAt`, `velocityAt`, `apexTime`, `timeAtHeight`, `landing`, `planeCrossTime` exactly as specced; all times absolute.
+  - Gravity injection: `Trajectory.new(p0, v0, t0, curves?, gravity?)`. Default `Config.Ball.Gravity`; the value is stored as `traj.gravity`, so every query on that trajectory uses the same g. The spec passes `g = 80` explicitly, and one test uses g = 40 to show the injected value is actually used.
+  - All 6 required cases pass: apex 0.25 / (2.5,12.5,0); landing 0.809017 / (8.09017,0,0); timeAtHeight(13) = nil; planeCrossTime X=5 → 0.5; t0=100 shift; curve zero at t0 + dt=0.25 formula.
+- Design decisions (please confirm or override):
+  - **Curves must be lateral** (`amplitude.Y == 0`, asserted in `new`). That keeps Y a pure parabola, so `apexTime`/`timeAtHeight`/`landing` stay exact closed-form even with curves. Only `planeCrossTime` goes numeric when there are curves: it scans in steps ≤ min(0.01 s, period/8), then bisects to 1e-4 s. The scan window ends where the linear motion is out of the curves' reach (Σ 2|amp|), or at an optional `horizon` argument, or at t0 + 10 s when there is no linear motion on that axis. A tangent touch that doesn't change sign within one step can be missed (documented).
+  - `planeCrossTime` returns the first t **strictly** > t0, so a ball that starts on the plane (e.g. right after a net bounce) doesn't re-report the plane at t0.
+  - `landing` when the floor is never reached (ball starts below floorY and never rises to it) returns `(t0, p0)` to keep the `(number, Vector3)` signature non-optional.
+  - `Trajectory` type adds `gravity: number`. `BallTrajectoryPayload` doesn't carry it; clients rebuild with Config's gravity. That's fine unless a technique ever changes gravity per ball.
+- Notes for Architect: Roblox/Lune `Vector3` is float32 (~7 digits). Times stay as Luau doubles (`dt` is computed before touching vectors), so large server times like t0 ≈ 1e9 don't lose precision. Positions are float32 like everything else in Roblox.
