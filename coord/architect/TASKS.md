@@ -303,7 +303,7 @@
 ---
 
 ### T-015 — TouchService core + bump stance + Receive (first real touch)
-- **Status:** OPEN
+- **Status:** ACCEPTED (reviewed @ d9d0517 — 26.00 studs measured, 16 malformed payloads handled; spec follow-ups in R-003, T-021)
 - **Milestone:** M2 (Tier 1)
 - **Depends on:** T-012, T-013
 - **Spec:**
@@ -440,6 +440,22 @@
   - A new `BallTrajectory` (next touch / practice launch) instantly cancels the dead-ball animation. The landing marker is hidden as today.
 - **Acceptance:** [ ] screen_capture sequence (≥4 frames) of a landing showing 2+ visible bounces then a roll [ ] no new remote traffic
   (count `BallTrajectory` events as in T-006) [ ] server landing logs unchanged
+
+---
+
+### T-021 — Receive input buffer (forgiving timing)
+- **Status:** OPEN
+- **Milestone:** M2 (Tier 1 — feel)
+- **Depends on:** T-015
+- **Spec:** T-015 showed a fast ball is inside the receive hitbox for only ≈0.1 s. Add input buffering (standard in action games):
+  releasing LMB (fully or partly charged) while the ball is **not yet** in the hitbox **arms** the receive for `Receive.BufferTime`
+  (`TUNE 0.15 s`). While armed, the client checks every frame and fires the request the moment the ball enters the hitbox, with the
+  charge it had at release. Releasing after the ball has passed still whiffs. Same idea, `TUNE 0.1 s`, will apply to sets/spikes
+  (add `Set.BufferTime`, `Spike.BufferTime` to Config now, used by T-018/T-019).
+  Also: hitbox check uses the **swept** ball path between the previous and current frame (segment–sphere distance) so a fast ball
+  can't skip through the sphere between frames (client and server — server checks the segment over [t − 1/60, t]).
+- **Required tests (pure):** segment–sphere test: segment (−10,3,0)→(10,3,0) vs sphere centre (0,3,2) r 2.5 → hit; r 1.9 → miss.
+- **Acceptance:** [ ] tests [ ] playtest: release 0.12 s early → receive still happens (log shows `buffered`); release 0.2 s early → whiff
 
 ---
 

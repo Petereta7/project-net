@@ -1,14 +1,15 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 68dcfd2
+- **Last reviewed commit:** 1835a58
 - **Current milestone:** M1 (M0 done: T-001/2/3/7 accepted)
-- **Next task ID:** T-021
-- **Next review ID:** R-003
-- **Next answer ID:** A-012
+- **Next task ID:** T-022
+- **Next review ID:** R-004
+- **Next answer ID:** A-014
 - **Next run-request ID:** X-002
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- T-015 accepted (first touch!). R-003 major (rewound contact + landing grace), T-021 receive buffer + swept hitbox. Block = T-022, Dive = T-023 when written. Human is consulting another AI for ball-feel numbers; sent them a brief (ball-physics-brief.md).
 - Added T-020 cosmetic bounce/roll. Block = T-021, Dive = T-022 when written. Dive pop: high to mid-court (GDD 3.8 note). Don't trust client-sent ball positions (server rewinds its own trajectory).
 - A-012: MCP mouse input may fail when Studio unfocused (human tabbed out during T-015). Coder should use FireServer probes + Studio-only client input bridge.
 - Queued T-018 Set, T-019 Spike+Feint (both after T-016). Still to write: T-020 Block (+wipe, blocker clearance for feint), T-021 Dive, then animations.

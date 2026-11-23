@@ -70,3 +70,11 @@ isn't the focused window, and InputController releases everything on `WindowFocu
    that injects `InputController` action presses/releases), so holds don't depend on OS focus. Create it only when `RunService:IsStudio()`.
 3. If MCP input does work, use it too, and report which path each check used.
 If you can't get input to work at all, append a line to `coord/HUMAN.md` → Needs human action ("keep Studio focused during playtests").
+
+### A-013 (re T-015 decisions)
+1. Client-side whiff without a remote: approved.
+2. Short window: addressed by input buffering + swept hitbox → T-021.
+3. Contact point: use the rewound contact `p0 = positionAt(old, t), t0 = t`, plus a landing grace window → R-003.
+4. `charge` unused in `receiveVelocity` + optional `power`: approved (drop the unused param if you like).
+5. Unknown kinds dropped / known-unhandled → `unsupported_kind`: approved.
+6. `task.delay` lateness in the MCP VM: noted; event-driven playtests are the right call.
