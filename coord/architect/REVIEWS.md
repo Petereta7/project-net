@@ -113,3 +113,14 @@
 - **Fix:** for `owner ~= player`, use `humanoid:GetState()` (`Jumping`/`Freefall` = airborne; Humanoid state replicates), keep
   FloorMaterial for the local player (same rule as ActionController). Or verify with a 2-player Studio test and report — if
   FloorMaterial does update for remote characters, close as not-a-bug.
+
+
+### R-010 — minor — A-020 / T-005 — something collidable ~1 stud high near the net; height-based airborne check
+- **Status:** OPEN
+- **Problem:** (Coder note) standing near x ≈ −1.6 the root sat 1 stud higher than on open court, so the character is standing on a part
+  near the net. CourtService was specified with the net non-collidable for players; some net-area part (base/post/band?) is collidable.
+  Also `standingRootY` assumes the floor is Y = 0, so standing on that part passes the Spike `not_airborne` check.
+- **Fix:** (1) find the part (`execute_luau`: raycast down from a character standing at (−1.6, 5, 0) and print the hit instance) and make
+  every net-area part `CanCollide = false` (antennas/posts outside the court may stay collidable if they're beyond the sidelines);
+  (2) replace the height margin with a downward raycast from the reported root (ignore characters and the ball) — airborne if the floor
+  is more than `HipHeight + half root height + AirborneHeightMargin` below. Add a server probe test for both.
