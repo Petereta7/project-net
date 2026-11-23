@@ -55,3 +55,7 @@ Approved: every touch uses `power = SpendForTouch(player, base) × GetZoneMultip
 ### A-010 (re T-013 decisions)
 All approved: spike-mode set from a side-A setter spot; targets pushed off the net and clamped to the crossing space;
 default mode Off; no rate limit for now.
+
+### A-011 (re T-014)
+Applying TapeDamping to vz as well as vx: approved. Once drag exists (T-016), every derived trajectory (net bounce, tape,
+drop) keeps the incoming gravity and drag — added to T-016's spec.

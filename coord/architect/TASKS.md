@@ -287,7 +287,7 @@
 ---
 
 ### T-014 — Net tape (ball grazing the top of the net)
-- **Status:** OPEN
+- **Status:** ACCEPTED (reviewed @ 6befd2d — hand-checked 0.753 s / x 6.93)
 - **Milestone:** M1 (Tier 1 ball physics)
 - **Depends on:** T-010
 - **Spec:** Today a crossing with centre y ≥ net top is clean even if the ball's bottom clips the tape. Add a third case in
@@ -350,6 +350,7 @@
     Set = {GravityScale=0.85, Drag=0.1}, Spike = {GravityScale=1.4, Drag=0.35}, Feint = {GravityScale=1, Drag=0.1},
     Block = {GravityScale=1.2, Drag=0.2}, Dive = {GravityScale=1, Drag=0.15} }` (all TUNE). `BallService:SetTrajectory` /
     the touch builders create trajectories with `Config.Ball.Gravity × GravityScale` and `Drag` for the kind.
+  - `BallSim.netBounce`, `tapeDeflect` and `dropAt` must carry the incoming trajectory's gravity **and** drag (A-011).
   - `BallTrajectoryPayload` gains `gravity: number, drag: number` (A-003 anticipated this); the client rebuilds with them.
   - Re-express `TouchMath.receiveVelocity` and `PracticeMath` launches via `solveLaunch` with the kind's g/k (receive: target at
     the GDD distance, flight time chosen so the apex is ≈ ArcHeight above contact — solve T numerically or keep T as a Config value
