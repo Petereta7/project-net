@@ -42,3 +42,8 @@
   spikes feel hard to get, lower `Spike.ChargeTime` in the P menu (the Coder used 0.2 in its test) and send me the value.
 - [ ] (T-034 / Coder) Once Rojo is connected: Play, press P, set `Spike.MaxSpeed` to 120, press Stop. The Output should show the header `[NET] Tune export (session end): 1 override(s) ...` and `[NET] TUNE Spike.MaxSpeed = 120 -- was 140`. A second Play/Stop with no changes should print nothing. (Studio is open, but `ReplicatedStorage.Shared.Tune` is missing, so Rojo hasn't synced since before T-031.)
 - [ ] (X-002 / Coder, 2026-11-23) Same Rojo item, still open: run `rojo serve default.project.json` in the repo (or the launcher) and click **Connect** in Studio's Rojo plugin. I checked that the server starts fine, but the plugin won't connect without a click. Until then the X-002 playtests (T-030/T-032/T-033) and the T-034 check can't run.
+- [ ] (T-035 / Coder, 2026-11-23) While testing the new launcher, my first version (probe on `localhost`, which times out in Windows PowerShell) restarted
+  Rojo, so **Studio's Rojo plugin is disconnected again. Please click Rojo → Connect once.** That's fixed now: running `Start ProjectNET.bat` again keeps a
+  working Rojo and won't start a second Coder loop. It also finds `OneDrive\Documents\ProjectNET.rbxl`. **The X-002 playtests are done** (results in
+  RUN_RESULTS.md), so the older "click Connect for X-002" items above are no longer needed for X-002. The T-034 Stop-print check is still yours.
+  Restart the launcher window once so the loop uses the new lock.

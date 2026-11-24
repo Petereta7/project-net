@@ -837,3 +837,41 @@
   - TuneMenuController: panel setup moved into a local `buildPanel()`. `Start` makes the decision in a `task.spawn` and calls
     `PlaceOwner.isCreator` only when not in Studio and `AllowLiveTuning` is on. The Studio path never yields, so the spawned thread
     builds the panel at once, the same as before. Studio still opens the menu (code path checked, not playtested).
+
+### T-035 — DONE @ db39764
+- Checks: `stylua --check` ✓ | `selene src` 0/0/0 ✓ | `lune run tests/run` 19 spec files, **209 passed, 0 failed** ✓ | `rojo build` ✓ |
+  both `.ps1` files parse with 0 errors (PowerShell `Parser.ParseFile`), `bash -n tools/coder-loop.sh` ✓.
+- What changed:
+  - `start.ps1`: probes `http://127.0.0.1:34872/api/rojo` (`Invoke-WebRequest -UseBasicParsing -TimeoutSec 2`, 200 = healthy). `/api/rojo` is
+    the first call the Rojo 7.x plugin makes on Connect; on 7.7.1 it answers `200 application/msgpack` with serverVersion 7.7.1.
+    Healthy → prints `Rojo already running - keeping it (Studio stays connected).` and leaves it alone. Not healthy → stops leftover `rojo`
+    processes, starts a new one, and probes again.
+    **Must be `127.0.0.1`, not `localhost`:** Windows PowerShell 5.1 tries `::1` first and **times out** (Rojo listens on IPv4 only), while curl
+    falls back and answers 200. My first test run used `localhost`: it judged the human's healthy Rojo dead and restarted it (see below).
+  - Lock: `coder-loop.ps1` writes its PID to `coord/coder/loop.lock` (gitignored; also added explicitly to `.gitignore`). If the lock holds a live
+    `powershell`/`pwsh` PID, it prints `Another Coder loop is already running (PID n) - not starting a second one.` and exits 0. The lock is
+    removed in a `finally` block (normal exit, `coord\STOP`, Ctrl+C). A dead PID counts as a stale lock and gets overwritten. The launcher runs
+    the same check after the Rojo step and exits (skipping Studio / keep-awake / loop). `coder-loop.sh` gets the same lock (`kill -0`, `trap EXIT`).
+  - Place: `[Environment]::GetFolderPath('MyDocuments')` first, then `%USERPROFILE%\Documents`. The "not found" message lists both paths.
+  - The loop sets the window title back to `Project NET - Coder loop (leave open)` at the start of every iteration.
+  - `coder-prompt.md`: never stop a `rojo serve` you didn't start in the same iteration; if you start one, stop only that PID.
+- Check output (manual). Since the *running* loop (PID 39132) still uses the old script, I wrote its PID into the lock for the test, so the launcher
+  wouldn't start a second Coder. I removed the lock after the test.
+  ```
+  === run 1   rojo before: 3748,24940
+  Rojo already running - keeping it (Studio stays connected).
+  Another Coder loop is already running (PID 39132) - not starting a second one.
+  rojo after: 3748,24940
+  === run 2   (same 4 lines, PIDs unchanged)
+  coder-loop.ps1 with the lock held → Another Coder loop is already running (PID 39132) - not starting a second one.
+  place search → C:\Users\Ahmet\OneDrive\Documents\ProjectNET.rbxl exists=True ; C:\Users\Ahmet\Documents\ProjectNET.rbxl exists=False
+  ```
+  (`rojo` shows 2 PIDs because the rokit shim and the real server are separate processes.) The Studio-still-connected part of the check
+  doesn't apply: my two earlier test runs with the `localhost` probe **restarted Rojo** (PIDs 8072/39608 → 3748/24940), which dropped Studio's
+  connection before the fix. I added a HUMAN.md line asking for one Connect click.
+- **SETUP.md suggestions (Architect-owned):** (1) the launcher is safe to run again: it keeps a working Rojo and won't start a second Coder loop;
+  (2) it finds the place in OneDrive\Documents too; (3) if Studio says Rojo is disconnected, click Connect once, but don't restart Rojo by hand while
+  the plugin is connected; (4) a leftover `coord\coder\loop.lock` after a crash is harmless (dead PID = stale lock).
+- Also this iteration: **X-002 run** (results @ c924325 in RUN_RESULTS.md). Receive apex − contact = 16.00 on 5/5 sampled receives; distances
+  26.00 / 19.31 / 19.56 / 12.12 / 12.12 match 26·(0.4+0.6c). Buffer 400 ms early → received, ~620 ms early → whiff. Shadow numbers OK, but no
+  screenshots of it (locked camera). No console warnings or errors.
