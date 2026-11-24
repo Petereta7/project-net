@@ -808,3 +808,18 @@
 - Things sized around the old 0.2 s buffer: `Debug.ReadoutLateWindow` (0.5) is about the time *after* the ball leaves the box, not the
   release buffer, so it isn't affected. The "early <ms>" readout has no upper cap, so "early ~400 ms" will show. Nothing else assumes 0.2.
   Set/Spike buffers (0.1) are unchanged.
+
+### T-034 — DONE @ 75b5d61
+- Checks: `stylua --check` ✓ | `selene src` 0/0/0 ✓ | `lune run tests/run` 19 spec files, **209 passed, 0 failed** ✓ | `rojo build` ✓ |
+  Studio playtest **skipped (Rojo not connected)**: Studio MCP is reachable (Edit), but `ReplicatedStorage.Shared.Tune` doesn't exist there,
+  so the place hasn't synced since before T-031. Asked the human in HUMAN.md. **X-002 is still not run** for the same reason.
+- What changed:
+  - `Tune.exportReport()` (pure): `{}` when there are no overrides, otherwise the header
+    `[NET] Tune export (session end): N override(s) — paste under "Feel-test notes" in coord/HUMAN.md to keep them` and then each
+    `exportLines` line prefixed with `[NET] TUNE `.
+  - TuneService: `game:BindToClose` prints each report line on its own (no yields). The workflow rule ("apply tuning" → Architect
+    task; the Coder never copies overrides into Config itself) is in the header comment.
+  - TuneMenuController Export: prints `Tune.exportReport()` one line per print (it used to print a single multi-line `[NET] Tune export:`
+    block). The TextBox still shows the plain `path = value -- was default` lines. With no overrides the button prints nothing; the box still shows `-- no overrides`.
+- Tests (`Tune.spec`): empty report → `{}`; after MaxSpeed 120 + Spike.Drag 0.5 → 3 lines exactly as the spec says (each test starts with `resetAll()`).
+- Note: the Export button's header also says "(session end)", because the spec asks for one shared report format.
