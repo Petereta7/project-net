@@ -657,14 +657,18 @@ end
 -- yaw only: centre = root + facing x Receive.BoxForward + up x Receive.BoxUp; the box looks along the horizontal
 -- facing, then is rotated `tiltDeg` (default TouchMath.receiveTiltDegrees(); positive = front edge up) about its
 -- sideways axis. Local size = (Width, Thickness, Length) x `hitboxMult` (Zone); no latency tolerance. Shared by the hit
--- test and the debug visualizer.
+-- test and the debug visualizer. T-037: BoxSize is read through Tune.get (live-tunable).
 function TouchMath.receiveBox(root: CFrame, hitboxMult: number, tiltDeg: number?): (CFrame, Vector3)
 	local r = Config.Receive
 	local facing = TouchMath.flatUnit(root.LookVector) or Vector3.xAxis
 	local centre = root.Position + facing * r.BoxForward + Vector3.yAxis * r.BoxUp
 	local tilt = tiltDeg or TouchMath.receiveTiltDegrees()
 	local box = CFrame.new(centre, centre + facing) * CFrame.Angles(math.rad(tilt), 0, 0)
-	local size = Vector3.new(r.BoxSize.Width, r.BoxSize.Thickness, r.BoxSize.Length) * hitboxMult
+	local size = Vector3.new(
+		Tune.get("Receive.BoxSize.Width"),
+		Tune.get("Receive.BoxSize.Thickness"),
+		Tune.get("Receive.BoxSize.Length")
+	) * hitboxMult
 	return box, size
 end
 

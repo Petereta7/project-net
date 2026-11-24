@@ -62,6 +62,9 @@ add("Receive", "Receive.DistanceAtZeroCharge", 0.05, 0, 1) -- T-033
 add("Receive", "Receive.ChargeTime", 0.02)
 add("Receive", "Receive.MaxAngularErrorDegrees", 1)
 add("Receive", "Receive.BufferTime", 0.01)
+add("Receive", "Receive.BoxSize.Width", 0.2) -- T-037
+add("Receive", "Receive.BoxSize.Thickness", 0.1) -- T-037
+add("Receive", "Receive.BoxSize.Length", 0.2) -- T-037
 
 add("Set", "Set.TravelTime", 0.05)
 add("Set", "Set.LongDistance", 1)

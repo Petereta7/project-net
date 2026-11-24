@@ -93,14 +93,14 @@ local Config = {
 		LongDistance = 26, -- GDD 3.4 / T-015, studs, pass distance with a level camera
 		ArcHeight = 16, -- GDD 3.4 / T-032 human feel note: +33 % (was 12); studs, apex above the contact point
 		DistanceAtZeroCharge = 0.4, -- GDD 3.4 / T-033 TUNE, fraction of the pass distance at charge 0 (1 at full charge)
-		-- T-021 / R-006 receive hitbox: thin oriented slab centred on the body, front edge low, back edge high, barely
-		-- larger than the character (~4 studs across the arms). See TouchMath.receiveBox.
+		-- T-021 / R-006 receive hitbox: thin oriented slab centred on the body, front edge low, back edge high; T-037
+		-- human: doubled in every dimension (~9 studs across, ~4.4 tall once tilted). See TouchMath.receiveBox.
 		BoxForward = 0, -- R-006 TUNE, studs, box centre = root part + horizontal facing x this ...
 		BoxUp = 0, -- R-006 TUNE, studs, ... + up x this
 		BoxSize = { -- R-006 TUNE, studs, before the Zone hitbox multiplier
-			Width = 4.6, -- sideways (box local X)
-			Thickness = 0.8, -- perpendicular to the length axis (box local Y)
-			Length = 3, -- along the tilted forward axis (box local Z)
+			Width = 9.2, -- T-037 human: x2 (was 4.6); sideways (box local X)
+			Thickness = 1.6, -- T-037 human: x2 (was 0.8); perpendicular to the length axis (box local Y)
+			Length = 6, -- T-037 human: x2 (was 3); along the tilted forward axis (box local Z)
 		},
 		BoxTiltFromFlat = 30, -- T-021 TUNE, degrees the length axis is tilted from horizontal
 		BoxTiltFrontUp = false, -- R-006, false = front edge lower than the back edge (human feel test)
