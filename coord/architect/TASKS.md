@@ -995,6 +995,46 @@
 
 ---
 
+### T-038 — Every gameplay timing in the P menu; float set by time (human request)
+- **Status:** OPEN
+- **Milestone:** M2 / feel tuning
+- **Depends on:** T-031, T-036
+- **Why:** human, 2026-11-24 ~8:10 PM PST: "add the float timing to the menu — anything that involves timing should be in there". The float
+  is in the menu today only as a *speed* window (`Jump.FloatSpeedWindow`, studs/s), which doesn't read as a time; and many timings
+  (poses, dive phases, stamina regen, practice balls, HUD) aren't listed at all.
+- **Spec:**
+  - **Float by time.** Replace `Jump.FloatSpeedWindow` with **`Jump.FloatTime = 0.245`** (`-- T-038 TUNE, s: how long the float lasts at the
+    top of a jump (window = FloatTime · g · (1 − cut) / 2)`). New pure `JumpMath.windowFromTime(T, g, c)` = `T · g · (1 − clamp(c)) / 2`;
+    CharacterController computes the window from it at release and in `stepFloat` (read at use time). Keep `FloatGravityCut`.
+    TuneList labels: **"Float time (s)"** (0–0.6, step 0.01) and **"Float strength"** (cut, 0–0.9, step 0.05).
+    Check (g 196.2, c 0.5): `windowFromTime(0.245, …)` = 12.01725; full / tap air time ≈ 0.6425 / 0.4501 s, apex still 7 / 3.
+  - **Add to TuneList** (each read through `Tune.get` at use time — no require-time caching; server-side readers too, Tune replicates):
+    - **Receive / Set / Spike:** `PoseDuration` (step 0.05; ActionController's `showPose` calls).
+    - **Dive:** `Duration`, `Recovery`, `LandBuffer`, `HitWindowAfter` (step 0.05 / 0.05 / 0.01 / 0.01) — DiveMath, CharacterController,
+      TouchService and PlayerStateService all read the tuned values (pass them in or have DiveMath call `Tune.get`).
+    - **Stamina** (new group): `RegenDelay` (0.05), `RegenPerSecond` (1), `RechargePerSecond` (1), `SprintCostPerSecond` (1). The Stamina
+      module keeps taking a config table; PlayerStateService builds it from `Tune.get` each tick. (`Stamina.Max` stays unlisted — the
+      Tune.spec "unlisted path" case relies on it.)
+    - **Practice balls** (new group): `Practice.Interval` (0.25), `StartDelay` (0.1), `ReceiveFlightTime` (0.05), `SetFlightTime` (0.05).
+    - **Zone** (new group): `Zone.Duration` (1).
+    - **HUD** (new group): `HUD.GhostTime` (0.05), `HUD.ChargeLinger` (0.01), `HUD.WeakFlashTime` (0.05).
+    - Ranges: the default rule (`× 0.25 … × 3`) unless noted; the pair rules still apply where they exist.
+  - **Deliberately NOT listed** (say so in a TuneList comment): `Net.*` (lag-compensation / anti-cheat limits — MaxRewind, LandingGrace,
+    HitSweepTime), `Ball.ReconcileTime` / `PredictionTimeout` (netcode), `Feint.MaxFlightTime` / `FallbackFlightTime` (solver limits),
+    `Dive.VaultWindow`, `Serve.*`, `Match.*`, `Techniques.*` (not built yet), `Debug.*`.
+  - **Standing rule from now on** (put it in the TuneList header comment): every new gameplay timing (seconds, or per-second rate) a task
+    adds goes into TuneList in the same task.
+- **Required tests:** JumpMath: `windowFromTime(0.245, 196.2, 0.5)` ≈ 12.01725 (1e-5), air times 0.6425 / 0.4501 (1e-3) via the time path;
+  TuneList.spec: every new path present, `Jump.FloatSpeedWindow` gone; reader tests: (a) `Dive.Duration` overridden to 0.5 →
+  `DiveMath.inHitWindow(diveAt, diveAt + 0.6, …)` true (0.5 + 0.2), false at 0.75; (b) `Stamina.RegenDelay` overridden to 2 → no regen
+  1.5 s after a spend, regen at 2.5 s (through the table PlayerStateService builds, or a small helper you test).
+- **Playtest (MCP):** open P → capture the Jump group (Float time / Float strength) and the new groups; set Float time 0.245 → 0.4 → one full
+  jump's air time grows (report both, expect ≈ 0.64 → ≈ 0.80 s; compute the exact expected value with JumpMath and report it);
+  Reset all. Console clean.
+- **Acceptance:** [ ] float set by time [ ] all listed timings in the menu, read at use time [ ] exclusions commented [ ] tests [ ] playtest
+
+---
+
 ### T-034 — Keep live-tuned values: export on stop (feel-test aid)
 - **Status:** ACCEPTED (reviewed @ 75b5d61 — Tune.exportReport header + `[NET] TUNE` lines tested; BindToClose prints without yielding; Export button prints the same report; live Stop print left to the human check in HUMAN.md)
 - **Milestone:** M2 / feel tuning (Tier 1)

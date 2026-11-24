@@ -87,8 +87,8 @@ Gamepad + mobile: Phase 6. Input must go through an action-mapping layer from da
   contact ≈13.5 studs ≈ 1.8× net height — exaggerated anime-style but still blockable. Revised from 6/13, which
   put contact at ≈2.6× net height and made blocks irrelevant.)
 - Jump stamina = base `TUNE 8` + `TUNE 4` × charge.
-- **Float (human 2026-11-24, T-036):** near the apex (|vertical speed| < `TUNE 12` studs/s) `TUNE 50 %` of gravity is cancelled, so
-  the player hangs briefly. Apex heights stay 3–7 (the launch is lowered to compensate); full-jump air time 0.53 → 0.64 s.
+- **Float (human 2026-11-24, T-036/T-038):** for `TUNE 0.245 s` around the apex `TUNE 50 %` of gravity is cancelled, so
+  the player hangs briefly (live-tunable: Float time / Float strength). Apex heights stay 3–7 (the launch is lowered to compensate); full-jump air time 0.53 → 0.64 s.
 - Tap = minimum jump. Mid-air: no double jump.
 
 ### 3.4 Receive (bump)

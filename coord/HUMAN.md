@@ -24,6 +24,8 @@
 - **Human (2026-11-24 7:45 PM PST):** add a little float when you jump. → **T-036** (half gravity while |vy| < 12 studs/s; same apex
   heights, full jump hangs 0.64 s instead of 0.53 s). Tune it live in the P menu: `Jump.FloatGravityCut` (more = floatier),
   `Jump.FloatSpeedWindow` (bigger = longer float).
+- **Human (2026-11-24 ~8:10 PM PST):** put the float timing and every other timing in the P menu. → **T-038** ("Float time (s)" replaces
+  the speed window; adds pose times, dive phases, stamina regen, practice ball timing, Zone duration, HUD timings).
 - **Human (2026-11-24 ~7:50 PM PST):** double the receive hitbox. → **T-037** (4.6 × 0.8 × 3 → 9.2 × 1.6 × 6; also tunable live in P).
 
 ## Priorities (from human)
