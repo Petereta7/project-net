@@ -18,6 +18,9 @@
      "Receive window too forgiving"  The Architect turns these into tuning tasks. -->
 - **Human (2026-11-24, via Architect chat):** receives should go 33 % higher — max-power receives aren't high enough. → **T-032**
   (`Receive.ArcHeight` 12 → 16; apex 15 → 19 for a contact at y 3, hang time 1.18 → 1.35 s, same landing spot).
+- **Human (2026-11-24):** receive distance should scale with the receive's power (charge); the receive hitbox should stay live for
+  half a second (too short now). → **T-033** (distance × lerp(0.4, 1, charge): long pass 26 / 18.2 / 10.4 at charge 1 / 0.5 / 0;
+  `Receive.BufferTime` 0.2 → 0.5 s). This also answers feel call (b) above.
 
 ## Priorities (from human)
 - 2026-11-22: Focus on ball physics + base mechanics (jump, block, receive, dive, set, spike). Everything else deferred. See docs/ROADMAP.md.

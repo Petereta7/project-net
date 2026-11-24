@@ -94,12 +94,13 @@ Gamepad + mobile: Phase 6. Input must go through an action-mapping layer from da
 - Release when the ball is inside the receive hitbox: a **thick slab at the centre of the body, tilted forward so it's closer to flat
   than upright** (human, from SPIKED; **front edge low, back edge high**, thin, barely larger than the character: `TUNE` ≈ 4.6 wide × 0.8 thick × 3 long, ≈30° from flat). Hitboxes are drawn on screen (debug).
 - **Confirmed by the human (SPIKED):** the receive fires only when LMB is **released** (holding RMB alone never receives), and the
-  receive hitbox **stays active for a short time after release** (`Receive.BufferTime`, TUNE 0.15–0.3 s) — the ball entering it in
+  receive hitbox **stays active for a short time after release** (`Receive.BufferTime`, TUNE 0.5 s — human 2026-11-24, T-033) — the ball entering it in
   that window is received.
 - **Only a fully charged receive is a clean receive.** Partial charge → ball pops off at reduced
   accuracy (random angular error scaled by `1-charge`, `TUNE max 35°`).
 - Direction = character facing (yaw). **Distance from camera pitch:** camera level → long pass;
-  camera pitched up or down → short pass. `distance = lerp(short, long, 1 - |pitch|/90°)`.
+  camera pitched up or down → short pass. `distance = lerp(short, long, 1 - |pitch|/90°) × lerp(TUNE 0.4, 1, charge) × power`
+  (human 2026-11-24: a stronger receive travels farther, T-033; height does not change with charge).
 - Receive arc is high and soft (good for setters): apex `TUNE 16` studs above the contact (human 2026-11-24: +33 % from 12, T-032).
 
 ### 3.5 Set (F forward / R backward)

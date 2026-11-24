@@ -789,6 +789,47 @@
 
 ---
 
+### T-033 — Receive distance scales with charge + 0.5 s receive buffer (human feel notes)
+- **Status:** OPEN — **do this right after T-032, before T-031**
+- **Milestone:** M2 / feel tuning
+- **Depends on:** T-032 (same Config block / tests; do them in order)
+- **Why:** human, 2026-11-24: (1) "the distance the ball moves should scale with the power of the receive" — today charge only changes
+  accuracy (`buildReceive` passes charge 1 to `receiveVelocity`, `_charge` unused). (2) "make the receive hitbox last for a half second,
+  it's too short right now" — this is the post-release window `Receive.BufferTime` (0.2 s). It also answers HUMAN.md feel call (b).
+- **Spec:**
+  - **Config:** `Receive.BufferTime` **0.2 → 0.5** (`-- GDD 3.4 / T-033 human: hitbox stays live 0.5 s after release (was 0.2)`).
+    New `Receive.DistanceAtZeroCharge = 0.4` (`-- GDD 3.4 / T-033 TUNE, fraction of the pass distance at charge 0 (1 at full charge)`).
+  - **TouchMath:** new pure `TouchMath.receiveChargeFactor(charge: number): number` =
+    `lerp(DistanceAtZeroCharge, 1, math.clamp(charge, 0, 1))`. `receiveVelocity` uses its `charge` argument (rename `_charge` → `charge`):
+    `distance = receiveDistance(pitch) × receiveChargeFactor(charge) × (power or 1)`. Height is **not** charge-scaled (apex stays
+    `ArcHeight` = 16 after T-032).
+  - **`TouchMath.buildReceive` gains a `charge: number` parameter** (after `aim`) and passes it on. Update both callers:
+    TouchService (the server's clamped `request.charge`) and ActionController's prediction (the armed / released charge it already
+    sends in the payload), so the prediction and the server build the same path. Update the header comments that say "charge only
+    changes the error".
+  - Charge is the client-reported value clamped to 0..1 — same trust level as the spike's charge today; no new remote, no new field.
+  - If T-031's TuneList already exists, add `Receive.DistanceAtZeroCharge` (0–1, step 0.05); `BufferTime`'s range follows its new default.
+  - Check the T-029 readout's `ReadoutLateWindow` (0.5) and anything else sized around a 0.2 s buffer; report what you found.
+- **Expected numbers** (contact (0, 3, 0), facing +X, error 0, level camera unless noted; landing y 0.75):
+
+  | charge | power | pitch | factor | lands at x |
+  |---|---|---|---|---|
+  | 1 | 1 | 0 | 1.0 | **26.0** (unchanged) |
+  | 0.5 | 1 | 0 | 0.7 | **18.2** |
+  | 0 | 1 | 0 | 0.4 | **10.4** |
+  | 0.5 | 0.6 | 0 | 0.7 | **10.92** |
+  | 0 | 1 | 90 | 0.4 | **3.2** |
+- **Required tests (TouchMath.spec):** `receiveChargeFactor(1) = 1`, `(0) = 0.4`, `(0.5) = 0.7`, `(-1) = 0.4`, `(2) = 1` (eps 1e-9);
+  every row of the table above via `buildReceive` **with Receive drag** (landing eps 1e-3, apex still contact + 16 eps 1e-3);
+  existing full-charge receive tests unchanged.
+- **Playtest (MCP):** practice Receive (key 6), level camera: (a) full charge → `d` ≈ 26 in the touch readout; (b) ~half charge
+  (release after ~0.17 s) → `d` ≈ 18 (report charge + d); (c) tap (charge ≈ 0) → `d` ≈ 10; (d) release LMB **~0.4 s before** the ball
+  reaches the slab → received ("early ~400 ms" line); (e) release ~0.6 s before → whiff. Client prediction lands where the server's ball
+  lands (no visible snap). Console clean.
+- **Acceptance:** [ ] Config [ ] charge threaded server + client [ ] tests [ ] playtest (a)–(e) numbers
+
+---
+
 ### T-031 — Live tuning menu (human request: adjust power / speed / arc while playing)
 - **Status:** OPEN (after T-030)
 - **Milestone:** M2 / Tier 1 (feel tuning — human request 2026-11-23)

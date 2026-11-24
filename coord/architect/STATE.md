@@ -2,14 +2,14 @@
 
 - **Last reviewed commit:** c072fcb
 - **Current milestone:** M2 built — feel-test phase. Feel-test aids queued by the hourly run: T-029 touch readout, T-030 ball shadow (OK to build). Nothing else until human notes.
-- **Next task ID:** T-033
+- **Next task ID:** T-034
 - **Next review ID:** R-011
 - **Next answer ID:** A-027
 - **Next run-request ID:** X-002
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
-- 2026-11-24 live chat: human moved to a new PC (setup done: Rojo + Roblox_Studio MCP connected, Coder loop running there; place file is in OneDrive\Documents, launcher looks in Documents — told human to re-save). Human feel note: receives 33 % higher → T-032 (ArcHeight 12 → 16), placed BEFORE T-031. T-030 (754b0a8/e4e006c) landed — NOT yet reviewed (last reviewed still c072fcb).
+- 2026-11-24 live chat: human moved to a new PC (setup done: Rojo + Roblox_Studio MCP connected, Coder loop running there; place file is in OneDrive\Documents, launcher looks in Documents — told human to re-save). Human feel note: receives 33 % higher → T-032 (ArcHeight 12 → 16), placed BEFORE T-031. Then T-033: receive distance × lerp(0.4, 1, charge) (buildReceive gains charge) + Receive.BufferTime 0.2 → 0.5 (answers feel call (b)); also before T-031. T-030 (754b0a8/e4e006c) landed — NOT yet reviewed (last reviewed still c072fcb).
 - Human asked for an in-game tuning menu (power / speed / arc) → T-031 (runtime overrides via Tune + TuneList allowlist, server-authoritative, Studio-only by default, Export → HUMAN.md → Config). Queued after T-030.
 - Human confirmed: SPIKED camera = shift lock, always on (GDD 2, T-028). T-028 is the next Coder task.
 - 2026-11-23 ~15:23 local: human PAUSED the 5-minute check-ins. Don't reschedule them until the human asks. Hourly backup still runs.
