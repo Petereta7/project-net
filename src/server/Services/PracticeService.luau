@@ -23,6 +23,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Net = require(ReplicatedStorage.Shared.Net)
 local PracticeMath = require(ReplicatedStorage.Shared.PracticeMath)
 local Trajectory = require(ReplicatedStorage.Shared.Trajectory)
+local Tune = require(ReplicatedStorage.Shared.Tune)
 local BallService = require(script.Parent.BallService)
 
 type Mode = PracticeMath.Mode
@@ -98,7 +99,7 @@ local function setMode(player: Player, newMode: unknown): boolean
 	end
 	mode = newMode :: Mode
 	target = player
-	nextLaunchAt = if mode == "Off" then nil else now() + Config.Practice.StartDelay
+	nextLaunchAt = if mode == "Off" then nil else now() + Tune.get("Practice.StartDelay")
 	print(string.format("[NET] Practice mode %s (%s)", mode, player.Name))
 	return true
 end
@@ -148,7 +149,7 @@ function PracticeService:Start()
 	Net.PracticeCommand().OnServerEvent:Connect(onCommand)
 	BallService.Landed.Event:Connect(function()
 		if mode ~= "Off" then
-			nextLaunchAt = now() + Config.Practice.Interval
+			nextLaunchAt = now() + Tune.get("Practice.Interval")
 		end
 	end)
 	Players.PlayerRemoving:Connect(function(player: Player)

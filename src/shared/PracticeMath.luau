@@ -101,11 +101,11 @@ function PracticeMath.launch(mode: Mode, playerPos: Vector3, rand: () -> number)
 			playerPos.Z + r * math.sin(angle),
 			p.ReceiveMinNetDistance
 		)
-		flightTime = p.ReceiveFlightTime
+		flightTime = Tune.get("Practice.ReceiveFlightTime") -- T-038
 	elseif mode == "Set" then
 		p0 = machineStart(rand)
 		target = floorTarget(playerPos.X + p.SetLeadDistance, playerPos.Z, p.SetMinNetDistance)
-		flightTime = p.SetFlightTime
+		flightTime = Tune.get("Practice.SetFlightTime") -- T-038
 	elseif mode == "Spike" then
 		local laneZ = clampLane(playerPos.Z)
 		p0 = Vector3.new(-p.SpikeSetterNetDistance, p.SpikeSetterHeight, laneZ)

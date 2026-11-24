@@ -82,7 +82,7 @@ local Config = {
 		ChargeTime = 0.5, -- GDD 3.3, seconds for charge 0 -> 1
 		MinHeight = 3, -- GDD 3.3, studs (tap)
 		MaxHeight = 7, -- GDD 3.3, studs (full charge)
-		FloatSpeedWindow = 12, -- T-036 TUNE, studs/s: float while |vy| is below this
+		FloatTime = 0.245, -- T-038 TUNE, s: how long the float lasts at the top of a jump (window = FloatTime · g · (1 − cut) / 2)
 		FloatGravityCut = 0.5, -- T-036 TUNE, fraction of gravity cancelled in the float window; 0 = no float
 	},
 

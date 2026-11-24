@@ -15,7 +15,7 @@
 --     state is enabled for this one jump, and the Humanoid is put into Jumping. The charge is capped at what the
 --     reported stamina affords (T-012; 0 at 0 stamina).
 --   * Jump float (T-036): JumpHeight is JumpMath.launchHeight of that target, so the apex stays at the target while a
---     VectorForce on the root cancels Jump.FloatGravityCut of gravity whenever |vy| < Jump.FloatSpeedWindow. Only for our
+--     VectorForce on the root cancels Jump.FloatGravityCut of gravity whenever |vy| < floatWindow() (T-038: from Jump.FloatTime). Only for our
 --     own charged jump: armed on release, disarmed when the Humanoid leaves Jumping / Freefall (landed, died, ...) or a
 --     dive starts. Falls you did not jump into never float.
 --   * Recharge (held, on the ground): WalkSpeed 0, no jump, any jump charge is cancelled.
@@ -114,6 +114,15 @@ local function currentCharge(): number
 	return math.min(math.clamp((os.clock() - chargeStart) / Tune.get("Jump.ChargeTime"), 0, 1), affordable)
 end
 
+-- T-038: the float speed window (studs/s) from the tuned float time and strength, read at use time.
+local function floatWindow(): number
+	return JumpMath.windowFromTime(
+		Tune.get("Jump.FloatTime"),
+		Workspace.Gravity,
+		Tune.get("Jump.FloatGravityCut")
+	)
+end
+
 local function releaseJump()
 	local h = humanoid
 	if not charging or not h then
@@ -131,7 +140,7 @@ local function releaseJump()
 	h.JumpHeight = JumpMath.launchHeight(
 		minH + (maxH - minH) * charge,
 		Workspace.Gravity,
-		Tune.get("Jump.FloatSpeedWindow"),
+		floatWindow(),
 		Tune.get("Jump.FloatGravityCut")
 	)
 	h:SetStateEnabled(Enum.HumanoidStateType.Jumping, true)
@@ -170,7 +179,7 @@ local function stepFloat()
 	local on = false
 	local cut = Tune.get("Jump.FloatGravityCut")
 	if floatArmed and h.Health > 0 and cut > 0 then
-		on = math.abs(root.AssemblyLinearVelocity.Y) < Tune.get("Jump.FloatSpeedWindow")
+		on = math.abs(root.AssemblyLinearVelocity.Y) < floatWindow()
 	end
 	local existing = floatForce
 	if not on then
@@ -278,12 +287,12 @@ local function stepDive(h: Humanoid): boolean
 		return false
 	end
 	local elapsed = os.clock() - start
-	local d = Config.Dive
-	if elapsed >= d.Duration + d.Recovery then
+	local duration = Tune.get("Dive.Duration")
+	if elapsed >= duration + Tune.get("Dive.Recovery") then
 		endDive(h)
 		return false
 	end
-	if elapsed < d.Duration then
+	if elapsed < duration then
 		local lv = diveVelocity
 		if lv then
 			lv.PlaneVelocity = Vector2.new(diveDir.X, diveDir.Z) * DiveMath.lungeSpeed(elapsed)
@@ -451,7 +460,7 @@ function CharacterController:Start()
 				if isGrounded(h) then
 					tryDive(h)
 				elseif not diving() then
-					diveQueuedUntil = os.clock() + Config.Dive.LandBuffer -- T-024: dive on touchdown
+					diveQueuedUntil = os.clock() + Tune.get("Dive.LandBuffer") -- T-024: dive on touchdown
 				end
 			end
 		end

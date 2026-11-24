@@ -57,4 +57,30 @@ return function(test)
 			expect.near(2 * t, JumpMath.airTime(target, G, W, C), 0.002, `air time for target {target}`)
 		end
 	end)
+
+	test("T-038 windowFromTime(0.245, 196.2, 0.5) = 12.01725; time path keeps apex and air times", function()
+		local w = JumpMath.windowFromTime(0.245, G, C)
+		expect.near(w, 12.01725, 1e-5)
+		expect.near(JumpMath.airTime(7, G, w, C), 0.6425, 1e-3, "full")
+		expect.near(JumpMath.airTime(3, G, w, C), 0.4501, 1e-3, "tap")
+		expect.near(
+			JumpMath.launchHeight(7, G, w, C) + JumpMath.floatExtraHeight(G, w, C),
+			7,
+			1e-9,
+			"apex full"
+		)
+		expect.near(
+			JumpMath.launchHeight(3, G, w, C) + JumpMath.floatExtraHeight(G, w, C),
+			3,
+			1e-9,
+			"apex tap"
+		)
+		expect.equal(JumpMath.windowFromTime(0, G, C), 0)
+		expect.equal(JumpMath.windowFromTime(0.245, G, 0), 0.245 * G / 2)
+	end)
+
+	test("T-038 the window really floats for FloatTime (up and down through the apex)", function()
+		local w = JumpMath.windowFromTime(0.4, G, C)
+		expect.near(2 * w / (G * (1 - C)), 0.4, 1e-12)
+	end)
 end

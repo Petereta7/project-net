@@ -2,6 +2,7 @@
 -- HUDMath (T-025): pure helpers behind HUDController's stamina / charge / Zone bars.
 
 local Config = require("./Config")
+local Tune = require("./Tune")
 
 local HUDMath = {}
 
@@ -48,7 +49,7 @@ end
 -- Zone bar fill: points / MaxPoints, or while the Zone runs the time left (`activeElapsed` s since it started).
 function HUDMath.zoneFill(points: number, active: boolean, activeElapsed: number): number
 	if active then
-		return math.clamp(1 - activeElapsed / Config.Zone.Duration, 0, 1)
+		return math.clamp(1 - activeElapsed / Tune.get("Zone.Duration"), 0, 1)
 	end
 	return HUDMath.fill(points, Config.Zone.MaxPoints)
 end
@@ -75,7 +76,7 @@ end
 
 -- T-027: whole seconds left on a running Zone (`activeElapsed` s since it started), rounded up, never below 0.
 function HUDMath.zoneSecondsLeft(activeElapsed: number): number
-	return math.max(0, math.ceil(Config.Zone.Duration - activeElapsed))
+	return math.max(0, math.ceil(Tune.get("Zone.Duration") - activeElapsed))
 end
 
 -- T-027: text next to the Zone bar: seconds left while active ("12s"), else the rounded points.

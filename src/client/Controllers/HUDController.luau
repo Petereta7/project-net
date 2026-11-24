@@ -28,6 +28,7 @@ local RunService = game:GetService("RunService")
 local Config = require(ReplicatedStorage.Shared.Config)
 local HUDMath = require(ReplicatedStorage.Shared.HUDMath)
 local Net = require(ReplicatedStorage.Shared.Net)
+local Tune = require(ReplicatedStorage.Shared.Tune)
 local Types = require(ReplicatedStorage.Shared.Types)
 local ActionController = require(script.Parent.ActionController)
 local CharacterController = require(script.Parent.CharacterController)
@@ -224,14 +225,14 @@ local function update(dt: number)
 	writeFill(staminaBar.fill, shownStamina)
 	local low = HUDMath.staminaColourState(stamina) == "low"
 	-- T-027: the fill is usually red already when a touch is weak, so the flash tints the whole bar background.
-	local flash = HUDMath.flashOn(ActionController:GetLastWeakTouch(), now, HUD.WeakFlashTime)
+	local flash = HUDMath.flashOn(ActionController:GetLastWeakTouch(), now, Tune.get("HUD.WeakFlashTime"))
 	set(staminaBar.back, "BackgroundColor3", rgb(if flash then HUD.WeakFlashColour else HUD.BackColour))
 	set(staminaBar.back, "BackgroundTransparency", if flash then 0 else HUD.BackTransparency)
 	set(staminaBar.fill, "BackgroundColor3", rgb(if low then HUD.StaminaLowColour else HUD.StaminaColour))
 	set(staminaBar.label, "Text", tostring(math.floor(stamina + 0.5)))
 	set(rechargeText, "Visible", CharacterController:IsRecharging())
 
-	local ghostTop = HUDMath.ghostTop(drops, now, HUD.GhostTime)
+	local ghostTop = HUDMath.ghostTop(drops, now, Tune.get("HUD.GhostTime"))
 	local ghostOn = ghostTop ~= nil and ghostTop > target + EPS
 	set(staminaGhost, "Visible", ghostOn)
 	if ghostOn then
@@ -247,7 +248,7 @@ local function update(dt: number)
 		chargeFraction = fraction
 		chargeSeenClock = now
 	end
-	local chargeVisible = chargeLabel ~= nil and now - chargeSeenClock <= HUD.ChargeLinger
+	local chargeVisible = chargeLabel ~= nil and now - chargeSeenClock <= Tune.get("HUD.ChargeLinger")
 	set(chargeBar.back, "Visible", chargeVisible)
 	if chargeVisible then
 		writeFill(chargeBar.fill, chargeFraction)

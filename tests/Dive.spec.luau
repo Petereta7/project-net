@@ -7,6 +7,7 @@ local Config = require("../src/shared/Config")
 local DiveMath = require("../src/shared/DiveMath")
 local TouchMath = require("../src/shared/TouchMath")
 local Trajectory = require("../src/shared/Trajectory")
+local Tune = require("../src/shared/Tune")
 local expect = require("./expect")
 
 local T0 = 500
@@ -145,5 +146,15 @@ return function(test)
 		expect.equal(DiveMath.validDirection("x"), nil, "string")
 		expect.equal(DiveMath.validDirection(nil), nil, "nil")
 		expect.equal(DiveMath.validDirection({ X = 1, Y = 0, Z = 0 }), nil, "table")
+	end)
+
+	test("T-038 inHitWindow reads Dive.Duration through Tune at use time", function()
+		Tune.resetAll()
+		Tune.set("Dive.Duration", 0.5)
+		expect.truthy(DiveMath.inHitWindow(T0 + 0.6, T0), "0.6 < 0.5 + 0.2")
+		expect.truthy(not DiveMath.inHitWindow(T0 + 0.75, T0), "0.75 > 0.7")
+		expect.truthy(DiveMath.busy(T0 + 1.2, T0), "busy until 0.5 + 0.8")
+		Tune.resetAll()
+		expect.truthy(not DiveMath.inHitWindow(T0 + 0.6, T0), "default 0.35 + 0.2 = 0.55")
 	end)
 end

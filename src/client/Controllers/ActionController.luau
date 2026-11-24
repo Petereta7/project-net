@@ -333,7 +333,7 @@ local function fireReceive(root: BasePart, charge: number, clientTime: number, t
 		)
 		BallRenderer:Predict(predicted, payload.clientTime, payload.kind)
 	end
-	showPose(POSE_SHOULDER_ANGLE, Config.Receive.PoseDuration)
+	showPose(POSE_SHOULDER_ANGLE, Tune.get("Receive.PoseDuration"))
 end
 
 -- Send the set request (the ball is known to be in the hitbox), predict it, show the pose.
@@ -360,7 +360,7 @@ local function fireSet(root: BasePart, back: boolean, clientTime: number, timing
 			TouchMath.buildSet(old, payload.clientTime, root.CFrame.LookVector, payload.aim, back, power)
 		BallRenderer:Predict(predicted, payload.clientTime, payload.kind)
 	end
-	showPose(SET_POSE_SHOULDER_ANGLE, Config.Set.PoseDuration)
+	showPose(SET_POSE_SHOULDER_ANGLE, Tune.get("Set.PoseDuration"))
 end
 
 -- T-023: block box tops of other players whose block is active as drawn on this client (server flag "NetBlocking",
@@ -569,7 +569,7 @@ local function releaseSpike()
 	end
 	local charge = TouchMath.spikeCharge(os.clock() - spikeChargeStart)
 	local feint = spikeFeint
-	showPose(SPIKE_SWING_SHOULDER_ANGLE, Config.Spike.PoseDuration, HITTING_ARM)
+	showPose(SPIKE_SWING_SHOULDER_ANGLE, Tune.get("Spike.PoseDuration"), HITTING_ARM)
 	local fraction = spikeFraction(root)
 	if fraction then
 		fireSpike(root, charge, feint, entryServerTime(fraction))
@@ -763,10 +763,14 @@ function ActionController:StartDive(at: number, dir: Vector3)
 	spikeCharging = false
 	blockHeld = false
 	blockPosed = false
-	local d = Config.Dive
-	showPose(DIVE_POSE_SHOULDER_ANGLE, d.Duration + d.Recovery, SHOULDER_JOINTS, {
-		{ names = ROOT_JOINTS, angle = DIVE_POSE_BODY_PITCH },
-	})
+	showPose(
+		DIVE_POSE_SHOULDER_ANGLE,
+		Tune.get("Dive.Duration") + Tune.get("Dive.Recovery"),
+		SHOULDER_JOINTS,
+		{
+			{ names = ROOT_JOINTS, angle = DIVE_POSE_BODY_PITCH },
+		}
+	)
 end
 
 -- T-024: is the local dive running (lunge or recovery)? Movement, jumps and other touches are locked while it is.

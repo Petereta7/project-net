@@ -55,4 +55,46 @@ return function(test)
 			end
 		end
 	end)
+
+	test("T-038: every timing path present, FloatSpeedWindow gone, float labels", function()
+		local byPath: { [string]: any } = {}
+		for _, e in TuneList.Entries do
+			byPath[e.path] = e
+		end
+		for _, path in
+			{
+				"Jump.FloatTime",
+				"Jump.FloatGravityCut",
+				"Receive.PoseDuration",
+				"Set.PoseDuration",
+				"Spike.PoseDuration",
+				"Dive.Duration",
+				"Dive.Recovery",
+				"Dive.LandBuffer",
+				"Dive.HitWindowAfter",
+				"Stamina.RegenDelay",
+				"Stamina.RegenPerSecond",
+				"Stamina.RechargePerSecond",
+				"Stamina.SprintCostPerSecond",
+				"Practice.Interval",
+				"Practice.StartDelay",
+				"Practice.ReceiveFlightTime",
+				"Practice.SetFlightTime",
+				"Zone.Duration",
+				"HUD.GhostTime",
+				"HUD.ChargeLinger",
+				"HUD.WeakFlashTime",
+			}
+		do
+			expect.truthy(byPath[path] ~= nil, `{path} listed`)
+		end
+		expect.truthy(byPath["Jump.FloatSpeedWindow"] == nil, "FloatSpeedWindow gone")
+		expect.equal((Config.Jump :: any).FloatSpeedWindow, nil)
+		expect.equal(byPath["Jump.FloatTime"].label, "Float time (s)")
+		expect.equal(byPath["Jump.FloatTime"].min, 0)
+		expect.equal(byPath["Jump.FloatTime"].max, 0.6)
+		expect.equal(byPath["Jump.FloatTime"].step, 0.01)
+		expect.equal(byPath["Jump.FloatGravityCut"].label, "Float strength")
+		expect.equal(byPath["Stamina.Max"], nil)
+	end)
 end

@@ -3,6 +3,7 @@
 
 local Config = require("../src/shared/Config")
 local Stamina = require("../src/shared/Stamina")
+local Tune = require("../src/shared/Tune")
 local expect = require("./expect")
 
 return function(test)
@@ -126,4 +127,27 @@ return function(test)
 		expect.near(Stamina.spendForJump(s, 1, 1, 0.7), 0.5, 1e-9)
 		expect.near(s.value, 0, 1e-9)
 	end)
+
+	test(
+		"T-038 tunedConfig: RegenDelay overridden to 2 -> no regen 1.5 s after a spend, regen at 2.5 s",
+		function()
+			Tune.resetAll()
+			Tune.set("Stamina.RegenDelay", 2)
+			local s = Stamina.new(0, Stamina.tunedConfig())
+			expect.equal(s.config.RegenDelay, 2)
+			Stamina.spend(s, 30, 0)
+			Stamina.tick(s, 1.5, 1.5, false)
+			expect.near(s.value, Config.Stamina.Max - 30, 1e-9, "no regen at 1.5 s")
+			Stamina.tick(s, 1, 2.5, false)
+			expect.near(
+				s.value,
+				Config.Stamina.Max - 30 + Config.Stamina.RegenPerSecond * 0.5,
+				1e-9,
+				"regen from 2 s"
+			)
+			Tune.resetAll()
+			expect.equal(Stamina.tunedConfig().RegenDelay, Config.Stamina.RegenDelay)
+			expect.equal(Stamina.tunedConfig().Max, Config.Stamina.Max)
+		end
+	)
 end

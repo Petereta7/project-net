@@ -7,6 +7,13 @@
 -- Order = menu order (groups in the T-031 order).
 --
 -- Pairs: `low` must stay <= `high`. Tune.set clamps a value pushed past its partner to the partner's value.
+--
+-- STANDING RULE (T-038): every new gameplay timing (seconds, or a per-second rate) a task adds goes into this list in
+-- the same task, and its readers call Tune.get at use time.
+-- Deliberately NOT listed (T-038): Net.* (lag-compensation / anti-cheat limits: MaxRewind, LandingGrace, HitSweepTime),
+-- Ball.ReconcileTime / PredictionTimeout (netcode), Feint.MaxFlightTime / FallbackFlightTime (solver limits),
+-- Dive.VaultWindow, Serve.*, Match.*, Techniques.* (not built yet), Debug.*. Stamina.Max stays unlisted too
+-- (Tune.spec's "unlisted path" case relies on it).
 
 local Config = require("./Config")
 
@@ -35,18 +42,18 @@ end
 
 local entries: { Entry } = {}
 
-local function add(group: string, path: string, step: number, min: number?, max: number?)
+local function add(group: string, path: string, step: number, min: number?, max: number?, label: string?)
 	local default = defaultOf(path)
 	assert(default ~= nil, `TuneList: {path} is not a number in Config`)
 	-- "BallFeel.Spike.Drag" -> "Spike.Drag"; "Spike.MaxSpeed" -> "MaxSpeed"
-	local label = string.match(path, "^[^%.]+%.(.+)$") or path
+	local shortLabel = string.match(path, "^[^%.]+%.(.+)$") or path
 	table.insert(entries, {
 		path = path,
 		min = min or default * 0.25,
 		max = max or default * 3,
 		step = step,
 		group = group,
-		label = label,
+		label = label or shortLabel,
 	})
 end
 
@@ -65,18 +72,21 @@ add("Receive", "Receive.BufferTime", 0.01)
 add("Receive", "Receive.BoxSize.Width", 0.2) -- T-037
 add("Receive", "Receive.BoxSize.Thickness", 0.1) -- T-037
 add("Receive", "Receive.BoxSize.Length", 0.2) -- T-037
+add("Receive", "Receive.PoseDuration", 0.05) -- T-038
 
 add("Set", "Set.TravelTime", 0.05)
 add("Set", "Set.LongDistance", 1)
 add("Set", "Set.ShortDistance", 0.25)
 add("Set", "Set.TargetAboveNet", 0.2)
 add("Set", "Set.BufferTime", 0.005)
+add("Set", "Set.PoseDuration", 0.05) -- T-038
 
 add("Spike", "Spike.MinSpeed", 3)
 add("Spike", "Spike.MaxSpeed", 5)
 add("Spike", "Spike.ChargeTime", 0.02)
 add("Spike", "Spike.HitboxRadius", 0.25)
 add("Spike", "Spike.BufferTime", 0.005)
+add("Spike", "Spike.PoseDuration", 0.05) -- T-038
 
 add("Feint", "Feint.Speed", 1)
 add("Feint", "Feint.MaxLandingDistanceFromNet", 0.25)
@@ -87,15 +97,36 @@ add("Block", "Block.DownAngle", 1)
 add("Dive", "Dive.Distance", 0.5)
 add("Dive", "Dive.PopApexY", 1)
 add("Dive", "Dive.PopTargetX", 0.5)
+add("Dive", "Dive.Duration", 0.05) -- T-038
+add("Dive", "Dive.Recovery", 0.05) -- T-038
+add("Dive", "Dive.LandBuffer", 0.01) -- T-038
+add("Dive", "Dive.HitWindowAfter", 0.01) -- T-038
 
 add("Jump", "Jump.MinHeight", 0.1)
 add("Jump", "Jump.MaxHeight", 0.25)
 add("Jump", "Jump.ChargeTime", 0.025)
-add("Jump", "Jump.FloatSpeedWindow", 1, 0, 30) -- T-036
-add("Jump", "Jump.FloatGravityCut", 0.05, 0, 0.9) -- T-036
+add("Jump", "Jump.FloatTime", 0.01, 0, 0.6, "Float time (s)") -- T-038 (replaces T-036's FloatSpeedWindow)
+add("Jump", "Jump.FloatGravityCut", 0.05, 0, 0.9, "Float strength") -- T-036
 
 add("Movement", "Movement.WalkSpeed", 1)
 add("Movement", "Movement.SprintSpeed", 1)
+
+-- T-038: the remaining gameplay timings.
+add("Stamina", "Stamina.RegenDelay", 0.05)
+add("Stamina", "Stamina.RegenPerSecond", 1)
+add("Stamina", "Stamina.RechargePerSecond", 1)
+add("Stamina", "Stamina.SprintCostPerSecond", 1)
+
+add("Practice balls", "Practice.Interval", 0.25)
+add("Practice balls", "Practice.StartDelay", 0.1)
+add("Practice balls", "Practice.ReceiveFlightTime", 0.05)
+add("Practice balls", "Practice.SetFlightTime", 0.05)
+
+add("Zone", "Zone.Duration", 1)
+
+add("HUD", "HUD.GhostTime", 0.05)
+add("HUD", "HUD.ChargeLinger", 0.01)
+add("HUD", "HUD.WeakFlashTime", 0.05)
 
 local TuneList = {}
 
@@ -111,6 +142,10 @@ TuneList.Groups = table.freeze({
 	"Dive",
 	"Jump",
 	"Movement",
+	"Stamina",
+	"Practice balls",
+	"Zone",
+	"HUD",
 })
 
 TuneList.Pairs = table.freeze({

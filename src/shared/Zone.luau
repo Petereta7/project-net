@@ -5,9 +5,11 @@
 -- the meter to 0 and makes the Zone active for `Duration` seconds (active while now < activeUntil).
 -- Touches during an active Zone earn nothing (GDD 3.11, A-006 / R-002).
 --
--- Config is injectable for tests: `Zone.new(cfg?)` stores the table on the state.
+-- Config is injectable for tests: `Zone.new(cfg?)` stores the table on the state. T-038: without one, the Duration
+-- comes from Tune.get("Zone.Duration") at activation (live tuning menu).
 
 local Config = require("./Config")
+local Tune = require("./Tune")
 
 export type ZoneConfig = {
 	PointsPerTouch: number,
@@ -22,6 +24,7 @@ export type State = {
 	points: number,
 	activeUntil: number?,
 	config: ZoneConfig,
+	tuned: boolean, -- T-038: config is the Config default -> Duration read through Tune.get
 }
 
 export type Multipliers = {
@@ -35,7 +38,7 @@ local INACTIVE: Multipliers = table.freeze({ power = 1, hitbox = 1, staminaCost 
 local Zone = {}
 
 function Zone.new(cfg: ZoneConfig?): State
-	return { points = 0, activeUntil = nil, config = cfg or (Config.Zone :: any) }
+	return { points = 0, activeUntil = nil, config = cfg or (Config.Zone :: any), tuned = cfg == nil }
 end
 
 function Zone.isActive(z: State, now: number): boolean
@@ -60,7 +63,7 @@ function Zone.activate(z: State, now: number): boolean
 		return false
 	end
 	z.points = 0
-	z.activeUntil = now + z.config.Duration
+	z.activeUntil = now + (if z.tuned then Tune.get("Zone.Duration") else z.config.Duration)
 	return true
 end
 

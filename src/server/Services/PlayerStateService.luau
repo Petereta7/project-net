@@ -9,7 +9,7 @@
 -- reduction. `Spend` refuses when short (dive); `SpendForTouch` never refuses (ball touches, GDD 3.2).
 --
 -- Movement (T-009): the owning client sends Net.ActionState { sprinting, recharging, jumpCharge? } on change.
---   * sprinting  -> drain Config.Stamina.SprintCostPerSecond (x Zone cost) every tick. When stamina hits 0 the
+--   * sprinting  -> drain Stamina.SprintCostPerSecond (Tune.get, T-038; x Zone cost) every tick. When stamina hits 0 the
 --                   server forces sprinting off; the client sees `sprinting = false` with stamina 0 in PlayerState
 --                   and must send `sprinting = true` again (re-press Sprint) to resume.
 --   * recharging -> Stamina.tick at RechargePerSecond (overrides any drain).
@@ -47,6 +47,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local DiveMath = require(ReplicatedStorage.Shared.DiveMath)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Stamina = require(ReplicatedStorage.Shared.Stamina)
+local Tune = require(ReplicatedStorage.Shared.Tune)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Zone = require(ReplicatedStorage.Shared.Zone)
 
@@ -141,7 +142,7 @@ local function add(player: Player)
 		return
 	end
 	local state: PlayerState = {
-		stamina = Stamina.new(now()),
+		stamina = Stamina.new(now(), Stamina.tunedConfig()),
 		zone = Zone.new(),
 		recharging = false,
 		bumpStance = false,
@@ -290,10 +291,13 @@ end
 
 local function step(dt: number)
 	local t = now()
+	local cfg = Stamina.tunedConfig() -- T-038: live-tuned regen timings, read every tick
+	local sprintCost = Tune.get("Stamina.SprintCostPerSecond")
 	for _, state in states do
+		state.stamina.config = cfg
 		local perSecond = state.drainPerSecond
 		if state.sprinting then
-			perSecond += Config.Stamina.SprintCostPerSecond
+			perSecond += sprintCost
 		end
 		if perSecond > 0 and not state.recharging then
 			Stamina.drain(state.stamina, perSecond * costMultiplier(state, t), dt, t)

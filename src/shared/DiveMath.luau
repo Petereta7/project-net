@@ -5,6 +5,7 @@
 -- Timeline from the dive start (time 0): lunge [0, Duration], recovery (Duration, Duration + Recovery]. The dive box is
 -- active over [0, Duration + HitWindowAfter]. Lunge distance along the dive direction: ease-out
 -- offset(t) = Distance x (1 - (1 - t / Duration)^2), speed = 2 x Distance / Duration x (1 - t / Duration).
+-- T-038: Duration / Recovery / HitWindowAfter (and Distance) are read through Tune.get at use time (live tuning menu).
 
 local Config = require("./Config")
 local TouchMath = require("./TouchMath")
@@ -15,18 +16,17 @@ local DiveMath = {}
 -- Distance (studs) along the dive direction `t` seconds after the dive start: 0 at 0, Dive.Distance at Dive.Duration
 -- (and after), monotonic.
 function DiveMath.lungeOffset(t: number): number
-	local d = Config.Dive
-	local s = math.clamp(t / d.Duration, 0, 1)
+	local s = math.clamp(t / Tune.get("Dive.Duration"), 0, 1)
 	return Tune.get("Dive.Distance") * (1 - (1 - s) * (1 - s))
 end
 
 -- Lunge speed (studs/s, the derivative of lungeOffset) `t` seconds after the dive start; 0 outside the lunge.
 function DiveMath.lungeSpeed(t: number): number
-	local d = Config.Dive
-	if t < 0 or t >= d.Duration then
+	local duration = Tune.get("Dive.Duration")
+	if t < 0 or t >= duration then
 		return 0
 	end
-	return 2 * Tune.get("Dive.Distance") / d.Duration * (1 - t / d.Duration)
+	return 2 * Tune.get("Dive.Distance") / duration * (1 - t / duration)
 end
 
 -- Is the dive box active at time `t` for a dive that started at `diveAt` (same clock)? [diveAt, diveAt + Duration +
@@ -35,8 +35,7 @@ function DiveMath.inHitWindow(t: number, diveAt: number?): boolean
 	if not diveAt then
 		return false
 	end
-	local d = Config.Dive
-	return t >= diveAt and t <= diveAt + d.Duration + d.HitWindowAfter
+	return t >= diveAt and t <= diveAt + Tune.get("Dive.Duration") + Tune.get("Dive.HitWindowAfter")
 end
 
 -- Is a dive that started at `diveAt` still running (lunge or recovery) at `t`? nil `diveAt` -> false.
@@ -44,8 +43,7 @@ function DiveMath.busy(t: number, diveAt: number?): boolean
 	if not diveAt then
 		return false
 	end
-	local d = Config.Dive
-	return t >= diveAt and t < diveAt + d.Duration + d.Recovery
+	return t >= diveAt and t < diveAt + Tune.get("Dive.Duration") + Tune.get("Dive.Recovery")
 end
 
 -- Stamina a dive costs: Stamina.DiveCost, x the Zone stamina-cost reduction while the Zone is active.

@@ -1,13 +1,17 @@
 --!strict
 -- JumpMath (T-036, GDD 3.3): pure jump-float math. No Instance / `game` access (unit-tested in Lune).
 --
--- Float: while |vertical speed| < w (Jump.FloatSpeedWindow) a fraction c (Jump.FloatGravityCut) of gravity g is cancelled,
+-- Float: while |vertical speed| < w (the float window) a fraction c (Jump.FloatGravityCut) of gravity g is cancelled,
 -- so the character hangs near the apex. To keep the apex at the target height (spike reach and block heights are tuned
 -- around Jump.MinHeight / MaxHeight) the launch height handed to the Humanoid is lowered by the extra rise the float adds.
 --
 -- hw = w² / (2g) is the rise from speed w to 0 at full gravity; inside the window the reduced gravity g(1 − c) makes that
 -- hw / (1 − c), i.e. hw · c / (1 − c) more (floatExtraHeight). Expected (g 196.2, w 12, c 0.5): extra 0.36697, launch
 -- 6.633 / 2.633 for apex 7 / 3, air time 0.642 / 0.450 s.
+--
+-- T-038: the float is tuned as a time T (Jump.FloatTime): inside the window the character decelerates at g(1 − c), so it
+-- spends 2w / (g(1 − c)) there (up and down). windowFromTime inverts that: w = T · g · (1 − c) / 2
+-- (T 0.245, g 196.2, c 0.5 -> w 12.01725).
 
 local JumpMath = {}
 
@@ -16,6 +20,11 @@ local MAX_CUT = 0.99
 
 local function clampCut(c: number): number
 	return math.clamp(c, 0, MAX_CUT)
+end
+
+-- T-038: the speed window w whose float (up and down through the apex) lasts `T` seconds.
+function JumpMath.windowFromTime(T: number, g: number, c: number): number
+	return math.max(T, 0) * math.max(g, 0) * (1 - clampCut(c)) / 2
 end
 
 -- Extra rise (studs) the float adds to a launch faster than the window.

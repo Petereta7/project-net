@@ -7,8 +7,11 @@
 --
 -- Config is injectable for tests: `Stamina.new(now, cfg?)` stores the table on the state, so every
 -- later call on that state uses the same values. `jumpCost(charge, cfg?)` takes it directly.
+-- T-038: `Stamina.tunedConfig()` is Config.Stamina with the live-tuned timings (RegenDelay, RegenPerSecond,
+-- RechargePerSecond) from Tune.get; PlayerStateService builds it every tick and puts it on each state.
 
 local Config = require("./Config")
+local Tune = require("./Tune")
 
 export type StaminaConfig = {
 	Max: number,
@@ -30,6 +33,15 @@ local Stamina = {}
 
 local function default(): StaminaConfig
 	return Config.Stamina :: any
+end
+
+-- T-038: Config.Stamina with the TuneList timings read through Tune.get (a new table each call).
+function Stamina.tunedConfig(): StaminaConfig
+	local c: StaminaConfig = table.clone(default())
+	c.RegenDelay = Tune.get("Stamina.RegenDelay")
+	c.RegenPerSecond = Tune.get("Stamina.RegenPerSecond")
+	c.RechargePerSecond = Tune.get("Stamina.RechargePerSecond")
+	return c
 end
 
 function Stamina.new(now: number, cfg: StaminaConfig?): State
