@@ -20,6 +20,7 @@ local Config = {
 		ShowTouchReadout = true, -- T-029, practice/debug touch readout (shown only while Practice.Enabled too)
 		ReadoutLines = 5, -- T-029, lines kept in the readout (newest on top)
 		ReadoutLateWindow = 0.5, -- T-029, s: a whiff within this long after the ball left the hitbox reads "late <ms>"
+		AllowLiveTuning = false, -- T-031, live tuning menu (P) outside Studio: true also allows the place creator in a live server
 	},
 
 	Ball = {

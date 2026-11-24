@@ -108,5 +108,17 @@ export type PracticeCommandPayload = {
 	mode: string,
 }
 
+-- Client -> server (T-031): change one live tuning value (`path` in TuneList, `value` a finite number) or reset one path /
+-- "all". Untrusted: the server checks Tune.canEdit, every field's type and a per-player rate limit; Tune.set clamps.
+export type TuneRequestPayload = {
+	path: string?,
+	value: number?,
+	reset: string?,
+}
+
+-- Server -> all (T-031): every live override ({ [TuneList path]: value }); empty = all Config defaults. Clients only
+-- Tune.applySnapshot it. Sent on every change and to each player on join.
+export type TuneStatePayload = { [string]: number }
+
 -- Roblox requires a module to return exactly one non-nil value; this module only exports types.
 return {}

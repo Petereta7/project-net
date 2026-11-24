@@ -24,6 +24,7 @@
 local BallSim = require("./BallSim")
 local Config = require("./Config")
 local Court = require("./Court")
+local Tune = require("./Tune")
 local Types = require("./Types")
 
 export type Mode = "Off" | "Receive" | "Set" | "Spike" | "Block"
@@ -78,7 +79,7 @@ end
 -- Apex height of the Spike-mode set.
 function PracticeMath.spikeApexY(): number
 	local p = Config.Practice
-	return Court.netTopY() + Config.Jump.MaxHeight * p.SpikeReachFraction + p.SpikeApexAboveReach
+	return Court.netTopY() + Tune.get("Jump.MaxHeight") * p.SpikeReachFraction + p.SpikeApexAboveReach
 end
 
 -- Launch for `mode` (not "Off") aimed at a player standing at `playerPos` (only X/Z are used).

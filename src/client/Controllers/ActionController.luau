@@ -62,6 +62,7 @@ local Signal = require(ReplicatedStorage.Shared.Signal)
 local TouchReadout = require(ReplicatedStorage.Shared.TouchReadout)
 local TouchMath = require(ReplicatedStorage.Shared.TouchMath)
 local Trajectory = require(ReplicatedStorage.Shared.Trajectory)
+local Tune = require(ReplicatedStorage.Shared.Tune)
 local Types = require(ReplicatedStorage.Shared.Types)
 local BallRenderer = require(script.Parent.BallRenderer)
 local InputController = require(script.Parent.InputController)
@@ -238,7 +239,7 @@ local function showPose(
 end
 
 local function receiveCharge(): number
-	return math.clamp((os.clock() - receiveChargeStart) / Config.Receive.ChargeTime, 0, 1)
+	return math.clamp((os.clock() - receiveChargeStart) / Tune.get("Receive.ChargeTime"), 0, 1)
 end
 
 local function hitboxMult(): number
@@ -567,7 +568,8 @@ local function releaseSpike()
 		return
 	end
 	local t = os.clock()
-	armedSpike = { expires = t + Config.Spike.BufferTime, releasedAt = t, charge = charge, feint = feint }
+	armedSpike =
+		{ expires = t + Tune.get("Spike.BufferTime"), releasedAt = t, charge = charge, feint = feint }
 end
 
 local function releaseReceive()
@@ -587,7 +589,7 @@ local function releaseReceive()
 	end
 	-- T-021: not in the box yet -> arm. A ball that has already passed never enters again, so that is still a whiff.
 	local t = os.clock()
-	armedReceive = { expires = t + Config.Receive.BufferTime, releasedAt = t, charge = charge }
+	armedReceive = { expires = t + Tune.get("Receive.BufferTime"), releasedAt = t, charge = charge }
 end
 
 -- T-018: F / R pressed. No charge. T-021: outside the hitbox the press is armed for Set.BufferTime.
@@ -603,7 +605,7 @@ local function trySet(back: boolean)
 		return
 	end
 	local t = os.clock()
-	armedSet = { expires = t + Config.Set.BufferTime, pressedAt = t, back = back }
+	armedSet = { expires = t + Tune.get("Set.BufferTime"), pressedAt = t, back = back }
 end
 
 -- T-019: landing cancels a charge. An armed spike fires when the ball enters the sphere (entry time interpolated

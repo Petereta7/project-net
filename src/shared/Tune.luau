@@ -1,0 +1,187 @@
+--!strict
+-- Tune (T-031): runtime overrides of the Config values in shared/TuneList (the live tuning menu). Pure: no Instance /
+-- `game` access (unit-tested in Lune). Config stays the single source of defaults (GDD 0); an override lasts until the
+-- server stops.
+--
+--   Tune.get(path)            override or Config default. Errors on a path not in TuneList (catches typos).
+--   Tune.set(path, value)     rejects unlisted paths and non-number / non-finite values; clamps to the entry range,
+--                             then to its TuneList pair (low <= high: pushed past the partner -> the partner's value).
+--                             Returns (true, stored value) or (false, nil).
+--   Tune.reset(path) / resetAll()
+--   Tune.snapshot()           overrides only ({ [path]: value }); a value equal to its default is not an override.
+--   Tune.applySnapshot(t)     resetAll, then `set` every entry (same validation; two passes in sorted order so a pair
+--                             moved together past its default partner still lands where the snapshot says).
+--   Tune.exportLines()        "path = value -- was default" per override, sorted by path, numbers as %.4g.
+--   Tune.Changed              fires once (no arguments) after any call that changed a value.
+--   Tune.canEdit(isStudio, allowFlag, userId, creatorId)
+--
+-- Who may change values (server TuneService) and replication (server -> all, clients only applySnapshot) live outside.
+-- Readers call Tune.get at use time; never cache a listed value at require time.
+
+local Signal = require("./Signal")
+local TuneList = require("./TuneList")
+
+local Tune = {}
+
+Tune.Changed = Signal.new() :: Signal.Signal<>
+
+local entryOf: { [string]: TuneList.Entry } = {}
+local defaults: { [string]: number } = {}
+for _, entry in TuneList.Entries do
+	entryOf[entry.path] = entry
+	defaults[entry.path] = TuneList.defaultOf(entry.path) :: number
+end
+
+-- path -> the pair it belongs to and whether it is the low side.
+local pairOf: { [string]: { pair: TuneList.Pair, isLow: boolean } } = {}
+for _, pair in TuneList.Pairs do
+	pairOf[pair.low] = { pair = pair, isLow = true }
+	pairOf[pair.high] = { pair = pair, isLow = false }
+end
+
+local overrides: { [string]: number } = {}
+
+local function current(path: string): number
+	local v = overrides[path]
+	if v ~= nil then
+		return v
+	end
+	return defaults[path]
+end
+
+local function store(path: string, value: number): boolean
+	local before = current(path)
+	if value == defaults[path] then
+		overrides[path] = nil
+	else
+		overrides[path] = value
+	end
+	return before ~= value
+end
+
+local function fmt(v: number): string
+	return string.format("%.4g", v)
+end
+
+function Tune.get(path: string): number
+	local v = overrides[path]
+	if v ~= nil then
+		return v
+	end
+	local d = defaults[path]
+	if d == nil then
+		error(`Tune.get: {path} is not in TuneList`, 2)
+	end
+	return d
+end
+
+function Tune.isListed(path: unknown): boolean
+	return type(path) == "string" and entryOf[path] ~= nil
+end
+
+function Tune.default(path: string): number?
+	return defaults[path]
+end
+
+-- set without firing Changed; returns (ok, stored, changed).
+local function setQuiet(path: unknown, value: unknown): (boolean, number?, boolean)
+	if type(path) ~= "string" or type(value) ~= "number" then
+		return false, nil, false
+	end
+	local entry = entryOf[path]
+	if not entry or value ~= value or value == math.huge or value == -math.huge then
+		return false, nil, false
+	end
+	local v = math.clamp(value, entry.min, entry.max)
+	local p = pairOf[path]
+	if p then
+		if p.isLow then
+			v = math.min(v, current(p.pair.high))
+		else
+			v = math.max(v, current(p.pair.low))
+		end
+	end
+	local changed = store(path, v)
+	return true, v, changed
+end
+
+function Tune.set(path: unknown, value: unknown): (boolean, number?)
+	local ok, v, changed = setQuiet(path, value)
+	if changed then
+		Tune.Changed:Fire()
+	end
+	return ok, v
+end
+
+function Tune.reset(path: string)
+	if overrides[path] ~= nil then
+		overrides[path] = nil
+		Tune.Changed:Fire()
+	end
+end
+
+function Tune.resetAll()
+	if next(overrides) ~= nil then
+		table.clear(overrides)
+		Tune.Changed:Fire()
+	end
+end
+
+function Tune.snapshot(): { [string]: number }
+	return table.clone(overrides)
+end
+
+function Tune.applySnapshot(t: unknown)
+	local before = table.clone(overrides)
+	table.clear(overrides)
+	if type(t) == "table" then
+		local paths: { string } = {}
+		for path in t :: { [any]: any } do
+			if type(path) == "string" and entryOf[path] then
+				table.insert(paths, path)
+			end
+		end
+		table.sort(paths)
+		for _ = 1, 2 do
+			for _, path in paths do
+				setQuiet(path, (t :: any)[path])
+			end
+		end
+	end
+	local changed = false
+	for path, v in overrides do
+		if before[path] ~= v then
+			changed = true
+		end
+	end
+	for path in before do
+		if overrides[path] == nil then
+			changed = true
+		end
+	end
+	if changed then
+		Tune.Changed:Fire()
+	end
+end
+
+function Tune.exportLines(): { string }
+	local paths: { string } = {}
+	for path in overrides do
+		table.insert(paths, path)
+	end
+	table.sort(paths)
+	local lines: { string } = {}
+	for _, path in paths do
+		table.insert(
+			lines,
+			string.format("%s = %s -- was %s", path, fmt(overrides[path]), fmt(defaults[path]))
+		)
+	end
+	return lines
+end
+
+function Tune.canEdit(isStudio: boolean, allowFlag: boolean, userId: number, creatorId: number): boolean
+	return isStudio or (allowFlag and userId == creatorId)
+end
+
+return Tune

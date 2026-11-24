@@ -37,6 +37,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local DiveMath = require(ReplicatedStorage.Shared.DiveMath)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Stamina = require(ReplicatedStorage.Shared.Stamina)
+local Tune = require(ReplicatedStorage.Shared.Tune)
 local Types = require(ReplicatedStorage.Shared.Types)
 local ActionController = require(script.Parent.ActionController)
 local CameraController = require(script.Parent.CameraController)
@@ -101,7 +102,7 @@ local function currentCharge(): number
 	-- applies the same cap when it charges the jump.
 	local mult = if serverZoneActive then Config.Zone.StaminaCostMultiplier else 1
 	local affordable = Stamina.affordableJumpCharge(serverStamina / mult)
-	return math.min(math.clamp((os.clock() - chargeStart) / Config.Jump.ChargeTime, 0, 1), affordable)
+	return math.min(math.clamp((os.clock() - chargeStart) / Tune.get("Jump.ChargeTime"), 0, 1), affordable)
 end
 
 local function releaseJump()
@@ -117,7 +118,8 @@ local function releaseJump()
 	local charge = currentCharge()
 	send(sentSprinting, sentRecharging, sentStance, charge)
 	h.UseJumpPower = false
-	h.JumpHeight = Config.Jump.MinHeight + (Config.Jump.MaxHeight - Config.Jump.MinHeight) * charge
+	local minH, maxH = Tune.get("Jump.MinHeight"), Tune.get("Jump.MaxHeight")
+	h.JumpHeight = minH + (maxH - minH) * charge
 	h:SetStateEnabled(Enum.HumanoidStateType.Jumping, true)
 	h:ChangeState(Enum.HumanoidStateType.Jumping)
 end
@@ -268,11 +270,11 @@ local function update()
 		h.WalkSpeed = 0
 		charging = false
 	elseif stance then
-		h.WalkSpeed = Config.Movement.WalkSpeed * Config.Movement.BumpStanceSpeedMultiplier
+		h.WalkSpeed = Tune.get("Movement.WalkSpeed") * Config.Movement.BumpStanceSpeedMultiplier
 	elseif sprinting then
-		h.WalkSpeed = Config.Movement.SprintSpeed
+		h.WalkSpeed = Tune.get("Movement.SprintSpeed")
 	else
-		h.WalkSpeed = Config.Movement.WalkSpeed
+		h.WalkSpeed = Tune.get("Movement.WalkSpeed")
 	end
 	if charging and not grounded then
 		charging = false -- walked off a ledge mid-charge
@@ -318,7 +320,7 @@ local function onCharacter(character: Model)
 		return
 	end
 	h.UseJumpPower = false
-	h.JumpHeight = Config.Jump.MinHeight
+	h.JumpHeight = Tune.get("Jump.MinHeight")
 	h.AutoRotate = not Config.Camera.FaceCamera
 	h:SetStateEnabled(Enum.HumanoidStateType.Jumping, false)
 	h.StateChanged:Connect(function(_old: Enum.HumanoidStateType, new: Enum.HumanoidStateType)
@@ -356,6 +358,12 @@ end
 
 function CharacterController:Start()
 	Net.PlayerState().OnClientEvent:Connect(onPlayerState)
+	-- T-031: re-apply tuned values held on the Humanoid (WalkSpeed is re-applied every frame anyway).
+	Tune.Changed:Connect(function()
+		if humanoid and not charging then
+			humanoid.JumpHeight = Tune.get("Jump.MinHeight")
+		end
+	end)
 
 	InputController.Changed:Connect(function(action, isDown)
 		if action == "Jump" then

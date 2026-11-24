@@ -1,0 +1,122 @@
+--!strict
+-- TuneService (T-031): authority for the live tuning overrides (shared/Tune, allowlist shared/TuneList).
+--
+-- Net.TuneRequest (client -> server, Types.TuneRequestPayload) is dropped unless
+-- Tune.canEdit(RunService:IsStudio(), Config.Debug.AllowLiveTuning, player.UserId, game.CreatorId), the payload is a
+-- table whose fields have the right types ({ path: string, value: number } or { reset: string }, path listed in
+-- TuneList, value finite; reset = a listed path or "all"), and the player sent at most RATE_LIMIT requests in the
+-- current 1 s window (the rest are dropped). Valid requests go through Tune.set / reset / resetAll (which clamp), and
+-- every change is broadcast as the full snapshot on Net.TuneState; each joining player gets the snapshot too. Clients
+-- only Tune.applySnapshot what arrives here, so client prediction and the server always use the same numbers.
+-- Changes are logged: [NET] Tune Spike.MaxSpeed = 100 (was 140) by Name
+--
+-- Debug bridge (Studio only, see BallService for why): ServerStorage.NetDebug.TuneDebug is a BindableFunction
+-- (path: string) -> number: the server's live Tune.get(path) (MCP execute_luau runs in another VM with its own Tune).
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local ServerStorage = game:GetService("ServerStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Net = require(ReplicatedStorage.Shared.Net)
+local Tune = require(ReplicatedStorage.Shared.Tune)
+
+local RATE_LIMIT = 20 -- requests per player per second (T-031)
+
+local TuneService = {}
+
+type Window = { start: number, count: number }
+local windows: { [Player]: Window } = {}
+
+local function canEdit(player: Player): boolean
+	return Tune.canEdit(RunService:IsStudio(), Config.Debug.AllowLiveTuning, player.UserId, game.CreatorId)
+end
+
+local function allowRate(player: Player): boolean
+	local t = os.clock()
+	local w = windows[player]
+	if not w or t - w.start >= 1 then
+		windows[player] = { start = t, count = 1 }
+		return true
+	end
+	if w.count >= RATE_LIMIT then
+		return false
+	end
+	w.count += 1
+	return true
+end
+
+local function isFiniteNumber(v: unknown): boolean
+	return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
+end
+
+local function onRequest(player: Player, payload: unknown)
+	if not canEdit(player) or not allowRate(player) or type(payload) ~= "table" then
+		return
+	end
+	local p = payload :: { [any]: unknown }
+	local reset = p.reset
+	if reset ~= nil then
+		if reset == "all" then
+			Tune.resetAll()
+			print(`[NET] Tune reset all by {player.Name}`)
+		elseif Tune.isListed(reset) then
+			Tune.reset(reset :: string)
+			print(`[NET] Tune reset {reset} by {player.Name}`)
+		end
+		return
+	end
+	local path, value = p.path, p.value
+	if not Tune.isListed(path) or not isFiniteNumber(value) then
+		return
+	end
+	local before = Tune.get(path :: string)
+	local ok, stored = Tune.set(path, value)
+	if ok then
+		print(
+			string.format(
+				"[NET] Tune %s = %.4g (was %.4g) by %s",
+				path :: string,
+				stored :: number,
+				before,
+				player.Name
+			)
+		)
+	end
+end
+
+function TuneService:Init() end
+
+function TuneService:Start()
+	local stateRemote = Net.TuneState()
+	Net.TuneRequest().OnServerEvent:Connect(onRequest)
+	Tune.Changed:Connect(function()
+		stateRemote:FireAllClients(Tune.snapshot())
+	end)
+	local function sendTo(player: Player)
+		stateRemote:FireClient(player, Tune.snapshot())
+	end
+	Players.PlayerAdded:Connect(sendTo)
+	for _, player in Players:GetPlayers() do
+		sendTo(player)
+	end
+	Players.PlayerRemoving:Connect(function(player: Player)
+		windows[player] = nil
+	end)
+
+	if RunService:IsStudio() then
+		local folder = ServerStorage:FindFirstChild("NetDebug") or Instance.new("Folder")
+		folder.Name = "NetDebug"
+		folder.Parent = ServerStorage
+		local debug = Instance.new("BindableFunction")
+		debug.Name = "TuneDebug"
+		debug.OnInvoke = function(path: unknown): number
+			assert(Tune.isListed(path), "TuneDebug(path: TuneList path)")
+			return Tune.get(path :: string)
+		end
+		debug.Parent = folder
+	end
+end
+
+return TuneService

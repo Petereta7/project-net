@@ -1,0 +1,119 @@
+--!strict
+-- TuneList (T-031): the allowlist of Config values the live tuning menu may override (see shared/Tune). Pure data.
+--
+-- Each entry: { path = Config path ("Spike.MaxSpeed"), min, max, step (one -/+ click in the menu), group (menu
+-- section), label (row text) }. Ranges are [default x 0.25, default x 3] unless the T-031 spec names them (BallFeel);
+-- steps are a round number near default / 20. TuneList.spec checks every path is a Config number inside its range.
+-- Order = menu order (groups in the T-031 order).
+--
+-- Pairs: `low` must stay <= `high`. Tune.set clamps a value pushed past its partner to the partner's value.
+
+local Config = require("./Config")
+
+export type Entry = {
+	path: string,
+	min: number,
+	max: number,
+	step: number,
+	group: string,
+	label: string,
+}
+
+export type Pair = { low: string, high: string }
+
+-- Config value at a dotted path (nil if missing or not a number).
+local function defaultOf(path: string): number?
+	local node: any = Config
+	for part in string.gmatch(path, "[^%.]+") do
+		if type(node) ~= "table" then
+			return nil
+		end
+		node = node[part]
+	end
+	return if type(node) == "number" then node else nil
+end
+
+local entries: { Entry } = {}
+
+local function add(group: string, path: string, step: number, min: number?, max: number?)
+	local default = defaultOf(path)
+	assert(default ~= nil, `TuneList: {path} is not a number in Config`)
+	-- "BallFeel.Spike.Drag" -> "Spike.Drag"; "Spike.MaxSpeed" -> "MaxSpeed"
+	local label = string.match(path, "^[^%.]+%.(.+)$") or path
+	table.insert(entries, {
+		path = path,
+		min = min or default * 0.25,
+		max = max or default * 3,
+		step = step,
+		group = group,
+		label = label,
+	})
+end
+
+for _, kind in { "Serve", "Receive", "Set", "Spike", "Feint", "Block", "Dive" } do
+	add("Arc (BallFeel)", `BallFeel.{kind}.GravityScale`, 0.05, 0.3, 3)
+	add("Arc (BallFeel)", `BallFeel.{kind}.Drag`, 0.01, 0, 2)
+end
+
+add("Receive", "Receive.LongDistance", 1)
+add("Receive", "Receive.ShortDistance", 0.5)
+add("Receive", "Receive.ArcHeight", 0.5)
+add("Receive", "Receive.ChargeTime", 0.02)
+add("Receive", "Receive.MaxAngularErrorDegrees", 1)
+add("Receive", "Receive.BufferTime", 0.01)
+
+add("Set", "Set.TravelTime", 0.05)
+add("Set", "Set.LongDistance", 1)
+add("Set", "Set.ShortDistance", 0.25)
+add("Set", "Set.TargetAboveNet", 0.2)
+add("Set", "Set.BufferTime", 0.005)
+
+add("Spike", "Spike.MinSpeed", 3)
+add("Spike", "Spike.MaxSpeed", 5)
+add("Spike", "Spike.ChargeTime", 0.02)
+add("Spike", "Spike.HitboxRadius", 0.25)
+add("Spike", "Spike.BufferTime", 0.005)
+
+add("Feint", "Feint.Speed", 1)
+add("Feint", "Feint.MaxLandingDistanceFromNet", 0.25)
+
+add("Block", "Block.ReflectSpeedMultiplier", 0.03)
+add("Block", "Block.DownAngle", 1)
+
+add("Dive", "Dive.Distance", 0.5)
+add("Dive", "Dive.PopApexY", 1)
+add("Dive", "Dive.PopTargetX", 0.5)
+
+add("Jump", "Jump.MinHeight", 0.1)
+add("Jump", "Jump.MaxHeight", 0.25)
+add("Jump", "Jump.ChargeTime", 0.025)
+
+add("Movement", "Movement.WalkSpeed", 1)
+add("Movement", "Movement.SprintSpeed", 1)
+
+local TuneList = {}
+
+TuneList.Entries = table.freeze(entries)
+
+TuneList.Groups = table.freeze({
+	"Arc (BallFeel)",
+	"Receive",
+	"Set",
+	"Spike",
+	"Feint",
+	"Block",
+	"Dive",
+	"Jump",
+	"Movement",
+})
+
+TuneList.Pairs = table.freeze({
+	{ low = "Spike.MinSpeed", high = "Spike.MaxSpeed" },
+	{ low = "Receive.ShortDistance", high = "Receive.LongDistance" },
+	{ low = "Set.ShortDistance", high = "Set.LongDistance" },
+	{ low = "Jump.MinHeight", high = "Jump.MaxHeight" },
+} :: { Pair })
+
+TuneList.defaultOf = defaultOf
+
+return TuneList

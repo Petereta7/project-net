@@ -29,11 +29,13 @@
 -- pops high (apex Dive.PopApexY) toward the diver's own mid-court (TouchMath.buildDive). Timing is in DiveMath.
 -- T-022: receiveBox / setBox / spikeHand / blockBox / diveBox return each hitbox's geometry; the hit tests and the client's HitboxVisualizer both
 -- use them, so the drawing can't disagree with the real check.
+-- T-031: values in shared/TuneList (live tuning menu) are read through Tune.get at use time, never cached.
 
 local BallSim = require("./BallSim")
 local Config = require("./Config")
 local Court = require("./Court")
 local Trajectory = require("./Trajectory")
+local Tune = require("./Tune")
 
 local TouchMath = {}
 
@@ -64,14 +66,14 @@ end
 
 -- Largest angular error (degrees) for a receive at `charge` (0..1): MaxAngularErrorDegrees x (1 - charge).
 function TouchMath.receiveMaxErrorDegrees(charge: number): number
-	return Config.Receive.MaxAngularErrorDegrees * (1 - math.clamp(charge, 0, 1))
+	return Tune.get("Receive.MaxAngularErrorDegrees") * (1 - math.clamp(charge, 0, 1))
 end
 
 -- Horizontal pass distance for a camera pitch (degrees, clamped to +-90), before the power multiplier.
 function TouchMath.receiveDistance(pitchDeg: number): number
 	local p = math.abs(math.clamp(pitchDeg, -90, 90))
-	local r = Config.Receive
-	return r.ShortDistance + (r.LongDistance - r.ShortDistance) * (1 - p / 90)
+	local short, long = Tune.get("Receive.ShortDistance"), Tune.get("Receive.LongDistance")
+	return short + (long - short) * (1 - p / 90)
 end
 
 -- Launch velocity of a receive from `contact`. `yawDir` is the facing (made horizontal + unit here), `errorDeg` the
@@ -97,7 +99,7 @@ function TouchMath.receiveVelocity(
 	local dir = TouchMath.rotateYaw(TouchMath.flatUnit(yawDir) or Vector3.xAxis, errorDeg)
 	local distance = TouchMath.receiveDistance(pitchDeg) * (power or 1)
 	local floorY = BallSim.floorContactY()
-	local vy = BallSim.apexLaunchSpeed(Config.Receive.ArcHeight, g, k)
+	local vy = BallSim.apexLaunchSpeed(Tune.get("Receive.ArcHeight"), g, k)
 	local vertical = Trajectory.new(contact, Vector3.new(0, vy, 0), 0, nil, g, k)
 	local landAt = Trajectory.timeAtHeight(vertical, floorY) -- t0 = 0, so this is the flight time
 	-- Degenerate (contact below the floor contact height with no rise): aim for just after the apex.
@@ -128,8 +130,8 @@ end
 -- T-018: horizontal set distance for a camera pitch (degrees, clamped to +-90), before the power multiplier.
 function TouchMath.setDistance(pitchDeg: number): number
 	local p = math.abs(math.clamp(pitchDeg, -90, 90))
-	local s = Config.Set
-	return s.ShortDistance + (s.LongDistance - s.ShortDistance) * (1 - p / 90)
+	local short, long = Tune.get("Set.ShortDistance"), Tune.get("Set.LongDistance")
+	return short + (long - short) * (1 - p / 90)
 end
 
 -- T-018: horizontal unit direction of a set: the horizontal camera look (`aim`), or the character facing (`look`) if
@@ -142,7 +144,7 @@ end
 -- T-018: the set target point: `distance` from the contact along `dir` (horizontal), at the net top + TargetAboveNet.
 function TouchMath.setTarget(contact: Vector3, dir: Vector3, distance: number): Vector3
 	local flat = Vector3.new(contact.X, 0, contact.Z) + dir * distance
-	return Vector3.new(flat.X, Court.netTopY() + Config.Set.TargetAboveNet, flat.Z)
+	return Vector3.new(flat.X, Court.netTopY() + Tune.get("Set.TargetAboveNet"), flat.Z)
 end
 
 -- T-018: the set trajectory for a touch at time `t` on `old` (shared by the server and the predicting client; sets
@@ -161,7 +163,7 @@ function TouchMath.buildSet(
 	local dir = TouchMath.setDirection(aim, look, back)
 	local distance = TouchMath.setDistance(TouchMath.pitchDegrees(aim)) * power
 	local target = TouchMath.setTarget(contact, dir, distance)
-	local v0 = BallSim.solveLaunch(contact, target, Config.Set.TravelTime, g, k)
+	local v0 = BallSim.solveLaunch(contact, target, Tune.get("Set.TravelTime"), g, k)
 	return Trajectory.new(contact, v0, t, nil, g, k)
 end
 
@@ -281,7 +283,6 @@ end
 -- sign) the incoming horizontal velocity mirrored across the net plane (straight across if that is zero).
 -- Speed = |vIn| x Block.ReflectSpeedMultiplier x `power`.
 function TouchMath.blockVelocity(vIn: Vector3, root: CFrame, power: number): Vector3
-	local b = Config.Block
 	local side = TouchMath.blockerSide(root)
 	local facing = TouchMath.flatUnit(root.LookVector)
 	local h: Vector3
@@ -290,9 +291,9 @@ function TouchMath.blockVelocity(vIn: Vector3, root: CFrame, power: number): Vec
 	else
 		h = TouchMath.flatUnit(Vector3.new(-vIn.X, 0, vIn.Z)) or Vector3.new(-side, 0, 0)
 	end
-	local a = math.rad(b.DownAngle)
+	local a = math.rad(Tune.get("Block.DownAngle"))
 	local dir = h * math.cos(a) - Vector3.yAxis * math.sin(a)
-	return dir * vIn.Magnitude * b.ReflectSpeedMultiplier * power
+	return dir * vIn.Magnitude * Tune.get("Block.ReflectSpeedMultiplier") * power
 end
 
 -- T-023: velocity of a wipe (incoming Spike off the top of the hands): horizontal = incoming horizontal x
@@ -359,7 +360,7 @@ end
 -- T-024: where a dive pop lands: the diver's own side mid-court, (side x Dive.PopTargetX, floor contact Y, contact.Z / 2).
 -- `side` = the X sign of the diver's court (-1 = side A, +1 = side B; TouchMath.blockerSide of the diver's root).
 function TouchMath.divePopTarget(contact: Vector3, side: number): Vector3
-	return Vector3.new(side * Config.Dive.PopTargetX, BallSim.floorContactY(), contact.Z * 0.5)
+	return Vector3.new(side * Tune.get("Dive.PopTargetX"), BallSim.floorContactY(), contact.Z * 0.5)
 end
 
 -- T-024 (GDD 3.8 note): launch velocity of a dive pop from `contact` with gravity g / drag k: vertical speed puts the
@@ -368,7 +369,7 @@ end
 -- Power plays no part (a dive is a save).
 function TouchMath.diveVelocity(contact: Vector3, side: number, g: number, k: number): (Vector3, number)
 	local floorY = BallSim.floorContactY()
-	local vy = BallSim.apexLaunchSpeed(Config.Dive.PopApexY - contact.Y, g, k)
+	local vy = BallSim.apexLaunchSpeed(Tune.get("Dive.PopApexY") - contact.Y, g, k)
 	local vertical = Trajectory.new(contact, Vector3.new(0, vy, 0), 0, nil, g, k)
 	local landAt = Trajectory.timeAtHeight(vertical, floorY)
 	local flight: number = if landAt and landAt > 0 then landAt else BallSim.apexDuration(vy, g, k) + 1e-3
@@ -390,13 +391,13 @@ end
 
 -- T-019: spike charge (0..1) after holding LMB for `heldSeconds`.
 function TouchMath.spikeCharge(heldSeconds: number): number
-	return math.clamp(heldSeconds / Config.Spike.ChargeTime, 0, 1)
+	return math.clamp(heldSeconds / Tune.get("Spike.ChargeTime"), 0, 1)
 end
 
 -- T-019: spike launch speed at `charge` (0..1), before power: lerp(Spike.MinSpeed, Spike.MaxSpeed, charge).
 function TouchMath.spikeSpeed(charge: number): number
-	local s = Config.Spike
-	return s.MinSpeed + (s.MaxSpeed - s.MinSpeed) * math.clamp(charge, 0, 1)
+	local lo, hi = Tune.get("Spike.MinSpeed"), Tune.get("Spike.MaxSpeed")
+	return lo + (hi - lo) * math.clamp(charge, 0, 1)
 end
 
 -- T-019: spike launch velocity: the full 3D `aim` (normalised; zero -> +X) x spikeSpeed(charge) x `power`.
@@ -424,7 +425,8 @@ end
 function TouchMath.spikeHand(root: CFrame, hitboxMult: number): (Vector3, number)
 	local s = Config.Spike
 	local facing = TouchMath.flatUnit(root.LookVector) or Vector3.xAxis
-	return root.Position + Vector3.yAxis * s.HandUp + facing * s.HandForward, s.HitboxRadius * hitboxMult
+	return root.Position + Vector3.yAxis * s.HandUp + facing * s.HandForward,
+		Tune.get("Spike.HitboxRadius") * hitboxMult
 end
 
 -- T-019: fraction (0..1) along the segment a -> b where it first touches the sphere (`centre`, `radius`), or nil.
@@ -492,7 +494,7 @@ function TouchMath.feintTarget(contact: Vector3, aim: Vector3, look: Vector3): V
 	if dir.X * across < f.MinAcrossNet then
 		dir = Vector3.new(across, 0, 0)
 	end
-	local landX = across * f.MaxLandingDistanceFromNet
+	local landX = across * Tune.get("Feint.MaxLandingDistanceFromNet")
 	local s = (landX - contact.X) / dir.X
 	return Vector3.new(landX, BallSim.floorContactY(), contact.Z + dir.Z * s)
 end
@@ -534,7 +536,7 @@ function TouchMath.feintFlightTime(
 	local f = Config.Feint
 	local clearY = TouchMath.feintClearY(blockerTops)
 	local horizontal = Vector3.new(target.X - contact.X, 0, target.Z - contact.Z).Magnitude
-	local flight = math.max(horizontal / f.Speed, 0.05)
+	local flight = math.max(horizontal / Tune.get("Feint.Speed"), 0.05)
 	while flight <= f.MaxFlightTime do
 		if feintClears(contact, BallSim.solveLaunch(contact, target, flight, g, k), g, k, clearY) then
 			return flight

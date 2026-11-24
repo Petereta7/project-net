@@ -1,0 +1,176 @@
+--!strict
+-- Tune (T-031): live tuning overrides over Config defaults (allowlist TuneList). Every test starts from resetAll().
+
+local Config = require("../src/shared/Config")
+local TouchMath = require("../src/shared/TouchMath")
+local Trajectory = require("../src/shared/Trajectory")
+local Tune = require("../src/shared/Tune")
+local TuneList = require("../src/shared/TuneList")
+local expect = require("./expect")
+
+local function entry(path: string): TuneList.Entry
+	for _, e in TuneList.Entries do
+		if e.path == path then
+			return e
+		end
+	end
+	error(`no entry {path}`)
+end
+
+return function(test)
+	test("get returns the Config default with no overrides", function()
+		Tune.resetAll()
+		expect.equal(Tune.get("Spike.MaxSpeed"), 140)
+		expect.equal(Tune.get("Spike.MaxSpeed"), Config.Spike.MaxSpeed)
+		expect.equal(Tune.get("BallFeel.Set.GravityScale"), 0.82)
+	end)
+
+	test("get on an unlisted path errors", function()
+		Tune.resetAll()
+		expect.throws(function()
+			Tune.get("Stamina.Max")
+		end)
+	end)
+
+	test("set stores and get returns the override", function()
+		Tune.resetAll()
+		local ok, stored = Tune.set("Spike.MaxSpeed", 120)
+		expect.equal(ok, true)
+		expect.equal(stored, 120)
+		expect.equal(Tune.get("Spike.MaxSpeed"), 120)
+	end)
+
+	test("set clamps to the entry max", function()
+		Tune.resetAll()
+		local ok, stored = Tune.set("Spike.MaxSpeed", 1000)
+		expect.equal(ok, true)
+		expect.equal(stored, entry("Spike.MaxSpeed").max)
+		expect.equal(Tune.get("Spike.MaxSpeed"), entry("Spike.MaxSpeed").max)
+	end)
+
+	test("pair rule: a value pushed past its partner clamps to it", function()
+		Tune.resetAll()
+		Tune.set("Spike.MaxSpeed", 120)
+		local ok, stored = Tune.set("Spike.MinSpeed", 130)
+		expect.equal(ok, true)
+		expect.equal(stored, 120)
+		expect.equal(Tune.get("Spike.MinSpeed"), 120)
+		local _, maxStored = Tune.set("Spike.MaxSpeed", 50)
+		expect.equal(maxStored, 120, "MaxSpeed stays >= MinSpeed")
+		Tune.resetAll()
+		local _, shortStored = Tune.set("Receive.ShortDistance", 24)
+		expect.equal(shortStored, 24, "within LongDistance 26")
+		local _, longStored = Tune.set("Receive.LongDistance", 10)
+		expect.equal(longStored, 24, "LongDistance clamps up to ShortDistance")
+	end)
+
+	test("invalid sets are rejected and change nothing", function()
+		Tune.resetAll()
+		Tune.set("Spike.MaxSpeed", 120)
+		local bad: { { any } } = {
+			{ "Spike.MaxSpeed", 0 / 0 },
+			{ "Spike.MaxSpeed", math.huge },
+			{ "Spike.MaxSpeed", -math.huge },
+			{ "Spike.MaxSpeed", "5" },
+			{ "Spike.MaxSpeed", nil },
+			{ "Spike.Nope", 5 },
+			{ "Stamina.Max", 50 },
+			{ 5, 5 },
+		}
+		for i, case in bad do
+			local ok, stored = Tune.set(case[1], case[2])
+			expect.equal(ok, false, `case {i} ok`)
+			expect.equal(stored, nil, `case {i} stored`)
+		end
+		expect.equal(Tune.get("Spike.MaxSpeed"), 120, "unchanged")
+		expect.equal(#Tune.exportLines(), 1, "no other overrides")
+	end)
+
+	test("reset and resetAll restore defaults", function()
+		Tune.resetAll()
+		Tune.set("Spike.MaxSpeed", 120)
+		Tune.set("Set.TravelTime", 1.5)
+		Tune.reset("Spike.MaxSpeed")
+		expect.equal(Tune.get("Spike.MaxSpeed"), 140)
+		expect.equal(Tune.get("Set.TravelTime"), 1.5)
+		Tune.resetAll()
+		expect.equal(Tune.get("Set.TravelTime"), 1.1)
+		expect.equal(next(Tune.snapshot()), nil, "empty snapshot")
+	end)
+
+	test("snapshot -> applySnapshot round trip", function()
+		Tune.resetAll()
+		Tune.set("Spike.MaxSpeed", 120)
+		Tune.set("BallFeel.Spike.Drag", 0.5)
+		Tune.set("Spike.MinSpeed", 30)
+		local snap = Tune.snapshot()
+		Tune.resetAll()
+		Tune.set("Set.TravelTime", 2)
+		Tune.applySnapshot(snap)
+		expect.equal(Tune.get("Spike.MaxSpeed"), 120)
+		expect.equal(Tune.get("BallFeel.Spike.Drag"), 0.5)
+		expect.equal(Tune.get("Spike.MinSpeed"), 30)
+		expect.equal(Tune.get("Set.TravelTime"), 1.1, "applySnapshot starts from resetAll")
+	end)
+
+	test("applySnapshot: a pair moved together past its default partner lands as in the snapshot", function()
+		Tune.resetAll()
+		Tune.applySnapshot({ ["Spike.MinSpeed"] = 150, ["Spike.MaxSpeed"] = 160 })
+		expect.equal(Tune.get("Spike.MinSpeed"), 150)
+		expect.equal(Tune.get("Spike.MaxSpeed"), 160)
+		Tune.applySnapshot({ ["Spike.MinSpeed"] = 30, ["Spike.MaxSpeed"] = 50 })
+		expect.equal(Tune.get("Spike.MinSpeed"), 30)
+		expect.equal(Tune.get("Spike.MaxSpeed"), 50)
+		Tune.applySnapshot({ ["Spike.MaxSpeed"] = "x", ["Nope"] = 1 })
+		expect.equal(next(Tune.snapshot()), nil, "junk entries ignored")
+		Tune.applySnapshot("junk")
+		expect.equal(next(Tune.snapshot()), nil, "non-table -> defaults")
+	end)
+
+	test("Changed fires once per change, not for no-ops", function()
+		Tune.resetAll()
+		local fired = 0
+		local conn = Tune.Changed:Connect(function()
+			fired += 1
+		end)
+		Tune.set("Spike.MaxSpeed", 120)
+		Tune.set("Spike.MaxSpeed", 120)
+		Tune.set("Spike.Nope", 1)
+		expect.equal(fired, 1, "after set")
+		Tune.applySnapshot({ ["Spike.MaxSpeed"] = 120, ["Set.TravelTime"] = 2 })
+		expect.equal(fired, 2, "applySnapshot fires once")
+		Tune.resetAll()
+		Tune.resetAll()
+		expect.equal(fired, 3, "resetAll fires only when something changed")
+		conn:Disconnect()
+	end)
+
+	test("exportLines", function()
+		Tune.resetAll()
+		Tune.set("Spike.MaxSpeed", 120)
+		Tune.set("BallFeel.Spike.Drag", 0.5)
+		local lines = Tune.exportLines()
+		expect.equal(#lines, 2)
+		expect.equal(lines[1], "BallFeel.Spike.Drag = 0.5 -- was 0.65")
+		expect.equal(lines[2], "Spike.MaxSpeed = 120 -- was 140")
+		Tune.resetAll()
+	end)
+
+	test("canEdit", function()
+		expect.equal(Tune.canEdit(true, false, 1, 2), true)
+		expect.equal(Tune.canEdit(false, false, 1, 1), false)
+		expect.equal(Tune.canEdit(false, true, 1, 1), true)
+		expect.equal(Tune.canEdit(false, true, 1, 2), false)
+	end)
+
+	test("builder reads Tune at use time: MaxSpeed 100 -> charge-1 spike speed 100 before drag", function()
+		Tune.resetAll()
+		Tune.set("Spike.MaxSpeed", 100)
+		local old = Trajectory.new(Vector3.new(-3, 12, 0), Vector3.new(0, 5, 0), 0)
+		local traj = TouchMath.buildSpike(old, 0.1, Vector3.new(1, -0.3, 0), 1, 1)
+		expect.near(traj.v0.Magnitude, 100, 1e-4, "launch speed (Vector3 is float32)")
+		expect.near(TouchMath.spikeSpeed(1), 100, 1e-9)
+		Tune.resetAll()
+		expect.near(TouchMath.spikeSpeed(1), 140, 1e-9, "default again")
+	end)
+end

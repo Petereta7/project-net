@@ -104,6 +104,7 @@ local DiveMath = require(ReplicatedStorage.Shared.DiveMath)
 local Net = require(ReplicatedStorage.Shared.Net)
 local TouchMath = require(ReplicatedStorage.Shared.TouchMath)
 local Trajectory = require(ReplicatedStorage.Shared.Trajectory)
+local Tune = require(ReplicatedStorage.Shared.Tune)
 local Types = require(ReplicatedStorage.Shared.Types)
 local BallService = require(script.Parent.BallService)
 local PlayerStateService = require(script.Parent.PlayerStateService)
@@ -425,7 +426,7 @@ local function set(player: Player, request: Request, t: number): string
 	local look = rootCFrame.LookVector
 	local newTraj = TouchMath.buildSet(traj, t, look, request.aim, request.setBack, power)
 	local contact = newTraj.p0
-	local target = Trajectory.positionAt(newTraj, t + Config.Set.TravelTime)
+	local target = Trajectory.positionAt(newTraj, t + Tune.get("Set.TravelTime"))
 	local apex = Trajectory.positionAt(newTraj, Trajectory.apexTime(newTraj))
 	print(
 		string.format(

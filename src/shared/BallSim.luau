@@ -14,6 +14,7 @@
 local Config = require("./Config")
 local Court = require("./Court")
 local Trajectory = require("./Trajectory")
+local Tune = require("./Tune")
 local Types = require("./Types")
 
 type Trajectory = Trajectory.Trajectory
@@ -138,8 +139,11 @@ end
 -- Gravity and drag for a touch kind (GDD 3.1b, Config.BallFeel): (Config.Ball.Gravity x GravityScale, Drag).
 -- Unknown kinds use BallFeel.Default.
 function BallSim.feelFor(kind: Types.TouchKind?): (number, number)
-	local feels = Config.BallFeel :: any
-	local feel = (kind and feels[kind]) or Config.BallFeel.Default
+	local scalePath = if kind then `BallFeel.{kind}.GravityScale` else nil
+	if scalePath and Tune.isListed(scalePath) then -- T-031: live tuning overrides
+		return Config.Ball.Gravity * Tune.get(scalePath), Tune.get(`BallFeel.{kind}.Drag`)
+	end
+	local feel = Config.BallFeel.Default
 	return Config.Ball.Gravity * feel.GravityScale, feel.Drag
 end
 

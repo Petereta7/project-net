@@ -10,6 +10,11 @@
 -- Humanoid.MoveDirection. Presses are ignored while a TextBox (chat) has focus; releases are always processed so
 -- nothing gets stuck down. Everything is released when the window loses focus.
 --
+-- T-031 menu mode (InputController:SetMenuOpen): while a menu (the live tuning panel) is open, FreeMouse is held by
+-- the menu itself (so the camera releases the mouse exactly as when LeftAlt is held) and the touch / jump / dive
+-- actions in MENU_BLOCKED are released and their presses ignored (clicks on the panel must not receive / spike).
+-- Movement (Humanoid via PlayerModule) and the other actions keep working.
+--
 -- Debug bridge (Studio only, A-012): ReplicatedStorage.NetDebugClient.InputInject is a client-local BindableEvent
 -- (action: string, isDown: boolean) that presses / releases an action as if from a real input, so MCP playtests
 -- don't depend on OS window focus. Usage from execute_luau (Client):
@@ -26,6 +31,10 @@ type Action = Actions.Action
 
 -- Binding recorded for debug-injected presses (no real input uses it).
 local DEBUG_BINDING: Actions.Binding = Enum.UserInputType.None
+-- Binding recorded for FreeMouse while a menu is open (T-031; no real input uses it).
+local MENU_BINDING: Actions.Binding = Enum.KeyCode.None
+local MENU_BLOCKED: { Action } = { "PrimaryHit", "BumpStance", "SetForward", "SetBackward", "Jump", "Dive" }
+local menuOpen = false
 
 local InputController = {}
 
@@ -54,6 +63,9 @@ local function inputOf(input: InputObject): (Actions.Binding?, { Action }?)
 end
 
 local function setHeld(action: Action, binding: Actions.Binding, down: boolean)
+	if down and menuOpen and table.find(MENU_BLOCKED, action) then
+		return
+	end
 	local set = held[action]
 	local wasDown = next(set) ~= nil
 	if down then
@@ -70,7 +82,9 @@ end
 local function releaseAll()
 	for action, set in held do
 		for binding in set do
-			setHeld(action :: Action, binding, false)
+			if binding ~= MENU_BINDING then
+				setHeld(action :: Action, binding, false)
+			end
 		end
 	end
 end
@@ -78,6 +92,28 @@ end
 function InputController:IsDown(action: Action): boolean
 	local set = held[action]
 	return set ~= nil and next(set) ~= nil
+end
+
+-- T-031: open / close menu mode (see the header).
+function InputController:SetMenuOpen(open: boolean)
+	if open == menuOpen then
+		return
+	end
+	menuOpen = open
+	if open then
+		for action, set in held do
+			if table.find(MENU_BLOCKED, action) then
+				for binding in set do
+					setHeld(action :: Action, binding, false)
+				end
+			end
+		end
+	end
+	setHeld("FreeMouse", MENU_BINDING, open)
+end
+
+function InputController:IsMenuOpen(): boolean
+	return menuOpen
 end
 
 function InputController:Init()

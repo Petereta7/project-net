@@ -8,6 +8,7 @@
 
 local Config = require("./Config")
 local TouchMath = require("./TouchMath")
+local Tune = require("./Tune")
 
 local DiveMath = {}
 
@@ -16,7 +17,7 @@ local DiveMath = {}
 function DiveMath.lungeOffset(t: number): number
 	local d = Config.Dive
 	local s = math.clamp(t / d.Duration, 0, 1)
-	return d.Distance * (1 - (1 - s) * (1 - s))
+	return Tune.get("Dive.Distance") * (1 - (1 - s) * (1 - s))
 end
 
 -- Lunge speed (studs/s, the derivative of lungeOffset) `t` seconds after the dive start; 0 outside the lunge.
@@ -25,7 +26,7 @@ function DiveMath.lungeSpeed(t: number): number
 	if t < 0 or t >= d.Duration then
 		return 0
 	end
-	return 2 * d.Distance / d.Duration * (1 - t / d.Duration)
+	return 2 * Tune.get("Dive.Distance") / d.Duration * (1 - t / d.Duration)
 end
 
 -- Is the dive box active at time `t` for a dive that started at `diveAt` (same clock)? [diveAt, diveAt + Duration +
