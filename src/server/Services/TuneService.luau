@@ -2,13 +2,17 @@
 -- TuneService (T-031): authority for the live tuning overrides (shared/Tune, allowlist shared/TuneList).
 --
 -- Net.TuneRequest (client -> server, Types.TuneRequestPayload) is dropped unless
--- Tune.canEdit(RunService:IsStudio(), Config.Debug.AllowLiveTuning, player.UserId, game.CreatorId), the payload is a
+-- Tune.canEdit(RunService:IsStudio(), Config.Debug.AllowLiveTuning, creators[player]), the payload is a
 -- table whose fields have the right types ({ path: string, value: number } or { reset: string }, path listed in
 -- TuneList, value finite; reset = a listed path or "all"), and the player sent at most RATE_LIMIT requests in the
 -- current 1 s window (the rest are dropped). Valid requests go through Tune.set / reset / resetAll (which clamp), and
 -- every change is broadcast as the full snapshot on Net.TuneState; each joining player gets the snapshot too. Clients
 -- only Tune.applySnapshot what arrives here, so client prediction and the server always use the same numbers.
 -- Changes are logged: [NET] Tune Spike.MaxSpeed = 100 (was 140) by Name
+--
+-- Creator cache (R-011): creators[player] = PlaceOwner.isCreator(player), filled once per player in a task.spawn from
+-- PlayerAdded (it yields for group-owned places) and only when AllowLiveTuning is on outside Studio. Until it is
+-- filled the player counts as not the creator; onRequest never yields.
 --
 -- Session end (T-034): game:BindToClose prints Tune.exportReport() (header + one "[NET] TUNE path = v -- was d" print
 -- per override; nothing when there are none) so a tuning session survives Studio Stop in the Output / MCP console.
@@ -25,6 +29,7 @@ local ServerStorage = game:GetService("ServerStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Net = require(ReplicatedStorage.Shared.Net)
+local PlaceOwner = require(ReplicatedStorage.Shared.PlaceOwner)
 local Tune = require(ReplicatedStorage.Shared.Tune)
 
 local RATE_LIMIT = 20 -- requests per player per second (T-031)
@@ -33,9 +38,22 @@ local TuneService = {}
 
 type Window = { start: number, count: number }
 local windows: { [Player]: Window } = {}
+local creators: { [Player]: boolean } = {}
 
 local function canEdit(player: Player): boolean
-	return Tune.canEdit(RunService:IsStudio(), Config.Debug.AllowLiveTuning, player.UserId, game.CreatorId)
+	return Tune.canEdit(RunService:IsStudio(), Config.Debug.AllowLiveTuning, creators[player] == true)
+end
+
+local function cacheCreator(player: Player)
+	if RunService:IsStudio() or not Config.Debug.AllowLiveTuning then
+		return
+	end
+	task.spawn(function()
+		local isCreator = PlaceOwner.isCreator(player)
+		if player.Parent == Players then
+			creators[player] = isCreator
+		end
+	end)
 end
 
 local function allowRate(player: Player): boolean
@@ -99,15 +117,17 @@ function TuneService:Start()
 	Tune.Changed:Connect(function()
 		stateRemote:FireAllClients(Tune.snapshot())
 	end)
-	local function sendTo(player: Player)
+	local function onPlayerAdded(player: Player)
+		cacheCreator(player)
 		stateRemote:FireClient(player, Tune.snapshot())
 	end
-	Players.PlayerAdded:Connect(sendTo)
+	Players.PlayerAdded:Connect(onPlayerAdded)
 	for _, player in Players:GetPlayers() do
-		sendTo(player)
+		onPlayerAdded(player)
 	end
 	Players.PlayerRemoving:Connect(function(player: Player)
 		windows[player] = nil
+		creators[player] = nil
 	end)
 	game:BindToClose(function()
 		for _, line in Tune.exportReport() do

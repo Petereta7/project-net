@@ -15,7 +15,8 @@
 --   Tune.exportReport()       [] with no overrides, else the header line then each exportLines line prefixed
 --                             "[NET] TUNE " (T-034: printed by the server on BindToClose and by the menu's Export).
 --   Tune.Changed              fires once (no arguments) after any call that changed a value.
---   Tune.canEdit(isStudio, allowFlag, userId, creatorId)
+--   Tune.canEdit(isStudio, allowFlag, isCreator)  = isStudio or (allowFlag and isCreator). isCreator comes from
+--                             shared/PlaceOwner (R-011: user- or group-owned place); pure so it can be tested.
 --
 -- Who may change values (server TuneService) and replication (server -> all, clients only applySnapshot) live outside.
 -- Readers call Tune.get at use time; never cache a listed value at require time.
@@ -196,8 +197,8 @@ function Tune.exportReport(): { string }
 	return report
 end
 
-function Tune.canEdit(isStudio: boolean, allowFlag: boolean, userId: number, creatorId: number): boolean
-	return isStudio or (allowFlag and userId == creatorId)
+function Tune.canEdit(isStudio: boolean, allowFlag: boolean, isCreator: boolean): boolean
+	return isStudio or (allowFlag and isCreator)
 end
 
 return Tune

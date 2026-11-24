@@ -3,8 +3,9 @@
 --
 -- * Always: Net.TuneState snapshots from the server are applied with Tune.applySnapshot (the client never sets a value
 --   locally), so prediction (TouchMath / BallSim / DiveMath) and the hitbox visuals use the server's numbers.
--- * The panel exists only if Tune.canEdit(RunService:IsStudio(), Config.Debug.AllowLiveTuning, UserId, game.CreatorId)
---   (the server checks the same rule on every request). Action TuneMenu (P) toggles it; P or Esc closes it.
+-- * The panel exists only if Tune.canEdit(RunService:IsStudio(), Config.Debug.AllowLiveTuning, isCreator) with
+--   isCreator = PlaceOwner.isCreator (R-011; may yield for group places, so Start decides in a task.spawn and only asks
+--   when AllowLiveTuning is on outside Studio). The server checks the same rule on every request (the authority). Action TuneMenu (P) toggles it; P or Esc closes it.
 --   While open: InputController:SetMenuOpen(true) (mouse lock released through the FreeMouse path; touch / jump / dive
 --   input ignored; movement still works).
 -- * ScreenGui "NetTune", built once: collapsible group headers in TuneList.Groups order; per TuneList entry a row with
@@ -24,6 +25,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Net = require(ReplicatedStorage.Shared.Net)
+local PlaceOwner = require(ReplicatedStorage.Shared.PlaceOwner)
 local Tune = require(ReplicatedStorage.Shared.Tune)
 local TuneList = require(ReplicatedStorage.Shared.TuneList)
 local InputController = require(script.Parent.InputController)
@@ -290,20 +292,8 @@ function TuneMenuController:IsOpen(): boolean
 	return open
 end
 
-function TuneMenuController:Init() end
-
-function TuneMenuController:Start()
-	Net.TuneState().OnClientEvent:Connect(function(snapshot: unknown)
-		Tune.applySnapshot(snapshot)
-	end)
-	Tune.Changed:Connect(refresh)
-
-	local player = Players.LocalPlayer
-	if
-		not Tune.canEdit(RunService:IsStudio(), Config.Debug.AllowLiveTuning, player.UserId, game.CreatorId)
-	then
-		return
-	end
+-- Builds the panel, the toggle input and the Studio debug bridge (only for players allowed to tune).
+local function buildPanel()
 	gui = build()
 	InputController.Changed:Connect(function(action, isDown)
 		if action == "TuneMenu" and isDown then
@@ -337,6 +327,24 @@ function TuneMenuController:Start()
 		end
 		debug.Parent = folder
 	end
+end
+
+function TuneMenuController:Init() end
+
+function TuneMenuController:Start()
+	Net.TuneState().OnClientEvent:Connect(function(snapshot: unknown)
+		Tune.applySnapshot(snapshot)
+	end)
+	Tune.Changed:Connect(refresh)
+
+	task.spawn(function()
+		local isStudio = RunService:IsStudio()
+		local allow = Config.Debug.AllowLiveTuning
+		local isCreator = not isStudio and allow and PlaceOwner.isCreator(Players.LocalPlayer)
+		if Tune.canEdit(isStudio, allow, isCreator) then
+			buildPanel()
+		end
+	end)
 end
 
 return TuneMenuController
