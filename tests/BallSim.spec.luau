@@ -164,4 +164,13 @@ return function(test)
 	test("T-014: TapeDamping is 0.55", function()
 		expect.equal(Config.Ball.TapeDamping, 0.55)
 	end)
+
+	test("T-030: shadow size and transparency by height", function()
+		local cases = { { 0, 1.8, 0.35 }, { 15, 1.35, 0.575 }, { 60, 0.9, 0.8 }, { -1, 1.8, 0.35 } }
+		for _, c in cases do
+			local d, tr = BallSim.shadow(c[1])
+			expect.near(d, c[2], 1e-6, `diameter at height {c[1]}`)
+			expect.near(tr, c[3], 1e-6, `transparency at height {c[1]}`)
+		end
+	end)
 end

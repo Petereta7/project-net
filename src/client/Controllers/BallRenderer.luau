@@ -45,6 +45,11 @@ local MARKER_TRANSPARENCY = 0.4
 local MARKER_DIAMETER_SCALE = 1.5 -- marker disc diameter relative to the ball
 local MARKER_THICKNESS = 0.05
 local MARKER_LIFT = 0.03 -- above the floor/lines so it doesn't z-fight
+-- T-030: the ground shadow sits at the marker's lift but is thinner, so its top face is just under the marker's
+-- (no z-fighting) and still above the painted lines (top at LineWidth / 10 = 0.03).
+local SHADOW_COLOR = Color3.fromRGB(0, 0, 0)
+local SHADOW_THICKNESS = 0.03
+local SHADOW_LIFT = 0.03
 local SAME_TIME_EPSILON = 1e-6 -- s, server t0 vs our clientTime
 -- R-008: the earliest entry time sent for a path is this far after its t0 (the server calls t <= t0 stale).
 local AFTER_START_EPSILON = 1e-3 -- s
@@ -79,6 +84,7 @@ BallRenderer.RenderPriority = Enum.RenderPriority.Camera.Value + 1
 
 local ball: Part
 local marker: Part
+local shadow: Part -- T-030: parented once; hidden with Transparency 1
 local authoritative: Track? = nil -- the server's latest path (locally advanced through net bounces etc.)
 local drawn: Track? = nil -- what is drawn: `authoritative`, or a local prediction while `pending`
 local pending: Pending? = nil
@@ -150,6 +156,7 @@ local function hide()
 	previousPos = nil
 	ball.Parent = nil
 	marker.Parent = nil
+	shadow.Transparency = 1
 end
 
 local function onTrajectory(payload: Types.BallTrajectoryPayload?)
@@ -223,6 +230,7 @@ local function render()
 	if not track then
 		inFlight = false
 		previousPos = nil
+		shadow.Transparency = 1
 		return
 	end
 	if deadFor ~= track then
@@ -270,6 +278,16 @@ local function render()
 		marker.Parent = Workspace
 	else
 		marker.Parent = nil
+	end
+
+	if Config.Ball.ShowShadow and ball.Parent ~= nil then
+		local diameter, transparency = BallSim.shadow(pos.Y - BallSim.floorContactY())
+		shadow.Size = Vector3.new(SHADOW_THICKNESS, diameter, diameter)
+		shadow.CFrame = CFrame.new(pos.X, Court.FLOOR_Y + SHADOW_LIFT, pos.Z)
+			* CFrame.Angles(0, 0, math.pi / 2)
+		shadow.Transparency = transparency
+	else
+		shadow.Transparency = 1
 	end
 end
 
@@ -354,6 +372,13 @@ function BallRenderer:Init()
 	marker.Size = Vector3.new(MARKER_THICKNESS, d, d) -- cylinder axis is X; rotated upright in render()
 	marker.Color = MARKER_COLOR
 	marker.Transparency = MARKER_TRANSPARENCY
+
+	shadow = makePart("BallShadow")
+	shadow.Shape = Enum.PartType.Cylinder
+	shadow.Size = Vector3.new(SHADOW_THICKNESS, Config.Ball.Diameter, Config.Ball.Diameter)
+	shadow.Color = SHADOW_COLOR
+	shadow.Transparency = 1
+	shadow.Parent = Workspace
 end
 
 function BallRenderer:Start()

@@ -28,6 +28,12 @@ local Config = {
 		TapeDamping = 0.55, -- T-014 TUNE, ball grazing the tape: horizontal velocity and max(vy, 0) multiplied by this
 		Diameter = 1.5, -- T-006 / T-010, studs; floor contact and antenna clearance use radius = Diameter / 2
 		ShowLandingMarker = true, -- T-006, client shows the predicted landing point (testing aid)
+		ShowShadow = true, -- T-030, client draws a dark disc on the floor under the ball (height cue)
+		ShadowScaleLow = 1.2, -- T-030 TUNE, shadow diameter / ball diameter with the ball on the floor
+		ShadowScaleHigh = 0.6, -- T-030 TUNE, shadow diameter / ball diameter at ShadowFadeHeight and above
+		ShadowTransparencyLow = 0.35, -- T-030 TUNE, shadow transparency with the ball on the floor
+		ShadowTransparencyHigh = 0.8, -- T-030 TUNE, shadow transparency at ShadowFadeHeight and above
+		ShadowFadeHeight = 30, -- T-030 TUNE, studs of ball height (above floor contact) where the shadow stops shrinking/fading
 		ReconcileTime = 0.1, -- T-017 TUNE, s: drawn ball blends from the local prediction to the server's path (smoothstep)
 		PredictionTimeout = 1, -- T-017, s: no server answer to a predicted touch by then -> blend back to the server's path
 		BounceRestitution = 0.55, -- T-020 TUNE, dead ball (cosmetic): rebound vy = -vy x this at each floor contact
