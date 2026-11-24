@@ -27,3 +27,12 @@ server `execute_luau` → `require(game.ReplicatedStorage.Shared.Config).Receive
 3. **T-030 shadow:** practice Set (key 7), two `screen_capture`s — ball near apex (small faint disc) and near the floor (large dark
    disc), marker + shadow not flickering.
 4. Console errors/warnings during all of the above (ignore the known `rbxassetid://203785492` lines).
+
+### X-003 — OPEN
+T-036 jump-float playtest (skipped because the human was in a Play session on old code). Run **only when Studio is idle in Edit** and
+synced (`Shared.JumpMath` exists; read `Config.Source` or check in Server, not an Edit `require`). Don't stop the human's Play session.
+1. Practice, flat floor: full-charge jump ×2 and tap jump ×2. Client RenderStepped sampler on the root: apex − standing root Y
+   (expect ≈ 7 / 3, ± 0.2) and air time from leaving the floor to Landed (expect ≈ 0.64 / 0.45 s, ± 0.05). Report each.
+2. Walk off a raised part without jumping (or force Freefall): `NetJumpFloat.Enabled` stays false the whole fall.
+3. One practice spike (key 8) at a full jump → accepted (touch readout line).
+4. Console errors/warnings (ignore the known `rbxassetid://203785492` lines).

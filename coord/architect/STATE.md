@@ -1,14 +1,15 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** c2f4676
+- **Last reviewed commit:** d8ed68e
 - **Current milestone:** M2 built — feel-test phase. Live tuning menu (T-031) is in; human tunes in Studio and exports. OPEN: T-034 (export on Stop), R-011 minor. X-002 collects T-030/T-032/T-033 playtest evidence once Rojo is connected.
 - **Next task ID:** T-038
 - **Next review ID:** R-012
 - **Next answer ID:** A-027
-- **Next run-request ID:** X-003
+- **Next run-request ID:** X-004
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 7:48 PM PST check-in: T-036 jump float ACCEPTED on tests (code + JumpMath verified); playtest → X-003 (human was in Play on OLD code — told them to Stop + Play to get new code). OPEN: T-037 receive hitbox ×2.
 - ~7:50 PM PST: human: double the receive hitbox → T-037 (every dimension ×2: 9.2 × 1.6 × 6; BoxSize into TuneList, receiveBox reads Tune).
 - 7:45 PM PST: human asked for jump float → T-036 (VectorForce cancels 50 % gravity while |vy| < 12; launch height lowered so apex stays 3/7; air 0.534 → 0.642 s). Also told human what's built vs not; asked how SPIKED's vault works (open). Vault + serve are the natural next mechanics.
 - 7:40 PM PST: T-035 ACCEPTED (SETUP.md updated with its notes). Queue EMPTY → Coder idles. Waiting on the human's pick for the next build (serve/rally, animations, sounds, or tune first). Human is on PST — show times in PST. Check-in chain now 'Project NET 5-min check-in (PST)'.
