@@ -124,3 +124,20 @@
   every net-area part `CanCollide = false` (antennas/posts outside the court may stay collidable if they're beyond the sidelines);
   (2) replace the height margin with a downward raycast from the reported root (ignore characters and the ball) — airborne if the floor
   is more than `HipHeight + half root height + AirborneHeightMargin` below. Add a server probe test for both.
+
+
+### R-011 — minor — T-031 — TuneService.luau:32-34, TuneMenuController.luau:301-303 — `AllowLiveTuning` never matches a group-owned place
+- **Status:** OPEN
+- **Problem:** `Tune.canEdit(..., player.UserId, game.CreatorId)`. When the place is owned by a **group**, `game.CreatorId` is the
+  group ID (`game.CreatorType == Enum.CreatorType.Group`), so `userId == creatorId` is never true and `AllowLiveTuning = true` lets
+  nobody tune in a live server. Studio is unaffected (always allowed), so this only matters if the human publishes under a group.
+- **Fix:** keep `Tune.canEdit` pure; change what the callers pass as "is the creator":
+  - New pure `Tune.canEdit(isStudio, allowFlag, isCreator: boolean)` = `isStudio or (allowFlag and isCreator)` (update the 4 spec
+    cases to booleans: `(true,false,false)=true`, `(false,false,true)=false`, `(false,true,true)=true`, `(false,true,false)=false`).
+  - Server (TuneService) computes `isCreator` once per player on join and caches it: `CreatorType == User` → `player.UserId ==
+    game.CreatorId`; `CreatorType == Group` → `pcall(player.GetRankInGroup, player, game.CreatorId)` and rank `== 255` (owner).
+    `GetRankInGroup` yields — call it in the `PlayerAdded` handler (wrapped in `task.spawn`), never inside `onRequest`; until the
+    cache is filled, treat the player as not the creator. Only call it when `AllowLiveTuning` is true and not in Studio.
+  - Client (TuneMenuController) only decides whether to *build the panel*; use the same rule (it may yield in `Start` → do it in
+    `task.spawn`). The server check stays the authority.
+- **Test:** the 4 updated `canEdit` cases. No playtest needed (Studio path unchanged); say in STATUS that Studio still opens the menu.

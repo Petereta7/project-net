@@ -1,14 +1,22 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** c072fcb
-- **Current milestone:** M2 built — feel-test phase. Feel-test aids queued by the hourly run: T-029 touch readout, T-030 ball shadow (OK to build). Nothing else until human notes.
-- **Next task ID:** T-034
-- **Next review ID:** R-011
+- **Last reviewed commit:** ca34d2a
+- **Current milestone:** M2 built — feel-test phase. Live tuning menu (T-031) is in; human tunes in Studio and exports. OPEN: T-034 (export on Stop), R-011 minor. X-002 collects T-030/T-032/T-033 playtest evidence once Rojo is connected.
+- **Next task ID:** T-035
+- **Next review ID:** R-012
 - **Next answer ID:** A-027
-- **Next run-request ID:** X-002
+- **Next run-request ID:** X-003
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- Scheduled run 2026-11-24 (review c072fcb..ca34d2a): ACCEPTED T-030 (shadow), T-031 (tuning menu, full MCP playtest), T-032 (arc 16),
+  T-033 (charge-scaled receive distance, 0.5 s buffer). T-030/T-032/T-033 accepted on tests (CI green run 45315643467); their Studio
+  playtests were skipped (Rojo not connected on the new PC) → X-002 asks for them once synced. If X-002 numbers disagree, open a review.
+  My T-031 spec was wrong: lower Set gravity → FLATTER set (fixed target + fixed TravelTime; apex rise = a²/2g + aT/2 + gT²/8). Told
+  the human: raise Set.TravelTime for floatier sets. R-011 minor: AllowLiveTuning can't match a group-owned place (CreatorId = group).
+  Wrote T-034 (export on Stop via BindToClose, `[NET] TUNE` lines). New feel call (c) in HUMAN.md: Spike.ChargeTime 0.4 s vs ~0.27 s
+  jump rise. Queue is deliberately small (T-034 + R-011): human priority is feel tuning; animations wait for the human's prompts.
+  Workflow for "apply tuning" export blocks in HUMAN.md: turn each into a Config tuning task (reason = human tuned it live).
 - 2026-11-24 live chat: human moved to a new PC (setup done: Rojo + Roblox_Studio MCP connected, Coder loop running there; place file is in OneDrive\Documents, launcher looks in Documents — told human to re-save). Human feel note: receives 33 % higher → T-032 (ArcHeight 12 → 16), placed BEFORE T-031. Then T-033: receive distance × lerp(0.4, 1, charge) (buildReceive gains charge) + Receive.BufferTime 0.2 → 0.5 (answers feel call (b)); also before T-031. T-030 (754b0a8/e4e006c) landed — NOT yet reviewed (last reviewed still c072fcb).
 - Human asked for an in-game tuning menu (power / speed / arc) → T-031 (runtime overrides via Tune + TuneList allowlist, server-authoritative, Studio-only by default, Export → HUMAN.md → Config). Queued after T-030.
 - Human confirmed: SPIKED camera = shift lock, always on (GDD 2, T-028). T-028 is the next Coder task.

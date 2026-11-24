@@ -737,7 +737,7 @@
 ---
 
 ### T-030 — Ball ground shadow (depth cue)
-- **Status:** OPEN
+- **Status:** ACCEPTED (reviewed @ 754b0a8 — `BallSim.shadow` tests match the spec values, one part made in Init, no per-frame Instances; the two captures are pending Studio → X-002 / human eye-check in HUMAN.md)
 - **Milestone:** M2 / Tier 1 polish (ball readability)
 - **Depends on:** —
 - **Why:** the landing marker shows *where* the ball comes down, not *how high* it is right now; judging spike/receive timing needs a
@@ -760,7 +760,7 @@
 ---
 
 ### T-032 — Receive arc 33 % higher (human feel note)
-- **Status:** OPEN — **do this before T-031** (one-value tuning; small)
+- **Status:** ACCEPTED (reviewed @ 3ab9567 — ArcHeight 16, apex 19 / launch vy 51.689 / flight 1.345 s tests match the hand-checked table; in-Studio playtest pending Rojo → X-002)
 - **Milestone:** M2 / feel tuning
 - **Depends on:** —
 - **Why:** human, 2026-11-24: "make the ball go 33 percent higher when doing receives — my max power receive should be going higher."
@@ -790,7 +790,7 @@
 ---
 
 ### T-033 — Receive distance scales with charge + 0.5 s receive buffer (human feel notes)
-- **Status:** OPEN — **do this right after T-032, before T-031**
+- **Status:** ACCEPTED (reviewed @ de40beb — charge threaded through buildReceive on server + prediction, factor and all 5 table rows tested with drag; BufferTime 0.5; in-Studio playtest (a)–(e) pending Rojo → X-002)
 - **Milestone:** M2 / feel tuning
 - **Depends on:** T-032 (same Config block / tests; do them in order)
 - **Why:** human, 2026-11-24: (1) "the distance the ball moves should scale with the power of the receive" — today charge only changes
@@ -831,7 +831,7 @@
 ---
 
 ### T-031 — Live tuning menu (human request: adjust power / speed / arc while playing)
-- **Status:** OPEN (after T-030)
+- **Status:** ACCEPTED (reviewed @ f05ee8b — allowlist + pure Tune, server-authoritative with type checks / clamp / 20 req/s, listed values read through Tune.get, playtest: MaxSpeed 140→100 gives v140→v100, malformed requests ignored, 50/frame → 20 applied, Export/Reset all work. The spec's "lower Set GravityScale → higher apex" expectation was wrong (Coder note 1, checked: with a fixed target and TravelTime T the apex rise is a²/2g + aT/2 + gT²/8, a = Δy/T, which grows with g whenever gT/2 > a — so lower g = flatter set; raise Set.TravelTime for a floatier set). Minor R-011)
 - **Milestone:** M2 / Tier 1 (feel tuning — human request 2026-11-23)
 - **Depends on:** T-028 (mouse lock must release while the menu is open)
 - **Why:** the human wants to fine-tune power, velocity and arc of every touch from inside the game while playing, instead of a
@@ -888,6 +888,36 @@
   unknown path, 50 in one frame) change nothing / are rate-limited; console clean.
 - **Acceptance:** [ ] tests [ ] playtest numbers + captures [ ] overrides replicate to the client (client `Tune.get` matches server)
   [ ] no listed value cached at require time (grep report) [ ] menu off-limits outside Studio unless `AllowLiveTuning`
+
+---
+
+### T-034 — Keep live-tuned values: export on stop (feel-test aid)
+- **Status:** OPEN
+- **Milestone:** M2 / feel tuning (Tier 1)
+- **Depends on:** T-031
+- **Why:** T-031 overrides last only until the server stops. In Studio, pressing Stop throws away a whole tuning session unless the
+  human remembered to press Export first. The export must land somewhere the human (and the Coder through MCP `get_console_output`)
+  can still read after Stop, in a form the Architect can turn straight into a Config tuning task.
+- **Spec:**
+  - **TuneService:** `game:BindToClose(fn)` — if `Tune.exportLines()` is non-empty, print one header line
+    `[NET] Tune export (session end): N override(s) — paste under "Feel-test notes" in coord/HUMAN.md to keep them` and then **one
+    print per line**, each prefixed `[NET] TUNE ` (e.g. `[NET] TUNE Spike.MaxSpeed = 120 -- was 140`), so they are easy to grep in
+    the Output / console. Nothing printed when there are no overrides. The callback must not yield (no waits; BindToClose has a time
+    limit and Studio Stop runs it).
+  - **Export button** (TuneMenuController): also prefix each printed line with `[NET] TUNE ` (same format as above) so the two
+    paths read the same; the TextBox keeps the plain `path = value -- was default` lines.
+  - **Pure helper** `Tune.exportReport(): { string }` = header + prefixed lines (empty table when there are no overrides); both the
+    server and the menu use it, so the format is tested once.
+  - **Coder workflow (write it into the TuneService header comment):** when the human writes "apply tuning" in HUMAN.md with a
+    pasted export block, the Architect turns it into a tuning task; the Coder never copies overrides into Config on its own.
+- **Required tests (Tune.spec):** no overrides → `exportReport()` is `{}`; after `set("Spike.MaxSpeed", 120)` and
+  `set("BallFeel.Spike.Drag", 0.5)` → 3 lines: the header with `2 override(s)`, then
+  `[NET] TUNE BallFeel.Spike.Drag = 0.5 -- was 0.65`, `[NET] TUNE Spike.MaxSpeed = 120 -- was 140` (sorted). Each test starts with
+  `resetAll()`.
+- **Playtest (MCP, if Studio + Rojo are connected):** Play, tune `Spike.MaxSpeed` to 120 through `TuneRequest` (or the menu),
+  Stop, then `get_console_output`: the header + 1 `[NET] TUNE` line are there. A second Play/Stop with no overrides prints nothing.
+  If Studio isn't connected: mark skipped and add a HUMAN.md line asking the human to check it once.
+- **Acceptance:** [ ] tests [ ] BindToClose print (or human check) [ ] Export button uses the same report [ ] no yields in the callback
 
 ---
 

@@ -14,3 +14,16 @@ Confirm CI for T-002 (I can't read GitHub Actions from my side):
 gh run list --limit 3
 ```
 If `gh` isn't installed/authenticated, say so.
+
+### X-002 — OPEN
+Playtest evidence for accepted-on-tests tasks. Run **only when Studio MCP is reachable and Rojo is connected** (check first:
+server `execute_luau` → `require(game.ReplicatedStorage.Shared.Config).Receive.ArcHeight` must be **16** and
+`Receive.DistanceAtZeroCharge` must exist). If not synced yet, write "not run — Rojo not connected" and leave it for the next iteration
+(don't block task work on it).
+1. **T-032/T-033 receives** (practice Receive, key 6, level camera): full charge ×2, ~half charge ×2, tap ×2. For each: the touch
+   readout line, the server `[NET] Receive by ...` line, measured apex y − contact y (expect ≈ 16) and landing distance (expect
+   ≈ 26 / 18.2 / 10.4 × the logged power).
+2. **T-033 buffer:** release LMB ~0.4 s before the ball reaches the slab → received (readout "early ~400 ms"); ~0.6 s before → whiff.
+3. **T-030 shadow:** practice Set (key 7), two `screen_capture`s — ball near apex (small faint disc) and near the floor (large dark
+   disc), marker + shadow not flickering.
+4. Console errors/warnings during all of the above (ignore the known `rbxassetid://203785492` lines).

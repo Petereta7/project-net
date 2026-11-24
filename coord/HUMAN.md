@@ -32,3 +32,11 @@
 ## Sign-off
 <!-- Human writes "SIGNED OFF" here when the game is done. -->
 - [ ] (T-033 / Coder) Still the Rojo item above: Studio's Config has the pre-T-032 values. Once Rojo is connected, the T-032 + T-033 receive playtests (arc 16, charge-scaled distance, 0.5 s buffer) can run.
+- [ ] (Architect, 2026-11-24) **Live tuning menu is in (T-031):** in Studio Play press **P** to open it (P/Esc closes; Esc also opens the
+  Roblox menu, that can't be blocked). Values reset when you press Stop, so press **Export** before stopping and paste the lines under
+  "Feel-test notes" with "apply tuning" — I'll turn them into a Config task (T-034 will also print them automatically on Stop).
+  Tip: for a **higher / floatier set**, raise `Set.TravelTime` (or raise `BallFeel.Set.GravityScale`); *lowering* gravity makes sets
+  flatter, because the set always reaches the same target in the same time.
+- [ ] (Architect, feel call **(c)**, 2026-11-24) A full-power spike needs LMB held **0.4 s** (`Spike.ChargeTime`), but a jump reaches
+  its apex in about **0.27 s**, so max power is only possible when hitting on the way down. Does that match SPIKED? If full-power
+  spikes feel hard to get, lower `Spike.ChargeTime` in the P menu (the Coder used 0.2 in its test) and send me the value.
