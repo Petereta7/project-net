@@ -713,3 +713,63 @@
      shadow thinner (0.03 vs the marker's 0.05): shadow top face 0.045, marker top 0.055, painted lines top 0.03. 0.01 studs between faces.
   2. The shadow also shows while the dead ball bounces/rolls after landing ("while a ball exists"); it is large and dark there, which reads right.
   3. Git had no user identity in this environment; I committed with `-c user.name="Claude (Coder)"` to match earlier Coder commits.
+
+### T-031 — DONE @ b95f9dd
+- Checks: `stylua --check` ✓ | `selene src` 0/0/0 ✓ | `lune run tests/run` 19 spec files, **204 passed, 0 failed** ✓ | `rojo build` ✓ |
+  `tools/analyze.sh` clean ✓ | Studio playtest ✓ (MCP, Rojo synced)
+- What changed:
+  - **`shared/TuneList`:** 47 entries in the spec's group order. BallFeel × 7 kinds use GravityScale 0.3–3 (step 0.05) and Drag 0–2 (step 0.01).
+    All other entries use `[default × 0.25, default × 3]`, computed from Config, with a round step near default / 20 (MaxSpeed 5).
+    Pairs: Spike Min/MaxSpeed, Receive and Set Short/LongDistance, Jump Min/MaxHeight.
+  - **`shared/Tune`:** `get` (errors on unlisted paths, to catch typos), `set` (type, finite, range, then pair clamp → `(ok, stored)`),
+    `reset`, `resetAll`, `snapshot`, `applySnapshot`, `exportLines` (`%.4g`), `canEdit`, `Changed`. Also `isListed` and `default`.
+    `applySnapshot` runs `set` in sorted order, twice. A pair moved together past its default partner (e.g. Min 150 / Max 160) then lands
+    exactly as in the snapshot. `Changed` fires once per call, and only when a value actually changed.
+  - **Readers converted to `Tune.get` at use time:** TouchMath (receive/set distances, ArcHeight, MaxAngularError, TargetAboveNet,
+    TravelTime, Block DownAngle/ReflectSpeedMultiplier, Dive PopTargetX/PopApexY, Spike ChargeTime/Min/MaxSpeed/HitboxRadius, Feint
+    Speed/MaxLandingDistance). Also BallSim.feelFor (listed kinds; Default stays on Config), DiveMath (Distance), PracticeMath (Jump.MaxHeight),
+    TouchService (Set.TravelTime in the log), ActionController (Receive.ChargeTime, all three BufferTimes) and CharacterController
+    (Jump charge/heights, Walk/SprintSpeed). WalkSpeed is already applied every frame. JumpHeight is re-applied on `Tune.Changed`.
+  - **Grep report.** Running a grep for direct reads of listed names outside Config leaves only two hits, and neither reads a listed value:
+    `BallService.luau:320` (`Config.BallFeel[kind] ~= nil`, a kind-name validity check) and `BallSim.luau:146` (`BallFeel.Default`, which is
+    unlisted). No module copies a listed value into a local at require time.
+  - **Net:** `TuneRequest` and `TuneState` remotes, with payload types in Types. `Config.Debug.AllowLiveTuning = false`.
+  - **`TuneService` (server):** `canEdit` gate, a table with type-checked fields, and at most 20 requests per player per 1 s window.
+    It then calls `Tune.set`/`reset`/`resetAll`, broadcasts the snapshot on every change, and sends it to each player on join. It logs
+    `[NET] Tune <path> = v (was w) by <name>`.
+  - **`TuneMenuController` (client):** always applies the server snapshots and never sets a value locally. The panel is built only if `canEdit`.
+    P toggles it (new action `TuneMenu`) and P or Esc closes it. Each row has a label, −/+, a value box (Enter applies), the default shown
+    while changed (row highlighted amber) and a reset button. The footer has Reset all and Export (selectable multi-line box plus a print).
+    An open Export box refreshes on changes.
+  - **`InputController:SetMenuOpen`:** holds FreeMouse with a menu-only binding, so the camera unlocks through the same path as LeftAlt. It
+    releases PrimaryHit/BumpStance/SetForward/SetBackward/Jump/Dive and ignores their presses. Movement and Sprint keep working.
+  - Debug bridges (Studio only): `ServerStorage.NetDebug.TuneDebug(path)` and `NetDebugClient.TuneDebug(cmd, arg)`. I added these because
+    MCP `execute_luau` runs in its own VM with its own `Tune`.
+- Required tests: `Tune.spec` has every listed case plus pair/round-trip/Changed extras and the builder test: MaxSpeed 100 gives a charge-1
+  `buildSpike` |v0| of 100, within 1e-4 because Vector3 is float32. `TuneList.spec` checks that paths are Config numbers, defaults lie
+  in range, step > 0, there are no duplicates, and the spec ranges hold.
+- Playtest (MCP):
+  - **P opens the panel:** `NetTune` enabled, `MouseBehavior Default` (cursor free, crosshair hidden). Capture `T031_panel`: Spike group open,
+    MaxSpeed row highlighted with value 100 and "(140)".
+  - **Spike.MaxSpeed 140 → 100:** I drove a practice spike through InputInject (aim yaw −90 / pitch −17). For both runs I tuned
+    `Spike.ChargeTime` to 0.2 through the menu path. Reason: a player's rise time (~0.27 s) is shorter than the default 0.4 s charge, so a
+    scripted jump can't reach charge 1 at contact. Readout: **`Spike c1.00 p1.00 in box v140.0 d32.8`** → **`Spike c1.00 p1.00 in box v100.0
+    d27.6`**. Server: speed 140.0 → 100.0, both with `Reconcile Spike: correction 0.000`. Client and server `Tune.get("Spike.MaxSpeed")` both
+    read 100, so the override replicated.
+  - **BallFeel.Set.GravityScale 0.82 → 0.6:** practice set (F), same contact y 4.30, same 16.67-stud target. Apex **18.22 → 15.68**, so it got
+    **lower, not higher** (see note 1). Trajectory gravity 65.6 → 48.0; correction 0.000.
+  - **Export** printed and showed `BallFeel.Set.GravityScale = 0.6 -- was 0.82`, `Spike.ChargeTime = 0.2 -- was 0.4`,
+    `Spike.MaxSpeed = 100 -- was 140`. **Reset all** restored all three to defaults, and Export then read `-- no overrides`.
+  - **Malformed requests** changed nothing (MaxSpeed stayed 100): `"junk"`, `5`, `{}`, numeric path, `"90"` value, NaN, `math.huge`,
+    `Spike.Nope`, `Stamina.Max`, `reset = 7`, `reset = "Nope"`, path with no value. **50 requests in one frame** (values 101..150) → 20 applied:
+    the server logged 20 lines and the final value was 120.
+  - **While open:** PrimaryHit/BumpStance/SetForward/SetBackward/Jump/Dive stay up when injected, and Sprint goes down. **Esc** closes the
+    panel and releases FreeMouse, and Jump works again afterwards. Changing WalkSpeed to 20 sets Humanoid.WalkSpeed to 20 at once.
+  - Console: 0 errors or warnings on server and client, apart from the existing `rbxassetid://203785492` lines.
+- Notes for Architect:
+  1. **The spec's "set apex higher" expectation doesn't hold.** A set is solved to reach a fixed target in exactly `Set.TravelTime`.
+     Lowering gravity therefore needs less vertical speed, which gives a **flatter** arc (apex rises by g·T²/8 over the endpoints). To get a
+     higher, floatier set, raise `Set.TravelTime` or raise GravityScale. Both can be tuned live now.
+  2. Esc also opens the Roblox menu, a core behaviour scripts can't block, so the panel closes and the Roblox menu opens. P closes cleanly.
+  3. I added `Tune.isListed` / `Tune.default` (used by the server checks and the menu) and the two Studio-only debug bridges described above.
+  4. Git had no identity in this shell, so I committed with `-c user.name/user.email` to match earlier Coder commits.
