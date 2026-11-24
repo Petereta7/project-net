@@ -13,7 +13,8 @@
 -- cancels a charge.
 -- Net.TouchRejected ends the pose early and logs "[NET] Touch rejected <kind>: <reason>".
 -- T-017: in the same frame as the request, the predicted receive (TouchMath.buildReceive on the drawn trajectory,
--- error 0, power guessed from the last PlayerState via TouchMath.predictTouchPower) goes to BallRenderer:Predict,
+-- the sent charge (T-033: scales the distance), error 0, power guessed from the last PlayerState via
+-- TouchMath.predictTouchPower) goes to BallRenderer:Predict,
 -- which draws it at once and reconciles with the server's answer.
 -- T-018 Set (GDD 3.5): pressing SetForward (F) / SetBackward (R), on the ground or in the air, with the drawn ball inside
 -- the set box (TouchMath.setSweepHit, swept, no tolerance) fires { kind = "Set", aim, charge = 1, clientTime, setBack },
@@ -321,8 +322,15 @@ local function fireReceive(root: BasePart, charge: number, clientTime: number, t
 	reportRequest(payload.kind, charge, power, timing, clientTime)
 	local old = BallRenderer:GetTrajectory()
 	if old and payload.clientTime > old.t0 then
-		local predicted =
-			TouchMath.buildReceive(old, payload.clientTime, root.CFrame.LookVector, payload.aim, 0, power)
+		local predicted = TouchMath.buildReceive(
+			old,
+			payload.clientTime,
+			root.CFrame.LookVector,
+			payload.aim,
+			charge,
+			0,
+			power
+		)
 		BallRenderer:Predict(predicted, payload.clientTime, payload.kind)
 	end
 	showPose(POSE_SHOULDER_ANGLE, Config.Receive.PoseDuration)

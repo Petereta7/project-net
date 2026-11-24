@@ -3,8 +3,9 @@
 --
 -- Receive (GDD 3.4): the ball leaves the contact point along the player's facing (yaw), rotated by an angular error,
 -- in a high soft arc whose apex is Config.Receive.ArcHeight above the contact. Horizontal distance to the floor
--- contact (ball centre at BallSim.floorContactY) = lerp(ShortDistance, LongDistance, 1 - |pitch| / 90) x power,
--- where pitch is the camera pitch in degrees (level camera -> long pass, up or down -> short pass).
+-- contact (ball centre at BallSim.floorContactY) = lerp(ShortDistance, LongDistance, 1 - |pitch| / 90)
+-- x receiveChargeFactor(charge) x power, where pitch is the camera pitch in degrees (level camera -> long pass, up or
+-- down -> short pass). T-033: charge scales the distance (and narrows the error); the apex height is not charge-scaled.
 --
 -- Set (T-018, GDD 3.5): F sends the ball along the horizontal camera look, R the opposite way (character facing if the
 -- camera looks straight up/down). Distance = lerp(Set.ShortDistance, Set.LongDistance, 1 - |pitch| / 90) x power, to a
@@ -76,11 +77,16 @@ function TouchMath.receiveDistance(pitchDeg: number): number
 	return short + (long - short) * (1 - p / 90)
 end
 
--- Launch velocity of a receive from `contact`. `yawDir` is the facing (made horizontal + unit here), `errorDeg` the
--- yaw error already drawn by the caller (within +-receiveMaxErrorDegrees(charge)), `g` gravity, `power` the touch
--- power multiplier (stamina x Zone, default 1) which scales the distance, `drag` the air drag k (default 0; the server
--- passes BallSim.feelFor("Receive")). `_charge` is accepted for the T-015 API; its only effect today is the error
--- range the caller draws from.
+-- T-033: fraction of the pass distance at `charge` (clamped 0..1): lerp(Receive.DistanceAtZeroCharge, 1, charge).
+function TouchMath.receiveChargeFactor(charge: number): number
+	local low = Tune.get("Receive.DistanceAtZeroCharge")
+	return low + (1 - low) * math.clamp(charge, 0, 1)
+end
+
+-- Launch velocity of a receive from `contact`. `yawDir` is the facing (made horizontal + unit here), `charge` (0..1)
+-- scales the distance by receiveChargeFactor (T-033; the caller also draws `errorDeg`, the yaw error, within
+-- +-receiveMaxErrorDegrees(charge)), `g` gravity, `power` the touch power multiplier (stamina x Zone, default 1) which
+-- scales the distance, `drag` the air drag k (default 0; the server passes BallSim.feelFor("Receive")).
 --
 -- T-016: the vertical speed puts the apex exactly ArcHeight above the contact (with drag too), the flight time T is
 -- when that vertical motion comes back down to BallSim.floorContactY, and BallSim.solveLaunch aims at the floor point
@@ -89,7 +95,7 @@ function TouchMath.receiveVelocity(
 	contact: Vector3,
 	yawDir: Vector3,
 	pitchDeg: number,
-	_charge: number,
+	charge: number,
 	errorDeg: number,
 	g: number,
 	power: number?,
@@ -97,7 +103,9 @@ function TouchMath.receiveVelocity(
 ): Vector3
 	local k = drag or 0
 	local dir = TouchMath.rotateYaw(TouchMath.flatUnit(yawDir) or Vector3.xAxis, errorDeg)
-	local distance = TouchMath.receiveDistance(pitchDeg) * (power or 1)
+	local distance = TouchMath.receiveDistance(pitchDeg)
+		* TouchMath.receiveChargeFactor(charge)
+		* (power or 1)
 	local floorY = BallSim.floorContactY()
 	local vy = BallSim.apexLaunchSpeed(Tune.get("Receive.ArcHeight"), g, k)
 	local vertical = Trajectory.new(contact, Vector3.new(0, vy, 0), 0, nil, g, k)
@@ -112,18 +120,20 @@ end
 -- authoritative touch, with the drawn random error) and the hitting client (prediction, error 0), so both build the
 -- same path from the same inputs. R-003: the new path starts at the rewound contact p0 = positionAt(old, t), t0 = t.
 -- `look` = the hitter's facing (made horizontal), `aim` = camera LookVector (its pitch picks the distance),
--- `power` = touch power multiplier (stamina x Zone).
+-- `charge` = the receive charge 0..1 (T-033: scales the distance), `power` = touch power multiplier (stamina x Zone).
 function TouchMath.buildReceive(
 	old: Trajectory.Trajectory,
 	t: number,
 	look: Vector3,
 	aim: Vector3,
+	charge: number,
 	errorDeg: number,
 	power: number
 ): Trajectory.Trajectory
 	local contact = Trajectory.positionAt(old, t)
 	local g, k = BallSim.feelFor("Receive") -- T-016: per-kind gravity + drag
-	local v0 = TouchMath.receiveVelocity(contact, look, TouchMath.pitchDegrees(aim), 1, errorDeg, g, power, k)
+	local v0 =
+		TouchMath.receiveVelocity(contact, look, TouchMath.pitchDegrees(aim), charge, errorDeg, g, power, k)
 	return Trajectory.new(contact, v0, t, nil, g, k)
 end
 

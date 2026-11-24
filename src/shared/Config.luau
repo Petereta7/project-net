@@ -90,6 +90,7 @@ local Config = {
 		ShortDistance = 8, -- GDD 3.4 / T-015, studs, pass distance with the camera pitched fully up or down
 		LongDistance = 26, -- GDD 3.4 / T-015, studs, pass distance with a level camera
 		ArcHeight = 16, -- GDD 3.4 / T-032 human feel note: +33 % (was 12); studs, apex above the contact point
+		DistanceAtZeroCharge = 0.4, -- GDD 3.4 / T-033 TUNE, fraction of the pass distance at charge 0 (1 at full charge)
 		-- T-021 / R-006 receive hitbox: thin oriented slab centred on the body, front edge low, back edge high, barely
 		-- larger than the character (~4 studs across the arms). See TouchMath.receiveBox.
 		BoxForward = 0, -- R-006 TUNE, studs, box centre = root part + horizontal facing x this ...
@@ -101,7 +102,8 @@ local Config = {
 		},
 		BoxTiltFromFlat = 30, -- T-021 TUNE, degrees the length axis is tilted from horizontal
 		BoxTiltFrontUp = false, -- R-006, false = front edge lower than the back edge (human feel test)
-		BufferTime = 0.2, -- T-021 TUNE, s: LMB released before the ball is in the box arms the receive this long
+		BufferTime = 0.5, -- GDD 3.4 / T-033 human: hitbox stays live 0.5 s after release (was 0.2); LMB released before
+		-- the ball is in the box arms the receive this long
 		PoseDuration = 0.3, -- T-015, seconds the placeholder bump pose (arms forward) is shown on the client
 	},
 

@@ -58,6 +58,7 @@ end
 add("Receive", "Receive.LongDistance", 1)
 add("Receive", "Receive.ShortDistance", 0.5)
 add("Receive", "Receive.ArcHeight", 0.5)
+add("Receive", "Receive.DistanceAtZeroCharge", 0.05, 0, 1) -- T-033
 add("Receive", "Receive.ChargeTime", 0.02)
 add("Receive", "Receive.MaxAngularErrorDegrees", 1)
 add("Receive", "Receive.BufferTime", 0.01)

@@ -426,7 +426,7 @@ return function(test)
 		local old, landTime = receive(0, 0)
 		local t = landTime - 0.3
 		local aim = Vector3.new(1, 0.2, 0).Unit
-		local built = TouchMath.buildReceive(old, t, Vector3.new(2, 5, 0), aim, 7, 0.9)
+		local built = TouchMath.buildReceive(old, t, Vector3.new(2, 5, 0), aim, 1, 7, 0.9)
 		local contact = Trajectory.positionAt(old, t)
 		local g, k = BallSim.feelFor("Receive")
 		local v0 =
@@ -442,8 +442,8 @@ return function(test)
 		local old, landTime = receive(0, 0)
 		local t = landTime - 0.4
 		local aim = Vector3.new(1, -0.1, 0.3).Unit
-		local server = TouchMath.buildReceive(old, t, Vector3.xAxis, aim, 0, 1)
-		local client = TouchMath.buildReceive(old, t, Vector3.xAxis, aim, 0, 1)
+		local server = TouchMath.buildReceive(old, t, Vector3.xAxis, aim, 1, 0, 1)
+		local client = TouchMath.buildReceive(old, t, Vector3.xAxis, aim, 1, 0, 1)
 		for _, dt in { 0, 0.1, 0.15, 0.5, 1 } do
 			expect.near(
 				(Trajectory.positionAt(server, t + dt) - Trajectory.positionAt(client, t + dt)).Magnitude,
@@ -455,9 +455,40 @@ return function(test)
 		-- Rewound facing on the server vs current facing on the client differ a little: still well under 0.5 stud
 		-- at the time the server's answer arrives (150 ms latency).
 		local turned = TouchMath.rotateYaw(Vector3.xAxis, 2)
-		local clientTurned = TouchMath.buildReceive(old, t, turned, aim, 0, 1)
+		local clientTurned = TouchMath.buildReceive(old, t, turned, aim, 1, 0, 1)
 		local gap = (Trajectory.positionAt(server, t + 0.15) - Trajectory.positionAt(clientTurned, t + 0.15)).Magnitude
 		expect.truthy(gap < 0.5, `2 deg facing difference -> {gap} studs at +0.15 s`)
+	end)
+
+	test("T-033: receiveChargeFactor = lerp(DistanceAtZeroCharge 0.4, 1, clamp(charge))", function()
+		expect.near(TouchMath.receiveChargeFactor(1), 1, 1e-9, "charge 1")
+		expect.near(TouchMath.receiveChargeFactor(0), 0.4, 1e-9, "charge 0")
+		expect.near(TouchMath.receiveChargeFactor(0.5), 0.7, 1e-9, "charge 0.5")
+		expect.near(TouchMath.receiveChargeFactor(-1), 0.4, 1e-9, "charge -1 clamps to 0")
+		expect.near(TouchMath.receiveChargeFactor(2), 1, 1e-9, "charge 2 clamps to 1")
+	end)
+
+	test("T-033: buildReceive distance scales with charge (Receive drag), apex stays contact + 16", function()
+		-- A resting "old" path whose position at T0 is the contact, so buildReceive's contact = CONTACT.
+		local old = Trajectory.new(CONTACT, Vector3.zero, T0, nil, G)
+		local rows = {
+			{ charge = 1, power = 1, pitch = 0, x = 26.0 },
+			{ charge = 0.5, power = 1, pitch = 0, x = 18.2 },
+			{ charge = 0, power = 1, pitch = 0, x = 10.4 },
+			{ charge = 0.5, power = 0.6, pitch = 0, x = 10.92 },
+			{ charge = 0, power = 1, pitch = 90, x = 3.2 },
+		}
+		for _, r in rows do
+			local a = math.rad(r.pitch)
+			local aim = Vector3.new(math.cos(a), math.sin(a), 0)
+			local built = TouchMath.buildReceive(old, T0, Vector3.xAxis, aim, r.charge, 0, r.power)
+			local label = `charge {r.charge} power {r.power} pitch {r.pitch}`
+			expect.vecNear(built.p0, CONTACT, 1e-9, `{label}: contact`)
+			local _, landPos = Trajectory.landing(built, BallSim.floorContactY())
+			expect.vecNear(landPos, Vector3.new(r.x, 0.75, 0), 1e-3, `{label}: lands at x {r.x}`)
+			local apex = Trajectory.positionAt(built, Trajectory.apexTime(built))
+			expect.near(apex.Y, CONTACT.Y + 16, 1e-3, `{label}: apex contact + 16`)
+		end
 	end)
 
 	test("T-027: touchExhausted = stamina below the (Zone-reduced) cost", function()

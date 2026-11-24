@@ -25,7 +25,8 @@
 --                  the receive box of the rewound root CFrame (TouchMath.receiveSweepHit: box x Zone hitbox mult, half-
 --                  extents + ball radius + Config.Net.HitTolerance)
 -- On success: power = SpendForTouch(ReceiveCost) x Zone power (A-009), AddTouch, yaw = rewound facing, pitch from
--- aim, error drawn in +-TouchMath.receiveMaxErrorDegrees(charge), new trajectory from the *rewound contact* (R-003:
+-- aim, error drawn in +-TouchMath.receiveMaxErrorDegrees(charge), distance x receiveChargeFactor(charge) (T-033, the
+-- client's charge clamped 0..1), new trajectory from the *rewound contact* (R-003:
 -- p0 = old trajectory at t, t0 = t; clients evaluate it at the current time, so there is no backwards jump),
 -- BallService:SetTrajectory(traj, "Receive", userId), and a "[NET] Receive by <name> charge ..." log line.
 --
@@ -378,7 +379,7 @@ local function receive(player: Player, request: Request, t: number): string
 	-- there at t0 = t; clients evaluate it at the current time, as if the hit happened at t. T-017: the same shared
 	-- builder predicts this on the hitting client (with error 0).
 	local tNow = now()
-	local newTraj = TouchMath.buildReceive(traj, t, look, request.aim, errorDeg, power)
+	local newTraj = TouchMath.buildReceive(traj, t, look, request.aim, request.charge, errorDeg, power)
 	local contact = newTraj.p0
 	local _, landPos = Trajectory.landing(newTraj, BallSim.floorContactY())
 	print(
