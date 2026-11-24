@@ -892,7 +892,7 @@
 ---
 
 ### T-035 — Launcher: never cut Studio off from Rojo; one Coder loop only; find the OneDrive place
-- **Status:** OPEN — do this first (small, tools only)
+- **Status:** ACCEPTED (reviewed @ db39764 — /api/rojo probe on 127.0.0.1 keeps a live Rojo, PID lock refuses a 2nd loop (start.ps1 + coder-loop), OneDrive place found, coder-prompt rule; run-twice output reported)
 - **Milestone:** tooling (human pain point, 2026-11-24)
 - **Depends on:** —
 - **Why:** on the new PC Studio lost its Rojo connection and the Coder skipped every playtest for T-032..T-034. Most likely cause:

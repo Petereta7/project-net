@@ -33,6 +33,11 @@ It pulls the latest code, starts Rojo in a minimized window, opens `Documents\Pr
 keeps the PC awake, and runs the Coder loop. The only click: **Plugins → Rojo → Connect** once Studio loads.
 To start it automatically when you log in: press Win+R, type `shell:startup`, and put the shortcut in that folder.
 
+It's safe to run again: a Rojo that is already answering is kept (so Studio stays connected), and a second Coder loop is
+refused. The place is looked for in `OneDrive\Documents` first, then `Documents`. If Studio ever says Rojo disconnected,
+just click **Connect** — don't restart Rojo by hand while the plugin is connected. A leftover `coord\coder\loop.lock` after a
+crash is harmless (its PID is dead, so the next loop takes over).
+
 ## 4b. Start the Coder loop manually
 Keep Studio open and `rojo serve` running, then in a second terminal:
 - Mac / Git Bash: `./tools/coder-loop.sh`
