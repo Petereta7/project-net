@@ -891,6 +891,37 @@
 
 ---
 
+### T-035 — Launcher: never cut Studio off from Rojo; one Coder loop only; find the OneDrive place
+- **Status:** OPEN — do this first (small, tools only)
+- **Milestone:** tooling (human pain point, 2026-11-24)
+- **Depends on:** —
+- **Why:** on the new PC Studio lost its Rojo connection and the Coder skipped every playtest for T-032..T-034. Most likely cause:
+  `tools/start.ps1` **always kills and restarts** any running `rojo` — so running the launcher a second time (it was run twice around
+  18:35 local, which also started a **second Coder loop**) drops Studio's connection, and the plugin never reconnects by itself
+  (Studio showed `WebSocket error: 400 … connection was forcibly closed by the remote host`). Also the human's place is in
+  `OneDrive\Documents`, but the launcher only looks in `%USERPROFILE%\Documents`.
+- **Spec (`tools/start.ps1`, `tools/coder-loop.ps1`; `.sh` equivalents where they apply):**
+  - **Reuse a healthy Rojo.** Before starting Rojo, probe `http://localhost:34872/api/rojo` (`Invoke-RestMethod -TimeoutSec 2`). If it
+    answers, print `Rojo already running - keeping it (Studio stays connected).` and don't touch it. Only if it does **not** answer: stop
+    any leftover `rojo` processes (stale), then start a new one as today. (Check the endpoint against Rojo 7.7.1's source/docs; if
+    `/api/rojo` isn't it, use whatever 7.7.1's plugin calls first and say which.)
+  - **One Coder loop.** `coder-loop.ps1` takes a lock at start: write `coord/coder/loop.lock` (gitignored) with its PID; if the file exists
+    and that PID is a live `powershell`/`pwsh` process, print `Another Coder loop is already running (PID n) - not starting a second one.`
+    and exit 0. Remove the lock on normal exit (`try/finally`). The launcher skips steps 3–5 in that case but still reports Rojo status.
+  - **Place file:** look in `[Environment]::GetFolderPath('MyDocuments')` first (that is `OneDrive\Documents` when OneDrive backs up
+    Documents), then `%USERPROFILE%\Documents`; open the first `ProjectNET.rbxl` found; the "not found" message lists both paths.
+  - **Window titles:** the Coder window title stays `Project NET - Coder loop (leave open)` (set it again inside the loop each iteration —
+    `claude` renames it today).
+  - **Coder rule (add to `tools/coder-prompt.md`):** never stop a `rojo serve` you didn't start in the same iteration. If you start one to
+    test, stop only that PID.
+  - Update `docs/SETUP.md`? No — Architect-owned; tell me what to change in the status report and I'll do it.
+- **Tests:** none (PowerShell). **Check (manual, report output):** run `start.ps1` twice in a row → second run prints the "keeping it" and
+  "already running" lines, the first Rojo PID is unchanged, and (if Studio MCP is up) Studio is still connected (`execute_luau`
+  `require(ReplicatedStorage.Shared.Config).Receive.ArcHeight == 16` before and after).
+- **Acceptance:** [ ] healthy Rojo reused [ ] second loop refused [ ] OneDrive place found [ ] coder-prompt rule [ ] check output reported
+
+---
+
 ### T-034 — Keep live-tuned values: export on stop (feel-test aid)
 - **Status:** OPEN
 - **Milestone:** M2 / feel tuning (Tier 1)

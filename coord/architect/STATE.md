@@ -2,13 +2,14 @@
 
 - **Last reviewed commit:** ca34d2a
 - **Current milestone:** M2 built — feel-test phase. Live tuning menu (T-031) is in; human tunes in Studio and exports. OPEN: T-034 (export on Stop), R-011 minor. X-002 collects T-030/T-032/T-033 playtest evidence once Rojo is connected.
-- **Next task ID:** T-035
+- **Next task ID:** T-036
 - **Next review ID:** R-012
 - **Next answer ID:** A-027
 - **Next run-request ID:** X-003
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 2026-11-24 ~03:40 UTC live chat: human reconnected Rojo (manual `rojo serve`) and restarted the Coder loop by hand (coder-loop.ps1). Human asked to RESUME the 5-minute check-ins (send_later chain from this chat session). Rojo dropped earlier because start.ps1 always restarts Rojo and the launcher was run twice (~18:35 local, 2 Coder loops) → T-035 launcher fix (reuse healthy Rojo, single loop lock, OneDrive place path), placed first. X-002 (playtests for T-030/T-032/T-033) still OPEN — Coder runs it once synced. T-034 + R-011 landed (75b5d61, cd89fc6) — not yet reviewed (last reviewed ca34d2a).
 - Scheduled run 2026-11-24 (review c072fcb..ca34d2a): ACCEPTED T-030 (shadow), T-031 (tuning menu, full MCP playtest), T-032 (arc 16),
   T-033 (charge-scaled receive distance, 0.5 s buffer). T-030/T-032/T-033 accepted on tests (CI green run 45315643467); their Studio
   playtests were skipped (Rojo not connected on the new PC) → X-002 asks for them once synced. If X-002 numbers disagree, open a review.
@@ -20,7 +21,7 @@
 - 2026-11-24 live chat: human moved to a new PC (setup done: Rojo + Roblox_Studio MCP connected, Coder loop running there; place file is in OneDrive\Documents, launcher looks in Documents — told human to re-save). Human feel note: receives 33 % higher → T-032 (ArcHeight 12 → 16), placed BEFORE T-031. Then T-033: receive distance × lerp(0.4, 1, charge) (buildReceive gains charge) + Receive.BufferTime 0.2 → 0.5 (answers feel call (b)); also before T-031. T-030 (754b0a8/e4e006c) landed — NOT yet reviewed (last reviewed still c072fcb).
 - Human asked for an in-game tuning menu (power / speed / arc) → T-031 (runtime overrides via Tune + TuneList allowlist, server-authoritative, Studio-only by default, Export → HUMAN.md → Config). Queued after T-030.
 - Human confirmed: SPIKED camera = shift lock, always on (GDD 2, T-028). T-028 is the next Coder task.
-- 2026-11-23 ~15:23 local: human PAUSED the 5-minute check-ins. Don't reschedule them until the human asks. Hourly backup still runs.
+- 2026-11-23 ~15:23 local: human PAUSED the 5-minute check-ins (RESUMED 2026-11-24 ~03:40 UTC at the human's request). Hourly backup still runs.
 - T-028 aim camera accepted (hourly run queued it; good reasons: RMB rotated default camera, Shift toggled shift lock). Ask human whether SPIKED's camera is mouse-locked over-the-shoulder.
 - 2026-11-23 ~15:15 local: R-010 closed — ALL CORE MECHANICS BUILT (jump, receive, set, spike/feint, block/wipe, dive, ball feel, HUD). Queue intentionally empty: the Coder idles until the human's feel notes arrive. Turn each note into a precise tuning task.
 - Run 23:09 UTC (ran right after a concurrent run that reviewed up to 7d28e12 — nothing new to review). Queue was empty → wrote T-028 aim camera (CameraController was still a placeholder; default camera swings while RMB held; Shift=sprint also toggled Roblox shift lock), T-029 touch readout (early/late ms, reject reasons — for the feel-test phase), T-030 ball shadow. Asked human to confirm SPIKED camera (HUMAN.md). R-010 then landed (5c7dc83) → verified and CLOSED. No open reviews; OPEN tasks T-028..T-030.
