@@ -89,7 +89,7 @@ local Config = {
 		MaxAngularErrorDegrees = 22, -- GDD 3.4 / T-016 (was 35), error at charge 0 (scaled by 1 - charge)
 		ShortDistance = 8, -- GDD 3.4 / T-015, studs, pass distance with the camera pitched fully up or down
 		LongDistance = 26, -- GDD 3.4 / T-015, studs, pass distance with a level camera
-		ArcHeight = 12, -- GDD 3.4 / T-015, studs, apex above the contact point (high, soft arc)
+		ArcHeight = 16, -- GDD 3.4 / T-032 human feel note: +33 % (was 12); studs, apex above the contact point
 		-- T-021 / R-006 receive hitbox: thin oriented slab centred on the body, front edge low, back edge high, barely
 		-- larger than the character (~4 studs across the arms). See TouchMath.receiveBox.
 		BoxForward = 0, -- R-006 TUNE, studs, box centre = root part + horizontal facing x this ...

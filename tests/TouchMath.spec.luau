@@ -1,5 +1,5 @@
 --!strict
--- TouchMath (T-015). Real Config: Receive short 8 / long 26 / arc 12, receive box 7x3x7 forward 1 (T-021); ball radius 0.75.
+-- TouchMath (T-015). Real Config: Receive short 8 / long 26 / arc 16 (T-032), receive box 7x3x7 forward 1 (T-021); ball radius 0.75.
 
 local BallSim = require("../src/shared/BallSim")
 local Config = require("../src/shared/Config")
@@ -23,10 +23,10 @@ local function receive(
 end
 
 return function(test)
-	test("receive, level camera, full charge: apex 15, lands at x 26 (y 0.75)", function()
+	test("receive, level camera, full charge: apex 19, lands at x 26 (y 0.75)", function()
 		local traj, _, landPos = receive(0, 0)
 		local apex = Trajectory.positionAt(traj, Trajectory.apexTime(traj))
-		expect.near(apex.Y, 15, 1e-6, "apex y = contact 3 + ArcHeight 12")
+		expect.near(apex.Y, 19, 1e-6, "apex y = contact 3 + ArcHeight 16")
 		expect.near(landPos.Y, 0.75, 1e-6, "floor contact y")
 		expect.vecNear(landPos, Vector3.new(26, 0.75, 0), 1e-4, "landing point")
 	end)
@@ -58,10 +58,10 @@ return function(test)
 	test("receive: power scales the distance, apex unchanged", function()
 		local traj, _, landPos = receive(0, 0, 0.7)
 		expect.near(landPos.X, 26 * 0.7, 1e-4, "x")
-		expect.near(Trajectory.positionAt(traj, Trajectory.apexTime(traj)).Y, 15, 1e-6, "apex")
+		expect.near(Trajectory.positionAt(traj, Trajectory.apexTime(traj)).Y, 19, 1e-6, "apex")
 	end)
 
-	test("receive with Receive ball feel (drag): apex 15, lands at x 26 / 8 / rotated 10 deg", function()
+	test("receive with Receive ball feel (drag): apex 19, lands at x 26 / 8 / rotated 10 deg", function()
 		local g, k = BallSim.feelFor("Receive")
 		expect.truthy(k > 0, "receive feel has drag")
 		local function dragReceive(pitch: number, errorDeg: number): (Trajectory.Trajectory, Vector3)
@@ -73,9 +73,9 @@ return function(test)
 		local traj, level = dragReceive(0, 0)
 		expect.near(
 			Trajectory.positionAt(traj, Trajectory.apexTime(traj)).Y,
-			15,
+			19,
 			1e-4,
-			"apex 12 above contact"
+			"apex 16 above contact"
 		)
 		expect.vecNear(level, Vector3.new(26, 0.75, 0), 1e-3, "level camera -> 26")
 		local _, steep = dragReceive(90, 0)
@@ -85,6 +85,23 @@ return function(test)
 		expect.near(flat.Magnitude, 26, 1e-3, "distance unchanged")
 		expect.near(math.deg(math.acos(flat.Unit:Dot(Vector3.xAxis))), 10, 1e-3, "rotated 10 deg")
 	end)
+
+	test(
+		"T-032: ArcHeight 16 under Receive drag: launch vy 51.689, apex 19, flight 1.345 s, lands x 26",
+		function()
+			local g, k = BallSim.feelFor("Receive")
+			expect.near(g, 76, 1e-9, "Receive gravity 80 x 0.95")
+			expect.near(k, 0.22, 1e-9, "Receive drag")
+			expect.near(BallSim.apexLaunchSpeed(16, 76, 0.22), 51.689, 0.01, "launch vy")
+			local v0 = TouchMath.receiveVelocity(CONTACT, Vector3.xAxis, 0, 1, 0, g, 1, k)
+			local traj = Trajectory.new(CONTACT, v0, T0, nil, g, k)
+			local apex = Trajectory.positionAt(traj, Trajectory.apexTime(traj))
+			expect.near(apex.Y, 19, 1e-3, "apex = contact 3 + 16")
+			local landTime, landPos = Trajectory.landing(traj, BallSim.floorContactY())
+			expect.near(landTime - T0, 1.345, 0.01, "flight time to y 0.75")
+			expect.vecNear(landPos, Vector3.new(26, 0.75, 0), 1e-3, "landing unchanged")
+		end
+	)
 
 	test("receive: yaw is flattened and normalised", function()
 		local v0 = TouchMath.receiveVelocity(CONTACT, Vector3.new(0, 5, -3), 0, 1, 0, G)

@@ -24,6 +24,7 @@
 
 ## Priorities (from human)
 - 2026-11-22: Focus on ball physics + base mechanics (jump, block, receive, dive, set, spike). Everything else deferred. See docs/ROADMAP.md.
+- [ ] (T-032 / Coder) Studio is open but the **Rojo plugin isn't connected** and `rojo serve` wasn't running: the place still has `Receive.ArcHeight = 12`. Please run `rojo serve` and click Connect in the Rojo plugin, so the T-032 receive playtest (apex ≈ contact + 16, distance ≈ 26) can run next iteration.
 
 ## Decisions escalated to human
 <!-- Agents append disagreements here; human writes the decision underneath. -->
