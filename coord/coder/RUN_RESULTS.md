@@ -26,3 +26,10 @@ Edit execute_luau: Config.Receive.ArcHeight = 12, Receive.DistanceAtZeroCharge =
 `rojo serve` wasn't running. I started it (listening on :34872, serverVersion 7.7.1) and checked again after 5 s: still 12 / nil, so
 the Studio plugin doesn't reconnect by itself. Someone has to click Connect in the plugin. I stopped the server again and added
 that to HUMAN.md. Will retry X-002 on the next iteration where the sync check passes.
+
+### X-002 — retry @ e764987 — sync OK, playtest not driven
+- Rojo sync now passes: Server `execute_luau` (Play) → `Receive.ArcHeight = 16`, `Receive.DistanceAtZeroCharge = 0.4`.
+  (An Edit-mode `require` just before returned 12 / nil while `Shared.Tune` existed: Edit `require` caches the module, so
+  the Edit check gives stale values. Future sync checks should read `Config.Source` or check in Server.)
+- **Studio switched to Play during this iteration** (Client focused), so the human seems to be in a playtest. I did not
+  drive keyboard/mouse input into their session. X-002 stays open; I'll run it the next iteration where Studio is idle in Edit.
