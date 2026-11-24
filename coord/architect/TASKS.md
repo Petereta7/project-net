@@ -996,7 +996,7 @@
 ---
 
 ### T-038 — Every gameplay timing in the P menu; float set by time (human request)
-- **Status:** OPEN
+- **Status:** ACCEPTED on tests (reviewed @ 1d1c442 — windowFromTime 12.01725, air 0.6425/0.4501; 21 new TuneList paths read via Tune.get (DiveMath/Zone/Stamina.tunedConfig on the server too); exclusions + standing rule in the TuneList header. My ≈0.80 s at Float time 0.4 was wrong: apex is held, so launch drops → 0.6954 s, re-derived). Studio playtest → X-003 item 6
 - **Milestone:** M2 / feel tuning
 - **Depends on:** T-031, T-036
 - **Why:** human, 2026-11-24 ~8:10 PM PST: "add the float timing to the menu — anything that involves timing should be in there". The float

@@ -38,3 +38,5 @@ synced (`Shared.JumpMath` exists; read `Config.Source` or check in Server, not a
 4. Console errors/warnings (ignore the known `rbxassetid://203785492` lines).
 5. **T-037:** `screen_capture` of the drawn receive box around the character (≈ twice the old size), then practice Receive (key 6) ×3 →
    received (readout lines).
+6. **T-038:** P menu captures (Jump group with Float time / Float strength, and the new Stamina / Practice balls / Zone / HUD groups);
+   Float time 0.245 → 0.4 → one full jump's air time ≈ 0.6425 → 0.6954 s (report measured); Reset all.

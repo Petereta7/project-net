@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** c1fb6cc
+- **Last reviewed commit:** 724670e
 - **Current milestone:** M2 built — feel-test phase. Live tuning menu (T-031) is in; human tunes in Studio and exports. OPEN: T-034 (export on Stop), R-011 minor. X-002 collects T-030/T-032/T-033 playtest evidence once Rojo is connected.
 - **Next task ID:** T-039
 - **Next review ID:** R-012
@@ -9,6 +9,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 8:32 PM PST check-in: T-038 ACCEPTED on tests (my spec's 0.80 s at FloatTime 0.4 was wrong; held apex → 0.6954 s). X-003 (items 1–6) still blocked: Studio has been in one Play session since ~7:37 PM PST on old code. Queue EMPTY.
 - ~8:10 PM PST: human: float timing + ALL timings in the P menu → T-038 (Jump.FloatTime 0.245 replaces FloatSpeedWindow; poses, dive phases, stamina rates, practice, Zone.Duration, HUD timings). STANDING RULE: every new gameplay timing goes into TuneList in the same task — include it in every future task spec.
 - 7:55 PM PST check-in: T-037 ACCEPTED on tests; its capture added to X-003. Queue EMPTY again. Studio has sat in a Play session on old code since ~7:37 PM PST (human's?) — blocks X-003; asked human to press Stop.
 - 7:48 PM PST check-in: T-036 jump float ACCEPTED on tests (code + JumpMath verified); playtest → X-003 (human was in Play on OLD code — told them to Stop + Play to get new code). OPEN: T-037 receive hitbox ×2.
