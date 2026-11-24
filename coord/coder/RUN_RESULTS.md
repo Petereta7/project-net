@@ -79,3 +79,7 @@ it faces away from where the Set ball lands, so neither capture has the ball or 
 (~20 Hz sampling over 7 s), with no gaps. The visual flicker check is still the human's (already in HUMAN.md).
 
 **4. Console:** no warnings or errors on the server or client during the run, apart from the known `rbxassetid://203785492` lines.
+
+### X-003 — not run @ 1d1c442
+Studio (ProjectNET.rbxl) is in **Play** mode with the Client focused, probably the human's session. Per the request I didn't stop it.
+I'll retry on the next iteration that finds Studio idle in Edit.

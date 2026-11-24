@@ -912,3 +912,35 @@
 - **Playtest: skipped.** Studio is connected and Rojo is serving, but Studio is still in the **same Play session on old code** (server: no
   `Shared.JumpMath`, `Receive.BoxSize.Width` = 4.6, ~13 min elapsed). It may be the human's session, so I didn't stop it. Pending: a
   capture of the doubled box and 3 practice receives. HUMAN.md has been updated.
+
+### T-038 — DONE @ 1d1c442
+- Checks: `stylua --check src tests` OK, `selene src` 0/0/0, `lune run tests/run` **20 spec files, 224 passed, 0 failed**, `rojo build` OK.
+- **Float by time:** `Config.Jump.FloatTime = 0.245` replaces `FloatSpeedWindow`. New pure `JumpMath.windowFromTime(T, g, c)` =
+  `T · g · (1 − clamp(c)) / 2`. CharacterController's `floatWindow()` reads `Jump.FloatTime` / `FloatGravityCut` through Tune.get at
+  release and in every `stepFloat`. TuneList labels: **"Float time (s)"** (0–0.6, step 0.01) and **"Float strength"** (0–0.9, step 0.05).
+  I added an optional `label` argument to `TuneList.add` for these.
+  Numbers (g 196.2, c 0.5): FloatTime 0.245 → window 12.01725, launch 6.632, air time **0.6425** (full) / **0.4501** (tap), apex 7 / 3.
+- **New TuneList entries, all read through Tune.get at use time:**
+  - Receive / Set / Spike `PoseDuration` (ActionController `showPose`).
+  - Dive `Duration`, `Recovery`, `LandBuffer`, `HitWindowAfter`. DiveMath (`lungeOffset`, `lungeSpeed`, `inHitWindow`, `busy`) calls
+    Tune.get, so the server (TouchService and PlayerStateService go through DiveMath) and the client agree. CharacterController's
+    `stepDive` / land buffer and ActionController's dive pose length also read the tuned values.
+  - **Stamina** group: `RegenDelay`, `RegenPerSecond`, `RechargePerSecond`, `SprintCostPerSecond`. New `Stamina.tunedConfig()` (Config.Stamina
+    clone with the 3 regen timings from Tune). PlayerStateService builds it once per tick and puts it on every state. The sprint drain reads
+    `Tune.get("Stamina.SprintCostPerSecond")`. `Stamina.Max` stays unlisted.
+  - **Practice balls** group: `Interval`, `StartDelay` (PracticeService), `ReceiveFlightTime`, `SetFlightTime` (PracticeMath).
+  - **Zone** group: `Zone.Duration`. `Zone.new()` without an injected config marks the state `tuned`, and `activate` reads Tune.get then.
+    HUDMath `zoneFill` / `zoneSecondsLeft` read it too, so the HUD drain matches.
+  - **HUD** group: `GhostTime`, `ChargeLinger`, `WeakFlashTime` (HUDController).
+  - Ranges use the default × 0.25 … × 3 rule.
+- **Exclusions + standing rule:** written in the TuneList header comment (Net.*, Ball.ReconcileTime / PredictionTimeout, Feint solver limits,
+  Dive.VaultWindow, Serve.*, Match.*, Techniques.*, Debug.*, Stamina.Max).
+- **Tests:** JumpMath: `windowFromTime(0.245, …)` = 12.01725 (1e-5), air times 0.6425 / 0.4501 through the time path, apex kept, and the
+  window lasts exactly T. TuneList.spec: all 21 paths present, `Jump.FloatSpeedWindow` gone from TuneList and Config, labels / range.
+  Dive.spec: `Dive.Duration` = 0.5 → `inHitWindow` true at +0.6 and false at +0.75 (default: false at +0.6). Stamina.spec:
+  `RegenDelay` = 2 via `tunedConfig` → no regen at 1.5 s, regen of 0.5 s worth at 2.5 s.
+- **Playtest expectation, corrected:** at Float time **0.4** the exact JumpMath full-jump air time is **0.6954 s** (window 19.62, launch 6.019),
+  not the ≈ 0.80 s in the spec. That's because the apex stays at 7, so the launch height drops as the float grows. Tap jump: 0.4869 s.
+- **Playtest: skipped.** Studio is connected but it is in **Play** (Client focused), probably the human's session, so I didn't touch it.
+  Pending: P-menu captures (Jump group + new groups), Float time 0.245 → 0.4 air time (expect 0.6425 → 0.6954 s), Reset all.
+- **X-003: not run** this iteration for the same reason (Studio in Play). It's still pending.
