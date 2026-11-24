@@ -893,3 +893,22 @@
 - **Playtest: skipped.** Studio is connected and Rojo is serving, but Studio was already in a **Play session (~10 min, started before this
   iteration) running the old code** (no `Shared.JumpMath`). It may be the human's feel test, so I didn't stop it. Pending: apex ≈ 7 / 3, air
   ≈ 0.64 / 0.45 s, full-jump spike. The next iteration with Studio in Edit mode (or an X-request) can run it. Line added to HUMAN.md.
+
+### T-037 — DONE @ 45bb181
+- Checks: `stylua --check src tests` OK, `selene src` 0/0/0, `lune run tests/run` **20 spec files, 219 passed, 0 failed**, `rojo build` OK.
+- **Config.Receive.BoxSize:** Width 4.6 → **9.2**, Thickness 0.8 → **1.6**, Length 3 → **6** (`-- T-037 human: x2 (was …)`). BoxForward / BoxUp /
+  tilt unchanged. Removed "barely larger than the character" from the header comment.
+- **TuneList (Receive group):** `Receive.BoxSize.Width` (step 0.2), `.Thickness` (0.1), `.Length` (0.2); range default × 0.25 … × 3.
+  **`TouchMath.receiveBox`** reads all three through `Tune.get` at use time. The hit test, client prediction and HitboxVisualizer all go
+  through it, so P → Receive resizes the box live.
+- **Tests (TouchMath.spec):** every receive size assertion updated: (9.2, 1.6, 6); Zone 1.15 → (10.58, 1.84, 6.9). Tilt-0 bounds are now
+  x [−3, 3], y [2.2, 3.8], z [−4.6, 4.6]. I scaled the in/out probe points on the axis and normal (2.4 in, 0.9 out / 0.7 in, 3.2 out) and the
+  swept-hit thresholds (y 4.5 hit / 4.6 miss, first contact x = −3.75, beside-the-box z 5.8). The centre, axis and tilt checks are unchanged.
+  The R-006 two-frame crossing test now uses 90 studs/s from y 5.2, because the inflated slab grew to y [1.21, 4.79]; 60 studs/s from 4.6
+  would start inside the slab.
+  New: tilted −30° AABB Y extent **4.386** and depth **5.996** (± 1e-3). A pass at ±4.0 studs to the side (y 3.5) **hits**; 5.5 **misses**.
+  `Tune.set("Receive.BoxSize.Width", 4.6)` → `receiveBox` width 4.6, and after `resetAll` it is 9.2 again. Vector3 sizes are float32, so those
+  size checks use a 1e-5 tolerance.
+- **Playtest: skipped.** Studio is connected and Rojo is serving, but Studio is still in the **same Play session on old code** (server: no
+  `Shared.JumpMath`, `Receive.BoxSize.Width` = 4.6, ~13 min elapsed). It may be the human's session, so I didn't stop it. Pending: a
+  capture of the doubled box and 3 practice receives. HUMAN.md has been updated.

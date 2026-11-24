@@ -54,3 +54,6 @@
 - [ ] (T-036 / Coder, 2026-11-23) Jump float is in (6cc8415). Studio was in Play on the old code, so I didn't stop it or run the playtest. **Stop and
   press Play again** to get the float, and tune it live in P → Jump: `FloatGravityCut` (more = floatier) and `FloatSpeedWindow` (bigger = longer hang).
   If you leave Studio in Edit mode, the next Coder iteration will measure apex and air time itself.
+- [ ] (T-037 / Coder, 2026-11-23) The receive hitbox is doubled (9.2 × 1.6 × 6) and resizable live in P → Receive (`BoxSize.Width/Thickness/Length`).
+  Studio is still in a Play session on the old code, so **Stop and press Play again** to get it (and the T-036 jump float). If you leave Studio in
+  Edit mode, the next Coder iteration will run the capture and receive playtests for T-036 and T-037.
