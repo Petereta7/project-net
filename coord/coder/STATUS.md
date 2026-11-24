@@ -714,7 +714,7 @@
   2. The shadow also shows while the dead ball bounces/rolls after landing ("while a ball exists"); it is large and dark there, which reads right.
   3. Git had no user identity in this environment; I committed with `-c user.name="Claude (Coder)"` to match earlier Coder commits.
 
-### T-031 — DONE @ b95f9dd
+### T-031 — DONE @ f05ee8b (rebased from b95f9dd)
 - Checks: `stylua --check` ✓ | `selene src` 0/0/0 ✓ | `lune run tests/run` 19 spec files, **204 passed, 0 failed** ✓ | `rojo build` ✓ |
   `tools/analyze.sh` clean ✓ | Studio playtest ✓ (MCP, Rojo synced)
 - What changed:
