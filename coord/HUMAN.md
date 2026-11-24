@@ -10,6 +10,7 @@
 - [x] (Architect, T-028 camera) Does SPIKED lock the mouse to the centre (shift-lock style, crosshair) with your character always facing where the camera looks? T-028 builds it that way (both are Config switches: `Camera.LockMouse`, `Camera.FaceCamera`). Say if SPIKED differs — e.g. character faces the move direction, or camera distance/shoulder offset feels off.
   - **Human (2026-11-23): SPIKED uses shift lock, always on.** Recorded in GDD 2 and T-028.
 - [ ] (T-028 / Coder) Mouse-sensitivity check MCP can't do (its mouse moves don't reach `GetMouseDelta`): in Play, turn the camera with the real mouse at Roblox Settings → Camera Sensitivity 1, then 2. If 2 turns about twice as fast, nothing to do. If both feel the same, tell the Coder and the camera will multiply by `UserGameSettings.MouseSensitivity`. Hold **LeftAlt** to free the cursor for Studio clicks.
+- [ ] (T-030 / Coder) Studio MCP wasn't available to the Coder this run. If you can, open Studio with MCP enabled (and Rojo connected) so the T-030 shadow captures can run; or just check by eye: practice Set (key 7) → a dark disc under the ball, small/faint near the apex, large/dark near the floor, not flickering against the red landing marker.
 
 ## Feel-test notes (human → Architect)
 <!-- After playing SPIKED and our build side by side, write things like:

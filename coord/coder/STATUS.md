@@ -695,3 +695,21 @@
   1. The no-answer line uses the rejected red. The spec gives colours only for accepted, whiff and rejected.
   2. Whiffs from a dropped stance (an armed receive dropped by releasing RMB or leaving the ground) don't report a line, because that isn't a
      timing miss. Only buffer expiry, and a spike whose player lands first, report one.
+
+### T-030 — DONE @ 754b0a8
+- Checks: `stylua --check` ✓ | `selene src` 0/0/0 ✓ | `lune run tests/run` 17 spec files, **188 passed, 0 failed** ✓ | `rojo build` ✓ |
+  `tools/analyze.sh` clean ✓ | Studio playtest **skipped (Studio not connected)**: no Studio MCP tools in this session; captures requested in HUMAN.md
+- What changed:
+  - **Config.Ball:** `ShowShadow true`, `ShadowScaleLow 1.2`, `ShadowScaleHigh 0.6`, `ShadowTransparencyLow 0.35`, `ShadowTransparencyHigh 0.8`,
+    `ShadowFadeHeight 30` (all TUNE).
+  - **Pure `BallSim.shadow(height) -> (diameter, transparency)`** as specified (clamped lerp).
+  - **BallRenderer:** one `BallShadow` cylinder part (black, Anchored, CanCollide/CanTouch/CanQuery false, CastShadow false) made in Init with the
+    marker and parented once. Each render while the ball is shown (flight and the cosmetic dead-ball bounce/roll) it is moved to
+    `(ball.X, FLOOR_Y + 0.03, ball.Z)` with size/transparency from `BallSim.shadow(ball.Y − floorContactY())`. No ball / `ShowShadow false` →
+    Transparency 1. No per-frame Instance creation.
+- Required tests (BallSim.spec): `shadow(0)=(1.8,0.35)`, `shadow(15)=(1.35,0.575)`, `shadow(60)=(0.9,0.8)`, `shadow(−1)=(1.8,0.35)` ✓ (eps 1e-6).
+- Notes for Architect:
+  1. Spec puts the shadow at floor + 0.03, the same centre height as the marker (MARKER_LIFT 0.03). To keep it "just under the marker" I made the
+     shadow thinner (0.03 vs the marker's 0.05): shadow top face 0.045, marker top 0.055, painted lines top 0.03. 0.01 studs between faces.
+  2. The shadow also shows while the dead ball bounces/rolls after landing ("while a ball exists"); it is large and dark there, which reads right.
+  3. Git had no user identity in this environment; I committed with `-c user.name="Claude (Coder)"` to match earlier Coder commits.
