@@ -923,7 +923,7 @@
 ---
 
 ### T-034 — Keep live-tuned values: export on stop (feel-test aid)
-- **Status:** OPEN
+- **Status:** ACCEPTED (reviewed @ 75b5d61 — Tune.exportReport header + `[NET] TUNE` lines tested; BindToClose prints without yielding; Export button prints the same report; live Stop print left to the human check in HUMAN.md)
 - **Milestone:** M2 / feel tuning (Tier 1)
 - **Depends on:** T-031
 - **Why:** T-031 overrides last only until the server stops. In Studio, pressing Stop throws away a whole tuning session unless the

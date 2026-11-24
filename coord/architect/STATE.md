@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** ca34d2a
+- **Last reviewed commit:** c924325
 - **Current milestone:** M2 built — feel-test phase. Live tuning menu (T-031) is in; human tunes in Studio and exports. OPEN: T-034 (export on Stop), R-011 minor. X-002 collects T-030/T-032/T-033 playtest evidence once Rojo is connected.
 - **Next task ID:** T-036
 - **Next review ID:** R-012
@@ -9,6 +9,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 03:32 UTC check-in: X-002 DONE — T-030/T-032/T-033 playtest numbers all match spec (hand-checked). T-034 ACCEPTED, R-011 CLOSED. OPEN: T-035 launcher fix only. Coder ran Play itself for X-002 (human saw Studio enter Play). Queue small on purpose; asked human what's next (serve/rally, animations, sounds, or tune first).
 - 2026-11-24 ~03:40 UTC live chat: human reconnected Rojo (manual `rojo serve`) and restarted the Coder loop by hand (coder-loop.ps1). Human asked to RESUME the 5-minute check-ins (send_later chain from this chat session). Rojo dropped earlier because start.ps1 always restarts Rojo and the launcher was run twice (~18:35 local, 2 Coder loops) → T-035 launcher fix (reuse healthy Rojo, single loop lock, OneDrive place path), placed first. X-002 (playtests for T-030/T-032/T-033) still OPEN — Coder runs it once synced. T-034 + R-011 landed (75b5d61, cd89fc6) — not yet reviewed (last reviewed ca34d2a).
 - Scheduled run 2026-11-24 (review c072fcb..ca34d2a): ACCEPTED T-030 (shadow), T-031 (tuning menu, full MCP playtest), T-032 (arc 16),
   T-033 (charge-scaled receive distance, 0.5 s buffer). T-030/T-032/T-033 accepted on tests (CI green run 45315643467); their Studio

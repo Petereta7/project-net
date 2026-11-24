@@ -15,7 +15,7 @@ gh run list --limit 3
 ```
 If `gh` isn't installed/authenticated, say so.
 
-### X-002 — OPEN
+### X-002 — DONE (results @ c924325: apex − contact 16.00 ×5; lands 26.00 / 19.31 / 19.56 / 12.12 vs 26 × (0.4 + 0.6c) = 26.00 / 19.29 / 19.60 / 12.12; buffer 0.400 s received, 0.517 s expired → whiff; shadow 1.39 / 0.56 at y 14.42 matches BallSim.shadow; console clean)
 Playtest evidence for accepted-on-tests tasks. Run **only when Studio MCP is reachable and Rojo is connected** (check first:
 server `execute_luau` → `require(game.ReplicatedStorage.Shared.Config).Receive.ArcHeight` must be **16** and
 `Receive.DistanceAtZeroCharge` must exist). If not synced yet, write "not run — Rojo not connected" and leave it for the next iteration

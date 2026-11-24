@@ -127,7 +127,7 @@
 
 
 ### R-011 — minor — T-031 — TuneService.luau:32-34, TuneMenuController.luau:301-303 — `AllowLiveTuning` never matches a group-owned place
-- **Status:** OPEN
+- **Status:** CLOSED (verified @ cd89fc6 — PlaceOwner.isCreator: CreatorType.Group → pcall GetRankInGroup == 255, cached per player in task.spawn, onRequest never yields; client decides in task.spawn; 4 boolean canEdit cases)
 - **Problem:** `Tune.canEdit(..., player.UserId, game.CreatorId)`. When the place is owned by a **group**, `game.CreatorId` is the
   group ID (`game.CreatorType == Enum.CreatorType.Group`), so `userId == creatorId` is never true and `AllowLiveTuning = true` lets
   nobody tune in a live server. Studio is unaffected (always allowed), so this only matters if the human publishes under a group.
