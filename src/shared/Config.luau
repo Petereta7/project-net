@@ -82,6 +82,8 @@ local Config = {
 		ChargeTime = 0.5, -- GDD 3.3, seconds for charge 0 -> 1
 		MinHeight = 3, -- GDD 3.3, studs (tap)
 		MaxHeight = 7, -- GDD 3.3, studs (full charge)
+		FloatSpeedWindow = 12, -- T-036 TUNE, studs/s: float while |vy| is below this
+		FloatGravityCut = 0.5, -- T-036 TUNE, fraction of gravity cancelled in the float window; 0 = no float
 	},
 
 	Receive = {

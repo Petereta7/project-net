@@ -88,6 +88,8 @@ add("Dive", "Dive.PopTargetX", 0.5)
 add("Jump", "Jump.MinHeight", 0.1)
 add("Jump", "Jump.MaxHeight", 0.25)
 add("Jump", "Jump.ChargeTime", 0.025)
+add("Jump", "Jump.FloatSpeedWindow", 1, 0, 30) -- T-036
+add("Jump", "Jump.FloatGravityCut", 0.05, 0, 0.9) -- T-036
 
 add("Movement", "Movement.WalkSpeed", 1)
 add("Movement", "Movement.SprintSpeed", 1)

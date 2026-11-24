@@ -14,6 +14,10 @@
 --     the ground charges 0 -> 1 over Config.Jump.ChargeTime; on release JumpHeight = lerp(Min, Max, charge), the
 --     state is enabled for this one jump, and the Humanoid is put into Jumping. The charge is capped at what the
 --     reported stamina affords (T-012; 0 at 0 stamina).
+--   * Jump float (T-036): JumpHeight is JumpMath.launchHeight of that target, so the apex stays at the target while a
+--     VectorForce on the root cancels Jump.FloatGravityCut of gravity whenever |vy| < Jump.FloatSpeedWindow. Only for our
+--     own charged jump: armed on release, disarmed when the Humanoid leaves Jumping / Freefall (landed, died, ...) or a
+--     dive starts. Falls you did not jump into never float.
 --   * Recharge (held, on the ground): WalkSpeed 0, no jump, any jump charge is cancelled.
 --   * Dive (T-024, GDD 3.8): Q on the ground (or up to Dive.LandBuffer before landing: it dives on touchdown), not
 --     recharging, not already diving, and the last reported stamina covers DiveMath.cost (else nothing happens, log
@@ -35,6 +39,7 @@ local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local DiveMath = require(ReplicatedStorage.Shared.DiveMath)
+local JumpMath = require(ReplicatedStorage.Shared.JumpMath)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Stamina = require(ReplicatedStorage.Shared.Stamina)
 local Tune = require(ReplicatedStorage.Shared.Tune)
@@ -68,6 +73,10 @@ local diveDir = Vector3.xAxis
 local diveSavedHipHeight = 0
 local diveLungeEnded = false
 local diveVelocity: LinearVelocity? = nil
+
+-- T-036 jump float
+local floatArmed = false -- airborne from our own charged jump
+local floatForce: VectorForce? = nil
 
 local function isGrounded(h: Humanoid): boolean
 	return h.FloorMaterial ~= Enum.Material.Air
@@ -119,9 +128,60 @@ local function releaseJump()
 	send(sentSprinting, sentRecharging, sentStance, charge)
 	h.UseJumpPower = false
 	local minH, maxH = Tune.get("Jump.MinHeight"), Tune.get("Jump.MaxHeight")
-	h.JumpHeight = minH + (maxH - minH) * charge
+	h.JumpHeight = JumpMath.launchHeight(
+		minH + (maxH - minH) * charge,
+		Workspace.Gravity,
+		Tune.get("Jump.FloatSpeedWindow"),
+		Tune.get("Jump.FloatGravityCut")
+	)
 	h:SetStateEnabled(Enum.HumanoidStateType.Jumping, true)
 	h:ChangeState(Enum.HumanoidStateType.Jumping)
+	floatArmed = true
+end
+
+-- T-036: the VectorForce that cancels part of gravity near the apex (created once per character, off when idle).
+local function floatConstraint(root: BasePart): VectorForce
+	local existing = floatForce
+	if existing and existing.Parent then
+		return existing
+	end
+	local attachment = Instance.new("Attachment")
+	attachment.Name = "NetFloatAttachment"
+	attachment.Parent = root
+	local vf = Instance.new("VectorForce")
+	vf.Name = "NetJumpFloat"
+	vf.Attachment0 = attachment
+	vf.RelativeTo = Enum.ActuatorRelativeTo.World
+	vf.ApplyAtCenterOfMass = true
+	vf.Force = Vector3.zero
+	vf.Enabled = false
+	vf.Parent = root
+	floatForce = vf
+	return vf
+end
+
+-- T-036: every PreSimulation step. Float on while our jump is airborne and |vy| is inside the window.
+local function stepFloat()
+	local h = humanoid
+	local root = h and h.RootPart
+	if not h or not root then
+		return
+	end
+	local on = false
+	local cut = Tune.get("Jump.FloatGravityCut")
+	if floatArmed and h.Health > 0 and cut > 0 then
+		on = math.abs(root.AssemblyLinearVelocity.Y) < Tune.get("Jump.FloatSpeedWindow")
+	end
+	local existing = floatForce
+	if not on then
+		if existing and existing.Enabled then
+			existing.Enabled = false
+		end
+		return
+	end
+	local vf = floatConstraint(root)
+	vf.Force = Vector3.new(0, root.AssemblyMass * Workspace.Gravity * math.min(cut, 0.99), 0)
+	vf.Enabled = true
 end
 
 -- T-024: the LinearVelocity that drives the lunge (created once per character, disabled when not lunging).
@@ -169,6 +229,7 @@ local function tryDive(h: Humanoid)
 	end
 	diveQueuedUntil = 0
 	charging = false
+	floatArmed = false -- T-036: no float during a dive
 	diveDir = DiveMath.direction(h.MoveDirection, root.CFrame.LookVector)
 	diveStartClock = os.clock()
 	diveLungeEnded = false
@@ -315,6 +376,8 @@ local function onCharacter(character: Model)
 	diveStartClock = nil
 	diveQueuedUntil = 0
 	diveVelocity = nil
+	floatArmed = false
+	floatForce = nil
 	local h = character:WaitForChild("Humanoid", 10)
 	if not h or not h:IsA("Humanoid") then
 		return
@@ -326,6 +389,10 @@ local function onCharacter(character: Model)
 	h.StateChanged:Connect(function(_old: Enum.HumanoidStateType, new: Enum.HumanoidStateType)
 		if new ~= Enum.HumanoidStateType.Jumping then
 			h:SetStateEnabled(Enum.HumanoidStateType.Jumping, false)
+		end
+		-- T-036: the float ends when our jump does (landed, running, died, ...).
+		if new ~= Enum.HumanoidStateType.Jumping and new ~= Enum.HumanoidStateType.Freefall then
+			floatArmed = false
 		end
 	end)
 	humanoid = h
@@ -360,7 +427,7 @@ function CharacterController:Start()
 	Net.PlayerState().OnClientEvent:Connect(onPlayerState)
 	-- T-031: re-apply tuned values held on the Humanoid (WalkSpeed is re-applied every frame anyway).
 	Tune.Changed:Connect(function()
-		if humanoid and not charging then
+		if humanoid and not charging and not floatArmed then
 			humanoid.JumpHeight = Tune.get("Jump.MinHeight")
 		end
 	end)
@@ -395,6 +462,7 @@ function CharacterController:Start()
 		task.spawn(onCharacter, player.Character)
 	end
 	RunService.Heartbeat:Connect(update)
+	RunService.PreSimulation:Connect(stepFloat)
 	if Config.Camera.FaceCamera then
 		RunService:BindToRenderStep("NetFaceCamera", Enum.RenderPriority.Camera.Value + 1, faceCamera)
 	end
