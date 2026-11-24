@@ -10,6 +10,18 @@ IDLE_SLEEP=${IDLE_SLEEP:-600}     # seconds to wait when nothing to do (waiting 
 ERROR_SLEEP=${ERROR_SLEEP:-1800}  # seconds to wait after an error / usage limit
 MAX_ITER=${MAX_ITER:-500}
 LOG=coord/coder/loop.log
+LOCK=coord/coder/loop.lock  # gitignored; holds the PID of the running loop
+
+# One Coder loop only: two loops would work on the same task and fight over commits.
+if [ -f "$LOCK" ]; then
+  lock_pid=$(tr -dc '0-9' < "$LOCK")
+  if [ -n "$lock_pid" ] && [ "$lock_pid" != "$$" ] && kill -0 "$lock_pid" 2>/dev/null; then
+    echo "Another Coder loop is already running (PID $lock_pid) - not starting a second one."
+    exit 0
+  fi
+fi
+echo $$ > "$LOCK"
+trap 'rm -f "$LOCK"' EXIT
 
 for ((i = 1; i <= MAX_ITER; i++)); do
   if [ -f coord/STOP ]; then echo "coord/STOP found - exiting."; exit 0; fi

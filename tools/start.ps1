@@ -1,8 +1,11 @@
 # One-click launcher: updates the repo, starts Rojo, opens Studio, keeps the PC awake, runs the Coder loop.
-# Started by "Start ProjectNET.bat" (double-click). Safe to run again: it skips anything already running.
+# Started by "Start ProjectNET.bat" (double-click). Safe to run again: it keeps a healthy Rojo (so Studio stays
+# connected) and does not start a second Coder loop.
 Set-Location (Join-Path $PSScriptRoot "..")
-$repo  = (Get-Location).Path
-$place = Join-Path $env:USERPROFILE "Documents\ProjectNET.rbxl"
+$repo = (Get-Location).Path
+$RojoUrl = "http://127.0.0.1:34872/api/rojo"  # first call the Rojo 7.7 Studio plugin makes when connecting.
+# 127.0.0.1, not localhost: Windows PowerShell tries ::1 first and times out, Rojo listens on IPv4 only.
+$LockFile = Join-Path $repo "coord\coder\loop.lock"
 
 Write-Host "== Project NET launcher ==" -ForegroundColor Cyan
 
@@ -10,34 +13,64 @@ Write-Host "== Project NET launcher ==" -ForegroundColor Cyan
 git pull --rebase --autostash
 
 # 2. Rojo server (port 34872) in its own minimized window.
-#    If a Rojo is already running, restart it so there is exactly one healthy server.
-$existing = Get-Process -Name "rojo" -ErrorAction SilentlyContinue
-if ($existing) {
-    Write-Host "Restarting existing Rojo server..."
-    $existing | Stop-Process -Force
-    Start-Sleep -Seconds 2
+#    A Rojo that answers is kept: restarting it drops Studio's connection and the plugin does not reconnect by itself.
+function Test-Rojo {
+    try {
+        $r = Invoke-WebRequest -Uri $RojoUrl -UseBasicParsing -TimeoutSec 2
+        return $r.StatusCode -eq 200
+    } catch {
+        return $false
+    }
 }
-Write-Host "Starting Rojo..."
-Start-Process powershell -WindowStyle Minimized -WorkingDirectory $repo -ArgumentList @(
-    "-NoExit", "-Command", "`$host.UI.RawUI.WindowTitle = 'Rojo (leave open)'; rojo serve"
-)
-Start-Sleep -Seconds 3
-if (-not (Get-NetTCPConnection -LocalPort 34872 -State Listen -ErrorAction SilentlyContinue)) {
-    Write-Host "Rojo did not start - open the 'Rojo (leave open)' window to see why." -ForegroundColor Red
+if (Test-Rojo) {
+    Write-Host "Rojo already running - keeping it (Studio stays connected)." -ForegroundColor Green
+} else {
+    $stale = Get-Process -Name "rojo" -ErrorAction SilentlyContinue
+    if ($stale) {
+        Write-Host "Stopping stale Rojo process(es) that don't answer: $($stale.Id -join ', ')"
+        $stale | Stop-Process -Force
+        Start-Sleep -Seconds 2
+    }
+    Write-Host "Starting Rojo..."
+    Start-Process powershell -WindowStyle Minimized -WorkingDirectory $repo -ArgumentList @(
+        "-NoExit", "-Command", "`$host.UI.RawUI.WindowTitle = 'Rojo (leave open)'; rojo serve"
+    )
+    Start-Sleep -Seconds 3
+    if (Test-Rojo) {
+        Write-Host "Rojo started."
+    } else {
+        Write-Host "Rojo did not start - open the 'Rojo (leave open)' window to see why." -ForegroundColor Red
+    }
 }
 
-# 3. Roblox Studio with the project place
+# Another Coder loop already running? Then this window only checked Rojo.
+if (Test-Path $LockFile) {
+    $lockPid = 0
+    [void][int]::TryParse((Get-Content $LockFile -Raw).Trim(), [ref]$lockPid)
+    $proc = Get-Process -Id $lockPid -ErrorAction SilentlyContinue
+    if ($proc -and $proc.Name -in @("powershell", "pwsh")) {
+        Write-Host "Another Coder loop is already running (PID $lockPid) - not starting a second one." -ForegroundColor Yellow
+        exit 0
+    }
+}
+
+# 3. Roblox Studio with the project place. OneDrive often backs up Documents, so look there first.
+$candidates = @(
+    (Join-Path ([Environment]::GetFolderPath('MyDocuments')) "ProjectNET.rbxl"),
+    (Join-Path $env:USERPROFILE "Documents\ProjectNET.rbxl")
+) | Select-Object -Unique
+$place = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (Get-Process -Name "RobloxStudioBeta" -ErrorAction SilentlyContinue) {
     Write-Host "Studio already open."
-} elseif (Test-Path $place) {
-    Write-Host "Opening Studio..."
+} elseif ($place) {
+    Write-Host "Opening Studio ($place)..."
     Start-Process $place
 } else {
-    Write-Host "Place file not found at $place - open Studio yourself." -ForegroundColor Yellow
+    Write-Host "Place file not found at: $($candidates -join ' or ') - open Studio yourself." -ForegroundColor Yellow
 }
 
 Write-Host ""
-Write-Host "ONE CLICK NEEDED: when Studio has loaded, click Rojo -> Connect (Plugins tab). If Studio was already open, click Connect again." -ForegroundColor Yellow
+Write-Host "ONE CLICK NEEDED (only if Studio isn't connected yet): when Studio has loaded, click Rojo -> Connect (Plugins tab)." -ForegroundColor Yellow
 Write-Host "The loop starts in 60 seconds (it works on non-Studio tasks if you're not connected yet)."
 Start-Sleep -Seconds 60
 

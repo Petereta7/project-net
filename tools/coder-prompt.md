@@ -21,4 +21,7 @@ your STATUS.md report so the Architect can allow it.
 
 Big tasks: commit working, tested slices as you go (e.g. pure module + tests first), so a cut-off iteration loses little.
 
+Never stop a `rojo serve` you didn't start in this same iteration: Studio's Rojo plugin does not reconnect by itself,
+so killing the human's server cuts Studio off until they click Connect again. If you start one to test, stop only that PID.
+
 Never edit docs/** or coord/architect/**. Never force-push.
