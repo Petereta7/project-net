@@ -17,3 +17,12 @@ completed  success  launcher: restart Rojo cleanly instead of reusing a stale...
 - T-002 CI: run 45108376081 (head 596463e, contains fbfd97b) → **success**.
 - T-003 CI on main: run 45108743204 (head 66fae49) → **success**. The one failure is the deliberate red check on the throwaway branch.
 - Correction: STATUS.md reports T-003 `DONE @ a7a664e`. That was the sha before `git pull --rebase`. The T-003 commit on main is **68b9b62**.
+
+### X-002 — results @ d28805e
+**Not run — Rojo not connected.** Studio (ProjectNET.rbxl, Edit) is reachable via MCP, but its synced copy is stale:
+```
+Edit execute_luau: Config.Receive.ArcHeight = 12, Receive.DistanceAtZeroCharge = nil, ReplicatedStorage.Shared.Tune missing
+```
+`rojo serve` wasn't running. I started it (listening on :34872, serverVersion 7.7.1) and checked again after 5 s: still 12 / nil, so
+the Studio plugin doesn't reconnect by itself. Someone has to click Connect in the plugin. I stopped the server again and added
+that to HUMAN.md. Will retry X-002 on the next iteration where the sync check passes.
