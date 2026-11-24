@@ -823,3 +823,17 @@
     block). The TextBox still shows the plain `path = value -- was default` lines. With no overrides the button prints nothing; the box still shows `-- no overrides`.
 - Tests (`Tune.spec`): empty report → `{}`; after MaxSpeed 120 + Spike.Drag 0.5 → 3 lines exactly as the spec says (each test starts with `resetAll()`).
 - Note: the Export button's header also says "(session end)", because the spec asks for one shared report format.
+
+### R-011 — FIXED @ cd89fc6
+- Checks: `stylua --check` ✓ | `selene src` 0/0/0 ✓ | `lune run tests/run` 19 spec files, **209 passed, 0 failed** ✓ | `rojo build` ✓ |
+  no playtest, as the review allows. Studio MCP is reachable (Edit), but the place is still unsynced
+  (`Config.Receive.ArcHeight` = 12, `DistanceAtZeroCharge` = nil), so **X-002 is still not run** (Rojo not connected; already in HUMAN.md).
+- What changed:
+  - `Tune.canEdit(isStudio, allowFlag, isCreator: boolean)` = `isStudio or (allowFlag and isCreator)`. The 4 spec cases now take booleans, as the review asked.
+  - New `shared/PlaceOwner.isCreator(player)` (yields for group places): `CreatorType == Group` → `pcall(GetRankInGroup, CreatorId)`
+    and rank 255. Otherwise `UserId == CreatorId`. A pcall failure counts as not the creator.
+  - TuneService: on PlayerAdded (and for players already in the game at Start), a `task.spawn` caches `creators[player]`, but only when
+    `AllowLiveTuning` is on outside Studio. The entry is cleared on PlayerRemoving. `onRequest` only reads the cache (missing → not creator) and never yields.
+  - TuneMenuController: panel setup moved into a local `buildPanel()`. `Start` makes the decision in a `task.spawn` and calls
+    `PlaceOwner.isCreator` only when not in Studio and `AllowLiveTuning` is on. The Studio path never yields, so the spawned thread
+    builds the panel at once, the same as before. Studio still opens the menu (code path checked, not playtested).
