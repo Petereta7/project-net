@@ -894,7 +894,7 @@
   iteration) running the old code** (no `Shared.JumpMath`). It may be the human's feel test, so I didn't stop it. Pending: apex ≈ 7 / 3, air
   ≈ 0.64 / 0.45 s, full-jump spike. The next iteration with Studio in Edit mode (or an X-request) can run it. Line added to HUMAN.md.
 
-### T-037 — DONE @ 45bb181
+### T-037 — DONE @ 220a7db
 - Checks: `stylua --check src tests` OK, `selene src` 0/0/0, `lune run tests/run` **20 spec files, 219 passed, 0 failed**, `rojo build` OK.
 - **Config.Receive.BoxSize:** Width 4.6 → **9.2**, Thickness 0.8 → **1.6**, Length 3 → **6** (`-- T-037 human: x2 (was …)`). BoxForward / BoxUp /
   tilt unchanged. Removed "barely larger than the character" from the header comment.
