@@ -773,3 +773,18 @@
   2. Esc also opens the Roblox menu, a core behaviour scripts can't block, so the panel closes and the Roblox menu opens. P closes cleanly.
   3. I added `Tune.isListed` / `Tune.default` (used by the server checks and the menu) and the two Studio-only debug bridges described above.
   4. Git had no identity in this shell, so I committed with `-c user.name/user.email` to match earlier Coder commits.
+
+### T-032 — DONE @ 3ab9567
+- Checks: `stylua --check` ✓ | `selene src` 0/0/0 ✓ | `lune run tests/run` 19 spec files, **205 passed, 0 failed** ✓ | `rojo build` ✓ |
+  Studio playtest **skipped (Rojo not connected)**: Studio MCP was reachable, but the place still reads `ArcHeight = 12` because the Rojo plugin
+  isn't connected. I started `rojo serve`, but the plugin didn't connect on its own, and I didn't edit scripts in Studio. Asked in HUMAN.md.
+- What changed:
+  - `Config.Receive.ArcHeight` **12 → 16** (`-- GDD 3.4 / T-032 human feel note: +33 % (was 12)`). Nothing else changed. The TuneList range
+    follows the default (`× 0.25 … × 3` → 4–48).
+- Tests (`TouchMath.spec`):
+  - The no-drag and drag receive cases now expect apex y **19**; the "ArcHeight 12" messages are fixed. Landing points are unchanged
+    (26 / 8 / 17 / rotated 10°, power 0.7 → 18.2).
+  - New: `feelFor("Receive")` = (76, 0.22), `apexLaunchSpeed(16, 76, 0.22)` ≈ 51.689 (eps 0.01), drag receive from y 3 at level camera: apex
+    19 (eps 1e-3), flight to y 0.75 ≈ 1.345 s (eps 0.01), lands (26, 0.75, 0) (eps 1e-3). All pass.
+- Grep for anything else that assumes 12: none found. `ArcHeight` is read only through `Tune.get` in `TouchMath.receiveVelocity`.
+  PracticeMath's receive machine uses its own `ReceiveFlightTime`/spread, and the hitbox visuals don't depend on the arc height.
