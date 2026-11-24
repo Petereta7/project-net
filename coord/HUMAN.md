@@ -21,6 +21,9 @@
 - **Human (2026-11-24):** receive distance should scale with the receive's power (charge); the receive hitbox should stay live for
   half a second (too short now). → **T-033** (distance × lerp(0.4, 1, charge): long pass 26 / 18.2 / 10.4 at charge 1 / 0.5 / 0;
   `Receive.BufferTime` 0.2 → 0.5 s). This also answers feel call (b) above.
+- **Human (2026-11-24 7:45 PM PST):** add a little float when you jump. → **T-036** (half gravity while |vy| < 12 studs/s; same apex
+  heights, full jump hangs 0.64 s instead of 0.53 s). Tune it live in the P menu: `Jump.FloatGravityCut` (more = floatier),
+  `Jump.FloatSpeedWindow` (bigger = longer float).
 
 ## Priorities (from human)
 - 2026-11-22: Focus on ball physics + base mechanics (jump, block, receive, dive, set, spike). Everything else deferred. See docs/ROADMAP.md.

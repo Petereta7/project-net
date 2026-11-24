@@ -922,6 +922,54 @@
 
 ---
 
+### T-036 — Jump float: a little hang time at the top (human feel note)
+- **Status:** OPEN
+- **Milestone:** M2 / feel tuning
+- **Depends on:** —
+- **Why:** human, 2026-11-24 7:45 PM PST: "add a little bit of float when you jump". Today the jump is plain Roblox gravity
+  (workspace.Gravity 196.2): a full jump reaches its 7-stud apex in 0.267 s and is back down in 0.534 s.
+- **Design:** near the apex (while `|vertical speed| < Jump.FloatSpeedWindow`) part of gravity is cancelled, so the character hangs a
+  moment. **Apex heights stay exactly Jump.MinHeight / MaxHeight** (spike reach and block heights are tuned around them): the
+  launch height is lowered by the extra rise the float adds.
+- **Spec:**
+  - **Config.Jump:** `FloatSpeedWindow = 12` (`-- T-036 TUNE, studs/s: float while |vy| is below this`), `FloatGravityCut = 0.5`
+    (`-- T-036 TUNE, fraction of gravity cancelled in the float window; 0 = no float`). Add both to TuneList (Jump group:
+    window 0–30 step 1, cut 0–0.9 step 0.05).
+  - **New pure `src/shared/JumpMath.luau`** (g = gravity, w = window, c = cut, all ≥ 0, c < 1):
+    - `floatExtraHeight(g, w, c)` = `w² / (2g) · c / (1 − c)` (extra rise the float adds when the launch speed exceeds w).
+    - `launchHeight(target, g, w, c)`: if `target · (1 − c) ≤ w²/(2g) · ... ` — precisely: let `hw = w²/(2g)` (rise from speed w at full
+      gravity). If `target > hw / (1 − c)` → `target − floatExtraHeight(g, w, c)`; else (the whole jump is inside the window) →
+      `target · (1 − c)`. c = 0 or w = 0 → `target`.
+    - `airTime(target, g, w, c)`: up time = `(v0 − w)/g + w/(g(1 − c))` with `v0 = √(2g · launchHeight)` when v0 > w, else
+      `v0/(g(1 − c))`; air time = 2 × up time (flat ground).
+  - **CharacterController:** on `releaseJump`, `JumpHeight = JumpMath.launchHeight(lerp(Min, Max, charge), workspace.Gravity,
+    Tune.get("Jump.FloatSpeedWindow"), Tune.get("Jump.FloatGravityCut"))` (values read at use time). One `VectorForce` on the
+    HumanoidRootPart (own Attachment, `RelativeTo = World`, `ApplyAtCenterOfMass = true`), created once per character. Each
+    `RunService.PreSimulation` step: enabled only while **airborne from our charged jump** (from releaseJump until Landed / Running /
+    a dive / death) **and** `|root.AssemblyLinearVelocity.Y| < window`; force = `(0, root.AssemblyMass · workspace.Gravity · cut, 0)`
+    (AssemblyMass covers the whole character). Never on for falls you didn't jump into, or during a dive.
+  - Server untouched (character physics are client-owned; the server's airborne checks use the reported root and only get longer
+    airtime). Check `Net.AirborneHeightMargin` / spike & block airborne checks still pass at the float apex and report.
+- **Expected numbers** (g 196.2, w 12, c 0.5; hand-checked):
+
+  | | launch h | v0 | apex | time to apex | air time |
+  |---|---|---|---|---|---|
+  | full jump, old | 7 | 52.41 | 7 | 0.267 s | 0.534 s |
+  | full jump, **new** | **6.633** | **51.018** | **7** | **0.321 s** | **0.642 s** |
+  | tap jump, old | 3 | 34.31 | 3 | 0.175 s | 0.350 s |
+  | tap jump, **new** | **2.633** | **32.143** | **3** | **0.225 s** | **0.450 s** |
+
+  `floatExtraHeight(196.2, 12, 0.5)` = 0.36697.
+- **Required tests (`tests/JumpMath.spec.luau`):** `floatExtraHeight(196.2, 12, 0.5)` ≈ 0.36697 (1e-4); `launchHeight(7, …)` ≈ 6.6330,
+  `launchHeight(3, …)` ≈ 2.6330; `airTime(7, …)` ≈ 0.6424, `airTime(3, …)` ≈ 0.4500 (1e-3); c = 0 → `launchHeight(7) = 7`, `airTime(7)`
+  ≈ 0.5342; whole-jump-in-window case `launchHeight(0.2, 196.2, 12, 0.5)` = 0.1; a numerical check: integrate vy with g·(1 − c) inside
+  the window (dt 1e-4) from `v0 = √(2g·launchHeight(7))` → apex 7 ± 0.01.
+- **Playtest (MCP):** full jump and tap jump in practice: sample the root Y each frame (client) → apex − standing root Y ≈ 7 / 3
+  (± 0.2) and air time ≈ 0.64 / 0.45 s (± 0.05). One practice spike at a full jump still hits (touch readout line). Console clean.
+- **Acceptance:** [ ] apex heights unchanged [ ] air time numbers [ ] float only on our jumps (not falls / dives) [ ] TuneList entries [ ] tests
+
+---
+
 ### T-034 — Keep live-tuned values: export on stop (feel-test aid)
 - **Status:** ACCEPTED (reviewed @ 75b5d61 — Tune.exportReport header + `[NET] TUNE` lines tested; BindToClose prints without yielding; Export button prints the same report; live Stop print left to the human check in HUMAN.md)
 - **Milestone:** M2 / feel tuning (Tier 1)
