@@ -16,6 +16,8 @@
 <!-- After playing SPIKED and our build side by side, write things like:
      "Spike feels too slow — SPIKED spikes cross the court in about 0.4s"
      "Receive window too forgiving"  The Architect turns these into tuning tasks. -->
+- **Human (2026-11-24, via Architect chat):** receives should go 33 % higher — max-power receives aren't high enough. → **T-032**
+  (`Receive.ArcHeight` 12 → 16; apex 15 → 19 for a contact at y 3, hang time 1.18 → 1.35 s, same landing spot).
 
 ## Priorities (from human)
 - 2026-11-22: Focus on ball physics + base mechanics (jump, block, receive, dive, set, spike). Everything else deferred. See docs/ROADMAP.md.

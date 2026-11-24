@@ -100,7 +100,7 @@ Gamepad + mobile: Phase 6. Input must go through an action-mapping layer from da
   accuracy (random angular error scaled by `1-charge`, `TUNE max 35°`).
 - Direction = character facing (yaw). **Distance from camera pitch:** camera level → long pass;
   camera pitched up or down → short pass. `distance = lerp(short, long, 1 - |pitch|/90°)`.
-- Receive arc is high and soft (good for setters).
+- Receive arc is high and soft (good for setters): apex `TUNE 16` studs above the contact (human 2026-11-24: +33 % from 12, T-032).
 
 ### 3.5 Set (F forward / R backward)
 - Available when the ball is within the set hitbox: a **box covering the upper half of the character, waist up** (human; `TUNE`

@@ -759,6 +759,36 @@
 
 ---
 
+### T-032 — Receive arc 33 % higher (human feel note)
+- **Status:** OPEN — **do this before T-031** (one-value tuning; small)
+- **Milestone:** M2 / feel tuning
+- **Depends on:** —
+- **Why:** human, 2026-11-24: "make the ball go 33 percent higher when doing receives — my max power receive should be going higher."
+  Today every receive peaks `Receive.ArcHeight = 12` studs above the contact (charge only changes accuracy, power only distance).
+- **Spec:**
+  - `Config.Receive.ArcHeight` **12 → 16** (comment: `-- GDD 3.4 / T-032 human feel note: +33 % (was 12)`). Nothing else changes:
+    landing distance (8–26 × power) is unchanged, so the ball goes higher and hangs longer but lands in the same spot.
+  - If T-031's TuneList is already written, its ArcHeight range follows the new default automatically (`× 0.25 … × 3`).
+- **Expected numbers** (Receive feel: g = 80 × 0.95 = 76, drag k = 0.22; contact y 3, floor contact y 0.75), hand-checked:
+
+  | | ArcHeight 12 (old) | ArcHeight 16 (new) |
+  |---|---|---|
+  | launch vy (`BallSim.apexLaunchSpeed(h, 76, 0.22)`) | 44.486 | **51.689** |
+  | apex y | 15.0 | **19.0** |
+  | time to apex | 0.551 s | **0.634 s** |
+  | flight time to y 0.75 | 1.177 s | **1.345 s** |
+- **Required tests:**
+  - Update the existing `TouchMath.spec` receive cases: apex y 15 → **19** (no-drag and drag cases; fix the "ArcHeight 12" messages);
+    landing points unchanged (26 / 0.75 etc.).
+  - Add: `BallSim.apexLaunchSpeed(16, 76, 0.22)` ≈ 51.689 (eps 0.01); drag receive from contact y 3, level camera: landing time − t0 ≈ 1.345 s
+    (eps 0.01), landing still (26, 0.75, 0) (eps 1e-3).
+  - Grep `tests/` and `src/` for anything else assuming 12 (e.g. practice machine heights, hitbox visual ranges) and report it.
+- **Playtest (MCP):** practice Receive (key 6), level camera, full charge, 3 receives: report the touch readout line (`v…  d…`) and the
+  measured apex y of the received ball (≈ contact y + 16) and its landing distance (≈ 26). Console clean.
+- **Acceptance:** [ ] Config 16 [ ] tests updated + new [ ] playtest apex ≈ contact + 16, distance unchanged
+
+---
+
 ### T-031 — Live tuning menu (human request: adjust power / speed / arc while playing)
 - **Status:** OPEN (after T-030)
 - **Milestone:** M2 / Tier 1 (feel tuning — human request 2026-11-23)
