@@ -36,3 +36,5 @@ synced (`Shared.JumpMath` exists; read `Config.Source` or check in Server, not a
 2. Walk off a raised part without jumping (or force Freefall): `NetJumpFloat.Enabled` stays false the whole fall.
 3. One practice spike (key 8) at a full jump → accepted (touch readout line).
 4. Console errors/warnings (ignore the known `rbxassetid://203785492` lines).
+5. **T-037:** `screen_capture` of the drawn receive box around the character (≈ twice the old size), then practice Receive (key 6) ×3 →
+   received (readout lines).

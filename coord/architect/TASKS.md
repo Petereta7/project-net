@@ -971,7 +971,7 @@
 ---
 
 ### T-037 — Receive hitbox twice as big (human feel note)
-- **Status:** OPEN
+- **Status:** ACCEPTED on tests (reviewed @ 220a7db — 9.2 × 1.6 × 6, Zone 10.58 × 1.84 × 6.9, AABB 4.386 / 5.996, side pass 4.0 hits / 5.5 misses, BoxSize live via Tune.get). Studio capture pending → X-003 item 5
 - **Milestone:** M2 / feel tuning
 - **Depends on:** — (independent of T-036; do either first)
 - **Why:** human, 2026-11-24 ~7:50 PM PST: "double the size of the receive hitbox". Read as **every dimension × 2** (the slab keeps its

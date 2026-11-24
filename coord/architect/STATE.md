@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** d8ed68e
+- **Last reviewed commit:** c1fb6cc
 - **Current milestone:** M2 built — feel-test phase. Live tuning menu (T-031) is in; human tunes in Studio and exports. OPEN: T-034 (export on Stop), R-011 minor. X-002 collects T-030/T-032/T-033 playtest evidence once Rojo is connected.
 - **Next task ID:** T-038
 - **Next review ID:** R-012
@@ -9,6 +9,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 7:55 PM PST check-in: T-037 ACCEPTED on tests; its capture added to X-003. Queue EMPTY again. Studio has sat in a Play session on old code since ~7:37 PM PST (human's?) — blocks X-003; asked human to press Stop.
 - 7:48 PM PST check-in: T-036 jump float ACCEPTED on tests (code + JumpMath verified); playtest → X-003 (human was in Play on OLD code — told them to Stop + Play to get new code). OPEN: T-037 receive hitbox ×2.
 - ~7:50 PM PST: human: double the receive hitbox → T-037 (every dimension ×2: 9.2 × 1.6 × 6; BoxSize into TuneList, receiveBox reads Tune).
 - 7:45 PM PST: human asked for jump float → T-036 (VectorForce cancels 50 % gravity while |vy| < 12; launch height lowered so apex stays 3/7; air 0.534 → 0.642 s). Also told human what's built vs not; asked how SPIKED's vault works (open). Vault + serve are the natural next mechanics.
