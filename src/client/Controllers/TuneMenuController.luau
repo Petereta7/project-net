@@ -9,7 +9,8 @@
 --   input ignored; movement still works).
 -- * ScreenGui "NetTune", built once: collapsible group headers in TuneList.Groups order; per TuneList entry a row with
 --   label, -/+ (one step), value TextBox (Enter applies), default (shown while changed, row highlighted) and reset.
---   Footer: Reset all, Export (Tune.exportLines in a selectable multi-line TextBox, also printed to the Output).
+--   Footer: Reset all, Export (Tune.exportLines in a selectable multi-line TextBox; Tune.exportReport printed
+--   to the Output, one print per line, same format as the server's session-end export).
 --   Every change is a Net.TuneRequest; the rows refresh on Tune.Changed (i.e. when the server's snapshot arrives).
 --
 -- Debug bridge (Studio only): ReplicatedStorage.NetDebugClient.TuneDebug BindableFunction (command, arg):

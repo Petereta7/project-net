@@ -12,6 +12,8 @@
 --   Tune.applySnapshot(t)     resetAll, then `set` every entry (same validation; two passes in sorted order so a pair
 --                             moved together past its default partner still lands where the snapshot says).
 --   Tune.exportLines()        "path = value -- was default" per override, sorted by path, numbers as %.4g.
+--   Tune.exportReport()       [] with no overrides, else the header line then each exportLines line prefixed
+--                             "[NET] TUNE " (T-034: printed by the server on BindToClose and by the menu's Export).
 --   Tune.Changed              fires once (no arguments) after any call that changed a value.
 --   Tune.canEdit(isStudio, allowFlag, userId, creatorId)
 --
@@ -178,6 +180,20 @@ function Tune.exportLines(): { string }
 		)
 	end
 	return lines
+end
+
+function Tune.exportReport(): { string }
+	local lines = Tune.exportLines()
+	if #lines == 0 then
+		return {}
+	end
+	local report = {
+		`[NET] Tune export (session end): {#lines} override(s) — paste under "Feel-test notes" in coord/HUMAN.md to keep them`,
+	}
+	for _, line in lines do
+		table.insert(report, "[NET] TUNE " .. line)
+	end
+	return report
 end
 
 function Tune.canEdit(isStudio: boolean, allowFlag: boolean, userId: number, creatorId: number): boolean

@@ -10,6 +10,11 @@
 -- only Tune.applySnapshot what arrives here, so client prediction and the server always use the same numbers.
 -- Changes are logged: [NET] Tune Spike.MaxSpeed = 100 (was 140) by Name
 --
+-- Session end (T-034): game:BindToClose prints Tune.exportReport() (header + one "[NET] TUNE path = v -- was d" print
+-- per override; nothing when there are none) so a tuning session survives Studio Stop in the Output / MCP console.
+-- The callback never yields. Workflow: the human pastes that block into coord/HUMAN.md with "apply tuning"; the
+-- Architect turns it into a tuning task. The Coder never copies overrides into Config on its own.
+--
 -- Debug bridge (Studio only, see BallService for why): ServerStorage.NetDebug.TuneDebug is a BindableFunction
 -- (path: string) -> number: the server's live Tune.get(path) (MCP execute_luau runs in another VM with its own Tune).
 
@@ -103,6 +108,11 @@ function TuneService:Start()
 	end
 	Players.PlayerRemoving:Connect(function(player: Player)
 		windows[player] = nil
+	end)
+	game:BindToClose(function()
+		for _, line in Tune.exportReport() do
+			print(line)
+		end
 	end)
 
 	if RunService:IsStudio() then

@@ -156,6 +156,26 @@ return function(test)
 		Tune.resetAll()
 	end)
 
+	test("exportReport: empty with no overrides", function()
+		Tune.resetAll()
+		expect.equal(#Tune.exportReport(), 0)
+	end)
+
+	test("exportReport: header + prefixed sorted lines", function()
+		Tune.resetAll()
+		Tune.set("Spike.MaxSpeed", 120)
+		Tune.set("BallFeel.Spike.Drag", 0.5)
+		local report = Tune.exportReport()
+		expect.equal(#report, 3)
+		expect.equal(
+			report[1],
+			'[NET] Tune export (session end): 2 override(s) — paste under "Feel-test notes" in coord/HUMAN.md to keep them'
+		)
+		expect.equal(report[2], "[NET] TUNE BallFeel.Spike.Drag = 0.5 -- was 0.65")
+		expect.equal(report[3], "[NET] TUNE Spike.MaxSpeed = 120 -- was 140")
+		Tune.resetAll()
+	end)
+
 	test("canEdit", function()
 		expect.equal(Tune.canEdit(true, false, 1, 2), true)
 		expect.equal(Tune.canEdit(false, false, 1, 1), false)

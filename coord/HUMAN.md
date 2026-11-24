@@ -40,3 +40,4 @@
 - [ ] (Architect, feel call **(c)**, 2026-11-24) A full-power spike needs LMB held **0.4 s** (`Spike.ChargeTime`), but a jump reaches
   its apex in about **0.27 s**, so max power is only possible when hitting on the way down. Does that match SPIKED? If full-power
   spikes feel hard to get, lower `Spike.ChargeTime` in the P menu (the Coder used 0.2 in its test) and send me the value.
+- [ ] (T-034 / Coder) Once Rojo is connected: Play, press P, set `Spike.MaxSpeed` to 120, press Stop. The Output should show the header `[NET] Tune export (session end): 1 override(s) ...` and `[NET] TUNE Spike.MaxSpeed = 120 -- was 140`. A second Play/Stop with no changes should print nothing. (Studio is open, but `ReplicatedStorage.Shared.Tune` is missing, so Rojo hasn't synced since before T-031.)
