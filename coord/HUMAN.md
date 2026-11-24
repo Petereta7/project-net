@@ -31,3 +31,4 @@
 
 ## Sign-off
 <!-- Human writes "SIGNED OFF" here when the game is done. -->
+- [ ] (T-033 / Coder) Still the Rojo item above: Studio's Config has the pre-T-032 values. Once Rojo is connected, the T-032 + T-033 receive playtests (arc 16, charge-scaled distance, 0.5 s buffer) can run.

@@ -788,3 +788,23 @@
     19 (eps 1e-3), flight to y 0.75 ≈ 1.345 s (eps 0.01), lands (26, 0.75, 0) (eps 1e-3). All pass.
 - Grep for anything else that assumes 12: none found. `ArcHeight` is read only through `Tune.get` in `TouchMath.receiveVelocity`.
   PracticeMath's receive machine uses its own `ReceiveFlightTime`/spread, and the hitbox visuals don't depend on the arc height.
+
+### T-033 — DONE @ de40beb
+- Checks: `stylua --check` ✓ | `selene src` 0/0/0 ✓ | `lune run tests/run` 19 spec files, **207 passed, 0 failed** ✓ | `rojo build` ✓ |
+  Studio playtest (a)–(e) **skipped (Rojo not connected)**: Studio MCP is reachable, but the place's Config still reads `ArcHeight = 12` /
+  `BufferTime = 0.2` with no `DistanceAtZeroCharge`, so neither T-032 nor T-033 is in Studio yet. HUMAN.md has the ask (T-032 line + one more).
+- What changed:
+  - Config: `Receive.BufferTime` **0.2 → 0.5** (GDD 3.4 / T-033 comment); new `Receive.DistanceAtZeroCharge = 0.4`.
+  - `TouchMath.receiveChargeFactor(charge)` = `lerp(DistanceAtZeroCharge, 1, clamp(charge, 0, 1))`, read through `Tune.get`.
+    `receiveVelocity` uses `charge` (renamed from `_charge`): distance = `receiveDistance(pitch) × receiveChargeFactor(charge) × power`.
+    The height is not scaled by charge (apex = ArcHeight).
+  - `TouchMath.buildReceive(old, t, look, aim, charge, errorDeg, power)`: TouchService passes the clamped `request.charge`, and
+    ActionController's prediction passes the same `charge` it puts in the payload (armed or in-box). The header comments in TouchMath,
+    TouchService and ActionController are updated.
+  - TuneList: `Receive.DistanceAtZeroCharge` (0–1, step 0.05). The `BufferTime` range follows its new default (0.125–1.5).
+- Tests (`TouchMath.spec`): `receiveChargeFactor` 1/0/0.5/−1/2 → 1/0.4/0.7/0.4/1 (eps 1e-9). All 5 table rows go through `buildReceive` with
+  Receive drag and land at x 26 / 18.2 / 10.4 / 10.92 / 3.2 (eps 1e-3), with apex = contact + 16 (eps 1e-3). The existing full-charge tests are
+  unchanged apart from passing charge 1 to `buildReceive`.
+- Things sized around the old 0.2 s buffer: `Debug.ReadoutLateWindow` (0.5) is about the time *after* the ball leaves the box, not the
+  release buffer, so it isn't affected. The "early <ms>" readout has no upper cap, so "early ~400 ms" will show. Nothing else assumes 0.2.
+  Set/Spike buffers (0.1) are unchanged.
