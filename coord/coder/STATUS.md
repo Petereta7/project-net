@@ -875,3 +875,21 @@
 - Also this iteration: **X-002 run** (results @ c924325 in RUN_RESULTS.md). Receive apex − contact = 16.00 on 5/5 sampled receives; distances
   26.00 / 19.31 / 19.56 / 12.12 / 12.12 match 26·(0.4+0.6c). Buffer 400 ms early → received, ~620 ms early → whiff. Shadow numbers OK, but no
   screenshots of it (locked camera). No console warnings or errors.
+
+### T-036 — DONE @ 6cc8415
+- Checks: `stylua --check src tests` OK, `selene src` 0/0/0, `lune run tests/run` **20 spec files, 216 passed, 0 failed** (incl. JumpMath), `rojo build` OK.
+- **Config.Jump:** `FloatSpeedWindow = 12`, `FloatGravityCut = 0.5` (TUNE comments). **TuneList (Jump group):** window 0–30 step 1, cut 0–0.9 step 0.05.
+- **`src/shared/JumpMath.luau`** (pure): `floatExtraHeight`, `launchHeight`, `airTime` as specified; c is clamped to [0, 0.99] so 1 − c never
+  hits 0; c = 0, w = 0 or g ≤ 0 leave the jump unchanged.
+- **CharacterController:** `releaseJump` sets `JumpHeight = JumpMath.launchHeight(lerp(Min, Max, charge), workspace.Gravity, Tune window, Tune cut)`
+  (read at use time) and arms the float. One `VectorForce` `NetJumpFloat` (own Attachment, World, ApplyAtCenterOfMass), created on first use per
+  character. `RunService.PreSimulation` → enabled only while armed, alive, cut > 0 and `|root vy| < window`; force = `AssemblyMass · Gravity · cut` up.
+  **Disarmed** on any Humanoid state other than Jumping / Freefall (Landed, Running, Dead, …), at dive start, and on respawn. So falls you didn't jump into
+  never float. Tune.Changed no longer resets JumpHeight mid-jump.
+- **Tests (`tests/JumpMath.spec.luau`, 7):** extra 0.36697; launch 6.6330 / 2.6330; air 0.6424 / 0.4500; c = 0 → 7 and 0.5342; w = 0 → 7;
+  in-window case 0.2 → 0.1; continuity at the window edge; numerical integration (dt 1e-4) of targets 7 / 3 / 0.2 → apex within 0.01 and air time within 0.002.
+- **Server airborne checks:** unchanged and still pass. At the float apex the root is 3–7 studs above standing, far beyond `Net.AirborneHeightMargin`
+  (0.5). The Humanoid is in Freefall the whole time, so the history `airborne` flag is true. The float only lengthens the airborne window.
+- **Playtest: skipped.** Studio is connected and Rojo is serving, but Studio was already in a **Play session (~10 min, started before this
+  iteration) running the old code** (no `Shared.JumpMath`). It may be the human's feel test, so I didn't stop it. Pending: apex ≈ 7 / 3, air
+  ≈ 0.64 / 0.45 s, full-jump spike. The next iteration with Studio in Edit mode (or an X-request) can run it. Line added to HUMAN.md.

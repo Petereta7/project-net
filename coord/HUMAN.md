@@ -51,3 +51,6 @@
   working Rojo and won't start a second Coder loop. It also finds `OneDrive\Documents\ProjectNET.rbxl`. **The X-002 playtests are done** (results in
   RUN_RESULTS.md), so the older "click Connect for X-002" items above are no longer needed for X-002. The T-034 Stop-print check is still yours.
   Restart the launcher window once so the loop uses the new lock.
+- [ ] (T-036 / Coder, 2026-11-23) Jump float is in (6cc8415). Studio was in Play on the old code, so I didn't stop it or run the playtest. **Stop and
+  press Play again** to get the float, and tune it live in P → Jump: `FloatGravityCut` (more = floatier) and `FloatSpeedWindow` (bigger = longer hang).
+  If you leave Studio in Edit mode, the next Coder iteration will measure apex and air time itself.
