@@ -970,6 +970,31 @@
 
 ---
 
+### T-037 — Receive hitbox twice as big (human feel note)
+- **Status:** OPEN
+- **Milestone:** M2 / feel tuning
+- **Depends on:** — (independent of T-036; do either first)
+- **Why:** human, 2026-11-24 ~7:50 PM PST: "double the size of the receive hitbox". Read as **every dimension × 2** (the slab keeps its
+  shape, centre and 30° tilt; it gets twice as wide, thick and long).
+- **Spec:**
+  - `Config.Receive.BoxSize`: Width **4.6 → 9.2**, Thickness **0.8 → 1.6**, Length **3 → 6** (comments: `-- T-037 human: ×2 (was …)`).
+    BoxForward / BoxUp / tilt unchanged. The Zone multiplier still applies on top.
+  - Add `Receive.BoxSize.Width` / `.Thickness` / `.Length` to TuneList (Receive group; range default × 0.25 … × 3, steps 0.2 / 0.1 / 0.2) and
+    make `TouchMath.receiveBox` read them through `Tune.get` at use time (the visualizer already goes through receiveBox), so the human can
+    resize it live with P.
+  - Update the spec header comments that say "barely larger than the character".
+- **Expected geometry** (mult 1, tilt −30°): local size (9.2, 1.6, 6); Zone 1.15 → (10.58, 1.84, 6.9). World vertical extent
+  `6·sin30° + 1.6·cos30°` = **4.386** studs (was 2.193); world depth along the facing `6·cos30° + 1.6·sin30°` = **5.996** (was 2.998).
+- **Required tests:** update every `receiveBox` size assertion in TouchMath.spec to the new numbers (keep the geometry checks — centre,
+  axes, tilt — unchanged); add: AABB of the tilt −30° box at mult 1 has Y extent 4.386 ± 1e-3 and depth 5.996 ± 1e-3; a ball path that
+  passes 4.0 studs to the side of the root at chest height now hits (|x| < 4.6 + ball radius), one at 5.5 studs still misses.
+  Tune test: with `Receive.BoxSize.Width` overridden to 4.6, `receiveBox` width = 4.6.
+- **Playtest (MCP):** `screen_capture` of the drawn receive box around the character (it should look about twice the old size); practice
+  Receive (key 6) ×3 received. Console clean.
+- **Acceptance:** [ ] Config ×2 [ ] TuneList + Tune.get in receiveBox [ ] tests [ ] capture + 3 receives
+
+---
+
 ### T-034 — Keep live-tuned values: export on stop (feel-test aid)
 - **Status:** ACCEPTED (reviewed @ 75b5d61 — Tune.exportReport header + `[NET] TUNE` lines tested; BindToClose prints without yielding; Export button prints the same report; live Stop print left to the human check in HUMAN.md)
 - **Milestone:** M2 / feel tuning (Tier 1)

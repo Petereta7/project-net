@@ -24,6 +24,7 @@
 - **Human (2026-11-24 7:45 PM PST):** add a little float when you jump. → **T-036** (half gravity while |vy| < 12 studs/s; same apex
   heights, full jump hangs 0.64 s instead of 0.53 s). Tune it live in the P menu: `Jump.FloatGravityCut` (more = floatier),
   `Jump.FloatSpeedWindow` (bigger = longer float).
+- **Human (2026-11-24 ~7:50 PM PST):** double the receive hitbox. → **T-037** (4.6 × 0.8 × 3 → 9.2 × 1.6 × 6; also tunable live in P).
 
 ## Priorities (from human)
 - 2026-11-22: Focus on ball physics + base mechanics (jump, block, receive, dive, set, spike). Everything else deferred. See docs/ROADMAP.md.

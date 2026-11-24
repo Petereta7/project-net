@@ -2,13 +2,14 @@
 
 - **Last reviewed commit:** c2f4676
 - **Current milestone:** M2 built — feel-test phase. Live tuning menu (T-031) is in; human tunes in Studio and exports. OPEN: T-034 (export on Stop), R-011 minor. X-002 collects T-030/T-032/T-033 playtest evidence once Rojo is connected.
-- **Next task ID:** T-037
+- **Next task ID:** T-038
 - **Next review ID:** R-012
 - **Next answer ID:** A-027
 - **Next run-request ID:** X-003
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- ~7:50 PM PST: human: double the receive hitbox → T-037 (every dimension ×2: 9.2 × 1.6 × 6; BoxSize into TuneList, receiveBox reads Tune).
 - 7:45 PM PST: human asked for jump float → T-036 (VectorForce cancels 50 % gravity while |vy| < 12; launch height lowered so apex stays 3/7; air 0.534 → 0.642 s). Also told human what's built vs not; asked how SPIKED's vault works (open). Vault + serve are the natural next mechanics.
 - 7:40 PM PST: T-035 ACCEPTED (SETUP.md updated with its notes). Queue EMPTY → Coder idles. Waiting on the human's pick for the next build (serve/rally, animations, sounds, or tune first). Human is on PST — show times in PST. Check-in chain now 'Project NET 5-min check-in (PST)'.
 - 03:32 UTC check-in: X-002 DONE — T-030/T-032/T-033 playtest numbers all match spec (hand-checked). T-034 ACCEPTED, R-011 CLOSED. OPEN: T-035 launcher fix only. Coder ran Play itself for X-002 (human saw Studio enter Play). Queue small on purpose; asked human what's next (serve/rally, animations, sounds, or tune first).
