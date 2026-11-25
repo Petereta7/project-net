@@ -28,7 +28,7 @@ server `execute_luau` → `require(game.ReplicatedStorage.Shared.Config).Receive
    disc), marker + shadow not flickering.
 4. Console errors/warnings during all of the above (ignore the known `rbxassetid://203785492` lines).
 
-### X-003 — OPEN
+### X-003 — DONE (results @ fb613b4: float off on plain falls ✅, receive box 9.2×1.6×6 + 3 receives ✅, menu groups ✅, FloatTime 0.4 → 0.7007 s ✅ (spec 0.6954); apex +0.35 → R-012; airborne spike left to the human)
 T-036 jump-float playtest (skipped because the human was in a Play session on old code). Run **only when Studio is idle in Edit** and
 synced (`Shared.JumpMath` exists; read `Config.Source` or check in Server, not an Edit `require`). Don't stop the human's Play session.
 1. Practice, flat floor: full-charge jump ×2 and tap jump ×2. Client RenderStepped sampler on the root: apex − standing root Y

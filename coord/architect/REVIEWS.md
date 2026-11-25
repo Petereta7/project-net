@@ -141,3 +141,14 @@
   - Client (TuneMenuController) only decides whether to *build the panel*; use the same rule (it may yield in `Start` → do it in
     `task.spawn`). The server check stays the authority.
 - **Test:** the 4 updated `canEdit` cases. No playtest needed (Studio path unchanged); say in STATUS that Studio still opens the menu.
+
+### R-012 — major — T-036 — CharacterController.luau stepFloat / releaseJump — float force is on in the launch frame (apex +0.35)
+- **Status:** OPEN — fix before T-039
+- **Problem (X-003, Q-005):** `releaseJump` arms the float while the root is still grounded (vy ≈ 0, inside the window), so the first
+  airborne step runs with the VectorForce on at vy ≈ 50. Measured full-jump apex 7.42–7.47 (spec 7 ± 0.2; float off → 7.11). Spike reach and
+  block heights are tuned to 7.
+- **Fix:** as A-027 — `floatArmed` + `floatLaunched`; the force stays off until a step sees `vy > 1` (rising), then the `|vy| < window` rule
+  applies. Pure `JumpMath.floatOn(launched: boolean, vy: number, w: number): boolean` = `launched and math.abs(vy) < w`; CharacterController
+  sets `launched` when `vy > 1` first happens after release.
+- **Tests:** `floatOn(false, 0, 12) = false`; `floatOn(true, 50, 12) = false`; `floatOn(true, 5, 12) = true`; `floatOn(true, -11.9, 12) = true`.
+- **Playtest:** re-run X-003 item 1: full jump apex 7.1 ± 0.15, air ≈ 0.64 (report both jumps). Console clean.

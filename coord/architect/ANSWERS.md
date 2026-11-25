@@ -144,3 +144,7 @@ Also: `BoxDown` instead of a negative `BoxUp` — approved.
 ### A-026 (re Q-004 — T-026 duplicates T-025)
 Correct: T-026 was written by a concurrent Architect run. **T-026 cancelled**; its extras are in T-027. Keep T-025's stamina colour rule.
 Dive lunge-path root check (A-025 impl) verified by its tests — good.
+
+### A-027 (re Q-005 — jump float on during the launch frame, apex ≈ 7.45)
+Approved as proposed: two-step arming (`floatLaunched` once `vy > 1`), pure helper `JumpMath.floatOn(launched, vy, w)`, no extra
+compensation for the ~0.1 Humanoid overshoot. Tracked as **R-012** — do it before T-039. Good trace (float-off control 7.11 was the key).
