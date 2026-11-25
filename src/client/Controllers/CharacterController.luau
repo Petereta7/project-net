@@ -32,6 +32,10 @@
 --     The dive owns the facing while it runs and hands it back at the end (AutoRotate = not FaceCamera).
 --     T-039: only while ClientSettings "ShiftLock" is on; with it off AutoRotate is on (the character faces its move
 --     direction, like Roblox's default). Toggling re-applies AutoRotate at once (not during a dive).
+--   * Body pose (T-044): GetNetPose() names the hold pose the local character is in (PoseMath.NetPoses) and its
+--     charge; BodyAnimator draws it at once and every ActionState carries { pose, poseCharge } so the server can set the
+--     character attributes NetPose / NetPoseCharge for everyone else. A change alone (new pose, or the charge moved by
+--     Anim.NetChargeStep) is sent at most every Anim.NetSendInterval.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -64,6 +68,9 @@ local sentSprinting = false
 local sentRecharging = false
 local sentStance = false
 local sentBlocking = false
+local sentPose = "None"
+local sentPoseCharge = 0
+local lastPoseSend = 0
 
 local charging = false
 local chargeStart = 0
@@ -91,6 +98,8 @@ local function isGrounded(h: Humanoid): boolean
 	return h.FloorMaterial ~= Enum.Material.Air
 end
 
+local getNetPose: () -> (string, number) -- defined below (needs the dive / charge state)
+
 local function send(
 	sprinting: boolean,
 	recharging: boolean,
@@ -103,6 +112,11 @@ local function send(
 	sentRecharging = recharging
 	sentStance = stance
 	sentBlocking = ActionController:IsBlockHeld()
+	local pose, poseCharge = getNetPose()
+	local step = Config.Anim.NetChargeStep
+	sentPose = pose
+	sentPoseCharge = math.round(poseCharge / step) * step
+	lastPoseSend = os.clock()
 	local payload: Types.ActionStatePayload = {
 		sprinting = sprinting,
 		recharging = recharging,
@@ -111,6 +125,8 @@ local function send(
 		jumpCharge = jumpCharge,
 		diveAt = diveAt,
 		diveDir = dir,
+		pose = sentPose,
+		poseCharge = sentPoseCharge,
 	}
 	actionRemote:FireServer(payload)
 end
@@ -320,6 +336,50 @@ local function stepDive(h: Humanoid): boolean
 	return true
 end
 
+-- T-044: the hold pose of the local character (PoseMath.NetPoses) and its charge 0..1.
+getNetPose = function(): (string, number)
+	local h = humanoid
+	if not h or h.Health <= 0 then
+		return "None", 0
+	end
+	if diving() then
+		return "Dive", 0
+	end
+	local grounded = isGrounded(h)
+	if sentRecharging then
+		return "Recharge", 0
+	end
+	if ActionController:IsBlockActive() then
+		return "Block", 0
+	end
+	local kind, charge = ActionController:GetCharge()
+	if kind == "Spike" or kind == "Feint" then
+		return "SpikeCharge", charge
+	end
+	if ActionController:IsSetArmed() then
+		return "SetReady", 0
+	end
+	if grounded and InputController:IsDown("BumpStance") then
+		return "Stance", if kind == "Receive" then charge else 0
+	end
+	if charging and grounded then
+		return "JumpCharge", currentCharge()
+	end
+	return "None", 0
+end
+
+-- T-044: send the pose alone when it changed (throttled to Anim.NetSendInterval).
+local function sendPoseIfChanged()
+	if os.clock() - lastPoseSend < Config.Anim.NetSendInterval then
+		return
+	end
+	local pose, charge = getNetPose()
+	local step = Config.Anim.NetChargeStep
+	if pose ~= sentPose or math.abs(math.round(charge / step) * step - sentPoseCharge) >= step * 0.5 then
+		send(sentSprinting, sentRecharging, sentStance, nil)
+	end
+end
+
 local function update()
 	local h = humanoid
 	if not h or h.Health <= 0 then
@@ -335,6 +395,7 @@ local function update()
 		then
 			send(false, false, false, nil)
 		end
+		sendPoseIfChanged()
 		return
 	end
 	local grounded = isGrounded(h)
@@ -373,6 +434,8 @@ local function update()
 		or ActionController:IsBlockHeld() ~= sentBlocking
 	then
 		send(sprinting, recharging, stance, nil)
+	else
+		sendPoseIfChanged()
 	end
 end
 
@@ -438,6 +501,11 @@ function CharacterController:GetJumpCharge(): number?
 		return currentCharge()
 	end
 	return nil
+end
+
+-- T-044: the local hold pose (PoseMath.NetPoses) and its charge 0..1 (BodyAnimator; also replicated).
+function CharacterController:GetNetPose(): (string, number)
+	return getNetPose()
 end
 
 -- T-027: is Recharge (V) held and in effect (on the ground) — the state last sent to the server (HUD label).

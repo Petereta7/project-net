@@ -106,7 +106,6 @@ local Config = {
 		BoxTiltFrontUp = false, -- R-006, false = front edge lower than the back edge (human feel test)
 		BufferTime = 0.5, -- GDD 3.4 / T-033 human: hitbox stays live 0.5 s after release (was 0.2); LMB released before
 		-- the ball is in the box arms the receive this long
-		PoseDuration = 0.3, -- T-015, seconds the placeholder bump pose (arms forward) is shown on the client
 	},
 
 	Set = {
@@ -124,7 +123,6 @@ local Config = {
 		ShortDistance = 9, -- T-040 human: court 1.5x (was 6); T-018 TUNE, studs, set distance with the camera pitched fully up or down
 		LongDistance = 27, -- T-040 human: court 1.5x (was 18); T-018 TUNE, studs, set distance with a level camera
 		TargetAboveNet = 4, -- T-018 TUNE, studs, the set target is this far above the net top (a hittable point)
-		PoseDuration = 0.3, -- T-018, seconds the placeholder set pose (both hands above the head) is shown
 	},
 
 	Spike = {
@@ -133,7 +131,6 @@ local Config = {
 		HandUp = 3, -- T-019 TUNE, studs, hitbox centre = root part + up x this ...
 		HandForward = 1, -- T-019 TUNE, studs, ... + horizontal facing x this (the raised hitting hand)
 		BufferTime = 0.1, -- T-021 TUNE, s: LMB released before the ball is in the spike hitbox stays armed this long
-		PoseDuration = 0.25, -- T-019, seconds the placeholder swing pose is shown after release
 		MinSpeed = 60, -- GDD 3.6, studs/s at charge 0
 		MaxSpeed = 140, -- GDD 3.6, studs/s at charge 1
 		WipeBandHeight = 1, -- GDD 3.6, top band of blocker hitbox, studs
@@ -461,6 +458,368 @@ local Config = {
 			Saturation = 0.08, -- T-042, ColorCorrection
 			FpsInterval = 0.5, -- T-042, s between FPS label updates (2 / s)
 			FpsTextSize = 13, -- T-042, px
+		},
+	},
+
+	-- T-044 procedural body animations (BodyAnimator / PoseMath). Poses are docs/ANIMATION_RESEARCH.md §10 sheet values in
+	-- the sheet convention (PoseMath header): degrees per joint, pair names for both sides, a side's own name
+	-- overrides. Omitted joints = 0. Timings (seconds) are in TuneList (standing rule T-038).
+	Anim = {
+		BlendIn = 0.12, -- T-044, s a hold pose (stance, set, dip, ...) takes to blend in
+		BlendOut = 0.15, -- T-044, s a hold pose takes to blend out (back to Roblox's walk / idle)
+		SpikeCockBlend = 0.13, -- §10.5, s the spike cocking pose takes to blend in (Wedaman: prep 0.13-0.14 s)
+		LandMinAir = 0.2, -- T-044, s airborne before a touchdown plays the landing absorb (no dip on small steps)
+		ReadyMaxSpeed = 8, -- T-044, studs/s: the ready stance fades out linearly between 0 and this ground speed
+		ApproachSpeed = 12, -- §10.4, studs/s: moving at least this fast when the jump charge starts = approach variant
+		HeelPlantTime = 0.06, -- §10.4, s the approach's last-step heel plant (ankles +25) lasts at the start of the dip
+		HeelPlantAnkle = 25, -- §10.4, degrees of ankle dorsiflexion during the heel plant
+		DipMinScale = 0.25, -- §10.4, the jump dip at charge 0 is this fraction of the full dip ("from a 25 % crouch")
+		LookWeight = 0.6, -- §11 rule 5, 0..1 how far the head turns from the pose's neck toward the ball
+		LookRate = 10, -- T-044, 1/s exponential approach of the head look (higher = snappier)
+		NetSendInterval = 0.1, -- T-044, s between pose updates sent to the server (<= 10 Hz)
+		NetChargeStep = 0.1, -- T-044, a replicated pose charge is sent rounded to this step
+
+		Poses = {
+			-- §10.1 ready / defensive stance (ball in play, standing).
+			Ready = {
+				Root = { pitch = -8, offset = Vector3.new(0, -0.15, -0.05) },
+				Waist = { pitch = -12 },
+				Neck = { pitch = 15 },
+				Shoulders = { pitch = 45, roll = 10, yaw = 10 },
+				Elbows = { pitch = 60 },
+				Wrists = { pitch = 10 },
+				Hips = { pitch = 30, roll = 14, yaw = 12 },
+				Knees = { pitch = -40 },
+				Ankles = { pitch = 18 },
+			},
+			-- §10.2 forearm pass: stance (hold), contact (0.12), end of follow-through (0.30).
+			Stance = {
+				Root = { pitch = -10, offset = Vector3.new(0, -0.4, 0) },
+				Waist = { pitch = -18 },
+				Neck = { pitch = 20 },
+				Shoulders = { pitch = 53, roll = -10, yaw = 12 },
+				Elbows = { pitch = 21 },
+				Wrists = { pitch = -20 },
+				LeftHip = { pitch = 62, roll = 14, yaw = 10 },
+				RightHip = { pitch = 50, roll = 14, yaw = 10 },
+				LeftKnee = { pitch = -48 },
+				RightKnee = { pitch = -42 },
+				Ankles = { pitch = 5 },
+			},
+			-- Added x receive charge on top of Stance (§10.2 "elbows +21 -10 x c", §1 "arms drop 10° x charge").
+			StanceCharge = {
+				Shoulders = { pitch = -10 },
+				Elbows = { pitch = -10 },
+			},
+			ReceiveContact = {
+				Root = { pitch = -8, offset = Vector3.new(0, -0.2, -0.15) },
+				Waist = { pitch = -12 },
+				Neck = { pitch = 15 },
+				Shoulders = { pitch = 71, roll = -10, yaw = 12 },
+				Elbows = { pitch = 0 },
+				Wrists = { pitch = -20 },
+				LeftHip = { pitch = 45, roll = 14, yaw = 10 },
+				RightHip = { pitch = 33, roll = 14, yaw = 10 },
+				LeftKnee = { pitch = -33 },
+				RightKnee = { pitch = -30 },
+				Ankles = { pitch = -5 },
+			},
+			ReceiveEnd = {
+				Root = { pitch = -8, offset = Vector3.new(0, -0.08, -0.15) },
+				Waist = { pitch = -12 },
+				Neck = { pitch = 10 },
+				Shoulders = { pitch = 100, roll = -10, yaw = 12 },
+				Elbows = { pitch = 5 },
+				Wrists = { pitch = -15 },
+				LeftHip = { pitch = 32, roll = 14, yaw = 10 },
+				RightHip = { pitch = 22, roll = 14, yaw = 10 },
+				LeftKnee = { pitch = -21 },
+				RightKnee = { pitch = -18 },
+				Ankles = { pitch = -15 },
+			},
+			-- §10.3 overhead pass: under the ball (hold while F / R is armed), extend (0.12), follow-through (0.30).
+			SetReady = {
+				Root = { pitch = -5, offset = Vector3.new(0, -0.35, 0) },
+				Neck = { pitch = 15 },
+				Shoulders = { pitch = 145, roll = 35, yaw = 20 },
+				Elbows = { pitch = 110 },
+				Wrists = { pitch = -30 },
+				LeftHip = { pitch = 35, roll = 10, yaw = 8 },
+				RightHip = { pitch = 45, roll = 10, yaw = 8 },
+				LeftKnee = { pitch = -55 },
+				RightKnee = { pitch = -60 },
+				Ankles = { pitch = 15 },
+			},
+			SetExtend = {
+				Neck = { pitch = 15 },
+				Shoulders = { pitch = 165, roll = 25, yaw = 20 },
+				Elbows = { pitch = 15 },
+				Wrists = { pitch = 20 },
+				LeftHip = { pitch = 10, roll = 10, yaw = 8 },
+				RightHip = { pitch = 12, roll = 10, yaw = 8 },
+				LeftKnee = { pitch = -10 },
+				RightKnee = { pitch = -12 },
+				Ankles = { pitch = -15 },
+			},
+			SetFollow = {
+				Root = { offset = Vector3.new(0, 0, -0.1) },
+				Neck = { pitch = 10 },
+				Shoulders = { pitch = 170, roll = 25, yaw = 20 },
+				Elbows = { pitch = 5 },
+				Wrists = { pitch = 25 },
+				Hips = { pitch = 5, roll = 10, yaw = 8 },
+				Knees = { pitch = -5 },
+				Ankles = { pitch = 0 },
+			},
+			BackSetExtend = {
+				Root = { pitch = 5, offset = Vector3.new(0, 0, 0.15) },
+				Waist = { pitch = 20 },
+				Neck = { pitch = 25 },
+				Shoulders = { pitch = 172, roll = 25, yaw = 20 },
+				Elbows = { pitch = 20 },
+				Wrists = { pitch = 15 },
+				Hips = { pitch = 5, roll = 10, yaw = 8 },
+				Knees = { pitch = -10 },
+				Ankles = { pitch = -15 },
+			},
+			-- §10.4 jump: full dip (scaled DipMinScale..1 by charge), take-off, airborne neutral, landing absorb.
+			Dip = {
+				Root = { pitch = -10, offset = Vector3.new(0, -0.93, 0) },
+				Waist = { pitch = -15 },
+				Neck = { pitch = 25 },
+				Shoulders = { pitch = -65, roll = 20 },
+				Elbows = { pitch = 10 },
+				Hips = { pitch = 100 },
+				Knees = { pitch = -90 },
+				Ankles = { pitch = 15 },
+			},
+			-- Added on top of the dip when the charge started at approach speed (§10.4 approach variant).
+			Approach = {
+				Root = { yaw = -20 },
+				LeftHip = { pitch = 15 },
+				RightHip = { pitch = -5 },
+				Shoulders = { roll = 10 },
+			},
+			Takeoff = {
+				Waist = { pitch = 5 },
+				Neck = { pitch = 25 },
+				Shoulders = { pitch = 160, roll = 10 },
+				Elbows = { pitch = 10 },
+				Hips = { pitch = 5 },
+				Knees = { pitch = -5 },
+				Ankles = { pitch = -35 },
+			},
+			Airborne = {
+				Neck = { pitch = 15 },
+				Shoulders = { pitch = 40 },
+				Elbows = { pitch = 20 },
+				Hips = { pitch = 10 },
+				Knees = { pitch = -20 },
+				Ankles = { pitch = -25 },
+			},
+			Landing = {
+				Root = { pitch = -10, offset = Vector3.new(0, -0.5, 0) },
+				Waist = { pitch = -20 },
+				Neck = { pitch = 10 },
+				Shoulders = { pitch = 45 },
+				Elbows = { pitch = 30 },
+				Hips = { pitch = 55, roll = 12 },
+				Knees = { pitch = -55 },
+				Ankles = { pitch = 20 },
+			},
+			-- §10.1 split step (additive, entering bump stance): hop up, then drop below the stance.
+			SplitUp = {
+				Root = { offset = Vector3.new(0, 0.15, 0) },
+				Knees = { pitch = 15 },
+			},
+			SplitDown = {
+				Root = { offset = Vector3.new(0, -0.1, 0) },
+				Knees = { pitch = -10 },
+			},
+			-- Part-2 poses (T-045 refines them with phases and chains; here they replace the old placeholders).
+			SpikeCocked = { -- §10.5 cocked, blended in x charge from Airborne
+				Root = { pitch = 5, yaw = -10 },
+				Waist = { pitch = 15, yaw = -25 },
+				Neck = { pitch = 25, yaw = 25 },
+				RightShoulder = { pitch = 130, roll = 60, yaw = 120 },
+				RightElbow = { pitch = 100 },
+				RightWrist = { pitch = -40 },
+				LeftShoulder = { pitch = 155, roll = 10 },
+				LeftElbow = { pitch = 15 },
+				Hips = { pitch = -10 },
+				Knees = { pitch = -70 },
+				Ankles = { pitch = -30 },
+			},
+			SpikeAction = { -- §10.5 action (contact ~0.10)
+				Root = { pitch = -5, yaw = 10 },
+				Waist = { pitch = -25, yaw = 10 },
+				Neck = { pitch = 15 },
+				RightShoulder = { pitch = 140, roll = 20, yaw = -20 },
+				RightElbow = { pitch = 25 },
+				RightWrist = { pitch = 40 },
+				LeftShoulder = { pitch = 30 },
+				LeftElbow = { pitch = 60 },
+				Hips = { pitch = 45 },
+				Knees = { pitch = -20 },
+				Ankles = { pitch = -30 },
+			},
+			SpikeFollow = { -- §10.5 follow-through (0.30)
+				Root = { yaw = 10 },
+				Waist = { pitch = -30 },
+				Neck = { pitch = 5 },
+				RightShoulder = { pitch = 40, roll = -15, yaw = -30 },
+				RightElbow = { pitch = 10 },
+				RightWrist = { pitch = 30 },
+				LeftShoulder = { pitch = 20 },
+				LeftElbow = { pitch = 70 },
+				Hips = { pitch = 30 },
+				Knees = { pitch = -20 },
+				Ankles = { pitch = -20 },
+			},
+			Feint = { -- §10.5 feint: arm straight up, soft wrist flick, no trunk snap
+				Waist = { pitch = -5 },
+				Neck = { pitch = 15 },
+				RightShoulder = { pitch = 170, roll = 10 },
+				RightElbow = { pitch = 5 },
+				RightWrist = { pitch = 30 },
+				LeftShoulder = { pitch = 40 },
+				LeftElbow = { pitch = 20 },
+				Hips = { pitch = 10 },
+				Knees = { pitch = -20 },
+				Ankles = { pitch = -25 },
+			},
+			Block = { -- §10.6 peak / hold in the air
+				Root = { pitch = -3 },
+				Waist = { pitch = -5 },
+				Neck = { pitch = 10 },
+				Shoulders = { pitch = 155, roll = 8, yaw = -10 },
+				Elbows = { pitch = 5 },
+				Wrists = { pitch = 15 },
+				Knees = { pitch = -5 },
+				Ankles = { pitch = -30 },
+			},
+			Dive = { -- §10.7 flight / contact (held for the whole dive until T-045's phases)
+				Root = { pitch = -80 },
+				Waist = { pitch = 10 },
+				Neck = { pitch = 45 },
+				RightShoulder = { pitch = 175 },
+				RightWrist = { pitch = -10 },
+				LeftShoulder = { pitch = 150 },
+				LeftElbow = { pitch = 30 },
+				Hips = { pitch = -5 },
+				Knees = { pitch = -10 },
+				Ankles = { pitch = -40 },
+			},
+			Recharge = { -- §10.8 hands on knees
+				Root = { pitch = -15, offset = Vector3.new(0, -0.2, 0) },
+				Waist = { pitch = -30 },
+				Neck = { pitch = 25 },
+				Shoulders = { pitch = 40 },
+				Elbows = { pitch = 30 },
+				Hips = { pitch = 50 },
+				Knees = { pitch = -30 },
+				Ankles = { pitch = 10 },
+			},
+		},
+
+		-- One-shots: keys at seconds (the sheet's t). "@from" = the pose shown when the one-shot started, "@hold" = the
+		-- live hold pose underneath (hands back smoothly), "@zero" = no change (additive one-shots). Duration = the last
+		-- key's t; tuning it scales every key. Delays = §9 per-joint (or pair) start offsets. FootPlant false = the
+		-- keys' ankle values win (toe-off); Cocking = the §8 shoulder external-rotation exception applies.
+		OneShots = {
+			Receive = {
+				Duration = 0.5,
+				Easing = "QuadOut",
+				FootPlant = false,
+				Keys = {
+					{ t = 0, pose = "@from" },
+					{ t = 0.12, pose = "ReceiveContact" },
+					{ t = 0.3, pose = "ReceiveEnd" },
+					{ t = 0.5, pose = "@hold" },
+				},
+				Delays = { Shoulders = 0.03, Elbows = 0.03, Wrists = 0.03 }, -- legs lead, the platform follows
+			},
+			Set = {
+				Duration = 0.55,
+				Easing = "QuadOut",
+				FootPlant = false,
+				Keys = {
+					{ t = 0, pose = "@from" },
+					{ t = 0.12, pose = "SetExtend" },
+					{ t = 0.3, pose = "SetFollow" },
+					{ t = 0.55, pose = "@hold" },
+				},
+				Delays = { Shoulders = 0.02, Elbows = 0.02, Wrists = 0.05 }, -- knees first, then elbows, wrists last
+			},
+			BackSet = {
+				Duration = 0.55,
+				Easing = "QuadOut",
+				FootPlant = false,
+				Keys = {
+					{ t = 0, pose = "@from" },
+					{ t = 0.12, pose = "BackSetExtend" },
+					{ t = 0.3, pose = "BackSetExtend" },
+					{ t = 0.55, pose = "@hold" },
+				},
+				Delays = { Shoulders = 0.02, Elbows = 0.02, Wrists = 0.05 },
+			},
+			Takeoff = {
+				Duration = 0.35,
+				Easing = "QuadOut",
+				FootPlant = false,
+				Keys = {
+					{ t = 0, pose = "@from" },
+					{ t = 0.1, pose = "Takeoff" },
+					{ t = 0.15, pose = "Takeoff" },
+					{ t = 0.35, pose = "@hold" },
+				},
+				Delays = { Knees = 0.03, Ankles = 0.06 }, -- hips (and arms) 0, knees 0.03, ankles last
+			},
+			Landing = {
+				Duration = 0.35,
+				Easing = "QuadOut",
+				FootPlant = true,
+				Keys = {
+					{ t = 0, pose = "@from" },
+					{ t = 0.08, pose = "Landing" },
+					{ t = 0.35, pose = "@hold" },
+				},
+				Delays = { Knees = 0.03, Hips = 0.05, Root = 0.05, Waist = 0.05 }, -- reverse chain: ankles first
+			},
+			SplitStep = { -- additive on top of the stance
+				Duration = 0.12,
+				Easing = "QuadInOut",
+				Additive = true,
+				Keys = {
+					{ t = 0, pose = "@zero" },
+					{ t = 0.04, pose = "SplitUp" },
+					{ t = 0.08, pose = "SplitDown" },
+					{ t = 0.12, pose = "@zero" },
+				},
+			},
+			Spike = {
+				Duration = 0.5,
+				Easing = "QuadOut",
+				Cocking = true,
+				Keys = {
+					{ t = 0, pose = "@from" },
+					{ t = 0.1, pose = "SpikeAction" },
+					{ t = 0.3, pose = "SpikeFollow" },
+					{ t = 0.5, pose = "@hold" },
+				},
+				-- §9: trunk + non-hitting arm at 0, shoulder +0.03, elbow +0.06, wrist +0.09
+				Delays = { RightShoulder = 0.03, RightElbow = 0.06, RightWrist = 0.09 },
+			},
+			Feint = {
+				Duration = 0.4,
+				Easing = "QuadOut",
+				Keys = {
+					{ t = 0, pose = "@from" },
+					{ t = 0.2, pose = "Feint" },
+					{ t = 0.4, pose = "@hold" },
+				},
+				Delays = { RightWrist = 0.05 },
+			},
 		},
 	},
 

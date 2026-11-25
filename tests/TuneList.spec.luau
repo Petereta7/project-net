@@ -65,9 +65,11 @@ return function(test)
 			{
 				"Jump.FloatTime",
 				"Jump.FloatGravityCut",
-				"Receive.PoseDuration",
-				"Set.PoseDuration",
-				"Spike.PoseDuration",
+				"Anim.BlendIn", -- T-044 (replaces the placeholder *.PoseDuration)
+				"Anim.BlendOut",
+				"Anim.OneShots.Receive.Duration",
+				"Anim.OneShots.Set.Duration",
+				"Anim.OneShots.Spike.Duration",
 				"Dive.Duration",
 				"Dive.Recovery",
 				"Dive.LandBuffer",

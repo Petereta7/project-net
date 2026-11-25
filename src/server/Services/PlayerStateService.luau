@@ -14,6 +14,8 @@
 --                   and must send `sprinting = true` again (re-press Sprint) to resume.
 --   * recharging -> Stamina.tick at RechargePerSecond (overrides any drain).
 --   * bumpStance -> (T-015) remembered for TouchService (IsInBumpStance); a Receive needs it.
+--   * pose, poseCharge -> (T-044) validated (PoseMath.validNetPose) and set as character attributes NetPose /
+--                   NetPoseCharge (only on change) so every client can draw that player's body pose.
 --   * blocking   -> (T-023) remembered for TouchService (IsBlocking); a Block needs it. Mirrored to the Player attribute
 --                   "NetBlocking" (on change) so other clients can light that player's block box and predict feints
 --                   over it.
@@ -46,6 +48,7 @@ local Workspace = game:GetService("Workspace")
 local Config = require(ReplicatedStorage.Shared.Config)
 local DiveMath = require(ReplicatedStorage.Shared.DiveMath)
 local Net = require(ReplicatedStorage.Shared.Net)
+local PoseMath = require(ReplicatedStorage.Shared.PoseMath)
 local Stamina = require(ReplicatedStorage.Shared.Stamina)
 local Tune = require(ReplicatedStorage.Shared.Tune)
 local Types = require(ReplicatedStorage.Shared.Types)
@@ -259,6 +262,17 @@ local function onActionState(player: Player, payload: unknown)
 	end
 	if type(diveAt) == "number" then
 		startDive(player, state, diveAt, diveDir :: Vector3)
+	end
+	-- T-044: the body pose others see. Unknown pose -> ignored (attributes keep their last value).
+	local pose, poseCharge = PoseMath.validNetPose(p.pose, p.poseCharge)
+	local character = player.Character
+	if pose and character then
+		if character:GetAttribute("NetPose") ~= pose then
+			character:SetAttribute("NetPose", pose)
+		end
+		if character:GetAttribute("NetPoseCharge") ~= poseCharge then
+			character:SetAttribute("NetPoseCharge", poseCharge)
+		end
 	end
 end
 

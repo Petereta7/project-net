@@ -72,21 +72,18 @@ add("Receive", "Receive.BufferTime", 0.01)
 add("Receive", "Receive.BoxSize.Width", 0.2) -- T-037
 add("Receive", "Receive.BoxSize.Thickness", 0.1) -- T-037
 add("Receive", "Receive.BoxSize.Length", 0.2) -- T-037
-add("Receive", "Receive.PoseDuration", 0.05) -- T-038
 
 add("Set", "Set.TravelTime", 0.05)
 add("Set", "Set.LongDistance", 1)
 add("Set", "Set.ShortDistance", 0.25)
 add("Set", "Set.TargetAboveNet", 0.2)
 add("Set", "Set.BufferTime", 0.005)
-add("Set", "Set.PoseDuration", 0.05) -- T-038
 
 add("Spike", "Spike.MinSpeed", 3)
 add("Spike", "Spike.MaxSpeed", 5)
 add("Spike", "Spike.ChargeTime", 0.02)
 add("Spike", "Spike.HitboxRadius", 0.25)
 add("Spike", "Spike.BufferTime", 0.005)
-add("Spike", "Spike.PoseDuration", 0.05) -- T-038
 
 add("Feint", "Feint.Speed", 1)
 add("Feint", "Feint.MaxLandingDistanceFromNet", 0.25)
@@ -128,6 +125,17 @@ add("HUD", "HUD.GhostTime", 0.05)
 add("HUD", "HUD.ChargeLinger", 0.01)
 add("HUD", "HUD.WeakFlashTime", 0.05)
 
+-- T-044 animation timings (Anim.NetSendInterval is replication, like Net.*, and stays unlisted).
+add("Animation", "Anim.BlendIn", 0.01)
+add("Animation", "Anim.BlendOut", 0.01)
+add("Animation", "Anim.SpikeCockBlend", 0.01)
+add("Animation", "Anim.LandMinAir", 0.01)
+add("Animation", "Anim.HeelPlantTime", 0.01)
+add("Animation", "Anim.LookRate", 0.5)
+for _, name in { "Receive", "Set", "BackSet", "Takeoff", "Landing", "SplitStep", "Spike", "Feint" } do
+	add("Animation", `Anim.OneShots.{name}.Duration`, 0.01, nil, nil, `{name} anim (s)`)
+end
+
 local TuneList = {}
 
 TuneList.Entries = table.freeze(entries)
@@ -146,6 +154,7 @@ TuneList.Groups = table.freeze({
 	"Practice balls",
 	"Zone",
 	"HUD",
+	"Animation",
 })
 
 TuneList.Pairs = table.freeze({

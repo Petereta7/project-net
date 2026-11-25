@@ -1,0 +1,219 @@
+--!strict
+-- PoseMath (T-044): pose maths, §8 joint clamps, §9 stagger, §11 layers, Config.Anim pose sanity.
+
+local Config = require("../src/shared/Config") :: any
+local PoseMath = require("../src/shared/PoseMath")
+local expect = require("./expect")
+
+local function dirOf(cf: CFrame, v: Vector3): Vector3
+	return cf:VectorToWorldSpace(v)
+end
+
+return function(test)
+	test("lerpPose endpoints and midpoint (missing joint = 0, offsets too)", function()
+		local a = { Waist = { pitch = -20 }, Root = { offset = Vector3.new(0, -0.4, 0) } }
+		local b = { Waist = { pitch = 10, yaw = 30 }, RightKnee = { pitch = -60 } }
+		local p0 = PoseMath.lerpPose(a, b, 0)
+		expect.near(p0.Waist.pitch :: number, -20, 1e-9)
+		expect.near(p0.Waist.yaw :: number, 0, 1e-9)
+		expect.near(p0.RightKnee.pitch :: number, 0, 1e-9)
+		local p1 = PoseMath.lerpPose(a, b, 1)
+		expect.near(p1.Waist.pitch :: number, 10, 1e-9)
+		expect.near(p1.RightKnee.pitch :: number, -60, 1e-9)
+		expect.vecNear(p1.Root.offset :: Vector3, Vector3.zero, 1e-9)
+		local mid = PoseMath.lerpPose(a, b, 0.5)
+		expect.near(mid.Waist.pitch :: number, -5, 1e-9)
+		expect.near(mid.Waist.yaw :: number, 15, 1e-9)
+		expect.near(mid.RightKnee.pitch :: number, -30, 1e-9)
+		expect.vecNear(mid.Root.offset :: Vector3, Vector3.new(0, -0.2, 0), 1e-9)
+	end)
+
+	test("easing: f(0) = 0 and f(1) = 1 for every curve, input clamped", function()
+		for name in PoseMath.Easing do
+			expect.near(PoseMath.ease(name, 0), 0, 1e-9, name)
+			expect.near(PoseMath.ease(name, 1), 1, 1e-9, name)
+			expect.near(PoseMath.ease(name, 2), 1, 1e-9, name .. " clamped")
+		end
+		expect.near(PoseMath.ease("QuadOut", 0.5), 0.75, 1e-9)
+		expect.truthy(PoseMath.ease("BackOut", 0.8) > 1, "BackOut overshoots")
+	end)
+
+	test("blend: weight 0 -> base, 1 -> pose, other joints keep base", function()
+		local base = { Waist = { pitch = -10 }, Neck = { pitch = 20 } }
+		local pose = { Waist = { pitch = 30 } }
+		expect.near(PoseMath.blend(base, pose, 0).Waist.pitch :: number, -10, 1e-9)
+		expect.near(PoseMath.blend(base, pose, 1).Waist.pitch :: number, 30, 1e-9)
+		expect.near(PoseMath.blend(base, pose, 0.25).Waist.pitch :: number, 0, 1e-9)
+		expect.near(PoseMath.blend(base, pose, 1).Neck.pitch :: number, 20, 1e-9)
+	end)
+
+	test("add / scale", function()
+		local p = PoseMath.add({ LeftElbow = { pitch = 21 } }, { LeftElbow = { pitch = -10 } }, 0.5)
+		expect.near(p.LeftElbow.pitch :: number, 16, 1e-9)
+		local s = PoseMath.scale({ LeftKnee = { pitch = -90 } }, 0.25)
+		expect.near(s.LeftKnee.pitch :: number, -22.5, 1e-9)
+	end)
+
+	test("§8 clamps: knee +10 -> 0, elbow -5 -> 0, shoulder pitch 200 -> 180", function()
+		local knee, hitK = PoseMath.clampJoint("LeftKnee", { pitch = 10 })
+		expect.equal(knee.pitch, 0)
+		expect.truthy(hitK, "knee clamped")
+		local elbow = PoseMath.clampJoint("RightElbow", { pitch = -5 })
+		expect.equal(elbow.pitch, 0)
+		local shoulder = PoseMath.clampJoint("RightShoulder", { pitch = 200 })
+		expect.equal(shoulder.pitch, 180)
+		local ok, hit = PoseMath.clampJoint("LeftKnee", { pitch = -60 })
+		expect.equal(ok.pitch, -60)
+		expect.truthy(not hit, "in range not clamped")
+		-- hinge: no twist; Root: no clamp
+		expect.equal(PoseMath.clampJoint("LeftKnee", { pitch = -30, yaw = 12 }).yaw, 0)
+		expect.equal(PoseMath.clampJoint("Root", { pitch = -88 }).pitch, -88)
+		-- cocking exception: shoulder external rotation up to 140 only when asked
+		expect.equal(PoseMath.clampJoint("RightShoulder", { yaw = 120 }).yaw, 100)
+		expect.equal(PoseMath.clampJoint("RightShoulder", { yaw = 120 }, true).yaw, 120)
+		local _, list =
+			PoseMath.clampPose({ LeftKnee = { pitch = 5 }, Neck = { pitch = 70 }, Waist = { pitch = -10 } })
+		expect.equal(table.concat(list, ","), "LeftKnee,Neck")
+	end)
+
+	test("§9 stagger: a delayed elbow trails the trunk", function()
+		local keys = {
+			{ t = 0, pose = { Waist = { pitch = 0 }, RightElbow = { pitch = 0 } } },
+			{ t = 0.1, pose = { Waist = { pitch = -30 }, RightElbow = { pitch = 100 } } },
+		}
+		local p = PoseMath.sampleKeys(keys, 0.05, { Elbows = 0.04 }, "Linear")
+		local trunk = (p.Waist.pitch :: number) / -30
+		local elbow = (p.RightElbow.pitch :: number) / 100
+		expect.near(trunk, 0.5, 1e-9, "trunk halfway")
+		expect.near(elbow, 0.1, 1e-9, "elbow 0.01 s into its move")
+		expect.truthy(trunk > elbow, "trunk before elbow")
+		local done = PoseMath.sampleKeys(keys, 0.2, { Elbows = 0.04 }, "Linear")
+		expect.near(done.RightElbow.pitch :: number, 100, 1e-9)
+		local before = PoseMath.sampleKeys(keys, -1, nil, "Linear")
+		expect.near(before.Waist.pitch :: number, 0, 1e-9)
+	end)
+
+	test("expand: pair names fill both sides, a side's own entry wins, typos raise", function()
+		local p =
+			PoseMath.expand({ Hips = { pitch = 56 }, LeftHip = { pitch = 62 }, Waist = { pitch = -18 } })
+		expect.equal(p.LeftHip.pitch, 62)
+		expect.equal(p.RightHip.pitch, 56)
+		expect.equal(p.Waist.pitch, -18)
+		expect.equal(p.Hips, nil)
+		expect.throws(function()
+			PoseMath.expand({ LeftKnees = { pitch = 1 } })
+		end)
+	end)
+
+	test("every Config.Anim pose names only valid R15 joints and stays inside §8", function()
+		local count = 0
+		local deltas = { StanceCharge = true, Approach = true, SplitUp = true, SplitDown = true } -- added, not absolute
+		for name, def in Config.Anim.Poses do
+			local expanded = PoseMath.expand(def)
+			for joint in expanded do
+				expect.truthy(PoseMath.isJoint(joint), `{name}.{joint}`)
+			end
+			if not deltas[name] then
+				local _, clamped = PoseMath.clampPose(expanded, name == "SpikeCocked")
+				expect.equal(#clamped, 0, `{name} clamped: {table.concat(clamped, ",")}`)
+			end
+			count += 1
+		end
+		expect.truthy(count >= 20, "poses present")
+	end)
+
+	test(
+		"every one-shot key names a pose or a marker, keys sorted, Duration = last key, delays name joints",
+		function()
+			for name, def in Config.Anim.OneShots do
+				local last = -1
+				for _, k in def.Keys do
+					expect.truthy(k.t > last, `{name} keys sorted`)
+					last = k.t
+					expect.truthy(
+						string.sub(k.pose, 1, 1) == "@" or Config.Anim.Poses[k.pose] ~= nil,
+						`{name} key {k.pose}`
+					)
+				end
+				expect.near(def.Duration, last, 1e-9, `{name} Duration`)
+				for joint in def.Delays or {} do
+					expect.truthy(
+						PoseMath.isJoint(joint) or PoseMath.Pairs[joint] ~= nil,
+						`{name} delay {joint}`
+					)
+				end
+			end
+		end
+	)
+
+	test("footPlant: ankle = -(Root + hip + knee) per side (§11 rule 1)", function()
+		local p = PoseMath.footPlant(PoseMath.expand(Config.Anim.Poses.Ready))
+		expect.near(p.LeftAnkle.pitch :: number, 18, 1e-9, "ready sheet ankle +18")
+		local s = PoseMath.footPlant(PoseMath.expand(Config.Anim.Poses.Stance))
+		expect.near(s.LeftAnkle.pitch :: number, -(-10 + 62 - 48), 1e-9)
+		expect.near(s.RightAnkle.pitch :: number, -(-10 + 50 - 42), 1e-9)
+	end)
+
+	test("toCFrame sign convention in the R15 joint frame (X right, Y up, -Z forward)", function()
+		local down = Vector3.new(0, -1, 0)
+		-- shoulder +90 pitch: the hanging arm points forward
+		expect.vecNear(
+			dirOf(PoseMath.toCFrame("RightShoulder", { pitch = 90 }), down),
+			Vector3.new(0, 0, -1),
+			1e-6
+		)
+		-- knee -90: the shin points back
+		expect.vecNear(
+			dirOf(PoseMath.toCFrame("LeftKnee", { pitch = -90 }), down),
+			Vector3.new(0, 0, 1),
+			1e-6
+		)
+		-- Waist -30: the torso leans forward
+		local up = dirOf(PoseMath.toCFrame("Waist", { pitch = -30 }), Vector3.yAxis)
+		expect.truthy(up.Z < -0.49, "lean forward")
+		-- roll + = outward on both sides (mirrored)
+		expect.truthy(
+			dirOf(PoseMath.toCFrame("RightShoulder", { roll = 90 }), down).X > 0.99,
+			"right arm out"
+		)
+		expect.truthy(dirOf(PoseMath.toCFrame("LeftShoulder", { roll = 90 }), down).X < -0.99, "left arm out")
+		-- hip yaw + = toes out on both sides (foot points -Z)
+		local fwd = Vector3.new(0, 0, -1)
+		expect.truthy(dirOf(PoseMath.toCFrame("RightHip", { yaw = 30 }), fwd).X > 0.49, "right toes out")
+		expect.truthy(dirOf(PoseMath.toCFrame("LeftHip", { yaw = 30 }), fwd).X < -0.49, "left toes out")
+		-- Root yaw + = turn left; offset applied
+		expect.truthy(dirOf(PoseMath.toCFrame("Root", { yaw = 30 }), fwd).X < -0.49, "turn left")
+		expect.vecNear(
+			PoseMath.toCFrame("Root", { offset = Vector3.new(0, -0.4, 0) }).Position,
+			Vector3.new(0, -0.4, 0),
+			1e-9
+		)
+	end)
+
+	test(
+		"lookAt: straight ahead at eye level -> base; ball above -> look up (minus trunk lean), clamped",
+		function()
+			local p, y = PoseMath.lookAt(Vector3.new(0, 0, -10), 0, 0, 15, 0, 1)
+			expect.near(p, 0, 1e-6)
+			expect.near(y, 0, 1e-6)
+			p = PoseMath.lookAt(Vector3.new(0, 10, -10), -20, 0, 15, 0, 1)
+			expect.near(p, 55, 1e-6, "45 + 20 trunk lean -> clamped 55")
+			p = PoseMath.lookAt(Vector3.new(0, 10, -10), 0, 0, 15, 0, 0.5)
+			expect.near(p, 30, 1e-6, "half way from 15 to 45")
+			local _, yaw = PoseMath.lookAt(Vector3.new(-10, 0, -10), 0, 0, 0, 0, 1)
+			expect.near(yaw, 45, 1e-6, "ball to the left -> yaw +45")
+		end
+	)
+
+	test("validNetPose: allowlist, charge clamped, NaN -> 0", function()
+		expect.equal(PoseMath.validNetPose("Stance", 0.5), "Stance")
+		expect.equal(PoseMath.validNetPose("Hack", 0.5), nil)
+		expect.equal(PoseMath.validNetPose(5, 0.5), nil)
+		local _, c = PoseMath.validNetPose("JumpCharge", 7)
+		expect.equal(c, 1)
+		local _, n = PoseMath.validNetPose("JumpCharge", 0 / 0)
+		expect.equal(n, 0)
+		local _, m = PoseMath.validNetPose("JumpCharge", "x")
+		expect.equal(m, 0)
+	end)
+end

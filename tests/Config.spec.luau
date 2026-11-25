@@ -31,6 +31,12 @@ local function isDurationKey(key: string): boolean
 		or key == "LandingGrace"
 end
 
+-- T-044: joint angles / offsets / easing names / key pose names (signed, strings, Vector3); PoseMath.spec checks them.
+local function isPoseData(path: string): boolean
+	return string.sub(path, 1, 11) == "Anim.Poses."
+		or (string.sub(path, 1, 14) == "Anim.OneShots." and not endsWith(path, ".Duration"))
+end
+
 return function(test)
 	test("is deep-frozen", function()
 		expect.truthy(table.isfrozen(Config), "Config")
@@ -46,7 +52,7 @@ return function(test)
 
 	test("every leaf is a finite number or a boolean", function()
 		walk(Config, "", function(path, _, value)
-			if type(value) == "boolean" then
+			if type(value) == "boolean" or isPoseData(path) then
 				return
 			end
 			expect.equal(type(value), "number", path)
@@ -57,7 +63,7 @@ return function(test)
 
 	test("every number is non-negative", function()
 		walk(Config, "", function(path, _, value)
-			if type(value) == "number" then
+			if type(value) == "number" and not isPoseData(path) then
 				expect.truthy(value >= 0, `{path} = {value} is negative`)
 			end
 		end)

@@ -92,6 +92,9 @@ export type PlayerStatePayload = {
 -- `diveDir` (A-025): sent with `diveAt`, the dive direction (horizontal unit vector). The server validates it
 -- (DiveMath.validDirection; invalid -> the whole message is dropped) and uses it to accept dive touches whose root is
 -- near the predicted lunge path.
+-- `pose` / `poseCharge` (T-044): the sender's hold pose (PoseMath.NetPoses) and its charge. The server validates them
+-- (PoseMath.validNetPose; an unknown pose is ignored, the charge clamped 0..1) and sets the character attributes
+-- NetPose / NetPoseCharge that other clients animate from.
 export type ActionStatePayload = {
 	sprinting: boolean,
 	recharging: boolean,
@@ -100,6 +103,8 @@ export type ActionStatePayload = {
 	jumpCharge: number?,
 	diveAt: number?,
 	diveDir: Vector3?,
+	pose: string?,
+	poseCharge: number?,
 }
 
 -- Client -> server (T-013): choose the practice ball machine mode. Untrusted: the server checks `mode` is one of

@@ -1,0 +1,412 @@
+--!strict
+-- PoseMath (T-044): pure maths for the procedural body animations (BodyAnimator writes the result into the R15
+-- Motor6D.Transform of every character). No Instance access, so it loads in Lune.
+--
+-- A pose is a table of R15 joint name -> JointPose { pitch, yaw, roll (degrees), offset (studs, Root only) }.
+-- Values use the anatomical sheet convention of docs/ANIMATION_RESEARCH.md §0 / §10:
+--   pitch + = forward / up for shoulders, elbows, hips, wrists; knee - = bend; ankle + = toes up; Waist / Root - = lean
+--   forward; Neck + = look up.
+--   roll + = outward (abduction), yaw + = external rotation, both MIRRORED per side (toCFrame maps the sign per side).
+--   Root / Waist / Neck yaw + = turn to the character's left, roll + = tilt to the character's right.
+-- Pose definitions in Config.Anim may use the pair names ("Shoulders", "Elbows", ...) for both sides; a side's own
+-- name ("LeftHip") overrides the pair value for that side (expand).
+--
+-- Joint limits (§8): clampJoint / clampPose clamp every axis to the range-of-motion table; hinge joints (elbows,
+-- knees) and axes the table does not list are clamped to 0 (they don't move that way). Root has no clamp.
+-- Kinetic chain (§9): sampleKeys evaluates each joint on its own clock (t - delay of the joint), so one-shots run
+-- proximal -> distal (pushes) or distal -> proximal (landings).
+-- Synergy layers (§11): footPlant (rule 1, grounded feet level); knees over toes (rule 2) is the Euler order in
+-- toCFrame (yaw, then roll, then pitch, so the knee bends in the foot's plane); lookAt (rule 5, head on the ball).
+
+local PoseMath = {}
+
+export type JointPose = {
+	pitch: number?,
+	yaw: number?,
+	roll: number?,
+	offset: Vector3?,
+}
+
+export type Pose = { [string]: JointPose }
+
+export type Key = { t: number, pose: Pose }
+
+export type Range = { min: number, max: number }
+export type Limit = { pitch: Range?, yaw: Range?, roll: Range? }
+
+PoseMath.Joints = table.freeze({
+	"Root",
+	"Waist",
+	"Neck",
+	"LeftShoulder",
+	"RightShoulder",
+	"LeftElbow",
+	"RightElbow",
+	"LeftWrist",
+	"RightWrist",
+	"LeftHip",
+	"RightHip",
+	"LeftKnee",
+	"RightKnee",
+	"LeftAnkle",
+	"RightAnkle",
+})
+
+local isJoint: { [string]: boolean } = {}
+for _, name in PoseMath.Joints do
+	isJoint[name] = true
+end
+
+PoseMath.Pairs = table.freeze({
+	Shoulders = { "LeftShoulder", "RightShoulder" },
+	Elbows = { "LeftElbow", "RightElbow" },
+	Wrists = { "LeftWrist", "RightWrist" },
+	Hips = { "LeftHip", "RightHip" },
+	Knees = { "LeftKnee", "RightKnee" },
+	Ankles = { "LeftAnkle", "RightAnkle" },
+})
+
+-- Joint -> its pair name ("LeftKnee" -> "Knees"); single joints map to themselves.
+local groupOf: { [string]: string } = {}
+for _, name in PoseMath.Joints do
+	groupOf[name] = name
+end
+for pair, sides in PoseMath.Pairs do
+	for _, side in sides do
+		groupOf[side] = pair
+	end
+end
+
+-- §8 game clamps (clinical ROM + 10°), anatomical convention, per joint kind. Missing axis = no motion (0).
+local function r(min: number, max: number): Range
+	return table.freeze({ min = min, max = max })
+end
+local SHOULDER: Limit = table.freeze({ pitch = r(-70, 180), roll = r(-40, 180), yaw = r(-80, 100) })
+local ELBOW: Limit = table.freeze({ pitch = r(0, 150) })
+local WRIST: Limit = table.freeze({ pitch = r(-80, 80), roll = r(-30, 40) })
+local HIP: Limit = table.freeze({ pitch = r(-30, 130), roll = r(-30, 50), yaw = r(-55, 55) })
+local KNEE: Limit = table.freeze({ pitch = r(-145, 0) })
+local ANKLE: Limit = table.freeze({ pitch = r(-60, 30) })
+PoseMath.Limits = table.freeze({
+	Waist = table.freeze({ pitch = r(-100, 40), roll = r(-40, 40), yaw = r(-40, 40) }),
+	Neck = table.freeze({ pitch = r(-55, 55), yaw = r(-90, 90), roll = r(-55, 55) }),
+	LeftShoulder = SHOULDER,
+	RightShoulder = SHOULDER,
+	LeftElbow = ELBOW,
+	RightElbow = ELBOW,
+	LeftWrist = WRIST,
+	RightWrist = WRIST,
+	LeftHip = HIP,
+	RightHip = HIP,
+	LeftKnee = KNEE,
+	RightKnee = KNEE,
+	LeftAnkle = ANKLE,
+	RightAnkle = ANKLE,
+}) :: { [string]: Limit }
+-- §8 exception: spike / serve cocking may rotate the shoulder externally up to this (yaw).
+PoseMath.COCKING_SHOULDER_YAW_MAX = 140
+
+-- Is `name` an R15 joint (Motor6D) name this module animates?
+function PoseMath.isJoint(name: string): boolean
+	return isJoint[name] == true
+end
+
+-- The pair group of a joint ("RightElbow" -> "Elbows"), or the joint itself (Waist, Neck, Root).
+function PoseMath.groupOf(name: string): string?
+	return groupOf[name]
+end
+
+-- A pose definition (pair names allowed) -> a pose keyed by R15 joint names only. Pair values are copied to both
+-- sides first, then side-specific entries override. Unknown names raise (catches typos in Config).
+function PoseMath.expand(def: Pose): Pose
+	local out: Pose = {}
+	for name, jp in def do
+		local sides = (PoseMath.Pairs :: any)[name]
+		if sides then
+			for _, side in sides do
+				if def[side] == nil then
+					out[side] = jp
+				end
+			end
+		else
+			assert(isJoint[name], `PoseMath: unknown joint {name}`)
+			out[name] = jp
+		end
+	end
+	return out
+end
+
+local function clampAxis(value: number?, range: Range?): (number?, boolean)
+	if value == nil then
+		return nil, false
+	end
+	if not range then
+		return 0, value ~= 0
+	end
+	local c = math.clamp(value, range.min, range.max)
+	return c, c ~= value
+end
+
+-- Clamp one joint to its §8 range. Returns the clamped joint and whether anything was clamped. `cocking` allows the
+-- spike/serve external-rotation exception on the shoulders.
+function PoseMath.clampJoint(name: string, jp: JointPose, cocking: boolean?): (JointPose, boolean)
+	local limit = PoseMath.Limits[name]
+	if not limit then
+		return jp, false -- Root: no clamp
+	end
+	local yawRange = limit.yaw
+	if cocking and yawRange and (name == "LeftShoulder" or name == "RightShoulder") then
+		yawRange = r(yawRange.min, PoseMath.COCKING_SHOULDER_YAW_MAX)
+	end
+	local pitch, a = clampAxis(jp.pitch, limit.pitch)
+	local yaw, b = clampAxis(jp.yaw, yawRange)
+	local roll, c = clampAxis(jp.roll, limit.roll)
+	return { pitch = pitch, yaw = yaw, roll = roll, offset = jp.offset }, a or b or c
+end
+
+-- Clamp every joint of a pose. Returns the new pose and the list of clamped joint names (for T-046's report).
+function PoseMath.clampPose(pose: Pose, cocking: boolean?): (Pose, { string })
+	local out: Pose = {}
+	local clamped = {}
+	for name, jp in pose do
+		local c, hit = PoseMath.clampJoint(name, jp, cocking)
+		out[name] = c
+		if hit then
+			table.insert(clamped, name)
+		end
+	end
+	table.sort(clamped)
+	return out, clamped
+end
+
+local function lerpNumber(a: number?, b: number?, t: number): number?
+	if a == nil and b == nil then
+		return nil
+	end
+	local x, y = a or 0, b or 0
+	return x + (y - x) * t
+end
+
+local function lerpOffset(a: Vector3?, b: Vector3?, t: number): Vector3?
+	if a == nil and b == nil then
+		return nil
+	end
+	local x, y = a or Vector3.zero, b or Vector3.zero
+	return x:Lerp(y, t)
+end
+
+function PoseMath.lerpJoint(a: JointPose?, b: JointPose?, t: number): JointPose
+	local x: JointPose = a or {}
+	local y: JointPose = b or {}
+	return {
+		pitch = lerpNumber(x.pitch, y.pitch, t),
+		yaw = lerpNumber(x.yaw, y.yaw, t),
+		roll = lerpNumber(x.roll, y.roll, t),
+		offset = lerpOffset(x.offset, y.offset, t),
+	}
+end
+
+-- Interpolate two full poses (a joint missing from one side counts as 0 there). t is not clamped (BackOut overshoots).
+function PoseMath.lerpPose(a: Pose, b: Pose, t: number): Pose
+	local out: Pose = {}
+	for name, jp in a do
+		out[name] = PoseMath.lerpJoint(jp, b[name], t)
+	end
+	for name, jp in b do
+		if out[name] == nil then
+			out[name] = PoseMath.lerpJoint(nil, jp, t)
+		end
+	end
+	return out
+end
+
+-- Layer `pose` over `base` with `weight` 0..1: joints `pose` names move toward it, every other joint keeps `base`.
+function PoseMath.blend(base: Pose, pose: Pose, weight: number): Pose
+	local out: Pose = table.clone(base)
+	for name, jp in pose do
+		out[name] = PoseMath.lerpJoint(base[name], jp, weight)
+	end
+	return out
+end
+
+-- Additive layer: base + delta x k, joint by joint (missing = 0).
+function PoseMath.add(base: Pose, delta: Pose, k: number?): Pose
+	return PoseMath.addRaw(base, PoseMath.scale(delta, k or 1))
+end
+
+-- base + delta (no weight), joint by joint.
+function PoseMath.addRaw(base: Pose, delta: Pose): Pose
+	local out: Pose = table.clone(base)
+	for name, d in delta do
+		local b: JointPose = base[name] or {}
+		out[name] = {
+			pitch = if b.pitch or d.pitch then (b.pitch or 0) + (d.pitch or 0) else nil,
+			yaw = if b.yaw or d.yaw then (b.yaw or 0) + (d.yaw or 0) else nil,
+			roll = if b.roll or d.roll then (b.roll or 0) + (d.roll or 0) else nil,
+			offset = if b.offset or d.offset
+				then (b.offset or Vector3.zero) + (d.offset or Vector3.zero)
+				else nil,
+		}
+	end
+	return out
+end
+
+-- Every angle and offset x k.
+function PoseMath.scale(pose: Pose, k: number): Pose
+	return PoseMath.lerpPose({}, pose, k)
+end
+
+-- Easing curves, f(0) = 0, f(1) = 1. Input is clamped to 0..1.
+PoseMath.Easing = table.freeze({
+	Linear = function(t: number): number
+		return t
+	end,
+	QuadOut = function(t: number): number
+		return 1 - (1 - t) * (1 - t)
+	end,
+	QuadInOut = function(t: number): number
+		return if t < 0.5 then 2 * t * t else 1 - 2 * (1 - t) * (1 - t)
+	end,
+	BackOut = function(t: number): number
+		local c1 = 1.70158
+		local u = t - 1
+		return 1 + (c1 + 1) * u * u * u + c1 * u * u
+	end,
+}) :: { [string]: (number) -> number }
+
+function PoseMath.ease(name: string?, t: number): number
+	local f = PoseMath.Easing[name or "QuadOut"] or PoseMath.Easing.QuadOut
+	return f(math.clamp(t, 0, 1))
+end
+
+-- Sample one joint along `keys` (sorted by t) at time `t`, eased per segment.
+local function sampleJoint(keys: { Key }, name: string, t: number, easing: string?): JointPose
+	local first = keys[1]
+	if t <= first.t then
+		return PoseMath.lerpJoint(first.pose[name], first.pose[name], 0)
+	end
+	for i = 2, #keys do
+		local k = keys[i]
+		if t < k.t then
+			local prev = keys[i - 1]
+			local u = PoseMath.ease(easing, (t - prev.t) / (k.t - prev.t))
+			return PoseMath.lerpJoint(prev.pose[name], k.pose[name], u)
+		end
+	end
+	local last = keys[#keys]
+	return PoseMath.lerpJoint(last.pose[name], last.pose[name], 0)
+end
+
+-- §9 staggered one-shot: every joint named in any key is sampled at its own time t - delay, where the delay comes from
+-- `delays[joint]`, else `delays[pair name]` ("Elbows"), else 0. Keys must be sorted by t.
+function PoseMath.sampleKeys(keys: { Key }, t: number, delays: { [string]: number }?, easing: string?): Pose
+	assert(#keys >= 1, "PoseMath.sampleKeys: no keys")
+	local names: { [string]: boolean } = {}
+	for _, k in keys do
+		for name in k.pose do
+			names[name] = true
+		end
+	end
+	local out: Pose = {}
+	for name in names do
+		local d = 0
+		if delays then
+			d = delays[name] or delays[groupOf[name] or name] or 0
+		end
+		out[name] = sampleJoint(keys, name, t - d, easing)
+	end
+	return out
+end
+
+-- §11 rule 1: the ankle pitch that keeps a grounded foot level = -(Root pitch + hip pitch + knee pitch) on each side.
+-- Returns a copy with both ankles set.
+function PoseMath.footPlant(pose: Pose): Pose
+	local out: Pose = table.clone(pose)
+	local rootPitch = (pose.Root and pose.Root.pitch) or 0
+	for _, side in { "Left", "Right" } do
+		local hip = pose[side .. "Hip"]
+		local knee = pose[side .. "Knee"]
+		local ankleName = side .. "Ankle"
+		local ankle: JointPose = table.clone(pose[ankleName] or {})
+		ankle.pitch = -(rootPitch + ((hip and hip.pitch) or 0) + ((knee and knee.pitch) or 0))
+		out[ankleName] = ankle
+	end
+	return out
+end
+
+-- §11 rule 5: Neck pitch / yaw (degrees) that turn the head toward `dir` (target - head, in the character's root
+-- space: X right, Y up, -Z forward), given the trunk's own pitch / yaw (Root + Waist, sheet convention: forward lean
+-- negative, left turn positive) and the pose's base neck values. `weight` 0..1 blends from the base to the full look.
+-- Clamped to §8 (Neck pitch +-55, yaw +-90).
+function PoseMath.lookAt(
+	dir: Vector3,
+	trunkPitch: number,
+	trunkYaw: number,
+	basePitch: number,
+	baseYaw: number,
+	weight: number
+): (number, number)
+	local horizontal = math.sqrt(dir.X * dir.X + dir.Z * dir.Z)
+	if dir.Magnitude < 1e-6 then
+		return basePitch, baseYaw
+	end
+	local elevation = math.deg(math.atan2(dir.Y, horizontal))
+	local heading = math.deg(math.atan2(-dir.X, -dir.Z)) -- + = target to the left
+	local pitch = basePitch + ((elevation - trunkPitch) - basePitch) * weight
+	local yaw = baseYaw + ((heading - trunkYaw) - baseYaw) * weight
+	local limit = PoseMath.Limits.Neck
+	return math.clamp(pitch, (limit.pitch :: Range).min, (limit.pitch :: Range).max),
+		math.clamp(yaw, (limit.yaw :: Range).min, (limit.yaw :: Range).max)
+end
+
+-- Per-side sign of roll / yaw: the sheet's roll + = outward and yaw + = external rotation are mirrored. In the R15
+-- joint frame (identity orientation: X right, Y up, -Z forward) +Z rotation moves a hanging limb to +X (the right),
+-- and external rotation of the right limb is a -Y rotation.
+local function sideSigns(name: string): (number, number)
+	if string.sub(name, 1, 4) == "Left" then
+		return -1, 1
+	elseif string.sub(name, 1, 5) == "Right" then
+		return 1, -1
+	end
+	return 1, 1 -- Root / Waist / Neck: yaw + = left (+Y), roll used as-is
+end
+
+-- Joint value (sheet convention) -> Motor6D.Transform. Rotation order: yaw first, then roll, then pitch (all in the
+-- parent joint frame), so a limb twists about its own long axis, then abducts, then flexes.
+function PoseMath.toCFrame(name: string, jp: JointPose): CFrame
+	local rollSign, yawSign = sideSigns(name)
+	local pitch = math.rad(jp.pitch or 0)
+	local yaw = math.rad((jp.yaw or 0) * yawSign)
+	local roll = math.rad((jp.roll or 0) * rollSign)
+	local rotation = CFrame.Angles(pitch, 0, 0) * CFrame.Angles(0, 0, roll) * CFrame.Angles(0, yaw, 0)
+	local offset = jp.offset
+	if offset then
+		return CFrame.new(offset) * rotation
+	end
+	return rotation
+end
+
+-- Replicated hold poses (T-044): the client reports one of these with its ActionState; the server rejects any other.
+PoseMath.NetPoses = table.freeze({
+	"None",
+	"Stance",
+	"SetReady",
+	"JumpCharge",
+	"SpikeCharge",
+	"Block",
+	"Dive",
+	"Recharge",
+})
+
+-- Validate an untrusted (pose, charge) from a client: (pose, charge clamped 0..1) or nil.
+function PoseMath.validNetPose(pose: unknown, charge: unknown): (string?, number)
+	if type(pose) ~= "string" or table.find(PoseMath.NetPoses, pose) == nil then
+		return nil, 0
+	end
+	if type(charge) ~= "number" or charge ~= charge then
+		return pose, 0
+	end
+	return pose, math.clamp(charge, 0, 1)
+end
+
+return PoseMath

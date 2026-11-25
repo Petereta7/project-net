@@ -5,26 +5,25 @@
 -- Config.Receive.ChargeTime. On release, if the drawn ball (BallRenderer) touched the receive box this frame (T-021:
 -- TouchMath.receiveSweepHit on the segment previous drawn position -> current, Zone hitbox multiplier from the last
 -- PlayerState, no tolerance), it fires Net.TouchRequest { kind = "Receive", aim = CameraController:GetAim(), charge,
--- clientTime = GetServerTimeNow() } and shows a placeholder bump pose (both arms forward) for Config.Receive.PoseDuration.
+-- clientTime = GetServerTimeNow() } and fires PoseEvent "Receive" (T-044: BodyAnimator plays the pass).
 -- T-021 input buffer: otherwise the release *arms* the receive for Config.Receive.BufferTime with the charge it had at
 -- release; every frame while armed the same swept test runs and the request fires the moment the ball enters the box
 -- (log "[NET] Receive buffered ..."). An arm that runs out is a whiff (log "[NET] Receive buffer expired ..."); losing
 -- the stance / leaving the ground or starting a new charge drops it. Releasing the stance or leaving the ground
 -- cancels a charge.
--- Net.TouchRejected ends the pose early and logs "[NET] Touch rejected <kind>: <reason>".
+-- Net.TouchRejected logs "[NET] Touch rejected <kind>: <reason>".
 -- T-017: in the same frame as the request, the predicted receive (TouchMath.buildReceive on the drawn trajectory,
 -- the sent charge (T-033: scales the distance), error 0, power guessed from the last PlayerState via
 -- TouchMath.predictTouchPower) goes to BallRenderer:Predict,
 -- which draws it at once and reconciles with the server's answer.
 -- T-018 Set (GDD 3.5): pressing SetForward (F) / SetBackward (R), on the ground or in the air, with the drawn ball inside
 -- the set box (TouchMath.setSweepHit, swept, no tolerance) fires { kind = "Set", aim, charge = 1, clientTime, setBack },
--- predicts TouchMath.buildSet (no random error) and shows a placeholder pose (both hands above the head) for
--- Config.Set.PoseDuration. T-021: outside the hitbox the press is armed for Config.Set.BufferTime and fires the moment
+-- predicts TouchMath.buildSet (no random error) and fires PoseEvent "Set" / "BackSet". T-021: outside the hitbox the press is armed for Config.Set.BufferTime and fires the moment
 -- the ball enters it (log "[NET] Set buffered ..."); nothing is sent if it never does.
 -- T-019 Spike (GDD 3.6): in the air (not in bump stance), pressing PrimaryHit (LMB) starts a charge 0 -> 1 over
--- Config.Spike.ChargeTime with a placeholder cocked pose (hitting arm raised); LMB on the ground does nothing. Pressing
--- BumpStance (RMB) during the charge turns it into a Feint. Landing cancels the charge. On release the swing pose shows
--- for Config.Spike.PoseDuration; if the drawn ball is in the spike sphere (TouchMath.spikeSweepFraction, swept, no
+-- Config.Spike.ChargeTime (GetCharge; BodyAnimator shows the cocking); LMB on the ground does nothing. Pressing
+-- BumpStance (RMB) during the charge turns it into a Feint. Landing cancels the charge. On release PoseEvent "Spike" / "Feint"
+-- fires (the swing); if the drawn ball is in the spike sphere (TouchMath.spikeSweepFraction, swept, no
 -- tolerance) it fires { kind = "Spike" | "Feint", aim = CameraController:GetAim(), charge, clientTime = entry time, root =
 -- HumanoidRootPart CFrame } and
 -- predicts TouchMath.buildSpike / buildFeint. Otherwise the release is armed for Config.Spike.BufferTime (log
@@ -33,15 +32,15 @@
 -- T-023 Block (GDD 3.7, §2): an RMB press while no spike charge is running sets the block-held flag (IsBlockHeld, sent to
 -- the server in Net.ActionState.blocking by CharacterController) until RMB is released; an RMB press during a charge is
 -- a feint and never a block (RMB must be released and pressed again). The block box (TouchMath.blockBox) is active while
--- held, airborne and within Block.MaxNetDistance of the net (TouchMath.blockActive); a placeholder pose (both arms
--- straight up) shows while it is. Every frame while active the drawn ball is swept against it; when the ball *enters*
+-- held, airborne and within Block.MaxNetDistance of the net (TouchMath.blockActive; BodyAnimator shows the block
+-- pose while it is). Every frame while active the drawn ball is swept against it; when the ball *enters*
 -- it (fires once per entry) moving into our court (TouchMath.blockIncoming) the client sends { kind = "Block", aim =
 -- horizontal facing, charge = 1, clientTime = entry time, root } and predicts TouchMath.buildBlock with the drawn
 -- path's kind (an incoming Spike caught in the top band is a wipe). Feint predictions clear other players' active
 -- block boxes (Player attribute "NetBlocking" + their drawn character), like the server.
 -- T-024 Dive (GDD 3.8): CharacterController starts the dive (Q, lunge, recovery) and calls StartDive(diveAt, dir). From
 -- then until the recovery ends (DiveMath.busy) every other touch input is ignored and any charge / armed release is
--- dropped; a placeholder pose (body pitched forward, arms extended along the floor) shows. While the dive's hit window
+-- dropped (BodyAnimator shows the dive). While the dive's hit window
 -- is open (DiveMath.inHitWindow: lunge + Dive.HitWindowAfter) the drawn ball is swept against the dive box
 -- (TouchMath.diveBox); the first entry (once per dive) sends { kind = "Dive", aim = dive direction, charge = 1,
 -- clientTime = entry time, root } and predicts TouchMath.buildDive (pop to our own mid-court).
@@ -50,6 +49,9 @@
 -- for a buffered fire, nil if it was inside at the release / automatic block & dive), clientTime }. A receive / set /
 -- spike buffer that runs out (or a spike that lands first) emits { outcome = "whiff", kind, late }: `late` = s between
 -- the last frame the drawn ball's sweep touched that hitbox and the release, if within Debug.ReadoutLateWindow.
+-- T-044: the old placeholder joint rotations are gone; PoseEvent(name) tells BodyAnimator to play a one-shot on the
+-- local character at once ("Receive", "Set", "BackSet", "Spike", "Feint"); holds are read through GetCharge,
+-- IsSetArmed, IsBlockActive and IsDiving (CharacterController:GetNetPose).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -69,25 +71,6 @@ local BallRenderer = require(script.Parent.BallRenderer)
 local CameraController = require(script.Parent.CameraController)
 local InputController = require(script.Parent.InputController)
 
--- Placeholder pose (visual only): shoulder joints rotated this far about their X axis -> arms point forward.
-local POSE_SHOULDER_ANGLE = math.rad(90)
--- T-018 set pose: arms raised above the head.
-local SET_POSE_SHOULDER_ANGLE = math.rad(170)
-local SHOULDER_JOINTS = { "RightShoulder", "LeftShoulder" }
--- T-019 spike poses (hitting arm only): cocked above and behind the head while charging, swung forward on release.
-local SPIKE_COCK_SHOULDER_ANGLE = math.rad(160)
-local SPIKE_SWING_SHOULDER_ANGLE = math.rad(45)
-local SPIKE_COCK_POSE_MAX = 3 -- s, the cocked pose ends by itself after this (a charge never lasts that long in the air)
-local HITTING_ARM = { "RightShoulder" }
--- T-023 block pose: both arms straight up while the block box is active.
-local BLOCK_POSE_SHOULDER_ANGLE = math.rad(180)
-local BLOCK_POSE_MAX = 3 -- s, the pose ends by itself after this (airtime is far shorter)
--- T-024 dive pose: arms raised over the head relative to the torso, the body pitched forward about the root joint, so
--- the arms reach forward along the floor.
-local DIVE_POSE_SHOULDER_ANGLE = math.rad(180)
-local DIVE_POSE_BODY_PITCH = math.rad(-75)
-local ROOT_JOINTS = { "Root", "RootJoint" } -- R15 (LowerTorso) / R6 (HumanoidRootPart)
-
 local ActionController = {}
 
 -- T-029: one report per fired request or whiff (TouchReadoutController shows them).
@@ -101,6 +84,8 @@ export type TouchReport = {
 	late: number?,
 }
 ActionController.TouchReport = Signal.new() :: Signal.Signal<TouchReport>
+-- T-044: a local one-shot animation to play now (BodyAnimator).
+ActionController.PoseEvent = Signal.new() :: Signal.Signal<string>
 
 local function reportRequest(kind: string, charge: number, power: number, timing: number?, clientTime: number)
 	ActionController.TouchReport:Fire({
@@ -144,21 +129,14 @@ local armedSpike: ArmedSpike? = nil
 local spikeCharging = false
 local spikeChargeStart = 0
 local spikeFeint = false
--- T-023 block: RMB held with block intent; the ball is inside the box since the last entry (fire once per entry);
--- the block pose is shown (and the poseToken that showed it).
+-- T-023 block: RMB held with block intent; the ball is inside the box since the last entry (fire once per entry).
 local blockHeld = false
 local blockLatched = false
-local blockPosed = false
-local blockPoseToken = 0
 -- T-024 dive: server-time start of the local dive (nil = none yet), its direction, and whether it already fired.
 local diveAt: number? = nil
 local diveDir = Vector3.xAxis
 local diveFired = false
 local lastStepClock = os.clock()
-local poseToken = 0
--- Posed frames -> original CFrame while the pose is shown: a Motor6D's C0, or for avatars whose joints are
--- AnimationConstraints (physics-based rigs) the joint's Attachment0 (its CFrame plays the role of C0).
-local posedJoints: { [Instance]: CFrame } = {}
 
 local function getHumanoid(): (Humanoid?, BasePart?)
 	local character = player.Character
@@ -183,61 +161,6 @@ local function inStance(): boolean
 	return humanoid ~= nil
 		and InputController:IsDown("BumpStance")
 		and humanoid.FloorMaterial ~= Enum.Material.Air
-end
-
-local function endPose()
-	for frame, original in posedJoints do
-		if frame.Parent then
-			if frame:IsA("Motor6D") then
-				frame.C0 = original
-			elseif frame:IsA("Attachment") then
-				frame.CFrame = original
-			end
-		end
-	end
-	table.clear(posedJoints)
-end
-
--- Rotate each named joint of `character` about its X axis by `angle`, remembering the original for endPose.
-local function rotateJoints(character: Model, names: { string }, angle: number)
-	local rotation = CFrame.Angles(angle, 0, 0)
-	for _, name in names do
-		local joint = character:FindFirstChild(name, true)
-		if joint and joint:IsA("Motor6D") then
-			posedJoints[joint] = joint.C0
-			joint.C0 = joint.C0 * rotation
-		elseif joint and joint:IsA("AnimationConstraint") and joint.Attachment0 then
-			local attachment = joint.Attachment0 :: Attachment
-			posedJoints[attachment] = attachment.CFrame
-			attachment.CFrame = attachment.CFrame * rotation
-		end
-	end
-end
-
--- `extra` (T-024): more joint groups rotated by their own angles in the same pose.
-local function showPose(
-	angle: number,
-	duration: number,
-	joints: { string }?,
-	extra: { { names: { string }, angle: number } }?
-)
-	endPose()
-	local character = player.Character
-	if not character then
-		return
-	end
-	rotateJoints(character, joints or SHOULDER_JOINTS, angle)
-	local groups: { { names: { string }, angle: number } } = extra or {}
-	for _, group in groups do
-		rotateJoints(character, group.names, group.angle)
-	end
-	poseToken += 1
-	local token = poseToken
-	task.delay(duration, function()
-		if poseToken == token then
-			endPose()
-		end
-	end)
 end
 
 local function receiveCharge(): number
@@ -304,7 +227,7 @@ local function noteWeakTouch(baseCost: number)
 	end
 end
 
--- Send the receive request (the ball is known to be in the box), predict it, show the pose.
+-- Send the receive request (the ball is known to be in the box), predict it, play the pass.
 local function fireReceive(root: BasePart, charge: number, clientTime: number, timing: number?)
 	local payload: Types.TouchRequestPayload = {
 		kind = "Receive",
@@ -330,10 +253,10 @@ local function fireReceive(root: BasePart, charge: number, clientTime: number, t
 		)
 		BallRenderer:Predict(predicted, payload.clientTime, payload.kind)
 	end
-	showPose(POSE_SHOULDER_ANGLE, Tune.get("Receive.PoseDuration"))
+	ActionController.PoseEvent:Fire("Receive")
 end
 
--- Send the set request (the ball is known to be in the hitbox), predict it, show the pose.
+-- Send the set request (the ball is known to be in the hitbox), predict it, play the set.
 local function fireSet(root: BasePart, back: boolean, clientTime: number, timing: number?)
 	local payload: Types.TouchRequestPayload = {
 		kind = "Set",
@@ -353,7 +276,7 @@ local function fireSet(root: BasePart, back: boolean, clientTime: number, timing
 			TouchMath.buildSet(old, payload.clientTime, root.CFrame.LookVector, payload.aim, back, power)
 		BallRenderer:Predict(predicted, payload.clientTime, payload.kind)
 	end
-	showPose(SET_POSE_SHOULDER_ANGLE, Tune.get("Set.PoseDuration"))
+	ActionController.PoseEvent:Fire(if back then "BackSet" else "Set")
 end
 
 -- T-023: block box tops of other players whose block is active as drawn on this client (server flag "NetBlocking",
@@ -381,8 +304,8 @@ local function predictedBlockerTops(hitterRoot: CFrame): { number }
 	return tops
 end
 
--- T-019: send the spike / feint request (the ball is known to be in the sphere) and predict it. The swing pose was
--- already shown at release.
+-- T-019: send the spike / feint request (the ball is known to be in the sphere) and predict it. The swing already
+-- started at release.
 local function fireSpike(root: BasePart, charge: number, feint: boolean, clientTime: number, timing: number?)
 	local payload: Types.TouchRequestPayload = {
 		kind = if feint then "Feint" else "Spike",
@@ -444,21 +367,10 @@ local function blockActiveNow(root: BasePart?): boolean
 	return root ~= nil and TouchMath.blockActive(blockHeld, airborne(), root.Position)
 end
 
--- T-023: every frame: block pose on / off, and fire once when the drawn ball enters the active box moving into our court.
+-- T-023: every frame: fire once when the drawn ball enters the active box moving into our court.
 local function stepBlock()
 	local _, root = getHumanoid()
 	local active = blockActiveNow(root)
-	if active and not blockPosed then
-		blockPosed = true
-		showPose(BLOCK_POSE_SHOULDER_ANGLE, BLOCK_POSE_MAX)
-		blockPoseToken = poseToken
-	elseif not active and blockPosed then
-		blockPosed = false
-		if poseToken == blockPoseToken then
-			poseToken += 1
-			endPose()
-		end
-	end
 	local ballPos = BallRenderer:GetBallPosition()
 	if not active or not root or not ballPos then
 		blockLatched = false
@@ -534,16 +446,11 @@ local function startSpike()
 	spikeCharging = true
 	spikeChargeStart = os.clock()
 	spikeFeint = false
-	showPose(SPIKE_COCK_SHOULDER_ANGLE, SPIKE_COCK_POSE_MAX, HITTING_ARM)
 end
 
 -- T-019: drop a charge without swinging (landed).
 local function cancelSpike()
-	if spikeCharging then
-		spikeCharging = false
-		poseToken += 1
-		endPose()
-	end
+	spikeCharging = false
 end
 
 -- T-019: LMB released while charging: swing, then fire now or arm the buffer.
@@ -558,7 +465,7 @@ local function releaseSpike()
 	end
 	local charge = TouchMath.spikeCharge(os.clock() - spikeChargeStart)
 	local feint = spikeFeint
-	showPose(SPIKE_SWING_SHOULDER_ANGLE, Tune.get("Spike.PoseDuration"), HITTING_ARM)
+	ActionController.PoseEvent:Fire(if feint then "Feint" else "Spike")
 	local fraction = spikeFraction(root)
 	if fraction then
 		fireSpike(root, charge, feint, entryServerTime(fraction))
@@ -740,7 +647,7 @@ function ActionController:IsBlockActive(): boolean
 end
 
 -- T-024: CharacterController started a dive at server time `at` along horizontal `dir`: drop every charge / armed
--- release, show the dive pose for the whole dive, and arm the dive box for this dive.
+-- release, and arm the dive box for this dive.
 function ActionController:StartDive(at: number, dir: Vector3)
 	diveAt = at
 	diveDir = dir
@@ -751,15 +658,6 @@ function ActionController:StartDive(at: number, dir: Vector3)
 	armedSpike = nil
 	spikeCharging = false
 	blockHeld = false
-	blockPosed = false
-	showPose(
-		DIVE_POSE_SHOULDER_ANGLE,
-		Tune.get("Dive.Duration") + Tune.get("Dive.Recovery"),
-		SHOULDER_JOINTS,
-		{
-			{ names = ROOT_JOINTS, angle = DIVE_POSE_BODY_PITCH },
-		}
-	)
 end
 
 -- T-024: is the local dive running (lunge or recovery)? Movement, jumps and other touches are locked while it is.
@@ -770,6 +668,11 @@ end
 -- T-024: is the local dive box active (lunge + Dive.HitWindowAfter)?
 function ActionController:IsDiveBoxActive(): boolean
 	return DiveMath.inHitWindow(Workspace:GetServerTimeNow(), diveAt)
+end
+
+-- T-044: is a set press armed right now (BodyAnimator holds the "under the ball" pose while it is)?
+function ActionController:IsSetArmed(): boolean
+	return armedSet ~= nil
 end
 
 -- T-021: is a receive release armed right now (HitboxVisualizer pulses the receive box while it is)?
@@ -795,8 +698,6 @@ function ActionController:GetLastWeakTouch(): number?
 end
 
 local function onRejected(payload: Types.TouchRejectedPayload)
-	poseToken += 1
-	endPose()
 	print(`[NET] Touch rejected {payload.kind}: {payload.reason}`)
 end
 
@@ -856,9 +757,7 @@ function ActionController:Start()
 		armedSpike = nil
 		spikeCharging = false
 		blockLatched = false
-		blockPosed = false
 		diveAt = nil
-		table.clear(posedJoints)
 	end)
 end
 
