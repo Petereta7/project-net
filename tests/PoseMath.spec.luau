@@ -450,17 +450,83 @@ return function(test)
 		expect.truthy(#short < 4, "short dive cuts the bounce")
 	end)
 
-	test("T-045 dive reach arm, breathing bob, sprint weight", function()
+	test("T-045 dive reach arm, sprint weight", function()
 		expect.equal(PoseMath.diveReachLeft(nil), false)
 		expect.equal(PoseMath.diveReachLeft(Vector3.new(3, 0, -5)), false)
 		expect.equal(PoseMath.diveReachLeft(Vector3.new(-3, 0, -5)), true)
-		expect.near(PoseMath.breath(0, 3, 0.5), 0, 1e-9)
-		expect.near(PoseMath.breath(0.5, 3, 0.5), 3, 1e-9) -- quarter period of 0.5 Hz
-		expect.near(PoseMath.breath(1.5, 3, 0.5), -3, 1e-9)
 		expect.near(PoseMath.sprintWeight(10, 16, 24), 0, 1e-9)
 		expect.near(PoseMath.sprintWeight(20, 16, 24), 0.5, 1e-9)
 		expect.near(PoseMath.sprintWeight(30, 16, 24), 1, 1e-9)
 		expect.near(PoseMath.sprintWeight(20, 16, 16), 1, 1e-9)
+	end)
+
+	test("T-055 breath curve: 0.7 Hz, inhale 40 %, peak at 0.4, continuous at the wrap", function()
+		local hz, f = 0.7, 0.4
+		local period = 1 / hz
+		expect.near(PoseMath.breathCurve(0, hz, f), 0, 1e-9)
+		expect.near(PoseMath.breathCurve(f * period, hz, f), 1, 1e-9)
+		expect.near(PoseMath.breathCurve(period, hz, f), 0, 1e-9)
+		expect.near(PoseMath.breathCurve(period * 2.4, hz, f), 1, 1e-9) -- periodic
+		-- peak at 0.4 of the cycle: the maximum over a fine sweep sits there
+		local best, bestP = -1, 0
+		for i = 0, 1000 do
+			local v = PoseMath.breathCurve(period * i / 1000, hz, f)
+			if v > best then
+				best, bestP = v, i / 1000
+			end
+		end
+		expect.near(bestP, 0.4, 1e-3)
+		-- continuous at the wrap (just before / after a cycle) and at the inhale -> exhale switch
+		expect.near(PoseMath.breathCurve(period - 1e-6, hz, f), 0, 1e-6)
+		expect.near(PoseMath.breathCurve(period + 1e-6, hz, f), 0, 1e-6)
+		expect.near(PoseMath.breathCurve(f * period - 1e-6, hz, f), 1, 1e-6)
+		expect.near(PoseMath.breathCurve(f * period + 1e-6, hz, f), 1, 1e-5)
+		-- the huff: the exhale drops faster at its start than the inhale rises at its start
+		local dt = 0.02
+		local rise = PoseMath.breathCurve(dt, hz, f)
+		local drop = 1 - PoseMath.breathCurve(f * period + dt, hz, f)
+		expect.truthy(drop > rise * 5, "exhale starts sharper than the inhale")
+		-- the curve stays in 0..1
+		for i = 0, 200 do
+			local v = PoseMath.breathCurve(i * 0.013, hz, f)
+			expect.truthy(v >= 0 and v <= 1, "breath in 0..1")
+		end
+	end)
+
+	test("T-055 breath pose: lift, head, shrug, bob and arm compensation scale with the breath", function()
+		local base = PoseMath.expand({
+			Root = { pitch = -15, offset = Vector3.new(0, -0.2, 0) },
+			Waist = { pitch = -30 },
+			Neck = { pitch = -20 },
+			Shoulders = { pitch = 80, roll = 5 },
+			Elbows = { pitch = 15 },
+		})
+		local params = {
+			WaistLift = 4.5,
+			NeckLift = 2,
+			Shrug = 0.08,
+			RootBob = 0.03,
+			ShoulderComp = -3,
+			ElbowComp = 4,
+		}
+		local zero = PoseMath.breathPose(base, 0, params)
+		expect.near(zero.Waist.pitch :: number, -30, 1e-9)
+		expect.vecNear(zero.Root.offset :: Vector3, Vector3.new(0, -0.2, 0), 1e-9)
+		expect.equal(zero.LeftShoulder.offset, nil)
+		local full = PoseMath.breathPose(base, 1, params)
+		expect.near(full.Waist.pitch :: number, -25.5, 1e-9)
+		expect.near(full.Neck.pitch :: number, -18, 1e-9)
+		expect.vecNear(full.Root.offset :: Vector3, Vector3.new(0, -0.17, 0), 1e-9)
+		expect.near(full.Root.pitch :: number, -15, 1e-9)
+		for _, side in { "Left", "Right" } do
+			expect.vecNear(full[side .. "Shoulder"].offset :: Vector3, Vector3.new(0, 0.08, 0), 1e-9)
+			expect.near(full[side .. "Shoulder"].pitch :: number, 77, 1e-9)
+			expect.near(full[side .. "Shoulder"].roll :: number, 5, 1e-9)
+			expect.near(full[side .. "Elbow"].pitch :: number, 19, 1e-9)
+		end
+		local half = PoseMath.breathPose(base, 0.5, params)
+		expect.near(half.Waist.pitch :: number, -27.75, 1e-9)
+		expect.near(base.Waist.pitch :: number, -30, 1e-9) -- input untouched
 	end)
 
 	test("T-045 every dive / block pose stays inside §8 (mirrored too)", function()

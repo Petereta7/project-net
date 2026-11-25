@@ -46,7 +46,7 @@ local TARGETS = {
 	{ "DiveLunge", 12, { trunk = 45, ["R.upperArm"] = 120, ["R.knee"] = 90 } },
 	{ "DiveFlight", 12, { trunk = 80, ["R.elbow"] = 175, ankle = -40 } },
 	{ "DiveLand", 12, { trunk = 88, ankle = -40 } },
-	{ "Recharge", 8, { trunk = 45, upperArm = 40, elbow = 150, knee = 150 } },
+	{ "Recharge", 8, { trunk = 50, elbow = 165, knee = 150 } }, -- T-055: hands on thighs via PoseMetrics.rechargeFails
 }
 
 local PARTS = {

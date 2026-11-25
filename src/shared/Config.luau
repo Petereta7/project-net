@@ -344,6 +344,8 @@ local Config = {
 			MaxVolume = 0.7, -- T-043, cap
 			Pitch = 1.0, -- T-043
 		},
+		RechargeBreathSoundId = "", -- T-055, optional breath sound played once per Recharge breath ("" = none; HUMAN.md)
+		RechargeBreathVolume = 0.25, -- T-055, quiet
 		NetVolume = 0.5, -- T-043, net / tape hit thump
 		NetPitch = 0.75, -- T-043
 		RollOffMinDistance = 10, -- T-043, studs, full volume inside this
@@ -479,8 +481,20 @@ local Config = {
 		LookRate = 10, -- T-044, 1/s exponential approach of the head look (higher = snappier)
 		NetSendInterval = 0.1, -- T-044, s between pose updates sent to the server (<= 10 Hz)
 		NetChargeStep = 0.1, -- T-044, a replicated pose charge is sent rounded to this step
-		BreathAmplitude = 3, -- §10.8, degrees of Waist pitch the recharge breathing bob adds and takes away
-		BreathRate = 0.5, -- §10.8, Hz of the recharge breathing bob
+		-- T-055 §6 Recharge breathing (PoseMath.breathCurve / breathPose): heavy, fast, out-of-breath. One breath = 1 / Rate s,
+		-- inhale (eased) for the first Inhale fraction, then a sharper exhale ("huff"). At the inhale peak the trunk lifts
+		-- WaistLift degrees, the head NeckLift, the shoulders shrug Shrug studs, the body rises RootBob studs, and the arms
+		-- take ShoulderComp / ElbowComp degrees (fitted in Studio) so the palms stay on the thighs.
+		Breath = {
+			Rate = 0.7, -- T-055, Hz (~40 breaths/min after a hard sprint)
+			Inhale = 0.4, -- T-055, fraction of a breath spent inhaling
+			WaistLift = 4.5, -- T-055, degrees of Waist pitch at the inhale peak (rounds back on the exhale)
+			NeckLift = 2, -- T-055, degrees of Neck pitch following the trunk
+			Shrug = 0.08, -- T-055, studs both shoulders rise at the inhale peak
+			RootBob = 0.03, -- T-055, studs the body rises at the inhale peak
+			ShoulderComp = 1, -- T-055 (tools/recharge_fit), degrees of shoulder pitch at the inhale peak (keeps the palms planted)
+			ElbowComp = -13.5, -- T-055 (fit: the elbow straightens as the trunk lifts), degrees of elbow pitch at the inhale peak (keeps the palms planted)
+		},
 		-- T-053 shuffle steps (§10.1 / §10.2): a leg layer added to the grounded holds (Stance, Ready, BlockReady,
 		-- SetReady) while the character moves (PoseMath.shuffle). One cycle = a left + right step pair.
 		Shuffle = {
@@ -857,14 +871,15 @@ local Config = {
 				Knees = { pitch = -120 },
 				Ankles = { pitch = 18 },
 			},
-			Recharge = { -- §10.8 hands on knees
-				Root = { pitch = -15, offset = Vector3.new(0, -0.2, 0) },
-				Waist = { pitch = -30 },
-				Neck = { pitch = 25 },
-				Shoulders = { pitch = 85 }, -- T-046: 40 measured -5 world with the 45 lean (target 40, hands to the knees)
-				Elbows = { pitch = 30 },
-				Hips = { pitch = 50 },
-				Knees = { pitch = -30 },
+			Recharge = { -- §6 / §10.8 hands on the knees, head hanging. T-055 refit with tools/recharge_fit (R15 FK + PoseMetrics):
+				-- every rechargeFails check passes at 12 points of a breath; palms on the front of the thighs 0.11-0.25 above the knee, centred across them
+				Root = { pitch = -20, offset = Vector3.new(0, -0.17, 0) }, -- T-055: -20 (was -15); Y -0.17 = feet on the floor
+				Waist = { pitch = -30 }, -- T-055: trunk 50 with the -20 Root (§6 45-55)
+				Neck = { pitch = -10 }, -- T-055: face 60 below horizontal (§6 50-70; was +25 = head up)
+				Shoulders = { pitch = 26, roll = -31 }, -- T-055: arms in onto the thighs (was 85 = hands in front of the knees)
+				Elbows = { pitch = 24 }, -- T-055: 156 included (1 inside the limit), nearly straight (§6 155-175; was 30); straightens on the inhale
+				Hips = { pitch = 50, roll = 15 }, -- T-055: roll 15 spreads the knees under the hands (the arms hang 0.5 outside the shoulders)
+				Knees = { pitch = -25 }, -- T-055: knee 155 included (§6 145-160; was -30)
 				Ankles = { pitch = 10 },
 			},
 			Sprint = { -- §10.8 sprint lean, added on top of Roblox's run x PoseMath.sprintWeight

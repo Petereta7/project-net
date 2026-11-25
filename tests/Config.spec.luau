@@ -55,6 +55,10 @@ return function(test)
 			if type(value) == "boolean" or isPoseData(path) then
 				return
 			end
+			if endsWith(path, "SoundId") then -- T-055: optional asset id, "" = none
+				expect.equal(type(value), "string", path)
+				return
+			end
 			expect.equal(type(value), "number", path)
 			expect.truthy(value == value, `{path} is NaN`)
 			expect.truthy(math.abs(value) ~= math.huge, `{path} is infinite`)
@@ -63,7 +67,9 @@ return function(test)
 
 	test("every number is non-negative", function()
 		walk(Config, "", function(path, _, value)
-			if type(value) == "number" and not isPoseData(path) then
+			-- T-055: the breath arm compensation is a signed joint angle (pose data)
+			local signedAngle = string.sub(path, 1, 12) == "Anim.Breath." and endsWith(path, "Comp")
+			if type(value) == "number" and not isPoseData(path) and not signedAngle then
 				expect.truthy(value >= 0, `{path} = {value} is negative`)
 			end
 		end)

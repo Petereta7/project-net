@@ -679,9 +679,51 @@ function PoseMath.diveReachLeft(ballLocal: Vector3?): boolean
 	return ballLocal ~= nil and ballLocal.X < 0
 end
 
--- T-045 §10.8: the recharge breathing bob (degrees added to the Waist pitch) `t` seconds into the hold.
-function PoseMath.breath(t: number, amplitude: number, hz: number): number
-	return amplitude * math.sin(2 * math.pi * hz * t)
+-- T-055 §6 Recharge breathing: how far into the breath (0 = exhaled, 1 = full inhale) `t` seconds into the hold.
+-- One breath = 1 / hz s: the inhale takes the first `inhale` fraction of it, eased in-out (sine), peaking at 1 at that
+-- fraction; the exhale ("huff") is a quad ease-out from 1 back to 0, fast at its start. Continuous at every wrap (0 at
+-- both ends of a cycle).
+function PoseMath.breathCurve(t: number, hz: number, inhale: number): number
+	local p = (t * hz) % 1
+	local f = math.clamp(inhale, 0.01, 0.99)
+	if p < f then
+		return (1 - math.cos(math.pi * p / f)) / 2
+	end
+	local q = (p - f) / (1 - f)
+	return (1 - q) * (1 - q)
+end
+
+export type BreathParams = {
+	WaistLift: number,
+	NeckLift: number,
+	Shrug: number,
+	RootBob: number,
+	ShoulderComp: number,
+	ElbowComp: number,
+}
+
+-- T-055: the Recharge pose `pose` (expanded joint names) at breath `b` (0..1, breathCurve): the trunk lifts (Waist +
+-- WaistLift x b), the head follows (Neck + NeckLift x b), both shoulders shrug Shrug x b studs up (joint offset), the body
+-- rises RootBob x b, and the arms compensate (shoulder pitch + ShoulderComp x b, elbow pitch + ElbowComp x b, fitted in
+-- Studio) so the palms stay on the thighs through the whole breath.
+function PoseMath.breathPose(pose: Pose, b: number, params: BreathParams): Pose
+	local out: Pose = table.clone(pose)
+	local function bump(name: string, pitch: number, lift: number)
+		local jp: JointPose = pose[name] or {}
+		local offset = jp.offset
+		if lift ~= 0 then
+			offset = (offset or Vector3.zero) + Vector3.new(0, lift, 0)
+		end
+		out[name] = { pitch = (jp.pitch or 0) + pitch, yaw = jp.yaw, roll = jp.roll, offset = offset }
+	end
+	bump("Root", 0, params.RootBob * b)
+	bump("Waist", params.WaistLift * b, 0)
+	bump("Neck", params.NeckLift * b, 0)
+	for _, side in { "Left", "Right" } do
+		bump(side .. "Shoulder", params.ShoulderComp * b, params.Shrug * b)
+		bump(side .. "Elbow", params.ElbowComp * b, 0)
+	end
+	return out
 end
 
 -- T-045 §10.8: sprint lean weight 0..1 from the ground speed: 0 at walk speed or below, 1 at sprint speed or above.

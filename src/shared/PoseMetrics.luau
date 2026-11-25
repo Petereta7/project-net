@@ -261,6 +261,63 @@ function PoseMetrics.bowFails(b: Bow): { string }
 	return fails
 end
 
+-- T-055 §6 Recharge "hands on the knees", one side, from the hand and thigh parts (studs):
+--   above   hand centre - knee joint along the thigh's axis (towards the hip; + = above the knee)
+--   gap     distance from the hand centre to the thigh part's box, minus the hand's half thickness (its smallest size / 2):
+--           the palm-to-thigh-surface gap (0 = touching, < 0 = the hand sinks into the thigh by that much)
+--   front   the hand centre is over the thigh's front (anterior, -Z / LookVector) face: in front of it and within the
+--           face's width and length (a hand beside the thigh, touching its side, is not "on the front")
+-- `joints` (optional) gives the exact "<Side>Knee" world position (the rig attachment); without it the knee is the bottom
+-- centre of the UpperLeg part.
+export type HandOnThigh = { above: number, gap: number, front: boolean }
+
+function PoseMetrics.handOnThigh(rig: Rig, sideName: string, joints: { [string]: Vector3 }?): HandOnThigh?
+	local thigh, hand = rig[sideName .. "UpperLeg"], rig[sideName .. "Hand"]
+	if not thigh or not hand then
+		return nil
+	end
+	local knee = (joints and joints[sideName .. "Knee"]) or thigh.cf * Vector3.new(0, -thigh.size.Y / 2, 0)
+	local centre = hand.cf.Position
+	local l = thigh.cf:PointToObjectSpace(centre)
+	local h = thigh.size / 2
+	local q = Vector3.new(math.abs(l.X) - h.X, math.abs(l.Y) - h.Y, math.abs(l.Z) - h.Z)
+	local outside = Vector3.new(math.max(q.X, 0), math.max(q.Y, 0), math.max(q.Z, 0)).Magnitude
+	local inside = math.min(math.max(q.X, q.Y, q.Z), 0)
+	local half = math.min(hand.size.X, hand.size.Y, hand.size.Z) / 2
+	return {
+		above = (centre - knee):Dot(thigh.cf.UpVector),
+		gap = outside + inside - half,
+		front = l.Z < -h.Z and math.abs(l.X) <= h.X and math.abs(l.Y) <= h.Y,
+	}
+end
+
+-- T-055 §6 Recharge limits (ANIMATION_RESEARCH §6 / TASKS T-055): per hand 0.1-0.5 above the knee, on the front of the
+-- thigh, gap <= 0.1 and no sinking deeper than 0.05; face 50-70 below horizontal; trunk 45-55; elbows 155-175 and knees
+-- 145-160 included. Returns the failed check names ("R.gap", "faceDown", ...; empty = fits). Missing measures fail.
+function PoseMetrics.rechargeFails(m: Metrics, hands: { [string]: HandOnThigh? }): { string }
+	local fails = {}
+	local function within(v: number?, lo: number, hi: number, label: string)
+		if v == nil or v < lo or v > hi then
+			table.insert(fails, label)
+		end
+	end
+	within(m.trunk, 45, 55, "trunk")
+	within(if m.headPitch then -m.headPitch else nil, 50, 70, "faceDown")
+	for _, sideName in { "Left", "Right" } do
+		local tag = string.sub(sideName, 1, 1) .. "."
+		local sm = m[sideName] :: SideMetrics
+		within(sm.elbow, 155, 175, tag .. "elbow")
+		within(sm.knee, 145, 160, tag .. "knee")
+		local hand = hands[sideName]
+		within(hand and hand.above, 0.1, 0.5, tag .. "above")
+		within(hand and hand.gap, -0.05, 0.1, tag .. "gap")
+		if not (hand and hand.front) then
+			table.insert(fails, tag .. "front")
+		end
+	end
+	return fails
+end
+
 -- Measured vs target: returns the signed difference (measured - target), or nil if either is missing.
 function PoseMetrics.delta(measured: number?, target: number?): number?
 	if measured == nil or target == nil then

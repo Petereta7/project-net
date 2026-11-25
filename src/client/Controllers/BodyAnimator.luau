@@ -10,7 +10,7 @@
 --      CharacterController:GetNetPose() at once; everyone else's from the character attributes NetPose / NetPoseCharge
 --      (PlayerStateService). Dive (T-045: the §10.7 timeline PoseMath.diveKeys over Dive.Duration + Dive.Recovery,
 --      lunge -> flight -> hands land -> slide -> push-up -> Ready, mirrored when the ball is left of the dive line, lifted
---      by the Humanoid's dive HipHeight drop) > Recharge (+ breathing bob) > Block > SpikeCharge (Airborne -> SpikeCocked x charge) > SetReady >
+--      by the Humanoid's dive HipHeight drop) > Recharge (T-055: + PoseMath.breathPose huffing, head down - no look-at) > Block > SpikeCharge (Airborne -> SpikeCocked x charge) > SetReady >
 --      Stance (+ StanceCharge x charge) > JumpCharge (Dip x DipMinScale..1, + Approach when the charge started at
 --      Anim.ApproachSpeed) > Airborne (any airborne) > Ready (ball in play, standing; fades out by Anim.ReadyMaxSpeed;
 --      BlockReady instead within Block.MaxNetDistance of the net)
@@ -52,6 +52,7 @@ local Types = require(ReplicatedStorage.Shared.Types)
 local ActionController = require(script.Parent.ActionController)
 local BallRenderer = require(script.Parent.BallRenderer)
 local CharacterController = require(script.Parent.CharacterController)
+local ContactFeedback = require(script.Parent.ContactFeedback)
 
 local ANIM = Config.Anim
 local HEAD_HEIGHT = 1.5 -- studs above the root part the eyes sit (look-at origin; R15 default scale)
@@ -105,6 +106,7 @@ type CharState = {
 	lookPitch: number,
 	lookYaw: number,
 	holdStart: number,
+	breathCycle: number, -- T-055: index of the Recharge breath last started (sound once per breath)
 	diveShot: OneShot?,
 	blockedInAir: boolean,
 	shufflePhase: number, -- T-053
@@ -202,6 +204,7 @@ local function getState(character: Model): CharState?
 		lookPitch = 0,
 		lookYaw = 0,
 		holdStart = 0,
+		breathCycle = -1,
 		diveShot = nil,
 		blockedInAir = false,
 		shufflePhase = 0,
@@ -279,6 +282,35 @@ local function diveLift(st: CharState, isLocal: boolean): number
 	return (standing or 0) * (1 - ANIM.DiveHipHeightScale)
 end
 
+-- T-055 §6: the Recharge hold at this moment of the breath (PoseMath.breathCurve / breathPose); a new breath plays the
+-- optional breath sound at the character's head.
+local function rechargePose(st: CharState, now: number): Pose
+	-- holdStart / holdName still belong to the previous hold on the first Recharge frame.
+	local recharging = st.holdName == "Recharge" or st.holdName == "Force:Recharge"
+	local t = if recharging then now - st.holdStart else 0
+	if not recharging then
+		st.breathCycle = -1
+	end
+	local rate = Tune.get("Anim.Breath.Rate")
+	local cycle = math.floor(t * rate)
+	if cycle ~= st.breathCycle then
+		st.breathCycle = cycle
+		local head = st.character:FindFirstChild("Head")
+		if head and head:IsA("BasePart") then
+			ContactFeedback:Breath(head.Position)
+		end
+	end
+	local b = PoseMath.breathCurve(t, rate, Tune.get("Anim.Breath.Inhale"))
+	return PoseMath.breathPose(POSES.Recharge, b, {
+		WaistLift = Tune.get("Anim.Breath.WaistLift"),
+		NeckLift = Tune.get("Anim.Breath.NeckLift"),
+		Shrug = Tune.get("Anim.Breath.Shrug"),
+		RootBob = Tune.get("Anim.Breath.RootBob"),
+		ShoulderComp = Tune.get("Anim.Breath.ShoulderComp"),
+		ElbowComp = Tune.get("Anim.Breath.ElbowComp"),
+	})
+end
+
 local function holdTarget(
 	st: CharState,
 	netPose: string,
@@ -297,6 +329,9 @@ local function holdTarget(
 		return "Force:SpikeCharge",
 			{ pose = PoseMath.lerpPose(POSES.Airborne, POSES.SpikeCocked, k, SPIKE_SLERP), w = 1 },
 			true
+	end
+	if forced == "Recharge" then
+		return "Force:Recharge", { pose = rechargePose(st, now), w = 1 }, false
 	end
 	if type(forced) == "string" and POSES[forced] then
 		return "Force:" .. forced, { pose = POSES[forced], w = 1 }, forced == "SpikeCocked"
@@ -320,11 +355,7 @@ local function holdTarget(
 		}
 		return "Dive", { pose = pose, w = layer.w }, false
 	elseif netPose == "Recharge" and not airborne then
-		local waist: PoseMath.JointPose = POSES.Recharge.Waist or EMPTY
-		local bob = PoseMath.breath(now - st.holdStart, ANIM.BreathAmplitude, ANIM.BreathRate)
-		local pose = table.clone(POSES.Recharge)
-		pose.Waist = { pitch = (waist.pitch or 0) + bob, yaw = waist.yaw, roll = waist.roll }
-		return "Recharge", { pose = pose, w = 1 }, false
+		return "Recharge", { pose = rechargePose(st, now), w = 1 }, false
 	elseif netPose == "Block" then
 		return "Block", { pose = POSES.Block, w = 1 }, false
 	elseif netPose == "SpikeCharge" then
@@ -639,7 +670,8 @@ local function stepCharacter(st: CharState, isLocal: boolean, now: number, dt: n
 	local neck: PoseMath.JointPose = pose.Neck or EMPTY
 	local basePitch, baseYaw = neck.pitch or 0, neck.yaw or 0
 	local wantPitch, wantYaw = basePitch, baseYaw
-	if ballPos then
+	-- T-055: a recharging player hangs the head and looks at the floor, not at the ball.
+	if ballPos and name ~= "Recharge" and name ~= "Force:Recharge" then
 		local rootJ: PoseMath.JointPose = pose.Root or EMPTY
 		local waistJ: PoseMath.JointPose = pose.Waist or EMPTY
 		local dir =

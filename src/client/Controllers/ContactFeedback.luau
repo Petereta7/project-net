@@ -37,6 +37,9 @@ local folder: Folder
 local sounds: { Sound } = {}
 local soundAttachments: { Attachment } = {}
 local nextSound = 1
+local breathSounds: { Sound } = {} -- T-055, only created when Config.Feedback.RechargeBreathSoundId is set
+local breathAttachments: { Attachment } = {}
+local nextBreath = 1
 local puffs: { Puff } = {}
 local nextPuff = 1
 local emitterAttachment: Attachment
@@ -122,6 +125,22 @@ function ContactFeedback:Bounce(pos: Vector3, speed: number)
 	playSound(pos, FeedbackMath.bounceVolume(speed, master()), FB.Bounce.Pitch)
 end
 
+-- T-055: one Recharge breath at `pos` (a character's head; local and remote players). Only when
+-- Config.Feedback.RechargeBreathSoundId is set (no built-in sound fits); quiet, pooled like the thumps.
+function ContactFeedback:Breath(pos: Vector3)
+	local id = FB.RechargeBreathSoundId
+	if id == "" or #breathSounds == 0 then
+		return
+	end
+	local i = nextBreath
+	nextBreath = nextBreath % #breathSounds + 1
+	breathAttachments[i].WorldPosition = pos
+	local sound = breathSounds[i]
+	sound.Volume = FB.RechargeBreathVolume * math.clamp(master(), 0, 1)
+	sound.TimePosition = 0
+	sound:Play()
+end
+
 -- The drawn ball hit the net or the tape. Sound only.
 function ContactFeedback:NetHit(pos: Vector3)
 	playSound(pos, FB.NetVolume * math.clamp(master(), 0, 1), FB.NetPitch)
@@ -156,6 +175,21 @@ function ContactFeedback:Init()
 		s.Parent = a
 		soundAttachments[i] = a
 		sounds[i] = s
+	end
+
+	if FB.RechargeBreathSoundId ~= "" then
+		for i = 1, FB.SoundPool do
+			local a = makeAttachment(`NetBreath{i}`)
+			local s = Instance.new("Sound")
+			s.Name = "Breath"
+			s.SoundId = FB.RechargeBreathSoundId
+			s.RollOffMode = Enum.RollOffMode.InverseTapered
+			s.RollOffMinDistance = FB.RollOffMinDistance
+			s.RollOffMaxDistance = FB.RollOffMaxDistance
+			s.Parent = a
+			breathAttachments[i] = a
+			breathSounds[i] = s
+		end
 	end
 
 	for i = 1, FB.PuffPool do

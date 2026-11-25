@@ -143,6 +143,14 @@ add("Animation", "Anim.Shuffle.RootBob", 0.01, nil, nil, "Shuffle bob")
 add("Animation", "Anim.DiveLegDrop", 0.01, nil, nil, "Dive leg drop (s)") -- T-054
 add("Animation", "Anim.DiveLegBounceTime", 0.01, nil, nil, "Dive leg bounce (s)")
 add("Animation", "Anim.DiveLegBounce", 1, 0, 30, "Dive leg bounce (deg)")
+add("Animation", "Anim.Breath.Rate", 0.05, 0.2, 2, "Breath rate (Hz)") -- T-055
+add("Animation", "Anim.Breath.Inhale", 0.05, 0.1, 0.9, "Breath inhale share")
+add("Animation", "Anim.Breath.WaistLift", 0.5, 0, 15, "Breath trunk lift")
+add("Animation", "Anim.Breath.NeckLift", 0.5, 0, 10, "Breath head lift")
+add("Animation", "Anim.Breath.Shrug", 0.01, 0, 0.3, "Breath shrug")
+add("Animation", "Anim.Breath.RootBob", 0.01, 0, 0.15, "Breath bob")
+add("Animation", "Anim.Breath.ShoulderComp", 0.5, -20, 20, "Breath shoulder comp")
+add("Animation", "Anim.Breath.ElbowComp", 0.5, -20, 20, "Breath elbow comp")
 for _, name in
 	{
 		"Receive",

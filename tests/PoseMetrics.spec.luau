@@ -190,4 +190,77 @@ return function(test)
 		expect.truthy(not PoseMetrics.inOrder(order, { "hand", "trunk" }))
 		expect.truthy(not PoseMetrics.inOrder(order, { "trunk", "none" }))
 	end)
+	test("T-055 handOnThigh: palm on the front of the thigh above the knee", function()
+		local hand = Vector3.new(0.3, 0.3, 0.3)
+		-- thigh pitched 60° forward (knee forward / up, front face up-forward), hip at the origin
+		local tilt = CFrame.Angles(rad(60), 0, 0)
+		local thighCf = tilt * CFrame.new(0, -1, 0) -- part centre 1 below the hip along the thigh
+		local thigh: PoseMetrics.Part = { cf = thighCf, size = Vector3.new(1, 2, 1) }
+		local function rigWith(localHand: Vector3): PoseMetrics.Rig
+			return { RightUpperLeg = thigh, RightHand = { cf = thighCf * CFrame.new(localHand), size = hand } }
+		end
+		-- touching: 0.3 above the knee (knee at local y -1), on the front face (z -0.5) + half the hand
+		local on =
+			PoseMetrics.handOnThigh(rigWith(Vector3.new(0.1, -0.7, -0.65)), "Right") :: PoseMetrics.HandOnThigh
+		expect.near(on.above, 0.3, 1e-6)
+		expect.near(on.gap, 0, 1e-6)
+		expect.truthy(on.front)
+		-- 0.3 in front of the thigh: hovering
+		local off =
+			PoseMetrics.handOnThigh(rigWith(Vector3.new(0.1, -0.7, -0.95)), "Right") :: PoseMetrics.HandOnThigh
+		expect.near(off.gap, 0.3, 1e-6)
+		-- sunk 0.1 into the thigh
+		local sunk =
+			PoseMetrics.handOnThigh(rigWith(Vector3.new(0, -0.7, -0.55)), "Right") :: PoseMetrics.HandOnThigh
+		expect.near(sunk.gap, -0.1, 1e-6)
+		-- behind the thigh / off its side
+		local behind =
+			PoseMetrics.handOnThigh(rigWith(Vector3.new(0, -0.7, 0.65)), "Right") :: PoseMetrics.HandOnThigh
+		expect.truthy(not behind.front)
+		local beside =
+			PoseMetrics.handOnThigh(rigWith(Vector3.new(0.9, -0.7, -0.3)), "Right") :: PoseMetrics.HandOnThigh
+		expect.truthy(not beside.front)
+		-- touching the side face (0.64 out, the T-055 first-fit bug) is not "on the front"
+		local side =
+			PoseMetrics.handOnThigh(rigWith(Vector3.new(0.64, -0.7, -0.4)), "Right") :: PoseMetrics.HandOnThigh
+		expect.truthy(side.gap < 0.1)
+		expect.truthy(not side.front)
+		-- an exact knee position wins over the part-bottom estimate
+		local kneeAt = thighCf * Vector3.new(0, -0.9, 0)
+		local j =
+			PoseMetrics.handOnThigh(rigWith(Vector3.new(0, -0.7, -0.65)), "Right", { RightKnee = kneeAt })
+		expect.near((j :: PoseMetrics.HandOnThigh).above, 0.2, 1e-6)
+		expect.equal(PoseMetrics.handOnThigh({ RightUpperLeg = thigh }, "Right"), nil)
+	end)
+
+	test("T-055 rechargeFails: hand on thigh passes, 0.3 in front fails", function()
+		local good: PoseMetrics.HandOnThigh = { above = 0.3, gap = 0.02, front = true }
+		local function metrics(): PoseMetrics.Metrics
+			return {
+				trunk = 50,
+				headPitch = -60,
+				Left = { elbow = 165, knee = 150 },
+				Right = { elbow = 165, knee = 150 },
+			}
+		end
+		expect.equal(#PoseMetrics.rechargeFails(metrics(), { Left = good, Right = good }), 0)
+		local hover: PoseMetrics.HandOnThigh = { above = 0.3, gap = 0.3, front = true }
+		expect.equal(
+			table.concat(PoseMetrics.rechargeFails(metrics(), { Left = good, Right = hover }), ","),
+			"R.gap"
+		)
+		local m = metrics()
+		m.headPitch = 25 -- head up (the old pose)
+		m.trunk = 40
+		m.Left.elbow = 150
+		local fails = PoseMetrics.rechargeFails(m, {
+			Left = { above = 0.6, gap = -0.06, front = false },
+			Right = good,
+		})
+		expect.equal(table.concat(fails, ","), "trunk,faceDown,L.elbow,L.above,L.gap,L.front")
+		expect.equal(
+			table.concat(PoseMetrics.rechargeFails(metrics(), { Left = good }), ","),
+			"R.above,R.gap,R.front"
+		)
+	end)
 end
