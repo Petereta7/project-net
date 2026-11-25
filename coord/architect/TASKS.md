@@ -1277,8 +1277,8 @@
 ---
 
 ### T-046 — Animation fit loop: measure every pose against the research and iterate until it fits (autonomous)
-- **Status:** OPEN — in progress (pass 1 @ f95d8fe reviewed: Studio harness, 20/21 poses in tolerance, worst Δ 55 → 10, deviations answered A-031.
-  Next: pass 2 — timing, §9 peak order, §10 foot rows, captures).
+- **Status:** OPEN — in progress (pass 2 @ 5a55603 reviewed: 21/21 static poses fit, one-shot timing ±0.012 s, all §9 chains in order, feet level;
+  A-033. Next: pass 3 — R-017 toe-out, side-view captures, dive timeline timing, split step, 2-player check; then R-016).
   **Do R-015 first** (small, major), then continue the passes.
 - **Milestone:** M6 / Tier 1 polish
 - **Depends on:** T-044, T-045

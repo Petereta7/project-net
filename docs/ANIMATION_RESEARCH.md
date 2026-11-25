@@ -145,6 +145,7 @@ sign convention (pitch = sagittal, roll = side, yaw = twist).
 | | internal / external rotation | 45 / 45 | yaw −55 … +55 |
 | LeftKnee / RightKnee | flexion / extension | 135 / 0 | pitch −145 … 0 (**bends one way only**) |
 | LeftAnkle / RightAnkle | dorsiflexion / plantarflexion | 20 / 50 | pitch −60 … +30 |
+| | inversion / eversion | 35 / 20 | roll ±30 (T-046 pass 2: needed to keep planted feet level sideways; largest used ≈ 17) |
 | Waist (trunk) | flexion / extension | 90 / 30 | pitch −100 (forward) … +40 (back) |
 | | lateral bend / rotation | 30 / 30 each side | roll ±40, yaw ±40 — larger trunk twists (spike: 30° away) are shared with **Root yaw** (pelvis turns too) |
 | Neck | flexion / extension / rotation / side bend | 45 / 45 / 80 / 45 | pitch ±55, yaw ±90, roll ±55 |

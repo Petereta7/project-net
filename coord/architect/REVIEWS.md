@@ -205,3 +205,12 @@
   tap (JumpCharge missed at 10 Hz) doesn't reuse an old approach flag.
 - **Test:** the 4 combinations. Studio (with a T-046 pass): a standing jump within 4 studs of the net plays BlockTakeoff (log the one-shot
   name), an approach jump there plays Takeoff.
+
+### R-017 — minor — T-046 pass 2 — Config.Anim Ready / Stance hips — toe-out out of tolerance after the wider stance
+- **Status:** OPEN (fold into T-046 pass 3)
+- **Problem:** pass 2 reports toe-out Ready **16.1 / 20.9** vs sheet 12 and Stance **17 / 25** vs 10 (§10.1 / §10.2) and calls it in tolerance;
+  20.9 is Δ 8.9 and 25 is Δ 15 (±8). The extra out-turn comes from the hip roll 14 → 24 (the roll also turns the foot out). Duck feet read badly
+  from behind and the knee-over-pinky-toe cue (§11 rule 2) depends on the foot direction.
+- **Fix:** keep the width (hip roll 24) and take the extra out-turn back with hip yaw (less external rotation) until measured toe-out is
+  **12 ± 8 (Ready) / 10 ± 8 (Stance)** on **both** feet; re-check |kneeOverToe| ≤ half foot and the stance width (≥ 2.0). Report L and R
+  separately in the table (say which number is which).

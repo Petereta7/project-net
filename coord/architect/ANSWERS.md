@@ -197,3 +197,11 @@ one-shot timing + §9 peak order, §10 ankle / toe-out / stance width rows, capt
 **Accepted as is** — ±0.1 for the 30 fps tap test is fine (0.1 stud on a 3-stud tap at a degraded frame rate is below feel; full jumps are
 within ±0.015 at every rate). Keep the R-012 launch gate; don't switch to a grounded check. Re-checked: catch-up 21.216 → 1 + 0.86193 = 1.86193,
 full 43.304 → 0. Removing the unused `floatOn` is fine.
+
+### A-033 (re T-046 pass 2 deviations 5–6)
+Pass 2 reviewed @ 5a55603: 21/21 static poses fit; every one-shot window within ±0.012 s and every §9 chain in order (spike trunk → shoulder →
+elbow → wrist at 0.002 / 0.032 / 0.062 / 0.092); exact foot-plant solve (roll 0.0 on every grounded foot); end-of-shot ankle pop removed. Very good.
+5. Hip roll 24 for a stance wider than the shoulders: **approved** (the cue beats the sheet number) — but toe-out went out of tolerance →
+   **R-017** (take it back with hip yaw).
+6. Ankle roll ±30: **approved and added to §8** (inversion 35 / eversion 20 clinical).
+Side view in Play: a Studio-only camera override hook (attribute-gated like NetAnimForce, no effect outside Studio) is fine.
