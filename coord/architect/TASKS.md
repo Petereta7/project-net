@@ -1277,9 +1277,9 @@
 ---
 
 ### T-046 — Animation fit loop: measure every pose against the research and iterate until it fits (autonomous)
-- **Status:** OPEN — in progress (pass 3 @ 7d58376 reviewed: dive timeline ends fixed (within ±0.03), side-view camera override, CI green;
-  A-034. Next: pass 4 — R-017 toe-out FIRST, GetRankInGroupAsync, real dive hand-off, split step, captures, 2-player check; then R-016).
-  **Do R-015 first** (small, major), then continue the passes.
+- **Status:** OPEN — only the 2-player replication check left (human, HUMAN.md). Pass 5 @ 3be1791 reviewed: split step peak +0.150 @ 0.043 /
+  dip −0.100 @ 0.083 / back at 0.120 s (sheet 0.04 / 0.08 / 0.12); real key-input dive lunge 14.64, trunk 90° at +0.30 s, busy 1.15–1.17 s, no pop
+  at the hand-off. Split step "on opponent hit" trigger waits for the rally work (T-011/T-048). New feel tasks T-051…T-054 come first.
 - **Milestone:** M6 / Tier 1 polish
 - **Depends on:** T-044, T-045
 - **Why:** human, 2026-11-25 (leaving for a while): "do research on movement and body mechanics in real life and apply it to the animations…

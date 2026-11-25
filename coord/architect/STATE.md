@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** fc20716
+- **Last reviewed commit:** f2bf27c
 - **Current milestone:** M2 built — feel tuning + animation fit loop (T-046). Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-055
 - **Next review ID:** R-019
@@ -9,6 +9,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 2:14 PM PST: T-046 pass 5 reviewed (split step + real dive in spec) — T-046 waits only on the human 2-player check. R-016 CLOSED. Queue: T-051 → T-052 → T-053 → T-054 → R-013/R-014 → T-011/T-048/T-049.
 - ~2:15 PM PST LIVE: human feel notes → T-051 jump +60 % (4.8 / 11.2; launch 3.3279 / 9.7279, v0 36.137 / 61.784, air 0.6134 / 0.8748), T-052 LMB held before take-off starts spike charge AT take-off, T-053 shuffle-step legs in stance/ready holds, T-054 dive legs slap down after the belly flop (knees −45 → −5 + bounce). Order T-051 → T-054, then T-046 rest. GDD 3.3/3.6 updated. Coder commits 3be1791 (pass 5), 739272b/f2bf27c (R-016) NOT reviewed yet (last reviewed fc20716).
 - 2:07 PM PST: R-018 CLOSED (bow-and-arrow arm, shoulder slerp). T-050 item 2 confirmed. Next: T-046 pass 5 → R-016, R-013/R-014 → T-011/T-048/T-049.
 - 2:00 PM PST: T-050 ACCEPTED (keepalive; cause = Coder iteration shell is a Windows job object, in-shell rojo died with it; WMI start escapes it). Check next STATUS confirms keepalive PID 57908 survived. Human may close the test keepalive window on :34999.

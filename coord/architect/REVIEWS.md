@@ -197,7 +197,7 @@
   check after launch) so the catch-up is exercised.
 
 ### R-016 — minor — T-045 — BodyAnimator.luau stepCharacter take-off — BlockTakeoff never plays
-- **Status:** OPEN
+- **Status:** CLOSED (verified @ f2bf27c, CI green — pure `PoseMath.takeoffShot(nearNet, approach)` + 4-case test; approach reset on every landing; Studio key input: standing jump at the net → BlockTakeoff, running jump at the net / mid-court → Takeoff)
 - **Problem:** take-off picks `BlockTakeoff` only when `st.holdName == "BlockReady"`. Every jump starts with Space held, so the hold is
   `JumpCharge` (priority above Ready/BlockReady) on the frame before take-off → always `Takeoff`, also at the net. Remote players the same.
 - **Fix:** pure `PoseMath.takeoffShot(nearNet: boolean, approach: boolean): string` → `"BlockTakeoff"` when nearNet and not approach, else
