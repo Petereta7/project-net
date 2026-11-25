@@ -1806,3 +1806,58 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
   - **Not done:** the side capture at charge-start + 0.1 s in (a). A live jump can't be frozen at a time point via MCP, and the
     forced-pose harness wouldn't include the take-off mask. The per-frame numbers above cover it.
 - R-020 + A-035 are next.
+
+### R-022 FIXED @ cdf0b9c
+- `PoseMath.UpperBody` is built as a typed local `{ [string]: boolean }` and then frozen. No behaviour change.
+- `tools/coder-prompt.md` step 4 now requires `bash tools/analyze.sh` (exit 0, only the known GetRankInGroupAsync warning) and says to list every check in STATUS.
+- Checks (run on an export of the commit's index): `stylua --check src tests` OK, `selene src` 0/0/0, `lune run tests/run` **308 passed, 0 failed**,
+  `rojo build` OK, `bash tools/analyze.sh` **exit 0** (only the GetRankInGroupAsync DeprecatedApi warning).
+
+### T-055 — DONE @ 1f94d31
+- **Order note:** I started T-055 before R-022 was pushed (I found the same TypeError locally while running analyze.sh). R-022 is its own
+  commit, landed first.
+- **PoseMetrics (new, pure):** `handOnThigh(rig, side, joints?)` returns `above` (hand centre − knee joint along the thigh axis), `gap`
+  (hand-centre distance to the thigh part's box minus the hand's half thickness; < 0 = sinking in) and `front` (hand centre over the
+  thigh's front face, within its width and length). `rechargeFails(metrics, hands)` covers above 0.1–0.5, gap −0.05…0.1, front,
+  face 50–70° down, trunk 45–55, elbows 155–175, knees 145–160.
+  - **Definition I chose:** "palm centre" = hand centre minus half the hand's smallest size, measured toward the thigh.
+  - A first version of `front` let a hand touching the *side* of the thigh pass. The front capture showed it, so it's now strict,
+    and there's a test case for it.
+- **PoseMath:** `breathCurve(t, hz, inhale)` replaces `breath` (the old Waist sine). The inhale is a sine ease-in-out up to 1 at 40 %, the
+  exhale a quad ease-out back to 0 (the "huff"). `breathPose(pose, b, params)` adds, per unit of breath: Waist +WaistLift, Neck
+  +NeckLift, a shoulder Y offset shrug, Root Y +RootBob, and the arm compensation (shoulder / elbow pitch).
+- **Config:** `Anim.Breath` = Rate 0.7, Inhale 0.4, WaistLift 4.5, NeckLift 2, Shrug 0.08, RootBob 0.03, ShoulderComp 1, ElbowComp −13.5.
+  All 8 are in TuneList. `BreathAmplitude` / `BreathRate` are removed. `Feedback.RechargeBreathSoundId = ""` and `RechargeBreathVolume 0.25`.
+- **Recharge pose refit** (offline FK, new `tools/recharge_fit.luau`; it uses the real R15 attachment offsets dumped from Play plus the game's
+  toCFrame / footPlant / clampPose):
+  - Root −20 / Y −0.17, Waist −30, Neck −10, Shoulders 26 / roll −31, Elbows 24, Hips 50 / **roll 15**, Knees −25.
+  - Each value has a `T-055:` comment. Hip roll 15 widens the stance so each hand lands on its own thigh: R15 arms hang 0.5 stud
+    outside the shoulder joint, and with hips 0 the forearms crossed in front of the hips (front capture).
+  - **Deviation:** shoulder roll −31 is a lot of adduction. With these arm lengths it is the only way I found to get the palms above the
+    knee at a 50° trunk. A 54° trunk puts the hands below the knee, and a 46° trunk drops under 45° at the inhale peak.
+  - The pass window is narrow: the palms are 0.11 above the knee at the exhale bottom against a 0.10 minimum.
+- **BodyAnimator:** the Recharge hold (and `NetAnimForce = "Recharge"`) uses `breathPose(breathCurve(...))`, and the breath clock restarts on
+  entry. Look-at is skipped while recharging, so the head hangs even with the ball live. One `ContactFeedback:Breath(headPos)` per breath
+  cycle for every character (local + remote); it's silent while the ID is empty, and the pooled sounds are created only when it's set.
+  Blend in / out is unchanged.
+- **Tests (4 new):** breath curve (period 1/0.7, inhale share 0.4, peak at 0.4 of the cycle, continuous at the wrap and the switch, a sharper exhale,
+  range 0..1); breath pose (amounts scale with b, input untouched); handOnThigh (on the thigh, 0.3 in front, sunk in, behind, beside,
+  side face, exact knee); rechargeFails (on thigh → pass, 0.3 in front → `R.gap`, the old head-up pose fails). `Config.spec` allows `*SoundId`
+  strings and signed `Anim.Breath.*Comp` angles.
+- **Breath sound:** asked for in HUMAN.md (no built-in sound fits).
+- Checks: `stylua --check src tests` OK, `selene src` 0/0/0, `lune run tests/run` **312 passed, 0 failed**, `rojo build` OK,
+  `bash tools/analyze.sh` exit 0 (only the known DeprecatedApi warning).
+- **Playtest (MCP, Rojo synced, real V held through key input, PostSimulation sampling):**
+  - Every frame of 2 breaths (172 frames): **all checks pass**.
+    - Palms 0.112–0.265 above the knee, gap −0.031, on the front of the thigh, ~0.07 off its centre line.
+    - Trunk 45.5–50.0, face 53.8–59.9° down, elbows 156.0–169.4, knees 155.0, feet +0.00…+0.03 above the floor.
+  - 12 points of one cycle printed: all PASS.
+  - **Measured breath rate 0.698 Hz** (inhale peaks 1.432 s apart).
+  - **Deviation:** the hands slide ~0.15 stud up the thigh at the inhale peak (they stay on it; every check passes). The best
+    compensation found still drifts 0.30 between both hands, because the waist lift plus the shrug move the shoulders away from
+    the knees faster than a ≤ 175° elbow can lengthen the arm.
+  - Captures (hitbox visuals hidden, CameraOverride): front and side while recharging. Hands on the thighs, wide stance, head down.
+    I didn't time them to exactly the inhale peak / exhale bottom (MCP can't trigger a capture at a breath phase). The 12-point print
+    covers both ends.
+  - Console clean (known 203785492 lines, Assistant-plugin version warning).
+- Next: R-020 (+ A-035), then R-021.
