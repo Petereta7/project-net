@@ -106,17 +106,17 @@ return function(test)
 			local apexT = Trajectory.apexTime(traj)
 			expect.near(apexT - T0, launch.flightTime, 1e-6, "target is the apex")
 			local apex = Trajectory.positionAt(traj, apexT)
-			expect.near(PracticeMath.spikeApexY(), 7.5 + 7 * 0.6 + 3, 1e-9, "apex formula")
-			expect.vecNear(apex, Vector3.new(-3, 14.7, 5), 1e-4, "apex point")
+			expect.near(PracticeMath.spikeApexY(), 7.5 + 11.2 * 0.6 + 3, 1e-9, "apex formula")
+			expect.vecNear(apex, Vector3.new(-3, 17.22, 5), 1e-4, "apex point")
 			expect.truthy(launch.p0.X < 0, "set comes from side A")
 			expectClean(launch, "spike set")
 		end
 	)
 
-	test("Block: attack from side B at y 11, down the player's lane, lands on side A", function()
+	test("Block: attack from side B at y 15.2 (T-051), down the player's lane, lands on side A", function()
 		local player = Vector3.new(-1.5, 3, -6)
 		local launch = PracticeMath.launch("Block", player, constant(0.5))
-		expect.vecNear(launch.p0, Vector3.new(2, 11, -6), 1e-9, "spiker point")
+		expect.vecNear(launch.p0, Vector3.new(2, 15.2, -6), 1e-9, "spiker point")
 		local plan = BallSim.plan(trajOf(launch))
 		expect.vecNear(
 			plan.landPos,

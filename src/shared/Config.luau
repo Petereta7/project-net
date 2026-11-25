@@ -80,8 +80,8 @@ local Config = {
 
 	Jump = {
 		ChargeTime = 0.5, -- GDD 3.3, seconds for charge 0 -> 1
-		MinHeight = 3, -- GDD 3.3, studs (tap)
-		MaxHeight = 7, -- GDD 3.3, studs (full charge)
+		MinHeight = 4.8, -- T-051 human: +60 % (was 3 / 7); GDD 3.3, studs (tap)
+		MaxHeight = 11.2, -- T-051 human: +60 % (was 3 / 7); GDD 3.3, studs (full charge)
 		FloatTime = 0.49, -- T-047 human: float 2x longer (was 0.245). T-038 TUNE, s: how long the float lasts at the top of a jump (window = FloatTime · g · (1 − cut) / 2)
 		FloatGravityCut = 0.5, -- T-036 TUNE, fraction of gravity cancelled in the float window; 0 = no float
 	},
@@ -255,7 +255,7 @@ local Config = {
 		SpikeSetterNetDistance = 12, -- T-040 human: court 1.5x (was 8); T-013, the set comes from a setter spot this far from the net on side A
 		SpikeSetterHeight = 4, -- T-013, studs
 		BlockSpikerNetDistance = 2, -- T-013, the attack is hit this far from the net on side B
-		BlockSpikerHeight = 11, -- T-013, studs (GDD: spike from y ~ 11)
+		BlockSpikerHeight = 15.2, -- T-051: +4.2 with the +60 % jump (was 11); T-013, studs (GDD: spike from y ~ 11)
 		BlockSpeed = 50, -- T-013 TUNE, studs/s along the straight line to the target
 		BlockMinNetDistance = 12, -- T-040 human: court 1.5x (was 8); T-013, studs; target never closer to the net (so the ball clears it)
 	},
