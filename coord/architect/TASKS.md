@@ -1035,6 +1035,24 @@
 
 ---
 
+### T-047 — Jump float 2× longer (human feel note)
+- **Status:** OPEN — **do this first** (one value + tests; small)
+- **Milestone:** M2 / feel tuning
+- **Depends on:** —
+- **Why:** human, 2026-11-25 ~12:58 PM PST: "make the float 2 times longer".
+- **Spec:** `Config.Jump.FloatTime` **0.245 → 0.49** (`-- T-047 human: float 2x longer (was 0.245)`). Cut stays 0.5; apex heights stay 3 / 7
+  (launch lowered automatically by JumpMath). TuneList range 0–0.6 already covers it (raise the max to 1.0 so the human can go further).
+- **Expected (g 196.2, cut 0.5), hand-checked:** window **24.0345**; extra rise **1.4721**; full jump launch **5.5279**, v0 **46.574**, air
+  **0.7198 s** (was 0.6425); tap jump launch **1.5279**, v0 **24.486**, air **0.4946 s** (was 0.4501). Note the tap jump is just above the
+  "whole jump inside the window" threshold (hw/(1−c) = 2.944 < 3) — both branches must stay continuous (existing continuity test).
+- **Tests:** update JumpMath expectations that use the Config default; add the four numbers above (1e-3); numerical integration still lands
+  apex 7 / 3 ± 0.01.
+- **Playtest (MCP):** two full jumps: apex 7 ± 0.2, air ≈ 0.72 ± 0.05; one tap: apex ≈ 3, air ≈ 0.49. A practice spike at a full jump still
+  connects (if drivable). Console clean.
+- **Acceptance:** [ ] Config 0.49 [ ] TuneList max 1.0 [ ] tests [ ] playtest numbers
+
+---
+
 ### T-039 — Camera: zoom out freely + shift lock toggle (Left Ctrl) with an unlocked mode
 - **Status:** ACCEPTED (reviewed @ af4d9d5 — zoom tests incl. min-step edge cases, 30 notches → 400.00; Ctrl toggle, unlocked AutoRotate + RMB LockCurrentPosition; GetAim = cursor ray 0.0000° (GetMouseLocation verified as viewport coords); RMB-drag yaw needs a human hand check)
 - **Milestone:** M2 / Tier 1 polish (camera)

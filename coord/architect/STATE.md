@@ -2,13 +2,14 @@
 
 - **Last reviewed commit:** 3365152
 - **Current milestone:** M2 built — feel-test phase. Live tuning menu (T-031) is in; human tunes in Studio and exports. OPEN: T-034 (export on Stop), R-011 minor. X-002 collects T-030/T-032/T-033 playtest evidence once Rojo is connected.
-- **Next task ID:** T-047
+- **Next task ID:** T-048
 - **Next review ID:** R-015
 - **Next answer ID:** A-029
 - **Next run-request ID:** X-004
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 12:58 PM PST: human: float 2× longer → T-047 (FloatTime 0.49; air 0.7198 / tap 0.4946; window 24.0345) placed FIRST in TASKS.
 - 12:55 PM PST: T-044 ACCEPTED (animations part 1), A-028 answers its 5 notes. Next T-045 (part 2 + dive check), then T-046 fit loop. Human wants to eyeball a 2-player test (Test → Clients 2).
 - 12:36 PM PST: T-043 ACCEPTED (thump = rbxasset action_jump_land; HUMAN item for a better sound ID). Next: T-044 animations part 1.
 - 12:30 PM PST: T-041 + T-042 ACCEPTED (settings menu, keybinds, camera/graphics). R-014 minor (save during join load). Human-only checks: real DataStore round trip (needs published place / API access), slider mouse drag, RMB-drag camera.
