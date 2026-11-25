@@ -1623,3 +1623,21 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
   when the charge starts) taking off at X −2.00 → **Takeoff**; running jump taking off at X −10 → **Takeoff**. Console clean apart from the
   known `rbxassetid://203785492` lines and the Assistant-plugin version warning. Studio back in Edit.
 - Remaining open minors: R-013 (SpawnLocation), R-014 (settings save during load). T-046 waits only on the 2-player check (HUMAN.md).
+
+### R-014 FIXED @ d6c5ec2
+- `SettingsService` entry has `loaded = false` + `pending`. A `SettingsSave` before the join load returns is sanitized and merged into
+  `entry.pending` only (no `dirty`, no write scheduled). When the load returns: pure `SettingsSchema.joinMerge(loaded, pending, encode)` →
+  `(data, changed)` — pending wins per key (bindings action by action, via `merge`), `changed` = differs from the loaded copy; then
+  `loaded = true`, `SettingsState` sent, and a write is scheduled only if `changed`. A player who leaves before the load returns: nothing is
+  written (the stored copy is never overwritten by a partial one).
+- Studio-only test hook: `ServerStorage.NetDebug` attribute `SettingsLoadDelay` (seconds) delays the join load.
+- Test: `R-014 joinMerge …` in SettingsSchema.spec — the spec case (loaded {Jump=E, ShiftLock=false} + pending {ShiftLock=true} →
+  {Jump=E, ShiftLock=true}, changed), two pending saves, a pending equal to stored (changed = false), no pending (a copy, unchanged).
+- Checks: `stylua --check src tests` OK, `selene src` 0/0/0, `lune run tests/run` 26 spec files, 299 passed, 0 failed, `rojo build` OK,
+  `tools/analyze.sh` exit 0 (only the existing `GetRankInGroupAsync` DeprecatedApi warning).
+- Studio (Rojo-synced; temporary Edit NetDebug folder with SettingsLoadDelay 15, removed afterwards): client fired `{ShiftLock=true}` and
+  `{Bindings={Dive={"F"}}}` at t 4.24; server copy at t 6.59 (during the load) `[]`; client got `SettingsState`
+  `{"ShiftLock":true,"Bindings":{"Dive":["F"]}}` at t 13.25; server copy after the load the same. DataStore is unavailable in Studio
+  (unpublished place), so the merge over a real stored copy and the single write are covered by the unit test only. Console clean apart from
+  the known `rbxassetid://203785492` lines and the Assistant-plugin version warning. Studio back in Edit.
+- Remaining open minor: R-013 (SpawnLocation). T-046 waits only on the 2-player check (HUMAN.md); T-011 is next after it.
