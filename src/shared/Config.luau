@@ -505,7 +505,7 @@ local Config = {
 				Shoulders = { pitch = 45, roll = 10, yaw = 10 },
 				Elbows = { pitch = 60 },
 				Wrists = { pitch = 10 },
-				Hips = { pitch = 30, roll = 14, yaw = 12 },
+				Hips = { pitch = 30, roll = 24, yaw = 12 }, -- T-046 pass 2: sheet roll 14 put the foot centres 1.6 apart (shoulder joints 2.0); "slightly wider than shoulders"
 				Knees = { pitch = -40 },
 				Ankles = { pitch = 18 },
 			},
@@ -517,8 +517,8 @@ local Config = {
 				Shoulders = { pitch = 53, roll = -10, yaw = 12 },
 				Elbows = { pitch = 21 },
 				Wrists = { pitch = -20 },
-				LeftHip = { pitch = 62, roll = 14, yaw = 10 },
-				RightHip = { pitch = 50, roll = 14, yaw = 10 },
+				LeftHip = { pitch = 62, roll = 24, yaw = 10 }, -- T-046 pass 2: roll 14 -> 24 (stance width), same in ReceiveContact / ReceiveEnd
+				RightHip = { pitch = 50, roll = 24, yaw = 10 },
 				LeftKnee = { pitch = -48 },
 				RightKnee = { pitch = -42 },
 				Ankles = { pitch = 5 },
@@ -535,8 +535,8 @@ local Config = {
 				Shoulders = { pitch = 71, roll = -10, yaw = 12 },
 				Elbows = { pitch = 0 },
 				Wrists = { pitch = -20 },
-				LeftHip = { pitch = 45, roll = 14, yaw = 10 },
-				RightHip = { pitch = 33, roll = 14, yaw = 10 },
+				LeftHip = { pitch = 45, roll = 24, yaw = 10 },
+				RightHip = { pitch = 33, roll = 24, yaw = 10 },
 				LeftKnee = { pitch = -33 },
 				RightKnee = { pitch = -30 },
 				Ankles = { pitch = -5 },
@@ -548,8 +548,8 @@ local Config = {
 				Shoulders = { pitch = 100, roll = -10, yaw = 12 },
 				Elbows = { pitch = 5 },
 				Wrists = { pitch = -15 },
-				LeftHip = { pitch = 32, roll = 14, yaw = 10 },
-				RightHip = { pitch = 22, roll = 14, yaw = 10 },
+				LeftHip = { pitch = 32, roll = 24, yaw = 10 },
+				RightHip = { pitch = 22, roll = 24, yaw = 10 },
 				LeftKnee = { pitch = -21 },
 				RightKnee = { pitch = -18 },
 				Ankles = { pitch = -15 },
@@ -866,6 +866,7 @@ local Config = {
 					{ t = 0.5, pose = "@hold" },
 				},
 				Delays = { Shoulders = 0.03, Elbows = 0.03, Wrists = 0.03 }, -- legs lead, the platform follows
+				Ends = { Shoulders = 0.12, Elbows = 0.12, Wrists = 0.12 }, -- T-046: §10.2 the platform is at contact at 0.12
 			},
 			Set = {
 				Duration = 0.55,
@@ -878,6 +879,7 @@ local Config = {
 					{ t = 0.55, pose = "@hold" },
 				},
 				Delays = { Shoulders = 0.02, Elbows = 0.02, Wrists = 0.05 }, -- knees first, then elbows, wrists last
+				Ends = { Shoulders = 0.12, Elbows = 0.12, Wrists = 0.12 }, -- T-046: §10.3 extend is t 0-0.12 for every joint
 			},
 			BackSet = {
 				Duration = 0.55,
@@ -890,6 +892,7 @@ local Config = {
 					{ t = 0.55, pose = "@hold" },
 				},
 				Delays = { Shoulders = 0.02, Elbows = 0.02, Wrists = 0.05 },
+				Ends = { Shoulders = 0.12, Elbows = 0.12, Wrists = 0.12 }, -- T-046: as Set
 			},
 			Takeoff = {
 				Duration = 0.35,
@@ -902,6 +905,8 @@ local Config = {
 					{ t = 0.35, pose = "@hold" },
 				},
 				Delays = { Knees = 0.03, Ankles = 0.06 }, -- hips (and arms) 0, knees 0.03, ankles last
+				-- T-046: §10.4 hips 0-0.10, knees 0.03-0.13, ankles 0.06-0.15, arms 0-0.15
+				Ends = { Knees = 0.13, Ankles = 0.15, Shoulders = 0.15, Elbows = 0.15 },
 			},
 			Landing = {
 				Duration = 0.35,
@@ -913,6 +918,8 @@ local Config = {
 					{ t = 0.35, pose = "@hold" },
 				},
 				Delays = { Knees = 0.03, Hips = 0.05, Root = 0.05, Waist = 0.05 }, -- reverse chain: ankles first
+				-- T-046 pass 2: same first segment (key 0.08 + delay), the tail squeezed so nothing is cut off at 0.35
+				Ends = { Knees = 0.11, Hips = 0.13, Root = 0.13, Waist = 0.13 },
 			},
 			BlockTakeoff = { -- §10.6 take-off from the block ready: arms swing up close to the body
 				Duration = 0.35,
@@ -925,6 +932,7 @@ local Config = {
 					{ t = 0.35, pose = "@hold" },
 				},
 				Delays = { Knees = 0.03, Ankles = 0.06 },
+				Ends = { Knees = 0.13, Ankles = 0.15, Shoulders = 0.15, Elbows = 0.15 }, -- T-046: as Takeoff
 			},
 			BlockLanding = { -- §10.6 landing after a block: arms tucked in front
 				Duration = 0.35,
@@ -936,6 +944,7 @@ local Config = {
 					{ t = 0.35, pose = "@hold" },
 				},
 				Delays = { Knees = 0.03, Hips = 0.05, Root = 0.05, Waist = 0.05 },
+				Ends = { Knees = 0.11, Hips = 0.13, Root = 0.13, Waist = 0.13 }, -- T-046 pass 2: as Landing
 			},
 			BlockPress = { -- §10.6 contact press, additive on top of the block hold (0.06 s and back)
 				Duration = 0.16,
@@ -970,6 +979,8 @@ local Config = {
 				},
 				-- §9: trunk + non-hitting arm at 0, shoulder +0.03, elbow +0.06, wrist +0.09
 				Delays = { RightShoulder = 0.03, RightElbow = 0.06, RightWrist = 0.09 },
+				-- T-046: §10.5 action windows R shoulder 0.03-0.12, R elbow 0.06-0.12, R wrist 0.09-0.14
+				Ends = { RightShoulder = 0.12, RightElbow = 0.12, RightWrist = 0.14 },
 			},
 			Feint = {
 				Duration = 0.4,
@@ -980,6 +991,7 @@ local Config = {
 					{ t = 0.4, pose = "@hold" },
 				},
 				Delays = { RightWrist = 0.05 },
+				Ends = { RightWrist = 0.2 }, -- T-046 pass 2: §10.5 the wrist flick lands at contact (0.20), not 0.05 after
 			},
 		},
 	},

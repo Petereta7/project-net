@@ -13,9 +13,10 @@
 --
 -- Joint limits (§8): clampJoint / clampPose clamp every axis to the range-of-motion table; hinge joints (elbows,
 -- knees) and axes the table does not list are clamped to 0 (they don't move that way). Root has no clamp.
--- Kinetic chain (§9): sampleKeys evaluates each joint on its own clock (t - delay of the joint), so one-shots run
--- proximal -> distal (pushes) or distal -> proximal (landings).
--- Synergy layers (§11): footPlant (rule 1, grounded feet level); knees over toes (rule 2) is the Euler order in
+-- Kinetic chain (§9): sampleKeys evaluates each joint on its own clock (t - delay of the joint, or the jointTime warp
+-- when the one-shot gives the joint an end time), so one-shots run proximal -> distal (pushes) or distal -> proximal
+-- (landings) and land on the §9 windows.
+-- Synergy layers (§11): footPlant (rule 1, grounded feet level in pitch and roll; keepPitch = roll only); knees over toes (rule 2) is the Euler order in
 -- toCFrame (yaw, then roll, then pitch, so the knee bends in the foot's plane); lookAt (rule 5, head on the ball).
 
 local PoseMath = {}
@@ -86,7 +87,9 @@ local ELBOW: Limit = table.freeze({ pitch = r(0, 150) })
 local WRIST: Limit = table.freeze({ pitch = r(-80, 80), roll = r(-30, 40) })
 local HIP: Limit = table.freeze({ pitch = r(-30, 130), roll = r(-30, 50), yaw = r(-55, 55) })
 local KNEE: Limit = table.freeze({ pitch = r(-145, 0) })
-local ANKLE: Limit = table.freeze({ pitch = r(-60, 30) })
+-- T-046 pass 2: roll +-30 (inversion / eversion, clinically ~35 / ~20) so footPlant can keep an abducted leg's foot level;
+-- §8 lists the ankle pitch only, and an axis without a range clamps to 0.
+local ANKLE: Limit = table.freeze({ pitch = r(-60, 30), roll = r(-30, 30) })
 PoseMath.Limits = table.freeze({
 	Waist = table.freeze({ pitch = r(-100, 40), roll = r(-40, 40), yaw = r(-40, 40) }),
 	Neck = table.freeze({ pitch = r(-55, 55), yaw = r(-90, 90), roll = r(-55, 55) }),
@@ -299,7 +302,32 @@ end
 
 -- §9 staggered one-shot: every joint named in any key is sampled at its own time t - delay, where the delay comes from
 -- `delays[joint]`, else `delays[pair name]` ("Elbows"), else 0. Keys must be sorted by t.
-function PoseMath.sampleKeys(keys: { Key }, t: number, delays: { [string]: number }?, easing: string?): Pose
+-- T-046 `ends` (same lookup): the time the joint reaches the first key after the start (keys[2]). A joint with an end
+-- runs its first segment over [delay, end] instead of [delay, delay + keys[2].t] and the rest over [end, last key t], so
+-- a late-starting joint still lands on the §9 table's end time and every joint finishes together. An end at or before
+-- the delay is ignored (plain shift).
+function PoseMath.jointTime(keys: { Key }, t: number, delay: number, finish: number?): number
+	if finish == nil or #keys < 2 or finish <= delay then
+		return t - delay
+	end
+	local k1, last = keys[2].t, keys[#keys].t
+	if t <= delay then
+		return keys[1].t
+	elseif t <= finish then
+		return keys[1].t + (t - delay) / (finish - delay) * (k1 - keys[1].t)
+	elseif finish >= last then
+		return last
+	end
+	return k1 + (t - finish) / (last - finish) * (last - k1)
+end
+
+function PoseMath.sampleKeys(
+	keys: { Key },
+	t: number,
+	delays: { [string]: number }?,
+	easing: string?,
+	ends: { [string]: number }?
+): Pose
 	assert(#keys >= 1, "PoseMath.sampleKeys: no keys")
 	local names: { [string]: boolean } = {}
 	for _, k in keys do
@@ -313,22 +341,43 @@ function PoseMath.sampleKeys(keys: { Key }, t: number, delays: { [string]: numbe
 		if delays then
 			d = delays[name] or delays[groupOf[name] or name] or 0
 		end
-		out[name] = sampleJoint(keys, name, t - d, easing)
+		local e = if ends then ends[name] or ends[groupOf[name] or name] else nil
+		out[name] = sampleJoint(keys, name, PoseMath.jointTime(keys, t, d, e), easing)
 	end
 	return out
 end
 
--- §11 rule 1: the ankle pitch that keeps a grounded foot level = -(Root pitch + hip pitch + knee pitch) on each side.
--- Returns a copy with both ankles set.
-function PoseMath.footPlant(pose: Pose): Pose
+-- §11 rule 1: the ankle that keeps a grounded foot level. T-046 pass 2: solved exactly from the leg chain, so hip roll /
+-- yaw no longer tip the foot onto its inner edge (measured 4-8 deg in Ready / BlockReady / SetReady with the old
+-- pitch-only -(Root + hip + knee)). u = world up in the shin's frame (Root x Hip x Knee rotations; the R15 joint frames
+-- have identity orientation); the ankle's pitch-then-roll (toCFrame order, no yaw) brings the foot's up onto u:
+-- pitch = atan2(u.Z, u.Y), roll = asin(-u.X) (mirrored per side). With no hip roll / yaw this is the old sum.
+-- keepPitch (one-shots that rise onto the toes on purpose, FootPlant = false while grounded): keep the sheet's ankle
+-- pitch p and only level the foot sideways: roll = atan(-u.X / (u.Y cos p + u.Z sin p)) (= the full plant's roll when
+-- p is the planted pitch).
+-- Returns a copy with both ankles set (any sheet ankle yaw is dropped: a planted foot doesn't twist).
+function PoseMath.footPlant(pose: Pose, keepPitch: boolean?): Pose
 	local out: Pose = table.clone(pose)
-	local rootPitch = (pose.Root and pose.Root.pitch) or 0
+	local root = PoseMath.toCFrame("Root", pose.Root or {}).Rotation
 	for _, side in { "Left", "Right" } do
-		local hip = pose[side .. "Hip"]
-		local knee = pose[side .. "Knee"]
+		local chain = root
+			* PoseMath.toCFrame(side .. "Hip", pose[side .. "Hip"] or {})
+			* PoseMath.toCFrame(side .. "Knee", pose[side .. "Knee"] or {})
+		local u = chain.Rotation:VectorToObjectSpace(Vector3.new(0, 1, 0))
+		local rollSign = if side == "Left" then -1 else 1
 		local ankleName = side .. "Ankle"
 		local ankle: JointPose = table.clone(pose[ankleName] or {})
-		ankle.pitch = -(rootPitch + ((hip and hip.pitch) or 0) + ((knee and knee.pitch) or 0))
+		local roll
+		if keepPitch then
+			local p = math.rad(ankle.pitch or 0)
+			roll = math.deg(math.atan2(-u.X, u.Y * math.cos(p) + u.Z * math.sin(p)))
+		else
+			ankle.pitch = math.deg(math.atan2(u.Z, u.Y))
+			roll = math.deg(math.asin(math.clamp(-u.X, -1, 1)))
+		end
+		roll *= rollSign
+		ankle.roll = if math.abs(roll) < 1e-6 then nil else roll
+		ankle.yaw = nil
 		out[ankleName] = ankle
 	end
 	return out

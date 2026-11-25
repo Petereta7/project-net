@@ -22,13 +22,16 @@
 --      leaves the ground rising (JumpMath.LAUNCH_VY; BlockTakeoff from the BlockReady hold); Landing when it lands after
 --      >= Anim.LandMinAir in the air (BlockLanding, arms tucked, if it blocked in that jump). SplitStep (additive) when
 --      the stance starts; BlockPress (additive) on a block contact (local fireBlock / others' "Block" broadcast).
---   3. §11 layers: foot plant (grounded hold poses, unless the one-shot says FootPlant = false; the approach heel plant
+--   3. §11 layers: foot plant (grounded hold poses, unless the one-shot says FootPlant = false, which keeps its sheet
+--      ankle pitch and only levels the foot sideways; a one-shot blends back into the planted hold; the approach heel plant
 --      wins for Anim.HeelPlantTime), §8 clamp (PoseMath.clampPose, the cocking exception for the spike), head look-at
 --      toward the drawn ball (Anim.LookWeight, smoothed at Anim.LookRate).
 -- Writing: Transform = base:Lerp(pose, weight), base = the Animator's value this frame, or identity if the Animator
 -- did not write this joint since our last write (so partial weights never feed back into themselves), then x the
 -- additive layer (T-045 §10.8 sprint lean x PoseMath.sprintWeight, on top of Roblox's run).
--- Studio only: a character attribute "NetAnimForce" = a Config.Anim.Poses name forces that pose (captures / T-046).
+-- Studio only: a character attribute "NetAnimForce" = a Config.Anim.Poses name forces that pose (captures / T-046);
+-- "NetAnimShot" = a Config.Anim.OneShots name starts that one-shot once (the attribute is cleared when it starts), played at
+-- "NetAnimShotSpeed" x (default 1; < 1 = slow motion, so the T-046 harness can sample the §9 chain finely).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -60,10 +63,19 @@ type OneShotDef = {
 	Cocking: boolean?,
 	Keys: { { t: number, pose: string } },
 	Delays: { [string]: number }?,
+	Ends: { [string]: number }?,
 }
 -- mirror: play the poses mirrored (left-reach dive); fixed: keys are in seconds as given (no Tune duration scaling).
-type OneShot =
-	{ name: string, def: OneShotDef, start: number, from: Layer, mirror: boolean?, fixed: boolean? }
+-- speed: Studio-only playback rate (NetAnimShotSpeed), 1 when nil.
+type OneShot = {
+	name: string,
+	def: OneShotDef,
+	start: number,
+	from: Layer,
+	mirror: boolean?,
+	fixed: boolean?,
+	speed: number?,
+}
 type CharState = {
 	character: Model,
 	humanoid: Humanoid,
@@ -318,7 +330,7 @@ end
 function sampleOneShot(shot: OneShot, hold: Layer, now: number): Layer?
 	local def = shot.def
 	local keys = def.Keys
-	local t = now - shot.start
+	local t = (now - shot.start) * (shot.speed or 1)
 	if not shot.fixed then
 		t *= def.Duration / math.max(Tune.get(`Anim.OneShots.{shot.name}.Duration`), 1e-3)
 	end
@@ -352,7 +364,7 @@ function sampleOneShot(shot: OneShot, hold: Layer, now: number): Layer?
 			break
 		end
 	end
-	return { pose = PoseMath.sampleKeys(poseKeys, t, def.Delays, def.Easing), w = w }
+	return { pose = PoseMath.sampleKeys(poseKeys, t, def.Delays, def.Easing, def.Ends), w = w }
 end
 
 local function writeJoints(st: CharState, layer: Layer)
@@ -404,6 +416,22 @@ local function stepCharacter(st: CharState, isLocal: boolean, now: number, dt: n
 	end
 	st.airborne = airborne
 
+	if isStudio then
+		local forcedShot = st.character:GetAttribute("NetAnimShot")
+		if type(forcedShot) == "string" then
+			st.character:SetAttribute("NetAnimShot", nil)
+			startOneShot(st, forcedShot)
+			local rate = st.character:GetAttribute("NetAnimShotSpeed")
+			local shot = if (ANIM.OneShots :: any)[forcedShot]
+					and (ANIM.OneShots :: any)[forcedShot].Additive
+				then st.additive
+				else st.oneShot
+			if shot and shot.name == forcedShot and type(rate) == "number" and rate > 0 then
+				shot.speed = rate
+			end
+		end
+	end
+
 	local netPose, charge = "None", 0
 	if isLocal then
 		netPose, charge = CharacterController:GetNetPose()
@@ -448,12 +476,17 @@ local function stepCharacter(st: CharState, isLocal: boolean, now: number, dt: n
 	local out = hold
 	local footPlant = not airborne
 		and (GROUNDED_HOLDS[name] == true or GROUNDED_HOLDS[string.sub(name, 7)] == true)
+	local footLevel = false -- T-046 pass 2: a grounded one-shot that keeps its sheet ankle pitch still levels the roll
 	local shot = st.oneShot
 	if shot then
-		local sampled = sampleOneShot(shot, hold, now)
+		-- T-046 pass 2: a one-shot blends back into the hold as it will be written (feet planted), so the ankles don't
+		-- pop when a non-planting shot (Receive / Set) ends on a grounded hold.
+		local holdOut = if footPlant then { pose = PoseMath.footPlant(hold.pose), w = hold.w } else hold
+		local sampled = sampleOneShot(shot, holdOut, now)
 		if sampled then
 			out = sampled
 			footPlant = not airborne and shot.def.FootPlant == true
+			footLevel = not airborne and shot.def.FootPlant == false
 			cocking = cocking or shot.def.Cocking == true
 		else
 			st.oneShot = nil
@@ -477,6 +510,8 @@ local function stepCharacter(st: CharState, isLocal: boolean, now: number, dt: n
 		end
 	elseif footPlant then
 		pose = PoseMath.footPlant(pose)
+	elseif footLevel then
+		pose = PoseMath.footPlant(pose, true)
 	end
 	pose = PoseMath.clampPose(pose, cocking)
 

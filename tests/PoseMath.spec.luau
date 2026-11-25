@@ -93,6 +93,55 @@ return function(test)
 		expect.near(before.Waist.pitch :: number, 0, 1e-9)
 	end)
 
+	test(
+		"T-046 ends: a delayed joint still reaches the first key at its end time, then finishes with the rest",
+		function()
+			local keys = {
+				{ t = 0, pose = { Waist = { pitch = 0 }, RightElbow = { pitch = 0 } } },
+				{ t = 0.1, pose = { Waist = { pitch = -30 }, RightElbow = { pitch = 100 } } },
+				{ t = 0.5, pose = { Waist = { pitch = 0 }, RightElbow = { pitch = 0 } } },
+			}
+			local delays, ends = { Elbows = 0.06 }, { RightElbow = 0.12 }
+			local function elbow(t: number): number
+				return PoseMath.sampleKeys(keys, t, delays, "Linear", ends).RightElbow.pitch :: number
+			end
+			expect.near(elbow(0.06), 0, 1e-9, "still at the start until the delay")
+			expect.near(elbow(0.09), 50, 1e-9, "halfway through its own 0.06-0.12 window")
+			expect.near(
+				elbow(0.12),
+				100,
+				1e-9,
+				"on the key at its end time (a plain delay reaches it at 0.16)"
+			)
+			expect.near(elbow(0.31), 50, 1e-9, "second segment squeezed into 0.12-0.5")
+			expect.near(elbow(0.5), 0, 1e-9, "finishes with the timeline")
+			local trunk = PoseMath.sampleKeys(keys, 0.05, delays, "Linear", ends).Waist.pitch :: number
+			expect.near(trunk, -15, 1e-9, "joints without an end keep the plain timeline")
+			expect.near(PoseMath.jointTime(keys, 0.2, 0.06, nil), 0.14, 1e-9, "no end = plain shift")
+			expect.near(
+				PoseMath.jointTime(keys, 0.2, 0.06, 0.05),
+				0.14,
+				1e-9,
+				"end before the delay is ignored"
+			)
+		end
+	)
+
+	test(
+		"T-046 pass 2: every delayed one-shot joint has an end inside the shot (nothing is cut off at the last key)",
+		function()
+			for name, def in Config.Anim.OneShots :: any do
+				local keys = def.Keys
+				for joint, delay in def.Delays or {} do
+					local finish = def.Ends and def.Ends[joint]
+					expect.truthy(finish ~= nil, `{name}.{joint} has a delay but no end`)
+					expect.truthy(finish > delay, `{name}.{joint} ends after it starts`)
+					expect.truthy(finish < keys[#keys].t, `{name}.{joint} ends before the last key`)
+				end
+			end
+		end
+	)
+
 	test("expand: pair names fill both sides, a side's own entry wins, typos raise", function()
 		local p =
 			PoseMath.expand({ Hips = { pitch = 56 }, LeftHip = { pitch = 62 }, Waist = { pitch = -18 } })
@@ -153,13 +202,58 @@ return function(test)
 		end
 	)
 
-	test("footPlant: ankle = -(Root + hip + knee) per side (§11 rule 1)", function()
-		local p = PoseMath.footPlant(PoseMath.expand(Config.Anim.Poses.Ready))
-		expect.near(p.LeftAnkle.pitch :: number, 18, 1e-9, "ready sheet ankle +18")
-		local s = PoseMath.footPlant(PoseMath.expand(Config.Anim.Poses.Stance))
-		expect.near(s.LeftAnkle.pitch :: number, -(-10 + 62 - 48), 1e-9)
-		expect.near(s.RightAnkle.pitch :: number, -(-10 + 50 - 42), 1e-9)
+	test("footPlant: pitch-only legs give the old -(Root + hip + knee) (§11 rule 1)", function()
+		local p = PoseMath.footPlant({
+			Root = { pitch = -10 },
+			LeftHip = { pitch = 62 },
+			LeftKnee = { pitch = -48 },
+			RightHip = { pitch = 50 },
+			RightKnee = { pitch = -42 },
+		})
+		expect.near(p.LeftAnkle.pitch :: number, -(-10 + 62 - 48), 1e-4)
+		expect.near(p.RightAnkle.pitch :: number, -(-10 + 50 - 42), 1e-4)
+		expect.equal(p.LeftAnkle.roll, nil)
 	end)
+
+	test(
+		"T-046 footPlant: the planted foot is level even with hip roll / yaw (every grounded sheet pose)",
+		function()
+			for _, name in
+				{ "Ready", "Stance", "SetReady", "BlockReady", "ReceiveContact", "Landing", "Recharge" }
+			do
+				local p = PoseMath.footPlant(PoseMath.expand((Config.Anim.Poses :: any)[name]))
+				for _, side in { "Left", "Right" } do
+					local foot = PoseMath.toCFrame("Root", p.Root or {}).Rotation
+						* PoseMath.toCFrame(side .. "Hip", p[side .. "Hip"] or {})
+						* PoseMath.toCFrame(side .. "Knee", p[side .. "Knee"] or {})
+						* PoseMath.toCFrame(side .. "Ankle", p[side .. "Ankle"])
+					local up = foot.Rotation.UpVector
+					expect.near(up.Y, 1, 1e-4, `{name} {side} foot level`)
+				end
+			end
+			-- Ready: hips roll 14 outward, so the ankles roll back inward (mirrored per side, same sign in sheet terms).
+			local r = PoseMath.footPlant(PoseMath.expand(Config.Anim.Poses.Ready))
+			expect.truthy((r.LeftAnkle.roll :: number) < -1, "left ankle rolls in")
+			expect.near(r.LeftAnkle.roll :: number, r.RightAnkle.roll :: number, 1e-4, "mirrored")
+			-- keepPitch: the receive's toe rise (sheet ankle -15) stays, the foot is level sideways.
+			local e = PoseMath.footPlant(PoseMath.expand(Config.Anim.Poses.ReceiveEnd), true)
+			expect.near(e.LeftAnkle.pitch :: number, -15, 1e-9, "sheet pitch kept")
+			for _, side in { "Left", "Right" } do
+				local foot = PoseMath.toCFrame("Root", e.Root or {}).Rotation
+					* PoseMath.toCFrame(side .. "Hip", e[side .. "Hip"] or {})
+					* PoseMath.toCFrame(side .. "Knee", e[side .. "Knee"] or {})
+					* PoseMath.toCFrame(side .. "Ankle", e[side .. "Ankle"])
+				expect.near(foot.Rotation.RightVector.Y, 0, 1e-4, `ReceiveEnd {side} foot not rolled`)
+			end
+			local clamped = PoseMath.clampPose(r)
+			expect.near(
+				clamped.LeftAnkle.roll :: number,
+				r.LeftAnkle.roll :: number,
+				1e-9,
+				"§8 clamp keeps the ankle roll"
+			)
+		end
+	)
 
 	test("toCFrame sign convention in the R15 joint frame (X right, Y up, -Z forward)", function()
 		local down = Vector3.new(0, -1, 0)
