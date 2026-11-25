@@ -776,7 +776,8 @@ end
 
 -- R-019: the upper-body joints a one-shot hands to the hold when its def says the hold wins there
 -- (OneShots.<name>.UpperBodyYieldsTo); Root and the legs (Hips / Knees / Ankles) stay with the shot.
-PoseMath.UpperBody = table.freeze({
+-- R-022: a typed local (string keys) before the freeze, so luau-lsp knows the loop key in maskUpperBody is a joint name.
+local upperBody: { [string]: boolean } = {
 	Waist = true,
 	Neck = true,
 	LeftShoulder = true,
@@ -785,7 +786,8 @@ PoseMath.UpperBody = table.freeze({
 	RightElbow = true,
 	LeftWrist = true,
 	RightWrist = true,
-})
+}
+PoseMath.UpperBody = table.freeze(upperBody)
 
 -- R-019: does a one-shot whose def has `yieldsTo` (hold name -> true) give its upper body to hold `holdName`?
 function PoseMath.yieldsUpperBody(yieldsTo: { [string]: boolean }?, holdName: string): boolean

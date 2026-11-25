@@ -9,7 +9,9 @@ Steps, in short:
    first (check what it was from the diff and STATUS.md), then commit it.
 3. Read coord/architect/REVIEWS.md, coord/architect/ANSWERS.md, coord/architect/TASKS.md and coord/coder/STATUS.md.
    Pick the highest-priority unit of work per PROTOCOL.md.
-4. Implement it. Run all checks from CLAUDE.md. If the task has a Playtest section and Roblox Studio MCP tools are
+4. Implement it. Run all checks from CLAUDE.md **plus `bash tools/analyze.sh`** (luau-lsp type check; CI runs it, so it must
+   exit 0 — only the known GetRankInGroupAsync DeprecatedApi warning is allowed; R-022). List every check in the STATUS
+   "Checks" line. If the task has a Playtest section and Roblox Studio MCP tools are
    available, run the playtest; otherwise mark it skipped with the reason.
 5. Commit (`T-###: ...` or `R-###: ...`), append your report to coord/coder/STATUS.md, commit that too,
    then `git pull --rebase && git push`.
