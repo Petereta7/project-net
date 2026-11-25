@@ -1322,7 +1322,7 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
 - **Next passes:** Studio harness (execute_luau: freeze each pose through the debug bridge, measure, print measured / target / Δ, captures),
   then Config.Anim iteration. Studio is connected (Edit). The pose → worst-Δ table starts with pass 1.
 
-### T-046 — pass 1 @ e897d3b (in progress, not DONE)
+### T-046 — pass 1 @ d105bd6 (rebased from e897d3b; in progress, not DONE)
 - Checks: `stylua --check src tests` OK, `selene src` 0/0/0, `lune run tests/run` **25 spec files, 283 passed, 0 failed**, `rojo build` OK.
 - **Harness:** `tools/pose_harness.luau` (paste into MCP `execute_luau`, Client, during Play). It forces each pose through the Studio-only
   `NetAnimForce` attribute, waits 0.45 s, measures the live parts with PoseMetrics and prints measured / target / Δ, the §8 clamp hits, and
