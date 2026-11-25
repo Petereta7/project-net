@@ -985,3 +985,23 @@
     `GetAim()` = the camera look, 0°. I didn't drive a full practice spike; the spike payload reads `GetAim()`, which this verifies.
   - **Ctrl again → locked:** LockCenter, icon off, crosshair on, AutoRotate false, toast "Shift lock on", aim = look.
   - **Console:** clean apart from the known `rbxassetid://203785492` lines, which don't come from our code.
+
+### R-012 FIXED @ c24f7ef
+- Checks: `stylua --check src tests` OK, `selene src` 0/0/0, `lune run tests/run` **21 spec files, 231 passed, 0 failed**, `rojo build` OK.
+- **Fix (A-027):** pure `JumpMath.floatOn(launched, vy, w) = launched and |vy| < w` plus `JumpMath.LAUNCH_VY = 1`. CharacterController keeps
+  `floatArmed` (set on release) and a new `floatLaunched` (reset on release and on respawn). `stepFloat` sets `floatLaunched` the first
+  time it sees `vy > LAUNCH_VY`, then uses `floatOn`. The disarm rules didn't change (state leaves Jumping/Freefall, dive, respawn).
+- **Tests:** the 4 spec cases, plus `floatOn(true, -12, 12) = false` (window edge).
+- **Playtest (MCP, Studio idle in Edit; I started Play and stopped it after):** Rojo sync confirmed (`floatOn` / `floatLaunched` in the
+  Edit sources). Client sampler (StateChanged + PostSimulation root Y, `NetJumpFloat.Enabled` on the first rising step), defaults
+  (FloatTime 0.245, cut 0.5), Space held 0.8 s ×2:
+  | jump | JumpHeight | apex − standing | air |
+  |---|---|---|---|
+  | full 1 | 6.632 | **6.957** | 0.6168 |
+  | full 2 | 6.632 | **6.959** | 0.6167 |
+  Float force on the first airborne step: **false** both times (it was true before the fix). The apex went from 7.42–7.47 to 6.96, so it's
+  now 0.04 under the 7 target. That's inside the requested 7.1 ± 0.15, but only just. Air time is 0.617 against the ≈ 0.64 expected
+  (JumpMath 0.6425). My guess is that the float now starts one step late: on the first step where vy > 1 the force is still off for that
+  step, so it begins in the window only. No extra compensation was added, as A-027 says. If the Architect wants 7.1 back, a +0.1
+  JumpHeight bias would do it.
+- **Console:** clean apart from the known `rbxassetid://203785492` lines and Studio's "Assistant plugin version changed" warning.
