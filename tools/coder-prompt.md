@@ -21,7 +21,12 @@ your STATUS.md report so the Architect can allow it.
 
 Big tasks: commit working, tested slices as you go (e.g. pure module + tests first), so a cut-off iteration loses little.
 
-Never stop a `rojo serve` you didn't start in this same iteration: Studio's Rojo plugin does not reconnect by itself,
-so killing the human's server cuts Studio off until they click Connect again. If you start one to test, stop only that PID.
+Rojo (T-050): never run `rojo serve` in your own shell and never stop any Rojo process — a process started from
+this iteration's shell dies when the iteration ends, and Studio's Rojo plugin does not reconnect by itself. If Rojo
+doesn't answer on `http://127.0.0.1:34872/api/rojo`, start the keepalive detached exactly as start.ps1 does:
+`powershell -NoProfile -ExecutionPolicy Bypass -File tools\rojo-ensure.ps1`, then add a HUMAN.md line asking for one
+Rojo → Connect click. For build checks use `rojo build` only. Rojo's output and exits are logged in `logs\rojo.log`.
+Never edit scripts in Studio through MCP (not even Shared.Config for a measurement): if Rojo isn't synced, mark the
+Studio measurement `pending (Rojo not connected)` and do repo-only work.
 
 Never edit docs/** or coord/architect/**. Never force-push.

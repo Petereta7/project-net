@@ -22,26 +22,28 @@ function Test-Rojo {
         return $false
     }
 }
+#    Rojo runs under tools\rojo-keepalive.ps1 (T-050): restarted on exit, output logged to logs\rojo.log.
+#    The keepalive adopts (watches, never restarts) a Rojo that already answers.
+$KeepaliveLock = Join-Path $repo "logs\rojo-keepalive.lock"
+function Test-Keepalive {
+    if (-not (Test-Path $KeepaliveLock)) { return $false }
+    $kPid = 0
+    [void][int]::TryParse((Get-Content $KeepaliveLock -Raw).Trim(), [ref]$kPid)
+    $p = Get-Process -Id $kPid -ErrorAction SilentlyContinue
+    return [bool]($p -and $p.Name -in @("powershell", "pwsh"))
+}
 if (Test-Rojo) {
     Write-Host "Rojo already running - keeping it (Studio stays connected)." -ForegroundColor Green
-} else {
+} elseif (-not (Test-Keepalive)) {
+    # Only when nothing supervises Rojo: a rojo.exe that doesn't answer would hold the port.
     $stale = Get-Process -Name "rojo" -ErrorAction SilentlyContinue
     if ($stale) {
         Write-Host "Stopping stale Rojo process(es) that don't answer: $($stale.Id -join ', ')"
         $stale | Stop-Process -Force
         Start-Sleep -Seconds 2
     }
-    Write-Host "Starting Rojo..."
-    Start-Process powershell -WindowStyle Minimized -WorkingDirectory $repo -ArgumentList @(
-        "-NoExit", "-Command", "`$host.UI.RawUI.WindowTitle = 'Rojo (leave open)'; rojo serve"
-    )
-    Start-Sleep -Seconds 3
-    if (Test-Rojo) {
-        Write-Host "Rojo started."
-    } else {
-        Write-Host "Rojo did not start - open the 'Rojo (leave open)' window to see why." -ForegroundColor Red
-    }
 }
+& (Join-Path $PSScriptRoot "rojo-ensure.ps1")
 
 # Another Coder loop already running? Then this window only checked Rojo.
 if (Test-Path $LockFile) {
