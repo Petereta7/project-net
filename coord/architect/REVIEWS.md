@@ -264,3 +264,18 @@
   starts within 1 frame of release. Side capture at charge-start + 0.1 s in case (a).
 - **Tests:** pure helper for the mask (Takeoff with a spike charge → upper-body joints come from the hold, legs from the shot; without a charge →
   whole shot as today).
+
+### R-020 — minor — T-053 — PoseMath.shuffle / BodyAnimator shuffleLegs — planted foot skates 0.38–0.40 stud per step
+- **Status:** OPEN (after R-019; also do A-035 RootTrustDistance 12 in the same commit — still missing)
+- **Problem:** the shuffle is a fixed sine on the hips, so the planted foot moves with the body: 0.38–0.40 stud of slide per stance phase
+  (spec ≤ 0.15). At 2 studs of travel per stance phase a ±18° swing can't cover it; ±28° or CycleLength 2.6 (≈ 7.4 steps/s at 9.6 — too fast) would.
+- **Decision:** keep CycleLength 4 (4.8 steps/s at stance speed). **Lock the stance foot analytically** instead of a fixed sine: during a leg's stance
+  phase, remember its planted world point at foot strike and set that hip's angle each frame so the foot stays there —
+  forward/back: hip pitch = `atan2(d_fwd, legLen)`; sideways: hip roll = `atan2(d_side, legLen)` (d = planted point − hip, in the character frame;
+  legLen from the rig's hip→ankle at the current knee bend); knee from the hold. The swing leg moves from its lift-off point to the next strike point
+  (ahead by half a cycle of travel) along the existing lift curve. Clamp to §8 (hip pitch −30 … +130, roll −30 … +50); never let the feet cross
+  (spacing ≥ 0.8 × width). Remote players: same code from their root velocity (a small slide from replication jitter is fine).
+- **Pass:** stance-foot slide ≤ 0.15 stud at 9.6 studs/s forward, back, sideways, diagonal (real RMB-held stance via InputInject), feet level, no
+  crossing, platform still < 3°, cadence 4.8 steps/s. Captures: side + front mid-cycle for Stance and Ready (moving).
+- **Tests:** pure helper: planted point 0.5 ahead of the hip with legLen 2 → hip pitch atan2(0.5, 2) = 14.04°; sideways 0.5 → roll 14.04°;
+  sweep a stance phase at 9.6 studs/s → computed foot world X constant within 0.01.

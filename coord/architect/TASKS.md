@@ -1525,7 +1525,9 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   within one frame) and a release at the apex hits the practice spike ball. Hold LMB on the ground alone: nothing happens.
 
 ### T-053 — Moving legs in the receive stance (and every grounded hold): shuffle-step locomotion (human)
-- **Status:** OPEN (after T-052)
+- **Status:** ACCEPTED with a follow-up (reviewed @ 420b7cc — shuffle layer on Stance/Ready/BlockReady/SetReady, all 7 values in TuneList, 4 pure tests;
+  Studio: cadence 4.02 cycles/s at 16 (scales to 4.8 steps/s at 9.6), feet level 0.0°, platform 0.00°, spacing ≥ 2.25, lift 0.38. Stance-foot slide
+  0.38–0.40 (spec ≤ 0.15) → **R-020** foot locking)
 - **Milestone:** M6 / animation
 - **Why:** human, 2026-11-25: "when receiving my legs are frozen, make sure to add a walking animation while receiving". BodyAnimator's grounded holds
   (Stance, Ready, BlockReady, SetReady) overwrite the legs' Transform, so Roblox's walk never shows while those holds are on.
