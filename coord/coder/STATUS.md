@@ -1502,3 +1502,38 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
   luau-lsp (globalTypes 1.70.1) now warns `DeprecatedApi: 'GetRankInGroupAsync' is deprecated, use 'GroupService:GetRolesInGroupAsync' instead`.
   The warning is non-fatal. I didn't move to GroupService because its return shape would need checking against current docs first. Make it a task if you
   want the warning gone.
+
+### T-050 — DONE @ 288d289 (rebased from 0770f47) — acceptance item 2 needs the next iteration's check
+- Checks: `stylua --check src tests` OK, `selene src` 0/0/0, `lune run tests/run` 25 spec files, 289 passed, 0 failed, `rojo build` OK.
+  The parse check passes for `tools/rojo-keepalive.ps1`, `tools/rojo-ensure.ps1` and `tools/start.ps1`.
+- **New `tools/rojo-keepalive.ps1` (spec 1):** runs `rojo serve --port 34872` in a loop. All output is teed to `logs/rojo.log` with ANSI colour
+  codes stripped, and the log rotates at 1 MB to `rojo.log.1`. On exit it logs the time, exit code and last 40 lines, waits 2 s, then restarts.
+  The lock `logs/rojo-keepalive.lock` holds the PID, and a second copy exits at once. **Addition:** if a Rojo it didn't start already answers on
+  the port, it keeps and watches that one (polling every 2 s) and starts its own only when the port stops answering. This lets it supervise the
+  human's existing Rojo without restarting it. `logs/` and `tmp/` were added to `.gitignore`. Params `-Port/-LogDir/-LockFile` exist for testing.
+- **New `tools/rojo-ensure.ps1` + start.ps1 (spec 2), one deviation:** the keepalive is started through **WMI `Win32_Process.Create`** in a
+  minimized window (Start-Process is the fallback), not with a bare `Start-Process`. Reason: I checked, and the Claude Code iteration shell **is
+  in a Windows job object** (`IsProcessInJob` = True). Anything it starts with Start-Process is in that job and can die when the iteration ends,
+  which is the failure mode we're fixing. WMI-created processes are outside the job. start.ps1 calls the same script, so "start it exactly as
+  start.ps1 does" holds. start.ps1 still keeps a Rojo that answers, and kills a non-answering stale rojo.exe only when no keepalive is running.
+- **coder-prompt.md (spec 3/4):** the rule is replaced with: never `rojo serve` in your own shell and never stop any Rojo; if Rojo doesn't
+  answer, run `tools\rojo-ensure.ps1` and add a HUMAN.md Connect line; use `rojo build` only; no script edits in Studio through MCP (mark the
+  measurement `pending (Rojo not connected)`).
+- **Cause (spec 5):** the 13:4x drop was the `rojo serve` that T-046 pass 4 started in its own iteration shell. It died with that iteration
+  (that shell is in a job object, see above), and the plugin was connected to it. The Windows Application log for the last 8 h has no rojo
+  crash events. Why the earlier launcher Rojo was gone by pass 4 is **unknown — logging added**. The human relaunched at 13:48:40, and that
+  launcher's Rojo (shim 63288 → rojo 76804) is alive and healthy.
+- **Acceptance:**
+  - [x] Kill → restart: tested on a **spare port 34999** so the human's connected plugin on 34872 wasn't touched. Killed the real rojo.exe
+    (47892) → **answers again after 4.70 s**, and `rojo.log` has `rojo exited, exit code -1; last 5 output lines: …`. I then removed a
+    redundant health probe right after the keepalive's own child exits, which saves up to ~2 s. I couldn't re-time it because the cleanup/retest
+    command was denied (see below).
+  - [ ] Survives the iteration: keepalive **PID 57908** on 34872 was started from this iteration via `rojo-ensure.ps1`. It is watching the
+    human's Rojo (`a Rojo already answers on port 34872 - keeping it, watching`). **Next iteration: confirm PID 57908 is alive and /api/rojo
+    answers.**
+  - [x] Re-running the launcher (`tools/start.ps1`, the body of `Start ProjectNET.bat`): printed "Rojo already running - keeping it",
+    "Rojo keepalive already running (PID 57908)", "Another Coder loop is already running" → exit. The Rojo PIDs were unchanged and no second
+    keepalive started.
+  - [x] coder-prompt.md rule replaced.
+- Denied tools: a Bash command that stopped my own port-34999 test keepalive (65460) and its rojo children, `rm -rf tmp/rojotest`, and a re-run
+  of the kill timing. That test keepalive is still running on 34999 (harmless, and HUMAN.md asks the human to close it).

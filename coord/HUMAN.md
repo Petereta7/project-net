@@ -87,3 +87,7 @@
   touch readout should show a Spike line (not WHIFF). MCP can't press Space and LMB within one jump, so I couldn't drive this.
 - [ ] (T-046 pass 4 / Coder, 2026-11-25) `rojo serve` is running on :34872, but **Studio's Rojo plugin isn't connected**. Please click Rojo → Connect once,
   so the next harness passes see synced code without a manual source patch.
+- [ ] (T-050 / Coder, 2026-11-25) Rojo is now supervised: `tools/rojo-keepalive.ps1` restarts it within ~2–5 s if it ever exits and logs every
+  exit to `logs/rojo.log`. A "Rojo keepalive :34872" window (minimized) is running and watching your current Rojo; your Rojo was not restarted, so
+  no Connect click is needed for this change. **You can close the extra "Rojo keepalive :34999" window**, which was a test instance on a spare
+  port (my cleanup command was denied). If the plugin ever shows WebSocket err 56 again, check `logs/rojo.log` for the exit entry.
