@@ -1431,3 +1431,37 @@
 
 _Next batch (Tier 2): minimal rally loop in practice (Rules from T-011 on live touches: serve → touches → landing → point + small score
 label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurements jump the queue when they arrive._
+
+---
+
+### T-050 — Rojo must never die under Studio (human: "make sure these errors don't reoccur")
+- **Status:** OPEN — **do this FIRST** (before T-046 pass 5)
+- **Milestone:** M0 / tooling
+- **Depends on:** —
+- **Why:** human, 2026-11-25 ~1:50 PM PST, after Studio printed
+  `WebSocket error: 400 - Failed ws recv - err: 56 … "An existing connection was forcibly closed by the remote host."`. That error is the Rojo plugin
+  saying the **rojo serve process went away**. Likely chain today: the launcher's Rojo was gone by pass 4; the Coder started `rojo serve` **from its
+  own iteration shell** (STATUS pass 4 "Sync note"); a process started there belongs to that `claude -p` run and dies when the iteration ends → the
+  plugin (connected to it) drops. `coder-prompt.md` even allows "start one to test, stop only that PID". Every past disconnect was also a Rojo
+  restart/kill (T-035). Rojo's output isn't logged anywhere, so we can't see *why* the launcher's Rojo stopped.
+- **Spec:**
+  1. **Supervised Rojo:** new `tools/rojo-keepalive.ps1`, the only way Rojo is started. It runs `rojo serve` (port 34872) in a loop: when it exits,
+     append time, exit code and the last 40 output lines to `logs/rojo.log` (add `logs/` to `.gitignore`), wait 2 s, start again on the same port.
+     Single instance: a PID lock like `coord/coder/loop.lock` (`logs/rojo-keepalive.lock`); a second copy exits at once. All Rojo output is also teed
+     to `logs/rojo.log` (rotate at 1 MB → `rojo.log.1`).
+  2. **start.ps1** launches the keepalive **detached in its own window** (`Start-Process powershell -ArgumentList '-NoExit','-File','tools\rojo-keepalive.ps1'
+     -WindowStyle Minimized`), still keeping a Rojo that already answers on `http://127.0.0.1:34872/api/rojo` (never restarts a healthy one).
+  3. **Coder rule (coder-prompt.md + CLAUDE.md "Tools" note is mine to keep; you edit coder-prompt.md):** replace "If you start one to test, stop
+     only that PID" with: *Never run `rojo serve` in your own shell and never stop any Rojo process. If Rojo doesn't answer, start the keepalive
+     detached exactly as start.ps1 does, then add a HUMAN.md line asking for one Rojo → Connect click.* For build checks use `rojo build` only.
+  4. **No script edits through MCP** (CLAUDE.md): pass 4 patched Studio's `Shared.Config` source by hand. Don't — if Rojo isn't synced, mark the
+     Studio measurement `pending (Rojo not connected)` and do repo-only work.
+  5. **Find today's cause:** check whether a `rojo` process from the launcher window still exists, and anything in its window / Windows event log.
+     Report what you find in STATUS (or "unknown — logging added").
+- **Required tests / checks:** keepalive script parses (`powershell -NoProfile -Command "[ScriptBlock]::Create((Get-Content tools\rojo-keepalive.ps1 -Raw))"`).
+- **Acceptance (report each in STATUS):**
+  [ ] kill the `rojo` child process (NOT the keepalive) once → a new Rojo answers on /api/rojo within 5 s and `logs/rojo.log` has the exit entry
+      (do this only when the human's plugin isn't connected, or say in HUMAN.md that one Connect click is needed afterwards)
+  [ ] start the keepalive from an iteration, end the iteration, and in the **next** iteration confirm the same keepalive PID is alive and Rojo answers
+  [ ] running `Start ProjectNET.bat` again keeps the existing Rojo (no restart) and doesn't start a second keepalive
+  [ ] coder-prompt.md rule replaced

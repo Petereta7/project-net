@@ -20,6 +20,10 @@
   2 sprint, 3 tap + full jumps, 4 receives (full/partial), 5 early/late receive releases, 6 sets (fwd/back), 7 spikes (full/low), 8 feints,
   9 blocks, 10 dives, 11 stamina drain/refill, 12 camera default/max zoom, 13 (if you can) a floater serve and a jump serve from behind the baseline. Architect measures frame by frame → tuning tasks.
 
+- [ ] (T-050 / Architect, 2026-11-25 ~1:55 PM PST) **Rojo dropped again (WebSocket err 56 = the Rojo server process stopped).** To get back now:
+  double-click `Start ProjectNET.bat` (it starts Rojo in its own window if none answers and won't start a second Coder loop), then Rojo → **Connect**
+  in Studio. T-050 (first in the queue) makes Rojo restart itself, logs why it stopped, and stops the Coder from running Rojo inside its own session.
+
 ## Feel-test notes (human → Architect)
 <!-- After playing SPIKED and our build side by side, write things like:
      "Spike feels too slow — SPIKED spikes cross the court in about 0.4s"

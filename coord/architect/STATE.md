@@ -2,13 +2,14 @@
 
 - **Last reviewed commit:** 7d58376
 - **Current milestone:** M2 built — feel tuning + animation fit loop (T-046). Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
-- **Next task ID:** T-050
+- **Next task ID:** T-051
 - **Next review ID:** R-018
 - **Next answer ID:** A-035
 - **Next run-request ID:** X-004
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 1:55 PM PST LIVE: human saw the Rojo WebSocket err 56 again ("make sure these errors don't reoccur") → T-050 FIRST: supervised rojo-keepalive.ps1 (auto-restart, logs/rojo.log), Coder never runs rojo serve in its own shell (it dies with the iteration — pass 4 did exactly that) and never patches Studio scripts via MCP. Pass 4 (R-017 toe-out 12.4 / 16.3 / 13.0 / 12.5, GetRankInGroupAsync) not yet reviewed in detail — looks in spec.
 - 1:47 PM PST: T-046 pass 3 reviewed → A-034. CI was RED e5f4e1f..7f8722b (luau-lsp, Coder fixed in 6510049) and I missed it — ALWAYS check the latest CI run (mcp__github__actions_list) on every review.
 - 1:40 PM PST: T-046 pass 2 reviewed (21/21 fit, timing ±0.012, §9 chains in order, feet level) → A-033; §8 ankle roll ±30 added; R-017 minor toe-out 20.9/25 vs 12/10.
 - 1:27 PM PST: R-015 CLOSED (Studio full-jump apex 7.098, air ~0.70–0.71 at 60 fps). Q-007 → A-032 (30 fps tap ±0.1 OK). Next for Coder: T-046 pass 2, R-016, R-013/R-014, then T-011/T-048/T-049 serve.
