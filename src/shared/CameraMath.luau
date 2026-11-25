@@ -3,6 +3,8 @@
 -- Angles are degrees at the API, radians inside. Yaw turns about world Y (0 = looking along -Z, 90 = looking along
 -- -X), pitch about the camera's X axis (positive = looking up). Rotation order YXZ, like CFrame.fromOrientation.
 
+local Config = require("./Config")
+
 local CameraMath = {}
 
 -- Mouse delta (pixels) -> new angles. Mouse right turns right (yaw decreases), mouse down looks down.
@@ -63,6 +65,32 @@ end
 -- Yaw (degrees) whose level look direction matches `look` (only X/Z are used).
 function CameraMath.yawFromLook(look: Vector3): number
 	return math.deg(math.atan2(-look.X, -look.Z))
+end
+
+-- T-039: multiplicative mouse-wheel zoom. `notches` > 0 zooms out (distance x factor^notches), < 0 zooms in (divides).
+-- A step always moves at least minStep x |notches| studs; the result is clamped to [minZoom, maxZoom].
+-- Defaults are Config.Camera's (ZoomFactor, MinZoom, MaxZoom, MinZoomStep); pass them to override.
+function CameraMath.zoom(
+	distance: number,
+	notches: number,
+	factor: number?,
+	minZoom: number?,
+	maxZoom: number?,
+	minStep: number?
+): number
+	local f = factor or Config.Camera.ZoomFactor
+	local lo = minZoom or Config.Camera.MinZoom
+	local hi = maxZoom or Config.Camera.MaxZoom
+	local step = minStep or Config.Camera.MinZoomStep
+	if notches == 0 then
+		return math.clamp(distance, lo, hi)
+	end
+	local scaled = distance * f ^ notches
+	local least = step * math.abs(notches)
+	if math.abs(scaled - distance) < least then
+		scaled = distance + (if notches > 0 then least else -least)
+	end
+	return math.clamp(scaled, lo, hi)
 end
 
 return CameraMath

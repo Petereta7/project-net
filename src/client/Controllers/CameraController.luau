@@ -1,22 +1,33 @@
 --!strict
--- CameraController (T-028): mouse-locked over-the-shoulder aim camera + centre crosshair (GDD 2, 3.4-3.6).
+-- CameraController (T-028, T-039): over-the-shoulder aim camera + centre crosshair (GDD 2, 3.4-3.6).
 --
--- Replaces Roblox's default camera (Camera.CameraType = Scriptable), so RMB (bump stance / block / feint) no longer
--- swings the view and touches aim with the crosshair: ActionController still reads Workspace.CurrentCamera.CFrame
--- .LookVector, which is this camera's look. Maths in shared/CameraMath (tested); numbers in Config.Camera.
+-- Replaces Roblox's default camera (Camera.CameraType = Scriptable), so RMB (bump stance / block / feint) never swings
+-- the view in shift lock. Touches aim with CameraController:GetAim() (ActionController). Maths in shared/CameraMath
+-- (tested); numbers in Config.Camera.
 --
---   * Mouse lock is active while Config.Camera.LockMouse and not (FreeMouse held, a TextBox focused, the Roblox menu
---     open). While active, MouseBehavior = LockCenter and the icon is hidden every frame (other scripts may reset them)
---     and UserInputService:GetMouseDelta() turns the camera. Otherwise the cursor is free and the angles stay put.
---   * Mouse wheel zooms between MinZoom and MaxZoom by ZoomStep.
+--   * T-039 shift lock = ClientSettings "ShiftLock" (default on), toggled by the ShiftLock action (Left Ctrl; ignored
+--     while a menu is open; InputController already ignores presses while a TextBox has focus). Each toggle shows a
+--     toast "Shift lock on" / "Shift lock off".
+--   * Shift lock ON (T-028 behaviour): the mouse lock is active unless FreeMouse is held, a TextBox is focused or the
+--     Roblox menu is open. While active, MouseBehavior = LockCenter and the icon is hidden every frame (other scripts
+--     may reset them), GetMouseDelta() turns the camera and the crosshair shows. Otherwise the cursor is free.
+--   * Shift lock OFF: cursor visible, no crosshair; while RMB is held (raw MouseButton2, not the BumpStance binding;
+--     not while a TextBox / menu is open) MouseBehavior = LockCurrentPosition and GetMouseDelta() turns the camera at
+--     the same rates, like Roblox's default camera. RMB still reaches InputController as BumpStance (human accepted).
+--     CharacterController hands the facing back to Humanoid.AutoRotate.
+--   * GetAim(): camera look while locked; while unlocked the ray through the cursor
+--     (Camera:ViewportPointToRay(UserInputService:GetMouseLocation())). GetMouseLocation is in viewport pixels from the
+--     top-left of the 3D view, not shifted by the top-bar inset, which is what ViewportPointToRay takes
+--     (ScreenPointToRay is the inset-corrected variant for GUI coordinates).
+--   * Mouse wheel zooms multiplicatively (CameraMath.zoom: ZoomFactor per notch, >= MinZoomStep, MinZoom..MaxZoom).
 --   * Position = CameraMath.desiredPosition, pulled in front of obstacles by a ray from the focus (player characters
 --     and the hitbox visuals excluded; the ball / landing marker are CanQuery = false).
 --   * Config.Camera.LockMouse = false leaves Roblox's default camera in charge (pre-T-028 behaviour, no crosshair);
---     GetLook / GetYaw then report that camera's look.
---   * Character facing (Config.Camera.FaceCamera) is CharacterController's job; it reads GetLook.
+--     GetLook / GetYaw / GetAim then report that camera's look.
+--   * Character facing (Config.Camera.FaceCamera, shift lock on) is CharacterController's job; it reads GetLook.
 --
 -- Debug bridge (Studio only): ReplicatedStorage.NetDebugClient.CameraLook BindableEvent (yaw, pitch) in degrees sets
--- the angles, because MCP can't produce GetMouseDelta reliably.
+-- the angles, because MCP can't produce GetMouseDelta reliably. NetDebugClient.AimProbe BindableFunction returns GetAim().
 
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
@@ -28,6 +39,8 @@ local Workspace = game:GetService("Workspace")
 local CameraMath = require(ReplicatedStorage.Shared.CameraMath)
 local Config = require(ReplicatedStorage.Shared.Config)
 local InputController = require(script.Parent.InputController)
+local ClientSettings = require(script.Parent.Parent.ClientSettings)
+local Toast = require(script.Parent.Parent.Toast)
 
 local CameraController = {}
 
@@ -55,11 +68,37 @@ local function rootOf(character: Model?): BasePart?
 	return if root and root:IsA("BasePart") then root else nil
 end
 
+local function shiftLockOn(): boolean
+	return ClientSettings.get("ShiftLock") == true
+end
+
+local function inputFree(): boolean
+	return UserInputService:GetFocusedTextBox() == nil and not GuiService.MenuIsOpen
+end
+
 local function wantsLock(): boolean
-	return CAM.LockMouse
-		and not InputController:IsDown("FreeMouse")
-		and UserInputService:GetFocusedTextBox() == nil
-		and not GuiService.MenuIsOpen
+	return CAM.LockMouse and shiftLockOn() and not InputController:IsDown("FreeMouse") and inputFree()
+end
+
+-- T-039: shift lock off and RMB held (not over a menu / TextBox) -> the camera turns like Roblox's default.
+local function wantsDragTurn(): boolean
+	return not shiftLockOn()
+		and UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2)
+		and not InputController:IsMenuOpen()
+		and inputFree()
+end
+
+local function turnByMouse()
+	local delta = UserInputService:GetMouseDelta()
+	yaw, pitch = CameraMath.applyDelta(
+		yaw,
+		pitch,
+		delta.X,
+		delta.Y,
+		CAM.YawDegreesPerPixel,
+		CAM.PitchDegreesPerPixel,
+		CAM.MaxPitch
+	)
 end
 
 local function refreshRayFilter()
@@ -89,16 +128,11 @@ local function step()
 	if lockActive then
 		UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
 		UserInputService.MouseIconEnabled = false
-		local delta = UserInputService:GetMouseDelta()
-		yaw, pitch = CameraMath.applyDelta(
-			yaw,
-			pitch,
-			delta.X,
-			delta.Y,
-			CAM.YawDegreesPerPixel,
-			CAM.PitchDegreesPerPixel,
-			CAM.MaxPitch
-		)
+		turnByMouse()
+	elseif wantsDragTurn() then
+		UserInputService.MouseBehavior = Enum.MouseBehavior.LockCurrentPosition
+		UserInputService.MouseIconEnabled = true
+		turnByMouse()
 	else
 		UserInputService.MouseBehavior = Enum.MouseBehavior.Default
 		UserInputService.MouseIconEnabled = true
@@ -173,6 +207,20 @@ function CameraController:GetLook(): Vector3
 	return CameraMath.lookVector(yaw, pitch)
 end
 
+-- T-039: unit direction touches aim along. Shift lock on: the camera look (crosshair at the centre). Shift lock off:
+-- the ray through the mouse cursor (see the header on coordinates).
+function CameraController:GetAim(): Vector3
+	local camera = Workspace.CurrentCamera
+	if not camera then
+		return CameraMath.lookVector(yaw, pitch)
+	end
+	if shiftLockOn() or not CAM.LockMouse then
+		return self:GetLook()
+	end
+	local mouse = UserInputService:GetMouseLocation()
+	return camera:ViewportPointToRay(mouse.X, mouse.Y).Direction.Unit
+end
+
 -- Is the mouse lock (and so the crosshair) active this frame?
 function CameraController:IsMouseLocked(): boolean
 	return lockActive
@@ -190,7 +238,18 @@ function CameraController:Start()
 		if gameProcessed or input.UserInputType ~= Enum.UserInputType.MouseWheel then
 			return
 		end
-		distance = math.clamp(distance - input.Position.Z * CAM.ZoomStep, CAM.MinZoom, CAM.MaxZoom)
+		-- Wheel up (Position.Z > 0) zooms in.
+		distance = CameraMath.zoom(distance, -input.Position.Z)
+	end)
+
+	-- T-039: Left Ctrl toggles shift lock (presses with a TextBox focused never reach here).
+	InputController.Changed:Connect(function(action, isDown)
+		if action ~= "ShiftLock" or not isDown or InputController:IsMenuOpen() or GuiService.MenuIsOpen then
+			return
+		end
+		local on = not shiftLockOn()
+		ClientSettings.set("ShiftLock", on)
+		Toast.show(if on then "Shift lock on" else "Shift lock off")
 	end)
 
 	player.CharacterAdded:Connect(onCharacter)
@@ -214,6 +273,13 @@ function CameraController:Start()
 			pitch = math.clamp(newPitch, -CAM.MaxPitch, CAM.MaxPitch)
 		end)
 		look.Parent = folder
+		-- T-039: AimProbe:Invoke() -> GetAim() of the live controller (MCP's require gets a fresh module copy).
+		local probe = Instance.new("BindableFunction")
+		probe.Name = "AimProbe"
+		probe.OnInvoke = function(): Vector3
+			return CameraController:GetAim()
+		end
+		probe.Parent = folder
 	end
 end
 

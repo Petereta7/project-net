@@ -277,6 +277,7 @@ local Config = {
 	HUD = {
 		Smoothing = 12, -- T-025, 1/s: shown stamina eases toward the server value at this rate
 		GhostTime = 0.4, -- T-025, s: white segment showing stamina just spent
+		ToastDuration = 1.2, -- T-039, s a centred toast ("Shift lock on") stays up
 		ChargeLinger = 0.15, -- T-025, s: charge bar stays visible after the charge ends (a tap is still seen)
 		BottomOffset = 24, -- T-025, px from the screen bottom to the stamina bar
 		StaminaWidth = 320, -- T-025, px
@@ -310,8 +311,9 @@ local Config = {
 	Camera = {
 		Distance = 12, -- T-028 TUNE, studs from the focus to the camera (start zoom)
 		MinZoom = 6, -- T-028 TUNE, studs, closest mouse-wheel zoom
-		MaxZoom = 20, -- T-028 TUNE, studs, farthest mouse-wheel zoom
-		ZoomStep = 2, -- T-028 TUNE, studs per mouse-wheel notch
+		MaxZoom = 400, -- T-039 human: zoom out freely (was 20), studs, farthest mouse-wheel zoom
+		ZoomFactor = 1.15, -- T-039 TUNE, each wheel notch multiplies (out) / divides (in) the distance by this (was ZoomStep 2)
+		MinZoomStep = 1, -- T-039, studs: a wheel notch always moves the camera at least this far
 		FocusHeight = 2, -- T-028 TUNE, studs: focus = root position + (0, this, 0)
 		ShoulderRight = 1.5, -- T-028 TUNE, studs the camera sits right of the focus (over the shoulder)
 		MaxPitch = 80, -- T-028 TUNE, degrees up / down
@@ -325,6 +327,13 @@ local Config = {
 		CrosshairStroke = 1, -- T-028, px dark outline
 		CrosshairColour = { R = 255, G = 255, B = 255 }, -- T-028
 		CrosshairStrokeColour = { R = 20, G = 20, B = 25 }, -- T-028
+	},
+
+	-- T-039: per-player client settings (ClientSettings); T-041 adds saving + the settings menu.
+	Settings = {
+		Defaults = {
+			ShiftLock = true, -- T-039 human: Left Ctrl toggles; on = mouse-locked aim camera, off = free cursor + RMB-drag
+		},
 	},
 
 	Court = {

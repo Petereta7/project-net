@@ -4,7 +4,7 @@
 -- T-015 Receive (GDD 3.4): while bump stance (RMB) is held on the ground, holding PrimaryHit (LMB) charges 0 -> 1 over
 -- Config.Receive.ChargeTime. On release, if the drawn ball (BallRenderer) touched the receive box this frame (T-021:
 -- TouchMath.receiveSweepHit on the segment previous drawn position -> current, Zone hitbox multiplier from the last
--- PlayerState, no tolerance), it fires Net.TouchRequest { kind = "Receive", aim = camera LookVector, charge,
+-- PlayerState, no tolerance), it fires Net.TouchRequest { kind = "Receive", aim = CameraController:GetAim(), charge,
 -- clientTime = GetServerTimeNow() } and shows a placeholder bump pose (both arms forward) for Config.Receive.PoseDuration.
 -- T-021 input buffer: otherwise the release *arms* the receive for Config.Receive.BufferTime with the charge it had at
 -- release; every frame while armed the same swept test runs and the request fires the moment the ball enters the box
@@ -25,7 +25,7 @@
 -- Config.Spike.ChargeTime with a placeholder cocked pose (hitting arm raised); LMB on the ground does nothing. Pressing
 -- BumpStance (RMB) during the charge turns it into a Feint. Landing cancels the charge. On release the swing pose shows
 -- for Config.Spike.PoseDuration; if the drawn ball is in the spike sphere (TouchMath.spikeSweepFraction, swept, no
--- tolerance) it fires { kind = "Spike" | "Feint", aim = camera LookVector, charge, clientTime = entry time, root =
+-- tolerance) it fires { kind = "Spike" | "Feint", aim = CameraController:GetAim(), charge, clientTime = entry time, root =
 -- HumanoidRootPart CFrame } and
 -- predicts TouchMath.buildSpike / buildFeint. Otherwise the release is armed for Config.Spike.BufferTime (log
 -- "[NET] Spike buffered ..."); running out or landing first is a whiff (log "[NET] Spike whiff ..."), nothing is sent.
@@ -66,6 +66,7 @@ local Trajectory = require(ReplicatedStorage.Shared.Trajectory)
 local Tune = require(ReplicatedStorage.Shared.Tune)
 local Types = require(ReplicatedStorage.Shared.Types)
 local BallRenderer = require(script.Parent.BallRenderer)
+local CameraController = require(script.Parent.CameraController)
 local InputController = require(script.Parent.InputController)
 
 -- Placeholder pose (visual only): shoulder joints rotated this far about their X axis -> arms point forward.
@@ -305,13 +306,9 @@ end
 
 -- Send the receive request (the ball is known to be in the box), predict it, show the pose.
 local function fireReceive(root: BasePart, charge: number, clientTime: number, timing: number?)
-	local camera = Workspace.CurrentCamera
-	if not camera then
-		return
-	end
 	local payload: Types.TouchRequestPayload = {
 		kind = "Receive",
-		aim = camera.CFrame.LookVector,
+		aim = CameraController:GetAim(), -- T-039: cursor ray when shift lock is off
 		charge = charge,
 		clientTime = clientTime,
 		root = root.CFrame,
@@ -338,13 +335,9 @@ end
 
 -- Send the set request (the ball is known to be in the hitbox), predict it, show the pose.
 local function fireSet(root: BasePart, back: boolean, clientTime: number, timing: number?)
-	local camera = Workspace.CurrentCamera
-	if not camera then
-		return
-	end
 	local payload: Types.TouchRequestPayload = {
 		kind = "Set",
-		aim = camera.CFrame.LookVector,
+		aim = CameraController:GetAim(), -- T-039: cursor ray when shift lock is off
 		charge = 1,
 		clientTime = clientTime,
 		setBack = back,
@@ -391,13 +384,9 @@ end
 -- T-019: send the spike / feint request (the ball is known to be in the sphere) and predict it. The swing pose was
 -- already shown at release.
 local function fireSpike(root: BasePart, charge: number, feint: boolean, clientTime: number, timing: number?)
-	local camera = Workspace.CurrentCamera
-	if not camera then
-		return
-	end
 	local payload: Types.TouchRequestPayload = {
 		kind = if feint then "Feint" else "Spike",
-		aim = camera.CFrame.LookVector,
+		aim = CameraController:GetAim(), -- T-039: cursor ray when shift lock is off
 		charge = charge,
 		clientTime = clientTime,
 		root = root.CFrame,

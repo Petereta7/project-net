@@ -30,6 +30,8 @@
 --   * Facing (T-028): with Config.Camera.FaceCamera, AutoRotate is off and every frame (RenderStep "NetFaceCamera",
 --     right after the camera) the root turns to the camera's flat look (CameraController:GetLook), like shift lock.
 --     The dive owns the facing while it runs and hands it back at the end (AutoRotate = not FaceCamera).
+--     T-039: only while ClientSettings "ShiftLock" is on; with it off AutoRotate is on (the character faces its move
+--     direction, like Roblox's default). Toggling re-applies AutoRotate at once (not during a dive).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -47,6 +49,7 @@ local Types = require(ReplicatedStorage.Shared.Types)
 local ActionController = require(script.Parent.ActionController)
 local CameraController = require(script.Parent.CameraController)
 local InputController = require(script.Parent.InputController)
+local ClientSettings = require(script.Parent.Parent.ClientSettings)
 
 local CharacterController = {}
 
@@ -77,6 +80,11 @@ local diveVelocity: LinearVelocity? = nil
 -- T-036 jump float
 local floatArmed = false -- airborne from our own charged jump
 local floatForce: VectorForce? = nil
+
+-- T-039: the character faces the camera only with FaceCamera and shift lock on.
+local function facesCamera(): boolean
+	return Config.Camera.FaceCamera and ClientSettings.get("ShiftLock") == true
+end
 
 local function isGrounded(h: Humanoid): boolean
 	return h.FloorMaterial ~= Enum.Material.Air
@@ -277,7 +285,7 @@ end
 local function endDive(h: Humanoid)
 	diveStartClock = nil
 	h.HipHeight = diveSavedHipHeight
-	h.AutoRotate = not Config.Camera.FaceCamera
+	h.AutoRotate = not facesCamera()
 end
 
 -- T-024: every Heartbeat while diving. Returns true while the dive (lunge or recovery) runs.
@@ -363,7 +371,7 @@ end
 -- T-028: turn the character to the camera's flat look (skipped while diving, dead, or looking straight up / down).
 local function faceCamera()
 	local h = humanoid
-	if not h or h.Health <= 0 or diving() then
+	if not h or h.Health <= 0 or diving() or not facesCamera() then
 		return
 	end
 	local root = h.RootPart
@@ -393,7 +401,7 @@ local function onCharacter(character: Model)
 	end
 	h.UseJumpPower = false
 	h.JumpHeight = Tune.get("Jump.MinHeight")
-	h.AutoRotate = not Config.Camera.FaceCamera
+	h.AutoRotate = not facesCamera()
 	h:SetStateEnabled(Enum.HumanoidStateType.Jumping, false)
 	h.StateChanged:Connect(function(_old: Enum.HumanoidStateType, new: Enum.HumanoidStateType)
 		if new ~= Enum.HumanoidStateType.Jumping then
@@ -463,6 +471,14 @@ function CharacterController:Start()
 					diveQueuedUntil = os.clock() + Tune.get("Dive.LandBuffer") -- T-024: dive on touchdown
 				end
 			end
+		end
+	end)
+
+	-- T-039: shift lock toggled -> hand the facing to / take it from AutoRotate (the dive keeps it until it ends).
+	ClientSettings.Changed:Connect(function(key)
+		local h = humanoid
+		if key == "ShiftLock" and h and not diving() then
+			h.AutoRotate = not facesCamera()
 		end
 	end)
 
