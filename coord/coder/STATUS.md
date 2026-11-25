@@ -1861,3 +1861,61 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
     covers both ends.
   - Console clean (known 203785492 lines, Assistant-plugin version warning).
 - Next: R-020 (+ A-035), then R-021.
+
+### R-020 FIXED @ 350fc89 (+ A-035)
+- **Foot lock (PoseMath, pure):**
+  - `lockHip(dFwd, dSide, legLen)` returns `atan2(d, legLen)` for pitch and roll.
+  - `legVector` is the leg's FK: straight thigh / shin, the game's toCFrame, under the Root rotation.
+  - `legIK` is a two-link solve: hip pitch and roll plus knee, hip yaw kept from the hold. It's damped Gauss-Newton seeded with
+    lockHip, and every step is clamped to §8 (hip pitch −30…130, roll −30…50, knee −145…0). An out-of-reach target ends on the
+    nearest reachable point.
+  - `shuffleFeetStep` tracks each foot in the ground frame relative to the hold's foot. A planted foot keeps its world point: each
+    frame it moves back by the body's travel and turns against the body's yaw. A swinging foot eases (smoothstep) from its lift-off
+    point to the next strike point, which follows the current direction. If the feet would close past 0.8 × width, the swinging foot
+    gives way.
+  - `shuffle(hold, feet, …)` solves both legs against the hold, adds the RootBob (the IK lifts the target by the drop, so the planted
+    foot stays on the floor) and the KneeLift swing curve.
+  - `PoseMath.shuffle`'s signature changed. The old fixed-sine version, `HipSwing` and `HipRoll` are removed from Config and TuneList.
+- **BodyAnimator:**
+  - Thigh and shin lengths come from each rig's hip / knee / ankle attachments (default R15: 0.863 / 0.9725).
+  - Width = `footSpacing` of the current hold.
+  - Per frame: travel = root velocity × dt in the root frame, yaw delta from the LookVector. Remote players run the same code from
+    their replicated velocity.
+  - Studio only: the `NetShufflePlanted` attribute on the character (1 = left, 2 = right) is a measurement aid.
+- **Deviation → Q-009:** the R15 leg can't reach the 2 studs of travel a 0.5 stance share needs, so `Shuffle.StanceFraction = 0.30`
+  (forward / back) and `SideStanceFraction = 0.15` (sideways) give a short float between steps. Both are TUNE and in TuneList.
+  CycleLength stays 4, so the cadence stays 4.8 steps/s at 9.6.
+- **Offline (`lune run tools/shuffle_fit`, new):** 4 holds × 6 directions at 9.6 studs/s, 60 fps.
+  - Worst stance slide **0.066**. Planted ankle at most +0.066 above its hold height (at the stride ends), never below it.
+  - Minimum spacing above 0.8 × width everywhere. Hip pitch, roll and knee all stay inside §8.
+  - A 0.36 stance share slides 0.13 forward. A 0.17 side share slides 0.17 on the diagonal.
+- **A-035:** `Net.RootTrustDistance` 8 → **12** (`-- A-035: 12 for the +60 % jump (was 8)`).
+  - New TouchMath test: a claim 9.48 up and 6 across from the last sample passes at 12 and fails at 8.
+  - Dive spec A-025: "12 studs off fails" → "trust + 1 off fails". "History alone would reject" now checks the old bound (8), because
+    11.7 is inside 12.
+  - **Not done:** the rising-practice-block re-run (offset logged, accepted).
+- **Tests (5 new / reworked):**
+  - lockHip: 0.5 / 2 → 14.036°, both axes.
+  - legIK reaches 3 in-range targets within 1e-3, and an out-of-reach target stays unclamped by §8.
+  - Planted foot at 9.6 studs/s forward, back, right and left: the world coordinate along the travel axis stays constant within
+    **0.01** through every stance phase (Ready, 240 frames).
+  - shuffleFeetStep: planted position, turning 90° left moves the planted point to the right, and the sideways strike spread.
+  - All holds × 6 directions: spacing ≥ 0.8 × width and no §8 clamp on any frame. The weight / settle / phase test is kept.
+- Checks: `stylua --check src tests` OK, `selene src` 0/0/0, `lune run tests/run` **315 passed, 0 failed**, `rojo build` OK,
+  `bash tools/analyze.sh` exit 0 (only the GetRankInGroupAsync DeprecatedApi warning).
+- **Playtest (MCP, Rojo synced):**
+  - Setup: BumpStance held through InputInject, real W / S / D / A / W+D key input for 2 s each. Sampled every PostSimulation, with
+    planted frames taken from `NetShufflePlanted` and sole = foot centre − half its height.
+  - Speed 9.60 in every run. The body stays facing forward, so the moves are true forward / back / strafe / diagonal in the body frame.
+  - **Worst planted slide per run (L / R):** forward 0.064 / 0.075, back 0.080 / 0.094, right 0.040 / 0.040, left 0.040 / 0.050,
+    diagonal 0.040 / 0.075. **All ≤ 0.15.**
+  - Planted sole tilt ≤ 3.6°.
+  - Cadence: 4–5 left strikes per 1.75 s window. That's 4.8 steps/s by construction (phase is advanced by distance).
+  - **Pre-existing, not from this change:** standing still in Stance, the right sole is **−0.081** (into the floor) and the left
+    +0.033. In the idle pose both are 0.00. The Stance hold's legs differ (LeftHip 62 / Knee −48, RightHip 50 / Knee −42), and the
+    shuffle keeps each leg's hold height, so the same offsets show while moving. A Stance-hold fix (T-046 sheet) is the Architect's call.
+  - **Captures: partial.** I got one side capture moving forward in Stance, mid-float with both feet just off the floor and the hitbox
+    visuals hidden. Driving the character for the front capture walked it off the map. I did not get a Ready capture or front captures.
+  - Console clean: known 203785492 lines, Assistant-plugin warning, and one infinite-yield warning from my own MCP probe
+    (WaitForChild PlayerModule).
+- Next: R-021, then R-013.
