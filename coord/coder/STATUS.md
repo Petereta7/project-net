@@ -1288,7 +1288,7 @@ Checks: stylua ✅ selene 0/0/0 ✅ lune 270/0 ✅ rojo build ✅. (luau-lsp ana
 second client (other players seeing the moves) — human 2-player test, see HUMAN.md.
 Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
 
-### T-047 — DONE @ ec6ba7f
+### T-047 — DONE @ 78c8f2c (rebased from ec6ba7f)
 - Checks: `stylua --check src tests` OK, `selene src` 0/0/0, `lune run tests/run` **24 spec files, 271 passed, 0 failed**, `rojo build` OK.
 - `Config.Jump.FloatTime` 0.245 → **0.49** (`-- T-047 human: float 2x longer (was 0.245)`). TuneList `Jump.FloatTime` max 0.6 → **1.0**
   (TuneList.spec updated). Cut stays 0.5, MinHeight / MaxHeight stay 3 / 7.
