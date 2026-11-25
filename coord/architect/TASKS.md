@@ -1497,7 +1497,10 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
 - **Playtest:** 4 full jumps: apex 11.2 ± 0.15, air 0.875 ± 0.05; a practice spike (key 8) and block (key 9 or the block mode) still connect.
 
 ### T-052 — Spike: LMB held before take-off starts the charge exactly at take-off (human)
-- **Status:** OPEN (after T-051; small)
+- **Status:** ACCEPTED (reviewed @ 72eda08 — held-from-ground flag (consumed by stance/receive, cleared on release/dive/respawn), charge starts at
+  the releaseJump clock exactly (Jumping state fires +16 ms later), TakeoffGrace 0.15 in Config + TuneList, 2 pure tests (start + landing-cancel
+  cases); Studio: LMB alone does nothing, release-before/consumed → nothing, RMB → feint, 4/4 practice spikes at charge 1.00 / 140 studs/s.
+  **A-035 (RootTrustDistance 8 → 12) is not in it — do it first in T-053's commit**)
 - **Milestone:** M2 / feel
 - **Why:** human, 2026-11-25: "if I'm holding left click while I'm charging my jump, as soon as I jump my spike should be charging. A spike
   shouldn't charge before I officially jump, but I should be able to hold the button so it's frame perfect."
