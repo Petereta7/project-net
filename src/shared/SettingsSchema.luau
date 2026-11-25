@@ -332,6 +332,21 @@ function SettingsSchema.merge(base: { [string]: any }, clean: { [string]: any })
 	return out
 end
 
+-- R-014: the copy a player ends up with when the join load returns. `pending` holds the clean edits that arrived while
+-- loading (merged into {} with `merge`, or nil); they win per key over `loaded`. Returns (data, changed) — `changed` is
+-- true when the result differs from `loaded`, i.e. it has to be written. Never returns `loaded` itself.
+function SettingsSchema.joinMerge(
+	loaded: { [string]: any },
+	pending: { [string]: any }?,
+	encode: (any) -> string
+): ({ [string]: any }, boolean)
+	if not pending then
+		return table.clone(loaded), false
+	end
+	local data = SettingsSchema.merge(loaded, pending)
+	return data, encode(data) ~= encode(loaded)
+end
+
 -- See the header. Returns (clean partial settings, nil) or (nil, reason).
 function SettingsSchema.sanitize(
 	raw: unknown,

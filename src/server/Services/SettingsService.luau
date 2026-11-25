@@ -3,7 +3,9 @@
 --
 -- * Store: DataStore "PlayerSettings_v1", key "u_<UserId>", value = the sanitized settings table.
 -- * Join: GetAsync in pcall, Config.Settings.LoadRetries extra attempts Config.Settings.RetryDelay s apart; the result
---   (or {} when nothing is saved / loading failed) goes to that client on Net.SettingsState.
+--   (or {} when nothing is saved / loading failed) goes to that client on Net.SettingsState. Saves that arrive before
+--   the load returns are only collected (R-014): no write before the load; then SettingsSchema.joinMerge puts them over
+--   the loaded copy per key and writes once if that changed anything.
 -- * Net.SettingsSave(payload): dropped beyond Config.Settings.SaveRequestsPerSecond per player per second; otherwise
 --   SettingsSchema.sanitize (table, JSON <= MaxPayloadBytes, known keys, allowlisted bindings, clamped numbers; a
 --   refused payload changes nothing) and the clean values are merged over that player's copy (SettingsSchema.merge:
@@ -18,7 +20,8 @@
 -- request types (the legacy GetAsync / SetIncrementAsync values "should not be used").
 --
 -- Debug bridge (Studio only): ServerStorage.NetDebug.SettingsDebug BindableFunction (userId: number) -> that player's
--- in-memory settings table (or nil), so MCP playtests can check that malformed saves changed nothing.
+-- in-memory settings table (or nil), so MCP playtests can check that malformed saves changed nothing. The NetDebug
+-- folder's SettingsLoadDelay attribute (seconds, Studio only) delays the join load to test saves made while loading.
 
 local DataStoreService = game:GetService("DataStoreService")
 local HttpService = game:GetService("HttpService")
@@ -36,6 +39,8 @@ local S = Config.Settings
 
 type Entry = {
 	data: { [string]: any },
+	loaded: boolean, -- R-014: false until the join load returns; no write is scheduled before that
+	pending: { [string]: any }?, -- clean edits received while loading (win per key over the loaded copy)
 	dirty: boolean,
 	lastWrite: number,
 	scheduled: boolean,
@@ -137,6 +142,10 @@ local function onSave(player: Player, payload: unknown)
 	if not clean then
 		return
 	end
+	if not entry.loaded then
+		entry.pending = SettingsSchema.merge(entry.pending or {}, clean)
+		return
+	end
 	local merged = SettingsSchema.merge(entry.data, clean)
 	if encode(merged) == encode(entry.data) then
 		return -- nothing valid in it (or no change): nothing to write
@@ -173,9 +182,21 @@ local function load(userId: number): { [string]: any }
 	return {}
 end
 
+-- Studio only: ServerStorage.NetDebug attribute SettingsLoadDelay (seconds) stubs a slow join load for playtests.
+local function debugLoadDelay(): number
+	if not RunService:IsStudio() then
+		return 0
+	end
+	local folder = ServerStorage:FindFirstChild("NetDebug")
+	local value = folder and folder:GetAttribute("SettingsLoadDelay")
+	return if type(value) == "number" then value else 0
+end
+
 local function onPlayerAdded(player: Player)
 	local entry: Entry = {
 		data = {},
+		loaded = false,
+		pending = nil,
 		dirty = false,
 		lastWrite = -math.huge,
 		scheduled = false,
@@ -185,14 +206,23 @@ local function onPlayerAdded(player: Player)
 	}
 	entries[player] = entry
 	task.spawn(function()
-		local data = load(player.UserId)
+		local loadDelay = debugLoadDelay()
+		if loadDelay > 0 then
+			task.wait(loadDelay)
+		end
+		local loaded = load(player.UserId)
 		if entries[player] ~= entry then
-			return
+			return -- left while loading: the stored copy stays as it was (pending edits are dropped, never written over it)
 		end
-		if not entry.dirty then -- a save that arrived while loading wins
-			entry.data = data
-		end
+		local data, changed = SettingsSchema.joinMerge(loaded, entry.pending, encode)
+		entry.data = data
+		entry.pending = nil
+		entry.loaded = true
 		Net.SettingsState():FireClient(player, entry.data)
+		if changed then
+			entry.dirty = true
+			scheduleWrite(player, entry)
+		end
 	end)
 end
 

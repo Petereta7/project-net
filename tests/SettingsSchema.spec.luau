@@ -185,6 +185,29 @@ return function(test)
 		local fromEmpty = SettingsSchema.merge({}, junk)
 		expect.equal(fromEmpty.Bindings, nil, "no empty Bindings table created")
 	end)
+	test("R-014 joinMerge: edits made during the join load win per key, the loaded copy is kept", function()
+		local loaded = { ShiftLock = false, Bindings = { Jump = { "E" } } }
+		local pending = SettingsSchema.merge({}, { ShiftLock = true })
+		local data, changed = SettingsSchema.joinMerge(loaded, pending, encode)
+		expect.equal(data.ShiftLock, true)
+		expect.equal(data.Bindings.Jump[1], "E")
+		expect.equal(changed, true)
+		expect.equal(loaded.ShiftLock, false, "input unchanged")
+		-- two saves during the load, a binding edit merged action by action
+		local p2 = SettingsSchema.merge(pending, { Bindings = { Dive = { "F" } } })
+		local d2 = SettingsSchema.joinMerge(loaded, p2, encode)
+		expect.equal(d2.Bindings.Jump[1], "E")
+		expect.equal(d2.Bindings.Dive[1], "F")
+		expect.equal(d2.ShiftLock, true)
+		-- an edit equal to what's stored: nothing to write
+		local _, same = SettingsSchema.joinMerge(loaded, { ShiftLock = false }, encode)
+		expect.equal(same, false)
+		-- no edits during the load
+		local d3, c3 = SettingsSchema.joinMerge(loaded, nil, encode)
+		expect.equal(c3, false)
+		expect.equal(d3.Bindings.Jump[1], "E")
+		expect.truthy(d3 ~= loaded, "a copy, not the loaded table")
+	end)
 	test("T-042: every new setting has its default, type and range", function()
 		local d = Config.Settings.Defaults
 		local r = Config.Settings.Ranges :: any
