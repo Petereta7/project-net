@@ -1036,7 +1036,7 @@
 ---
 
 ### T-039 — Camera: zoom out freely + shift lock toggle (Left Ctrl) with an unlocked mode
-- **Status:** OPEN — first in this batch (human, 2026-11-25 ~11:55 AM PST)
+- **Status:** ACCEPTED (reviewed @ af4d9d5 — zoom tests incl. min-step edge cases, 30 notches → 400.00; Ctrl toggle, unlocked AutoRotate + RMB LockCurrentPosition; GetAim = cursor ray 0.0000° (GetMouseLocation verified as viewport coords); RMB-drag yaw needs a human hand check)
 - **Milestone:** M2 / Tier 1 polish (camera)
 - **Depends on:** —
 - **Why:** human: "allow me to zoom out as much as I want" and "shift shouldn't be locked but an option — I should be able to un-shift-lock
