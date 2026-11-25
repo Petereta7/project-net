@@ -1585,3 +1585,28 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
   harness `SpikeCocked` row drops the old `R.upperArm 155` target and keeps `R.elbow` 100, and it now prints a `BOW` line (`bow FIT` / `OUT`).
 - **Not done:** a real jump + held-LMB spike (I drove forced poses and the one-shot, not key input) and the remote view (needs the 2-player test).
 - Console: clean apart from the known `rbxassetid://203785492` lines and the Assistant-plugin version warning. Studio is back in Edit.
+
+### T-046 — pass 5 @ fc20716 (measurement only, no code change; in progress, not DONE)
+- Checks: `stylua --check src tests` OK, `selene src` 0/0/0, `lune run tests/run` 26 spec files, 297 passed, 0 failed, `rojo build` OK.
+  Studio synced through the keepalive Rojo (Studio `Shared.Config` 49546 bytes = repo file). No script edits through MCP.
+- **Split step (§10.1):** forced Stance, then `NetAnimShot = "SplitStep"` at 0.2× speed, sampled every PostSimulation (60 samples):
+  | measure | measured | sheet | Δ |
+  |---|---|---|---|
+  | Root Y peak | **+0.150 @ 0.043 s** | +0.15 @ 0.04 | 0 / +0.003 s |
+  | Root Y dip | **−0.100 @ 0.083 s** | −0.10 @ 0.08 | 0 / +0.003 s |
+  | knee (included, base 138) | **+15.0 @ 0.043, −10.0 @ 0.083** | −40 → −25 → −50 (+15 / −10) | 0 |
+  | back to stance | **0.120 s** | 0.12 s | 0 |
+  The 0.003 s is one sample at 0.2× speed, so it's inside ±0.03. It fires on entering bump stance. The "when an opponent hits" trigger needs a
+  rally / opponent, so that waits for the serve and rally work.
+- **Real dive through key input** (W held, Q pressed, sampled every frame; this is the hand-off and lunge physics, not the forced timeline):
+  the lunge starts at walk speed 16 → 68–90 stud/s on the first frame. The local body goes into the dive the same frame (trunk 13 → 19 → 38°).
+  The replicated `NetPose = "Dive"` follows 3 frames later (expected, attribute replication). **Lunge 14.64 studs** (spec 14, pass 3 15.0).
+  Trunk reaches **90° at +0.30 s** and holds 88° flat in the slide, with UpperTorso 1.6 below the root. Recovery starts at ~+0.83 s, and the character
+  is standing at ~+1.15 s from the lunge start (**busy ≈ 1.15–1.17 s**, spec 1.15). No pop at the hand-off: trunk speed is continuous across it.
+  Server log: `Dive start … stamina 100.0`, then 85.0 (stamina cost applied).
+- **Capture:** `T046p5_dive_game` (default gameplay camera, hitbox parts hidden, mid-slide at 0.03× speed). From behind, the body reads as flat and
+  low on the floor. Part of that capture frame is black, which is a Studio capture artifact, not the game.
+- **Pose → worst Δ:** unchanged from pass 4 + R-018 (split step 0 / ±0.003 s).
+- **Not done:** the 2-player replication check. One MCP client can't open a second player; that needs Test → Clients 2, so it's in HUMAN.md.
+  Remaining for T-046: that check. Next iteration: R-016 (BlockTakeoff).
+- Console: clean apart from the known `rbxassetid://203785492` lines and the Assistant-plugin version warning. Studio is back in Edit.
