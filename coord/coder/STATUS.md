@@ -1475,7 +1475,7 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
   the 2-player replication check. Then R-016.
 - Console: clean apart from the known `rbxassetid://203785492` lines and the Assistant-plugin version warning.
 
-### T-046 — pass 4 @ 0edc04f (in progress, not DONE) + R-017 FIXED @ 0edc04f
+### T-046 — pass 4 @ 5c1e141 (rebased from 0edc04f; in progress, not DONE) + R-017 FIXED @ 5c1e141
 - Checks: `stylua --check src tests` OK, `selene src` 0/0/0, `lune run tests/run` **25 spec files, 289 passed, 0 failed**, `rojo build` OK.
 - **R-017 (toe-out):** kept hip roll 24 (width) and took the out-turn back with hip yaw. Ready `Hips.yaw` 12 → 3; Stance `LeftHip.yaw` 10 → −5,
   `RightHip.yaw` 10 → −3; ReceiveContact / ReceiveEnd L 10 → −2, R 10 → −1 (negative = slight internal rotation at the joint; the roll still
@@ -1498,3 +1498,7 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
 - **Next (pass 5):** split step timing (0.12 s hop), a real dive through key input (hand-off + lunge physics), side captures with hitbox visuals off,
   the 2-player replication check. Then R-016.
 - Console: clean apart from the known `rbxassetid://203785492` lines and the Assistant-plugin version warning.
+- **A-034 PlaceOwner swap @ 0346842:** `player:GetRankInGroup` → `GetRankInGroupAsync` (pcall and fallback unchanged). `tools/analyze.sh` passes (exit 0), but
+  luau-lsp (globalTypes 1.70.1) now warns `DeprecatedApi: 'GetRankInGroupAsync' is deprecated, use 'GroupService:GetRolesInGroupAsync' instead`.
+  The warning is non-fatal. I didn't move to GroupService because its return shape would need checking against current docs first. Make it a task if you
+  want the warning gone.
