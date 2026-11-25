@@ -1741,3 +1741,33 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
 - **Not done:**
   - Captures of Ready / BlockReady / SetReady while moving (same code path).
   - A real RMB-held stance walk at 9.6 studs/s. Next time I'll use `NetDebugClient.InputInject` (the T-052 harness).
+
+### T-054 — DONE @ 69dd7d0
+- **PoseMath:** new `QuadIn` easing, `diveLegKeys(total, phases, legs, land, flat)` (a legs-only track: DiveLand's legs at
+  DivePhases.Land → DiveSlide's flat legs at +Drop (QuadIn) → knees `Bounce`° more bent at +Drop + 0.4·BounceTime (QuadOut) → flat
+  again at +Drop + BounceTime (QuadInOut); keys past the recovery start are dropped), and `sampleEased` (per-key easing, nil outside
+  the track).
+- **Config.Anim:** `DiveLegDrop 0.07`, `DiveLegBounce 10`, `DiveLegBounceTime 0.12`. **Deviation:** the bounce is stored as a positive
+  10° extra bend (−5 → −15), not as −15, because Config.spec requires every non-pose number to be ≥ 0. All three are in TuneList
+  (Animation group) and read through Tune.get when each dive starts.
+- **DiveSlide** legs: Hips 0, Knees −45 → **−5**, Ankles −40 → **−30**. **DiveHandsUnder** legs are also changed to −5 / −30, so the shins
+  don't pop back up to −45 during the hands-under key. The push still brings the knees under (−120) as before.
+- **BodyAnimator:** `newDiveShot` builds the leg track (mirrored poses for a left reach). `sampleOneShot` overrides the leg joints with
+  it, so both the real dive hold and the Studio `NetAnimShot = "Dive"` harness play it. Remote players run the same code.
+- **Tests (1 new):** key times 0.32 / 0.39 / 0.51, sorted and inside [Land, recovery start]. Knees −45 / −5 / −15 / −5, hips 0, ankles −30,
+  DiveSlide and HandsUnder knees −5. Ease-in at the half time = −35. Bounce peak −15. Every sample stays inside §8. A short dive
+  cuts the bounce.
+- Checks: `stylua --check` OK, `selene` 0/0/0, `lune run tests/run` **306 passed, 0 failed**, `rojo build` OK.
+- **Playtest (MCP, real key input via InputInject "Dive", samples every PostSimulation):**
+  - **Knees (wall-clock time from the key press):** −44.9 @ 0.333 (land), −38.1 @ 0.366, −28.1 @ 0.383, −14.0 @ 0.399 (accelerating
+    fall), −8.3 @ 0.416 (on the floor), rebound to −14.9 @ 0.449, then −7.8 @ 0.500 and −5.0 from 0.533 through the slide.
+    Ankles −40 → −30.
+  - **Floor:** from 0.30 to 0.88 the lowest leg part never goes below **+0.18** above the floor (the flat legs rest at +0.19). The
+    drop does not sink the feet, so I didn't change Root Y.
+  - **Pre-existing dips I didn't touch** (they are outside this task's window): −0.40 during the lunge push (≈0.08) and −0.39
+    as the knees come under in the push-up (≈0.98).
+  - **Captures:** `T054_land_plus_003` and `T054_land_plus_007` (forced timeline at 0.02× speed, side camera). Hitbox visuals were on,
+    so the views are partly blocked; the flat legs on the floor show at +0.07.
+  - **Not captured:** +0.12 and the slide. Those are covered by the numeric samples above.
+  - Console: clean apart from the known 203785492 lines and the Assistant-plugin warning.
+- **Not done:** the optional leg-slap thump.
