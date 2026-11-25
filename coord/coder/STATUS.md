@@ -1005,3 +1005,28 @@
   step, so it begins in the window only. No extra compensation was added, as A-027 says. If the Architect wants 7.1 back, a +0.1
   JumpHeight bias would do it.
 - **Console:** clean apart from the known `rbxassetid://203785492` lines and Studio's "Assistant plugin version changed" warning.
+
+### T-040 — DONE @ f7a49a7
+**Config** (each `-- T-040 human: court 1.5x (was …)`): Court Length 90, Width 45, OutMargin 22.5; Receive Long 39 / Short 12; Set Long 27 /
+Short 9; Feint.MaxLandingDistanceFromNet 9; Dive.PopTargetX 15; Practice MachineNetDistance 36, MachineZRange 15, ReceiveMinNetDistance 9,
+SpikeSetterNetDistance 12, BlockMinNetDistance 12. NetHeight / antennas / line width / body mechanics unchanged.
+**Deviation — `Practice.SetMinNetDistance` 2 → 3 (also 1.5×; not in the spec list).** With the machine at 36 and the same 1.6 s Receive-feel
+flight, a Set-mode ball aimed 2 studs past the net hit the net (66 of the side-A sweep cases, e.g. player at (-4, z)). Probed 3/4/5/6 over
+the whole 90 × 45 side A: 3 is the smallest that is clean everywhere. Revert to 2 if you'd rather shorten SetFlightTime instead.
+**Hard-coded court numbers:** none in `src/`. CourtService (floor, OutFloor, lines, net, antennas), Court.luau, BallSim, PracticeMath,
+PracticeService (machine) all read Config. Studio check: Floor 90×1×45, OutFloor 135×90, baselines at ±44.85, sidelines ±22.35, net 47
+wide, machine at x 37 (launch x 36). Only thing not ours: the place file's **SpawnLocation sits at (0, -0.5, 0)**, i.e. under the net on
+the centre line (unchanged by this task; it's a place asset, not in `src/`). TuneList entries are step-only (no ranges to widen).
+**Tests:** 232 passed. Updated: receive 39 / 12 / 25.5 (pitch 45) / 27.3 (power 0.7); buildReceive charge rows 39 / 27.3 / 15.6 / 16.38 /
+4.8 (pitch 90, charge 0); set 27 / 9 / 15 (pitch 60), targets (19 / -35 / 7, 11.5); feint lands ≤ 9, 45° target (9, 0.75, 12); dive pop
+lands x ∓15 (flight 1.530 s); practice block lands -12; practice sweep now covers x -44…-0.5, z ±22.5; antenna tests use z 22 (> 22.5 − 0.75).
+New Court test: half 45 / 22.5, x 44.9 in / 45.1 out, z 22.4 in / 22.6 out (both signs), out-of-bounds at 67.5 / 45.
+Checks: stylua ✅ selene 0/0/0 ✅ lune 232/0 ✅ rojo build ✅.
+**Playtest (MCP, Studio was idle in Edit; I started and stopped Play):**
+- Capture from the game camera zoomed to 112 studs (16 wheel notches, pitch −45): whole court + out floor + net/antennas visible ✅.
+- Practice receive full charge (harness: RMB held = stance + fires PracticeCommand; client hook moves the root onto the predicted landing,
+  level camera facing +X): `Receive buffered: ball entered 0.011 s after release`, `Receive … charge 1.00 power 1.00 pitch 0.0 … 39.00
+  studs`, reconcile correction 0.000, reply 0.064 s, landed IN side B at (21.64, -1.14) ✅ (d 39).
+- Set: machine (36, 9, 2.69) → apex y 29.1, lands (-13, 0) = player + SetLeadDistance, side A, no net/fault ✅.
+- Spike: setter (-12, 4, 5) → apex (-3, 14.7, 5) in 0.56 s, clean ✅. Block: spiker (2, 11, -6) → lands (-12, -6) (BlockMinNetDistance), 0.35 s ✅.
+- Console: no errors/warnings from our code; only the known `rbxassetid://203785492` line and Studio's Assistant-plugin-version warning.
