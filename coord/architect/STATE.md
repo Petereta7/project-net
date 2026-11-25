@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** f6768b4
+- **Last reviewed commit:** 17ed3e4
 - **Current milestone:** M2 built — feel-test phase. Live tuning menu (T-031) is in; human tunes in Studio and exports. OPEN: T-034 (export on Stop), R-011 minor. X-002 collects T-030/T-032/T-033 playtest evidence once Rojo is connected.
 - **Next task ID:** T-047
 - **Next review ID:** R-013
@@ -9,6 +9,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- Scheduled run Nov 25 (review f6768b4..17ed3e4): R-012 CLOSED (apex 6.96, air 0.617 — in spec; no bias). No open reviews. OPEN queue T-040..T-046 (7, enough). Coder next: T-040 court 1.5×. Keep reviewing T-046 pass tables as they land.
 - 12:05 PM PST: T-039 ACCEPTED. R-012 (float launch-frame) still OPEN — Coder should pick it next (major).
 - ~12:05 PM PST Nov 25: human away; wants animations researched + iterated autonomously. Wrote docs/ANIMATION_RESEARCH.md (Ridgway & Hamilton pass kinematics, HK overhead pass, USAV/Volleyball Canada block, Reeser 2010 spike magnitudes — PMC blocked fetch, sprawl design values) + T-046 fit loop (PoseMetrics, measured vs target ±8°). In check-ins: review each T-046 pass table; raise R-### for poses whose numbers or captures still look off; keep iterating. Queue order: R-012 (float launch fix), T-039..T-046.
 - 12:00 PM PST Nov 25: X-003 done (all good except jump apex 7.45 → Q-005 answered A-027, R-012 major: float force on in the launch frame; fix before T-039).

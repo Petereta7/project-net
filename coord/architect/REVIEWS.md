@@ -143,7 +143,7 @@
 - **Test:** the 4 updated `canEdit` cases. No playtest needed (Studio path unchanged); say in STATUS that Studio still opens the menu.
 
 ### R-012 — major — T-036 — CharacterController.luau stepFloat / releaseJump — float force is on in the launch frame (apex +0.35)
-- **Status:** OPEN — fix before T-039
+- **Status:** CLOSED (verified @ 1bcf038 — `JumpMath.floatOn` + `LAUNCH_VY = 1` exactly as A-027, `floatLaunched` reset on release and respawn, 5 tests incl. window edge; Studio: float off on the first airborne step, full-jump apex 6.957 / 6.959 (spec 7 ± 0.2, X-003 target 7.1 ± 0.15), air 0.617 s (0.64 ± 0.05). No JumpHeight bias — inside tolerance. Note: the Coder's "float starts one step late" guess can't be the cause — `floatLaunched` flips at vy ≈ 50, long before |vy| < 12; the ~0.1 below the 7.1 prediction is engine-side. Leave it unless the human's feel says otherwise)
 - **Problem (X-003, Q-005):** `releaseJump` arms the float while the root is still grounded (vy ≈ 0, inside the window), so the first
   airborne step runs with the VectorForce on at vy ≈ 50. Measured full-jump apex 7.42–7.47 (spec 7 ± 0.2; float off → 7.11). Spike reach and
   block heights are tuned to 7.

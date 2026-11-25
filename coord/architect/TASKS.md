@@ -923,7 +923,7 @@
 ---
 
 ### T-036 — Jump float: a little hang time at the top (human feel note)
-- **Status:** ACCEPTED (Studio @ fb613b4: air times in spec; apex +0.35 → R-012) (reviewed @ 6cc8415 — JumpMath matches the hand numbers incl. numerical integration; VectorForce only while our jump is airborne and |vy| < window; disarmed on land/dive/death/respawn). Studio playtest pending → X-003
+- **Status:** ACCEPTED (Studio @ fb613b4: air times in spec; apex +0.35 → R-012, CLOSED @ 1bcf038: apex 6.96, air 0.617) (reviewed @ 6cc8415 — JumpMath matches the hand numbers incl. numerical integration; VectorForce only while our jump is airborne and |vy| < window; disarmed on land/dive/death/respawn). Studio playtest pending → X-003
 - **Milestone:** M2 / feel tuning
 - **Depends on:** —
 - **Why:** human, 2026-11-24 7:45 PM PST: "add a little bit of float when you jump". Today the jump is plain Roblox gravity
