@@ -1439,7 +1439,7 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   kill → answers again in 4.70 s (spare port 34999); launcher re-run keeps Rojo + single keepalive; coder-prompt rule replaced. Cause found:
   pass 4's in-shell `rojo serve` died with the iteration — the iteration shell is in a Windows **job object**, so the WMI `Win32_Process.Create`
   start (outside the job) is the right deviation. **Remaining:** next iteration confirms keepalive PID 57908 survived and /api/rojo answers —
-  report it in the R-018 STATUS entry)
+  report it in the R-018 STATUS entry) — **item 2 confirmed @ b53f048** (lock 57908, quiet log, port answers, Studio synced through it)
 - **Milestone:** M0 / tooling
 - **Depends on:** —
 - **Why:** human, 2026-11-25 ~1:50 PM PST, after Studio printed

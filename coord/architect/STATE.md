@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 557806b
+- **Last reviewed commit:** fc20716
 - **Current milestone:** M2 built — feel tuning + animation fit loop (T-046). Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-051
 - **Next review ID:** R-019
@@ -9,6 +9,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 2:07 PM PST: R-018 CLOSED (bow-and-arrow arm, shoulder slerp). T-050 item 2 confirmed. Next: T-046 pass 5 → R-016, R-013/R-014 → T-011/T-048/T-049.
 - 2:00 PM PST: T-050 ACCEPTED (keepalive; cause = Coder iteration shell is a Windows job object, in-shell rojo died with it; WMI start escapes it). Check next STATUS confirms keepalive PID 57908 survived. Human may close the test keepalive window on :34999.
 - 1:53 PM PST: R-017 CLOSED (pass 4 toe-out in spec). GetRankInGroupAsync swap done; luau-lsp now suggests GroupService:GetRolesInGroupAsync (non-fatal) — leave it. Queue: T-050 → R-018 → T-046 pass 5 → R-016, R-013/R-014 → T-011/T-048/T-049.
 - ~2:00 PM PST LIVE: human: spike arm "curls in on itself from the side instead of going backwards" → R-018 major (after T-050): bow-and-arrow cocking (abduction >90°, full horizontal abduction — Giatsis & Tilp 2022 JSSM 21:465 citing Seminati 2015); my old "150–160° from vertical" target caused it. §3 + §10.5 corrected with world-space bow checks (elbow up/out/back, hand beside head, never across).

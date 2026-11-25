@@ -217,7 +217,11 @@
   separately in the table (say which number is which).
 
 ### R-018 — major — T-045/T-046 — Config.Anim.Poses.SpikeCocked (+ blend into SpikeAction) — hitting arm curls in over the head instead of drawing back
-- **Status:** OPEN — **right after T-050**, before the rest of T-046 pass 5
+- **Status:** CLOSED (verified @ fc20716, CI green — PoseMetrics.bow + bowFails tested; SpikeCocked R shoulder −20 / 110 / 115, elbow 80: live elbow
+  up/out/back 0.21 / 0.79 / 0.40, forearm 5° tilted back, hand beside the head 1.75 out (was elbow 0.78 in front, forearm folded across); shoulder
+  slerp for the cocking blend + whip (hand never within 1.60 of the centre line, elbow no longer dips below the shoulder mid-whip); contact unchanged;
+  side + front captures. Elbow at the low edge (0.21) is fine — a back-tilted forearm matters more. Real key-input spike + remote view → human's
+  2-player test)
 - **Human, 2026-11-25 ~2:00 PM PST:** "fix the spiking arm, it's really weird, it kind of curls in on itself from the side instead of going backwards."
 - **Cause:** my old §3 target (upper arm ~150–160° from vertical). Pass 1 reached it with shoulder pitch 150 (forward-up flexion), roll 20, yaw +120
   (external rotation) and elbow 100 — external rotation of an arm that's raised *forward* swings the bent forearm sideways **across/over the head**.
