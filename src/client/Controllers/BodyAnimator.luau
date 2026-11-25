@@ -19,7 +19,7 @@
 --   2. One-shot (Config.Anim.OneShots, keys + §9 per-joint delays): Receive / Set / BackSet / Spike / Feint for the
 --      local player from ActionController.PoseEvent at once, for others from their touch broadcast (BallTrajectory with
 --      toucher + requestTime; a set going backwards relative to their facing is a BackSet); Takeoff when a character
---      leaves the ground rising (JumpMath.LAUNCH_VY; BlockTakeoff from the BlockReady hold); Landing when it lands after
+--      leaves the ground rising (JumpMath.LAUNCH_VY; BlockTakeoff for a standing jump at the net); Landing when it lands after
 --      >= Anim.LandMinAir in the air (BlockLanding, arms tucked, if it blocked in that jump). SplitStep (additive) when
 --      the stance starts; BlockPress (additive) on a block contact (local fireBlock / others' "Block" broadcast).
 --   3. §11 layers: foot plant (grounded hold poses, unless the one-shot says FootPlant = false, which keeps its sheet
@@ -422,10 +422,19 @@ local function stepCharacter(st: CharState, isLocal: boolean, now: number, dt: n
 		st.airSince = now
 		st.blockedInAir = false
 		if velocity.Y > JumpMath.LAUNCH_VY then
-			startOneShot(st, if st.holdName == "BlockReady" then "BlockTakeoff" else "Takeoff")
+			-- R-016: the hold here is JumpCharge (Space is held), so decide from the net range and the approach flag.
+			local shot = PoseMath.takeoffShot(TouchMath.blockInNetRange(st.root.Position), st.approach)
+			startOneShot(st, shot)
+			if isStudio then
+				st.character:SetAttribute("NetAnimLastTakeoff", shot) -- Studio harness readout only
+			end
 		end
-	elseif not airborne and st.airborne and now - st.airSince >= Tune.get("Anim.LandMinAir") then
-		startOneShot(st, if st.blockedInAir then "BlockLanding" else "Landing")
+	elseif not airborne and st.airborne then
+		if now - st.airSince >= Tune.get("Anim.LandMinAir") then
+			startOneShot(st, if st.blockedInAir then "BlockLanding" else "Landing")
+		end
+		-- R-016: a remote quick tap can miss JumpCharge at 10 Hz, so never reuse the last jump's approach flag.
+		st.approach = false
 	end
 	st.airborne = airborne
 

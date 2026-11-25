@@ -614,6 +614,12 @@ function PoseMath.sprintWeight(speed: number, walk: number, sprint: number): num
 	return math.clamp((speed - walk) / (sprint - walk), 0, 1)
 end
 
+-- R-016: the take-off one-shot. A standing jump at the net (nearNet = TouchMath.blockInNetRange at take-off) is a block
+-- jump; anything with an approach, or away from the net, is the plain take-off.
+function PoseMath.takeoffShot(nearNet: boolean, approach: boolean): string
+	return if nearNet and not approach then "BlockTakeoff" else "Takeoff"
+end
+
 -- Replicated hold poses (T-044): the client reports one of these with its ActionState; the server rejects any other.
 PoseMath.NetPoses = table.freeze({
 	"None",
