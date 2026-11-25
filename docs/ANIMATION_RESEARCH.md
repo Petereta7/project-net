@@ -70,8 +70,22 @@ Sources: Reeser et al., *Upper limb biomechanics during the volleyball serve and
 
 | moment | hitting upper arm from vertical | hitting elbow included | trunk from vertical | trunk yaw (away = +) | knees |
 |---|---|---|---|---|---|
-| cocked (charge 1) | ~150–160° (abd ~130°) | ~80° | −15° (arched) | +30° | flexed ~90° (heels back) |
+| cocked (charge 1) | **~120° out to the side (abduction > 90°, elbow above the shoulder), drawn BACK (full horizontal abduction)** — see "bow" checks below | ~80–100° | −15° (arched) | +30° | flexed ~90° (heels back) |
 | contact | ~140° | ~155° | +15° | −10° | extending |
+
+**Cocked = "bow and arrow" (corrected 2026-11-25 after the human saw the arm curl in from the side).** Elite arm swings end the backswing at
+**full horizontal abduction of the shoulder** with **> 90° abduction and external rotation** (Giatsis & Tilp 2022, JSSM 21:465, citing Seminati
+et al. 2015). The old "~150–160° from vertical" made the R15 arm flex forward-up and, with external rotation + elbow bend, fold the forearm
+**sideways over the head** — wrong. World-space checks for the cocked hitting arm (UpperTorso frame, R15 studs):
+- elbow **above** the shoulder joint by 0.2–0.6; elbow **outward** from the shoulder ≥ 0.6; elbow **behind** the shoulder (opposite the chest's
+  facing) by 0.3–0.7 → from the side the elbow is clearly drawn back;
+- forearm points **up and slightly back** (forearm from vertical ≤ 30°, top end tilted backward, never toward the head's midline);
+- hand on the **hitting side** of the head: hand outward from the head's centre line ≥ 0.6 (never crosses it), hand at head height ±0.5,
+  behind the head's centre plane;
+- the same checks at **every blend step** (charge 0.25 / 0.5 / 0.75) and through the action whip until contact: the hand never passes over
+  or across the head.
+The action then whips from there: internal rotation + horizontal adduction bring the hand up and forward to contact above/slightly in front
+of the hitting shoulder (row below).
 | follow-through (+0.15 s) | ~40° (across body) | ~170° | +30° | −20° | straight-ish |
 
 ## 4. Block
@@ -228,7 +242,7 @@ first 0.06 s of the dip, then to the table value), arms "abducted and hyper-exte
 ### 10.5 Spike — cocking `×c`, action, follow-through (Reeser 2010; Wedaman et al.: prep 0.13–0.14 s, action 0.17–0.19 s; Wikipedia approach)
 | phase | Root | Waist | Neck | R shoulder (hit) | R elbow | R wrist | L shoulder | L elbow | Hips | Knees | Ankles |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| cocked (LMB held in air, blend 0.13 s, `×c`) | yaw −10 (hit side back), pitch +5 | **pitch +15 (arch), yaw −25 (rotate away)** | +25, yaw +25 (eyes stay on the ball) | pitch +130, **roll +60**, **yaw +120 (external rotation, §8 exception)** | +100 | −40 (hyper-extended) | +155 (points at the ball), roll +10 | +15 | −10 (bow) | **−70 (heels kick back)** | −30 |
+| cocked (LMB held in air, blend 0.13 s, `×c`) | yaw −10 (hit side back), pitch +5 | **pitch +15 (arch), yaw −25 (rotate away)** | +25, yaw +25 (eyes stay on the ball) | **fit to the §3 "bow" checks** (start: roll ≈ +110 out to the side, pitch ≈ −25 behind the trunk, yaw ≈ +90 external rotation; the old pitch +130 / roll +60 folded the arm over the head) | +100 | −40 (hyper-extended) | +155 (points at the ball), roll +10 | +15 | −10 (bow) | **−70 (heels kick back)** | −30 |
 | action (release, chain: Root/Waist 0–0.10, L arm 0–0.10, R shoulder 0.03–0.12, R elbow 0.06–0.12, R wrist 0.09–0.14; **contact ≈ 0.10**) | yaw +10, pitch −5 | pitch −25, yaw +10 (rotate through) | +15, yaw 0 | pitch +140, roll +20, **yaw −20 (internal-rotation whip)** | +25 (included ~155° at contact) | +40 (wrist snap) | +30 (pulls down to the chest) | +60 | **+45 (jack-knife)** | −20 | −30 |
 | follow-through (0.12–0.30) | yaw +10 | −30 | +5 | +40, roll −15 (**across the body to the opposite hip**), yaw −30 | +10 | +30 | +20 | +70 | +30 | −20 | −20 |
 Feint: no cocking whip — R shoulder → +170, roll +10, elbow +5, wrist flick +30 at contact, Waist −5; 0.20 s; legs stay neutral-airborne.

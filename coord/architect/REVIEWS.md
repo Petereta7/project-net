@@ -214,3 +214,24 @@
 - **Fix:** keep the width (hip roll 24) and take the extra out-turn back with hip yaw (less external rotation) until measured toe-out is
   **12 ± 8 (Ready) / 10 ± 8 (Stance)** on **both** feet; re-check |kneeOverToe| ≤ half foot and the stance width (≥ 2.0). Report L and R
   separately in the table (say which number is which).
+
+### R-018 — major — T-045/T-046 — Config.Anim.Poses.SpikeCocked (+ blend into SpikeAction) — hitting arm curls in over the head instead of drawing back
+- **Status:** OPEN — **right after T-050**, before the rest of T-046 pass 5
+- **Human, 2026-11-25 ~2:00 PM PST:** "fix the spiking arm, it's really weird, it kind of curls in on itself from the side instead of going backwards."
+- **Cause:** my old §3 target (upper arm ~150–160° from vertical). Pass 1 reached it with shoulder pitch 150 (forward-up flexion), roll 20, yaw +120
+  (external rotation) and elbow 100 — external rotation of an arm that's raised *forward* swings the bent forearm sideways **across/over the head**.
+  A real spike cocks like a drawn bow: arm out to the side, elbow high and pulled **back**.
+- **Fix:** ANIMATION_RESEARCH §3 now has the corrected cocked target and a "bow" check list; §10.5 cocked row says fit to it.
+  1. **PoseMetrics:** add, in the UpperTorso frame for each arm: elbow offset from the shoulder joint (up / out / back, studs), hand offset from the
+     head's centre line (out / up / back) and forearm from vertical with its tilt direction. Unit tests on hand-built CFrames (elbow drawn back
+     0.5 → back = 0.5; hand across the midline → out < 0).
+  2. **Refit `SpikeCocked` R arm** (start: roll ≈ +110, pitch ≈ −25, yaw ≈ +90, elbow ≈ 90–100) until every §3 bow check passes. If roll-then-pitch
+     can't reach it, change the **shoulder rotation order for the spike poses only** (or generally, re-measuring every arm pose) — say which in STATUS.
+     Keep the §8 clamps (ER exception 140).
+  3. **Blend path:** run the checks at charge 0.25 / 0.5 / 0.75 and through the SpikeAction whip until contact: the hand must never pass over or
+     across the head. If the Euler blend swings through the head, blend the arm in two steps (out to the side first, then rotate) or slerp the
+     joint rotations — don't interpolate Euler angles straight.
+  4. Contact / follow-through stay as fitted (hand above/slightly in front of the hitting shoulder at contact).
+- **Captures (hitbox visuals off):** side view (camera override, from the hitting side) and **front view**, at charge 1 and at mid-blend 0.5, plus
+  one at contact. The side view must show the elbow behind the body; the front view must show the hand beside the head, not over it.
+- **Playtest:** practice Spike (key 8) with a real jump + held LMB if possible; otherwise the forced pose. Remote view in the 2-player test later.

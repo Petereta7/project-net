@@ -3,12 +3,13 @@
 - **Last reviewed commit:** 7d58376
 - **Current milestone:** M2 built — feel tuning + animation fit loop (T-046). Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-051
-- **Next review ID:** R-018
+- **Next review ID:** R-019
 - **Next answer ID:** A-035
 - **Next run-request ID:** X-004
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- ~2:00 PM PST LIVE: human: spike arm "curls in on itself from the side instead of going backwards" → R-018 major (after T-050): bow-and-arrow cocking (abduction >90°, full horizontal abduction — Giatsis & Tilp 2022 JSSM 21:465 citing Seminati 2015); my old "150–160° from vertical" target caused it. §3 + §10.5 corrected with world-space bow checks (elbow up/out/back, hand beside head, never across).
 - 1:55 PM PST LIVE: human saw the Rojo WebSocket err 56 again ("make sure these errors don't reoccur") → T-050 FIRST: supervised rojo-keepalive.ps1 (auto-restart, logs/rojo.log), Coder never runs rojo serve in its own shell (it dies with the iteration — pass 4 did exactly that) and never patches Studio scripts via MCP. Pass 4 (R-017 toe-out 12.4 / 16.3 / 13.0 / 12.5, GetRankInGroupAsync) not yet reviewed in detail — looks in spec.
 - 1:47 PM PST: T-046 pass 3 reviewed → A-034. CI was RED e5f4e1f..7f8722b (luau-lsp, Coder fixed in 6510049) and I missed it — ALWAYS check the latest CI run (mcp__github__actions_list) on every review.
 - 1:40 PM PST: T-046 pass 2 reviewed (21/21 fit, timing ±0.012, §9 chains in order, feet level) → A-033; §8 ankle roll ±30 added; R-017 minor toe-out 20.9/25 vs 12/10.
