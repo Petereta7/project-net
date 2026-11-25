@@ -72,7 +72,7 @@ local groupOf: { [string]: string } = {}
 for _, name in PoseMath.Joints do
 	groupOf[name] = name
 end
-for pair, sides in PoseMath.Pairs do
+for pair, sides in PoseMath.Pairs :: { [string]: { string } } do
 	for _, side in sides do
 		groupOf[side] = pair
 	end
@@ -90,7 +90,7 @@ local KNEE: Limit = table.freeze({ pitch = r(-145, 0) })
 -- T-046 pass 2: roll +-30 (inversion / eversion, clinically ~35 / ~20) so footPlant can keep an abducted leg's foot level;
 -- §8 lists the ankle pitch only, and an axis without a range clamps to 0.
 local ANKLE: Limit = table.freeze({ pitch = r(-60, 30), roll = r(-30, 30) })
-PoseMath.Limits = table.freeze({
+local limits: { [string]: Limit } = {
 	Waist = table.freeze({ pitch = r(-100, 40), roll = r(-40, 40), yaw = r(-40, 40) }),
 	Neck = table.freeze({ pitch = r(-55, 55), yaw = r(-90, 90), roll = r(-55, 55) }),
 	LeftShoulder = SHOULDER,
@@ -105,7 +105,8 @@ PoseMath.Limits = table.freeze({
 	RightKnee = KNEE,
 	LeftAnkle = ANKLE,
 	RightAnkle = ANKLE,
-}) :: { [string]: Limit }
+}
+PoseMath.Limits = table.freeze(limits)
 -- §8 exception: spike / serve cocking may rotate the shoulder externally up to this (yaw).
 PoseMath.COCKING_SHOULDER_YAW_MAX = 140
 

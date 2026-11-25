@@ -106,7 +106,7 @@ local NONE: Layer = table.freeze({ pose = table.freeze({}) :: Pose, w = 0 })
 
 -- Config poses expanded to R15 joint names once.
 local POSES: { [string]: Pose } = {}
-for name, def in ANIM.Poses :: { [string]: Pose } do
+for name, def in (ANIM.Poses :: any) :: { [string]: Pose } do
 	POSES[name] = PoseMath.expand(def)
 end
 
@@ -375,7 +375,7 @@ local function writeJoints(st: CharState, layer: Layer)
 		if not joint or not joint.Parent then
 			continue
 		end
-		local written = st.written[name]
+		local written: CFrame? = st.written[name]
 		local current: CFrame = joint.Transform
 		-- Transform reads back with float noise, so compare fuzzily (an exact ~= kept our own value as the base).
 		local animatorWrote = written == nil or not current:FuzzyEq(written, WRITE_EPSILON)
