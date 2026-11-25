@@ -1469,3 +1469,86 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   [ ] start the keepalive from an iteration, end the iteration, and in the **next** iteration confirm the same keepalive PID is alive and Rojo answers
   [ ] running `Start ProjectNET.bat` again keeps the existing Rojo (no restart) and doesn't start a second keepalive
   [ ] coder-prompt.md rule replaced
+
+---
+
+### T-051 — Jump height +60 % (human feel note)
+- **Status:** OPEN — **do first** (small: values + tests + a height audit)
+- **Milestone:** M2 / feel tuning
+- **Why:** human, 2026-11-25 ~2:10 PM PST: "i would increase the jump height by 60 percent".
+- **Spec:** `Config.Jump.MinHeight` 3 → **4.8**, `MaxHeight` 7 → **11.2** (`-- T-051 human: +60 % (was 3 / 7)`). Float unchanged (FloatTime 0.49, cut 0.5).
+  TuneList ranges come from the default (×0.25 … ×3) — fine.
+- **Expected (g 196.2, cut 0.5, w 24.0345, float extra rise 1.4721), hand-checked:**
+  | | apex | launch (JumpHeight) | v0 | apex at | air |
+  |---|---|---|---|---|---|
+  | tap | 4.8 | **3.3279** | **36.137** | 0.31 s | **0.6134** |
+  | full | 11.2 | **9.7279** | **61.784** | 0.437 s | **0.8748** |
+  (air = 2·(v0 − w)/g + 2w/(g(1 − c)).) Humanoid.JumpHeight has no documented max (only JumpPower is clamped 0–1000) — 9.73 is fine.
+- **Height audit (report each):** anything tuned to the old 7-stud jump: `Practice.BlockSpikerHeight` 11 (machine attack height — raise by the
+  same +4.2 to **15.2** unless the block-practice ball then misses the block box; report where it crosses the net), Practice spike apex (auto via
+  Jump.MaxHeight: 7.5 + 11.2 × 0.6 + 3 = **17.22**), any set / spike / block height or reach constant, `Net.RootTrustDistance` 8 and the
+  lag-comp history with vy up to ±62 studs/s (a 0.25 s rewind spans more height now — check a full-jump spike and block at the apex are still
+  accepted server-side), camera framing at the apex. Spike.ChargeTime 0.4 < apex time 0.437 → full-power spikes now reachable on the way up
+  (answers HUMAN feel call (c)).
+- **Tests:** JumpMath table above (launch, v0, air within 1e-3); integrator at 30 / 60 / 144 fps: full apex 11.2 ± 0.05, tap 4.8 ± 0.1.
+- **Playtest:** 4 full jumps: apex 11.2 ± 0.15, air 0.875 ± 0.05; a practice spike (key 8) and block (key 9 or the block mode) still connect.
+
+### T-052 — Spike: LMB held before take-off starts the charge exactly at take-off (human)
+- **Status:** OPEN (after T-051; small)
+- **Milestone:** M2 / feel
+- **Why:** human, 2026-11-25: "if I'm holding left click while I'm charging my jump, as soon as I jump my spike should be charging. A spike
+  shouldn't charge before I officially jump, but I should be able to hold the button so it's frame perfect."
+- **Today:** "LMB on the ground does nothing" (ActionController T-019), so a held LMB is ignored and the player must re-press in the air.
+- **Spec:**
+  - Track `spikeHeldFromGround`: LMB went down on the ground **not consumed by a ground action** (not in bump stance / no receive charge started) and is
+    still held. While grounded nothing charges and nothing shows (no cocking pose, no charge bar).
+  - **Take-off moment = the frame our charged jump is released** (the same place `releaseJump` sets the jump / float arming). If
+    `spikeHeldFromGround` then → `startSpike()` with `spikeChargeStart = that frame's os.clock()`. The landing-cancel in `stepSpike` must not fire
+    before the character has actually left the ground: only cancel once it has been airborne at least once since this take-off (or after
+    `Spike.TakeoffGrace` = 0.15 s, TuneList "Take-off grace (s)") — otherwise the launch frame (still grounded) cancels it.
+  - A walk-off / fall (no jump of ours) with LMB held does **not** start a spike (only our own jump counts). LMB released before take-off → nothing.
+  - RMB during the held-from-ground charge = feint, as in the air. Block (RMB in the air with no charge) unchanged.
+  - Pressing LMB in the air works exactly as today.
+- **Tests (pure helper, e.g. `TouchMath.spikeStartFromGround(heldSinceGround, consumed, ourJump)`):** held + our jump → start at take-off; held but
+  consumed by receive → no; released before take-off → no; held + fall without a jump → no; charge at take-off + 0.2 s = 0.5 (ChargeTime 0.4).
+- **Playtest:** hold Space + LMB together, release Space: the charge bar/cocking starts at take-off (log the take-off clock and the charge start; equal
+  within one frame) and a release at the apex hits the practice spike ball. Hold LMB on the ground alone: nothing happens.
+
+### T-053 — Moving legs in the receive stance (and every grounded hold): shuffle-step locomotion (human)
+- **Status:** OPEN (after T-052)
+- **Milestone:** M6 / animation
+- **Why:** human, 2026-11-25: "when receiving my legs are frozen, make sure to add a walking animation while receiving". BodyAnimator's grounded holds
+  (Stance, Ready, BlockReady, SetReady) overwrite the legs' Transform, so Roblox's walk never shows while those holds are on.
+- **Research (§10.1 / §10.2 cues):** passers move with **shuffle steps** — stay low, feet don't cross, the lead foot steps toward the move and the trail foot
+  closes; platform and trunk stay still (the upper body hold is untouched). Forward/back moves are short low steps.
+- **Spec — a locomotion layer on the legs (hips / knees / ankles + a small Root bob) on top of the hold, all values in `Config.Anim.Shuffle` + TuneList:**
+  - Phase advances with distance: `phase += speed · dt / CycleLength` (`CycleLength` **4 studs** per left+right step pair → ≈ 2.4 cycles/s at stance speed 9.6).
+  - Direction in the character's frame: forward/back component → hip pitch swing **±18°** (swing leg) with knee extra bend **20°** at mid-swing
+    (foot lift ≈ 0.3 stud); sideways component → hip roll **+10°** on the lead leg stepping out, the trail leg closing to the stance width
+    (never crossing: foot spacing ≥ 0.8 × stance width at all times); blend the two by the move direction.
+  - Root bob **0.06 stud** down at each foot strike (2× cycle frequency). Weight = `clamp(speed / FadeSpeed, 0, 1)` with `FadeSpeed` 3 studs/s; on stop
+    the legs settle to the hold within **0.15 s** (`SettleTime`, TuneList) — no pop.
+  - Stance foot planted (§11 rule 1: level, no sliding beyond 0.15 stud while in stance phase); knees over toes (rule 2).
+  - Applies to Stance (receive), Ready, BlockReady, SetReady. Same code for remote players (from their root velocity).
+- **Tests:** phase/amplitude pure helper (phase 0.25 → lead hip at +18 forward when moving forward; sideways → roll on the lead leg only; speed 0 →
+  zero offsets; foot spacing never below 0.8 × width over a sampled cycle).
+- **Playtest / captures:** walk forward, back, left, right in bump stance (RMB held) and in Ready: side + front captures mid-cycle; feet level ±5°,
+  no crossing; platform (forearms) moves < 3° during the shuffle. Report cadence (steps/s) at stance speed.
+
+### T-054 — Dive: legs come down to the floor after the belly flop (no frozen raised shins) (human)
+- **Status:** OPEN (after T-053)
+- **Milestone:** M6 / animation
+- **Why:** human, 2026-11-25: "at the end of the dive my back legs are also frozen when pointing up… have them clash back into the ground after the
+  belly flop to mimic a real dive". Today DiveLand / DiveSlide / DiveHandsUnder hold **Knees −45** while prone → shins stick up behind.
+- **Real dive (§5 / §10.7, Ireland LTPD):** chest/stomach lands, the trailing legs follow and **slap down onto the floor**, body slides flat (legs
+  extended, toes pointed), then hands push back and knees come under the hips for recovery.
+- **Spec:**
+  - Leg drop after chest contact: hips → **0** (thighs on the floor), knees **−45 → −5** (shins flat), ankles **−40 → −30** (toes pointed back),
+    starting at DivePhases.Land and landing **0.07 s** later with an **ease-in (accelerating, like falling)** curve, then **one small rebound**:
+    knees bounce up to **−15** and settle back to −5 over **0.12 s** (ease-out). Values in `Config.Anim` (`DiveLegDrop`, `DiveLegBounce`,
+    `DiveLegBounceTime`) and the times in TuneList.
+  - DiveSlide holds the flat legs (knees −5) until the recovery; the push then brings the knees under the hips as today.
+  - Floor check: lowest leg part ≥ floor − 0.05 through the whole dive (the drop must not sink the feet; adjust Root Y if needed).
+  - Optional (cheap): a quiet thump at the leg slap from the existing contact-feedback pool, local + remote, half the ball-contact volume.
+- **Tests:** dive timeline keys include the drop + bounce (times sorted, inside the dive); knees at slide = −5; §8 clamps hold.
+- **Playtest / captures:** a real key-input dive: side capture at land + 0.03 (legs falling), + 0.07 (legs on the floor), + 0.12 (bounce), slide.

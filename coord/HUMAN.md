@@ -52,6 +52,10 @@
 
 - **Human (2026-11-25 ~12:58 PM PST):** make the float 2× longer → **T-047** (Float time 0.245 → 0.49 s; full jump in the air 0.64 → 0.72 s, same height).
 
+- **Human (2026-11-25 ~2:10 PM PST):** jump +60 % → **T-051** (4.8 / 11.2 studs, full jump 0.875 s in the air); LMB held through take-off starts the
+  spike charge at the exact take-off → **T-052**; receive legs frozen → shuffle-step legs in every grounded hold → **T-053**; dive legs frozen up →
+  legs slap down onto the floor with a small bounce → **T-054**. "Everything else looks good."
+
 ## Priorities (from human)
 - 2026-11-22: Focus on ball physics + base mechanics (jump, block, receive, dive, set, spike). Everything else deferred. See docs/ROADMAP.md.
 - [ ] (T-032 / Coder) Studio is open but the **Rojo plugin isn't connected** and `rojo serve` wasn't running: the place still has `Receive.ArcHeight = 12`. Please run `rojo serve` and click Connect in the Rojo plugin, so the T-032 receive playtest (apex ≈ contact + 16, distance ≈ 26) can run next iteration.

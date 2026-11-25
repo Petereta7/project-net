@@ -85,13 +85,14 @@ Gamepad + mobile: Phase 6. Input must go through an action-mapping layer from da
 - At 0 stamina: can't sprint/jump-charge/dive; actions still allowed at reduced power `TUNE 0.7x`.
 
 ### 3.3 Charged jump
-- Hold Space: charge 0→1 over `TUNE 0.5s`. Jump height lerp(`TUNE 3`, `TUNE 7`) studs.
+- Hold Space: charge 0→1 over `TUNE 0.5s`. Jump height lerp(`TUNE 4.8`, `TUNE 11.2`) studs — **+60 % by human request 2026-11-25 (T-051; was 3–7)**.
+  Full-jump contact is now ≈ 17.7 studs (≈ 2.4× net height); blockers gain the same, so blocks still meet spikes. Tunable live (P → Jump).
   (Scale check: an R15 character's raised hand is ≈6.5 studs up and the net top is 7.5, so a full jump puts
   contact ≈13.5 studs ≈ 1.8× net height — exaggerated anime-style but still blockable. Revised from 6/13, which
   put contact at ≈2.6× net height and made blocks irrelevant.)
 - Jump stamina = base `TUNE 8` + `TUNE 4` × charge.
 - **Float (human 2026-11-24, T-036/T-038):** for `TUNE 0.49 s` around the apex (doubled by the human 2026-11-25, T-047) `TUNE 50 %` of gravity is cancelled, so
-  the player hangs briefly (live-tunable: Float time / Float strength). Apex heights stay 3–7 (the launch is lowered to compensate); full-jump air time 0.53 → 0.72 s.
+  the player hangs briefly (live-tunable: Float time / Float strength). Apex heights stay at the jump heights (the launch is lowered to compensate); full-jump air time 0.72 s at 7, **0.875 s at 11.2** (T-051).
 - Tap = minimum jump. Mid-air: no double jump.
 
 ### 3.4 Receive (bump)
@@ -115,7 +116,8 @@ Gamepad + mobile: Phase 6. Input must go through an action-mapping layer from da
 - Set is the precise, low-randomness touch. Tempo techniques modify travel time.
 
 ### 3.6 Spike
-- Mid-air only. Hold LMB to charge power (0→1 over `TUNE 0.4s`); must release while ball in spike hitbox
+- Mid-air only. Hold LMB to charge power (0→1 over `TUNE 0.4s`). **LMB may already be held before take-off (human 2026-11-25, T-052): the charge
+  starts at the exact take-off moment, never earlier** (frame-perfect jump-into-spike); must release while ball in spike hitbox
   (`TUNE` sphere r=5 around raised hand). Releasing outside hitbox = whiff (charge lost).
 - Direction = camera aim ray (full 3D: pitch steers how steep). Speed lerp(`TUNE 60`, `TUNE 140`) studs/s.
 - **Wipe (tool):** if the spike ray is aimed at the **top edge of an opposing blocker's hands**
