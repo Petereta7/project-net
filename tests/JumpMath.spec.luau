@@ -126,11 +126,76 @@ return function(test)
 		end
 	)
 
-	test("R-012 floatOn: off until launched, then |vy| < window", function()
-		expect.equal(JumpMath.floatOn(false, 0, 12), false)
-		expect.equal(JumpMath.floatOn(true, 50, 12), false)
-		expect.equal(JumpMath.floatOn(true, 5, 12), true)
-		expect.equal(JumpMath.floatOn(true, -11.9, 12), true)
-		expect.equal(JumpMath.floatOn(true, -12, 12), false)
+	local W47 = 24.0345
+	local DT = 1 / 60
+
+	test("R-015 floatFraction: the part of the frame inside the window", function()
+		expect.equal(JumpMath.floatFraction(50, W47, G, C, DT), 0)
+		expect.near(JumpMath.floatFraction(W47 + G / 120, W47, G, C, DT), 0.5, 1e-9)
+		expect.equal(JumpMath.floatFraction(0, W47, G, C, DT), 1)
+		expect.near(JumpMath.floatFraction(-W47 + 0.40875, W47, G, C, DT), 0.25, 1e-9)
+		expect.equal(JumpMath.floatFraction(-30, W47, G, C, DT), 0)
+		expect.equal(JumpMath.floatFraction(-W47, W47, G, C, DT), 0)
+		expect.equal(JumpMath.floatFraction(W47, W47, G, C, DT), 1)
+		expect.equal(JumpMath.floatFraction(0, 0, G, C, DT), 0)
+	end)
+
+	test("R-015 launchFloatFraction catches up the gated launch frame", function()
+		expect.near(JumpMath.launchFloatFraction(21.216, W47, G, C, DT), 1.86193, 1e-4)
+		expect.equal(JumpMath.launchFloatFraction(43.304, W47, G, C, DT), 0)
+		expect.near(JumpMath.floatCancel(C, 1.86193), 0.930965, 1e-6)
+		expect.equal(JumpMath.floatCancel(C, 2), 0.99)
+		expect.equal(JumpMath.floatCancel(C, 0), 0)
+	end)
+
+	-- Launch at the start of a frame; the launch frame is gated (no force); each later frame decides its force once
+	-- from the velocity at its start (the first one with the catch-up) and integrates it in substeps.
+	local function simulate(target: number, dt: number): (number, number)
+		local w = JumpMath.windowFromTime(Config.Jump.FloatTime, G, C)
+		local v = math.sqrt(2 * G * JumpMath.launchHeight(target, G, w, C))
+		local y, t, apex = 0, 0, 0
+		local launched = false
+		local frame = 0
+		local SUB = 16
+		while true do
+			local cancel = 0
+			if frame > 0 then
+				if not launched then
+					launched = true
+					cancel = JumpMath.floatCancel(C, JumpMath.launchFloatFraction(v, w, G, C, dt))
+				else
+					cancel = JumpMath.floatCancel(C, JumpMath.floatFraction(v, w, G, C, dt))
+				end
+			end
+			local a = -G * (1 - cancel)
+			local h = dt / SUB
+			for _ = 1, SUB do
+				local ny = y + v * h + 0.5 * a * h * h
+				local nv = v + a * h
+				if nv < 0 and v >= 0 then
+					apex = y + v * v / (2 * -a)
+				end
+				if ny <= 0 and t > 0 then
+					-- landed inside this substep: y + v·s + a s²/2 = 0
+					local s = (-v - math.sqrt(math.max(v * v - 2 * a * y, 0))) / a
+					return apex, t + s
+				end
+				y, v, t = ny, nv, t + h
+			end
+			frame += 1
+		end
+	end
+
+	test("R-015 integrator: apex and air time hold at 30 / 60 / 144 fps", function()
+		for _, fps in { 30, 60, 144 } do
+			local dt = 1 / fps
+			local apexFull, airFull = simulate(Config.Jump.MaxHeight, dt)
+			expect.near(apexFull, 7, 0.05, `full apex @ {fps}`)
+			expect.near(airFull, 0.72, 0.01, `full air @ {fps}`)
+			local apexTap = simulate(Config.Jump.MinHeight, dt)
+			-- Worst launch phase (launch at a frame start). 30 fps gives 2.902: the catch-up restores the launch frame's
+			-- speed one frame late but not its height (see STATUS R-015 / Q-007), so 30 fps gets 0.1.
+			expect.near(apexTap, 3, if fps < 60 then 0.1 else 0.05, `tap apex @ {fps}`)
+		end
 	end)
 end

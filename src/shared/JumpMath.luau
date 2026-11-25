@@ -67,11 +67,46 @@ function JumpMath.airTime(target: number, g: number, w: number, c: number): numb
 end
 
 -- R-012 (A-027): the float force is on only once the jump has really launched (a step saw vy > LAUNCH_VY after
--- release) and |vy| is inside the window. Before launch the root is still grounded at vy ~ 0, which would otherwise
--- turn the force on for the launch frame and add ~0.35 studs to the apex.
+-- release). Before launch the root is still grounded at vy ~ 0, which would otherwise turn the force on for the
+-- launch frame and add ~0.35 studs to the apex.
 JumpMath.LAUNCH_VY = 1
-function JumpMath.floatOn(launched: boolean, vy: number, w: number): boolean
-	return launched and math.abs(vy) < w
+
+-- R-015 (A-029): the float force is decided once per frame, so a frame where vy crosses into or out of the window would
+-- get all or nothing of the cut (apex 6.54 at 30 fps, 6.93 at 60). floatFraction is the part of the coming frame (dt)
+-- that vy spends inside the window, so the impulse over the frame matches the continuous float at any frame rate.
+--   vy ≥ w (rising toward the window): the time to reach w at full gravity is (vy − w)/g; the rest of the frame floats.
+--   −w < vy < w (inside): the time to leave at −w under reduced gravity g(1 − c) is (vy + w)/(g(1 − c)).
+--   vy ≤ −w: 0.
+function JumpMath.floatFraction(vy: number, w: number, g: number, c: number, dt: number): number
+	if w <= 0 then
+		return 0
+	end
+	if g <= 0 or dt <= 0 then
+		return if math.abs(vy) < w then 1 else 0
+	end
+	c = clampCut(c)
+	if vy >= w then
+		return math.max(0, 1 - ((vy - w) / g) / dt)
+	elseif vy > -w then
+		return math.min(1, ((vy + w) / (g * (1 - c))) / dt)
+	end
+	return 0
+end
+
+-- R-015 addendum: the R-012 gate keeps the force off in the launch frame, and a tap jump (v0 24.49 vs w 24.03) is
+-- already inside the window there. On the step where the launch is first seen, catch that frame up once:
+-- vy + g·dt is about the launch speed one frame earlier. Up to 2 (the force cap min(c·fraction, 0.99) applies after).
+function JumpMath.launchFloatFraction(vy: number, w: number, g: number, c: number, dt: number): number
+	return math.min(
+		2,
+		JumpMath.floatFraction(vy, w, g, c, dt)
+			+ JumpMath.floatFraction(vy + math.max(g, 0) * math.max(dt, 0), w, g, c, dt)
+	)
+end
+
+-- R-015: the fraction of gravity the float force cancels this frame (c · fraction, capped at MAX_CUT).
+function JumpMath.floatCancel(c: number, fraction: number): number
+	return math.min(clampCut(c) * math.max(fraction, 0), MAX_CUT)
 end
 
 return JumpMath

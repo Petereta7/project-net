@@ -194,32 +194,42 @@ local function floatConstraint(root: BasePart): VectorForce
 end
 
 -- T-036: every PreSimulation step. Float on while our jump is airborne and |vy| is inside the window
--- (R-012: only after the jump has launched, see JumpMath.floatOn).
-local function stepFloat()
+-- (R-012: only after the jump has launched). R-015: the force is scaled by the part of this frame vy spends inside
+-- the window (JumpMath.floatFraction), so the apex doesn't depend on the frame rate; the step that first sees the
+-- launch also catches up the gated launch frame (JumpMath.launchFloatFraction).
+local function stepFloat(dt: number)
 	local h = humanoid
 	local root = h and h.RootPart
 	if not h or not root then
 		return
 	end
-	local on = false
+	local cancel = 0
 	local cut = Tune.get("Jump.FloatGravityCut")
 	if floatArmed and h.Health > 0 and cut > 0 then
-		-- R-012: no force in the launch frame (still grounded at vy ~ 0); wait for the first rising step.
 		local vy = root.AssemblyLinearVelocity.Y
-		if not floatLaunched and vy > JumpMath.LAUNCH_VY then
-			floatLaunched = true
+		local g = Workspace.Gravity
+		local w = floatWindow()
+		local fraction = 0
+		if not floatLaunched then
+			-- R-012: no force in the launch frame (still grounded at vy ~ 0); wait for the first rising step.
+			if vy > JumpMath.LAUNCH_VY then
+				floatLaunched = true
+				fraction = JumpMath.launchFloatFraction(vy, w, g, cut, dt)
+			end
+		else
+			fraction = JumpMath.floatFraction(vy, w, g, cut, dt)
 		end
-		on = JumpMath.floatOn(floatLaunched, vy, floatWindow())
+		cancel = JumpMath.floatCancel(cut, fraction)
 	end
 	local existing = floatForce
-	if not on then
+	if cancel <= 0 then
 		if existing and existing.Enabled then
 			existing.Enabled = false
 		end
 		return
 	end
 	local vf = floatConstraint(root)
-	vf.Force = Vector3.new(0, root.AssemblyMass * Workspace.Gravity * math.min(cut, 0.99), 0)
+	vf.Force = Vector3.new(0, root.AssemblyMass * Workspace.Gravity * cancel, 0)
 	vf.Enabled = true
 end
 
