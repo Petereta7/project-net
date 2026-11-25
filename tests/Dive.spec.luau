@@ -125,11 +125,12 @@ return function(test)
 			"offset 1"
 		)
 		expect.truthy(
-			not DiveMath.lungeRootPlausible(predicted + Vector3.new(12, 0, 0), start, dir, 0.2, trust),
-			"12 studs off fails"
+			not DiveMath.lungeRootPlausible(predicted + Vector3.new(trust + 1, 0, 0), start, dir, 0.2, trust),
+			"past the bound fails"
 		)
-		-- The trailing server copy (still at the start) would be 11.7 studs from the claim: the history check alone fails.
-		expect.truthy((predicted - start).Magnitude > trust, "history alone would reject")
+		-- The trailing server copy (still at the start) would be 11.7 studs from the claim: with the old bound of 8 the
+		-- history check alone rejected it (A-035 raised the bound to 12, the lunge check still covers longer lunges).
+		expect.truthy((predicted - start).Magnitude > 8, "history alone would reject at the old bound")
 	end)
 
 	test("A-025: validDirection accepts finite horizontal vectors, flattens and normalises", function()

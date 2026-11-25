@@ -734,12 +734,19 @@ function PoseMath.sprintWeight(speed: number, walk: number, sprint: number): num
 	return math.clamp((speed - walk) / (sprint - walk), 0, 1)
 end
 
+-- R-020: the shuffle layer's tunables (Config.Anim.Shuffle, read through Tune).
 export type ShuffleParams = {
-	HipSwing: number,
+	CycleLength: number,
+	StanceFraction: number,
+	SideStanceFraction: number,
 	KneeLift: number,
-	HipRoll: number,
 	RootBob: number,
 }
+
+-- R-020: one foot of the shuffle in the character's ground frame, relative to where the hold puts it (X = studs forward,
+-- Y = studs to the character's right). `stance` = planted (locked to a world point), `from` = where the swing started.
+export type ShuffleFoot = { stance: boolean, pos: Vector2, from: Vector2 }
+export type ShuffleFeet = { Left: ShuffleFoot, Right: ShuffleFoot }
 
 -- T-053: the shuffle cycle's phase (0..1) after moving `speed` studs/s for `dt` s, one cycle per `cycleLength` studs.
 function PoseMath.shufflePhase(phase: number, speed: number, dt: number, cycleLength: number): number
@@ -760,39 +767,249 @@ function PoseMath.settle(current: number, target: number, dt: number, time: numb
 	return math.max(target, current - step)
 end
 
--- T-053 §10.1 / §10.2 shuffle steps: the leg delta (hips / knees + Root bob) added to a grounded hold while it moves.
--- `phase` 0..1 = one left + right step pair; `forward` / `right` = the move direction in the character's frame (unit,
--- + = forward / to the character's right); `weight` 0..1 scales everything (0 = an empty delta).
--- Left leg swings around phase 0 (mid-swing, knee lift peak) and strikes at 0.25; the right leg half a cycle later
--- (mid-swing 0.5, strike 0.75). Forward / back: hip pitch = +-HipSwing x sin(2 pi phase), the right leg opposite, so the
--- swing leg reaches HipSwing forward at its strike. Sideways: only the lead leg (the side of the move) rolls out, up to
--- HipRoll at its strike, and relaxes while the trail leg swings in, so the trail never closes past the hold width.
--- Root drops RootBob at each strike (2x the cycle frequency).
-function PoseMath.shuffle(
+-- R-020: the hip angles (degrees) that put a foot `dFwd` studs forward and `dSide` studs out of a leg `legLen` long
+-- hanging straight below the hip: pitch = atan2(dFwd, legLen), roll = atan2(dSide, legLen). legIK starts from it.
+function PoseMath.lockHip(dFwd: number, dSide: number, legLen: number): (number, number)
+	return math.deg(math.atan2(dFwd, legLen)), math.deg(math.atan2(dSide, legLen))
+end
+
+-- R-020: the ankle relative to the hip joint, in the root (HumanoidRootPart) frame, for a leg of straight `thigh` /
+-- `shin` segments under Root rotation `rootRot` (X right, Y up, -Z forward).
+function PoseMath.legVector(
+	side: string,
+	rootRot: CFrame,
+	hip: JointPose,
+	knee: JointPose,
+	thigh: number,
+	shin: number
+): Vector3
+	local h = PoseMath.toCFrame(side .. "Hip", hip).Rotation
+	local k = PoseMath.toCFrame(side .. "Knee", knee).Rotation
+	return rootRot * (h * (Vector3.new(0, -thigh, 0) + k * Vector3.new(0, -shin, 0)))
+end
+
+local function det3(m: { { number } }): number
+	return m[1][1] * (m[2][2] * m[3][3] - m[2][3] * m[3][2])
+		- m[1][2] * (m[2][1] * m[3][3] - m[2][3] * m[3][1])
+		+ m[1][3] * (m[2][1] * m[3][2] - m[2][2] * m[3][1])
+end
+
+-- 3x3 linear solve (Cramer); nil when singular.
+local function solve3(a: { { number } }, b: { number }): { number }?
+	local d = det3(a)
+	if math.abs(d) < 1e-12 then
+		return nil
+	end
+	local x = {}
+	for col = 1, 3 do
+		local m = { table.clone(a[1]), table.clone(a[2]), table.clone(a[3]) }
+		for row = 1, 3 do
+			m[row][col] = b[row]
+		end
+		x[col] = det3(m) / d
+	end
+	return x
+end
+
+-- R-020: two-link leg IK. Hip pitch / roll and knee pitch (degrees; the hold's hip yaw is kept) that put the ankle at
+-- `target` (relative to the hip, root frame, as legVector). Damped Gauss-Newton from the hold's angles plus the
+-- lockHip guess; every step stays inside the §8 hip / knee ranges, so an out-of-reach target ends on the nearest
+-- reachable point (leg straight or at a limit).
+function PoseMath.legIK(
+	side: string,
+	rootRot: CFrame,
+	hip: JointPose,
+	knee: JointPose,
+	thigh: number,
+	shin: number,
+	target: Vector3
+): (number, number, number)
+	local hipLimit, kneeLimit = PoseMath.Limits[side .. "Hip"], PoseMath.Limits[side .. "Knee"]
+	local mins =
+		{ (hipLimit.pitch :: Range).min, (hipLimit.roll :: Range).min, (kneeLimit.pitch :: Range).min }
+	local maxs =
+		{ (hipLimit.pitch :: Range).max, (hipLimit.roll :: Range).max, (kneeLimit.pitch :: Range).max }
+	local yaw = hip.yaw
+	local base = PoseMath.legVector(side, rootRot, hip, knee, thigh, shin)
+	local miss = rootRot:VectorToObjectSpace(target - base)
+	local outward = if side == "Left" then -1 else 1
+	local gp, gr = PoseMath.lockHip(-miss.Z, miss.X * outward, math.max(base.Magnitude, 0.1))
+	local x = {
+		math.clamp((hip.pitch or 0) + gp, mins[1], maxs[1]),
+		math.clamp((hip.roll or 0) + gr, mins[2], maxs[2]),
+		math.clamp(knee.pitch or 0, mins[3], maxs[3]),
+	}
+	local function at(v: { number }): Vector3
+		return PoseMath.legVector(
+			side,
+			rootRot,
+			{ pitch = v[1], roll = v[2], yaw = yaw },
+			{ pitch = v[3] },
+			thigh,
+			shin
+		)
+	end
+	local h = 0.25 -- degrees, finite-difference step
+	for _ = 1, 8 do
+		local p = at(x)
+		local res = target - p
+		if res.Magnitude < 1e-5 then
+			break
+		end
+		local cols = {}
+		for i = 1, 3 do
+			local v = table.clone(x)
+			v[i] += h
+			cols[i] = (at(v) - p) / h
+		end
+		local jtj = { { 0, 0, 0 }, { 0, 0, 0 }, { 0, 0, 0 } }
+		local jtr = { 0, 0, 0 }
+		for i = 1, 3 do
+			for j = 1, 3 do
+				jtj[i][j] = cols[i]:Dot(cols[j]) + (if i == j then 1e-6 else 0)
+			end
+			jtr[i] = cols[i]:Dot(res)
+		end
+		local dx = solve3(jtj, jtr)
+		if not dx then
+			break
+		end
+		for i = 1, 3 do
+			x[i] = math.clamp(x[i] + math.clamp(dx[i], -30, 30), mins[i], maxs[i])
+		end
+	end
+	return x[1], x[2], x[3]
+end
+
+-- R-020: a leg's stance share of the cycle for a move direction (StanceFraction at |right| 0, SideStanceFraction at 1).
+-- Below 0.5 both feet are briefly off the floor between steps (a skimming shuffle): each planted foot covers only
+-- share x CycleLength of travel, because R15 legs can't reach the half cycle (2 studs) without sliding.
+function PoseMath.shuffleStance(right: number, p: ShuffleParams): number
+	local a = math.clamp(math.abs(right), 0, 1)
+	return p.StanceFraction + (p.SideStanceFraction - p.StanceFraction) * a
+end
+
+PoseMath.SHUFFLE_STRIKE = table.freeze({ Left = 0.25, Right = 0.75 })
+
+-- R-020: where a foot strikes (ground frame, relative to the hold's foot; X forward, Y right) for a move direction
+-- (forward, right unit). The stance travel is centred on the hold's foot; moving sideways both feet also step out by
+-- spread = (travel - 0.2 width) / 2 (+0.02) so the closing foot never comes within 0.8 x `width` of the other.
+function PoseMath.shuffleStrike(
+	side: string,
+	forward: number,
+	right: number,
+	width: number,
+	p: ShuffleParams
+): Vector2
+	local travel = PoseMath.shuffleStance(right, p) * p.CycleLength
+	local spread = math.max(0, (travel - 0.2 * width) / 2 + 0.02) * math.abs(right)
+	local outward = if side == "Left" then -1 else 1
+	return Vector2.new(forward * travel / 2, right * travel / 2 + outward * spread)
+end
+
+local function smoothstep(t: number): number
+	t = math.clamp(t, 0, 1)
+	return t * t * (3 - 2 * t)
+end
+
+-- R-020: one frame of the shuffle feet. `phase` = the shuffle phase after this frame; (moveFwd, moveRight) = how far
+-- the body moved this frame in its own ground frame; `yawDelta` = radians it turned left. A planted foot stays on its
+-- world point (moved back by the body's travel, turned against its yaw); a swinging foot eases from its lift-off point
+-- to the next strike point. `feet` nil (layer just switched on) = the analytic positions for this phase. The feet never
+-- come within 0.8 x `width` across (a swinging foot gives way).
+function PoseMath.shuffleFeetStep(
+	feet: ShuffleFeet?,
 	phase: number,
 	forward: number,
 	right: number,
+	moveFwd: number,
+	moveRight: number,
+	yawDelta: number,
+	width: number,
+	p: ShuffleParams
+): ShuffleFeet
+	local share = PoseMath.shuffleStance(right, p)
+	local dir = Vector2.new(forward, right)
+	local cosY, sinY = math.cos(yawDelta), math.sin(yawDelta)
+	local out: { [string]: ShuffleFoot } = {}
+	for _, side in { "Left", "Right" } do
+		local u = (phase - PoseMath.SHUFFLE_STRIKE[side]) % 1
+		local strike = PoseMath.shuffleStrike(side, forward, right, width, p)
+		local prev: ShuffleFoot? = if feet then (feet :: any)[side] else nil
+		if u < share then
+			if prev and prev.stance then
+				-- the body turned left by yawDelta: a world point turns right in the body frame (X fwd, Y right)
+				local q = prev.pos
+				local turned = Vector2.new(q.X * cosY - q.Y * sinY, q.Y * cosY + q.X * sinY)
+				out[side] =
+					{ stance = true, pos = turned - Vector2.new(moveFwd, moveRight), from = prev.from }
+			else
+				out[side] = { stance = true, pos = strike - dir * (u * p.CycleLength), from = strike }
+			end
+		else
+			local from = if prev and not prev.stance
+				then prev.from
+				elseif prev then prev.pos
+				else strike - dir * (share * p.CycleLength)
+			local q = (u - share) / math.max(1 - share, 1e-3)
+			out[side] = { stance = false, pos = from:Lerp(strike, smoothstep(q)), from = from }
+		end
+	end
+	local lf, rf = out.Left, out.Right
+	local overlap = lf.pos.Y - rf.pos.Y - 0.2 * width
+	if overlap > 0 then
+		if lf.stance == rf.stance then
+			lf.pos -= Vector2.new(0, overlap / 2)
+			rf.pos += Vector2.new(0, overlap / 2)
+		elseif lf.stance then
+			rf.pos += Vector2.new(0, overlap)
+		else
+			lf.pos -= Vector2.new(0, overlap)
+		end
+	end
+	return { Left = lf, Right = rf }
+end
+
+-- R-020 §10.1 / §10.2 shuffle steps (replaces T-053's fixed sine): the leg delta (hips / knees + Root bob) that puts the
+-- hold's feet at `feet` (scaled by `weight` 0..1; 0 = an empty delta). Each leg is solved with legIK against the hold
+-- (thigh / shin from the rig), so a planted foot stays on its floor point while the Root drops RootBob at each strike
+-- (2x the cycle frequency); a swinging foot adds KneeLift degrees of knee bend at mid-swing. `right` = the move
+-- direction's right component (stance share).
+function PoseMath.shuffle(
+	hold: Pose,
+	feet: ShuffleFeet,
+	phase: number,
+	right: number,
 	weight: number,
+	thigh: number,
+	shin: number,
 	p: ShuffleParams
 ): Pose
 	if weight <= 0 then
 		return {}
 	end
-	local s = math.sin(2 * math.pi * phase)
-	local c = math.cos(2 * math.pi * phase)
-	local swing = forward * p.HipSwing * s * weight
-	local liftL = -p.KneeLift * math.max(0, c) * weight
-	local liftR = -p.KneeLift * math.max(0, -c) * weight
-	local rollL = if right < 0 then -right * p.HipRoll * (0.5 + 0.5 * s) * weight else 0
-	local rollR = if right > 0 then right * p.HipRoll * (0.5 - 0.5 * s) * weight else 0
+	local rootRot = PoseMath.toCFrame("Root", hold.Root or {}).Rotation
 	local bob = -p.RootBob * (0.5 - 0.5 * math.cos(4 * math.pi * phase)) * weight
-	return {
-		LeftHip = { pitch = swing, roll = rollL },
-		RightHip = { pitch = -swing, roll = rollR },
-		LeftKnee = { pitch = liftL },
-		RightKnee = { pitch = liftR },
-		Root = { offset = Vector3.new(0, bob, 0) },
-	}
+	local stanceShare = PoseMath.shuffleStance(right, p)
+	local delta: Pose = { Root = { offset = Vector3.new(0, bob, 0) } }
+	for _, side in { "Left", "Right" } do
+		local hip: JointPose = hold[side .. "Hip"] or {}
+		local knee: JointPose = hold[side .. "Knee"] or {}
+		local foot = (feet :: any)[side] :: ShuffleFoot
+		local base = PoseMath.legVector(side, rootRot, hip, knee, thigh, shin)
+		-- ground frame (X fwd, Y right) -> root frame (X right, -Z forward); the Root dropping by bob lifts the foot by -bob
+		local target = base + Vector3.new(foot.pos.Y * weight, -bob, -foot.pos.X * weight)
+		local pitch, roll, kneePitch = PoseMath.legIK(side, rootRot, hip, knee, thigh, shin, target)
+		local lift = 0
+		if not foot.stance then
+			local u = (phase - PoseMath.SHUFFLE_STRIKE[side]) % 1
+			local q = (u - stanceShare) / math.max(1 - stanceShare, 1e-3)
+			lift = -p.KneeLift * math.sin(math.pi * math.clamp(q, 0, 1)) * weight
+		end
+		delta[side .. "Hip"] = { pitch = pitch - (hip.pitch or 0), roll = roll - (hip.roll or 0) }
+		delta[side .. "Knee"] = { pitch = kneePitch - (knee.pitch or 0) + lift }
+	end
+	return delta
 end
 
 -- T-053 test aid: the distance between the feet across the body (right foot X - left foot X, root space) for a pose,

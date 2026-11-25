@@ -266,7 +266,7 @@ local Config = {
 		HitTolerance = 1.0, -- ARCHITECTURE 3 / T-015, extra studs the server allows on touch range checks (latency)
 		HistorySeconds = 1, -- ARCHITECTURE 3 / T-015, seconds of character root CFrames the server keeps
 		HitSweepTime = 1 / 60, -- T-021/R-006, s: the server sweeps the ball path over [t - this, t + this] for touch hit tests
-		RootTrustDistance = 8, -- T-019 TUNE, studs: a spiker's reported root may be this far from every server history sample
+		RootTrustDistance = 12, -- A-035: 12 for the +60 % jump (was 8). T-019 TUNE, studs: a spiker's reported root may be this far from every server history sample
 		AirborneHeightMargin = 0.5, -- T-019 TUNE, studs: a reported root this far above standing height counts as airborne
 		LandingGrace = 0.15, -- R-003 TUNE, seconds the server waits after a planned landing before the rally ends (<= MaxRewind)
 	},
@@ -497,11 +497,13 @@ local Config = {
 		},
 		-- T-053 shuffle steps (§10.1 / §10.2): a leg layer added to the grounded holds (Stance, Ready, BlockReady,
 		-- SetReady) while the character moves (PoseMath.shuffle). One cycle = a left + right step pair.
+		-- R-020: the planted foot is locked to its floor point by leg IK (PoseMath.shuffleFeetStep / legIK) instead of a
+		-- fixed hip sine; the stance share of the cycle sets how far a planted foot travels under the body.
 		Shuffle = {
 			CycleLength = 4, -- studs of travel per cycle (~2.4 cycles/s at stance speed 9.6)
-			HipSwing = 18, -- degrees of hip pitch either side when moving forward / back
+			StanceFraction = 0.3, -- R-020 TUNE (tools/shuffle_fit): share of the cycle each foot is planted moving forward / back (1.2 studs of travel; 0.36 overreaches: slide 0.13)
+			SideStanceFraction = 0.15, -- R-020 TUNE (tools/shuffle_fit): the same moving sideways (0.6 studs; both feet also step out so they never close past 0.8 x the width; 0.17 slides 0.17 on the diagonal)
 			KneeLift = 20, -- degrees of extra knee bend at mid-swing (~0.3 stud foot lift)
-			HipRoll = 10, -- degrees the lead leg's hip rolls out when moving sideways (the trail leg closes, never crosses)
 			RootBob = 0.06, -- studs the body drops at each foot strike (2x the cycle frequency)
 			FadeSpeed = 3, -- studs/s: the layer's weight is speed / this, capped at 1
 			SettleTime = 0.15, -- s the legs take to settle back into the hold after a stop

@@ -849,6 +849,18 @@ return function(test)
 		expect.equal(TouchMath.rootPlausible(Vector3.new(-6, 4, 0), {}, d), false, "no history")
 	end)
 
+	test("A-035: RootTrustDistance 12 covers a +60 % jump trailed 0.25 s at sprint speed", function()
+		expect.equal(Config.Net.RootTrustDistance, 12)
+		-- vertical 9.48 (rise with 0.25 s of lag) + 6 horizontal (24 studs/s x 0.25 s) = 11.2 from the last sample
+		local recent = { Vector3.new(-6, 3, 0) }
+		local claim = Vector3.new(-6 + 6, 3 + 9.48, 0)
+		expect.truthy(
+			TouchMath.rootPlausible(claim, recent, Config.Net.RootTrustDistance),
+			"approach spike apex"
+		)
+		expect.equal(TouchMath.rootPlausible(claim, recent, 8), false, "the old 8 rejected it")
+	end)
+
 	test("R-010: airborneByHeight measures from the surface below, not from Y = 0", function()
 		local hip, half = 2, 1 -- R15 default: standing root Y = 3 above the surface
 		local m = Config.Net.AirborneHeightMargin

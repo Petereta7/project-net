@@ -113,6 +113,10 @@ type CharState = {
 	shuffleW: number,
 	shuffleForward: number,
 	shuffleRight: number,
+	shuffleFeet: PoseMath.ShuffleFeet?, -- R-020: planted / swinging feet (nil while the layer is off)
+	shuffleYaw: number, -- R-020: the root's heading last frame (radians, + = left)
+	thigh: number, -- R-020: this rig's hip -> knee and knee -> ankle lengths (legIK)
+	shin: number,
 }
 
 local NONE: Layer = table.freeze({ pose = table.freeze({}) :: Pose, w = 0 })
@@ -168,6 +172,21 @@ local function findJoints(character: Model): { [string]: any }
 	return joints
 end
 
+-- R-020: default R15 leg segment lengths (hip -> knee / knee -> ankle attachments), used when a rig lacks them.
+local DEFAULT_THIGH, DEFAULT_SHIN = 0.863, 0.9725
+local HIP_HALF_WIDTH = 0.5 -- R15 hip joints sit 0.5 either side of the LowerTorso centre (footSpacing)
+
+-- R-020: the distance between two rig attachments of the left leg part `partSuffix` (both legs are the same length).
+local function legLength(character: Model, partSuffix: string, a: string, b: string, default: number): number
+	local part = character:FindFirstChild("Left" .. partSuffix)
+	local att0 = part and part:FindFirstChild("Left" .. a)
+	local att1 = part and part:FindFirstChild("Left" .. b)
+	if att0 and att1 and att0:IsA("Attachment") and att1:IsA("Attachment") then
+		return (att0.Position - att1.Position).Magnitude
+	end
+	return default
+end
+
 local function getState(character: Model): CharState?
 	local existing = states[character]
 	if existing then
@@ -211,6 +230,10 @@ local function getState(character: Model): CharState?
 		shuffleW = 0,
 		shuffleForward = 1,
 		shuffleRight = 0,
+		shuffleFeet = nil,
+		shuffleYaw = 0,
+		thigh = legLength(character, "UpperLeg", "HipRigAttachment", "KneeRigAttachment", DEFAULT_THIGH),
+		shin = legLength(character, "LowerLeg", "KneeRigAttachment", "AnkleRigAttachment", DEFAULT_SHIN),
 	}
 	states[character] = st
 	return st
@@ -479,9 +502,11 @@ local function writeJoints(st: CharState, layer: Layer)
 	end
 end
 
--- T-053: the shuffle-step leg layer on a grounded hold (§10.1 / §10.2), phase advanced by the distance moved, direction
--- in the character's frame (kept from the last moving frame, so a stop settles in place). Weight rises / falls by at most
--- dt / Shuffle.SettleTime; it only stays on while the hold is grounded and leaves the upper body alone.
+-- T-053 / R-020: the shuffle-step leg layer on a grounded hold (§10.1 / §10.2), phase advanced by the distance moved,
+-- direction in the character's frame (kept from the last moving frame, so a stop settles in place). Weight rises / falls
+-- by at most dt / Shuffle.SettleTime; it only stays on while the hold is grounded and leaves the upper body alone.
+-- R-020: a planted foot is locked to its floor point (PoseMath.shuffleFeetStep with this frame's travel and turn, then
+-- legIK per leg); the same code runs for remote players from their replicated root velocity.
 local function shuffleLegs(
 	st: CharState,
 	hold: Layer,
@@ -491,26 +516,67 @@ local function shuffleLegs(
 	speed: number,
 	dt: number
 ): Layer
+	local params: PoseMath.ShuffleParams = {
+		CycleLength = Tune.get("Anim.Shuffle.CycleLength"),
+		StanceFraction = Tune.get("Anim.Shuffle.StanceFraction"),
+		SideStanceFraction = Tune.get("Anim.Shuffle.SideStanceFraction"),
+		KneeLift = Tune.get("Anim.Shuffle.KneeLift"),
+		RootBob = Tune.get("Anim.Shuffle.RootBob"),
+	}
 	local target = if not airborne and SHUFFLE_HOLDS[holdBase]
 		then PoseMath.shuffleWeight(speed, Tune.get("Anim.Shuffle.FadeSpeed"))
 		else 0
 	st.shuffleW = if airborne or not GROUNDED_HOLDS[holdBase]
 		then 0
 		else PoseMath.settle(st.shuffleW, target, dt, Tune.get("Anim.Shuffle.SettleTime"))
-	st.shufflePhase = PoseMath.shufflePhase(st.shufflePhase, speed, dt, Tune.get("Anim.Shuffle.CycleLength"))
+	st.shufflePhase = PoseMath.shufflePhase(st.shufflePhase, speed, dt, params.CycleLength)
+	local rootCF = st.root.CFrame
 	if speed > 0.1 then
-		local v = st.root.CFrame:VectorToObjectSpace(velocity)
+		local v = rootCF:VectorToObjectSpace(velocity)
 		st.shuffleForward, st.shuffleRight = -v.Z / speed, v.X / speed
 	end
+	local look = rootCF.LookVector
+	local yaw = math.atan2(-look.X, -look.Z)
+	local yawDelta = (yaw - st.shuffleYaw + math.pi) % (2 * math.pi) - math.pi
+	st.shuffleYaw = yaw
 	if st.shuffleW <= 0 then
+		if st.shuffleFeet and isStudio then
+			st.character:SetAttribute("NetShufflePlanted", nil)
+		end
+		st.shuffleFeet = nil
 		return hold
 	end
-	local delta = PoseMath.shuffle(st.shufflePhase, st.shuffleForward, st.shuffleRight, st.shuffleW, {
-		HipSwing = Tune.get("Anim.Shuffle.HipSwing"),
-		KneeLift = Tune.get("Anim.Shuffle.KneeLift"),
-		HipRoll = Tune.get("Anim.Shuffle.HipRoll"),
-		RootBob = Tune.get("Anim.Shuffle.RootBob"),
-	})
+	local move = rootCF:VectorToObjectSpace(Vector3.new(velocity.X, 0, velocity.Z) * dt)
+	local width = PoseMath.footSpacing(hold.pose, HIP_HALF_WIDTH, st.thigh, st.shin)
+	st.shuffleFeet = PoseMath.shuffleFeetStep(
+		st.shuffleFeet,
+		st.shufflePhase,
+		st.shuffleForward,
+		st.shuffleRight,
+		-move.Z,
+		move.X,
+		yawDelta,
+		width,
+		params
+	)
+	if isStudio then
+		-- R-020 measurement aid (Studio only): which feet are planted this frame (1 = left, 2 = right, 3 = both)
+		local feet = st.shuffleFeet :: PoseMath.ShuffleFeet
+		st.character:SetAttribute(
+			"NetShufflePlanted",
+			(if feet.Left.stance then 1 else 0) + (if feet.Right.stance then 2 else 0)
+		)
+	end
+	local delta = PoseMath.shuffle(
+		hold.pose,
+		st.shuffleFeet :: PoseMath.ShuffleFeet,
+		st.shufflePhase,
+		st.shuffleRight,
+		st.shuffleW,
+		st.thigh,
+		st.shin,
+		params
+	)
 	return { pose = PoseMath.addRaw(hold.pose, delta), w = hold.w }
 end
 

@@ -105,3 +105,17 @@
 - **Proposal:** `Net.RootTrustDistance` 8 → **11** (8 × the v0 ratio 61.8 / 46.6 = 10.6, rounded up). It's a sanity bound against wild
   claims, and the range checks still run against the claimed root. I left it at 8 in T-051 because it's an anti-cheat number. Say yes and
   I'll change it in one line + the TouchMath test.
+
+### Q-009 — R-020: the planted-foot lock needs a short flight phase between shuffle steps (stance share < 0.5)
+- **Finding:** the default R15 leg is short (hip → knee 0.863, knee → ankle 0.9725; straight 1.835). In the Stance / Ready holds the
+  ankle is ~1.5–1.7 below the hip, so a planted foot can reach only ~0.6–0.75 stud forward / back of the hold's spot before the leg
+  is straight. With CycleLength 4 and the strict alternating gait (stance share 0.5), each planted foot has to cover 2 studs under
+  the body (±1). It can't, so it slides. Sideways is worse: both feet also have to step out so the closing foot stays ≥ 0.8 × width.
+- **What I did (committed, TUNE):** each foot is planted for `Shuffle.StanceFraction` = 0.30 of the cycle moving forward / back and
+  `SideStanceFraction` = 0.15 sideways (lerped by the sideways share). The rest of the cycle both feet skim just off the floor (the swing
+  lift curve), so the shuffle reads as quick light steps with a short float. Cadence stays 4.8 steps/s at 9.6, and CycleLength stays 4.
+  Offline (`lune run tools/shuffle_fit`) the worst slide is 0.066. In Studio it's 0.094.
+- **Alternatives if you'd rather keep a 0.5 stance share:** (a) CycleLength ~2.4 forward / ~1.3 sideways (cadence 8–15 steps/s, too
+  fast), (b) a deeper RootBob at the strikes (the body dips ~0.3 to lengthen the reach, which looks bouncy), or (c) accept ~0.3–0.9 of
+  slide sideways.
+- **Proposed answer:** keep the flight phase with 0.30 / 0.15 and let the human feel-test it.
