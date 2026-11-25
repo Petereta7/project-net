@@ -1153,3 +1153,77 @@ Checks: stylua ✅ selene 0/0/0 ✅ lune 253/0 ✅ rojo build ✅ analyze.sh 0 T
   play" path is covered by the unit test only; no second client. Particles not visible in a still. Human: please listen to the thump in a feel test.
 - Console: clean apart from the known `rbxassetid://203785492` lines, the Assistant-plugin-version warning, and one error from my own MCP
   probe (requiring a fresh, un-Init'ed module copy in the command context — not the game's instance).
+
+### T-044 — DONE @ 6e03679
+Procedural body animations, part 1. **Framework + replication + part-1 poses + placeholders removed + tests.**
+- **`shared/PoseMath`** (pure): sheet-convention poses, `expand` (pair names → both sides, side entries override, typos raise),
+  `lerpPose` / `blend` / `add` / `scale`, easings (Linear / QuadOut / QuadInOut / BackOut), §8 `clampJoint` / `clampPose` (hinges and
+  unlisted axes → 0, Root unclamped, shoulder cocking exception to yaw 140), §9 `sampleKeys` (each joint on its own clock `t − delay`,
+  delays by joint or pair), §11 `footPlant` (ankle = −(Root + hip + knee)) and `lookAt`, `toCFrame` (yaw → roll → pitch so knees bend in
+  the foot plane; roll/yaw mirrored per side), `NetPoses` allowlist + `validNetPose`.
+- **Client `BodyAnimator`**: every character, every `RunService.PreSimulation` (docs: the Animator writes Transform after PreAnimation and
+  before PreSimulation; Transforms apply as a batch after it). Hold pose (Dive > Recharge > Block > SpikeCharge > SetReady > Stance+charge >
+  JumpCharge dip/approach > Airborne > Ready when the ball is in flight and you stand still > none) cross-faded over `Anim.BlendIn/Out`;
+  one-shots (Receive / Set / BackSet / Spike / Feint from `ActionController.PoseEvent` locally, from the touch broadcast for others — a set
+  going backwards vs their facing = BackSet; Takeoff on leaving the ground rising; Landing after ≥ `Anim.LandMinAir` in the air); additive
+  split step entering the stance; foot plant / §8 clamp / head look-at layers. Writes `base:Lerp(pose, w)` where base = the Animator's value,
+  or identity if the joint still holds our last write (CFrame:FuzzyEq — an exact `~=` failed on read-back noise and left a residual pose;
+  found and fixed in the playtest).
+- **The place's characters use `AnimationConstraint` joints (AvatarJointUpgrade)**, not Motor6D; both are handled (same `Transform`
+  semantics per the AnimationConstraint docs).
+- **Replication:** `CharacterController:GetNetPose()` → every ActionState carries `{ pose, poseCharge }`; a pose-only change is sent at most
+  every `Anim.NetSendInterval` (0.1 s), charge rounded to `Anim.NetChargeStep`. PlayerStateService validates (`validNetPose`: unknown
+  pose ignored, charge clamped, NaN → 0) and sets character attributes `NetPose` / `NetPoseCharge` on change.
+- **Config.Anim**: §10.1–10.4 sheets (Ready, Stance + StanceCharge, ReceiveContact, ReceiveEnd, SetReady, SetExtend, SetFollow,
+  BackSetExtend, Dip, Approach, Takeoff, Airborne, Landing, SplitUp/Down) + one-shot key tables with §9 delays. To remove **all** placeholders
+  now, part-2 rows are in too as simple holds/one-shots (SpikeCocked × charge, SpikeAction → SpikeFollow with the §9 shoulder/elbow/wrist
+  delays, Feint, Block peak, Dive flight row held for the whole dive, Recharge) — T-045 adds the phases, breathing, sprint lean, block
+  press, dive recovery.
+- Removed: ActionController's `showPose` / joint C0 rotation code and `Receive/Set/Spike.PoseDuration` (Config + TuneList). New TuneList
+  group "Animation": BlendIn, BlendOut, SpikeCockBlend, LandMinAir, HeelPlantTime, LookRate, and each one-shot's Duration (tuning it
+  rescales the keys). `Anim.NetSendInterval` left out (replication, like Net.*).
+- Studio-only debug: character attribute `NetAnimForce = "<pose name>"` forces that pose (captures now, T-046 harness later).
+
+**Notes / deviations (please confirm):**
+1. §10.2 stance says shoulders "yaw +12 inward-rotate thumbs down" but §10's convention says yaw + = external. I used the number as written
+   (+12 = external per the convention); with straight elbows it is barely visible. Tell me if it should be −12.
+2. Sheet rows that omit an axis the previous phase had (e.g. pass contact shoulders roll/yaw, set extend hip roll/yaw) keep the previous
+   phase's value instead of snapping to 0.
+3. Foot plant (§11 rule 1) overrides sheet ankles on grounded holds, e.g. full dip ankle = −(−10 + 100 − 90) = 0 instead of the sheet's
+   +15; the approach heel plant (+25 for 0.06 s) wins over it as the sheet says.
+4. Not done in part 1: platform angled toward the target (§10.2 last line — needs the aim direction for remote players; T-046?).
+5. Config.spec skips `Anim.Poses.*` / `Anim.OneShots.*` (signed angles, Vector3 offsets, strings); PoseMath.spec checks them instead.
+
+**Tests:** 266 pass (+13 PoseMath.spec: lerp endpoints/midpoint, easings f(0)=0 f(1)=1, blend 0/1, add/scale, clamps knee +10→0 /
+elbow −5→0 / shoulder 200→180 / cocking 120, stagger trunk-before-elbow, expand, every Config.Anim pose only R15 joints and inside §8,
+one-shot keys valid + sorted + Duration = last key, footPlant, toCFrame signs (verified the §0 convention in the R15 frame), lookAt,
+validNetPose).
+Checks: stylua ✅ selene 0/0/0 ✅ lune 266/0 ✅ rojo build ✅.
+
+**Playtest (MCP, Play started/stopped twice):**
+- World-space measures of each forced pose (trunk from vertical, upper arm from vertical, elbow/knee included, thigh), vs the doc:
+  | pose | measured | target |
+  |---|---|---|
+  | Ready | trunk 20, arm 27, elbow 120, knee 140 | 20 / 25 / — / 140 |
+  | Stance | trunk 28, arm 27, elbow 159, knee 132/138, thigh 53/42 | 28 / 25 / 159 / 135 / 46 |
+  | ReceiveContact | trunk 20, arm 52, elbow 180, knee 147/150 | 20 / 51 / 172 (sheet elbow 0) / 147 |
+  | ReceiveEnd | trunk 20, arm 80, knee 159/162 | 20 / 86 / 159 |
+  | SetReady | trunk 5, arm 129, elbow 70, knee 125/120 | 5 / 145 / 70 / 120 |
+  | SetExtend | trunk 0, arm 151, elbow 165, knee 170/168 | 0 / 165 / 165 / 165 |
+  | BackSetExtend | trunk −25, arm 150 | −15 / 170 (sheet Root +5 + Waist +20 = −25) |
+  | Dip (full) | trunk 25, knee 90, arm 90 behind | ~25 / ~90 / ~parallel behind |
+  | Takeoff | trunk −5, arm 162, knee 175, foot −35 | — / 150–160 / 172 / toe-off |
+  | Landing | trunk 30, knee 125 | 15 / 125 |
+  Upper arm with abduction (SetReady 129 vs 145) is low because roll +35 takes part of the elevation — T-046 item.
+  Lowest foot ≈ floor (−0.02 … −0.21 studs), no big sinking.
+- Side captures: stance (crouch, trunk forward, platform low in front), set ready (hands at the forehead, elbows out), dip (deep squat, arms
+  swung back). The viewport rendered only part of the frame in captures (Studio render glitch, the "Assistant plugin version changed —
+  restart Studio" warning was up); the pose is visible. Receive-contact / back set / take-off / landing measured, not captured.
+- **Live input:** Space held 0.5 s → `NetPose` attribute (set by the server, replicated back) `JumpCharge` 0 → 0.3 → 0.5 → 0.7 → 0.9, knee
+  −38 → −90 and shoulder −10 → −65 with the charge; release → `None`, airborne, shoulder −41 → 129 → 160 (arm swing), knee −77 → −5. RMB held →
+  `NetPose = Stance`, split step visible (knee −46 / Root −0.44 dip, then −42 / −0.40 hold). Pose fades back fully to the avatar's own idle
+  (knee −38.7 before / −90 forced / −38.7 after).
+- **Not driven:** a real receive / set contact one-shot via input (timing), and a **second client** (MCP has one Play client): the remote
+  path reads the same server-set attributes that were verified above. Human: a 2-player Studio test (Test → Clients 2) to eyeball another
+  player's stance/dip/set.
+- Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
