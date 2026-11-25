@@ -1081,7 +1081,7 @@ Checks: stylua ✅ selene 0/0/0 ✅ lune 243/0 ✅ rojo build ✅ (also `tools/a
 - Not checked: a real DataStore round trip. The place is unpublished, so it needs a published place, or Studio API access turned on, for
   the human to try.
 
-### T-042 — DONE @ 54fc287
+### T-042 — DONE @ 25d17c1 (rebased from 54fc287)
 **New settings** (`Config.Settings.Defaults`, saved through T-041's path, clamped by `SettingsSchema.sanitize` via `Config.Settings.Ranges`):
 Camera: `MouseSensitivity` 1 (0.2–3, step 0.05), `InvertY` false, `FieldOfView` 70 (50–110), `StartZoom` 12 (6–60; = `Camera.Distance`).
 Graphics: `Shadows`, `PostEffects` (on), `BallShadow` / `LandingMarker` / `HitboxVisuals` / `TouchReadout` (defaults are copied from
