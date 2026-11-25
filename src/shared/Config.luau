@@ -508,7 +508,7 @@ local Config = {
 				Shoulders = { pitch = 45, roll = 10, yaw = 10 },
 				Elbows = { pitch = 60 },
 				Wrists = { pitch = 10 },
-				Hips = { pitch = 30, roll = 24, yaw = 12 }, -- T-046 pass 2: sheet roll 14 put the foot centres 1.6 apart (shoulder joints 2.0); "slightly wider than shoulders"
+				Hips = { pitch = 30, roll = 24, yaw = 3 }, -- T-046 pass 4 (R-017): yaw 12 -> 3, the roll turns the foot out ~9 (toe-out sheet 12). Pass 2: sheet roll 14 put the foot centres 1.6 apart (shoulder joints 2.0); "slightly wider than shoulders"
 				Knees = { pitch = -40 },
 				Ankles = { pitch = 18 },
 			},
@@ -520,8 +520,8 @@ local Config = {
 				Shoulders = { pitch = 53, roll = -10, yaw = 12 },
 				Elbows = { pitch = 21 },
 				Wrists = { pitch = -20 },
-				LeftHip = { pitch = 62, roll = 24, yaw = 10 }, -- T-046 pass 2: roll 14 -> 24 (stance width), same in ReceiveContact / ReceiveEnd
-				RightHip = { pitch = 50, roll = 24, yaw = 10 },
+				LeftHip = { pitch = 62, roll = 24, yaw = -5 }, -- T-046 pass 2: roll 14 -> 24 (stance width), same in ReceiveContact / ReceiveEnd. Pass 4 (R-017): yaw 10 -> -5 / -3 takes the roll's out-turn back (toe-out sheet 10)
+				RightHip = { pitch = 50, roll = 24, yaw = -3 },
 				LeftKnee = { pitch = -48 },
 				RightKnee = { pitch = -42 },
 				Ankles = { pitch = 5 },
@@ -538,8 +538,8 @@ local Config = {
 				Shoulders = { pitch = 71, roll = -10, yaw = 12 },
 				Elbows = { pitch = 0 },
 				Wrists = { pitch = -20 },
-				LeftHip = { pitch = 45, roll = 24, yaw = 10 },
-				RightHip = { pitch = 33, roll = 24, yaw = 10 },
+				LeftHip = { pitch = 45, roll = 24, yaw = -2 },
+				RightHip = { pitch = 33, roll = 24, yaw = -1 },
 				LeftKnee = { pitch = -33 },
 				RightKnee = { pitch = -30 },
 				Ankles = { pitch = -5 },
@@ -551,8 +551,8 @@ local Config = {
 				Shoulders = { pitch = 100, roll = -10, yaw = 12 },
 				Elbows = { pitch = 5 },
 				Wrists = { pitch = -15 },
-				LeftHip = { pitch = 32, roll = 24, yaw = 10 },
-				RightHip = { pitch = 22, roll = 24, yaw = 10 },
+				LeftHip = { pitch = 32, roll = 24, yaw = -2 },
+				RightHip = { pitch = 22, roll = 24, yaw = -1 },
 				LeftKnee = { pitch = -21 },
 				RightKnee = { pitch = -18 },
 				Ankles = { pitch = -15 },
