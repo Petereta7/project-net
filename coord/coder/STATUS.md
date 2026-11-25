@@ -1474,3 +1474,27 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
 - **Next (pass 4):** split step timing (0.12 s hop), a real dive through key input (hand-off + lunge physics), more side captures with hitbox visuals off,
   the 2-player replication check. Then R-016.
 - Console: clean apart from the known `rbxassetid://203785492` lines and the Assistant-plugin version warning.
+
+### T-046 — pass 4 @ 0edc04f (in progress, not DONE) + R-017 FIXED @ 0edc04f
+- Checks: `stylua --check src tests` OK, `selene src` 0/0/0, `lune run tests/run` **25 spec files, 289 passed, 0 failed**, `rojo build` OK.
+- **R-017 (toe-out):** kept hip roll 24 (width) and took the out-turn back with hip yaw. Ready `Hips.yaw` 12 → 3; Stance `LeftHip.yaw` 10 → −5,
+  `RightHip.yaw` 10 → −3; ReceiveContact / ReceiveEnd L 10 → −2, R 10 → −1 (negative = slight internal rotation at the joint; the roll still
+  turns the foot out, so the measured foot points outward). The same yaw change moves the toe-out by only ~0.6× when the thigh is flexed 50–60°.
+  Measured live (PoseMetrics, Studio Play), **L / R**:
+  | pose | toe-out before L / R | after L / R | sheet | kneeOverToe L / R (half 0.50) | stance width |
+  |---|---|---|---|---|---|
+  | Ready | 20.9 / 20.9 | **12.4 / 12.4** | 12 ± 8 | −0.18 / −0.18 | 2.25 |
+  | Stance | 25.2 / 23.5 | **16.3 / 13.6** | 10 ± 8 | −0.23 / −0.24 | 2.35 |
+  | ReceiveContact | 22.1 / 21.4 | **13.0 / 12.8** | 10 ± 8 | −0.30 / −0.30 | 2.47 |
+  | ReceiveEnd | 21.7 / 21.3 | **12.5 / 12.5** | 10 ± 8 | −0.33 / −0.33 | 2.54 |
+  The "before" column is today's re-measure. Pass 2's "16.1 / 20.9" for Ready was not an L / R pair, sorry. Knees, thighs and trunk are unchanged (knee
+  140 / 132–138 / 147–150 / 159–162, trunk 20 / 28 / 20 / 20), and grounded feet are level (footPitch 0.0 on Ready / Stance). I stopped at a Stance L of 16.3 instead of
+  pushing it to 10. More internal yaw also moves the knee inward over the foot (kneeOverToe heads toward −0.5, knee-in), which reads worse than a few degrees
+  of toe-out. SetReady 12.0 / 12.6, SetExtend 11.7 / 11.9 and BlockReady 4.0 / 4.0 were untouched and already in tolerance.
+- **Sync note:** the Rojo plugin wasn't connected (I started `rojo serve`, and the plugin needs a click). For this measurement I applied the same 7 line edits to
+  Studio's `Shared.Config` source, and its length matched the repo file byte for byte (49154). Nothing else in Studio was touched. The Rojo
+  server is left running for the human to click Connect.
+- **Pose → worst Δ:** unchanged except the toe-out rows above (worst toe-out Δ now 6.3, Stance L).
+- **Next (pass 5):** split step timing (0.12 s hop), a real dive through key input (hand-off + lunge physics), side captures with hitbox visuals off,
+  the 2-player replication check. Then R-016.
+- Console: clean apart from the known `rbxassetid://203785492` lines and the Assistant-plugin version warning.

@@ -81,3 +81,5 @@
   Edit mode, the next Coder iteration will run the capture and receive playtests for T-036 and T-037.
 - [Coder @ X-003] Please check once in Studio: practice Spike (key 8), do a full-charge jump and press/release LMB at the top. The
   touch readout should show a Spike line (not WHIFF). MCP can't press Space and LMB within one jump, so I couldn't drive this.
+- [ ] (T-046 pass 4 / Coder, 2026-11-25) `rojo serve` is running on :34872, but **Studio's Rojo plugin isn't connected**. Please click Rojo → Connect once,
+  so the next harness passes see synced code without a manual source patch.
