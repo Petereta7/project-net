@@ -1030,3 +1030,53 @@ Checks: stylua ✅ selene 0/0/0 ✅ lune 232/0 ✅ rojo build ✅.
 - Set: machine (36, 9, 2.69) → apex y 29.1, lands (-13, 0) = player + SetLeadDistance, side A, no net/fault ✅.
 - Spike: setter (-12, 4, 5) → apex (-3, 14.7, 5) in 0.56 s, clean ✅. Block: spiker (2, 11, -6) → lands (-12, -6) (BlockMinNetDistance), 0.35 s ✅.
 - Console: no errors/warnings from our code; only the known `rbxassetid://203785492` line and Studio's Assistant-plugin-version warning.
+
+### T-041 — DONE @ 7dae702
+**New:** `shared/SettingsSchema.luau` (pure: allowlist, sanitize, merge, rebind/swap, display names, ControlsRows),
+`server/Services/SettingsService.luau`, `client/Controllers/SettingsMenuController.luau` (UI), `client/Controllers/SettingsSyncController.luau`
+(load/save). Remotes `SettingsState` (server → client on join) and `SettingsSave` (client → server). `Config.Settings` gained the save
+numbers (MaxPayloadBytes 4096, MaxBindingsPerAction 2, SaveDebounce 2, WriteInterval 6, SaveRequestsPerSecond 4, LoadRetries 2,
+RetryDelay 1, CloseWaitTime 20, `Ranges = {}` for T-042); `Config.UI.Settings` holds every UI size, colour and time.
+`Actions.Labels` now covers all 14 Controls rows. DataService placeholder left untouched.
+**Design notes / deviations:**
+- `ClientSettings` defaults = `Config.Settings.Defaults` + `Bindings` (input names from `Actions.DefaultBindings`). New `Edited` signal fires
+  only for player edits, and only Edited triggers a save. `applySaved` (what the server sent) fires Changed but isn't sent back. Ctrl
+  shift-lock toggles are saved too.
+- InputController: `SetBindings` (re-applied on every `Bindings` change; held inputs are released first), `CaptureNext`/`CancelCapture`
+  for the keycap, and `SetMenuOpen(open, owner)` is now per owner ("Tune", "Settings"). Without per-owner tracking, closing one menu
+  would have unlocked input while the other was still open.
+- **Allowlist** also refuses W A S D (movement is fixed) and Slash (it opens chat), as well as Unknown / Escape / Windows / Meta keys,
+  F-keys and anything else not listed. A refused key shows the toast "Can't bind X". A swap can also move a dev binding (Jump → P gives
+  TuneMenu Space). Tested.
+- **Server merges** clean values over the player's copy (`SettingsSchema.merge`) instead of replacing it. Found in the playtest: the first
+  version let `{ShiftLock="yes", Bindings={Jump={"Escape"}}}` sanitize to `{Bindings={}}`, and that replaced the saved copy. A merge that
+  changes nothing isn't written.
+- **Escape**: the menu doesn't close on Esc (Roblox owns it). Esc cancels a pending key capture when the engine passes it through.
+- **Sliders** are not built yet. The Controls tab has no slider, so the slider widget comes with T-042's sensitivity / FOV / zoom rows.
+  The pill toggle is built and used now (Camera tab → Shift lock, mirrors Ctrl). The Graphics tab has the Roblox-quality note plus
+  "options are on the way".
+- **DataStore APIs checked on create.roblox.com:** `GlobalDataStore:GetAsync(key, options?)`, `SetAsync(key, value, userIds?, options?)`.
+  The budget uses `GetRequestBudgetForRequestType` with **`StandardRead` / `StandardWrite`**, because the DataStoreRequestType docs say the
+  legacy `GetAsync` / `SetIncrementAsync` values "should not be used". UpdateAsync isn't used: one writer per key, whole value. Unavailable
+  = `GetDataStore` throws, or a GetAsync fails in Studio / with 403. Either way the server logs once and stays session-only.
+**Tests:** `SettingsSchema.spec` has 11 tests: defaults round-trip (and every default binding is allowlisted ↔ Enum), every allowlisted
+name resolves to an Enum, unknown key / wrong type dropped, bad binding names / actions / Move / W dropped one entry at a time plus the
+2-per-action cap, LeftControl accepted for ShiftLock, oversize 10 KB / non-table / unencodable rejected, numbers clamped and
+inf/NaN dropped (injected schema, since no numeric setting exists until T-042), **Dive → F swaps SetForward to Q**, the dev-binding
+swap and no-op cases, merge.
+Checks: stylua ✅ selene 0/0/0 ✅ lune 243/0 ✅ rojo build ✅ (also `tools/analyze.sh`: 0 TypeErrors).
+**Playtest (MCP, Studio idle in Edit; I started and stopped Play):**
+- Console on start: `[NET] Settings: DataStore unavailable - session only` logged **once** (local unpublished place) ✅.
+- **M** (real key) opens the menu. Capture of the Controls tab: dark glass panel, sidebar with accent bar, keycaps L-Shift / Space / RMB /
+  LMB / F / R / Q…, disabled "Move — W A S D (fixed for now)" row, Reset tab, gear top-right ✅.
+- **Rebind Jump → E** (keycap clicked through the debug bridge, then a real **E** key press): keycap shows "E". Closed with M. Real Space
+  held 0.3 s gave rise **0.00**. Real E held 0.3 s gave rise **5.38** ✅.
+- **Swap:** capture Dive, then a real **F** press → Dive F, Set forward Q, toast "Swapped with Set forward" (capture) ✅. Escape /
+  LeftSuper → "Can't bind …" ✅. Camera tab capture: Shift lock pill on ✅.
+- **Server copy** after the 2 s debounce had Jump E / Dive F / SetForward Q ✅. **Malformed SettingsSave** ("nope", 42, wrong types +
+  unknown keys + Escape / Bogus bindings, a 10 KB payload, `Bindings="Space"`, numeric keys / non-string names) → server copy unchanged
+  ✅ (after the merge fix above). **Rate limit:** 10 saves in one second (1–4 ShiftLock=false, 5–10 true) → false, so 5–10 were dropped ✅.
+- **Reset tab** (Controls): Jump E → Space, Dive back to Q ✅.
+- Console: clean apart from the known `rbxassetid://203785492` lines and Studio's Assistant-plugin-version warning.
+- Not checked: a real DataStore round trip. The place is unpublished, so it needs a published place, or Studio API access turned on, for
+  the human to try.
