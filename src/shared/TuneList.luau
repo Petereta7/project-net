@@ -102,7 +102,7 @@ add("Dive", "Dive.HitWindowAfter", 0.01) -- T-038
 add("Jump", "Jump.MinHeight", 0.1)
 add("Jump", "Jump.MaxHeight", 0.25)
 add("Jump", "Jump.ChargeTime", 0.025)
-add("Jump", "Jump.FloatTime", 0.01, 0, 0.6, "Float time (s)") -- T-038 (replaces T-036's FloatSpeedWindow)
+add("Jump", "Jump.FloatTime", 0.01, 0, 1.0, "Float time (s)") -- T-038 (replaces T-036's FloatSpeedWindow)
 add("Jump", "Jump.FloatGravityCut", 0.05, 0, 0.9, "Float strength") -- T-036
 
 add("Movement", "Movement.WalkSpeed", 1)

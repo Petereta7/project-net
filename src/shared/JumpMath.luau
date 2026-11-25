@@ -11,7 +11,7 @@
 --
 -- T-038: the float is tuned as a time T (Jump.FloatTime): inside the window the character decelerates at g(1 − c), so it
 -- spends 2w / (g(1 − c)) there (up and down). windowFromTime inverts that: w = T · g · (1 − c) / 2
--- (T 0.245, g 196.2, c 0.5 -> w 12.01725).
+-- (T 0.245, g 196.2, c 0.5 -> w 12.01725; T-047 default T 0.49 -> w 24.0345).
 
 local JumpMath = {}
 

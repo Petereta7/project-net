@@ -2,6 +2,7 @@
 -- JumpMath (T-036): jump float — launch height keeps the apex, air time grows. Numbers from the T-036 table.
 
 local JumpMath = require("../src/shared/JumpMath")
+local Config = require("../src/shared/Config")
 local expect = require("./expect")
 
 local G = 196.2
@@ -83,6 +84,47 @@ return function(test)
 		local w = JumpMath.windowFromTime(0.4, G, C)
 		expect.near(2 * w / (G * (1 - C)), 0.4, 1e-12)
 	end)
+
+	test(
+		"T-047 Config default FloatTime 0.49: window 24.0345, extra 1.4721, full / tap launch, v0 and air",
+		function()
+			expect.equal(Config.Jump.FloatTime, 0.49)
+			local c = Config.Jump.FloatGravityCut
+			expect.equal(c, C)
+			local w = JumpMath.windowFromTime(Config.Jump.FloatTime, G, c)
+			expect.near(w, 24.0345, 1e-3, "window")
+			expect.near(JumpMath.floatExtraHeight(G, w, c), 1.4721, 1e-3, "extra rise")
+			local full = JumpMath.launchHeight(Config.Jump.MaxHeight, G, w, c)
+			expect.near(full, 5.5279, 1e-3, "full launch")
+			expect.near(math.sqrt(2 * G * full), 46.574, 1e-3, "full v0")
+			expect.near(JumpMath.airTime(Config.Jump.MaxHeight, G, w, c), 0.7198, 1e-3, "full air")
+			local tap = JumpMath.launchHeight(Config.Jump.MinHeight, G, w, c)
+			expect.near(tap, 1.5279, 1e-3, "tap launch")
+			expect.near(math.sqrt(2 * G * tap), 24.486, 1e-3, "tap v0")
+			expect.near(JumpMath.airTime(Config.Jump.MinHeight, G, w, c), 0.4946, 1e-3, "tap air")
+			-- tap is just above the whole-jump-inside-window threshold hw / (1 - c) = 2.944
+			expect.near(w * w / (2 * G) / (1 - c), 2.944, 1e-3, "threshold")
+			local edge = w * w / (2 * G) / (1 - c)
+			expect.near(
+				JumpMath.launchHeight(edge + 1e-9, G, w, c),
+				JumpMath.launchHeight(edge, G, w, c),
+				1e-6,
+				"continuous"
+			)
+			-- numerical integration still reaches the apex
+			for _, target in { Config.Jump.MaxHeight, Config.Jump.MinHeight } do
+				local v = math.sqrt(2 * G * JumpMath.launchHeight(target, G, w, c))
+				local y = 0
+				local dt = 1e-4
+				while v > 0 do
+					local g = if math.abs(v) < w then G * (1 - c) else G
+					y += v * dt - 0.5 * g * dt * dt
+					v -= g * dt
+				end
+				expect.near(y, target, 0.01, `apex for target {target}`)
+			end
+		end
+	)
 
 	test("R-012 floatOn: off until launched, then |vy| < window", function()
 		expect.equal(JumpMath.floatOn(false, 0, 12), false)
