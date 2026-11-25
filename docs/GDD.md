@@ -137,10 +137,8 @@ Gamepad + mobile: Phase 6. Input must go through an action-mapping layer from da
   `TUNE` capsule along body. Any ball entering it is auto-received with a low, short pop-up.
 - Recovery `TUNE 0.8s` on floor (can't act).
 
-### 3.9 Vault
-- Quick burst of movement toward a point away from the ball to chase bad receives/wiped balls.
-  Implemented as: Sprint + Q while airborne, or Sprint + Jump within `TUNE 0.15s` of a dive end → long
-  horizontal hop. **Open question for human:** confirm exact SPIKED input for vault (log in HUMAN.md).
+### 3.9 Vault — DROPPED
+- **Human decision 2026-11-25: vault is useless in play — not built.** (`Config.Dive.VaultWindow` is unused; remove it when convenient.)
 
 ### 3.10 Serve
 - Serving player spawns behind baseline with ball; `TUNE 8s` serve clock.
