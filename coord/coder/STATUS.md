@@ -1120,3 +1120,36 @@ hint in PlaceOwner remains).
 - Survival across Stop/Play: **session-only** (unpublished place, `[NET] Settings: DataStore unavailable - session only` once).
 - Console: clean apart from the known `rbxassetid://203785492` lines and the Assistant-plugin-version warning.
 - Not checked by hand: real mouse drag on a slider and real mouse turning with sensitivity / invert (MCP can't produce GetMouseDelta).
+
+### T-043 — DONE @ b4e2d64
+- **New:** `shared/FeedbackMath.luau` (pure: per-kind volume/pitch × SoundVolume, bounce volume curve, puff sizes, echo dedupe) and client
+  `Controllers/ContactFeedback.luau` (pools made in Init: 6 Sounds on Terrain Attachments, 6 puff spheres, 1 ParticleEmitter; no Instances
+  per contact — puffs are animated by hand on RenderStepped with Quad Out instead of TweenService, since every Tween is an Instance).
+- **Touches:** ContactFeedback listens to BallTrajectory itself. A payload is a player touch when it has `toucher` **and** `requestTime`
+  (the server sets requestTime only for accepted TouchRequests; net bounces / tape / antenna drops / practice + debug launches have none,
+  so machine-fed practice balls make no puff — only player contacts). The hitter plays at once from `BallRenderer:Predict` (predicted p0)
+  and remembers the clientTime; its server echo (same toucher + requestTime) is skipped once. A local touch that was never predicted plays on the echo.
+- **Bounces:** DeadBall.State gained `impacts` / `lastImpactSpeed` (floor contacts); BallRenderer plays `Bounce(pos, speed)` when the count
+  rises (several in one frame → the latest). Volume 0 at ≤ 4 studs/s, linear to the 0.7 cap at 20. Sound only.
+- **Net / tape:** BallRenderer's local net-bounce / tape-deflect of the **drawn** track (not the fallback / blend tracks) plays a thump at the
+  hit point (NetVolume 0.5, NetPitch 0.75 — my values, not in the spec). Sound only, no puff. The dead ball's own net reflection is silent.
+- **Sound chosen:** `rbxasset://sounds/action_jump_land.mp3` (the Roblox install's content/sounds has only action_falling, footsteps_plastic,
+  get_up, jump, jump_land, swim, impact_explosion_03, impact_water, oof, ouch, volume_slider; jump_land is the only thump). Loads in Studio
+  (`IsLoaded` true, 0.261 s). Asset paths are constants in ContactFeedback because Config leaves must be numbers/booleans (Config.spec).
+  If the human wants a real volleyball thump, an uploaded sound ID just replaces `THUMP_SOUND`.
+- **Settings:** `ContactEffect` (default on, puff only) and `SoundVolume` (0–1 step 0.05, default 0.8) in Config.Settings, rows 8–9 of the Graphics tab.
+- Feedback values are cosmetic, so they are **not** in TuneList (the T-038 standing rule is for gameplay timings) — say if you want them there.
+**Tests:** 253 pass (+7: kind table, master clamp, bounce curve 4→0 / 12→0.35 / 20→0.7 / cap, puff sizes incl. spike ×1.3, dedupe once /
+other player / unpredicted own touch, non-touch payloads never play, bounded memory, DeadBall impact counting).
+Checks: stylua ✅ selene 0/0/0 ✅ lune 253/0 ✅ rojo build ✅ analyze.sh 0 TypeErrors (existing GetRankInGroup hint).
+**Playtest (MCP; started/stopped Play):**
+- Pools present (6 puffs, 6 sounds, particles); sound loaded ✅.
+- Remote-player touch: a server-fired BallTrajectory `kind Spike, toucher 999, requestTime` → the client's puff went 1.04 → 3.89 studs,
+  transparency 0.70 → 1.00, gone at 0.198 s; exactly one thump (slot 1, vol 0.72 = 0.9 × 0.8, pitch 0.85) ✅.
+- That ball's dead-ball bounces then played on slots 2–6: vol 0.56 (cap 0.7 × 0.8), 0.56, 0.303, 0.106, 0.003 at the bounce points ✅.
+- Mid-puff capture (one pooled puff held at the t≈0.05 s state, size 2.0 / transparency 0.80 at the crosshair): a faint white sphere, easy to miss behind the hitbox visuals.
+- Graphics tab shows "Contact puff" and "Contact sound volume" ✅.
+- **Not driven:** a real local predicted touch via input (MCP can't produce the hold-and-release flow reliably), the hitter-side "no double
+  play" path is covered by the unit test only; no second client. Particles not visible in a still. Human: please listen to the thump in a feel test.
+- Console: clean apart from the known `rbxassetid://203785492` lines, the Assistant-plugin-version warning, and one error from my own MCP
+  probe (requiring a fresh, un-Init'ed module copy in the command context — not the game's instance).
