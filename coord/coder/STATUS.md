@@ -1080,3 +1080,43 @@ Checks: stylua ✅ selene 0/0/0 ✅ lune 243/0 ✅ rojo build ✅ (also `tools/a
 - Console: clean apart from the known `rbxassetid://203785492` lines and Studio's Assistant-plugin-version warning.
 - Not checked: a real DataStore round trip. The place is unpublished, so it needs a published place, or Studio API access turned on, for
   the human to try.
+
+### T-042 — DONE @ 54fc287
+**New settings** (`Config.Settings.Defaults`, saved through T-041's path, clamped by `SettingsSchema.sanitize` via `Config.Settings.Ranges`):
+Camera: `MouseSensitivity` 1 (0.2–3, step 0.05), `InvertY` false, `FieldOfView` 70 (50–110), `StartZoom` 12 (6–60; = `Camera.Distance`).
+Graphics: `Shadows`, `PostEffects` (on), `BallShadow` / `LandingMarker` / `HitboxVisuals` / `TouchReadout` (defaults are copied from
+`Ball.ShowShadow` / `Ball.ShowLandingMarker` / `Debug.ShowHitboxes` / `Debug.ShowTouchReadout` at the end of Config.luau, so there's one
+source of truth), `FpsCounter` (off). `Ranges` entries gained an optional `step` (used by the slider). Post-effect values are in `Config.UI.Graphics`.
+**Code:**
+- `SettingsMenuController`: a slider widget (track, accent fill, knob, value label; click or drag; `SettingsSchema.snap` clamps and rounds
+  to the step). Generic `toggleRow` / `sliderRow` bound to a ClientSettings key, with widgets updated from `ClientSettings.Changed`.
+  Reset tab now covers Camera and Graphics. Debug bridge: `("set", key, value)`.
+- `CameraController`: rates go through `CameraMath.settingsRates(yawRate, pitchRate, sensitivity, invertY)` every frame. FOV is applied
+  on start, on change and when CurrentCamera changes (also with `LockMouse = false`). `StartZoom` sets the distance on start; changing it
+  in the menu moves the camera there at once.
+- New `GraphicsController`: `Lighting.GlobalShadows` = the place's own value AND the setting. NetBloom + NetColorCorrection are made once
+  in Lighting, and the setting flips `Enabled`. The FPS label sits top-left and updates every 0.5 s (frames / elapsed on RenderStepped).
+- Readers read at use time: BallRenderer (shadow, marker), HitboxVisualizer (always built now; off = folder unparented, nothing updated),
+  TouchReadoutController (built in practice; `ScreenGui.Enabled` follows the setting).
+**SavedQualityLevel (spec asked me to confirm it can't be written):** I couldn't confirm it. The create.roblox.com page for
+`UserGameSettings.SavedQualityLevel` lists `access: ReadWrite`, `security: { read: None, write: None }`, so per the docs a LocalScript
+*may* write it. As specced, I don't touch it, and the note line points to the Roblox menu. If the Architect wants an in-game quality
+slider after all, that's possible (Q to the human: overriding a player's own Roblox setting is usually unwelcome).
+**Tests:** 246 pass (+3). The SettingsSchema spec checks every new key's default, type and range, the defaults inside their ranges, real-schema clamping
+(FOV 10 → 50, sensitivity 9 → 3, wrong types dropped), and `snap` (1.074 → 1.05, 1.076 → 1.1, 89.6 → 90, out of range clamped). The CameraMath
+spec checks that sensitivity 2 doubles the yaw delta (−3.6 → −7.2 for 10 px) and that invert Y flips the pitch sign (−2.7 → +2.7) while leaving yaw alone.
+Checks: stylua ✅ selene 0/0/0 ✅ lune 246/0 ✅ rojo build ✅ (`tools/analyze.sh`: 0 TypeErrors; the existing `GetRankInGroup` deprecation
+hint in PlaceOwner remains).
+**Playtest (MCP, Studio was idle in Edit; I started and stopped Play):**
+- Camera tab capture: Shift lock pill, sliders Mouse sensitivity 1.00 / FOV 70 / Start zoom 12, Invert Y off ✅.
+- Set FOV 89.6 → snapped 90, camera FOV 90; Start zoom 30 → camera 30.04 studs from the focus; the capture shows a visibly wider/farther view ✅.
+  Sensitivity 2.013 → 2.
+- Shadows off → `GlobalShadows false`; post effects off → Bloom/CC disabled; hitbox visuals off → NetHitboxes unparented; FPS on → "60 FPS"
+  top-left (Graphics tab capture) ✅.
+- Server copy after the debounce: MouseSensitivity 2, FieldOfView 90, StartZoom 30, Shadows/PostEffects/HitboxVisuals false, FpsCounter true ✅.
+- Reset tab (Graphics, Camera) → FOV 70, shadows on, FPS off, hitboxes back ✅. A malformed `SettingsSave` (FOV 1e9, sensitivity −4,
+  StartZoom "far", InvertY 1, Bogus) left nothing invalid in the server copy. The clamp itself isn't observable live because the reset's save
+  landed within the same window; it is covered by the unit test.
+- Survival across Stop/Play: **session-only** (unpublished place, `[NET] Settings: DataStore unavailable - session only` once).
+- Console: clean apart from the known `rbxassetid://203785492` lines and the Assistant-plugin-version warning.
+- Not checked by hand: real mouse drag on a slider and real mouse turning with sensitivity / invert (MCP can't produce GetMouseDelta).
