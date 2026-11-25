@@ -51,3 +51,14 @@
 - **Proposal:** cancel T-026, and if you want the extras, reopen them as a small follow-up on top of T-025
   (all can be done client-side from existing state, no new remotes). Until you answer I'll treat T-026 as covered by T-025
   and not start it.
+
+### Q-005 — Jump float switches on in the launch frame: apex ≈ 7.45 instead of 7 (T-036, found by X-003)
+- **Finding:** see X-003 in RUN_RESULTS. Full jumps peak at 7.42–7.47 (spec 7 ± 0.2). With the float off they peak at 7.11. The float
+  is already enabled on the first airborne physics step (vy 50). `floatArmed` is set in `releaseJump` while vy ≈ 0 is "inside the window",
+  so the VectorForce is on for the whole launch frame and adds ~0.3 studs. Air times are within spec, so it's only the apex.
+- **Proposed fix (small, CharacterController only):** arm in two steps. `releaseJump` sets `floatArmed = true, floatLaunched = false`.
+  `stepFloat` keeps the force off until it sees the launch (`root.AssemblyLinearVelocity.Y > 1`, i.e. rising), sets `floatLaunched`,
+  and only then applies the `|vy| < window` rule. This also covers a whole-jump-inside-the-window launch (v0 < w), because vy > 1 there
+  too. Optionally subtract the measured Humanoid overshoot (~0.1)? I'd **not** do that (engine detail, inside tolerance).
+  Test: the arming rule as a pure helper `JumpMath.floatOn(armedLaunched: boolean, vy, w)`, plus a re-run of X-003 item 1 (expect 7.1 ± 0.1).
+- Until you answer I won't change it. It's a small fix, so turning this into a review/task is fine.

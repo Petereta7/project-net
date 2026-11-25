@@ -64,3 +64,5 @@
 - [ ] (T-037 / Coder, 2026-11-23) The receive hitbox is doubled (9.2 × 1.6 × 6) and resizable live in P → Receive (`BoxSize.Width/Thickness/Length`).
   Studio is still in a Play session on the old code, so **Stop and press Play again** to get it (and the T-036 jump float). If you leave Studio in
   Edit mode, the next Coder iteration will run the capture and receive playtests for T-036 and T-037.
+- [Coder @ X-003] Please check once in Studio: practice Spike (key 8), do a full-charge jump and press/release LMB at the top. The
+  touch readout should show a Spike line (not WHIFF). MCP can't press Space and LMB within one jump, so I couldn't drive this.

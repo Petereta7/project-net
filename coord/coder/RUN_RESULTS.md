@@ -83,3 +83,45 @@ it faces away from where the Set ball lands, so neither capture has the ball or 
 ### X-003 — not run @ 1d1c442
 Studio (ProjectNET.rbxl) is in **Play** mode with the Client focused, probably the human's session. Per the request I didn't stop it.
 I'll retry on the next iteration that finds Studio idle in Edit.
+
+### X-003 — results @ b649e1d — run (items 1, 2, 4, 5, 6 done; item 3 not drivable; **item 1 apex out of tolerance → Q-005**)
+Sync check: Edit `Shared.JumpMath` present, `Config.Source` has `FloatTime = 0.245`, `Width = 9.2`. Studio was idle in Edit; I started
+Play myself and stopped it at the end. Harness only in MCP `execute_luau` VMs (no repo / Studio script changes): a client sampler (Humanoid
+`StateChanged` + RenderStepped root Y + `NetJumpFloat.Enabled`). Air time = Jumping → Landed/Running. Base = standing root Y (3.15).
+
+**1. Jumps (g 196.2, FloatTime 0.245, cut 0.5):**
+
+| jump | JumpHeight set | apex − standing | expected | air time | expected |
+|---|---|---|---|---|---|
+| full 1 | 6.632 | **7.467** | 7 ± 0.2 ❌ | 0.6500 | 0.6425 ✅ |
+| full 2 | 6.632 | **7.419** | 7 ± 0.2 ❌ | 0.6335 | 0.6425 ✅ |
+| "tap" 1 | 3.684 (charge ≈ 0.17) | 4.385 | target 4.05 (+0.33) | 0.4994 | — |
+| "tap" 2 | 3.171 (charge ≈ 0.04) | 3.800 | target 3.54 (+0.26) | 0.4672 | — |
+
+The MCP `keyPress` holds Space for a few frames, so neither tap was charge 0. Both are ~0.3 above their own target, same as the full jumps.
+**Control: float off** (`Jump.FloatGravityCut` = 0 via TuneRequest, JumpHeight 7): apex **7.109 / 7.109**, air 0.5175 / 0.5174. So the
+Humanoid itself overshoots by only ~0.1, and the float adds ~0.35 more than JumpMath says.
+**Cause (traced):** per-PostSimulation trace of a full jump: the **first airborne step already has `NetJumpFloat.Enabled = true` at
+vy = 50.2**, and every later step until the window is off. `releaseJump` sets `floatArmed` while the root is still on the ground (vy ≈ 0
+< window). The next PreSimulation enables the force, the Humanoid's jump impulse lands in that same frame, and the force stays on for the
+rest of it (~1/60 s, outside the window). That's an extra Δv ≈ 0.5·g/60 ≈ 1.6 studs/s, so +v0·Δv/g ≈ 0.3 studs of apex. Air time barely
+moves (the extra rise is fast), which is why air time matches and apex doesn't. Proposed fix in **Q-005**.
+**2. Freefall without a jump:** root moved up 14 studs (client-owned) → states Freefall → Landed → Running over 121 physics steps;
+`NetJumpFloat.Enabled` **never true**. ✅
+**3. Practice spike at a full jump:** **not driven.** A spike needs LMB *pressed while airborne*. Space and LMB come from different MCP
+tools; the two calls run one after the other and the second starts 0.9–1.3 s after the first ends (measured with an InputBegan log),
+which is longer than the 0.64 s jump. `VirtualInputManager` isn't allowed from the execute_luau VM ("lacking capability RobloxScript").
+Left for the human (HUMAN.md).
+**4. Console:** server and client: no errors or warnings except the known `rbxassetid://203785492` line and a Studio
+"Assistant plugin version changed … restart Studio" warning (Studio/MCP, not ours).
+**5. T-037:** client hitbox parts: `ReceiveHitbox` **9.2 × 1.6 × 6** (old 4.6 × 0.8 × 3), Set 4.6 × 3.2 × 3, Spike 10³, Block 4.6 × 3 × 1.2,
+Dive 3.5 × 2 × 5. The capture shows the wide light-blue slab around the character. Practice Receive ×3 (X-002 harness: RMB → PracticeCommand,
+server moves the root onto the target): all **received**:
+`Receive buffered: ball entered 0.083 / 0.080 / 0.085 s after release`, `Receive by … charge 1.00 power 1.00 … 25.95 studs` ×3, reconcile
+corrections 0.000, replies 0.065–0.068 s. Readouts `Receive c1.00 p1.00 early 85 / 80 / 83 ms v56.1 d25.9`. (Three earlier tries were
+whiffs because my LMB timing was late: `late 134 ms` / `465 ms`. That was harness timing, not the box.)
+**6. T-038:** P menu captures: groups Arc, Receive, Set, Spike, Feint, Block, Dive, Jump, Movement, **Stamina, Practice balls, Zone,
+HUD**. The Jump group shows MinHeight 3, MaxHeight 7, ChargeTime 0.5, **"Float time (s)" 0.245**, **"Float strength" 0.5**. Float time
+set to 0.4 (`[NET] Tune Jump.FloatTime = 0.4 (was 0.245)`; the row turns highlighted with "(0.245)"), then 2 full jumps:
+JumpHeight 6.019, air **0.7007 / 0.7006 s** (expected 0.6954 ✅ within 0.05), apex 7.505 / 7.497 (same +0.35 issue). Air time at 0.245 was
+0.65 / 0.63, so it went up as expected. **Reset all** button → `[NET] Tune reset all by …`.
