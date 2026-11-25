@@ -774,6 +774,39 @@ function PoseMath.takeoffShot(nearNet: boolean, approach: boolean): string
 	return if nearNet and not approach then "BlockTakeoff" else "Takeoff"
 end
 
+-- R-019: the upper-body joints a one-shot hands to the hold when its def says the hold wins there
+-- (OneShots.<name>.UpperBodyYieldsTo); Root and the legs (Hips / Knees / Ankles) stay with the shot.
+PoseMath.UpperBody = table.freeze({
+	Waist = true,
+	Neck = true,
+	LeftShoulder = true,
+	RightShoulder = true,
+	LeftElbow = true,
+	RightElbow = true,
+	LeftWrist = true,
+	RightWrist = true,
+})
+
+-- R-019: does a one-shot whose def has `yieldsTo` (hold name -> true) give its upper body to hold `holdName`?
+function PoseMath.yieldsUpperBody(yieldsTo: { [string]: boolean }?, holdName: string): boolean
+	return yieldsTo ~= nil and yieldsTo[holdName] == true
+end
+
+-- R-019: the one-shot's pose with the upper body taken from the hold (legs and Root from the shot). Missing hold
+-- joints stay missing (= rest), exactly as the hold would write them.
+function PoseMath.maskUpperBody(shotPose: Pose, holdPose: Pose): Pose
+	local out: Pose = {}
+	for name, jp in shotPose do
+		if not PoseMath.UpperBody[name] then
+			out[name] = jp
+		end
+	end
+	for name in PoseMath.UpperBody do
+		out[name] = holdPose[name]
+	end
+	return out
+end
+
 -- Replicated hold poses (T-044): the client reports one of these with its ActionState; the server rejects any other.
 PoseMath.NetPoses = table.freeze({
 	"None",

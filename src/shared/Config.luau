@@ -930,6 +930,9 @@ local Config = {
 				Delays = { Knees = 0.03, Ankles = 0.06 }, -- hips (and arms) 0, knees 0.03, ankles last
 				-- T-046: §10.4 hips 0-0.10, knees 0.03-0.13, ankles 0.06-0.15, arms 0-0.15
 				Ends = { Knees = 0.13, Ankles = 0.15, Shoulders = 0.15, Elbows = 0.15 },
+				-- R-019: a spike charge / block running during the take-off owns Waist, Neck and the arms at once (the shot
+				-- keeps Root and the legs).
+				UpperBodyYieldsTo = { SpikeCharge = true, Block = true },
 			},
 			Landing = {
 				Duration = 0.35,
@@ -956,6 +959,7 @@ local Config = {
 				},
 				Delays = { Knees = 0.03, Ankles = 0.06 },
 				Ends = { Knees = 0.13, Ankles = 0.15, Shoulders = 0.15, Elbows = 0.15 }, -- T-046: as Takeoff
+				UpperBodyYieldsTo = { SpikeCharge = true, Block = true }, -- R-019: as Takeoff
 			},
 			BlockLanding = { -- §10.6 landing after a block: arms tucked in front
 				Duration = 0.35,

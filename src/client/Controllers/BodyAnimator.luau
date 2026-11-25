@@ -22,6 +22,8 @@
 --      leaves the ground rising (JumpMath.LAUNCH_VY; BlockTakeoff for a standing jump at the net); Landing when it lands after
 --      >= Anim.LandMinAir in the air (BlockLanding, arms tucked, if it blocked in that jump). SplitStep (additive) when
 --      the stance starts; BlockPress (additive) on a block contact (local fireBlock / others' "Block" broadcast).
+--      R-019: Takeoff / BlockTakeoff hand Waist, Neck and the arms to a SpikeCharge / Block hold (UpperBodyYieldsTo), so
+--      the cocking starts on the charge-start frame even when LMB was held from the ground; the legs keep the take-off.
 --   1b. T-053 shuffle steps (PoseMath.shuffle) on the legs of a moving Stance / Ready / BlockReady / SetReady hold.
 --   3. §11 layers: foot plant (grounded hold poses, unless the one-shot says FootPlant = false, which keeps its sheet
 --      ankle pitch and only levels the foot sideways; a one-shot blends back into the planted hold; the approach heel plant
@@ -68,6 +70,7 @@ type OneShotDef = {
 	Delays: { [string]: number }?,
 	Ends: { [string]: number }?,
 	Slerp: { [string]: boolean }?, -- R-018: joints rotated along the shortest arc
+	UpperBodyYieldsTo: { [string]: boolean }?, -- R-019: holds that own Waist / Neck / arms while this shot runs
 }
 -- mirror: play the poses mirrored (left-reach dive); fixed: keys are in seconds as given (no Tune duration scaling).
 -- speed: Studio-only playback rate (NetAnimShotSpeed), 1 when nil.
@@ -554,8 +557,21 @@ local function stepCharacter(st: CharState, isLocal: boolean, now: number, dt: n
 		if name == "Dive" then
 			st.oneShot = nil -- the dive owns the body
 		end
-		st.holdFrom = st.hold
+		-- R-019: a hold that takes the upper body from a running one-shot (a spike charge pressed during the take-off)
+		-- blends from what is on screen, not from the previous hold the shot was covering.
+		local running = st.oneShot
+		st.holdFrom = if running and PoseMath.yieldsUpperBody(running.def.UpperBodyYieldsTo, name)
+			then st.output
+			else st.hold
 		st.holdSwitch = now
+		if name == "SpikeCharge" and isLocal then
+			-- R-019 (2): the local cocking runs from the charge-start clock itself (at most one frame back), so the
+			-- arm already moves on the first frame the charge is seen instead of sitting at blend 0.
+			local started = ActionController:GetSpikeChargeStart()
+			if started then
+				st.holdSwitch = math.clamp(started, now - dt, now)
+			end
+		end
 		st.holdStart = now
 		st.holdBlend = if name == "Dive"
 			then 1e-3 -- the dive timeline starts from the current output itself
@@ -567,9 +583,9 @@ local function stepCharacter(st: CharState, isLocal: boolean, now: number, dt: n
 	if name == "Block" then
 		st.blockedInAir = true
 	end
+	local holdBase = if string.sub(name, 1, 6) == "Force:" then string.sub(name, 7) else name
 	local k = PoseMath.ease("QuadOut", (now - st.holdSwitch) / math.max(st.holdBlend, 1e-3))
 	local hold = lerpLayer(st.holdFrom, target, k)
-	local holdBase = if string.sub(name, 1, 6) == "Force:" then string.sub(name, 7) else name
 	hold = shuffleLegs(st, hold, holdBase, airborne, velocity, speed, dt)
 	st.hold = hold
 
@@ -584,6 +600,10 @@ local function stepCharacter(st: CharState, isLocal: boolean, now: number, dt: n
 		local holdOut = if footPlant then { pose = PoseMath.footPlant(hold.pose), w = hold.w } else hold
 		local sampled = sampleOneShot(shot, holdOut, now)
 		if sampled then
+			-- R-019: Takeoff with a spike charge / block running: legs and Root from the shot, upper body from the hold.
+			if PoseMath.yieldsUpperBody(shot.def.UpperBodyYieldsTo, holdBase) then
+				sampled = { pose = PoseMath.maskUpperBody(sampled.pose, holdOut.pose), w = sampled.w }
+			end
 			out = sampled
 			footPlant = not airborne and shot.def.FootPlant == true
 			footLevel = not airborne and shot.def.FootPlant == false

@@ -738,6 +738,12 @@ function ActionController:GetCharge(): (string?, number)
 	return nil, 0
 end
 
+-- R-019: os.clock the running spike / feint charge started at (the take-off clock for LMB held from the ground), nil
+-- when no spike charge runs. BodyAnimator starts the cocking blend from this clock, not from the frame it notices.
+function ActionController:GetSpikeChargeStart(): number?
+	return if spikeCharging then spikeChargeStart else nil
+end
+
 -- T-027: os.clock of the last touch sent while exhausted (power < full), nil = none yet (HUD stamina flash).
 function ActionController:GetLastWeakTouch(): number?
 	return lastWeakTouchAt

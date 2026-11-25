@@ -492,6 +492,47 @@ return function(test)
 			expect.equal(PoseMath.takeoffShot(false, true), "Takeoff")
 		end
 	)
+	test(
+		"R-019 Takeoff with a spike charge: upper body from the hold, Root and legs from the shot",
+		function()
+			local takeoff = Config.Anim.OneShots.Takeoff
+			expect.truthy(PoseMath.yieldsUpperBody(takeoff.UpperBodyYieldsTo, "SpikeCharge"))
+			expect.truthy(
+				PoseMath.yieldsUpperBody(Config.Anim.OneShots.BlockTakeoff.UpperBodyYieldsTo, "SpikeCharge")
+			)
+			expect.truthy(PoseMath.yieldsUpperBody(takeoff.UpperBodyYieldsTo, "Block"))
+			local shot = PoseMath.expand(Config.Anim.Poses.Takeoff)
+			local hold = PoseMath.expand(Config.Anim.Poses.SpikeCocked)
+			local out = PoseMath.maskUpperBody(shot, hold)
+			for _, name in PoseMath.Joints do
+				if PoseMath.UpperBody[name] then
+					expect.equal(out[name], hold[name])
+				else
+					expect.equal(out[name], shot[name])
+				end
+			end
+			-- the shot does move the arms, so the mask really changes them
+			expect.truthy(shot.RightShoulder ~= nil and shot.RightShoulder ~= hold.RightShoulder)
+		end
+	)
+
+	test("R-019 Takeoff without a charge: the whole shot as before", function()
+		local takeoff = Config.Anim.OneShots.Takeoff
+		for _, holdName in { "JumpCharge", "Airborne", "None", "Stance" } do
+			expect.equal(PoseMath.yieldsUpperBody(takeoff.UpperBodyYieldsTo, holdName), false)
+		end
+		expect.equal(PoseMath.yieldsUpperBody(nil, "SpikeCharge"), false)
+		-- shots without the field never yield
+		expect.equal(
+			PoseMath.yieldsUpperBody(Config.Anim.OneShots.Landing.UpperBodyYieldsTo, "SpikeCharge"),
+			false
+		)
+		expect.equal(
+			PoseMath.yieldsUpperBody(Config.Anim.OneShots.Spike.UpperBodyYieldsTo, "SpikeCharge"),
+			false
+		)
+	end)
+
 	local SHUFFLE = Config.Anim.Shuffle
 
 	test("T-053 shuffle: phase 0.25 moving forward puts the lead (left) hip HipSwing forward", function()
