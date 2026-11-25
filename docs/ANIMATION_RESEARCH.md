@@ -134,6 +134,11 @@ A pose **fits** when no joint exceeds §8's clamp, one-shots follow §9's proxim
 target above (±12° for spike/feint/dive in-air moments, which are brief), nothing intersects badly (hands through the head, legs through the
 floor while standing), and the timing of each one-shot is within ±0.03 s of the table. Iterate until every pose fits.
 
+**Regression rule (human, 2026-11-25):** any change to input, timing, jump, charge or gameplay state that a pose or one-shot reacts to must
+re-run the animation harnesses for **every move it touches**, including the **transition at the changed moment** (e.g. take-off → cocking): the
+pose must start within one frame of the gameplay event that drives it, and no one-shot may hold back a pose the player asked for. Report the
+before/after timeline in STATUS.
+
 ## Sources
 
 - Ridgway, M. & Hamilton, N. — *The Kinematics of Forearm Passing in Low Skilled and High Skilled Volleyball Players*, ISBS proceedings:

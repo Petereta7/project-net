@@ -2,6 +2,10 @@
 
 > Owner: **Architect**. Coder: read-only. Report completion in `coord/coder/STATUS.md`.
 > Work top to bottom; respect `Depends on`.
+> **Standing rules (every task):** (1) every new gameplay timing goes into TuneList in the same task; (2) **animation regression check
+> (human, 2026-11-25):** if a task changes input, timing, jump, charge or any state an animation reacts to, re-run the pose / one-shot harnesses
+> for every affected move **and the transition at the changed moment** (the pose must start within one frame of its gameplay event; no one-shot may
+> delay a pose the player asked for) and put the before/after timeline in STATUS. See ANIMATION_RESEARCH §7.
 
 ---
 

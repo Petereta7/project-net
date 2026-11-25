@@ -240,3 +240,27 @@
 - **Captures (hitbox visuals off):** side view (camera override, from the hitting side) and **front view**, at charge 1 and at mid-blend 0.5, plus
   one at contact. The side view must show the elbow behind the body; the front view must show the hand beside the head, not over it.
 - **Playtest:** practice Spike (key 8) with a real jump + held LMB if possible; otherwise the forced pose. Remote view in the 2-player test later.
+
+### R-019 — major — T-052 — BodyAnimator.luau stepCharacter take-off — spike cocking starts late when LMB was held from the ground
+- **Status:** OPEN — **do first** (before T-053)
+- **Human, 2026-11-25 ~2:30 PM PST:** "the animation for the swing is delayed when holding left click on the ground before you jump".
+- **Cause (code read):** at take-off BodyAnimator starts the **Takeoff** one-shot (0.35 s, QuadOut, both shoulders +148, Waist, Neck, legs). T-052 now
+  starts the spike charge on that same frame, but the one-shot overrides the SpikeCharge cocking hold until it ends, so the arm only starts to draw
+  back ~0.35 s after the charge began (charge already ≈ 0.88) and then jumps/blends late. Pressing LMB later in the air never hit this, so T-052's
+  test didn't catch it. (Take-off is also detected 1+ frames after the releaseJump clock — `isAirborne` + `vy > LAUNCH_VY`.) My miss too: T-052 should
+  have required the animation timeline.
+- **Fix:**
+  1. When a spike charge is running at take-off (local: ActionController charging; remote: NetPose `SpikeCharge`/`Spike*`), the take-off one-shot
+     drives **only Root and the legs (Hips / Knees / Ankles)**; Waist, Neck and both arms follow the **cocking layer immediately** (it blends from
+     the current pose over the normal cocking blend, starting on the charge-start frame). Implement it as a per-joint mask on the one-shot (e.g.
+     `OneShots.Takeoff.UpperBodyYieldsTo = { SpikeCharge = true }`), not a special case in the arm code. Same for BlockTakeoff + a block held from
+     the ground if that path exists.
+  2. Local player: start the cocking on the charge-start frame itself (ActionController's charge start / `OnTakeoff`), not when `isAirborne` flips.
+  3. The release swing (SpikeAction) must also start within one frame of the release in the held-from-ground case (check it; fix if a one-shot blocks it).
+- **Measure (both cases side by side, real key input or InputInject, sampled every frame, hitbox visuals off):** (a) LMB held from the ground
+  through take-off, (b) LMB pressed 0.1 s after take-off. Print R shoulder / R elbow / the §3 bow measures and the charge vs time from charge start
+  for 0.5 s, plus release → SpikeAction start. **Pass:** in both cases the arm starts moving within **1 frame** of the charge start, the bow
+  measures at equal charge match between (a) and (b) within ±8° / 0.1 stud, the legs still show the take-off extension in (a), and SpikeAction
+  starts within 1 frame of release. Side capture at charge-start + 0.1 s in case (a).
+- **Tests:** pure helper for the mask (Takeoff with a spike charge → upper-body joints come from the hold, legs from the shot; without a charge →
+  whole shot as today).
