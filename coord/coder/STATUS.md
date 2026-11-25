@@ -1772,7 +1772,7 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
   - Console: clean apart from the known 203785492 lines and the Assistant-plugin warning.
 - **Not done:** the optional leg-slap thump.
 
-### R-019 FIXED @ 8071397
+### R-019 FIXED @ 5b4a5c1 (rebased from 8071397)
 - **Mask (fix 1):** `Config.Anim.OneShots.Takeoff` and `BlockTakeoff` get `UpperBodyYieldsTo = { SpikeCharge = true, Block = true }`.
   Pure helpers are `PoseMath.UpperBody` (Waist, Neck, shoulders, elbows, wrists), `PoseMath.yieldsUpperBody(yieldsTo, holdName)` and
   `PoseMath.maskUpperBody(shotPose, holdPose)`. In BodyAnimator, while a yielding shot runs and the hold is SpikeCharge / Block
