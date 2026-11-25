@@ -1031,7 +1031,7 @@ Checks: stylua ✅ selene 0/0/0 ✅ lune 232/0 ✅ rojo build ✅.
 - Spike: setter (-12, 4, 5) → apex (-3, 14.7, 5) in 0.56 s, clean ✅. Block: spiker (2, 11, -6) → lands (-12, -6) (BlockMinNetDistance), 0.35 s ✅.
 - Console: no errors/warnings from our code; only the known `rbxassetid://203785492` line and Studio's Assistant-plugin-version warning.
 
-### T-041 — DONE @ 7dae702
+### T-041 — DONE @ 499d5ed (rebased from 7dae702)
 **New:** `shared/SettingsSchema.luau` (pure: allowlist, sanitize, merge, rebind/swap, display names, ControlsRows),
 `server/Services/SettingsService.luau`, `client/Controllers/SettingsMenuController.luau` (UI), `client/Controllers/SettingsSyncController.luau`
 (load/save). Remotes `SettingsState` (server → client on join) and `SettingsSave` (client → server). `Config.Settings` gained the save
