@@ -1624,7 +1624,7 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
   known `rbxassetid://203785492` lines and the Assistant-plugin version warning. Studio back in Edit.
 - Remaining open minors: R-013 (SpawnLocation), R-014 (settings save during load). T-046 waits only on the 2-player check (HUMAN.md).
 
-### R-014 FIXED @ d6c5ec2
+### R-014 FIXED @ 1b8e923 (rebased from d6c5ec2)
 - `SettingsService` entry has `loaded = false` + `pending`. A `SettingsSave` before the join load returns is sanitized and merged into
   `entry.pending` only (no `dirty`, no write scheduled). When the load returns: pure `SettingsSchema.joinMerge(loaded, pending, encode)` →
   `(data, changed)` — pending wins per key (bindings action by action, via `merge`), `changed` = differs from the loaded copy; then
