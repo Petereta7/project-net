@@ -142,6 +142,29 @@ return function(test)
 		end
 	)
 
+	test(
+		"T-046 pass 3: every delayed dive joint ends on the lunge key, so it joins the rest of the timeline on time",
+		function()
+			local anim = Config.Anim :: any
+			local keys = PoseMath.diveKeys(0.35 + 0.8, anim.DivePhases)
+			for joint, delay in anim.DiveDelays do
+				local finish = anim.DiveEnds[joint]
+				expect.truthy(finish ~= nil, `Dive.{joint} has a delay but no end`)
+				expect.truthy(finish > delay, `Dive.{joint} ends after it starts`)
+				expect.near(finish, anim.DivePhases.Lunge, 1e-9, `Dive.{joint} ends on the lunge key`)
+				-- from the lunge key on the joint runs on the shot's own clock: hands land and Ready arrive on time
+				for _, k in { keys[4], keys[#keys] } do
+					expect.near(
+						PoseMath.jointTime(keys, k.t, delay, finish),
+						k.t,
+						1e-9,
+						`Dive.{joint} at {k.pose}`
+					)
+				end
+			end
+		end
+	)
+
 	test("expand: pair names fill both sides, a side's own entry wins, typos raise", function()
 		local p =
 			PoseMath.expand({ Hips = { pitch = 56 }, LeftHip = { pitch = 62 }, Waist = { pitch = -18 } })

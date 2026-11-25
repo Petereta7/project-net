@@ -1,4 +1,4 @@
--- T-046 pass 2 one-shot harness (paste into MCP execute_luau, datamodel = Client, during Play; not part of the game build).
+-- T-046 pass 2–3 one-shot harness (paste into MCP execute_luau, datamodel = Client, during Play; not part of the game build).
 -- For each one-shot: force its starting hold (NetAnimForce), start the one-shot through the Studio-only NetAnimShot
 -- bridge in slow motion (NetAnimShotSpeed), sample the live parts every PostSimulation, and report per joint:
 --   start  = first time the joint's relative rotation has moved > START_DEG from its t = 0 orientation
@@ -27,6 +27,8 @@ local JOINTS = {
 	elbowR = { "RightUpperArm", "RightLowerArm" },
 	wristR = { "RightLowerArm", "RightHand" },
 	shoulderL = { "UpperTorso", "LeftUpperArm" },
+	hipL = { "LowerTorso", "LeftUpperLeg" },
+	kneeL = { "LeftUpperLeg", "LeftLowerLeg" },
 }
 
 -- { shot, hold to force first, length (s), windows { joint = { start, end } }, chain order }
@@ -80,6 +82,22 @@ local SHOTS = {
 		{ "kneeR", "hipR" },
 	},
 	{ "Feint", "Airborne", 0.4, { shoulderR = { 0, 0.20 } }, { "shoulderR", "wristR" } },
+	-- pass 3: §10.7 dive timeline (NetAnimShot "Dive" = right reach; push leg = left). Lunge 0-0.10: push leg first,
+	-- trunk 0.03 later, arms 0.05 later. 6th field: key times every listed joint must arrive at (speed minima, ±TOL).
+	{
+		"Dive",
+		"Ready",
+		1.15,
+		{
+			hipL = { 0, 0.10 },
+			kneeL = { 0, 0.10 },
+			trunk = { 0.03, 0.10 },
+			shoulderR = { 0.05, 0.10 },
+			elbowR = { 0.05, 0.10 },
+		},
+		{ "hipL", "trunk", "shoulderR" },
+		{ trunk = { 0.10, 0.25, 0.32 }, shoulderR = { 0.10, 0.25, 0.32 }, kneeR = { 0.10, 0.25, 0.32 } },
+	},
 }
 
 local character = Players.LocalPlayer.Character or Players.LocalPlayer.CharacterAdded:Wait()
@@ -97,7 +115,7 @@ local function angleOf(cf: CFrame): number
 	return math.deg(math.abs(angle))
 end
 
-local function run(shot, hold, length, windows, chain)
+local function run(shot, hold, length, windows, chain, keyTimes)
 	character:SetAttribute("NetAnimForce", hold)
 	task.wait(0.6)
 	local samples = {} -- { t, rel = { joint = CFrame } }
@@ -182,6 +200,33 @@ local function run(shot, hold, length, windows, chain)
 			end
 		end
 		peakAt[name] = peakT
+		if keyTimes and keyTimes[name] then
+			-- every expected key: the nearest local speed minimum (the joint arrives and turns / stops there)
+			local got = {}
+			for _, want in keyTimes[name] do
+				local best = nil
+				for i = 3, #samples - 1 do
+					local sp = speeds[i]
+					if sp.v <= speeds[i - 1].v and sp.v <= speeds[i + 1].v then
+						if not best or math.abs(sp.t - want) < math.abs(best - want) then
+							best = sp.t
+						end
+					end
+				end
+				local d = if best then best - want else math.huge
+				worst = math.max(worst, math.abs(d))
+				table.insert(
+					got,
+					string.format(
+						"%.2f->%s %s",
+						want,
+						if best then string.format("%.3f", best) else "-",
+						if math.abs(d) <= TOL then "OK" else "OUT"
+					)
+				)
+			end
+			table.insert(lines, string.format("   %-9s keys %s", name, table.concat(got, ", ")))
+		end
 		local w = windows[name]
 		local verdict = ""
 		if w and start and endT then
@@ -259,7 +304,7 @@ local ONLY = nil -- e.g. { Spike = true }
 local out = {}
 for _, s in SHOTS do
 	if not ONLY or ONLY[s[1]] then
-		table.insert(out, run(s[1], s[2], s[3], s[4], s[5]))
+		table.insert(out, run(s[1], s[2], s[3], s[4], s[5], s[6]))
 	end
 end
 character:SetAttribute("NetAnimForce", nil)

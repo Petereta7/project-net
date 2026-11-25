@@ -495,6 +495,9 @@ local Config = {
 		},
 		-- §10.7 lunge chain: the push leg extends first, the trunk drops 0.03 later, the arms 0.05 later.
 		DiveDelays = { Root = 0.03, Waist = 0.03, Shoulders = 0.05, Elbows = 0.05, Wrists = 0.05 },
+		-- T-046 pass 3: every delayed joint still reaches the lunge key at DivePhases.Lunge (PoseMath.jointTime), so the
+		-- delay doesn't shift the rest of the 1.15 s timeline (hands land, recovery, Ready) late.
+		DiveEnds = { Root = 0.1, Waist = 0.1, Shoulders = 0.1, Elbows = 0.1, Wrists = 0.1 },
 
 		Poses = {
 			-- §10.1 ready / defensive stance (ball in play, standing).

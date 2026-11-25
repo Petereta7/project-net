@@ -53,6 +53,8 @@ local yaw = 0
 local pitch = 0
 local distance = ClientSettings.get("StartZoom")
 local lockActive = false
+-- Studio only (T-046 captures): camera position in the character's root space, looking at the root; nil = normal camera.
+local overrideOffset: Vector3? = nil
 local crosshair: Frame
 local rayParams = RaycastParams.new()
 rayParams.FilterType = Enum.RaycastFilterType.Exclude
@@ -150,6 +152,11 @@ local function step()
 
 	local root = rootOf(player.Character)
 	if not root then
+		return
+	end
+	if overrideOffset then
+		camera.CFrame = CFrame.lookAt(root.CFrame:PointToWorldSpace(overrideOffset), root.Position)
+		camera.Focus = CFrame.new(root.Position)
 		return
 	end
 	local focus = root.Position + Vector3.new(0, CAM.FocusHeight, 0)
@@ -292,6 +299,18 @@ function CameraController:Start()
 			pitch = math.clamp(newPitch, -CAM.MaxPitch, CAM.MaxPitch)
 		end)
 		look.Parent = folder
+		-- T-046: CameraOverride:Fire(offset: Vector3?) puts the camera at root-space `offset` looking at the root (a side
+		-- view that follows the character's facing); Fire(nil) gives the camera back.
+		local override = Instance.new("BindableEvent")
+		override.Name = "CameraOverride"
+		override.Event:Connect(function(offset: unknown)
+			if offset ~= nil and typeof(offset) ~= "Vector3" then
+				warn("CameraOverride(offset: Vector3?)")
+				return
+			end
+			overrideOffset = offset :: Vector3?
+		end)
+		override.Parent = folder
 		-- T-039: AimProbe:Invoke() -> GetAim() of the live controller (MCP's require gets a fresh module copy).
 		local probe = Instance.new("BindableFunction")
 		probe.Name = "AimProbe"

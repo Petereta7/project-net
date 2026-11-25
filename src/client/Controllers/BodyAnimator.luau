@@ -32,6 +32,7 @@
 -- Studio only: a character attribute "NetAnimForce" = a Config.Anim.Poses name forces that pose (captures / T-046);
 -- "NetAnimShot" = a Config.Anim.OneShots name starts that one-shot once (the attribute is cleared when it starts), played at
 -- "NetAnimShotSpeed" x (default 1; < 1 = slow motion, so the T-046 harness can sample the §9 chain finely).
+-- "NetAnimShot" = "Dive" / "DiveLeft" plays the §10.7 dive timeline (right / left reach) as a one-shot, without the lunge.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -230,6 +231,7 @@ local function newDiveShot(st: CharState, now: number, ballPos: Vector3?): OneSh
 			Easing = "QuadOut",
 			Keys = keys,
 			Delays = ANIM.DiveDelays,
+			Ends = ANIM.DiveEnds,
 		},
 		start = now,
 		from = st.output,
@@ -420,7 +422,15 @@ local function stepCharacter(st: CharState, isLocal: boolean, now: number, dt: n
 		local forcedShot = st.character:GetAttribute("NetAnimShot")
 		if type(forcedShot) == "string" then
 			st.character:SetAttribute("NetAnimShot", nil)
-			startOneShot(st, forcedShot)
+			if forcedShot == "Dive" or forcedShot == "DiveLeft" then
+				-- T-046 pass 3: the §10.7 timeline alone (no lunge physics), so the harness can time it.
+				local dive = newDiveShot(st, now, nil)
+				dive.mirror = forcedShot == "DiveLeft"
+				dive.name = forcedShot
+				st.oneShot = dive
+			else
+				startOneShot(st, forcedShot)
+			end
 			local rate = st.character:GetAttribute("NetAnimShotSpeed")
 			local shot = if (ANIM.OneShots :: any)[forcedShot]
 					and (ANIM.OneShots :: any)[forcedShot].Additive
