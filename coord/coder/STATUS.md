@@ -1228,7 +1228,7 @@ Checks: stylua ✅ selene 0/0/0 ✅ lune 266/0 ✅ rojo build ✅.
   player's stance/dip/set.
 - Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
 
-### T-045 — DONE @ 5f64224
+### T-045 — DONE @ f597df1 (rebased from 5f64224)
 Body animations, part 2 + dive end-to-end check. (Spike cocked/action/follow-through and feint were already in from T-044; this adds the
 phases that were still single holds.)
 - **Dive (§10.7):** the `Dive` hold now runs a timeline instead of one held pose: `PoseMath.diveKeys(Dive.Duration + Dive.Recovery,
