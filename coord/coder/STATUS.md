@@ -986,7 +986,7 @@
   - **Ctrl again → locked:** LockCenter, icon off, crosshair on, AutoRotate false, toast "Shift lock on", aim = look.
   - **Console:** clean apart from the known `rbxassetid://203785492` lines, which don't come from our code.
 
-### R-012 FIXED @ c24f7ef
+### R-012 FIXED @ 1bcf038 (rebased from c24f7ef)
 - Checks: `stylua --check src tests` OK, `selene src` 0/0/0, `lune run tests/run` **21 spec files, 231 passed, 0 failed**, `rojo build` OK.
 - **Fix (A-027):** pure `JumpMath.floatOn(launched, vy, w) = launched and |vy| < w` plus `JumpMath.LAUNCH_VY = 1`. CharacterController keeps
   `floatArmed` (set on release) and a new `floatLaunched` (reset on release and on respawn). `stepFloat` sets `floatLaunched` the first
