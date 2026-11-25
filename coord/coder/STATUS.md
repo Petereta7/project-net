@@ -1395,7 +1395,7 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
   state lag makes it noisy. No tap driven (MCP can't hold Space short enough, see T-047).
 - **Console:** clean apart from the known `rbxassetid://203785492` lines and the Assistant-plugin version warning.
 
-### T-046 — pass 2 @ be3ed32 (in progress, not DONE)
+### T-046 — pass 2 @ d9657a8 (rebased from be3ed32; in progress, not DONE)
 - Checks: `stylua --check src tests` OK, `selene src` 0/0/0, `lune run tests/run` **25 spec files, 288 passed, 0 failed**, `rojo build` OK.
 - **Static re-measure (pose_harness, live in Studio): 21/21 poses FIT.** Back set re-measured at roll 17.5: abd 17.5 / arm 162.5 (Δ −7.5 / −7.5),
   as computed in pass 1. New §10 rows: **toe-out** within tolerance everywhere (Ready 16.1 / 20.9 after the wider stance vs sheet 12,
