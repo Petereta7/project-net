@@ -1121,7 +1121,7 @@ hint in PlaceOwner remains).
 - Console: clean apart from the known `rbxassetid://203785492` lines and the Assistant-plugin-version warning.
 - Not checked by hand: real mouse drag on a slider and real mouse turning with sensitivity / invert (MCP can't produce GetMouseDelta).
 
-### T-043 — DONE @ b4e2d64
+### T-043 — DONE @ cb47de9 (rebased from b4e2d64)
 - **New:** `shared/FeedbackMath.luau` (pure: per-kind volume/pitch × SoundVolume, bounce volume curve, puff sizes, echo dedupe) and client
   `Controllers/ContactFeedback.luau` (pools made in Init: 6 Sounds on Terrain Attachments, 6 puff spheres, 1 ParticleEmitter; no Instances
   per contact — puffs are animated by hand on RenderStepped with Quad Out instead of TweenService, since every Tween is an Instance).
