@@ -1095,7 +1095,7 @@
 ---
 
 ### T-041 — Settings menu (stylish) + keybind remapping + saved settings
-- **Status:** OPEN
+- **Status:** ACCEPTED (reviewed @ 499d5ed — sanitize pcall-encodes, 4 KB cap, allowlist incl. no WASD/Slash, merge-not-replace (good catch), 4 req/s + 1 write/6 s, StandardRead/Write budgets, BindToClose; live rebind/swap verified with real keys; DataStore round trip pending a published place. R-014 minor: save during the initial load)
 - **Milestone:** M6 (pulled forward by the human)
 - **Depends on:** T-039 (ClientSettings, ShiftLock action)
 - **Why:** human: "make the keybinds and a fashionable UI for players to change graphic settings along with keybinds". This task = the menu
@@ -1133,7 +1133,7 @@
 ---
 
 ### T-042 — Settings: Camera + Graphics tabs
-- **Status:** OPEN
+- **Status:** ACCEPTED (reviewed @ 25d17c1 — all options live + saved, ranges/snap tested, sensitivity/invert math tested. SavedQualityLevel: leave the player's own Roblox setting alone even if writable — decision stands)
 - **Milestone:** M6 (pulled forward)
 - **Depends on:** T-041
 - **Spec (every option is a ClientSettings key, saved by T-041's path, applied live):**
