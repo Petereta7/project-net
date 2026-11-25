@@ -12,18 +12,25 @@
 --     SettingsSchema allowlist are refused with a toast. Conflict -> SettingsSchema.rebind swaps the two actions and a
 --     toast "Swapped with Dive" shows. Everything goes through ClientSettings.set("Bindings"), which InputController
 --     applies live and SettingsSyncController saves.
---   - Camera: Shift lock pill toggle (mirrors Left Ctrl). T-042 adds the rest of Camera and the Graphics options.
+--   - Camera (T-042): Shift lock (pill toggle, mirrors Left Ctrl), Mouse sensitivity / Field of view / Start zoom
+--     (sliders: click or drag the track, value snapped to the Config.Settings.Ranges step), Invert Y.
+--   - Graphics (T-042): Shadows, Post effects, Ball shadow, Landing marker, Hitbox visuals, Touch readout (practice),
+--     FPS counter (pill toggles) + a note that Roblox's Graphics Quality lives in the Roblox menu.
+--   - Every option is a ClientSettings key: set -> applied live by its reader + saved (SettingsSyncController); the
+--     widgets follow ClientSettings.Changed (server load, Ctrl toggle, reset).
 --   - "Reset tab" restores the open tab's defaults.
 -- * Built once; rows brighten on hover (tween). No per-frame Instance creation.
 --
 -- Debug bridge (Studio only): ReplicatedStorage.NetDebugClient.SettingsDebug BindableFunction (command, a, b):
 -- ("open") -> is open; ("toggle"); ("tab", name); ("keycap", action) -> keycap text; ("capture", action) clicks that
--- keycap; ("rebind", action, inputName) -> the toast text shown (or ""); ("reset") resets the open tab.
+-- keycap; ("rebind", action, inputName) -> the toast text shown (or ""); ("reset") resets the open tab;
+-- ("set", key, value) -> ClientSettings.set as the widgets do (slider values snapped), returns the stored value.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Actions = require(ReplicatedStorage.Shared.Actions)
@@ -65,7 +72,13 @@ local keyRows: { Row } = {}
 local capturing: Row? = nil
 local pulse: Tween? = nil
 local lastToast = ""
-local shiftToggle: ((boolean) -> ())? = nil
+-- T-042: setting key -> the widget's "show this value" function.
+local widgets: { [string]: (any) -> () } = {}
+local dragging: ((number) -> ())? = nil -- slider being dragged: screen x -> value
+
+local CAMERA_KEYS = { "ShiftLock", "MouseSensitivity", "InvertY", "FieldOfView", "StartZoom" }
+local GRAPHICS_KEYS =
+	{ "Shadows", "PostEffects", "BallShadow", "LandingMarker", "HitboxVisuals", "TouchReadout", "FpsCounter" }
 
 local function make(className: string, props: { [string]: any }, parent: Instance?): any
 	local inst = Instance.new(className) :: any
@@ -170,6 +183,95 @@ local function toggle(parent: Instance, onClick: () -> ()): (boolean) -> ()
 		local x = if on then UI.ToggleWidth - UI.KnobInset - knobSize else UI.KnobInset
 		tween(knob, UI.KnobTime, { Position = UDim2.new(0, x, 0.5, 0) })
 		tween(track, UI.KnobTime, { BackgroundColor3 = if on then ACCENT else rgb(UI.OffColour) })
+	end
+end
+
+local function formatValue(value: number, step: number?): string
+	if step and step < 1 then
+		return string.format("%.2f", value)
+	end
+	return tostring(math.floor(value + 0.5))
+end
+
+-- T-042 slider: track + accent fill + knob + value label at the right of the row. Click or drag the track.
+-- Returns a setter for the shown value.
+local function slider(parent: Instance, key: string): (number) -> ()
+	local range: SettingsSchema.Range = (Config.Settings.Ranges :: any)[key]
+	local holder = make("Frame", {
+		Name = "Slider",
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -14, 0.5, 0),
+		Size = UDim2.fromOffset(UI.SliderWidth, UI.RowHeight),
+		BackgroundTransparency = 1,
+	}, parent) :: Frame
+	local value = make("TextLabel", {
+		Name = "Value",
+		Font = BOLD,
+		TextSize = UI.SmallSize,
+		TextColor3 = TEXT,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.fromScale(1, 0),
+		Size = UDim2.new(0, UI.ValueWidth, 1, 0),
+	}, holder) :: TextLabel
+	-- The hit area is taller than the thin track so it is easy to grab.
+	local hit = make("TextButton", {
+		Name = "Track",
+		Text = "",
+		AutoButtonColor = false,
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.fromScale(0, 0.5),
+		Size = UDim2.new(1, -(UI.ValueWidth + 12), 0, UI.SliderKnob + 6),
+		BackgroundTransparency = 1,
+	}, holder) :: TextButton
+	local track = make("Frame", {
+		Name = "Line",
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.fromScale(0, 0.5),
+		Size = UDim2.new(1, 0, 0, UI.SliderTrackHeight),
+		BackgroundColor3 = rgb(UI.OffColour),
+		BorderSizePixel = 0,
+	}, hit) :: Frame
+	corner(track, UI.SliderTrackHeight)
+	local fill = make("Frame", {
+		Name = "Fill",
+		Size = UDim2.fromScale(0, 1),
+		BackgroundColor3 = ACCENT,
+		BorderSizePixel = 0,
+	}, track) :: Frame
+	corner(fill, UI.SliderTrackHeight)
+	local knob = make("Frame", {
+		Name = "Knob",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0, 0.5),
+		Size = UDim2.fromOffset(UI.SliderKnob, UI.SliderKnob),
+		BackgroundColor3 = WHITE,
+		BorderSizePixel = 0,
+	}, track) :: Frame
+	corner(knob, UI.SliderKnob)
+
+	local function fromScreenX(x: number)
+		local width = track.AbsoluteSize.X
+		if width <= 0 then
+			return
+		end
+		local alpha = math.clamp((x - track.AbsolutePosition.X) / width, 0, 1)
+		ClientSettings.set(key, SettingsSchema.snap(range.min + alpha * (range.max - range.min), range))
+	end
+	hit.InputBegan:Connect(function(input: InputObject)
+		local kind = input.UserInputType
+		if kind == Enum.UserInputType.MouseButton1 or kind == Enum.UserInputType.Touch then
+			dragging = fromScreenX
+			fromScreenX(input.Position.X)
+		end
+	end)
+
+	return function(v: number)
+		local alpha = (v - range.min) / (range.max - range.min)
+		fill.Size = UDim2.fromScale(alpha, 1)
+		knob.Position = UDim2.fromScale(alpha, 0.5)
+		value.Text = formatValue(v, range.step)
 	end
 end
 
@@ -336,9 +438,13 @@ local function resetTab()
 		cancelCapture()
 		ClientSettings.set("Bindings", SettingsSchema.defaultBindings())
 		toast("Controls reset")
-	elseif currentTab == "Camera" then
-		ClientSettings.set("ShiftLock", Config.Settings.Defaults.ShiftLock)
-		toast("Camera reset")
+	else
+		local defaults: { [string]: any } = Config.Settings.Defaults :: any
+		local keys: { string } = if currentTab == "Camera" then CAMERA_KEYS else GRAPHICS_KEYS
+		for _, key in keys do
+			ClientSettings.set(key, defaults[key])
+		end
+		toast(`{currentTab} reset`)
 	end
 end
 
@@ -359,6 +465,7 @@ local function setOpen(value: boolean)
 		tween(s, UI.TweenTime, { Scale = base })
 	else
 		cancelCapture()
+		dragging = nil
 		tween(p, UI.TweenTime, { GroupTransparency = 1 })
 		tween(s, UI.TweenTime, { Scale = base * UI.OpenScale }).Completed:Connect(function()
 			if openSerial == mine then
@@ -395,23 +502,47 @@ local function buildControls(parent: Instance)
 	end
 end
 
+-- T-042: a row with a pill toggle bound to a boolean ClientSettings key.
+local function toggleRow(parent: Instance, order: number, label: string, key: string)
+	local frame = row(parent, order, label, true)
+	local set = toggle(frame, function()
+		ClientSettings.set(key, not ClientSettings.get(key))
+	end)
+	widgets[key] = function(v: any)
+		set(v == true)
+	end
+	set(ClientSettings.get(key) == true)
+end
+
+-- T-042: a row with a slider bound to a numeric ClientSettings key (range in Config.Settings.Ranges).
+local function sliderRow(parent: Instance, order: number, label: string, key: string)
+	local frame = row(parent, order, label, true)
+	local set = slider(frame, key)
+	widgets[key] = set
+	set(ClientSettings.get(key))
+end
+
 local function buildCamera(parent: Instance)
 	local camera = page("Camera", parent)
 	pages.Camera = camera
-	local frame = row(camera, 1, "Shift lock (Left Ctrl)", true)
-	local set = toggle(frame, function()
-		ClientSettings.set("ShiftLock", not ClientSettings.get("ShiftLock"))
-	end)
-	shiftToggle = set
-	set(ClientSettings.get("ShiftLock") == true)
-	note(camera, 2, "More camera options are on the way.")
+	toggleRow(camera, 1, "Shift lock (Left Ctrl)", "ShiftLock")
+	sliderRow(camera, 2, "Mouse sensitivity", "MouseSensitivity")
+	toggleRow(camera, 3, "Invert Y", "InvertY")
+	sliderRow(camera, 4, "Field of view", "FieldOfView")
+	sliderRow(camera, 5, "Start zoom", "StartZoom")
 end
 
 local function buildGraphics(parent: Instance)
 	local graphics = page("Graphics", parent)
 	pages.Graphics = graphics
-	note(graphics, 1, "Graphics options are on the way.")
-	note(graphics, 2, "Roblox's own Graphics Quality is in the Roblox menu (Esc -> Settings).")
+	toggleRow(graphics, 1, "Shadows", "Shadows")
+	toggleRow(graphics, 2, "Post effects", "PostEffects")
+	toggleRow(graphics, 3, "Ball shadow", "BallShadow")
+	toggleRow(graphics, 4, "Landing marker", "LandingMarker")
+	toggleRow(graphics, 5, "Hitbox visuals", "HitboxVisuals")
+	toggleRow(graphics, 6, "Touch readout (practice)", "TouchReadout")
+	toggleRow(graphics, 7, "FPS counter", "FpsCounter")
+	note(graphics, 8, "Roblox's own Graphics Quality is in the Roblox menu (Esc -> Settings).")
 end
 
 local function build()
@@ -620,9 +751,13 @@ local function buildDebugBridge()
 		elseif command == "reset" then
 			resetTab()
 			return currentTab
+		elseif command == "set" and type(a) == "string" and widgets[a] then
+			local range = (Config.Settings.Ranges :: any)[a]
+			ClientSettings.set(a, if range and type(b) == "number" then SettingsSchema.snap(b, range) else b)
+			return ClientSettings.get(a)
 		end
 		error(
-			'SettingsDebug("open"|"toggle"|"tab",name|"keycap",action|"capture",action|"rebind",action,input|"reset")'
+			'SettingsDebug("open"|"toggle"|"tab",name|"keycap",action|"capture",action|"rebind",action,input|"reset"|"set",key,value)'
 		)
 	end
 	debug.Parent = folder
@@ -640,8 +775,22 @@ function SettingsMenuController:Start()
 	ClientSettings.Changed:Connect(function(key: string, value: any)
 		if key == "Bindings" then
 			refreshKeycaps()
-		elseif key == "ShiftLock" and shiftToggle then
-			shiftToggle(value == true)
+		elseif widgets[key] then
+			widgets[key](value)
+		end
+	end)
+	-- T-042: a slider drag follows the mouse until the button is released.
+	UserInputService.InputChanged:Connect(function(input: InputObject)
+		local drag = dragging
+		local kind = input.UserInputType
+		if drag and (kind == Enum.UserInputType.MouseMovement or kind == Enum.UserInputType.Touch) then
+			drag(input.Position.X)
+		end
+	end)
+	UserInputService.InputEnded:Connect(function(input: InputObject)
+		local kind = input.UserInputType
+		if kind == Enum.UserInputType.MouseButton1 or kind == Enum.UserInputType.Touch then
+			dragging = nil
 		end
 	end)
 	local camera = Workspace.CurrentCamera

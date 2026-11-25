@@ -1,8 +1,8 @@
 --!strict
 -- TouchReadoutController (T-029): practice/debug touch readout (top-right) for the feel tests.
 --
--- Active only while Config.Debug.ShowTouchReadout and Config.Practice.Enabled are both true; otherwise it builds nothing
--- and connects nothing. No remotes of its own and no server changes: it listens to ActionController.TouchReport and to the
+-- Built only while Config.Practice.Enabled; otherwise it builds nothing and connects nothing. Shown while the
+-- TouchReadout setting is on (T-042 ClientSettings, default Config.Debug.ShowTouchReadout; toggled live). No remotes of its own and no server changes: it listens to ActionController.TouchReport and to the
 -- existing Net.BallTrajectory / Net.TouchRejected events.
 --
 -- * A "request" report waits for its answer: the BallTrajectory whose toucher is the local UserId and whose requestTime
@@ -23,6 +23,7 @@ local TouchReadout = require(ReplicatedStorage.Shared.TouchReadout)
 local Trajectory = require(ReplicatedStorage.Shared.Trajectory)
 local Types = require(ReplicatedStorage.Shared.Types)
 local ActionController = require(script.Parent.ActionController)
+local ClientSettings = require(script.Parent.Parent.ClientSettings)
 
 local TouchReadoutController = {}
 
@@ -169,13 +170,19 @@ local function build()
 		labels[i] = label
 	end
 
+	gui.Enabled = ClientSettings.get("TouchReadout") == true
+	ClientSettings.Changed:Connect(function(key: string, value: any)
+		if key == "TouchReadout" then
+			gui.Enabled = value == true
+		end
+	end)
 	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 end
 
 function TouchReadoutController:Init() end
 
 function TouchReadoutController:Start()
-	if not (Config.Debug.ShowTouchReadout and Config.Practice.Enabled) then
+	if not Config.Practice.Enabled then
 		return
 	end
 	build()

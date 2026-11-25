@@ -19,6 +19,8 @@
 --     (Camera:ViewportPointToRay(UserInputService:GetMouseLocation())). GetMouseLocation is in viewport pixels from the
 --     top-left of the 3D view, not shifted by the top-bar inset, which is what ViewportPointToRay takes
 --     (ScreenPointToRay is the inset-corrected variant for GUI coordinates).
+--   * T-042 settings: MouseSensitivity / InvertY scale the mouse rates (CameraMath.settingsRates); FieldOfView is set
+--     on the camera; StartZoom is the distance on start, and changing it in the menu moves the camera there at once.
 --   * Mouse wheel zooms multiplicatively (CameraMath.zoom: ZoomFactor per notch, >= MinZoomStep, MinZoom..MaxZoom).
 --   * Position = CameraMath.desiredPosition, pulled in front of obstacles by a ray from the focus (player characters
 --     and the hitbox visuals excluded; the ball / landing marker are CanQuery = false).
@@ -49,7 +51,7 @@ local player = Players.LocalPlayer
 
 local yaw = 0
 local pitch = 0
-local distance = CAM.Distance
+local distance = ClientSettings.get("StartZoom")
 local lockActive = false
 local crosshair: Frame
 local rayParams = RaycastParams.new()
@@ -58,6 +60,15 @@ rayParams.IgnoreWater = true
 
 local function rgb(c: { R: number, G: number, B: number }): Color3
 	return Color3.fromRGB(c.R, c.G, c.B)
+end
+
+-- T-042: ClientSettings FieldOfView -> the current camera (also when Roblox's default camera is in charge).
+local function applyFieldOfView()
+	local camera = Workspace.CurrentCamera
+	local fov = ClientSettings.get("FieldOfView")
+	if camera and camera.FieldOfView ~= fov then
+		camera.FieldOfView = fov
+	end
 end
 
 local function rootOf(character: Model?): BasePart?
@@ -90,15 +101,13 @@ end
 
 local function turnByMouse()
 	local delta = UserInputService:GetMouseDelta()
-	yaw, pitch = CameraMath.applyDelta(
-		yaw,
-		pitch,
-		delta.X,
-		delta.Y,
+	local yawRate, pitchRate = CameraMath.settingsRates(
 		CAM.YawDegreesPerPixel,
 		CAM.PitchDegreesPerPixel,
-		CAM.MaxPitch
+		ClientSettings.get("MouseSensitivity"),
+		ClientSettings.get("InvertY") == true
 	)
+	yaw, pitch = CameraMath.applyDelta(yaw, pitch, delta.X, delta.Y, yawRate, pitchRate, CAM.MaxPitch)
 end
 
 local function refreshRayFilter()
@@ -229,6 +238,16 @@ end
 function CameraController:Init() end
 
 function CameraController:Start()
+	-- T-042: FOV and start zoom from ClientSettings, applied live.
+	applyFieldOfView()
+	Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(applyFieldOfView)
+	ClientSettings.Changed:Connect(function(key: string, value: any)
+		if key == "FieldOfView" then
+			applyFieldOfView()
+		elseif key == "StartZoom" then
+			distance = math.clamp(value, CAM.MinZoom, CAM.MaxZoom)
+		end
+	end)
 	if not CAM.LockMouse then
 		return -- Roblox's default camera stays in charge
 	end

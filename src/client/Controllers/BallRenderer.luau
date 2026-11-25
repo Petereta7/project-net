@@ -6,7 +6,7 @@
 -- landed ball rests on the floor (the plan's landing point is the ball centre, one radius up). Net bounces, tape
 -- deflections and antenna-fault drops are predicted locally (see advance).
 -- Hidden (parented to nil) while there is no trajectory.
--- With Config.Ball.ShowLandingMarker, a flat disc marks the predicted landing point while the ball is in flight.
+-- With the LandingMarker setting (T-042 ClientSettings; default Config.Ball.ShowLandingMarker), a flat disc marks the predicted landing point while the ball is in flight.
 --
 -- T-017 client prediction: ActionController calls BallRenderer:Predict(traj, clientTime, kind) when the local player
 -- sends a TouchRequest; the predicted path (same shared builder as the server, error 0) is drawn at once. Then:
@@ -37,6 +37,7 @@ local Net = require(ReplicatedStorage.Shared.Net)
 local Reconcile = require(ReplicatedStorage.Shared.Reconcile)
 local Trajectory = require(ReplicatedStorage.Shared.Trajectory)
 local Types = require(ReplicatedStorage.Shared.Types)
+local ClientSettings = require(script.Parent.Parent.ClientSettings)
 
 -- Placeholder look (not gameplay values).
 local BALL_COLOR = Color3.fromRGB(255, 220, 60)
@@ -271,7 +272,7 @@ local function render()
 	inFlight = flying
 	ball.CFrame = CFrame.new(pos) * rotation
 
-	if Config.Ball.ShowLandingMarker and inFlight then
+	if inFlight and ClientSettings.get("LandingMarker") then
 		local landPos = track.plan.landPos
 		local floorPoint = Vector3.new(landPos.X, Court.FLOOR_Y + MARKER_LIFT, landPos.Z)
 		marker.CFrame = CFrame.new(floorPoint) * CFrame.Angles(0, 0, math.pi / 2)
@@ -280,7 +281,7 @@ local function render()
 		marker.Parent = nil
 	end
 
-	if Config.Ball.ShowShadow and ball.Parent ~= nil then
+	if ball.Parent ~= nil and ClientSettings.get("BallShadow") then
 		local diameter, transparency = BallSim.shadow(pos.Y - BallSim.floorContactY())
 		shadow.Size = Vector3.new(SHADOW_THICKNESS, diameter, diameter)
 		shadow.CFrame = CFrame.new(pos.X, Court.FLOOR_Y + SHADOW_LIFT, pos.Z)

@@ -333,9 +333,26 @@ local Config = {
 	Settings = {
 		Defaults = {
 			ShiftLock = true, -- T-039 human: Left Ctrl toggles; on = mouse-locked aim camera, off = free cursor + RMB-drag
+			-- T-042 Camera tab
+			MouseSensitivity = 1, -- T-042, multiplies Camera.YawDegreesPerPixel / PitchDegreesPerPixel
+			InvertY = false, -- T-042, mouse up looks down
+			FieldOfView = 70, -- T-042, degrees, Camera.FieldOfView
+			StartZoom = 12, -- T-042, studs, camera distance on start (= Camera.Distance; the wheel zooms from here)
+			-- T-042 Graphics tab (client-local)
+			Shadows = true, -- T-042, Lighting.GlobalShadows
+			PostEffects = true, -- T-042, subtle Bloom + ColorCorrection (Config.UI.Graphics)
+			BallShadow = true, -- T-042, = Ball.ShowShadow (set below)
+			LandingMarker = true, -- T-042, = Ball.ShowLandingMarker (set below)
+			HitboxVisuals = true, -- T-042, = Debug.ShowHitboxes (set below)
+			TouchReadout = true, -- T-042, = Debug.ShowTouchReadout (set below; shown only in practice)
+			FpsCounter = false, -- T-042, small top-left FPS label
 		},
-		-- T-041: numeric settings -> { min = , max = } clamp range (SettingsSchema.sanitize). T-042 adds the first ones.
-		Ranges = {},
+		-- T-041: numeric settings -> { min = , max = , step = } clamp range (SettingsSchema.sanitize); step is the slider's.
+		Ranges = {
+			MouseSensitivity = { min = 0.2, max = 3, step = 0.05 }, -- T-042
+			FieldOfView = { min = 50, max = 110, step = 1 }, -- T-042, degrees
+			StartZoom = { min = 6, max = 60, step = 1 }, -- T-042, studs
+		},
 		MaxPayloadBytes = 4096, -- T-041, JSON-encoded SettingsSave payloads above this are refused
 		MaxBindingsPerAction = 2, -- T-041, extra input names in a saved action binding are dropped
 		SaveDebounce = 2, -- T-041, s: the client sends SettingsSave this long after the last settings change
@@ -386,6 +403,21 @@ local Config = {
 			HeadingSize = 17, -- T-041
 			BodySize = 15, -- T-041
 			SmallSize = 13, -- T-041
+			SliderWidth = 170, -- T-042, px slider track + value label area
+			SliderTrackHeight = 4, -- T-042, px
+			SliderKnob = 14, -- T-042, px knob diameter
+			ValueWidth = 44, -- T-042, px value label right of the track
+		},
+		-- T-042 Graphics tab: the post effects the client adds to Lighting (subtle; off = Enabled false).
+		Graphics = {
+			BloomIntensity = 0.35, -- T-042
+			BloomSize = 24, -- T-042
+			BloomThreshold = 0.95, -- T-042
+			Brightness = 0.02, -- T-042, ColorCorrection
+			Contrast = 0.06, -- T-042, ColorCorrection
+			Saturation = 0.08, -- T-042, ColorCorrection
+			FpsInterval = 0.5, -- T-042, s between FPS label updates (2 / s)
+			FpsTextSize = 13, -- T-042, px
 		},
 	},
 
@@ -404,5 +436,12 @@ local Config = {
 		AntennaThickness = 0.2, -- T-005, studs
 	},
 }
+
+-- T-042: settings defaults that mirror other Config switches (one source of truth).
+Config.Settings.Defaults.StartZoom = Config.Camera.Distance
+Config.Settings.Defaults.BallShadow = Config.Ball.ShowShadow
+Config.Settings.Defaults.LandingMarker = Config.Ball.ShowLandingMarker
+Config.Settings.Defaults.HitboxVisuals = Config.Debug.ShowHitboxes
+Config.Settings.Defaults.TouchReadout = Config.Debug.ShowTouchReadout
 
 return deepFreeze(Config)

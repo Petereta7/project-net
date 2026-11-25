@@ -1,7 +1,8 @@
 --!strict
--- HitboxVisualizer (T-022, debug): with Config.Debug.ShowHitboxes, draws every touch hitbox that exists in code for
--- every character in the game, plus the ball's collision sphere. Local-only parts (created on this client, so never
--- replicated): Anchored, CanCollide / CanTouch / CanQuery false, CastShadow false, Neon.
+-- HitboxVisualizer (T-022, debug): while the HitboxVisuals setting is on (T-042 ClientSettings, default
+-- Config.Debug.ShowHitboxes; off = the NetHitboxes folder is unparented and nothing is updated), draws every touch
+-- hitbox that exists in code for every character in the game, plus the ball's collision sphere. Local-only parts
+-- (created on this client, so never replicated): Anchored, CanCollide / CanTouch / CanQuery false, CastShadow false, Neon.
 --
 -- Geometry comes from the same shared functions the touch checks use (TouchMath.receiveBox / setBox), updated
 -- every RenderStepped, so the drawing can't disagree with the real check (the server additionally adds
@@ -42,6 +43,7 @@ local Types = require(ReplicatedStorage.Shared.Types)
 local ActionController = require(script.Parent.ActionController)
 local BallRenderer = require(script.Parent.BallRenderer)
 local InputController = require(script.Parent.InputController)
+local ClientSettings = require(script.Parent.Parent.ClientSettings)
 
 -- Debug look (not gameplay values).
 local LIT_TRANSPARENCY = 0.8
@@ -222,6 +224,15 @@ local function style(v: Visual, color: Color3, transparency: number)
 end
 
 local function render()
+	if not ClientSettings.get("HitboxVisuals") then
+		if folder.Parent ~= nil then
+			folder.Parent = nil
+		end
+		return
+	end
+	if folder.Parent ~= Workspace then
+		folder.Parent = Workspace
+	end
 	local ballPos = BallRenderer:GetBallPosition()
 	if ballPos then
 		ballSphere.CFrame = CFrame.new(ballPos)
@@ -265,9 +276,6 @@ local function render()
 end
 
 function HitboxVisualizer:Init()
-	if not Config.Debug.ShowHitboxes then
-		return
-	end
 	folder = Instance.new("Folder")
 	folder.Name = "NetHitboxes"
 	folder.Parent = Workspace
@@ -285,9 +293,6 @@ function HitboxVisualizer:Init()
 end
 
 function HitboxVisualizer:Start()
-	if not Config.Debug.ShowHitboxes then
-		return
-	end
 	Net.PlayerState().OnClientEvent:Connect(function(payload: Types.PlayerStatePayload)
 		localZoneActive = payload.zoneActive
 	end)

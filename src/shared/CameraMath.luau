@@ -20,6 +20,17 @@ function CameraMath.applyDelta(
 	return yaw - dx * yawRate, math.clamp(pitch - dy * pitchRate, -maxPitch, maxPitch)
 end
 
+-- T-042: mouse rates after the player's settings: both multiplied by `sensitivity`, pitch negated with `invertY`.
+-- Feed the result to applyDelta.
+function CameraMath.settingsRates(
+	yawRate: number,
+	pitchRate: number,
+	sensitivity: number,
+	invertY: boolean
+): (number, number)
+	return yawRate * sensitivity, pitchRate * sensitivity * (if invertY then -1 else 1)
+end
+
 -- The camera's rotation (no translation).
 function CameraMath.rotation(yaw: number, pitch: number): CFrame
 	return CFrame.fromOrientation(math.rad(pitch), math.rad(yaw), 0)

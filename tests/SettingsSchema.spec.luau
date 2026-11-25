@@ -185,4 +185,59 @@ return function(test)
 		local fromEmpty = SettingsSchema.merge({}, junk)
 		expect.equal(fromEmpty.Bindings, nil, "no empty Bindings table created")
 	end)
+	test("T-042: every new setting has its default, type and range", function()
+		local d = Config.Settings.Defaults
+		local r = Config.Settings.Ranges :: any
+		expect.equal(d.MouseSensitivity, 1)
+		expect.equal(r.MouseSensitivity.min, 0.2)
+		expect.equal(r.MouseSensitivity.max, 3)
+		expect.equal(r.MouseSensitivity.step, 0.05)
+		expect.equal(d.InvertY, false)
+		expect.equal(d.FieldOfView, 70)
+		expect.equal(r.FieldOfView.min, 50)
+		expect.equal(r.FieldOfView.max, 110)
+		expect.equal(d.StartZoom, 12)
+		expect.equal(d.StartZoom, Config.Camera.Distance)
+		expect.equal(r.StartZoom.min, 6)
+		expect.equal(r.StartZoom.max, 60)
+		expect.equal(d.Shadows, true)
+		expect.equal(d.PostEffects, true)
+		expect.equal(d.BallShadow, Config.Ball.ShowShadow)
+		expect.equal(d.LandingMarker, Config.Ball.ShowLandingMarker)
+		expect.equal(d.HitboxVisuals, Config.Debug.ShowHitboxes)
+		expect.equal(d.TouchReadout, Config.Debug.ShowTouchReadout)
+		expect.equal(d.FpsCounter, false)
+		for key, range in r do
+			expect.equal(type(d[key]), "number", key)
+			expect.truthy(d[key] >= range.min and d[key] <= range.max, `{key} default in range`)
+		end
+		-- clamped through the real schema; booleans typed
+		local clean = SettingsSchema.sanitize({
+			MouseSensitivity = 9,
+			FieldOfView = 10,
+			StartZoom = 30,
+			InvertY = "yes",
+			Shadows = false,
+			FpsCounter = 1,
+		}, encode)
+		assert(clean)
+		expect.equal(clean.MouseSensitivity, 3)
+		expect.equal(clean.FieldOfView, 50)
+		expect.equal(clean.StartZoom, 30)
+		expect.equal(clean.InvertY, nil)
+		expect.equal(clean.Shadows, false)
+		expect.equal(clean.FpsCounter, nil)
+	end)
+
+	test("T-042: snap clamps and rounds to the slider step", function()
+		local sens = (Config.Settings.Ranges :: any).MouseSensitivity
+		expect.equal(SettingsSchema.snap(1.0512, sens), 1.05)
+		expect.equal(SettingsSchema.snap(1.074, sens), 1.05)
+		expect.equal(SettingsSchema.snap(1.076, sens), 1.1)
+		expect.equal(SettingsSchema.snap(0, sens), 0.2)
+		expect.equal(SettingsSchema.snap(99, sens), 3)
+		local fov = (Config.Settings.Ranges :: any).FieldOfView
+		expect.equal(SettingsSchema.snap(89.6, fov), 90)
+		expect.equal(SettingsSchema.snap(5, { min = 0, max = 10 }), 5, "no step: clamp only")
+	end)
 end

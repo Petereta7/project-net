@@ -24,7 +24,7 @@ local Config = require("./Config")
 local SettingsSchema = {}
 
 export type Bindings = { [string]: { string } }
-export type Range = { min: number, max: number }
+export type Range = { min: number, max: number, step: number? }
 export type Schema = {
 	defaults: { [string]: any }, -- scalar settings (Config.Settings.Defaults)
 	ranges: { [string]: Range }, -- numeric settings -> clamp range
@@ -190,6 +190,18 @@ end
 
 function SettingsSchema.displayName(name: string): string
 	return DISPLAY[name] or name
+end
+
+-- T-042: a slider value -> clamped to the range and rounded to its step (from min). Float noise is trimmed so
+-- 0.2 + 17 * 0.05 reads 1.05, not 1.0500000000000003.
+function SettingsSchema.snap(value: number, range: Range): number
+	local v = math.clamp(value, range.min, range.max)
+	local step = range.step
+	if step and step > 0 then
+		v = range.min + math.floor((v - range.min) / step + 0.5) * step
+		v = math.clamp(math.floor(v * 1e6 + 0.5) / 1e6, range.min, range.max)
+	end
+	return v
 end
 
 -- Enum binding -> input name ("Space", "MouseButton1").
