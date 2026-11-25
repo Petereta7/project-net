@@ -1704,3 +1704,40 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
   - One harness note: MCP `user_mouse_input` LMB reached the game once (the first held jump started a charge, which the landing
     cancelled because the button stayed held), but after that `InputController:IsDown("PrimaryHit")` was false while
     UIS said pressed. So I used InputInject.
+
+### T-053 — DONE @ 6bbaf18
+- **Pure helpers (PoseMath):** `shufflePhase` (phase += speed·dt / CycleLength), `shuffleWeight` (speed / FadeSpeed, capped at 1),
+  `settle` (weight moves at most dt / SettleTime per frame, so a full 1 → 0 settle takes exactly 0.15 s with no pop), `shuffle(phase,
+  forward, right, weight, params)` → leg delta, and `footSpacing` (a test aid).
+  - Left leg mid-swing at phase 0 (knee lift −20), strike at 0.25 (hip +18 forward). Right leg half a cycle later. Forward/back:
+    hip pitch ±HipSwing·sin(2πφ), the right leg opposite. Sideways: only the lead leg (the side you move toward) rolls out, up to
+    +10 at its strike, then relaxes while the trail leg swings in. The trail leg never adducts, so the feet never cross. Root drops
+    −0.06 at each strike (2× the cycle frequency).
+- **Config.Anim.Shuffle** {CycleLength 4, HipSwing 18, KneeLift 20, HipRoll 10, RootBob 0.06, FadeSpeed 3, SettleTime 0.15}. All 7 values
+  are in TuneList (Animation group).
+- **BodyAnimator:** `shuffleLegs` adds the delta to the hold layer after the hold blend, before one-shots / footPlant / clamp. That
+  means §11 footPlant still levels both feet and §8 clamps still apply. It runs for Stance, Ready, BlockReady and SetReady (and their
+  `Force:` variants). The residual weight settles out through JumpCharge / Recharge and drops to 0 in the air or a dive. Ready's own
+  speed fade (hold w) also scales it. Remote players run the same code from their root velocity. The upper body is untouched.
+- **Tests (4 new, PoseMath.spec):**
+  - Phase 0.25 forward → left hip +18, right −18, bob −0.06. Phase 0 → left knee lift only. Moving back → reversed.
+  - Sideways over 16 phases → roll on the lead leg only, never negative, and no pitch.
+  - Speed 0 → empty delta. Settle 1 → 0 at 60 fps finishes in SettleTime. Phase at 9.6 studs/s for 1 s = 2.4 cycles.
+  - Foot spacing never below 0.8 × the hold width for all 4 holds × 6 directions × 32 phases. Hold + shuffle not clamped.
+- Checks: `stylua --check src tests` OK, `selene src` 0/0/0, `lune run tests/run` 26 spec files, **305 passed, 0 failed**, `rojo build` OK.
+- **Playtest (MCP, Studio back in Edit):** the simulated RMB key (`user_keyboard_input` MouseRightButton) did not enter bump stance,
+  so the speed stayed 16. I forced the pose with `NetAnimForce = "Stance"` and walked with W / D / A. My WalkSpeed 9.6 override was
+  overwritten by CharacterController, so I measured at 16 studs/s. Sampled every PostSimulation:
+  - **Cadence:** 4.02 cycles/s measured vs 4.00 expected at 16 (16 / 4), so the cadence scales correctly. At stance speed 9.6 that
+    is 2.4 cycles/s = **4.8 steps/s**.
+  - **Feet level:** max tilt 0.0° (footPlant). **Platform (forearms) vs root:** 0.00° change (spec < 3°).
+  - **Foot spacing:** min 2.25 forward / 2.32 sideways (no crossing). **Foot lift** 0.38 stud (spec ≈ 0.3).
+  - Capture `T053_side_shuffle`: forced Stance while strafing, one foot lifted mid-step, feet apart.
+  - Console: clean apart from the known `rbxassetid://203785492` lines and the Assistant-plugin version warning.
+- **Deviation: stance-foot slide is 0.38–0.40 stud (spec ≤ 0.15).** A ±18° hip swing on a ~2-stud leg sweeps the planted foot about
+  1.2 studs, but each stance phase covers 2 studs of travel (half of CycleLength 4). Getting under 0.15 needs a hip swing of about
+  ±28° or a CycleLength of about 2.6, which would change the spec's numbers. Both are live-tunable in the Tune menu. I left the spec
+  values as they are for the Architect / human to decide.
+- **Not done:**
+  - Captures of Ready / BlockReady / SetReady while moving (same code path).
+  - A real RMB-held stance walk at 9.6 studs/s. Next time I'll use `NetDebugClient.InputInject` (the T-052 harness).
