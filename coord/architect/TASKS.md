@@ -1071,7 +1071,7 @@
 ---
 
 ### T-040 — Court 1.5× bigger (90 × 45), distances scaled to match
-- **Status:** OPEN
+- **Status:** ACCEPTED (reviewed @ b86bec9 — Config ×1.5 as specced; re-derived 39/27.3/15.6/16.38/4.8, set 27/9/15; court 90×45 in/out at 44.9/45.1, 22.4/22.6; practice modes clean in Studio; SetMinNetDistance 2 → 3 deviation approved (machine set hit the net at 2))
 - **Milestone:** M1/M2 tuning
 - **Depends on:** —
 - **Why:** human, 2026-11-25: "make the court size bigger" → picked **1.5×**. Net height and everything vertical stay; horizontal gameplay

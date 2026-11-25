@@ -152,3 +152,11 @@
   sets `launched` when `vy > 1` first happens after release.
 - **Tests:** `floatOn(false, 0, 12) = false`; `floatOn(true, 50, 12) = false`; `floatOn(true, 5, 12) = true`; `floatOn(true, -11.9, 12) = true`.
 - **Playtest:** re-run X-003 item 1: full jump apex 7.1 ± 0.15, air ≈ 0.64 (report both jumps). Console clean.
+
+### R-013 — minor — T-040 — place SpawnLocation sits under the net on the centre line
+- **Status:** OPEN (do with or after T-041; low priority)
+- **Problem:** the place file's SpawnLocation is at (0, -0.5, 0) — players spawn inside the net plane. It's a place asset, so it isn't in `src/`.
+- **Fix:** CourtService owns spawning: on start, find SpawnLocations under Workspace and move each to side A at
+  `(−Court.halfLength() × Config.Court.SpawnFraction, FLOOR_Y + 0.5, 0)` with new `Config.Court.SpawnFraction = 0.5` (x −22.5), or create one if
+  none exists; Neutral = true. No hard-coded court numbers.
+- **Test:** pure helper `Court.spawnPosition()` = (−22.5, 0.5, 0) with the current Config. Playtest: a fresh Play spawns on side A mid-court.
