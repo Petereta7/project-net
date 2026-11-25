@@ -242,7 +242,10 @@
 - **Playtest:** practice Spike (key 8) with a real jump + held LMB if possible; otherwise the forced pose. Remote view in the 2-player test later.
 
 ### R-019 — major — T-052 — BodyAnimator.luau stepCharacter take-off — spike cocking starts late when LMB was held from the ground
-- **Status:** OPEN — **do first** (before T-053)
+- **Status:** CLOSED (verified @ 4c87b90 — UpperBodyYieldsTo mask on Takeoff/BlockTakeoff (pure maskUpperBody + 2 tests), blend from what's on
+  screen, local cocking blend from the charge-start clock; per-frame timeline: arm moves on frame 1 in both cases (was held 0.35 s in the
+  held-from-ground case), legs keep the take-off extension, bow measures equal within 0.02 stud / 2° from charge 0.37 to 1, release → Spike shot
+  on frame 1. Early difference below 0.15 s comes from the start pose (dip vs airborne) — natural, keep it)
 - **Human, 2026-11-25 ~2:30 PM PST:** "the animation for the swing is delayed when holding left click on the ground before you jump".
 - **Cause (code read):** at take-off BodyAnimator starts the **Takeoff** one-shot (0.35 s, QuadOut, both shoulders +148, Waist, Neck, legs). T-052 now
   starts the spike charge on that same frame, but the one-shot overrides the SpikeCharge cocking hold until it ends, so the arm only starts to draw
