@@ -295,7 +295,7 @@
   capture of the slide with hitbox visuals **off**.
 
 ### R-022 — major (CI red) — R-019 — PoseMath.luau:805 maskUpperBody — luau-lsp TypeError, CI failing since 4c87b90
-- **Status:** OPEN — **do first** (before R-020)
+- **Status:** CLOSED (verified @ cdf0b9c — typed `{ [string]: boolean }` then frozen; analyze.sh now required in coder-prompt step 4; CI green again at 5337a88, run 234)
 - **Problem:** CI run 231 fails at "Type check (luau-lsp)": `PoseMath.luau(805,7)` and `(805,24)`: *Expected this to be 'string', but got 'unknown'* —
   `for name in PoseMath.UpperBody do out[name] = holdPose[name]` iterates a table whose key type isn't known as string. R-019's STATUS lists
   stylua / selene / lune / rojo build but **not `tools/analyze.sh`**, so it wasn't run locally.

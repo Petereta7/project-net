@@ -1569,7 +1569,11 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
 - **Playtest / captures:** a real key-input dive: side capture at land + 0.03 (legs falling), + 0.07 (legs on the floor), + 0.12 (bounce), slide.
 
 ### T-055 — Recharge pose: hands ON the knees, head down, out-of-breath huffing (human)
-- **Status:** OPEN (after T-054; animation batch with T-053/T-054)
+- **Status:** ACCEPTED (reviewed @ 5337a88, CI green — PoseMetrics.handOnThigh / rechargeFails (strict front-face check, 7 cases), breathCurve
+  (inhale 40 % eased, quad "huff" exhale) + breathPose with arm compensation, 8 values in TuneList, optional breath sound slot (HUMAN item);
+  refit via offline FK with real R15 offsets; Studio with real V: all checks pass on every frame of 2 breaths (palms 0.11–0.27 above the knee,
+  on the thigh front, face 54–60° down, trunk 45.5–50, elbows 156–169), breath 0.698 Hz. Deviations OK: shoulder roll −31 / hip roll 15 to land
+  each palm on its own thigh; palms slide ≈ 0.15 up the thigh at the inhale peak but stay on it)
 - **Milestone:** M6 / animation
 - **Why:** human, 2026-11-25 ~2:20 PM PST: "the charging animation for the stamina is inaccurate — the hands should be on the knees while looking down
   and huffing like I'm out of breath". Today (T-046 pass 1 capture) the hands stop **in front of** the knees, Neck +25 keeps the head **up**, and the

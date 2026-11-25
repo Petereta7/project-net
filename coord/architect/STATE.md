@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 4c87b90
+- **Last reviewed commit:** 5337a88
 - **Current milestone:** M2 built — feel tuning + animation fit loop (T-046). Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-056
 - **Next review ID:** R-023
@@ -9,6 +9,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 3:08 PM PST: R-022 CLOSED (CI green), T-055 ACCEPTED (recharge hands on thighs, head down, 0.7 Hz huff). Queue: R-020 (+A-035) → R-021 → R-013 → serve T-011/T-048/T-049.
 - 2:50 PM PST: CI RED since 4c87b90 (luau-lsp TypeError PoseMath:805 from R-019) → R-022 do first + analyze.sh in the Coder pre-commit checks.
 - 2:48 PM PST: R-019 CLOSED (wind-up starts frame 1 when LMB held from the ground). Next R-020 (+A-035).
 - 2:41 PM PST: T-054 ACCEPTED (leg slap + bounce timeline good). R-021 minor: slide legs hover +0.18, push/push-up sink −0.40. Queue: R-019 → R-020 (+A-035) → T-055 → R-021 → R-013 → serve.
