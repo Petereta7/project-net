@@ -162,7 +162,7 @@
 - **Test:** pure helper `Court.spawnPosition()` = (−22.5, 0.5, 0) with the current Config. Playtest: a fresh Play spawns on side A mid-court.
 
 ### R-014 — minor — T-041 — SettingsService.luau onPlayerAdded/onSave — a save that arrives while the join load is running can wipe the stored settings
-- **Status:** OPEN
+- **Status:** CLOSED (verified @ 6194f77 — loaded/pending, pure SettingsSchema.joinMerge (pending wins per key, `changed`), no write before the load or for a player who leaves during it; 4 tests incl. the spec case; Studio with a 15 s load delay kept both early saves)
 - **Problem:** `entry.data` starts as `{}`. A `SettingsSave` received before `load` returns merges over `{}` → partial data, `dirty`, scheduled
   write. When the load finishes, "a save that arrived while loading wins" throws the loaded copy away, and the partial table is then written
   over the player's full stored settings (e.g. a Ctrl shift-lock toggle in the first second after joining resets every keybind).
