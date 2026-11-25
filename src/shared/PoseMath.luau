@@ -386,6 +386,80 @@ function PoseMath.toCFrame(name: string, jp: JointPose): CFrame
 	return rotation
 end
 
+-- T-045: the same pose for the other side of the body (a left-reach dive from the right-reach sheet). Left* and Right*
+-- entries swap (limb roll / yaw are anatomical and already mirrored per side by toCFrame); the trunk joints' yaw and
+-- roll (Root / Waist / Neck: + = left / right of the character) flip, and so does a Root offset's X.
+function PoseMath.mirror(pose: Pose): Pose
+	local out: Pose = {}
+	for name, jp in pose do
+		if string.sub(name, 1, 4) == "Left" then
+			out["Right" .. string.sub(name, 5)] = jp
+		elseif string.sub(name, 1, 5) == "Right" then
+			out["Left" .. string.sub(name, 6)] = jp
+		else
+			local offset = jp.offset
+			out[name] = {
+				pitch = jp.pitch,
+				yaw = if jp.yaw then -jp.yaw else nil,
+				roll = if jp.roll then -jp.roll else nil,
+				offset = if offset then Vector3.new(-offset.X, offset.Y, offset.Z) else nil,
+			}
+		end
+	end
+	return out
+end
+
+export type PhaseKey = { t: number, pose: string }
+export type DivePhases = {
+	Lunge: number,
+	Flight: number,
+	Land: number,
+	Slide: number,
+	RecoverTime: number,
+	HandsUnder: number,
+	Push: number,
+}
+
+-- T-045 §10.7: the dive timeline as one-shot keys (pose names) for a dive lasting `total` seconds (Dive.Duration +
+-- Dive.Recovery). The lunge / flight / hands-land / slide keys sit at fixed times from the start (phases.Lunge,
+-- .Flight, .Land, .Land + .Slide); the recovery (hands under the shoulders -> push-up with the knees under -> standing)
+-- takes the last phases.RecoverTime. When the dive is too short for both, the recovery starts right after the slide
+-- key and the timeline runs past `total` (the hold then hands over from wherever it is). Keys are strictly increasing.
+function PoseMath.diveKeys(total: number, phases: DivePhases): { PhaseKey }
+	local slideAt = phases.Land + phases.Slide
+	local recoverAt = math.max(total - phases.RecoverTime, slideAt + 1e-3)
+	return {
+		{ t = 0, pose = "@from" },
+		{ t = phases.Lunge, pose = "DiveLunge" },
+		{ t = phases.Flight, pose = "DiveFlight" },
+		{ t = phases.Land, pose = "DiveLand" },
+		{ t = slideAt, pose = "DiveSlide" },
+		{ t = recoverAt, pose = "DiveSlide" },
+		{ t = recoverAt + phases.HandsUnder, pose = "DiveHandsUnder" },
+		{ t = recoverAt + phases.Push, pose = "DivePush" },
+		{ t = recoverAt + phases.RecoverTime, pose = "Ready" },
+	}
+end
+
+-- T-045 §10.7: does the dive reach with the left arm? The ball (`ballLocal`: ball - root in the character's root space,
+-- X right) on the left of the dive line -> true; no ball or straight ahead -> false (the sheet's default right arm).
+function PoseMath.diveReachLeft(ballLocal: Vector3?): boolean
+	return ballLocal ~= nil and ballLocal.X < 0
+end
+
+-- T-045 §10.8: the recharge breathing bob (degrees added to the Waist pitch) `t` seconds into the hold.
+function PoseMath.breath(t: number, amplitude: number, hz: number): number
+	return amplitude * math.sin(2 * math.pi * hz * t)
+end
+
+-- T-045 §10.8: sprint lean weight 0..1 from the ground speed: 0 at walk speed or below, 1 at sprint speed or above.
+function PoseMath.sprintWeight(speed: number, walk: number, sprint: number): number
+	if sprint <= walk then
+		return if speed > walk then 1 else 0
+	end
+	return math.clamp((speed - walk) / (sprint - walk), 0, 1)
+end
+
 -- Replicated hold poses (T-044): the client reports one of these with its ActionState; the server rejects any other.
 PoseMath.NetPoses = table.freeze({
 	"None",

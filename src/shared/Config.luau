@@ -478,6 +478,23 @@ local Config = {
 		LookRate = 10, -- T-044, 1/s exponential approach of the head look (higher = snappier)
 		NetSendInterval = 0.1, -- T-044, s between pose updates sent to the server (<= 10 Hz)
 		NetChargeStep = 0.1, -- T-044, a replicated pose charge is sent rounded to this step
+		BreathAmplitude = 3, -- §10.8, degrees of Waist pitch the recharge breathing bob adds and takes away
+		BreathRate = 0.5, -- §10.8, Hz of the recharge breathing bob
+		-- §10.7 dive timeline (PoseMath.diveKeys), s from the dive start: lunge / flight / hands-land key times, the slide
+		-- key Slide after the landing; the recovery takes the last RecoverTime of Dive.Duration + Dive.Recovery with the
+		-- hands under the shoulders at +HandsUnder and the push-up (knees under) at +Push.
+		DiveHipHeightScale = 0.6, -- T-024 (moved from CharacterController by T-045): Humanoid.HipHeight x this while diving
+		DivePhases = {
+			Lunge = 0.1,
+			Flight = 0.25,
+			Land = 0.32,
+			Slide = 0.1,
+			RecoverTime = 0.3,
+			HandsUnder = 0.08,
+			Push = 0.18,
+		},
+		-- §10.7 lunge chain: the push leg extends first, the trunk drops 0.03 later, the arms 0.05 later.
+		DiveDelays = { Root = 0.03, Waist = 0.03, Shoulders = 0.05, Elbows = 0.05, Wrists = 0.05 },
 
 		Poses = {
 			-- §10.1 ready / defensive stance (ball in play, standing).
@@ -698,17 +715,120 @@ local Config = {
 				Knees = { pitch = -5 },
 				Ankles = { pitch = -30 },
 			},
-			Dive = { -- §10.7 flight / contact (held for the whole dive until T-045's phases)
-				Root = { pitch = -80 },
+			-- §10.6 block: ready at the net (grounded hold near the net), take-off variant, contact press (additive), landing
+			-- with the arms tucked in front.
+			BlockReady = {
+				Root = { pitch = -5, offset = Vector3.new(0, -0.25, 0) },
+				Waist = { pitch = -5 },
+				Neck = { pitch = 15 },
+				Shoulders = { pitch = 75, roll = 10 },
+				Elbows = { pitch = 90 },
+				Wrists = { pitch = -30 },
+				Hips = { pitch = 35, roll = 8, yaw = 0 },
+				Knees = { pitch = -40 },
+				Ankles = { pitch = 15 },
+			},
+			BlockTakeoff = {
+				Waist = { pitch = 5 },
+				Neck = { pitch = 25 },
+				Shoulders = { pitch = 150, roll = 5 },
+				Elbows = { pitch = 10 },
+				Hips = { pitch = 5 },
+				Knees = { pitch = -5 },
+				Ankles = { pitch = -35 },
+			},
+			BlockPress = { -- added on contact: shoulders +155 -> +145, wrists +15 -> +25
+				Shoulders = { pitch = -10 },
+				Wrists = { pitch = 10 },
+			},
+			BlockLanding = {
+				Root = { pitch = -10, offset = Vector3.new(0, -0.5, 0) },
+				Waist = { pitch = -20 },
+				Neck = { pitch = 10 },
+				Shoulders = { pitch = 60 },
+				Elbows = { pitch = 100 },
+				Hips = { pitch = 55, roll = 12 },
+				Knees = { pitch = -55 },
+				Ankles = { pitch = 20 },
+			},
+			-- §10.7 dive, written for the default right reach arm (step leg = right, push leg = left); a ball on the left
+			-- of the dive line plays PoseMath.mirror of these. Timeline: PoseMath.diveKeys with Anim.DivePhases.
+			DiveLunge = { -- Root Y -0.5 (sheet -0.8 sank the push foot 0.34 into the floor in Studio)
+				Root = { pitch = -45, offset = Vector3.new(0, -0.5, 0) },
+				Waist = { pitch = -10 },
+				Neck = { pitch = 35 },
+				RightShoulder = { pitch = 120 },
+				RightElbow = { pitch = 10 },
+				RightWrist = { pitch = 0 },
+				LeftShoulder = { pitch = 110 },
+				LeftElbow = { pitch = 30 },
+				RightHip = { pitch = 70 },
+				RightKnee = { pitch = -80 },
+				LeftHip = { pitch = -15 },
+				LeftKnee = { pitch = -10 },
+				RightAnkle = { pitch = 20 },
+				LeftAnkle = { pitch = -35 },
+			},
+			DiveFlight = {
+				Root = { pitch = -80, offset = Vector3.new(0, -1.1, 0) },
 				Waist = { pitch = 10 },
 				Neck = { pitch = 45 },
 				RightShoulder = { pitch = 175 },
+				RightElbow = { pitch = 0 },
 				RightWrist = { pitch = -10 },
 				LeftShoulder = { pitch = 150 },
 				LeftElbow = { pitch = 30 },
 				Hips = { pitch = -5 },
 				Knees = { pitch = -10 },
 				Ankles = { pitch = -40 },
+			},
+			DiveLand = {
+				Root = { pitch = -88, offset = Vector3.new(0, -1.4, 0) },
+				Waist = { pitch = 15 },
+				Neck = { pitch = 50 },
+				RightShoulder = { pitch = 165 },
+				RightElbow = { pitch = 45 },
+				RightWrist = { pitch = -10 },
+				LeftShoulder = { pitch = 160 },
+				LeftElbow = { pitch = 50 },
+				Hips = { pitch = 0 },
+				Knees = { pitch = -45 },
+				Ankles = { pitch = -40 },
+			},
+			DiveSlide = {
+				Root = { pitch = -88, offset = Vector3.new(0, -1.4, 0) },
+				Waist = { pitch = 15 },
+				Neck = { pitch = 50 },
+				RightShoulder = { pitch = 170 },
+				RightElbow = { pitch = 20 },
+				RightWrist = { pitch = -10 },
+				LeftShoulder = { pitch = 165 },
+				LeftElbow = { pitch = 20 },
+				Hips = { pitch = 0 },
+				Knees = { pitch = -45 },
+				Ankles = { pitch = -40 },
+			},
+			DiveHandsUnder = { -- recovery: hands under the shoulders, elbows bent; chest up 0.3 (hands were 0.35 under the floor)
+				Root = { pitch = -88, offset = Vector3.new(0, -1.1, 0) },
+				Waist = { pitch = 10 },
+				Neck = { pitch = 20 },
+				Shoulders = { pitch = 60 },
+				Elbows = { pitch = 90 },
+				Wrists = { pitch = -50 },
+				Hips = { pitch = 0 },
+				Knees = { pitch = -45 },
+				Ankles = { pitch = -40 },
+			},
+			DivePush = { -- recovery: push-up, knees under the hips (Root Y -0.6: at -0.9 the knees sank 0.36 mid-recovery)
+				Root = { pitch = -40, offset = Vector3.new(0, -0.6, 0) },
+				Waist = { pitch = 0 },
+				Neck = { pitch = 20 },
+				Shoulders = { pitch = 60 },
+				Elbows = { pitch = 10 },
+				Wrists = { pitch = -50 },
+				Hips = { pitch = 100 },
+				Knees = { pitch = -120 },
+				Ankles = { pitch = 18 },
 			},
 			Recharge = { -- §10.8 hands on knees
 				Root = { pitch = -15, offset = Vector3.new(0, -0.2, 0) },
@@ -719,6 +839,10 @@ local Config = {
 				Hips = { pitch = 50 },
 				Knees = { pitch = -30 },
 				Ankles = { pitch = 10 },
+			},
+			Sprint = { -- §10.8 sprint lean, added on top of Roblox's run x PoseMath.sprintWeight
+				Waist = { pitch = -10 },
+				Neck = { pitch = 8 },
 			},
 		},
 
@@ -785,6 +909,39 @@ local Config = {
 					{ t = 0.35, pose = "@hold" },
 				},
 				Delays = { Knees = 0.03, Hips = 0.05, Root = 0.05, Waist = 0.05 }, -- reverse chain: ankles first
+			},
+			BlockTakeoff = { -- §10.6 take-off from the block ready: arms swing up close to the body
+				Duration = 0.35,
+				Easing = "QuadOut",
+				FootPlant = false,
+				Keys = {
+					{ t = 0, pose = "@from" },
+					{ t = 0.1, pose = "BlockTakeoff" },
+					{ t = 0.15, pose = "BlockTakeoff" },
+					{ t = 0.35, pose = "@hold" },
+				},
+				Delays = { Knees = 0.03, Ankles = 0.06 },
+			},
+			BlockLanding = { -- §10.6 landing after a block: arms tucked in front
+				Duration = 0.35,
+				Easing = "QuadOut",
+				FootPlant = true,
+				Keys = {
+					{ t = 0, pose = "@from" },
+					{ t = 0.08, pose = "BlockLanding" },
+					{ t = 0.35, pose = "@hold" },
+				},
+				Delays = { Knees = 0.03, Hips = 0.05, Root = 0.05, Waist = 0.05 },
+			},
+			BlockPress = { -- §10.6 contact press, additive on top of the block hold (0.06 s and back)
+				Duration = 0.16,
+				Easing = "QuadOut",
+				Additive = true,
+				Keys = {
+					{ t = 0, pose = "@zero" },
+					{ t = 0.06, pose = "BlockPress" },
+					{ t = 0.16, pose = "@zero" },
+				},
 			},
 			SplitStep = { -- additive on top of the stance
 				Duration = 0.12,

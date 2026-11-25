@@ -8,21 +8,26 @@
 -- Layers, per character, every frame:
 --   1. Hold pose (continuous), from the character's net pose (PoseMath.NetPoses): the local player's comes from
 --      CharacterController:GetNetPose() at once; everyone else's from the character attributes NetPose / NetPoseCharge
---      (PlayerStateService). Dive > Recharge > Block > SpikeCharge (Airborne -> SpikeCocked x charge) > SetReady >
+--      (PlayerStateService). Dive (T-045: the §10.7 timeline PoseMath.diveKeys over Dive.Duration + Dive.Recovery,
+--      lunge -> flight -> hands land -> slide -> push-up -> Ready, mirrored when the ball is left of the dive line, lifted
+--      by the Humanoid's dive HipHeight drop) > Recharge (+ breathing bob) > Block > SpikeCharge (Airborne -> SpikeCocked x charge) > SetReady >
 --      Stance (+ StanceCharge x charge) > JumpCharge (Dip x DipMinScale..1, + Approach when the charge started at
---      Anim.ApproachSpeed) > Airborne (any airborne) > Ready (ball in play, standing; fades out by Anim.ReadyMaxSpeed)
+--      Anim.ApproachSpeed) > Airborne (any airborne) > Ready (ball in play, standing; fades out by Anim.ReadyMaxSpeed;
+--      BlockReady instead within Block.MaxNetDistance of the net)
 --      > none (Roblox's own animation). A change cross-fades over Anim.BlendIn (Anim.BlendOut back to none,
 --      Anim.SpikeCockBlend into the spike cocking).
 --   2. One-shot (Config.Anim.OneShots, keys + §9 per-joint delays): Receive / Set / BackSet / Spike / Feint for the
 --      local player from ActionController.PoseEvent at once, for others from their touch broadcast (BallTrajectory with
 --      toucher + requestTime; a set going backwards relative to their facing is a BackSet); Takeoff when a character
---      leaves the ground rising (JumpMath.LAUNCH_VY); Landing when it lands after >= Anim.LandMinAir in the air.
---      SplitStep (additive) when the stance starts.
+--      leaves the ground rising (JumpMath.LAUNCH_VY; BlockTakeoff from the BlockReady hold); Landing when it lands after
+--      >= Anim.LandMinAir in the air (BlockLanding, arms tucked, if it blocked in that jump). SplitStep (additive) when
+--      the stance starts; BlockPress (additive) on a block contact (local fireBlock / others' "Block" broadcast).
 --   3. §11 layers: foot plant (grounded hold poses, unless the one-shot says FootPlant = false; the approach heel plant
 --      wins for Anim.HeelPlantTime), §8 clamp (PoseMath.clampPose, the cocking exception for the spike), head look-at
 --      toward the drawn ball (Anim.LookWeight, smoothed at Anim.LookRate).
 -- Writing: Transform = base:Lerp(pose, weight), base = the Animator's value this frame, or identity if the Animator
--- did not write this joint since our last write (so partial weights never feed back into themselves).
+-- did not write this joint since our last write (so partial weights never feed back into themselves), then x the
+-- additive layer (T-045 §10.8 sprint lean x PoseMath.sprintWeight, on top of Roblox's run).
 -- Studio only: a character attribute "NetAnimForce" = a Config.Anim.Poses name forces that pose (captures / T-046).
 
 local Players = game:GetService("Players")
@@ -33,6 +38,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local JumpMath = require(ReplicatedStorage.Shared.JumpMath)
 local Net = require(ReplicatedStorage.Shared.Net)
 local PoseMath = require(ReplicatedStorage.Shared.PoseMath)
+local TouchMath = require(ReplicatedStorage.Shared.TouchMath)
 local Tune = require(ReplicatedStorage.Shared.Tune)
 local Types = require(ReplicatedStorage.Shared.Types)
 local ActionController = require(script.Parent.ActionController)
@@ -45,7 +51,7 @@ local EMPTY: PoseMath.JointPose = table.freeze({})
 local WRITE_EPSILON = 1e-3 -- CFrame.FuzzyEq tolerance: "the joint still holds what we wrote last frame"
 
 type Pose = PoseMath.Pose
-type Layer = { pose: Pose, w: number }
+type Layer = { pose: Pose, w: number, add: Pose? } -- add: applied on top of the result (Transform x add), e.g. sprint lean
 type OneShotDef = {
 	Duration: number,
 	Easing: string?,
@@ -55,7 +61,9 @@ type OneShotDef = {
 	Keys: { { t: number, pose: string } },
 	Delays: { [string]: number }?,
 }
-type OneShot = { name: string, def: OneShotDef, start: number, from: Layer }
+-- mirror: play the poses mirrored (left-reach dive); fixed: keys are in seconds as given (no Tune duration scaling).
+type OneShot =
+	{ name: string, def: OneShotDef, start: number, from: Layer, mirror: boolean?, fixed: boolean? }
 type CharState = {
 	character: Model,
 	humanoid: Humanoid,
@@ -76,6 +84,9 @@ type CharState = {
 	chargeStart: number,
 	lookPitch: number,
 	lookYaw: number,
+	holdStart: number,
+	diveShot: OneShot?,
+	blockedInAir: boolean,
 }
 
 local NONE: Layer = table.freeze({ pose = table.freeze({}) :: Pose, w = 0 })
@@ -86,8 +97,23 @@ for name, def in ANIM.Poses :: { [string]: Pose } do
 	POSES[name] = PoseMath.expand(def)
 end
 
+local MIRRORED: { [string]: Pose } = {}
+local function mirrored(name: string): Pose?
+	local pose = POSES[name]
+	if not pose then
+		return nil
+	end
+	local m = MIRRORED[name]
+	if not m then
+		m = PoseMath.mirror(pose)
+		MIRRORED[name] = m
+	end
+	return m
+end
+
 -- Hold poses whose feet are on the floor (§11 rule 1 applies).
-local GROUNDED_HOLDS = { Ready = true, Stance = true, SetReady = true, JumpCharge = true, Recharge = true }
+local GROUNDED_HOLDS =
+	{ Ready = true, BlockReady = true, Stance = true, SetReady = true, JumpCharge = true, Recharge = true }
 
 local BodyAnimator = {}
 
@@ -147,6 +173,9 @@ local function getState(character: Model): CharState?
 		chargeStart = 0,
 		lookPitch = 0,
 		lookYaw = 0,
+		holdStart = 0,
+		diveShot = nil,
+		blockedInAir = false,
 	}
 	states[character] = st
 	return st
@@ -175,22 +204,74 @@ local function startOneShot(st: CharState, name: string)
 end
 
 -- The hold target for this frame: (name, layer, cocking).
+local sampleOneShot: (shot: OneShot, hold: Layer, now: number) -> Layer?
+
+-- §10.7: a new dive timeline from the current output, reaching with the arm on the ball's side of the dive line.
+local function newDiveShot(st: CharState, now: number, ballPos: Vector3?): OneShot
+	local total = Tune.get("Dive.Duration") + Tune.get("Dive.Recovery")
+	local keys = PoseMath.diveKeys(total, ANIM.DivePhases)
+	local ballLocal = if ballPos then st.root.CFrame:PointToObjectSpace(ballPos) else nil
+	return {
+		name = "Dive",
+		def = {
+			Duration = keys[#keys].t,
+			Easing = "QuadOut",
+			Keys = keys,
+			Delays = ANIM.DiveDelays,
+		},
+		start = now,
+		from = st.output,
+		mirror = PoseMath.diveReachLeft(ballLocal),
+		fixed = true,
+	}
+end
+
+-- §10.7: the sheet's Root Y offsets are measured from standing; the Humanoid already sits HipHeight x
+-- (1 - DiveHipHeightScale) lower while diving, so the dive pose is lifted by that much.
+local function diveLift(st: CharState, isLocal: boolean): number
+	local standing = if isLocal then CharacterController:GetStandingHipHeight() else st.humanoid.HipHeight
+	return (standing or 0) * (1 - ANIM.DiveHipHeightScale)
+end
+
 local function holdTarget(
 	st: CharState,
 	netPose: string,
 	charge: number,
 	airborne: boolean,
-	ballLive: boolean,
-	speed: number
+	ballPos: Vector3?,
+	speed: number,
+	now: number,
+	isLocal: boolean
 ): (string, Layer, boolean)
+	local ballLive = ballPos ~= nil
 	local forced = if isStudio then st.character:GetAttribute("NetAnimForce") else nil
 	if type(forced) == "string" and POSES[forced] then
 		return "Force:" .. forced, { pose = POSES[forced], w = 1 }, forced == "SpikeCocked"
 	end
 	if netPose == "Dive" then
-		return "Dive", { pose = POSES.Dive, w = 1 }, false
+		local shot = st.diveShot
+		if st.holdName ~= "Dive" or not shot then
+			shot = newDiveShot(st, now, ballPos)
+			st.diveShot = shot
+		end
+		local diveShot = shot :: OneShot
+		local layer = sampleOneShot(diveShot, NONE, now)
+			or { pose = (if diveShot.mirror then mirrored("Ready") else POSES.Ready) :: Pose, w = 1 }
+		local pose = table.clone(layer.pose)
+		local rootJ: PoseMath.JointPose = pose.Root or EMPTY
+		pose.Root = {
+			pitch = rootJ.pitch,
+			yaw = rootJ.yaw,
+			roll = rootJ.roll,
+			offset = (rootJ.offset or Vector3.zero) + Vector3.yAxis * diveLift(st, isLocal),
+		}
+		return "Dive", { pose = pose, w = layer.w }, false
 	elseif netPose == "Recharge" and not airborne then
-		return "Recharge", { pose = POSES.Recharge, w = 1 }, false
+		local waist: PoseMath.JointPose = POSES.Recharge.Waist or EMPTY
+		local bob = PoseMath.breath(now - st.holdStart, ANIM.BreathAmplitude, ANIM.BreathRate)
+		local pose = table.clone(POSES.Recharge)
+		pose.Waist = { pitch = (waist.pitch or 0) + bob, yaw = waist.yaw, roll = waist.roll }
+		return "Recharge", { pose = pose, w = 1 }, false
 	elseif netPose == "Block" then
 		return "Block", { pose = POSES.Block, w = 1 }, false
 	elseif netPose == "SpikeCharge" then
@@ -211,7 +292,11 @@ local function holdTarget(
 	elseif airborne then
 		return "Airborne", { pose = POSES.Airborne, w = 1 }, false
 	elseif ballLive and speed < ANIM.ReadyMaxSpeed then
-		return "Ready", { pose = POSES.Ready, w = 1 - speed / ANIM.ReadyMaxSpeed }, false
+		local w = 1 - speed / ANIM.ReadyMaxSpeed
+		if TouchMath.blockInNetRange(st.root.Position) then
+			return "BlockReady", { pose = POSES.BlockReady, w = w }, false -- §10.6 ready at the net
+		end
+		return "Ready", { pose = POSES.Ready, w = w }, false
 	end
 	return "None", NONE, false
 end
@@ -225,15 +310,18 @@ local function keyLayer(key: string, shot: OneShot, hold: Layer): Layer
 	elseif key == "@zero" then
 		return { pose = {}, w = 1 }
 	end
-	return { pose = POSES[key] or {}, w = 1 }
+	local pose = if shot.mirror then mirrored(key) else POSES[key]
+	return { pose = pose or {}, w = 1 }
 end
 
 -- Sample a one-shot at its tuned time. Returns nil once it is over.
-local function sampleOneShot(shot: OneShot, hold: Layer, now: number): Layer?
+function sampleOneShot(shot: OneShot, hold: Layer, now: number): Layer?
 	local def = shot.def
 	local keys = def.Keys
-	local tuned = Tune.get(`Anim.OneShots.{shot.name}.Duration`)
-	local t = (now - shot.start) * def.Duration / math.max(tuned, 1e-3)
+	local t = now - shot.start
+	if not shot.fixed then
+		t *= def.Duration / math.max(Tune.get(`Anim.OneShots.{shot.name}.Duration`), 1e-3)
+	end
 	if t >= keys[#keys].t then
 		return nil
 	end
@@ -277,7 +365,8 @@ local function writeJoints(st: CharState, layer: Layer)
 		local current: CFrame = joint.Transform
 		-- Transform reads back with float noise, so compare fuzzily (an exact ~= kept our own value as the base).
 		local animatorWrote = written == nil or not current:FuzzyEq(written, WRITE_EPSILON)
-		if layer.w <= 0 then
+		local addJ = if layer.add then layer.add[name] else nil
+		if layer.w <= 0 and not addJ then
 			if written then
 				if not animatorWrote then
 					joint.Transform = CFrame.identity
@@ -287,7 +376,12 @@ local function writeJoints(st: CharState, layer: Layer)
 			continue
 		end
 		local base = if animatorWrote then current else CFrame.identity
-		local final = base:Lerp(PoseMath.toCFrame(name, layer.pose[name] or EMPTY), math.clamp(layer.w, 0, 1))
+		local final = if layer.w > 0
+			then base:Lerp(PoseMath.toCFrame(name, layer.pose[name] or EMPTY), math.clamp(layer.w, 0, 1))
+			else base
+		if addJ then
+			final *= PoseMath.toCFrame(name, addJ)
+		end
 		joint.Transform = final
 		st.written[name] = final
 	end
@@ -301,11 +395,12 @@ local function stepCharacter(st: CharState, isLocal: boolean, now: number, dt: n
 	-- Take-off / landing one-shots.
 	if airborne and not st.airborne then
 		st.airSince = now
+		st.blockedInAir = false
 		if velocity.Y > JumpMath.LAUNCH_VY then
-			startOneShot(st, "Takeoff")
+			startOneShot(st, if st.holdName == "BlockReady" then "BlockTakeoff" else "Takeoff")
 		end
 	elseif not airborne and st.airborne and now - st.airSince >= Tune.get("Anim.LandMinAir") then
-		startOneShot(st, "Landing")
+		startOneShot(st, if st.blockedInAir then "BlockLanding" else "Landing")
 	end
 	st.airborne = airborne
 
@@ -320,13 +415,13 @@ local function stepCharacter(st: CharState, isLocal: boolean, now: number, dt: n
 		netPose, charge = p or "None", c
 	end
 
-	local name, target, cocking = holdTarget(st, netPose, charge, airborne, ballPos ~= nil, speed)
+	local name, target, cocking = holdTarget(st, netPose, charge, airborne, ballPos, speed, now, isLocal)
 	if name ~= st.holdName then
 		if name == "JumpCharge" then
 			st.approach = speed >= ANIM.ApproachSpeed
 			st.chargeStart = now
 			-- the dip's first frame already uses the approach flag
-			name, target, cocking = holdTarget(st, netPose, charge, airborne, ballPos ~= nil, speed)
+			name, target, cocking = holdTarget(st, netPose, charge, airborne, ballPos, speed, now, isLocal)
 		elseif name == "Stance" then
 			startOneShot(st, "SplitStep")
 		end
@@ -335,11 +430,16 @@ local function stepCharacter(st: CharState, isLocal: boolean, now: number, dt: n
 		end
 		st.holdFrom = st.hold
 		st.holdSwitch = now
-		st.holdBlend = if name == "None"
-			then Tune.get("Anim.BlendOut")
+		st.holdStart = now
+		st.holdBlend = if name == "Dive"
+			then 1e-3 -- the dive timeline starts from the current output itself
+			elseif name == "None" then Tune.get("Anim.BlendOut")
 			elseif name == "SpikeCharge" then Tune.get("Anim.SpikeCockBlend")
 			else Tune.get("Anim.BlendIn")
 		st.holdName = name
+	end
+	if name == "Block" then
+		st.blockedInAir = true
 	end
 	local k = PoseMath.ease("QuadOut", (now - st.holdSwitch) / math.max(st.holdBlend, 1e-3))
 	local hold = lerpLayer(st.holdFrom, target, k)
@@ -404,8 +504,18 @@ local function stepCharacter(st: CharState, isLocal: boolean, now: number, dt: n
 	pose = table.clone(pose)
 	pose.Neck = { pitch = st.lookPitch, yaw = st.lookYaw, roll = neck.roll }
 
+	-- §10.8 sprint lean on top of whatever runs (0 at walk speed and below, so it only shows when sprinting).
+	local sprintW = if airborne or name == "Dive"
+		then 0
+		else PoseMath.sprintWeight(
+			speed,
+			Tune.get("Movement.WalkSpeed"),
+			Tune.get("Movement.SprintSpeed")
+		)
+	local lean = if sprintW > 0 then PoseMath.scale(POSES.Sprint, sprintW) else nil
+
 	st.output = { pose = pose, w = out.w }
-	writeJoints(st, st.output)
+	writeJoints(st, { pose = pose, w = out.w, add = lean })
 end
 
 local function step(dt: number)
@@ -450,6 +560,8 @@ local function onTrajectory(payload: Types.BallTrajectoryPayload?)
 	local kind = payload.kind
 	if kind == "Receive" or kind == "Spike" or kind == "Feint" then
 		startOneShot(st, kind)
+	elseif kind == "Block" then
+		startOneShot(st, "BlockPress")
 	elseif kind == "Set" then
 		local flat = Vector3.new(payload.v0.X, 0, payload.v0.Z)
 		local back = flat:Dot(st.root.CFrame.LookVector) < 0

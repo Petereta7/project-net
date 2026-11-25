@@ -107,7 +107,14 @@ return function(test)
 
 	test("every Config.Anim pose names only valid R15 joints and stays inside §8", function()
 		local count = 0
-		local deltas = { StanceCharge = true, Approach = true, SplitUp = true, SplitDown = true } -- added, not absolute
+		local deltas = { -- added, not absolute
+			StanceCharge = true,
+			Approach = true,
+			SplitUp = true,
+			SplitDown = true,
+			BlockPress = true,
+			Sprint = true,
+		}
 		for name, def in Config.Anim.Poses do
 			local expanded = PoseMath.expand(def)
 			for joint in expanded do
@@ -215,5 +222,91 @@ return function(test)
 		expect.equal(n, 0)
 		local _, m = PoseMath.validNetPose("JumpCharge", "x")
 		expect.equal(m, 0)
+	end)
+
+	test("T-045 mirror: sides swap, trunk yaw / roll and Root offset X flip, twice = identity", function()
+		local pose = {
+			Root = { pitch = -45, yaw = 10, offset = Vector3.new(0.2, -0.8, 0) },
+			Neck = { pitch = 30, roll = 5 },
+			RightShoulder = { pitch = 175, roll = 8 },
+			LeftKnee = { pitch = -10 },
+		}
+		local m = PoseMath.mirror(pose)
+		expect.near(m.LeftShoulder.pitch :: number, 175, 1e-9)
+		expect.near(m.LeftShoulder.roll :: number, 8, 1e-9)
+		expect.equal(m.RightShoulder, nil)
+		expect.near(m.RightKnee.pitch :: number, -10, 1e-9)
+		expect.near(m.Root.pitch :: number, -45, 1e-9)
+		expect.near(m.Root.yaw :: number, -10, 1e-9)
+		expect.vecNear(m.Root.offset :: Vector3, Vector3.new(-0.2, -0.8, 0), 1e-9)
+		expect.near(m.Neck.roll :: number, -5, 1e-9)
+		local mm = PoseMath.mirror(m)
+		expect.near(mm.Root.yaw :: number, 10, 1e-9)
+		expect.near(mm.RightShoulder.pitch :: number, 175, 1e-9)
+		-- the mirrored left arm is drawn as the exact mirror image of the right one (X flipped)
+		local r = PoseMath.toCFrame("RightShoulder", pose.RightShoulder)
+		local l = PoseMath.toCFrame("LeftShoulder", m.LeftShoulder)
+		local dr = dirOf(r, -Vector3.yAxis)
+		local dl = dirOf(l, -Vector3.yAxis)
+		expect.vecNear(dl, Vector3.new(-dr.X, dr.Y, dr.Z), 1e-6)
+	end)
+
+	test("T-045 diveKeys: §10.7 phase times, sorted, recovery fills the last RecoverTime", function()
+		local phases = Config.Anim.DivePhases
+		local total = 0.35 + 0.8 -- Dive.Duration + Dive.Recovery
+		local keys = PoseMath.diveKeys(total, phases)
+		local last = -1
+		for _, k in keys do
+			expect.truthy(k.t > last, `dive key {k.pose} sorted`)
+			last = k.t
+			expect.truthy(k.pose == "@from" or Config.Anim.Poses[k.pose] ~= nil, `dive key {k.pose}`)
+		end
+		expect.near(keys[2].t, 0.1, 1e-9)
+		expect.near(keys[3].t, 0.25, 1e-9)
+		expect.near(keys[4].t, 0.32, 1e-9)
+		expect.near(keys[6].t, total - 0.3, 1e-9)
+		expect.near(last, total, 1e-9)
+		expect.equal(keys[#keys].pose, "Ready")
+		-- a dive tuned too short for the slide still gives sorted keys (recovery right after the slide key)
+		local short = PoseMath.diveKeys(0.4, phases)
+		last = -1
+		for _, k in short do
+			expect.truthy(k.t > last, `short dive key {k.pose} sorted`)
+			last = k.t
+		end
+		expect.truthy(last > 0.4, "short dive runs past its total")
+	end)
+
+	test("T-045 dive reach arm, breathing bob, sprint weight", function()
+		expect.equal(PoseMath.diveReachLeft(nil), false)
+		expect.equal(PoseMath.diveReachLeft(Vector3.new(3, 0, -5)), false)
+		expect.equal(PoseMath.diveReachLeft(Vector3.new(-3, 0, -5)), true)
+		expect.near(PoseMath.breath(0, 3, 0.5), 0, 1e-9)
+		expect.near(PoseMath.breath(0.5, 3, 0.5), 3, 1e-9) -- quarter period of 0.5 Hz
+		expect.near(PoseMath.breath(1.5, 3, 0.5), -3, 1e-9)
+		expect.near(PoseMath.sprintWeight(10, 16, 24), 0, 1e-9)
+		expect.near(PoseMath.sprintWeight(20, 16, 24), 0.5, 1e-9)
+		expect.near(PoseMath.sprintWeight(30, 16, 24), 1, 1e-9)
+		expect.near(PoseMath.sprintWeight(20, 16, 16), 1, 1e-9)
+	end)
+
+	test("T-045 every dive / block pose stays inside §8 (mirrored too)", function()
+		for _, name in
+			{
+				"DiveLunge",
+				"DiveFlight",
+				"DiveLand",
+				"DiveSlide",
+				"DiveHandsUnder",
+				"DivePush",
+				"BlockReady",
+				"BlockLanding",
+			}
+		do
+			local pose = PoseMath.expand(Config.Anim.Poses[name])
+			local _, a = PoseMath.clampPose(pose)
+			local _, b = PoseMath.clampPose(PoseMath.mirror(pose))
+			expect.equal(#a + #b, 0, `{name} clamped`)
+		end
 	end)
 end

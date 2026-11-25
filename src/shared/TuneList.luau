@@ -132,7 +132,21 @@ add("Animation", "Anim.SpikeCockBlend", 0.01)
 add("Animation", "Anim.LandMinAir", 0.01)
 add("Animation", "Anim.HeelPlantTime", 0.01)
 add("Animation", "Anim.LookRate", 0.5)
-for _, name in { "Receive", "Set", "BackSet", "Takeoff", "Landing", "SplitStep", "Spike", "Feint" } do
+for _, name in
+	{
+		"Receive",
+		"Set",
+		"BackSet",
+		"Takeoff",
+		"Landing",
+		"SplitStep",
+		"Spike",
+		"Feint",
+		"BlockTakeoff",
+		"BlockLanding",
+		"BlockPress",
+	}
+do
 	add("Animation", `Anim.OneShots.{name}.Duration`, 0.01, nil, nil, `{name} anim (s)`)
 end
 

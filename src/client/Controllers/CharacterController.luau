@@ -24,7 +24,7 @@
 --     "[NET] Dive blocked ..."). Direction = MoveDirection, else facing (DiveMath.direction); the character turns to it
 --     (AutoRotate off). A LinearVelocity (plane X/Z, world, no force limit) on the root drives the lunge at
 --     DiveMath.lungeSpeed for Dive.Duration (Dive.Distance in total, ease-out), then the horizontal velocity is zeroed
---     and Dive.Recovery follows: WalkSpeed 0, no jump, no sprint. HipHeight x DIVE_HIP_HEIGHT_SCALE for the whole dive
+--     and Dive.Recovery follows: WalkSpeed 0, no jump, no sprint. HipHeight x Anim.DiveHipHeightScale for the whole dive
 --     (placeholder "low to the floor"; the pose itself is ActionController's). Net.ActionState carries `diveAt` (server
 --     time of the start) once; ActionController:StartDive arms the dive box.
 --   * Facing (T-028): with Config.Camera.FaceCamera, AutoRotate is off and every frame (RenderStep "NetFaceCamera",
@@ -75,8 +75,6 @@ local lastPoseSend = 0
 local charging = false
 local chargeStart = 0
 
--- T-024 dive (placeholder look, not a gameplay value): HipHeight is scaled by this while diving.
-local DIVE_HIP_HEIGHT_SCALE = 0.6
 local diveQueuedUntil = 0 -- os.clock: Q pressed in the air dives on touchdown until then
 local diveStartClock: number? = nil -- os.clock of the running dive's start
 local diveDir = Vector3.xAxis
@@ -277,7 +275,7 @@ local function tryDive(h: Humanoid)
 	diveSavedHipHeight = h.HipHeight
 	h.AutoRotate = false
 	h.WalkSpeed = 0
-	h.HipHeight = diveSavedHipHeight * DIVE_HIP_HEIGHT_SCALE
+	h.HipHeight = diveSavedHipHeight * Config.Anim.DiveHipHeightScale
 	local pos = root.Position
 	root.CFrame = CFrame.lookAt(pos, pos + diveDir)
 	local lv = lungeConstraint(root)
@@ -504,6 +502,16 @@ function CharacterController:GetJumpCharge(): number?
 end
 
 -- T-044: the local hold pose (PoseMath.NetPoses) and its charge 0..1 (BodyAnimator; also replicated).
+-- T-045: the Humanoid's standing HipHeight (the saved one while a dive lowers it); BodyAnimator lifts the dive pose
+-- by the difference so the recovery ends standing on the floor.
+function CharacterController:GetStandingHipHeight(): number?
+	local h = humanoid
+	if not h then
+		return nil
+	end
+	return if diving() then diveSavedHipHeight else h.HipHeight
+end
+
 function CharacterController:GetNetPose(): (string, number)
 	return getNetPose()
 end

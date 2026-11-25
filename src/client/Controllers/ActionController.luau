@@ -345,6 +345,7 @@ local function fireBlock(root: BasePart, clientTime: number)
 		root = root.CFrame,
 	}
 	requestRemote:FireServer(payload)
+	ActionController.PoseEvent:Fire("BlockPress") -- T-045 §10.6 contact press
 	noteWeakTouch(Config.Stamina.BlockCost)
 	local power = TouchMath.predictTouchPower(stamina, Config.Stamina.BlockCost, zoneActive)
 	reportRequest(payload.kind, 1, power, nil, clientTime)
