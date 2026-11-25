@@ -15,6 +15,12 @@
 -- actions in MENU_BLOCKED are released and their presses ignored (clicks on the panel must not receive / spike).
 -- Movement (Humanoid via PlayerModule) and the other actions keep working.
 --
+-- T-041 bindings: come from ClientSettings ("Bindings", input names) and are re-applied live whenever that setting
+-- changes (InputController:SetBindings); held actions of the old bindings are released first. Menu mode is shared:
+-- SetMenuOpen(open, owner) keeps one flag per owner ("Tune", "Settings") and the menu counts as open while any is.
+-- CaptureNext(callback) hands the next key / mouse-button press to the settings menu instead of the actions
+-- (callback(nil) on Esc or when cancelled); while it waits no action presses are processed.
+--
 -- Debug bridge (Studio only, A-012): ReplicatedStorage.NetDebugClient.InputInject is a client-local BindableEvent
 -- (action: string, isDown: boolean) that presses / releases an action as if from a real input, so MCP playtests
 -- don't depend on OS window focus. Usage from execute_luau (Client):
@@ -25,7 +31,9 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local Actions = require(ReplicatedStorage.Shared.Actions)
+local SettingsSchema = require(ReplicatedStorage.Shared.SettingsSchema)
 local Signal = require(ReplicatedStorage.Shared.Signal)
+local ClientSettings = require(script.Parent.Parent.ClientSettings)
 
 type Action = Actions.Action
 
@@ -35,6 +43,8 @@ local DEBUG_BINDING: Actions.Binding = Enum.UserInputType.None
 local MENU_BINDING: Actions.Binding = Enum.KeyCode.None
 local MENU_BLOCKED: { Action } = { "PrimaryHit", "BumpStance", "SetForward", "SetBackward", "Jump", "Dive" }
 local menuOpen = false
+local menuOwners: { [string]: true } = {}
+local capture: ((Actions.Binding?) -> ())? = nil
 
 local InputController = {}
 
@@ -94,8 +104,14 @@ function InputController:IsDown(action: Action): boolean
 	return set ~= nil and next(set) ~= nil
 end
 
--- T-031: open / close menu mode (see the header).
-function InputController:SetMenuOpen(open: boolean)
+-- T-031 / T-041: open / close menu mode for one owner (see the header).
+function InputController:SetMenuOpen(open: boolean, owner: string?)
+	if open then
+		menuOwners[owner or "Menu"] = true
+	else
+		menuOwners[owner or "Menu"] = nil
+	end
+	open = next(menuOwners) ~= nil
 	if open == menuOpen then
 		return
 	end
@@ -116,20 +132,82 @@ function InputController:IsMenuOpen(): boolean
 	return menuOpen
 end
 
+-- T-041: replace every binding (action -> input names; unknown names are skipped). Held inputs are released first.
+function InputController:SetBindings(bindings: SettingsSchema.Bindings)
+	for action, set in held do
+		for binding in set do
+			if binding ~= MENU_BINDING and (binding :: any) ~= DEBUG_BINDING then
+				setHeld(action :: Action, binding, false)
+			end
+		end
+	end
+	table.clear(byKeyCode)
+	table.clear(byInputType)
+	for action, names in bindings do
+		if held[action :: Action] == nil then
+			continue
+		end
+		for _, name in names do
+			local binding = SettingsSchema.toBinding(name)
+			if binding then
+				bind(action :: Action, binding)
+			end
+		end
+	end
+end
+
+-- T-041: the next key / mouse-button press goes to callback (nil = Esc / cancelled) instead of the actions.
+function InputController:CaptureNext(callback: (Actions.Binding?) -> ())
+	local previous = capture
+	capture = callback
+	if previous then
+		previous(nil)
+	end
+end
+
+function InputController:CancelCapture()
+	local previous = capture
+	capture = nil
+	if previous then
+		previous(nil)
+	end
+end
+
+function InputController:IsCapturing(): boolean
+	return capture ~= nil
+end
+
 function InputController:Init()
 	for _, action in Actions.List do
 		held[action :: Action] = {}
 	end
-	for action, bindings in Actions.DefaultBindings do
-		for _, binding in bindings do
-			bind(action :: Action, binding)
+	InputController:SetBindings(ClientSettings.bindings())
+	ClientSettings.Changed:Connect(function(key: string)
+		if key == "Bindings" then
+			InputController:SetBindings(ClientSettings.bindings())
 		end
-	end
+	end)
 end
 
 function InputController:Start()
 	UserInputService.InputBegan:Connect(function(input: InputObject, _gameProcessed: boolean)
 		if UserInputService:GetFocusedTextBox() then
+			return
+		end
+		local callback = capture
+		if callback then
+			local t = input.UserInputType
+			if t == Enum.UserInputType.Keyboard then
+				capture = nil
+				callback(if input.KeyCode == Enum.KeyCode.Escape then nil else input.KeyCode)
+			elseif
+				t == Enum.UserInputType.MouseButton1
+				or t == Enum.UserInputType.MouseButton2
+				or t == Enum.UserInputType.MouseButton3
+			then
+				capture = nil
+				callback(t)
+			end
 			return
 		end
 		local binding, actions = inputOf(input)

@@ -334,6 +334,59 @@ local Config = {
 		Defaults = {
 			ShiftLock = true, -- T-039 human: Left Ctrl toggles; on = mouse-locked aim camera, off = free cursor + RMB-drag
 		},
+		-- T-041: numeric settings -> { min = , max = } clamp range (SettingsSchema.sanitize). T-042 adds the first ones.
+		Ranges = {},
+		MaxPayloadBytes = 4096, -- T-041, JSON-encoded SettingsSave payloads above this are refused
+		MaxBindingsPerAction = 2, -- T-041, extra input names in a saved action binding are dropped
+		SaveDebounce = 2, -- T-041, s: the client sends SettingsSave this long after the last settings change
+		WriteInterval = 6, -- T-041, s: at most one DataStore write per player per this long (the latest is written later)
+		SaveRequestsPerSecond = 4, -- T-041, SettingsSave requests per player per second beyond this are dropped
+		LoadRetries = 2, -- T-041, extra GetAsync attempts after a failure on join
+		RetryDelay = 1, -- T-041, s between GetAsync attempts / while waiting for DataStore budget
+		CloseWaitTime = 20, -- T-041, s BindToClose waits at most for the last writes
+	},
+
+	-- T-041 settings menu look (our own style). Sizes in px at 1080p (UIScale = clamp(viewport height / 1080, min, max)),
+	-- colours 0..255 RGB, times in s.
+	UI = {
+		Settings = {
+			Width = 680, -- T-041
+			Height = 460, -- T-041
+			SidebarWidth = 170, -- T-041
+			RowHeight = 40, -- T-041
+			RowGap = 6, -- T-041
+			ScaleMin = 0.7, -- T-041
+			ScaleMax = 1.3, -- T-041
+			ReferenceHeight = 1080, -- T-041, px viewport height at which UIScale = 1
+			OpenScale = 0.96, -- T-041, UIScale factor the panel opens from
+			TweenTime = 0.18, -- T-041, open / close (Quad Out)
+			HoverTime = 0.1, -- T-041, row hover tween
+			KnobTime = 0.12, -- T-041, toggle knob slide
+			PulseTime = 0.5, -- T-041, "Press a key..." pulse half period
+			CornerRadius = 14, -- T-041, panel
+			SmallCorner = 8, -- T-041, rows / buttons / keycaps
+			BackColour = { R = 16, G = 18, B = 24 }, -- T-041 dark glass
+			BackTransparency = 0.08, -- T-041
+			StrokeColour = { R = 255, G = 255, B = 255 }, -- T-041
+			StrokeTransparency = 0.88, -- T-041
+			StrokeThickness = 1, -- T-041, px
+			AccentColour = { R = 62, G = 224, B = 197 }, -- T-041
+			TextColour = { R = 235, G = 238, B = 245 }, -- T-041
+			SecondaryColour = { R = 150, G = 156, B = 170 }, -- T-041
+			RowTransparency = 0.94, -- T-041, row background (white) transparency
+			RowHoverTransparency = 0.88, -- T-041, row background on hover
+			KeycapColour = { R = 34, G = 38, B = 48 }, -- T-041
+			ToggleWidth = 40, -- T-041, pill toggle
+			ToggleHeight = 22, -- T-041
+			KnobInset = 3, -- T-041, px between the knob and the pill edge
+			OffColour = { R = 70, G = 75, B = 88 }, -- T-041, toggle track when off
+			GearSize = 36, -- T-041, gear button (top-right, below the Roblox top bar)
+			GearMargin = 10, -- T-041, px from the right edge / below the top bar inset
+			TitleSize = 22, -- T-041, text sizes
+			HeadingSize = 17, -- T-041
+			BodySize = 15, -- T-041
+			SmallSize = 13, -- T-041
+		},
 	},
 
 	Court = {

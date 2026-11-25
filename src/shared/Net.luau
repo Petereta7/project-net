@@ -19,6 +19,8 @@ Net.Names = table.freeze({
 	"PracticeCommand", -- Types.PracticeCommandPayload, client -> server (T-013)
 	"TuneRequest", -- Types.TuneRequestPayload, client -> server (T-031)
 	"TuneState", -- Types.TuneStatePayload, server -> all (T-031)
+	"SettingsState", -- saved settings (SettingsSchema shape, partial), server -> one client on join (T-041)
+	"SettingsSave", -- the client's settings (SettingsSchema shape), client -> server, debounced (T-041)
 })
 
 -- Server only. Creates the Remotes folder and one RemoteEvent per name. Idempotent.
@@ -89,6 +91,14 @@ end
 
 function Net.TuneState(): RemoteEvent
 	return getRemote("TuneState")
+end
+
+function Net.SettingsState(): RemoteEvent
+	return getRemote("SettingsState")
+end
+
+function Net.SettingsSave(): RemoteEvent
+	return getRemote("SettingsSave")
 end
 
 return Net

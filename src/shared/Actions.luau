@@ -32,8 +32,21 @@ export type Binding = Enum.KeyCode | Enum.UserInputType
 
 local Actions = {}
 
--- T-039: display labels for the settings menu (T-041). Only actions that have one so far.
+-- T-039 / T-041: display labels for the settings menu's Controls tab (dev bindings have none).
 Actions.Labels = table.freeze({
+	Sprint = "Sprint",
+	Jump = "Jump",
+	BumpStance = "Bump / Block",
+	PrimaryHit = "Hit",
+	SetForward = "Set forward",
+	SetBackward = "Set back",
+	Dive = "Dive",
+	Recharge = "Recharge",
+	Zone = "Zone",
+	Technique1 = "Technique 1",
+	Technique2 = "Technique 2",
+	Menu = "Settings menu",
+	FreeMouse = "Free mouse",
 	ShiftLock = "Shift lock",
 } :: { [Action]: string })
 

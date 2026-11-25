@@ -285,7 +285,7 @@ local function setOpen(value: boolean)
 	if not value and exportBox then
 		exportBox.Visible = false
 	end
-	InputController:SetMenuOpen(value)
+	InputController:SetMenuOpen(value, "Tune")
 end
 
 function TuneMenuController:IsOpen(): boolean

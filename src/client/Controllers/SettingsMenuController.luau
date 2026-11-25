@@ -1,0 +1,661 @@
+--!strict
+-- SettingsMenuController (T-041): the settings menu (our own look; numbers / colours in Config.UI.Settings).
+--
+-- * Open / close: action Menu (M), the round gear button (top-right, below the Roblox top bar) or the x button.
+--   While open: InputController:SetMenuOpen(true, "Settings") (cursor free; touch / jump / dive ignored).
+--   Open = fade (CanvasGroup) + UIScale OpenScale -> 1, TweenTime Quad Out; close is the reverse.
+--   UIScale = clamp(viewport height / ReferenceHeight, ScaleMin, ScaleMax), kept current on resize.
+-- * Tabs (left sidebar): Controls / Camera / Graphics. Selected tab = accent bar + bright text.
+--   - Controls: one row per SettingsSchema.ControlsRows action (Actions.Labels) with a keycap; a disabled
+--     "Move - W A S D (fixed for now)" row. Click a keycap -> "Press a key..." (pulsing) -> the next key / mouse button
+--     (InputController:CaptureNext) is the binding; Esc or clicking the keycap again cancels; names outside the
+--     SettingsSchema allowlist are refused with a toast. Conflict -> SettingsSchema.rebind swaps the two actions and a
+--     toast "Swapped with Dive" shows. Everything goes through ClientSettings.set("Bindings"), which InputController
+--     applies live and SettingsSyncController saves.
+--   - Camera: Shift lock pill toggle (mirrors Left Ctrl). T-042 adds the rest of Camera and the Graphics options.
+--   - "Reset tab" restores the open tab's defaults.
+-- * Built once; rows brighten on hover (tween). No per-frame Instance creation.
+--
+-- Debug bridge (Studio only): ReplicatedStorage.NetDebugClient.SettingsDebug BindableFunction (command, a, b):
+-- ("open") -> is open; ("toggle"); ("tab", name); ("keycap", action) -> keycap text; ("capture", action) clicks that
+-- keycap; ("rebind", action, inputName) -> the toast text shown (or ""); ("reset") resets the open tab.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local Workspace = game:GetService("Workspace")
+
+local Actions = require(ReplicatedStorage.Shared.Actions)
+local Config = require(ReplicatedStorage.Shared.Config)
+local SettingsSchema = require(ReplicatedStorage.Shared.SettingsSchema)
+local ClientSettings = require(script.Parent.Parent.ClientSettings)
+local Toast = require(script.Parent.Parent.Toast)
+local InputController = require(script.Parent.InputController)
+
+local UI = Config.UI.Settings
+local BODY = Enum.Font.Gotham
+local BOLD = Enum.Font.GothamBold
+local TABS = { "Controls", "Camera", "Graphics" }
+local HEADER = 56 -- px: title bar height inside the panel
+local FOOTER = 52 -- px: footer (Reset tab) height
+local PAD = 16 -- px: inner padding
+
+local function rgb(c: { R: number, G: number, B: number }): Color3
+	return Color3.fromRGB(c.R, c.G, c.B)
+end
+
+local ACCENT = rgb(UI.AccentColour)
+local TEXT = rgb(UI.TextColour)
+local SECONDARY = rgb(UI.SecondaryColour)
+local WHITE = Color3.new(1, 1, 1)
+
+local SettingsMenuController = {}
+
+type Row = { action: Actions.Action, keycap: TextButton }
+
+local panel: CanvasGroup? = nil
+local scale: UIScale? = nil
+local open = false
+local openSerial = 0
+local currentTab = "Controls"
+local tabButtons: { [string]: { button: TextButton, bar: Frame } } = {}
+local pages: { [string]: ScrollingFrame } = {}
+local keyRows: { Row } = {}
+local capturing: Row? = nil
+local pulse: Tween? = nil
+local lastToast = ""
+local shiftToggle: ((boolean) -> ())? = nil
+
+local function make(className: string, props: { [string]: any }, parent: Instance?): any
+	local inst = Instance.new(className) :: any
+	for k, v in props do
+		inst[k] = v
+	end
+	if parent then
+		inst.Parent = parent
+	end
+	return inst
+end
+
+local function corner(parent: Instance, radius: number)
+	make("UICorner", { CornerRadius = UDim.new(0, radius) }, parent)
+end
+
+local function stroke(parent: Instance, transparency: number)
+	make("UIStroke", {
+		Color = rgb(UI.StrokeColour),
+		Transparency = transparency,
+		Thickness = UI.StrokeThickness,
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+	}, parent)
+end
+
+local function tween(inst: Instance, time: number, props: { [string]: any }): Tween
+	local t =
+		TweenService:Create(inst, TweenInfo.new(time, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), props)
+	t:Play()
+	return t
+end
+
+local function toast(text: string)
+	lastToast = text
+	Toast.show(text)
+end
+
+local function baseScale(): number
+	local camera = Workspace.CurrentCamera
+	local height = if camera then camera.ViewportSize.Y else UI.ReferenceHeight
+	return math.clamp(height / UI.ReferenceHeight, UI.ScaleMin, UI.ScaleMax)
+end
+
+-- A settings row: rounded strip that brightens on hover, label on the left. Returns the row frame.
+local function row(page: Instance, order: number, label: string, enabled: boolean): Frame
+	local frame = make("Frame", {
+		Name = `Row_{label}`,
+		LayoutOrder = order,
+		Size = UDim2.new(1, 0, 0, UI.RowHeight),
+		BackgroundColor3 = WHITE,
+		BackgroundTransparency = UI.RowTransparency,
+		BorderSizePixel = 0,
+	}, page) :: Frame
+	corner(frame, UI.SmallCorner)
+	make("TextLabel", {
+		Name = "Label",
+		Text = label,
+		Font = BODY,
+		TextSize = UI.BodySize,
+		TextColor3 = if enabled then TEXT else SECONDARY,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(14, 0),
+		Size = UDim2.new(1, -140, 1, 0),
+	}, frame)
+	if enabled then
+		frame.MouseEnter:Connect(function()
+			tween(frame, UI.HoverTime, { BackgroundTransparency = UI.RowHoverTransparency })
+		end)
+		frame.MouseLeave:Connect(function()
+			tween(frame, UI.HoverTime, { BackgroundTransparency = UI.RowTransparency })
+		end)
+	end
+	return frame
+end
+
+-- Pill toggle (ToggleWidth x ToggleHeight, knob slides). Returns a setter for the shown state.
+local function toggle(parent: Instance, onClick: () -> ()): (boolean) -> ()
+	local track = make("TextButton", {
+		Name = "Toggle",
+		Text = "",
+		AutoButtonColor = false,
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -14, 0.5, 0),
+		Size = UDim2.fromOffset(UI.ToggleWidth, UI.ToggleHeight),
+		BackgroundColor3 = rgb(UI.OffColour),
+		BorderSizePixel = 0,
+	}, parent) :: TextButton
+	corner(track, UI.ToggleHeight)
+	local knobSize = UI.ToggleHeight - 2 * UI.KnobInset
+	local knob = make("Frame", {
+		Name = "Knob",
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.new(0, UI.KnobInset, 0.5, 0),
+		Size = UDim2.fromOffset(knobSize, knobSize),
+		BackgroundColor3 = WHITE,
+		BorderSizePixel = 0,
+	}, track) :: Frame
+	corner(knob, knobSize)
+	track.Activated:Connect(onClick)
+	return function(on: boolean)
+		local x = if on then UI.ToggleWidth - UI.KnobInset - knobSize else UI.KnobInset
+		tween(knob, UI.KnobTime, { Position = UDim2.new(0, x, 0.5, 0) })
+		tween(track, UI.KnobTime, { BackgroundColor3 = if on then ACCENT else rgb(UI.OffColour) })
+	end
+end
+
+local function keycapText(action: Actions.Action): string
+	local names = ClientSettings.bindings()[action]
+	if not names or #names == 0 then
+		return "-"
+	end
+	local parts = {}
+	for _, name in names do
+		table.insert(parts, SettingsSchema.displayName(name))
+	end
+	return table.concat(parts, " / ")
+end
+
+local function stopPulse()
+	if pulse then
+		pulse:Cancel()
+		pulse = nil
+	end
+end
+
+local function refreshKeycaps()
+	for _, r in keyRows do
+		if r ~= capturing then
+			r.keycap.Text = keycapText(r.action)
+			r.keycap.TextTransparency = 0
+			r.keycap.TextColor3 = TEXT
+		end
+	end
+end
+
+local function labelOf(action: string): string
+	return (Actions.Labels :: any)[action] or action
+end
+
+-- Applies one rebind (shared by the capture path and the debug bridge). Returns the toast text ("" for none).
+local function rebind(action: Actions.Action, name: string): string
+	lastToast = ""
+	if not SettingsSchema.isInputName(name) then
+		toast(`Can't bind {SettingsSchema.displayName(name)}`)
+		return lastToast
+	end
+	local bindings, other = SettingsSchema.rebind(ClientSettings.bindings(), action, name)
+	ClientSettings.set("Bindings", bindings)
+	if other then
+		toast(`Swapped with {labelOf(other)}`)
+	end
+	return lastToast
+end
+
+local function endCapture()
+	stopPulse()
+	capturing = nil
+	refreshKeycaps()
+end
+
+-- Stops a pending key capture (also before its deferred CaptureNext has run).
+local function cancelCapture()
+	InputController:CancelCapture()
+	endCapture()
+end
+
+local function startCapture(r: Row)
+	if capturing == r then
+		cancelCapture()
+		return
+	end
+	cancelCapture()
+	capturing = r
+	r.keycap.Text = "Press a key..."
+	r.keycap.TextColor3 = ACCENT
+	stopPulse()
+	local t = TweenService:Create(
+		r.keycap,
+		TweenInfo.new(UI.PulseTime, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
+		{ TextTransparency = 0.6 }
+	)
+	t:Play()
+	pulse = t
+	-- Wait a frame so the click that started the capture is not taken as the binding.
+	task.defer(function()
+		if capturing ~= r then
+			return
+		end
+		InputController:CaptureNext(function(binding)
+			if capturing ~= r then
+				return
+			end
+			endCapture()
+			if binding then
+				rebind(r.action, binding.Name)
+			end
+		end)
+	end)
+end
+
+local function keycap(parent: Instance, action: Actions.Action): TextButton
+	local button = make("TextButton", {
+		Name = "Keycap",
+		Text = keycapText(action),
+		Font = BOLD,
+		TextSize = UI.SmallSize,
+		TextColor3 = TEXT,
+		AutoButtonColor = false,
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -10, 0.5, 0),
+		Size = UDim2.fromOffset(118, UI.RowHeight - 12),
+		BackgroundColor3 = rgb(UI.KeycapColour),
+		BorderSizePixel = 0,
+	}, parent) :: TextButton
+	corner(button, UI.SmallCorner)
+	stroke(button, UI.StrokeTransparency - 0.1)
+	return button
+end
+
+local function page(name: string, parent: Instance): ScrollingFrame
+	local scroll = make("ScrollingFrame", {
+		Name = name,
+		Size = UDim2.fromScale(1, 1),
+		CanvasSize = UDim2.new(),
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		ScrollBarThickness = 4,
+		ScrollBarImageColor3 = SECONDARY,
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Visible = false,
+	}, parent) :: ScrollingFrame
+	make("UIListLayout", {
+		Padding = UDim.new(0, UI.RowGap),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+	}, scroll)
+	make("UIPadding", { PaddingRight = UDim.new(0, 8) }, scroll)
+	return scroll
+end
+
+local function note(parent: Instance, order: number, text: string)
+	make("TextLabel", {
+		LayoutOrder = order,
+		Text = text,
+		Font = BODY,
+		TextSize = UI.SmallSize,
+		TextColor3 = SECONDARY,
+		TextWrapped = true,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, 0, 0, 28),
+	}, parent)
+end
+
+local function selectTab(name: string)
+	currentTab = name
+	for tab, parts in tabButtons do
+		local selected = tab == name
+		tween(parts.button, UI.HoverTime, { TextColor3 = if selected then TEXT else SECONDARY })
+		parts.bar.Visible = selected
+		pages[tab].Visible = selected
+	end
+	cancelCapture()
+end
+
+local function resetTab()
+	if currentTab == "Controls" then
+		cancelCapture()
+		ClientSettings.set("Bindings", SettingsSchema.defaultBindings())
+		toast("Controls reset")
+	elseif currentTab == "Camera" then
+		ClientSettings.set("ShiftLock", Config.Settings.Defaults.ShiftLock)
+		toast("Camera reset")
+	end
+end
+
+local function setOpen(value: boolean)
+	local p, s = panel, scale
+	if value == open or not p or not s then
+		return
+	end
+	open = value
+	openSerial += 1
+	local mine = openSerial
+	local base = baseScale()
+	if value then
+		p.Visible = true
+		p.GroupTransparency = 1
+		s.Scale = base * UI.OpenScale
+		tween(p, UI.TweenTime, { GroupTransparency = 0 })
+		tween(s, UI.TweenTime, { Scale = base })
+	else
+		cancelCapture()
+		tween(p, UI.TweenTime, { GroupTransparency = 1 })
+		tween(s, UI.TweenTime, { Scale = base * UI.OpenScale }).Completed:Connect(function()
+			if openSerial == mine then
+				p.Visible = false
+			end
+		end)
+	end
+	InputController:SetMenuOpen(value, "Settings")
+end
+
+local function buildControls(parent: Instance)
+	local controls = page("Controls", parent)
+	pages.Controls = controls
+	local move = row(controls, 0, "Move", false)
+	make("TextLabel", {
+		Text = "W A S D (fixed for now)",
+		Font = BODY,
+		TextSize = UI.SmallSize,
+		TextColor3 = SECONDARY,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -14, 0, 0),
+		Size = UDim2.new(0, 200, 1, 0),
+	}, move)
+	for i, name in SettingsSchema.ControlsRows do
+		local action: Actions.Action = name :: any
+		local frame = row(controls, i, labelOf(action), true)
+		local r: Row = { action = action, keycap = keycap(frame, action) }
+		r.keycap.Activated:Connect(function()
+			startCapture(r)
+		end)
+		table.insert(keyRows, r)
+	end
+end
+
+local function buildCamera(parent: Instance)
+	local camera = page("Camera", parent)
+	pages.Camera = camera
+	local frame = row(camera, 1, "Shift lock (Left Ctrl)", true)
+	local set = toggle(frame, function()
+		ClientSettings.set("ShiftLock", not ClientSettings.get("ShiftLock"))
+	end)
+	shiftToggle = set
+	set(ClientSettings.get("ShiftLock") == true)
+	note(camera, 2, "More camera options are on the way.")
+end
+
+local function buildGraphics(parent: Instance)
+	local graphics = page("Graphics", parent)
+	pages.Graphics = graphics
+	note(graphics, 1, "Graphics options are on the way.")
+	note(graphics, 2, "Roblox's own Graphics Quality is in the Roblox menu (Esc -> Settings).")
+end
+
+local function build()
+	local screen = make("ScreenGui", {
+		Name = "NetSettings",
+		ResetOnSpawn = false,
+		IgnoreGuiInset = false,
+		DisplayOrder = 15,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+	}, Players.LocalPlayer:WaitForChild("PlayerGui")) :: ScreenGui
+
+	local gear = make("TextButton", {
+		Name = "Gear",
+		Text = "⚙",
+		Font = BOLD,
+		TextSize = UI.GearSize - 12,
+		TextColor3 = TEXT,
+		AutoButtonColor = false,
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -UI.GearMargin, 0, UI.GearMargin),
+		Size = UDim2.fromOffset(UI.GearSize, UI.GearSize),
+		BackgroundColor3 = rgb(UI.BackColour),
+		BackgroundTransparency = 0.25,
+		BorderSizePixel = 0,
+	}, screen) :: TextButton
+	corner(gear, UI.GearSize)
+	stroke(gear, UI.StrokeTransparency)
+	gear.MouseEnter:Connect(function()
+		tween(gear, UI.HoverTime, { TextColor3 = ACCENT })
+	end)
+	gear.MouseLeave:Connect(function()
+		tween(gear, UI.HoverTime, { TextColor3 = TEXT })
+	end)
+	gear.Activated:Connect(function()
+		setOpen(not open)
+	end)
+
+	local p = make("CanvasGroup", {
+		Name = "Panel",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(UI.Width, UI.Height),
+		BackgroundColor3 = rgb(UI.BackColour),
+		BackgroundTransparency = UI.BackTransparency,
+		BorderSizePixel = 0,
+		Visible = false,
+	}, screen) :: CanvasGroup
+	panel = p
+	corner(p, UI.CornerRadius)
+	stroke(p, UI.StrokeTransparency)
+	scale = make("UIScale", { Scale = baseScale() }, p)
+
+	-- Title bar
+	make("TextLabel", {
+		Name = "Title",
+		Text = "Settings",
+		Font = BOLD,
+		TextSize = UI.TitleSize,
+		TextColor3 = TEXT,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(PAD + 4, 0),
+		Size = UDim2.fromOffset(UI.SidebarWidth, HEADER),
+	}, p)
+	local close = make("TextButton", {
+		Name = "Close",
+		Text = "×",
+		Font = BOLD,
+		TextSize = UI.TitleSize,
+		TextColor3 = SECONDARY,
+		AutoButtonColor = false,
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -PAD + 4, 0, 12),
+		Size = UDim2.fromOffset(32, 32),
+		BackgroundColor3 = WHITE,
+		BackgroundTransparency = 1,
+	}, p) :: TextButton
+	corner(close, UI.SmallCorner)
+	close.MouseEnter:Connect(function()
+		tween(close, UI.HoverTime, { TextColor3 = TEXT, BackgroundTransparency = UI.RowHoverTransparency })
+	end)
+	close.MouseLeave:Connect(function()
+		tween(close, UI.HoverTime, { TextColor3 = SECONDARY, BackgroundTransparency = 1 })
+	end)
+	close.Activated:Connect(function()
+		setOpen(false)
+	end)
+
+	-- Sidebar
+	local sidebar = make("Frame", {
+		Name = "Sidebar",
+		Position = UDim2.fromOffset(PAD - 4, HEADER),
+		Size = UDim2.new(0, UI.SidebarWidth - PAD, 1, -(HEADER + PAD)),
+		BackgroundTransparency = 1,
+	}, p) :: Frame
+	make("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }, sidebar)
+	for i, name in TABS do
+		local button = make("TextButton", {
+			Name = name,
+			LayoutOrder = i,
+			Text = name,
+			Font = BOLD,
+			TextSize = UI.HeadingSize,
+			TextColor3 = SECONDARY,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			AutoButtonColor = false,
+			BackgroundColor3 = WHITE,
+			BackgroundTransparency = 1,
+			Size = UDim2.new(1, 0, 0, UI.RowHeight),
+		}, sidebar) :: TextButton
+		corner(button, UI.SmallCorner)
+		make("UIPadding", { PaddingLeft = UDim.new(0, 18) }, button)
+		local bar = make("Frame", {
+			Name = "Accent",
+			AnchorPoint = Vector2.new(0, 0.5),
+			Position = UDim2.new(0, -14, 0.5, 0),
+			Size = UDim2.new(0, 3, 0.55, 0),
+			BackgroundColor3 = ACCENT,
+			BorderSizePixel = 0,
+			Visible = false,
+		}, button) :: Frame
+		corner(bar, 2)
+		button.MouseEnter:Connect(function()
+			tween(button, UI.HoverTime, { BackgroundTransparency = UI.RowTransparency })
+		end)
+		button.MouseLeave:Connect(function()
+			tween(button, UI.HoverTime, { BackgroundTransparency = 1 })
+		end)
+		button.Activated:Connect(function()
+			selectTab(name)
+		end)
+		tabButtons[name] = { button = button, bar = bar }
+	end
+
+	-- Divider + content
+	make("Frame", {
+		Name = "Divider",
+		Position = UDim2.fromOffset(UI.SidebarWidth, HEADER),
+		Size = UDim2.new(0, 1, 1, -(HEADER + PAD)),
+		BackgroundColor3 = WHITE,
+		BackgroundTransparency = UI.StrokeTransparency,
+		BorderSizePixel = 0,
+	}, p)
+	local content = make("Frame", {
+		Name = "Content",
+		Position = UDim2.fromOffset(UI.SidebarWidth + PAD, HEADER),
+		Size = UDim2.new(1, -(UI.SidebarWidth + 2 * PAD), 1, -(HEADER + FOOTER)),
+		BackgroundTransparency = 1,
+	}, p) :: Frame
+	buildControls(content)
+	buildCamera(content)
+	buildGraphics(content)
+
+	local reset = make("TextButton", {
+		Name = "ResetTab",
+		Text = "Reset tab",
+		Font = BOLD,
+		TextSize = UI.SmallSize,
+		TextColor3 = ACCENT,
+		AutoButtonColor = false,
+		AnchorPoint = Vector2.new(1, 1),
+		Position = UDim2.new(1, -PAD, 1, -12),
+		Size = UDim2.fromOffset(110, 30),
+		BackgroundColor3 = ACCENT,
+		BackgroundTransparency = 0.88,
+		BorderSizePixel = 0,
+	}, p) :: TextButton
+	corner(reset, UI.SmallCorner)
+	reset.MouseEnter:Connect(function()
+		tween(reset, UI.HoverTime, { BackgroundTransparency = 0.78 })
+	end)
+	reset.MouseLeave:Connect(function()
+		tween(reset, UI.HoverTime, { BackgroundTransparency = 0.88 })
+	end)
+	reset.Activated:Connect(resetTab)
+
+	selectTab("Controls")
+end
+
+local function buildDebugBridge()
+	local folder = ReplicatedStorage:FindFirstChild("NetDebugClient") or Instance.new("Folder")
+	folder.Name = "NetDebugClient"
+	folder.Parent = ReplicatedStorage
+	local debug = Instance.new("BindableFunction")
+	debug.Name = "SettingsDebug"
+	debug.OnInvoke = function(command: unknown, a: unknown, b: unknown): any
+		if command == "open" then
+			return open
+		elseif command == "toggle" then
+			setOpen(not open)
+			return open
+		elseif command == "tab" and type(a) == "string" and pages[a] then
+			selectTab(a)
+			return currentTab
+		elseif command == "keycap" or command == "capture" then
+			for _, r in keyRows do
+				if r.action == a then
+					if command == "capture" then
+						startCapture(r)
+					end
+					return r.keycap.Text
+				end
+			end
+		elseif command == "rebind" and SettingsSchema.isBindable(a) and type(b) == "string" then
+			return rebind(a :: Actions.Action, b)
+		elseif command == "reset" then
+			resetTab()
+			return currentTab
+		end
+		error(
+			'SettingsDebug("open"|"toggle"|"tab",name|"keycap",action|"capture",action|"rebind",action,input|"reset")'
+		)
+	end
+	debug.Parent = folder
+end
+
+function SettingsMenuController:Init() end
+
+function SettingsMenuController:Start()
+	build()
+	InputController.Changed:Connect(function(action, isDown)
+		if action == "Menu" and isDown then
+			setOpen(not open)
+		end
+	end)
+	ClientSettings.Changed:Connect(function(key: string, value: any)
+		if key == "Bindings" then
+			refreshKeycaps()
+		elseif key == "ShiftLock" and shiftToggle then
+			shiftToggle(value == true)
+		end
+	end)
+	local camera = Workspace.CurrentCamera
+	if camera then
+		camera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
+			local s = scale
+			if s and open then
+				s.Scale = baseScale()
+			end
+		end)
+	end
+	if RunService:IsStudio() then
+		buildDebugBridge()
+	end
+end
+
+return SettingsMenuController
