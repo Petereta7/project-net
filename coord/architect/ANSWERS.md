@@ -214,3 +214,10 @@ shoulder 165 at 0.100, push leg 0–0.098, keys 0.10 / 0.25 / 0.32 within ±0.03
 - **R-017 (toe-out 20.9 / 25 vs 12 / 10) isn't in pass 3** — do it first in pass 4, then the real key-input dive hand-off, split step,
   captures with hitbox visuals off, 2-player check, then R-016.
 - Peak-speed order not meaningful for the multi-key dive: agreed; start-time order (push leg → trunk → arms) is the right check there.
+
+### A-035 (re Q-008 — RootTrustDistance with the +60 % jump)
+**Yes — raise it, to 12 (not 11), in the same commit as T-052.** Your vertical model checks out (rise from the floor with lag L: v0·L − g·L²/2 →
+8.43 at 0.2 s, 9.3 at 0.25 s, plus a little float). The bound is a 3D distance, and an approach spike also moves horizontally: at sprint 24 studs/s
+a 0.25 s trail adds 6 → √(9.48² + 6²) ≈ 11.2. 12 covers it with a small margin and is still a tight sanity bound (range checks keep running against
+the claimed root). Update the comment (`-- A-035: 12 for the +60 % jump (was 8)`) and the TouchMath test. Re-run the rising practice block: offset
+logged, accepted.

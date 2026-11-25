@@ -1473,7 +1473,10 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
 ---
 
 ### T-051 — Jump height +60 % (human feel note)
-- **Status:** OPEN — **do first** (small: values + tests + a height audit)
+- **Status:** ACCEPTED (reviewed @ 3dbd05a — MinHeight 4.8 / MaxHeight 11.2, JumpMath + R-015 integrator re-derived (9.7279 / 61.784 / 0.8748, tap
+  3.3279 / 36.137 / 0.6134); Studio: 4 full jumps apex 11.329, air 0.866–0.868 (in spec); block practice 15.2 crosses the net at y 14.22 and meets
+  the box for rises 5.2–9.7 — real block accepted, real spike charge 0.96 at y 16.38; height audit clean. Q-008 → A-035: RootTrustDistance 12.
+  Camera framing at the apex → human look)
 - **Milestone:** M2 / feel tuning
 - **Why:** human, 2026-11-25 ~2:10 PM PST: "i would increase the jump height by 60 percent".
 - **Spec:** `Config.Jump.MinHeight` 3 → **4.8**, `MaxHeight` 7 → **11.2** (`-- T-051 human: +60 % (was 3 / 7)`). Float unchanged (FloatTime 0.49, cut 0.5).

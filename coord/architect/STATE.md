@@ -1,14 +1,15 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 6194f77
+- **Last reviewed commit:** 3dbd05a
 - **Current milestone:** M2 built — feel tuning + animation fit loop (T-046). Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-056
 - **Next review ID:** R-019
-- **Next answer ID:** A-035
+- **Next answer ID:** A-036
 - **Next run-request ID:** X-004
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 2:22 PM PST: T-051 ACCEPTED (apex 11.33, air 0.867). A-035: RootTrustDistance 8 → 12 (vertical 9.48 at 0.25 s lag + sprint 6 horizontal ≈ 11.2), do with T-052.
 - ~2:20 PM PST LIVE: human: recharge pose wrong → T-055 (palms ON thighs above the knees, head down 50–70°, 0.7 Hz asymmetric huffing breath, hands stay planted; optional breath sound slot). §6/§10.8 corrected.
 - 2:16 PM PST: R-014 CLOSED. Only R-013 minor left among reviews.
 - 2:14 PM PST: T-046 pass 5 reviewed (split step + real dive in spec) — T-046 waits only on the human 2-player check. R-016 CLOSED. Queue: T-051 → T-052 → T-053 → T-054 → R-013/R-014 → T-011/T-048/T-049.
