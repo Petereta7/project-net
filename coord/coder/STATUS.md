@@ -1610,3 +1610,16 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
 - **Not done:** the 2-player replication check. One MCP client can't open a second player; that needs Test → Clients 2, so it's in HUMAN.md.
   Remaining for T-046: that check. Next iteration: R-016 (BlockTakeoff).
 - Console: clean apart from the known `rbxassetid://203785492` lines and the Assistant-plugin version warning. Studio is back in Edit.
+
+### R-016 FIXED @ 739272b
+- Pure `PoseMath.takeoffShot(nearNet, approach)` → `"BlockTakeoff"` only when nearNet and not approach, else `"Takeoff"`.
+  BodyAnimator take-off uses it with `nearNet = TouchMath.blockInNetRange(root.Position)` at take-off and the `st.approach` flag
+  (set when JumpCharge starts). `st.approach = false` on every landing (also landings shorter than LandMinAir), so a remote quick tap
+  that misses JumpCharge at 10 Hz doesn't reuse the last jump's approach flag. Studio-only readout: the character attribute
+  `NetAnimLastTakeoff` (gated by `isStudio`, like NetAnimForce).
+- Test: the 4 combinations (`R-016 takeoffShot …` in PoseMath.spec).
+- Checks: `stylua --check src tests` OK, `selene src` 0/0/0, `lune run tests/run` 26 spec files, 298 passed, 0 failed, `rojo build` OK.
+- Studio (Rojo-synced, real key input): standing jump at root X −2.00 (Space 0.35 s) → **BlockTakeoff**; running jump (W held, 16 stud/s
+  when the charge starts) taking off at X −2.00 → **Takeoff**; running jump taking off at X −10 → **Takeoff**. Console clean apart from the
+  known `rbxassetid://203785492` lines and the Assistant-plugin version warning. Studio back in Edit.
+- Remaining open minors: R-013 (SpawnLocation), R-014 (settings save during load). T-046 waits only on the 2-player check (HUMAN.md).
