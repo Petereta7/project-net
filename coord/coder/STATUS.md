@@ -1538,7 +1538,7 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
 - Denied tools: a Bash command that stopped my own port-34999 test keepalive (65460) and its rojo children, `rm -rf tmp/rojotest`, and a re-run
   of the kill timing. That test keepalive is still running on 34999 (harmless, and HUMAN.md asks the human to close it).
 
-### R-018 FIXED @ d691fe5 — spike arm cocks like a drawn bow (+ T-050 survival check)
+### R-018 FIXED @ ef76ec0 (rebased from d691fe5) — spike arm cocks like a drawn bow (+ T-050 survival check)
 - Checks: `stylua --check src tests` OK, `selene src` 0/0/0, `lune run tests/run` 26 spec files, **297 passed**, 0 failed, `rojo build` OK.
 - **T-050 acceptance item 2 (survives the iteration):** `logs/rojo-keepalive.lock` still holds **57908**, `logs/rojo.log` has no exit/restart
   since 13:52:40 ("a Rojo already answers on port 34872 - keeping it, watching"), and `/api/rojo` on 34872 answers (ProjectNET, Rojo 7.7.1). Studio
