@@ -1394,3 +1394,43 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
   Apex is inside 7 ± 0.15 (it was 6.68–6.77) and air is inside 0.72 ± 0.05. Air is measured Jumping → Landed with os.clock, so the Landed
   state lag makes it noisy. No tap driven (MCP can't hold Space short enough, see T-047).
 - **Console:** clean apart from the known `rbxassetid://203785492` lines and the Assistant-plugin version warning.
+
+### T-046 — pass 2 @ be3ed32 (in progress, not DONE)
+- Checks: `stylua --check src tests` OK, `selene src` 0/0/0, `lune run tests/run` **25 spec files, 288 passed, 0 failed**, `rojo build` OK.
+- **Static re-measure (pose_harness, live in Studio): 21/21 poses FIT.** Back set re-measured at roll 17.5: abd 17.5 / arm 162.5 (Δ −7.5 / −7.5),
+  as computed in pass 1. New §10 rows: **toe-out** within tolerance everywhere (Ready 16.1 / 20.9 after the wider stance vs sheet 12,
+  Stance 17 / 25 vs 10, BlockReady 4 vs 0). The hip roll turns the foot out as well. Ankle (foot vs shin joint) matches the sheet exactly on
+  every airborne row (Takeoff −35, spike −30 / −20, block −30, dive −40).
+- **One-shot timing + §9 chain (new `tools/oneshot_harness.luau`):** Studio-only `NetAnimShot` / `NetAnimShotSpeed` attributes on the
+  character start a one-shot in 5× slow motion (BodyAnimator bridge, no effect outside Studio). The harness samples each joint's full relative
+  rotation (twist included) and reports start / end / peak-speed time against the §9 / §10 windows.
+  - First measure: the spike R elbow ended at 0.16 (table 0.12) and the R wrist at 0.19 (0.14). Take-off arms ended at 0.10 (0.15) and the receive
+    platform at 0.15 (0.12). A delay only shifted the joint's whole timeline.
+  - **Fix:** `PoseMath.jointTime` + an `Ends` table per one-shot. A delayed joint runs its first segment over [delay, end] and the rest over
+    [end, last key], so it lands on the table's end time and still finishes with the shot.
+  - **After:** every window within ±0.012 s (worst: Landing knee/hip end −0.012). Every chain IN ORDER: spike trunk > R shoulder >
+    R elbow > R wrist (0.002 / 0.032 / 0.062 / 0.092 s), set and back set knee > elbow > wrist, receive knee > shoulder, take-off
+    hip > knee > ankle, landing knee > hip. Feint wrist flick lands at 0.200 (was 0.25).
+  - New test: every delayed one-shot joint has an end inside the shot.
+- **§11 rule 1 — feet were not level sideways:** the pitch-only foot plant left planted feet rolled 4–8° onto their inner edges in
+  Ready / BlockReady / SetReady / Stance. **Fix:** `footPlant` now solves the ankle exactly from Root × Hip × Knee (pitch and roll from world-up in
+  the shin frame), and the result is the old sum when there's no hip roll / yaw. Grounded one-shots with `FootPlant = false` (receive, set: toe rise on purpose)
+  keep the sheet pitch and only level the roll. Measured after: foot roll 0.0 in every grounded hold and every grounded one-shot.
+- **Ankle pop at the end of receive / set:** the shot blended into the unplanted hold, then the plant snapped the ankles (≈3–5° in one frame).
+  Now the shot blends into the planted hold. End-of-shot ankle speed went from ≈14 to 0.5–0.9 °/frame, and no joint steps more than 0.3° per
+  3.3 ms sample at the end of Landing / BlockLanding.
+- **Stance width:** foot centres were 1.6 studs apart in Ready (Stance 1.5) vs shoulder joints 2.0 (`RightShoulderRigAttachment` X = 1.0). The sheet cue is
+  "feet slightly wider than shoulders". Hip roll 14 → 24 in Ready, Stance, ReceiveContact and ReceiveEnd → **2.07 / 2.04** (receive keys 2.26 / 2.40);
+  knees still over the feet (|kneeOverToe| ≤ 0.27, half foot 0.5).
+- **Deviations (reason):**
+  5. Hip roll 24 instead of the sheet's 14 (Ready, Stance, receive): the sheet's own number gives a stance narrower than the shoulders,
+     against its cue. `T-046:` comments in Config.
+  6. **Ankle roll range ±30 added to the §8 clamp.** §8 lists only ankle pitch, and an axis without a range clamps to 0, which stopped the foot-level fix.
+     Clinical inversion ≈ 35, eversion ≈ 20; the largest roll used is ≈ 17. Please add it to §8 if you agree.
+- **Captures (gameplay camera, zoom 12):** Ready (wide, flat feet, arms forward) and Stance (low, wide) read clearly. SpikeCocked from behind reads (hitting
+  arm up behind the head, shins kicked back). The screen_capture camera override doesn't apply in Play (CameraController owns the camera) and the
+  root's facing is reset by CharacterController, so I still have no true side view.
+- **Pose → worst Δ:** unchanged from pass 1 for every pose (no arm / trunk values touched); the new rows are all within tolerance.
+- **Next (pass 3):** side-view captures (needs a Studio-only camera override hook in CameraController), Dive timeline timing (DiveDelays /
+  DivePhases vs §10.7), split step, a 2-player replication check. Then R-016.
+- Console: clean apart from the known `rbxassetid://203785492` lines and the Assistant-plugin version warning.
