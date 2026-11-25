@@ -1305,3 +1305,19 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
   ~0.23 charge (JumpHeight 2.44 → target ≈ 3.9), so I couldn't drive a true 0-charge tap. Its apex is ~0.2 under its own target, the same
   shortfall. I didn't drive the practice spike.
 - **Console:** clean apart from the known `rbxassetid://203785492` lines and the Assistant-plugin version warning.
+
+### T-046 — pass 0 @ db87514 (in progress, not DONE)
+- Checks: `stylua --check src tests` OK, `selene src` 0/0/0, `lune run tests/run` **25 spec files, 282 passed, 0 failed**, `rojo build` OK.
+- **New `src/shared/PoseMetrics.luau` (pure):** `measure(rig)` turns R15 part CFrames + sizes into the doc's world-space measures. Trunk from vertical
+  (+ forward, in the HumanoidRootPart's facing plane, so it still works in the dive), trunk yaw vs the hips (+ = left, the same sign as Waist yaw,
+  so the §3 "away = +" is −trunkYaw for a right-hander), head pitch (world) and neck pitch (vs UpperTorso). Per side: upper arm from vertical
+  (0 down … 180 up, negative when the arm is behind the body and below horizontal), upper arm in the sagittal plane, abduction (out of the
+  sagittal plane, + outward), elbow / knee included angles, thigh from vertical, foot pitch (+ toes up), toe-out (+ outward), knee-over-toe
+  offset (studs) with the foot's half width. Also stance width. Plus `delta` / `fits` (§7 tolerance) and `peakOrder` / `inOrder` for the §9
+  proximal → distal check, which finds the time of peak angular speed per segment from sampled angles.
+- **Tests (11):** the 4 required cases (standing → trunk 0 / knee 180 / upper arm 0; raised arm 90; 45° lean; knee 135), plus back arm −50,
+  arm straight up 180, abduction 90 on both sides, facing that follows a 90° root turn, trunk yaw / head / toe-out / foot pitch signs,
+  knee-over-toe sign per side, missing parts → nil, delta/fits, and peakOrder on staggered sigmoids. Tolerance is 1e-4° because Lune CFrames
+  are float32.
+- **Next passes:** Studio harness (execute_luau: freeze each pose through the debug bridge, measure, print measured / target / Δ, captures),
+  then Config.Anim iteration. Studio is connected (Edit). The pose → worst-Δ table starts with pass 1.
