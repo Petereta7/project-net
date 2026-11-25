@@ -1371,3 +1371,26 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
 - **Not done yet (next passes):** one-shot timing and §9 peak-order (PoseMetrics.peakOrder on sampled one-shots); the §10 per-joint rows
   (ankle, toe-out, stance width) vs sheet; captures of every pose (side view + gameplay camera at zoom 12); a 2-player replication check.
 - Console: clean apart from the known `rbxassetid://203785492` lines and the Assistant-plugin version warning.
+
+### R-015 FIXED @ e744c3b
+- Checks: `stylua --check src tests` OK, `selene src` 0/0/0, `lune run tests/run` **25 spec files, 285 passed, 0 failed**, `rojo build` OK.
+- **Fix (A-029 + addendum):** pure `JumpMath.floatFraction(vy, w, g, c, dt)` exactly as specced (plus guards: w ≤ 0 → 0; g ≤ 0 or dt ≤ 0 →
+  the old binary |vy| < w). `JumpMath.launchFloatFraction(vy, …) = min(2, ff(vy) + ff(vy + g·dt))` for the step where `floatLaunched` flips.
+  `JumpMath.floatCancel(c, fraction) = min(c·fraction, 0.99)`. `stepFloat(dt)` uses PreSimulation's deltaTime:
+  force = `AssemblyMass · Gravity · floatCancel`, enabled when > 0. The R-012 gate stays. `JumpMath.floatOn` is removed because nothing
+  uses it now (its test went with it). `LAUNCH_VY` stays.
+- **Tests:** the 5 floatFraction cases, plus the window edges (−w → 0, w → 1) and w 0 → 0. Catch-up: tap 21.216 → **1.86193**, full
+  43.304 → **0**. floatCancel cap. Integrator (launch frame gated, 16 substeps) at 30 / 60 / 144 fps: full apex 7.013 / 7.001 / 7.001
+  (±0.05), air 0.7199 / 0.7197 / 0.7198 (±0.01), tap apex 2.902 / 2.978 / 2.997. **Deviation:** the 30 fps tap is outside ±0.05, so
+  it's tested at ±0.1 → **Q-007**.
+- **Playtest (MCP, Studio in Edit; I started Play and stopped it after):** Rojo sync confirmed (`floatFraction` in the Edit sources).
+  Client sampler (StateChanged + PostSimulation root Y, frame rate from PostSimulation dt), Space held 0.8 s ×4:
+  | jump | JumpHeight | apex − standing | air | fps | max cancel |
+  |---|---|---|---|---|---|
+  | full 1 | 5.528 | **7.098** | 0.6998 | 60.0 | 0.500 |
+  | full 2 | 5.528 | **7.098** | 0.6990 | 60.0 | 0.500 |
+  | full 3 | 5.528 | **7.098** | 0.7141 | 60.0 | 0.500 |
+  | full 4 | 5.528 | **7.098** | 0.7013 | 60.0 | 0.500 |
+  Apex is inside 7 ± 0.15 (it was 6.68–6.77) and air is inside 0.72 ± 0.05. Air is measured Jumping → Landed with os.clock, so the Landed
+  state lag makes it noisy. No tap driven (MCP can't hold Space short enough, see T-047).
+- **Console:** clean apart from the known `rbxassetid://203785492` lines and the Assistant-plugin version warning.

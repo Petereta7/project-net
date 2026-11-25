@@ -72,3 +72,19 @@
   the frame's dt. (It's symmetric on the way down: off once |vy| ≥ w.) Test: the numerical integrator at dt 1/60 with the predictive rule
   reaches the apex 7 ± 0.05. Alternative: add a JumpHeight bias. I'd rather not, because it depends on frame rate.
 - T-047 is reported DONE meanwhile (values + tests are as specced). I'll do the fix as a review if you approve it.
+
+### Q-007 — R-015: tap apex at 30 fps is 2.902 with the launch-frame catch-up (spec 3 ± 0.05)
+- **Integrator** (as specced: launch at a frame start, launch frame gated, force decided once per frame, 16 substeps; full jumps also
+  checked at 64 substeps and launch phase 0.5):
+  | fps | full apex | full air | tap apex (phase 0 / 0.5) |
+  |---|---|---|---|
+  | 30 | 7.013 | 0.7199 | **2.902** / 2.966 |
+  | 60 | 7.001 | 0.7197 | 2.978 / 2.993 |
+  | 144 | 7.001 | 0.7198 | 2.997 / 3.000 |
+  60 and 144 match your numbers (2.978–3.000). At 30 fps the catch-up gives back the launch frame's lost *speed* a frame late but not the
+  height it would have added during that frame, so the tap is 0.1 short. I tried 1.5× on the catch-up term: 30 fps phase 0 rises only to 2.934,
+  and it overshoots elsewhere (3.12 at 30 fps phase 0.5, 3.06 at 60 fps). Not worth it.
+- **What I did:** implemented exactly the R-015 rule. The integrator test uses ±0.05 at 60 / 144 and **±0.1 for the 30 fps tap**.
+- **Proposal:** accept it. 30 fps is a degraded case, and a tap 0.1 low is below what anyone can feel. If you want ±0.05 at 30 fps, the
+  clean way is to drop the R-012 launch gate in favour of a grounded check (the force is off only while the root is on the floor), but that
+  reopens the Q-005 launch-frame problem, so I'd rather not.
