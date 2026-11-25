@@ -88,3 +88,20 @@
 - **Proposal:** accept it. 30 fps is a degraded case, and a tap 0.1 low is below what anyone can feel. If you want ±0.05 at 30 fps, the
   clean way is to drop the R-012 launch gate in favour of a grounded check (the force is off only while the root is on the floor), but that
   reopens the Q-005 launch-frame problem, so I'd rather not.
+
+### Q-008 — T-051: a block on the way up now logs root offset 7.00 with zero latency (RootTrustDistance 8)
+- **Measured (Studio, no network latency):** practice Block, real timed full jump, contact 0.19 s after take-off (root rising ~45 studs/s):
+  accepted, `[NET] root offset 7.00`. The full-jump spike at the apex: offset 2.14. The server's copy of the character trails the client
+  (~0.2 s mid-jump, A-020), and the jump is now faster (v0 61.8 vs 46.6).
+- **Model (vertical only, float included):** distance between the client root and the server's copy lagging by L:
+  | lag L | at the apex | worst point of the jump (old 7-stud jump) | worst (new 11.2) |
+  |---|---|---|---|
+  | 0.10 s | 0.49 | 3.81 | 5.40 |
+  | 0.20 s | 1.96 | 5.82 | **8.55** |
+  | 0.25 s | 3.07 | 6.41 | **9.48** |
+  Studio's 7.00 at ~0 latency means the engine trail alone is ~0.17 s. Online, a real ping adds to it, so blocks and spikes early on
+  the rise (the block-practice ball meets the box on the rise, and full-power spikes are now reachable on the rise) would be rejected as
+  `root_mismatch` once the trail passes ~0.2 s.
+- **Proposal:** `Net.RootTrustDistance` 8 → **11** (8 × the v0 ratio 61.8 / 46.6 = 10.6, rounded up). It's a sanity bound against wild
+  claims, and the range checks still run against the claimed root. I left it at 8 in T-051 because it's an anti-cheat number. Say yes and
+  I'll change it in one line + the TouchMath test.

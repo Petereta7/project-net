@@ -1641,3 +1641,37 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
   (unpublished place), so the merge over a real stored copy and the single write are covered by the unit test only. Console clean apart from
   the known `rbxassetid://203785492` lines and the Assistant-plugin version warning. Studio back in Edit.
 - Remaining open minor: R-013 (SpawnLocation). T-046 waits only on the 2-player check (HUMAN.md); T-011 is next after it.
+
+### T-051 — DONE @ b639edd
+- **Config:** `Jump.MinHeight` 3 → **4.8**, `MaxHeight` 7 → **11.2** (`-- T-051 human: +60 % (was 3 / 7)`). Float is unchanged.
+  `Practice.BlockSpikerHeight` 11 → **15.2** (see the audit).
+- **Tests:** JumpMath Config-default case re-derived and matching your table: full launch 9.7279 / v0 61.784 / air 0.8748, tap
+  3.3279 / 36.137 / 0.6134 (1e-3), numerical integration apex 11.2 / 4.8 (0.01). R-015 integrator at 30 / 60 / 144 fps: full apex
+  11.2 ± 0.05, air 0.8748 ± 0.01, tap 4.8 ± 0.05 (± 0.1 at 30 fps, as Q-007). PracticeMath: spike apex 7.5 + 11.2 × 0.6 + 3 = **17.22**;
+  the block attack starts at (2, 15.2, z).
+- Checks: `stylua --check src tests` OK, `selene src` 0/0/0, `lune run tests/run` 26 spec files, 299 passed, 0 failed, `rojo build` OK,
+  `tools/analyze.sh` exit 0 (only the existing `GetRankInGroupAsync` warning).
+- **Height audit:**
+  - **Block practice (15.2):** no net/antenna fault from any side-A spot (the sweep test passes). The ball crosses the net plane at
+    **y 14.22** (was 10.35 from 11), and at the blocker box x ≈ −1 it's at y 13.61 (was 9.93). Block box = root + 1.7 … + 4.7, ± ball
+    0.75, standing root 3.15. So the box meets the ball for a jump rise of **5.2 … 9.7** (was 1.5 … 6.0 with the old jump vs the old
+    apex 7). That's reachable on the rise or fall of a full jump, or at the apex of a ~60–85 % jump. It doesn't miss, so I kept 15.2.
+  - **Spike practice:** apex 17.22 at x −3. A full-jump root apex of 14.35 puts the hand centre (root + 3 up) at 17.35, so it's on the ball.
+  - **Other height constants:** set box, receive box, block box and spike sphere are all relative to the root, so nothing else is tuned to
+    the 7-stud jump. `Feint`'s clearance uses `blockTopY` (relative). `AirborneHeightMargin` 0.5 is fine.
+  - **RootTrustDistance 8 / lag comp:** the full-jump spike at the apex is accepted (offset 2.14), and the block on the rise is accepted
+    (offset **7.00**, close to 8 with zero latency). **Q-008** proposes 8 → 11; I didn't change it. MaxRewind 0.25 is fine: the rewinds
+    were 0.037 / 0.150 s.
+  - **Camera framing at the apex:** not checked by eye. The scripted runs used a fixed side camera, so the human's camera at the apex
+    needs a human look.
+  - Spike.ChargeTime 0.4 < apex time 0.437: as you noted, full-power spikes are reachable on the way up. The playtest spike was 0.96 charge.
+- **Playtest (MCP, Rojo-synced, Studio back in Edit):**
+  - 4 full jumps (Space held 0.8 s, real key input): apex − standing **11.329** ×4 (spec 11.2 ± 0.15). Air Jumping → Landed
+    **0.8657 / 0.8671 / 0.8681 / 0.8659** (spec 0.875 ± 0.05). A FloorMaterial-based timer reads 0.817 (it detects the floor early), so
+    I used the state timer, the same one T-047 used. Same ~+0.1 engine-side apex offset as T-047 (7.098).
+  - Short Space keyPress: apex 5.77. MCP can't hold Space short enough for a true tap (same as T-047).
+  - **Practice Block** (InputInject, root at x −1.5 facing +X, full jump timed so the ball meets the box on the rise):
+    `Block by … power 1.00 … contact (-1.23, 13.45, 0.00) -> v_out (23.4, -13.5, 0.0)`, landed IN side B, correction 0.000.
+  - **Practice Spike** (root at x −4, take-off at launch + 0.19 so the apex meets the ball): `Spike by … charge 0.96 … contact
+    (-5.23, 16.38, 0.00) speed 136.7`, correction 0.000. It landed out because of the scripted camera yaw, not the jump.
+  - Console: clean apart from the known `rbxassetid://203785492` lines and the Assistant-plugin version warning.
