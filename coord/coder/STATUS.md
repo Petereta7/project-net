@@ -1287,3 +1287,21 @@ Checks: stylua ✅ selene 0/0/0 ✅ lune 270/0 ✅ rojo build ✅. (luau-lsp ana
 "Assistant plugin version changed — restart Studio" warning is up), so the poses were checked with the measurements above. Not driven: a
 second client (other players seeing the moves) — human 2-player test, see HUMAN.md.
 Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
+
+### T-047 — DONE @ ec6ba7f
+- Checks: `stylua --check src tests` OK, `selene src` 0/0/0, `lune run tests/run` **24 spec files, 271 passed, 0 failed**, `rojo build` OK.
+- `Config.Jump.FloatTime` 0.245 → **0.49** (`-- T-047 human: float 2x longer (was 0.245)`). TuneList `Jump.FloatTime` max 0.6 → **1.0**
+  (TuneList.spec updated). Cut stays 0.5, MinHeight / MaxHeight stay 3 / 7.
+- **Tests:** a new JumpMath case that reads the Config default: window 24.0345, extra 1.4721, full launch 5.5279 / v0 46.574 / air 0.7198,
+  tap launch 1.5279 / v0 24.486 / air 0.4946 (1e-3). It also checks the threshold 2.944 < 3, continuity at the edge, and numerical integration
+  reaching apex 7 / 3 ± 0.01. The older literal-value cases (w 12, T 0.245) are unchanged and still pass.
+- **Playtest (MCP, Studio in Edit; I started Play and stopped it after):** Rojo sync confirmed. Client sampler (StateChanged + PostSimulation root Y):
+  | jump | JumpHeight | apex − standing | air |
+  |---|---|---|---|
+  | full ×5 | 5.528 | 6.685, 6.774, 6.774, 6.774, 6.774 | 0.682–0.685 |
+  | MCP "tap" | 2.440 | 3.731 | 0.517 |
+  Air time **0.68** is inside 0.72 ± 0.05. Apex **6.77** is **0.03 below** the 7 ± 0.2 tolerance. Cause: the float switches on one frame
+  late, and that costs more with a bigger window → **Q-006** (fix proposed, not applied). The MCP keyPress holds Space long enough to give
+  ~0.23 charge (JumpHeight 2.44 → target ≈ 3.9), so I couldn't drive a true 0-charge tap. Its apex is ~0.2 under its own target, the same
+  shortfall. I didn't drive the practice spike.
+- **Console:** clean apart from the known `rbxassetid://203785492` lines and the Assistant-plugin version warning.

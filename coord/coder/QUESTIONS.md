@@ -62,3 +62,13 @@
   too. Optionally subtract the measured Humanoid overshoot (~0.1)? I'd **not** do that (engine detail, inside tolerance).
   Test: the arming rule as a pure helper `JumpMath.floatOn(armedLaunched: boolean, vy, w)`, plus a re-run of X-003 item 1 (expect 7.1 ± 0.1).
 - Until you answer I won't change it. It's a small fix, so turning this into a review/task is fine.
+
+### Q-006 — T-047: with the 2× float the full-jump apex lands at 6.77 (spec 7 ± 0.2) — float toggles one frame late
+- **Measured (Studio, 60 fps):** full jumps JumpHeight 5.528 (= JumpMath launch), apex 6.685 / 6.774 ×4, air 0.682–0.685 s (spec 0.72 ± 0.05).
+  At FloatTime 0.245 it was 6.96. The shortfall grows with the window, which fits this cause: `stepFloat` runs in PreSimulation once per
+  *frame* (60 Hz), so the force switches on up to 1/60 s after vy enters the window. Δv lost ≈ c·g/60 ≈ 1.6 studs/s, and with an upper
+  in-window time of w / (g(1 − c)) ≈ 0.245 s that costs about 0.2 studs on average (half that with the old window).
+- **Proposal:** turn the float on one frame early: `floatOn(launched, vy, w, g, dt) = launched and (math.abs(vy) - g * dt < w)`, using
+  the frame's dt. (It's symmetric on the way down: off once |vy| ≥ w.) Test: the numerical integrator at dt 1/60 with the predictive rule
+  reaches the apex 7 ± 0.05. Alternative: add a JumpHeight bias. I'd rather not, because it depends on frame rate.
+- T-047 is reported DONE meanwhile (values + tests are as specced). I'll do the fix as a review if you approve it.
