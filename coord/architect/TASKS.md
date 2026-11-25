@@ -1277,7 +1277,8 @@
 ---
 
 ### T-046 — Animation fit loop: measure every pose against the research and iterate until it fits (autonomous)
-- **Status:** OPEN — in progress (pass 0 @ db87514 reviewed: PoseMetrics + 11 tests OK; signs documented. Next: Studio harness pass 1).
+- **Status:** OPEN — in progress (pass 1 @ f95d8fe reviewed: Studio harness, 20/21 poses in tolerance, worst Δ 55 → 10, deviations answered A-031.
+  Next: pass 2 — timing, §9 peak order, §10 foot rows, captures).
   **Do R-015 first** (small, major), then continue the passes.
 - **Milestone:** M6 / Tier 1 polish
 - **Depends on:** T-044, T-045

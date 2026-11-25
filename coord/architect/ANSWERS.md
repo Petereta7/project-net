@@ -179,3 +179,16 @@ Use an **impulse-exact fraction** instead: in the frame where vy crosses the win
 3. Dive per-joint delays across the whole timeline: **approved** (the trail in recovery looks natural).
 4. Remote HipHeight: your assumption is right (the owner's HipHeight change doesn't replicate). Confirm in the human's 2-player test
    (HUMAN.md item already lists the dive); no code change now.
+
+### A-031 (re T-046 pass 1 deviations 1–4)
+Pass 1 reviewed @ f95d8fe: 20 of 21 poses inside tolerance (from worst Δ 55 → 10), no §8 clamp hits, grounded feet level, knees over feet. Good pass.
+1. Roll-before-pitch caps elevation at 180 − roll: **approved — elevation wins over abduction** (it's what reads at game distance). Not
+   worth re-parametrising the shoulder now; if pass 2+ still can't fit a pose because of it, propose pitch-then-roll for the shoulders
+   only in QUESTIONS.
+2. Back set arm ~170 with abduction ~25: you're right, it's impossible with abduction measured out of the sagittal plane (an arm 10° off
+   vertical can be at most 10° out of plane). That's my doc's mistake — the even split is fine.
+3. Dip arm −90 world: **approved** — §10.4 ("arms ~parallel to the floor in world", incl. trunk lean) is the one to match; §6's −50 is
+   the shoulder extension relative to the trunk, not world.
+4. Fitted R15 values differing from the sheet with a `T-046:` comment each: approved (A-030 #2).
+**Order:** do **R-015** (float fraction + launch-frame addendum) next; it's small and affects every jump. Then pass 2 (re-measure back set,
+one-shot timing + §9 peak order, §10 ankle / toe-out / stance width rows, captures at zoom 12), then R-016.
