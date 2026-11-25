@@ -12,6 +12,9 @@
 - [ ] (T-028 / Coder) Mouse-sensitivity check MCP can't do (its mouse moves don't reach `GetMouseDelta`): in Play, turn the camera with the real mouse at Roblox Settings → Camera Sensitivity 1, then 2. If 2 turns about twice as fast, nothing to do. If both feel the same, tell the Coder and the camera will multiply by `UserGameSettings.MouseSensitivity`. Hold **LeftAlt** to free the cursor for Studio clicks.
 - [ ] (T-030 / Coder) Studio MCP wasn't available to the Coder this run. If you can, open Studio with MCP enabled (and Rojo connected) so the T-030 shadow captures can run; or just check by eye: practice Set (key 7) → a dark disc under the ball, small/faint near the apex, large/dark near the floor, not flickering against the red landing marker.
 
+- [ ] (T-043 / Architect) The contact thump uses Roblox's built-in landing sound (the only thump-like built-in sound). Listen in a feel test; if you
+  want a real volleyball thump, upload or pick one in the Creator Store and paste its sound ID here — it's a one-line swap.
+
 ## Feel-test notes (human → Architect)
 <!-- After playing SPIKED and our build side by side, write things like:
      "Spike feels too slow — SPIKED spikes cross the court in about 0.4s"

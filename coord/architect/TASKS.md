@@ -1153,7 +1153,7 @@
 ---
 
 ### T-043 — Contact feedback: thump sound + small air-puff on every touch
-- **Status:** OPEN
+- **Status:** ACCEPTED (reviewed @ cb47de9 — pools only, no per-contact Instances (puff animated on RenderStepped), dedupe by toucher+requestTime tested, bounce curve 4→0/20→0.7 verified live, remote-player spike → one puff 1.04→3.89 gone at 0.198 s + one thump; sound = built-in action_jump_land.mp3 (only thump-like built-in) — human may supply a better ID; feedback values cosmetic, not in TuneList — fine)
 - **Milestone:** M6 (pulled forward: human request)
 - **Depends on:** — (adds its toggles to the Graphics tab if T-042 is in; otherwise ClientSettings keys only)
 - **Why:** human: "add a thump sound effect for everything we have, as well as a slight indicator that isn't distracting showing that we've made
