@@ -1006,7 +1006,7 @@
   JumpHeight bias would do it.
 - **Console:** clean apart from the known `rbxassetid://203785492` lines and Studio's "Assistant plugin version changed" warning.
 
-### T-040 — DONE @ f7a49a7
+### T-040 — DONE @ b86bec9 (rebased from f7a49a7)
 **Config** (each `-- T-040 human: court 1.5x (was …)`): Court Length 90, Width 45, OutMargin 22.5; Receive Long 39 / Short 12; Set Long 27 /
 Short 9; Feint.MaxLandingDistanceFromNet 9; Dive.PopTargetX 15; Practice MachineNetDistance 36, MachineZRange 15, ReceiveMinNetDistance 9,
 SpikeSetterNetDistance 12, BlockMinNetDistance 12. NetHeight / antennas / line width / body mechanics unchanged.
