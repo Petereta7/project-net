@@ -1705,7 +1705,7 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
     cancelled because the button stayed held), but after that `InputController:IsDown("PrimaryHit")` was false while
     UIS said pressed. So I used InputInject.
 
-### T-053 — DONE @ 6bbaf18
+### T-053 — DONE @ de0d08e (rebased from 6bbaf18)
 - **Pure helpers (PoseMath):** `shufflePhase` (phase += speed·dt / CycleLength), `shuffleWeight` (speed / FadeSpeed, capped at 1),
   `settle` (weight moves at most dt / SettleTime per frame, so a full 1 → 0 settle takes exactly 0.15 s with no pop), `shuffle(phase,
   forward, right, weight, params)` → leg delta, and `footSpacing` (a test aid).
