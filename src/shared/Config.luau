@@ -131,6 +131,7 @@ local Config = {
 		HandUp = 3, -- T-019 TUNE, studs, hitbox centre = root part + up x this ...
 		HandForward = 1, -- T-019 TUNE, studs, ... + horizontal facing x this (the raised hitting hand)
 		BufferTime = 0.1, -- T-021 TUNE, s: LMB released before the ball is in the spike hitbox stays armed this long
+		TakeoffGrace = 0.15, -- T-052, s: a charge started at take-off (LMB held from the ground) isn't cancelled by the floor this early
 		MinSpeed = 60, -- GDD 3.6, studs/s at charge 0
 		MaxSpeed = 140, -- GDD 3.6, studs/s at charge 1
 		WipeBandHeight = 1, -- GDD 3.6, top band of blocker hitbox, studs

@@ -705,6 +705,62 @@ return function(test)
 		expect.near(TouchMath.spikeCharge(1), 1, 1e-12, "capped")
 	end)
 
+	test("T-052: LMB held from the ground starts the spike charge at our take-off", function()
+		expect.truthy(
+			TouchMath.spikeStartFromGround(true, false, true),
+			"held + our jump -> start at take-off"
+		)
+		expect.truthy(
+			not TouchMath.spikeStartFromGround(true, true, true),
+			"held but consumed by a receive -> no"
+		)
+		expect.truthy(
+			not TouchMath.spikeStartFromGround(false, false, true),
+			"released before take-off -> no"
+		)
+		expect.truthy(
+			not TouchMath.spikeStartFromGround(true, false, false),
+			"held + fall without a jump -> no"
+		)
+		local takeoff = 50
+		expect.near(
+			TouchMath.spikeCharge((takeoff + 0.2) - takeoff),
+			0.5,
+			1e-12,
+			"take-off + 0.2 s = 0.5 (ChargeTime 0.4)"
+		)
+	end)
+
+	test("T-052: the floor cancels a take-off charge only after airborne or the grace", function()
+		local grace = Config.Spike.TakeoffGrace
+		expect.near(grace, 0.15, 1e-12, "TakeoffGrace default")
+		expect.truthy(
+			not TouchMath.spikeLandingCancels(false, false, 0, grace),
+			"launch frame, still grounded -> keep"
+		)
+		expect.truthy(
+			not TouchMath.spikeLandingCancels(false, false, 0.149, grace),
+			"inside the grace -> keep"
+		)
+		expect.truthy(
+			TouchMath.spikeLandingCancels(false, false, 0.15, grace),
+			"grace over, never left -> cancel"
+		)
+		expect.truthy(not TouchMath.spikeLandingCancels(true, true, 0.3, grace), "airborne -> keep")
+		expect.truthy(
+			TouchMath.spikeLandingCancels(false, true, 0.05, grace),
+			"been airborne, landed -> cancel"
+		)
+		expect.truthy(
+			TouchMath.spikeLandingCancels(false, true, nil, grace),
+			"air-started charge, landed -> cancel"
+		)
+		expect.truthy(
+			TouchMath.spikeLandingCancels(false, false, nil, grace),
+			"no take-off, grounded -> cancel (as T-019)"
+		)
+	end)
+
 	test("T-019: spike hitbox sphere around the raised hand, swept", function()
 		local root = CFrame.new(Vector3.new(0, 10, 0), Vector3.new(1, 10, 0))
 		local centre, radius = TouchMath.spikeHand(root, 1)

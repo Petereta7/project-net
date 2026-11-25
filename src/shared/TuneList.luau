@@ -84,6 +84,7 @@ add("Spike", "Spike.MaxSpeed", 5)
 add("Spike", "Spike.ChargeTime", 0.02)
 add("Spike", "Spike.HitboxRadius", 0.25)
 add("Spike", "Spike.BufferTime", 0.005)
+add("Spike", "Spike.TakeoffGrace", 0.01, nil, nil, "Take-off grace (s)") -- T-052
 
 add("Feint", "Feint.Speed", 1)
 add("Feint", "Feint.MaxLandingDistanceFromNet", 0.25)

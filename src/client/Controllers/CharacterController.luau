@@ -170,6 +170,7 @@ local function releaseJump()
 	h:ChangeState(Enum.HumanoidStateType.Jumping)
 	floatArmed = true
 	floatLaunched = false
+	ActionController:OnTakeoff(os.clock()) -- T-052: LMB held from the ground starts the spike charge at this take-off
 end
 
 -- T-036: the VectorForce that cancels part of gravity near the apex (created once per character, off when idle).

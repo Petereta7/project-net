@@ -399,6 +399,36 @@ function TouchMath.buildDive(
 	return Trajectory.new(contact, v0, t, nil, g, k), flight
 end
 
+-- T-052: does our own jump's take-off start a spike charge? Only if LMB went down on the ground and is still held
+-- (`heldSinceGround`), it wasn't used by a ground action (`consumed`: bump stance / receive charge), and the take-off is
+-- our charged jump (`ourJump`; a walk-off / fall never starts one).
+function TouchMath.spikeStartFromGround(
+	heldSinceGround: boolean,
+	consumed: boolean,
+	ourJump: boolean
+): boolean
+	return heldSinceGround and not consumed and ourJump
+end
+
+-- T-052: does touching the floor cancel a running spike charge (or whiff an armed release)? Not while airborne. A
+-- charge started at take-off (`sinceTakeoff` = s since that take-off, nil for a charge started in the air) is only
+-- cancelled once the character has been airborne since (`beenAirborne`) or after `grace` s, so the launch frame (still
+-- on the floor) doesn't cancel it.
+function TouchMath.spikeLandingCancels(
+	airborne: boolean,
+	beenAirborne: boolean,
+	sinceTakeoff: number?,
+	grace: number
+): boolean
+	if airborne then
+		return false
+	end
+	if beenAirborne or sinceTakeoff == nil then
+		return true
+	end
+	return sinceTakeoff >= grace
+end
+
 -- T-019: spike charge (0..1) after holding LMB for `heldSeconds`.
 function TouchMath.spikeCharge(heldSeconds: number): number
 	return math.clamp(heldSeconds / Tune.get("Spike.ChargeTime"), 0, 1)

@@ -21,7 +21,11 @@
 -- predicts TouchMath.buildSet (no random error) and fires PoseEvent "Set" / "BackSet". T-021: outside the hitbox the press is armed for Config.Set.BufferTime and fires the moment
 -- the ball enters it (log "[NET] Set buffered ..."); nothing is sent if it never does.
 -- T-019 Spike (GDD 3.6): in the air (not in bump stance), pressing PrimaryHit (LMB) starts a charge 0 -> 1 over
--- Config.Spike.ChargeTime (GetCharge; BodyAnimator shows the cocking); LMB on the ground does nothing. Pressing
+-- Config.Spike.ChargeTime (GetCharge; BodyAnimator shows the cocking). T-052: LMB pressed on the ground (not in bump
+-- stance, no receive charge) charges nothing and shows nothing, but if it is still held when our charged jump takes off
+-- (CharacterController calls OnTakeoff from releaseJump) the charge starts at that take-off's os.clock; the floor only
+-- cancels it once the character has been airborne or after Spike.TakeoffGrace (TouchMath.spikeLandingCancels). A
+-- walk-off / fall never starts one. Pressing
 -- BumpStance (RMB) during the charge turns it into a Feint. Landing cancels the charge. On release PoseEvent "Spike" / "Feint"
 -- fires (the swing); if the drawn ball is in the spike sphere (TouchMath.spikeSweepFraction, swept, no
 -- tolerance) it fires { kind = "Spike" | "Feint", aim = CameraController:GetAim(), charge, clientTime = entry time, root =
@@ -129,6 +133,13 @@ local armedSpike: ArmedSpike? = nil
 local spikeCharging = false
 local spikeChargeStart = 0
 local spikeFeint = false
+-- T-052: LMB went down on the ground and is still held; it was used by a ground action (bump stance / receive charge).
+local lmbHeldFromGround = false
+local lmbConsumed = false
+-- T-052: os.clock of the take-off that started the running charge / armed release (nil = started in the air), and
+-- whether the character has been airborne since.
+local spikeTakeoffAt: number? = nil
+local spikeBeenAirborne = true
 -- T-023 block: RMB held with block intent; the ball is inside the box since the last entry (fire once per entry).
 local blockHeld = false
 local blockLatched = false
@@ -441,12 +452,29 @@ local function stepDive()
 	fireDive(root, clientTime)
 end
 
--- T-019: LMB pressed in the air: start charging (a new charge drops an armed release).
-local function startSpike()
+-- T-019: LMB pressed in the air: start charging (a new charge drops an armed release). T-052: `takeoffAt` = the
+-- os.clock of our take-off when LMB was held from the ground (the charge starts exactly then).
+local function startSpike(takeoffAt: number?)
 	armedSpike = nil
 	spikeCharging = true
-	spikeChargeStart = os.clock()
+	spikeChargeStart = takeoffAt or os.clock()
 	spikeFeint = false
+	spikeTakeoffAt = takeoffAt
+	spikeBeenAirborne = takeoffAt == nil
+end
+
+-- T-052: does the floor cancel the running charge / armed release this frame (see TouchMath.spikeLandingCancels)?
+local function spikeFloorCancels(): boolean
+	local air = airborne()
+	if air then
+		spikeBeenAirborne = true
+	end
+	return TouchMath.spikeLandingCancels(
+		air,
+		spikeBeenAirborne,
+		if spikeTakeoffAt then os.clock() - spikeTakeoffAt else nil,
+		Tune.get("Spike.TakeoffGrace")
+	)
 end
 
 -- T-019: drop a charge without swinging (landed).
@@ -516,7 +544,11 @@ end
 -- T-019: landing cancels a charge. An armed spike fires when the ball enters the sphere (entry time interpolated
 -- inside the frame like the receive); running out of buffer or landing first is a whiff.
 local function stepSpike(t: number, frameStart: number)
-	if spikeCharging and not airborne() then
+	if not spikeCharging and not armedSpike then
+		return
+	end
+	local floorCancels = spikeFloorCancels()
+	if spikeCharging and floorCancels then
 		cancelSpike()
 		print("[NET] Spike charge cancelled: landed")
 	end
@@ -525,7 +557,7 @@ local function stepSpike(t: number, frameStart: number)
 		return
 	end
 	local _, root = getHumanoid()
-	if not root or not airborne() then
+	if not root or floorCancels then
 		armedSpike = nil
 		print(string.format("[NET] Spike whiff: landed %.3f s after release", t - a.releasedAt))
 		reportWhiff(if a.feint then "Feint" else "Spike", "Spike", a.releasedAt)
@@ -659,6 +691,19 @@ function ActionController:StartDive(at: number, dir: Vector3)
 	armedSpike = nil
 	spikeCharging = false
 	blockHeld = false
+	lmbHeldFromGround = false
+end
+
+-- T-052: CharacterController released our charged jump at os.clock `at` (the take-off frame). LMB held since the ground
+-- and not used by a ground action -> the spike charge starts now.
+function ActionController:OnTakeoff(at: number)
+	local held = lmbHeldFromGround and InputController:IsDown("PrimaryHit")
+	if diving() or not TouchMath.spikeStartFromGround(held, lmbConsumed, true) then
+		return
+	end
+	lmbHeldFromGround = false
+	startSpike(at)
+	print(string.format("[NET] Spike charge from take-off at %.3f", at))
 end
 
 -- T-024: is the local dive running (lunge or recovery)? Movement, jumps and other touches are locked while it is.
@@ -717,16 +762,26 @@ function ActionController:Start()
 		if isDown and diving() then
 			return -- T-024: no other touch input during a dive (releases still clear state)
 		end
+		if action == "BumpStance" and isDown and not airborne() then
+			lmbConsumed = true -- T-052: a held LMB that entered the bump stance is a receive, not a spike
+		end
 		if action == "PrimaryHit" then
 			if isDown then
+				lmbHeldFromGround = false
 				if inStance() then
 					armedReceive = nil -- a new charge replaces an armed release
 					receiveCharging = true
 					receiveChargeStart = os.clock()
+					lmbHeldFromGround, lmbConsumed = true, true
 				elseif airborne() then
 					startSpike()
+				else
+					lmbHeldFromGround, lmbConsumed = true, false -- T-052: charges at our take-off, if still held
 				end
-			elseif spikeCharging then
+				return
+			end
+			lmbHeldFromGround = false
+			if spikeCharging then
 				releaseSpike()
 			elseif inStance() then
 				releaseReceive()
@@ -757,6 +812,7 @@ function ActionController:Start()
 		armedSet = nil
 		armedSpike = nil
 		spikeCharging = false
+		lmbHeldFromGround = false
 		blockLatched = false
 		diveAt = nil
 	end)
