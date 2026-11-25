@@ -1321,3 +1321,53 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
   are float32.
 - **Next passes:** Studio harness (execute_luau: freeze each pose through the debug bridge, measure, print measured / target / Δ, captures),
   then Config.Anim iteration. Studio is connected (Edit). The pose → worst-Δ table starts with pass 1.
+
+### T-046 — pass 1 @ e897d3b (in progress, not DONE)
+- Checks: `stylua --check src tests` OK, `selene src` 0/0/0, `lune run tests/run` **25 spec files, 283 passed, 0 failed**, `rojo build` OK.
+- **Harness:** `tools/pose_harness.luau` (paste into MCP `execute_luau`, Client, during Play). It forces each pose through the Studio-only
+  `NetAnimForce` attribute, waits 0.45 s, measures the live parts with PoseMetrics and prints measured / target / Δ, the §8 clamp hits, and
+  the feet (foot pitch, knee-over-toe). Targets are the world-space rows of §1–6. The tolerance is ±8, or ±12 for spike, feint and dive.
+- **PoseMetrics fix:** an arm swung back to exactly horizontal read **+90** because of float noise, so it now reads −90 (0.5° slack).
+  `upperArmSagittal` now wraps at −135 instead of −90, so an arm over and behind the head reads > 180. +1 test.
+- **Pose → worst Δ (pass 0 = first measure, pass 1 = after the changes, live in Studio):**
+  | pose | pass 0 | pass 1 | changed |
+  |---|---|---|---|
+  | Ready | 1.8 | 1.8 | — |
+  | Stance | 6.0 | 6.0 | — |
+  | ReceiveContact | 8.0 (elbow 180 vs 172) | 8.0 | — |
+  | ReceiveEnd | 5.8 | 5.8 | — |
+  | SetReady | **16.1** (arm 129 vs 145) | 5.0 | shoulders 145 → 170 |
+  | SetExtend | **13.9** (arm 151 vs 165) | 5.0 | shoulders 165 → 180, roll 25 → 20 |
+  | BackSetExtend | **19.9** (trunk −25, arm 150, elbow 160) | 8.0 (abd 17 vs 25) | Waist 20 → 10, shoulders 172 → 165 / roll 17.5, elbows 20 → 30 |
+  | Dip | 5.0 (arm read +90, the sign bug) | 5.0 | — (target −90, see deviations) |
+  | Takeoff | **12.0** (arm 162 vs 150) | 1.3 | shoulders 160 → 148 |
+  | Landing | **15.0** (trunk 30 vs 15) | 5.0 | Waist −20 → −5 |
+  | SpikeCocked | **48.7** (arm 106 vs 155; knees 110 vs 90) | 6.4 | R shoulder pitch 130 → 150, roll 60 → 20; knees −70 → −90 |
+  | SpikeAction | **32.9** (arm 107 vs 140; trunk 30 vs 15) | 1.2 | Waist −25 → −10; R shoulder 140 → 160 |
+  | SpikeFollow | **22.0** (arm 18 vs 40; trunk yaw 0 vs 20) | 8.1 | R shoulder 40 → 70; Waist yaw 0 → 20 |
+  | Feint | 10.0 | 0.6 | R shoulder 170 / roll 10 → 178 / roll 5 |
+  | BlockReady | 4.6 | 4.6 | — |
+  | Block | **8.8** (arm 146 vs 155) | 3.0 | shoulders 155 → 163 |
+  | BlockLanding | **30.0** (arm 30 vs 60; trunk 30; elbow 80 vs 100) | 0.0 | Waist −20 → −5, shoulders 60 → 75, elbows 100 → 80 |
+  | DiveLunge | **55.0** (reach arm 65 vs 120; trunk 55) | 10.0 (knee 100 vs 90) | Waist −10 → 0; R shoulder 120 → 165, L 110 → 155 |
+  | DiveFlight | 10.0 (trunk 70 vs 80) | 5.0 | Root −80 → −86, Waist 10 → 6 |
+  | DiveLand (+ DiveSlide) | **15.0** (trunk 73 vs 88) | 0.0 | Root −88 → −92, Waist 15 → 4 |
+  | Recharge | **45.0** (arms −5 vs 40) | 0.0 | shoulders 40 → 85 |
+  The back set was measured at roll 17 (abd 17.0 / arm 163.0, Δ −8.0 / −7.0). After that I set roll 17.5. That one value is computed, not
+  re-measured (arm = 180 − roll at a vertical arm, as roll 17 confirmed → 162.5 / 17.5, both Δ −7.5). Pass 2 re-measures it.
+  No pose hits a §8 clamp. Grounded feet measure level (|foot pitch| ≤ 2.6) for every grounded hold. The knee is over the foot everywhere
+  (|knee-over-toe| ≤ 0.2 ≤ half foot 0.5).
+- **Deviations (reason):**
+  1. **Shoulder roll caps the arm's elevation.** toCFrame applies roll, then pitch, so an arm with roll r can reach at most 180 − r from vertical.
+     The §10 sheet rolls (spike cocked 60, set 35/25) can't reach the §3 / §2 world elevations. For the spike I picked elevation (roll 20).
+     The set keeps roll 35 (abd 35 vs 40) at arm 142.
+  2. **Back set: arm ~170 with abduction ~25 is geometrically impossible** (elevation + abduction ≤ 180). Split evenly, both inside ±8.
+  3. **Dip arm target −90, not §6's −50.** The §10.4 sheet ("arms swung back, ~parallel to the floor in world") supersedes §6, and the
+     sheet value already measures exactly −90.
+  4. Several R15 values now differ from the sheet numbers (e.g. Takeoff shoulders 148 vs sheet 160) because I fitted to the measured
+     world targets. Each one has a `T-046:` comment in Config.
+- **Captures (side view, scriptable camera):** Recharge (trunk 45°, arms forward toward the knees; the hands end just in front of the knees
+  rather than resting on them) and SpikeCocked (hitting hand behind the head, left arm up). Every other pose is numbers only so far.
+- **Not done yet (next passes):** one-shot timing and §9 peak-order (PoseMetrics.peakOrder on sampled one-shots); the §10 per-joint rows
+  (ankle, toe-out, stance width) vs sheet; captures of every pose (side view + gameplay camera at zoom 12); a 2-player replication check.
+- Console: clean apart from the known `rbxassetid://203785492` lines and the Assistant-plugin version warning.
