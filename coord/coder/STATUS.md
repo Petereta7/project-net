@@ -1742,7 +1742,7 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
   - Captures of Ready / BlockReady / SetReady while moving (same code path).
   - A real RMB-held stance walk at 9.6 studs/s. Next time I'll use `NetDebugClient.InputInject` (the T-052 harness).
 
-### T-054 — DONE @ 69dd7d0
+### T-054 — DONE @ 8a1cc25 (rebased from 69dd7d0)
 - **PoseMath:** new `QuadIn` easing, `diveLegKeys(total, phases, legs, land, flat)` (a legs-only track: DiveLand's legs at
   DivePhases.Land → DiveSlide's flat legs at +Drop (QuadIn) → knees `Bounce`° more bent at +Drop + 0.4·BounceTime (QuadOut) → flat
   again at +Drop + BounceTime (QuadInOut); keys past the recovery start are dropped), and `sampleEased` (per-key easing, nil outside
