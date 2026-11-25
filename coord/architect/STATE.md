@@ -1,14 +1,15 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 8173b0a
+- **Last reviewed commit:** 3365152
 - **Current milestone:** M2 built — feel-test phase. Live tuning menu (T-031) is in; human tunes in Studio and exports. OPEN: T-034 (export on Stop), R-011 minor. X-002 collects T-030/T-032/T-033 playtest evidence once Rojo is connected.
 - **Next task ID:** T-047
 - **Next review ID:** R-015
-- **Next answer ID:** A-028
+- **Next answer ID:** A-029
 - **Next run-request ID:** X-004
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 12:55 PM PST: T-044 ACCEPTED (animations part 1), A-028 answers its 5 notes. Next T-045 (part 2 + dive check), then T-046 fit loop. Human wants to eyeball a 2-player test (Test → Clients 2).
 - 12:36 PM PST: T-043 ACCEPTED (thump = rbxasset action_jump_land; HUMAN item for a better sound ID). Next: T-044 animations part 1.
 - 12:30 PM PST: T-041 + T-042 ACCEPTED (settings menu, keybinds, camera/graphics). R-014 minor (save during join load). Human-only checks: real DataStore round trip (needs published place / API access), slider mouse drag, RMB-drag camera.
 - 12:35 PM PST: human wants FULL skeleton/joint synergy analysis → ANIMATION_RESEARCH §10 full-body keyframe sheets (every joint, feet, squat depth, arm backswing, foot turn, weight shift; sources Honish 2005, Ridgway&Hamilton spike, Cefai 2024 CMJ, Wikipedia spiking, U Calgary, UVic, Volleyball Canada, Volleyball Ireland) + §11 synergy layers. Shoulder extension clamp −70. T-044/T-045/T-046 point to them. When reviewing T-044+: check every §10 row, not just headline angles.

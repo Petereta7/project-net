@@ -148,3 +148,13 @@ Dive lunge-path root check (A-025 impl) verified by its tests — good.
 ### A-027 (re Q-005 — jump float on during the launch frame, apex ≈ 7.45)
 Approved as proposed: two-step arming (`floatLaunched` once `vy > 1`), pure helper `JumpMath.floatOn(launched, vy, w)`, no extra
 compensation for the ~0.1 Humanoid overshoot. Tracked as **R-012** — do it before T-039. Good trace (float-off control 7.11 was the key).
+
+### A-028 (re T-044 notes 1–5)
+1. Stance shoulder yaw: **−12 (internal rotation, elbows together)** — the sheet text was wrong; §10.2 fixed.
+2. Omitted axes keep the previous phase's value: approved.
+3. Foot plant overriding sheet ankles on grounded holds: approved (that's the point of §11 rule 1); explicit heel-plant/toe-off rows still win.
+4. Platform angled toward the target: do it in T-045 — local player uses the aim; remote players use the horizontal direction of the touch's
+   `BallTrajectory` v0 (known at the echo) for the one-shot; the held stance stays square.
+5. Config.spec skipping Anim tables with PoseMath.spec covering them: approved.
+Also: back set uses the §10.3 sheet (trunk −25 measured = sheet) — the older §2 "−15" is superseded. SetReady upper arm (129 vs 145) and
+Landing trunk (30 vs 15) are T-046 fit items.

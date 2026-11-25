@@ -1183,7 +1183,7 @@
 ---
 
 ### T-044 — Body animations, part 1: framework + bump stance, receive, set, jump, landing (procedural, R15)
-- **Status:** OPEN
+- **Status:** ACCEPTED (reviewed @ 4d18152 — PoseMath clamps/stagger/foot-plant/look-at tested, BodyAnimator on all characters in PreSimulation (AnimationConstraint + Motor6D), NetPose validated server-side, live JumpCharge/Stance replication verified, placeholders removed. Notes answered in A-028; remaining angle gaps → T-046)
 - **Milestone:** M6 / Tier 1 polish ("animations for the core moves")
 - **Depends on:** —
 - **Why:** human: "add animations — do research on body movement for Roblox characters regarding the actions we perform". The current poses are

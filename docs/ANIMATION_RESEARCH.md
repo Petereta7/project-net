@@ -199,7 +199,7 @@ hop — Root Y +0.15 then −0.1, knees −40 → −25 → −50 → −40.
 ### 10.2 Forearm pass (bump stance → contact → follow-through) — Ridgway & Hamilton (D-I passers) + Volleyball Canada passing
 | phase (t) | Root | Waist | Neck | Shoulders | Elbows | Wrists | Hips L / R | Knees L / R | Ankles |
 |---|---|---|---|---|---|---|---|---|---|
-| stance (hold) | Y −0.40, pitch −10 | −18 | +20 | pitch +53, roll −10 (arms together), yaw +12 inward-rotate thumbs down | +21 −10×c | −20 (thumbs down, platform locked) | +62 / +50 (**left/target-side foot forward**), roll +14, yaw +10 | −48 / −42 | +5 |
+| stance (hold) | Y −0.40, pitch −10 | −18 | +20 | pitch +53, roll −10 (arms together), yaw −12 (internal rotation: elbows come together, thumbs point down) | +21 −10×c | −20 (thumbs down, platform locked) | +62 / +50 (**left/target-side foot forward**), roll +14, yaw +10 | −48 / −42 | +5 |
 | contact (0.12) | Y −0.20, Z −0.15 (weight to front foot), pitch −8 | −12 | +15 | +71 | 0 | −20 | +45 / +33 | −33 / −30 | −5 |
 | end (0.30) | Y −0.08, pitch −8 | −12 | +10 | +100 (world 86°, **never past horizontal**) | +5 | −15 | +32 / +22 | −21 / −18 | −15 (rising to the toes) |
 Chain (§9): knees/hips start at 0; Root rise at 0; shoulders start +0.03; arms do **not** swing on their own — the platform rises with the body.
