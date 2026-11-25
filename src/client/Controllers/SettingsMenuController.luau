@@ -77,8 +77,17 @@ local widgets: { [string]: (any) -> () } = {}
 local dragging: ((number) -> ())? = nil -- slider being dragged: screen x -> value
 
 local CAMERA_KEYS = { "ShiftLock", "MouseSensitivity", "InvertY", "FieldOfView", "StartZoom" }
-local GRAPHICS_KEYS =
-	{ "Shadows", "PostEffects", "BallShadow", "LandingMarker", "HitboxVisuals", "TouchReadout", "FpsCounter" }
+local GRAPHICS_KEYS = {
+	"Shadows",
+	"PostEffects",
+	"BallShadow",
+	"LandingMarker",
+	"HitboxVisuals",
+	"TouchReadout",
+	"FpsCounter",
+	"ContactEffect",
+	"SoundVolume",
+}
 
 local function make(className: string, props: { [string]: any }, parent: Instance?): any
 	local inst = Instance.new(className) :: any
@@ -542,7 +551,9 @@ local function buildGraphics(parent: Instance)
 	toggleRow(graphics, 5, "Hitbox visuals", "HitboxVisuals")
 	toggleRow(graphics, 6, "Touch readout (practice)", "TouchReadout")
 	toggleRow(graphics, 7, "FPS counter", "FpsCounter")
-	note(graphics, 8, "Roblox's own Graphics Quality is in the Roblox menu (Esc -> Settings).")
+	toggleRow(graphics, 8, "Contact puff", "ContactEffect") -- T-043
+	sliderRow(graphics, 9, "Contact sound volume", "SoundVolume") -- T-043
+	note(graphics, 10, "Roblox's own Graphics Quality is in the Roblox menu (Esc -> Settings).")
 end
 
 local function build()

@@ -329,6 +329,46 @@ local Config = {
 		CrosshairStrokeColour = { R = 20, G = 20, B = 25 }, -- T-028
 	},
 
+	-- T-043: contact feedback (client-only, cosmetic): a thump + a small white puff on every accepted touch, a thump on
+	-- floor bounces and net / tape hits. Volumes 0..1 before the player's SoundVolume setting; sizes in studs.
+	Feedback = {
+		Kinds = {
+			Receive = { Volume = 0.6, Pitch = 1.0 }, -- T-043
+			Set = { Volume = 0.5, Pitch = 1.15 }, -- T-043
+			Spike = { Volume = 0.9, Pitch = 0.85 }, -- T-043
+			Feint = { Volume = 0.4, Pitch = 1.2 }, -- T-043
+			Block = { Volume = 0.8, Pitch = 0.9 }, -- T-043
+			Dive = { Volume = 0.6, Pitch = 1.0 }, -- T-043
+		},
+		Bounce = {
+			MinSpeed = 4, -- T-043, studs/s vertical impact speed at or below which a floor bounce is silent
+			FullSpeed = 20, -- T-043, studs/s at which a floor bounce reaches MaxVolume
+			MaxVolume = 0.7, -- T-043, cap
+			Pitch = 1.0, -- T-043
+		},
+		NetVolume = 0.5, -- T-043, net / tape hit thump
+		NetPitch = 0.75, -- T-043
+		RollOffMinDistance = 10, -- T-043, studs, full volume inside this
+		RollOffMaxDistance = 150, -- T-043, studs, silent beyond this
+		SoundPool = 6, -- T-043, pooled Sounds (each on its own Attachment)
+		PuffPool = 6, -- T-043, pooled puff spheres
+		PuffStartSize = 0.8, -- T-043, studs diameter
+		PuffEndSize = 3.0, -- T-043
+		PuffStartTransparency = 0.7, -- T-043, fades to 1
+		PuffTime = 0.18, -- T-043, s (Quad Out)
+		SpikePuffScale = 1.3, -- T-043, spike puff sizes x this
+		ParticlesOn = true, -- T-043, a few soft smoke particles with the puff
+		ParticleCount = 5, -- T-043, Emit(n) once per touch
+		ParticleStartTransparency = 0.6, -- T-043, fades to 1
+		ParticleStartSize = 0.4, -- T-043, studs, grows to ParticleEndSize
+		ParticleEndSize = 1.6, -- T-043
+		ParticleLifeTime = 0.25, -- T-043, s
+		ParticleSpeedMin = 2, -- T-043, studs/s
+		ParticleSpeedMax = 4, -- T-043
+		ParticleSpread = 180, -- T-043, degrees
+		DedupeMemory = 8, -- T-043, the hitter's predicted request times remembered to skip their server echo
+	},
+
 	-- T-039: per-player client settings (ClientSettings); T-041 adds saving + the settings menu.
 	Settings = {
 		Defaults = {
@@ -346,12 +386,15 @@ local Config = {
 			HitboxVisuals = true, -- T-042, = Debug.ShowHitboxes (set below)
 			TouchReadout = true, -- T-042, = Debug.ShowTouchReadout (set below; shown only in practice)
 			FpsCounter = false, -- T-042, small top-left FPS label
+			ContactEffect = true, -- T-043, white air puff on every touch
+			SoundVolume = 0.8, -- T-043, 0..1, multiplies every contact / bounce / net thump
 		},
 		-- T-041: numeric settings -> { min = , max = , step = } clamp range (SettingsSchema.sanitize); step is the slider's.
 		Ranges = {
 			MouseSensitivity = { min = 0.2, max = 3, step = 0.05 }, -- T-042
 			FieldOfView = { min = 50, max = 110, step = 1 }, -- T-042, degrees
 			StartZoom = { min = 6, max = 60, step = 1 }, -- T-042, studs
+			SoundVolume = { min = 0, max = 1, step = 0.05 }, -- T-043
 		},
 		MaxPayloadBytes = 4096, -- T-041, JSON-encoded SettingsSave payloads above this are refused
 		MaxBindingsPerAction = 2, -- T-041, extra input names in a saved action binding are dropped

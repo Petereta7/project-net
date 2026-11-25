@@ -1,0 +1,86 @@
+--!strict
+-- FeedbackMath (T-043): the pure rules behind the contact thump + air puff (ContactFeedback controller). No Instances.
+--
+--     local volume, pitch = FeedbackMath.touchSound("Spike", ClientSettings.get("SoundVolume")) -- 0.72, 0.85
+--     local volume = FeedbackMath.bounceVolume(12, 1)  -- floor bounce at 12 studs/s -> 0.35
+--     local played = FeedbackMath.newPlayed()
+--     FeedbackMath.remember(played, clientTime)        -- the hitter played its predicted touch
+--     FeedbackMath.shouldPlayTouch(payload, localUserId, played) -- false for that touch's server echo
+--
+-- Touch broadcasts: a BallTrajectory is a player touch when it carries a toucher and the echoed requestTime (the server
+-- sets requestTime only for accepted TouchRequests; net bounces, tape deflections, antenna drops, practice / debug
+-- launches have none). The hitter's own touch plays at prediction time, so its echo (same toucher + requestTime) is
+-- skipped; everyone else's touch plays when the broadcast arrives.
+
+local Config = require("./Config")
+
+local FeedbackMath = {}
+
+export type Played = {
+	times: { number }, -- request times already played by the local player, oldest first
+}
+
+type SoundSpec = { Volume: number, Pitch: number }
+
+-- Volume (already x master) and pitch of one touch kind's thump. Unknown kinds (e.g. "Serve") -> 0 volume.
+function FeedbackMath.touchSound(kind: string, master: number): (number, number)
+	local spec = (Config.Feedback.Kinds :: any)[kind] :: SoundSpec?
+	if not spec then
+		return 0, 1
+	end
+	return spec.Volume * math.clamp(master, 0, 1), spec.Pitch
+end
+
+-- Floor-bounce thump volume (x master): 0 at or below Bounce.MinSpeed (studs/s, vertical impact speed), rising
+-- linearly to Bounce.MaxVolume at Bounce.FullSpeed and capped there.
+function FeedbackMath.bounceVolume(speed: number, master: number): number
+	local b = Config.Feedback.Bounce
+	if speed <= b.MinSpeed then
+		return 0
+	end
+	local f = math.clamp((speed - b.MinSpeed) / (b.FullSpeed - b.MinSpeed), 0, 1)
+	return b.MaxVolume * f * math.clamp(master, 0, 1)
+end
+
+-- Puff start / end diameter for a touch kind (Spike x SpikePuffScale).
+function FeedbackMath.puffSizes(kind: string): (number, number)
+	local f = Config.Feedback
+	local scale = if kind == "Spike" then f.SpikePuffScale else 1
+	return f.PuffStartSize * scale, f.PuffEndSize * scale
+end
+
+function FeedbackMath.newPlayed(): Played
+	return { times = {} }
+end
+
+-- Remember a request time the local player already played (keeps the last Config.Feedback.DedupeMemory).
+function FeedbackMath.remember(played: Played, requestTime: number)
+	table.insert(played.times, requestTime)
+	while #played.times > Config.Feedback.DedupeMemory do
+		table.remove(played.times, 1)
+	end
+end
+
+-- Is this BallTrajectory payload a player touch that should play now? Removes a matched request time (each echo
+-- is suppressed once).
+function FeedbackMath.shouldPlayTouch(
+	payload: { toucher: number?, requestTime: number? },
+	localUserId: number,
+	played: Played
+): boolean
+	local requestTime = payload.requestTime
+	if payload.toucher == nil or requestTime == nil then
+		return false -- bounce / tape / drop / launch, not a touch
+	end
+	if payload.toucher ~= localUserId then
+		return true
+	end
+	local i = table.find(played.times, requestTime)
+	if i then
+		table.remove(played.times, i)
+		return false
+	end
+	return true -- our touch that wasn't predicted (no local prediction ran): play it now
+end
+
+return FeedbackMath

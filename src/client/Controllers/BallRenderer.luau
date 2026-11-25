@@ -25,6 +25,9 @@
 -- drawn track (next touch, practice launch, prediction) cancels it at once. The dead ball is never "in flight", so
 -- it is not touchable and the landing marker stays hidden.
 
+-- T-043: the drawn path's local net / tape hits and the dead ball's floor bounces play ContactFeedback thumps; Predict
+-- plays the hitter's own touch at once.
+
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
@@ -38,6 +41,7 @@ local Reconcile = require(ReplicatedStorage.Shared.Reconcile)
 local Trajectory = require(ReplicatedStorage.Shared.Trajectory)
 local Types = require(ReplicatedStorage.Shared.Types)
 local ClientSettings = require(script.Parent.Parent.ClientSettings)
+local ContactFeedback = require(script.Parent.ContactFeedback)
 
 -- Placeholder look (not gameplay values).
 local BALL_COLOR = Color3.fromRGB(255, 220, 60)
@@ -119,17 +123,24 @@ end
 -- Predict net bounces / tape deflections / antenna drops locally (same deterministic BallSim as the server) so the
 -- ball never visibly passes through the net while the server's broadcast is in transit; the broadcast replaces it
 -- with an identical trajectory. Returns where the track's ball is at `now` and whether it is still in flight.
-local function advance(track: Track, now: number): (Vector3, boolean)
+-- T-043: `audible` (only for the drawn track) plays the net / tape thump at the hit point.
+local function advance(track: Track, now: number, audible: boolean?): (Vector3, boolean)
 	local t, p = track.traj, track.plan
 	local netTime = p.netTime
 	if netTime and now >= netTime then
 		t = BallSim.netBounce(t, netTime)
 		p = BallSim.plan(t)
+		if audible then
+			ContactFeedback:NetHit(t.p0)
+		end
 	end
 	local tapeTime = p.tapeTime
 	if tapeTime and now >= tapeTime then
 		t = BallSim.tapeDeflect(t, tapeTime)
 		p = BallSim.plan(t)
+		if audible then
+			ContactFeedback:NetHit(t.p0)
+		end
 	end
 	local faultTime = p.faultTime
 	if faultTime and now >= faultTime then
@@ -242,7 +253,7 @@ local function render()
 	if auth and auth ~= track then
 		advance(auth, now) -- keep the fallback path current while a prediction is drawn
 	end
-	local pos, flying = advance(track, now)
+	local pos, flying = advance(track, now, true)
 	local b = blend
 	if b then
 		local elapsed = os.clock() - b.start
@@ -263,8 +274,12 @@ local function render()
 			d = DeadBall.new(track.plan.landPos, Trajectory.velocityAt(track.traj, landTime), landTime)
 			dead, deadFor = d, track
 		end
+		local impacts = d.impacts
 		DeadBall.advanceTo(d, now)
 		pos, rotation = d.pos, d.rotation
+		if d.impacts > impacts then
+			ContactFeedback:Bounce(d.pos, d.lastImpactSpeed) -- T-043 (several in one frame -> the latest)
+		end
 	end
 	previousPos = if inFlight and ball.Parent ~= nil then ball.Position else nil
 	previousTime = if previousPos then drawTime else nil
@@ -351,6 +366,7 @@ function BallRenderer:Predict(traj: Trajectory, clientTime: number, kind: Types.
 	blend = nil
 	drawn = newTrack(traj, kind)
 	pending = { clientTime = clientTime, kind = kind, sentAt = os.clock() }
+	ContactFeedback:Predicted(kind, traj.p0, clientTime) -- T-043: thump + puff at the predicted contact, now
 	print(
 		string.format(
 			"[NET] Predicted %s at clientTime %.3f (frame clock %.4f)",

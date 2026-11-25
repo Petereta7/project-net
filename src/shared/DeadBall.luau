@@ -23,6 +23,8 @@ export type State = {
 	rolling: boolean,
 	stopped: boolean,
 	rotation: CFrame, -- accumulated spin (rotation only), applied as CFrame.new(pos) * rotation
+	impacts: number, -- T-043: floor contacts so far (bounces + the one that starts rolling)
+	lastImpactSpeed: number, -- T-043: vertical speed (studs/s, >= 0) of the latest floor contact
 }
 
 local DeadBall = {}
@@ -38,6 +40,8 @@ function DeadBall.new(pos: Vector3, vel: Vector3, time: number): State
 		rolling = false,
 		stopped = false,
 		rotation = CFrame.identity,
+		impacts = 0,
+		lastImpactSpeed = 0,
 	}
 end
 
@@ -86,6 +90,8 @@ function DeadBall.step(state: State, dt: number): State
 		vel = state.vel - Vector3.new(0, g * dt, 0)
 		pos = prev + state.vel * dt - Vector3.new(0, 0.5 * g * dt * dt, 0)
 		if pos.Y <= floorY and vel.Y < 0 then
+			state.impacts += 1
+			state.lastImpactSpeed = -vel.Y
 			local rebound = -vel.Y * ball.BounceRestitution
 			local hx, hz = vel.X * ball.BounceFriction, vel.Z * ball.BounceFriction
 			pos = Vector3.new(pos.X, floorY, pos.Z)

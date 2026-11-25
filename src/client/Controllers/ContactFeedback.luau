@@ -1,0 +1,198 @@
+--!strict
+-- ContactFeedback (T-043): a thump + a small white air puff where the ball is touched; a thump on floor bounces and
+-- net / tape hits. Client-only and cosmetic: no remotes (everything rides on BallTrajectory and the client's own
+-- dead-ball / net prediction), no per-contact Instance creation (pools made in Init, puffs animated by hand).
+--
+--   * Touches by anyone: BallTrajectory payloads that are player touches (FeedbackMath.shouldPlayTouch) play at the
+--     contact point p0. The hitter plays its own touch at once from BallRenderer:Predict (ContactFeedback:Predicted)
+--     and the server's echo of that request is skipped.
+--   * Floor bounces (BallRenderer's dead ball): thump only, volume from the impact speed (FeedbackMath.bounceVolume).
+--   * Net / tape hits (BallRenderer's local net prediction of the drawn path): thump only.
+-- Settings: ContactEffect (puff on/off), SoundVolume (multiplies every thump; 0 = silent). Values in Config.Feedback.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local FeedbackMath = require(ReplicatedStorage.Shared.FeedbackMath)
+local Net = require(ReplicatedStorage.Shared.Net)
+local Types = require(ReplicatedStorage.Shared.Types)
+local ClientSettings = require(script.Parent.Parent.ClientSettings)
+
+-- Built-in client assets (ship with every Roblox install, no upload needed). action_jump_land is the most thump-like
+-- of content/sounds (action_falling, action_footsteps_plastic, action_get_up, action_jump, action_jump_land,
+-- action_swim, impact_explosion_03, impact_water, oof, ouch, volume_slider).
+local THUMP_SOUND = "rbxasset://sounds/action_jump_land.mp3"
+local PUFF_TEXTURE = "rbxasset://textures/particles/smoke_main.dds"
+
+local FB = Config.Feedback
+
+type Puff = { part: Part, start: number, from: number, to: number }
+
+local ContactFeedback = {}
+
+local folder: Folder
+local sounds: { Sound } = {}
+local soundAttachments: { Attachment } = {}
+local nextSound = 1
+local puffs: { Puff } = {}
+local nextPuff = 1
+local emitterAttachment: Attachment
+local emitter: ParticleEmitter
+local played = FeedbackMath.newPlayed()
+local active = 0 -- puffs currently animating (render skips work when 0)
+
+local function playSound(pos: Vector3, volume: number, pitch: number)
+	if volume <= 0 then
+		return
+	end
+	local i = nextSound
+	nextSound = nextSound % #sounds + 1
+	local sound = sounds[i]
+	soundAttachments[i].WorldPosition = pos
+	sound.Volume = volume
+	sound.PlaybackSpeed = pitch
+	sound.TimePosition = 0
+	sound:Play()
+end
+
+local function playPuff(pos: Vector3, kind: string)
+	if not ClientSettings.get("ContactEffect") then
+		return
+	end
+	local from, to = FeedbackMath.puffSizes(kind)
+	local puff = puffs[nextPuff]
+	nextPuff = nextPuff % #puffs + 1
+	if puff.start < 0 then
+		active += 1
+	end
+	puff.start, puff.from, puff.to = os.clock(), from, to
+	puff.part.Size = Vector3.one * from
+	puff.part.CFrame = CFrame.new(pos)
+	puff.part.Transparency = FB.PuffStartTransparency
+	if FB.ParticlesOn then
+		emitterAttachment.WorldPosition = pos
+		emitter:Emit(FB.ParticleCount)
+	end
+end
+
+local function master(): number
+	local v = ClientSettings.get("SoundVolume")
+	return if type(v) == "number" then v else 0
+end
+
+local function render()
+	if active == 0 then
+		return
+	end
+	local now = os.clock()
+	for _, puff in puffs do
+		if puff.start >= 0 then
+			local t = (now - puff.start) / FB.PuffTime
+			if t >= 1 then
+				puff.start = -1
+				puff.part.Transparency = 1
+				active -= 1
+			else
+				local e = 1 - (1 - t) * (1 - t) -- Quad Out
+				puff.part.Size = Vector3.one * (puff.from + (puff.to - puff.from) * e)
+				puff.part.Transparency = FB.PuffStartTransparency + (1 - FB.PuffStartTransparency) * e
+			end
+		end
+	end
+end
+
+-- A touch at `pos`: puff + the kind's thump.
+function ContactFeedback:Touch(kind: Types.TouchKind, pos: Vector3)
+	local volume, pitch = FeedbackMath.touchSound(kind, master())
+	playSound(pos, volume, pitch)
+	playPuff(pos, kind)
+end
+
+-- The local player's predicted touch (BallRenderer:Predict): play now, skip the server's echo of `clientTime`.
+function ContactFeedback:Predicted(kind: Types.TouchKind, pos: Vector3, clientTime: number)
+	FeedbackMath.remember(played, clientTime)
+	ContactFeedback:Touch(kind, pos)
+end
+
+-- A floor bounce of the dead ball with vertical impact speed `speed` (studs/s). Sound only.
+function ContactFeedback:Bounce(pos: Vector3, speed: number)
+	playSound(pos, FeedbackMath.bounceVolume(speed, master()), FB.Bounce.Pitch)
+end
+
+-- The drawn ball hit the net or the tape. Sound only.
+function ContactFeedback:NetHit(pos: Vector3)
+	playSound(pos, FB.NetVolume * math.clamp(master(), 0, 1), FB.NetPitch)
+end
+
+local function onTrajectory(payload: Types.BallTrajectoryPayload?)
+	if payload and FeedbackMath.shouldPlayTouch(payload, Players.LocalPlayer.UserId, played) then
+		ContactFeedback:Touch(payload.kind, payload.p0)
+	end
+end
+
+local function makeAttachment(name: string): Attachment
+	local a = Instance.new("Attachment")
+	a.Name = name
+	a.Parent = Workspace.Terrain
+	return a
+end
+
+function ContactFeedback:Init()
+	folder = Instance.new("Folder")
+	folder.Name = "NetContactFeedback"
+	folder.Parent = Workspace
+
+	for i = 1, FB.SoundPool do
+		local a = makeAttachment(`NetThump{i}`)
+		local s = Instance.new("Sound")
+		s.Name = "Thump"
+		s.SoundId = THUMP_SOUND
+		s.RollOffMode = Enum.RollOffMode.InverseTapered
+		s.RollOffMinDistance = FB.RollOffMinDistance
+		s.RollOffMaxDistance = FB.RollOffMaxDistance
+		s.Parent = a
+		soundAttachments[i] = a
+		sounds[i] = s
+	end
+
+	for i = 1, FB.PuffPool do
+		local p = Instance.new("Part")
+		p.Name = `Puff{i}`
+		p.Shape = Enum.PartType.Ball
+		p.Anchored = true
+		p.CanCollide = false
+		p.CanQuery = false
+		p.CanTouch = false
+		p.CastShadow = false
+		p.Material = Enum.Material.SmoothPlastic
+		p.Color = Color3.new(1, 1, 1)
+		p.Size = Vector3.one * FB.PuffStartSize
+		p.Transparency = 1
+		p.Parent = folder
+		puffs[i] = { part = p, start = -1, from = FB.PuffStartSize, to = FB.PuffEndSize }
+	end
+
+	emitterAttachment = makeAttachment("NetPuffParticles")
+	emitter = Instance.new("ParticleEmitter")
+	emitter.Name = "Puff"
+	emitter.Texture = PUFF_TEXTURE
+	emitter.Color = ColorSequence.new(Color3.new(1, 1, 1))
+	emitter.Transparency = NumberSequence.new(FB.ParticleStartTransparency, 1)
+	emitter.Size = NumberSequence.new(FB.ParticleStartSize, FB.ParticleEndSize)
+	emitter.Lifetime = NumberRange.new(FB.ParticleLifeTime)
+	emitter.Speed = NumberRange.new(FB.ParticleSpeedMin, FB.ParticleSpeedMax)
+	emitter.SpreadAngle = Vector2.new(FB.ParticleSpread, FB.ParticleSpread)
+	emitter.Rate = 0
+	emitter.LightEmission = 0
+	emitter.Parent = emitterAttachment
+end
+
+function ContactFeedback:Start()
+	Net.BallTrajectory().OnClientEvent:Connect(onTrajectory)
+	RunService.RenderStepped:Connect(render)
+end
+
+return ContactFeedback
