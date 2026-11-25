@@ -665,8 +665,10 @@ local Config = {
 				Root = { pitch = 5, yaw = -10 },
 				Waist = { pitch = 15, yaw = -25 },
 				Neck = { pitch = 25, yaw = 25 },
-				RightShoulder = { pitch = 150, roll = 20, yaw = 120 }, -- T-046: roll 60 capped the arm at 106 world (max 180 - roll); target ~155
-				RightElbow = { pitch = 100 },
+				-- R-018 §3 "bow": out to the side (roll), drawn back (pitch < 0), external rotation stands the forearm up behind
+				-- the elbow. Was pitch 150 / roll 20 / yaw 120 / elbow 100 (forward-up flexion folded the forearm over the head).
+				RightShoulder = { pitch = -20, roll = 110, yaw = 115 },
+				RightElbow = { pitch = 80 },
 				RightWrist = { pitch = -40 },
 				LeftShoulder = { pitch = 155, roll = 10 },
 				LeftElbow = { pitch = 15 },
@@ -984,6 +986,9 @@ local Config = {
 				Delays = { RightShoulder = 0.03, RightElbow = 0.06, RightWrist = 0.09 },
 				-- T-046: §10.5 action windows R shoulder 0.03-0.12, R elbow 0.06-0.12, R wrist 0.09-0.14
 				Ends = { RightShoulder = 0.12, RightElbow = 0.12, RightWrist = 0.14 },
+				-- R-018: the hitting shoulder rotates along the shortest arc (slerp), also in the SpikeCharge cocking blend;
+				-- the straight Euler path dropped the elbow below the shoulder mid-whip.
+				Slerp = { RightShoulder = true },
 			},
 			Feint = {
 				Duration = 0.4,

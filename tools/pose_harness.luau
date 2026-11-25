@@ -30,7 +30,8 @@ local TARGETS = {
 	{
 		"SpikeCocked",
 		12,
-		{ trunk = -15, trunkYaw = -30, ["R.upperArm"] = 155, ["R.elbow"] = 80, knee = 90, ankle = -30 },
+		-- R-018: the hitting arm is checked by the §3 bow checks (BOW line below), not by upper-arm elevation.
+		{ trunk = -15, trunkYaw = -30, ["R.elbow"] = 100, knee = 90, ankle = -30 },
 	},
 	{
 		"SpikeAction",
@@ -150,6 +151,30 @@ for _, row in TARGETS do
 		fmt(m.headPitch)
 	)
 	worstBy[name] = worst
+	if name == "SpikeCocked" then
+		local b = PoseMetrics.bow(r, "Right", {
+			RightShoulder = character.UpperTorso.RightShoulderRigAttachment.WorldPosition,
+			RightElbow = character.RightUpperArm.RightElbowRigAttachment.WorldPosition,
+		})
+		if b then
+			local fails = PoseMetrics.bowFails(b)
+			feet ..= string.format(
+				"\n   BOW elbow up %.2f out %.2f back %.2f | forearm %.1f back %.2f | hand out %.2f up %.2f back %.2f | %s",
+				b.elbowUp,
+				b.elbowOut,
+				b.elbowBack,
+				b.forearm,
+				b.forearmBack,
+				b.handOut,
+				b.handUp,
+				b.handBack,
+				if #fails == 0 then "bow FIT" else "bow OUT: " .. table.concat(fails, ",")
+			)
+			if #fails > 0 then
+				table.insert(bad, "bow")
+			end
+		end
+	end
 	table.insert(
 		lines,
 		string.format(

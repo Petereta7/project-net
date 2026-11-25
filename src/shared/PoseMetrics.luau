@@ -188,6 +188,79 @@ function PoseMetrics.measure(rig: Rig): Metrics
 	return metrics
 end
 
+-- R-018 §3 "bow" checks for one arm, in the UpperTorso frame (studs; up = torso up, out = towards that arm's side,
+-- back = opposite the chest's facing):
+--   elbowUp / elbowOut / elbowBack   elbow joint - shoulder joint
+--   handOut / handUp / handBack      hand - head centre (handOut < 0 = the hand crossed the head's centre line)
+--   forearm      forearm (elbow -> hand) from torso-vertical, degrees (0 = pointing straight up)
+--   forearmBack / forearmOut         the forearm's back / outward components (studs; + = its top end tilts back / out)
+-- `joints` (optional) gives exact world positions "<Side>Shoulder" / "<Side>Elbow" (the rig attachments). Without it the
+-- standard R15 rig proportions are used: shoulder at the torso's top corner (x = +-half width, y = 0.352 x height),
+-- elbow 0.286 x the upper arm's length below its centre; the hand is the Hand part (else 0.476 x the forearm's length
+-- below its centre).
+export type Bow = {
+	elbowUp: number,
+	elbowOut: number,
+	elbowBack: number,
+	handOut: number,
+	handUp: number,
+	handBack: number,
+	forearm: number,
+	forearmBack: number,
+	forearmOut: number,
+}
+
+function PoseMetrics.bow(rig: Rig, sideName: string, joints: { [string]: Vector3 }?): Bow?
+	local torso, head = rig.UpperTorso, rig.Head
+	local upperArm, lowerArm = rig[sideName .. "UpperArm"], rig[sideName .. "LowerArm"]
+	if not torso or not head or not upperArm or not lowerArm then
+		return nil
+	end
+	local sign = if sideName == "Left" then -1 else 1
+	local shoulder = (joints and joints[sideName .. "Shoulder"])
+		or torso.cf * Vector3.new(sign * torso.size.X / 2, 0.352 * torso.size.Y, 0)
+	local elbow = (joints and joints[sideName .. "Elbow"])
+		or upperArm.cf * Vector3.new(0, -0.286 * upperArm.size.Y, 0)
+	local handPart = rig[sideName .. "Hand"]
+	local hand = if handPart
+		then handPart.cf.Position
+		else lowerArm.cf * Vector3.new(0, -0.476 * lowerArm.size.Y, 0)
+	local up, out, back = torso.cf.UpVector, torso.cf.RightVector * sign, -torso.cf.LookVector
+	local e = elbow - shoulder
+	local h = hand - head.cf.Position
+	local f = hand - elbow
+	return {
+		elbowUp = e:Dot(up),
+		elbowOut = e:Dot(out),
+		elbowBack = e:Dot(back),
+		handOut = h:Dot(out),
+		handUp = h:Dot(up),
+		handBack = h:Dot(back),
+		forearm = PoseMetrics.angleBetween(f, up),
+		forearmBack = f:Dot(back),
+		forearmOut = f:Dot(out),
+	}
+end
+
+-- §3 bow limits for the cocked hitting arm (ANIMATION_RESEARCH §3). Returns the names of the failed checks (empty = fits).
+function PoseMetrics.bowFails(b: Bow): { string }
+	local fails = {}
+	local function check(ok: boolean, label: string)
+		if not ok then
+			table.insert(fails, label)
+		end
+	end
+	check(b.elbowUp >= 0.2 and b.elbowUp <= 0.6, "elbowUp")
+	check(b.elbowOut >= 0.6, "elbowOut")
+	check(b.elbowBack >= 0.3 and b.elbowBack <= 0.7, "elbowBack")
+	check(b.forearm <= 30, "forearm")
+	check(b.forearmBack >= 0, "forearmBack")
+	check(b.handOut >= 0.6, "handOut")
+	check(math.abs(b.handUp) <= 0.5, "handUp")
+	check(b.handBack > 0, "handBack")
+	return fails
+end
+
 -- Measured vs target: returns the signed difference (measured - target), or nil if either is missing.
 function PoseMetrics.delta(measured: number?, target: number?): number?
 	if measured == nil or target == nil then

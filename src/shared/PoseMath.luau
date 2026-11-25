@@ -211,14 +211,19 @@ function PoseMath.lerpJoint(a: JointPose?, b: JointPose?, t: number): JointPose
 end
 
 -- Interpolate two full poses (a joint missing from one side counts as 0 there). t is not clamped (BackOut overshoots).
-function PoseMath.lerpPose(a: Pose, b: Pose, t: number): Pose
+-- R-018 `slerp`: joints named there rotate along the shortest arc (slerpJoint) instead of straight Euler lerp.
+function PoseMath.lerpPose(a: Pose, b: Pose, t: number, slerp: { [string]: boolean }?): Pose
 	local out: Pose = {}
 	for name, jp in a do
-		out[name] = PoseMath.lerpJoint(jp, b[name], t)
+		out[name] = if slerp and slerp[name]
+			then PoseMath.slerpJoint(name, jp, b[name], t, true)
+			else PoseMath.lerpJoint(jp, b[name], t)
 	end
 	for name, jp in b do
 		if out[name] == nil then
-			out[name] = PoseMath.lerpJoint(nil, jp, t)
+			out[name] = if slerp and slerp[name]
+				then PoseMath.slerpJoint(name, nil, jp, t, true)
+				else PoseMath.lerpJoint(nil, jp, t)
 		end
 	end
 	return out
@@ -284,7 +289,14 @@ function PoseMath.ease(name: string?, t: number): number
 end
 
 -- Sample one joint along `keys` (sorted by t) at time `t`, eased per segment.
-local function sampleJoint(keys: { Key }, name: string, t: number, easing: string?): JointPose
+-- `slerp` = rotate this joint along the shortest arc between keys (R-018, PoseMath.slerpJoint).
+local function sampleJoint(
+	keys: { Key },
+	name: string,
+	t: number,
+	easing: string?,
+	slerp: boolean?
+): JointPose
 	local first = keys[1]
 	if t <= first.t then
 		return PoseMath.lerpJoint(first.pose[name], first.pose[name], 0)
@@ -294,6 +306,9 @@ local function sampleJoint(keys: { Key }, name: string, t: number, easing: strin
 		if t < k.t then
 			local prev = keys[i - 1]
 			local u = PoseMath.ease(easing, (t - prev.t) / (k.t - prev.t))
+			if slerp then
+				return PoseMath.slerpJoint(name, prev.pose[name], k.pose[name], u, true)
+			end
 			return PoseMath.lerpJoint(prev.pose[name], k.pose[name], u)
 		end
 	end
@@ -306,7 +321,7 @@ end
 -- T-046 `ends` (same lookup): the time the joint reaches the first key after the start (keys[2]). A joint with an end
 -- runs its first segment over [delay, end] instead of [delay, delay + keys[2].t] and the rest over [end, last key t], so
 -- a late-starting joint still lands on the §9 table's end time and every joint finishes together. An end at or before
--- the delay is ignored (plain shift).
+-- the delay is ignored (plain shift). R-018 `slerp`: joints named there rotate along the shortest arc between keys.
 function PoseMath.jointTime(keys: { Key }, t: number, delay: number, finish: number?): number
 	if finish == nil or #keys < 2 or finish <= delay then
 		return t - delay
@@ -327,7 +342,8 @@ function PoseMath.sampleKeys(
 	t: number,
 	delays: { [string]: number }?,
 	easing: string?,
-	ends: { [string]: number }?
+	ends: { [string]: number }?,
+	slerp: { [string]: boolean }?
 ): Pose
 	assert(#keys >= 1, "PoseMath.sampleKeys: no keys")
 	local names: { [string]: boolean } = {}
@@ -343,7 +359,13 @@ function PoseMath.sampleKeys(
 			d = delays[name] or delays[groupOf[name] or name] or 0
 		end
 		local e = if ends then ends[name] or ends[groupOf[name] or name] else nil
-		out[name] = sampleJoint(keys, name, PoseMath.jointTime(keys, t, d, e), easing)
+		out[name] = sampleJoint(
+			keys,
+			name,
+			PoseMath.jointTime(keys, t, d, e),
+			easing,
+			slerp ~= nil and slerp[name] == true
+		)
 	end
 	return out
 end
@@ -434,6 +456,88 @@ function PoseMath.toCFrame(name: string, jp: JointPose): CFrame
 		return CFrame.new(offset) * rotation
 	end
 	return rotation
+end
+
+local function wrap180(a: number): number
+	return (a + 180) % 360 - 180
+end
+
+-- How far a (pitch, roll, yaw) triple lies outside joint `name`'s §8 box (0 = inside).
+local function violation(name: string, pitch: number, roll: number, yaw: number, cocking: boolean?): number
+	local limit = PoseMath.Limits[name]
+	if not limit then
+		return 0
+	end
+	local v = 0
+	local function axis(x: number, range: Range?, isShoulderYaw: boolean)
+		local lo, hi = 0, 0
+		if range then
+			lo, hi = range.min, range.max
+			if isShoulderYaw and cocking then
+				hi = PoseMath.COCKING_SHOULDER_YAW_MAX
+			end
+		end
+		if x < lo then
+			v += lo - x
+		elseif x > hi then
+			v += x - hi
+		end
+	end
+	local shoulder = name == "LeftShoulder" or name == "RightShoulder"
+	axis(pitch, limit.pitch, false)
+	axis(roll, limit.roll, false)
+	axis(yaw, limit.yaw, shoulder)
+	return v
+end
+
+-- R-018: the inverse of toCFrame's rotation (pitch, roll, yaw in the sheet convention, degrees). A rotation has two
+-- Euler triples in the yaw-roll-pitch order, (p, r, y) and (p + 180, 180 - r, y + 180); the one inside the §8 box wins
+-- (`cocking` = the shoulder external-rotation exception), then the one nearest `ref` (the straight Euler lerp), so the
+-- result changes as little as possible when clampPose runs after it. Each value is unwrapped to lie within 180 of ref.
+function PoseMath.fromCFrame(name: string, cf: CFrame, ref: JointPose?, cocking: boolean?): JointPose
+	local rollSign, yawSign = sideSigns(name)
+	local _, _, _, m00, m01, m02, _, m11, _, _, m21, _ = cf:GetComponents()
+	local rr = math.deg(math.asin(math.clamp(-m01, -1, 1)))
+	local y = math.deg(math.atan2(m02, m00))
+	local p = math.deg(math.atan2(m21, m11))
+	local base: JointPose = ref or {}
+	local best: { number }? = nil
+	local bestViolation, bestDistance = math.huge, math.huge
+	for _, c in { { p, rr, y }, { p + 180, 180 - rr, y + 180 } } do
+		local s = { c[1], c[2] * rollSign, c[3] * yawSign } -- sign^2 = 1: sheet = raw x sign
+		local distance = 0
+		for i, key in { "pitch", "roll", "yaw" } do
+			local rv = (base :: any)[key] or 0
+			local d = wrap180(s[i] - rv)
+			s[i] = rv + d
+			distance += d * d
+		end
+		local bad = violation(name, s[1], s[2], s[3], cocking)
+		if
+			bad < bestViolation - 1e-6 or (math.abs(bad - bestViolation) <= 1e-6 and distance < bestDistance)
+		then
+			best, bestViolation, bestDistance = s, bad, distance
+		end
+	end
+	local b = best :: { number }
+	return { pitch = b[1], roll = b[2], yaw = b[3], offset = base.offset }
+end
+
+-- R-018: interpolate one joint's rotation along the shortest arc (quaternion slerp via CFrame:Lerp) instead of each
+-- Euler angle on its own, decoded back with fromCFrame (in-range branch first). t is clamped to 0..1. Use it where
+-- the straight Euler path swings a limb somewhere the end poses never go (spike arm: out-and-back cocking -> whip).
+function PoseMath.slerpJoint(
+	name: string,
+	a: JointPose?,
+	b: JointPose?,
+	t: number,
+	cocking: boolean?
+): JointPose
+	local u = math.clamp(t, 0, 1)
+	local ref = PoseMath.lerpJoint(a, b, u)
+	local ca = PoseMath.toCFrame(name, a or {}).Rotation
+	local cb = PoseMath.toCFrame(name, b or {}).Rotation
+	return PoseMath.fromCFrame(name, ca:Lerp(cb, u), ref, cocking)
 end
 
 -- T-045: the same pose for the other side of the body (a left-reach dive from the right-reach sheet). Left* and Right*

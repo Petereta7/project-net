@@ -32,6 +32,7 @@
 -- Studio only: a character attribute "NetAnimForce" = a Config.Anim.Poses name forces that pose (captures / T-046);
 -- "NetAnimShot" = a Config.Anim.OneShots name starts that one-shot once (the attribute is cleared when it starts), played at
 -- "NetAnimShotSpeed" x (default 1; < 1 = slow motion, so the T-046 harness can sample the §9 chain finely).
+-- "NetAnimForce" = "SpikeCharge" forces the cocking blend at "NetAnimForceCharge" (0..1, default 1) - R-018 blend captures.
 -- "NetAnimShot" = "Dive" / "DiveLeft" plays the §10.7 dive timeline (right / left reach) as a one-shot, without the lunge.
 
 local Players = game:GetService("Players")
@@ -65,6 +66,7 @@ type OneShotDef = {
 	Keys: { { t: number, pose: string } },
 	Delays: { [string]: number }?,
 	Ends: { [string]: number }?,
+	Slerp: { [string]: boolean }?, -- R-018: joints rotated along the shortest arc
 }
 -- mirror: play the poses mirrored (left-reach dive); fixed: keys are in seconds as given (no Tune duration scaling).
 -- speed: Studio-only playback rate (NetAnimShotSpeed), 1 when nil.
@@ -109,6 +111,8 @@ local POSES: { [string]: Pose } = {}
 for name, def in (ANIM.Poses :: any) :: { [string]: Pose } do
 	POSES[name] = PoseMath.expand(def)
 end
+-- R-018: the spike's slerped joints, shared by the SpikeCharge cocking blend and the Spike one-shot's whip.
+local SPIKE_SLERP: { [string]: boolean }? = (ANIM.OneShots :: any).Spike.Slerp
 
 local MIRRORED: { [string]: Pose } = {}
 local function mirrored(name: string): Pose?
@@ -259,6 +263,13 @@ local function holdTarget(
 ): (string, Layer, boolean)
 	local ballLive = ballPos ~= nil
 	local forced = if isStudio then st.character:GetAttribute("NetAnimForce") else nil
+	if forced == "SpikeCharge" then
+		local c = st.character:GetAttribute("NetAnimForceCharge")
+		local k = if type(c) == "number" then math.clamp(c, 0, 1) else 1
+		return "Force:SpikeCharge",
+			{ pose = PoseMath.lerpPose(POSES.Airborne, POSES.SpikeCocked, k, SPIKE_SLERP), w = 1 },
+			true
+	end
 	if type(forced) == "string" and POSES[forced] then
 		return "Force:" .. forced, { pose = POSES[forced], w = 1 }, forced == "SpikeCocked"
 	end
@@ -290,7 +301,7 @@ local function holdTarget(
 		return "Block", { pose = POSES.Block, w = 1 }, false
 	elseif netPose == "SpikeCharge" then
 		return "SpikeCharge",
-			{ pose = PoseMath.lerpPose(POSES.Airborne, POSES.SpikeCocked, charge), w = 1 },
+			{ pose = PoseMath.lerpPose(POSES.Airborne, POSES.SpikeCocked, charge, SPIKE_SLERP), w = 1 },
 			true
 	elseif netPose == "SetReady" then
 		return "SetReady", { pose = POSES.SetReady, w = 1 }, false
@@ -366,7 +377,7 @@ function sampleOneShot(shot: OneShot, hold: Layer, now: number): Layer?
 			break
 		end
 	end
-	return { pose = PoseMath.sampleKeys(poseKeys, t, def.Delays, def.Easing, def.Ends), w = w }
+	return { pose = PoseMath.sampleKeys(poseKeys, t, def.Delays, def.Easing, def.Ends, def.Slerp), w = w }
 end
 
 local function writeJoints(st: CharState, layer: Layer)
