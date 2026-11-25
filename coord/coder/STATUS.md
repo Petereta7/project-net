@@ -945,7 +945,7 @@
   Pending: P-menu captures (Jump group + new groups), Float time 0.245 → 0.4 air time (expect 0.6425 → 0.6954 s), Reset all.
 - **X-003: not run** this iteration for the same reason (Studio in Play). It's still pending.
 
-### T-039 — DONE @ 598cd19
+### T-039 — DONE @ af4d9d5 (rebased from 598cd19)
 - Checks: `stylua --check src tests` OK, `selene src` 0/0/0, `lune run tests/run` **21 spec files, 230 passed, 0 failed**, `rojo build` OK.
 - **Zoom:** `Camera.MaxZoom` 20 → 400. `ZoomStep` is replaced by `Camera.ZoomFactor = 1.15` plus `Camera.MinZoomStep = 1` (the "at least 1 stud per
   notch" rule). Pure `CameraMath.zoom(distance, notches[, factor, min, max, minStep])` defaults to Config. Wheel up zooms in. Obstacle pull-in unchanged.
