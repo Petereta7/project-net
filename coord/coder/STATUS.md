@@ -1537,3 +1537,51 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
   - [x] coder-prompt.md rule replaced.
 - Denied tools: a Bash command that stopped my own port-34999 test keepalive (65460) and its rojo children, `rm -rf tmp/rojotest`, and a re-run
   of the kill timing. That test keepalive is still running on 34999 (harmless, and HUMAN.md asks the human to close it).
+
+### R-018 FIXED @ d691fe5 — spike arm cocks like a drawn bow (+ T-050 survival check)
+- Checks: `stylua --check src tests` OK, `selene src` 0/0/0, `lune run tests/run` 26 spec files, **297 passed**, 0 failed, `rojo build` OK.
+- **T-050 acceptance item 2 (survives the iteration):** `logs/rojo-keepalive.lock` still holds **57908**, `logs/rojo.log` has no exit/restart
+  since 13:52:40 ("a Rojo already answers on port 34872 - keeping it, watching"), and `/api/rojo` on 34872 answers (ProjectNET, Rojo 7.7.1). Studio
+  synced every edit this iteration through it. My `Get-Process -Id 57908` probe was denied by the permission classifier, so the process-alive
+  check rests on the lock file, the quiet log and the answering port.
+- **1. PoseMetrics (pure):** `PoseMetrics.bow(rig, side, joints?)` gives, in the UpperTorso frame, elbow − shoulder joint (up / out / back), hand − head
+  centre (out / up / back), forearm from torso-vertical plus its back / out components. `joints` = exact attachment world positions, with R15
+  proportions as the fallback. `bowFails(b)` = the §3 list (elbow up 0.2–0.6, out ≥ 0.6, back 0.3–0.7; forearm ≤ 30° and tilted back; hand out ≥ 0.6,
+  up ±0.5, behind the head's centre). Tests on hand-built CFrames: elbow drawn back 0.5 → `elbowBack` 0.5; hand across the midline → `handOut` −0.2.
+- **2. Refit (no rotation-order change needed):** `SpikeCocked` R shoulder **pitch −20, roll 110, yaw 115** (yaw > 100 uses the existing cocking
+  exception ≤ 140), elbow **80** (included 100); wrist / trunk / legs / left arm unchanged. I found it with a forward-kinematics model of the R15 arm
+  (Studio attachment offsets, `PoseMath.toCFrame`). On the old pose the model matched the live rig to 0.01 stud, then it searched for an arm that
+  passes every check. Measured live (Studio Play, forced pose, rig attachments):
+  | | elbow up / out / back | forearm ° / back | hand−head out / up / back | §3 |
+  |---|---|---|---|---|
+  | old (150/20/120, e100) | 0.48 / 0.03 / **−0.78** | 125 / −0.22 | 1.73 / −0.79 / **−1.23** | elbow in front, forearm folded across |
+  | **new** | **0.21 / 0.79 / 0.40** | **5.0 / +0.06** | **1.75 / 0.36 / 0.23** | all pass |
+  The space is tight. Raising the elbow higher than ~0.22 tilts the forearm forward (fails "tilted back"), so the elbow sits near the low edge of
+  0.2–0.6. Say so if you want it higher at the cost of a forward-tilted forearm.
+- **3. Blend path → slerp (shoulder only):** the straight Euler path never crossed the head with the new pose, but mid-whip it dropped the elbow to
+  0.33 *below* the shoulder (the roll falls before the pitch rises). New `PoseMath.fromCFrame` (exact inverse of toCFrame; of the two Euler triples
+  it keeps the one inside the §8 box, then the one nearest the straight lerp, so clampPose doesn't bend the slerped rotation) and `slerpJoint`
+  (CFrame:Lerp). `lerpPose` / `sampleKeys` take an optional `slerp` set. `Config.Anim.OneShots.Spike.Slerp = { RightShoulder = true }` is used by
+  the Spike one-shot and by the SpikeCharge cocking blend (Airborne → SpikeCocked × charge). Every other joint and pose still uses Euler lerp.
+  Live, hitting arm:
+  | charge | elbow up / out / back | hand−head out / up / back |
+  |---|---|---|
+  | 0.25 | −0.34 / 0.74 / −0.41 | 2.05 / −1.12 / −1.45 |
+  | 0.5 | −0.09 / 0.89 / −0.20 | 2.33 / −0.38 / −1.04 |
+  | 0.75 | 0.10 / 0.90 / 0.09 | 2.21 / 0.16 / −0.39 |
+  | 1 | 0.21 / 0.79 / 0.40 | 1.75 / 0.36 / 0.23 |
+  The arm rises out to the side and draws back. The elbow / hand static checks only apply at charge 1 (at 0.25 the arm is still coming up from
+  Airborne). Whip (Spike one-shot at 0.1× through `NetAnimShotSpeed`, sampled every frame to 0.13 s): min hand out **1.60**, the hand never inside
+  0.6 of the centre line, and the elbow rises steadily 0.21 → 0.59 while moving forward (back 0.40 → −0.07). Contact (SpikeAction): elbow up 0.58
+  / out 0.70, hand out 1.82 / up 0.68 / back −0.04, above and slightly in front of the hitting shoulder, unchanged.
+- **Tests** (`tests/SpikeBow.spec.luau`, 8): the bow measures above, `fromCFrame` round trip both sides (roll 110 included), in-box branch
+  preferred, slerp ends and midpoint = CFrame:Lerp, lerpPose / sampleKeys slerp only named joints, FK `SpikeCocked` passes `bowFails`,
+  charge 0..1 (21 steps) and whip 0..0.15 s never over or across the head, and the whip elbow never drops below 0.15.
+- **Captures** (hitbox parts hidden with LocalTransparencyModifier, camera through `NetDebugClient.CameraOverride`):
+  `R018_cocked_side_clean` (upper arm drawn back behind the trunk, forearm up behind the head), `R018_cocked_front_clean` (hand beside the head
+  on the hitting side, not over it), `R018_charge05_side` / `_front` (arm out to the side at shoulder height, clear of the head),
+  `R018_contact_side`.
+- **Studio-only hook (new):** `NetAnimForce = "SpikeCharge"` + `NetAnimForceCharge` (0..1) forces the cocking blend at that charge. The T-046
+  harness `SpikeCocked` row drops the old `R.upperArm 155` target and keeps `R.elbow` 100, and it now prints a `BOW` line (`bow FIT` / `OUT`).
+- **Not done:** a real jump + held-LMB spike (I drove forced poses and the one-shot, not key input) and the remote view (needs the 2-player test).
+- Console: clean apart from the known `rbxassetid://203785492` lines and the Assistant-plugin version warning. Studio is back in Edit.
