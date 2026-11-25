@@ -293,3 +293,14 @@
   those keys so nothing goes below **−0.05**. Re-check the T-046 dive rows (trunk angles) stay within tolerance after the change.
 - **Pass:** per-frame lowest-leg-part height over a whole key-input dive (0 → 1.15 s) never below −0.05, and 0.00–0.05 during the slide; side
   capture of the slide with hitbox visuals **off**.
+
+### R-022 — major (CI red) — R-019 — PoseMath.luau:805 maskUpperBody — luau-lsp TypeError, CI failing since 4c87b90
+- **Status:** OPEN — **do first** (before R-020)
+- **Problem:** CI run 231 fails at "Type check (luau-lsp)": `PoseMath.luau(805,7)` and `(805,24)`: *Expected this to be 'string', but got 'unknown'* —
+  `for name in PoseMath.UpperBody do out[name] = holdPose[name]` iterates a table whose key type isn't known as string. R-019's STATUS lists
+  stylua / selene / lune / rojo build but **not `tools/analyze.sh`**, so it wasn't run locally.
+- **Fix:** type `PoseMath.UpperBody` as `{ [string]: boolean }` (typed local, then freeze — as in the 6510049 fix), or `for name: string in …`.
+  No behaviour change.
+- **Process:** add `bash tools/analyze.sh` (exit 0) to the required pre-commit checks in `tools/coder-prompt.md`, and list it in every STATUS
+  "Checks" line — CI runs it, so a commit without it can turn main red (second time today).
+- **Pass:** CI green on the fix commit; analyze.sh shows only the known GetRankInGroupAsync DeprecatedApi warning.
