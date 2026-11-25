@@ -225,9 +225,11 @@
 ---
 
 ### T-011 — Rules module: touches, faults, scoring (pure)
-- **Status:** DEFERRED (Tier 2 — human priority is core mechanics; Architect will reopen when the rally loop is needed)
+- **Status:** OPEN (reopened 2026-11-25 for the serve / rally work; do it after T-046 — small and pure)
 - **Milestone:** M3 (pure part pulled forward)
-- **Depends on:** T-003
+- **Depends on:** T-046 (ordering only — human priority is the animation fit loop)
+- **Note (2026-11-25):** a serve's first trajectory carries `serve = true` (T-048/T-049); a jump serve is a Spike with that flag. The caller
+  maps `serve = true` → `applyTouch(..., kind = "Serve")` for both.
 - **Spec:** `src/shared/Rules.luau`, pure, unit-tested. Players identified by an opaque id (number) + team (`"A"|"B"`).
   - Rally state `{ possession: TeamId?, touches: number, lastToucher: number?, lastWasBlock: boolean, servingTeam: TeamId }`.
   - `Rules.newRally(servingTeam)`; `Rules.applyTouch(state, playerId, team, kind: TouchKind, isOneVsOne: boolean) → (ok: boolean, fault: string?)`:
@@ -1336,4 +1338,95 @@
 
 ---
 
-_Next batch (Tier 1): core-move animations (human will send detailed prompts), then human feel tuning (HUMAN.md notes)._
+### T-048 — Serve, part 1: practice Serve mode + floater serve (toss, hit, foot fault)
+- **Status:** OPEN (after T-046 and T-011)
+- **Milestone:** M3 subset (Tier 2: the human can feel-test receiving a real serve)
+- **Numbers are first guesses** (all in the P menu). If the human's SPIKED serve clip (HUMAN.md item 13) arrives before the Coder starts
+  this, the Architect replaces them with measured values first.
+- **Depends on:** T-011 (ordering only)
+- **Why:** GDD 3.10. ROADMAP Tier 2 "minimal serve + rally". Human (2026-11-25): "figure everything else out on your own". Serves have
+  **no spin / no curve** (human, GDD 3.1b).
+- **Config (`Config.Serve`, all new except Clock; delete `FloaterCurveCountMin/Max` — GDD 3.10 says no curve):**
+  `BaselineGap = 3` (serve spot this far behind the baseline), `HoldUp = 1.5`, `HoldForward = 1` (held ball / toss start = root + up × HoldUp
+  + facing × HoldForward), `FloaterTossHeight = 4` (toss apex above the start), `HandUp = 5`, `HandForward = 1`, `HitRadius = 1.5` (the
+  floater hit sphere around root + up × HandUp + facing × HandForward, × the Zone hitbox multiplier), `BufferTime = 0.1`,
+  `ShortDepth = 6`, `LongDepth = 39` (target distance past the net, by camera pitch like `receiveDistance`), `MaxYawDegrees = 30`,
+  `NetClearance = 2` (studs above the net top at the net plane), `FloaterFlightTime = 1.0`, `MaxFlightTime = 3`.
+  `BallFeel.Toss = { GravityScale = 1, Drag = 0 }` and `"Toss"` added to `Types.TouchKind` (trajectory kind only — never a touch request).
+  **TuneList (standing rule):** FloaterTossHeight, HitRadius, BufferTime, ShortDepth, LongDepth, MaxYawDegrees, NetClearance,
+  FloaterFlightTime, BallFeel.Toss.* — group "Serve".
+- **Practice mode "Serve"** (key **5**, `PracticeServe` in Actions, label "Serve"): the machine is idle. On entering the mode and
+  `Practice.Interval` after each serve lands (or after a fault), the server moves the player to `(−(Court.halfLength() + BaselineGap), standing,
+  0)` facing +X and gives them the ball: character attribute `NetServeHold = true`, `BallService:Clear()`. The held ball is cosmetic: every
+  client draws it at the holder's hold point (BallRenderer) while the attribute is true. The player may walk freely while holding.
+- **Toss (LMB while holding, grounded):** client fires `Net.ServeToss { kind = "Floater" }`. Server checks: practice mode Serve, this player
+  holds, grounded, rate limit (2/s). Then `NetServeHold = false` and `BallService:SetTrajectory` with kind `"Toss"`, toucher = the server
+  player, `p0` = hold point from the server's copy of the root, `v0 = (0, √(2 g h), 0)` with g = feel `Toss` gravity, h = FloaterTossHeight
+  (80 / 4 → vy **25.298**, apex at **0.3162 s**). Others can't touch a Toss: TouchService rejects every request on a `Toss` trajectory except
+  from its toucher, kinds `Serve` (floater) or `Spike` (T-049).
+- **Hit (LMB pressed again while the toss is live):** client arms like the other touches (`Serve.BufferTime` buffer; ball inside the hit sphere
+  → request). With h 4 and the sphere 1.5 around root + 5, the ball is hittable from **0.093 s to 0.540 s** after the toss (start 1.5 → apex
+  5.5 above the root). Request kind `"Serve"` through TouchService (same payload as the others: clientTime, root, aim, look).
+  **Server validation:** live trajectory kind Toss from this player; rewound ball inside HitRadius × mult + the usual server slack of the hand
+  point of the resolved root; grounded (airborne → reject `airborne`); **foot fault:** root on its own side and `|root.X| ≥ Court.halfLength()`
+  — else reject `foot_fault` and log `[NET] Serve fault: foot_fault (x = …)`. Stamina: no cost (GDD has none for serves).
+- **Pure `TouchMath.buildServe(old, t, look, aim, side, power) → Trajectory`** (`side` = −1 for a server on side A, +1 on side B; shared by
+  server + predicting client):
+  - direction = flat aim (fallback look), yaw clamped to ±MaxYawDegrees around the toward-the-opponent axis (−side × X̂).
+  - depth = (ShortDepth + (LongDepth − ShortDepth) × (1 − |pitch| / 90)) × power; target = the point on that direction line at
+    X = −side × depth (past the net), Y = `BallSim.floorContactY()`.
+  - `TouchMath.serveFlightTime(contact, target, g, k)`: T = max(FloaterFlightTime, Tclear), Tclear = smallest T in [0.3, MaxFlightTime]
+    with the solved ball at least `Court.netTopY() + NetClearance` high where it crosses X = 0 (bisection, 40 iterations; the crossing height
+    grows with T). If even MaxFlightTime can't clear, use MaxFlightTime.
+  - v0 = `BallSim.solveLaunch(contact, target, T, g, k)` with the **Serve** feel (g 84, k 0.2); `Trajectory.new(contact, v0, t, nil, g, k)`.
+  - Broadcast kind `"Serve"` with a new optional payload flag `serve = true` (Types.BallTrajectoryPayload; also set by T-049).
+- **Required tests (hand-checked, g 84, k 0.2, contact (−48, 8.5, 0), side −1, power 1, 1e-3 unless noted):**
+  | aim | target | Tclear | T | v0 | net crossing (t, y) |
+  |---|---|---|---|---|---|
+  | level +X | (39, 0.75, 0) | 0.7112 | 1.0 | (95.990, 34.848, 0) | 0.5269, 14.666 |
+  | pitch −90 (straight down) | (6, 0.75, 0) | 1.3323 | 1.3323 | (46.171, 51.812, 0) | 1.1655, 9.500 |
+  | pitch +45 | (22.5, 0.75, 0) | 0.8215 | 1.0 | (77.785, 34.848, 0) | 0.6586, 12.560 |
+  | level, yaw 20° toward +Z | (39, 0.75, 31.665) — out (sideline 22.5) | 0.7112 | 1.0 | (95.990, 34.848, 34.937) | |
+  | level, power 0.5 | (19.5, 0.75, 0) | 0.8586 | 1.0 | (74.475, 34.848, 0) | |
+  Plus: yaw 60° is clamped to 30°; aim pointing backward (−X) uses +X; the toss v0 25.298 / apex 0.3162 s; bisection monotone (net height at
+  T 0.4 < 0.8 < 1.5); `foot_fault` boundary helper (`Court.behindBaseline(x, side)`: −45.01 true, −44.99 false, +46 on side A false).
+- **Playtest (MCP):** mode 5 → player at x −48 holding; LMB, LMB ~0.3 s later: `[NET] Serve by … ` with v0 and target; landing logged IN on side
+  B near the predicted target (±0.5). Pitch-down serve lands short (≈ x 6). Walk to x −44 and serve → `foot_fault`, ball dropped, reset after
+  Interval. Toss and don't hit → ball lands, counted as a fault (log), reset. A second player's receive on the toss → rejected. Console clean.
+- **Acceptance:** [ ] Config + TuneList [ ] practice Serve mode + held ball [ ] toss + floater hit + validation [ ] buildServe tests
+  [ ] playtest numbers
+
+---
+
+### T-049 — Serve, part 2: jump serve (high toss, approach, spike it)
+- **Status:** OPEN (after T-048)
+- **Milestone:** M3 subset
+- **Depends on:** T-048
+- **Why:** GDD 3.10 jump serve: "toss high in front; player must run, charge-jump, and spike it (uses Spike rules). Missing the toss = fault."
+- **Config:** `Serve.JumpTossApexY = 18` (world Y of the toss apex), `Serve.JumpTossForward = 8` (studs ahead along the facing at the apex).
+  TuneList: both, group "Serve".
+- **Toss (RMB while holding, grounded):** `Net.ServeToss { kind = "Jump" }`; same server checks as the floater toss. v0 = facing × vh +
+  (0, vy, 0): vy = √(2 g (JumpTossApexY − p0.Y)), vh = JumpTossForward / (vy / g), g = Toss gravity. Pure `PracticeMath`/`TouchMath`
+  helper `jumpToss(p0, facing) → v0`. **Test:** p0 (−48, 4.65, 0) facing +X → vy **46.217**, apex at **0.5777 s**, vh **13.848**; the ball
+  comes back down through y 13.15 at **0.926 s** and lands (y 0.75) at **1.2344 s**, **17.094** ahead. (A full charged jump is 0.5 s charge +
+  ~0.36 s rise ≈ 0.86 s, so a player who tosses and starts charging at once meets the ball near its spike height.)
+- **Hit:** the normal Spike / Feint (LMB in the air) on the Toss trajectory, allowed only for its toucher. The result is built by
+  `buildSpike` / `buildFeint` unchanged (Spike feel), broadcast with `serve = true`.
+  **Foot fault:** TouchService remembers each player's root X at the last grounded sample (`lastGroundedX`, updated in `record()` with the
+  same grounded test the airborne check uses). A serve spike/feint whose `lastGroundedX` is not behind the baseline (`Court.behindBaseline`)
+  → reject `foot_fault`. Landing inside the court after a legal take-off is fine (real rule).
+- **Missed toss:** the Toss trajectory lands without a touch → `[NET] Serve fault: missed_toss`; practice resets after Interval (T-048 path).
+- **Expected feel (hand-checked, Spike feel g 116, k 0.65, hit at (−46, 13.2) level-ish):** full charge (140) needs ~3–12° up: 0° hits the net
+  (5.86 at X = 0), 6° crosses at 10.62 and lands x ≈ 25.7, 12° crosses 15.29 lands ≈ 38.2. Speed 100 needs ≥ 6–9°. No new test for these
+  (they're the existing spike math); the playtest just reports them.
+- **Required tests:** jumpToss numbers above; `lastGroundedX` foot-fault rule as a pure helper (grounded X −45.5 then airborne → legal;
+  −44.5 → foot_fault); Toss trajectories reject other players and other kinds.
+- **Playtest (MCP):** mode 5, RMB, sprint + charge jump + LMB (drive what you can; if the jump + LMB timing can't be driven, force the
+  contact with the debug bridge at the toss's 0.9 s point and report the spike numbers). Report: toss apex 18.0 ± 0.1 at 0.58 s, the serve
+  trajectory, landing. Take off from x −44 → `foot_fault`. Let a toss drop → `missed_toss`. Console clean.
+- **Acceptance:** [ ] toss numbers [ ] spike on the toss + `serve = true` [ ] foot fault on take-off [ ] missed toss [ ] playtest
+
+---
+
+_Next batch (Tier 2): minimal rally loop in practice (Rules from T-011 on live touches: serve → touches → landing → point + small score
+label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurements jump the queue when they arrive._

@@ -1,14 +1,20 @@
 # Architect state (memory between scheduled runs)
 
 - **Last reviewed commit:** e5f4e1f
-- **Current milestone:** M2 built — feel-test phase. Live tuning menu (T-031) is in; human tunes in Studio and exports. OPEN: T-034 (export on Stop), R-011 minor. X-002 collects T-030/T-032/T-033 playtest evidence once Rojo is connected.
-- **Next task ID:** T-048
-- **Next review ID:** R-016
+- **Current milestone:** M2 built — feel tuning + animation fit loop (T-046). Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
+- **Next task ID:** T-050
+- **Next review ID:** R-017
 - **Next answer ID:** A-031
 - **Next run-request ID:** X-004
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- Scheduled run ~21:15 UTC (1:15 PM PST) ran IN PARALLEL with the live-chat review 6338e2b (same range) — the live one won the push; I
+  re-applied only what it lacked: R-015 **addendum** (launch-frame catch-up: with w 24.03 a tap jump is inside the window in the R-012-gated
+  launch frame → tap apex 2.675–3.000; catch-up → 2.978–3.000), **R-016** minor (BlockTakeoff unreachable: hold is JumpCharge at take-off),
+  **T-011 reopened** + **T-048 floater serve / T-049 jump serve** queued AFTER T-046 so the queue has ≥3 OPEN (numbers are first guesses in
+  the P menu; replace with clip-13 measurements if they arrive first — hand-checked tables are in the tasks). GDD 3.10 + controls rows updated.
+  A-030 #2 (live run): world-space targets beat §10 joint values in T-046 — that stands. ALWAYS `git fetch` right before writing.
 - 1:15 PM PST: T-045 ACCEPTED (dive verified end to end), T-047 ACCEPTED on tests. Q-006 → A-029: NOT the full-frame prediction (my integrator: 7.33 at 60 fps); impulse-exact `floatFraction` instead (6.97–6.99 / air 0.719 at 30–144 fps) → R-015 major, do first. A-030: world-space targets beat §10 joint values in T-046. T-046 pass 0 (PoseMetrics) reviewed OK. Queue: R-015 → T-046 passes; R-013/R-014 minors. If the queue empties: next build is a minimal practice SERVE (GDD 3.10, Tier 2) — needs SPIKED serve numbers (clip 13 added to the HUMAN list).
 - 1:03 PM PST: human: "figure everything else out on your own"; will upload SPIKED clips (12-item list in HUMAN.md) when able → analyse with ffmpeg frame-by-frame, character height = ruler, then write tuning tasks. Until then run autonomously: review T-047, T-045, T-046 passes; R-013/R-014 minors.
 - 12:58 PM PST: human: float 2× longer → T-047 (FloatTime 0.49; air 0.7198 / tap 0.4946; window 24.0345) placed FIRST in TASKS.

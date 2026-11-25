@@ -40,8 +40,8 @@ the ball; abilities ("Techniques", our name for SPIKED's "weapons") on cooldowns
 | V (hold) | ground, idle | Recharge stamina faster (can't act while held) |
 | T | Zone meter full | Activate **The Zone** |
 | 1 / 2 | any | Technique slot 1 / 2 |
-| LMB | serving, holding ball | **Floater serve** (toss, then hit; ball wobbles/curves randomly) |
-| RMB | serving, holding ball | **Jump serve** (toss high, jump, spike it) |
+| LMB | serving, holding ball | **Floater serve** (LMB tosses, LMB again hits; no curve/spin — human) — T-048 |
+| RMB | serving, holding ball | **Jump serve** (toss high in front, approach, jump, spike it) — T-049 |
 | M | any | Menu (settings incl. keybind remap, store, codes) — settings menu built in T-041/T-042 (Controls / Camera / Graphics) |
 | Left Ctrl | any | Toggle **shift lock** (default on; off = free cursor, right-drag turns the camera, character faces move direction, touches aim at the cursor) — human 2026-11-25, T-039 |
 | Mouse wheel | any | Zoom 6–400 studs (multiplicative steps) — T-039 |
@@ -146,6 +146,12 @@ Gamepad + mobile: Phase 6. Input must go through an action-mapping layer from da
 - **Jump serve (RMB):** toss high in front; player must run, charge-jump, and spike it (uses Spike rules).
   Missing the toss = fault.
 - Net then over = play on. Lands out / doesn't cross = point to receiving team.
+- **Our implementation (Architect, 2026-11-25 — T-048/T-049; first guesses until the SPIKED serve clip is measured):** serve spot
+  `Serve.BaselineGap` 3 studs behind the baseline; free to walk while holding. Floater: toss 4 studs straight up, hit sphere r 1.5 at
+  root + 5; target depth past the net by camera pitch (6 … 39 studs, like the receive), yaw ±30°, flight time 1.0 s raised until the ball
+  clears the net top by 2 studs; Serve feel (g 84, drag 0.2) → a level-aim serve from x −48 lands x 39 at ~102 studs/s. Jump serve: toss to
+  y 18, 8 studs ahead at the apex; hit with the normal spike. Foot fault = root not behind the baseline at the floater contact / at the jump
+  serve's last grounded sample. Missed toss = fault.
 
 ### 3.11 The Zone
 - +1 Zone point per ball touch (any kind), **not earned while the Zone is active**. Max 100. Press T when full → Zone active `TUNE 20s`:

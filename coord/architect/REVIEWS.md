@@ -185,3 +185,21 @@
   `floatFraction(−w + 0.40875) = 0.25`; `floatFraction(−30) = 0`. Integrator (force decided per frame, ≥ 8 substeps) at dt 1/30, 1/60, 1/144:
   full jump apex **7 ± 0.05**, air **0.72 ± 0.01**; tap apex **3 ± 0.05**.
 - **Playtest:** 4 full jumps: apex 7 ± 0.15, air 0.72 ± 0.05; print the frame rate during the jumps. Console clean.
+- **Addendum (scheduled Architect run, same day) — launch frame, matters for tap jumps now:** the R-012 gate keeps the force off in the
+  launch frame, and with w 24.03 a tap (v0 24.486) is already inside the window there, so that frame's float is lost: my sim (8 substeps,
+  launch at the start of a frame, first gated check one frame later) gives tap apex **2.675–3.000** depending on phase (full jumps
+  unaffected, v0 46.6 ≫ w). Catch up once: **on the step where `floatLaunched` flips true**, use
+  `fraction = math.min(2, floatFraction(vy) + floatFraction(vy + g·dt))` (vy + g·dt ≈ the launch speed; the force cap `min(cut·fraction, 0.99)`
+  applies to the product). Sim with the catch-up: tap **2.978–3.000**, full 7.000–7.003. Tests: tap first launched step vy 21.216 →
+  **1.86193**; full first step vy 43.304 → **0**. In the integrator test, model the launch frame as gated (no force until the first
+  check after launch) so the catch-up is exercised.
+
+### R-016 — minor — T-045 — BodyAnimator.luau stepCharacter take-off — BlockTakeoff never plays
+- **Status:** OPEN
+- **Problem:** take-off picks `BlockTakeoff` only when `st.holdName == "BlockReady"`. Every jump starts with Space held, so the hold is
+  `JumpCharge` (priority above Ready/BlockReady) on the frame before take-off → always `Takeoff`, also at the net. Remote players the same.
+- **Fix:** pure `PoseMath.takeoffShot(nearNet: boolean, approach: boolean): string` → `"BlockTakeoff"` when nearNet and not approach, else
+  `"Takeoff"`; nearNet = `TouchMath.blockInNetRange(root.Position)` at take-off. Reset `st.approach = false` on landing so a remote quick
+  tap (JumpCharge missed at 10 Hz) doesn't reuse an old approach flag.
+- **Test:** the 4 combinations. Studio (with a T-046 pass): a standing jump within 4 studs of the net plays BlockTakeoff (log the one-shot
+  name), an approach jump there plays Takeoff.
