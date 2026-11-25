@@ -1771,3 +1771,38 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
   - **Not captured:** +0.12 and the slide. Those are covered by the numeric samples above.
   - Console: clean apart from the known 203785492 lines and the Assistant-plugin warning.
 - **Not done:** the optional leg-slap thump.
+
+### R-019 FIXED @ 8071397
+- **Mask (fix 1):** `Config.Anim.OneShots.Takeoff` and `BlockTakeoff` get `UpperBodyYieldsTo = { SpikeCharge = true, Block = true }`.
+  Pure helpers are `PoseMath.UpperBody` (Waist, Neck, shoulders, elbows, wrists), `PoseMath.yieldsUpperBody(yieldsTo, holdName)` and
+  `PoseMath.maskUpperBody(shotPose, holdPose)`. In BodyAnimator, while a yielding shot runs and the hold is SpikeCharge / Block
+  (also `Force:`), Root and the legs come from the shot and the upper body comes from the hold, which includes the normal cocking
+  blend. The check runs every frame, so it also covers LMB pressed *during* the 0.35 s take-off (case b, which had the same bug). When
+  the hold switches to a yielding hold mid-shot, the blend starts from `st.output` (what is on screen) instead of the hidden previous
+  hold, so the arms don't pop. Remote players use the same path from NetPose. Block held from the ground → active once airborne → its
+  arms take over from the take-off the same way.
+- **Charge-start frame (fix 2):** new `ActionController:GetSpikeChargeStart()`. For the local player, the SpikeCharge hold blend
+  runs from that clock (clamped to at most one frame back), so the arm already moves on the first frame the charge is seen.
+  Before this it sat at blend 0 for that frame.
+- **Release (fix 3):** no change needed. PoseEvent "Spike" replaces the take-off shot right away.
+- **Tests (2 new, PoseMath.spec):** Takeoff + SpikeCharge → every upper-body joint equals the hold and every other joint equals the
+  shot (and the shot's R shoulder really differs). Takeoff with JumpCharge / Airborne / None / Stance, nil, Landing or Spike → no yield.
+- Checks: `stylua --check src tests` OK, `selene src` 0/0/0, `lune run tests/run` 26 spec files, **308 passed, 0 failed**, `rojo build` OK.
+- **Measure (MCP, Rojo synced, InputInject, Transforms + PoseMetrics.bow sampled every PostSimulation, hitbox visuals as default):**
+  (a) LMB held 0.2 s + Space 0.6 s, released; (b) Space 0.6 s, LMB pressed 0.1 s after airborne. LMB released 0.5 s after charge start.
+  - **First arm move: frame 1 in both cases** (before fix 2 it was frame 2; before the mask, case (a)'s arm was held by the take-off for 0.35 s).
+  - **Legs in (a) show the take-off:** L hip 79 → 43 → 15 → 5, knee −75 → −52 → −15 → −5 over 0.02–0.18 s. Take-off shot was
+    BlockTakeoff (standing jump at the spawn, which is near the net, see R-013). Same mask.
+  - **Bow at equal charge, (a) vs (b):** from charge ≈ 0.37 (0.15 s) to full, everything matches within **0.02 stud / 2°**, e.g. at
+    c 0.37: eUp −0.22/−0.22, eBack −0.32/−0.32, hUp −0.74/−0.74, hBack −1.31/−1.31, forearm 74/74. At c 1.00 both are eUp 0.21, eOut 0.79,
+    eBack 0.40, hOut 1.75, hUp 0.35, hBack 0.25, forearm 5, R shoulder (71, 109, −169), elbow 80.
+  - **Deviation: below 0.15 s the two cases differ by up to ~1.7 stud** (c 0.08: hUp −2.25 vs −0.51; c 0.21: eBack −0.32 vs −0.51). This is
+    the blend's *start* pose: (a) blends from the jump dip (arms back and low), (b) from Airborne. Both reach the same cocking target
+    over SpikeCockBlend. Making them equal that early would mean snapping (a) off the dip. I left it as is. Say if you want e.g. a
+    shorter SpikeCockBlend when the charge starts from the ground.
+  - **Release → SpikeAction:** the Spike shot starts on frame 1 (Waist −25.8 → −15.2 yaw, L shoulder 25 → 60 at r1). The R shoulder
+    first moves at r2, because of its §9 0.03 s delay (by design). Same in (a) and (b). Console: clean (known 203785492 lines,
+    Assistant-plugin warning, expected whiffs with no ball).
+  - **Not done:** the side capture at charge-start + 0.1 s in (a). A live jump can't be frozen at a time point via MCP, and the
+    forced-pose harness wouldn't include the take-off mask. The per-frame numbers above cover it.
+- R-020 + A-035 are next.
