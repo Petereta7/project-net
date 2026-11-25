@@ -944,3 +944,44 @@
 - **Playtest: skipped.** Studio is connected but it is in **Play** (Client focused), probably the human's session, so I didn't touch it.
   Pending: P-menu captures (Jump group + new groups), Float time 0.245 → 0.4 air time (expect 0.6425 → 0.6954 s), Reset all.
 - **X-003: not run** this iteration for the same reason (Studio in Play). It's still pending.
+
+### T-039 — DONE @ 598cd19
+- Checks: `stylua --check src tests` OK, `selene src` 0/0/0, `lune run tests/run` **21 spec files, 230 passed, 0 failed**, `rojo build` OK.
+- **Zoom:** `Camera.MaxZoom` 20 → 400. `ZoomStep` is replaced by `Camera.ZoomFactor = 1.15` plus `Camera.MinZoomStep = 1` (the "at least 1 stud per
+  notch" rule). Pure `CameraMath.zoom(distance, notches[, factor, min, max, minStep])` defaults to Config. Wheel up zooms in. Obstacle pull-in unchanged.
+- **ShiftLock action:** in Actions.List, DefaultBindings `{ LeftControl }`, plus a new `Actions.Labels.ShiftLock = "Shift lock"` for T-041.
+  CameraController toggles it on press. The toggle is ignored while our menu (`InputController:IsMenuOpen`) or the Roblox menu is open.
+  InputController already drops presses while a TextBox has focus.
+- **ClientSettings:** `src/client/ClientSettings.luau` (get / set / Changed) wraps a new pure **`src/shared/SettingsStore.luau`**. The wrapper
+  exists so the store can be tested in Lune: a module under the client script can't reach `ReplicatedStorage.Shared` through a relative
+  require. Defaults come from `Config.Settings.Defaults = { ShiftLock = true }`. Unknown keys and wrong-type values error. Setting the
+  same value fires nothing.
+- **Shift lock on:** T-028 behaviour, unchanged.
+- **Shift lock off:** `MouseBehavior.Default`, cursor visible, no crosshair. While **raw RMB** is held (not over our menu or a TextBox),
+  `LockCurrentPosition` + `GetMouseDelta` turn the camera at the same rates. I used raw MouseButton2 rather than the BumpStance binding
+  so remapping bump stance won't move camera turning. RMB still reaches InputController as BumpStance.
+- **Facing:** CharacterController's `facesCamera()` = `FaceCamera and ShiftLock`. When it's false, AutoRotate is on. `ClientSettings.Changed`
+  re-applies AutoRotate at once, except mid-dive: the dive hands facing back when it ends, as before.
+- **Aim:** new `CameraController:GetAim()`. ActionController uses it for the receive, set, spike and feint `aim`, and for their predictions.
+  **Block is unchanged:** its `aim` was never the camera look. It's the horizontal root facing (T-023), so there was nothing to swap.
+- **GetMouseLocation coordinates:** the create.roblox.com reference pages for `GetMouseLocation`, `ViewportPointToRay` and `ScreenPointToRay`
+  have no description text about the inset, so I checked in Studio. `GetMouseLocation` = (700, 308) round-trips exactly through
+  `ViewportPointToRay` → `WorldToViewportPoint` = (700.00, 308.00). `WorldToScreenPoint` gives (700, 250), which is GUI space, 58 px inset.
+  So `GetMouseLocation` is in viewport coordinates and needs no inset correction with `ViewportPointToRay`.
+- **Toast:** `src/client/Toast.luau` shows one centred plain label for `Config.HUD.ToastDuration = 1.2` s. Its text is "Shift lock on" or
+  "Shift lock off". It's reusable by T-041.
+- **Debug bridge (Studio only):** `NetDebugClient.AimProbe` BindableFunction returns the live `GetAim()`. It's needed because MCP's `require`
+  gets a fresh module copy.
+- **Playtest (MCP, Studio connected):**
+  - **Zoom:** 30 wheel notches out → camera–focus distance **400.00**. The capture shows the whole court as a small rectangle in the middle
+    of the frame. 20 notches back in → 24.49 (400 / 1.15^20 = 24.43; the extra comes from the 1.5-stud shoulder offset).
+  - **Ctrl → unlocked:** MouseBehavior Default, icon on, crosshair hidden, AutoRotate true, toast "Shift lock off" visible.
+  - **WASD:** I held D for 1 s with the camera at yaw 0. The root's yaw went to **−90**, facing +X, which is the camera's right and the move
+    direction. The camera stayed at 0.
+  - **RMB-drag:** while RMB is held, MouseBehavior goes Default → **LockCurrentPosition**, and back to Default on release. MCP mouse moves
+    produce no `GetMouseDelta`, so the yaw itself couldn't be driven; the turn uses the same `turnByMouse` path as locked mode. The human
+    should check the RMB drag by hand.
+  - **Aim:** with the cursor at viewport (700, 308), `GetAim()` = (0.6121, 0.0400, −0.7898) = the cursor ray, angle **0.0000°**. Locked:
+    `GetAim()` = the camera look, 0°. I didn't drive a full practice spike; the spike payload reads `GetAim()`, which this verifies.
+  - **Ctrl again → locked:** LockCenter, icon off, crosshair on, AutoRotate false, toast "Shift lock on", aim = look.
+  - **Console:** clean apart from the known `rbxassetid://203785492` lines, which don't come from our code.
