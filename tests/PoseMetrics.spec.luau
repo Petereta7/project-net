@@ -75,6 +75,20 @@ return function(test)
 		expect.near(m.Right.upperArmSagittal :: number, -50, 1e-4)
 	end)
 
+	test(
+		"arm swung back to horizontal -> -90 (both sides of float noise); over and behind the head -> > 180",
+		function()
+			for _, a in { -89.9, -90, -90.1 } do
+				local m = PoseMetrics.measure(with(standing(), "RightUpperArm", CFrame.Angles(rad(a), 0, 0)))
+				expect.near(m.Right.upperArm :: number, a, 0.2, `back {a}`)
+				expect.near(m.Right.upperArmSagittal :: number, a, 1e-3, `sagittal {a}`)
+			end
+			local m = PoseMetrics.measure(with(standing(), "LeftUpperArm", CFrame.Angles(rad(200), 0, 0)))
+			expect.near(m.Left.upperArmSagittal :: number, 200, 1e-3)
+			expect.near(m.Left.upperArm :: number, 160, 1e-3)
+		end
+	)
+
 	test("arm out to the side: abduction 90 (+ outward on both sides)", function()
 		local rig = with(standing(), "RightUpperArm", CFrame.Angles(0, 0, rad(90)))
 		rig = with(rig, "LeftUpperArm", CFrame.Angles(0, 0, rad(-90)))

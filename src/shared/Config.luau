@@ -558,7 +558,8 @@ local Config = {
 			SetReady = {
 				Root = { pitch = -5, offset = Vector3.new(0, -0.35, 0) },
 				Neck = { pitch = 15 },
-				Shoulders = { pitch = 145, roll = 35, yaw = 20 },
+				-- T-046: pitch 145 measured upper arm 129 (world, target 145); with roll r the arm can only reach 180 - r.
+				Shoulders = { pitch = 170, roll = 35, yaw = 20 },
 				Elbows = { pitch = 110 },
 				Wrists = { pitch = -30 },
 				LeftHip = { pitch = 35, roll = 10, yaw = 8 },
@@ -569,7 +570,8 @@ local Config = {
 			},
 			SetExtend = {
 				Neck = { pitch = 15 },
-				Shoulders = { pitch = 165, roll = 25, yaw = 20 },
+				-- T-046: world target 165 with abduction 25 is out of reach (max 180 - roll = 155) -> roll 20, arm 160.
+				Shoulders = { pitch = 180, roll = 20, yaw = 20 },
 				Elbows = { pitch = 15 },
 				Wrists = { pitch = 20 },
 				LeftHip = { pitch = 10, roll = 10, yaw = 8 },
@@ -589,11 +591,13 @@ local Config = {
 				Ankles = { pitch = 0 },
 			},
 			BackSetExtend = {
+				-- T-046: Waist 20 arched the trunk to -25 (target -15); arm 172 / roll 25 measured 150 (target 170 needs
+				-- roll <= 10): arm straight up in the world (165 vs the arched trunk), roll 17.5 splits the gap (162.5 / 17.5); elbows 150.
 				Root = { pitch = 5, offset = Vector3.new(0, 0, 0.15) },
-				Waist = { pitch = 20 },
+				Waist = { pitch = 10 },
 				Neck = { pitch = 25 },
-				Shoulders = { pitch = 172, roll = 25, yaw = 20 },
-				Elbows = { pitch = 20 },
+				Shoulders = { pitch = 165, roll = 17.5, yaw = 20 },
+				Elbows = { pitch = 30 },
 				Wrists = { pitch = 15 },
 				Hips = { pitch = 5, roll = 10, yaw = 8 },
 				Knees = { pitch = -10 },
@@ -620,7 +624,7 @@ local Config = {
 			Takeoff = {
 				Waist = { pitch = 5 },
 				Neck = { pitch = 25 },
-				Shoulders = { pitch = 160, roll = 10 },
+				Shoulders = { pitch = 148, roll = 10 }, -- T-046: 160 measured 162 in the world (§6 target ~150)
 				Elbows = { pitch = 10 },
 				Hips = { pitch = 5 },
 				Knees = { pitch = -5 },
@@ -634,9 +638,9 @@ local Config = {
 				Knees = { pitch = -20 },
 				Ankles = { pitch = -25 },
 			},
-			Landing = {
+			Landing = { -- T-046: Waist -20 measured trunk 30 (A-028 fit item, target 15); shoulders keep the arms at 30 world
 				Root = { pitch = -10, offset = Vector3.new(0, -0.5, 0) },
-				Waist = { pitch = -20 },
+				Waist = { pitch = -5 },
 				Neck = { pitch = 10 },
 				Shoulders = { pitch = 45 },
 				Elbows = { pitch = 30 },
@@ -658,20 +662,20 @@ local Config = {
 				Root = { pitch = 5, yaw = -10 },
 				Waist = { pitch = 15, yaw = -25 },
 				Neck = { pitch = 25, yaw = 25 },
-				RightShoulder = { pitch = 130, roll = 60, yaw = 120 },
+				RightShoulder = { pitch = 150, roll = 20, yaw = 120 }, -- T-046: roll 60 capped the arm at 106 world (max 180 - roll); target ~155
 				RightElbow = { pitch = 100 },
 				RightWrist = { pitch = -40 },
 				LeftShoulder = { pitch = 155, roll = 10 },
 				LeftElbow = { pitch = 15 },
 				Hips = { pitch = -10 },
-				Knees = { pitch = -70 },
+				Knees = { pitch = -90 }, -- T-046: -70 measured knee 110 (target ~90, heels kick back)
 				Ankles = { pitch = -30 },
 			},
 			SpikeAction = { -- §10.5 action (contact ~0.10)
 				Root = { pitch = -5, yaw = 10 },
-				Waist = { pitch = -25, yaw = 10 },
+				Waist = { pitch = -10, yaw = 10 }, -- T-046: -25 measured trunk 30 at contact (target 15)
 				Neck = { pitch = 15 },
-				RightShoulder = { pitch = 140, roll = 20, yaw = -20 },
+				RightShoulder = { pitch = 160, roll = 20, yaw = -20 }, -- T-046: 140 measured 107 world (target 140)
 				RightElbow = { pitch = 25 },
 				RightWrist = { pitch = 40 },
 				LeftShoulder = { pitch = 30 },
@@ -682,9 +686,9 @@ local Config = {
 			},
 			SpikeFollow = { -- §10.5 follow-through (0.30)
 				Root = { yaw = 10 },
-				Waist = { pitch = -30 },
+				Waist = { pitch = -30, yaw = 20 }, -- T-046: trunk yaw 0 measured, target 20 (rotated through)
 				Neck = { pitch = 5 },
-				RightShoulder = { pitch = 40, roll = -15, yaw = -30 },
+				RightShoulder = { pitch = 70, roll = -15, yaw = -30 }, -- T-046: 40 measured 18 world (target 40)
 				RightElbow = { pitch = 10 },
 				RightWrist = { pitch = 30 },
 				LeftShoulder = { pitch = 20 },
@@ -696,7 +700,7 @@ local Config = {
 			Feint = { -- §10.5 feint: arm straight up, soft wrist flick, no trunk snap
 				Waist = { pitch = -5 },
 				Neck = { pitch = 15 },
-				RightShoulder = { pitch = 170, roll = 10 },
+				RightShoulder = { pitch = 178, roll = 5 }, -- T-046: 170 / roll 10 measured 162 (target 172)
 				RightElbow = { pitch = 5 },
 				RightWrist = { pitch = 30 },
 				LeftShoulder = { pitch = 40 },
@@ -709,7 +713,7 @@ local Config = {
 				Root = { pitch = -3 },
 				Waist = { pitch = -5 },
 				Neck = { pitch = 10 },
-				Shoulders = { pitch = 155, roll = 8, yaw = -10 },
+				Shoulders = { pitch = 163, roll = 8, yaw = -10 }, -- T-046: 155 measured 146 world (target 155)
 				Elbows = { pitch = 5 },
 				Wrists = { pitch = 15 },
 				Knees = { pitch = -5 },
@@ -743,10 +747,10 @@ local Config = {
 			},
 			BlockLanding = {
 				Root = { pitch = -10, offset = Vector3.new(0, -0.5, 0) },
-				Waist = { pitch = -20 },
+				Waist = { pitch = -5 }, -- T-046: -20 measured trunk 30 (target 15)
 				Neck = { pitch = 10 },
-				Shoulders = { pitch = 60 },
-				Elbows = { pitch = 100 },
+				Shoulders = { pitch = 75 }, -- T-046: 60 measured 30 world (target 60, tucked in front)
+				Elbows = { pitch = 80 }, -- T-046: 100 measured included 80 (target 100)
 				Hips = { pitch = 55, roll = 12 },
 				Knees = { pitch = -55 },
 				Ankles = { pitch = 20 },
@@ -755,12 +759,12 @@ local Config = {
 			-- of the dive line plays PoseMath.mirror of these. Timeline: PoseMath.diveKeys with Anim.DivePhases.
 			DiveLunge = { -- Root Y -0.5 (sheet -0.8 sank the push foot 0.34 into the floor in Studio)
 				Root = { pitch = -45, offset = Vector3.new(0, -0.5, 0) },
-				Waist = { pitch = -10 },
+				Waist = { pitch = 0 }, -- T-046: -10 measured trunk 55 (target 45)
 				Neck = { pitch = 35 },
-				RightShoulder = { pitch = 120 },
+				RightShoulder = { pitch = 165 }, -- T-046: 120 measured 65 world (target 120, reaching forward)
 				RightElbow = { pitch = 10 },
 				RightWrist = { pitch = 0 },
-				LeftShoulder = { pitch = 110 },
+				LeftShoulder = { pitch = 155 }, -- T-046: kept 10 below the reach arm
 				LeftElbow = { pitch = 30 },
 				RightHip = { pitch = 70 },
 				RightKnee = { pitch = -80 },
@@ -770,8 +774,8 @@ local Config = {
 				LeftAnkle = { pitch = -35 },
 			},
 			DiveFlight = {
-				Root = { pitch = -80, offset = Vector3.new(0, -1.1, 0) },
-				Waist = { pitch = 10 },
+				Root = { pitch = -86, offset = Vector3.new(0, -1.1, 0) }, -- T-046: -80 / Waist 10 measured trunk 70 (target 80)
+				Waist = { pitch = 6 },
 				Neck = { pitch = 45 },
 				RightShoulder = { pitch = 175 },
 				RightElbow = { pitch = 0 },
@@ -783,8 +787,8 @@ local Config = {
 				Ankles = { pitch = -40 },
 			},
 			DiveLand = {
-				Root = { pitch = -88, offset = Vector3.new(0, -1.4, 0) },
-				Waist = { pitch = 15 },
+				Root = { pitch = -92, offset = Vector3.new(0, -1.4, 0) }, -- T-046: -88 / Waist 15 measured trunk 73 (target 88)
+				Waist = { pitch = 4 },
 				Neck = { pitch = 50 },
 				RightShoulder = { pitch = 165 },
 				RightElbow = { pitch = 45 },
@@ -796,8 +800,8 @@ local Config = {
 				Ankles = { pitch = -40 },
 			},
 			DiveSlide = {
-				Root = { pitch = -88, offset = Vector3.new(0, -1.4, 0) },
-				Waist = { pitch = 15 },
+				Root = { pitch = -92, offset = Vector3.new(0, -1.4, 0) }, -- T-046: as DiveLand
+				Waist = { pitch = 4 },
 				Neck = { pitch = 50 },
 				RightShoulder = { pitch = 170 },
 				RightElbow = { pitch = 20 },
@@ -834,7 +838,7 @@ local Config = {
 				Root = { pitch = -15, offset = Vector3.new(0, -0.2, 0) },
 				Waist = { pitch = -30 },
 				Neck = { pitch = 25 },
-				Shoulders = { pitch = 40 },
+				Shoulders = { pitch = 85 }, -- T-046: 40 measured -5 world with the 45 lean (target 40, hands to the knees)
 				Elbows = { pitch = 30 },
 				Hips = { pitch = 50 },
 				Knees = { pitch = -30 },

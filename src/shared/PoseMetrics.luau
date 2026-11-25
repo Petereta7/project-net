@@ -17,7 +17,8 @@
 --   per side (Left / Right):
 --     upperArm  angle from hanging straight down (0) to straight up (180); negative when the arm is behind the body
 --               and below horizontal (jump dip "-50 behind")
---     upperArmSagittal  the arm projected on the facing plane, + = forward (0 down, 90 forward, 180 up, -90 back)
+--     upperArmSagittal  the arm projected on the facing plane, + = forward (0 down, 90 forward, 180 up, -90 back;
+--               range -135 .. 225, so an arm over and behind the head reads > 180)
 --     abduction angle of the upper arm out of the sagittal plane, + = outward ("elbows out")
 --     elbow     elbow included angle (180 = straight)
 --     thigh     thigh vs vertical in the facing plane, + = knee ahead of the hip
@@ -57,6 +58,8 @@ export type Metrics = {
 }
 
 local UP = Vector3.new(0, 1, 0)
+-- An arm swung back to horizontal (jump dip) reads -90, not +90, despite float32 noise around 90.
+local HORIZONTAL_SLACK = 0.5
 
 local function deg(rad: number): number
 	return math.deg(rad)
@@ -107,9 +110,11 @@ local function side(rig: Rig, name: string, fwd: Vector3, right: Vector3): SideM
 	local lowerArm = segment(rig[name .. "LowerArm"])
 	if upperArm then
 		local elevation = PoseMetrics.angleBetween(upperArm, -UP)
-		m.upperArm = if upperArm:Dot(fwd) < 0 and elevation <= 90 then -elevation else elevation
+		m.upperArm = if upperArm:Dot(fwd) < 0 and elevation <= 90 + HORIZONTAL_SLACK
+			then -elevation
+			else elevation
 		local s = sagittalFromDown(upperArm, fwd)
-		m.upperArmSagittal = if s < -90 then s + 360 else s
+		m.upperArmSagittal = if s < -135 then s + 360 else s
 		m.abduction = deg(math.asin(math.clamp(upperArm:Dot(out), -1, 1)))
 		if lowerArm then
 			m.elbow = 180 - PoseMetrics.angleBetween(upperArm, lowerArm)
