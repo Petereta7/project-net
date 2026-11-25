@@ -1676,7 +1676,7 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
     (-5.23, 16.38, 0.00) speed 136.7`, correction 0.000. It landed out because of the scripted camera yaw, not the jump.
   - Console: clean apart from the known `rbxassetid://203785492` lines and the Assistant-plugin version warning.
 
-### T-052 — DONE @ 6330ad7
+### T-052 — DONE @ f912717 (rebased from 6330ad7)
 - **ActionController:** if LMB goes down on the ground and not in the bump stance, it sets `lmbHeldFromGround`. Nothing charges and
   nothing shows. Entering the stance or starting a receive charge marks it `lmbConsumed`, and releasing LMB clears it.
   `CharacterController.releaseJump` (the frame our charged jump is released, after the float is armed) calls
