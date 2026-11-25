@@ -279,3 +279,14 @@
   crossing, platform still < 3°, cadence 4.8 steps/s. Captures: side + front mid-cycle for Stance and Ready (moving).
 - **Tests:** pure helper: planted point 0.5 ahead of the hip with legLen 2 → hip pitch atan2(0.5, 2) = 14.04°; sideways 0.5 → roll 14.04°;
   sweep a stance phase at 9.6 studs/s → computed foot world X constant within 0.01.
+
+### R-021 — minor — T-054 / T-045 — dive leg floor contact — legs hover 0.18 in the slide and sink 0.40 at the lunge push and the push-up
+- **Status:** OPEN (after R-020)
+- **Problem (T-054 STATUS, key-input dive):** the flat slide legs rest **+0.18–0.19 above the floor** (they should touch — the human asked for the
+  legs to "clash back into the ground"), and the lowest leg part goes **−0.40** under the floor during the lunge push (~0.08 s) and **−0.39** as the
+  knees come under in the push-up (~0.98 s). §7: no legs through the floor.
+- **Fix:** slide/land legs: lower them onto the floor (small hip extension, e.g. Hips −3…−6, or Root Y for the slide keys) until the lowest leg
+  part is **0.00–0.05** above the floor from the slap (+0.07) through the slide; lunge push and push-up: lift Root Y or reduce knee/hip flexion on
+  those keys so nothing goes below **−0.05**. Re-check the T-046 dive rows (trunk angles) stay within tolerance after the change.
+- **Pass:** per-frame lowest-leg-part height over a whole key-input dive (0 → 1.15 s) never below −0.05, and 0.00–0.05 during the slide; side
+  capture of the slide with hitbox visuals **off**.

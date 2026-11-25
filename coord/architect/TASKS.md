@@ -1548,7 +1548,10 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   no crossing; platform (forearms) moves < 3° during the shuffle. Report cadence (steps/s) at stance speed.
 
 ### T-054 — Dive: legs come down to the floor after the belly flop (no frozen raised shins) (human)
-- **Status:** OPEN (after T-053)
+- **Status:** ACCEPTED with a follow-up (reviewed @ 944137c — legs-only track: ease-in drop 0.07 s, knee rebound 10° at +0.4·0.12, flat slide
+  legs (knees −5, ankles −30, also in HandsUnder), values in TuneList; Studio key-input dive: knees −44.9 @ 0.333 → −8.3 @ 0.416 (on the floor) →
+  −14.9 @ 0.449 → −5.0 from 0.533. Positive-bounce deviation fine. Legs hover +0.18 in the slide and sink −0.40 / −0.39 at the lunge push and the
+  push-up → **R-021**. Optional slap thump skipped — fine)
 - **Milestone:** M6 / animation
 - **Why:** human, 2026-11-25: "at the end of the dive my back legs are also frozen when pointing up… have them clash back into the ground after the
   belly flop to mimic a real dive". Today DiveLand / DiveSlide / DiveHandsUnder hold **Knees −45** while prone → shins stick up behind.

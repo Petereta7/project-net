@@ -1,14 +1,15 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 420b7cc
+- **Last reviewed commit:** 944137c
 - **Current milestone:** M2 built — feel tuning + animation fit loop (T-046). Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-056
-- **Next review ID:** R-021
+- **Next review ID:** R-022
 - **Next answer ID:** A-036
 - **Next run-request ID:** X-004
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 2:41 PM PST: T-054 ACCEPTED (leg slap + bounce timeline good). R-021 minor: slide legs hover +0.18, push/push-up sink −0.40. Queue: R-019 → R-020 (+A-035) → T-055 → R-021 → R-013 → serve.
 - 2:35 PM PST: T-053 ACCEPTED w/ follow-up R-020 (foot skates 0.4 → analytic stance-foot lock). A-035 (RootTrustDistance 12) STILL missing — attached to R-020. Queue: R-019 → R-020 → T-054 → T-055 → R-013 → serve.
 - ~2:32 PM PST LIVE: human: swing/cocking delayed when LMB held from the ground → R-019 major (Takeoff one-shot 0.35 s overrides the cocking hold; upper body must yield to the spike charge). Human wants animation data rechecked after EVERY gameplay change → standing rule added to TASKS header + ANIMATION_RESEARCH §7. When writing any task that changes input/timing/state, include the animation transition check in its acceptance; when reviewing, demand the before/after timeline.
 - 2:28 PM PST: T-052 ACCEPTED (charge starts at the take-off clock, 4/4 full-power practice spikes). A-035 RootTrustDistance 12 still pending — check it lands with T-053.
