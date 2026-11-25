@@ -1372,7 +1372,7 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
   (ankle, toe-out, stance width) vs sheet; captures of every pose (side view + gameplay camera at zoom 12); a 2-player replication check.
 - Console: clean apart from the known `rbxassetid://203785492` lines and the Assistant-plugin version warning.
 
-### R-015 FIXED @ e744c3b
+### R-015 FIXED @ f53b715 (rebased from e744c3b)
 - Checks: `stylua --check src tests` OK, `selene src` 0/0/0, `lune run tests/run` **25 spec files, 285 passed, 0 failed**, `rojo build` OK.
 - **Fix (A-029 + addendum):** pure `JumpMath.floatFraction(vy, w, g, c, dt)` exactly as specced (plus guards: w ≤ 0 → 0; g ≤ 0 or dt ≤ 0 →
   the old binary |vy| < w). `JumpMath.launchFloatFraction(vy, …) = min(2, ff(vy) + ff(vy + g·dt))` for the step where `floatLaunched` flips.
