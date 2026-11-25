@@ -1435,12 +1435,12 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
   DivePhases vs §10.7), split step, a 2-player replication check. Then R-016.
 - Console: clean apart from the known `rbxassetid://203785492` lines and the Assistant-plugin version warning.
 
-### T-046 — pass 3 @ ce23e6b (+ CI fix a323fa2; in progress, not DONE)
+### T-046 — pass 3 @ 038b855 (+ CI fix 6510049; rebased from ce23e6b / a323fa2; in progress, not DONE)
 - Checks: `stylua --check src tests` OK, `selene src` 0/0/0, `lune run tests/run` **25 spec files, 289 passed, 0 failed**, `rojo build` OK,
   `tools/analyze.sh` **now passes** (see CI below).
 - **CI was red on main since about e5f4e1f** (every run through 7f8722b failed at "Type check (luau-lsp)"). Cause: my own code, 5 errors.
   PoseMath `Pairs` iteration and the `Limits` cast (built as a typed local now, then frozen), BodyAnimator `ANIM.Poses` cast, and `written`
-  compared to nil while typed as a non-optional CFrame. Fixed in a323fa2 with no behaviour change. Still left: a non-fatal `DeprecatedApi`
+  compared to nil while typed as a non-optional CFrame. Fixed in 6510049 with no behaviour change. Still left: a non-fatal `DeprecatedApi`
   warning, `GetRankInGroup` → `GetRankInGroupAsync` in PlaceOwner.luau (from R-011). Tell me if you want it swapped.
 - **Dive timeline (§10.7). Bug found and fixed:** `DiveDelays` (trunk 0.03, arms 0.05) had no `Ends`, so those joints ran the whole 1.15 s
   timeline 0.03 / 0.05 s late. Hands landed late, the recovery was late, and they had not reached `Ready` when the shot ended. New `Anim.DiveEnds`
