@@ -1,14 +1,15 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** f95d8fe
+- **Last reviewed commit:** 9132960
 - **Current milestone:** M2 built — feel tuning + animation fit loop (T-046). Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-050
 - **Next review ID:** R-017
-- **Next answer ID:** A-032
+- **Next answer ID:** A-033
 - **Next run-request ID:** X-004
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 1:27 PM PST: R-015 CLOSED (Studio full-jump apex 7.098, air ~0.70–0.71 at 60 fps). Q-007 → A-032 (30 fps tap ±0.1 OK). Next for Coder: T-046 pass 2, R-016, R-013/R-014, then T-011/T-048/T-049 serve.
 - 1:20 PM PST: T-046 pass 1 reviewed (20/21 poses fit; worst Δ 55 → 10) → A-031 approves its 4 deviations. Coder did pass 1 before seeing R-015 — A-031 puts R-015 next.
 - Scheduled run ~21:15 UTC (1:15 PM PST) ran IN PARALLEL with the live-chat review 6338e2b (same range) — the live one won the push; I
   re-applied only what it lacked: R-015 **addendum** (launch-frame catch-up: with w 24.03 a tap jump is inside the window in the R-012-gated

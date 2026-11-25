@@ -192,3 +192,8 @@ Pass 1 reviewed @ f95d8fe: 20 of 21 poses inside tolerance (from worst Δ 55 →
 4. Fitted R15 values differing from the sheet with a `T-046:` comment each: approved (A-030 #2).
 **Order:** do **R-015** (float fraction + launch-frame addendum) next; it's small and affects every jump. Then pass 2 (re-measure back set,
 one-shot timing + §9 peak order, §10 ankle / toe-out / stance width rows, captures at zoom 12), then R-016.
+
+### A-032 (re Q-007 — R-015 tap apex 2.902 at 30 fps)
+**Accepted as is** — ±0.1 for the 30 fps tap test is fine (0.1 stud on a 3-stud tap at a degraded frame rate is below feel; full jumps are
+within ±0.015 at every rate). Keep the R-012 launch gate; don't switch to a grounded check. Re-checked: catch-up 21.216 → 1 + 0.86193 = 1.86193,
+full 43.304 → 0. Removing the unused `floatOn` is fine.

@@ -173,7 +173,9 @@
   fire a save immediately in PlayerAdded via the debug bridge with a stubbed slow load → result keeps both.
 
 ### R-015 — major — T-047 — CharacterController.luau stepFloat + JumpMath — float switches per frame, so the apex depends on frame rate (6.68–6.77)
-- **Status:** OPEN — **do first** (small; before more T-046 passes)
+- **Status:** CLOSED (verified @ 9132960 — floatFraction / launchFloatFraction (catch-up 1.86193 / 0 re-checked) / floatCancel cap, PreSimulation dt,
+  R-012 gate kept; integrator full apex 7.013 / 7.001 / 7.001, air 0.7199 / 0.7197 / 0.7198 at 30 / 60 / 144 fps; tap 2.902 at 30 fps accepted
+  (A-032). Studio at 60 fps: 4 full jumps apex 7.098 (was 6.68–6.77), air 0.699–0.714 — in spec)
 - **Problem (Q-006):** the float force is decided once per frame in PreSimulation; the frame where vy enters the window runs without it.
   With the doubled window the loss shows: Studio apex 6.68–6.77 (spec 7 ± 0.2). Integrated: 6.93 at 60 fps, 6.54 at 30 fps.
   The proposed full-frame prediction overshoots (7.33 at 60 fps).
