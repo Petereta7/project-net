@@ -1434,3 +1434,43 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
 - **Next (pass 3):** side-view captures (needs a Studio-only camera override hook in CameraController), Dive timeline timing (DiveDelays /
   DivePhases vs §10.7), split step, a 2-player replication check. Then R-016.
 - Console: clean apart from the known `rbxassetid://203785492` lines and the Assistant-plugin version warning.
+
+### T-046 — pass 3 @ ce23e6b (+ CI fix a323fa2; in progress, not DONE)
+- Checks: `stylua --check src tests` OK, `selene src` 0/0/0, `lune run tests/run` **25 spec files, 289 passed, 0 failed**, `rojo build` OK,
+  `tools/analyze.sh` **now passes** (see CI below).
+- **CI was red on main since about e5f4e1f** (every run through 7f8722b failed at "Type check (luau-lsp)"). Cause: my own code, 5 errors.
+  PoseMath `Pairs` iteration and the `Limits` cast (built as a typed local now, then frozen), BodyAnimator `ANIM.Poses` cast, and `written`
+  compared to nil while typed as a non-optional CFrame. Fixed in a323fa2 with no behaviour change. Still left: a non-fatal `DeprecatedApi`
+  warning, `GetRankInGroup` → `GetRankInGroupAsync` in PlaceOwner.luau (from R-011). Tell me if you want it swapped.
+- **Dive timeline (§10.7). Bug found and fixed:** `DiveDelays` (trunk 0.03, arms 0.05) had no `Ends`, so those joints ran the whole 1.15 s
+  timeline 0.03 / 0.05 s late. Hands landed late, the recovery was late, and they had not reached `Ready` when the shot ended. New `Anim.DiveEnds`
+  (Root / Waist / Shoulders / Elbows / Wrists = Lunge 0.1) is passed as `Ends` in `newDiveShot`. The delayed joints now arrive at the lunge key
+  on time and then follow the shot's own clock. New test: every delayed dive joint ends on the lunge key, and `jointTime` = the key time at
+  hands-land and at the final `Ready`.
+- **Studio dive bridge:** `NetAnimShot = "Dive"` / `"DiveLeft"` plays the dive timeline (right / left reach) as a one-shot without the lunge
+  physics, so the harness can time it. **Camera override:** Studio-only `NetDebugClient.CameraOverride:Fire(offset: Vector3?)` puts the camera at a
+  root-space offset looking at the root, so the side view follows the character's facing. `Fire(nil)` gives the camera back.
+- **Dive measured (5× slow motion, right reach, from Ready):**
+  | joint | start | end | table | |
+  |---|---|---|---|---|
+  | push hip L | 0.000 | 0.098 | 0–0.10 | OK |
+  | push knee L | 0.000 | 0.098 | 0–0.10 | OK |
+  | trunk | 0.030 | 0.098 | 0.03–0.10 | OK |
+  | reach shoulder R | 0.050 | 0.100 (direct sample: 165.0 at 0.100) | 0.05–0.10 | OK |
+  | reach elbow R | 0.050 | 0.098 | 0.05–0.10 | OK |
+  Key arrivals: trunk 0.098 / 0.248 / 0.318, knee R 0.098 / 0.248 / 0.322 (keys 0.10 / 0.25 / 0.32), reach shoulder 175.0 at 0.245. Every
+  value is within ±0.03. Chain: by start time push leg (0) → trunk (0.03) → arms (0.05) as specced. The harness's peak-speed order check is
+  not meaningful for the multi-key dive, because the largest peaks fall in later segments (recovery). The harness's speed-minimum end detector
+  missed the shoulder's lunge key (it reported 0.138) because the shoulder keeps moving the same way into flight (165 → 175). Direct sampling confirms 0.100.
+  Spike re-run as a regression check: unchanged (all windows OK, worst 0.001, chain IN ORDER).
+- **Dive end hand-off:** the forced harness path shows a one-frame ankle step (18 → 12.3 pitch, roll 0 → −16.9) where the dive's last key (the unplanted
+  `Ready`) hands back to the forced planted `Ready`. In the real game the change of net pose after a dive goes through the normal hold blend
+  (BlendIn), so this is a harness artifact. I'll check it on a real dive (key input) in pass 4.
+- **Side-view captures (camera override, 9 studs to the right):** DiveFlight (flat body, reach arm forward past the head, legs straight back),
+  Ready (forward lean, knees bent, arms out in front) both read clearly. SpikeCocked forced on the ground sinks the legs into the floor (air pose,
+  expected). It reads as arm up behind the head, trunk turned away. Hitbox visuals clutter the captures. They're on by default; I'll turn them off for the
+  next set.
+- **Pose → worst Δ:** unchanged from pass 2 (no pose values touched). One-shot timing: dive added, worst 0.002 (0.038 from the detector before the direct check).
+- **Next (pass 4):** split step timing (0.12 s hop), a real dive through key input (hand-off + lunge physics), more side captures with hitbox visuals off,
+  the 2-player replication check. Then R-016.
+- Console: clean apart from the known `rbxassetid://203785492` lines and the Assistant-plugin version warning.
