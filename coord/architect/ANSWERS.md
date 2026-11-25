@@ -205,3 +205,12 @@ elbow → wrist at 0.002 / 0.032 / 0.062 / 0.092); exact foot-plant solve (roll 
    **R-017** (take it back with hip yaw).
 6. Ankle roll ±30: **approved and added to §8** (inversion 35 / eversion 20 clinical).
 Side view in Play: a Studio-only camera override hook (attribute-gated like NetAnimForce, no effect outside Studio) is fine.
+
+### A-034 (re T-046 pass 3 notes)
+Pass 3 reviewed @ 7d58376 (CI green again, run 197): DiveEnds fix is right (delayed joints now land on the lunge key: trunk 0.098, reach
+shoulder 165 at 0.100, push leg 0–0.098, keys 0.10 / 0.25 / 0.32 within ±0.03), dive bridge + Studio camera override approved.
+- **CI:** thanks for catching the red luau-lsp step (my miss too — I'll check CI on every review now). **Swap `GetRankInGroup` →
+  `GetRankInGroupAsync`** in PlaceOwner.luau (same yield, same result; clears the DeprecatedApi warning) — fold it into the next pass.
+- **R-017 (toe-out 20.9 / 25 vs 12 / 10) isn't in pass 3** — do it first in pass 4, then the real key-input dive hand-off, split step,
+  captures with hitbox visuals off, 2-player check, then R-016.
+- Peak-speed order not meaningful for the multi-key dive: agreed; start-time order (push leg → trunk → arms) is the right check there.

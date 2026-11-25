@@ -1,14 +1,15 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 5a55603
+- **Last reviewed commit:** 7d58376
 - **Current milestone:** M2 built — feel tuning + animation fit loop (T-046). Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-050
 - **Next review ID:** R-018
-- **Next answer ID:** A-034
+- **Next answer ID:** A-035
 - **Next run-request ID:** X-004
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 1:47 PM PST: T-046 pass 3 reviewed → A-034. CI was RED e5f4e1f..7f8722b (luau-lsp, Coder fixed in 6510049) and I missed it — ALWAYS check the latest CI run (mcp__github__actions_list) on every review.
 - 1:40 PM PST: T-046 pass 2 reviewed (21/21 fit, timing ±0.012, §9 chains in order, feet level) → A-033; §8 ankle roll ±30 added; R-017 minor toe-out 20.9/25 vs 12/10.
 - 1:27 PM PST: R-015 CLOSED (Studio full-jump apex 7.098, air ~0.70–0.71 at 60 fps). Q-007 → A-032 (30 fps tap ±0.1 OK). Next for Coder: T-046 pass 2, R-016, R-013/R-014, then T-011/T-048/T-049 serve.
 - 1:20 PM PST: T-046 pass 1 reviewed (20/21 poses fit; worst Δ 55 → 10) → A-031 approves its 4 deviations. Coder did pass 1 before seeing R-015 — A-031 puts R-015 next.
