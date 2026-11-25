@@ -9,6 +9,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 3:25 PM PST: human PAUSED ("i need to leave lets pause") and is closing everything on the PC (Coder loop, Studio, Rojo). 5-min check-in chain stopped (trig_01LZjWKdozfoNA4T2kYo5CHv disabled). Last reviewed 5337a88. On resume: double-click Start ProjectNET.bat (starts Rojo keepalive + Coder loop + Studio), click Rojo → Connect; queue R-020 (+A-035) → R-021 → R-013 → serve T-011/T-048/T-049; SPIKED clips (13-item list) whenever the human uploads them.
 - 3:08 PM PST: R-022 CLOSED (CI green), T-055 ACCEPTED (recharge hands on thighs, head down, 0.7 Hz huff). Queue: R-020 (+A-035) → R-021 → R-013 → serve T-011/T-048/T-049.
 - 2:50 PM PST: CI RED since 4c87b90 (luau-lsp TypeError PoseMath:805 from R-019) → R-022 do first + analyze.sh in the Coder pre-commit checks.
 - 2:48 PM PST: R-019 CLOSED (wind-up starts frame 1 when LMB held from the ground). Next R-020 (+A-035).
