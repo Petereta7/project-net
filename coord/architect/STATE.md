@@ -9,6 +9,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 1:03 PM PST: human: "figure everything else out on your own"; will upload SPIKED clips (12-item list in HUMAN.md) when able → analyse with ffmpeg frame-by-frame, character height = ruler, then write tuning tasks. Until then run autonomously: review T-047, T-045, T-046 passes; R-013/R-014 minors.
 - 12:58 PM PST: human: float 2× longer → T-047 (FloatTime 0.49; air 0.7198 / tap 0.4946; window 24.0345) placed FIRST in TASKS.
 - 12:55 PM PST: T-044 ACCEPTED (animations part 1), A-028 answers its 5 notes. Next T-045 (part 2 + dive check), then T-046 fit loop. Human wants to eyeball a 2-player test (Test → Clients 2).
 - 12:36 PM PST: T-043 ACCEPTED (thump = rbxasset action_jump_land; HUMAN item for a better sound ID). Next: T-044 animations part 1.
