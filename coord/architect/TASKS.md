@@ -1552,3 +1552,27 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   - Optional (cheap): a quiet thump at the leg slap from the existing contact-feedback pool, local + remote, half the ball-contact volume.
 - **Tests:** dive timeline keys include the drop + bounce (times sorted, inside the dive); knees at slide = −5; §8 clamps hold.
 - **Playtest / captures:** a real key-input dive: side capture at land + 0.03 (legs falling), + 0.07 (legs on the floor), + 0.12 (bounce), slide.
+
+### T-055 — Recharge pose: hands ON the knees, head down, out-of-breath huffing (human)
+- **Status:** OPEN (after T-054; animation batch with T-053/T-054)
+- **Milestone:** M6 / animation
+- **Why:** human, 2026-11-25 ~2:20 PM PST: "the charging animation for the stamina is inaccurate — the hands should be on the knees while looking down
+  and huffing like I'm out of breath". Today (T-046 pass 1 capture) the hands stop **in front of** the knees, Neck +25 keeps the head **up**, and the
+  breathing is a slow ±3° Waist bob at 0.5 Hz.
+- **Target:** ANIMATION_RESEARCH §6 "Recharge" (corrected) + §10.8 row.
+- **Spec:**
+  1. **PoseMetrics checks (new, pure, tested):** per hand, palm centre (hand part centre offset toward the palm, or the grip attachment) vs the same-side
+     knee joint and thigh: **hand 0.1–0.5 stud above the knee joint, on the front of the thigh, gap to the thigh surface ≤ 0.1, no penetration
+     > 0.05**; **face direction 50–70° below horizontal** (head look vector); trunk from vertical 45–55°; elbow included 155–175; knee included 145–160.
+  2. **Refit `Recharge`** (Root / Waist / Neck / Shoulders / Elbows / Hips / Knees) until every check passes on both sides; a `T-055:` comment per changed value.
+  3. **Breathing (replaces the Waist sine):** `Anim.Breath` → rate **0.7 Hz**, asymmetric cycle (inhale 40 %, eased; exhale 60 %, quicker start = a "huff"),
+     Waist pitch **+4.5** (lift) on the inhale, rounding back on the exhale, Neck following **+2**, shoulders shrug **0.08 stud** up on the inhale (via the
+     shoulder joints' offset or roll — whatever reads), small Root Y bob 0.03. **Hands stay planted:** the arm joints compensate (2-bone solve, or keyed
+     elbow offsets per breath phase) so the palm-to-thigh checks pass at every sampled point of a cycle. Rate, split and amplitudes in Config + TuneList.
+  4. **Optional sound slot:** `Config.Feedback.RechargeBreathSoundId = ""` — if set, play it once per breath (local + remote, quiet, pooled like the
+     T-043 thump). No built-in sound fits; leave it empty and add a HUMAN.md line asking for a breathing sound ID (like the thump item).
+  5. Entering / leaving Recharge blends as today (no pop); remote players identical.
+- **Tests:** the new PoseMetrics checks on hand-built CFrames (hand on thigh → pass, hand 0.3 in front → fail); breath curve: period 1/0.7, inhale
+  fraction 0.4, peak at 0.4 of the cycle, continuous at the cycle wrap.
+- **Playtest / captures (hitbox visuals off):** hold V: side + front captures at inhale peak and exhale bottom; print the checks at 12 points of one
+  breath cycle (all pass); measured breath rate.

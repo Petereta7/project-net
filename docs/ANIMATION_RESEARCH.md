@@ -120,7 +120,12 @@ cushion; head up watching the ball; recovery = push up, knees under the hips). (
 - **Jump (charge):** counter-movement — knees flex to ~80–90° (included ~95°) at full charge, trunk forward ~30°, arms swing **back** (upper arm
   ~−50° behind) during the dip, then forward/up to ~150° at takeoff. **Landing:** knees absorb to ~120° included for ~0.12 s.
 - **Ready / defensive stance (no ball):** knees ~140° included, trunk ~20° forward, arms loose in front (upper arm ~25°), weight on the balls of the feet.
-- **Recharge (V):** hands on the knees: trunk ~45° forward, upper arms ~40°, elbows ~150° included, knees ~150°; slow breathing bob (trunk ±3°, 0.5 Hz).
+- **Recharge (V) — "hands on knees, out of breath" (corrected 2026-11-25, human):** knees soft (~150° included), trunk ~45–55° forward with a
+  flat-to-slightly-rounded back, arms nearly straight (elbows ~160–170° included) with the **palms resting on the front of the thighs just above
+  the knees** (they bear weight — they must touch, not hover), **head hanging, looking at the floor** ~1–2 studs in front of the feet (face
+  50–70° below horizontal), and **heavy, fast breathing**: ~0.7 Hz (≈ 40 breaths/min, the rate after a hard sprint), quick inhale (~40 % of the
+  cycle: shoulders and upper back rise, trunk lifts 4–5°) and a sharper, slumping exhale (~60 %: shoulders drop, back rounds), shoulders shrug
+  ~0.08 stud with each breath. The hands stay planted on the thighs through the breathing (elbows absorb the motion).
 - **Sprint:** trunk ~10–15° forward lean over the run.
 
 ## 7. Fit criteria (T-046)
@@ -269,7 +274,7 @@ Reaching arm = the side the ball is on relative to the dive direction (default r
 ### 10.8 Recharge (V) and sprint
 | | Root | Waist | Neck | Shoulders | Elbows | Hips | Knees | Ankles |
 |---|---|---|---|---|---|---|---|---|
-| recharge (hands on knees) | Y −0.2, pitch −15 | −30 (± 3 at 0.5 Hz breathing) | +25 | +40 | +30 | +50 | −30 | +10 |
+| recharge (hands on knees) — **fit to the §6 world checks** (hands touching the thighs above the knees, head down, 0.7 Hz heavy breathing) | Y −0.2, pitch −15 | −30 (breath: +4.5 lift on inhale, round on exhale) | **head down (start ≈ −20)** | fit (palms on thighs) | fit (≈ 15, nearly straight) | +50 | −30 | +10 |
 | sprint (blended over Roblox's run) | — | −10 | +8 | — | — | — | — | — |
 
 ## 11. Joint synergy layers (applied on top of every pose)

@@ -55,6 +55,7 @@
 - **Human (2026-11-25 ~2:10 PM PST):** jump +60 % → **T-051** (4.8 / 11.2 studs, full jump 0.875 s in the air); LMB held through take-off starts the
   spike charge at the exact take-off → **T-052**; receive legs frozen → shuffle-step legs in every grounded hold → **T-053**; dive legs frozen up →
   legs slap down onto the floor with a small bounce → **T-054**. "Everything else looks good."
+- **Human (2026-11-25 ~2:20 PM PST):** recharge (V) should be hands on the knees, looking down, huffing out of breath → **T-055**.
 
 ## Priorities (from human)
 - 2026-11-22: Focus on ball physics + base mechanics (jump, block, receive, dive, set, spike). Everything else deferred. See docs/ROADMAP.md.
