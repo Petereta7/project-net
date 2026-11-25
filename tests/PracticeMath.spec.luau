@@ -118,9 +118,14 @@ return function(test)
 		local launch = PracticeMath.launch("Block", player, constant(0.5))
 		expect.vecNear(launch.p0, Vector3.new(2, 11, -6), 1e-9, "spiker point")
 		local plan = BallSim.plan(trajOf(launch))
-		expect.vecNear(plan.landPos, Vector3.new(-8, 0.75, -6), 1e-4, "landing pushed to BlockMinNetDistance")
+		expect.vecNear(
+			plan.landPos,
+			Vector3.new(-12, 0.75, -6),
+			1e-4,
+			"landing pushed to BlockMinNetDistance"
+		)
 		expect.equal(Court.sideOf(plan.landPos), "A", "side A")
-		local distance = (Vector3.new(-8, 0.75, -6) - launch.p0).Magnitude
+		local distance = (Vector3.new(-12, 0.75, -6) - launch.p0).Magnitude
 		expect.near(
 			launch.flightTime,
 			distance / Config.Practice.BlockSpeed,
@@ -134,8 +139,8 @@ return function(test)
 	test("every mode clears the net and the antennas anywhere on side A", function()
 		local checked = 0
 		for _, mode in { "Receive", "Set", "Spike", "Block" } :: { PracticeMath.Mode } do
-			for x = -29, -0.5, 2.5 do
-				for z = -15, 15, 3 do
+			for x = -44, -0.5, 2.5 do -- T-040: whole side A of the 90 x 45 court
+				for z = -22.5, 22.5, 4.5 do
 					for _, r in { 0, 0.5, 0.999 } do
 						local launch = PracticeMath.launch(mode, Vector3.new(x, 3, z), constant(r))
 						expectClean(launch, `{mode} at ({x}, {z}) r={r}`)

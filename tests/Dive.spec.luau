@@ -1,6 +1,6 @@
 --!strict
 -- T-024 Dive: lunge profile, timing windows, dive box and pop. Real Config: Distance 14, Duration 0.35, Recovery 0.8,
--- HitWindowAfter 0.2, box 3.5 x 2 x 5 at root + facing 1.5 - up 1.5, PopTargetX 10, PopApexY 22, Dive feel.
+-- HitWindowAfter 0.2, box 3.5 x 2 x 5 at root + facing 1.5 - up 1.5, PopTargetX 15 (T-040), PopApexY 22, Dive feel.
 
 local BallSim = require("../src/shared/BallSim")
 local Config = require("../src/shared/Config")
@@ -84,7 +84,7 @@ return function(test)
 		)
 	end)
 
-	test("dive pop from (-20, 1.2, 6) on side A: apex 22, lands (-10, 0.75, 3)", function()
+	test("dive pop from (-20, 1.2, 6) on side A: apex 22, lands (-15, 0.75, 3)", function()
 		local contact = Vector3.new(-20, 1.2, 6)
 		-- Incoming ball whose position at T0 is the contact.
 		local old = Trajectory.new(contact, Vector3.new(5, -20, 0), T0, nil, 80, 0)
@@ -97,7 +97,7 @@ return function(test)
 		local apex = Trajectory.positionAt(traj, Trajectory.apexTime(traj))
 		expect.near(apex.Y, 22, 1e-3, "apex y")
 		local landTime, landPos = Trajectory.landing(traj, BallSim.floorContactY())
-		expect.vecNear(landPos, Vector3.new(-10, 0.75, 3), 1e-3, "lands mid-court")
+		expect.vecNear(landPos, Vector3.new(-15, 0.75, 3), 1e-3, "lands mid-court")
 		expect.near(landTime - T0, flight, 1e-3, "flight time")
 		expect.truthy(flight > 1.4 and flight < 1.9, `flight time {flight} in (1.4, 1.9)`)
 		print(string.format("        dive pop flight time %.4f s", flight))
@@ -105,7 +105,7 @@ return function(test)
 
 	test("dive pop on side B mirrors the target", function()
 		local target = TouchMath.divePopTarget(Vector3.new(15, 1, -8), 1)
-		expect.vecNear(target, Vector3.new(10, 0.75, -4), 1e-9, "side B target")
+		expect.vecNear(target, Vector3.new(15, 0.75, -4), 1e-9, "side B target")
 	end)
 
 	test("A-025: claimed root near the predicted lunge path passes, far off fails", function()

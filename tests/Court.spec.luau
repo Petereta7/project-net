@@ -1,12 +1,12 @@
 --!strict
--- Court (T-005): corners, line edges, just-outside points, sides. Uses the real Config.Court (60 x 30, net 7.5).
+-- Court (T-005): corners, line edges, just-outside points, sides. Uses the real Config.Court (90 x 45 since T-040, net 7.5).
 
 local Config = require("../src/shared/Config")
 local Court = require("../src/shared/Court")
 local expect = require("./expect")
 
-local HL = Config.Court.Length / 2 -- 30
-local HW = Config.Court.Width / 2 -- 15
+local HL = Config.Court.Length / 2 -- 45
+local HW = Config.Court.Width / 2 -- 22.5
 local JUST = 1e-3 -- studs, "just outside" (well above float32 resolution at these magnitudes)
 
 local function v(x: number, z: number, y: number?): Vector3
@@ -14,6 +14,23 @@ local function v(x: number, z: number, y: number?): Vector3
 end
 
 return function(test)
+	test("T-040: court is 90 x 45 (half 45 x 22.5), out margin 22.5; in/out at the new lines", function()
+		expect.equal(Court.halfLength(), 45, "half length")
+		expect.equal(Court.halfWidth(), 22.5, "half width")
+		expect.truthy(Court.isIn(v(44.9, 0)), "x 44.9 in")
+		expect.equal(Court.isIn(v(45.1, 0)), false, "x 45.1 out")
+		expect.truthy(Court.isIn(v(-44.9, 0)), "x -44.9 in")
+		expect.equal(Court.isIn(v(-45.1, 0)), false, "x -45.1 out")
+		expect.truthy(Court.isIn(v(0, 22.4)), "z 22.4 in")
+		expect.equal(Court.isIn(v(0, 22.6)), false, "z 22.6 out")
+		expect.truthy(Court.isIn(v(0, -22.4)), "z -22.4 in")
+		expect.equal(Court.isIn(v(0, -22.6)), false, "z -22.6 out")
+		expect.equal(Court.isOutOfBounds(v(67.4, 0)), false, "x 67.4 inside the margin")
+		expect.truthy(Court.isOutOfBounds(v(67.6, 0)), "x 67.6 past the margin")
+		expect.equal(Court.isOutOfBounds(v(0, 44.9)), false, "z 44.9 inside the margin")
+		expect.truthy(Court.isOutOfBounds(v(0, 45.1)), "z 45.1 past the margin")
+	end)
+
 	test("centre and net line are in", function()
 		expect.truthy(Court.isIn(v(0, 0)), "origin")
 		expect.truthy(Court.isIn(v(0, HW)), "net at sideline")
