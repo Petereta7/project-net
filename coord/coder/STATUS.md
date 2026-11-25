@@ -1675,3 +1675,32 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
   - **Practice Spike** (root at x −4, take-off at launch + 0.19 so the apex meets the ball): `Spike by … charge 0.96 … contact
     (-5.23, 16.38, 0.00) speed 136.7`, correction 0.000. It landed out because of the scripted camera yaw, not the jump.
   - Console: clean apart from the known `rbxassetid://203785492` lines and the Assistant-plugin version warning.
+
+### T-052 — DONE @ 6330ad7
+- **ActionController:** if LMB goes down on the ground and not in the bump stance, it sets `lmbHeldFromGround`. Nothing charges and
+  nothing shows. Entering the stance or starting a receive charge marks it `lmbConsumed`, and releasing LMB clears it.
+  `CharacterController.releaseJump` (the frame our charged jump is released, after the float is armed) calls
+  `ActionController:OnTakeoff(os.clock())`. That calls `startSpike(at)` with `spikeChargeStart = at` exactly, when
+  `TouchMath.spikeStartFromGround(held and IsDown(PrimaryHit), consumed, true)`. Only our own jump calls OnTakeoff, so a walk-off
+  or fall never starts a spike. Dives and respawns clear the flag. LMB pressed in the air and RMB→feint work the same as before.
+- **Landing cancel:** pure `TouchMath.spikeLandingCancels(airborne, beenAirborne, sinceTakeoff?, grace)`. A take-off charge, and an
+  armed release from it, is only cancelled / whiffed by the floor once the character has been airborne, or after
+  `Spike.TakeoffGrace` **0.15** (Config + TuneList "Take-off grace (s)"). Charges started in the air: `sinceTakeoff` = nil, same as before.
+- **Tests:** 2 new tests (the 4 start cases from the spec + take-off + 0.2 s = 0.5; 7 landing-cancel cases incl. the grace edge).
+- Checks: `stylua --check src tests` OK, `selene src` 0/0/0, `lune run tests/run` 26 spec files, **301 passed, 0 failed**,
+  `rojo build` OK, `tools/analyze.sh` exit 0 (only the existing `GetRankInGroupAsync` warning).
+- **Playtest (MCP, Rojo synced, input via `NetDebugClient.InputInject`; Studio back in Edit):**
+  - LMB held on the ground alone for 1 s: no charge, no log line, nothing happens.
+  - LMB held + Space 0.8 s, released ×3: `[NET] Spike charge from take-off at 9308.649 / 9312.015 / 9315.383`. The Humanoid
+    `Jumping` StateChanged fires one frame later (9308.665 / 9312.032 / 9315.398, +16 ms). The charge start is the take-off clock.
+    Swings at take-off + 0.43 s whiffed (no ball), as expected.
+  - LMB released before take-off: nothing. Stance + LMB (receive charge) then a jump with LMB still held: nothing.
+  - LMB held, then RMB in the air: `Spike charge -> Feint`.
+  - **Practice Spike ×4** (root at x −4, LMB + Space held from the launch command, Space released at ball apex − 0.457 s,
+    LMB released at the ball apex): all 4 connected with `Spike by … charge 1.00 power 1.00 … contact (-3.35, 17.20, 0.00) speed
+    140.0`, root offset 1.10–3.34, correction 0.000. Take-off clock 9384.5068 = the logged charge start 9384.507. The ball then hit the
+    antenna because of the scripted camera yaw (the aim), not the timing (same as T-051).
+  - Console: clean apart from the known `rbxassetid://203785492` lines and the Assistant-plugin version warning.
+  - One harness note: MCP `user_mouse_input` LMB reached the game once (the first held jump started a charge, which the landing
+    cancelled because the button stayed held), but after that `InputController:IsDown("PrimaryHit")` was false while
+    UIS said pressed. So I used InputInject.
