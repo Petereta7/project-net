@@ -22,6 +22,7 @@
 --      leaves the ground rising (JumpMath.LAUNCH_VY; BlockTakeoff for a standing jump at the net); Landing when it lands after
 --      >= Anim.LandMinAir in the air (BlockLanding, arms tucked, if it blocked in that jump). SplitStep (additive) when
 --      the stance starts; BlockPress (additive) on a block contact (local fireBlock / others' "Block" broadcast).
+--   1b. T-053 shuffle steps (PoseMath.shuffle) on the legs of a moving Stance / Ready / BlockReady / SetReady hold.
 --   3. §11 layers: foot plant (grounded hold poses, unless the one-shot says FootPlant = false, which keeps its sheet
 --      ankle pitch and only levels the foot sideways; a one-shot blends back into the planted hold; the approach heel plant
 --      wins for Anim.HeelPlantTime), §8 clamp (PoseMath.clampPose, the cocking exception for the spike), head look-at
@@ -102,6 +103,10 @@ type CharState = {
 	holdStart: number,
 	diveShot: OneShot?,
 	blockedInAir: boolean,
+	shufflePhase: number, -- T-053
+	shuffleW: number,
+	shuffleForward: number,
+	shuffleRight: number,
 }
 
 local NONE: Layer = table.freeze({ pose = table.freeze({}) :: Pose, w = 0 })
@@ -131,6 +136,8 @@ end
 -- Hold poses whose feet are on the floor (§11 rule 1 applies).
 local GROUNDED_HOLDS =
 	{ Ready = true, BlockReady = true, Stance = true, SetReady = true, JumpCharge = true, Recharge = true }
+-- T-053: grounded holds whose legs shuffle-step while the character moves.
+local SHUFFLE_HOLDS = { Ready = true, BlockReady = true, Stance = true, SetReady = true }
 
 local BodyAnimator = {}
 
@@ -193,6 +200,10 @@ local function getState(character: Model): CharState?
 		holdStart = 0,
 		diveShot = nil,
 		blockedInAir = false,
+		shufflePhase = 0,
+		shuffleW = 0,
+		shuffleForward = 1,
+		shuffleRight = 0,
 	}
 	states[character] = st
 	return st
@@ -412,6 +423,41 @@ local function writeJoints(st: CharState, layer: Layer)
 	end
 end
 
+-- T-053: the shuffle-step leg layer on a grounded hold (§10.1 / §10.2), phase advanced by the distance moved, direction
+-- in the character's frame (kept from the last moving frame, so a stop settles in place). Weight rises / falls by at most
+-- dt / Shuffle.SettleTime; it only stays on while the hold is grounded and leaves the upper body alone.
+local function shuffleLegs(
+	st: CharState,
+	hold: Layer,
+	holdBase: string,
+	airborne: boolean,
+	velocity: Vector3,
+	speed: number,
+	dt: number
+): Layer
+	local target = if not airborne and SHUFFLE_HOLDS[holdBase]
+		then PoseMath.shuffleWeight(speed, Tune.get("Anim.Shuffle.FadeSpeed"))
+		else 0
+	st.shuffleW = if airborne or not GROUNDED_HOLDS[holdBase]
+		then 0
+		else PoseMath.settle(st.shuffleW, target, dt, Tune.get("Anim.Shuffle.SettleTime"))
+	st.shufflePhase = PoseMath.shufflePhase(st.shufflePhase, speed, dt, Tune.get("Anim.Shuffle.CycleLength"))
+	if speed > 0.1 then
+		local v = st.root.CFrame:VectorToObjectSpace(velocity)
+		st.shuffleForward, st.shuffleRight = -v.Z / speed, v.X / speed
+	end
+	if st.shuffleW <= 0 then
+		return hold
+	end
+	local delta = PoseMath.shuffle(st.shufflePhase, st.shuffleForward, st.shuffleRight, st.shuffleW, {
+		HipSwing = Tune.get("Anim.Shuffle.HipSwing"),
+		KneeLift = Tune.get("Anim.Shuffle.KneeLift"),
+		HipRoll = Tune.get("Anim.Shuffle.HipRoll"),
+		RootBob = Tune.get("Anim.Shuffle.RootBob"),
+	})
+	return { pose = PoseMath.addRaw(hold.pose, delta), w = hold.w }
+end
+
 local function stepCharacter(st: CharState, isLocal: boolean, now: number, dt: number, ballPos: Vector3?)
 	local airborne = isAirborne(st, isLocal)
 	local velocity = st.root.AssemblyLinearVelocity
@@ -501,6 +547,8 @@ local function stepCharacter(st: CharState, isLocal: boolean, now: number, dt: n
 	end
 	local k = PoseMath.ease("QuadOut", (now - st.holdSwitch) / math.max(st.holdBlend, 1e-3))
 	local hold = lerpLayer(st.holdFrom, target, k)
+	local holdBase = if string.sub(name, 1, 6) == "Force:" then string.sub(name, 7) else name
+	hold = shuffleLegs(st, hold, holdBase, airborne, velocity, speed, dt)
 	st.hold = hold
 
 	local out = hold

@@ -133,6 +133,13 @@ add("Animation", "Anim.SpikeCockBlend", 0.01)
 add("Animation", "Anim.LandMinAir", 0.01)
 add("Animation", "Anim.HeelPlantTime", 0.01)
 add("Animation", "Anim.LookRate", 0.5)
+add("Animation", "Anim.Shuffle.SettleTime", 0.01, nil, nil, "Shuffle settle (s)") -- T-053
+add("Animation", "Anim.Shuffle.CycleLength", 0.2, nil, nil, "Shuffle cycle (studs)")
+add("Animation", "Anim.Shuffle.FadeSpeed", 0.2, nil, nil, "Shuffle fade speed")
+add("Animation", "Anim.Shuffle.HipSwing", 1, nil, nil, "Shuffle hip swing")
+add("Animation", "Anim.Shuffle.KneeLift", 1, nil, nil, "Shuffle knee lift")
+add("Animation", "Anim.Shuffle.HipRoll", 1, nil, nil, "Shuffle hip roll")
+add("Animation", "Anim.Shuffle.RootBob", 0.01, nil, nil, "Shuffle bob")
 for _, name in
 	{
 		"Receive",

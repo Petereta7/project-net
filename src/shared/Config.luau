@@ -481,6 +481,17 @@ local Config = {
 		NetChargeStep = 0.1, -- T-044, a replicated pose charge is sent rounded to this step
 		BreathAmplitude = 3, -- §10.8, degrees of Waist pitch the recharge breathing bob adds and takes away
 		BreathRate = 0.5, -- §10.8, Hz of the recharge breathing bob
+		-- T-053 shuffle steps (§10.1 / §10.2): a leg layer added to the grounded holds (Stance, Ready, BlockReady,
+		-- SetReady) while the character moves (PoseMath.shuffle). One cycle = a left + right step pair.
+		Shuffle = {
+			CycleLength = 4, -- studs of travel per cycle (~2.4 cycles/s at stance speed 9.6)
+			HipSwing = 18, -- degrees of hip pitch either side when moving forward / back
+			KneeLift = 20, -- degrees of extra knee bend at mid-swing (~0.3 stud foot lift)
+			HipRoll = 10, -- degrees the lead leg's hip rolls out when moving sideways (the trail leg closes, never crosses)
+			RootBob = 0.06, -- studs the body drops at each foot strike (2x the cycle frequency)
+			FadeSpeed = 3, -- studs/s: the layer's weight is speed / this, capped at 1
+			SettleTime = 0.15, -- s the legs take to settle back into the hold after a stop
+		},
 		-- §10.7 dive timeline (PoseMath.diveKeys), s from the dive start: lunge / flight / hands-land key times, the slide
 		-- key Slide after the landing; the recovery takes the last RecoverTime of Dive.Duration + Dive.Recovery with the
 		-- hands under the shoulders at +HandsUnder and the push-up (knees under) at +Push.

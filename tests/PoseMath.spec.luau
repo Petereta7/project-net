@@ -436,4 +436,84 @@ return function(test)
 			expect.equal(PoseMath.takeoffShot(false, true), "Takeoff")
 		end
 	)
+	local SHUFFLE = Config.Anim.Shuffle
+
+	test("T-053 shuffle: phase 0.25 moving forward puts the lead (left) hip HipSwing forward", function()
+		local d = PoseMath.shuffle(0.25, 1, 0, 1, SHUFFLE)
+		expect.near(d.LeftHip.pitch :: number, SHUFFLE.HipSwing, 1e-9)
+		expect.near(d.RightHip.pitch :: number, -SHUFFLE.HipSwing, 1e-9)
+		expect.near(d.LeftHip.roll :: number, 0, 1e-9)
+		expect.near(d.RightHip.roll :: number, 0, 1e-9)
+		-- strike: Root bob at its lowest
+		expect.vecNear(d.Root.offset :: Vector3, Vector3.new(0, -SHUFFLE.RootBob, 0), 1e-9)
+		-- mid-swing of the left leg (phase 0): knee lift on the left only, no bob
+		local m = PoseMath.shuffle(0, 1, 0, 1, SHUFFLE)
+		expect.near(m.LeftKnee.pitch :: number, -SHUFFLE.KneeLift, 1e-9)
+		expect.near(m.RightKnee.pitch :: number, 0, 1e-9)
+		expect.vecNear(m.Root.offset :: Vector3, Vector3.zero, 1e-9)
+		-- moving back swings the other way
+		local b = PoseMath.shuffle(0.25, -1, 0, 1, SHUFFLE)
+		expect.near(b.LeftHip.pitch :: number, -SHUFFLE.HipSwing, 1e-9)
+	end)
+
+	test("T-053 shuffle: sideways rolls the lead leg only, no pitch swing", function()
+		for i = 0, 15 do
+			local phase = i / 16
+			local r = PoseMath.shuffle(phase, 0, 1, 1, SHUFFLE)
+			expect.near(r.LeftHip.roll :: number, 0, 1e-9, `right move, left roll @ {phase}`)
+			expect.truthy((r.RightHip.roll :: number) >= 0, `right move, right roll @ {phase}`)
+			expect.near(r.LeftHip.pitch :: number, 0, 1e-9)
+			local l = PoseMath.shuffle(phase, 0, -1, 1, SHUFFLE)
+			expect.near(l.RightHip.roll :: number, 0, 1e-9, `left move, right roll @ {phase}`)
+			expect.truthy((l.LeftHip.roll :: number) >= 0, `left move, left roll @ {phase}`)
+		end
+		-- the lead leg is planted wide at its strike (right strikes at 0.75)
+		expect.near(PoseMath.shuffle(0.75, 0, 1, 1, SHUFFLE).RightHip.roll :: number, SHUFFLE.HipRoll, 1e-9)
+		expect.near(PoseMath.shuffle(0.25, 0, -1, 1, SHUFFLE).LeftHip.roll :: number, SHUFFLE.HipRoll, 1e-9)
+	end)
+
+	test("T-053 shuffle: speed 0 -> zero offsets; weight ramps and settles without a pop", function()
+		local w = PoseMath.shuffleWeight(0, SHUFFLE.FadeSpeed)
+		expect.equal(w, 0)
+		expect.equal(next(PoseMath.shuffle(0.25, 1, 0, w, SHUFFLE)), nil)
+		expect.near(PoseMath.shuffleWeight(1.5, 3), 0.5, 1e-9)
+		expect.equal(PoseMath.shuffleWeight(9.6, 3), 1)
+		-- settle 1 -> 0 at 60 fps: done at SettleTime, never jumps more than dt / SettleTime
+		local cur, t = 1, 0
+		while cur > 0 do
+			local nextW = PoseMath.settle(cur, 0, 1 / 60, SHUFFLE.SettleTime)
+			expect.truthy(cur - nextW <= (1 / 60) / SHUFFLE.SettleTime + 1e-9, "step")
+			cur, t = nextW, t + 1 / 60
+		end
+		expect.near(t, SHUFFLE.SettleTime, 1 / 60 + 1e-9)
+		-- phase: 9.6 studs/s over 1 s on a 4-stud cycle = 2.4 cycles -> 0.4
+		local phase = 0
+		for _ = 1, 60 do
+			phase = PoseMath.shufflePhase(phase, 9.6, 1 / 60, SHUFFLE.CycleLength)
+		end
+		expect.near(phase, 0.4, 1e-6)
+	end)
+
+	test("T-053 shuffle: foot spacing never below 0.8 x the hold width over a sampled cycle", function()
+		for _, holdName in { "Stance", "Ready", "BlockReady", "SetReady" } do
+			local hold = PoseMath.expand(Config.Anim.Poses[holdName])
+			local width = PoseMath.footSpacing(hold, 0.5, 1.2, 1.2)
+			expect.truthy(width > 0, `{holdName} width`)
+			for _, dir in
+				{ { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 }, { 0.7071, 0.7071 }, { -0.7071, -0.7071 } }
+			do
+				for i = 0, 31 do
+					local d = PoseMath.shuffle(i / 32, dir[1], dir[2], 1, SHUFFLE)
+					local spacing = PoseMath.footSpacing(PoseMath.addRaw(hold, d), 0.5, 1.2, 1.2)
+					expect.truthy(
+						spacing >= 0.8 * width,
+						`{holdName} dir {dir[1]},{dir[2]} phase {i / 32}: {spacing} < 0.8 x {width}`
+					)
+				end
+			end
+			local _, clamped =
+				PoseMath.clampPose(PoseMath.addRaw(hold, PoseMath.shuffle(0.25, 1, 0, 1, SHUFFLE)))
+			expect.equal(#clamped, 0, `{holdName} + shuffle clamped`)
+		end
+	end)
 end

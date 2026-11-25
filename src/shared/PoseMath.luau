@@ -614,6 +614,82 @@ function PoseMath.sprintWeight(speed: number, walk: number, sprint: number): num
 	return math.clamp((speed - walk) / (sprint - walk), 0, 1)
 end
 
+export type ShuffleParams = {
+	HipSwing: number,
+	KneeLift: number,
+	HipRoll: number,
+	RootBob: number,
+}
+
+-- T-053: the shuffle cycle's phase (0..1) after moving `speed` studs/s for `dt` s, one cycle per `cycleLength` studs.
+function PoseMath.shufflePhase(phase: number, speed: number, dt: number, cycleLength: number): number
+	return (phase + speed * dt / math.max(cycleLength, 1e-3)) % 1
+end
+
+-- T-053: the shuffle layer's weight 0..1 from the ground speed (0 standing, 1 at `fadeSpeed` and above).
+function PoseMath.shuffleWeight(speed: number, fadeSpeed: number): number
+	return math.clamp(speed / math.max(fadeSpeed, 1e-3), 0, 1)
+end
+
+-- T-053: move `current` toward `target` by at most dt / `time` (a full 1 -> 0 settle takes `time` s, no pop).
+function PoseMath.settle(current: number, target: number, dt: number, time: number): number
+	local step = dt / math.max(time, 1e-3)
+	if target > current then
+		return math.min(target, current + step)
+	end
+	return math.max(target, current - step)
+end
+
+-- T-053 §10.1 / §10.2 shuffle steps: the leg delta (hips / knees + Root bob) added to a grounded hold while it moves.
+-- `phase` 0..1 = one left + right step pair; `forward` / `right` = the move direction in the character's frame (unit,
+-- + = forward / to the character's right); `weight` 0..1 scales everything (0 = an empty delta).
+-- Left leg swings around phase 0 (mid-swing, knee lift peak) and strikes at 0.25; the right leg half a cycle later
+-- (mid-swing 0.5, strike 0.75). Forward / back: hip pitch = +-HipSwing x sin(2 pi phase), the right leg opposite, so the
+-- swing leg reaches HipSwing forward at its strike. Sideways: only the lead leg (the side of the move) rolls out, up to
+-- HipRoll at its strike, and relaxes while the trail leg swings in, so the trail never closes past the hold width.
+-- Root drops RootBob at each strike (2x the cycle frequency).
+function PoseMath.shuffle(
+	phase: number,
+	forward: number,
+	right: number,
+	weight: number,
+	p: ShuffleParams
+): Pose
+	if weight <= 0 then
+		return {}
+	end
+	local s = math.sin(2 * math.pi * phase)
+	local c = math.cos(2 * math.pi * phase)
+	local swing = forward * p.HipSwing * s * weight
+	local liftL = -p.KneeLift * math.max(0, c) * weight
+	local liftR = -p.KneeLift * math.max(0, -c) * weight
+	local rollL = if right < 0 then -right * p.HipRoll * (0.5 + 0.5 * s) * weight else 0
+	local rollR = if right > 0 then right * p.HipRoll * (0.5 - 0.5 * s) * weight else 0
+	local bob = -p.RootBob * (0.5 - 0.5 * math.cos(4 * math.pi * phase)) * weight
+	return {
+		LeftHip = { pitch = swing, roll = rollL },
+		RightHip = { pitch = -swing, roll = rollR },
+		LeftKnee = { pitch = liftL },
+		RightKnee = { pitch = liftR },
+		Root = { offset = Vector3.new(0, bob, 0) },
+	}
+end
+
+-- T-053 test aid: the distance between the feet across the body (right foot X - left foot X, root space) for a pose,
+-- with the hips `hipHalfWidth` either side of the root and straight segments `thigh` / `shin` long.
+function PoseMath.footSpacing(pose: Pose, hipHalfWidth: number, thigh: number, shin: number): number
+	local root = PoseMath.toCFrame("Root", pose.Root or {}).Rotation
+	local x = {}
+	for i, side in { "Left", "Right" } do
+		local hip = PoseMath.toCFrame(side .. "Hip", pose[side .. "Hip"] or {}).Rotation
+		local knee = PoseMath.toCFrame(side .. "Knee", pose[side .. "Knee"] or {}).Rotation
+		local hipPos = Vector3.new(if i == 1 then -hipHalfWidth else hipHalfWidth, 0, 0)
+		local foot = hipPos + hip * (Vector3.new(0, -thigh, 0) + knee * Vector3.new(0, -shin, 0))
+		x[i] = (root * foot).X
+	end
+	return x[2] - x[1]
+end
+
 -- R-016: the take-off one-shot. A standing jump at the net (nearNet = TouchMath.blockInNetRange at take-off) is a block
 -- jump; anything with an approach, or away from the net, is the plain take-off.
 function PoseMath.takeoffShot(nearNet: boolean, approach: boolean): string
