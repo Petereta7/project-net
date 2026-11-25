@@ -207,7 +207,8 @@
   name), an approach jump there plays Takeoff.
 
 ### R-017 — minor — T-046 pass 2 — Config.Anim Ready / Stance hips — toe-out out of tolerance after the wider stance
-- **Status:** OPEN (fold into T-046 pass 3)
+- **Status:** CLOSED (verified @ 5c1e141 — hip yaw takes back the roll's out-turn; L / R toe-out Ready 12.4 / 12.4, Stance 16.3 / 13.6, receive keys
+  12.5–13.0, all within ±8; width 2.25–2.54; kneeOverToe −0.18 … −0.33 (half foot 0.5); stopping Stance L at 16.3 to avoid knee-in is the right call)
 - **Problem:** pass 2 reports toe-out Ready **16.1 / 20.9** vs sheet 12 and Stance **17 / 25** vs 10 (§10.1 / §10.2) and calls it in tolerance;
   20.9 is Δ 8.9 and 25 is Δ 15 (±8). The extra out-turn comes from the hip roll 14 → 24 (the roll also turns the foot out). Duck feet read badly
   from behind and the knee-over-pinky-toe cue (§11 rule 2) depends on the foot direction.
