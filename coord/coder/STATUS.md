@@ -1642,7 +1642,7 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
   the known `rbxassetid://203785492` lines and the Assistant-plugin version warning. Studio back in Edit.
 - Remaining open minor: R-013 (SpawnLocation). T-046 waits only on the 2-player check (HUMAN.md); T-011 is next after it.
 
-### T-051 — DONE @ b639edd
+### T-051 — DONE @ 2e9fe45 (rebased from b639edd)
 - **Config:** `Jump.MinHeight` 3 → **4.8**, `MaxHeight` 7 → **11.2** (`-- T-051 human: +60 % (was 3 / 7)`). Float is unchanged.
   `Practice.BlockSpikerHeight` 11 → **15.2** (see the audit).
 - **Tests:** JumpMath Config-default case re-derived and matching your table: full launch 9.7279 / v0 61.784 / air 0.8748, tap
