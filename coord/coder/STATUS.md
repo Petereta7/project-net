@@ -1154,7 +1154,7 @@ Checks: stylua ✅ selene 0/0/0 ✅ lune 253/0 ✅ rojo build ✅ analyze.sh 0 T
 - Console: clean apart from the known `rbxassetid://203785492` lines, the Assistant-plugin-version warning, and one error from my own MCP
   probe (requiring a fresh, un-Init'ed module copy in the command context — not the game's instance).
 
-### T-044 — DONE @ 6e03679
+### T-044 — DONE @ 4d18152 (rebased from 6e03679)
 Procedural body animations, part 1. **Framework + replication + part-1 poses + placeholders removed + tests.**
 - **`shared/PoseMath`** (pure): sheet-convention poses, `expand` (pair names → both sides, side entries override, typos raise),
   `lerpPose` / `blend` / `add` / `scale`, easings (Linear / QuadOut / QuadInOut / BackOut), §8 `clampJoint` / `clampPose` (hinges and
