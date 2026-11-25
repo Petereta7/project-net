@@ -79,6 +79,7 @@ local diveVelocity: LinearVelocity? = nil
 
 -- T-036 jump float
 local floatArmed = false -- airborne from our own charged jump
+local floatLaunched = false -- R-012: a step after release saw vy > JumpMath.LAUNCH_VY (the jump really left the ground)
 local floatForce: VectorForce? = nil
 
 -- T-039: the character faces the camera only with FaceCamera and shift lock on.
@@ -154,6 +155,7 @@ local function releaseJump()
 	h:SetStateEnabled(Enum.HumanoidStateType.Jumping, true)
 	h:ChangeState(Enum.HumanoidStateType.Jumping)
 	floatArmed = true
+	floatLaunched = false
 end
 
 -- T-036: the VectorForce that cancels part of gravity near the apex (created once per character, off when idle).
@@ -177,7 +179,8 @@ local function floatConstraint(root: BasePart): VectorForce
 	return vf
 end
 
--- T-036: every PreSimulation step. Float on while our jump is airborne and |vy| is inside the window.
+-- T-036: every PreSimulation step. Float on while our jump is airborne and |vy| is inside the window
+-- (R-012: only after the jump has launched, see JumpMath.floatOn).
 local function stepFloat()
 	local h = humanoid
 	local root = h and h.RootPart
@@ -187,7 +190,12 @@ local function stepFloat()
 	local on = false
 	local cut = Tune.get("Jump.FloatGravityCut")
 	if floatArmed and h.Health > 0 and cut > 0 then
-		on = math.abs(root.AssemblyLinearVelocity.Y) < floatWindow()
+		-- R-012: no force in the launch frame (still grounded at vy ~ 0); wait for the first rising step.
+		local vy = root.AssemblyLinearVelocity.Y
+		if not floatLaunched and vy > JumpMath.LAUNCH_VY then
+			floatLaunched = true
+		end
+		on = JumpMath.floatOn(floatLaunched, vy, floatWindow())
 	end
 	local existing = floatForce
 	if not on then
@@ -394,6 +402,7 @@ local function onCharacter(character: Model)
 	diveQueuedUntil = 0
 	diveVelocity = nil
 	floatArmed = false
+	floatLaunched = false
 	floatForce = nil
 	local h = character:WaitForChild("Humanoid", 10)
 	if not h or not h:IsA("Humanoid") then

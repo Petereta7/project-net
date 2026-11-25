@@ -66,4 +66,12 @@ function JumpMath.airTime(target: number, g: number, w: number, c: number): numb
 	return 2 * up
 end
 
+-- R-012 (A-027): the float force is on only once the jump has really launched (a step saw vy > LAUNCH_VY after
+-- release) and |vy| is inside the window. Before launch the root is still grounded at vy ~ 0, which would otherwise
+-- turn the force on for the launch frame and add ~0.35 studs to the apex.
+JumpMath.LAUNCH_VY = 1
+function JumpMath.floatOn(launched: boolean, vy: number, w: number): boolean
+	return launched and math.abs(vy) < w
+end
+
 return JumpMath

@@ -83,4 +83,12 @@ return function(test)
 		local w = JumpMath.windowFromTime(0.4, G, C)
 		expect.near(2 * w / (G * (1 - C)), 0.4, 1e-12)
 	end)
+
+	test("R-012 floatOn: off until launched, then |vy| < window", function()
+		expect.equal(JumpMath.floatOn(false, 0, 12), false)
+		expect.equal(JumpMath.floatOn(true, 50, 12), false)
+		expect.equal(JumpMath.floatOn(true, 5, 12), true)
+		expect.equal(JumpMath.floatOn(true, -11.9, 12), true)
+		expect.equal(JumpMath.floatOn(true, -12, 12), false)
+	end)
 end
