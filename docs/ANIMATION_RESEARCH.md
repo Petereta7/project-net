@@ -135,7 +135,7 @@ sign convention (pitch = sagittal, roll = side, yaw = twist).
 
 | R15 joint | motion (clinical) | clinical ROM | game clamp (R15) |
 |---|---|---|---|
-| LeftShoulder / RightShoulder | flexion / extension | 180 / 40–60 | pitch −60 … +180 (flexion beyond 180 is not physical — cap there) |
+| LeftShoulder / RightShoulder | flexion / extension | 180 / 40–60 | pitch −70 … +180 (−70: athletes' approach backswing reaches ~80–90° behind *in world space* incl. trunk lean — Honish 2005; flexion cap 180) |
 | | abduction / adduction | 160–180 / 30 | roll outward 0 … +180, inward to −40 |
 | | external / internal rotation | 90 / 70 | yaw −80 (internal) … +100 (external) — **spike/serve cocking exception: external rotation up to +140** (overhead athletes exceed clinical norms) |
 | LeftElbow / RightElbow | flexion / extension | 140–150 / 0 | pitch 0 … +150 (**never hyperextend**) |
@@ -175,3 +175,116 @@ animations must do the same — a single lerp of every joint at once looks robot
 - Physiopedia — *Range of Motion Normative Values*: https://www.physio-pedia.com/Range_of_Motion_Normative_Values
 - Wedaman, Tant & Wilkerson — volleyball spike kinematics (ISBS): https://ojs.ub.uni-konstanz.de/cpa/article/view/2144/2003
 - Liu et al. 2024 — jump-serve segmental angular momentum, *PeerJ*: https://peerj.com/articles/18000
+
+## 10. Full-body keyframe sheets (every joint, feet included)
+
+Human, 2026-11-25: *"everything — the arms swinging back, the twisting of the foot, the bend of the joint, the depth of the squat — a full
+analysis on skeleton and joint synergy and movement."* These sheets are the **authoritative R15 values** (they supersede §1–6 where they
+differ). Units: degrees, studs, seconds. Conventions (§0): pitch + = forward/up for shoulders/elbows/hips, knee − = bend, ankle + = toes up
+(dorsiflexion) / − = pointed (plantarflexion), Waist/Root − = lean forward, Neck + = look up. **roll + = outward (abduction) and yaw + =
+external rotation, both mirrored per side** (the Coder maps the sign per side). Root yaw + = turn to the character's left. "L/R" = left/right
+side of a right-handed player; mirror everything for a left-handed setting later. Omitted joints = 0. `×c` = scaled by charge 0..1.
+
+R15 skeleton notes: one spine joint (Waist) + Root, so trunk bend is split ~40 % Root / 60 % Waist; **no clavicle/scapula** (can't shrug —
+fake "shoulders to ears" with Neck −5 and shoulder pitch +5); **no toe joint** (toe-off = ankle plantarflexion with the heel lifting via Root
+offset). R15 segment lengths (default scale ≈ UpperLeg 1.2, LowerLeg 1.2, UpperArm 1.1, LowerArm 1.1) give the Root drops below.
+
+### 10.1 Ready / defensive stance (no ball yet) — cues: feet slightly wider than shoulders, weight on the balls of the feet, knees over toes, arms bent in front, palms up, head up (UVic; Volleyball Canada; Ireland LTPD)
+| Root | Waist | Neck | Shoulders L/R | Elbows | Wrists | Hips L/R | Knees | Ankles |
+|---|---|---|---|---|---|---|---|---|
+| Y −0.15, pitch −8 | pitch −12 | +15 | pitch +45, roll +10, yaw +10 | +60 | +10 (palms up) | pitch +30, **roll +14** (wide), **yaw +12** (toes out) | −40 | +18 (shin over toes, heels light) |
+Weight on the balls of the feet = Root offset Z −0.05 (forward). **Split step** when an opponent hits (and when entering bump stance): a 0.12 s
+hop — Root Y +0.15 then −0.1, knees −40 → −25 → −50 → −40.
+
+### 10.2 Forearm pass (bump stance → contact → follow-through) — Ridgway & Hamilton (D-I passers) + Volleyball Canada passing
+| phase (t) | Root | Waist | Neck | Shoulders | Elbows | Wrists | Hips L / R | Knees L / R | Ankles |
+|---|---|---|---|---|---|---|---|---|---|
+| stance (hold) | Y −0.40, pitch −10 | −18 | +20 | pitch +53, roll −10 (arms together), yaw +12 inward-rotate thumbs down | +21 −10×c | −20 (thumbs down, platform locked) | +62 / +50 (**left/target-side foot forward**), roll +14, yaw +10 | −48 / −42 | +5 |
+| contact (0.12) | Y −0.20, Z −0.15 (weight to front foot), pitch −8 | −12 | +15 | +71 | 0 | −20 | +45 / +33 | −33 / −30 | −5 |
+| end (0.30) | Y −0.08, pitch −8 | −12 | +10 | +100 (world 86°, **never past horizontal**) | +5 | −15 | +32 / +22 | −21 / −18 | −15 (rising to the toes) |
+Chain (§9): knees/hips start at 0; Root rise at 0; shoulders start +0.03; arms do **not** swing on their own — the platform rises with the body.
+Angle the platform toward the target: shoulder on the far side from the target lifted 6° (roll), trunk tilted 4° (Waist roll) toward it.
+
+### 10.3 Overhead pass / set — Human Kinetics (Schmidt), UVic, set coaching cues
+| phase (t) | Root | Waist | Neck | Shoulders | Elbows | Wrists | Hips L / R | Knees L / R | Ankles |
+|---|---|---|---|---|---|---|---|---|---|
+| under the ball (hold while F/R armed, ≥0.1) | Y −0.35, pitch −5 | 0 | +15 (eyes up) | pitch +145, **roll +35 (elbows out)**, yaw +20 | +110 (hands 0.3 above forehead, "window") | −30 (cocked back) | +35 / +45 (**right foot forward**), roll +10, yaw +8 | −55 / −60 | +15 |
+| extend (t 0–0.12; knees first, elbows +0.02, wrists +0.05) | Y 0, pitch 0 | 0 | +15 | +165, roll +25 | +15 | +20 (fingers push through) | +10 / +12 | −10 / −12 | **−15 (up on the toes)** |
+| follow-through (0.12–0.30) | Z −0.1 (step toward target) | 0 | +10 | +170 | +5 | +25 | +5 | −5 | 0 |
+| back set (R): extend instead to | Y 0, pitch +5, Z +0.15 (hips push forward) | **+20 (arch)** | +25 | +172 | +20 | +15 | +5 | −10 | −15 |
+
+### 10.4 Jump — counter-movement with arm swing (Honish 2005 plant data; Cefai et al. 2024 arm-swing CMJ; U Calgary approach cues)
+| phase | Root | Waist | Neck | Shoulders | Elbows | Hips | Knees | Ankles |
+|---|---|---|---|---|---|---|---|---|
+| dip (Space held), `×c` from a 25 % crouch at c=0 | Y −0.93×c, pitch −10×c | −15×c (trunk ~25°) | +25 | **−65×c (arms swung back, ~parallel to the floor in world)**, roll +20 | +10 | +100×c (thigh ~75° from vertical) | −90×c (knee included ~90°, Honish ≈ 88–113) | +15×c (heels down, shin over toes) |
+| take-off (release; chain: hips 0–0.10, knees 0.03–0.13, ankles 0.06–0.15; arms 0–0.15) | Y 0, pitch 0 | +5 | +25 | **+160 (double-arm swing up)**, roll +10 | +10 | +5 | −5 (≈ 172° included, near full extension) | **−35 (toe-off)** |
+| airborne neutral (no spike/block) | 0 | 0 | +15 | +40 | +20 | +10 | −20 | −25 |
+| landing (touchdown; reverse chain: ankles 0–0.06, knees 0.03–0.12, hips 0.05–0.14; recover by 0.35) | Y −0.5, pitch −10 | −20 | +10 | +45 (arms forward for balance) | +30 | +55, roll +12 | −55 (included ~125°) | +20 |
+Approach variant (moving ≥ 12 studs/s when the charge starts — real approach "slow–quick–quick", heel-then-toe plant, 45° angle to the net):
+add Root yaw −20 (right shoulder back, body turned), left foot ahead (left hip +15, right hip −5), last-step **heel plant** (ankles +25 for the
+first 0.06 s of the dip, then to the table value), arms "abducted and hyper-extended behind" (roll +30).
+
+### 10.5 Spike — cocking `×c`, action, follow-through (Reeser 2010; Wedaman et al.: prep 0.13–0.14 s, action 0.17–0.19 s; Wikipedia approach)
+| phase | Root | Waist | Neck | R shoulder (hit) | R elbow | R wrist | L shoulder | L elbow | Hips | Knees | Ankles |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| cocked (LMB held in air, blend 0.13 s, `×c`) | yaw −10 (hit side back), pitch +5 | **pitch +15 (arch), yaw −25 (rotate away)** | +25, yaw +25 (eyes stay on the ball) | pitch +130, **roll +60**, **yaw +120 (external rotation, §8 exception)** | +100 | −40 (hyper-extended) | +155 (points at the ball), roll +10 | +15 | −10 (bow) | **−70 (heels kick back)** | −30 |
+| action (release, chain: Root/Waist 0–0.10, L arm 0–0.10, R shoulder 0.03–0.12, R elbow 0.06–0.12, R wrist 0.09–0.14; **contact ≈ 0.10**) | yaw +10, pitch −5 | pitch −25, yaw +10 (rotate through) | +15, yaw 0 | pitch +140, roll +20, **yaw −20 (internal-rotation whip)** | +25 (included ~155° at contact) | +40 (wrist snap) | +30 (pulls down to the chest) | +60 | **+45 (jack-knife)** | −20 | −30 |
+| follow-through (0.12–0.30) | yaw +10 | −30 | +5 | +40, roll −15 (**across the body to the opposite hip**), yaw −30 | +10 | +30 | +20 | +70 | +30 | −20 | −20 |
+Feint: no cocking whip — R shoulder → +170, roll +10, elbow +5, wrist flick +30 at contact, Waist −5; 0.20 s; legs stay neutral-airborne.
+
+### 10.6 Block (USA Volleyball; Volleyball Canada 2-player block)
+| phase | Root | Waist | Neck | Shoulders | Elbows | Wrists | Hips | Knees | Ankles |
+|---|---|---|---|---|---|---|---|---|---|
+| ready at the net (on ground) | Y −0.25, pitch −5 | −5 | +15 | +75 (hands at shoulder height), roll +10 | +90 | −30 (palms to the net, fingers up) | +35, **yaw 0 (feet parallel to the net)**, roll +8 | −40 | +15 |
+| take-off ("hockey stop", arms swing up close to the body — not wide) | use 10.4 take-off but shoulders → +150 with roll +5 | | | | | | | | |
+| peak / hold in the air | pitch −3 | −5 (abs tight) | +10 | **+155 (hands over the net, not straight up)**, roll +8 (wide), yaw −10 (hands turned in toward the middle) | +5 | +15 (fingers spread, angled down) | 0 | −5 | −30 |
+| contact press (0.06 s and back) | | | | → +145 | | → +25 | | | |
+| landing | 10.4 landing, with shoulders → +60 and elbows +100 (**arms tucked in front**) | | | | | | | | |
+
+### 10.7 Dive (Ireland LTPD dive: step toward the ball, push off one foot, lower the chest, extend one arm, hands hit first, chest/stomach slide, chin up, hands push back to slide)
+Reaching arm = the side the ball is on relative to the dive direction (default right).
+| phase (t) | Root | Waist | Neck | Reach arm (shoulder / elbow / wrist) | Other arm | Step leg hip / knee | Push leg hip / knee | Ankles |
+|---|---|---|---|---|---|---|---|---|
+| lunge (0–0.10; push leg extends first, trunk drops 0.03 later, arms 0.05 later) | Y −0.8, pitch −45 | −10 | +35 (chin up) | +120 / +10 / 0 | +110 / +30 | +70 / **−80 (knee over toes)** | −15 / −10 (pushing) | step +20, push −35 (toe-off) |
+| flight / contact (0.10–0.25) | pitch −80 | +10 (chest leads) | +45 | **+175 / 0 / −10 (flat hand under the ball)** | +150 / +30 (reaching to the floor) | −5 / −10 | −5 / −10 | −40 (pointed) |
+| hands land (0.25–0.32) | pitch −88, Y to floor | +15 (arch) | +50 | +165 / **+45 (absorb)** | +160 / +50 | 0 / **−45 (legs kick up behind)** | 0 / −45 | −40 |
+| slide (rest of Dive.Recovery − 0.3) | hold | hold | hold | +170 / +20 (hands push back to slide) | +165 / +20 | hold | hold | hold |
+| recovery (last 0.3; hands push 0–0.12, knees come under 0.08–0.22, stand 0.18–0.30) | pitch −88 → −40 → 0, Y → 0 | +15 → 0 | +20 | → +60 / +90 → +10 (push-up) → stance | same | → +100 / −120 → stance | same | → +18 |
+
+### 10.8 Recharge (V) and sprint
+| | Root | Waist | Neck | Shoulders | Elbows | Hips | Knees | Ankles |
+|---|---|---|---|---|---|---|---|---|
+| recharge (hands on knees) | Y −0.2, pitch −15 | −30 (± 3 at 0.5 Hz breathing) | +25 | +40 | +30 | +50 | −30 | +10 |
+| sprint (blended over Roblox's run) | — | −10 | +8 | — | — | — | — | — |
+
+## 11. Joint synergy layers (applied on top of every pose)
+
+1. **Feet stay flat while grounded (foot-plant rule):** for a grounded foot, ankle pitch = −(Root pitch + hip pitch + knee pitch) so the foot
+   stays level, unless the sheet asks for a toe-off/heel-plant (then the sheet value wins). Keeps the "bend of the joint" consistent with the
+   squat depth automatically.
+2. **Knees track over the toes:** hip yaw (toe-out) and hip roll (stance width) are applied **before** the knee bend, so the knee bends in the
+   plane of the foot (no knock-knees). Cue: "knee over pinky toe" (U Calgary).
+3. **Triple flexion/extension:** hip, knee and ankle move together — never one alone — in dips, landings and pushes (squat depth = knee
+   flexion; hip ≈ knee + trunk lean; ankle from rule 1).
+4. **Arms couple to the legs:** arms swing back while the legs dip, forward/up while they extend (arm swing raises take-off impulse ~11 %
+   and lengthens the hip→knee extension delay — Cefai et al. 2024).
+5. **Head on the ball:** a look-at layer turns the Neck (within §8) toward the ball whenever one is in play; poses give the base Neck value.
+6. **Counter-balance:** the non-active arm opposes the active one (spike: left arm up while the right cocks; pulls down as the right whips).
+7. **Proximal → distal (§9)** for every push/hit; **distal → proximal** for every landing/absorption.
+8. **Weight shift:** Root offset Z moves 0.1–0.2 toward the push direction at contact (receive forward, back set backward).
+
+## Sources (full-body)
+
+- Honish, A. (2005) — *Indoor vs outdoor spike approach kinematics*, MSc thesis, Univ. of Manitoba (plant knee/hip ≈ 90°, arms hyper-extended
+  ~parallel to the floor, last-step mechanics): https://mspace.lib.umanitoba.ca/server/api/core/bitstreams/c622d656-5a11-4e2c-b57e-5e90327df7bb/content
+- Ridgway & Hamilton — spike approach/setup/extension timing (elite vs recreational): https://ojs.ub.uni-konstanz.de/cpa/article/view/2606/2454
+- Cefai et al. (2024) — *An arm swing enhances the proximal-to-distal delay in joint extension during a countermovement jump*, Sci Rep:
+  https://repository.essex.ac.uk/39117/
+- Wikipedia — *Volleyball spiking* (approach steps, heel plant, bow position): https://en.wikipedia.org/wiki/Volleyball_spiking
+- University of Calgary — *Approach jumps* cues: https://ucalgary.ca/shred-injuries/all-sports/volleyball/approach-jumps-game-speed
+- UVic — *Ready position cues*: https://web.uvic.ca/~thopper/Unitplan452/netwall2000/Larry%20&%20Jen/Gametasks/Cues/ReadyPositionCues.html
+- Volleyball Canada — basic defence / basic passing / ball pursuit skill sheets:
+  https://volleyball.ca/uploads/Development/Coach/Skills/One_page_desc./DEV/English/Defense_Basic_for_e_module_skill_description_copy.pdf ,
+  https://volleyball.ca/uploads/Development/Coach/Skills/One_page_desc./DEV/English/Basic_Passing_for_e_module_skill_description.pdf ,
+  https://volleyball.ca/uploads/Development/Coach/Skills/One_page_desc./DEV/English/Defense_-_Ball_Pursuit_and_Retrieval_for_e_module_skill_description.pdf
+- Volleyball Ireland — LTPD defence card (dive, roll): https://www.volleyballireland.com/wp-content/uploads/2020/12/LTPD-Defence-card.pdf

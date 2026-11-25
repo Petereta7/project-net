@@ -1205,6 +1205,9 @@
   - Replace ActionController's `showPose` placeholders with BodyAnimator calls. Poses and timings in `Config.Anim` (timings in TuneList — standing rule).
   - **Sign convention (derived for R15 identity joint frames — verify each joint with a capture):** shoulder +pitch = arm swings forward/up;
     hip +pitch = thigh forward; knee −pitch = knee bends (shin back); Waist −pitch = torso leans forward; Root offset −Y = body lowers.
+- **Full-body sheets — `docs/ANIMATION_RESEARCH.md` §10 (every joint incl. feet, squat depth, arm backswing, foot turn, weight shift) and the
+  §11 synergy layers (foot-plant rule, knees over toes, triple flexion, arm–leg coupling, head look-at, counter-balance, weight shift) are
+  the spec.** Implement §11 as layers in PoseMath/BodyAnimator. Part 1 covers §10.1–10.4 (ready, pass, set, jump incl. approach variant + landing).
 - **Poses — `docs/ANIMATION_RESEARCH.md` is authoritative** (real-life biomechanics, world-space targets + derived R15 values). Where it differs
   from the quick sketch below, the research doc wins. Build `PoseMetrics` (T-046) early so you can check yourself while authoring.
   - **Bump stance (RMB on ground):** Root down 0.6 & −12° pitch; Waist −20°; hips +35°; knees −55°; ankles +15°; shoulders +55° with yaw
@@ -1227,6 +1230,8 @@
 - **Milestone:** M6 / Tier 1 polish
 - **Depends on:** T-044
 - **Why:** human: "make sure the dive works and all the other animations".
+- **Full-body sheets §10.5–10.8 + §11 layers are the spec** (spike cocking/action/follow-through with per-joint delays, feint, block incl. ready
+  at the net and tucked landing, dive lunge/flight/hands-land/slide/recovery with reach-arm side, recharge, sprint).
 - **Poses — `docs/ANIMATION_RESEARCH.md` §3–6 is authoritative** (spike cocking/acceleration/follow-through, feint, block penetration,
   sprawl dive, jump counter-movement, recharge). The list below is the earlier sketch; the research doc wins where they differ.
   - **Spike charge (in air, LMB held):** "bow-and-arrow": hitting (right) shoulder +150° with yaw −25° (elbow back), right elbow −95° (hand behind the
@@ -1260,6 +1265,9 @@
     from vertical (0 down … 180 up), upper-arm abduction, elbow included, trunk yaw vs the hips, head pitch. Unit-tested on hand-built CFrames.
   - **Studio harness (execute_luau, no repo changes needed):** for each pose/moment in the doc's tables, freeze the pose (debug bridge: force pose +
     time), read PoseMetrics on the local character, and print a table **measured vs target vs Δ**. Also one side-view capture per pose.
+  - **Measure every joint, not just the headline angles:** for each §10 row report all listed joints (both sides, feet included: ankle pitch,
+    toe-out = hip yaw, stance width = foot spacing in studs, Root drop) measured vs sheet, plus the §11 checks (grounded feet level ±5°, knees
+    over toes: knee X within the foot's width, head facing the ball ±15°).
   - **Joint checks (§8–9):** also report any joint that hit its range-of-motion clamp, and for each one-shot the order in which the segments
     reach peak angular speed (must be trunk → upper arm → forearm → hand for spike/set; legs → arms for receive/jump/block).
   - **Iterate:** change `Config.Anim` values (and the PoseMath blending if needed) and re-measure until every row is within the doc's §7 tolerance
