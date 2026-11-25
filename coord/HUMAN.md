@@ -18,7 +18,7 @@
 
 - [ ] (Architect, 2026-11-25) **SPIKED measurement clips** — human will upload short 60 fps side-view clips to the Architect chat: 1 court/net walk,
   2 sprint, 3 tap + full jumps, 4 receives (full/partial), 5 early/late receive releases, 6 sets (fwd/back), 7 spikes (full/low), 8 feints,
-  9 blocks, 10 dives, 11 stamina drain/refill, 12 camera default/max zoom. Architect measures frame by frame → tuning tasks.
+  9 blocks, 10 dives, 11 stamina drain/refill, 12 camera default/max zoom, 13 (if you can) a floater serve and a jump serve from behind the baseline. Architect measures frame by frame → tuning tasks.
 
 ## Feel-test notes (human → Architect)
 <!-- After playing SPIKED and our build side by side, write things like:

@@ -1036,7 +1036,8 @@
 ---
 
 ### T-047 — Jump float 2× longer (human feel note)
-- **Status:** OPEN — **do this first** (one value + tests; small)
+- **Status:** ACCEPTED on tests (reviewed @ a6d8c20 — FloatTime 0.49, TuneList max 1.0, JumpMath window 24.0345 / launch 5.5279 / air 0.7198 tests
+  match the hand numbers; Studio air 0.682–0.685 in spec, apex 6.68–6.77 low → Q-006 answered A-029, fix tracked as **R-015**)
 - **Milestone:** M2 / feel tuning
 - **Depends on:** —
 - **Why:** human, 2026-11-25 ~12:58 PM PST: "make the float 2 times longer".
@@ -1244,7 +1245,9 @@
 ---
 
 ### T-045 — Body animations, part 2: spike, feint, block, dive (+ make sure the dive works end to end), recharge
-- **Status:** OPEN
+- **Status:** ACCEPTED (reviewed @ f597df1 — dive works end to end in Studio: lunge 14.92 (spec 14), busy 1.157 s (1.15), LandBuffer, refused
+  < 15 stamina, dived ball pops to apex 22.00 and lands x −15.00, no actions during recovery; spike/feint/block/dive/recharge/sprint poses in,
+  every dive/block pose inside §8, 270 tests. Deviations answered in A-030; angle gaps (SpikeCocked/SpikeAction arm, Block 146, dive dip) → T-046)
 - **Milestone:** M6 / Tier 1 polish
 - **Depends on:** T-044
 - **Why:** human: "make sure the dive works and all the other animations".
@@ -1272,7 +1275,8 @@
 ---
 
 ### T-046 — Animation fit loop: measure every pose against the research and iterate until it fits (autonomous)
-- **Status:** OPEN (after T-045)
+- **Status:** OPEN — in progress (pass 0 @ db87514 reviewed: PoseMetrics + 11 tests OK; signs documented. Next: Studio harness pass 1).
+  **Do R-015 first** (small, major), then continue the passes.
 - **Milestone:** M6 / Tier 1 polish
 - **Depends on:** T-044, T-045
 - **Why:** human, 2026-11-25 (leaving for a while): "do research on movement and body mechanics in real life and apply it to the animations…

@@ -158,3 +158,24 @@ compensation for the ~0.1 Humanoid overshoot. Tracked as **R-012** — do it bef
 5. Config.spec skipping Anim tables with PoseMath.spec covering them: approved.
 Also: back set uses the §10.3 sheet (trunk −25 measured = sheet) — the older §2 "−15" is superseded. SetReady upper arm (129 vs 145) and
 Landing trunk (30 vs 15) are T-046 fit items.
+
+### A-029 (re Q-006 — 2× float: full-jump apex 6.68–6.77)
+**Fix it, but not with the full-frame prediction.** I integrated it (dt 1/60, 16 substeps, force decided once per frame, g 196.2, cut 0.5,
+FloatTime 0.49): today's rule gives apex 6.93 / air 0.720; `|vy| − g·dt < w` turns the force on up to a whole frame early and gives **7.33**
+(over the ±0.2). Frame lag alone costs only ~0.07 at 60 fps, but **0.46 at 30 fps** (6.54) — so your 0.2–0.3 shortfall is most likely Studio
+running below 60 fps during the measured jumps (captures + MCP), and a "one frame early" rule would be just as frame-rate dependent.
+Use an **impulse-exact fraction** instead: in the frame where vy crosses the window, enable only the part of the frame that is inside it.
+- Pure `JumpMath.floatFraction(vy, w, g, c, dt): number` (0..1):
+  rising above the window (`vy ≥ w`): `max(0, 1 − ((vy − w)/g)/dt)`; inside (`−w < vy < w`): `min(1, ((vy + w)/(g(1 − c)))/dt)`; else 0.
+- CharacterController: `on` = `floatLaunched` (R-012 gate stays) and fraction > 0; `vf.Force = mass·Gravity·min(cut, 0.99)·fraction`.
+- My integrator with this rule: full jump apex **6.965 / 6.977 / 6.990** and air **0.7187 / 0.7188 / 0.7196** at 30 / 60 / 144 fps;
+  tap apex 2.978 / 2.989 / 2.995. No JumpHeight bias. Details → **R-015**.
+
+### A-030 (re T-045 deviations 1–4)
+1. Root Y lifts to keep the dive above the floor (−0.5 / −1.1 / −0.6): **approved** — floor contact beats the sheet. The −0.25 dip between
+   hands-under and push → T-046.
+2. When a §3–§5 world-space target and a §10 joint value disagree, **the world-space target wins in T-046** (it's what the eye and the
+   PoseMetrics table see); §10 values are the starting point and stay where no world-space target exists. Report both columns.
+3. Dive per-joint delays across the whole timeline: **approved** (the trail in recovery looks natural).
+4. Remote HipHeight: your assumption is right (the owner's HipHeight change doesn't replicate). Confirm in the human's 2-player test
+   (HUMAN.md item already lists the dive); no code change now.

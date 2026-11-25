@@ -171,3 +171,17 @@
   `loaded`, then send `SettingsState`. No write is scheduled before `loaded`.
 - **Test:** pure helper for the join merge (loaded {Jump=E, ShiftLock=false} + pending {ShiftLock=true} → {Jump=E, ShiftLock=true}); Studio:
   fire a save immediately in PlayerAdded via the debug bridge with a stubbed slow load → result keeps both.
+
+### R-015 — major — T-047 — CharacterController.luau stepFloat + JumpMath — float switches per frame, so the apex depends on frame rate (6.68–6.77)
+- **Status:** OPEN — **do first** (small; before more T-046 passes)
+- **Problem (Q-006):** the float force is decided once per frame in PreSimulation; the frame where vy enters the window runs without it.
+  With the doubled window the loss shows: Studio apex 6.68–6.77 (spec 7 ± 0.2). Integrated: 6.93 at 60 fps, 6.54 at 30 fps.
+  The proposed full-frame prediction overshoots (7.33 at 60 fps).
+- **Fix (A-029):** pure `JumpMath.floatFraction(vy, w, g, c, dt)`:
+  `vy ≥ w` → `max(0, 1 − ((vy − w)/g)/dt)`; `−w < vy < w` → `min(1, ((vy + w)/(g·(1 − c)))/dt)`; else 0.
+  stepFloat: keep the R-012 `floatLaunched` gate; force = `AssemblyMass · Workspace.Gravity · min(cut, 0.99) · fraction`, enabled when > 0.
+  Use the frame's real dt (PreSimulation's deltaTime).
+- **Tests** (w = 24.0345, g 196.2, c 0.5, dt 1/60): `floatFraction(50) = 0`; `floatFraction(w + g/120) = 0.5`; `floatFraction(0) = 1`;
+  `floatFraction(−w + 0.40875) = 0.25`; `floatFraction(−30) = 0`. Integrator (force decided per frame, ≥ 8 substeps) at dt 1/30, 1/60, 1/144:
+  full jump apex **7 ± 0.05**, air **0.72 ± 0.01**; tap apex **3 ± 0.05**.
+- **Playtest:** 4 full jumps: apex 7 ± 0.15, air 0.72 ± 0.05; print the frame rate during the jumps. Console clean.

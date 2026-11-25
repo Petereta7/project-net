@@ -1,14 +1,15 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 3365152
+- **Last reviewed commit:** e5f4e1f
 - **Current milestone:** M2 built — feel-test phase. Live tuning menu (T-031) is in; human tunes in Studio and exports. OPEN: T-034 (export on Stop), R-011 minor. X-002 collects T-030/T-032/T-033 playtest evidence once Rojo is connected.
 - **Next task ID:** T-048
-- **Next review ID:** R-015
-- **Next answer ID:** A-029
+- **Next review ID:** R-016
+- **Next answer ID:** A-031
 - **Next run-request ID:** X-004
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 1:15 PM PST: T-045 ACCEPTED (dive verified end to end), T-047 ACCEPTED on tests. Q-006 → A-029: NOT the full-frame prediction (my integrator: 7.33 at 60 fps); impulse-exact `floatFraction` instead (6.97–6.99 / air 0.719 at 30–144 fps) → R-015 major, do first. A-030: world-space targets beat §10 joint values in T-046. T-046 pass 0 (PoseMetrics) reviewed OK. Queue: R-015 → T-046 passes; R-013/R-014 minors. If the queue empties: next build is a minimal practice SERVE (GDD 3.10, Tier 2) — needs SPIKED serve numbers (clip 13 added to the HUMAN list).
 - 1:03 PM PST: human: "figure everything else out on your own"; will upload SPIKED clips (12-item list in HUMAN.md) when able → analyse with ffmpeg frame-by-frame, character height = ruler, then write tuning tasks. Until then run autonomously: review T-047, T-045, T-046 passes; R-013/R-014 minors.
 - 12:58 PM PST: human: float 2× longer → T-047 (FloatTime 0.49; air 0.7198 / tap 0.4946; window 24.0345) placed FIRST in TASKS.
 - 12:55 PM PST: T-044 ACCEPTED (animations part 1), A-028 answers its 5 notes. Next T-045 (part 2 + dive check), then T-046 fit loop. Human wants to eyeball a 2-player test (Test → Clients 2).
