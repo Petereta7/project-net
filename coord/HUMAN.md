@@ -2,6 +2,7 @@
 
 ## Needs human action
 <!-- Agents: append `- [ ] (T-### / who) what you need` here. Human: tick it when done. -->
+- [ ] (T-044/T-045 / Coder) 2-player Studio test (Test → Clients 2): watch the other player's stance, dip, set, spike, block, dive (does the dive lie on the floor, not float/sink?) and recharge. Also: restarting Studio would fix the half-rendered captures ("Assistant plugin version changed").
 - [ ] (R-006/R-007 / Coder) Studio is open but the **Rojo plugin isn't connected**: the place still has old scripts (`Receive.HitboxRadius`, no T-021 box). `rojo serve` is running on :34872. Please click Connect in the Rojo plugin so the R-006/R-007 playtest (side capture of the slab, 5 receives, 5 sets) can run next iteration.
 
 - [ ] (Architect, 2026-11-23) Rojo item above looks resolved — the Coder reports Rojo syncing again and ran the R-006/R-007 playtest @ c2117a4. Tick it if you agree.

@@ -1227,3 +1227,63 @@ Checks: stylua ✅ selene 0/0/0 ✅ lune 266/0 ✅ rojo build ✅.
   path reads the same server-set attributes that were verified above. Human: a 2-player Studio test (Test → Clients 2) to eyeball another
   player's stance/dip/set.
 - Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
+
+### T-045 — DONE @ 5f64224
+Body animations, part 2 + dive end-to-end check. (Spike cocked/action/follow-through and feint were already in from T-044; this adds the
+phases that were still single holds.)
+- **Dive (§10.7):** the `Dive` hold now runs a timeline instead of one held pose: `PoseMath.diveKeys(Dive.Duration + Dive.Recovery,
+  Anim.DivePhases)` → @from → DiveLunge (0.10) → DiveFlight (0.25) → DiveLand (0.32) → DiveSlide (+0.1, held) → recovery over the last 0.3 s:
+  DiveHandsUnder (+0.08) → DivePush (+0.18, knees under) → Ready. Lunge chain via `Anim.DiveDelays` (push leg 0, trunk 0.03, arms 0.05).
+  **Reach arm:** the right-reach sheet; ball left of the dive line at the start → `PoseMath.mirror` (Left/Right swap, trunk yaw/roll and
+  Root offset X flip). Root Y offsets are from standing; BodyAnimator lifts the pose by the Humanoid's dive drop
+  (standing HipHeight × (1 − `Anim.DiveHipHeightScale`); the 0.6 constant moved from CharacterController to Config, same value;
+  `CharacterController:GetStandingHipHeight()` for the local player).
+- **Block (§10.6):** `BlockReady` hold (grounded, ball live, standing still, within Block.MaxNetDistance of the net — replaces Ready there),
+  `BlockTakeoff` one-shot when you leave the ground from it, `BlockPress` additive one-shot on contact (local `fireBlock` → PoseEvent; others
+  from the "Block" broadcast), `BlockLanding` (arms tucked: shoulders 60 / elbows 100) when you land after blocking in that jump.
+- **Recharge:** Waist ± `Anim.BreathAmplitude` 3° at `Anim.BreathRate` 0.5 Hz (`PoseMath.breath`).
+- **Sprint:** additive Waist −10 / Neck +8 × `PoseMath.sprintWeight(speed, WalkSpeed, SprintSpeed)` on top of Roblox's run (new `add` layer in
+  writeJoints: Transform = base:Lerp(pose, w) × add).
+- TuneList: BlockTakeoff / BlockLanding / BlockPress durations added to the Animation group.
+
+**Dive end to end (Studio, MCP):** nothing broken, no gameplay code changed.
+| check | result |
+|---|---|
+| Q on the ground | lunge **14.92** studs (Dive.Distance 14; the LinearVelocity drives ~1 frame before the first sample, +6.5 %), busy **1.157 s** (Duration + Recovery 1.15) |
+| Q 0.03 s before touchdown | dive started 0.017 s after landing (LandBuffer 0.1) ✅ |
+| Q with stamina held at 10 | refused, `[NET] Dive blocked: stamina 10.2 < 15.0` ✅ |
+| ball dived (BallDebugLaunch ball hanging 8 studs ahead, launched at dive start) | server accepted `Dive`, pop p0 (−25, 2.69, 0) v0 (7.70, 55.34, 0) → apex **22.00**, lands **x −15.00** (mid-court, own side) ✅ |
+| during recovery | Space / F / W / Q / V pressed: no jump, no set, WalkSpeed 0, no second dive; NetPose Dive → None at 1.15 s, stands up ✅ |
+Not tested: a real practice-machine serve dived (timing a serve with MCP input isn't reliable) — the BallDebugLaunch ball goes through the same
+client dive-box detection and server validation.
+
+**Measured (forced poses, world space):**
+| pose | trunk | hit / R arm (from vertical, elbow incl.) | L arm | knees incl. | note |
+|---|---|---|---|---|---|
+| SpikeCocked | −20 (arched) | 106 back, elbow 80 | 173 | 110 | sheet joint values; arm elevation low vs §3 150–160 → T-046 |
+| SpikeAction | +30 | 107, elbow 155 | 6 | 160 | §3 contact 140 / +15 → T-046 |
+| SpikeFollow | +30 | 18, elbow 170 | 10 | 160 | |
+| Feint | 5 | 162, elbow 175 | 35 | 160 | |
+| Block | 8 | 146, elbow 175 | 146 | 175 | §4 155 |
+| BlockReady | 10 | 65, elbow 90 | 65 | 140 | §4 70 / 90 / 10 ✅ |
+| DiveLunge / Flight / Land | 55 / 70 / 73 | 65 / 105 / 92 | | | flight arm relative to the body line 175 ✅; land = Root −88 + Waist +15 = 73 |
+| DivePush | 40 | 20, elbow 170 | | 60 | |
+| Recharge | 45 | 5 (sheet +40 relative), elbow 150 | | 150 | §6 45 / 150 / 150 ✅ |
+Live: recharge Waist −33 … −27 with a 2 s period ✅; sprint Waist −17.7 vs −6.2 walking (≈ −11.5 lean) ✅; on the floor lowest part +0.05 ✅.
+
+**Deviations (please confirm):**
+1. DiveLunge Root Y −0.5 (sheet −0.8 put the push foot 0.34 under the floor), DiveHandsUnder −1.1 (−1.4: hands 0.35 under), DivePush
+   −0.6 (−0.9: knees 0.36 under mid-recovery). A −0.25 dip remains for ~0.1 s between the hands-under and push keys — T-046.
+2. Many §3–5 world-space targets don't match the §10 joint values as written (e.g. lunge shoulder +120 relative gives 65° world with the
+   trunk at 55°; block landing shoulders 60 give 30° world). I kept the §10 values (they're authoritative) — T-046 fits them to the tables.
+3. Dive delays shift those joints for the whole timeline (arms trail 0.05 s in the recovery too, not only the lunge).
+4. Remote players' dive lift uses their Humanoid.HipHeight (assumed unscaled there, since the client's HipHeight change shouldn't replicate)
+   — needs the 2-player test.
+
+**Tests:** 270 pass (+4 PoseMath.spec: mirror incl. the drawn arm direction, diveKeys times/sorting/short dive, reach side + breath + sprint
+weight, every dive/block pose (mirrored too) inside §8). Dive.spec (timing helpers) unchanged and passing.
+Checks: stylua ✅ selene 0/0/0 ✅ lune 270/0 ✅ rojo build ✅. (luau-lsp analyze: the same 5 pre-existing TypeErrors as before, none new.)
+**Captures:** dive flight (side), dive on the floor, spike cocked, block — Studio again rendered only the top-left of the viewport (the
+"Assistant plugin version changed — restart Studio" warning is up), so the poses were checked with the measurements above. Not driven: a
+second client (other players seeing the moves) — human 2-player test, see HUMAN.md.
+Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
