@@ -510,6 +510,12 @@ local Config = {
 		-- T-046 pass 3: every delayed joint still reaches the lunge key at DivePhases.Lunge (PoseMath.jointTime), so the
 		-- delay doesn't shift the rest of the 1.15 s timeline (hands land, recovery, Ready) late.
 		DiveEnds = { Root = 0.1, Waist = 0.1, Shoulders = 0.1, Elbows = 0.1, Wrists = 0.1 },
+		-- T-054 §10.7: the trailing legs slap down after the chest lands (PoseMath.diveLegKeys): DiveLand's raised shins fall
+		-- onto DiveSlide's flat legs DiveLegDrop s after DivePhases.Land (ease-in), then one rebound: the knees bend
+		-- DiveLegBounce degrees more (-5 -> -15) and settle back over DiveLegBounceTime s.
+		DiveLegDrop = 0.07,
+		DiveLegBounce = 10,
+		DiveLegBounceTime = 0.12,
 
 		Poses = {
 			-- §10.1 ready / defensive stance (ball in play, standing).
@@ -825,9 +831,9 @@ local Config = {
 				RightWrist = { pitch = -10 },
 				LeftShoulder = { pitch = 165 },
 				LeftElbow = { pitch = 20 },
-				Hips = { pitch = 0 },
-				Knees = { pitch = -45 },
-				Ankles = { pitch = -40 },
+				Hips = { pitch = 0 }, -- T-054: thighs on the floor
+				Knees = { pitch = -5 }, -- T-054: shins flat after the leg slap (was -45: frozen raised shins)
+				Ankles = { pitch = -30 }, -- T-054: toes pointed back (was -40)
 			},
 			DiveHandsUnder = { -- recovery: hands under the shoulders, elbows bent; chest up 0.3 (hands were 0.35 under the floor)
 				Root = { pitch = -88, offset = Vector3.new(0, -1.1, 0) },
@@ -837,8 +843,8 @@ local Config = {
 				Elbows = { pitch = 90 },
 				Wrists = { pitch = -50 },
 				Hips = { pitch = 0 },
-				Knees = { pitch = -45 },
-				Ankles = { pitch = -40 },
+				Knees = { pitch = -5 }, -- T-054: legs stay flat until the push brings the knees under (was -45)
+				Ankles = { pitch = -30 }, -- T-054: as DiveSlide (was -40)
 			},
 			DivePush = { -- recovery: push-up, knees under the hips (Root Y -0.6: at -0.9 the knees sank 0.36 mid-recovery)
 				Root = { pitch = -40, offset = Vector3.new(0, -0.6, 0) },

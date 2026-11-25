@@ -79,6 +79,7 @@ type OneShot = {
 	mirror: boolean?,
 	fixed: boolean?,
 	speed: number?,
+	legs: { PoseMath.EasedKey }?, -- T-054: the dive's leg-slap track (PoseMath.diveLegKeys)
 }
 type CharState = {
 	character: Model,
@@ -239,6 +240,18 @@ local function newDiveShot(st: CharState, now: number, ballPos: Vector3?): OneSh
 	local total = Tune.get("Dive.Duration") + Tune.get("Dive.Recovery")
 	local keys = PoseMath.diveKeys(total, ANIM.DivePhases)
 	local ballLocal = if ballPos then st.root.CFrame:PointToObjectSpace(ballPos) else nil
+	local mirror = PoseMath.diveReachLeft(ballLocal)
+	local legs = PoseMath.diveLegKeys(
+		total,
+		ANIM.DivePhases,
+		{
+			Drop = Tune.get("Anim.DiveLegDrop"),
+			BounceTime = Tune.get("Anim.DiveLegBounceTime"),
+			Bounce = Tune.get("Anim.DiveLegBounce"),
+		},
+		(if mirror then mirrored("DiveLand") else POSES.DiveLand) :: Pose,
+		(if mirror then mirrored("DiveSlide") else POSES.DiveSlide) :: Pose
+	)
 	return {
 		name = "Dive",
 		def = {
@@ -250,8 +263,9 @@ local function newDiveShot(st: CharState, now: number, ballPos: Vector3?): OneSh
 		},
 		start = now,
 		from = st.output,
-		mirror = PoseMath.diveReachLeft(ballLocal),
+		mirror = mirror,
 		fixed = true,
+		legs = legs,
 	}
 end
 
@@ -388,7 +402,15 @@ function sampleOneShot(shot: OneShot, hold: Layer, now: number): Layer?
 			break
 		end
 	end
-	return { pose = PoseMath.sampleKeys(poseKeys, t, def.Delays, def.Easing, def.Ends, def.Slerp), w = w }
+	local pose = PoseMath.sampleKeys(poseKeys, t, def.Delays, def.Easing, def.Ends, def.Slerp)
+	-- T-054: the dive's trailing legs slap down after the chest lands (overrides the timeline's legs over that window).
+	local legPose = if shot.legs then PoseMath.sampleEased(shot.legs, t) else nil
+	if legPose then
+		for name, jp in legPose do
+			pose[name] = jp
+		end
+	end
+	return { pose = pose, w = w }
 end
 
 local function writeJoints(st: CharState, layer: Layer)

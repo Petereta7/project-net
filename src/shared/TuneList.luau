@@ -140,6 +140,9 @@ add("Animation", "Anim.Shuffle.HipSwing", 1, nil, nil, "Shuffle hip swing")
 add("Animation", "Anim.Shuffle.KneeLift", 1, nil, nil, "Shuffle knee lift")
 add("Animation", "Anim.Shuffle.HipRoll", 1, nil, nil, "Shuffle hip roll")
 add("Animation", "Anim.Shuffle.RootBob", 0.01, nil, nil, "Shuffle bob")
+add("Animation", "Anim.DiveLegDrop", 0.01, nil, nil, "Dive leg drop (s)") -- T-054
+add("Animation", "Anim.DiveLegBounceTime", 0.01, nil, nil, "Dive leg bounce (s)")
+add("Animation", "Anim.DiveLegBounce", 1, 0, 30, "Dive leg bounce (deg)")
 for _, name in
 	{
 		"Receive",

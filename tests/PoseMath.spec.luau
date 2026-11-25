@@ -394,6 +394,62 @@ return function(test)
 		expect.truthy(last > 0.4, "short dive runs past its total")
 	end)
 
+	test("T-054 dive leg slap: drop + bounce keys sorted inside the dive, flat knees at the slide", function()
+		local anim = Config.Anim
+		local phases = anim.DivePhases
+		local total = 0.35 + 0.8
+		local land = PoseMath.expand(anim.Poses.DiveLand)
+		local flat = PoseMath.expand(anim.Poses.DiveSlide)
+		local legs =
+			{ Drop = anim.DiveLegDrop, BounceTime = anim.DiveLegBounceTime, Bounce = anim.DiveLegBounce }
+		local keys = PoseMath.diveLegKeys(total, phases, legs, land, flat)
+		local recoverAt = PoseMath.diveKeys(total, phases)[6].t
+		expect.equal(#keys, 4)
+		local last = -1
+		for _, k in keys do
+			expect.truthy(k.t > last, "leg keys sorted")
+			expect.truthy(k.t >= phases.Land and k.t <= recoverAt, `leg key {k.t} inside the dive slide`)
+			last = k.t
+		end
+		expect.near(keys[1].t, 0.32, 1e-9)
+		expect.near(keys[2].t, 0.39, 1e-9) -- legs on the floor 0.07 after the chest
+		expect.near(keys[4].t, 0.51, 1e-9) -- bounce settled 0.12 later
+		expect.equal(keys[2].easing, "QuadIn")
+		-- knees: -45 at land, -5 on the floor, -15 at the rebound, -5 settled; hips 0, ankles -30
+		expect.near(keys[1].pose.LeftKnee.pitch :: number, -45, 1e-9)
+		expect.near(keys[2].pose.RightKnee.pitch :: number, -5, 1e-9)
+		expect.near(keys[3].pose.LeftKnee.pitch :: number, -15, 1e-9)
+		expect.near(keys[4].pose.RightKnee.pitch :: number, -5, 1e-9)
+		expect.near(keys[2].pose.LeftHip.pitch :: number, 0, 1e-9)
+		expect.near(keys[2].pose.LeftAnkle.pitch :: number, -30, 1e-9)
+		expect.near(flat.LeftKnee.pitch :: number, -5, 1e-9)
+		expect.near(PoseMath.expand(anim.Poses.DiveHandsUnder).RightKnee.pitch :: number, -5, 1e-9)
+		-- sampling: nil outside, ease-in (less than halfway at half time), bounce peak, settled at the end
+		expect.equal(PoseMath.sampleEased(keys, 0.3), nil)
+		expect.equal(PoseMath.sampleEased(keys, 0.51), nil)
+		local mid = PoseMath.sampleEased(keys, 0.355) :: any
+		expect.near(mid.LeftKnee.pitch, -45 + 40 * 0.25, 1e-9)
+		local peak = PoseMath.sampleEased(keys, 0.39 + 0.12 * PoseMath.DiveLegBouncePeak) :: any
+		expect.near(peak.LeftKnee.pitch, -15, 1e-6)
+		-- every sample stays inside §8
+		for t = 0.32, 0.51, 0.005 do
+			local p = PoseMath.sampleEased(keys, t)
+			if p then
+				local _, clamped = PoseMath.clampPose(p)
+				expect.equal(#clamped, 0, `leg sample {t} clamped`)
+			end
+		end
+		-- a dive too short for the bounce drops the keys past the recovery start
+		local short = PoseMath.diveLegKeys(0.75, phases, legs, land, flat)
+		for _, k in short do
+			expect.truthy(
+				k.t <= PoseMath.diveKeys(0.75, phases)[6].t,
+				"short dive leg keys before the recovery"
+			)
+		end
+		expect.truthy(#short < 4, "short dive cuts the bounce")
+	end)
+
 	test("T-045 dive reach arm, breathing bob, sprint weight", function()
 		expect.equal(PoseMath.diveReachLeft(nil), false)
 		expect.equal(PoseMath.diveReachLeft(Vector3.new(3, 0, -5)), false)

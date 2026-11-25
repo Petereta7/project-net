@@ -270,6 +270,9 @@ PoseMath.Easing = table.freeze({
 	Linear = function(t: number): number
 		return t
 	end,
+	QuadIn = function(t: number): number -- T-054: accelerating, like a fall
+		return t * t
+	end,
 	QuadOut = function(t: number): number
 		return 1 - (1 - t) * (1 - t)
 	end,
@@ -593,6 +596,81 @@ function PoseMath.diveKeys(total: number, phases: DivePhases): { PhaseKey }
 		{ t = recoverAt + phases.Push, pose = "DivePush" },
 		{ t = recoverAt + phases.RecoverTime, pose = "Ready" },
 	}
+end
+
+export type EasedKey = { t: number, pose: Pose, easing: string? }
+export type DiveLegs = { Drop: number, BounceTime: number, Bounce: number }
+
+-- T-054: share of DiveLegBounceTime at which the knees reach the rebound peak (quick rebound, slower settle).
+PoseMath.DiveLegBouncePeak = 0.4
+
+local LEG_JOINTS = { "LeftHip", "RightHip", "LeftKnee", "RightKnee", "LeftAnkle", "RightAnkle" }
+
+local function legsOf(pose: Pose, bend: number?): Pose
+	local out: Pose = {}
+	for _, name in LEG_JOINTS do
+		local jp: JointPose = pose[name] or {}
+		if bend ~= nil and groupOf[name] == "Knees" then
+			jp = { pitch = (jp.pitch or 0) - bend, yaw = jp.yaw, roll = jp.roll }
+		end
+		out[name] = jp
+	end
+	return out
+end
+
+-- T-054 §10.7: the trailing legs slap down after the chest lands. A leg-only track over the dive timeline (`land`,
+-- `flat`: the expanded DiveLand / DiveSlide poses): from the land key's legs at phases.Land, falling (QuadIn) onto
+-- the flat slide legs legs.Drop later, then one rebound — knees bend legs.Bounce degrees more at DiveLegBouncePeak of
+-- legs.BounceTime (QuadOut) and back down by its end (QuadInOut). Keys past the recovery start (where diveKeys hands
+-- the legs to DiveHandsUnder) are dropped, so the track never runs into the recovery. Times strictly increase.
+function PoseMath.diveLegKeys(
+	total: number,
+	phases: DivePhases,
+	legs: DiveLegs,
+	land: Pose,
+	flat: Pose
+): { EasedKey }
+	local recoverAt = PoseMath.diveKeys(total, phases)[6].t
+	local downAt = phases.Land + math.max(legs.Drop, 1e-3)
+	local bounce = math.max(legs.BounceTime, 2e-3)
+	local all: { EasedKey } = {
+		{ t = phases.Land, pose = legsOf(land) },
+		{ t = downAt, pose = legsOf(flat), easing = "QuadIn" },
+		{
+			t = downAt + bounce * PoseMath.DiveLegBouncePeak,
+			pose = legsOf(flat, legs.Bounce),
+			easing = "QuadOut",
+		},
+		{ t = downAt + bounce, pose = legsOf(flat), easing = "QuadInOut" },
+	}
+	local out: { EasedKey } = {}
+	for _, k in all do
+		if k.t <= recoverAt then
+			table.insert(out, k)
+		end
+	end
+	return out
+end
+
+-- T-054: sample an eased key track (each key carries the easing of the segment that ends on it) at `t`. nil outside
+-- [first key, last key) or with fewer than two keys, so the caller keeps its own pose there.
+function PoseMath.sampleEased(keys: { EasedKey }, t: number): Pose?
+	if #keys < 2 or t < keys[1].t or t >= keys[#keys].t then
+		return nil
+	end
+	for i = 2, #keys do
+		local k = keys[i]
+		if t < k.t then
+			local prev = keys[i - 1]
+			local u = PoseMath.ease(k.easing or "Linear", (t - prev.t) / (k.t - prev.t))
+			local out: Pose = {}
+			for name in k.pose do
+				out[name] = PoseMath.lerpJoint(prev.pose[name], k.pose[name], u)
+			end
+			return out
+		end
+	end
+	return nil
 end
 
 -- T-045 §10.7: does the dive reach with the left arm? The ball (`ballLocal`: ball - root in the character's root space,
