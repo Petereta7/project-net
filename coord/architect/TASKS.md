@@ -1190,6 +1190,9 @@
   single shoulder rotations. Uploading KeyframeSequence animations needs the human to publish assets, so build them **procedurally in code**
   (Motor6D.Transform), which also makes every pose tunable from Config.
 - **How (framework):**
+  - **Joints (`docs/ANIMATION_RESEARCH.md` §8–9):** PoseMath clamps every joint to the §8 range-of-motion table (knees and elbows bend one way
+    only, no hyperextension) and one-shots use per-joint delays so motion runs proximal → distal (§9). Tests: a knee value of +10 clamps to 0,
+    an elbow of −5 → 0, a shoulder pitch of 200 → 180; a staggered one-shot evaluates trunk before elbow.
   - Pure **`shared/PoseMath.luau`**: poses = tables of joint → { pitch, yaw, roll (degrees), offset Vector3? }, `lerpPose(a, b, t)`, easing
     (QuadOut / BackOut), `blend(base, pose, weight)`. R15 joint (Motor6D) names: Root (LowerTorso), Waist (UpperTorso), Neck, LeftShoulder,
     RightShoulder, LeftElbow, RightElbow, LeftWrist, RightWrist, LeftHip, RightHip, LeftKnee, RightKnee, LeftAnkle, RightAnkle.
@@ -1257,6 +1260,8 @@
     from vertical (0 down … 180 up), upper-arm abduction, elbow included, trunk yaw vs the hips, head pitch. Unit-tested on hand-built CFrames.
   - **Studio harness (execute_luau, no repo changes needed):** for each pose/moment in the doc's tables, freeze the pose (debug bridge: force pose +
     time), read PoseMetrics on the local character, and print a table **measured vs target vs Δ**. Also one side-view capture per pose.
+  - **Joint checks (§8–9):** also report any joint that hit its range-of-motion clamp, and for each one-shot the order in which the segments
+    reach peak angular speed (must be trunk → upper arm → forearm → hand for spike/set; legs → arms for receive/jump/block).
   - **Iterate:** change `Config.Anim` values (and the PoseMath blending if needed) and re-measure until every row is within the doc's §7 tolerance
     (±8°, ±12° for brief in-air moments; one-shot timings ±0.03 s) and the capture shows no ugly intersections. **Make as many passes as it takes** —
     commit a working slice after each pass (`T-046: pass N — <poses> fit`) so progress survives a cut-off iteration. Keep a running table in

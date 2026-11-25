@@ -9,6 +9,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 12:25 PM PST: human asked about joint research → added ANIMATION_RESEARCH §8 joint ROM clamps (Physiopedia/AAOS, +10° margin, spike ER exception 140) and §9 proximal→distal kinetic chain (Wedaman spike prep 0.13–0.14 s, action 0.17–0.19 s; per-joint delays). T-044 (clamps + delays) and T-046 (clamp/sequence checks) updated.
 - 12:18 PM PST: T-040 ACCEPTED (court 90×45). R-013 minor: spawn under the net → CourtService moves spawn to side A.
 - Scheduled run Nov 25 (review f6768b4..17ed3e4): R-012 CLOSED (apex 6.96, air 0.617 — in spec; no bias). No open reviews. OPEN queue T-040..T-046 (7, enough). Coder next: T-040 court 1.5×. Keep reviewing T-046 pass tables as they land.
 - 12:05 PM PST: T-039 ACCEPTED. R-012 (float launch-frame) still OPEN — Coder should pick it next (major).

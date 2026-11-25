@@ -111,7 +111,7 @@ cushion; head up watching the ball; recovery = push up, knees under the hips). (
 
 ## 7. Fit criteria (T-046)
 
-A pose **fits** when, measured from the live R15 parts (world space, from a side view), every listed segment angle is within **±8°** of the game
+A pose **fits** when no joint exceeds §8's clamp, one-shots follow §9's proximal→distal order, and, measured from the live R15 parts (world space, from a side view), every listed segment angle is within **±8°** of the game
 target above (±12° for spike/feint/dive in-air moments, which are brief), nothing intersects badly (hands through the head, legs through the
 floor while standing), and the timing of each one-shot is within ±0.03 s of the table. Iterate until every pose fits.
 
@@ -126,3 +126,52 @@ floor while standing), and the timing of each one-shot is within ±0.03 s of the
 - UVic skill unit — *On-the-Ball Skills*: https://web.uvic.ca/~thopper/WEB/452/Units_2007/Taryn_Colton/On-the-Ball%20Skills.html
 - Reeser, J. C. et al. — *Upper limb biomechanics during the volleyball serve and spike*, Sports Health 2010 (PMC3445065; magnitudes as commonly
   cited — full text not machine-readable here): https://pmc.ncbi.nlm.nih.gov/articles/PMC3445065
+
+## 8. Joint limits (range of motion) — never pose past these
+
+Source: Physiopedia, *Range of Motion Normative Values* (AAOS clinical reference values; spine = VA limits). Game limit = clinical value
+**+10° margin** (characters are stylised), applied as a clamp in PoseMath to every joint of every pose and blend. R15 mapping uses §0's
+sign convention (pitch = sagittal, roll = side, yaw = twist).
+
+| R15 joint | motion (clinical) | clinical ROM | game clamp (R15) |
+|---|---|---|---|
+| LeftShoulder / RightShoulder | flexion / extension | 180 / 40–60 | pitch −60 … +180 (flexion beyond 180 is not physical — cap there) |
+| | abduction / adduction | 160–180 / 30 | roll outward 0 … +180, inward to −40 |
+| | external / internal rotation | 90 / 70 | yaw −80 (internal) … +100 (external) — **spike/serve cocking exception: external rotation up to +140** (overhead athletes exceed clinical norms) |
+| LeftElbow / RightElbow | flexion / extension | 140–150 / 0 | pitch 0 … +150 (**never hyperextend**) |
+| LeftWrist / RightWrist | flexion / extension; radial / ulnar | 60–80 / 60–70; 20 / 30 | pitch −80 … +80; roll −30 … +40 |
+| LeftHip / RightHip | flexion / extension | 120 / 20 | pitch −30 … +130 |
+| | abduction / adduction | 40 / 20 | roll −30 … +50 |
+| | internal / external rotation | 45 / 45 | yaw −55 … +55 |
+| LeftKnee / RightKnee | flexion / extension | 135 / 0 | pitch −145 … 0 (**bends one way only**) |
+| LeftAnkle / RightAnkle | dorsiflexion / plantarflexion | 20 / 50 | pitch −60 … +30 |
+| Waist (trunk) | flexion / extension | 90 / 30 | pitch −100 (forward) … +40 (back) |
+| | lateral bend / rotation | 30 / 30 each side | roll ±40, yaw ±40 — larger trunk twists (spike: 30° away) are shared with **Root yaw** (pelvis turns too) |
+| Neck | flexion / extension / rotation / side bend | 45 / 45 / 80 / 45 | pitch ±55, yaw ±90, roll ±55 |
+| Root | whole body | — | no clamp (dive lies the body flat via Root) |
+
+Rule: a pose value outside the clamp is a bug — PoseMath clamps it **and** T-046 reports it (pose, joint, asked vs clamped).
+
+## 9. Kinetic chain (timing between joints)
+
+Sources: Wedaman, Tant & Wilkerson, *volleyball spike kinematics* (ISBS, 50 college players, 200 fps); Liu et al. 2024, *PeerJ* 18000 (jump
+serve, segment angular momentum). Real athletes move **proximal → distal**: hips/trunk first, then upper arm, forearm, hand, each
+segment peaking just after the one before it, with little overlap. Poor technique = pauses or everything moving at once. Our one-shot
+animations must do the same — a single lerp of every joint at once looks robotic.
+
+- **Spike timing (Wedaman):** preparation (arm up, abducted, externally rotated, elbow ~90°, wrist hyper-extended) **0.13–0.14 s**; action
+  (shoulder elevates and internally rotates, elbow extends, wrist flexes through contact) **0.17–0.19 s**; whole hit ≈ **0.30–0.33 s**.
+  (Replaces the "~0.1 s acceleration" estimate in §3 for timing purposes.)
+- **Spike action stagger (game):** trunk/Root yaw + Waist pitch start at t = 0; shoulder at +0.03 s; elbow at +0.06 s; wrist at +0.09 s;
+  contact ≈ +0.10 s; follow-through to +0.18 s. Non-hitting arm pulls down from t = 0 (it leads the trunk rotation).
+- **Same principle elsewhere:** receive = legs (knees/hips) lead, platform follows 0.03 s later; set = knees start, elbows extend 0.02–0.03 s
+  later, wrists last; jump takeoff = hips/knees extend while the arms swing, ankles last (plantarflex at toe-off); block = legs, then arms
+  extend up/over; dive = trail leg push → trunk drops → arms reach.
+- Implementation: one-shot poses carry a per-joint **delay** (and duration) in Config.Anim; PoseMath evaluates each joint on its own eased
+  clock. Landings reverse the chain (distal → proximal absorption: ankles, knees, hips).
+
+## Sources (joints)
+
+- Physiopedia — *Range of Motion Normative Values*: https://www.physio-pedia.com/Range_of_Motion_Normative_Values
+- Wedaman, Tant & Wilkerson — volleyball spike kinematics (ISBS): https://ojs.ub.uni-konstanz.de/cpa/article/view/2144/2003
+- Liu et al. 2024 — jump-serve segmental angular momentum, *PeerJ*: https://peerj.com/articles/18000
