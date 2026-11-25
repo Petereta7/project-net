@@ -1862,7 +1862,7 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
   - Console clean (known 203785492 lines, Assistant-plugin version warning).
 - Next: R-020 (+ A-035), then R-021.
 
-### R-020 FIXED @ 350fc89 (+ A-035)
+### R-020 FIXED @ c5585d6 (+ A-035; rebased from 350fc89)
 - **Foot lock (PoseMath, pure):**
   - `lockHip(dFwd, dSide, legLen)` returns `atan2(d, legLen)` for pitch and roll.
   - `legVector` is the leg's FK: straight thigh / shin, the game's toCFrame, under the Root rotation.
