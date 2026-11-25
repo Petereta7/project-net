@@ -1202,7 +1202,8 @@
   - Replace ActionController's `showPose` placeholders with BodyAnimator calls. Poses and timings in `Config.Anim` (timings in TuneList — standing rule).
   - **Sign convention (derived for R15 identity joint frames — verify each joint with a capture):** shoulder +pitch = arm swings forward/up;
     hip +pitch = thigh forward; knee −pitch = knee bends (shin back); Waist −pitch = torso leans forward; Root offset −Y = body lowers.
-- **Poses (real volleyball technique, adapted):**
+- **Poses — `docs/ANIMATION_RESEARCH.md` is authoritative** (real-life biomechanics, world-space targets + derived R15 values). Where it differs
+  from the quick sketch below, the research doc wins. Build `PoseMetrics` (T-046) early so you can check yourself while authoring.
   - **Bump stance (RMB on ground):** Root down 0.6 & −12° pitch; Waist −20°; hips +35°; knees −55°; ankles +15°; shoulders +55° with yaw
     inward ~12° (hands meet), elbows 0° (straight platform). Blend in 0.12 s, out 0.15 s. While LMB charges: arms drop 10° × charge (wind-up).
   - **Receive contact:** from stance, shoulders +20° and knees −55° → −35° (legs push) over 0.12 s (QuadOut), hold 0.05, back to stance 0.2 s.
@@ -1223,7 +1224,8 @@
 - **Milestone:** M6 / Tier 1 polish
 - **Depends on:** T-044
 - **Why:** human: "make sure the dive works and all the other animations".
-- **Poses:**
+- **Poses — `docs/ANIMATION_RESEARCH.md` §3–6 is authoritative** (spike cocking/acceleration/follow-through, feint, block penetration,
+  sprawl dive, jump counter-movement, recharge). The list below is the earlier sketch; the research doc wins where they differ.
   - **Spike charge (in air, LMB held):** "bow-and-arrow": hitting (right) shoulder +150° with yaw −25° (elbow back), right elbow −95° (hand behind the
     head), left arm up/forward +140° (aiming), Waist +15° arch and yaw +20° away from the hit, × charge. **Release:** right shoulder 150° → 30° and
     elbow → 0° in 0.12 s (whip), Waist pitch → −20° and yaw → −10° (snap), left arm pulls down to +20°; return 0.25 s.
@@ -1240,6 +1242,32 @@
 - **Required tests:** PoseMath additions; the dive timing helpers still pass with T-038's tuned values.
 - **Playtest (MCP):** captures of spike charge, spike release, feint, block, dive lunge, dive on the floor, recharge; the dive checks above with numbers.
 - **Acceptance:** [ ] all part-2 poses (captures) [ ] dive verified end to end (numbers) [ ] other players see them [ ] tests
+
+---
+
+### T-046 — Animation fit loop: measure every pose against the research and iterate until it fits (autonomous)
+- **Status:** OPEN (after T-045)
+- **Milestone:** M6 / Tier 1 polish
+- **Depends on:** T-044, T-045
+- **Why:** human, 2026-11-25 (leaving for a while): "do research on movement and body mechanics in real life and apply it to the animations…
+  rework and make as many changes as possible until they fit, do it autonomously". Research + targets: **`docs/ANIMATION_RESEARCH.md`**.
+- **Spec:**
+  - **Pure `shared/PoseMetrics.luau`:** from part CFrames (UpperTorso, LowerTorso, UpperLeg, LowerLeg, UpperArm, LowerArm, Head for each side) compute
+    the doc's world-space measures: trunk from vertical (+ forward, in the character's facing plane), thigh from vertical, knee included, upper arm
+    from vertical (0 down … 180 up), upper-arm abduction, elbow included, trunk yaw vs the hips, head pitch. Unit-tested on hand-built CFrames.
+  - **Studio harness (execute_luau, no repo changes needed):** for each pose/moment in the doc's tables, freeze the pose (debug bridge: force pose +
+    time), read PoseMetrics on the local character, and print a table **measured vs target vs Δ**. Also one side-view capture per pose.
+  - **Iterate:** change `Config.Anim` values (and the PoseMath blending if needed) and re-measure until every row is within the doc's §7 tolerance
+    (±8°, ±12° for brief in-air moments; one-shot timings ±0.03 s) and the capture shows no ugly intersections. **Make as many passes as it takes** —
+    commit a working slice after each pass (`T-046: pass N — <poses> fit`) so progress survives a cut-off iteration. Keep a running table in
+    STATUS.md (pose → worst Δ per pass).
+  - Where a target can't be reached with the R15 rig (joint limits, intersections) or looks wrong at game distance, pick the closest good-looking
+    value, note it in STATUS ("deviation: …, reason"), and continue — don't block.
+  - Readability check at game distance: one capture per pose from the default gameplay camera (zoom 12) — the move must read clearly.
+- **Required tests:** PoseMetrics on known CFrames (straight standing body → trunk 0, knee 180, upper arm 0; a 90° raised arm → 90; a 45° forward
+  lean → 45; a bent knee built at 135° → 135).
+- **Acceptance:** [ ] PoseMetrics + tests [ ] measured-vs-target table for every pose in the doc, all within tolerance or with a noted deviation
+  [ ] captures (side + game camera) [ ] other players see the same poses
 
 ---
 

@@ -2,13 +2,14 @@
 
 - **Last reviewed commit:** fb613b4
 - **Current milestone:** M2 built — feel-test phase. Live tuning menu (T-031) is in; human tunes in Studio and exports. OPEN: T-034 (export on Stop), R-011 minor. X-002 collects T-030/T-032/T-033 playtest evidence once Rojo is connected.
-- **Next task ID:** T-046
+- **Next task ID:** T-047
 - **Next review ID:** R-013
 - **Next answer ID:** A-028
 - **Next run-request ID:** X-004
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- ~12:05 PM PST Nov 25: human away; wants animations researched + iterated autonomously. Wrote docs/ANIMATION_RESEARCH.md (Ridgway & Hamilton pass kinematics, HK overhead pass, USAV/Volleyball Canada block, Reeser 2010 spike magnitudes — PMC blocked fetch, sprawl design values) + T-046 fit loop (PoseMetrics, measured vs target ±8°). In check-ins: review each T-046 pass table; raise R-### for poses whose numbers or captures still look off; keep iterating. Queue order: R-012 (float launch fix), T-039..T-046.
 - 12:00 PM PST Nov 25: X-003 done (all good except jump apex 7.45 → Q-005 answered A-027, R-012 major: float force on in the launch frame; fix before T-039).
 - 2026-11-25: human dropped VAULT (useless in game). GDD 3.9 DROPPED; don't plan it. Open question list now empty.
 - 2026-11-25 ~11:55 AM PST: human back on the LAPTOP (ran the .bat). Big batch queued in order: T-039 camera (zoom 6–400 ×1.15/notch; ShiftLock action LeftControl; unlocked = free cursor, RMB-drag turns, AutoRotate, aim via cursor ray; ClientSettings module), T-040 court 1.5× (90×45, horizontal distances ×1.5), T-041 settings menu + keybinds + DataStore save (SettingsSchema), T-042 camera+graphics tabs, T-043 thump + puff feedback, T-044/T-045 procedural R15 animations (Motor6D.Transform in PreSimulation, NetPose attributes) + dive end-to-end check. Human answered: court 1.5×, unlocked camera = Roblox right-drag (accepts RMB also = bump), Ctrl toggles. Check-ins back to 5 min.

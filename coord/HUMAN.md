@@ -35,6 +35,9 @@
 
 - **Human (2026-11-25):** vault is useless in game — leave it out. → GDD 3.9 marked DROPPED, ROADMAP M4 updated.
 
+- **Human (2026-11-25 ~12:05 PM PST, away for a while):** research real-life movement/body mechanics, apply to the animations, rework until they fit,
+  autonomously. → `docs/ANIMATION_RESEARCH.md` (sources + targets), T-044/T-045 now follow it, **T-046** measure-and-iterate loop until every pose fits.
+
 ## Priorities (from human)
 - 2026-11-22: Focus on ball physics + base mechanics (jump, block, receive, dive, set, spike). Everything else deferred. See docs/ROADMAP.md.
 - [ ] (T-032 / Coder) Studio is open but the **Rojo plugin isn't connected** and `rojo serve` wasn't running: the place still has `Receive.ArcHeight = 12`. Please run `rojo serve` and click Connect in the Rojo plugin, so the T-032 receive playtest (apex ≈ contact + 16, distance ≈ 26) can run next iteration.
