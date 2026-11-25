@@ -17,7 +17,8 @@ lines go into HUMAN.md and become Config changes. Config stays the only source o
 
 ## 1. Core loop
 
-Two teams (default 6v6; support 1v1, 2v2, 3v3, 4v4 for testing/modes) on a volleyball court.
+Two teams (default 6v6; support 1v1, 2v2, 3v3, 4v4 for testing/modes) on a volleyball court (**90 × 45 studs**, net 7.5 high — 1.5× the
+original 60 × 30 by human request 2026-11-25, T-040).
 Server -> rally -> point -> rotate serve -> repeat until match win. Players earn Zone points by touching
 the ball; abilities ("Techniques", our name for SPIKED's "weapons") on cooldowns change plays.
 
@@ -41,7 +42,9 @@ the ball; abilities ("Techniques", our name for SPIKED's "weapons") on cooldowns
 | 1 / 2 | any | Technique slot 1 / 2 |
 | LMB | serving, holding ball | **Floater serve** (toss, then hit; ball wobbles/curves randomly) |
 | RMB | serving, holding ball | **Jump serve** (toss high, jump, spike it) |
-| M | any | Menu (settings incl. keybind remap, store, codes) |
+| M | any | Menu (settings incl. keybind remap, store, codes) — settings menu built in T-041/T-042 (Controls / Camera / Graphics) |
+| Left Ctrl | any | Toggle **shift lock** (default on; off = free cursor, right-drag turns the camera, character faces move direction, touches aim at the cursor) — human 2026-11-25, T-039 |
+| Mouse wheel | any | Zoom 6–400 studs (multiplicative steps) — T-039 |
 
 **Confirmed by the human (plays SPIKED), 2026-11-22 — binding:**
 - Space = jump; hold Space = charged jump (release to jump).

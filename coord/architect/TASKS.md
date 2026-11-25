@@ -1035,6 +1035,214 @@
 
 ---
 
+### T-039 — Camera: zoom out freely + shift lock toggle (Left Ctrl) with an unlocked mode
+- **Status:** OPEN — first in this batch (human, 2026-11-25 ~11:55 AM PST)
+- **Milestone:** M2 / Tier 1 polish (camera)
+- **Depends on:** —
+- **Why:** human: "allow me to zoom out as much as I want" and "shift shouldn't be locked but an option — I should be able to un-shift-lock
+  if I choose"; "Left Ctrl should toggle the shift lock". Human picked **Roblox-style right-drag** to turn the camera while unlocked
+  (accepted that RMB also enters bump stance / block while turning).
+- **Spec:**
+  - **Zoom:** `Camera.MaxZoom` 20 → **400**; replace the fixed `ZoomStep` with `Camera.ZoomFactor = 1.15` — each wheel notch multiplies
+    (out) / divides (in) the distance by it, clamped to [MinZoom 6, MaxZoom 400], at least 1 stud per notch. Pure
+    `CameraMath.zoom(distance, notches): number`. Obstacle pull-in unchanged.
+  - **New action `ShiftLock`** (Actions.List + DefaultBindings `{ Enum.KeyCode.LeftControl }`), press = toggle. Ignored while a TextBox has
+    focus or a menu is open. Label "Shift lock" for the settings menu (T-041).
+  - **New client module `src/client/ClientSettings.luau`** (in-memory for now; T-041 adds saving + UI): `get(key)`, `set(key, value)`,
+    `Changed` Signal, defaults from new `Config.Settings.Defaults` (start with `ShiftLock = true`). CameraController / CharacterController /
+    ActionController read `ClientSettings.get("ShiftLock")` at use time.
+  - **Shift lock ON** = today's behaviour (LockCenter, crosshair, character faces the camera, LeftAlt FreeMouse).
+  - **Shift lock OFF:** `MouseBehavior.Default`, cursor visible, crosshair hidden; **while RMB is held** the camera turns like Roblox's default:
+    `MouseBehavior.LockCurrentPosition` + `GetMouseDelta()` at the same yaw/pitch rates. RMB still reaches InputController as BumpStance
+    (human accepted). Character does **not** face the camera: `Humanoid.AutoRotate = true` (faces the move direction).
+  - **Aim while unlocked:** touches aim through the cursor, not the screen centre — new `CameraController:GetAim(): Vector3` =
+    `Camera:ViewportPointToRay(UIS:GetMouseLocation().X, .Y).Direction.Unit` when unlocked, camera LookVector when locked.
+    ActionController uses `GetAim()` everywhere it now uses `camera.CFrame.LookVector` (receive / set / spike / feint / block payload + prediction).
+    (Check on create.roblox.com that GetMouseLocation is in viewport coordinates — no GUI-inset correction — and say so.)
+  - Toggle feedback: a small centred toast "Shift lock on" / "Shift lock off" for 1.2 s (our own plain style; reuse it later in T-041).
+- **Required tests:** `CameraMath.zoom(12, 1)` = 13.8; `(12, -1)` ≈ 10.4348; `(390, 1)` = 400; `(6.5, -1)` = 6; `(6, 3)` ≈ 9.1253 (eps 1e-4);
+  ClientSettings get/set/Changed/defaults; Actions has ShiftLock bound to LeftControl.
+- **Playtest (MCP):** zoom out to the max (report distance 400 and a capture showing the whole court); Ctrl → unlocked: cursor visible, no
+  crosshair, character turns with WASD (report yaw follows move direction), RMB-drag turns the camera (debug bridge ok); a practice spike while
+  unlocked aims at the cursor (report aim vs the cursor ray); Ctrl again → locked as before. Console clean.
+- **Acceptance:** [ ] zoom 6–400 multiplicative [ ] Ctrl toggles; default on [ ] unlocked = free cursor + RMB-drag + AutoRotate [ ] aim via cursor
+  when unlocked [ ] tests [ ] playtest
+
+---
+
+### T-040 — Court 1.5× bigger (90 × 45), distances scaled to match
+- **Status:** OPEN
+- **Milestone:** M1/M2 tuning
+- **Depends on:** —
+- **Why:** human, 2026-11-25: "make the court size bigger" → picked **1.5×**. Net height and everything vertical stay; horizontal gameplay
+  distances that were tuned to the old court scale by 1.5.
+- **Spec (Config, each comment `-- T-040 human: court 1.5x (was …)`):**
+  - `Court.Length` 60 → **90**, `Court.Width` 30 → **45**, `Court.OutMargin` 15 → **22.5**. NetHeight / antennas / line width unchanged.
+  - `Receive.LongDistance` 26 → **39**, `Receive.ShortDistance` 8 → **12**; `Set.LongDistance` 18 → **27**, `Set.ShortDistance` 6 → **9**;
+    `Feint.MaxLandingDistanceFromNet` 6 → **9**; `Dive.PopTargetX` 10 → **15**.
+  - Practice: `MachineNetDistance` 24 → **36**, `MachineZRange` 10 → **15**, `ReceiveMinNetDistance` 6 → **9**, `SpikeSetterNetDistance` 8 → **12**,
+    `BlockMinNetDistance` 8 → **12**. Others unchanged (flight times stay; balls just travel faster — tunable in P).
+  - **Not** scaled (body mechanics): movement speeds, jump heights, Dive.Distance, hitbox sizes, spike speeds, Block.MaxNetDistance.
+  - Grep `src/` for any other hard-coded court-relative number (spawn points, camera, practice positions, OutFloor size, arena walls) and
+    derive it from `Court` / Config instead; report what you found. Everything that builds the court reads Config (CourtService, Court.luau).
+- **Required tests:** update every spec value that depends on these (e.g. receive level-camera full charge now lands at **x 39**; charge 0.5 → 39·0.7 =
+  **27.3**; charge 0 → **15.6**; set long → **27**); Court half length **45**, half width **22.5**; in/out checks at the new lines
+  (x 44.9 in / 45.1 out, z 22.4 in / 22.6 out, ball radius rules as before).
+- **Playtest (MCP):** capture of the full court from the zoomed-out camera; practice receive full charge lands ≈ 39 (readout `d`); practice set /
+  spike / block modes still launch sensible balls (report one line each). Console clean.
+- **Acceptance:** [ ] Config scaled [ ] no stray hard-coded court numbers [ ] tests [ ] playtest
+
+---
+
+### T-041 — Settings menu (stylish) + keybind remapping + saved settings
+- **Status:** OPEN
+- **Milestone:** M6 (pulled forward by the human)
+- **Depends on:** T-039 (ClientSettings, ShiftLock action)
+- **Why:** human: "make the keybinds and a fashionable UI for players to change graphic settings along with keybinds". This task = the menu
+  shell, the Controls tab and saving; T-042 fills Camera + Graphics tabs.
+- **Spec:**
+  - **Open / close:** action `Menu` (M) toggles; also a small round gear button top-right (below the Roblox top bar inset); a close (×) button.
+    While open: `InputController:SetMenuOpen(true)` (cursor free, touches/jump/dive ignored). Esc belongs to Roblox (can't capture) — fine.
+  - **Look (our own style, no SPIKED art; all numbers/colours in `Config.UI.Settings`):** centred panel ~680 × 460 at 1080p, scaled with a UIScale =
+    clamp(viewportHeight / 1080, 0.7, 1.3); dark glass background RGB(16,18,24) transparency 0.08, UICorner 14, UIStroke 1 px white at
+    transparency 0.88; accent RGB(62,224,197); text RGB(235,238,245), secondary RGB(150,156,170); fonts Gotham (body) / GothamBold (headings).
+    Left sidebar tabs **Controls / Camera / Graphics** (selected tab: accent bar + brighter text). Open/close: TweenService 0.18 s Quad Out,
+    fade + UIScale 0.96 → 1. Rows brighten on hover (tween). Controls: pill toggles (40 × 22, knob slides), sliders (track + accent fill + knob,
+    click or drag, value label), keycap-style keybind buttons. Built once, no per-frame Instance creation.
+  - **Controls tab:** one row per player action with a friendly label: Sprint, Jump, Bump / Block, Hit, Set forward, Set back, Dive, Recharge,
+    Zone, Technique 1, Technique 2, Settings menu, Free mouse, Shift lock. Move shows a disabled row "Move — W A S D (fixed for now)" (Roblox's
+    PlayerModule drives movement). Dev bindings (TuneMenu, Practice 6–0) are not listed. Click a keycap → "Press a key…" (pulsing); the next
+    key or mouse button (MB1/MB2/MB3) becomes the binding; Esc cancels; refuse Unknown / Escape / Windows keys. **Conflict:** if another action
+    (listed or dev) uses that input, swap them and show a toast "Swapped with Dive". "Reset tab" restores defaults.
+  - **InputController:** bindings come from ClientSettings (`Bindings` = { [action] = { inputName } }), applied at runtime (`SetBindings`),
+    defaults = Actions.DefaultBindings.
+  - **Saving (server):** new `SettingsService` (or fill the DataService placeholder): DataStore `PlayerSettings_v1`, key `u_<UserId>`. On join
+    `GetAsync` in pcall (2 retries) → remote `SettingsState` to that client. Client edits → remote `SettingsSave(table)`, debounced 2 s on the client.
+    Server validates with pure **`shared/SettingsSchema.luau`**: table only; JSON-encoded ≤ 4 KB; known keys only; bindings must be valid
+    `Enum.KeyCode` / `Enum.UserInputType` names from an allowlist; numbers clamped to their ranges; booleans typed; unknown → dropped.
+    Max 1 DataStore write per player per 6 s (keep the latest, write later); write on PlayerRemoving and in BindToClose (pcall, no yield storms).
+    If DataStores are unavailable (unpublished place / Studio API access off): log once `[NET] Settings: DataStore unavailable - session only`
+    and keep working in memory. (Coder: confirm GetAsync / SetAsync / UpdateAsync and the budget API on create.roblox.com.)
+- **Required tests (`SettingsSchema.spec`):** defaults round-trip; unknown key dropped; bad binding name dropped; `"LeftControl"` accepted for
+  ShiftLock; oversize payload rejected; numbers clamped; swap logic: binding Dive to F (used by SetForward) → SetForward gets Q.
+- **Playtest (MCP):** open with M (capture of the Controls tab); rebind Jump to E → E jumps, Space no longer does; conflict swap toast; reset tab;
+  malformed `SettingsSave` payloads (wrong types, 10 KB, unknown keys, bad enum names) change nothing; Studio without DataStores logs the
+  session-only line once. Console clean otherwise.
+- **Acceptance:** [ ] menu look as specced (capture) [ ] rebinding works live [ ] swap on conflict [ ] validation + rate limit [ ] tests [ ] playtest
+
+---
+
+### T-042 — Settings: Camera + Graphics tabs
+- **Status:** OPEN
+- **Milestone:** M6 (pulled forward)
+- **Depends on:** T-041
+- **Spec (every option is a ClientSettings key, saved by T-041's path, applied live):**
+  - **Camera tab:** Shift lock (toggle, mirrors Ctrl), Mouse sensitivity (0.2–3, step 0.05, default 1; multiplies yaw/pitch rates), Invert Y
+    (toggle), Field of view (50–110, default 70 → `Camera.FieldOfView`), Start zoom (6–60, default 12).
+  - **Graphics tab:** Shadows (`Lighting.GlobalShadows`, client-local), Post effects (a subtle Bloom + ColorCorrection the client creates in Lighting;
+    values in `Config.UI.Graphics`; off = disabled), Ball shadow, Landing marker, Hitbox visuals (default = `Config.Debug.ShowHitboxes`),
+    Touch readout (practice), FPS counter (small top-left label, 2 updates/s). Note line at the bottom: "Roblox's own Graphics Quality is in the
+    Roblox menu (Esc → Settings)". Don't try to set `UserGameSettings.SavedQualityLevel` (Coder: confirm on create.roblox.com that game scripts
+    can't write it and say so in the report).
+  - Readers (CameraController, BallRenderer, HitboxVisualizer, TouchReadoutController, HUD) read ClientSettings at use time; Config keeps the defaults.
+- **Required tests:** schema ranges/defaults for every new key; sensitivity 2 → yaw delta doubles (CameraMath helper); invert Y flips pitch sign.
+- **Playtest (MCP):** captures of both tabs; FOV 90 visibly wider; shadows off; FPS label visible; settings survive a Stop/Play when DataStores
+  are on (or report session-only). Console clean.
+- **Acceptance:** [ ] all options live [ ] saved [ ] tests [ ] captures
+
+---
+
+### T-043 — Contact feedback: thump sound + small air-puff on every touch
+- **Status:** OPEN
+- **Milestone:** M6 (pulled forward: human request)
+- **Depends on:** — (adds its toggles to the Graphics tab if T-042 is in; otherwise ClientSettings keys only)
+- **Why:** human: "add a thump sound effect for everything we have, as well as a slight indicator that isn't distracting showing that we've made
+  contact with the ball, like a small white transparent puff of air that's minimalistic".
+- **Spec:**
+  - **When:** every accepted touch (Receive, Set, Spike, Feint, Block/Wipe, Dive) **for all players**, at the contact point `p0` of the
+    `BallTrajectory` (toucher + kind). The hitter plays it immediately at the predicted contact; when the server's trajectory with its
+    `requestTime` arrives it is not played a second time. Also: ball floor bounce (BallRenderer's dead-ball bounces) and net/tape hits.
+  - **Puff (minimal):** a pooled sphere Part (pool of 6; Anchored, CanCollide/CanQuery/CanTouch false, CastShadow false, white, Material
+    SmoothPlastic) at the contact: size 0.8 → 3.0 and Transparency 0.7 → 1 over 0.18 s (TweenService Quad Out), plus optionally 4–6 soft
+    particles from the built-in `rbxasset://textures/particles/smoke_main.dds` (white, transparency 0.6 → 1, size 0.4 → 1.6, lifetime 0.25 s,
+    speed 2–4, spread 180, `Emit(n)` once). Spike: size ×1.3. Floor bounces: no puff (sound only). All values in `Config.Feedback`.
+  - **Thump:** one 3D Sound per contact from a small pool (Attachment at the contact point, RollOffMaxDistance 150). Asset: use a **built-in
+    client sound** — check what `rbxasset://sounds/…` files exist (e.g. `action_jump_land.mp3`; list the folder in the Roblox install on the PC:
+    `%LOCALAPPDATA%\Roblox\Versions\<ver>\content\sounds`) and pick the most thump-like; verify it loads (`IsLoaded`, no asset errors). If nothing
+    fits, keep it configurable and add a HUMAN.md item asking for an uploaded/Creator-Store sound ID. Per kind: Receive vol 0.6 pitch 1.0, Set 0.5
+    pitch 1.15, Spike 0.9 pitch 0.85, Feint 0.4 pitch 1.2, Block 0.8 pitch 0.9, Dive 0.6 pitch 1.0; floor bounce volume ∝ impact speed (cap 0.7),
+    skip below 4 studs/s. All in `Config.Feedback`.
+  - **Settings:** ClientSettings `ContactEffect` (on) and `SoundVolume` (0–1, default 0.8; multiplies all of these); shown in the Graphics tab if it exists.
+  - No new remotes (everything rides on BallTrajectory / client bounce sim). No per-contact Instance creation (pools).
+- **Required tests:** pure `FeedbackMath` (or similar): volume/pitch per kind, bounce volume curve (4 → 0, 20 → 0.7 cap), dedupe rule (predicted
+  requestTime suppresses the server echo; another player's touch plays).
+- **Playtest (MCP):** practice receive/set/spike: capture mid-puff (small, faint, gone in ~0.2 s); console shows no asset-load errors; report the
+  chosen sound file; one remote-player touch (second client in Studio "2 players" test if possible) plays once. Console clean.
+- **Acceptance:** [ ] puff on every touch, minimal [ ] thump per kind + bounces [ ] no double play for the hitter [ ] settings [ ] tests [ ] playtest
+
+---
+
+### T-044 — Body animations, part 1: framework + bump stance, receive, set, jump, landing (procedural, R15)
+- **Status:** OPEN
+- **Milestone:** M6 / Tier 1 polish ("animations for the core moves")
+- **Depends on:** —
+- **Why:** human: "add animations — do research on body movement for Roblox characters regarding the actions we perform". The current poses are
+  single shoulder rotations. Uploading KeyframeSequence animations needs the human to publish assets, so build them **procedurally in code**
+  (Motor6D.Transform), which also makes every pose tunable from Config.
+- **How (framework):**
+  - Pure **`shared/PoseMath.luau`**: poses = tables of joint → { pitch, yaw, roll (degrees), offset Vector3? }, `lerpPose(a, b, t)`, easing
+    (QuadOut / BackOut), `blend(base, pose, weight)`. R15 joint (Motor6D) names: Root (LowerTorso), Waist (UpperTorso), Neck, LeftShoulder,
+    RightShoulder, LeftElbow, RightElbow, LeftWrist, RightWrist, LeftHip, RightHip, LeftKnee, RightKnee, LeftAnkle, RightAnkle.
+  - Client **`BodyAnimator`**: every `RunService.PreSimulation` (fires after the Animator writes Transform — confirm on create.roblox.com, and that
+    it's the documented place to override animation) set `motor.Transform = motor.Transform * poseCFrame` (blends over Roblox's walk/run) or
+    replace for full-body poses. Animates **all** characters, not only the local one, so everyone sees the moves.
+  - **Replication:** the local client knows its own state instantly. For others: the client sends `{ pose, charge }` with its existing state
+    send (≤ 10 Hz, only on change); the server validates (pose ∈ allowlist, charge clamped 0..1) and sets character attributes
+    `NetPose` / `NetPoseCharge`; other clients read them. One-shot contact swings come from `BallTrajectory` (toucher + kind) for everyone.
+  - Replace ActionController's `showPose` placeholders with BodyAnimator calls. Poses and timings in `Config.Anim` (timings in TuneList — standing rule).
+  - **Sign convention (derived for R15 identity joint frames — verify each joint with a capture):** shoulder +pitch = arm swings forward/up;
+    hip +pitch = thigh forward; knee −pitch = knee bends (shin back); Waist −pitch = torso leans forward; Root offset −Y = body lowers.
+- **Poses (real volleyball technique, adapted):**
+  - **Bump stance (RMB on ground):** Root down 0.6 & −12° pitch; Waist −20°; hips +35°; knees −55°; ankles +15°; shoulders +55° with yaw
+    inward ~12° (hands meet), elbows 0° (straight platform). Blend in 0.12 s, out 0.15 s. While LMB charges: arms drop 10° × charge (wind-up).
+  - **Receive contact:** from stance, shoulders +20° and knees −55° → −35° (legs push) over 0.12 s (QuadOut), hold 0.05, back to stance 0.2 s.
+  - **Set (F/R):** shoulders +160°, elbows −70° (hands above the forehead, "window"), wrists back 20°; on contact elbows → −10° in 0.1 s
+    (push up), knees −20° → −5°. **Back set:** Waist +15° (arch back), shoulders +170°.
+  - **Jump charge (Space held):** knees −15° → −60° and hips +40° × charge, Waist −15°, shoulders −40° (arms swing back) × charge. **Takeoff:**
+    shoulders swing to +150° in 0.15 s (arm swing), legs straight. **Landing:** knees −35° dip for 0.12 s, then back.
+- **Required tests (PoseMath.spec):** lerp endpoints/midpoint; easing f(0)=0, f(1)=1; blend weight 0 → base, 1 → pose; every Config.Anim pose
+  only names valid R15 joints.
+- **Playtest (MCP):** a capture of each pose (stance, receive contact, set, back set, jump crouch, arm swing, landing) from a side camera; a 2-player
+  Studio test showing the other player's stance replicates (attribute + visual). Console clean.
+- **Acceptance:** [ ] framework + replication [ ] all part-1 poses (captures) [ ] placeholders removed [ ] tests
+
+---
+
+### T-045 — Body animations, part 2: spike, feint, block, dive (+ make sure the dive works end to end), recharge
+- **Status:** OPEN
+- **Milestone:** M6 / Tier 1 polish
+- **Depends on:** T-044
+- **Why:** human: "make sure the dive works and all the other animations".
+- **Poses:**
+  - **Spike charge (in air, LMB held):** "bow-and-arrow": hitting (right) shoulder +150° with yaw −25° (elbow back), right elbow −95° (hand behind the
+    head), left arm up/forward +140° (aiming), Waist +15° arch and yaw +20° away from the hit, × charge. **Release:** right shoulder 150° → 30° and
+    elbow → 0° in 0.12 s (whip), Waist pitch → −20° and yaw → −10° (snap), left arm pulls down to +20°; return 0.25 s.
+  - **Feint:** like the release but slow and soft: right arm extends straight up (+165°, elbow 0°), wrist flick −30° at contact, no torso snap.
+  - **Block (RMB in air):** both shoulders +170° and pitch slightly forward (+160° on contact = "penetrate over the net"), elbows 0°, small outward
+    yaw 8° (wide hands), legs straight, Waist 0°. Wipe contact: brief +10° push.
+  - **Dive (Q):** lunge — Root pitch −75° over 0.15 s (body almost horizontal), shoulders +170° (arms extended ahead, platform), legs straight back
+    (hips −10°); during `Dive.Recovery` lie on the chest (Root −85°, offset down to floor), last 0.3 s push-up recovery back to standing.
+  - **Recharge (V held):** hands on knees — Waist −30°, shoulders +35°, elbows −25°, knees −20°, small breathing bob (Waist ±3° at 0.5 Hz).
+  - **Sprint:** Waist lean −8° blended over the run.
+- **Dive end-to-end check (human asked):** in Studio, run: Q on the ground (lunge distance ≈ Dive.Distance 14, report measured), Q just before
+  landing (LandBuffer), Q with < 15 stamina (refused + log), practice receive ball dived (DiveRecv pop apex ≈ 22, lands at mid-court x ≈ 15 after
+  T-040), and that the character can't act during recovery and stands up after. Fix anything broken; list what you changed.
+- **Required tests:** PoseMath additions; the dive timing helpers still pass with T-038's tuned values.
+- **Playtest (MCP):** captures of spike charge, spike release, feint, block, dive lunge, dive on the floor, recharge; the dive checks above with numbers.
+- **Acceptance:** [ ] all part-2 poses (captures) [ ] dive verified end to end (numbers) [ ] other players see them [ ] tests
+
+---
+
 ### T-034 — Keep live-tuned values: export on stop (feel-test aid)
 - **Status:** ACCEPTED (reviewed @ 75b5d61 — Tune.exportReport header + `[NET] TUNE` lines tested; BindToClose prints without yielding; Export button prints the same report; live Stop print left to the human check in HUMAN.md)
 - **Milestone:** M2 / feel tuning (Tier 1)

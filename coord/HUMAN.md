@@ -28,6 +28,11 @@
   the speed window; adds pose times, dive phases, stamina regen, practice ball timing, Zone duration, HUD timings).
 - **Human (2026-11-24 ~7:50 PM PST):** double the receive hitbox. → **T-037** (4.6 × 0.8 × 3 → 9.2 × 1.6 × 6; also tunable live in P).
 
+- **Human (2026-11-25 ~11:55 AM PST):** bigger court (picked 1.5× → 90 × 45) → **T-040**; zoom out as far as wanted + shift lock optional,
+  **Left Ctrl toggles**, unlocked = Roblox right-drag camera → **T-039**; stylish settings menu with keybinds → **T-041**, camera/graphics options →
+  **T-042**; thump sound + minimal white air-puff on every contact → **T-043**; researched body animations for every move + make sure the dive
+  works → **T-044 / T-045** (built in code, no animation uploads needed).
+
 ## Priorities (from human)
 - 2026-11-22: Focus on ball physics + base mechanics (jump, block, receive, dive, set, spike). Everything else deferred. See docs/ROADMAP.md.
 - [ ] (T-032 / Coder) Studio is open but the **Rojo plugin isn't connected** and `rojo serve` wasn't running: the place still has `Receive.ArcHeight = 12`. Please run `rojo serve` and click Connect in the Rojo plugin, so the T-032 receive playtest (apex ≈ contact + 16, distance ≈ 26) can run next iteration.
