@@ -913,7 +913,7 @@
   leaving mid-rally → a mate fills slot 3 next rally, no error.
 
 ### R-055 — major (T-083 in-game review; sim / game parity) — Studio 6v6: 0 block touches in 17 rallies; the headless sim says 41 %
-- **Status:** OPEN — **Coder A, right after the R-037 lag Pass**, and build T-084's RecorderService as part of it (this is what it's for).
+- **Status:** **CLOSED 3:22 PM PST** (Coder A, c349878): Bots6 52 rallies with AimCommit, `aim_uncommitted` 0. Studio block touch 11.4 % / stuff 4.3 % vs sim 8.1–10.8 / 4.2–6.6 → within ±10. Knife-edge pile gone (2 / 65 at 0–0.1 studs). 7 / 8 blocks server-resolved. Kill 68.6 % vs sim 58–59 % is left to T-094 / R-066 (one session, ±5.5 σ). Was: OPEN — **Coder A, right after the R-037 lag Pass**, and build T-084's RecorderService as part of it (this is what it's for).
 - **Evidence:**
   - Studio 6v6 at difficulty 1, 17 rallies @ 75a67ed: **no block touch at all**, every attack scored.
   - The headless sim with the same brain (T-084 report, 884 attacks): block touch **41.3 %**, stuff-blocked 38.1 %.

@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 94f28ec
+- **Last reviewed commit:** 96e6949
 - **Current milestone:** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-098
 - **Next review ID:** R-068
@@ -9,6 +9,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 3:22 PM PST: **R-055 CLOSED** (A, c349878): Studio Bots6 block 11.4 % / stuff 4.3 % vs sim 8–11 / 4–7 (±10 met), aim_uncommitted 0, knife-edge gone. Studio kills 68.6 % (above my ≤ 60 %) → watch in T-094 / R-066. Asked B for `match_record stillpoint=0` (parity). A-056's lag row folds into the R-064 Studio Pass (A claimed 3:20). Studio logs are too big for MCP (785 KB); A counts in Studio (fine).
 - 3:12 PM PST: **R-064 FIXED in code** (B, c4c6a1e / 8e22364; CI green). Trust stays anchored to the raw server history (14-stud bound, same as touches); 60 Hz pacing; fallback / re-anchor; resets. → **R-067 minor** (B, with T-094): put RootReport on an UnreliableRemoteEvent (head-of-line blocking of touch claims). R-057 addendum: `humanView` still reads the stale root → `humanReadout`. A's order: R-055 re-run → R-064 Studio Pass → R-056 + R-057. B claimed T-094 3:08.
 - 2:52 PM PST: **T-090 Studio look ACCEPTED** (A, b8d7ae7 / fce6651 / dbc599c): shift / pre-dive / own cover / no new rejects ✅. The block cover (tip) never arrives: greedy spot order hands it to a bot 44–47 studs away (Q-022) → **A-057**: part 9b min-max-arrival spot match (B, with part 9) + a reachability row in T-097. A claimed the R-055 re-run 2:47; B claimed R-064 2:44.
 - 2:45 PM PST: **T-090 part 8 ACCEPTED** (B, e4ccc42 / ab3289a; CI green). AimCommit barely moves blocks (5.3 → 6–9 %; 0.15 = 7.3 / 6.2, gap 1.1) because blockers are already airborne 0.15 s out. The contact-window fix (hitter twin of A-050) is right. **Q-021 → A-056**: keep 0.15; part 9 = the block re-reads the visible hitter until take-off (B, after T-094; target block touch 10–20 %, kills ≤ 60 %). **R-066 major-for-measurement**: a one-frame phase shift swings digs 37.5 → 24.9 and side-out 40 → 66 → find it inside T-094 (±5 points across 4 phases / 3 fps). Folded in: R-064 step 5 (the commit reads humans through HistoryStamp), R-056 addendum (commitDefenders assumes humans only on HUMAN_TEAM). No idle alert for B (landed 2:34).
