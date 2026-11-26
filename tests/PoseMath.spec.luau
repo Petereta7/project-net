@@ -581,6 +581,20 @@ return function(test)
 			expect.equal(PoseMath.takeoffShot(false, true), "Takeoff")
 		end
 	)
+	test("R-027 one take-off per jump: Jumping event first, airborne edge only as the fallback", function()
+		-- local jump: Jumping fires on the ground (not started) -> start
+		expect.truthy(PoseMath.stateTakeoff(false, false))
+		-- the airborne edge 2-3 frames later must not start a second one
+		expect.equal(PoseMath.edgeTakeoff(true, 70, 1), false)
+		-- a stray Jumping while this jump's take-off runs in the air is ignored
+		expect.equal(PoseMath.stateTakeoff(true, true), false)
+		-- a Jumping that never left the ground left `started` set: the next Jumping (grounded) still starts
+		expect.truthy(PoseMath.stateTakeoff(true, false))
+		-- remote players: the edge alone, rising past LAUNCH_VY
+		expect.truthy(PoseMath.edgeTakeoff(false, 70, 1))
+		expect.equal(PoseMath.edgeTakeoff(false, 1, 1), false)
+		expect.equal(PoseMath.edgeTakeoff(false, -5, 1), false)
+	end)
 	test(
 		"R-019 Takeoff with a spike charge: upper body from the hold, Root and legs from the shot",
 		function()

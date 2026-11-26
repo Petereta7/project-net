@@ -18,8 +18,9 @@
 --      Anim.SpikeCockBlend into the spike cocking).
 --   2. One-shot (Config.Anim.OneShots, keys + §9 per-joint delays): Receive / Set / BackSet / Spike / Feint for the
 --      local player from ActionController.PoseEvent at once, for others from their touch broadcast (BallTrajectory with
---      toucher + requestTime; a set going backwards relative to their facing is a BackSet); Takeoff when a character
---      leaves the ground rising (JumpMath.LAUNCH_VY; BlockTakeoff for a standing jump at the net); Landing when it lands after
+--      toucher + requestTime; a set going backwards relative to their facing is a BackSet); Takeoff on the local
+--      Humanoid's Jumping state (R-027), for others when they leave the ground rising (JumpMath.LAUNCH_VY), once per jump
+--      (BlockTakeoff for a standing jump at the net); Landing when it lands after
 --      >= Anim.LandMinAir in the air (BlockLanding, arms tucked, if it blocked in that jump). SplitStep (additive) when
 --      the stance starts; BlockPress (additive) on a block contact (local fireBlock / others' "Block" broadcast).
 --      R-019: Takeoff / BlockTakeoff hand Waist, Neck and the arms to a SpikeCharge / Block hold (UpperBodyYieldsTo), so
@@ -103,6 +104,7 @@ type CharState = {
 	additive: OneShot?,
 	airborne: boolean,
 	airSince: number,
+	jumpShot: boolean, -- R-027: a take-off one-shot already started for the current jump (cleared on landing)
 	approach: boolean,
 	chargeStart: number,
 	lookPitch: number,
@@ -221,6 +223,7 @@ local function getState(character: Model): CharState?
 		additive = nil,
 		airborne = false,
 		airSince = 0,
+		jumpShot = false,
 		approach = false,
 		chargeStart = 0,
 		lookPitch = 0,
@@ -261,6 +264,18 @@ local function startOneShot(st: CharState, name: string)
 		st.additive = shot
 	else
 		st.oneShot = shot
+	end
+end
+
+-- R-016 / R-027: the take-off one-shot (BlockTakeoff for a standing jump at the net), once per jump.
+local function startTakeoff(st: CharState)
+	-- R-016: the hold here is JumpCharge (Space is held), so decide from the net range and the approach flag.
+	local shot = PoseMath.takeoffShot(TouchMath.blockInNetRange(st.root.Position), st.approach)
+	startOneShot(st, shot)
+	st.jumpShot = true
+	if isStudio then
+		st.character:SetAttribute("NetAnimLastTakeoff", shot) -- Studio harness readout only
+		st.character:SetAttribute("NetAnimTakeoffAt", os.clock()) -- R-027 timing readout only
 	end
 end
 
@@ -615,13 +630,9 @@ local function stepCharacter(st: CharState, isLocal: boolean, now: number, dt: n
 	if airborne and not st.airborne then
 		st.airSince = now
 		st.blockedInAir = false
-		if velocity.Y > JumpMath.LAUNCH_VY then
-			-- R-016: the hold here is JumpCharge (Space is held), so decide from the net range and the approach flag.
-			local shot = PoseMath.takeoffShot(TouchMath.blockInNetRange(st.root.Position), st.approach)
-			startOneShot(st, shot)
-			if isStudio then
-				st.character:SetAttribute("NetAnimLastTakeoff", shot) -- Studio harness readout only
-			end
+		-- R-027: the local player's take-off already started on Humanoid Jumping; this edge is the remote path / fallback.
+		if PoseMath.edgeTakeoff(st.jumpShot, velocity.Y, JumpMath.LAUNCH_VY) then
+			startTakeoff(st)
 		end
 	elseif not airborne and st.airborne then
 		if now - st.airSince >= Tune.get("Anim.LandMinAir") then
@@ -629,6 +640,7 @@ local function stepCharacter(st: CharState, isLocal: boolean, now: number, dt: n
 		end
 		-- R-016: a remote quick tap can miss JumpCharge at 10 Hz, so never reuse the last jump's approach flag.
 		st.approach = false
+		st.jumpShot = false
 	end
 	st.airborne = airborne
 
@@ -884,6 +896,27 @@ function BodyAnimator:Start()
 	end)
 	Net.BallTrajectory().OnClientEvent:Connect(onTrajectory)
 	RunService.PreSimulation:Connect(step)
+	-- R-027: the local take-off one-shot starts on the Jumping state (the release frame), not 2-3 frames later when
+	-- FloorMaterial reads Air and the root is rising past LAUNCH_VY. Remote players keep the airborne-edge path.
+	local function hookCharacter(character: Model)
+		local humanoid = character:WaitForChild("Humanoid", 10)
+		if not humanoid or not humanoid:IsA("Humanoid") then
+			return
+		end
+		humanoid.StateChanged:Connect(function(_, new: Enum.HumanoidStateType)
+			if new ~= Enum.HumanoidStateType.Jumping or player.Character ~= character then
+				return
+			end
+			local st = getState(character)
+			if st and st.humanoid.Health > 0 and PoseMath.stateTakeoff(st.jumpShot, st.airborne) then
+				startTakeoff(st)
+			end
+		end)
+	end
+	player.CharacterAdded:Connect(hookCharacter)
+	if player.Character then
+		task.spawn(hookCharacter, player.Character)
+	end
 end
 
 return BodyAnimator

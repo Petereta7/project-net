@@ -1058,6 +1058,18 @@ function PoseMath.takeoffShot(nearNet: boolean, approach: boolean): string
 	return if nearNet and not approach then "BlockTakeoff" else "Takeoff"
 end
 
+-- R-027: one take-off one-shot per jump. The local player's starts on Humanoid StateChanged -> Jumping (the release
+-- frame); the airborne edge (FloorMaterial / replicated state + rising faster than `launchVy`) is the path for remote
+-- players and the fallback. `started` = a take-off one-shot already started for the current jump.
+function PoseMath.stateTakeoff(started: boolean, airborne: boolean): boolean
+	-- a Jumping event while we're already in the air with this jump's take-off running is not a new jump
+	return not (started and airborne)
+end
+
+function PoseMath.edgeTakeoff(started: boolean, vy: number, launchVy: number): boolean
+	return not started and vy > launchVy
+end
+
 -- R-019: the upper-body joints a one-shot hands to the hold when its def says the hold wins there
 -- (OneShots.<name>.UpperBodyYieldsTo); Root and the legs (Hips / Knees / Ankles) stay with the shot.
 -- R-022: a typed local (string keys) before the freeze, so luau-lsp knows the loop key in maskUpperBody is a joint name.
