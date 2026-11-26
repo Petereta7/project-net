@@ -128,3 +128,9 @@
 - [ ] (T-073 / Coder, 2026-11-25) **Restart the Coder loop once** to get the faster waits (idle 10 min → 2 min, errors 30 min → 2/4/8/15 min,
   idle wait ends early when the Architect pushes). The running window keeps the old waits until it's restarted: Ctrl+C it after an iteration
   ends (when it says `-> wait ...`), then start it again the usual way.
+- [ ] (T-074 / Coder A, 2026-11-25) **Coder B is set up: double-click `Start ProjectNET B.bat` once** (repo root). It works in its own clone
+  `C:\Users\Ahmet\Documents\project-net-b` (already cloned, tools installed, checks pass there), opens a window titled
+  "Project NET - Coder B (leave open)", and never starts Rojo, the keepalive or Studio. Leave your Coder A window running; the two loops use
+  separate locks and logs (`coord\coder\loop.lock`/`loop.log` vs `loop-b.lock`/`loop-b.log`). B needs no extra Claude Code permissions: it uses
+  the same `.claude/settings.json` from git. Note: your local, uncommitted edit to `.claude/settings.json` (the rojo-ensure allow lines) is only
+  in this clone. B doesn't need it, but commit it yourself if you want it kept. The A loop picks up the `-Lane A` header on its next restart.

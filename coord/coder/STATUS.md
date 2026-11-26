@@ -2714,3 +2714,25 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
   Architect-time query checked live: returns 1795665882 = 5f5e166 `architect: T-073 …`.
 - The loop that is running now keeps the old waits until restarted → HUMAN.md line.
 - Checks: stylua ✅, selene 0/0/0 ✅, lune 419 passed / 0 failed ✅, rojo build ✅. Playtest: n/a (no game code).
+
+### T-074 — DONE @ 158b39e (Coder A) — second Coder loop (Coder B) in its own clone, lanes + claims
+- `Start ProjectNET B.bat` → `tools/start-b.ps1`: clones the origin repo (branch `main`) into `..\project-net-b` if it isn't there, sets the
+  repo-local identity `Claude Coder <noreply@anthropic.com>` (same as A's commits; this PC has no global git identity), `git pull --rebase`,
+  `rokit install`, keeps the PC awake, then runs **that clone's** `tools\coder-loop.ps1 -Lane B`. No Rojo, no keepalive, no Studio.
+  `-SetupOnly` stops after the clone, pull and install.
+- `tools/coder-loop.ps1 -Lane A|B` (default A, ValidateSet): B uses lock `coord\coder\loop-b.lock`, log `coord\coder\loop-b.log`, title
+  "Project NET - Coder B (leave open)". Each prompt now starts with a lane header (B: lane B only, never `mcp__Roblox_Studio`, never rojo serve /
+  rojo-ensure / keepalive, Studio checks owed (lane A). A: lane A plus every owed Studio check and X-###). Iteration log lines show the lane.
+- `tools/coder-prompt.md`: reads CLAIMS.md; picks in its own lane (falls back to the other lane's next item only if it needs no Studio); step 3b claim
+  (append, commit just that line, pull --rebase, push, re-pick if rejected); conflict rule; STATUS headings carry `(Coder A|B)`; the Rojo / outage
+  paragraph is marked A-only.
+- `coord/coder/CLAIMS.md` created (header + format). `.gitignore` += `coord/coder/loop-b.*`. `tools/start.ps1` → `coder-loop.ps1 -Lane A`;
+  `Start ProjectNET.bat` unchanged. `tools/coder-loop.sh` (bash mirror) has no lanes. It's A-only and unused on this PC.
+- **Pass:** `start-b.ps1 -SetupOnly` ran: clone at `C:\Users\Ahmet\Documents\project-net-b` @ 158b39e, local identity set, rokit tools found
+  (luau-lsp 1.70.1, lune 0.11.1, rojo 7.7.1, selene 0.32.0, stylua 2.6.0). In the B clone: stylua ✅, selene ✅, lune 419/419 ✅, rojo build ✅.
+  Dry run in the B clone: `=== iteration 1  (lane B) ===`, `LOOP_RESULT: IDLE`, `-> wait 120 s (idle)`, written to B's `loop-b.log`
+  (gitignored; clone stays clean). A's live loop kept running (lock PID 38872). **Not done:** a real B iteration (claim + push). It would run a
+  500-iteration `claude` loop from inside this iteration's shell and die with it, so it's left to the human's double-click → HUMAN.md.
+- Checks: stylua ✅ selene ✅ lune 419/419 ✅ rojo build ✅ analyze.sh ✅ (only the known GetRankInGroupAsync note). Playtest: n/a (tooling).
+- Note: the A loop that's running now still uses the old prompt without a lane header until it's restarted. The header only adds the lane
+  reminder; A's rules are the default anyway.
