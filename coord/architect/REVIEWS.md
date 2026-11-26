@@ -408,3 +408,24 @@
   5. Ask the human (HUMAN.md) to allow `tools/rojo-ensure.ps1` in the Coder session's permissions so it can restart Rojo itself.
 - **Pass:** a forced crash restarts within ≤ 5 s with the log entry; one full Coder iteration (edit + stylua + git pull/push) with the keepalive
   running ends with Rojo still serving and Studio's Config equal to disk.
+
+### R-029 — major (input dropped) — ActionController: LMB pressed just after Space release (before FloorMaterial = Air) never starts the spike
+- **Status:** OPEN — **do first** (gameplay bug the human hits; before T-066 / T-071)
+- **Evidence:** human, 2026-11-25 ~7:45 PM PST, with an 11.7 s Studio clip: "there's a moment where if I hold left click after I've just let go of
+  Space, in that moment it won't play the spiking section".
+- **Cause (code, ActionController.luau ~909–935 + OnTakeoff ~825):** `releaseJump` calls `OnTakeoff(at)` on the release frame. An LMB press that
+  arrives **after** that call but while `Humanoid.FloorMaterial` is still not `Air` (the 1–3 frames before the root leaves the floor) takes the
+  ground branch: `lmbHeldFromGround = true` "charges at our take-off, if still held" — but the take-off has already happened, so nothing ever
+  starts the charge. No SpikeCharge pose, no spike (the release does nothing: `spikeCharging` is false). Pressed one frame earlier it works
+  (T-052 path); a few frames later it works (air path).
+- **Fix:** remember the last own-jump release (`jumpReleasedAt` from OnTakeoff, cleared on Landed). A PrimaryHit press while **not airborne but
+  within our released jump** (released and not yet landed, or `os.clock() − jumpReleasedAt ≤ Spike.TakeoffGrace`) is an air press:
+  `startSpike(os.clock())` at once, with the same TakeoffGrace floor-cancel protection T-052 uses (`spikeLandingCancels`). Serve / stance /
+  toss branches keep priority as today (not airborne + holding serve etc. are unaffected — the player can't have released a charged jump while
+  holding the serve ball… check and say). Put the decision in a pure helper (e.g. `TouchMath.spikePressKind(airborne, releasedAt, now, grace,
+  landed)` → "air" | "ground") and use it in the input handler.
+- **Tests:** helper table: press before release → ground (T-052 path); press at release +0 / +1 / +2 / +3 frames while FloorMaterial not Air →
+  air; press after landing → ground; press 0.5 s after a walk-off (no own release) → ground until airborne.
+- **Pass (Studio, animation standing rule):** for presses at release + 0, 1, 2, 3, 5 frames (InputInject): every one starts the charge and the
+  SpikeCharge / cocking pose within one frame of the press (or of the take-off if later), and a release then plays the Spike one-shot; before /
+  after timeline in STATUS.

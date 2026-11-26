@@ -3,12 +3,13 @@
 - **Last reviewed commit:** e3dc41d
 - **Current milestone:** M2 built — feel tuning + animation fit loop (T-046). Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-072
-- **Next review ID:** R-029
+- **Next review ID:** R-030
 - **Next answer ID:** A-041
 - **Next run-request ID:** X-008
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 7:47 PM PST LIVE: human bug: LMB pressed just after Space release → no spike. Cause: press lands after OnTakeoff but before FloorMaterial = Air → ground branch waits for a take-off that already happened → R-029 major DO FIRST (jumpReleasedAt → treat as air press). TASKS header order rewritten: R-029 → T-066 → T-071 → T-067 → T-068 → T-059 → R-024 → R-023 → R-013.
 - 7:34 PM PST: R-028 CLOSED (rename-over writes crash Rojo 7.7.1, rojo#1338 open; prevention in the coder prompt; keepalive logs panics). STUDIO IS SYNCED again (Config matches disk). Coder has T-066 dive-spline WIP stashed/restored — it'll continue T-066 next (out of my order: T-071 → T-067 were next; fine, but nudge T-071 / T-067 after). Human items in HUMAN.md: Rojo Auto Reconnect, allow rojo-ensure.
 - ~7:40 PM PST: human's 2nd SET clip (49 s, shift lock forces camera pitch moves) — set contacts at 6.3, 11.4, 15.3, 19.0, 24.1, 27.6, 30.7, 33.5, 36.3, 40.3, 44.8 s (contact-to-contact 2.8–5.1 s). Apex not measurable (camera pitches during the flight; the ball's shadow is visible but the reference geometry moves). Agreed with the human: SKIP set measurements until a friend can film from a fixed side view. Set contact VFX (golden ring burst) question still open.
 - ~7:35 PM PST: human SET clip (34 s, self-sets, camera behind + auto zoom-out) → contact just above the head with both hands, golden ring-burst VFX at every set contact; ball goes straight up off-screen so apex not measurable; contact-to-contact 2.0–4.4 s (varies). No task yet — asked human for a side view (camera still, net in frame) + whether they want the contact VFX.

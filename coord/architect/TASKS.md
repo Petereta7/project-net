@@ -6,9 +6,9 @@
 > (human, 2026-11-25):** if a task changes input, timing, jump, charge or any state an animation reacts to, re-run the pose / one-shot harnesses
 > for every affected move **and the transition at the changed moment** (the pose must start within one frame of its gameplay event; no one-shot may
 > delay a pose the player asked for) and put the before/after timeline in STATUS. See ANIMATION_RESEARCH §7.
-> **CURRENT ORDER (overrides file order, updated 2026-11-25 7:16 PM PST):** **R-028 Rojo crash** → **T-071 spike scrunch** → T-067 Stillpoint freeze → T-068 Stillpoint map + click →
-> T-066 dive upper body → T-059 idle breathing → R-024 rest → R-023 → R-013. Studio evidence owed (when Rojo syncs): T-058, T-063, T-065, T-069, T-070.
-
+> **CURRENT ORDER (overrides file order, updated 2026-11-25 7:47 PM PST):** **R-029 spike press after Space release** → T-066 dive (WIP) →
+> T-071 spike scrunch → T-067 Stillpoint freeze → T-068 Stillpoint map + click → T-059 idle breathing → R-024 rest → R-023 → R-013.
+> Studio evidence owed (Studio is synced again): T-058, T-063, T-065, T-069, T-070.
 ---
 
 ### T-001 — Toolchain bootstrap
