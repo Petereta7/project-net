@@ -6,7 +6,7 @@
 > (human, 2026-11-25):** if a task changes input, timing, jump, charge or any state an animation reacts to, re-run the pose / one-shot harnesses
 > for every affected move **and the transition at the changed moment** (the pose must start within one frame of its gameplay event; no one-shot may
 > delay a pose the player asked for) and put the before/after timeline in STATUS. See ANIMATION_RESEARCH §7.
-> **CURRENT ORDER (overrides file order, updated 2026-11-25 7:16 PM PST):** **R-028 Rojo crash** → T-067 Stillpoint freeze → T-068 Stillpoint map + click →
+> **CURRENT ORDER (overrides file order, updated 2026-11-25 7:16 PM PST):** **R-028 Rojo crash** → **T-071 spike scrunch** → T-067 Stillpoint freeze → T-068 Stillpoint map + click →
 > T-066 dive upper body → T-059 idle breathing → R-024 rest → R-023 → R-013. Studio evidence owed (when Rojo syncs): T-058, T-063, T-065, T-069, T-070.
 
 ---
@@ -2006,3 +2006,36 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   their events (hold → toss → hit → hold-free).
 - **Playtest / captures (only when the human isn't in Play):** floater: hold, toss release, contact, follow-through (side captures); jump serve:
   toss and contact. Before / after timeline in STATUS.
+
+### T-071 — Spike release exaggerated like SPIKED: legs fling forward and the body scrunches into a tuck after contact (human + clip)
+- **Status:** OPEN (after R-028, before T-067 — human request, live)
+- **Milestone:** M6 / animation
+- **Why:** human, 2026-11-25 ~7:20 PM PST: "exaggerate the spike animation so that when I let go my legs fling forward and I scrunch my body" +
+  a SPIKED clip (13.7 s, 30 fps). Measured frame by frame (crops around the character, 20 fps sampling, t from the clip start; one spike):
+  - **contact ≈ 3.40 s:** hitting arm straight up overhead, trunk tall.
+  - **3.45 – 3.50 s (+0.05 … +0.10 after contact):** knees already pulling up and forward, arms coming down.
+  - **3.55 – 3.70 s (+0.15 … +0.30):** a tight **tuck / ball** — thighs pulled up to the chest, knees bent hard, trunk curled forward over them,
+    arms wrapped in / down. It reads as a sudden crunch, much bigger than a real spike's jack-knife.
+  - **3.70 – 3.85 s (+0.30 … +0.45):** unfolds — legs extend down, trunk straightens, ready for the two-foot landing.
+  Today (T-058) SpikeAction → SpikeFollow has hips +20…45 / knees −20…−40 and Waist −10 / +20 — a mild jack-knife, no tuck.
+- **Spec:**
+  1. New key **`SpikeScrunch`** between SpikeAction (contact 0.10) and SpikeFollow, plus a re-timed follow-through, in the Spike one-shot:
+     contact 0.10 → **scrunch peak at 0.25** (held / slightly drifting to 0.35) → **unfold by 0.50** → @hold (the airborne hold, then the normal
+     Landing one-shot). Extend the Spike Duration to ~0.6 if needed; the Landing one-shot must still start within one frame of Landed (if the
+     player lands before the unfold finishes, the landing wins — no legs through the floor).
+  2. **Scrunch pose (first guess, fit by eye + metrics):** both Hips **+105** (thighs to the chest; keep T-058's pelvis yaw and the T-056 roll so the
+     knees don't collide), both Knees **−120**, Ankles −30 (toes pointed), Waist **−40** (trunk curled forward; negative = flexion here), Root
+     pitch **−15** (whole body tips forward over the ball), Neck +25 (eyes still forward / down at the ball), hitting arm whips down across the body
+     to the opposite hip (RightShoulder ~+20, roll −20, elbow +60), left arm tucked to the chest (shoulder +40, elbow +110).
+  3. **"Fling"** = the legs move fast: hips go from the contact value to +105 in ≤ 0.12 s (peak hip angular speed ≥ 700°/s) — use an ease-out
+     (fast start) on the legs for that segment and a small per-joint delay so the knees lead the shins (whip).
+  4. **Exaggeration dial:** `Anim.SpikeScrunch` (TUNE weight **1.0**, range 0 … 1.5, P menu → Animation) scales the scrunch key's offset from
+     SpikeAction, so the human can turn it up / down live.
+  5. Keep T-058 (pelvis rotation, split legs at the cocked pose, eyes on the ball), the R-019 / T-052 wind-up-on-frame-1 rule, §8 limits (hip
+     flexion max 130, knee −145), no leg intersection (thigh / shin parts don't overlap — check with the RigFK boxes), remote players identical.
+     Feint keeps its own soft follow-through (no scrunch).
+- **Metrics / tests:** at the scrunch peak: thigh angle to the trunk ≤ 45° (knees at the chest), knee included ≤ 70°, trunk flexion ≥ 35°,
+  feet above the hips' height − 0.5 (legs pulled up, not hanging); peak hip speed ≥ 700°/s between 0.10 and 0.22; unfolded by 0.50 (hips ≤ +30,
+  knees ≥ −40); no §8 clamp; no leg overlap; landing one-shot timing unchanged.
+- **Playtest / captures (only when the human isn't in Play):** side capture series at contact, +0.08, scrunch peak, +0.35, landing (compare with
+  the SPIKED frames above); report the metric numbers and the timeline.
