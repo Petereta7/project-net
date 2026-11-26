@@ -1344,7 +1344,7 @@
 ---
 
 ### T-048 — Serve, part 1: practice Serve mode + floater serve (toss, hit, foot fault)
-- **Status:** OPEN (after T-046 and T-011)
+- **Status:** ACCEPTED on tests (reviewed @ ac5e6a3 + A-037 @ 7b37d52, CI green: buildServe table rows to 1e-3, toss vy 25.298 / apex 0.3162, hit window 0.093–0.540, foot-fault helper, ServeToss handler type-checks payload, holding, 2/s rate limit, server-side grounded; Serve validation in TouchService. Decisions 1–5 approved (foot fault on either sample, drop the toss on a fault, only the toucher's Serve on a Toss until T-049, ball at once on entering, permissive grounded). Decision 6 → serve body animation added to T-049. Playtest → X-007. T-060's taller net will re-check the floater's net clearance)
 - **Milestone:** M3 subset (Tier 2: the human can feel-test receiving a real serve)
 - **Numbers are first guesses** (all in the P menu). If the human's SPIKED serve clip (HUMAN.md item 13) arrives before the Coder starts
   this, the Architect replaces them with measured values first.
@@ -1405,6 +1405,9 @@
 
 ### T-049 — Serve, part 2: jump serve (high toss, approach, spike it)
 - **Status:** OPEN (after T-048)
+- **Added 2026-11-25 (T-048 decision 6):** also give **both serves a body animation** (PoseEvent + one-shots): floater — ball held in the
+  left hand at chest height, toss with the left arm, right arm draws back (§3-style bow, smaller) and punches through with a firm wrist, no wrist
+  snap; jump serve — reuse the T-058 spike (hip rotation, split legs) after a two-handed / right-hand high toss. Standing animation rule applies.
 - **Milestone:** M3 subset
 - **Depends on:** T-048
 - **Why:** GDD 3.10 jump serve: "toss high in front; player must run, charge-jump, and spike it (uses Spike rules). Missing the toss = fault."

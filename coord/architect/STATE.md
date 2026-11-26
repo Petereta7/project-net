@@ -1,14 +1,15 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 5998f3c
+- **Last reviewed commit:** 86018e4
 - **Current milestone:** M2 built — feel tuning + animation fit loop (T-046). Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-061
 - **Next review ID:** R-025
 - **Next answer ID:** A-038
-- **Next run-request ID:** X-007
+- **Next run-request ID:** X-008
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 5:52 PM PST: T-048 ACCEPTED on tests (+A-037 ServeTouch done); serve body animations added to T-049; playtest → X-007. OPEN tasks: T-046 (human), T-049, T-057, T-058, T-059, T-060 (6). Coder order: T-057 → T-060 → T-058 → T-059 → R-024 rest → R-023 → R-013 → T-049.
 - ~6:00 PM PST LIVE: human side screenshot along SPIKED's net → VP fit: net top 2.04 × char height, mesh bottom 1.01 × (my earlier 1.40 read the bottom band as the floor — wrong). T-060 (after T-057): NetHeight = 2.04 h, NetDepth = 1.01 h, full net-height audit (serve T-048 clearance, receive arc, practice heights). Human: running full-charge jump = 14.8 too (no running bonus at max). Coder landed T-048 serve (ac5e6a3, 7b37d52 A-037) BEFORE T-057 — review next check-in. Open question for later: SPIKED 7 ft char size in studs vs ours (jump copied in absolute studs, net copied as a ratio) — a side jump clip would settle it.
 - 5:44 PM PST: T-011 ACCEPTED (A-037: ServeTouch fault in T-048). R-024 part 1 code in (transformBase 'kept'), Studio run + hands still owed. OPEN tasks: T-046 (human), T-048, T-049, T-057, T-058, T-059. Coder order: T-057 → T-058 → T-059 → R-024 rest → R-023 → R-013 → T-048 → T-049; X-005/X-006 when Studio idle.
 - ~5:55 PM PST LIVE: human: idle breathing → T-059 (Idle hold + IdleBreath 0.25 Hz → 0.5 Hz when tired, half amplitude on the grounded holds, per-character phase). Human screenshot: SPIKED net vs 7 ft char → my estimate net top ≈ 1.40 × char height (1.3–1.5); X-006 measures ours (7.5 / R15 height); asked human for a side-on screenshot standing under the net for an exact ratio. If ours is outside 1.35–1.45 → net-height task (cascades: practice heights, block range, spike reach).

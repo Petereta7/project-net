@@ -65,3 +65,9 @@ Net height vs character height (human sent a SPIKED screenshot, 2026-11-25: net 
 with its feet 378 px below the horizon, net 110 px tall with its base 258 px below → 0.304 vs 0.426). Ours: NetHeight 7.5. Measure ours (Studio,
 Edit or a Server `execute_luau`, any time — no Play session needed): the default character's standing height (head top − floor, R15 rig as spawned,
 accessories excluded) and report `7.5 / height`. Diagnostic only — don't change NetHeight.
+
+### X-007 — OPEN
+T-048 floater serve playtest (skipped: human in Play). Run **only when Studio is idle in Edit** and synced; never stop the human's session.
+Practice Serve (key 5): 3 serves at level aim, 1 at full pitch-up, 1 aimed 60° sideways — for each the `[NET] Serve …` line, net crossing y vs the
+buildServe value, landing point vs serveTarget; 1 foot fault (step onto the line before the hit) → `foot_fault` log + reset; 1 toss without a hit →
+`missed_toss`; a second client's receive on the toss → rejected `toss`. Console errors/warnings.
