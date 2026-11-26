@@ -1967,7 +1967,7 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   a cell behind the blocker → the dummy blocks it; timeout → spike lost. Map compute time.
 
 ### T-069 — Stamina from SPIKED: sprint drains in 8.16 s, refills in 16.4 s after a 0.3 s pause (human video)
-- **Status:** OPEN — **next** (tiny Config change; human data)
+- **Status:** ACCEPTED on tests (reviewed @ 211803a: 12.3 / 6.1 / 0.3, TuneList steps 0.5, 60 Hz sim full at 0.3 + 16.39 s. Studio timing owed — Rojo wasn't syncing; human asked to reconnect)
 - **Milestone:** M2 / feel tuning
 - **Why:** human, 2026-11-25 ~6:37 PM PST: a 21 s SPIKED recording, "the yellow bar at the bottom right is my sprint duration". Measured per
   frame (30 fps, bar fill from the yellow / dark boundary inside the bar, workspace script): full until 2.93 s, **linear drain to empty at 11.10 s**
