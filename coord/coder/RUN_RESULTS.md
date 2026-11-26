@@ -151,3 +151,7 @@ released at the measured ball apex (key + 1.70). ×2: `Spike by … charge 1.00 
 this is the same as in T-051/T-052.)
 **3. Console:** clean on server and client except the known `rbxassetid://203785492` lines.
 **Summary:** every offset is < 12 (block 5.33–6.23, spike 1.96–3.54). All 6 touches were accepted, none `root_mismatch`. ✅
+
+### X-005 — not run @ 9952d90 — human in Play
+Studio is in a Play session (the human's spikes / dives in the log, last activity a few minutes before this iteration), so per the request I
+didn't stop it. Left for an iteration when Studio is idle in Edit.

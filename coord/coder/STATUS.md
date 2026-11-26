@@ -2010,7 +2010,7 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
   the session to resync and drive the character. The captures (apex, cocked spike, block peak, take-off and landing frames with printed spacing),
   the in-Studio T-046 harness re-run and the take-off / landing event timing are still to do. HUMAN.md has a note.
 
-### R-024 — part 1 (leg pop) @ 431152d — in progress, not FIXED (Studio busy: human in a Play session)
+### R-024 — part 1 (leg pop) @ 9952d90 (rebased from 431152d) — in progress, not FIXED (Studio busy: human in a Play session)
 - **Checks:** stylua ✅ · selene 0/0/0 ✅ · lune 324 passed / 0 failed (28 specs) ✅ · rojo build ✅ · tools/analyze.sh 0 errors (the known
   `GetRankInGroupAsync` DeprecatedApi warning only).
 - **Cause (from the code + an offline reproduction; the per-frame Studio log is still owed):** the `animatorWrote` FuzzyEq check misfires.
