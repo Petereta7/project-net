@@ -382,6 +382,110 @@ function PoseMath.sampleKeys(
 	return out
 end
 
+-- T-066: smooth sampling for the dive. Each axis of each joint (pitch / roll / yaw, offset X / Y / Z) follows a cubic
+-- Hermite curve through the keys with Catmull-Rom tangents (interior key i: (p[i+1] - p[i-1]) / (t[i+1] - t[i-1]);
+-- zero at the first and last key), so velocities don't stop at the keys (C1) the way the eased hold-then-move segments
+-- do. An axis missing from a key counts as 0 there (nil when no key has it).
+local AXES = { "pitch", "roll", "yaw" }
+
+local function hermite(p0: number, p1: number, m0: number, m1: number, h: number, u: number): number
+	local u2 = u * u
+	local u3 = u2 * u
+	return (2 * u3 - 3 * u2 + 1) * p0
+		+ (u3 - 2 * u2 + u) * h * m0
+		+ (3 * u2 - 2 * u3) * p1
+		+ (u3 - u2) * h * m1
+end
+
+local function splineValue(times: { number }, values: { number }, t: number): number
+	local n = #times
+	if t <= times[1] then
+		return values[1]
+	elseif t >= times[n] then
+		return values[n]
+	end
+	local i = 2
+	while times[i] <= t do
+		i += 1
+	end
+	local function tangent(k: number): number
+		if k <= 1 or k >= n then
+			return 0
+		end
+		return (values[k + 1] - values[k - 1]) / (times[k + 1] - times[k - 1])
+	end
+	local h = times[i] - times[i - 1]
+	return hermite(values[i - 1], values[i], tangent(i - 1), tangent(i), h, (t - times[i - 1]) / h)
+end
+
+-- T-066 §9 lag for the spline: the joint runs `lag` s behind the shot's clock in the middle of the timeline, ramping in
+-- over the first segment and out over the last (smoothstep), so every joint still starts at the first key and ends on
+-- the last one with the rest of the body, and the clock stays C1 (no velocity jump from the lag). The lag is capped at
+-- ramp / 3 so the warped clock never runs below half speed or backwards.
+function PoseMath.splineTime(keys: { Key }, t: number, lag: number): number
+	local n = #keys
+	if lag <= 0 or n < 3 then
+		return t
+	end
+	local t0, t1, tLast, tPrev = keys[1].t, keys[2].t, keys[n].t, keys[n - 1].t
+	local rampIn, rampOut = t1 - t0, tLast - tPrev
+	local d = math.min(lag, rampIn / 3, rampOut / 3)
+	local function smooth(x: number): number
+		x = math.clamp(x, 0, 1)
+		return x * x * (3 - 2 * x)
+	end
+	return t - d * smooth((t - t0) / rampIn) * smooth((tLast - t) / rampOut)
+end
+
+function PoseMath.sampleSpline(keys: { Key }, t: number, lags: { [string]: number }?): Pose
+	assert(#keys >= 1, "PoseMath.sampleSpline: no keys")
+	local names: { [string]: boolean } = {}
+	for _, k in keys do
+		for name in k.pose do
+			names[name] = true
+		end
+	end
+	local times: { number } = {}
+	for i, k in keys do
+		times[i] = k.t
+	end
+	local out: Pose = {}
+	for name in names do
+		local lag = if lags then lags[name] or lags[groupOf[name] or name] or 0 else 0
+		local tj = PoseMath.splineTime(keys, t, lag)
+		local jp: JointPose = {}
+		for _, axis in AXES do
+			local values: { number } = {}
+			local any = false
+			for i, k in keys do
+				local v = (k.pose[name] or {} :: any)[axis]
+				any = any or v ~= nil
+				values[i] = v or 0
+			end
+			if any then
+				(jp :: any)[axis] = splineValue(times, values, tj)
+			end
+		end
+		local xs, ys, zs = {}, {}, {}
+		local anyOffset = false
+		for i, k in keys do
+			local o = (k.pose[name] or {} :: JointPose).offset
+			anyOffset = anyOffset or o ~= nil
+			local v = o or Vector3.zero
+			xs[i], ys[i], zs[i] = v.X, v.Y, v.Z
+		end
+		if anyOffset then
+			jp.offset = Vector3.new(
+				splineValue(times, xs, tj),
+				splineValue(times, ys, tj),
+				splineValue(times, zs, tj)
+			)
+		end
+		out[name] = jp
+	end
+	return out
+end
+
 -- §11 rule 1: the ankle that keeps a grounded foot level. T-046 pass 2: solved exactly from the leg chain, so hip roll /
 -- yaw no longer tip the foot onto its inner edge (measured 4-8 deg in Ready / BlockReady / SetReady with the old
 -- pitch-only -(Root + hip + knee)). u = world up in the shin's frame (Root x Hip x Knee rotations; the R15 joint frames
@@ -579,28 +683,38 @@ export type PhaseKey = { t: number, pose: string }
 export type DivePhases = {
 	Lunge: number,
 	Flight: number,
+	HandsFloor: number,
 	Land: number,
+	Wave: number,
 	Slide: number,
 	RecoverTime: number,
 	HandsUnder: number,
 	Push: number,
 }
 
--- T-045 §10.7: the dive timeline as one-shot keys (pose names) for a dive lasting `total` seconds (Dive.Duration +
--- Dive.Recovery). The lunge / flight / hands-land / slide keys sit at fixed times from the start (phases.Lunge,
--- .Flight, .Land, .Land + .Slide); the recovery (hands under the shoulders -> push-up with the knees under -> standing)
--- takes the last phases.RecoverTime. When the dive is too short for both, the recovery starts right after the slide
--- key and the timeline runs past `total` (the hold then hands over from wherever it is). Keys are strictly increasing.
+-- T-045 §10.7 / T-066 §10.7b: the dive timeline as one-shot keys (pose names) for a dive lasting `total` seconds
+-- (Dive.Duration + Dive.Recovery). Lunge (hands together) -> flight / contact -> hands reach the floor -> chest lands ->
+-- body wave -> arched slide sit at fixed times from the start (phases.Lunge, .Flight, .HandsFloor, .Land, .Wave,
+-- .Land + .Slide); the slide relaxes to DiveSlideEnd at the recovery start (diveRecoverAt), then hands under the shoulders
+-- (+HandsUnder) -> push-up with the knees under (+Push) -> Ready over the last phases.RecoverTime. Every consecutive pair
+-- of keys is a different pose (T-066: no frozen segment). When the dive is too short for both, the recovery starts
+-- right after the slide key and the timeline runs past `total`. Keys are strictly increasing.
+function PoseMath.diveRecoverAt(total: number, phases: DivePhases): number
+	return math.max(total - phases.RecoverTime, phases.Land + phases.Slide + 1e-3)
+end
+
 function PoseMath.diveKeys(total: number, phases: DivePhases): { PhaseKey }
 	local slideAt = phases.Land + phases.Slide
-	local recoverAt = math.max(total - phases.RecoverTime, slideAt + 1e-3)
+	local recoverAt = PoseMath.diveRecoverAt(total, phases)
 	return {
 		{ t = 0, pose = "@from" },
 		{ t = phases.Lunge, pose = "DiveLunge" },
 		{ t = phases.Flight, pose = "DiveFlight" },
+		{ t = phases.HandsFloor, pose = "DiveHandsFloor" },
 		{ t = phases.Land, pose = "DiveLand" },
+		{ t = phases.Wave, pose = "DiveWave" },
 		{ t = slideAt, pose = "DiveSlide" },
-		{ t = recoverAt, pose = "DiveSlide" },
+		{ t = recoverAt, pose = "DiveSlideEnd" },
 		{ t = recoverAt + phases.HandsUnder, pose = "DiveHandsUnder" },
 		{ t = recoverAt + phases.Push, pose = "DivePush" },
 		{ t = recoverAt + phases.RecoverTime, pose = "Ready" },
@@ -639,7 +753,7 @@ function PoseMath.diveLegKeys(
 	land: Pose,
 	flat: Pose
 ): { EasedKey }
-	local recoverAt = PoseMath.diveKeys(total, phases)[6].t
+	local recoverAt = PoseMath.diveRecoverAt(total, phases)
 	local downAt = phases.Land + math.max(legs.Drop, 1e-3)
 	local bounce = math.max(legs.BounceTime, 2e-3)
 	local all: { EasedKey } = {

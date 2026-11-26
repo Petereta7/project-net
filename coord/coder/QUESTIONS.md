@@ -151,3 +151,15 @@
   would be **10.8**, which makes it harder, not easier).
 - **Proposed answer:** keep 8 (TUNE in P → Serve) and let the human feel-test; if it's too hard, 6 (apex at −58.1, ball ≈ 7 inside at hit
   height). No change made.
+
+### Q-013 — T-066 three metrics that can't be met as written (sign / §8 / start pose)
+- **Waist arch sign:** in our convention Waist pitch **+ = extension** (checked with RigFK: prone, Waist +20 lifts the chest; −20 drives it
+  into the floor; §10.7 also writes "+15 (arch)"). The T-066 spec / §10.7b "Waist −15 … −22 (back arched)" and the "Waist ≤ −15" metric have
+  the sign flipped. **Proposed / done:** the arch is +25 … +28 in the wave / slide, relaxing to +18; the test is "Waist ≥ +15 in the slide".
+- **Face pitch ≥ −10° on every frame:** impossible within §8. With the trunk 80° over (flight) and Neck capped at 55, the face is about −25°.
+  It's the same with the chest on the floor unless the Waist arches ≥ 35. Measured (offline): min −35.7° at the chest landing, about −8 … −11
+  in the wave / slide, −27 at contact. **Proposed:** test "Neck ≥ 40 from the lunge key to the recovery" (done), and report the face pitch
+  rather than gate on it.
+- **Hands together from 0.05 s:** from Ready (shoulders 45) the arms can't reach the platform by 0.05 s and stay under the 600°/s frame-jump
+  limit. Measured: gap 2.06 at 0.05, 0.50 at 0.10, 0.23 at 0.117, ≤ 0.10 from 0.13 to 0.25. With Lunge 0.08 the gap is ≤ 0.3 from 0.09, but
+  the lunge leg dip grows to −0.089, so I kept 0.10. **Proposed / done:** window = Lunge + 0.02 … contact.

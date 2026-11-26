@@ -2535,3 +2535,49 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
 - **Denied tools:** `powershell … tools\rojo-keepalive.ps1 -Port 34899` (a test keepalive on a spare port), and an `rm -rf` of my own temp directory.
 - **Checks:** stylua ✅ selene ✅ lune 387/387 ✅ rojo build ✅ analyze.sh ✅ (only the existing GetRankInGroupAsync note).
 - **Pass 2, after the push:** Rojo :34872 still answers (keepalive PID 16652, no new exit in `logs/rojo.log`). Studio's Config is 69995 bytes, the same as the disk file with CR stripped, so the plugin stayed connected through edit + stylua + stash + pull/rebase + push. Note: `git pull --rebase` needs a committer identity in this session, so use `GIT_COMMITTER_*` / `-c user.*`, the same as the earlier Coder commits.
+
+### T-066 — pass 1 (not DONE) @ <sha> — dive spline + two-handed platform + arched wave (+ R-024 fix 2 offline)
+- **New:**
+  - `PoseMath.sampleSpline` / `splineTime`: per-axis Catmull-Rom / cubic Hermite, C1 at the keys, so velocity no longer stops at each
+    key. Per-joint lags (`Anim.DiveLags`: Waist 0.008, Neck / Shoulders 0.016, Elbows 0.024, Wrists 0.032, Root 0) ramp in and out, so
+    every joint starts and ends on the shared keys.
+  - `PoseMath.diveRecoverAt`; BodyAnimator one-shots take `def.Spline`.
+  - `Anim.DiveDelays` / `DiveEnds` are removed; the T-046 pass 3 test is replaced by a lag test.
+- **Timeline:** `diveKeys` adds `DiveHandsFloor` (0.29) and `DiveWave` (0.37), and the slide ends on a new `DiveSlideEnd`, so no two
+  consecutive keys are the same pose. Contact 0.25 and Push at +0.18 of the recovery are unchanged; Lunge stays at 0.10.
+- **Poses:**
+  - Lunge / flight: both arms form a platform (shoulders 100 / −20 / yaw 40 → 150 / −30 / −10).
+  - Landing (Root −97): the hands part and reach the floor first.
+  - Wave / slide: back arched (Waist +28 → +25 → +18, see Q-013 on the sign), with small Root / Waist / Neck roll and yaw sway.
+  - Arms push back over the slide. All arm keys were fitted with a scratch optimizer over the whole sampled dive.
+- **Tooling:**
+  - `tests/DiveSample.luau`: samples the dive exactly as BodyAnimator does, plus the metrics. Hand gap = surface gap between the two
+    hand boxes.
+  - `tools/dive_fit.luau`: prints the report (`frames` prints every frame).
+  - `tests/DiveAnim.spec.luau`: 8 tests.
+- **Offline (60 fps, both sides identical):**
+
+  | check | result |
+  |---|---|
+  | upper-body joints still | never 2 frames in a row (≤ 1 frame at a turnaround) |
+  | min speed | Root 6.1, Waist 8.5, Neck 9.6, Shoulders 11.7, Elbows 7.4, Wrists 2.5 (1 frame) |
+  | max frame jump | 541 °/s (limit 600) |
+  | hands gap | ≤ 0.23 from 0.117 to 0.25; 1.2+ by 0.30 |
+  | first floor touch | hands 0.317 → chest 0.333 → stomach 0.350 → hips 0.367 → thighs 0.383 (in order, but 0.017 s apart, spec 0.03–0.06) |
+  | lowest hand | −0.030 (R-024 fix 2: was −0.35) |
+  | slide legs | −0.018 … +0.042 |
+  | lunge leg dip | −0.076 @ 0.033 (one frame) |
+  | face min | −35.7 (Q-013) |
+  | slide Waist max | +25 |
+
+- **Studio** (in Edit, Config in sync 71977 / 71977): one key-input dive in Play, no errors in the console.
+  - Live arch: Waist +24 … +25.
+  - Chest on the floor: +0.00 … +0.05.
+  - **Live misses:**
+    - slide hands reach −0.06 … −0.08 (offline −0.03);
+    - hand *centres* are 1.3–1.8 apart over 0.15–0.28 (1.0 = touching side by side). The surface gap wasn't measured live.
+  - Owed for pass 2: a live surface-gap readout plus the side / front captures (contact, first touch, mid-wave, slide). Then re-fit the
+    slide arms about +0.05 higher for the live rig.
+- **Not done:** wave contacts are 0.017 s apart (spec 0.03–0.06); a +0.02 s spread tried this pass made the frame jumps 1400 °/s, so I
+  reverted it. Live hand floor/gap as above. Q-013 for three metrics.
+- **Checks:** stylua ✅ selene ✅ lune 395/395 ✅ rojo build ✅ analyze.sh ✅ (only the existing GetRankInGroupAsync note).

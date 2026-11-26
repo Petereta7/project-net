@@ -9,7 +9,8 @@
 --   1. Hold pose (continuous), from the character's net pose (PoseMath.NetPoses): the local player's comes from
 --      CharacterController:GetNetPose() at once; everyone else's from the character attributes NetPose / NetPoseCharge
 --      (PlayerStateService). Dive (T-045: the §10.7 timeline PoseMath.diveKeys over Dive.Duration + Dive.Recovery,
---      lunge -> flight -> hands land -> slide -> push-up -> Ready, mirrored when the ball is left of the dive line, lifted
+--      lunge -> flight -> hands land -> chest wave -> slide -> push-up -> Ready, T-066: one smooth spline with
+--      per-joint lags (Anim.DiveLags), mirrored when the ball is left of the dive line, lifted
 --      by the Humanoid's dive HipHeight drop) > Recharge (T-055: + PoseMath.breathPose huffing, head down - no look-at) > Block > SpikeCharge (Airborne -> SpikeCocked x charge, T-058: pelvis + legs at full, PoseMath.spikeChargePose) > SetReady >
 --      Stance (+ StanceCharge x charge) > JumpCharge (Dip x DipMinScale..1, + Approach when the charge started at
 --      Anim.ApproachSpeed) > ServeHold (T-070: grounded with NetServeHold, ball on the left palm) > Airborne (any
@@ -78,6 +79,7 @@ type OneShotDef = {
 	Delays: { [string]: number }?,
 	Ends: { [string]: number }?,
 	Slerp: { [string]: boolean }?, -- R-018: joints rotated along the shortest arc
+	Spline: { [string]: number }?, -- T-066: sample as a smooth spline (PoseMath.sampleSpline) with these per-joint lags
 	UpperBodyYieldsTo: { [string]: boolean }?, -- R-019: holds that own Waist / Neck / arms while this shot runs
 }
 -- mirror: play the poses mirrored (left-reach dive); fixed: keys are in seconds as given (no Tune duration scaling).
@@ -346,8 +348,7 @@ local function newDiveShot(st: CharState, now: number, ballPos: Vector3?): OneSh
 			Duration = keys[#keys].t,
 			Easing = "QuadOut",
 			Keys = keys,
-			Delays = ANIM.DiveDelays,
-			Ends = ANIM.DiveEnds,
+			Spline = ANIM.DiveLags,
 		},
 		start = now,
 		from = st.output,
@@ -520,7 +521,9 @@ function sampleOneShot(shot: OneShot, hold: Layer, now: number): Layer?
 			break
 		end
 	end
-	local pose = PoseMath.sampleKeys(poseKeys, t, def.Delays, def.Easing, def.Ends, def.Slerp)
+	local pose = if def.Spline
+		then PoseMath.sampleSpline(poseKeys, t, def.Spline)
+		else PoseMath.sampleKeys(poseKeys, t, def.Delays, def.Easing, def.Ends, def.Slerp)
 	-- T-054: the dive's trailing legs slap down after the chest lands (overrides the timeline's legs over that window).
 	local legPose = if shot.legs then PoseMath.sampleEased(shot.legs, t) else nil
 	if legPose then

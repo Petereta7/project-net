@@ -531,33 +531,32 @@ local Config = {
 			FadeSpeed = 3, -- studs/s: the layer's weight is speed / this, capped at 1
 			SettleTime = 0.15, -- s the legs take to settle back into the hold after a stop
 		},
-		-- §10.7 dive timeline (PoseMath.diveKeys), s from the dive start: lunge / flight / hands-land key times, the slide
-		-- key Slide after the landing; the recovery takes the last RecoverTime of Dive.Duration + Dive.Recovery with the
-		-- hands under the shoulders at +HandsUnder and the push-up (knees under) at +Push.
+		-- §10.7 / T-066 §10.7b dive timeline (PoseMath.diveKeys), s from the dive start: lunge / flight / hands-to-floor /
+		-- chest-land / body-wave key times, the slide key Slide after the landing; the recovery takes the last RecoverTime of
+		-- Dive.Duration + Dive.Recovery with the hands under the shoulders at +HandsUnder and the push-up (knees under) at +Push.
 		DiveHipHeightScale = 0.6, -- T-024 (moved from CharacterController by T-045): Humanoid.HipHeight x this while diving
 		DivePhases = {
 			Lunge = 0.1,
 			Flight = 0.25,
+			HandsFloor = 0.29, -- T-066: hands / forearms reach the floor first
 			Land = 0.32,
+			Wave = 0.37, -- T-066: chest -> stomach -> hips wave, back arched
 			Slide = 0.1,
 			RecoverTime = 0.3,
 			HandsUnder = 0.08,
 			Push = 0.18,
 		},
-		-- §10.7 lunge chain: the push leg extends first, the trunk drops 0.03 later, the arms 0.05 later.
-		DiveDelays = {
-			Root = 0.03,
-			RootOffset = 0,
-			Waist = 0.03,
-			Shoulders = 0.05,
-			Elbows = 0.05,
-			Wrists = 0.05,
+		-- T-066 §9: the dive is sampled as one smooth spline through its keys (PoseMath.sampleSpline); each joint runs this
+		-- many s behind the shot's clock (ramped in / out, capped at a third of the first / last segment), so the chest
+		-- leads, the arms follow and the hands come last. Root 0: the hips stay on the legs' clock (R-021).
+		DiveLags = {
+			Root = 0,
+			Waist = 0.008,
+			Neck = 0.016,
+			Shoulders = 0.008,
+			Elbows = 0.012,
+			Wrists = 0.016,
 		},
-		-- R-021: RootOffset = the Root's offset (hip height) only (PoseMath.sampleKeys): it moves with the legs, so the push leg
-		-- straightening out of Ready lifts the hips instead of pushing the toes through the floor; the trunk pitch keeps Root.
-		-- T-046 pass 3: every delayed joint still reaches the lunge key at DivePhases.Lunge (PoseMath.jointTime), so the
-		-- delay doesn't shift the rest of the 1.15 s timeline (hands land, recovery, Ready) late.
-		DiveEnds = { Root = 0.1, RootOffset = 0.1, Waist = 0.1, Shoulders = 0.1, Elbows = 0.1, Wrists = 0.1 },
 		-- T-054 §10.7: the trailing legs slap down after the chest lands (PoseMath.diveLegKeys): DiveLand's raised shins fall
 		-- onto DiveSlide's flat legs DiveLegDrop s after DivePhases.Land (ease-in), then one rebound: the knees bend
 		-- DiveLegBounce degrees more (-5 -> -15) and settle back over DiveLegBounceTime s.
@@ -843,17 +842,18 @@ local Config = {
 				Knees = { pitch = -55 },
 				Ankles = { pitch = 20 },
 			},
-			-- §10.7 dive, written for the default right reach arm (step leg = right, push leg = left); a ball on the left
-			-- of the dive line plays PoseMath.mirror of these. Timeline: PoseMath.diveKeys with Anim.DivePhases.
-			DiveLunge = { -- R-021: Root Y +0.1 (was -0.5: the step foot went 0.39 into the floor as the Humanoid dropped HipHeight x 0.6)
-				Root = { pitch = -45, offset = Vector3.new(0, 0.1, 0) },
-				Waist = { pitch = 0 }, -- T-046: -10 measured trunk 55 (target 45)
-				Neck = { pitch = 35 },
-				RightShoulder = { pitch = 165 }, -- T-046: 120 measured 65 world (target 120, reaching forward)
-				RightElbow = { pitch = 10 },
-				RightWrist = { pitch = 0 },
-				LeftShoulder = { pitch = 155 }, -- T-046: kept 10 below the reach arm
-				LeftElbow = { pitch = 30 },
+			-- §10.7 / T-066 §10.7b dive, written for the default right dive (step leg = right, push leg = left); a ball on the
+			-- left of the dive line plays PoseMath.mirror of these. Timeline: PoseMath.diveKeys with Anim.DivePhases, sampled
+			-- as a spline (PoseMath.sampleSpline, Anim.DiveLags). T-066: both arms form a two-handed platform with the palms
+			-- together on the midline (shoulder roll in) from the lunge to the contact; every upper-body joint changes between
+			-- every pair of consecutive keys (no frozen segment); chin up the whole dive (Neck up). Fit: lune run tools/dive_fit.
+			DiveLunge = { -- R-021: Root Y +0.1 (the step foot went 0.39 into the floor at -0.5 as the Humanoid dropped HipHeight x 0.6)
+				Root = { pitch = -45, roll = 8, offset = Vector3.new(0, 0.1, 0) },
+				Waist = { pitch = -2, roll = 6, yaw = 8 }, -- T-046: pitch ~0 for the 45 trunk; T-066 roll / yaw toward the ball
+				Neck = { pitch = 45, yaw = -6 }, -- T-066: chin up (face ~level)
+				Shoulders = { pitch = 100, roll = -20, yaw = 40 }, -- T-066 fit: hands 0.13 apart
+				Elbows = { pitch = 10 },
+				Wrists = { pitch = 0 },
 				RightHip = { pitch = 70 },
 				RightKnee = { pitch = -80 },
 				LeftHip = { pitch = -15 },
@@ -861,52 +861,79 @@ local Config = {
 				RightAnkle = { pitch = 20 },
 				LeftAnkle = { pitch = -35 },
 			},
-			DiveFlight = {
-				Root = { pitch = -86, offset = Vector3.new(0, -1.1, 0) }, -- T-046: -80 / Waist 10 measured trunk 70 (target 80)
-				Waist = { pitch = 6 },
-				Neck = { pitch = 45 },
-				RightShoulder = { pitch = 175 },
-				RightElbow = { pitch = 0 },
-				RightWrist = { pitch = -10 },
-				LeftShoulder = { pitch = 150 },
-				LeftElbow = { pitch = 30 },
+			DiveFlight = { -- contact ~0.25: platform under the ball, hands together
+				Root = { pitch = -86, roll = 4, offset = Vector3.new(0, -1.1, 0) }, -- T-046: -86 for the 80 trunk
+				Waist = { pitch = 5, roll = 3, yaw = 4 },
+				Neck = { pitch = 55, yaw = -2 },
+				Shoulders = { pitch = 150, roll = -30, yaw = -10 }, -- T-066 fit: hands 0.07 apart
+				Elbows = { pitch = 25 },
+				Wrists = { pitch = -10 },
 				Hips = { pitch = -5 },
 				Knees = { pitch = -10 },
 				Ankles = { pitch = -40 },
 			},
-			DiveLand = {
-				Root = { pitch = -92, offset = Vector3.new(0, -1.57, 0) }, -- R-021: Y -1.57 (was -1.4: chest and legs hovered 0.19). T-046: -88 / Waist 15 measured trunk 73 (target 88)
-				Waist = { pitch = 4 },
-				Neck = { pitch = 50 },
-				RightShoulder = { pitch = 165 },
-				RightElbow = { pitch = 45 },
-				RightWrist = { pitch = -10 },
-				LeftShoulder = { pitch = 160 },
-				LeftElbow = { pitch = 50 },
+			DiveHandsFloor = { -- T-066: the hands part to shoulder width and reach the floor first, palms down
+				Root = { pitch = -89, roll = 1, offset = Vector3.new(0, -1.35, 0) },
+				Waist = { pitch = 12, roll = 0, yaw = 1 }, -- + = extension: the arch builds
+				Neck = { pitch = 52, yaw = 2 },
+				Shoulders = { pitch = 160, roll = -4 }, -- T-066 fit (tools/dive_fit): hands on the floor
+				Elbows = { pitch = 35 },
+				Wrists = { pitch = 10 },
+				Hips = { pitch = -3 },
+				Knees = { pitch = -30 },
+				Ankles = { pitch = -40 },
+			},
+			DiveLand = { -- R-021: Root Y -1.57 (chest and legs hovered 0.19 at -1.4)
+				Root = { pitch = -97, roll = -1.5, offset = Vector3.new(0, -1.45, 0) },
+				Waist = { pitch = 8, roll = -2, yaw = -1 }, -- T-066: the arch builds as the chest lands
+				Neck = { pitch = 53, yaw = 5 },
+				Shoulders = { pitch = 180, roll = -3 }, -- T-066 fit (tools/dive_fit): hands on the floor
+				Elbows = { pitch = 55 },
+				Wrists = { pitch = 32 },
 				Hips = { pitch = 0 },
 				Knees = { pitch = -45 },
 				Ankles = { pitch = -40 },
 			},
-			DiveSlide = {
-				Root = { pitch = -92, offset = Vector3.new(0, -1.57, 0) }, -- T-046 / R-021: as DiveLand (body flat on the floor, +0.02)
-				Waist = { pitch = 4 },
-				Neck = { pitch = 50 },
-				RightShoulder = { pitch = 170 },
-				RightElbow = { pitch = 20 },
-				RightWrist = { pitch = -10 },
-				LeftShoulder = { pitch = 165 },
-				LeftElbow = { pitch = 20 },
+			DiveWave = { -- T-066: chest -> stomach -> hips wave, back arched
+				Root = { pitch = -93, roll = 1.5, offset = Vector3.new(0, -1.57, 0) },
+				Waist = { pitch = 22, roll = 2, yaw = 1 }, -- T-066: back arched (Waist + = extension; chest up, face ~level)
+				Neck = { pitch = 55, yaw = 2 },
+				Shoulders = { pitch = 150, roll = -35 }, -- T-066 fit (tools/dive_fit): hands on the floor, pushing back
+				Elbows = { pitch = 13 }, -- elbows load
+				Wrists = { pitch = -15 },
+				Hips = { pitch = 0 },
+				Knees = { pitch = -20 },
+				Ankles = { pitch = -35 },
+			},
+			DiveSlide = { -- the hands push back to slide; the arch slowly relaxes toward DiveSlideEnd
+				Root = { pitch = -90, roll = -2, offset = Vector3.new(0, -1.57, 0) },
+				Waist = { pitch = 25, roll = -1.5, yaw = -1 },
+				Neck = { pitch = 54, yaw = -2 },
+				Shoulders = { pitch = 120, roll = -19 }, -- T-066 fit (tools/dive_fit): hands on the floor
+				Elbows = { pitch = 35 },
+				Wrists = { pitch = -55 },
 				Hips = { pitch = 0 }, -- T-054: thighs on the floor
 				Knees = { pitch = -5 }, -- T-054: shins flat after the leg slap (was -45: frozen raised shins)
 				Ankles = { pitch = -30 }, -- T-054: toes pointed back (was -40)
 			},
-			DiveHandsUnder = { -- recovery: hands under the shoulders, elbows bent; chest up 0.3 (hands were 0.35 under the floor)
+			DiveSlideEnd = { -- T-066: end of the slide (recovery start): arch relaxed, hands pushed back past the head
+				Root = { pitch = -87, roll = 2, offset = Vector3.new(0, -1.5, 0) },
+				Waist = { pitch = 18, roll = 1.5, yaw = 0.5 },
+				Neck = { pitch = 50, yaw = -5 },
+				Shoulders = { pitch = 120, roll = -23 }, -- T-066 fit (tools/dive_fit): hands on the floor
+				Elbows = { pitch = 45 },
+				Wrists = { pitch = -10 },
+				Hips = { pitch = 0 },
+				Knees = { pitch = -5 },
+				Ankles = { pitch = -30 },
+			},
+			DiveHandsUnder = { -- recovery: hands under the shoulders, elbows bent, chest up
 				Root = { pitch = -88, offset = Vector3.new(0, -1.1, 0) },
 				Waist = { pitch = 10 },
-				Neck = { pitch = 20 },
-				Shoulders = { pitch = 60 },
-				Elbows = { pitch = 90 },
-				Wrists = { pitch = -50 },
+				Neck = { pitch = 45, yaw = -2 },
+				Shoulders = { pitch = 115, roll = 2 }, -- T-066 fit (tools/dive_fit): hands on the floor under the shoulders
+				Elbows = { pitch = 55 },
+				Wrists = { pitch = 0 },
 				Hips = { pitch = 0 },
 				Knees = { pitch = -5 }, -- T-054: legs stay flat until the push brings the knees under (was -45)
 				Ankles = { pitch = -30 }, -- T-054: as DiveSlide (was -40)

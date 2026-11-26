@@ -165,28 +165,28 @@ return function(test)
 		end
 	)
 
-	test(
-		"T-046 pass 3: every delayed dive joint ends on the lunge key, so it joins the rest of the timeline on time",
-		function()
-			local anim = Config.Anim :: any
-			local keys = PoseMath.diveKeys(0.35 + 0.8, anim.DivePhases)
-			for joint, delay in anim.DiveDelays do
-				local finish = anim.DiveEnds[joint]
-				expect.truthy(finish ~= nil, `Dive.{joint} has a delay but no end`)
-				expect.truthy(finish > delay, `Dive.{joint} ends after it starts`)
-				expect.near(finish, anim.DivePhases.Lunge, 1e-9, `Dive.{joint} ends on the lunge key`)
-				-- from the lunge key on the joint runs on the shot's own clock: hands land and Ready arrive on time
-				for _, k in { keys[4], keys[#keys] } do
-					expect.near(
-						PoseMath.jointTime(keys, k.t, delay, finish),
-						k.t,
-						1e-9,
-						`Dive.{joint} at {k.pose}`
-					)
-				end
-			end
+	test("T-066 dive lags: every lagged joint still starts on the first key and ends on the last", function()
+		local anim = Config.Anim :: any
+		local keys: { PoseMath.Key } = {}
+		for i, k in PoseMath.diveKeys(0.35 + 0.8, anim.DivePhases) do
+			keys[i] = { t = k.t, pose = {} }
 		end
-	)
+		for joint, lag in anim.DiveLags do
+			expect.truthy(lag >= 0 and lag < 0.05, `Dive.{joint} lag {lag}`)
+			expect.near(PoseMath.splineTime(keys, keys[1].t, lag), keys[1].t, 1e-9, `{joint} starts on time`)
+			expect.near(
+				PoseMath.splineTime(keys, keys[#keys].t, lag),
+				keys[#keys].t,
+				1e-9,
+				`{joint} ends on time`
+			)
+		end
+		expect.equal(anim.DiveLags.Root, 0, "R-021: the hips stay on the legs' clock")
+		-- chest leads, arms follow, hands last
+		expect.truthy(anim.DiveLags.Waist <= anim.DiveLags.Shoulders, "Waist before Shoulders")
+		expect.truthy(anim.DiveLags.Shoulders <= anim.DiveLags.Elbows, "Shoulders before Elbows")
+		expect.truthy(anim.DiveLags.Elbows <= anim.DiveLags.Wrists, "Elbows before Wrists")
+	end)
 
 	test("expand: pair names fill both sides, a side's own entry wins, typos raise", function()
 		local p =
@@ -402,9 +402,17 @@ return function(test)
 			expect.truthy(k.pose == "@from" or Config.Anim.Poses[k.pose] ~= nil, `dive key {k.pose}`)
 		end
 		expect.near(keys[2].t, 0.1, 1e-9)
-		expect.near(keys[3].t, 0.25, 1e-9)
-		expect.near(keys[4].t, 0.32, 1e-9)
-		expect.near(keys[6].t, total - 0.3, 1e-9)
+		expect.near(keys[3].t, 0.25, 1e-9) -- contact
+		expect.near(keys[4].t, 0.29, 1e-9) -- T-066 hands to the floor
+		expect.near(keys[5].t, 0.32, 1e-9) -- chest lands
+		expect.near(keys[6].t, 0.37, 1e-9) -- T-066 body wave
+		expect.near(keys[8].t, total - 0.3, 1e-9)
+		expect.near(PoseMath.diveRecoverAt(total, phases), total - 0.3, 1e-9)
+		expect.near(keys[10].t - keys[8].t, 0.18, 1e-9) -- Push at 0.18 of the recovery
+		-- T-066: no frozen segment, every consecutive pair of keys is a different pose
+		for i = 2, #keys do
+			expect.truthy(keys[i].pose ~= keys[i - 1].pose, `dive keys {i - 1} / {i} differ`)
+		end
 		expect.near(last, total, 1e-9)
 		expect.equal(keys[#keys].pose, "Ready")
 		-- a dive tuned too short for the slide still gives sorted keys (recovery right after the slide key)
@@ -426,7 +434,7 @@ return function(test)
 		local legs =
 			{ Drop = anim.DiveLegDrop, BounceTime = anim.DiveLegBounceTime, Bounce = anim.DiveLegBounce }
 		local keys = PoseMath.diveLegKeys(total, phases, legs, land, flat)
-		local recoverAt = PoseMath.diveKeys(total, phases)[6].t
+		local recoverAt = PoseMath.diveRecoverAt(total, phases)
 		expect.equal(#keys, 4)
 		local last = -1
 		for _, k in keys do
@@ -466,7 +474,7 @@ return function(test)
 		local short = PoseMath.diveLegKeys(0.75, phases, legs, land, flat)
 		for _, k in short do
 			expect.truthy(
-				k.t <= PoseMath.diveKeys(0.75, phases)[6].t,
+				k.t <= PoseMath.diveRecoverAt(0.75, phases),
 				"short dive leg keys before the recovery"
 			)
 		end
@@ -557,8 +565,11 @@ return function(test)
 			{
 				"DiveLunge",
 				"DiveFlight",
+				"DiveHandsFloor",
 				"DiveLand",
+				"DiveWave",
 				"DiveSlide",
+				"DiveSlideEnd",
 				"DiveHandsUnder",
 				"DivePush",
 				"BlockReady",
