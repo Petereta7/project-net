@@ -57,6 +57,10 @@ print("\nTOTAL")
 for _, line in MatchRecord.report(total) do
 	print(line)
 end
+print("")
+for _, line in MatchRecord.reachReport(total) do
+	print(line)
+end
 if #total.rejected > 0 then
 	print("\nrejected touches (first 40):")
 	for i, r in total.rejected do

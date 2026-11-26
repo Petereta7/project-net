@@ -372,4 +372,32 @@ return function(test)
 		expect.truthy(chosen >= BotTeam.reachTime(recv, rt) - 1e-9, "at least as open as the random aim")
 		expect.truthy(chosen > 0.6, `the seam is far from everyone ({chosen} s)`)
 	end)
+
+	test(
+		"R-054 digReach: slack = -pathMargin without head starts; a head start covers the gap; best = that defender",
+		function()
+			local spike =
+				TouchMath.buildSpikeTo(Vector3.new(-2, 12, 0), Vector3.new(40, 0, 10), 1, -1, 10) :: Trajectory.Trajectory
+			local flight = BallSim.plan(spike).landTime - spike.t0
+			local speed = Config.Movement.SprintSpeed
+			local defs: { BotTeam.Defender } = {
+				{ pos = Vector3.new(50, STAND, -25), speed = speed, delay = BotBrain.REACTION },
+				{ pos = Vector3.new(20, STAND, 25), speed = speed, delay = BotBrain.REACTION },
+			}
+			local r = BotTeam.digReach(spike, flight, defs)
+			expect.near(r.slack, -BotTeam.pathMargin(spike, flight, defs), 1e-12)
+			expect.near(r.tti, flight - r.slack, 1e-12)
+			expect.truthy(r.slack < 0, `nobody gets there from these spots ({r.slack})`)
+			-- Defender 1 already ran 40 studs toward the ball (ideal base spot): reachable, and it is the best.
+			local ideal = {
+				{ pos = defs[1].pos, speed = speed, delay = BotBrain.REACTION, pre = 40 },
+				{ pos = defs[2].pos, speed = speed, delay = BotBrain.REACTION },
+			}
+			local r2 = BotTeam.digReach(spike, flight, ideal)
+			expect.equal(r2.best, 1)
+			expect.truthy(r2.slack >= 0 and r2.tti <= flight, `reachable with the head start ({r2.slack})`)
+			expect.truthy(r2.slack <= flight - BotBrain.REACTION + 1e-9, "the reaction still applies")
+			expect.equal(BotTeam.digReach(spike, flight, {}).best, nil)
+		end
+	)
 end

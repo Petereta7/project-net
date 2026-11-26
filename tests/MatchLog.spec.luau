@@ -283,4 +283,66 @@ return function(test)
 			expect.truthy(string.find(text, "won by a later request 0", 1, true) ~= nil, text)
 		end
 	)
+
+	test(
+		"R-054 dig reach rows: un-blocked attacks with a digreach event only; slack = flight - tti; histogram",
+		function()
+			local function touch(team: string, kind: string, who: number): any
+				return { ev = "touch", team = team, kind = kind, who = who, accepted = true, t = 0, frame = 0 }
+			end
+			local function reach(who: number, tti: number, ideal: number, isIn: boolean): any
+				return {
+					ev = "digreach",
+					who = who,
+					team = "B",
+					flight = 0.25,
+					tti = tti,
+					ttiIdeal = ideal,
+					ttiNoReact = 0.1,
+					isIn = isIn,
+					t = 0,
+					frame = 0,
+				}
+			end
+			local events = {
+				-- un-blocked kill, unreachable at contact, reachable from the ideal spot
+				{ ev = "rally", serving = "A", t = 0 },
+				touch("A", "Serve", 1),
+				touch("B", "Receive", 7),
+				touch("B", "Spike", 8),
+				reach(8, 0.75, 0.2, true),
+				{ ev = "point", team = "B", reason = "In", t = 3, score = { A = 0, B = 1 } },
+				-- blocked: excluded
+				{ ev = "rally", serving = "B", t = 3 },
+				touch("B", "Spike", 9),
+				reach(9, 0.2, 0.2, true),
+				touch("A", "Block", 2),
+				{ ev = "point", team = "A", reason = "In", t = 5, score = { A = 1, B = 1 } },
+				-- reachable and dug
+				{ ev = "rally", serving = "A", t = 5 },
+				touch("B", "Spike", 10),
+				reach(10, 0.2, 0.1, true),
+				touch("A", "Receive", 3),
+				touch("A", "Set", 4),
+				{ ev = "point", team = "B", reason = "In", t = 8, score = { A = 1, B = 2 } },
+				-- lands out: a row, but not in the in-court histogram
+				{ ev = "rally", serving = "A", t = 8 },
+				touch("B", "Spike", 11),
+				reach(11, 0.5, 0.5, false),
+				{ ev = "point", team = "A", reason = "Out", t = 9, score = { A = 2, B = 2 } },
+			}
+			local s = MatchRecord.summarise({ events })
+			expect.equal(#s.reach, 3)
+			expect.near(s.reach[1].slack, -0.5, 1e-9)
+			expect.near(s.reach[1].slackIdeal, 0.05, 1e-9)
+			expect.equal(s.reach[1].dug, false)
+			expect.equal(s.reach[2].dug, true)
+			expect.equal(s.reach[3].isIn, false)
+			local text = table.concat(MatchRecord.reachReport(s), "\n")
+			expect.truthy(string.find(text, "2 un-blocked attacks landing in, 1 out", 1, true) ~= nil, text)
+			expect.truthy(string.find(text, "at contact      reachable 50.0 %", 1, true) ~= nil, text)
+			expect.truthy(string.find(text, "ideal spot      reachable 100.0 %", 1, true) ~= nil, text)
+			expect.truthy(string.find(text, "dug when reachable at contact: 1 / 1", 1, true) ~= nil, text)
+		end
+	)
 end

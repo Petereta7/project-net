@@ -325,4 +325,45 @@ function BotTeam.pathMargin(
 	return margin
 end
 
+-- R-054 step 1 (diagnostics): who gets to a spike first, by pathMargin's reach model (stand reach, or dive below
+-- DIVE_Y). Each defender may carry `pre`: studs it already covered before t0 (a head start, e.g. moving from the set's
+-- peak to the best spot for this attack). Per defender, slack = the largest (ball time - defender's need) over the
+-- path's low part; `best` = the defender index with the largest slack. tti = flight - slack (the best defender's
+-- time-to-intercept on the same scale as flight: tti <= flight = reachable). With every pre nil,
+-- slack == -pathMargin (same samples).
+export type DigReach = { best: number?, slack: number, tti: number, flight: number }
+
+function BotTeam.digReach(
+	traj: Trajectory.Trajectory,
+	flight: number,
+	defenders: { Defender & { pre: number? } },
+	samples: number?
+): DigReach
+	local n = samples or 6
+	local tEnd = traj.t0 + flight
+	local tLow = Trajectory.timeAtHeight(traj, BotTeam.INTERCEPT_Y) or tEnd
+	tLow = math.clamp(tLow, traj.t0, tEnd)
+	local reach, diveReach, diveTime = BotTeam.reach(), BotTeam.diveReach(), BotTeam.diveTime()
+	local best: number?, bestSlack = nil, -math.huge
+	for k, d in defenders do
+		local pre = d.pre or 0
+		local slack = -math.huge
+		for i = 0, n do
+			local t = tLow + (tEnd - tLow) * i / n
+			local p = Trajectory.positionAt(traj, t)
+			local dx, dz = d.pos.X - p.X, d.pos.Z - p.Z
+			local dist = math.sqrt(dx * dx + dz * dz) - pre
+			local need = d.delay + math.max(dist - reach, 0) / d.speed
+			if p.Y <= BotTeam.DIVE_Y then
+				need = math.min(need, d.delay + math.max(dist - diveReach, 0) / d.speed + diveTime)
+			end
+			slack = math.max(slack, (t - traj.t0) - need)
+		end
+		if slack > bestSlack then
+			best, bestSlack = k, slack
+		end
+	end
+	return { best = best, slack = bestSlack, tti = flight - bestSlack, flight = flight }
+end
+
 return BotTeam

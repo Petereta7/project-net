@@ -378,6 +378,8 @@ export type Sim = {
 	cellCache: { [number]: { Vector3 } },
 	lastSide: number,
 	events: { string }?, -- T-084: encoded MatchLog event lines (nil = not recording)
+	-- R-054 step 1: every bot's root when the current (non-spike) ball passed its apex (recording only).
+	peak: { version: number, t: number, pos: { [number]: Vector3 } }?,
 	onEvent: ((line: string, index: number) -> ())?, -- T-084: called per event (the replay stops at a mismatch)
 }
 
@@ -856,6 +858,57 @@ local mapDefenders: (Sim, Bot, number) -> ({ StillpointMath.Defender }, { any })
 -- R-050: the block-box growth the map (and the bot's own path check) uses.
 local view: (Sim) -> { BotBrain.BotView }
 
+-- R-054 step 1: can the defence reach this spike? `actual` = BotBrain.defenders from where the opponents stand at
+-- contact (the attack aim's own model: reaction + airborne / busy lateness); `ideal` = each grounded opponent from where
+-- it stood when the incoming ball peaked, with the run from then to contact as a head start (the best base spot it
+-- could have reached; the set and hitter are visible from the peak on) and the plain reaction after contact;
+-- `noReact` = ideal without the reaction (a perfect read). Only spikes that land (no net / fault first) are logged.
+local function emitDigReach(
+	sim: Sim,
+	b: Bot,
+	traj: Trajectory,
+	t: number,
+	peak: { version: number, t: number, pos: { [number]: Vector3 } }?
+)
+	local plan = BallSim.plan(traj)
+	if plan.netTime or plan.faultTime then
+		return
+	end
+	local flight = plan.landTime - traj.t0
+	local opp = other(b.team)
+	local reaction = BotBrain.reaction(level(sim))
+	local actual = BotBrain.defenders(view(sim), opp, reaction)
+	local ids, ideal, noReact = {}, {}, {}
+	for _, v in view(sim) do
+		if v.team == opp then
+			table.insert(ids, v.id)
+		end
+	end
+	local headStart = if peak then math.max(t - peak.t, 0) else 0
+	for i, d in actual do
+		local start = if peak then peak.pos[ids[i]] or d.pos else d.pos
+		local pre = d.speed * headStart
+		table.insert(ideal, { pos = start, speed = d.speed, delay = reaction, pre = pre })
+		table.insert(noReact, { pos = start, speed = d.speed, delay = 0, pre = pre })
+	end
+	local a = BotTeam.digReach(traj, flight, actual)
+	local id = BotTeam.digReach(traj, flight, ideal)
+	local nr = BotTeam.digReach(traj, flight, noReact)
+	emit(sim, "digreach", {
+		who = b.id,
+		team = b.team,
+		flight = flight,
+		isIn = Court.isIn(plan.landPos),
+		landPos = plan.landPos,
+		headStart = headStart,
+		best = if a.best then ids[a.best] else nil,
+		tti = a.tti,
+		bestIdeal = if id.best then ids[id.best] else nil,
+		ttiIdeal = id.tti,
+		ttiNoReact = nr.tti,
+	})
+end
+
 local function serverSpike(sim: Sim, b: Bot, t: number, gPrev: number): string
 	local ball = sim.ball :: Ball
 	local why = spikeContactReason(sim, b, t, gPrev)
@@ -901,7 +954,12 @@ local function serverSpike(sim: Sim, b: Bot, t: number, gPrev: number): string
 			covered
 		)
 	local traj = TouchMath.buildSpike(ball.traj, t, aim, charge, power)
-	return commit(sim, b, traj, "Spike", if isServe then "Serve" else "Spike")
+	local peak = sim.peak
+	local result = commit(sim, b, traj, "Spike", if isServe then "Serve" else "Spike")
+	if result == "ok" and not isServe and sim.events then
+		emitDigReach(sim, b, traj, t, if peak and peak.version == ball.version then peak else nil)
+	end
+	return result
 end
 
 local function serverBlock(sim: Sim, b: Bot, t: number, gPrev: number): string
@@ -1933,6 +1991,20 @@ local function frameBody(sim: Sim)
 			stepBot(sim, b, gPrev, sim.game)
 		end
 		stepBall(sim, gPrev, sim.game)
+		local ball = sim.ball
+		if
+			sim.events
+			and ball
+			and ball.kind ~= "Spike"
+			and (sim.peak == nil or (sim.peak :: any).version ~= ball.version)
+			and sim.game >= Trajectory.apexTime(ball.traj)
+		then
+			local pos = {}
+			for _, b in sim.bots do
+				pos[b.id] = b.pos
+			end
+			sim.peak = { version = ball.version, t = sim.game, pos = pos }
+		end
 	end
 	check(sim, Checks.score(scoreBefore, sim.score, sim.ended))
 	checkFrame(sim)

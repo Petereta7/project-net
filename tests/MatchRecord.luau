@@ -182,6 +182,17 @@ export type Summary = {
 			gap: number,
 		}
 	},
+	-- R-054 step 1: one row per un-blocked attack with a `digreach` event (slack = flight - tti, s; >= 0 = reachable).
+	reach: {
+		{
+			slack: number,
+			slackIdeal: number,
+			slackNoReact: number,
+			isIn: boolean,
+			dug: boolean,
+			flight: number,
+		}
+	},
 }
 
 local function inc(c: { [string]: number }, key: string, n: number?)
@@ -201,13 +212,14 @@ function MatchRecord.summarise(logs: { { any } }): Summary
 	local c: { [string]: number } = {}
 	local rejected = {}
 	local contests = {}
+	local reach = {}
 	for _, events in logs do
 		inc(c, "matches")
 		local rally: any = nil
 		for _, e in events do
 			local ev = e.ev
 			if ev == "rally" then
-				rally = { serving = e.serving, start = e.t, touches = {}, freezes = {} }
+				rally = { serving = e.serving, start = e.t, touches = {}, freezes = {}, reach = {} }
 			elseif ev == "touch" and rally then
 				if e.accepted then
 					table.insert(rally.touches, e)
@@ -218,6 +230,11 @@ function MatchRecord.summarise(logs: { { any } }): Summary
 						rejected,
 						{ kind = e.kind, reason = tostring(e.reason), who = e.who, frame = e.frame, t = e.t }
 					)
+				end
+			elseif ev == "digreach" and rally then
+				local last = rally.touches[#rally.touches]
+				if last and last.who == e.who and last.kind == "Spike" then
+					rally.reach[last] = e
 				end
 			elseif ev == "contest" then
 				inc(c, "contests")
@@ -304,6 +321,18 @@ function MatchRecord.summarise(logs: { { any } }): Summary
 						if dug then
 							inc(c, "digs")
 						end
+						local r = rally.reach[tch]
+						local blocked = nextT ~= nil and nextT.team ~= tch.team and nextT.kind == "Block"
+						if r and not blocked then
+							table.insert(reach, {
+								slack = r.flight - r.tti,
+								slackIdeal = r.flight - r.ttiIdeal,
+								slackNoReact = r.flight - r.ttiNoReact,
+								isIn = r.isIn,
+								dug = dug,
+								flight = r.flight,
+							})
+						end
 						if not attackerAgain and not dug and winner == tch.team then
 							inc(c, "kills")
 						elseif #after == 0 and winner ~= tch.team then
@@ -321,7 +350,7 @@ function MatchRecord.summarise(logs: { { any } }): Summary
 			end
 		end
 	end
-	return { counts = c, rejected = rejected, contests = contests }
+	return { counts = c, rejected = rejected, contests = contests, reach = reach }
 end
 
 local function pct(a: number?, b: number?): string
@@ -390,6 +419,99 @@ function MatchRecord.report(s: Summary): { string }
 			c.contestLosers or 0,
 			c.contestWonLater or 0
 		)
+	)
+	return out
+end
+
+-- R-054 step 1: histograms of flight - tti (s; >= 0 = the best defender gets there in time) over the un-blocked attacks
+-- that land in court: from where the defenders stood at contact, from the best spot reachable after the set's peak,
+-- and that without reaction. Plus the dig rate among the reachable ones.
+MatchRecord.REACH_BINS = { -1, -0.5, -0.25, 0, 0.25, 0.5 }
+
+function MatchRecord.reachReport(s: Summary): { string }
+	local rows = {}
+	local outCount = 0
+	for _, r in s.reach do
+		if r.isIn then
+			table.insert(rows, r)
+		else
+			outCount += 1
+		end
+	end
+	local out = {}
+	table.insert(
+		out,
+		string.format(
+			"dig reach (R-054): %d un-blocked attacks landing in, %d out; mean flight %.3f s",
+			#rows,
+			outCount,
+			(function()
+				local sum = 0
+				for _, r in rows do
+					sum += r.flight
+				end
+				return sum / math.max(#rows, 1)
+			end)()
+		)
+	)
+	local bins = MatchRecord.REACH_BINS
+	local labels = { string.format("< %.2f", bins[1]) }
+	for i = 1, #bins - 1 do
+		table.insert(labels, string.format("%.2f..%.2f", bins[i], bins[i + 1]))
+	end
+	table.insert(labels, string.format(">= %.2f", bins[#bins]))
+	local function hist(key: string): { number }
+		local h = table.create(#bins + 1, 0)
+		for _, r in rows do
+			local v = (r :: any)[key]
+			local k = #bins + 1
+			for i, edge in bins do
+				if v < edge then
+					k = i
+					break
+				end
+			end
+			h[k] += 1
+		end
+		return h
+	end
+	table.insert(out, "  flight - tti (s):   " .. table.concat(labels, " | "))
+	for _, row in
+		{ { "at contact", "slack" }, { "ideal spot", "slackIdeal" }, { "ideal, 0 react", "slackNoReact" } }
+	do
+		local h = hist(row[2])
+		local cells = {}
+		local reachable = 0
+		for _, r in rows do
+			if (r :: any)[row[2]] >= 0 then
+				reachable += 1
+			end
+		end
+		for _, n in h do
+			table.insert(cells, pct(n, #rows))
+		end
+		table.insert(
+			out,
+			string.format(
+				"  %-15s reachable %s: %s",
+				row[1],
+				pct(reachable, #rows),
+				table.concat(cells, " | ")
+			)
+		)
+	end
+	local reachable, dug = 0, 0
+	for _, r in rows do
+		if r.slack >= 0 then
+			reachable += 1
+			if r.dug then
+				dug += 1
+			end
+		end
+	end
+	table.insert(
+		out,
+		string.format("  dug when reachable at contact: %d / %d (%s)", dug, reachable, pct(dug, reachable))
 	)
 	return out
 end
