@@ -507,6 +507,62 @@ Windows.cases = {
 			return onceAt(Sim.frames(r, "TryServe"), T + o, "serve hit press")
 		end,
 	},
+	-- R-033 Fix 1: a toss press in the last air frames while holding the serve ball fires on the touchdown frame
+	-- (Serve.TossLandBuffer); no spike charge or block in any cell.
+	{
+		id = "lmb_x_land_holding",
+		input = "PrimaryHit press",
+		transition = "Landed (holding the serve ball)",
+		scenario = function(o)
+			return {
+				frames = D(60),
+				airborneUntil = T,
+				holdingServe = { from = 0, to = D(60) },
+				inputs = { press(T + o, "PrimaryHit"), release(T + o + D(10), "PrimaryHit") },
+			}
+		end,
+		judge = function(o, r)
+			for _, e in SPIKE_STARTS do
+				local v = none(Sim.frames(r, e), e)
+				if v then
+					return v
+				end
+			end
+			for f, held in r.blockHeldAt do
+				if held then
+					return fail(string.format("block held at %+d", f - T))
+				end
+			end
+			return onceAt(Sim.frames(r, "TossFloater"), math.max(T, T + o), "toss")
+		end,
+	},
+	{
+		id = "rmb_x_land_holding",
+		input = "BumpStance press",
+		transition = "Landed (holding the serve ball)",
+		scenario = function(o)
+			return {
+				frames = D(60),
+				airborneUntil = T,
+				holdingServe = { from = 0, to = D(60) },
+				inputs = { press(T + o, "BumpStance"), release(T + o + D(10), "BumpStance") },
+			}
+		end,
+		judge = function(o, r)
+			for _, e in SPIKE_STARTS do
+				local v = none(Sim.frames(r, e), e)
+				if v then
+					return v
+				end
+			end
+			for f, held in r.blockHeldAt do
+				if held then
+					return fail(string.format("block held at %+d", f - T))
+				end
+			end
+			return onceAt(Sim.frames(r, "TossJump"), math.max(T, T + o), "toss")
+		end,
+	},
 	-- T-067 Stillpoint freeze edges (standing rule 3). FZ = Sim.FREEZE_FRAMES; our accepted Technique1 at frame p
 	-- freezes p + 1 … p + FZ.
 	{

@@ -213,6 +213,7 @@ local function env(): InputLogic.Env
 		primaryDown = InputController:IsDown("PrimaryHit"),
 		bumpDown = InputController:IsDown("BumpStance"),
 		grace = Tune.get("Spike.TakeoffGrace"),
+		tossLandBuffer = Tune.get("Serve.TossLandBuffer"),
 	}
 end
 

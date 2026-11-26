@@ -95,6 +95,75 @@ return function(test)
 		expect.equal(InputLogic.diveDecision(true, false, true), "none")
 	end)
 
+	test("R-033 Fix 1: pending serve toss edge cases", function()
+		Sim.setFps(60)
+		local T = 30
+		local hold = { from = 0, to = 90 }
+		local spikes = { "SpikeStart", "SpikeStartTakeoffPress", "SpikeFromTakeoff" }
+		-- 0.30 s before touchdown: expired (design), and no spike charge either
+		for _, a in { "PrimaryHit", "BumpStance" } do
+			local r = Sim.run({
+				frames = 90,
+				airborneUntil = T,
+				holdingServe = hold,
+				inputs = { { frame = T - 18, action = a, down = true } },
+			})
+			expect.equal(#Sim.framesAny(r, { "TossFloater", "TossJump" }), 0, a .. " 0.30 s early: no toss")
+			expect.equal(#Sim.framesAny(r, spikes), 0, a .. " 0.30 s early: no spike charge")
+		end
+		-- exactly at the buffer edge (0.12 s = 7.2 frames -> 7 frames early) still tosses on the touchdown frame
+		local r = Sim.run({
+			frames = 90,
+			airborneUntil = T,
+			holdingServe = hold,
+			inputs = { { frame = T - 7, action = "PrimaryHit", down = true } },
+		})
+		expect.equal(
+			table.concat(Sim.frames(r, "TossFloater"), ","),
+			tostring(T),
+			"7 frames early -> touchdown frame"
+		)
+		-- the ball taken away in the air before touchdown -> no toss
+		r = Sim.run({
+			frames = 90,
+			airborneUntil = T,
+			holdingServe = { from = 0, to = T - 1 },
+			inputs = { { frame = T - 2, action = "PrimaryHit", down = true } },
+		})
+		expect.equal(#Sim.framesAny(r, { "TossFloater", "TossJump" }), 0, "ball taken away: no toss")
+		-- last press wins: LMB then RMB in the air -> one jump toss
+		r = Sim.run({
+			frames = 90,
+			airborneUntil = T,
+			holdingServe = hold,
+			inputs = {
+				{ frame = T - 3, action = "PrimaryHit", down = true },
+				{ frame = T - 2, action = "BumpStance", down = true },
+			},
+		})
+		expect.equal(#Sim.frames(r, "TossFloater"), 0, "last press wins: no floater")
+		expect.equal(table.concat(Sim.frames(r, "TossJump"), ","), tostring(T), "last press wins: jump toss")
+		expect.equal(r.state.tossRmbHeld, true, "RMB still held after the jump toss")
+		-- RMB released before touchdown: the toss still fires, but no stale tossRmbHeld (the stance works next time)
+		r = Sim.run({
+			frames = 90,
+			airborneUntil = T,
+			holdingServe = hold,
+			inputs = {
+				{ frame = T - 2, action = "BumpStance", down = true },
+				{ frame = T - 1, action = "BumpStance", down = false },
+			},
+		})
+		expect.equal(table.concat(Sim.frames(r, "TossJump"), ","), tostring(T), "released early: jump toss")
+		expect.equal(r.state.tossRmbHeld, false, "released early: tossRmbHeld cleared")
+		expect.equal(r.state.pendingToss, nil, "pending cleared")
+		-- reset clears a pending toss
+		local s = InputLogic.new()
+		s.pendingToss = { kind = "Floater", at = 1 }
+		InputLogic.reset(s)
+		expect.equal(s.pendingToss, nil, "reset clears pendingToss")
+	end)
+
 	test("T-072: reset clears everything", function()
 		local s = InputLogic.new()
 		s.spikeCharging, s.blockHeld, s.jumpReleasedAt, s.spikeTakeoffAt = true, true, 3, 3

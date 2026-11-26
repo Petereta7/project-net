@@ -51,6 +51,7 @@ export type Env = {
 	primaryDown: boolean, -- InputController:IsDown("PrimaryHit")
 	bumpDown: boolean, -- InputController:IsDown("BumpStance")
 	grace: number, -- Spike.TakeoffGrace
+	tossLandBuffer: number, -- Serve.TossLandBuffer (R-033)
 }
 
 export type State = {
@@ -71,6 +72,8 @@ export type State = {
 	blockHeld: boolean, -- T-023
 	tossRmbHeld: boolean, -- T-049
 	wasDiving: boolean, -- T-072 (d)
+	-- R-033 Fix 1: a toss pressed in the air while holding the serve ball (last press wins), fired on touchdown.
+	pendingToss: { kind: "Floater" | "Jump", at: number }?,
 }
 
 function InputLogic.new(): State
@@ -89,6 +92,7 @@ function InputLogic.new(): State
 		blockHeld = false,
 		tossRmbHeld = false,
 		wasDiving = false,
+		pendingToss = nil,
 	}
 end
 
@@ -99,6 +103,7 @@ function InputLogic.reset(s: State)
 	end
 	s.jumpReleasedAt = nil
 	s.spikeTakeoffAt = nil
+	s.pendingToss = nil
 end
 
 -- R-029 / T-072: on the floor but inside our own released jump (the frames between the release and the root leaving
@@ -163,6 +168,20 @@ end
 -- An action went down / up (InputController.Changed). Presses during a dive are ignored; releases still clear state.
 function InputLogic.onInput(s: State, action: string, isDown: boolean, env: Env): { string }
 	if isDown and env.diving then
+		return {}
+	end
+	-- R-033 Fix 1: while holding the serve ball there is no live ball to spike or block, so a toss press in the air
+	-- is remembered and fires on the touchdown frame (`step`), within Serve.TossLandBuffer.
+	if
+		isDown
+		and env.airborne
+		and env.holdingServe
+		and (action == "PrimaryHit" or action == "BumpStance")
+	then
+		s.pendingToss = { kind = if action == "BumpStance" then "Jump" else "Floater", at = env.now }
+		if action == "PrimaryHit" then
+			s.lmbHeldFromGround = false
+		end
 		return {}
 	end
 	if action == "BumpStance" and isDown and not env.airborne and env.holdingServe then
@@ -261,6 +280,21 @@ function InputLogic.step(s: State, env: Env): { string }
 		table.insert(fx, "DiveResume")
 	end
 	s.wasDiving = env.diving
+	local pend = s.pendingToss
+	if pend and not env.holdingServe then -- R-033 Fix 1: the ball was taken away
+		s.pendingToss = nil
+	elseif pend and not env.airborne then
+		s.pendingToss = nil
+		if env.now - pend.at <= env.tossLandBuffer + 1e-9 then
+			if pend.kind == "Jump" then
+				-- as onInput's ground RMB toss; only while RMB is still down (a released RMB already cleared it)
+				s.tossRmbHeld = env.bumpDown
+				table.insert(fx, "TossJump")
+			else
+				table.insert(fx, "TossFloater")
+			end
+		end
+	end
 	if s.spikeCharging and InputLogic.spikeFloorCancels(s, env) then
 		s.spikeCharging = false
 		table.insert(fx, "SpikeCancel")

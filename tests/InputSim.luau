@@ -23,6 +23,7 @@ Sim.DIVE_FRAMES = 45
 Sim.FREEZE_FRAMES = 120
 Sim.GRACE = 0.15 -- Spike.TakeoffGrace
 Sim.LAND_BUFFER = 0.1 -- Dive.LandBuffer
+Sim.TOSS_LAND_BUFFER = 0.12 -- Serve.TossLandBuffer (R-033)
 
 -- T-079 class F: the frame rate. Every world duration is fixed in seconds (written as 60 fps frames) and rounded to
 -- whole frames at `fps`; Sim.frames60(n) does the same for a scenario's durations. Offsets around a transition are
@@ -154,6 +155,7 @@ function Sim.run(scn: Scenario): Result
 				primaryDown = down.PrimaryHit == true,
 				bumpDown = down.BumpStance == true,
 				grace = Sim.GRACE,
+				tossLandBuffer = Sim.TOSS_LAND_BUFFER,
 			}
 		end
 		local function inside(): boolean
