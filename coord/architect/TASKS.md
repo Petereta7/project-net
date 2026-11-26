@@ -2334,6 +2334,7 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
     means it found a way to farm the shaping. Cut that term.
   - **Tests:** table per term; the rally cap; potential-based check (a "do nothing" rally sums to 0 shaped); a hand-built farming case
     (repeated safe passes with no attack) can't beat a rally won.
+- **FINAL reward table (12:50 AM, supersedes the values above; mirrored in the human's bot-plan doc):** team-shared, once per possession — point ±1; pass within 4 studs of the setter target +0.08; set followed by a teammate's spike in 0.8–1.3 s +0.08; attack to an unblocked angle or forcing a dive +0.12; block touch +0.05; dig of a spike that stays playable +0.08; gameplay fault −0.3; wasted Zone / Stillpoint −0.05; no kill / ace bonus; shaped cap ±0.5 per rally, potential-based; engine-bug events (rejected / tolerance-only touch, invariant failure) = discard the episode + log a bug (stage 1: disqualify).
 - **Reward changes adopted from the outside review (12:45 AM):**
   - **Team-shared rewards:** every bot on a team gets the same reward (the point ±1 plus shared possession bonuses). Individual touch
     rewards would teach ball-hogging.
