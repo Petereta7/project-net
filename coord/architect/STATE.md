@@ -1,14 +1,15 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 1918574
+- **Last reviewed commit:** de3b4d8
 - **Current milestone:** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-081
 - **Next review ID:** R-043
-- **Next answer ID:** A-044
+- **Next answer ID:** A-045
 - **Next run-request ID:** X-010
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 11:36 PM PST LIVE: T-080 built (serve sphere HandUp 2 / Fwd 1.3 / Right 1.7, toss drifts through it; hit window now 0.541–0.670 s after the toss, was 0.093–0.540 — told the human). A-044: ServePunch key 0.1 → 0.033 + serve hits only on the falling ball; then T-080 ACCEPTED. Coder A back after the disconnect (commits 23:26–23:30), claimed R-042.
 - 11:27 PM PST LIVE: T-068 follow-up (f4210ec/a16f2e2) reviewed: R-039 + R-041 CLOSED, A-043 done, freeze-edge InputWindows rows in (−1 landing row = R-038's late start, expected), real-input freeze + click verified. T-068 waits on R-042 + human 2-player run (HUMAN.md). Coder A claimed T-080; R-042 right after.
 - 11:25 PM PST LIVE: human clarified "hitbox accuracy" = **the Stillpoint map**. Offline probe (scratchpad sp4/tests/mapcheck.luau): map vs live dummy block over 5 contacts → 8 / 13,733 cells false-red (chord sag), 0 false-blue → **R-042 major** (chord refine, moving defenders via stored velocity, server snaps pick) folded into the T-068 follow-up. T-080 serve-sphere fix stays queued (real bug, found on the way). Human's Studio MCP websocket dropped ~11:22 and they reconnected.
 - 11:05 PM PST LIVE: human: "verify the hitbox accuracy again". Offline RigFK (T062) check: receive / set / dive / block / spike all register with the body inside; **floater serve sphere (0,+5,−1) r 1.5 is 1–4 studs above the highest reachable hand (+2.35)** → **T-080** (serve sphere on the ServePunch hand, draw it, HitboxBody.spec guard) + **X-009** Studio boundary check (visualizer = client = server, tolerance band, Zone, lag). Asked the human whether to also centre the spike sphere on the hand / lower the block box (both lenient, not wrong). Probe script in scratchpad hb3/tests/probe.luau.

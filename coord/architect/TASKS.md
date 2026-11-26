@@ -1986,7 +1986,7 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   equal, contact pose ~2 frames earlier at 1.5. Console clean. No captures needed.
 
 ### T-080 — Hitbox accuracy: the floater serve hit sphere sits above where the hand can reach; draw the serve sphere; a hitbox-vs-body test for every touch (human)
-- **Status:** OPEN — **lane A, right after the T-068 follow-up** (human 11:05 PM PST: "verify the hitbox accuracy again and make sure it's working
+- **Status:** BUILT @ 5831a02 (reviewed 11:36 PM PST) — ACCEPTED after A-044 (ServePunch key 0.033 + falling-ball-only hits; small, do it with R-042). Was: OPEN — lane A (human 11:05 PM PST: "verify the hitbox accuracy again and make sure it's working
   properly"). X-009 (Studio boundary check) goes with it.
 - **Milestone:** M2 / quality
 - **Why — Architect offline check (11:05 PM, `tests/RigFK` T062 rig, poses from Config, hitboxes from TouchMath, root at (0, 3, 0)), all relative

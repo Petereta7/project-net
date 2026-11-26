@@ -278,3 +278,16 @@ Root is client-owned, so set `AssemblyLinearVelocity` on the client; keep the ho
 and only if it is active (blocking + at the net), as now. Use the history airborne flag at the freeze instant (`StillpointMath.rootAirborne` is fine
 for the client; the server uses the same rule for dummies: the blocker dummy is airborne). Update the coverage test: a blocker hanging at the net
 with its block box **inactive** covers nothing.
+
+### A-044 (re Q-015 — T-080: the Serve one-shot reaches ServePunch 0.08 s after the ball left; Zone graze)
+1. **Take the cheaper fix now:** move the Serve one-shot's `ServePunch` key from t 0.1 to **t 0.033** (2 frames at 60 fps — the snap-then-settle
+   style the human picked for the spike, T-078). Shift ServeFollow / @hold by the same −0.067 so the follow-through length is unchanged. The
+   hand then meets the ball within 2 frames of the hit. This is the one allowed animation change here (it's part of the human's hitbox-accuracy
+   request). **Pass:** live capture at hit + 2 frames: ball–hand gap ≤ 0.5 stud.
+   The early-start idea (play the one-shot before the hit when LMB is armed) is better but needs a predicted hit time and a cancel path; park it
+   as a note for T-078's pass, don't build it now.
+2. **Zone graze: accept serve hits only on the falling ball** (`vy < 0` at the entry time) on client and server — a chest-height hit off the
+   rising toss is exactly the kind of inaccuracy the human asked us to remove. Pure helper `TouchMath.serveHittable(v: Vector3): boolean`, a
+   ServeSweep row (rising-graze entry with Zone → no hit; falling entry → hit), and the client press path uses the same helper.
+**T-080 is ACCEPTED once 1 and 2 are in** (everything else reviewed 11:36 PM: fit 0.04, toss drift through the centre, net clearance both depths
+OK, sphere drawn, HitboxBody spec in). X-009 stays owed after R-042.
