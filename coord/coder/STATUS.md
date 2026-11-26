@@ -2189,7 +2189,7 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
   excess from Q-010 will show on the taps too until that's decided.
 - Next: R-027 (major, "right after T-064 / R-025") — doing it next since R-025 is blocked on Q-010.
 
-### R-027 — FIXED @ 2ca8275 (code; Studio timing re-measure owed — human was in Play)
+### R-027 — FIXED @ 983abd0 (code; Studio timing re-measure owed — human was in Play)
 - Local player: `BodyAnimator:Start` hooks `Humanoid.StateChanged` (CharacterAdded + current character); on `Jumping` it calls
   `startTakeoff` (same `PoseMath.takeoffShot(blockInNetRange, st.approach)` choice as before, so R-016's block / approach decision
   still uses the take-off-moment inputs). The shot's `start` is the event's `os.clock()`, sampled by the next PreSimulation.
