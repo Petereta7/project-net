@@ -4768,7 +4768,7 @@ Stillpoint 118 uses -> point 91.5 %     invariant failures 0     rejected touche
 - **Owed (lane A, Studio, with T-087's Pass):** none beyond the existing ReplayRigs check.
 - **Next for Coder B:** R-040.
 
-### R-055 step 2 (per-attack block probe in sim + Studio; cause found → Q-017) — DONE @ 26dc6de; R-055 itself still OPEN (Coder A)
+### R-055 step 2 (per-attack block probe in sim + Studio; cause found → Q-017) — DONE @ 4263711; R-055 itself still OPEN (Coder A)
 - **AttackProbe** (`src/shared/AttackProbe.luau`, pure, + `tests/AttackProbe.spec.luau`, 3 tests): for each accepted non-serve Spike, every
   opponent body (the bot body model, BotBrain.rise from its last take-off at or before the contact) gives:
   `seen` = the hitter's own rule at contact (FreezeDefender payload → defendersFromPayload → pathCoveredByPrepared, incl. the rising
