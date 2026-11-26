@@ -4573,3 +4573,50 @@ Stillpoint 118 uses -> point 91.5 %     invariant failures 0     rejected touche
   PlaceOwner DeprecatedApi warning). No new offline test: RecorderService is a thin Studio-only service over the tested MatchLog encoder.
 - Note: a Stillpoint **timeout** drop goes through `SetTrajectory` and so logs as one more accepted touch of the live kind (BotService's
   rule count already does the same); none happened in this run.
+
+### R-054 step 1 — DIAGNOSED @ c6244c2 (Coder B)
+- **What:** pure `BotTeam.digReach(traj, flight, defenders, samples?) → {best, slack, tti, flight}` — pathMargin's reach model (stand reach
+  4.6 studs, or dive below DIVE_Y), per defender the best (ball time − need) over the path's low part; optional `pre` = studs of head start;
+  `slack == −pathMargin` without head starts (tested). MatchSim (recording only, no rng draws, logic unchanged) emits one `digreach` event per
+  accepted non-serve spike that reaches the floor (no net / fault): `flight`, `isIn`, `landPos`, `headStart`, and three tti's:
+  - `tti` — BotBrain.defenders from where the opponents stood **at contact** (the attack aim's own model: reaction 0.12 s + airborne 0.5 /
+    busy 0.4 lateness);
+  - `ttiIdeal` — each opponent from where it stood when the **incoming ball (the set) peaked**, with `sprint × (contact − peak)` as a head
+    start (= the best base spot for this attack it could have reached), then the plain 0.12 s reaction after contact. This is an *oracle*
+    (it knows this attack's target) — an upper bound, not a base-spot policy; blockers are included too (generous);
+  - `ttiNoReact` — the ideal one with 0 reaction.
+  `MatchRecord.summarise` → `reach` rows for **un-blocked** attacks; `MatchRecord.reachReport` + `match_stats` print the histograms of
+  flight − tti (≥ 0 = reachable) and the dig rate among the reachable.
+- **Result (20 max-difficulty 6v6 set matches, seeds 8500–8519, 60 fps, 885 rallies, 896 attacks; same match totals as R-053):**
+  ```
+  dig reach (R-054): 430 un-blocked attacks landing in, 0 out; mean flight 0.254 s
+    flight - tti (s):   < -1.00 | -1.00..-0.50 | -0.50..-0.25 | -0.25..0.00 | 0.00..0.25 | 0.25..0.50 | >= 0.50
+    at contact      reachable 2.1 %:   0.0 % | 54.2 % | 35.3 % |  8.4 % |  0.0 % | 1.4 % | 0.7 %
+    ideal spot      reachable 76.3 %:  0.0 % |  0.0 % |  0.0 % | 23.7 % | 74.2 % | 0.0 % | 2.1 %
+    ideal, 0 react  reachable 100.0 %: 0.0 % |  0.0 % |  0.0 % |  0.0 % | 97.9 % | 0.0 % | 2.1 %
+    dug when reachable at contact: 9 / 9 (100.0 %)
+  ```
+- **Reading:**
+  1. **Execution is fine:** every spike a defender could reach from where it stood was dug (9 / 9). The 1.3 % dig rate is *reach*, not bad
+     receive play.
+  2. **By the review's rule it is not "physically impossible"**: `ttiIdeal > flight` for 23.7 % (< 90 %) → step 2 is formally on.
+  3. **But the window is tiny.** Mean flight 0.254 s (140 studs/s over ~35 studs). After the 0.12 s reaction a defender has ~0.13 s ≈ 3.3
+     studs of run, so it covers a disc of ~7.9 studs radius (4.6 reach + 3.3). **The dive never helps:** reaction + 0.7 × Dive.Duration =
+     0.12 + 0.245 = 0.365 s > 0.254 s. Court half = 61 × 61 studs ≈ 3 720 sq studs; one disc ≈ 196 sq studs, so the 3–4 grounded
+     diggers (2–3 are in the air blocking) cover at most ~16–21 % of the court with zero overlap — and the attacker aims at the cell with the
+     largest margin, i.e. the holes. The "ideal 76 %" only holds because the oracle stands on *this* attack's line; a fixed formation can't.
+     My estimate for step 2 (better base spots + reading the approach + commit at the hitter's jump): from 2 % to maybe 5–15 % reachable
+     against a max-difficulty aimer — real, but it won't make defence "godlike" while the spike flies 0.25 s.
+  4. So I think this is **mostly the balance question for the human**: the levers that move it are spike speed / court size / reach
+     (Receive box width) / a pre-contact dive, all Config numbers in GDD territory. The Architect can decide whether to run step 2 as-is, or put
+     the numbers to the human first.
+- **Wipe count (asked in the R-053 note):** of 371 accepted blocks, 368 were the last touch before the landing; **25 landed in the
+  blocker's own court** (the wipe), 343 on the attacker's side (= the stuff blocks).
+- **Tests (+2):** BotTeam.spec digReach (slack = −pathMargin, a 40-stud head start makes the far defender best and reachable, reaction still
+  caps the slack, empty list → best nil); MatchLog.spec reach rows (blocked attack excluded, out ball kept out of the in-court histogram,
+  slack = flight − tti, report lines). Replays: the CI record + replay rows pass with the new event (recorded and replayed by the same code).
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · `lune run tests/run` 55 specs, 674 passed, 0 failed ✅ · rojo build ✅ · analyze.sh (only the
+  existing PlaceOwner deprecation note).
+- **Studio:** none needed (sim-only diagnostics).
+- **Next for Coder B:** per the lane-B order, T-086 replays part 1 (R-054 step 2 waits for the Architect's call on the numbers above;
+  A-048 hold can lift now that step 1 is reported).
