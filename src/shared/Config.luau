@@ -24,6 +24,20 @@ local Config = {
 		RecordMatches = true, -- T-084 spec 3 / R-055, Studio only: RecorderService keeps a MatchLog of every Bots-mode match (NetDebug.RecorderDump)
 	},
 
+	-- T-086 / GDD 3.14: round replays. The server records every Heartbeat of a practice / Bots round (ReplayTrack) and keeps
+	-- them for this session; only the viewer sees a replay.
+	Replay = {
+		Enabled = true, -- T-086, ReplayService records rounds in practice / Bots modes
+		MaxRoundSeconds = 120, -- T-086 TUNE, s of real time: a longer round is cut off there and flagged truncated
+		TailSeconds = 1.5, -- T-086 TUNE, s: recording runs on this long after the point
+		MaxRounds = 50, -- T-086, rounds kept in server memory (oldest evicted first)
+		MaxBytes = 16 * 1024 * 1024, -- T-086, total bytes of stored rounds (oldest evicted first)
+		SendBytesPerSecond = 48000, -- T-086 TUNE, ReplayFetch pacing per player
+		ChunkBytes = 16384, -- T-086, bytes per ReplayFetch chunk
+		RequestsPerSecond = 2, -- T-086, ReplayList / ReplayFetch / ReplayState requests per player per second
+		Speeds = { 0.25, 0.5, 1, 2 }, -- T-086, playback speeds (ReplayClock.setSpeed snaps to these)
+	},
+
 	Ball = {
 		Gravity = 80, -- GDD 3.1, studs/s^2 pulling along -Y
 		NetDamping = 0.3, -- T-006 TUNE, X velocity is reflected and multiplied by this on a net hit

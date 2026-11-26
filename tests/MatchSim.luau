@@ -381,6 +381,7 @@ export type Sim = {
 	-- R-054 step 1: every bot's root when the current (non-spike) ball passed its apex (recording only).
 	peak: { version: number, t: number, pos: { [number]: Vector3 } }?,
 	onEvent: ((line: string, index: number) -> ())?, -- T-084: called per event (the replay stops at a mismatch)
+	onFrame: ((sim: Sim) -> ())?, -- T-086: called at the end of every frame (ReplayTrack fidelity test)
 }
 
 local function bump(sim: Sim, key: string, n: number?)
@@ -2024,6 +2025,10 @@ function MatchSim.frame(sim: Sim)
 			ball = if ball then Trajectory.positionAt(ball.traj, sim.game) else nil,
 			score = { A = sim.score.A, B = sim.score.B },
 		})
+	end
+	local onFrame = sim.onFrame
+	if onFrame then
+		onFrame(sim)
 	end
 end
 
