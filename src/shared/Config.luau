@@ -246,6 +246,7 @@ local Config = {
 			-- T-068 part 2: coverage map + pick.
 			CellSize = 1, -- T-068 TUNE, studs: coverage map cell size over the opponent's half
 			MapCellsPerFrame = 900, -- T-068: the client computes the map over a few frames, this many cells per frame (~10 ms)
+			MapBlockSafety = 0.05, -- R-050 TUNE, studs: the map grows every *block* box by this (one-sided: a near graze reads blue, never a false red); the real block and the pick check are unchanged
 			PathSegments = 8, -- T-068, the spike path is swept against the boxes in this many straight pieces (a spike barely curves)
 			NetClearance = 0, -- T-068 TUNE, studs above the tape band (net top + ball radius) a targeted spike must cross at
 			MaxFlightTime = 3, -- T-068, s: buildSpikeTo searches flight times up to this
@@ -325,6 +326,7 @@ local Config = {
 		Difficulty = 1, -- T-082 / T-083 TUNE: 0..1; 1 = max (no added error: no timing / aim noise, no added reaction; Stillpoint pick = the max-margin open cell)
 		StillpointThinkMin = 0.4, -- T-082 TUNE, s real time from a bot's freeze to its pick going out (random in min..max)
 		StillpointThinkMax = 1.2, -- T-082 TUNE, s (must stay < Techniques.Stillpoint.FreezeTime - Bot.VirtualLatency)
+		StillpointPickTie = 0.05, -- T-083 TUNE, s: at max difficulty the Stillpoint pick is drawn (seeded) among the open cells within this of the best intercept margin
 		StillpointRedChance = 0.7, -- T-082 TUNE: below max difficulty, a random open cell this often, else a covered one
 		-- T-083 team AI. Difficulty 1 = max: no added reaction delay, no timing / aim noise (never bigger hitboxes or
 		-- extra speed: bots go through the same checks as a player). Lower values scale T-081's noise back in.

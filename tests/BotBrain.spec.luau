@@ -8,7 +8,7 @@ local JumpMath = require("../src/shared/JumpMath")
 local Tune = require("../src/shared/Tune")
 local expect = require("./expect")
 
-local G, W, CUT = BotBrain.G, BotBrain.W, BotBrain.CUT
+local G, W, CUT = BotBrain.G, BotBrain.window(), BotBrain.cut()
 
 return function(test)
 	test("launch speed grows with charge and running, from JumpMath.chargedLaunchHeight", function()
@@ -79,6 +79,47 @@ return function(test)
 			local far = BotBrain.setDirection(Vector3.new(20, 6, 0), Vector3.new(4, 3, 10), 1)
 			local want = Vector3.new(-16, 0, 10).Unit
 			expect.near((far - want).Magnitude, 0, 1e-6)
+		end
+	)
+
+	test(
+		"R-049: bots jump with the live-tuned float / heights (Tune at use time, not Config at load)",
+		function()
+			Tune.resetAll()
+			local vyDefault = BotBrain.launchVy(1, false)
+			local apexDefault = BotBrain.apexTime(vyDefault)
+			local ok, err = pcall(function()
+				local ft = Config.Jump.FloatTime + 0.1
+				local cut = math.min(Config.Jump.FloatGravityCut + 0.1, 0.9)
+				Tune.set("Jump.FloatTime", ft)
+				Tune.set("Jump.FloatGravityCut", cut)
+				Tune.set("Jump.MaxHeight", Config.Jump.MaxHeight + 1)
+				local w = JumpMath.windowFromTime(ft, G, cut)
+				expect.near(BotBrain.window(), w, 1e-12)
+				expect.equal(BotBrain.cut(), cut)
+				local h = JumpMath.chargedLaunchHeight(1, false, {
+					MinHeight = Config.Jump.MinHeight,
+					MaxHeight = Config.Jump.MaxHeight + 1,
+					RunMinHeight = Config.Jump.RunMinHeight,
+					RunMaxHeight = Config.Jump.RunMaxHeight,
+				}, G, w, cut)
+				local vy = BotBrain.launchVy(1, false)
+				expect.near(vy, math.sqrt(2 * G * h), 1e-9, "launch from the tuned height + float")
+				-- Apex time = where JumpMath's vy (tuned window / cut) reaches 0.
+				local ta = BotBrain.apexTime(vy)
+				expect.near(JumpMath.vyAfter(vy, ta, G, w, cut), 0, 1e-6, "apex: vy 0 under the tuned float")
+				expect.near(BotBrain.rise(vy, ta), JumpMath.riseAfter(vy, ta, G, w, cut), 1e-9)
+				expect.near(BotBrain.airTime(vy), JumpMath.timeToLand(0, vy, G, w, cut), 1e-9)
+				expect.truthy(math.abs(ta - apexDefault) > 1e-3, "the tune changed the bot's apex")
+				local gp = BotBrain.gravityParams()
+				expect.equal(gp.w, w)
+				expect.equal(gp.c, cut)
+			end)
+			Tune.resetAll()
+			if not ok then
+				error(err, 0)
+			end
+			expect.near(BotBrain.launchVy(1, false), vyDefault, 1e-12, "back to Config after the reset")
 		end
 	)
 end

@@ -5,6 +5,7 @@
 -- Usage: lune run tools/match_report [rallies=10000] [fps=60]
 -- Replay one match and print its full violation: lune run tools/match_report <rallies> <fps> <seed> [team] [practice]
 -- (team defaults to seed % 6 + 1; "practice" = the practice Stillpoint cooldown, as the CI spec uses)
+-- R-050: a 6th argument "safety=<studs>" replays with that map block safety (safety=0 = the map before R-050)
 -- T-083: a fixed team size for every random match: lune run tools/match_report <rallies> <fps> team<N> (e.g. team6)
 local roblox = require("@lune/roblox") :: any
 local process = require("@lune/process")
@@ -27,8 +28,12 @@ end
 if replay then
 	local team = tonumber(process.args[4]) or teamSize(replay)
 	local practice = process.args[5] == "practice"
-	local ok, err =
-		pcall(MatchSim.run, { fps = fps, teamSize = team, seed = replay, practice = practice }, rallies)
+	local safety = tonumber(string.match(process.args[6] or "", "^safety=([%d.]+)$") or "")
+	local ok, err = pcall(
+		MatchSim.run,
+		{ fps = fps, teamSize = team, seed = replay, practice = practice, mapBlockSafety = safety },
+		rallies
+	)
 	print(if ok then "no violation" else tostring(err))
 	return
 end

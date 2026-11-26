@@ -106,6 +106,7 @@ export type Pick = {
 	defenders: { { bot: Bot, block: boolean, receive: boolean, mult: number } },
 	touched: string?,
 	nearest: number?, -- smallest extra inflation (studs, of NEAR_STEPS) at which an untouched path would touch a box
+	safeBlue: boolean?, -- R-050: would the map at the default MapBlockSafety have drawn this cell blue (diagnostics)
 	landed: boolean,
 	done: boolean,
 }
@@ -117,6 +118,7 @@ export type Options = {
 	practice: boolean?, -- Stillpoint uses the practice cooldown (more picks per run)
 	stillpointChance: number?, -- override of the brain's Stillpoint choice (tests)
 	difficulty: number?, -- T-083: BotBrain difficulty 0..1 (nil = Config.Bot.Difficulty, max)
+	mapBlockSafety: number?, -- R-050: the map's block-box growth (nil = Tune Techniques.Stillpoint.MapBlockSafety; 0 = before R-050)
 }
 
 export type Stats = { [string]: number }
@@ -304,11 +306,15 @@ function Checks.pick(p: Pick, landPos: Vector3?, endedBy: string): string?
 		return `blue ({p.reason}) pick {fmtV(p.cell)} touched no defender box (nearest box miss <= {p.nearest or "> 1"} studs)`
 	end
 	if not p.blue and p.touched then
-		return `red pick {fmtV(p.cell)} touched a defender's {p.touched} box`
+		return `red pick {fmtV(p.cell)} touched a defender's {p.touched} box (default-safety map: {if p.safeBlue
+			then "blue"
+			else "red"})`
 	end
 	if p.touched == nil then
 		if not landPos then
-			return `untouched pick {fmtV(p.cell)} ended by {endedBy}, not a landing (nearest box miss <= {p.nearest or "> 1"} studs)`
+			return `untouched pick {fmtV(p.cell)} ended by {endedBy}, not a landing (nearest box miss <= {p.nearest or "> 1"} studs; default-safety map: {if p.safeBlue
+				then "blue"
+				else "red"})`
 		end
 		local d = Vector3.new(landPos.X - p.cell.X, 0, landPos.Z - p.cell.Z).Magnitude
 		if d > MatchSim.PICK_TOLERANCE then
@@ -783,6 +789,11 @@ end
 
 -- T-083: forward declarations (defined with the Stillpoint helpers below).
 local mapDefenders: (Sim, Bot, number) -> ({ StillpointMath.Defender }, { any })
+
+-- R-050: the block-box growth the map (and the bot's own path check) uses.
+local function mapSafety(sim: Sim): number
+	return sim.opts.mapBlockSafety or Tune.get("Techniques.Stillpoint.MapBlockSafety")
+end
 local view: (Sim) -> { BotBrain.BotView }
 
 local function serverSpike(sim: Sim, b: Bot, t: number, gPrev: number): string
@@ -806,6 +817,7 @@ local function serverSpike(sim: Sim, b: Bot, t: number, gPrev: number): string
 	local speedPower = power * TouchMath.spikeSpeed(charge) / Tune.get("Spike.MaxSpeed")
 	-- T-083: the best open cell against the opponents' positions; skip paths their block boxes would touch.
 	local defs = mapDefenders(sim, b, t)
+	-- (R-050: the exact boxes here, not the map's block safety: this is the attack aim, not the Stillpoint map.)
 	local prepared = StillpointMath.prepare(defs)
 	local function covered(path: Trajectory, flight: number): boolean
 		return StillpointMath.pathCoveredByPrepared(
@@ -963,7 +975,8 @@ function mapDefenders(sim: Sim, hitter: Bot, t: number): ({ StillpointMath.Defen
 			local vel = Vector3.zero
 			local air = b.air
 			if air then
-				local vy = JumpMath.vyAfter(air.vy0, t - air.t0, BotBrain.G, BotBrain.W, BotBrain.CUT)
+				local vy =
+					JumpMath.vyAfter(air.vy0, t - air.t0, BotBrain.G, BotBrain.window(), BotBrain.cut())
 				vel = air.hvel + Vector3.new(0, vy, 0)
 			end
 			payload[tostring(b.id)] = {
@@ -981,12 +994,7 @@ function mapDefenders(sim: Sim, hitter: Bot, t: number): ({ StillpointMath.Defen
 			)
 		end
 	end
-	local defs = StillpointMath.defendersFromPayload(
-		payload,
-		hitter.side,
-		t,
-		{ g = BotBrain.G, w = BotBrain.W, c = BotBrain.CUT }
-	)
+	local defs = StillpointMath.defendersFromPayload(payload, hitter.side, t, BotBrain.gravityParams())
 	if #defs ~= #recs then
 		violate(sim, `map sees {#defs} of {#recs} opponents`)
 	end
@@ -1025,7 +1033,7 @@ local function choosePick(
 	power: number,
 	defs: { StillpointMath.Defender }
 ): (Vector3?, boolean, string?)
-	local prepared = StillpointMath.prepare(defs)
+	local prepared = StillpointMath.prepare(defs, mapSafety(sim))
 	local wantRed = BotBrain.chance(sim.rng, 0.7)
 	local list = cells(sim, hitter.side)
 	local fallback: Vector3?, fallbackReason: string? = nil, nil
@@ -1099,6 +1107,11 @@ local function endFreeze(sim: Sim)
 					reason = reason,
 					version = sim.version,
 					defenders = recs,
+					safeBlue = StillpointMath.pathCoveredByPrepared(
+						traj,
+						StillpointMath.prepare(defs, Tune.get("Techniques.Stillpoint.MapBlockSafety")),
+						Config.Techniques.Stillpoint.PathSegments
+					) ~= nil,
 					touched = nil,
 					landed = false,
 					done = false,

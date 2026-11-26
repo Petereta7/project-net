@@ -553,12 +553,13 @@ local function poseOf(b: Body): (string, number)
 			return "Block", 0
 		end
 		if air.spike then
-			return "SpikeCharge", math.clamp((now() - (b.spikeFrom or now())) / Config.Spike.ChargeTime, 0, 1)
+			return "SpikeCharge",
+				math.clamp((now() - (b.spikeFrom or now())) / Tune.get("Spike.ChargeTime"), 0, 1)
 		end
 		return "None", 0
 	end
 	if b.chargeFrom then
-		return "JumpCharge", math.clamp((now() - b.chargeFrom) / Config.Jump.ChargeTime, 0, 1)
+		return "JumpCharge", math.clamp((now() - b.chargeFrom) / Tune.get("Jump.ChargeTime"), 0, 1)
 	end
 	if b.stance then
 		return "Stance", 0
@@ -572,7 +573,7 @@ end
 
 local function sendAction(b: Body, g: number, extra: { [string]: any }?)
 	local pose, poseCharge = poseOf(b)
-	local sprinting = b.vel.Magnitude > Config.Movement.WalkSpeed + 1e-3
+	local sprinting = b.vel.Magnitude > Tune.get("Movement.WalkSpeed") + 1e-3
 	local blocking = b.air ~= nil and (b.air :: Air).block
 	local key = `{sprinting}|{b.stance}|{blocking}|{pose}|{math.floor(poseCharge * 10)}`
 	if key == b.lastAction and not extra then
@@ -597,7 +598,7 @@ end
 
 local function takeOff(b: Body, g: number, charge: number, running: boolean, block: boolean, spike: boolean)
 	local h = Vector3.new(b.vel.X, 0, b.vel.Z)
-	local run = running or JumpMath.isRunning(h.Magnitude, Config.Jump.RunSpeedThreshold)
+	local run = running or JumpMath.isRunning(h.Magnitude, Tune.get("Jump.RunSpeedThreshold"))
 	local stamina = PlayerStateService:GetStamina(b.bot) or 0
 	local used = if stamina > 0 then charge else 0
 	local vy0 = BotBrain.launchVy(used, run)
@@ -629,11 +630,11 @@ local function moveToward(b: Body, goal: Vector3, goalAt: number, g: number, dt:
 	local left = math.max(goalAt - g, dt)
 	local need = dist / left
 	local stamina = PlayerStateService:GetStamina(b.bot) or 0
-	local cap = if stamina > 1 and need > Config.Movement.WalkSpeed * 0.9
-		then Config.Movement.SprintSpeed
-		else Config.Movement.WalkSpeed
+	local cap = if stamina > 1 and need > Tune.get("Movement.WalkSpeed") * 0.9
+		then Tune.get("Movement.SprintSpeed")
+		else Tune.get("Movement.WalkSpeed")
 	if b.stance then
-		cap = Config.Movement.WalkSpeed * Config.Movement.BumpStanceSpeedMultiplier
+		cap = Tune.get("Movement.WalkSpeed") * Config.Movement.BumpStanceSpeedMultiplier
 	end
 	return to.Unit * math.min(dist / dt, cap)
 end
@@ -690,7 +691,7 @@ local function stepBody(b: Body, gPrev: number, g: number)
 			b.facing = TouchMath.flatUnit(task.facing) or b.facing
 			local standingCharge = task.jumpAt ~= nil and b.chargeFrom ~= nil and not task.running
 			if task.running and task.runFrom and g >= task.runFrom then
-				v = b.facing * Config.Movement.SprintSpeed
+				v = b.facing * Tune.get("Movement.SprintSpeed")
 			elseif not standingCharge then
 				v = moveToward(b, task.goal, task.goalAt, g, dt)
 			end
@@ -713,7 +714,7 @@ local function stepBody(b: Body, gPrev: number, g: number)
 			local jumpAt = task.jumpAt
 			if jumpAt then
 				local charge = task.jumpCharge or 0
-				if b.chargeFrom == nil and g >= jumpAt - charge * Config.Jump.ChargeTime then
+				if b.chargeFrom == nil and g >= jumpAt - charge * Tune.get("Jump.ChargeTime") then
 					b.chargeFrom = g
 				end
 				if g >= jumpAt then
@@ -722,7 +723,7 @@ local function stepBody(b: Body, gPrev: number, g: number)
 					takeOff(
 						b,
 						g,
-						math.min(charge, held / Config.Jump.ChargeTime + 1e-9),
+						math.min(charge, held / Tune.get("Jump.ChargeTime") + 1e-9),
 						task.running == true,
 						task.kind == "block",
 						task.kind == "attack" or task.kind == "jumpserve"
@@ -1036,7 +1037,7 @@ function BotService:GetFreezeDefenders(): { [string]: Types.FreezeDefender }
 				STAND + BotBrain.rise(air.vy0, tau),
 				air.start.Z + air.hvel.Z * tau
 			)
-			local vy = JumpMath.vyAfter(air.vy0, tau, BotBrain.G, BotBrain.W, BotBrain.CUT)
+			local vy = JumpMath.vyAfter(air.vy0, tau, BotBrain.G, BotBrain.window(), BotBrain.cut())
 			vel = air.hvel + Vector3.new(0, vy, 0)
 		end
 		local airborne = air ~= nil

@@ -27,6 +27,8 @@ local Trajectory = require("./Trajectory")
 local BallSim = require("./BallSim")
 local Zone = require("./Zone")
 local JumpMath = require("./JumpMath")
+local BotTeam = require("./BotTeam")
+local Tune = require("./Tune")
 
 local StillpointMath = {}
 
@@ -60,6 +62,8 @@ export type Cell = {
 	pos: Vector3, -- cell centre on the floor (Y = 0)
 	covered: boolean,
 	reason: string?, -- "block" | "receive" when covered
+	traj: Trajectory.Trajectory?, -- T-083: the cell's spike path (StillpointMath.coverage sets it; botPick scores it)
+	flight: number?, -- T-083: its flight time to the landing
 }
 
 export type PickFacts = {
@@ -116,14 +120,18 @@ export type DefenderBoxes = {
 	motion: Motion?,
 }
 
-function StillpointMath.prepare(defenders: { Defender }): { DefenderBoxes }
+-- R-050: `blockSafety` (studs, default 0) grows every block box on each side, so the map rounds a near graze of a
+-- moving blocker toward blue (covered). The map passes Techniques.Stillpoint.MapBlockSafety; receive boxes and the
+-- server's real block are never grown.
+function StillpointMath.prepare(defenders: { Defender }, blockSafety: number?): { DefenderBoxes }
 	local out = {}
 	local inflate = BallSim.radius()
+	local grow = Vector3.one * 2 * math.max(blockSafety or 0, 0)
 	for _, d in defenders do
 		local boxes = {}
 		if d.block then
 			local cf, size = TouchMath.blockBox(d.root, d.hitboxMult)
-			table.insert(boxes, { kind = "block", cframe = cf, size = size })
+			table.insert(boxes, { kind = "block", cframe = cf, size = size + grow })
 		end
 		if d.receive then
 			local cf, size = TouchMath.receiveBox(d.root, d.hitboxMult)
@@ -352,7 +360,7 @@ function StillpointMath.coverage(
 ): { Cell }
 	local out = {}
 	local segments = Config.Techniques.Stillpoint.PathSegments
-	local prepared = StillpointMath.prepare(defenders)
+	local prepared = StillpointMath.prepare(defenders, Tune.get("Techniques.Stillpoint.MapBlockSafety"))
 	for n, pos in StillpointMath.cellCentres(side, cellSize) do
 		if yield and yieldEvery and n % yieldEvery == 0 then
 			yield()
@@ -360,7 +368,10 @@ function StillpointMath.coverage(
 		local traj, _, flight = TouchMath.buildSpikeTo(contact, pos, power, side)
 		if traj then
 			local reason = StillpointMath.pathCoveredByPrepared(traj, prepared, segments, flight)
-			table.insert(out, { pos = pos, covered = reason ~= nil, reason = reason })
+			table.insert(
+				out,
+				{ pos = pos, covered = reason ~= nil, reason = reason, traj = traj, flight = flight }
+			)
 		end
 	end
 	return out
@@ -577,14 +588,22 @@ function StillpointMath.mergeTiles(
 end
 
 -- T-082: a bot's Stillpoint pick on the coverage map it built (StillpointMath.coverage, the same map the client
--- draws). Margin of an open (red) cell = flat distance from its centre to the nearest covered (blue) cell or defender
--- root, whichever is closer (math.huge when there is neither); a covered cell's margin is 0.
---   difficulty >= 1: the open cell with the largest margin (ties: the first in map order); a map with no open cell
---     gives the first covered one.
+-- draws). T-083 (3:28 AM note): an open (red) cell whose path is known (coverage sets `traj` / `flight`) is scored by
+-- **intercept time**, the model of the attack cells and ball calling: BotTeam.pathMargin of its path against the
+-- defenders sprinting (Movement.SprintSpeed) after READ_DELAY, an airborne one only once it lands. Seconds; positive
+-- = no defender gets under the path in time. A cell without a path (hand-built maps) falls back to the T-082 flat
+-- distance from its centre to the nearest covered cell or defender root (studs, math.huge with neither). A covered
+-- cell's margin is 0.
+--   difficulty >= 1: the open cell with the largest margin. By time: every open cell within Bot.StillpointPickTie s
+--     of the best is a candidate and rand() draws one (map order), so an open court isn't always the same corner. By
+--     distance: the first best in map order. A map with no open cell gives the first covered one.
 --   lower: an open cell at random with probability `redChance`, else a covered one at random (T-081's 70 / 30); when
 --     one colour is empty the other is used.
 -- `rand()` returns [0, 1). nil when the map is empty.
-export type BotPick = { pos: Vector3, covered: boolean, margin: number }
+export type BotPick = { pos: Vector3, covered: boolean, margin: number, byTime: boolean? }
+
+-- = BotBrain.REACTION at max difficulty (a test keeps them equal; BotBrain isn't required here).
+StillpointMath.READ_DELAY = 0.12
 
 local function flatDist2(a: Vector3, b: Vector3): number
 	local dx, dz = a.X - b.X, a.Z - b.Z
@@ -602,6 +621,31 @@ function StillpointMath.cellMargin(pos: Vector3, covered: { Cell }, defenders: {
 	return if best == math.huge then best else math.sqrt(best)
 end
 
+-- The map's defenders as BotTeam.pathMargin runners: from the frozen root, sprinting after READ_DELAY; an airborne
+-- one (motion) can't run before it lands (JumpMath.timeToLand with its own gravity).
+function StillpointMath.interceptDefenders(defenders: { Defender }): { BotTeam.Defender }
+	local out: { BotTeam.Defender } = {}
+	local speed = Tune.get("Movement.SprintSpeed")
+	for _, d in defenders do
+		local delay = StillpointMath.READ_DELAY
+		local m = d.motion
+		if m then
+			delay += JumpMath.timeToLand(math.max(d.root.Position.Y - m.floorY, 0), m.vel.Y, m.g, m.w, m.c)
+		end
+		table.insert(out, { pos = d.root.Position, speed = speed, delay = delay })
+	end
+	return out
+end
+
+-- Intercept-time margin (s) of a cell's path; nil when the cell has no path.
+function StillpointMath.cellTimeMargin(c: Cell, runners: { BotTeam.Defender }): number?
+	local traj, flight = c.traj, c.flight
+	if not traj or not flight then
+		return nil
+	end
+	return BotTeam.pathMargin(traj, flight, runners)
+end
+
 function StillpointMath.botPick(
 	cells: { Cell },
 	defenders: { Defender },
@@ -613,15 +657,19 @@ function StillpointMath.botPick(
 	for _, c in cells do
 		table.insert(if c.covered then covered else open, c)
 	end
-	local function pickFrom(list: { Cell }): Cell
+	local function pickFrom<T>(list: { T }): T
 		return list[math.clamp(math.floor(rand() * #list) + 1, 1, #list)]
 	end
+	local runners = StillpointMath.interceptDefenders(defenders)
 	local function result(c: Cell): BotPick
-		return {
-			pos = c.pos,
-			covered = c.covered,
-			margin = if c.covered then 0 else StillpointMath.cellMargin(c.pos, covered, defenders),
-		}
+		if c.covered then
+			return { pos = c.pos, covered = true, margin = 0 }
+		end
+		local tm = StillpointMath.cellTimeMargin(c, runners)
+		if tm then
+			return { pos = c.pos, covered = false, margin = tm, byTime = true }
+		end
+		return { pos = c.pos, covered = false, margin = StillpointMath.cellMargin(c.pos, covered, defenders) }
 	end
 	if #open == 0 and #covered == 0 then
 		return nil
@@ -630,14 +678,27 @@ function StillpointMath.botPick(
 		if #open == 0 then
 			return result(covered[1])
 		end
-		local best: BotPick? = nil
+		local scored: { BotPick } = {}
+		local top: BotPick? = nil
 		for _, c in open do
 			local r = result(c)
-			if best == nil or r.margin > (best :: BotPick).margin then
-				best = r
+			table.insert(scored, r)
+			if top == nil or r.margin > (top :: BotPick).margin then
+				top = r
 			end
 		end
-		return best
+		local best = top :: BotPick
+		if not best.byTime or best.margin == math.huge then
+			return best
+		end
+		local tie = Tune.get("Bot.StillpointPickTie")
+		local near: { BotPick } = {}
+		for _, r in scored do
+			if r.byTime and r.margin >= best.margin - tie then
+				table.insert(near, r)
+			end
+		end
+		return pickFrom(near)
 	end
 	local wantOpen = rand() < redChance
 	if (wantOpen and #open > 0) or #covered == 0 then

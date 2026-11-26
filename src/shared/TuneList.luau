@@ -223,10 +223,12 @@ add("Techniques", "Techniques.Stillpoint.PracticeCooldown", 0.5, 0.5, 30, "Still
 add("Techniques", "Techniques.Stillpoint.FreezeTime", 0.1, 0.5, 6, "Stillpoint freeze (s)")
 add("Techniques", "Techniques.Stillpoint.MapTween", 0.05, 0.05, 0.75, "Stillpoint map camera tween (s)") -- T-068
 add("Techniques", "Techniques.Stillpoint.CellSize", 0.5, 0.5, 3, "Stillpoint map cell (studs)") -- T-068
+add("Techniques", "Techniques.Stillpoint.MapBlockSafety", 0.01, 0, 0.5, "Stillpoint map block margin (studs)") -- R-050
 add("Bots", "Bot.VirtualLatency", 0.01, 0, 0.25, "Bot one-way latency (s)") -- R-044
 add("Bots", "Bot.ServeDelay", 0.1, 0.3, 5, "Bot serve delay (s)") -- T-082
 add("Bots", "Bot.StillpointThinkMin", 0.1, 0, 1.5, "Bot Stillpoint think min (s)") -- T-082
 add("Bots", "Bot.StillpointThinkMax", 0.1, 0, 1.8, "Bot Stillpoint think max (s)") -- T-082
+add("Bots", "Bot.StillpointPickTie", 0.01, 0, 0.5, "Bot Stillpoint pick tie window (s)") -- T-083
 add("Bots", "Bot.Difficulty", 0.05, 0, 1, "Bot difficulty (1 = max, no noise)") -- T-083
 
 local TuneList = {}

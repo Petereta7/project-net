@@ -9,6 +9,8 @@ local JumpMath = require("../src/shared/JumpMath")
 local StillpointMath = require("../src/shared/StillpointMath")
 local TouchMath = require("../src/shared/TouchMath")
 local Trajectory = require("../src/shared/Trajectory")
+local Tune = require("../src/shared/Tune")
+local process = require("@lune/process")
 local expect = require("./expect")
 
 local SIDE_A = -1
@@ -122,65 +124,202 @@ local function compare(
 	return #map, differ, blue, refBlue
 end
 
-return function(test)
-	test("map = 240-chord reference in every cell (5 contacts, the dummy blocker)", function()
-		local defenders: { StillpointMath.Defender } =
-			{ { root = BLOCKER, block = true, receive = false, hitboxMult = 1 } }
-		local oldLevels = StillpointMath.REFINE_LEVELS
-		local oldTotal = 0
-		for _, contact in CONTACTS do
-			StillpointMath.REFINE_LEVELS = {} -- the T-068 map (8 plain chords), for the report
-			local _, oldDiffer = compare(contact, defenders)
-			oldTotal += oldDiffer
-			StillpointMath.REFINE_LEVELS = oldLevels
-			local start = os.clock()
-			local cells, differ, blue, refBlue = compare(contact, defenders)
-			print(
-				string.format(
-					"    contact (%g, %g, %g): %d cells, %d blue (ref %d), differ %d (8 plain chords: %d) [%.0f ms]",
-					contact.X,
-					contact.Y,
-					contact.Z,
-					cells,
-					blue,
-					refBlue,
-					differ,
-					oldDiffer,
-					(os.clock() - start) * 1000
-				)
-			)
-			expect.equal(differ, 0, `contact {contact}: map vs reference`)
+-- R-050: the exact-geometry rows (R-042 / R-048) compare the map's refinement with the reference, so they run with
+-- the map's block safety at 0 (restored after, even on failure). The one-sided default is tested below.
+local SAFETY = "Techniques.Stillpoint.MapBlockSafety"
+local function exactMap(fn: () -> ()): () -> ()
+	return function()
+		Tune.set(SAFETY, 0)
+		local ok, err = pcall(fn)
+		Tune.reset(SAFETY)
+		if not ok then
+			error(err, 0)
 		end
-		StillpointMath.REFINE_LEVELS = oldLevels
-		expect.truthy(
-			oldTotal > 0,
-			"the plain 8-chord map missed cells on these contacts (the refinement matters)"
-		)
+	end
+end
+
+-- Map vs reference, one-sided (R-050): (cells, false red = map red but the reference blocks, false blue).
+local function oneSided(
+	contact: Vector3,
+	defenders: { StillpointMath.Defender },
+	cellSize: number
+): (number, number, number)
+	local map = StillpointMath.coverage(contact, SIDE_A, 1, defenders, cellSize)
+	local falseRed, falseBlue = 0, 0
+	for _, c in map do
+		local ref = reference(c.traj :: Trajectory.Trajectory, c.flight :: number, defenders)
+		if ref ~= nil and not c.covered then
+			falseRed += 1
+		elseif ref == nil and c.covered then
+			falseBlue += 1
+		end
+	end
+	return #map, falseRed, falseBlue
+end
+
+return function(test)
+	test("R-050: MapBlockSafety is listed (0.05 stud) and grows only block boxes", function()
+		expect.equal(Config.Techniques.Stillpoint.MapBlockSafety, 0.05)
+		expect.equal(Tune.get(SAFETY), 0.05)
+		local blocker: StillpointMath.Defender =
+			{ root = BLOCKER, block = true, receive = false, hitboxMult = 1 }
+		local recv: StillpointMath.Defender = {
+			root = facingMinusX(Vector3.new(30, STANDING_Y, 10)),
+			block = false,
+			receive = true,
+			hitboxMult = 1,
+		}
+		local plain = StillpointMath.prepare({ blocker, recv })
+		local safe = StillpointMath.prepare({ blocker, recv }, 0.05)
+		expect.near((safe[1].boxes[1].size - plain[1].boxes[1].size - Vector3.one * 0.1).Magnitude, 0, 1e-5) -- float32
+		expect.equal(safe[2].boxes[1].size, plain[2].boxes[1].size)
+		expect.equal(safe[2].boxes[1].kind, "receive")
 	end)
 
-	test("map = reference with grounded receivers too (unchanged by the motion code)", function()
+	-- R-050 scan: seeded contacts at the net, 3-stud cells, the map at the default MapBlockSafety vs the 240-chord
+	-- reference. CI runs 12 contacts; NET_FULL_SCAN=1 runs the 100-contact scan (~2 min).
+	--   "fixed": the dummy blocker + two grounded receivers (the R-042 / R-050 scan): no false red, false blue <= 1 %.
+	--   "rising": plus a blocker frozen rising (vy +30, the moving-box case the sims found). Two block boxes double the
+	--     box edge the margin rounds blue, so its bound is 2 %; it must still never draw a false red.
+	local function scan(name: string, defenders: { StillpointMath.Defender }, blueBound: number)
+		local full = process.env.NET_FULL_SCAN == "1"
+		local count = if full then 100 else 12
+		local r = BotBrain.rng(50050)
+		local cells, falseRed, falseBlue = 0, 0, 0
+		local start = os.clock()
+		for _ = 1, count do
+			local contact = Vector3.new(
+				BotBrain.range(r, -6, -1.5),
+				BotBrain.range(r, 12, 15.5),
+				BotBrain.range(r, -16, 16)
+			)
+			local n, fr, fb = oneSided(contact, defenders, 3)
+			cells += n
+			falseRed += fr
+			falseBlue += fb
+		end
+		print(
+			string.format(
+				"    %s, %d contacts: %d cells, false red %d, false blue %d (%.2f %%) [%.0f ms]",
+				name,
+				count,
+				cells,
+				falseRed,
+				falseBlue,
+				100 * falseBlue / math.max(cells, 1),
+				(os.clock() - start) * 1000
+			)
+		)
+		expect.truthy(cells > 100 * count, "the scan has cells")
+		expect.equal(falseRed, 0, `{name}: no false red`)
+		expect.truthy(falseBlue <= blueBound * cells, `{name}: false blue <= {blueBound * 100} %`)
+	end
+
+	local RECEIVERS: { StillpointMath.Defender } = {
+		{
+			root = facingMinusX(Vector3.new(30, STANDING_Y, 10)),
+			block = false,
+			receive = true,
+			hitboxMult = 1,
+		},
+		{
+			root = facingMinusX(Vector3.new(45, STANDING_Y, -15)),
+			block = false,
+			receive = true,
+			hitboxMult = 1,
+		},
+	}
+
+	test("R-050 scan, fixed blocker + receivers: no false red, false blue <= 1 %", function()
+		local defenders =
+			{ { root = BLOCKER, block = true, receive = false, hitboxMult = 1 } :: StillpointMath.Defender }
+		for _, d in RECEIVERS do
+			table.insert(defenders, d)
+		end
+		scan("fixed", defenders, 0.01)
+	end)
+
+	test("R-050 scan, plus a rising blocker: no false red, false blue <= 2 %", function()
 		local defenders: { StillpointMath.Defender } = {
 			{ root = BLOCKER, block = true, receive = false, hitboxMult = 1 },
 			{
-				root = facingMinusX(Vector3.new(30, STANDING_Y, 10)),
-				block = false,
-				receive = true,
+				root = facingMinusX(Vector3.new(1.6, 6.5, -8)),
+				block = true,
+				receive = false,
 				hitboxMult = 1,
-			},
-			{
-				root = facingMinusX(Vector3.new(45, STANDING_Y, -15)),
-				block = false,
-				receive = true,
-				hitboxMult = 1.15,
+				motion = { vel = Vector3.new(0, 30, 0), g = G, w = W, c = CUT, floorY = STANDING_Y },
 			},
 		}
-		local _, differ = compare(Vector3.new(-4, 13, 2), defenders)
-		expect.equal(differ, 0, "map vs reference")
+		for _, d in RECEIVERS do
+			table.insert(defenders, d)
+		end
+		scan("rising", defenders, 0.02)
 	end)
 
 	test(
+		"map = 240-chord reference in every cell (5 contacts, the dummy blocker, block safety 0)",
+		exactMap(function()
+			local defenders: { StillpointMath.Defender } =
+				{ { root = BLOCKER, block = true, receive = false, hitboxMult = 1 } }
+			local oldLevels = StillpointMath.REFINE_LEVELS
+			local oldTotal = 0
+			for _, contact in CONTACTS do
+				StillpointMath.REFINE_LEVELS = {} -- the T-068 map (8 plain chords), for the report
+				local _, oldDiffer = compare(contact, defenders)
+				oldTotal += oldDiffer
+				StillpointMath.REFINE_LEVELS = oldLevels
+				local start = os.clock()
+				local cells, differ, blue, refBlue = compare(contact, defenders)
+				print(
+					string.format(
+						"    contact (%g, %g, %g): %d cells, %d blue (ref %d), differ %d (8 plain chords: %d) [%.0f ms]",
+						contact.X,
+						contact.Y,
+						contact.Z,
+						cells,
+						blue,
+						refBlue,
+						differ,
+						oldDiffer,
+						(os.clock() - start) * 1000
+					)
+				)
+				expect.equal(differ, 0, `contact {contact}: map vs reference`)
+			end
+			StillpointMath.REFINE_LEVELS = oldLevels
+			expect.truthy(
+				oldTotal > 0,
+				"the plain 8-chord map missed cells on these contacts (the refinement matters)"
+			)
+		end)
+	)
+
+	test(
+		"map = reference with grounded receivers too (unchanged by the motion code, block safety 0)",
+		exactMap(function()
+			local defenders: { StillpointMath.Defender } = {
+				{ root = BLOCKER, block = true, receive = false, hitboxMult = 1 },
+				{
+					root = facingMinusX(Vector3.new(30, STANDING_Y, 10)),
+					block = false,
+					receive = true,
+					hitboxMult = 1,
+				},
+				{
+					root = facingMinusX(Vector3.new(45, STANDING_Y, -15)),
+					block = false,
+					receive = true,
+					hitboxMult = 1.15,
+				},
+			}
+			local _, differ = compare(Vector3.new(-4, 13, 2), defenders)
+			expect.equal(differ, 0, "map vs reference")
+		end)
+	)
+
+	test(
 		"a blocker frozen rising (vy +40, at the dummy height) covers where it will be, not where it froze",
-		function()
+		exactMap(function()
 			local pos = Vector3.new(
 				Config.Techniques.Stillpoint.DummyBlockerX,
 				Config.Techniques.Stillpoint.DummyBlockerRootY,
@@ -227,90 +366,91 @@ return function(test)
 			-- The moving map agrees with the moving reference everywhere.
 			local _, differ = compare(contact, { moving })
 			expect.equal(differ, 0, "moving map vs reference")
-		end
+		end)
 	)
 
 	-- R-048: a BotService bot blocker rising, frozen mid-rise. Its payload entry comes from the body model (BotBrain
 	-- launch, vy = JumpMath.vyAfter); the map built by defendersFromPayload must match a reference that moves the box
 	-- with the bot's own body (start + BotBrain.rise from take-off), not with the freeze velocity.
-	test("a bot blocker rising: payload -> map = the bot body's own path (0 differ)", function()
-		local start = Vector3.new(1.6, BotBrain.STANDING_Y, 0)
-		local vy0 = BotBrain.launchVy(1, false)
-		local anyBlue = 0
-		for _, tau in { 0.05, 0.12, 0.2 } do
-			local pos = start + Vector3.new(0, BotBrain.rise(vy0, tau), 0)
-			local vy = JumpMath.vyAfter(vy0, tau, BotBrain.G, BotBrain.W, BotBrain.CUT)
-			local payload = {
-				["-1"] = {
-					pos = pos,
-					vel = Vector3.new(0, vy, 0),
-					facing = -Vector3.xAxis,
-					airborne = true,
-					block = TouchMath.blockActive(true, true, pos),
-					zoneUntil = 0,
-					standY = BotBrain.STANDING_Y,
-				},
-			}
-			local defs = StillpointMath.defendersFromPayload(
-				payload,
-				SIDE_A,
-				0,
-				{ g = BotBrain.G, w = BotBrain.W, c = BotBrain.CUT }
-			)
-			expect.equal(#defs, 1, "the bot is on the map")
-			local d = defs[1]
-			expect.truthy(d.block and not d.receive and d.motion ~= nil, "rising blocker: block box, moving")
-			local contact = Vector3.new(-3, 13, 0)
-			local map =
-				StillpointMath.coverage(contact, SIDE_A, 1, defs, Config.Techniques.Stillpoint.CellSize)
-			local spheres = bounds(d)
-			-- Bounds grown by the bot's whole rise (its box moves at most that far over the flight).
-			for _, sp in spheres do
-				sp.r += BotBrain.rise(vy0, BotBrain.apexTime(vy0)) + 1
-			end
-			local differ, blue = 0, 0
-			for _, c in map do
-				local traj, _, flight = TouchMath.buildSpikeTo(contact, c.pos, 1, SIDE_A)
-				local tr = traj :: Trajectory.Trajectory
-				local fl = flight :: number
-				local hit = false
-				local prev = Trajectory.positionAt(tr, tr.t0)
-				for i = 1, REF_CHORDS do
-					local ta, tb = fl * (i - 1) / REF_CHORDS, fl * i / REF_CHORDS
-					local nextPos = Trajectory.positionAt(tr, tr.t0 + tb)
-					local function body(dt: number): Vector3
-						local y = BotBrain.rise(vy0, tau + dt)
-						return start + Vector3.new(0, math.max(y, 0), 0) - pos
-					end
-					local from, to = prev - body(ta), nextPos - body(tb)
-					if
-						chordNear(from, to, spheres)
-						and TouchMath.blockSweepFraction(from, to, d.root, d.hitboxMult, 0)
-					then
-						hit = true
-						break
-					end
-					prev = nextPos
-				end
-				if hit ~= c.covered then
-					differ += 1
-				end
-				blue += if c.covered then 1 else 0
-			end
-			print(
-				string.format(
-					"    bot blocker frozen at +%.2f s: %d cells, %d blue, %d differ",
-					tau,
-					#map,
-					blue,
-					differ
+	test(
+		"a bot blocker rising: payload -> map = the bot body's own path (0 differ, block safety 0)",
+		exactMap(function()
+			local start = Vector3.new(1.6, BotBrain.STANDING_Y, 0)
+			local vy0 = BotBrain.launchVy(1, false)
+			local anyBlue = 0
+			for _, tau in { 0.05, 0.12, 0.2 } do
+				local pos = start + Vector3.new(0, BotBrain.rise(vy0, tau), 0)
+				local vy = JumpMath.vyAfter(vy0, tau, BotBrain.G, BotBrain.window(), BotBrain.cut())
+				local payload = {
+					["-1"] = {
+						pos = pos,
+						vel = Vector3.new(0, vy, 0),
+						facing = -Vector3.xAxis,
+						airborne = true,
+						block = TouchMath.blockActive(true, true, pos),
+						zoneUntil = 0,
+						standY = BotBrain.STANDING_Y,
+					},
+				}
+				local defs = StillpointMath.defendersFromPayload(payload, SIDE_A, 0, BotBrain.gravityParams())
+				expect.equal(#defs, 1, "the bot is on the map")
+				local d = defs[1]
+				expect.truthy(
+					d.block and not d.receive and d.motion ~= nil,
+					"rising blocker: block box, moving"
 				)
-			)
-			anyBlue += blue
-			expect.equal(differ, 0, `map vs the bot body at +{tau}`)
-		end
-		expect.truthy(anyBlue > 0, "the bot covers cells")
-	end)
+				local contact = Vector3.new(-3, 13, 0)
+				local map =
+					StillpointMath.coverage(contact, SIDE_A, 1, defs, Config.Techniques.Stillpoint.CellSize)
+				local spheres = bounds(d)
+				-- Bounds grown by the bot's whole rise (its box moves at most that far over the flight).
+				for _, sp in spheres do
+					sp.r += BotBrain.rise(vy0, BotBrain.apexTime(vy0)) + 1
+				end
+				local differ, blue = 0, 0
+				for _, c in map do
+					local traj, _, flight = TouchMath.buildSpikeTo(contact, c.pos, 1, SIDE_A)
+					local tr = traj :: Trajectory.Trajectory
+					local fl = flight :: number
+					local hit = false
+					local prev = Trajectory.positionAt(tr, tr.t0)
+					for i = 1, REF_CHORDS do
+						local ta, tb = fl * (i - 1) / REF_CHORDS, fl * i / REF_CHORDS
+						local nextPos = Trajectory.positionAt(tr, tr.t0 + tb)
+						local function body(dt: number): Vector3
+							local y = BotBrain.rise(vy0, tau + dt)
+							return start + Vector3.new(0, math.max(y, 0), 0) - pos
+						end
+						local from, to = prev - body(ta), nextPos - body(tb)
+						if
+							chordNear(from, to, spheres)
+							and TouchMath.blockSweepFraction(from, to, d.root, d.hitboxMult, 0)
+						then
+							hit = true
+							break
+						end
+						prev = nextPos
+					end
+					if hit ~= c.covered then
+						differ += 1
+					end
+					blue += if c.covered then 1 else 0
+				end
+				print(
+					string.format(
+						"    bot blocker frozen at +%.2f s: %d cells, %d blue, %d differ",
+						tau,
+						#map,
+						blue,
+						differ
+					)
+				)
+				anyBlue += blue
+				expect.equal(differ, 0, `map vs the bot body at +{tau}`)
+			end
+			expect.truthy(anyBlue > 0, "the bot covers cells")
+		end)
+	)
 
 	test("a grounded receiver is unchanged (no motion)", function()
 		local r: StillpointMath.Defender = {

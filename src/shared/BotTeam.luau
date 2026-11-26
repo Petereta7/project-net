@@ -14,6 +14,7 @@
 local Config = require("./Config")
 local Court = require("./Court")
 local Trajectory = require("./Trajectory")
+local Tune = require("./Tune")
 
 local BotTeam = {}
 
@@ -275,17 +276,24 @@ function BotTeam.reachTime(defenders: { Defender }, cell: Vector3): number
 end
 
 -- T-083: how open a spike path is. A defender can play the ball wherever it comes down below receive height
--- (INTERCEPT_Y) within REACH studs of its root, or — below DIVE_Y — dive for it: DIVE_REACH more studs, DIVE_TIME
+-- (INTERCEPT_Y) within reach() studs of its root, or — below DIVE_Y — dive for it: diveReach() more studs, diveTime()
 -- into the lunge (its box meets the ball at ~70 % of Dive.Duration, as BotBrain's dive plan). The margin is the
 -- smallest (defender's time to get there - ball time there) over the path's low part (from the descent through
 -- INTERCEPT_Y to the landing, `samples` points). Positive = no defender gets there in time.
 BotTeam.INTERCEPT_Y = BotTeam.STANDING_Y + 2.5
-BotTeam.REACH = Config.Receive.BoxSize.Width / 2 -- the receive slab's half width
 BotTeam.DIVE_Y = Config.Dive.BoxSize.Height + 0.5
-BotTeam.DIVE_TIME = Config.Dive.Duration * 0.7
-BotTeam.DIVE_REACH = Config.Dive.Distance * (1 - 0.3 * 0.3)
-	+ Config.Dive.BoxForward
-	+ Config.Dive.BoxSize.Length / 2
+-- R-049: the receive box width and the dive distance / duration are live-tuned; read them at use time.
+function BotTeam.reach(): number
+	return Tune.get("Receive.BoxSize.Width") / 2 -- the receive slab's half width
+end
+function BotTeam.diveTime(): number
+	return Tune.get("Dive.Duration") * 0.7
+end
+function BotTeam.diveReach(): number
+	return Tune.get("Dive.Distance") * (1 - 0.3 * 0.3)
+		+ Config.Dive.BoxForward
+		+ Config.Dive.BoxSize.Length / 2
+end
 
 function BotTeam.pathMargin(
 	traj: Trajectory.Trajectory,
@@ -298,6 +306,7 @@ function BotTeam.pathMargin(
 	local tLow = Trajectory.timeAtHeight(traj, BotTeam.INTERCEPT_Y) or tEnd
 	tLow = math.clamp(tLow, traj.t0, tEnd)
 	local margin = math.huge
+	local reach, diveReach, diveTime = BotTeam.reach(), BotTeam.diveReach(), BotTeam.diveTime()
 	for i = 0, n do
 		local t = tLow + (tEnd - tLow) * i / n
 		local p = Trajectory.positionAt(traj, t)
@@ -305,9 +314,9 @@ function BotTeam.pathMargin(
 		for _, d in defenders do
 			local dx, dz = d.pos.X - p.X, d.pos.Z - p.Z
 			local dist = math.sqrt(dx * dx + dz * dz)
-			local need = d.delay + math.max(dist - BotTeam.REACH, 0) / d.speed
+			local need = d.delay + math.max(dist - reach, 0) / d.speed
 			if low then
-				local dive = d.delay + math.max(dist - BotTeam.DIVE_REACH, 0) / d.speed + BotTeam.DIVE_TIME
+				local dive = d.delay + math.max(dist - diveReach, 0) / d.speed + diveTime
 				need = math.min(need, dive)
 			end
 			margin = math.min(margin, need - (t - traj.t0))

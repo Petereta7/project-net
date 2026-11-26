@@ -2,10 +2,13 @@
 -- T-082 (human 2:33 AM): bots use Stillpoint. The pick on the bot's own coverage map (StillpointMath.botPick), the
 -- cooldown rule (bots always get the real cooldown) and the pick's trip through the latency queue.
 
+local BotBrain = require("../src/shared/BotBrain")
 local BotLatency = require("../src/shared/BotLatency")
+local BotTeam = require("../src/shared/BotTeam")
 local Config = require("../src/shared/Config")
 local StillpointMath = require("../src/shared/StillpointMath")
 local TechniqueMath = require("../src/shared/TechniqueMath")
+local Tune = require("../src/shared/Tune")
 local expect = require("./expect")
 
 type Cell = StillpointMath.Cell
@@ -110,7 +113,7 @@ return function(test)
 		end
 	)
 
-	test("on a real coverage map the max-difficulty pick is open and has the largest margin", function()
+	test("T-083: on a real coverage map the max-difficulty pick is scored by intercept time", function()
 		-- Hitter on side A at the net, a blocker-free side B with two grounded receivers.
 		local defs = { defenderAt(16, 10), defenderAt(34, -10) }
 		local cells = StillpointMath.coverage(Vector3.new(-3, 14.5, 0), -1, 1, defs, 2)
@@ -118,22 +121,86 @@ return function(test)
 		local pick = StillpointMath.botPick(cells, defs, 1, seq({ 0 }), 0.7)
 		assert(pick, "pick")
 		expect.equal(pick.covered, false)
-		local covered = {}
+		expect.equal(pick.byTime, true)
+		local runners = StillpointMath.interceptDefenders(defs)
+		local best = -math.huge
+		local covered = 0
 		for _, c in cells do
 			if c.covered then
-				table.insert(covered, c)
+				covered += 1
+			else
+				local m = StillpointMath.cellTimeMargin(c, runners)
+				assert(m, "coverage gives every cell its path")
+				-- Same model as the attack cells (BotTeam.pathMargin, sprint after the reaction).
+				expect.near(m, BotTeam.pathMargin(c.traj :: any, c.flight :: number, runners), 1e-12)
+				best = math.max(best, m)
 			end
 		end
-		expect.truthy(#covered > 0, "the receivers cover some cells")
-		for _, c in cells do
-			if not c.covered then
-				expect.truthy(
-					StillpointMath.cellMargin(c.pos, covered, defs) <= pick.margin + 1e-9,
-					`cell ({c.pos.X}, {c.pos.Z}) has a larger margin`
-				)
-			end
-		end
+		expect.truthy(covered > 0, "the receivers cover some cells")
+		expect.truthy(
+			pick.margin >= best - Tune.get("Bot.StillpointPickTie") - 1e-12,
+			"within the tie window"
+		)
+		expect.truthy(pick.margin <= best + 1e-12, "no better than the best")
 	end)
+
+	test(
+		"T-083: near-best cells (within StillpointPickTie s) are drawn by seed, not always the same corner",
+		function()
+			local defs = { defenderAt(40, 0) } -- one defender on the centre line, contact Z 0: mirrored near-best cells
+			local cells = StillpointMath.coverage(Vector3.new(-3, 14.5, 0), -1, 1, defs, 2)
+			local runners = StillpointMath.interceptDefenders(defs)
+			local best = -math.huge
+			for _, c in cells do
+				if not c.covered then
+					best = math.max(best, StillpointMath.cellTimeMargin(c, runners) :: number)
+				end
+			end
+			local tie = Tune.get("Bot.StillpointPickTie")
+			local near = {}
+			for _, c in cells do
+				if not c.covered and (StillpointMath.cellTimeMargin(c, runners) :: number) >= best - tie then
+					table.insert(near, c)
+				end
+			end
+			expect.truthy(#near >= 2, `several near-best cells ({#near})`)
+			local first = StillpointMath.botPick(cells, defs, 1, seq({ 0 }), 0.7) :: StillpointMath.BotPick
+			local last = StillpointMath.botPick(cells, defs, 1, seq({ 0.999 }), 0.7) :: StillpointMath.BotPick
+			expect.equal(first.pos, near[1].pos)
+			expect.equal(last.pos, near[#near].pos)
+			expect.truthy(first.pos ~= last.pos, "different seeds, different cells")
+			-- A zero tie window: only cells exactly at the best margin (here the mirrored pair) are candidates.
+			Tune.set("Bot.StillpointPickTie", 0)
+			local a = StillpointMath.botPick(cells, defs, 1, seq({ 0 }), 0.7) :: StillpointMath.BotPick
+			local b = StillpointMath.botPick(cells, defs, 1, seq({ 0.999 }), 0.7) :: StillpointMath.BotPick
+			Tune.reset("Bot.StillpointPickTie")
+			expect.near(b.margin, best, 1e-12)
+			expect.near(a.margin, best, 1e-12)
+		end
+	)
+
+	test(
+		"T-083: intercept runners: sprint after READ_DELAY (= BotBrain.REACTION); airborne ones land first",
+		function()
+			expect.equal(StillpointMath.READ_DELAY, BotBrain.REACTION)
+			local g = BotBrain.gravityParams()
+			local pos = Vector3.new(20, 8, 0)
+			local air: StillpointMath.Defender = {
+				root = CFrame.lookAt(pos, pos - Vector3.xAxis),
+				block = true,
+				receive = false,
+				hitboxMult = 1,
+				motion = { vel = Vector3.new(0, 10, 0), g = g.g, w = g.w, c = g.c, floorY = 3 },
+			}
+			local runners = StillpointMath.interceptDefenders({ defenderAt(10, 0), air })
+			expect.equal(runners[1].delay, StillpointMath.READ_DELAY)
+			expect.equal(runners[1].speed, Tune.get("Movement.SprintSpeed"))
+			local JumpMath = require("../src/shared/JumpMath")
+			local land = JumpMath.timeToLand(5, 10, g.g, g.w, g.c)
+			expect.truthy(land > 0.1, "it is still in the air")
+			expect.near(runners[2].delay, StillpointMath.READ_DELAY + land, 1e-12)
+		end
+	)
 
 	test("bots always get the real cooldown, even in practice", function()
 		local cd, pcd = Config.Techniques.Stillpoint.Cooldown, Config.Techniques.Stillpoint.PracticeCooldown

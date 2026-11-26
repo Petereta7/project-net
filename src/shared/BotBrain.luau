@@ -27,8 +27,26 @@ local BotTeam = require("./BotTeam")
 local BotBrain = {}
 
 BotBrain.G = 196.2 -- character gravity (Workspace.Gravity)
-BotBrain.CUT = Config.Jump.FloatGravityCut
-BotBrain.W = JumpMath.windowFromTime(Config.Jump.FloatTime, BotBrain.G, BotBrain.CUT)
+-- R-049: the float numbers are live-tuned (P menu), so read them at use time, never at load: bots, players and the
+-- Stillpoint map then share one jump.
+function BotBrain.cut(): number
+	return Tune.get("Jump.FloatGravityCut")
+end
+function BotBrain.window(): number
+	return JumpMath.windowFromTime(Tune.get("Jump.FloatTime"), BotBrain.G, BotBrain.cut())
+end
+-- { g, w, c } for JumpMath / StillpointMath gravity params.
+function BotBrain.gravityParams(): { g: number, w: number, c: number }
+	return { g = BotBrain.G, w = BotBrain.window(), c = BotBrain.cut() }
+end
+function BotBrain.jumpHeights(): any
+	return {
+		MinHeight = Tune.get("Jump.MinHeight"),
+		MaxHeight = Tune.get("Jump.MaxHeight"),
+		RunMinHeight = Tune.get("Jump.RunMinHeight"),
+		RunMaxHeight = Tune.get("Jump.RunMaxHeight"),
+	}
+end
 BotBrain.STANDING_Y = 3 -- T062 rig standing root height (tests/StillpointAccuracy)
 BotBrain.REACTION = 0.12 -- s before a bot starts moving for a new ball
 BotBrain.RUNUP = 0.3 -- s of straight sprint before a running take-off
@@ -67,25 +85,25 @@ function BotBrain.launchVy(charge: number, running: boolean): number
 	local h = JumpMath.chargedLaunchHeight(
 		charge,
 		running,
-		Config.Jump :: any,
+		BotBrain.jumpHeights(),
 		BotBrain.G,
-		BotBrain.W,
-		BotBrain.CUT
+		BotBrain.window(),
+		BotBrain.cut()
 	)
 	return math.sqrt(2 * BotBrain.G * math.max(h, 0))
 end
 
 function BotBrain.rise(vy0: number, tau: number): number
-	return JumpMath.riseAfter(vy0, tau, BotBrain.G, BotBrain.W, BotBrain.CUT)
+	return JumpMath.riseAfter(vy0, tau, BotBrain.G, BotBrain.window(), BotBrain.cut())
 end
 
 function BotBrain.airTime(vy0: number): number
-	return JumpMath.timeToLand(0, vy0, BotBrain.G, BotBrain.W, BotBrain.CUT)
+	return JumpMath.timeToLand(0, vy0, BotBrain.G, BotBrain.window(), BotBrain.cut())
 end
 
 -- Seconds from take-off to the apex (vy = 0): full gravity down to the window, the cut gravity inside it.
 function BotBrain.apexTime(vy0: number): number
-	local g, w, c = BotBrain.G, BotBrain.W, BotBrain.CUT
+	local g, w, c = BotBrain.G, BotBrain.window(), BotBrain.cut()
 	if vy0 <= w then
 		return vy0 / (g * (1 - c))
 	end
@@ -221,7 +239,7 @@ export type World = {
 }
 
 local function speedOf(b: BotView): number
-	return if b.stamina > 1 then Config.Movement.SprintSpeed else Config.Movement.WalkSpeed
+	return if b.stamina > 1 then Tune.get("Movement.SprintSpeed") else Tune.get("Movement.WalkSpeed")
 end
 
 local function reach(b: BotView, goal: Vector3, now: number, at: number): boolean
@@ -312,7 +330,7 @@ function BotBrain.planAttack(
 					tau = risingTime(vy0, need)
 				end
 				if tau and tau >= 0.12 then
-					local hvel = if running then facing * Config.Movement.SprintSpeed else Vector3.zero
+					local hvel = if running then facing * Tune.get("Movement.SprintSpeed") else Vector3.zero
 					local takeoff = root - hvel * tau
 					local jumpAt = tc - tau
 					local okSpot = if serve
@@ -320,12 +338,12 @@ function BotBrain.planAttack(
 							takeoff.X
 						) >= Court.halfLength() + (margin or 0.3)
 						else takeoff.X * b.side >= 0.6
-					local chargeFrom = jumpAt - charge * Config.Jump.ChargeTime
+					local chargeFrom = jumpAt - charge * Tune.get("Jump.ChargeTime")
 					if okSpot and serve and running then
 						-- Jump serve: sprint straight from where the server stands to the take-off point.
 						local ahead = flat(takeoff) - flat(b.pos)
 						local d = ahead:Dot(facing)
-						local runFrom = jumpAt - d / Config.Movement.SprintSpeed
+						local runFrom = jumpAt - d / Tune.get("Movement.SprintSpeed")
 						local lateral = (ahead - facing * d).Magnitude
 						if
 							d >= 1
@@ -346,7 +364,7 @@ function BotBrain.planAttack(
 						end
 					elseif okSpot and chargeFrom >= now + BotBrain.REACTION then
 						local goal = if running
-							then takeoff - facing * Config.Movement.SprintSpeed * BotBrain.RUNUP
+							then takeoff - facing * Tune.get("Movement.SprintSpeed") * BotBrain.RUNUP
 							else takeoff
 						local goalAt = if running then jumpAt - BotBrain.RUNUP else chargeFrom
 						if serve and running then
@@ -419,7 +437,7 @@ local function arrival(w: World, b: BotView, goal: Vector3): number
 	local d = flatDist(b.pos, goal)
 	local t = reactionOf(w) + d / speedOf(b)
 	if
-		speedOf(b) > Config.Movement.WalkSpeed
+		speedOf(b) > Tune.get("Movement.WalkSpeed")
 		and d / speedOf(b) * Config.Stamina.SprintCostPerSecond >= b.stamina
 	then
 		t += Config.Bot.EmptySprintPenalty
@@ -501,8 +519,12 @@ end
 local function receiveTask(w: World, b: BotView, t: number, p: Vector3, target: Vector3, kind: string): Task
 	local dir = TouchMath.flatUnit(flat(target) - flat(p)) or BotBrain.netFacing(b.side)
 	local d = flatDist(target, p)
-	local r = Config.Receive
-	local pitch, charge = pitchFor(d, r.ShortDistance, r.LongDistance, r.DistanceAtZeroCharge)
+	local pitch, charge = pitchFor(
+		d,
+		Tune.get("Receive.ShortDistance"),
+		Tune.get("Receive.LongDistance"),
+		Tune.get("Receive.DistanceAtZeroCharge")
+	)
 	pitch = math.clamp(pitch + aimNoise(w, 3), 0, 90)
 	local aim = TouchMath.rotateYaw(BotBrain.pitched(dir, pitch), aimNoise(w, 3))
 	return {
@@ -536,15 +558,15 @@ end
 -- The set direction and aim (no noise) from `p` toward `target`.
 function BotBrain.setAim(p: Vector3, target: Vector3, side: number): (Vector3, Vector3)
 	local dir = BotBrain.setDirection(p, target, side)
-	local sc = Config.Set
-	local pitch = pitchFor(flatDist(target, p), sc.ShortDistance, sc.LongDistance, 1)
+	local pitch =
+		pitchFor(flatDist(target, p), Tune.get("Set.ShortDistance"), Tune.get("Set.LongDistance"), 1)
 	return dir, BotBrain.pitched(dir, pitch)
 end
 
 local function setTask(w: World, b: BotView, t: number, p: Vector3, target: Vector3): Task
 	local dir = BotBrain.setDirection(p, target, b.side)
-	local sc = Config.Set
-	local pitch = pitchFor(flatDist(target, p), sc.ShortDistance, sc.LongDistance, 1)
+	local pitch =
+		pitchFor(flatDist(target, p), Tune.get("Set.ShortDistance"), Tune.get("Set.LongDistance"), 1)
 	pitch = math.clamp(pitch + aimNoise(w, 3), 0, 90)
 	return {
 		kind = "set",
@@ -760,7 +782,7 @@ local function blockTask(w: World, spot: Vector3, side: number, jumpAt: number, 
 	return {
 		kind = "block",
 		goal = spot,
-		goalAt = jumpAt - charge * Config.Jump.ChargeTime,
+		goalAt = jumpAt - charge * Tune.get("Jump.ChargeTime"),
 		facing = BotBrain.netFacing(side),
 		jumpAt = jumpAt + noise(w),
 		jumpCharge = charge,
@@ -781,7 +803,7 @@ local function assignBlock(
 	local bp = if spike then BotBrain.blockPlan(spike, side) else nil
 	local spots: { Vector3 } = {}
 	local jumpAt, charge
-	if bp and bp.jumpAt - bp.charge * Config.Jump.ChargeTime > w.now then
+	if bp and bp.jumpAt - bp.charge * Tune.get("Jump.ChargeTime") > w.now then
 		jumpAt, charge = bp.jumpAt, bp.charge
 		table.insert(spots, bp.spot)
 		if six and Config.Bot.MaxBlockers >= 2 then
@@ -815,7 +837,7 @@ local function assignBlock(
 				and not used[b.id]
 				and not b.airborne
 				and not b.busy
-				and reachW(w, b, spot, jumpAt - charge * Config.Jump.ChargeTime)
+				and reachW(w, b, spot, jumpAt - charge * Tune.get("Jump.ChargeTime"))
 			then
 				used[b.id] = true
 				tasks[b.id] = blockTask(w, spot, side, jumpAt, charge)
@@ -1204,7 +1226,7 @@ end
 function BotBrain.jumpServePlan(w: World, b: BotView, toss: Trajectory.Trajectory, facing: Vector3): Task?
 	local untilT = BotBrain.planEnd(BallSim.plan(toss))
 	-- The take-off noise (up to 3 frames late at sprint speed) must not carry the last grounded X over the baseline.
-	local margin = 0.3 + 3 * w.dt * Config.Movement.SprintSpeed
+	local margin = 0.3 + 3 * w.dt * Tune.get("Movement.SprintSpeed")
 	local a = BotBrain.planAttack(b, toss, w.now - BotBrain.REACTION, untilT, facing, true, true, margin)
 	if not a then
 		return nil

@@ -1,5 +1,6 @@
 --!strict
--- Lune test runner (T-003). Usage: `lune run tests/run`
+-- Lune test runner (T-003). Usage: `lune run tests/run` (optional: `lune run tests/run <substring>` runs only the spec
+-- files whose name contains it; CI runs them all)
 --
 -- Discovers every `tests/*.spec.luau`, runs it, prints PASS/FAIL per test and exits 1 on any failure.
 --
@@ -32,7 +33,10 @@ local TESTS_DIR = "tests"
 
 local specFiles = {}
 for _, entry in fs.readDir(TESTS_DIR) do
-	if string.sub(entry, -10) == ".spec.luau" then
+	local only = process.args[1]
+	if
+		string.sub(entry, -10) == ".spec.luau" and (only == nil or string.find(entry, only, 1, true) ~= nil)
+	then
 		table.insert(specFiles, entry)
 	end
 end
