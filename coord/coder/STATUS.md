@@ -3105,3 +3105,14 @@ NeckLift −1, Shrug 0.04, Inhale 0.4. The old spec's RootBob / ShoulderComp / E
   Landing started on each touchdown (last shot = Landing). Console: only the known `rbxassetid://203785492` lines.
 - **Still open from pass 2a:** whether the 600°/s §9 rule is meant to apply inside the one-shot whips too (take-off / spike-start
   QuadOut). Not changed.
+
+### R-024 — rest, offline part @ f702a02 — in progress, not FIXED (Studio in a Play session at the start of this iteration) (Coder A)
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · lune **459 passed / 0 failed** (41 specs) ✅ · rojo build ✅.
+- **Ankles +10 try (done offline):** `DivePush` Ankles **0 → +10**. Swept with tests/DiveSample (the BodyAnimator dive spline + R15 FK, both
+  sides), overriding DivePush's ankles: lowest foot point from recovery start to the end of the dive is +0.051 at 0 / +0.046 at +5 / +0.039 at
+  +8 / **+0.035 at +10** (at 0.983), all above the −0.05 limit, so +10 stays. Slide legs (−0.016 .. 0.045) and the whole-dive min (−0.086 at
+  0.033, the dive start, set by T-066) are the same at every ankle value.
+- **Fix 2 (hands):** done in T-066 (lowest hand −0.034, was −0.35); fix 1 code in @ 9952d90.
+- **Still owed (Studio):** the `tools/dive_handoff.luau` run (5 key-input dives: leg low ≥ −0.05 and no leg joint stepping > 25° per frame for
+  1.15–1.6 s, trace `k` not `i` at the hand-off; hands ≥ −0.05 for 0.8–1.0), the live check of the +10 toes, and the side capture of the slide.
+  Studio was in Play (Client in focus, probably the human), so I didn't stop it or drive the character. I'll run these the next time Studio is in Edit.
