@@ -24,32 +24,32 @@ local function receive(
 end
 
 return function(test)
-	test("receive, level camera, full charge: apex 19, lands at x 39 (y 0.75)", function()
+	test("receive, level camera, full charge: apex 19, lands at x 52.9 (y 0.75) (T-063; was 39)", function()
 		local traj, _, landPos = receive(0, 0)
 		local apex = Trajectory.positionAt(traj, Trajectory.apexTime(traj))
 		expect.near(apex.Y, 19, 1e-6, "apex y = contact 3 + ArcHeight 16")
 		expect.near(landPos.Y, 0.75, 1e-6, "floor contact y")
-		expect.vecNear(landPos, Vector3.new(39, 0.75, 0), 1e-4, "landing point")
+		expect.vecNear(landPos, Vector3.new(52.9, 0.75, 0), 1e-4, "landing point")
 	end)
 
-	test("receive, pitch +-90: short pass lands at x 12", function()
+	test("receive, pitch +-90: short pass lands at x 16.3 (T-063; was 12)", function()
 		local _, _, up = receive(90, 0)
-		expect.vecNear(up, Vector3.new(12, 0.75, 0), 1e-4, "pitch 90")
+		expect.vecNear(up, Vector3.new(16.3, 0.75, 0), 1e-4, "pitch 90")
 		local _, _, down = receive(-90, 0)
-		expect.vecNear(down, Vector3.new(12, 0.75, 0), 1e-4, "pitch -90")
+		expect.vecNear(down, Vector3.new(16.3, 0.75, 0), 1e-4, "pitch -90")
 		local _, _, beyond = receive(200, 0)
-		expect.vecNear(beyond, Vector3.new(12, 0.75, 0), 1e-4, "pitch clamped to 90")
+		expect.vecNear(beyond, Vector3.new(16.3, 0.75, 0), 1e-4, "pitch clamped to 90")
 	end)
 
-	test("receive, pitch 45: halfway distance (25.5)", function()
+	test("receive, pitch 45: halfway distance (34.6) (T-063; was 25.5)", function()
 		local _, _, landPos = receive(45, 0)
-		expect.near(landPos.X, 25.5, 1e-4, "x")
+		expect.near(landPos.X, 34.6, 1e-4, "x")
 	end)
 
 	test("receive, error 10 deg: landing direction rotated 10 deg, same distance", function()
 		local _, _, landPos = receive(0, 10)
 		local flat = Vector3.new(landPos.X, 0, landPos.Z)
-		expect.near(flat.Magnitude, 39, 1e-4, "distance unchanged")
+		expect.near(flat.Magnitude, 52.9, 1e-4, "distance unchanged")
 		expect.near(math.deg(math.acos(flat.Unit:Dot(Vector3.xAxis))), 10, 1e-4, "angle from facing")
 		-- Same convention as CFrame.Angles(0, rad, 0).
 		local expected = CFrame.Angles(0, math.rad(10), 0):VectorToWorldSpace(Vector3.xAxis)
@@ -58,37 +58,40 @@ return function(test)
 
 	test("receive: power scales the distance, apex unchanged", function()
 		local traj, _, landPos = receive(0, 0, 0.7)
-		expect.near(landPos.X, 39 * 0.7, 1e-4, "x")
+		expect.near(landPos.X, 52.9 * 0.7, 1e-4, "x")
 		expect.near(Trajectory.positionAt(traj, Trajectory.apexTime(traj)).Y, 19, 1e-6, "apex")
 	end)
 
-	test("receive with Receive ball feel (drag): apex 19, lands at x 39 / 12 / rotated 10 deg", function()
-		local g, k = BallSim.feelFor("Receive")
-		expect.truthy(k > 0, "receive feel has drag")
-		local function dragReceive(pitch: number, errorDeg: number): (Trajectory.Trajectory, Vector3)
-			local v0 = TouchMath.receiveVelocity(CONTACT, Vector3.xAxis, pitch, 1, errorDeg, g, 1, k)
-			local traj = Trajectory.new(CONTACT, v0, T0, nil, g, k)
-			local _, landPos = Trajectory.landing(traj, BallSim.floorContactY())
-			return traj, landPos
+	test(
+		"receive with Receive ball feel (drag): apex 19, lands at x 52.9 / 16.3 / rotated 10 deg (T-063)",
+		function()
+			local g, k = BallSim.feelFor("Receive")
+			expect.truthy(k > 0, "receive feel has drag")
+			local function dragReceive(pitch: number, errorDeg: number): (Trajectory.Trajectory, Vector3)
+				local v0 = TouchMath.receiveVelocity(CONTACT, Vector3.xAxis, pitch, 1, errorDeg, g, 1, k)
+				local traj = Trajectory.new(CONTACT, v0, T0, nil, g, k)
+				local _, landPos = Trajectory.landing(traj, BallSim.floorContactY())
+				return traj, landPos
+			end
+			local traj, level = dragReceive(0, 0)
+			expect.near(
+				Trajectory.positionAt(traj, Trajectory.apexTime(traj)).Y,
+				19,
+				1e-4,
+				"apex 16 above contact"
+			)
+			expect.vecNear(level, Vector3.new(52.9, 0.75, 0), 1e-3, "level camera -> 52.9")
+			local _, steep = dragReceive(90, 0)
+			expect.vecNear(steep, Vector3.new(16.3, 0.75, 0), 1e-3, "pitch 90 -> 16.3")
+			local _, rotated = dragReceive(0, 10)
+			local flat = Vector3.new(rotated.X, 0, rotated.Z)
+			expect.near(flat.Magnitude, 52.9, 1e-3, "distance unchanged")
+			expect.near(math.deg(math.acos(flat.Unit:Dot(Vector3.xAxis))), 10, 1e-3, "rotated 10 deg")
 		end
-		local traj, level = dragReceive(0, 0)
-		expect.near(
-			Trajectory.positionAt(traj, Trajectory.apexTime(traj)).Y,
-			19,
-			1e-4,
-			"apex 16 above contact"
-		)
-		expect.vecNear(level, Vector3.new(39, 0.75, 0), 1e-3, "level camera -> 39")
-		local _, steep = dragReceive(90, 0)
-		expect.vecNear(steep, Vector3.new(12, 0.75, 0), 1e-3, "pitch 90 -> 12")
-		local _, rotated = dragReceive(0, 10)
-		local flat = Vector3.new(rotated.X, 0, rotated.Z)
-		expect.near(flat.Magnitude, 39, 1e-3, "distance unchanged")
-		expect.near(math.deg(math.acos(flat.Unit:Dot(Vector3.xAxis))), 10, 1e-3, "rotated 10 deg")
-	end)
+	)
 
 	test(
-		"T-032: ArcHeight 16 under Receive drag: launch vy 51.689, apex 19, flight 1.345 s, lands x 39",
+		"T-032: ArcHeight 16 under Receive drag: launch vy 51.689, apex 19, flight 1.345 s, lands x 52.9 (T-063)",
 		function()
 			local g, k = BallSim.feelFor("Receive")
 			expect.near(g, 76, 1e-9, "Receive gravity 80 x 0.95")
@@ -100,7 +103,7 @@ return function(test)
 			expect.near(apex.Y, 19, 1e-3, "apex = contact 3 + 16")
 			local landTime, landPos = Trajectory.landing(traj, BallSim.floorContactY())
 			expect.near(landTime - T0, 1.345, 0.01, "flight time to y 0.75")
-			expect.vecNear(landPos, Vector3.new(39, 0.75, 0), 1e-3, "landing unchanged")
+			expect.vecNear(landPos, Vector3.new(52.9, 0.75, 0), 1e-3, "landing unchanged")
 		end
 	)
 
@@ -527,11 +530,12 @@ return function(test)
 		-- A resting "old" path whose position at T0 is the contact, so buildReceive's contact = CONTACT.
 		local old = Trajectory.new(CONTACT, Vector3.zero, T0, nil, G)
 		local rows = {
-			{ charge = 1, power = 1, pitch = 0, x = 39.0 },
-			{ charge = 0.5, power = 1, pitch = 0, x = 27.3 },
-			{ charge = 0, power = 1, pitch = 0, x = 15.6 },
-			{ charge = 0.5, power = 0.6, pitch = 0, x = 16.38 },
-			{ charge = 0, power = 1, pitch = 90, x = 4.8 },
+			-- T-063: Long 52.9 / Short 16.3 (was 39 / 27.3 / 15.6 / 16.38 / 4.8 on the T-040 court)
+			{ charge = 1, power = 1, pitch = 0, x = 52.9 },
+			{ charge = 0.5, power = 1, pitch = 0, x = 37.03 },
+			{ charge = 0, power = 1, pitch = 0, x = 21.16 },
+			{ charge = 0.5, power = 0.6, pitch = 0, x = 22.218 },
+			{ charge = 0, power = 1, pitch = 90, x = 6.52 },
 		}
 		for _, r in rows do
 			local a = math.rad(r.pitch)
@@ -577,7 +581,7 @@ return function(test)
 			"Zone, short"
 		)
 	end)
-	-- T-018 Set. Real Config: short 9 / long 27 (T-040), target net top 10.4 (T-060) + 4 = 14.4, travel 1.1 s, hitbox r 5 up 3.
+	-- T-018 Set. Real Config: short 12.2 / long 36.6 (T-063), target net top 10.4 (T-060) + 4 = 14.4, travel 1.1 s, hitbox r 5 up 3.
 	local SET_CONTACT = Vector3.new(-8, 9, 0)
 	local function setOld(): Trajectory.Trajectory
 		-- A live ball that is at SET_CONTACT at T0 + 0.5 (plain drop-in from above).
@@ -587,40 +591,45 @@ return function(test)
 		return Trajectory.new(start, v0, T0, nil, g, k)
 	end
 
-	test("set F, camera yaw +X pitch 0: passes (19, 14.4, 0) at t0 + 1.1", function()
+	test("set F, camera yaw +X pitch 0: passes (28.6, 14.4, 0) at t0 + 1.1 (T-063; was 19)", function()
 		local old = setOld()
 		local t = T0 + 0.5
 		expect.vecNear(Trajectory.positionAt(old, t), SET_CONTACT, 1e-9, "old trajectory at contact")
 		local traj = TouchMath.buildSet(old, t, Vector3.xAxis, Vector3.xAxis, false, 1)
 		expect.vecNear(traj.p0, SET_CONTACT, 1e-9, "starts at the contact")
 		expect.near(traj.t0, t, 1e-12, "t0 = t")
-		expect.vecNear(Trajectory.positionAt(traj, t + 1.1), Vector3.new(19, 14.4, 0), 1e-4, "target")
+		expect.vecNear(Trajectory.positionAt(traj, t + 1.1), Vector3.new(28.6, 14.4, 0), 1e-4, "target")
 		local g, k = BallSim.feelFor("Set")
 		expect.near(traj.gravity, g, 1e-12, "Set gravity")
 		expect.near(traj.drag, k, 1e-12, "Set drag")
 	end)
 
-	test("set R, same camera: passes (-35, 14.4, 0)", function()
+	test("set R, same camera: passes (-44.6, 14.4, 0) (T-063; was -35)", function()
 		local old = setOld()
 		local t = T0 + 0.5
 		local traj = TouchMath.buildSet(old, t, Vector3.xAxis, Vector3.xAxis, true, 1)
-		expect.vecNear(Trajectory.positionAt(traj, t + 1.1), Vector3.new(-35, 14.4, 0), 1e-4, "back target")
+		expect.vecNear(Trajectory.positionAt(traj, t + 1.1), Vector3.new(-44.6, 14.4, 0), 1e-4, "back target")
 	end)
 
-	test("set pitch 60 -> distance 15; power scales; facing fallback", function()
-		expect.near(TouchMath.setDistance(60), 15, 1e-9, "pitch 60")
-		expect.near(TouchMath.setDistance(-60), 15, 1e-9, "pitch -60")
-		expect.near(TouchMath.setDistance(0), 27, 1e-9, "level")
-		expect.near(TouchMath.setDistance(90), 9, 1e-9, "straight up")
+	test("set pitch 60 -> distance 20.333; power scales; facing fallback (T-063; was 15)", function()
+		expect.near(TouchMath.setDistance(60), 12.2 + 24.4 / 3, 1e-9, "pitch 60")
+		expect.near(TouchMath.setDistance(-60), 12.2 + 24.4 / 3, 1e-9, "pitch -60")
+		expect.near(TouchMath.setDistance(0), 36.6, 1e-9, "level")
+		expect.near(TouchMath.setDistance(90), 12.2, 1e-9, "straight up")
 		local old = setOld()
 		local t = T0 + 0.5
 		local aim60 = Vector3.new(math.cos(math.rad(60)), math.sin(math.rad(60)), 0)
 		local traj = TouchMath.buildSet(old, t, Vector3.xAxis, aim60, false, 1)
-		expect.vecNear(Trajectory.positionAt(traj, t + 1.1), Vector3.new(7, 14.4, 0), 1e-4, "pitch 60 target")
+		expect.vecNear(
+			Trajectory.positionAt(traj, t + 1.1),
+			Vector3.new(-8 + 12.2 + 24.4 / 3, 14.4, 0),
+			1e-4,
+			"pitch 60 target"
+		)
 		local weak = TouchMath.buildSet(old, t, Vector3.xAxis, Vector3.xAxis, false, 0.7)
 		expect.vecNear(
 			Trajectory.positionAt(weak, t + 1.1),
-			Vector3.new(-8 + 27 * 0.7, 14.4, 0),
+			Vector3.new(-8 + 36.6 * 0.7, 14.4, 0),
 			1e-4,
 			"power 0.7"
 		)
@@ -788,41 +797,49 @@ return function(test)
 		)
 	end)
 
-	test("T-019: feint from (-3, 14.7, 0), aim yaw +X: clears 10.5 at the net, lands x in (0, 9]", function()
-		local old = spikeOld()
-		local t = T0 + 0.5
-		local aim = Vector3.new(1, -0.2, 0).Unit
-		local traj = TouchMath.buildFeint(old, t, Vector3.xAxis, aim)
-		expect.vecNear(traj.p0, SPIKE_CONTACT, 1e-5, "contact")
-		local tc = Trajectory.planeCrossTime(traj, "X", 0)
-		expect.truthy(tc, "crosses the net plane")
-		local atNet = Trajectory.positionAt(traj, tc :: number)
-		expect.truthy(atNet.Y >= 10.5, `y at the net {atNet.Y} >= 10.5`)
-		local _, landPos = Trajectory.landing(traj, BallSim.floorContactY())
-		expect.truthy(landPos.X > 0 and landPos.X <= 9 + 1e-6, `lands at x {landPos.X}`)
-		expect.near(landPos.Z, 0, 1e-6, "straight along the yaw")
-		local g, k = BallSim.feelFor("Feint")
-		expect.near(traj.gravity, g, 1e-12, "feint gravity")
-		expect.near(traj.drag, k, 1e-12, "feint drag")
-		-- Average horizontal speed contact -> landing point never exceeds Feint.Speed (drag makes the launch a bit faster).
-		local landTime = Trajectory.landing(traj, BallSim.floorContactY())
-		local average = Vector3.new(landPos.X - traj.p0.X, 0, landPos.Z - traj.p0.Z).Magnitude
-			/ (landTime - t)
-		expect.truthy(
-			average <= Config.Feint.Speed + 1e-6,
-			`average horizontal speed {average} <= Feint.Speed`
-		)
-	end)
+	test(
+		"T-019: feint from (-3, 14.7, 0), aim yaw +X: clears 10.5 at the net, lands x in (0, 12.2] (T-063; was 9)",
+		function()
+			local old = spikeOld()
+			local t = T0 + 0.5
+			local aim = Vector3.new(1, -0.2, 0).Unit
+			local traj = TouchMath.buildFeint(old, t, Vector3.xAxis, aim)
+			expect.vecNear(traj.p0, SPIKE_CONTACT, 1e-5, "contact")
+			local tc = Trajectory.planeCrossTime(traj, "X", 0)
+			expect.truthy(tc, "crosses the net plane")
+			local atNet = Trajectory.positionAt(traj, tc :: number)
+			expect.truthy(atNet.Y >= 10.5, `y at the net {atNet.Y} >= 10.5`)
+			local _, landPos = Trajectory.landing(traj, BallSim.floorContactY())
+			expect.truthy(landPos.X > 0 and landPos.X <= 12.2 + 1e-5, `lands at x {landPos.X}`)
+			expect.near(landPos.Z, 0, 1e-6, "straight along the yaw")
+			local g, k = BallSim.feelFor("Feint")
+			expect.near(traj.gravity, g, 1e-12, "feint gravity")
+			expect.near(traj.drag, k, 1e-12, "feint drag")
+			-- Average horizontal speed contact -> landing point never exceeds Feint.Speed (drag makes the launch a bit faster).
+			local landTime = Trajectory.landing(traj, BallSim.floorContactY())
+			local average = Vector3.new(landPos.X - traj.p0.X, 0, landPos.Z - traj.p0.Z).Magnitude
+				/ (landTime - t)
+			expect.truthy(
+				average <= Config.Feint.Speed + 1e-5, -- T-063: float32 target at 12.2
+				`average horizontal speed {average} <= Feint.Speed`
+			)
+		end
+	)
 
 	test("T-019: feint target follows the yaw, goes straight across when aimed away", function()
 		local diag = TouchMath.feintTarget(SPIKE_CONTACT, Vector3.new(1, 0, 1), Vector3.xAxis)
-		expect.vecNear(diag, Vector3.new(9, 0.75, 12), 1e-9, "45 deg: 12 studs along x and z")
+		expect.vecNear(
+			diag,
+			Vector3.new(12.2, 0.75, 15.2),
+			1e-5,
+			"45 deg: 15.2 studs along x and z (T-063; was 9 / 12)"
+		)
 		local back = TouchMath.feintTarget(SPIKE_CONTACT, -Vector3.xAxis, Vector3.xAxis)
-		expect.vecNear(back, Vector3.new(9, 0.75, 0), 1e-9, "aimed away: straight across")
+		expect.vecNear(back, Vector3.new(12.2, 0.75, 0), 1e-5, "aimed away: straight across")
 		local fromB = TouchMath.feintTarget(Vector3.new(3, 14.7, 2), -Vector3.xAxis, -Vector3.xAxis)
-		expect.vecNear(fromB, Vector3.new(-9, 0.75, 2), 1e-9, "from side B")
+		expect.vecNear(fromB, Vector3.new(-12.2, 0.75, 2), 1e-5, "from side B")
 		local up = TouchMath.feintTarget(SPIKE_CONTACT, Vector3.yAxis, Vector3.xAxis)
-		expect.vecNear(up, Vector3.new(9, 0.75, 0), 1e-9, "camera straight up: facing")
+		expect.vecNear(up, Vector3.new(12.2, 0.75, 0), 1e-5, "camera straight up: facing")
 	end)
 
 	test("T-019: feint from low near the net still clears (longer flight)", function()

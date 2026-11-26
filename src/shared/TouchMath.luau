@@ -867,7 +867,8 @@ function TouchMath.serveDepth(pitchDeg: number, power: number): number
 	return (short + (long - short) * (1 - p / 90)) * power
 end
 
--- T-048: the serve's floor target from `contact`: on the serveDirection line at X = -side x serveDepth, Y = floor contact.
+-- T-048: the serve's floor target from `contact`: on the serveDirection line at X = -side x serveDepth, Y = floor contact,
+-- |Z| <= Court.halfWidth() - Serve.SideMargin (R-026).
 function TouchMath.serveTarget(
 	contact: Vector3,
 	aim: Vector3,
@@ -878,7 +879,11 @@ function TouchMath.serveTarget(
 	local dir = TouchMath.serveDirection(aim, look, side)
 	local x = -side * TouchMath.serveDepth(TouchMath.pitchDegrees(aim), power)
 	local s = (x - contact.X) / dir.X
-	return Vector3.new(x, BallSim.floorContactY(), contact.Z + dir.Z * s)
+	-- R-026: the yaw clamp alone lets a wide aim at full depth land out / hit an antenna; clamp the landing point's Z
+	-- inside the sidelines (MaxYawDegrees stays the outer bound). buildServe solves from the target, so the
+	-- direction follows the clamped point.
+	local maxZ = Court.halfWidth() - Tune.get("Serve.SideMargin")
+	return Vector3.new(x, BallSim.floorContactY(), math.clamp(contact.Z + dir.Z * s, -maxZ, maxZ))
 end
 
 -- T-048: height of the solved serve path (contact -> target in `flight` s, gravity g, drag k) where it crosses X = 0;

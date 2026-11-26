@@ -62,7 +62,7 @@ return function(test)
 		local player = Vector3.new(-15, 3, 2)
 		for _, r in { 0, 0.25, 0.5, 0.999 } do
 			local launch = PracticeMath.launch("Receive", player, constant(r))
-			expect.equal(launch.p0.X, Config.Practice.MachineNetDistance, "machine x")
+			expect.near(launch.p0.X, Config.Practice.MachineNetDistance, 1e-4, "machine x (float32)")
 			expect.equal(launch.p0.Y, Config.Practice.MachineHeight, "machine y")
 			expect.truthy(math.abs(launch.p0.Z) <= Config.Practice.MachineZRange, "machine z in range")
 			local plan = BallSim.plan(trajOf(launch))
@@ -79,7 +79,10 @@ return function(test)
 
 	test("Receive: a player on side B / at the net still gets a ball that clears it", function()
 		local launch = PracticeMath.launch("Receive", Vector3.new(5, 3, 0), constant(0.5))
-		expect.truthy(launch.target.X <= -Config.Practice.ReceiveMinNetDistance, "target pushed to side A")
+		expect.truthy(
+			launch.target.X <= -Config.Practice.ReceiveMinNetDistance + 1e-4,
+			"target pushed to side A (float32)"
+		)
 		expectClean(launch, "receive from side B")
 	end)
 
@@ -124,12 +127,12 @@ return function(test)
 		local plan = BallSim.plan(trajOf(launch))
 		expect.vecNear(
 			plan.landPos,
-			Vector3.new(-12, 0.75, -6),
+			Vector3.new(-16.3, 0.75, -6),
 			1e-4,
 			"landing pushed to BlockMinNetDistance"
 		)
 		expect.equal(Court.sideOf(plan.landPos), "A", "side A")
-		local distance = (Vector3.new(-12, 0.75, -6) - launch.p0).Magnitude
+		local distance = (Vector3.new(-16.3, 0.75, -6) - launch.p0).Magnitude
 		expect.near(
 			launch.flightTime,
 			distance / Config.Practice.BlockSpeed,

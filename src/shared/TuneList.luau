@@ -109,6 +109,7 @@ add("Serve", "Serve.BufferTime", 0.005)
 add("Serve", "Serve.ShortDepth", 0.5)
 add("Serve", "Serve.LongDepth", 1)
 add("Serve", "Serve.MaxYawDegrees", 1)
+add("Serve", "Serve.SideMargin", 0.1) -- R-026
 add("Serve", "Serve.NetClearance", 0.1)
 add("Serve", "Serve.FloaterFlightTime", 0.05)
 

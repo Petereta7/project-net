@@ -1,6 +1,6 @@
 --!strict
 -- T-048 floater serve: TouchMath.buildServe / serveFlightTime / serveDirection, the toss, the hit window and the
--- foot-fault boundary. Real Config: Serve feel g 84 / k 0.2, Toss feel g 80 / k 0, net top 10.4 (T-060), court 90 x 45.
+-- foot-fault boundary. Real Config: Serve feel g 84 / k 0.2, Toss feel g 80 / k 0, net top 10.4 (T-060), court 122 x 61 (T-063).
 
 local BallSim = require("../src/shared/BallSim")
 local Court = require("../src/shared/Court")
@@ -9,7 +9,7 @@ local Trajectory = require("../src/shared/Trajectory")
 local expect = require("./expect")
 
 local T0 = 1000
-local CONTACT = Vector3.new(-48, 8.5, 0)
+local CONTACT = Vector3.new(-65.1, 8.5, 0) -- T-063: -(halfLength 61 + BaselineGap 4.1) (was -48)
 local SIDE_A = -1
 
 -- A trajectory that is at CONTACT at time T0 (buildServe only reads the old path's position at t).
@@ -68,70 +68,109 @@ local function row(
 end
 
 return function(test)
-	test("level aim: target 39 past the net, Tclear 0.8850, T 1.0", function()
+	-- T-063: the court grew x61/45 (depths 52.9 / 8.1, serve spot -65.1); flight times barely move, the ball travels faster.
+	test("level aim: target 52.9 past the net, Tclear 0.8850, T 1.0", function()
 		row(
 			"level",
 			Vector3.xAxis,
 			1,
-			Vector3.new(39, 0.75, 0),
+			Vector3.new(52.9, 0.75, 0),
 			0.8850, -- T-060 (was 0.7112 with the 7.5 net)
 			1.0,
-			Vector3.new(95.990, 34.848, 0),
-			{ 0.5269, 14.666 }
+			Vector3.new(130.193, 34.848, 0), -- T-063 (was 95.990 on the T-040 court)
+			{ 0.5268, 14.667 }
 		)
 	end)
 
-	test("pitch -90 (straight down): short target 6, the net decides the flight (1.5493)", function()
+	test("pitch -90 (straight down): short target 8.1, the net decides the flight (1.5522)", function()
 		row(
 			"down",
 			Vector3.new(0, -1, 0),
 			1,
-			Vector3.new(6, 0.75, 0),
-			1.5493, -- T-060 (was 1.3323 / v0 (46.171, 51.812) / crossing 1.1655 at 9.5 with the 7.5 net)
-			1.5493,
-			Vector3.new(40.532, 62.610, 0),
-			{ 1.3515, 12.4 }
+			Vector3.new(8.1, 0.75, 0),
+			1.5522, -- T-063 (T-040 court: 1.5493, v0 (40.532, 62.610), crossing 1.3515)
+			1.5522,
+			Vector3.new(54.857, 62.751, 0),
+			{ 1.3547, 12.4 }
 		)
 	end)
 
-	test("pitch +45: target 22.5", function()
+	test("pitch +45: target 30.5", function()
 		row(
 			"pitch 45",
 			pitched(45),
 			1,
-			Vector3.new(22.5, 0.75, 0),
-			0.9915, -- T-060 (was 0.8215)
+			Vector3.new(30.5, 0.75, 0),
+			0.9916, -- T-063 (was 0.9915 on the T-040 court)
 			1.0,
-			Vector3.new(77.785, 34.848, 0),
-			{ 0.6586, 12.56 }
+			Vector3.new(105.478, 34.848, 0),
+			{ 0.6587, 12.557 }
 		)
 	end)
 
-	test("level, yaw 20 toward +Z: lands out past the sideline", function()
+	test("level, yaw 10 toward +Z: unclamped, lands in (R-026 leaves it alone)", function()
 		row(
-			"yaw 20",
-			yawed(20),
+			"yaw 10",
+			yawed(10),
 			1,
-			Vector3.new(39, 0.75, 31.665),
-			0.8850, -- T-060 (was 0.7112)
+			Vector3.new(52.9, 0.75, 118 * math.tan(math.rad(10))), -- 20.807
+			0.8850,
 			1.0,
-			Vector3.new(95.990, 34.848, 34.937)
+			Vector3.new(130.193, 34.848, 22.957)
 		)
-		expect.equal(Court.isIn(Vector3.new(39, 0.75, 31.665)), false, "out (sideline 22.5)")
+		expect.truthy(Court.isIn(Vector3.new(52.9, 0.75, 20.807)), "in")
 	end)
 
-	test("level, power 0.5: target 19.5 (T-060: the net now decides the flight, 1.0300)", function()
+	test(
+		"R-026: yaw 20 at full depth: the target is clamped to halfWidth - SideMargin (29), lands in, clean",
+		function()
+			row(
+				"yaw 20",
+				yawed(20),
+				1,
+				Vector3.new(52.9, 0.75, 29), -- the 20 deg line would be 42.948 (out past the 30.5 sideline)
+				0.8850,
+				1.0,
+				Vector3.new(130.193, 34.848, 31.997),
+				{ 0.5268, 14.667 }
+			)
+		end
+	)
+
+	test("level, power 0.5: target 26.45 (the net decides the flight, 1.0300)", function()
 		row(
 			"power 0.5",
 			Vector3.xAxis,
 			0.5,
-			Vector3.new(19.5, 0.75, 0),
+			Vector3.new(26.45, 0.75, 0),
 			1.0300, -- T-060 (was Tclear 0.8586, T 1.0, v0 (74.475, 34.848))
 			1.0300,
-			Vector3.new(72.514, 36.420, 0),
-			{ 0.7101, 12.4 }
+			Vector3.new(98.353, 36.418, 0), -- T-063 (was 72.514, 36.420)
+			{ 0.7100, 12.4 }
 		)
 	end)
+
+	test(
+		"R-026: aim 60 at full depth -> target z +-29, lands IN, crosses the net inside the antennas",
+		function()
+			for _, sign in { 1, -1 } do
+				local aim = yawed(60 * sign)
+				local target = TouchMath.serveTarget(CONTACT, aim, Vector3.xAxis, SIDE_A, 1)
+				expect.vecNear(target, Vector3.new(52.9, 0.75, 29 * sign), 1e-3, `aim {60 * sign}: target`)
+				expect.truthy(Court.isIn(target), `aim {60 * sign}: in`)
+				local traj = serve(aim)
+				local plan = BallSim.plan(traj)
+				expect.equal(plan.faultReason, nil, `aim {60 * sign}: no antenna fault`)
+				expect.vecNear(plan.landPos, target, 1e-3, `aim {60 * sign}: lands on the target`)
+				local tc = Trajectory.planeCrossTime(traj, "X", 0) :: number
+				local z = Trajectory.positionAt(traj, tc).Z
+				expect.truthy(
+					math.abs(z) < Court.halfWidth() - BallSim.radius(),
+					`aim {60 * sign}: crossing |z| {z} inside`
+				)
+			end
+		end
+	)
 
 	test("yaw clamp: 60 -> 30, -60 -> -30; backward aim goes straight across", function()
 		expect.vecNear(
@@ -172,14 +211,12 @@ return function(test)
 			1e-9,
 			"side B, 45 -> 30"
 		)
-		local farYaw = serve(yawed(60))
-		local land = Trajectory.positionAt(farYaw, T0 + 1)
-		expect.near(land.Z, 87 * math.tan(math.rad(30)), 1e-3, "yaw 60 serve lands on the 30 deg line")
+		-- (R-026: at full depth the 30 deg line is clamped to z 29; see the aim-60 test)
 	end)
 
 	test("net crossing height grows with the flight time (bisection is monotone)", function()
 		local g, k = BallSim.feelFor("Serve")
-		local target = Vector3.new(39, 0.75, 0)
+		local target = Vector3.new(52.9, 0.75, 0)
 		local y04 = TouchMath.serveNetCrossingY(CONTACT, target, 0.4, g, k)
 		local y08 = TouchMath.serveNetCrossingY(CONTACT, target, 0.8, g, k)
 		local y15 = TouchMath.serveNetCrossingY(CONTACT, target, 1.5, g, k)
@@ -223,13 +260,13 @@ return function(test)
 		expect.near(0.085 + 0.015 * f, 0.0926, 1e-3, "swept entry ~0.093 s")
 	end)
 
-	test("foot fault boundary: Court.behindBaseline", function()
-		expect.truthy(Court.behindBaseline(-45.01, "A"), "-45.01 on A")
-		expect.truthy(Court.behindBaseline(-45, "A"), "-45 (on the edge) on A")
-		expect.equal(Court.behindBaseline(-44.99, "A"), false, "-44.99 on A")
-		expect.equal(Court.behindBaseline(46, "A"), false, "+46 is not A's baseline")
-		expect.truthy(Court.behindBaseline(46, "B"), "+46 on B")
-		expect.equal(Court.behindBaseline(-46, "B"), false, "-46 is not B's baseline")
+	test("foot fault boundary: Court.behindBaseline (T-063 baseline 61)", function()
+		expect.truthy(Court.behindBaseline(-61.01, "A"), "-61.01 on A")
+		expect.truthy(Court.behindBaseline(-61, "A"), "-61 (on the edge) on A")
+		expect.equal(Court.behindBaseline(-60.99, "A"), false, "-60.99 on A")
+		expect.equal(Court.behindBaseline(62, "A"), false, "+62 is not A's baseline")
+		expect.truthy(Court.behindBaseline(62, "B"), "+62 on B")
+		expect.equal(Court.behindBaseline(-62, "B"), false, "-62 is not B's baseline")
 	end)
 
 	test("a Toss is only hittable by its toucher with a Serve; a Serve needs a Toss", function()

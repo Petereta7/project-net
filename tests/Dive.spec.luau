@@ -84,28 +84,36 @@ return function(test)
 		)
 	end)
 
-	test("dive pop from (-20, 1.2, 6) on side A: apex 22, lands (-15, 0.75, 3)", function()
-		local contact = Vector3.new(-20, 1.2, 6)
-		-- Incoming ball whose position at T0 is the contact.
-		local old = Trajectory.new(contact, Vector3.new(5, -20, 0), T0, nil, 80, 0)
-		local traj, flight = TouchMath.buildDive(old, T0, -1)
-		expect.vecNear(traj.p0, contact, 1e-9, "starts at the contact")
-		expect.equal(traj.t0, T0, "t0 = touch time")
-		local g, k = BallSim.feelFor("Dive")
-		expect.near(traj.gravity, g, 1e-9, "Dive feel gravity")
-		expect.near(traj.drag, k, 1e-9, "Dive feel drag")
-		local apex = Trajectory.positionAt(traj, Trajectory.apexTime(traj))
-		expect.near(apex.Y, 22, 1e-3, "apex y")
-		local landTime, landPos = Trajectory.landing(traj, BallSim.floorContactY())
-		expect.vecNear(landPos, Vector3.new(-15, 0.75, 3), 1e-3, "lands mid-court")
-		expect.near(landTime - T0, flight, 1e-3, "flight time")
-		expect.truthy(flight > 1.4 and flight < 1.9, `flight time {flight} in (1.4, 1.9)`)
-		print(string.format("        dive pop flight time %.4f s", flight))
-	end)
+	test(
+		"dive pop from (-27, 1.2, 6) on side A: apex 22, lands (-20.3, 0.75, 3) (T-063 court; was -20 -> -15)",
+		function()
+			local contact = Vector3.new(-27, 1.2, 6)
+			-- Incoming ball whose position at T0 is the contact.
+			local old = Trajectory.new(contact, Vector3.new(5, -20, 0), T0, nil, 80, 0)
+			local traj, flight = TouchMath.buildDive(old, T0, -1)
+			expect.vecNear(traj.p0, contact, 1e-9, "starts at the contact")
+			expect.equal(traj.t0, T0, "t0 = touch time")
+			local g, k = BallSim.feelFor("Dive")
+			expect.near(traj.gravity, g, 1e-9, "Dive feel gravity")
+			expect.near(traj.drag, k, 1e-9, "Dive feel drag")
+			local apex = Trajectory.positionAt(traj, Trajectory.apexTime(traj))
+			expect.near(apex.Y, 22, 1e-3, "apex y")
+			local landTime, landPos = Trajectory.landing(traj, BallSim.floorContactY())
+			expect.vecNear(landPos, Vector3.new(-20.3, 0.75, 3), 1e-3, "lands mid-court")
+			expect.near(landTime - T0, flight, 1e-3, "flight time")
+			expect.truthy(flight > 1.4 and flight < 1.9, `flight time {flight} in (1.4, 1.9)`)
+			print(string.format("        dive pop flight time %.4f s", flight))
+		end
+	)
 
 	test("dive pop on side B mirrors the target", function()
 		local target = TouchMath.divePopTarget(Vector3.new(15, 1, -8), 1)
-		expect.vecNear(target, Vector3.new(15, 0.75, -4), 1e-9, "side B target")
+		expect.vecNear(
+			target,
+			Vector3.new(20.3, 0.75, -4),
+			1e-5,
+			"side B target (T-063: PopTargetX 20.3, float32)"
+		)
 	end)
 
 	test("A-025: claimed root near the predicted lunge path passes, far off fails", function()

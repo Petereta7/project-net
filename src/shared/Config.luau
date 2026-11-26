@@ -59,7 +59,7 @@ local Config = {
 
 	Movement = {
 		WalkSpeed = 16, -- GDD 3.2, studs/s
-		SprintSpeed = 24, -- GDD 3.2, studs/s
+		SprintSpeed = 24.4, -- T-065 human: SPIKED baseline to baseline in 5 s sprinting, round(Court.Length / 5, 0.1) (was 24); GDD 3.2, studs/s
 		BumpStanceSpeedMultiplier = 0.6, -- GDD 3.2
 	},
 
@@ -96,8 +96,8 @@ local Config = {
 	Receive = {
 		ChargeTime = 0.35, -- GDD 3.4, seconds for charge 0 -> 1
 		MaxAngularErrorDegrees = 22, -- GDD 3.4 / T-016 (was 35), error at charge 0 (scaled by 1 - charge)
-		ShortDistance = 12, -- T-040 human: court 1.5x (was 8); GDD 3.4 / T-015, studs, pass distance with the camera pitched fully up or down
-		LongDistance = 39, -- T-040 human: court 1.5x (was 26); GDD 3.4 / T-015, studs, pass distance with a level camera
+		ShortDistance = 16.3, -- T-063 human: SPIKED court ≈ 12 × the character height, ×61/45 (was 12); T-040 human: court 1.5x (was 8); GDD 3.4 / T-015, studs, pass distance with the camera pitched fully up or down
+		LongDistance = 52.9, -- T-063 human: SPIKED court ≈ 12 × the character height, ×61/45 (was 39); T-040 human: court 1.5x (was 26); GDD 3.4 / T-015, studs, pass distance with a level camera
 		ArcHeight = 16, -- GDD 3.4 / T-032 human feel note: +33 % (was 12); studs, apex above the contact point
 		DistanceAtZeroCharge = 0.4, -- GDD 3.4 / T-033 TUNE, fraction of the pass distance at charge 0 (1 at full charge)
 		-- T-021 / R-006 receive hitbox: thin oriented slab centred on the body, front edge low, back edge high; T-037
@@ -127,8 +127,8 @@ local Config = {
 		},
 		BufferTime = 0.1, -- T-021 TUNE, s: F / R pressed before the ball is in the set hitbox stays armed this long
 		TravelTime = 1.1, -- GDD 3.5, seconds
-		ShortDistance = 9, -- T-040 human: court 1.5x (was 6); T-018 TUNE, studs, set distance with the camera pitched fully up or down
-		LongDistance = 27, -- T-040 human: court 1.5x (was 18); T-018 TUNE, studs, set distance with a level camera
+		ShortDistance = 12.2, -- T-063 human: SPIKED court ≈ 12 × the character height, ×61/45 (was 9); T-040 human: court 1.5x (was 6); T-018 TUNE, studs, set distance with the camera pitched fully up or down
+		LongDistance = 36.6, -- T-063 human: SPIKED court ≈ 12 × the character height, ×61/45 (was 27); T-040 human: court 1.5x (was 18); T-018 TUNE, studs, set distance with a level camera
 		TargetAboveNet = 4, -- T-018 TUNE, studs, the set target is this far above the net top (a hittable point)
 	},
 
@@ -148,7 +148,7 @@ local Config = {
 		Speed = 22, -- GDD 3.6, studs/s
 		BlockerClearance = 1.5, -- GDD 3.6, studs apex clears highest opposing blocker's hands
 		NetClearance = 3, -- GDD 3.6, studs above net top when no blocker
-		MaxLandingDistanceFromNet = 9, -- T-040 human: court 1.5x (was 6); GDD 3.6, studs; T-019 lands exactly this far from the net along the camera yaw
+		MaxLandingDistanceFromNet = 12.2, -- T-063 human: SPIKED court ≈ 12 × the character height, ×61/45 (was 9); T-040 human: court 1.5x (was 6); GDD 3.6, studs; T-019 lands exactly this far from the net along the camera yaw
 		MinAcrossNet = 0.25, -- T-019, horizontal aim must point at least this much (unit X) across the net, else straight across
 		MaxFlightTime = 3, -- T-019, s: longest flight searched for one that clears the net
 		FallbackFlightTime = 1, -- T-019, s: flight used if none up to MaxFlightTime clears
@@ -183,14 +183,14 @@ local Config = {
 			Length = 5, -- along the dive direction (box local Z)
 		},
 		HitWindowAfter = 0.2, -- T-024 TUNE, s: the dive box stays active this long into the recovery
-		PopTargetX = 15, -- T-040 human: court 1.5x (was 10); T-024 TUNE, studs from the net on the diver's own side (mid-court) the pop lands
+		PopTargetX = 20.3, -- T-063 human: SPIKED court ≈ 12 × the character height, ×61/45 (was 15); T-040 human: court 1.5x (was 10); T-024 TUNE, studs from the net on the diver's own side (mid-court) the pop lands
 		PopApexY = 22, -- T-024 TUNE (GDD 3.8 note), absolute apex height of the dive pop
 	},
 
 	-- T-048 serve (GDD 3.10). No spin / no curve (human, GDD 3.1b). Side A serves from x = -(halfLength + BaselineGap).
 	Serve = {
 		Clock = 8, -- GDD 3.10, seconds
-		BaselineGap = 3, -- T-048, studs: the serve spot is this far behind the baseline
+		BaselineGap = 4.1, -- T-063 human: SPIKED court ≈ 12 × the character height, ×61/45 (was 3); T-048, studs: the serve spot is this far behind the baseline
 		HoldUp = 1.5, -- T-048, studs: held ball / toss start = root + up x HoldUp ...
 		HoldForward = 1, -- T-048, studs: ... + horizontal facing x HoldForward
 		FloaterTossHeight = 4, -- T-048 TUNE, studs: floater toss apex above the toss start
@@ -198,9 +198,10 @@ local Config = {
 		HandForward = 1, -- T-048, studs: ... + horizontal facing x HandForward
 		HitRadius = 1.5, -- T-048 TUNE, studs: floater hit sphere radius (x the Zone hitbox multiplier)
 		BufferTime = 0.1, -- T-048 TUNE, s: LMB pressed before the toss is in the hit sphere stays armed this long
-		ShortDepth = 6, -- T-048 TUNE, studs past the net with the camera pitched fully up or down
-		LongDepth = 39, -- T-048 TUNE, studs past the net with a level camera
-		MaxYawDegrees = 30, -- T-048 TUNE, degrees the serve may aim away from straight across
+		ShortDepth = 8.1, -- T-063 human: SPIKED court ≈ 12 × the character height, ×61/45 (was 6); T-048 TUNE, studs past the net with the camera pitched fully up or down
+		LongDepth = 52.9, -- T-063 human: SPIKED court ≈ 12 × the character height, ×61/45 (was 39); T-048 TUNE, studs past the net with a level camera
+		MaxYawDegrees = 30, -- T-048 TUNE, degrees the serve may aim away from straight across (outer bound; R-026 SideMargin clamps the target)
+		SideMargin = 1.5, -- R-026 TUNE, studs: a serve target's |Z| is clamped to Court.halfWidth() − this (keeps it in, inside the antennas)
 		NetClearance = 2, -- T-048 TUNE, studs above the net top where the serve crosses the net plane
 		FloaterFlightTime = 1.0, -- T-048 TUNE, s: shortest floater flight (longer if needed to clear the net)
 		MaxFlightTime = 3, -- T-048, s: longest flight searched for one that clears the net (solver limit)
@@ -261,24 +262,24 @@ local Config = {
 		Enabled = true, -- T-013, dev/practice mode (turn off once matches exist)
 		Interval = 4, -- T-013 TUNE, seconds from the previous ball landing to the next launch
 		StartDelay = 1, -- T-013, seconds from choosing a mode to the first launch
-		MachineNetDistance = 36, -- T-040 human: court 1.5x (was 24); T-013, machine launch point X on side B
+		MachineNetDistance = 48.8, -- T-063 human: SPIKED court ≈ 12 × the character height, ×61/45 (was 36); T-040 human: court 1.5x (was 24); T-013, machine launch point X on side B
 		MachineHeight = 9, -- T-013, machine launch point Y
-		MachineZRange = 15, -- T-040 human: court 1.5x (was 10); T-013, launch Z is random in +-this
+		MachineZRange = 20.3, -- T-063 human: SPIKED court ≈ 12 × the character height, ×61/45 (was 15); T-040 human: court 1.5x (was 10); T-013, launch Z is random in +-this
 		ReceiveFlightTime = 1.2, -- T-013 TUNE, seconds, serve-like ball
 		ReceiveSpread = 4, -- T-013, studs; lands within this of the player
-		ReceiveMinNetDistance = 9, -- T-040 human: court 1.5x (was 6); T-013, studs; target never closer to the net (so the ball clears it)
+		ReceiveMinNetDistance = 12.2, -- T-063 human: SPIKED court ≈ 12 × the character height, ×61/45 (was 9); T-040 human: court 1.5x (was 6); T-013, studs; target never closer to the net (so the ball clears it)
 		SetFlightTime = 1.6, -- T-013 TUNE, seconds, soft high ball
 		SetLeadDistance = 2, -- T-013, studs in front of the player (net-side)
 		SetMinNetDistance = 5, -- T-060: the 10.4 net (was 3; at 3 the machine set hits it, worst -1.38; 5 clears by 2.73); T-040: court 1.5x (was 2); T-013, studs; target never closer to the net
 		SpikeReachFraction = 0.6, -- T-013, apex = net top + Jump.RunMaxHeight x this + SpikeApexAboveReach (T-061: approach spike)
 		SpikeApexAboveReach = 3, -- T-013, studs
 		SpikeApexNetDistance = 3, -- T-013, studs from the net on side A
-		SpikeSetterNetDistance = 12, -- T-040 human: court 1.5x (was 8); T-013, the set comes from a setter spot this far from the net on side A
+		SpikeSetterNetDistance = 16.3, -- T-063 human: SPIKED court ≈ 12 × the character height, ×61/45 (was 12); T-040 human: court 1.5x (was 8); T-013, the set comes from a setter spot this far from the net on side A
 		SpikeSetterHeight = 4, -- T-013, studs
 		BlockSpikerNetDistance = 2, -- T-013, the attack is hit this far from the net on side B
 		BlockSpikerHeight = 18.8, -- T-057: +3.6 with the SPIKED jump (was 15.2; T-051 11 -> 15.2); T-013, studs (GDD: spike from y ~ 11)
 		BlockSpeed = 50, -- T-013 TUNE, studs/s along the straight line to the target
-		BlockMinNetDistance = 12, -- T-040 human: court 1.5x (was 8); T-013, studs; target never closer to the net (so the ball clears it)
+		BlockMinNetDistance = 16.3, -- T-063 human: SPIKED court ≈ 12 × the character height, ×61/45 (was 12); T-040 human: court 1.5x (was 8); T-013, studs; target never closer to the net (so the ball clears it)
 	},
 
 	Net = {
@@ -1076,11 +1077,11 @@ local Config = {
 	},
 
 	Court = {
-		Length = 90, -- T-040 human: court 1.5x (was 60); T-002, studs along X (both halves)
-		Width = 45, -- T-040 human: court 1.5x (was 30); T-002, studs along Z
+		Length = 122, -- T-063 human: SPIKED court ≈ 12 × the character height, Length = 2 × Width (was 90); T-040 human: court 1.5x (was 60); T-002, studs along X (both halves)
+		Width = 61, -- T-063 human: SPIKED court ≈ 12 × the character height, round(12 × 5.089) (was 45); T-040 human: court 1.5x (was 30); T-002, studs along Z
 		NetHeight = 10.4, -- T-060 human: SPIKED net ≈ 2.04 × / mesh ≈ 1.01 × the character height (was 7.5 / 3); T-002, studs, top of net
 		NetThickness = 0.3, -- T-002, studs
-		OutMargin = 22.5, -- T-040 human: court 1.5x (was 15); T-002, studs beyond lines before ball is out of play
+		OutMargin = 30.5, -- T-063 human: SPIKED court ≈ 12 × the character height, ×61/45 (was 22.5); T-040 human: court 1.5x (was 15); T-002, studs beyond lines before ball is out of play
 		LineWidth = 0.3, -- T-005, studs, boundary lines painted inside the court edge (lines count as in)
 		FloorThickness = 1, -- T-005, studs, floor parts; top surface at Y = 0
 		NetDepth = 5.1, -- T-060 human: SPIKED net ≈ 2.04 × / mesh ≈ 1.01 × the character height (was 7.5 / 3); T-005, studs, vertical extent of the net mesh below NetHeight
