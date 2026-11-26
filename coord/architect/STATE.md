@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** b50dcad
+- **Last reviewed commit:** 1918574
 - **Current milestone:** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-081
 - **Next review ID:** R-043
@@ -9,6 +9,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 11:27 PM PST LIVE: T-068 follow-up (f4210ec/a16f2e2) reviewed: R-039 + R-041 CLOSED, A-043 done, freeze-edge InputWindows rows in (−1 landing row = R-038's late start, expected), real-input freeze + click verified. T-068 waits on R-042 + human 2-player run (HUMAN.md). Coder A claimed T-080; R-042 right after.
 - 11:25 PM PST LIVE: human clarified "hitbox accuracy" = **the Stillpoint map**. Offline probe (scratchpad sp4/tests/mapcheck.luau): map vs live dummy block over 5 contacts → 8 / 13,733 cells false-red (chord sag), 0 false-blue → **R-042 major** (chord refine, moving defenders via stored velocity, server snaps pick) folded into the T-068 follow-up. T-080 serve-sphere fix stays queued (real bug, found on the way). Human's Studio MCP websocket dropped ~11:22 and they reconnected.
 - 11:05 PM PST LIVE: human: "verify the hitbox accuracy again". Offline RigFK (T062) check: receive / set / dive / block / spike all register with the body inside; **floater serve sphere (0,+5,−1) r 1.5 is 1–4 studs above the highest reachable hand (+2.35)** → **T-080** (serve sphere on the ServePunch hand, draw it, HitboxBody.spec guard) + **X-009** Studio boundary check (visualizer = client = server, tolerance band, Zone, lag). Asked the human whether to also centre the spike sphere on the hand / lower the block box (both lenient, not wrong). Probe script in scratchpad hb3/tests/probe.luau.
 - 10:58 PM PST LIVE: **T-068 BUILT, not accepted** (core verified: pick lands 0.00 studs, map matches drawing, dummy blocks). Owed in one follow-up: InputWindows freeze rows, real-input freeze + pick, lag 0.1 run, 2-player run, R-039, **R-041** (rejected pick locks the map; opponents' Zone missing), **A-043** (receive boxes grounded only). Human told the ability is playable (key 4 dummies, key 1 freeze, click a cell).

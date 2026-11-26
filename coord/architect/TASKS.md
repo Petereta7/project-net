@@ -20,7 +20,8 @@
 > **T-077 DONE + ACCEPTED (10:10 PM).** **Both coders, Stillpoint:** **T-067 ✅ ACCEPTED → T-068 Stillpoint map + click (incl. dummies)** — Coder A builds both (Coder B
 > isn't running); if Coder B starts, B takes T-068's pure parts (`TouchMath.buildSpikeTo`, `StillpointMath` coverage grid + tests) while A does
 > T-067. **R-024 CLOSED @ 87c12b1; Coder A claimed T-067 (10:08 PM).**
-> **Then T-080 hitbox accuracy (serve sphere on the hand, serve sphere drawn, HitboxBody test) + X-009 Studio boundary check (human 11:05 PM).**
+> **T-068 follow-up DONE @ a16f2e2 (reviewed 11:27 PM: R-039 / R-041 / A-043 fixed, freeze rows in, real-input freeze + click verified). T-068 still needs R-042 + the human's 2-player run (HUMAN.md).**
+> **Then T-080 hitbox accuracy (claimed — finish it) → R-042 Stillpoint map accuracy (human 11:20 PM, the human's actual question — right after T-080) → X-009 Studio boundary check.**
 > **Then R-038 Stillpoint freeze starts at the press (part of the ability, before T-078).**
 > **Then T-079 bug-class guards (30/60/144 fps rows, clock + float32 lint, malformed payloads) — lane B; Coder A if B isn't running.**
 > **Then T-078 spike SPIKED-style (human 10:25 PM: "make those changes once you finish the ability" — arm ×2.5 no wait, building wind-up, tuck on).**

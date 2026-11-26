@@ -579,7 +579,7 @@
   are fine for touches (auth always non-nil there).
 
 ### R-042 — major (human 11:20 PM PST: "the hitbox accuracy for the Stillpoint ability") — the blue / red map can show red where the ball does get blocked, and is blind to defenders who are moving
-- **Status:** OPEN — part of the T-068 follow-up (required before T-068 is ACCEPTED), lane A.
+- **Status:** OPEN — lane A, right after T-080 (required before T-068 is ACCEPTED).
 - **Architect offline check:** StillpointMath.coverage with the DummyService blocker, compared against what DummyService actually does live
   (60 Hz chords of the real trajectory, blockSweepFraction tolerance 0, blockIncoming) and against a 240-chord reference, over 5 contacts:
 
@@ -623,7 +623,7 @@
   - Pick 3 blue (receive) cells: the ball passes through the receiver's drawn box (dummies don't play it; check the logged path vs the box).
   - Log a table: cell, colour, outcome.
 
-### R-041 — minor (A–L sweep on T-068: classes C, L, B) — a rejected pick locks the map; opponents' Zone is missing from the map
+### R-041 — minor [FIXED @ a16f2e2, verified 11:27 PM PST: pick answers + re-pick state table, NetZoneUntil per defender] (A–L sweep on T-068: classes C, L, B) — a rejected pick locks the map; opponents' Zone is missing from the map
 - **Status:** OPEN — fold into T-068's follow-up (lane A).
 - **Problem 1 (`StillpointController` line 248 / 256, class C + L):** the first click sets `state.picked = true` and every later click is ignored.
   The server can reject a pick (no_path from a float edge between the client's and the server's solve, the rate limit, a cell on the net-shadow
@@ -672,7 +672,7 @@
   - accepted, with no `Dive refused`;
   - force a refusal (set stamina 5 via the debug op): the lunge cancels within one trip and the recover pose plays.
 
-### R-039 — minor (first bug-class sweep, class D exit paths, on T-067) — a character that respawns during a freeze isn't frozen; a practice change during a freeze drops the wrong ball
+### R-039 — minor [FIXED @ a16f2e2, verified 11:27 PM PST: TechniqueMath.freezeExit table, held new characters, state.traj check] (first bug-class sweep, class D exit paths, on T-067) — a character that respawns during a freeze isn't frozen; a practice change during a freeze drops the wrong ball
 - **Status:** OPEN — fold into T-068 (same files, lane A).
 - **Problem 1 (`TechniqueService` holdRoots line 90 / `FreezeController` onFreeze line 70):** roots are anchored once, at the freeze start. If any
   player other than the hitter resets / respawns in the 2 s (the hitter's own reset ends the freeze, fine), the **new** character is not anchored on
