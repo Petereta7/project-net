@@ -3018,3 +3018,49 @@ NeckLift −1, Shrug 0.04, Inhale 0.4. The old spec's RootBob / ShoulderComp / E
   - the 5°/s every-joint motion metric over a sampled flight.
 
   Until then the spike still ends on the static Airborne hold at 0.60.
+
+### T-076 — pass 2a @ a41f7c1 (items 7–9: flight blend, drift, §9 metric; R-034 still owed) (Coder A)
+- **Item 7, flight hold:** the static `Airborne` hold is replaced by `PoseMath.flightPose(rise / hang / fall, vy, Anim.Flight.FullVy)`.
+  - The new poses are `FlightRise` (arms high from the take-off swing, legs long, toes pointed) and `FlightFall` (arms forward / out, hips
+    flex 22, knees −36, chin level). `Airborne` stays as the apex hang between them.
+  - The blend is **linear in vy**, not eased, so the blended joints move at a steady speed through the apex too. `FullVy` is 73, just
+    above the fastest launch (running full jump: 72.3), so the rise never clamps into a static pose. A test checks that.
+  - Every one-shot whose last key is `@hold` now ends into this live blend.
+- **Item 8, drift on everything airborne (holds and one-shots): `PoseMath.flightDrift`.**
+  - Two-axis joints circle 1.5° at 1 Hz, which is a constant 9.4°/s with no turnaround. The circle uses axes the blend doesn't touch:
+    Neck yaw / roll and hip yaw / roll. Root, Waist and the wrists are drift-only.
+  - Elbows and knees can only bend one way, so instead they flex 8°/s up to 10° (arms soften, knees start to give before landing).
+  - The weight settles in and out over 0.12 s. The drift is taken back out of `st.output`, so a shot's `@from` (Spike, Landing) doesn't
+    add it twice. The dive is excluded.
+  - All six values are in TuneList → Animation.
+  - **Not done:** "arms trailing the body's vertical acceleration". The vy blend makes the arms follow the vertical speed instead.
+- **Item 9, metric:** `tests/FlightSim.luau` builds each flight at 60 fps the way `stepCharacter` does (float jump vy, hold switches and
+  blends, one-shots with `@from` / `@hold`, the R-019 mask, BlockPress additive, drift). `tools/flight_report.luau` prints the numbers.
+  Flights covered: plain full, plain tap, spike, feint, jump set, block.
+  - **No joint (Root…Wrists, hips, knees) is still for 2+ frames in any of the six flights** ✅
+  - **Speed change ≤ 600°/s holds on the flight-hold frames and at every shot → hold hand-over** (worst: 410, the SpikeCharge cocking
+    blend) ✅
+  - **Inside the existing one-shots it does not hold**, and this pass didn't change that: take-off knees 1165 @ 0.05, take-off
+    shoulders ~2150, spike-start shoulder 2795. These are the accepted QuadOut fast starts (the spike whip is meant to be instant).
+    **Architect: is the 600 rule meant for the one-shot whips too?** If so, that is a re-easing task of its own (Q-worthy). I didn't
+    soften the spike for it.
+  - Not modelled offline: the head look-at, which replaces the pose's Neck with a smoothed look at the ball. Live data is below.
+- **One pose change:** `SetFollow` knees −5 → L −10 / R −12, i.e. they keep `SetExtend`'s values. The 5° re-straighten fought the air knee
+  flex, and the jump set's knees stalled for 2 frames. On the floor the ground set's follow-through knees stay 5° more bent.
+- **Tests:** new `Flight.spec` (6 tests):
+  - flightPose endpoints, clamp, linearity and apex continuity;
+  - FullVy against the fastest launch;
+  - feet ≥ 1.4, §8 and no leg overlap at every vy;
+  - drift: constant speed, ≤ 1.5 × Amp, hinge rate / cap / fade;
+  - §9 over the six flights;
+  - shot hand-overs.
+- **Checks:** stylua ✅ selene 0/0/0 ✅ lune 454 passed / 0 failed (40 specs) ✅ rojo build ✅ analyze ✅ (only the existing
+  PlaceOwner DeprecatedApi warning)
+- **Playtest:** Studio was idle in Edit and Rojo synced (Config source has `Anim.Flight`). Play started and stopped by me. Real jumps via
+  `InputInject` "Jump", with every Motor6D.Transform sampled on PreSimulation after BodyAnimator:
+  - tap (40 air frames) and full (53 air frames): **0 frames under 5°/s for any of the 13 joints**, Neck included (live look-at).
+  - Console: only the known `rbxassetid://203785492` lines.
+  - Not captured: no screenshots this pass (the motion is the point; MCP capture latency is longer than a jump).
+- **Still owed (pass 2b): R-034.** `JumpMath.timeToLand`, then fit the post-contact keys so a tap spike's follow-through ends before
+  touchdown. The harness shows the problem too: the full-jump spike starts at the apex (0.48 s) and runs 0.6 s, but the flight ends at
+  0.967 s, so Landing cuts it.
