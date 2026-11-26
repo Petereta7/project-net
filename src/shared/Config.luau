@@ -239,6 +239,26 @@ local Config = {
 			PracticeCooldown = 3, -- T-067 TUNE, s: the cooldown while any practice mode is on (repeat testing)
 			FreezeTime = 2, -- T-067 TUNE GDD 3.12b, s of real time the world stays frozen without a pick
 			RequestInterval = 0.2, -- T-067, s: activation requests closer than this per player are dropped (rate limit)
+			-- T-068 part 2: coverage map + pick.
+			CellSize = 1, -- T-068 TUNE, studs: coverage map cell size over the opponent's half
+			MapCellsPerFrame = 900, -- T-068: the client computes the map over a few frames, this many cells per frame (~10 ms)
+			PathSegments = 8, -- T-068, the spike path is swept against the boxes in this many straight pieces (a spike barely curves)
+			NetClearance = 0, -- T-068 TUNE, studs above the tape band (net top + ball radius) a targeted spike must cross at
+			MaxFlightTime = 3, -- T-068, s: buildSpikeTo searches flight times up to this
+			MapHeight = 62, -- T-068 TUNE, studs: the map camera's height above the floor (the opponent half fills the screen height)
+			MapTween = 0.25, -- T-068 TUNE, s: camera tween into / out of the map view (real time)
+			MapGray = 0.7, -- T-068 TUNE (0.85 read washed out in the Studio capture): the hitter's ColorCorrection saturation is -this (gray, but blue / red still read; others -1)
+			TileTransparency = 0.4, -- T-068 TUNE: coverage tiles 0.6 opacity
+			PickInterval = 0.1, -- T-068, s: pick requests closer than this per player are dropped (rate limit)
+			-- T-068 practice dummies (key 4 while practice is enabled): 1 blocker at the net (anchored in the air, its block
+			-- box over the net top) + 5 receivers standing on side B, all facing the net (-X).
+			DummyBlockerX = 1.5, -- T-068 TUNE, studs: blocker root X (within Block.MaxNetDistance)
+			DummyBlockerRootY = 9, -- T-068 TUNE, studs: blocker root height (box 10.7..13.7 over the 10.4 net top)
+			DummyReceiverPairs = { -- T-068 TUNE, studs: receiver roots at (X, +Z) and (X, -Z) on side B ...
+				{ X = 16, Z = 17 },
+				{ X = 34, Z = 10 },
+			},
+			DummyBackReceiverX = 50, -- T-068 TUNE, studs: ... plus one at (this, 0)
 		},
 		HexPowerMultiplier = 0.8, -- GDD 3.12 (-20% power)
 		HexHitboxMultiplier = 0.8, -- GDD 3.12 (-20% hitbox)

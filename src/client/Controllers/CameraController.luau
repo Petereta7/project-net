@@ -55,6 +55,10 @@ local distance = ClientSettings.get("StartZoom")
 local lockActive = false
 -- Studio only (T-046 captures): camera position in the character's root space, looking at the root; nil = normal camera.
 local overrideOffset: Vector3? = nil
+-- T-068: Stillpoint map view: the camera tweens from `from` to `to` over `tween` s (os.clock), cursor free; nil = normal.
+type MapView = { from: CFrame, to: CFrame, start: number, tween: number }
+local mapView: MapView? = nil
+local mapReturn: MapView? = nil -- tweening back from the map to the normal camera
 local crosshair: Frame
 local rayParams = RaycastParams.new()
 rayParams.FilterType = Enum.RaycastFilterType.Exclude
@@ -135,6 +139,20 @@ local function step()
 		camera.CameraType = Enum.CameraType.Scriptable
 	end
 
+	local view = mapView
+	if view then
+		-- T-068: the map owns the camera and the cursor.
+		lockActive = false
+		UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+		UserInputService.MouseIconEnabled = true
+		crosshair.Visible = false
+		local a = if view.tween > 0 then math.clamp((os.clock() - view.start) / view.tween, 0, 1) else 1
+		local eased = a * a * (3 - 2 * a)
+		camera.CFrame = view.from:Lerp(view.to, eased)
+		camera.Focus = CFrame.new(view.to.Position + view.to.LookVector * 10)
+		return
+	end
+
 	lockActive = wantsLock()
 	if lockActive then
 		UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
@@ -165,7 +183,18 @@ local function step()
 	local hit = Workspace:Raycast(focus, desired - focus, rayParams)
 	local hitDistance = if hit then (hit.Position - focus).Magnitude else nil
 	local pos = CameraMath.pullIn(focus, desired, hitDistance, CAM.CollisionPadding, CAM.MinDistance)
-	camera.CFrame = CFrame.new(pos) * CameraMath.rotation(yaw, pitch)
+	local normal = CFrame.new(pos) * CameraMath.rotation(yaw, pitch)
+	local back = mapReturn
+	if back then
+		-- T-068: ease from where the map left the camera back to the live aim camera.
+		local a = if back.tween > 0 then math.clamp((os.clock() - back.start) / back.tween, 0, 1) else 1
+		if a >= 1 then
+			mapReturn = nil
+		else
+			normal = back.from:Lerp(normal, a * a * (3 - 2 * a))
+		end
+	end
+	camera.CFrame = normal
 	camera.Focus = CFrame.new(focus)
 end
 
@@ -203,6 +232,20 @@ local function buildCrosshair()
 	dot.Parent = gui
 	gui.Parent = player:WaitForChild("PlayerGui")
 	crosshair = dot
+end
+
+-- T-068: show the Stillpoint map from `to` (tween `tween` s from the current camera), or (nil) go back to the normal
+-- camera (same tween). While the map is shown the cursor is free and the crosshair hidden.
+function CameraController:SetMapView(to: CFrame?, tween: number)
+	local camera = Workspace.CurrentCamera
+	local current = if camera then camera.CFrame else (to or CFrame.identity)
+	if to then
+		mapView = { from = current, to = to, start = os.clock(), tween = tween }
+		mapReturn = nil
+	elseif mapView then
+		mapView = nil
+		mapReturn = { from = current, to = current, start = os.clock(), tween = tween }
+	end
 end
 
 -- Current yaw in degrees (0 = looking along -Z).

@@ -1,0 +1,277 @@
+--!strict
+-- T-068 Stillpoint part 2: TouchMath.buildSpikeTo (targeted full-power spike), the coverage map (StillpointMath) and the
+-- pick validation table.
+
+local BallSim = require("../src/shared/BallSim")
+local Config = require("../src/shared/Config")
+local Court = require("../src/shared/Court")
+local StillpointMath = require("../src/shared/StillpointMath")
+local TouchMath = require("../src/shared/TouchMath")
+local Trajectory = require("../src/shared/Trajectory")
+local expect = require("./expect")
+
+local SIDE_A = -1
+-- A hitter on side A, mid-air near the net.
+local CONTACT = Vector3.new(-3, 13, 0)
+
+local function facingMinusX(pos: Vector3): CFrame
+	return CFrame.lookAt(pos, pos - Vector3.xAxis)
+end
+
+-- Standing root height of a receiver (hip height 2 + half of a 2-stud root).
+local STANDING_Y = 3
+
+return function(test)
+	test("buildSpikeTo lands on 3 targets at full spike speed (1e-2)", function()
+		for _, target in { Vector3.new(20, 0, 0), Vector3.new(45, 0, -20), Vector3.new(58, 0, 28) } do
+			local traj, why = TouchMath.buildSpikeTo(CONTACT, target, 1, SIDE_A)
+			expect.truthy(traj, `path to {target}: {why}`)
+			local t = traj :: Trajectory.Trajectory
+			local _, land = Trajectory.landing(t, BallSim.floorContactY())
+			expect.truthy(math.abs(land.X - target.X) <= 1e-2, `X {land.X} vs {target.X}`)
+			expect.truthy(math.abs(land.Z - target.Z) <= 1e-2, `Z {land.Z} vs {target.Z}`)
+			expect.truthy(
+				math.abs(t.v0.Magnitude - Config.Spike.MaxSpeed) <= 1e-3,
+				`speed {t.v0.Magnitude} = MaxSpeed`
+			)
+			local g, k = BallSim.feelFor("Spike")
+			expect.equal(t.gravity, g, "spike gravity")
+			expect.equal(t.drag, k, "spike drag")
+		end
+	end)
+
+	test("buildSpikeTo: power scales the speed; t0 is kept", function()
+		local traj =
+			TouchMath.buildSpikeTo(CONTACT, Vector3.new(30, 0, 5), 1.2, SIDE_A, 50) :: Trajectory.Trajectory
+		expect.truthy(math.abs(traj.v0.Magnitude - Config.Spike.MaxSpeed * 1.2) <= 1e-3, "x1.2 speed")
+		expect.equal(traj.t0, 50, "t0")
+	end)
+
+	test("buildSpikeTo: nil behind the net shadow, out, on the own side, past an antenna", function()
+		local traj, why = TouchMath.buildSpikeTo(CONTACT, Vector3.new(1, 0, 0), 1, SIDE_A)
+		expect.equal(traj, nil, "right behind the net")
+		expect.equal(why, "net", "reason net")
+		_, why = TouchMath.buildSpikeTo(CONTACT, Vector3.new(Court.halfLength() + 2, 0, 0), 1, SIDE_A)
+		expect.equal(why, "out", "past the baseline")
+		_, why = TouchMath.buildSpikeTo(CONTACT, Vector3.new(20, 0, Court.halfWidth() + 1), 1, SIDE_A)
+		expect.equal(why, "out", "past the sideline")
+		_, why = TouchMath.buildSpikeTo(CONTACT, Vector3.new(-20, 0, 0), 1, SIDE_A)
+		expect.equal(why, "out", "own side")
+		-- Contact outside the antenna, landing just inside the far sideline close to the net: crosses outside.
+		_, why = TouchMath.buildSpikeTo(Vector3.new(-3, 13, -40), Vector3.new(2.5, 0, -29), 1, SIDE_A)
+		expect.equal(why, "antenna", "outside the antenna")
+	end)
+
+	test(
+		"buildSpikeTo: every accepted path clears the net / tape / antenna by BallSim.plan (2-stud grid, 2 contacts)",
+		function()
+			for _, contact in { CONTACT, Vector3.new(-6, 15, 20) } do
+				local accepted, refused = 0, 0
+				for _, cell in StillpointMath.cellCentres(SIDE_A, 2) do
+					local traj, why = TouchMath.buildSpikeTo(contact, cell, 1, SIDE_A)
+					if traj then
+						accepted += 1
+						local plan = BallSim.plan(traj)
+						expect.truthy(
+							plan.netTime == nil and plan.tapeTime == nil and plan.faultTime == nil,
+							`accepted path to {cell} hits the net / tape / antenna`
+						)
+					elseif why == "net" or why == "antenna" then
+						refused += 1
+					end
+				end
+				expect.truthy(accepted > 0 and refused > 0, `both outcomes ({accepted} / {refused})`)
+			end
+		end
+	)
+
+	test("cellCentres: 1-stud cells fill the opponent half, all in bounds", function()
+		local cells = StillpointMath.cellCentres(SIDE_A, 1)
+		local hl, hw = Court.halfLength(), Court.halfWidth()
+		expect.equal(#cells, math.floor(hl) * math.floor(2 * hw), "count")
+		for _, c in cells do
+			expect.truthy(c.X > 0 and Court.isIn(c), `in the opponent half {c}`)
+		end
+		local b = StillpointMath.cellCentres(1, 2)
+		for _, c in b do
+			expect.truthy(c.X < 0, "side B hitter -> side A cells")
+		end
+		expect.equal(
+			StillpointMath.snapToCell(Vector3.new(10.3, 0, 0.7), SIDE_A, 1),
+			Vector3.new(10.5, 0, 1),
+			"snap (61 wide: Z centres on whole studs)"
+		)
+		expect.equal(
+			StillpointMath.snapToCell(Vector3.new(-1, 0, 0), SIDE_A, 1),
+			nil,
+			"own side doesn't snap"
+		)
+	end)
+
+	test(
+		"coverage: behind the blocker blue, at a receiver's feet blue, empty corner red, out not drawn",
+		function()
+			local blocker = Vector3.new(
+				Config.Techniques.Stillpoint.DummyBlockerX,
+				Config.Techniques.Stillpoint.DummyBlockerRootY,
+				0
+			)
+			local receiver = Vector3.new(34, STANDING_Y, 12)
+			local defenders: { StillpointMath.Defender } = {
+				{ root = facingMinusX(blocker), block = true, hitboxMult = 1 },
+				{ root = facingMinusX(receiver), block = false, hitboxMult = 1 },
+			}
+			local function cellAt(x: number, z: number): StillpointMath.Cell?
+				local target = Vector3.new(x, 0, z)
+				local traj = TouchMath.buildSpikeTo(CONTACT, target, 1, SIDE_A)
+				if not traj then
+					return nil
+				end
+				local reason =
+					StillpointMath.pathCoveredBy(traj, defenders, Config.Techniques.Stillpoint.PathSegments)
+				return { pos = target, covered = reason ~= nil, reason = reason }
+			end
+			local behind = cellAt(20.5, 0) :: StillpointMath.Cell
+			expect.truthy(behind, "behind the blocker has a path")
+			expect.equal(behind.reason, "block", "behind the blocker -> block")
+			local feet = cellAt(34.5, 12) :: StillpointMath.Cell
+			expect.truthy(feet.covered, "at the receiver's feet -> covered")
+			-- (that path also clips the blocker's hands near the net; the receiver alone covers it too)
+			local feetTraj =
+				TouchMath.buildSpikeTo(CONTACT, Vector3.new(34.5, 0, 12), 1, SIDE_A) :: Trajectory.Trajectory
+			expect.equal(
+				StillpointMath.pathCoveredBy(
+					feetTraj,
+					{ defenders[2] },
+					Config.Techniques.Stillpoint.PathSegments
+				),
+				"receive",
+				"receiver alone: receive box"
+			)
+			-- Most paths from a contact straight in front of the blocker clip its hands; from a contact 10 studs to the side
+			-- the far corner is open.
+			local cornerTraj = TouchMath.buildSpikeTo(
+				Vector3.new(-3, 13, 10),
+				Vector3.new(58.5, 0, -28),
+				1,
+				SIDE_A
+			) :: Trajectory.Trajectory
+			expect.truthy(cornerTraj, "corner has a path")
+			expect.equal(
+				StillpointMath.pathCoveredBy(cornerTraj, defenders, Config.Techniques.Stillpoint.PathSegments),
+				nil,
+				"empty corner -> red"
+			)
+			-- The full map: no out-of-bounds cell drawn, and both colours present.
+			local start = os.clock()
+			local map = StillpointMath.coverage(CONTACT, SIDE_A, 1, defenders, 1)
+			local ms = (os.clock() - start) * 1000
+			print(string.format("    coverage: %d cells drawn in %.1f ms (Lune)", #map, ms))
+			local blue, red = 0, 0
+			for _, c in map do
+				expect.truthy(Court.isIn(c.pos) and c.pos.X > 0, "drawn cell in the opponent's court")
+				if c.covered then
+					blue += 1
+				else
+					red += 1
+				end
+			end
+			expect.truthy(blue > 0 and red > 0, `both colours ({blue} blue / {red} red)`)
+			expect.truthy(#map < #StillpointMath.cellCentres(SIDE_A, 1), "the net shadow isn't drawn")
+		end
+	)
+
+	test("coverage: an inactive blocker's block box doesn't count", function()
+		local blocker = Vector3.new(
+			Config.Techniques.Stillpoint.DummyBlockerX,
+			Config.Techniques.Stillpoint.DummyBlockerRootY,
+			0
+		)
+		local traj =
+			TouchMath.buildSpikeTo(CONTACT, Vector3.new(20.5, 0, 0), 1, SIDE_A) :: Trajectory.Trajectory
+		local segments = Config.Techniques.Stillpoint.PathSegments
+		expect.equal(
+			StillpointMath.pathCoveredBy(
+				traj,
+				{ { root = facingMinusX(blocker), block = true, hitboxMult = 1 } },
+				segments
+			),
+			"block",
+			"active"
+		)
+		expect.equal(
+			StillpointMath.pathCoveredBy(
+				traj,
+				{ { root = facingMinusX(blocker), block = false, hitboxMult = 1 } },
+				segments
+			),
+			"receive",
+			"not blocking: no block, but its receive box where it hangs (root 9) still covers the path (spec: any opponent's box as drawn)"
+		)
+	end)
+
+	test("mergeTiles: runs of one colour in a column become one tile", function()
+		local cells: { StillpointMath.Cell } = {
+			{ pos = Vector3.new(0.5, 0, 0.5), covered = true },
+			{ pos = Vector3.new(0.5, 0, 1.5), covered = true },
+			{ pos = Vector3.new(0.5, 0, 2.5), covered = false },
+			{ pos = Vector3.new(0.5, 0, 4.5), covered = false },
+			{ pos = Vector3.new(1.5, 0, 0.5), covered = false },
+		}
+		local tiles = StillpointMath.mergeTiles(cells, 1)
+		expect.equal(#tiles, 4, "tiles")
+		expect.equal(tiles[1].sizeZ, 2, "merged run")
+		expect.equal(tiles[1].centre, Vector3.new(0.5, 0, 1), "merged centre")
+	end)
+
+	test("rootAirborne", function()
+		expect.equal(StillpointMath.rootAirborne(3, 3, 0.5), false, "standing")
+		expect.equal(StillpointMath.rootAirborne(9, 3, 0.5), true, "in the air")
+	end)
+
+	test("pick validation table", function()
+		local function facts(over: { [string]: any }): StillpointMath.PickFacts
+			local f: { [string]: any } = {
+				frozen = true,
+				isHitter = true,
+				realNow = 10,
+				untilT = 12,
+				targetReason = nil,
+				hasPath = true,
+			}
+			for k, v in over do
+				f[k] = v
+			end
+			return f :: any
+		end
+		expect.equal(StillpointMath.pickReason(facts({})), nil, "ok")
+		expect.equal(StillpointMath.pickReason(facts({ frozen = false })), "not_frozen", "no freeze")
+		expect.equal(StillpointMath.pickReason(facts({ isHitter = false })), "wrong_player", "wrong player")
+		expect.equal(StillpointMath.pickReason(facts({ realNow = 12 })), "late", "late")
+		expect.equal(
+			StillpointMath.pickReason(facts({ targetReason = "out_of_court" })),
+			"out_of_court",
+			"out"
+		)
+		expect.equal(StillpointMath.pickReason(facts({ hasPath = false })), "no_path", "no path")
+		expect.equal(
+			StillpointMath.pickReason(facts({ isHitter = false, realNow = 13 })),
+			"wrong_player",
+			"order: wrong player before late"
+		)
+		expect.equal(StillpointMath.pickTargetReason(Vector3.new(20, 0, 0), SIDE_A), nil, "in court")
+		expect.equal(
+			StillpointMath.pickTargetReason(Vector3.new(-20, 0, 0), SIDE_A),
+			"out_of_court",
+			"own side"
+		)
+		expect.equal(StillpointMath.pickTargetReason(Vector3.new(20, 0, 40), SIDE_A), "out_of_court", "wide")
+		expect.equal(StillpointMath.pickTargetReason(Vector3.new(0 / 0, 0, 0), SIDE_A), "malformed", "NaN")
+		expect.equal(
+			StillpointMath.pickTargetReason(Vector3.new(math.huge, 0, 0), SIDE_A),
+			"malformed",
+			"inf"
+		)
+		expect.equal(StillpointMath.pickTargetReason("x", SIDE_A), "malformed", "not a Vector3")
+	end)
+end

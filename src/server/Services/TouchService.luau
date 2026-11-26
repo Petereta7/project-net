@@ -115,7 +115,8 @@
 --   frozen      the world is frozen now, or clientTime is a frozen clock's reading (inside a freeze)
 --   spike_lost  (Spike / Feint) the live ball is this player's timed-out Stillpoint drop (BallService:GetSpikeLost)
 -- No history samples are recorded while frozen. TouchService:CheckSpikeContact runs the spike checks for the
--- Stillpoint activation without hitting.
+-- Stillpoint activation without hitting. T-068: TouchService:StillpointSpike sends the pick (full-power Spike to a point,
+-- TouchMath.buildSpikeTo), StillpointPower = 1 x Zone power.
 --
 -- Debug bridge (Studio only): ServerStorage.NetDebug.TouchDebugRequest (BindableFunction (userId, payload) -> string)
 -- runs the same handler for that player and returns "ok", "ignored" (malformed) or the rejection reason.
@@ -889,6 +890,52 @@ function TouchService:CheckSpikeContact(player: Player, payload: unknown): (bool
 		return false, reason
 	end
 	return true, nil, t
+end
+
+-- T-068 (Stillpoint pick): the hitter's full-power spike from the frozen `contact` to `target`, starting at game time
+-- `t` (the freeze instant; called right after the unfreeze). Power = 1 x the Zone power (stamina is spent as for a
+-- spike, but the pick is always full power), AddTouch, TouchMath.buildSpikeTo, logged like a spike, broadcast as a
+-- Spike by the hitter. Returns the trajectory, or (nil, reason) when buildSpikeTo has no path.
+function TouchService:StillpointSpike(
+	player: Player,
+	contact: Vector3,
+	t: number,
+	target: Vector3,
+	side: number,
+	power: number
+): (Trajectory.Trajectory?, string?)
+	local newTraj, why = TouchMath.buildSpikeTo(contact, target, power, side, t)
+	if not newTraj then
+		return nil, why
+	end
+	PlayerStateService:SpendForTouch(player, Config.Stamina.SpikeCost)
+	PlayerStateService:AddTouch(player)
+	local landTime, landPos = Trajectory.landing(newTraj, BallSim.floorContactY())
+	print(
+		string.format(
+			"[NET] Spike (Stillpoint) by %s power %.2f contact (%.2f, %.2f, %.2f) speed %.1f -> target (%.2f, %.2f) lands (%.2f, %.2f, %.2f) after %.3f s (if unblocked)",
+			player.Name,
+			power,
+			contact.X,
+			contact.Y,
+			contact.Z,
+			newTraj.v0.Magnitude,
+			target.X,
+			target.Z,
+			landPos.X,
+			landPos.Y,
+			landPos.Z,
+			landTime - t
+		)
+	)
+	BallService:SetTrajectory(newTraj, "Spike", player.UserId)
+	return newTraj, nil
+end
+
+-- T-068: the power a Stillpoint pick by this player would use now (1 x Zone power).
+function TouchService:StillpointPower(player: Player): number
+	local zone = PlayerStateService:GetZoneMultipliers(player)
+	return if zone then zone.power else 1
 end
 
 local function addPlayer(player: Player)

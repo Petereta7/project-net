@@ -147,8 +147,21 @@ export type FreezePayload = {
 	hitterId: number,
 	contactPos: Vector3,
 	untilT: number,
+	side: number?, -- T-068: X sign of the hitter's court (-1 = A, +1 = B); the map covers the other half
+	power: number?, -- T-068: the pick's spike power (1 x the hitter's Zone power at the freeze)
 	reason: string?,
 	duration: number?,
+}
+
+-- Client -> server (T-068): the frozen hitter's Stillpoint pick, a floor point in the opponent's court (the client sends
+-- the clicked cell's centre). Untrusted: the server checks sender, time, a finite in-court target and a legal path.
+export type StillpointPickPayload = {
+	target: Vector3,
+}
+
+-- Client -> server (T-068): show (true) or remove (false) the Stillpoint practice dummies. Practice only.
+export type PracticeDummiesPayload = {
+	on: boolean,
 }
 
 -- Client -> server (T-013): choose the practice ball machine mode. Untrusted: the server checks `mode` is one of

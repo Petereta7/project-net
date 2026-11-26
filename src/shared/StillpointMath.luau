@@ -1,0 +1,311 @@
+--!strict
+-- StillpointMath (T-068, GDD 3.12b Stillpoint part 2): the coverage map and the pick rules. Pure: no Instance / `game`
+-- access (loads in Lune).
+--
+-- Coverage (computed once by the hitter's client at the freeze): cells of Techniques.Stillpoint.CellSize over the
+-- opponent's half, in bounds (StillpointMath.cellCentres). For each cell centre the path is
+-- TouchMath.buildSpikeTo(contact, cell, power, side); no path -> the cell isn't drawn. Covered (blue) if the path, swept
+-- in Techniques.Stillpoint.PathSegments straight pieces from the contact to the landing, touches
+--   (a) the block box (TouchMath.blockSweepFraction) of a defender whose block is active (`block` = true), or
+--   (b) the receive box (TouchMath.receiveSweepFraction) of any defender at its frozen root and facing,
+-- the same swept-box tests TouchService uses (ball radius added, no latency tolerance). Otherwise open (red).
+--
+-- Pick (server): StillpointMath.pickTargetReason checks the untrusted target, StillpointMath.pickReason orders the
+-- checks (not_frozen, wrong_player, late, malformed / out_of_court, no_path).
+
+local Config = require("./Config")
+local Court = require("./Court")
+local TouchMath = require("./TouchMath")
+local Trajectory = require("./Trajectory")
+local BallSim = require("./BallSim")
+
+local StillpointMath = {}
+
+-- A defender as the map sees it: frozen root CFrame, whether its block box is active, its Zone hitbox multiplier.
+export type Defender = {
+	root: CFrame,
+	block: boolean,
+	hitboxMult: number,
+}
+
+export type Cell = {
+	pos: Vector3, -- cell centre on the floor (Y = 0)
+	covered: boolean,
+	reason: string?, -- "block" | "receive" when covered
+}
+
+export type PickFacts = {
+	frozen: boolean, -- a freeze is running
+	isHitter: boolean, -- the sender is the frozen hitter
+	realNow: number,
+	untilT: number,
+	targetReason: string?, -- StillpointMath.pickTargetReason (nil = fine)
+	hasPath: boolean, -- TouchMath.buildSpikeTo found a path (only looked at when everything before passed)
+}
+
+-- Cell centres over the opponent's half of a hitter on `side` (-1 = A, +1 = B): X runs from the net to the
+-- opponent's baseline, Z across the court, every centre inside the court (Court.isIn). Y = 0.
+function StillpointMath.cellCentres(side: number, cellSize: number): { Vector3 }
+	local cells = {}
+	local hl, hw = Court.halfLength(), Court.halfWidth()
+	local nx = math.floor(hl / cellSize + 1e-9)
+	local nz = math.floor(2 * hw / cellSize + 1e-9)
+	local z0 = -nz * cellSize / 2
+	for i = 0, nx - 1 do
+		local x = -side * (i + 0.5) * cellSize
+		for j = 0, nz - 1 do
+			local pos = Vector3.new(x, 0, z0 + (j + 0.5) * cellSize)
+			if Court.isIn(pos) then
+				table.insert(cells, pos)
+			end
+		end
+	end
+	return cells
+end
+
+-- The cell centre a floor point falls in (same grid as cellCentres), or nil if that's not one of its cells.
+function StillpointMath.snapToCell(pos: Vector3, side: number, cellSize: number): Vector3?
+	local hw = Court.halfWidth()
+	local nx = math.floor(Court.halfLength() / cellSize + 1e-9)
+	local nz = math.floor(2 * hw / cellSize + 1e-9)
+	local z0 = -nz * cellSize / 2
+	local i = math.floor(-side * pos.X / cellSize)
+	local j = math.floor((pos.Z - z0) / cellSize)
+	if i < 0 or i >= nx or j < 0 or j >= nz then
+		return nil
+	end
+	local centre = Vector3.new(-side * (i + 0.5) * cellSize, 0, z0 + (j + 0.5) * cellSize)
+	return if Court.isIn(centre) then centre else nil
+end
+
+-- A defender's boxes, built once per map (TouchMath.blockBox / receiveBox, the boxes TouchService tests) plus a
+-- bounding sphere around them (ball radius included) so most path pieces skip the slab test.
+export type DefenderBoxes = {
+	boxes: { { kind: string, cframe: CFrame, size: Vector3 } },
+	centre: Vector3,
+	radius: number,
+}
+
+function StillpointMath.prepare(defenders: { Defender }): { DefenderBoxes }
+	local out = {}
+	local inflate = BallSim.radius()
+	for _, d in defenders do
+		local boxes = {}
+		if d.block then
+			local cf, size = TouchMath.blockBox(d.root, d.hitboxMult)
+			table.insert(boxes, { kind = "block", cframe = cf, size = size })
+		end
+		local cf, size = TouchMath.receiveBox(d.root, d.hitboxMult)
+		table.insert(boxes, { kind = "receive", cframe = cf, size = size })
+		-- Sphere around every box corner.
+		local lo, hi = Vector3.one * math.huge, -Vector3.one * math.huge
+		for _, b in boxes do
+			local h = b.size / 2 + Vector3.one * inflate
+			for _, sx in { -1, 1 } do
+				for _, sy in { -1, 1 } do
+					for _, sz in { -1, 1 } do
+						local corner = b.cframe:PointToWorldSpace(Vector3.new(h.X * sx, h.Y * sy, h.Z * sz))
+						lo, hi = lo:Min(corner), hi:Max(corner)
+					end
+				end
+			end
+		end
+		local centre = (lo + hi) / 2
+		table.insert(out, { boxes = boxes, centre = centre, radius = (hi - centre).Magnitude })
+	end
+	return out
+end
+
+-- Distance^2 from point c to the segment a -> b (scalars).
+local function segmentDistance2(
+	ax: number,
+	ay: number,
+	az: number,
+	bx: number,
+	by: number,
+	bz: number,
+	c: Vector3
+): number
+	local dx, dy, dz = bx - ax, by - ay, bz - az
+	local fx, fy, fz = c.X - ax, c.Y - ay, c.Z - az
+	local len2 = dx * dx + dy * dy + dz * dz
+	local s = if len2 > 1e-12 then math.clamp((fx * dx + fy * dy + fz * dz) / len2, 0, 1) else 0
+	local ex, ey, ez = fx - dx * s, fy - dy * s, fz - dz * s
+	return ex * ex + ey * ey + ez * ez
+end
+
+-- Does the path `traj` (from its t0 to its landing) touch a prepared defender's block box (active only) or receive
+-- box? The swept test is TouchMath.segmentHitsBox with the ball radius added, as in TouchMath.blockSweepFraction /
+-- receiveSweepFraction (no latency tolerance). Returns "block", "receive" or nil.
+function StillpointMath.pathCoveredByPrepared(
+	traj: Trajectory.Trajectory,
+	prepared: { DefenderBoxes },
+	segments: number,
+	flight: number? -- the flight time to the landing when known (buildSpikeTo's third result)
+): string?
+	local span = flight or (Trajectory.landing(traj, BallSim.floorContactY()) - traj.t0)
+	local inflate = BallSim.radius()
+	-- Path samples in scalar maths (the Trajectory formulas for a path without curves; with curves, positionAt).
+	local p0, v0, g, k = traj.p0, traj.v0, traj.gravity, traj.drag
+	local dragged = k >= Trajectory.DRAG_EPSILON
+	local vty = if dragged then -g / k else 0
+	local function sample(dt: number): (number, number, number)
+		if dragged then
+			local reach = (1 - math.exp(-k * dt)) / k
+			return p0.X + v0.X * reach, p0.Y + vty * dt + (v0.Y - vty) * reach, p0.Z + v0.Z * reach
+		end
+		return p0.X + v0.X * dt, p0.Y + v0.Y * dt - 0.5 * g * dt * dt, p0.Z + v0.Z * dt
+	end
+	local curved = traj.curves ~= nil
+	local ax, ay, az = p0.X, p0.Y, p0.Z
+	for s = 1, segments do
+		local dt = span * s / segments
+		local bx, by, bz
+		if curved then
+			local q = Trajectory.positionAt(traj, traj.t0 + dt)
+			bx, by, bz = q.X, q.Y, q.Z
+		else
+			bx, by, bz = sample(dt)
+		end
+		for _, d in prepared do
+			if segmentDistance2(ax, ay, az, bx, by, bz, d.centre) <= d.radius * d.radius then
+				local from, to = Vector3.new(ax, ay, az), Vector3.new(bx, by, bz)
+				for _, b in d.boxes do
+					if TouchMath.segmentHitsBox(from, to, b.cframe, b.size, inflate) then
+						return b.kind
+					end
+				end
+			end
+		end
+		ax, ay, az = bx, by, bz
+	end
+	return nil
+end
+
+-- pathCoveredByPrepared for raw defenders (prepares them each call; the map prepares once).
+function StillpointMath.pathCoveredBy(
+	traj: Trajectory.Trajectory,
+	defenders: { Defender },
+	segments: number
+): string?
+	return StillpointMath.pathCoveredByPrepared(traj, StillpointMath.prepare(defenders), segments)
+end
+
+-- The coverage map from `contact` for a hitter on `side` at touch power `power` (cells with no legal path left out).
+-- `yield` (optional) is called after every `yieldEvery` cells, so a client can spread the work over frames
+-- (the caller passes task.wait; tests pass nothing).
+function StillpointMath.coverage(
+	contact: Vector3,
+	side: number,
+	power: number,
+	defenders: { Defender },
+	cellSize: number,
+	yieldEvery: number?,
+	yield: (() -> ())?
+): { Cell }
+	local out = {}
+	local segments = Config.Techniques.Stillpoint.PathSegments
+	local prepared = StillpointMath.prepare(defenders)
+	for n, pos in StillpointMath.cellCentres(side, cellSize) do
+		if yield and yieldEvery and n % yieldEvery == 0 then
+			yield()
+		end
+		local traj, _, flight = TouchMath.buildSpikeTo(contact, pos, power, side)
+		if traj then
+			local reason = StillpointMath.pathCoveredByPrepared(traj, prepared, segments, flight)
+			table.insert(out, { pos = pos, covered = reason ~= nil, reason = reason })
+		end
+	end
+	return out
+end
+
+-- Is a root standing at height `rootY` airborne? (above `standingY`, the standing root height, by more than `margin`)
+function StillpointMath.rootAirborne(rootY: number, standingY: number, margin: number): boolean
+	return rootY - standingY > margin
+end
+
+-- Untrusted pick target: "malformed" (not a finite Vector3) or "out_of_court" (not inside the opponent's court of a
+-- hitter on `side`); nil = fine.
+function StillpointMath.pickTargetReason(target: unknown, side: number): string?
+	if typeof(target) ~= "Vector3" then
+		return "malformed"
+	end
+	local v = target :: Vector3
+	for _, c in { v.X, v.Y, v.Z } do
+		if c ~= c or c == math.huge or c == -math.huge then
+			return "malformed"
+		end
+	end
+	if v.X * side >= 0 or not Court.isIn(v) then
+		return "out_of_court"
+	end
+	return nil
+end
+
+-- First failing pick check, nil = accept. Order: not_frozen, wrong_player, late (realNow >= untilT), the target
+-- reason, no_path.
+function StillpointMath.pickReason(f: PickFacts): string?
+	if not f.frozen then
+		return "not_frozen"
+	end
+	if not f.isHitter then
+		return "wrong_player"
+	end
+	if f.realNow >= f.untilT then
+		return "late"
+	end
+	if f.targetReason then
+		return f.targetReason
+	end
+	if not f.hasPath then
+		return "no_path"
+	end
+	return nil
+end
+
+-- Run-length merge of drawn cells into tiles: per X column, consecutive cells of the same colour become one tile.
+-- Returns { { centre: Vector3, sizeZ: number, covered: boolean } } (tile X size = cellSize).
+function StillpointMath.mergeTiles(
+	cells: { Cell },
+	cellSize: number
+): { { centre: Vector3, sizeZ: number, covered: boolean } }
+	local columns: { [number]: { Cell } } = {}
+	local keys = {}
+	for _, c in cells do
+		local key = math.floor(c.pos.X / cellSize + 0.5)
+		if not columns[key] then
+			columns[key] = {}
+			table.insert(keys, key)
+		end
+		table.insert(columns[key], c)
+	end
+	table.sort(keys)
+	local tiles = {}
+	for _, key in keys do
+		local col = columns[key]
+		table.sort(col, function(a: Cell, b: Cell): boolean
+			return a.pos.Z < b.pos.Z
+		end)
+		local runStart, runEnd, runCovered = col[1].pos, col[1].pos, col[1].covered
+		local function flush()
+			table.insert(tiles, {
+				centre = Vector3.new(runStart.X, 0, (runStart.Z + runEnd.Z) / 2),
+				sizeZ = runEnd.Z - runStart.Z + cellSize,
+				covered = runCovered,
+			})
+		end
+		for n = 2, #col do
+			local c = col[n]
+			if c.covered == runCovered and math.abs(c.pos.Z - runEnd.Z - cellSize) < 1e-6 then
+				runEnd = c.pos
+			else
+				flush()
+				runStart, runEnd, runCovered = c.pos, c.pos, c.covered
+			end
+		end
+		flush()
+	end
+	return tiles
+end
+
+return StillpointMath

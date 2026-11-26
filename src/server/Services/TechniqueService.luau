@@ -15,18 +15,27 @@
 --
 -- Accepted -> freeze (GameClock.freeze, real untilT = now + Stillpoint.FreezeTime): the ball holds at contactPos (its
 -- game time stands still), the cooldown is spent (Stillpoint.Cooldown, or PracticeCooldown while a practice mode is
--- on), every character root is anchored with its velocities stored, Net.Freeze { active = true, hitterId, contactPos,
+-- on or the T-068 practice dummies are out), every character root is anchored with its velocities stored, Net.Freeze { active = true, hitterId, contactPos,
 -- untilT } goes to everyone, `[NET] Stillpoint freeze by <name> at (x, y, z)`.
 --
 -- Unfreeze (endFreeze): at untilT ("timeout") or when the hitter leaves / dies / respawns ("left"): GameClock.unfreeze,
 -- every root unanchored with its velocities restored (and network ownership handed back), then the spike is lost: the
 -- ball drops straight down from contactPos (BallSim.dropAt at the freeze instant, same kind / toucher, no touch
 -- counted) and BallService:SetSpikeLost(hitter) makes TouchService refuse that player's spike on it. Net.Freeze
--- { active = false, reason, duration }, `[NET] Stillpoint unfreeze (<reason>) after x.xxx s`. Part 2 (T-068) adds the
--- "pick" path (the hitter's click spikes the ball instead of the drop).
+-- { active = false, reason, duration }, `[NET] Stillpoint unfreeze (<reason>) after x.xxx s`.
+--
+-- T-068 pick: the freeze payload also carries `side` (X sign of the hitter's court, from its root at the freeze) and
+-- `power` (1 x its Zone power then), so the hitter's client builds the same paths for its coverage map.
+-- Net.StillpointPick { target } (untrusted, rate-limited to one per Stillpoint.PickInterval per player):
+-- StillpointMath.pickReason (not_frozen, wrong_player, late, malformed / out_of_court, no_path: TouchMath.buildSpikeTo
+-- from the held contact). Invalid -> `[NET] Stillpoint pick rejected <reason>` and ignored (the timer keeps running).
+-- Valid -> unfreeze ("pick"), then TouchService:StillpointSpike: the ball leaves the contact at the freeze instant as a
+-- full-power Spike by the hitter to the target.
 --
 -- Debug bridge (Studio only): ServerStorage.NetDebug.TechniqueDebugRequest (BindableFunction (userId, payload) -> string)
 -- runs the same handler (rate limit included) and returns "accepted", "ignored" or the rejection reason.
+-- ServerStorage.NetDebug.StillpointDebugPick (BindableFunction (userId, target: Vector3) -> string) runs the pick
+-- handler and returns "picked", "ignored" or the rejection reason.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -38,10 +47,13 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local Net = require(ReplicatedStorage.Shared.Net)
 local TechniqueMath = require(ReplicatedStorage.Shared.TechniqueMath)
+local StillpointMath = require(ReplicatedStorage.Shared.StillpointMath)
+local TouchMath = require(ReplicatedStorage.Shared.TouchMath)
 local Trajectory = require(ReplicatedStorage.Shared.Trajectory)
 local Tune = require(ReplicatedStorage.Shared.Tune)
 local Types = require(ReplicatedStorage.Shared.Types)
 local BallService = require(script.Parent.BallService)
+local DummyService = require(script.Parent.DummyService)
 local PracticeService = require(script.Parent.PracticeService)
 local TouchService = require(script.Parent.TouchService)
 
@@ -58,6 +70,8 @@ type FreezeState = {
 	contactPos: Vector3,
 	gameT: number, -- the game instant the world holds
 	untilT: number, -- real server time
+	side: number, -- T-068: X sign of the hitter's court
+	power: number, -- T-068: the pick's spike power
 	held: { HeldRoot },
 	connections: { RBXScriptConnection },
 }
@@ -66,6 +80,7 @@ local TechniqueService = {}
 
 local readyAt: { [Player]: number } = {} -- game time the player's Stillpoint is ready again
 local lastRequest: { [Player]: number } = {} -- real time of the last request (rate limit)
+local lastPick: { [Player]: number } = {} -- T-068: real time of the last pick request (rate limit)
 local freeze: FreezeState? = nil
 local resultRemote: RemoteEvent
 local freezeRemote: RemoteEvent
@@ -125,7 +140,7 @@ local function releaseRoots(held: { HeldRoot })
 	end
 end
 
-local function endFreeze(reason: string)
+local function endFreeze(reason: string, target: Vector3?)
 	local state = freeze
 	if not state then
 		return
@@ -136,7 +151,19 @@ local function endFreeze(reason: string)
 	end
 	local duration = GameClock.unfreeze() or 0
 	releaseRoots(state.held)
-	if reason ~= "pick" then
+	local picked = false
+	if reason == "pick" and target then
+		-- T-068: the ball leaves the held contact at the freeze instant (game time resumes there).
+		picked = TouchService:StillpointSpike(
+			state.hitter,
+			state.contactPos,
+			state.gameT,
+			target,
+			state.side,
+			state.power
+		) ~= nil
+	end
+	if not picked then
 		-- GDD 3.12b timeout: the spike is lost, the ball just drops from where it is (no hit, no touch counted).
 		local traj = BallService:GetLiveTrajectory()
 		local kind, toucher = BallService:GetLiveTouch()
@@ -169,7 +196,11 @@ local function startFreeze(player: Player): string?
 	end
 	local gameT = GameClock.now()
 	local contactPos = Trajectory.positionAt(traj, gameT)
-	local practiceOn = PracticeService:GetMode() ~= "Off"
+	local practiceOn = PracticeService:GetMode() ~= "Off" or DummyService:IsOn()
+	local hitterRoot = rootOf(player)
+	local side = if hitterRoot
+		then TouchMath.blockerSide(hitterRoot.CFrame)
+		else (if contactPos.X < 0 then -1 else 1)
 	readyAt[player] = gameT
 		+ TechniqueMath.cooldownFor(
 			practiceOn,
@@ -181,6 +212,8 @@ local function startFreeze(player: Player): string?
 		contactPos = contactPos,
 		gameT = gameT,
 		untilT = untilT,
+		side = side,
+		power = TouchService:StillpointPower(player),
 		held = holdRoots(),
 		connections = {},
 	}
@@ -217,6 +250,8 @@ local function startFreeze(player: Player): string?
 		hitterId = player.UserId,
 		contactPos = contactPos,
 		untilT = untilT,
+		side = state.side,
+		power = state.power,
 	}
 	freezeRemote:FireAllClients(payload)
 	return nil
@@ -259,6 +294,42 @@ local function onRequest(player: Player, payload: unknown): string
 	return respond(player, "accepted", TechniqueMath.cooldownLeft(readyAt[player], GameClock.now()))
 end
 
+-- T-068: Net.StillpointPick handler. Returns the result for the debug bridge.
+local function onPick(player: Player, payload: unknown): string
+	local real = GameClock.realNow()
+	if TechniqueMath.rateLimited(lastPick[player], real, Config.Techniques.Stillpoint.PickInterval) then
+		return "ignored"
+	end
+	lastPick[player] = real
+	if type(payload) ~= "table" then
+		return "ignored"
+	end
+	local target = (payload :: { [any]: unknown }).target
+	local state = freeze
+	local side = if state then state.side else -1
+	local targetReason = StillpointMath.pickTargetReason(target, side)
+	local facts: StillpointMath.PickFacts = {
+		frozen = state ~= nil,
+		isHitter = state ~= nil and state.hitter == player,
+		realNow = real,
+		untilT = if state then state.untilT else 0,
+		targetReason = targetReason,
+		hasPath = false,
+	}
+	if state and StillpointMath.pickReason(facts) == "no_path" then
+		facts.hasPath = TouchMath.buildSpikeTo(state.contactPos, target :: Vector3, state.power, side) ~= nil
+	end
+	local reason = StillpointMath.pickReason(facts)
+	if reason then
+		print(`[NET] Stillpoint pick rejected {reason} ({player.Name})`)
+		return reason
+	end
+	local t = target :: Vector3
+	print(string.format("[NET] Stillpoint pick by %s at (%.2f, %.2f)", player.Name, t.X, t.Z))
+	endFreeze("pick", t)
+	return "picked"
+end
+
 local function step()
 	local state = freeze
 	if state and GameClock.realNow() >= state.untilT then
@@ -281,6 +352,9 @@ function TechniqueService:Init()
 	Net.TechniqueRequest().OnServerEvent:Connect(function(player: Player, payload: unknown)
 		onRequest(player, payload)
 	end)
+	Net.StillpointPick().OnServerEvent:Connect(function(player: Player, payload: unknown)
+		onPick(player, payload)
+	end)
 end
 
 function TechniqueService:Start()
@@ -291,6 +365,7 @@ function TechniqueService:Start()
 		end
 		readyAt[player] = nil
 		lastRequest[player] = nil
+		lastPick[player] = nil
 	end)
 	RunService.Heartbeat:Connect(step)
 
@@ -306,6 +381,14 @@ function TechniqueService:Start()
 			return onRequest(player, payload)
 		end
 		fn.Parent = folder
+		local pick = Instance.new("BindableFunction")
+		pick.Name = "StillpointDebugPick"
+		pick.OnInvoke = function(userId: number, target: unknown): string
+			local player = Players:GetPlayerByUserId(userId)
+			assert(player, `StillpointDebugPick: no player with UserId {userId}`)
+			return onPick(player, { target = target })
+		end
+		pick.Parent = folder
 	end
 end
 

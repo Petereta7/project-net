@@ -482,6 +482,111 @@ function TouchMath.buildSpike(
 	return Trajectory.new(contact, TouchMath.spikeVelocity(aim, charge, power), t, nil, g, k)
 end
 
+local SPIKE_TO_SCAN_STEP = 0.02 -- T-068, s: flight-time scan step of buildSpikeTo
+local SPIKE_TO_BISECTIONS = 24 -- T-068 (0.02 s / 2^24 ~ 1e-9 s: far below the 1e-2 landing tolerance)
+
+-- T-068 (Stillpoint pick): the full-power spike from `contact` that lands on `target` (its X / Z; Y = the floor
+-- contact height), with the Spike ball feel, at speed Spike.MaxSpeed x `power` (default 1). `side` = the X sign of the
+-- hitter's own court (-1 = side A, +1 = side B). Generalises the T-019 spike (which flies along the aim) to a point:
+-- the launch is BallSim.solveLaunch(contact, target, T) for the shortest flight T whose launch speed is the full spike
+-- speed (the low, direct path; speed falls as T grows on that branch: scan in 0.02 s steps from distance / speed up to
+-- Techniques.Stillpoint.MaxFlightTime, then bisect). The path starts at `t0` (default 0).
+-- Returns (trajectory, nil, flight time) or (nil, reason): "out" (target not inside the opponent's court), "too_far" (no flight
+-- time reaches it at that speed), "antenna" (crosses the net plane outside the crossing space) or "net" (crosses
+-- below Court.netTopY() + ball radius + Techniques.Stillpoint.NetClearance: the net or the tape).
+function TouchMath.buildSpikeTo(
+	contact: Vector3,
+	target: Vector3,
+	power: number?,
+	side: number,
+	t0: number?
+): (Trajectory.Trajectory?, string?, number?)
+	if target.X * side >= 0 or not Court.isIn(target) then
+		return nil, "out"
+	end
+	local floorTarget = Vector3.new(target.X, BallSim.floorContactY(), target.Z)
+	local speed = Tune.get("Spike.MaxSpeed") * (power or 1)
+	local g, k = BallSim.feelFor("Spike")
+	-- |BallSim.solveLaunch(contact, floorTarget, T, g, k)| in scalar maths (the map calls this ~50 times per cell).
+	local dx, dy, dz = floorTarget.X - contact.X, floorTarget.Y - contact.Y, floorTarget.Z - contact.Z
+	local dragged = k >= Trajectory.DRAG_EPSILON
+	local function speedAt(T: number): number
+		local vx, vy, vz
+		if dragged then
+			local e = (1 - math.exp(-k * T)) / k
+			local vty = -g / k
+			vx, vy, vz = dx / e, vty + (dy - vty * T) / e, dz / e
+		else
+			vx, vy, vz = dx / T, dy / T + g * T / 2, dz / T
+		end
+		return math.sqrt(vx * vx + vy * vy + vz * vz)
+	end
+	local maxT = Config.Techniques.Stillpoint.MaxFlightTime
+	local lo: number? = nil
+	local hi: number? = nil
+	-- No flight shorter than straight-line distance / speed can work (gravity and drag only add speed), so the scan
+	-- starts there; that speed is >= the full speed, so `lo` is a valid lower bracket.
+	local straight = math.sqrt(dx * dx + dy * dy + dz * dz) / speed
+	local T = math.max(SPIKE_TO_SCAN_STEP, straight)
+	if straight >= SPIKE_TO_SCAN_STEP then
+		lo = straight
+		T = straight + SPIKE_TO_SCAN_STEP
+	end
+	while T <= maxT + 1e-9 do
+		if speedAt(T) <= speed then
+			hi = T
+			break
+		end
+		lo = T
+		T += SPIKE_TO_SCAN_STEP
+	end
+	if not hi then
+		return nil, "too_far"
+	end
+	local found: number = hi
+	if lo then
+		local a, b = lo, found
+		for _ = 1, SPIKE_TO_BISECTIONS do
+			local m = (a + b) / 2
+			if speedAt(m) <= speed then
+				b = m
+			else
+				a = m
+			end
+		end
+		found = b
+	end
+	local v0 = BallSim.solveLaunch(contact, floorTarget, found, g, k)
+	if contact.X * side >= 0 and math.abs(v0.X) > 1e-9 then
+		-- The contact is over the hitter's own side: the path crosses the net plane X = 0 (Trajectory.planeCrossTime /
+		-- positionAt, in scalar maths: the map runs this for every cell).
+		local dt: number? = nil
+		if dragged then
+			local arg = 1 - k * (0 - contact.X) / v0.X
+			dt = if arg > 0 then -math.log(arg) / k else nil
+		else
+			dt = (0 - contact.X) / v0.X
+		end
+		if dt and dt > 0 then
+			local y, z
+			if dragged then
+				local reach = (1 - math.exp(-k * dt)) / k
+				local vty = -g / k
+				y, z = contact.Y + vty * dt + (v0.Y - vty) * reach, contact.Z + v0.Z * reach
+			else
+				y, z = contact.Y + v0.Y * dt - 0.5 * g * dt * dt, contact.Z + v0.Z * dt
+			end
+			if math.abs(z) > BallSim.crossingHalfWidth() then
+				return nil, "antenna"
+			end
+			if y < Court.netTopY() + BallSim.radius() + Config.Techniques.Stillpoint.NetClearance then
+				return nil, "net"
+			end
+		end
+	end
+	return Trajectory.new(contact, v0, t0 or 0, nil, g, k), nil, found
+end
+
 -- T-019: the spike hitbox, a sphere (centre, radius) around the raised hitting hand of a root at CFrame `root`:
 -- root + up x Spike.HandUp + horizontal facing x Spike.HandForward, radius Spike.HitboxRadius x `hitboxMult` (Zone).
 function TouchMath.spikeHand(root: CFrame, hitboxMult: number): (Vector3, number)

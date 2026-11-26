@@ -215,6 +215,8 @@ end
 add("Techniques", "Techniques.Stillpoint.Cooldown", 5, 1, 270, "Stillpoint cooldown (s)")
 add("Techniques", "Techniques.Stillpoint.PracticeCooldown", 0.5, 0.5, 30, "Stillpoint practice cooldown (s)")
 add("Techniques", "Techniques.Stillpoint.FreezeTime", 0.1, 0.5, 6, "Stillpoint freeze (s)")
+add("Techniques", "Techniques.Stillpoint.MapTween", 0.05, 0.05, 0.75, "Stillpoint map camera tween (s)") -- T-068
+add("Techniques", "Techniques.Stillpoint.CellSize", 0.5, 0.5, 3, "Stillpoint map cell (studs)") -- T-068
 
 local TuneList = {}
 

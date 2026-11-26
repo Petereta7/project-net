@@ -3,7 +3,7 @@
 --
 -- While Config.Practice.Enabled, pressing a Practice* action (dev bindings 6/7/8/9/0, see shared/Actions) sends
 -- Net.PracticeCommand { mode } and shows the chosen mode. The server (PracticeService) validates the mode and runs
--- the machine.
+-- the machine. T-068: key 4 (PracticeDummies) toggles the Stillpoint practice dummies (Net.PracticeDummies { on }).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -31,18 +31,22 @@ local LABEL_SIZE = UDim2.fromOffset(560, 24)
 local LABEL_TEXT_SIZE = 16
 local LABEL_TEXT_COLOR = Color3.fromRGB(255, 255, 255)
 local LABEL_STROKE_TRANSPARENCY = 0.4
-local KEY_HINT = "5 Serve  6 Receive  7 Set  8 Spike  9 Block  0 Off"
+local KEY_HINT = "4 Dummies  5 Serve  6 Receive  7 Set  8 Spike  9 Block  0 Off"
 local SERVE_HINT = "LMB toss, LMB hit" -- T-048
 
 local PracticeController = {}
 
 local remote: RemoteEvent
 local label: TextLabel? = nil
+local currentMode: PracticeMath.Mode = "Off"
+local dummiesOn = false
 
 local function show(mode: PracticeMath.Mode)
+	currentMode = mode
 	if label then
 		local extra = if mode == "Serve" then `: {SERVE_HINT}` else ""
-		label.Text = `Practice: {mode}{extra}   ({KEY_HINT})`
+		local dummies = if dummiesOn then " + dummies" else ""
+		label.Text = `Practice: {mode}{extra}{dummies}   ({KEY_HINT})`
 	end
 end
 
@@ -76,6 +80,13 @@ function PracticeController:Start()
 	remote = Net.PracticeCommand()
 	createLabel()
 	InputController.Changed:Connect(function(action: Actions.Action, isDown: boolean)
+		if action == "PracticeDummies" and isDown then
+			dummiesOn = not dummiesOn
+			local dummyPayload: Types.PracticeDummiesPayload = { on = dummiesOn }
+			Net.PracticeDummies():FireServer(dummyPayload)
+			show(currentMode)
+			return
+		end
 		local mode: PracticeMath.Mode? = MODE_BY_ACTION[action]
 		if not mode or not isDown then
 			return

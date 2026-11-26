@@ -28,6 +28,7 @@ export type Action =
 	| "PracticeBlock"
 	| "PracticeServe" -- T-048
 	| "PracticeOff"
+	| "PracticeDummies" -- T-068: toggle the Stillpoint practice dummies
 
 export type Binding = Enum.KeyCode | Enum.UserInputType
 
@@ -74,6 +75,7 @@ Actions.List = table.freeze({
 	"PracticeBlock",
 	"PracticeServe",
 	"PracticeOff",
+	"PracticeDummies",
 } :: { Action })
 
 -- Move uses four directional keys; every other action is a single button (possibly several bindings).
@@ -107,6 +109,7 @@ Actions.DefaultBindings = table.freeze({
 	PracticeBlock = { Enum.KeyCode.Nine },
 	PracticeServe = { Enum.KeyCode.Five }, -- T-048
 	PracticeOff = { Enum.KeyCode.Zero },
+	PracticeDummies = { Enum.KeyCode.Four }, -- T-068
 } :: { [Action]: { Binding } })
 
 return Actions
