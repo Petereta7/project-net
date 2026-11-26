@@ -2,6 +2,64 @@
 
 > Owner: **Architect**. Coder: fix OPEN items (blocker → major → minor) and report `R-### FIXED @ <sha>` in `coord/coder/STATUS.md`.
 
+### R-064 — major (Q-020, found by Coder A in the owed-rows Studio Pass; class A time base / G latency) — a human's server history is the body from ~0.23 s ago (Roblox's physics interpolation), so server-side checks judge people where they were
+- **Status:** OPEN — **Coder B, right after T-090 part 8** (pure + server). Coder A re-runs T-089 row 2 (forced-aim human blocks at lag 0 / 0.1)
+  and the R-033 touchdown rows after.
+- **Evidence (Play Solo, lag 0):**
+  - The server's copy of the player's HumanoidRootPart peaks **+0.21–0.25 s** after the client's apex (3 hops), and **+0.32 s** under the
+    Bots6 load. The Humanoid *state* is only ~15 ms behind.
+  - `TouchService.record()` stamps that stale root with the server's `now()`.
+  - Results:
+    - server-resolved human blocks are all wipes at lag 0 (the box ~1 stud low) and **0 / 10** at lag 0.1;
+    - 5 / 15 last-air-frame serve tosses are refused `not grounded`;
+    - a client block logs `root offset 4.75`.
+- **Fix:**
+  1. **New client → server stream**, `Net.RootReport { clientTime, root }`.
+     - Sent at 30 Hz while the character exists (and on take-off / touchdown edges for exact transitions).
+     - Server rules: rate-limited (≤ 40 / s), type-checked (finite, CFrame), clientTime clamped to `[now − MaxRewind, now]` and
+       strictly increasing per player. Malformed → drop.
+  2. **Validation (no looser than the touch claims):**
+     - a report counts only if it is within `Net.RootTrustDistance` of the server's own history over `[clientTime − MaxRewind,
+       now]` — the same check `resolveRoot` uses;
+     - **and** it is physically plausible from the previous accepted report: horizontal move ≤ (SprintSpeed or the dive lunge speed) × Δt
+       + slack, vertical within the jump model.
+     - A failed report is dropped and counted; after N failures in a row, fall back to the server root for that player and log it once.
+  3. **History:** pure `HistoryStamp`. A human's history sample = the accepted report at its **clientTime**. The server root sample stays
+     only as the fallback when there's no fresh report (> 0.2 s).
+     - `sampleAt`, BlockResolve, the R-046 sweeps and the toss ground check (`groundedRoot`: the ray from the report root) all read through
+       it.
+     - The airborne / blockHeld flags keep coming from the server's state (already ~15 ms) at the nearest time.
+  4. **Bots:** unchanged. Their roots are server truth.
+- **Tests (pure):**
+  - HistoryStamp table: reports at 30 Hz → `sampleAt(t)` interpolates between them; no report → the server fallback;
+  - malformed / out-of-order / future / too-old rows → dropped;
+  - a plausibility row: a 6-stud jump in 1/30 s rejected, a sprint step accepted, a dive lunge accepted;
+  - a forged report 13 studs off a stale-but-consistent history → still bounded by RootTrustDistance, the same as touches today;
+  - a malformed-payload table for `Net.RootReport`.
+- **Pass (Coder A, Studio):**
+  - Re-run T-089 row 2: lag 0 → blocks should be real blocks, not wipes; lag 0.1 → blocks happen.
+  - Re-run the R-033 touchdown rows: −1…−3-frame presses accepted.
+  - A 3-hop apex row: server history apex time vs the client apex within one frame.
+  - Bandwidth of the stream: report bytes / s.
+
+### R-065 — minor (Coder A's R-062 / owed-rows note; class G latency) — the T-090 backup helper's touches are rejected `stale` in game (4–21 per run)
+- **Status:** OPEN — **Coder B, with T-094** (the missed-ball detector already counts rejections; fix it in the same pass).
+- **Problem:**
+  - The backup presses the same touch `Bot.BackupLag` (0.03 s) after the owner. In the sim, the owner's touch commits first and the backup's
+    becomes a same-team "contest" (17 per 20 matches).
+  - In game both go through the 0.06 s virtual latency. The owner's touch replaces the trajectory, and the backup's later request is
+    judged against the new path, so the server says `rejected_stale`.
+  - That breaks T-053's "0 rejected touches" and would cost −0.5 each in T-085's reward.
+- **Fix:**
+  - The backup presses only if, **at its own decision time**, it has not yet seen the owner's touch.
+  - Its decision time is the owner's planned contact + `2 × Bot.VirtualLatency` + one frame: the earliest the owner's result could be
+    visible to it.
+  - If the ball is past the backup's box by then, the backup doesn't press, and stays as cover for a deflection.
+  - Raise the effective lag that way rather than tuning BackupLag by hand.
+- **Tests:**
+  - A sim row with latency on: 0 `rejected_stale` from backups, and backups still play a ball the owner misses (owner press switched off).
+  - Studio (Coder A): Bots6 spectate, 20 rallies → 0 `rejected_stale`.
+
 ### R-063 — major (human 1:30 PM PST: "the bot waits too long to receive or dive… even a human could dive to those spots and the bots don't even try"; verified in the code by the Architect) — the receive / dive planner ignores the hitbox's reach and the stance slowdown, and tries only one dive
 - **Status:** OPEN — **Coder B, right after T-094** (T-094 measures the before; this fixes it; T-094 measures the after). The Studio check
   goes in Coder A's batched session after.

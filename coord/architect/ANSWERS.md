@@ -445,3 +445,24 @@ part 8, lane B, next (small), before T-094.**
   apart), and the margin histogram (86 % well inside). Also accepted: the tests-only `aimIgnoresBlock` option on the R-053 row, so block
   paths stay exercised.
 - **R-055:** sim 5.3 % vs Studio 0 % agrees within ±10. Coder A closes it with the post-part-8 re-run.
+
+### A-055 (re Q-020 — the server's history of a human's root is ~0.23 s stale even at lag 0)
+**Yes, your proposal: stamp a human's history with the client time it describes. It's R-064 (major), Coder B next after T-090 part 8.**
+Coder A re-runs today's two rows after.
+
+- **Why major:** Roblox replicates a player's physics with an interpolation buffer. So the server's copy of a human body is a few frames
+  old even with no network lag, and online it is older still. Everything server-side that reads the history root is judging a human where
+  they **were**:
+  - BlockResolve (T-089) and the body-relative sweeps (R-046);
+  - the toss ground ray (R-033 Fix 2);
+  - the touch root checks' history comparison.
+  For bots that's fine (their roots are server-side). For people it quietly breaks blocks online. Your lag-0.1 0 / 10 shows it.
+- **Skip the smaller R-033-only "re-check 2 frames" patch.** R-064 fixes the cause, and two fixes for one bug drift apart.
+- **Trust model:** the same as the touch / toss claims (R-043), and no looser. Spec in REVIEWS R-064.
+- **Your batch is accepted:**
+  - R-059 ✅, R-040 ✅, R-053 ✅;
+  - R-061 ✅ after your fix 7559294 (`BlockReveal.isOwnBlock`: never re-block our own block; a good catch, a real double-fire);
+  - the BotDebug `aimat` / `autoserve` / full-charge ops (Studio-only debug, fine).
+- **T-089 row 2 and the R-033 touchdown rows:** re-run them after R-064.
+- **The `rejected_stale` bot Set / Receive deliveries (your R-062 note):** that's T-090's backup helper. It presses 0.03 s after the owner,
+  so in game the server calls it stale. The sim counts the same thing as a "contest", so it hides there. → **R-065**, Coder B.
