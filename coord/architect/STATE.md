@@ -2,13 +2,14 @@
 
 - **Last reviewed commit:** 258b85c
 - **Current milestone:** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
-- **Next task ID:** T-083
+- **Next task ID:** T-086
 - **Next review ID:** R-044
 - **Next answer ID:** A-046
 - **Next run-request ID:** X-010
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 12:35 AM PST LIVE: human: 6v6 bots at max difficulty, record outcomes + actions, build a "godlike" bot → **T-083** (team AI: formations / rotation / roles / ball calling / attack by coverage / block timing; Difficulty knob default 1 = no added error; never cheats — same Actor checks, only observable info), **T-084** (MatchLog JSONL + deterministic replay + Studio RecorderService + match_stats), **T-085** (stage 1 evolutionary self-play tuning, champion ≥ 70 % vs hand-tuned, exploits = disqualified + R-###; stage 2 learned policy needs human go-ahead). Lane B after T-081.
 - 12:17 AM PST LIVE: A-044 done (1cc8fd1) → **T-080 ACCEPTED**. Q-016 → **A-045**: serve fires when the falling ball reaches the hand height (not sphere entry; ServePunch can't reach the sphere top anyway). **R-043 major**: half the practice floater tosses unhittable (server builds the toss from its own facing; client owns the root) → toss carries the client root, checked like touches; Face request on giveServe. Lane A next: R-043 (+A-045.1 +R-033 Fix 2) → T-082.
 - 12:03 AM PST LIVE: **R-042 FIXED** (9a6f6ef) — my 4 false-red cells not reproduced (my 60 Hz reference differed); Coder's 100-contact scan found the old map 283 cells wrong (mostly false blue on steep spikes) → 0. **T-068 ACCEPTED** (2-player run owed by the human). Note: lune suite now ~60 s (240-chord reference) — keep CI under ~2 min; if T-081 pushes it over, move the heavy reference to tools/. Next for A: A-044 → T-082.
 - 11:53 PM PST LIVE: human approved bots → **T-081** headless MatchSim (real shared modules, seeded noisy BotBrain, per-frame invariants incl. Stillpoint map-vs-reality, CI 200+50+50 rallies at 60/30/144 fps, local 10k report) lane B; **T-082** Studio bot players (BotService + Actor interface so bots use the real TouchService path; replaces DummyService's private block sweep; R-042 Pass with a jumping blocker) lane A after R-042 + A-044. Spot-check #9 BodyAnimator (11:43) A–L: no gap. Next spot-check: TouchService.

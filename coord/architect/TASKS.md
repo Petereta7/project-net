@@ -22,7 +22,7 @@
 > T-067. **R-024 CLOSED @ 87c12b1; Coder A claimed T-067 (10:08 PM).**
 > **T-068 follow-up DONE @ a16f2e2 (reviewed 11:27 PM: R-039 / R-041 / A-043 fixed, freeze rows in, real-input freeze + click verified). T-068 still needs R-042 + the human's 2-player run (HUMAN.md).**
 > **T-068 ACCEPTED 12:03 AM (R-042 fixed; 2-player run owed by the human). T-080 ACCEPTED 12:17 AM. Next: R-043 practice-serve facing race (+ A-045.1 serve fires at hand height, + R-033 Fix 2) → T-082 bot players in Studio (human 11:52 PM) → X-009 Studio boundary check.**
-> **Lane B (Coder B; Coder A after T-082 if B isn't running): T-081 headless bot matches (human 11:52 PM).**
+> **Lane B (Coder B; Coder A after T-082 if B isn't running): T-081 headless bot matches (human 11:52 PM) → T-083 6v6 team AI at max difficulty → T-084 match recording + replay → T-085 self-play "godlike" bot (human 12:30 AM; stage 2 learned policy needs the human's go-ahead).**
 > **Then R-038 Stillpoint freeze starts at the press (part of the ability, before T-078).**
 > **Then T-079 bug-class guards (30/60/144 fps rows, clock + float32 lint, malformed payloads) — lane B; Coder A if B isn't running.**
 > **Then T-078 spike SPIKED-style (human 10:25 PM: "make those changes once you finish the ability" — arm ×2.5 no wait, building wind-up, tuck on).**
@@ -2194,6 +2194,110 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   - **(c) Other characters:** a bot resets mid-freeze → it stays held (R-039). Bots' animations on your screen during receive / set / spike
     / block (captures).
   - Console clean.
+
+### T-083 — 6v6 team AI at max difficulty: positions, rotation, roles, ball calling, block / dig choice (human)
+- **Status:** OPEN. Lane B (pure brain in the headless sim), after T-081. Studio part after T-082.
+- **Milestone:** M7 / AI
+- **Why:** human, 2026-11-26 12:30 AM PST: "do max difficulty and for testing purposes let's use the 6v6 and record the outcome and actions of
+  the game … with all that info we will make a bot capable of being a godlike player". Long-term goal: an AI that you, or you and a friend,
+  can play against or alongside.
+- **Hard rule (no cheating, ever):** bots go through exactly the same Actor / TouchService / Rules / Stamina / Zone / cooldown checks as a
+  human (T-082). "Max difficulty" means **no added error**: reaction 0 extra frames, aim error 0, perfect timing *within* the rules. It
+  never means bigger hitboxes or extra speed.
+  - The bot reads only what a player could see: the drawn trajectory, the other characters' roots / poses / replicated attributes.
+  - It never reads another team's hidden intent, e.g. a spike charge not yet released.
+- **Spec (`src/shared/BotBrain.luau`, extends T-081 / T-082):**
+  1. **Team model:**
+     - 6 slots with court positions 1–6 and rotation after each side-out (Rules).
+     - Roles: setter, opposite, 2 outside, 2 middle; the libero is optional, off for now.
+     - Base positions per phase: serve receive (W formation), defence (perimeter), transition, cover the attacker.
+     - All numbers live in `Config.Bot.Formations` (studs, side-relative).
+  2. **Ball calling:** for every incoming ball compute each bot's earliest legal intercept time (run / jump / dive kinematics, the same as
+     T-081). The fastest takes it. Ties go to role priority (setter never takes the first ball if another can). One owner per ball, stable
+     (no switching after the owner is set unless the owner can't make it). Others move to their next-phase positions.
+  3. **Decisions:**
+     - Receive → the setter's target.
+     - Set: pick the hitter with the weakest predicted block (count blockers who can reach the net in time); quick / high / back set.
+     - Attack:
+       - Choose the Spike target with `StillpointMath`-style coverage. Score every in-court cell by "can a defender reach it in time" using the
+         same intercept model (a coverage map without the freeze).
+       - Hit the best open cell at max power, or tip (feint) when the block is closed and the court is deep.
+       - Use **Stillpoint** when the cooldown allows and the best open cell's margin is small.
+     - Block: commit-block on the predicted hitter, timed so the box peaks at the ball's net crossing (JumpMath). Read-block when unsure.
+     - Dig: move to the predicted landing; dive if it can't be reached on foot.
+     - Serve: jump serve aimed at the weakest receiver's seam (the cell farthest from every receiver's intercept).
+     - Stamina / Zone: sprint only when needed; activate Zone at full points before the team's attack.
+  4. **Difficulty knob (for later play):** `Bot.Difficulty` 0–1 scales the added reaction delay and the aim / timing noise down to 0 at 1.
+     The default for tests is **1 (max)**. Lower values reuse T-081's noise so humans get beatable bots later.
+- **Tests:**
+  - formation positions for each rotation;
+  - ball calling (2 bots equidistant → role priority; owner never switches while it can still make it);
+  - set choice vs a block count;
+  - block timing peak = net crossing ± 1 frame;
+  - attack target = the max-margin cell on a hand-built defence;
+  - a 6v6 headless match at max difficulty runs 100 rallies with 0 invariant violations (T-081 invariants).
+- **Studio Pass (after T-082):** 6 bots vs 6 bots for 3 minutes (you spectating), and you + 5 bots vs 6 bots. Report rally length, errors
+  and console lines, plus a capture of the serve-receive formation.
+
+### T-084 — Match recording: every 6v6 game saved as a replayable log of actions and outcomes (human)
+- **Status:** OPEN. Lane B (sim part) with T-083; the Studio recorder is lane A after T-082.
+- **Milestone:** M7 / AI + testing
+- **Why:** human 12:30 AM: "record the outcome and actions of the game for the purpose of testing". It has two uses:
+  - **testing:** any bug a match hits can be replayed exactly, frame for frame;
+  - **data:** the material for the self-play / learning step (T-085).
+- **Spec:**
+  1. **Format: `MatchLog` v1, JSON Lines, one event per line.**
+     - **Header:** version, git sha, Config hash, seed, fps, teams / roles / difficulty, rig.
+     - **Events:** `frame`, `t` (game time), and one of:
+       - `decision {bot, action, params}`: move target, jump charge, press / release, aim, Stillpoint pick;
+       - `input {player, action, down}` for humans;
+       - `touch {who, kind, contact, v0, power, accepted / reason}`;
+       - `freeze` / `unfreeze`;
+       - `land {pos, in / out / antenna}`;
+       - `point {team, reason}`;
+       - `rotation`;
+       - `invariant_fail {name, dump}`.
+     - Per-frame positions are **not** stored; they come back from the replay. Optionally, every 30 frames a `snap` of roots + ball, used to
+       check the replay.
+  2. **Headless (`tests/MatchSim`):** `--record <path>` writes the log. **`tools/match_replay.luau <log>`** re-runs it from the header +
+     inputs / decisions and asserts that every `touch` / `land` / `point` / `snap` matches (determinism check). A failing CI match
+     auto-writes its log to `.cache/matchlogs/` (gitignored); CI uploads it as an artifact.
+  3. **Studio (`RecorderService`, server):** while practice Bots mode or a match runs, it records the same events (server-side truth:
+     accepted touches, rejections, freezes, points, bot decisions, human touch requests).
+     - `NetDebug.RecorderDump()` returns the log, so Coder A can save it to `.cache/matchlogs/studio-<time>.jsonl` via MCP.
+     - No DataStore and no network traffic; Studio / practice only (`Config.Debug.RecordMatches`).
+  4. **`tools/match_stats.luau <logs…>`:** the summary the human reads. Per match and in total:
+     - rally length, points by reason, side-out %, serve ace / error %, attack kill / error / blocked %;
+     - Stillpoint uses → point %; dig %; block touch %;
+     - **every rejected touch with its reason** (a testing signal: rejections at max difficulty point at timing gaps or hitbox issues).
+- **Tests:** the log round-trips (write → parse → equal); a 50-rally recorded sim replays with 0 mismatches at 30 / 60 / 144 fps; a deliberately
+  altered log (one touch power changed) is caught by the replay.
+- **Acceptance:** CI records + replays one 6v6 match per run (< 5 s). STATUS shows `match_stats` for 20 max-difficulty 6v6 matches, with
+  anything odd flagged as R-### candidates.
+
+### T-085 — Self-play improvement toward a "godlike" bot: tune by playing itself, then (optionally) a learned policy (human)
+- **Status:** OPEN — after T-083 + T-084. Stage 1 lane B; stage 2 needs the human's go-ahead (compute / time).
+- **Milestone:** M7 / AI
+- **Why:** human 12:30 AM: "with all that info we will make a bot capable of being a godlike player".
+- **Stage 1: self-play tuning (no machine learning):**
+  - Every brain number goes into a `BotParams` table: formation offsets, call priorities, the set-choice weights, the attack cell-scoring
+    weights, the Stillpoint use threshold, serve-target weights, block commit / read thresholds, and when to sprint / Zone.
+  - **`tools/bot_evolve.luau`:** a population of 16 param sets plays round-robin headless 6v6 at max difficulty (recorded, T-084). Keep the
+    top 4, mutate, repeat for N generations (seeded, resumable from `.cache/evolve/`).
+  - Fitness = point differential with a sanity floor: a set that produces invariant failures or rejected touches is disqualified, because
+    "good" must never mean "exploits a bug". Each such case becomes an R-### candidate.
+  - Output: `Config.Bot.Params.Max` = the champion, plus a report:
+    - win rate of the champion vs the T-083 hand-tuned brain over 200 matches;
+    - its stats (T-084);
+    - 3 recorded "highlight" rallies.
+  - Acceptance: the champion beats the hand-tuned brain ≥ 70 % over 200 matches, with 0 invariant failures.
+- **Stage 2: learned policy (later, ask the human first):** imitation from the champion's recorded matches, then reinforcement learning by
+  self-play.
+  - This means training in Python outside Roblox on a port of the headless sim; the sim must match the Luau one, checked by replaying
+    T-084 logs in both.
+  - The result is a small network (≤ a few thousand weights) exported as a Luau table and run on the server for each bot.
+  - It's still bound by the same rules: same observations, same Actor checks.
+  - Write the stage-2 plan and the compute estimate for the human before starting.
 
 ### T-067 — Stillpoint, part 1: world freeze (everyone + the ball stop for 2 s, gray screen) (human)
 - **Status:** ACCEPTED (reviewed 10:36 PM PST @ 57a3837 / status 0e7a413; CI green). The GameClock design (game time = real time minus frozen
