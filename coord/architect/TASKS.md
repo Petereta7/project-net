@@ -12,7 +12,7 @@
 > press / release / event decision in a pure helper and table-test it at −3 … +3 frames around each transition it depends on (no input
 > silently dropped or double-counted; the pose starts within one frame). T-072 adds a harness for the existing inputs.
 > **CURRENT ORDER (overrides file order, updated 2026-11-25 8:15 PM PST; lanes per PROTOCOL.md "Two Coders"):**
-> **Lane A (Studio):** **T-076 spike from the real slow-mo clip — TOP PRIORITY (human 9:15 PM)** → T-059 idle breathing (REVISED: chest only, no knee bend; if your T-059 iteration is mid-way, commit what you have with RootDip 0 and switch to T-076) spike scrunch → T-059 idle breathing →
+> **Lane A (Studio):** **T-076 spike from the real slow-mo clip — TOP PRIORITY (human 9:15 PM)** → T-059 idle (FINAL SPEC 9:25 PM: copy the SPIKED clip — upper-body rise 0.2 via Waist / shoulders, NOT knees; arms ±9° trailing 0.24 s; legs apart, spacing 1.6; 0.75 Hz) spike scrunch → T-059 idle breathing →
 > R-024 rest → R-023 → Studio evidence owed (T-058, T-063, T-065, T-069, T-070, and lane B's playtests).
 > **Lane B (no Studio):** A-042 serve-toss double press + R-032 set at dive end (R-031 was claimed by Coder A, both entries) → T-067 Stillpoint freeze → T-068 Stillpoint map + click (incl. dummies) → T-075 fits on the T062 rig → R-013 spawn.
 
@@ -1727,6 +1727,20 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
 - **Milestone:** M6 / animation
 - **Why:** human, 2026-11-25 ~5:55 PM PST: "also include an idle breathing animation". Standing still with no hold, BodyAnimator writes nothing
   (hold "None", w 0), so the default Roblox idle shows and nothing reads as breathing.
+- **FINAL SPEC 2026-11-25 ~9:25 PM PST (human: "for the idle animation copy this" + a SPIKED idle clip from behind, and "the legs should never be
+  locked together — spread them apart like how a normal person would stand"; overrides both entries below). Still AFTER T-076 (human: spike first).**
+  Measured (30 fps, 5.2 s, character 224 px tall as the ruler; feet fixed at the same pixel row every frame):
+  - **Rate 0.75 Hz** (head-up peaks 0.83 / 2.17 / 3.50 / 4.83 s → period 1.33 s).
+  - **Head and shoulders rise together by ~4 % of the height ≈ 0.2 stud** per cycle with the **feet planted and the legs straight-looking**
+    (leg gap constant within 1 %) → do it in the **upper body, not the knees**: Waist offset Y up to **+0.12**, Waist pitch **+2°** (chest puff),
+    shoulders up **0.06**, Neck −1° to keep the head level. Knees / hips untouched by the breath (test: leg joints identical with the layer on / off).
+  - **Arms flare out and back:** hand-to-hand span changes by ~13 % of the height (≈ 0.65 stud → **±9° shoulder roll**), peaking **0.24 s after**
+    the upper-body rise peak (the arms trail the chest).
+  - **Legs apart, never locked together:** inner gap between the legs ≈ 12 % of the height ≈ **0.6 stud** (foot-centre spacing ≈ **1.6** on the
+    T062 rig, like T-056's airborne spread). Apply to the **Idle** hold and every standing pose that today has the feet together: hip roll ≈ 7–9°
+    (fit to spacing 1.6 ± 0.1), toe-out ≤ 10° (hip yaw counter), soles level 0.00 ± 0.03 (legIK / footPlant). Ready / Stance are already wider —
+    leave them.
+  - Stamina lerp: 0.75 Hz at full → **1.1 Hz** at zero stamina (same amplitudes). Phase offset per character as before.
 - **REVISED 2026-11-25 ~9:15 PM PST (human, overrides the 7:30 PM SPIKED-clip values below):** "the idle breathing should be light — I can already
   see the knees bend way too much; when people are breathing they don't bend their knees, their chest puffs up a little and that's it."
   → **No knee / hip bend, no Root dip (`RootDip` 0), no arm flare (`ArmFlare` 0).** Only the chest: Waist pitch **+1.5°** (chest lifts / puffs on
