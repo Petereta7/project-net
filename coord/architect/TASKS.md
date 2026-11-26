@@ -1665,3 +1665,47 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   `Config.Jump.MinHeight == 13.000000000000039` exactly.
 - **Playtest (only when the human isn't in Play):** 4 full jumps + 4 taps: apex 14.8 ± 0.15 / 13.0 ± 0.15, air 0.982 / 0.931 ± 0.05; one practice
   spike (key 8) and one block (key 9) still connect.
+
+### T-058 — Spike: hip rotation and split legs (left side leads, right side back), then rotate through (human)
+- **Status:** OPEN (after T-057; human request)
+- **Milestone:** M6 / animation
+- **Why:** human, 2026-11-25 ~5:50 PM PST: "when spiking the left side of the body should be the one leading forward while the right is leading back
+  because of the way the jump works; right now both legs go back at the same rate and the body stays facing forward — incorporate the hip rotation
+  of the human body". Today SpikeCocked turns the pelvis only 10° (Root yaw −10) and both legs are identical (Hips −10, Knees −90: both heels kick
+  straight back); the action / follow-through keys are leg-symmetric too.
+- **Target (right-handed hitter; ANIMATION_RESEARCH §10.5 note, updated):** a real spike loads like a throw — the approach's last step leaves the
+  **left foot ahead**, the **pelvis turns away** (right hip back) and the **shoulders turn further** than the pelvis (hip-shoulder separation), the
+  **left leg is forward / up, the right leg back** with the heel kicked up. At the swing the **pelvis turns through first**, then the trunk, then
+  the arm (§9 proximal → distal); the right leg swings forward past the left (scissor) as the pelvis turns, and both legs come level for the
+  two-foot landing. Design values below (no SPIKED clip yet) — fit world-space checks, not just joint numbers.
+- **Keys (first guesses; Root yaw − = right side back; Root yaw rotates the pelvis and everything below the Waist):**
+  | key | Root yaw | Waist yaw | LeftHip pitch / LeftKnee | RightHip pitch / RightKnee | notes |
+  |---|---|---|---|---|---|
+  | SpikeCocked (×c, as today) | −10 → **−30** | −25 (keep) → shoulders **−55** | −10 / −90 → **+30 / −55** (thigh forward, knee up) | −10 / −90 → **−20 / −105** (thigh back, heel up behind) | Neck yaw raised so the eyes stay on the ball |
+  | SpikeAction (contact ≈ 0.10) | +10 → **+15** | +10 (keep) → shoulders +25 | +45 / −20 → **+20 / −25** (left leg pulls back down) | +45 / −20 → **+45 / −40** (right leg swings through) | jack-knife stays on the right leg |
+  | SpikeFollow (0.30) | +10 → **+15** | +20 (keep) | +30 / −20 → **+25 / −20** | +30 / −20 → **+35 / −25** | legs nearly level for the landing |
+  Keep each key's T-056 hip roll / yaw spread (feet ≥ 1.4 apart on every frame, no leg crossing). Ankles unchanged.
+- **Spec:**
+  1. Refit SpikeCocked / SpikeAction / SpikeFollow with the table as the start; a `T-058:` comment on each changed value.
+  2. **Arms after the pelvis turn:** Root yaw −30 moves both arms in the world — refit RightShoulder / LeftShoulder so the R-018 §3 bow checks
+     (elbow up / out / back, hand beside the head, never across) and "left arm points at the ball" still pass at the cocked pose.
+  3. **Kinetic chain at the swing:** the pelvis (Root yaw) starts turning forward at release and reaches its peak yaw speed **≥ 0.02 s before** the
+     trunk (Waist yaw), which peaks before the right shoulder (§9: Root/Waist 0–0.10, R shoulder 0.03–0.12). Use the existing Delays / Ends so
+     contact stays at ≈ 0.10.
+  4. The approach take-off (Approach Root yaw −20, left foot ahead) flows into the cocked pose without a snap: Root yaw goes −20 → −30, never back
+     through 0, when LMB is held from the ground (T-052 path) and when LMB is pressed in the air.
+  5. Feint stays square (no whip) but blends from the new cocked pose without a pop; Block / Set / plain Airborne unchanged.
+  6. Remote players identical (poses only).
+- **World-space checks (PoseMetrics, new, pure, tested):**
+  - cocked (c = 1): pelvis yaw (line between the hip joints vs the facing) **25–35°** right hip back; shoulder line **50–60°**; separation **15–30°**;
+    left knee ahead of the right knee by **≥ 0.8 stud** along the facing; right heel behind the left heel by **≥ 0.8** and above it; head facing within
+    **15°** of the ball direction (§10.5 "eyes on the ball").
+  - contact: pelvis yaw **+10…+20** (rotated through); shoulder line **+20…+30**; right knee level with or ahead of the left knee.
+  - landing frame: knees within 0.3 stud of each other along the facing (two-foot landing), feet ≥ 1.6 apart (T-056).
+  - §8 limits on every joint, every frame.
+- **Standing rule:** re-run the T-046 rows for the three spike keys, the T-052 / R-019 "wind-up starts on frame 1" timeline (LMB held from the ground
+  and pressed in the air) and the spike → landing hand-off; before / after timeline in STATUS.
+- **Tests (pure):** the checks above pass for the new keys (c = 1 and c = 0.5) and fail for today's symmetric legs; the chain order (pelvis peak
+  before trunk peak before shoulder peak) on a sampled 60 fps swing; feet ≥ 1.4 on every frame of the approach spike path.
+- **Playtest / captures (hitbox visuals off; only when the human isn't in Play):** approach spike with LMB held: top-down + side captures at the
+  cocked apex and at contact; print the pelvis / shoulder yaw and knee offsets on each.
