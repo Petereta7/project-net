@@ -365,6 +365,9 @@ local Config = {
 		TargetCell = 4, -- T-083 TUNE, studs: attack / serve target grid over the opponent's court
 		TargetInset = 1.5, -- T-083 TUNE, studs: targets stay this far inside the lines
 		MaxBlockers = 2, -- T-083 TUNE, blockers committed on one attack (6v6)
+		BlockWindow = 1 / 30, -- T-090 part 7, s: the block covers the read contact time +- this (one planAttack step)
+		BlockWindowStep = 1 / 30, -- T-090 part 7, s: sample spacing of that window (the band comes from its ends)
+		BlockReadDepths = { 12, 20, 30, 59 }, -- T-090 part 7, studs into our court: the block's read spikes from each contact (59 = deep)
 		-- T-090 team defence (read / shift / pre-dive / cover). Temperatures are in seconds of BotTeam.pathMargin.
 		ReadTemperature = 0.08, -- T-090 TUNE, s: softmax temperature of the defence's lane read (BotTeam.laneOdds)
 		AimTemperature = 0.08, -- T-090 TUNE, s: the attacker draws among its open cells with p ~ exp(margin / this) (-> 0 = argmax)

@@ -50,6 +50,8 @@ function MatchRecord.record(
 		difficulty = o.difficulty, -- nil = Config's Bot.Difficulty
 		stillpointChance = o.stillpointChance,
 		mapBlockSafety = o.mapBlockSafety,
+		gridPhase = o.gridPhase,
+		aimIgnoresBlock = o.aimIgnoresBlock,
 		teams = teams,
 		rig = "T062",
 		snapEvery = MatchSim.SNAP_EVERY,
@@ -98,6 +100,8 @@ function MatchRecord.optionsOf(header: any): MatchSim.Options
 		difficulty = header.difficulty,
 		stillpointChance = header.stillpointChance,
 		mapBlockSafety = header.mapBlockSafety,
+		gridPhase = header.gridPhase,
+		aimIgnoresBlock = header.aimIgnoresBlock,
 	}
 end
 
@@ -395,6 +399,20 @@ local function pct(a: number?, b: number?): string
 end
 
 -- The human-readable summary lines.
+-- T-090 part 7: bin edges (studs) of the touched-box margin histogram.
+MatchRecord.MARGIN_BINS = { -1, -0.6, -0.3, -0.1, -0.03 }
+
+-- Probes whose spike went more than 0.3 studs inside an active block box.
+function MatchRecord.wellInside(probes: { any }): number
+	local n = 0
+	for _, e in probes do
+		if type(e.real) == "number" and e.real < -0.3 then
+			n += 1
+		end
+	end
+	return n
+end
+
 function MatchRecord.report(s: Summary): { string }
 	local c = s.counts
 	local out = {}
@@ -463,6 +481,41 @@ function MatchRecord.report(s: Summary): { string }
 				"closest"
 			)} studs at +{median("closestAt")} s  root y {median("closestRootY")}`
 		)
+		-- T-090 part 7 (A-050): how deep inside an active box the touched spikes went (real <= 0), so knife-edge
+		-- blocks show up.
+		local edges = MatchRecord.MARGIN_BINS
+		local bins = table.create(#edges + 1, 0)
+		local touched = 0
+		for _, e in s.probes or {} do
+			if type(e.real) == "number" and e.real <= 0 then
+				touched += 1
+				local i = #edges + 1
+				for k, edge in edges do
+					if e.real < edge then
+						i = k
+						break
+					end
+				end
+				bins[i] += 1
+			end
+		end
+		if touched > 0 then
+			local parts = {}
+			for k = 1, #bins do
+				local label = if k == 1
+					then `< {edges[1]}`
+					elseif k > #edges then `{edges[#edges]}..0`
+					else `{edges[k - 1]}..{edges[k]}`
+				table.insert(parts, `{label}: {bins[k]}`)
+			end
+			table.insert(
+				out,
+				`  touched-box margin ({touched}, studs): {table.concat(parts, " | ")}  well inside (< -0.3) {pct(
+					MatchRecord.wellInside(s.probes or {}),
+					touched
+				)}`
+			)
+		end
 	end
 	table.insert(
 		out,

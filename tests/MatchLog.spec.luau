@@ -105,19 +105,27 @@ return function(test)
 		expect.truthy(deepEqual(MatchLog.split(whole), rec.lines), "join / split")
 	end)
 
-	test("CI: one 6v6 match records and replays with 0 mismatches (< 5 s)", function()
+	test("CI: one 6v6 match records and replays with 0 mismatches (< 12 ms / event)", function()
 		local t0 = os.clock()
 		local rec = MatchRecord.record({ fps = 60, teamSize = 6, seed = 8402, difficulty = 1 }, 12, "ci")
 		local r = MatchRecord.replay(rec.lines)
 		local took = os.clock() - t0
-		print(string.format("    6v6 12 rallies: %d events, record + replay %.2f s", #rec.lines, took))
+		print(
+			string.format(
+				"    6v6 12 rallies: %d events, record + replay %.2f s (%.2f ms / event)",
+				#rec.lines,
+				took,
+				1000 * took / #rec.lines
+			)
+		)
 		expect.equal(rec.err, nil)
 		expect.equal(r.ok, true, `{r.reason} line {r.line}: {r.expected} / {r.got}`)
-		-- The 5 s target with headroom for a slow CI runner. T-090: 12 (was 8): the T-090 defence makes rallies ~18 % longer
-		-- (digs), every spike adds a lane read, and under Lune the replay (the second match in one process) runs ~2x slower
-		-- than the first (measured before T-090 too: 1.5 s -> 2.1 s; Luau has no full collectgarbage). Before T-090 this
-		-- row took 6.6-7.2 s locally, after ~10 s.
-		expect.truthy(took < 12, `took {took} s`)
+		-- The cost guard, per event (record + replay) so it doesn't move with rally length. T-090 part 7: a total of
+		-- 12 s (8 before T-090) broke when fewer spikes were blocked: the same 12 rallies went from 1305 to 1595 events
+		-- (more digs). Measured 6.6-7.3 ms / event alone, ~8.5 ms in the full suite (under Lune the replay, the second
+		-- match in one process, runs ~2x slower than the first; Luau has no full collectgarbage).
+		local perEvent = took / #rec.lines
+		expect.truthy(perEvent < 0.012, `{string.format("%.2f", perEvent * 1000)} ms / event ({took} s)`)
 	end)
 
 	test("50-rally recordings replay with 0 mismatches at 30 / 60 / 144 fps", function()

@@ -1,7 +1,8 @@
 --!strict
 -- T-084: record headless 6v6 bot matches as MatchLog files (JSON Lines).
 -- Usage: lune run tools/match_record <out dir> [matches=1] [seed0=1] [length=set|<rallies>] [fps=60] [difficulty=1]
---        [team=6] [practice=0]
+--        [team=6] [practice=0] [phase=<s>]
+-- T-090 part 7: "phase=<s>" (e.g. phase=0.016667, half a 1/30 s step) shifts the hitters' planAttack tc grid.
 -- Writes <out dir>/match-<seed>-<fps>.jsonl per match; a match that hits an invariant still writes its log (last
 -- event `invariant_fail`) and the tool exits 1 at the end.
 local roblox = require("@lune/roblox") :: any
@@ -25,6 +26,13 @@ local fps = tonumber(args[5]) or 60
 local difficulty = tonumber(args[6]) or 1
 local teamSize = tonumber(args[7]) or 6
 local practice = args[8] == "1"
+local gridPhase: number? = nil
+for _, a in args do
+	local v = tonumber(string.match(a, "^phase=([%d.]+)$") or "")
+	if v then
+		gridPhase = v
+	end
+end
 
 local sha = "unknown"
 local git = process.exec("git", { "rev-parse", "--short", "HEAD" })
@@ -36,11 +44,14 @@ local failed = 0
 for i = 1, matches do
 	local seed = seed0 + i - 1
 	local t0 = os.clock()
-	local rec = MatchRecord.record(
-		{ fps = fps, teamSize = teamSize, seed = seed, practice = practice, difficulty = difficulty },
-		length,
-		sha
-	)
+	local rec = MatchRecord.record({
+		fps = fps,
+		teamSize = teamSize,
+		seed = seed,
+		practice = practice,
+		difficulty = difficulty,
+		gridPhase = gridPhase,
+	}, length, sha)
 	local path = `{dir}/match-{seed}-{fps}.jsonl`
 	fs.writeFile(path, MatchLog.join(rec.lines))
 	print(

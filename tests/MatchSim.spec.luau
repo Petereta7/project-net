@@ -89,7 +89,12 @@ return function(test)
 	test(
 		"R-053 / T-089: 6v6 max difficulty, latency on: blocks happen (some server-resolved), no rejected touch",
 		function()
-			local stats = MatchSim.run({ fps = 60, teamSize = 6, seed = 8519, difficulty = 1 }, 40)
+			-- T-090 part 7: hitters that see the rising block exactly (mapDefenders at the contact time) aim around it
+			-- almost always (~1 % of attacks blocked), so this row turns their block check off to exercise the blocks.
+			local stats = MatchSim.run(
+				{ fps = 60, teamSize = 6, seed = 8519, difficulty = 1, aimIgnoresBlock = true },
+				40
+			)
 			expect.truthy((stats.touch_Block or 0) > 5, "blocks happen")
 			local touches = 0
 			for k, v in stats do

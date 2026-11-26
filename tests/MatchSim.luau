@@ -133,6 +133,8 @@ export type Options = {
 	mapBlockSafety: number?, -- R-050: the map's block-box growth (nil = Tune Techniques.Stillpoint.MapBlockSafety; 0 = before R-050)
 	record: boolean?, -- T-084: keep a MatchLog event stream in sim.events (tests/MatchRecord writes / replays it)
 	latency: number?, -- T-089: one-way latency of a spike path to the other bots (nil = Tune Bot.VirtualLatency, 0 = off)
+	gridPhase: number?, -- T-090 part 7: offset of the hitters' planAttack tc grid (s; 1/60 = the half-step row, nil = 0)
+	aimIgnoresBlock: boolean?, -- T-090 part 7 (tests): hitters aim without their block check, so blocks happen
 }
 
 export type Stats = { [string]: number }
@@ -578,6 +580,20 @@ local function rootAt(sim: Sim, b: Bot, t: number, gPrev: number): Vector3
 	return b.prevPos:Lerp(b.pos, a)
 end
 
+-- A bot root at game time t in this frame: on its jump arc when airborne (exact), else between the frame samples.
+local function exactRoot(sim: Sim, b: Bot, t: number, gPrev: number): Vector3
+	local air = b.air
+	if air then
+		local tau = math.clamp(t - air.t0, 0, air.landAt)
+		return Vector3.new(
+			air.start.X + air.hvel.X * tau,
+			STAND + BotBrain.rise(air.vy0, tau),
+			air.start.Z + air.hvel.Z * tau
+		)
+	end
+	return rootAt(sim, b, t, gPrev)
+end
+
 -- R-046: the server's swept segment at t with the body's motion taken out (TouchService's bodySweep): the roots at the
 -- sweep's ends and at t from the frame samples (rootAt, clamped to this frame).
 local function rootsOverSweep(
@@ -867,7 +883,7 @@ local function spikeContactReason(sim: Sim, b: Bot, t: number, gPrev: number): s
 end
 
 -- T-083: forward declarations (defined with the Stillpoint helpers below).
-local mapDefenders: (Sim, Bot, number) -> ({ StillpointMath.Defender }, { any })
+local mapDefenders: (Sim, Bot, number, number?) -> ({ StillpointMath.Defender }, { any })
 
 -- R-050: the block-box growth the map (and the bot's own path check) uses.
 local view: (Sim) -> { BotBrain.BotView }
@@ -1070,7 +1086,7 @@ local function serverSpike(sim: Sim, b: Bot, t: number, gPrev: number): string
 	local contact = Trajectory.positionAt(ball.traj, t)
 	local speedPower = power * TouchMath.spikeSpeed(charge) / Tune.get("Spike.MaxSpeed")
 	-- T-083: the best open cell against the opponents' positions; skip paths their block boxes would touch.
-	local defs = mapDefenders(sim, b, t)
+	local defs = mapDefenders(sim, b, t, gPrev)
 	-- (R-050: the exact boxes here, not the map's block safety: this is the attack aim, not the Stillpoint map.)
 	local prepared = StillpointMath.prepare(defs)
 	local function covered(path: Trajectory, flight: number): boolean
@@ -1092,7 +1108,7 @@ local function serverSpike(sim: Sim, b: Bot, t: number, gPrev: number): string
 			b.side,
 			root.LookVector,
 			BotBrain.defenders(view(sim), other(b.team), BotBrain.reaction(level(sim))),
-			covered
+			if sim.opts.aimIgnoresBlock then nil else covered
 		)
 	local traj = TouchMath.buildSpike(ball.traj, t, aim, charge, power)
 	local peak = sim.peak
@@ -1237,7 +1253,15 @@ end
 -- The hitter's map view of the opponents at the freeze. R-048: built like the server's freeze payload
 -- (Types.FreezeDefender per bot, keyed by id) and turned into defenders by StillpointMath.defendersFromPayload, the one
 -- helper the client map and a bot's pick both use.
-function mapDefenders(sim: Sim, hitter: Bot, t: number): ({ StillpointMath.Defender }, { any })
+-- `gPrev` (the hitter's aim at a contact inside this frame): every root at the contact time t (exactRoot) instead of the
+-- frame's end. T-090 part 7: with the frame-end root and the velocity at t, a rising blocker's box was off by up to a
+-- frame of its motion (~0.01-0.05 studs near the apex), which made the sim's blocks knife-edge.
+function mapDefenders(
+	sim: Sim,
+	hitter: Bot,
+	t: number,
+	gPrev: number?
+): ({ StillpointMath.Defender }, { any })
 	local payload: { [string]: any } = {}
 	local recs = {}
 	for _, b in sim.bots do
@@ -1245,7 +1269,8 @@ function mapDefenders(sim: Sim, hitter: Bot, t: number): ({ StillpointMath.Defen
 			-- T-090: a diving bot (pre-dive) has no receive box; the map sees it as airborne with no velocity (BotService
 			-- GetFreezeDefenders does the same).
 			local airborne = b.air ~= nil or b.dive ~= nil
-			local block = TouchMath.blockActive(b.blockHeld, airborne, b.pos)
+			local pos = if gPrev then exactRoot(sim, b, t, gPrev) else b.pos
+			local block = TouchMath.blockActive(b.blockHeld, airborne, pos)
 			local vel = Vector3.zero
 			local air = b.air
 			if air then
@@ -1254,7 +1279,7 @@ function mapDefenders(sim: Sim, hitter: Bot, t: number): ({ StillpointMath.Defen
 				vel = air.hvel + Vector3.new(0, vy, 0)
 			end
 			payload[tostring(b.id)] = {
-				pos = b.pos,
+				pos = pos,
 				vel = vel,
 				facing = b.facing,
 				airborne = airborne,
@@ -1478,6 +1503,7 @@ local function replan(sim: Sim)
 		oneVsOne = oneVsOne(sim),
 		rng = sim.rng,
 		difficulty = level(sim),
+		attackPhase = sim.opts.gridPhase,
 	}
 	local chance = sim.opts.stillpointChance
 	local function ready(id: number): boolean
@@ -1935,20 +1961,6 @@ local function detect(
 end
 
 -- Pick flight: do the defenders' boxes (the map's model, at the bots' real roots) touch the ball's move [a, b]?
--- A bot root at game time t in this frame: on its jump arc when airborne (exact), else between the frame samples.
-local function exactRoot(sim: Sim, b: Bot, t: number, gPrev: number): Vector3
-	local air = b.air
-	if air then
-		local tau = math.clamp(t - air.t0, 0, air.landAt)
-		return Vector3.new(
-			air.start.X + air.hvel.X * tau,
-			STAND + BotBrain.rise(air.vy0, tau),
-			air.start.Z + air.hvel.Z * tau
-		)
-	end
-	return rootAt(sim, b, t, gPrev)
-end
-
 local NEAR_STEPS = { 0.02, 0.05, 0.1, 0.25, 0.5, 1 }
 
 local function pickContacts(sim: Sim, p: Pick, ball: Ball, a: number, bt: number, gPrev: number)

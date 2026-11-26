@@ -238,6 +238,7 @@ export type World = {
 	oneVsOne: boolean,
 	rng: Rng,
 	difficulty: number?, -- T-083: 0..1 (nil = Tune "Bot.Difficulty", Config.Bot.Difficulty)
+	attackPhase: number?, -- T-090 part 7: our hitter's planAttack grid offset (s; MatchSim robustness row, nil = 0)
 }
 
 local function speedOf(b: BotView): number
@@ -301,6 +302,7 @@ export type AttackPlan = {
 }
 
 local CHARGES = { 0, 0.5, 1 }
+BotBrain.ATTACK_STEP = 1 / 30 -- planAttack's contact-time grid (s)
 
 function BotBrain.planAttack(
 	b: BotView,
@@ -310,11 +312,12 @@ function BotBrain.planAttack(
 	facing: Vector3,
 	running: boolean,
 	serve: boolean,
-	margin: number? -- serve: studs the take-off stays behind the baseline (default 0.3)
+	margin: number?, -- serve: studs the take-off stays behind the baseline (default 0.3)
+	phase: number? -- T-090 part 7: offset of the tc grid (s, MatchSim's half-step robustness row; nil = 0)
 ): AttackPlan?
 	local s = Config.Spike
-	local step = 1 / 30
-	local tc = now + BotBrain.REACTION + 0.2
+	local step = BotBrain.ATTACK_STEP
+	local tc = now + BotBrain.REACTION + 0.2 + (phase or 0)
 	while tc < untilT - 0.02 do
 		local ball = Trajectory.positionAt(traj, tc)
 		local root = flat(ball) - facing * s.HandForward
@@ -785,11 +788,33 @@ end
 -- whose peak puts the box centre at the crossing height (clamped 0..1). The root stands 1.5 studs off the net
 -- (`side` = the blocker's court) in line with the crossing.
 function BotBrain.blockPlan(spike: Trajectory.Trajectory, side: number): BlockPlan?
-	local tX = Trajectory.planeCrossTime(spike, "X", 0)
-	if not tX then
+	return BotBrain.blockPlanWindow({ spike }, side)
+end
+
+-- T-090 part 7 (A-050): one block for a window of predicted spikes (the hitter's reachable contacts and depths): the
+-- box peaks at the middle of their net-crossing times, its centre at the middle of their crossing heights and Z span,
+-- so the edges of the box are as far as possible from every spike in the window. One spike = blockPlan. nil when none
+-- crosses the net.
+function BotBrain.blockPlanWindow(spikes: { Trajectory.Trajectory }, side: number): BlockPlan?
+	local tLo, tHi = math.huge, -math.huge
+	local zLo, zHi = math.huge, -math.huge
+	local yLo, yHi = math.huge, -math.huge
+	local n = 0
+	for _, spike in spikes do
+		local tX = Trajectory.planeCrossTime(spike, "X", 0)
+		if tX then
+			local c = Trajectory.positionAt(spike, tX)
+			tLo, tHi = math.min(tLo, tX), math.max(tHi, tX)
+			zLo, zHi = math.min(zLo, c.Z), math.max(zHi, c.Z)
+			yLo, yHi = math.min(yLo, c.Y), math.max(yHi, c.Y)
+			n += 1
+		end
+	end
+	if n == 0 then
 		return nil
 	end
-	local c = Trajectory.positionAt(spike, tX)
+	local tX = (tLo + tHi) / 2
+	local c = Vector3.new(0, (yLo + yHi) / 2, (zLo + zHi) / 2)
 	local need = c.Y - BotBrain.STANDING_Y - Config.Block.BoxUp
 	local function peak(charge: number): number
 		local vy = BotBrain.launchVy(charge, false)
@@ -830,7 +855,40 @@ export type PredictedAttack = {
 	contact: Vector3,
 	speedPower: number,
 	spike: Trajectory.Trajectory?, -- the straight spike to mid-depth (the block's read)
+	window: { Trajectory.Trajectory }, -- T-090 part 7: the same spike from every contact time of the hitter's window
 }
+
+-- T-090 part 7 (A-050): the hitter's reachable contact window, as the block reads it. The hitter's own tc grid may
+-- sit up to one step either side of the read's `tc`, so: contacts at tc +- Bot.BlockWindow (Bot.BlockWindowStep
+-- apart) along the set `traj`, inside (now, untilT), and from each a straight spike (the hitter on `hitterSide`,
+-- `speedPower`) to every Bot.BlockReadDepths depth, short to deep (their net crossings span more height than the box).
+function BotBrain.blockWindow(
+	traj: Trajectory.Trajectory,
+	tc: number,
+	speedPower: number,
+	hitterSide: number,
+	now: number,
+	untilT: number
+): { Trajectory.Trajectory }
+	local window: { Trajectory.Trajectory } = {}
+	local hw = Court.halfWidth() - 2
+	local span, wstep = Config.Bot.BlockWindow, Config.Bot.BlockWindowStep
+	local k = math.floor(span / wstep + 1e-6)
+	for i = -k, k do
+		local t = tc + i * wstep
+		if t > now and t < untilT then
+			local p = Trajectory.positionAt(traj, t)
+			for _, depth in Config.Bot.BlockReadDepths do
+				local target = Vector3.new(-hitterSide * depth, 0, math.clamp(p.Z, -hw, hw))
+				local path = TouchMath.buildSpikeTo(p, target, speedPower, hitterSide, t)
+				if path then
+					table.insert(window, path)
+				end
+			end
+		end
+	end
+	return window
+end
 
 local function predictedAttack(w: World, team: string, untilT: number): PredictedAttack?
 	local oppSide = -BotBrain.sideSign(team)
@@ -852,12 +910,14 @@ local function predictedAttack(w: World, team: string, untilT: number): Predicte
 	local hw = Court.halfWidth() - 2
 	local target = Vector3.new(-oppSide * 30, 0, math.clamp(contact.Z, -hw, hw))
 	local sp = TouchMath.spikeSpeed(TouchMath.spikeCharge(best.tc - best.jumpAt)) / Tune.get("Spike.MaxSpeed")
+	local window = BotBrain.blockWindow(w.traj, best.tc, sp, oppSide, w.now, untilT)
 	return {
 		hitter = hitter,
 		plan = best,
 		contact = contact,
 		speedPower = sp,
 		spike = (TouchMath.buildSpikeTo(contact, target, sp, oppSide, best.tc)),
+		window = window,
 	}
 end
 
@@ -893,8 +953,7 @@ local function assignBlock(
 	local side = BotBrain.sideSign(team)
 	local six = #mine == 6
 	local pa = predictedAttack(w, team, untilT)
-	local spike = if pa then pa.spike else nil
-	local bp = if spike then BotBrain.blockPlan(spike, side) else nil
+	local bp = if pa and #pa.window > 0 then BotBrain.blockPlanWindow(pa.window, side) else nil
 	local views: { BotTeam.BlockView } = {}
 	local spots: { Vector3 } = {}
 	local jumpAt, charge
@@ -1212,7 +1271,7 @@ function BotBrain.assign(w: World, team: string, stillpointReady: (number) -> bo
 		local bestAttack: AttackPlan? = nil
 		local bestBot: BotView? = nil
 		for _, b in candidates do
-			local a = BotBrain.planAttack(b, traj, w.now, untilT, facing, false, false)
+			local a = BotBrain.planAttack(b, traj, w.now, untilT, facing, false, false, nil, w.attackPhase)
 			if a and (bestAttack == nil or a.tc < (bestAttack :: AttackPlan).tc) then
 				bestAttack, bestBot = a, b
 			end

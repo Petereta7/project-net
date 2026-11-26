@@ -2,6 +2,7 @@
 -- T-090: team defence — read-based spots, the open-lane read, pre-dive, the backup helper, the attacker's aim draw, and
 -- the VisibleAttack rule (no aim / target reaches the defence).
 
+local AttackProbe = require("../src/shared/AttackProbe")
 local BallSim = require("../src/shared/BallSim")
 local BotBrain = require("../src/shared/BotBrain")
 local BotTeam = require("../src/shared/BotTeam")
@@ -507,4 +508,112 @@ return function(test)
 			Tune.set("Bot.AimTemperature", prev)
 		end
 	)
+	-- T-090 part 7 (A-050): the block covers the hitter's reachable contact window ------------------------------------
+
+	-- A set from side A (X < 0) coming down near the net; the read contact at height `y` on the way down.
+	local function windowSet(from: Vector3, to: Vector3, y: number): (Trajectory.Trajectory, number)
+		local g, k = BallSim.feelFor("Set")
+		local set = Trajectory.new(from, BallSim.solveLaunch(from, to, 1.4, g, k), 0, nil, g, k)
+		return set, Trajectory.timeAtHeight(set, y) :: number
+	end
+
+	-- The closest a spike comes to a planned block's box (AttackProbe.boxDistance, <= 0 = touched), the blocker on its
+	-- standing jump from the plan's spot.
+	local function planMargin(bp: BotBrain.BlockPlan, spike: Trajectory.Trajectory): number
+		local vy0 = BotBrain.launchVy(bp.charge, false)
+		local best = math.huge
+		for t = spike.t0, spike.t0 + 0.3, 1 / 2400 do
+			local tau = t - bp.jumpAt
+			if tau > 0 then
+				local y = STAND + BotBrain.rise(vy0, tau)
+				local root = CFrame.lookAt(
+					Vector3.new(bp.spot.X, y, bp.spot.Z),
+					Vector3.new(bp.spot.X - 1, y, bp.spot.Z)
+				)
+				best = math.min(best, AttackProbe.boxDistance(Trajectory.positionAt(spike, t), root, 1))
+			end
+		end
+		return best
+	end
+
+	test("block window: one spike = blockPlan; a window centres the box on its crossing band", function()
+		local single =
+			TouchMath.buildSpikeTo(Vector3.new(-3, 17.5, 0), Vector3.new(30, 0, 5), 1, -1, 10) :: any
+		local a = BotBrain.blockPlan(single, 1) :: BotBrain.BlockPlan
+		local b = BotBrain.blockPlanWindow({ single }, 1) :: BotBrain.BlockPlan
+		expect.equal(a.jumpAt, b.jumpAt)
+		expect.equal(a.charge, b.charge)
+		expect.equal(a.spot, b.spot)
+		expect.equal(BotBrain.blockPlanWindow({}, 1), nil)
+
+		local set, tc = windowSet(Vector3.new(-16, 10, 10), Vector3.new(-2, STAND, -2), 16.5)
+		local window = BotBrain.blockWindow(set, tc, 0.9, -1, 0, 10)
+		local depths = #Config.Bot.BlockReadDepths
+		local contacts = 2 * math.floor(Config.Bot.BlockWindow / Config.Bot.BlockWindowStep + 1e-6) + 1
+		expect.truthy(#window > depths and #window <= contacts * depths, `{#window} window spikes`)
+		local tLo, tHi, yLo, yHi, zLo, zHi =
+			math.huge, -math.huge, math.huge, -math.huge, math.huge, -math.huge
+		for _, sp in window do
+			local tX = Trajectory.planeCrossTime(sp, "X", 0) :: number
+			local c = Trajectory.positionAt(sp, tX)
+			tLo, tHi = math.min(tLo, tX), math.max(tHi, tX)
+			yLo, yHi = math.min(yLo, c.Y), math.max(yHi, c.Y)
+			zLo, zHi = math.min(zLo, c.Z), math.max(zHi, c.Z)
+		end
+		expect.truthy(yHi - yLo > Config.Block.Height, `the read depths span {yHi - yLo} studs of height`)
+		local bp = BotBrain.blockPlanWindow(window, 1) :: BotBrain.BlockPlan
+		expect.near(bp.crossAt, (tLo + tHi) / 2, 1e-9)
+		expect.near(bp.cross.Y, (yLo + yHi) / 2, 1e-6)
+		expect.near(bp.spot.Z, (zLo + zHi) / 2, 1e-6)
+		expect.near(bp.jumpAt + BotBrain.apexTime(BotBrain.launchVy(bp.charge, false)), bp.crossAt, 1e-9)
+		-- Contacts outside (now, untilT) are left out.
+		local late = BotBrain.blockWindow(set, tc, 0.9, -1, tc - 0.01, 10)
+		expect.truthy(#late < #window and #late > 0, `{#late} of {#window} after now`)
+	end)
+
+	test(
+		"block window: hitter contacts half a step off the read stay well inside the box (< -0.3 studs)",
+		function()
+			local rows = {
+				{ Vector3.new(-16, 10, 10), Vector3.new(-2, STAND, -2), 16.5 },
+				{ Vector3.new(-12, 10, -12), Vector3.new(-5, STAND, 8), 17.5 },
+				{ Vector3.new(-6, 10, 20), Vector3.new(-4, STAND, 24), 15 },
+			}
+			for i, r in rows do
+				local set, tc = windowSet(r[1], r[2], r[3])
+				local bp = BotBrain.blockPlanWindow(BotBrain.blockWindow(set, tc, 0.9, -1, 0, 10), 1) :: any
+				for _, dt in { -1 / 60, 0, 1 / 60 } do
+					local c = Trajectory.positionAt(set, tc + dt)
+					local spike = TouchMath.buildSpikeTo(c, Vector3.new(30, 0, c.Z), 0.9, -1, tc + dt) :: any
+					local m = planMargin(bp, spike)
+					expect.truthy(m < -0.3, `row {i} contact {dt * 60} / 60 s: margin {m}`)
+				end
+			end
+		end
+	)
+
+	test("planAttack phase: the tc grid moves by the phase (mod one step)", function()
+		local side = -1
+		local facing = BotBrain.netFacing(side)
+		local traj = Trajectory.new(Vector3.new(-6, 14, 0), Vector3.new(0, 15, 0), 0, nil, 80, 0)
+		local me: BotBrain.BotView = {
+			id = 1,
+			team = "A",
+			side = side,
+			pos = Vector3.new(-8, STAND, 0),
+			facing = facing,
+			airborne = false,
+			busy = false,
+			stamina = 100,
+			role = "hitter",
+			slot = 2,
+		}
+		local a0 = BotBrain.planAttack(me, traj, 0, 2, facing, false, false) :: BotBrain.AttackPlan
+		local a1 =
+			BotBrain.planAttack(me, traj, 0, 2, facing, false, false, nil, 1 / 60) :: BotBrain.AttackPlan
+		expect.truthy(a0 and a1, "both plan")
+		local steps = (a1.tc - a0.tc - 1 / 60) / BotBrain.ATTACK_STEP
+		expect.near(steps, math.round(steps), 1e-6)
+		expect.truthy(math.abs(a1.tc - a0.tc) <= BotBrain.ATTACK_STEP, `tc {a0.tc} -> {a1.tc}`)
+	end)
 end
