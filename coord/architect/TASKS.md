@@ -1794,7 +1794,7 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   (14.8 ± 0.15, 0.982 ± 0.05), 1 tap each; take-off / landing pose within one frame of Jumping / Landed.
 
 ### T-062 — Every player the same body size (avatar scales normalized on spawn) (human)
-- **Status:** OPEN (after T-061, **before T-060** — the net height is measured on this standard character)
+- **Status:** ACCEPTED (reviewed @ 56fc53f, CI green: AvatarService normalizes after HasAppearanceLoaded via ApplyDescriptionAsync (ApplyDescription is deprecated — good catch), NetAvatarReady, BodyAnimator re-reads the rig; Studio: scales 1/1/1/1/0/0 in 1.23 s, **h = 5.089**, HipHeight 2.0, rig thigh 0.8219 / shin 0.9262 used from attachments. No touch gate needed. 2-player check → human). T-060 → NetHeight 10.4, NetDepth 5.1; T-063 → Width 61, Length 122; T-065 → SprintSpeed 24.4
 - **Milestone:** M2 / feel tuning
 - **Why:** human, 2026-11-25 ~6:00 PM PST: nothing should depend on height ("I don't want height based jumping or movement"); X-006 found the
   human's avatar at BodyHeightScale 1.05 / HeadScale 0.95 (5.176 studs tall). Asked: "same size for all" → **yes**.
