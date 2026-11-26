@@ -231,3 +231,51 @@ flips to Jumping a frame or two before the root's replicated/assembly velocity p
 so up to one of those frames can be sampling order. Fix candidate: also start Takeoff on Humanoid.Jumping for the local character. Say if you
 want a task.
 **4. Console:** clean except the known `rbxassetid://203785492` lines.
+
+### X-008 — results @ 8d17e39 — run (Coder A; Studio idle in Edit, Rojo synced; Play Solo started and stopped by me)
+Loggers: `Humanoid.StateChanged` + `FloorMaterial` changed signal on both sides, stamped with `Workspace:GetServerTimeNow()`
+(same machine, same clock); client also a Heartbeat frame counter (≈ 60 fps, 16.7 ms/frame). Jumps: real Space taps (`user_keyboard_input`).
+
+**1–2. Replication lag 0 — 5 plain jumps.** Client touchdown = `FloorMaterial` Air → WoodPlanks (always the same frame as, and ~15 ms
+before, the client's `Landed`). Server's first grounded signal is always its replicated `Landed` state (GROUNDED_STATES); its FloorMaterial
+is much later.
+
+| jump | client touchdown (frame) | client Landed | server Landed | lag vs touchdown | lag vs client Landed | server FloorMaterial → WoodPlanks |
+|---|---|---|---|---|---|---|
+| 1 | 30.9440 (f319) | 30.9586 | 30.9758 | 31.8 ms ≈ 2 fr | 17.2 ms ≈ 1 fr | 31.2424 (+298 ms) |
+| 2 | 32.5774 (f417) | 32.5916 | 32.6104 | 33.0 ms ≈ 2 fr | 18.8 ms ≈ 1 fr | 32.8250 (+248 ms) |
+| 3 | 34.2102 (f515) | 34.2251 | 34.2432 | 33.0 ms ≈ 2 fr | 18.1 ms ≈ 1 fr | 34.4250 (+215 ms) |
+| 4 | 35.8271 (f612) | 35.8424 | 35.8587 | 31.6 ms ≈ 2 fr | 16.3 ms ≈ 1 fr | 36.0253 (+198 ms) |
+| 5 | 37.4601 (f710) | 37.4755 | 37.4915 | 31.4 ms ≈ 2 fr | 16.0 ms ≈ 1 fr | 37.7085 (+248 ms) |
+
+- **The server's FloorMaterial does change for the client-owned character, but it is ~0.2–0.3 s late on landing and ~0.2–0.5 s late on
+  take-off** (server `Air` at +0.48 / +0.23 / +0.22 / +0.28 / +0.25 s after the client's `Air`). So in the first ~0.2–0.5 s of every jump
+  the server's `FloorMaterial ~= Air` check still says grounded (lenient, mid-air toss would pass), and at touchdown it still says Air
+  (strict). The server's Humanoid *state* (Jumping/Freefall/Landed/Running) replicates ~1 frame behind the client's.
+
+**3. `settings().Network.IncomingReplicationLag` is settable** from Server `execute_luau` (read back 0.1; the client read 0.1 too). At 0.1 s:
+
+| jump | client touchdown | server Landed | lag |
+|---|---|---|---|
+| 1 | 76.4412 (f3034) | 76.5731 | 131.9 ms ≈ 8 fr |
+| 2 | 78.1748 (f3138) | 78.3065 | 131.7 ms ≈ 8 fr |
+| 3 | 79.7916 (f3236) | 79.9398 | 148.2 ms ≈ 9 fr |
+| 4 | 81.5733 (f3342) | 81.7064 | 133.1 ms ≈ 8 fr |
+| 5 | 83.3069 (f3446) | 83.4406 | 133.7 ms ≈ 8 fr |
+
+Server FloorMaterial at 0.1 s: WoodPlanks +166…+316 ms after touchdown; Air +300…+367 ms after take-off. **Restored to 0** (read back 0)
+before step 4.
+
+**4. Practice Serve (`InputInject` "PracticeServe"), hop (`InputInject` "Jump"), wait for the client's FloorMaterial Air → floor edge,
+then N Heartbeats, then `InputInject` "PrimaryHit" down/up:**
+
+| press at | client state at press | server line |
+|---|---|---|
+| touchdown +0 | Landed | `[NET] Serve toss refused: Peter3ta not grounded` ❌ (client printed `Serve toss sent (Floater)`) |
+| touchdown +1 | Landed | `[NET] Serve toss Floater by Peter3ta p0=(-65.10, 11.34, -1.00) …` ✅ |
+| touchdown +2 | Running | `[NET] Serve toss Floater by Peter3ta p0=(-65.10, 10.53, -1.00) …` ✅ |
+
+**Conclusion for R-033 part 2:** the server's grounded edge is ≥ 1 frame (≈ 2 frames vs the client's FloorMaterial touchdown, ~8 frames at
+0.1 s replication lag) after the client's, and a touchdown-frame toss is refused today → Fix 2's condition is met. Side note: p0.Y differs
+between +1 and +2 (11.34 vs 10.53), i.e. the toss origin still includes some landing-squash / root height; not investigated.
+Console otherwise clean (only the known `rbxassetid://203785492` lines).
