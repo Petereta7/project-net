@@ -3594,3 +3594,59 @@ added to HUMAN.md).
 - **Network Pass (rule 5):** no new remote and no new state. The lag-0.1 run is still owed with X-009 step 5 (same Receive / Spike / Serve
   rows).
 - **X-009 still owed** (next for Coder A when Studio is idle).
+
+### R-043 + A-045.1 + R-033 Fix 2 — FIXED @ 4c2bc68 (Coder A)
+- **R-043 (toss facing race):**
+  - `Types.ServeTossPayload = { kind, clientTime, root }`. The client sends `GameClock.now()` and its root CFrame.
+  - New pure `TouchMath.tossRoot(claimed, sample, trustDistance, maxAngleDeg)`. It trusts the client root when it is within
+    `Net.RootTrustDistance` of the history sample at the rewound clientTime **and** its flat facing is within
+    `Serve.TossFacingTrust` (TUNE 60°, TuneList) of that sample. Otherwise it uses the sample and returns `root_mismatch` /
+    `facing_mismatch` (the server logs `[NET] Serve toss root: <reason>`).
+  - The history lives in TouchService, and TouchService requires ServeService. To avoid a require cycle, TouchService:Init
+    hands the check to ServeService through `ServeService:SetTossRootResolver`.
+  - New remote `Net.FaceRequest { look }` (`Types.FaceRequestPayload`). `giveServe` keeps its PivotTo and also fires it.
+    CharacterController turns the root, and the new `CameraController:SetFlatLook` sets the camera yaw, so shift lock
+    doesn't turn the character back.
+- **A-045.1 (serve fires at the hand's height):**
+  - New pure `TouchMath.serveFireFraction(...)`. It finds the first point that is in the sphere, on a falling ball, and at most
+    `Serve.FireAboveCentre` (TUNE 0.25, TuneList) above the centre. A move that starts below that height uses its sphere entry,
+    so a late press fires at once.
+  - ActionController: a press fires at once only at the fire point. If the ball is already in the sphere but still above the
+    hand, the press is armed as already entered. The buffer window is still judged on the sphere entry
+    (`serveDrawnFraction`), so the press window is unchanged. An armed press whiffs if the ball leaves the sphere first.
+  - HitboxVisualizer goes green on `serveFireFraction`. The server is unchanged.
+- **R-033 Fix 2 (revised):**
+  - `TouchMath.serveTossGrounded(stateGrounded, gap, hip, half, slack)`. Grounded means the Humanoid state is grounded, or a
+    downward ray (characters excluded, RespectCanCollide) hits within hip + half + `Serve.TossGroundSlack` (TUNE 0.5,
+    TuneList). FloorMaterial is no longer used.
+  - `TouchMath.serveTossOrigin(root, standY)` builds the toss at standing height: floor hit + hip + half, or the server root's
+    Y when the ray hits nothing. A claimed root can't raise the toss.
+  - The toss log ends with `grounded=state|ray`.
+- **Tests (5 new Serve.spec rows):**
+  - fire fraction: crossing +0.25 halfway; above the hand → nil; late press → 0; rising → nil; outside → nil.
+  - real 60 Hz toss, ×1 and ×1.15: the fire frame's contact Y is within 0.25 (+0.01 chord) of the centre, and the server
+    passes at that time.
+  - tossRoot table: accepted / too far / 90° off / 50° trusted / no claim.
+  - the toss from the root falls through that root's sphere centre (< 0.05) for ±X and ±Z.
+  - serveTossGrounded and serveTossOrigin rows as specced, including freefall at gap + 2 → false.
+  - The R-033 Fix 1 InputWindows rows (pending toss at touchdown) are **not** in this commit. Fix 1 is still open.
+- **Checks:** stylua ✅ selene 0/0/0 ✅ lune **513 passed, 0 failed** ✅ rojo build ✅ analyze.sh ✅ (only the known
+  GetRankInGroupAsync deprecation).
+- **Playtest (Studio idle in Edit, synced; I started and stopped Play; practice Serve via PracticeDebug, InputInject):**
+  - **20 / 20 floaters hit** with no `missed_toss` / whiff, no `refused`, no `Serve toss root:` line, and reconcile 0.000.
+    - 10 were tossed facing the net. Contact was at **Y 5.20 against a sphere centre of 5.00 (+0.20)**; it was 6.44 (the sphere
+      top) before this change. Every reset logs `[NET] Face request: (1.00, 0.00)`.
+    - For the other 10, the camera was turned ±40° 20 ms before the press. The toss was built from the turned client root
+      (p0 z ±0.64) and was hit each time; the serves landed IN at z ±29.
+  - **5 / 5 jump tosses** tossed along +X with `grounded=state`. I didn't spike them, so each ended in `missed_toss` as
+    expected. **Jump-toss hittability is not verified.**
+  - **At `IncomingReplicationLag` 0.1 (restored to 0):** 6 / 6 floaters hit with the camera turned, correction 0.000, reply
+    0.25–0.28 s, no mismatch. The first lag run pressed 0.47 s after the toss, as at 0 lag, and all 6 whiffed: without R-035
+    the drawn toss arrives a round trip late, so the buffered press expired. Pressing at 0.70 s hit 6 / 6. That timing is
+    R-035's job.
+  - I didn't take a per-frame hand trace this time. The contact moved to 0.20 above the centre, and A-044 measured the hand
+    at 0.06–0.14 from the centre at +1 frame, so the hand–contact gap should be about 0.3. **Still owed:** a measured trace.
+  - Console: no errors, only the known `rbxassetid://203785492` lines. Studio was left in Edit.
+- **Network Pass (rule 5):** new remote FaceRequest (server → one client, Vector3 only, type-checked on the client). The
+  ServeToss payload gained root / clientTime (untrusted, finite-checked, then the distance and facing trust check).
+- **Next for Coder A:** T-082 (bot players), then X-009.
