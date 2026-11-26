@@ -604,6 +604,11 @@ function CharacterController:IsRecharging(): boolean
 	return sentRecharging
 end
 
+-- T-059: the last server stamina as a 0..1 fraction of Stamina.Max (idle breathing rate).
+function CharacterController:GetStaminaFraction(): number
+	return math.clamp(serverStamina / Config.Stamina.Max, 0, 1)
+end
+
 function CharacterController:Init()
 	actionRemote = Net.ActionState()
 end

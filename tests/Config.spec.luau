@@ -70,6 +70,9 @@ return function(test)
 		walk(Config, "", function(path, _, value)
 			-- T-055: the breath arm compensation is a signed joint angle (pose data)
 			local signedAngle = string.sub(path, 1, 12) == "Anim.Breath." and endsWith(path, "Comp")
+				-- T-059: the idle breath's chest / head lifts are signed joint angles too (NeckLift -1 keeps the head level)
+				or path == "Anim.IdleBreath.WaistLift"
+				or path == "Anim.IdleBreath.NeckLift"
 			if type(value) == "number" and not isPoseData(path) and not signedAngle then
 				expect.truthy(value >= 0, `{path} = {value} is negative`)
 			end

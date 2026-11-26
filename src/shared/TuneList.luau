@@ -170,6 +170,16 @@ add("Animation", "Anim.Breath.Shrug", 0.01, 0, 0.3, "Breath shrug")
 add("Animation", "Anim.Breath.RootBob", 0.01, 0, 0.15, "Breath bob")
 add("Animation", "Anim.Breath.ShoulderComp", 0.5, -20, 20, "Breath shoulder comp")
 add("Animation", "Anim.Breath.ElbowComp", 0.5, -20, 20, "Breath elbow comp")
+add("Animation", "Anim.IdleMaxSpeed", 0.1, 0, 4, "Idle max speed") -- T-059
+add("Animation", "Anim.IdleBreath.Rate", 0.01, 0.1, 2, "Idle breath rate (Hz)")
+add("Animation", "Anim.IdleBreath.TiredRate", 0.01, 0.1, 3, "Idle breath tired rate (Hz)")
+add("Animation", "Anim.IdleBreath.Inhale", 0.05, 0.1, 0.9, "Idle breath inhale share")
+add("Animation", "Anim.IdleBreath.WaistLift", 0.5, -10, 10, "Idle breath chest lift")
+add("Animation", "Anim.IdleBreath.NeckLift", 0.5, -10, 10, "Idle breath head lift")
+add("Animation", "Anim.IdleBreath.Shrug", 0.01, 0, 0.3, "Idle breath shrug")
+add("Animation", "Anim.IdleBreath.RootDip", 0.01, 0, 0.6, "Idle breath dip")
+add("Animation", "Anim.IdleBreath.ArmFlare", 0.5, 0, 30, "Idle breath arm flare")
+add("Animation", "Anim.IdleBreath.ArmLead", 0.01, 0, 1, "Idle breath arm lead (s)")
 for _, name in
 	{
 		"Receive",

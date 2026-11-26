@@ -521,6 +521,21 @@ local Config = {
 			ShoulderComp = 1, -- T-055 (tools/recharge_fit), degrees of shoulder pitch at the inhale peak (keeps the palms planted)
 			ElbowComp = -13.5, -- T-055 (fit: the elbow straightens as the trunk lifts), degrees of elbow pitch at the inhale peak (keeps the palms planted)
 		},
+		IdleMaxSpeed = 0.5, -- T-059 TUNE, studs/s: standing slower than this with no other hold = the Idle hold (our breathing replaces Roblox's idle)
+		-- T-059 idle breathing (PoseMath.idleBreathLayer), measured from the human's SPIKED idle clip (6.4 s, 30 fps): a visible
+		-- "ready" bob. Full on the Idle hold, half on the Ready / Stance / BlockReady / SetReady holds. Rate follows the stamina
+		-- fraction (TiredRate when empty, Rate when full); the phase is advanced, never recomputed, and starts per character.
+		IdleBreath = {
+			Rate = 0.73, -- T-059 TUNE, Hz at full stamina (clip: period 1.33-1.38 s)
+			TiredRate = 1.0, -- T-059 TUNE, Hz at zero stamina
+			Inhale = 0.4, -- T-059 TUNE, fraction of a breath spent inhaling (rising)
+			WaistLift = 2, -- T-059 TUNE, degrees of chest lift at the inhale peak
+			NeckLift = -1, -- T-059 TUNE, degrees of neck pitch at the inhale peak (keeps the head level)
+			Shrug = 0.04, -- T-059 TUNE, studs both shoulders rise at the inhale peak
+			RootDip = 0.28, -- T-059 TUNE, studs the body dips at the exhale bottom (clip: 5.5 % of the height), feet planted (leg IK)
+			ArmFlare = 9, -- T-059 TUNE, degrees of shoulder roll outward at the arm peak (clip: hand span 0.69 <-> 0.82 x height)
+			ArmLead = 0.25, -- T-059 TUNE, s the arm flare peaks before the bottom of the dip (arms lead, body follows)
+		},
 		-- T-053 shuffle steps (§10.1 / §10.2): a leg layer added to the grounded holds (Stance, Ready, BlockReady,
 		-- SetReady) while the character moves (PoseMath.shuffle). One cycle = a left + right step pair.
 		-- R-020: the planted foot is locked to its floor point by leg IK (PoseMath.shuffleFeetStep / legIK) instead of a

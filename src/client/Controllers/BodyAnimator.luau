@@ -15,7 +15,8 @@
 --      Stance (+ StanceCharge x charge) > JumpCharge (Dip x DipMinScale..1, + Approach when the charge started at
 --      Anim.ApproachSpeed) > ServeHold (T-070: grounded with NetServeHold, ball on the left palm) > Airborne (any
 --      airborne) > Ready (ball in play, standing; fades out by Anim.ReadyMaxSpeed;
---      BlockReady instead within Block.MaxNetDistance of the net)
+--      BlockReady instead within Block.MaxNetDistance of the net) > Idle (T-059: grounded below Anim.IdleMaxSpeed,
+--      the neutral pose, feet planted, so our breathing replaces Roblox's idle)
 --      > none (Roblox's own animation). A change cross-fades over Anim.BlendIn (Anim.BlendOut back to none,
 --      Anim.SpikeCockBlend into the spike cocking).
 --   2. One-shot (Config.Anim.OneShots, keys + §9 per-joint delays): Receive / Set / BackSet / Spike / Feint for the
@@ -30,6 +31,10 @@
 --      R-019: Takeoff / BlockTakeoff hand Waist, Neck and the arms to a SpikeCharge / Block hold (UpperBodyYieldsTo), so
 --      the cocking starts on the charge-start frame even when LMB was held from the ground; the legs keep the take-off.
 --   1b. T-053 shuffle steps (PoseMath.shuffle) on the legs of a moving Stance / Ready / BlockReady / SetReady hold.
+--   1c. T-059 idle breathing (PoseMath.idleBreathLayer): full on Idle, half on Ready / Stance / BlockReady / SetReady
+--      (amplitude settles over Anim.BlendIn, so a hold change never pops); rate from the stamina fraction (local
+--      player; remotes breathe at the full-stamina rate - stamina does not replicate), phase advanced per frame from a
+--      per-character offset (PoseMath.breathPhaseOffset of the character's name).
 --   3. §11 layers: foot plant (grounded hold poses, unless the one-shot says FootPlant = false, which keeps its sheet
 --      ankle pitch and only levels the foot sideways; a one-shot blends back into the planted hold; the approach heel plant
 --      wins for Anim.HeelPlantTime), §8 clamp (PoseMath.clampPose, the cocking exception for the spike), head look-at
@@ -127,9 +132,12 @@ type CharState = {
 	shuffleYaw: number, -- R-020: the root's heading last frame (radians, + = left)
 	thigh: number, -- R-020: this rig's hip -> knee and knee -> ankle lengths (legIK)
 	shin: number,
+	breathPhase: number, -- T-059: idle breath phase 0..1 (advanced, never recomputed)
+	breathAmp: number, -- T-059: idle breath amplitude, settling toward IDLE_BREATH_AMP[hold]
 }
 
 local NONE: Layer = table.freeze({ pose = table.freeze({}) :: Pose, w = 0 })
+local IDLE: Layer = table.freeze({ pose = table.freeze({}) :: Pose, w = 1 }) -- T-059: all joints 0, full weight
 
 -- Config poses expanded to R15 joint names once.
 local POSES: { [string]: Pose } = {}
@@ -162,7 +170,11 @@ local GROUNDED_HOLDS = {
 	JumpCharge = true,
 	Recharge = true,
 	ServeHold = true,
+	Idle = true, -- T-059
 }
+-- T-059: the idle breath layer's amplitude per hold (others 0; Recharge keeps its own T-055 breath).
+local IDLE_BREATH_AMP: { [string]: number } =
+	{ Idle = 1, Ready = 0.5, Stance = 0.5, BlockReady = 0.5, SetReady = 0.5 }
 -- T-053: grounded holds whose legs shuffle-step while the character moves.
 local SHUFFLE_HOLDS = { Ready = true, BlockReady = true, Stance = true, SetReady = true, ServeHold = true }
 
@@ -250,6 +262,8 @@ local function getState(character: Model): CharState?
 		shuffleYaw = 0,
 		thigh = legLength(character, "UpperLeg", "HipRigAttachment", "KneeRigAttachment", DEFAULT_THIGH),
 		shin = legLength(character, "LowerLeg", "KneeRigAttachment", "AnkleRigAttachment", DEFAULT_SHIN),
+		breathPhase = PoseMath.breathPhaseOffset(character.Name),
+		breathAmp = 0,
 	}
 	states[character] = st
 	-- T-062: the server normalizes the avatar's scales after spawn (AvatarService, ApplyDescriptionAsync) and then sets
@@ -465,6 +479,8 @@ local function holdTarget(
 			return "BlockReady", { pose = POSES.BlockReady, w = w }, false -- §10.6 ready at the net
 		end
 		return "Ready", { pose = POSES.Ready, w = w }, false
+	elseif speed < Tune.get("Anim.IdleMaxSpeed") then
+		return "Idle", IDLE, false -- T-059: neutral standing pose + the idle breath
 	end
 	return "None", NONE, false
 end
@@ -655,6 +671,39 @@ local function shuffleLegs(
 	return { pose = PoseMath.addRaw(hold.pose, delta), w = hold.w }
 end
 
+-- T-059: the idle breath layer on a grounded hold (full on Idle, half on Ready / Stance / BlockReady / SetReady).
+local function idleBreath(
+	st: CharState,
+	hold: Layer,
+	holdBase: string,
+	airborne: boolean,
+	isLocal: boolean,
+	dt: number
+): Layer
+	local stamina = if isLocal then CharacterController:GetStaminaFraction() else 1
+	local rate = PoseMath.idleBreathRate(
+		stamina,
+		Tune.get("Anim.IdleBreath.Rate"),
+		Tune.get("Anim.IdleBreath.TiredRate")
+	)
+	st.breathPhase = PoseMath.advanceBreathPhase(st.breathPhase, rate, dt)
+	local target = IDLE_BREATH_AMP[holdBase] or 0
+	st.breathAmp = if airborne then 0 else PoseMath.settle(st.breathAmp, target, dt, Tune.get("Anim.BlendIn"))
+	if st.breathAmp <= 0 or hold.w <= 0 then
+		return hold
+	end
+	local delta = PoseMath.idleBreathLayer(hold.pose, st.breathPhase, rate, st.breathAmp, st.thigh, st.shin, {
+		Inhale = Tune.get("Anim.IdleBreath.Inhale"),
+		WaistLift = Tune.get("Anim.IdleBreath.WaistLift"),
+		NeckLift = Tune.get("Anim.IdleBreath.NeckLift"),
+		Shrug = Tune.get("Anim.IdleBreath.Shrug"),
+		RootDip = Tune.get("Anim.IdleBreath.RootDip"),
+		ArmFlare = Tune.get("Anim.IdleBreath.ArmFlare"),
+		ArmLead = Tune.get("Anim.IdleBreath.ArmLead"),
+	})
+	return { pose = PoseMath.addRaw(hold.pose, delta), w = hold.w }
+end
+
 local function stepCharacter(st: CharState, isLocal: boolean, now: number, dt: number, ballPos: Vector3?)
 	local airborne = isAirborne(st, isLocal)
 	local velocity = st.root.AssemblyLinearVelocity
@@ -761,6 +810,7 @@ local function stepCharacter(st: CharState, isLocal: boolean, now: number, dt: n
 	local k = PoseMath.ease("QuadOut", (now - st.holdSwitch) / math.max(st.holdBlend, 1e-3))
 	local hold = lerpLayer(st.holdFrom, target, k)
 	hold = shuffleLegs(st, hold, holdBase, airborne, velocity, speed, dt)
+	hold = idleBreath(st, hold, holdBase, airborne, isLocal, dt)
 	st.hold = hold
 
 	local out = hold

@@ -855,6 +855,100 @@ function PoseMath.breathPose(pose: Pose, b: number, params: BreathParams): Pose
 	return out
 end
 
+-- T-059 idle breathing (Config.Anim.IdleBreath, read through Tune).
+export type IdleBreathParams = {
+	Inhale: number,
+	WaistLift: number,
+	NeckLift: number,
+	Shrug: number,
+	RootDip: number,
+	ArmFlare: number,
+	ArmLead: number,
+}
+
+-- T-059: breaths per second at `staminaFraction` (0..1): TiredRate when empty, Rate when full, linear between.
+function PoseMath.idleBreathRate(staminaFraction: number, rate: number, tiredRate: number): number
+	return tiredRate + (rate - tiredRate) * math.clamp(staminaFraction, 0, 1)
+end
+
+-- T-059: the breath phase (0..1) after `dt` s at `rate` Hz. Phase-continuous: a rate change only changes how fast
+-- the phase moves from here on, never where it is.
+function PoseMath.advanceBreathPhase(phase: number, rate: number, dt: number): number
+	return (phase + rate * math.max(dt, 0)) % 1
+end
+
+-- T-059: a fixed 0..1 start phase per character key (UserId or name), so players standing together don't breathe in
+-- sync. A polynomial string hash (exact in doubles: every step stays below 2^31), folded to 0..1.
+function PoseMath.breathPhaseOffset(key: string): number
+	local h = 7
+	for i = 1, #key do
+		h = (h * 131 + string.byte(key, i)) % 1000003
+	end
+	return ((h * 7919) % 10007) / 10007
+end
+
+-- T-059: the arm flare's phase. Its peak (breathCurve's peak at `inhale`) comes `lead` s before the bottom of the body
+-- dip (phase 0 = fully exhaled = lowest), so the arms lead and the body follows.
+function PoseMath.armFlarePhase(phase: number, rate: number, inhale: number, lead: number): number
+	return (phase + inhale + lead * rate) % 1
+end
+
+-- T-059 idle breath layer (a delta to add on `hold` with addRaw) at breath `phase` (0..1) and `rate` Hz, scaled by
+-- `amp` (1 = the Idle hold, 0.5 = the half layer on Ready / Stance / BlockReady / SetReady; 0 = an empty delta).
+-- b = breathCurve(phase): 0 exhaled, 1 at the inhale peak. The body stands tallest at the peak and dips RootDip x amp
+-- studs at the exhale bottom (Root offset -dip x (1 - b)) with both feet planted: each leg is solved with legIK (thigh
+-- / shin from the rig) so its ankle stays on the floor point the hold puts it on. The chest lifts (Waist + WaistLift x
+-- b), the head stays level (Neck + NeckLift x b), the shoulders shrug Shrug x b studs, and the arms flare out
+-- (shoulder roll + ArmFlare x the arm curve, armFlarePhase: ArmLead s ahead of the dip's bottom).
+function PoseMath.idleBreathLayer(
+	hold: Pose,
+	phase: number,
+	rate: number,
+	amp: number,
+	thigh: number,
+	shin: number,
+	p: IdleBreathParams
+): Pose
+	if amp <= 0 then
+		return {}
+	end
+	local b = PoseMath.breathCurve(phase, 1, p.Inhale)
+	local arm = PoseMath.breathCurve(PoseMath.armFlarePhase(phase, rate, p.Inhale, p.ArmLead), 1, p.Inhale)
+	local dip = p.RootDip * amp * (1 - b)
+	local delta: Pose = {
+		Root = { offset = Vector3.new(0, -dip, 0) },
+		Waist = { pitch = p.WaistLift * amp * b },
+		Neck = { pitch = p.NeckLift * amp * b },
+	}
+	for _, side in { "Left", "Right" } do
+		delta[side .. "Shoulder"] = {
+			roll = p.ArmFlare * amp * arm,
+			offset = Vector3.new(0, p.Shrug * amp * b, 0),
+		}
+	end
+	if dip > 1e-6 then
+		local rootRot = PoseMath.toCFrame("Root", hold.Root or {}).Rotation
+		for _, side in { "Left", "Right" } do
+			local hip: JointPose = hold[side .. "Hip"] or {}
+			local knee: JointPose = hold[side .. "Knee"] or {}
+			local base = PoseMath.legVector(side, rootRot, hip, knee, thigh, shin)
+			-- the Root drops by dip, so the ankle rises by dip relative to the hip
+			local target = base + Vector3.new(0, dip, 0)
+			-- a straight knee has no length gradient (legIK would stall): start the solve from a bend
+			local seedHip, seedKnee = hip, knee
+			if (knee.pitch or 0) > -10 then
+				seedHip = { pitch = (hip.pitch or 0) + 10, roll = hip.roll, yaw = hip.yaw }
+				seedKnee = { pitch = -20 }
+			end
+			local pitch, roll, kneePitch =
+				PoseMath.legIK(side, rootRot, seedHip, seedKnee, thigh, shin, target)
+			delta[side .. "Hip"] = { pitch = pitch - (hip.pitch or 0), roll = roll - (hip.roll or 0) }
+			delta[side .. "Knee"] = { pitch = kneePitch - (knee.pitch or 0) }
+		end
+	end
+	return delta
+end
+
 -- T-045 §10.8: sprint lean weight 0..1 from the ground speed: 0 at walk speed or below, 1 at sprint speed or above.
 function PoseMath.sprintWeight(speed: number, walk: number, sprint: number): number
 	if sprint <= walk then
