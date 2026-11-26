@@ -2,10 +2,9 @@
 -- StillpointController (T-068, GDD 3.12b Stillpoint part 2): the frozen hitter's coverage map and click.
 --
 -- On Net.Freeze { active = true } for our own UserId:
---   * defenders = every other player's root on the other side (TouchMath.blockerSide ~= the payload's side), block box
---     active when the player attribute NetBlocking is set, the root is airborne (StillpointMath.rootAirborne: above
---     its standing height by > 0.5) and within Block.MaxNetDistance (TouchMath.blockActive), hitbox x their Zone (R-041); plus the practice dummies in
---     Workspace.NetDummies (block = attribute NetDummyBlock).
+--   * defenders = the payload's `defenders` only (R-048: every player, bot and practice dummy the server holds, on the
+--     other side), StillpointMath.defendersFromPayload: root from pos + facing, block box from the server's flag, receive
+--     box only when grounded, hitbox x their Zone at the payload's gameT, airborne ones moved along their velocity.
 --   * StillpointMath.coverage(contactPos, side, power, defenders, Stillpoint.CellSize), spread over frames
 --     (Stillpoint.MapCellsPerFrame cells each) and timed: `[NET] Stillpoint map: N cells (B blue / R red) in X.X ms over
 --     F frames (worst frame W ms)`. A map still computing when the freeze ends is dropped.
@@ -18,10 +17,7 @@
 --     outside the drawn cells are ignored. The map stays until the unfreeze. R-041: the server answers every pick
 --     (TechniqueResult kind = "pick"); a reject flashes the cell red with the reason under the ring and allows another
 --     click, as does no answer within Ball.PredictionTimeout (StillpointMath pick state).
---   * A-043 / R-041: a defender's receive box counts only when grounded; its hitbox uses its Zone (NetZoneUntil at the
---     payload's gameT).
---   * R-042: players' roots come from the payload's `defenders` (server-held position); an airborne one is moved along
---     its stored velocity for the map (StillpointMath.Motion). The dummies are anchored (no motion).
+--   * A-043 / R-041 / R-042 rules live in StillpointMath.defendersFromPayload (one helper for the client and bots).
 -- On the unfreeze (GameClock.Changed false, or Net.Freeze { active = false }): everything above is removed and the
 -- camera tweens back.
 --
@@ -42,13 +38,11 @@ local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local JumpMath = require(ReplicatedStorage.Shared.JumpMath)
 local Net = require(ReplicatedStorage.Shared.Net)
 local StillpointMath = require(ReplicatedStorage.Shared.StillpointMath)
-local TouchMath = require(ReplicatedStorage.Shared.TouchMath)
 local Tune = require(ReplicatedStorage.Shared.Tune)
 local Types = require(ReplicatedStorage.Shared.Types)
 local CameraController = require(script.Parent.CameraController)
 
 local MAP_FOLDER = "NetStillpointMap"
-local DUMMY_FOLDER = "NetDummies"
 local GRAY_EFFECT = "NetFreezeGray"
 local BLUE = Color3.fromRGB(40, 110, 255)
 local RED = Color3.fromRGB(235, 45, 45)
@@ -57,7 +51,6 @@ local TILE_Y = 0.04 -- studs above the floor (no z-fighting with the court lines
 local TILE_THICKNESS = 0.05
 local CURSOR_THICKNESS = 0.08
 local CURSOR_TRANSPARENCY = 0.25
-local AIRBORNE_MARGIN = 0.5 -- studs above the standing root height
 local RING_SIZE = 84 -- px
 local RING_THICKNESS = 6
 local RING_COLOR = Color3.fromRGB(255, 255, 255)
@@ -95,83 +88,13 @@ local function cellKey(pos: Vector3): string
 	return string.format("%d:%d", math.floor(pos.X * 1000 + 0.5), math.floor(pos.Z * 1000 + 0.5))
 end
 
-local function rootOf(model: Model?): BasePart?
-	local root = model and model:FindFirstChild("HumanoidRootPart")
-	return if root and root:IsA("BasePart") then root else nil
-end
-
-local function standingY(model: Model, root: BasePart): number
-	local humanoid = model:FindFirstChildOfClass("Humanoid")
-	local hip = if humanoid then humanoid.HipHeight else 2
-	return Court.FLOOR_Y + hip + root.Size.Y / 2
-end
-
--- R-042: the server's held root for a player (Net.Freeze defenders), or nil (an older / malformed payload).
-local function heldOf(defs: unknown, userId: number): Types.FreezeDefender?
-	if type(defs) ~= "table" then
-		return nil
-	end
-	local d = (defs :: { [any]: unknown })[tostring(userId)]
-	if type(d) ~= "table" then
-		return nil
-	end
-	local t = d :: { [any]: unknown }
-	if typeof(t.pos) ~= "Vector3" or typeof(t.vel) ~= "Vector3" then
-		return nil
-	end
-	return { pos = t.pos :: Vector3, vel = t.vel :: Vector3 }
-end
-
--- A-043: only grounded defenders' receive boxes count; R-041: each defender's Zone (NetZoneUntil at the freeze instant).
--- R-042: a player's root is where the server holds it, and an airborne one moves after the unfreeze with the
--- velocity the freeze stored (StillpointMath.Motion, the floated jump's gravity).
+-- R-048: the map's defenders come only from the server's freeze payload (players, bots, dummies:
+-- StillpointMath.defendersFromPayload), with the floated jump's gravity for the airborne ones' motion.
 local function defendersFor(side: number, gameT: number, defs: unknown): { StillpointMath.Defender }
-	local list: { StillpointMath.Defender } = {}
 	local g = Workspace.Gravity
 	local cut = Tune.get("Jump.FloatGravityCut")
 	local w = JumpMath.windowFromTime(Tune.get("Jump.FloatTime"), g, cut)
-	for _, p in Players:GetPlayers() do
-		local character = p.Character
-		local root = rootOf(character)
-		local held = heldOf(defs, p.UserId)
-		local cf = if root and held then root.CFrame.Rotation + held.pos elseif root then root.CFrame else nil
-		if p ~= player and character and root and cf and TouchMath.blockerSide(cf) ~= side then
-			local floorY = standingY(character, root)
-			local airborne = StillpointMath.rootAirborne(cf.Position.Y, floorY, AIRBORNE_MARGIN)
-			local block = TouchMath.blockActive(p:GetAttribute("NetBlocking") == true, airborne, cf.Position)
-			table.insert(list, {
-				root = cf,
-				block = block,
-				receive = not airborne,
-				hitboxMult = StillpointMath.zoneHitboxMult(character:GetAttribute("NetZoneUntil"), gameT),
-				motion = if airborne
-						and held
-						and held.vel.Magnitude > 1e-3
-					then { vel = held.vel, g = g, w = w, c = cut, floorY = floorY }
-					else nil,
-			})
-		end
-	end
-	local dummies = Workspace:FindFirstChild(DUMMY_FOLDER)
-	if dummies then
-		for _, model in dummies:GetChildren() do
-			local root = if model:IsA("Model") then rootOf(model) else nil
-			if root and TouchMath.blockerSide(root.CFrame) ~= side then
-				local airborne = StillpointMath.rootAirborne(
-					root.Position.Y,
-					standingY(model :: Model, root),
-					AIRBORNE_MARGIN
-				)
-				table.insert(list, {
-					root = root.CFrame,
-					block = model:GetAttribute("NetDummyBlock") == true,
-					receive = not airborne,
-					hitboxMult = 1,
-				})
-			end
-		end
-	end
-	return list
+	return StillpointMath.defendersFromPayload(defs, side, gameT, { g = g, w = w, c = cut })
 end
 
 local function newPart(

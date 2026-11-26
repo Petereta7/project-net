@@ -31,6 +31,9 @@
 -- T-068 pick: the freeze payload also carries `side` (X sign of the hitter's court, from its root at the freeze),
 -- `power` (1 x its Zone power then) and `gameT` (the held game instant, R-041: defenders' Zone at that time), so the
 -- hitter's client builds the same paths for its coverage map.
+-- R-048: `defenders` = every other actor (players, BotService bots, practice dummies) with root, facing, velocity,
+-- airborne, block box, Zone end and standing height: the map's only defender source. Bots aren't anchored (they pause
+-- with game time); at the unfreeze `[NET] Stillpoint bots held: N (max drift d)` (warns if one moved).
 -- Net.StillpointPick { target } (untrusted, rate-limited to one per Stillpoint.PickInterval per player):
 -- StillpointMath.pickReason (not_frozen, wrong_player, late, malformed / out_of_court, no_path: TouchMath.buildSpikeTo
 -- from the held contact). Invalid -> `[NET] Stillpoint pick rejected <reason>` and ignored (the timer keeps running).
@@ -47,9 +50,11 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local ServerStorage = game:GetService("ServerStorage")
+local Workspace = game:GetService("Workspace")
 
 local BallSim = require(ReplicatedStorage.Shared.BallSim)
 local Config = require(ReplicatedStorage.Shared.Config)
+local Court = require(ReplicatedStorage.Shared.Court)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local Net = require(ReplicatedStorage.Shared.Net)
 local TechniqueMath = require(ReplicatedStorage.Shared.TechniqueMath)
@@ -61,6 +66,7 @@ local Types = require(ReplicatedStorage.Shared.Types)
 local BallService = require(script.Parent.BallService)
 local BotService = require(script.Parent.BotService)
 local DummyService = require(script.Parent.DummyService)
+local PlayerStateService = require(script.Parent.PlayerStateService)
 local PracticeService = require(script.Parent.PracticeService)
 local TouchService = require(script.Parent.TouchService)
 
@@ -81,6 +87,7 @@ type FreezeState = {
 	power: number, -- T-068: the pick's spike power
 	traj: Trajectory.Trajectory, -- R-039: the frozen live trajectory (only this one is dropped)
 	held: { HeldRoot },
+	bots: { [number]: Vector3 }, -- R-048: bot bodies at the freeze (drift check)
 	connections: { RBXScriptConnection },
 }
 
@@ -91,6 +98,7 @@ local lastRequest: { [Player]: number } = {} -- real time of the last request (r
 local lastPick: { [Player]: number } = {} -- T-068: real time of the last pick request (rate limit)
 local freeze: FreezeState? = nil
 local resultRemote: RemoteEvent
+local DUMMY_FOLDER = "NetDummies"
 local freezeRemote: RemoteEvent
 
 local function respond(player: Player, result: string, cooldownLeft: number): string
@@ -140,17 +148,88 @@ local function holdRoots(): { HeldRoot }
 	return held
 end
 
--- R-042: every held root's position and stored velocity, keyed by tostring(UserId) (string keys replicate as a
--- dictionary), so the map can move airborne defenders the way they'll fly after the unfreeze.
-local function freezeDefenders(held: { HeldRoot }): { [string]: Types.FreezeDefender }
-	local out = {}
+local function standingY(model: Model, root: BasePart): number
+	local humanoid = model:FindFirstChildOfClass("Humanoid")
+	local hip = if humanoid then humanoid.HipHeight else 2
+	return Court.FLOOR_Y + hip + root.Size.Y / 2
+end
+
+local function zoneUntilOf(model: Model?): number
+	local z = model and model:GetAttribute("NetZoneUntil")
+	return if type(z) == "number" then z else 0
+end
+
+-- R-042 / R-048: every actor but the hitter as the server holds it at the freeze (Types.FreezeDefender), keyed by
+-- tostring(UserId) (string keys replicate as a dictionary): held players (stored velocity, airborne from the root
+-- height, block = TouchMath.blockActive of the reported block flag), bots (BotService's body model) and the practice
+-- dummies ("dummy:<name>", velocity 0, block = NetDummyBlock). The map and a bot's pick read only this
+-- (StillpointMath.defendersFromPayload), so they see exactly the actors the server judges.
+local function freezeDefenders(hitter: Player, held: { HeldRoot }): { [string]: Types.FreezeDefender }
+	local out: { [string]: Types.FreezeDefender } = {}
 	for _, h in held do
+		local character = h.player.Character
+		if h.player == hitter or not character then
+			continue
+		end
+		local pos = h.root.Position
+		local standY = standingY(character, h.root)
+		local airborne = StillpointMath.rootAirborne(pos.Y, standY, Config.Net.AirborneHeightMargin)
 		out[tostring(h.player.UserId)] = {
-			pos = h.root.Position,
+			pos = pos,
 			vel = if h.wasAnchored then Vector3.zero else h.velocity,
+			facing = h.root.CFrame.LookVector,
+			airborne = airborne,
+			block = TouchMath.blockActive(PlayerStateService:IsBlocking(h.player), airborne, pos),
+			zoneUntil = zoneUntilOf(character),
+			standY = standY,
 		}
 	end
+	for key, d in BotService:GetFreezeDefenders() do
+		out[key] = d
+	end
+	local dummies = Workspace:FindFirstChild(DUMMY_FOLDER)
+	if dummies then
+		for _, model in dummies:GetChildren() do
+			local root = if model:IsA("Model") then model:FindFirstChild("HumanoidRootPart") else nil
+			if root and root:IsA("BasePart") then
+				local m = model :: Model
+				local standY = standingY(m, root)
+				out["dummy:" .. m.Name] = {
+					pos = root.Position,
+					vel = Vector3.zero,
+					facing = root.CFrame.LookVector,
+					airborne = StillpointMath.rootAirborne(
+						root.Position.Y,
+						standY,
+						Config.Net.AirborneHeightMargin
+					),
+					block = m:GetAttribute("NetDummyBlock") == true,
+					zoneUntil = 0,
+					standY = standY,
+				}
+			end
+		end
+	end
 	return out
+end
+
+-- R-048: bots pause with game time; warn if one moved while the world was frozen (the map assumed it didn't).
+local function checkBotsHeld(before: { [number]: Vector3 })
+	local after = BotService:BodySnapshot()
+	local n, worst = 0, 0
+	for id, p in before do
+		local q = after[id]
+		if q then
+			n += 1
+			worst = math.max(worst, (q - p).Magnitude)
+		end
+	end
+	if n > 0 then
+		print(string.format("[NET] Stillpoint bots held: %d (max drift %.4f)", n, worst))
+		if worst > 1e-4 then
+			warn(string.format("[NET] Stillpoint: a bot moved %.4f studs during the freeze", worst))
+		end
+	end
 end
 
 local function releaseRoots(held: { HeldRoot })
@@ -182,6 +261,7 @@ local function endFreeze(reason: string, target: Vector3?)
 	for _, c in state.connections do
 		c:Disconnect()
 	end
+	checkBotsHeld(state.bots) -- before game time moves again
 	local duration = GameClock.unfreeze() or 0
 	releaseRoots(state.held)
 	local picked = false
@@ -259,6 +339,7 @@ local function startFreeze(player: Player): string?
 		power = TouchService:StillpointPower(player),
 		traj = traj,
 		held = holdRoots(),
+		bots = BotService:BodySnapshot(),
 		connections = {},
 	}
 	freeze = state
@@ -297,7 +378,7 @@ local function startFreeze(player: Player): string?
 		side = state.side,
 		power = state.power,
 		gameT = gameT,
-		defenders = freezeDefenders(state.held),
+		defenders = freezeDefenders(player, state.held),
 	}
 	freezeRemote:FireAllClients(payload)
 	return nil

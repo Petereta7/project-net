@@ -3,6 +3,7 @@
 -- 240-chord reference that tests the boxes the way TouchService / DummyService do (blockSweepFraction /
 -- receiveSweepFraction, tolerance 0); airborne defenders moving after the unfreeze; the server's pick snap.
 
+local BotBrain = require("../src/shared/BotBrain")
 local Config = require("../src/shared/Config")
 local JumpMath = require("../src/shared/JumpMath")
 local StillpointMath = require("../src/shared/StillpointMath")
@@ -228,6 +229,88 @@ return function(test)
 			expect.equal(differ, 0, "moving map vs reference")
 		end
 	)
+
+	-- R-048: a BotService bot blocker rising, frozen mid-rise. Its payload entry comes from the body model (BotBrain
+	-- launch, vy = JumpMath.vyAfter); the map built by defendersFromPayload must match a reference that moves the box
+	-- with the bot's own body (start + BotBrain.rise from take-off), not with the freeze velocity.
+	test("a bot blocker rising: payload -> map = the bot body's own path (0 differ)", function()
+		local start = Vector3.new(1.6, BotBrain.STANDING_Y, 0)
+		local vy0 = BotBrain.launchVy(1, false)
+		local anyBlue = 0
+		for _, tau in { 0.05, 0.12, 0.2 } do
+			local pos = start + Vector3.new(0, BotBrain.rise(vy0, tau), 0)
+			local vy = JumpMath.vyAfter(vy0, tau, BotBrain.G, BotBrain.W, BotBrain.CUT)
+			local payload = {
+				["-1"] = {
+					pos = pos,
+					vel = Vector3.new(0, vy, 0),
+					facing = -Vector3.xAxis,
+					airborne = true,
+					block = TouchMath.blockActive(true, true, pos),
+					zoneUntil = 0,
+					standY = BotBrain.STANDING_Y,
+				},
+			}
+			local defs = StillpointMath.defendersFromPayload(
+				payload,
+				SIDE_A,
+				0,
+				{ g = BotBrain.G, w = BotBrain.W, c = BotBrain.CUT }
+			)
+			expect.equal(#defs, 1, "the bot is on the map")
+			local d = defs[1]
+			expect.truthy(d.block and not d.receive and d.motion ~= nil, "rising blocker: block box, moving")
+			local contact = Vector3.new(-3, 13, 0)
+			local map =
+				StillpointMath.coverage(contact, SIDE_A, 1, defs, Config.Techniques.Stillpoint.CellSize)
+			local spheres = bounds(d)
+			-- Bounds grown by the bot's whole rise (its box moves at most that far over the flight).
+			for _, sp in spheres do
+				sp.r += BotBrain.rise(vy0, BotBrain.apexTime(vy0)) + 1
+			end
+			local differ, blue = 0, 0
+			for _, c in map do
+				local traj, _, flight = TouchMath.buildSpikeTo(contact, c.pos, 1, SIDE_A)
+				local tr = traj :: Trajectory.Trajectory
+				local fl = flight :: number
+				local hit = false
+				local prev = Trajectory.positionAt(tr, tr.t0)
+				for i = 1, REF_CHORDS do
+					local ta, tb = fl * (i - 1) / REF_CHORDS, fl * i / REF_CHORDS
+					local nextPos = Trajectory.positionAt(tr, tr.t0 + tb)
+					local function body(dt: number): Vector3
+						local y = BotBrain.rise(vy0, tau + dt)
+						return start + Vector3.new(0, math.max(y, 0), 0) - pos
+					end
+					local from, to = prev - body(ta), nextPos - body(tb)
+					if
+						chordNear(from, to, spheres)
+						and TouchMath.blockSweepFraction(from, to, d.root, d.hitboxMult, 0)
+					then
+						hit = true
+						break
+					end
+					prev = nextPos
+				end
+				if hit ~= c.covered then
+					differ += 1
+				end
+				blue += if c.covered then 1 else 0
+			end
+			print(
+				string.format(
+					"    bot blocker frozen at +%.2f s: %d cells, %d blue, %d differ",
+					tau,
+					#map,
+					blue,
+					differ
+				)
+			)
+			anyBlue += blue
+			expect.equal(differ, 0, `map vs the bot body at +{tau}`)
+		end
+		expect.truthy(anyBlue > 0, "the bot covers cells")
+	end)
 
 	test("a grounded receiver is unchanged (no motion)", function()
 		local r: StillpointMath.Defender = {

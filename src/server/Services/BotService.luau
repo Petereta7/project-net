@@ -22,6 +22,7 @@
 -- drains stamina through ActionState), floated jumps with the same JumpMath launch players use (BotBrain.launchVy /
 -- rise / airTime: charge, standing / running), dives along DiveMath.predictedRoot. Bots never cross to side A.
 -- Bots stand still while the world is frozen (game time stops; Stillpoint, R-039): their roots are anchored.
+-- R-048: BotService:GetFreezeDefenders gives the freeze payload every bot's body state (the Stillpoint map sees them).
 --
 -- Brain: src/shared/BotBrain (pure, shared with tests/MatchSim). A new plan for every new ball trajectory (touch,
 -- bounce, toss). Touches are found like a client finds them: the hitbox of the bot's current root swept over the
@@ -929,6 +930,44 @@ end
 -- Are practice bots out? (TechniqueService: practice cooldown for Stillpoint.)
 function BotService:IsOn(): boolean
 	return #bodies > 0
+end
+
+-- R-048: every bot as a Stillpoint defender (Types.FreezeDefender, keyed by tostring(UserId)), from the body model: root,
+-- facing, velocity (horizontal + the floated jump's vertical speed now, JumpMath.vyAfter), airborne, the block box
+-- (held = the body's block jump or the delivered ActionState, then TouchMath.blockActive), Zone end (rig NetZoneUntil).
+function BotService:GetFreezeDefenders(): { [string]: Types.FreezeDefender }
+	local out: { [string]: Types.FreezeDefender } = {}
+	local g = now()
+	for _, b in bodies do
+		local air = b.air
+		local vel = Vector3.zero
+		if air then
+			local vy = JumpMath.vyAfter(air.vy0, g - air.t0, BotBrain.G, BotBrain.W, BotBrain.CUT)
+			vel = air.hvel + Vector3.new(0, vy, 0)
+		end
+		local airborne = air ~= nil
+		local held = (air ~= nil and air.block) or PlayerStateService:IsBlocking(b.bot)
+		local zoneUntil = b.rig:GetAttribute("NetZoneUntil")
+		out[tostring(b.bot.UserId)] = {
+			pos = b.pos,
+			vel = vel,
+			facing = TouchMath.flatUnit(b.facing) or Vector3.new(-SIDE, 0, 0),
+			airborne = airborne,
+			block = TouchMath.blockActive(held, airborne, b.pos),
+			zoneUntil = if type(zoneUntil) == "number" then zoneUntil else 0,
+			standY = STAND,
+		}
+	end
+	return out
+end
+
+-- R-048: the bodies' positions by UserId (TechniqueService checks they don't move across a freeze).
+function BotService:BodySnapshot(): { [number]: Vector3 }
+	local out = {}
+	for _, b in bodies do
+		out[b.bot.UserId] = b.pos
+	end
+	return out
 end
 
 function BotService:Init() end

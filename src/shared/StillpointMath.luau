@@ -380,6 +380,71 @@ function StillpointMath.zoneHitboxMult(zoneUntil: unknown, gameT: number): numbe
 	return if Zone.activeAt(zoneUntil, gameT) then Config.Zone.HitboxMultiplier else 1
 end
 
+-- R-048: the floated jump's gravity a defender's motion uses (Workspace.Gravity, JumpMath.windowFromTime, the cut).
+export type Gravity = { g: number, w: number, c: number }
+
+-- R-048 default standing root height when a payload entry has none (T-062 rig: hip 2 + half of a 2-stud root).
+StillpointMath.DEFAULT_STAND_Y = 3
+
+-- R-048: the map's defenders from the server's freeze payload (Net.Freeze `defenders`, one entry per player, bot and
+-- dummy: { pos, vel, facing?, airborne?, block?, zoneUntil?, standY? }), the single source both the hitter's client and a
+-- bot's pick use. Untrusted shape: an entry that isn't a table with Vector3 pos / vel is skipped. Only defenders on the
+-- other side of `side` count (TouchMath.blockerSide of their root). Root = pos facing `facing` (flat; default toward the
+-- hitter's court); block box = the server's `block` (already TouchMath.blockActive there); receive box only when
+-- grounded (A-043); hitbox x Zone at `gameT` (R-041); an airborne one with a non-zero velocity moves after the unfreeze
+-- (R-042 Motion, landing at standY). Sorted by key so the list order doesn't depend on table iteration.
+function StillpointMath.defendersFromPayload(
+	defs: unknown,
+	side: number,
+	gameT: number,
+	gravity: Gravity
+): { Defender }
+	local list: { Defender } = {}
+	if type(defs) ~= "table" then
+		return list
+	end
+	local keys = {}
+	for k in defs :: { [any]: unknown } do
+		table.insert(keys, tostring(k))
+	end
+	table.sort(keys)
+	local byKey: { [string]: unknown } = {}
+	for k, v in defs :: { [any]: unknown } do
+		byKey[tostring(k)] = v
+	end
+	for _, key in keys do
+		local e = byKey[key]
+		if type(e) ~= "table" then
+			continue
+		end
+		local t = e :: { [any]: unknown }
+		if typeof(t.pos) ~= "Vector3" or typeof(t.vel) ~= "Vector3" then
+			continue
+		end
+		local pos = t.pos :: Vector3
+		local vel = t.vel :: Vector3
+		local facing = if typeof(t.facing) == "Vector3" then TouchMath.flatUnit(t.facing :: Vector3) else nil
+		local root = CFrame.lookAt(pos, pos + (facing or Vector3.new(side, 0, 0)))
+		if TouchMath.blockerSide(root) == side then
+			continue
+		end
+		local airborne = t.airborne == true
+		local standY = if type(t.standY) == "number" and t.standY == t.standY
+			then t.standY :: number
+			else StillpointMath.DEFAULT_STAND_Y
+		table.insert(list, {
+			root = root,
+			block = t.block == true,
+			receive = not airborne,
+			hitboxMult = StillpointMath.zoneHitboxMult(t.zoneUntil, gameT),
+			motion = if airborne and vel.Magnitude > 1e-3
+				then { vel = vel, g = gravity.g, w = gravity.w, c = gravity.c, floorY = standY }
+				else nil,
+		})
+	end
+	return list
+end
+
 -- R-041 client pick state: "idle" (a click may send), "waiting" (sent at sentAt, no answer yet), "accepted" (done, no
 -- more sends). A reject -> idle again; no answer within `timeout` (Ball.PredictionTimeout) -> a click may send again.
 -- `interval` (Stillpoint.PickInterval) keeps a quick re-send after a reject inside the server's rate limit.

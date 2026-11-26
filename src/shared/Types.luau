@@ -154,9 +154,16 @@ export type TechniqueResultPayload = {
 }
 
 -- R-042: a held root at the freeze: its position and the velocity it gets back at the unfreeze.
+-- R-042 / R-048: one actor (player, bot or practice dummy) as the server holds it at the freeze; the map and a bot's
+-- pick build their defenders only from these (StillpointMath.defendersFromPayload).
 export type FreezeDefender = {
-	pos: Vector3,
-	vel: Vector3,
+	pos: Vector3, -- root position
+	vel: Vector3, -- root velocity after the unfreeze (zero when it stands / is anchored)
+	facing: Vector3?, -- R-048: flat facing (root LookVector)
+	airborne: boolean?, -- R-048: airborne at the freeze (receive box off; moves along vel)
+	block: boolean?, -- R-048: block box active (TouchMath.blockActive on the server)
+	zoneUntil: number?, -- R-048: game time its Zone ends (0 / nil = none)
+	standY: number?, -- R-048: standing root height (an airborne one lands there)
 }
 
 -- Server -> all (T-067 Stillpoint). active = true at the freeze (hitter, ball position held, real server untilT);
@@ -169,7 +176,7 @@ export type FreezePayload = {
 	side: number?, -- T-068: X sign of the hitter's court (-1 = A, +1 = B); the map covers the other half
 	power: number?, -- T-068: the pick's spike power (1 x the hitter's Zone power at the freeze)
 	gameT: number?, -- R-041: the held game instant (defenders' NetZoneUntil is compared with it)
-	defenders: { [string]: FreezeDefender }?, -- R-042: held roots by tostring(UserId) (the map moves airborne ones)
+	defenders: { [string]: FreezeDefender }?, -- R-042 / R-048: every other actor by tostring(UserId) (dummies "dummy:<name>")
 	reason: string?,
 	duration: number?,
 }

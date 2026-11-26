@@ -357,4 +357,66 @@ return function(test)
 			"no answer within the timeout"
 		)
 	end)
+
+	-- R-048: the freeze payload -> map defenders (player / bot / dummy, side filter, motion, Zone, malformed rows).
+	test("defendersFromPayload table", function()
+		local grav = { g = 196.2, w = 24, c = 0.5 }
+		local up = Vector3.new(0, 40, 0)
+		local payload: { [string]: any } = {
+			["101"] = { -- player, grounded receiver, Zone until 5
+				pos = Vector3.new(30, STANDING_Y, 4),
+				vel = Vector3.new(6, 0, 0),
+				facing = Vector3.new(-1, 0, 0),
+				airborne = false,
+				block = false,
+				zoneUntil = 5,
+				standY = STANDING_Y,
+			},
+			["-1"] = { -- bot, rising blocker
+				pos = Vector3.new(1.5, 6, 0),
+				vel = up,
+				facing = Vector3.new(-1, 0, 0),
+				airborne = true,
+				block = true,
+				zoneUntil = 0,
+				standY = STANDING_Y,
+			},
+			["-2"] = { -- bot, airborne without speed (apex): no motion
+				pos = Vector3.new(2, 9, 5),
+				vel = Vector3.zero,
+				airborne = true,
+				block = true,
+			},
+			["dummy:Receiver1"] = { pos = Vector3.new(40, STANDING_Y, -8), vel = Vector3.zero, block = false },
+			["102"] = { pos = Vector3.new(-20, STANDING_Y, 0), vel = Vector3.zero }, -- hitter's side: skipped
+			["bad1"] = { pos = "x", vel = Vector3.zero },
+			["bad2"] = 7,
+		}
+		local defs = StillpointMath.defendersFromPayload(payload, SIDE_A, 2, grav)
+		expect.equal(#defs, 4, "player + 2 bots + dummy (hitter's side and malformed skipped)")
+		-- Sorted by key: "-1", "-2", "101", "dummy:Receiver1".
+		local bot, apex, player, dummy = defs[1], defs[2], defs[3], defs[4]
+		expect.truthy(bot.block and not bot.receive, "rising bot: block, no receive")
+		local m = bot.motion :: StillpointMath.Motion
+		expect.truthy(m ~= nil, "rising bot moves")
+		expect.equal(m.vel, up)
+		expect.equal(m.floorY, STANDING_Y)
+		expect.equal(m.g, 196.2)
+		expect.equal(apex.motion, nil, "no speed -> no motion")
+		expect.equal(apex.root.Position, Vector3.new(2, 9, 5))
+		expect.truthy(
+			apex.root.LookVector:FuzzyEq(Vector3.new(-1, 0, 0), 1e-6),
+			"default facing toward the hitter"
+		)
+		expect.truthy(player.receive and not player.block, "grounded player: receive only")
+		expect.equal(player.motion, nil, "grounded -> no motion even with speed")
+		expect.near(player.hitboxMult, Config.Zone.HitboxMultiplier, 1e-9, "Zone until 5 > gameT 2")
+		expect.equal(dummy.hitboxMult, 1)
+		expect.truthy(dummy.receive and not dummy.block, "standing dummy: receive")
+		-- Zone already over at gameT 6.
+		local late = StillpointMath.defendersFromPayload(payload, SIDE_A, 6, grav)
+		expect.equal(late[3].hitboxMult, 1, "Zone over")
+		expect.equal(#StillpointMath.defendersFromPayload(nil, SIDE_A, 0, grav), 0, "no payload")
+		expect.equal(#StillpointMath.defendersFromPayload("x", SIDE_A, 0, grav), 0, "malformed payload")
+	end)
 end

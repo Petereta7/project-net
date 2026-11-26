@@ -316,4 +316,24 @@ return function(test)
 		expect.equal(below.Y, 2)
 		expect.near(JumpMath.rootAt(Vector3.zero, Vector3.new(0, 5, 0), 2, 0, W, C).Y, 10, 1e-9)
 	end)
+	-- R-048: vyAfter continues riseAfter exactly (a rising bot's freeze velocity) and matches its derivative.
+	test("vyAfter: rise split at any point = the whole rise; speed = d(rise)/dt", function()
+		local G, C = 196.2, 0.5
+		local W = JumpMath.windowFromTime(0.49, G, C)
+		for _, v0 in { 40, 30, W, 10, 0, -10, -W - 1 } do
+			for _, a in { 0, 0.01, 0.05, 0.12, 0.3, 0.6 } do
+				for _, b in { 0.02, 0.1, 0.4 } do
+					local whole = JumpMath.riseAfter(v0, a + b, G, W, C)
+					local split = JumpMath.riseAfter(v0, a, G, W, C)
+						+ JumpMath.riseAfter(JumpMath.vyAfter(v0, a, G, W, C), b, G, W, C)
+					expect.near(split, whole, 1e-9, `v0 {v0} a {a} b {b}`)
+				end
+				local h = 1e-6
+				local d = (JumpMath.riseAfter(v0, a + h, G, W, C) - JumpMath.riseAfter(v0, a, G, W, C)) / h
+				expect.near(JumpMath.vyAfter(v0, a, G, W, C), d, 1e-3, `derivative v0 {v0} a {a}`)
+			end
+		end
+		expect.equal(JumpMath.vyAfter(12, 0, G, W, C), 12)
+		expect.equal(JumpMath.vyAfter(12, 1, 0, W, C), 12)
+	end)
 end

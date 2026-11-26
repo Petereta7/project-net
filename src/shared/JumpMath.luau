@@ -225,6 +225,39 @@ function JumpMath.riseAfter(vy: number, dt: number, g: number, w: number, c: num
 	return y
 end
 
+-- R-048: vertical speed after `dt` seconds of a root rising at `vy` under the floated jump's gravity (the phases of
+-- riseAfter), so riseAfter(vy, a) + riseAfter(vyAfter(vy, a), b) = riseAfter(vy, a + b). A bot's body model gives
+-- the freeze its exact velocity this way.
+function JumpMath.vyAfter(vy: number, dt: number, g: number, w: number, c: number): number
+	if dt <= 0 then
+		return vy
+	end
+	if g <= 0 then
+		return vy
+	end
+	c = clampCut(c)
+	w = math.max(w, 0)
+	local left = dt
+	while left > 0 do
+		local a, dur
+		if vy > w then
+			a, dur = g, (vy - w) / g
+		elseif vy > -w then
+			a = g * (1 - c)
+			dur = (vy + w) / a
+		else
+			a, dur = g, math.huge
+		end
+		local step = math.min(left, dur)
+		vy -= a * step
+		left -= step
+		if step <= 0 then
+			break
+		end
+	end
+	return vy
+end
+
 -- R-042: where an airborne root released at `pos` with velocity `vel` is `dt` seconds later: horizontal speed kept,
 -- vertical by riseAfter, never below `floorY` (its standing root height: it lands there; a root already lower stays).
 function JumpMath.rootAt(

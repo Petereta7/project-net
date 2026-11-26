@@ -914,56 +914,45 @@ local function cells(sim: Sim, side: number): { Vector3 }
 	return c
 end
 
-local function vyAt(vy0: number, tau: number): number
-	local g, w, c = BotBrain.G, BotBrain.W, BotBrain.CUT
-	local vy, left = vy0, tau
-	while left > 1e-12 do
-		local a, dur
-		if vy > w then
-			a, dur = g, (vy - w) / g
-		elseif vy > -w then
-			a = g * (1 - c)
-			dur = (vy + w) / a
-		else
-			a, dur = g, math.huge
-		end
-		local step = math.min(left, math.max(dur, 1e-12))
-		vy -= a * step
-		left -= step
-	end
-	return vy
-end
-
--- The hitter's map view of the opponents at the freeze (StillpointController's defenders).
+-- The hitter's map view of the opponents at the freeze. R-048: built like the server's freeze payload
+-- (Types.FreezeDefender per bot, keyed by id) and turned into defenders by StillpointMath.defendersFromPayload, the one
+-- helper the client map and a bot's pick both use.
 local function mapDefenders(sim: Sim, hitter: Bot, t: number): ({ StillpointMath.Defender }, { any })
-	local defs: { StillpointMath.Defender } = {}
+	local payload: { [string]: any } = {}
 	local recs = {}
 	for _, b in sim.bots do
 		if b.team ~= hitter.team then
 			local airborne = b.air ~= nil
 			local block = TouchMath.blockActive(b.blockHeld, airborne, b.pos)
-			local mult = zoneMult(b, t).hitbox
-			local motion: StillpointMath.Motion? = nil
+			local vel = Vector3.zero
 			local air = b.air
 			if air then
-				local vy = vyAt(air.vy0, t - air.t0)
-				motion = {
-					vel = air.hvel + Vector3.new(0, vy, 0),
-					g = BotBrain.G,
-					w = BotBrain.W,
-					c = BotBrain.CUT,
-					floorY = STAND,
-				}
+				local vy = JumpMath.vyAfter(air.vy0, t - air.t0, BotBrain.G, BotBrain.W, BotBrain.CUT)
+				vel = air.hvel + Vector3.new(0, vy, 0)
 			end
-			table.insert(defs, {
-				root = rootCF(b.pos, b.facing),
+			payload[tostring(b.id)] = {
+				pos = b.pos,
+				vel = vel,
+				facing = b.facing,
+				airborne = airborne,
 				block = block,
-				receive = not airborne,
-				hitboxMult = mult,
-				motion = motion,
-			})
-			table.insert(recs, { bot = b, block = block, receive = not airborne, mult = mult })
+				zoneUntil = Zone.activeUntilAt(b.zone, t) or 0,
+				standY = STAND,
+			}
+			table.insert(
+				recs,
+				{ bot = b, block = block, receive = not airborne, mult = zoneMult(b, t).hitbox }
+			)
 		end
+	end
+	local defs = StillpointMath.defendersFromPayload(
+		payload,
+		hitter.side,
+		t,
+		{ g = BotBrain.G, w = BotBrain.W, c = BotBrain.CUT }
+	)
+	if #defs ~= #recs then
+		violate(sim, `map sees {#defs} of {#recs} opponents`)
 	end
 	return defs, recs
 end
