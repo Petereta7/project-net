@@ -500,6 +500,7 @@ local function startRally(serving: string)
 	if #bodies == 0 and teamSize == 0 then
 		return
 	end
+	ServeService:ClearAll() -- R-059: one serve ball; whoever still holds one (e.g. BotDebug "rally") drops it
 	local g = now()
 	local views = view()
 	local start: { [number]: Vector3 } = {}
@@ -1315,6 +1316,11 @@ local function setMode(player: Player?, newMode: PracticeMath.Opponents, spectat
 	ReplayService:ClearAll()
 	local n = PracticeMath.botCount(newMode)
 	DummyService:SetOn(newMode == "Dummies")
+	if n > 0 or #bodies > 0 then
+		-- R-059: Bots on / off / resized: every serve hold ends, the human's too (a Practice-machine serve with no
+		-- bots out is PracticeService's and stays)
+		ServeService:ClearAll()
+	end
 	if n > 0 then
 		if player and PracticeService:GetMode() ~= "Off" then
 			PracticeService:SetMode(player, "Off")

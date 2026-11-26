@@ -4,6 +4,9 @@
 -- Holding: GiveBall(player) clears the ball (BallService:Clear) and sets the character attribute NetServeHold = true;
 -- every client draws a cosmetic ball at that character's TouchMath.serveCarryPoint while it is true (BallRenderer).
 -- The holder may walk freely. TakeBall(player) ends it (practice mode change, player leaving).
+-- R-059: there is one ball, so GiveBall takes it from every other holder first (ServeHold.give); ClearAll() is the
+-- reset BotService calls on a mode change and at the start of every Bots rally; a bot leaving (Actors.BotRemoving)
+-- drops its hold, its toss stamp and the live toss if it was theirs, like PlayerRemoving does for a Player.
 --
 -- Toss: Net.ServeToss { kind = "Floater", clientTime, root } (Types.ServeTossPayload, untrusted). Checks: this player
 -- holds the ball, is grounded (R-033 Fix 2, TouchMath.serveTossGrounded: the Humanoid state is grounded or a downward ray
@@ -34,6 +37,7 @@ local BallSim = require(ReplicatedStorage.Shared.BallSim)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local Net = require(ReplicatedStorage.Shared.Net)
 local ReplayStore = require(ReplicatedStorage.Shared.ReplayStore)
+local ServeHold = require(ReplicatedStorage.Shared.ServeHold)
 local TouchMath = require(ReplicatedStorage.Shared.TouchMath)
 local Trajectory = require(ReplicatedStorage.Shared.Trajectory)
 local Tune = require(ReplicatedStorage.Shared.Tune)
@@ -46,14 +50,11 @@ type Actor = Actors.Actor
 local HOLD_ATTRIBUTE = "NetServeHold"
 local TOSS_MIN_INTERVAL = 0.5 -- s, rate limit: 2 tosses / s (anti-spam, not a gameplay value)
 
--- The toss in the air: whose it is and whether it already ended in a fault (foot fault drop).
-type LiveToss = { player: Actor, faulted: boolean }
-
 local ServeService = {}
 
-local holding: { [Actor]: boolean } = {}
-local lastToss: { [Actor]: number } = {}
-local live: LiveToss? = nil
+-- Who holds, the toss rate-limit stamps, and the toss in the air (whose it is and whether it already ended in a
+-- fault, foot fault drop).
+local state: ServeHold.State<Actor> = ServeHold.new()
 
 local function now(): number
 	return GameClock.now()
@@ -113,37 +114,45 @@ local function finite(x: number): boolean
 end
 
 -- Give `player` the serve ball (clears the ball in play).
+-- R-059: every other holder loses it (one ball).
 function ServeService:GiveBall(player: Actor)
-	live = nil
 	BallService:Clear()
-	holding[player] = true
+	for _, other in ServeHold.give(state, player) do
+		setAttribute(other, false)
+	end
 	setAttribute(player, true)
 end
 
 -- `player` no longer holds the serve ball (no-op if they don't).
 function ServeService:TakeBall(player: Actor)
-	if holding[player] then
-		holding[player] = nil
+	if ServeHold.take(state, player) then
 		setAttribute(player, false)
 	end
 end
 
+-- R-059: reset (BotService mode change / Bots rally start): nobody holds, no live toss, no toss stamps.
+function ServeService:ClearAll()
+	for _, a in ServeHold.clearAll(state) do
+		setAttribute(a, false)
+	end
+end
+
 function ServeService:IsHolding(player: Actor): boolean
-	return holding[player] == true
+	return state.holding[player] == true
 end
 
 -- TouchService: a serve hit by `player` was accepted (the toss is no longer a missed toss).
 function ServeService:OnServeHit(player: Actor)
-	local l = live
+	local l = state.live
 	if l and l.player == player then
-		live = nil
+		state.live = nil
 	end
 end
 
 -- TouchService: `player`'s serve hit was a fault (`reason`, root x for the log). The toss drops where it is.
 function ServeService:Fault(player: Actor, reason: string, x: number)
 	print(string.format("[NET] Serve fault: %s (x = %.2f, %s)", reason, x, Actors.name(player)))
-	local l = live
+	local l = state.live
 	if l and l.player == player then
 		l.faulted = true
 	end
@@ -161,7 +170,7 @@ local function onToss(player: Actor, payload: unknown)
 	if kind ~= "Floater" and kind ~= "Jump" then
 		return
 	end
-	if not holding[player] then
+	if not state.holding[player] then
 		return
 	end
 	local asPlayer = Actors.asPlayer(player)
@@ -170,7 +179,7 @@ local function onToss(player: Actor, payload: unknown)
 		return
 	end
 	local t = now()
-	local last = lastToss[player]
+	local last = state.lastToss[player]
 	if last and t - last < TOSS_MIN_INTERVAL then
 		return
 	end
@@ -203,7 +212,7 @@ local function onToss(player: Actor, payload: unknown)
 			print(`[NET] Serve toss root: {reason} ({Actors.name(player)}), using the server's sample`)
 		end
 	end
-	lastToss[player] = t
+	state.lastToss[player] = t
 	ServeService:TakeBall(player)
 	local origin = TouchMath.serveTossOrigin(based, standY)
 	local p0 = TouchMath.serveHoldPoint(origin)
@@ -212,7 +221,7 @@ local function onToss(player: Actor, payload: unknown)
 		then TouchMath.jumpToss(p0, origin.LookVector)
 		else TouchMath.floaterTossVelocity(origin)
 	local g, k = BallSim.feelFor("Toss")
-	live = { player = player, faulted = false }
+	state.live = { player = player, faulted = false }
 	print(
 		string.format(
 			"[NET] Serve toss %s by %s p0=(%.2f, %.2f, %.2f) v0=(%.3f, %.3f, %.3f) grounded=%s",
@@ -244,32 +253,33 @@ function ServeService:Init() end
 function ServeService:Start()
 	Net.ServeToss().OnServerEvent:Connect(onToss)
 	BallService.Landed.Event:Connect(function()
-		local l = live
-		live = nil
+		local l = state.live
+		state.live = nil
 		if l and not l.faulted then
 			print(`[NET] Serve fault: missed_toss ({Actors.name(l.player)})`)
 		end
 	end)
 	Players.PlayerAdded:Connect(function(player: Player)
 		player.CharacterAdded:Connect(function()
-			if holding[player] then
+			if state.holding[player] then
 				setAttribute(player, true)
 			end
 		end)
 	end)
 	for _, player in Players:GetPlayers() do
 		player.CharacterAdded:Connect(function()
-			if holding[player] then
+			if state.holding[player] then
 				setAttribute(player, true)
 			end
 		end)
 	end
 	Players.PlayerRemoving:Connect(function(player: Player)
-		holding[player] = nil
-		lastToss[player] = nil
-		local l = live
-		if l and l.player == player then
-			live = nil
+		ServeHold.remove(state, player)
+	end)
+	-- R-059: bots aren't Players, so PlayerRemoving never fires for them (their keys leaked across respawns).
+	Actors.BotRemoving:Connect(function(bot: Actors.Bot)
+		if ServeHold.remove(state, bot) then
+			setAttribute(bot, false)
 		end
 	end)
 end

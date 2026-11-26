@@ -1,0 +1,93 @@
+--!strict
+-- R-059: one serve ball. ServeHold is ServeService's holder state; these rows follow the call order ServeService /
+-- BotService use (GiveBall = give, the Bots setMode / rally reset = clearAll then give, Actors.BotRemoving = remove).
+
+local ServeHold = require("../src/shared/ServeHold")
+local expect = require("./expect")
+
+local function sorted(list: { string }): string
+	local c = table.clone(list)
+	table.sort(c)
+	return table.concat(c, ",")
+end
+
+return function(test)
+	test("GiveBall A then GiveBall B: only B holds, A's hold is taken (attribute off)", function()
+		local s = ServeHold.new() :: ServeHold.State<string>
+		expect.equal(sorted(ServeHold.give(s, "A")), "")
+		expect.equal(sorted(ServeHold.give(s, "B")), "A")
+		expect.equal(sorted(ServeHold.holders(s)), "B")
+		expect.equal(s.holding.A, nil)
+	end)
+
+	test("giving the holder the ball again takes nothing", function()
+		local s = ServeHold.new() :: ServeHold.State<string>
+		ServeHold.give(s, "A")
+		expect.equal(sorted(ServeHold.give(s, "A")), "")
+		expect.equal(sorted(ServeHold.holders(s)), "A")
+	end)
+
+	test("give ends the live toss (the ball in play is cleared)", function()
+		local s = ServeHold.new() :: ServeHold.State<string>
+		s.live = { player = "A", faulted = false }
+		ServeHold.give(s, "B")
+		expect.equal(s.live, nil)
+	end)
+
+	test(
+		"human holds, then setMode Bots6 (clearAll + a bot's give): the human doesn't hold, one bot does",
+		function()
+			local s = ServeHold.new() :: ServeHold.State<string>
+			ServeHold.give(s, "human")
+			s.lastToss.human = 10
+			expect.equal(sorted(ServeHold.clearAll(s)), "human")
+			expect.equal(sorted(ServeHold.holders(s)), "")
+			expect.equal(s.lastToss.human, nil)
+			ServeHold.give(s, "bot-1")
+			expect.equal(sorted(ServeHold.holders(s)), "bot-1")
+		end
+	)
+
+	test("Bots -> Off while holding: clearAll leaves no hold and no live toss", function()
+		local s = ServeHold.new() :: ServeHold.State<string>
+		ServeHold.give(s, "human")
+		s.live = { player = "bot-2", faulted = false }
+		ServeHold.clearAll(s)
+		expect.equal(#ServeHold.holders(s), 0)
+		expect.equal(s.live, nil)
+	end)
+
+	test(
+		"despawn (BotRemoving -> remove): no bot keys left in holding / lastToss, their live toss dropped",
+		function()
+			local s = ServeHold.new() :: ServeHold.State<string>
+			ServeHold.give(s, "bot-1")
+			s.lastToss["bot-1"] = 5
+			s.lastToss["bot-2"] = 6
+			s.lastToss.human = 7
+			s.live = { player = "bot-2", faulted = false }
+			expect.equal(ServeHold.remove(s, "bot-1"), true)
+			expect.equal(ServeHold.remove(s, "bot-2"), false)
+			expect.equal(s.holding["bot-1"], nil)
+			expect.equal(s.lastToss["bot-1"], nil)
+			expect.equal(s.lastToss["bot-2"], nil)
+			expect.equal(s.lastToss.human, 7)
+			expect.equal(s.live, nil)
+		end
+	)
+
+	test("remove keeps someone else's live toss", function()
+		local s = ServeHold.new() :: ServeHold.State<string>
+		s.live = { player = "human", faulted = true }
+		ServeHold.remove(s, "bot-1")
+		local l = s.live
+		expect.equal(l and l.player, "human")
+	end)
+
+	test("take: true once, then false", function()
+		local s = ServeHold.new() :: ServeHold.State<string>
+		ServeHold.give(s, "A")
+		expect.equal(ServeHold.take(s, "A"), true)
+		expect.equal(ServeHold.take(s, "A"), false)
+	end)
+end
