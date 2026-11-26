@@ -429,6 +429,28 @@ function TouchMath.spikeLandingCancels(
 	return sinceTakeoff >= grace
 end
 
+-- R-029: is a PrimaryHit press (not in stance, not serving) an air press (start the spike charge now) or a ground
+-- press (T-052: charge at our take-off, if still held)? Airborne -> "air". On the floor: "air" only inside our own
+-- released jump: `releasedAt` = os.clock of our last jump release (nil = none / cleared), not yet `landed` (been
+-- airborne since the release and back on the floor) and at most `grace` s after the release (the frames before the
+-- root leaves the floor). A walk-off has no release, so it stays "ground" until airborne.
+function TouchMath.spikePressKind(
+	airborne: boolean,
+	releasedAt: number?,
+	now: number,
+	grace: number,
+	landed: boolean
+): "air" | "ground"
+	if airborne then
+		return "air"
+	end
+	if releasedAt == nil or landed then
+		return "ground"
+	end
+	local since = now - releasedAt
+	return if since >= 0 and since <= grace then "air" else "ground"
+end
+
 -- T-019: spike charge (0..1) after holding LMB for `heldSeconds`.
 function TouchMath.spikeCharge(heldSeconds: number): number
 	return math.clamp(heldSeconds / Tune.get("Spike.ChargeTime"), 0, 1)

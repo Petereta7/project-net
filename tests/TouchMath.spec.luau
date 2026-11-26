@@ -770,6 +770,45 @@ return function(test)
 		)
 	end)
 
+	test("R-029: spikePressKind (press after our jump release, before FloorMaterial = Air)", function()
+		local grace = Config.Spike.TakeoffGrace
+		local f = 1 / 60
+		local rel = 100
+		expect.equal(
+			TouchMath.spikePressKind(false, nil, rel - f, grace, false),
+			"ground",
+			"before release -> T-052 path"
+		)
+		for frames = 0, 3 do
+			expect.equal(
+				TouchMath.spikePressKind(false, rel, rel + frames * f, grace, false),
+				"air",
+				`release +{frames} frames, still on the floor -> air`
+			)
+		end
+		expect.equal(TouchMath.spikePressKind(true, rel, rel + 0.4, grace, false), "air", "airborne -> air")
+		expect.equal(
+			TouchMath.spikePressKind(false, rel, rel + 0.05, grace, true),
+			"ground",
+			"landed -> ground"
+		)
+		expect.equal(
+			TouchMath.spikePressKind(false, rel, rel + grace + f, grace, false),
+			"ground",
+			"grace over, never left"
+		)
+		expect.equal(
+			TouchMath.spikePressKind(false, nil, rel + 0.5, grace, false),
+			"ground",
+			"walk-off, grounded"
+		)
+		expect.equal(
+			TouchMath.spikePressKind(true, nil, rel + 0.5, grace, false),
+			"air",
+			"walk-off, airborne"
+		)
+	end)
+
 	test("T-019: spike hitbox sphere around the raised hand, swept", function()
 		local root = CFrame.new(Vector3.new(0, 10, 0), Vector3.new(1, 10, 0))
 		local centre, radius = TouchMath.spikeHand(root, 1)

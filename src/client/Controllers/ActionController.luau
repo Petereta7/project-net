@@ -157,6 +157,10 @@ local lmbConsumed = false
 -- whether the character has been airborne since.
 local spikeTakeoffAt: number? = nil
 local spikeBeenAirborne = true
+-- R-029: os.clock of our last own jump release (OnTakeoff; nil = none / landed since) and whether the character has
+-- been airborne since it (airborne then back on the floor = landed -> cleared in stepBuffers).
+local jumpReleasedAt: number? = nil
+local jumpBeenAirborne = false
 -- T-023 block: RMB held with block intent; the ball is inside the box since the last entry (fire once per entry).
 local blockHeld = false
 local blockLatched = false
@@ -734,6 +738,13 @@ local function stepBuffers()
 	local t = os.clock()
 	local frameStart = lastStepClock
 	lastStepClock = t
+	if jumpReleasedAt then -- R-029: clear our released jump once it has landed
+		if airborne() then
+			jumpBeenAirborne = true
+		elseif jumpBeenAirborne then
+			jumpReleasedAt = nil
+		end
+	end
 	trackInside(t)
 	local r = armedReceive
 	if r then
@@ -823,6 +834,7 @@ end
 -- T-052: CharacterController released our charged jump at os.clock `at` (the take-off frame). LMB held since the ground
 -- and not used by a ground action -> the spike charge starts now.
 function ActionController:OnTakeoff(at: number)
+	jumpReleasedAt, jumpBeenAirborne = at, false -- R-029
 	local held = lmbHeldFromGround and InputController:IsDown("PrimaryHit")
 	if diving() or not TouchMath.spikeStartFromGround(held, lmbConsumed, true) then
 		return
@@ -926,8 +938,23 @@ function ActionController:Start()
 					receiveCharging = true
 					receiveChargeStart = os.clock()
 					lmbHeldFromGround, lmbConsumed = true, true
-				elseif airborne() then
-					startSpike()
+				elseif
+					TouchMath.spikePressKind(
+						airborne(),
+						jumpReleasedAt,
+						os.clock(),
+						Tune.get("Spike.TakeoffGrace"),
+						jumpBeenAirborne and not airborne()
+					) == "air"
+				then
+					if airborne() then
+						startSpike()
+					else
+						-- R-029: pressed after our release, before FloorMaterial = Air: charge now, with the T-052
+						-- take-off grace so the last floor frames don't cancel it.
+						startSpike(os.clock())
+						print("[NET] Spike charge from a press inside our take-off")
+					end
 				else
 					lmbHeldFromGround, lmbConsumed = true, false -- T-052: charges at our take-off, if still held
 				end
@@ -971,6 +998,7 @@ function ActionController:Start()
 		blockLatched = false
 		tossRmbHeld = false
 		diveAt = nil
+		jumpReleasedAt = nil
 	end)
 end
 

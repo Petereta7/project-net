@@ -287,6 +287,10 @@ local function startOneShot(st: CharState, name: string, offset: number?)
 		return
 	end
 	local shot: OneShot = { name = name, def = def, start = os.clock() - (offset or 0), from = st.output }
+	if isStudio then
+		st.character:SetAttribute("NetAnimLastShot", name) -- R-029 timing readout only
+		st.character:SetAttribute("NetAnimLastShotAt", os.clock())
+	end
 	if def.Additive then
 		st.additive = shot
 	else
@@ -744,6 +748,10 @@ local function stepCharacter(st: CharState, isLocal: boolean, now: number, dt: n
 			elseif name == "SpikeCharge" then Tune.get("Anim.SpikeCockBlend")
 			else Tune.get("Anim.BlendIn")
 		st.holdName = name
+		if isStudio then
+			st.character:SetAttribute("NetAnimHold", name) -- R-029 timing readout only
+			st.character:SetAttribute("NetAnimHoldAt", os.clock())
+		end
 	end
 	if name == "Block" then
 		st.blockedInAir = true
