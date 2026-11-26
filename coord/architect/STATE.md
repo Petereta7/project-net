@@ -1,14 +1,15 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 0e4ea38
+- **Last reviewed commit:** c4c1cc2
 - **Current milestone:** M2 built — feel tuning + animation fit loop (T-046). Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-077
-- **Next review ID:** R-033
+- **Next review ID:** R-035
 - **Next answer ID:** A-043
-- **Next run-request ID:** X-008
+- **Next run-request ID:** X-009
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 9:15 PM PST (scheduled run, 05:15 UTC; a live session was active at 9:10 — re-read counters before writing): Coder work since 843413d = T-071 (c8161ad) only — the live session already ACCEPTED it; I re-checked: math / tests / Exaggerate wiring fine (groupOf maps the Knees / Ankles delays). Spot-check #5 ServeService (done here, not at 9:25) → **R-033 major** (toss pressed 1–3 air frames before touchdown → spike charge instead of a toss; server grounded view may lag → X-008 for Coder A, Fix 2 only if lag ≥ 1 frame). **R-034 minor** fold into T-076: contact → touchdown is only 0.26–0.39 s for an apex press (0.36 / 0.40 / 0.465 / 0.491 shot t), the follow-through needs 0.40 → JumpMath.timeToLand + fit the post-contact keys. Next spot-check: BallRenderer. Coder B still not running (CLAIMS has only A).
 - ~9:10 PM PST LIVE: human CONFIRMED real-clip spike direction (so scrunch dial default 0 is right) + 'too stiff in the air, body froze after the animation' → T-076 items 7–9 (velocity-driven flight blend rise/apex/fall, secondary motion, no-still-joint metric over the whole flight) + TASKS standing rule (4) no frozen body + §7 note.
 - ~9:05 PM PST LIVE: human 'not really liking the spiking animation' (right after T-071 tuck landed 8:52) + real VNL slow-mo side clip → T-076 (lane A, after T-059): wind-up both heels back + bow, uncoil legs-first straight down, contact arm full extension, mild pike; scrunch dial default 0 (ASSUMED — human didn't answer style question; told them). T-071 ACCEPTED. §10.5 real-spike note added.
 - 8:55 PM PST: spot-check #4 TouchService — no existing gap (stale / issuedAt (R-004) covers concurrent touches; LandingGrace covers late arrivals). Found a future gap: requests in flight across a Stillpoint freeze (rewindTime clamp) → added freeze-boundary rules + InputWindows rows to T-067. Next spot-check: ServeService (~9:25).

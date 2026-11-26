@@ -497,3 +497,64 @@
   within one frame of Jumping.
 - **Pass (Studio):** hold Space through a landing, tap-release on the touchdown frame and +1 / +2 frames (InputInject): `NetAnimLastShot`
   shows Takeoff ≤ 1 frame after Jumping, never Landing after it; before / after timeline.
+
+### R-033 — major (input dropped; rotating spot-check #5: ServeService + the serve branch of InputLogic) — a serve toss pressed in the last air frames before touchdown is lost (and one pressed just after touchdown may be refused by the server)
+- **Status:** OPEN (lane B for part 1; part 2 waits for X-008 (lane A). Coder A: after T-076 if Coder B still isn't running)
+- **Problem 1 (client, `src/shared/InputLogic.luau` onInput lines 168 / 176):** the toss branches require `not env.airborne`. While the player
+  holds the serve ball (NetServeHold) there is no live ball (ServeService:GiveBall clears it), yet an LMB press in the air falls through to
+  `pressIsAir` → a spike charge with nothing to hit, and an RMB press goes to the air block. A holder who hops and presses LMB / RMB 1–3 frames
+  before touchdown gets no toss at all; the same press 1 frame later tosses. Same class as R-030 (Space just before landing). T-072's matrix has
+  `lmb_x_servehold` (ball given) and `lmb_x_tosslive`, but no "toss press × Landed while holding" row.
+- **Fix 1:** new `State.pendingToss: { kind: "Floater" | "Jump", at: number }?`.
+  - onInput: PrimaryHit / BumpStance **down** while `env.airborne and env.holdingServe` → `s.pendingToss = { kind, at = env.now }` (last press wins),
+    return `{}` — no spike charge, no block (there is no ball to spike or block while holding).
+  - step: if `s.pendingToss` and `not env.airborne`: if `env.holdingServe` and `env.now − at ≤ Serve.TossLandBuffer` → emit `TossFloater` /
+    `TossJump` on that touchdown frame (set `tossRmbHeld` for Jump exactly as onInput does today), then clear; otherwise just clear.
+    Also clear on reset and when holdingServe goes false. Releasing before touchdown does not cancel (the toss is press-triggered).
+  - `Serve.TossLandBuffer = 0.12` (`TUNE`, s, comment "R-033: a toss pressed this long before touchdown fires on the touchdown frame"),
+    TuneList → Serve (standing rule 1).
+- **Tests (InputWindows, standing rule 3):** rows "LMB press × Landed (holding the serve ball)" and "RMB press × Landed (holding)" at −3…+3:
+  exactly one toss each, on the touchdown frame for −3…−1 and on the press frame for 0…+3; zero SpikeStart / block effects in every cell.
+  Plus: a press 0.30 s before touchdown → no toss and no spike charge (expired, design); a press in the air, then the ball taken away
+  (holdingServe false) before touchdown → no toss.
+- **Problem 2 (server, `src/server/Services/ServeService.luau` groundedRoot line 57 / refusal line 128) — needs X-008 evidence first:**
+  the server decides "grounded" from its own view of the Humanoid state / FloorMaterial of a client-owned character. If that view trails the
+  client's touchdown by a frame or more, a toss sent on the touchdown frame (or by Fix 1's pending toss) is refused with
+  `Serve toss refused: … not grounded` and silently lost (the client already played the ServeToss pose).
+- **Fix 2 (only if X-008 shows the server's grounded edge ≥ 1 frame after the client's):** keep the state / FloorMaterial checks and also
+  accept when a downward `Workspace:Raycast(root.Position, Vector3.new(0, −(hip + half + slack), 0), params)` hits the floor, where
+  `hip = humanoid.HipHeight`, `half = root.Size.Y / 2`, `slack = Serve.TossGroundSlack` (`TUNE 0.5` studs), `params.FilterType =
+  Enum.RaycastFilterType.Exclude` with the character in `FilterDescendantsInstances`. Put the decision in a pure
+  `TouchMath.serveTossGrounded(stateGrounded: boolean, floorAir: boolean, gap: number?, hip: number, half: number, slack: number): boolean`
+  (gap = root Y − hit Y, nil = no hit) and table-test: state grounded → true; FloorMaterial not Air → true; air with gap = hip + half + 0.3 → true;
+  gap = hip + half + 0.8 → false; no hit → false. Log which check passed (`grounded=state|floor|ray`). A raycast that reaches 0.5 stud
+  below the feet can't be used to toss from a jump (p0 rises ≤ 0.5), so it's no exploit.
+- **Pass (Studio, lane A, with X-008):** holding the floater ball, hop and press LMB at touchdown −2 / 0 / +1 frames (InputInject) → exactly one
+  `[NET] Serve toss Floater` each, no `refused` line; same for RMB (Jump).
+
+### R-034 — minor (fold into T-076) — every spike's post-contact timeline is longer than the air left after contact, so Landing always cuts it
+- **Status:** OPEN (do inside T-076; pure part is lane-B compatible)
+- **Problem (T-071 timeline, `Config.Anim.OneShots.Spike`):** the follow-through needs 0.40 s after contact (contact 0.10 → SpikeFollow 0.50),
+  0.50 s to the @hold. Air left after contact for a press at the apex (Workspace.Gravity 196.2, float window w = 0.49·g·0.5/2 = 24.03 studs/s,
+  cut 0.5; checked by integration): tap 7 → touchdown at shot t **0.360**, run tap 9 → **0.400**, standing full 13 → **0.465**, running full 14.8 →
+  **0.491**; a press on the way down is shorter still (root 5 studs up at vy −30 → **0.120**). So Landing starts mid-follow on every spike, and with
+  the scrunch dial > 0 a tap spike touches down with the legs still folded (feet 0.47 below the hips ≈ 1.5 studs above the floor; Landing's hip
+  delay 0.05 keeps them there 3 more frames). T-076 changes the poses but keeps the same timing, so the cut stays.
+- **Fix:**
+  1. Pure `JumpMath.timeToLand(h: number, vy: number, g: number, w: number, c: number): number` — seconds until the root is back at its take-off
+     height `h` studs below, gravity g outside the float window and g·(1 − c) inside (−w < vy < w); 0 when `h ≤ 0 and vy ≤ 0`.
+     Test rows (g 196.2, w 24.0345, c 0.5, ±0.002): (13, 0) 0.4653 · (7, 0) 0.3599 · (14.8, 0) 0.4911 · (9, 0) 0.3995 · (10, −10) 0.3241 ·
+     (8, +10) 0.4923 · (2, +30) 0.6071 · (5, −30) 0.1198 · (0, +5) 0.1019 · (0, 0) 0 · (−0.1, −5) 0.
+  2. BodyAnimator, when the Spike one-shot starts on an airborne character (local and remote alike): `h` = root Y − the root Y recorded on
+     that character's last take-off edge, `vy` = root.AssemblyLinearVelocity.Y, float values from Tune; `tLand` = timeToLand(...).
+     Remap every key after contact (`contactT = 0.10`, `unfoldT` = the SpikeFollow key) by `t' = contactT + (t − contactT)·s`,
+     `s = clamp((tLand − m − contactT) / (unfoldT − contactT), MinScale, 1)`, where `m = Anim.SpikeLandMargin` (`TUNE 0.04`, ≥ the largest leg
+     delay, ankles 0.04) and `MinScale = Anim.SpikeFitMinScale` (`TUNE 0.45`). Scale the scrunch dial for this shot by
+     `clamp((tLand − m − contactT) / ((unfoldT − contactT)·MinScale), 0, 1)` (no time → no tuck). Delays / Ends unchanged. Both TUNEs in TuneList.
+     Expected with today's keys: tap apex s 0.55 (peak 0.182, unfold 0.320); standing full s 0.813 (unfold 0.425); running full s 0.878
+     (unfold 0.451); (5, −30) s 0.45 and dial ×0 — straight to SpikeFollow.
+  3. Put the remap in a pure helper (`PoseMath.fitKeysToAir(keys, contactT, unfoldT, tLand, m, minScale) → (keys, dialScale)`) with tests:
+     the five cases above; t ≤ contactT keys untouched (contact still at 0.10, the T-052 wind-up rule unaffected); keys stay strictly increasing.
+- **Metric:** with the dial at 1.5 and at 1.0, for touchdowns at shot t 0.36 / 0.465 / 0.491 (offline FK, T062): at the Landed frame hips ≤ 30,
+  knees ≥ −40, both feet ≥ 1.5 below the hips; Landing one-shot still starts on the Landed frame (standing rule 2). While there: add a
+  `legOverlap ≤ 0` row at dial 1.5 (T-071 only swept 1.0 — at 1.5 the hip roll / yaw overshoot to 18 / −33).

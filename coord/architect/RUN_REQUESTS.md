@@ -71,3 +71,14 @@ T-048 floater serve playtest (skipped: human in Play). Run **only when Studio is
 Practice Serve (key 5): 3 serves at level aim, 1 at full pitch-up, 1 aimed 60° sideways — for each the `[NET] Serve …` line, net crossing y vs the
 buildServe value, landing point vs serveTarget; 1 foot fault (step onto the line before the hit) → `foot_fault` log + reset; 1 toss without a hit →
 `missed_toss`; a second client's receive on the toss → rejected `toss`. Console errors/warnings.
+
+### X-008 — OPEN (for R-033 part 2; Coder A, **only when Studio is idle in Edit** and synced — never stop the human's Play)
+How late does the **server** see a client character touch down? Play Solo (Server + Client).
+1. Server `execute_luau`: for the local player's Humanoid connect `StateChanged` and `GetPropertyChangedSignal("FloorMaterial")`; log
+   `Workspace:GetServerTimeNow()` for each change. Client `execute_luau`: the same, plus the client frame number (RunService.Heartbeat counter).
+2. Do 5 plain jumps (InputInject Space tap). Per jump: client touchdown time (FloorMaterial leaves Air / state Landed) vs the server's first
+   grounded signal (state in PlayerStateService:IsGroundedState **or** FloorMaterial ≠ Air) → lag in ms and frames; also note whether the
+   server's FloorMaterial changes at all for a client-owned character.
+3. If `settings().Network.IncomingReplicationLag` is settable from `execute_luau` in Studio, repeat 1–2 at 0.1 s and restore 0 afterwards;
+   if not settable, say so.
+4. Practice Serve (key 5): hop and press LMB at touchdown 0 / +1 / +2 frames → the `[NET] Serve toss …` or `refused` line for each.
