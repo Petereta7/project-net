@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 9a82774
+- **Last reviewed commit:** dc704c2
 - **Current milestone:** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-089
 - **Next review ID:** R-060
@@ -10,6 +10,7 @@
 
 ## Notes to future self
 - 7:25 AM PST LIVE: human awake (on the laptop). Asked for in-game REPLAYS → **T-086 [B]** (ReplayTrack per-frame buffer, ReplayClock, ReplayService record / list / chunked fetch / NetInReplay) + **T-087 [A]** (AnimSource refactor, replay menu H, stand-in rigs, free camera, frame-perfect Studio check) + GDD §3.14. Human answers: session only, free camera, only the viewer sees it. Binding: playback of recorded server state, NOT re-simulation (Humanoid physics + network aren't deterministic). Fact-check: description APIs can't build rigs on the client → server builds ReplayRigs templates; buffers go through RemoteEvents. Also asked: how to run Coder B on the laptop (coder-loop.sh has no -Lane → Mac would need a small tools task) and why no digging (R-054 step 1 not run yet; coders stopped ~5:15 / 5:40).
+- 10:35 AM PST: T-086 step 2 ACCEPTED in code (B, 55c9f46): ReplayService / Store / Recorder, A–L OK (I validators + token bucket; D exits; L one nit: player rig template parented after a yield even if no longer referenced → fold into R-059). T-086 complete in code; Studio Pass with T-087 (A). Replays need T-087 (menu / playback) before the human can use them.
 - 10:21 AM PST: T-086 step 1 ACCEPTED (B, 1d00902): replay format + clock, A–L OK (I: read fuzzed; J: 1/200-stud i16, f64 times; E: freezes on real time). B on step 2 ReplayService (10:17). Still waiting on the human's balance answer (sent 10:08).
 - 10:07 AM PST: **R-054 step 1 reviewed** @ c6244c2 (B): digs are a REACH problem (spike flight 0.254 s; reachable from actual stance 2.1 %, all dug; oracle best spot 76 %; dive too slow), not bad play → balance question sent to the human with options (keep / slow spikes / bigger reach / faster dive; proposed a quick sim sweep). Steps 2–3 + A-048 held. Wipes: 25 of 371 blocks. B now on T-086 step 1 (claimed 10:03).
 - 9:54 AM PST: R-055 step 1 reviewed @ 869a198 (A): RecorderService (Studio-only, cap 200k lines, same MatchLog events as the sim; reject hook logs untrusted clientTime only as data) OK under A–L; first Studio log 33 rallies: 0 block touches, kill 100 % → R-055 reproduces; every attack had an opposing bot block take-off lined up 0.32–0.40 s before contact → positioning / jump timing ruled out, next = per-attack box-held-at-contact + margin seen vs real in sim and game. T-084 spec 3 (Studio recorder) DONE. R-055 stays OPEN.
