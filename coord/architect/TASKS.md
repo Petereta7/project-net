@@ -1595,3 +1595,39 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   fraction 0.4, peak at 0.4 of the cycle, continuous at the cycle wrap.
 - **Playtest / captures (hitbox visuals off):** hold V: side + front captures at inhale peak and exhale bottom; print the checks at 12 points of one
   breath cycle (all pass); measured breath rate.
+
+### T-056 — Jumping: legs apart in the air, not glued together (human)
+- **Status:** OPEN — **DO FIRST** (human request, before R-021 / R-023)
+- **Milestone:** M6 / animation
+- **Why:** human, 2026-11-25 ~5:20 PM PST: "add a gap between the legs when jumping — in real life when people jump they don't keep the feet glued
+  together". Cause: every airborne pose has hip roll 0 (Takeoff, BlockTakeoff, Airborne, SpikeCocked, Block, the spike / feint / set-jump keys), so the
+  feet sit at the hip joints (foot centres 1.0 apart = the two 1-stud R15 legs touching). The grounded holds stand at roll 24 (≈ 1.6+ apart) and
+  Landing at roll 12, so today the legs **snap together at take-off and spread again on landing**. Real two-foot take-offs plant about
+  hip-to-shoulder width and the legs stay apart (a little wider at the feet than the hips) through the flight.
+- **Target (ANIMATION_RESEARCH §10.4 / 10.5 / 10.6, updated):** foot-centre spacing across the body (`PoseMath.footSpacing`, default R15:
+  hip half-width 0.5, thigh 0.863, shin 0.9725), with a hip **yaw** counter so the roll doesn't turn the toes out past the T-046 toe-out row (≤ 12):
+
+  | pose | footSpacing target (±0.1) | first-guess hip roll (= asin((s − 1) / 2d), d = hip→ankle) |
+  |---|---|---|
+  | jump dip (JumpCharge, any charge) | ≥ the hold it came from, never below 1.5 | keep the hold's roll |
+  | Takeoff / BlockTakeoff | **1.5** | ≈ 8 (d 1.834) |
+  | Airborne (neutral) | **1.6** | ≈ 10 (d 1.808) |
+  | SpikeCocked (knees −90) and the spike action / follow-through keys, Feint, set-jump keys | **1.7** | ≈ 16 cocked (d 1.30), ≈ 11 on straighter-knee keys |
+  | Block (peak / hold, contact press) | **1.7** | ≈ 11 (d 1.834) |
+  | Landing / BlockLanding | ≥ 1.6 (check today's roll 12; raise if below) | — |
+
+  The roll goes on the `Hips` group (both sides mirrored), applied before the knee bend (§11 layer 2). Approach variant (left foot ahead) keeps its
+  pitch split; add the same roll. Don't change pitch / knee / ankle values that the T-046 rows already fit.
+- **Spec:**
+  1. Add the hip roll (+ yaw counter) to every pose / one-shot key that is used while airborne (list them in STATUS with the final roll / yaw and the
+     measured footSpacing). A `T-056:` comment on each changed value.
+  2. **Continuity:** from the jump dip through take-off, flight, spike / block / feint / set and landing, the spacing never drops below **1.4** on any
+     frame (no snap together at take-off, no snap apart at landing).
+  3. No leg intersection: inner leg surfaces stay ≥ 0.3 apart (spacing − 1 ≥ 0.3 at the feet; at the knees ≥ 0.2).
+  4. Remote players identical (poses only; nothing new to replicate).
+  5. Standing rule: re-run the T-046 harness rows for every touched pose (§10 knee / hip / trunk / toe-out stay within ±8°, chain order intact) and the
+     take-off / landing transitions (pose starts within one frame of its gameplay event) — before / after timeline in STATUS.
+- **Tests (pure):** `footSpacing` of each airborne pose in Config within its target ±0.1; a sampled jump timeline (dip c = 1 → Takeoff one-shot → Airborne
+  → Landing one-shot, blended at the configured times, 60 fps) never below 1.4; hip roll / yaw inside §8.
+- **Playtest / captures (hitbox visuals off, front view):** full jump at the apex; spike cocked at the apex; block at the peak; take-off frame; landing
+  frame. Print the measured foot spacing on each capture frame.

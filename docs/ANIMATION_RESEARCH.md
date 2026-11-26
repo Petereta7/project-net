@@ -245,6 +245,7 @@ Angle the platform toward the target: shoulder on the far side from the target l
 | take-off (release; chain: hips 0–0.10, knees 0.03–0.13, ankles 0.06–0.15; arms 0–0.15) | Y 0, pitch 0 | +5 | +25 | **+160 (double-arm swing up)**, roll +10 | +10 | +5 | −5 (≈ 172° included, near full extension) | **−35 (toe-off)** |
 | airborne neutral (no spike/block) | 0 | 0 | +15 | +40 | +20 | +10 | −20 | −25 |
 | landing (touchdown; reverse chain: ankles 0–0.06, knees 0.03–0.12, hips 0.05–0.14; recover by 0.35) | Y −0.5, pitch −10 | −20 | +10 | +45 (arms forward for balance) | +30 | +55, roll +12 | −55 (included ~125°) | +20 |
+**Legs apart in the air (human, 2026-11-25; T-056):** take-off, flight and every airborne action keep the feet about hip-to-shoulder width — foot-centre spacing 1.5 at take-off, 1.6 airborne neutral, 1.7 spike / block (default R15; hip roll ≈ 8 / 10 / 11–16 with a hip-yaw counter for toe-out). Never below 1.4 on any frame from the dip to the landing; the legs must not snap together at take-off.
 Approach variant (moving ≥ 12 studs/s when the charge starts — real approach "slow–quick–quick", heel-then-toe plant, 45° angle to the net):
 add Root yaw −20 (right shoulder back, body turned), left foot ahead (left hip +15, right hip −5), last-step **heel plant** (ankles +25 for the
 first 0.06 s of the dip, then to the table value), arms "abducted and hyper-extended behind" (roll +30).

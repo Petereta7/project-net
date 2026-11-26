@@ -2,13 +2,14 @@
 
 - **Last reviewed commit:** 39a5c07
 - **Current milestone:** M2 built — feel tuning + animation fit loop (T-046). Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
-- **Next task ID:** T-056
+- **Next task ID:** T-057
 - **Next review ID:** R-024
 - **Next answer ID:** A-037
 - **Next run-request ID:** X-005
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- ~5:20 PM PST: human: legs glued together when jumping → T-056 DO FIRST (hip roll on every airborne pose; footSpacing 1.5 take-off / 1.6 airborne / 1.7 spike+block, never < 1.4 dip→landing). §10.4 updated. Queue: T-056 → R-021 → R-023 → R-013 → serve.
 - 5:16 PM PST: X-004 DONE (rising blocks 5.3–6.2, spikes 2.0–3.5, all accepted under 12). Every rising contact was a WIPE (ball in the box's top band) — expected for an early block; watch for human feel notes. Next: R-021 → R-023 → R-013 → serve.
 - 5:09 PM PST Nov 25: human BACK (ran Start ProjectNET.bat, Rojo connected) → 5-min check-in chain RESUMED from the scheduled-run session (send_later trig_01SkoU8UsqAxiw8pjDjLFxoe, 5:15 PM PST). Old chain trig_01LZjWKdozfoNA4T2kYo5CHv stays disabled.
 - Scheduled run 4:08 PM PST Nov 25 (review 5337a88..f590274, human still PAUSED): R-020 CLOSED (foot lock via legIK; slide ≤ 0.094 Studio, CI green 236/237), A-035 verified. Q-009 → A-036 (keep stance share 0.30 / 0.15 flight phase). New R-023 minor: planted foot turns about the hold foot not the root (≈0.24 slide at 180°/s mouse turn) + level grounded-hold soles (Stance R −0.081 / L +0.033) + owed R-020 captures. X-004: rising-block offset re-run (A-035). Queue: R-021 → R-023 → R-013 → T-011 → T-048 → T-049 (OPEN tasks: T-011, T-046 human-only, T-048, T-049). Local clone is SHALLOW (50 commits) — a 'forced update' on fetch is just that, not a force-push.
