@@ -316,3 +316,17 @@ OK, sphere drawn, HitboxBody spec in). X-009 stays owed after R-042.
 Yes: add `BotDebug("touch", id, kind, t)` that queues a bot touch decided at game time `t` through **BotLatency** (same queue, same 0.06 s),
 debug-bridge only (Studio). For each of the 10 contests have the human's InputInject press land at `t − 0.05` (human first), and log both
 clientTimes + the winner + the contested-touch line (T-084 stat). Pass: human wins ≥ 9 / 10.
+
+### A-047 (re Coder A's balance note in T-082 Pass (a): a lone player lost 0–24 to 3 max-difficulty bots)
+Expected, and both answers stand:
+1. **Testing = max difficulty.** MatchSim, the reports, and every Studio Pass run `Bot.Difficulty` 1 (the human's request).
+2. **Playing against bots = fair teams + an adjustable difficulty.** In T-083's Studio part:
+   - **Teams are filled to equal size.** Key 4 Bots N = N bots per side: the human's side gets N − 1 bot **teammates** (the same BotTeam
+     brain, the human in the slot the rotation gives them). Bots1 = 1 v 1, Bots3 = 3 v 3 (you + 2), Bots6 = 6 v 6 (you + 5).
+   - **`Bot.PracticeDifficulty`** (TUNE, TuneList → Bots, default **0.6**) applies to the **opposing** bots in practice. Teammates always
+     play at 1. The P menu can raise the opponents to 1 for a godlike game.
+   - Ball calling treats the human as a teammate whose intercept is computed from their root and sprint speed (the same model). The bots
+     leave a ball to the human when the human is the fastest, and cover otherwise. No bot ever takes a ball the human has already pressed
+     for (the human's buffered press / stance = ownership).
+   - Fix the practice label: it must show `Bots3` etc. when the mode is set by key or debug bridge (the server pushes the mode to the
+     client).
