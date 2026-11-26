@@ -1,0 +1,169 @@
+--!strict
+-- T-071: the spike's post-contact scrunch (tuck). The Spike one-shot sampled as BodyAnimator does (sampleKeys with the
+-- shot's delays / ends / slerp), measured on the live T062 rig (tests/RigFK): the tuck metrics at the peak
+-- (PoseMetrics.scrunch), the leg "fling" speed, the unfold by 0.50, no §8 clamp and no left / right leg overlap on any
+-- frame, and the Anim.SpikeScrunch exaggeration dial (PoseMath.exaggerate).
+
+local Config = require("../src/shared/Config") :: any
+local PoseMath = require("../src/shared/PoseMath")
+local PoseMetrics = require("../src/shared/PoseMetrics")
+local TuneList = require("../src/shared/TuneList")
+local RigFK = require("./RigFK")
+local expect = require("./expect")
+
+local POSES: { [string]: PoseMath.Pose } = {}
+for name, def in Config.Anim.Poses do
+	POSES[name] = PoseMath.expand(def)
+end
+local SHOTS = Config.Anim.OneShots
+local SPIKE = SHOTS.Spike
+
+local function charged(c: number): PoseMath.Pose
+	return PoseMath.spikeChargePose(POSES.Airborne, POSES.SpikeCocked, c, SPIKE.Slerp)
+end
+
+-- The Spike one-shot at time t from `from`, held on Airborne, with the scrunch dial at `k` (BodyAnimator.keyLayer).
+local function sample(from: PoseMath.Pose, t: number, k: number?): PoseMath.Pose
+	local keys: { PoseMath.Key } = {}
+	for i, key in SPIKE.Keys do
+		local pose = if key.pose == "@from"
+			then from
+			elseif key.pose == "@hold" then POSES.Airborne
+			else POSES[key.pose]
+		local scaled = SPIKE.Exaggerate[key.pose]
+		if scaled then
+			pose = PoseMath.exaggerate(POSES[scaled.from], pose, k or Config.Anim.SpikeScrunch)
+		end
+		keys[i] = { t = key.t, pose = pose }
+	end
+	return PoseMath.sampleKeys(keys, t, SPIKE.Delays, SPIKE.Easing, SPIKE.Ends, SPIKE.Slerp)
+end
+
+local function pitch(pose: PoseMath.Pose, name: string): number
+	return (pose[name] or {} :: PoseMath.JointPose).pitch or 0
+end
+
+return function(test)
+	test("timeline: contact 0.10, scrunch 0.25 held to 0.35, unfold 0.50, hold 0.60 = Duration", function()
+		local times, poses = {}, {}
+		for _, k in SPIKE.Keys do
+			table.insert(times, k.t)
+			table.insert(poses, k.pose)
+		end
+		expect.equal(table.concat(times, ","), "0,0.1,0.25,0.35,0.5,0.6")
+		expect.equal(
+			table.concat(poses, ","),
+			"@from,SpikeAction,SpikeScrunch,SpikeScrunch,SpikeFollow,@hold"
+		)
+		expect.equal(SPIKE.Duration, 0.6)
+		-- the landing one-shot is untouched (it still starts on Landed and replaces the spike from its output)
+		expect.equal(SHOTS.Landing.Duration, 0.35)
+		expect.equal(SHOTS.Landing.Keys[2].t, 0.08)
+		-- the feint keeps its own soft follow-through
+		for _, k in SHOTS.Feint.Keys do
+			expect.truthy(k.pose ~= "SpikeScrunch", "feint has no scrunch")
+		end
+	end)
+
+	test("scrunch peak (0.25 and the hold to 0.35) passes the tuck gates on the T062 rig", function()
+		for _, t in { 0.25, 0.3, 0.35 } do
+			local pose = sample(charged(1), t)
+			local rig, joints = RigFK.fk(pose, true, "T062")
+			local sc = PoseMetrics.scrunch(rig, joints)
+			local fails = PoseMetrics.scrunchFails(sc)
+			expect.equal(#fails, 0, `t {t} fails: {table.concat(fails, ",")}`)
+		end
+		-- the spec's first guess (hips 105 / knees -120 / Root -15 / Waist -40) leaves the legs hanging
+		local guess = table.clone(POSES.SpikeScrunch)
+		guess.Root = { pitch = -15, yaw = 15 }
+		guess.Waist = { pitch = -40, yaw = 10 }
+		guess.LeftHip = { pitch = 105, roll = 12, yaw = -9 }
+		guess.RightHip = { pitch = 105, roll = 12, yaw = -9 }
+		guess.LeftKnee = { pitch = -120 }
+		guess.RightKnee = { pitch = -120 }
+		local rig, joints = RigFK.fk(guess, true, "T062")
+		local gf = PoseMetrics.scrunchFails(PoseMetrics.scrunch(rig, joints))
+		expect.truthy(table.find(gf, "Left.footAboveHip") ~= nil, "guess: feet hang below the gate")
+	end)
+
+	test("fling: hip speed >= 700 deg/s between 0.10 and 0.22, knees trail the hips", function()
+		local from = charged(1)
+		for _, side in { "LeftHip", "RightHip" } do
+			local peak = 0
+			for f = 6, 13 do -- 0.10 .. 0.2167 at 60 fps
+				local a, b = sample(from, f / 60), sample(from, (f + 1) / 60)
+				peak = math.max(peak, (pitch(b, side) - pitch(a, side)) * 60)
+			end
+			expect.truthy(peak >= 700, `{side} peak {peak} deg/s`)
+		end
+		-- whip: one frame after contact the hips have moved, the knees not yet past their contact value
+		local p = sample(from, 7 / 60)
+		expect.truthy(pitch(p, "LeftHip") > pitch(POSES.SpikeAction, "LeftHip") + 15, "hips already flinging")
+		expect.truthy(
+			pitch(p, "LeftKnee") >= pitch(POSES.SpikeAction, "LeftKnee") - 1,
+			"knees still at contact"
+		)
+	end)
+
+	test("unfolded by 0.50: hips <= 30, knees >= -40", function()
+		local pose = sample(charged(1), 0.5)
+		for _, name in { "LeftHip", "RightHip" } do
+			expect.truthy(pitch(pose, name) <= 30 + 1e-6, `{name} {pitch(pose, name)}`)
+		end
+		for _, name in { "LeftKnee", "RightKnee" } do
+			expect.truthy(pitch(pose, name) >= -40, `{name} {pitch(pose, name)}`)
+		end
+	end)
+
+	test(
+		"every frame 0 .. 0.60 (charge 0 / 0.5 / 1): no §8 clamp, no leg overlap, ends on the hold",
+		function()
+			for _, c in { 0, 0.5, 1 } do
+				local from = charged(c)
+				for f = 0, 36 do
+					local pose = sample(from, f / 60)
+					local _, clamped = PoseMath.clampPose(pose, true)
+					expect.equal(#clamped, 0, `c {c} frame {f} clamped: {table.concat(clamped, ",")}`)
+					local rig = RigFK.fk(pose, true, "T062")
+					local depth, pair = PoseMetrics.legOverlap(rig)
+					expect.truthy(depth <= 0, `c {c} frame {f}: {pair} overlap {depth}`)
+				end
+				local last = sample(from, 0.6)
+				for name, jp in POSES.Airborne do
+					expect.near(last[name].pitch or 0, jp.pitch or 0, 1e-6, `c {c} end {name}`)
+				end
+			end
+		end
+	)
+
+	test("dial: Anim.SpikeScrunch 0 = no scrunch, 1 = the pose, 1.5 overshoots and §8 caps it", function()
+		local entry
+		for _, e in TuneList.Entries do
+			if e.path == "Anim.SpikeScrunch" then
+				entry = e
+			end
+		end
+		expect.truthy(entry ~= nil, "listed in the P menu")
+		expect.equal(entry.group, "Animation")
+		expect.equal(entry.min, 0)
+		expect.equal(entry.max, 1.5)
+		expect.equal(Config.Anim.SpikeScrunch, 1)
+
+		local action, scrunch = POSES.SpikeAction, POSES.SpikeScrunch
+		local k0 = PoseMath.exaggerate(action, scrunch, 0)
+		local k1 = PoseMath.exaggerate(action, scrunch, 1)
+		for _, name in { "LeftHip", "RightKnee", "Waist" } do
+			expect.near(pitch(k0, name), pitch(action, name), 1e-9, `k 0 {name}`)
+			expect.near(pitch(k1, name), pitch(scrunch, name), 1e-9, `k 1 {name}`)
+		end
+		local big = PoseMath.clampPose(PoseMath.exaggerate(action, scrunch, 1.5), true)
+		expect.near(pitch(big, "LeftHip"), PoseMath.Limits.LeftHip.pitch.max, 1e-9, "k 1.5 hip capped")
+		expect.near(pitch(big, "LeftKnee"), PoseMath.Limits.LeftKnee.pitch.min, 1e-9, "k 1.5 knee capped")
+		-- dial 0: the legs never go past the contact / follow-through range
+		local maxHip = -math.huge
+		for f = 0, 36 do
+			maxHip = math.max(maxHip, pitch(sample(charged(1), f / 60, 0), "RightHip"))
+		end
+		expect.truthy(maxHip <= 45 + 1e-6, `k 0 max hip {maxHip}`)
+	end)
+end

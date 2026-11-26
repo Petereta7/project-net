@@ -260,6 +260,12 @@ function PoseMath.addRaw(base: Pose, delta: Pose): Pose
 	return out
 end
 
+-- T-071 exaggeration dial: `base` + (`pose` - `base`) x k (k 0 = base, 1 = pose, > 1 overshoots; the caller's §8 clamp
+-- caps the result).
+function PoseMath.exaggerate(base: Pose, pose: Pose, k: number): Pose
+	return PoseMath.lerpPose(base, pose, k)
+end
+
 -- Every angle and offset x k.
 function PoseMath.scale(pose: Pose, k: number): Pose
 	return PoseMath.lerpPose({}, pose, k)

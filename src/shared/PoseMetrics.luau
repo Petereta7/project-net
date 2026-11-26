@@ -488,6 +488,101 @@ function PoseMetrics.peakOrder(
 	return order, peakAt
 end
 
+-- T-071: penetration depth of two oriented boxes (studs, separating-axis test over the 15 box axes): the smallest
+-- overlap along any axis, <= 0 when they don't touch (then minus the gap along the best separating axis).
+function PoseMetrics.boxOverlap(a: Part, b: Part): number
+	local axesA = { a.cf.RightVector, a.cf.UpVector, a.cf.LookVector }
+	local axesB = { b.cf.RightVector, b.cf.UpVector, b.cf.LookVector }
+	local halfA = { a.size.X / 2, a.size.Y / 2, a.size.Z / 2 }
+	local halfB = { b.size.X / 2, b.size.Y / 2, b.size.Z / 2 }
+	local d = b.cf.Position - a.cf.Position
+	local depth = math.huge
+	local function test(axis: Vector3)
+		if axis.Magnitude < 1e-6 then
+			return
+		end
+		local n = axis.Unit
+		local ra, rb = 0, 0
+		for i = 1, 3 do
+			ra += halfA[i] * math.abs(axesA[i]:Dot(n))
+			rb += halfB[i] * math.abs(axesB[i]:Dot(n))
+		end
+		depth = math.min(depth, ra + rb - math.abs(d:Dot(n)))
+	end
+	for i = 1, 3 do
+		test(axesA[i])
+		test(axesB[i])
+		for j = 1, 3 do
+			test(axesA[i]:Cross(axesB[j]))
+		end
+	end
+	return depth
+end
+
+-- The worst penetration between a left-leg part and a right-leg part (upper leg, lower leg, foot), studs, and the pair.
+-- The two upper legs are skipped: their 1-stud boxes reach 0.42 above the hip joints, 1 stud apart, so they overlap
+-- 0.05-0.2 at the hips in every pose (Ready 0.10, Dip 0.20) - an artefact of the boxes, not a collision.
+function PoseMetrics.legOverlap(rig: Rig): (number, string)
+	local worst, pair = -math.huge, ""
+	for _, l in { "UpperLeg", "LowerLeg", "Foot" } do
+		for _, r in { "UpperLeg", "LowerLeg", "Foot" } do
+			local a, b = rig["Left" .. l], rig["Right" .. r]
+			if a and b and not (l == "UpperLeg" and r == "UpperLeg") then
+				local depth = PoseMetrics.boxOverlap(a, b)
+				if depth > worst then
+					worst, pair = depth, `Left{l}/Right{r}`
+				end
+			end
+		end
+	end
+	return worst, pair
+end
+
+-- T-071 spike scrunch (tuck) measures, per side and for the trunk:
+--   thighToTrunk  angle between the trunk's up (UpperTorso) and the thigh (hip -> knee), degrees (0 = knee at the chest)
+--   kneeIncluded  the knee's included angle, degrees (180 = straight)
+--   footAboveHip  foot centre height - hip joint height, studs (needs `joints`)
+--   trunk         the trunk's forward lean from vertical (Metrics.trunk), degrees
+export type ScrunchSide = { thighToTrunk: number, kneeIncluded: number, footAboveHip: number }
+export type Scrunch = { trunk: number, Left: ScrunchSide, Right: ScrunchSide }
+
+function PoseMetrics.scrunch(rig: Rig, joints: { [string]: Vector3 }): Scrunch
+	local m = PoseMetrics.measure(rig)
+	local up = rig.UpperTorso.cf.UpVector
+	local out: any = { trunk = m.trunk or 0 }
+	for _, s in { "Left", "Right" } do
+		local thigh = segment(rig[s .. "UpperLeg"]) :: Vector3
+		out[s] = {
+			thighToTrunk = PoseMetrics.angleBetween(up, thigh),
+			kneeIncluded = (m :: any)[s].knee or 180,
+			footAboveHip = rig[s .. "Foot"].cf.Position.Y - joints[s .. "Hip"].Y,
+		}
+	end
+	return out :: Scrunch
+end
+
+-- T-071 gates at the scrunch peak: thigh to trunk <= 45, knee included <= 70, trunk lean >= 35, feet above the hips' height
+-- - 0.5 (legs pulled up, not hanging). Returns the failed names ("trunk", "<Side>.thighToTrunk", ...).
+function PoseMetrics.scrunchFails(sc: Scrunch): { string }
+	local fails = {}
+	if sc.trunk < 35 then
+		table.insert(fails, "trunk")
+	end
+	for _, s in { "Left", "Right" } do
+		local v: ScrunchSide = (sc :: any)[s]
+		if v.thighToTrunk > 45 then
+			table.insert(fails, s .. ".thighToTrunk")
+		end
+		if v.kneeIncluded > 70 then
+			table.insert(fails, s .. ".kneeIncluded")
+		end
+		if v.footAboveHip < -0.5 then
+			table.insert(fails, s .. ".footAboveHip")
+		end
+	end
+	return fails
+end
+
 -- True when `order` lists `expected` in that relative order (other names may be interleaved).
 function PoseMetrics.inOrder(order: { string }, expected: { string }): boolean
 	local pos: { [string]: number } = {}

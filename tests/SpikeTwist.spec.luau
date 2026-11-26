@@ -221,7 +221,7 @@ return function(test)
 			end
 			prev = pose
 		end
-		for f = 0, 30 do
+		for f = 0, 36 do -- T-071: the shot is 0.6 s
 			local pose = sampleShot("Spike", cocked, POSES.Airborne, f / 60)
 			local _, clamped = PoseMath.clampPose(pose, true)
 			expect.equal(#clamped, 0, `spike frame {f} clamped: {table.concat(clamped, ",")}`)

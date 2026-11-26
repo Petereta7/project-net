@@ -81,6 +81,8 @@ type OneShotDef = {
 	Slerp: { [string]: boolean }?, -- R-018: joints rotated along the shortest arc
 	Spline: { [string]: number }?, -- T-066: sample as a smooth spline (PoseMath.sampleSpline) with these per-joint lags
 	UpperBodyYieldsTo: { [string]: boolean }?, -- R-019: holds that own Waist / Neck / arms while this shot runs
+	-- T-071: keys whose pose is scaled from another pose by a Tune weight (PoseMath.exaggerate)
+	Exaggerate: { [string]: { from: string, tune: string } }?,
 }
 -- mirror: play the poses mirrored (left-reach dive); fixed: keys are in seconds as given (no Tune duration scaling).
 -- speed: Studio-only playback rate (NetAnimShotSpeed), 1 when nil.
@@ -477,6 +479,11 @@ local function keyLayer(key: string, shot: OneShot, hold: Layer): Layer
 		return { pose = {}, w = 1 }
 	end
 	local pose = if shot.mirror then mirrored(key) else POSES[key]
+	local scaled = if shot.def.Exaggerate then shot.def.Exaggerate[key] else nil
+	if scaled and pose then
+		local from = if shot.mirror then mirrored(scaled.from) else POSES[scaled.from]
+		pose = PoseMath.exaggerate(from or {}, pose, Tune.get(scaled.tune))
+	end
 	return { pose = pose or {}, w = 1 }
 end
 

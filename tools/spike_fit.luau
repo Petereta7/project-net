@@ -98,3 +98,51 @@ for _, fps in { 60, 600 } do
 		)} shoulder {fmt(peakAt.shoulder)}), min foot spacing {fmt(worst)}`
 	)
 end
+
+-- T-071 scrunch: the Spike one-shot from the cocked pose (charge 1) on the live T062 rig, every 1/60 s: hips / knees,
+-- the left hip's speed, the tuck metrics (PoseMetrics.scrunch) and the worst left / right leg overlap.
+local function shotKeys(k: number): { PoseMath.Key }
+	local out: { PoseMath.Key } = {}
+	for i, key in SPIKE.Keys do
+		local pose = if key.pose == "@from"
+			then charged(1)
+			elseif key.pose == "@hold" then POSES.Airborne
+			else POSES[key.pose]
+		local scaled = SPIKE.Exaggerate and SPIKE.Exaggerate[key.pose]
+		if scaled then
+			pose = PoseMath.exaggerate(POSES[scaled.from], pose, k)
+		end
+		out[i] = { t = key.t, pose = pose }
+	end
+	return out
+end
+local scrunchKeys = shotKeys(Config.Anim.SpikeScrunch)
+local prevHip: number? = nil
+for f = 0, math.ceil(SPIKE.Duration * 60) do
+	local t = f / 60
+	local pose = PoseMath.sampleKeys(scrunchKeys, t, SPIKE.Delays, SPIKE.Easing, SPIKE.Ends, SPIKE.Slerp)
+	local rig, joints = RigFK.fk(pose, true, "T062")
+	local sc = PoseMetrics.scrunch(rig, joints)
+	local overlap, pair = PoseMetrics.legOverlap(rig)
+	local _, clamped = PoseMath.clampPose(pose, true)
+	local hip = pose.LeftHip.pitch or 0
+	local speed = if prevHip then (hip - prevHip) * 60 else 0
+	prevHip = hip
+	print(
+		string.format(
+			"scrunch t %.3f hips L %6.1f R %6.1f knees L %6.1f R %6.1f | L hip %5.0f deg/s | trunk %5.1f thigh-trunk %5.1f knee %5.1f foot-hip %5.2f | overlap %6.3f %s",
+			t,
+			hip,
+			pose.RightHip.pitch or 0,
+			pose.LeftKnee.pitch or 0,
+			pose.RightKnee.pitch or 0,
+			speed,
+			sc.trunk,
+			sc.Left.thighToTrunk,
+			sc.Left.kneeIncluded,
+			math.min(sc.Left.footAboveHip, sc.Right.footAboveHip),
+			overlap,
+			pair
+		) .. (if #clamped > 0 then " CLAMPED " .. table.concat(clamped, ",") else "")
+	)
+end

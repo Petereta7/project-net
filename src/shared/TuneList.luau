@@ -148,6 +148,7 @@ add("HUD", "HUD.WeakFlashTime", 0.05)
 add("Animation", "Anim.BlendIn", 0.01)
 add("Animation", "Anim.BlendOut", 0.01)
 add("Animation", "Anim.SpikeCockBlend", 0.01)
+add("Animation", "Anim.SpikeScrunch", 0.05, 0, 1.5, "Spike scrunch") -- T-071
 add("Animation", "Anim.LandMinAir", 0.01)
 add("Animation", "Anim.HeelPlantTime", 0.01)
 add("Animation", "Anim.LookRate", 0.5)
