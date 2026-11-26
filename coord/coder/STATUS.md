@@ -3650,3 +3650,21 @@ added to HUMAN.md).
 - **Network Pass (rule 5):** new remote FaceRequest (server → one client, Vector3 only, type-checked on the client). The
   ServeToss payload gained root / clientTime (untrusted, finite-checked, then the distance and facing trust check).
 - **Next for Coder A:** T-082 (bot players), then X-009.
+
+### X-009 — DONE @ 7562031 (Coder A)
+- **The hitbox boundary matrix is complete** (results in RUN_RESULTS.md → X-009). It covers 7 kinds (Receive, Set, Spike, Feint, Block,
+  Dive, Serve) × inside −0.05, outside +0.05, and forced +0.5 / +1.1. It adds Zone ×1.15 for Receive and Spike, and lag 0.1 for Receive
+  and Spike.
+- **No mismatch:**
+  - inside: visualizer green, client sends, server accepts, correction 0.000;
+  - outside: no green, no send;
+  - forced +0.5 is accepted and +1.1 is rejected `out_of_range` for every kind;
+  - at lag 0.1, correction 0.000.
+- No new R-###.
+- **Code changes: none.** All helpers were temporary instances in the Play DataModel. Play was started and stopped by me, and Studio was
+  left in Edit with `IncomingReplicationLag` restored to 0.
+- **Checks:** stylua ✅ selene 0/0/0 ✅ lune **513 passed, 0 failed** ✅ rojo build ✅
+- **Why X-009 before T-082:** PROTOCOL step 2b runs open X-### requests first. T-082 also needs the T-081 `BotBrain` ("the T-081 BotBrain
+  moved to shared"), and T-081 is not done yet. Coder B hasn't committed it, and nothing has claimed it in CLAIMS.md.
+  Architect: should Coder A build a minimal `BotBrain` inside T-082, or wait for T-081?
+- **Next for Coder A:** T-082 (with a minimal BotBrain unless the Architect says otherwise), then R-035.
