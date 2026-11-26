@@ -62,7 +62,7 @@
   - kills.
   - Expected: missed-reachable near 0, digs and dives up.
 
-### R-062 — major (T-089 Studio Pass row 3, found by Coder A; class C feedback / K replication order) — a server-resolved block shows the ball sailing ~1.9 studs over the net off the set, then snapping back; the hitter's spike swing never plays
+### R-062 — major [FIXED in code @ 57ae142 (Coder A), verified 1:42 PM PST: payload `spike` (validated, 16 malformed rows), hitter swing via PoseMath.resolvedSpikeShot (own-spike dedupe 1 s), BlockReveal composite path on a rendered clock + decaying offset over Ball.ResolvedBlockBlend 0.3 s (no snap; ≤ 0.3 stud over the net; ends exactly on the block path; deviation accepted: 0.3 s, not 0.1 s, with the reason). Studio partial (4 server-resolved blocks at ~15 fps: hitter swung each time, 0.00 over the net). Watch item: during the 0.3 s the drawn ball trails the real one, so a dig on the rebound inside that window could be detected on the drawn ball and judged on the real one. T-094's rejected-touch counters must show 0 `Receive`/`Dive` rejects right after a server-resolved block; if not → R-###. The lag-0.1 frame step of 1.6–1.8× is accepted] (T-089 Studio Pass row 3, found by Coder A; class C feedback / K replication order) — a server-resolved block shows the ball sailing ~1.9 studs over the net off the set, then snapping back; the hitter's spike swing never plays
 - **Status:** OPEN — **Coder A, next** (before T-091). Client BallRenderer / BodyAnimator plus a payload field; Coder B's BlockResolve is
   untouched.
 - **Problem (T-089 @ 7aceb6d, measured in Studio @ 951433e):**
