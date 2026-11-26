@@ -4019,3 +4019,31 @@ added to HUMAN.md).
 - **Still owed from T-082 (lane A, next Studio window):** (a) you-vs-3-bots InputInject rally, (c) bot reset mid-freeze plus
   animation captures, the lag 0.1 run (now incl. a bot freeze), R-044's 10 net contests, R-046's jumping-blocker X-009 rows, and
   R-037's Zone-end lag Pass.
+
+### T-082 owed Studio Pass (part 2: bot reset mid-freeze, lag 0.1 bot freeze) — DONE @ d9d5127, no code change (Coder A)
+- **Setup:** Studio idle in Edit, Rojo synced (Studio BotService = repo, 41048 bytes). I started and stopped Play Solo. Bots3, `BotDebug("stillpoint", "always", true)`.
+  Balls fed with BallDebugLaunch from side A (p0 (−20, 9, z), landing x 20–32). Player idle.
+- **(c) Bot despawned mid-freeze** (`BotDebug("mode", "Off")` 0.35 s into Bot3's freeze):
+  - `Stillpoint bots held: 3 (max drift 0.0000)` → `Stillpoint unfreeze (left) after 0.366 s` → `Bots off`.
+  - The ball resumed its set and landed IN side B at (3.67, 15.18) 0.589 s later.
+  - Client afterwards: no `NetFreezeGray`, no `NetStillpointMap`, no `NetBots`. No errors.
+- **(c') Human defender reset mid-bot-freeze** (`Humanoid.Health = 0` 0.2 s into Bot2's freeze):
+  - The freeze kept going, because the hitter is the bot.
+  - Bot2 picked (−5.50, 30.00), red, margin 66.7, after a 0.69 s think. The ball landed IN at exactly (−5.50, 30.00), and the unfreeze reason was `pick`.
+  - The new character spawned 3.3 s later (after the freeze), unanchored. No errors.
+  - The bot's map still counted the dead character as 1 defender. That's expected: the defender list is the freeze-payload snapshot.
+- **Lag 0.1 with a bot freeze** (client `IncomingReplicationLag = 0.1`, restored to 0):
+  - Server freeze at 37599.90. The client went gray (saturation −1.00) at 37600.00, 0.10 s later, and showed **no map**.
+  - Bot2 picked (−60.50, −30.00), red, after a 0.75 s think. Server unfreeze `pick` after 0.835 s, client unfreeze 0.12 s later, gray off.
+  - The ball landed IN at exactly (−60.50, −30.00).
+- **Console:** no errors or warnings in the whole session, only the known `rbxassetid://203785492` ×3.
+- **Seen, not changed:**
+  - The client still prints `Stillpoint freeze by -<id>` and a duplicate unfreeze line (already noted).
+  - Once, a DebugLaunch fed right after a bot serve was replaced (the known debug-launch overlap). A `Practice serve: … holds the ball` also appeared after a rally point.
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · lune **629 passed, 0 failed** ✅ · rojo build ✅ (no code changed).
+- **Still owed from T-082 (lane A):**
+  - (a) the you-vs-3-bots InputInject rally;
+  - R-044's 10 net contests;
+  - R-046's jumping-blocker X-009 rows;
+  - R-037's Zone-end lag Pass.
+- **Proposal for R-044's contests:** BotDebug has no way to time a bot touch. Next iteration I'll add `BotDebug("touch", id, kind, t)`, which queues a bot touch for game time t through BotLatency, so the human-first contest can be timed to ±1 frame. Architect: say so if you'd rather it went another way.
