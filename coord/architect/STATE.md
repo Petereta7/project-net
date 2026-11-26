@@ -2,13 +2,14 @@
 
 - **Last reviewed commit:** 062c59c
 - **Current milestone:** M2 built — feel tuning + animation fit loop (T-046). Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
-- **Next task ID:** T-059
+- **Next task ID:** T-060
 - **Next review ID:** R-025
 - **Next answer ID:** A-037
-- **Next run-request ID:** X-006
+- **Next run-request ID:** X-007
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- ~5:55 PM PST LIVE: human: idle breathing → T-059 (Idle hold + IdleBreath 0.25 Hz → 0.5 Hz when tired, half amplitude on the grounded holds, per-character phase). Human screenshot: SPIKED net vs 7 ft char → my estimate net top ≈ 1.40 × char height (1.3–1.5); X-006 measures ours (7.5 / R15 height); asked human for a side-on screenshot standing under the net for an exact ratio. If ours is outside 1.35–1.45 → net-height task (cascades: practice heights, block range, spike reach).
 - ~5:50 PM PST LIVE: human: spike legs symmetric + body square → T-058 (pelvis −30 / shoulders −55 cocked, left leg forward / right leg back heel up, pelvis turns through first to +15, right leg scissors through, legs level for landing; world-space PoseMetrics checks). §10.5 note added. Queue: T-057 → T-058 → R-023 → R-013 → serve T-048/T-049.
 - ~5:45 PM PST LIVE: human in SPIKED with F9: 'Jump Height' prints; depends on height setting 5–7 ft + running. Human: NO height-based jumping/movement; copy 7 ft NOT running EXACTLY: tap 13.000000000000039, full 14.8 → T-057 DO FIRST (launch 11.5279 / 13.3279, v0 67.257 / 72.318, air 0.9306 / 0.9822; RootTrustDistance → 14; BlockSpikerHeight → 18.8). Running bonus: none until SPIKED running numbers. Unknown whether SPIKED's printed value is apex or the launch property — if a side clip arrives, compare air time (ours 0.982 full). Unreviewed Coder commits: 9952d90 R-024, a1deb9c/5998f3c T-011.
 - 5:36 PM PST: T-056 ACCEPTED on tests (legs apart 1.57–1.72 in the air, ≥1.44 every frame; deviations approved). Studio evidence → X-005 (human in Play; never stop their session). By footSpacing Ready is 2.25 / Stance 2.35 (my '1.6+' note in T-056 was low — harmless). Queue: R-024 → R-023 → R-013 → serve.

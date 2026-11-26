@@ -1709,3 +1709,27 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   before trunk peak before shoulder peak) on a sampled 60 fps swing; feet ≥ 1.4 on every frame of the approach spike path.
 - **Playtest / captures (hitbox visuals off; only when the human isn't in Play):** approach spike with LMB held: top-down + side captures at the
   cocked apex and at contact; print the pelvis / shoulder yaw and knee offsets on each.
+
+### T-059 — Idle breathing (human)
+- **Status:** OPEN (after T-058; human request)
+- **Milestone:** M6 / animation
+- **Why:** human, 2026-11-25 ~5:55 PM PST: "also include an idle breathing animation". Standing still with no hold, BodyAnimator writes nothing
+  (hold "None", w 0), so the default Roblox idle shows and nothing reads as breathing.
+- **Spec:**
+  1. **New `Idle` hold:** grounded, speed < `Anim.IdleMaxSpeed` (TUNE **0.5** studs/s), no other hold / one-shot active → the neutral standing pose
+     (all joints 0; feet planted level) **plus a breath layer**, w = 1 (so our breathing replaces the default idle). Fades in / out with the usual
+     hold blend (no pop); walking / running keep today's behaviour. The other grounded holds (Ready, Stance, BlockReady, SetReady) also get the
+     breath layer at **half** amplitude, added on top (moving or not), so a player never looks frozen. Recharge keeps its own T-055 breath.
+  2. **Reuse `PoseMath.breathCurve` / `breathPose`** (T-055) with a new `Config.Anim.IdleBreath` group (all TUNE, all in TuneList "Animation"):
+     `Rate` **0.25** Hz at full stamina (15 breaths/min, normal resting rate), `TiredRate` **0.5** Hz at zero stamina — rate =
+     lerp(TiredRate, Rate, stamina fraction), so a player who just sprinted breathes faster and settles as stamina refills (phase-continuous:
+     advance the phase by rate·dt, never recompute it from time); `Inhale` **0.4**; `WaistLift` **1.5°** (chest rises); `NeckLift` **−0.7°** (head stays
+     level); `Shrug` **0.03** stud; `RootBob` **0.01**; arms hang free (no hand planting, so ShoulderComp / ElbowComp 0) — shoulder roll **+1°** outward
+     at the inhale peak so the arms ride the chest.
+  3. **Phase offset per character** (from the UserId or the character's name hash), so players standing together don't breathe in sync.
+  4. Remote players identical (poses only; stamina fraction from the replicated stamina attribute if there is one — otherwise full-stamina rate for remotes).
+- **Tests (pure):** breath curve at the idle params: period 4 s at full stamina, 2 s at zero, inhale peak at 0.4 of the cycle, continuous across a
+  rate change (no phase jump when stamina changes mid-breath); idle pose feet level (soles 0.00 ± 0.03); half-amplitude layer on Ready = 0.5 × the
+  idle layer.
+- **Playtest / captures (only when the human isn't in Play):** stand still 8 s: side captures at inhale peak and exhale bottom; measured rate
+  0.25 ± 0.02 Hz; sprint until stamina < 30 %, stop: rate ≈ 0.4–0.5 Hz settling toward 0.25 as stamina refills.
