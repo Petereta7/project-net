@@ -50,7 +50,7 @@ server `execute_luau`); otherwise write "not run — Rojo not connected" and car
 3. Console errors/warnings during the above (ignore the known `rbxassetid://203785492` lines).
 Expect every offset < 12 and every touch accepted (none `root_mismatch`).
 
-### X-005 — OPEN
+### X-005 — DONE (results @ f785c21: all 13 T-056 harness rows FIT, live feet = offline ±0.04; front captures (forced poses); landing +1 frame ✅, take-off one-shot +3 frames ❌ → R-027)
 T-056 Studio evidence (skipped because the human was in Play). Run **only when Studio is idle in Edit** and synced (`Shared.PoseMath.dipPose` exists);
 never stop the human's Play session — if they're playing, write "not run — human in Play" and carry on.
 1. Front-view captures (hitbox visuals off), measured `footSpacing` printed on each: take-off frame, full-jump apex, spike cocked at the apex,
@@ -66,7 +66,7 @@ with its feet 378 px below the horizon, net 110 px tall with its base 258 px bel
 Edit or a Server `execute_luau`, any time — no Play session needed): the default character's standing height (head top − floor, R15 rig as spawned,
 accessories excluded) and report `7.5 / height`. Diagnostic only — don't change NetHeight.
 
-### X-007 — OPEN
+### X-007 — DONE (results @ f785c21: level serves cross 14.76 = buildServe, pitch-up crosses exactly 9.500, landings on target, foot fault + missed toss ✅; 30° yaw at full depth always hits the antenna → R-026; 2-client toss check left to the human)
 T-048 floater serve playtest (skipped: human in Play). Run **only when Studio is idle in Edit** and synced; never stop the human's session.
 Practice Serve (key 5): 3 serves at level aim, 1 at full pitch-up, 1 aimed 60° sideways — for each the `[NET] Serve …` line, net crossing y vs the
 buildServe value, landing point vs serveTarget; 1 foot fault (step onto the line before the hit) → `foot_fault` log + reset; 1 toss without a hit →

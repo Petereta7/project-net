@@ -361,3 +361,25 @@
   HipHeight during the sprint. If apex − standing is within 14.8 ± 0.15 → close with the numbers, no code change. If not → per-frame
   `floatFraction` / force trace for one sprint jump and find the term; don't add a measured fudge.
 - **Pass:** standing 13.0 ± 0.15, running 14.8 ± 0.15 measured from the standing root height.
+
+### R-026 — minor — T-048 — a sideways serve at full depth always goes out / hits the antenna (MaxYawDegrees 30 vs court width)
+- **Status:** OPEN (do with T-063 — the court size changes the numbers)
+- **Problem (X-007):** aim 60° → clamped to 30° → at LongDepth 39 the target is z −50.8 while the court half-width is 22.5, so the ball crosses the
+  net plane at z −28.3 → antenna fault. Any yaw past ≈ atan(21.5 / (39 + 48)) ≈ 14° at full depth is out — the clamp should be about the
+  landing point, not a fixed angle.
+- **Fix:** in `serveTarget` / `serveDirection`, after the depth is chosen clamp the target's lateral offset to **±(Court.halfWidth − Serve.SideMargin)**
+  (new TUNE `SideMargin = 1.5`), keep MaxYawDegrees as an outer bound; recompute the direction from the clamped target. Same for T-049's jump serve.
+- **Tests:** aim 60° at full depth → target z = −(halfWidth − 1.5) (−21.0 today; the T-063 value after it), lands IN, net-plane crossing |z| <
+  halfWidth (inside the antennas); level aim unchanged.
+
+### R-027 — major (standing animation rule) — BodyAnimator take-off one-shot starts 3 frames after Humanoid Jumping
+- **Status:** OPEN (do right after T-064 / R-025)
+- **Problem (X-005 item 3):** two standing full jumps: Space up f86 → Jumping f87 → Freefall f88 → **Takeoff one-shot f90 (+3)**; landing is +1 ✅.
+  Rule (TASKS header, human 2026-11-25): a pose must start within one frame of its gameplay event. Cause (your diagnosis, agreed): Takeoff waits
+  for `isAirborne` **and** `velocity.Y > JumpMath.LAUNCH_VY`, which lags the Humanoid state by 1–2 frames.
+- **Fix:** local character: start the take-off one-shot on `Humanoid.StateChanged → Jumping` (CharacterController already owns the release; the
+  release frame is the event). Keep the velocity rule as the path for remote players (they don't get our state events reliably) and as a fallback.
+  Don't double-start (one take-off per jump; the later trigger is ignored if the shot is already running). Check the R-016 block / approach
+  choice still uses the take-off-moment inputs and T-052's "LMB held → spike charge at take-off" still starts on the same frame.
+- **Pass:** 3 standing + 2 sprint full jumps: Takeoff one-shot starts on the Jumping frame or the next (≤ +1) for the local player; a 2-player
+  check (human) shows the remote take-off within ~0.1 s of the remote jump. Before / after timeline in STATUS.

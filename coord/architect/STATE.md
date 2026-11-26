@@ -3,12 +3,13 @@
 - **Last reviewed commit:** 41ad2cb
 - **Current milestone:** M2 built — feel tuning + animation fit loop (T-046). Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-065
-- **Next review ID:** R-026
+- **Next review ID:** R-028
 - **Next answer ID:** A-038
 - **Next run-request ID:** X-008
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 6:06 PM PST: X-005 / X-007 DONE. R-026 minor (serve sideways at full depth → antenna; clamp target to halfWidth − 1.5, do with T-063). R-027 major (take-off one-shot +3 frames; start on Humanoid Jumping for the local player). Order: T-064 → R-025 → R-027 → T-062 → T-060 → T-063 (+R-026) → T-058 → T-059 → R-024 → R-023 → R-013 → T-049.
 - ~6:02 PM PST LIVE: human: SPIKED 1-frame tap = 7 standing / 9 sprinting → T-064 next (launch 5.5279 / 7.5279, v0 46.574 / 54.350, air 0.7198 / 0.7990). Jump numbers now complete: 7 / 13.000000000000039 standing, 9 / 14.8 sprinting.
 - 5:59 PM PST: T-061 ACCEPTED (standing 13.0…039 / running 14.8 at ≥ 20 studs/s, taps provisional). R-025 minor: running apex reads 15.25 but launch vy + air are on spec → re-measure from the standing root Y. OPEN tasks: T-046 (human), T-049, T-058, T-059, T-060, T-062, T-063 (7 — over 6, fine while the human feeds data). Order: R-025 (if Studio idle) → T-062 → T-060 → T-063 → T-058 → T-059 → R-024 → R-023 → R-013 → T-049.
 - ~6:05 PM PST LIVE: human court screenshots → camera fit: SPIKED court width 11.4–12.3 h (robust to focal length; f/aspect degenerate), halves square → T-063 W = 12 h, L = 2W, scale T-040 list + serve by s ≈ 1.31. Net bottom 1.01 h re-confirmed by the fit. Order: T-061 → T-062 → T-060 → T-063 → T-058 → T-059 → R-024 → R-023 → R-013 → T-049. Fit script: scratchpad fit.py (not durable).
