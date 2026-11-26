@@ -4918,6 +4918,6 @@ Server-resolved blocks on the hitter's rewound path (A-049). Pure + server + sim
   with a real margin (the hitter keeps ≥ ~0.3 studs off the predicted box), or blockers plan to cover the hitter's whole
   reachable contact window, not one predicted spike. Both are BotBrain changes (lane B) and affect R-054 / A-048. I made no
   BotBrain change.
-- **Checks:** stylua ✅ · selene 0/0/0 ✅ · `lune run tests/run` 59 specs, 704 passed, 0 failed ✅ · rojo build ✅ · analyze.sh exit 0 (only the known PlaceOwner deprecation).
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · `lune run tests/run` 59 specs, 704 passed before the rebase; after rebasing onto T-089: 61 specs, 729 passed, 0 failed ✅ (one earlier run hit the MatchLog CI 5 s limit at 8.1 s under load from a parallel run; the rerun passed) · rojo build ✅ · analyze.sh exit 0 (only the known PlaceOwner deprecation). Note: T-089 (server-resolved blocks) landed while I was working, so the Studio numbers above are from before it.
 - **Studio:** Play started and stopped by me (3 runs: 34 rallies @ lat 0.06 before the fix; 45 @ 0.06 and 36 @ 0 after).
   Owed from R-059 (Bots6 key-4 hold row): not run this iteration.
