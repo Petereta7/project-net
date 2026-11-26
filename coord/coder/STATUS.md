@@ -2499,3 +2499,38 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
   - Config.spec: `Anim.ServeCarry.*` counts as signed pose data.
 - **Before / after timeline:** offline only. Before: no serve motion (hold = Roblox idle, toss = nothing, the floater hit = nothing). After: as above. The Studio captures (floater hold / release / contact / follow, jump toss / contact) are owed once Rojo syncs.
 - **Checks:** stylua ✅ selene ✅ lune 387/387 ✅ rojo build ✅ analyze.sh ✅ (only the existing GetRankInGroupAsync note).
+
+### R-028 FIXED @ 09c930c (partly: steps 2, 3, 4 and 5 done; step 1's forced crash of the real keepalive was denied → HUMAN.md)
+- **Cause, reproduced** on an isolated copy (`%TEMP%\r028a`, `rojo serve --port 34899`; the live Rojo on :34872 was never touched). I churned `src/shared/Config.luau` while it served:
+
+  | write pattern | runs | result |
+  |---|---|---|
+  | temp file then `mv -f` over the file (rename-replace) | 3 | **3 / 3 panicked**: `Os { code: 2, kind: NotFound }` in `change_processor.rs` on line 172, **process exits 1**, port closes |
+  | in-place overwrite ×200 | 1 | survived |
+  | delete then recreate ×200 | 3 | survived |
+  | `git stash` / `pop` ×20, `git checkout --` | 1 | survived |
+  | `stylua` reformat ×20 (plus `sed -i`) | 1 | survived |
+  | Claude Code Edit tool ×5 | 1 | survived |
+
+  This matches the human's log (line 172, and "Access is denied" while the file is being swapped). A panic **exits** the process (it doesn't hang with the port open), so the keepalive's `& rojo serve` returns and it restarts after 2 s. Through the rokit shim, the exit code is 1 too.
+- **Step 1:** I couldn't run the forced-crash restart: starting a second keepalive on a spare port was denied (classifier). I did check the code path:
+  - the keepalive restarts 2 s after its own Rojo exits;
+  - an adopted Rojo that stops answering is replaced on the next 2 s probe (≤ ~4 s, plus about 1 s to start);
+  - `start.ps1` already calls `rojo-ensure.ps1` in every case, including when a Rojo window not started by the keepalive answers (the keepalive then watches it).
+
+  **New:** the keepalive writes one greppable line per panic, `=== <time> ROJO PANIC (exit 1): Details: … in file src\change_processor.rs on line 172`. I tested that formatting against the real crash log, and the script parses with 0 errors. The human's check is in HUMAN.md.
+- **Step 2:** 7.7.1 (2026-10-02) is still the latest release (GitHub releases API). The bug is rojo-rbx/rojo#1338, "Crash in Rojo 7.7.1: Result::unwrap() on NotFound error in change_processor.rs", which is open. Related: #1324, and fix PR #1319 "Fix stale filesystem event path handling", which is open and unmerged. `rokit.toml` stays on 7.7.1.
+- **Step 3:** `tools/coder-prompt.md` now has these rules:
+  - edit `src/**` only in place (Edit tool or an in-place write);
+  - never move a generated file over a file in `src/`;
+  - `git pull --rebase` only at the start of an iteration and before the push.
+- **Step 4:** I read the 7.7.1 plugin source (`plugin/src/App/init.lua`, `Settings.lua`):
+  - `autoReconnect` (default off) only runs when the plugin starts, i.e. when a place opens. Nothing reconnects a session that dropped mid-way.
+  - `syncReminderPolling` (default on, every 30 s) shows a "Project 'ProjectNET' is serving… Connect?" notification. After a crash, that's one click.
+  - The prompt now has an outage check: compare Studio's `Shared.Config.Source` length with the disk size, CR stripped. If they differ, add ONE HUMAN.md line, and none if an unticked Rojo-connect line is already there.
+  - This iteration: Studio is in Edit and its Config is in sync (69995 / 69995 bytes, 1305 lines, has T-070 `ServeCarry`), so I added no Connect line.
+- **Step 5:** asked in HUMAN.md (allow `tools\rojo-ensure.ps1`, turn on Auto Reconnect).
+- **Pass criterion 2:** this iteration made the edits, ran stylua, did a git stash / pull / commit, and the push is below. Rojo :34872 is still serving, keepalive PID 16652. The Studio Config check comes after the push (see the line below).
+- **Not committed on purpose:** the T-066 dive-spline work in progress in `src/shared/PoseMath.luau`, left over from an earlier cut-off iteration. I stashed it for the checks and restored it afterwards. It's next: T-066 is still in progress.
+- **Denied tools:** `powershell … tools\rojo-keepalive.ps1 -Port 34899` (a test keepalive on a spare port), and an `rm -rf` of my own temp directory.
+- **Checks:** stylua ✅ selene ✅ lune 387/387 ✅ rojo build ✅ analyze.sh ✅ (only the existing GetRankInGroupAsync note).

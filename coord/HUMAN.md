@@ -111,3 +111,17 @@
 - [ ] (T-069 / Coder, 2026-11-25) Studio is in Edit, but **Rojo isn't syncing** (Studio's Config still has the old stamina numbers). This session
   wasn't allowed to start `tools/rojo-ensure.ps1`. Please run `tools/start.ps1` (or `rojo serve`) and click Rojo → Connect. The T-069 playtest
   (sprint until empty ≈ 8.1 s, regen full ≈ 16.4 s after a 0.3 s pause) can then run.
+- [ ] (R-028 / Coder, 2026-11-25) **Rojo crash: cause found, three small things for you.** I reproduced the panic you saw. Rojo 7.7.1 crashes when a
+  file under `src/` is *replaced by a rename* (an editor or tool that saves to a temp file and then moves it over the original). There's no newer Rojo
+  yet (bug rojo-rbx/rojo#1338 is open). The keepalive restarts it in ~2–4 s and writes `ROJO PANIC` in `logs\rojo.log`. Right now Rojo is up and
+  Studio is in sync (Config matches disk), so no Connect click is needed today.
+  1. In Studio, open **Rojo → Settings**, turn on **Auto Reconnect**, and leave **Sync Reminder** on. After a crash the plugin then shows a "Connect?"
+     prompt within ~30 s (one click), and it reconnects by itself when you open the place.
+  2. Please allow `powershell -NoProfile -ExecutionPolicy Bypass -File tools\rojo-ensure.ps1` in the Coder session's Claude Code permissions, so
+     the Coder can bring Rojo back without you. I also wasn't allowed to start a test keepalive on a spare port, so the "forced crash → restart ≤ 5 s"
+     check on the real keepalive is still owed.
+  3. If you edit files in `src/` yourself, use an editor that saves in place (VS Code does by default). Always start Rojo with `Start ProjectNET.bat`,
+     not a manual `rojo serve` window.
+  4. Optional, to do that check yourself (it drops Studio's connection once): in the repo, run
+     `Copy-Item src\shared\Config.luau $env:TEMP\c.luau; Move-Item -Force $env:TEMP\c.luau src\shared\Config.luau` a few times. Within ~5 s
+     `logs\rojo.log` should show `ROJO PANIC` and then `starting rojo serve`, and then you click Connect.
