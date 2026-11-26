@@ -3064,3 +3064,44 @@ NeckLift −1, Shrug 0.04, Inhale 0.4. The old spec's RootBob / ShoulderComp / E
 - **Still owed (pass 2b): R-034.** `JumpMath.timeToLand`, then fit the post-contact keys so a tap spike's follow-through ends before
   touchdown. The harness shows the problem too: the full-jump spike starts at the apex (0.48 s) and runs 0.6 s, but the flight ends at
   0.967 s, so Landing cuts it.
+
+### T-076 — pass 2b @ 26babf0 (R-034 folded in; T-076 items 1–9 + R-034 all built — ready for review) (Coder A)
+### R-034 FIXED @ 26babf0 (Coder A)
+- **`JumpMath.timeToLand(h, vy, g, w, c)`** solves the time phase by phase: above the window (g), inside it (g·(1 − c)), below it (g).
+  All 11 R-034 rows match to 1e-4. It also equals `airTime / 2` from the apex.
+- **`PoseMath.fitKeysToAir(keys, contactT, unfoldT, tLand, m, minScale) → (keys, dialScale)`** uses your formulas exactly.
+  - Keys at or before contact are untouched. It returns `keys` itself when s = 1.
+  - Results: tap s 0.55 (peak 0.182, unfold 0.320), run tap s 0.649, standing full s 0.813 (unfold 0.425), running full s 0.878 (0.451),
+    and (5, −30) s 0.45 with dial ×0.
+- **BodyAnimator:**
+  - The Spike def has `FitToAir = { Contact = "SpikeAction", Unfold = "SpikeFollow" }`. Any shot with `FitToAir` that starts on an
+    airborne character is fitted. That covers local PoseEvent, remote trajectory broadcasts and the Studio NetAnimShot path.
+  - `h` = root Y − `takeoffY`. `takeoffY` is the last grounded-frame root Y, latched in `startTakeoff`, so a remote's late airborne
+    edge doesn't shift it.
+  - `tLand` is converted into the def's seconds (× Duration / tuned Duration), and so is the margin.
+  - The fitted keys and dial scale live on the shot (`shot.keys`, `shot.dialScale`). `activeKeys` and `keyLayer` use the dial ×
+    the dial scale, so dial scale 0 drops the scrunch keys.
+  - Delays and Ends are unchanged.
+  - Studio readouts: `NetAnimFitLand` / `NetAnimFitDial`.
+- **Config / TuneList:** `Anim.SpikeLandMargin` 0.04 and `Anim.SpikeFitMinScale` 0.45, both in TuneList → Animation.
+- **Tests (new `SpikeFit.spec`, 5 tests):**
+  - timeToLand rows;
+  - Config / TuneList entries, margin ≥ the ankle delay;
+  - fit cases: s, unfold = touchdown − margin, untouched pre-contact keys, strictly increasing;
+  - **metric:** dial 1.5 and 1.0 × touchdown 0.36 / 0.465 / 0.491 on T062. At the Landed frame hips ≤ 30, knees ≥ −40 and both feet
+    ≥ 1.5 below the hips ✅
+  - `legOverlap ≤ 0` at dial 1.5 on every frame to touchdown (and unfitted to 0.60) ✅
+- **Checks:** stylua ✅ selene 0/0/0 ✅ lune 459 passed / 0 failed (41 specs) ✅ rojo build ✅ analyze ✅ (only the existing
+  PlaceOwner DeprecatedApi warning)
+- **Playtest:** Studio was idle in Edit and Rojo synced. Play was started and stopped by me. Jumps came from `InputInject` "Jump", and
+  each Spike was forced with `NetAnimShot`. Predicted tLand vs the measured FloorMaterial touchdown:
+
+  | Case | vy at press | Predicted tLand | Measured | Dial scale |
+  |---|---|---|---|---|
+  | tap at the apex | +0.1 | 0.368 s | 0.366 s | 1 |
+  | full at the apex | −0.1 | 0.462 s | 0.467 s | 1 |
+  | tap falling | −31.2 | 0.083 s | 0.083 s | 0 |
+
+  Landing started on each touchdown (last shot = Landing). Console: only the known `rbxassetid://203785492` lines.
+- **Still open from pass 2a:** whether the 600°/s §9 rule is meant to apply inside the one-shot whips too (take-off / spike-start
+  QuadOut). Not changed.
