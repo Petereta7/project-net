@@ -2465,3 +2465,37 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
   - follow: knees 0.28 apart, feet 1.78 apart.
 - **Standing rule:** the before / after numbers come from the offline FK (above). The Studio T-046 rows, the R-019 frame-1 timeline and the captures are still owed, because Rojo isn't syncing.
 - **Checks:** stylua ✅ selene ✅ lune 376/376 ✅ rojo build ✅ analyze.sh ✅ (only the existing GetRankInGroupAsync note).
+
+### T-070 — DONE @ 70f3470 (playtest / captures skipped: Rojo still not syncing to Studio — Studio's Config lacks T-069 / T-058 / T-070; HUMAN.md line from T-069 still open)
+- **Holding (`ServeHold` hold):** BodyAnimator plays it on any grounded character with `NetServeHold` (replicated attribute, so remote players are identical), after JumpCharge and before Airborne / Ready. It is grounded (foot plant) and shuffles when moving.
+  - Left forearm forward, elbow 90° (FK: 88°), and the hand bent back flat under the ball. Right arm hangs. Left foot 0.72 ahead. Waist −6 lean.
+  - Held ball: `BallRenderer` now draws it at the new `TouchMath.serveCarryPoint` = `Config.Anim.ServeCarry` {Right −0.79, Up 0.67, Back −1.06} in root space (cosmetic). The ball **rests on the left palm**: horizontal 0.005, gap 0.005 (new `PoseMetrics.ballOnHand`).
+  - **How I read "palm within 0.3 of the hold point":** the ball is 1.5 across, so "hand centre within 0.3 of the ball centre" would bury the hand inside the ball. The test checks the ball sitting on the hand instead: horizontal offset ≤ 0.3 and |gap| ≤ 0.3.
+- **Floater toss (`ServeToss`, 1.4 s):** keys @from → `ServeTossRelease` 0.1 → `ServeTossUp` 0.3 → held to 1.2 → @hold.
+  - At release, the left hand is under the toss start: horizontal 0.32, gap 0.10 (limit 0.5).
+  - Trunk and right arm start later (Delays Root / Waist 0.1, right arm 0.05). In the toss-up, the left arm is straight up (upper arm > 150, elbow > 165).
+  - Smaller bow: right elbow 0.67 above the shoulder, hand at head height beside the head. Pelvis −15, shoulders −30, Root offset back 0.1 (weight on the right foot).
+  - **No gameplay change:** `Serve.HoldUp` / `HoldForward` are unchanged, so the toss start and the hit window stay as before. The left arm reaches across to the centre line (shoulder roll −40 / yaw −40, within §8) instead of the toss moving.
+  - If you want a straight-arm release, the toss start would have to rise about 1.3 (HoldUp ≈ 2.8). That would also need HandUp / toss-height changes, so I didn't do it.
+- **Floater hit (`Serve`, 0.6 s):**
+  - The local one-shot fires from `fireServe` (PoseEvent "Serve"). Remote players play it on their "Serve" broadcast.
+  - `ServePunch` at 0.1: pelvis +10, shoulders +15, Root forward 0.12 (onto the left foot). Right arm at 165, RightWrist 0 (flat).
+  - `ServeFollow` at 0.25: the hand stops in front of the chest at root (0.13, 0.79, −1.52).
+  - §9 Delays: Waist 0.02, RightShoulder 0.03, elbow / wrist 0.05, all reaching contact at 0.1. The right shoulder is slerped and `Cocking` is set.
+  - Chain test at 480 fps: pelvis peaks before shoulders, which peak before the right-shoulder arc.
+- **Jump-serve toss (`JumpServeToss`, 0.45 s):**
+  - Both hands are under the toss start at 0.08 (0.32 / 0.09 each). Arms then go up to 152° at 0.2, then @hold. After that, the normal approach / ApproachTakeoff / T-058 spike plays (no new keys).
+  - The legs keep the ServeHold stance during the 0.45 s. The one-shot can't hand only the legs back to Roblox's run, so a player who starts running at once shows held legs for ≤ 0.45 s.
+- **Remote:** `onTrajectory` now accepts kind Toss / JumpToss with a toucher (a toss has no requestTime) through `PoseMath.serveShotFor`. The foot-fault drop has no toucher, so it is ignored.
+  - Their toss one-shot starts at the release key (`Anim.ServeTossRelease`, scaled by the tuned Duration via `PoseMath.shotOffset`), because the broadcast arrives as the ball leaves the hand.
+  - Their jump-serve hit is still a "Spike" broadcast, so it plays the Spike one-shot.
+- **All grounded serve poses:** soles within ±0.02 of the floor after the foot plant, the left foot ahead, and nothing clamped by §8.
+- **Hand-offs:** every serve shot moves more than 0.5° on its first frame, and each ends on @hold.
+- **TuneList:** ServeToss / Serve / JumpServeToss Duration.
+- **New:**
+  - `tests/ServeAnim.spec.luau`: 11 tests.
+  - `tools/serve_fit.luau`: prints every fit.
+  - `PoseMetrics.ballOnHand`, `PoseMath.serveShotFor` / `shotOffset`, `TouchMath.serveCarryPoint`.
+  - Config.spec: `Anim.ServeCarry.*` counts as signed pose data.
+- **Before / after timeline:** offline only. Before: no serve motion (hold = Roblox idle, toss = nothing, the floater hit = nothing). After: as above. The Studio captures (floater hold / release / contact / follow, jump toss / contact) are owed once Rojo syncs.
+- **Checks:** stylua ✅ selene ✅ lune 387/387 ✅ rojo build ✅ analyze.sh ✅ (only the existing GetRankInGroupAsync note).
