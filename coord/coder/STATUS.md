@@ -4830,3 +4830,63 @@ Stillpoint 118 uses -> point 91.5 %     invariant failures 0     rejected touche
   (stamina 5 via the debug op, dive straight after) → `[NET] Dive refused by the server (stamina): cancelled` within one trip, lunge
   stops, standing again, next touch inputs work. Also check that the HUD bar drains smoothly between payloads.
 - **Next for Coder B:** R-045 (+ rewindTime NaN guard).
+
+### T-089 — DONE @ 9645dee (Coder B)
+Server-resolved blocks on the hitter's rewound path (A-049). Pure + server + sim. The Studio Pass is owed by lane A (after T-088).
+- **History (spec 1):** `TouchService` Sample has `blockHeld` = `PlayerStateService:IsBlocking` at sample time. For bots it is also the
+  body's block jump (`Bot.blockHeld`, new field, set by BotService at takeoff = `air.block` and cleared at landing / rally start).
+  Interpolation is permissive (a or b), like `airborne`.
+- **`src/shared/BlockResolve.luau` (spec 2):** `resolve(traj, t0, t1, blockers, step)`, implemented as specified. Steps are ≤ `step`
+  (HitSweepTime). The segment is body-relative: `bodySegment` with both roots, and the box is built on the end root. Tolerance 0.
+  `blockActive` and `blockIncoming` are checked at the entry. The earliest entry wins; a tie goes to the lower |id|; t1 ≤ t0 → nil.
+  One choice: when a step's entry fails `blockActive` / `blockIncoming`, the walk keeps going (the blocker may still take off while
+  the ball is in the box). I also added three pure helpers so the TouchService logic can be tested under Lune:
+  - `apply(...)`: resolve, then the block() internals through hooks: root at entry, Zone at entry, `spend(BlockCost)` × Zone power,
+    `addTouch`, `buildBlock` with the spike kind (wipe band).
+  - `windowEnd(traj, now)`: now, clamped to the spike path's first net / tape / antenna event and its landing.
+  - `lateRequestBlocked(...)`: the already_blocked rule below.
+- **TouchService hook (spec 3):** when a Spike / Feint is accepted (not jump serves: GDD 3.10 has no serve block, so today's rule
+  stays), `resolveBlock` runs `apply` over [t, windowEnd] against every actor on the other side, read from the history.
+  - On a hit, `BallService:SetResolvedBlock`: the spike fires `Changed` (Rules, the recorder and BotService's attack event count it)
+    but is **never broadcast**. Then the one broadcast: `kind = "Block"`, toucher = the blocker, t0 = the entry, `serverResolved =
+    true` (new payload field in Types, BallState and BallService). `requestTime` = the entry time. It is non-nil so other clients
+    play the blocker's contact, and the hitter's client blends to it as "another touch won". No client code changed.
+  - Log: `[NET] Block by <blocker> (server-resolved) on Spike by <hitter>: entry +x s after contact, rewind y s, ...`.
+  - The BotService recorder `touch` event carries `serverResolved = true`.
+  - Stillpoint pick (`StillpointSpike`): resolves over [freeze instant, game time now], so the frozen interval counts for nothing.
+- **Future part (spec 4):** unchanged. A client Block request on a server-resolved Block from the resolving side (that blocker or a
+  teammate) → `already_blocked`, with one `[NET] Block request by X: already blocked by the server (T-089)` line per blocker per ball.
+  The hitter's side can still block the ball coming back (today's rule: it is incoming into their court).
+- **MatchSim = game (spec 5):** new option `latency` (nil = Tune `Bot.VirtualLatency`, so on by default; 0 = off).
+  - A spike's path is `visibleAt = t + latency`; the bots' `detect` starts there.
+  - Before that, `resolveSpike` runs the same `BlockResolve.apply`: at acceptance for the rest of that frame, then at each later
+    frame start up to `windowEnd(t + latency)`. Roots come from the jump arc (exact, also for an arc that ended this frame:
+    `Bot.landed`), otherwise from the frame samples.
+  - On a hit, `commit(Block)` runs at the entry, and stepBall flies the spike path up to the entry (`spikePath`, net-crossing check).
+  - Stat: `serverResolvedBlocks`. `tools/match_report` takes `latency=<s>` and prints the count.
+- **Numbers (6v6, difficulty 1 = default, 1500 rallies, 60 fps, `tools/match_report 1500 60 team6 [latency=0]`):**
+  - Latency 0.06 on: 29.4 % of spikes blocked (659 blocks, 44 wipes, **113 server-resolved**). Block touch = 659 / 6725 touches =
+    9.8 %. 0 violations.
+  - Latency 0: the same seeds give the same match (659 blocks, 0 server-resolved).
+  - So the server rule gives back exactly the blocks latency would take away: 113 of 659 (17 %) would be lost without it.
+  - CI row (seed 8519, 40 rallies): block touch 12.4 % (24 / 193), 24 of 58 spikes blocked, 3 server-resolved, 0 rejected touches.
+- **Tests:**
+  - `tests/BlockResolve.spec.luau` (17 rows): every row in the task's table, plus no history, step-size independence, apply (BlockCost
+    spent at the entry, one AddTouch, block built like block(), Rules: the spike is A's 3rd touch then the Block is touch 0 for B),
+    Zone power / hitbox at the entry, no side effects on a miss, the already_blocked table, and windowEnd (now; clamped at the net).
+  - The R-053 MatchSim row now runs with latency on and asserts server-resolved blocks > 0 and still no `reject_*`.
+  - **Deviation:** the "TouchService-level Lune harness" row drives the code TouchService calls (`apply` / `lateRequestBlocked` /
+    `windowEnd` with the same hooks) and Rules. It does not load TouchService itself: TouchService requires by instance path and
+    there is no Lune stub of the services. The wiring (history → blockers, `SetResolvedBlock`, the `already_blocked` branch) needs
+    lane A's Studio Pass.
+- **Known limits:**
+  - A human blocker who never sent a request gets no local block one-shot for a server-resolved block. Their own BodyAnimator skips
+    the local UserId. Other clients see it.
+  - A human's history root and `blocking` trail their client by the replication delay; this is per spec (the history at entry).
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · `lune run tests/run` 62 specs, all passed (full run before the spec row: 61 specs, 729
+  passed, 0 failed; MatchSim.spec re-run after: 18 / 18) ✅ · rojo build ✅ · analyze.sh exit 0 (only the known PlaceOwner deprecation).
+- **Owed (lane A, Studio Pass, after T-088):** Bots6 spectate ≥ 30 rallies. Compare block touch % with the sim (±10 points) and the
+  `server-resolved` log lines with client-requested blocks. Then a human blocker (InputInject: held block + jump at the net) vs bot
+  spikes, 10 tries at lag 0 and at lag 0.1: report the entry and the hitter's `Reconcile` correction. Check that the spike never
+  shows flying past before the block, and that the only new rejects are one `already_blocked` per late request.
+- **Next for Coder B:** A-048 (R-054 step 1 is reported), then R-045 (+ rewindTime NaN guard).
