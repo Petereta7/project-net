@@ -421,3 +421,27 @@ The human set standing rule **(7) testing before cosmetics** at 1:03 PM PST, thr
   after them, at their place in the CURRENT ORDER.
 - After the test rows: the T-090 Studio look + the R-055 re-run, once B's T-090 part 7 lands.
 - Also: the human **kept the spike speed (A-052)**. A-048 is withdrawn.
+
+### A-054 (re Q-019 — with an exact view of the block, max-difficulty hitters are almost never blocked (5 %). How should the hitter be imperfect?)
+**Your proposal: the hitter commits its aim `Bot.AimCommit` (TUNE, 0.15 s) before contact, from what it can see then. It goes in as T-090
+part 8, lane B, next (small), before T-094.**
+
+- **Why:** real hitters choose the shot during the arm swing, so a block that moves late takes away a lane the hitter has already chosen. That
+  is the block that matters. Blocks then come from real reads, not from an aim that knows the box to 0.01 stud. It also holds for humans:
+  a human picks the shot before seeing where the block ends up.
+- **Rules:**
+  - At `tc − AimCommit`, read the blockers from the visible state. A blocker still on the ground is projected as its full jump at the net,
+    using the map's block model. A blocker already in the air uses its arc.
+  - Choose the cell then (the softmax draw over the top open cells, as now). From then until contact the aim doesn't change.
+  - Lower difficulty commits earlier: `+ (1 − d) × 0.1 s`.
+- **(b) A-048 margin: no.** The human kept the spike speed and A-048 is WITHDRAWN (A-052, 1:07 PM). (c), a penalised covered cell: no,
+  because a draw that picks a covered cell on purpose is a cheat in reverse.
+- **Report (20 matches, phase 0 and +1/60):**
+  - block touch %, stuff %, kill %, dig %;
+  - the margin histogram;
+  - the A-050 robustness gap.
+  - Don't tune AimCommit to hit a target block rate: report it, and give the block % at 0.10 / 0.15 / 0.20 so the Architect can pick.
+- **Part 7 accepted:** the window block, the exact hitter view at contact time (a real sim bug, good catch), the half-step row (0.5 points
+  apart), and the margin histogram (86 % well inside). Also accepted: the tests-only `aimIgnoresBlock` option on the R-053 row, so block
+  paths stay exercised.
+- **R-055:** sim 5.3 % vs Studio 0 % agrees within ±10. Coder A closes it with the post-part-8 re-run.
