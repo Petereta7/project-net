@@ -2178,3 +2178,13 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
   Humanoid Jumping** (landing +1 ✅) — likely the `velocity.Y > LAUNCH_VY` gate; fix candidate in RUN_RESULTS.
 - Checks: no src/tests change this iteration (coord files only).
 - Next: T-062 (waiting on nothing; R-025 waits on Q-010).
+
+### T-064 — DONE @ 35349ed (playtest folded into R-025's re-measure, per the task)
+- `Config.Jump.MinHeight` 5.571 → **7**, `RunMinHeight` 6.343 → **9** (`-- T-064 human: SPIKED 1-frame tap, standing 7 / sprinting 9`;
+  PROVISIONAL comments dropped). Full heights unchanged (13.000000000000039 / 14.8).
+- Tests (JumpMath.spec): `chargedLaunchHeight(0, false)` 5.5279, `(0, true)` 7.5279 (1e-3); v0 46.574 / 54.350 (1e-2); air 0.7198 / 0.7990
+  (1e-3); half-charge lerp now (7 + 13) / 2; new integrator test: taps 7.0 / 9.0 ± 0.05 at 60 / 144 fps, ± 0.1 at 30 fps — all pass.
+- Checks: stylua ✅, selene 0 warnings ✅, lune 353 passed / 0 failed ✅, rojo build ✅.
+- Playtest: not run here — the task folds the 1-frame tap check into R-025's re-measure (which waits on Q-010). Note the Humanoid launch-frame
+  excess from Q-010 will show on the taps too until that's decided.
+- Next: R-027 (major, "right after T-064 / R-025") — doing it next since R-025 is blocked on Q-010.
