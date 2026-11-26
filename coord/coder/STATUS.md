@@ -2736,3 +2736,58 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
 - Checks: stylua ✅ selene ✅ lune 419/419 ✅ rojo build ✅ analyze.sh ✅ (only the known GetRankInGroupAsync note). Playtest: n/a (tooling).
 - Note: the A loop that's running now still uses the old prompt without a lane header until it's restarted. The header only adds the lane
   reminder; A's rules are the default anyway.
+
+### T-066 — DONE @ f0b4217 (Coder A) — pass 2: dive fitted on the T-062 rig, live = offline
+- **Live gap, found:** tests/RigFK was dumped from the human's pre-T-062 avatar (HeightScale 1.05; the console still logs "Avatar
+  normalized … was H 1.050"). Every player now spawns on the normalized rig (HipHeight 2.0, heights ×0.952, depth unchanged). Its prone body
+  sits ~0.1 lower. Pass 1's live numbers were also read in RenderStepped, a frame before BodyAnimator's PreSimulation write. The real pass-1
+  slide was worse than reported: hands −0.13, belly −0.08, legs −0.12, forearms −0.20 … −0.25.
+  - Hands-together, second cause: the spline's lunge tangent depends on the start pose. Live dives start from Roblox's idle (elbows ~20),
+    not the planted Ready, so the platform was 0.36 apart at the lunge (offline 0.23).
+- **Changes:**
+  - `RigFK` gets a `T062` rig (attachments / sizes dumped live; `RigFK.fk(pose, cocking, "T062")`). Classic stays the default, so the
+    serve / spike / recharge fits are untouched.
+  - `DiveSample.fk` / dive_fit / DiveAnim.spec use T062. DiveSample gets `phases` / `legDrop` overrides (Config is frozen) and a forearm
+    metric.
+  - Config:
+    - DiveLunge Shoulders roll −20 → −26; DiveFlight roll −30 → −32.
+    - Prone Root Y: DiveLand −1.45 → −1.365; DiveWave / DiveSlide −1.57 → −1.47; DiveSlideEnd −1.5 → −1.4; DiveHandsUnder −1.1 → −1.0.
+    - "Slide arms +0.05" became a +0.10 body lift on the true rig. Changing the arm keys couldn't keep both lowest hand ≥ +0.015 and hands
+      planted ≤ 0.07, because the push-back arc sweeps 0.09.
+  - Spec: hands-together is checked from **both** Ready and idle, ≤ **0.15** (margin under 0.3), with hand centres ≥ 0.85 (the surface
+    gap alone accepts crossed arms).
+- **Offline (T062, 60 fps, both sides) vs live (Play, key-input dive, PreRender after the write, timed from NetAnimHoldAt):**
+
+  | check | spec | offline | live |
+  |---|---|---|---|
+  | hands gap, Lunge+0.02 … 0.25 | ≤ 0.3 | 0.08 (Ready / idle) | **0.05** (pass 1: 0.36) |
+  | lowest hand | ≥ −0.05 | −0.034 @ 0.65 | **−0.034** @ 0.652 |
+  | hands planted in the slide | ≤ 0.07 | +0.049 | — |
+  | slide legs | −0.05 … 0.05 | −0.016 … +0.045 | **−0.015 … +0.033** |
+  | chest / belly min | — | — | +0.024 / +0.007 |
+  | forearm min (not gated) | — | −0.093 @ 0.883 | −0.093 @ 0.885 |
+  | first touch | hands < chest < stomach < hips < thighs | 0.317 / 0.333 / 0.350 / 0.367 / 0.383 | — |
+  | max frame jump | ≤ 600 °/s | 541 | — |
+  | still frames | ≤ 1 | ≤ 1 | — |
+  | slide Waist | ≥ +15 | +25 | — |
+  | Neck | ≥ 40 | ✅ | — |
+
+- **Wave spacing (A-041 #4): kept at 0.017 s.**
+  - Moving DiveWave alone (0.38–0.43) gives frame jumps of 858–3111 °/s.
+  - Moving Wave and Slide together, the only variant under 600 °/s (Wave 0.39, Slide 0.14 → 520) ties chest and stomach, and the hands
+    lift 0.28 off the floor in the slide.
+  - Spreading the wave needs re-posed keys, not new key times.
+- **Captures** (Play, statue snapshot of the posed parts at the target frame, hitboxes hidden, scriptable camera; local tool-results only):
+  - contact 0.252, side + front: the two-handed platform, hands together on the midline under a chin-up face;
+  - first touch 0.318, side: forearms planted under the head, legs still raised;
+  - mid-wave 0.385, side: chest down, head and chest up;
+  - slide 0.652, side: arched back, chest up, hands planted.
+  - The black avatar reads poorly; the numbers above are the evidence.
+- Console: only the known `rbxassetid://203785492` lines, plus the MCP plugin's own "execute_luau changed camera type" notes. Studio was in Edit
+  with Config synced (72442 / 72442); I started and stopped Play myself.
+- **For the Architect:**
+  1. The other offline fits (serve_fit, spike_fit, recharge_fit, ServeAnim / SpikeTwist specs, pose_harness) still use the classic
+     H 1.05 rig, so their floor / contact numbers are ~0.1 off the live rig. Suggest a lane-B task to move them to `"T062"` and re-check.
+  2. The first frame of a dive measures legs −0.17 live (the step foot under the floor for one frame; offline whole-dive min −0.086).
+     It's not in a gate, so I only note it.
+- Checks: stylua ✅ selene ✅ lune 419/419 ✅ rojo build ✅ analyze.sh ✅ (only the known GetRankInGroupAsync note).
