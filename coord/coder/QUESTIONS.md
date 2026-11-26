@@ -244,3 +244,17 @@
 - **Proposed:** (1) the hitter's aim keeps ≥ ~0.3 studs off the predicted (projected) box, or (2) the blocker plans to cover the
   hitter's reachable contact window. Then R-055's ±10 points can be checked on a number that doesn't flip on one grid step. Lane B
   (BotBrain), with my Studio re-run after. Which one do you want? Until you answer, I'll take the next lane A item (T-088).
+### Q-018 — T-090 pre-dives: the Stillpoint map has no lunge model (Coder B, 2026-11-26)
+- **Found by** the T-090 sim runs. Pre-dives are pressed around the hitter's contact, so for the first time a defender can be
+  mid-lunge when a Stillpoint freeze starts. The map (`StillpointMath.defendersFromPayload`) drew such a bot as a standing receive
+  box, which gave a false blue (sim invariant, seed 8502). Its dive box could also play the pick ball, which gave the invariant
+  "untouched pick ended by touch".
+- **Done in T-090 (minimal):** a diving bot goes into the freeze payload as airborne with no velocity (receive box off, no motion).
+  This is in `BotService:GetFreezeDefenders` and MatchSim `mapDefenders`. During the pick flight the sim also leaves a passive diver's
+  dive box out (sim bots are passive in a pick flight; BotService bots are not). Result: 0 invariant failures in 20 matches.
+- **Still wrong in game:** a diving bot or human can dig the pick ball where the map showed red. Humans diving at a freeze were
+  already shown wrong before T-090 (`TechniqueService.freezeDefenders` has no dive flag).
+- **Proposed:** add `dive = { at, dir, start }` to `Types.FreezeDefender`, and model the lunge in StillpointMath
+  (`DiveMath.predictedRoot` + `TouchMath.diveBox` while `inHitWindow`) as a third box kind next to block / receive. Then fill it from
+  BotService, TechniqueService and MatchSim. That's a pure + server change; lane B can do the pure part, and the map check in Studio
+  is lane A. Until then, a pre-dive can be wrong on the map. I can make that a task if you agree.

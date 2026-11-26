@@ -4970,3 +4970,99 @@ Bots move with the same locomotion animations as players. Pure + client, no new 
 - **Checks:** stylua ✅ · selene 0/0/0 ✅ · `lune run tests/run` 62 specs, 736 passed, 0 failed ✅ · rojo build ✅ ·
   analyze.sh exit 0 (only the known PlaceOwner deprecation).
 - Note: git had no identity in this clone; commits use `Claude Coder <noreply@anthropic.com>` via env vars (as before).
+
+### T-090 — DONE @ e88b395 (Coder B)
+Team defence: read spots, a lane read with commit / pre-dive at take-off, a backup helper, and the attack aim draw. Pure BotTeam /
+BotBrain + MatchSim + BotService wiring. The Studio look is owed by lane A (after T-088).
+- **Spec 1, `BotTeam.readDefence(visible, members)`:**
+  - Called while the opponents' set is in the air (in `assign`, after `assignBlock`, 6v6).
+  - Spots in this order: **line** (just outside the shadow's sideline edge), **cross** (past the inside edge: the cut lane), **deep**
+    (most open deep lane outside the shadow), **tip / block cover**, **mid** (most open mid-depth spot left).
+  - The shadow is the block's net span (Block.Width per blocker + the ball's radius), projected flat from the predicted contact.
+  - Each spot takes the free non-blocker with the earliest arrival, like `receiveSpots`, so far-side bots shift over.
+  - Depths are in `Config.Bot.Read`. Task field `defence` = the role.
+- **Spec 2:**
+  - `BotTeam.laneOdds(visible, blockers, defenders?, T?, noise?)`: drops the cells whose path crosses a blocker's box at the net
+    (`pathBlocked`), scores the rest with `pathMargin` (the hitter's own model), then a softmax at `Bot.ReadTemperature`.
+  - Trigger: `BotBrain.attackTakeoff` (an airborne opponent under the live set) → `BotBrain.commitDefence`. Runs once per set, in
+    MatchSim `commitCheck` and in BotService `commitCheck`.
+  - The predicted contact is where the set passes closest to the hitter's hand column. The speed comes from the visible jump timing
+    (`spikeCharge(contact − take-off)`). Our blockers come from our own block tasks, with the real charge.
+  - Each non-blocker takes the most likely cell of its own area (the cells it reaches first), if p ≥ `Bot.CommitMinP` (0.05).
+  - It runs to that cell's receive point if it gets there in time. Otherwise `BotBrain.preDive` (only when p ≥ `Bot.PreDiveMinP`,
+    0.05): `diveTask` on the predicted path, so the dive's hit window covers the arrival.
+  - `BotBrain.keepTask`: a pre-dive due inside the reaction survives the spike re-plan.
+- **Spec 3, backup:** on touches 1 and 2 the second-fastest feasible bidder gets a `backup` task.
+  - It stands `Bot.BackupSide` (3) beside the owner's contact point along the receive box's width, and `Bot.BackupBehind` (1) past
+    it along the ball's travel. It presses the same touch `Bot.BackupLag` (0.03 s) after the owner. The owner's box meets the ball
+    first, so the backup only plays a ball the owner didn't take.
+  - **Deviation:** no hand-off re-bid while the ball is in the air (there is one plan per trajectory).
+  - Bug found on the way: the bump stance only knew `receive` / `free`. Now `BotBrain.inStance(task, g)` = a Receive press from
+    stanceFrom, used by MatchSim and BotService.
+- **Spec 4, block cover:** merged with the tip spot at `Read.TipDepth` 6 (inside both of the task's ranges, 6–10 and 4–6).
+  **Deviation:** that spot goes to the nearest free non-blocker, not always a back-row player.
+- **Spec 5, aim draw:** `attackAim` draws among the `Bot.AimTop` (8) most open unblocked cells, p ∝ exp(margin / `Bot.AimTemperature`).
+  At temperature 0 it is the old argmax with the same rng stream (tested).
+- **Spec 6, difficulty:** `BotBrain.commitDelay(d)` = (1 − d) × ExtraReaction before the commit, plus `Bot.ReadNoise` × (1 − d) on
+  every lane score. Both are 0 at difficulty 1.
+- **Values:** ReadTemperature 0.08 s, AimTemperature 0.08 s. New TUNEs in TuneList: ReadTemperature, AimTemperature, ReadNoise,
+  PreDiveMinP, BackupLag. Config only: CommitMinP, AimTop, BackupSide / Behind, Read.*.
+- **Metrics (`match_record` 20 × set, seeds 8500–8519, 60 fps, difficulty 1, latency on; before = 2ce03a4, after = e88b395):**
+
+  | | before | after |
+  |---|---|---|
+  | dig % (of attacks) | 1.4 % | **23.5 %** |
+  | kill % | 60.4 % | 53.4 % |
+  | block touch % / stuff-blocked % | 41.4 / 38.1 % | 26.9 / 23.0 % |
+  | side-out % | 59.8 % | 47.0 % |
+  | touches / rally | 4.48 | 5.30 |
+  | pre-dives (dug) | 0 | 744 (266 = 36 %) |
+  | backup saves | – | 0 |
+  | cover saves off our block | 2 | 5 |
+  | R-054 at-contact reachable | 2.5 % | 5.1 % |
+  | mean spike flight | 0.255 s | 0.293 s |
+  | invariant failures / rejected touches | 0 / 0 | 0 / 0 |
+  | replays (4 logs checked) | – | 0 mismatches |
+
+  - **Dig reach histogram (after), flight − tti:** at contact 28.1 % | 43.0 % | 23.8 % | 4.1 % | 0.4 % | 0.5 % (bins −1…−0.5 …
+    ≥ 0.5); ideal spot reachable 97.6 %. Most digs now come from pre-dives that commit before the spike is seen. The reach model
+    measures from where the bots stand at contact, so it doesn't count those.
+  - **Contested touches:** 3 → 11, all same-team: the owner beat its backup by 0.006–0.009 s (stale), as designed.
+- **What the runs showed (worth knowing for the balance question):**
+  - Read spots **without** pre-dives made things worse: kill 95 %, block 7 % (3-match runs). Two things combine:
+    - The old perimeter left the block's shadow empty, so the hitter's most open cells were often behind the block. `attackAim` only
+      tries the top 12, so 45 % of attacks went into the block. That's where the old 41 % block rate came from.
+    - With read spots, the open cells are outside the shadow: hitters stop hitting the block, and the area left over is too big
+      for 3–4 grounded diggers (R-054).
+  - What makes the read pay off is the commit + pre-dive. PreDiveMinP 0.2 gave almost no pre-dives: the top lane p is ~0.1 over
+    ~120 lanes. 0.05 gave the numbers above.
+  - Backup saves are 0 because at difficulty 1 the owner never misses. With the owner's press switched off on purpose, backups
+    played 7–12 balls a match, so the mechanism works.
+- **Stillpoint map:**
+  - A diving bot (pre-dive) now goes into the freeze payload with no receive box, in both the sim and BotService. The sim's pick
+    flight also ignores a passive diver's dive box.
+  - Before this, 2 of 20 matches hit pick invariants: a false blue, and "untouched pick ended by touch".
+  - The real fix is a lunge model in the map: proposed in **Q-018**.
+- **Tests:** `tests/TeamDefence.spec.luau`, 8 rows:
+  - readDefence with left pin / middle / right pin × 1–3 blockers, plus the no-block and assignment rows;
+  - laneOdds sums to 1, top p = the most open cell, monotone in temperature, blocked cells dropped;
+  - pre-dive only when the run is late and the hit window covers the arrival (and never below PreDiveMinP);
+  - keepTask / inStance at −3…+3 frames;
+  - backup geometry and press lag;
+  - the VisibleAttack row: `visible()` strips aim / target, and a guarded table errors on any read outside VISIBLE_FIELDS by
+    readDefence or laneOdds;
+  - aim draw at T 0 = argmax, T > 0 stays in the top AimTop.
+
+  Plus a MatchSim CI row (seed 8519, 40 rallies: reads, commits and pre-dives happen, no `reject_`).
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · rojo build ✅ · analyze.sh clean (only the known PlaceOwner deprecation) ✅.
+  `lune run tests/run`: 62 specs, 737 passed, 1 failed. The failure is the MatchLog CI timing row ("< 5 s", took 10.8 s), because it
+  ran next to the 20-match background run. Re-run alone: MatchLog.spec 10 / 10 ✅. TeamDefence 8 / 8 ✅, MatchSim 19 / 19 ✅.
+- **Owed (lane A, Studio, after T-088):** Bots6 spectate, 10 rallies:
+  - defenders shift toward the attack side;
+  - at least one pre-dive;
+  - a cover player behind the block;
+  - no new rejected touches;
+  - a short capture.
+
+  BotService's `commitCheck` / `keepTask` / backup / stance wiring has only run under Lune types (analyze), never in Studio.
+- **Next for Coder B:** R-060 (stamina prediction regen), then A-048 / R-045.
