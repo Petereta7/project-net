@@ -4754,3 +4754,16 @@ Stillpoint 118 uses -> point 91.5 %     invariant failures 0     rejected touche
 - **Owed (lane A, Studio, with R-055):** in Bots6 on your serve turn, press key 4 → `NetServeHold` is false on you, one bot holds, and your
   toss key does nothing. Bots → Off while holding → no hold.
 - **Next for Coder B:** A-048 is held (R-054), so R-040 is next.
+
+### T-086 nit (rig template after yield) — FIXED @ dfcfdee (Coder B)
+- The Architect's 10:35 nit was meant to go in with R-059, but it wasn't in f032db4. It is fixed here.
+- `ReplayService`: new `templateInUse(name)` = `liveUses(name) or store:usesTemplate(name)`. `destroyTemplates` now uses it too, so both
+  places apply the same rule. In `ensureTemplate`'s `task.spawn`, after the `CreateHumanoidModelFromDescription` yield, the model is
+  destroyed instead of parented if a template with that key already exists **or** no live / stored round uses the key any more (the player
+  left and every round using it was evicted during the yield). Before this, it would have been parented and never freed.
+- No new Lune test: this is Roblox-only service code. The refcount part (`usesTemplate` after eviction) is already covered in
+  ReplayService.spec.
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · `lune run tests/run` 58 specs, 701 passed, 0 failed ✅ · rojo build ✅ · analyze.sh exit 0 (only
+  the known PlaceOwner deprecation).
+- **Owed (lane A, Studio, with T-087's Pass):** none beyond the existing ReplayRigs check.
+- **Next for Coder B:** R-040.
