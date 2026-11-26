@@ -6,6 +6,8 @@
 > (human, 2026-11-25):** if a task changes input, timing, jump, charge or any state an animation reacts to, re-run the pose / one-shot harnesses
 > for every affected move **and the transition at the changed moment** (the pose must start within one frame of its gameplay event; no one-shot may
 > delay a pose the player asked for) and put the before/after timeline in STATUS. See ANIMATION_RESEARCH §7.
+> **CURRENT ORDER (overrides file order, updated 2026-11-25 7:10 PM PST):** T-067 Stillpoint freeze → T-068 Stillpoint map + click →
+> T-066 dive upper body → T-059 idle breathing → R-024 rest → R-023 → R-013. Studio evidence owed (when Rojo syncs): T-058, T-063, T-065, T-069, T-070.
 
 ---
 
@@ -1983,7 +1985,7 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   next clip; today our design shares it (GDD 3.2).
 
 ### T-070 — Serve body animations: floater toss + punch, jump-serve toss into the T-058 spike (Q-011)
-- **Status:** OPEN (after T-058 — reuses its hip rotation / split legs; animation batch T-058 → T-070 → T-066 → T-059)
+- **Status:** ACCEPTED on tests (reviewed @ 82e94aa: ServeHold with the ball on the left palm (ballOnHand reading approved), floater toss release under the toss start (0.32 / 0.10), punch with pelvis → shoulders → arm chain at 480 fps, flat wrist, hand stops in front of the chest; two-handed jump toss then the T-058 spike; remote serves from the toss broadcast; soles ±0.02; 11 tests. Left arm reaching to the centre line instead of moving the toss start: approved. Studio captures owed (Rojo))
 - **Milestone:** M6 / animation
 - **Why:** T-048 decision 6 / T-049 note / Q-011: both serves play no serve-specific body motion (the floater has none, the jump serve plays the
   plain spike one-shots).
