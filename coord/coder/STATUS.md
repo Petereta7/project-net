@@ -3148,3 +3148,40 @@ NeckLift −1, Shrug 0.04, Inhale 0.4. The old spec's RootBob / ShoulderComp / E
   - Possible fix: ease HipHeight back over the recovery, or offset the root in the pose to cancel the jump. Tell me if you want it as a task.
 - **Console:** only the known `rbxassetid://203785492` lines plus `[NET] Dive …` logs, and Studio's note that `execute_luau` changed the
   camera type (the harness camera).
+
+### T-077 — DONE @ 1ab9921 (Coder A)
+- **Change:** new `Anim.SpikeArmSpeed = 1.5` (TUNE; TuneList → Animation, range 1–2.5, step 0.1) and `Spike.FastJoints`
+  (RightShoulder / RightElbow / RightWrist → that dial).
+  - New pure `PoseMath.jointTimeFast(keys, t, delay, finish, contactT, speed)`:
+    - The swing window becomes `[delay, delay + (end − delay)/speed]`.
+    - After that, the joint's clock maps linearly over `[end', contactT + (last − contactT)/speed]`, then holds the last key (the live `@hold`).
+  - `sampleKeys` takes an optional 7th argument `fast` (joint → speed). The contact time is keys[2], so it follows the R-034 fitted keys.
+    BodyAnimator reads the speeds from Tune each frame (`fastSpeeds`). `tests/FlightSim` does the same, so the T-076 §9 flight metric now
+    runs at 1.5 and still passes.
+  - At speed 1 the code calls `jointTime` unchanged, so the samples are identical to before.
+  - At 1.5 the arm reaches SpikeAction at 0.09 / 0.10 / 0.1233 and SpikeFollow at about 0.365–0.371 (was about 0.50). The arm's @hold
+    hand-over now ends at 0.433.
+- **Tests:** new `tests/SpikeArm.spec.luau` (7 tests):
+  - the Config values, the TuneList entry, and that FastJoints covers the arm only;
+  - speed 1 gives identical samples on every 60 fps frame;
+  - the arm-joint contact times, start at the delay, and proximal → distal order;
+  - shoulder peak angular speed ×1.5 ± 5% with the same first moving frame;
+  - SpikeFollow reached at about 0.37;
+  - no §8 clamp on any frame, and the slerp path is still used;
+  - with the R-034 fit, a tap spike's (h 7) arm reaches SpikeFollow before touchdown and sooner than at speed 1.
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · lune **466 passed / 0 failed** (42 specs) ✅ · rojo build ✅.
+- **Playtest:** Studio was idle in Edit, and Rojo was synced. I started and stopped Play myself.
+  - Each run forced the Airborne hold, started the Spike one-shot through the NetAnimShot bridge and set the dial through `TuneRequest`. I
+    traced the live RightShoulder Transform step per frame:
+
+    | | First moving frame | Peak step | Swing minimum (contact) | Hand-over to the hold |
+    |---|---|---|---|---|
+    | Speed 1 | 0.03 | 44.8°/frame | 0.12 | 0.50–0.60 |
+    | Speed 1.5 | 0.03 | 62.7°/frame | 0.10 | 0.37–0.43 |
+
+  - The contact pose arrives about 1 frame earlier, not the ~2 the spec estimated, because 0.09 falls between frames.
+  - After 0.45 the arm step is 0 at speed 1.5. That comes from the forced Airborne hold being static. In a real flight, @hold is the T-076
+    flight blend + drift, so the arm keeps moving; the offline §9 metric covers that.
+  - A first run with the SpikeCocked hold forced showed a 52.8°/frame step at 0.38. That was only because @hold was the cocked pose, so I
+    discarded that run.
+  - Console: only the known `rbxassetid://203785492` lines and the `[NET] Tune` lines. I reset the dial to 1.5 afterwards.
