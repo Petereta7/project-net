@@ -8,3 +8,4 @@
 
 T-074 claimed by A @ 2026-11-25 20:20 PST
 T-066 claimed by A @ 2026-11-25 20:15 PST
+R-031 (both entries: major lane-B helper + minor lane-A landing; same lines, one fix) claimed by A @ 2026-11-25 20:37 PST
