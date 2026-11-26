@@ -38,6 +38,13 @@
        Dive.Duration, every frame), with directions toward the ball's path.
      - The lunge's box must meet the ball (TouchMath.diveBox + DiveMath.predictedRoot), not one fixed point.
      - Bid the cheapest feasible receive **and** the cheapest feasible dive. Calling picks with the existing costs, DivePenalty included.
+     - **Every direction (human 1:40 PM PST: "a dive can happen in all directions: left, right, forward, back and diagonal, from the keys
+       pressed").**
+       - The game already allows this for players: MoveDirection is camera-relative WASD, so all 8 key directions point anywhere in the
+         world, and the body turns into the dive (CharacterController l. ~372–380).
+       - `diveOptions` must search the full circle of directions, not only "toward the ball from where I stand": at least 16, plus the
+         exact bearing to the ball's path. That includes diving sideways along the net and backward toward the baseline.
+       - The bot's dive uses the same lunge (DiveMath) and box (TouchMath.diveBox along the dive direction) as a player's. No extra reach.
   4. Keep `REACTION` and the difficulty knob exactly as they are. This is about using the reach, not about reacting faster.
 - **Tests (pure):**
   - A ball passing 4 studs to the side of a standing bot → receive planned with almost no move.
@@ -45,6 +52,8 @@
   - The stance row: a bot at sprint that would arrive at the stance cap too late → the new plan starts the stance later and makes it
     (or calls it infeasible), and **never plans a receive it can't make**.
   - The dive table: a ball the 70 % dive misses but a 40 % or 100 % dive meets → dive planned. A ball outside every dive → none.
+  - Direction rows: a bot facing the net, with the ball reachable only by a dive straight left / right / back / each diagonal → that dive is
+    planned, and its dive direction is within one search step of the best bearing.
   - Same-seed MatchSim replays stay deterministic.
 - **Metrics (20 matches, T-094's table, before / after):**
   - missed-reachable by reason;
