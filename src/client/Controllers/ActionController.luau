@@ -75,6 +75,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local BlockReveal = require(ReplicatedStorage.Shared.BlockReveal)
 local Config = require(ReplicatedStorage.Shared.Config)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local Court = require(ReplicatedStorage.Shared.Court)
@@ -582,6 +583,9 @@ local function stepBlock()
 	blockLatched = true
 	local clientTime = entryServerTime(fraction)
 	local traj = BallRenderer:GetTrajectory()
+	if BlockReveal.isOwnBlock(BallRenderer:GetTrajectoryKind(), BallRenderer:GetToucher(), player.UserId) then
+		return -- our own block (a server-resolved reveal or our prediction): never block it again
+	end
 	if traj and TouchMath.blockIncoming(Trajectory.velocityAt(traj, clientTime), root.CFrame) then
 		fireBlock(root, clientTime)
 	end

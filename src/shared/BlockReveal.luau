@@ -178,4 +178,12 @@ function BlockReveal.position(r: Reveal, t: number, blockAt: (tau: number) -> Ve
 	return base + offset, tau
 end
 
+-- Owed-rows Pass (R-061 / R-062 in Studio): is the drawn path already the local player's own block? Then the local
+-- block check must not fire again. The reveal draws the stopped spike into our own box (and a wipe's block path points
+-- into our court, so TouchMath.blockIncoming says yes): without this the blocker played BlockPress 2-3 times and sent
+-- a late Block the server answers with "already blocked". A predicted block (toucher = us) is the same case.
+function BlockReveal.isOwnBlock(kind: string?, toucher: number?, localUserId: number): boolean
+	return kind == "Block" and toucher ~= nil and toucher == localUserId
+end
+
 return BlockReveal

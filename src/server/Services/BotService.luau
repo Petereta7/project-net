@@ -70,8 +70,13 @@
 --   "formation"                  T-083: every bot's team / slot / role / court position / pos / goal + serverIdx
 --   "stillpoint", mode [, reset] T-082: "auto" | "always" (every attack when off cooldown) | "never"; reset = true
 --                                clears every bot's Stillpoint cooldown (so a Pass doesn't wait 90 s per freeze)
+--   "aimat", id, Vector3 | nil   owed T-089 row 2 / R-061 Pass: this bot's spikes aim at that floor point (no open-cell
+--                                aim, so a human block can be tested); nil = back to the brain's aim
+--   "autoserve", bool            owed-rows Pass: false = the next rally's serve never starts by itself (and every
+--                                serve hold is cleared), so scripted tries (BallDebugLaunch + jump + touch) aren't cut
 --   "touch", id, kind, t         R-044 Pass: the bot decides a `kind` touch at game time t (clientTime t, its current
---                                root), sent through the latency queue like a brain touch (delivered t + VirtualLatency)
+--                                root), sent through the latency queue like a brain touch (delivered t + VirtualLatency);
+--                                a Spike with no charge running is fully charged
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -175,6 +180,7 @@ type Body = {
 	passive: boolean,
 	debugVel: { v: Vector3, untilT: number }?,
 	debugJump: { at: number, charge: number, block: boolean, running: boolean }?,
+	debugAimAt: Vector3?, -- BotDebug "aimat": every spike aims at this floor point (Studio Pass, forced aim)
 }
 
 local BotService = {}
@@ -192,6 +198,7 @@ local rally: Rules.RallyState = Rules.newRally(OPP_TEAM)
 local score: Rules.Score = Rules.newScore()
 local pendingFault: { team: string, fault: string }? = nil
 local nextServeAt: number? = nil
+local autoServe = true -- BotDebug "autoserve" (Studio Pass): false = no next serve starts by itself
 -- T-083 in-game: players per side (= the bots mode's N), the human's lineup slot on team A (A-047) and, per team, the
 -- lineup slot in court position 1 (serving; rotates on a side-out like MatchSim / Rules).
 local teamSize = 0
@@ -421,6 +428,7 @@ local function spawnOne(f: Folder, team: Types.TeamId, slot: number, n: number)
 		passive = false,
 		debugVel = nil,
 		debugJump = nil,
+		debugAimAt = nil,
 	}
 	root.CFrame = rootCF(b.pos, b.facing)
 	table.insert(bodies, b)
@@ -1274,6 +1282,13 @@ end
 -- T-083: the spike aim, as MatchSim's: the best open cell against the opponents (BotBrain.attackAim by intercept
 -- margin), skipping paths their block boxes touch; T-081's random aim for a jump serve outside 6v6.
 local function spikeAimFor(b: Body, contact: Vector3, speedPower: number, look: Vector3, te: number): Vector3
+	if b.debugAimAt then
+		local forced = TouchMath.buildSpikeTo(contact, b.debugAimAt, speedPower, b.side)
+		if forced then
+			bump("aim_forced")
+			return forced.v0.Unit
+		end
+	end
 	local serve = b.task ~= nil and (b.task :: Task).kind == "jumpserve"
 	if serve and teamSize ~= 6 then
 		return (BotBrain.spikeAim(rng, contact, speedPower, b.side, look))
@@ -1433,7 +1448,7 @@ local function step()
 	lastT = g
 	local serveAt = nextServeAt
 	-- T-086: while every player has the replay menu open the next serve waits (the rally in play runs on).
-	if serveAt and g >= serveAt and not ReplayService:HoldServe() then
+	if serveAt and g >= serveAt and autoServe and not ReplayService:HoldServe() then
 		nextServeAt = nil
 		startRally(rally.servingTeam)
 	end
@@ -1719,6 +1734,13 @@ local function debugBridge()
 				humanSlot = humanSlot,
 				teamSize = teamSize,
 			}
+		elseif op == "autoserve" then
+			assert(type(a) == "boolean", "BotDebug autoserve: boolean")
+			autoServe = a
+			if not a then
+				ServeService:ClearAll() -- nobody keeps holding a serve ball while serves are paused
+			end
+			return autoServe
 		elseif op == "stats" then
 			local out = table.clone(stats)
 			out.scoreA, out.scoreB = score.A, score.B
@@ -1748,7 +1770,14 @@ local function debugBridge()
 			assert(type(b) == "string" and type(c) == "number", "BotDebug touch: id, kind, t")
 			local traj = BallService:GetLiveTrajectory()
 			assert(traj or b ~= "Spike", "BotDebug touch: a Spike needs a live ball")
+			if b == "Spike" and body.spikeFrom == nil then
+				body.spikeFrom = c - Tune.get("Spike.ChargeTime") -- a debug spike is fully charged (no LMB hold to time)
+			end
 			return send(body, { kind = "touch", payload = requestFor(body, b, c, traj :: Traj) }, c)
+		elseif op == "aimat" then
+			assert(b == nil or typeof(b) == "Vector3", "BotDebug aimat: id, Vector3 | nil")
+			body.debugAimAt = b
+			return true
 		elseif op == "passive" then
 			body.passive = b == true
 			if body.passive then
