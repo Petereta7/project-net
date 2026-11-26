@@ -144,6 +144,20 @@ local function inert(model: Model)
 	end
 end
 
+local function liveUses(name: string): boolean
+	for _, l in live do
+		if l.key == name then
+			return true
+		end
+	end
+	return false
+end
+
+-- A template is kept while the live round or any stored round refers to it.
+local function templateInUse(name: string): boolean
+	return liveUses(name) or store:usesTemplate(name)
+end
+
 local function ensureTemplate(a: Actor, key: string)
 	local folder = rigFolder()
 	if folder:FindFirstChild(key) then
@@ -180,7 +194,9 @@ local function ensureTemplate(a: Actor, key: string)
 			return
 		end
 		local m = model :: Model
-		if folder:FindFirstChild(key) then
+		-- After the yield: another build may have finished first, or the player left and every round using the key was
+		-- evicted (destroyTemplates ran while there was nothing to free). Either way, don't parent an orphan.
+		if folder:FindFirstChild(key) or not templateInUse(key) then
 			m:Destroy()
 			return
 		end
@@ -190,22 +206,13 @@ local function ensureTemplate(a: Actor, key: string)
 	end)
 end
 
-local function liveUses(name: string): boolean
-	for _, l in live do
-		if l.key == name then
-			return true
-		end
-	end
-	return false
-end
-
 local function destroyTemplates(names: { string })
 	local folder = rigs
 	if not folder then
 		return
 	end
 	for _, name in names do
-		if not liveUses(name) and not store:usesTemplate(name) then
+		if not templateInUse(name) then
 			local t = folder:FindFirstChild(name)
 			if t then
 				t:Destroy()
