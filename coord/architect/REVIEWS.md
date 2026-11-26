@@ -333,7 +333,7 @@
   mid-cycle, Stance and Ready, moving, hitbox visuals off (park the character with a server-side CFrame instead of driving it off the map).
 
 ### R-024 — minor — R-021 / T-045 — BodyAnimator after the dive: 2-frame leg pop to identity; hands dip 0.35 into the floor mid-recovery
-- **Status:** OPEN — part 1 code in @ 9952d90 (cause found: `animatorWrote` FuzzyEq misfires when our fading output converges on the Animator's idle → identity base; `PoseMath.transformBase` "kept" mode + WriteBase.spec 3 tests — logic checked, good). Still owed: the Studio `tools/dive_handoff` run (trace shows `k` not `i` at the hand-off), Ankles +10 try, slide capture. **Fix 2 (hands) moved into T-066** (the dive arms are being rebuilt). Do the rest after the human's T-057 / T-058 / T-059 (Studio busy)
+- **Status:** CLOSED (verified @ 87c12b1, CI green run 359: Studio dive_handoff ×5 key-input dives — lowest leg 1.15–1.6 ≥ −0.026, largest leg-joint step ≤ 12.1°, lowest hand 0.8–1.0 ≥ +0.010, base mode `a` only (no identity frame at the hand-off); DivePush Ankles +10 kept (offline +0.035, live worst −0.026); slide side capture flat on the floor line. The one-frame +0.274 root lift at Dive → Idle the Coder found → R-036)
 - **Problem 1 (your R-021 STATUS, every dive, also pre-fix):** ~0.17 s after the dive ends (t ≈ 1.32–1.35) one frame shows LeftKnee's Transform
   at identity (LeftFoot −0.231), the next frame both hips, both ankles and RightKnee at identity. Visible as a leg flick on every dive. Most likely
   `writeJoints` taking the `layer.w <= 0` branch (hold switches Dive → None/Ready with w 0 for a frame, or the fade-in starts at 0) and writing
@@ -579,7 +579,7 @@
   are fine for touches (auth always non-nil there).
 
 ### R-034 — minor (fold into T-076) — every spike's post-contact timeline is longer than the air left after contact, so Landing always cuts it
-- **Status:** OPEN (do inside T-076; pure part is lane-B compatible)
+- **Status:** CLOSED (verified @ 26babf0, CI green: timeToLand phase-by-phase solve re-derived — 11 rows ±1e-4, = airTime/2 from the apex; fitKeysToAir s / dial-scale formulas exactly as spec'd, my hand values tap s 0.5498 → peak 0.1825 / unfold 0.3199, run tap 0.6488, full 0.8133, running full 0.8778, (5, −30) s 0.45 dial 0 all match the tests; live tLand → def seconds via Duration / tuned Duration ✅; dial scale applied in both activeKeys and keyLayer ✅; takeoffY latched from the last grounded-frame root Y ✅; metric + dial-1.5 legOverlap rows ✅; Studio predicted vs measured touchdown 0.368/0.366, 0.462/0.467, 0.083/0.083 ✅)
 - **Problem (T-071 timeline, `Config.Anim.OneShots.Spike`):** the follow-through needs 0.40 s after contact (contact 0.10 → SpikeFollow 0.50),
   0.50 s to the @hold. Air left after contact for a press at the apex (Workspace.Gravity 196.2, float window w = 0.49·g·0.5/2 = 24.03 studs/s,
   cut 0.5; checked by integration): tap 7 → touchdown at shot t **0.360**, run tap 9 → **0.400**, standing full 13 → **0.465**, running full 14.8 →
@@ -604,3 +604,30 @@
 - **Metric:** with the dial at 1.5 and at 1.0, for touchdowns at shot t 0.36 / 0.465 / 0.491 (offline FK, T062): at the Landed frame hips ≤ 30,
   knees ≥ −40, both feet ≥ 1.5 below the hips; Landing one-shot still starts on the Landed frame (standing rule 2). While there: add a
   `legOverlap ≤ 0` row at dial 1.5 (T-071 only swept 1.0 — at 1.5 the hip roll / yaw overshoot to 18 / −33).
+
+### R-036 — minor (animation; queue AFTER the animation pause — do not start before the human lifts it) — R-024 follow-up — the body pops up 0.27 studs for one frame at the end of every dive (Dive → Idle hand-off)
+- **Status:** OPEN (lane A or B; pure part lane-B compatible) — found by the Coder in the R-024 Studio run @ 87c12b1
+- **Evidence (your R-024 STATUS, 5/5 dives):** at the Dive → Idle frame (t ≈ 1.167) the root rises **0.274** in one frame with every joint step 0.0°,
+  lowest leg point −0.026 → **+0.248**, then it settles back to 0 over ≈ 0.12 s.
+- **Cause (from the code, confirm with the log below):** the dive pose is lifted by a **constant** `diveLift = standingHip × (1 − DiveHipHeightScale)`
+  (= 2.0 × 0.4 = 0.8) baked into `pose.Root.offset` while `netPose == "Dive"` (BodyAnimator ~l.515). At `endDive` (CharacterController ~l.357)
+  `HipHeight` snaps 1.2 → 2.0, so the Humanoid pushes the root up over several frames (+0.274 on the first) — but the 0.8 lift is still in
+  `st.output` and only fades out with the hold blend (~0.12 s). Physics root rise + not-yet-faded lift = the pop. The same mismatch exists at the
+  dive START (HipHeight drops 2.0 → 1.2 over several frames while the 0.8 lift is on at once) — that is what R-021's DiveLunge Root Y +0.1 patched.
+- **Fix:** make the lift follow the root's *actual* height instead of a constant, and keep it out of the blended pose:
+  1. Pure `PoseMath.rootLift(rootY: number, floorY: number, standingHip: number, halfRoot: number, maxLift: number): number`
+     = `clamp(floorY + standingHip + halfRoot − rootY, 0, maxLift)` — how far the root sits below its standing height.
+     Tests (floor 0, standingHip 2.0, halfRoot 1.0, maxLift 0.8): rootY 2.2 → **0.8** · 2.474 → **0.526** · 2.9 → **0.1** · 3.0 → **0** ·
+     5.0 → **0** (airborne) · 1.9 → **0.8** (clamped).
+  2. BodyAnimator: remove `diveLift` from the Dive branch's `pose.Root.offset`. After blending (the final output, before `writeJoints`),
+     add `Vector3.yAxis × rootLift(root.Position.Y, Court.FLOOR_Y, standing, root.Size.Y / 2, standing × (1 − Anim.DiveHipHeightScale))`
+     to the Root joint's offset **for every character every frame** (standing = `CharacterController:GetStandingHipHeight()` locally, `humanoid.HipHeight`
+     for remotes as now). Don't store the lift in `st.output` (so nothing blends it). It is 0 whenever the root is at / above standing height,
+     so jumps, landings, holds are unchanged.
+  3. Re-run tests/DiveSample + the T-066 / R-021 / R-024 offline rows. If the dive-start step foot is now ≥ −0.05 without it, drop R-021's
+     DiveLunge Root Y +0.1 patch; otherwise keep it and say so.
+- **Log first (one Studio run, Studio idle in Edit only):** per PostSimulation for t 0–0.2 and 1.10–1.35 of a key-input dive: Humanoid.HipHeight,
+  root Y, the lift applied, the Root joint Transform Y, lowest leg point. Put before / after in STATUS.
+- **Pass:** 5 key-input dives (tools/dive_handoff): lowest leg point within **±0.05** of the floor for t 1.10–1.6 and in the first 0.2 s, the
+  lowest point never changes > **0.05 per frame** across the hand-off, and all R-024 pass rows still hold (legs ≥ −0.05, joint steps ≤ 25°,
+  hands ≥ −0.05 at 0.8–1.0). Standing rule (2): the dive pose still starts within one frame of the dive input.

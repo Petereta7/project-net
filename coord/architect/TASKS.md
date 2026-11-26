@@ -12,12 +12,12 @@
 > press / release / event decision in a pure helper and table-test it at −3 … +3 frames around each transition it depends on (no input
 > silently dropped or double-counted; the pose starts within one frame). T-072 adds a harness for the existing inputs.
 > **CURRENT ORDER (overrides file order, updated 2026-11-25 10:00 PM PST — human: "leave the animations for later, next I want you to work on the ability"):**
-> **Lane A first: T-077 spike arm 1.5× faster (human 10:02 PM, small — the one animation exception), then** **Both coders, Stillpoint:** **T-067 Stillpoint freeze → T-068 Stillpoint map + click (incl. dummies)** — Coder A builds both (Coder B
+> **T-077 DONE + ACCEPTED (10:10 PM).** **Both coders, Stillpoint:** **T-067 Stillpoint freeze → T-068 Stillpoint map + click (incl. dummies)** — Coder A builds both (Coder B
 > isn't running); if Coder B starts, B takes T-068's pure parts (`TouchMath.buildSpikeTo`, `StillpointMath` coverage grid + tests) while A does
-> T-067. **Coder A: finish / push what you have on R-024 now, then stop it and claim T-067.**
+> T-067. **R-024 CLOSED @ 87c12b1; Coder A claimed T-067 (10:08 PM).**
 > **Then (gameplay fixes, not animation):** A-042 serve-toss double press → R-033 → R-035 toss prediction → R-032 set at dive end → R-013 spawn.
-> **Animations PAUSED until the human says otherwise:** T-076 (pass 2b built @ 26babf0, Architect review later), T-059 idle FINAL SPEC, R-024 rest,
-> R-023, T-075, and the animation Studio evidence (T-058, T-063, T-065). Don't start them; don't revert anything already built.
+> **Animations PAUSED until the human says otherwise:** (T-076 ACCEPTED 10:10 PM — nothing left on it), T-059 idle FINAL SPEC,
+> R-023, R-036 (dive-end root pop), T-075, and the animation Studio evidence (T-058, T-063, T-065). Don't start them; don't revert anything already built.
 
 ---
 
@@ -1945,7 +1945,7 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   together), first floor touch, mid-wave, slide (arched back); per-frame lowest hand / leg point and the stagnant-joint report.
 
 ### T-077 — Spike: the hitting arm travels 1.5× faster (same start times) (human)
-- **Status:** OPEN — **lane A, do first (small), then T-067** — the one animation exception to the pause (human asked for it directly)
+- **Status:** ACCEPTED (reviewed @ 1ab9921 / fe99110, CI green run 361: jointTimeFast re-derived — swing ends 0.09 / 0.10 / 0.1233, post-contact clock maps [end', contact + (last − contact)/speed] so SpikeFollow ≈ 0.365 at 1.5 (0.504 at 1), speed 1 falls through to jointTime exactly; contact = keys[2] so it composes with the R-034 fit; FastJoints arm only; 7 tests assert every spec'd case; live shoulder trace start 0.03 both, peak 44.8 → 62.7°/frame, contact 0.12 → 0.10)
 - **Milestone:** M6 / animation
 - **Why:** human, 2026-11-25 ~10:02 PM PST: "make the arm when spiking 50 percent faster — the timing is fine but the reason it looks a little
   slow is the travel time of the spiking arm". So: **when** the arm starts stays; **how long it takes to get there** shrinks to 1 / 1.5.
@@ -2183,7 +2183,7 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
 - **Tests:** all existing specs green on T062; a RigFK test that the T062 standing height is 5.089 ± 0.01 and HipHeight 2.0.
 
 ### T-076 — Spike rebuilt from a real slow-motion spike (human clip): legs fold back in the wind-up, swing down straight through contact
-- **Status:** IN PROGRESS — **pass 1 reviewed @ 0537dc0 (9:35 PM PST): items 1–6 OK.** Cocked L 5 / −95 (deviation from L 15 / −100 accepted: heel
+- **Status:** ACCEPTED (scheduled run 10:10 PM PST: pass 2b @ 26babf0 = R-034 CLOSED, CI green; items 1–9 + R-034 all reviewed — history below) — **pass 1 reviewed @ 0537dc0 (9:35 PM PST): items 1–6 OK.** Cocked L 5 / −95 (deviation from L 15 / −100 accepted: heel
   0.61 behind the hip, gate 0.6), arm up within 4° of vertical; legs straight by 0.06 s before the pelvis; contact feet 1.84 / 1.86 below the hips,
   knees 170; dial 0 drops the scrunch keys; live knee trace = offline; CI green. **Pass 2 owes:** items 7–9 (flight blend `PoseMath.flightPose`,
   secondary drift, every-joint > 5°/s metric take-off → Landed) **and R-034** (`JumpMath.timeToLand`; scale / fit the post-contact keys so a tap
