@@ -22,7 +22,7 @@
 > T-067. **R-024 CLOSED @ 87c12b1; Coder A claimed T-067 (10:08 PM).**
 > **T-068 follow-up DONE @ a16f2e2 (reviewed 11:27 PM: R-039 / R-041 / A-043 fixed, freeze rows in, real-input freeze + click verified). T-068 still needs R-042 + the human's 2-player run (HUMAN.md).**
 > **T-068 ACCEPTED 12:03 AM (R-042 fixed; 2-player run owed by the human). T-080 ACCEPTED 12:17 AM. R-043 + A-045.1 + R-033 Fix 2 FIXED 12:36 AM. Next (re-ordered 12:48 AM — Coder A rightly noted T-082 needs T-081's BotBrain, and Coder B isn't running): **X-009 ✅ DONE 1:02 AM → T-081 ✅ ACCEPTED 1:43 AM → T-082 bot players in Studio (+ R-044) — code in 389d02b / 1f973f4, CI RED → **R-047 BLOCKER first (BotService type errors)** → R-046 → ✅ R-048 → ✅ T-082 bots use Stillpoint + Pass (b, c, a, R-044 contests) → **T-083 IN-GAME ✅ wiring ACCEPTED 5:12 AM @ 75a67ed (6v6 bots-vs-bots 17 rallies 0 rejections, rotation / formation / you+5 / R-052 label OK; owed: real-input bump-stance hand-off row, lag 0.1 run) → NOW: **R-055 (steps 1–2 done; main cause = latency → T-089; next: BotService block-jump timing vs MatchSim)** → T-088 ✅ 12:15 → **T-089 Studio Pass + R-061** (claimed 12:12) → **T-091 smooth bot movement (interpolate 30 Hz roots)** → **T-087 replays part 2 (menu, rigs, free camera; after T-086)** → R-056 second human in Bots mode (+ R-057 human view / queued-touch hand-off, same file) → R-033 Studio rows → R-035 → R-038 → T-078. (old:) **NEXT after the R-046 rows (claimed 4:02): T-083 IN-GAME — wire BotService to BotTeam (6v6 formations / rotation / ball calling / set choice / block / attack in Studio) + A-047 fair teams (human gets bot teammates) + Bot.PracticeDifficulty 0.6 + practice label fix; then the 6v6 and you+5 vs 6 Studio runs** → R-037 Zone-end lag row → (old note: T-082 owed Studio Pass + bot polish, incl. BOTS USE STILLPOINT IN GAME (human 2:33 AM) (you-vs-bots InputInject rally, Stillpoint vs jumping blocker, bot reset mid-freeze, lag run, R-044 contests; fix what the rallies show) → T-083 Studio part once Coder B's brain lands relative-motion hitbox sweeps (found by the bot sim) → R-035 toss prediction** (at lag 0.1 a normally-timed serve press whiffs). X-009 includes the serve hand trace + jump-toss hit check owed from R-043.**
-> **Lane B — Coder B (overnight order, updated 4:58 AM):** T-083 sim ✅ → R-049 / R-050 ✅ → **T-084 sim part ✅ ACCEPTED 4:58 AM** → R-051 ✅ 5:04 → R-053 ✅ 5:32 → **R-054 defence digs 1.1 % / serve never matters (step 1 diagnose first)** → **T-086 replays part 1 (human 7:20 AM: record + ReplayTrack + ReplayService)** → R-059 ✅ 10:47 → R-040 ✅ 11:08 → T-089 ✅ in code 11:34 → **T-090 team defence: read / shift / pre-dive / cover (human 11:12; replaces R-054 steps 2–3)** → A-048 (only after R-054 step 1 is reported) → R-040 → R-045 (+ rewindTime NaN guard) → R-058 TouchRequest budget → A-042 + R-033 Fix 1 → R-032. Studio Pass items stay with Coder A.
+> **Lane B — Coder B (overnight order, updated 4:58 AM):** T-083 sim ✅ → R-049 / R-050 ✅ → **T-084 sim part ✅ ACCEPTED 4:58 AM** → R-051 ✅ 5:04 → R-053 ✅ 5:32 → **R-054 defence digs 1.1 % / serve never matters (step 1 diagnose first)** → **T-086 replays part 1 (human 7:20 AM: record + ReplayTrack + ReplayService)** → R-059 ✅ 10:47 → R-040 ✅ 11:08 → T-089 ✅ in code 11:34 → T-090 parts 1–6 ✅ 12:22 → **T-090 part 7 (A-050)** → **T-092 Stillpoint map models divers (A-051)** → A-048 (only after R-054 step 1 is reported) → R-040 → R-045 (+ rewindTime NaN guard) → R-058 TouchRequest budget → A-042 + R-033 Fix 1 → R-032. Studio Pass items stay with Coder A.
 > **Then R-038 Stillpoint freeze starts at the press (part of the ability, before T-078).**
 > **Then T-079 bug-class guards (30/60/144 fps rows, clock + float32 lint, malformed payloads) — lane B; Coder A if B isn't running.**
 > **Then T-078 spike SPIKED-style (human 10:25 PM: "make those changes once you finish the ability" — arm ×2.5 no wait, building wind-up, tuck on).**
@@ -2551,6 +2551,38 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   8. **Performance:** 12 replay rigs at ≥ 60 fps on the client. Report the download time of a 30 s round and the server sampler ms.
 - **Acceptance:** the Pass rows pass with numbers in STATUS, and the pose / one-shot harnesses are unchanged for LiveSource.
 
+### T-092 — Stillpoint map models a defender who is mid-dive (A-051 / Q-018)
+- **Status:** OPEN — **lane [B]** (pure StillpointMath + payload fill), after T-090 part 7. Map check in Studio by **lane [A]**.
+- **Milestone:** M6 / Stillpoint accuracy
+- **Why:**
+  - T-090 pre-dives mean a defender can be mid-lunge when a freeze starts. Humans diving at a freeze were already a case.
+  - `StillpointMath.defendersFromPayload` knows only receive and block boxes.
+  - T-090's stop-gap drops a diver's receive box. So in the game a diver can still dig a pick the map drew red.
+- **Spec:**
+  1. **Payload:** `Types.FreezeDefender` gets an optional `dive = { at: number, dir: Vector3, start: Vector3 }`. `at` = the dive's
+     game-time start, `dir` = the flat dive direction, `start` = the root at the dive start.
+     - Fill it in `TechniqueService.freezeDefenders` for players (from `NetDiveAt` and the server's dive state).
+     - Fill it in `BotService:GetFreezeDefenders` for bots (the body's dive).
+     - Fill it in MatchSim `mapDefenders`.
+     - Clients validate it like the other fields: finite numbers, unit dir; drop it otherwise.
+  2. **Pure model:** in `StillpointMath`, a third box kind. While `DiveMath.inHitWindow(t, at)` holds at the ball's time, the box is
+     `TouchMath.diveBox(DiveMath.predictedRoot(start, dir, t − at), 1)`; it is blue-reason `"dive"`, covered like a receive.
+     - Outside the hit window: no box.
+     - A diver has no receive box and no block box.
+     - Game time stands still in the freeze; the map's `t` is the pick flight's own game time from the unfreeze, as for everything
+       else.
+  3. **Remove the stop-gap's special cases:** the sim's "passive diver's dive box left out of the pick flight" and the plain "no receive
+     box". The real dive box now decides both the map and the touch.
+- **Tests:**
+  - A coverage table with a diver mid-lunge at the freeze: cells inside the predicted dive box during its hit window are blue `"dive"`;
+    cells reached after the window closes are red; a diver whose window already passed covers nothing.
+  - A payload validation table.
+  - MatchSim pre-dive rows: 20 matches, the map-vs-reality invariant has 0 failures **without** the stop-gap special cases.
+- **Pass (Studio, Coder A):**
+  - Freeze while a bot is mid-pre-dive. Pick a blue `"dive"` cell → the diver plays it. Pick a red cell next to it → no touch.
+  - The same with the local player diving at a freeze (InputInject dive, then key 1 on a spike).
+  - 0 console errors.
+
 ### T-091 — Smooth bot movement on clients (interpolate the 30 Hz bot roots) (T-088 follow-up)
 - **Status:** OPEN — **lane [A], small**. Queue it after the T-089 Studio Pass + R-061, before the T-090 Studio look.
 - **Milestone:** M7 / AI polish
@@ -2589,7 +2621,7 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
 - **Not in scope:** foot IK on the run for everyone (a ≤ 0.3-stud plant). That's a design and animation call for later.
 
 ### T-090 — Team defence that helps: read the attack, shift across zones, pre-dive, cover the cut and the block (human)
-- **Status:** OPEN — **lane [B]** (pure BotTeam / BotBrain + MatchSim metrics), **right after T-089**. Studio look by Coder A after T-088.
+- **Status:** **PARTS 1–6 ACCEPTED 12:22 PM PST @ 5342888 (Coder B)** — read spots, lane odds + commit / pre-dive at take-off, backup helper, block cover (merged with tip; deviation accepted), aim draw (softmax over AimTop 8), difficulty noise; VisibleAttack guard test. 20 max matches: **digs 1.4 % → 23.5 %**, kills 60 → 53 %, block touch 41 → 27 %, side-out 60 → 47 %, 744 pre-dives (36 % dug), 0 invariant failures / rejections, replays clean. Deviations accepted: no in-air hand-off re-bid; cover = nearest non-blocker. **Owed: part 7 (A-050, next for B), the Studio look (lane A), the Stillpoint diver model → T-092.** Was: OPEN — **lane [B]** (pure BotTeam / BotBrain + MatchSim metrics), **right after T-089**. Studio look by Coder A after T-088.
   This **replaces R-054 steps 2–3** (same goal, wider).
 - **Milestone:** M7 / AI
 - **Human 11:12 AM PST, watching the bots:** "a lot of the bots kind of stay in their zone, but in a practical game of Roblox volleyball the

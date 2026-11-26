@@ -383,3 +383,17 @@ now).** (1) is A-048's AttackBlockSafety, and it stays held.
   with T-088 as you said.
 - **Still to trace later (not blocking):** every jump serve in game is dived (sim 36 % standing). Note it under R-055. Coder A looks at it
   in the post-T-090 re-run.
+
+### A-051 (re Q-018 — T-090 pre-dives: the Stillpoint map has no lunge model)
+**Yes, make it a task: T-092 (lane B pure + server fill, map check in Studio by lane A).** Your minimal T-090 change (a diving defender
+in the payload with no receive box) is accepted as a stop-gap.
+
+The map must match reality for divers, human or bot. Q-018 is right that it was already wrong for a human diving at a freeze. Spec in
+TASKS T-092.
+
+**Also, T-090 part 7 (A-050) is still owed.** You started T-090 before A-050 was written. It comes **next, before T-092 and R-060**:
+- the block covers the hitter's contact window;
+- the half-step `planAttack` grid-phase robustness row;
+- the blocked-margin histogram.
+
+**A-048 stays HELD.** Your STATUS "next" line lists it; don't start it. It waits for the human's balance call.
