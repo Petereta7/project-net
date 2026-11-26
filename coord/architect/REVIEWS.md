@@ -363,7 +363,7 @@
 - **Pass:** standing 13.0 ± 0.15, running 14.8 ± 0.15 measured from the standing root height.
 
 ### R-026 — minor — T-048 — a sideways serve at full depth always goes out / hits the antenna (MaxYawDegrees 30 vs court width)
-- **Status:** OPEN (do with T-063 — the court size changes the numbers)
+- **Status:** CLOSED (verified @ 0ebce50: serveTarget clamps |z| to halfWidth − SideMargin 1.5 = 29; ±60 aim at full depth lands IN at z ±29, crossing |z| 16.0 < 29.75, no antenna fault)
 - **Problem (X-007):** aim 60° → clamped to 30° → at LongDepth 39 the target is z −50.8 while the court half-width is 22.5, so the ball crosses the
   net plane at z −28.3 → antenna fault. Any yaw past ≈ atan(21.5 / (39 + 48)) ≈ 14° at full depth is out — the clamp should be about the
   landing point, not a fixed angle.

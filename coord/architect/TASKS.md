@@ -1815,7 +1815,7 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   spawn: the six scale values, HipHeight, head-top height; a second player (Test → Clients 2) gets the same numbers.
 
 ### T-063 — Court size from SPIKED: court width ≈ 12 × the character's height, halves square (human screenshots)
-- **Status:** OPEN (after T-060 — uses T-062's normalized `h`; human data)
+- **Status:** ACCEPTED (reviewed @ 0ebce50, CI green: Width 61 (11.99 h) / Length 122, all court-tied distances ×61/45 to 0.1, no hard-coded court numbers left; serve rows re-derived (level v0 x 130.19 = 118 studs / 1.0 s × the drag factor 1.103 seen at the old court, vy unchanged); floor 122 × 61 in Studio. Court capture vs SPIKED not obtained (screen_capture ignores camera overrides) → human look)
 - **Milestone:** M2 / feel tuning
 - **Why:** human, 2026-11-25 ~6:05 PM PST, three SPIKED screenshots of the court with their 7 ft character (top-down at the attack line, from
   behind the baseline standing on it, wide oblique). Measured (pixel fits + a pinhole camera fit in my workspace):
@@ -1853,7 +1853,7 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
 - **Playtest:** fold into R-025's re-measure (one standing and one sprinting 1-frame tap, measured from the standing root Y).
 
 ### T-065 — Sprint speed from SPIKED: baseline to baseline in 5 s (human)
-- **Status:** OPEN (do in the same iteration as T-063, right after it — it uses the new court length)
+- **Status:** ACCEPTED (with T-063 @ 0ebce50: SprintSpeed 24.4 = 122 / 5, RunSpeedThreshold 20 still between walk and sprint)
 - **Milestone:** M2 / feel tuning
 - **Why:** human, 2026-11-25 ~6:10 PM PST: sprinting from one baseline to the other in SPIKED takes **5 s** (confirmed: sprint, end to end).
   With T-063's court (Length = 2 × 12 h = 24 h) that is **4.8 h studs/s** ≈ 23.7 for h ≈ 4.93 — our SprintSpeed 24 is already within ~2 %.

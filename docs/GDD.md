@@ -17,8 +17,8 @@ lines go into HUMAN.md and become Config changes. Config stays the only source o
 
 ## 1. Core loop
 
-Two teams (default 6v6; support 1v1, 2v2, 3v3, 4v4 for testing/modes) on a volleyball court (**90 × 45 studs** — 1.5× the original 60 × 30, T-040; **T-063 pending: ≈ 12 × the character height wide, square halves,
-from the human's SPIKED screenshots**), **net top 10.4 studs, mesh 5.1 deep** (= 2.04 × / 1.01 × the standard character height 5.089 — copied
+Two teams (default 6v6; support 1v1, 2v2, 3v3, 4v4 for testing/modes) on a volleyball court (**122 × 61 studs** — 12 × the standard character height wide, square halves, measured from the human's SPIKED
+screenshots 2026-11-25, T-063; was 90 × 45 (T-040), originally 60 × 30), **net top 10.4 studs, mesh 5.1 deep** (= 2.04 × / 1.01 × the standard character height 5.089 — copied
 from SPIKED screenshots by the human 2026-11-25, T-060; was 7.5 / 3). Every avatar is normalized to the same standard size (T-062). A ball
 passing **under** the net counts as a net fault (real-volleyball crossing-space rule, A-039).
 Server -> rally -> point -> rotate serve -> repeat until match win. Players earn Zone points by touching
@@ -81,7 +81,7 @@ Gamepad + mobile: Phase 6. Input must go through an action-mapping layer from da
 - No spin/curve on serves, bumps, sets or spikes (curves stay available for future techniques only).
 
 ### 3.2 Movement & stamina
-- Walk `TUNE 16`, sprint `TUNE 24` studs/s. Bump stance speed multiplier `TUNE 0.6`.
+- Walk `TUNE 16`, sprint `TUNE 24.4` studs/s (SPIKED: baseline to baseline in 5 s sprinting, human 2026-11-25, T-065). Bump stance speed multiplier `TUNE 0.6`.
 - Stamina 0–100. Costs `TUNE`: sprint 12/s, jump 8 (+charge), spike 10, block 6, dive 15, set 4, receive 3.
 - Regen `TUNE 10/s` after 1s without spending; holding V `TUNE 30/s`, but player is rooted.
 - At 0 stamina: can't sprint/jump-charge/dive; actions still allowed at reduced power `TUNE 0.7x`.
