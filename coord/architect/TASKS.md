@@ -1723,7 +1723,7 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   cocked apex and at contact; print the pelvis / shoulder yaw and knee offsets on each.
 
 ### T-059 — Idle breathing (human)
-- **Status:** OPEN (after T-058; human request)
+- **Status:** IN PROGRESS — chest-only revision built and verified @ 35d8825 (Idle hold, idleBreathLayer, legs identical on/off, live 0.25 Hz / Root 0 / knees 0); the **9:25 PM FINAL SPEC** (Waist offset rise 0.12, arms trailing 0.24 s, 0.75 / 1.1 Hz, legs-apart Idle base pose) is still to build — **after T-076**
 - **Milestone:** M6 / animation
 - **Why:** human, 2026-11-25 ~5:55 PM PST: "also include an idle breathing animation". Standing still with no hold, BodyAnimator writes nothing
   (hold "None", w 0), so the default Roblox idle shows and nothing reads as breathing.
