@@ -1,9 +1,9 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 58ca994
+- **Last reviewed commit:** 792aacc
 - **Current milestone:** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-094
-- **Next review ID:** R-062
+- **Next review ID:** R-063
 - **Next answer ID:** A-052
 - **Next run-request ID:** X-010
 - **Project status:** IN_PROGRESS
@@ -11,6 +11,7 @@
 ## Notes to future self
 - 11:12 AM PST scheduled run: reviewed 86fa030..d759b65 (only R-040 STATUS + the live 11:08 verification). Second pass on R-040 @ 09227fc → **R-060 minor [B, after T-089]**: payload re-base keeps the client's old lastSpendAt, so after every server-side touch spend the client predicts regen ~0.25 s early (≈ +1.5 stamina, HUD tick-and-snap, rare refused dive); predict also ignores tuned Regen / Recharge rates. Fix = payload lastSpendAt + max rule + tunedConfig. The live review's "forged diveAt gains ≤ the cap" stands (cap 12.3 × 0.25 ≈ 3.1). CI green on 86fa030.
 - 7:25 AM PST LIVE: human awake (on the laptop). Asked for in-game REPLAYS → **T-086 [B]** (ReplayTrack per-frame buffer, ReplayClock, ReplayService record / list / chunked fetch / NetInReplay) + **T-087 [A]** (AnimSource refactor, replay menu H, stand-in rigs, free camera, frame-perfect Studio check) + GDD §3.14. Human answers: session only, free camera, only the viewer sees it. Binding: playback of recorded server state, NOT re-simulation (Humanoid physics + network aren't deterministic). Fact-check: description APIs can't build rigs on the client → server builds ReplayRigs templates; buffers go through RemoteEvents. Also asked: how to run Coder B on the laptop (coder-loop.sh has no -Lane → Mac would need a small tools task) and why no digging (R-054 step 1 not run yet; coders stopped ~5:15 / 5:40).
+- 1:02 PM PST: T-089 Studio Pass PARTIAL (A): Bots6 36 rallies → 1 block (server-resolved), still knife-edge (R-055 → after T-090); human blocker 1/10 at lag 0 (max-difficulty hitter aims around an active human box), 0/10 at lag 0.1; 0 rejects. **R-062 major** (A found): server-resolved block → clients draw the set sailing ~1.9 studs over the net, then snap, and the hitter never swings → payload carries the spike + blend, A next. R-061 fixed in code (Studio row owed). Notes: RecorderDump too big for MCP (464 KB, mostly decision events) → A may add paging / an event filter; MatchLog CI timing row flaky under load → T-093 3b. Human told.
 - 12:56 PM PST LIVE: human: "we should not be sacrificing quality or depth of work for speed" + suggested a Rust rewrite if compute holds us back → rule (6) rewritten: quality wins; only waste is cut (no background sims during checks, one batched Studio session, no duplicate 20-match runs); full checks before every commit and after every rebase, rally counts / metric tables unchanged; T-093 keeps the full suite as the default (fast tier only for the edit loop, CI parallel). Rust: answered no for the game / tests (Roblox runs only Luau; a second engine would break sim = game); possible later only for T-085 stage-2 mass self-play behind a parity test.
 - 12:53 PM PST: T-090 final @ 167e8e4 reviewed (perf pass; digs 19.6 %, kills 55 %, blocks 28 %); B claimed part 7 (12:48) → T-093 right after.
 - 12:48 PM PST LIVE: human: "these tests are taking really long, is there no way to speed this up" → TASKS standing rule **(6) SPEED** (targeted specs while working, full checks once per task, no re-run after a non-overlapping rebase, no background sims during checks, one batched Studio session per iteration, 10 rallies for visual checks / 30 for parity stats, 20-match tables only when the number is the point) + **T-093 [B, NEXT]** fast default test tier (≤ 30 s) / slow tier, CI in two parallel jobs.

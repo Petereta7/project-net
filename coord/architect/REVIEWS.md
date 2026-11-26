@@ -2,7 +2,44 @@
 
 > Owner: **Architect**. Coder: fix OPEN items (blocker → major → minor) and report `R-### FIXED @ <sha>` in `coord/coder/STATUS.md`.
 
-### R-061 — minor (T-089 review; class C feedback) — a human whose block the server resolved sees no block one-shot on their own screen
+### R-062 — major (T-089 Studio Pass row 3, found by Coder A; class C feedback / K replication order) — a server-resolved block shows the ball sailing ~1.9 studs over the net off the set, then snapping back; the hitter's spike swing never plays
+- **Status:** OPEN — **Coder A, next** (before T-091). Client BallRenderer / BodyAnimator plus a payload field; Coder B's BlockResolve is
+  untouched.
+- **Problem (T-089 @ 7aceb6d, measured in Studio @ 951433e):**
+  - On a server-resolved block the spike trajectory is **never broadcast**, by design (one broadcast). Until the Block payload arrives,
+    every client keeps drawing the **set's** path: the ball goes on past the hitter and over the net.
+  - At the Block payload the drawn ball was 1.8–1.9 studs past the net (x −2.17 / −2.34 vs the block contact at −0.45). It snapped to the
+    block path the next frame.
+  - BodyAnimator plays the hitter's Spike one-shot from the Spike broadcast, so the **hitter never swings**.
+  - Every other screen sees a set float over the net and bounce back off a block nobody hit at. It happens on every server-resolved block
+    (17 % of blocks in the sim).
+- **Fix:**
+  1. **Payload:** the Block broadcast for a server-resolved block also carries `spike = { toucher, t0, p0, v0, g, k, requestTime }`, the
+     accepted spike's trajectory and its hitter. Add it to `Types.BallTrajectoryPayload` (optional) and validate it on the client like the
+     main fields.
+  2. **BodyAnimator:** when `payload.spike` is present, play the hitter's Spike one-shot. For a remote hitter, at the same offset rule as a
+     normal Spike broadcast. For the local hitter: skip it if its own Spike already played from PoseEvent. Then play the blocker's
+     BlockPress as today (R-061).
+  3. **BallRenderer:** do **not** snap. Blend from the drawn position onto the block path over the existing correction blend (the same one
+     "another touch won" uses). Report its length in STATUS. If the payload arrives before the drawn ball reaches the net plane, draw
+     contact → entry on the spike path first, then the block path.
+     - A pure `BallRenderer`-side helper decides the start, so it can be tested: given the drawn position, `spike`, the entry and `now`,
+       return the segment to draw.
+  4. **Hitter's own client (human spiker vs a bot / human block):** it predicted the spike. The Block payload corrects it with the same
+     blend: no double hit, no teleport.
+- **Tests (pure):** the start-segment helper:
+  - payload before the net crossing → spike segment, then block;
+  - payload after → a blend from the drawn position, ≤ the blend time, no frame step > the ball's speed × dt × 1.5;
+  - a malformed `spike` → ignored, block only.
+  - A BodyAnimator row: `spike` present → the hitter's Spike one-shot plays once; the local hitter whose Spike already played → no second
+    one.
+- **Pass (Studio, in the batched session):** Bots6 spectate, 3+ server-resolved blocks:
+  - the hitter swings every time;
+  - the drawn ball never crosses the net plane by more than 0.3 stud before turning back;
+  - no frame jump > 2 studs.
+  - Capture one.
+
+### R-061 — minor [FIXED in code @ 951433e (Coder A), verified 1:02 PM PST: pure PoseMath.ownResolvedBlockPress + Anim.OwnBlockDedupe 0.15, −3…+3-frame dedupe rows. Studio row not caught yet (hitters aim around an active human box) → force one in the batched session: BotDebug jump / touch into a stationary held box] (T-089 review; class C feedback) — a human whose block the server resolved sees no block one-shot on their own screen
 - **Status:** OPEN — **Coder A, with the T-089 Studio Pass** (one condition in BodyAnimator; Coder B's T-089 STATUS names it as a known limit).
 - **Problem:**
   - `BodyAnimator.onTrajectory` returns early when `payload.toucher == player.UserId`. The idea is that our own contact one-shot already
