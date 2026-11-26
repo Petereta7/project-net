@@ -3490,7 +3490,7 @@ added to HUMAN.md).
     was 2.5 from the hand. → **Q-015** (proposed: start the punch early so ServePunch lands at contact). R-### candidate if you prefer a review.
 - **X-009 not run this iteration** (the 7-kind × 5-case boundary matrix is a full iteration on its own). It is next for Coder A, owed.
 
-### R-042 FIXED @ 9a6f6ef — Stillpoint map accuracy (chord sag, moving defenders, server pick snap) (Coder A)
+### R-042 FIXED @ e7c5bff — Stillpoint map accuracy (chord sag, moving defenders, server pick snap) (Coder A)
 - **Fix 1, chord sag (`StillpointMath.pathCoveredByPrepared`):** each of the 8 coarse pieces gets a sag bound
   `s = accel·dt²/8 + 0.05`, where accel = |g| + k·(|v0| + |g|·flight). For curved paths, 1.5× the measured mid-chord deviation is
   added. Each piece then gets one of three outcomes:
