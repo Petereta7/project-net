@@ -4417,3 +4417,45 @@ Stillpoint 118 uses -> point 91.5 %     invariant failures 0     rejected touche
   existing PlaceOwner GetRankInGroupAsync deprecation note).
 - **Studio:** none needed (pure). Optional lane A smoke: practice-mode change with a ball in the air → no touch from the PivotTo.
 - **Next for Coder B:** R-040 (dive stamina edge), then R-045 (+ rewindTime NaN guard).
+### T-083 IN-GAME (BotService ↔ BotTeam 6v6) + A-047 fair teams + Bot.PracticeDifficulty + R-052 — DONE @ 07948ec (Coder A)
+- **What changed (BotService):** bodies carry their own `team` / `side`; `BotsN` spawns N opponents (`Bot1..N`, team B) and N − 1
+  teammates (`Mate*`, team A, blue) with the human in lineup slot 2 (slot 1 in 1v1). Roles from `BotTeam.roleFor` (6v6 = 5-1).
+  Both teams are planned each new trajectory by `BotBrain.assign` with their own difficulty (A-047: teammates 1, opponents
+  `Tune Bot.PracticeDifficulty`, new TUNE default 0.6 in TuneList → Bots). Court positions via `BotTeam.courtPosition` with a per-team
+  `serverIdx` that rotates on a side-out; the slot in position 1 serves (the human gets `GiveServe` when it's its slot). At rally start
+  every bot walks to `BotBrain.startSpots` (W receive / serving formation). Seam serve (receivers) in 6v6 only, like MatchSim.
+  Spike / jump-serve aim = `BotBrain.attackAim` against the opposing team (players included), skipping paths their block boxes touch
+  (`StillpointMath.prepare` + `pathCoveredByPrepared`, exact boxes, as MatchSim) — previously the in-game bots aimed randomly
+  (`spikeAim`). Stillpoint `botPick` uses the hitter team's level.
+- **Human in ball calling (A-047):** the human is a team-A `BotView` (root, sprint by stamina, airborne from FloorMaterial, diving =
+  busy), so the brain leaves it balls it is fastest to (its task is never applied). Ownership: while the human holds the bump stance
+  within `Bot.HumanClaimRadius` (new Config, 6 studs) of a teammate's planned contact spot, that teammate drops the ball task
+  (`[NET] Bot <name> leaves the ball to <player>`).
+- **R-052:** server owns `Workspace.NetPracticeOpponents` (BotService.setMode — every path: key 4, BotDebug, machine start, leaving)
+  and `Workspace.NetPracticeMode` (PracticeService; the machine is server-wide, so Workspace, not the player). PracticeController
+  renders only from them (`PracticeMath.label`, `asMode` / `asOpponents`), `nextOpponents` computed from the attribute. Client freeze
+  line prints the bot's rig name (`NetBotId` lookup); the client's duplicate unfreeze line is gone (the server prints it).
+- **BotDebug additions:** `difficulty, x|nil` (opponents' level override), `formation` (team / slot / role / position / goal),
+  `mode, name, userId, spectate=true` (N bots on team A too, the player plays no slot — for the bots-only Pass).
+- **Bug found in the Pass, fixed:** a rally started while the serving bot was airborne (BotDebug `rally` mid-jump-serve) kept its
+  airborne flag → `Serve rejected airborne` + missed toss. `startRally` now lands it (flag, `NetBotAir`, delayed air=false message).
+- **Checks:** stylua ✅ selene 0/0/0 ✅ luau-lsp 0 type errors ✅ `lune run tests/run` 54 files, 658 passed ✅ rojo build ✅.
+  New tests: `PracticeMath.label` table (8 rows), attribute parse + `nextOpponents` from each value.
+- **Studio Pass (Play Solo, Rojo synced, opponents at difficulty 1 via BotDebug):**
+  - **6 bots vs 6 bots, 3 min (spectate):** 17 rallies, 9–8; touches Serve 17 / Receive 10 / Dive 7 / Set 17 / Spike 17; 8 Stillpoints
+    (all accepted + picked, 12 bots held, drift 0); **0 rejections, 0 errors** (only the pre-existing asset-type warning). Rotation
+    verified in the log (Mate4 → Mate5 → Mate6 → Mate1 serve after each A side-out; B the same). Typical rally: serve → W receive
+    (outside / back row) → setter (Mate1 / Bot1, slot 1) sets a pin → kill. Rally length ≈ 1 attack: **no block touch in 17 rallies**
+    and no dig of an attack (every attack or Stillpoint scored) — the balance signal A-048 predicted (offence > defence at max).
+  - **Serve-receive formation (formation dump, team B serving, rotation 1):** A: Mate1 setter p1 (−6, 4) [setter target], Mate2 outside
+    p2 (−20, 18), Mate3 middle p3 (−46, 16), Mate4 opposite p4 (−20, −18), Mate5 outside p5 (−46, −16), Mate6 middle p6 (−30, 0);
+    B serving: Bot1 at the baseline (65, 0), front row (4, −20) / (3, 0) / (4, 20), back (42, 22) / (52, 0). A screen capture of it
+    was not possible: the game's camera controller overrides a Scriptable camera from execute_luau (owed: a top-down capture tool).
+  - **You + 5 vs 6 (real player idle, slot 2):** teammates received / set / spiked and won side-outs; rotation handed the human the
+    serve (`Bots: you serve (slot 2)`); without real input it ended `missed_toss` (correct). 21 more rallies, 0 rejections.
+  - **Bots1 / Bots3:** 1 opponent (setter) and 2 opponents + 2 mates (setter/def) around the human; rallies run; label `Bots1` /
+    `Bots3` within the same frame of the attribute; `mode Off` → attribute `Off`, NetBots removed.
+  - **R-052 label:** BotDebug `mode Bots6` → client label "Practice: Off vs 6 bots" (screenshot) — the T-082 "Practice: Off" bug is gone.
+  - **Not verified (owed):** the bump-stance hand-off (`yieldToHuman`) — InputInject BumpStance didn't produce a server stance during
+    the forced rallies, so the path never fired; needs a real-input run (stand in the W, hold RMB). 2-player label check (player 2
+    presses key 4) and the lag 0.1 run not done this iteration.
