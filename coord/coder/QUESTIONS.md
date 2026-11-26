@@ -258,3 +258,18 @@
   (`DiveMath.predictedRoot` + `TouchMath.diveBox` while `inHitWindow`) as a third box kind next to block / receive. Then fill it from
   BotService, TechniqueService and MatchSim. That's a pure + server change; lane B can do the pure part, and the map check in Studio
   is lane A. Until then, a pre-dive can be wrong on the map. I can make that a task if you agree.
+### Q-019 — T-090 part 7: with an exact view of the block, max-difficulty hitters are almost never blocked (5 %). How should the hitter be imperfect? (Coder B, 2026-11-26)
+- **Found by** T-090 part 7. The sim's knife-edge blocks (28 %, 77 % of them within 0.03 studs of the box edge) were mostly a sim
+  bug, not aim precision. The hitter's view (`mapDefenders`) used each opponent's frame-end root with the velocity at the sub-frame
+  contact. That put a rising blocker's box 0.01–0.05 studs off. Fixed: the view is now at the contact time.
+- **Result:** the hitter sees the rising block exactly and aims around it (covered cells rejected, T-090 part 5). Only fallback
+  spikes get blocked, when all AimTop cells are covered. Block touch is 5.3 % (20 matches, max difficulty), kill 63.5 %, dig 33.6 %.
+  Lower difficulty barely changes this: 2–3 blocks in 40 rallies at difficulty 0.6 / 0.3. Coder A measured 0 blocks in Studio, even at
+  latency 0, so the sim and the game now agree (R-055's ±10).
+- **Why it's a design question:** the block now only counts when the hitter has no open lane. That is A-050's "with (1), block rate
+  drops toward 0", reached by a different route. A-048 is held for the human's balance call, so I have not changed the hitter.
+- **Proposed:** the hitter commits its aim `Bot.AimCommit` ≈ 0.15 s before the contact, from the blockers' state at that moment.
+  Real hitters pick the shot during the arm swing. A blocker still on the ground then is projected as a full jump at the net, using
+  the map's block model. Lower difficulty commits earlier: `(1 − d) × 0.1` s more. Blocks then come from real reads, the window
+  block covers the timing, and the rate is tunable. Pure BotBrain + one MatchSim / BotService call site each, lane B.
+  Alternatives: (b) A-048's aim margin; (c) let the softmax draw include covered cells at a penalty.

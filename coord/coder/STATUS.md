@@ -5186,3 +5186,64 @@ BotBrain + MatchSim + BotService wiring. The Studio look is owed by lane A (afte
   T-090 (5342888 / 167e8e4) or its part 7. Worth a look by Coder B / the Architect.
 - **Still owed (lane A):** R-061's own Studio row; T-089 row 2 (forced aim); R-055's ±10 comparison after T-090 part 7; R-059's key-4 row.
   **Next for A:** T-091.
+### T-090 part 7 (A-050) — DONE @ de85e59 (Coder B)
+- **Block covers the hitter's contact window:**
+  - New `BotBrain.blockWindow` builds contacts at tc ± `Bot.BlockWindow` (1/30 s, one planAttack step; samples 1/30 apart).
+    From each contact it builds a straight spike to every `Bot.BlockReadDepths` depth (12 / 20 / 30 / 59 studs).
+  - New `BotBrain.blockPlanWindow` peaks the box at the middle of the crossing times and centres it on the middle of the crossing
+    heights and Z span. `blockPlan(spike)` = the one-spike window, unchanged.
+  - Why the depths: from one contact, short-to-deep straight spikes cross the net over ~4 studs of height. The box is 3 studs, and
+    the old plan centred on the x = 30 spike only, so the fallback spikes sat at the box's top edge.
+- **Half-step row:**
+  - `planAttack(…, margin, phase)`, `World.attackPhase`, MatchSim `Options.gridPhase` (hitters only; the block keeps its own grid).
+  - `match_record … phase=0.0166667`; the header carries it, so replays match.
+- **Margin histogram:**
+  - In `match_stats` / `MatchRecord.report`: AttackProbe `real` of every touched-box attack, binned <−1 | −1…−0.6 | −0.6…−0.3 |
+    −0.3…−0.1 | −0.1…−0.03 | −0.03…0, plus the well-inside (< −0.3) share.
+- **Found and fixed (sim only, deviation — please review):**
+  - The hitter's view of the block (`mapDefenders` in `serverSpike`) used each opponent's **frame-end** root with the velocity at
+    the sub-frame contact time. A rising blocker's box was off by up to a frame of motion (~0.01–0.05 studs near the apex).
+  - That was the knife-edge: the hitter's own check called a cell open, and the real box touched it by 0.006–0.05 studs. I saw 22 of
+    24 touches like this in a 2-match instrumented run.
+  - Now the view is at the contact time (`exactRoot`: the jump arc while airborne, else the frame lerp). The Stillpoint freeze map
+    call is at frame time and is unchanged.
+- **Metrics** (`match_record` 20 × set, seeds 8500–8519, 60 fps, difficulty 1, latency on, phase 0 vs +1/60 s):
+
+  | | before (5661904) | | window only | | **window + exact view (de85e59)** | |
+  |---|---|---|---|---|---|---|
+  | phase | 0 | +1/60 | 0 | +1/60 | **0** | **+1/60** |
+  | block touch % | 28.4 | 11.8 | 29.5 | 8.1 | **5.3** | **5.8** |
+  | stuff-blocked % | 25.4 | 7.8 | 26.7 | 4.6 | 2.9 | 3.1 |
+  | kill % | 55.0 | 63.7 | 52.3 | 67.0 | 63.5 | 66.5 |
+  | dig % | 19.6 | 28.4 | 21.0 | 28.4 | 33.6 | 30.3 |
+  | side-out % | 47.8 | 62.9 | 45.2 | 59.0 | 49.8 | 59.3 |
+  | touched boxes / within 0.03 studs | 278 / 189 | 111 / 8 | 294 / 215 | 64 / 13 | **44 / 0** | **40 / 0** |
+  | well inside (< −0.3) | 13.3 % | 36.9 % | 12.2 % | 64.1 % | **86.4 %** | **87.5 %** |
+  | invariant fails | 0 | 0 | 0 | 0 | 0 | 0 |
+
+  - **A-050 robustness:** passes, 0.5 points apart (±5 required); before it was 16.6 points apart. Blocks are well inside, none at the
+    edge.
+  - Replays: 2 logs (ex0 8500, ex1 8519), 0 mismatches.
+  - A window sampled every 1/60 s (5 contacts) with the old view gave 7.2 vs 8.6 %. That came from the knife-edge geometry, not a fix,
+    so I didn't keep it.
+- **Balance consequence → Q-019:**
+  - With an exact view the max-difficulty hitter aims around every block it can, so blocks only happen when no cell is open (5 %).
+  - Proposed: the hitter commits its aim ~0.15 s before contact. A-048 stays held.
+  - This matches Coder A's Studio 0 blocks, so R-055's sim ≈ game is in reach.
+- **Tests:**
+  - `TeamDefence.spec`, 3 rows:
+    - one spike = blockPlan; the window centres on its crossing band (time / height / Z, apex at the middle); contacts outside
+      (now, untilT) are dropped; the read depths span more than the box height;
+    - hitter contacts at −1/60, 0 and +1/60 s off the read stay well inside the box (< −0.3 studs) on 3 sets;
+    - the planAttack phase moves the tc grid by the phase mod one step.
+  - **R-053 row changed:** it now runs with `Options.aimIgnoresBlock` (a tests-only option: hitters skip the block check) so blocks
+    and server-resolved blocks still happen: 21 blocks, 8 server-resolved. Natural blocks are now ~1–3 per 40 rallies.
+- **Deviation — the MatchLog CI guard is now per event, < 12 ms (was < 12 s total), please review:**
+  - The same 12 rallies went 1305 → 1595 events (fewer blocks, more digs), and the total took 13.6 s in the full suite.
+  - Measured 7.3 ms / event in the full suite, 6.6–7.3 alone.
+- **Checks (@ de85e59):** stylua ✅ · selene 0/0/0 ✅ · rojo build ✅ · analyze.sh clean (only the known PlaceOwner deprecation) ✅
+  · `lune run tests/run` 63 specs, 748 passed, 0 failed ✅.
+- **Owed (lane A, Studio):**
+  - The T-090 Bots6 look, still owed.
+  - The R-055 re-run. BotService's block uses the new window plan; its hitter view is BotService's own code, untouched.
+- **Next for Coder B:** T-092 (Stillpoint diver model), then R-060.

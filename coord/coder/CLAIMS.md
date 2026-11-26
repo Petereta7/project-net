@@ -60,3 +60,4 @@ T-090 part 7 (A-050: block covers contact window, half-step grid row, margin his
 T-091 (smooth bot movement: client interp of 30 Hz bot roots) claimed by A @ 2026-11-26 12:59 local
 R-062 (server-resolved block: spike in Block payload, hitter swing, blend not snap) claimed by A @ 2026-11-26 13:00 local (T-091 claim on hold until R-062 done)
 Owed Studio rows batch (A-053: T-089 row 2 forced aim, R-061 row, R-059 key-4, R-040 dive lag, R-053 already_blocked, R-033 touchdown) claimed by A @ 2026-11-26 13:37 local
+T-090 part 7 released (DONE @ de85e59) by B
