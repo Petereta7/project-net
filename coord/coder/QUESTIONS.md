@@ -175,7 +175,7 @@
   drawn) and never send a second toss until NetServeHold has cleared and come back. About 15 lines in InputLogic. Tell me if you want it.
 
 ### Q-015 — T-080: the Serve one-shot reaches ServePunch 0.08 s after the ball has left
-- **Seen in Studio @ 5831a02:** the serve sphere is now on the hand (live ServePunch right hand 0.04 from the sphere centre), but the hit
+- **Seen in Studio @ a9d6933:** the serve sphere is now on the hand (live ServePunch right hand 0.04 from the sphere centre), but the hit
   fires when the ball **enters** the sphere, and the `Serve` one-shot only *starts* at the hit and reaches its `ServePunch` key at
   t = 0.1. So at the hit frame the arm is still in ServeTossUp (right hand 2.0 from the centre, ball 2.5 from the hand), and the hand
   arrives at the contact point 0.08 s after the ball was launched. The T-080 playtest (capture with ≤ 0.5 stud gap at the hit frame)

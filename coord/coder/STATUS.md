@@ -3454,7 +3454,7 @@ added to HUMAN.md).
 - **Not done:** the 2-player run (item 4, HUMAN.md). Not re-investigated this run: T-067's (c), why `not_airborne` fired 0.12 s after
   take-off. Every real-input press this run was accepted.
 
-### T-080 — DONE @ 5831a02 (Coder A)
+### T-080 — DONE @ a9d6933 (Coder A)
 - **Serve sphere on the hand.** New `Serve.HandRight`; fit on the T062 rig (`tools/hitbox_body`): ServePunch right hand at
   (+1.69 right, +1.98 up, +1.27 forward) → **HandUp 2 (was 5), HandForward 1.3 (was 1), HandRight 1.7**: 0.04 from the hand.
   `TouchMath.serveHand` adds `right x HandRight` (right = facing × Y, the root's RightVector) and reads all three through `Tune.get`;
