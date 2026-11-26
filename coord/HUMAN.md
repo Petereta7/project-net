@@ -103,3 +103,6 @@
 - [ ] (T-056 / Coder, 2026-11-25) Legs now stay apart in every jump (take-off, flight, spike, block, feint, jump set, landing). You were in a
   Play session, so I didn't capture it live. **Stop and restart Play to load it**, and feel-test a jump, a spike and a block. If the stance looks
   too wide or narrow, tell me in a feel note.
+- [ ] (T-048 / Coder, 2026-11-25) **Serve practice is in: press 5.** You're moved behind the baseline holding the ball: LMB tosses, LMB again
+  hits the floater (camera pitch = depth, yaw = direction, max ±30°). Walk inside the baseline and hit → foot fault. Studio was in a Play session,
+  so **Stop and press Play again** to load it. If you leave Studio in Edit, the next Coder iteration runs the T-048 playtest and X-005 itself.

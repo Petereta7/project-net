@@ -2055,3 +2055,38 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
 - **Not wired yet:** nothing calls Rules (T-048 / the match flow will). No playtest section. X-005 still not run: Studio is in a Play session
   (human), checked at the start of this iteration.
 - **Next:** R-024 Studio run + Fix 2 when Studio is idle; T-048 is now unblocked except for T-046's human-only check.
+
+### T-048 — DONE @ 086c01d (playtest skipped: Studio in a Play session, human)
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · lune **348 passed / 0 failed** (30 specs; new `tests/Serve.spec.luau` 11 tests + Config / PracticeMath
+  updates) ✅ · rojo build ✅ · tools/analyze.sh 0 errors (the known `GetRankInGroupAsync` DeprecatedApi warning only).
+- **Config / TuneList:** `Config.Serve` as specified (BaselineGap, HoldUp/Forward, FloaterTossHeight, HandUp/Forward, HitRadius, BufferTime,
+  Short/LongDepth, MaxYawDegrees, NetClearance, FloaterFlightTime, MaxFlightTime); `FloaterCurveCountMin/Max` deleted (Config.spec check replaced
+  by ShortDepth ≤ LongDepth). `BallFeel.Toss = { 1, 0 }`, `"Toss"` in `Types.TouchKind`. TuneList group **"Serve"**: BallFeel.Toss.*,
+  FloaterTossHeight, HitRadius, BufferTime, Short/LongDepth (+ pair), MaxYawDegrees, NetClearance, FloaterFlightTime.
+- **Shared (pure, tested):** `TouchMath.serveHoldPoint / floaterTossVelocity / serveHand / serveSweepFraction|Hit / serveDirection /
+  serveDepth / serveTarget / serveNetCrossingY / serveFlightTime → (T, Tclear) / buildServe(old, t, look, aim, side, power) / tossTouchReason`;
+  `Court.behindBaseline(x, side)` (side "A" | "B"); `PracticeMath` mode `"Serve"` + `hasMachine`.
+  - All 5 table rows match to 1e-3 (target, Tclear, T, v0, net crossing t / y) — e.g. level 0.7112 / 1.0 / (95.990, 34.848, 0) crossing 0.5269,
+    14.666; pitch −90 1.3323 crossing y 9.500. Yaw 60 → 30 (and −60 → −30, side B keeps the Z sign); backward aim → +X; vertical aim uses the
+    facing; crossing height 0.4 < 0.8 < 1.5 s; toss vy 25.298, apex 0.3162 s; hit window 0.093 → 0.540 s (in at 0.095 / 0.538, out at
+    0.09 / 0.545); behindBaseline −45.01 ✓ / −45 ✓ / −44.99 ✗ / +46 on A ✗.
+- **Server:** new `ServeService` (hold attribute `NetServeHold`, `Net.ServeToss` remote, rate limit 2/s, grounded check, `Fault`, missed-toss
+  log on an untouched Toss landing). `TouchService` kind `"Serve"`: toss guard first for every kind (`toss` / `not_toss`), then no_ball / stale
+  / root_mismatch / `out_of_range` (sphere + HitTolerance) / `airborne` / `foot_fault`; Zone power, AddTouch, no stamina; broadcast with
+  `serve = true` (new optional `BallTrajectoryPayload.serve`, kept through the serve's net bounce / tape / drop). `PracticeService` mode Serve
+  (key **5**): moves the player to (−48, standing, 0) facing +X and gives the ball at once, again Practice.Interval after each landing.
+- **Client:** BallRenderer draws a held ball at every holder's hold point and exposes `GetToucher`; ActionController: LMB on the ground while
+  holding → toss; LMB on the ground during our own toss → hit / buffer (Serve.BufferTime), predicted with `buildServe`; whiffs go to the readout.
+- **Decisions (say if wrong):**
+  1. **Foot fault uses both** the reported root and the server's rewound sample (either inside → fault). The reported root alone could be up
+     to RootTrustDistance (12) off, which would make the foot fault easy to fake. Cost: a server walking *backward* onto the line could be
+     faulted by the lagging sample.
+  2. A foot fault **drops the toss** where it is (`BallSim.dropAt`, kind Toss, **no toucher** → nobody can touch it) and logs
+     `[NET] Serve fault: foot_fault (x = …)`; the drop's landing resets practice. An untouched toss landing logs `[NET] Serve fault: missed_toss`
+     (the T-049 name, used now for the floater too).
+  3. On a Toss **only its toucher's Serve** is accepted for now; the spec's "or Spike (T-049)" is left to T-049 so a spike on the toss can't skip
+     the foot-fault check. Other players' touches → `toss`.
+  4. Entering Serve mode gives the ball at once (not after StartDelay), matching "on entering the mode".
+  5. Grounded for the hit = the rewound sample's permissive `grounded` flag (as for the receive), rejection reason `airborne`.
+  6. No serve body animation yet (no PoseEvent for the floater swing) and no serve sphere in HitboxVisualizer. Easy follow-ups if wanted.
+- **Playtest:** skipped. Studio is in a Play session (human), checked twice this iteration. X-005 is still not run for the same reason.
