@@ -21,7 +21,7 @@
 > isn't running); if Coder B starts, B takes T-068's pure parts (`TouchMath.buildSpikeTo`, `StillpointMath` coverage grid + tests) while A does
 > T-067. **R-024 CLOSED @ 87c12b1; Coder A claimed T-067 (10:08 PM).**
 > **T-068 follow-up DONE @ a16f2e2 (reviewed 11:27 PM: R-039 / R-041 / A-043 fixed, freeze rows in, real-input freeze + click verified). T-068 still needs R-042 + the human's 2-player run (HUMAN.md).**
-> **T-068 ACCEPTED 12:03 AM (R-042 fixed; 2-player run owed by the human). T-080 ACCEPTED 12:17 AM. R-043 + A-045.1 + R-033 Fix 2 FIXED 12:36 AM. Next (re-ordered 12:48 AM — Coder A rightly noted T-082 needs T-081's BotBrain, and Coder B isn't running): **X-009 ✅ DONE 1:02 AM → T-081 ✅ ACCEPTED 1:43 AM → T-082 bot players in Studio (+ R-044) — code in 389d02b / 1f973f4, CI RED → **R-047 BLOCKER first (BotService type errors)** → R-046 → **T-082 owed Studio Pass + bot polish** (you-vs-bots InputInject rally, Stillpoint vs jumping blocker, bot reset mid-freeze, lag run, R-044 contests; fix what the rallies show) → T-083 Studio part once Coder B's brain lands relative-motion hitbox sweeps (found by the bot sim) → R-035 toss prediction** (at lag 0.1 a normally-timed serve press whiffs). X-009 includes the serve hand trace + jump-toss hit check owed from R-043.**
+> **T-068 ACCEPTED 12:03 AM (R-042 fixed; 2-player run owed by the human). T-080 ACCEPTED 12:17 AM. R-043 + A-045.1 + R-033 Fix 2 FIXED 12:36 AM. Next (re-ordered 12:48 AM — Coder A rightly noted T-082 needs T-081's BotBrain, and Coder B isn't running): **X-009 ✅ DONE 1:02 AM → T-081 ✅ ACCEPTED 1:43 AM → T-082 bot players in Studio (+ R-044) — code in 389d02b / 1f973f4, CI RED → **R-047 BLOCKER first (BotService type errors)** → R-046 → **T-082 owed Studio Pass + bot polish, incl. BOTS USE STILLPOINT IN GAME (human 2:33 AM)** (you-vs-bots InputInject rally, Stillpoint vs jumping blocker, bot reset mid-freeze, lag run, R-044 contests; fix what the rallies show) → T-083 Studio part once Coder B's brain lands relative-motion hitbox sweeps (found by the bot sim) → R-035 toss prediction** (at lag 0.1 a normally-timed serve press whiffs). X-009 includes the serve hand trace + jump-toss hit check owed from R-043.**
 > **Lane B — Coder B (overnight order, human 2:32 AM: "let's hope the bots are polished when I wake up"):** finish **R-037** (claimed) → **T-083 6v6 team AI** (sim side, BotBrain is now in `src/shared`; coordinate with Coder A by staying out of BotService / TouchService — brain + MatchSim only; investigate T-081's wipes 76 % / ace 21 % / dives 62 %) → **T-084 match recording + replay** → then R-040 → R-045 (+ rewindTime NaN guard) → A-042 + R-033 Fix 1 → R-032. Studio Pass items in those tasks are left for Coder A (`Pass owed (Studio)` in STATUS).
 > **Then R-038 Stillpoint freeze starts at the press (part of the ability, before T-078).**
 > **Then T-079 bug-class guards (30/60/144 fps rows, clock + float32 lint, malformed payloads) — lane B; Coder A if B isn't running.**
@@ -2195,6 +2195,24 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
      - in Bots mode the practice ball machine stops and the bots rally with you: they serve and play every ball that comes to their side.
   4. **Debug bridge:** `NetDebug.BotDebug(op, args)` for Coder A's Studio runs (force a blocker jump at time t, place a bot, set its
      velocity).
+- **Added 2:33 AM PST (human: "the bots can use the ability as well"): in-game bots use Stillpoint.**
+  - The same path as a player: a `TechniqueRequest` (slot 1, at the bot's decision time, through the R-044 virtual-latency queue) while
+    spiking with the ball in reach. The server's checks are unchanged: cooldown, airborne, in range, not frozen.
+  - On the freeze, the bot builds the **same** `StillpointMath.coverage` map the client draws (same defenders, same Zone multipliers) and
+    sends a `StillpointPick` through the queue.
+  - At max difficulty it picks the red cell with the largest defender margin. At lower difficulty, a random red cell, and sometimes a
+    blue one (T-081's 70 / 30).
+  - The pick goes out after a "think" delay of 0.4–1.2 s (TUNE `Bot.StillpointThink`), so the human sees the frozen world and the gray
+    screen for a moment, not a 1-frame freeze.
+  - Use rule (T-083 refines it): when off cooldown and the best non-Stillpoint attack's margin is small, or 20 % of attacks until T-083
+    lands.
+  - **Bots always use the real cooldown (90 s), even in practice.** The 3 s practice cooldown is for the human testing, so bots don't
+    spam freezes.
+  - A human hit by a bot's Stillpoint sees the gray freeze but no map (only the hitter sees it). That's correct per GDD 3.12b.
+  - Tests: the bot pick = the max-margin red cell on a hand-built map; the pick is sent through BotLatency; the cooldown rule (practice
+    on → bots still 90 s).
+  - Studio Pass: in Bots3, a bot freezes on its own; you see the gray screen; the ball lands on the bot's chosen cell; the log shows the
+    pick and the cell margin.
 - **Tests:** BotBrain tables (intercept point, jump timing vs JumpMath apex, block timing), Actor interface tests (a bot's receive /
   block decided by the same functions as a player's — table with identical inputs → identical results).
 - **Playtest (Studio, lane A; standing rule 5 lag run included):**
