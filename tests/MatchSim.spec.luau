@@ -6,6 +6,7 @@ local BallSim = require("../src/shared/BallSim")
 local BotBrain = require("../src/shared/BotBrain")
 local Config = require("../src/shared/Config")
 local Court = require("../src/shared/Court")
+local MatchRecord = require("./MatchRecord")
 local MatchSim = require("./MatchSim")
 local Rules = require("../src/shared/Rules")
 local Trajectory = require("../src/shared/Trajectory")
@@ -18,13 +19,19 @@ local Checks = MatchSim.Checks
 local function runBatch(fps: number, seed0: number, sims: number, rallies: number): MatchSim.Stats
 	local total: MatchSim.Stats = {}
 	for i = 1, sims do
-		local stats = MatchSim.run({
+		local opts: MatchSim.Options = {
 			fps = fps,
 			teamSize = (i - 1) % 6 + 1,
 			seed = seed0 + i,
 			practice = true,
 			difficulty = if i % 2 == 1 then 1 else 0,
-		}, rallies)
+		}
+		local ok, stats = pcall(MatchSim.run, opts, rallies)
+		if not ok then
+			-- T-084: re-run the failing match recorded (deterministic) and keep its log for the CI artifact.
+			local path = MatchRecord.saveFailure(opts, rallies)
+			error(`{stats}\nmatch log: {path}`, 0)
+		end
 		for k, v in stats do
 			total[k] = (total[k] or 0) + v
 		end
@@ -258,6 +265,18 @@ return function(test)
 		expect.truthy(Checks.pick(pick(false, nil), nil, "net"), "not a landing")
 		expect.equal(Checks.pick(pick(false, nil), on + Vector3.new(0.05, 0, 0), "In"), nil)
 		expect.equal(Checks.pick(pick(true, "block"), nil, "touch"), nil)
+		-- R-050 follow-up (found by T-084's recordings, seed 3 / 60 fps / 6v6): the map grows block boxes by
+		-- MapBlockSafety, so a blue (block) pick that misses the real box by <= that is the map's deliberate graze.
+		local graze = pick(true, nil)
+		graze.nearest = 0.02
+		expect.equal(Checks.pick(graze, on, "In", 0.05), nil)
+		expect.truthy(Checks.pick(graze, on, "In", 0), "no safety: still a violation")
+		graze.nearest = 0.1
+		expect.truthy(Checks.pick(graze, on, "In", 0.05), "missed by more than the safety")
+		local wide = pick(true, nil)
+		wide.reason, wide.nearest = "receive", 0.02
+		expect.truthy(Checks.pick(wide, on, "In", 0.05), "receive boxes get no safety")
+		expect.truthy(Checks.pick(graze, nil, "net", 1), "a graze still has to land")
 	end)
 
 	test("BotBrain: attack plan puts the spike hand at the ball at the contact time", function()

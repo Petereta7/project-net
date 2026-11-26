@@ -1,0 +1,267 @@
+--!strict
+-- T-084: MatchLog v1 (JSON Lines) encode / decode, recorded headless matches, deterministic replay, match_stats.
+
+local MatchLog = require("../src/shared/MatchLog")
+local MatchRecord = require("./MatchRecord")
+local expect = require("./expect")
+local serde = (require :: any)("@lune/serde")
+
+-- `ulps`: numbers may differ by a relative 1e-15 (Lune's serde parses some 17-digit floats one ulp off; MatchLog's
+-- own decode is exact, checked by the re-encode).
+local function deepEqual(a: any, b: any, ulps: boolean?): boolean
+	if type(a) == "number" and type(b) == "number" and ulps then
+		return math.abs(a - b) <= 1e-15 * math.max(1, math.abs(a))
+	end
+	if type(a) ~= "table" or type(b) ~= "table" then
+		return a == b
+	end
+	for k, v in a do
+		if not deepEqual(v, b[k], ulps) then
+			return false
+		end
+	end
+	for k in b do
+		if a[k] == nil then
+			return false
+		end
+	end
+	return true
+end
+
+local function indexOf(lines: { string }, needle: string, from: number?): number?
+	for i = from or 2, #lines do
+		if string.find(lines[i], needle, 1, true) then
+			return i
+		end
+	end
+	return nil
+end
+
+-- One recorded 6v6 match shared by the replay tests (recorded once).
+local cached: MatchRecord.Recording? = nil
+local function match6(): MatchRecord.Recording
+	if not cached then
+		cached = MatchRecord.record(
+			{ fps = 60, teamSize = 6, seed = 8401, practice = true, difficulty = 1 },
+			12,
+			"test"
+		)
+	end
+	return cached :: MatchRecord.Recording
+end
+
+return function(test)
+	test("encode: sorted keys, Vector3 as [x,y,z], shortest exact numbers, escapes, NaN as null", function()
+		expect.equal(MatchLog.encode({ b = 1, a = "x", c = true }), '{"a":"x","b":1,"c":true}')
+		expect.equal(MatchLog.encode(Vector3.new(1, -2, 0.5)), "[1,-2,0.5]")
+		expect.equal(MatchLog.encode({ 1, 2, 3 }), "[1,2,3]")
+		expect.equal(MatchLog.encode({}), "{}")
+		expect.equal(MatchLog.encode(0.1), "0.1")
+		expect.equal(MatchLog.decode(MatchLog.encode(1 / 3)), 1 / 3)
+		expect.equal(MatchLog.decode(MatchLog.encode(-1e-300)), -1e-300)
+		expect.equal(MatchLog.encode(0 / 0), "null")
+		expect.equal(MatchLog.encode(math.huge), "null")
+		expect.equal(MatchLog.encode('a"b\\c\nd\1'), '"a\\"b\\\\c\\nd\\u0001"')
+		expect.equal(MatchLog.decode(MatchLog.encode('a"b\\c\nd\1')), 'a"b\\c\nd\1')
+		expect.equal(MatchLog.encode({ f = function() end, x = 1 }), '{"x":1}')
+	end)
+
+	test("decode: objects, arrays, literals, nesting; malformed text errors", function()
+		local v = MatchLog.decode(' {"a": [1, 2.5e1, -3], "b": {"c": null, "d": false}, "e": "\\u0041"} ')
+		expect.truthy(deepEqual(v, { a = { 1, 25, -3 }, b = { d = false }, e = "A" }), "decoded")
+		for _, bad in { "{", '{"a" 1}', "[1,]", "tru", '"open', "1 2", '{"a":1,}', "" } do
+			expect.equal(pcall(MatchLog.decode, bad), false, `malformed: {bad}`)
+		end
+	end)
+
+	test("hash: FNV-1a 32 test vectors; the Config hash is stable", function()
+		expect.equal(MatchLog.hash(""), "811c9dc5")
+		expect.equal(MatchLog.hash("a"), "e40c292c")
+		expect.equal(MatchLog.hash("foobar"), "bf9cf968")
+		local Config = require("../src/shared/Config")
+		expect.equal(MatchLog.configHash(Config), MatchLog.configHash(Config))
+	end)
+
+	test("a recorded match round-trips: every line decodes and re-encodes to itself; serde agrees", function()
+		local rec = match6()
+		expect.equal(rec.err, nil)
+		expect.truthy(#rec.lines > 200, `events: {#rec.lines}`)
+		local kinds: { [string]: number } = {}
+		for i, line in rec.lines do
+			local v = MatchLog.decode(line)
+			expect.equal(MatchLog.encode(v), line, `line {i}`)
+			if i <= 50 or i % 97 == 0 then
+				expect.truthy(deepEqual(v, serde.decode("json", line), true), `serde line {i}`)
+			end
+			kinds[v.ev] = (kinds[v.ev] or 0) + 1
+		end
+		for _, ev in { "header", "rally", "decision", "touch", "point", "snap", "land" } do
+			expect.truthy((kinds[ev] or 0) > 0, `has {ev} events`)
+		end
+		expect.equal(kinds.header, 1)
+		expect.equal(kinds.point, 12)
+		expect.truthy((kinds.freeze or 0) > 0, "practice Stillpoint: freeze events")
+		local whole = MatchLog.join(rec.lines)
+		expect.truthy(deepEqual(MatchLog.split(whole), rec.lines), "join / split")
+	end)
+
+	test("CI: one 6v6 match records and replays with 0 mismatches (< 5 s)", function()
+		local t0 = os.clock()
+		local rec = MatchRecord.record({ fps = 60, teamSize = 6, seed = 8402, difficulty = 1 }, 12, "ci")
+		local r = MatchRecord.replay(rec.lines)
+		local took = os.clock() - t0
+		print(string.format("    6v6 12 rallies: %d events, record + replay %.2f s", #rec.lines, took))
+		expect.equal(rec.err, nil)
+		expect.equal(r.ok, true, `{r.reason} line {r.line}: {r.expected} / {r.got}`)
+		expect.truthy(took < 8, `took {took} s`) -- the 5 s target with headroom for a slow CI runner
+	end)
+
+	test("50-rally recordings replay with 0 mismatches at 30 / 60 / 144 fps", function()
+		for _, fps in { 30, 60, 144 } do
+			-- 1v1 keeps CI fast (spikes, digs and Stillpoint included); tools/match_record runs 6v6 at every fps.
+			local rec =
+				MatchRecord.record({ fps = fps, teamSize = 1, seed = 8410 + fps, practice = true }, 50, "t")
+			expect.equal(rec.err, nil, `fps {fps}`)
+			local r = MatchRecord.replay(rec.lines)
+			expect.equal(r.ok, true, `fps {fps}: {r.reason} line {r.line}`)
+		end
+	end)
+
+	test("an altered log is caught: a touch power, a decision, the Config hash", function()
+		local lines = table.clone(match6().lines)
+		local i = indexOf(lines, '"accepted":true') :: number
+		local e = MatchLog.decode(lines[i])
+		e.power += 0.5
+		lines[i] = MatchLog.encode(e)
+		local r = MatchRecord.replay(lines)
+		expect.equal(r.ok, false)
+		expect.equal(r.reason, "mismatch")
+		expect.equal(r.line, i)
+
+		lines = table.clone(match6().lines)
+		local d = indexOf(lines, '"action":"jump"') :: number
+		local dec = MatchLog.decode(lines[d])
+		dec.params.charge = (dec.params.charge or 0) + 0.1
+		lines[d] = MatchLog.encode(dec)
+		r = MatchRecord.replay(lines)
+		expect.equal(r.line, d, "a changed decision")
+
+		lines = table.clone(match6().lines)
+		local h = MatchLog.decode(lines[1])
+		h.configHash = "00000000"
+		lines[1] = MatchLog.encode(h)
+		r = MatchRecord.replay(lines)
+		expect.equal(r.reason, "config")
+
+		-- A truncated log, with a different sha (ignored: a replay on a later commit with the same Config is fine):
+		-- the only mismatch is the missing last event.
+		lines = MatchRecord.record({ fps = 60, teamSize = 1, seed = 8430, practice = true }, 4, "t").lines
+		table.remove(lines)
+		h = MatchLog.decode(lines[1])
+		h.sha = "abcdef0"
+		lines[1] = MatchLog.encode(h)
+		r = MatchRecord.replay(lines)
+		expect.equal(r.reason, "mismatch", "a truncated log")
+		expect.equal(r.line, #lines + 1)
+	end)
+
+	test("an invariant failure ends the log with invariant_fail (name + dump)", function()
+		local rec = MatchRecord.record({ fps = 60, teamSize = 2, seed = 8420 }, 3, "t", function(sim)
+			sim.bots[1].stamina.value = -5
+		end)
+		expect.truthy(rec.err ~= nil, "violation")
+		local last = MatchLog.decode(rec.lines[#rec.lines])
+		expect.equal(last.ev, "invariant_fail")
+		expect.truthy(string.find(last.name, "stamina", 1, true) ~= nil, last.name)
+		expect.truthy(string.find(last.dump, "bot 1", 1, true) ~= nil, "dump")
+	end)
+
+	test(
+		"match_stats: kill / stuff block / ace / serve error / dig / Stillpoint point / rejections",
+		function()
+			local function touch(team: string, kind: string, serve: boolean?): any
+				return {
+					ev = "touch",
+					team = team,
+					kind = kind,
+					serve = serve == true,
+					accepted = true,
+					t = 0,
+					frame = 0,
+				}
+			end
+			local function rally(serving: string, t: number): any
+				return { ev = "rally", serving = serving, t = t }
+			end
+			local function point(team: string, reason: string, t: number): any
+				return { ev = "point", team = team, reason = reason, t = t, score = { A = 0, B = 0 } }
+			end
+			local events = {
+				-- 1: ace
+				rally("A", 0),
+				touch("A", "Serve", true),
+				point("A", "In", 2),
+				-- 2: receive, set, spike -> kill (side-out)
+				rally("A", 2),
+				touch("A", "Serve", true),
+				touch("B", "Receive"),
+				touch("B", "Set"),
+				touch("B", "Spike"),
+				point("B", "In", 6),
+				-- 3: spike stuffed by a block
+				rally("B", 6),
+				touch("B", "Serve", true),
+				touch("A", "Receive"),
+				touch("A", "Set"),
+				touch("A", "Spike"),
+				touch("B", "Block"),
+				point("B", "In", 10),
+				-- 4: serve out
+				rally("B", 10),
+				touch("B", "Serve", true),
+				point("A", "Out", 11),
+				-- 5: spike dug, played on, then the attack goes out; a Stillpoint by A; one rejected touch
+				rally("A", 11),
+				touch("A", "Serve", true),
+				touch("B", "Receive"),
+				touch("B", "Set"),
+				{ ev = "freeze", team = "B", t = 13 },
+				touch("B", "Spike"),
+				{
+					ev = "touch",
+					team = "A",
+					kind = "Block",
+					accepted = false,
+					reason = "late",
+					who = 3,
+					t = 14,
+					frame = 840,
+				},
+				touch("A", "Dive"),
+				touch("A", "Set"),
+				touch("A", "Spike"),
+				point("B", "Out", 17),
+			}
+			local s = MatchRecord.summarise({ events })
+			local c = s.counts
+			expect.equal(c.rallies, 5)
+			expect.equal(c.serves, 5)
+			expect.equal(c.aces, 1)
+			expect.equal(c.serveErrors, 1)
+			expect.equal(c.sideOuts, 3) -- rallies 2, 4, 5
+			expect.equal(c.attacks, 4)
+			expect.equal(c.kills, 1)
+			expect.equal(c.stuffBlocks, 1)
+			expect.equal(c.blockTouches, 1)
+			expect.equal(c.attackErrors, 1)
+			expect.equal(c.digs, 1)
+			expect.equal(c.stillpoints, 1)
+			expect.equal(c.stillpointPoints, 1)
+			expect.equal(c.rejected, 1)
+			expect.equal(s.rejected[1].reason, "late")
+			expect.equal(c["points_Out"], 2)
+			local text = table.concat(MatchRecord.report(s), "\n")
+			expect.truthy(string.find(text, "Block_late: 1", 1, true) ~= nil, text)
+		end
+	)
+end

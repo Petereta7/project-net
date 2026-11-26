@@ -1,0 +1,360 @@
+--!strict
+-- T-084 (test / tool helper, not shipped): record a headless MatchSim match as a MatchLog, replay a log and compare
+-- it event by event, and summarise logs (match_stats).
+--
+-- Replay = re-run the match from its header (seed, fps, team size, difficulty, options) and require every event —
+-- decisions, touches (accepted and rejected), freezes, landings, points, rotations and the 30-frame `snap`s of the roots
+-- and ball — to be byte-identical. The bots' decisions come from the seeded brain, so the header alone reproduces them;
+-- the recorded decisions are checked like every other event (a changed decision is a mismatch at that line).
+
+local Config = require("../src/shared/Config")
+local MatchLog = require("../src/shared/MatchLog")
+local MatchSim = require("./MatchSim")
+
+local MatchRecord = {}
+
+MatchRecord.SET_CAP = 200 -- rallies: a "set"-length recording stops here even if the set isn't over
+
+export type Recording = {
+	lines: { string },
+	err: string?, -- the invariant violation (the log's last event is then `invariant_fail`)
+	sim: MatchSim.Sim,
+}
+
+-- `length`: a rally count, or "set" (play until one set is won, at most SET_CAP rallies).
+-- `mutate` (tests): called with the new sim before the first rally.
+function MatchRecord.record(
+	opts: MatchSim.Options,
+	length: number | string,
+	sha: string?,
+	mutate: ((MatchSim.Sim) -> ())?,
+	onEvent: ((line: string, index: number) -> ())?
+): Recording
+	local o = table.clone(opts)
+	o.record = true
+	local sim = MatchSim.new(o)
+	local teams: { [string]: { any } } = { A = {}, B = {} }
+	for _, b in sim.bots do
+		table.insert(teams[b.team], { id = b.id, slot = b.slot, role = b.role })
+	end
+	local header = MatchLog.encode({
+		ev = "header",
+		version = MatchLog.VERSION,
+		sha = sha or "unknown",
+		configHash = MatchLog.configHash(Config),
+		seed = o.seed,
+		fps = o.fps,
+		teamSize = o.teamSize,
+		length = length,
+		practice = o.practice == true,
+		difficulty = o.difficulty, -- nil = Config's Bot.Difficulty
+		stillpointChance = o.stillpointChance,
+		mapBlockSafety = o.mapBlockSafety,
+		teams = teams,
+		rig = "T062",
+		snapEvery = MatchSim.SNAP_EVERY,
+	})
+	if mutate then
+		mutate(sim)
+	end
+	sim.onEvent = onEvent
+	local ok, err = pcall(function()
+		if length == "set" then
+			while sim.sets.A + sim.sets.B == 0 and sim.rallyNo < MatchRecord.SET_CAP do
+				MatchSim.rally(sim)
+			end
+		else
+			for _ = 1, length :: number do
+				MatchSim.rally(sim)
+			end
+		end
+	end)
+	local lines = { header }
+	for _, line in sim.events :: { string } do
+		table.insert(lines, line)
+	end
+	return { lines = lines, err = if ok then nil else tostring(err), sim = sim }
+end
+
+-- A failing CI match: record it again and write the log to .cache/matchlogs/ (gitignored; CI uploads it as an
+-- artifact). Returns the path.
+function MatchRecord.saveFailure(opts: MatchSim.Options, length: number | string): string
+	local fs = (require :: any)("@lune/fs")
+	local rec = MatchRecord.record(opts, length, "ci")
+	local dir = ".cache/matchlogs"
+	fs.writeDir(dir)
+	local path = `{dir}/fail-{opts.seed}-{opts.fps}-{opts.teamSize}.jsonl`
+	fs.writeFile(path, MatchLog.join(rec.lines))
+	return path
+end
+
+-- The options a header describes.
+function MatchRecord.optionsOf(header: any): MatchSim.Options
+	return {
+		fps = header.fps,
+		teamSize = header.teamSize,
+		seed = header.seed,
+		practice = header.practice,
+		difficulty = header.difficulty,
+		stillpointChance = header.stillpointChance,
+		mapBlockSafety = header.mapBlockSafety,
+	}
+end
+
+export type ReplayResult = {
+	ok: boolean,
+	reason: string?, -- "mismatch" | "config" | "version" | "header"
+	line: number?,
+	expected: string?,
+	got: string?,
+	events: number,
+}
+
+function MatchRecord.replay(lines: { string }): ReplayResult
+	local okHeader, header = pcall(MatchLog.decode, lines[1] or "")
+	if not okHeader or type(header) ~= "table" or header.ev ~= "header" then
+		return { ok = false, reason = "header", line = 1, events = #lines }
+	end
+	if header.version ~= MatchLog.VERSION then
+		return {
+			ok = false,
+			reason = "version",
+			line = 1,
+			expected = tostring(header.version),
+			events = #lines,
+		}
+	end
+	local hash = MatchLog.configHash(Config)
+	if header.configHash ~= hash then
+		-- A different Config replays a different match: say so instead of reporting the first diverging event.
+		return {
+			ok = false,
+			reason = "config",
+			line = 1,
+			expected = header.configHash,
+			got = hash,
+			events = #lines,
+		}
+	end
+	-- Stop at the first diverging event (index + 1: the header is line 1) instead of playing the match out.
+	local STOP = "MatchRecord.replay: mismatch"
+	local again = MatchRecord.record(
+		MatchRecord.optionsOf(header),
+		header.length,
+		header.sha,
+		nil,
+		function(line: string, index: number)
+			if lines[index + 1] ~= line then
+				error(STOP, 0)
+			end
+		end
+	)
+	local line, expected, got = MatchLog.firstMismatch(lines, again.lines)
+	if line then
+		return {
+			ok = false,
+			reason = "mismatch",
+			line = line,
+			expected = expected,
+			got = got,
+			events = #lines,
+		}
+	end
+	return { ok = true, events = #lines }
+end
+
+-- match_stats -------------------------------------------------------------------------------------------------------
+
+export type Summary = {
+	counts: { [string]: number },
+	rejected: { { kind: string, reason: string, who: number, frame: number, t: number } },
+}
+
+local function inc(c: { [string]: number }, key: string, n: number?)
+	c[key] = (c[key] or 0) + (n or 1)
+end
+
+-- Counts from one or more decoded logs (each a list of events). Definitions (per rally, from the accepted touches):
+--   attack       an accepted non-serve Spike
+--   kill         the attacking team wins, touched no more after that spike, and it wasn't dug
+--   attackError  the spike is the rally's last touch and the attacking team loses (out / antenna / net)
+--   stuffBlock   the next touch is an opponent's Block, it is the last touch, and the blockers win
+--   blockTouch   the next touch is an opponent's Block
+--   dig          the opponents play the attack on with a Receive / Dive (after a block touch or not) and touch again
+--   ace          only the serve was touched and the serving team won; serveError = the serving team lost before a return
+--   stillpoint   a freeze in the rally; stillpointPoint = the freezing team won that rally
+function MatchRecord.summarise(logs: { { any } }): Summary
+	local c: { [string]: number } = {}
+	local rejected = {}
+	for _, events in logs do
+		inc(c, "matches")
+		local rally: any = nil
+		for _, e in events do
+			local ev = e.ev
+			if ev == "rally" then
+				rally = { serving = e.serving, start = e.t, touches = {}, freezes = {} }
+			elseif ev == "touch" and rally then
+				if e.accepted then
+					table.insert(rally.touches, e)
+				else
+					inc(c, "rejected")
+					inc(c, `rejected_{e.kind}_{e.reason}`)
+					table.insert(
+						rejected,
+						{ kind = e.kind, reason = tostring(e.reason), who = e.who, frame = e.frame, t = e.t }
+					)
+				end
+			elseif ev == "freeze" and rally then
+				table.insert(rally.freezes, e.team)
+			elseif ev == "invariant_fail" then
+				inc(c, "invariantFails")
+			elseif ev == "point" and rally then
+				local winner = e.team
+				local touches = rally.touches
+				inc(c, "rallies")
+				inc(c, "rallyTouches", #touches)
+				inc(c, "rallyTime", e.t - rally.start)
+				inc(c, `points_{e.reason}`)
+				if winner ~= rally.serving then
+					inc(c, "sideOuts")
+				end
+				local first = touches[1]
+				if first and first.serve then
+					inc(c, "serves")
+					local returned = false
+					for i = 2, #touches do
+						if touches[i].team ~= rally.serving and touches[i].kind ~= "Block" then
+							returned = true
+							break
+						end
+					end
+					if #touches == 1 and winner == rally.serving then
+						inc(c, "aces")
+					elseif not returned and winner ~= rally.serving then
+						inc(c, "serveErrors")
+					end
+				elseif not first then
+					inc(c, "serveErrors") -- toss never hit / serve clock / foot fault
+				end
+				for i, tch in touches do
+					if tch.kind == "Spike" and not tch.serve then
+						inc(c, "attacks")
+						local after: { any } = {}
+						for j = i + 1, #touches do
+							table.insert(after, touches[j])
+						end
+						local nextT = after[1]
+						local attackerAgain = false
+						for _, a in after do
+							if a.team == tch.team then
+								attackerAgain = true
+							end
+						end
+						if nextT and nextT.team ~= tch.team and nextT.kind == "Block" then
+							inc(c, "blockTouches")
+							if #after == 1 and winner == nextT.team then
+								inc(c, "stuffBlocks")
+							end
+						end
+						local dug = false
+						for k, a in after do
+							if a.team == tch.team then
+								break
+							end
+							if (a.kind == "Receive" or a.kind == "Dive") and k < #after then
+								dug = true
+								break
+							end
+						end
+						if dug then
+							inc(c, "digs")
+						end
+						if not attackerAgain and not dug and winner == tch.team then
+							inc(c, "kills")
+						elseif #after == 0 and winner ~= tch.team then
+							inc(c, "attackErrors")
+						end
+					end
+				end
+				for _, team in rally.freezes do
+					inc(c, "stillpoints")
+					if team == winner then
+						inc(c, "stillpointPoints")
+					end
+				end
+				rally = nil
+			end
+		end
+	end
+	return { counts = c, rejected = rejected }
+end
+
+local function pct(a: number?, b: number?): string
+	if not b or b == 0 then
+		return "-"
+	end
+	return string.format("%.1f %%", 100 * (a or 0) / b)
+end
+
+-- The human-readable summary lines.
+function MatchRecord.report(s: Summary): { string }
+	local c = s.counts
+	local out = {}
+	local rallies = c.rallies or 0
+	table.insert(
+		out,
+		string.format(
+			"matches %d  rallies %d  touches/rally %.2f  s/rally %.2f",
+			c.matches or 0,
+			rallies,
+			(c.rallyTouches or 0) / math.max(rallies, 1),
+			(c.rallyTime or 0) / math.max(rallies, 1)
+		)
+	)
+	local reasons = {}
+	for k, v in c do
+		if string.sub(k, 1, 7) == "points_" then
+			table.insert(reasons, `{string.sub(k, 8)} {v}`)
+		end
+	end
+	table.sort(reasons)
+	table.insert(out, "points by reason: " .. table.concat(reasons, ", "))
+	table.insert(out, `side-out {pct(c.sideOuts, rallies)}`)
+	table.insert(out, `serve: ace {pct(c.aces, c.serves)}  error {pct(c.serveErrors, rallies)} (of rallies)`)
+	table.insert(
+		out,
+		`attack ({c.attacks or 0}): kill {pct(c.kills, c.attacks)}  error {pct(c.attackErrors, c.attacks)}  stuff-blocked {pct(
+			c.stuffBlocks,
+			c.attacks
+		)}`
+	)
+	table.insert(
+		out,
+		`block touch {pct(c.blockTouches, c.attacks)}  dig {pct(c.digs, c.attacks)}  Stillpoint {c.stillpoints or 0} uses -> point {pct(
+			c.stillpointPoints,
+			c.stillpoints
+		)}`
+	)
+	table.insert(out, `invariant failures {c.invariantFails or 0}  rejected touches {c.rejected or 0}`)
+	local byReason = {}
+	for k, v in c do
+		if string.sub(k, 1, 9) == "rejected_" then
+			table.insert(byReason, `  {string.sub(k, 10)}: {v}`)
+		end
+	end
+	table.sort(byReason)
+	for _, line in byReason do
+		table.insert(out, line)
+	end
+	return out
+end
+
+function MatchRecord.decodeAll(lines: { string }): { any }
+	local events = {}
+	for _, line in lines do
+		table.insert(events, MatchLog.decode(line))
+	end
+	return events
+end
+
+return MatchRecord

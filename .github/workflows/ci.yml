@@ -28,3 +28,10 @@ jobs:
         run: rojo build default.project.json -o build.rbxl
       - name: Type check (luau-lsp)
         run: bash tools/analyze.sh
+      - name: Upload failing match logs (T-084)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: matchlogs
+          path: .cache/matchlogs/
+          if-no-files-found: ignore

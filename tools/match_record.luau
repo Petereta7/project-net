@@ -1,0 +1,64 @@
+--!strict
+-- T-084: record headless 6v6 bot matches as MatchLog files (JSON Lines).
+-- Usage: lune run tools/match_record <out dir> [matches=1] [seed0=1] [length=set|<rallies>] [fps=60] [difficulty=1]
+--        [team=6] [practice=0]
+-- Writes <out dir>/match-<seed>-<fps>.jsonl per match; a match that hits an invariant still writes its log (last
+-- event `invariant_fail`) and the tool exits 1 at the end.
+local roblox = require("@lune/roblox") :: any
+local fs = require("@lune/fs")
+local process = require("@lune/process")
+local globals = getfenv()
+for _, name in { "Vector3", "Vector2", "CFrame", "Color3", "Enum", "NumberRange" } do
+	globals[name] = roblox[name]
+end
+local MatchLog = require("../src/shared/MatchLog")
+local MatchRecord = require("../tests/MatchRecord")
+
+local args = process.args
+local dir = args[1] or ".cache/matchlogs"
+local matches = tonumber(args[2]) or 1
+local seed0 = tonumber(args[3]) or 1
+local length: number | string = if args[4] == nil or args[4] == "set"
+	then "set"
+	else tonumber(args[4]) :: number
+local fps = tonumber(args[5]) or 60
+local difficulty = tonumber(args[6]) or 1
+local teamSize = tonumber(args[7]) or 6
+local practice = args[8] == "1"
+
+local sha = "unknown"
+local git = process.exec("git", { "rev-parse", "--short", "HEAD" })
+if git.ok then
+	sha = (string.gsub(git.stdout, "%s+", ""))
+end
+fs.writeDir(dir)
+local failed = 0
+for i = 1, matches do
+	local seed = seed0 + i - 1
+	local t0 = os.clock()
+	local rec = MatchRecord.record(
+		{ fps = fps, teamSize = teamSize, seed = seed, practice = practice, difficulty = difficulty },
+		length,
+		sha
+	)
+	local path = `{dir}/match-{seed}-{fps}.jsonl`
+	fs.writeFile(path, MatchLog.join(rec.lines))
+	print(
+		string.format(
+			"%s  %d events  %d rallies  sets A %d B %d  (%.1f s)%s",
+			path,
+			#rec.lines,
+			rec.sim.rallyNo,
+			rec.sim.sets.A,
+			rec.sim.sets.B,
+			os.clock() - t0,
+			if rec.err then "  INVARIANT: " .. string.sub(rec.err, 1, 300) else ""
+		)
+	)
+	if rec.err then
+		failed += 1
+	end
+end
+if failed > 0 then
+	process.exit(1)
+end

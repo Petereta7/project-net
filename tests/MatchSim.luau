@@ -32,6 +32,7 @@ local Court = require("../src/shared/Court")
 local DiveMath = require("../src/shared/DiveMath")
 local FreezeClock = require("../src/shared/FreezeClock")
 local JumpMath = require("../src/shared/JumpMath")
+local MatchLog = require("../src/shared/MatchLog")
 local Rules = require("../src/shared/Rules")
 local Stamina = require("../src/shared/Stamina")
 local StillpointMath = require("../src/shared/StillpointMath")
@@ -119,6 +120,7 @@ export type Options = {
 	stillpointChance: number?, -- override of the brain's Stillpoint choice (tests)
 	difficulty: number?, -- T-083: BotBrain difficulty 0..1 (nil = Config.Bot.Difficulty, max)
 	mapBlockSafety: number?, -- R-050: the map's block-box growth (nil = Tune Techniques.Stillpoint.MapBlockSafety; 0 = before R-050)
+	record: boolean?, -- T-084: keep a MatchLog event stream in sim.events (tests/MatchRecord writes / replays it)
 }
 
 export type Stats = { [string]: number }
@@ -301,8 +303,15 @@ function Checks.freeze(start: number, real: number, dt: number, heldPos: Vector3
 end
 
 -- A finished pick flight: `landPos` = where its untouched spike landed (nil if it was touched / ended otherwise).
-function Checks.pick(p: Pick, landPos: Vector3?, endedBy: string): string?
-	if p.blue and p.touched == nil then
+-- `safety` = the map's block-box growth (R-050): a blue (block) pick whose path missed the real block box by no more than
+-- that is the map's deliberate lean toward blue (a graze reads blue, never a false red), not a violation.
+function Checks.pick(p: Pick, landPos: Vector3?, endedBy: string, safety: number?): string?
+	local graze = p.blue
+		and p.touched == nil
+		and p.reason == "block"
+		and p.nearest ~= nil
+		and p.nearest <= (safety or 0)
+	if p.blue and p.touched == nil and not graze then
 		return `blue ({p.reason}) pick {fmtV(p.cell)} touched no defender box (nearest box miss <= {p.nearest or "> 1"} studs)`
 	end
 	if not p.blue and p.touched then
@@ -367,11 +376,31 @@ export type Sim = {
 	stats: Stats,
 	cellCache: { [number]: { Vector3 } },
 	lastSide: number,
+	events: { string }?, -- T-084: encoded MatchLog event lines (nil = not recording)
+	onEvent: ((line: string, index: number) -> ())?, -- T-084: called per event (the replay stops at a mismatch)
 }
 
 local function bump(sim: Sim, key: string, n: number?)
 	sim.stats[key] = (sim.stats[key] or 0) + (n or 1)
 end
+
+-- T-084: one MatchLog event (frame + game time added), only while recording.
+local function emit(sim: Sim, ev: string, fields: { [string]: any })
+	local events = sim.events
+	if not events then
+		return
+	end
+	fields.ev = ev
+	fields.frame = sim.frame
+	fields.t = sim.game
+	local line = MatchLog.encode(fields)
+	table.insert(events, line)
+	local onEvent = sim.onEvent
+	if onEvent then
+		onEvent(line, #events)
+	end
+end
+MatchSim.emit = emit
 
 local function log(sim: Sim, line: string)
 	table.insert(sim.log, string.format("[r%d f%d t%.3f] %s", sim.rallyNo, sim.frame, sim.game, line))
@@ -417,6 +446,7 @@ local function dump(sim: Sim): string
 end
 
 local function violate(sim: Sim, what: string): never
+	emit(sim, "invariant_fail", { name = what, dump = dump(sim) })
 	error(
 		string.format(
 			"MatchSim violation: %s\n  seed %d fps %d team %d rally %d frame %d game %.4f real %.4f\nlog:\n%s\nstate:\n%s",
@@ -475,6 +505,7 @@ function MatchSim.new(opts: Options): Sim
 		stats = {},
 		cellCache = {},
 		lastSide = 0,
+		events = if opts.record then {} else nil,
 	}
 	for _, team in { "A", "B" } do
 		local side = BotBrain.sideSign(team)
@@ -577,6 +608,10 @@ end
 
 -- Rally end -----------------------------------------------------------------------------------------------------
 
+local function mapSafety(sim: Sim): number
+	return sim.opts.mapBlockSafety or Tune.get("Techniques.Stillpoint.MapBlockSafety")
+end
+
 local function finishPick(sim: Sim, landPos: Vector3?, endedBy: string)
 	local p = sim.pick
 	if not p or p.done then
@@ -587,8 +622,11 @@ local function finishPick(sim: Sim, landPos: Vector3?, endedBy: string)
 	for _, b in sim.bots do
 		b.passive = false
 	end
-	check(sim, Checks.pick(p, landPos, endedBy))
+	check(sim, Checks.pick(p, landPos, endedBy, mapSafety(sim)))
 	bump(sim, if p.blue then "pickBlue" else "pickRed")
+	if p.blue and not p.touched then
+		bump(sim, "pickGrazeBlue") -- R-050's deliberate false blue (missed the block box by <= MapBlockSafety)
+	end
 	if p.touched then
 		bump(sim, "pickTouched")
 	end
@@ -608,6 +646,14 @@ local function endRally(sim: Sim, winner: string, reason: string, detail: string
 	sim.ended = winner
 	check(sim, Checks.score(before, sim.score, winner))
 	log(sim, `rally over: {reason} ({detail}) -> point {winner}`)
+	emit(sim, "point", {
+		team = winner,
+		reason = reason,
+		serving = sim.servingTeam,
+		score = { A = sim.score.A, B = sim.score.B }, -- after the point (0-0 again when it won a set)
+		set = setWinner, -- the team that won the set with this point, if any
+		sets = { A = sim.sets.A, B = sim.sets.B },
+	})
 	bump(sim, "reason_" .. reason)
 	-- T-083: which touch the rally ended on (e.g. reasonBy_Antenna_Spike)
 	local lt = sim.lastTouch
@@ -636,6 +682,7 @@ local function endRally(sim: Sim, winner: string, reason: string, detail: string
 	end
 	if winner ~= sim.servingTeam then
 		sim.serverIdx[winner] = sim.serverIdx[winner] % sim.opts.teamSize + 1
+		emit(sim, "rotation", { team = winner, server = sim.serverIdx[winner] })
 	end
 	sim.servingTeam = winner
 	if sim.pick then
@@ -650,6 +697,7 @@ local function landRally(sim: Sim, pos: Vector3, isIn: boolean, reason: string)
 	if winner ~= expected then
 		violate(sim, `Rules.pointWinner {winner} vs recount {expected} ({reason} side {side})`)
 	end
+	emit(sim, "land", { pos = pos, result = reason, side = side })
 	local pick = sim.pick
 	if pick and sim.ball and sim.ball.version == pick.version and reason ~= "Antenna" then
 		finishPick(sim, pos, reason)
@@ -677,10 +725,31 @@ local function commit(
 		violate(sim, `Rules.applyTouch {ruleKind} by {b.id}: {fault} vs recount {predicted}`)
 	end
 	if not ok then
+		emit(sim, "touch", {
+			who = b.id,
+			team = b.team,
+			kind = kind,
+			contact = traj.p0,
+			v0 = traj.v0,
+			power = traj.v0.Magnitude,
+			accepted = false,
+			reason = fault,
+		})
 		log(sim, `fault {fault} by {b.id}`)
 		faultRally(sim, b.team, fault :: string)
 		return "fault"
 	end
+	emit(sim, "touch", {
+		who = b.id,
+		team = b.team,
+		kind = kind,
+		serve = ruleKind == "Serve",
+		contact = traj.p0,
+		v0 = traj.v0,
+		power = traj.v0.Magnitude,
+		accepted = true,
+		pickBlue = pickBlue,
+	})
 	Checks.applyRecount(sim.recount, ruleKind, b.id, b.team)
 	check(sim, Checks.touches(sim.rally, sim.recount))
 	Zone.addTouch(b.zone, sim.game)
@@ -783,9 +852,6 @@ end
 local mapDefenders: (Sim, Bot, number) -> ({ StillpointMath.Defender }, { any })
 
 -- R-050: the block-box growth the map (and the bot's own path check) uses.
-local function mapSafety(sim: Sim): number
-	return sim.opts.mapBlockSafety or Tune.get("Techniques.Stillpoint.MapBlockSafety")
-end
 local view: (Sim) -> { BotBrain.BotView }
 
 local function serverSpike(sim: Sim, b: Bot, t: number, gPrev: number): string
@@ -1014,6 +1080,7 @@ local function beginFreeze(sim: Sim, b: Bot)
 		+ TechniqueMath.cooldownFor(sim.opts.practice == true, sp.Cooldown, sp.PracticeCooldown)
 	b.press = nil
 	bump(sim, "stillpoints")
+	emit(sim, "freeze", { bot = b.id, team = b.team, contact = sim.freeze.contact })
 	log(sim, `Stillpoint by {b.id} at {fmtV(sim.freeze.contact)}`)
 end
 
@@ -1082,10 +1149,23 @@ local function endFreeze(sim: Sim)
 			targetReason = targetReason,
 			hasPath = traj ~= nil,
 		})
+		emit(sim, "decision", {
+			bot = hitter.id,
+			action = "pick",
+			params = {
+				cell = cell,
+				snapped = snapped,
+				blue = blue,
+				reason = reason,
+				accepted = pickWhy == nil,
+				why = pickWhy,
+			},
+		})
 		if pickWhy == nil and traj and snapped then
 			event = "pick"
 			FreezeClock.finish(sim.clock, sim.real)
 			sim.freeze = nil
+			emit(sim, "unfreeze", { bot = hitter.id, event = "pick" })
 			Stamina.spendForTouch(
 				hitter.stamina,
 				Config.Stamina.SpikeCost * zoneMult(hitter, f.gameAt).staminaCost,
@@ -1129,6 +1209,7 @@ local function endFreeze(sim: Sim)
 		return -- still frozen, waiting for the pick
 	end
 	sim.freeze = nil
+	emit(sim, "unfreeze", { bot = hitter.id, event = "timeout" })
 	bump(sim, "freezeTimeouts")
 	local exit = TechniqueMath.freezeExit(event, sameBall)
 	if exit.drop and ball then
@@ -1203,6 +1284,7 @@ local function replan(sim: Sim)
 					b.stance = false
 				end
 				b.task = task
+				emit(sim, "decision", { bot = id, action = task.kind, params = task })
 			end
 		end
 	end
@@ -1245,6 +1327,7 @@ local function toss(sim: Sim, b: Bot, task: Task)
 		if plan then
 			plan.aim = task.aim
 			b.task = plan
+			emit(sim, "decision", { bot = b.id, action = "jumpserve", params = plan })
 		else
 			bump(sim, "jumpServeNoPlan")
 			b.task = { kind = "base", goal = b.pos, goalAt = sim.game, facing = b.facing }
@@ -1266,6 +1349,11 @@ local function toss(sim: Sim, b: Bot, task: Task)
 		task.tossAt = nil
 		bump(sim, "floaters")
 	end
+	emit(
+		sim,
+		"decision",
+		{ bot = b.id, action = "toss", params = { style = task.style, pressAt = task.pressAt } }
+	)
 	log(sim, `toss {task.style} by {b.id}`)
 end
 
@@ -1305,6 +1393,7 @@ local function stepBot(sim: Sim, b: Bot, gPrev: number, g: number)
 	if Zone.canActivate(b.zone, g) then
 		Zone.activate(b.zone, g)
 		bump(sim, "zones")
+		emit(sim, "decision", { bot = b.id, action = "zone", params = {} })
 	end
 	local z = zoneMult(b, g)
 	local air = b.air
@@ -1407,6 +1496,11 @@ local function stepBot(sim: Sim, b: Bot, gPrev: number, g: number)
 					b.blockHeld = task.kind == "block"
 					task.jumpAt = nil
 					bump(sim, "jumps")
+					emit(sim, "decision", {
+						bot = b.id,
+						action = "jump",
+						params = { charge = used, vy0 = vy0, running = running, start = b.pos },
+					})
 				end
 			end
 			local diveAt = task.diveAt
@@ -1418,6 +1512,11 @@ local function stepBot(sim: Sim, b: Bot, gPrev: number, g: number)
 					b.dive = { at = g, dir = task.diveDir or b.facing, start = b.pos, used = false }
 					b.facing = task.diveDir or b.facing
 					bump(sim, "dives")
+					emit(
+						sim,
+						"decision",
+						{ bot = b.id, action = "dive", params = { dir = b.facing, start = b.pos } }
+					)
 				end
 			end
 			if task.kind == "serve" and task.tossAt and g >= task.tossAt then
@@ -1430,6 +1529,7 @@ local function stepBot(sim: Sim, b: Bot, gPrev: number, g: number)
 		local kind = task.pressKind :: string
 		task.pressAt = nil
 		b.press = { kind = kind, from = g, untilT = g + bufferOf(kind) }
+		emit(sim, "decision", { bot = b.id, action = "press", params = { kind = kind } })
 	end
 	local press = b.press
 	if press and g > press.untilT then
@@ -1632,6 +1732,14 @@ local function stepBall(sim: Sim, gPrev: number, g: number)
 					break
 				end
 				bump(sim, "reject_" .. c.kind .. "_" .. result)
+				emit(sim, "touch", {
+					who = c.bot.id,
+					team = c.bot.team,
+					kind = c.kind,
+					contact = Trajectory.positionAt(ball.traj, c.t),
+					accepted = false,
+					reason = result,
+				})
 				if sim.ended then
 					return
 				end
@@ -1652,6 +1760,7 @@ local function stepBall(sim: Sim, gPrev: number, g: number)
 			a = evT
 			if ev == "net" then
 				log(sim, `net at {fmtV(plan.netPos :: Vector3)}`)
+				emit(sim, "net", { pos = plan.netPos, part = "net" })
 				bump(sim, "netHits")
 				if sim.pick and sim.pick.version == ball.version then
 					finishPick(sim, nil, "net")
@@ -1659,6 +1768,7 @@ local function stepBall(sim: Sim, gPrev: number, g: number)
 				setBall(sim, BallSim.netBounce(ball.traj, evT), ball.kind, ball.toucher, evT, ball.serve)
 			elseif ev == "tape" then
 				log(sim, `tape at {fmtV(plan.tapePos :: Vector3)}`)
+				emit(sim, "net", { pos = plan.tapePos, part = "tape" })
 				bump(sim, "tapes")
 				if sim.pick and sim.pick.version == ball.version then
 					finishPick(sim, nil, "tape")
@@ -1674,6 +1784,11 @@ local function stepBall(sim: Sim, gPrev: number, g: number)
 				if sim.pick and sim.pick.version == ball.version then
 					finishPick(sim, nil, "antenna")
 				end
+				emit(
+					sim,
+					"land",
+					{ pos = Trajectory.positionAt(ball.traj, evT), result = "Antenna", side = side }
+				)
 				endRally(sim, winner, "Antenna", `side {side}`)
 				return
 			else
@@ -1721,6 +1836,11 @@ local function stepBall(sim: Sim, gPrev: number, g: number)
 					elseif reason ~= "out_of_range" then
 						task.stillpoint = false -- spike normally instead
 						bump(sim, "stillpointRejected_" .. reason)
+						emit(sim, "decision", {
+							bot = b.id,
+							action = "stillpoint",
+							params = { accepted = false, reason = reason },
+						})
 					end
 				end
 			end
@@ -1740,8 +1860,9 @@ local function checkFrame(sim: Sim)
 	end
 end
 
-function MatchSim.frame(sim: Sim)
-	sim.frame += 1
+MatchSim.SNAP_EVERY = 30 -- frames between MatchLog `snap` events (roots + ball, checked by the replay)
+
+local function frameBody(sim: Sim)
 	local gPrev = sim.game
 	local scoreBefore = { A = sim.score.A, B = sim.score.B }
 	sim.real += sim.dt
@@ -1771,6 +1892,23 @@ function MatchSim.frame(sim: Sim)
 	end
 	check(sim, Checks.score(scoreBefore, sim.score, sim.ended))
 	checkFrame(sim)
+end
+
+function MatchSim.frame(sim: Sim)
+	sim.frame += 1
+	frameBody(sim)
+	if sim.events and sim.frame % MatchSim.SNAP_EVERY == 0 then
+		local roots = {}
+		for _, b in sim.bots do
+			table.insert(roots, b.pos)
+		end
+		local ball = sim.ball
+		emit(sim, "snap", {
+			roots = roots,
+			ball = if ball then Trajectory.positionAt(ball.traj, sim.game) else nil,
+			score = { A = sim.score.A, B = sim.score.B },
+		})
+	end
 end
 
 -- Plays one rally (serve to point). Returns the winner.
@@ -1836,6 +1974,8 @@ function MatchSim.rally(sim: Sim): string
 		level(sim)
 	)
 	s.serveHoldFrom = sim.game
+	emit(sim, "rally", { n = sim.rallyNo, serving = serving, server = s.id, spot = spot })
+	emit(sim, "decision", { bot = s.id, action = "serve", params = s.task })
 	log(sim, `rally {sim.rallyNo}: {serving} serves ({s.id}), score {sim.score.A}-{sim.score.B}`)
 	while not sim.ended do
 		MatchSim.frame(sim)
