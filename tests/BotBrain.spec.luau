@@ -5,6 +5,7 @@
 local BotBrain = require("../src/shared/BotBrain")
 local Config = require("../src/shared/Config")
 local JumpMath = require("../src/shared/JumpMath")
+local Tune = require("../src/shared/Tune")
 local expect = require("./expect")
 
 local G, W, CUT = BotBrain.G, BotBrain.W, BotBrain.CUT
@@ -50,4 +51,34 @@ return function(test)
 			expect.equal(BotBrain.frameNoise(b), n)
 		end
 	end)
+
+	test(
+		"set direction: the shortest set never crosses the net (Studio: Bot1 at x 7.6 set to x -0.5)",
+		function()
+			local short = Tune.get("Set.ShortDistance")
+			local rows = {
+				-- p, target, side
+				{ Vector3.new(7.56, 6.2, 0), Vector3.new(4, 3, -9.29), 1 },
+				{ Vector3.new(-7.56, 6.2, 0), Vector3.new(-4, 3, 9), -1 },
+				{ Vector3.new(3, 6, 2), Vector3.new(2, 3, 2), 1 }, -- straight at the net, no Z: still turns along it
+				{ Vector3.new(1, 6, -5), Vector3.new(0.5, 3, -5), 1 }, -- setter right at the net: runs along it
+			}
+			for i, r in rows do
+				local p, target, side = r[1], r[2], r[3]
+				local dir = BotBrain.setDirection(p, target, side)
+				expect.near(dir.Magnitude, 1, 1e-6, `row {i} unit`)
+				expect.near(dir.Y, 0, 1e-9)
+				local d = math.max((Vector3.new(target.X - p.X, 0, target.Z - p.Z)).Magnitude, short)
+				expect.truthy(
+					(p.X + dir.X * d) * side >= 2 - 1e-6 or p.X * side < 2,
+					`row {i} lands on our side`
+				)
+				expect.truthy(dir.X * side <= 1e-9, `row {i} never away-from-net flip`)
+			end
+			-- A long set to a far hitter is untouched.
+			local far = BotBrain.setDirection(Vector3.new(20, 6, 0), Vector3.new(4, 3, 10), 1)
+			local want = Vector3.new(-16, 0, 10).Unit
+			expect.near((far - want).Magnitude, 0, 1e-6)
+		end
+	)
 end

@@ -431,8 +431,23 @@ local function receiveTask(w: World, b: BotView, t: number, p: Vector3, target: 
 	}
 end
 
+-- T-082 (found in Studio): a set never travels less than Set.ShortDistance, so a setter close to the net aiming at a
+-- spot ~4 studs off it sent the ball over the net. Keep the set's end on our side (>= 2 studs off the net): turn the
+-- direction toward running along the net (keeping its Z sign) just enough. `side` = our court's X sign.
+function BotBrain.setDirection(p: Vector3, target: Vector3, side: number): Vector3
+	local dir = TouchMath.flatUnit(flat(target) - flat(p)) or BotBrain.netFacing(side)
+	local d = math.max(flatDist(target, p), Tune.get("Set.ShortDistance"))
+	if (p.X + dir.X * d) * side >= 2 then
+		return dir
+	end
+	local maxIn = math.max(p.X * side - 2, 0)
+	local ax = -side * math.min(maxIn / d, 1)
+	local zs = if math.abs(dir.Z) > 1e-3 then math.sign(dir.Z) elseif p.Z > 0 then -1 else 1
+	return Vector3.new(ax, 0, zs * math.sqrt(math.max(1 - ax * ax, 0)))
+end
+
 local function setTask(w: World, b: BotView, t: number, p: Vector3, target: Vector3): Task
-	local dir = TouchMath.flatUnit(flat(target) - flat(p)) or BotBrain.netFacing(b.side)
+	local dir = BotBrain.setDirection(p, target, b.side)
 	local sc = Config.Set
 	local pitch = pitchFor(flatDist(target, p), sc.ShortDistance, sc.LongDistance, 1)
 	pitch = math.clamp(pitch + BotBrain.range(w.rng, -3, 3), 0, 90)
