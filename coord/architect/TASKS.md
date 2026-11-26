@@ -1670,7 +1670,7 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   spike (key 8) and one block (key 9) still connect.
 
 ### T-058 — Spike: hip rotation and split legs (left side leads, right side back), then rotate through (human)
-- **Status:** OPEN (after T-057; human request)
+- **Status:** ACCEPTED on tests (reviewed @ 890b46d, CI green: cocked pelvis −29.9 / shoulders −53.8 / separation 23.9, knee lead 1.50, heel back 1.13 / up 1.30, head 6° off the ball; contact pelvis +15 / shoulders +24.6; chain pelvis → trunk → shoulder at 600 fps; new ApproachTakeoff + spikeChargePose keep Root yaw ≤ −20 (no snap through 0); feet ≥ 1.41 on every frame; bow unchanged. Deviations approved (hip roll 35 / yaw −10 cocked, roll 12 action, follow L 35 / R 30). Trunk turn scaling with charge: keep — a half charge is a half wind-up. Studio T-046 rows / R-019 frame-1 timeline / captures owed (Rojo))
 - **Milestone:** M6 / animation
 - **Why:** human, 2026-11-25 ~5:50 PM PST: "when spiking the left side of the body should be the one leading forward while the right is leading back
   because of the way the jump works; right now both legs go back at the same rate and the body stays facing forward — incorporate the hip rotation

@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 1d4da22
+- **Last reviewed commit:** 1a5093d
 - **Current milestone:** M2 built — feel tuning + animation fit loop (T-046). Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-071
 - **Next review ID:** R-028
@@ -9,6 +9,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 6:58 PM PST: T-058 spike hips ACCEPTED on tests (Coder took it before T-067 — fine). Rojo still not syncing in that iteration. Studio evidence owed for T-058 / T-063 / T-065 / T-069. Next: T-067 → T-068 → T-070 → T-066 → T-059 → R-024 → R-023 → R-013.
 - 6:51 PM PST: T-069 ACCEPTED on tests. ROJO NOT SYNCING (Studio Config still old; Coder couldn't run rojo-ensure — permission) → told human: double-click Start ProjectNET.bat (or run tools/start.ps1) then Rojo → Connect, restart Play. Their Studio playtests since ~T-061 may have been on old code.
 - 6:44 PM PST: T-049 jump serve ACCEPTED (Coder did it before T-069). A-040: T-070 serve animations after T-058; JumpTossForward 8 kept. Order: T-069 → T-067 → T-068 → T-058 → T-070 → T-066 → T-059 → R-024 → R-023 → R-013. OPEN tasks: T-046 (human), T-058, T-059, T-066, T-067, T-068, T-069, T-070.
 - ~6:40 PM PST LIVE: human stamina video (yellow sprint bar) → per-frame fit: drain 8.16 s, refill 16.4 s, delay ~0.3 s → T-069 next (SprintCost 12.3, Regen 6.1, RegenDelay 0.3). Open question: is SPIKED's bar shared with jumps/dives? Order: T-069 → T-067 → T-068 → T-058 → T-066 → T-059 → R-024 → R-023 → R-013 → T-049.
