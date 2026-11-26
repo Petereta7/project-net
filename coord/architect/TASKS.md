@@ -2427,7 +2427,7 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   - Write the stage-2 plan and the compute estimate for the human before starting.
 
 ### T-086 — Replays, part 1: record every round frame by frame on the server; ReplayTrack format; send it to a client (human)
-- **Status:** OPEN — **lane [B]**, next for Coder B after R-054 step 1 (pure modules + server service with offline tests). T-087 (lane A) builds on it.
+- **Status:** **STEP 1 (spec 1 + 2 + Config) ACCEPTED 10:21 AM PST @ 1d00902 (Coder B)** — ReplayTrack (bounds-checked read, fuzzed malformed buffers, split / join in any order), ReplayClock (freezes at real time), sim-fidelity rows at 30 / 60 / 144 fps (roots within quantisation, ball within 1e-4), 0.09 ms/frame avg / p99 ≤ 0.23 ms, 12.3 KB/s at 60 fps. Step 2 (ReplayService, spec 3) claimed 10:17. T-087 (lane A) builds on it.
 - **Milestone:** M7 / AI + testing (also a player feature)
 - **Why:** human 2026-11-26 ~7:20 AM PST: "when recording a game I can replay it in a replay menu and the bots will re-enact that exact round frame perfectly".
   Human answers: **kept for this session only**, **free camera**, **only the viewer sees it**. GDD §3.14.
