@@ -522,19 +522,21 @@ local Config = {
 			ElbowComp = -13.5, -- T-055 (fit: the elbow straightens as the trunk lifts), degrees of elbow pitch at the inhale peak (keeps the palms planted)
 		},
 		IdleMaxSpeed = 0.5, -- T-059 TUNE, studs/s: standing slower than this with no other hold = the Idle hold (our breathing replaces Roblox's idle)
-		-- T-059 idle breathing (PoseMath.idleBreathLayer), measured from the human's SPIKED idle clip (6.4 s, 30 fps): a visible
-		-- "ready" bob. Full on the Idle hold, half on the Ready / Stance / BlockReady / SetReady holds. Rate follows the stamina
-		-- fraction (TiredRate when empty, Rate when full); the phase is advanced, never recomputed, and starts per character.
+		-- T-059 idle breathing (PoseMath.idleBreathLayer). REVISED (human, 2026-11-25 ~9:15 PM PST): light, chest only - "when
+		-- people are breathing they don't bend their knees, their chest puffs up a little". No Root dip / knee bend and no arm
+		-- flare (the 7:30 PM SPIKED-clip values were 0.73 Hz, dip 0.28, flare 9, lead 0.25; the mechanism is kept, tunable).
+		-- Full on the Idle hold, half on the Ready / Stance / BlockReady / SetReady holds. Rate follows the stamina fraction
+		-- (TiredRate when empty, Rate when full); the phase is advanced, never recomputed, and starts per character.
 		IdleBreath = {
-			Rate = 0.73, -- T-059 TUNE, Hz at full stamina (clip: period 1.33-1.38 s)
-			TiredRate = 1.0, -- T-059 TUNE, Hz at zero stamina
+			Rate = 0.25, -- T-059 TUNE, Hz at full stamina (15 breaths / min)
+			TiredRate = 0.5, -- T-059 TUNE, Hz at zero stamina
 			Inhale = 0.4, -- T-059 TUNE, fraction of a breath spent inhaling (rising)
-			WaistLift = 2, -- T-059 TUNE, degrees of chest lift at the inhale peak
-			NeckLift = -1, -- T-059 TUNE, degrees of neck pitch at the inhale peak (keeps the head level)
-			Shrug = 0.04, -- T-059 TUNE, studs both shoulders rise at the inhale peak
-			RootDip = 0.28, -- T-059 TUNE, studs the body dips at the exhale bottom (clip: 5.5 % of the height), feet planted (leg IK)
-			ArmFlare = 9, -- T-059 TUNE, degrees of shoulder roll outward at the arm peak (clip: hand span 0.69 <-> 0.82 x height)
-			ArmLead = 0.25, -- T-059 TUNE, s the arm flare peaks before the bottom of the dip (arms lead, body follows)
+			WaistLift = 1.5, -- T-059 TUNE, degrees of chest lift (puff) at the inhale peak
+			NeckLift = -0.7, -- T-059 TUNE, degrees of neck pitch at the inhale peak (keeps the head level)
+			Shrug = 0.02, -- T-059 TUNE, studs both shoulders rise at the inhale peak
+			RootDip = 0, -- T-059 TUNE, studs the body dips at the exhale bottom, feet planted by leg IK (human: 0, no knee bend)
+			ArmFlare = 0, -- T-059 TUNE, degrees of shoulder roll outward at the arm peak (human: 0)
+			ArmLead = 0.25, -- T-059 TUNE, s the arm flare peaks before the bottom of the dip (only matters when ArmFlare > 0)
 		},
 		-- T-053 shuffle steps (§10.1 / §10.2): a leg layer added to the grounded holds (Stance, Ready, BlockReady,
 		-- SetReady) while the character moves (PoseMath.shuffle). One cycle = a left + right step pair.
