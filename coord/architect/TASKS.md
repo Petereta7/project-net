@@ -2277,6 +2277,13 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
     - `t_rise` comes from JumpMath for the blocker's charge.
     - At difficulty 1, the middle reads: it moves laterally only once the set's trajectory is visible (the frame after the setter
       touches).
+- **Added 3:28 AM PST (from T-082's bot-Stillpoint run):** `StillpointMath.botPick` scores cells by **flat distance** to the nearest
+  covered cell / defender, so max difficulty always picks a far corner when the court is open (predictable).
+  - In T-083, score Stillpoint cells (and normal attack cells) by the **defenders' intercept time** minus the ball's flight time to the
+    cell: the same time-to-intercept model as ball calling.
+  - At max difficulty, choose the best cell. If several are within 0.05 s of it, choose among them by seed, so the pick isn't always the
+    same corner.
+  - Keep `botPick`'s signature, so BotService doesn't change.
 - **Tests:**
   - formation positions for each rotation;
   - ball calling (2 bots equidistant → role priority; owner never switches while it can still make it);
