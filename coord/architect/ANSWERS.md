@@ -266,3 +266,9 @@ Root is client-owned, so set `AssemblyLinearVelocity` on the client; keep the ho
    floor contact later by 0.02–0.03 inside the spline, not delays) and accept **≥ 0.025 s** between chest → stomach → hips → thighs if the
    600 °/s limit holds; if it can't, keep 0.017 and say so — the captures will tell.
 5. Pass 2 after R-029 and T-072 (current order): live surface-gap readout, slide arms +0.05 for the live rig (hands ≥ −0.05), captures.
+
+### A-042 (re Q-014 — T-072 design cells)
+1. **RMB 1–3 frames before LMB in the air = block, then a normal spike:** keep it (T-023: a feint is RMB *during* the charge). No FeintLead window.
+2. **2nd LMB after the floater toss, before the toss is drawn:** yes, fix it (lane B, small): after sending a floater toss, an LMB press arms the
+   hit (`TryServe` for Serve.BufferTime once the toss is drawn) and never sends a second toss until NetServeHold has cleared and come back. Add the
+   harness row "PrimaryHit press (2nd) × own toss drawn" −3…+3 → all ✓.

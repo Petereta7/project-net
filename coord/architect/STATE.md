@@ -1,14 +1,15 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** cbd2fc3
+- **Last reviewed commit:** 2401498
 - **Current milestone:** M2 built — feel tuning + animation fit loop (T-046). Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-075
 - **Next review ID:** R-031
-- **Next answer ID:** A-042
+- **Next answer ID:** A-043
 - **Next run-request ID:** X-008
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 8:09 PM PST: T-072 ACCEPTED (InputLogic + 20-row input-window matrix in CI, 6 gaps fixed), R-030 CLOSED. A-042 (keep RMB-first = block; fix the floater double-toss press, lane B). Spot-check rotation: BodyAnimator next (the harness covers ActionController/CharacterController input now).
 - ~8:12 PM PST LIVE: human approved a SECOND CODER. PROTOCOL.md 'Two Coders' (A = Studio/Rojo clone project-net, B = no-Studio clone project-net-b; lanes [A]/[B] in the CURRENT ORDER; claims in coord/coder/CLAIMS.md; both push main with pull --rebase). T-074 (Coder A builds Start ProjectNET B.bat / start-b.ps1 / -Lane) FIRST. Lane B queue: T-073 → T-067 → T-068 → R-013. When reviewing, check STATUS lane tags and CLAIMS for duplicates.
 - ~8:06 PM PST LIVE: human asked how to go faster. Data: ~27 Coder commits 5:20–8:00 PM (≈ one unit / 6–7 min). Time sinks: Rojo outage (~1 h of Studio checks), Studio contention with the human's Play, rework from MY spec mistakes (T-057→T-061 misread, Q-013 arch sign, R-025 reference theory), long animation fit tasks (15–20 min), loop IdleSleep 600 / ErrorSleep 1800 → T-073. Offered: a 2nd Coder loop in a git worktree for Studio-free tasks (costs more usage, Config.luau conflicts) — human's call. Self-rule: check sign conventions / units against the code before writing numbers into a spec. T-072 landed 8:01 (not reviewed yet).
 - 7:55 PM PST: R-029 CLOSED (Studio: all 5 press offsets charge next frame). Spot-check #1 CharacterController → R-030 (Space held through touchdown never charges; dive has LandBuffer, jump doesn't). Next spot-check: BodyAnimator. Order: T-072 (+R-030) → T-066 pass 2 → T-071 → T-067 → T-068 → T-059 → R-024 → R-023 → R-013.

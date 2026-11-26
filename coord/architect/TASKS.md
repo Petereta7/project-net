@@ -10,9 +10,9 @@
 > press / release / event decision in a pure helper and table-test it at −3 … +3 frames around each transition it depends on (no input
 > silently dropped or double-counted; the pose starts within one frame). T-072 adds a harness for the existing inputs.
 > **CURRENT ORDER (overrides file order, updated 2026-11-25 8:12 PM PST; lanes per PROTOCOL.md "Two Coders"):**
-> **Lane A (Studio):** **T-074 second Coder setup** → T-072 finish (if not done) + R-030 → T-066 dive pass 2 → T-071 spike scrunch → T-059 idle breathing →
+> **Lane A (Studio):** **T-074 second Coder setup** → T-066 dive pass 2 → T-071 spike scrunch → T-059 idle breathing →
 > R-024 rest → R-023 → Studio evidence owed (T-058, T-063, T-065, T-069, T-070, and lane B's playtests).
-> **Lane B (no Studio):** T-073 loop waits → T-067 Stillpoint freeze → T-068 Stillpoint map + click (incl. dummies) → R-013 spawn.
+> **Lane B (no Studio):** T-073 loop waits → A-042 serve-toss double press → T-067 Stillpoint freeze → T-068 Stillpoint map + click (incl. dummies) → R-013 spawn.
 
 ---
 
@@ -2056,7 +2056,7 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   the SPIKED frames above); report the metric numbers and the timeline.
 
 ### T-072 — Input-timing audit: frame-window harness for every input around every state transition (human, after R-029)
-- **Status:** OPEN (after R-029 — same area; before T-066)
+- **Status:** ACCEPTED (reviewed @ 20436a4, CI green: InputLogic extracted (pure State + effects), InputSim 60 fps in Roblox order, 20 input × transition rows at −3…+3 in CI (0 gaps); 6 real gaps fixed (a–f: LMB before RMB, RMB-held take-off, LMB held into landing, keys held through dive end, Space held in air / dive / recharge / take-off frames, dive in take-off frames); Studio checks 1–3 within 1 frame. Q-014 → A-042)
 - **Milestone:** M2 / robustness
 - **Why:** human, 2026-11-25 ~7:50 PM PST: "make sure to include bugs like these as part of your routine inspections". R-029 was a 1–3 frame
   window where an LMB press was silently dropped. Find the rest before the human does.

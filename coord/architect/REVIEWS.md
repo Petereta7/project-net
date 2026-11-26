@@ -431,7 +431,7 @@
   after timeline in STATUS.
 
 ### R-030 — major (input dropped; found by the rotating spot-check, CharacterController) — Space pressed just before landing never starts a jump charge
-- **Status:** OPEN (after T-072 — fold the fix into the harness work if convenient; it is the same class as R-029)
+- **Status:** CLOSED (fixed by T-072 (e) @ 20436a4: pending held Space starts the charge on the touchdown frame, clock from the floor; harness row −3…+3 ✓; Studio: JumpCharge 15 ms after landing. LandBuffer tap left off — fine)
 - **Problem (CharacterController.luau ~571–580):** `InputController.Changed` → `Jump` down starts `charging` **only if `isGrounded(h)` at the
   press**. A Space press 1–3 frames (or any time) before touchdown, held through the landing, never starts a charge — the player has to release
   and press again. Releasing then does `releaseJump()` → `not charging` → nothing. Players naturally press jump right before they land (back-to-
