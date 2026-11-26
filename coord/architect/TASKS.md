@@ -21,7 +21,7 @@
 > isn't running); if Coder B starts, B takes T-068's pure parts (`TouchMath.buildSpikeTo`, `StillpointMath` coverage grid + tests) while A does
 > T-067. **R-024 CLOSED @ 87c12b1; Coder A claimed T-067 (10:08 PM).**
 > **T-068 follow-up DONE @ a16f2e2 (reviewed 11:27 PM: R-039 / R-041 / A-043 fixed, freeze rows in, real-input freeze + click verified). T-068 still needs R-042 + the human's 2-player run (HUMAN.md).**
-> **T-068 ACCEPTED 12:03 AM (R-042 fixed; 2-player run owed by the human). T-080 ACCEPTED 12:17 AM. Next: R-043 practice-serve facing race (+ A-045.1 serve fires at hand height, + R-033 Fix 2) → T-082 bot players in Studio (human 11:52 PM) → X-009 Studio boundary check.**
+> **T-068 ACCEPTED 12:03 AM (R-042 fixed; 2-player run owed by the human). T-080 ACCEPTED 12:17 AM. R-043 + A-045.1 + R-033 Fix 2 FIXED 12:36 AM. Next: T-082 bot players in Studio (human 11:52 PM) → **R-035 toss prediction (moved up: at lag 0.1 the drawn toss arrives a round trip late and a normally-timed serve press whiffs)** → X-009 Studio boundary check (+ the serve hand trace and jump-toss hit check owed from R-043).**
 > **Lane B (Coder B; Coder A after T-082 if B isn't running): T-081 headless bot matches (human 11:52 PM) → T-083 6v6 team AI at max difficulty → T-084 match recording + replay → T-085 self-play "godlike" bot (human 12:30 AM; stage 2 learned policy needs the human's go-ahead).**
 > **Then R-038 Stillpoint freeze starts at the press (part of the ability, before T-078).**
 > **Then T-079 bug-class guards (30/60/144 fps rows, clock + float32 lint, malformed payloads) — lane B; Coder A if B isn't running.**

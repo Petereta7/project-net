@@ -578,7 +578,7 @@
   (attribute false) is set before SetTrajectory, so at 0 lag there is no frame with both or neither ball; prediction timeout / reject paths
   are fine for touches (auth always non-nil there).
 
-### R-043 — major (found by Coder A in A-044's Pass, Q-016.2) — about half the practice floater tosses can't be hit: the server builds the toss from its own root facing, not the client's
+### R-043 — major [FIXED @ 4c2bc68, verified 12:36 AM PST: tossRoot trust check at the rewound time, FaceRequest, 20/20 floaters hit incl. ±40° turned, 6/6 at lag 0.1; A-045.1 contact +0.20 over the centre (was +1.44); R-033 Fix 2 done (state|ray, origin from the floor). Owed into X-009: per-frame hand trace + jump-toss hit check] (found by Coder A in A-044's Pass, Q-016.2) — about half the practice floater tosses can't be hit: the server builds the toss from its own root facing, not the client's
 - **Status:** OPEN — **lane A, next** (before T-082). Pure + server + client. Do it together with A-045.1 (serve fires at the hand's height)
   and R-033's Fix 2 (toss origin from the floor).
 - **Problem (`ServeService.onToss` line 133 / `PracticeService.giveServe`):**

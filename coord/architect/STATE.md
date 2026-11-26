@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 258b85c
+- **Last reviewed commit:** 2e252c8
 - **Current milestone:** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-086
 - **Next review ID:** R-044
@@ -9,6 +9,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 12:36 AM PST LIVE: R-043 + A-045.1 + R-033 Fix 2 verified (4c2bc68). R-035 moved up after T-082 (lag 0.1: serve press at the normal time whiffs). Made the human a bot-plan doc (claude.ai/artifact/QE7fTyo2nRXAejGFr5FwuD) + pasteable summary. Coder A next: T-082.
 - 12:40 AM PST LIVE: human: reward system for the AI → added **BotReward** to T-085 (±1 per point primary; shaped terms capped ±0.5/rally, potential-based; hard penalties for rejected touches / tolerance-only touches / invariant failures = no exploit learning; reward events logged via T-084; reward-hacking watch).
 - 12:35 AM PST LIVE: human: 6v6 bots at max difficulty, record outcomes + actions, build a "godlike" bot → **T-083** (team AI: formations / rotation / roles / ball calling / attack by coverage / block timing; Difficulty knob default 1 = no added error; never cheats — same Actor checks, only observable info), **T-084** (MatchLog JSONL + deterministic replay + Studio RecorderService + match_stats), **T-085** (stage 1 evolutionary self-play tuning, champion ≥ 70 % vs hand-tuned, exploits = disqualified + R-###; stage 2 learned policy needs human go-ahead). Lane B after T-081.
 - 12:17 AM PST LIVE: A-044 done (1cc8fd1) → **T-080 ACCEPTED**. Q-016 → **A-045**: serve fires when the falling ball reaches the hand height (not sphere entry; ServePunch can't reach the sphere top anyway). **R-043 major**: half the practice floater tosses unhittable (server builds the toss from its own facing; client owns the root) → toss carries the client root, checked like touches; Face request on giveServe. Lane A next: R-043 (+A-045.1 +R-033 Fix 2) → T-082.
