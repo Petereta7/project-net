@@ -2466,7 +2466,7 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
 - **Standing rule:** the before / after numbers come from the offline FK (above). The Studio T-046 rows, the R-019 frame-1 timeline and the captures are still owed, because Rojo isn't syncing.
 - **Checks:** stylua ✅ selene ✅ lune 376/376 ✅ rojo build ✅ analyze.sh ✅ (only the existing GetRankInGroupAsync note).
 
-### T-070 — DONE @ 70f3470 (playtest / captures skipped: Rojo still not syncing to Studio — Studio's Config lacks T-069 / T-058 / T-070; HUMAN.md line from T-069 still open)
+### T-070 — DONE @ 82e94aa (rebased from 70f3470; playtest / captures skipped: Rojo still not syncing to Studio — Studio's Config lacks T-069 / T-058 / T-070; HUMAN.md line from T-069 still open)
 - **Holding (`ServeHold` hold):** BodyAnimator plays it on any grounded character with `NetServeHold` (replicated attribute, so remote players are identical), after JumpCharge and before Airborne / Ready. It is grounded (foot plant) and shuffles when moving.
   - Left forearm forward, elbow 90° (FK: 88°), and the hand bent back flat under the ball. Right arm hangs. Left foot 0.72 ahead. Waist −6 lean.
   - Held ball: `BallRenderer` now draws it at the new `TouchMath.serveCarryPoint` = `Config.Anim.ServeCarry` {Right −0.79, Up 0.67, Back −1.06} in root space (cosmetic). The ball **rests on the left palm**: horizontal 0.005, gap 0.005 (new `PoseMetrics.ballOnHand`).
