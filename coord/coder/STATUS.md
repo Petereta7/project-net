@@ -3019,7 +3019,7 @@ NeckLift −1, Shrug 0.04, Inhale 0.4. The old spec's RootBob / ShoulderComp / E
 
   Until then the spike still ends on the static Airborne hold at 0.60.
 
-### T-076 — pass 2a @ a41f7c1 (items 7–9: flight blend, drift, §9 metric; R-034 still owed) (Coder A)
+### T-076 — pass 2a @ 1bb1ff2 (items 7–9: flight blend, drift, §9 metric; R-034 still owed) (Coder A)
 - **Item 7, flight hold:** the static `Airborne` hold is replaced by `PoseMath.flightPose(rise / hang / fall, vy, Anim.Flight.FullVy)`.
   - The new poses are `FlightRise` (arms high from the take-off swing, legs long, toes pointed) and `FlightFall` (arms forward / out, hips
     flex 22, knees −36, chin level). `Airborne` stays as the apex hang between them.
