@@ -2259,7 +2259,7 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
 - Console: clean (the known `rbxassetid://203785492` lines only).
 - Next: T-060 (net height).
 
-### T-060 — DONE @ 32a8eca
+### T-060 — DONE @ 88605ec (rebased from 32a8eca)
 - **h = 5.089** (T-062 normalized R15, Head top − floor, accessories excluded; Studio again this run: head top 5.093). This also answers X-006:
   the old net was 7.5 / 5.089 = **1.47 ×**.
 - `Config.Court.NetHeight` 7.5 → **10.4**, `NetDepth` 3 → **5.1** (each with the T-060 comment), new `Court.CharacterHeight = 5.089`.
