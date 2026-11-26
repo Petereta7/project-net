@@ -40,3 +40,4 @@ T-084 (sim part: MatchLog + --record + match_replay + match_stats; RecorderServi
 T-083 IN-GAME (BotService ↔ BotTeam 6v6 + A-047 fair teams + PracticeDifficulty + R-052 label) claimed by A @ 2026-11-26 04:39 local
 R-051 claimed by B @ 2026-11-26 04:52 PST
 R-053 claimed by B @ 2026-11-26 05:20 PST
+R-037 Studio lag Pass (Zone-end ±2 frames, lag 0.1) claimed by A @ 2026-11-26 05:05 local
