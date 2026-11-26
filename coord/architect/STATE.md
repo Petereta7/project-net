@@ -9,6 +9,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- ~7:35 PM PST: human SET clip (34 s, self-sets, camera behind + auto zoom-out) → contact just above the head with both hands, golden ring-burst VFX at every set contact; ball goes straight up off-screen so apex not measurable; contact-to-contact 2.0–4.4 s (varies). No task yet — asked human for a side view (camera still, net in frame) + whether they want the contact VFX.
 - ~7:30 PM PST: human SPIKED idle clip → bob 0.73 Hz, body dips 0.28 stud (feet planted), arms flare ±9° leading the dip by 0.25 s → T-059 updated. Next: analyse the human's SET clip.
 - ~7:22 PM PST LIVE: human SPIKED spike clip → contact ≈ 3.40 s, tuck peak +0.15…+0.30, unfold by +0.45 → T-071 (SpikeScrunch key: hips +105, knees −120, Waist −40, Root −15, arms wrapped; hip speed ≥ 700°/s; dial Anim.SpikeScrunch 0–1.5). Order: R-028 → T-071 → T-067 → T-068 → T-066 → T-059 → R-024 → R-023 → R-013.
 - 7:16 PM PST LIVE: human screenshot: manual `rojo serve` crashed — Snapshot error Access is denied (os error 5) on src/shared/Config.luau, then unwrap NotFound panic (change_processor.rs:172) → R-028 major DO FIRST (keepalive only, check newer Rojo release, reduce churn, one HUMAN line per outage, allow rojo-ensure). Told human: run Start ProjectNET.bat (keepalive) not plain rojo serve, then Rojo → Connect.
