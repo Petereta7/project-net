@@ -6,7 +6,10 @@
 > (human, 2026-11-25):** if a task changes input, timing, jump, charge or any state an animation reacts to, re-run the pose / one-shot harnesses
 > for every affected move **and the transition at the changed moment** (the pose must start within one frame of its gameplay event; no one-shot may
 > delay a pose the player asked for) and put the before/after timeline in STATUS. See ANIMATION_RESEARCH §7.
-> **CURRENT ORDER (overrides file order, updated 2026-11-25 7:47 PM PST):** **R-029 spike press after Space release** → T-066 dive (WIP) →
+> (3) **input-timing edge cases (human, 2026-11-25, after R-029):** every task that touches input or state transitions must put the
+> press / release / event decision in a pure helper and table-test it at −3 … +3 frames around each transition it depends on (no input
+> silently dropped or double-counted; the pose starts within one frame). T-072 adds a harness for the existing inputs.
+> **CURRENT ORDER (overrides file order, updated 2026-11-25 7:47 PM PST):** **R-029 spike press after Space release** → **T-072 input-timing audit** → T-066 dive (WIP) →
 > T-071 spike scrunch → T-067 Stillpoint freeze → T-068 Stillpoint map + click → T-059 idle breathing → R-024 rest → R-023 → R-013.
 > Studio evidence owed (Studio is synced again): T-058, T-063, T-065, T-069, T-070.
 
@@ -2051,3 +2054,21 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   knees ≥ −40); no §8 clamp; no leg overlap; landing one-shot timing unchanged.
 - **Playtest / captures (only when the human isn't in Play):** side capture series at contact, +0.08, scrunch peak, +0.35, landing (compare with
   the SPIKED frames above); report the metric numbers and the timeline.
+
+### T-072 — Input-timing audit: frame-window harness for every input around every state transition (human, after R-029)
+- **Status:** OPEN (after R-029 — same area; before T-066)
+- **Milestone:** M2 / robustness
+- **Why:** human, 2026-11-25 ~7:50 PM PST: "make sure to include bugs like these as part of your routine inspections". R-029 was a 1–3 frame
+  window where an LMB press was silently dropped. Find the rest before the human does.
+- **Spec:**
+  1. **Offline harness (`tools/input_windows.luau` + a spec):** drive the pure decision helpers (extract them from ActionController /
+     CharacterController where they're still inline) through scripted timelines at 60 fps: for each **input** (PrimaryHit press / release,
+     BumpStance press / release, Jump press / release, SetForward / SetBackward, Dive, Recharge, Sprint, Technique1) × each **transition**
+     (Space release / OnTakeoff, Humanoid Jumping, FloorMaterial → Air, Landed, stance enter / exit, serve hold / toss / hit window, set / spike /
+     receive buffer arm / expiry, dive start / end), place the input at −3 … +3 frames from the transition and record the outcome (what started,
+     what was sent, what pose). Flag: dropped input, double action, wrong action, pose late > 1 frame.
+  2. Report the full matrix in STATUS (✓ / ✗ per cell) and fix every ✗ in this task if it's small (< ~20 lines each); bigger ones become a
+     `Q-###` with the proposed fix.
+  3. Keep the harness in CI (lune test) so a future change that reopens a gap fails.
+- **Playtest (Studio, only when the human isn't in Play):** spot-check the three worst cells from the matrix with InputInject at the exact frame
+  offsets; before / after timeline.

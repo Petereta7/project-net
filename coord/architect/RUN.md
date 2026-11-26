@@ -20,6 +20,14 @@ You are the **Architect** for Project NET. You design, plan, and fact-check. You
    - **Math:** recompute any formula by hand (or in Python in your workspace) and check the test values.
    - Tests exist for new pure modules and actually assert the spec'd cases.
    - Coder's reported check results are plausible (CI status, playtest notes).
+   - **Input-timing / state-gap audit (human, 2026-11-25, after R-029):** for every changed input handler, state machine or
+     animation trigger, list each state transition it depends on (Space press / release, take-off call, Humanoid Jumping, FloorMaterial
+     = Air, Landed, stance enter / exit, serve hold / toss, buffer arm / expiry, dive start / end, freeze start / end) and ask: *what
+     happens to a press, release or event that arrives 1–3 frames before, at, or 1–3 frames after this transition?* Any window where
+     input is silently dropped, double-counted, or the pose doesn't start within one frame of its gameplay event is a finding (usually
+     major). Require the decision in a pure helper with a table test covering those frame offsets.
+   - **Each run, also spot-check one existing controller** (rotate: ActionController, CharacterController, BodyAnimator, TouchService,
+     ServeService, BallRenderer) for the same class of gaps, even if it didn't change; note which one in STATE.md.
 5. Write findings to `REVIEWS.md` (`R-###`, severity, file:line, problem, exact fix). Be concrete enough that
    the Coder can fix without asking.
 6. Close verified `R-### FIXED` items. Mark tasks `ACCEPTED` when criteria met and no blocker/major open.
