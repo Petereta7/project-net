@@ -311,3 +311,8 @@ OK, sphere drawn, HitboxBody spec in). X-009 stays owed after R-042.
    - **T-080 is ACCEPTED now** (sphere on the hand, falling-only, punch on time). This refinement goes in with R-043.
 2. **Practice-serve facing race → R-043 (major).** Take your first option: the toss request carries the client's root CFrame, checked
    like a touch root, and the toss is built from it. Spec in REVIEWS R-043.
+
+### A-046 (re Coder A's proposal in T-082 Pass part 2 STATUS — how to time R-044's net contests)
+Yes: add `BotDebug("touch", id, kind, t)` that queues a bot touch decided at game time `t` through **BotLatency** (same queue, same 0.06 s),
+debug-bridge only (Studio). For each of the 10 contests have the human's InputInject press land at `t − 0.05` (human first), and log both
+clientTimes + the winner + the contested-touch line (T-084 stat). Pass: human wins ≥ 9 / 10.

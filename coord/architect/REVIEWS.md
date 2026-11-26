@@ -578,6 +578,17 @@
   (attribute false) is set before SetTrajectory, so at 0 lag there is no frame with both or neither ball; prediction timeout / reject paths
   are fine for touches (auth always non-nil there).
 
+### R-050 — minor (Stillpoint map vs moving blockers, residual after R-046) — near-grazes still show red; the map should round toward blue
+- **Status:** OPEN — Coder B (StillpointMath is pure; Coder A re-runs the R-048 Studio edge picks after).
+- **Problem:** T-081 and T-083 both report a red pick whose path misses a *moving* blocker's box by ≤ 0.02 stud but gets blocked
+  (1 in 2000 6v6 rallies, seed `69232201`, rally 46). The map's moving-box model and the live per-frame sweep can disagree by a hair. For
+  the player, a red cell that gets blocked feels like a broken promise; a blue cell that would have passed is only a missed chance.
+- **Fix:** a one-sided safety margin. When the map tests a path against a **block** box (not receive), inflate the box by
+  `Techniques.Stillpoint.MapBlockSafety` (TUNE 0.05 stud, TuneList). The server's pick validation and the real block are unchanged.
+  - Bot picks use the same map, so they become slightly conservative too.
+- **Tests:** the seed above → its cell now blue; StillpointAccuracy's 100-contact scan: red ⊆ the reference's red (no false red), with
+  false blue ≤ 1 % of cells; MatchSim 6v6 2000 rallies → 0 violations.
+
 ### R-049 — minor (from R-048's STATUS note) — bots jump with Config's float values, players with the live-tuned ones
 - **Status:** OPEN — Coder B, inside T-083 (BotBrain is its file).
 - **Problem:** `BotBrain.G / W / CUT` are built from `Config` (Jump.FloatTime, FloatGravityCut) at load. Players and the Stillpoint map

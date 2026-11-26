@@ -22,7 +22,7 @@
 > T-067. **R-024 CLOSED @ 87c12b1; Coder A claimed T-067 (10:08 PM).**
 > **T-068 follow-up DONE @ a16f2e2 (reviewed 11:27 PM: R-039 / R-041 / A-043 fixed, freeze rows in, real-input freeze + click verified). T-068 still needs R-042 + the human's 2-player run (HUMAN.md).**
 > **T-068 ACCEPTED 12:03 AM (R-042 fixed; 2-player run owed by the human). T-080 ACCEPTED 12:17 AM. R-043 + A-045.1 + R-033 Fix 2 FIXED 12:36 AM. Next (re-ordered 12:48 AM — Coder A rightly noted T-082 needs T-081's BotBrain, and Coder B isn't running): **X-009 ✅ DONE 1:02 AM → T-081 ✅ ACCEPTED 1:43 AM → T-082 bot players in Studio (+ R-044) — code in 389d02b / 1f973f4, CI RED → **R-047 BLOCKER first (BotService type errors)** → R-046 → **R-048 (Stillpoint map can't see bots — fix before the Pass)** → **T-082 owed Studio Pass + bot polish, incl. BOTS USE STILLPOINT IN GAME (human 2:33 AM)** (you-vs-bots InputInject rally, Stillpoint vs jumping blocker, bot reset mid-freeze, lag run, R-044 contests; fix what the rallies show) → T-083 Studio part once Coder B's brain lands relative-motion hitbox sweeps (found by the bot sim) → R-035 toss prediction** (at lag 0.1 a normally-timed serve press whiffs). X-009 includes the serve hand trace + jump-toss hit check owed from R-043.**
-> **Lane B — Coder B (overnight order, human 2:32 AM: "let's hope the bots are polished when I wake up"):** finish **R-037** (claimed) → **T-083 6v6 team AI** (sim side, BotBrain is now in `src/shared`; coordinate with Coder A by staying out of BotService / TouchService — brain + MatchSim only; investigate T-081's wipes 76 % / ace 21 % / dives 62 %) → **T-084 match recording + replay** → then R-040 → R-045 (+ rewindTime NaN guard) → A-042 + R-033 Fix 1 → R-032. Studio Pass items in those tasks are left for Coder A (`Pass owed (Studio)` in STATUS).
+> **Lane B — Coder B (overnight order, updated 3:40 AM):** T-083 sim ✅ → **R-049 live jump tuning + botPick by intercept time + R-050 map safety margin** (finish T-083) → **T-084 match recording + replay** (+ contested-touch stat) → R-040 → R-045 (+ rewindTime NaN guard) → A-042 + R-033 Fix 1 → R-032. Studio Pass items stay with Coder A.
 > **Then R-038 Stillpoint freeze starts at the press (part of the ability, before T-078).**
 > **Then T-079 bug-class guards (30/60/144 fps rows, clock + float32 lint, malformed payloads) — lane B; Coder A if B isn't running.**
 > **Then T-078 spike SPIKED-style (human 10:25 PM: "make those changes once you finish the ability" — arm ×2.5 no wait, building wind-up, tuck on).**
@@ -2225,7 +2225,20 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   - Console clean.
 
 ### T-083 — 6v6 team AI at max difficulty: positions, rotation, roles, ball calling, block / dig choice (human)
-- **Status:** OPEN. Lane B (pure brain in the headless sim), after T-081. Studio part after T-082.
+- **Status:** **SIM SIDE ACCEPTED 3:40 AM PST** (Coder B, 16adc5b).
+  - It adds BotTeam: rotation, a 5-passer W, ball calling with costs, set choice, block read + timing, the attack by intercept margin, the
+    seam serve, and the Difficulty knob.
+  - 6v6 at max difficulty: 100 rallies in CI, 2000 in the report, 0 violations.
+  - The numbers are now sane:
+    - wipes went from 84 % of blocks to 8 %;
+    - outs from 21 % to 3 %;
+    - side-out is 57 %, kills 37 %, blocked 30 %.
+  - It also fixed a FreezeClock 1-ulp backwards-step bug.
+  - **Still owed:**
+    - **R-049** (live jump tuning; not mentioned in STATUS), Coder B next;
+    - the Stillpoint `botPick` scored by intercept time like the attack cells (the 3:28 note), Coder B;
+    - **R-050** map safety margin, Coder B;
+    - the Studio part (6v6 bots in Studio, formations captured), Coder A.
 - **Milestone:** M7 / AI
 - **Why:** human, 2026-11-26 12:30 AM PST: "do max difficulty and for testing purposes let's use the 6v6 and record the outcome and actions of
   the game … with all that info we will make a bot capable of being a godlike player". Long-term goal: an AI that you, or you and a friend,
