@@ -17,7 +17,7 @@
   1. **One serve ball:** `ServeService:GiveBall(player)` first calls `TakeBall` on every other holder (there is one ball). Add
      `ServeService:ClearAll()` for resets: clears `holding` (attributes off), `live`, `lastToss`.
   2. BotService `setMode` (every path) and the start of every Bots rally call `ClearAll()` before handing out the ball, so your hold is
-     dropped too. `despawn()` also clears `lastToss[b.bot]`, and drops `live` if `live.player` is a removed bot.
+     dropped too. `despawn()` also clears `lastToss[b.bot]`, and drops `live` if `live.player` is a removed bot. (Simplest: in ServeService:Start subscribe to `Actors.BotRemoving` like TechniqueService does — TakeBall, `lastToss[bot] = nil`, drop `live` if it is that bot.)
   3. A small pure helper is enough for the test, for example `ServeMath.handOff(holders, to) → (newHolders, taken)`. Or test through a fake
      Actor table if ServeService loads under Lune.
 - **Tests:**
