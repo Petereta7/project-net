@@ -3832,3 +3832,24 @@ added to HUMAN.md).
   - The practice label read "Practice: Off" after the mode was set through the debug bridge, because the server doesn't push it to the
     client. Key 4 itself not tested yet.
   - Every dive pass lands at (20.30, y, z), the same X each time. Worth checking against the dive target spec.
+
+### R-037 — FIXED @ d8bc21e (Coder B)
+- **Fix 1 (server):**
+  - `PlayerStateService:GetZoneMultipliers(player, t?)` uses `Zone.multipliers(state.zone, t or now())`.
+  - Every TouchService touch (receive, set, spike, block, dive, serve) passes its judged / rewound `t`. `blockerTops` passes `t` for the other player too.
+  - I also made one change the review didn't ask for: `SpendForTouch(player, cost, zoneT?)` takes its Zone **stamina-cost** multiplier at the judged `t`. Without it, the client's `touchExhausted` prediction would still disagree at the edge. The spend itself is still stamped `now()` (regen delay).
+  - `StillpointSpike` / `StillpointPower` keep `now()`, because game time is frozen there.
+- **Fix 2 (client):**
+  - `Types.PlayerStatePayload.zoneUntil: number?` holds the game time the Zone ends, nil while inactive. It comes from the new `Zone.activeUntilAt(z, t)`, and `samePayload` compares it.
+  - `zoneActive` stays in the payload for the HUD.
+  - `ActionController`, `CharacterController` (jump-charge cap, dive afford) and `HitboxVisualizer` now judge `Zone.activeAt(zoneUntil, GameClock.now())` each time they use it, instead of a boolean that arrives late.
+  - `Zone.activeAt` now accepts nil. New `Zone.multipliersAt(cfg, until, t)` gives the client the server's values.
+- **Fix 3** (stamping the activation edge with the press time) isn't part of this fix, as the review says. It belongs in the Zone-key task.
+- **Tests:**
+  - Zone.spec: multipliers at until − 1e-3 are active and at until inactive; `activeUntilAt`; an `activeAt` table (nil, 0, before, at and after the end); `multipliersAt` == `multipliers` at ±0.05, ±1e-3 and 0 around the end.
+  - InputWindows: two new rows, `receive_x_zone_end` and `spike_x_zone_end`, at −3…+3 frames and 30/60/144 fps. The client's predicted hitbox multiplier matches the server's judged one, with 0.1 s latency and the `MaxRewind` clamp. All cells pass.
+  - Mutation check: judging the server at receipt time turns the −3…−1 cells into fails, so the rows catch the old bug.
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · lune 600 passed / 0 failed ✅ · rojo build ✅
+- **Pass (Studio, lag 0.1, Zone ending ±2 frames): owed (lane A).**
+- **Next for Coder B:** T-083 (overnight order 9e65421: R-037 → T-083 → T-084).
+- **Rebase note:** merged with Coder A's `player: Actor` signatures; checks re-run after the rebase: lune 611 passed / 0 failed, rojo build ✅.
