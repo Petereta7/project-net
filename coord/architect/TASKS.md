@@ -21,7 +21,8 @@
 > isn't running); if Coder B starts, B takes T-068's pure parts (`TouchMath.buildSpikeTo`, `StillpointMath` coverage grid + tests) while A does
 > T-067. **R-024 CLOSED @ 87c12b1; Coder A claimed T-067 (10:08 PM).**
 > **T-068 follow-up DONE @ a16f2e2 (reviewed 11:27 PM: R-039 / R-041 / A-043 fixed, freeze rows in, real-input freeze + click verified). T-068 still needs R-042 + the human's 2-player run (HUMAN.md).**
-> **Then T-080 hitbox accuracy (claimed — finish it) → R-042 Stillpoint map accuracy (human 11:20 PM, the human's actual question — right after T-080) → X-009 Studio boundary check.**
+> **Then T-080 hitbox accuracy (built; A-044 left) → R-042 Stillpoint map accuracy (human 11:20 PM) → T-082 bot players in Studio (human 11:52 PM) → X-009 Studio boundary check.**
+> **Lane B (Coder B; Coder A after T-082 if B isn't running): T-081 headless bot matches (human 11:52 PM).**
 > **Then R-038 Stillpoint freeze starts at the press (part of the ability, before T-078).**
 > **Then T-079 bug-class guards (30/60/144 fps rows, clock + float32 lint, malformed payloads) — lane B; Coder A if B isn't running.**
 > **Then T-078 spike SPIKED-style (human 10:25 PM: "make those changes once you finish the ability" — arm ×2.5 no wait, building wind-up, tuck on).**
@@ -2107,6 +2108,92 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   - a practice spike at a full charge and at a tap: live traces of RightShoulder, Waist and the knees;
   - a back-view capture of 6 frames (charge start, +0.25, release, contact, tuck, landing) placed beside the human's clip frames;
   - console clean.
+
+### T-081 — Headless bot matches: thousands of simulated rallies per run, with invariant checks every frame (human)
+- **Status:** OPEN. Lane B (no Studio); Coder A takes it after T-082 if Coder B still isn't running.
+- **Milestone:** M2 / quality
+- **Why:** human, 2026-11-25 11:50 PM PST, "would it help to have bots play against each other" → "yep queue it". Bots catch the bug classes in
+  RUN.md step 4: stuck states (D), same-frame / re-entrancy (L), timing edges (A, F). They also produce real game data, e.g. how often a red
+  Stillpoint cell scores.
+- **Spec:**
+  1. **`tests/MatchSim.luau` (a test / tool helper, not shipped).** A fixed-step (`fps` parameter: 30 / 60 / 144) headless match between two
+     teams of N bots (N = 1…6).
+     - It runs the real shared modules: `BallSim` (plan, net bounce / tape / antenna), `Trajectory`, `TouchMath` (every hitbox, builder,
+       serve / spike / set / receive / block / dive velocity), `Rules` (applyTouch, pointWinner, faults, score), `Stamina`, `Zone`, `JumpMath`
+       (launch / float, `timeToLand`), `DiveMath`, `FreezeClock` / `TechniqueMath` / `StillpointMath` (Stillpoint).
+     - Server-side checks are re-implemented only as thin calls into those modules; any logic copied out of a Service is a smell, so move it
+       into a shared pure helper first and call that.
+     - Bot body = a point root with the T062 rig's root height and simple kinematics: run ≤ sprint speed 24.4, jump via JumpMath (tap /
+       full, standing / running), dive via DiveMath.
+  2. **Bot brain (pure, `tests/BotBrain.luau`; it can move to `src/shared/BotBrain.luau` later for T-082).**
+     - Read the live trajectory's `BallSim.plan` landing point and the time it gets there. The nearest bot on the receiving side runs to
+       intercept: the receive box must meet the ball on its path.
+     - Touch 1 = receive toward the setter spot.
+     - Touch 2 = set toward the attacker. The attacker times the jump with `JumpMath` so the spike sphere meets the ball near the apex.
+     - Touch 3 = spike: aim at a random in-court point with `buildSpikeTo` where possible, otherwise along the facing.
+     - Blockers jump at the net when the opposing attacker's set is in the air.
+     - Dive when the intercept can't be reached on foot.
+     - Serve: random floater or jump serve.
+     - **Stillpoint:** 20 % of spikes, when the cooldown allows, use the map: pick a random red cell 70 % of the time and a random blue cell
+       30 %.
+     - **Noise:** every decision gets a seeded random timing error (−3…+3 frames) and an aim error, so edge timings get exercised.
+       Everything is seeded and reproducible: print the seed on a failure.
+  3. **Invariants, checked every frame; a violation fails with the seed, frame, rally log and state dump.**
+     - The ball never passes through the net / antenna without a bounce.
+     - At most 3 team touches; no double touch except a block; Rules agree with an independent recount.
+     - Score only changes on a landing / fault; it always matches `Rules.pointWinner`.
+     - No bot is stuck: charging, diving, serve-hold, freeze or buffer states last no longer than their Config maximum + 1 frame.
+     - A freeze always ends within FreezeTime + 1 frame and the ball doesn't move during it.
+     - Stamina stays in [0, Max] and Zone points in [0, MaxPoints].
+     - The game clock never goes backwards (except the documented freeze step in R-038).
+     - Every Stillpoint pick lands within 0.1 of its cell centre. Every red pick is untouched by defenders that don't move after the
+       unfreeze. Every blue (block) pick vs a stationary blocker is blocked. This is the map-vs-reality check (R-042) done in bulk.
+  4. **`tests/MatchSim.spec.luau`:** CI runs 200 rallies at 60 fps plus 50 each at 30 and 144 fps (fixed seeds, < 10 s total). Zero invariant
+     violations.
+  5. **`tools/match_report.luau`** (local only, not CI): 10 000 rallies with random seeds. It prints rally length, touches per rally, point
+     reasons, side-out %, serve ace / fault %, spike kill %, block %, and Stillpoint pick → point % for red vs blue. Paste the report in
+     STATUS. If any number looks off, flag it.
+- **Tests:** the above. Each invariant gets one deliberately broken seed / state test to prove it fires.
+- **Acceptance:** CI green with 0 violations; every violation found while building it becomes an R-### candidate in STATUS (with its seed),
+  not a loosened invariant.
+
+### T-082 — Bot players in Studio: server-driven characters that receive / set / spike / block, replacing the frozen dummies (human)
+- **Status:** OPEN — **lane A, right after R-042 + A-044** (before X-009).
+- **Milestone:** M5 / techniques + practice
+- **Why:** human, 2026-11-25 11:50 PM PST, approved. Three uses:
+  - Stillpoint can be tested against blockers that **really jump** (R-042's moving-defender case, which anchored dummies can't show).
+  - Coder A can test "another player is affected" cases (standing rule 5 / class H) without the human running 2 players. This covers the
+    server and how other characters look on your screen. A real 2-client run is still needed now and then.
+  - It's a practice opponent the game needs anyway.
+- **Spec:**
+  1. **`BotService` (server).**
+     - Spawns R15 characters with the normalized Avatar body (T-062) on side B (count from a practice option: 1 / 3 / 6). Server-owned
+       physics.
+     - The Humanoid moves via `MoveTo` / velocity and jumps via the same JumpMath launch as players.
+     - Bots appear in TouchService / Rules **as players do**. A small `Actor` interface (root, team, airborne, blocking, diving, stamina,
+       Zone) is implemented by both players and bots. TouchService's checks take an Actor, so a bot's touch goes through the **same**
+       hitbox, rules and builders, with no special path. Remove DummyService's private block sweep: the blocker bot blocks through the real
+       TouchService block path.
+     - Bots' poses use BodyAnimator via the same replicated attributes players use (NetPose / NetAnimShot / NetBlocking …), so they animate
+       like players.
+  2. **Brain:** the T-081 `BotBrain` moved to `src/shared/BotBrain.luau` (pure, shared by both), driven by the server's GameClock. Bots
+     freeze with everyone during Stillpoint (anchored + held like players, R-039 paths).
+  3. **Practice menu:**
+     - key 4 cycles Dummies (static, as today) → Bots 1 → Bots 3 → Bots 6 → Off;
+     - the label shows the mode;
+     - in Bots mode the practice ball machine stops and the bots rally with you: they serve and play every ball that comes to their side.
+  4. **Debug bridge:** `NetDebug.BotDebug(op, args)` for Coder A's Studio runs (force a blocker jump at time t, place a bot, set its
+     velocity).
+- **Tests:** BotBrain tables (intercept point, jump timing vs JumpMath apex, block timing), Actor interface tests (a bot's receive /
+  block decided by the same functions as a player's — table with identical inputs → identical results).
+- **Playtest (Studio, lane A; standing rule 5 lag run included):**
+  - **(a) Rally:** you vs 3 bots for 2 minutes. Report rallies played, touches, errors, and console lines.
+  - **(b) Stillpoint vs a jumping blocker bot:** freeze when the blocker is rising (debug bridge timing). Pick 5 cells the map shows blue
+    because of the predicted (moved) block box and 5 red ones next to them. Every blue one is blocked and every red one lands. This is
+    R-042's Pass with real motion.
+  - **(c) Other characters:** a bot resets mid-freeze → it stays held (R-039). Bots' animations on your screen during receive / set / spike
+    / block (captures).
+  - Console clean.
 
 ### T-067 — Stillpoint, part 1: world freeze (everyone + the ball stop for 2 s, gray screen) (human)
 - **Status:** ACCEPTED (reviewed 10:36 PM PST @ 57a3837 / status 0e7a413; CI green). The GameClock design (game time = real time minus frozen
