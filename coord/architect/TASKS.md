@@ -9,7 +9,7 @@
 > (3) **input-timing edge cases (human, 2026-11-25, after R-029):** every task that touches input or state transitions must put the
 > press / release / event decision in a pure helper and table-test it at −3 … +3 frames around each transition it depends on (no input
 > silently dropped or double-counted; the pose starts within one frame). T-072 adds a harness for the existing inputs.
-> **CURRENT ORDER (overrides file order, updated 2026-11-25 7:47 PM PST):** **T-072 input-timing audit (+ R-030 jump pressed before landing)** → T-066 dive pass 2 →
+> **CURRENT ORDER (overrides file order, updated 2026-11-25 7:47 PM PST):** **T-072 input-timing audit (+ R-030 jump pressed before landing)** → **T-073 loop waits** → T-066 dive pass 2 →
 > T-071 spike scrunch → T-067 Stillpoint freeze → T-068 Stillpoint map + click → T-059 idle breathing → R-024 rest → R-023 → R-013.
 > Studio evidence owed (Studio is synced again): T-058, T-063, T-065, T-069, T-070.
 
@@ -2071,3 +2071,13 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   3. Keep the harness in CI (lune test) so a future change that reopens a gap fails.
 - **Playtest (Studio, only when the human isn't in Play):** spot-check the three worst cells from the matrix with InputInject at the exact frame
   offsets; before / after timeline.
+
+### T-073 — Coder loop: shorter idle / error waits (human asked to speed things up)
+- **Status:** OPEN (tiny; do it right after the current task)
+- **Why:** human, 2026-11-25 ~8:05 PM PST: "is there any way to make this process faster". `tools/coder-loop.ps1` waits **600 s** after an IDLE
+  iteration and **1800 s** after an error. The Architect reviews every ~5 min and often queues new work minutes after an IDLE, so the loop sits for
+  up to 10 min with work waiting; one transient error (rate limit, network) costs 30 min.
+- **Spec:** `$IdleSleep` 600 → **120**; `$ErrorSleep` 1800 → **exponential backoff 120 → 240 → 480 → 900 s max**, reset after a WORKED / IDLE
+  iteration; log each wait in `coord\coder\loop.log`. `$WorkSleep` 20 stays. Also: at the start of an iteration, if `git log` shows the last
+  Architect commit is newer than the loop's last iteration, skip any remaining idle wait (no-op if already running).
+- **Pass:** the loop log shows the new waits; one forced error (e.g. a bad prompt path in a dry run) backs off 120 → 240.
