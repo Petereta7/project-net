@@ -932,7 +932,8 @@ function BotService:IsOn(): boolean
 	return #bodies > 0
 end
 
--- R-048: every bot as a Stillpoint defender (Types.FreezeDefender, keyed by tostring(UserId)), from the body model: root,
+-- R-048: every bot as a Stillpoint defender (Types.FreezeDefender, keyed by tostring(UserId)), from the body model at
+-- the current game time (an airborne body evaluated at that instant, not its last Heartbeat step): root,
 -- facing, velocity (horizontal + the floated jump's vertical speed now, JumpMath.vyAfter), airborne, the block box
 -- (held = the body's block jump or the delivered ActionState, then TouchMath.blockActive), Zone end (rig NetZoneUntil).
 function BotService:GetFreezeDefenders(): { [string]: Types.FreezeDefender }
@@ -941,19 +942,28 @@ function BotService:GetFreezeDefenders(): { [string]: Types.FreezeDefender }
 	for _, b in bodies do
 		local air = b.air
 		local vel = Vector3.zero
+		local pos = b.pos
 		if air then
-			local vy = JumpMath.vyAfter(air.vy0, g - air.t0, BotBrain.G, BotBrain.W, BotBrain.CUT)
+			-- At the freeze instant, not the last Heartbeat step (b.pos is up to a frame old; a bot rising at 30 studs/s
+			-- would sit ~0.5 stud low on the map). Studio R-048 Pass: 5/5 red edge cells were blocked before this.
+			local tau = math.min(g - air.t0, air.landAt)
+			pos = Vector3.new(
+				air.start.X + air.hvel.X * tau,
+				STAND + BotBrain.rise(air.vy0, tau),
+				air.start.Z + air.hvel.Z * tau
+			)
+			local vy = JumpMath.vyAfter(air.vy0, tau, BotBrain.G, BotBrain.W, BotBrain.CUT)
 			vel = air.hvel + Vector3.new(0, vy, 0)
 		end
 		local airborne = air ~= nil
 		local held = (air ~= nil and air.block) or PlayerStateService:IsBlocking(b.bot)
 		local zoneUntil = b.rig:GetAttribute("NetZoneUntil")
 		out[tostring(b.bot.UserId)] = {
-			pos = b.pos,
+			pos = pos,
 			vel = vel,
 			facing = TouchMath.flatUnit(b.facing) or Vector3.new(-SIDE, 0, 0),
 			airborne = airborne,
-			block = TouchMath.blockActive(held, airborne, b.pos),
+			block = TouchMath.blockActive(held, airborne, pos),
 			zoneUntil = if type(zoneUntil) == "number" then zoneUntil else 0,
 			standY = STAND,
 		}
