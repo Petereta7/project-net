@@ -1089,6 +1089,20 @@ local Config = {
 		AntennaHeight = 2.5, -- T-005, studs an antenna rises above the net top
 		AntennaThickness = 0.2, -- T-005, studs
 	},
+
+	-- T-062 human: same body size for everyone. The server sets these HumanoidDescription scales on every spawn
+	-- (the Roblox defaults); clothing / colours / accessories / faces stay the player's own.
+	Avatar = {
+		Scales = {
+			HeightScale = 1, -- T-062 human: same body size for everyone
+			WidthScale = 1, -- T-062 human: same body size for everyone
+			DepthScale = 1, -- T-062 human: same body size for everyone
+			HeadScale = 1, -- T-062 human: same body size for everyone
+			ProportionScale = 0, -- T-062 human: same body size for everyone
+			BodyTypeScale = 0, -- T-062 human: same body size for everyone
+		},
+		AppearanceWait = 10, -- T-062, seconds to wait for the avatar to finish loading before normalizing anyway
+	},
 }
 
 -- T-042: settings defaults that mirror other Config switches (one source of truth).

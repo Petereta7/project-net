@@ -43,6 +43,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local Avatar = require(ReplicatedStorage.Shared.Avatar)
 local Config = require(ReplicatedStorage.Shared.Config)
 local JumpMath = require(ReplicatedStorage.Shared.JumpMath)
 local Net = require(ReplicatedStorage.Shared.Net)
@@ -242,6 +243,18 @@ local function getState(character: Model): CharState?
 		shin = legLength(character, "LowerLeg", "KneeRigAttachment", "AnkleRigAttachment", DEFAULT_SHIN),
 	}
 	states[character] = st
+	-- T-062: the server normalizes the avatar's scales after spawn (AvatarService, ApplyDescriptionAsync) and then sets
+	-- NetAvatarReady. Re-read the rig then: legIK needs the normalized leg lengths, and the joints may be new objects.
+	character:GetAttributeChangedSignal(Avatar.ReadyAttribute):Connect(function()
+		if states[character] ~= st then
+			return
+		end
+		st.joints = findJoints(character)
+		st.written = {}
+		st.animBase = {}
+		st.thigh = legLength(character, "UpperLeg", "HipRigAttachment", "KneeRigAttachment", DEFAULT_THIGH)
+		st.shin = legLength(character, "LowerLeg", "KneeRigAttachment", "AnkleRigAttachment", DEFAULT_SHIN)
+	end)
 	return st
 end
 
