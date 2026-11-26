@@ -147,6 +147,7 @@ type CharState = {
 	flightPhase: number, -- T-076: per-character drift phase offset (cycles)
 	groundY: number, -- R-034: root Y on the last grounded frame
 	takeoffY: number, -- R-034: root Y at the last take-off edge (groundY then)
+	lastBlockPressAt: number?, -- R-061: GameClock.localNow() of the last BlockPress started on this character
 }
 
 local NONE: Layer = table.freeze({ pose = table.freeze({}) :: Pose, w = 0 })
@@ -378,6 +379,9 @@ local function startOneShot(st: CharState, name: string, offset: number?)
 	if isStudio then
 		st.character:SetAttribute("NetAnimLastShot", name) -- R-029 timing readout only
 		st.character:SetAttribute("NetAnimLastShotAt", GameClock.localNow())
+	end
+	if name == "BlockPress" then
+		st.lastBlockPressAt = shot.start -- R-061
 	end
 	if def.Additive then
 		st.additive = shot
@@ -1115,7 +1119,27 @@ end
 
 -- Another player's touch broadcast: play their contact one-shot (ours already played from PoseEvent).
 local function onTrajectory(payload: Types.BallTrajectoryPayload?)
-	if not payload or payload.toucher == nil or payload.toucher == player.UserId then
+	if not payload or payload.toucher == nil then
+		return
+	end
+	if payload.toucher == player.UserId then
+		-- R-061: our block that the server resolved (T-089) had no request, so no PoseEvent played it.
+		local character = player.Character
+		local st = character and getState(character)
+		if
+			st
+			and PoseMath.ownResolvedBlockPress(
+				payload.kind,
+				payload.serverResolved,
+				payload.toucher,
+				player.UserId,
+				st.lastBlockPressAt,
+				GameClock.localNow(),
+				Tune.get("Anim.OwnBlockDedupe")
+			)
+		then
+			startOneShot(st, "BlockPress")
+		end
 		return
 	end
 	local kind = payload.kind :: string

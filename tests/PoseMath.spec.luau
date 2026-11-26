@@ -592,6 +592,32 @@ return function(test)
 			expect.equal(PoseMath.takeoffShot(false, true), "ApproachTakeoff") -- T-058
 		end
 	)
+	test(
+		"R-061 ownResolvedBlockPress: our server-resolved Block plays BlockPress once (-3..+3 frames at the dedupe)",
+		function()
+			local D = Config.Anim.OwnBlockDedupe
+			local me = 42
+			local f = PoseMath.ownResolvedBlockPress
+			-- no earlier BlockPress -> play
+			expect.equal(f("Block", true, me, me, nil, 10, D), true)
+			-- wrong kind / not server-resolved / not us -> never
+			expect.equal(f("Spike", true, me, me, nil, 10, D), false)
+			expect.equal(f("Block", nil, me, me, nil, 10, D), false)
+			expect.equal(f("Block", false, me, me, nil, 10, D), false)
+			expect.equal(f("Block", true, -3, me, nil, 10, D), false)
+			expect.equal(f(nil, true, me, me, nil, 10, D), false)
+			-- a client block that raced it: frames around the dedupe edge at 60 fps (inside = no second play)
+			local frame = 1 / 60
+			for k = -3, 3 do
+				local last = 10 - D - k * frame
+				local age = 10 - last
+				local want = if k > 0 then true elseif k < 0 then false else age >= D -- k = 0: the exact edge plays
+				expect.equal(f("Block", true, me, me, last, 10, D), want, `k {k} age {age}`)
+			end
+			-- same frame as a client BlockPress -> once only
+			expect.equal(f("Block", true, me, me, 10, 10, D), false)
+		end
+	)
 	test("R-027 one take-off per jump: Jumping event first, airborne edge only as the fallback", function()
 		-- local jump: Jumping fires on the ground (not started) -> start
 		expect.truthy(PoseMath.stateTakeoff(false, false))

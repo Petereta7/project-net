@@ -1465,6 +1465,24 @@ function PoseMath.takeoffShot(nearNet: boolean, approach: boolean): string
 	return if nearNet then "BlockTakeoff" else "Takeoff"
 end
 
+-- R-061: a Block the server resolved for the local player (T-089) had no client request, so no PoseEvent played its
+-- BlockPress. Play it from the broadcast, unless a BlockPress already started within `dedupe` s (a client block that
+-- raced the server's; nil = none yet). Only for kind "Block" with serverResolved == true and toucher == localUserId.
+function PoseMath.ownResolvedBlockPress(
+	kind: string?,
+	serverResolved: boolean?,
+	toucher: number?,
+	localUserId: number,
+	lastBlockPressAt: number?,
+	now: number,
+	dedupe: number
+): boolean
+	if kind ~= "Block" or serverResolved ~= true or toucher ~= localUserId then
+		return false
+	end
+	return lastBlockPressAt == nil or now - lastBlockPressAt >= dedupe
+end
+
 -- T-070: the serve one-shot another player's broadcast plays (trajectory kind -> one-shot name), nil for other kinds.
 -- A floater toss ("Toss") / jump toss ("JumpToss") with a toucher is their toss; "Serve" is their floater contact.
 local SERVE_SHOTS = table.freeze({ Toss = "ServeToss", JumpToss = "JumpServeToss", Serve = "Serve" })
