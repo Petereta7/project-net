@@ -11,8 +11,8 @@
 > (3) **input-timing edge cases (human, 2026-11-25, after R-029):** every task that touches input or state transitions must put the
 > press / release / event decision in a pure helper and table-test it at −3 … +3 frames around each transition it depends on (no input
 > silently dropped or double-counted; the pose starts within one frame). T-072 adds a harness for the existing inputs.
-> **CURRENT ORDER (overrides file order, updated 2026-11-25 8:15 PM PST; lanes per PROTOCOL.md "Two Coders"):**
-> **Lane A (Studio):** **T-076 spike from the real slow-mo clip — TOP PRIORITY (human 9:15 PM)** → T-059 idle (FINAL SPEC 9:25 PM: copy the SPIKED clip — upper-body rise 0.2 via Waist / shoulders, NOT knees; arms ±9° trailing 0.24 s; legs apart, spacing 1.6; 0.75 Hz) spike scrunch → T-059 idle breathing →
+> **CURRENT ORDER (overrides file order, updated 2026-11-25 9:26 PM PST; lanes per PROTOCOL.md "Two Coders"):**
+> **Lane A (Studio):** **T-076 spike from the real slow-mo clip — TOP PRIORITY (human 9:15 PM)** → T-059 idle (FINAL SPEC 9:25 PM: copy the SPIKED clip — upper-body rise 0.2 via Waist / shoulders, NOT knees; arms ±9° trailing 0.24 s; legs apart, spacing 1.6; 0.75 Hz) →
 > R-024 rest → R-023 → Studio evidence owed (T-058, T-063, T-065, T-069, T-070, and lane B's playtests).
 > **Lane B (no Studio):** A-042 serve-toss double press + R-032 set at dive end (R-031 was claimed by Coder A, both entries) → T-067 Stillpoint freeze → T-068 Stillpoint map + click (incl. dummies) → T-075 fits on the T062 rig → R-013 spawn.
 
