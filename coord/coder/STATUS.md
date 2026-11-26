@@ -5123,7 +5123,7 @@ BotBrain + MatchSim + BotService wiring. The Studio look is owed by lane A (afte
   5. **R-061 Studio row:** ❌ not observed. No server-resolved block with the local player as blocker happened in ~20 min (the hitter
      avoids an active human box). The fix is covered by the pure test only. Still owed: catch one (e.g. two Studio clients, or BotDebug
      `jump` / `touch` to force a spike into a stationary held box).
-- **Checks:** stylua ✅ · selene 0/0/0 ✅ · `lune run tests/run` 62 specs, 737 passed, 0 failed ✅ · rojo build ✅ · analyze.sh exit 0 (only the known PlaceOwner
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · `lune run tests/run` before the rebase: 62 specs, 737 passed, 0 failed ✅; after rebasing onto T-090: 63 specs, 745 passed, 1 failed. The failure is the MatchLog CI **timing** row (8.0 s > 5 s; replay 0 mismatches), the same load-dependent row Coder B reports in T-090 (10.8 s). Studio + a parallel coder load this PC. ⚠ · rojo build ✅ · analyze.sh exit 0 (only the known PlaceOwner
   deprecation).
 - **Note:** these Studio runs are on the code before T-090 (5342888), which landed during the run. I rebased onto it afterwards.
 - **Still owed (lane A):** T-089 row 2 to 10 + 10 tries (forced-aim setup), the R-061 Studio row, the Bots6 ±10 comparison after T-090
