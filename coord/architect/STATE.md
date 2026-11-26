@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 8d17e39
+- **Last reviewed commit:** 7237a8c
 - **Current milestone:** M2 built — feel tuning + animation fit loop (T-046). Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-077
 - **Next review ID:** R-035
@@ -9,6 +9,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 9:38 PM PST LIVE: X-008 results (7237a8c) → server Landed ~2 fr late, touchdown toss refused live; server FloorMaterial stale 0.2–0.5 s both ways → R-033 Fix 2 revised (state OR ray, drop FloorMaterial, p0 from floor height — p0.Y varied 0.8). Last reviewed 7237a8c.
 - 9:35 PM PST LIVE: T-076 pass 1 (0537dc0) reviewed, items 1–6 OK, CI green; pass 2 = items 7–9 + R-034. Spot-check #5 ServeService already done by the 9:15 hourly run (R-033) — my receipt-time grounded finding is its Fix 2 / X-008, no new ID. Next spot-check: BallRenderer.
 - 9:21 PM PST: Coder A finished T-059 to the 9:15 chest-only revision (35d8825, verified live) before switching; 9:25 final spec pending after T-076. rojo-ensure STILL refused by the permission classifier even after the human's settings.json lines (auto mode classifier, or the Coder's command string differs from the allow pattern) — mention only if Rojo drops again.
 - ~9:25 PM PST LIVE: human SPIKED idle clip #2 + 'legs never locked together' → T-059 FINAL SPEC (0.75 Hz; head/shoulders +0.2 via Waist offset/pitch + shrug, legs untouched; arms ±9° trailing 0.24 s; idle feet spacing 1.6, toe-out ≤ 10). Human re-confirmed: SPIKE FIRST (T-076).

@@ -499,7 +499,7 @@
   shows Takeoff ≤ 1 frame after Jumping, never Landing after it; before / after timeline.
 
 ### R-033 — major (input dropped; rotating spot-check #5: ServeService + the serve branch of InputLogic) — a serve toss pressed in the last air frames before touchdown is lost (and one pressed just after touchdown may be refused by the server)
-- **Status:** OPEN (lane B for part 1; part 2 waits for X-008 (lane A). Coder A: after T-076 if Coder B still isn't running)
+- **Status:** OPEN (lane B for part 1 and part 2 (both pure + server, no Studio needed); X-008 DONE → Fix 2 revised below; Pass is lane A. Coder A: after T-076 if Coder B still isn't running)
 - **Problem 1 (client, `src/shared/InputLogic.luau` onInput lines 168 / 176):** the toss branches require `not env.airborne`. While the player
   holds the serve ball (NetServeHold) there is no live ball (ServeService:GiveBall clears it), yet an LMB press in the air falls through to
   `pressIsAir` → a spike charge with nothing to hit, and an RMB press goes to the air block. A holder who hops and presses LMB / RMB 1–3 frames
@@ -529,6 +529,19 @@
   (gap = root Y − hit Y, nil = no hit) and table-test: state grounded → true; FloorMaterial not Air → true; air with gap = hip + half + 0.3 → true;
   gap = hip + half + 0.8 → false; no hit → false. Log which check passed (`grounded=state|floor|ray`). A raycast that reaches 0.5 stud
   below the feet can't be used to toss from a jump (p0 rises ≤ 0.5), so it's no exploit.
+- **X-008 result (Coder A, 7237a8c, reviewed 9:38 PM PST) → Fix 2 is ON, revised:** the server's `Landed` state trails the client's
+  touchdown by ~2 frames (≈ 8 frames at 0.1 s replication lag) and a touchdown-frame toss was refused live. The server's FloorMaterial is
+  0.2–0.3 s late on landing **and 0.2–0.5 s late on take-off**, so the `FloorMaterial ~= Air` check is stale both ways: it does not help at
+  touchdown and it lets a toss sent from the first 0.2–0.5 s of a jump pass (a modified client could toss mid-air). Revised Fix 2:
+  - grounded = **state grounded or ray** (drop the FloorMaterial term from `groundedRoot`; keep the signature
+    `TouchMath.serveTossGrounded(stateGrounded, gap, hip, half, slack)` without `floorAir`; table rows as above minus the FloorMaterial row,
+    plus "state Freefall, FloorMaterial WoodPlanks, gap = hip + half + 2 → false").
+  - **Toss origin from the floor:** when the ray hits, build p0 from the standing root height `hitY + hip + half` (keep the root's X / Z and
+    facing), not `root.CFrame` Y. X-008 measured p0.Y 11.34 at +1 frame vs 10.53 at +2 (the server root was still above standing height), i.e.
+    the same press made a toss 0.8 stud higher. Pure helper `TouchMath.serveTossOrigin(rootCFrame: CFrame, standY: number?): CFrame`, test:
+    standY nil → unchanged; standY = Y − 0.8 → same X / Z / LookVector, Y lowered 0.8.
+  - TouchService's T-019 sample flags are out of scope (permissive by design: groundedX only needs the take-off X, which the ~1-frame state
+    edge already gives).
 - **Pass (Studio, lane A, with X-008):** holding the floater ball, hop and press LMB at touchdown −2 / 0 / +1 frames (InputInject) → exactly one
   `[NET] Serve toss Floater` each, no `refused` line; same for RMB (Jump).
 

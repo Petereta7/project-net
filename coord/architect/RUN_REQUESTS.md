@@ -72,7 +72,7 @@ Practice Serve (key 5): 3 serves at level aim, 1 at full pitch-up, 1 aimed 60° 
 buildServe value, landing point vs serveTarget; 1 foot fault (step onto the line before the hit) → `foot_fault` log + reset; 1 toss without a hit →
 `missed_toss`; a second client's receive on the toss → rejected `toss`. Console errors/warnings.
 
-### X-008 — OPEN (for R-033 part 2; Coder A, **only when Studio is idle in Edit** and synced — never stop the human's Play)
+### X-008 — DONE (results 7237a8c, reviewed 9:38 PM PST → R-033 Fix 2 revised) (for R-033 part 2; Coder A, **only when Studio is idle in Edit** and synced — never stop the human's Play)
 How late does the **server** see a client character touch down? Play Solo (Server + Client).
 1. Server `execute_luau`: for the local player's Humanoid connect `StateChanged` and `GetPropertyChangedSignal("FloorMaterial")`; log
    `Workspace:GetServerTimeNow()` for each change. Client `execute_luau`: the same, plus the client frame number (RunService.Heartbeat counter).
