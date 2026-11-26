@@ -12,7 +12,7 @@
 > press / release / event decision in a pure helper and table-test it at −3 … +3 frames around each transition it depends on (no input
 > silently dropped or double-counted; the pose starts within one frame). T-072 adds a harness for the existing inputs.
 > **CURRENT ORDER (overrides file order, updated 2026-11-25 8:15 PM PST; lanes per PROTOCOL.md "Two Coders"):**
-> **Lane A (Studio):** T-059 (claimed) → **T-076 spike from the real slow-mo clip** spike scrunch → T-059 idle breathing →
+> **Lane A (Studio):** **T-076 spike from the real slow-mo clip — TOP PRIORITY (human 9:15 PM)** → T-059 idle breathing (REVISED: chest only, no knee bend; if your T-059 iteration is mid-way, commit what you have with RootDip 0 and switch to T-076) spike scrunch → T-059 idle breathing →
 > R-024 rest → R-023 → Studio evidence owed (T-058, T-063, T-065, T-069, T-070, and lane B's playtests).
 > **Lane B (no Studio):** A-042 serve-toss double press + R-032 set at dive end (R-031 was claimed by Coder A, both entries) → T-067 Stillpoint freeze → T-068 Stillpoint map + click (incl. dummies) → T-075 fits on the T062 rig → R-013 spawn.
 
@@ -1727,6 +1727,12 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
 - **Milestone:** M6 / animation
 - **Why:** human, 2026-11-25 ~5:55 PM PST: "also include an idle breathing animation". Standing still with no hold, BodyAnimator writes nothing
   (hold "None", w 0), so the default Roblox idle shows and nothing reads as breathing.
+- **REVISED 2026-11-25 ~9:15 PM PST (human, overrides the 7:30 PM SPIKED-clip values below):** "the idle breathing should be light — I can already
+  see the knees bend way too much; when people are breathing they don't bend their knees, their chest puffs up a little and that's it."
+  → **No knee / hip bend, no Root dip (`RootDip` 0), no arm flare (`ArmFlare` 0).** Only the chest: Waist pitch **+1.5°** (chest lifts / puffs on
+  the inhale), shoulders rise **0.02 stud**, Neck **−0.7°** to keep the head level. Rate **0.25 Hz** at full stamina → **0.5 Hz** at zero (stamina
+  lerp kept), inhale 0.4. The grounded holds get the same chest-only layer at half amplitude. Feet / knees / hips must be unchanged by the layer
+  (test: leg joints identical with the breath layer on and off).
 - **UPDATE 2026-11-25 ~7:30 PM PST — measured from the human's SPIKED idle clip ("me standing still", 6.4 s, 30 fps; head / body / arm
   silhouette tracked per frame, character height 307 px as the ruler). This replaces the subtle 0.25 Hz values below:**
   - **Rate ≈ 0.73 Hz** (period 1.38 s from 4 height peaks, 1.33 s from 4 arm-span peaks) — a visible "ready" breathing bob, not a calm breath.
