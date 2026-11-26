@@ -2416,7 +2416,7 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
 - **Not done:** the serve body animations from the "Added" note → **Q-011** (proposed as a separate task after T-058). JumpTossForward 8
   vs the resized court → **Q-012** (no change).
 
-### T-069 — DONE @ 4a604d4 (playtest skipped: Rojo not syncing to Studio)
+### T-069 — DONE @ 211803a (rebased from 4a604d4; playtest skipped: Rojo not syncing to Studio)
 - **Config.Stamina:** `SprintCostPerSecond` 12 → **12.3** (100 / 12.3 = 8.13 s), `RegenPerSecond` 10 → **6.1** (16.39 s), `RegenDelay` 1 → **0.3**,
   each with the T-069 comment. Recharge (30 / s) and per-action costs unchanged.
 - **TuneList:** all three were already listed. Steps for SprintCostPerSecond / RegenPerSecond 1 → **0.5** (≈ default / 20, the list's rule).
