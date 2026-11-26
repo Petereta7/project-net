@@ -576,4 +576,74 @@ function StillpointMath.mergeTiles(
 	return tiles
 end
 
+-- T-082: a bot's Stillpoint pick on the coverage map it built (StillpointMath.coverage, the same map the client
+-- draws). Margin of an open (red) cell = flat distance from its centre to the nearest covered (blue) cell or defender
+-- root, whichever is closer (math.huge when there is neither); a covered cell's margin is 0.
+--   difficulty >= 1: the open cell with the largest margin (ties: the first in map order); a map with no open cell
+--     gives the first covered one.
+--   lower: an open cell at random with probability `redChance`, else a covered one at random (T-081's 70 / 30); when
+--     one colour is empty the other is used.
+-- `rand()` returns [0, 1). nil when the map is empty.
+export type BotPick = { pos: Vector3, covered: boolean, margin: number }
+
+local function flatDist2(a: Vector3, b: Vector3): number
+	local dx, dz = a.X - b.X, a.Z - b.Z
+	return dx * dx + dz * dz
+end
+
+function StillpointMath.cellMargin(pos: Vector3, covered: { Cell }, defenders: { Defender }): number
+	local best = math.huge
+	for _, c in covered do
+		best = math.min(best, flatDist2(pos, c.pos))
+	end
+	for _, d in defenders do
+		best = math.min(best, flatDist2(pos, d.root.Position))
+	end
+	return if best == math.huge then best else math.sqrt(best)
+end
+
+function StillpointMath.botPick(
+	cells: { Cell },
+	defenders: { Defender },
+	difficulty: number,
+	rand: () -> number,
+	redChance: number
+): BotPick?
+	local open: { Cell }, covered: { Cell } = {}, {}
+	for _, c in cells do
+		table.insert(if c.covered then covered else open, c)
+	end
+	local function pickFrom(list: { Cell }): Cell
+		return list[math.clamp(math.floor(rand() * #list) + 1, 1, #list)]
+	end
+	local function result(c: Cell): BotPick
+		return {
+			pos = c.pos,
+			covered = c.covered,
+			margin = if c.covered then 0 else StillpointMath.cellMargin(c.pos, covered, defenders),
+		}
+	end
+	if #open == 0 and #covered == 0 then
+		return nil
+	end
+	if difficulty >= 1 then
+		if #open == 0 then
+			return result(covered[1])
+		end
+		local best: BotPick? = nil
+		for _, c in open do
+			local r = result(c)
+			if best == nil or r.margin > (best :: BotPick).margin then
+				best = r
+			end
+		end
+		return best
+	end
+	local wantOpen = rand() < redChance
+	if (wantOpen and #open > 0) or #covered == 0 then
+		return result(pickFrom(open))
+	end
+	return result(pickFrom(covered))
+end
+
 return StillpointMath

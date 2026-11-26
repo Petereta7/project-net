@@ -41,6 +41,11 @@
 -- full-power Spike by the hitter to the target. R-041: every pick that isn't dropped by the rate limit / a non-table
 -- payload is answered on Net.TechniqueResult { kind = "pick", result = "picked" | reason }, so the client can re-pick.
 --
+-- T-082 bots: the hitter is an Actor (server/Actor.luau), so a BotService bot's Stillpoint goes through these same
+-- handlers (BotService:SetTechniqueHooks; its request and pick arrive through the R-044 virtual-latency queue). Bots
+-- always get the real cooldown (TechniqueMath.cooldownForActor), even in practice. A bot hitter that despawns ends the
+-- freeze ("left"). At the freeze BotService:OnFreeze(payload) lets a bot hitter build its own map and pick.
+--
 -- Debug bridge (Studio only): ServerStorage.NetDebug.TechniqueDebugRequest (BindableFunction (userId, payload) -> string)
 -- runs the same handler (rate limit included) and returns "accepted", "ignored" or the rejection reason.
 -- ServerStorage.NetDebug.StillpointDebugPick (BindableFunction (userId, target: Vector3) -> string) runs the pick
@@ -52,6 +57,7 @@ local RunService = game:GetService("RunService")
 local ServerStorage = game:GetService("ServerStorage")
 local Workspace = game:GetService("Workspace")
 
+local Actors = require(script.Parent.Parent.Actor)
 local BallSim = require(ReplicatedStorage.Shared.BallSim)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Court = require(ReplicatedStorage.Shared.Court)
@@ -78,8 +84,10 @@ type HeldRoot = {
 	angular: Vector3,
 }
 
+type Actor = Actors.Actor
+
 type FreezeState = {
-	hitter: Player,
+	hitter: Actor,
 	contactPos: Vector3,
 	gameT: number, -- the game instant the world holds
 	untilT: number, -- real server time
@@ -93,39 +101,39 @@ type FreezeState = {
 
 local TechniqueService = {}
 
-local readyAt: { [Player]: number } = {} -- game time the player's Stillpoint is ready again
-local lastRequest: { [Player]: number } = {} -- real time of the last request (rate limit)
-local lastPick: { [Player]: number } = {} -- T-068: real time of the last pick request (rate limit)
+local readyAt: { [Actor]: number } = {} -- game time the actor's Stillpoint is ready again
+local lastRequest: { [Actor]: number } = {} -- real time of the last request (rate limit)
+local lastPick: { [Actor]: number } = {} -- T-068: real time of the last pick request (rate limit)
 local freeze: FreezeState? = nil
 local resultRemote: RemoteEvent
 local DUMMY_FOLDER = "NetDummies"
 local freezeRemote: RemoteEvent
 
-local function respond(player: Player, result: string, cooldownLeft: number): string
-	print(TechniqueMath.readout(result, cooldownLeft) .. ` ({player.Name})`)
+local function respond(player: Actor, result: string, cooldownLeft: number): string
+	print(TechniqueMath.readout(result, cooldownLeft) .. ` ({Actors.name(player)})`)
 	local payload: Types.TechniqueResultPayload = {
 		technique = "Stillpoint",
 		result = result,
 		cooldownLeft = cooldownLeft,
 	}
-	resultRemote:FireClient(player, payload)
+	Actors.fireClient(player, resultRemote, payload)
 	return result
 end
 
 -- R-041: the answer to a pick ("picked" or the rejection reason), so the client can allow another click.
-local function answerPick(player: Player, result: string): string
+local function answerPick(player: Actor, result: string): string
 	local payload: Types.TechniqueResultPayload = {
 		technique = "Stillpoint",
 		kind = "pick",
 		result = result,
 		cooldownLeft = TechniqueMath.cooldownLeft(readyAt[player], GameClock.now()),
 	}
-	resultRemote:FireClient(player, payload)
+	Actors.fireClient(player, resultRemote, payload)
 	return result
 end
 
-local function rootOf(player: Player): BasePart?
-	local character = player.Character
+local function rootOf(player: Actor): BasePart?
+	local character = Actors.character(player)
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 	return if root and root:IsA("BasePart") then root else nil
 end
@@ -164,7 +172,7 @@ end
 -- height, block = TouchMath.blockActive of the reported block flag), bots (BotService's body model) and the practice
 -- dummies ("dummy:<name>", velocity 0, block = NetDummyBlock). The map and a bot's pick read only this
 -- (StillpointMath.defendersFromPayload), so they see exactly the actors the server judges.
-local function freezeDefenders(hitter: Player, held: { HeldRoot }): { [string]: Types.FreezeDefender }
+local function freezeDefenders(hitter: Actor, held: { HeldRoot }): { [string]: Types.FreezeDefender }
 	local out: { [string]: Types.FreezeDefender } = {}
 	for _, h in held do
 		local character = h.player.Character
@@ -184,8 +192,11 @@ local function freezeDefenders(hitter: Player, held: { HeldRoot }): { [string]: 
 			standY = standY,
 		}
 	end
+	local hitterKey = tostring(Actors.userId(hitter))
 	for key, d in BotService:GetFreezeDefenders() do
-		out[key] = d
+		if key ~= hitterKey then -- T-082: a bot hitter isn't its own defender
+			out[key] = d
+		end
 	end
 	local dummies = Workspace:FindFirstChild(DUMMY_FOLDER)
 	if dummies then
@@ -293,12 +304,12 @@ local function endFreeze(reason: string, target: Vector3?)
 		end
 	end
 	if exit.spikeLost then
-		BallService:SetSpikeLost(state.hitter.UserId)
+		BallService:SetSpikeLost(Actors.userId(state.hitter))
 	end
 	print(string.format("[NET] Stillpoint unfreeze (%s) after %.3f s", reason, duration))
 	local payload: Types.FreezePayload = {
 		active = false,
-		hitterId = state.hitter.UserId,
+		hitterId = Actors.userId(state.hitter),
 		contactPos = state.contactPos,
 		untilT = state.untilT,
 		reason = reason,
@@ -307,7 +318,7 @@ local function endFreeze(reason: string, target: Vector3?)
 	freezeRemote:FireAllClients(payload)
 end
 
-local function startFreeze(player: Player): string?
+local function startFreeze(player: Actor): string?
 	local traj = BallService:GetLiveTrajectory()
 	if not traj then
 		return "no_ball"
@@ -325,8 +336,9 @@ local function startFreeze(player: Player): string?
 		then TouchMath.blockerSide(hitterRoot.CFrame)
 		else (if contactPos.X < 0 then -1 else 1)
 	readyAt[player] = gameT
-		+ TechniqueMath.cooldownFor(
+		+ TechniqueMath.cooldownForActor(
 			practiceOn,
+			Actors.isBot(player),
 			Tune.get("Techniques.Stillpoint.Cooldown"),
 			Tune.get("Techniques.Stillpoint.PracticeCooldown")
 		)
@@ -343,27 +355,30 @@ local function startFreeze(player: Player): string?
 		connections = {},
 	}
 	freeze = state
-	-- Hitter gone / dead / respawned mid-freeze: unfreeze cleanly (timeout path).
-	local character = player.Character
-	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	if humanoid then
+	-- Hitter gone / dead / respawned mid-freeze: unfreeze cleanly (timeout path). A bot hitter: Actors.BotRemoving.
+	local hitterPlayer = Actors.asPlayer(player)
+	if hitterPlayer then
+		local character = hitterPlayer.Character
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		if humanoid then
+			table.insert(
+				state.connections,
+				humanoid.Died:Connect(function()
+					endFreeze("left")
+				end)
+			)
+		end
 		table.insert(
 			state.connections,
-			humanoid.Died:Connect(function()
+			hitterPlayer.CharacterRemoving:Connect(function()
 				endFreeze("left")
 			end)
 		)
 	end
-	table.insert(
-		state.connections,
-		player.CharacterRemoving:Connect(function()
-			endFreeze("left")
-		end)
-	)
 	print(
 		string.format(
 			"[NET] Stillpoint freeze by %s at (%.2f, %.2f, %.2f) until +%.2f s",
-			player.Name,
+			Actors.name(player),
 			contactPos.X,
 			contactPos.Y,
 			contactPos.Z,
@@ -372,7 +387,7 @@ local function startFreeze(player: Player): string?
 	)
 	local payload: Types.FreezePayload = {
 		active = true,
-		hitterId = player.UserId,
+		hitterId = Actors.userId(player),
 		contactPos = contactPos,
 		untilT = untilT,
 		side = state.side,
@@ -381,6 +396,9 @@ local function startFreeze(player: Player): string?
 		defenders = freezeDefenders(player, state.held),
 	}
 	freezeRemote:FireAllClients(payload)
+	if Actors.isBot(player) then
+		BotService:OnFreeze(payload) -- T-082: the bot builds its map and picks (through its latency queue)
+	end
 	return nil
 end
 
@@ -423,7 +441,7 @@ local function watchCharacters(player: Player)
 end
 
 -- Net.TechniqueRequest handler. Returns the result for the debug bridge.
-local function onRequest(player: Player, payload: unknown): string
+local function onRequest(player: Actor, payload: unknown): string
 	local real = GameClock.realNow()
 	if TechniqueMath.rateLimited(lastRequest[player], real, Config.Techniques.Stillpoint.RequestInterval) then
 		return "ignored"
@@ -460,7 +478,7 @@ local function onRequest(player: Player, payload: unknown): string
 end
 
 -- T-068: Net.StillpointPick handler. Returns the result for the debug bridge.
-local function onPick(player: Player, payload: unknown): string
+local function onPick(player: Actor, payload: unknown): string
 	local real = GameClock.realNow()
 	if TechniqueMath.rateLimited(lastPick[player], real, Config.Techniques.Stillpoint.PickInterval) then
 		return "ignored"
@@ -488,11 +506,11 @@ local function onPick(player: Player, payload: unknown): string
 	end
 	local reason = StillpointMath.pickReason(facts)
 	if reason then
-		print(`[NET] Stillpoint pick rejected {reason} ({player.Name})`)
+		print(`[NET] Stillpoint pick rejected {reason} ({Actors.name(player)})`)
 		return answerPick(player, reason)
 	end
 	local t = snapped :: Vector3
-	print(string.format("[NET] Stillpoint pick by %s at (%.2f, %.2f)", player.Name, t.X, t.Z))
+	print(string.format("[NET] Stillpoint pick by %s at (%.2f, %.2f)", Actors.name(player), t.X, t.Z))
 	answerPick(player, "picked")
 	endFreeze("pick", t)
 	return "picked"
@@ -506,7 +524,7 @@ local function step()
 end
 
 -- T-067: the running freeze's hitter and held ball position (nil when not frozen). For part 2 (the pick).
-function TechniqueService:GetFreeze(): (Player?, Vector3?)
+function TechniqueService:GetFreeze(): (Actor?, Vector3?)
 	local state = freeze
 	if not state then
 		return nil, nil
@@ -523,6 +541,17 @@ function TechniqueService:Init()
 	Net.StillpointPick().OnServerEvent:Connect(function(player: Player, payload: unknown)
 		onPick(player, payload)
 	end)
+	-- T-082: bots reach the same handlers (their messages are delivered by BotService's latency queue).
+	BotService:SetTechniqueHooks({
+		request = onRequest,
+		pick = onPick,
+		cooldownLeft = function(bot: Actors.Bot): number
+			return TechniqueMath.cooldownLeft(readyAt[bot], GameClock.now())
+		end,
+		resetCooldown = function(bot: Actors.Bot) -- Studio debug (BotDebug "stillpoint", mode, true)
+			readyAt[bot] = nil
+		end,
+	})
 end
 
 function TechniqueService:Start()
@@ -542,6 +571,16 @@ function TechniqueService:Start()
 	-- R-039: a practice mode change during a freeze ends it (its new ball would otherwise be dropped / held).
 	PracticeService.ModeChanged:Connect(function()
 		endFreeze("practice")
+	end)
+	-- T-082: a bot hitter despawning ends its freeze; a removed bot's state goes.
+	Actors.BotRemoving:Connect(function(bot: Actors.Bot)
+		local state = freeze
+		if state and state.hitter == bot then
+			endFreeze("left")
+		end
+		readyAt[bot] = nil
+		lastRequest[bot] = nil
+		lastPick[bot] = nil
 	end)
 	RunService.Heartbeat:Connect(step)
 

@@ -225,6 +225,8 @@ add("Techniques", "Techniques.Stillpoint.MapTween", 0.05, 0.05, 0.75, "Stillpoin
 add("Techniques", "Techniques.Stillpoint.CellSize", 0.5, 0.5, 3, "Stillpoint map cell (studs)") -- T-068
 add("Bots", "Bot.VirtualLatency", 0.01, 0, 0.25, "Bot one-way latency (s)") -- R-044
 add("Bots", "Bot.ServeDelay", 0.1, 0.3, 5, "Bot serve delay (s)") -- T-082
+add("Bots", "Bot.StillpointThinkMin", 0.1, 0, 1.5, "Bot Stillpoint think min (s)") -- T-082
+add("Bots", "Bot.StillpointThinkMax", 0.1, 0, 1.8, "Bot Stillpoint think max (s)") -- T-082
 
 local TuneList = {}
 

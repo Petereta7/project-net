@@ -26,8 +26,17 @@
 --
 -- Brain: src/shared/BotBrain (pure, shared with tests/MatchSim). A new plan for every new ball trajectory (touch,
 -- bounce, toss). Touches are found like a client finds them: the hitbox of the bot's current root swept over the
--- ball's move this frame (tolerance 0, entry time interpolated); one request per kind per trajectory. Bots do not use
--- Stillpoint yet.
+-- ball's move this frame (tolerance 0, entry time interpolated); one request per kind per trajectory.
+--
+-- Stillpoint (T-082, human 2:33 AM): an attack task with `stillpoint` (BotBrain.assign: off cooldown and 20 % of
+-- attacks until T-083) sends Net.TechniqueRequest's payload { slot = 1, clientTime, root } instead of the spike touch
+-- at the moment the spike hitbox would touch the ball, through the latency queue, to TechniqueService's own handler
+-- (SetTechniqueHooks): the same checks as a player (cooldown, airborne, in range, not frozen). Bots always get the real
+-- cooldown. On the freeze (OnFreeze) the hitter bot builds the same StillpointMath.coverage map the client draws
+-- (defendersFromPayload of the freeze payload, the client's gravity / float), picks with StillpointMath.botPick
+-- (Bot.Difficulty 1: the open cell with the largest margin; lower: Bot.StillpointRedChance open / else covered), and
+-- after a think delay (Bot.StillpointThinkMin..Max, real time) queues the pick; real-time messages are delivered by
+-- real time (game time stands still in the freeze). `[NET] Bot <name> Stillpoint pick ...` logs the cell and margin.
 --
 -- Rally (practice): Rules.applyTouch on every BallService.Changed (faults are logged and decide the point; the ball
 -- plays on), Rules.pointWinner on BallService.Landed, "[NET] Bots rally over: <reason> -> point <team> (A-B)". The
@@ -47,6 +56,8 @@
 --   "passive", id, bool          a passive bot ignores the brain (stands / follows debug commands only)
 --   "rally", "A" | "B"           start a rally now with that team serving
 --   "stats"                      counters (touches by kind, rejections by reason, rallies, score)
+--   "stillpoint", mode [, reset] T-082: "auto" | "always" (every attack when off cooldown) | "never"; reset = true
+--                                clears every bot's Stillpoint cooldown (so a Pass doesn't wait 90 s per freeze)
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -64,6 +75,7 @@ local DiveMath = require(ReplicatedStorage.Shared.DiveMath)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local JumpMath = require(ReplicatedStorage.Shared.JumpMath)
 local Net = require(ReplicatedStorage.Shared.Net)
+local StillpointMath = require(ReplicatedStorage.Shared.StillpointMath)
 local PracticeMath = require(ReplicatedStorage.Shared.PracticeMath)
 local Rules = require(ReplicatedStorage.Shared.Rules)
 local TouchMath = require(ReplicatedStorage.Shared.TouchMath)
@@ -96,6 +108,16 @@ type Msg =
 	| { kind: "action", payload: { [string]: any } }
 	| { kind: "toss", payload: { [string]: any } }
 	| { kind: "air", airborne: boolean }
+	| { kind: "technique", payload: Types.TechniqueRequestPayload }
+	| { kind: "pick", target: Vector3 }
+
+-- T-082: TechniqueService's handlers (it requires this module, so it registers them; see TechniqueService:Init).
+export type TechniqueHooks = {
+	request: (Actors.Actor, unknown) -> string,
+	pick: (Actors.Actor, unknown) -> string,
+	cooldownLeft: (Actors.Bot) -> number,
+	resetCooldown: (Actors.Bot) -> (),
+}
 
 type Air = {
 	t0: number,
@@ -126,6 +148,7 @@ type Body = {
 	task: Task?,
 	sent: { [string]: boolean }, -- request kinds sent on the current trajectory
 	out: BotLatency.Queue<Msg>,
+	realOut: BotLatency.Queue<Msg>, -- T-082: delivered by real time (the Stillpoint pick, sent while game time is frozen)
 	lastAction: string, -- the last ActionState sent (change detection)
 	passive: boolean,
 	debugVel: { v: Vector3, untilT: number }?,
@@ -148,6 +171,8 @@ local nextServeAt: number? = nil
 local serverSlot = 0
 local lastRequest: { [Player]: number } = {}
 local stats: { [string]: number } = {}
+local techniqueHooks: TechniqueHooks? = nil
+local stillpointMode = "auto" -- debug: "auto" (BotBrain's rule) | "always" (every attack when ready) | "never"
 
 local function bump(key: string, n: number?)
 	stats[key] = (stats[key] or 0) + (n or 1)
@@ -163,6 +188,20 @@ end
 
 local function send(b: Body, msg: Msg, decidedAt: number)
 	BotLatency.queue(b.out, decidedAt, Tune.get("Bot.VirtualLatency"), msg)
+end
+
+-- T-082: a message decided while game time stands still (the Stillpoint pick): queued and delivered by real time.
+local function sendReal(b: Body, msg: Msg)
+	BotLatency.queue(b.realOut, GameClock.realNow(), Tune.get("Bot.VirtualLatency"), msg)
+end
+
+-- T-082: may bot `id` try Stillpoint (TechniqueService's cooldown for it is over)?
+local function stillpointReady(b: Body?): boolean
+	local hooks = techniqueHooks
+	if not b or not hooks or not Config.Techniques.StillpointEnabled or stillpointMode == "never" then
+		return false
+	end
+	return hooks.cooldownLeft(b.bot) <= 0
 end
 
 -- Rigs -------------------------------------------------------------------------------------------------------------
@@ -302,6 +341,7 @@ local function spawnBots(n: number)
 				task = nil,
 				sent = {},
 				out = BotLatency.new(),
+				realOut = BotLatency.new(),
 				lastAction = "",
 				passive = false,
 				debugVel = nil,
@@ -466,10 +506,13 @@ local function replan()
 		end
 	end
 	local w = world(traj, kind :: string, toucher)
-	local tasks = BotBrain.assign(w, TEAM, function()
-		return false -- bots don't use Stillpoint yet
+	local tasks = BotBrain.assign(w, TEAM, function(id: number): boolean
+		return stillpointReady(byId(id))
 	end)
 	for id, task in tasks do
+		if stillpointMode == "always" and task.kind == "attack" then
+			task.stillpoint = stillpointReady(byId(id))
+		end
 		local b = byId(id)
 		if b and not b.passive then
 			local serving = (kind == "Toss" or kind == "JumpToss") and toucher == id
@@ -823,7 +866,17 @@ local function detectAll(gPrev: number, g: number)
 				if kind ~= "Block" and kind ~= "Dive" then
 					b.press = nil
 				end
-				send(b, { kind = "touch", payload = requestFor(b, kind, te, traj) }, te)
+				local task = b.task
+				if kind == "Spike" and task and task.stillpoint then
+					-- T-082: Stillpoint instead of the spike (a player presses the technique key with the ball in reach).
+					task.stillpoint = false
+					bump("stillpointRequests")
+					local payload: Types.TechniqueRequestPayload =
+						{ slot = 1, clientTime = te, root = rootCF(b.pos, b.facing) }
+					send(b, { kind = "technique", payload = payload }, te)
+				else
+					send(b, { kind = "touch", payload = requestFor(b, kind, te, traj) }, te)
+				end
 			end
 		end
 	end
@@ -855,12 +908,41 @@ local function deliver(g: number)
 				ServeService:HandleToss(b.bot, msg.payload)
 			elseif msg.kind == "air" then
 				PlayerStateService:OnBotAirborne(b.bot, msg.airborne)
+			elseif msg.kind == "technique" then
+				local hooks = techniqueHooks
+				local result = if hooks then hooks.request(b.bot, msg.payload) else "no_hooks"
+				bump("stillpoint_" .. result)
+				print(
+					string.format(
+						"[NET] Bot %s Stillpoint request %s (t %.3f, delivered %.3f)",
+						b.bot.Name,
+						result,
+						msg.payload.clientTime,
+						g
+					)
+				)
+			end
+		end
+	end
+end
+
+-- T-082: real-time deliveries (the Stillpoint pick), also while the world is frozen.
+local function deliverReal()
+	local real = GameClock.realNow()
+	for _, b in bodies do
+		for _, msg in BotLatency.drain(b.realOut, real) do
+			if msg.kind == "pick" then
+				local hooks = techniqueHooks
+				local result = if hooks then hooks.pick(b.bot, { target = msg.target }) else "no_hooks"
+				bump("pick_" .. result)
+				print(`[NET] Bot {b.bot.Name} Stillpoint pick answered {result}`)
 			end
 		end
 	end
 end
 
 local function step()
+	deliverReal()
 	if #bodies == 0 or GameClock.isFrozen() then
 		return -- T-067: game time stands still; anchored roots hold the bots
 	end
@@ -971,6 +1053,86 @@ function BotService:GetFreezeDefenders(): { [string]: Types.FreezeDefender }
 	return out
 end
 
+-- T-082: TechniqueService registers its handlers (request / pick / cooldown) so bots reach them.
+function BotService:SetTechniqueHooks(hooks: TechniqueHooks)
+	techniqueHooks = hooks
+end
+
+-- T-082: a freeze started by a bot (TechniqueService, after Net.Freeze went out). The hitter bot builds the map the
+-- client would draw from this payload, picks (StillpointMath.botPick) and queues the pick after its think delay.
+function BotService:OnFreeze(payload: Types.FreezePayload)
+	local b = byId(payload.hitterId)
+	if not b then
+		return
+	end
+	local body = b :: Body
+	local started = GameClock.realNow()
+	local think = BotBrain.range(rng, Tune.get("Bot.StillpointThinkMin"), Tune.get("Bot.StillpointThinkMax"))
+	local side = payload.side or SIDE
+	task.spawn(function()
+		local g = Workspace.Gravity
+		local cut = Tune.get("Jump.FloatGravityCut")
+		local w = JumpMath.windowFromTime(Tune.get("Jump.FloatTime"), g, cut)
+		local defs = StillpointMath.defendersFromPayload(
+			payload.defenders,
+			side,
+			payload.gameT or now(),
+			{ g = g, w = w, c = cut }
+		)
+		local cells = StillpointMath.coverage(
+			payload.contactPos,
+			side,
+			payload.power or 1,
+			defs,
+			Tune.get("Techniques.Stillpoint.CellSize"),
+			Config.Techniques.Stillpoint.MapCellsPerFrame,
+			function()
+				task.wait()
+			end
+		)
+		local mapTime = GameClock.realNow() - started
+		local pick = StillpointMath.botPick(cells, defs, Config.Bot.Difficulty, function(): number
+			return BotBrain.next(rng)
+		end, Config.Bot.StillpointRedChance)
+		local open = 0
+		for _, c in cells do
+			if not c.covered then
+				open += 1
+			end
+		end
+		local waitFor = started + think - GameClock.realNow()
+		if waitFor > 0 then
+			task.wait(waitFor)
+		end
+		if not GameClock.isFrozen() or not table.find(bodies, body) then
+			return -- the freeze ended (timeout / mode change) or the bot is gone
+		end
+		if not pick then
+			bump("stillpointNoPick")
+			print(`[NET] Bot {body.bot.Name} Stillpoint: no cell on the map ({#cells} cells), no pick`)
+			return
+		end
+		local p = pick :: StillpointMath.BotPick
+		bump("stillpointPicks")
+		print(
+			string.format(
+				"[NET] Bot %s Stillpoint pick (%.2f, %.2f) %s margin %.2f (%d open / %d covered, %d defenders, think %.2f s, map %.3f s)",
+				body.bot.Name,
+				p.pos.X,
+				p.pos.Z,
+				if p.covered then "blue" else "red",
+				if p.margin == math.huge then -1 else p.margin,
+				open,
+				#cells - open,
+				#defs,
+				think,
+				mapTime
+			)
+		)
+		sendReal(body, { kind = "pick", target = p.pos })
+	end)
+end
+
 -- R-048: the bodies' positions by UserId (TechniqueService checks they don't move across a freeze).
 function BotService:BodySnapshot(): { [number]: Vector3 }
 	local out = {}
@@ -1011,6 +1173,15 @@ local function debugBridge()
 			nextServeAt = nil
 			startRally(a)
 			return true
+		elseif op == "stillpoint" then
+			assert(a == "auto" or a == "always" or a == "never", `BotDebug stillpoint: {a}`)
+			stillpointMode = a
+			if b == true and techniqueHooks then
+				for _, x in bodies do
+					(techniqueHooks :: TechniqueHooks).resetCooldown(x.bot)
+				end
+			end
+			return stillpointMode
 		elseif op == "stats" then
 			local out = table.clone(stats)
 			out.scoreA, out.scoreB = score.A, score.B

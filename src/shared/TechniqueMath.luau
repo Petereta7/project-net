@@ -36,6 +36,17 @@ function TechniqueMath.cooldownFor(practiceOn: boolean, cooldown: number, practi
 	return if practiceOn then practiceCooldown else cooldown
 end
 
+-- T-082: the cooldown an actor gets. Bots always get the real one, even in practice (the practice cooldown is for a
+-- human testing; bots must not spam freezes).
+function TechniqueMath.cooldownForActor(
+	practiceOn: boolean,
+	isBot: boolean,
+	cooldown: number,
+	practiceCooldown: number
+): number
+	return TechniqueMath.cooldownFor(practiceOn and not isBot, cooldown, practiceCooldown)
+end
+
 -- Game seconds left until readyAt (0 when ready; nil readyAt = never used).
 function TechniqueMath.cooldownLeft(readyAt: number?, now: number): number
 	if not readyAt then
