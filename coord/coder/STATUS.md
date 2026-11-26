@@ -5078,3 +5078,53 @@ BotBrain + MatchSim + BotService wiring. The Studio look is owed by lane A (afte
 
   BotService's `commitCheck` / `keepTask` / backup / stance wiring has only run under Lune types (analyze), never in Studio.
 - **Next for Coder B:** R-060 (stamina prediction regen), then A-048 / R-045.
+
+### R-061 — FIXED @ 64145dd; T-089 Studio Pass — PARTIAL (rows 1, 3, 4 run; row 2 short of 10 tries; R-061's own Studio row not caught) (Coder A)
+- **R-061 fix:** pure `PoseMath.ownResolvedBlockPress(kind, serverResolved, toucher, localUserId, lastBlockPressAt, now, dedupe)`.
+  `BodyAnimator.onTrajectory` no longer returns at once for our own toucher: on a `Block` with `serverResolved == true` it starts
+  BlockPress on our character unless a BlockPress started < `Anim.OwnBlockDedupe` ago (new TUNE 0.15 s + TuneList).
+  `startOneShot` stamps `st.lastBlockPressAt`. Test row (PoseMath.spec): no earlier press → plays; wrong kind / not server-resolved /
+  not us → never; −3 … +3 frames at 60 fps around the dedupe edge (inside → no second play, outside → plays); same-frame client
+  press → once.
+- **Studio** (I started and stopped Play; Rojo synced: I checked that `ownResolvedBlockPress` is in Studio's PoseMath):
+  1. **Bots6 spectate, difficulty 1, Stillpoint never, lag 0** (RecorderService log, 36 rallies; summarised in Studio, see the note):
+     touches 145 (Serve 16, Spike 56 incl. 20 jump serves, Set 36, Dive 23, Receive 13, **Block 1**). Block touch **0.7 %**, attacks 36,
+     blocked **1 (2.8 %)**, and that one block is **server-resolved** (0 client-requested). 0 rejected touches. Attack probe `real`
+     margins: ≤ 0 none; 0–0.1 studs: 12, 0.1–0.3: 14, > 0.3: 10. An earlier unlogged run of 33 rallies (BotDebug stats) had 2 Block
+     touches. Console lines from it: `Block by Bot6 (server-resolved) on Spike by Mate2: entry +0.061 s after contact, rewind 0.084 s`
+     (the same rally shape 3 times). **Sim on the same settings (T-089: 29.4 % of spikes blocked, block touch 9.8–12.4 %) → ❌ not
+     within ±10 points.** This is the knife-edge already reported in R-055 step 3a (12 of the 36 attacks clear the box by < 0.1 stud).
+     A-050 says R-055 closes on the re-run after T-090, so I didn't chase it here. **Note:** I didn't save the log to `.cache/matchlogs`
+     because the dump is 464 KB (400 KB of `decision` events) and is too big to move out of Studio through MCP. I summarised it in Studio
+     with the same counts `match_stats` prints. Also: `RecorderDump "clear"` also **stops** recording until the next Bots-mode start.
+     Send `clear` before `mode`.
+  2. **Human blocker (InputInject: block held via BumpStance + a tap Jump at the net, x −1.5) vs bot spikes, Bots6 with the player in
+     slot 2:** 10 tries at lag 0 and 10 at lag 0.1 (`IncomingReplicationLag`, restored to 0).
+     - **Lag 0: 1 block, client-requested:** `Block by <player> … rewind 0.033 s, contact (−2.97, 12.87, 17.57)`, `root offset 5.17`,
+       accepted. BlockPress played once, which is the client-request path.
+     - **Lag 0.1: 0 blocks by the player.**
+     - Most tries had the player out of position, because a set to the far antenna can't be reached by sprinting in the ~0.6 s before
+       take-off. When the player was lined up (z within 1 stud of the hitter: 4 tries), the box was active (airborne, `NetBlocking`
+       true for 5 frames from the spike payload) and **the bot hitter aimed around it** (e.g. contact z 25.0 → crossing at z ≈ 21).
+       That is the open-cell aim working as designed. So "blocks happen" holds, rarely, against a max-difficulty aimer that sees the box.
+     - Hitter-side correction: n/a. The hitters are bots and have no client.
+     - Teammate (Mate1 / Bot3) server-resolved blocks in this mode: 3 on the server log. Entry +0.016 … +0.068 s after contact, rewind
+       0.068 … 0.084 s.
+  3. **No double hit: ⚠ a visible artefact.** A server-resolved block never broadcasts the spike, so until the Block payload arrives
+     every client keeps drawing the **set's** path past the hitter and over the net. Measured at the Block payload (3 cases):
+     - drawn ball at x −2.17 / −2.17 (lag 0) and −2.34 (lag 0.1) against a block contact at x −0.45, i.e. **~1.8–1.9 studs past the
+       net**;
+     - the next frame it snaps to the block path (x −7.1 / −7.4 / +11.4).
+     The hitter's spike one-shot never plays either, because BodyAnimator plays it from the Spike broadcast. So other screens see the
+     ball sail over the net off a set, then jump back off a block. It isn't "spike flies past then block", but it is the same class C
+     feedback gap. → **proposal (Architect's call):** for a server-resolved block, broadcast the spike segment up to the entry first
+     (or include the hitter in the Block payload so clients play the Spike one-shot and draw contact → entry). I made no change.
+  4. **Rejects:** 0 in every run, and no `already_blocked` lines (no late client request happened against a server-resolved block).
+  5. **R-061 Studio row:** ❌ not observed. No server-resolved block with the local player as blocker happened in ~20 min (the hitter
+     avoids an active human box). The fix is covered by the pure test only. Still owed: catch one (e.g. two Studio clients, or BotDebug
+     `jump` / `touch` to force a spike into a stationary held box).
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · `lune run tests/run` 62 specs, 737 passed, 0 failed ✅ · rojo build ✅ · analyze.sh exit 0 (only the known PlaceOwner
+  deprecation).
+- **Note:** these Studio runs are on the code before T-090 (5342888), which landed during the run. I rebased onto it afterwards.
+- **Still owed (lane A):** T-089 row 2 to 10 + 10 tries (forced-aim setup), the R-061 Studio row, the Bots6 ±10 comparison after T-090
+  (R-055), the R-059 key-4 hold row.
