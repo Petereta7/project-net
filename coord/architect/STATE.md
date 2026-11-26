@@ -2,13 +2,14 @@
 
 - **Last reviewed commit:** 0546147
 - **Current milestone:** M2 built — feel tuning + animation fit loop (T-046). Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
-- **Next task ID:** T-066
+- **Next task ID:** T-067
 - **Next review ID:** R-028
 - **Next answer ID:** A-039
 - **Next run-request ID:** X-008
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- ~6:18 PM PST LIVE: human: dive upper body rigid, hands must meet in the middle, research technique → researched (Volleyball Canada, FIVB poster, SportsEdTV, USSC, VolleyballXL) → ANIMATION_RESEARCH §10.7b + T-066 (two-arm platform hands ≤ 0.3 apart, chin up, chest→stomach→hips→thighs wave, arched back, no joint < 5°/s, smooth interpolation; R-024 Fix 2 folded in). Order: R-025 → T-062 → T-060 → T-063 → T-065 → T-058 → T-066 → T-059 → R-024 rest → R-023 → R-013 → T-049.
 - 6:13 PM PST: T-064 ACCEPTED. R-025: excess is the Humanoid launch frame → A-038 (b): clamp vy to the analytic energy on the first airborne step (never boost). R-027 code verified, Studio frame timeline owed (with R-025). Order: R-025/A-038 (+R-027 timing) → T-062 → T-060 → T-063 (+R-026) → T-065 → T-058 → T-059 → R-024 → R-023 → R-013 → T-049.
 - ~6:10 PM PST LIVE: human: SPIKED sprint baseline→baseline 5 s → T-065 SprintSpeed = Length / 5 after T-063 (≈ 23.7 vs 24 now — the 12 h court estimate and the sprint time agree). Still wanted from the human: stamina drain/refill clip, jump side clip, spike clip, idle clip, 2-player test.
 - 6:06 PM PST: X-005 / X-007 DONE. R-026 minor (serve sideways at full depth → antenna; clamp target to halfWidth − 1.5, do with T-063). R-027 major (take-off one-shot +3 frames; start on Humanoid Jumping for the local player). Order: T-064 → R-025 → R-027 → T-062 → T-060 → T-063 (+R-026) → T-058 → T-059 → R-024 → R-023 → R-013 → T-049.

@@ -278,6 +278,31 @@ Reaching arm = the side the ball is on relative to the dive direction (default r
 | slide (rest of Dive.Recovery − 0.3) | hold | hold | hold | +170 / +20 (hands push back to slide) | +165 / +20 | hold | hold | hold |
 | recovery (last 0.3; hands push 0–0.12, knees come under 0.08–0.22, stand 0.18–0.30) | pitch −88 → −40 → 0, Y → 0 | +15 → 0 | +20 | → +60 / +90 → +10 (push-up) → stance | same | → +100 / −120 → stance | same | → +18 |
 
+**10.7b Dive revision (human, 2026-11-25 ~6:15 PM PST; T-066) — supersedes the arm columns above and the "hold" cells.** Human: "the legs are
+nicely animated but the chest and upper body are very rigid … no part of the body should be stagnant, everything moving fluidly from the arms to the
+chest … the hands are supposed to meet together in the middle." Research (2026-11-25):
+- **Two-armed platform, hands together** — Volleyball Canada *Basic Diving*: "The hands come together for a two-hand dig if possible"; FIVB
+  two-armed forward dive poster: the platform is formed "by putting the hands together with the arms straight", contact "just above the wrists",
+  using "the angle of the arms, not arm swing"; one hand only "as a last resort" (VolleyballXL: an "emergency" option). USSC: in the deep lunge
+  "get your hands out in front of you".
+- **Chin up all the way** — Volleyball Canada: "The chin is up throughout the dive"; SportsEdTV calls it "the critical element".
+- **Body wave on landing** — hands / forearms reach the floor first to absorb (Volleyball Canada: "the hands get to the floor to absorb the fall";
+  VolleyballXL: forearm first, then shoulder / side as you slide), then **chest → stomach → hips → thighs** in sequence (SportsEdTV: "The body wave
+  originates from the chest / stomach"); never flat on the chest or on the knees.
+- **Back arched, not straight** — SportsEdTV drill: "The back should be arched, similar to the real movement … the trunk should not be straight";
+  legs "relaxed up", toes pointed; FIVB: "both legs arc upwards into the air".
+- **Hands push back to slide** — Volleyball Canada: "The hands push back to allow the body to slide"; USSC: "like a penguin sliding on the snow";
+  FIVB: "push through so you end up flat"; recovery = push-up, knees under the body (VolleyballXL).
+Design values (R15, default dive to the right; mirror only the trunk lean / step leg — **both arms reach to the middle**):
+| phase | Root | Waist (pitch / roll / yaw) | Neck | Both arms (shoulder pitch / roll-in / elbow / wrist) | hands |
+|---|---|---|---|---|---|
+| lunge 0–0.10 | pitch −45, roll 8 toward the step leg | −10 / 6 / 8 (rotate toward the ball) | +35 | 95 → 110 / **−20 (adducted)** / 5 / 0 | **together in front, palms up, gap ≤ 0.3** |
+| flight / contact 0.10–0.25 | −80 | +5 / 3 / 4 | +45 | 150 / −18 / 0 / −10 (platform under the ball, contact just above the wrists) | together |
+| hands to floor 0.25–0.30 | −88 | +12 (arch builds) / 0 / 0 | +50 | 150 / −5 (hands separate to shoulder width) / 30 → 60 (absorb) / +40 (palms down) | apart, palms on the floor first |
+| chest → belly → hips wave 0.30–0.42 | −92, Y to floor | **−15 → −22 (back arched)**, ±2 roll sway | +55 → +50 | elbows 60 → 80 → 40 (load, then push) | planted, sliding back under the shoulders |
+| slide (rest) | −92 | −22 → −12 (arch slowly relaxes), breath-like ±1.5 | +50 → +40 | shoulders 150 → 110 (hands push back past the head), elbows 40 → 20 | push back |
+| recovery | as 10.7 | as 10.7, but every joint keeps moving (no hold) | +40 → +20 | → push-up | under the shoulders |
+
 ### 10.8 Recharge (V) and sprint
 | | Root | Waist | Neck | Shoulders | Elbows | Hips | Knees | Ankles |
 |---|---|---|---|---|---|---|---|---|

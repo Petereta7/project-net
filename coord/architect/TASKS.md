@@ -1863,3 +1863,41 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
 - **Tests:** Config: Length / SprintSpeed within 5.0 ± 0.05 s; Walk < RunSpeedThreshold ≤ SprintSpeed.
 - **Playtest (only when the human isn't in Play):** sprint baseline to baseline: time 5.0 ± 0.1 s (stamina permitting — report if stamina runs
   out first, that's a separate SPIKED number to get).
+
+### T-066 — Dive: fluid upper body (chest wave, arched back, chin up) and a two-handed platform with the hands together (human + research)
+- **Status:** OPEN (after T-058; human request — animation batch T-058 → T-066 → T-059). **Folds in R-024 Fix 2** (hands under the floor
+  at 0.88–0.92) — do both together.
+- **Milestone:** M6 / animation
+- **Why:** human, 2026-11-25 ~6:15 PM PST: "I like how animated my legs are but my chest and upper body are very rigid … no parts of my body should
+  be stagnant, all parts should be moving very fluidly from my arms to my chest; the hands are supposed to meet together in the middle; research the
+  technique". Today: DiveLand and DiveSlide have **identical** Root / Waist / Neck (the trunk is frozen from 0.32 s through the slide), Waist only
+  ever pitches (0 → 6 → 4 → 4 → 10 → 0, no roll / yaw), and the arms are a one-arm reach (R shoulder 165 / L 155, no adduction) so the hands stay
+  shoulder-width apart.
+- **Target:** ANIMATION_RESEARCH **§10.7b** (new — sources: Volleyball Canada Basic Diving, FIVB two-armed forward dive poster, SportsEdTV
+  "chin up", USSC, VolleyballXL). Key points: **two-armed platform, hands together in front** from the lunge through contact, then the hands
+  separate and reach the floor **first**; **chin up throughout**; landing **wave chest → stomach → hips → thighs**; **back arched** in the slide;
+  **hands push back** to slide; legs as today (the human likes them — don't change the leg keys except where the wave needs the hips / thighs timing).
+- **Spec:**
+  1. **Arms:** replace the one-arm reach with a symmetric two-arm platform (both Shoulders, Elbows, Wrists; shoulder roll inward so the hands meet
+     on the midline). Drop the ball-side mirroring of the arms (keep mirroring for the trunk lean / step leg if it exists). Hands-together check:
+     distance between the two hand parts' palm points **≤ 0.3 stud** from 0.05 s to the contact key (0.25 s); then they part to ~shoulder width
+     before touching the floor.
+  2. **Fluid trunk:** new / refit keys per §10.7b so **Root, Waist (pitch, roll, yaw) and Neck change between every pair of consecutive keys**; add
+     a chest-to-thigh **landing wave** (Root pitch / Waist pitch / hip pitch staggered with per-joint delays so the chest, stomach, hips and thighs
+     reach the floor in that order, 0.03–0.06 s apart), an **arched back** in the slide (Waist −15 … −22) that slowly relaxes, small roll sway, and
+     the chin up (head facing forward / slightly up the whole dive).
+  3. **Continuity:** sample the dive with **smooth interpolation through the keys** (Catmull-Rom or cubic Hermite per joint, or overlapping eased
+     segments) instead of hold-then-move, so velocities don't stop at each key. Use the existing Delays / Ends machinery for proximal → distal
+     overlap on every segment (chest leads, arms follow, hands last), not just the lunge.
+  4. Keep everything already fixed: legs on the floor (R-021: slide legs 0.00–0.05, never below −0.05), no hands below −0.05 (R-024 Fix 2), the
+     R-024 hand-off (no identity frame), T-054 leg slap, §8 limits, timeline keys (contact ≈ 0.25, Push at 0.18 of the recovery).
+- **Metrics (PoseMetrics / dive harness, pure where possible):**
+  - **No stagnant joint:** for every upper-body joint (Root rot, Waist, Neck, both Shoulders / Elbows / Wrists), angular speed **> 5°/s on every
+    frame** from 0.0 to (Duration + Recovery − 0.05) — i.e. no segment longer than one frame where a joint stands still; and no velocity jump
+    larger than **600°/s between two frames** (smoothness).
+  - Hands together ≤ 0.3 (0.05–0.25 s); first floor contact = a hand / forearm; then chest, stomach (LowerTorso front), hips, thighs touch in that
+    order (report the times); face pitch ≥ −10° (chin up) on every frame; Waist pitch ≤ −15 at some point in the slide (arch).
+- **Tests:** the metrics above on the sampled dive (60 fps, both ball sides); hands-together check fails on today's keys; R-021 / R-024 floor checks
+  still pass offline (`tools/dive_floor` / `dive_handoff` model).
+- **Playtest / captures (only when the human isn't in Play; hitbox visuals off):** key-input dive: side + front captures at contact (hands
+  together), first floor touch, mid-wave, slide (arched back); per-frame lowest hand / leg point and the stagnant-joint report.
