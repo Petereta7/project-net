@@ -578,6 +578,25 @@
   (attribute false) is set before SetTrajectory, so at 0 lag there is no frame with both or neither ball; prediction timeout / reject paths
   are fine for touches (auth always non-nil there).
 
+### R-051 — minor (spot-check #14: ActionController after R-046, class D) — a teleport turns the relative-motion sweep into a huge fake ball move
+- **Status:** OPEN — Coder B (pure TouchMath + one call site each); small.
+- **Problem:** R-046's `TouchMath.relativeSegment` / `bodySegment` shift the ball's previous position by the root's displacement since the last
+  frame. When the root **teleports**, the segment becomes as long as the jump, and a swept test can report a hit the ball never made, or
+  report it at a bogus entry time. The client's previous root is only cleared on respawn. Teleports include:
+  - `PracticeService` PivotTo (line 87);
+  - `FaceRequest` turns (a rotation only, harmless);
+  - a respawn that keeps the same root;
+  - Studio debug placements;
+  - the server's `rootsOverSweep` across a history gap.
+  Real play rarely has a ball in flight at that moment, but practice mode changes and debug launches do.
+- **Fix:** in `relativeSegment` / `bodySegment`, if `(rootNow − rootPrev).Magnitude > Net.MaxRootStep`, ignore the root motion and return the
+  world segment.
+  - `Net.MaxRootStep` is a TUNE in TuneList, 6 studs: more than any legal one-frame move at 30 fps (jump launch ≈ 72 studs/s → 2.4, sprint
+    0.8, dive lunge below that).
+  - The server's `serverBodySweep` gets the same guard.
+- **Tests:** a root jump of 30 studs between frames → world segment (no hit on a box the ball never reached); 2.4 studs at 30 fps → still
+  relative; MatchSim unchanged (0 violations).
+
 ### R-050 — minor (Stillpoint map vs moving blockers, residual after R-046) — near-grazes still show red; the map should round toward blue
 - **Status:** OPEN — Coder B (StillpointMath is pure; Coder A re-runs the R-048 Studio edge picks after).
 - **Problem:** T-081 and T-083 both report a red pick whose path misses a *moving* blocker's box by ≤ 0.02 stud but gets blocked
