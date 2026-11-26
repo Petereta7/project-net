@@ -4890,3 +4890,34 @@ Server-resolved blocks on the hitter's rewound path (A-049). Pure + server + sim
   spikes, 10 tries at lag 0 and at lag 0.1: report the entry and the hitter's `Reconcile` correction. Check that the spike never
   shows flying past before the block, and that the only new rejects are one `already_blocked` per late request.
 - **Next for Coder B:** A-048 (R-054 step 1 is reported), then R-045 (+ rewindTime NaN guard).
+### R-055 step 3a (game: seam serve aimed at stale receiver spots + fixed serve spot; block-timing trace) — PARTIAL @ <sha>; R-055 still OPEN (Coder A)
+- **New:** BotService emits the same per-task `decision` event MatchSim does (every applied task, with planned jumpAt / charge),
+  so Studio logs show planned vs actual timing.
+- **Not block-jump timing.** Studio run (34 rallies, Bots6 spectate, difficulty 1, Stillpoint never): blocker take-off − hitter
+  take-off median +0.083 s (sim +0.083), planned vs actual take-off ≤ 1 frame. The earlier lead p10 −0.07 is the read-block
+  (charge 0, no attack plan) and quick-set rows; the sim has the same ones.
+- **Found 1 (game bug, fixed):** `startRally` computed the seam-serve aim from the receivers' **current** positions (where the
+  last rally ended). The bots only walk to their start spots during Bot.ServeDelay. MatchSim places every bot on its start spot
+  first. So game serves aimed at empty court: floaters went deep (11/12 received at |x| ≈ 45, sim 22/65). Now the receiving
+  bots' views use their start spots (the human keeps their real position). **Also:** the bot server stood at z = 0 every time; it
+  now stands at `BotBrain.range(rng, -20, 20)`, as in MatchSim. After the fix (Studio, 45 rallies): floaters received mid-court
+  13/22 (sim 43/65), close sets (setter |x| < 6.5) 13/45 (before: 1/43; sim ≈ 45 %). 0 rejections.
+- **Found 2 (why the sim blocks): it is knife-edge.** Every sim block follows a close set (setter at |x| 5.6–6.2 → spike contact
+  |x| 7.43, y 16.59), and every sim block's real margin is **−0.003 … −0.05 studs**. The game's close sets now give the same
+  |x| 7.43–7.47, but the hitter takes off at set + 0.566 s against the sim's + 0.600 s. That is one 1/30 s step of
+  `BotBrain.planAttack`'s tc grid, which starts at `now + REACTION + 0.2`. So the game hitter meets the rising ball 0.02–0.03 s
+  earlier: y 16.15, the predicted crossing is lower, the block charge ~0.10 (sim 0.169), the box y 13.54 (sim 14.00), and the
+  margins are **+0.03 … +0.3** (open). Block touches are still 0 in Studio.
+- **Not latency:** the same run with `Bot.VirtualLatency` = 0 (36 rallies) gives the same contact y 16.15, jump serves still all
+  dived (21/21; sim 35/55), 0 block touches. So Q-017's latency cause is real for an active box that the ball passes through
+  (seen 2/35 before), but it isn't what separates 41 % from 0 %.
+- **Still different, not traced yet:** (a) the grid step: the plan's `now` differs between the two (game: Heartbeat time when the
+  set path arrives; sim: the next fixed frame), so the first reachable tc lands on a different 1/30 step; (b) every jump serve
+  in game is dived, the sim receives 36 % standing.
+- **Proposal → Q-017 addendum:** a block rate that flips on one 1/30 s step is not a number to tune against. Either aim spikes
+  with a real margin (the hitter keeps ≥ ~0.3 studs off the predicted box), or blockers plan to cover the hitter's whole
+  reachable contact window, not one predicted spike. Both are BotBrain changes (lane B) and affect R-054 / A-048. I made no
+  BotBrain change.
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · `lune run tests/run` 59 specs, 704 passed, 0 failed ✅ · rojo build ✅ · analyze.sh exit 0 (only the known PlaceOwner deprecation).
+- **Studio:** Play started and stopped by me (3 runs: 34 rallies @ lat 0.06 before the fix; 45 @ 0.06 and 36 @ 0 after).
+  Owed from R-059 (Bots6 key-4 hold row): not run this iteration.

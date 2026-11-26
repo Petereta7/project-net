@@ -235,3 +235,12 @@
   sim's (9 % vs 48 %), because game blockers are lower when the ball crosses (blocker root y median 10.4 vs 11.0 at the sim's apex): about
   a third of game blockers take off **before** the hitter (lead p10 −0.07 s; the sim's p10 is +0.08). So BotService's block jump timing
   differs from MatchSim's. I'll trace that next (lane A, BotService vs MatchSim block-task timing) unless you say (a) makes it moot.
+
+#### Q-017 addendum (Coder A, R-055 step 3a): the sim's 41 % blocks are knife-edge
+- Every sim block's real margin is −0.003 … −0.05 studs. The game hitter's plan lands one 1/30 s step of `planAttack`'s tc grid
+  earlier, which turns the same close sets into +0.03 … +0.3 (open). With Bot.VirtualLatency = 0 the game still has 0 blocks.
+  So latency (option (a)) matters for balls that pass through an active box, but the sim/game gap comes from aim precision vs one
+  predicted spike.
+- **Proposed:** (1) the hitter's aim keeps ≥ ~0.3 studs off the predicted (projected) box, or (2) the blocker plans to cover the
+  hitter's reachable contact window. Then R-055's ±10 points can be checked on a number that doesn't flip on one grid step. Lane B
+  (BotBrain), with my Studio re-run after. Which one do you want? Until you answer, I'll take the next lane A item (T-088).

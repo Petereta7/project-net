@@ -4,7 +4,7 @@
 -- tools/match_stats reads a Studio log unchanged:
 --   header   (one per Bots-mode start: version, sha "studio", configHash, fps 0 = Heartbeat, teamSize, teams, rig)
 --   rally    {n, serving, server}                         BotService.startRally
---   decision {bot, action, params}                        BotService (serve task, presses)
+--   decision {bot, action, params}                        BotService (every applied task, take-offs, presses)
 --   touch    {who, team, kind, serve, contact, v0, power, accepted = true}   every BallService.Changed touch
 --   touch    {who, team, kind, accepted = false, reason}  every TouchService rejection (bots and humans)
 --   freeze / unfreeze {bot, team, contact} / {bot, event}  TechniqueService

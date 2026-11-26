@@ -546,7 +546,12 @@ local function startRally(serving: string)
 	if not b then
 		return
 	end
-	local spot = Vector3.new(b.side * (Court.halfLength() + Config.Serve.BaselineGap), STAND, 0)
+	-- R-055: anywhere along the baseline (z in [-20, 20]), as MatchSim; z = 0 every time made every serve angle the same.
+	local spot = Vector3.new(
+		b.side * (Court.halfLength() + Config.Serve.BaselineGap),
+		STAND,
+		BotBrain.range(rng, -20, 20)
+	)
 	if b.air or b.bot.airborne then
 		-- (a rally started while this bot was in the air, e.g. BotDebug "rally": land it first, or ServeService
 		-- refuses its toss as airborne — seen in the T-083 Pass)
@@ -561,8 +566,23 @@ local function startRally(serving: string)
 	local other = if b.team == HUMAN_TEAM then OPP_TEAM else HUMAN_TEAM
 	local level = levelOf(b.team)
 	-- (the seam serve in 6v6 only, like MatchSim: with fewer receivers it aced > 50 %)
+	-- R-055: aim at where the receiving bots will stand when the serve goes (their start spots, reached by
+	-- Bot.ServeDelay), as MatchSim does (it places every bot on its start spot first). The positions from the end of
+	-- the last rally put the seam serve on empty court. The human keeps their real position.
+	local serveViews: { BotBrain.BotView } = {}
+	for _, v in views do
+		local p = start[v.id]
+		if p and byId(v.id) then
+			local c = table.clone(v)
+			c.pos = Vector3.new(p.X, STAND, p.Z)
+			c.airborne, c.busy = false, false
+			table.insert(serveViews, c)
+		else
+			table.insert(serveViews, v)
+		end
+	end
 	local receivers = if teamSize == 6
-		then BotBrain.defenders(views, other, BotBrain.reaction(level))
+		then BotBrain.defenders(serveViews, other, BotBrain.reaction(level))
 		else nil
 	b.task = BotBrain.serveTask(rng, b.side, g + Tune.get("Bot.ServeDelay"), spot, receivers, level)
 	recRally += 1
@@ -797,6 +817,8 @@ local function replan()
 						b.stance = false
 					end
 					b.task = task
+					-- R-055: the same per-task `decision` event MatchSim records (planned jumpAt / charge per task).
+					RecorderService:Emit("decision", { bot = id, action = task.kind, params = task })
 				end
 			end
 		end
