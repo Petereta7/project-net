@@ -3883,6 +3883,7 @@ added to HUMAN.md).
   **no violation** on all 8. Seed 54 before this commit (stashed): `untouched pick … ended by touch (nearest box miss <= 0.02 studs)`.
   CI MatchSim rows unchanged, 0 violations.
 - **Checks:** stylua ✅ selene 0/0/0 ✅ lune **610 passed, 0 failed** ✅ rojo build ✅
+  After rebasing onto Coder B's R-037 (d4be965): all four checks re-run, lune **619 passed, 0 failed**. The fix commit's sha changed from 9c83a49 to 4436a1d in the rebase.
 - **Studio (smoke, synced: Studio's TouchMath has relativeSegment):** Play Solo, Bots6, 8 BallDebugLaunch feeds from side A, player idle.
   18 server-judged bot touches, all accepted, 0 rejections in `stats`, root offset 0.00 on each:
   - 7 receive, 4 set, 4 spike (3 of them jump spikes);
