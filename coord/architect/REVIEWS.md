@@ -578,6 +578,58 @@
   (attribute false) is set before SetTrajectory, so at 0 lag there is no frame with both or neither ball; prediction timeout / reject paths
   are fine for touches (auth always non-nil there).
 
+### R-056 — minor (T-083 in-game review; class H multiplayer) — a second human in Bots mode has no lineup slot and is invisible to ball calling
+- **Status:** OPEN — **Coder A, after R-055** (with the human's 2-player test in HUMAN.md; the human's goal is "me and a friend" vs bots).
+- **Problem (`BotService` @ 75a67ed):** `human` is one player (`setMode(player, …)`); `humanView()` adds only that player to the brain.
+  Any other player on the server:
+  - is not in the lineup, so it never gets a slot, a rotation turn, or the serve;
+  - is missing from team A's `view()`, so teammate bots run through it and take balls it is closer to (and its touches still count for
+    team A in Rules, so team A can be called for a double touch the brain never planned);
+  - pressing key 4 replaces `human` and respawns all bots mid-rally.
+  (Opponent block boxes already include every player — that part is right.)
+- **Fix:**
+  - `humans: { Player }` instead of one `human`: every player on the court side A when Bots mode starts (or who presses key 4 while it is on)
+    joins team A. `BotsN` = N v N: team A = the humans + (N − #humans) mates (min 0); lineup slots for humans 2, 3, … (setter slot 1 stays a
+    bot when there is one).
+  - `view()` adds a `humanView` for each, each with its own slot / role / position; rotation and `GiveServe` per slot.
+  - key 4 from a second player while Bots is on = join (no respawn); a player leaving frees the slot and a mate takes it at the next rally
+    (or `Off` when the last human leaves).
+  - `NetPracticeOpponents` unchanged; the label shows "you + friend vs N bots" from a new `NetPracticeHumans` count attribute.
+- **Tests (pure):** a `PracticeMath.lineup(nHumans, n)` table: (1, 6) → humans {2}, mates 5 · (2, 6) → humans {2, 3}, mates 4 ·
+  (2, 1) → humans {1, 2}, mates 0 (2 v 1 is allowed, practice) · (0, 6) spectate.
+- **Pass (Studio, 2-player Local Server via MCP):** Bots6 with 2 players → 4 mates + 2 humans vs 6; both appear in `formation`; the bot nearest
+  the second player's ball leaves it when that player holds the bump stance; a side-out rotates the serve to player 2's slot; player 2
+  leaving mid-rally → a mate fills slot 3 next rally, no error.
+
+### R-055 — major (T-083 in-game review; sim / game parity) — Studio 6v6: 0 block touches in 17 rallies; the headless sim says 41 %
+- **Status:** OPEN — **Coder A, right after the R-037 lag Pass**, and build T-084's RecorderService as part of it (this is what it's for).
+- **Evidence:**
+  - Studio 6v6 at difficulty 1, 17 rallies @ 75a67ed: **no block touch at all**, every attack scored.
+  - The headless sim with the same brain (T-084 report, 884 attacks): block touch **41.3 %**, stuff-blocked 38.1 %.
+  - At 41 % per attack, 0 in 17 has probability ≈ 0.59^17 ≈ 1 in 7,700. So in-game blocking differs from the sim; it isn't luck.
+  - Also check: Receive 10 vs Dive 7 of 17 serves in game (41 % of receives are dives).
+- **Likely places (confirm with the log, don't guess):**
+  1. **Block timing through BotLatency:** the sim may jump the blocker on the hitter's take-off with no delay. In game, the block jump and the
+     held block go through the 0.06 s virtual-latency queue and the kinematic body. The box may be active too late, or not held at contact.
+  2. **Block box state the attacker sees:** `opponentBoxes` builds boxes from `GetFreezeDefenders()`. If those mark a block "held" before the
+     blocker leaves the ground (or the reverse), the hitter's `pathCoveredByPrepared` and the real box disagree.
+  3. **Blocker positioning:** `startSpots` / block read in BotService vs MatchSim. Does the in-game blocker reach the hitter's line before
+     the contact?
+- **Do:**
+  - **RecorderService** (T-084 spec 3: server, `Config.Debug.RecordMatches`, `NetDebug.RecorderDump()`, MatchLog v1 events, same names as
+    the sim). Save one 6v6 Studio log (≥ 30 rallies) to `.cache/matchlogs/studio-<time>.jsonl` and run `tools/match_stats` on it.
+  - For every attack, add one `attack` event in **both** sim and Studio:
+    - hitter contact t / pos;
+    - nearest blocker: take-off t, airborne at contact, block box held at contact, box centre at contact;
+    - the aim's path margin as the hitter saw it, and the real margin against the real box at contact.
+  - Then compare the two distributions (take-off − hitter take-off, held-at-contact %, margin seen vs real).
+  - Fix whichever side is wrong: the game, if the queue or kinematics delay the block; the sim, if it blocks earlier than a real body can.
+    Report the before / after block touch % for both.
+- **Pass:**
+  - Studio 6v6 ≥ 30 rallies and the sim on the same seeds / settings: block touch % and stuff % agree within ±10 points.
+  - `match_stats` runs on the Studio log.
+  - 0 rejections, or every rejection listed with its reason.
+
 ### R-054 — major for the "godlike" goal (T-084 match_stats, flagged by Coder B) — max-difficulty defence almost never digs (1.1 %) and the serve never matters (0 % aces, 0 % errors)
 - **Status:** OPEN — **Coder B, after R-053** (sim / BotTeam, pure; Studio check folds into Coder A's T-083 in-game runs).
 - **Evidence (`match_stats`, 20 max-difficulty 6v6 set-length matches, seeds 8500–8519, 60 fps, 875 rallies, @ fdfdecc):** attacks 884 → kill
