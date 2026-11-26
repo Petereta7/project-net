@@ -5404,3 +5404,81 @@ One Play Solo session (code as of b3dee27 + this debug change, i.e. T-090 part 7
 - **Checks:** stylua ✅ · selene 0/0/0 ✅ · `lune run tests/run` 64 specs, 757 passed, 0 failed ✅ · rojo build ✅
 - **Next (lane A):** R-055 Bots6 vs sim ±10 re-run after B's T-090 part 8 → T-092 map check (after B) → T-096 part 2 (after B) →
   T-089 row 2 lag 0.1 + R-033 rows after Q-020.
+
+### R-064 — FIXED @ c4c6a1e (Coder B)
+- **Checks:** stylua ✓ | selene ✓ (0 / 0) | tests 778 / 778 ✓ (66 specs) | rojo build ✓ | luau-lsp analyze ✓ (only the old
+  PlaceOwner deprecation) | CI: pending on push | Studio Pass **owed (lane A)**, rows below.
+- **Fix 1, the stream:** `Net.RootReport { clientTime = GameClock.now(), root }` (`Types.RootReportPayload`).
+  - New `client/Controllers/RootReportController`: one report per Heartbeat, at most `Net.RootReportRate` (60) / s, paced by the pure
+    `HistoryStamp.nextSend` (half a period of tolerance, so a jittery 60 fps client sends every frame and a 144 fps one averages ≤ 60;
+    no burst after a stall). Plus one report on every take-off / touchdown edge (Humanoid state into / out of Jumping / Freefall).
+  - Nothing is sent while frozen, without a live character, or twice for one clientTime.
+  - Server rules (`HistoryStamp`, used by the new `server/Services/RootReportService`):
+    - rate ≤ 60 × 1.25 = 75 per 1 s arrival window;
+    - type-checked: a finite number clientTime and a CFrame with a finite position and look;
+    - clientTime: more than `RootReportFutureSlack` (0.05 s) ahead → dropped, otherwise clamped to now. Older than now − MaxRewind
+      → dropped. Must be strictly later than the last accepted report.
+    - Malformed reports and time drops are counted, not trust failures.
+- **Fix 2, validation:**
+  - Within `RootTrustDistance` of the server's own history since clientTime − MaxRewind. It's the same `recentPositions` that
+    `resolveRoot` uses, injected by TouchService (`SetServerHistory`). The server roots stay the trust anchor, so reports can't
+    bootstrap trust.
+  - Plausible from the previous accepted report:
+    - horizontal ≤ max(SprintSpeed, Dive.Distance / Dive.Duration = 40) × `RootReportSpeedMargin` 1.25 × dt + `RootReportSlack` 0.5;
+    - vertical ≤ √(2 g RunMaxHeight) (76.2 at g 196.2, the fastest take-off; the float only lowers it) × 1.25 × dt + 0.5.
+  - After `RootReportMaxFails` (6) trust / plausibility failures in a row, the reports are cleared and the player is on the server
+    root. This is logged once per player (`[NET] RootReport: … fell back …`). The next trusted report re-anchors.
+  - Reset on respawn (CharacterAdded) and on PracticeService's serve teleport (the one server move of a human). Without the reset,
+    old reports would hold the old spot and the new ones would fail as implausible.
+- **Fix 3, history:**
+  - TouchService `sampleAt` is now the server sample (renamed `serverSampleAt`) with the root replaced by
+    `RootReportService:RootAt(player, t)` when there's a fresh report. RootAt interpolates between reports. Past the newest report
+    it holds that report for `RootReportFresh` 0.2 s. It returns nil before the oldest report, across a gap > 0.2 s, or when the
+    newest is stale.
+  - The flags (grounded / airborne / groundedX / blockHeld) stay the server's.
+  - So BlockResolve's `rootAt`, the R-046 sweeps (`rootsOverSweep`), the touch root fallbacks, `tossRoot` and the dive lunge start
+    all read the stamped root.
+  - `recentPositions` (claim / report trust) still reads the raw server history.
+  - The toss ground check (`ServeService.groundedRoot`) casts its ray from `RootAt(player, now)` when present, and standY without a
+    hit uses that Y.
+- **Fix 4, bots:** unchanged. They never report, and their samples are the server's.
+- **Fix 5, hitter commit:** `BotService.commitDefenders` reads a player through `humanReadout`. That is `RootReportService:Latest(player, g)`:
+  the newest report carried to g, with its velocity from the finite difference to the newest report ≥ 1/30 s older. Without a fresh
+  report it falls back to `root.Position` / `AssemblyLinearVelocity`. Airborne, block and facing (RootAt) come from the same root.
+- **Config (all `Net.*`, so not in TuneList per its T-038 header):** RootReportRate 60, RootReportRateMargin 1.25, RootReportFresh
+  0.2, RootReportFutureSlack 0.05, RootReportSlack 0.5, RootReportSpeedMargin 1.25, RootReportMaxFails 6.
+- **Tests (`tests/HistoryStamp.spec.luau`, 14 rows):**
+  - 60 Hz and 30 Hz interpolation;
+  - no report / before the oldest / stale / gap → nil (the server fallback);
+  - a 14-row malformed-payload table (pcall, never an error; a 1e300 root becomes float32 inf and is dropped; a far finite one is
+    refused as untrusted);
+  - out of order / same time / future / too old dropped, and +0.03 s clamped to now;
+  - plausibility: a 6-stud step in 1/60 s refused on X / Z / up / down; a sprint step, a dive lunge step and the full jump's first
+    frame accepted; 6 studs over 0.2 s accepted;
+  - a forged report 13 studs off a stale-but-consistent history accepted (inside 14, the same as touches); 14.2 refused; no server
+    history refused. A forged walk of plausible sprint steps is cut at the bound;
+  - fallback after 6 bad reports in a row, then re-anchoring; 5 bad + 1 good repeated never falls back;
+  - rate: a 200 Hz flood → 75 in its window; 60 Hz + 4 edges / s → 0 refused;
+  - pacing: 60 fps ± 1.2 ms → every frame; 144 fps → ≤ 60 / s; 30 fps → every frame; after a stall, no burst;
+  - **Q-020 offline:** the server copy trails a full jump by 0.23 s, and the stamped history peaks within one frame of the client's
+    apex, at its height (±0.05);
+  - **part 5 row:** Latest mid-rise is within 0.2 studs of the client's body, where the 0.23 s-old copy is > 2 studs off.
+- **Bug-class sweep (rule 5):**
+  - The new remote is type-checked, clamped and rate-limited, with the malformed table above.
+  - Time base: GameClock only (client pacing uses `GameClock.localNow`, so the ClockLint passes).
+  - States and exits: a report is accepted or dropped. Fallback exits on the next trusted report. Respawn / teleport → reset.
+    Leave → state dropped. Frozen → dropped on both sides.
+  - MatchSim is unchanged (bots only, no human history), so there are no sim metrics to re-run.
+- **Owed Studio Pass (lane A, Coder A):**
+  1. T-089 row 2 (forced-aim human blocks, 10 at lag 0 + 10 at lag 0.1): expect real blocks, not wipes, at lag 0, and blocks at 0.1.
+  2. The R-033 touchdown rows: −1…−3-frame presses accepted.
+  3. A 3-hop apex row: the stamped history apex vs the client apex within one frame. Compare `sampleAt` to the server root.
+  4. Report bandwidth (bytes / s, expected ~2.4 KB/s), and that no `[NET] RootReport … fell back` line appears in normal play.
+     The serve teleport resets, so it shouldn't appear there.
+  5. The rule-5 lag 0.1 run. Expect reports to arrive later but stamp the same body.
+- **Notes for Architect:**
+  - The stream uses a reliable `RemoteEvent`, like every other remote (Net.createRemotes makes only that class).
+    `UnreliableRemoteEvent` would avoid head-of-line stalls on packet loss. Out-of-order arrivals are already dropped and a gap only
+    drops back to the server root, so the switch is safe whenever you want it.
+  - `BotService.humanView` (ball calling) still reads the live server root. R-064 didn't list it; it's a candidate if Coder A's
+    rows show ball calling misjudging the human.
