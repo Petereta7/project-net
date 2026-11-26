@@ -545,6 +545,39 @@
 - **Pass (Studio, lane A, with X-008):** holding the floater ball, hop and press LMB at touchdown −2 / 0 / +1 frames (InputInject) → exactly one
   `[NET] Serve toss Floater` each, no `refused` line; same for RMB (Jump).
 
+### R-035 — minor (latency feel; rotating spot-check #6: BallRenderer + the toss send in ActionController) — the local player's serve toss is not predicted: the ball sits in the palm for a round trip, then pops up mid-path; a refused toss is silent
+- **Status:** OPEN (lane B: pure helper + client / server code; Pass needs Studio with replication lag → lane A). After R-033 (same lines; do R-033 first).
+- **Problem (`ActionController` lines 625–634, `BallRenderer` renderHeldBalls line 141 / onTrajectory line 219, `ServeService` onToss):**
+  every touch is predicted (T-017) but the toss is not. On `TossFloater` / `TossJump` the client fires `Net.ServeToss { kind }` and plays the
+  ServeToss pose at once, but the held ball stays drawn at `serveCarryPoint` until the server's `NetServeHold = false` replicates, and the toss
+  is drawn only when the server's `BallTrajectory` arrives, at `positionAt(serverNow)` — i.e. already one full round trip along its path. At
+  0.1 s replication lag (X-008 measured ~130 ms one way in Studio) the hand throws an empty palm, the ball hangs ~0.13–0.26 s, then appears
+  2–4 studs up. Studio at 0 lag hides it. And when the server refuses the toss (`not grounded`, rate limit) the client gets no answer: the
+  pose played, nothing happens, no log on the client.
+- **Fix:**
+  1. Payload: `Types.ServeTossPayload = { kind: string, clientTime: number }` (server: `clientTime` is untrusted, only echoed; ignore if not a
+     finite number).
+  2. Pure `TouchMath.predictToss(root: CFrame, kind: "Floater" | "Jump", t0: number): Trajectory` — the same p0 / v0 / Toss feel the server
+     builds (share the code: ServeService calls it too, so offline error is 0 by construction). Test: equals the server's construction field by
+     field for a level and a 30°-yawed root, both kinds.
+  3. Client, on `TossFloater` / `TossJump`: `BallRenderer:PredictToss(traj, clientTime, kind)` — like `Predict` but allowed with
+     `authoritative == nil` (the ball is cleared while holding) and it hides the local player's held ball at once (local override until the
+     attribute goes false or the prediction is cancelled).
+  4. Server: the toss `BallTrajectory` echoes `requestTime = clientTime` (as touches do, R-005) so `onTrajectory` takes the "our answer" blend
+     path (not "another touch won"). On a refusal fire `Net.TouchRejected` to that player with `{ clientTime, reason = "toss_not_grounded" |
+     "toss_rate" }`.
+  5. `cancelPrediction` with `authoritative == nil` must **hide** the ball and restore the held ball (today it leaves the prediction drawn —
+     a ghost toss on a refusal or timeout).
+- **Tests:** predictToss = server construction (above); a BallRenderer state test if feasible in lune, else a pure helper
+  `Reconcile.tossCancelTarget(authoritative: boolean): "hide" | "server"` (nil auth → "hide"). InputWindows: no new rows (the press path is
+  unchanged; R-033 adds the touchdown rows).
+- **Pass (Studio, lane A):** `IncomingReplicationLag` 0.1 (restore 0): floater and jump toss → the ball leaves the palm on the press frame,
+  `[NET] Reconcile Toss: correction ≤ 0.05 studs`; a refused toss (force the server's grounded check false via `execute_luau`) → the held
+  ball comes back, no ghost ball, client log `Prediction cancelled (rejected toss_not_grounded)`. Captures before / after at 0.1 lag.
+- **Spot-check notes (no gap):** held balls are keyed by character and cleaned when not seen (respawn / leave OK); the server's TakeBall
+  (attribute false) is set before SetTrajectory, so at 0 lag there is no frame with both or neither ball; prediction timeout / reject paths
+  are fine for touches (auth always non-nil there).
+
 ### R-034 — minor (fold into T-076) — every spike's post-contact timeline is longer than the air left after contact, so Landing always cuts it
 - **Status:** OPEN (do inside T-076; pure part is lane-B compatible)
 - **Problem (T-071 timeline, `Config.Anim.OneShots.Spike`):** the follow-through needs 0.40 s after contact (contact 0.10 → SpikeFollow 0.50),
