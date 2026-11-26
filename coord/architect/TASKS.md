@@ -1851,3 +1851,15 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   sprinting tap 9 → launch **7.5279**, v0 **54.350**, apex at 0.400 s, air **0.7990**.
 - **Tests:** `chargedLaunchHeight(0, false)` 5.5279, `(0, true)` 7.5279 (1e-3); v0 / air as above; integrator taps 7.0 / 9.0 ± 0.05 (± 0.1 at 30 fps).
 - **Playtest:** fold into R-025's re-measure (one standing and one sprinting 1-frame tap, measured from the standing root Y).
+
+### T-065 — Sprint speed from SPIKED: baseline to baseline in 5 s (human)
+- **Status:** OPEN (do in the same iteration as T-063, right after it — it uses the new court length)
+- **Milestone:** M2 / feel tuning
+- **Why:** human, 2026-11-25 ~6:10 PM PST: sprinting from one baseline to the other in SPIKED takes **5 s** (confirmed: sprint, end to end).
+  With T-063's court (Length = 2 × 12 h = 24 h) that is **4.8 h studs/s** ≈ 23.7 for h ≈ 4.93 — our SprintSpeed 24 is already within ~2 %.
+- **Spec:** after T-063, `Config.Movement.SprintSpeed` = **round(Court.Length / 5, 0.1)** (`-- T-065 human: SPIKED baseline to baseline
+  in 5 s sprinting`). Report the value. Walk speed and stance multiplier unchanged for now (no SPIKED number yet). Check what reads SprintSpeed
+  (T-061's `RunSpeedThreshold` 20 must stay between Walk 16 and the new Sprint; shuffle cadence / approach flags) and list it.
+- **Tests:** Config: Length / SprintSpeed within 5.0 ± 0.05 s; Walk < RunSpeedThreshold ≤ SprintSpeed.
+- **Playtest (only when the human isn't in Play):** sprint baseline to baseline: time 5.0 ± 0.1 s (stamina permitting — report if stamina runs
+  out first, that's a separate SPIKED number to get).
