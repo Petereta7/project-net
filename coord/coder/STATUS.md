@@ -2366,3 +2366,52 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
   - Practice receive / set / spike / block / serve weren't driven live this run. They're covered by the PracticeMath + Serve specs above.
   - The sprint 5.0 s timing wasn't measured live.
   - Console clean (only the known `rbxassetid://203785492` lines). Play stopped.
+
+### T-049 — DONE @ 9a4e3f2 (jump serve mechanics; serve body animations → Q-011)
+- **Toss:** RMB while holding the serve ball on the ground fires `Net.ServeToss { kind = "Jump" }` (ActionController). The press is not a
+  stance or block: `IsTossRmbHeld` stays true until RMB is released, so a held RMB doesn't slow the run-up (CharacterController reads it for
+  the speed + the "Stance" pose). ServeService accepts "Floater" | "Jump" with the same checks (holding, grounded, 2 / s) and logs
+  `[NET] Serve toss Jump by …`.
+- **Trajectory kind `JumpToss`** (new in `Types.TouchKind`, Toss feel g 80 / k 0, tuned through BallFeel.Toss). I used a separate kind instead
+  of a flag on "Toss" because the client must tell the two apart: the floater's ground-LMB hit path (`ownTossLive`) only matches "Toss", so
+  on a JumpToss the LMB goes through the normal spike input (held from the ground → charge at take-off, T-052, or LMB in the air).
+  **Deviation from the spec wording ("the Toss trajectory")**, same behaviour.
+- `TouchMath.jumpToss(p0, facing)`: vy = apexLaunchSpeed(JumpTossApexY − p0.Y), vh = forward / (vy / g) (drag-aware closed form if
+  BallFeel.Toss.Drag is tuned above 0). Config `Serve.JumpTossApexY 18`, `Serve.JumpTossForward 8`, both in TuneList "Serve".
+- **Hit:** `TouchMath.tossTouchReason`: a JumpToss accepts only its toucher's Spike / Feint ("toss" for everyone / everything else). The
+  floater Toss stays Serve-only. TouchService `spike()` runs every normal spike check (airborne, sphere, stamina, buildSpike / buildFeint
+  unchanged). If the live kind is JumpToss, it also runs the foot fault, logs `[NET] Spike (jump serve) by …`, calls
+  `ServeService:OnServeHit`, and broadcasts with `serve = true`.
+- **Foot fault:** I didn't keep a single per-player `lastGroundedX`. Each history sample carries `groundedX`, the root X of the last
+  non-airborne sample up to it (`TouchMath.carryGroundedX`, the same airborne test the spike uses). The check reads the **rewound** sample at
+  the contact time, so a late request that arrives after landing in the court is still judged on the take-off. `TouchMath.jumpServeFootFault`
+  (nil = never grounded → fault). A fault goes through ServeService:Fault (the toss drops), and there's no missed_toss double log.
+- **Tests (367 pass, new `JumpServe.spec`, 4 tests):**
+  - jumpToss numbers exactly as spec'd: p0 (−48, 4.65, 0) → vy 46.217, vh 13.848, apex 18 at 0.5777 s and 8 ahead, back through 13.15 at
+    0.926 s, lands at 1.2344 s and 17.094 ahead.
+  - The facing is flattened.
+  - Foot fault: **moved to the current court** (the spec's −45.5 / −44.5 assume the old baseline 45). Grounded −61.5 then airborne → legal;
+    −60.5 → foot_fault; nil → fault; side B.
+  - JumpToss touch rules: own Spike / Feint ok; own Serve / Receive, other players' Spike / Block, and a toucher-less toss → "toss"; floater
+    Toss + Spike still "toss".
+- **Checks:** stylua ✅ selene ✅ (0 warnings) lune 367/367 ✅ rojo build ✅ analyze.sh ✅ (only the existing GetRankInGroupAsync note).
+- **Playtest (Studio idle in Edit, Rojo synced. I started and stopped Play. Practice mode Serve, CameraLook yaw −90):**
+  - **Toss:** root (−65.10, 2.95), p0 (−64.10, 4.45, 0), v0 (13.745, 46.563, 0) → apex **18.000 at 0.582 s**, 8.00 ahead. The spec's 0.58 s
+    is for p0.Y 4.65; here p0.Y is 4.45. ✅ RMB held after the toss → WalkSpeed 16, not the stance speed ✅.
+  - **Missed toss:** `Ball landed IN side A at (-47.07, 0.75, 0.00), 1.239 s` + `[NET] Serve fault: missed_toss`, and practice gives the
+    ball back ✅.
+  - **Real input** (W held + injected Sprint / Jump / LMB): toss, run-up, jump released at x −61.51 → accepted:
+    `Spike (jump serve) by … charge 0.16 pitch 0.0 contact (-61.55, 11.71)`, broadcast `serve=true`, reconcile correction 0.000, root offset
+    5.96. The ball was hit on the way up, with a short charge and a level aim, so it landed on our own side at −32.71 (the spec's feel note: a
+    level aim needs pitch up).
+    Two more input-driven tries overran the ball (the injected timing can't hit the descending ball reliably), so per the spec I forced the
+    remaining contacts with the debug bridge.
+  - **Forced contact 0.4 s after the toss** (`TouchDebugRequest`, the real handler; root claimed at the ball − (1, 3, 0), aim pitch 8°,
+    charge 1), from the serve spot: `Spike (jump serve) charge 1.00 pitch 8.0 contact (-58.60, 16.68) speed 140.0` → **IN side B at
+    (23.08, 0.75, 0)** after 0.743 s ✅.
+  - **Foot fault:** root moved to x −58 before the toss, same forced contact → `[NET] Serve fault: foot_fault (x = -58.00)`, `Touch
+    rejected Spike: foot_fault`, toss dropped (landed −51.25), no missed_toss ✅.
+  - **Not run:** a second client touching the JumpToss (MCP starts a 1-player session). Covered by the tossTouchReason tests.
+  - **Console:** clean except the known `rbxassetid://203785492` lines.
+- **Not done:** the serve body animations from the "Added" note → **Q-011** (proposed as a separate task after T-058). JumpTossForward 8
+  vs the resized court → **Q-012** (no change).

@@ -133,3 +133,21 @@
   exact v0 for the height already reached (`vy = √(v0² − 2g·(y − y0))`), so the apex is analytic for both — no fudge factor, frame-rate
   independent, and the server sees the same velocity (client-owned root); (c) a measured per-mode correction (the review says no).
 - **Proposed answer:** (b), as a small CharacterController change with an integrator test; I'll do it as the next R-025 iteration if you agree.
+
+### Q-011 — T-049: the serve body animations (floater + jump serve) — do them after T-058?
+- T-049's "Added 2026-11-25" note asks for a body animation on **both** serves (floater: ball in the left hand, left-arm toss, right-arm
+  bow + punch; jump serve: reuse the **T-058** spike with hip rotation / split legs). It is not in T-049's acceptance list, and T-058 isn't
+  built yet, so the jump-serve half has nothing to reuse.
+- **Done in T-049 @ 9a4e3f2:** the mechanics only (toss, hit, foot fault, missed toss). The jump serve already plays the current spike
+  one-shots (it *is* a Spike / Feint request through the normal client path, so PoseEvent "Spike" / take-off fire as usual).
+- **Proposed answer:** a separate task right after T-058 ("serve animations": floater toss + punch one-shots, PoseEvent "ServeToss" /
+  "Serve", jump-serve toss one-shot, then the T-058 spike), so it lands in the animation batch T-058 → T-066 → T-059 and gets its own
+  pose-harness measurements. I'll leave it until you say otherwise.
+
+### Q-012 — T-049: Serve.JumpTossForward 8 puts the ball ~5 studs inside the court after the T-063 resize
+- Serve spot is −65.1 (baseline −61 + BaselineGap 4.1), so the toss apex is at x −56.1 and the ball falls back through spike height (≈ 13)
+  around x −51.5, ≈ 10 studs inside. A legal take-off must be behind −61, so the player has to fly ≈ 9–10 studs forward in the air. With a
+  sprinting full jump (24.4 studs/s × ≈ 0.4 s rise) that is just reachable; from a walk it isn't. The value predates the court resize (×61/45
+  would be **10.8**, which makes it harder, not easier).
+- **Proposed answer:** keep 8 (TUNE in P → Serve) and let the human feel-test; if it's too hard, 6 (apex at −58.1, ball ≈ 7 inside at hit
+  height). No change made.
