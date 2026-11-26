@@ -83,9 +83,9 @@ type Traj = Trajectory.Trajectory
 local FOLDER_NAME = "NetBots"
 local BOT_COLOR = Color3.fromRGB(205, 120, 90)
 local REQUEST_INTERVAL = 0.3 -- s per player between key-4 requests (rate limit)
-local TEAM = "B"
+local TEAM: Types.TeamId = "B"
 local SIDE = 1 -- +X
-local HUMAN_TEAM = "A"
+local HUMAN_TEAM: Types.TeamId = "A"
 local STAND = BotBrain.STANDING_Y
 local FRAME = 1 / 60 -- the brain's timing-noise frame
 
@@ -207,7 +207,7 @@ local function view(): { BotBrain.BotView }
 	for _, b in bodies do
 		table.insert(out, {
 			id = b.bot.UserId,
-			team = TEAM,
+			team = TEAM :: string,
 			side = SIDE,
 			pos = b.pos,
 			facing = b.facing,
@@ -322,7 +322,7 @@ end
 
 -- Rally ------------------------------------------------------------------------------------------------------------
 
-local function teamOf(userId: number?): string?
+local function teamOf(userId: number?): Types.TeamId?
 	if userId == nil then
 		return nil
 	end
