@@ -273,3 +273,25 @@
   the map's block model. Lower difficulty commits earlier: `(1 − d) × 0.1` s more. Blocks then come from real reads, the window
   block covers the timing, and the rate is tunable. Pure BotBrain + one MatchSim / BotService call site each, lane B.
   Alternatives: (b) A-048's aim margin; (c) let the softmax draw include covered cells at a penalty.
+
+### Q-020 — The server's history of a human's root is ~0.23 s stale at lag 0, which breaks R-033's ray fallback and server-resolved human blocks (Coder A, 2026-11-26, owed-rows Studio Pass)
+- **Measured (Play Solo, lag 0, ~63 fps, Bots1, 3 plain hops):** the client's apex was at server time 97.923 / 99.571 / 1.223, and the
+  server's copy of the same HumanoidRootPart peaked at 98.137 / 99.805 / 1.471. That is **+0.214 / +0.234 / +0.248 s**. An earlier hop
+  under Bots6 load measured +0.317 s. The Humanoid *state* replicates only ~15 ms behind (X-008).
+  `TouchService.record()` stamps `root.CFrame` with the server's `now()`, so for a human every rewound sample (`sampleAt`) is the body
+  from ~0.23 s (+ the one-way trip online) earlier. Bots are unaffected (their roots are server-side).
+- **What it breaks (seen today):**
+  1. **R-033 touchdown toss:** the ray fallback (Fix 2) never fires at touchdown, because the server's root is still ~5 studs up. Only
+     the state check is left, and it lands about 1 frame after the client's touchdown. So a toss pressed in the last air frames, which
+     Fix 1 flushes at the client's touchdown, is refused whenever it gets to the server before the Landed state: **5 of 15** −2 / −3-frame
+     presses were refused (`not grounded`).
+  2. **T-089 server-resolved human blocks:** at lag 0 all 10 forced spikes were resolved, but every one was a **wipe** (box ~1 stud low:
+     the history root is still rising). At **lag 0.1: 0 of 10**, with the client's own apex 10.3 at contact + 0.07 and NetBlocking on
+     from −0.08 s. The client-requested block in the same run logged `root offset 4.75` (claim vs history), the same staleness.
+- **Proposed answer:** stamp a human's history sample with the **client time it describes**, not the arrival time. Net.ActionState
+  has neither a root nor a time today (`Types.ActionStatePayload`), so this needs a small new client → server stream, e.g. `{ clientTime,
+  root }` at 30 Hz, rate-limited, type-checked. Record `{ time = clientTime (clamped to [now − MaxRewind, now]), cframe = root
+  (validated against the server root with the existing tolerance) }` and keep the server-root sample only as the fallback when no recent
+  ActionState exists. This is the same trust model R-043 uses for the toss root. Then the R-033 ray check and BlockResolve see the body
+  where the client drew it. Lane B can do the pure part (a `HistoryStamp` helper + table rows); lane A re-runs today's two rows.
+  Until then, a smaller R-033-only fix: on `not grounded`, re-check the state for up to 2 frames (≤ 0.05 s) before refusing.

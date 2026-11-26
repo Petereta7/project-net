@@ -5247,3 +5247,54 @@ BotBrain + MatchSim + BotService wiring. The Studio look is owed by lane A (afte
   - The T-090 Bots6 look, still owed.
   - The R-055 re-run. BotService's block uses the new window plan; its hitter view is BotService's own code, untouched.
 - **Next for Coder B:** T-092 (Stillpoint diver model), then R-060.
+
+### Owed Studio rows batch (A-053) — R-059 ✅, R-040 ✅, R-053 ✅, R-061 ✅ after a fix @ 7559294, T-089 row 2 PARTIAL (lag 0 10/10, lag 0.1 0/10 → Q-020), R-033 ❌ (→ Q-020) (Coder A)
+One Play session for the rows (restarted twice to load debug ops and the fix). Rojo synced, checked in Edit before each start. Lag restored to 0.
+- **New Studio-only BotDebug ops (BotService, debug bridge):** `aimat, id, Vector3|nil` (that bot's spikes aim at a floor point,
+  with no open-cell aim; stat `aim_forced`), `autoserve, bool` (false: the next serve never starts by itself, holds cleared), and
+  a debug `touch … Spike` with no charge running is fully charged (140 studs/s). This is the "forced-aim setup" T-089 row 2 asked for.
+- **R-059 key-4 row ✅:** in Bots3 on my serve turn (`Bots: you serve (slot 2)`), key 4 → Bots6: `NetServeHold` false on me at once.
+  Bot1 then held and served (`Serve toss Jump by Bot1`). My LMB 1 s later → no toss line. Bots6 → Off (key 4) with me holding → no
+  holders, 0 rigs. Bots6 → Off with **Bot1** holding → no holders, 0 rigs.
+- **R-040 dive-stamina row ✅ (lag 0.1):** stamina set by `PlayerStateDebug` at a scheduled server time, then sprint and Q.
+  - 3 near-cost dives, all accepted: server `Dive start … stamina 1.4 / 1.5 / 1.0` after the 15 cost (≈ 16.4 / 16.5 / 16.0 at the
+    press), no `Dive refused`.
+  - Forced refusal (server set to 5 at the press, so the client still predicted 18.5 / 16.7): the client dove, then printed `Dive
+    refused by the server (stamina): cancelled` **+0.253 s** after the press, which is one round trip at lag 0.1 (~0.13 up + 0.1 down).
+    Then `Dive over` 0.013 s later and the pose back to None. No recover pose exists (animations paused, accepted deviation in R-040).
+  - When the client already predicted < 15 it blocked locally (`Dive blocked: stamina 12.4 (last payload 11.8) < 15.0`).
+  - HUD bar (`NetHUD.Stamina.Fill`): largest frame step 8.7–8.9 % during sprint → dive → regen, no snaps. The 81 % in my first row
+    is my probe comparing against a pre-sprint sample, not a HUD step.
+- **R-053 ✅:** Bots6 spectate, 170 s, 20 rallies, difficulty back to the default. **0 `already_blocked` lines**; 3 blocks, all
+  server-resolved. Seen again: `rejected_stale` 6, all bot **Set** deliveries 0.067 s after their t (same as my R-062 note; not caused
+  here).
+- **T-089 row 2 (forced aim), Bots1 spectate, both bots passive, autoserve off:** the hitter (passive Bot1, root (5, 3, 0)) jumps at T
+  (charge 1, root apex 16.0 at T+0.50). A BallDebugLaunch ball hangs at (3.5, 17.4, 0) and is spiked at T+0.5 aimed at (−14, 0.75, 0):
+  140 studs/s, pitch −40.5°. I stand at (−1.6, 0) facing +X with block held and jump at contact − 0.34 s (apex 10.3 at contact + 0.067;
+  NetBlocking on from −0.27 s at lag 0 and −0.08 s at lag 0.1).
+  - **Lag 0: 10 / 10 blocked, all server-resolved, all *wipes*** (entry +0.043 … +0.065 s after contact, contact y 11.96–13.45). Each
+    was followed by exactly one `Block request by Peter3ta: already blocked by the server (T-089)`. Hitter-side correction: n/a (bot
+    hitter, no client).
+  - **Lag 0.1: 0 / 10 blocked** (no server resolve and no client request; every spike landed at (−14, 0, 0)).
+  - **Cause, measured:** the server's replicated copy of a human's root trails the client by **0.21–0.25 s at lag 0** (3 hops; apex
+    times compared). `TouchService.record` stamps it with server time, so BlockResolve sees my box ~1 stud low at lag 0 (→ wipes) and
+    below the ball at lag 0.1. The one client-requested block in the re-run logged `root offset 4.75` (claim vs history), the same
+    effect. → **Q-020** (stamp history with the client's time; proposal there).
+- **R-061 row ❌ → fixed @ 7559294 → ✅:** the forced blocks above were server-resolved on the local player. BlockPress played within
+  one frame of the payload (+0.10 s after contact), but then **again at +0.13–0.15 s and sometimes a third time at +0.20**. Cause: the
+  R-062 reveal draws the stopped spike into our own box, and a wipe's block path points into our court, so `ActionController.stepBlock`
+  fired a new Block on our own block. That gave a second BlockPress via PoseEvent and the late request the server answered with
+  "already blocked". **Fix:** pure `BlockReveal.isOwnBlock(kind, toucher, localUserId)`; `stepBlock` never fires while the drawn path is
+  our own Block (reveal or prediction). +1 test (7 rows). **Re-run (lag 0, 6 tries):** 5 server-resolved, each with **one** BlockPress
+  at +0.10 s and **no** `already blocked` request; 1 client-requested block, which also played once.
+- **R-033 touchdown rows ❌ (lag 0, Practice Serve, InputInject Jump then LMB / RMB at touchdown offsets, hop = 45 frames):**
+  - LMB: −2 → refused 2/5 and −3 → refused 1/2; −1 / +1 → accepted (`grounded=state`).
+  - RMB: −2 → 3/3 accepted; −3 → refused 1/2; −1 / +1 → accepted.
+  - Overall **5 of 15** pre-touchdown presses were refused: `Serve toss refused: Peter3ta not grounded` after the client's `Serve toss sent`.
+  - A server Heartbeat probe at each refusal: the Humanoid state was still Freefall, and the server root was ~5 studs above standing,
+    so Fix 2's ray (slack 0.5) can't pass. Same cause as above → **Q-020** (smaller R-033-only option there too). No code change for
+    R-033 here.
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · `lune run tests/run` 64 specs, 754 passed, 0 failed ✅ (757 / 0 after the rebase onto T-090 part 7) · rojo build ✅ · analyze.sh exit 0
+  (only the known PlaceOwner deprecation) ✅.
+- **Still owed (lane A):** T-089 row 2 at lag 0.1 and the R-033 rows, after Q-020. Also the R-055 ±10 Bots6 comparison after B's T-090
+  part 7, the T-090 Studio look, then R-062's remaining Pass items and T-091 in CURRENT ORDER.
