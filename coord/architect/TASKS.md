@@ -1738,7 +1738,7 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   0.25 ± 0.02 Hz; sprint until stamina < 30 %, stop: rate ≈ 0.4–0.5 Hz settling toward 0.25 as stamina refills.
 
 ### T-060 — Net height from SPIKED: net top ≈ 2.0 × the character's height, net mesh ≈ 1.0 × (human screenshots)
-- **Status:** OPEN (right after T-057, before T-058; human data)
+- **Status:** OPEN (after T-061 and T-062 — use T-062's normalized `h`; before T-058; human data)
 - **Milestone:** M2 / feel tuning
 - **Why:** human, 2026-11-25 ~6:00 PM PST, SPIKED at the 7 ft setting: a screenshot standing beside the net looking along it. Measured (pixel
   fits, `/root` workspace): net-top band, net-bottom band and the floor centre line under the net all converge on one vanishing point
@@ -1792,3 +1792,24 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   standing full apex 13.0 ± 0.05, running full 14.8 ± 0.05.
 - **Playtest (only when the human isn't in Play):** 2 standing full jumps (apex 13.0 ± 0.15, air 0.931 ± 0.05), 2 sprinting full jumps
   (14.8 ± 0.15, 0.982 ± 0.05), 1 tap each; take-off / landing pose within one frame of Jumping / Landed.
+
+### T-062 — Every player the same body size (avatar scales normalized on spawn) (human)
+- **Status:** OPEN (after T-061, **before T-060** — the net height is measured on this standard character)
+- **Milestone:** M2 / feel tuning
+- **Why:** human, 2026-11-25 ~6:00 PM PST: nothing should depend on height ("I don't want height based jumping or movement"); X-006 found the
+  human's avatar at BodyHeightScale 1.05 / HeadScale 0.95 (5.176 studs tall). Asked: "same size for all" → **yes**.
+- **Spec:**
+  1. Server, on every character spawn (before the character is used for touches): normalize the avatar's **scales** to the Roblox defaults —
+     `HumanoidDescription.HeightScale = 1`, `WidthScale = 1`, `DepthScale = 1`, `HeadScale = 1`, `ProportionScale = 0`, `BodyTypeScale = 0` —
+     via `Humanoid:GetAppliedDescription()` → set the six → `Humanoid:ApplyDescription(desc)` (server-only; it yields — run it in its own
+     task and mark the character ready after it returns). Clothing / colours / accessories / faces stay the player's own. Values in
+     `Config.Avatar` (`-- T-062 human: same body size for everyone`), not magic numbers.
+  2. R15 only (the game already assumes R15); if a character isn't R15, log it.
+  3. BodyAnimator caches leg lengths per character at `getState` (R-020 thigh / shin from attachments): re-read them after the scale change (or
+     create the state only after the character is marked ready), so legIK uses the normalized lengths (default 0.863 / 0.9725).
+  4. Fact-check while doing it (create.roblox.com/docs, HumanoidDescription / Humanoid:ApplyDescription) and note anything that differs from
+     this spec in STATUS.
+- **Report:** the normalized standing height `h` (head top − floor, accessories excluded) — T-060 uses it (net = round(2.04 h, 0.1)).
+- **Tests:** a pure helper that builds the six scale values from Config (trivial) — the real check is the playtest.
+- **Playtest (only when the human isn't in Play; a read-only server probe during Play is fine for the height):** the human's character after
+  spawn: the six scale values, HipHeight, head-top height; a second player (Test → Clients 2) gets the same numbers.
