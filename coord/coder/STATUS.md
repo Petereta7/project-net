@@ -2207,7 +2207,7 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
   It's owed for the next idle-Edit iteration, together with R-025's re-measure. The 2-player remote check is still for the human.
 - Next: T-062 (R-025 waits on Q-010).
 
-### T-062 — DONE @ d685478
+### T-062 — DONE @ 56fc53f (rebased from d685478)
 - `Config.Avatar.Scales` (HeightScale / WidthScale / DepthScale / HeadScale 1, ProportionScale / BodyTypeScale 0, each
   `-- T-062 human: same body size for everyone`) + `AppearanceWait` 10 s.
 - Pure `shared/Avatar.luau`: `ScaleProperties`, `targetScales()`, `differs(current, target, eps)`, `ReadyAttribute = "NetAvatarReady"`.
