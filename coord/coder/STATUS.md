@@ -3185,3 +3185,83 @@ NeckLift −1, Shrug 0.04, Inhale 0.4. The old spec's RootBob / ShoulderComp / E
   - A first run with the SpikeCocked hold forced showed a 52.8°/frame step at 0.38. That was only because @hold was the cocked pose, so I
     discarded that run.
   - Console: only the known `rbxassetid://203785492` lines and the `[NET] Tune` lines. I reset the dial to 1.5 afterwards.
+
+### T-067 — DONE @ 9882ad0 (Coder A)
+Stillpoint part 1: the world freeze. Key 1 (Technique1) while spiking freezes everyone and the ball for 2 s with a gray screen; at the
+timeout the ball drops and the spike is lost.
+- **Approach: one game clock instead of shifting every timer.** New pure `shared/FreezeClock` maps real time to game time = real time minus
+  the frozen intervals before it. New `shared/GameClock` wraps it:
+  - The server owns the clock.
+  - Clients mirror it from one Workspace string attribute `NetFreezeClock` = "total,start,untilT" (FreezeClock.encode). A Vector3 is not
+    possible there: it is float32, ~128 s of precision at server times. That was my first try, and the Studio run caught it.
+  - `NetFrozen` (bool) is set too.
+  - Server services (Ball, Touch, PlayerState, Practice, Serve) read `GameClock.now()` in place of GetServerTimeNow.
+  - Client controllers (Action, BodyAnimator, Character, BallRenderer, HitboxVisualizer, HUD) read `GameClock.now()` / `GameClock.localNow()`
+    in place of GetServerTimeNow / os.clock. Prediction-timeout latency timers stay on real os.clock.
+  - Because game time stands still during a freeze, the trajectory, the stamina / Zone / cooldown / practice / serve timers and the
+    lag-comp history all pause. Nothing has to be shifted afterwards: a trajectory issued before the freeze is read at the same game times.
+  - A touch request from before the freeze that arrives after it is judged at its own game time (spec "map through the FreezeClock").
+- **Server, `TechniqueService`:**
+  - `Net.TechniqueRequest { slot, clientTime, root }`. Requests closer than `Techniques.Stillpoint.RequestInterval` (0.2 s) are dropped, and
+    so are malformed ones.
+  - The checks run in the order disabled → wrong_slot → frozen → cooldown (`TechniqueMath.stillpointReason`, pure). Then
+    `TouchService:CheckSpikeContact` runs the spike checks without hitting: toss rule, no_ball / stale, root_mismatch, not_airborne,
+    out_of_range, and own_touch. spike() and this check now share `spikeContact()`.
+  - Accepted: `GameClock.freeze(now + FreezeTime)`; contactPos = the ball now; the cooldown is spent; every character root is anchored with
+    its velocities stored; `Net.Freeze` goes to everyone.
+  - Timeout at untilT, or the hitter leaving / dying / respawning: unfreeze; roots are unanchored with their velocities restored and network
+    ownership handed back; `BallSim.dropAt` at the freeze instant (same kind / toucher, no touch counted); `BallService:SetSpikeLost` makes
+    TouchService reject that player's Spike / Feint on the drop (`spike_lost`).
+  - Each request gets the readout `[NET] Stillpoint <accepted|rejected reason> (cooldown left x.x s)` on the server, and on the client via
+    `Net.TechniqueResult`.
+  - TouchService rejects `frozen` for requests during a freeze and for a clientTime equal to a freeze instant (a frozen clock's reading).
+  - No history samples are recorded while frozen.
+  - `GetFreeze()` is ready for T-068's pick.
+  - Studio debug bridge: `NetDebug.TechniqueDebugRequest(userId, payload)`.
+- **Client:**
+  - New `FreezeController` adds the gray ColorCorrection (Saturation −1, Brightness −0.08).
+    - It anchors our own root, using the velocities cached on the last unanchored Heartbeat. The server's anchor can replicate before the
+      attribute, so the reading at the freeze may already be zero.
+    - It pauses the Animator tracks, and at the unfreeze always unanchors our root.
+  - `BodyAnimator` rewrites its last joint output every frame while frozen.
+  - `CharacterController` update / faceCamera skip while frozen.
+  - `ActionController` sends nothing while frozen. Key 1 sends the request. At the unfreeze the hitter's charge and buffers are reset.
+  - `InputController` drops presses during the freeze except Menu / FreeMouse / TuneMenu / ShiftLock. It holds releases back and delivers
+    them at the unfreeze, so the spike release can't hit while frozen and no key sticks.
+- **Config / TuneList:** `Techniques.StillpointEnabled = true`, `Techniques.Cooldowns.Stillpoint = 90`, and
+  `Techniques.Stillpoint { Cooldown 90, PracticeCooldown 3, FreezeTime 2, RequestInterval 0.2 }`. The first three are TUNE, in the new
+  "Techniques" TuneList group.
+- **Tests:** new `tests/Stillpoint.spec.luau` (7):
+  - FreezeClock hold / resume / inverse, plus the untilT cap;
+  - nested and back-to-back freezes rejected; two freezes stack;
+  - encode / decode precision at 1.8e9;
+  - the trajectory pause: held positions, and +dt after the unfreeze = +dt with no freeze;
+  - the activation validation table (cooldown, not airborne, out of range, already frozen, order);
+  - cooldown / readout / rate limit.
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · lune **473 passed / 0 failed** (43 specs) ✅ · rojo build ✅ · luau-lsp analyze: 0 errors.
+- **Playtest:** Studio was idle in Edit, and Rojo was synced. I started and stopped Play myself. The freezes were triggered through the debug
+  bridge with a ball launched into the spike sphere.
+  - The freeze lasts **2.000 s** (server), 1.999–2.019 s as the client sees it. Gray effect on (Saturation −1) during, gone after.
+  - Client during the freeze: ball moved **0.0000** in 1 s, the character mid-air moved **0.0000** (held at y 9.27 near the apex of a
+    real jump), and the root is anchored.
+  - After the unfreeze the root is unanchored, with vY restored and still falling (−3.1 studs in 0.15 s). The ball drops straight from
+    contactPos: (−5.00, 14.42, 0) → lands (−5.00, 0.75, 0), "0.654 s after touch" in game time (the 2 s are not counted).
+  - Rejects seen: `out_of_range` (ball 15 studs away), `not_airborne` (server history not yet airborne 0.12 s after take-off), `cooldown`
+    (practice 3 s → "2.7 s left"; normal 90 s → "65.9 s" / "78.1 s"), and a second request 0.05 s later dropped by the rate limit.
+  - The real key-1 path (InputInject Technique1) reached the server: `rejected cooldown`.
+  - Console clean: only the known `rbxassetid://203785492` lines.
+  - Two bugs were found and fixed in this run:
+    - Vector3 attribute precision: the client didn't freeze at all.
+    - The client restored the server's replicated anchor, so the character stayed stuck in the air.
+- **Not done / owed:**
+  - The spec's InputWindows rows at the freeze edges (Technique1 × charge start / LMB release / landing, touch press × freeze start and
+    unfreeze) are not in `tests/InputWindows` yet. The behaviour is as designed:
+    - a press during the freeze is dropped;
+    - a release is delivered at the unfreeze;
+    - the hitter's charge is reset at the unfreeze;
+    - the spike on the drop is refused (`spike_lost`).
+    I can add the matrix rows as a follow-up if wanted.
+  - Not tested: other players' views (single-client Play Solo); a character respawning mid-freeze (code path only).
+  - A pressed-and-held key-1 → LMB spike from a real human jump was not driven; the debug bridge stands in for it.
+  - The client's view of the freeze starts / ends one replication delay late, so the ball can move by about latency × speed at the start;
+    0 in Studio.
