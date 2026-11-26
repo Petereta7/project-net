@@ -4541,3 +4541,35 @@ Stillpoint 118 uses -> point 91.5 %     invariant failures 0     rejected touche
 - **Side observation for R-054:** a block can send the ball on **into the blocker's own court** at 80 studs/s (frame 6444 above). Worth a
   look in R-054 step 1.
 - **Next for Coder B:** R-054 step 1 (dig-reach diagnosis).
+
+### R-055 step 1 (T-084 spec 3 RecorderService + first Studio log) — DONE @ 869a198; R-055 itself still OPEN (Coder A)
+- **RecorderService** (`src/server/Services/RecorderService.luau`, server): records while practice Bots mode runs, only when
+  `Config.Debug.RecordMatches` (new, true) **and** `RunService:IsStudio()`. No DataStore, no remotes. MatchLog v1, same event names /
+  fields as MatchSim so `tools/match_stats` reads it unchanged:
+  header (on every Bots-mode start: seed, teamSize, difficulty, mapBlockSafety, teams incl. the human slot, mode; `sha "studio"`,
+  `fps 0` = Heartbeat frames), `rally`, `decision` (serve task, press, **takeoff** {charge, running, block, spike, pos} — new, for the
+  R-055 block-timing comparison), `touch` accepted (every BallService.Changed touch: contact, v0, power; a rule fault is kept as a
+  `fault` field since the ball plays on in game), `touch` rejected (every TouchService `reject`, bots and humans, with reason),
+  `freeze` / `unfreeze`, `land`, `point` (score, sets for the log only), `rotation`. `frame` = Heartbeats since the header, `t` = game time.
+  Cap 200 000 lines (then a warn and it stops). Bots off → Stop.
+- **`ServerStorage.NetDebug.RecorderDump`** (Studio): `()`/"dump" → log text, "count", "clear".
+- **Studio run** (Play Solo started + stopped by me; BotDebug difficulty 1, `Bots6` spectate = 12 bots), 33 rallies, log saved to
+  `.cache/matchlogs/studio-20261126-0951.jsonl` (92 KB, gitignored). `lune run tools/match_stats` on it:
+  ```
+  matches 1  rallies 33  touches/rally 4.00  s/rally 6.64
+  points by reason: In 33      side-out 100.0 %
+  serve: ace 0.0 %  error 0.0 % (of rallies)
+  attack (33): kill 100.0 %  error 0.0 %  stuff-blocked 0.0 %
+  block touch 0.0 %  dig 0.0 %  Stillpoint 12 uses -> point 100.0 %
+  invariant failures 0  rejected touches 0       contested touches 0
+  ```
+  So R-055 reproduces on 33 more rallies (0 block touches; every rally is serve → receive/dive → set → kill).
+- **First diagnostic from the log (one-off script, not committed):** for **every** one of the 33 attacks an opposing bot made a
+  `block = true` take-off lined up with the hitter (|Δz| 0.0–2.0 studs, x = ±1.5) **0.32–0.40 s before the contact**. So the blocker is
+  there and jumps on time (hypothesis 3 is out; hypothesis 1 looks unlikely but "box held at contact" isn't measured yet). 12 of the 33
+  are Stillpoint spikes (picked around the map). Next step: the per-attack `attack` event in both sim and game (blocker airborne / box held
+  / box centre at contact, margin as the hitter saw it vs the real margin) to separate hypothesis 1 from hypothesis 4.
+- Checks: stylua ✅, selene 0/0/0 ✅, `lune run tests/run` 672 passed / 0 failed ✅, rojo build ✅, luau-lsp analyze clean (the one known
+  PlaceOwner DeprecatedApi warning). No new offline test: RecorderService is a thin Studio-only service over the tested MatchLog encoder.
+- Note: a Stillpoint **timeout** drop goes through `SetTrajectory` and so logs as one more accepted touch of the live kind (BotService's
+  rule count already does the same); none happened in this run.
