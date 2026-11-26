@@ -4767,3 +4767,32 @@ Stillpoint 118 uses -> point 91.5 %     invariant failures 0     rejected touche
   the known PlaceOwner deprecation).
 - **Owed (lane A, Studio, with T-087's Pass):** none beyond the existing ReplayRigs check.
 - **Next for Coder B:** R-040.
+
+### R-055 step 2 (per-attack block probe in sim + Studio; cause found → Q-017) — DONE @ 26dc6de; R-055 itself still OPEN (Coder A)
+- **AttackProbe** (`src/shared/AttackProbe.luau`, pure, + `tests/AttackProbe.spec.luau`, 3 tests): for each accepted non-serve Spike, every
+  opponent body (the bot body model, BotBrain.rise from its last take-off at or before the contact) gives:
+  `seen` = the hitter's own rule at contact (FreezeDefender payload → defendersFromPayload → pathCoveredByPrepared, incl. the rising
+  blocker's projection), `real` = closest approach of the ball to an *active* block box over the flight with the bodies moving (studs,
+  ≤ 0 = touched), `jumpers`, and for the nearest blocker: take-off − hitter take-off (`lead`), airborne / held / active at contact, box
+  centre, closest approach + when + its root y. The metric is the hit tests' own (per-axis gap − radius: segmentHitsBox grows the box with
+  square corners); my first Euclidean version read +0.26 on blocked spikes — the spec pins that.
+- MatchLog `attack` event in **both** MatchSim (`emitAttack` after `serverSpike` commits) and BotService (`emitAttack` from `onChanged`;
+  `Body.lastAir` keeps the last take-off after landing). `tests/MatchRecord` summarises it; `tools/match_stats` prints two `block probe`
+  lines. Sampling 1/2400 s, stops once the ball is past every box (the CI record + replay test stays < 5 s).
+- **Sim** (3 × 40 rallies, seeds 8500–8502, 60 fps, difficulty 1, practice cooldown): block touch 41.7 %, probe on 100 plain spikes:
+  active blocker at contact 100 %, **hitter saw block 48 %, real box touched 48 %** (and seen = block ⇔ blocked, row by row), nearest
+  blocker lead median +0.083 s (p10 +0.08), closest median 0.050 studs at +0.061 s, root y 11.0. So the sim's aim threads the box edge
+  whenever a cell is open, and blocks happen when none is.
+- **Studio** (Play Solo started + stopped by me, Rojo synced; BotDebug difficulty 1, stillpoint never, Bots6 spectate = 12 bots), 34
+  rallies, 35 attacks: **block touch 0**, active blocker at contact 33/35, **hitter saw block 3/35 (9 %), real box touched 2/35** — and
+  **both of those went straight through a held, active box (real −1.345 / −0.994 studs, at +0.037 / +0.038 s) without a block**.
+  Contact |x| med 7.90 (sim 7.45), y 16.2 (16.6); lead p10 **−0.07** / med 0.08 (sim p10 +0.08); blocker root y at closest med 10.4 (11.0).
+- **Cause (main):** the spike path only exists on the server ~0.066 s after the contact (bot VirtualLatency + frame; the `[NET] Spike …
+  rewind` values), the ball reaches the box ~0.04–0.08 s after the contact, and blockers (bots here, but ActionController too: entry
+  clamped to the drawn start) only sweep from when the path arrived. The sim has no hitter latency, so it is the side that blocks earlier
+  than any real blocker can. This makes blocking a normal spike near-impossible online, for humans as well → **Q-017** (proposed:
+  server resolves the block on the rewound path, sim models the latency). No gameplay change made.
+- **Cause (secondary):** about a third of game blockers jump before the hitter (sim never) and are lower at the crossing, so the game
+  hitter finds open cells more often (9 % vs 48 % seen). Next to trace: BotService vs MatchSim block-task timing.
+- Checks (after rebasing onto Coder B's R-054 digreach + T-086 + R-059; MatchSim / MatchRecord merged, `attack` gated on `sim.events` like `digreach`, sim probe re-run: same 48 % / 48 %): stylua ✅, selene 0/0/0 ✅, `lune run tests/run` all passed ✅, rojo build ✅, luau-lsp analyze clean (the known
+  PlaceOwner warning).

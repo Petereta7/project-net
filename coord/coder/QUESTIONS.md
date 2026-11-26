@@ -210,3 +210,28 @@
   **Proposed fix (lane B, pure + server):** the toss request carries the client's root CFrame, checked like a touch (`resolveRoot`
   distance / RootTrustDistance plus a facing check) and used for p0 / v0. Alternatively, `giveServe` asks the client to take the facing
   (a remote "face" event). I'd do the first. A new R-### is your call.
+
+### Q-017 — R-055: spikes hit 7–8 studs from the net cross the block before the blocker can know about them (online), so the sim's 41 % is the number that is wrong (Coder A)
+- **Finding (R-055 step 2, evidence in STATUS):** a spike contact is at |x| ≈ 7.5 and the ball reaches the block box **0.04–0.08 s** after the
+  contact (median +0.061 s). The spike's trajectory only exists on the server after the hitter's one-way latency (bots: Bot.VirtualLatency
+  0.06 + the frame, rewind 0.062–0.085 s in every `[NET] Spike` line). A blocker (bot *or* human client: ActionController clamps every
+  entry time to `BallRenderer:GetDrawnStartTime()` = when the path arrived) only sweeps the path from then on. So in game the block
+  window is in the past before any blocker can test it: 2 of 35 Studio spikes went straight through an active, held box (real margin −1.35 /
+  −0.99 studs) and neither was blocked. The headless sim has no hitter latency, so its blockers sweep from the contact and get 41 %.
+- Online between humans this is worse (two network legs), so **as built, blocking a normal spike is close to impossible online**.
+- **Options:**
+  (a) **Server resolves the block on the hitter's rewound path (proposed).** When TouchService accepts a Spike with rewind r, it runs the
+      block test itself over [contact, now] against every opponent's rewound history (the same history + body sweep the touch checks use,
+      HitTolerance 0, `blockActive` from the rewound held / airborne flags). If a box is hit, the server applies the Block at the entry
+      time as if that blocker had sent it (stamina, Rules, `Contested` order unchanged), and broadcasts the blocked path instead of the
+      spike. Bots and humans get the same rule; the sim models it by adding the hitter's latency and the same server step, so sim = game.
+      Cost: the blocker's *intent* (holding block in the air) is what counts, not a client request — which is what a held block already
+      means (RMB held + airborne + net range).
+  (b) Model the latency in the sim only → sim and game agree at ~0 % blocks. Matches today's game, but blocking stays dead online.
+  (c) Spikes from further back (slower to the net) — changes the attack, doesn't fix close sets.
+- **Proposed: (a)** as a new task (pure server-side block resolver + TouchService hook + MatchSim latency model + tests; lane B for the
+  pure / sim part, Studio Pass lane A). I have **not** changed gameplay in this iteration.
+- **Second, smaller difference (part of R-055's distributions):** the game hitter "sees" a block on its chosen path far less often than the
+  sim's (9 % vs 48 %), because game blockers are lower when the ball crosses (blocker root y median 10.4 vs 11.0 at the sim's apex): about
+  a third of game blockers take off **before** the hitter (lead p10 −0.07 s; the sim's p10 is +0.08). So BotService's block jump timing
+  differs from MatchSim's. I'll trace that next (lane A, BotService vs MatchSim block-task timing) unless you say (a) makes it moot.
