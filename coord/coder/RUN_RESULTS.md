@@ -156,10 +156,10 @@ this is the same as in T-051/T-052.)
 Studio is in a Play session (the human's spikes / dives in the log, last activity a few minutes before this iteration), so per the request I
 didn't stop it. Left for an iteration when Studio is idle in Edit.
 
-### X-005 — not run @ 06fa02b — human in Play
+### X-005 — not run @ d625b13 — human in Play
 Studio is still in a Play session this iteration. Not stopped; left for an idle-Edit iteration.
 
-### X-006 — results @ 06fa02b — run (read-only Server `execute_luau` during the human's Play session; nothing changed)
+### X-006 — results @ d625b13 — run (read-only Server `execute_luau` during the human's Play session; nothing changed)
 - Character measured: the human's spawned R15 (`Peter3ta`, state Running, on the floor). Scales: BodyHeightScale **1.05**, HeadScale **0.95**,
   BodyProportion 0, BodyType 0. **This is their avatar's scale, not a scale-1.0 default rig.**
 - HipHeight 2.100, root Y 3.144, root size Y 2.100 → floor y −0.006 (lowest body part bottom −0.005). Head top **5.170**.

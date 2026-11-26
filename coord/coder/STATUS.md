@@ -2095,7 +2095,7 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
   "server touches own serve → DoubleTouch" test now expects ServeTouch; +2 tests (teammate first touch, serveLive cleared). lune **350 / 0**.
   T-048 code SHA after the rebase onto 83fa455: ac5e6a3. Rules is still not called by the live game (rally loop = next batch).
 
-### T-057 — DONE @ 06fa02b (playtest skipped: Studio in a Play session, human)
+### T-057 — DONE @ d625b13 (rebased from 06fa02b; playtest skipped: Studio in a Play session, human)
 - **Config:** `Jump.MinHeight` 4.8 → **13.000000000000039** (the literal; `== 13.000000000000039` test passes, prints `%.17g` as
   13.000000000000039), `MaxHeight` 11.2 → **14.8**, both `-- T-057 human: SPIKED 7 ft, not running, exact (was 4.8 / 11.2)`. Float unchanged
   (FloatTime 0.49, cut 0.5). Config comment: no player-height scaling, no running bonus (none existed; movement speeds untouched).
