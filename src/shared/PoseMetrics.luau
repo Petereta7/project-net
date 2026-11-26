@@ -349,6 +349,9 @@ end
 --   kneeLead      left knee joint - right knee joint along the facing (studs, + = left knee ahead)
 --   heelBack      left heel - right heel along the facing (+ = right heel behind); heelUp = right heel - left heel height
 --   headToBall    head facing vs `ballDir` around world up (degrees, unsigned; nil without a direction)
+--   Left / Right  T-076 per-leg: heelBehindHip (hip joint - heel along the facing, + = heel behind), heelAboveKnee (heel
+--                 height - knee joint height), footBelowHip (hip joint height - foot centre height), kneeIncluded (180 =
+--                 straight)
 -- Heel = the foot part's back bottom edge centre. `joints` (optional) gives the exact "<Side>Knee" world positions; else
 -- the bottom centre of the UpperLeg part.
 export type SpikeTwist = {
@@ -359,6 +362,14 @@ export type SpikeTwist = {
 	heelBack: number,
 	heelUp: number,
 	headToBall: number?,
+	Left: SpikeLeg,
+	Right: SpikeLeg,
+}
+export type SpikeLeg = {
+	heelBehindHip: number,
+	heelAboveKnee: number,
+	footBelowHip: number,
+	kneeIncluded: number,
 }
 
 local function flatYaw(v: Vector3, fwd: Vector3, right: Vector3): number
@@ -392,7 +403,20 @@ function PoseMetrics.spikeTwist(rig: Rig, joints: { [string]: Vector3 }?, ballDi
 			headToBall = PoseMetrics.angleBetween(a, b)
 		end
 	end
+	local m = PoseMetrics.measure(rig)
+	local function leg(sideName: string, thigh: Part, foot: Part): SpikeLeg
+		local hip = (joints and joints[sideName .. "Hip"]) or thigh.cf * Vector3.new(0, thigh.size.Y / 2, 0)
+		local h = heel(foot)
+		return {
+			heelBehindHip = (hip - h):Dot(fwd),
+			heelAboveKnee = h.Y - knee(sideName, thigh).Y,
+			footBelowHip = hip.Y - foot.cf.Position.Y,
+			kneeIncluded = (m :: any)[sideName].knee or 180,
+		}
+	end
 	return {
+		Left = leg("Left", lt, lf),
+		Right = leg("Right", rt, rf),
 		pelvisYaw = pelvis,
 		shoulderYaw = shoulders,
 		separation = pelvis - shoulders,
@@ -403,10 +427,10 @@ function PoseMetrics.spikeTwist(rig: Rig, joints: { [string]: Vector3 }?, ballDi
 	}
 end
 
--- T-058 limits (TASKS T-058 "world-space checks"). phase "cocked" (c = 1): pelvis -35..-25 (right hip back), shoulders
--- -60..-50, separation 15..30, left knee ahead >= 0.8, right heel behind >= 0.8 and above the left, head within 15 deg
--- of the ball (when measured). "contact": pelvis +10..+20 (rotated through), shoulders +20..+30, right knee level with
--- or ahead of the left (kneeLead <= 0.1). "landing": knees within 0.3 along the facing, feet >= 1.6 apart (`stanceWidth`).
+-- T-058 limits (TASKS T-058 "world-space checks"), legs per T-076. phase "cocked" (c = 1): pelvis -35..-25 (right hip
+-- back), shoulders -60..-50, separation 15..30, both heels >= 0.6 behind their hips and above their knees, head within
+-- 15 deg of the ball (when measured). "contact": pelvis +10..+20 (rotated through), shoulders +20..+30, right knee level
+-- with or ahead of the left (kneeLead <= 0.1), both feet >= 1.5 below the hips, knees included >= 160. "landing": knees within 0.3 along the facing, feet >= 1.6 apart (`stanceWidth`).
 -- Returns the failed check names (empty = fits).
 function PoseMetrics.spikeFails(t: SpikeTwist, phase: string, stanceWidth: number?): { string }
 	local fails = {}
@@ -419,14 +443,21 @@ function PoseMetrics.spikeFails(t: SpikeTwist, phase: string, stanceWidth: numbe
 		check(t.pelvisYaw >= -35 and t.pelvisYaw <= -25, "pelvisYaw")
 		check(t.shoulderYaw >= -60 and t.shoulderYaw <= -50, "shoulderYaw")
 		check(t.separation >= 15 and t.separation <= 30, "separation")
-		check(t.kneeLead >= 0.8, "kneeLead")
-		check(t.heelBack >= 0.8, "heelBack")
-		check(t.heelUp > 0, "heelUp")
+		for _, s in { "Left", "Right" } do
+			local leg: SpikeLeg = (t :: any)[s]
+			check(leg.heelBehindHip >= 0.6, s .. ".heelBehindHip")
+			check(leg.heelAboveKnee > 0, s .. ".heelAboveKnee")
+		end
 		check(t.headToBall == nil or t.headToBall <= 15, "headToBall")
 	elseif phase == "contact" then
 		check(t.pelvisYaw >= 10 and t.pelvisYaw <= 20, "pelvisYaw")
 		check(t.shoulderYaw >= 20 and t.shoulderYaw <= 30, "shoulderYaw")
 		check(t.kneeLead <= 0.1, "kneeLead")
+		for _, s in { "Left", "Right" } do
+			local leg: SpikeLeg = (t :: any)[s]
+			check(leg.footBelowHip >= 1.5, s .. ".footBelowHip")
+			check(leg.kneeIncluded >= 160, s .. ".kneeIncluded")
+		end
 	elseif phase == "landing" then
 		check(math.abs(t.kneeLead) <= 0.3, "kneeLead")
 		check(stanceWidth ~= nil and stanceWidth >= 1.6, "stanceWidth")

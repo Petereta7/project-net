@@ -99,23 +99,22 @@ return function(test)
 	end)
 
 	test(
-		"SpikeCocked (charge 1) passes every T-058 cocked check and the §3 bow; today's symmetric legs fail",
+		"SpikeCocked (charge 1) passes every cocked check (T-076 legs) and the §3 bow; T-058's split legs fail",
 		function()
 			local f = fails(charged(1), "cocked")
 			expect.equal(#f, 0, "fails: " .. table.concat(f, ","))
 			local rig, joints = RigFK.fk(charged(1), true)
 			local bow = PoseMetrics.bowFails(PoseMetrics.bow(rig, "Right", joints) :: PoseMetrics.Bow)
 			expect.equal(#bow, 0, "bow fails: " .. table.concat(bow, ","))
-			-- the pre-T-058 keys: Root yaw -10, Hips -10 / roll 25, Knees -90 (both heels straight back)
+			-- T-058's split (left thigh forward 30 / knee -55): the left heel hangs under the knee, not kicked up behind
 			local old = table.clone(POSES.SpikeCocked)
-			old.Root = { pitch = 5, yaw = -10 }
-			old.LeftHip = { pitch = -10, roll = 25 }
-			old.RightHip = { pitch = -10, roll = 25 }
-			old.LeftKnee = { pitch = -90 }
-			old.RightKnee = { pitch = -90 }
+			old.LeftHip = { pitch = 30, roll = 35, yaw = -10 }
+			old.RightHip = { pitch = -20, roll = 35, yaw = -10 }
+			old.LeftKnee = { pitch = -55 }
+			old.RightKnee = { pitch = -105 }
 			local of = fails(old, "cocked")
-			for _, name in { "pelvisYaw", "kneeLead", "heelBack" } do
-				expect.truthy(has(of, name), `old keys should fail {name} (fails: {table.concat(of, ",")})`)
+			for _, name in { "Left.heelBehindHip", "Left.heelAboveKnee" } do
+				expect.truthy(has(of, name), `T-058 legs should fail {name} (fails: {table.concat(of, ",")})`)
 			end
 		end
 	)
@@ -123,7 +122,16 @@ return function(test)
 	test("charge 0.5: pelvis and split legs already cocked; the trunk turn draws with the charge", function()
 		local t = twist(charged(0.5))
 		local f = PoseMetrics.spikeFails(t, "cocked")
-		for _, name in { "pelvisYaw", "kneeLead", "heelBack", "heelUp", "headToBall" } do
+		for _, name in
+			{
+				"pelvisYaw",
+				"Left.heelBehindHip",
+				"Left.heelAboveKnee",
+				"Right.heelBehindHip",
+				"Right.heelAboveKnee",
+				"headToBall",
+			}
+		do
 			expect.truthy(not has(f, name), `c 0.5 fails {name}`)
 		end
 		-- shoulders halfway between the pelvis turn and the full cock
@@ -231,4 +239,118 @@ return function(test)
 			expect.equal(#clamped, 0, `cocked c {c} clamped: {table.concat(clamped, ",")}`)
 		end
 	end)
+
+	-- T-076: the Spike one-shot as BodyAnimator plays it at the default dial (Anim.SpikeScrunch 0 drops the scrunch keys).
+	local function dialKeys(from: PoseMath.Pose, k: number): { PoseMath.Key }
+		local out: { PoseMath.Key } = {}
+		for i, key in
+			PoseMath.activeKeys(SPIKE.Keys, SPIKE.Exaggerate, function()
+				return k
+			end)
+		do
+			local pose = if key.pose == "@from"
+				then from
+				elseif key.pose == "@hold" then POSES.Airborne
+				else POSES[key.pose]
+			local scaled = SPIKE.Exaggerate[key.pose]
+			if scaled then
+				pose = PoseMath.exaggerate(POSES[scaled.from], pose, k)
+			end
+			out[i] = { t = key.t, pose = pose }
+		end
+		return out
+	end
+	local function play(from: PoseMath.Pose, t: number, k: number?): PoseMath.Pose
+		return PoseMath.sampleKeys(
+			dialKeys(from, k or Config.Anim.SpikeScrunch),
+			t,
+			SPIKE.Delays,
+			SPIKE.Easing,
+			SPIKE.Ends,
+			SPIKE.Slerp
+		)
+	end
+
+	test(
+		"T-076 dial 0: scrunch keys dropped, SpikeAction -> SpikeFollow with no hold; dial > 0 keeps them",
+		function()
+			local names = {}
+			for _, k in dialKeys(charged(1), 0) do
+				table.insert(
+					names,
+					k.pose == POSES.SpikeAction and "A" or k.pose == POSES.SpikeFollow and "F" or "?"
+				)
+			end
+			expect.equal(#dialKeys(charged(1), 0), 4, "from, action, follow, hold")
+			expect.equal(names[2] .. names[3], "AF")
+			expect.equal(#dialKeys(charged(1), 0.5), 6, "dial 0.5 keeps both scrunch keys")
+			-- no hold between contact and the follow-through: the hitting shoulder and the Waist keep moving every frame
+			for f = 7, 29 do
+				local a, b = play(charged(1), f / 60), play(charged(1), (f + 1) / 60)
+				local moved = math.abs(((b.Waist :: any).pitch or 0) - ((a.Waist :: any).pitch or 0))
+					+ math.abs(((b.RightShoulder :: any).pitch or 0) - ((a.RightShoulder :: any).pitch or 0))
+				expect.truthy(moved > 1e-3, `frame {f} held still`)
+			end
+		end
+	)
+
+	test(
+		"T-076 legs first: knees >= 80% open by 0.06, ahead of the pelvis turn; legs straight under at contact",
+		function()
+			local from = charged(1)
+			local function frac(pose: PoseMath.Pose, name: string, axis: string): number
+				local a = ((from[name] or {}) :: any)[axis] or 0
+				local b = ((POSES.SpikeAction[name] or {}) :: any)[axis] or 0
+				return ((((pose[name] or {}) :: any)[axis] or 0) - a) / (b - a)
+			end
+			local p = play(from, 0.06)
+			for _, name in { "LeftKnee", "RightKnee" } do
+				expect.truthy(
+					frac(p, name, "pitch") >= 0.8,
+					`{name} {frac(p, name, "pitch")} of its travel at 0.06`
+				)
+			end
+			expect.truthy(
+				frac(p, "Root", "yaw") < frac(p, "LeftKnee", "pitch"),
+				"pelvis behind the legs at 0.06"
+			)
+			-- knees start opening on the first frame after release
+			local f1 = play(from, 1 / 60)
+			expect.truthy(frac(f1, "RightKnee", "pitch") > 0.2, "knees open from release")
+			-- contact frame: both feet >= 1.5 below the hips, knees >= 160 (PoseMetrics.spikeFails "contact")
+			local cf = fails(play(from, 0.1), "contact")
+			expect.equal(#cf, 0, "contact frame fails: " .. table.concat(cf, ","))
+			local rig = RigFK.fk(play(from, 0.1), true)
+			local m = PoseMetrics.measure(rig)
+			expect.truthy(m.trunk ~= nil and math.abs(m.trunk) <= 15, `trunk straight at contact ({m.trunk})`)
+		end
+	)
+
+	test(
+		"T-076 every frame (dial 0, charge 0 / 0.5 / 1): feet >= 1.4 apart, no leg overlap, §8, ends on the hold",
+		function()
+			for _, c in { 0, 0.5, 1 } do
+				local from = charged(c)
+				for f = 0, 36 do
+					local pose = play(from, f / 60)
+					expect.truthy(
+						PoseMath.footSpacing(pose, 0.5, 0.863, 0.9725) >= 1.4,
+						`c {c} frame {f} feet`
+					)
+					local _, clamped = PoseMath.clampPose(pose, true)
+					expect.equal(#clamped, 0, `c {c} frame {f} clamped: {table.concat(clamped, ",")}`)
+					local depth, pair = PoseMetrics.legOverlap(RigFK.fk(pose, true, "T062"))
+					expect.truthy(depth <= 0, `c {c} frame {f}: {pair} overlap {depth}`)
+				end
+				local last = play(from, 0.6)
+				for name, jp in POSES.Airborne do
+					expect.near((last[name] :: any).pitch or 0, jp.pitch or 0, 1e-6, `c {c} end {name}`)
+				end
+			end
+			-- the follow-through: arm forward-down, mild pike, legs straight
+			local rig = RigFK.fk(POSES.SpikeFollow, true)
+			local m = PoseMetrics.measure(rig)
+			expect.truthy(m.Left.knee ~= nil and (m.Left.knee :: number) >= 160, "follow: legs straight")
+		end
+	)
 end

@@ -22,17 +22,23 @@ local function charged(c: number): PoseMath.Pose
 	return PoseMath.spikeChargePose(POSES.Airborne, POSES.SpikeCocked, c, SPIKE.Slerp)
 end
 
--- The Spike one-shot at time t from `from`, held on Airborne, with the scrunch dial at `k` (BodyAnimator.keyLayer).
+-- The Spike one-shot at time t from `from`, held on Airborne, with the scrunch dial at `k` (BodyAnimator.keyLayer /
+-- PoseMath.activeKeys). T-076: the default dial is 0 now; these tuck tests run the fitted scrunch (k = 1) unless given.
 local function sample(from: PoseMath.Pose, t: number, k: number?): PoseMath.Pose
+	local dial = k or 1
 	local keys: { PoseMath.Key } = {}
-	for i, key in SPIKE.Keys do
+	for i, key in
+		PoseMath.activeKeys(SPIKE.Keys, SPIKE.Exaggerate, function()
+			return dial
+		end)
+	do
 		local pose = if key.pose == "@from"
 			then from
 			elseif key.pose == "@hold" then POSES.Airborne
 			else POSES[key.pose]
 		local scaled = SPIKE.Exaggerate[key.pose]
 		if scaled then
-			pose = PoseMath.exaggerate(POSES[scaled.from], pose, k or Config.Anim.SpikeScrunch)
+			pose = PoseMath.exaggerate(POSES[scaled.from], pose, dial)
 		end
 		keys[i] = { t = key.t, pose = pose }
 	end
@@ -65,8 +71,10 @@ return function(test)
 		end
 	end)
 
-	test("scrunch peak (0.25 and the hold to 0.35) passes the tuck gates on the T062 rig", function()
-		for _, t in { 0.25, 0.3, 0.35 } do
+	test("scrunch peak (0.25 and the hold to 0.33, dial 1) passes the tuck gates on the T062 rig", function()
+		-- T-076: hips / knees reach contact at 0.06 (Ends), so their clock runs ahead after it: their 0.25-0.35 hold
+		-- plays at 0.22-0.33
+		for _, t in { 0.25, 0.3, 0.33 } do
 			local pose = sample(charged(1), t)
 			local rig, joints = RigFK.fk(pose, true, "T062")
 			local sc = PoseMetrics.scrunch(rig, joints)
@@ -96,13 +104,10 @@ return function(test)
 			end
 			expect.truthy(peak >= 700, `{side} peak {peak} deg/s`)
 		end
-		-- whip: one frame after contact the hips have moved, the knees not yet past their contact value
+		-- one frame after contact the hips are already flinging up (T-076: the knees no longer trail them; the legs
+		-- reach the contact key at 0.06)
 		local p = sample(from, 7 / 60)
 		expect.truthy(pitch(p, "LeftHip") > pitch(POSES.SpikeAction, "LeftHip") + 15, "hips already flinging")
-		expect.truthy(
-			pitch(p, "LeftKnee") >= pitch(POSES.SpikeAction, "LeftKnee") - 1,
-			"knees still at contact"
-		)
 	end)
 
 	test("unfolded by 0.50: hips <= 30, knees >= -40", function()
@@ -147,7 +152,7 @@ return function(test)
 		expect.equal(entry.group, "Animation")
 		expect.equal(entry.min, 0)
 		expect.equal(entry.max, 1.5)
-		expect.equal(Config.Anim.SpikeScrunch, 1)
+		expect.equal(Config.Anim.SpikeScrunch, 0) -- T-076: the real-spike reference, no tuck by default
 
 		local action, scrunch = POSES.SpikeAction, POSES.SpikeScrunch
 		local k0 = PoseMath.exaggerate(action, scrunch, 0)
@@ -164,6 +169,6 @@ return function(test)
 		for f = 0, 36 do
 			maxHip = math.max(maxHip, pitch(sample(charged(1), f / 60, 0), "RightHip"))
 		end
-		expect.truthy(maxHip <= 45 + 1e-6, `k 0 max hip {maxHip}`)
+		expect.truthy(maxHip <= 30 + 1e-6, `k 0 max hip {maxHip}`)
 	end)
 end

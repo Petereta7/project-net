@@ -39,6 +39,14 @@ local function report(label: string, pose: PoseMath.Pose, phase: string)
 			m.stanceWidth
 		)} fails [{table.concat(fails, ",")}]`
 	)
+	for _, side in { "Left", "Right" } do
+		local leg = (t :: any)[side]
+		print(
+			`  {side} leg: heelBehindHip {fmt(leg.heelBehindHip)} heelAboveKnee {fmt(leg.heelAboveKnee)} footBelowHip {fmt(
+				leg.footBelowHip
+			)} kneeIncluded {fmt(leg.kneeIncluded)}`
+		)
+	end
 	if phase == "cocked" then
 		local b = PoseMetrics.bow(rig, "Right", joints) :: PoseMetrics.Bow
 		print(
@@ -103,7 +111,11 @@ end
 -- the left hip's speed, the tuck metrics (PoseMetrics.scrunch) and the worst left / right leg overlap.
 local function shotKeys(k: number): { PoseMath.Key }
 	local out: { PoseMath.Key } = {}
-	for i, key in SPIKE.Keys do
+	for i, key in
+		PoseMath.activeKeys(SPIKE.Keys, SPIKE.Exaggerate, function()
+			return k
+		end)
+	do
 		local pose = if key.pose == "@from"
 			then charged(1)
 			elseif key.pose == "@hold" then POSES.Airborne

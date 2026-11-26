@@ -506,7 +506,7 @@ end
 -- Sample a one-shot at its tuned time. Returns nil once it is over.
 function sampleOneShot(shot: OneShot, hold: Layer, now: number): Layer?
 	local def = shot.def
-	local keys = def.Keys
+	local keys = PoseMath.activeKeys(def.Keys, def.Exaggerate, Tune.get) -- T-076: a dial at 0 drops its keys
 	local t = (now - shot.start) * (shot.speed or 1)
 	if not shot.fixed then
 		t *= def.Duration / math.max(Tune.get(`Anim.OneShots.{shot.name}.Duration`), 1e-3)

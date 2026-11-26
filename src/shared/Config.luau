@@ -495,8 +495,10 @@ local Config = {
 		BlendOut = 0.15, -- T-044, s a hold pose takes to blend out (back to Roblox's walk / idle)
 		SpikeCockBlend = 0.13, -- §10.5, s the spike cocking pose takes to blend in (Wedaman: prep 0.13-0.14 s)
 		-- T-071 TUNE: the spike's post-contact tuck, as a weight on the SpikeScrunch key's offset from SpikeAction
-		-- (0 = no scrunch, 1 = the fitted pose, up to 1.5; the §8 clamp caps the hips at 130 / knees at -145).
-		SpikeScrunch = 1.0,
+		-- (0 = no scrunch, 1 = the fitted pose, up to 1.5; the §8 clamp caps the hips at 130 / knees at -145). At 0 the
+		-- scrunch keys are dropped (PoseMath.activeKeys): SpikeAction goes straight to SpikeFollow.
+		-- T-076: 1.0 -> 0, the human reference is a real spike; raise for the SPIKED-style tuck.
+		SpikeScrunch = 0,
 		LandMinAir = 0.2, -- T-044, s airborne before a touchdown plays the landing absorb (no dip on small steps)
 		ReadyMaxSpeed = 8, -- T-044, studs/s: the ready stance fades out linearly between 0 and this ground speed
 		ApproachSpeed = 12, -- §10.4, studs/s: moving at least this fast when the jump charge starts = approach variant
@@ -757,32 +759,33 @@ local Config = {
 				RightShoulder = { pitch = -20, roll = 110, yaw = 115 },
 				RightElbow = { pitch = 80 },
 				RightWrist = { pitch = -40 },
-				LeftShoulder = { pitch = 155, roll = 10 },
-				LeftElbow = { pitch = 15 },
-				-- T-058: split legs, left thigh forward / knee up, right thigh back / heel up behind (were both Hips -10 /
-				-- Knees -90). With the pelvis turned the split pulls the feet towards the midline: roll 25 -> 35 and yaw -10
-				-- (internal) keep them 1.65 apart, knees 1.43 (T-056 spread; tools/spike_fit)
-				LeftHip = { pitch = 30, roll = 35, yaw = -10 },
-				RightHip = { pitch = -20, roll = 35, yaw = -10 },
-				LeftKnee = { pitch = -55 },
-				RightKnee = { pitch = -105 },
+				-- T-076 (real slow-mo spike): the left arm straight up, reaching for the ball (was 155 / elbow 15)
+				LeftShoulder = { pitch = 168, roll = 10 },
+				LeftElbow = { pitch = 5 },
+				-- T-076: both heels kicked up behind, small stagger (spec L 15 / -100 left the left heel 0.56 behind the hip, gate
+				-- 0.6: the pelvis turn + roll swing it sideways; L 5 / -95 = 0.61, tools/spike_fit). T-058 split was L 30 / -55,
+				-- R -20 / -105. Roll 35 / yaw -10 (T-058) keep the feet apart with the pelvis turned (tools/spike_fit).
+				LeftHip = { pitch = 5, roll = 35, yaw = -10 },
+				RightHip = { pitch = 5, roll = 35, yaw = -10 },
+				LeftKnee = { pitch = -95 },
+				RightKnee = { pitch = -110 },
 				Ankles = { pitch = -30 },
 			},
 			SpikeAction = { -- §10.5 action (contact ~0.10)
 				Root = { pitch = -5, yaw = 15 }, -- T-058: pelvis turned through first (was yaw 10)
-				Waist = { pitch = -10, yaw = 10 }, -- T-046: -25 measured trunk 30 at contact (target 15)
+				Waist = { pitch = -3, yaw = 10 }, -- T-076: trunk straight at contact (was -10)
 				Neck = { pitch = 15 },
-				RightShoulder = { pitch = 160, roll = 20, yaw = -20 }, -- T-046: 140 measured 107 world (target 140)
-				RightElbow = { pitch = 25 },
+				-- T-076: hitting arm fully extended above / slightly in front of the head (was 160 / roll 20 / elbow 25)
+				RightShoulder = { pitch = 170, roll = 15, yaw = -20 },
+				RightElbow = { pitch = 10 },
 				RightWrist = { pitch = 40 },
-				LeftShoulder = { pitch = 30 },
-				LeftElbow = { pitch = 60 },
-				-- T-056: feet 1.7 apart; yaw -9 takes the roll's out-turn back. T-058: the left leg pulls back down, the right
-				-- swings through (jack-knife on the right; were both 45 / -20); roll 10 -> 12 keeps the feet 1.67 apart
-				LeftHip = { pitch = 20, roll = 12, yaw = -9 },
-				RightHip = { pitch = 45, roll = 12, yaw = -9 },
-				LeftKnee = { pitch = -25 },
-				RightKnee = { pitch = -40 },
+				LeftShoulder = { pitch = 15 }, -- T-076: pulled down to the side (was 30 / elbow 60)
+				LeftElbow = { pitch = 45 },
+				-- T-076: legs swung down straight under the body, toes pointed (T-058 was L 20 / -25, R 45 / -40). T-056:
+				-- roll 12 / yaw -9 keep the feet apart.
+				LeftHip = { pitch = 5, roll = 12, yaw = -9 },
+				RightHip = { pitch = 5, roll = 12, yaw = -9 },
+				Knees = { pitch = -10 },
 				Ankles = { pitch = -30 },
 			},
 			-- T-071 (human + SPIKED clip): the tuck after contact - thighs to the chest, knees folded, trunk curled over them,
@@ -806,9 +809,10 @@ local Config = {
 			},
 			SpikeFollow = { -- §10.5 follow-through; T-071: the unfold key at 0.50, after the scrunch
 				Root = { yaw = 15 }, -- T-058: as SpikeAction (was 10)
-				Waist = { pitch = -30, yaw = 20 }, -- T-046: trunk yaw 0 measured, target 20 (rotated through)
+				Waist = { pitch = -15, yaw = 20 }, -- T-076: mild pike (was -30). T-046: trunk yaw target 20 (rotated through)
 				Neck = { pitch = 5 },
-				RightShoulder = { pitch = 70, roll = -15, yaw = -30 }, -- T-046: 40 measured 18 world (target 40)
+				-- T-076: arm on forward-down toward the opposite hip (was 70). T-046: 40 measured 18 world.
+				RightShoulder = { pitch = 40, roll = -15, yaw = -30 },
 				RightElbow = { pitch = 10 },
 				RightWrist = { pitch = 30 },
 				LeftShoulder = { pitch = 20 },
@@ -816,11 +820,10 @@ local Config = {
 				-- T-056: feet 1.7 apart; yaw -9 as SpikeAction. T-058: knees nearly level for the two-foot landing (were both
 				-- 30 / -20). The pelvis' +15 turn already carries the right knee 0.26 ahead, so the left thigh sits 5 higher
 				-- (spec guess L 25 / R 35 measured the right knee 0.46 ahead; this is 0.28). T-071: both 5 lower (35 / 30 ->
-				-- 30 / 25, same 5 gap) so the unfold reads hips <= 30.
-				LeftHip = { pitch = 30, roll = 10, yaw = -9 },
-				RightHip = { pitch = 25, roll = 10, yaw = -9 },
-				LeftKnee = { pitch = -20 },
-				RightKnee = { pitch = -25 },
+				-- 30 / 25, same 5 gap) so the unfold reads hips <= 30. T-076: legs straight in the pike (knees -20 / -25 -> -10).
+				LeftHip = { pitch = 28, roll = 10, yaw = -9 },
+				RightHip = { pitch = 23, roll = 10, yaw = -9 },
+				Knees = { pitch = -10 },
 				Ankles = { pitch = -20 },
 			},
 			Feint = { -- §10.5 feint: arm straight up, soft wrist flick, no trunk snap
@@ -1241,24 +1244,25 @@ local Config = {
 				-- T-071 dial: the SpikeScrunch key is SpikeAction + (SpikeScrunch - SpikeAction) x Tune "Anim.SpikeScrunch".
 				Exaggerate = { SpikeScrunch = { from = "SpikeAction", tune = "Anim.SpikeScrunch" } },
 				-- §9: pelvis + non-hitting arm at 0, trunk +0.022 (T-058: the pelvis' yaw speed peaks 0.02+ s before the trunk's), shoulder +0.03,
-				-- elbow +0.06, wrist +0.09. T-071 whip: knees +0.02, ankles +0.04 behind the hips.
+				-- elbow +0.06, wrist +0.09. T-071 whip: ankles +0.04 behind the hips. T-076: legs first - the knees and hips
+				-- open from release (no delay) and reach contact at 0.06 (Ends), before the pelvis (0.10).
 				Delays = {
 					Waist = 0.022,
 					RightShoulder = 0.03,
 					RightElbow = 0.06,
 					RightWrist = 0.09,
-					Knees = 0.02,
 					Ankles = 0.04,
 				},
 				-- T-046: §10.5 action windows R shoulder 0.03-0.12, R elbow 0.06-0.12, R wrist 0.09-0.14. T-058: the trunk
-				-- still reaches the contact key at 0.10 (Root / Waist window 0-0.10). T-071: knees reach contact at 0.12,
-				-- ankles 0.14, so they trail the hips into the scrunch and catch up by the end (no pop at 0.60).
+				-- still reaches the contact key at 0.10 (Root / Waist window 0-0.10). T-071: ankles 0.14. T-076: hips and knees
+				-- 0.06 (were knees 0.12): the legs swing down straight before the pelvis / arm.
 				Ends = {
 					Waist = 0.1,
 					RightShoulder = 0.12,
 					RightElbow = 0.12,
 					RightWrist = 0.14,
-					Knees = 0.12,
+					Hips = 0.06,
+					Knees = 0.06,
 					Ankles = 0.14,
 				},
 				-- R-018: the hitting shoulder rotates along the shortest arc (slerp), also in the SpikeCharge cocking blend;

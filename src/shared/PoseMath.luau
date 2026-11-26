@@ -266,6 +266,28 @@ function PoseMath.exaggerate(base: Pose, pose: Pose, k: number): Pose
 	return PoseMath.lerpPose(base, pose, k)
 end
 
+-- T-076: a one-shot's named keys (Config OneShots .Keys) without the exaggerated keys whose dial weight is <= 0, so a dial
+-- at 0 samples straight from the key before to the key after (no hold on the unscaled copy). `weight(tune)` reads the dial.
+-- Returns `keys` itself when nothing is dropped.
+export type NamedKey = { t: number, pose: string }
+function PoseMath.activeKeys(
+	keys: { NamedKey },
+	exaggerate: { [string]: { from: string, tune: string } }?,
+	weight: (string) -> number
+): { NamedKey }
+	if not exaggerate then
+		return keys
+	end
+	local out: { NamedKey } = {}
+	for _, k in keys do
+		local scaled = exaggerate[k.pose]
+		if not scaled or weight(scaled.tune) > 0 then
+			table.insert(out, k)
+		end
+	end
+	return if #out == #keys then keys else out
+end
+
 -- Every angle and offset x k.
 function PoseMath.scale(pose: Pose, k: number): Pose
 	return PoseMath.lerpPose({}, pose, k)
