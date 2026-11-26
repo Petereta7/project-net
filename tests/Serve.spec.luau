@@ -223,41 +223,76 @@ return function(test)
 		expect.truthy(y04 < y08 and y08 < y15, `{y04} < {y08} < {y15}`)
 	end)
 
-	test("floater toss: vy 25.298, apex 4 above the start at 0.3162 s", function()
-		local v0 = TouchMath.floaterTossVelocity()
-		expect.vecNear(v0, Vector3.new(0, 25.298, 0), 1e-3, "toss v0")
-		local g, k = BallSim.feelFor("Toss")
-		expect.equal(g, 80, "Toss gravity")
-		expect.equal(k, 0, "Toss drag")
-		local toss = Trajectory.new(Vector3.new(-47, 6.15, 0), v0, T0, nil, g, k)
-		expect.near(Trajectory.apexTime(toss) - T0, 0.3162, 1e-4, "apex time")
-		expect.near(Trajectory.positionAt(toss, Trajectory.apexTime(toss)).Y, 10.15, 1e-6, "apex height")
-	end)
-
-	test("hold point and the hit window: hittable from 0.093 s to 0.540 s after the toss", function()
-		local root = CFrame.lookAt(Vector3.new(-48, 4.65, 0), Vector3.new(-47, 4.65, 0))
-		local hold = TouchMath.serveHoldPoint(root)
-		expect.vecNear(hold, Vector3.new(-47, 6.15, 0), 1e-9, "hold = root + up 1.5 + facing 1")
-		local centre, radius = TouchMath.serveHand(root, 1)
-		expect.vecNear(centre, Vector3.new(-47, 9.65, 0), 1e-9, "hand = root + up 5 + facing 1")
-		expect.near(radius, 1.5, 1e-9, "radius")
-		local _, zoneRadius = TouchMath.serveHand(root, 1.15)
-		expect.near(zoneRadius, 1.725, 1e-9, "Zone radius")
-		local g, k = BallSim.feelFor("Toss")
-		local toss = Trajectory.new(hold, TouchMath.floaterTossVelocity(), T0, nil, g, k)
-		local function inside(dt: number): boolean
-			local p = Trajectory.positionAt(toss, T0 + dt)
-			return TouchMath.serveSweepHit(p, p, root, 1, 0)
+	test(
+		"floater toss: vy 25.298, apex 4 above the start at 0.3162 s; T-080 drift falls through the hand",
+		function()
+			local root = CFrame.lookAt(Vector3.new(-48, 4.65, 0), Vector3.new(-47, 4.65, 0))
+			local v0 = TouchMath.floaterTossVelocity(root)
+			-- descent to the hand's height (+0.5 above the start): (25.298 + sqrt(25.298^2 - 80)) / 80 = 0.61203 s;
+			-- the hand is 0.3 ahead (+X) and 1.7 to the right (+Z for a root facing +X)
+			expect.vecNear(v0, Vector3.new(0.3 / 0.61203, 25.298, 1.7 / 0.61203), 1e-3, "toss v0")
+			local g, k = BallSim.feelFor("Toss")
+			expect.equal(g, 80, "Toss gravity")
+			expect.equal(k, 0, "Toss drag")
+			local toss = Trajectory.new(Vector3.new(-47, 6.15, 0), v0, T0, nil, g, k)
+			expect.near(Trajectory.apexTime(toss) - T0, 0.3162, 1e-4, "apex time")
+			expect.near(Trajectory.positionAt(toss, Trajectory.apexTime(toss)).Y, 10.15, 1e-6, "apex height")
+			local hand = TouchMath.serveHand(root, 1)
+			expect.vecNear(Trajectory.positionAt(toss, T0 + 0.61203), hand, 1e-3, "passes the sphere centre")
 		end
-		expect.equal(inside(0.09), false, "0.09 s: below the sphere")
-		expect.truthy(inside(0.095), "0.095 s: inside")
-		expect.truthy(inside(0.3162), "apex: inside")
-		expect.truthy(inside(0.538), "0.538 s: inside")
-		expect.equal(inside(0.545), false, "0.545 s: fallen out")
-		local from = Trajectory.positionAt(toss, T0 + 0.085)
-		local to = Trajectory.positionAt(toss, T0 + 0.1)
-		local f = TouchMath.serveSweepFraction(from, to, root, 1, 0) :: number
-		expect.near(0.085 + 0.015 * f, 0.0926, 1e-3, "swept entry ~0.093 s")
+	)
+
+	test(
+		"hold point and the hit window: hittable from 0.541 s to 0.670 s after the toss (T-080, on the way down)",
+		function()
+			local root = CFrame.lookAt(Vector3.new(-48, 4.65, 0), Vector3.new(-47, 4.65, 0))
+			local hold = TouchMath.serveHoldPoint(root)
+			expect.vecNear(hold, Vector3.new(-47, 6.15, 0), 1e-9, "hold = root + up 1.5 + facing 1")
+			local centre, radius = TouchMath.serveHand(root, 1)
+			expect.vecNear(
+				centre,
+				Vector3.new(-46.7, 6.65, 1.7),
+				1e-6,
+				"hand = root + up 2 + facing 1.3 + right 1.7"
+			)
+			expect.near(radius, 1.5, 1e-9, "radius")
+			local _, zoneRadius = TouchMath.serveHand(root, 1.15)
+			expect.near(zoneRadius, 1.725, 1e-9, "Zone radius")
+			local g, k = BallSim.feelFor("Toss")
+			local toss = Trajectory.new(hold, TouchMath.floaterTossVelocity(root), T0, nil, g, k)
+			local function inside(dt: number): boolean
+				local p = Trajectory.positionAt(toss, T0 + dt)
+				return TouchMath.serveSweepHit(p, p, root, 1, 0)
+			end
+			expect.equal(inside(0), false, "the toss start is outside (1.80 from the centre)")
+			expect.equal(inside(0.3162), false, "apex: above the sphere")
+			expect.equal(inside(0.535), false, "0.535 s: still above")
+			expect.truthy(inside(0.545), "0.545 s: inside")
+			expect.truthy(inside(0.612), "0.612 s: at the centre")
+			expect.truthy(inside(0.665), "0.665 s: inside")
+			expect.equal(inside(0.675), false, "0.675 s: fallen out")
+			local from = Trajectory.positionAt(toss, T0 + 0.53)
+			local to = Trajectory.positionAt(toss, T0 + 0.55)
+			local f = TouchMath.serveSweepFraction(from, to, root, 1, 0) :: number
+			expect.near(0.53 + 0.02 * f, 0.5406, 2e-3, "swept entry ~0.541 s")
+		end
+	)
+
+	test("T-080 serve sweep rows at the centre +- (HitRadius +- 0.05), every direction", function()
+		local root = CFrame.lookAt(Vector3.new(10, 3, -4), Vector3.new(10, 3, -10)) -- facing -Z, right = +X
+		local centre, radius = TouchMath.serveHand(root, 1)
+		expect.vecNear(centre - root.Position, Vector3.new(1.7, 2, -1.3), 1e-6, "offset facing -Z")
+		for _, dir in
+			{ Vector3.xAxis, -Vector3.xAxis, Vector3.yAxis, -Vector3.yAxis, Vector3.zAxis, -Vector3.zAxis }
+		do
+			local inP = centre + dir * (radius - 0.05)
+			local outP = centre + dir * (radius + 0.05)
+			expect.truthy(TouchMath.serveSweepHit(inP, inP, root, 1, 0), `inside {dir}`)
+			expect.equal(TouchMath.serveSweepHit(outP, outP, root, 1, 0), false, `outside {dir}`)
+			expect.truthy(TouchMath.serveSweepHit(outP, outP, root, 1, 1.0), `server tolerance 1.0 {dir}`)
+			local far = centre + dir * (radius + 1.1)
+			expect.equal(TouchMath.serveSweepHit(far, far, root, 1, 1.0), false, `1.1 outside, server {dir}`)
+		end
 	end)
 
 	test("foot fault boundary: Court.behindBaseline (T-063 baseline 61)", function()

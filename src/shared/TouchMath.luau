@@ -922,7 +922,7 @@ end
 
 -- T-048 serve (GDD 3.10) --------------------------------------------------------------------------------------------
 -- The held ball is cosmetic until the toss, which starts at serveHoldPoint. The floater toss goes straight up
--- Serve.FloaterTossHeight with the Toss ball feel; the floater is hit inside a sphere above the head (serveHand) and
+-- Serve.FloaterTossHeight with the Toss ball feel; the floater is hit inside a sphere on the punching hand (serveHand, T-080) and
 -- flies, with the Serve feel and no curve, to a target `depth` past the net along the (yaw-clamped) aim, slow enough
 -- to clear the net top by Serve.NetClearance (serveFlightTime). `side` = -1 for a server on side A, +1 on side B.
 
@@ -941,10 +941,24 @@ function TouchMath.serveCarryPoint(root: CFrame): Vector3
 	return root:PointToWorldSpace(Vector3.new(c.Right, c.Up, c.Back))
 end
 
--- T-048: the floater toss launch velocity: straight up, apex Serve.FloaterTossHeight above the start (Toss feel).
-function TouchMath.floaterTossVelocity(): Vector3
+-- T-048: the floater toss launch velocity for a server at `root`: apex Serve.FloaterTossHeight above the start
+-- (serveHoldPoint, Toss feel). T-080: plus a small horizontal drift so the ball, on the way down, passes through the
+-- serve sphere centre (serveHand, on the ServePunch right hand): the descent time to the hand's height (Trajectory.
+-- timeAtHeight of the vertical toss; the apex if the hand is above it) and vh = offset / reach (reach = dt without
+-- drag, (1 - e^(-k dt)) / k with drag).
+function TouchMath.floaterTossVelocity(root: CFrame): Vector3
 	local g, k = BallSim.feelFor("Toss")
-	return Vector3.new(0, BallSim.apexLaunchSpeed(Tune.get("Serve.FloaterTossHeight"), g, k), 0)
+	local p0 = TouchMath.serveHoldPoint(root)
+	local hand = TouchMath.serveHand(root, 1)
+	local vy = BallSim.apexLaunchSpeed(Tune.get("Serve.FloaterTossHeight"), g, k)
+	local vertical = Trajectory.new(p0, Vector3.new(0, vy, 0), 0, nil, g, k)
+	local dt = Trajectory.timeAtHeight(vertical, hand.Y) or Trajectory.apexTime(vertical)
+	if dt <= 1e-6 then
+		return Vector3.new(0, vy, 0)
+	end
+	local reach = if k < Trajectory.DRAG_EPSILON then dt else (1 - math.exp(-k * dt)) / k
+	local offset = Vector3.new(hand.X - p0.X, 0, hand.Z - p0.Z)
+	return offset / reach + Vector3.new(0, vy, 0)
 end
 
 -- T-049: the jump-serve toss launch velocity from `p0` for a server facing `facing` (Toss feel g, k): the apex is at
@@ -986,11 +1000,15 @@ function TouchMath.jumpServeFootFault(lastGroundedX: number?, side: Court.Side):
 end
 
 -- T-048: the floater hit sphere (centre, radius) of a root at `root`: root + up x Serve.HandUp + horizontal facing x
--- Serve.HandForward, radius Serve.HitRadius x `hitboxMult` (Zone).
+-- Serve.HandForward + horizontal right x Serve.HandRight (T-080: on the ServePunch right hand, tests/HitboxBody),
+-- radius Serve.HitRadius x `hitboxMult` (Zone).
 function TouchMath.serveHand(root: CFrame, hitboxMult: number): (Vector3, number)
-	local s = Config.Serve
 	local facing = TouchMath.flatUnit(root.LookVector) or Vector3.xAxis
-	return root.Position + Vector3.yAxis * s.HandUp + facing * s.HandForward,
+	local right = facing:Cross(Vector3.yAxis)
+	return root.Position
+		+ Vector3.yAxis * Tune.get("Serve.HandUp")
+		+ facing * Tune.get("Serve.HandForward")
+		+ right * Tune.get("Serve.HandRight"),
 		Tune.get("Serve.HitRadius") * hitboxMult
 end
 

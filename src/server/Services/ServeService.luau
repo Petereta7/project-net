@@ -8,7 +8,7 @@
 -- Toss: Net.ServeToss { kind = "Floater" } (Types.ServeTossPayload, untrusted). Checks: this player holds the ball,
 -- is grounded (Humanoid state or FloorMaterial says ground), at most 2 tosses / s. Then NetServeHold = false
 -- and BallService:SetTrajectory with kind "Toss", toucher = the server: p0 = TouchMath.serveHoldPoint of the server's
--- root, v0 = TouchMath.floaterTossVelocity() (Toss feel). Log "[NET] Serve toss Floater by <name> p0=(...) v0=(...)".
+-- root, v0 = TouchMath.floaterTossVelocity(root CFrame) (Toss feel, T-080 drifts into the hand). Log "[NET] Serve toss Floater by <name> p0=(...) v0=(...)".
 -- Only the server may then hit it (TouchService, kind "Serve").
 -- T-049 jump serve: { kind = "Jump" } (RMB), same checks; trajectory kind "JumpToss" (Toss feel), v0 =
 -- TouchMath.jumpToss(p0, root facing): apex at Serve.JumpTossApexY, Serve.JumpTossForward ahead. Only the server may
@@ -134,7 +134,7 @@ local function onToss(player: Player, payload: unknown)
 	local jump = kind == "Jump"
 	local v0 = if jump
 		then TouchMath.jumpToss(p0, root.CFrame.LookVector)
-		else TouchMath.floaterTossVelocity()
+		else TouchMath.floaterTossVelocity(root.CFrame)
 	local g, k = BallSim.feelFor("Toss")
 	live = { player = player, faulted = false }
 	print(

@@ -12,7 +12,7 @@
 -- the same task, and its readers call Tune.get at use time.
 -- Deliberately NOT listed (T-038): Net.* (lag-compensation / anti-cheat limits: MaxRewind, LandingGrace, HitSweepTime),
 -- Ball.ReconcileTime / PredictionTimeout (netcode), Feint.MaxFlightTime / FallbackFlightTime (solver limits),
--- Dive.VaultWindow, Serve.Clock / BaselineGap / Hold* / Hand* / MaxFlightTime (T-048), Match.*, Techniques.* except the Stillpoint timings (T-067), Debug.*. Stamina.Max stays unlisted too
+-- Dive.VaultWindow, Serve.Clock / BaselineGap / Hold* / MaxFlightTime (T-048; Hand* listed since T-080), Match.*, Techniques.* except the Stillpoint timings (T-067), Debug.*. Stamina.Max stays unlisted too
 -- (Tune.spec's "unlisted path" case relies on it).
 
 local Config = require("./Config")
@@ -107,6 +107,9 @@ add("Serve", "Serve.FloaterTossHeight", 0.25)
 add("Serve", "Serve.JumpTossApexY", 0.25) -- T-049
 add("Serve", "Serve.JumpTossForward", 0.25) -- T-049
 add("Serve", "Serve.HitRadius", 0.1)
+add("Serve", "Serve.HandUp", 0.1) -- T-080
+add("Serve", "Serve.HandForward", 0.05) -- T-080
+add("Serve", "Serve.HandRight", 0.1) -- T-080
 add("Serve", "Serve.BufferTime", 0.005)
 add("Serve", "Serve.ShortDepth", 0.5)
 add("Serve", "Serve.LongDepth", 1)

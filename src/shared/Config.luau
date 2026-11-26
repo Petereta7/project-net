@@ -196,8 +196,9 @@ local Config = {
 		FloaterTossHeight = 4, -- T-048 TUNE, studs: floater toss apex above the toss start
 		JumpTossApexY = 18, -- T-049 TUNE, studs: world Y of the jump-serve toss apex (RMB while holding)
 		JumpTossForward = 8, -- T-049 TUNE, studs: the jump toss apex is this far ahead along the server's facing
-		HandUp = 5, -- T-048, studs: floater hit sphere centre = root + up x HandUp ...
-		HandForward = 1, -- T-048, studs: ... + horizontal facing x HandForward
+		HandUp = 2, -- T-080 TUNE (fit to the ServePunch right hand on the T062 rig, was 5 above the hand's reach); T-048, studs: floater hit sphere centre = root + up x HandUp ...
+		HandForward = 1.3, -- T-080 TUNE (was 1); T-048, studs: ... + horizontal facing x HandForward ...
+		HandRight = 1.7, -- T-080 TUNE, studs: ... + horizontal right x HandRight (+ = the hitting side). The floater toss is aimed to fall through this centre
 		HitRadius = 1.5, -- T-048 TUNE, studs: floater hit sphere radius (x the Zone hitbox multiplier)
 		BufferTime = 0.1, -- T-048 TUNE, s: LMB pressed before the toss is in the hit sphere stays armed this long
 		ShortDepth = 8.1, -- T-063 human: SPIKED court ≈ 12 × the character height, ×61/45 (was 6); T-048 TUNE, studs past the net with the camera pitched fully up or down

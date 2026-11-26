@@ -7,7 +7,7 @@
 -- Geometry comes from the same shared functions the touch checks use (TouchMath.receiveBox / setBox), updated
 -- every RenderStepped, so the drawing can't disagree with the real check (the server additionally adds
 -- Config.Net.HitTolerance, which is not drawn: the client checks with tolerance 0, like ActionController).
---   * Colour per kind: receive blue, set yellow, spike red, block purple, dive orange.
+--   * Colour per kind: receive blue, set yellow, spike red, block purple, dive orange, serve cyan.
 --   * Lit (LIT_TRANSPARENCY) while the move is possible, dim (DIM_TRANSPARENCY) while it isn't, green while the
 --     drawn ball (BallRenderer:GetBallPosition) is inside it.
 --   * Receive is possible for the local player in bump stance on the ground (same rule as ActionController). Other
@@ -27,6 +27,9 @@
 --   * T-024: the dive box hugs the floor ahead of the root (TouchMath.diveBox, Block part, drawn without the ball radius);
 --     lit while the dive's hit window is open: the local player's ActionController:IsDiveBoxActive(), other players'
 --     server dive start (Player attribute "NetDiveAt") + DiveMath.inHitWindow at the current server time.
+--   * T-080: the floater serve sphere on the punching hand (TouchMath.serveHand, Ball part); lit while that player's own
+--     floater toss is the drawn ball (BallRenderer kind "Toss", toucher = the owner, as ActionController's ownTossLive);
+--     "inside" is the same swept ball-centre test ActionController's serve press uses.
 --   * Ball collision sphere: a SphereHandleAdornment of radius Ball.Diameter / 2 (AlwaysOnTop) at the drawn ball.
 -- Parts are created once per player and reused (no per-frame Instance creation); destroyed when the player leaves.
 
@@ -58,7 +61,7 @@ local PULSE_MIN_TRANSPARENCY = 0.45
 local PULSE_MAX_TRANSPARENCY = 0.85
 local PULSE_HZ = 6
 
-type HitboxKind = "Receive" | "Set" | "Spike" | "Block" | "Dive"
+type HitboxKind = "Receive" | "Set" | "Spike" | "Block" | "Dive" | "Serve"
 
 type KindDef = {
 	kind: HitboxKind,
@@ -72,6 +75,7 @@ local KINDS: { KindDef } = {
 	{ kind = "Spike", color = Color3.fromRGB(255, 60, 60) },
 	{ kind = "Block", color = Color3.fromRGB(170, 80, 255) },
 	{ kind = "Dive", color = Color3.fromRGB(255, 150, 40) },
+	{ kind = "Serve", color = Color3.fromRGB(40, 230, 230) }, -- T-080
 }
 
 type Visual = {
@@ -109,7 +113,9 @@ local function visualsFor(owner: Player): { [HitboxKind]: Visual }
 	end
 	local created: { [HitboxKind]: Visual } = {}
 	for _, def in KINDS do
-		local shape = if def.kind == "Spike" then Enum.PartType.Ball else Enum.PartType.Block
+		local shape = if def.kind == "Spike" or def.kind == "Serve"
+			then Enum.PartType.Ball
+			else Enum.PartType.Block
 		created[def.kind] = { part = makePart(`{owner.Name}_{def.kind}Hitbox`, shape) }
 	end
 	visuals[owner] = created
@@ -155,6 +161,9 @@ local function geometry(kind: HitboxKind, root: BasePart, hitboxMult: number): (
 		return TouchMath.blockBox(root.CFrame, hitboxMult)
 	elseif kind == "Dive" then
 		return TouchMath.diveBox(root.CFrame, hitboxMult)
+	elseif kind == "Serve" then
+		local centre, radius = TouchMath.serveHand(root.CFrame, hitboxMult)
+		return CFrame.new(centre), Vector3.one * (2 * radius)
 	end
 	return TouchMath.setBox(root.CFrame, hitboxMult)
 end
@@ -170,6 +179,8 @@ local function inside(kind: HitboxKind, ballPos: Vector3, root: BasePart, hitbox
 		return TouchMath.blockSweepHit(from, ballPos, root.CFrame, hitboxMult, 0)
 	elseif kind == "Dive" then
 		return TouchMath.diveSweepHit(from, ballPos, root.CFrame, hitboxMult, 0)
+	elseif kind == "Serve" then
+		return TouchMath.serveSweepHit(from, ballPos, root.CFrame, hitboxMult, 0)
 	end
 	return TouchMath.setSweepHit(from, ballPos, root.CFrame, hitboxMult, 0)
 end
@@ -209,6 +220,10 @@ local function possible(kind: HitboxKind, owner: Player, humanoid: Humanoid, roo
 		end
 		local diveAt = owner:GetAttribute("NetDiveAt")
 		return type(diveAt) == "number" and DiveMath.inHitWindow(GameClock.now(), diveAt)
+	elseif kind == "Serve" then
+		return BallRenderer:GetTrajectoryKind() == "Toss"
+			and BallRenderer:GetToucher() == owner.UserId
+			and BallRenderer:GetBallPosition() ~= nil
 	end
 	return true
 end
