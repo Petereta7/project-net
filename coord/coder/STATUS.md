@@ -2500,7 +2500,7 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
 - **Before / after timeline:** offline only. Before: no serve motion (hold = Roblox idle, toss = nothing, the floater hit = nothing). After: as above. The Studio captures (floater hold / release / contact / follow, jump toss / contact) are owed once Rojo syncs.
 - **Checks:** stylua ✅ selene ✅ lune 387/387 ✅ rojo build ✅ analyze.sh ✅ (only the existing GetRankInGroupAsync note).
 
-### R-028 FIXED @ 09c930c (partly: steps 2, 3, 4 and 5 done; step 1's forced crash of the real keepalive was denied → HUMAN.md)
+### R-028 FIXED @ 6248592 (status @ 24bba31; partly: steps 2, 3, 4 and 5 done; step 1's forced crash of the real keepalive was denied → HUMAN.md)
 - **Cause, reproduced** on an isolated copy (`%TEMP%\r028a`, `rojo serve --port 34899`; the live Rojo on :34872 was never touched). I churned `src/shared/Config.luau` while it served:
 
   | write pattern | runs | result |
@@ -2534,3 +2534,4 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
 - **Not committed on purpose:** the T-066 dive-spline work in progress in `src/shared/PoseMath.luau`, left over from an earlier cut-off iteration. I stashed it for the checks and restored it afterwards. It's next: T-066 is still in progress.
 - **Denied tools:** `powershell … tools\rojo-keepalive.ps1 -Port 34899` (a test keepalive on a spare port), and an `rm -rf` of my own temp directory.
 - **Checks:** stylua ✅ selene ✅ lune 387/387 ✅ rojo build ✅ analyze.sh ✅ (only the existing GetRankInGroupAsync note).
+- **Pass 2, after the push:** Rojo :34872 still answers (keepalive PID 16652, no new exit in `logs/rojo.log`). Studio's Config is 69995 bytes, the same as the disk file with CR stripped, so the plugin stayed connected through edit + stylua + stash + pull/rebase + push. Note: `git pull --rebase` needs a committer identity in this session, so use `GIT_COMMITTER_*` / `-c user.*`, the same as the earlier Coder commits.
