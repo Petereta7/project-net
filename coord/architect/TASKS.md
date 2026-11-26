@@ -10,7 +10,7 @@
 > press / release / event decision in a pure helper and table-test it at −3 … +3 frames around each transition it depends on (no input
 > silently dropped or double-counted; the pose starts within one frame). T-072 adds a harness for the existing inputs.
 > **CURRENT ORDER (overrides file order, updated 2026-11-25 8:15 PM PST; lanes per PROTOCOL.md "Two Coders"):**
-> **Lane A (Studio):** T-071 (claimed) spike scrunch → T-059 idle breathing →
+> **Lane A (Studio):** T-059 (claimed) → **T-076 spike from the real slow-mo clip** spike scrunch → T-059 idle breathing →
 > R-024 rest → R-023 → Studio evidence owed (T-058, T-063, T-065, T-069, T-070, and lane B's playtests).
 > **Lane B (no Studio):** A-042 serve-toss double press + R-032 set at dive end (R-031 was claimed by Coder A, both entries) → T-067 Stillpoint freeze → T-068 Stillpoint map + click (incl. dummies) → T-075 fits on the T062 rig → R-013 spawn.
 
@@ -2031,7 +2031,7 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   toss and contact. Before / after timeline in STATUS.
 
 ### T-071 — Spike release exaggerated like SPIKED: legs fling forward and the body scrunches into a tuck after contact (human + clip)
-- **Status:** OPEN (after R-028, before T-067 — human request, live)
+- **Status:** ACCEPTED (reviewed @ c8161ad: SpikeScrunch key 0.25 held to 0.35, unfold 0.50, Duration 0.6; fitted tuck hips 128 / knees −145 (§8), thigh-trunk 17°, foot − hip −0.48; peak hip speed 1360°/s; Exaggerate dial in TuneList; no clamp / overlap on any frame; offline = live. **T-076 sets the dial default to 0** after the human's real-spike reference — the tuck stays available)
 - **Milestone:** M6 / animation
 - **Why:** human, 2026-11-25 ~7:20 PM PST: "exaggerate the spike animation so that when I let go my legs fling forward and I scrunch my body" +
   a SPIKED clip (13.7 s, 30 fps). Measured frame by frame (crops around the character, 20 fps sampling, t from the clip start; one spike):
@@ -2122,3 +2122,39 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   fit and spec, and list each metric that moved (before → after). Anything now out of its gate (soles off the floor > 0.03, palm-on-thigh,
   ball-on-palm, feet spacing, toe-out) → fix the pose value in Config in this task if it's a small refit (≤ ~5° / 0.05 stud), else a Q-###.
 - **Tests:** all existing specs green on T062; a RigFK test that the T062 standing height is 5.089 ± 0.01 and HipHeight 2.0.
+
+### T-076 — Spike rebuilt from a real slow-motion spike (human clip): legs fold back in the wind-up, swing down straight through contact
+- **Status:** OPEN — **lane A, next** (before T-059; Coder A already claimed T-059 — finish it if started, then this)
+- **Milestone:** M6 / animation
+- **Why:** human, 2026-11-25 ~9:00 PM PST: "I'm not really liking the spiking animation" + two real-match clips; the second (VNL, Japan, side-view
+  slow motion, "the spike starts at 5.5 s") is clean enough to measure. Assumption (human didn't answer the style question; told them):
+  **base the whole spike on this real clip and set the T-071 scrunch dial to 0 by default** — the tuck stays available in P → Animation.
+- **What the clip shows (phases; slow motion, so use the order and the shapes, not the clip's seconds):**
+  1. **Wind-up (held while charging, ×c):** left arm **straight up**, reaching toward the ball (shoulder flexion ~165–170, elbow ~0, hand open);
+     right arm in the **bow** (elbow above the shoulder, hand behind the head — R-018 checks); trunk upright to slightly arched back; **both knees
+     bent ~100–110° with the heels kicked up behind** (shins near horizontal, pointing back), thighs ~10–20° forward of the trunk line, a small
+     stagger (one knee ~0.2–0.3 stud ahead). At the deepest point the whole body is a bow: chest forward/up, back arched, feet behind.
+  2. **Uncoil (release → contact):** the **legs swing down and straighten first** (knees open to ~−10, hips ~0, toes pointed down), the trunk goes
+     from arched to straight, the left arm pulls down to the side, then the right arm whips up to **full extension above and slightly in front of
+     the head** at contact. Legs and arm move in opposition (feet go down / forward while the hand goes up / forward).
+  3. **Follow-through:** the hitting arm continues forward and down (past ~45° below horizontal toward the opposite hip), the trunk flexes forward
+     ~10–20° (a mild pike: hips ~+25 with the legs **straight**), then the legs prepare for the two-foot landing.
+- **Spec:**
+  1. **SpikeCocked:** legs → both heels back: LeftHip pitch ≈ +15 / LeftKnee ≈ −100, RightHip ≈ +5 / RightKnee ≈ −110 (replaces T-058's split
+     L +30/−55, R −20/−105); keep T-058's pelvis yaw −30 / shoulders −55 / separation and the T-056 roll (feet ≥ 1.4); Waist arch as now (+15);
+     LeftShoulder to straight-up-toward-the-ball (world: upper arm within 20° of vertical, tilted toward the ball), elbow ≤ 10.
+  2. **SpikeAction (contact):** legs straight under the body — hips ≈ +5, knees ≈ −10, ankles −30 (pointed); trunk straight (Waist ≈ 0 … −5);
+     right arm fully extended above / slightly in front of the head (elbow ≤ 15 at contact); left arm down by the side / chest. Keep T-058's
+     pelvis-first chain (pelvis peak before trunk before shoulder) and add **legs before pelvis**: the knees start opening at release and reach
+     ≥ 80% of their travel by 0.06 s (contact 0.10).
+  3. **SpikeFollow:** arm forward-down (shoulder ≈ +40, roll −15, toward the opposite hip), Waist ≈ −15 (pike), hips ≈ +25 / knees ≈ −10 (legs
+     straight), then Landing as today.
+  4. **`Anim.SpikeScrunch` default 1.0 → 0** (comment: "T-076 human reference is a real spike; raise for the SPIKED-style tuck"). At 0 the
+     scrunch key equals SpikeAction → follow, so the timeline must stay smooth (no hold at the old 0.25–0.35 window: when the dial is 0, sample
+     straight from SpikeAction to SpikeFollow).
+  5. Re-run T-058's SpikeTwist checks with the new legs (pelvis / shoulder yaw, separation still pass; replace "left knee ahead ≥ 0.8" / "right heel
+     behind ≥ 0.8" with: **both heels ≥ 0.6 behind the hips and above the knees at the cocked pose**; at contact **both feet below the hips by
+     ≥ 1.5** and knee included ≥ 160°). Feet ≥ 1.4 apart on every frame (T-056), §8 everywhere, no leg overlap.
+  6. Standing animation rule: the T-052 / R-029 wind-up still starts within one frame; landing unchanged.
+- **Captures (Studio, side view like the clip):** cocked (charge 1), +0.05 (legs uncoiling), contact, follow — side by side with the clip frames
+  in STATUS (describe the match per phase).

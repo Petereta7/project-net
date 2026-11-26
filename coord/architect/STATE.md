@@ -2,13 +2,14 @@
 
 - **Last reviewed commit:** 0e4ea38
 - **Current milestone:** M2 built — feel tuning + animation fit loop (T-046). Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
-- **Next task ID:** T-076
+- **Next task ID:** T-077
 - **Next review ID:** R-033
 - **Next answer ID:** A-043
 - **Next run-request ID:** X-008
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- ~9:05 PM PST LIVE: human 'not really liking the spiking animation' (right after T-071 tuck landed 8:52) + real VNL slow-mo side clip → T-076 (lane A, after T-059): wind-up both heels back + bow, uncoil legs-first straight down, contact arm full extension, mild pike; scrunch dial default 0 (ASSUMED — human didn't answer style question; told them). T-071 ACCEPTED. §10.5 real-spike note added.
 - 8:55 PM PST: spot-check #4 TouchService — no existing gap (stale / issuedAt (R-004) covers concurrent touches; LandingGrace covers late arrivals). Found a future gap: requests in flight across a Stillpoint freeze (rewindTime clamp) → added freeze-boundary rules + InputWindows rows to T-067. Next spot-check: ServeService (~9:25).
 - 8:48 PM PST: R-031 (both) CLOSED — race unreachable in Studio's frame order, kept as a tested guard. Coder A claimed T-071. Coder B still not running at 8:47 (A noted lane B idle).
 - 8:42 PM PST: T-066 ACCEPTED (pass 2, T062 rig, live = offline). T-075 lane B (move fits to T062). DUPLICATE R-031: the hourly run (04:12 UTC) wrote R-031 major + R-032 before my 8:22 spot-check; marked mine DUPLICATE. ALWAYS read the latest REVIEWS / STATE counters right before assigning an ID. Coder B still hasn't claimed anything at 8:41 → reminded the human once.
