@@ -5378,8 +5378,8 @@ One Play session for the rows (restarted twice to load debug ops and the fix). R
   - The T-090 Bots6 look, still owed.
 - **Next for Coder B:** T-094 (missed-ball detector), incl. the phase dig gap above.
 
-### T-090 Studio look — DONE @ 189a50a: shift ✅, pre-dive ✅, own-hitter cover cup ✅, block cover (tip) ❌ never arrives (→ Q-022), no new rejections ✅ (Coder A)
-One Play Solo session, Bots6 **spectate** (`BotDebug mode Bots6 <me> true`), default difficulty, Rojo synced and checked in Edit. 25 rallies
+### T-090 Studio look — DONE @ b8d7ae7: shift ✅, pre-dive ✅, own-hitter cover cup ✅, block cover (tip) ❌ never arrives (→ Q-022), no new rejections ✅ (Coder A)
+One Play Solo session (code as of b3dee27 + this debug change, i.e. T-090 part 7, **before** B's part 8 AimCommit), Bots6 **spectate** (`BotDebug mode Bots6 <me> true`), default difficulty, Rojo synced and checked in Edit. 25 rallies
 (more than the 10 asked for). I watched from an overhead client camera (BindToRenderStep at Last + 10, debug only, gone at Stop).
 - **Debug change:** BotDebug `list` now also returns `defence` (the T-090 read role), `goal` and `team` (Studio-only bridge; no gameplay change).
 - **Defenders shift toward the attack ✅:** 19 read events (5 roles each) were probed every 0.05 s. In **16 / 19** the mean goal − position Z
