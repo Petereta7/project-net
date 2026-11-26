@@ -22,3 +22,4 @@ R-042 claimed by A @ 2026-11-25 23:55 PST
 A-044 (T-080 finish: ServePunch 0.033 + serveHittable) claimed by A @ 2026-11-26 00:10 PST
 R-043 (+ A-045.1 + R-033 Fix 2) claimed by A @ 2026-11-26 00:40 PST
 X-009 (hitbox boundary matrix; T-082 waits on T-081 BotBrain) claimed by A @ 2026-11-26 01:20 PST
+T-081 claimed by A @ 2026-11-26 00:59 PST
