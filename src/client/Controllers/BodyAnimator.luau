@@ -407,7 +407,7 @@ local function holdTarget(
 		return "Stance", { pose = PoseMath.add(POSES.Stance, POSES.StanceCharge, charge), w = 1 }, false
 	elseif netPose == "JumpCharge" and not airborne then
 		local depth = ANIM.DipMinScale + (1 - ANIM.DipMinScale) * charge
-		local pose = PoseMath.scale(POSES.Dip, depth)
+		local pose = PoseMath.dipPose(POSES.Dip, depth) -- T-056: the hip spread stays at every depth
 		if st.approach then
 			pose = PoseMath.addRaw(pose, POSES.Approach)
 		end

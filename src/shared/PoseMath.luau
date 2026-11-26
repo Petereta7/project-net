@@ -1036,6 +1036,22 @@ function PoseMath.footSpacing(pose: Pose, hipHalfWidth: number, thigh: number, s
 	return x[2] - x[1]
 end
 
+-- T-056: the jump dip at `depth` (Anim.DipMinScale..1): every value x depth except the hip roll / yaw, which stay at the
+-- full dip's, so the legs keep their spread from the start of the dip through the take-off (no snap together).
+function PoseMath.dipPose(dip: Pose, depth: number): Pose
+	local out = PoseMath.scale(dip, depth)
+	for _, side in { "LeftHip", "RightHip" } do
+		local full = dip[side]
+		if full and (full.roll or full.yaw) then
+			local j = table.clone(out[side] or {})
+			j.roll = full.roll
+			j.yaw = full.yaw
+			out[side] = j
+		end
+	end
+	return out
+end
+
 -- R-016: the take-off one-shot. A standing jump at the net (nearNet = TouchMath.blockInNetRange at take-off) is a block
 -- jump; anything with an approach, or away from the net, is the plain take-off.
 function PoseMath.takeoffShot(nearNet: boolean, approach: boolean): string

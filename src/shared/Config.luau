@@ -608,8 +608,8 @@ local Config = {
 				Shoulders = { pitch = 170, roll = 35, yaw = 20 },
 				Elbows = { pitch = 110 },
 				Wrists = { pitch = -30 },
-				LeftHip = { pitch = 35, roll = 10, yaw = 8 },
-				RightHip = { pitch = 45, roll = 10, yaw = 8 },
+				LeftHip = { pitch = 35, roll = 15, yaw = 4 }, -- T-056: roll 10 -> 15, feet 1.6 apart (the set hold is also held in the air; was 1.26); yaw 8 -> 4 (toe-out)
+				RightHip = { pitch = 45, roll = 15, yaw = 4 },
 				LeftKnee = { pitch = -55 },
 				RightKnee = { pitch = -60 },
 				Ankles = { pitch = 15 },
@@ -620,8 +620,8 @@ local Config = {
 				Shoulders = { pitch = 180, roll = 20, yaw = 20 },
 				Elbows = { pitch = 15 },
 				Wrists = { pitch = 20 },
-				LeftHip = { pitch = 10, roll = 10, yaw = 8 },
-				RightHip = { pitch = 12, roll = 10, yaw = 8 },
+				LeftHip = { pitch = 10, roll = 12, yaw = 7 }, -- T-056: roll 10 -> 12, feet 1.7 apart in a jump set; yaw 8 -> 7 (toe-out)
+				RightHip = { pitch = 12, roll = 12, yaw = 7 },
 				LeftKnee = { pitch = -10 },
 				RightKnee = { pitch = -12 },
 				Ankles = { pitch = -15 },
@@ -632,7 +632,7 @@ local Config = {
 				Shoulders = { pitch = 170, roll = 25, yaw = 20 },
 				Elbows = { pitch = 5 },
 				Wrists = { pitch = 25 },
-				Hips = { pitch = 5, roll = 10, yaw = 8 },
+				Hips = { pitch = 5, roll = 11.5, yaw = 8 }, -- T-056: roll 10 -> 11.5, feet 1.7 apart
 				Knees = { pitch = -5 },
 				Ankles = { pitch = 0 },
 			},
@@ -645,7 +645,7 @@ local Config = {
 				Shoulders = { pitch = 165, roll = 17.5, yaw = 20 },
 				Elbows = { pitch = 30 },
 				Wrists = { pitch = 15 },
-				Hips = { pitch = 5, roll = 10, yaw = 8 },
+				Hips = { pitch = 5, roll = 12, yaw = 7 }, -- T-056: roll 10 -> 12, feet 1.7 apart; yaw 8 -> 7 (toe-out)
 				Knees = { pitch = -10 },
 				Ankles = { pitch = -15 },
 			},
@@ -656,7 +656,9 @@ local Config = {
 				Neck = { pitch = 25 },
 				Shoulders = { pitch = -65, roll = 20 },
 				Elbows = { pitch = 10 },
-				Hips = { pitch = 100 },
+				-- T-056: roll / yaw kept at every dip depth (PoseMath.dipPose). With the thighs level the roll turns the knees and toes out
+				-- 1:1 (Ready's 24 = toe-out 24), so roll 12 (toe-out 12) and yaw -10 tilts the shins out: feet 1.7 apart, knees 1.36
+				Hips = { pitch = 100, roll = 12, yaw = -10 },
 				Knees = { pitch = -90 },
 				Ankles = { pitch = 15 },
 			},
@@ -672,7 +674,7 @@ local Config = {
 				Neck = { pitch = 25 },
 				Shoulders = { pitch = 148, roll = 10 }, -- T-046: 160 measured 162 in the world (§6 target ~150)
 				Elbows = { pitch = 10 },
-				Hips = { pitch = 5 },
+				Hips = { pitch = 5, roll = 9 }, -- T-056: feet 1.55 apart (was 1.0, the legs snapped together at take-off)
 				Knees = { pitch = -5 },
 				Ankles = { pitch = -35 },
 			},
@@ -680,7 +682,7 @@ local Config = {
 				Neck = { pitch = 15 },
 				Shoulders = { pitch = 40 },
 				Elbows = { pitch = 20 },
-				Hips = { pitch = 10 },
+				Hips = { pitch = 10, roll = 10 }, -- T-056: feet 1.6 apart in the air
 				Knees = { pitch = -20 },
 				Ankles = { pitch = -25 },
 			},
@@ -690,7 +692,7 @@ local Config = {
 				Neck = { pitch = 10 },
 				Shoulders = { pitch = 45 },
 				Elbows = { pitch = 30 },
-				Hips = { pitch = 55, roll = 12 },
+				Hips = { pitch = 55, roll = 12.5 }, -- T-056: roll 12 -> 12.5, feet 1.61 apart (was 1.59)
 				Knees = { pitch = -55 },
 				Ankles = { pitch = 20 },
 			},
@@ -715,7 +717,7 @@ local Config = {
 				RightWrist = { pitch = -40 },
 				LeftShoulder = { pitch = 155, roll = 10 },
 				LeftElbow = { pitch = 15 },
-				Hips = { pitch = -10 },
+				Hips = { pitch = -10, roll = 25 }, -- T-056: feet 1.7 apart (the shins point back, so only the thighs spread them)
 				Knees = { pitch = -90 }, -- T-046: -70 measured knee 110 (target ~90, heels kick back)
 				Ankles = { pitch = -30 },
 			},
@@ -728,7 +730,7 @@ local Config = {
 				RightWrist = { pitch = 40 },
 				LeftShoulder = { pitch = 30 },
 				LeftElbow = { pitch = 60 },
-				Hips = { pitch = 45 },
+				Hips = { pitch = 45, roll = 10, yaw = -9 }, -- T-056: feet 1.7 apart; yaw -9 takes the roll's out-turn back
 				Knees = { pitch = -20 },
 				Ankles = { pitch = -30 },
 			},
@@ -741,7 +743,7 @@ local Config = {
 				RightWrist = { pitch = 30 },
 				LeftShoulder = { pitch = 20 },
 				LeftElbow = { pitch = 70 },
-				Hips = { pitch = 30 },
+				Hips = { pitch = 30, roll = 10, yaw = -9 }, -- T-056: feet 1.7 apart; yaw -9 as SpikeAction
 				Knees = { pitch = -20 },
 				Ankles = { pitch = -20 },
 			},
@@ -753,7 +755,7 @@ local Config = {
 				RightWrist = { pitch = 30 },
 				LeftShoulder = { pitch = 40 },
 				LeftElbow = { pitch = 20 },
-				Hips = { pitch = 10 },
+				Hips = { pitch = 10, roll = 11.5 }, -- T-056: feet 1.7 apart
 				Knees = { pitch = -20 },
 				Ankles = { pitch = -25 },
 			},
@@ -764,6 +766,7 @@ local Config = {
 				Shoulders = { pitch = 163, roll = 8, yaw = -10 }, -- T-046: 155 measured 146 world (target 155)
 				Elbows = { pitch = 5 },
 				Wrists = { pitch = 15 },
+				Hips = { roll = 11 }, -- T-056: feet 1.7 apart at the peak (was 1.0)
 				Knees = { pitch = -5 },
 				Ankles = { pitch = -30 },
 			},
@@ -785,7 +788,7 @@ local Config = {
 				Neck = { pitch = 25 },
 				Shoulders = { pitch = 150, roll = 5 },
 				Elbows = { pitch = 10 },
-				Hips = { pitch = 5 },
+				Hips = { pitch = 5, roll = 9 }, -- T-056: as Takeoff
 				Knees = { pitch = -5 },
 				Ankles = { pitch = -35 },
 			},
@@ -799,7 +802,7 @@ local Config = {
 				Neck = { pitch = 10 },
 				Shoulders = { pitch = 75 }, -- T-046: 60 measured 30 world (target 60, tucked in front)
 				Elbows = { pitch = 80 }, -- T-046: 100 measured included 80 (target 100)
-				Hips = { pitch = 55, roll = 12 },
+				Hips = { pitch = 55, roll = 12.5 }, -- T-056: as Landing
 				Knees = { pitch = -55 },
 				Ankles = { pitch = 20 },
 			},
