@@ -3853,3 +3853,43 @@ added to HUMAN.md).
 - **Pass (Studio, lag 0.1, Zone ending ±2 frames): owed (lane A).**
 - **Next for Coder B:** T-083 (overnight order 9e65421: R-037 → T-083 → T-084).
 - **Rebase note:** merged with Coder A's `player: Actor` signatures; checks re-run after the rebase: lune 611 passed / 0 failed, rojo build ✅.
+
+### R-046 FIXED @ 4436a1d (Coder A)
+- **Pure (TouchMath):** `relativeSegment(from, to, rootPrev?, rootNow)` → (from − rootPrev + rootNow, to). nil rootPrev = unchanged.
+  `bodySegment(from, to, rootFrom, rootTo, rootRef)` is the general form: each end is shifted by its own root, onto the hitbox's root.
+  `serverSweepTimes(traj, t)` gives the two ends of serverSweepSegment. `serverBodySweep(traj, t, rootFrom?, rootTo?, rootRef)` is that
+  segment in the body frame. Rotation is ignored (noted in the comment).
+- **Client:** BallRenderer records the local root position on the same frames as the previous / current drawn ball (nil across a respawn).
+  It exposes `GetPreviousRootPosition` and `GetRelativeMoveStart(rootNow)`. ActionController uses it for all 7 sweeps (receive, set, spike,
+  serve, serve fire, block, dive). HitboxVisualizer uses it for the local player's boxes; other players' boxes keep the world move, because
+  no previous root is tracked for them.
+- **Server (TouchService):** `rootsOverSweep` takes the history roots at serverSweepTimes, and `bodySweep` builds the segment on the
+  hitbox's root (the trusted claimed root or the rewound sample). Receive, set, spike, block and dive use it; `serveTouch` takes the two
+  roots as optional arguments. HitTolerance is unchanged at 1.0.
+- **Bots / sim:** BotService `Body.prevPos` (set at the start of stepBody). `detect` sweeps relative to the body, with the root at `a`
+  lerped on the frame. In MatchSim, the client-side `detect` uses bodySegment with the roots at a and bt on the frame, and the server side
+  uses `bodySweep` / `rootsOverSweep` with rootAt, clamped to the frame like the root itself.
+- **Tests:** new `tests/RelativeSweep.spec.luau` (8 rows):
+  - relativeSegment, still root and nil prev;
+  - +2 Y root → segment −2 Y;
+  - bodySegment;
+  - serverBodySweep with nil / still roots = serverSweepSegment, sweep times clamped to t0;
+  - **rising blocker +50 studs/s, ball 0.3 over the box top:** relative misses at 30 / 60 / 144 fps; the old test hits at 30 fps. This is
+    the false graze T-081 saw;
+  - rising blocker, ball 0.3 into the top: relative hits at the same entry time (±1e-4) at all three rates;
+  - **falling blocker −50 studs/s, ball 0.3 into the top:** relative hits at 30 / 60 / 144 fps (entry = TC); the old test misses at 30 fps;
+  - server = client: the client's relative entry time hits `serverBodySweep` at tolerance 0, for both the rising and falling blocker.
+- **match_report, T-081's seeds:** 54 / 66 / 83 / 143 practice (teams 6 / 6 / 5 / 5) and 68540524 / 530 / 666 / 687 (50 rallies) →
+  **no violation** on all 8. Seed 54 before this commit (stashed): `untouched pick … ended by touch (nearest box miss <= 0.02 studs)`.
+  CI MatchSim rows unchanged, 0 violations.
+- **Checks:** stylua ✅ selene 0/0/0 ✅ lune **610 passed, 0 failed** ✅ rojo build ✅
+- **Studio (smoke, synced: Studio's TouchMath has relativeSegment):** Play Solo, Bots6, 8 BallDebugLaunch feeds from side A, player idle.
+  18 server-judged bot touches, all accepted, 0 rejections in `stats`, root offset 0.00 on each:
+  - 7 receive, 4 set, 4 spike (3 of them jump spikes);
+  - 3 serves (jump serve + floaters).
+  - Console: only the known `rbxassetid://203785492` ×3 at join. Play started and stopped by me.
+- **Pass owed (lane A, next Studio window):** X-009 steps 1–2 for Block with the blocker jumping (not anchored), and Spike with a jump
+  spiker → visualizer = client = server at ±0.05. Not run this iteration; it needs InputInject-timed grazes, a full run on its own.
+- **Not changed:** DummyService's private block sweep (dummies don't move during a sweep) and the Stillpoint map (R-042 is already relative).
+- **Permission note:** `tools/rojo-ensure.ps1` was blocked by the auto-mode classifier this run. Rojo was already serving, so it wasn't
+  needed.
