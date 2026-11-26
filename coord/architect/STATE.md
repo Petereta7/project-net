@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** b68013a
+- **Last reviewed commit:** 58ca994
 - **Current milestone:** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-094
 - **Next review ID:** R-062
@@ -11,6 +11,7 @@
 ## Notes to future self
 - 11:12 AM PST scheduled run: reviewed 86fa030..d759b65 (only R-040 STATUS + the live 11:08 verification). Second pass on R-040 @ 09227fc → **R-060 minor [B, after T-089]**: payload re-base keeps the client's old lastSpendAt, so after every server-side touch spend the client predicts regen ~0.25 s early (≈ +1.5 stamina, HUD tick-and-snap, rare refused dive); predict also ignores tuned Regen / Recharge rates. Fix = payload lastSpendAt + max rule + tunedConfig. The live review's "forged diveAt gains ≤ the cap" stands (cap 12.3 × 0.25 ≈ 3.1). CI green on 86fa030.
 - 7:25 AM PST LIVE: human awake (on the laptop). Asked for in-game REPLAYS → **T-086 [B]** (ReplayTrack per-frame buffer, ReplayClock, ReplayService record / list / chunked fetch / NetInReplay) + **T-087 [A]** (AnimSource refactor, replay menu H, stand-in rigs, free camera, frame-perfect Studio check) + GDD §3.14. Human answers: session only, free camera, only the viewer sees it. Binding: playback of recorded server state, NOT re-simulation (Humanoid physics + network aren't deterministic). Fact-check: description APIs can't build rigs on the client → server builds ReplayRigs templates; buffers go through RemoteEvents. Also asked: how to run Coder B on the laptop (coder-loop.sh has no -Lane → Mac would need a small tools task) and why no digging (R-054 step 1 not run yet; coders stopped ~5:15 / 5:40).
+- 12:53 PM PST: T-090 final @ 167e8e4 reviewed (perf pass; digs 19.6 %, kills 55 %, blocks 28 %); B claimed part 7 (12:48) → T-093 right after.
 - 12:48 PM PST LIVE: human: "these tests are taking really long, is there no way to speed this up" → TASKS standing rule **(6) SPEED** (targeted specs while working, full checks once per task, no re-run after a non-overlapping rebase, no background sims during checks, one batched Studio session per iteration, 10 rallies for visual checks / 30 for parity stats, 20-match tables only when the number is the point) + **T-093 [B, NEXT]** fast default test tier (≤ 30 s) / slow tier, CI in two parallel jobs.
 - 12:22 PM PST: **T-090 parts 1–6 ACCEPTED** (B, 5342888): digs 1.4 → 23.5 %, kills 60 → 53 %, blocks 41 → 27 %, side-out 47 %, 744 pre-dives (36 % dug). Part 7 (A-050) not in it (B started before A-050) → next for B. Q-018 → **A-051 / T-092** Stillpoint map models divers. Told B A-048 stays held. Human told.
 - 12:15 PM PST: **T-088 ACCEPTED** (A, ccf5414): bots play the player's own walk / run / idle / jump / fall tracks from observed velocity; freeze pauses them. Remaining slide = 30 Hz un-interpolated anchored roots → **T-091 [A]** (client render interpolation). A on T-089 Pass + R-061 (12:12). Human told.
