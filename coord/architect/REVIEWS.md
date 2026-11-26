@@ -2,6 +2,31 @@
 
 > Owner: **Architect**. Coder: fix OPEN items (blocker → major → minor) and report `R-### FIXED @ <sha>` in `coord/coder/STATUS.md`.
 
+### R-059 — minor (spot-check #18 ServeService after T-082 / T-083; class D exit paths / B mirrored state) — two Actors can hold the serve ball at once; bots' entries never leave `holding` / `lastToss`
+- **Status:** OPEN — **Coder B, right after R-054 step 1, before A-048** (small server change). Studio row owed by Coder A, with the R-055 runs.
+- **Problem (`ServeService` @ 389d02b, `BotService` @ 75a67ed):** `holding` is a set, and `GiveBall(player)` adds one entry without clearing
+  anyone else's. Only a toss, a practice-mode change (`PracticeService` line 141) or the `PlayerRemoving` handler ever removes one.
+  - **Mode change with the serve in hand:** Bots mode, your slot is serving (`PracticeService:GiveServe`). You press key 4 (Bots3 → Bots6),
+    or BotDebug `mode` / `rally` restarts. `setMode` → `despawn()` takes the ball only from **bots**. The new rally gives it to a bot
+    (`GiveBall(b.bot)`), so **you and the bot both hold**. Your later toss replaces the bot's serve trajectory mid-serve.
+  - **Bots → Off with the serve in hand:** you keep `NetServeHold` in Off mode and can still toss.
+  - **Bots aren't Players:** `PlayerRemoving` never fires for them, so `holding[bot]` / `lastToss[bot]` survive `Actors.removeBot`. They are
+    keyed by the old bot objects, so they leak across respawns. `live.player` can also be a removed bot, and the next `Landed` prints a
+    missed_toss for a bot that no longer exists.
+- **Fix:**
+  1. **One serve ball:** `ServeService:GiveBall(player)` first calls `TakeBall` on every other holder (there is one ball). Add
+     `ServeService:ClearAll()` for resets: clears `holding` (attributes off), `live`, `lastToss`.
+  2. BotService `setMode` (every path) and the start of every Bots rally call `ClearAll()` before handing out the ball, so your hold is
+     dropped too. `despawn()` also clears `lastToss[b.bot]`, and drops `live` if `live.player` is a removed bot.
+  3. A small pure helper is enough for the test, for example `ServeMath.handOff(holders, to) → (newHolders, taken)`. Or test through a fake
+     Actor table if ServeService loads under Lune.
+- **Tests:**
+  - GiveBall A then GiveBall B → only B holds, A's attribute false.
+  - GiveBall human, then setMode Bots6 → human doesn't hold and a bot does.
+  - despawn → `lastToss` / `holding` have no bot keys.
+- **Pass (Coder A, Studio, with R-055):** in Bots6 on your serve turn, press key 4 → `NetServeHold` false on you, one bot holds, and your
+  toss key does nothing. Bots → Off while holding → no hold.
+
 ### R-001 — minor — T-005 — src/server/Services/CourtService.luau
 - **Status:** CLOSED (verified @ 8516a22)
 - **Problem:** The court floor top (Y=0) is coplanar with the place's default Baseplate top, which can z-fight at grazing
