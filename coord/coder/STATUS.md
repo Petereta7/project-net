@@ -4620,3 +4620,40 @@ Stillpoint 118 uses -> point 91.5 %     invariant failures 0     rejected touche
 - **Studio:** none needed (sim-only diagnostics).
 - **Next for Coder B:** per the lane-B order, T-086 replays part 1 (R-054 step 2 waits for the Architect's call on the numbers above;
   A-048 hold can lift now that step 1 is reported).
+
+### T-086 step 1 — DONE @ 73dda23 (spec 1 + 2 + Config; ReplayService = step 2) (Coder B)
+- **`src/shared/ReplayTrack.luau`** (pure, `--!strict`): one `buffer` per round. `"NRPT"` magic + u16 version + header (roundId, mode,
+  score before / after, winner, ending, real duration, out-of-range count, truncated, actor table {key, name, team, isBot, rigTemplate}),
+  frames (f64 realT + f64 gameT; per actor u8 flags present / airborne / dive / out-of-range + 3 × i16 at 1/200 stud + 4 × i16 quaternion
+  (w ≥ 0); ball u8 flags + 3 × i16 check track), events (u32 frame, u8 kind, u8 actor, name, tagged value nil / bool / f64 / string /
+  Vector3, JSON `data` via MatchLog.encode). Kinds: attr, trajectory, freeze, unfreeze, pick, touch, score, present.
+  API: `writer(header, maxSeconds?)` → `:frame / :event / :finish(result) → buffer`; `read(buffer) → Track` with `:sample`, `:ball`,
+  `:eventsIn`, `:frameAtReal`, `:touchFrames`, `:realTimes`, `:gameTimes`; `readHeader` (what ReplayList will send); `blend` (lerp +
+  slerp); `split / join` (any order; missing / duplicate / inconsistent chunk → error). Every read is bounds-checked, and a malformed buffer
+  errors with a `ReplayTrack.read:` message. An event with an unrecordable value is rejected before any byte is written.
+- **`src/shared/ReplayClock.luau`** (pure): `{k, frac, speed, playing}`. `advance` runs on real time × speed, so freezes play at real
+  time. Also `step(±1)`, `scrubToReal`, `toNextTouch / toPrevTouch`, `play / pause / setSpeed` (snaps to Config speeds), and
+  `view → (k0, k1, alpha, gameT)`. Paused or stepping → frac 0. Both ends clamp, and reaching the end stops playback.
+- **Config.Replay** (Enabled, MaxRoundSeconds 120, TailSeconds 1.5, MaxRounds 50, MaxBytes 16 MB, SendBytesPerSecond 48000, ChunkBytes
+  16384, RequestsPerSecond 2, Speeds). **TuneList** group "Replay": MaxRoundSeconds, TailSeconds, SendBytesPerSecond.
+- **MatchSim:** new `onFrame(sim)` hook at the end of every frame (recording only, no logic change).
+- **Tests (+9, `tests/Replay.spec.luau`):** round trip with 12 actors × 120 frames, one actor leaving (worst error within quantisation);
+  out-of-range clamp + flag + count; every event kind and value type (incl. a 70 000-byte string); split / join shuffled + missing +
+  duplicate + bad count; truncation at MaxRoundSeconds (frames and later events dropped, flag set, duration = 120); malformed buffers (every
+  truncation length, every byte set to 0xFF, trailing bytes, non-buffer) → error and no crash; blend; ReplayClock table across a 2 s freeze
+  (gameT flat while realT moves), every speed, both ends, step between frames, NaN scrub, next / previous touch, empty track; **sim
+  fidelity**: a MatchSim 6v6 round recorded at 30 / 60 / 144 fps. Every frame's roots match within quantisation, gameT is exact, and the
+  ball rebuilt from the recorded trajectory JSON (`Trajectory.positionAt` at gameT) matches the sim ball within 1e-4. The 60 fps round
+  includes 53 Stillpoint-frozen frames.
+- **Tolerance note:** position tolerance is 0.0025 + 1.6e-5. Quantisation is exactly 1/400 stud, but Vector3 is float32 (one ulp at 163
+  studs is 1.5e-5), so the read-back error was 0.0025024 at worst. Rotation stays ≤ 0.05°.
+- **Budget (sampling + encoding, 12 actors, Lune on this PC):** avg 0.09 ms/frame, p99 0.19–0.23 ms, max 0.37–0.51 ms. The max is a
+  single-frame outlier (GC / trajectory JSON encode on a touch frame). Avg and p99 are within the 0.3 ms budget. **Sizes:** ~205 B/frame →
+  30 fps 6.4 KB/s, **60 fps 12.3 KB/s** (6.9 s round = 84.7 KB → a 30 s round ≈ 370 KB), 144 fps 29.3 KB/s. These are a little above the
+  spec's 11 KB/s estimate because of the 16 B of times per frame.
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · `lune run tests/run` 56 specs, 683 passed, 0 failed ✅ · rojo build ✅ · analyze.sh (only the
+  known PlaceOwner deprecation).
+- **Studio:** none needed for this step.
+- **Next for Coder B:** T-086 step 2 — ReplayService (record in practice / Bots, rig templates, store + eviction, ReplayList / Fetch /
+  State remotes with validation + rate limit, NetInReplay rejections) + handler tests and the lune stub run (record → list → fetch → join
+  byte-equal).
