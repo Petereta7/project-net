@@ -2536,7 +2536,7 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
 - **Checks:** stylua ✅ selene ✅ lune 387/387 ✅ rojo build ✅ analyze.sh ✅ (only the existing GetRankInGroupAsync note).
 - **Pass 2, after the push:** Rojo :34872 still answers (keepalive PID 16652, no new exit in `logs/rojo.log`). Studio's Config is 69995 bytes, the same as the disk file with CR stripped, so the plugin stayed connected through edit + stylua + stash + pull/rebase + push. Note: `git pull --rebase` needs a committer identity in this session, so use `GIT_COMMITTER_*` / `-c user.*`, the same as the earlier Coder commits.
 
-### T-066 — pass 1 (not DONE) @ <sha> — dive spline + two-handed platform + arched wave (+ R-024 fix 2 offline)
+### T-066 — pass 1 (not DONE) @ 8db74f5 — dive spline + two-handed platform + arched wave (+ R-024 fix 2 offline)
 - **New:**
   - `PoseMath.sampleSpline` / `splineTime`: per-axis Catmull-Rom / cubic Hermite, C1 at the keys, so velocity no longer stops at each
     key. Per-joint lags (`Anim.DiveLags`: Waist 0.008, Neck / Shoulders 0.016, Elbows 0.024, Wrists 0.032, Root 0) ramp in and out, so
