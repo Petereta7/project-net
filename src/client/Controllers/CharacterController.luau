@@ -87,6 +87,8 @@ local floatArmed = false -- airborne from our own charged jump
 local lastJumpRunning = false -- T-061: was the last take-off a running jump (playtest readout)
 local floatLaunched = false -- R-012: a step after release saw vy > JumpMath.LAUNCH_VY (the jump really left the ground)
 local floatForce: VectorForce? = nil
+local launchHeight = 0 -- R-025: the JumpHeight handed to the Humanoid at release
+local launchY0 = 0 -- R-025: root Y at release (standing on the floor)
 
 -- T-039: the character faces the camera only with FaceCamera and shift lock on.
 local function facesCamera(): boolean
@@ -165,12 +167,14 @@ local function releaseJump()
 	local vel = if root then root.AssemblyLinearVelocity else Vector3.zero
 	local speed = Vector3.new(vel.X, 0, vel.Z).Magnitude
 	lastJumpRunning = JumpMath.isRunning(speed, Tune.get("Jump.RunSpeedThreshold"))
-	h.JumpHeight = JumpMath.chargedLaunchHeight(charge, lastJumpRunning, {
+	launchHeight = JumpMath.chargedLaunchHeight(charge, lastJumpRunning, {
 		MinHeight = Tune.get("Jump.MinHeight"),
 		MaxHeight = Tune.get("Jump.MaxHeight"),
 		RunMinHeight = Tune.get("Jump.RunMinHeight"),
 		RunMaxHeight = Tune.get("Jump.RunMaxHeight"),
 	}, Workspace.Gravity, floatWindow(), Tune.get("Jump.FloatGravityCut"))
+	launchY0 = if root then root.Position.Y else 0
+	h.JumpHeight = launchHeight
 	h:SetStateEnabled(Enum.HumanoidStateType.Jumping, true)
 	h:ChangeState(Enum.HumanoidStateType.Jumping)
 	floatArmed = true
@@ -202,7 +206,8 @@ end
 -- T-036: every PreSimulation step. Float on while our jump is airborne and |vy| is inside the window
 -- (R-012: only after the jump has launched). R-015: the force is scaled by the part of this frame vy spends inside
 -- the window (JumpMath.floatFraction), so the apex doesn't depend on the frame rate; the step that first sees the
--- launch also catches up the gated launch frame (JumpMath.launchFloatFraction).
+-- launch also catches up the gated launch frame (JumpMath.launchFloatFraction). R-025: that step also caps vy at the
+-- launch height's energy (JumpMath.launchCorrection), so the Humanoid's launch-step excess doesn't raise the apex.
 local function stepFloat(dt: number)
 	local h = humanoid
 	local root = h and h.RootPart
@@ -220,6 +225,13 @@ local function stepFloat(dt: number)
 			-- R-012: no force in the launch frame (still grounded at vy ~ 0); wait for the first rising step.
 			if vy > JumpMath.LAUNCH_VY then
 				floatLaunched = true
+				-- R-025 (A-038): own the launch — trim the Humanoid's launch-step excess once, never boost.
+				local corrected = JumpMath.launchCorrection(root.Position.Y, launchY0, vy, launchHeight, g)
+				if corrected < vy then
+					local v = root.AssemblyLinearVelocity
+					root.AssemblyLinearVelocity = Vector3.new(v.X, corrected, v.Z)
+					vy = corrected
+				end
 				fraction = JumpMath.launchFloatFraction(vy, w, g, cut, dt)
 			end
 		else

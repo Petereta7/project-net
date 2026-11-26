@@ -152,9 +152,12 @@ return function(test)
 
 	-- Launch at the start of a frame; the launch frame is gated (no force); each later frame decides its force once
 	-- from the velocity at its start (the first one with the catch-up) and integrates it in substeps.
-	local function simulate(target: number, dt: number): (number, number)
+	-- R-025: `excess` (studs) adds launch energy like the Humanoid's launch step; the first airborne frame then applies
+	-- JumpMath.launchCorrection, as CharacterController does.
+	local function simulate(target: number, dt: number, excess: number?): (number, number)
 		local w = JumpMath.windowFromTime(Config.Jump.FloatTime, G, C)
-		local v = math.sqrt(2 * G * JumpMath.launchHeight(target, G, w, C))
+		local L = JumpMath.launchHeight(target, G, w, C)
+		local v = math.sqrt(2 * G * (L + (excess or 0)))
 		local y, t, apex = 0, 0, 0
 		local launched = false
 		local frame = 0
@@ -164,6 +167,9 @@ return function(test)
 			if frame > 0 then
 				if not launched then
 					launched = true
+					if excess then
+						v = JumpMath.launchCorrection(y, 0, v, L, G)
+					end
 					cancel = JumpMath.floatCancel(C, JumpMath.launchFloatFraction(v, w, G, C, dt))
 				else
 					cancel = JumpMath.floatCancel(C, JumpMath.floatFraction(v, w, G, C, dt))
@@ -243,5 +249,40 @@ return function(test)
 		expect.equal(JumpMath.isRunning(20.0, t), true)
 		expect.equal(JumpMath.isRunning(Config.Movement.WalkSpeed, t), false)
 		expect.equal(JumpMath.isRunning(Config.Movement.SprintSpeed, t), true)
+	end)
+
+	test("R-025 launchCorrection: trims excess, never boosts, 0 above the apex", function()
+		-- L 13.3279 from y0 3.15, sampled 1.2 studs up with the sprint excess speed
+		local L, y0 = 13.3279, 3.15
+		local v0 = math.sqrt(2 * G * L)
+		local exact = math.sqrt(v0 * v0 - 2 * G * 1.2)
+		expect.near(
+			JumpMath.launchCorrection(y0 + 1.2, y0, exact + 2.5, L, G),
+			exact,
+			1e-9,
+			"excess corrected"
+		)
+		expect.equal(JumpMath.launchCorrection(y0 + 1.2, y0, exact - 3, L, G), exact - 3)
+		expect.equal(JumpMath.launchCorrection(y0 + L + 1, y0, 20, L, G), 0)
+		expect.equal(JumpMath.launchCorrection(y0, y0, 5, 0, G), 5)
+	end)
+
+	test("R-025 integrator: launch excess corrected, all four jumps on target at 60 / 144 fps", function()
+		local h = Config.Jump
+		for _, fps in { 60, 144 } do
+			for _, case in
+				{
+					{ h.MinHeight, 7 },
+					{ h.MaxHeight, 13 },
+					{ h.RunMinHeight, 9 },
+					{ h.RunMaxHeight, 14.8 },
+				}
+			do
+				for _, excess in { 0.27, 0.61 } do
+					local apex = simulate(case[1], 1 / fps, excess)
+					expect.near(apex, case[2], 0.05, `apex {case[2]} excess {excess} @ {fps}`)
+				end
+			end
+		end
 	end)
 end

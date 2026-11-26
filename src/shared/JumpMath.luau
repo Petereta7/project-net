@@ -104,6 +104,18 @@ function JumpMath.launchFloatFraction(vy: number, w: number, g: number, c: numbe
 	)
 end
 
+-- R-025 (A-038): the Humanoid's launch step adds energy over JumpHeight (energy-equivalent launch +0.61 studs sprinting,
+-- +0.27 standing). On the first airborne step of our own jump, cap vy at the speed a launch of height L from y0 would
+-- have at height y: √(max(v0² − 2g·(y − y0), 0)) with v0² = 2gL. Never boosts (a jump that hit something keeps its
+-- lower speed); above the launch's apex the result is 0.
+function JumpMath.launchCorrection(y: number, y0: number, vy: number, L: number, g: number): number
+	if g <= 0 or L <= 0 then
+		return vy
+	end
+	local target = math.sqrt(math.max(2 * g * L - 2 * g * (y - y0), 0))
+	return math.min(vy, target)
+end
+
 -- R-015: the fraction of gravity the float force cancels this frame (c · fraction, capped at MAX_CUT).
 function JumpMath.floatCancel(c: number, fraction: number): number
 	return math.min(clampCut(c) * math.max(fraction, 0), MAX_CUT)
