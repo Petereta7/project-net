@@ -2792,10 +2792,10 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
      It's not in a gate, so I only note it.
 - Checks: stylua ✅ selene ✅ lune 419/419 ✅ rojo build ✅ analyze.sh ✅ (only the known GetRankInGroupAsync note).
 
-### R-031 FIXED @ 6f70aad (Coder A) — both R-031 entries (major lane-B "re-jump take-off" + minor lane-A "landing overwrites take-off")
+### R-031 FIXED @ 843413d (Coder A; rebased from 6f70aad) — both R-031 entries (major lane-B "re-jump take-off" + minor lane-A "landing overwrites take-off")
 - **Why both:** the two entries share an ID and the same lines (BodyAnimator's Jumping hook + the PreSimulation landing edge). Lane B's
   clone was idle with no claim, so I claimed both in CLAIMS.md (9ceb1d7) and did one fix, so the two Coders don't edit the same code.
-  Lane B's next item is now A-042 / R-032. **Note:** the R-031 ID is used twice in REVIEWS.md.
+  Lane B's next item is now A-042 / R-032. (The Architect has since marked the second entry DUPLICATE.)
 - **Fix:** the edge rules are now pure and live in `PoseMath` (`JumpEdge` record, `jumpEdgeStep` for PreSimulation, `jumpEdgeEvent` for the
   local Jumping), built on the two helpers the reviews asked for:
   - `localJumpEdge(stAirborne, jumpShot, floorAirborne) → (landedFirst, startTakeoff)` (major): a Jumping event on the floor before
@@ -2821,7 +2821,7 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
 - **Pass (Studio, Rojo synced, Play started/stopped by me, InputInject):** a 0.3 s charged jump, Space pressed 0.2 s into the flight and
   held, released on the n-th RenderStepped after PostSimulation first reads the floor. n = 1 is the earliest release (= the review's
   L+1). Each run was done twice. Frames are counted in RenderStepped.
-  - **After (6f70aad):** `n=1: f36 floor + Landing, f37 release + Jumping + BlockTakeoff, f41 air` · `n=2: f34 floor + Landing, f36
+  - **After (843413d):** `n=1: f36 floor + Landing, f37 release + Jumping + BlockTakeoff, f41 air` · `n=2: f34 floor + Landing, f36
     release + Jumping + BlockTakeoff` · `n=3: f35 floor + Landing, f38 release + Jumping + BlockTakeoff` (repeat runs the same).
     `NetAnimTakeoffAt − Jumping` = 0.04–0.11 ms. No Landing after a release, one take-off each time.
   - **Before (old code, stashed and Rojo-synced for the run, then restored and confirmed synced):** the same pattern. Landing on the floor
