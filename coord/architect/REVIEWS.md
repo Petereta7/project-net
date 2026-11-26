@@ -609,7 +609,7 @@
   bot's *future* hands. Pick 5 blue edge cells (all blocked by the bot) and 5 red edge cells (all land). A bot freezing on its own uses the
   same defender list (log it).
 
-### R-047 — BLOCKER (CI red since 2604b67) — luau-lsp type errors in BotService: `TEAM` is a `string`, Rules wants `"A" | "B"`
+### R-047 — BLOCKER [FIXED @ 2ef35ec, CI green again at e434609 (2:47 AM PST)] (CI red since 2604b67) — luau-lsp type errors in BotService: `TEAM` is a `string`, Rules wants `"A" | "B"`
 - **Status:** OPEN — **Coder A, first thing, before R-046** (it's T-082's code). CI runs 420 and 421 on main fail at `tools/analyze.sh`.
 - **Problem:** `src/server/Services/BotService.luau` lines 142 and 889, `Rules.newRally(TEAM)`: TypeError: Expected `"A" | "B"`, got
   `string`. Tests, stylua, selene and rojo all pass; only the type check fails. T-082's STATUS lists stylua / selene / lune / rojo but not
@@ -620,7 +620,7 @@
   and list it in STATUS's Checks line. Coder B: don't build on a red main. If CI is red when you start a task, say so in STATUS; that
   doesn't block pure work in your own files.
 
-### R-046 — major (found by T-081's bot matches; classes A / F) — hitbox sweeps test the ball's move against the *end-of-frame* body, so a moving player's hitbox is off by up to their speed × frame time
+### R-046 — major [FIXED @ 4436a1d, verified 2:50 AM PST: relativeSegment / bodySegment / serverBodySweep, all 7 client sweeps + visualizer (local) + bots + sim + server; rising/falling blocker rows at 30/60/144; T-081's 8 seeds → 0 violations; Studio smoke 18 bot touches 0 rejections. Owed: X-009 jumping-blocker / jump-spiker ±0.05 rows] (found by T-081's bot matches; classes A / F) — hitbox sweeps test the ball's move against the *end-of-frame* body, so a moving player's hitbox is off by up to their speed × frame time
 - **Status:** OPEN — lane A, **right after T-082** (it changes the touch checks the bots and humans share; do it before T-083).
 - **Problem:** every client touch check sweeps the ball from its previous to its current drawn position against the box / sphere of the
   **current** root. Examples: `ActionController.luau:567` `blockSweepFraction(from, ballPos, root.CFrame, …, 0)`, and the same for receive
