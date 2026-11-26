@@ -1,0 +1,9 @@
+# Coder claims (PROTOCOL.md → "Two Coders")
+
+> Append-only. Before starting a task, append one line, commit and push **just that line**; if the push is rejected,
+> `git pull --rebase`, re-read this file and pick again. A claim is released by the task's STATUS entry (DONE / BLOCKED)
+> or after 90 min without a commit from that Coder.
+>
+> Format: `T-### claimed by A|B @ YYYY-MM-DD HH:MM PST`
+
+T-074 claimed by A @ 2026-11-25 20:20 PST
