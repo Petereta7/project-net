@@ -11,10 +11,13 @@
 > (3) **input-timing edge cases (human, 2026-11-25, after R-029):** every task that touches input or state transitions must put the
 > press / release / event decision in a pure helper and table-test it at −3 … +3 frames around each transition it depends on (no input
 > silently dropped or double-counted; the pose starts within one frame). T-072 adds a harness for the existing inputs.
-> **CURRENT ORDER (overrides file order, updated 2026-11-25 9:26 PM PST; lanes per PROTOCOL.md "Two Coders"):**
-> **Lane A (Studio):** **T-076 spike from the real slow-mo clip — TOP PRIORITY (human 9:15 PM)** → T-059 idle (FINAL SPEC 9:25 PM: copy the SPIKED clip — upper-body rise 0.2 via Waist / shoulders, NOT knees; arms ±9° trailing 0.24 s; legs apart, spacing 1.6; 0.75 Hz) →
-> R-024 rest → R-023 → Studio evidence owed (T-058, T-063, T-065, T-069, T-070, and lane B's playtests).
-> **Lane B (no Studio):** A-042 serve-toss double press + R-032 set at dive end + R-033 → R-035 toss prediction (R-031 was claimed by Coder A, both entries) → T-067 Stillpoint freeze → T-068 Stillpoint map + click (incl. dummies) → T-075 fits on the T062 rig → R-013 spawn.
+> **CURRENT ORDER (overrides file order, updated 2026-11-25 10:00 PM PST — human: "leave the animations for later, next I want you to work on the ability"):**
+> **Both coders, Stillpoint first:** **T-067 Stillpoint freeze → T-068 Stillpoint map + click (incl. dummies)** — Coder A builds both (Coder B
+> isn't running); if Coder B starts, B takes T-068's pure parts (`TouchMath.buildSpikeTo`, `StillpointMath` coverage grid + tests) while A does
+> T-067. **Coder A: finish / push what you have on R-024 now, then stop it and claim T-067.**
+> **Then (gameplay fixes, not animation):** A-042 serve-toss double press → R-033 → R-035 toss prediction → R-032 set at dive end → R-013 spawn.
+> **Animations PAUSED until the human says otherwise:** T-076 (pass 2b built @ 26babf0, Architect review later), T-059 idle FINAL SPEC, R-024 rest,
+> R-023, T-075, and the animation Studio evidence (T-058, T-063, T-065). Don't start them; don't revert anything already built.
 
 ---
 
@@ -1942,7 +1945,10 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   together), first floor touch, mid-wave, slide (arched back); per-frame lowest hand / leg point and the stagnant-joint report.
 
 ### T-067 — Stillpoint, part 1: world freeze (everyone + the ball stop for 2 s, gray screen) (human)
-- **Status:** OPEN (after T-065 — the coverage map depends on the final court / net / jump numbers; human request, first technique)
+- **Status:** OPEN — **NEXT, top priority (human 10:00 PM PST: "work on the ability")**; T-065 is ACCEPTED, so the dependency is met.
+- **Added 10:00 PM PST:** practice testing needs repeat presses — while any practice mode is on, the cooldown is
+  `Techniques.Stillpoint.PracticeCooldown` (TUNE, 3 s, TuneList) instead of 90. Readout line on every activation / reject:
+  `[NET] Stillpoint <accepted|rejected reason> (cooldown left x.x s)`.
 - **Milestone:** M5 / techniques (pulled forward by the human)
 - **Why:** human, 2026-11-25 ~6:25 PM PST, with a drawing: the first technique. GDD **§3.12b** (new) is the design; human answers: trigger = the
   Technique key while spiking (cooldown); timeout = the spike is lost; coverage = blocked by a block where the blocker is now / receivable by a
@@ -1983,7 +1989,7 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   respected. Console clean.
 
 ### T-068 — Stillpoint, part 2: coverage map (blue / red), click to spike at full power, practice dummies (human)
-- **Status:** OPEN (after T-067)
+- **Status:** OPEN — right after T-067 (human priority 10:00 PM PST); pure parts can start in parallel (lane B)
 - **Milestone:** M5 / techniques
 - **Spec:**
   1. **Targeted full-power spike (pure, TouchMath):** `buildSpikeTo(contact, target, power = 1, side)` → the spike trajectory from the contact point

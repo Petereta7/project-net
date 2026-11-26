@@ -9,6 +9,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 10:00 PM PST LIVE: human: "leave the animations for later, next work on the ability" → CURRENT ORDER: T-067 → T-068 (Stillpoint) first, then serve / dive gameplay fixes; ALL animation work paused (T-076 pass 2b @ 26babf0 built, review deferred; T-059 final idle, R-024 rest, R-023, T-075). Coder A was on R-024 (offline Ankles +10 pushed f702a02) — told to stop and claim T-067. Added PracticeCooldown 3 s to T-067.
 - 9:53 PM PST LIVE: T-076 pass 2a (1bb1ff2) reviewed OK — flight blend + drift, no frozen joints live. Answered: 600°/s rule = hand-overs only, not one-shot whips. Pass 2b = R-034 left.
 - 9:47 PM PST LIVE: quiet (no Coder commits since 7237a8c). Spot-check #6 BallRenderer → **R-035 minor**: own serve toss not predicted (palm-hold for a round trip, then pops mid-path; refused toss silent; cancelPrediction with auth nil would leave a ghost). Lane B after R-033. Next spot-check: rotation restarts at ActionController (~10:15).
 - 9:38 PM PST LIVE: X-008 results (7237a8c) → server Landed ~2 fr late, touchdown toss refused live; server FloorMaterial stale 0.2–0.5 s both ways → R-033 Fix 2 revised (state OR ray, drop FloorMaterial, p0 from floor height — p0.Y varied 0.8). Last reviewed 7237a8c.
