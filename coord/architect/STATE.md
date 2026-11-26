@@ -1,14 +1,15 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 7f8fba3
+- **Last reviewed commit:** 41ad2cb
 - **Current milestone:** M2 built — feel tuning + animation fit loop (T-046). Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-064
-- **Next review ID:** R-025
+- **Next review ID:** R-026
 - **Next answer ID:** A-038
 - **Next run-request ID:** X-008
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 5:59 PM PST: T-061 ACCEPTED (standing 13.0…039 / running 14.8 at ≥ 20 studs/s, taps provisional). R-025 minor: running apex reads 15.25 but launch vy + air are on spec → re-measure from the standing root Y. OPEN tasks: T-046 (human), T-049, T-058, T-059, T-060, T-062, T-063 (7 — over 6, fine while the human feeds data). Order: R-025 (if Studio idle) → T-062 → T-060 → T-063 → T-058 → T-059 → R-024 → R-023 → R-013 → T-049.
 - ~6:05 PM PST LIVE: human court screenshots → camera fit: SPIKED court width 11.4–12.3 h (robust to focal length; f/aspect degenerate), halves square → T-063 W = 12 h, L = 2W, scale T-040 list + serve by s ≈ 1.31. Net bottom 1.01 h re-confirmed by the fit. Order: T-061 → T-062 → T-060 → T-063 → T-058 → T-059 → R-024 → R-023 → R-013 → T-049. Fit script: scratchpad fit.py (not durable).
 - ~6:00 PM PST: human: same body size for everyone → T-062 (HumanoidDescription scales 1/1/1/1, proportion 0, body type 0 via ApplyDescription on spawn; report normalized h). Order: T-061 → T-062 → T-060 → T-058 → T-059 → R-024 → R-023 → R-013 → T-049. Waiting on human: SPIKED tap heights (standing + running).
 - ~5:57 PM PST LIVE: human CORRECTION: 13.000000000000039 = standing FULL jump, 14.8 = RUNNING full jump (my T-057 put 13 on the tap). T-057 ACCEPTED as built; T-061 DO FIRST corrects (MaxHeight 13.0…039, RunMaxHeight 14.8, running = speed ≥ 20 at take-off, taps provisional 5.571 / 6.343 — asked human for SPIKED tap numbers). X-006: human's avatar h 5.176 (BodyHeightScale 1.05) → 7.5/5.176 = 1.45; T-060 net = 2.04 h → ~10.6. Suggest normalizing avatar scales (no height-based anything) — asked human. Order: T-061 → T-060 → T-058 → T-059 → R-024 → R-023 → R-013 → T-049.

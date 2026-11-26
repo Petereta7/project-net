@@ -1766,7 +1766,7 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   character, mesh bottom ≈ head height); one practice receive, set, spike, block and floater serve still work over the new net.
 
 ### T-061 — Jump heights, corrected: standing full 13.000000000000039, running full 14.8 (human)
-- **Status:** OPEN — **DO FIRST** (human correction, live; before T-060)
+- **Status:** ACCEPTED (reviewed @ 27f8440, CI green run 263: Config literals exact, JumpMath isRunning / targetHeight / chargedLaunchHeight (name clash with launchHeight — fine), decided at release from root speed; launches 11.5279 / 13.3279 and first-step vy 65.62 / 70.68 = v0 − g/120 for both; air 0.932 / 0.983 in spec; walking 16 stays standing. Running apex 15.25 (+0.45) → **R-025** (air time says the flight is right — likely the reference height). Taps still provisional)
 - **Milestone:** M2 / feel tuning
 - **Why:** human, 2026-11-25 ~5:55 PM PST: "no — the full jump running is 14.8 max charge but the full jump not running is 13". T-057 put 13.0 on
   the **tap** and 14.8 on the standing full jump; both were my misread. SPIKED (7 ft): full charge standing **13.000000000000039**, full charge

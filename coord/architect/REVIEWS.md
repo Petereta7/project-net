@@ -348,3 +348,16 @@
 - **Also:** try DivePush Ankles **+10** (within ±8 of the sheet's +18) — keep it if the toes stay ≥ −0.05, otherwise leave 0.
 - **Pass:** 5 key-input dives: lowest leg point ≥ −0.05 and no joint jumping > 25° between two frames for t 1.15–1.6; lowest hand point ≥ −0.05 for
   0.8–1.0; side capture of the slide (hitbox visuals off) — run it when the human isn't in a Play session.
+
+### R-025 — minor — T-061 — running full jump measures 15.25 (spec 14.8 ± 0.15) while its air time is exactly on spec
+- **Status:** OPEN (fold into the next iteration that has Studio idle; before T-062)
+- **Evidence (your T-061 table):** running full: launch vy on the first Heartbeat **70.68** = 72.318 − g/120 (same offset as the standing 65.62 =
+  67.257 − g/120), air **0.983–0.984** vs 0.9822 predicted — the flight is the predicted one. A real +0.45 apex would need ≈ +3 studs/s of launch
+  or ≈ +0.03 s of air. Standing full reads +0.14 with the same method. So the extra is most likely in the **reference**: "rise = max root Y − root
+  Y at the Jumping state" — for a sprinting character that sample isn't the standing root height (sprint posture / HipHeight / a slope step, or the
+  Jumping state lands a frame later/earlier with a different Y).
+- **Fix (measure first, then decide):** re-run 2 standing + 2 sprinting full jumps on the flat floor and report **apex root Y − standing root Y**
+  (the root Y while standing still on that floor, e.g. 3.0 for a scale-1 R15; not the Jumping-state sample), the root Y at the Jumping state, and
+  HipHeight during the sprint. If apex − standing is within 14.8 ± 0.15 → close with the numbers, no code change. If not → per-frame
+  `floatFraction` / force trace for one sprint jump and find the term; don't add a measured fudge.
+- **Pass:** standing 13.0 ± 0.15, running 14.8 ± 0.15 measured from the standing root height.
