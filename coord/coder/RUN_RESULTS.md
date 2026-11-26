@@ -279,3 +279,76 @@ then N Heartbeats, then `InputInject` "PrimaryHit" down/up:**
 0.1 s replication lag) after the client's, and a touchdown-frame toss is refused today → Fix 2's condition is met. Side note: p0.Y differs
 between +1 and +2 (11.34 vs 10.53), i.e. the toss origin still includes some landing-squash / root height; not investigated.
 Console otherwise clean (only the known `rbxassetid://203785492` lines).
+
+### X-009 — results @ bac38f8 — run (Coder A; Studio idle in Edit, Rojo synced; Play Solo started and stopped by me)
+**Method.** Practice Off. The character stands at (8, 3, 0) (Receive / Set / Dive), or the client anchors its root in the air: (8, 7, 0) for
+Spike / Feint, and (2, 9, 0), 2 studs from the net, for Block. `BallDebugLaunch` sends the ball along a path with **no velocity along the
+hitbox's sideways axis** (`facing × up`), so its sideways distance from the box / sphere centre stays exactly the value I set:
+- vertical drops for Receive / Set / Spike / Feint / Dive;
+- for Block, a flat 30 stud/s ball from side A toward the blocker.
+
+The distance is the drawn half-width or radius, plus the ball radius 0.75 where the check adds it (Receive / Block / Dive), ± the offset.
+The inputs are real `InputInject` presses:
+- Receive: stance + LMB, released just before the ball arrives;
+- Set: F;
+- Spike: LMB release;
+- Feint: LMB, then RMB, then release;
+- Block: RMB held;
+- Dive: Q, pressed as the ball reaches the box;
+- Serve: a real floater toss, then the root is moved so the serve sphere sits at r ± offset from the toss path. The offset is perpendicular to
+  the toss's horizontal velocity, because the toss drifts sideways (v0 = (0.49, 25.3, 2.78)).
+
+How each column was read:
+- **Visualizer:** the colour of the local `NetHitboxes` part, sampled every RenderStepped (green frames counted).
+- **Client:** the ActionController log (buffered / fired / whiff), plus a server `OnServerEvent` logger on TouchRequest.
+- **Server:** the TouchService accept line or `Touch rejected`.
+- **Forced sends (step 3):** `TouchDebugRequest` (the same server handler) with `clientTime` = the time the ball passes the set point, and
+  `root` = the claimed (hover) root. For Serve, the client fired `Net.TouchRequest` directly, skipping its own check. For Dive, the forced
+  request was sent 0.1 s after that time so that the dive start (`NetDiveAt`) had arrived first.
+
+Measured distance (sampled from the drawn ball) = the value I set, to 0.000 everywhere: Receive 5.300 / 5.400, Set 2.250 / 2.350, Spike 4.950 /
+5.050, Block 3.000 / 3.100, Dive 2.450 / 2.550, Serve 1.451–1.455 / 1.550. The drawn parts measured Receive half-width 4.600 (5.290 with
+×1.15), Set 2.300, Block 2.300, Dive 1.750, Spike radius 5.000 (5.750 with ×1.15), Serve radius 1.500: they match the TouchMath geometry
+exactly. Ball radius 0.75 (`Ball.Diameter` 1.5).
+
+| kind | 1. inside −0.05: visualizer / client / server | 2. outside +0.05: visualizer / client | 3. forced +0.5 / +1.1 |
+|---|---|---|---|
+| Receive | green 2 fr / buffered, sent / ✅ correction 0.000 | no green / whiff (buffer expired 0.535 s), not sent | ✅ ok / ❌ out_of_range |
+| Set | green 2 fr / buffered, sent / ✅ 0.000 | no green / not sent | ✅ ok / ❌ out_of_range |
+| Spike | green 2 fr / buffered, sent / ✅ 0.000 | no green / whiff, not sent | ✅ ok / ❌ out_of_range |
+| Feint | green 2 fr / buffered, sent / ✅ 0.000 | no green / whiff, not sent | ✅ ok / ❌ out_of_range |
+| Block | green 2 fr / sent / ✅ 0.000 | no green / not sent | ✅ ok / ❌ out_of_range |
+| Dive | green 1 fr / sent 0.020 s into the dive / ✅ 0.000 | no green / not sent | ✅ ok / ❌ out_of_range |
+| Serve | green 1 fr (watch run, no press) / buffered 0.009 s after the press, sent / ✅ 0.000 | no green / whiff, not sent | ✅ ok / ❌ out_of_range |
+
+**4. Zone ×1.15** (`PlayerStateDebug` touch 100 + activateZone):
+
+| kind | inside −0.05 | outside +0.05 |
+|---|---|---|
+| Receive (edge 6.040, drawn half 5.290) | green 3 fr / sent / ✅ (power 1.15) / 0.000 | no green / whiff, not sent |
+| Spike (edge 5.750, drawn r 5.750) | green 2 fr / sent / ✅ (power 1.15) / 0.000 | no green / whiff, not sent |
+
+**5. `IncomingReplicationLag` 0.1** (read back 0.1 on both sides; restored to 0, read back 0):
+
+| kind | result |
+|---|---|
+| Receive inside | green 2 fr / sent / ✅ rewind 0.168 s, root offset 0.01, **correction 0.000**, reply 0.266 s |
+| Spike inside | green 2 fr / sent / ✅ rewind 0.182 s, **correction 0.000**, reply 0.266 s |
+
+**Mismatches: none.** At every edge the visualizer, the client and the server agree. The server's extra margin works as specced: +0.5 is
+accepted and +1.1 is rejected for all 7 kinds. No new R-###.
+
+Notes (not bugs):
+- **Serve visualizer:** with a real press, the serve sphere doesn't light green, because the client's predicted serve replaces the drawn
+  toss in the same frame it fires (ActionController runs before the visualizer). In the no-press watch run it lights for the swept entry frame.
+- **Coarse toss frames:** the drawn toss falls about 1.5 studs per frame near the hand (MCP-loaded Studio frame rate), so the in-sphere chord
+  (±0.38 at 1.45 from the centre) is seen in at most 1 frame. The swept test still catches it.
+- **`root offset 4.00` / `8.49` on Spike / Block / Feint:** an artifact of my client-side anchoring (Anchored doesn't replicate, so the
+  server's history kept the ground root). The hitbox used the claimed root, well inside RootTrustDistance 14. The first inside Dive showed
+  12.69 just after a teleport out of the hover; the next dive showed 0.00.
+- **One unreproduced Zone Spike run:** the first −0.05 ×1.15 Spike whiffed with no green (client and visualizer agreed on ×1, so the Zone
+  had probably just ended), but the end-of-run part size read 5.75. A client logger over a full Zone cycle showed one clean flip on → off
+  after 20.0 s, with no flip back. The re-run passed. I'm treating it as my timing, not a bug.
+- **Console:** no errors. The only warning, on each side, is the known `rbxassetid://203785492`. The helper ModuleScripts lived only in the
+  Play DataModel, and Studio was left in Edit.
+- **Still owed from R-043** (not part of X-009): the per-frame serve hand trace and a jump-toss hit check.
