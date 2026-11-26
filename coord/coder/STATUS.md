@@ -4174,3 +4174,8 @@ added to HUMAN.md).
 - **Console:** no errors, only the known `rbxassetid://203785492` ×3.
 - **Checks:** stylua ✅ · selene 0/0/0 ✅ · lune **629 passed, 0 failed** ✅ · rojo build ✅
 - **Still owed from T-082 (lane A):** (a) the you-vs-3-bots InputInject rally; R-046's jumping-blocker X-009 rows; R-037's Zone-end lag Pass.
+- **Differs from A-046:** the human touch was the client's real `Net.TouchRequest` remote, fired with an exact clientTime, not an
+  InputInject key press. The server path is identical, and it times the press to the millisecond instead of ±1 frame. If you want the
+  press path too, I'll redo a few rows with InputInject on the next Pass.
+- **Rebased onto Coder B's T-083 / R-049 claim.** Checks were re-run after the rebase (results below).
+- **Checks after rebase:** stylua ✅ · selene ✅ · lune **642 passed, 0 failed** ✅ · rojo build ✅
