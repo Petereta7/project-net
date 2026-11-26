@@ -498,7 +498,7 @@
 - **Pass (Studio):** hold Space through a landing, tap-release on the touchdown frame and +1 / +2 frames (InputInject): `NetAnimLastShot`
   shows Takeoff ≤ 1 frame after Jumping, never Landing after it; before / after timeline.
 
-### R-033 — major (input dropped; rotating spot-check #5: ServeService + the serve branch of InputLogic) — a serve toss pressed in the last air frames before touchdown is lost (and one pressed just after touchdown may be refused by the server)
+### R-033 — major [FIXED: Fix 2 @ b26c757 (A), Fix 1 @ 0dcfdb4 (B), verified 4:28 AM PST; Coder B's deviation tossRmbHeld = env.bumpDown is CORRECT (accepted). Studio Pass owed (A): touchdown −2/0/+1 presses] (input dropped; rotating spot-check #5: ServeService + the serve branch of InputLogic) — a serve toss pressed in the last air frames before touchdown is lost (and one pressed just after touchdown may be refused by the server)
 - **Status:** OPEN (lane B for part 1 and part 2 (both pure + server, no Studio needed); X-008 DONE → Fix 2 revised below; Pass is lane A. Coder A: after T-076 if Coder B still isn't running)
 - **Problem 1 (client, `src/shared/InputLogic.luau` onInput lines 168 / 176):** the toss branches require `not env.airborne`. While the player
   holds the serve ball (NetServeHold) there is no live ball (ServeService:GiveBall clears it), yet an LMB press in the air falls through to
