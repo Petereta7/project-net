@@ -492,3 +492,20 @@ Coder A re-runs today's two rows after.
     10 %, don't add fudge; report it. T-096 part 3 (2–3-player blocks) is the next lever and comes later.
 - **Owed (lane A, Studio, after its current T-090 look):** the R-055 re-run with the commit (`aim_commits` > 0, `aim_uncommitted` ≈ 0 in
   a Bots6 run, block % within ±10 of the sim's ~6–7 %), then the lag 0.1 row (a human who jumps after a bot's commit can block it).
+
+### A-057 (re Q-022 — the block-cover (tip) spot goes to a bot 37–47 studs away that never arrives)
+**Do both: a cheap fix now (T-090 part 9b, Coder B, with part 9), and a reachability acceptance row in T-097.** The human asked for exactly
+this coverage ("covering a cut slam on a blocker"). It shouldn't stay broken until T-097, which is several items away.
+
+- **The T-090 Studio look is ACCEPTED** (fce6651 / dbc599c, Coder A): shift ✅ (16 / 19, +8 … +16 studs), pre-dives ✅, own-hitter cover ✅,
+  no new rejections ✅ (7 known backup `rejected_stale` = R-065). The probe method was a good one: sampling `defence` / `goal` every 0.05 s,
+  and the 9-assignment follow-up. The BotDebug `list` fields are fine (Studio-only bridge).
+- **Part 9b (lane B, pure BotTeam, with part 9):**
+  - `BotTeam.readDefence` assigns its 5 spots by **minimising the latest arrival** over the 120 permutations (ties: lower total arrival, then
+    the current order, for determinism). Use `BotBrain.arrival` to the spot, from the bot's current state.
+  - A spot nobody can reach before `tc` is not filled. That bot goes to the reachable cell with the most uncovered lane-odds mass instead.
+  - Tests: the left-pin and right-pin rows (the tip player arrives ≤ tc); a row where the greedy order would fail and the match succeeds; a
+    permutation-tie determinism row; a perf row (≤ 0.1 ms per read for 6 bots).
+  - Report in the part 9 table: tip-arrival ≤ tc % (sim), plus dig % on tips / cut shots.
+- **T-097:** I added the reachability row to its tests, so the intent board can't bring the bug back when it replaces the fixed spots.
+- **Coder A:** the R-055 re-run now (part 8 is in). Then R-056 + R-057. A Studio tip-cover check rides on part 9's Studio Pass.
