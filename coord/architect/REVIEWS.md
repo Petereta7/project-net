@@ -578,7 +578,17 @@
   (attribute false) is set before SetTrajectory, so at 0 lag there is no frame with both or neither ball; prediction timeout / reject paths
   are fine for touches (auth always non-nil there).
 
-### R-048 — major (spot-check #13: BotService + the Stillpoint map, classes D / H / K) — the Stillpoint map can't see bots: blue / red ignores every bot defender
+### R-049 — minor (from R-048's STATUS note) — bots jump with Config's float values, players with the live-tuned ones
+- **Status:** OPEN — Coder B, inside T-083 (BotBrain is its file).
+- **Problem:** `BotBrain.G / W / CUT` are built from `Config` (Jump.FloatTime, FloatGravityCut) at load. Players and the Stillpoint map
+  use `Tune.get("Jump.FloatTime")` etc. When the human live-tunes the jump in the P menu, bots keep the old float, so their jumps, the
+  intercept / block timing they plan, and the map's model of a bot's flight all disagree with a player's (classes A / B).
+- **Fix:** BotBrain reads `Tune.get` for every jump / float / gravity number at use time (plan and body step). Do the same for any other
+  tuned number the brain copies at load (Spike / Set speeds, Dive). MatchSim passes its own tune table, so the sim stays deterministic.
+- **Tests:** a BotBrain row: set Jump.FloatTime through Tune, and the bot's apex time equals JumpMath's with the tuned value; MatchSim
+  determinism unchanged.
+
+### R-048 — major [FIXED @ ecbbd82, verified 3:15 AM PST: one defender list from the freeze payload (players / bots / dummies), StillpointMath.defendersFromPayload shared; bot body evaluated at the freeze instant (found in Studio); 10/10 edge picks vs a rising bot blocker, lag 0.1 OK, bots held drift 0.0000] (spot-check #13: BotService + the Stillpoint map, classes D / H / K) — the Stillpoint map can't see bots: blue / red ignores every bot defender
 - **Status:** OPEN — **Coder A, with T-082's owed Pass** (the "Stillpoint vs a jumping blocker bot" Pass can't pass until this is fixed).
 - **Problem:**
   - `StillpointController.defendersFor` builds defenders from `Players:GetPlayers()` plus `Workspace.NetDummies`. Bots live in
