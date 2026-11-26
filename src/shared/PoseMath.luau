@@ -362,13 +362,22 @@ function PoseMath.sampleKeys(
 			d = delays[name] or delays[groupOf[name] or name] or 0
 		end
 		local e = if ends then ends[name] or ends[groupOf[name] or name] else nil
-		out[name] = sampleJoint(
+		local jp = sampleJoint(
 			keys,
 			name,
 			PoseMath.jointTime(keys, t, d, e),
 			easing,
 			slerp ~= nil and slerp[name] == true
 		)
+		local offsetDelay = if delays and name == "Root" then delays.RootOffset else nil
+		if offsetDelay ~= nil then
+			-- R-021: the root's offset (hip height) on its own clock, so a delayed trunk pitch doesn't hold the hips
+			-- down while the legs already straighten (the feet would go through the floor).
+			local oe = if ends then ends.RootOffset else nil
+			local moved = sampleJoint(keys, name, PoseMath.jointTime(keys, t, offsetDelay, oe), easing, false)
+			jp = { pitch = jp.pitch, yaw = jp.yaw, roll = jp.roll, offset = moved.offset }
+		end
+		out[name] = jp
 	end
 	return out
 end

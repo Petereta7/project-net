@@ -522,10 +522,19 @@ local Config = {
 			Push = 0.18,
 		},
 		-- §10.7 lunge chain: the push leg extends first, the trunk drops 0.03 later, the arms 0.05 later.
-		DiveDelays = { Root = 0.03, Waist = 0.03, Shoulders = 0.05, Elbows = 0.05, Wrists = 0.05 },
+		DiveDelays = {
+			Root = 0.03,
+			RootOffset = 0,
+			Waist = 0.03,
+			Shoulders = 0.05,
+			Elbows = 0.05,
+			Wrists = 0.05,
+		},
+		-- R-021: RootOffset = the Root's offset (hip height) only (PoseMath.sampleKeys): it moves with the legs, so the push leg
+		-- straightening out of Ready lifts the hips instead of pushing the toes through the floor; the trunk pitch keeps Root.
 		-- T-046 pass 3: every delayed joint still reaches the lunge key at DivePhases.Lunge (PoseMath.jointTime), so the
 		-- delay doesn't shift the rest of the 1.15 s timeline (hands land, recovery, Ready) late.
-		DiveEnds = { Root = 0.1, Waist = 0.1, Shoulders = 0.1, Elbows = 0.1, Wrists = 0.1 },
+		DiveEnds = { Root = 0.1, RootOffset = 0.1, Waist = 0.1, Shoulders = 0.1, Elbows = 0.1, Wrists = 0.1 },
 		-- T-054 §10.7: the trailing legs slap down after the chest lands (PoseMath.diveLegKeys): DiveLand's raised shins fall
 		-- onto DiveSlide's flat legs DiveLegDrop s after DivePhases.Land (ease-in), then one rebound: the knees bend
 		-- DiveLegBounce degrees more (-5 -> -15) and settle back over DiveLegBounceTime s.
@@ -796,8 +805,8 @@ local Config = {
 			},
 			-- §10.7 dive, written for the default right reach arm (step leg = right, push leg = left); a ball on the left
 			-- of the dive line plays PoseMath.mirror of these. Timeline: PoseMath.diveKeys with Anim.DivePhases.
-			DiveLunge = { -- Root Y -0.5 (sheet -0.8 sank the push foot 0.34 into the floor in Studio)
-				Root = { pitch = -45, offset = Vector3.new(0, -0.5, 0) },
+			DiveLunge = { -- R-021: Root Y +0.1 (was -0.5: the step foot went 0.39 into the floor as the Humanoid dropped HipHeight x 0.6)
+				Root = { pitch = -45, offset = Vector3.new(0, 0.1, 0) },
 				Waist = { pitch = 0 }, -- T-046: -10 measured trunk 55 (target 45)
 				Neck = { pitch = 35 },
 				RightShoulder = { pitch = 165 }, -- T-046: 120 measured 65 world (target 120, reaching forward)
@@ -826,7 +835,7 @@ local Config = {
 				Ankles = { pitch = -40 },
 			},
 			DiveLand = {
-				Root = { pitch = -92, offset = Vector3.new(0, -1.4, 0) }, -- T-046: -88 / Waist 15 measured trunk 73 (target 88)
+				Root = { pitch = -92, offset = Vector3.new(0, -1.57, 0) }, -- R-021: Y -1.57 (was -1.4: chest and legs hovered 0.19). T-046: -88 / Waist 15 measured trunk 73 (target 88)
 				Waist = { pitch = 4 },
 				Neck = { pitch = 50 },
 				RightShoulder = { pitch = 165 },
@@ -839,7 +848,7 @@ local Config = {
 				Ankles = { pitch = -40 },
 			},
 			DiveSlide = {
-				Root = { pitch = -92, offset = Vector3.new(0, -1.4, 0) }, -- T-046: as DiveLand
+				Root = { pitch = -92, offset = Vector3.new(0, -1.57, 0) }, -- T-046 / R-021: as DiveLand (body flat on the floor, +0.02)
 				Waist = { pitch = 4 },
 				Neck = { pitch = 50 },
 				RightShoulder = { pitch = 170 },
@@ -862,8 +871,8 @@ local Config = {
 				Knees = { pitch = -5 }, -- T-054: legs stay flat until the push brings the knees under (was -45)
 				Ankles = { pitch = -30 }, -- T-054: as DiveSlide (was -40)
 			},
-			DivePush = { -- recovery: push-up, knees under the hips (Root Y -0.6: at -0.9 the knees sank 0.36 mid-recovery)
-				Root = { pitch = -40, offset = Vector3.new(0, -0.6, 0) },
+			DivePush = { -- recovery: push-up, knees under the hips. R-021: Root Y 0 (sheet 'Y -> 0'; at -0.6 the feet sank 0.40 on the way in)
+				Root = { pitch = -40, offset = Vector3.new(0, 0, 0) },
 				Waist = { pitch = 0 },
 				Neck = { pitch = 20 },
 				Shoulders = { pitch = 60 },
@@ -871,7 +880,7 @@ local Config = {
 				Wrists = { pitch = -50 },
 				Hips = { pitch = 100 },
 				Knees = { pitch = -120 },
-				Ankles = { pitch = 18 },
+				Ankles = { pitch = 0 }, -- R-021: 0 (sheet +18: the toes swept 0.16 through the floor between HandsUnder and Push)
 			},
 			Recharge = { -- §6 / §10.8 hands on the knees, head hanging. T-055 refit with tools/recharge_fit (R15 FK + PoseMetrics):
 				-- every rechargeFails check passes at 12 points of a breath; palms on the front of the thighs 0.11-0.25 above the knee, centred across them

@@ -94,6 +94,29 @@ return function(test)
 	end)
 
 	test(
+		"R-021: RootOffset runs the root's hip height on its own clock; the trunk pitch keeps Root's delay",
+		function()
+			local keys = {
+				{ t = 0, pose = { Root = { pitch = 0, offset = Vector3.new(0, -0.15, 0) } } },
+				{ t = 0.1, pose = { Root = { pitch = -40, offset = Vector3.new(0, 0.85, 0) } } },
+			}
+			local delays = { Root = 0.03, RootOffset = 0 }
+			local ends = { Root = 0.1, RootOffset = 0.1 }
+			local p = PoseMath.sampleKeys(keys, 0.05, delays, "Linear", ends)
+			local root = p.Root :: any
+			expect.near(root.offset.Y, 0.35, 1e-6, "offset halfway at t = 0.05 (no delay)")
+			-- pitch: jointTime(0.05, delay 0.03, end 0.1) = 0.02 / 0.07 x 0.1 s
+			expect.near(root.pitch, -40 * (0.02 / 0.07), 1e-9, "pitch 0.02 s into its 0.07 s move")
+			local start = PoseMath.sampleKeys(keys, 0.02, delays, "Linear", ends).Root :: any
+			expect.near(start.pitch, 0, 1e-9, "trunk still waiting at t = 0.02")
+			expect.near(start.offset.Y, 0.05, 1e-6, "hips already rising at t = 0.02")
+			-- without RootOffset the offset follows the Root delay (unchanged behaviour for every other one-shot)
+			local old = PoseMath.sampleKeys(keys, 0.02, { Root = 0.03 }, "Linear", { Root = 0.1 }).Root :: any
+			expect.near(old.offset.Y, -0.15, 1e-6)
+		end
+	)
+
+	test(
 		"T-046 ends: a delayed joint still reaches the first key at its end time, then finishes with the rest",
 		function()
 			local keys = {

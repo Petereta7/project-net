@@ -264,6 +264,19 @@ end
 -- The hold target for this frame: (name, layer, cocking).
 local sampleOneShot: (shot: OneShot, hold: Layer, now: number) -> Layer?
 
+-- R-021: Ready with both feet planted level (PoseMath.footPlant), as the grounded Ready hold writes it; the dive's
+-- recovery ends on it (mirrored for a left reach). Built once per side.
+local DIVE_READY: { [boolean]: Layer } = {}
+local function diveReady(mirror: boolean): Layer
+	local layer = DIVE_READY[mirror]
+	if not layer then
+		local ready = (if mirror then mirrored("Ready") else POSES.Ready) :: Pose
+		layer = { pose = PoseMath.footPlant(ready), w = 1 }
+		DIVE_READY[mirror] = layer
+	end
+	return layer
+end
+
 -- §10.7: a new dive timeline from the current output, reaching with the arm on the ball's side of the dive line.
 local function newDiveShot(st: CharState, now: number, ballPos: Vector3?): OneShot
 	local total = Tune.get("Dive.Duration") + Tune.get("Dive.Recovery")
@@ -281,6 +294,9 @@ local function newDiveShot(st: CharState, now: number, ballPos: Vector3?): OneSh
 		(if mirror then mirrored("DiveLand") else POSES.DiveLand) :: Pose,
 		(if mirror then mirrored("DiveSlide") else POSES.DiveSlide) :: Pose
 	)
+	-- R-021: the recovery ends on the planted Ready (diveReady, passed as the shot's hold), so the soles are level as the
+	-- body comes up instead of tipping onto an edge with Ready's hip roll.
+	keys[#keys] = { t = keys[#keys].t, pose = "@hold" }
 	return {
 		name = "Dive",
 		def = {
@@ -366,8 +382,8 @@ local function holdTarget(
 			st.diveShot = shot
 		end
 		local diveShot = shot :: OneShot
-		local layer = sampleOneShot(diveShot, NONE, now)
-			or { pose = (if diveShot.mirror then mirrored("Ready") else POSES.Ready) :: Pose, w = 1 }
+		local ready = diveReady(diveShot.mirror == true)
+		local layer = sampleOneShot(diveShot, ready, now) or ready
 		local pose = table.clone(layer.pose)
 		local rootJ: PoseMath.JointPose = pose.Root or EMPTY
 		pose.Root = {
