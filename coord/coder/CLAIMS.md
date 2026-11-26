@@ -50,3 +50,4 @@ T-086 (step 1: ReplayTrack + ReplayClock + Config.Replay + tests; ReplayService 
 T-086 step 2 (ReplayService + remotes + NetInReplay + handler tests + lune stub run) claimed by B @ 2026-11-26 10:17 PST
 R-059 (one serve ball: GiveBall hand-off + ClearAll + BotRemoving cleanup) claimed by B @ 2026-11-26 10:33 PST
 T-086 nit (rig template after yield: re-check uses before parenting) claimed by B @ 2026-11-26 10:50 PST
+R-040 (dive stamina edge: server allowance, ActionRejected + CancelDive, Stamina.predict) claimed by B @ 2026-11-26 10:49 PST
