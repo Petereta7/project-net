@@ -4209,3 +4209,65 @@ added to HUMAN.md).
 - **Checks:** stylua ✅ · selene 0/0/0 ✅ · lune **642 passed, 0 failed** ✅ · rojo build ✅.
 - **Still owed (lane A):** R-046's jumping-blocker X-009 rows; R-037's Zone-end lag Pass; T-083 Studio Pass (6v6 and you + 5 vs 6, needs BotService
   wiring to BotTeam roles; `tools/studio_autopilot.luau` can drive the human slot).
+
+
+### R-049 — FIXED @ 088244d (Coder B)
+### R-050 — FIXED @ 088244d (Coder B)
+### T-083 botPick by intercept time (3:28 AM addendum) — DONE @ 088244d (Coder B)
+- **R-049 (live jump tuning):**
+  - `BotBrain.G` stays the gravity constant. `BotBrain.W` and `BotBrain.CUT` are gone; they are replaced by `BotBrain.window()`, `BotBrain.cut()`, `BotBrain.gravityParams()` and `BotBrain.jumpHeights()`, which all call `Tune.get` at use time.
+  - Also moved to Tune:
+    - `launchVy` (tuned heights);
+    - Movement walk / sprint speeds;
+    - `Jump.ChargeTime`;
+    - the Receive / Set short / long distances and `DistanceAtZeroCharge`;
+    - BotTeam's receive reach and dive reach / time (`BotTeam.reach()`, `diveReach()`, `diveTime()` replace the load-time constants).
+  - BotService's body step reads Tune too: line 1037 vy, Movement speeds, Jump / Spike `ChargeTime`, `RunSpeedThreshold`. Only `Tune.get` swaps, no logic change.
+  - MatchSim stays deterministic: no test leaves a Tune override set. The new row resets in a pcall.
+  - Test (`BotBrain.spec`): after tuning `FloatTime`, `FloatGravityCut` and `MaxHeight`:
+    - `launchVy` matches `chargedLaunchHeight` with the tuned values;
+    - the apex has vy 0 under the tuned float;
+    - `rise` and `airTime` match JumpMath;
+    - the values return to Config after the reset.
+- **R-050 (map block safety):**
+  - `StillpointMath.prepare(defs, blockSafety?)` grows only block boxes, by the margin on each side. `coverage` passes `Techniques.Stillpoint.MapBlockSafety`: Config 0.05, TuneList range 0..0.5.
+  - The server's pick check and the real block are unchanged.
+  - **Seed 69232201 rally 46:** `lune run tools/match_report 50 60 69232201 6 normal safety=0` reproduces the old violation, and the message now says `default-safety map: blue`. At the default: `no violation`.
+  - Scans (map at default safety vs the 240-chord reference, 3-stud cells, seeded contacts):
+
+        scene                                    contacts   cells    false red   false blue
+        fixed blocker + 2 receivers              100        30992    0           157 (0.51 %)
+        + a rising blocker (vy +30)              100        30992    0           309 (1.00 %)
+        CI subset (fixed / rising)               12         3850     0 / 0       0.44 % / 1.45 %
+
+    - CI runs the 12-contact subset, about 23 s. The 100-contact scan runs with `NET_FULL_SCAN=1 lune run tests/run StillpointAccuracy`.
+    - The rising scene's bound is 2 %: two block boxes mean twice the edge that gets rounded to blue.
+  - The R-042 / R-048 exact rows (map = reference, 0 differ) now run with the safety at 0 (`exactMap` wrapper). They still pass, so the refinement is unchanged.
+  - **MatchSim 6v6, 2000 rallies: 0 violations.** Side-out 58.7 %, kill 37.5 %, blocked 28.9 %, the same as T-083's 57 / 37 / 30.
+- **Finding, not changed (Architect's call):**
+  - I first gave the 0.05 margin to MatchSim's T-083 *attack* aim check as well. 6v6 then moved to blocked 5.7 %, kill 61 %, side-out 94 %. Safety 0 brings it back, so the margin alone does it.
+  - So most blocked bot spikes are aimed at a cell whose path passes within 0.05 stud of a block box: the max-margin cell sits on the block's shadow edge.
+  - I kept the exact check there (BotService doesn't use it; it's the sim's attack aim, not the map).
+  - If the bots should aim off the block's edge, that's a one-line change, but it shifts the balance a lot.
+- **botPick by intercept time:**
+  - Cells from `coverage` now carry `traj` and `flight`.
+  - An open cell with a path is scored by `BotTeam.pathMargin`, the attack-cell / ball-calling model:
+    - `StillpointMath.interceptDefenders` makes each defender a runner at `Movement.SprintSpeed` after `READ_DELAY` (0.12, a test keeps it = `BotBrain.REACTION`);
+    - an airborne defender adds `JumpMath.timeToLand` first.
+  - At max difficulty the bot draws by seed among the open cells within `Bot.StillpointPickTie` (0.05 s, TuneList) of the best.
+  - The signature is the same; BotPick gains an optional `byTime`.
+  - Hand-built cells without a path keep the T-082 distance margin, so the old rows are unchanged.
+  - BotService's log prints the margin in seconds now.
+  - Tests:
+    - the pick is within the tie window of the best;
+    - the margin = `pathMargin`;
+    - mirrored near-best cells give different picks for different seeds;
+    - runner delays.
+- **Tools:**
+  - `tests/run` takes an optional spec-name filter, e.g. `lune run tests/run BotStillpoint`. CI still runs everything.
+  - `match_report` replay takes a 6th argument, `safety=<studs>`.
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · lune **648 passed, 0 failed** ✅ · rojo build ✅ · `tools/analyze.sh` 0 errors ✅ (only the known DeprecatedApi warning).
+- **Owed (lane A, Studio):**
+  - re-run the R-048 edge picks with the 0.05 margin (5 blue / 5 red vs a rising bot blocker);
+  - BotService `[NET] Bot … Stillpoint pick` lines: the margin is now in seconds;
+  - one live P-menu `Jump.FloatTime` change while bots play (the bot apex follows it).
