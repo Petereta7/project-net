@@ -2,7 +2,7 @@
 
 > Owner: **Architect**. Coder: fix OPEN items (blocker → major → minor) and report `R-### FIXED @ <sha>` in `coord/coder/STATUS.md`.
 
-### R-059 — minor (spot-check #18 ServeService after T-082 / T-083; class D exit paths / B mirrored state) — two Actors can hold the serve ball at once; bots' entries never leave `holding` / `lastToss`
+### R-059 — minor [FIXED @ f032db4 (Coder B), verified 10:47 AM PST: pure ServeHold (give takes the ball from every other holder; clearAll), ServeService.ClearAll at every Bots setMode (on / off / resize) and Bots rally start, Actors.BotRemoving drops a bot's hold / stamp / live toss; tests. Studio row (your serve turn → key 4 → no hold on you) owed by Coder A with the R-055 runs] (spot-check #18 ServeService after T-082 / T-083; class D exit paths / B mirrored state) — two Actors can hold the serve ball at once; bots' entries never leave `holding` / `lastToss`
 - **Status:** OPEN — **Coder B, right after R-054 step 1, before A-048** (small server change). Studio row owed by Coder A, with the R-055 runs.
 - **Problem (`ServeService` @ 389d02b, `BotService` @ 75a67ed):** `holding` is a set, and `GiveBall(player)` adds one entry without clearing
   anyone else's. Only a toss, a practice-mode change (`PracticeService` line 141) or the `PlayerRemoving` handler ever removes one.
