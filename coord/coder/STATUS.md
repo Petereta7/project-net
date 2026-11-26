@@ -3453,3 +3453,39 @@ added to HUMAN.md).
     practice and dummies all back at their defaults.
 - **Not done:** the 2-player run (item 4, HUMAN.md). Not re-investigated this run: T-067's (c), why `not_airborne` fired 0.12 s after
   take-off. Every real-input press this run was accepted.
+
+### T-080 — DONE @ 5831a02 (Coder A)
+- **Serve sphere on the hand.** New `Serve.HandRight`; fit on the T062 rig (`tools/hitbox_body`): ServePunch right hand at
+  (+1.69 right, +1.98 up, +1.27 forward) → **HandUp 2 (was 5), HandForward 1.3 (was 1), HandRight 1.7**: 0.04 from the hand.
+  `TouchMath.serveHand` adds `right x HandRight` (right = facing × Y, the root's RightVector) and reads all three through `Tune.get`;
+  all three are in TuneList → Serve (steps 0.1 / 0.05 / 0.1). The `serveSweep*` functions, ActionController's serve press, TouchService
+  and `buildServe` (contact = the ball at the hit) all use it with no other change.
+- **Spec gap I had to fill: the toss.** The floater toss went straight up the midline (x 0), but the hand is 1.7 to the right, so a
+  r 1.5 sphere on the hand was **never reached** by the toss (1.73 from the toss line). `floaterTossVelocity(root)` now adds a small
+  horizontal drift that takes the ball from the toss start (serveHoldPoint, unchanged) through the sphere centre on the way down: the
+  descent time to the hand's height (0.612 s) and vh = offset / that time → **v0 (0.490 fwd, 25.298, 2.778 right)**. Apex height
+  unchanged (+4 above the start, 0.3162 s). ServeService passes the root. Revert path if you want another fix: remove the drift and add
+  `Serve.HoldRight` (that one needs the ServeTossRelease pose refitted).
+- **Feel change to flag:** the floater hit window is now **0.541–0.670 s after the toss** (0.13 s, on the way down), was 0.093–0.540 s
+  (0.45 s, the sphere held the apex). That is the "real floater, hit at full reach" the spec describes; `Serve.BufferTime` 0.1 still arms an
+  early press (Studio: "ball entered 0.038 s after the press").
+- **Net clearance** (`serveFlightTime`, Serve feel, target on the contact's z): long (52.9): crossing **15.87 → 14.28** (flight 1.000 both,
+  Tclear 0.816 → 0.905); short (8.1): 12.40 → 12.40 (the clearance floor, net 10.4 + 2), flight 1.358 → 1.382 s. Both still clear.
+- **Serve sphere drawn** in HitboxVisualizer: kind "Serve", cyan Ball part at `serveHand`, lit while that player's own Toss is the drawn
+  ball (kind "Toss", toucher = the owner), green while the swept ball-centre test (tolerance 0) is inside. Seen in Studio: cyan during
+  the toss, green at the entry frame.
+- **tests/HitboxBody.spec.luau** (new, 7 tests, T062 rig, root (0, 3, 0)): receive forearms (margin 0.32), set hands (0.24), block hands
+  (0.51), dive hands (0.47) inside their boxes; SpikeAction and Feint right hand inside the spike sphere; ServePunch right hand ≤ 0.3 from
+  the serve centre (0.04); the toss reaches the centre on the way down. Spike sphere centre and block height left as they are (spec 4).
+- **Serve.spec:** toss row rewritten (v0 with the drift, passes the centre at 0.612 s), hit-window row rewritten (0.541 / 0.670), new
+  ServeSweep row: centre ± (1.5 ± 0.05) in 6 directions, tolerance 0 / 1.0, 1.1 outside rejected with tolerance 1.0.
+- **Checks:** stylua ✅ selene 0/0/0 ✅ lune **500 passed, 0 failed** ✅ rojo build ✅.
+- **Playtest (Studio idle in Edit, synced; I started and stopped Play):** 2 floater serves through InputInject (PracticeServe, PrimaryHit
+  press at 0.50 s after the toss). Server: `Serve toss Floater … v0=(0.490, 25.298, 2.778)`, `Serve buffered: ball entered 0.038 s / 0.022
+  s after the press`, `Serve … 0.540 s after the toss contact (-63.84, 6.44, 1.50)`, rewind 0.043–0.045, root offset 0.00, reconcile
+  correction 0.000, `landed IN side B at (52.90, 0.75, 1.50)`. Console clean apart from the known `rbxassetid://203785492` lines.
+  - **❌ The "ball touching the hand at the hit frame" capture does not pass, and it's the animation, not the hitbox.** Live, per frame: the
+    right hand stays in ServeTossUp at (0.84 r, 1.61 u, −0.47 f), 2.0 from the centre, until the hit. The ball launches at 0.552 s, and
+    the Serve one-shot's ServePunch key (t 0.1) puts the hand at the centre (0.04) at 0.634 s, 0.08 s later. At the hit frame the ball
+    was 2.5 from the hand. → **Q-015** (proposed: start the punch early so ServePunch lands at contact). R-### candidate if you prefer a review.
+- **X-009 not run this iteration** (the 7-kind × 5-case boundary matrix is a full iteration on its own). It is next for Coder A, owed.

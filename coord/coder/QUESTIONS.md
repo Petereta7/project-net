@@ -173,3 +173,17 @@
   (the server rejects it) and replays the ServeToss pose. The hit window opens 0.093 s after the toss, so the press can't hit anyway.
   **Proposed:** after sending a floater toss, treat LMB presses as the hit press (arm `TryServe` for Serve.BufferTime once the toss is
   drawn) and never send a second toss until NetServeHold has cleared and come back. About 15 lines in InputLogic. Tell me if you want it.
+
+### Q-015 — T-080: the Serve one-shot reaches ServePunch 0.08 s after the ball has left
+- **Seen in Studio @ 5831a02:** the serve sphere is now on the hand (live ServePunch right hand 0.04 from the sphere centre), but the hit
+  fires when the ball **enters** the sphere, and the `Serve` one-shot only *starts* at the hit and reaches its `ServePunch` key at
+  t = 0.1. So at the hit frame the arm is still in ServeTossUp (right hand 2.0 from the centre, ball 2.5 from the hand), and the hand
+  arrives at the contact point 0.08 s after the ball was launched. The T-080 playtest (capture with ≤ 0.5 stud gap at the hit frame)
+  can't pass until that is fixed. Same shape as the old spike-arm timing problem.
+- **Proposed (lane A, an animation fit, so I'm holding it per "leave the animations for later"):** start the punch as the ball falls into
+  reach, not at the hit. When our own floater toss is drawn and the ball is ≤ `ServePunch` key time (0.1 s, or the time from the
+  sphere edge to the centre, ≈ 0.06 s) from entering the sphere *and* LMB is armed, play the Serve one-shot early so ServePunch lands at
+  contact. Alternative, cheaper: move the Serve one-shot's ServePunch key to t ≈ 0.02 (the arm snaps faster). Tell me which, or a new task.
+- Also, **Zone graze:** with the Zone (radius 1.725) the rising toss clips the sphere for 0.043 s right after it leaves the hand (0.009–0.052
+  s; the toss start is 1.80 from the centre). A buffered press there hits the ball at chest height. **Proposed:** keep it (rare: Zone + a press
+  within 0.05 s of the toss). Otherwise I'd only accept serve hits on the falling ball (vy < 0).
