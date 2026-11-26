@@ -4352,3 +4352,52 @@ added to HUMAN.md).
 - **Checks:** stylua ✅ · selene 0/0/0 ✅ · lune **643 passed, 0 failed** ✅ · rojo build ✅ · luau-lsp analyze ✅ (only the existing PlaceOwner deprecation note).
 - **Checks after rebase onto Coder B (R-033 / T-084 claim):** stylua ✅ · selene ✅ · lune **656 passed, 0 failed** ✅ · rojo build ✅.
 - **Still owed (lane A):** R-037's Zone-end lag Pass, and T-083's Studio Pass.
+
+### T-084 — DONE (sim part; RecorderService + NetDebug.RecorderDump owed, lane A) @ fdfdecc (Coder B)
+- **MatchLog v1** (`src/shared/MatchLog.luau`, pure, so RecorderService can reuse it): JSON Lines; deterministic encode (sorted keys,
+  Vector3 → `[x,y,z]`, shortest exact numbers, NaN / inf → null), exact decode, FNV-1a Config hash, `firstMismatch` (header `sha` ignored).
+  Header: version, sha, configHash, seed, fps, teamSize, length (rallies or `"set"`), practice, difficulty, teams (id / slot / role), rig, snapEvery.
+- **Events** (`tests/MatchSim` `record` option): `rally`, `decision` (every task from the brain incl. serve / jumpserve / toss, plus executed
+  `jump` {charge, vy0} / `dive` / `press` / `zone` / Stillpoint `pick` {cell, snapped, blue, accepted} / `stillpoint` rejected),
+  `touch` {who, team, kind, serve, contact, v0, power, accepted, reason} (server rejections + Rules faults too), `freeze` / `unfreeze` {event},
+  `land` {pos, result In / Out / Antenna, side}, `net` {net / tape}, `point` {team, reason, serving, score, set, sets}, `rotation`,
+  `snap` every 30 frames (roots + ball + score), `invariant_fail` {name, dump}.
+- **Replay** (`tests/MatchRecord.replay`, `tools/match_replay`): re-runs from the header and requires every event to be byte-identical; stops
+  at the first diverging event. A different Config → reason `config` (not a confusing mismatch). Note: the bots' decisions come from the seeded
+  brain, so the header reproduces them and the recorded decisions are *checked*, not injected. Human `input` injection belongs with the Studio
+  recorder (no human in the sim) — I'll add the inject path when RecorderService logs exist.
+- **CI**: a failing MatchSim.spec match is re-run recorded and written to `.cache/matchlogs/fail-<seed>-<fps>-<team>.jsonl`; `ci.yml` uploads
+  `.cache/matchlogs/` as the `matchlogs` artifact on failure.
+- **Tools**: `lune run tools/match_record <dir> [matches] [seed0] [set|rallies] [fps] [difficulty] [team] [practice]`,
+  `tools/match_replay <logs…>`, `tools/match_stats <logs or dir…>`.
+- **Tests** (`tests/MatchLog.spec.luau`, 9, ~9 s): encode / decode tables + malformed text; FNV vectors; a recorded 6v6 log round-trips line for
+  line (and agrees with Lune serde to 1 ulp — serde_json is 1 ulp off on some 17-digit floats, ours is exact); **CI 6v6 12-rally match record +
+  replay 2.8 s, 0 mismatches**; 50-rally 1v1 at 30 / 60 / 144 fps replay 0 mismatches; altered touch power / altered jump decision / Config hash /
+  truncated log all caught at the right line (sha change ignored); a forced invariant ends the log with `invariant_fail`; a hand-built 5-rally
+  event list checks every match_stats definition.
+- **Local (not CI)**: 6v6 50 rallies, practice, recorded + replayed: 30 fps 4004 events OK, 60 fps 4342 OK, 144 fps 5186 OK (0 mismatches).
+  **20 max-difficulty 6v6 set-length matches (seeds 8500–8519, 60 fps, normal cooldown): all 20 replay with 0 mismatches.**
+- **R-050 residual (my R-050 fix, found while timing this):** `Checks.pick` flagged a blue (block) pick that missed the real block box by
+  ≤ 0.02 stud (seed 3 / 60 fps / 6v6) — exactly the near-graze R-050 deliberately draws blue. Now allowed when `nearest ≤ MapBlockSafety` and the
+  reason is `block` (receive boxes get no slack; it must still land on its cell); counted as `pickGrazeBlue`. Table rows added to MatchSim.spec.
+
+**match_stats, 20 max-difficulty 6v6 matches (875 rallies):**
+```
+rallies 875  touches/rally 4.47  s/rally 4.94     points by reason: In 850, Out 25
+side-out 59.9 %     serve: ace 0.0 %  error 0.0 %
+attack (884): kill 60.6 %  error 0.0 %  stuff-blocked 38.1 %   block touch 41.3 %   dig 1.1 %
+Stillpoint 118 uses -> point 91.5 %     invariant failures 0     rejected touches 33
+  Block_already_blocked: 32    Block_wrong_direction: 1
+```
+**Flagged (R-### candidates for the Architect):**
+1. **Dig 1.1 %** — at max difficulty a spike that isn't stuff-blocked is almost never dug; nearly every rally is serve → pass → set → spike →
+   point (4.47 touches). Same picture as A-048's balance question (offence too strong at 140 studs/s / defence reaction); A-048's off-the-edge
+   aim would push kills higher still.
+2. **Aces 0 % and serve errors 0 %** over 875 serves — max-difficulty serving never misses and receiving never fails; the serve doesn't matter.
+3. **32 / 33 rejections are `Block already_blocked` by the blocker itself**, 1–2 frames after its own accepted block (the deflected ball is still
+   inside its box). The server rightly refuses them, but the bot client sends them; a human client with a held block likely does the same.
+   Proposed fix: client-side own-block guard (skip detection while `ball.toucher == me and lastWasBlock`), in BotBrain / ActionController.
+4. 1 `Block wrong_direction` (seed 8510-ish, frame 6446, bot 101, same frame as an already_blocked) — single case, worth a look with the log.
+- Checks: stylua ✅ · selene 0/0/0 ✅ · `lune run tests/run` 55 specs, 664 passed, 0 failed (2 m 16 s locally) ✅ · rojo build ✅ · analyze.sh exit 0 ✅
+- Animation regression: n/a (no input / timing / pose change; sim + tooling only).
+- Owed (lane A): RecorderService (server, `Config.Debug.RecordMatches`), `NetDebug.RecorderDump()`, a Studio log saved to `.cache/matchlogs/`.
