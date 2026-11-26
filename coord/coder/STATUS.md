@@ -5482,3 +5482,39 @@ One Play Solo session (code as of b3dee27 + this debug change, i.e. T-090 part 7
     drops back to the server root, so the switch is safe whenever you want it.
   - `BotService.humanView` (ball calling) still reads the live server root. R-064 didn't list it; it's a candidate if Coder A's
     rows show ball calling misjudging the human.
+
+### R-055 re-run with AimCommit (Bots6 vs sim) — Pass ✅ within ±10 points; no code change (Coder A)
+One Play Solo session (code @ 61944c6 = T-090 part 8 AimCommit 0.15, Rojo synced and checked in Edit), Bots6 **spectate**,
+difficulty 1, Stillpoint never, `RecorderDump "clear"` before `mode`. **52 rallies.** I started and stopped Play.
+- **Commit counters ✅:** `aim_commits` 71 = `aim_committed` 71 = `touch_Spike` 71 (non-serve), **`aim_uncommitted` 0**
+  (the key never appeared). `aim_cells` / `aim_covered` 24.
+- **Numbers** (the recorder log, counted in Studio with a verbatim copy of `MatchRecord.summarise`, i.e. the `match_stats`
+  definitions; the log stops at 51 points because I read it one rally before Stop):
+
+  | | rallies | attacks | block touch | stuff-blocked | kill | dig | side-out |
+  |---|---|---|---|---|---|---|---|
+  | **Studio** | 51 | 70 | **11.4 %** (8) | **4.3 %** (3) | 68.6 % | 27.1 % | 60.8 % |
+  | sim `practice=1` (10 sets, seeds 8500–8509, 60 fps, diff 1) | 433 | 651 | 10.8 % | 6.6 % | 59.4 % | 33.9 % | 46.4 % |
+  | sim `practice=0` (same seeds) | 436 | 695 | 8.1 % | 4.2 % | 58.4 % | 37.4 % | 39.7 % |
+
+  Block touch and stuff % agree within ±10 points (gap ≤ 3.3 / 2.3). **R-055's Pass is met.** (Before T-090 parts 7–8:
+  0 / 17, then 0.7 % / 2.8 %.)
+- **Probe (attack events, 70):** active box at contact 62, a jumping blocker 65, hitter saw block 8, real box touched 8 (= the 8 blocks).
+  Real-margin histogram (studs): ≤ −1: 4 · −1..−0.6: 1 · −0.6..−0.3: 1 · −0.3..−0.03: 0 · −0.03..0: 2 · 0..0.1: 2 · 0.1..0.3: 14 ·
+  > 0.3: 41 · no box: 5. So the old knife-edge pile at 0–0.1 is gone (step 3a: 12 / 36 there; now 2 / 65).
+- **Block kinds:** 7 of 8 blocks were **server-resolved** (T-089) and 1 was client-requested. All 8 were on the A side's
+  middle / opposite / setter, at contact y 12.1–14.7.
+- **Rejections:** 16, all `Set stale` (`delivered` 0.065–0.067 s after t). This is the known case from the T-090 look /
+  owed-rows batch (R-065 class). There were no other reasons and 0 errors in the server log.
+- **Differences I didn't chase (for the reviewer):**
+  - The sim has no "Stillpoint never" switch: `match_record` used Stillpoint 90–155 times, and Studio used it 0 times.
+  - Studio kill % is 9–10 points higher and dig % 6–10 lower than the sim. This is one session of 70 attacks
+    (±~5.5 points at 1 σ), so it may be noise or the R-066 phase effect. T-094 / R-066 (Coder B) is where that gets split.
+- **Not done:**
+  - The log isn't saved to `.cache/matchlogs`: the dump is 785 KB (134 KB without `decision` events), too big to move out
+    through MCP. Counted in Studio instead.
+  - A first session (22 rallies: 32 attacks, 6 `touch_Block`) was stopped at rally ~35. I didn't stop it (maybe a
+    human stop or an MCP drop), and its log was lost.
+- **Still owed (lane A):** the lag 0.1 row from A-056 (a human who jumps after a bot's commit can block it). Then
+  T-092 map check, T-096 part 2 and R-056 / R-057 as the CURRENT ORDER says.
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · `lune run tests/run` 65 specs, 764 passed, 0 failed ✅ · rojo build ✅ (no source change).
