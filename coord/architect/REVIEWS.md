@@ -635,6 +635,7 @@
   - The serve hit's root check in TouchService uses the same radius when the trajectory kind is Toss / JumpToss.
   - Also clamp the claimed root's X to the server sample's side of the baseline (a claim may never move the toss across the baseline while
     the sample is behind it).
+- **Also (from T-079):** `TouchMath.rewindTime(t, now)` returns NaN for a NaN `t` (math.clamp passes it through) — add `if t ~= t then return now end` + a payload-table row.
 - **Tests:** tossTrustRadius rows (dt 0 → 2, 0.2 → 6.88, > MaxRewind clamps); tossRoot with a claim 5 studs forward at dt 0 → sample +
   `root_mismatch`; a claim across the baseline → sample.
 - **Pass (Studio):** practice Serve with a forged root 10 studs forward through the debug bridge → `[NET] Serve toss root: root_mismatch`,

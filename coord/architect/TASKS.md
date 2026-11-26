@@ -2032,7 +2032,7 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   stud gap). Console clean.
 
 ### T-079 — Harness and lint guards for the bug classes: 30 / 60 / 144 fps rows, clock-discipline lint, float32-time lint (human)
-- **Status:** OPEN — **lane B** (no Studio). If Coder B isn't running, Coder A does it after R-038, before T-078.
+- **Status:** **ACCEPTED 2:30 AM PST** (Coder B, a837cfc): matrix identical at 30/60/144 (0 gaps), §9 flights pass at 30/144, ClockLint with per-file max counts (extra allow entries CameraController ×4 / StillpointController ×8 / TuneService ×1 confirmed: all real-time during the freeze or rate windows), float32 lint 0 hits, payload tables green; +0.8 s. Follow-ups: the inline remote validators → a later `Payloads.luau` task; `TouchMath.rewindTime(NaN)` guard folded into R-045 (Coder B).
 - **Milestone:** M2 / quality
 - **Why:** human, 2026-11-25 ~10:40 PM PST: "find any more bugs you think could arise, add to your mandatory checks". RUN.md step 4 now has a
   mandatory bug-class sweep (A–L). Three of the classes can be checked by machine on every commit:
