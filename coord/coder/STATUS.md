@@ -2367,7 +2367,7 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
   - The sprint 5.0 s timing wasn't measured live.
   - Console clean (only the known `rbxassetid://203785492` lines). Play stopped.
 
-### T-049 — DONE @ 9a4e3f2 (jump serve mechanics; serve body animations → Q-011)
+### T-049 — DONE @ 741d61e (rebased from 9a4e3f2; jump serve mechanics; serve body animations → Q-011)
 - **Toss:** RMB while holding the serve ball on the ground fires `Net.ServeToss { kind = "Jump" }` (ActionController). The press is not a
   stance or block: `IsTossRmbHeld` stays true until RMB is released, so a held RMB doesn't slow the run-up (CharacterController reads it for
   the speed + the "Stance" pose). ServeService accepts "Floater" | "Jump" with the same checks (holding, grounded, 2 / s) and logs

@@ -138,7 +138,7 @@
 - T-049's "Added 2026-11-25" note asks for a body animation on **both** serves (floater: ball in the left hand, left-arm toss, right-arm
   bow + punch; jump serve: reuse the **T-058** spike with hip rotation / split legs). It is not in T-049's acceptance list, and T-058 isn't
   built yet, so the jump-serve half has nothing to reuse.
-- **Done in T-049 @ 9a4e3f2:** the mechanics only (toss, hit, foot fault, missed toss). The jump serve already plays the current spike
+- **Done in T-049 @ 741d61e:** the mechanics only (toss, hit, foot fault, missed toss). The jump serve already plays the current spike
   one-shots (it *is* a Spike / Feint request through the normal client path, so PoseEvent "Spike" / take-off fire as usual).
 - **Proposed answer:** a separate task right after T-058 ("serve animations": floater toss + punch one-shots, PoseEvent "ServeToss" /
   "Serve", jump-serve toss one-shot, then the T-058 spike), so it lands in the animation batch T-058 → T-066 → T-059 and gets its own
