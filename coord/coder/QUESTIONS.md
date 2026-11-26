@@ -163,3 +163,13 @@
 - **Hands together from 0.05 s:** from Ready (shoulders 45) the arms can't reach the platform by 0.05 s and stay under the 600°/s frame-jump
   limit. Measured: gap 2.06 at 0.05, 0.50 at 0.10, 0.23 at 0.117, ≤ 0.10 from 0.13 to 0.25. With Lunge 0.08 the gap is ≤ 0.3 from 0.09, but
   the lunge leg dip grows to −0.089, so I kept 0.10. **Proposed / done:** window = Lunge + 0.02 … contact.
+
+### Q-014 — T-072: two input-window cells I left as they are (design calls)
+- **RMB pressed 1–3 frames before LMB in the air** is a block (T-023: RMB with no charge running = block intent), and the LMB then
+  starts a normal spike. A player who means "feint" and hits RMB a frame early gets a spike with the block box up. **Proposed:** keep
+  it (the T-023 rule is clear, and a feint needs RMB *during* the charge). If you want a window, I'd add: an LMB press within
+  `Spike.FeintLead` (TUNE, 0.05 s) after an air RMB press starts the charge as a feint.
+- **A 2nd LMB press after the floater toss, before the toss is drawn** (NetServeHold still set on our client) re-sends ServeToss
+  (the server rejects it) and replays the ServeToss pose. The hit window opens 0.093 s after the toss, so the press can't hit anyway.
+  **Proposed:** after sending a floater toss, treat LMB presses as the hit press (arm `TryServe` for Serve.BufferTime once the toss is
+  drawn) and never send a second toss until NetServeHold has cleared and come back. About 15 lines in InputLogic. Tell me if you want it.
