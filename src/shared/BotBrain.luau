@@ -22,6 +22,7 @@ local JumpMath = require("./JumpMath")
 local TouchMath = require("./TouchMath")
 local Trajectory = require("./Trajectory")
 local Tune = require("./Tune")
+local BotTeam = require("./BotTeam")
 
 local BotBrain = {}
 
@@ -191,8 +192,9 @@ export type BotView = {
 	airborne: boolean,
 	busy: boolean, -- diving / recovering / charging a jump: can't take a new ground task
 	stamina: number,
-	role: string, -- "setter" | "hitter" | "def"
+	role: string, -- "setter" | "hitter" | "def"; 6v6 (T-083): "setter" | "outside" | "middle" | "opposite"
 	slot: number,
+	position: number?, -- T-083: court position 1..6 (rotation); nil = the slot
 }
 
 export type Rally = {
@@ -215,6 +217,7 @@ export type World = {
 	bots: { BotView },
 	oneVsOne: boolean,
 	rng: Rng,
+	difficulty: number?, -- T-083: 0..1 (nil = Tune "Bot.Difficulty", Config.Bot.Difficulty)
 }
 
 local function speedOf(b: BotView): number
@@ -398,17 +401,101 @@ end
 
 -- Assign -----------------------------------------------------------------------------------------------------------
 
+local function difficulty(w: World): number
+	return math.clamp(w.difficulty or Tune.get("Bot.Difficulty"), 0, 1)
+end
+
+-- Seconds a bot needs before it can move for a new ball (the base reaction + the difficulty's added delay).
+function BotBrain.reaction(d: number): number
+	return BotBrain.REACTION + (1 - d) * Config.Bot.ExtraReaction
+end
+
+local function reactionOf(w: World): number
+	return BotBrain.reaction(difficulty(w))
+end
+
+-- Arrival (s from now) at `goal`, and whether the sprint there empties the bot's stamina (+ Bot.EmptySprintPenalty).
+local function arrival(w: World, b: BotView, goal: Vector3): number
+	local d = flatDist(b.pos, goal)
+	local t = reactionOf(w) + d / speedOf(b)
+	if
+		speedOf(b) > Config.Movement.WalkSpeed
+		and d / speedOf(b) * Config.Stamina.SprintCostPerSecond >= b.stamina
+	then
+		t += Config.Bot.EmptySprintPenalty
+	end
+	return t
+end
+
+local function reachW(w: World, b: BotView, goal: Vector3, at: number): boolean
+	return reactionOf(w) + flatDist(b.pos, goal) / speedOf(b) <= at - w.now
+end
+
+local function baseTaskAt(goal: Vector3, side: number, now: number): Task
+	return { kind = "base", goal = goal, goalAt = now + 3, facing = BotBrain.netFacing(side) }
+end
+
 local function baseTask(b: BotView, teamSize: number, now: number): Task
-	return {
-		kind = "base",
-		goal = BotBrain.baseSpot(b.side, b.slot, teamSize),
-		goalAt = now + 3,
-		facing = BotBrain.netFacing(b.side),
-	}
+	return baseTaskAt(BotBrain.baseSpot(b.side, b.slot, teamSize), b.side, now)
+end
+
+-- T-083 (6v6): the bot's court position (the slot itself when the caller doesn't track rotation).
+local function positionOf(b: BotView): number
+	return b.position or b.slot
+end
+
+-- 6v6 base spot for "defence" (perimeter) or "transition" (hitters to their approach spots, the setter to the
+-- setter target, the back row to its defence spots).
+function BotBrain.phaseSpot(b: BotView, phase: string): Vector3
+	local pos = positionOf(b)
+	if phase == "transition" then
+		if b.role == "setter" then
+			return BotTeam.setterTarget(b.side)
+		end
+		local opt = BotTeam.attackOption(b.role, pos)
+		if opt then
+			return BotTeam.approachSpot(b.side, opt)
+		end
+	end
+	return BotTeam.defenceSpot(b.side, pos)
+end
+
+-- 6v6 base spots of a team (`mine`, one side) by bot id; "receive" = the serve-receive W (BotTeam.receiveSpots).
+function BotBrain.phaseSpots(mine: { BotView }, phase: string): { [number]: Vector3 }
+	if phase == "receive" and mine[1] then
+		local members: { BotTeam.Member } = {}
+		for _, b in mine do
+			table.insert(members, { id = b.id, role = b.role, position = positionOf(b) })
+		end
+		return BotTeam.receiveSpots(mine[1].side, members)
+	end
+	local out: { [number]: Vector3 } = {}
+	for _, b in mine do
+		out[b.id] = BotBrain.phaseSpot(b, phase)
+	end
+	return out
+end
+
+-- Where each bot of a team stands when a rally starts (6v6: serving team in defence, receiving team in the W; else
+-- T-081's base spots), by bot id.
+function BotBrain.startSpots(mine: { BotView }, teamSize: number, serving: boolean): { [number]: Vector3 }
+	if teamSize ~= 6 then
+		local out: { [number]: Vector3 } = {}
+		for _, b in mine do
+			out[b.id] = BotBrain.baseSpot(b.side, b.slot, teamSize)
+		end
+		return out
+	end
+	return BotBrain.phaseSpots(mine, if serving then "defence" else "receive")
 end
 
 local function noise(w: World): number
-	return BotBrain.frameNoise(w.rng) * w.dt
+	return BotBrain.frameNoise(w.rng) * w.dt * (1 - difficulty(w))
+end
+
+-- Aim error in degrees: +-`deg` scaled down to 0 at difficulty 1.
+local function aimNoise(w: World, deg: number): number
+	return BotBrain.range(w.rng, -deg, deg) * (1 - difficulty(w))
 end
 
 local function receiveTask(w: World, b: BotView, t: number, p: Vector3, target: Vector3, kind: string): Task
@@ -416,8 +503,8 @@ local function receiveTask(w: World, b: BotView, t: number, p: Vector3, target: 
 	local d = flatDist(target, p)
 	local r = Config.Receive
 	local pitch, charge = pitchFor(d, r.ShortDistance, r.LongDistance, r.DistanceAtZeroCharge)
-	pitch = math.clamp(pitch + BotBrain.range(w.rng, -3, 3), 0, 90)
-	local aim = TouchMath.rotateYaw(BotBrain.pitched(dir, pitch), BotBrain.range(w.rng, -3, 3))
+	pitch = math.clamp(pitch + aimNoise(w, 3), 0, 90)
+	local aim = TouchMath.rotateYaw(BotBrain.pitched(dir, pitch), aimNoise(w, 3))
 	return {
 		kind = kind,
 		goal = Vector3.new(p.X, BotBrain.STANDING_Y, p.Z),
@@ -446,11 +533,19 @@ function BotBrain.setDirection(p: Vector3, target: Vector3, side: number): Vecto
 	return Vector3.new(ax, 0, zs * math.sqrt(math.max(1 - ax * ax, 0)))
 end
 
+-- The set direction and aim (no noise) from `p` toward `target`.
+function BotBrain.setAim(p: Vector3, target: Vector3, side: number): (Vector3, Vector3)
+	local dir = BotBrain.setDirection(p, target, side)
+	local sc = Config.Set
+	local pitch = pitchFor(flatDist(target, p), sc.ShortDistance, sc.LongDistance, 1)
+	return dir, BotBrain.pitched(dir, pitch)
+end
+
 local function setTask(w: World, b: BotView, t: number, p: Vector3, target: Vector3): Task
 	local dir = BotBrain.setDirection(p, target, b.side)
 	local sc = Config.Set
 	local pitch = pitchFor(flatDist(target, p), sc.ShortDistance, sc.LongDistance, 1)
-	pitch = math.clamp(pitch + BotBrain.range(w.rng, -3, 3), 0, 90)
+	pitch = math.clamp(pitch + aimNoise(w, 3), 0, 90)
 	return {
 		kind = "set",
 		goal = Vector3.new(p.X, BotBrain.STANDING_Y, p.Z),
@@ -458,7 +553,7 @@ local function setTask(w: World, b: BotView, t: number, p: Vector3, target: Vect
 		facing = dir,
 		pressKind = "Set",
 		pressAt = t - 0.03 + noise(w),
-		aim = TouchMath.rotateYaw(BotBrain.pitched(dir, pitch), BotBrain.range(w.rng, -2, 2)),
+		aim = TouchMath.rotateYaw(BotBrain.pitched(dir, pitch), aimNoise(w, 2)),
 	}
 end
 
@@ -493,7 +588,7 @@ local function diveTask(w: World, b: BotView, traj: Trajectory.Trajectory, until
 	local into = Tune.get("Dive.Duration") * 0.7
 	local start = flat(p) - dir * (DiveMath.lungeOffset(into) + Config.Dive.BoxForward)
 	local diveAt = t - into
-	if not reach(b, start, w.now, diveAt) then
+	if not reachW(w, b, start, diveAt) then
 		return nil
 	end
 	return {
@@ -518,7 +613,284 @@ local function nearestFirst(list: { BotView }, p: Vector3): { BotView }
 	return out
 end
 
+-- Targets (T-083) --------------------------------------------------------------------------------------------------
+
+-- The defenders of `team` as the target scorer sees them: a bot in the air or busy (diving / charging) starts late.
+function BotBrain.defenders(bots: { BotView }, team: string, reaction: number): { BotTeam.Defender }
+	local out = {}
+	for _, b in bots do
+		if b.team == team then
+			local late = if b.airborne then 0.5 elseif b.busy then 0.4 else 0
+			table.insert(out, { pos = b.pos, speed = speedOf(b), delay = reaction + late })
+		end
+	end
+	return out
+end
+
+export type Target = { cell: Vector3, traj: Trajectory.Trajectory, flight: number, margin: number }
+
+-- Every reachable target cell of a spike from `contact` (hitter on `side`, launch `speedPower` x MaxSpeed), best
+-- first by BotTeam.pathMargin (a coverage map without the freeze: can a defender get under the path in time).
+function BotBrain.targets(
+	contact: Vector3,
+	speedPower: number,
+	side: number,
+	defenders: { BotTeam.Defender },
+	t0: number?
+): { Target }
+	local out: { Target } = {}
+	for _, cell in BotTeam.targetCells(side) do
+		local traj, _, flight = TouchMath.buildSpikeTo(contact, cell, speedPower, side, t0)
+		if traj and flight then
+			table.insert(out, {
+				cell = cell,
+				traj = traj,
+				flight = flight,
+				margin = BotTeam.pathMargin(traj, flight, defenders),
+			})
+		end
+	end
+	table.sort(out, function(a, b)
+		if a.margin ~= b.margin then
+			return a.margin > b.margin
+		end
+		if a.cell.X ~= b.cell.X then
+			return a.cell.X < b.cell.X
+		end
+		return a.cell.Z < b.cell.Z
+	end)
+	return out
+end
+
+-- T-083 attack / jump-serve aim: the best open cell (skipping the first few whose path `covered` says a box would
+-- touch, e.g. a jumping block), plus the difficulty's yaw error. Falls back to spikeAim when no cell is reachable.
+-- Returns (aim, target cell, margin).
+function BotBrain.attackAim(
+	r: Rng,
+	d: number,
+	contact: Vector3,
+	speedPower: number,
+	side: number,
+	facing: Vector3,
+	defenders: { BotTeam.Defender },
+	covered: ((Trajectory.Trajectory, number) -> boolean)?
+): (Vector3, Vector3?, number?)
+	local list = BotBrain.targets(contact, speedPower, side, defenders)
+	for i = 1, math.min(#list, 12) do
+		local t = list[i]
+		if not covered or not covered(t.traj, t.flight) then
+			local yaw = BotBrain.range(r, -1.5, 1.5) * (1 - math.clamp(d, 0, 1))
+			return TouchMath.rotateYaw(t.traj.v0.Unit, yaw), t.cell, t.margin
+		end
+	end
+	local aim, target = BotBrain.spikeAim(r, contact, speedPower, side, facing)
+	return aim, target, nil
+end
+
+-- Block (T-083) ------------------------------------------------------------------------------------------------------
+
+export type BlockPlan = { jumpAt: number, charge: number, spot: Vector3, crossAt: number, cross: Vector3 }
+
+-- Block on a predicted spike path: the box (standing jump) peaks when the ball crosses the net plane, at the charge
+-- whose peak puts the box centre at the crossing height (clamped 0..1). The root stands 1.5 studs off the net
+-- (`side` = the blocker's court) in line with the crossing.
+function BotBrain.blockPlan(spike: Trajectory.Trajectory, side: number): BlockPlan?
+	local tX = Trajectory.planeCrossTime(spike, "X", 0)
+	if not tX then
+		return nil
+	end
+	local c = Trajectory.positionAt(spike, tX)
+	local need = c.Y - BotBrain.STANDING_Y - Config.Block.BoxUp
+	local function peak(charge: number): number
+		local vy = BotBrain.launchVy(charge, false)
+		return BotBrain.rise(vy, BotBrain.apexTime(vy))
+	end
+	local charge = 0
+	if need >= peak(1) then
+		charge = 1
+	elseif need > peak(0) then
+		local lo, hi = 0, 1
+		for _ = 1, 30 do
+			local m = (lo + hi) / 2
+			if peak(m) < need then
+				lo = m
+			else
+				hi = m
+			end
+		end
+		charge = hi
+	end
+	local vy0 = BotBrain.launchVy(charge, false)
+	local hw = Court.halfWidth() - 1
+	return {
+		jumpAt = tX - BotBrain.apexTime(vy0),
+		charge = charge,
+		spot = Vector3.new(side * 1.5, BotBrain.STANDING_Y, math.clamp(c.Z, -hw, hw)),
+		crossAt = tX,
+		cross = c,
+	}
+end
+
+-- The read: the earliest attack an opponent could make on this set (BotBrain.planAttack on its visible position,
+-- the same model our hitters use) and a straight spike from there to mid-depth. Never the hidden spike charge: the
+-- predicted speed is the charge the hitter's jump would give at that contact.
+local function predictedSpike(w: World, team: string, untilT: number): Trajectory.Trajectory?
+	local oppSide = -BotBrain.sideSign(team)
+	local facing = BotBrain.netFacing(oppSide)
+	local best: AttackPlan? = nil
+	for _, o in w.bots do
+		if o.team ~= team and o.id ~= w.toucher and not o.airborne and not o.busy then
+			local a = BotBrain.planAttack(o, w.traj, w.now, untilT, facing, false, false)
+			if a and (best == nil or a.tc < (best :: AttackPlan).tc) then
+				best = a
+			end
+		end
+	end
+	if not best then
+		return nil
+	end
+	local contact = Trajectory.positionAt(w.traj, best.tc)
+	local hw = Court.halfWidth() - 2
+	local target = Vector3.new(-oppSide * 30, 0, math.clamp(contact.Z, -hw, hw))
+	local sp = TouchMath.spikeSpeed(TouchMath.spikeCharge(best.tc - best.jumpAt)) / Tune.get("Spike.MaxSpeed")
+	return (TouchMath.buildSpikeTo(contact, target, sp, oppSide, best.tc))
+end
+
+local function blockTask(w: World, spot: Vector3, side: number, jumpAt: number, charge: number): Task
+	return {
+		kind = "block",
+		goal = spot,
+		goalAt = jumpAt - charge * Config.Jump.ChargeTime,
+		facing = BotBrain.netFacing(side),
+		jumpAt = jumpAt + noise(w),
+		jumpCharge = charge,
+		running = false,
+	}
+end
+
+local function assignBlock(
+	w: World,
+	team: string,
+	mine: { BotView },
+	untilT: number,
+	tasks: { [number]: Task }
+)
+	local side = BotBrain.sideSign(team)
+	local six = #mine == 6
+	local spike = predictedSpike(w, team, untilT)
+	local bp = if spike then BotBrain.blockPlan(spike, side) else nil
+	local spots: { Vector3 } = {}
+	local jumpAt, charge
+	if bp and bp.jumpAt - bp.charge * Config.Jump.ChargeTime > w.now then
+		jumpAt, charge = bp.jumpAt, bp.charge
+		table.insert(spots, bp.spot)
+		if six and Config.Bot.MaxBlockers >= 2 then
+			local toward = if bp.spot.Z > 0 then -1 else 1
+			local hw = Court.halfWidth() - 1
+			local z2 = math.clamp(bp.spot.Z + toward * Config.Block.Width, -hw, hw)
+			table.insert(spots, Vector3.new(bp.spot.X, bp.spot.Y, z2))
+		end
+	else
+		-- Read-block (no attack plan to read): T-081's tap block under the set's top.
+		local traj = w.traj
+		local yA = math.min(Trajectory.positionAt(traj, Trajectory.apexTime(traj)).Y - 0.5, 14.5)
+		local tA = Trajectory.timeAtHeight(traj, yA)
+		if not tA or tA >= untilT then
+			return
+		end
+		local p = Trajectory.positionAt(traj, tA)
+		if math.abs(p.X) > 10 or p.X * side >= 0 then
+			return
+		end
+		table.insert(spots, Vector3.new(side * 1.5, BotBrain.STANDING_Y, math.clamp(p.Z, -26, 26)))
+		jumpAt = tA + 0.05 - BotBrain.apexTime(BotBrain.launchVy(0, false))
+		charge = 0
+	end
+	local used: { [number]: boolean } = {}
+	for _, spot in spots do
+		for _, b in nearestFirst(mine, spot) do
+			local front = not six or BotTeam.isFront(positionOf(b))
+			if
+				front
+				and not used[b.id]
+				and not b.airborne
+				and not b.busy
+				and reachW(w, b, spot, jumpAt - charge * Config.Jump.ChargeTime)
+			then
+				used[b.id] = true
+				tasks[b.id] = blockTask(w, spot, side, jumpAt, charge)
+				break
+			end
+		end
+	end
+end
+
+-- Set choice (T-083, 6v6) --------------------------------------------------------------------------------------------
+
+-- Seconds from now until a set from `p` at `t` toward `point` comes down to hitting height (estimated on the real
+-- set path at full power).
+local function setArrival(w: World, t: number, p: Vector3, point: Vector3, side: number): number
+	local dir, aim = BotBrain.setAim(p, point, side)
+	local setTraj = TouchMath.buildSet(w.traj, t, dir, aim, false, 1)
+	local hitY = BotBrain.STANDING_Y + Config.Spike.HandUp + BotBrain.rise(BotBrain.launchVy(0.5, false), 0.3)
+	local tHit = Trajectory.timeAtHeight(setTraj, hitY) or (t + 1)
+	return tHit - w.now
+end
+
+-- The hitter and net point for the set: the best set option by expected value (BotTeam.chooseSet), nil if none.
+local function chooseSet(
+	w: World,
+	team: string,
+	mine: { BotView },
+	setter: BotView,
+	t: number,
+	p: Vector3,
+	outOfSystem: boolean
+): (Vector3?, number?)
+	local side = BotBrain.sideSign(team)
+	local passError = if outOfSystem then math.huge else flatDist(p, BotTeam.setterTarget(side))
+	local options: { BotTeam.SetOption } = {}
+	local points: { [number]: Vector3 } = {}
+	local r = reactionOf(w)
+	for _, h in mine do
+		local opt = if h.id ~= setter.id
+				and not h.busy
+				and not h.airborne
+			then BotTeam.attackOption(h.role, positionOf(h))
+			else nil
+		if opt then
+			local point = BotTeam.attackPoint(side, opt, p.Z)
+			local left = setArrival(w, t, p, point, side)
+			local approach = point + Vector3.new(side * 4, 0, 0)
+			local ready = arrival(w, h, approach) + Config.Bot.HitterReady <= left
+			local blockers = 0
+			local blockSpot = Vector3.new(-side * 1.5, BotBrain.STANDING_Y, point.Z)
+			for _, o in w.bots do
+				if o.team ~= team and not o.airborne and BotTeam.isFront(positionOf(o)) then
+					if r + flatDist(o.pos, blockSpot) / speedOf(o) <= left - 0.4 then
+						blockers += 1
+					end
+				end
+			end
+			table.insert(options, { option = opt, hitter = h.id, ready = ready, blockers = blockers })
+			points[h.id] = point
+		end
+	end
+	local best = BotTeam.chooseSet(options, passError)
+	if not best then
+		return nil, nil
+	end
+	return points[best.hitter], best.hitter
+end
+
+-- Assign -----------------------------------------------------------------------------------------------------------
+
 -- New tasks for `team` (one call per new trajectory). `stillpointReady(id)` = the bot's Stillpoint is off cooldown.
+--
+-- T-083: every bot gets a base spot for the phase first (6v6: receive W / defence perimeter / transition approach /
+-- cover; smaller teams: T-081's base spots). One owner per ball by ball calling (BotTeam.call): the earliest legal
+-- contact (run, or dive + Bot.DivePenalty), ties by role priority; on touch 2 the setter has absolute priority unless
+-- it can't get there (then "out of system": the fastest other bot sets high to the outside).
 function BotBrain.assign(w: World, team: string, stillpointReady: (number) -> boolean): { [number]: Task }
 	local tasks: { [number]: Task } = {}
 	local mine: { BotView } = {}
@@ -528,12 +900,21 @@ function BotBrain.assign(w: World, team: string, stillpointReady: (number) -> bo
 		end
 	end
 	local n = #mine
+	local six = n == 6
 	local side = BotBrain.sideSign(team)
-	for _, b in mine do
-		tasks[b.id] = baseTask(b, n, w.now)
+	local function setPhase(phase: string)
+		local spots = if six then BotBrain.phaseSpots(mine, phase) else nil
+		for _, b in mine do
+			tasks[b.id] = if spots then baseTaskAt(spots[b.id], side, w.now) else baseTask(b, n, w.now)
+		end
 	end
 	local rally, plan, traj = w.rally, w.plan, w.traj
-	if w.kind == "Toss" or w.kind == "JumpToss" or plan.faultTime then
+	if w.kind == "Toss" or w.kind == "JumpToss" then
+		setPhase(if rally.servingTeam == team then "defence" else "receive")
+		return tasks
+	end
+	setPhase("defence")
+	if plan.faultTime then
 		return tasks
 	end
 	local untilT = BotBrain.planEnd(plan)
@@ -545,30 +926,7 @@ function BotBrain.assign(w: World, team: string, stillpointReady: (number) -> bo
 	if landSide ~= side then
 		-- Defending: block the opponents' set near the net (not in 1v1).
 		if w.kind == "Set" and n >= 2 and rally.possession ~= team then
-			local yA = math.min(Trajectory.positionAt(traj, Trajectory.apexTime(traj)).Y - 0.5, 14.5)
-			local tA = Trajectory.timeAtHeight(traj, yA)
-			if tA and tA < untilT then
-				local p = Trajectory.positionAt(traj, tA)
-				if math.abs(p.X) <= 10 and p.X * side < 0 then
-					local spot = Vector3.new(side * 1.5, BotBrain.STANDING_Y, math.clamp(p.Z, -26, 26))
-					local vy0 = BotBrain.launchVy(0, false)
-					local jumpAt = tA + 0.05 - BotBrain.apexTime(vy0)
-					for _, b in nearestFirst(mine, spot) do
-						if not b.airborne and not b.busy and reach(b, spot, w.now, jumpAt) then
-							tasks[b.id] = {
-								kind = "block",
-								goal = spot,
-								goalAt = jumpAt,
-								facing = BotBrain.netFacing(side),
-								jumpAt = jumpAt + noise(w),
-								jumpCharge = 0,
-								running = false,
-							}
-							break
-						end
-					end
-				end
-			end
+			assignBlock(w, team, mine, untilT, tasks)
 		end
 		return tasks
 	end
@@ -581,6 +939,7 @@ function BotBrain.assign(w: World, team: string, stillpointReady: (number) -> bo
 	if touchNo > Config.Rules.MaxTouches then
 		return tasks
 	end
+	setPhase("transition")
 	local candidates: { BotView } = {}
 	for _, b in mine do
 		local double = rally.possession == team and rally.lastToucher == b.id and not rally.lastWasBlock
@@ -594,7 +953,7 @@ function BotBrain.assign(w: World, team: string, stillpointReady: (number) -> bo
 	local yR = BotBrain.STANDING_Y + 0.2
 	local tR, pR = descendingAt(traj, yR, w.now, untilT, side)
 
-	-- Attacker for a set: the non-setter nearest the net (the setter itself in 1v1).
+	-- Attacker for a set (fewer than 6): the non-setter nearest the net (the setter itself in 1v1).
 	local function attackSpot(exclude: number?): (Vector3, number?)
 		local best: BotView? = nil
 		for _, b in mine do
@@ -604,6 +963,21 @@ function BotBrain.assign(w: World, team: string, stillpointReady: (number) -> bo
 		end
 		local z = if best then math.clamp(best.pos.Z, -20, 20) else 0
 		return Vector3.new(side * 4, BotBrain.STANDING_Y, z), if best then best.id else nil
+	end
+
+	-- 6v6: the others form a cup around our attacker's net point.
+	local function cover(point: Vector3, except: number)
+		if not six then
+			return
+		end
+		local spots = BotTeam.coverSpots(side, point)
+		local i = 0
+		for _, b in nearestFirst(mine, point) do
+			if b.id ~= except and tasks[b.id].kind == "base" and i < #spots then
+				i += 1
+				tasks[b.id] = baseTaskAt(spots[i], side, w.now)
+			end
+		end
 	end
 
 	if touchNo == 3 then
@@ -617,14 +991,30 @@ function BotBrain.assign(w: World, team: string, stillpointReady: (number) -> bo
 			end
 		end
 		if bestAttack and bestBot then
-			local sp = stillpointReady(bestBot.id) and BotBrain.chance(w.rng, 0.2)
-			tasks[bestBot.id] = attackTask(w, bestBot, bestAttack, facing, sp)
+			local a = bestAttack :: AttackPlan
+			local sp = false
+			if stillpointReady(bestBot.id) then
+				-- Stillpoint when the best open cell's predicted margin is small (no open cell at all counts too).
+				local contact = Trajectory.positionAt(traj, a.tc)
+				local speedPower = TouchMath.spikeSpeed(TouchMath.spikeCharge(a.tc - a.jumpAt))
+					/ Tune.get("Spike.MaxSpeed")
+				local list = BotBrain.targets(
+					contact,
+					speedPower,
+					side,
+					BotBrain.defenders(w.bots, if team == "A" then "B" else "A", reactionOf(w))
+				)
+				local margin = if list[1] then list[1].margin else -math.huge
+				sp = margin < Config.Bot.StillpointMargin
+			end
+			tasks[bestBot.id] = attackTask(w, bestBot, a, facing, sp)
+			cover(a.takeoff, bestBot.id)
 			return tasks
 		end
 		-- Free ball: a receive deep into the opponent's court.
 		if tR and pR then
 			for _, b in nearestFirst(candidates, pR) do
-				if reach(b, pR, w.now, tR - 0.1) then
+				if reachW(w, b, pR, tR - 0.1) then
 					local deep = Vector3.new(-side * 40, 0, BotBrain.range(w.rng, -20, 20))
 					tasks[b.id] = receiveTask(w, b, tR, pR, deep, "free")
 					return tasks
@@ -636,90 +1026,166 @@ function BotBrain.assign(w: World, team: string, stillpointReady: (number) -> bo
 	if touchNo == 2 then
 		local tS, pS = descendingAt(traj, BotBrain.STANDING_Y + Config.Set.BoxUp, w.now, untilT, side)
 		if tS and pS then
-			local ordered = nearestFirst(candidates, pS)
-			table.sort(ordered, function(x, y)
-				if (x.role == "setter") ~= (y.role == "setter") then
-					return x.role == "setter"
-				end
-				return flatDist(x.pos, pS) < flatDist(y.pos, pS)
-			end)
-			for _, b in ordered do
-				if reach(b, pS, w.now, tS - 0.1) then
-					local spot, hitter = attackSpot(if n > 1 then b.id else nil)
-					tasks[b.id] = setTask(w, b, tS, pS, spot)
-					if hitter and hitter ~= b.id then
-						local hb: BotView? = nil
-						for _, x in mine do
-							if x.id == hitter then
-								hb = x
-							end
-						end
-						if hb and not hb.busy and not hb.airborne then
-							local approach = spot + Vector3.new(side * 4, 0, 0)
-							tasks[hitter] = {
-								kind = "base",
-								goal = approach,
-								goalAt = tS + 0.3,
-								facing = BotBrain.netFacing(side),
-							}
-						end
-					end
-					return tasks
+			local who: BotView? = nil
+			for _, b in candidates do
+				if b.role == "setter" and reachW(w, b, pS, tS - 0.1) then
+					who = b
 				end
 			end
-		end
-	end
-
-	-- Touch 1 (or a 2nd touch with no set): receive toward the setter (the attack spot on touch 2).
-	if tR and pR then
-		local target = if touchNo == 1 and n > 1 then BotBrain.setterSpot(side) else (attackSpot(nil))
-		if touchNo == 1 and n == 1 then
-			target = BotBrain.setterSpot(side)
-		end
-		for _, b in nearestFirst(candidates, pR) do
-			if reach(b, pR, w.now, tR - 0.1) then
-				tasks[b.id] = receiveTask(w, b, tR, pR, target, "receive")
-				if touchNo == 1 and n > 1 then
+			local outOfSystem = false
+			if not who then
+				local bids: { BotTeam.Bid } = {}
+				for _, b in candidates do
+					if b.role ~= "setter" then
+						local cost = arrival(w, b, pS)
+						table.insert(
+							bids,
+							{ id = b.id, role = b.role, cost = cost, deadline = tS - 0.1 - w.now }
+						)
+					end
+				end
+				local owner = BotTeam.call(bids, 2)
+				for _, b in candidates do
+					if owner and b.id == owner.id then
+						who = b
+					end
+				end
+				outOfSystem = true
+			end
+			if who then
+				local setter = who :: BotView
+				local spot, hitter
+				if six then
+					spot, hitter = chooseSet(w, team, mine, setter, tS, pS, outOfSystem)
+				end
+				if not spot then
+					spot, hitter = attackSpot(if n > 1 then setter.id else nil)
+				end
+				local point = spot :: Vector3
+				tasks[setter.id] = setTask(w, setter, tS, pS, point)
+				if hitter and hitter ~= setter.id then
+					local hb: BotView? = nil
 					for _, x in mine do
-						if x.role == "setter" and x.id ~= b.id and not x.busy and not x.airborne then
-							tasks[x.id] = {
-								kind = "base",
-								goal = BotBrain.setterSpot(side),
-								goalAt = tR + 0.5,
-								facing = BotBrain.netFacing(side),
-							}
+						if x.id == hitter then
+							hb = x
 						end
+					end
+					if hb and not hb.busy and not hb.airborne then
+						local approach = point + Vector3.new(side * 4, 0, 0)
+						tasks[hitter] = {
+							kind = "base",
+							goal = approach,
+							goalAt = tS + 0.3,
+							facing = BotBrain.netFacing(side),
+						}
 					end
 				end
 				return tasks
 			end
 		end
 	end
-	-- Can't reach it on foot: dive.
-	for _, b in nearestFirst(candidates, plan.landPos) do
-		local d = diveTask(w, b, traj, untilT)
-		if d then
-			tasks[b.id] = d
-			return tasks
+
+	-- Touch 1 (or a 2nd touch with no set): receive toward the setter (the attack spot on touch 2), or dive.
+	local target = if touchNo == 1 or n == 1
+		then (if six then BotTeam.setterTarget(side) else BotBrain.setterSpot(side))
+		else (attackSpot(nil))
+	local bids: { BotTeam.Bid } = {}
+	local dives: { [number]: Task } = {}
+	for _, b in candidates do
+		local ok = false
+		if tR and pR then
+			local cost = arrival(w, b, pR)
+			if cost <= tR - 0.1 - w.now then
+				table.insert(bids, { id = b.id, role = b.role, cost = cost, deadline = tR - 0.1 - w.now })
+				ok = true
+			end
+		end
+		if not ok then
+			local d = diveTask(w, b, traj, untilT)
+			if d then
+				local cost = d.goalAt - w.now + Config.Bot.DivePenalty
+				dives[b.id] = d
+				table.insert(bids, { id = b.id, role = b.role, cost = cost, deadline = cost })
+			end
+		end
+	end
+	local owner = BotTeam.call(bids, touchNo)
+	if owner then
+		local me: BotView = candidates[1]
+		for _, x in candidates do
+			if x.id == owner.id then
+				me = x
+			end
+		end
+		local dive = dives[me.id]
+		if dive then
+			tasks[me.id] = dive
+		elseif tR and pR then
+			tasks[me.id] = receiveTask(w, me, tR, pR, target, "receive")
+		end
+		if touchNo == 1 and n > 1 and not six then
+			for _, x in mine do
+				if x.role == "setter" and x.id ~= me.id and not x.busy and not x.airborne then
+					tasks[x.id] = {
+						kind = "base",
+						goal = BotBrain.setterSpot(side),
+						goalAt = (tR or w.now) + 0.5,
+						facing = BotBrain.netFacing(side),
+					}
+				end
+			end
 		end
 	end
 	return tasks
 end
 
 -- The serve task: floater or jump serve, tossed 0.3..1.2 s after the rally starts.
-function BotBrain.serveTask(r: Rng, side: number, now: number, spot: Vector3): Task
+-- T-083: with `receivers` (the opponents' flat positions) the floater aims at the seam: of a yaw / pitch grid, the
+-- landing (TouchMath.serveTarget, inside the lines) farthest in time from every receiver; the difficulty's aim error
+-- on top. Without receivers (BotService) the aim is T-081's random one. A jump serve's aim is chosen at the contact
+-- (MatchSim: BotBrain.attackAim against the receivers).
+function BotBrain.serveTask(
+	r: Rng,
+	side: number,
+	now: number,
+	spot: Vector3,
+	receivers: { BotTeam.Defender }?,
+	level: number?
+): Task
 	local jump = BotBrain.chance(r, 0.5)
+	local facing = BotBrain.netFacing(side)
+	local aim =
+		TouchMath.rotateYaw(BotBrain.pitched(facing, BotBrain.range(r, 0, 35)), BotBrain.range(r, -25, 25))
+	if receivers and #receivers > 0 then
+		local d = math.clamp(level or Tune.get("Bot.Difficulty"), 0, 1)
+		local root = CFrame.lookAt(spot, spot + facing)
+		local contact = TouchMath.serveHand(root, 1)
+		local inset = Config.Bot.TargetInset
+		local best = -math.huge
+		for pitch = 0, 35, 5 do
+			for yaw = -25, 25, 2.5 do
+				local a = TouchMath.rotateYaw(BotBrain.pitched(facing, pitch), yaw)
+				local target = TouchMath.serveTarget(contact, a, facing, side, 1)
+				local inside = math.abs(target.X) <= Court.halfLength() - inset
+					and math.abs(target.Z) <= Court.halfWidth() - inset
+				if inside then
+					local score = BotTeam.reachTime(receivers, target)
+					if score > best then
+						best, aim = score, a
+					end
+				end
+			end
+		end
+		aim = TouchMath.rotateYaw(aim, BotBrain.range(r, -3, 3) * (1 - d))
+	end
 	return {
 		kind = "serve",
 		goal = spot,
 		goalAt = now,
-		facing = BotBrain.netFacing(side),
+		facing = facing,
 		style = if jump then "jump" else "floater",
 		tossAt = now + BotBrain.range(r, 0.3, 1.2),
-		aim = TouchMath.rotateYaw(
-			BotBrain.pitched(BotBrain.netFacing(side), BotBrain.range(r, 0, 35)),
-			BotBrain.range(r, -25, 25)
-		),
+		aim = aim,
 		targetSide = -side,
 	}
 end

@@ -14,13 +14,17 @@ local expect = require("./expect")
 local Checks = MatchSim.Checks
 
 -- Runs `sims` matches of `rallies` rallies each (team size cycling 1..6, practice cooldown so Stillpoint is used a lot).
+-- T-083: odd matches at max difficulty (no noise), even ones at difficulty 0 (T-081's noise: blocks and dives).
 local function runBatch(fps: number, seed0: number, sims: number, rallies: number): MatchSim.Stats
 	local total: MatchSim.Stats = {}
 	for i = 1, sims do
-		local stats = MatchSim.run(
-			{ fps = fps, teamSize = (i - 1) % 6 + 1, seed = seed0 + i, practice = true },
-			rallies
-		)
+		local stats = MatchSim.run({
+			fps = fps,
+			teamSize = (i - 1) % 6 + 1,
+			seed = seed0 + i,
+			practice = true,
+			difficulty = if i % 2 == 1 then 1 else 0,
+		}, rallies)
 		for k, v in stats do
 			total[k] = (total[k] or 0) + v
 		end
@@ -54,6 +58,24 @@ return function(test)
 			(s.stillpoints or 0) > 0 and (s.pickRed or 0) + (s.pickBlue or 0) > 0,
 			"Stillpoint picks"
 		)
+	end)
+
+	test("T-083: 6v6 at max difficulty, 100 rallies at 60 fps, zero violations", function()
+		local total: MatchSim.Stats = {}
+		for i = 1, 2 do
+			local stats = MatchSim.run(
+				{ fps = 60, teamSize = 6, seed = 83000 + i, practice = true, difficulty = 1 },
+				50
+			)
+			for k, v in stats do
+				total[k] = (total[k] or 0) + v
+			end
+		end
+		expect.equal(total.rallies, 100)
+		expect.truthy((total.touch_Set or 0) > 50 and (total.touch_Spike or 0) > 50, "sets and spikes")
+		expect.truthy((total.kills or 0) > 0 and (total.touch_Block or 0) > 0, "kills and blocks")
+		expect.truthy((total.touch_Receive or 0) + (total.touch_Dive or 0) > 50, "serves and attacks dug")
+		expect.truthy((total.stillpoints or 0) > 0, "Stillpoint used")
 	end)
 
 	test("CI: 50 rallies at 30 fps, zero violations", function()

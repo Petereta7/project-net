@@ -73,6 +73,8 @@ return function(test)
 				-- T-059: the idle breath's chest / head lifts are signed joint angles too (NeckLift -1 keeps the head level)
 				or path == "Anim.IdleBreath.WaistLift"
 				or path == "Anim.IdleBreath.NeckLift"
+				-- T-083: formation spots are signed side-relative coordinates (r < 0 = the team's left)
+				or string.sub(path, 1, 15) == "Bot.Formations."
 			if type(value) == "number" and not isPoseData(path) and not signedAngle then
 				expect.truthy(value >= 0, `{path} = {value} is negative`)
 			end

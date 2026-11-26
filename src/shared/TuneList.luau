@@ -227,6 +227,7 @@ add("Bots", "Bot.VirtualLatency", 0.01, 0, 0.25, "Bot one-way latency (s)") -- R
 add("Bots", "Bot.ServeDelay", 0.1, 0.3, 5, "Bot serve delay (s)") -- T-082
 add("Bots", "Bot.StillpointThinkMin", 0.1, 0, 1.5, "Bot Stillpoint think min (s)") -- T-082
 add("Bots", "Bot.StillpointThinkMax", 0.1, 0, 1.8, "Bot Stillpoint think max (s)") -- T-082
+add("Bots", "Bot.Difficulty", 0.05, 0, 1, "Bot difficulty (1 = max, no noise)") -- T-083
 
 local TuneList = {}
 

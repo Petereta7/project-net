@@ -37,6 +37,7 @@ local Stamina = require("../src/shared/Stamina")
 local StillpointMath = require("../src/shared/StillpointMath")
 local TechniqueMath = require("../src/shared/TechniqueMath")
 local TouchMath = require("../src/shared/TouchMath")
+local BotTeam = require("../src/shared/BotTeam")
 local Trajectory = require("../src/shared/Trajectory")
 local Tune = require("../src/shared/Tune")
 local Zone = require("../src/shared/Zone")
@@ -114,7 +115,8 @@ export type Options = {
 	teamSize: number,
 	seed: number,
 	practice: boolean?, -- Stillpoint uses the practice cooldown (more picks per run)
-	stillpointChance: number?, -- override of the brain's 20 % (tests)
+	stillpointChance: number?, -- override of the brain's Stillpoint choice (tests)
+	difficulty: number?, -- T-083: BotBrain difficulty 0..1 (nil = Config.Bot.Difficulty, max)
 }
 
 export type Stats = { [string]: number }
@@ -477,7 +479,7 @@ function MatchSim.new(opts: Options): Sim
 				team = team,
 				side = side,
 				slot = slot,
-				role = if slot == 1 then "setter" elseif slot == 2 or slot == 5 then "hitter" else "def",
+				role = BotTeam.roleFor(slot, opts.teamSize), -- T-083: the 5-1 lineup in 6v6
 				pos = pos,
 				prevPos = pos,
 				vel = Vector3.zero,
@@ -502,6 +504,10 @@ function MatchSim.new(opts: Options): Sim
 		end
 	end
 	return sim
+end
+
+local function level(sim: Sim): number
+	return sim.opts.difficulty or Tune.get("Bot.Difficulty")
 end
 
 local function oneVsOne(sim: Sim): boolean
@@ -605,6 +611,9 @@ local function endRally(sim: Sim, winner: string, reason: string, detail: string
 	check(sim, Checks.score(before, sim.score, winner))
 	log(sim, `rally over: {reason} ({detail}) -> point {winner}`)
 	bump(sim, "reason_" .. reason)
+	-- T-083: which touch the rally ended on (e.g. reasonBy_Antenna_Spike)
+	local lt = sim.lastTouch
+	bump(sim, `reasonBy_{reason}_{if lt then (if lt.serve then "Serve" else lt.kind) else "none"}`)
 	bump(sim, "rallies")
 	bump(sim, "rallyTime", sim.game - sim.rallyStart)
 	bump(sim, "rallyTouches", sim.touchesThisRally)
@@ -772,6 +781,10 @@ local function spikeContactReason(sim: Sim, b: Bot, t: number, gPrev: number): s
 	return nil
 end
 
+-- T-083: forward declarations (defined with the Stillpoint helpers below).
+local mapDefenders: (Sim, Bot, number) -> ({ StillpointMath.Defender }, { any })
+local view: (Sim) -> { BotBrain.BotView }
+
 local function serverSpike(sim: Sim, b: Bot, t: number, gPrev: number): string
 	local ball = sim.ball :: Ball
 	local why = spikeContactReason(sim, b, t, gPrev)
@@ -791,7 +804,30 @@ local function serverSpike(sim: Sim, b: Bot, t: number, gPrev: number): string
 	local charge = TouchMath.spikeCharge(t - (b.spikeFrom or t))
 	local contact = Trajectory.positionAt(ball.traj, t)
 	local speedPower = power * TouchMath.spikeSpeed(charge) / Tune.get("Spike.MaxSpeed")
-	local aim = BotBrain.spikeAim(sim.rng, contact, speedPower, b.side, root.LookVector)
+	-- T-083: the best open cell against the opponents' positions; skip paths their block boxes would touch.
+	local defs = mapDefenders(sim, b, t)
+	local prepared = StillpointMath.prepare(defs)
+	local function covered(path: Trajectory, flight: number): boolean
+		return StillpointMath.pathCoveredByPrepared(
+			path,
+			prepared,
+			Config.Techniques.Stillpoint.PathSegments,
+			flight
+		) == "block"
+	end
+	-- (A jump serve aims this way in 6v6 only, like the floater's seam serve; smaller teams keep T-081's aim.)
+	local aim = if isServe and sim.opts.teamSize ~= 6
+		then BotBrain.spikeAim(sim.rng, contact, speedPower, b.side, root.LookVector)
+		else BotBrain.attackAim(
+			sim.rng,
+			level(sim),
+			contact,
+			speedPower,
+			b.side,
+			root.LookVector,
+			BotBrain.defenders(view(sim), other(b.team), BotBrain.reaction(level(sim))),
+			covered
+		)
 	local traj = TouchMath.buildSpike(ball.traj, t, aim, charge, power)
 	return commit(sim, b, traj, "Spike", if isServe then "Serve" else "Spike")
 end
@@ -917,7 +953,7 @@ end
 -- The hitter's map view of the opponents at the freeze. R-048: built like the server's freeze payload
 -- (Types.FreezeDefender per bot, keyed by id) and turned into defenders by StillpointMath.defendersFromPayload, the one
 -- helper the client map and a bot's pick both use.
-local function mapDefenders(sim: Sim, hitter: Bot, t: number): ({ StillpointMath.Defender }, { any })
+function mapDefenders(sim: Sim, hitter: Bot, t: number): ({ StillpointMath.Defender }, { any })
 	local payload: { [string]: any } = {}
 	local recs = {}
 	for _, b in sim.bots do
@@ -1102,7 +1138,7 @@ end
 
 -- Bots ------------------------------------------------------------------------------------------------------------
 
-local function view(sim: Sim): { BotBrain.BotView }
+function view(sim: Sim): { BotBrain.BotView }
 	local out = {}
 	for _, b in sim.bots do
 		table.insert(out, {
@@ -1116,6 +1152,7 @@ local function view(sim: Sim): { BotBrain.BotView }
 			stamina = b.stamina.value,
 			role = b.role,
 			slot = b.slot,
+			position = BotTeam.courtPosition(b.slot, sim.serverIdx[b.team], sim.opts.teamSize),
 		})
 	end
 	return out
@@ -1138,6 +1175,7 @@ local function replan(sim: Sim)
 		bots = view(sim),
 		oneVsOne = oneVsOne(sim),
 		rng = sim.rng,
+		difficulty = level(sim),
 	}
 	local chance = sim.opts.stillpointChance
 	local function ready(id: number): boolean
@@ -1190,6 +1228,7 @@ local function toss(sim: Sim, b: Bot, task: Task)
 			bots = view(sim),
 			oneVsOne = oneVsOne(sim),
 			rng = sim.rng,
+			difficulty = level(sim),
 		}
 		local me: BotBrain.BotView? = nil
 		for _, v in w.bots do
@@ -1216,7 +1255,7 @@ local function toss(sim: Sim, b: Bot, task: Task)
 			k
 		)
 		setBall(sim, traj, "Toss", b.id, sim.game, false)
-		local w = { dt = sim.dt, rng = sim.rng } :: any
+		local w = { dt = sim.dt, rng = sim.rng, difficulty = level(sim) } :: any
 		task.pressKind = "Serve"
 		task.pressAt = BotBrain.floaterPress(w, traj, root)
 		task.tossAt = nil
@@ -1747,8 +1786,21 @@ function MatchSim.rally(sim: Sim): string
 		{ team = nil, count = 0, last = nil, lastBlock = false, serving = serving, serveLive = false }
 	sim.rallyStart = sim.game
 	local n = sim.opts.teamSize
+	local views = view(sim)
+	local start: { [number]: Vector3 } = {}
+	for _, team in { "A", "B" } do
+		local mine = {}
+		for _, v in views do
+			if v.team == team then
+				table.insert(mine, v)
+			end
+		end
+		for id, p in BotBrain.startSpots(mine, n, team == serving) do
+			start[id] = p
+		end
+	end
 	for _, b in sim.bots do
-		local pos = BotBrain.baseSpot(b.side, b.slot, n)
+		local pos = start[b.id]
 		b.pos, b.prevPos, b.vel = pos, pos, Vector3.zero
 		b.facing = BotBrain.netFacing(b.side)
 		b.air, b.dive, b.chargeFrom, b.spikeFrom, b.press = nil, nil, nil, nil, nil
@@ -1769,7 +1821,15 @@ function MatchSim.rally(sim: Sim): string
 		BotBrain.range(sim.rng, -20, 20)
 	)
 	s.pos, s.prevPos, s.lastGroundedX = spot, spot, spot.X
-	s.task = BotBrain.serveTask(sim.rng, s.side, sim.game, spot)
+	s.task = BotBrain.serveTask(
+		sim.rng,
+		s.side,
+		sim.game,
+		spot,
+		-- T-083: the seam serve in 6v6 only (with 1..5 receivers it aced > 50 %); smaller teams keep T-081's aim.
+		if n == 6 then BotBrain.defenders(view(sim), other(serving), BotBrain.reaction(level(sim))) else nil,
+		level(sim)
+	)
 	s.serveHoldFrom = sim.game
 	log(sim, `rally {sim.rallyNo}: {serving} serves ({s.id}), score {sim.score.A}-{sim.score.B}`)
 	while not sim.ended do

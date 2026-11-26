@@ -322,10 +322,67 @@ local Config = {
 		VirtualLatency = 0.06, -- R-044 TUNE, s one way (a 120 ms round trip)
 		ServeDelay = 1.5, -- T-082 TUNE, s from a bot getting the serve ball to its serve task starting
 		Seed = 82, -- T-082, BotBrain RNG seed for each spawn
-		Difficulty = 1, -- T-082 / T-083: 0..1; 1 = max (no added error). Stillpoint pick: 1 = the max-margin open cell
+		Difficulty = 1, -- T-082 / T-083 TUNE: 0..1; 1 = max (no added error: no timing / aim noise, no added reaction; Stillpoint pick = the max-margin open cell)
 		StillpointThinkMin = 0.4, -- T-082 TUNE, s real time from a bot's freeze to its pick going out (random in min..max)
 		StillpointThinkMax = 1.2, -- T-082 TUNE, s (must stay < Techniques.Stillpoint.FreezeTime - Bot.VirtualLatency)
 		StillpointRedChance = 0.7, -- T-082 TUNE: below max difficulty, a random open cell this often, else a covered one
+		-- T-083 team AI. Difficulty 1 = max: no added reaction delay, no timing / aim noise (never bigger hitboxes or
+		-- extra speed: bots go through the same checks as a player). Lower values scale T-081's noise back in.
+		ExtraReaction = 0.15, -- T-083 TUNE, s of reaction delay added at difficulty 0 (x (1 - Difficulty))
+		CallTie = 0.05, -- T-083 TUNE, s: two intercept costs this close are a tie -> role priority decides
+		HandOff = 0.05, -- T-083 (outside review), s: an owner hands the ball off only if late by more than this
+		DivePenalty = 0.25, -- T-083 (outside review), s added to a dive's intercept cost
+		EmptySprintPenalty = 0.1, -- T-083 (outside review), s added when the run empties the bot's stamina
+		HitterReady = 0.6, -- T-083 (outside review), s a hitter needs at its approach spot before the set arrives
+		PassQualityRadius = 6, -- T-083 (outside review), studs: a pass landing farther from the setter target forbids the quick
+		PinInset = 3, -- T-083 TUNE, studs: pin hitters' net point at Z = +-(Court.halfWidth - this)
+		-- T-083 set choice: base value of each option; each blocker that can close on the hitter in time costs BlockerCost.
+		SetValue = { outside = 1.0, opposite = 1.0, middle = 1.2, pipe = 0.8 }, -- T-083 TUNE
+		BlockerCost = 0.6, -- T-083 TUNE
+		OutOfSystemBonus = 0.5, -- T-083 TUNE, high outside set value bonus after a bad pass
+		StillpointMargin = 0.25, -- T-083 TUNE, s: use Stillpoint (if ready) when the best open cell's margin is below this
+		TargetCell = 4, -- T-083 TUNE, studs: attack / serve target grid over the opponent's court
+		TargetInset = 1.5, -- T-083 TUNE, studs: targets stay this far inside the lines
+		MaxBlockers = 2, -- T-083 TUNE, blockers committed on one attack (6v6)
+		-- T-083 base spots, side-relative: x = studs from the net, r = studs to the team's right (facing the net).
+		-- Defence by court position 1..6 (1 right-back, 2 right-front, 3 middle-front, 4 left-front, 5 left-back,
+		-- 6 middle-back); Receive = the W's five spots; Approach by role; Cover offsets from the attacker (dr = studs
+		-- right of it).
+		Formations = {
+			-- T-083 TUNE, serve receive: a five-passer W filled by the non-setters (the setter waits at SetterTarget; a
+			-- per-position W left the setter's back-row spot empty and the seam serve aced it 1 in 3).
+			Receive = {
+				{ x = 20, r = -18 },
+				{ x = 30, r = 0 },
+				{ x = 20, r = 18 },
+				{ x = 46, r = -16 },
+				{ x = 46, r = 16 },
+			},
+			Defence = { -- T-083 TUNE, perimeter: front row at the net, back row deep and wide
+				[1] = { x = 42, r = 22 },
+				[2] = { x = 4, r = 20 },
+				[3] = { x = 3, r = 0 },
+				[4] = { x = 4, r = -20 },
+				[5] = { x = 42, r = -22 },
+				[6] = { x = 52, r = 0 },
+			},
+			Approach = { -- T-083 TUNE, transition: hitters wait here for the set
+				outside = { x = 12, r = -24 },
+				opposite = { x = 12, r = 24 },
+				middle = { x = 10, r = 0 },
+				pipe = { x = 20, r = -4 },
+			},
+			Cover = { -- T-083 TUNE, cup around our attacker's net point
+				{ x = 9, dr = -6 },
+				{ x = 9, dr = 6 },
+				{ x = 18, dr = 0 },
+				{ x = 32, dr = -14 },
+				{ x = 32, dr = 14 },
+			},
+			SetterTarget = { x = 6, r = 4 }, -- T-083 TUNE, where passes go and the setter waits
+			PinNetDistance = 7, -- T-083 TUNE, studs: outside / opposite set point off the net (4 sent 1 set in 10 over the antenna)
+			MiddleNetDistance = 4, -- T-083 TUNE, studs: middle quick set point off the net
+		},
 	},
 
 	Net = {

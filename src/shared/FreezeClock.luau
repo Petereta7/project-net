@@ -114,11 +114,18 @@ function FreezeClock.totalFinished(c: Clock): number
 end
 
 -- Real time t -> game time (t minus every frozen interval before it).
+-- T-083 (found by the 6v6 bot match): inside a freeze this returns the freeze's game instant exactly
+-- (start - frozen time before it). Computing t - (before + (t - start)) instead came out 1 ulp below the instant
+-- the frame before the freeze saw, so game time stepped back by 1e-14 s.
 function FreezeClock.shift(c: Clock, t: number): number
 	local total = 0
 	for _, f in c.freezes do
 		if f.start < t then
-			total += endAt(f, t) - f.start
+			local stop = endAt(f, t)
+			if t <= stop then
+				return f.start - total
+			end
+			total += stop - f.start
 		end
 	end
 	return t - total

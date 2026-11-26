@@ -5,6 +5,7 @@
 -- Usage: lune run tools/match_report [rallies=10000] [fps=60]
 -- Replay one match and print its full violation: lune run tools/match_report <rallies> <fps> <seed> [team] [practice]
 -- (team defaults to seed % 6 + 1; "practice" = the practice Stillpoint cooldown, as the CI spec uses)
+-- T-083: a fixed team size for every random match: lune run tools/match_report <rallies> <fps> team<N> (e.g. team6)
 local roblox = require("@lune/roblox") :: any
 local process = require("@lune/process")
 local globals = getfenv()
@@ -17,9 +18,10 @@ local PER_MATCH = 50
 local rallies = tonumber(process.args[1]) or 10000
 local fps = tonumber(process.args[2]) or 60
 local replay = tonumber(process.args[3])
+local fixedTeam = if process.args[3] then tonumber(string.match(process.args[3], "^team(%d)$")) else nil
 
 local function teamSize(seed: number): number
-	return seed % 6 + 1
+	return fixedTeam or seed % 6 + 1
 end
 
 if replay then
@@ -64,9 +66,10 @@ end
 local r = n("rallies")
 print(
 	string.format(
-		"== T-081 match report: %d rallies at %d fps (%d matches, %.0f s)",
+		"== T-081 match report: %d rallies at %d fps, team %s (%d matches, %.0f s)",
 		r,
 		fps,
+		if fixedTeam then tostring(fixedTeam) else "1..6",
 		matches,
 		os.clock() - t0
 	)

@@ -45,6 +45,47 @@ return function(test)
 		end
 	)
 
+	test(
+		"FreezeClock: game time never steps back by float noise at a freeze start (T-083, 6v6 seed 2)",
+		function()
+			-- The 6v6 bot match (seed 2, 60 fps) saw 112.58333333332983 -> 112.58333333332982 when this freeze began:
+			-- inside a freeze the clock must return the freeze's game instant exactly.
+			local c = FreezeClock.new()
+			for _, f in
+				{
+					{ start = 4.7166666666666552, untilT = 6.7166666666666552, stop = 6.0833333333333171 },
+					{ start = 13.983333333333558, untilT = 15.983333333333558, stop = 14.550000000000253 },
+					{ start = 21.699999999999982, untilT = 23.699999999999982, stop = 22.699999999999925 },
+					{ start = 30.483333333332929, untilT = 32.483333333332929, stop = 31.266666666666218 },
+					{ start = 43.016666666665778, untilT = 45.016666666665778, stop = 44.366666666665701 },
+					{ start = 51.699999999998731, untilT = 53.699999999998731, stop = 53.4166666666653 },
+					{ start = 60.383333333331684, untilT = 62.383333333331684, stop = 61.399999999998293 },
+					{ start = 68.733333333331331, untilT = 70.733333333331331, stop = 70.633333333331223 },
+					{ start = 78.266666666664236, untilT = 80.266666666664236, stop = 78.916666666664199 },
+					{ start = 86.349999999997223, untilT = 88.349999999997223, stop = 86.499999999997215 },
+					{ start = 94.016666666663568, untilT = 96.016666666663568, stop = 95.68333333333014 },
+					{ start = 103.18333333332983, untilT = 105.18333333332983, stop = 104.46666666666309 },
+					{ start = 110.99999999999616, untilT = 112.99999999999616, stop = 111.74999999999612 },
+					{ start = 118.83333333332916, untilT = 120.83333333332916, stop = 120.43333333332907 },
+				}
+			do
+				table.insert(c.freezes, { start = f.start, untilT = f.untilT, stop = f.stop })
+			end
+			local start = 128.38333333332906
+			local before = FreezeClock.shift(c, start)
+			expect.truthy(FreezeClock.begin(c, start, start + 2), "begin")
+			local prev = before
+			for k = 0, 130 do
+				local g = FreezeClock.shift(c, start + k / 60)
+				if k / 60 < 2 then
+					expect.equal(g, before, `frame {k} holds the instant`)
+				end
+				expect.truthy(g >= prev, `frame {k}: {prev} -> {g}`)
+				prev = g
+			end
+		end
+	)
+
 	test("FreezeClock: nested and back-to-back freezes are rejected; a later one stacks", function()
 		local c = FreezeClock.new()
 		expect.truthy(FreezeClock.begin(c, 10, 12), "first")
