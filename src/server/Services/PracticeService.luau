@@ -1,7 +1,12 @@
 --!strict
 -- PracticeService (T-013): solo practice ball machine (ROADMAP Tier 1). Active while Config.Practice.Enabled.
 --
--- A player picks a mode with Net.PracticeCommand { mode } (keys 6/7/8/9/0, see Actions). The machine then aims at
+-- T-048 mode "Serve" (key 5): the machine is idle. On entering the mode and Practice.Interval after each serve lands
+-- (or after a fault: the foot-fault drop / a missed toss land too), the player is moved to the serve spot
+-- (-(Court.halfLength() + Serve.BaselineGap), standing, 0) facing +X and ServeService:GiveBall hands them the ball.
+-- Leaving the mode (or another player taking the machine) takes the ball back.
+--
+-- A player picks a mode with Net.PracticeCommand { mode } (keys 5/6/7/8/9/0, see Actions). The machine then aims at
 -- that player (the last one who chose a mode): the first ball goes Config.Practice.StartDelay after the choice, and
 -- each next one Config.Practice.Interval after the previous rally ends (BallService.Landed, which also covers net
 -- bounces that land, antenna faults and balls touched by the player). "Off" stops it. Launch maths is pure, in
@@ -20,11 +25,13 @@ local ServerStorage = game:GetService("ServerStorage")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Court = require(ReplicatedStorage.Shared.Court)
 local Net = require(ReplicatedStorage.Shared.Net)
 local PracticeMath = require(ReplicatedStorage.Shared.PracticeMath)
 local Trajectory = require(ReplicatedStorage.Shared.Trajectory)
 local Tune = require(ReplicatedStorage.Shared.Tune)
 local BallService = require(script.Parent.BallService)
+local ServeService = require(script.Parent.ServeService)
 
 type Mode = PracticeMath.Mode
 
@@ -60,10 +67,32 @@ local function moveMachine(z: number)
 	end
 end
 
+-- T-048: move `player` to the side A serve spot, facing +X, and hand them the ball.
+local function giveServe(player: Player, root: BasePart)
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not character or not humanoid then
+		return
+	end
+	local x = -(Court.halfLength() + Config.Serve.BaselineGap)
+	local y = Court.FLOOR_Y + humanoid.HipHeight + root.Size.Y / 2
+	local pos = Vector3.new(x, y, 0)
+	character:PivotTo(CFrame.lookAt(pos, pos + Vector3.xAxis))
+	root.AssemblyLinearVelocity = Vector3.zero
+	ServeService:GiveBall(player)
+	print(
+		string.format("[NET] Practice serve: %s holds the ball at (%.2f, %.2f, %.2f)", player.Name, x, y, 0)
+	)
+end
+
 local function launch()
 	local player = target
 	local root = player and rootOf(player)
 	if mode == "Off" or not player or not root then
+		return
+	end
+	if mode == "Serve" then
+		giveServe(player, root)
 		return
 	end
 	local l = PracticeMath.launch(mode, root.Position, function()
@@ -97,9 +126,19 @@ local function setMode(player: Player, newMode: unknown): boolean
 	if not Config.Practice.Enabled or not PracticeMath.isMode(newMode) then
 		return false
 	end
+	local previous = target
+	if previous then
+		ServeService:TakeBall(previous) -- T-048: a mode change ends any held serve
+	end
 	mode = newMode :: Mode
 	target = player
-	nextLaunchAt = if mode == "Off" then nil else now() + Tune.get("Practice.StartDelay")
+	if mode == "Off" then
+		nextLaunchAt = nil
+	elseif mode == "Serve" then
+		nextLaunchAt = now() -- T-048: the ball at once
+	else
+		nextLaunchAt = now() + Tune.get("Practice.StartDelay")
+	end
 	print(string.format("[NET] Practice mode %s (%s)", mode, player.Name))
 	return true
 end

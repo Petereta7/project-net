@@ -84,6 +84,20 @@
 -- On success: no stamina (paid at the dive start), MarkDiveTouched, AddTouch, TouchMath.buildDive toward the diver's
 -- own mid-court (side of the root), log "[NET] Dive by <name> ...", BallService:SetTrajectory(traj, "Dive", userId).
 --
+-- Serve (T-048, GDD 3.10), the floater hit on the server's own toss. Before every kind: TouchMath.tossTouchReason on
+-- the live ball (BallService:GetLiveTouch) -> "toss" (a Toss is only hittable by its toucher with a Serve; the
+-- foot-fault drop has no toucher) or "not_toss" (a Serve on anything but a Toss). Then the same no_ball / stale /
+-- no_character / root_mismatch checks, and
+--   out_of_range   the ball path over TouchMath.serverSweepSegment(traj, t) misses the serve sphere of the root
+--                  (TouchMath.serveSweepHit: Serve.HitRadius x Zone hitbox mult + Config.Net.HitTolerance)
+--   airborne       the rewound sample is not grounded (the jump serve is T-049)
+--   foot_fault     the reported root or the rewound sample is not behind the server's own baseline
+--                  (Court.behindBaseline; side = the side the toss started on). ServeService:Fault logs
+--                  "[NET] Serve fault: foot_fault (x = ...)" and drops the toss.
+-- On success: no stamina (GDD has no serve cost), power = Zone power, AddTouch, TouchMath.buildServe, log
+-- "[NET] Serve by <name> ...", ServeService:OnServeHit, BallService:SetTrajectory(traj, "Serve", userId, clientTime,
+-- serve = true).
+--
 -- A-020: every kind above (Receive, Set, Spike / Feint, Block, Dive) judges against the request's `root` when present (resolveRoot:
 -- root_mismatch if it is farther than RootTrustDistance from every history sample since t - MaxRewind; otherwise it
 -- replaces the rewound sample for the hitbox and facing) and logs "[NET] root offset X.XX (<kind> by <name>)" per
@@ -101,6 +115,7 @@ local Workspace = game:GetService("Workspace")
 
 local BallSim = require(ReplicatedStorage.Shared.BallSim)
 local Config = require(ReplicatedStorage.Shared.Config)
+local Court = require(ReplicatedStorage.Shared.Court)
 local DiveMath = require(ReplicatedStorage.Shared.DiveMath)
 local Net = require(ReplicatedStorage.Shared.Net)
 local TouchMath = require(ReplicatedStorage.Shared.TouchMath)
@@ -109,6 +124,7 @@ local Tune = require(ReplicatedStorage.Shared.Tune)
 local Types = require(ReplicatedStorage.Shared.Types)
 local BallService = require(script.Parent.BallService)
 local PlayerStateService = require(script.Parent.PlayerStateService)
+local ServeService = require(script.Parent.ServeService)
 
 -- T-019: the server's Humanoid state and FloorMaterial of a client-owned character lag the client and often disagree
 -- (measured mid-jump: state Running with FloorMaterial Air, or Freefall with Plastic). Each flag is permissive for the
@@ -669,6 +685,76 @@ local function dive(player: Player, request: Request, t: number): string
 	return "ok"
 end
 
+-- T-048: the floater serve hit on this player's own toss (TouchMath.tossTouchReason already passed).
+local function serve(player: Player, request: Request, t: number): string
+	local traj, sample, reason = liveBallAndSample(player, t)
+	if not traj or not sample then
+		return reject(player, request, reason or "no_ball")
+	end
+	local rootCFrame, offset, _, rootReason = resolveRoot(player, request, t, sample)
+	if not rootCFrame then
+		return reject(player, request, rootReason or "root_mismatch")
+	end
+	local zone = PlayerStateService:GetZoneMultipliers(player)
+	local hitboxMult = if zone then zone.hitbox else 1
+	local ballBefore, ballAfter = TouchMath.serverSweepSegment(traj, t)
+	if
+		not TouchMath.serveSweepHit(ballBefore, ballAfter, rootCFrame, hitboxMult, Config.Net.HitTolerance)
+	then
+		return reject(player, request, "out_of_range")
+	end
+	if not sample.grounded then
+		return reject(player, request, "airborne")
+	end
+	-- Foot fault: both the reported root and the server's own rewound sample must be behind the baseline (the
+	-- reported root alone may be up to RootTrustDistance off).
+	local side: Court.Side = Court.sideOf(traj.p0)
+	local x = rootCFrame.Position.X
+	local sampleX = sample.cframe.Position.X
+	if not Court.behindBaseline(x, side) or not Court.behindBaseline(sampleX, side) then
+		ServeService:Fault(player, "foot_fault", if Court.behindBaseline(x, side) then sampleX else x)
+		return reject(player, request, "foot_fault")
+	end
+
+	local power = if zone then zone.power else 1
+	PlayerStateService:AddTouch(player)
+	local newTraj = TouchMath.buildServe(
+		traj,
+		t,
+		rootCFrame.LookVector,
+		request.aim,
+		if side == "A" then -1 else 1,
+		power
+	)
+	local contact = newTraj.p0
+	local landTime, landPos = Trajectory.landing(newTraj, BallSim.floorContactY())
+	local v0 = newTraj.v0
+	print(
+		string.format(
+			"[NET] Serve by %s power %.2f pitch %.1f rewind %.3f s %.3f s after the toss contact (%.2f, %.2f, %.2f) v0 (%.3f, %.3f, %.3f) -> target (%.2f, %.2f, %.2f) after %.3f s (if unblocked by the net)",
+			player.Name,
+			power,
+			TouchMath.pitchDegrees(request.aim),
+			now() - t,
+			t - traj.t0,
+			contact.X,
+			contact.Y,
+			contact.Z,
+			v0.X,
+			v0.Y,
+			v0.Z,
+			landPos.X,
+			landPos.Y,
+			landPos.Z,
+			landTime - t
+		)
+	)
+	logRootOffset(player, "Serve", offset)
+	ServeService:OnServeHit(player)
+	BallService:SetTrajectory(newTraj, "Serve", player.UserId, request.clientTime, true)
+	return "ok"
+end
+
 -- Net.TouchRequest handler. Returns a result string for the debug bridge.
 local function onTouchRequest(player: Player, payload: unknown): string
 	local request = parse(payload)
@@ -676,7 +762,14 @@ local function onTouchRequest(player: Player, payload: unknown): string
 		return "ignored"
 	end
 	local t = TouchMath.rewindTime(request.clientTime, now())
-	if request.kind == "Receive" then
+	local liveKind, liveToucher = BallService:GetLiveTouch()
+	local tossReason = TouchMath.tossTouchReason(liveKind, liveToucher, player.UserId, request.kind)
+	if tossReason then
+		return reject(player, request, tossReason)
+	end
+	if request.kind == "Serve" then
+		return serve(player, request, t)
+	elseif request.kind == "Receive" then
 		return receive(player, request, t)
 	elseif request.kind == "Set" then
 		return set(player, request, t)

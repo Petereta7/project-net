@@ -34,6 +34,12 @@ function Court.sideOf(pos: Vector3): Side
 	return if pos.X < 0 then "A" else "B"
 end
 
+-- T-048: is a root at `x` behind its own baseline (the serve foot-fault rule)? On `side`'s half and |x| >= halfLength.
+function Court.behindBaseline(x: number, side: Side): boolean
+	local own = if side == "A" then x < 0 else x > 0
+	return own and math.abs(x) >= Court.halfLength()
+end
+
 -- Height of the top of the net (studs above the floor).
 function Court.netTopY(): number
 	return Config.Court.NetHeight

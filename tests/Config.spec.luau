@@ -116,10 +116,7 @@ return function(test)
 		expect.truthy(Config.Movement.WalkSpeed < Config.Movement.SprintSpeed, "Walk < Sprint")
 		expect.truthy(Config.Jump.MinHeight < Config.Jump.MaxHeight, "Jump min < max")
 		expect.truthy(Config.Spike.MinSpeed < Config.Spike.MaxSpeed, "Spike min < max")
-		expect.truthy(
-			Config.Serve.FloaterCurveCountMin <= Config.Serve.FloaterCurveCountMax,
-			"Floater curve count min <= max"
-		)
+		expect.truthy(Config.Serve.ShortDepth <= Config.Serve.LongDepth, "Serve short depth <= long depth")
 		expect.truthy(Config.Rules.SetsCasual <= Config.Rules.SetsRanked, "Casual sets <= Ranked sets")
 	end)
 

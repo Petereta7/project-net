@@ -12,7 +12,7 @@
 -- the same task, and its readers call Tune.get at use time.
 -- Deliberately NOT listed (T-038): Net.* (lag-compensation / anti-cheat limits: MaxRewind, LandingGrace, HitSweepTime),
 -- Ball.ReconcileTime / PredictionTimeout (netcode), Feint.MaxFlightTime / FallbackFlightTime (solver limits),
--- Dive.VaultWindow, Serve.*, Match.*, Techniques.* (not built yet), Debug.*. Stamina.Max stays unlisted too
+-- Dive.VaultWindow, Serve.Clock / BaselineGap / Hold* / Hand* / MaxFlightTime (T-048), Match.*, Techniques.* (not built yet), Debug.*. Stamina.Max stays unlisted too
 -- (Tune.spec's "unlisted path" case relies on it).
 
 local Config = require("./Config")
@@ -100,6 +100,18 @@ add("Dive", "Dive.Recovery", 0.05) -- T-038
 add("Dive", "Dive.LandBuffer", 0.01) -- T-038
 add("Dive", "Dive.HitWindowAfter", 0.01) -- T-038
 
+-- T-048 serve.
+add("Serve", "BallFeel.Toss.GravityScale", 0.05, 0.3, 3)
+add("Serve", "BallFeel.Toss.Drag", 0.01, 0, 2)
+add("Serve", "Serve.FloaterTossHeight", 0.25)
+add("Serve", "Serve.HitRadius", 0.1)
+add("Serve", "Serve.BufferTime", 0.005)
+add("Serve", "Serve.ShortDepth", 0.5)
+add("Serve", "Serve.LongDepth", 1)
+add("Serve", "Serve.MaxYawDegrees", 1)
+add("Serve", "Serve.NetClearance", 0.1)
+add("Serve", "Serve.FloaterFlightTime", 0.05)
+
 add("Jump", "Jump.MinHeight", 0.1)
 add("Jump", "Jump.MaxHeight", 0.25)
 add("Jump", "Jump.ChargeTime", 0.025)
@@ -181,6 +193,7 @@ TuneList.Groups = table.freeze({
 	"Feint",
 	"Block",
 	"Dive",
+	"Serve",
 	"Jump",
 	"Movement",
 	"Stamina",
@@ -195,6 +208,7 @@ TuneList.Pairs = table.freeze({
 	{ low = "Receive.ShortDistance", high = "Receive.LongDistance" },
 	{ low = "Set.ShortDistance", high = "Set.LongDistance" },
 	{ low = "Jump.MinHeight", high = "Jump.MaxHeight" },
+	{ low = "Serve.ShortDepth", high = "Serve.LongDepth" }, -- T-048
 } :: { Pair })
 
 TuneList.defaultOf = defaultOf

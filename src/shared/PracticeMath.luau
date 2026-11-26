@@ -27,7 +27,7 @@ local Court = require("./Court")
 local Tune = require("./Tune")
 local Types = require("./Types")
 
-export type Mode = "Off" | "Receive" | "Set" | "Spike" | "Block"
+export type Mode = "Off" | "Receive" | "Set" | "Spike" | "Block" | "Serve"
 
 export type Launch = {
 	p0: Vector3,
@@ -54,7 +54,7 @@ end
 
 local PracticeMath = {}
 
-PracticeMath.Modes = table.freeze({ "Off", "Receive", "Set", "Spike", "Block" } :: { Mode })
+PracticeMath.Modes = table.freeze({ "Off", "Receive", "Set", "Spike", "Block", "Serve" } :: { Mode })
 
 function PracticeMath.isMode(value: unknown): boolean
 	return type(value) == "string" and table.find(PracticeMath.Modes, value :: any) ~= nil
@@ -82,9 +82,14 @@ function PracticeMath.spikeApexY(): number
 	return Court.netTopY() + Tune.get("Jump.MaxHeight") * p.SpikeReachFraction + p.SpikeApexAboveReach
 end
 
--- Launch for `mode` (not "Off") aimed at a player standing at `playerPos` (only X/Z are used).
+-- T-048: does `mode` run the ball machine? ("Off" doesn't; "Serve" hands the player the ball instead.)
+function PracticeMath.hasMachine(mode: Mode): boolean
+	return mode ~= "Off" and mode ~= "Serve"
+end
+
+-- Launch for `mode` (a machine mode, see hasMachine) aimed at a player standing at `playerPos` (only X/Z are used).
 function PracticeMath.launch(mode: Mode, playerPos: Vector3, rand: () -> number): Launch
-	assert(mode ~= "Off", "PracticeMath.launch: mode Off has no launch")
+	assert(PracticeMath.hasMachine(mode), `PracticeMath.launch: mode {mode} has no launch`)
 	local p = Config.Practice
 	local kind: Types.TouchKind = feelKind(mode)
 	local g, k = BallSim.feelFor(kind)

@@ -49,7 +49,11 @@ return function(test)
 		for _, mode in PracticeMath.Modes do
 			expect.truthy(PracticeMath.isMode(mode), mode)
 		end
-		expect.equal(PracticeMath.isMode("Serve"), false, "unknown string")
+		expect.equal(PracticeMath.isMode("Jump"), false, "unknown string")
+		expect.truthy(PracticeMath.isMode("Serve"), "T-048 Serve")
+		expect.equal(PracticeMath.hasMachine("Serve"), false, "Serve has no machine")
+		expect.equal(PracticeMath.hasMachine("Off"), false, "Off has no machine")
+		expect.truthy(PracticeMath.hasMachine("Receive"), "Receive machine")
 		expect.equal(PracticeMath.isMode(1), false, "number")
 		expect.equal(PracticeMath.isMode(nil), false, "nil")
 	end)

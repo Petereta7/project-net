@@ -3,7 +3,8 @@
 
 export type TeamId = "A" | "B"
 
-export type TouchKind = "Serve" | "Receive" | "Set" | "Spike" | "Feint" | "Block" | "Dive"
+-- T-048: "Toss" is a trajectory kind only (the serve toss); it is never sent as a touch request.
+export type TouchKind = "Serve" | "Receive" | "Set" | "Spike" | "Feint" | "Block" | "Dive" | "Toss"
 
 -- Lateral sinusoid added to a trajectory (floater wobble, curve techniques). GDD 3.1 / T-004.
 export type Curve = {
@@ -35,6 +36,7 @@ export type BallTrajectoryPayload = {
 	kind: TouchKind,
 	toucher: number?, -- UserId of last toucher; nil for debug launches
 	requestTime: number?, -- R-005: raw clientTime of the touch request this answers; nil for bounces/tape/drop/launches
+	serve: boolean?, -- T-048: true on a serve's trajectory (and its net bounces / tape / drop); nil otherwise
 }
 
 -- Client -> server. Every field is untrusted and must be type-checked and clamped (ARCHITECTURE 3.4).
@@ -54,7 +56,7 @@ export type TouchRequestPayload = {
 -- Server -> requesting client when a touch is invalid, so it can cancel FX.
 -- Reasons (T-015): "unsupported_kind", "no_ball", "stale", "no_character", "not_grounded", "not_in_stance",
 -- "out_of_range"; T-019: "not_airborne", "root_mismatch"; T-023: "too_far_from_net", "not_blocking", "wrong_direction",
--- "already_blocked"; T-024: "not_diving", "dive_used".
+-- "already_blocked"; T-024: "not_diving", "dive_used"; T-048: "toss", "not_toss", "airborne", "foot_fault".
 export type TouchRejectedPayload = {
 	kind: TouchKind,
 	clientTime: number,
@@ -107,8 +109,14 @@ export type ActionStatePayload = {
 	poseCharge: number?,
 }
 
+-- Client -> server (T-048): toss the held serve ball. Untrusted: the server checks `kind` ("Floater"; "Jump" is T-049),
+-- that this player holds the ball, is grounded, and a rate limit.
+export type ServeTossPayload = {
+	kind: string,
+}
+
 -- Client -> server (T-013): choose the practice ball machine mode. Untrusted: the server checks `mode` is one of
--- PracticeMath.Modes ("Off" | "Receive" | "Set" | "Spike" | "Block").
+-- PracticeMath.Modes ("Off" | "Receive" | "Set" | "Spike" | "Block" | "Serve").
 export type PracticeCommandPayload = {
 	mode: string,
 }

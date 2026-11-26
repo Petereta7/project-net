@@ -26,6 +26,7 @@ export type Action =
 	| "PracticeSet"
 	| "PracticeSpike"
 	| "PracticeBlock"
+	| "PracticeServe" -- T-048
 	| "PracticeOff"
 
 export type Binding = Enum.KeyCode | Enum.UserInputType
@@ -71,6 +72,7 @@ Actions.List = table.freeze({
 	"PracticeSet",
 	"PracticeSpike",
 	"PracticeBlock",
+	"PracticeServe",
 	"PracticeOff",
 } :: { Action })
 
@@ -103,6 +105,7 @@ Actions.DefaultBindings = table.freeze({
 	PracticeSet = { Enum.KeyCode.Seven },
 	PracticeSpike = { Enum.KeyCode.Eight },
 	PracticeBlock = { Enum.KeyCode.Nine },
+	PracticeServe = { Enum.KeyCode.Five }, -- T-048
 	PracticeOff = { Enum.KeyCode.Zero },
 } :: { [Action]: { Binding } })
 

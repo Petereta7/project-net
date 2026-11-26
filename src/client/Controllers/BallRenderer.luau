@@ -25,9 +25,14 @@
 -- drawn track (next touch, practice launch, prediction) cancels it at once. The dead ball is never "in flight", so
 -- it is not touchable and the landing marker stays hidden.
 
+-- T-048 held serve ball: every character with the attribute NetServeHold = true gets a cosmetic ball drawn at its
+-- TouchMath.serveHoldPoint (one pooled part per holder, removed when the attribute goes false). The real ball is
+-- cleared by the server while someone holds. GetToucher tells ActionController whose toss is in the air.
+
 -- T-043: the drawn path's local net / tape hits and the dead ball's floor bounces play ContactFeedback thumps; Predict
 -- plays the hitter's own touch at once.
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
@@ -38,6 +43,7 @@ local Court = require(ReplicatedStorage.Shared.Court)
 local DeadBall = require(ReplicatedStorage.Shared.DeadBall)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Reconcile = require(ReplicatedStorage.Shared.Reconcile)
+local TouchMath = require(ReplicatedStorage.Shared.TouchMath)
 local Trajectory = require(ReplicatedStorage.Shared.Trajectory)
 local Types = require(ReplicatedStorage.Shared.Types)
 local ClientSettings = require(script.Parent.Parent.ClientSettings)
@@ -66,6 +72,7 @@ type Track = {
 	traj: Trajectory,
 	plan: BallSim.Plan,
 	kind: Types.TouchKind, -- T-023: touch kind of the path (the server's payload.kind, or the predicted kind)
+	toucher: number?, -- T-048: UserId of the toucher (payload.toucher; the local player for a prediction)
 	shownAt: number, -- R-008: server time the client got this path (broadcast receipt / prediction)
 }
 
@@ -116,8 +123,45 @@ local function makePart(name: string): Part
 	return part
 end
 
-local function newTrack(traj: Trajectory, kind: Types.TouchKind): Track
-	return { traj = traj, plan = BallSim.plan(traj), kind = kind, shownAt = Workspace:GetServerTimeNow() }
+local function newTrack(traj: Trajectory, kind: Types.TouchKind, toucher: number?): Track
+	return {
+		traj = traj,
+		plan = BallSim.plan(traj),
+		kind = kind,
+		toucher = toucher,
+		shownAt = Workspace:GetServerTimeNow(),
+	}
+end
+
+-- T-048: cosmetic held serve balls, one per holding character.
+local HOLD_ATTRIBUTE = "NetServeHold"
+local heldBalls: { [Model]: Part } = {}
+
+local function renderHeldBalls()
+	local seen: { [Model]: boolean } = {}
+	for _, p in Players:GetPlayers() do
+		local character = p.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		if character and root and root:IsA("BasePart") and character:GetAttribute(HOLD_ATTRIBUTE) == true then
+			seen[character] = true
+			local part = heldBalls[character]
+			if not part then
+				local newPart = ball:Clone()
+				newPart.Name = "HeldBall"
+				heldBalls[character] = newPart
+				part = newPart
+			end
+			local held = part :: Part
+			held.CFrame = CFrame.new(TouchMath.serveHoldPoint(root.CFrame))
+			held.Parent = Workspace
+		end
+	end
+	for character, part in heldBalls do
+		if not seen[character] then
+			part:Destroy()
+			heldBalls[character] = nil
+		end
+	end
 end
 
 -- Predict net bounces / tape deflections / antenna drops locally (same deterministic BallSim as the server) so the
@@ -178,7 +222,8 @@ local function onTrajectory(payload: Types.BallTrajectoryPayload?)
 	end
 	local track = newTrack(
 		Trajectory.new(payload.p0, payload.v0, payload.t0, payload.curves, payload.gravity, payload.drag),
-		payload.kind
+		payload.kind,
+		payload.toucher
 	)
 	authoritative = track
 	ball.Parent = Workspace
@@ -234,6 +279,7 @@ local function onRejected(payload: Types.TouchRejectedPayload)
 end
 
 local function render()
+	renderHeldBalls()
 	local p = pending
 	if p and os.clock() - p.sentAt > Config.Ball.PredictionTimeout then
 		cancelPrediction("timeout")
@@ -358,13 +404,19 @@ function BallRenderer:GetTrajectoryKind(): Types.TouchKind?
 	return if track then track.kind else nil
 end
 
+-- T-048: the UserId of whoever touched the drawn path (the tosser of a Toss), nil when hidden / for launches.
+function BallRenderer:GetToucher(): number?
+	local track = drawn
+	return if track then track.toucher else nil
+end
+
 -- T-017: draw `traj` (the local player's predicted touch, sent with `clientTime`) at once, until the server answers.
 function BallRenderer:Predict(traj: Trajectory, clientTime: number, kind: Types.TouchKind)
 	if not authoritative then
 		return
 	end
 	blend = nil
-	drawn = newTrack(traj, kind)
+	drawn = newTrack(traj, kind, Players.LocalPlayer.UserId)
 	pending = { clientTime = clientTime, kind = kind, sentAt = os.clock() }
 	ContactFeedback:Predicted(kind, traj.p0, clientTime) -- T-043: thump + puff at the predicted contact, now
 	print(

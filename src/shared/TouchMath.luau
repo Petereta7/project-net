@@ -793,4 +793,177 @@ function TouchMath.clampEntryTime(entryTime: number, drawnStartTime: number?): n
 	return math.max(entryTime, drawnStartTime)
 end
 
+-- T-048 serve (GDD 3.10) --------------------------------------------------------------------------------------------
+-- The server holds the ball at serveHoldPoint (cosmetic until the toss). The floater toss goes straight up
+-- Serve.FloaterTossHeight with the Toss ball feel; the floater is hit inside a sphere above the head (serveHand) and
+-- flies, with the Serve feel and no curve, to a target `depth` past the net along the (yaw-clamped) aim, slow enough
+-- to clear the net top by Serve.NetClearance (serveFlightTime). `side` = -1 for a server on side A, +1 on side B.
+
+-- T-048: where the held ball sits / the toss starts: root + up x Serve.HoldUp + horizontal facing x Serve.HoldForward.
+function TouchMath.serveHoldPoint(root: CFrame): Vector3
+	local s = Config.Serve
+	local facing = TouchMath.flatUnit(root.LookVector) or Vector3.xAxis
+	return root.Position + Vector3.yAxis * s.HoldUp + facing * s.HoldForward
+end
+
+-- T-048: the floater toss launch velocity: straight up, apex Serve.FloaterTossHeight above the start (Toss feel).
+function TouchMath.floaterTossVelocity(): Vector3
+	local g, k = BallSim.feelFor("Toss")
+	return Vector3.new(0, BallSim.apexLaunchSpeed(Tune.get("Serve.FloaterTossHeight"), g, k), 0)
+end
+
+-- T-048: the floater hit sphere (centre, radius) of a root at `root`: root + up x Serve.HandUp + horizontal facing x
+-- Serve.HandForward, radius Serve.HitRadius x `hitboxMult` (Zone).
+function TouchMath.serveHand(root: CFrame, hitboxMult: number): (Vector3, number)
+	local s = Config.Serve
+	local facing = TouchMath.flatUnit(root.LookVector) or Vector3.xAxis
+	return root.Position + Vector3.yAxis * s.HandUp + facing * s.HandForward,
+		Tune.get("Serve.HitRadius") * hitboxMult
+end
+
+-- T-048: where along the ball centre's move `from` -> `to` it first enters the serve sphere (radius + `tolerance`), or nil.
+function TouchMath.serveSweepFraction(
+	from: Vector3,
+	to: Vector3,
+	root: CFrame,
+	hitboxMult: number,
+	tolerance: number
+): number?
+	local centre, radius = TouchMath.serveHand(root, hitboxMult)
+	return TouchMath.segmentHitsSphere(from, to, centre, radius + tolerance)
+end
+
+-- T-048: does the ball centre's move `from` -> `to` touch the serve sphere?
+function TouchMath.serveSweepHit(
+	from: Vector3,
+	to: Vector3,
+	root: CFrame,
+	hitboxMult: number,
+	tolerance: number
+): boolean
+	return TouchMath.serveSweepFraction(from, to, root, hitboxMult, tolerance) ~= nil
+end
+
+-- T-048: the serve's horizontal direction: the flat `aim` (character facing `look` if the aim is vertical), yaw
+-- clamped to +-Serve.MaxYawDegrees around straight across (-side x X). An aim pointing back (or exactly sideways)
+-- goes straight across.
+function TouchMath.serveDirection(aim: Vector3, look: Vector3, side: number): Vector3
+	local across = Vector3.new(-side, 0, 0)
+	local dir = TouchMath.flatUnit(aim) or TouchMath.flatUnit(look) or across
+	local cosA = dir:Dot(across)
+	if cosA <= 1e-9 then
+		return across
+	end
+	local yaw = math.atan2(dir.Z, cosA) -- signed angle from `across` toward +Z
+	local maxYaw = math.rad(Tune.get("Serve.MaxYawDegrees"))
+	yaw = math.clamp(yaw, -maxYaw, maxYaw)
+	return Vector3.new(across.X * math.cos(yaw), 0, math.sin(yaw))
+end
+
+-- T-048: how far past the net a serve lands: lerp(ShortDepth, LongDepth, 1 - |pitch| / 90) x power.
+function TouchMath.serveDepth(pitchDeg: number, power: number): number
+	local p = math.abs(math.clamp(pitchDeg, -90, 90))
+	local short, long = Tune.get("Serve.ShortDepth"), Tune.get("Serve.LongDepth")
+	return (short + (long - short) * (1 - p / 90)) * power
+end
+
+-- T-048: the serve's floor target from `contact`: on the serveDirection line at X = -side x serveDepth, Y = floor contact.
+function TouchMath.serveTarget(
+	contact: Vector3,
+	aim: Vector3,
+	look: Vector3,
+	side: number,
+	power: number
+): Vector3
+	local dir = TouchMath.serveDirection(aim, look, side)
+	local x = -side * TouchMath.serveDepth(TouchMath.pitchDegrees(aim), power)
+	local s = (x - contact.X) / dir.X
+	return Vector3.new(x, BallSim.floorContactY(), contact.Z + dir.Z * s)
+end
+
+-- T-048: height of the solved serve path (contact -> target in `flight` s, gravity g, drag k) where it crosses X = 0;
+-- the contact height if it never crosses.
+function TouchMath.serveNetCrossingY(
+	contact: Vector3,
+	target: Vector3,
+	flight: number,
+	g: number,
+	k: number
+): number
+	local traj = Trajectory.new(contact, BallSim.solveLaunch(contact, target, flight, g, k), 0, nil, g, k)
+	local tc = Trajectory.planeCrossTime(traj, "X", 0)
+	if not tc then
+		return contact.Y
+	end
+	return Trajectory.positionAt(traj, tc).Y
+end
+
+local SERVE_MIN_FLIGHT = 0.3 -- T-048, s: the net-clearance search starts here
+local SERVE_BISECTIONS = 40 -- T-048
+
+-- T-048: the serve's flight time and the smallest flight that clears the net, (T, Tclear). Tclear = the smallest T in
+-- [0.3, Serve.MaxFlightTime] whose path crosses X = 0 at least Court.netTopY() + Serve.NetClearance high (bisection,
+-- 40 iterations; the crossing height grows with T); MaxFlightTime if even that can't clear.
+-- T = max(Serve.FloaterFlightTime, Tclear).
+function TouchMath.serveFlightTime(contact: Vector3, target: Vector3, g: number, k: number): (number, number)
+	local clearY = Court.netTopY() + Tune.get("Serve.NetClearance")
+	local lo, hi = SERVE_MIN_FLIGHT, Config.Serve.MaxFlightTime
+	local tClear: number
+	if TouchMath.serveNetCrossingY(contact, target, lo, g, k) >= clearY then
+		tClear = lo
+	elseif TouchMath.serveNetCrossingY(contact, target, hi, g, k) < clearY then
+		tClear = hi
+	else
+		for _ = 1, SERVE_BISECTIONS do
+			local m = (lo + hi) / 2
+			if TouchMath.serveNetCrossingY(contact, target, m, g, k) >= clearY then
+				hi = m
+			else
+				lo = m
+			end
+		end
+		tClear = hi
+	end
+	return math.max(Tune.get("Serve.FloaterFlightTime"), tClear), tClear
+end
+
+-- T-048: the floater serve trajectory for a hit at time `t` on the toss `old` (server and predicting client).
+-- `look` = server's facing (fallback when the aim is vertical), `aim` = camera LookVector (yaw -> direction, pitch ->
+-- depth), `side` = -1 on side A / +1 on side B, `power` scales the depth. Serve ball feel, no curve.
+function TouchMath.buildServe(
+	old: Trajectory.Trajectory,
+	t: number,
+	look: Vector3,
+	aim: Vector3,
+	side: number,
+	power: number
+): Trajectory.Trajectory
+	local contact = Trajectory.positionAt(old, t)
+	local g, k = BallSim.feelFor("Serve")
+	local target = TouchMath.serveTarget(contact, aim, look, side, power)
+	local flight = TouchMath.serveFlightTime(contact, target, g, k)
+	return Trajectory.new(contact, BallSim.solveLaunch(contact, target, flight, g, k), t, nil, g, k)
+end
+
+-- T-048: may `userId` send a `requestKind` touch on the live ball (`liveKind`, `liveToucher`; nil = no live ball)?
+-- nil = yes. A Toss can only be hit by its toucher, and only with a Serve ("toss": anyone else / any other kind; T-049
+-- adds the jump-serve spike). A Serve needs a live Toss ("not_toss").
+function TouchMath.tossTouchReason(
+	liveKind: string?,
+	liveToucher: number?,
+	userId: number,
+	requestKind: string
+): string?
+	if liveKind == "Toss" then
+		if liveToucher == nil or liveToucher ~= userId or requestKind ~= "Serve" then
+			return "toss"
+		end
+		return nil
+	end
+	if requestKind == "Serve" and liveKind ~= nil then
+		return "not_toss"
+	end
+	return nil
+end
+
 return TouchMath

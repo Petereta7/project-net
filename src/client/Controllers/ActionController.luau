@@ -53,6 +53,13 @@
 -- for a buffered fire, nil if it was inside at the release / automatic block & dive), clientTime }. A receive / set /
 -- spike buffer that runs out (or a spike that lands first) emits { outcome = "whiff", kind, late }: `late` = s between
 -- the last frame the drawn ball's sweep touched that hitbox and the release, if within Debug.ReadoutLateWindow.
+-- T-048 Serve (GDD 3.10): while our character holds the serve ball (attribute NetServeHold) and is on the ground, an
+-- LMB press fires Net.ServeToss { kind = "Floater" } (the server tosses). While our own Toss is the drawn ball
+-- (BallRenderer kind "Toss", toucher = us) an LMB press on the ground is the hit: if the drawn ball is in the serve
+-- sphere (TouchMath.serveSweepFraction, swept, no tolerance) it fires { kind = "Serve", aim = CameraController:GetAim(),
+-- charge = 1, clientTime = entry time, root } and predicts TouchMath.buildServe (side from where the toss started,
+-- power = Zone power; no stamina); otherwise the press is armed for Serve.BufferTime (log "[NET] Serve buffered ...",
+-- a press that runs out is a whiff). These presses never start a receive / spike / take-off charge.
 -- T-044: the old placeholder joint rotations are gone; PoseEvent(name) tells BodyAnimator to play a one-shot on the
 -- local character at once ("Receive", "Set", "BackSet", "Spike", "Feint"); holds are read through GetCharge,
 -- IsSetArmed, IsBlockActive and IsDiving (CharacterController:GetNetPose).
@@ -63,6 +70,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Court = require(ReplicatedStorage.Shared.Court)
 local DiveMath = require(ReplicatedStorage.Shared.DiveMath)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Signal = require(ReplicatedStorage.Shared.Signal)
@@ -102,7 +110,7 @@ local function reportRequest(kind: string, charge: number, power: number, timing
 	})
 end
 
--- T-029: os.clock of the last frame the drawn ball's sweep touched each hitbox ("Receive", "Set", "Spike").
+-- T-029: os.clock of the last frame the drawn ball's sweep touched each hitbox ("Receive", "Set", "Spike", "Serve").
 local lastInside: { [string]: number } = {}
 
 local function reportWhiff(kind: string, box: string, releasedAt: number)
@@ -126,9 +134,12 @@ local receiveChargeStart = 0
 type ArmedReceive = { expires: number, releasedAt: number, charge: number }
 type ArmedSet = { expires: number, pressedAt: number, back: boolean }
 type ArmedSpike = { expires: number, releasedAt: number, charge: number, feint: boolean }
+type ArmedServe = { expires: number, pressedAt: number }
 local armedReceive: ArmedReceive? = nil
 local armedSet: ArmedSet? = nil
 local armedSpike: ArmedSpike? = nil
+local armedServe: ArmedServe? = nil -- T-048
+local tossRemote: RemoteEvent
 -- T-019 spike charge (os.clock start) and whether RMB turned it into a feint.
 local spikeCharging = false
 local spikeChargeStart = 0
@@ -213,6 +224,29 @@ local function spikeFraction(root: BasePart): number?
 	return TouchMath.spikeSweepFraction(from, ballPos, root.CFrame, hitboxMult(), 0)
 end
 
+-- T-048: where along the drawn ball's move from the previous frame to this one it first entered the serve sphere.
+local function serveFraction(root: BasePart): number?
+	local ballPos = BallRenderer:GetBallPosition()
+	if not ballPos then
+		return nil
+	end
+	local from = BallRenderer:GetPreviousBallPosition() or ballPos
+	return TouchMath.serveSweepFraction(from, ballPos, root.CFrame, hitboxMult(), 0)
+end
+
+-- T-048: does our character hold the serve ball?
+local function holdingServe(): boolean
+	local character = player.Character
+	return character ~= nil and character:GetAttribute("NetServeHold") == true
+end
+
+-- T-048: is the drawn ball our own toss, still in the air?
+local function ownTossLive(): boolean
+	return BallRenderer:GetTrajectoryKind() == "Toss"
+		and BallRenderer:GetToucher() == player.UserId
+		and BallRenderer:GetBallPosition() ~= nil
+end
+
 -- R-006: the server time the drawn ball entered the hitbox (interpolated between the previous and current frame by the
 -- swept fraction), clamped to when the drawn path started (R-008). Sent as clientTime so a thin hitbox crossed
 -- between two frames is checked where it was crossed.
@@ -288,6 +322,78 @@ local function fireSet(root: BasePart, back: boolean, clientTime: number, timing
 		BallRenderer:Predict(predicted, payload.clientTime, payload.kind)
 	end
 	ActionController.PoseEvent:Fire(if back then "BackSet" else "Set")
+end
+
+-- T-048: send the serve hit (the toss is known to be in the sphere) and predict it.
+local function fireServe(root: BasePart, clientTime: number, timing: number?)
+	local payload: Types.TouchRequestPayload = {
+		kind = "Serve",
+		aim = CameraController:GetAim(),
+		charge = 1,
+		clientTime = clientTime,
+		root = root.CFrame,
+	}
+	requestRemote:FireServer(payload)
+	local power = if zoneActive then Config.Zone.PowerMultiplier else 1
+	reportRequest(payload.kind, 1, power, timing, clientTime)
+	local old = BallRenderer:GetTrajectory()
+	if old and clientTime > old.t0 then
+		local side = if Court.sideOf(old.p0) == "A" then -1 else 1
+		local predicted =
+			TouchMath.buildServe(old, clientTime, root.CFrame.LookVector, payload.aim, side, power)
+		BallRenderer:Predict(predicted, clientTime, payload.kind)
+	end
+end
+
+-- T-048: LMB on the ground during our own toss: hit now, or arm for Serve.BufferTime.
+local function tryServe()
+	local _, root = getHumanoid()
+	if not root then
+		return
+	end
+	local fraction = serveFraction(root)
+	if fraction then
+		armedServe = nil
+		fireServe(root, entryServerTime(fraction))
+		return
+	end
+	local t = os.clock()
+	armedServe = { expires = t + Tune.get("Serve.BufferTime"), pressedAt = t }
+end
+
+-- T-048: every frame, fire an armed serve the moment the toss enters the sphere, or let it expire (whiff).
+local function stepServe(t: number, frameStart: number)
+	local a = armedServe
+	if not a then
+		return
+	end
+	local _, root = getHumanoid()
+	if not root or not ownTossLive() then
+		armedServe = nil
+		return
+	end
+	local fraction = serveFraction(root)
+	local from = math.max(frameStart, a.pressedAt)
+	local enteredAt = if fraction then from + (t - from) * fraction else nil
+	if enteredAt and enteredAt <= a.expires then
+		armedServe = nil
+		print(
+			string.format(
+				"[NET] Serve buffered: ball entered %.3f s after the press",
+				enteredAt - a.pressedAt
+			)
+		)
+		fireServe(root, entryServerTime(fraction :: number), enteredAt - a.pressedAt)
+	elseif t > a.expires then
+		armedServe = nil
+		print(
+			string.format(
+				"[NET] Serve whiff: ball not in the hit sphere %.3f s after the press",
+				t - a.pressedAt
+			)
+		)
+		reportWhiff("Serve", "Serve", a.pressedAt)
+	end
 end
 
 -- T-023: block box tops of other players whose block is active as drawn on this client (server flag "NetBlocking",
@@ -606,6 +712,9 @@ local function trackInside(t: number)
 	if spikeFraction(root) then
 		lastInside.Spike = t
 	end
+	if serveFraction(root) then
+		lastInside.Serve = t
+	end
 end
 
 -- T-021: every frame, fire an armed receive / set the moment the ball enters its hitbox, or let it expire.
@@ -646,6 +755,7 @@ local function stepBuffers()
 		end
 	end
 	stepSpike(t, frameStart)
+	stepServe(t, frameStart)
 	stepBlock()
 	stepDive()
 	local s = armedSet
@@ -689,6 +799,7 @@ function ActionController:StartDive(at: number, dir: Vector3)
 	armedReceive = nil
 	armedSet = nil
 	armedSpike = nil
+	armedServe = nil
 	spikeCharging = false
 	blockHeld = false
 	lmbHeldFromGround = false
@@ -755,6 +866,7 @@ end
 
 function ActionController:Init()
 	requestRemote = Net.TouchRequest()
+	tossRemote = Net.ServeToss()
 end
 
 function ActionController:Start()
@@ -772,6 +884,17 @@ function ActionController:Start()
 			lmbConsumed = true -- T-052: a held LMB that entered the bump stance is a receive, not a spike
 		end
 		if action == "PrimaryHit" then
+			if isDown and not airborne() and holdingServe() then
+				lmbHeldFromGround = false
+				local payload: Types.ServeTossPayload = { kind = "Floater" }
+				tossRemote:FireServer(payload) -- T-048
+				print("[NET] Serve toss sent (Floater)")
+				return
+			elseif isDown and not airborne() and ownTossLive() then
+				lmbHeldFromGround = false
+				tryServe() -- T-048
+				return
+			end
 			if isDown then
 				lmbHeldFromGround = false
 				if inStance() then
@@ -817,6 +940,7 @@ function ActionController:Start()
 		armedReceive = nil
 		armedSet = nil
 		armedSpike = nil
+		armedServe = nil
 		spikeCharging = false
 		lmbHeldFromGround = false
 		blockLatched = false

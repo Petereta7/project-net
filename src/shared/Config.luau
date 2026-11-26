@@ -54,6 +54,7 @@ local Config = {
 		Feint = { GravityScale = 1.15, Drag = 0.30 },
 		Block = { GravityScale = 1.35, Drag = 0.35 },
 		Dive = { GravityScale = 0.90, Drag = 0.20 },
+		Toss = { GravityScale = 1, Drag = 0 }, -- T-048: the serve toss (a trajectory kind, never a touch)
 	},
 
 	Movement = {
@@ -180,10 +181,23 @@ local Config = {
 		PopApexY = 22, -- T-024 TUNE (GDD 3.8 note), absolute apex height of the dive pop
 	},
 
+	-- T-048 serve (GDD 3.10). No spin / no curve (human, GDD 3.1b). Side A serves from x = -(halfLength + BaselineGap).
 	Serve = {
 		Clock = 8, -- GDD 3.10, seconds
-		FloaterCurveCountMin = 2, -- GDD 3.10, sinusoidal wobble components
-		FloaterCurveCountMax = 3, -- GDD 3.10
+		BaselineGap = 3, -- T-048, studs: the serve spot is this far behind the baseline
+		HoldUp = 1.5, -- T-048, studs: held ball / toss start = root + up x HoldUp ...
+		HoldForward = 1, -- T-048, studs: ... + horizontal facing x HoldForward
+		FloaterTossHeight = 4, -- T-048 TUNE, studs: floater toss apex above the toss start
+		HandUp = 5, -- T-048, studs: floater hit sphere centre = root + up x HandUp ...
+		HandForward = 1, -- T-048, studs: ... + horizontal facing x HandForward
+		HitRadius = 1.5, -- T-048 TUNE, studs: floater hit sphere radius (x the Zone hitbox multiplier)
+		BufferTime = 0.1, -- T-048 TUNE, s: LMB pressed before the toss is in the hit sphere stays armed this long
+		ShortDepth = 6, -- T-048 TUNE, studs past the net with the camera pitched fully up or down
+		LongDepth = 39, -- T-048 TUNE, studs past the net with a level camera
+		MaxYawDegrees = 30, -- T-048 TUNE, degrees the serve may aim away from straight across
+		NetClearance = 2, -- T-048 TUNE, studs above the net top where the serve crosses the net plane
+		FloaterFlightTime = 1.0, -- T-048 TUNE, s: shortest floater flight (longer if needed to clear the net)
+		MaxFlightTime = 3, -- T-048, s: longest flight searched for one that clears the net (solver limit)
 	},
 
 	Zone = {

@@ -54,6 +54,7 @@ type BallState = {
 	-- event time traj.t0 (clients predict those locally, so a touch after t0 on that path is legitimate).
 	issuedAt: number,
 	requestTime: number?, -- R-005: the touch request's raw clientTime, echoed to clients; nil otherwise
+	serve: boolean?, -- T-048: a serve's path (kept across its net bounce / tape / drop), echoed as payload.serve
 }
 
 local BallService = {}
@@ -76,6 +77,7 @@ local function toPayload(state: BallState): Types.BallTrajectoryPayload
 		kind = state.kind,
 		toucher = state.toucher,
 		requestTime = state.requestTime,
+		serve = state.serve,
 	}
 end
 
@@ -108,7 +110,8 @@ local setState: (
 	toucher: number?,
 	touchTime: number,
 	issuedAt: number,
-	requestTime: number?
+	requestTime: number?,
+	serve: boolean?
 ) -> ()
 
 local function fault(state: BallState, pos: Vector3, reason: LandedReason, time: number)
@@ -126,7 +129,7 @@ local function fault(state: BallState, pos: Vector3, reason: LandedReason, time:
 		)
 	)
 	local drop = BallSim.dropAt(state.traj, time)
-	setState(drop, state.kind, state.toucher, state.touchTime, drop.t0)
+	setState(drop, state.kind, state.toucher, state.touchTime, drop.t0, nil, state.serve)
 	local dropped = current :: BallState
 	dropped.landed = true -- rally is over; the drop is visual only
 	BallService.Landed:Fire(pos, false, side, reason)
@@ -138,7 +141,8 @@ function setState(
 	toucher: number?,
 	touchTime: number,
 	issuedAt: number,
-	requestTime: number?
+	requestTime: number?,
+	serve: boolean?
 )
 	current = {
 		traj = traj,
@@ -149,6 +153,7 @@ function setState(
 		touchTime = touchTime,
 		issuedAt = issuedAt,
 		requestTime = requestTime,
+		serve = serve,
 	}
 	broadcast()
 end
@@ -156,15 +161,16 @@ end
 -- Replace the ball's trajectory and broadcast it. `kind`/`toucher` are passed through to clients.
 -- `requestTime` (R-004/R-005): set for player touches = the request's raw clientTime. It is echoed to clients so
 -- the hitter recognises the answer, and marks the trajectory as issued now (touches before now are stale).
--- nil for practice/debug launches: issued at traj.t0.
+-- nil for practice/debug launches: issued at traj.t0. `serve` (T-048): true for a serve's trajectory.
 function BallService:SetTrajectory(
 	traj: Trajectory,
 	kind: Types.TouchKind,
 	toucher: number?,
-	requestTime: number?
+	requestTime: number?,
+	serve: boolean?
 )
 	local issuedAt = if requestTime then Workspace:GetServerTimeNow() else traj.t0
-	setState(traj, kind, toucher, traj.t0, issuedAt, requestTime)
+	setState(traj, kind, toucher, traj.t0, issuedAt, requestTime, serve)
 end
 
 -- Remove the ball (clients hide it).
@@ -240,7 +246,15 @@ local function step()
 				netTime - state.touchTime
 			)
 		)
-		setState(BallSim.netBounce(state.traj, netTime), state.kind, state.toucher, state.touchTime, netTime)
+		setState(
+			BallSim.netBounce(state.traj, netTime),
+			state.kind,
+			state.toucher,
+			state.touchTime,
+			netTime,
+			nil,
+			state.serve
+		)
 		return
 	end
 
@@ -261,7 +275,9 @@ local function step()
 			state.kind,
 			state.toucher,
 			state.touchTime,
-			tapeTime
+			tapeTime,
+			nil,
+			state.serve
 		)
 		return
 	end

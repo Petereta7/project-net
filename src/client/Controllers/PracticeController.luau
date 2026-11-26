@@ -20,17 +20,19 @@ local MODE_BY_ACTION: { [Actions.Action]: PracticeMath.Mode } = {
 	PracticeSet = "Set",
 	PracticeSpike = "Spike",
 	PracticeBlock = "Block",
+	PracticeServe = "Serve", -- T-048
 	PracticeOff = "Off",
 }
 
 -- Label layout (T-027: top-centre, under the Roblox top bar).
 local LABEL_ANCHOR = Vector2.new(0.5, 0)
 local LABEL_POSITION = UDim2.new(0.5, 0, 0, 8)
-local LABEL_SIZE = UDim2.fromOffset(480, 24)
+local LABEL_SIZE = UDim2.fromOffset(560, 24)
 local LABEL_TEXT_SIZE = 16
 local LABEL_TEXT_COLOR = Color3.fromRGB(255, 255, 255)
 local LABEL_STROKE_TRANSPARENCY = 0.4
-local KEY_HINT = "6 Receive  7 Set  8 Spike  9 Block  0 Off"
+local KEY_HINT = "5 Serve  6 Receive  7 Set  8 Spike  9 Block  0 Off"
+local SERVE_HINT = "LMB toss, LMB hit" -- T-048
 
 local PracticeController = {}
 
@@ -39,7 +41,8 @@ local label: TextLabel? = nil
 
 local function show(mode: PracticeMath.Mode)
 	if label then
-		label.Text = `Practice: {mode}   ({KEY_HINT})`
+		local extra = if mode == "Serve" then `: {SERVE_HINT}` else ""
+		label.Text = `Practice: {mode}{extra}   ({KEY_HINT})`
 	end
 end
 
