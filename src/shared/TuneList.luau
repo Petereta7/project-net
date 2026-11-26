@@ -175,6 +175,7 @@ for _, name in
 		"Set",
 		"BackSet",
 		"Takeoff",
+		"ApproachTakeoff",
 		"Landing",
 		"SplitStep",
 		"Spike",

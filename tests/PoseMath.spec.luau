@@ -576,9 +576,9 @@ return function(test)
 		"R-016 takeoffShot: standing jump at the net blocks, approach or away from the net does not",
 		function()
 			expect.equal(PoseMath.takeoffShot(true, false), "BlockTakeoff")
-			expect.equal(PoseMath.takeoffShot(true, true), "Takeoff")
+			expect.equal(PoseMath.takeoffShot(true, true), "ApproachTakeoff") -- T-058
 			expect.equal(PoseMath.takeoffShot(false, false), "Takeoff")
-			expect.equal(PoseMath.takeoffShot(false, true), "Takeoff")
+			expect.equal(PoseMath.takeoffShot(false, true), "ApproachTakeoff") -- T-058
 		end
 	)
 	test("R-027 one take-off per jump: Jumping event first, airborne edge only as the fallback", function()

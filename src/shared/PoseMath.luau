@@ -1052,10 +1052,44 @@ function PoseMath.dipPose(dip: Pose, depth: number): Pose
 	return out
 end
 
+-- T-058: the pelvis and legs of the spike cocking (Root, hips, knees, ankles). The approach's last step sets them, so the
+-- SpikeCharge hold takes them from SpikeCocked at full weight from the first frame (the hold switch's own blend still
+-- eases them in); only the trunk, head and arms draw back with the charge.
+local spikeLowerBody: { [string]: boolean } = {
+	Root = true,
+	LeftHip = true,
+	RightHip = true,
+	LeftKnee = true,
+	RightKnee = true,
+	LeftAnkle = true,
+	RightAnkle = true,
+}
+PoseMath.SpikeLowerBody = table.freeze(spikeLowerBody)
+
+-- T-058: the SpikeCharge hold at charge `c`: upper body lerp(airborne, cocked, c) (slerping the joints in `slerp`),
+-- pelvis and legs at cocked. A Root yaw that already turned on the approach take-off (-20) goes straight on to the
+-- cocked -30 instead of back through 0 while the charge is still small.
+function PoseMath.spikeChargePose(
+	airborne: Pose,
+	cocked: Pose,
+	c: number,
+	slerp: { [string]: boolean }?
+): Pose
+	local out = PoseMath.lerpPose(airborne, cocked, c, slerp)
+	for name in PoseMath.SpikeLowerBody do
+		out[name] = cocked[name]
+	end
+	return out
+end
+
 -- R-016: the take-off one-shot. A standing jump at the net (nearNet = TouchMath.blockInNetRange at take-off) is a block
--- jump; anything with an approach, or away from the net, is the plain take-off.
+-- jump; a standing jump away from the net is the plain take-off. T-058: an approach jump keeps the approach's pelvis turn
+-- (Approach Root yaw) through the take-off (ApproachTakeoff), so a spike's cocking turns on from it, not back through 0.
 function PoseMath.takeoffShot(nearNet: boolean, approach: boolean): string
-	return if nearNet and not approach then "BlockTakeoff" else "Takeoff"
+	if approach then
+		return "ApproachTakeoff"
+	end
+	return if nearNet then "BlockTakeoff" else "Takeoff"
 end
 
 -- R-027: one take-off one-shot per jump. The local player's starts on Humanoid StateChanged -> Jumping (the release

@@ -318,6 +318,101 @@ function PoseMetrics.rechargeFails(m: Metrics, hands: { [string]: HandOnThigh? }
 	return fails
 end
 
+-- T-058 spike hip rotation and split legs, in the facing frame (HumanoidRootPart, upright). Yaws use the Root / Waist
+-- yaw sign (+ = turned to the character's left, i.e. the right side forward; a right-hander's cocked pelvis is negative):
+--   pelvisYaw     hip line (LowerTorso right vector) vs the facing's right, around world up
+--   shoulderYaw   shoulder line (UpperTorso right vector), same
+--   separation    pelvisYaw - shoulderYaw (hip-shoulder separation; + = shoulders turned further away than the hips)
+--   kneeLead      left knee joint - right knee joint along the facing (studs, + = left knee ahead)
+--   heelBack      left heel - right heel along the facing (+ = right heel behind); heelUp = right heel - left heel height
+--   headToBall    head facing vs `ballDir` around world up (degrees, unsigned; nil without a direction)
+-- Heel = the foot part's back bottom edge centre. `joints` (optional) gives the exact "<Side>Knee" world positions; else
+-- the bottom centre of the UpperLeg part.
+export type SpikeTwist = {
+	pelvisYaw: number,
+	shoulderYaw: number,
+	separation: number,
+	kneeLead: number,
+	heelBack: number,
+	heelUp: number,
+	headToBall: number?,
+}
+
+local function flatYaw(v: Vector3, fwd: Vector3, right: Vector3): number
+	return deg(math.atan2(v:Dot(fwd), v:Dot(right)))
+end
+
+function PoseMetrics.spikeTwist(rig: Rig, joints: { [string]: Vector3 }?, ballDir: Vector3?): SpikeTwist?
+	local fwd, right = PoseMetrics.facing(rig)
+	local lower, upper = rig.LowerTorso, rig.UpperTorso
+	local lf, rf = rig.LeftFoot, rig.RightFoot
+	local lt, rt = rig.LeftUpperLeg, rig.RightUpperLeg
+	if not fwd or not right or not lower or not upper or not lf or not rf or not lt or not rt then
+		return nil
+	end
+	local function knee(sideName: string, thigh: Part): Vector3
+		return (joints and joints[sideName .. "Knee"]) or thigh.cf * Vector3.new(0, -thigh.size.Y / 2, 0)
+	end
+	local function heel(foot: Part): Vector3
+		return foot.cf * Vector3.new(0, -foot.size.Y / 2, foot.size.Z / 2)
+	end
+	local pelvis = flatYaw(lower.cf.RightVector, fwd, right)
+	local shoulders = flatYaw(upper.cf.RightVector, fwd, right)
+	local lh, rh = heel(lf), heel(rf)
+	local headToBall: number? = nil
+	local head = rig.Head
+	if head and ballDir then
+		local look = head.cf.LookVector
+		local a = Vector3.new(look.X, 0, look.Z)
+		local b = Vector3.new(ballDir.X, 0, ballDir.Z)
+		if a.Magnitude > 1e-6 and b.Magnitude > 1e-6 then
+			headToBall = PoseMetrics.angleBetween(a, b)
+		end
+	end
+	return {
+		pelvisYaw = pelvis,
+		shoulderYaw = shoulders,
+		separation = pelvis - shoulders,
+		kneeLead = (knee("Left", lt) - knee("Right", rt)):Dot(fwd),
+		heelBack = (lh - rh):Dot(fwd),
+		heelUp = rh.Y - lh.Y,
+		headToBall = headToBall,
+	}
+end
+
+-- T-058 limits (TASKS T-058 "world-space checks"). phase "cocked" (c = 1): pelvis -35..-25 (right hip back), shoulders
+-- -60..-50, separation 15..30, left knee ahead >= 0.8, right heel behind >= 0.8 and above the left, head within 15 deg
+-- of the ball (when measured). "contact": pelvis +10..+20 (rotated through), shoulders +20..+30, right knee level with
+-- or ahead of the left (kneeLead <= 0.1). "landing": knees within 0.3 along the facing, feet >= 1.6 apart (`stanceWidth`).
+-- Returns the failed check names (empty = fits).
+function PoseMetrics.spikeFails(t: SpikeTwist, phase: string, stanceWidth: number?): { string }
+	local fails = {}
+	local function check(ok: boolean, label: string)
+		if not ok then
+			table.insert(fails, label)
+		end
+	end
+	if phase == "cocked" then
+		check(t.pelvisYaw >= -35 and t.pelvisYaw <= -25, "pelvisYaw")
+		check(t.shoulderYaw >= -60 and t.shoulderYaw <= -50, "shoulderYaw")
+		check(t.separation >= 15 and t.separation <= 30, "separation")
+		check(t.kneeLead >= 0.8, "kneeLead")
+		check(t.heelBack >= 0.8, "heelBack")
+		check(t.heelUp > 0, "heelUp")
+		check(t.headToBall == nil or t.headToBall <= 15, "headToBall")
+	elseif phase == "contact" then
+		check(t.pelvisYaw >= 10 and t.pelvisYaw <= 20, "pelvisYaw")
+		check(t.shoulderYaw >= 20 and t.shoulderYaw <= 30, "shoulderYaw")
+		check(t.kneeLead <= 0.1, "kneeLead")
+	elseif phase == "landing" then
+		check(math.abs(t.kneeLead) <= 0.3, "kneeLead")
+		check(stanceWidth ~= nil and stanceWidth >= 1.6, "stanceWidth")
+	else
+		error(`PoseMetrics.spikeFails: unknown phase {phase}`)
+	end
+	return fails
+end
+
 -- Measured vs target: returns the signed difference (measured - target), or nil if either is missing.
 function PoseMetrics.delta(measured: number?, target: number?): number?
 	if measured == nil or target == nil then

@@ -176,8 +176,10 @@ return function(test)
 				{ kind = "shot", name = "Landing", from = POSES.Airborne, hold = POSES.Ready },
 			},
 			spike = {
-				{ kind = "shot", name = "Takeoff", from = approachDip, hold = POSES.Airborne },
+				{ kind = "shot", name = "ApproachTakeoff", from = approachDip, hold = POSES.Airborne },
 				{ kind = "blend", name = "Airborne->SpikeCocked", a = POSES.Airborne, b = cocked },
+				-- T-058: LMB held from the ground: the take-off hands over to the cocked pelvis + legs (spikeChargePose)
+				{ kind = "shot", name = "ApproachTakeoff", from = approachDip, hold = cocked },
 				{ kind = "shot", name = "Spike", from = cocked, hold = POSES.Airborne },
 				{ kind = "shot", name = "Landing", from = POSES.Airborne, hold = POSES.Ready },
 			},

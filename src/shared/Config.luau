@@ -730,9 +730,9 @@ local Config = {
 			},
 			-- Part-2 poses (T-045 refines them with phases and chains; here they replace the old placeholders).
 			SpikeCocked = { -- §10.5 cocked, blended in x charge from Airborne
-				Root = { pitch = 5, yaw = -10 },
+				Root = { pitch = 5, yaw = -30 }, -- T-058: pelvis turned away, right hip back (was yaw -10)
 				Waist = { pitch = 15, yaw = -25 },
-				Neck = { pitch = 25, yaw = 25 },
+				Neck = { pitch = 25, yaw = 55 }, -- T-058: eyes stay on the ball after the pelvis + trunk turn (was yaw 25)
 				-- R-018 §3 "bow": out to the side (roll), drawn back (pitch < 0), external rotation stands the forearm up behind
 				-- the elbow. Was pitch 150 / roll 20 / yaw 120 / elbow 100 (forward-up flexion folded the forearm over the head).
 				RightShoulder = { pitch = -20, roll = 110, yaw = 115 },
@@ -740,12 +740,17 @@ local Config = {
 				RightWrist = { pitch = -40 },
 				LeftShoulder = { pitch = 155, roll = 10 },
 				LeftElbow = { pitch = 15 },
-				Hips = { pitch = -10, roll = 25 }, -- T-056: feet 1.7 apart (the shins point back, so only the thighs spread them)
-				Knees = { pitch = -90 }, -- T-046: -70 measured knee 110 (target ~90, heels kick back)
+				-- T-058: split legs, left thigh forward / knee up, right thigh back / heel up behind (were both Hips -10 /
+				-- Knees -90). With the pelvis turned the split pulls the feet towards the midline: roll 25 -> 35 and yaw -10
+				-- (internal) keep them 1.65 apart, knees 1.43 (T-056 spread; tools/spike_fit)
+				LeftHip = { pitch = 30, roll = 35, yaw = -10 },
+				RightHip = { pitch = -20, roll = 35, yaw = -10 },
+				LeftKnee = { pitch = -55 },
+				RightKnee = { pitch = -105 },
 				Ankles = { pitch = -30 },
 			},
 			SpikeAction = { -- §10.5 action (contact ~0.10)
-				Root = { pitch = -5, yaw = 10 },
+				Root = { pitch = -5, yaw = 15 }, -- T-058: pelvis turned through first (was yaw 10)
 				Waist = { pitch = -10, yaw = 10 }, -- T-046: -25 measured trunk 30 at contact (target 15)
 				Neck = { pitch = 15 },
 				RightShoulder = { pitch = 160, roll = 20, yaw = -20 }, -- T-046: 140 measured 107 world (target 140)
@@ -753,12 +758,16 @@ local Config = {
 				RightWrist = { pitch = 40 },
 				LeftShoulder = { pitch = 30 },
 				LeftElbow = { pitch = 60 },
-				Hips = { pitch = 45, roll = 10, yaw = -9 }, -- T-056: feet 1.7 apart; yaw -9 takes the roll's out-turn back
-				Knees = { pitch = -20 },
+				-- T-056: feet 1.7 apart; yaw -9 takes the roll's out-turn back. T-058: the left leg pulls back down, the right
+				-- swings through (jack-knife on the right; were both 45 / -20); roll 10 -> 12 keeps the feet 1.67 apart
+				LeftHip = { pitch = 20, roll = 12, yaw = -9 },
+				RightHip = { pitch = 45, roll = 12, yaw = -9 },
+				LeftKnee = { pitch = -25 },
+				RightKnee = { pitch = -40 },
 				Ankles = { pitch = -30 },
 			},
 			SpikeFollow = { -- §10.5 follow-through (0.30)
-				Root = { yaw = 10 },
+				Root = { yaw = 15 }, -- T-058: as SpikeAction (was 10)
 				Waist = { pitch = -30, yaw = 20 }, -- T-046: trunk yaw 0 measured, target 20 (rotated through)
 				Neck = { pitch = 5 },
 				RightShoulder = { pitch = 70, roll = -15, yaw = -30 }, -- T-046: 40 measured 18 world (target 40)
@@ -766,8 +775,13 @@ local Config = {
 				RightWrist = { pitch = 30 },
 				LeftShoulder = { pitch = 20 },
 				LeftElbow = { pitch = 70 },
-				Hips = { pitch = 30, roll = 10, yaw = -9 }, -- T-056: feet 1.7 apart; yaw -9 as SpikeAction
-				Knees = { pitch = -20 },
+				-- T-056: feet 1.7 apart; yaw -9 as SpikeAction. T-058: knees nearly level for the two-foot landing (were both
+				-- 30 / -20). The pelvis' +15 turn already carries the right knee 0.26 ahead, so the left thigh sits 5 higher
+				-- (spec guess L 25 / R 35 measured the right knee 0.46 ahead; this is 0.28)
+				LeftHip = { pitch = 35, roll = 10, yaw = -9 },
+				RightHip = { pitch = 30, roll = 10, yaw = -9 },
+				LeftKnee = { pitch = -20 },
+				RightKnee = { pitch = -25 },
 				Ankles = { pitch = -20 },
 			},
 			Feint = { -- §10.5 feint: arm straight up, soft wrist flick, no trunk snap
@@ -1056,10 +1070,12 @@ local Config = {
 					{ t = 0.3, pose = "SpikeFollow" },
 					{ t = 0.5, pose = "@hold" },
 				},
-				-- §9: trunk + non-hitting arm at 0, shoulder +0.03, elbow +0.06, wrist +0.09
-				Delays = { RightShoulder = 0.03, RightElbow = 0.06, RightWrist = 0.09 },
-				-- T-046: §10.5 action windows R shoulder 0.03-0.12, R elbow 0.06-0.12, R wrist 0.09-0.14
-				Ends = { RightShoulder = 0.12, RightElbow = 0.12, RightWrist = 0.14 },
+				-- §9: pelvis + non-hitting arm at 0, trunk +0.022 (T-058: the pelvis' yaw speed peaks 0.02+ s before the trunk's), shoulder +0.03,
+				-- elbow +0.06, wrist +0.09
+				Delays = { Waist = 0.022, RightShoulder = 0.03, RightElbow = 0.06, RightWrist = 0.09 },
+				-- T-046: §10.5 action windows R shoulder 0.03-0.12, R elbow 0.06-0.12, R wrist 0.09-0.14. T-058: the trunk
+				-- still reaches the contact key at 0.10 (Root / Waist window 0-0.10)
+				Ends = { Waist = 0.1, RightShoulder = 0.12, RightElbow = 0.12, RightWrist = 0.14 },
 				-- R-018: the hitting shoulder rotates along the shortest arc (slerp), also in the SpikeCharge cocking blend;
 				-- the straight Euler path dropped the elbow below the shoulder mid-whip.
 				Slerp = { RightShoulder = true },
@@ -1108,6 +1124,26 @@ local Config = {
 		AppearanceWait = 10, -- T-062, seconds to wait for the avatar to finish loading before normalizing anyway
 	},
 }
+
+-- T-058: the approach jump's take-off keeps the approach's pelvis turn (Approach Root yaw -20), so a spike cocking goes
+-- -20 -> -30 instead of back through 0 (PoseMath.takeoffShot picks it for every approach jump). Same timing as Takeoff;
+-- hip roll 9 -> 14: the turned pelvis narrows the feet across the body (worst take-off frame 1.41, T-056 floor 1.4).
+do
+	local poses, shots = Config.Anim.Poses :: any, Config.Anim.OneShots :: any
+	local pose = table.clone(poses.Takeoff)
+	pose.Root = { yaw = poses.Approach.Root.yaw }
+	pose.Hips = { pitch = poses.Takeoff.Hips.pitch, roll = 14 }
+	poses.ApproachTakeoff = pose
+	local shot = table.clone(shots.Takeoff)
+	local keys: { { t: number, pose: string } } = table.clone(shots.Takeoff.Keys)
+	for i, key in keys do
+		if key.pose == "Takeoff" then
+			keys[i] = { t = key.t, pose = "ApproachTakeoff" }
+		end
+	end
+	shot.Keys = keys
+	shots.ApproachTakeoff = shot
+end
 
 -- T-042: settings defaults that mirror other Config switches (one source of truth).
 Config.Settings.Defaults.StartZoom = Config.Camera.Distance

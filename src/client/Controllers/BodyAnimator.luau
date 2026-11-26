@@ -10,7 +10,7 @@
 --      CharacterController:GetNetPose() at once; everyone else's from the character attributes NetPose / NetPoseCharge
 --      (PlayerStateService). Dive (T-045: the §10.7 timeline PoseMath.diveKeys over Dive.Duration + Dive.Recovery,
 --      lunge -> flight -> hands land -> slide -> push-up -> Ready, mirrored when the ball is left of the dive line, lifted
---      by the Humanoid's dive HipHeight drop) > Recharge (T-055: + PoseMath.breathPose huffing, head down - no look-at) > Block > SpikeCharge (Airborne -> SpikeCocked x charge) > SetReady >
+--      by the Humanoid's dive HipHeight drop) > Recharge (T-055: + PoseMath.breathPose huffing, head down - no look-at) > Block > SpikeCharge (Airborne -> SpikeCocked x charge, T-058: pelvis + legs at full, PoseMath.spikeChargePose) > SetReady >
 --      Stance (+ StanceCharge x charge) > JumpCharge (Dip x DipMinScale..1, + Approach when the charge started at
 --      Anim.ApproachSpeed) > Airborne (any airborne) > Ready (ball in play, standing; fades out by Anim.ReadyMaxSpeed;
 --      BlockReady instead within Block.MaxNetDistance of the net)
@@ -397,7 +397,7 @@ local function holdTarget(
 		local c = st.character:GetAttribute("NetAnimForceCharge")
 		local k = if type(c) == "number" then math.clamp(c, 0, 1) else 1
 		return "Force:SpikeCharge",
-			{ pose = PoseMath.lerpPose(POSES.Airborne, POSES.SpikeCocked, k, SPIKE_SLERP), w = 1 },
+			{ pose = PoseMath.spikeChargePose(POSES.Airborne, POSES.SpikeCocked, k, SPIKE_SLERP), w = 1 },
 			true
 	end
 	if forced == "Recharge" then
@@ -430,7 +430,7 @@ local function holdTarget(
 		return "Block", { pose = POSES.Block, w = 1 }, false
 	elseif netPose == "SpikeCharge" then
 		return "SpikeCharge",
-			{ pose = PoseMath.lerpPose(POSES.Airborne, POSES.SpikeCocked, charge, SPIKE_SLERP), w = 1 },
+			{ pose = PoseMath.spikeChargePose(POSES.Airborne, POSES.SpikeCocked, charge, SPIKE_SLERP), w = 1 },
 			true
 	elseif netPose == "SetReady" then
 		return "SetReady", { pose = POSES.SetReady, w = 1 }, false
