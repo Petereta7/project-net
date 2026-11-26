@@ -1964,3 +1964,48 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
   identity shows through, at the hold switch after the dive. Same in the pre-fix baseline (−0.235 @ 1.332). Worth a review item.
 - Hands (not legs, not in R-021): the hands still dip −0.33..−0.38 at 0.88–0.92 as the arms swing from overhead to under the shoulders
   (pre-fix −0.23; the chest is now 0.17 lower). Raising DiveHandsUnder's Root Y would trade it for hands hovering at the key.
+
+### T-056 — DONE @ d0e7ded (playtest captures skipped, see below)
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · lune 321 passed / 0 failed (27 specs) ✅ · rojo build ✅ · tools/analyze.sh 0 errors (the known
+  `GetRankInGroupAsync` DeprecatedApi warning only).
+- **Metric:** `PoseMath.footSpacing` (ankle centres across the body, R15 hip 0.5 / thigh 0.863 / shin 0.9725) + R15 FK toe-out / thigh / knee
+  from `PoseMetrics.measure` in the new offline tool **`lune run tools/spacing_fit`** (prints every row below, plus the roll that hits each target).
+  Note: by this metric Ready is **2.25** and Stance **2.35** (not ≈1.6), BlockReady 1.45.
+- **Values (all `T-056:` commented in Config):**
+
+  | pose | hip roll / yaw before → after | feet before → after | knees | toe-out L / R (before) |
+  |---|---|---|---|---|
+  | Dip (c = 1) | 0 / 0 → **12 / −10** (kept at every depth) | 1.00 → **1.69** | 1.36 | 12.0 / 12.0 (0) |
+  | Takeoff, BlockTakeoff | 0 → **9** | 1.00 → **1.57** | 1.27 | 7.0 (0) |
+  | Airborne | 0 → **10** | 1.00 → **1.62** | 1.30 | 8.5 (0) |
+  | SpikeCocked | 0 → **25** | 0.99 → **1.70** | 1.70 | n/a (foot points back) |
+  | SpikeAction, SpikeFollow | 0 → **10 / −9** | 0.99 → **1.69** | 1.28 | 12.1 / −8.1, 9.6 / −10.4 (10.1 / −10.1, 10.0 / −10.0; asymmetric from the Root yaw) |
+  | Feint | 0 → **11.5** | 1.00 → **1.71** | 1.34 | 9.8 (0) |
+  | Block | 0 → **11** | 1.00 → **1.70** | 1.33 | 7.9 (0) |
+  | SetExtend | 10 / 8 → **12 / 7** | 1.58 → **1.71** | 1.36 | 11.6 / 11.9 (11.7 / 11.9) |
+  | SetFollow | 10 / 8 → **11.5 / 8** | 1.61 → **1.71** | 1.34 | 8.8 (8.7) |
+  | BackSetExtend | 10 / 8 → **12 / 7** | 1.59 → **1.72** | 1.36 | 11.6 (11.7) |
+  | SetReady (held in a jump set too) | 10 / 8 → **15 / 4** | 1.26 → **1.61** | 1.45 | 11.1 / 12.8 (12.0 / 12.6) |
+  | Landing, BlockLanding | 12 → **12.5** | 1.59 → **1.62** | 1.37 | 8.9 (8.5) |
+
+  Hip pitch, knee, ankle, trunk and arm values are unchanged. FK thigh / knee angles are unchanged except the spike keys' thighs move
+  ≤ 1.6° (38.3 / 40.8 vs 39.6, 28.1 / 31.1 vs 29.6), inside ±8. BodyAnimator's JumpCharge now uses **`PoseMath.dipPose(Dip, depth)`**: everything
+  × depth as before except the hip roll / yaw (full value at every depth), so the legs don't close at a shallow dip.
+- **Continuity (60 fps, sampled with the game's `sampleKeys` + hold-switch QuadOut blends), worst foot spacing per path:**
+  jump (Ready → Dip → Takeoff → Airborne → Landing → Ready) **1.49** @ Takeoff frame 2 · spike (approach Dip → Takeoff → Airborne → SpikeCocked →
+  Spike → Airborne → Landing) **1.44** @ Takeoff frame 2 · block (BlockReady → Dip → BlockTakeoff → Block → BlockLanding → BlockReady) **1.45**
+  (BlockReady itself) · feint **1.62** · jump set (Airborne → SetReady → Set / BackSet) **1.61**. Before: 1.00 for every airborne frame.
+- **Tests (new `tests/LegSpread.spec.luau`, 5):** each airborne pose's footSpacing at its target ±0.1 (Landings ≥ 1.6); no intersection (feet − 1
+  ≥ 0.3, knees − 1 ≥ 0.2); hip roll / yaw inside §8; dipPose keeps roll / yaw, scales the rest, ≥ 1.5 at every depth with and without Approach;
+  the five sampled timelines ≥ 1.4 and every SpikeCharge level ≥ 1.4.
+- **Deviations:**
+  1. **Dip roll 12, not "keep the hold's roll" (24).** With the thighs level (hip pitch 100) the roll turns the knees *and toes* out 1:1
+     (roll 24 = toe-out 24), and hip yaw there tilts the shin sideways instead of turning the foot. So roll 12 (toe-out 12) + yaw −10 (shins out)
+     → feet 1.69. The planted feet still move in from Ready's 2.25 when the dip starts (was 2.25 → 1.00). Matching 2.25 would need roll ~18 + yaw
+     −25 (toe-out 18, feet 0.4 outside the knees). Your call.
+  2. **Takeoff 1.57, not 1.50.** At roll 8 (1.51) the approach-spike take-off dipped to 1.39 at frame 2: `footSpacing` is measured in the
+     Root-yawed frame and the Approach Root yaw −20 shrinks it. Roll 9 keeps the path ≥ 1.4.
+  3. **SetReady widened (roll 15, feet 1.61)** because it is also the hold in a jump set (it was 1.26 < 1.4). This widens the grounded set stance too.
+- **Playtest: skipped (human in the Play session).** Studio is in Play mode with live spikes / dives in the log from the human, so I didn't stop
+  the session to resync and drive the character. The captures (apex, cocked spike, block peak, take-off and landing frames with printed spacing),
+  the in-Studio T-046 harness re-run and the take-off / landing event timing are still to do. HUMAN.md has a note.

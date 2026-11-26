@@ -100,3 +100,6 @@
   exit to `logs/rojo.log`. A "Rojo keepalive :34872" window (minimized) is running and watching your current Rojo; your Rojo was not restarted, so
   no Connect click is needed for this change. **You can close the extra "Rojo keepalive :34999" window**, which was a test instance on a spare
   port (my cleanup command was denied). If the plugin ever shows WebSocket err 56 again, check `logs/rojo.log` for the exit entry.
+- [ ] (T-056 / Coder, 2026-11-25) Legs now stay apart in every jump (take-off, flight, spike, block, feint, jump set, landing). You were in a
+  Play session, so I didn't capture it live. **Stop and restart Play to load it**, and feel-test a jump, a spike and a block. If the stance looks
+  too wide or narrow, tell me in a feel note.
