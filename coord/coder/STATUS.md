@@ -3186,7 +3186,7 @@ NeckLift −1, Shrug 0.04, Inhale 0.4. The old spec's RootBob / ShoulderComp / E
     discarded that run.
   - Console: only the known `rbxassetid://203785492` lines and the `[NET] Tune` lines. I reset the dial to 1.5 afterwards.
 
-### T-067 — DONE @ 9882ad0 (Coder A)
+### T-067 — DONE @ 57a3837 (Coder A)
 Stillpoint part 1: the world freeze. Key 1 (Technique1) while spiking freezes everyone and the ball for 2 s with a gray screen; at the
 timeout the ball drops and the spike is lost.
 - **Approach: one game clock instead of shifting every timer.** New pure `shared/FreezeClock` maps real time to game time = real time minus
