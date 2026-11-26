@@ -1946,6 +1946,14 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
      no touch counted; cooldown is spent). Unanchor, restore physics state (velocities preserved: store each root's AssemblyLinearVelocity at
      freeze and restore it, so a player mid-jump continues the same jump).
   6. Disconnect / respawn during a freeze → unfreeze cleanly (timeout path).
+- **Added 2026-11-25 8:55 PM PST (TouchService spot-check — freeze boundaries, timing-gap rule 3):**
+  - **Touch requests in flight across the freeze:** a request with `clientTime` before the freeze start that arrives after the unfreeze must be
+    judged at its own time on the pre-freeze trajectory (map server time through the FreezeClock: real time minus the frozen interval), not
+    clamped by `rewindTime` to `now − MaxRewind` (which would land inside / after the freeze). Requests whose clientTime falls **inside** the
+    freeze → reject `frozen`. Requests arriving **during** the freeze → reject `frozen` (except the hitter's pick remote).
+  - **Inputs at the freeze edges (InputWindows rows, −3…+3 frames):** Technique1 press × spike-charge start / × LMB release (the spike itself) /
+    × landing; any touch press × freeze start and × unfreeze (no double touch, no dropped press after the unfreeze — a press during the freeze
+    is dropped by design, say so in the matrix); Stillpoint pick click × timeout (exactly one of: spike to the pick, or spike lost).
 - **Tests (pure where possible):** a FreezeClock helper (`shift(t)` maps times across freezes; nested / back-to-back freezes rejected); trajectory
   pause → same positions before and after shifted by the freeze; activation validation table (cooldown, not airborne, ball out of range, already frozen).
 - **Playtest (only when the human isn't in Play):** practice Spike (key 8): jump, press 1 with the ball in range → freeze 2.0 ± 0.05 s, gray screen,
