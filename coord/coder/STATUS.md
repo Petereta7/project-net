@@ -2887,7 +2887,7 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
     Motor6Ds; this rig uses AnimationConstraints). No game errors.
   - **Note:** `tools/rojo-ensure.ps1` was refused by the permission classifier this run. Rojo was already serving, so nothing was blocked.
 
-### T-059 — DONE @ 0dcfb39 (Coder A) — first build @ 155db88 (clip values), revised to chest-only @ 0dcfb39; see the REVISED block at the end
+### T-059 — DONE @ 35d8825 (Coder A) — first build @ 155db88 (clip values), revised to chest-only @ 35d8825; see the REVISED block at the end
 Idle breathing, built to the 7:30 PM measured values: Rate 0.73, TiredRate 1.0, RootDip 0.28, ArmFlare 9, ArmLead 0.25, WaistLift 2,
 NeckLift −1, Shrug 0.04, Inhale 0.4. The old spec's RootBob / ShoulderComp / ElbowComp are not used; the dip with leg IK replaces them.
 - **New `Idle` hold** (BodyAnimator): grounded, speed < `Anim.IdleMaxSpeed` 0.5, and no other hold (it comes after Ready / BlockReady).
@@ -2928,7 +2928,7 @@ NeckLift −1, Shrug 0.04, Inhale 0.4. The old spec's RootBob / ShoulderComp / E
   - Those came while "Avatar normalized" fired 4× during the session. That looks like the character respawning during my keyboard
     input; it is not from T-059.
 - **Note:** `tools/rojo-ensure.ps1` was refused by the permission classifier again. Rojo was already serving.
-- **REVISED @ 0dcfb39 (human 9:15 PM, chest only).** The revision arrived on my pull after 155db88. The code didn't change; only the
+- **REVISED @ 35d8825 (human 9:15 PM, chest only).** The revision arrived on my pull after 155db88. The code didn't change; only the
   config values did:
   - `IdleBreath` Rate **0.25** / TiredRate **0.5** / Inhale 0.4, WaistLift **1.5**, NeckLift **−0.7**, Shrug **0.02**.
   - RootDip **0** and ArmFlare **0**. With these, `idleBreathLayer` returns no hip / knee / ankle entries and a zero Root offset and arm roll.
@@ -2944,3 +2944,14 @@ NeckLift −1, Shrug 0.04, Inhale 0.4. The old spec's RootBob / ShoulderComp / E
   - The earlier figures in this entry (0.73 Hz, 0.28 dip, 9° flare) are the superseded clip build.
   - Still owed to the human: the tired rate, which should be ≈ 0.4–0.5 Hz after a sprint and settle toward 0.25. Keyboard input could
     not drive a sprint from MCP.
+- **Note on the 9:25 PM FINAL SPEC (seen after my push, not built yet).** The CURRENT ORDER puts it after T-076. The code above is the
+  basis for it:
+  - `idleBreathLayer` already does the chest / shrug / neck, the per-character phase and the stamina lerp. Its arm flare already
+    has its own phase.
+  - Still to do:
+    - A **Waist offset Y** rise (+0.12) instead of the Root dip.
+    - The **arm-flare timing flipped to trail** the chest peak by 0.24 s; today ArmLead leads the dip's bottom.
+    - The new values: 0.75 / 1.1 Hz, WaistLift 2, Shrug 0.06, Neck −1, ArmFlare 9.
+    - A **legs-apart Idle base pose** (spacing 1.6 ± 0.1, soles level).
+  - The legs-identical-on/off test already exists and carries over.
+  - (Shas: the chest-only commit became 35d8825 after rebase; 0dcfb39 was its pre-rebase id.)
