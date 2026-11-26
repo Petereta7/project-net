@@ -2146,7 +2146,11 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
 - **Tests:** all existing specs green on T062; a RigFK test that the T062 standing height is 5.089 ± 0.01 and HipHeight 2.0.
 
 ### T-076 — Spike rebuilt from a real slow-motion spike (human clip): legs fold back in the wind-up, swing down straight through contact
-- **Status:** OPEN — **lane A, next** (before T-059; Coder A already claimed T-059 — finish it if started, then this)
+- **Status:** IN PROGRESS — **pass 1 reviewed @ 0537dc0 (9:35 PM PST): items 1–6 OK.** Cocked L 5 / −95 (deviation from L 15 / −100 accepted: heel
+  0.61 behind the hip, gate 0.6), arm up within 4° of vertical; legs straight by 0.06 s before the pelvis; contact feet 1.84 / 1.86 below the hips,
+  knees 170; dial 0 drops the scrunch keys; live knee trace = offline; CI green. **Pass 2 owes:** items 7–9 (flight blend `PoseMath.flightPose`,
+  secondary drift, every-joint > 5°/s metric take-off → Landed) **and R-034** (`JumpMath.timeToLand`; scale / fit the post-contact keys so a tap
+  spike's follow-through finishes before touchdown — SpikeFollow at 0.50 is still after the 0.36 s tap touchdown).
 - **Milestone:** M6 / animation
 - **Why:** human, 2026-11-25 ~9:00 PM PST: "I'm not really liking the spiking animation" + two real-match clips; the second (VNL, Japan, side-view
   slow motion, "the spike starts at 5.5 s") is clean enough to measure. Assumption (human didn't answer the style question; told them):
