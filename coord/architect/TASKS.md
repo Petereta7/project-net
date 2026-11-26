@@ -21,7 +21,7 @@
 > isn't running); if Coder B starts, B takes T-068's pure parts (`TouchMath.buildSpikeTo`, `StillpointMath` coverage grid + tests) while A does
 > T-067. **R-024 CLOSED @ 87c12b1; Coder A claimed T-067 (10:08 PM).**
 > **T-068 follow-up DONE @ a16f2e2 (reviewed 11:27 PM: R-039 / R-041 / A-043 fixed, freeze rows in, real-input freeze + click verified). T-068 still needs R-042 + the human's 2-player run (HUMAN.md).**
-> **T-068 ACCEPTED 12:03 AM (R-042 fixed; 2-player run owed by the human). T-080 ACCEPTED 12:17 AM. R-043 + A-045.1 + R-033 Fix 2 FIXED 12:36 AM. Next (re-ordered 12:48 AM — Coder A rightly noted T-082 needs T-081's BotBrain, and Coder B isn't running): **X-009 ✅ DONE 1:02 AM (0 mismatches) → T-081 headless bot matches (Coder A, claimed 12:59) → T-082 bot players in Studio → R-035 toss prediction** (at lag 0.1 a normally-timed serve press whiffs). X-009 includes the serve hand trace + jump-toss hit check owed from R-043.**
+> **T-068 ACCEPTED 12:03 AM (R-042 fixed; 2-player run owed by the human). T-080 ACCEPTED 12:17 AM. R-043 + A-045.1 + R-033 Fix 2 FIXED 12:36 AM. Next (re-ordered 12:48 AM — Coder A rightly noted T-082 needs T-081's BotBrain, and Coder B isn't running): **X-009 ✅ DONE 1:02 AM → T-081 ✅ ACCEPTED 1:43 AM → T-082 bot players in Studio (+ R-044) → R-046 relative-motion hitbox sweeps (found by the bot sim) → R-035 toss prediction** (at lag 0.1 a normally-timed serve press whiffs). X-009 includes the serve hand trace + jump-toss hit check owed from R-043.**
 > **Lane B (Coder B; Coder A after T-082 if B isn't running): T-081 headless bot matches (human 11:52 PM) → T-083 6v6 team AI at max difficulty → T-084 match recording + replay → T-085 self-play "godlike" bot (human 12:30 AM; stage 2 learned policy needs the human's go-ahead).**
 > **Then R-038 Stillpoint freeze starts at the press (part of the ability, before T-078).**
 > **Then T-079 bug-class guards (30/60/144 fps rows, clock + float32 lint, malformed payloads) — lane B; Coder A if B isn't running.**
@@ -2110,7 +2110,18 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   - console clean.
 
 ### T-081 — Headless bot matches: thousands of simulated rallies per run, with invariant checks every frame (human)
-- **Status:** OPEN. Lane B (no Studio); Coder A takes it after T-082 if Coder B still isn't running.
+- **Status:** **ACCEPTED 1:43 AM PST** (701a515 / a8ddc0d).
+  - It runs on real shared modules with no copied Service logic.
+  - 300 CI rallies (200 at 60 fps, 50 at 30, 50 at 144) take 7.7 s.
+  - Every invariant has a broken-state test.
+  - The 10k report ran: 210 matches, 275 s.
+  - The one violation class it found is now **R-046**.
+  - Numbers to look at in T-083:
+    - wipes are 76 % of blocks: check the brain's block charge vs the 1-stud WipeBandHeight;
+    - ace rate 21 %: check the receive reaction model;
+    - dives are 62 % of receives;
+    - red picks score 100 % by construction: a sanity check, not balance.
+  - Was: OPEN. Lane B (no Studio); Coder A takes it after T-082 if Coder B still isn't running.
 - **Milestone:** M2 / quality
 - **Why:** human, 2026-11-25 11:50 PM PST, "would it help to have bots play against each other" → "yep queue it". Bots catch the bug classes in
   RUN.md step 4: stuck states (D), same-frame / re-entrancy (L), timing edges (A, F). They also produce real game data, e.g. how often a red

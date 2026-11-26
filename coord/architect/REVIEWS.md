@@ -578,6 +578,38 @@
   (attribute false) is set before SetTrajectory, so at 0 lag there is no frame with both or neither ball; prediction timeout / reject paths
   are fine for touches (auth always non-nil there).
 
+### R-046 — major (found by T-081's bot matches; classes A / F) — hitbox sweeps test the ball's move against the *end-of-frame* body, so a moving player's hitbox is off by up to their speed × frame time
+- **Status:** OPEN — lane A, **right after T-082** (it changes the touch checks the bots and humans share; do it before T-083).
+- **Problem:** every client touch check sweeps the ball from its previous to its current drawn position against the box / sphere of the
+  **current** root. Examples: `ActionController.luau:567` `blockSweepFraction(from, ballPos, root.CFrame, …, 0)`, and the same for receive
+  / set / spike / serve / dive. The sim mirrors it.
+  - For a moving player the hitbox also moved during the frame. The correct test is the ball's motion **relative to the body**:
+    `fromRel = from − rootPrev.Position + rootNow.Position`.
+  - The error is |v_root| × dt:
+    - a rising blocker or jump spiker at 30–70 studs/s → 0.5–1.2 stud per frame at 60 fps, 1–2.3 at 30 fps;
+    - a sprinting receiver at 24.4 → 0.4 / 0.8.
+  - So the result depends on frame rate (class F). T-081 measured it on blocks: 9 of 545 red Stillpoint picks were blocked by a graze the
+    map had right.
+  - The server's `serverSweepSegment` rewinds the root to the entry time between two history samples, so it's closer but still not the
+    same relative path. It's hidden today by HitTolerance 1.0.
+- **Fix:**
+  1. Pure helper `TouchMath.relativeSegment(from, to, rootPrev, rootNow) → (fromRel, to)`. It returns the ball's start moved by the root's
+     displacement, so the sweep runs in the end-of-frame body frame. Rotation is ignored; yaw changes per frame are small. Add a note in
+     the comment.
+  2. ActionController (all 7 kinds), HitboxVisualizer, and MatchSim's client and server sides use it, with `rootPrev` = the root
+     CFrame cached at the previous render step.
+  3. Server: `serverSweepSegment` uses the history samples' roots at the segment's ends in the same way, so the server and client paths
+     are identical. HitTolerance stays 1.0, but now it only covers lag, not geometry.
+  4. The Stillpoint map already uses relative motion (R-042), so the map, the client and the server finally all agree.
+- **Tests:**
+  - relativeSegment rows (stationary root → unchanged; root moving +2 Y while the ball is still → segment −2 Y);
+  - a blocker rising at 50 studs/s and a ball grazing the box top by 0.3: the relative test hits, the old test misses, at 30 / 60 / 144
+    fps alike (class F);
+  - `tools/match_report` with the seeds in T-081's STATUS (54 / 66 / 83 / 143 practice, 68540524 / …530 / …666 / …687) → 0 violations;
+  - X-009's ±0.05 rows still pass.
+- **Pass (Studio):** X-009 steps 1–2 for Block with the blocker jumping (not anchored), and Spike with a jump spiker → visualizer = client
+  = server at ±0.05.
+
 ### R-045 — minor (exploit; rotating spot-check #11: ServeService after R-043, class I) — a serve toss can be placed up to 14 studs from the body, so a modified client could serve from inside the court
 - **Status:** OPEN — lane B (pure + server), queue with the gameplay fixes. Honest players are not affected.
 - **Problem (`ServeService.onToss`, `TouchMath.tossRoot` line 1118):** R-043 trusts the client's claimed root for the toss whenever it is within
