@@ -5128,3 +5128,61 @@ BotBrain + MatchSim + BotService wiring. The Studio look is owed by lane A (afte
 - **Note:** these Studio runs are on the code before T-090 (5342888), which landed during the run. I rebased onto it afterwards.
 - **Still owed (lane A):** T-089 row 2 to 10 + 10 tries (forced-aim setup), the R-061 Studio row, the Bots6 ±10 comparison after T-090
   (R-055), the R-059 key-4 hold row.
+
+### R-062 — FIXED @ 9aaeed8; Studio Pass PARTIAL (4 server-resolved blocks: 2 turned back, 2 wipes) (Coder A)
+- **Payload (fix 1):** `Types.ResolvedSpikePayload` + optional `BallTrajectoryPayload.spike = { p0, v0, t0, curves, gravity, drag,
+  kind, toucher, requestTime }`. I used the main payload's field names instead of the review's `g` / `k`. `BallService:SetResolvedBlock`
+  gets a new `spikeRequestTime` (TouchService passes `request.clientTime`; a Stillpoint pick passes nil). Only that one Block broadcast
+  carries `spike`; the block path's later net bounces / fault don't. Client validation is pure `BlockReveal.spikeFromPayload`: finite
+  vectors / numbers, gravity > 0, drag ≥ 0, kind Spike / Feint, integer toucher, lateral curves (≤ 8). Anything else → nil → block only.
+- **BodyAnimator (fix 2):** `playResolvedSpike` runs first in `onTrajectory`. Pure `PoseMath.resolvedSpikeShot`: a remote hitter (player
+  or bot) gets their Spike / Feint one-shot with no offset, same rule as a Spike broadcast. The local hitter is skipped if their own
+  Spike / Feint started within new TUNE `Anim.OwnSpikeDedupe` = 1 s (TuneList). Then the blocker's BlockPress plays as before (R-061).
+  `startOneShot` stamps `st.lastSpikeAt`; the bot-rig lookup moved into `characterFor`.
+- **BallRenderer (fix 3 / 4), pure `BlockReveal.plan / sample / position`:** no snap. The drawn ball follows a composite path (the spike
+  up to the entry, then the block path) on a rendered clock `tau = t − lag·(1 − w)`, plus a decaying offset `(drawn − start)·(1 − w)`,
+  where `w = smoothstep` over **new `Config.Ball.ResolvedBlockBlend` = 0.3 s**. It's netcode like `ReconcileTime`, so it is not in
+  TuneList.
+  - The drawn ball hasn't crossed the net yet → tau0 = the spike contact (contact → entry on the spike, then the block).
+  - It already crossed → tau0 = the entry (it turns back at the block contact).
+  - First frame = the drawn position. At the end it is exactly on the block path at real time. tau never runs backwards. The track's
+    net bounce / landing / dead ball run on tau.
+  - The hitter's own prediction: `spike.requestTime == pending.clientTime` counts as our answer and goes through the same reveal.
+  - Hit tests keep the real `drawTime`. During the 0.3 s the drawn ball is behind the block path by the decaying lag. A touch on the
+    rebound inside that window is judged against the server path at real time, the same tolerance as the existing 0.1 s reconcile blend.
+  - **Why 0.3 s and not the 0.1 s ReconcileTime:** the block ball is already lag × v away when the payload lands. Closing that in 0.1 s
+    means about 3× the ball's speed.
+- **Tests:** new `BlockReveal.spec` (6), plus a `PoseMath.spec` R-062 row. Covered:
+  - well-formed spike, and 16 malformed rows → nil;
+  - payload before the net crossing → spike frames, then block frames; ≤ 0.3 stud over the net; ends on the block path; frame step ≤ 2.5×
+    the spike speed (60 / 144 fps);
+  - payload after the crossing → block only; never further over the net than the drawn ball; done ≤ 0.3 s; frame step ≤ **1.5×** the
+    block ball's own speed at that frame, 1.43× worst (the block path speeds up fast: gravity 108, 36 → 70 studs/s, so the reference is
+    the path's speed per frame, not v0);
+  - tau catches up exactly; no future start on clock skew.
+  - **Known:** at lag 0.1 (payload 0.1 s later) the same row measures **1.6–1.8×** (probe, not asserted). If you want ≤ 1.5× there too,
+    the option is `duration = ResolvedBlockBlend + lag`.
+  - resolvedSpikeShot: remote → played; non-spike / no hitter → nil; own within dedupe → nil; own never or old → played.
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · `lune run tests/run` 64 specs, 753 passed, 0 failed ✅ · rojo build ✅ · analyze.sh exit 0 (only
+  the known PlaceOwner deprecation) ✅.
+- **Studio Pass** (I started and stopped Play; Rojo synced, `Shared.BlockReveal` present; Bots6 spectate, opponents at difficulty 0,
+  Stillpoint never, ~110 rallies; **Studio ran at ~15 fps** under load). A client RenderStep probe recorded the drawn ball every frame
+  around each `serverResolved` payload. 4 server-resolved blocks in total:
+  1. **Mate4 / Mate2 spikes blocked back (2):** the hitter's rig showed `NetAnimLastShot = Spike` 0.15 s after the payload, both times ✅.
+     The drawn ball at the payload was on the hitter's side (x −6.57 / −7.89, the set coming down), so the reveal went via the spike:
+     −6.57 → −3.92 → −3.54, then off the block → −9.74 → … Max over the net plane **0.00** ✅ (it never crossed). Largest frame step
+     7.8 / 8.4 studs at ~15 fps (≈ 0.067 s frames, spike 128 studs/s ≈ 8.5 studs per frame), so no jump beyond the ball's own motion.
+     The > 2-stud rule can't be read literally at 15 fps: the ball's own per-frame move is already ~8 studs.
+  2. **Wipes off Bot1 / Mate3 (2)** (`[NET] Wipe off … (server-resolved)`, v_out continues across the net by design):
+     `Resolved block reveal (via the spike): drawn ball −6.17 / 6.34 studs from the net plane, lag 0.101 / 0.083 s, offset 2.85 / 1.96`.
+     Drawn x: −6.17 → −1.31 → 7.13 → 15.5 (the block path itself goes over the net). Frame step / the path's own speed × dt over the
+     0.3 s: **1.58 / 1.46**.
+  - I didn't take a capture: a still at 15 fps doesn't show the turn-back. The frame tables above are the evidence.
+  - Forcing blocks (passive team-A bot placed at the net on the hitter's line + BotDebug `jump` with block) gave 0 of 20. The 4 blocks
+    above are natural.
+- **Seen, not caused by this change (server bot touches; this change is client draw + one payload field):** `rejected_stale` 4 → 21 over
+  the run, e.g. `Bot Mate3 Set rejected stale (t …180, delivered …247)` and `Bot Mate6 Receive rejected stale`. Bot Set / Receive
+  deliveries 0.067 s after their t are being called stale. T-089's pass @ 951433e had 0 rejections, so this most likely came in with
+  T-090 (5342888 / 167e8e4) or its part 7. Worth a look by Coder B / the Architect.
+- **Still owed (lane A):** R-061's own Studio row; T-089 row 2 (forced aim); R-055's ±10 comparison after T-090 part 7; R-059's key-4 row.
+  **Next for A:** T-091.
