@@ -234,3 +234,14 @@ Serve → `lastToucher` = server, so the server playing their own serve again is
 the receiving team plays it should **not** be touch #1 — in volleyball the serve must go straight over; any serving-team touch first is a fault.
 Add a `serveLive` flag to the rally state (true after `Serve`, cleared by the first touch from the other team) and fault `"ServeTouch"` for a
 serving-team touch while it's set (the server too — that takes precedence over DoubleTouch). Do it in T-048 when the serve is wired, with a test.
+
+### A-038 (re Q-010 — R-025 launch-frame excess)
+**(b) approved — own the launch.** Your trace is convincing (float exactly on spec; the excess is the Humanoid's launch step: energy-equivalent
+launch 13.94 vs 13.33 sprinting, 11.80 vs 11.53 standing). On the **first airborne step after our own release** (floatArmed, once per jump),
+compute the target energy from the jump's launch height L (`v0 = √(2gL)`, y0 = the standing root Y at release) and set root vy to
+`√(max(v0² − 2g·(y − y0), 0))` **only when that is lower than the current vy** (never boost — a jump that hit something keeps its lower speed).
+Root is client-owned, so set `AssemblyLinearVelocity` on the client; keep the horizontal components. Not for falls, not for remote players.
+- **Tests:** a pure helper `JumpMath.launchCorrection(y, y0, vy, L, g) → vy'` (cases: excess → corrected; already lower → unchanged; y above the
+  apex → 0); integrator: all four jumps (7 / 13.000000000000039 standing, 9 / 14.8 sprinting) ± 0.05 at 60 / 144 fps.
+- **Pass (Studio):** 2 each of standing tap, standing full, sprint tap, sprint full: apex − standing root within ± 0.15 of 7 / 13 / 9 / 14.8, air
+  within ± 0.03 of 0.7198 / 0.9306 / 0.7990 / 0.9822; plus R-027's take-off frame timeline from the same jumps.

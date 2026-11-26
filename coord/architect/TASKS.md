@@ -1842,7 +1842,7 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   human's SPIKED screenshot from behind the baseline); one practice receive / set / spike / block / serve each still sensible.
 
 ### T-064 — Tap jump heights from SPIKED: standing 7, sprinting 9 (human)
-- **Status:** OPEN — **next** (tiny Config change; human data, replaces T-061's provisional taps)
+- **Status:** ACCEPTED (reviewed @ 35349ed, CI green: Config 7 / 9, launches 5.5279 / 7.5279, v0 46.574 / 54.350, air 0.7198 / 0.7990, integrator taps ± 0.05. Studio apex check rides on R-025 / A-038)
 - **Milestone:** M2 / feel tuning
 - **Why:** human, 2026-11-25 ~6:02 PM PST: "a 1 frame tap jump is 7 studs and a 1 frame sprint jump is 9 studs" (SPIKED, 7 ft).
 - **Spec:** `Config.Jump.MinHeight` 5.571 → **7**, `RunMinHeight` 6.343 → **9** (`-- T-064 human: SPIKED 1-frame tap, standing 7 / sprinting 9`;

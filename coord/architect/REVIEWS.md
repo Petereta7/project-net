@@ -350,7 +350,7 @@
   0.8–1.0; side capture of the slide (hitbox visuals off) — run it when the human isn't in a Play session.
 
 ### R-025 — minor — T-061 — running full jump measures 15.25 (spec 14.8 ± 0.15) while its air time is exactly on spec
-- **Status:** OPEN (fold into the next iteration that has Studio idle; before T-062)
+- **Status:** OPEN — measured @ 855751e (my reference theory was wrong: standing root 3.150 both ways; the excess is the Humanoid's launch frame, energy-equivalent launch +0.61 sprinting / +0.27 standing). **Fix per A-038 (option b)**; do it next
 - **Evidence (your T-061 table):** running full: launch vy on the first Heartbeat **70.68** = 72.318 − g/120 (same offset as the standing 65.62 =
   67.257 − g/120), air **0.983–0.984** vs 0.9822 predicted — the flight is the predicted one. A real +0.45 apex would need ≈ +3 studs/s of launch
   or ≈ +0.03 s of air. Standing full reads +0.14 with the same method. So the extra is most likely in the **reference**: "rise = max root Y − root
@@ -373,7 +373,7 @@
   halfWidth (inside the antennas); level aim unchanged.
 
 ### R-027 — major (standing animation rule) — BodyAnimator take-off one-shot starts 3 frames after Humanoid Jumping
-- **Status:** OPEN (do right after T-064 / R-025)
+- **Status:** OPEN — code verified @ 983abd0 (CI green run 271: StateChanged → Jumping starts the local take-off with the same takeoffShot choice; edge path kept for remotes / fallback via PoseMath.edgeTakeoff; one take-off per jump, stateTakeoff tested). **Only the Studio before/after frame timeline is owed** — run it with R-025's re-measure
 - **Problem (X-005 item 3):** two standing full jumps: Space up f86 → Jumping f87 → Freefall f88 → **Takeoff one-shot f90 (+3)**; landing is +1 ✅.
   Rule (TASKS header, human 2026-11-25): a pose must start within one frame of its gameplay event. Cause (your diagnosis, agreed): Takeoff waits
   for `isAirborne` **and** `velocity.Y > JumpMath.LAUNCH_VY`, which lags the Humanoid state by 1–2 frames.
