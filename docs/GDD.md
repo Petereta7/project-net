@@ -17,8 +17,10 @@ lines go into HUMAN.md and become Config changes. Config stays the only source o
 
 ## 1. Core loop
 
-Two teams (default 6v6; support 1v1, 2v2, 3v3, 4v4 for testing/modes) on a volleyball court (**90 × 45 studs**, net 7.5 high — 1.5× the
-original 60 × 30 by human request 2026-11-25, T-040).
+Two teams (default 6v6; support 1v1, 2v2, 3v3, 4v4 for testing/modes) on a volleyball court (**90 × 45 studs** — 1.5× the original 60 × 30, T-040; **T-063 pending: ≈ 12 × the character height wide, square halves,
+from the human's SPIKED screenshots**), **net top 10.4 studs, mesh 5.1 deep** (= 2.04 × / 1.01 × the standard character height 5.089 — copied
+from SPIKED screenshots by the human 2026-11-25, T-060; was 7.5 / 3). Every avatar is normalized to the same standard size (T-062). A ball
+passing **under** the net counts as a net fault (real-volleyball crossing-space rule, A-039).
 Server -> rally -> point -> rotate serve -> repeat until match win. Players earn Zone points by touching
 the ball; abilities ("Techniques", our name for SPIKED's "weapons") on cooldowns change plays.
 
@@ -86,10 +88,8 @@ Gamepad + mobile: Phase 6. Input must go through an action-mapping layer from da
 
 ### 3.3 Charged jump
 - Hold Space: charge 0→1 over `TUNE 0.5s`. **Copied from SPIKED's 7 ft F9 `Jump Height` by the human 2026-11-25 (T-061):** full charge standing **`TUNE 13.000000000000039`**, full charge **running** (sprinting at take-off, ≥ `TUNE 20` studs/s) **`TUNE 14.8`**; 1-frame tap **`TUNE 7`** standing / **`TUNE 9`** sprinting (human, T-064). Charge lerps tap → full within each. **No player-height scaling** of jumps or movement (SPIKED scales by a 5–7 ft setting; we don't). (Was 4.8–11.2, T-051; before that 3–7.)
-  Full-jump contact is now ≈ 17.7 studs (≈ 2.4× net height); blockers gain the same, so blocks still meet spikes. Tunable live (P → Jump).
-  (Scale check: an R15 character's raised hand is ≈6.5 studs up and the net top is 7.5, so a full jump puts
-  contact ≈13.5 studs ≈ 1.8× net height — exaggerated anime-style but still blockable. Revised from 6/13, which
-  put contact at ≈2.6× net height and made blocks irrelevant.)
+  Scale check (T-060 / T-061): standing root 3.0, raised hand ≈ 6.5; a running full jump puts the hand ≈ 21 studs up ≈ 2× the 10.4 net —
+  anime-style like SPIKED; blockers gain the same, so blocks still meet spikes. Tunable live (P → Jump).
 - Jump stamina = base `TUNE 8` + `TUNE 4` × charge.
 - **Float (human 2026-11-24, T-036/T-038):** for `TUNE 0.49 s` around the apex (doubled by the human 2026-11-25, T-047) `TUNE 50 %` of gravity is cancelled, so
   the player hangs briefly (live-tunable: Float time / Float strength). Apex heights stay at the jump heights (the launch is lowered to compensate); full-jump air time 0.72 s at 7, 0.875 s at 11.2 (T-051), **0.931 s standing full (13.0), 0.982 s running full (14.8) — T-061**.

@@ -245,3 +245,8 @@ Root is client-owned, so set `AssemblyLinearVelocity` on the client; keep the ho
   apex → 0); integrator: all four jumps (7 / 13.000000000000039 standing, 9 / 14.8 sprinting) ± 0.05 at 60 / 144 fps.
 - **Pass (Studio):** 2 each of standing tap, standing full, sprint tap, sprint full: apex − standing root within ± 0.15 of 7 / 13 / 9 / 14.8, air
   within ± 0.03 of 0.7198 / 0.9306 / 0.7990 / 0.9822; plus R-027's take-off frame timeline from the same jumps.
+
+### A-039 (re T-060 notes)
+- **Ball under the net (below the 5.3 mesh bottom) counting as a net hit: keep it.** In volleyball a ball that passes under the net from one side to
+  the other is a fault (it must cross over the net, inside the antennas), so "net" is the right outcome; GDD §1 says so now.
+- **Deep full receives no longer reaching the net:** fine — a receive goes to the setter, not over the net. Leave ArcHeight 16.

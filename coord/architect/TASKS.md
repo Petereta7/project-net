@@ -1738,7 +1738,7 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   0.25 ± 0.02 Hz; sprint until stamina < 30 %, stop: rate ≈ 0.4–0.5 Hz settling toward 0.25 as stamina refills.
 
 ### T-060 — Net height from SPIKED: net top ≈ 2.0 × the character's height, net mesh ≈ 1.0 × (human screenshots)
-- **Status:** OPEN (after T-061 and T-062 — use T-062's normalized `h`; before T-058; human data)
+- **Status:** ACCEPTED (reviewed @ 88605ec, CI green: NetHeight 10.4 / NetDepth 5.1 / CharacterHeight 5.089 (Studio 2.042 ×, mesh bottom 5.30 at head height); tools/net_audit — practice Set fixed with SetMinNetDistance 3 → 5 (+2.73), every machine / touch path clears in Studio, serve clears by construction; deep receives no longer reach the net (fine — passes go to teammates); antenna 2.5 kept. A-039: under-net = net fault, keep)
 - **Milestone:** M2 / feel tuning
 - **Why:** human, 2026-11-25 ~6:00 PM PST, SPIKED at the 7 ft setting: a screenshot standing beside the net looking along it. Measured (pixel
   fits, `/root` workspace): net-top band, net-bottom band and the floor centre line under the net all converge on one vanishing point
