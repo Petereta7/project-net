@@ -10,7 +10,7 @@
 > press / release / event decision in a pure helper and table-test it at −3 … +3 frames around each transition it depends on (no input
 > silently dropped or double-counted; the pose starts within one frame). T-072 adds a harness for the existing inputs.
 > **CURRENT ORDER (overrides file order, updated 2026-11-25 8:15 PM PST; lanes per PROTOCOL.md "Two Coders"):**
-> **Lane A (Studio):** **T-074 second Coder setup** → T-066 dive pass 2 → T-071 spike scrunch → T-059 idle breathing →
+> **Lane A (Studio):** T-066 dive pass 2 → T-071 spike scrunch → T-059 idle breathing →
 > R-024 rest → R-023 → Studio evidence owed (T-058, T-063, T-065, T-069, T-070, R-031 pass, and lane B's playtests).
 > **Lane B (no Studio):** ~~T-073~~ (ACCEPTED) → **R-031 BodyAnimator re-jump take-off (major; helper + harness row, Studio pass owed to A)** → A-042 serve-toss double press + R-032 set at dive end → T-067 Stillpoint freeze → T-068 Stillpoint map + click (incl. dummies) → R-013 spawn.
 
@@ -2074,7 +2074,7 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   offsets; before / after timeline.
 
 ### T-073 — Coder loop: shorter idle / error waits (human asked to speed things up)
-- **Status:** ACCEPTED (reviewed @ f4f3c17 — idle 120, backoff 120/240/480/900 reset on WORKED/IDLE/turn limit, early wake on a newer `architect…` commit via fetch every 20 s, STOP ends waits; .sh mirrors (shift math checked: 120·2^min(n,3) capped 900); dry-run log shows the sequence. Human restart owed — HUMAN.md)
+- **Status:** ACCEPTED (reviewed @ f4f3c17: idle 120 s with early wake on a new Architect commit (fetch every 20 s), error backoff 120→240→480→900 logged, STOP ends waits; dry-run log shows the sequence)
 - **Why:** human, 2026-11-25 ~8:05 PM PST: "is there any way to make this process faster". `tools/coder-loop.ps1` waits **600 s** after an IDLE
   iteration and **1800 s** after an error. The Architect reviews every ~5 min and often queues new work minutes after an IDLE, so the loop sits for
   up to 10 min with work waiting; one transient error (rate limit, network) costs 30 min.
@@ -2084,7 +2084,7 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
 - **Pass:** the loop log shows the new waits; one forced error (e.g. a bad prompt path in a dry run) backs off 120 → 240.
 
 ### T-074 — Second Coder loop (Coder B) in its own clone, lanes + claims (human: "sure, do it")
-- **Status:** OPEN — **do next (Coder A), before anything else**
+- **Status:** ACCEPTED (reviewed @ 158b39e: Start ProjectNET B.bat → start-b.ps1 clones project-net-b, identity, rokit, -Lane B loop with own lock / log / title, no Rojo / Studio; lane headers in the prompt; claim step + conflict rule; CLAIMS.md; setup verified in the B clone (checks pass, dry run IDLE). Live B iteration → human double-click)
 - **Milestone:** tooling
 - **Why:** human, 2026-11-25 ~8:10 PM PST, after the speed discussion: run a second Coder in parallel ("I have some resets anyway"). Rules are in
   **PROTOCOL.md → "Two Coders"** (lanes, claims, push / rebase, B never uses Studio or Rojo).
