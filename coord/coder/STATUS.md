@@ -2094,3 +2094,30 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
   while it's set faults **`ServeTouch`** (the server too, ahead of DoubleTouch; blocks and 1v1 included; state unchanged). The old
   "server touches own serve → DoubleTouch" test now expects ServeTouch; +2 tests (teammate first touch, serveLive cleared). lune **350 / 0**.
   T-048 code SHA after the rebase onto 83fa455: ac5e6a3. Rules is still not called by the live game (rally loop = next batch).
+
+### T-057 — DONE @ 06fa02b (playtest skipped: Studio in a Play session, human)
+- **Config:** `Jump.MinHeight` 4.8 → **13.000000000000039** (the literal; `== 13.000000000000039` test passes, prints `%.17g` as
+  13.000000000000039), `MaxHeight` 11.2 → **14.8**, both `-- T-057 human: SPIKED 7 ft, not running, exact (was 4.8 / 11.2)`. Float unchanged
+  (FloatTime 0.49, cut 0.5). Config comment: no player-height scaling, no running bonus (none existed; movement speeds untouched).
+  TuneList Jump range is the default ×0.25 … ×3 → MinHeight 3.25–39, MaxHeight 3.7–44.4 (covers 13–14.8; the Min ≤ Max pair still holds).
+- **Measured (lune, g 196.2, w 24.0345, extra 1.47211):** tap launch **11.52789**, v0 **67.2573**, air **0.93060**; full launch **13.32789**,
+  v0 **72.3178**, air **0.98218**. All match the spec table.
+- **Tests:** JumpMath Config-default test at the new values (launch / v0 / air within 1e-3, both heights `equal` exactly); R-015 integrator at
+  30 / 60 / 144 fps: full apex 14.8 ± 0.05 + air 0.9822 ± 0.01, tap apex 13.0 ± 0.1 (30 fps) / 0.05, **new** tap air 0.9306 ± 0.01. All pass.
+- **Height audit:**
+  - `Net.RootTrustDistance` 12 → **14** (`-- T-057: 14 for the SPIKED jump`). First-0.25 s rise measured 11.948 (+ float → 12.1). The A-035 test is
+    now "12.1 up + 6 across (13.5) passes at 14, fails at 12". Dive.spec's bound test reads Config, so it uses 14 (comment updated).
+  - `Practice.BlockSpikerHeight` 15.2 → **18.8**. Block-practice ball (player at x −1.5) crosses x 0 at **y 17.60**, x −1 at 16.86, x −2 at 16.01,
+    and x −4 at 13.98. The block box is root + 1.7 … + 4.7 (BoxUp 3.2, Height 3). At x −1 it meets the ball for root rise **≈ 9.2 – 12.2** above
+    standing (± 0.75 ball radius → 8.4 – 12.9), all below the 14.8 apex, so it's reachable on the rise and on the fall. Block test now expects
+    y 18.8. The "every mode clears the net" sweep still passes.
+  - Practice spike apex = 7.5 + 14.8 × 0.6 + 3 = **19.38** (automatic; test updated, apex point (−3, 19.38, 5)).
+  - Other constants tied to the 11.2 jump: **none found**. Camera (CameraMath / CameraController) has no jump-height term. Set / spike / block
+    boxes are root-relative. CharacterController's `JumpHeight = MinHeight` at spawn / on Tune change is a placeholder that every real take-off
+    overwrites with `launchHeight` (Jumping is disabled otherwise). BodyAnimator take-off uses `JumpMath.LAUNCH_VY`, which both new v0s clear easily.
+  - `Spike.ChargeTime` 0.4 < full apex time 0.491 s (tap 0.465 s): a full-power spike can still be charged on the rise.
+  - Animation standing rule: no pose / one-shot / T-056 spacing code changed. The take-off / landing one-frame check needs Studio → owed with the playtest.
+- **Not checked (Studio):** the playtest (4 full + 4 tap apex / air, one spike, one block) and the take-off / landing frame check. Studio is in the
+  human's Play session, so they're left for an idle-Edit iteration. One risk to look at then: the Humanoid's `JumpHeight` launch values are
+  now 11.5–13.3. T-051's 9.73 already worked, so I don't expect a clamp, but the measured apex will confirm it.
+- **Checks:** stylua ✓, selene 0 / 0 / 0, lune **350 / 0**, rojo build ✓.
