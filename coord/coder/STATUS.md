@@ -4493,3 +4493,51 @@ Stillpoint 118 uses -> point 91.5 %     invariant failures 0     rejected touche
   back), stance released. Studio left in Edit.
 - **R-037: Pass done**, nothing new found. Next for lane A: **R-038**. Still owed from T-083: the real-input bump-stance hand-off
   (`yieldToHuman`), the 2-player label check, and the 6v6 lag 0.1 run.
+
+### R-053 — FIXED @ f7f3b83 (Coder B)
+- **Cause (both Block rejection kinds, one cause):** the sim bots had no block latch and no client-side `blockIncoming` check, so a bot
+  re-fired Block every frame while its own deflection was still in its box (`already_blocked`). BotService had the same hole in Studio:
+  `b.sent` is cleared on every new live trajectory, so once the bot's own block came back, `sent.Block` no longer stopped a re-send.
+- **wrong_direction (replayed; it is match 8519, frame 6446, bot 101 — not 8510):** frame 6444 bot 101 blocks A's spike, but the block sends
+  the ball on into **its own court** (v0 +80.4 X, the B side). Frame 6445: 101 re-fires (`already_blocked`) and partner 102 blocks the
+  still-incoming ball back (v0 −44.9 X). Frame 6446: 101 fires Block on **102's** outgoing ball (toucher 102, so not `already_blocked`) →
+  `wrong_direction`. Same missing client check, not a direction-test edge (v.X −44.9, nowhere near parallel to the net). Covered by the fix.
+- **Fix:** pure `BotBrain.blockFire(latched, inBox, incoming, ownBlock) → (fire, latched)`, the ActionController `stepBlock` rule: one fire
+  per box entry (latch released only when the ball leaves the box or the block is inactive), `TouchMath.blockIncoming` at the entry time,
+  plus the guard "live touch is my own Block". Used by `MatchSim.detect` (new `Bot.blockLatched`) and `BotService.detect` (new
+  `Body.blockLatched`; replaces the `not b.sent.Block` gate; own-block from `BallService:GetLiveTouch()` vs the bot's UserId). Server
+  untouched.
+- **Deviation:** no post-block trajectory prediction in BotService. In the sim (zero latency) the live trajectory *is* the post-block one.
+  In Studio, during the 0.06 s in flight the bot still sees the pre-block trajectory, but the latch holds while that ball stays in the box,
+  and once the reply lands the own-block guard + `blockIncoming` (the deflection is leaving) stop a re-fire. Say if you still want
+  `Predict`-style prediction for bots.
+- **Contested-touch stat (owed from R-044 / T-084):** MatchSim emits a `contest` event when another bot sent a touch on the same ball within
+  `2 × Bot.VirtualLatency` (by clientTime) of the accepted one: winner, `at`, losers with kind / `at` / reason (`stale` = after the winner, never
+  judged, which is what the server would say). `MatchRecord.summarise` → `contests`, `contestLosers`, `contestWonLater` (a stale loser that
+  touched earlier) + per-loser rows; `match_stats` prints the totals and a table. Note: the sim has no latency, so every contest falls in one
+  frame's candidate list.
+- **Pass (sim, 20 max-difficulty 6v6 set matches, seeds 8500–8519, 60 fps):**
+
+  | | before (HEAD 799da1b) | after (f7f3b83) |
+  |---|---|---|
+  | rejected touches | 33 (already_blocked 32, wrong_direction 1) | **0** |
+  | rallies / touches per rally | 875 / 4.47 | 885 / 4.47 |
+  | kill / stuff-blocked / dig | 60.6 / 38.1 / 1.1 % | 60.4 / 38.3 / 1.3 % |
+  | ace / serve error | 0.0 / 0.0 % | 0.0 / 0.0 % |
+  | invariant failures | 0 | 0 |
+  | replays | — | 20 / 20 OK, 0 mismatches |
+
+  Contested touches: **3 (0.34 / 100 rallies), won by a later request 0.** All three are same-team double blocks entering both boxes on
+  the same frame piece at the same clientTime (gap +0.0000 s; tie goes to the lower id): frame 5290 bot 1 over 2, frame 930 bot 4 over 5,
+  frame 6444 bot 101 over 102.
+- **Tests (+3):** BotBrain.spec `blockFire` table (6 rows + 3 frames in the box → 1 fire); MatchSim.spec 6v6 max difficulty seed 8519 ×
+  40 rallies → blocks happen and no `reject_*` stat; MatchLog.spec a `contest` event in the summary fixture (2 losers, gap, sameTeam,
+  wonLater 0, report line). **Mutation:** with `blockFire` reverted to "fire whenever in the box", both the table and the sim row fail
+  (`reject_Block_already_blocked = 3`).
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · `lune run tests/run` 55 specs, 670 passed, 0 failed ✅ · rojo build ✅ · analyze.sh (only the
+  existing PlaceOwner deprecation note). Re-run after rebasing onto Coder A's BotService `spawnOne` refactor (conflict resolved:
+  their version kept, `blockLatched = false` added there): 672 passed, 0 failed.
+- **Owed (lane A):** in Studio with bots blocking (T-083 in-game runs), the `[NET] Bot … Block rejected already_blocked` lines should be gone.
+- **Side observation for R-054:** a block can send the ball on **into the blocker's own court** at 80 studs/s (frame 6444 above). Worth a
+  look in R-054 step 1.
+- **Next for Coder B:** R-054 step 1 (dig-reach diagnosis).
