@@ -1033,7 +1033,7 @@ local Config = {
 				Wrists = { pitch = -50 },
 				Hips = { pitch = 100 },
 				Knees = { pitch = -120 },
-				Ankles = { pitch = 0 }, -- R-021: 0 (sheet +18: the toes swept 0.16 through the floor between HandsUnder and Push)
+				Ankles = { pitch = 10 }, -- R-024: +10 (R-021 had 0; sheet +18 swept the toes 0.16 through the floor). Offline lowest foot +0.035 over the recovery (0: +0.051)
 			},
 			Recharge = { -- §6 / §10.8 hands on the knees, head hanging. T-055 refit with tools/recharge_fit (R15 FK + PoseMetrics):
 				-- every rechargeFails check passes at 12 points of a breath; palms on the front of the thighs 0.11-0.25 above the knee, centred across them
