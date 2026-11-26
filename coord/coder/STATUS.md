@@ -2581,3 +2581,36 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
 - **Not done:** wave contacts are 0.017 s apart (spec 0.03–0.06); a +0.02 s spread tried this pass made the frame jumps 1400 °/s, so I
   reverted it. Live hand floor/gap as above. Q-013 for three metrics.
 - **Checks:** stylua ✅ selene ✅ lune 395/395 ✅ rojo build ✅ analyze.sh ✅ (only the existing GetRankInGroupAsync note).
+
+### R-029 — FIXED @ cd6f95e
+- **Cause (confirmed):** a PrimaryHit press after `releaseJump` → `OnTakeoff` but while `FloorMaterial` was still not Air took the
+  ground branch (`lmbHeldFromGround`, "charge at our take-off"), and that take-off had already happened, so nothing started the charge.
+- **Fix:** new pure helper `TouchMath.spikePressKind(airborne, releasedAt, now, grace, landed)` → "air" | "ground". ActionController
+  records `jumpReleasedAt` in `OnTakeoff` (on every own release, even when no spike starts), sets `jumpBeenAirborne` in `stepBuffers`, and
+  clears the release once it has landed (airborne, then back on the floor). Also cleared on CharacterAdded. A press that is "air" but still on
+  the floor calls `startSpike(os.clock())`, so the T-052 `spikeLandingCancels` grace (Spike.TakeoffGrace 0.15 s from the press) keeps the
+  last floor frames from cancelling it. Logs `[NET] Spike charge from a press inside our take-off`.
+- **Priority unchanged:** the serve-toss / own-toss-serve branches and the bump-stance receive charge still come first. You can't hit the
+  serve-holding branch from a released charged jump: the serve branches need `holdingServe()` / `ownTossLive()`, which the server only sets
+  for the server in the service box, and a released jump there is the jump serve's own path (the toss happens on RMB, not this LMB branch).
+  A walk-off has no release, so it stays "ground" until airborne, same as before.
+- **Tests:** TouchMath.spec "R-029: spikePressKind": before release → ground; release +0/+1/+2/+3 frames on the floor → air; airborne → air;
+  landed → ground; grace over without leaving → ground; walk-off grounded → ground, airborne → air.
+- **Studio (InputInject, real charged jump 0.5 s; new Studio-only readouts `NetAnimHold`/`NetAnimHoldAt`, `NetAnimLastShot`/`NetAnimLastShotAt`
+  on the character):**
+
+  | press after release | still on floor? | SpikeCharge hold starts | release → one-shot |
+  |---|---|---|---|
+  | +0 frames (0.0 ms) | yes | press +17.0 ms (next frame) | Spike +0.2 ms |
+  | +1 (1.0 ms) | yes | +14.4 ms | Spike +0.3 ms |
+  | +2 (17.9 ms) | yes | +15.2 ms | Spike +0.1 ms |
+  | +3 (34.8 ms) | no | +14.7 ms | Spike +0.2 ms |
+  | +5 (67.3 ms) | no | +14.9 ms | Spike +0.1 ms |
+
+  Before: the three on-floor presses fell into the dead ground branch, so there was no charge and no swing. After: the console shows the new
+  R-029 line for exactly those three. A plain ground press without a jump still charges nothing (hold unchanged).
+- **T-052 regression check, inconclusive:** while I was running it, Dive (Q) presses that weren't mine arrived in my Play session (about 14
+  dives in the log), so someone was probably at the keyboard. One held-from-ground run logged `Spike charge from take-off` with the
+  SpikeCharge hold. The other was hit by a dive, and the dive clears the held LMB by design. The T-052 code path itself is unchanged. I stopped
+  the Play session I had started. Console otherwise clean (only the known 203785492 lines).
+- **Checks:** stylua ✅ selene ✅ lune 396/396 ✅ rojo build ✅ analyze.sh ✅ (only the existing GetRankInGroupAsync note).
