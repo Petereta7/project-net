@@ -400,28 +400,27 @@ local function resolveRoot(
 	return claimed, offset, airborne, nil
 end
 
--- R-046: the history root positions at the two ends of the server sweep (TouchMath.serverSweepTimes); nil without
--- history.
-local function rootsOverSweep(player: Actor, traj: Trajectory.Trajectory, t: number): (Vector3?, Vector3?)
-	local tFrom, tTo = TouchMath.serverSweepTimes(traj, t)
-	local a, b = sampleAt(player, tFrom), sampleAt(player, tTo)
-	if not a or not b then
-		return nil, nil
-	end
-	return a.cframe.Position, b.cframe.Position
-end
-
--- R-046: the server's swept ball segment at rewound time t in the body frame of `root` (the trusted claimed root or
--- the rewound sample): each end is shifted by the history root's motion over the sweep (TouchMath.serverBodySweep), so
--- the server tests the same relative path the client did; HitTolerance then only covers lag, not the body's motion.
-local function bodySweep(
+-- R-046: the history root positions at the two ends of the server sweep (TouchMath.serverSweepTimes) and at t itself;
+-- nil without history.
+local function rootsOverSweep(
 	player: Actor,
 	traj: Trajectory.Trajectory,
-	t: number,
-	root: CFrame
-): (Vector3, Vector3)
-	local a, b = rootsOverSweep(player, traj, t)
-	return TouchMath.serverBodySweep(traj, t, a, b, root.Position)
+	t: number
+): (Vector3?, Vector3?, Vector3?)
+	local tFrom, tTo = TouchMath.serverSweepTimes(traj, t)
+	local a, b, at = sampleAt(player, tFrom), sampleAt(player, tTo), sampleAt(player, t)
+	if not a or not b or not at then
+		return nil, nil, nil
+	end
+	return a.cframe.Position, b.cframe.Position, at.cframe.Position
+end
+
+-- R-046: the server's swept ball segment at rewound time t with the history root's motion over the sweep taken out
+-- (TouchMath.serverBodySweep), for the hit test on the trusted claimed root (or the rewound sample), so the server tests
+-- the same relative path the client did; HitTolerance then only covers lag, not the body's motion. The motion is
+-- measured against the history root at t, never the claimed root: the history trails a jumping client's root.
+local function bodySweep(player: Actor, traj: Trajectory.Trajectory, t: number): (Vector3, Vector3)
+	return TouchMath.serverBodySweep(traj, t, rootsOverSweep(player, traj, t))
 end
 
 -- A-020: one log line per accepted touch with a reported root.
@@ -449,7 +448,7 @@ local function receive(player: Actor, request: Request, t: number): string
 	local zone = PlayerStateService:GetZoneMultipliers(player, t)
 	local hitboxMult = if zone then zone.hitbox else 1
 	local look = rootCFrame.LookVector
-	local ballBefore, ballAfter = bodySweep(player, traj, t, rootCFrame)
+	local ballBefore, ballAfter = bodySweep(player, traj, t)
 	if
 		not TouchMath.receiveSweepHit(ballBefore, ballAfter, rootCFrame, hitboxMult, Config.Net.HitTolerance)
 	then
@@ -503,7 +502,7 @@ local function set(player: Actor, request: Request, t: number): string
 	end
 	local zone = PlayerStateService:GetZoneMultipliers(player, t)
 	local hitboxMult = if zone then zone.hitbox else 1
-	local ballBefore, ballAfter = bodySweep(player, traj, t, rootCFrame)
+	local ballBefore, ballAfter = bodySweep(player, traj, t)
 	if not TouchMath.setSweepHit(ballBefore, ballAfter, rootCFrame, hitboxMult, Config.Net.HitTolerance) then
 		return reject(player, request, "out_of_range")
 	end
@@ -585,7 +584,7 @@ local function spikeContact(player: Actor, request: Request, t: number): (SpikeC
 	end
 	local zone = PlayerStateService:GetZoneMultipliers(player, t)
 	local hitboxMult = if zone then zone.hitbox else 1
-	local ballBefore, ballAfter = bodySweep(player, traj, t, rootCFrame)
+	local ballBefore, ballAfter = bodySweep(player, traj, t)
 	if
 		not TouchMath.spikeSweepHit(ballBefore, ballAfter, rootCFrame, hitboxMult, Config.Net.HitTolerance)
 	then
@@ -690,7 +689,7 @@ local function block(player: Actor, request: Request, t: number): string
 	end
 	local zone = PlayerStateService:GetZoneMultipliers(player, t)
 	local hitboxMult = if zone then zone.hitbox else 1
-	local ballBefore, ballAfter = bodySweep(player, traj, t, rootCFrame)
+	local ballBefore, ballAfter = bodySweep(player, traj, t)
 	if
 		not TouchMath.blockSweepHit(ballBefore, ballAfter, rootCFrame, hitboxMult, Config.Net.HitTolerance)
 	then
@@ -763,7 +762,7 @@ local function dive(player: Actor, request: Request, t: number): string
 	end
 	local zone = PlayerStateService:GetZoneMultipliers(player, t)
 	local hitboxMult = if zone then zone.hitbox else 1
-	local ballBefore, ballAfter = bodySweep(player, traj, t, rootCFrame)
+	local ballBefore, ballAfter = bodySweep(player, traj, t)
 	if not TouchMath.diveSweepHit(ballBefore, ballAfter, rootCFrame, hitboxMult, Config.Net.HitTolerance) then
 		return reject(player, request, "out_of_range")
 	end

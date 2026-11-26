@@ -179,4 +179,51 @@ return function(test)
 			end
 		end
 	)
+
+	test(
+		"R-046 Pass: a claimed root ahead of lagged history (still on the ground) leaves the segment where it is",
+		function()
+			-- Studio: at the touch's client time the server history still had the root grounded (Y 3.00) while the
+			-- claimed root was 6.32 into the jump. Only the history root's motion over the sweep may move the segment.
+			local traj =
+				Trajectory.new(Vector3.new(-6, 9.57, 0), Vector3.new(30, 19.73, 0), 100, nil, 84, 0.2)
+			local t = 100.27
+			local ground = Vector3.new(2, 3, 0)
+			local claimed = CFrame.lookAt(Vector3.new(2, 6.32, 0), Vector3.new(-5, 6.32, 0))
+			local w0, w1 = TouchMath.serverSweepSegment(traj, t)
+			local f, e = TouchMath.serverBodySweep(traj, t, ground, ground, ground)
+			expect.vecNear(f, w0, 1e-9, "from: a still history root = the world segment")
+			expect.vecNear(e, w1, 1e-9, "to")
+			-- The same history shifted by a lag offset (whole history 3.3 lower than claimed) still moves the segment
+			-- by the history's own motion only.
+			local hFrom, hAt, hTo = Vector3.new(2, 3.0, 0), Vector3.new(2, 3.5, 0), Vector3.new(2, 4.0, 0)
+			local g, h = TouchMath.serverBodySweep(traj, t, hFrom, hTo, hAt)
+			expect.vecNear(g, w0 + Vector3.new(0, 0.5, 0), 1e-9, "from moves by -(rootFrom - rootAt)")
+			expect.vecNear(h, w1 - Vector3.new(0, 0.5, 0), 1e-9, "to moves by -(rootTo - rootAt)")
+			-- A ball grazing the claimed block box top from 0.1 inside is in range on the claimed root at tolerance 0.
+			local top = claimed.Position.Y + TOP
+			local graze = Trajectory.new(
+				Vector3.new(2 - B.BoxForward, top - 0.1, 0) - Vector3.new(30, 0, 0) * 0.1,
+				Vector3.new(30, 0, 0),
+				t - 0.1,
+				nil,
+				1e-9,
+				0
+			)
+			local a, b = TouchMath.serverBodySweep(graze, t, ground, ground, ground)
+			expect.truthy(
+				TouchMath.blockSweepHit(a, b, claimed, 1, 0),
+				"graze 0.1 inside hits on the claimed box"
+			)
+			-- The pre-fix form (claimed root as the reference) moved the ball up by 3.32 and missed even at
+			-- HitTolerance.
+			local s0, s1 = TouchMath.serverSweepSegment(graze, t)
+			local c, d = TouchMath.bodySegment(s0, s1, ground, ground, claimed.Position)
+			expect.equal(
+				TouchMath.blockSweepHit(c, d, claimed, 1, Config.Net.HitTolerance),
+				false,
+				"old reference: out of range"
+			)
+		end
+	)
 end

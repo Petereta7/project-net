@@ -530,29 +530,21 @@ local function rootAt(sim: Sim, b: Bot, t: number, gPrev: number): Vector3
 	return b.prevPos:Lerp(b.pos, a)
 end
 
--- R-046: the server's swept segment at t in the body frame of `root` (TouchService's bodySweep): the roots at the sweep's
--- ends from the frame samples (rootAt, clamped to this frame).
+-- R-046: the server's swept segment at t with the body's motion taken out (TouchService's bodySweep): the roots at the
+-- sweep's ends and at t from the frame samples (rootAt, clamped to this frame).
 local function rootsOverSweep(
 	sim: Sim,
 	b: Bot,
 	traj: Trajectory,
 	t: number,
 	gPrev: number
-): (Vector3, Vector3)
+): (Vector3, Vector3, Vector3)
 	local tFrom, tTo = TouchMath.serverSweepTimes(traj, t)
-	return rootAt(sim, b, tFrom, gPrev), rootAt(sim, b, tTo, gPrev)
+	return rootAt(sim, b, tFrom, gPrev), rootAt(sim, b, tTo, gPrev), rootAt(sim, b, t, gPrev)
 end
 
-local function bodySweep(
-	sim: Sim,
-	b: Bot,
-	traj: Trajectory,
-	t: number,
-	gPrev: number,
-	root: CFrame
-): (Vector3, Vector3)
-	local rootFrom, rootTo = rootsOverSweep(sim, b, traj, t, gPrev)
-	return TouchMath.serverBodySweep(traj, t, rootFrom, rootTo, root.Position)
+local function bodySweep(sim: Sim, b: Bot, traj: Trajectory, t: number, gPrev: number): (Vector3, Vector3)
+	return TouchMath.serverBodySweep(traj, t, rootsOverSweep(sim, b, traj, t, gPrev))
 end
 
 local function airborneRoot(pos: Vector3): boolean
@@ -736,7 +728,7 @@ local function serverReceive(sim: Sim, b: Bot, t: number, gPrev: number): string
 		return "not_in_stance"
 	end
 	local mult = zoneMult(b, t).hitbox
-	local from, to = bodySweep(sim, b, ball.traj, t, gPrev, root)
+	local from, to = bodySweep(sim, b, ball.traj, t, gPrev)
 	if not TouchMath.receiveSweepHit(from, to, root, mult, Config.Net.HitTolerance) then
 		return "out_of_range"
 	end
@@ -760,7 +752,7 @@ local function serverSet(sim: Sim, b: Bot, t: number, gPrev: number): string
 	local ball = sim.ball :: Ball
 	local root = rootCF(rootAt(sim, b, t, gPrev), b.facing)
 	local mult = zoneMult(b, t).hitbox
-	local from, to = bodySweep(sim, b, ball.traj, t, gPrev, root)
+	local from, to = bodySweep(sim, b, ball.traj, t, gPrev)
 	if not TouchMath.setSweepHit(from, to, root, mult, Config.Net.HitTolerance) then
 		return "out_of_range"
 	end
@@ -780,7 +772,7 @@ local function spikeContactReason(sim: Sim, b: Bot, t: number, gPrev: number): s
 		return "not_airborne"
 	end
 	local mult = zoneMult(b, t).hitbox
-	local from, to = bodySweep(sim, b, ball.traj, t, gPrev, root)
+	local from, to = bodySweep(sim, b, ball.traj, t, gPrev)
 	if not TouchMath.spikeSweepHit(from, to, root, mult, Config.Net.HitTolerance) then
 		return "out_of_range"
 	end
@@ -863,7 +855,7 @@ local function serverBlock(sim: Sim, b: Bot, t: number, gPrev: number): string
 		return "wrong_direction"
 	end
 	local mult = zoneMult(b, t).hitbox
-	local from, to = bodySweep(sim, b, ball.traj, t, gPrev, root)
+	local from, to = bodySweep(sim, b, ball.traj, t, gPrev)
 	if not TouchMath.blockSweepHit(from, to, root, mult, Config.Net.HitTolerance) then
 		return "out_of_range"
 	end
@@ -889,7 +881,7 @@ local function serverDive(sim: Sim, b: Bot, t: number, gPrev: number): string
 	end
 	local root = rootCF(rootAt(sim, b, t, gPrev), b.facing)
 	local mult = zoneMult(b, t).hitbox
-	local from, to = bodySweep(sim, b, ball.traj, t, gPrev, root)
+	local from, to = bodySweep(sim, b, ball.traj, t, gPrev)
 	if not TouchMath.diveSweepHit(from, to, root, mult, Config.Net.HitTolerance) then
 		return "out_of_range"
 	end

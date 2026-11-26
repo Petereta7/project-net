@@ -926,21 +926,25 @@ function TouchMath.bodySegment(
 	return from - rootFrom + rootRef, to - rootTo + rootRef
 end
 
--- R-046: the server form: serverSweepSegment(traj, t) in the body frame of the root `rootRef` the hitbox is built on
--- (the trusted claimed root or the rewound sample), with `rootFrom` / `rootTo` = the history roots at serverSweepTimes.
--- nil ends = no body motion known (the world segment is returned unchanged).
+-- R-046: the server form: serverSweepSegment(traj, t) with the body's motion over the sweep taken out, for a hit test on
+-- the hitbox of the trusted claimed root (or the rewound sample). `rootFrom` / `rootTo` / `rootAt` = the history roots
+-- at serverSweepTimes and at t itself, all on the same (history) clock: each end moves by -(rootEnd - rootAt), the
+-- root's motion only. Never pass the claimed root as `rootAt`: the history trails a jumping client's root by the
+-- replication delay (R-046 Pass: history 3.00 vs claimed 6.32 at the touch), and the offset between them would move
+-- the whole segment by studs (every real jumping block / spike out_of_range). nil ends = no body motion known (the
+-- world segment is returned unchanged).
 function TouchMath.serverBodySweep(
 	traj: Trajectory.Trajectory,
 	t: number,
 	rootFrom: Vector3?,
 	rootTo: Vector3?,
-	rootRef: Vector3
+	rootAt: Vector3?
 ): (Vector3, Vector3)
 	local from, to = TouchMath.serverSweepSegment(traj, t)
-	if rootFrom == nil or rootTo == nil then
+	if rootFrom == nil or rootTo == nil or rootAt == nil then
 		return from, to
 	end
-	return TouchMath.bodySegment(from, to, rootFrom, rootTo, rootRef)
+	return TouchMath.bodySegment(from, to, rootFrom, rootTo, rootAt)
 end
 
 -- R-046: the client form: the ball's move this frame in the end-of-frame body frame. `rootPrev` = the root position
@@ -1116,7 +1120,8 @@ end
 
 -- A-044: the server's floater hit test at rewound time `t` on `traj`: the swept segment (serverSweepSegment) touches
 -- the serve sphere (radius + `tolerance`) and the ball is falling at `t` (serveHittable). R-046: `rootFrom` / `rootTo` = the
--- root positions at the segment's ends (serverSweepTimes) for the body-relative sweep (serverBodySweep); nil = a still root.
+-- history root positions at the segment's ends (serverSweepTimes) and `rootAt` = the history root at t, for the
+-- body-relative sweep (serverBodySweep); nil = a still root.
 function TouchMath.serveTouch(
 	traj: Trajectory.Trajectory,
 	t: number,
@@ -1124,12 +1129,13 @@ function TouchMath.serveTouch(
 	hitboxMult: number,
 	tolerance: number,
 	rootFrom: Vector3?,
-	rootTo: Vector3?
+	rootTo: Vector3?,
+	rootAt: Vector3?
 ): boolean
 	if not TouchMath.serveHittable(Trajectory.velocityAt(traj, t)) then
 		return false
 	end
-	local from, to = TouchMath.serverBodySweep(traj, t, rootFrom, rootTo, root.Position)
+	local from, to = TouchMath.serverBodySweep(traj, t, rootFrom, rootTo, rootAt)
 	return TouchMath.serveSweepHit(from, to, root, hitboxMult, tolerance)
 end
 
