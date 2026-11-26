@@ -385,7 +385,7 @@
   check (human) shows the remote take-off within ~0.1 s of the remote jump. Before / after timeline in STATUS.
 
 ### R-028 — major (blocks every Studio check) — Rojo 7.7.1 crashes on a file change in src/shared/Config.luau ("Access is denied", then a panic)
-- **Status:** OPEN — **do first** (before T-067)
+- **Status:** CLOSED (verified @ 6248592 / e3dc41d: cause reproduced on an isolated copy — only a rename-over write panics 7.7.1 (3/3, exit 1); in-place / delete-recreate / git stash / stylua / Edit all survive; upstream rojo-rbx/rojo#1338 open, 7.7.1 still latest → stay; keepalive logs `ROJO PANIC`; coder-prompt bans rename-over writes and pulls only at iteration start / before push; one HUMAN line per outage; plugin autoReconnect only on place open, Sync Reminder gives a one-click Connect. Pass 2: Rojo stayed up through a full iteration and Studio Config matches disk. The forced-crash restart check on the real keepalive → human (HUMAN.md item 4), optional)
 - **Evidence (human screenshot, 2026-11-25 ~7:15 PM PST, a manual `rojo serve` in PowerShell in C:\Users\Ahmet\Documents\project-net):**
   `[ERROR librojo::change_processor] Snapshot error: failed to query metadata of file …\src\shared\Config.luau — Caused by: Access is denied.
   (os error 5)`, then `Rojo crashed! … called Result::unwrap() on an Err value: Os { code: 2, kind: NotFound … } in src\change_processor.rs line 172`.
