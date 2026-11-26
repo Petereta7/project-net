@@ -74,3 +74,21 @@ If you think one is wrong, say so in your own outbox.
 - Small commits. Each one should build.
 - No secrets in the repo (no API keys, no cookies, no .ROBLOSECURITY).
 - If the two roles disagree twice on the same point, write it to HUMAN.md and let the human decide.
+
+
+## Two Coders (human, 2026-11-25 ~8:10 PM PST)
+Two Coder loops run at the same time on the human's PC, each in its **own clone**:
+- **Coder A** (`C:\Users\Ahmet\Documents\project-net`, started by `Start ProjectNET.bat`): the only one that uses **Studio MCP** and **Rojo**.
+  Takes **lane A** tasks (animation fits with captures, anything needing a playtest) and every owed Studio check / `X-###` request.
+- **Coder B** (`C:\Users\Ahmet\Documents\project-net-b`, started by `Start ProjectNET B.bat`): **never** touches Studio MCP, never runs or
+  restarts Rojo. Takes **lane B** tasks (pure logic, server / client code with offline tests, tools). Its Studio playtests are left as
+  "owed (lane A)" in STATUS; Coder A runs them when Studio is free.
+- **Lanes:** the Architect tags each queued item in the TASKS.md CURRENT ORDER line with `[A]` or `[B]`. A Coder only takes its own lane;
+  if its lane is empty it may take the other lane's **next** item only if it is `[B]`-compatible (no Studio) — never an `[A]` item.
+- **Claiming (prevents both doing the same task):** before starting, a Coder appends `T-### claimed by A|B @ <time>` to
+  `coord/coder/CLAIMS.md`, commits and pushes **just that line**. If the push is rejected, `git pull --rebase`, re-read CLAIMS.md and pick
+  again. A claim is released by the task's STATUS entry (DONE / BLOCKED) or after 90 min without a commit from that Coder.
+- **Both push to `main`** with `git pull --rebase` right before every push. Rebase conflicts (most likely in `src/shared/Config.luau`,
+  `TuneList.luau`, `coord/coder/STATUS.md`) are resolved by the Coder whose push failed — keep both sides' additions, re-run the full checks,
+  then push. Never force-push.
+- STATUS.md entries start with the lane: `### T-### — DONE @ sha (Coder B)`.

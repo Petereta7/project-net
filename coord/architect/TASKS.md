@@ -9,8 +9,10 @@
 > (3) **input-timing edge cases (human, 2026-11-25, after R-029):** every task that touches input or state transitions must put the
 > press / release / event decision in a pure helper and table-test it at −3 … +3 frames around each transition it depends on (no input
 > silently dropped or double-counted; the pose starts within one frame). T-072 adds a harness for the existing inputs.
-> **CURRENT ORDER (overrides file order, updated 2026-11-25 7:47 PM PST):** **T-072 input-timing audit (+ R-030 jump pressed before landing)** → **T-073 loop waits** → T-066 dive pass 2 →
-> T-071 spike scrunch → T-067 Stillpoint freeze → T-068 Stillpoint map + click → T-059 idle breathing → R-024 rest → R-023 → R-013.
+> **CURRENT ORDER (overrides file order, updated 2026-11-25 8:12 PM PST; lanes per PROTOCOL.md "Two Coders"):**
+> **Lane A (Studio):** **T-074 second Coder setup** → T-072 finish (if not done) + R-030 → T-066 dive pass 2 → T-071 spike scrunch → T-059 idle breathing →
+> R-024 rest → R-023 → Studio evidence owed (T-058, T-063, T-065, T-069, T-070, and lane B's playtests).
+> **Lane B (no Studio):** T-073 loop waits → T-067 Stillpoint freeze → T-068 Stillpoint map + click (incl. dummies) → R-013 spawn.
 > Studio evidence owed (Studio is synced again): T-058, T-063, T-065, T-069, T-070.
 
 ---
@@ -2081,3 +2083,24 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   iteration; log each wait in `coord\coder\loop.log`. `$WorkSleep` 20 stays. Also: at the start of an iteration, if `git log` shows the last
   Architect commit is newer than the loop's last iteration, skip any remaining idle wait (no-op if already running).
 - **Pass:** the loop log shows the new waits; one forced error (e.g. a bad prompt path in a dry run) backs off 120 → 240.
+
+### T-074 — Second Coder loop (Coder B) in its own clone, lanes + claims (human: "sure, do it")
+- **Status:** OPEN — **do next (Coder A), before anything else**
+- **Milestone:** tooling
+- **Why:** human, 2026-11-25 ~8:10 PM PST, after the speed discussion: run a second Coder in parallel ("I have some resets anyway"). Rules are in
+  **PROTOCOL.md → "Two Coders"** (lanes, claims, push / rebase, B never uses Studio or Rojo).
+- **Spec:**
+  1. `Start ProjectNET B.bat` (repo root) → `tools/start-b.ps1`: if `..\project-net-b` doesn't exist, `git clone` the GitHub repo there
+     (same remote, branch `main`), set the same repo-local git identity, `rokit install` in it; then start `tools/coder-loop.ps1 -Lane B` **in
+     that clone** with its own window title ("Project NET - Coder B (leave open)"), its own lock (`coord\coder\loop-b.lock`), its own log
+     (`coord\coder\loop-b.log`). It must **not** start Rojo, the keepalive or Studio.
+  2. `tools/coder-loop.ps1` gains `-Lane A|B` (default A). The prompt it passes gets a lane header: for B, "You are Coder B: lane B only; never
+     call any `mcp__Roblox_Studio` tool; never run rojo serve / rojo-ensure / the keepalive; leave Studio checks as owed (lane A)". For A, "You
+     are Coder A: lane A, plus every owed Studio check and X-### request".
+  3. `tools/coder-prompt.md`: add the claim step (PROTOCOL.md) at the start of an iteration and the lane rule; STATUS entries carry the lane.
+  4. Create `coord/coder/CLAIMS.md` (header + format line). Add `coord/coder/loop-b.*` to .gitignore like the A files.
+  5. `Start ProjectNET.bat` (A) unchanged except the lane flag. Both loops must coexist: separate locks, separate logs, separate windows.
+  6. The `.claude/settings.json` permissions apply to both clones (same file in git) — note in HUMAN.md that B needs no extra permissions, and
+     that the human double-clicks `Start ProjectNET B.bat` once.
+- **Pass:** run `tools/start-b.ps1` once (or ask the human to) → clone exists, B's window runs one iteration that claims a `[B]` item (or reports
+  IDLE if none), pushes the claim line, and A keeps running; report both loops' log lines.
