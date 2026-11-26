@@ -383,3 +383,28 @@
   choice still uses the take-off-moment inputs and T-052's "LMB held → spike charge at take-off" still starts on the same frame.
 - **Pass:** 3 standing + 2 sprint full jumps: Takeoff one-shot starts on the Jumping frame or the next (≤ +1) for the local player; a 2-player
   check (human) shows the remote take-off within ~0.1 s of the remote jump. Before / after timeline in STATUS.
+
+### R-028 — major (blocks every Studio check) — Rojo 7.7.1 crashes on a file change in src/shared/Config.luau ("Access is denied", then a panic)
+- **Status:** OPEN — **do first** (before T-067)
+- **Evidence (human screenshot, 2026-11-25 ~7:15 PM PST, a manual `rojo serve` in PowerShell in C:\Users\Ahmet\Documents\project-net):**
+  `[ERROR librojo::change_processor] Snapshot error: failed to query metadata of file …\src\shared\Config.luau — Caused by: Access is denied.
+  (os error 5)`, then `Rojo crashed! … called Result::unwrap() on an Err value: Os { code: 2, kind: NotFound … } in src\change_processor.rs line 172`.
+  The file was being replaced while Rojo read it (a Coder edit / `git pull --rebase` / stylua rewrites Config.luau: delete + recreate or a
+  locked temp file; Defender scanning can also hold it). This is why Studio has had none of T-058 / T-063 / T-065 / T-069 / T-070, and why
+  rojo-ensure was needed (and denied) in the Coder's session.
+- **Fix:**
+  1. **Make the keepalive the only way Rojo runs** (T-050's `rojo-keepalive.ps1` restarts within ~2 s and logs the panic). Check that
+     `Start ProjectNET.bat` → `start.ps1` starts the keepalive even when a stale Rojo window exists, and that a crashed Rojo is detected
+     (port stops answering) and restarted. Reproduce: run the keepalive, then rewrite Config.luau 20× quickly (e.g. `git stash; git stash pop`
+     or a delete-and-recreate loop) → Rojo may panic → keepalive restarts it → report the log lines.
+  2. **Check for a Rojo release that fixes the change_processor unwrap panic** (rojo-rbx/rojo releases / issues: search "change_processor
+     unwrap NotFound" / "Access is denied os error 5"). If a newer 7.x fixes it, bump `rokit.toml` and report the release note line. If not,
+     keep 7.7.1 and rely on 1.
+  3. **Reduce the churn:** in the Coder loop, write files in place where possible (stylua `--check` before rewriting; avoid delete-then-create of
+     the same file), and do `git pull --rebase` only at the start of an iteration (not mid-edit).
+  4. **Studio side:** after a restart the Rojo plugin must reconnect. Check whether the installed plugin has an auto-reconnect option; if it
+     doesn't, the Coder's iteration should detect "Studio Config ≠ disk Config" (it already does) and add ONE HUMAN.md line per outage (not per
+     iteration) asking for Rojo → Connect.
+  5. Ask the human (HUMAN.md) to allow `tools/rojo-ensure.ps1` in the Coder session's permissions so it can restart Rojo itself.
+- **Pass:** a forced crash restarts within ≤ 5 s with the log entry; one full Coder iteration (edit + stylua + git pull/push) with the keepalive
+  running ends with Rojo still serving and Studio's Config equal to disk.
