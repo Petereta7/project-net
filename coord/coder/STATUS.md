@@ -2955,3 +2955,66 @@ NeckLift −1, Shrug 0.04, Inhale 0.4. The old spec's RootBob / ShoulderComp / E
     - A **legs-apart Idle base pose** (spacing 1.6 ± 0.1, soles level).
   - The legs-identical-on/off test already exists and carries over.
   - (Shas: the chest-only commit became 35d8825 after rebase; 0dcfb39 was its pre-rebase id.)
+
+### T-076 — pass 1 (not DONE) @ 0537dc0 (Coder A) — spike poses from the real clip, items 1–6; flight blend (items 7–9) is pass 2
+- **Built (spec 1–6):**
+  - **SpikeCocked:** the left arm is straight up toward the ball: shoulder 168, elbow 5. Live upper-arm direction is
+    (−0.06, 1.00, 0.05), i.e. within 4° of vertical. Both heels are kicked up behind: L hip 5 / knee −95, R hip 5 / knee −110.
+    The pelvis −30 / shoulders −55 turn, the Waist +15 arch, the roll 35 and the R-018 bow are unchanged.
+    - **Deviation:** the spec's L +15 / −100 left the left heel only 0.56 behind the hip, below the 0.6 gate. The pelvis turn and the
+      roll swing that heel sideways. The sweep in `tools/spike_fit` found that a lower thigh helps, and more knee bend makes it worse
+      (it lifts the heel instead of moving it back). L 5 / −95 gives 0.61.
+  - **SpikeAction:** hips 5 / knees −10 / ankles −30, Waist −3, right arm 170 / elbow 10, left arm down (15 / elbow 45).
+    The pelvis 15 / Waist 10 yaw is kept.
+  - **SpikeFollow:** right shoulder 40 / roll −15, Waist −15, hips L 28 / R 23 (5 apart, so the knees land level as in T-058), knees −10.
+  - **Timing:** hips and knees have no delay and `Ends` 0.06, so the legs reach contact before the pelvis and arm (0.10).
+    The knees were Delay 0.02 / Ends 0.12.
+  - **Scrunch dial:** `Anim.SpikeScrunch` is now **0** by default. At 0, the new `PoseMath.activeKeys` drops the exaggerated keys, in
+    BodyAnimator and in the tests. So the shot runs SpikeAction 0.10 → SpikeFollow 0.50 → hold 0.60, with no hold at 0.25–0.35.
+    Any dial above 0 keeps the T-071 keys.
+  - **Leg checks:** `PoseMetrics.spikeTwist` now returns per-leg `Left` / `Right` values: heelBehindHip, heelAboveKnee, footBelowHip and
+    kneeIncluded. In `spikeFails`, the cocked phase replaces kneeLead / heelBack / heelUp with "both heels ≥ 0.6 behind the hips and
+    above the knees". The contact phase adds "both feet ≥ 1.5 below the hips, knees ≥ 160".
+- **Metrics (offline, `tools/spike_fit`):**
+
+  | key | pelvis / shoulders / sep | heel behind hip L / R | heel above knee L / R | foot below hip L / R | knee incl | feet apart |
+  |---|---|---|---|---|---|---|
+  | cocked c=1 | −29.9 / −53.8 / 23.9 ✅ | 0.61 / 0.65 ✅ | 0.46 / 0.67 ✅ | 0.62 / 0.44 | 85 / 70 | 1.77 |
+  | contact | 14.9 / 24.9 ✅ | — | — | 1.84 / 1.86 (≥ 1.5 ✅) | 170 / 170 ✅ | 1.75 |
+  | follow | 15.0 / 34.4, kneeLead −0.27 ✅ | — | — | 1.76 / 1.82 | 170 | 1.67 |
+
+  - **Shot timeline at dial 0:** knees −95 → −12.4 by 0.05, i.e. ≥ 80% of the travel by 0.06 ✅, while the pelvis yaw is still behind.
+    Trunk lean at contact is 7.9°; hips rise to 28 / 23 for the pike by 0.45; the shot ends exactly on Airborne at 0.60.
+  - Kinetic chain still pelvis < trunk < shoulder (600 fps: 0.001 / 0.024 / 0.031).
+  - No §8 clamp, no leg overlap and feet ≥ 1.4 apart on every 60 fps frame, from charge 0, 0.5 and 1.
+- **Tests:** 3 new SpikeTwist tests:
+  - dial 0 drops the keys with no held frame between contact and the follow-through;
+  - the legs come first, and the contact frame passes the contact checks;
+  - every-frame spacing / overlap / §8 / end-on-hold, plus straight legs in the follow-through.
+- **Other test changes:**
+  - The cocked negative test now checks that T-058's split fails the new heel checks.
+  - SpikeScrunch tests run at dial 1 explicitly. The scrunch hold is gated at 0.25 / 0.30 / 0.33: with hip and knee Ends at 0.06, their
+    clock runs about 0.02 s ahead, so their 0.25–0.35 hold plays at 0.22–0.33.
+- **Checks:** stylua ✅ selene 0/0/0 ✅ lune 448 passed / 0 failed (39 specs) ✅ rojo build ✅
+- **Playtest (Studio was idle in Edit and Rojo synced, so I checked Config in Studio; Play started and stopped by me):**
+  - **Live `NetAnimShot = Spike` from the forced cocked pose,** left knee transform:
+
+    | t (s) | 0 (cocked) | 0.036 | 0.067 | 0.102 | 0.20–0.45 | 0.55 |
+    |---|---|---|---|---|---|---|
+    | left knee | −95 | −54 | −13 | −10 | −10 (no hold, no tuck) | −4, back to the standing hold |
+
+    This matches offline.
+  - **Captures (forced poses, scriptable camera square to the pelvis, hitboxes hidden; local tool-results only), compared with the clip:**
+    - **Contact** matches the clip's phase 2: a straight column, legs straight down, toes pointed, hitting arm straight up over the head.
+    - **Follow** matches phase 3: arm forward-down in front of the body, mild forward pike, legs almost straight.
+    - **Cocked:** the arms read (left straight up, right in the bow behind the head). The folded heels are hard to see on the black
+      avatar from this angle, so the numbers above are the evidence for that phase.
+  - **Not captured:** +0.05, because a forced pose can't freeze mid-shot. The live knee trace above (−54 at 0.036, −13 at 0.067)
+    covers it.
+  - **Console:** only the known `rbxassetid://203785492` lines.
+- **Still to do (pass 2):** spec items 7–9:
+  - the velocity-driven flight blend (`PoseMath.flightPose`) replacing the static Airborne hold;
+  - secondary drift on top of it;
+  - the 5°/s every-joint motion metric over a sampled flight.
+
+  Until then the spike still ends on the static Airborne hold at 0.60.
