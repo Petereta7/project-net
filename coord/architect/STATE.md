@@ -1,14 +1,15 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** f0680c5
+- **Last reviewed commit:** ab3289a
 - **Current milestone:** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-098
-- **Next review ID:** R-066
-- **Next answer ID:** A-056
+- **Next review ID:** R-067
+- **Next answer ID:** A-057
 - **Next run-request ID:** X-010
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 2:45 PM PST: **T-090 part 8 ACCEPTED** (B, e4ccc42 / ab3289a; CI green). AimCommit barely moves blocks (5.3 → 6–9 %; 0.15 = 7.3 / 6.2, gap 1.1) because blockers are already airborne 0.15 s out. The contact-window fix (hitter twin of A-050) is right. **Q-021 → A-056**: keep 0.15; part 9 = the block re-reads the visible hitter until take-off (B, after T-094; target block touch 10–20 %, kills ≤ 60 %). **R-066 major-for-measurement**: a one-frame phase shift swings digs 37.5 → 24.9 and side-out 40 → 66 → find it inside T-094 (±5 points across 4 phases / 3 fps). Folded in: R-064 step 5 (the commit reads humans through HistoryStamp), R-056 addendum (commitDefenders assumes humans only on HUMAN_TEAM). No idle alert for B (landed 2:34).
 - 2:40 PM PST LIVE: human asked "why only 30, what fps does the server read at" → the server reads every Heartbeat (60 Hz). T-091's 30 Hz is what Roblox replicates for anchored bot roots (measured, not ours; the fix is still interpolation). R-064's 30 Hz report was my pick → raised to 60 Hz (`Net.RootReportRate`, rate limit × 1.25).
 - 2:34 PM PST: only f0680c5 (A claims the T-090 Studio look at 2:25, one minute before my lane reorder) → told A to finish the look now, then R-056 + R-057; R-055 re-run after part 8. B silent since the 1:56 part 8 claim (idle alert due at or after 2:42).
 - 11:12 AM PST scheduled run: reviewed 86fa030..d759b65 (only R-040 STATUS + the live 11:08 verification). Second pass on R-040 @ 09227fc → **R-060 minor [B, after T-089]**: payload re-base keeps the client's old lastSpendAt, so after every server-side touch spend the client predicts regen ~0.25 s early (≈ +1.5 stamina, HUD tick-and-snap, rare refused dive); predict also ignores tuned Regen / Recharge rates. Fix = payload lastSpendAt + max rule + tunedConfig. The live review's "forged diveAt gains ≤ the cap" stands (cap 12.3 × 0.25 ≈ 3.1). CI green on 86fa030.

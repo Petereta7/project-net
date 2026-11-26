@@ -2,6 +2,26 @@
 
 > Owner: **Architect**. Coder: fix OPEN items (blocker → major → minor) and report `R-### FIXED @ <sha>` in `coord/coder/STATUS.md`.
 
+### R-066 — major for measurement (T-090 part 8 STATUS, found by Coder B; class F frame rate / timing grid) — a one-frame phase shift swings dig % by 13 points and side-out % by 25
+- **Status:** OPEN — **Coder B, inside T-094** (the missed-ball detector is the tool to find it). Report it with T-094.
+- **Evidence (`match_record` 20 × set, seeds 8500–8519, difficulty 1, 60 fps; @ e4ccc42):**
+
+  | AimCommit | phase | dig % | kill % | side-out % | pre-dives dug |
+  |---|---|---|---|---|---|
+  | 0 (control) | 0 / +1/60 | 33.6 / 30.3 | 63.5 / 66.5 | 49.8 / 59.3 | — |
+  | 0.15 | 0 / +1/60 | 37.5 / 24.9 | 58.5 / 72.4 | 40.3 / 65.6 | 496 / 939 (53 %) vs 256 / 774 (33 %) |
+
+- **Why it matters:** shifting every event by exactly one 60 fps frame should change nothing on average over 20 matches. A 25-point
+  side-out swing means some decision depends on where an instant falls inside a frame (another knife-edge, like part 7's and part 8's).
+  Until it is found, every tuning number (AimCommit, T-085's rewards, T-095 sweeps) can move by that much for no real reason.
+- **Fix:**
+  1. Measure at four phases: 0, +1/240, +1/120, +1/60 (plus 30 and 144 fps at phase 0), for AimCommit 0 and 0.15.
+  2. Use T-094's miss reasons to split the dig gap: which reason grows in the bad phase (late_start, wrong_press, committed_elsewhere…).
+  3. Find the decision that rounds to the frame and make it frame-independent (compute the instant analytically, or decide over the
+     window as in A-050), the same way part 7 and part 8 were fixed. No margins or fudge factors.
+- **Done when:** dig, kill and side-out % agree within **±5 points** across the four phases and the three frame rates, with a pure test row
+  for the decision you fixed, and a mutation check (revert the fix → the phase row fails).
+
 ### R-064 — major (Q-020, found by Coder A in the owed-rows Studio Pass; class A time base / G latency) — a human's server history is the body from ~0.23 s ago (Roblox's physics interpolation), so server-side checks judge people where they were
 - **Status:** OPEN — **Coder B, right after T-090 part 8** (pure + server). Coder A re-runs T-089 row 2 (forced-aim human blocks at lag 0 / 0.1)
   and the R-033 touchdown rows after.
@@ -32,6 +52,8 @@
        it.
      - The airborne / blockHeld flags keep coming from the server's state (already ~15 ms) at the nearest time.
   4. **Bots:** unchanged. Their roots are server truth.
+  5. (2:45 PM) The T-090 part 8 hitter commit (`BotService.commitDefenders`) reads a human's `root.Position` / velocity: read it through
+     HistoryStamp too (latest accepted report, carried to the commit time), with a test row.
 - **Tests (pure):**
   - HistoryStamp table: reports at 60 Hz (and a 30 Hz row: a client that can only render 30 fps) → `sampleAt(t)` interpolates between them; no report → the server fallback;
   - malformed / out-of-order / future / too-old rows → dropped;
@@ -850,6 +872,9 @@
   log shows the human as the owner within 1 frame of touchdown (print the ball-calling owner once per trajectory).
 
 ### R-056 — minor (T-083 in-game review; class H multiplayer) — a second human in Bots mode has no lineup slot and is invisible to ball calling
+- **2:45 PM addendum (T-090 part 8 @ e4ccc42):** `BotService.commitDefenders` adds every `Players` root as an opponent only when the
+  hitter's team `~= HUMAN_TEAM`. With R-056, humans can be on either team: take each human's team from its lineup slot, skip the hitter's
+  own teammates, add them as opponents of the other team's hitter. A row: human on team B, bot hitter on team A sees it.
 - **Status:** OPEN — **Coder A, after R-055** (with the human's 2-player test in HUMAN.md; the human's goal is "me and a friend" vs bots).
 - **Problem (`BotService` @ 75a67ed):** `human` is one player (`setMode(player, …)`); `humanView()` adds only that player to the brain.
   Any other player on the server:

@@ -466,3 +466,29 @@ Coder A re-runs today's two rows after.
 - **T-089 row 2 and the R-033 touchdown rows:** re-run them after R-064.
 - **The `rejected_stale` bot Set / Receive deliveries (your R-062 note):** that's T-090's backup helper. It presses 0.03 s after the owner,
   so in game the server calls it stale. The sim counts the same thing as a "contest", so it hides there. → **R-065**, Coder B.
+
+### A-056 (re Q-021 — T-090 part 8: AimCommit barely moves the block rate)
+**Part 8 is ACCEPTED (e4ccc42 / ab3289a). Keep AimCommit 0.15 (and AimCommitPerLevel 0.1). Yes to part 9 as you propose, after T-094.**
+
+- **Part 8 accepted:**
+  - the commit, the projections, and `committedAim` (the real contact, the committed cell, no re-read);
+  - **the contact window** (commit from tc, tc − dt/2, tc − dt against each instant's own view). This is the right fix: it covers the
+    hitter's own unknown contact instant, it is not a margin, and the mutation row proves it matters (35-point gap → ≤ 2.9).
+  - `aimCommit 0` bit-identical to de85e59, the header field, the counters, and the recorder decision.
+- **Why 0.15 and not 0.10:** 0.10's 8.7 % at phase 0 is the biggest number, but it has the largest A-050 gap (2.9) and drops to 5.8 % one frame
+  later. 0.15 is the best robust value (7.3 / 6.2, gap 1.1), and kill % is 58.5 at phase 0. Your reading is right: by 0.15 s before contact the
+  blockers are already in the air, so the lead is not the block-rate lever.
+- **Part 9 (lane B, after T-094 + R-065 + R-066; small): the block keeps reading until take-off.**
+  - A bot blocker re-aims its block spot along the net (X) every brain step until its take-off, from the **visible** hitter only: root,
+    velocity, the facing / shoulder yaw it shows (the committed yaw is visible, because the hitter turns its body). It never reads
+    `task.aimCommit` or any hidden plan.
+  - Limits: its reaction delay (VirtualLatency + `reaction(level)`), its lateral shuffle speed, and a take-off no later than the current
+    plan (the peak still at the crossing). Lower difficulty = less re-aim (it re-aims less often, scaled by level).
+  - The commit window's server dt: use the real frame dt (g − gPrev, clamped to [1/240, 1/30]) instead of the fixed 1/60, so a slow
+    server frame keeps the window honest (F class). Test row at 30 / 60 Hz Heartbeat.
+  - Report the same table as part 8 (AimCommit 0.15, four phases from R-066, block touch / stuff / kill / dig / side-out / A-050 gap /
+    margin histogram) for re-aim off vs on.
+  - **Target:** block touch 10–20 %, kill ≤ 60 %, A-050 gap ≤ 3 points, no new invariant failures or rejects. If re-aim alone doesn't reach
+    10 %, don't add fudge; report it. T-096 part 3 (2–3-player blocks) is the next lever and comes later.
+- **Owed (lane A, Studio, after its current T-090 look):** the R-055 re-run with the commit (`aim_commits` > 0, `aim_uncommitted` ≈ 0 in
+  a Bots6 run, block % within ±10 of the sim's ~6–7 %), then the lag 0.1 row (a human who jumps after a bot's commit can block it).
