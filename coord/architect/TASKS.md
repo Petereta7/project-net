@@ -10,7 +10,7 @@
 > press / release / event decision in a pure helper and table-test it at −3 … +3 frames around each transition it depends on (no input
 > silently dropped or double-counted; the pose starts within one frame). T-072 adds a harness for the existing inputs.
 > **CURRENT ORDER (overrides file order, updated 2026-11-25 8:15 PM PST; lanes per PROTOCOL.md "Two Coders"):**
-> **Lane A (Studio):** T-066 dive pass 2 → T-071 spike scrunch → T-059 idle breathing →
+> **Lane A (Studio):** T-066 dive pass 2 → R-031 landing vs take-off frame → T-071 spike scrunch → T-059 idle breathing →
 > R-024 rest → R-023 → Studio evidence owed (T-058, T-063, T-065, T-069, T-070, R-031 pass, and lane B's playtests).
 > **Lane B (no Studio):** ~~T-073~~ (ACCEPTED) → **R-031 BodyAnimator re-jump take-off (major; helper + harness row, Studio pass owed to A)** → A-042 serve-toss double press + R-032 set at dive end → T-067 Stillpoint freeze → T-068 Stillpoint map + click (incl. dummies) → R-013 spawn.
 

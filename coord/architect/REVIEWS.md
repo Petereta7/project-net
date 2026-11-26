@@ -481,3 +481,19 @@
   (seconds, 0 when not diving). Clear `carrySet` on reset / dive start.
 - **Tests:** InputWindows: "SetForward press × dive end" −3…+3 all ✓ (one set, on the DiveResume frame for −3…−1); a press at end − 0.2 s
   stays dropped (d, T-024). 0 gaps.
+
+### R-031 — minor (spot-check: BodyAnimator) — a jump released on the landing frame: Landing one-shot overwrites the take-off, take-off restarts 2–3 frames late
+- **Status:** OPEN (lane A, after T-066 pass 2)
+- **Problem (BodyAnimator.luau ~664–677 + R-027 StateChanged hook):** for the local player the take-off one-shot starts on `Humanoid.Jumping`
+  (R-027) and sets `st.jumpShot = true`. If our jump is released in the **same frame the character touches down** (now reachable: R-030 / T-072
+  start a pending charge on the touchdown frame, and a quick tap releases it within 1–2 frames), `stepCharacter` still sees `not airborne and
+  st.airborne` on that frame → `startOneShot(Landing)` replaces the just-started Takeoff and clears `st.jumpShot`. Two–three frames later the
+  airborne edge sees `jumpShot == false` and starts Takeoff again through the fallback → the Landing pose flashes and the take-off is late
+  (the same class as R-027 / R-029: a pose not starting within one frame of its gameplay event).
+- **Fix:** in the landing branch, if `st.jumpShot` is set by a take-off that started **at or after** the frame the character last touched the
+  floor (i.e. the jump was released on / after this touchdown), skip the Landing one-shot and keep `jumpShot`; put the decision in a pure helper
+  (`PoseMath.landingShot(jumpShotStartedAt, touchdownAt, airSince, landMinAir)` → "Landing" | "BlockLanding" | nil) and add rows to the
+  T-072 harness for **animation transitions**: Jumping event at touchdown −3 … +3 frames → exactly one Takeoff, no Landing after it, Takeoff
+  within one frame of Jumping.
+- **Pass (Studio):** hold Space through a landing, tap-release on the touchdown frame and +1 / +2 frames (InputInject): `NetAnimLastShot`
+  shows Takeoff ≤ 1 frame after Jumping, never Landing after it; before / after timeline.
