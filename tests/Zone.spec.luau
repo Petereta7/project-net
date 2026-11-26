@@ -69,4 +69,43 @@ return function(test)
 		expect.equal(on.hitbox, Config.Zone.HitboxMultiplier)
 		expect.equal(on.staminaCost, Config.Zone.StaminaCostMultiplier)
 	end)
+
+	test("R-037: multipliers at until - 1e-3 active, at until inactive", function()
+		local z = full()
+		Zone.activate(z, 5)
+		local untilT = z.activeUntil :: number
+		expect.equal(Zone.multipliers(z, untilT - 1e-3).hitbox, Config.Zone.HitboxMultiplier, "just before")
+		expect.equal(Zone.multipliers(z, untilT).hitbox, 1, "at the end")
+		expect.equal(Zone.activeUntilAt(z, untilT - 1e-3), untilT, "replicated end while active")
+		expect.equal(Zone.activeUntilAt(z, untilT), nil, "nil once over")
+		expect.equal(Zone.activeUntilAt(Zone.new(), 0), nil, "never activated")
+	end)
+
+	test("R-037: Zone.activeAt table", function()
+		local rows: { { u: number?, t: number, want: boolean } } = {
+			{ u = nil, t = 0, want = false },
+			{ u = 0, t = -1, want = false }, -- 0 = inactive (NetZoneUntil)
+			{ u = 10, t = 9.999, want = true },
+			{ u = 10, t = 10, want = false },
+			{ u = 10, t = 10.001, want = false },
+			{ u = 10, t = 0, want = true },
+		}
+		for i, row in rows do
+			expect.equal(Zone.activeAt(row.u, row.t), row.want, "row " .. i)
+		end
+	end)
+
+	test("R-037: multipliersAt (client) == multipliers (server) around the end", function()
+		local z = full()
+		Zone.activate(z, 0)
+		local untilT = z.activeUntil :: number
+		for _, dt in { -0.05, -1e-3, 0, 1e-3, 0.05 } do
+			local t = untilT + dt
+			local server = Zone.multipliers(z, t)
+			local client = Zone.multipliersAt(Config.Zone :: any, untilT, t)
+			expect.equal(client.hitbox, server.hitbox, "hitbox " .. dt)
+			expect.equal(client.power, server.power, "power " .. dt)
+			expect.equal(client.staminaCost, server.staminaCost, "cost " .. dt)
+		end
+	end)
 end

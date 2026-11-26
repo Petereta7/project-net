@@ -44,6 +44,7 @@ local DiveMath = require(ReplicatedStorage.Shared.DiveMath)
 local Net = require(ReplicatedStorage.Shared.Net)
 local TouchMath = require(ReplicatedStorage.Shared.TouchMath)
 local Types = require(ReplicatedStorage.Shared.Types)
+local Zone = require(ReplicatedStorage.Shared.Zone)
 local ActionController = require(script.Parent.ActionController)
 local BallRenderer = require(script.Parent.BallRenderer)
 local InputController = require(script.Parent.InputController)
@@ -90,7 +91,7 @@ local player = Players.LocalPlayer
 local folder: Folder
 local ballSphere: SphereHandleAdornment
 local visuals: { [Player]: { [HitboxKind]: Visual } } = {}
-local localZoneActive = false
+local localZoneUntil: number? = nil -- R-037: judged per frame against GameClock.now()
 
 local function makePart(name: string, shape: Enum.PartType): Part
 	local part = Instance.new("Part")
@@ -274,7 +275,9 @@ local function render()
 			hideAll(set)
 			continue
 		end
-		local hitboxMult = if owner == player and localZoneActive then Config.Zone.HitboxMultiplier else 1
+		local hitboxMult = if owner == player and Zone.activeAt(localZoneUntil, GameClock.now())
+			then Config.Zone.HitboxMultiplier
+			else 1
 		for _, def in KINDS do
 			local v = set[def.kind]
 			local cframe, size = geometry(def.kind, root, hitboxMult)
@@ -320,7 +323,7 @@ end
 
 function HitboxVisualizer:Start()
 	Net.PlayerState().OnClientEvent:Connect(function(payload: Types.PlayerStatePayload)
-		localZoneActive = payload.zoneActive
+		localZoneUntil = if type(payload.zoneUntil) == "number" then payload.zoneUntil else nil
 	end)
 	Players.PlayerRemoving:Connect(destroyFor)
 	-- After the ball is drawn and the action buffers have run (see BallRenderer.RenderPriority).

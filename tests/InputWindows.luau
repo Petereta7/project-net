@@ -7,7 +7,9 @@
 --   "fail"   dropped input, double action, wrong action, or late > 1 frame
 -- tests/InputWindows.spec.luau fails on any "fail"; `lune run tools/input_windows` prints the matrix.
 
+local Config = require("../src/shared/Config")
 local Sim = require("./InputSim")
+local Zone = require("../src/shared/Zone")
 
 local Windows = {}
 
@@ -65,6 +67,29 @@ local function none(frames: { number }, what: string): Verdict?
 		return fail(string.format("unexpected %s at %+d", what, frames[1] - T))
 	end
 	return nil
+end
+
+-- R-037: the Zone ends at real frame T. The touch request leaves on frame `f` with clientTime = the client's game time
+-- at that frame; it arrives ZONE_LATENCY later and the server judges it at t = clamp(clientTime, recv − MaxRewind,
+-- recv) (TouchService) with GetZoneMultipliers(player, t). The client predicts with Zone.activeAt(zoneUntil,
+-- GameClock.now()) at the same frame (zoneUntil arrived long before). Both hitbox multipliers must agree.
+local ZONE_LATENCY = 0.1
+local function zoneAgree(frames: { number }, what: string): Verdict
+	if #frames ~= 1 then
+		return fail(string.format("%s x%d", what, #frames))
+	end
+	local cfg = Config.Zone :: any
+	local z = Zone.new(cfg)
+	z.activeUntil = T * Sim.DT -- the Zone ends exactly at frame T
+	local clientTime = frames[1] * Sim.DT
+	local clientMult = Zone.multipliersAt(cfg, Zone.activeUntilAt(z, 0), clientTime).hitbox
+	local recv = clientTime + ZONE_LATENCY
+	local judged = math.clamp(clientTime, recv - Config.Net.MaxRewind, recv)
+	local serverMult = Zone.multipliers(z, judged).hitbox
+	if clientMult ~= serverMult then
+		return fail(string.format("%s: client hitbox x%.2f, server x%.2f", what, clientMult, serverMult))
+	end
+	return ok()
 end
 
 Windows.cases = {
@@ -657,6 +682,43 @@ Windows.cases = {
 				return v
 			end
 			return onceAt(Sim.frames(r, "SpikeRelease"), T + o + D(10), "swing")
+		end,
+	},
+	-- R-037 Zone expiry edges (standing rule 3): the touch request at T + o, the Zone ending at T.
+	{
+		id = "receive_x_zone_end",
+		input = "PrimaryHit release (receive, in stance)",
+		transition = "Zone ends",
+		scenario = function(o)
+			return {
+				frames = D(60),
+				inputs = {
+					press(0, "BumpStance"),
+					press(T + o - D(10), "PrimaryHit"),
+					release(T + o, "PrimaryHit"),
+				},
+			}
+		end,
+		judge = function(_o, r)
+			return zoneAgree(Sim.frames(r, "ReceiveRelease"), "receive")
+		end,
+	},
+	{
+		id = "spike_x_zone_end",
+		input = "PrimaryHit release (spike, airborne)",
+		transition = "Zone ends",
+		scenario = function(o)
+			return {
+				frames = D(60),
+				airborneUntil = D(300),
+				inputs = {
+					press(T + o - D(10), "PrimaryHit"),
+					release(T + o, "PrimaryHit"),
+				},
+			}
+		end,
+		judge = function(_o, r)
+			return zoneAgree(Sim.frames(r, "SpikeRelease"), "spike")
 		end,
 	},
 } :: { Case }

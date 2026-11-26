@@ -88,7 +88,8 @@ export type MatchStatePayload = {
 export type PlayerStatePayload = {
 	stamina: number,
 	zonePoints: number,
-	zoneActive: boolean,
+	zoneActive: boolean, -- HUD (fill animation); prediction uses zoneUntil
+	zoneUntil: number?, -- R-037: Zone end (game time) while active; clients judge Zone.activeAt(zoneUntil, GameClock.now())
 	sprinting: boolean, -- server's view; forced false when stamina hits 0 (T-009)
 }
 

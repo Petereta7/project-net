@@ -46,10 +46,28 @@ function Zone.isActive(z: State, now: number): boolean
 	return untilTime ~= nil and now < untilTime
 end
 
--- R-041 / R-037: is a Zone that ends at `untilTime` (0 = inactive) active at time `t`? For a replicated end time (the
--- NetZoneUntil character attribute) where the full State isn't available.
-function Zone.activeAt(untilTime: number, t: number): boolean
-	return untilTime > 0 and t < untilTime
+-- R-041 / R-037: is a Zone that ends at `untilTime` (nil or 0 = inactive) active at time `t`? For a replicated end time
+-- (the NetZoneUntil character attribute, PlayerStatePayload.zoneUntil) where the full State isn't available. Same edge
+-- as Zone.isActive: active while t < untilTime.
+function Zone.activeAt(untilTime: number?, t: number): boolean
+	return untilTime ~= nil and untilTime > 0 and t < untilTime
+end
+
+-- R-037: the end time to replicate (game time), nil while inactive at `now`.
+function Zone.activeUntilAt(z: State, now: number): number?
+	return if Zone.isActive(z, now) then z.activeUntil else nil
+end
+
+-- R-037: multipliers from a replicated end time (client prediction), the same values Zone.multipliers gives the server.
+function Zone.multipliersAt(cfg: ZoneConfig, untilTime: number?, t: number): Multipliers
+	if not Zone.activeAt(untilTime, t) then
+		return INACTIVE
+	end
+	return {
+		power = cfg.PowerMultiplier,
+		hitbox = cfg.HitboxMultiplier,
+		staminaCost = cfg.StaminaCostMultiplier,
+	}
 end
 
 function Zone.addTouch(z: State, now: number)

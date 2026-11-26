@@ -88,6 +88,7 @@ local TouchMath = require(ReplicatedStorage.Shared.TouchMath)
 local Trajectory = require(ReplicatedStorage.Shared.Trajectory)
 local Tune = require(ReplicatedStorage.Shared.Tune)
 local Types = require(ReplicatedStorage.Shared.Types)
+local Zone = require(ReplicatedStorage.Shared.Zone)
 local BallRenderer = require(script.Parent.BallRenderer)
 local CameraController = require(script.Parent.CameraController)
 local InputController = require(script.Parent.InputController)
@@ -135,7 +136,12 @@ end
 local player = Players.LocalPlayer
 local requestRemote: RemoteEvent
 
-local zoneActive = false
+-- R-037: the server's Zone end (game time, nil = inactive) from PlayerState; judged per use against GameClock.now() so
+-- the expiry edge matches the server's check at the judged time instead of lagging a one-way trip.
+local zoneUntil: number? = nil
+local function zoneActive(): boolean
+	return Zone.activeAt(zoneUntil, GameClock.now())
+end
 local stamina: number = Config.Stamina.Max
 -- T-072: the press / release / transition state (charges, held-from-ground, our jump release, block / toss RMB) lives
 -- in InputLogic so the window harness drives the same decisions.
@@ -220,7 +226,7 @@ local function receiveCharge(): number
 end
 
 local function hitboxMult(): number
-	return if zoneActive then Config.Zone.HitboxMultiplier else 1
+	return if zoneActive() then Config.Zone.HitboxMultiplier else 1
 end
 
 -- T-021: where along the drawn ball's move from the previous frame to this one (fraction 0..1) it first touched the
@@ -294,7 +300,7 @@ local lastWeakTouchAt: number? = nil
 
 -- T-027: note a touch costing `baseCost` as weak if the last PlayerState says it can't be paid in full.
 local function noteWeakTouch(baseCost: number)
-	if TouchMath.touchExhausted(stamina, baseCost, zoneActive) then
+	if TouchMath.touchExhausted(stamina, baseCost, zoneActive()) then
 		lastWeakTouchAt = GameClock.localNow()
 	end
 end
@@ -310,7 +316,7 @@ local function fireReceive(root: BasePart, charge: number, clientTime: number, t
 	}
 	requestRemote:FireServer(payload)
 	noteWeakTouch(Config.Stamina.ReceiveCost)
-	local power = TouchMath.predictTouchPower(stamina, Config.Stamina.ReceiveCost, zoneActive)
+	local power = TouchMath.predictTouchPower(stamina, Config.Stamina.ReceiveCost, zoneActive())
 	reportRequest(payload.kind, charge, power, timing, clientTime)
 	local old = BallRenderer:GetTrajectory()
 	if old and payload.clientTime > old.t0 then
@@ -340,7 +346,7 @@ local function fireSet(root: BasePart, back: boolean, clientTime: number, timing
 	}
 	requestRemote:FireServer(payload)
 	noteWeakTouch(Config.Stamina.SetCost)
-	local power = TouchMath.predictTouchPower(stamina, Config.Stamina.SetCost, zoneActive)
+	local power = TouchMath.predictTouchPower(stamina, Config.Stamina.SetCost, zoneActive())
 	reportRequest(payload.kind, 1, power, timing, clientTime)
 	local old = BallRenderer:GetTrajectory()
 	if old and payload.clientTime > old.t0 then
@@ -362,7 +368,7 @@ local function fireServe(root: BasePart, clientTime: number, timing: number?)
 	}
 	requestRemote:FireServer(payload)
 	ActionController.PoseEvent:Fire("Serve") -- T-070: the floater punch
-	local power = if zoneActive then Config.Zone.PowerMultiplier else 1
+	local power = if zoneActive() then Config.Zone.PowerMultiplier else 1
 	reportRequest(payload.kind, 1, power, timing, clientTime)
 	local old = BallRenderer:GetTrajectory()
 	if old and clientTime > old.t0 then
@@ -504,7 +510,7 @@ local function fireSpike(root: BasePart, charge: number, feint: boolean, clientT
 	if not feint then
 		noteWeakTouch(Config.Stamina.SpikeCost) -- a feint's power is fixed (no exhaustion penalty)
 	end
-	local spikePower = TouchMath.predictTouchPower(stamina, Config.Stamina.SpikeCost, zoneActive)
+	local spikePower = TouchMath.predictTouchPower(stamina, Config.Stamina.SpikeCost, zoneActive())
 	reportRequest(payload.kind, charge, if feint then 1 else spikePower, timing, clientTime)
 	local old = BallRenderer:GetTrajectory()
 	if old and payload.clientTime > old.t0 then
@@ -533,7 +539,7 @@ local function fireBlock(root: BasePart, clientTime: number)
 	requestRemote:FireServer(payload)
 	ActionController.PoseEvent:Fire("BlockPress") -- T-045 §10.6 contact press
 	noteWeakTouch(Config.Stamina.BlockCost)
-	local power = TouchMath.predictTouchPower(stamina, Config.Stamina.BlockCost, zoneActive)
+	local power = TouchMath.predictTouchPower(stamina, Config.Stamina.BlockCost, zoneActive())
 	reportRequest(payload.kind, 1, power, nil, clientTime)
 	local old = BallRenderer:GetTrajectory()
 	if old and clientTime > old.t0 then
@@ -962,7 +968,7 @@ end
 function ActionController:Start()
 	Net.TouchRejected().OnClientEvent:Connect(onRejected)
 	Net.PlayerState().OnClientEvent:Connect(function(payload: Types.PlayerStatePayload)
-		zoneActive = payload.zoneActive
+		zoneUntil = if type(payload.zoneUntil) == "number" then payload.zoneUntil else nil
 		stamina = payload.stamina
 	end)
 

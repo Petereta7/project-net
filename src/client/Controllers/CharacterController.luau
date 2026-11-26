@@ -53,6 +53,7 @@ local Net = require(ReplicatedStorage.Shared.Net)
 local Stamina = require(ReplicatedStorage.Shared.Stamina)
 local Tune = require(ReplicatedStorage.Shared.Tune)
 local Types = require(ReplicatedStorage.Shared.Types)
+local Zone = require(ReplicatedStorage.Shared.Zone)
 local ActionController = require(script.Parent.ActionController)
 local CameraController = require(script.Parent.CameraController)
 local InputController = require(script.Parent.InputController)
@@ -65,7 +66,11 @@ local actionRemote: RemoteEvent
 local humanoid: Humanoid? = nil
 
 local serverStamina = Config.Stamina.Max
-local serverZoneActive = false
+-- R-037: the server's Zone end (game time, nil = inactive), judged per use (Zone.activeAt at GameClock.now()).
+local serverZoneUntil: number? = nil
+local function serverZoneActive(): boolean
+	return Zone.activeAt(serverZoneUntil, GameClock.now())
+end
 local sprintLocked = false
 local sentSprinting = false
 local sentRecharging = false
@@ -156,7 +161,7 @@ end
 local function currentCharge(): number
 	-- T-012: the charge is capped at what the last reported stamina affords (0 at 0 stamina, GDD 3.2); the server
 	-- applies the same cap when it charges the jump.
-	local mult = if serverZoneActive then Config.Zone.StaminaCostMultiplier else 1
+	local mult = if serverZoneActive() then Config.Zone.StaminaCostMultiplier else 1
 	local affordable = Stamina.affordableJumpCharge(serverStamina / mult)
 	return math.min(
 		math.clamp((GameClock.localNow() - chargeStart) / Tune.get("Jump.ChargeTime"), 0, 1),
@@ -309,12 +314,12 @@ local function tryDive(h: Humanoid)
 	if not root or diving() or InputController:IsDown("Recharge") then
 		return
 	end
-	if not DiveMath.canAfford(serverStamina, serverZoneActive) then
+	if not DiveMath.canAfford(serverStamina, serverZoneActive()) then
 		print(
 			string.format(
 				"[NET] Dive blocked: stamina %.1f < %.1f",
 				serverStamina,
-				DiveMath.cost(serverZoneActive)
+				DiveMath.cost(serverZoneActive())
 			)
 		)
 		return
@@ -570,7 +575,7 @@ end
 
 local function onPlayerState(payload: Types.PlayerStatePayload)
 	serverStamina = payload.stamina
-	serverZoneActive = payload.zoneActive
+	serverZoneUntil = if type(payload.zoneUntil) == "number" then payload.zoneUntil else nil
 	if serverStamina <= 0 and not payload.sprinting then
 		sprintLocked = true
 	end

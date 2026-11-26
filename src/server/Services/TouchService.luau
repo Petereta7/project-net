@@ -407,7 +407,7 @@ local function receive(player: Actor, request: Request, t: number): string
 	if not rootCFrame then
 		return reject(player, request, rootReason or "root_mismatch")
 	end
-	local zone = PlayerStateService:GetZoneMultipliers(player)
+	local zone = PlayerStateService:GetZoneMultipliers(player, t)
 	local hitboxMult = if zone then zone.hitbox else 1
 	local look = rootCFrame.LookVector
 	local ballBefore, ballAfter = TouchMath.serverSweepSegment(traj, t)
@@ -417,7 +417,7 @@ local function receive(player: Actor, request: Request, t: number): string
 		return reject(player, request, "out_of_range")
 	end
 
-	local power = PlayerStateService:SpendForTouch(player, Config.Stamina.ReceiveCost)
+	local power = PlayerStateService:SpendForTouch(player, Config.Stamina.ReceiveCost, t)
 		* (if zone then zone.power else 1)
 	PlayerStateService:AddTouch(player)
 	local maxError = TouchMath.receiveMaxErrorDegrees(request.charge)
@@ -462,14 +462,14 @@ local function set(player: Actor, request: Request, t: number): string
 	if not rootCFrame then
 		return reject(player, request, rootReason or "root_mismatch")
 	end
-	local zone = PlayerStateService:GetZoneMultipliers(player)
+	local zone = PlayerStateService:GetZoneMultipliers(player, t)
 	local hitboxMult = if zone then zone.hitbox else 1
 	local ballBefore, ballAfter = TouchMath.serverSweepSegment(traj, t)
 	if not TouchMath.setSweepHit(ballBefore, ballAfter, rootCFrame, hitboxMult, Config.Net.HitTolerance) then
 		return reject(player, request, "out_of_range")
 	end
 
-	local power = PlayerStateService:SpendForTouch(player, Config.Stamina.SetCost)
+	local power = PlayerStateService:SpendForTouch(player, Config.Stamina.SetCost, t)
 		* (if zone then zone.power else 1)
 	PlayerStateService:AddTouch(player)
 	local look = rootCFrame.LookVector
@@ -514,7 +514,7 @@ local function blockerTops(hitter: Actor, hitterRoot: CFrame, t: number): { numb
 				and TouchMath.blockActive(true, s.airborne, s.cframe.Position)
 				and TouchMath.blockerSide(s.cframe) ~= hitterSide
 			then
-				local zone = PlayerStateService:GetZoneMultipliers(other)
+				local zone = PlayerStateService:GetZoneMultipliers(other, t) -- R-037
 				table.insert(tops, TouchMath.blockTopY(s.cframe, if zone then zone.hitbox else 1))
 			end
 		end
@@ -544,7 +544,7 @@ local function spikeContact(player: Actor, request: Request, t: number): (SpikeC
 	if not airborne then
 		return nil, "not_airborne"
 	end
-	local zone = PlayerStateService:GetZoneMultipliers(player)
+	local zone = PlayerStateService:GetZoneMultipliers(player, t)
 	local hitboxMult = if zone then zone.hitbox else 1
 	local ballBefore, ballAfter = TouchMath.serverSweepSegment(traj, t)
 	if
@@ -577,7 +577,7 @@ local function spike(player: Actor, request: Request, t: number): string
 		end
 	end
 
-	local power = PlayerStateService:SpendForTouch(player, Config.Stamina.SpikeCost)
+	local power = PlayerStateService:SpendForTouch(player, Config.Stamina.SpikeCost, t)
 		* (if zone then zone.power else 1)
 	PlayerStateService:AddTouch(player)
 	local isFeint = request.kind == "Feint"
@@ -649,7 +649,7 @@ local function block(player: Actor, request: Request, t: number): string
 	if not TouchMath.blockIncoming(vIn, rootCFrame) then
 		return reject(player, request, "wrong_direction")
 	end
-	local zone = PlayerStateService:GetZoneMultipliers(player)
+	local zone = PlayerStateService:GetZoneMultipliers(player, t)
 	local hitboxMult = if zone then zone.hitbox else 1
 	local ballBefore, ballAfter = TouchMath.serverSweepSegment(traj, t)
 	if
@@ -658,7 +658,7 @@ local function block(player: Actor, request: Request, t: number): string
 		return reject(player, request, "out_of_range")
 	end
 
-	local power = PlayerStateService:SpendForTouch(player, Config.Stamina.BlockCost)
+	local power = PlayerStateService:SpendForTouch(player, Config.Stamina.BlockCost, t)
 		* (if zone then zone.power else 1)
 	PlayerStateService:AddTouch(player)
 	local newTraj, wipe = TouchMath.buildBlock(traj, t, rootCFrame, hitboxMult, power, incomingKind)
@@ -722,7 +722,7 @@ local function dive(player: Actor, request: Request, t: number): string
 	if not rootCFrame then
 		return reject(player, request, rootReason or "root_mismatch")
 	end
-	local zone = PlayerStateService:GetZoneMultipliers(player)
+	local zone = PlayerStateService:GetZoneMultipliers(player, t)
 	local hitboxMult = if zone then zone.hitbox else 1
 	local ballBefore, ballAfter = TouchMath.serverSweepSegment(traj, t)
 	if not TouchMath.diveSweepHit(ballBefore, ballAfter, rootCFrame, hitboxMult, Config.Net.HitTolerance) then
@@ -766,7 +766,7 @@ local function serve(player: Actor, request: Request, t: number): string
 	if not rootCFrame then
 		return reject(player, request, rootReason or "root_mismatch")
 	end
-	local zone = PlayerStateService:GetZoneMultipliers(player)
+	local zone = PlayerStateService:GetZoneMultipliers(player, t)
 	local hitboxMult = if zone then zone.hitbox else 1
 	-- A-044: the sphere and the falling ball (a rising graze is out of range).
 	if not TouchMath.serveTouch(traj, t, rootCFrame, hitboxMult, Config.Net.HitTolerance) then

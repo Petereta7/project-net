@@ -287,6 +287,7 @@ local function toPayload(state: PlayerState, t: number): Types.PlayerStatePayloa
 		stamina = math.round(state.stamina.value / STAMINA_ROUND) * STAMINA_ROUND,
 		zonePoints = state.zone.points,
 		zoneActive = Zone.isActive(state.zone, t),
+		zoneUntil = Zone.activeUntilAt(state.zone, t), -- R-037: the client judges the expiry edge per use
 		sprinting = state.sprinting,
 	}
 end
@@ -295,6 +296,7 @@ local function samePayload(a: Types.PlayerStatePayload, b: Types.PlayerStatePayl
 	return a.stamina == b.stamina
 		and a.zonePoints == b.zonePoints
 		and a.zoneActive == b.zoneActive
+		and a.zoneUntil == b.zoneUntil
 		and a.sprinting == b.sprinting
 end
 
@@ -366,13 +368,15 @@ end
 -- Ball-touch cost (T-012, GDD 3.2): never refused. Spends the base amount (Zone reduction applied first), or what
 -- is left if that's less, and returns the touch power multiplier from stamina: 1 if paid in full, else
 -- Config.Stamina.ExhaustedPowerMultiplier. Use for receive / set / spike / block / serve; dives use Spend.
-function PlayerStateService:SpendForTouch(player: Actor, baseAmount: number): number
+-- R-037: `zoneT` (the judged / rewound touch time, default now) picks the Zone cost multiplier, like GetZoneMultipliers;
+-- the spend itself (regen delay) is stamped now.
+function PlayerStateService:SpendForTouch(player: Actor, baseAmount: number, zoneT: number?): number
 	local state = states[player]
 	if not state then
 		return 1
 	end
 	local t = now()
-	return Stamina.spendForTouch(state.stamina, baseAmount * costMultiplier(state, t), t)
+	return Stamina.spendForTouch(state.stamina, baseAmount * costMultiplier(state, zoneT or t), t)
 end
 
 -- Extra continuous base cost per second, 0 to stop (sprint itself comes from ActionState). The Zone reduction is
@@ -440,9 +444,10 @@ function PlayerStateService:GetPowerMultiplier(player: Actor): number
 	return Stamina.powerMultiplier(state.stamina) * Zone.multipliers(state.zone, now()).power
 end
 
-function PlayerStateService:GetZoneMultipliers(player: Actor): Zone.Multipliers?
+-- R-037: `t` = the judged (rewound) time of the touch, so the Zone edge matches the rest of the touch check; default now.
+function PlayerStateService:GetZoneMultipliers(player: Actor, t: number?): Zone.Multipliers?
 	local state = states[player]
-	return if state then Zone.multipliers(state.zone, now()) else nil
+	return if state then Zone.multipliers(state.zone, t or now()) else nil
 end
 
 -- Call on every ball touch by this player (any kind).
