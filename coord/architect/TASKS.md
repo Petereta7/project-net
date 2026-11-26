@@ -37,7 +37,7 @@
 > T-067. **R-024 CLOSED @ 87c12b1; Coder A claimed T-067 (10:08 PM).**
 > **T-068 follow-up DONE @ a16f2e2 (reviewed 11:27 PM: R-039 / R-041 / A-043 fixed, freeze rows in, real-input freeze + click verified). T-068 still needs R-042 + the human's 2-player run (HUMAN.md).**
 > **T-068 ACCEPTED 12:03 AM (R-042 fixed; 2-player run owed by the human). T-080 ACCEPTED 12:17 AM. R-043 + A-045.1 + R-033 Fix 2 FIXED 12:36 AM. Next (re-ordered 12:48 AM — Coder A rightly noted T-082 needs T-081's BotBrain, and Coder B isn't running): **X-009 ✅ DONE 1:02 AM → T-081 ✅ ACCEPTED 1:43 AM → T-082 bot players in Studio (+ R-044) — code in 389d02b / 1f973f4, CI RED → **R-047 BLOCKER first (BotService type errors)** → R-046 → ✅ R-048 → ✅ T-082 bots use Stillpoint + Pass (b, c, a, R-044 contests) → **T-083 IN-GAME ✅ wiring ACCEPTED 5:12 AM @ 75a67ed (6v6 bots-vs-bots 17 rallies 0 rejections, rotation / formation / you+5 / R-052 label OK; owed: real-input bump-stance hand-off row, lag 0.1 run) → NOW: **R-055 (steps 1–2 done; main cause = latency → T-089; next: BotService block-jump timing vs MatchSim)** → T-088 ✅ 12:15 → T-089 Studio Pass PARTIAL 12:58 + R-061 ✅ in code → **(rule 7: testing first, one batched Studio session) NEXT: owed test rows — T-089 row 2 (forced-aim human blocks, 10 at lag 0 + 10 at lag 0.1) + R-061 row (force a server-resolved block on the local player), R-059 key-4 hold row, R-040 dive-stamina lag row, R-053 no already_blocked lines, R-033 Studio rows** → **T-090 Studio look + R-055 Bots6-vs-sim re-run (after B's T-090 part 7)** → **T-092 map check (after B)** → then features: R-056 + R-057 (2nd human) → T-087 replay client → then cosmetics: **R-062** (server-resolved block visuals) → **T-091** (smooth bot movement) → **T-087 replays part 2 (menu, rigs, free camera; after T-086)** → R-056 second human in Bots mode (+ R-057 human view / queued-touch hand-off, same file) → R-033 Studio rows → R-035 → R-038 → T-078. (old:) **NEXT after the R-046 rows (claimed 4:02): T-083 IN-GAME — wire BotService to BotTeam (6v6 formations / rotation / ball calling / set choice / block / attack in Studio) + A-047 fair teams (human gets bot teammates) + Bot.PracticeDifficulty 0.6 + practice label fix; then the 6v6 and you+5 vs 6 Studio runs** → R-037 Zone-end lag row → (old note: T-082 owed Studio Pass + bot polish, incl. BOTS USE STILLPOINT IN GAME (human 2:33 AM) (you-vs-bots InputInject rally, Stillpoint vs jumping blocker, bot reset mid-freeze, lag run, R-044 contests; fix what the rallies show) → T-083 Studio part once Coder B's brain lands relative-motion hitbox sweeps (found by the bot sim) → R-035 toss prediction** (at lag 0.1 a normally-timed serve press whiffs). X-009 includes the serve hand trace + jump-toss hit check owed from R-043.**
-> **Lane B — Coder B (overnight order, updated 4:58 AM):** T-083 sim ✅ → R-049 / R-050 ✅ → **T-084 sim part ✅ ACCEPTED 4:58 AM** → R-051 ✅ 5:04 → R-053 ✅ 5:32 → **R-054 defence digs 1.1 % / serve never matters (step 1 diagnose first)** → **T-086 replays part 1 (human 7:20 AM: record + ReplayTrack + ReplayService)** → R-059 ✅ 10:47 → R-040 ✅ 11:08 → T-089 ✅ in code 11:34 → T-090 parts 1–6 ✅ 12:22 → **T-090 part 7 (A-050, claimed 12:48)** → **T-093 fast test tier (human: speed; next after part 7)** → **T-092 Stillpoint map models divers (A-051)** → ~~A-048~~ (withdrawn 1:07, A-052) → R-040 → R-045 (+ rewindTime NaN guard) → R-058 TouchRequest budget → A-042 + R-033 Fix 1 → R-032. Studio Pass items stay with Coder A.
+> **Lane B — Coder B (overnight order, updated 4:58 AM):** T-083 sim ✅ → R-049 / R-050 ✅ → **T-084 sim part ✅ ACCEPTED 4:58 AM** → R-051 ✅ 5:04 → R-053 ✅ 5:32 → **R-054 defence digs 1.1 % / serve never matters (step 1 diagnose first)** → **T-086 replays part 1 (human 7:20 AM: record + ReplayTrack + ReplayService)** → R-059 ✅ 10:47 → R-040 ✅ 11:08 → T-089 ✅ in code 11:34 → T-090 parts 1–6 ✅ 12:22 → **T-090 part 7 (A-050, claimed 12:48)** → **T-094 missed-ball detector (human 1:24: bots that could dig but don't)** → **T-093 fast test tier** → **T-095 parallel sim runner (more tests at once)** → **T-092 Stillpoint map models divers (A-051)** → **T-085 stage 1 self-play tuning + BotReward (uses T-094 misses + T-095 runner)** → ~~A-048~~ (withdrawn 1:07, A-052) → R-040 → R-045 (+ rewindTime NaN guard) → R-058 TouchRequest budget → A-042 + R-033 Fix 1 → R-032. Studio Pass items stay with Coder A.
 > **Then R-038 Stillpoint freeze starts at the press (part of the ability, before T-078).**
 > **Then T-079 bug-class guards (30/60/144 fps rows, clock + float32 lint, malformed payloads) — lane B; Coder A if B isn't running.**
 > **Then T-078 spike SPIKED-style (human 10:25 PM: "make those changes once you finish the ability" — arm ×2.5 no wait, building wind-up, tuck on).**
@@ -2366,7 +2366,15 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   anything odd flagged as R-### candidates.
 
 ### T-085 — Self-play improvement toward a "godlike" bot: tune by playing itself, then (optionally) a learned policy (human)
-- **Status:** OPEN — after T-083 + T-084. Stage 1 lane B; stage 2 needs the human's go-ahead (compute / time).
+- **Status:** OPEN — **stage 1 lane B, queued after T-094 + T-095 + T-092** (human 1:24 PM: "how are we going to improve this reward system… try more things"). Stage 2 needs the human's go-ahead (compute / time).
+- **Updates (1:28 PM PST):**
+  - **Evaluation runs on T-095's parallel runner.** Each generation plays its round-robin across all cores (or the cloud workflow if the
+    human allows it), so 16 param sets × several matches is practical.
+  - **New hard penalty in BotReward: a T-094 missed reachable ball, −0.3 to the team.** It sits next to the faults: a reachable ball
+    that hits the floor is the "should have dug that" the human sees. The `miss` reasons go in the champion report.
+  - **The params now include T-090's numbers:** ReadTemperature, AimTemperature, PreDiveMinP, CommitMinP, Backup* and Read.* depths.
+  - **Guard:** a champion must not raise missed-reachable or rejected touches vs the hand-tuned brain. If it does, it is disqualified,
+    the same as invariant failures.
 - **Milestone:** M7 / AI
 - **Why:** human 12:30 AM: "with all that info we will make a bot capable of being a godlike player".
 - **Stage 1: self-play tuning (no machine learning):**
@@ -2565,6 +2573,68 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
      during a download.
   8. **Performance:** 12 replay rigs at ≥ 60 fps on the client. Report the download time of a 30 s round and the server sampler ms.
 - **Acceptance:** the Pass rows pass with numbers in STATUS, and the pose / one-shot harnesses are unchanged for LiveSource.
+
+### T-094 — Missed-ball detector: every ball a bot could have dug or received but didn't, with the reason (human)
+- **Status:** OPEN — **lane [B] right after T-090 part 7** (rule 7: testing first). Studio part by **lane [A]** in its next batched session
+  after B lands it.
+- **Milestone:** M7 / AI testing
+- **Human 1:24 PM PST:** "on my visual I see a lot of instances where after a spike the bot could dive or receive the ball but doesn't…
+  we should run more tests and try more things."
+  - Today nothing measures that, neither in the sim nor in the game.
+  - T-090's BotService wiring (commitCheck / keepTask / backup / stance) has never been watched in Studio. So the game may have misses
+    the sim doesn't.
+- **Spec:**
+  1. **Pure `BotTeam.missAudit(traj, landing, defenders, tasks, events) → { reachable: boolean, bot?, reason }`**, for every attack that
+     lands (or dies) on a team's side with **no touch by that team**:
+     - `reachable` = some defender could have played it. Test from where it stood **at the hitter's contact**, with the normal reaction
+       time: a run to the receive box, or a dive (DiveMath timing + box), using the same reach model as `digReach`.
+     - If reachable, `reason` = the first that applies:
+       - `not_assigned` (no bot owned it, no commit / backup task);
+       - `committed_elsewhere` (its commit / pre-dive went to another lane);
+       - `late_start` (assigned, but started moving after the reaction time);
+       - `wrong_press` (Receive / Dive pressed outside the box window: too early, too late, or the wrong kind);
+       - `rejected` (the touch was sent and refused, with the server reason);
+       - `blocked_path` (a teammate or the net was in the way);
+       - `other`.
+     - Also flag `unreachable`, with how many studs or seconds it missed by, so the human's "could have" and the model can be compared.
+  2. **Events:** a `miss` event in **both** MatchSim and the Studio RecorderService: frame, game time, the bot, reason, landing point,
+     and the slack (how late, in seconds). In Studio, also print one line, `[NET] Missed reachable ball: <bot> <reason> slack <s>`.
+  3. **`match_stats`:**
+     - a "missed reachable" table, by reason and by role;
+     - missed-reachable as a % of attacks;
+     - the 10 worst cases with seed / frame, so each one replays exactly (T-084 replay, `tools/match_replay … --stop <frame>`).
+- **Tests (pure):** table rows for each reason, plus an unreachable ball → never counted as missed. The same 20-match set (seeds 8500–8519)
+  gives the first numbers. **Expected: missed-reachable should be near 0 at difficulty 1.** Every non-zero reason is a bot bug to fix next
+  (you may fix the obvious ones in the same task; list them).
+- **Studio (Coder A):** Bots6 spectate, 30 rallies, difficulty 1, with the missed-ball lines on. Report the same table for the game.
+  Compare it with the sim: a reason that shows in Studio but not in the sim is a BotService wiring bug → R-###.
+
+### T-095 — Run many more simulated matches at once: parallel sim runner (+ optional cloud runs) (human)
+- **Status:** OPEN — **lane [B]**, after T-094 and T-093.
+- **Milestone:** tooling / AI
+- **Human 1:24 PM PST:** "how do I increase the amount of tests that can happen at once."
+  - Today `tools/match_record` runs one match at a time, in one Lune process, on one CPU core.
+  - The sim is deterministic per seed, so matches are independent and can run side by side.
+- **Spec:**
+  1. **`tools/sim_sweep.luau`:**
+     - Split a seed range over **N worker processes** (`--workers N`, default = CPU cores − 1). Each worker is a separate
+       `lune run tools/match_record …` with its own seed slice and output folder.
+     - Wait for all of them. Merge the logs into one `match_stats` report (the per-match stats are additive) plus the T-094 miss table.
+     - A failed worker reports its seed, and the merged report says which seeds are missing.
+     - Same seeds → the same merged report, whatever N is. That's a determinism check across worker counts.
+     - Options: `--matches`, `--seed0`, `--fps`, `--difficulty`, `--team`, `--latency`, and `--params <file>` (for T-085).
+  2. **Measure:** wall time for 100 set-length matches at N = 1, 2, 4, and all cores on this PC, in STATUS.
+  3. **Optional cloud runs (needs the human's OK, because GitHub Actions minutes can cost):** a `workflow_dispatch` workflow
+     `.github/workflows/sim-sweep.yml`.
+     - Its matrix runs K jobs in parallel (input `jobs`, default 8), each a seed slice.
+     - It uploads the logs plus the merged report as an artifact.
+     - It is never triggered automatically, only by hand from the Actions tab. Write the steps for the human in HUMAN.md.
+  4. Don't run sweeps while the test suite runs (rule 6b). The runner warns if `tests/run` is running.
+- **Pass:**
+  - 100 matches merged report = the sum of the 100 single runs.
+  - Same report at N = 1 and N = all cores.
+  - The time table.
+  - If the human OKs it: one cloud run of 400 matches.
 
 ### T-093 — Faster checks: a fast default test tier and a slow tier, timed (human: "speed this up")
 - **Status:** OPEN — **lane [B], right after T-090 part 7** (B had claimed part 7 at 12:48, a minute before this task was written).
