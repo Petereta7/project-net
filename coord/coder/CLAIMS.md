@@ -36,3 +36,4 @@ T-082 owed Pass: R-044 net contests (+ BotDebug touch op) claimed by A @ 2026-11
 T-082 owed Pass (a): you-vs-3-bots real-input rally claimed by A @ 2026-11-26 03:47 local
 R-046 owed Pass (X-009 jumping-blocker / jump-spiker ±0.05 rows) claimed by A @ 2026-11-26 04:02 local
 R-033 Fix 1 (pending toss at touchdown) claimed by B @ 2026-11-26 04:20 PST
+T-084 (sim part: MatchLog + --record + match_replay + match_stats; RecorderService stays lane A) claimed by B @ 2026-11-26 04:35 PST
