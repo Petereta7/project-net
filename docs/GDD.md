@@ -112,8 +112,18 @@ Gamepad + mobile: Phase 6. Input must go through an action-mapping layer from da
 ### 3.5 Set (F forward / R backward)
 - Available when the ball is within the set hitbox: a **box covering the upper half of the character, waist up** (human; `TUNE`
   ≈ 4.6 wide × 3.2 tall × 3 deep, bottom at the waist, top just above the head). Works on ground or mid-air (jump set).
-- Direction: horizontal component of camera look (F) or its opposite (R). Height high, travel time `TUNE 1.1s`.
-- Set is the precise, low-randomness touch. Tempo techniques modify travel time.
+- Direction: horizontal component of camera look (F) or its opposite (R).
+- **Charge and tempo (human 2026-11-26 1:36 PM).** The set button can be charged, and the camera's pitch shapes the ball's flight:
+  - **Hold** the set key to charge, 0→1 over `TUNE 0.35 s`. The charge sets the **distance**, from `Set.ShortDistance` at 0 to
+    `Set.LongDistance` at 1. A release before the ball is in the box arms the set for the same buffer the receive uses.
+  - **Camera pitch sets the height / tempo: look up → the ball goes up, look down → the ball goes down.**
+    - Pitched down → a low, fast **quick** (apex `TUNE` ~3 studs above the contact, travel ~0.45 s).
+    - Level → a **medium** set (apex ~8 studs, ~0.8 s).
+    - Pitched up → a **high ball** (apex ~16 studs, ~1.3 s).
+    - In between it blends smoothly. Every number is `TUNE`.
+  - The travel time follows from the apex and the distance; it is no longer a fixed 1.1 s.
+- Set is the precise, low-randomness touch.
+- The Lightning Tempo technique makes the next set faster than the lowest normal quick.
 
 ### 3.6 Spike
 - Mid-air only. Hold LMB to charge power (0→1 over `TUNE 0.4s`). **LMB may already be held before take-off (human 2026-11-25, T-052): the charge
