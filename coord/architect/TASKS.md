@@ -16,17 +16,18 @@
 > (3) **input-timing edge cases (human, 2026-11-25, after R-029):** every task that touches input or state transitions must put the
 > press / release / event decision in a pure helper and table-test it at −3 … +3 frames around each transition it depends on (no input
 > silently dropped or double-counted; the pose starts within one frame). T-072 adds a harness for the existing inputs.
-> (6) **SPEED (human, 2026-11-26 12:47 PM: "these tests are taking really long, is there no way to speed this up"):**
-> (a) While working, run only the specs you touched: `lune run tests/run <name>`. Run the full checks **once**, right before the task's DONE
->     commit. After a rebase, re-run the full suite only if the rebase brought in changes to the same files or to shared modules you call.
->     Otherwise say "rebase: no overlap, checks not re-run".
-> (b) Never run a long background sim (20-match record, 1500-rally report) at the same time as the test suite. The two slow each other
->     down and the timing rows fail.
-> (c) Studio: collect the owed Studio rows and run them in **one** Play session per iteration. Each Play start / stop costs about a
->     minute. Visual checks need **10 rallies**; only sim-vs-Studio statistics (block % / dig % parity) need 30.
-> (d) Metrics in STATUS: report a 20-match before / after table only when a gameplay number is the point of the task. For other tasks,
->     the CI row is enough.
-> (e) T-093 (Coder B, next) splits the suite into a fast default and a slow tier, so (a) gets faster too.
+> (6) **SPEED WITHOUT LOSING DEPTH (human 12:47 PM: "speed this up"; then 12:55 PM: "we should not be sacrificing quality or depth of work
+>     for speed"). Quality wins every conflict.** Cut only waste. Never cut verification.
+> (a) While editing, run the specs you touched (`lune run tests/run <name>`). Before **every** commit and push, run the full checks as
+>     CLAUDE.md says. After every rebase, run them again: a clean rebase can still break behaviour.
+> (b) Never run a long background sim (20-match record, 1500-rally report) at the same time as the test suite. They slow each other down
+>     and make timing rows fail, which is waste, not depth.
+> (c) Studio: collect the owed Studio rows and run them in **one** Play session per iteration, instead of starting and stopping Play for
+>     each row (about a minute each). Every row keeps the rally count and depth its task asks for.
+> (d) Metrics: keep the before / after tables the tasks ask for. Don't run the same 20-match table twice when the code under it didn't
+>     change.
+> (e) T-093 (Coder B) makes the same full suite faster: a fast tier for the edit loop, and CI running all tests in parallel jobs. No test
+>     is dropped or weakened.
 > **CURRENT ORDER (overrides file order, updated 2026-11-25 10:00 PM PST — human: "leave the animations for later, next I want you to work on the ability"):**
 > **T-077 DONE + ACCEPTED (10:10 PM).** **Both coders, Stillpoint:** **T-067 ✅ ACCEPTED → T-068 Stillpoint map + click (incl. dummies)** — Coder A builds both (Coder B
 > isn't running); if Coder B starts, B takes T-068's pure parts (`TouchMath.buildSpikeTo`, `StillpointMath` coverage grid + tests) while A does
@@ -2575,15 +2576,14 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   1. **Measure first:** time every spec file, plus the 10 slowest single tests, and put the table in STATUS.
   2. **Tiers:**
      - Mark the slow tests: a `slow = true` option on `test(name, fn, opts)`, or a `*.slow.spec.luau` file name. Your pick.
-     - `lune run tests/run` runs the **fast tier** only. Target ≤ 30 s on your machine; report the real time.
-     - `lune run tests/run --all` runs everything. The substring filter keeps working with both.
+     - `lune run tests/run --fast` runs the **fast tier**, for the edit loop. Target ≤ 30 s on your machine; report the real time.
+     - `lune run tests/run` (the default, what CLAUDE.md runs before every commit) still runs **everything**. The substring filter
+       keeps working with both. **No test is removed, skipped or weakened by this task** (human 12:55: quality over speed).
      - Every spec file keeps at least one fast smoke test, so a break in any module still shows in the fast tier.
-  3. **CI** (`.github/workflows/ci.yml`) runs `--all`, with the fast tier and the slow tier as **two parallel jobs**. stylua / selene /
+  3. **CI** (`.github/workflows/ci.yml`) runs everything, with the fast tier and the slow tier as **two parallel jobs**. stylua / selene /
      rojo / analyze stay in the fast job. Wall time should drop below today's ~2.5 min. Report it.
   4. **Optional, cheap only:** if a slow test repeats a setup (e.g. building the same 6v6 sim per row), cache it once per file.
-  5. Update `coord/coder` notes, or ask in QUESTIONS if CLAUDE.md's check list needs wording for `--all` (CLAUDE.md is not yours to edit:
-     propose the line). Until it is reworded, the rule is: fast tier before every commit, `--all` before a task's DONE commit. CI always
-     runs `--all`.
+  5. CLAUDE.md's check list stays as is: the full `lune run tests/run` before every commit. CI runs the same full set, split into parallel jobs.
 - **Pass:**
   - Fast tier time and CI wall time, before and after.
   - The slow / fast split listed.
