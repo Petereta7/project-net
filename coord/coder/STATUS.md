@@ -3904,8 +3904,8 @@ added to HUMAN.md).
   selene 0/0/0 ✅ lune **619 passed, 0 failed** ✅ rojo build ✅
 - Type-only change, no runtime behaviour change, so no Studio run. Next for A: R-048.
 
-### R-048 FIXED @ ecbbd82 (Coder A)
-- **Commits:** 0145d94 (one defender list), ecbbd82 (fix found in the Studio Pass).
+### R-048 FIXED @ e6bd51d (Coder A)
+- **Commits:** e6794cb (one defender list), e6bd51d (fix found in the Studio Pass).
 - **Server, one source of truth:** `TechniqueService.freezeDefenders` builds `Net.Freeze.defenders` from every actor except the hitter:
   - held players: stored velocity, `facing`, `airborne` (root height vs standing height, `Net.AirborneHeightMargin`),
     `block` = `TouchMath.blockActive(PlayerStateService:IsBlocking, airborne, pos)`, `zoneUntil` (NetZoneUntil), `standY`;
@@ -3934,7 +3934,7 @@ added to HUMAN.md).
   - **Setup:** Bots3, all bots passive. Bot2 at (1.6, 0) does a full-charge block jump. My root is anchored at (−3, 11.5, 0) (hand
     (−2, 14.5)). The freeze fires once Bot2 is ~6.1 high and rising, via `TechniqueDebugRequest` with the server's game time. Picks
     go through the client's real `Net.StillpointPick`, using cells read from the drawn map (`StillpointCellAt`).
-  - **Bug found first (fixed in ecbbd82).** With `pos = b.pos`, the 5 blue edge cells were wiped (good), but so were all **5 red**
+  - **Bug found first (fixed in e6bd51d).** With `pos = b.pos`, the 5 blue edge cells were wiped (good), but so were all **5 red**
     neighbours. Cause: `b.pos` is the last Heartbeat step, up to a frame before the freeze instant, while the velocity was taken at the
     instant. A bot rising at ~30 studs/s sat up to ~0.5 stud low on the map, so its shadow was too short (edge x 32.5 instead of
     50.5). Fix: evaluate the airborne body at the freeze's game time.
