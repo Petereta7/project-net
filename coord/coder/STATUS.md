@@ -2230,3 +2230,31 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
   while Running). Console: 3× `ContentId rbxassetid://203785492 … Asset type does not match requested type` after the apply (engine
   asset load from the avatar, not our code). 2-player check (Test → Clients 2) not run — MCP drives one player → human.
 - Next: T-060 (net height = round(2.04 × 5.089, 0.1) = 10.4), then T-063 + T-065. R-025 still waits on Q-010.
+
+### R-025 — FIXED @ a8069a2 (per A-038 option b) + R-027 Studio timeline
+- `JumpMath.launchCorrection(y, y0, vy, L, g)` = `min(vy, √(max(2gL − 2g(y − y0), 0)))` (never boosts; 0 above the launch apex;
+  L ≤ 0 or g ≤ 0 → vy unchanged).
+- CharacterController: `releaseJump` keeps the launch height L (the JumpHeight it sets) and the root Y at release. In `stepFloat`, on the
+  step that first sees vy > LAUNCH_VY (the first airborne step after our own release, once per jump), vy is capped with
+  `launchCorrection` and written back to `root.AssemblyLinearVelocity` (X / Z kept) before the float fraction is computed. Only our own
+  charged jump; falls and remote players are untouched.
+- Tests: "R-025 launchCorrection" (excess corrected, lower kept, above apex → 0, L 0 → unchanged); "R-025 integrator": all four jumps
+  (7 / 13 / 9 / 14.8) with a +0.27 or +0.61 launch excess, corrected on the first airborne frame → apex ± 0.05 at 60 / 144 fps. Pass.
+- Checks: stylua ✅, selene 0 / 0 / 0 ✅, lune **358 / 0** ✅, rojo build ✅.
+- **Studio (idle Edit; Play started / stopped by me; flat court floor; normalized avatar, standing root Y 2.950, sprinting 3.000):**
+
+  | jump | JumpHeight L | target | apex − standing root | air (s) | spec air | take-off − Jumping |
+  |---|---|---|---|---|---|---|
+  | standing full | 11.5279 | 13 | **12.869 / 12.869** | 0.916 / 0.917 | 0.9306 | 0.1 ms / 0.1 ms |
+  | sprint full | 13.3279 | 14.8 | **14.708 / 14.708** (was 15.25) | 0.967 / 0.967 | 0.9822 | 0.1 ms / 0.1 ms |
+  | standing "tap" | 7.1189 | 8.591 | **8.488** | 0.767 | — | 0.2 ms |
+  | sprint "tap" | 8.2839 | 9.756 | **9.694** | 0.816 | — | 0.1 ms |
+
+  Everything is inside ± 0.15 of its target, and the air times are inside ± 0.03. All four read 0.06–0.13 *below* target. That's the same
+  engine-side shortfall R-012 noted (≈ 0.1 below the integrator); before this fix the launch excess was hiding it. I didn't add any fudge.
+  **True 1-frame taps couldn't be driven:** MCP `keyPress` holds Space for a few frames (charge ≈ 0.1–0.15), so the targets above come
+  from the recorded JumpHeight (target = L + the float's 1.4721 extra), not 7 / 9.
+- **R-027 timeline:** `NetAnimTakeoffAt` minus the Jumping StateChanged clock is 0.1–0.2 ms on all 8 jumps, so the take-off shot starts
+  in the Jumping event's own frame (+0). Before the fix it was +3 frames. The 2-player remote check is still for the human.
+- Console: clean (the known `rbxassetid://203785492` lines only).
+- Next: T-060 (net height).
