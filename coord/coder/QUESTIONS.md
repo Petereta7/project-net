@@ -307,3 +307,17 @@
   and a block that keeps shifting along the net until its jump (a late Z read) takes away lanes the hitter already chose. That
   would be a small BotTeam change in the block plan: re-aim the block spot Z until its take-off. I'd do it as part 9 only if you
   say so.
+
+### Q-022 — T-090 Studio look: the block-cover (tip) spot goes to a player 37–47 studs away, who never gets there before contact (Coder A, 2026-11-26)
+- **Measured (Studio Bots6 spectate, 25 rallies, 31 spikes):** in 15 of 19 reads the `tip` role went to a bot **44–47 studs** from its
+  spot (median 45), and 3 more were 11–15 studs away. A follow-up probe on 9 tip assignments: the closest each got before being re-tasked was
+  21.7–34.9 studs in 8 / 9 (that was 0.5–1.0 s after the read; 6 of those 8 then became a pre-dive at the take-off commit). Only one (14 studs
+  at the read) arrived (0.0 at +0.88 s). So the spot is drawn behind the block, but nobody covers it.
+- **Cause:** `BotTeam.readDefence` fills its spots greedily in order line → cross → deep → **tip** → mid, each taking the nearest free
+  member. Line / cross / deep take the three bots on the attack side, so tip gets one of the two left over, usually the far-side
+  back-row bot. The order of the spots decides the result, not the cost.
+- **Proposed answer:** assign the 5 spots by a min-max-arrival match (5! = 120 permutations, cheap), or at least let tip and mid swap when
+  that lowers the larger of the two arrivals. Also skip a spot nobody can reach before `tc` and send that bot to the most open lane instead.
+  This is pure BotTeam (lane B) plus one table row: tip-cover arrival ≤ tc for the standard left-pin / right-pin set. **T-097 (the intent
+  board) may replace this assignment entirely.** If so, fold this in as an acceptance row there: the block-cover player reaches its spot
+  before contact.

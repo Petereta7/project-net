@@ -5377,3 +5377,30 @@ One Play session for the rows (restarted twice to load debug ops and the fix). R
   - Lag 0.1 row: a human blocker who jumps after a bot's commit can block it.
   - The T-090 Bots6 look, still owed.
 - **Next for Coder B:** T-094 (missed-ball detector), incl. the phase dig gap above.
+
+### T-090 Studio look — DONE @ 189a50a: shift ✅, pre-dive ✅, own-hitter cover cup ✅, block cover (tip) ❌ never arrives (→ Q-022), no new rejections ✅ (Coder A)
+One Play Solo session, Bots6 **spectate** (`BotDebug mode Bots6 <me> true`), default difficulty, Rojo synced and checked in Edit. 25 rallies
+(more than the 10 asked for). I watched from an overhead client camera (BindToRenderStep at Last + 10, debug only, gone at Stop).
+- **Debug change:** BotDebug `list` now also returns `defence` (the T-090 read role), `goal` and `team` (Studio-only bridge; no gameplay change).
+- **Defenders shift toward the attack ✅:** 19 read events (5 roles each) were probed every 0.05 s. In **16 / 19** the mean goal − position Z
+  moved toward the hitter's side, by **+8.0 … +15.7 studs** (typically ~9). The 3 others: two near-middle hitters (z 4 and 8, −4.6 / −5.9)
+  and one right-pin read (z 25) at −1.6. The overhead capture shows the same: blue's hitter is at the top pin, and pink's line / cross / tip goals
+  are all on the top half, with the blocker on the hitter.
+- **Pre-dives ✅:** `preDivePlans` 58, `commits` 12, `dives` 37, `touch_Dive` 19 in 25 rallies.
+- **Cover:**
+  - Our own hitter's cover cup ✅: the 5 mates' goals are around the hitter's take-off at the net (capture: (−18,−25), (−9,−28), (−9,−19),
+    (−32,−28), (−32,−11) around a hitter at (−9,−25)).
+  - **The defence's block cover (`tip`) ❌ in practice:** the goal is always behind the block (19 / 19 goals within 4 studs of the blocker's
+    Z, deeper than the blocker). But the player given that role started **44–47 studs away in 15 / 19** reads, and in a follow-up probe
+    8 / 9 got no closer than 21.7–34.9 studs before being re-tasked; only 1 / 9 arrived. Cause: the greedy spot order in `BotTeam.readDefence`.
+    → **Q-022** (proposal: min-max-arrival matching; or fold it into T-097 as an acceptance row). No code change: it's lane B / BotTeam.
+- **No new rejected touches ✅:** `rejected_stale` 7, all `Bot … Set rejected stale` delivered 0.065–0.067 s after t (the same known case as
+  in the owed-rows batch). There were no other rejection reasons, no `already_blocked` lines and no errors in the log.
+- **Side numbers (for R-055, not the ±10 run):** 31 spikes, 2 `touch_Block` (6.5 %; 1 server-resolved wipe seen in the log). There were 4
+  Stillpoint picks, all answered `picked`, with 12 bots held at drift 0.0000. Again, every jump serve was received or dived (A-050 note);
+  I'll trace that in the R-055 re-run after B's T-090 part 8.
+- **Captures:** a spectator view mid-rally and an overhead at a read (the overhead is the useful one; Studio screen_capture images in this
+  session's tool results, not committed).
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · `lune run tests/run` 64 specs, 757 passed, 0 failed ✅ · rojo build ✅
+- **Next (lane A):** R-055 Bots6 vs sim ±10 re-run after B's T-090 part 8 → T-092 map check (after B) → T-096 part 2 (after B) →
+  T-089 row 2 lag 0.1 + R-033 rows after Q-020.
