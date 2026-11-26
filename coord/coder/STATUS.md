@@ -4298,3 +4298,57 @@ added to HUMAN.md).
   deprecation).
 - **Playtest:** owed (lane A). R-033's Pass: holding the floater ball, hop and press LMB at touchdown −2 / 0 / +1 frames (InputInject),
   expecting exactly one `[NET] Serve toss Floater` and no `refused`. Same for RMB / Jump.
+
+### R-046 owed Pass (jumping blocker / jump spiker ±0.05 rows) — DONE, found + fixed a server bug @ 4cc8008 (Coder A)
+- **Setup:** Studio idle in Edit, Rojo synced (TouchService / TouchMath / HitboxVisualizer / BallRenderer sizes = repo). I started and stopped Play Solo
+  (twice: before and after the fix). Practice Off. All presses were real `InputInject` (Jump tap, BumpStance / PrimaryHit), the camera was set with `CameraLook`,
+  and the root was only placed between trials (never during a jump).
+  - **Measurement:** a client RenderStep logger (priority Last+50) recorded the drawn ball, the root CFrame, FloorMaterial and the visualizer colour every frame.
+    After each trial the clearance was computed per frame with TouchMath, using the smallest tolerance at which the sweep touches (bisection):
+    - "rel" = the body-relative move (what the client and visualizer now use);
+    - "old" = the world move against the end-of-frame box (pre-R-046).
+  - The server logged every TouchRequest payload and kept its own Heartbeat root trace.
+- **Bug found (pre-fix run, 14 trials):**
+  - Every real jumping block the client sent (9 / 9, rel −0.016 … −0.076) was **rejected `out_of_range`**.
+  - **Cause:** the server's root history trails a jumping client's root by the replication delay. At the touch's clientTime, history read Y **3.00**
+    (still grounded) while the claimed root was **6.32**.
+  - `serverBodySweep(…, rootRef = claimed root)` shifted both ends by `rootRef − rootEnd`, i.e. the whole lag offset (+3.32 studs). That needed tolerance
+    **3.08** against the allowed 1.0.
+  - Shifting by the history root's *motion* only (`rootEnd − rootAt(t)`) gave clearance −0.142 → in range.
+  - This came from my own R-046 fix (4436a1d). It likely rejected real jump-blocks (and spikes grazing the sphere's top or bottom) in live play since then.
+    Bots and the sim weren't affected: their claimed root = history.
+- **Fix (4cc8008):**
+  - `TouchMath.serverBodySweep(traj, t, rootFrom, rootTo, rootAt)`: the last argument is now the **history root at t** (same clock as the ends), and nil = unchanged.
+  - `serveTouch` takes `rootAt` too.
+  - TouchService `rootsOverSweep` returns `(from, to, at)` from `sampleAt`, and `bodySweep(player, traj, t)` no longer takes the claimed root.
+  - MatchSim mirrors it (rootAt(t)).
+  - New RelativeSweep row: lagged still history + claimed root 3.3 higher → world segment unchanged; a graze 0.1 inside hits the claimed box at tolerance 0;
+    the old reference misses even at HitTolerance.
+- **Block, jumping blocker** (root (2, 3, 0) facing −X, tap jump rising 30–45 studs/s through the crossing; flat Serve-kind ball from (−6, 9.57+dy, 0), v (30, 19.73, 0),
+  grazing the box top near its back edge; dy steps the height, and frame phase adds ±0.2). Post-fix rows:
+
+| rel clearance | visualizer | client | server |
+|---|---|---|---|
+| **−0.004** | green on the hit frame | sent | ✅ accepted, root offset 3.16, correction 0.000 |
+| −0.297 / −0.515 / −0.987 | green | sent | ✅ all 3 (offsets 2.68–2.73, correction 0.000) |
+| **+0.013 / +0.026 / +0.034** | no green | not sent | — |
+| +0.052 … +0.40 (21 rows) | no green | not sent | — |
+
+  - **Discriminating rows (old test would have hit, relative says miss): 6.** For example, rel +0.141 / old −0.018, and rel +0.195 / old −0.011.
+    In every one: no green and no send, so the client and visualizer both run the relative test. The server got 0 requests from all 33 outside rows.
+  - Pre-fix, the client side matched too: 9 rows at rel −0.016 … −0.076 were green on the hit frame and sent, and 5 rows at +0.15 … +0.40 were not.
+  - I couldn't place an inside row at exactly −0.05. The clearance comes out bimodal (≈0 or ≈+0.2) with frame phase. −0.004 is the closest inside row and is
+    tighter than the spec's −0.05.
+- **Spike, jump spiker** (root (−8, 3, 0) facing +X, tap jump; vertical drops from (−7, 20, z) at horizontal distance z = 4.95 / 5.05 from the hand
+  centre, radius 5). The motion relative to the body is vertical, so the edge distance is exact. At contact the spiker was rising ~25 studs/s (relative
+  ~1.1 stud/frame).
+  - **4.95 ×4:** rel −0.044 … −0.047, green 1 frame (the hit frame); client "Spike buffered … 0.009 s after release" / sent; server ✅ 4/4
+    (root offset 3.89–4.07 = the history lag, correction 0.000).
+  - **5.05 ×4:** rel +0.050, no green; client "Spike whiff: ball not in the hitbox"; not sent.
+- **Bot seeds** (R-046 list: 54 / 66 / 83 / 143 practice, 68540524 / …530 / …666 / …687): **no violation** in all 8 after the fix.
+- **Not done here:** a lag 0.1 run of these rows, and forced +0.5 / +1.1 server-margin sends with a jumping root. If you want them, I'll add them to R-037's
+  Zone-end lag Pass.
+- **Console:** no errors, only the known `rbxassetid://203785492` ×3.
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · lune **643 passed, 0 failed** ✅ · rojo build ✅ · luau-lsp analyze ✅ (only the existing PlaceOwner deprecation note).
+- **Checks after rebase onto Coder B (R-033 / T-084 claim):** stylua ✅ · selene ✅ · lune **656 passed, 0 failed** ✅ · rojo build ✅.
+- **Still owed (lane A):** R-037's Zone-end lag Pass, and T-083's Studio Pass.
