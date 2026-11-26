@@ -4459,3 +4459,37 @@ Stillpoint 118 uses -> point 91.5 %     invariant failures 0     rejected touche
   - **Not verified (owed):** the bump-stance hand-off (`yieldToHuman`) — InputInject BumpStance didn't produce a server stance during
     the forced rallies, so the path never fired; needs a real-input run (stand in the W, hold RMB). 2-player label check (player 2
     presses key 4) and the lag 0.1 run not done this iteration.
+
+### R-037 Studio lag Pass (Zone-end ±2 frames, lag 0.1) — DONE, no code change (Coder A)
+- **Setup:** Play Solo, Rojo synced (checked `Zone.activeUntilAt` / `Bot.HumanClaimRadius` in Studio), practice Off. `IncomingReplicationLag`
+  0.1 (read back 0.10 on both sides). `Zone.Duration` set with a real `TuneRequest`: 3 is below the TuneList minimum (default × 0.25),
+  so it clamped to **5**. Root at (8, 3, 0) facing −Z. Each row: `PlayerStateDebug` touch 100 + `activateZone`, `zoneUntil` from `get`, then a
+  vertical `BallDebugLaunch` drop timed so the client's buffered receive fires at `zoneUntil + k frames`. The drop is 3 studs above the x1.15
+  box, at a sideways distance **d = 5.99**: inside the x1.15 edge (6.04), outside the x1 edge (5.35). Real `InputInject`: BumpStance held, and
+  LMB held 0.35 s, then released about 0.07 s before the ball enters (buffered). The offset is measured from the client's `Predicted Receive
+  at clientTime`, not from the target.
+- **Results (d = 5.99, ball only inside the Zone shell):**
+
+  | contact − zoneUntil | client | server |
+  |---|---|---|
+  | −0.037 s (−2.2 fr) | buffered, sent | ✅ power 1.15, correction 0.000 |
+  | −0.018 s (−1.1 fr) | buffered, sent | ✅ power 1.15, correction 0.000 |
+  | −0.0024 s / −0.0020 s (−0.15 / −0.12 fr; two runs) | buffered, sent | ✅ power 1.15, correction 0.000 |
+  | +1 fr / +2 fr targets | x1 box → whiff (buffer expired 0.52 / 0.50 s), not sent | no touch (ball landed IN) |
+
+- **Power edge (d = 5.0, inside both boxes):**
+
+  | contact − zoneUntil | power | correction |
+  |---|---|---|
+  | −0.019 s | 1.15 | 0.000 |
+  | +0.019 s | 1.00 | 0.000 |
+  | +0.036 s | 1.00 | 0.004 |
+
+- **Totals:** 0 `Prediction cancelled`, 0 `Touch rejected`, every correction ≤ 0.004 (spec ≤ 0.05). Replies came 0.25–0.28 s after the touch;
+  the server's rewind was 0.135–0.163 s. The client and the server picked the same Zone state in every row, so the expiry edge is exact
+  at lag 0.1. I couldn't place a contact between 0 and +1 frame: the client's `clientTime` snaps to the frame's time, and each row fell
+  either just before the edge or a whole frame after it.
+- **Console:** only the known `rbxassetid://203785492` warning on each side. Restored: lag 0 (read back), `Zone.Duration` reset to 20 (read
+  back), stance released. Studio left in Edit.
+- **R-037: Pass done**, nothing new found. Next for lane A: **R-038**. Still owed from T-083: the real-input bump-stance hand-off
+  (`yieldToHuman`), the 2-player label check, and the 6v6 lag 0.1 run.
