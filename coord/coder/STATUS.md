@@ -2121,3 +2121,45 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
   human's Play session, so they're left for an idle-Edit iteration. One risk to look at then: the Humanoid's `JumpHeight` launch values are
   now 11.5–13.3. T-051's 9.73 already worked, so I don't expect a clamp, but the measured apex will confirm it.
 - **Checks:** stylua ✓, selene 0 / 0 / 0, lune **350 / 0**, rojo build ✓.
+
+### T-061 — DONE @ bd92618 (playtest run; **running full apex out of tolerance**, see "Not met")
+- **Config.Jump:** `MaxHeight` **13.000000000000039** (standing full, the literal), new `RunMaxHeight` **14.8** (running full), `MinHeight`
+  **5.571** / new `RunMinHeight` **6.343** (`-- T-061 PROVISIONAL (ratio of the T-051 tap 4.8 / 11.2), replace with SPIKED tap numbers`),
+  new `RunSpeedThreshold` **20** (TUNE). T-057's "no running bonus" comment removed; "no player-height scaling" kept. All five in TuneList
+  (Jump group), and a new Run min ≤ max pair.
+- **JumpMath:** the spec's `launchHeight(charge, running)` name is already taken by `launchHeight(target, g, w, c)` (T-036, used in many
+  places), so I added new functions instead: `isRunning(speed, threshold)` (≥), `targetHeight(charge, running, heights)` (lerps inside the
+  standing or the running pair, charge clamped) and `chargedLaunchHeight(charge, running, heights, g, w, c)`.
+- **CharacterController.releaseJump:** horizontal root speed (`AssemblyLinearVelocity` X/Z) is read at release. `running = speed ≥
+  Jump.RunSpeedThreshold` is decided there, not at charge start. New `CharacterController:WasLastJumpRunning()` gives a readout.
+- **MaxHeight readers:** `PracticeMath.spikeApexY` now uses **RunMaxHeight** (an approach spike) and stays **19.38**. `BlockSpikerHeight`
+  18.8 and `RootTrustDistance` 14 are unchanged, because they are sized for 14.8. CharacterController's spawn / Tune-change `JumpHeight =
+  MinHeight` is a placeholder (Jumping is disabled until a real take-off overwrites it), so it is left as is. Nothing else reads Min/MaxHeight.
+- **Tests (lune):** `chargedLaunchHeight` (1, false) **11.5279**, (1, true) **13.3279**, (0, false) **4.0989**, (0, true) **4.8709** (1e-3).
+  Provisional tap v0 40.105 / 43.719. `isRunning` at 19.9 → false and 20.0 → true; walking 16 stands and sprinting 24 runs.
+  `MaxHeight == 13.000000000000039` and `RunMaxHeight == 14.8` exactly. Integrator at 30 / 60 / 144 fps: running full 14.8 ± 0.05; standing full
+  13.0 ± 0.05 (± 0.1 at 30 fps, the same tolerance R-015 / Q-007 already allows for this launch speed). Config: standing full < running full,
+  Walk < threshold ≤ Sprint.
+- **Playtest (Studio idle in Edit → Play, Heartbeat root-Y tracker, rise = max root Y − root Y at the Jumping state):**
+  | jump | horiz speed | JumpHeight set | rise | air | spec |
+  |---|---|---|---|---|---|
+  | standing full ×2 | 0 | 11.5279 | 13.144 / 13.144 | 0.932 / 0.933 | 13.0 ± 0.15 ✅, 0.931 ± 0.05 ✅ |
+  | walking full ×2 | 16 | 11.5279 (standing) | 13.142 / 13.142 | 0.933 / 0.934 | walking → standing heights ✅ |
+  | sprinting full ×3 | 24 | **13.3279 (running)** | **15.253 / 15.257 / 15.255** | 0.984 / 0.983 | 14.8 ± 0.15 ❌ (+0.45), 0.982 ✅ |
+  | tap, standing | 0 | 5.5725 (key held ~0.1 s → charge ≈ 0.2) | 7.340 | 0.715 | target 7.045 |
+  | tap, walking | 16 | 5.8303 | 7.404 | 0.716 | target 7.302 |
+  | tap, sprinting | 24 | 6.5864 (running) | 8.378 | 0.768 | target 8.059 |
+  Launch speed checked on the first Heartbeat: standing 65.62 and running 70.68. Both are the expected v0 (67.257 / 72.318) minus one physics
+  step of gravity, so the Humanoid gets the right impulse.
+- **Not met:** the running full apex is **15.25, which is 0.45 over 14.8**. The standing full is +0.14, so this isn't a fixed measurement offset.
+  Walking at 16 doesn't add height (13.142 vs 13.144), so horizontal speed alone isn't the cause either. The extra rise looks tied to the
+  higher launch (more float on the way up than JumpMath predicts at v0 72). I didn't tune it away. Options: (a) accept it, (b) I add
+  a measured correction, or (c) I trace `floatFraction` per frame for the running jump in the next iteration. Your call.
+- **Running flag readout:** the MCP `execute_luau` context gets its own module instances, so `WasLastJumpRunning()` read false from there.
+  The JumpHeight values in the table (11.5279 vs 13.3279) show the branch the game actually took. BodyAnimator's `st.approach` flag (≥ 12
+  studs/s at charge start) was not touched. Its value for these jumps wasn't captured for the same module-instance reason.
+- **Take-off / landing pose frame check:** no animation code changed. Not re-captured this iteration.
+- **Console:** clean (known `rbxassetid://203785492` lines only, plus one error from my own MCP script hitting a respawning character, which
+  fell off the court during a sprint test).
+- **X-005 / X-007:** Studio was idle this iteration, but I spent the Studio time on the T-061 playtest. Both are still open for the next idle-Edit iteration.
+- **Checks:** stylua ✓, selene 0 / 0 / 0, lune **352 / 0**, rojo build ✓, `tools/analyze.sh` exit 0 (only the existing GetRankInGroupAsync deprecation note).
