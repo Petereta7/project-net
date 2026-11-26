@@ -4755,7 +4755,7 @@ Stillpoint 118 uses -> point 91.5 %     invariant failures 0     rejected touche
   toss key does nothing. Bots → Off while holding → no hold.
 - **Next for Coder B:** A-048 is held (R-054), so R-040 is next.
 
-### T-086 nit (rig template after yield) — FIXED @ dfcfdee (Coder B)
+### T-086 nit (rig template after yield) — FIXED @ 29f5b5b (Coder B)
 - The Architect's 10:35 nit was meant to go in with R-059, but it wasn't in f032db4. It is fixed here.
 - `ReplayService`: new `templateInUse(name)` = `liveUses(name) or store:usesTemplate(name)`. `destroyTemplates` now uses it too, so both
   places apply the same rule. In `ensureTemplate`'s `task.spawn`, after the `CreateHumanoidModelFromDescription` yield, the model is
