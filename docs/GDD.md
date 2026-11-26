@@ -202,6 +202,17 @@ Roll odds `TUNE`: Common/passive 94%, Rare 4%, Legendary 1.5%, Unique 0.5%. Roll
 - Rotation: serve rotates through team order on side-out.
 - Faults: ball lands out, 4 touches, double touch, net touch by player during play (`TUNE` on/off), foot fault on serve.
 
+### 3.14 Replays (human 2026-11-26, T-086 / T-087)
+- Every round (serve → point) in practice / Bots mode is recorded on the server, frame by frame. You open the **replay menu**
+  (`Config.Replay.MenuKey`, H) to see the rounds from this session, newest first, and you pick one to watch.
+- **The replay is exact:** stand-in rigs (bots wearing each player's look, the human players included) re-enact the round frame for frame,
+  exactly as the server saw it: every root, every pose, the ball, touches, freezes, Stillpoint, score. A replay plays back what was recorded; it
+  does not simulate the round again. Re-simulating can't be exact in Roblox, because human movement runs on Humanoid physics and network timing.
+- **Kept for this session only** (server memory, last `Config.Replay.MaxRounds` rounds); nothing is saved to a DataStore.
+- **Only the viewer sees it.** The live game goes on. You are idle while watching, and in Bots mode the next serve waits until you leave the replay.
+- **Free camera** (WASD + E/Q up/down, mouse look, Shift faster, Ctrl slower). Controls: play / pause, one frame back or forward, speeds 0.25 / 0.5 / 1 / 2,
+  a timeline you can scrub with markers for touches, freezes and the point, and jumps to the previous or next touch.
+
 ## 4. Meta (later phases)
 - Currency (our name: **Coins**), earned per match/win; codes redeemable in menu.
 - Technique spins, inventory, equip loadout. Positions/roles shown in lobby (Setter, Spiker, Libero, Blocker).

@@ -21,8 +21,8 @@
 > isn't running); if Coder B starts, B takes T-068's pure parts (`TouchMath.buildSpikeTo`, `StillpointMath` coverage grid + tests) while A does
 > T-067. **R-024 CLOSED @ 87c12b1; Coder A claimed T-067 (10:08 PM).**
 > **T-068 follow-up DONE @ a16f2e2 (reviewed 11:27 PM: R-039 / R-041 / A-043 fixed, freeze rows in, real-input freeze + click verified). T-068 still needs R-042 + the human's 2-player run (HUMAN.md).**
-> **T-068 ACCEPTED 12:03 AM (R-042 fixed; 2-player run owed by the human). T-080 ACCEPTED 12:17 AM. R-043 + A-045.1 + R-033 Fix 2 FIXED 12:36 AM. Next (re-ordered 12:48 AM — Coder A rightly noted T-082 needs T-081's BotBrain, and Coder B isn't running): **X-009 ✅ DONE 1:02 AM → T-081 ✅ ACCEPTED 1:43 AM → T-082 bot players in Studio (+ R-044) — code in 389d02b / 1f973f4, CI RED → **R-047 BLOCKER first (BotService type errors)** → R-046 → ✅ R-048 → ✅ T-082 bots use Stillpoint + Pass (b, c, a, R-044 contests) → **T-083 IN-GAME ✅ wiring ACCEPTED 5:12 AM @ 75a67ed (6v6 bots-vs-bots 17 rallies 0 rejections, rotation / formation / you+5 / R-052 label OK; owed: real-input bump-stance hand-off row, lag 0.1 run) → NOW: R-037 lag Pass (claimed 5:05) → **R-055 sim/game block parity + T-084 RecorderService** → R-056 second human in Bots mode (+ R-057 human view / queued-touch hand-off, same file) → R-033 Studio rows → R-035 → R-038 → T-078. (old:) **NEXT after the R-046 rows (claimed 4:02): T-083 IN-GAME — wire BotService to BotTeam (6v6 formations / rotation / ball calling / set choice / block / attack in Studio) + A-047 fair teams (human gets bot teammates) + Bot.PracticeDifficulty 0.6 + practice label fix; then the 6v6 and you+5 vs 6 Studio runs** → R-037 Zone-end lag row → (old note: T-082 owed Studio Pass + bot polish, incl. BOTS USE STILLPOINT IN GAME (human 2:33 AM) (you-vs-bots InputInject rally, Stillpoint vs jumping blocker, bot reset mid-freeze, lag run, R-044 contests; fix what the rallies show) → T-083 Studio part once Coder B's brain lands relative-motion hitbox sweeps (found by the bot sim) → R-035 toss prediction** (at lag 0.1 a normally-timed serve press whiffs). X-009 includes the serve hand trace + jump-toss hit check owed from R-043.**
-> **Lane B — Coder B (overnight order, updated 4:58 AM):** T-083 sim ✅ → R-049 / R-050 ✅ → **T-084 sim part ✅ ACCEPTED 4:58 AM** → R-051 ✅ 5:04 → R-053 ✅ 5:32 → **R-054 defence digs 1.1 % / serve never matters (step 1 diagnose first)** → **R-059 one serve ball (mode change with the serve in hand)** → A-048 (only after R-054 step 1 is reported) → R-040 → R-045 (+ rewindTime NaN guard) → R-058 TouchRequest budget → A-042 + R-033 Fix 1 → R-032. Studio Pass items stay with Coder A.
+> **T-068 ACCEPTED 12:03 AM (R-042 fixed; 2-player run owed by the human). T-080 ACCEPTED 12:17 AM. R-043 + A-045.1 + R-033 Fix 2 FIXED 12:36 AM. Next (re-ordered 12:48 AM — Coder A rightly noted T-082 needs T-081's BotBrain, and Coder B isn't running): **X-009 ✅ DONE 1:02 AM → T-081 ✅ ACCEPTED 1:43 AM → T-082 bot players in Studio (+ R-044) — code in 389d02b / 1f973f4, CI RED → **R-047 BLOCKER first (BotService type errors)** → R-046 → ✅ R-048 → ✅ T-082 bots use Stillpoint + Pass (b, c, a, R-044 contests) → **T-083 IN-GAME ✅ wiring ACCEPTED 5:12 AM @ 75a67ed (6v6 bots-vs-bots 17 rallies 0 rejections, rotation / formation / you+5 / R-052 label OK; owed: real-input bump-stance hand-off row, lag 0.1 run) → NOW: R-037 lag Pass (claimed 5:05) → **R-055 sim/game block parity + T-084 RecorderService** → **T-087 replays part 2 (menu, rigs, free camera; after T-086)** → R-056 second human in Bots mode (+ R-057 human view / queued-touch hand-off, same file) → R-033 Studio rows → R-035 → R-038 → T-078. (old:) **NEXT after the R-046 rows (claimed 4:02): T-083 IN-GAME — wire BotService to BotTeam (6v6 formations / rotation / ball calling / set choice / block / attack in Studio) + A-047 fair teams (human gets bot teammates) + Bot.PracticeDifficulty 0.6 + practice label fix; then the 6v6 and you+5 vs 6 Studio runs** → R-037 Zone-end lag row → (old note: T-082 owed Studio Pass + bot polish, incl. BOTS USE STILLPOINT IN GAME (human 2:33 AM) (you-vs-bots InputInject rally, Stillpoint vs jumping blocker, bot reset mid-freeze, lag run, R-044 contests; fix what the rallies show) → T-083 Studio part once Coder B's brain lands relative-motion hitbox sweeps (found by the bot sim) → R-035 toss prediction** (at lag 0.1 a normally-timed serve press whiffs). X-009 includes the serve hand trace + jump-toss hit check owed from R-043.**
+> **Lane B — Coder B (overnight order, updated 4:58 AM):** T-083 sim ✅ → R-049 / R-050 ✅ → **T-084 sim part ✅ ACCEPTED 4:58 AM** → R-051 ✅ 5:04 → R-053 ✅ 5:32 → **R-054 defence digs 1.1 % / serve never matters (step 1 diagnose first)** → **T-086 replays part 1 (human 7:20 AM: record + ReplayTrack + ReplayService)** → **R-059 one serve ball (mode change with the serve in hand)** → A-048 (only after R-054 step 1 is reported) → R-040 → R-045 (+ rewindTime NaN guard) → R-058 TouchRequest budget → A-042 + R-033 Fix 1 → R-032. Studio Pass items stay with Coder A.
 > **Then R-038 Stillpoint freeze starts at the press (part of the ability, before T-078).**
 > **Then T-079 bug-class guards (30/60/144 fps rows, clock + float32 lint, malformed payloads) — lane B; Coder A if B isn't running.**
 > **Then T-078 spike SPIKED-style (human 10:25 PM: "make those changes once you finish the ability" — arm ×2.5 no wait, building wind-up, tuck on).**
@@ -2425,6 +2425,131 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   - The result is a small network (≤ a few thousand weights) exported as a Luau table and run on the server for each bot.
   - It's still bound by the same rules: same observations, same Actor checks.
   - Write the stage-2 plan and the compute estimate for the human before starting.
+
+### T-086 — Replays, part 1: record every round frame by frame on the server; ReplayTrack format; send it to a client (human)
+- **Status:** OPEN — **lane [B]**, next for Coder B after R-054 step 1 (pure modules + server service with offline tests). T-087 (lane A) builds on it.
+- **Milestone:** M7 / AI + testing (also a player feature)
+- **Why:** human 2026-11-26 ~7:20 AM PST: "when recording a game I can replay it in a replay menu and the bots will re-enact that exact round frame perfectly".
+  Human answers: **kept for this session only**, **free camera**, **only the viewer sees it**. GDD §3.14.
+- **Design decision (binding): play back recorded state, don't re-simulate.** T-084's MatchLog replays exactly only *headless*, because the sim is
+  deterministic. In Studio the humans move with Humanoid physics, and network arrival times vary, so a re-simulation drifts within a few frames.
+  So the server records what it *saw* on every Heartbeat, and the replay shows exactly that, one recorded frame per replay frame. "Bots re-enact"
+  means kinematic stand-in rigs built like BotService's bodies (anchored root, Motor6D joints). The human players get rigs too, wearing their
+  look. MatchLog stays the testing log; the replay track is a separate per-frame visual record. Both share the same `roundId`.
+- **Spec:**
+  1. **`src/shared/ReplayTrack.luau` (pure, `--!strict`): the format, one `buffer` per round.**
+     - **Header:** version, roundId, mode, score before / after, winner, ending (kill / ace / error / block / out / net / … from the point
+       reason), real duration, frame count, and the actor table (`actorIndex → {key, name, team, isBot, rigTemplate}`).
+     - **Per frame k (one per server Heartbeat while the round records):**
+       - `realT` and `gameT`, both f64. Game time stands still during a Stillpoint freeze while real time keeps going; the timeline uses
+         real time, everything that animates uses game time.
+       - For every actor: root position as 3 × i16 at 1/200 stud, relative to the court centre (±163 studs). A position out of range is clamped,
+         sets a flag and is counted in the header. Root rotation as a quaternion, 4 × i16 normalised. Flags u8: present, airborne, dive, out-of-range.
+       - The server's ball position, 3 × i16, used only as the check track.
+     - **Events, each stamped with a frame index:**
+       - every change of a `Net*` attribute on each actor's attribute holder **and** character (`Actor` helpers; type-tagged nil / bool /
+         number / string / Vector3);
+       - every `BallTrajectory` payload exactly as fired (MatchLog's deterministic encoder);
+       - `Freeze` / unfreeze payloads, the Stillpoint pick cell, touches (who / kind / contact point, for the timeline markers), score changes;
+       - actor present / despawn (an actor who leaves mid-round disappears at that frame).
+     - API: `ReplayTrack.writer(header)` → `:frame(...)`, `:event(...)`, `:finish() → buffer`; `ReplayTrack.read(buffer) → Track` with
+       `track:sample(actorIndex, k)`, `track:eventsIn(k0, k1)`, `track:frameAtReal(t)`; `ReplayTrack.split(buffer, chunkBytes)` /
+       `ReplayTrack.join(chunks)`, which errors on a missing or duplicated chunk and accepts chunks in any order.
+     - Caps: `Config.Replay.MaxRoundSeconds 120`. A longer round is cut off there and flagged `truncated`.
+  2. **`src/shared/ReplayClock.luau` (pure): the playback clock.**
+     - state `{k, frac, speed, playing}`; `advance(dt)`; `step(±1)`; `scrubToReal(t)`; `toNextTouch` / `toPrevTouch`.
+     - It returns the frame pair + blend used to interpolate between frames: lerp positions, slerp rotations, lerp gameT.
+     - Rules: when paused or stepping, `frac = 0`, so a stepped frame shows the recorded sample exactly. It clamps at both ends and plays freezes at
+       real time. Speeds are `Config.Replay.Speeds {0.25, 0.5, 1, 2}`.
+  3. **`ReplayService` (server):**
+     - **What and when:** record in practice / Bots modes when `Config.Replay.Enabled` is true. A round starts at the serve (giveServe /
+       rally start, the same boundary RecorderService / MatchLog use, same `roundId`) and ends at the point + `Config.Replay.TailSeconds 1.5`.
+       Sample on `RunService.Heartbeat` **after** BotService moves its bodies (connect order / priority stated in a comment).
+     - **Rig templates:** the first time an actor appears, build a template in `ReplicatedStorage.ReplayRigs/<actorKey>` (bots: a clone of the
+       bot rig; humans: `Players:CreateHumanoidModelFromDescription` with the player's normalised T-062 description on the **server**, because
+       description APIs can't build a rig on the client). Every part has CanCollide / CanQuery / CanTouch false, and there are no scripts. Templates
+       are destroyed when no stored round uses them.
+     - **Store:** keep the last `Config.Replay.MaxRounds 50` rounds in server memory, total ≤ `Config.Replay.MaxBytes 16 MB`, evicting the oldest
+       first. A round that is being sent is not evicted until its transfer ends.
+     - **Remotes (Net.luau):**
+       - `ReplayList` (C→S request, S→C list of headers);
+       - `ReplayFetch` (C→S `{roundId}`; S→C chunks `{roundId, index, count, data: buffer}`, paced at
+         `Config.Replay.SendBytesPerSecond 48000` in `Config.Replay.ChunkBytes 16384` chunks; one fetch in flight per player; chunks go out in frame
+         order, so T-087 can start playing when 2 s are buffered);
+       - `ReplayState` (C→S `{open: boolean}` → sets `NetInReplay` on the Player).
+       - Every handler type-checks (roundId an integer that exists, open a boolean), rate-limits (`Config.Replay.RequestsPerSecond 2`) and
+         ignores everything else.
+     - **While `NetInReplay` is set:**
+       - TouchService rejects the player's touches with reason `in_replay` (and ServeService their tosses);
+       - in Bots mode, BotService holds the next serve while every human in the mode is in a replay; the current rally plays out;
+       - exits clear the flag: respawn, leave, practice mode change.
+  4. **Budget:** sampling + encoding ≤ 0.3 ms per server frame with 12 actors (measure with `os.clock` around the sampler in a sim run; put the
+     number in STATUS). Size: 12 actors × 60 Hz × ~15 B ≈ 11 KB/s plus events, so a 30 s round is about 330 KB. Report real sizes.
+  5. **Tune / Config:** every `Config.Replay.*` above goes in Config, and the interactive ones (speeds aside) in TuneList.
+- **Tests (lune):**
+  - **ReplayTrack:** write → read round trip with quantisation ≤ 0.0025 stud and rotation ≤ 0.05°. Also: out-of-range clamp + flag, every
+    attribute value type, split / join with shuffled chunks plus missing and duplicate chunk errors, truncation at MaxRoundSeconds, a malformed
+    buffer → error and not a crash.
+  - **ReplayClock:** a table of advance / step / scrub across a 2 s freeze (gameT flat, realT moving), both ends, every speed, next / previous touch.
+  - **Sim fidelity:** record a MatchSim 6v6 round into a ReplayTrack at 30 / 60 / 144 fps. At every frame, the sampled roots match the sim within
+    quantisation, and the ball rebuilt from the recorded trajectories (`Trajectory`, at gameT) matches the sim ball within 1e-4. This is the
+    "frame perfect" proof for the format.
+  - **ReplayService handlers:** malformed-payload rows (wrong types, NaN, unknown roundId, flood), plus eviction, both alone and while a transfer
+    is in flight.
+- **Acceptance:** all tests are in CI. STATUS has the sampler time and round sizes, plus one Studio-free run of the service against fake actors
+  (lune with stubs) showing a round recorded, listed, fetched and joined byte-equal.
+
+### T-087 — Replays, part 2: replay menu, stand-in rigs, free camera, exact playback in Studio (human)
+- **Status:** OPEN — **lane [A]**, after T-086 (and after R-055, which is in progress). It needs Studio.
+- **Milestone:** M7
+- **Spec:**
+  1. **AnimSource refactor (BodyAnimator, BallRenderer, ContactFeedback).** Each animated rig reads its inputs through one typed interface:
+     `getAttribute`, root CFrame, airborne, the `now()` game clock, and trajectory events. There are two implementations: `LiveSource` (what runs
+     today, behaviour unchanged, checked by the pose / one-shot harnesses) and `ReplaySource` (reads a ReplayTrack at the ReplayClock's gameT).
+     A replay rig is animated through the **remote-character path** (the same code that animates other players), so it looks the way a
+     spectator saw that player. A type-level rule: BodyAnimator may not read an input that `ReplaySource` can't supply. Add a test that lists
+     the inputs.
+  2. **ReplayController (client).**
+     - **Menu:** `Config.Replay.MenuKey` H (free today). It lists this session's rounds newest first: round #, score after, winner colour,
+       length, touches, ending. Click one → it downloads (progress bar) and starts at frame 0 once 2 s are buffered.
+     - **Entering a replay:**
+       - fire `ReplayState {open = true}`;
+       - hide the live world locally: `LocalTransparencyModifier` on live characters / bots, hide the live ball, marker and shadow, mute live
+         ContactFeedback;
+       - InputController ignores gameplay actions while the replay is open;
+       - clone the rig templates into a client-only `Workspace.ReplayStage` folder.
+     - **Frame rendering:** set each rig's root from the clock's interpolated sample; for the ball, `Trajectory` at gameT from the recorded
+       payloads. Replay the touch puffs / sounds, the freeze gray screen and the Stillpoint pick marker from the events. The HUD shows the
+       recorded score.
+     - **Playback HUD:**
+       - timeline with markers (touch white, freeze purple, point gold), scrubbing by click / drag, and `frame k / N` plus the time;
+       - Space play / pause, `,` / `.` one frame (hold to repeat at 10 Hz), `[` / `]` speed, ← / → previous / next touch, Home restart;
+       - Esc back to the list, Esc again (or H) closes.
+     - **Free camera:**
+       - `Camera.CameraType = Scriptable`; WASD along look / right, E / Q up / down, mouse look with the cursor locked;
+       - LeftAlt frees the cursor for the HUD, the same as FreeMouse;
+       - Shift × 3, Ctrl × 0.25, the scroll wheel sets the base speed (`Config.Replay.FreeCamSpeed 40` studs/s);
+       - bounds are the court + `Config.Replay.FreeCamMargin 40`, height 1–80;
+       - it starts behind the serving team's baseline at height 25, looking at the net;
+       - the camera moves on real dt (allow-list it in the clock lint as cosmetic).
+     - **Close:** restore the shift-lock CameraController, unhide everything, destroy `ReplayStage`, fire `ReplayState {open = false}`.
+       Close runs on every exit: respawn, a practice mode change, the server's round being evicted mid-download (toast "replay expired").
+- **Pass (Studio, Coder A), following standing rule 5:**
+  1. **Recording:** play 3 Bots6 rounds (one with a Stillpoint, one with a dive, one long rally). H lists all 3 with the right score and ending.
+  2. **Frame-perfect check:**
+     - during recording, a Server `execute_luau` probe logs 3 actors' root positions + the ball at 20 frame indices;
+     - in the replay, step to those frames and log the Client rig roots + ball: they must match within ≤ 0.005 stud (roots) and ≤ 0.01 stud (ball);
+     - the touch marker sits on the same frame index as the server's touch event;
+     - at the spike contact frame, take a side-by-side capture of the live contact (recorded by a 2nd client during the round) and the replay.
+  3. **Pose determinism:** the same frame range played twice gives identical Motor6D `Transform`s at 10 frames.
+  4. **Freeze round:** the timeline shows the 2 s freeze; the ball and bodies hold and the gray screen plays; the pick marker is on the cell.
+  5. **Free camera:** speeds, bounds, LeftAlt, exit restores the camera and the live view.
+  6. **Live game:** a 2nd client keeps playing while client 1 watches and sees nothing of the replay. Client 1's touches during the replay
+     → `in_replay`. In Bots mode, the next serve waits until client 1 leaves the replay. Run once at `IncomingReplicationLag 0.1`.
+  7. **Exit paths:** reset while watching, a practice mode change, an actor who left mid-round (their rig vanishes at that frame), eviction
+     during a download.
+  8. **Performance:** 12 replay rigs at ≥ 60 fps on the client. Report the download time of a 30 s round and the server sampler ms.
+- **Acceptance:** the Pass rows pass with numbers in STATUS, and the pose / one-shot harnesses are unchanged for LiveSource.
 
 ### T-067 — Stillpoint, part 1: world freeze (everyone + the ball stop for 2 s, gray screen) (human)
 - **Status:** ACCEPTED (reviewed 10:36 PM PST @ 57a3837 / status 0e7a413; CI green). The GameClock design (game time = real time minus frozen
