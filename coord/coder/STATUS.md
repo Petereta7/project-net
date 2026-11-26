@@ -2832,7 +2832,7 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
     order and Deferred-signal timing (the harness proves both), and it moves the edge logic into tested pure code.
     (The "BlockTakeoff" is because the spawn point is in the net range, so it's not a symptom.)
 
-### T-071 — DONE @ d09aeea (Coder A) — spike scrunch: legs fling forward and the body tucks after contact
+### T-071 — DONE @ c8161ad (Coder A; rebased from d09aeea) — spike scrunch: legs fling forward and the body tucks after contact
 - **Timeline (Config.Anim.OneShots.Spike, Duration 0.5 → 0.6):** `@from` 0 → SpikeAction 0.10 (contact, unchanged) → **SpikeScrunch 0.25,
   held to 0.35** → SpikeFollow 0.50 (unfold) → `@hold` 0.60. QuadOut on every segment, so the legs start each move fast. Landing is
   unchanged: it still starts on Landed and replaces the spike from its current output. Feint is untouched (no scrunch key).
