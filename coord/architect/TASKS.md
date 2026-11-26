@@ -26,7 +26,7 @@
 > **Then R-038 Stillpoint freeze starts at the press (part of the ability, before T-078).**
 > **Then T-079 bug-class guards (30/60/144 fps rows, clock + float32 lint, malformed payloads) — lane B; Coder A if B isn't running.**
 > **Then T-078 spike SPIKED-style (human 10:25 PM: "make those changes once you finish the ability" — arm ×2.5 no wait, building wind-up, tuck on).**
-> **Then (gameplay fixes, not animation):** A-042 serve-toss double press → R-033 → R-035 toss prediction → R-037 Zone edge → R-040 dive stamina edge → R-032 set at dive end → R-013 spawn.
+> **Then (gameplay fixes, not animation):** A-042 serve-toss double press → R-033 → R-035 toss prediction → R-037 Zone edge → R-040 dive stamina edge → R-045 toss trust radius → R-032 set at dive end → R-013 spawn.
 > **Animations PAUSED until the human says otherwise:** (T-076 ACCEPTED 10:10 PM — nothing left on it), T-059 idle FINAL SPEC,
 > R-023, R-036 (dive-end root pop), T-075, and the animation Studio evidence (T-058, T-063, T-065). Don't start them; don't revert anything already built.
 

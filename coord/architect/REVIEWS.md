@@ -578,6 +578,25 @@
   (attribute false) is set before SetTrajectory, so at 0 lag there is no frame with both or neither ball; prediction timeout / reject paths
   are fine for touches (auth always non-nil there).
 
+### R-045 — minor (exploit; rotating spot-check #11: ServeService after R-043, class I) — a serve toss can be placed up to 14 studs from the body, so a modified client could serve from inside the court
+- **Status:** OPEN — lane B (pure + server), queue with the gameplay fixes. Honest players are not affected.
+- **Problem (`ServeService.onToss`, `TouchMath.tossRoot` line 1118):** R-043 trusts the client's claimed root for the toss whenever it is within
+  **`Net.RootTrustDistance` (14 studs)** of the rewound sample. That distance was tuned for a sprinting spiker under lag (T-057). A holder
+  walks at most 24.4 studs/s, so at a 0.2 s rewind the honest error is about 5 studs.
+  - A modified client can claim a root 14 studs forward, so the toss (p0 from the claimed root) and the serve contact sit 14 studs inside.
+  - The foot-fault check uses the history `groundedX`, which is still behind the baseline, so it passes. The serve is legal from 14 studs
+    closer to the net.
+- **Fix:**
+  - `tossRoot` gets its own trust radius: `Serve.TossRootTrust` (TUNE, studs) = `2 + Movement.SprintSpeed × clamp(now − clientTime, 0,
+    Net.MaxRewind)`, i.e. 2 standing and ~7 at a 0.2 s rewind while walking. Put it in a pure helper `TouchMath.tossTrustRadius(dt)`.
+  - The serve hit's root check in TouchService uses the same radius when the trajectory kind is Toss / JumpToss.
+  - Also clamp the claimed root's X to the server sample's side of the baseline (a claim may never move the toss across the baseline while
+    the sample is behind it).
+- **Tests:** tossTrustRadius rows (dt 0 → 2, 0.2 → 6.88, > MaxRewind clamps); tossRoot with a claim 5 studs forward at dt 0 → sample +
+  `root_mismatch`; a claim across the baseline → sample.
+- **Pass (Studio):** practice Serve with a forged root 10 studs forward through the debug bridge → `[NET] Serve toss root: root_mismatch`,
+  the toss built behind the baseline.
+
 ### R-044 — major for T-082 (rotating spot-check #10: TouchService, classes A / L) — contested balls go to whoever *arrives* first, so zero-latency server bots would always beat humans
 - **Status:** OPEN — fold into T-082 (lane A) + one stat in T-084.
 - **Problem (`TouchMath` line ~793 `stale`, TouchService header line 18):** within one trajectory, the first valid request to **arrive** wins.
