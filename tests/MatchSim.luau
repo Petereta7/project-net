@@ -1,0 +1,1778 @@
+--!strict
+-- T-081 headless bot matches (a test / tool helper, not shipped). A fixed-step match between two teams of N bots
+-- (N = 1..6) on the real shared modules: BallSim (plan, net bounce / tape / antenna), Trajectory, TouchMath (every
+-- hitbox, builder, serve / spike / set / receive / block / dive velocity), Rules, Stamina, Zone, JumpMath, DiveMath,
+-- FreezeClock / TechniqueMath / StillpointMath (Stillpoint). The "server" below is TouchService's checks re-stated as thin
+-- calls into those modules, in the same order; nothing is copied out of a Service.
+--
+-- Bot body: a point root at the T062 rig's standing root height (BotBrain.STANDING_Y), facing turned instantly, running at
+-- up to Movement.SprintSpeed (stamina drains), floated jumps (JumpMath; charge, standing / running), dives (DiveMath).
+-- Touches are found like a client (the hitbox swept over the frame's ball move, tolerance 0, entry time interpolated) and
+-- judged like the server (TouchMath.serverSweepSegment at that time, Config.Net.HitTolerance, root rewound between the
+-- frame's two samples). The frame is split at every planned net / tape / antenna / landing event, so a touch and an event
+-- in the same frame happen in the right order; after a touch the rest of that frame's requests are "stale" (R-004).
+-- No lag: the landing ends the rally at its planned time (LandingGrace only matters for rewound requests).
+--
+-- Invariants (checked every frame; a violation errors with the seed, frame, rally log and a state dump):
+--   net       the ball never passes the net plane below the net top or outside the antennas without a bounce
+--   touches   at most 3 team touches; no double touch except after a block; Rules agree with an independent recount
+--   score     only changes when a rally ends, by one point to the Rules.pointWinner / faultWinner team (recounted)
+--   stuck     jump charge, air time, spike charge, dive, serve hold, press buffers and freezes last no longer than their
+--             Config maximum + 1 frame; a rally ends within MAX_RALLY s
+--   freeze    ends within FreezeTime + 1 frame, the ball doesn't move during it
+--   ranges    stamina in [0, Max], Zone points in [0, MaxPoints]
+--   clock     game time never goes backwards
+--   pick      a Stillpoint pick's untouched spike lands within 0.1 of its cell centre; red picks are untouched by the
+--             (stationary after the unfreeze) defenders' boxes, blue picks touch one (the R-042 map-vs-reality check)
+
+local BallSim = require("../src/shared/BallSim")
+local BotBrain = require("./BotBrain")
+local Config = require("../src/shared/Config")
+local Court = require("../src/shared/Court")
+local DiveMath = require("../src/shared/DiveMath")
+local FreezeClock = require("../src/shared/FreezeClock")
+local JumpMath = require("../src/shared/JumpMath")
+local Rules = require("../src/shared/Rules")
+local Stamina = require("../src/shared/Stamina")
+local StillpointMath = require("../src/shared/StillpointMath")
+local TechniqueMath = require("../src/shared/TechniqueMath")
+local TouchMath = require("../src/shared/TouchMath")
+local Trajectory = require("../src/shared/Trajectory")
+local Tune = require("../src/shared/Tune")
+local Zone = require("../src/shared/Zone")
+
+type Trajectory = Trajectory.Trajectory
+type Task = BotBrain.Task
+
+local MatchSim = {}
+
+MatchSim.MAX_RALLY = 60 -- s of game time
+MatchSim.PICK_TOLERANCE = 0.1 -- studs: a pick lands this close to its cell centre
+local STAND = BotBrain.STANDING_Y
+local LOG_LINES = 60
+
+export type Bot = {
+	id: number,
+	team: string,
+	side: number,
+	slot: number,
+	role: string,
+	pos: Vector3,
+	prevPos: Vector3,
+	vel: Vector3,
+	facing: Vector3,
+	stamina: Stamina.State,
+	zone: Zone.State,
+	air: { t0: number, start: Vector3, hvel: Vector3, vy0: number, landAt: number }?,
+	chargeFrom: number?,
+	spikeFrom: number?,
+	blockHeld: boolean,
+	stance: boolean,
+	dive: { at: number, dir: Vector3, start: Vector3, used: boolean }?,
+	serveHoldFrom: number?,
+	press: { kind: string, from: number, untilT: number }?,
+	task: Task?,
+	lastGroundedX: number?,
+	stillpointReadyAt: number,
+	passive: boolean,
+}
+
+export type Ball = {
+	traj: Trajectory,
+	plan: BallSim.Plan,
+	kind: string,
+	toucher: number?,
+	issuedAt: number,
+	version: number,
+	serve: boolean,
+}
+
+export type Recount = {
+	team: string?,
+	count: number,
+	last: number?,
+	lastBlock: boolean,
+	serving: string,
+	serveLive: boolean,
+}
+
+export type Pick = {
+	hitter: number,
+	cell: Vector3,
+	blue: boolean,
+	reason: string?,
+	version: number,
+	defenders: { { bot: Bot, block: boolean, receive: boolean, mult: number } },
+	touched: string?,
+	nearest: number?, -- smallest extra inflation (studs, of NEAR_STEPS) at which an untouched path would touch a box
+	landed: boolean,
+	done: boolean,
+}
+
+export type Options = {
+	fps: number,
+	teamSize: number,
+	seed: number,
+	practice: boolean?, -- Stillpoint uses the practice cooldown (more picks per run)
+	stillpointChance: number?, -- override of the brain's 20 % (tests)
+}
+
+export type Stats = { [string]: number }
+
+local function other(team: string): string
+	return if team == "A" then "B" else "A"
+end
+
+local function rootCF(pos: Vector3, facing: Vector3): CFrame
+	return CFrame.lookAt(pos, pos + facing)
+end
+
+local function fmtV(v: Vector3): string
+	return string.format("(%.2f, %.2f, %.2f)", v.X, v.Y, v.Z)
+end
+
+-- Invariant checks (pure; each returns a violation message or nil) ------------------------------------------------
+
+local Checks = {}
+MatchSim.Checks = Checks
+
+-- The ball centre where it crossed the net plane without a bounce.
+function Checks.crossing(pos: Vector3): string?
+	if math.abs(pos.Z) > BallSim.crossingHalfWidth() + 1e-6 then
+		return `ball crossed the net plane outside the antennas at {fmtV(pos)}`
+	end
+	if pos.Y < Court.netTopY() - 1e-6 then
+		return `ball passed through the net at {fmtV(pos)}`
+	end
+	return nil
+end
+
+-- The independent touch recount's verdict on a touch (nil = legal).
+function Checks.predictFault(r: Recount, kind: string, id: number, team: string, oneVsOne: boolean): string?
+	if kind == "Serve" then
+		return nil
+	end
+	if r.serveLive and team == r.serving then
+		return "ServeTouch"
+	end
+	if r.team ~= team then
+		return nil
+	end
+	if not oneVsOne and r.last == id and not r.lastBlock then
+		return "DoubleTouch"
+	end
+	local n = r.count + (if kind == "Block" then 0 else 1)
+	if n > Config.Rules.MaxTouches then
+		return "FourTouches"
+	end
+	return nil
+end
+
+function Checks.applyRecount(r: Recount, kind: string, id: number, team: string)
+	local block = kind == "Block"
+	if kind == "Serve" then
+		r.team, r.count, r.last, r.lastBlock, r.serveLive = r.serving, 0, id, false, true
+		return
+	end
+	r.serveLive = false
+	if r.team ~= team then
+		r.team = team
+		r.count = if block then 0 else 1
+	elseif not block then
+		r.count += 1
+	end
+	r.last, r.lastBlock = id, block
+end
+
+-- Rules' state vs the recount after an accepted touch.
+function Checks.touches(state: Rules.RallyState, r: Recount): string?
+	if state.touches > Config.Rules.MaxTouches then
+		return `{state.touches} team touches`
+	end
+	if state.possession ~= r.team or state.touches ~= r.count or state.lastToucher ~= r.last then
+		return `Rules (possession {state.possession}, touches {state.touches}, last {state.lastToucher}) vs recount ({r.team}, {r.count}, {r.last})`
+	end
+	return nil
+end
+
+-- The recount's point winner for a landing / antenna (in -> the other side of where it landed; else the last
+-- touching team, the server before any touch, loses).
+function Checks.expectedWinner(r: Recount, landedSide: string, isIn: boolean, reason: string): string
+	if isIn and reason == "In" then
+		return other(landedSide)
+	end
+	return other(r.team or r.serving)
+end
+
+function Checks.score(before: Rules.Score, after: Rules.Score, ended: string?): string?
+	local dA, dB = after.A - before.A, after.B - before.B
+	if dA == 0 and dB == 0 then
+		return nil
+	end
+	if ended == nil then
+		return `score changed {before.A}-{before.B} -> {after.A}-{after.B} without a rally end`
+	end
+	if not ((dA == 1 and dB == 0 and ended == "A") or (dA == 0 and dB == 1 and ended == "B")) then
+		-- A set ending resets the score to 0-0.
+		if not (after.A == 0 and after.B == 0) then
+			return `score {before.A}-{before.B} -> {after.A}-{after.B}, winner {ended}`
+		end
+	end
+	return nil
+end
+
+function Checks.clock(prev: number, now: number): string?
+	if now < prev then
+		return `game clock went backwards {prev} -> {now}`
+	end
+	return nil
+end
+
+function Checks.ranges(b: Bot): string?
+	local s = b.stamina.value
+	if s ~= s or s < 0 or s > Config.Stamina.Max then
+		return `bot {b.id} stamina {s}`
+	end
+	local z = b.zone.points
+	if z ~= z or z < 0 or z > Config.Zone.MaxPoints then
+		return `bot {b.id} Zone points {z}`
+	end
+	return nil
+end
+
+local MAX_AIR: number? = nil
+local function maxAir(): number
+	if not MAX_AIR then
+		MAX_AIR = BotBrain.airTime(BotBrain.launchVy(1, true))
+	end
+	return MAX_AIR :: number
+end
+
+local function bufferOf(kind: string): number
+	if kind == "Receive" then
+		return Config.Receive.BufferTime
+	elseif kind == "Set" then
+		return Config.Set.BufferTime
+	elseif kind == "Serve" then
+		return Config.Serve.BufferTime
+	end
+	return Config.Spike.BufferTime
+end
+
+-- Stuck states: every timed state ends within its Config maximum + 1 frame.
+function Checks.stuck(b: Bot, t: number, dt: number): string?
+	local eps = dt + 1e-9
+	if b.chargeFrom and t - b.chargeFrom > Config.Jump.ChargeTime + eps then
+		return `bot {b.id} charging a jump for {t - b.chargeFrom} s`
+	end
+	local air = b.air
+	if air and t - air.t0 > maxAir() + eps then
+		return `bot {b.id} airborne for {t - air.t0} s`
+	end
+	if b.spikeFrom and t - b.spikeFrom > maxAir() + eps then
+		return `bot {b.id} charging a spike for {t - b.spikeFrom} s`
+	end
+	local dive = b.dive
+	if dive and t - dive.at > Tune.get("Dive.Duration") + Tune.get("Dive.Recovery") + eps then
+		return `bot {b.id} diving for {t - dive.at} s`
+	end
+	if b.serveHoldFrom and t - b.serveHoldFrom > Config.Serve.Clock + eps then
+		return `bot {b.id} holding the serve for {t - b.serveHoldFrom} s`
+	end
+	local press = b.press
+	if press and t - press.from > bufferOf(press.kind) + eps then
+		return `bot {b.id} {press.kind} buffer armed for {t - press.from} s`
+	end
+	return nil
+end
+
+function Checks.freeze(start: number, real: number, dt: number, heldPos: Vector3, pos: Vector3): string?
+	if real - start > Config.Techniques.Stillpoint.FreezeTime + dt + 1e-9 then
+		return `freeze running {real - start} s`
+	end
+	if (pos - heldPos).Magnitude > 1e-9 then
+		return `ball moved during the freeze {fmtV(heldPos)} -> {fmtV(pos)}`
+	end
+	return nil
+end
+
+-- A finished pick flight: `landPos` = where its untouched spike landed (nil if it was touched / ended otherwise).
+function Checks.pick(p: Pick, landPos: Vector3?, endedBy: string): string?
+	if p.blue and p.touched == nil then
+		return `blue ({p.reason}) pick {fmtV(p.cell)} touched no defender box (nearest box miss <= {p.nearest or "> 1"} studs)`
+	end
+	if not p.blue and p.touched then
+		return `red pick {fmtV(p.cell)} touched a defender's {p.touched} box`
+	end
+	if p.touched == nil then
+		if not landPos then
+			return `untouched pick {fmtV(p.cell)} ended by {endedBy}, not a landing (nearest box miss <= {p.nearest or "> 1"} studs)`
+		end
+		local d = Vector3.new(landPos.X - p.cell.X, 0, landPos.Z - p.cell.Z).Magnitude
+		if d > MatchSim.PICK_TOLERANCE then
+			return `pick {fmtV(p.cell)} landed {fmtV(landPos)}, {d} studs off`
+		end
+	end
+	return nil
+end
+
+-- The sim -----------------------------------------------------------------------------------------------------------
+
+export type Sim = {
+	opts: Options,
+	dt: number,
+	rng: BotBrain.Rng,
+	real: number,
+	game: number,
+	frame: number,
+	clock: FreezeClock.Clock,
+	bots: { Bot },
+	byId: { [number]: Bot },
+	ball: Ball?,
+	version: number,
+	planned: number,
+	rally: Rules.RallyState,
+	recount: Recount,
+	score: Rules.Score,
+	sets: Rules.Score,
+	servingTeam: string,
+	serverIdx: { [string]: number },
+	rallyStart: number,
+	rallyNo: number,
+	ended: string?, -- winner of the rally that ended this frame
+	over: boolean,
+	freeze: {
+		start: number,
+		untilT: number,
+		hitter: Bot,
+		gameAt: number,
+		contact: Vector3,
+		version: number,
+		pickAt: number?,
+	}?,
+	pick: Pick?,
+	lostSpike: { [number]: number }, -- bot id -> ball version its spike was lost on (T-067 timeout)
+	touchesThisRally: number,
+	lastTouch: { kind: string, team: string, serve: boolean, pickBlue: boolean? }?,
+	receivedServe: boolean,
+	log: { string },
+	stats: Stats,
+	cellCache: { [number]: { Vector3 } },
+	lastSide: number,
+}
+
+local function bump(sim: Sim, key: string, n: number?)
+	sim.stats[key] = (sim.stats[key] or 0) + (n or 1)
+end
+
+local function log(sim: Sim, line: string)
+	table.insert(sim.log, string.format("[r%d f%d t%.3f] %s", sim.rallyNo, sim.frame, sim.game, line))
+	if #sim.log > LOG_LINES then
+		table.remove(sim.log, 1)
+	end
+end
+
+local function dump(sim: Sim): string
+	local lines = {}
+	for _, b in sim.bots do
+		table.insert(
+			lines,
+			string.format(
+				"  bot %d %s pos %s stamina %.1f zone %d air %s dive %s press %s task %s",
+				b.id,
+				b.team,
+				fmtV(b.pos),
+				b.stamina.value,
+				b.zone.points,
+				tostring(b.air ~= nil),
+				tostring(b.dive ~= nil),
+				if b.press then b.press.kind else "-",
+				if b.task then b.task.kind else "-"
+			)
+		)
+	end
+	local ball = sim.ball
+	if ball then
+		table.insert(
+			lines,
+			`  ball {ball.kind} v{ball.version} t0 {ball.traj.t0} p0 {fmtV(ball.traj.p0)} v0 {fmtV(
+				ball.traj.v0
+			)}`
+		)
+	end
+	local r = sim.rally
+	table.insert(
+		lines,
+		`  rally possession {r.possession} touches {r.touches} last {r.lastToucher} block {r.lastWasBlock} score {sim.score.A}-{sim.score.B}`
+	)
+	return table.concat(lines, "\n")
+end
+
+local function violate(sim: Sim, what: string): never
+	error(
+		string.format(
+			"MatchSim violation: %s\n  seed %d fps %d team %d rally %d frame %d game %.4f real %.4f\nlog:\n%s\nstate:\n%s",
+			what,
+			sim.opts.seed,
+			sim.opts.fps,
+			sim.opts.teamSize,
+			sim.rallyNo,
+			sim.frame,
+			sim.game,
+			sim.real,
+			table.concat(sim.log, "\n"),
+			dump(sim)
+		),
+		0
+	)
+end
+
+local function check(sim: Sim, msg: string?)
+	if msg then
+		violate(sim, msg)
+	end
+end
+
+function MatchSim.new(opts: Options): Sim
+	local sim: Sim = {
+		opts = opts,
+		dt = 1 / opts.fps,
+		rng = BotBrain.rng(opts.seed),
+		real = 0,
+		game = 0,
+		frame = 0,
+		clock = FreezeClock.new(),
+		bots = {},
+		byId = {},
+		ball = nil,
+		version = 0,
+		planned = -1,
+		rally = Rules.newRally("A"),
+		recount = { team = nil, count = 0, last = nil, lastBlock = false, serving = "A", serveLive = false },
+		score = Rules.newScore(),
+		sets = Rules.newScore(),
+		servingTeam = if BotBrain.chance(BotBrain.rng(opts.seed + 7), 0.5) then "A" else "B",
+		serverIdx = { A = 1, B = 1 },
+		rallyStart = 0,
+		rallyNo = 0,
+		ended = nil,
+		over = false,
+		freeze = nil,
+		pick = nil,
+		lostSpike = {},
+		touchesThisRally = 0,
+		lastTouch = nil,
+		receivedServe = false,
+		log = {},
+		stats = {},
+		cellCache = {},
+		lastSide = 0,
+	}
+	for _, team in { "A", "B" } do
+		local side = BotBrain.sideSign(team)
+		for slot = 1, opts.teamSize do
+			local pos = BotBrain.baseSpot(side, slot, opts.teamSize)
+			local b: Bot = {
+				id = (if team == "A" then 0 else 100) + slot,
+				team = team,
+				side = side,
+				slot = slot,
+				role = if slot == 1 then "setter" elseif slot == 2 or slot == 5 then "hitter" else "def",
+				pos = pos,
+				prevPos = pos,
+				vel = Vector3.zero,
+				facing = BotBrain.netFacing(side),
+				stamina = Stamina.new(0),
+				zone = Zone.new(),
+				air = nil,
+				chargeFrom = nil,
+				spikeFrom = nil,
+				blockHeld = false,
+				stance = false,
+				dive = nil,
+				serveHoldFrom = nil,
+				press = nil,
+				task = nil,
+				lastGroundedX = pos.X,
+				stillpointReadyAt = 0,
+				passive = false,
+			}
+			table.insert(sim.bots, b)
+			sim.byId[b.id] = b
+		end
+	end
+	return sim
+end
+
+local function oneVsOne(sim: Sim): boolean
+	return sim.opts.teamSize == 1
+end
+
+-- Root of a bot at game time t inside the current frame (the server's rewound sample: between the frame's samples).
+local function rootAt(sim: Sim, b: Bot, t: number, gPrev: number): Vector3
+	local span = sim.game - gPrev
+	if span <= 1e-12 then
+		return b.pos
+	end
+	local a = math.clamp((t - gPrev) / span, 0, 1)
+	return b.prevPos:Lerp(b.pos, a)
+end
+
+local function airborneRoot(pos: Vector3): boolean
+	return StillpointMath.rootAirborne(pos.Y, STAND, Config.Net.AirborneHeightMargin)
+end
+
+local function zoneMult(b: Bot, t: number): Zone.Multipliers
+	return Zone.multipliers(b.zone, t)
+end
+
+local function setBall(
+	sim: Sim,
+	traj: Trajectory,
+	kind: string,
+	toucher: number?,
+	issuedAt: number,
+	serve: boolean
+)
+	sim.version += 1
+	sim.ball = {
+		traj = traj,
+		plan = BallSim.plan(traj),
+		kind = kind,
+		toucher = toucher,
+		issuedAt = issuedAt,
+		version = sim.version,
+		serve = serve,
+	}
+end
+
+-- Rally end -----------------------------------------------------------------------------------------------------
+
+local function finishPick(sim: Sim, landPos: Vector3?, endedBy: string)
+	local p = sim.pick
+	if not p or p.done then
+		return
+	end
+	p.done = true
+	sim.pick = nil
+	for _, b in sim.bots do
+		b.passive = false
+	end
+	check(sim, Checks.pick(p, landPos, endedBy))
+	bump(sim, if p.blue then "pickBlue" else "pickRed")
+	if p.touched then
+		bump(sim, "pickTouched")
+	end
+end
+
+local function endRally(sim: Sim, winner: string, reason: string, detail: string)
+	if sim.ended then
+		return
+	end
+	local before = { A = sim.score.A, B = sim.score.B }
+	local setWinner = Rules.addPoint(sim.score, winner :: any)
+	if setWinner then
+		sim.sets[setWinner] += 1
+		sim.score.A, sim.score.B = 0, 0
+		bump(sim, "sets")
+	end
+	sim.ended = winner
+	check(sim, Checks.score(before, sim.score, winner))
+	log(sim, `rally over: {reason} ({detail}) -> point {winner}`)
+	bump(sim, "reason_" .. reason)
+	bump(sim, "rallies")
+	bump(sim, "rallyTime", sim.game - sim.rallyStart)
+	bump(sim, "rallyTouches", sim.touchesThisRally)
+	if winner ~= sim.servingTeam then
+		bump(sim, "sideOuts")
+	end
+	local last = sim.lastTouch
+	if last and last.serve then
+		if reason == "In" and winner == last.team then
+			bump(sim, "aces")
+		elseif winner ~= last.team then
+			bump(sim, "serveFaults")
+		end
+	elseif not last then
+		bump(sim, "serveFaults") -- toss never hit / foot fault / serve clock
+	end
+	if last and last.kind == "Spike" and not last.serve and reason == "In" and winner == last.team then
+		bump(sim, "kills")
+	end
+	if last and last.pickBlue ~= nil and winner == last.team then
+		bump(sim, if last.pickBlue then "pickBluePoints" else "pickRedPoints")
+	end
+	if winner ~= sim.servingTeam then
+		sim.serverIdx[winner] = sim.serverIdx[winner] % sim.opts.teamSize + 1
+	end
+	sim.servingTeam = winner
+	if sim.pick then
+		finishPick(sim, nil, reason)
+	end
+end
+
+local function landRally(sim: Sim, pos: Vector3, isIn: boolean, reason: string)
+	local side: string = Court.sideOf(pos)
+	local winner = Rules.pointWinner(sim.rally, side :: any, isIn, reason :: any)
+	local expected = Checks.expectedWinner(sim.recount, side, isIn, reason)
+	if winner ~= expected then
+		violate(sim, `Rules.pointWinner {winner} vs recount {expected} ({reason} side {side})`)
+	end
+	local pick = sim.pick
+	if pick and sim.ball and sim.ball.version == pick.version and reason ~= "Antenna" then
+		finishPick(sim, pos, reason)
+	end
+	endRally(sim, winner, reason, `side {side} at {fmtV(pos)}`)
+end
+
+local function faultRally(sim: Sim, team: string, fault: string)
+	endRally(sim, Rules.faultWinner(team :: any), fault, `by {team}`)
+end
+
+-- Touches (the server) -------------------------------------------------------------------------------------------
+
+local function commit(
+	sim: Sim,
+	b: Bot,
+	traj: Trajectory,
+	kind: string,
+	ruleKind: string,
+	pickBlue: boolean?
+): string
+	local predicted = Checks.predictFault(sim.recount, ruleKind, b.id, b.team, oneVsOne(sim))
+	local ok, fault = Rules.applyTouch(sim.rally, b.id, b.team :: any, ruleKind :: any, oneVsOne(sim))
+	if (fault or nil) ~= predicted then
+		violate(sim, `Rules.applyTouch {ruleKind} by {b.id}: {fault} vs recount {predicted}`)
+	end
+	if not ok then
+		log(sim, `fault {fault} by {b.id}`)
+		faultRally(sim, b.team, fault :: string)
+		return "fault"
+	end
+	Checks.applyRecount(sim.recount, ruleKind, b.id, b.team)
+	check(sim, Checks.touches(sim.rally, sim.recount))
+	Zone.addTouch(b.zone, sim.game)
+	if sim.pick then
+		finishPick(sim, nil, "touch")
+	end
+	setBall(sim, traj, kind, b.id, sim.game, ruleKind == "Serve")
+	sim.touchesThisRally += 1
+	sim.lastTouch = { kind = kind, team = b.team, serve = ruleKind == "Serve", pickBlue = pickBlue }
+	bump(sim, "touch_" .. kind)
+	if ruleKind == "Serve" then
+		bump(sim, "serves")
+	end
+	log(sim, `{kind} by {b.id} ({b.team}) at {fmtV(traj.p0)} v {fmtV(traj.v0)}`)
+	return "ok"
+end
+
+local function liveReason(sim: Sim, b: Bot, t: number, kind: string): string?
+	if FreezeClock.isFrozen(sim.clock, sim.real) then
+		return "frozen"
+	end
+	local ball = sim.ball
+	if not ball then
+		return "no_ball"
+	end
+	local why = TouchMath.touchWindowReason(t, ball.traj.t0, ball.plan.landTime, ball.issuedAt)
+	if why then
+		return why
+	end
+	return TouchMath.tossTouchReason(ball.kind, ball.toucher, b.id, kind)
+end
+
+local function spend(b: Bot, cost: number, t: number): number
+	local z = zoneMult(b, t)
+	return Stamina.spendForTouch(b.stamina, cost * z.staminaCost, t) * z.power
+end
+
+local function serverReceive(sim: Sim, b: Bot, t: number, gPrev: number): string
+	local ball = sim.ball :: Ball
+	local root = rootCF(rootAt(sim, b, t, gPrev), b.facing)
+	if airborneRoot(root.Position) or b.air then
+		return "not_grounded"
+	end
+	if not b.stance then
+		return "not_in_stance"
+	end
+	local mult = zoneMult(b, t).hitbox
+	local from, to = TouchMath.serverSweepSegment(ball.traj, t)
+	if not TouchMath.receiveSweepHit(from, to, root, mult, Config.Net.HitTolerance) then
+		return "out_of_range"
+	end
+	local task = b.task :: Task
+	local power = spend(b, Config.Stamina.ReceiveCost, t)
+	local charge = task.charge or 1
+	local errorDeg = (BotBrain.next(sim.rng) * 2 - 1) * TouchMath.receiveMaxErrorDegrees(charge)
+	local traj = TouchMath.buildReceive(
+		ball.traj,
+		t,
+		root.LookVector,
+		task.aim or root.LookVector,
+		charge,
+		errorDeg,
+		power
+	)
+	return commit(sim, b, traj, "Receive", "Receive")
+end
+
+local function serverSet(sim: Sim, b: Bot, t: number, gPrev: number): string
+	local ball = sim.ball :: Ball
+	local root = rootCF(rootAt(sim, b, t, gPrev), b.facing)
+	local mult = zoneMult(b, t).hitbox
+	local from, to = TouchMath.serverSweepSegment(ball.traj, t)
+	if not TouchMath.setSweepHit(from, to, root, mult, Config.Net.HitTolerance) then
+		return "out_of_range"
+	end
+	local task = b.task :: Task
+	local power = spend(b, Config.Stamina.SetCost, t)
+	local traj = TouchMath.buildSet(ball.traj, t, root.LookVector, task.aim or root.LookVector, false, power)
+	return commit(sim, b, traj, "Set", "Set")
+end
+
+local function spikeContactReason(sim: Sim, b: Bot, t: number, gPrev: number): string?
+	local ball = sim.ball :: Ball
+	if sim.lostSpike[b.id] == ball.version then
+		return "spike_lost"
+	end
+	local root = rootCF(rootAt(sim, b, t, gPrev), b.facing)
+	if not airborneRoot(root.Position) then
+		return "not_airborne"
+	end
+	local mult = zoneMult(b, t).hitbox
+	local from, to = TouchMath.serverSweepSegment(ball.traj, t)
+	if not TouchMath.spikeSweepHit(from, to, root, mult, Config.Net.HitTolerance) then
+		return "out_of_range"
+	end
+	return nil
+end
+
+local function serverSpike(sim: Sim, b: Bot, t: number, gPrev: number): string
+	local ball = sim.ball :: Ball
+	local why = spikeContactReason(sim, b, t, gPrev)
+	if why then
+		return why
+	end
+	local root = rootCF(rootAt(sim, b, t, gPrev), b.facing)
+	local isServe = ball.kind == "JumpToss"
+	if
+		isServe and TouchMath.jumpServeFootFault(b.lastGroundedX, (if b.side < 0 then "A" else "B") :: any)
+	then
+		log(sim, `foot fault by {b.id} (last grounded x {b.lastGroundedX})`)
+		faultRally(sim, b.team, "FootFault")
+		return "foot_fault"
+	end
+	local power = spend(b, Config.Stamina.SpikeCost, t)
+	local charge = TouchMath.spikeCharge(t - (b.spikeFrom or t))
+	local contact = Trajectory.positionAt(ball.traj, t)
+	local speedPower = power * TouchMath.spikeSpeed(charge) / Tune.get("Spike.MaxSpeed")
+	local aim = BotBrain.spikeAim(sim.rng, contact, speedPower, b.side, root.LookVector)
+	local traj = TouchMath.buildSpike(ball.traj, t, aim, charge, power)
+	return commit(sim, b, traj, "Spike", if isServe then "Serve" else "Spike")
+end
+
+local function serverBlock(sim: Sim, b: Bot, t: number, gPrev: number): string
+	local ball = sim.ball :: Ball
+	if ball.kind == "Block" and ball.toucher == b.id then
+		return "already_blocked"
+	end
+	local root = rootCF(rootAt(sim, b, t, gPrev), b.facing)
+	if not airborneRoot(root.Position) then
+		return "not_airborne"
+	end
+	if not TouchMath.blockInNetRange(root.Position) then
+		return "too_far_from_net"
+	end
+	if not b.blockHeld then
+		return "not_blocking"
+	end
+	if not TouchMath.blockIncoming(Trajectory.velocityAt(ball.traj, t), root) then
+		return "wrong_direction"
+	end
+	local mult = zoneMult(b, t).hitbox
+	local from, to = TouchMath.serverSweepSegment(ball.traj, t)
+	if not TouchMath.blockSweepHit(from, to, root, mult, Config.Net.HitTolerance) then
+		return "out_of_range"
+	end
+	local power = spend(b, Config.Stamina.BlockCost, t)
+	local traj, wipe = TouchMath.buildBlock(ball.traj, t, root, mult, power, ball.kind)
+	if wipe then
+		bump(sim, "wipes")
+	end
+	if ball.kind == "Spike" then
+		bump(sim, "blockedSpikes")
+	end
+	return commit(sim, b, traj, "Block", "Block")
+end
+
+local function serverDive(sim: Sim, b: Bot, t: number, gPrev: number): string
+	local ball = sim.ball :: Ball
+	local dive = b.dive
+	if not dive or not DiveMath.inHitWindow(t, dive.at) then
+		return "not_diving"
+	end
+	if dive.used then
+		return "dive_used"
+	end
+	local root = rootCF(rootAt(sim, b, t, gPrev), b.facing)
+	local mult = zoneMult(b, t).hitbox
+	local from, to = TouchMath.serverSweepSegment(ball.traj, t)
+	if not TouchMath.diveSweepHit(from, to, root, mult, Config.Net.HitTolerance) then
+		return "out_of_range"
+	end
+	dive.used = true
+	local traj = TouchMath.buildDive(ball.traj, t, TouchMath.blockerSide(root))
+	return commit(sim, b, traj, "Dive", "Dive")
+end
+
+local function serverServe(sim: Sim, b: Bot, t: number, gPrev: number): string
+	local ball = sim.ball :: Ball
+	local root = rootCF(rootAt(sim, b, t, gPrev), b.facing)
+	local mult = zoneMult(b, t).hitbox
+	if not TouchMath.serveTouch(ball.traj, t, root, mult, Config.Net.HitTolerance) then
+		return "out_of_range"
+	end
+	if airborneRoot(root.Position) or b.air then
+		return "airborne"
+	end
+	local sideLetter: Court.Side = Court.sideOf(ball.traj.p0)
+	if not Court.behindBaseline(root.Position.X, sideLetter) then
+		faultRally(sim, b.team, "FootFault")
+		return "foot_fault"
+	end
+	local task = b.task :: Task
+	local traj = TouchMath.buildServe(
+		ball.traj,
+		t,
+		root.LookVector,
+		task.aim or root.LookVector,
+		if sideLetter == "A" then -1 else 1,
+		zoneMult(b, t).power
+	)
+	return commit(sim, b, traj, "Serve", "Serve")
+end
+
+local SERVER = {
+	Receive = serverReceive,
+	Set = serverSet,
+	Spike = serverSpike,
+	Block = serverBlock,
+	Dive = serverDive,
+	Serve = serverServe,
+}
+
+local function request(sim: Sim, b: Bot, kind: string, t: number, gPrev: number): string
+	local why = liveReason(sim, b, t, kind)
+	if why then
+		return why
+	end
+	return SERVER[kind](sim, b, t, gPrev)
+end
+
+-- Stillpoint ------------------------------------------------------------------------------------------------------
+
+local function cells(sim: Sim, side: number): { Vector3 }
+	local c = sim.cellCache[side]
+	if not c then
+		c = StillpointMath.cellCentres(side, Config.Techniques.Stillpoint.CellSize)
+		sim.cellCache[side] = c
+	end
+	return c
+end
+
+local function vyAt(vy0: number, tau: number): number
+	local g, w, c = BotBrain.G, BotBrain.W, BotBrain.CUT
+	local vy, left = vy0, tau
+	while left > 1e-12 do
+		local a, dur
+		if vy > w then
+			a, dur = g, (vy - w) / g
+		elseif vy > -w then
+			a = g * (1 - c)
+			dur = (vy + w) / a
+		else
+			a, dur = g, math.huge
+		end
+		local step = math.min(left, math.max(dur, 1e-12))
+		vy -= a * step
+		left -= step
+	end
+	return vy
+end
+
+-- The hitter's map view of the opponents at the freeze (StillpointController's defenders).
+local function mapDefenders(sim: Sim, hitter: Bot, t: number): ({ StillpointMath.Defender }, { any })
+	local defs: { StillpointMath.Defender } = {}
+	local recs = {}
+	for _, b in sim.bots do
+		if b.team ~= hitter.team then
+			local airborne = b.air ~= nil
+			local block = TouchMath.blockActive(b.blockHeld, airborne, b.pos)
+			local mult = zoneMult(b, t).hitbox
+			local motion: StillpointMath.Motion? = nil
+			local air = b.air
+			if air then
+				local vy = vyAt(air.vy0, t - air.t0)
+				motion = {
+					vel = air.hvel + Vector3.new(0, vy, 0),
+					g = BotBrain.G,
+					w = BotBrain.W,
+					c = BotBrain.CUT,
+					floorY = STAND,
+				}
+			end
+			table.insert(defs, {
+				root = rootCF(b.pos, b.facing),
+				block = block,
+				receive = not airborne,
+				hitboxMult = mult,
+				motion = motion,
+			})
+			table.insert(recs, { bot = b, block = block, receive = not airborne, mult = mult })
+		end
+	end
+	return defs, recs
+end
+
+local function beginFreeze(sim: Sim, b: Bot)
+	local ball = sim.ball :: Ball
+	local sp = Config.Techniques.Stillpoint
+	local ok = FreezeClock.begin(sim.clock, sim.real, sim.real + sp.FreezeTime)
+	if not ok then
+		return
+	end
+	local noPick = BotBrain.chance(sim.rng, 0.05)
+	sim.freeze = {
+		start = sim.real,
+		untilT = sim.real + sp.FreezeTime,
+		hitter = b,
+		gameAt = sim.game,
+		contact = Trajectory.positionAt(ball.traj, sim.game),
+		version = ball.version,
+		pickAt = if noPick then nil else sim.real + BotBrain.range(sim.rng, 0.1, sp.FreezeTime - 0.1),
+	}
+	b.stillpointReadyAt = sim.game
+		+ TechniqueMath.cooldownFor(sim.opts.practice == true, sp.Cooldown, sp.PracticeCooldown)
+	b.press = nil
+	bump(sim, "stillpoints")
+	log(sim, `Stillpoint by {b.id} at {fmtV(sim.freeze.contact)}`)
+end
+
+-- The bot's pick: a random red cell 70 % of the time, a random blue one 30 % (from the same map the client draws).
+local function choosePick(
+	sim: Sim,
+	hitter: Bot,
+	contact: Vector3,
+	power: number,
+	defs: { StillpointMath.Defender }
+): (Vector3?, boolean, string?)
+	local prepared = StillpointMath.prepare(defs)
+	local wantRed = BotBrain.chance(sim.rng, 0.7)
+	local list = cells(sim, hitter.side)
+	local fallback: Vector3?, fallbackReason: string? = nil, nil
+	for _ = 1, 80 do
+		local cell = list[math.floor(BotBrain.next(sim.rng) * #list) + 1]
+		local traj, _, flight = TouchMath.buildSpikeTo(contact, cell, power, hitter.side)
+		if traj then
+			local reason = StillpointMath.pathCoveredByPrepared(
+				traj,
+				prepared,
+				Config.Techniques.Stillpoint.PathSegments,
+				flight
+			)
+			if (reason == nil) == wantRed then
+				return cell, reason ~= nil, reason
+			end
+			if not fallback then
+				fallback, fallbackReason = cell, reason
+			end
+		end
+	end
+	if fallback then
+		return fallback, fallbackReason ~= nil, fallbackReason
+	end
+	return nil, false, nil
+end
+
+local function endFreeze(sim: Sim)
+	local f = sim.freeze
+	if not f then
+		return
+	end
+	local ball = sim.ball
+	local sameBall = ball ~= nil and ball.version == f.version
+	local event = "timeout"
+	local hitter = f.hitter
+	if f.pickAt and sim.real >= f.pickAt and sim.real < f.untilT and sameBall then
+		local power = zoneMult(hitter, f.gameAt).power
+		local defs, recs = mapDefenders(sim, hitter, f.gameAt)
+		local cell, blue, reason = choosePick(sim, hitter, f.contact, power, defs)
+		local snapped, targetReason = nil, "malformed"
+		if cell then
+			snapped, targetReason =
+				StillpointMath.pickTarget(cell, hitter.side, Config.Techniques.Stillpoint.CellSize)
+		end
+		local traj = if snapped
+			then TouchMath.buildSpikeTo(f.contact, snapped, power, hitter.side, f.gameAt)
+			else nil
+		local pickWhy = StillpointMath.pickReason({
+			frozen = true,
+			isHitter = true,
+			realNow = sim.real,
+			untilT = f.untilT,
+			targetReason = targetReason,
+			hasPath = traj ~= nil,
+		})
+		if pickWhy == nil and traj and snapped then
+			event = "pick"
+			FreezeClock.finish(sim.clock, sim.real)
+			sim.freeze = nil
+			Stamina.spendForTouch(
+				hitter.stamina,
+				Config.Stamina.SpikeCost * zoneMult(hitter, f.gameAt).staminaCost,
+				f.gameAt
+			)
+			if commit(sim, hitter, traj, "Spike", "Spike", blue) == "ok" then
+				sim.pick = {
+					hitter = hitter.id,
+					cell = snapped,
+					blue = blue,
+					reason = reason,
+					version = sim.version,
+					defenders = recs,
+					touched = nil,
+					landed = false,
+					done = false,
+				}
+				for _, b in sim.bots do
+					if b.team ~= hitter.team then
+						b.passive = true
+						b.press = nil
+						b.task = nil
+						b.vel = Vector3.zero
+					end
+				end
+				log(sim, `pick {fmtV(snapped)} {if blue then "blue " .. tostring(reason) else "red"}`)
+			end
+			return
+		end
+		bump(sim, "pickRejected_" .. tostring(pickWhy))
+		f.pickAt = nil -- no retry: the freeze runs out (timeout)
+	end
+	if event == "timeout" and sim.real >= f.untilT then
+		FreezeClock.finish(sim.clock, f.untilT)
+	elseif event == "timeout" then
+		return -- still frozen, waiting for the pick
+	end
+	sim.freeze = nil
+	bump(sim, "freezeTimeouts")
+	local exit = TechniqueMath.freezeExit(event, sameBall)
+	if exit.drop and ball then
+		-- The ball drops from the held contact; the hitter's spike on it is lost (T-067).
+		local drop = BallSim.dropAt(ball.traj, f.gameAt)
+		local kind, toucher, serve = ball.kind, ball.toucher, ball.serve
+		setBall(sim, drop, kind, toucher, f.gameAt, serve)
+		sim.lostSpike[hitter.id] = sim.version
+	end
+	log(sim, "freeze timed out")
+end
+
+-- Bots ------------------------------------------------------------------------------------------------------------
+
+local function view(sim: Sim): { BotBrain.BotView }
+	local out = {}
+	for _, b in sim.bots do
+		table.insert(out, {
+			id = b.id,
+			team = b.team,
+			side = b.side,
+			pos = b.pos,
+			facing = b.facing,
+			airborne = b.air ~= nil,
+			busy = b.dive ~= nil or b.chargeFrom ~= nil or b.air ~= nil,
+			stamina = b.stamina.value,
+			role = b.role,
+			slot = b.slot,
+		})
+	end
+	return out
+end
+
+local function replan(sim: Sim)
+	local ball = sim.ball
+	if not ball or sim.planned == ball.version or sim.pick then
+		return
+	end
+	sim.planned = ball.version
+	local w: BotBrain.World = {
+		now = sim.game,
+		dt = sim.dt,
+		traj = ball.traj,
+		plan = ball.plan,
+		kind = ball.kind,
+		toucher = ball.toucher,
+		rally = sim.rally :: any,
+		bots = view(sim),
+		oneVsOne = oneVsOne(sim),
+		rng = sim.rng,
+	}
+	local chance = sim.opts.stillpointChance
+	local function ready(id: number): boolean
+		local b = sim.byId[id]
+		return Config.Techniques.StillpointEnabled
+			and TechniqueMath.cooldownLeft(b.stillpointReadyAt, sim.game) <= 0
+	end
+	for _, team in { "A", "B" } do
+		local tasks = BotBrain.assign(w, team, ready)
+		for id, task in tasks do
+			local b = sim.byId[id]
+			local serving = (ball.kind == "Toss" or ball.kind == "JumpToss") and ball.toucher == id
+			local busy = b.air ~= nil or b.dive ~= nil or b.chargeFrom ~= nil
+			if not serving and not (busy and task.kind == "base") then
+				if chance and task.kind == "attack" then
+					task.stillpoint = ready(id) and BotBrain.chance(sim.rng, chance)
+				end
+				if not busy then
+					b.press = nil
+					b.stance = false
+				end
+				b.task = task
+			end
+		end
+	end
+end
+
+local function toss(sim: Sim, b: Bot, task: Task)
+	local root = rootCF(b.pos, b.facing)
+	local g, k = BallSim.feelFor("Toss")
+	b.serveHoldFrom = nil
+	if task.style == "jump" then
+		local p0 = TouchMath.serveHoldPoint(root)
+		setBall(
+			sim,
+			Trajectory.new(p0, TouchMath.jumpToss(p0, b.facing), sim.game, nil, g, k),
+			"JumpToss",
+			b.id,
+			sim.game,
+			false
+		)
+		local w: BotBrain.World = {
+			now = sim.game,
+			dt = sim.dt,
+			traj = (sim.ball :: Ball).traj,
+			plan = (sim.ball :: Ball).plan,
+			kind = "JumpToss",
+			toucher = b.id,
+			rally = sim.rally :: any,
+			bots = view(sim),
+			oneVsOne = oneVsOne(sim),
+			rng = sim.rng,
+		}
+		local me: BotBrain.BotView? = nil
+		for _, v in w.bots do
+			if v.id == b.id then
+				me = v
+			end
+		end
+		local plan = BotBrain.jumpServePlan(w, me :: BotBrain.BotView, (sim.ball :: Ball).traj, b.facing)
+		if plan then
+			plan.aim = task.aim
+			b.task = plan
+		else
+			bump(sim, "jumpServeNoPlan")
+			b.task = { kind = "base", goal = b.pos, goalAt = sim.game, facing = b.facing }
+		end
+		bump(sim, "jumpServes")
+	else
+		local traj = Trajectory.new(
+			TouchMath.serveHoldPoint(root),
+			TouchMath.floaterTossVelocity(root),
+			sim.game,
+			nil,
+			g,
+			k
+		)
+		setBall(sim, traj, "Toss", b.id, sim.game, false)
+		local w = { dt = sim.dt, rng = sim.rng } :: any
+		task.pressKind = "Serve"
+		task.pressAt = BotBrain.floaterPress(w, traj, root)
+		task.tossAt = nil
+		bump(sim, "floaters")
+	end
+	log(sim, `toss {task.style} by {b.id}`)
+end
+
+local function stepBot(sim: Sim, b: Bot, gPrev: number, g: number)
+	b.prevPos = b.pos
+	local dtg = g - gPrev
+	if dtg <= 0 then
+		return
+	end
+	-- Idle fast path: standing on its goal with nothing scheduled (same result as the full step: no move, regen).
+	local idle = b.task
+	if
+		not b.air
+		and not b.dive
+		and not b.press
+		and not b.chargeFrom
+		and not b.zone.activeUntil
+		and b.zone.points < Config.Zone.MaxPoints
+		and (
+			idle == nil
+			or b.passive
+			or (
+				idle.kind == "base"
+				and idle.jumpAt == nil
+				and math.abs(idle.goal.X - b.pos.X) + math.abs(idle.goal.Z - b.pos.Z) < 1e-4
+			)
+		)
+	then
+		if idle and not b.passive then
+			b.facing = TouchMath.flatUnit(idle.facing) or b.facing
+		end
+		b.vel = Vector3.zero
+		b.stance = false
+		Stamina.tick(b.stamina, dtg, g, false)
+		return
+	end
+	if Zone.canActivate(b.zone, g) then
+		Zone.activate(b.zone, g)
+		bump(sim, "zones")
+	end
+	local z = zoneMult(b, g)
+	local air = b.air
+	if air then
+		local tau = g - air.t0
+		if tau >= air.landAt then
+			b.pos = Vector3.new(
+				air.start.X + air.hvel.X * air.landAt,
+				STAND,
+				air.start.Z + air.hvel.Z * air.landAt
+			)
+			b.air = nil
+			b.spikeFrom = nil
+			b.blockHeld = false
+			if b.press and b.press.kind == "Spike" then
+				b.press = nil
+			end
+		else
+			b.pos = Vector3.new(
+				air.start.X + air.hvel.X * tau,
+				STAND + BotBrain.rise(air.vy0, tau),
+				air.start.Z + air.hvel.Z * tau
+			)
+		end
+		Stamina.tick(b.stamina, dtg, g, false)
+	elseif b.dive then
+		local dive = b.dive :: any
+		b.pos = DiveMath.predictedRoot(dive.start, dive.dir, g - dive.at)
+		if not DiveMath.busy(g, dive.at) then
+			b.dive = nil
+		end
+		Stamina.tick(b.stamina, dtg, g, false)
+	else
+		local task = b.task
+		local v = Vector3.zero
+		if task and not b.passive then
+			b.facing = TouchMath.flatUnit(task.facing) or b.facing
+			local standingCharge = task.jumpAt ~= nil and b.chargeFrom ~= nil and not task.running
+			if task.running and task.runFrom and g >= task.runFrom then
+				v = b.facing * Config.Movement.SprintSpeed
+			elseif not standingCharge then
+				local to = Vector3.new(task.goal.X - b.pos.X, 0, task.goal.Z - b.pos.Z)
+				local dist = to.Magnitude
+				if dist > 1e-4 then
+					local left = math.max(task.goalAt - g, dtg)
+					local need = dist / left
+					local cap = if b.stamina.value > 1 and need > Config.Movement.WalkSpeed * 0.9
+						then Config.Movement.SprintSpeed
+						else Config.Movement.WalkSpeed
+					if b.stance then
+						cap = Config.Movement.WalkSpeed * Config.Movement.BumpStanceSpeedMultiplier
+					end
+					v = to.Unit * math.min(dist / dtg, cap)
+				end
+			end
+			b.stance = (task.kind == "receive" or task.kind == "free")
+				and task.stanceFrom ~= nil
+				and g >= task.stanceFrom
+		end
+		if v.Magnitude > Config.Movement.WalkSpeed + 1e-6 then
+			Stamina.drain(b.stamina, Config.Stamina.SprintCostPerSecond * z.staminaCost, dtg, g)
+		else
+			Stamina.tick(b.stamina, dtg, g, false)
+		end
+		local p = b.pos + v * dtg
+		if p.X * b.side < 0.3 then
+			p = Vector3.new(b.side * 0.3, p.Y, p.Z)
+		end
+		b.pos = Vector3.new(p.X, STAND, p.Z)
+		b.vel = v
+		b.lastGroundedX = TouchMath.carryGroundedX(b.lastGroundedX, b.pos.X, false)
+		if task and not b.passive then
+			local jumpAt = task.jumpAt
+			if jumpAt then
+				local charge = task.jumpCharge or 0
+				if b.chargeFrom == nil and g >= jumpAt - charge * Config.Jump.ChargeTime then
+					b.chargeFrom = g
+				end
+				if g >= jumpAt then
+					local held = g - (b.chargeFrom or g)
+					local used = Stamina.spendForJump(
+						b.stamina,
+						math.min(charge, held / Config.Jump.ChargeTime + 1e-9),
+						g,
+						z.staminaCost
+					)
+					local running =
+						JumpMath.isRunning(Vector3.new(v.X, 0, v.Z).Magnitude, Config.Jump.RunSpeedThreshold)
+					local vy0 = BotBrain.launchVy(used, running)
+					b.air = {
+						t0 = g,
+						start = b.pos,
+						hvel = Vector3.new(v.X, 0, v.Z),
+						vy0 = vy0,
+						landAt = BotBrain.airTime(vy0),
+					}
+					b.chargeFrom = nil
+					b.stance = false
+					b.spikeFrom = if task.kind == "attack" or task.kind == "jumpserve" then g else nil
+					b.blockHeld = task.kind == "block"
+					task.jumpAt = nil
+					bump(sim, "jumps")
+				end
+			end
+			local diveAt = task.diveAt
+			if diveAt and g >= diveAt then
+				task.diveAt = nil
+				local active = Zone.isActive(b.zone, g)
+				if DiveMath.canAfford(b.stamina.value, active) then
+					Stamina.spend(b.stamina, DiveMath.cost(active), g)
+					b.dive = { at = g, dir = task.diveDir or b.facing, start = b.pos, used = false }
+					b.facing = task.diveDir or b.facing
+					bump(sim, "dives")
+				end
+			end
+			if task.kind == "serve" and task.tossAt and g >= task.tossAt then
+				toss(sim, b, task)
+			end
+		end
+	end
+	local task = b.task
+	if task and task.pressAt and g >= task.pressAt and not b.passive then
+		local kind = task.pressKind :: string
+		task.pressAt = nil
+		b.press = { kind = kind, from = g, untilT = g + bufferOf(kind) }
+	end
+	local press = b.press
+	if press and g > press.untilT then
+		b.press = nil
+		bump(sim, "pressExpired_" .. press.kind)
+	end
+end
+
+-- Ball ------------------------------------------------------------------------------------------------------------
+
+-- Client-side hit detection of one bot over the ball's move [a, b] (tolerance 0, current root). Returns (kind, time).
+local function detect(
+	sim: Sim,
+	b: Bot,
+	ball: Ball,
+	a: number,
+	bt: number,
+	from: Vector3,
+	to: Vector3
+): (string?, number?)
+	if not b.press and not b.blockHeld and not b.dive then
+		return nil, nil
+	end
+	local root = rootCF(b.pos, b.facing)
+	local mult = zoneMult(b, bt).hitbox
+	local press = b.press
+	local frac: number? = nil
+	local kind: string? = nil
+	if press then
+		kind = press.kind
+		if kind == "Receive" then
+			frac = TouchMath.receiveSweepFraction(from, to, root, mult, 0)
+		elseif kind == "Set" then
+			frac = TouchMath.setSweepFraction(from, to, root, mult, 0)
+		elseif kind == "Spike" then
+			frac = if b.air then TouchMath.spikeSweepFraction(from, to, root, mult, 0) else nil
+		elseif kind == "Serve" then
+			frac = TouchMath.serveFireFraction(from, to, a, bt, ball.traj, root, mult)
+		end
+	end
+	if frac == nil and b.blockHeld and TouchMath.blockActive(true, b.air ~= nil, b.pos) then
+		frac = TouchMath.blockSweepFraction(from, to, root, mult, 0)
+		kind = "Block"
+	end
+	local dive = b.dive
+	if frac == nil and dive and not dive.used and DiveMath.inHitWindow(bt, dive.at) then
+		frac = TouchMath.diveSweepFraction(from, to, root, mult, 0)
+		kind = "Dive"
+	end
+	if frac == nil or kind == nil then
+		return nil, nil
+	end
+	return kind, TouchMath.entryTime(a, bt, frac)
+end
+
+-- Pick flight: do the defenders' boxes (the map's model, at the bots' real roots) touch the ball's move [a, b]?
+-- A bot root at game time t in this frame: on its jump arc when airborne (exact), else between the frame samples.
+local function exactRoot(sim: Sim, b: Bot, t: number, gPrev: number): Vector3
+	local air = b.air
+	if air then
+		local tau = math.clamp(t - air.t0, 0, air.landAt)
+		return Vector3.new(
+			air.start.X + air.hvel.X * tau,
+			STAND + BotBrain.rise(air.vy0, tau),
+			air.start.Z + air.hvel.Z * tau
+		)
+	end
+	return rootAt(sim, b, t, gPrev)
+end
+
+local NEAR_STEPS = { 0.02, 0.05, 0.1, 0.25, 0.5, 1 }
+
+local function pickContacts(sim: Sim, p: Pick, ball: Ball, a: number, bt: number, gPrev: number)
+	if p.touched or ball.version ~= p.version then
+		return
+	end
+	-- Chords of at most 0.25 stud of ball travel (a spike flies ~2.3 studs per 60 fps frame).
+	local speed = Trajectory.velocityAt(ball.traj, a).Magnitude
+	local pieces = math.clamp(math.ceil(speed * (bt - a) / 0.25), 1, 64)
+	for i = 1, pieces do
+		local ta, tb = a + (bt - a) * (i - 1) / pieces, a + (bt - a) * i / pieces
+		local pa, pb = Trajectory.positionAt(ball.traj, ta), Trajectory.positionAt(ball.traj, tb)
+		for _, d in p.defenders do
+			local bot = d.bot
+			local ra, rb = exactRoot(sim, bot, ta, gPrev), exactRoot(sim, bot, tb, gPrev)
+			-- The ball's move relative to the root, tested against the boxes at the root's position at tb.
+			local from = pa - ra + rb
+			local root = rootCF(rb, bot.facing)
+			if d.block and TouchMath.blockSweepFraction(from, pb, root, d.mult, 0) then
+				p.touched = "block"
+				return
+			end
+			if d.receive and TouchMath.receiveSweepFraction(from, pb, root, d.mult, 0) then
+				p.touched = "receive"
+				return
+			end
+			-- How close a miss came (the smallest extra inflation that would touch), for the violation message.
+			for _, e in NEAR_STEPS do
+				if e >= (p.nearest or math.huge) then
+					break
+				end
+				local hit = (d.block and TouchMath.blockSweepFraction(from, pb, root, d.mult, e))
+					or (d.receive and TouchMath.receiveSweepFraction(from, pb, root, d.mult, e))
+				if hit then
+					p.nearest = e
+					break
+				end
+			end
+		end
+	end
+end
+
+local function sign(x: number): number
+	if x > 1e-6 then
+		return 1
+	elseif x < -1e-6 then
+		return -1
+	end
+	return 0
+end
+
+-- Net-crossing invariant over one piece [a, b] of one trajectory.
+local function checkCrossing(sim: Sim, traj: Trajectory, a: number, bt: number, lastSide: number): number
+	local pa, pb = Trajectory.positionAt(traj, a), Trajectory.positionAt(traj, bt)
+	local sa, sb = sign(pa.X), sign(pb.X)
+	if sb == 0 or sb == lastSide or lastSide == 0 then
+		return if sb ~= 0 then sb elseif lastSide ~= 0 then lastSide else sa
+	end
+	-- The side flipped: find where X = 0 on this piece (or the piece started on the plane).
+	local cross: Vector3
+	if sa == 0 then
+		cross = pa
+	else
+		local lo, hi = a, bt
+		for _ = 1, 50 do
+			local m = (lo + hi) / 2
+			if sign(Trajectory.positionAt(traj, m).X) == sa then
+				lo = m
+			else
+				hi = m
+			end
+		end
+		cross = Trajectory.positionAt(traj, (lo + hi) / 2)
+	end
+	check(sim, Checks.crossing(cross))
+	return sb
+end
+
+local function stepBall(sim: Sim, gPrev: number, g: number)
+	local a = gPrev
+	local touchesOpen = true
+	local guard = 0
+	while sim.ball and not sim.ended and a < g do
+		guard += 1
+		if guard > 50 then
+			violate(sim, "ball step did not converge")
+		end
+		local ball = sim.ball :: Ball
+		local plan = ball.plan
+		local evT, ev = plan.landTime, "land"
+		for _, e in { { plan.netTime, "net" }, { plan.tapeTime, "tape" }, { plan.faultTime, "antenna" } } do
+			local et = e[1] :: number?
+			if et and et < evT then
+				evT, ev = et, e[2] :: string
+			end
+		end
+		local bt = math.min(g, math.max(evT, a))
+		-- Touches on [a, bt], earliest first.
+		local touched: number? = nil
+		-- Pick flight: the map-vs-reality contact check runs on this piece before any touch closes the pick.
+		if sim.pick and bt > a then
+			pickContacts(sim, sim.pick :: Pick, ball, a, bt, gPrev)
+		end
+		if touchesOpen and bt > a then
+			local cands = {}
+			local pFrom, pTo = Trajectory.positionAt(ball.traj, a), Trajectory.positionAt(ball.traj, bt)
+			for _, b in sim.bots do
+				local kind, te = detect(sim, b, ball, a, bt, pFrom, pTo)
+				if kind and te and not (kind == "Spike" and b.task and b.task.stillpoint) then
+					table.insert(cands, { bot = b, kind = kind, t = te })
+				end
+			end
+			table.sort(cands, function(x, y)
+				if x.t ~= y.t then
+					return x.t < y.t
+				end
+				return x.bot.id < y.bot.id
+			end)
+			for _, c in cands do
+				local result = request(sim, c.bot, c.kind, c.t, gPrev)
+				if c.kind ~= "Block" and c.kind ~= "Dive" then
+					c.bot.press = nil
+				end
+				if result == "ok" then
+					touched = c.t
+					break
+				end
+				bump(sim, "reject_" .. c.kind .. "_" .. result)
+				if sim.ended then
+					return
+				end
+			end
+		end
+		-- The pick check and the net invariant run on the old path up to the touch / event.
+		local stopAt = touched or bt
+		sim.lastSide = checkCrossing(sim, ball.traj, a, stopAt, sim.lastSide)
+		if touched then
+			touchesOpen = false -- later requests this frame are stale (issuedAt = this frame)
+			a = touched
+			continue
+		end
+		if bt < g or evT <= g then
+			if evT > g then
+				break
+			end
+			a = evT
+			if ev == "net" then
+				log(sim, `net at {fmtV(plan.netPos :: Vector3)}`)
+				bump(sim, "netHits")
+				if sim.pick and sim.pick.version == ball.version then
+					finishPick(sim, nil, "net")
+				end
+				setBall(sim, BallSim.netBounce(ball.traj, evT), ball.kind, ball.toucher, evT, ball.serve)
+			elseif ev == "tape" then
+				log(sim, `tape at {fmtV(plan.tapePos :: Vector3)}`)
+				bump(sim, "tapes")
+				if sim.pick and sim.pick.version == ball.version then
+					finishPick(sim, nil, "tape")
+				end
+				setBall(sim, BallSim.tapeDeflect(ball.traj, evT), ball.kind, ball.toucher, evT, ball.serve)
+			elseif ev == "antenna" then
+				local side = if Trajectory.velocityAt(ball.traj, evT).X > 0 then "A" else "B"
+				local winner = Rules.pointWinner(sim.rally, side :: any, false, "Antenna")
+				local expected = Checks.expectedWinner(sim.recount, side, false, "Antenna")
+				if winner ~= expected then
+					violate(sim, `antenna: Rules.pointWinner {winner} vs recount {expected}`)
+				end
+				if sim.pick and sim.pick.version == ball.version then
+					finishPick(sim, nil, "antenna")
+				end
+				endRally(sim, winner, "Antenna", `side {side}`)
+				return
+			else
+				landRally(
+					sim,
+					plan.landPos,
+					Court.isIn(plan.landPos),
+					if Court.isIn(plan.landPos) then "In" else "Out"
+				)
+				return
+			end
+		else
+			a = bt
+		end
+	end
+	local ball = sim.ball
+	if ball and not sim.ended then
+		local pos = Trajectory.positionAt(ball.traj, g)
+		if g < ball.plan.landTime and Court.isOutOfBounds(pos) then
+			landRally(sim, pos, false, "Out")
+			return
+		end
+		-- Stillpoint: an armed spike press of a bot whose task wants it, with a legal contact now.
+		if touchesOpen then
+			for _, b in sim.bots do
+				local press, task = b.press, b.task
+				if press and press.kind == "Spike" and task and task.stillpoint and b.air then
+					local why = liveReason(sim, b, g, "Spike")
+					if not why and (ball.toucher == b.id or ball.kind == "JumpToss") then
+						why = "own_touch"
+					end
+					if not why then
+						why = spikeContactReason(sim, b, g, gPrev)
+					end
+					local reason = TechniqueMath.stillpointReason({
+						enabled = Config.Techniques.StillpointEnabled,
+						slot = 1,
+						cooldownLeft = TechniqueMath.cooldownLeft(b.stillpointReadyAt, g),
+						frozen = FreezeClock.isFrozen(sim.clock, sim.real),
+						contactReason = why,
+					})
+					if reason == nil then
+						beginFreeze(sim, b)
+						return
+					elseif reason ~= "out_of_range" then
+						task.stillpoint = false -- spike normally instead
+						bump(sim, "stillpointRejected_" .. reason)
+					end
+				end
+			end
+		end
+	end
+end
+
+-- Frames / rallies ------------------------------------------------------------------------------------------------
+
+local function checkFrame(sim: Sim)
+	for _, b in sim.bots do
+		check(sim, Checks.ranges(b))
+		check(sim, Checks.stuck(b, sim.game, sim.dt))
+	end
+	if sim.game - sim.rallyStart > MatchSim.MAX_RALLY then
+		violate(sim, `rally running {sim.game - sim.rallyStart} s`)
+	end
+end
+
+function MatchSim.frame(sim: Sim)
+	sim.frame += 1
+	local gPrev = sim.game
+	local scoreBefore = { A = sim.score.A, B = sim.score.B }
+	sim.real += sim.dt
+	if sim.freeze then
+		endFreeze(sim)
+	end
+	sim.game = FreezeClock.shift(sim.clock, sim.real)
+	check(sim, Checks.clock(gPrev, sim.game))
+	local f = sim.freeze
+	if f then
+		local ball = sim.ball :: Ball
+		check(
+			sim,
+			Checks.freeze(f.start, sim.real, sim.dt, f.contact, Trajectory.positionAt(ball.traj, sim.game))
+		)
+		if ball.version ~= f.version then
+			violate(sim, "ball changed during the freeze")
+		end
+		return
+	end
+	if not sim.ended then
+		replan(sim)
+		for _, b in sim.bots do
+			stepBot(sim, b, gPrev, sim.game)
+		end
+		stepBall(sim, gPrev, sim.game)
+	end
+	check(sim, Checks.score(scoreBefore, sim.score, sim.ended))
+	checkFrame(sim)
+end
+
+-- Plays one rally (serve to point). Returns the winner.
+function MatchSim.rally(sim: Sim): string
+	sim.rallyNo += 1
+	sim.ended = nil
+	sim.ball = nil
+	sim.pick = nil
+	sim.freeze = nil
+	sim.lostSpike = {}
+	sim.touchesThisRally = 0
+	sim.lastTouch = nil
+	sim.lastSide = 0
+	sim.log = {}
+	local serving = sim.servingTeam
+	sim.rally = Rules.newRally(serving :: any)
+	sim.recount =
+		{ team = nil, count = 0, last = nil, lastBlock = false, serving = serving, serveLive = false }
+	sim.rallyStart = sim.game
+	local n = sim.opts.teamSize
+	for _, b in sim.bots do
+		local pos = BotBrain.baseSpot(b.side, b.slot, n)
+		b.pos, b.prevPos, b.vel = pos, pos, Vector3.zero
+		b.facing = BotBrain.netFacing(b.side)
+		b.air, b.dive, b.chargeFrom, b.spikeFrom, b.press = nil, nil, nil, nil, nil
+		b.blockHeld, b.stance, b.passive, b.serveHoldFrom = false, false, false, nil
+		b.lastGroundedX = pos.X
+		b.task = { kind = "base", goal = pos, goalAt = sim.game, facing = b.facing }
+	end
+	local server: Bot? = nil
+	for _, b in sim.bots do
+		if b.team == serving and b.slot == sim.serverIdx[serving] then
+			server = b
+		end
+	end
+	local s = server :: Bot
+	local spot = Vector3.new(
+		s.side * (Court.halfLength() + Config.Serve.BaselineGap),
+		STAND,
+		BotBrain.range(sim.rng, -20, 20)
+	)
+	s.pos, s.prevPos, s.lastGroundedX = spot, spot, spot.X
+	s.task = BotBrain.serveTask(sim.rng, s.side, sim.game, spot)
+	s.serveHoldFrom = sim.game
+	log(sim, `rally {sim.rallyNo}: {serving} serves ({s.id}), score {sim.score.A}-{sim.score.B}`)
+	while not sim.ended do
+		MatchSim.frame(sim)
+		if
+			not sim.ball
+			and not sim.ended
+			and s.serveHoldFrom
+			and sim.game - s.serveHoldFrom > Config.Serve.Clock
+		then
+			faultRally(sim, serving, "ServeClock")
+		end
+	end
+	-- Point-scored pause: stamina / Zone timers run on.
+	local pause = Config.Rules.PointScoredDuration
+	sim.real += pause
+	sim.game = FreezeClock.shift(sim.clock, sim.real)
+	for _, b in sim.bots do
+		Stamina.tick(b.stamina, pause, sim.game, false)
+	end
+	return sim.ended :: string
+end
+
+-- Runs `rallies` rallies; returns the stats.
+function MatchSim.run(opts: Options, rallies: number): (Stats, Sim)
+	local sim = MatchSim.new(opts)
+	for _ = 1, rallies do
+		MatchSim.rally(sim)
+	end
+	return sim.stats, sim
+end
+
+return MatchSim

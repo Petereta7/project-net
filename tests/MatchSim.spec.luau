@@ -1,0 +1,269 @@
+--!strict
+-- T-081 headless bot matches: fixed-seed CI runs (200 rallies at 60 fps, 50 at 30, 50 at 144; team sizes 1..6) with zero
+-- invariant violations, plus one deliberately broken state per invariant to prove it fires.
+
+local BallSim = require("../src/shared/BallSim")
+local BotBrain = require("./BotBrain")
+local Config = require("../src/shared/Config")
+local Court = require("../src/shared/Court")
+local MatchSim = require("./MatchSim")
+local Rules = require("../src/shared/Rules")
+local Trajectory = require("../src/shared/Trajectory")
+local expect = require("./expect")
+
+local Checks = MatchSim.Checks
+
+-- Runs `sims` matches of `rallies` rallies each (team size cycling 1..6, practice cooldown so Stillpoint is used a lot).
+local function runBatch(fps: number, seed0: number, sims: number, rallies: number): MatchSim.Stats
+	local total: MatchSim.Stats = {}
+	for i = 1, sims do
+		local stats = MatchSim.run(
+			{ fps = fps, teamSize = (i - 1) % 6 + 1, seed = seed0 + i, practice = true },
+			rallies
+		)
+		for k, v in stats do
+			total[k] = (total[k] or 0) + v
+		end
+	end
+	return total
+end
+
+local function fires(fn: () -> (), needle: string)
+	local ok, err = pcall(fn)
+	expect.equal(ok, false, `expected a violation containing "{needle}"`)
+	local text = tostring(err)
+	expect.truthy(string.find(text, needle, 1, true) ~= nil, `"{needle}" in: {string.sub(text, 1, 200)}`)
+	expect.truthy(string.find(text, "seed", 1, true) ~= nil, "the violation names the seed")
+end
+
+local function bot(): MatchSim.Bot
+	local sim = MatchSim.new({ fps = 60, teamSize = 1, seed = 1 })
+	return sim.bots[1]
+end
+
+return function(test)
+	test("CI: 200 rallies at 60 fps, zero violations", function()
+		local s = runBatch(60, 81000, 10, 20)
+		expect.equal(s.rallies, 200)
+		expect.truthy(
+			(s.touch_Spike or 0) > 0 and (s.touch_Receive or 0) > 0 and (s.touch_Set or 0) > 0,
+			"touches"
+		)
+		expect.truthy((s.touch_Block or 0) > 0 and (s.touch_Dive or 0) > 0, "blocks and dives")
+		expect.truthy(
+			(s.stillpoints or 0) > 0 and (s.pickRed or 0) + (s.pickBlue or 0) > 0,
+			"Stillpoint picks"
+		)
+	end)
+
+	test("CI: 50 rallies at 30 fps, zero violations", function()
+		expect.equal(runBatch(30, 83000, 5, 10).rallies, 50)
+	end)
+
+	test("CI: 50 rallies at 144 fps, zero violations", function()
+		expect.equal(runBatch(144, 84000, 5, 10).rallies, 50)
+	end)
+
+	test("same seed -> same match (reproducible)", function()
+		local a = MatchSim.run({ fps = 60, teamSize = 3, seed = 7, practice = true }, 5)
+		local b = MatchSim.run({ fps = 60, teamSize = 3, seed = 7, practice = true }, 5)
+		for k, v in a do
+			expect.equal(b[k], v, k)
+		end
+	end)
+
+	-- One broken state per invariant ---------------------------------------------------------------------------
+
+	test("net: a crossing below the net top / outside the antennas is reported, a clean one isn't", function()
+		expect.truthy(Checks.crossing(Vector3.new(0, Court.netTopY() - 0.5, 0)), "through the net")
+		expect.truthy(
+			Checks.crossing(Vector3.new(0, 20, BallSim.crossingHalfWidth() + 0.5)),
+			"outside the antenna"
+		)
+		expect.equal(Checks.crossing(Vector3.new(0, Court.netTopY() + 2, 0)), nil)
+	end)
+
+	test("net: the frame loop catches a ball whose plan lost its net hit (broken state)", function()
+		local sim = MatchSim.new({ fps = 60, teamSize = 1, seed = 5 })
+		sim.lastSide = -1
+		local traj = Trajectory.new(Vector3.new(-10, 5, 0), Vector3.new(40, 0, 0), 0, nil, 0.0001, 0)
+		local plan = BallSim.plan(traj)
+		expect.truthy(plan.netTime ~= nil, "this path hits the net")
+		plan.netTime, plan.netPos = nil, nil
+		sim.ball = {
+			traj = traj,
+			plan = plan,
+			kind = "Spike",
+			toucher = 1,
+			issuedAt = 0,
+			version = 1,
+			serve = false,
+		}
+		sim.planned = 1
+		fires(function()
+			for _ = 1, 60 do
+				MatchSim.frame(sim)
+			end
+		end, "passed through the net")
+	end)
+
+	test("touches: the recount predicts Rules' faults and flags a mismatch", function()
+		local r: MatchSim.Recount =
+			{ team = nil, count = 0, last = nil, lastBlock = false, serving = "A", serveLive = false }
+		Checks.applyRecount(r, "Serve", 1, "A")
+		expect.equal(Checks.predictFault(r, "Receive", 2, "A", false), "ServeTouch")
+		Checks.applyRecount(r, "Receive", 101, "B")
+		expect.equal(Checks.predictFault(r, "Set", 101, "B", false), "DoubleTouch")
+		expect.equal(Checks.predictFault(r, "Set", 101, "B", true), nil, "1v1 allows it")
+		Checks.applyRecount(r, "Set", 102, "B")
+		Checks.applyRecount(r, "Spike", 103, "B")
+		expect.equal(Checks.predictFault(r, "Receive", 101, "B", false), "FourTouches")
+		expect.equal(Checks.predictFault(r, "Block", 1, "A", false), nil)
+		Checks.applyRecount(r, "Block", 1, "A")
+		expect.equal(Checks.predictFault(r, "Receive", 1, "A", false), nil, "after its own block")
+		local state = Rules.newRally("A")
+		state.possession, state.touches, state.lastToucher = "B", 4, 103
+		expect.truthy(Checks.touches(state, r), "4 touches")
+		state.touches = 2
+		expect.truthy(Checks.touches(state, r), "Rules vs recount")
+	end)
+
+	test("score: a change without a rally end, or by 2, is reported", function()
+		expect.truthy(Checks.score({ A = 3, B = 4 }, { A = 4, B = 4 }, nil), "no rally end")
+		expect.truthy(Checks.score({ A = 3, B = 4 }, { A = 5, B = 4 }, "A"), "two points")
+		expect.truthy(Checks.score({ A = 3, B = 4 }, { A = 4, B = 4 }, "B"), "wrong team")
+		expect.equal(Checks.score({ A = 3, B = 4 }, { A = 4, B = 4 }, "A"), nil)
+		expect.equal(Checks.score({ A = 24, B = 23 }, { A = 0, B = 0 }, "A"), nil, "set over")
+	end)
+
+	test("score: the recount's winner agrees with Rules.pointWinner", function()
+		local r: MatchSim.Recount =
+			{ team = "B", count = 1, last = 101, lastBlock = false, serving = "A", serveLive = false }
+		local s = Rules.newRally("A")
+		s.possession = "B"
+		for _, case in
+			{ { "A", true, "In" }, { "B", true, "In" }, { "A", false, "Out" }, { "B", false, "Antenna" } }
+		do
+			local side, isIn, reason = case[1] :: string, case[2] :: boolean, case[3] :: string
+			expect.equal(
+				Checks.expectedWinner(r, side, isIn, reason),
+				Rules.pointWinner(s, side :: any, isIn, reason :: any),
+				`{side} {reason}`
+			)
+		end
+	end)
+
+	test("stuck: over-long jump charge / serve hold / dive / press buffer are reported", function()
+		local dt = 1 / 60
+		local b = bot()
+		b.chargeFrom = 0
+		expect.truthy(Checks.stuck(b, Config.Jump.ChargeTime + 2 * dt, dt), "charge")
+		expect.equal(Checks.stuck(b, Config.Jump.ChargeTime + dt * 0.5, dt), nil)
+		b.chargeFrom = nil
+		b.serveHoldFrom = 0
+		expect.truthy(Checks.stuck(b, Config.Serve.Clock + 2 * dt, dt), "serve hold")
+		b.serveHoldFrom = nil
+		b.dive = { at = 0, dir = Vector3.xAxis, start = Vector3.zero, used = false }
+		expect.truthy(Checks.stuck(b, Config.Dive.Duration + Config.Dive.Recovery + 2 * dt, dt), "dive")
+		b.dive = nil
+		b.press = { kind = "Set", from = 0, untilT = Config.Set.BufferTime }
+		expect.truthy(Checks.stuck(b, Config.Set.BufferTime + 2 * dt, dt), "press")
+		b.press = nil
+		b.air = { t0 = 0, start = Vector3.zero, hvel = Vector3.zero, vy0 = 1, landAt = 1 }
+		expect.truthy(Checks.stuck(b, 30, dt), "air")
+	end)
+
+	test("stuck: a rally that never ends is reported (broken state)", function()
+		local sim = MatchSim.new({ fps = 60, teamSize = 1, seed = 3 })
+		sim.rallyStart = -MatchSim.MAX_RALLY - 1
+		fires(function()
+			MatchSim.frame(sim)
+		end, "rally running")
+	end)
+
+	test("freeze: over-long or a moving ball is reported", function()
+		local dt = 1 / 60
+		local p = Vector3.new(1, 2, 3)
+		expect.truthy(
+			Checks.freeze(0, Config.Techniques.Stillpoint.FreezeTime + 2 * dt, dt, p, p),
+			"too long"
+		)
+		expect.truthy(Checks.freeze(0, 0.5, dt, p, p + Vector3.new(0, 0.01, 0)), "moved")
+		expect.equal(Checks.freeze(0, 0.5, dt, p, p), nil)
+	end)
+
+	test(
+		"ranges: stamina / Zone points outside their bounds are reported (broken state in a running sim)",
+		function()
+			local b = bot()
+			b.stamina.value = -1
+			expect.truthy(Checks.ranges(b), "stamina < 0")
+			b.stamina.value = 10
+			b.zone.points = Config.Zone.MaxPoints + 1
+			expect.truthy(Checks.ranges(b), "Zone > max")
+			local sim = MatchSim.new({ fps = 60, teamSize = 2, seed = 9 })
+			sim.bots[2].stamina.value = -5
+			fires(function()
+				MatchSim.frame(sim)
+			end, "stamina")
+		end
+	)
+
+	test("clock: game time going backwards is reported", function()
+		expect.truthy(Checks.clock(5, 4.99))
+		expect.equal(Checks.clock(5, 5), nil)
+	end)
+
+	test("pick: red touched / blue untouched / landing off the cell are reported", function()
+		local function pick(blue: boolean, touched: string?): MatchSim.Pick
+			return {
+				hitter = 1,
+				cell = Vector3.new(20.5, 0, 3.5),
+				blue = blue,
+				reason = if blue then "block" else nil,
+				version = 1,
+				defenders = {},
+				touched = touched,
+				nearest = nil,
+				landed = false,
+				done = true,
+			}
+		end
+		local on = Vector3.new(20.5, BallSim.floorContactY(), 3.5)
+		expect.truthy(Checks.pick(pick(false, "block"), nil, "touch"), "red touched")
+		expect.truthy(Checks.pick(pick(true, nil), on, "In"), "blue untouched")
+		expect.truthy(Checks.pick(pick(false, nil), on + Vector3.new(0.2, 0, 0), "In"), "off the cell")
+		expect.truthy(Checks.pick(pick(false, nil), nil, "net"), "not a landing")
+		expect.equal(Checks.pick(pick(false, nil), on + Vector3.new(0.05, 0, 0), "In"), nil)
+		expect.equal(Checks.pick(pick(true, "block"), nil, "touch"), nil)
+	end)
+
+	test("BotBrain: attack plan puts the spike hand at the ball at the contact time", function()
+		local side = -1
+		local facing = BotBrain.netFacing(side)
+		local g = 80
+		local traj = Trajectory.new(Vector3.new(-6, 14, 0), Vector3.new(0, 15, 0), 0, nil, g, 0)
+		local me: BotBrain.BotView = {
+			id = 1,
+			team = "A",
+			side = side,
+			pos = Vector3.new(-8, BotBrain.STANDING_Y, 0),
+			facing = facing,
+			airborne = false,
+			busy = false,
+			stamina = 100,
+			role = "hitter",
+			slot = 2,
+		}
+		local a = BotBrain.planAttack(me, traj, 0, 2, facing, false, false)
+		expect.truthy(a, "a plan")
+		local plan = a :: BotBrain.AttackPlan
+		local tau = plan.tc - plan.jumpAt
+		local rootY = BotBrain.STANDING_Y + BotBrain.rise(BotBrain.launchVy(plan.charge, false), tau)
+		local hand = Vector3.new(plan.takeoff.X, rootY, plan.takeoff.Z)
+			+ Vector3.yAxis * Config.Spike.HandUp
+			+ facing * Config.Spike.HandForward
+		local ball = Trajectory.positionAt(traj, plan.tc)
+		expect.truthy((hand - ball).Magnitude <= 1.5, `hand {hand} vs ball {ball}`)
+	end)
+end
