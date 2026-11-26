@@ -17,3 +17,4 @@ T-077 claimed by A @ 2026-11-25 22:20 PST
 T-067 claimed by A @ 2026-11-25 22:08 PST
 T-068 claimed by A @ 2026-11-25 22:30 PST
 T-068 follow-up (R-039 + R-041 + A-043 + owed Studio runs) claimed by A @ 2026-11-25 23:05 PST
+T-080 (+ X-009) claimed by A @ 2026-11-25 23:21 PST
