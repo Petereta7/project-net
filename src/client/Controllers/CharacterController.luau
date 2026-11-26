@@ -45,6 +45,7 @@ local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local DiveMath = require(ReplicatedStorage.Shared.DiveMath)
+local InputLogic = require(ReplicatedStorage.Shared.InputLogic)
 local JumpMath = require(ReplicatedStorage.Shared.JumpMath)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Stamina = require(ReplicatedStorage.Shared.Stamina)
@@ -74,6 +75,13 @@ local lastPoseSend = 0
 
 local charging = false
 local chargeStart = 0
+-- T-072 (e): Jump went down when no charge could start (air, dive, Recharge, our take-off frames) and is still held:
+-- the charge starts the first frame one may (InputLogic.jumpResumes).
+local jumpPending = false
+-- T-072 (f): os.clock of our last jump release and whether the character has been airborne since (the take-off frames
+-- are InputLogic.insideOwnTakeoff: no second ground charge, a Dive press there is an air press).
+local jumpReleasedAt: number? = nil
+local jumpBeenAirborne = false
 
 local diveQueuedUntil = 0 -- os.clock: Q pressed in the air dives on touchdown until then
 local diveStartClock: number? = nil -- os.clock of the running dive's start
@@ -97,6 +105,17 @@ end
 
 local function isGrounded(h: Humanoid): boolean
 	return h.FloorMaterial ~= Enum.Material.Air
+end
+
+-- T-072: on the floor but inside our own released jump (before FloorMaterial = Air)?
+local function insideTakeoff(h: Humanoid): boolean
+	return InputLogic.insideOwnTakeoff(
+		jumpReleasedAt,
+		jumpBeenAirborne,
+		not isGrounded(h),
+		os.clock(),
+		Tune.get("Spike.TakeoffGrace")
+	)
 end
 
 local getNetPose: () -> (string, number) -- defined below (needs the dive / charge state)
@@ -179,6 +198,7 @@ local function releaseJump()
 	h:ChangeState(Enum.HumanoidStateType.Jumping)
 	floatArmed = true
 	floatLaunched = false
+	jumpReleasedAt, jumpBeenAirborne = os.clock(), false -- T-072
 	ActionController:OnTakeoff(os.clock()) -- T-052: LMB held from the ground starts the spike charge at this take-off
 end
 
@@ -296,6 +316,7 @@ local function tryDive(h: Humanoid)
 	end
 	diveQueuedUntil = 0
 	charging = false
+	jumpPending = InputController:IsDown("Jump") -- T-072 (e): a held Space charges when the dive ends
 	floatArmed = false -- T-036: no float during a dive
 	diveDir = DiveMath.direction(h.MoveDirection, root.CFrame.LookVector)
 	diveStartClock = os.clock()
@@ -425,7 +446,14 @@ local function update()
 		return
 	end
 	local grounded = isGrounded(h)
-	if grounded and os.clock() <= diveQueuedUntil then
+	if jumpReleasedAt then -- T-072: our take-off frames end once airborne; landed clears the release
+		if not grounded then
+			jumpBeenAirborne = true
+		elseif jumpBeenAirborne then
+			jumpReleasedAt = nil
+		end
+	end
+	if grounded and not insideTakeoff(h) and os.clock() <= diveQueuedUntil then
 		tryDive(h)
 		return
 	end
@@ -441,6 +469,9 @@ local function update()
 
 	if recharging then
 		h.WalkSpeed = 0
+		if charging then
+			jumpPending = InputController:IsDown("Jump") -- T-072 (e): resumes when Recharge goes up
+		end
 		charging = false
 	elseif stance then
 		h.WalkSpeed = Tune.get("Movement.WalkSpeed") * Config.Movement.BumpStanceSpeedMultiplier
@@ -451,6 +482,23 @@ local function update()
 	end
 	if charging and not grounded then
 		charging = false -- walked off a ledge mid-charge
+		jumpPending = true -- T-072 (e): still held -> charges on landing
+	end
+	if
+		InputLogic.jumpResumes(
+			jumpPending,
+			InputController:IsDown("Jump"),
+			charging,
+			grounded,
+			insideTakeoff(h),
+			recharging,
+			diving()
+		)
+	then
+		jumpPending = false
+		charging = true -- T-072 (e): Space held from the air / dive / Recharge / take-off frames
+		chargeStart = os.clock()
+		print("[NET] Jump charge from a held Space")
 	end
 
 	if
@@ -487,6 +535,8 @@ end
 local function onCharacter(character: Model)
 	humanoid = nil
 	charging = false
+	jumpPending = false
+	jumpReleasedAt = nil
 	diveStartClock = nil
 	diveQueuedUntil = 0
 	diveVelocity = nil
@@ -571,11 +621,22 @@ function CharacterController:Start()
 		if action == "Jump" then
 			local h = humanoid
 			if isDown then
-				if h and isGrounded(h) and not InputController:IsDown("Recharge") and not diving() then
+				if
+					h
+					and InputLogic.jumpMayCharge(
+						isGrounded(h),
+						insideTakeoff(h),
+						InputController:IsDown("Recharge"),
+						diving()
+					)
+				then
 					charging = true
 					chargeStart = os.clock()
+				else
+					jumpPending = true -- T-072 (e): charges the first frame it may, while still held
 				end
 			else
+				jumpPending = false
 				releaseJump()
 			end
 		elseif action == "Sprint" and not isDown then
@@ -583,9 +644,10 @@ function CharacterController:Start()
 		elseif action == "Dive" and isDown then
 			local h = humanoid
 			if h and h.Health > 0 then
-				if isGrounded(h) then
+				local decision = InputLogic.diveDecision(isGrounded(h), insideTakeoff(h), diving())
+				if decision == "now" then
 					tryDive(h)
-				elseif not diving() then
+				elseif decision == "queue" then
 					diveQueuedUntil = os.clock() + Tune.get("Dive.LandBuffer") -- T-024: dive on touchdown
 				end
 			end

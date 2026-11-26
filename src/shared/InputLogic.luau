@@ -1,0 +1,328 @@
+--!strict
+-- InputLogic (T-072): the press / release / transition decisions of ActionController and CharacterController as pure
+-- code, so tests/InputWindows.spec.luau (and tools/input_windows.luau) can drive them frame by frame through every
+-- input x state-transition window (−3 … +3 frames) and flag dropped / doubled / wrong actions.
+--
+-- Touch input (ActionController): one mutable `State` per local character. `onInput`, `onTakeoff` and `step` update
+-- it and return the effects the controller must carry out (send a toss, fire / arm a touch, play a pose, log):
+--   "TossJump" | "TossFloater"   serve toss request (T-049 / T-048)
+--   "TryServe"                    floater hit press (T-048: hit now or arm Serve.BufferTime)
+--   "ReceiveStart"                receive charge started (drop an armed receive)
+--   "ReceiveRelease"              receive charge released (fire now or arm)
+--   "SpikeStart"                  spike charge started in the air (drop an armed spike)
+--   "SpikeStartTakeoffPress"      R-029: press inside our take-off frames, charge starts now with the take-off grace
+--   "SpikeFromTakeoff"            T-052: LMB held from the ground, charge starts at the take-off clock
+--   "SpikeRelease"                swing (Spike / Feint one-shot), fire now or arm; spikeChargeStart / spikeFeint
+--                                 still hold the released charge's values
+--   "SpikeCancel"                 landed during the charge (no swing)
+--   "Feint"                       RMB turned the running charge into a feint
+--   "Set" | "BackSet"             set press (fire now or arm)
+--   "DiveResume"                  the dive ended; held RMB / LMB count again (T-072)
+--
+-- T-072 fixes (each found by the window harness, see STATUS):
+--   (a) LMB pressed 1–3 frames before RMB on the ground (or held through a landing / dive end into the stance) now
+--       charges the receive: in the stance, an LMB held since the ground that no ground action used starts the
+--       receive charge (`step`), as the GDD says "holding PrimaryHit charges".
+--   (b) An LMB press inside our own take-off frames (R-029 window) is a spike even when RMB is held: the stance needs
+--       the feet on the floor and not inside our released jump (`inStance`), so it no longer starts a receive charge
+--       that the take-off silently drops.
+--   (c) A spike charge the landing cancels while LMB is still held becomes a held-from-the-ground press (charges at
+--       our next take-off, or the receive in the stance via (a)) instead of a dead held button.
+--   (d) The dive end re-reads held RMB (block intent) and LMB (held from the ground); they were cleared at the dive
+--       start and a held button never sends a new press.
+--   (e) CharacterController: Jump pressed in the air / during a dive / while recharging / inside our own take-off
+--       frames is remembered while held (`jumpResumes`): the charge starts the first frame a charge may start
+--       (landing, dive end, Recharge up). Before, holding Space into a landing did nothing at all, and a second press
+--       in the take-off frames started a second ground charge (double jump).
+--   (f) CharacterController: Dive pressed inside our own take-off frames is an air press (queued for Dive.LandBuffer)
+--       instead of a dive while the jump launches (`diveDecision`).
+
+local TouchMath = require("./TouchMath")
+
+local InputLogic = {}
+
+-- What the controllers read from the world this frame.
+export type Env = {
+	now: number, -- os.clock
+	airborne: boolean, -- Humanoid.FloorMaterial == Air
+	holdingServe: boolean, -- character attribute NetServeHold
+	ownTossLive: boolean, -- the drawn ball is our own floater toss
+	diving: boolean, -- DiveMath.busy for our dive
+	primaryDown: boolean, -- InputController:IsDown("PrimaryHit")
+	bumpDown: boolean, -- InputController:IsDown("BumpStance")
+	grace: number, -- Spike.TakeoffGrace
+}
+
+export type State = {
+	spikeCharging: boolean,
+	spikeChargeStart: number,
+	spikeFeint: boolean,
+	-- T-052: os.clock of the take-off that started the charge (nil = started in the air), airborne since?
+	spikeTakeoffAt: number?,
+	spikeBeenAirborne: boolean,
+	receiveCharging: boolean,
+	receiveChargeStart: number,
+	-- T-052: LMB went down on the ground and is still held / it was used by a ground action.
+	lmbHeldFromGround: boolean,
+	lmbConsumed: boolean,
+	-- R-029: os.clock of our last own jump release (nil = none / landed since), airborne since?
+	jumpReleasedAt: number?,
+	jumpBeenAirborne: boolean,
+	blockHeld: boolean, -- T-023
+	tossRmbHeld: boolean, -- T-049
+	wasDiving: boolean, -- T-072 (d)
+}
+
+function InputLogic.new(): State
+	return {
+		spikeCharging = false,
+		spikeChargeStart = 0,
+		spikeFeint = false,
+		spikeTakeoffAt = nil,
+		spikeBeenAirborne = true,
+		receiveCharging = false,
+		receiveChargeStart = 0,
+		lmbHeldFromGround = false,
+		lmbConsumed = false,
+		jumpReleasedAt = nil,
+		jumpBeenAirborne = false,
+		blockHeld = false,
+		tossRmbHeld = false,
+		wasDiving = false,
+	}
+end
+
+-- CharacterAdded: everything back to idle.
+function InputLogic.reset(s: State)
+	for k, v in InputLogic.new() :: any do
+		(s :: any)[k] = v
+	end
+	s.jumpReleasedAt = nil
+	s.spikeTakeoffAt = nil
+end
+
+-- R-029 / T-072: on the floor but inside our own released jump (the frames between the release and the root leaving
+-- the floor): released, not airborne since, at most `grace` s ago. A walk-off has no release.
+function InputLogic.insideOwnTakeoff(
+	releasedAt: number?,
+	beenAirborne: boolean,
+	airborne: boolean,
+	now: number,
+	grace: number
+): boolean
+	if airborne or releasedAt == nil or beenAirborne then
+		return false
+	end
+	local since = now - releasedAt
+	return since >= 0 and since <= grace
+end
+
+local function landed(s: State, env: Env): boolean
+	return s.jumpBeenAirborne and not env.airborne
+end
+
+-- R-029: is a PrimaryHit press an air press right now?
+function InputLogic.pressIsAir(s: State, env: Env): boolean
+	return TouchMath.spikePressKind(env.airborne, s.jumpReleasedAt, env.now, env.grace, landed(s, env))
+		== "air"
+end
+
+-- T-015 bump stance: RMB held on the floor (not a jump-toss RMB). T-072 (b): not inside our own take-off frames.
+function InputLogic.inStance(s: State, env: Env): boolean
+	return env.bumpDown and not s.tossRmbHeld and not InputLogic.pressIsAir(s, env)
+end
+
+local function startSpike(s: State, takeoffAt: number?, now: number)
+	s.spikeCharging = true
+	s.spikeChargeStart = takeoffAt or now
+	s.spikeFeint = false
+	s.spikeTakeoffAt = takeoffAt
+	s.spikeBeenAirborne = takeoffAt == nil
+end
+
+local function startReceive(s: State, now: number)
+	s.receiveCharging = true
+	s.receiveChargeStart = now
+	s.lmbHeldFromGround, s.lmbConsumed = true, true
+end
+
+-- T-052: does the floor cancel the running charge / armed release this frame (TouchMath.spikeLandingCancels)?
+-- Notes "airborne since the take-off" as a side effect (idempotent within a frame).
+function InputLogic.spikeFloorCancels(s: State, env: Env): boolean
+	if env.airborne then
+		s.spikeBeenAirborne = true
+	end
+	return TouchMath.spikeLandingCancels(
+		env.airborne,
+		s.spikeBeenAirborne,
+		if s.spikeTakeoffAt then env.now - s.spikeTakeoffAt else nil,
+		env.grace
+	)
+end
+
+-- An action went down / up (InputController.Changed). Presses during a dive are ignored; releases still clear state.
+function InputLogic.onInput(s: State, action: string, isDown: boolean, env: Env): { string }
+	if isDown and env.diving then
+		return {}
+	end
+	if action == "BumpStance" and isDown and not env.airborne and env.holdingServe then
+		s.tossRmbHeld = true
+		return { "TossJump" }
+	end
+	if action == "BumpStance" and isDown and not env.airborne then
+		s.lmbConsumed = true -- T-052: a held LMB that entered the bump stance is a receive, not a spike
+	end
+	if action == "PrimaryHit" then
+		if isDown and not env.airborne and env.holdingServe then
+			s.lmbHeldFromGround = false
+			return { "TossFloater" }
+		elseif isDown and not env.airborne and env.ownTossLive then
+			s.lmbHeldFromGround = false
+			return { "TryServe" }
+		end
+		if isDown then
+			s.lmbHeldFromGround = false
+			if InputLogic.pressIsAir(s, env) then -- T-072 (b): before the stance check
+				if env.airborne then
+					startSpike(s, nil, env.now)
+					return { "SpikeStart" }
+				end
+				startSpike(s, env.now, env.now) -- R-029: with the T-052 take-off grace
+				return { "SpikeStartTakeoffPress" }
+			elseif InputLogic.inStance(s, env) then
+				startReceive(s, env.now)
+				return { "ReceiveStart" }
+			end
+			s.lmbHeldFromGround, s.lmbConsumed = true, false -- T-052: charges at our take-off, if still held
+			return {}
+		end
+		s.lmbHeldFromGround = false
+		if s.spikeCharging then
+			s.spikeCharging = false
+			return { "SpikeRelease" }
+		elseif InputLogic.inStance(s, env) and s.receiveCharging then
+			s.receiveCharging = false
+			return { "ReceiveRelease" }
+		end
+		s.receiveCharging = false
+		return {}
+	elseif (action == "SetForward" or action == "SetBackward") and isDown then
+		return { if action == "SetBackward" then "BackSet" else "Set" }
+	elseif action == "BumpStance" and isDown and s.spikeCharging then
+		if not s.spikeFeint then
+			s.spikeFeint = true
+			return { "Feint" }
+		end
+	elseif action == "BumpStance" and isDown then
+		s.blockHeld = true -- T-023: no spike charge running -> block intent
+	elseif action == "BumpStance" and not isDown then
+		s.receiveCharging = false -- stance dropped mid-charge
+		s.blockHeld = false
+		s.tossRmbHeld = false
+	end
+	return {}
+end
+
+-- T-052: CharacterController released our charged jump at os.clock `at` (the take-off frame).
+function InputLogic.onTakeoff(s: State, at: number, env: Env): { string }
+	s.jumpReleasedAt, s.jumpBeenAirborne = at, false -- R-029
+	local held = s.lmbHeldFromGround and env.primaryDown
+	if env.diving or not TouchMath.spikeStartFromGround(held, s.lmbConsumed, true) then
+		return {}
+	end
+	s.lmbHeldFromGround = false
+	startSpike(s, at, at)
+	return { "SpikeFromTakeoff" }
+end
+
+-- T-024: our dive started: every charge and held intent is dropped.
+function InputLogic.onDiveStart(s: State)
+	s.receiveCharging = false
+	s.spikeCharging = false
+	s.blockHeld = false
+	s.lmbHeldFromGround = false
+	s.wasDiving = true
+end
+
+-- Every frame (ActionController.stepBuffers, before the armed buffers): landing bookkeeping, the landing cancel, the
+-- dive-end resume and the held-LMB receive charge.
+function InputLogic.step(s: State, env: Env): { string }
+	local fx = {}
+	if s.jumpReleasedAt then -- R-029: clear our released jump once it has landed
+		if env.airborne then
+			s.jumpBeenAirborne = true
+		elseif s.jumpBeenAirborne then
+			s.jumpReleasedAt = nil
+		end
+	end
+	if s.wasDiving and not env.diving then -- T-072 (d)
+		s.blockHeld = env.bumpDown and not s.tossRmbHeld and not s.spikeCharging
+		s.lmbHeldFromGround, s.lmbConsumed = env.primaryDown, false
+		table.insert(fx, "DiveResume")
+	end
+	s.wasDiving = env.diving
+	if s.spikeCharging and InputLogic.spikeFloorCancels(s, env) then
+		s.spikeCharging = false
+		table.insert(fx, "SpikeCancel")
+		if env.primaryDown then -- T-072 (c)
+			s.lmbHeldFromGround, s.lmbConsumed = true, false
+		end
+	end
+	if
+		not env.diving
+		and not s.receiveCharging
+		and not s.spikeCharging
+		and s.lmbHeldFromGround
+		and env.primaryDown
+		and not env.airborne
+		and InputLogic.inStance(s, env)
+	then -- T-072 (a)
+		startReceive(s, env.now)
+		table.insert(fx, "ReceiveStart")
+	end
+	return fx
+end
+
+-- CharacterController (T-072 e): may a jump charge start now?
+function InputLogic.jumpMayCharge(
+	grounded: boolean,
+	insideTakeoff: boolean,
+	recharging: boolean,
+	diving: boolean
+): boolean
+	return grounded and not insideTakeoff and not recharging and not diving
+end
+
+-- T-072 (e): Jump held from a press that couldn't charge yet (pending) -> start the charge this frame?
+function InputLogic.jumpResumes(
+	pending: boolean,
+	jumpDown: boolean,
+	charging: boolean,
+	grounded: boolean,
+	insideTakeoff: boolean,
+	recharging: boolean,
+	diving: boolean
+): boolean
+	return pending
+		and jumpDown
+		and not charging
+		and InputLogic.jumpMayCharge(grounded, insideTakeoff, recharging, diving)
+end
+
+-- T-024 / T-072 (f): Dive pressed: "now" (on the floor, not in our take-off), "queue" (air: dives on touchdown within
+-- Dive.LandBuffer) or "none" (already diving).
+function InputLogic.diveDecision(
+	grounded: boolean,
+	insideTakeoff: boolean,
+	diving: boolean
+): "now" | "queue" | "none"
+	if diving then
+		return "none"
+	end
+	if grounded and not insideTakeoff then
+		return "now"
+	end
+	return "queue"
+end
+
+return InputLogic

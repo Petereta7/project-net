@@ -78,6 +78,7 @@ local Workspace = game:GetService("Workspace")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Court = require(ReplicatedStorage.Shared.Court)
 local DiveMath = require(ReplicatedStorage.Shared.DiveMath)
+local InputLogic = require(ReplicatedStorage.Shared.InputLogic)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Signal = require(ReplicatedStorage.Shared.Signal)
 local TouchReadout = require(ReplicatedStorage.Shared.TouchReadout)
@@ -134,8 +135,9 @@ local requestRemote: RemoteEvent
 
 local zoneActive = false
 local stamina: number = Config.Stamina.Max
-local receiveCharging = false
-local receiveChargeStart = 0
+-- T-072: the press / release / transition state (charges, held-from-ground, our jump release, block / toss RMB) lives
+-- in InputLogic so the window harness drives the same decisions.
+local st = InputLogic.new()
 -- T-021 input buffer: a release / press waiting for the ball to enter the hitbox (os.clock times).
 type ArmedReceive = { expires: number, releasedAt: number, charge: number }
 type ArmedSet = { expires: number, pressedAt: number, back: boolean }
@@ -146,23 +148,7 @@ local armedSet: ArmedSet? = nil
 local armedSpike: ArmedSpike? = nil
 local armedServe: ArmedServe? = nil -- T-048
 local tossRemote: RemoteEvent
--- T-019 spike charge (os.clock start) and whether RMB turned it into a feint.
-local spikeCharging = false
-local spikeChargeStart = 0
-local spikeFeint = false
--- T-052: LMB went down on the ground and is still held; it was used by a ground action (bump stance / receive charge).
-local lmbHeldFromGround = false
-local lmbConsumed = false
--- T-052: os.clock of the take-off that started the running charge / armed release (nil = started in the air), and
--- whether the character has been airborne since.
-local spikeTakeoffAt: number? = nil
-local spikeBeenAirborne = true
--- R-029: os.clock of our last own jump release (OnTakeoff; nil = none / landed since) and whether the character has
--- been airborne since it (airborne then back on the floor = landed -> cleared in stepBuffers).
-local jumpReleasedAt: number? = nil
-local jumpBeenAirborne = false
--- T-023 block: RMB held with block intent; the ball is inside the box since the last entry (fire once per entry).
-local blockHeld = false
+-- T-023 block: the ball is inside the box since the last entry (fire once per entry).
 local blockLatched = false
 -- T-024 dive: server-time start of the local dive (nil = none yet), its direction, and whether it already fired.
 local diveAt: number? = nil
@@ -188,18 +174,45 @@ local function airborne(): boolean
 	return humanoid ~= nil and humanoid.FloorMaterial == Enum.Material.Air
 end
 
-local tossRmbHeld = false -- T-049: RMB pressed for a jump toss, still held (not a stance)
+-- T-048: does our character hold the serve ball?
+local function holdingServe(): boolean
+	local character = player.Character
+	return character ~= nil and character:GetAttribute("NetServeHold") == true
+end
 
+-- T-048: is the drawn ball our own toss, still in the air?
+local function ownTossLive(): boolean
+	return BallRenderer:GetTrajectoryKind() == "Toss"
+		and BallRenderer:GetToucher() == player.UserId
+		and BallRenderer:GetBallPosition() ~= nil
+end
+
+-- T-024: is the local dive still running (lunge or recovery)?
+local function diving(): boolean
+	return DiveMath.busy(Workspace:GetServerTimeNow(), diveAt)
+end
+
+-- T-072: what InputLogic reads from the world this frame.
+local function env(): InputLogic.Env
+	return {
+		now = os.clock(),
+		airborne = airborne(),
+		holdingServe = holdingServe(),
+		ownTossLive = ownTossLive(),
+		diving = diving(),
+		primaryDown = InputController:IsDown("PrimaryHit"),
+		bumpDown = InputController:IsDown("BumpStance"),
+		grace = Tune.get("Spike.TakeoffGrace"),
+	}
+end
+
+-- T-015 bump stance (T-072: not inside our own take-off frames; see InputLogic.inStance).
 local function inStance(): boolean
-	local humanoid = getHumanoid()
-	return humanoid ~= nil
-		and not tossRmbHeld
-		and InputController:IsDown("BumpStance")
-		and humanoid.FloorMaterial ~= Enum.Material.Air
+	return getHumanoid() ~= nil and InputLogic.inStance(st, env())
 end
 
 local function receiveCharge(): number
-	return math.clamp((os.clock() - receiveChargeStart) / Tune.get("Receive.ChargeTime"), 0, 1)
+	return math.clamp((os.clock() - st.receiveChargeStart) / Tune.get("Receive.ChargeTime"), 0, 1)
 end
 
 local function hitboxMult(): number
@@ -245,19 +258,6 @@ local function serveFraction(root: BasePart): number?
 	end
 	local from = BallRenderer:GetPreviousBallPosition() or ballPos
 	return TouchMath.serveSweepFraction(from, ballPos, root.CFrame, hitboxMult(), 0)
-end
-
--- T-048: does our character hold the serve ball?
-local function holdingServe(): boolean
-	local character = player.Character
-	return character ~= nil and character:GetAttribute("NetServeHold") == true
-end
-
--- T-048: is the drawn ball our own toss, still in the air?
-local function ownTossLive(): boolean
-	return BallRenderer:GetTrajectoryKind() == "Toss"
-		and BallRenderer:GetToucher() == player.UserId
-		and BallRenderer:GetBallPosition() ~= nil
 end
 
 -- R-006: the server time the drawn ball entered the hitbox (interpolated between the previous and current frame by the
@@ -496,7 +496,7 @@ end
 
 -- T-023: is the block box active right now (held, airborne, in net range)?
 local function blockActiveNow(root: BasePart?): boolean
-	return root ~= nil and TouchMath.blockActive(blockHeld, airborne(), root.Position)
+	return root ~= nil and TouchMath.blockActive(st.blockHeld, airborne(), root.Position)
 end
 
 -- T-023: every frame: fire once when the drawn ball enters the active box moving into our court.
@@ -523,11 +523,6 @@ local function stepBlock()
 	if traj and TouchMath.blockIncoming(Trajectory.velocityAt(traj, clientTime), root.CFrame) then
 		fireBlock(root, clientTime)
 	end
-end
-
--- T-024: is the local dive still running (lunge or recovery)?
-local function diving(): boolean
-	return DiveMath.busy(Workspace:GetServerTimeNow(), diveAt)
 end
 
 -- T-024: send the dive receive (the ball just entered the active dive box) and predict the pop.
@@ -572,48 +567,14 @@ local function stepDive()
 	fireDive(root, clientTime)
 end
 
--- T-019: LMB pressed in the air: start charging (a new charge drops an armed release). T-052: `takeoffAt` = the
--- os.clock of our take-off when LMB was held from the ground (the charge starts exactly then).
-local function startSpike(takeoffAt: number?)
-	armedSpike = nil
-	spikeCharging = true
-	spikeChargeStart = takeoffAt or os.clock()
-	spikeFeint = false
-	spikeTakeoffAt = takeoffAt
-	spikeBeenAirborne = takeoffAt == nil
-end
-
--- T-052: does the floor cancel the running charge / armed release this frame (see TouchMath.spikeLandingCancels)?
-local function spikeFloorCancels(): boolean
-	local air = airborne()
-	if air then
-		spikeBeenAirborne = true
-	end
-	return TouchMath.spikeLandingCancels(
-		air,
-		spikeBeenAirborne,
-		if spikeTakeoffAt then os.clock() - spikeTakeoffAt else nil,
-		Tune.get("Spike.TakeoffGrace")
-	)
-end
-
--- T-019: drop a charge without swinging (landed).
-local function cancelSpike()
-	spikeCharging = false
-end
-
--- T-019: LMB released while charging: swing, then fire now or arm the buffer.
+-- T-019: LMB released while charging (InputLogic already ended the charge): swing, then fire now or arm the buffer.
 local function releaseSpike()
-	if not spikeCharging then
-		return
-	end
-	spikeCharging = false
 	local _, root = getHumanoid()
 	if not root then
 		return
 	end
-	local charge = TouchMath.spikeCharge(os.clock() - spikeChargeStart)
-	local feint = spikeFeint
+	local charge = TouchMath.spikeCharge(os.clock() - st.spikeChargeStart)
+	local feint = st.spikeFeint
 	ActionController.PoseEvent:Fire(if feint then "Feint" else "Spike")
 	local fraction = spikeFraction(root)
 	if fraction then
@@ -625,11 +586,8 @@ local function releaseSpike()
 		{ expires = t + Tune.get("Spike.BufferTime"), releasedAt = t, charge = charge, feint = feint }
 end
 
+-- InputLogic already ended the receive charge.
 local function releaseReceive()
-	if not receiveCharging then
-		return
-	end
-	receiveCharging = false
 	local _, root = getHumanoid()
 	if not root then
 		return
@@ -661,21 +619,62 @@ local function trySet(back: boolean)
 	armedSet = { expires = t + Tune.get("Set.BufferTime"), pressedAt = t, back = back }
 end
 
--- T-019: landing cancels a charge. An armed spike fires when the ball enters the sphere (entry time interpolated
--- inside the frame like the receive); running out of buffer or landing first is a whiff.
+-- T-072: carry out what InputLogic decided (sends, fires / arms, poses, logs).
+local function applyEffects(fx: { string })
+	for _, e in fx do
+		if e == "TossJump" then
+			local payload: Types.ServeTossPayload = { kind = "Jump" }
+			tossRemote:FireServer(payload) -- T-049
+			print("[NET] Serve toss sent (Jump)")
+			ActionController.PoseEvent:Fire("JumpServeToss") -- T-070
+		elseif e == "TossFloater" then
+			local payload: Types.ServeTossPayload = { kind = "Floater" }
+			tossRemote:FireServer(payload) -- T-048
+			print("[NET] Serve toss sent (Floater)")
+			ActionController.PoseEvent:Fire("ServeToss") -- T-070
+		elseif e == "TryServe" then
+			tryServe() -- T-048
+		elseif e == "ReceiveStart" then
+			armedReceive = nil -- a new charge replaces an armed release
+		elseif e == "ReceiveRelease" then
+			releaseReceive()
+		elseif e == "SpikeStart" then
+			armedSpike = nil
+		elseif e == "SpikeStartTakeoffPress" then
+			armedSpike = nil
+			print("[NET] Spike charge from a press inside our take-off") -- R-029
+		elseif e == "SpikeFromTakeoff" then
+			armedSpike = nil
+			print(string.format("[NET] Spike charge from take-off at %.3f", st.spikeChargeStart)) -- T-052
+		elseif e == "SpikeRelease" then
+			releaseSpike()
+		elseif e == "SpikeCancel" then
+			print("[NET] Spike charge cancelled: landed")
+		elseif e == "Feint" then
+			print("[NET] Spike charge -> Feint")
+		elseif e == "Set" or e == "BackSet" then
+			trySet(e == "BackSet")
+		elseif e == "DiveResume" then
+			print(
+				string.format(
+					"[NET] Dive over: held block %s, held LMB %s",
+					tostring(st.blockHeld),
+					tostring(st.lmbHeldFromGround)
+				)
+			)
+		end
+	end
+end
+
+-- T-019: an armed spike fires when the ball enters the sphere (entry time interpolated inside the frame like the
+-- receive); running out of buffer or landing first is a whiff. (The landing cancel of a running charge is in
+-- InputLogic.step.)
 local function stepSpike(t: number, frameStart: number)
-	if not spikeCharging and not armedSpike then
-		return
-	end
-	local floorCancels = spikeFloorCancels()
-	if spikeCharging and floorCancels then
-		cancelSpike()
-		print("[NET] Spike charge cancelled: landed")
-	end
 	local a = armedSpike
 	if not a then
 		return
 	end
+	local floorCancels = InputLogic.spikeFloorCancels(st, env())
 	local _, root = getHumanoid()
 	if not root or floorCancels then
 		armedSpike = nil
@@ -738,13 +737,8 @@ local function stepBuffers()
 	local t = os.clock()
 	local frameStart = lastStepClock
 	lastStepClock = t
-	if jumpReleasedAt then -- R-029: clear our released jump once it has landed
-		if airborne() then
-			jumpBeenAirborne = true
-		elseif jumpBeenAirborne then
-			jumpReleasedAt = nil
-		end
-	end
+	-- T-072: landing bookkeeping (R-029), landing cancel, dive-end resume, held-LMB receive charge.
+	applyEffects(InputLogic.step(st, env()))
 	trackInside(t)
 	local r = armedReceive
 	if r then
@@ -801,12 +795,12 @@ end
 
 -- T-049: is RMB held from a jump-toss press (CharacterController: not a bump stance)?
 function ActionController:IsTossRmbHeld(): boolean
-	return tossRmbHeld
+	return st.tossRmbHeld
 end
 
 -- T-023: RMB held with block intent (pressed while no spike charge ran). Sent as Net.ActionState.blocking.
 function ActionController:IsBlockHeld(): boolean
-	return blockHeld
+	return st.blockHeld
 end
 
 -- T-023: is the local block box active (held, airborne, within Block.MaxNetDistance of the net)?
@@ -821,27 +815,17 @@ function ActionController:StartDive(at: number, dir: Vector3)
 	diveAt = at
 	diveDir = dir
 	diveFired = false
-	receiveCharging = false
 	armedReceive = nil
 	armedSet = nil
 	armedSpike = nil
 	armedServe = nil
-	spikeCharging = false
-	blockHeld = false
-	lmbHeldFromGround = false
+	InputLogic.onDiveStart(st)
 end
 
 -- T-052: CharacterController released our charged jump at os.clock `at` (the take-off frame). LMB held since the ground
 -- and not used by a ground action -> the spike charge starts now.
 function ActionController:OnTakeoff(at: number)
-	jumpReleasedAt, jumpBeenAirborne = at, false -- R-029
-	local held = lmbHeldFromGround and InputController:IsDown("PrimaryHit")
-	if diving() or not TouchMath.spikeStartFromGround(held, lmbConsumed, true) then
-		return
-	end
-	lmbHeldFromGround = false
-	startSpike(at)
-	print(string.format("[NET] Spike charge from take-off at %.3f", at))
+	applyEffects(InputLogic.onTakeoff(st, at, env()))
 end
 
 -- T-024: is the local dive running (lunge or recovery)? Movement, jumps and other touches are locked while it is.
@@ -867,10 +851,11 @@ end
 -- T-025: the running receive / spike charge for the HUD: ("Spike" | "Feint", charge) while a spike charge runs (a
 -- feint once RMB converted it), ("Receive", charge) while a receive charge runs, else (nil, 0).
 function ActionController:GetCharge(): (string?, number)
-	if spikeCharging then
-		return if spikeFeint then "Feint" else "Spike", TouchMath.spikeCharge(os.clock() - spikeChargeStart)
+	if st.spikeCharging then
+		return if st.spikeFeint then "Feint" else "Spike",
+			TouchMath.spikeCharge(os.clock() - st.spikeChargeStart)
 	end
-	if receiveCharging then
+	if st.receiveCharging then
 		return "Receive", receiveCharge()
 	end
 	return nil, 0
@@ -879,7 +864,7 @@ end
 -- R-019: os.clock the running spike / feint charge started at (the take-off clock for LMB held from the ground), nil
 -- when no spike charge runs. BodyAnimator starts the cocking blend from this clock, not from the frame it notices.
 function ActionController:GetSpikeChargeStart(): number?
-	return if spikeCharging then spikeChargeStart else nil
+	return if st.spikeCharging then st.spikeChargeStart else nil
 end
 
 -- T-027: os.clock of the last touch sent while exhausted (power < full), nil = none yet (HUD stamina flash).
@@ -904,101 +889,20 @@ function ActionController:Start()
 	end)
 
 	InputController.Changed:Connect(function(action, isDown)
-		if isDown and diving() then
-			return -- T-024: no other touch input during a dive (releases still clear state)
-		end
-		if action == "BumpStance" and isDown and not airborne() and holdingServe() then
-			tossRmbHeld = true
-			local payload: Types.ServeTossPayload = { kind = "Jump" }
-			tossRemote:FireServer(payload) -- T-049
-			print("[NET] Serve toss sent (Jump)")
-			ActionController.PoseEvent:Fire("JumpServeToss") -- T-070
-			return
-		end
-		if action == "BumpStance" and isDown and not airborne() then
-			lmbConsumed = true -- T-052: a held LMB that entered the bump stance is a receive, not a spike
-		end
-		if action == "PrimaryHit" then
-			if isDown and not airborne() and holdingServe() then
-				lmbHeldFromGround = false
-				local payload: Types.ServeTossPayload = { kind = "Floater" }
-				tossRemote:FireServer(payload) -- T-048
-				print("[NET] Serve toss sent (Floater)")
-				ActionController.PoseEvent:Fire("ServeToss") -- T-070
-				return
-			elseif isDown and not airborne() and ownTossLive() then
-				lmbHeldFromGround = false
-				tryServe() -- T-048
-				return
-			end
-			if isDown then
-				lmbHeldFromGround = false
-				if inStance() then
-					armedReceive = nil -- a new charge replaces an armed release
-					receiveCharging = true
-					receiveChargeStart = os.clock()
-					lmbHeldFromGround, lmbConsumed = true, true
-				elseif
-					TouchMath.spikePressKind(
-						airborne(),
-						jumpReleasedAt,
-						os.clock(),
-						Tune.get("Spike.TakeoffGrace"),
-						jumpBeenAirborne and not airborne()
-					) == "air"
-				then
-					if airborne() then
-						startSpike()
-					else
-						-- R-029: pressed after our release, before FloorMaterial = Air: charge now, with the T-052
-						-- take-off grace so the last floor frames don't cancel it.
-						startSpike(os.clock())
-						print("[NET] Spike charge from a press inside our take-off")
-					end
-				else
-					lmbHeldFromGround, lmbConsumed = true, false -- T-052: charges at our take-off, if still held
-				end
-				return
-			end
-			lmbHeldFromGround = false
-			if spikeCharging then
-				releaseSpike()
-			elseif inStance() then
-				releaseReceive()
-			else
-				receiveCharging = false
-			end
-		elseif (action == "SetForward" or action == "SetBackward") and isDown then
-			trySet(action == "SetBackward")
-		elseif action == "BumpStance" and isDown and spikeCharging then
-			if not spikeFeint then
-				spikeFeint = true
-				print("[NET] Spike charge -> Feint")
-			end
-		elseif action == "BumpStance" and isDown then
-			blockHeld = true -- T-023: no spike charge running -> block intent (a feint press never gets here)
-		elseif action == "BumpStance" and not isDown then
-			receiveCharging = false -- stance dropped mid-charge
-			blockHeld = false
-			tossRmbHeld = false
-		end
+		applyEffects(InputLogic.onInput(st, action, isDown, env())) -- T-072: decisions in InputLogic
 	end)
 
 	-- After BallRenderer has drawn this frame's ball (see BallRenderer.RenderPriority).
 	RunService:BindToRenderStep("NetActionBuffers", BallRenderer.RenderPriority + 1, stepBuffers)
 
 	player.CharacterAdded:Connect(function()
-		receiveCharging = false
+		InputLogic.reset(st)
 		armedReceive = nil
 		armedSet = nil
 		armedSpike = nil
 		armedServe = nil
-		spikeCharging = false
-		lmbHeldFromGround = false
 		blockLatched = false
-		tossRmbHeld = false
 		diveAt = nil
-		jumpReleasedAt = nil
 	end)
 end
 
