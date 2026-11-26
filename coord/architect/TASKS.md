@@ -36,8 +36,8 @@
 > isn't running); if Coder B starts, B takes T-068's pure parts (`TouchMath.buildSpikeTo`, `StillpointMath` coverage grid + tests) while A does
 > T-067. **R-024 CLOSED @ 87c12b1; Coder A claimed T-067 (10:08 PM).**
 > **T-068 follow-up DONE @ a16f2e2 (reviewed 11:27 PM: R-039 / R-041 / A-043 fixed, freeze rows in, real-input freeze + click verified). T-068 still needs R-042 + the human's 2-player run (HUMAN.md).**
-> **T-068 ACCEPTED 12:03 AM (R-042 fixed; 2-player run owed by the human). T-080 ACCEPTED 12:17 AM. R-043 + A-045.1 + R-033 Fix 2 FIXED 12:36 AM. Next (re-ordered 12:48 AM — Coder A rightly noted T-082 needs T-081's BotBrain, and Coder B isn't running): **X-009 ✅ DONE 1:02 AM → T-081 ✅ ACCEPTED 1:43 AM → T-082 bot players in Studio (+ R-044) — code in 389d02b / 1f973f4, CI RED → **R-047 BLOCKER first (BotService type errors)** → R-046 → ✅ R-048 → ✅ T-082 bots use Stillpoint + Pass (b, c, a, R-044 contests) → **T-083 IN-GAME ✅ wiring ACCEPTED 5:12 AM @ 75a67ed (6v6 bots-vs-bots 17 rallies 0 rejections, rotation / formation / you+5 / R-052 label OK; owed: real-input bump-stance hand-off row, lag 0.1 run) → NOW: **R-055 (steps 1–2 done; main cause = latency → T-089; next: BotService block-jump timing vs MatchSim)** → T-088 ✅ 12:15 → T-089 Studio Pass PARTIAL 12:58 + R-061 ✅ in code → **(rule 7: testing first, one batched Studio session) NEXT: owed test rows — T-089 row 2 (forced-aim human blocks, 10 at lag 0 + 10 at lag 0.1) + R-061 row (force a server-resolved block on the local player), R-059 key-4 hold row, R-040 dive-stamina lag row, R-053 no already_blocked lines, R-033 Studio rows** → **T-090 Studio look + R-055 Bots6-vs-sim re-run (after B's T-090 part 7)** → **T-092 map check (after B)** → then features: R-056 + R-057 (2nd human) → T-087 replay client → then cosmetics: **R-062** (server-resolved block visuals) → **T-091** (smooth bot movement) → **T-087 replays part 2 (menu, rigs, free camera; after T-086)** → R-056 second human in Bots mode (+ R-057 human view / queued-touch hand-off, same file) → R-033 Studio rows → R-035 → R-038 → T-078. (old:) **NEXT after the R-046 rows (claimed 4:02): T-083 IN-GAME — wire BotService to BotTeam (6v6 formations / rotation / ball calling / set choice / block / attack in Studio) + A-047 fair teams (human gets bot teammates) + Bot.PracticeDifficulty 0.6 + practice label fix; then the 6v6 and you+5 vs 6 Studio runs** → R-037 Zone-end lag row → (old note: T-082 owed Studio Pass + bot polish, incl. BOTS USE STILLPOINT IN GAME (human 2:33 AM) (you-vs-bots InputInject rally, Stillpoint vs jumping blocker, bot reset mid-freeze, lag run, R-044 contests; fix what the rallies show) → T-083 Studio part once Coder B's brain lands relative-motion hitbox sweeps (found by the bot sim) → R-035 toss prediction** (at lag 0.1 a normally-timed serve press whiffs). X-009 includes the serve hand trace + jump-toss hit check owed from R-043.**
-> **Lane B — Coder B (overnight order, updated 4:58 AM):** T-083 sim ✅ → R-049 / R-050 ✅ → **T-084 sim part ✅ ACCEPTED 4:58 AM** → R-051 ✅ 5:04 → R-053 ✅ 5:32 → **R-054 defence digs 1.1 % / serve never matters (step 1 diagnose first)** → **T-086 replays part 1 (human 7:20 AM: record + ReplayTrack + ReplayService)** → R-059 ✅ 10:47 → R-040 ✅ 11:08 → T-089 ✅ in code 11:34 → T-090 parts 1–6 ✅ 12:22 → **T-090 part 7 (A-050, claimed 12:48)** → **T-094 missed-ball detector (human 1:24: bots that could dig but don't)** → **R-063 box-aware receive / dive planner (verified cause)** → **T-093 fast test tier** → **T-095 parallel sim runner (more tests at once)** → **T-092 Stillpoint map models divers (A-051)** → **T-085 stage 1 self-play tuning + BotReward (uses T-094 misses + T-095 runner)** → ~~A-048~~ (withdrawn 1:07, A-052) → R-040 → R-045 (+ rewindTime NaN guard) → R-058 TouchRequest budget → A-042 + R-033 Fix 1 → R-032. Studio Pass items stay with Coder A.
+> **T-068 ACCEPTED 12:03 AM (R-042 fixed; 2-player run owed by the human). T-080 ACCEPTED 12:17 AM. R-043 + A-045.1 + R-033 Fix 2 FIXED 12:36 AM. Next (re-ordered 12:48 AM — Coder A rightly noted T-082 needs T-081's BotBrain, and Coder B isn't running): **X-009 ✅ DONE 1:02 AM → T-081 ✅ ACCEPTED 1:43 AM → T-082 bot players in Studio (+ R-044) — code in 389d02b / 1f973f4, CI RED → **R-047 BLOCKER first (BotService type errors)** → R-046 → ✅ R-048 → ✅ T-082 bots use Stillpoint + Pass (b, c, a, R-044 contests) → **T-083 IN-GAME ✅ wiring ACCEPTED 5:12 AM @ 75a67ed (6v6 bots-vs-bots 17 rallies 0 rejections, rotation / formation / you+5 / R-052 label OK; owed: real-input bump-stance hand-off row, lag 0.1 run) → NOW: **R-055 (steps 1–2 done; main cause = latency → T-089; next: BotService block-jump timing vs MatchSim)** → T-088 ✅ 12:15 → T-089 Studio Pass PARTIAL 12:58 + R-061 ✅ in code → **(rule 7: testing first, one batched Studio session) NEXT: owed test rows — T-089 row 2 (forced-aim human blocks, 10 at lag 0 + 10 at lag 0.1) + R-061 row (force a server-resolved block on the local player), R-059 key-4 hold row, R-040 dive-stamina lag row, R-053 no already_blocked lines, R-033 Studio rows** → **T-090 Studio look + R-055 Bots6-vs-sim re-run (after B's T-090 part 7)** → **T-092 map check (after B)** → **T-096 part 2 set charge input + feel Pass (after B's part 1)** → then features: R-056 + R-057 (2nd human) → T-087 replay client → then cosmetics: **R-062** (server-resolved block visuals) → **T-091** (smooth bot movement) → **T-087 replays part 2 (menu, rigs, free camera; after T-086)** → R-056 second human in Bots mode (+ R-057 human view / queued-touch hand-off, same file) → R-033 Studio rows → R-035 → R-038 → T-078. (old:) **NEXT after the R-046 rows (claimed 4:02): T-083 IN-GAME — wire BotService to BotTeam (6v6 formations / rotation / ball calling / set choice / block / attack in Studio) + A-047 fair teams (human gets bot teammates) + Bot.PracticeDifficulty 0.6 + practice label fix; then the 6v6 and you+5 vs 6 Studio runs** → R-037 Zone-end lag row → (old note: T-082 owed Studio Pass + bot polish, incl. BOTS USE STILLPOINT IN GAME (human 2:33 AM) (you-vs-bots InputInject rally, Stillpoint vs jumping blocker, bot reset mid-freeze, lag run, R-044 contests; fix what the rallies show) → T-083 Studio part once Coder B's brain lands relative-motion hitbox sweeps (found by the bot sim) → R-035 toss prediction** (at lag 0.1 a normally-timed serve press whiffs). X-009 includes the serve hand trace + jump-toss hit check owed from R-043.**
+> **Lane B — Coder B (overnight order, updated 4:58 AM):** T-083 sim ✅ → R-049 / R-050 ✅ → **T-084 sim part ✅ ACCEPTED 4:58 AM** → R-051 ✅ 5:04 → R-053 ✅ 5:32 → **R-054 defence digs 1.1 % / serve never matters (step 1 diagnose first)** → **T-086 replays part 1 (human 7:20 AM: record + ReplayTrack + ReplayService)** → R-059 ✅ 10:47 → R-040 ✅ 11:08 → T-089 ✅ in code 11:34 → T-090 parts 1–6 ✅ 12:22 → **T-090 part 7 (A-050, claimed 12:48)** → **T-094 missed-ball detector (human 1:24: bots that could dig but don't)** → **R-063 box-aware receive / dive planner (verified cause)** → **T-096 part 1 set charge + pitch tempo (human design 1:36) → part 3 bots use tempo / jump sets / double blocks** → **T-093 fast test tier** → **T-095 parallel sim runner (more tests at once)** → **T-092 Stillpoint map models divers (A-051)** → **T-085 stage 1 self-play tuning + BotReward (uses T-094 misses + T-095 runner)** → ~~A-048~~ (withdrawn 1:07, A-052) → R-040 → R-045 (+ rewindTime NaN guard) → R-058 TouchRequest budget → A-042 + R-033 Fix 1 → R-032. Studio Pass items stay with Coder A.
 > **Then R-038 Stillpoint freeze starts at the press (part of the ability, before T-078).**
 > **Then T-079 bug-class guards (30/60/144 fps rows, clock + float32 lint, malformed payloads) — lane B; Coder A if B isn't running.**
 > **Then T-078 spike SPIKED-style (human 10:25 PM: "make those changes once you finish the ability" — arm ×2.5 no wait, building wind-up, tuck on).**
@@ -2574,6 +2574,58 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   8. **Performance:** 12 replay rigs at ≥ 60 fps on the client. Report the download time of a 30 s round and the server sampler ms.
 - **Acceptance:** the Pass rows pass with numbers in STATUS, and the pose / one-shot harnesses are unchanged for LiveSource.
 
+### T-096 — Set charge + camera-pitch tempo (quick / medium / high), and bots that use it: tempo per play, jump sets, double blocks (human)
+- **Status:** OPEN.
+  - **Part 1 (pure + server): lane [B]**, after R-063.
+  - **Part 2 (client input + feel Pass): lane [A]**, after its owed test rows.
+  - **Part 3 (bots use it): lane [B]**, after part 1.
+- **Milestone:** M3 gameplay + M7 AI
+- **Why (human 1:30–1:36 PM PST):**
+  - "I never see double blocking or jump sets or medium sets, super quicks, a high ball."
+  - "The set button can be charged; the direction of the ball is indicated by your camera position — look up the ball goes up, look down
+    the ball goes down."
+  - Today every set travels a fixed 1.1 s (`Set.TravelTime`) for everyone.
+  - Bots never jump-set, though GDD 3.5 allows it.
+  - `Bot.MaxBlockers = 2` exists, but nobody has counted double blocks in game.
+  - GDD 3.5 is updated with the design.
+- **Part 1 — mechanics (shared TouchMath, server-validated):**
+  - Rewrite `TouchMath.buildSet(old, t, look, aim, back, power, charge)`:
+    - distance = lerp(`Set.ShortDistance`, `Set.LongDistance`, charge) × power;
+    - apex above the contact = `Set.ApexByPitch` curve over the camera pitch (−90…+90): quick ~3, medium ~8, high ~16 studs, all TUNE;
+    - solve the launch from apex + distance (BallSim has `apexLaunchSpeed`; drag included);
+    - `Set.TravelTime` stays only as the fallback for an old payload, or is removed, with every caller updated.
+  - `Types.TouchRequestPayload` for a Set carries `charge` (number, clamped 0–1, NaN → reject). TouchService validates it like the spike's
+    charge. The client predicts with the same function.
+  - New TUNEs in Config + TuneList: `Set.ChargeTime`, `Set.ApexQuick` / `ApexMedium` / `ApexHigh`, and the pitch breakpoints.
+  - **Lightning Tempo is not built.** Just keep the GDD note.
+  - **Tests:**
+    - The apex / travel-time table over pitch × charge: monotone in both; the extremes give the stated apex ±0.1.
+    - A malformed-charge table.
+    - Client prediction = server, to 1e-6.
+    - A jump set: an airborne set with the same inputs gives the same trajectory from the higher contact.
+- **Part 2 — client + feel (lane A):**
+  - ActionController: hold F / R to charge, release to set. A release outside the box arms the set for `Receive.BufferTime`, the same buffer
+    rule as the receive.
+  - A charge bar like the spike's. BodyAnimator's set holds are unchanged (cosmetic polish later, rule 7).
+  - InputWindows rows: press / release × ball entry −3…+3 frames at 30 / 60 / 144.
+  - Studio feel Pass: three sets each at pitch down / level / up × charge 0 / 0.5 / 1 → apex and travel time logged; a jump set at the net.
+    Lag 0.1: prediction = server.
+- **Part 3 — bots use it (lane B):**
+  - **Tempo per play:** BotTeam's set choice picks option **and** tempo:
+    - middle → quick (the middle attacker starts its approach before the set, from the visible pass);
+    - outside / opposite → high or medium by pass quality and the blockers;
+    - pipe → medium.
+    - Value = the existing SetValue minus a blocker cost by how much time the tempo gives the block.
+    - The difficulty knob adds tempo misreads at < 1.
+  - **Jump sets:** when the pass peaks above the setter's standing set box but within its jump reach, the setter jumps and sets in the air.
+    This uses the existing jump model.
+  - **Double blocks:** report blockers-per-attack (0 / 1 / 2) in `match_stats` for the sim **and** the Studio recorder. If Studio shows
+    only singles while the sim shows doubles, that's a BotService wiring bug → fix it here.
+  - **Metrics (20 matches, rule 6d):** tempo mix, jump sets, blockers per attack, kills / blocks / digs by tempo.
+- **Pass (Studio, Coder A, after part 3):**
+  - Bots6 spectate, 30 rallies: quicks, mediums and highs all appear; at least one jump set; double blocks appear.
+  - Report the counts.
+
 ### T-094 — Missed-ball detector: every ball a bot could have dug or received but didn't, with the reason (human)
 - **Status:** OPEN — **lane [B] right after T-090 part 7** (rule 7: testing first). Studio part by **lane [A]** in its next batched session
   after B lands it.
@@ -2624,7 +2676,8 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
      - Same seeds → the same merged report, whatever N is. That's a determinism check across worker counts.
      - Options: `--matches`, `--seed0`, `--fps`, `--difficulty`, `--team`, `--latency`, and `--params <file>` (for T-085).
   2. **Measure:** wall time for 100 set-length matches at N = 1, 2, 4, and all cores on this PC, in STATUS.
-  3. **Optional cloud runs (needs the human's OK, because GitHub Actions minutes can cost):** a `workflow_dispatch` workflow
+  3. **Optional cloud runs. The human didn't answer the OK question (1:36), so the default is: build the workflow, but it is only ever started by the
+     human by hand. Coders never trigger it.** a `workflow_dispatch` workflow
      `.github/workflows/sim-sweep.yml`.
      - Its matrix runs K jobs in parallel (input `jobs`, default 8), each a seed slice.
      - It uploads the logs plus the merged report as an artifact.
