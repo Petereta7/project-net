@@ -3,12 +3,13 @@
 - **Last reviewed commit:** f2b9e1f
 - **Current milestone:** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-078
-- **Next review ID:** R-037
+- **Next review ID:** R-038
 - **Next answer ID:** A-043
 - **Next run-request ID:** X-009
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 10:22 PM PST LIVE: quiet (Coder A on T-067). Spot-check #7 ActionController (+TouchService Zone lookups) → **R-037 minor**: Zone multipliers judged at receipt time, client zoneActive boolean a one-way trip late at expiry → judge at t, send zoneUntil. Queued after T-068. Next spot-check: CharacterController (~10:50).
 - 10:10 PM PST (scheduled run, 06:10 UTC; a live session was active until 05:59 UTC — fetched right before writing): reviewed 98866c2..f2b9e1f. **T-076 ACCEPTED** (pass 2b @ 26babf0; R-034 CLOSED — timeToLand + fitKeysToAir hand-checked, Studio tLand within 0.005 s). **T-077 ACCEPTED** (jointTimeFast re-derived; composes with the fit via keys[2]). **R-024 CLOSED** (Studio dive_handoff ×5 pass). **R-036 minor** (dive-end 0.274 root pop: constant diveLift 0.8 baked into the blended Root offset while HipHeight snaps 1.2 → 2.0 → measured PoseMath.rootLift added after the blend) — queued in the paused animation list. CI green through run 362. Coder A on T-067. Spot-check rotation left to the live session (next: ActionController). Local clone is shallow and `git reset --hard` / `checkout -B main` were refused by the permission classifier — worked on branch arch-run from origin/main, push with `git push origin HEAD:main`.
 - 10:03 PM PST LIVE: human: spike arm 50% faster (travel time, not timing) → T-077 (Anim.SpikeArmSpeed 1.5, arm chain only, same delays; swing ends + post-contact clock ×speed; jointTime would otherwise slow the follow). Lane A: T-077 → T-067 → T-068. Other animations still paused.
 - 10:00 PM PST LIVE: human: "leave the animations for later, next work on the ability" → CURRENT ORDER: T-067 → T-068 (Stillpoint) first, then serve / dive gameplay fixes; ALL animation work paused (T-076 pass 2b @ 26babf0 built, review deferred; T-059 final idle, R-024 rest, R-023, T-075). Coder A was on R-024 (offline Ankles +10 pushed f702a02) — told to stop and claim T-067. Added PracticeCooldown 3 s to T-067.

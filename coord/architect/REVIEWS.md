@@ -578,6 +578,31 @@
   (attribute false) is set before SetTrajectory, so at 0 lag there is no frame with both or neither ball; prediction timeout / reject paths
   are fine for touches (auth always non-nil there).
 
+### R-037 — minor (timing gap; rotating spot-check #7: ActionController + TouchService Zone lookups) — Zone multipliers are judged at receipt time, and the client learns the Zone end a one-way trip late, so touches near the Zone's end disagree
+- **Status:** OPEN (lane B: pure + server + client, no Studio for tests; Pass in Studio with replication lag → lane A). Queue: after T-068, with the gameplay fixes.
+- **Problem:**
+  - Server (`TouchService` lines 394 / 449 / 501 / 522): `PlayerStateService:GetZoneMultipliers(player)` → `Zone.multipliers(state.zone, now())` uses the
+    **receipt time**, while everything else about the touch (root, ball, airborne) is judged at the rewound time `t`. A touch made 1–2 frames before
+    the Zone ends but received after it gets hitbox 1 / power 1 → rejected if the ball was only inside the ×1.15 shell, or a power correction.
+    Line 501 (other players' block tops) has the same issue.
+  - Client (`ActionController` line 887): `zoneActive` is a boolean from the server's `PlayerState` payload, sent when it changes, so it turns
+    false one one-way trip after the Zone ends. In that window the client predicts with ×1.15 hitbox / power (and the T-043 HUD drains to 0
+    on time but the hit test doesn't) → `Prediction cancelled (rejected …)` or a visible reconcile correction, every Zone, around 20 s in.
+- **Fix:**
+  1. `PlayerStateService:GetZoneMultipliers(player, t: number?)` → `Zone.multipliers(state.zone, t or now())`; every TouchService call passes the
+     judged `t` (the same rewound time the sample uses); line 501 passes `t` for the other player too.
+  2. `Types.PlayerStatePayload` adds `zoneUntil: number?` (server time, nil when inactive). Client: `zoneActive = zoneUntil ~= nil and
+     Workspace:GetServerTimeNow() < zoneUntil` evaluated **per use** (a pure `Zone.activeAt(untilTime: number?, t: number): boolean`), so the
+     expiry edge is exact on both sides. Keep `zoneActive` in the payload for the HUD if it needs it.
+  3. When the Zone key gets wired to activation (today only the debug op `activateZone` calls it), stamp the start with the client's press time
+     clamped to `[now − Net.MaxRewind, now]` like `diveAt`, so the activation edge agrees too. Note it in the Zone task when it's written; not
+     part of this fix.
+- **Tests:** `Zone.multipliers` at t = until − 1e-3 → active, at until → inactive; `Zone.activeAt` table; InputWindows rows (standing rule 3)
+  "Receive / Spike press × Zone expiry" at −3…+3 frames: the client's predicted hitbox mult and the server's judged mult agree in every cell
+  (model the server with the judged t, the client with serverNow at the press).
+- **Pass (Studio, lane A):** `IncomingReplicationLag` 0.1 (restore 0): set Zone.Duration to 3 via the P menu, activate with the debug op, practice
+  Receive with the ball just inside the ×1.15 shell at the moment the Zone ends ±2 frames → no `Prediction cancelled`, correction ≤ 0.05.
+
 ### R-034 — minor (fold into T-076) — every spike's post-contact timeline is longer than the air left after contact, so Landing always cuts it
 - **Status:** CLOSED (verified @ 26babf0, CI green: timeToLand phase-by-phase solve re-derived — 11 rows ±1e-4, = airTime/2 from the apex; fitKeysToAir s / dial-scale formulas exactly as spec'd, my hand values tap s 0.5498 → peak 0.1825 / unfold 0.3199, run tap 0.6488, full 0.8133, running full 0.8778, (5, −30) s 0.45 dial 0 all match the tests; live tLand → def seconds via Duration / tuned Duration ✅; dial scale applied in both activeKeys and keyLayer ✅; takeoffY latched from the last grounded-frame root Y ✅; metric + dial-1.5 legOverlap rows ✅; Studio predicted vs measured touchdown 0.368/0.366, 0.462/0.467, 0.083/0.083 ✅)
 - **Problem (T-071 timeline, `Config.Anim.OneShots.Spike`):** the follow-through needs 0.40 s after contact (contact 0.10 → SpikeFollow 0.50),

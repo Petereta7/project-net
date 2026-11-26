@@ -15,7 +15,7 @@
 > **T-077 DONE + ACCEPTED (10:10 PM).** **Both coders, Stillpoint:** **T-067 Stillpoint freeze → T-068 Stillpoint map + click (incl. dummies)** — Coder A builds both (Coder B
 > isn't running); if Coder B starts, B takes T-068's pure parts (`TouchMath.buildSpikeTo`, `StillpointMath` coverage grid + tests) while A does
 > T-067. **R-024 CLOSED @ 87c12b1; Coder A claimed T-067 (10:08 PM).**
-> **Then (gameplay fixes, not animation):** A-042 serve-toss double press → R-033 → R-035 toss prediction → R-032 set at dive end → R-013 spawn.
+> **Then (gameplay fixes, not animation):** A-042 serve-toss double press → R-033 → R-035 toss prediction → R-037 Zone edge → R-032 set at dive end → R-013 spawn.
 > **Animations PAUSED until the human says otherwise:** (T-076 ACCEPTED 10:10 PM — nothing left on it), T-059 idle FINAL SPEC,
 > R-023, R-036 (dive-end root pop), T-075, and the animation Studio evidence (T-058, T-063, T-065). Don't start them; don't revert anything already built.
 
