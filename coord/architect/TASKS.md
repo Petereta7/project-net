@@ -2151,6 +2151,12 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   knees 170; dial 0 drops the scrunch keys; live knee trace = offline; CI green. **Pass 2 owes:** items 7–9 (flight blend `PoseMath.flightPose`,
   secondary drift, every-joint > 5°/s metric take-off → Landed) **and R-034** (`JumpMath.timeToLand`; scale / fit the post-contact keys so a tap
   spike's follow-through finishes before touchdown — SpikeFollow at 0.50 is still after the 0.36 s tap touchdown).
+  **Pass 2a reviewed @ 1bb1ff2 (9:53 PM PST): items 7–9 OK.** flightPose linear in vy (FullVy 73 ≥ 72.3 launch, no clamp), drift circles on
+  axes the blend leaves alone + hinge flex, drift removed from st.output, TuneList ✅; §9 offline over 6 flights and live (tap 40 / full 53 air
+  frames: 0 frames < 5°/s on all 13 joints) ✅; SetFollow knee change accepted. "Arms trailing vertical acceleration" → the vy blend is an
+  accepted substitute. **Answer to the Coder's question: the 600°/s speed-change rule is for hand-overs only** (hold ↔ hold, shot → hold,
+  shot → shot, take-off / touchdown edges) — **not** inside a one-shot's own keys; the QuadOut whips (take-off, spike start) stay as they are.
+  **Still owed: pass 2b = R-034** (then T-076 is DONE).
 - **Milestone:** M6 / animation
 - **Why:** human, 2026-11-25 ~9:00 PM PST: "I'm not really liking the spiking animation" + two real-match clips; the second (VNL, Japan, side-view
   slow motion, "the spike starts at 5.5 s") is clean enough to measure. Assumption (human didn't answer the style question; told them):
