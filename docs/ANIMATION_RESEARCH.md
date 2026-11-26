@@ -139,6 +139,8 @@ re-run the animation harnesses for **every move it touches**, including the **tr
 pose must start within one frame of the gameplay event that drives it, and no one-shot may hold back a pose the player asked for. Report the
 before/after timeline in STATUS.
 
+- **No frozen body (human, 2026-11-25):** after a one-shot ends the body must flow into a velocity-driven flight blend (rise → apex hang → fall / reach for the floor) — never a static hold; every joint keeps moving (> 5°/s) through every phase of a jump (T-076). Reference: the human's VNL slow-motion spike.
+
 ## Sources
 
 - Ridgway, M. & Hamilton, N. — *The Kinematics of Forearm Passing in Low Skilled and High Skilled Volleyball Players*, ISBS proceedings:

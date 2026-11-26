@@ -6,6 +6,8 @@
 > (human, 2026-11-25):** if a task changes input, timing, jump, charge or any state an animation reacts to, re-run the pose / one-shot harnesses
 > for every affected move **and the transition at the changed moment** (the pose must start within one frame of its gameplay event; no one-shot may
 > delay a pose the player asked for) and put the before/after timeline in STATUS. See ANIMATION_RESEARCH §7.
+> (4) **no frozen body (human, 2026-11-25 ~9:10 PM):** no phase of any move may hold a static pose — airborne, grounded holds, after a one-shot ends;
+> every joint keeps moving (> 5°/s, no joint still 2+ frames) and blends continuously into the next phase (T-066 / T-076 metric).
 > (3) **input-timing edge cases (human, 2026-11-25, after R-029):** every task that touches input or state transitions must put the
 > press / release / event decision in a pure helper and table-test it at −3 … +3 frames around each transition it depends on (no input
 > silently dropped or double-counted; the pose starts within one frame). T-072 adds a harness for the existing inputs.
@@ -2156,5 +2158,18 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
      behind ≥ 0.8" with: **both heels ≥ 0.6 behind the hips and above the knees at the cocked pose**; at contact **both feet below the hips by
      ≥ 1.5** and knee included ≥ 160°). Feet ≥ 1.4 apart on every frame (T-056), §8 everywhere, no leg overlap.
   6. Standing animation rule: the T-052 / R-029 wind-up still starts within one frame; landing unchanged.
+- **Added 2026-11-25 ~9:10 PM PST — whole-flight motion (human: "it looked too stiff in the air — after the animation was done the body just
+  froze; this clip shows how the body moves at all stages of the jump"; human confirmed the real-clip direction):**
+  7. **No frozen body anywhere in the air.** Today, when the Spike / Feint / Set / Block one-shot ends, the character sits in the static
+     `Airborne` hold until Landed. Replace the static airborne hold with a **velocity-driven flight blend** (pure helper, e.g.
+     `PoseMath.flightPose(vy, apexVy window, timeSinceTakeoff)`): **Rise** (vy > window: body long, legs extended down, arms finishing the
+     take-off swing) → **Apex hang** (|vy| ≤ window, the T-036 float: legs relax slightly bent, arms drift) → **Fall** (vy < −window: legs
+     reach down and the knees start to bend to absorb, arms come forward / out for balance, trunk returns upright, chin level). Blend
+     continuously by vy (no steps), and let every one-shot end **into this flight blend** (not a static pose).
+  8. Small secondary motion on top (breath-like ±1–2° trunk / shoulder drift, arms trailing the body's vertical acceleration) so the body never
+     holds still.
+  9. **Metric (same as the T-066 dive rule):** from take-off to Landed, for a plain jump, a spike, a feint, a set in the air and a block: every
+     upper-body joint **and** hips / knees move > 5°/s on every frame (no joint still for 2+ frames) and no frame jump > 600°/s; the landing
+     one-shot still starts within one frame of Landed. Put it in a test over the sampled flight (InputSim / AnimEdgeSim time base).
 - **Captures (Studio, side view like the clip):** cocked (charge 1), +0.05 (legs uncoiling), contact, follow — side by side with the clip frames
   in STATUS (describe the match per phase).
