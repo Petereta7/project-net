@@ -51,6 +51,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
 
 local Avatar = require(ReplicatedStorage.Shared.Avatar)
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -88,6 +89,7 @@ type OneShotDef = {
 	UpperBodyYieldsTo: { [string]: boolean }?, -- R-019: holds that own Waist / Neck / arms while this shot runs
 	-- T-071: keys whose pose is scaled from another pose by a Tune weight (PoseMath.exaggerate)
 	Exaggerate: { [string]: { from: string, tune: string } }?,
+	FitToAir: { Contact: string, Unfold: string }?, -- R-034: post-contact keys fitted to the air left (PoseMath.fitKeysToAir)
 }
 -- mirror: play the poses mirrored (left-reach dive); fixed: keys are in seconds as given (no Tune duration scaling).
 -- speed: Studio-only playback rate (NetAnimShotSpeed), 1 when nil.
@@ -100,6 +102,8 @@ type OneShot = {
 	fixed: boolean?,
 	speed: number?,
 	legs: { PoseMath.EasedKey }?, -- T-054: the dive's leg-slap track (PoseMath.diveLegKeys)
+	keys: { PoseMath.NamedKey }?, -- R-034: this play's keys when fitted to the air left (else def.Keys)
+	dialScale: number?, -- R-034: x the Exaggerate dials for this play (1 when nil)
 }
 type CharState = {
 	character: Model,
@@ -138,6 +142,8 @@ type CharState = {
 	flightAmp: number, -- T-076: flight drift weight, settling to 1 in the air and 0 on the floor
 	wasAirborne: boolean,
 	flightPhase: number, -- T-076: per-character drift phase offset (cycles)
+	groundY: number, -- R-034: root Y on the last grounded frame
+	takeoffY: number, -- R-034: root Y at the last take-off edge (groundY then)
 }
 
 local NONE: Layer = table.freeze({ pose = table.freeze({}) :: Pose, w = 0 })
@@ -275,6 +281,8 @@ local function getState(character: Model): CharState?
 		flightAmp = 0,
 		wasAirborne = false,
 		flightPhase = PoseMath.breathPhaseOffset(character.Name .. "/flight"),
+		groundY = root.Position.Y,
+		takeoffY = root.Position.Y,
 	}
 	states[character] = st
 	-- T-062: the server normalizes the avatar's scales after spawn (AvatarService, ApplyDescriptionAsync) and then sets
@@ -301,6 +309,47 @@ local function isAirborne(st: CharState, isLocal: boolean): boolean
 	return state == Enum.HumanoidStateType.Jumping or state == Enum.HumanoidStateType.Freefall
 end
 
+-- R-034: squeeze the shot's post-contact keys so its unfold key lands Anim.SpikeLandMargin before the predicted touchdown
+-- (back at the take-off height, the float included). Key times are in the def's seconds, so tLand is converted.
+local function fitToAir(st: CharState, shot: OneShot, fit: { Contact: string, Unfold: string })
+	local def = shot.def
+	local contactT, unfoldT
+	for _, k in def.Keys do
+		if k.pose == fit.Contact and not contactT then
+			contactT = k.t
+		elseif k.pose == fit.Unfold and not unfoldT then
+			unfoldT = k.t
+		end
+	end
+	if not contactT or not unfoldT or unfoldT <= contactT then
+		return
+	end
+	local g = Workspace.Gravity
+	local cut = Tune.get("Jump.FloatGravityCut")
+	local tLand = JumpMath.timeToLand(
+		st.root.Position.Y - st.takeoffY,
+		st.root.AssemblyLinearVelocity.Y,
+		g,
+		JumpMath.windowFromTime(Tune.get("Jump.FloatTime"), g, cut),
+		cut
+	)
+	local toDef = def.Duration / math.max(Tune.get(`Anim.OneShots.{shot.name}.Duration`), 1e-3)
+	local keys, dial = PoseMath.fitKeysToAir(
+		def.Keys,
+		contactT,
+		unfoldT,
+		tLand * toDef,
+		Tune.get("Anim.SpikeLandMargin") * toDef,
+		Tune.get("Anim.SpikeFitMinScale")
+	)
+	shot.keys = keys
+	shot.dialScale = dial
+	if isStudio then
+		st.character:SetAttribute("NetAnimFitLand", tLand) -- R-034 harness readout only
+		st.character:SetAttribute("NetAnimFitDial", dial)
+	end
+end
+
 -- `offset` (s, live time) starts the shot that far in (T-070: a remote toss shows its release key at once).
 local function startOneShot(st: CharState, name: string, offset: number?)
 	local def = (ANIM.OneShots :: any)[name] :: OneShotDef?
@@ -308,6 +357,9 @@ local function startOneShot(st: CharState, name: string, offset: number?)
 		return
 	end
 	local shot: OneShot = { name = name, def = def, start = os.clock() - (offset or 0), from = st.output }
+	if def.FitToAir and isAirborne(st, st.character == player.Character) then
+		fitToAir(st, shot, def.FitToAir)
+	end
 	if isStudio then
 		st.character:SetAttribute("NetAnimLastShot", name) -- R-029 timing readout only
 		st.character:SetAttribute("NetAnimLastShotAt", os.clock())
@@ -323,6 +375,7 @@ end
 local function startTakeoff(st: CharState)
 	-- R-016: the hold here is JumpCharge (Space is held), so decide from the net range and the approach flag.
 	local shot = PoseMath.takeoffShot(TouchMath.blockInNetRange(st.root.Position), st.approach)
+	st.takeoffY = st.groundY -- R-034
 	startOneShot(st, shot)
 	if isStudio then
 		st.character:SetAttribute("NetAnimLastTakeoff", shot) -- Studio harness readout only
@@ -513,7 +566,7 @@ local function keyLayer(key: string, shot: OneShot, hold: Layer): Layer
 	local scaled = if shot.def.Exaggerate then shot.def.Exaggerate[key] else nil
 	if scaled and pose then
 		local from = if shot.mirror then mirrored(scaled.from) else POSES[scaled.from]
-		pose = PoseMath.exaggerate(from or {}, pose, Tune.get(scaled.tune))
+		pose = PoseMath.exaggerate(from or {}, pose, Tune.get(scaled.tune) * (shot.dialScale or 1))
 	end
 	return { pose = pose or {}, w = 1 }
 end
@@ -521,7 +574,11 @@ end
 -- Sample a one-shot at its tuned time. Returns nil once it is over.
 function sampleOneShot(shot: OneShot, hold: Layer, now: number): Layer?
 	local def = shot.def
-	local keys = PoseMath.activeKeys(def.Keys, def.Exaggerate, Tune.get) -- T-076: a dial at 0 drops its keys
+	local dialScale = shot.dialScale or 1
+	-- T-076: a dial at 0 drops its keys; R-034: this play's fitted keys and dial scale
+	local keys = PoseMath.activeKeys(shot.keys or def.Keys, def.Exaggerate, function(tune: string): number
+		return Tune.get(tune) * dialScale
+	end)
 	local t = (now - shot.start) * (shot.speed or 1)
 	if not shot.fixed then
 		t *= def.Duration / math.max(Tune.get(`Anim.OneShots.{shot.name}.Duration`), 1e-3)
@@ -722,6 +779,9 @@ end
 local function stepCharacter(st: CharState, isLocal: boolean, now: number, dt: number, ballPos: Vector3?)
 	local airborne = isAirborne(st, isLocal)
 	local velocity = st.root.AssemblyLinearVelocity
+	if not airborne then
+		st.groundY = st.root.Position.Y -- R-034: the take-off height for the spike's air fit
+	end
 	local speed = Vector3.new(velocity.X, 0, velocity.Z).Magnitude
 
 	-- Take-off / landing one-shots (R-031: PoseMath.jumpEdgeStep; the local take-off normally started on Jumping).

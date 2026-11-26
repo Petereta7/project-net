@@ -499,6 +499,11 @@ local Config = {
 		-- scrunch keys are dropped (PoseMath.activeKeys): SpikeAction goes straight to SpikeFollow.
 		-- T-076: 1.0 -> 0, the human reference is a real spike; raise for the SPIKED-style tuck.
 		SpikeScrunch = 0,
+		-- R-034 TUNE: a spike started in the air has its post-contact keys squeezed (PoseMath.fitKeysToAir) so the unfold
+		-- (SpikeFollow) lands this many seconds before touchdown (>= the largest leg delay, ankles 0.04) ...
+		SpikeLandMargin = 0.04,
+		-- ... but never faster than this fraction of the authored timing (shorter air: the scrunch dial fades to 0 instead).
+		SpikeFitMinScale = 0.45,
 		LandMinAir = 0.2, -- T-044, s airborne before a touchdown plays the landing absorb (no dip on small steps)
 		ReadyMaxSpeed = 8, -- T-044, studs/s: the ready stance fades out linearly between 0 and this ground speed
 		ApproachSpeed = 12, -- §10.4, studs/s: moving at least this fast when the jump charge starts = approach variant
@@ -1279,6 +1284,8 @@ local Config = {
 				},
 				-- T-071 dial: the SpikeScrunch key is SpikeAction + (SpikeScrunch - SpikeAction) x Tune "Anim.SpikeScrunch".
 				Exaggerate = { SpikeScrunch = { from = "SpikeAction", tune = "Anim.SpikeScrunch" } },
+				-- R-034: in the air, the keys after the Contact key are fitted so the Unfold key lands before touchdown.
+				FitToAir = { Contact = "SpikeAction", Unfold = "SpikeFollow" },
 				-- §9: pelvis + non-hitting arm at 0, trunk +0.022 (T-058: the pelvis' yaw speed peaks 0.02+ s before the trunk's), shoulder +0.03,
 				-- elbow +0.06, wrist +0.09. T-071 whip: ankles +0.04 behind the hips. T-076: legs first - the knees and hips
 				-- open from release (no delay) and reach contact at 0.06 (Ends), before the pelvis (0.10).

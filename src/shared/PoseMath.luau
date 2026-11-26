@@ -288,6 +288,33 @@ function PoseMath.activeKeys(
 	return if #out == #keys then keys else out
 end
 
+-- R-034: fit a shot's post-contact keys into the air left, so the follow-through ends before touchdown. Keys after
+-- `contactT` are remapped t' = contactT + (t − contactT)·s with s = clamp((tLand − m − contactT) / (unfoldT − contactT),
+-- minScale, 1); keys at or before contact are untouched. Also returns the dial scale for the shot's exaggerated keys,
+-- clamp((tLand − m − contactT) / ((unfoldT − contactT)·minScale), 0, 1): no time left -> no tuck. Returns `keys` itself
+-- when s is 1. All times are in the keys' own (untuned) seconds.
+function PoseMath.fitKeysToAir(
+	keys: { NamedKey },
+	contactT: number,
+	unfoldT: number,
+	tLand: number,
+	m: number,
+	minScale: number
+): ({ NamedKey }, number)
+	local span = math.max(unfoldT - contactT, 1e-6)
+	local room = tLand - m - contactT
+	local s = math.clamp(room / span, math.clamp(minScale, 1e-3, 1), 1)
+	local dial = math.clamp(room / (span * math.max(minScale, 1e-3)), 0, 1)
+	if s >= 1 then
+		return keys, dial
+	end
+	local out: { NamedKey } = {}
+	for i, k in keys do
+		out[i] = if k.t > contactT then { t = contactT + (k.t - contactT) * s, pose = k.pose } else k
+	end
+	return out, dial
+end
+
 -- Every angle and offset x k.
 function PoseMath.scale(pose: Pose, k: number): Pose
 	return PoseMath.lerpPose({}, pose, k)

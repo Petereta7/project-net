@@ -153,4 +153,43 @@ function JumpMath.chargedLaunchHeight(
 	return JumpMath.launchHeight(JumpMath.targetHeight(charge, running, heights), g, w, c)
 end
 
+-- R-034: seconds until the root is back at its take-off height, `h` studs below it now, rising at `vy`: gravity g outside
+-- the float window and g·(1 − c) inside it (−w < vy < w), solved phase by phase. 0 when it is already at / below that
+-- height and not rising, or when it never climbs back to it.
+function JumpMath.timeToLand(h: number, vy: number, g: number, w: number, c: number): number
+	if (h <= 0 and vy <= 0) or g <= 0 then
+		return 0
+	end
+	c = clampCut(c)
+	w = math.max(w, 0)
+	local t = 0
+	-- Phases in order: above the window (vy >= w, a = g), inside it (a = g(1 − c)), below it (vy <= −w, a = g, no end).
+	local phases = {
+		{ a = g, vEnd = w, active = vy >= w },
+		{ a = g * (1 - c), vEnd = -w, active = vy > -w },
+		{ a = g, vEnd = -math.huge, active = true },
+	}
+	for _, ph in phases do
+		if ph.active then
+			local a = ph.a
+			local dur = if ph.vEnd == -math.huge then math.huge else math.max((vy - ph.vEnd) / a, 0)
+			local disc = vy * vy + 2 * a * h
+			if disc >= 0 then
+				-- h + vy·τ − a·τ²/2 = 0: the later root is the crossing on the way down.
+				local tau = (vy + math.sqrt(disc)) / a
+				if tau >= 0 and tau <= dur then
+					return t + tau
+				end
+			end
+			if dur == math.huge then
+				return 0 -- below the take-off height for good
+			end
+			h += vy * dur - a * dur * dur / 2
+			vy = ph.vEnd
+			t += dur
+		end
+	end
+	return 0
+end
+
 return JumpMath
