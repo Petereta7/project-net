@@ -2887,7 +2887,7 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
     Motor6Ds; this rig uses AnimationConstraints). No game errors.
   - **Note:** `tools/rojo-ensure.ps1` was refused by the permission classifier this run. Rojo was already serving, so nothing was blocked.
 
-### T-059 — DONE @ 1576d29 (Coder A)
+### T-059 — DONE @ 0dcfb39 (Coder A) — first build @ 155db88 (clip values), revised to chest-only @ 0dcfb39; see the REVISED block at the end
 Idle breathing, built to the 7:30 PM measured values: Rate 0.73, TiredRate 1.0, RootDip 0.28, ArmFlare 9, ArmLead 0.25, WaistLift 2,
 NeckLift −1, Shrug 0.04, Inhale 0.4. The old spec's RootBob / ShoulderComp / ElbowComp are not used; the dip with leg IK replaces them.
 - **New `Idle` hold** (BodyAnimator): grounded, speed < `Anim.IdleMaxSpeed` 0.5, and no other hold (it comes after Ready / BlockReady).
@@ -2928,3 +2928,19 @@ NeckLift −1, Shrug 0.04, Inhale 0.4. The old spec's RootBob / ShoulderComp / E
   - Those came while "Avatar normalized" fired 4× during the session. That looks like the character respawning during my keyboard
     input; it is not from T-059.
 - **Note:** `tools/rojo-ensure.ps1` was refused by the permission classifier again. Rojo was already serving.
+- **REVISED @ 0dcfb39 (human 9:15 PM, chest only).** The revision arrived on my pull after 155db88. The code didn't change; only the
+  config values did:
+  - `IdleBreath` Rate **0.25** / TiredRate **0.5** / Inhale 0.4, WaistLift **1.5**, NeckLift **−0.7**, Shrug **0.02**.
+  - RootDip **0** and ArmFlare **0**. With these, `idleBreathLayer` returns no hip / knee / ankle entries and a zero Root offset and arm roll.
+  - The dip and flare mechanism is still tunable. ArmLead only matters when ArmFlare > 0.
+  - **Spec** (13 tests): the config values; periods 4 s / 2 s; the config layer has chest / head / shrug only.
+    - New: **leg joints (Root, hips, knees, ankles) are identical with the layer on and off**, as written after footPlant, on Idle and
+      on half-amp Ready.
+    - The dip / planted soles / arm-lead / clamp tests now run at explicit params (the old clip values).
+  - **Checks:** stylua ✅ selene 0/0/0 ✅ lune **445 passed / 0 failed** (39 specs) ✅ rojo build ✅ analyze ✅ (known note only).
+  - **Live re-check** (Studio, Play started and stopped by me, 13 s per-frame sample, hold `Idle`):
+    - Waist 0.00 … 1.50°, up-crossings at 3.97 / 7.97 / 11.96 s, i.e. a period of **4.00 s = 0.25 Hz**.
+    - Root Y offset 0.0000, knee 0.000°, left-foot world Y range 0.0000.
+  - The earlier figures in this entry (0.73 Hz, 0.28 dip, 9° flare) are the superseded clip build.
+  - Still owed to the human: the tired rate, which should be ≈ 0.4–0.5 Hz after a sprint and settle toward 0.25. Keyboard input could
+    not drive a sprint from MCP.
