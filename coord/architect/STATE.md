@@ -2,13 +2,14 @@
 
 - **Last reviewed commit:** 062c59c
 - **Current milestone:** M2 built — feel tuning + animation fit loop (T-046). Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
-- **Next task ID:** T-057
+- **Next task ID:** T-058
 - **Next review ID:** R-025
 - **Next answer ID:** A-037
 - **Next run-request ID:** X-006
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- ~5:45 PM PST LIVE: human in SPIKED with F9: 'Jump Height' prints; depends on height setting 5–7 ft + running. Human: NO height-based jumping/movement; copy 7 ft NOT running EXACTLY: tap 13.000000000000039, full 14.8 → T-057 DO FIRST (launch 11.5279 / 13.3279, v0 67.257 / 72.318, air 0.9306 / 0.9822; RootTrustDistance → 14; BlockSpikerHeight → 18.8). Running bonus: none until SPIKED running numbers. Unknown whether SPIKED's printed value is apex or the launch property — if a side clip arrives, compare air time (ours 0.982 full). Unreviewed Coder commits: 9952d90 R-024, a1deb9c/5998f3c T-011.
 - 5:36 PM PST: T-056 ACCEPTED on tests (legs apart 1.57–1.72 in the air, ≥1.44 every frame; deviations approved). Studio evidence → X-005 (human in Play; never stop their session). By footSpacing Ready is 2.25 / Stance 2.35 (my '1.6+' note in T-056 was low — harmless). Queue: R-024 → R-023 → R-013 → serve.
 - 5:30 PM PST: R-021 CLOSED (dive legs on the floor; first-frame −0.2 and DivePush ankles 0 accepted). R-024 minor: post-dive 2-frame leg pop to identity (writeJoints w<=0 / animatorWrote suspect) + hands −0.35 at 0.88–0.92 + slide capture. Coder did R-021 before seeing T-056. Queue: T-056 → R-024 → R-023 → R-013 → serve.
 - ~5:20 PM PST: human: legs glued together when jumping → T-056 DO FIRST (hip roll on every airborne pose; footSpacing 1.5 take-off / 1.6 airborne / 1.7 spike+block, never < 1.4 dip→landing). §10.4 updated. Queue: T-056 → R-021 → R-023 → R-013 → serve.

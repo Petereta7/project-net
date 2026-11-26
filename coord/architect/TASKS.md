@@ -1631,3 +1631,37 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   → Landing one-shot, blended at the configured times, 60 fps) never below 1.4; hip roll / yaw inside §8.
 - **Playtest / captures (hitbox visuals off, front view):** full jump at the apex; spike cocked at the apex; block at the peak; take-off frame; landing
   frame. Print the measured foot spacing on each capture frame.
+
+### T-057 — Jump heights copied from SPIKED: tap 13.000000000000039, full 14.8 (human, exact)
+- **Status:** OPEN — **DO FIRST** (human request, live)
+- **Milestone:** M2 / feel tuning
+- **Why:** human, 2026-11-25 ~5:40 PM PST, playing SPIKED with F9 open: SPIKED prints `Jump Height` per jump; it depends on the player's height
+  setting (5–7 ft) and on running. The human **does not want height-based jumping or movement** — everyone gets one jump, copied **exactly** from
+  SPIKED's **7 ft, not running** numbers: **13.000000000000039** (repeated on every jump of the second screenshot) and **14.8** (the cap: printed as
+  14.7999997…–14.8000004). "copy them exactly, even the 0000000000039". Running bonus: no data yet → none for now (see below).
+- **Spec:**
+  1. `Config.Jump.MinHeight` 4.8 → **13.000000000000039**, `MaxHeight` 11.2 → **14.8**
+     (`-- T-057 human: SPIKED 7 ft, not running, exact (was 4.8 / 11.2)`). Write the literal `13.000000000000039` in Config (a Luau double holds
+     it: 13 + 3.9e-14 is representable to ~1.8e-15). These stay apex heights (GDD 3.3); float unchanged (FloatTime 0.49, cut 0.5).
+     TuneList: make sure the Jump group's range allows 13–14.8 (default ×0.25 … ×3 of the new values is fine).
+  2. **No player-height scaling** anywhere (there is none today — keep it that way; note it in a Config comment). Movement speeds unchanged.
+  3. **Running bonus: none.** Don't add one until the human sends SPIKED's running numbers.
+- **Expected (g 196.2, cut 0.5, w 24.0345), hand-checked with the T-051 formulas (they reproduce T-051's 9.7279 / 61.784 / 0.8748):**
+  | | apex | launch (Humanoid.JumpHeight) | v0 | apex at | air |
+  |---|---|---|---|---|---|
+  | tap | 13.000000000000039 | **11.5279** | **67.257** | 0.465 s | **0.9306** |
+  | full | 14.8 | **13.3279** | **72.318** | 0.491 s | **0.9822** |
+- **Height audit (report each, same as T-051):**
+  - `Net.RootTrustDistance` 12 → **14**: vertical rise with a 0.25 s trail ≈ 72.318·0.25 − 98.1·0.0625 = 11.95 (+ a little float), plus 6
+    horizontal at sprint → √(11.95² + 6²) ≈ 13.4. Update the A-035 TouchMath test (claim 12.1 up + 6 across passes at 14, fails at 12) and the
+    Dive spec bound test. Comment `-- T-057: 14 for the SPIKED jump (was 12)`.
+  - `Practice.BlockSpikerHeight` 15.2 → **18.8** (+3.6, same as the max-height change) unless the block-practice ball then misses the block box —
+    report where it crosses the net and the rise range that meets the box. Practice spike apex is automatic: 7.5 + 14.8 × 0.6 + 3 = **19.38**.
+  - Any other constant tuned to the 11.2 jump (set / spike / block reach, camera framing at the apex) — list them.
+  - Spike.ChargeTime 0.4 < apex time 0.491 — full-power spikes still reachable on the rise; note it.
+  - Animation standing rule: the jump dip / take-off / landing one-shots and T-056 spacing paths unchanged by a height change — confirm the
+    take-off pose still starts within one frame of Humanoid Jumping and the landing within one frame of Landed (before / after frames).
+- **Tests:** JumpMath table above (launch, v0, air within 1e-3); integrator at 30 / 60 / 144 fps: full apex 14.8 ± 0.05, tap 13.0 ± 0.1;
+  `Config.Jump.MinHeight == 13.000000000000039` exactly.
+- **Playtest (only when the human isn't in Play):** 4 full jumps + 4 taps: apex 14.8 ± 0.15 / 13.0 ± 0.15, air 0.982 / 0.931 ± 0.05; one practice
+  spike (key 8) and one block (key 9) still connect.
