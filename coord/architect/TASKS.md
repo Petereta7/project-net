@@ -1840,3 +1840,14 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   via buildServe with the new depths, practice positions); Config test: Width / h within 12.0 ± 0.3, Length == 2 × Width.
 - **Playtest (only when the human isn't in Play):** zoomed-out capture of the full court with a character on the baseline (compare with the
   human's SPIKED screenshot from behind the baseline); one practice receive / set / spike / block / serve each still sensible.
+
+### T-064 — Tap jump heights from SPIKED: standing 7, sprinting 9 (human)
+- **Status:** OPEN — **next** (tiny Config change; human data, replaces T-061's provisional taps)
+- **Milestone:** M2 / feel tuning
+- **Why:** human, 2026-11-25 ~6:02 PM PST: "a 1 frame tap jump is 7 studs and a 1 frame sprint jump is 9 studs" (SPIKED, 7 ft).
+- **Spec:** `Config.Jump.MinHeight` 5.571 → **7**, `RunMinHeight` 6.343 → **9** (`-- T-064 human: SPIKED 1-frame tap, standing 7 / sprinting 9`;
+  drop the PROVISIONAL comments). Full heights unchanged (13.000000000000039 / 14.8).
+- **Expected (g 196.2, cut 0.5, w 24.0345, float extra 1.47211):** standing tap 7 → launch **5.5279**, v0 **46.574**, apex at 0.360 s, air **0.7198**;
+  sprinting tap 9 → launch **7.5279**, v0 **54.350**, apex at 0.400 s, air **0.7990**.
+- **Tests:** `chargedLaunchHeight(0, false)` 5.5279, `(0, true)` 7.5279 (1e-3); v0 / air as above; integrator taps 7.0 / 9.0 ± 0.05 (± 0.1 at 30 fps).
+- **Playtest:** fold into R-025's re-measure (one standing and one sprinting 1-frame tap, measured from the standing root Y).

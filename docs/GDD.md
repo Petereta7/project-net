@@ -85,7 +85,7 @@ Gamepad + mobile: Phase 6. Input must go through an action-mapping layer from da
 - At 0 stamina: can't sprint/jump-charge/dive; actions still allowed at reduced power `TUNE 0.7x`.
 
 ### 3.3 Charged jump
-- Hold Space: charge 0→1 over `TUNE 0.5s`. **Copied from SPIKED's 7 ft F9 `Jump Height` by the human 2026-11-25 (T-061):** full charge standing **`TUNE 13.000000000000039`**, full charge **running** (sprinting at take-off, ≥ `TUNE 20` studs/s) **`TUNE 14.8`**; tap heights provisional (5.571 / 6.343) until SPIKED's tap numbers arrive. Charge lerps tap → full within each. **No player-height scaling** of jumps or movement (SPIKED scales by a 5–7 ft setting; we don't). (Was 4.8–11.2, T-051; before that 3–7.)
+- Hold Space: charge 0→1 over `TUNE 0.5s`. **Copied from SPIKED's 7 ft F9 `Jump Height` by the human 2026-11-25 (T-061):** full charge standing **`TUNE 13.000000000000039`**, full charge **running** (sprinting at take-off, ≥ `TUNE 20` studs/s) **`TUNE 14.8`**; 1-frame tap **`TUNE 7`** standing / **`TUNE 9`** sprinting (human, T-064). Charge lerps tap → full within each. **No player-height scaling** of jumps or movement (SPIKED scales by a 5–7 ft setting; we don't). (Was 4.8–11.2, T-051; before that 3–7.)
   Full-jump contact is now ≈ 17.7 studs (≈ 2.4× net height); blockers gain the same, so blocks still meet spikes. Tunable live (P → Jump).
   (Scale check: an R15 character's raised hand is ≈6.5 studs up and the net top is 7.5, so a full jump puts
   contact ≈13.5 studs ≈ 1.8× net height — exaggerated anime-style but still blockable. Revised from 6/13, which
