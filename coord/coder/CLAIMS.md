@@ -43,3 +43,4 @@ R-053 claimed by B @ 2026-11-26 05:20 PST
 R-037 Studio lag Pass (Zone-end ±2 frames, lag 0.1) claimed by A @ 2026-11-26 05:05 local
 R-055 (sim/game block parity + T-084 RecorderService) claimed by A @ 2026-11-26 05:14 local
 R-054 (step 1 diagnose; steps 2-3 if reachable) claimed by B @ 2026-11-26 05:40 PST
+R-054 step 1 (dig-reach diagnosis; re-claim, 05:40 claim lapsed) claimed by B @ 2026-11-26 09:33 PST
