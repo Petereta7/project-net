@@ -4726,3 +4726,31 @@ Stillpoint 118 uses -> point 91.5 %     invariant failures 0     rejected touche
   - respawn / leave / mode change clearing NetInReplay;
   - a lag 0.1 run (standing rule 5).
 - **Next for Coder B:** R-059 one serve ball (mode change with the serve in hand).
+
+### R-059 — FIXED @ f032db4 (Coder B)
+- **One serve ball:** new pure `src/shared/ServeHold.luau` holds ServeService's state (`holding`, `lastToss`, `live`). Its functions:
+  `give` (takes the ball from every other holder, clears `live`), `take`, `clearAll` (no holders, no stamps, no live toss), and `remove` (an
+  actor leaving: its hold, its stamp, and the live toss if it was theirs). Each one returns the holders it took the ball from, so ServeService
+  can turn their `NetServeHold` off.
+- **ServeService:** `GiveBall` uses `ServeHold.give`, so the old holder's attribute goes false. There is a new `ServeService:ClearAll()`.
+  `PlayerRemoving` goes through `ServeHold.remove`. A new `Actors.BotRemoving` handler does the same for bots, so their keys no longer leak
+  across respawns, and the next `Landed` no longer prints a missed_toss for a removed bot.
+- **BotService:**
+  - `setMode` calls `ClearAll()` when bots are turning on or off, or changing count (`n > 0 or #bodies > 0`), so the human's hold is
+    dropped too. A Practice-machine serve with no bots out belongs to PracticeService and is left alone.
+  - `startRally` calls `ClearAll()` before it hands out the ball (this covers BotDebug `rally` / `mode`).
+  - `despawn` is covered by the BotRemoving handler.
+- **Tests (+8, `tests/ServeHold.spec.luau`):**
+  - GiveBall A then B → only B holds and A's hold is taken;
+  - giving the ball to the current holder again takes nothing;
+  - give clears the live toss;
+  - human holds → setMode Bots6 (clearAll + a bot's give) → the human doesn't hold and one bot does;
+  - Bots → Off while holding → no hold and no live toss;
+  - despawn → no bot keys left in holding / lastToss, and their live toss is dropped;
+  - remove keeps someone else's live toss;
+  - take returns true once.
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · `lune run tests/run` 58 specs, 701 passed, 0 failed ✅ · rojo build ✅ · analyze.sh exit 0 (only
+  the known PlaceOwner deprecation).
+- **Owed (lane A, Studio, with R-055):** in Bots6 on your serve turn, press key 4 → `NetServeHold` is false on you, one bot holds, and your
+  toss key does nothing. Bots → Off while holding → no hold.
+- **Next for Coder B:** A-048 is held (R-054), so R-040 is next.
