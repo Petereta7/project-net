@@ -65,3 +65,4 @@ T-090 part 8 (A-054: hitter commits aim AimCommit before contact; block % at 0.1
 T-090 Studio look (Bots6 spectate 10 rallies: shift, pre-dive, cover, no new rejections) claimed by A @ 2026-11-26 14:25 local
 R-064 (RootReport stream + HistoryStamp + validation; Studio Pass rows owed to A) claimed by B @ 2026-11-26 14:44 PST
 R-055 re-run with AimCommit (Bots6 ≥30 rallies, aim_commits / block % vs sim) claimed by A @ 2026-11-26 14:47 local
+T-094 (step 1: BotTeam.missAudit + MatchSim/RecorderService miss events + match_stats table; R-065 / R-066 next) claimed by B @ 2026-11-26 15:05 PST
