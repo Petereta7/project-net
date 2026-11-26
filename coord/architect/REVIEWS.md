@@ -2,6 +2,18 @@
 
 > Owner: **Architect**. Coder: fix OPEN items (blocker → major → minor) and report `R-### FIXED @ <sha>` in `coord/coder/STATUS.md`.
 
+### R-067 — minor (R-064 review @ c4c6a1e; class K replication order / G latency) — the 60 Hz RootReport stream rides the reliable, ordered RemoteEvent channel
+- **Status:** OPEN — **Coder B, small, with T-094** (one commit of its own).
+- **Problem:** `Net.createRemotes` makes only `RemoteEvent`. A 60 Hz stream of position reports on the reliable, ordered channel means one
+  lost packet holds back every later report **and the touch claims queued behind them** until it is resent. That's head-of-line blocking on
+  exactly the messages that are judged by time (class G). Old reports are worthless anyway: HistoryStamp drops out-of-order ones, and a gap
+  only falls back to the server root.
+- **Fix:** let `Net` declare unreliable remotes (`UnreliableRemoteEvent`), and make `Net.RootReport` one. Keep every touch / action remote
+  reliable. The payload (a number + a CFrame) is far under the unreliable size limit; add a pure test that the RootReport payload encodes
+  small, and a Net row that RootReport is unreliable and the action remotes are not.
+- **Pass (Coder A, with the R-064 rows):** at lag 0.1 with packet loss, if Studio's network simulator offers it, check that touch claims
+  aren't delayed by reports. Otherwise just confirm the stream still arrives at ~60 / s.
+
 ### R-066 — major for measurement (T-090 part 8 STATUS, found by Coder B; class F frame rate / timing grid) — a one-frame phase shift swings dig % by 13 points and side-out % by 25
 - **Status:** OPEN — **Coder B, inside T-094** (the missed-ball detector is the tool to find it). Report it with T-094.
 - **Evidence (`match_record` 20 × set, seeds 8500–8519, difficulty 1, 60 fps; @ e4ccc42):**
@@ -23,7 +35,7 @@
   for the decision you fixed, and a mutation check (revert the fix → the phase row fails).
 
 ### R-064 — major (Q-020, found by Coder A in the owed-rows Studio Pass; class A time base / G latency) — a human's server history is the body from ~0.23 s ago (Roblox's physics interpolation), so server-side checks judge people where they were
-- **Status:** OPEN — **Coder B, right after T-090 part 8** (pure + server). Coder A re-runs T-089 row 2 (forced-aim human blocks at lag 0 / 0.1)
+- **Status:** **FIXED in code @ c4c6a1e (Coder B), reviewed 3:12 PM**: 60 Hz stream paced by `HistoryStamp.nextSend` + edges; type / clamp / rate checks; trust anchored to the raw server history (`recentPositions`), plausibility, fallback after 6 and re-anchor; reset on respawn + serve teleport; `sampleAt` / BlockResolve / R-046 / toss ray / dive start read the stamp; part 5 `humanReadout`; 14 rows incl. the Q-020 offline apex row and the 13-vs-14.2 forged-report bound. **Owed: Coder A's Studio Pass (5 rows in B's STATUS), next after the R-055 re-run.** Follow-ups: R-067 (unreliable channel), R-057 addendum (`humanView` still reads the stale root).
   and the R-033 touchdown rows after.
 - **Evidence (Play Solo, lag 0):**
   - The server's copy of the player's HumanoidRootPart peaks **+0.21–0.25 s** after the client's apex (3 hops), and **+0.32 s** under the
@@ -851,6 +863,9 @@
   trajectory starts at the freeze instant), so only the reason string differs — align it when you are in the file.
 
 ### R-057 — minor (T-083 in-game review @ 75a67ed, scheduled 5:15 run; classes B / D) — the human's ball-calling view uses the stale server FloorMaterial; the bump-stance hand-off leaves a teammate's queued touch in flight; Tune `Bot.Difficulty` no longer does anything in game
+- **3:12 PM addendum (after R-064):** `BotService.humanView` (ball calling) still reads the live server root, ~0.23 s stale. Read the human's
+  position / velocity through `RootReportService:Latest` (the same `humanReadout` part 5 uses), with the server root as the fallback. A row:
+  a sprinting human 2 studs closer to the ball than a bot teammate wins the call.
 - **Status:** OPEN — **Coder A, with R-056** (same file, small; its Pass rides on the owed real-input bump-stance hand-off row).
 - **1. `humanView` airborne (`src/server/Services/BotService.luau` ~285):** `humanoid.FloorMaterial == Air` on the server is 0.2–0.5 s stale
   both ways for a client-owned character (X-008; the reason R-033 Fix 2 / `TouchMath.serveTossGrounded` dropped it). For up to 0.5 s after the
