@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** b00fb06
+- **Last reviewed commit:** e60eb94
 - **Current milestone:** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-086
 - **Next review ID:** R-048
@@ -9,6 +9,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- OVERNIGHT LOG (for the 9 AM summary): 2:28 R-037 Zone edge FIXED (Coder B) · 2:32 Coder B claimed T-083 · CI still red (R-047, Coder A) — Coder B's checks line also omits analyze.sh; re-check analyze once R-047 lands.
 - 2:33 AM PST LIVE: human: bots use the ability too → added to T-082 (bot TechniqueRequest + StillpointPick through BotLatency, same coverage map, max-margin red cell at difficulty 1, think delay 0.4–1.2 s, bots always 90 s cooldown).
 - 2:32 AM PST LIVE: human went to bed ("hope the bots are polished when I wake up"). Overnight: keep 5-min check-ins, no idle pings (asleep) — log them instead; morning summary scheduled 9:00 AM PST. Order: A = R-047 → R-046 → T-082 Pass + bot polish; B = R-037 → T-083 → T-084 → remaining fixes.
 - 2:28 AM PST LIVE: T-082 code landed (Actor, BotService, BotLatency/R-044, BotBrain → shared; set-over-net fix); Studio Pass partial (owed: you-vs-bots InputInject rally, Stillpoint vs jumping blocker, bot reset mid-freeze, lag run, R-044 contests). **CI RED** since 2604b67: analyze.sh type errors BotService 142/889 → **R-047 BLOCKER** (Coder A first). T-079 (Coder B) DONE a837cfc: 30/60/144 identical, 0 gaps; lints + payload tables green; extra clock-lint allowlist entries (CameraController ×4, StillpointController ×8, TuneService ×1) — confirm next review; rewindTime(NaN) guard = small R-candidate. Spot-check #12 BallRenderer (2:13) no gap. Dive pop lands at X 20.3 by design (Dive.PopTargetX).

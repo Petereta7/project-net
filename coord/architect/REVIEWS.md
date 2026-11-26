@@ -834,7 +834,7 @@
   and the end of the freeze (no snap), the hitter's root ≤ 0.05 studs from the server's anchored root; a rejected press (out of range) → gray for
   ≤ RTT then back, no stuck anchor. Console clean.
 
-### R-037 — minor (timing gap; rotating spot-check #7: ActionController + TouchService Zone lookups) — Zone multipliers are judged at receipt time, and the client learns the Zone end a one-way trip late, so touches near the Zone's end disagree
+### R-037 — minor [FIXED in code @ d8bc21e (Coder B), verified 2:35 AM PST: server judges Zone at t (incl. stamina cost), clients judge zoneUntil per use, InputWindows zone-end rows at 30/60/144 with a mutation check. Studio lag Pass owed (lane A)] (timing gap; rotating spot-check #7: ActionController + TouchService Zone lookups) — Zone multipliers are judged at receipt time, and the client learns the Zone end a one-way trip late, so touches near the Zone's end disagree
 - **Status:** OPEN (lane B: pure + server + client, no Studio for tests; Pass in Studio with replication lag → lane A). Queue: after T-068, with the gameplay fixes.
 - **Problem:**
   - Server (`TouchService` lines 394 / 449 / 501 / 522): `PlayerStateService:GetZoneMultipliers(player)` → `Zone.multipliers(state.zone, now())` uses the
