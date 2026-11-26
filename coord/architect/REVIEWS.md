@@ -578,6 +578,37 @@
   (attribute false) is set before SetTrajectory, so at 0 lag there is no frame with both or neither ball; prediction timeout / reject paths
   are fine for touches (auth always non-nil there).
 
+### R-048 — major (spot-check #13: BotService + the Stillpoint map, classes D / H / K) — the Stillpoint map can't see bots: blue / red ignores every bot defender
+- **Status:** OPEN — **Coder A, with T-082's owed Pass** (the "Stillpoint vs a jumping blocker bot" Pass can't pass until this is fixed).
+- **Problem:**
+  - `StillpointController.defendersFor` builds defenders from `Players:GetPlayers()` plus `Workspace.NetDummies`. Bots live in
+    `Workspace.NetBots` and aren't Players, so **no bot is ever on the map**. A cell right behind a bot blocker or at a bot receiver's feet
+    is drawn red.
+  - Server: `TechniqueService.holdRoots` / `freezeDefenders` also loop `Players:GetPlayers()` only, so `Net.Freeze.defenders` has no bots.
+    Even if it had them, bots are anchored kinematic bodies, so `AssemblyLinearVelocity` is 0 and a jumping bot would look stationary to
+    R-042's moving-defender model.
+  - T-082's new "bots use Stillpoint" also needs the full defender list, server-side, for the bot's own pick.
+- **Fix: one source of truth, the server's freeze payload.**
+  1. `TechniqueService` builds the freeze defenders from **every Actor** (players, bots, and the dummies as fixed actors) on the
+     opponent side: `{ pos, facing, vel, airborne, block, zoneUntil }`.
+     - Player: root velocity as today.
+     - Bot: `BotService:GetBodyState(bot)` gives the body model's velocity and airborne flag.
+     - Dummy: velocity 0, block from `NetDummyBlock`.
+     - Players are still anchored and held as now. Bots are already paused by BotService (GameClock frozen), so they don't need anchoring;
+       add an assert-style test that their body state doesn't change across the freeze.
+  2. `StillpointController.defendersFor` uses **only** the payload's defenders: root CFrame from pos + facing, block / receive from the
+     flags, motion from vel when airborne, hitbox mult from zoneUntil at `gameT`. Delete the Players / NetDummies scan. The map then
+     sees exactly what the server will judge (class K: a single channel).
+  3. The bot pick (T-082 addendum) calls the same `StillpointMath.coverage` with the same defender list, built by the same pure helper:
+     `StillpointMath.defendersFromPayload(payload, gameT, gravityParams)`. One function serves client and bot.
+- **Tests:**
+  - `defendersFromPayload` table: player / bot / dummy; airborne bot with vy +40 → motion set; grounded → none; Zone until > gameT →
+    ×1.15.
+  - A MatchSim case: a bot blocker rising, freeze, map vs reference → 0 differ.
+- **Pass (Studio, with T-082 (b)):** Bots3, the human spikes and freezes while a bot blocker is rising. The blue band appears behind the
+  bot's *future* hands. Pick 5 blue edge cells (all blocked by the bot) and 5 red edge cells (all land). A bot freezing on its own uses the
+  same defender list (log it).
+
 ### R-047 — BLOCKER (CI red since 2604b67) — luau-lsp type errors in BotService: `TEAM` is a `string`, Rules wants `"A" | "B"`
 - **Status:** OPEN — **Coder A, first thing, before R-046** (it's T-082's code). CI runs 420 and 421 on main fail at `tools/analyze.sh`.
 - **Problem:** `src/server/Services/BotService.luau` lines 142 and 889, `Rules.newRally(TEAM)`: TypeError: Expected `"A" | "B"`, got
