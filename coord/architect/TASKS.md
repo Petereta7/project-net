@@ -21,7 +21,7 @@
 > isn't running); if Coder B starts, B takes T-068's pure parts (`TouchMath.buildSpikeTo`, `StillpointMath` coverage grid + tests) while A does
 > T-067. **R-024 CLOSED @ 87c12b1; Coder A claimed T-067 (10:08 PM).**
 > **T-068 follow-up DONE @ a16f2e2 (reviewed 11:27 PM: R-039 / R-041 / A-043 fixed, freeze rows in, real-input freeze + click verified). T-068 still needs R-042 + the human's 2-player run (HUMAN.md).**
-> **T-068 ACCEPTED 12:03 AM (R-042 fixed; 2-player run owed by the human). T-080 ACCEPTED 12:17 AM. R-043 + A-045.1 + R-033 Fix 2 FIXED 12:36 AM. Next (re-ordered 12:48 AM — Coder A rightly noted T-082 needs T-081's BotBrain, and Coder B isn't running): **X-009 ✅ DONE 1:02 AM → T-081 ✅ ACCEPTED 1:43 AM → T-082 bot players in Studio (+ R-044) — code in 389d02b / 1f973f4, CI RED → **R-047 BLOCKER first (BotService type errors)** → R-046 → ✅ R-048 → ✅ T-082 bots use Stillpoint + Pass (b, c, a, R-044 contests) → **T-083 IN-GAME ✅ wiring ACCEPTED 5:12 AM @ 75a67ed (6v6 bots-vs-bots 17 rallies 0 rejections, rotation / formation / you+5 / R-052 label OK; owed: real-input bump-stance hand-off row, lag 0.1 run) → NOW: **R-055 (steps 1–2 done; main cause = latency → T-089; next: BotService block-jump timing vs MatchSim)** → **T-088 bots animate like players (no gliding; human 9:47)** → **T-089 Studio Pass** → **T-087 replays part 2 (menu, rigs, free camera; after T-086)** → R-056 second human in Bots mode (+ R-057 human view / queued-touch hand-off, same file) → R-033 Studio rows → R-035 → R-038 → T-078. (old:) **NEXT after the R-046 rows (claimed 4:02): T-083 IN-GAME — wire BotService to BotTeam (6v6 formations / rotation / ball calling / set choice / block / attack in Studio) + A-047 fair teams (human gets bot teammates) + Bot.PracticeDifficulty 0.6 + practice label fix; then the 6v6 and you+5 vs 6 Studio runs** → R-037 Zone-end lag row → (old note: T-082 owed Studio Pass + bot polish, incl. BOTS USE STILLPOINT IN GAME (human 2:33 AM) (you-vs-bots InputInject rally, Stillpoint vs jumping blocker, bot reset mid-freeze, lag run, R-044 contests; fix what the rallies show) → T-083 Studio part once Coder B's brain lands relative-motion hitbox sweeps (found by the bot sim) → R-035 toss prediction** (at lag 0.1 a normally-timed serve press whiffs). X-009 includes the serve hand trace + jump-toss hit check owed from R-043.**
+> **T-068 ACCEPTED 12:03 AM (R-042 fixed; 2-player run owed by the human). T-080 ACCEPTED 12:17 AM. R-043 + A-045.1 + R-033 Fix 2 FIXED 12:36 AM. Next (re-ordered 12:48 AM — Coder A rightly noted T-082 needs T-081's BotBrain, and Coder B isn't running): **X-009 ✅ DONE 1:02 AM → T-081 ✅ ACCEPTED 1:43 AM → T-082 bot players in Studio (+ R-044) — code in 389d02b / 1f973f4, CI RED → **R-047 BLOCKER first (BotService type errors)** → R-046 → ✅ R-048 → ✅ T-082 bots use Stillpoint + Pass (b, c, a, R-044 contests) → **T-083 IN-GAME ✅ wiring ACCEPTED 5:12 AM @ 75a67ed (6v6 bots-vs-bots 17 rallies 0 rejections, rotation / formation / you+5 / R-052 label OK; owed: real-input bump-stance hand-off row, lag 0.1 run) → NOW: **R-055 (steps 1–2 done; main cause = latency → T-089; next: BotService block-jump timing vs MatchSim)** → T-088 ✅ 12:15 → **T-089 Studio Pass + R-061** (claimed 12:12) → **T-091 smooth bot movement (interpolate 30 Hz roots)** → **T-087 replays part 2 (menu, rigs, free camera; after T-086)** → R-056 second human in Bots mode (+ R-057 human view / queued-touch hand-off, same file) → R-033 Studio rows → R-035 → R-038 → T-078. (old:) **NEXT after the R-046 rows (claimed 4:02): T-083 IN-GAME — wire BotService to BotTeam (6v6 formations / rotation / ball calling / set choice / block / attack in Studio) + A-047 fair teams (human gets bot teammates) + Bot.PracticeDifficulty 0.6 + practice label fix; then the 6v6 and you+5 vs 6 Studio runs** → R-037 Zone-end lag row → (old note: T-082 owed Studio Pass + bot polish, incl. BOTS USE STILLPOINT IN GAME (human 2:33 AM) (you-vs-bots InputInject rally, Stillpoint vs jumping blocker, bot reset mid-freeze, lag run, R-044 contests; fix what the rallies show) → T-083 Studio part once Coder B's brain lands relative-motion hitbox sweeps (found by the bot sim) → R-035 toss prediction** (at lag 0.1 a normally-timed serve press whiffs). X-009 includes the serve hand trace + jump-toss hit check owed from R-043.**
 > **Lane B — Coder B (overnight order, updated 4:58 AM):** T-083 sim ✅ → R-049 / R-050 ✅ → **T-084 sim part ✅ ACCEPTED 4:58 AM** → R-051 ✅ 5:04 → R-053 ✅ 5:32 → **R-054 defence digs 1.1 % / serve never matters (step 1 diagnose first)** → **T-086 replays part 1 (human 7:20 AM: record + ReplayTrack + ReplayService)** → R-059 ✅ 10:47 → R-040 ✅ 11:08 → T-089 ✅ in code 11:34 → **T-090 team defence: read / shift / pre-dive / cover (human 11:12; replaces R-054 steps 2–3)** → A-048 (only after R-054 step 1 is reported) → R-040 → R-045 (+ rewindTime NaN guard) → R-058 TouchRequest budget → A-042 + R-033 Fix 1 → R-032. Studio Pass items stay with Coder A.
 > **Then R-038 Stillpoint freeze starts at the press (part of the ability, before T-078).**
 > **Then T-079 bug-class guards (30/60/144 fps rows, clock + float32 lint, malformed payloads) — lane B; Coder A if B isn't running.**
@@ -2551,6 +2551,43 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   8. **Performance:** 12 replay rigs at ≥ 60 fps on the client. Report the download time of a 30 s round and the server sampler ms.
 - **Acceptance:** the Pass rows pass with numbers in STATUS, and the pose / one-shot harnesses are unchanged for LiveSource.
 
+### T-091 — Smooth bot movement on clients (interpolate the 30 Hz bot roots) (T-088 follow-up)
+- **Status:** OPEN — **lane [A], small**. Queue it after the T-089 Studio Pass + R-061, before the T-090 Studio look.
+- **Milestone:** M7 / AI polish
+- **Why (T-088 Studio Pass @ ccf5414):**
+  - BotService sets each anchored bot root's CFrame every server Heartbeat. A 60 fps client receives those as **30 Hz steps**
+    (873 × 2-frame gaps in a 5 s sample).
+  - An anchored part's replicated CFrame is **not interpolated** by Roblox; only simulated physics is. So the body jumps every other
+    frame while the run track cycles smoothly.
+  - That stepping is most of the remaining "glide" look, and it makes bots' feet slide more than a player's: median 3.5 vs 2.1 studs per
+    stance.
+- **Spec:**
+  1. **Client render interpolation for `Workspace.NetBots` roots:** draw each bot about one replication interval behind (new TUNE
+     `Anim.BotRenderDelay`, default 1/30 s). Lerp the position and slerp the rotation between the last two received root CFrames, by
+     their receive times. Rules:
+     - Snap, with no blend, on a jump of more than `Net.MaxRootStep` (a teleport).
+     - Stop at the latest sample if updates stop: no extrapolation beyond one interval.
+     - Freeze: hold.
+  2. **How:** your choice; say which in STATUS. Either:
+     - set the rig root's CFrame locally every render frame from the buffer, telling your own writes apart from replicated ones; or
+     - drive a client-only visual clone and hide the server rig on this client.
+     Whichever it is:
+     - **gameplay is unchanged**: bot touches, blocks and the Stillpoint map stay server-side and read the server's positions;
+     - the hitbox visualizer draws bot boxes from the same root the server uses (or label the two if you show both).
+  3. `BotLocomotion.velocity` / `PoseMath.observedVelocity` read the **interpolated** root, so the speed is smooth.
+- **Tests (pure):** a `BotInterp.sample(buffer, renderT)` table:
+  - 30 Hz samples rendered at 60 / 144 fps give monotone positions with no 2-frame steps;
+  - a teleport snaps;
+  - a stalled stream holds;
+  - rotation takes the shortest arc.
+- **Pass (Studio):**
+  - Bots6 spectate: bot root per-frame steps at 60 fps have no zero-move frames while running. Report the per-frame step histogram,
+    before and after.
+  - Foot slide per stance for bots ≤ the local player's (median ~2.1) or report the number.
+  - Cost ≤ +0.2 ms for 12 bots; 0 new console errors.
+  - Captures.
+- **Not in scope:** foot IK on the run for everyone (a ≤ 0.3-stud plant). That's a design and animation call for later.
+
 ### T-090 — Team defence that helps: read the attack, shift across zones, pre-dive, cover the cut and the block (human)
 - **Status:** OPEN — **lane [B]** (pure BotTeam / BotBrain + MatchSim metrics), **right after T-089**. Studio look by Coder A after T-088.
   This **replaces R-054 steps 2–3** (same goal, wider).
@@ -2700,7 +2737,7 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   - 0 new rejects except one `already_blocked` per late request.
 
 ### T-088 — Bots move with the same animations as players (no more gliding) (human)
-- **Status:** OPEN — **lane [A], right after R-055** (needs Studio to look at it). Human 9:47 AM PST: "the bots just glide around… I want
+- **Status:** **ACCEPTED 12:15 PM PST @ ccf5414 (Coder A)** — observed velocity (frame-rate independent smoothing; deviation accepted: 2.35 % at 0.3 s with τ 0.08 is fine), BotLocomotion plays the local player's own Animate tracks (verified ids), freeze pauses bot tracks (0 advance), cleanup, 0.071 ms for 12 bots, captures. Foot-slide ≤ 0.3 not met **and not met by players either** (Roblox run track: median 2.1) → target dropped; the bot-specific extra slide is the 30 Hz un-interpolated root → **T-091**. Was: OPEN — **lane [A], right after R-055** (needs Studio to look at it). Human 9:47 AM PST: "the bots just glide around… I want
   the bots to have the same animation as the player". This is an exception to the animation pause, asked for by the human.
 - **Milestone:** M7 / AI + testing
 - **Why they glide (from the code @ 42174c2):**
