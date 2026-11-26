@@ -4180,7 +4180,7 @@ added to HUMAN.md).
 - **Rebased onto Coder B's T-083 / R-049 claim.** Checks were re-run after the rebase (results below).
 - **Checks after rebase:** stylua ✅ · selene ✅ · lune **642 passed, 0 failed** ✅ · rojo build ✅
 
-### T-082 owed Studio Pass (a): you-vs-3-bots real-input rally — DONE @ PENDING, no game code changed (Coder A)
+### T-082 owed Studio Pass (a): you-vs-3-bots real-input rally — DONE @ 939aa3e, no game code changed (Coder A)
 - **Setup:** Studio idle in Edit, Rojo synced (Studio BotService = repo, 41635 bytes). I started and stopped Play Solo. `BotDebug("mode", "Bots3")`.
   The player was driven by a client autopilot (new `tools/studio_autopilot.luau`, Studio-only, not synced). It uses only the real input path:
   `NetDebugClient.InputInject` (Sprint / BumpStance / PrimaryHit / SetForward / Dive) and `CameraLook(−90, 0)`, and it walks with `Humanoid:MoveTo` to
