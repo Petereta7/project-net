@@ -61,3 +61,4 @@ T-091 (smooth bot movement: client interp of 30 Hz bot roots) claimed by A @ 202
 R-062 (server-resolved block: spike in Block payload, hitter swing, blend not snap) claimed by A @ 2026-11-26 13:00 local (T-091 claim on hold until R-062 done)
 Owed Studio rows batch (A-053: T-089 row 2 forced aim, R-061 row, R-059 key-4, R-040 dive lag, R-053 already_blocked, R-033 touchdown) claimed by A @ 2026-11-26 13:37 local
 T-090 part 7 released (DONE @ de85e59) by B
+T-090 part 8 (A-054: hitter commits aim AimCommit before contact; block % at 0.10/0.15/0.20) claimed by B @ 2026-11-26 13:58 PST
