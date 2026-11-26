@@ -2602,6 +2602,13 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
      open cell. A defender running the same lane analysis would read it perfectly. At difficulty 1 the attacker instead picks among the top
      open cells with probability ∝ `exp(margin / Bot.AimTemperature)` (new TUNE, seeded rng, as now). Set the two temperatures so that
      neither side can fully read the other. Report both values with the stats.
+  7. **(A-050) The block covers the hitter's reachable contact window, not one predicted spike:**
+     - The blocker's take-off and position are chosen to maximise the share of the hitter's reachable contacts that its box seals.
+       "Reachable contacts" = the planAttack window of contact times × the open-cell aims.
+     - It must hold up against a contact one 1/30 s grid step earlier or later.
+     - **Test:** a MatchSim run with the `planAttack` tc grid phase shifted by 1/60 s → block touch % within ±5 points of the unshifted run
+       (20 matches).
+     - Report the real-margin histogram of blocked spikes: most should be < −0.3 studs, not knife-edge.
   6. **Difficulty knob:** read noise and commit delay scale with `(1 − difficulty)`. At 1 there is no added error, but the lane read is
      still only a probability.
 - **Metrics (MatchSim, 20 max-difficulty 6v6 set matches, seeds 8500–8519, with T-089 in):** before / after for:

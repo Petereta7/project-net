@@ -1,16 +1,17 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 2ce03a4
+- **Last reviewed commit:** 9d14755
 - **Current milestone:** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-091
 - **Next review ID:** R-062
-- **Next answer ID:** A-050
+- **Next answer ID:** A-051
 - **Next run-request ID:** X-010
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
 - 11:12 AM PST scheduled run: reviewed 86fa030..d759b65 (only R-040 STATUS + the live 11:08 verification). Second pass on R-040 @ 09227fc → **R-060 minor [B, after T-089]**: payload re-base keeps the client's old lastSpendAt, so after every server-side touch spend the client predicts regen ~0.25 s early (≈ +1.5 stamina, HUD tick-and-snap, rare refused dive); predict also ignores tuned Regen / Recharge rates. Fix = payload lastSpendAt + max rule + tunedConfig. The live review's "forged diveAt gains ≤ the cap" stands (cap 12.3 × 0.25 ≈ 3.1). CI green on 86fa030.
 - 7:25 AM PST LIVE: human awake (on the laptop). Asked for in-game REPLAYS → **T-086 [B]** (ReplayTrack per-frame buffer, ReplayClock, ReplayService record / list / chunked fetch / NetInReplay) + **T-087 [A]** (AnimSource refactor, replay menu H, stand-in rigs, free camera, frame-perfect Studio check) + GDD §3.14. Human answers: session only, free camera, only the viewer sees it. Binding: playback of recorded server state, NOT re-simulation (Humanoid physics + network aren't deterministic). Fact-check: description APIs can't build rigs on the client → server builds ReplayRigs templates; buffers go through RemoteEvents. Also asked: how to run Coder B on the laptop (coder-loop.sh has no -Lane → Mac would need a small tools task) and why no digging (R-054 step 1 not run yet; coders stopped ~5:15 / 5:40).
+- 11:55 AM PST: R-055 step 3a (A, 60c1c64) reviewed: block-jump timing is fine (median lead = sim); fixed a game bug (seam serve aimed at stale receiver spots, server always at z 0); found the sim's 41 % blocks are knife-edge (margins −0.003…−0.05; one 1/30 s grid step opens them). Q-017 addendum → **A-050: blockers cover the hitter's whole contact window → T-090 part 7** (+ half-step robustness test); A-048 stays held. R-055 closes on the post-T-090 Studio vs sim re-run. A resumed 11:40 (idle alert at 11:46 crossed its commit) → now T-088.
 - 11:34 AM PST: **T-089 ACCEPTED IN CODE** (B, 7aceb6d): server resolves blocks on the rewound path; sim with latency now blocks 29 % of spikes (17 % of blocks would be lost without it). A–L: K one broadcast; C → **R-061 minor** (blocker's own BlockPress missing on a server-resolved block; A with the Studio Pass). B on T-090 (11:30; R-060 after). Human told.
 - 11:14 AM PST LIVE: human: bots stay in their zones; real players help across, pre-dive to where the ball will go, cover the cut past the blocker → **T-090 [B, after T-089]** team defence (read-based base spots from visible cues only, open-lane odds + commit at the hitter's take-off + pre-dive, backup helper, block cover; attacker aims by softmax over open cells so reads can't solve it). Replaces R-054 steps 2–3. Cause: defence spots are fixed per position, calling starts only after contact, one owner and no backup, attacker deterministic.
 - 11:08 AM PST: R-040 FIXED in code (B, 09227fc): dive near the stamina cost now agrees client/server (allowance + ActionRejected cancel + predicted stamina); Studio Pass owed (A). B next: T-089.

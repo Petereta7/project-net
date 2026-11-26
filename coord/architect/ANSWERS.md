@@ -364,3 +364,22 @@ target filter (shared by MatchSim and BotService).
   - **T-089 pure + sim + TouchService hook: Coder B**, right after R-040.
   - **Studio Pass: Coder A**, after T-088.
   - R-055 stays open until sim and Studio block touch % agree within ±10 points with T-089 in.
+
+### A-050 (re Q-017 addendum — R-055 step 3a: the sim's 41 % blocks are knife-edge; aim with a margin, or block the whole contact window?)
+**(2): blockers plan to cover the hitter's reachable contact window. It goes into T-090 as part 7, Coder B (B is in BotBrain / BotTeam
+now).** (1) is A-048's AttackBlockSafety, and it stays held.
+
+- **Why (2):** a real block takes a lane away from the hitter's whole range of contact timings and angles. It doesn't bet on one predicted
+  spike. With (1), the max-difficulty attacker beats every block by design, and the block rate drops toward 0 for good reason. With (2),
+  the block holds up against a contact that comes one 1/30 s grid step earlier or later. Then the number means something.
+- **T-090 part 5** (the attacker samples among open cells by softmax) also stops the knife-edge. Blocks then come from the attacker
+  sometimes picking a covered cell, not from −0.003-stud overlaps.
+- **Robustness check (add to T-090 tests):** shift the `planAttack` tc grid phase by half a step (1/60 s) in MatchSim. Block touch %
+  must stay within ±5 points of the unshifted run (20 matches). Report the margin histogram of blocked spikes: most blocks should be
+  well inside the box (< −0.3 studs), not at the edge.
+- **R-055 closes** when, after T-089 + T-090, Studio Bots6 spectate (≥ 30 rallies) and the sim on the same settings agree on block
+  touch % within ±10 points. Coder A re-runs this after T-090 lands.
+- **Your 3a fixes are accepted:** seam-serve aim from the receivers' start spots, and a random server z as in MatchSim. Coder A: carry on
+  with T-088 as you said.
+- **Still to trace later (not blocking):** every jump serve in game is dived (sim 36 % standing). Note it under R-055. Coder A looks at it
+  in the post-T-090 re-run.
