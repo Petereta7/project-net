@@ -1919,3 +1919,48 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
   - Console clean: known 203785492 lines, Assistant-plugin warning, and one infinite-yield warning from my own MCP probe
     (WaitForChild PlayerModule).
 - Next: R-021, then R-013.
+
+### R-021 FIXED @ f357629 (partly; one residual frame, see "Not met")
+- Checks: `stylua --check src tests` OK | `selene src` 0/0/0 | `lune run tests/run` 26 spec files, **316 passed, 0 failed** | `rojo build` OK |
+  `tools/analyze.sh` exit 0 (only the known GetRankInGroupAsync warning). Also ran X-004 this iteration (39a5c07).
+- **Measured first (new `tools/dive_floor.luau`: real key-input dive via InputInject, every PostSimulation, lowest corner of each leg part):**
+  before the fix: lunge **−0.385** (step foot @ 0.083), slide **+0.193** (the whole body, chest included, hovered: torso +0.19 too),
+  push-up **−0.397** (@ 0.983), recovery **−0.10..−0.16** (1.08–1.15). The lunge sink came from the Humanoid dropping 0.84
+  (HipHeight × 0.6) in ~5 frames while the pose took the hips down another 0.5.
+- **Changes:**
+  - **DiveLand / DiveSlide Root Y −1.4 → −1.57.** The body lies on the floor: chest +0.02, legs +0.015..+0.023 from the slap through the slide.
+  - **DiveLunge Root Y −0.5 → +0.1.** New **`DiveDelays.RootOffset = 0` / `DiveEnds.RootOffset = 0.1`**: `PoseMath.sampleKeys` samples the
+    Root's offset on its own clock when `delays.RootOffset` is given, so the hips rise together with the push leg straightening out of Ready.
+    The trunk pitch keeps the §10.7 0.03 s Root delay. Other one-shots are unchanged (no RootOffset entry → the offset follows Root as before).
+  - **DivePush Root Y −0.6 → 0** (matches the sheet's "Y → 0"), **Ankles +18 → 0** (see the deviation below).
+  - **BodyAnimator:** the dive's last key is the **planted Ready** (`PoseMath.footPlant(Ready)`, mirrored for a left reach, cached), passed as
+    the shot's `@hold`. Before this, the Dive hold never planted the feet, so Ready's 24° hip roll tipped the soles onto an edge
+    (−0.09 at the end of the recovery). The post-shot fallback uses the same layer.
+- **Test (1 new):** RootOffset vs Root clocks. Offset halfway at t 0.05 while the pitch is 0.02 / 0.07 into its move. At t 0.02: trunk 0, hips
+  rising. Without RootOffset the offset still follows the Root delay.
+- **Playtest (Studio, Rojo synced, key-input dives, lowest leg point above the floor):**
+
+  | window | before | after |
+  |---|---|---|
+  | lunge (0.03–0.2) | −0.39 | **−0.04..+0.31** (worst −0.040 @ 0.034) |
+  | land + slide (0.32–0.86) | +0.18..+0.19 | **+0.014..+0.023** (×5 dives) |
+  | hands-under → push (0.95–1.0) | −0.397 | **−0.008** (final values; −0.055..−0.069 at Push Y −0.1) |
+  | recovery → Ready (1.08–1.17) | −0.10..−0.16 | **−0.005..+0.10** |
+
+- **Not met:**
+  1. **The first dive frame (t ≈ 0.017): −0.17..−0.20** in 4 of 5 dives (0 in the last). In that physics step the HRP drops 0.08 and
+     tilts ~8° forward (the lunge LinearVelocity kicks in at 80 studs/s, AutoRotate off) *before* the first Dive pose frame. That frame is
+     the "@from" output (holdBlend 1e-3 → k = 0 on frame 1), so no pose value can reach it. One 16 ms frame. Possible fixes, not applied
+     because they change gameplay/physics timing: start the LinearVelocity and the HipHeight drop one frame after the dive start (pose
+     first), or ramp `lungeSpeed` over the first frame. Your call.
+  2. **No side capture of the slide.** The human was in the Play session (spike charges / whiffs in the log that weren't mine), so I stopped
+     driving the character after one clean final-value dive.
+- **Deviation:** DivePush Ankles is 0, the sheet's recovery row says → +18. At +18 the toes sweep 0.16 through the floor between HandsUnder
+  and Push. Not re-measured at +10 (within ±8 of the sheet) because the human was in the session. The pose_harness rows (DiveLunge / Flight /
+  Land trunk, arm, knee, ankle) are untouched: only Root *offsets* changed, and they don't change any angle.
+- **Found, outside R-021's window (not fixed):** ~0.17 s after the dive ends (t ≈ 1.32–1.35, root back to standing), every dive has a
+  **2-frame leg pop**: one frame where LeftKnee's Transform is identity (LeftFoot −0.231), then one where both hips, both ankles and
+  RightKnee are identity and LeftKnee isn't. That looks like a frame where BodyAnimator doesn't write some joints and the Animator's
+  identity shows through, at the hold switch after the dive. Same in the pre-fix baseline (−0.235 @ 1.332). Worth a review item.
+- Hands (not legs, not in R-021): the hands still dip −0.33..−0.38 at 0.88–0.92 as the arms swing from overhead to under the shoulders
+  (pre-fix −0.23; the chest is now 0.17 lower). Raising DiveHandsUnder's Root Y would trade it for hands hovering at the key.
