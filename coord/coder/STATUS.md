@@ -2009,3 +2009,28 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
 - **Playtest: skipped (human in the Play session).** Studio is in Play mode with live spikes / dives in the log from the human, so I didn't stop
   the session to resync and drive the character. The captures (apex, cocked spike, block peak, take-off and landing frames with printed spacing),
   the in-Studio T-046 harness re-run and the take-off / landing event timing are still to do. HUMAN.md has a note.
+
+### R-024 — part 1 (leg pop) @ 431152d — in progress, not FIXED (Studio busy: human in a Play session)
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · lune 324 passed / 0 failed (28 specs) ✅ · rojo build ✅ · tools/analyze.sh 0 errors (the known
+  `GetRankInGroupAsync` DeprecatedApi warning only).
+- **Cause (from the code + an offline reproduction; the per-frame Studio log is still owed):** the `animatorWrote` FuzzyEq check misfires.
+  After the dive the hold switches Dive → None and blends out over `Anim.BlendOut` 0.15 s (1.15 + 0.15 ≈ the 1.32 pop). The Animator writes its
+  idle pose every frame and we write `lerp(idle, Ready, w)`. On the last fading frames (QuadOut, w 0.0123 at 60 fps) our output is within
+  `WRITE_EPSILON` 1e-3 of the Animator's for every joint whose Ready value is within ~4.6° of the idle's. The next frame the Animator writes
+  the same idle again, `current` FuzzyEq `written` → "the Animator didn't write" → base = **identity** for that joint for one frame. Each joint
+  converges on a different frame, so the pop is spread over two frames (LeftKnee one frame, the rest the next), then `written` is cleared and
+  the idle shows again. The offline model with the old rule shows exactly that: an identity frame and a > 10° jump.
+- **Fix:** new pure `PoseMath.transformBase(current, written, animBase, eps) → (mode, base, animBase)` (+ `PoseMath.cframeNear`, FuzzyEq offline).
+  BodyAnimator remembers the Animator's last value per joint (`st.animBase`). When `current` equals our write *and* our write equals that
+  Animator value, the mode is **"kept"**: blend over the Animator's value, and at weight 0 leave the joint alone (no identity write). The
+  "identity" case is unchanged (partial weights still never feed back) and forgets the stale Animator value.
+- **Tests (new `tests/WriteBase.spec.luau`, 3):** the three modes; a 60 fps blend-out onto an Animator pose 2° away never takes an identity base
+  (worst step < 1°) while the old rule does (> 10° jump); a 44° blend-out has no identity frame either way; with no Animator the blend-out still
+  ends on identity and never uses "kept".
+- **Studio trace (Studio only):** character attribute `NetAnimTrace = true` → BodyAnimator publishes `NetAnimTraceLine` every frame (hold,
+  hold weight, written weight, one-shot, mode of each leg joint a / k / i). **`tools/dive_handoff.luau`** drives a key-input dive and prints,
+  per frame, the lowest leg point + largest leg-joint step + that trace line for 1.15–1.6 s, and the lowest hand point for 0.8–1.0 s — the
+  R-024 pass check in one call.
+- **Not done yet:** the Studio run of the above (the human was in the Play session, with their own dives / spikes in the log, so I didn't stop it or
+  drive the character), Fix 2 (hands −0.33..−0.38 at 0.88–0.92: bend the elbows through the swing), the DivePush Ankles +10 try and the slide
+  capture. Next R-024 iteration: run `tools/dive_handoff.luau` first to confirm the trace shows `k` (not `i`) at the hand-off, then Fix 2.
