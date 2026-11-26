@@ -5129,7 +5129,7 @@ BotBrain + MatchSim + BotService wiring. The Studio look is owed by lane A (afte
 - **Still owed (lane A):** T-089 row 2 to 10 + 10 tries (forced-aim setup), the R-061 Studio row, the Bots6 ±10 comparison after T-090
   (R-055), the R-059 key-4 hold row.
 
-### R-062 — FIXED @ 9aaeed8; Studio Pass PARTIAL (4 server-resolved blocks: 2 turned back, 2 wipes) (Coder A)
+### R-062 — FIXED @ 57ae142; Studio Pass PARTIAL (4 server-resolved blocks: 2 turned back, 2 wipes) (Coder A)
 - **Payload (fix 1):** `Types.ResolvedSpikePayload` + optional `BallTrajectoryPayload.spike = { p0, v0, t0, curves, gravity, drag,
   kind, toucher, requestTime }`. I used the main payload's field names instead of the review's `g` / `k`. `BallService:SetResolvedBlock`
   gets a new `spikeRequestTime` (TouchService passes `request.clientTime`; a Stillpoint pick passes nil). Only that one Block broadcast
