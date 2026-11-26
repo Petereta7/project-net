@@ -333,7 +333,7 @@
   mid-cycle, Stance and Ready, moving, hitbox visuals off (park the character with a server-side CFrame instead of driving it off the map).
 
 ### R-024 — minor — R-021 / T-045 — BodyAnimator after the dive: 2-frame leg pop to identity; hands dip 0.35 into the floor mid-recovery
-- **Status:** OPEN (after T-056, before R-023)
+- **Status:** OPEN — part 1 code in @ 9952d90 (cause found: `animatorWrote` FuzzyEq misfires when our fading output converges on the Animator's idle → identity base; `PoseMath.transformBase` "kept" mode + WriteBase.spec 3 tests — logic checked, good). Still owed: the Studio `tools/dive_handoff` run (trace shows `k` not `i` at the hand-off), Fix 2 (hands), Ankles +10 try, slide capture. Do the rest after the human's T-057 / T-058 / T-059 (Studio busy)
 - **Problem 1 (your R-021 STATUS, every dive, also pre-fix):** ~0.17 s after the dive ends (t ≈ 1.32–1.35) one frame shows LeftKnee's Transform
   at identity (LeftFoot −0.231), the next frame both hips, both ankles and RightKnee at identity. Visible as a leg flick on every dive. Most likely
   `writeJoints` taking the `layer.w <= 0` branch (hold switches Dive → None/Ready with w 0 for a frame, or the fade-in starts at 0) and writing

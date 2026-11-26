@@ -228,3 +228,9 @@ logged, accepted.
 be covered). A quick, light skimming shuffle reads as athletic, and the alternatives are worse: (a) 8–15 steps/s looks like a stutter,
 (b) a 0.3 dip looks bouncy, (c) visible slide is the bug we just fixed. The two fractions stay TUNE in the P menu; the human feel-tests it
 when back. Do R-023 (turning pivot + level hold soles + the captures) after R-021.
+
+### A-037 (re T-011 decision — serve touches)
+Serve → `lastToucher` = server, so the server playing their own serve again is a `DoubleTouch`: **yes.** A **teammate** touching the serve before
+the receiving team plays it should **not** be touch #1 — in volleyball the serve must go straight over; any serving-team touch first is a fault.
+Add a `serveLive` flag to the rally state (true after `Serve`, cleared by the first touch from the other team) and fault `"ServeTouch"` for a
+serving-team touch while it's set (the server too — that takes precedence over DoubleTouch). Do it in T-048 when the serve is wired, with a test.

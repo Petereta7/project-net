@@ -229,7 +229,7 @@
 ---
 
 ### T-011 — Rules module: touches, faults, scoring (pure)
-- **Status:** OPEN (reopened 2026-11-25 for the serve / rally work; do it after T-046 — small and pure)
+- **Status:** ACCEPTED (reviewed @ a1deb9c, CI green run 250: Rules.luau pure, 13 tests cover every required case + serve / antenna / 1v1 / 25–0 / best-of-1; fault leaves state unchanged, faultWinner helper. Follow-up A-037: a serving-team touch before the receiving team plays the ball = fault `ServeTouch` — add it when wiring T-048)
 - **Milestone:** M3 (pure part pulled forward)
 - **Depends on:** T-046 (ordering only — human priority is the animation fit loop)
 - **Note (2026-11-25):** a serve's first trajectory carries `serve = true` (T-048/T-049); a jump serve is a Spike with that flag. The caller
