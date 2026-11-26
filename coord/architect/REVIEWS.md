@@ -578,6 +578,54 @@
   (attribute false) is set before SetTrajectory, so at 0 lag there is no frame with both or neither ball; prediction timeout / reject paths
   are fine for touches (auth always non-nil there).
 
+### R-054 — major for the "godlike" goal (T-084 match_stats, flagged by Coder B) — max-difficulty defence almost never digs (1.1 %) and the serve never matters (0 % aces, 0 % errors)
+- **Status:** OPEN — **Coder B, after R-053** (sim / BotTeam, pure; Studio check folds into Coder A's T-083 in-game runs).
+- **Evidence (`match_stats`, 20 max-difficulty 6v6 set-length matches, seeds 8500–8519, 60 fps, 875 rallies, @ fdfdecc):** attacks 884 → kill
+  60.6 %, stuff-blocked 38.1 %, **dig 1.1 %**; 4.47 touches / rally; serve **ace 0.0 % / error 0.0 %**. Nearly every rally is
+  serve → pass → set → spike → point. A "godlike" team must win rallies on defence and serve too, and the human must be able to dig sometimes —
+  this decides whether A-048 (aim off the block edge) is even wanted, because it pushes kills up further.
+- **Step 1 — diagnose first (physics or positioning?).** Add a pure `BotTeam.digReach(traj, defenders, t0): {best, tti, flight}` stat and log it
+  per un-blocked attack in `match_stats`:
+  - `flight` = contact → floor time; `tti` = the best defender's time-to-intercept from **where it actually stood at hitter contact**, and
+    `ttiIdeal` = the same from the **best possible base spot** it could have reached by the time the set peaked (the ball and hitter are
+    visible from the set on — no cheating).
+  - Report the histogram of `flight − tti` and `flight − ttiIdeal`. If `ttiIdeal > flight` for ≳ 90 % of attacks, digs are physically
+    impossible at 140 studs/s from this contact height → it is a **balance question for the human** (I'll put the numbers in front of them), not
+    a bot bug; stop at step 1 and report. Otherwise go on.
+- **Step 2 — defence reads (only if step 1 says digs are reachable).** In BotTeam, from observable information only:
+  - **base positions** behind the block: line + cross defenders in the block's shadow edges (not court-centre), libero / back-middle deep on
+    the hitter's likeliest line;
+  - **read the hitter**: the approach angle and the set location (both visible) shift the base spots before contact; commit at the hitter's
+    visible jump (same rule as the block read), not at contact;
+  - **dive on reach**: dive when `tti(dive) < flight ≤ tti(run)`; stamina cost as today.
+  - The difficulty knob scales the read noise / commit delay (difficulty 1 = no added error, as everywhere).
+- **Step 3 — serve EV.** At difficulty 1 the server should take some risk: pick the target that maximises `P(ace or bad pass) − P(error)` using
+  the receivers' `tti` (seam serve already does part of this). Report ace / error / "pass out of system" % after. A 0 % error rate is fine only
+  if aces / out-of-system passes go up.
+- **Pass (sim):** the same 20-match report before / after: dig %, kill %, side-out %, aces / errors / out-of-system %, touches / rally; 0
+  invariant failures; replays still 0 mismatches. If step 1 ends it, just the diagnosis histograms in STATUS.
+- **A-048 hold:** don't start A-048 (off-the-edge aim) until R-054 step 1 is reported — the human gets both numbers together in the morning.
+
+### R-053 — minor (T-084 match_stats, flagged by Coder B; class B mirrored state / C feedback) — bots re-send Block on their own deflection (32 of 33 rejections); 1 odd wrong_direction; contested-touch stat missing
+- **Status:** OPEN — **Coder B, right after R-051** (pure BotBrain / BotTeam + a sim row).
+- **Evidence:** 875 rallies → 33 rejected touches: **32 `Block already_blocked`** by the blocker itself 1–2 frames after its own accepted block
+  (the deflected ball is still inside its box); **1 `Block wrong_direction`** (≈ seed 8510, frame 6446, bot 101, same frame as an
+  already_blocked).
+- **Why it matters:** the server refuses them correctly, so no rule is broken — but (1) T-085's reward hard-penalises rejected touches, so this
+  would teach the optimiser to avoid blocking; (2) every rejection is a wasted request through the latency queue; (3) it hides real rejections
+  in the "rejected touches" testing signal.
+- **Fix:** the bot's block detection mirrors ActionController's `stepBlock` exactly: **one fire per box entry (latch, released only when the
+  ball leaves the box)** and `blockIncoming` checked on the bot's **own predicted post-block trajectory** (as the human client does via
+  `BallRenderer:Predict`), not the pre-block one it still holds while the server reply is in flight. Plus a cheap guard: skip when the live
+  touch is its own Block (`rally.lastToucher == b.id and rally.lastWasBlock`). Do **not** loosen the server.
+- **wrong_direction:** replay that match (`tools/match_replay`, stop at frame 6446) and say in STATUS what it was. If it's the same
+  stale-trajectory cause, the fix above covers it; if it's a real direction-test edge (ball moving almost parallel to the net), write the
+  numbers and I'll decide.
+- **Owed from R-044 / T-084:** the **contested-touch stat** in `match_stats` — balls where two Actors (either team) sent a touch within
+  `Bot.VirtualLatency × 2` of each other: count, who won, by how much (`clientTime` gap). It must show bots never win a contest they requested later.
+- **Pass:** the same 20 matches → `already_blocked` 0 from the blocker's own deflection; rejected touches listed with reasons; contested-touch
+  table in STATUS; replays 0 mismatches.
+
 ### R-052 — minor (T-082 Pass note; class B mirrored state / class H) — the practice label is the client's guess, never the server's state
 - **Status:** OPEN — **Coder A, with A-047's label bullet in T-083 in-game** (this is the exact fix for it; no separate iteration needed).
 - **Problem (`src/client/Controllers/PracticeController.luau` lines 41–43, 86–103):** `currentMode` and `opponents` are local variables the
