@@ -57,6 +57,7 @@ local ContactFeedback = require(script.Parent.ContactFeedback)
 local ANIM = Config.Anim
 local HEAD_HEIGHT = 1.5 -- studs above the root part the eyes sit (look-at origin; R15 default scale)
 local EMPTY: PoseMath.JointPose = table.freeze({})
+local LEG_JOINTS = { "LeftHip", "LeftKnee", "LeftAnkle", "RightHip", "RightKnee", "RightAnkle" }
 local WRITE_EPSILON = 1e-3 -- CFrame.FuzzyEq tolerance: "the joint still holds what we wrote last frame"
 
 type Pose = PoseMath.Pose
@@ -91,6 +92,7 @@ type CharState = {
 	root: BasePart,
 	joints: { [string]: any }, -- Motor6D or AnimationConstraint (both have Transform)
 	written: { [string]: CFrame },
+	animBase: { [string]: CFrame? }, -- R-024: the Animator's value last seen per joint (PoseMath.transformBase)
 	holdName: string,
 	hold: Layer,
 	holdFrom: Layer,
@@ -208,6 +210,7 @@ local function getState(character: Model): CharState?
 		root = root,
 		joints = findJoints(character),
 		written = {},
+		animBase = {},
 		holdName = "None",
 		hold = NONE,
 		holdFrom = NONE,
@@ -486,7 +489,8 @@ function sampleOneShot(shot: OneShot, hold: Layer, now: number): Layer?
 	return { pose = pose, w = w }
 end
 
-local function writeJoints(st: CharState, layer: Layer)
+-- R-024 Studio trace: when `trace` is given, each joint's PoseMath.transformBase mode is stored in it.
+local function writeJoints(st: CharState, layer: Layer, trace: { [string]: string }?)
 	for _, name in PoseMath.Joints do
 		local joint = st.joints[name]
 		if not joint or not joint.Parent then
@@ -495,18 +499,24 @@ local function writeJoints(st: CharState, layer: Layer)
 		local written: CFrame? = st.written[name]
 		local current: CFrame = joint.Transform
 		-- Transform reads back with float noise, so compare fuzzily (an exact ~= kept our own value as the base).
-		local animatorWrote = written == nil or not current:FuzzyEq(written, WRITE_EPSILON)
+		-- R-024: "kept" = our last write already equals the Animator's pose (end of a blend-out), so keep blending over it.
+		local mode, base, animBase =
+			PoseMath.transformBase(current, written, st.animBase[name], WRITE_EPSILON)
+		st.animBase[name] = animBase
+		if trace then
+			trace[name] = mode
+		end
 		local addJ = if layer.add then layer.add[name] else nil
 		if layer.w <= 0 and not addJ then
 			if written then
-				if not animatorWrote then
+				if mode == "identity" then
 					joint.Transform = CFrame.identity
 				end
 				st.written[name] = nil
 			end
+			st.animBase[name] = nil
 			continue
 		end
-		local base = if animatorWrote then current else CFrame.identity
 		local final = if layer.w > 0
 			then base:Lerp(PoseMath.toCFrame(name, layer.pose[name] or EMPTY), math.clamp(layer.w, 0, 1))
 			else base
@@ -784,7 +794,31 @@ local function stepCharacter(st: CharState, isLocal: boolean, now: number, dt: n
 	local lean = if sprintW > 0 then PoseMath.scale(POSES.Sprint, sprintW) else nil
 
 	st.output = { pose = pose, w = out.w }
-	writeJoints(st, { pose = pose, w = out.w, add = lean })
+	-- R-024 (Studio only): character attribute "NetAnimTrace" = true publishes, every frame, "NetAnimTraceLine" =
+	-- hold name, hold weight, written weight, one-shot, and the write mode of each leg joint (a = Animator base,
+	-- k = kept Animator base, i = identity base) so a harness can log the hand-off after a dive frame by frame.
+	local trace: { [string]: string }? = if isStudio
+			and st.character:GetAttribute("NetAnimTrace") == true
+		then {}
+		else nil
+	writeJoints(st, { pose = pose, w = out.w, add = lean }, trace)
+	if trace then
+		local parts = {}
+		for _, joint in LEG_JOINTS do
+			table.insert(parts, joint .. ":" .. string.sub(trace[joint] or "-", 1, 1))
+		end
+		st.character:SetAttribute(
+			"NetAnimTraceLine",
+			string.format(
+				"%s hw%.3f w%.3f %s %s",
+				name,
+				hold.w,
+				out.w,
+				if st.oneShot then st.oneShot.name else "-",
+				table.concat(parts, " ")
+			)
+		)
+	end
 end
 
 local function step(dt: number)

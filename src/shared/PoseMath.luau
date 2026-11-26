@@ -1116,4 +1116,37 @@ function PoseMath.validNetPose(pose: unknown, charge: unknown): (string?, number
 	return pose, math.clamp(charge, 0, 1)
 end
 
+-- R-024: two CFrames equal within `eps` (position and each axis), as CFrame:FuzzyEq but usable offline.
+function PoseMath.cframeNear(a: CFrame, b: CFrame, eps: number): boolean
+	return (a.Position - b.Position).Magnitude <= eps
+		and (a.XVector - b.XVector).Magnitude <= eps
+		and (a.YVector - b.YVector).Magnitude <= eps
+		and (a.ZVector - b.ZVector).Magnitude <= eps
+end
+
+-- R-024: the base a joint's pose is blended over this frame (BodyAnimator writeJoints). `current` = the joint's
+-- Transform now, `written` = what we wrote last frame (nil = nothing), `animBase` = the Animator's value we last saw.
+--   "animator": the Animator wrote since our last write (current differs from ours) -> blend over it.
+--   "kept": current still equals our write, but our write itself equals the Animator's last value - at the end of a
+--           blend-out our output converges on the Animator's pose, so "unchanged" can't tell whether the Animator wrote
+--           again. Blend over the Animator's last value (before R-024 this fell through to identity for one frame: the
+--           post-dive leg pop).
+--   "identity": the Animator did not write this joint; blend over identity so partial weights never feed back (and drop
+--               animBase, so a stale Animator value can't come back as "kept" later).
+-- Returns (mode, base, animBase to keep).
+function PoseMath.transformBase(
+	current: CFrame,
+	written: CFrame?,
+	animBase: CFrame?,
+	eps: number
+): (string, CFrame, CFrame?)
+	if written == nil or not PoseMath.cframeNear(current, written, eps) then
+		return "animator", current, current
+	end
+	if animBase and PoseMath.cframeNear(written, animBase, eps) then
+		return "kept", animBase, animBase
+	end
+	return "identity", CFrame.identity, nil -- the Animator isn't writing this joint: forget its stale value
+end
+
 return PoseMath
