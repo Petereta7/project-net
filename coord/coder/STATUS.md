@@ -2737,7 +2737,7 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
 - Note: the A loop that's running now still uses the old prompt without a lane header until it's restarted. The header only adds the lane
   reminder; A's rules are the default anyway.
 
-### T-066 — DONE @ f0b4217 (Coder A) — pass 2: dive fitted on the T-062 rig, live = offline
+### T-066 — DONE @ e944e35 (Coder A; rebased from f0b4217) — pass 2: dive fitted on the T-062 rig, live = offline
 - **Live gap, found:** tests/RigFK was dumped from the human's pre-T-062 avatar (HeightScale 1.05; the console still logs "Avatar
   normalized … was H 1.050"). Every player now spawns on the normalized rig (HipHeight 2.0, heights ×0.952, depth unchanged). Its prone body
   sits ~0.1 lower. Pass 1's live numbers were also read in RenderStepped, a frame before BodyAnimator's PreSimulation write. The real pass-1
