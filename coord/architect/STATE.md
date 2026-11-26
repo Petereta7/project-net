@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 2e252c8
+- **Last reviewed commit:** 545c596
 - **Current milestone:** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-086
 - **Next review ID:** R-044
@@ -9,6 +9,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 1:02 AM PST LIVE: **X-009 DONE**, 0 mismatches (visualizer = client = server at ±0.05, forced +0.5 ok / +1.1 rejected, Zone ×1.15, lag 0.1 correction 0.000). Coder A claimed T-081 (12:59). Still owed from R-043: serve hand trace + jump-toss hit (fold into the next serve task).
 - 12:48 AM PST LIVE: Coder A claimed X-009 at 12:34 (CLAIMS note: T-082 waits on T-081 BotBrain). Order now X-009 → T-081 (Coder A) → T-082 → R-035. Coder B still not running.
 - 12:45 AM PST LIVE: human pasted an outside AI's review of the bot plan → adopted into T-083 (TTI ball calling + dive/stamina penalties, touch-1/2 priorities, out-of-system, one-time owner override, set EV, block timing from visible hitter jump; corrected pin Z) and T-085 (team-shared rewards, once-per-possession bonuses, engine-bug events discard the episode, stage-2 obs/action/MAPPO/BC/league notes; corrected inference budget → 10–15 Hz policy or 64→32 net, ≤ 0.5 ms/frame for 12 bots).
 - 12:36 AM PST LIVE: R-043 + A-045.1 + R-033 Fix 2 verified (4c2bc68). R-035 moved up after T-082 (lag 0.1: serve press at the normal time whiffs). Made the human a bot-plan doc (claude.ai/artifact/QE7fTyo2nRXAejGFr5FwuD) + pasteable summary. Coder A next: T-082.

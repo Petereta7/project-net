@@ -83,7 +83,7 @@ How late does the **server** see a client character touch down? Play Solo (Serve
    if not settable, say so.
 4. Practice Serve (key 5): hop and press LMB at touchdown 0 / +1 / +2 frames → the `[NET] Serve toss …` or `refused` line for each.
 
-### X-009 — OPEN (Coder A, with T-080; **only when Studio is idle in Edit** and synced) — hitbox boundaries: client check = drawn hitbox = server check, after the T-067 / T-068 refactors
+### X-009 — DONE (results c55b186, reviewed 1:02 AM PST: 7 kinds × inside/outside/forced +0.5/+1.1, Zone, lag 0.1 → visualizer = client = server everywhere, 0 mismatches. The one unreproduced Zone-Spike whiff at the Zone end = R-037's known edge. Serve sphere not lit on a real press = cosmetic order (prediction replaces the drawn toss first) — note only) (Coder A, with T-080; **only when Studio is idle in Edit** and synced) — hitbox boundaries: client check = drawn hitbox = server check, after the T-067 / T-068 refactors
 Why: human 11:05 PM PST "verify the hitbox accuracy again". T-067 moved every clock to GameClock and T-068 split `spikeContact()` out of the spike path,
 so check that what the player sees (HitboxVisualizer), what the client sends (ActionController, tolerance 0) and what the server accepts (TouchService,
 +HitTolerance 1.0) still agree at the edges. Hitbox visualizer on. Use the debug launch so the ball passes the hitbox at a known distance.
