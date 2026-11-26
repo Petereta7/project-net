@@ -2258,3 +2258,48 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
   in the Jumping event's own frame (+0). Before the fix it was +3 frames. The 2-player remote check is still for the human.
 - Console: clean (the known `rbxassetid://203785492` lines only).
 - Next: T-060 (net height).
+
+### T-060 — DONE @ 32a8eca
+- **h = 5.089** (T-062 normalized R15, Head top − floor, accessories excluded; Studio again this run: head top 5.093). This also answers X-006:
+  the old net was 7.5 / 5.089 = **1.47 ×**.
+- `Config.Court.NetHeight` 7.5 → **10.4**, `NetDepth` 3 → **5.1** (each with the T-060 comment), new `Court.CharacterHeight = 5.089`.
+  In Studio: net top / head top **2.042**. The mesh bottom is at **5.30**, just above head top 5.09.
+  `AntennaHeight` stays **2.5**: the antenna now runs 5.3 → 12.9, and next to the taller net it doesn't look stubby.
+- **What follows `Court.netTopY()` automatically:** CourtService (net / band / antennas), BallSim.plan (net / tape), DeadBall net wall,
+  PracticeMath.spikeApexY, TouchMath setTarget (TargetAboveNet), feintClearY, serveFlightTime / buildServe (NetClearance).
+- **Audit** (new `tools/net_audit.luau`, `lune run tools/net_audit`; margin = ball-centre crossing − net top):
+  - Practice machines, worst case over every side A spot: Receive **+2.14**, **Set −1.38 → fixed**, Spike set +9.68, Block +7.20.
+    **Fix:** `Practice.SetMinNetDistance` 3 → **5**, which gives **+2.73**. The old net had +1.52 at 3.
+    (Raising MachineHeight to 13 still left −1.07; SetFlightTime 1.8 would also work, at +0.77.)
+  - Spike practice apex 19.38 → **22.28** (net + 14.8 × 0.6 + 3; reachable: the running full root apex ≈ 17.75, hand sphere centre +3, r 5).
+    BlockSpikerHeight 18.8 > net + 2 = 12.4 ✅.
+  - **Receive.ArcHeight 16 (unchanged):** a full receive (charge 1, level camera, 39 studs) from the back line (x −45) lands at x −6, so it
+    never reaches the net. Aimed across from closer in, it clears from x ≥ −32 (+1.52; −30 +3.71; −25 +7.37). From −39 … −34 it lands 0–5
+    past the net and hits it (−9.65 … −1.10). With the 7.5 net the same balls cleared from about x −34. That's the expected cost of a
+    taller net on a pass; I left it alone. Say if receives over the net should reach further.
+  - Set: target y 11.5 → **14.4**. Feint (no blockers) clears net + 3 by construction (+3.03 from (−2, 12)).
+    Spike from (−3, 20) at −30 … 0° clears by +7.8 … +9.6; from (−6, 17) at −30° by +3.0.
+  - **Floater serve** (contact (−48, 8.5)) clears by construction (net + 2). Level full power is unchanged (T 1.0, crosses 14.67, +4.27).
+    Pitch 45 → Tclear 0.9915, T 1.0. Power 0.5 and straight-down now take longer because the net sets the flight time:
+    1.0300 / 1.5493 (were 1.0 / 1.3323). Power 0.7 (exhausted): T 1.0, crosses 13.43. No launch change needed.
+  - Block box (root + 3.2, top root + 4.7) and `blockInNetRange` (|x| ≤ 4) have no height bound, so nothing to change.
+    A jumping blocker's box top (≈ 20 at a full jump) is well over 10.4. NetDamping / net collision: the net parts are non-collidable,
+    and ball-vs-net stays analytic. **Note:** BallSim / DeadBall still treat everything below the net top as net, so a ball crossing under
+    the 5.3 mesh bottom counts as a net hit. That's pre-existing; say if under-net balls should pass.
+  - Camera: nothing reads the net (FocusHeight 2 off the root). Feint MaxLandingDistanceFromNet 9: unchanged, clearance is solved per flight.
+- Tests: new Config test "T-060" (NetHeight / h 2.04 ± 0.05, NetDepth / h 1.01 ± 0.05, literals 10.4 / 5.1). Fixtures with hard-coded heights
+  were moved to the 10.4 net: BallSim acceptance 1 / z 13 launched from y 13 (land t 0.9480, x 8.441), falling tape from net top + 4.5;
+  Court 10.4; PracticeMath spike apex 22.28; TouchMath set targets y 14.4; Block feint blocker tops 12.6 / 14; Serve rows' Tclear / v0 /
+  crossing (values above). Every net-clearance test passes, including "every mode clears the net and the antennas anywhere on side A".
+- Checks: stylua ✅, selene 0 / 0 / 0 ✅, lune **359 / 0** ✅, rojo build ✅, analyze.sh only the known GetRankInGroupAsync note.
+- **Playtest** (Studio idle in Edit; Play started and stopped by me; Rojo synced 10.4):
+  - Side view at the net: net top / h **2.042**, mesh bottom 5.30 at head height ✅.
+  - 12 machine balls (Receive / Set / Spike / Block × spots (−5, −20), (−12, 0), (−40, 18)): all landed IN, no net or tape hit.
+    Set (−5, −20) → target (−5, −20).
+  - Touch-built paths through `BallDebugLaunch`: receive from −25 crosses 17.77; set from −10 crosses 17.63; spike (−3, 20) −20° 18.88;
+    feint 13.43; serve level 14.67; serve down 12.40; serve power 0.7 13.43. All landed IN side B.
+  - The player's own receive / set / spike / block touches weren't driven through input: hitboxes don't depend on the net height,
+    so the paths above stand in for them.
+  - Console: clean (only the known `rbxassetid://203785492` avatar lines).
+- GDD §1 / §3.3: NetHeight **10.4**, NetDepth **5.1**, h **5.089**, for the Architect to update.
+- Next: T-063 (court size) + R-026, then T-065.
