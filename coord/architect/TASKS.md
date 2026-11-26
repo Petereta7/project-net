@@ -21,7 +21,7 @@
 > isn't running); if Coder B starts, B takes T-068's pure parts (`TouchMath.buildSpikeTo`, `StillpointMath` coverage grid + tests) while A does
 > T-067. **R-024 CLOSED @ 87c12b1; Coder A claimed T-067 (10:08 PM).**
 > **T-068 follow-up DONE @ a16f2e2 (reviewed 11:27 PM: R-039 / R-041 / A-043 fixed, freeze rows in, real-input freeze + click verified). T-068 still needs R-042 + the human's 2-player run (HUMAN.md).**
-> **T-068 ACCEPTED 12:03 AM (R-042 fixed; 2-player run owed by the human). T-080 ACCEPTED 12:17 AM. R-043 + A-045.1 + R-033 Fix 2 FIXED 12:36 AM. Next (re-ordered 12:48 AM — Coder A rightly noted T-082 needs T-081's BotBrain, and Coder B isn't running): **X-009 ✅ DONE 1:02 AM → T-081 ✅ ACCEPTED 1:43 AM → T-082 bot players in Studio (+ R-044) — code in 389d02b / 1f973f4, CI RED → **R-047 BLOCKER first (BotService type errors)** → R-046 → ✅ R-048 → ✅ T-082 bots use Stillpoint + Pass (b, c, a, R-044 contests) → **T-083 IN-GAME ✅ wiring ACCEPTED 5:12 AM @ 75a67ed (6v6 bots-vs-bots 17 rallies 0 rejections, rotation / formation / you+5 / R-052 label OK; owed: real-input bump-stance hand-off row, lag 0.1 run) → NOW: R-037 lag Pass (claimed 5:05) → **R-055 sim/game block parity + T-084 RecorderService** → **T-087 replays part 2 (menu, rigs, free camera; after T-086)** → R-056 second human in Bots mode (+ R-057 human view / queued-touch hand-off, same file) → R-033 Studio rows → R-035 → R-038 → T-078. (old:) **NEXT after the R-046 rows (claimed 4:02): T-083 IN-GAME — wire BotService to BotTeam (6v6 formations / rotation / ball calling / set choice / block / attack in Studio) + A-047 fair teams (human gets bot teammates) + Bot.PracticeDifficulty 0.6 + practice label fix; then the 6v6 and you+5 vs 6 Studio runs** → R-037 Zone-end lag row → (old note: T-082 owed Studio Pass + bot polish, incl. BOTS USE STILLPOINT IN GAME (human 2:33 AM) (you-vs-bots InputInject rally, Stillpoint vs jumping blocker, bot reset mid-freeze, lag run, R-044 contests; fix what the rallies show) → T-083 Studio part once Coder B's brain lands relative-motion hitbox sweeps (found by the bot sim) → R-035 toss prediction** (at lag 0.1 a normally-timed serve press whiffs). X-009 includes the serve hand trace + jump-toss hit check owed from R-043.**
+> **T-068 ACCEPTED 12:03 AM (R-042 fixed; 2-player run owed by the human). T-080 ACCEPTED 12:17 AM. R-043 + A-045.1 + R-033 Fix 2 FIXED 12:36 AM. Next (re-ordered 12:48 AM — Coder A rightly noted T-082 needs T-081's BotBrain, and Coder B isn't running): **X-009 ✅ DONE 1:02 AM → T-081 ✅ ACCEPTED 1:43 AM → T-082 bot players in Studio (+ R-044) — code in 389d02b / 1f973f4, CI RED → **R-047 BLOCKER first (BotService type errors)** → R-046 → ✅ R-048 → ✅ T-082 bots use Stillpoint + Pass (b, c, a, R-044 contests) → **T-083 IN-GAME ✅ wiring ACCEPTED 5:12 AM @ 75a67ed (6v6 bots-vs-bots 17 rallies 0 rejections, rotation / formation / you+5 / R-052 label OK; owed: real-input bump-stance hand-off row, lag 0.1 run) → NOW: **R-055 sim/game block parity + T-084 RecorderService** (re-claimed 9:35) → **T-088 bots animate like players (no gliding; human 9:47)** → **T-087 replays part 2 (menu, rigs, free camera; after T-086)** → R-056 second human in Bots mode (+ R-057 human view / queued-touch hand-off, same file) → R-033 Studio rows → R-035 → R-038 → T-078. (old:) **NEXT after the R-046 rows (claimed 4:02): T-083 IN-GAME — wire BotService to BotTeam (6v6 formations / rotation / ball calling / set choice / block / attack in Studio) + A-047 fair teams (human gets bot teammates) + Bot.PracticeDifficulty 0.6 + practice label fix; then the 6v6 and you+5 vs 6 Studio runs** → R-037 Zone-end lag row → (old note: T-082 owed Studio Pass + bot polish, incl. BOTS USE STILLPOINT IN GAME (human 2:33 AM) (you-vs-bots InputInject rally, Stillpoint vs jumping blocker, bot reset mid-freeze, lag run, R-044 contests; fix what the rallies show) → T-083 Studio part once Coder B's brain lands relative-motion hitbox sweeps (found by the bot sim) → R-035 toss prediction** (at lag 0.1 a normally-timed serve press whiffs). X-009 includes the serve hand trace + jump-toss hit check owed from R-043.**
 > **Lane B — Coder B (overnight order, updated 4:58 AM):** T-083 sim ✅ → R-049 / R-050 ✅ → **T-084 sim part ✅ ACCEPTED 4:58 AM** → R-051 ✅ 5:04 → R-053 ✅ 5:32 → **R-054 defence digs 1.1 % / serve never matters (step 1 diagnose first)** → **T-086 replays part 1 (human 7:20 AM: record + ReplayTrack + ReplayService)** → **R-059 one serve ball (mode change with the serve in hand)** → A-048 (only after R-054 step 1 is reported) → R-040 → R-045 (+ rewindTime NaN guard) → R-058 TouchRequest budget → A-042 + R-033 Fix 1 → R-032. Studio Pass items stay with Coder A.
 > **Then R-038 Stillpoint freeze starts at the press (part of the ability, before T-078).**
 > **Then T-079 bug-class guards (30/60/144 fps rows, clock + float32 lint, malformed payloads) — lane B; Coder A if B isn't running.**
@@ -2550,6 +2550,60 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
      during a download.
   8. **Performance:** 12 replay rigs at ≥ 60 fps on the client. Report the download time of a 30 s round and the server sampler ms.
 - **Acceptance:** the Pass rows pass with numbers in STATUS, and the pose / one-shot harnesses are unchanged for LiveSource.
+
+### T-088 — Bots move with the same animations as players (no more gliding) (human)
+- **Status:** OPEN — **lane [A], right after R-055** (needs Studio to look at it). Human 9:47 AM PST: "the bots just glide around… I want
+  the bots to have the same animation as the player". This is an exception to the animation pause, asked for by the human.
+- **Milestone:** M7 / AI + testing
+- **Why they glide (from the code @ 42174c2):**
+  1. **No velocity:**
+     - BotService moves each bot by setting the CFrame of an **anchored** root (`makeRig`: `hrp.Anchored = true`).
+     - An anchored part moved by CFrame reports `AssemblyLinearVelocity = 0`.
+     - BodyAnimator reads exactly that (`stepCharacter` line ~810; also lines 338, 1186). So for a bot it sees speed 0 every frame.
+     - Every speed-driven layer stays off: the shuffle / step legs, the run blend, the approach flag (`ANIM.ApproachSpeed`) and the
+       flight amplitude. Only the holds and one-shots driven by attributes / broadcasts play.
+  2. **No locomotion tracks:**
+     - A player's legs cycle because Roblox's default `Animate` LocalScript plays the idle / walk / run / jump / fall tracks from the
+       Humanoid's state.
+     - A bot rig is not a player's character, so no Animate script runs for it.
+     - Its Humanoid never enters Running with a speed either, because the root is anchored. So no walk or run track ever plays.
+- **Spec:**
+  1. **Velocity for bots, on the client, no new network traffic:**
+     - Pure `PoseMath.observedVelocity(prevPos, pos, dt, prevVel, tau) → Vector3`: the finite difference of the replicated root position,
+       exponentially smoothed (`tau` = new TUNE `Anim.BotVelocitySmooth`, default 0.08 s).
+     - Return `prevVel` unchanged when `dt ≤ 0`.
+     - Return zero after a jump of more than `Net.MaxRootStep` in one frame (a teleport or respawn).
+     - BodyAnimator uses it wherever it reads `AssemblyLinearVelocity`, for characters under `Workspace.NetBots` only. Players keep the
+       real velocity.
+     - Vertical velocity for bots: the same difference, used for the flight / landing logic that reads `velocity.Y`.
+  2. **The same locomotion tracks as the player:**
+     - New client `BotLocomotion` (or a section of BodyAnimator), one per bot rig.
+     - Load the **same animation assets the local player's Animate script uses**: read the ids from that script's `idle` / `walk` / `run` /
+       `jump` / `fall` StringValue → Animation children, so it is literally the same set. Fall back to Roblox's default R15 ids only if they
+       can't be read. Load them on the bot Humanoid's `Animator`.
+     - Drive them the way Animate does, from the observed speed and `NetBotAir`:
+       - idle below 0.75 studs/s;
+       - walk / run blended by speed, with `AdjustSpeed(speed / 16)` like Animate's `onRunning`;
+       - jump while rising, fall while descending.
+     - Pure `LocomotionMath.state(speed, airborne, vy) → ("Idle" | "Walk" | "Run" | "Jump" | "Fall", playbackSpeed)` with the Animate
+       thresholds.
+     - BodyAnimator keeps layering on top exactly as it does for remote players: `base` = the Animator's value this frame.
+  3. **Freeze:** FreezeController's `pauseTracks` only walks `Players:GetPlayers()`. Include the bot rigs under `Workspace.NetBots`, so bot
+     tracks stop during Stillpoint too. `resumeTracks` already restores by track.
+  4. **Cleanup:** stop and destroy a rig's tracks when it leaves `NetBots` (BodyAnimator already prunes its state there).
+- **Tests (pure):**
+  - `observedVelocity`: constant motion 24.4 studs/s at 30 / 60 / 144 fps → within 2 % after 0.3 s; teleport frame → 0; `dt = 0` →
+    unchanged.
+  - `LocomotionMath.state`: a table of speed / airborne / vy rows matching the Animate thresholds.
+  - InputWindows / BodyAnimator rows: a bot path recorded at 60 fps gives a shuffle weight > 0.5 while moving.
+- **Pass (Studio, Coder A):**
+  - Bots6 spectate (BotDebug `mode … spectate=true`) and record 10 s of a bot running to its receive spot. Then do the same next to the
+    local player sprinting the same path (or a remote player in a 2-player Local Server).
+  - Walk / run cycle visible on the bot; foot slide ≤ 0.3 studs per step (lowest foot's world XZ drift while it is the stance foot).
+  - Jump / fall tracks on a bot's spike approach.
+  - Tracks pause during a Stillpoint freeze and resume after.
+  - Screen captures before / after in STATUS.
+  - 0 new console errors; frame time with 12 bots ≤ +0.5 ms.
 
 ### T-067 — Stillpoint, part 1: world freeze (everyone + the ball stop for 2 s, gray screen) (human)
 - **Status:** ACCEPTED (reviewed 10:36 PM PST @ 57a3837 / status 0e7a413; CI green). The GameClock design (game time = real time minus frozen

@@ -2,7 +2,7 @@
 
 - **Last reviewed commit:** d3bc2d0
 - **Current milestone:** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
-- **Next task ID:** T-088
+- **Next task ID:** T-089
 - **Next review ID:** R-060
 - **Next answer ID:** A-049
 - **Next run-request ID:** X-010
@@ -10,6 +10,7 @@
 
 ## Notes to future self
 - 7:25 AM PST LIVE: human awake (on the laptop). Asked for in-game REPLAYS → **T-086 [B]** (ReplayTrack per-frame buffer, ReplayClock, ReplayService record / list / chunked fetch / NetInReplay) + **T-087 [A]** (AnimSource refactor, replay menu H, stand-in rigs, free camera, frame-perfect Studio check) + GDD §3.14. Human answers: session only, free camera, only the viewer sees it. Binding: playback of recorded server state, NOT re-simulation (Humanoid physics + network aren't deterministic). Fact-check: description APIs can't build rigs on the client → server builds ReplayRigs templates; buffers go through RemoteEvents. Also asked: how to run Coder B on the laptop (coder-loop.sh has no -Lane → Mac would need a small tools task) and why no digging (R-054 step 1 not run yet; coders stopped ~5:15 / 5:40).
+- 9:48 AM PST LIVE: human: "the bots just glide around… I want the bots to have the same animation as the player" → **T-088 [A]** after R-055 (anchored kinematic root → AssemblyLinearVelocity 0 so BodyAnimator sees speed 0; no Animate script on bot rigs → no walk / run tracks; fix = observed velocity from replicated position + the player's own Animate tracks driven by speed / NetBotAir, freeze pauses them).
 - 9:35 AM PST: **Coder A RESUMED** (re-claimed R-055 + RecorderService). Human restarted both; told them the next steps (A: R-055 → R-056/057 → T-087; B: R-054 step 1 → T-086 → R-059 → A-048).
 - 9:32 AM PST: **Coder B RESUMED** (re-claimed R-054 step 1). Coder A still silent since 5:14.
 - 9:00 AM PST: morning summary SENT; back to DAYTIME mode (messages on noticeable changes, idle alerts on). Coders still silent since 5:14 / 5:27 at 9:00 (asked the human to restart).
