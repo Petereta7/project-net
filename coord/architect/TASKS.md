@@ -21,7 +21,7 @@
 > isn't running); if Coder B starts, B takes T-068's pure parts (`TouchMath.buildSpikeTo`, `StillpointMath` coverage grid + tests) while A does
 > T-067. **R-024 CLOSED @ 87c12b1; Coder A claimed T-067 (10:08 PM).**
 > **T-068 follow-up DONE @ a16f2e2 (reviewed 11:27 PM: R-039 / R-041 / A-043 fixed, freeze rows in, real-input freeze + click verified). T-068 still needs R-042 + the human's 2-player run (HUMAN.md).**
-> **T-068 ACCEPTED 12:03 AM (R-042 fixed; 2-player run owed by the human). Next: A-044 (finishes T-080) → T-082 bot players in Studio (human 11:52 PM) → X-009 Studio boundary check.**
+> **T-068 ACCEPTED 12:03 AM (R-042 fixed; 2-player run owed by the human). T-080 ACCEPTED 12:17 AM. Next: R-043 practice-serve facing race (+ A-045.1 serve fires at hand height, + R-033 Fix 2) → T-082 bot players in Studio (human 11:52 PM) → X-009 Studio boundary check.**
 > **Lane B (Coder B; Coder A after T-082 if B isn't running): T-081 headless bot matches (human 11:52 PM).**
 > **Then R-038 Stillpoint freeze starts at the press (part of the ability, before T-078).**
 > **Then T-079 bug-class guards (30/60/144 fps rows, clock + float32 lint, malformed payloads) — lane B; Coder A if B isn't running.**
@@ -1987,7 +1987,7 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   equal, contact pose ~2 frames earlier at 1.5. Console clean. No captures needed.
 
 ### T-080 — Hitbox accuracy: the floater serve hit sphere sits above where the hand can reach; draw the serve sphere; a hitbox-vs-body test for every touch (human)
-- **Status:** BUILT @ 5831a02 (reviewed 11:36 PM PST) — ACCEPTED after A-044 (ServePunch key 0.033 + falling-ball-only hits; small, do it with R-042). Was: OPEN — lane A (human 11:05 PM PST: "verify the hitbox accuracy again and make sure it's working
+- **Status:** **ACCEPTED 12:17 AM PST** (A-044 @ 1cc8fd1: punch on time, falling-ball-only on client / visualizer / server; contact-height refinement → A-045.1 with R-043). Was: BUILT @ 5831a02 (reviewed 11:36 PM PST) — ACCEPTED after A-044 (ServePunch key 0.033 + falling-ball-only hits; small, do it with R-042). Was: OPEN — lane A (human 11:05 PM PST: "verify the hitbox accuracy again and make sure it's working
   properly"). X-009 (Studio boundary check) goes with it.
 - **Milestone:** M2 / quality
 - **Why — Architect offline check (11:05 PM, `tests/RigFK` T062 rig, poses from Config, hitboxes from TouchMath, root at (0, 3, 0)), all relative

@@ -578,6 +578,34 @@
   (attribute false) is set before SetTrajectory, so at 0 lag there is no frame with both or neither ball; prediction timeout / reject paths
   are fine for touches (auth always non-nil there).
 
+### R-043 — major (found by Coder A in A-044's Pass, Q-016.2) — about half the practice floater tosses can't be hit: the server builds the toss from its own root facing, not the client's
+- **Status:** OPEN — **lane A, next** (before T-082). Pure + server + client. Do it together with A-045.1 (serve fires at the hand's height)
+  and R-033's Fix 2 (toss origin from the floor).
+- **Problem (`ServeService.onToss` line 133 / `PracticeService.giveServe`):**
+  - `giveServe` pivots the character to face +X on the server, but the client owns the root's physics and keeps its own facing (−Z in the
+    run).
+  - `onToss` builds p0 / v0 from the **server's** `root.CFrame`, and since T-080 the toss drifts toward the right hand of that facing.
+  - Whenever the server's facing ≠ the client's, the ball drifts to a hand that isn't there: 9 / 20 tosses ended in `missed_toss` /
+    `Serve whiff`.
+  - In a match the same thing happens whenever the server's view of the facing is stale at the toss (class A / K: time base, replication
+    order).
+- **Fix:**
+  1. `Types.ServeTossPayload = { kind, clientTime, root: CFrame }`. This adds `root` (clientTime is already in R-035's spec; add it here if
+     R-035 isn't done).
+  2. Server, `TouchService`'s existing root check (`resolveRoot`):
+     - position within `Net.RootTrustDistance` of the rewound history sample at the clamped clientTime;
+     - plus a facing check: the flat LookVector angle to the history sample's ≤ `Serve.TossFacingTrust` (TUNE 60°, TuneList);
+     - if it fails, use the history root (log `root_mismatch`).
+     - The toss is built from the accepted root via `TouchMath.serveTossOrigin` (R-033: Y from the floor ray) and `floaterTossVelocity(root)`
+       / `jumpToss(p0, root facing)`.
+  3. `giveServe`: also tell the client to face the net. Use a `Net.FaceRequest { look }` the client applies to its own root, so the two
+     agree from the start. Keep the server PivotTo for position.
+- **Tests:**
+  - a toss-root table: client root accepted; too far → history; facing off by 90° → history;
+  - built from the client root, the toss passes the sphere centre of that root's `serveHand`, for 4 facings (±X, ±Z).
+- **Pass (Studio):** practice Serve, 20 floater tosses + 5 jump tosses with InputInject → **20 / 20 and 5 / 5 hittable**, with no
+  `missed_toss` / `Serve whiff`. Do it again at `IncomingReplicationLag 0.1`.
+
 ### R-042 — major [FIXED @ 9a6f6ef, verified 12:03 AM PST: 3-way sag test + 240-chord refine, 100-contact scan old 283 wrong → 0, moving defenders via JumpMath.rootAt, server pickTarget snap; Studio 10/10 blue-edge blocked, 10/10 red-edge landed 0.000] (human 11:20 PM PST: "the hitbox accuracy for the Stillpoint ability") — the blue / red map can show red where the ball does get blocked, and is blind to defenders who are moving
 - **Status:** OPEN — lane A, right after T-080 (required before T-068 is ACCEPTED).
 - **Architect offline check:** StillpointMath.coverage with the DummyService blocker, compared against what DummyService actually does live

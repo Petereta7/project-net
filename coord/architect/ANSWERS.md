@@ -291,3 +291,23 @@ with its block box **inactive** covers nothing.
    ServeSweep row (rising-graze entry with Zone → no hit; falling entry → hit), and the client press path uses the same helper.
 **T-080 is ACCEPTED once 1 and 2 are in** (everything else reviewed 11:36 PM: fit 0.04, toss drift through the centre, net clearance both depths
 OK, sphere drawn, HitboxBody spec in). X-009 stays owed after R-042.
+
+### A-045 (re Q-016 — serve hand–ball gap; practice-serve facing race)
+1. **Gap: neither (a), (b) nor (c). Use (d): fire the serve hit when the falling ball reaches the hand, not when it first touches the sphere.**
+   (a) can't work anyway: the sphere top is +3.5 above the root and the highest any R15 hand reaches is ≈ +2.35.
+   - **Client (ActionController serve press / buffer):** an armed press fires on the first frame where the falling ball (vy < 0) is inside the
+     sphere **and** its centre is at or below the sphere centre's height + 0.25. If the press comes later than that while the ball is still
+     inside, it fires at once.
+   - Pure helper: `TouchMath.serveFireFraction(from, to, fromTime, toTime, traj, root, mult)`. It returns the fraction where the drawn segment
+     crosses that height inside the sphere (or the entry fraction when the segment starts below it).
+   - **Server:** unchanged. The sphere test at the request's `t` still passes: the ball is inside, just lower.
+   - **HitboxVisualizer:** green on the same helper.
+   - The press window is unchanged (any press while the ball is in the sphere, or buffered before). Only the **contact point** moves, to
+     the hand's height.
+   - **Expected:** the hand–ball gap at hit + 1 frame is ≤ 0.5, because the hand already reaches the centre at +1.
+   - **Tests:** helper rows (falling through the centre height; pressed after the crossing; a rising graze never fires); a Serve.spec row
+     with the contact Y within 0.25 of the centre.
+   - **Pass:** the same live per-frame trace, hand–contact ≤ 0.5 at +1 or +2.
+   - **T-080 is ACCEPTED now** (sphere on the hand, falling-only, punch on time). This refinement goes in with R-043.
+2. **Practice-serve facing race → R-043 (major).** Take your first option: the toss request carries the client's root CFrame, checked
+   like a touch root, and the toss is built from it. Spec in REVIEWS R-043.
