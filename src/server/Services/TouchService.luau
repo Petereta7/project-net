@@ -89,7 +89,8 @@
 -- foot-fault drop has no toucher) or "not_toss" (a Serve on anything but a Toss). Then the same no_ball / stale /
 -- no_character / root_mismatch checks, and
 --   out_of_range   the ball path over TouchMath.serverSweepSegment(traj, t) misses the serve sphere of the root
---                  (TouchMath.serveSweepHit: Serve.HitRadius x Zone hitbox mult + Config.Net.HitTolerance)
+--                  (TouchMath.serveTouch: Serve.HitRadius x Zone hitbox mult + Config.Net.HitTolerance), or the
+--                  ball is not falling at t (A-044 serveHittable: no rising graze)
 --   airborne       the rewound sample is not grounded (the jump serve is a Spike / Feint, below)
 --   foot_fault     the reported root or the rewound sample is not behind the server's own baseline
 --                  (Court.behindBaseline; side = the side the toss started on). ServeService:Fault logs
@@ -763,10 +764,8 @@ local function serve(player: Player, request: Request, t: number): string
 	end
 	local zone = PlayerStateService:GetZoneMultipliers(player)
 	local hitboxMult = if zone then zone.hitbox else 1
-	local ballBefore, ballAfter = TouchMath.serverSweepSegment(traj, t)
-	if
-		not TouchMath.serveSweepHit(ballBefore, ballAfter, rootCFrame, hitboxMult, Config.Net.HitTolerance)
-	then
+	-- A-044: the sphere and the falling ball (a rising graze is out of range).
+	if not TouchMath.serveTouch(traj, t, rootCFrame, hitboxMult, Config.Net.HitTolerance) then
 		return reject(player, request, "out_of_range")
 	end
 	if not sample.grounded then

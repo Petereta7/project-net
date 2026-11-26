@@ -56,7 +56,7 @@
 -- T-048 Serve (GDD 3.10): while our character holds the serve ball (attribute NetServeHold) and is on the ground, an
 -- LMB press fires Net.ServeToss { kind = "Floater" } (the server tosses). While our own Toss is the drawn ball
 -- (BallRenderer kind "Toss", toucher = us) an LMB press on the ground is the hit: if the drawn ball is in the serve
--- sphere (TouchMath.serveSweepFraction, swept, no tolerance) it fires { kind = "Serve", aim = CameraController:GetAim(),
+-- sphere (TouchMath.serveDrawnFraction: swept, no tolerance, falling ball only, A-044) it fires { kind = "Serve", aim = CameraController:GetAim(),
 -- charge = 1, clientTime = entry time, root } and predicts TouchMath.buildServe (side from where the toss started,
 -- power = Zone power; no stamina); otherwise the press is armed for Serve.BufferTime (log "[NET] Serve buffered ...",
 -- a press that runs out is a whiff). These presses never start a receive / spike / take-off charge.
@@ -260,7 +260,17 @@ local function serveFraction(root: BasePart): number?
 		return nil
 	end
 	local from = BallRenderer:GetPreviousBallPosition() or ballPos
-	return TouchMath.serveSweepFraction(from, ballPos, root.CFrame, hitboxMult(), 0)
+	local fromTime, toTime = BallRenderer:GetBallTimes()
+	-- A-044: falling ball only (TouchMath.serveDrawnFraction), the same test the server runs.
+	return TouchMath.serveDrawnFraction(
+		from,
+		ballPos,
+		fromTime,
+		toTime,
+		BallRenderer:GetTrajectory(),
+		root.CFrame,
+		hitboxMult()
+	)
 end
 
 -- R-006: the server time the drawn ball entered the hitbox (interpolated between the previous and current frame by the

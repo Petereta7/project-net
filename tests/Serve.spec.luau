@@ -295,6 +295,60 @@ return function(test)
 		end
 	end)
 
+	test(
+		"A-044 serve sweep: falling ball only (rising Zone graze -> no hit, falling entry -> hit)",
+		function()
+			local root = CFrame.lookAt(Vector3.new(10, 3, -4), Vector3.new(10, 3, -10))
+			local centre = TouchMath.serveHand(root, 1)
+			local g, k = BallSim.feelFor("Toss")
+			-- A vertical path 1.7 to the side of the centre: outside the plain sphere (1.5), inside the Zone one (1.725).
+			local side = centre + Vector3.xAxis * 1.7
+			local function at(vy: number): Trajectory.Trajectory
+				return Trajectory.new(side, Vector3.new(0, vy, 0), T0, nil, g, k)
+			end
+			expect.equal(TouchMath.serveHittable(Vector3.new(0, 1, 0)), false, "rising")
+			expect.equal(TouchMath.serveHittable(Vector3.zero), false, "apex (vy 0)")
+			expect.truthy(TouchMath.serveHittable(Vector3.new(0, -0.01, 0)), "falling")
+			expect.equal(
+				TouchMath.serveTouch(at(8), T0, root, 1.15, 0),
+				false,
+				"rising graze with Zone, client tolerance"
+			)
+			expect.equal(
+				TouchMath.serveTouch(at(8), T0, root, 1.15, 1.0),
+				false,
+				"rising graze with Zone, server"
+			)
+			expect.truthy(TouchMath.serveTouch(at(-2), T0, root, 1.15, 0), "falling entry with Zone")
+			expect.truthy(
+				TouchMath.serveTouch(at(-2), T0, root, 1.15, 1.0),
+				"falling entry with Zone, server"
+			)
+			expect.equal(TouchMath.serveTouch(at(-2), T0, root, 1, 0), false, "falling, no Zone: 1.7 > 1.5")
+			-- Client drawn-ball check: a frame step across the side point, entry time from the frame times.
+			local rising, falling = at(8), at(-2)
+			local dt = 1 / 60
+			local rf = Trajectory.positionAt(rising, T0 - dt)
+			local rt = Trajectory.positionAt(rising, T0 + dt)
+			expect.equal(
+				TouchMath.serveDrawnFraction(rf, rt, T0 - dt, T0 + dt, rising, root, 1.15),
+				nil,
+				"client: rising graze with Zone"
+			)
+			local ff = Trajectory.positionAt(falling, T0 - dt)
+			local ft = Trajectory.positionAt(falling, T0 + dt)
+			expect.truthy(
+				TouchMath.serveDrawnFraction(ff, ft, T0 - dt, T0 + dt, falling, root, 1.15) ~= nil,
+				"client: falling entry with Zone"
+			)
+			-- The real floater toss: the first entry (0.541 s) is after the apex (0.316 s), so it is still hit.
+			local hold = TouchMath.serveHoldPoint(root)
+			local toss = Trajectory.new(hold, TouchMath.floaterTossVelocity(root), T0, nil, g, k)
+			expect.truthy(TouchMath.serveTouch(toss, T0 + 0.6, root, 1, 0), "real toss at 0.6 s")
+			expect.truthy(TouchMath.serveTouch(toss, T0 + 0.6, root, 1.15, 0), "real toss at 0.6 s with Zone")
+		end
+	)
+
 	test("foot fault boundary: Court.behindBaseline (T-063 baseline 61)", function()
 		expect.truthy(Court.behindBaseline(-61.01, "A"), "-61.01 on A")
 		expect.truthy(Court.behindBaseline(-61, "A"), "-61 (on the edge) on A")

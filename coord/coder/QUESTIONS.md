@@ -187,3 +187,26 @@
 - Also, **Zone graze:** with the Zone (radius 1.725) the rising toss clips the sphere for 0.043 s right after it leaves the hand (0.009–0.052
   s; the toss start is 1.80 from the centre). A buffered press there hits the ball at chest height. **Proposed:** keep it (rare: Zone + a press
   within 0.05 s of the toss). Otherwise I'd only accept serve hits on the falling ball (vy < 0).
+
+### Q-016 — A-044 Pass: hand–ball gap ≤ 0.5 at hit + 2 can't be met by the key move alone; practice-serve facing race (Coder A)
+- **1. The gap.** After the key move, the punch arrives on time. Live, 3 hits, the right hand reaches the **serve sphere centre** at hit +1 frame
+  (0.06 / 0.14 / 0.07), and is 0.40–0.48 from it at +2 (before: 0.08 s late). The ball is struck where it first **enters** the sphere,
+  though, and the floater falls in from above, so the contact is at the sphere's top: 1.25–1.31 above the centre. The contact derived on the
+  client is (−63.61, 6.49, −1.26); the server log says (−63.60, 6.44, −1.26). Hand–contact distance: **f0 2.5, f+1 1.57, f+2 1.55**, ×4 hits.
+  So ≤ 0.5 needs the contact and the hand to meet. Options:
+  (a) refit ServePunch so the hand ends ~1.3 higher (an arm reaching up to the ball; a real floater is hit above head height). This is
+      animation work (paused), plus a HandUp re-fit to keep the sphere on the hand;
+  (b) a smaller `Serve.HitRadius` (the entry gets nearer the centre: r 0.5 → gap ≈ 0.5, but the hit window shrinks to ~0.04 s);
+  (c) accept the gap as the sphere radius (the hand is at the centre at +1).
+  **Proposed: (c) for T-080, and (a) inside T-078's spike/serve pass**, where the early-start idea also lives.
+- **2. Bug found in the Pass, not caused by A-044 (pre-existing since T-080's toss drift):** in practice Serve mode, about half the floater
+  tosses can't be hit. The server log shows two toss facings alternating: `p0=(-65.10, 4.45, -1.00) v0=(2.778, 25.298, -0.490)` (facing
+  −Z, the client's real facing; hit every time) and `p0=(-64.10, 4.50, 0.00) v0=(0.490, 25.298, 2.778)` (facing +X; `missed_toss` /
+  `Serve whiff` every time). The client root stayed facing (0, −1) on Z the whole time (AutoRotate false, 4 trials sampled at the toss and
+  0.47 s later). Cause: `PracticeService.giveServe` does `PivotTo(lookAt +X)` on the server, the client (network owner) keeps its own facing,
+  and `ServeService` builds the toss from the **server's** `root.CFrame`. Whichever facing the server holds at the toss decides the drift
+  direction, so the ball drifts to a hand that isn't there. In a match this happens whenever the server's view of the facing is off at the
+  toss.
+  **Proposed fix (lane B, pure + server):** the toss request carries the client's root CFrame, checked like a touch (`resolveRoot`
+  distance / RootTrustDistance plus a facing check) and used for p0 / v0. Alternatively, `giveServe` asks the client to take the facing
+  (a remote "face" event). I'd do the first. A new R-### is your call.

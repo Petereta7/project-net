@@ -180,7 +180,16 @@ local function inside(kind: HitboxKind, ballPos: Vector3, root: BasePart, hitbox
 	elseif kind == "Dive" then
 		return TouchMath.diveSweepHit(from, ballPos, root.CFrame, hitboxMult, 0)
 	elseif kind == "Serve" then
-		return TouchMath.serveSweepHit(from, ballPos, root.CFrame, hitboxMult, 0)
+		local fromTime, toTime = BallRenderer:GetBallTimes()
+		return TouchMath.serveDrawnFraction(
+			from,
+			ballPos,
+			fromTime,
+			toTime,
+			BallRenderer:GetTrajectory(),
+			root.CFrame,
+			hitboxMult
+		) ~= nil
 	end
 	return TouchMath.setSweepHit(from, ballPos, root.CFrame, hitboxMult, 0)
 end

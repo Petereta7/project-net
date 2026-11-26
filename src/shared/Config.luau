@@ -1379,21 +1379,24 @@ local Config = {
 				Ends = { Root = 0.3, Waist = 0.3, RightShoulder = 0.3, RightElbow = 0.3 },
 				Slerp = { RightShoulder = true },
 			},
-			-- T-070 floater hit (our Serve contact / a remote "Serve" broadcast): §9 chain pelvis 0, trunk +0.02, right shoulder
-			-- +0.03, elbow / wrist +0.05, all at the contact key 0.1; a short punch that stops in front of the chest.
+			-- T-070 floater hit (our Serve contact / a remote "Serve" broadcast): §9 chain pelvis 0, trunk, right shoulder,
+			-- elbow / wrist, all at the contact key. A-044: the contact key is 0.033 (2 frames at 60 fps, snap-then-settle) so
+			-- the hand meets the ball within 2 frames of the hit (was 0.1, 0.08 s after the ball left); ServeFollow / @hold
+			-- moved by the same -0.067 (follow-through length unchanged) and the chain delays scaled x 1/3 so every joint
+			-- still lands on the contact key in the same order. A short punch that stops in front of the chest.
 			Serve = {
-				Duration = 0.6,
+				Duration = 0.533,
 				Easing = "QuadOut",
 				FootPlant = true,
 				Cocking = true,
 				Keys = {
 					{ t = 0, pose = "@from" },
-					{ t = 0.1, pose = "ServePunch" },
-					{ t = 0.25, pose = "ServeFollow" },
-					{ t = 0.6, pose = "@hold" },
+					{ t = 0.033, pose = "ServePunch" },
+					{ t = 0.183, pose = "ServeFollow" },
+					{ t = 0.533, pose = "@hold" },
 				},
-				Delays = { Waist = 0.02, RightShoulder = 0.03, RightElbow = 0.05, RightWrist = 0.05 },
-				Ends = { Waist = 0.1, RightShoulder = 0.1, RightElbow = 0.1, RightWrist = 0.1 },
+				Delays = { Waist = 0.007, RightShoulder = 0.01, RightElbow = 0.017, RightWrist = 0.017 },
+				Ends = { Waist = 0.033, RightShoulder = 0.033, RightElbow = 0.033, RightWrist = 0.033 },
 				Slerp = { RightShoulder = true },
 			},
 			-- T-070 jump-serve toss (RMB while holding): both hands release at 0.08, arms up ~150, then the approach / take-off

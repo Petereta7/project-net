@@ -1035,6 +1035,48 @@ function TouchMath.serveSweepHit(
 	return TouchMath.serveSweepFraction(from, to, root, hitboxMult, tolerance) ~= nil
 end
 
+-- A-044: a floater serve is hit only on the falling ball (vy < 0 at the entry time), so a Zone-grown sphere can't be
+-- grazed by the rising toss at chest height. Client (press, buffer, visualizer) and server use the same test.
+function TouchMath.serveHittable(v: Vector3): boolean
+	return v.Y < 0
+end
+
+-- A-044: the client's floater hit test on the drawn ball (ActionController press / buffer and HitboxVisualizer, tolerance
+-- 0): the swept fraction of the drawn move `from` (at `fromTime`) -> `to` (at `toTime`) into the serve sphere, or nil when
+-- it misses or the drawn path `traj` is not falling at the entry time (entryTime). nil `traj` / times = no falling check.
+function TouchMath.serveDrawnFraction(
+	from: Vector3,
+	to: Vector3,
+	fromTime: number?,
+	toTime: number?,
+	traj: Trajectory.Trajectory?,
+	root: CFrame,
+	hitboxMult: number
+): number?
+	local fraction = TouchMath.serveSweepFraction(from, to, root, hitboxMult, 0)
+	if fraction == nil or traj == nil or fromTime == nil or toTime == nil then
+		return fraction
+	end
+	local v = Trajectory.velocityAt(traj, TouchMath.entryTime(fromTime, toTime, fraction))
+	return if TouchMath.serveHittable(v) then fraction else nil
+end
+
+-- A-044: the server's floater hit test at rewound time `t` on `traj`: the swept segment (serverSweepSegment) touches
+-- the serve sphere (radius + `tolerance`) and the ball is falling at `t` (serveHittable).
+function TouchMath.serveTouch(
+	traj: Trajectory.Trajectory,
+	t: number,
+	root: CFrame,
+	hitboxMult: number,
+	tolerance: number
+): boolean
+	if not TouchMath.serveHittable(Trajectory.velocityAt(traj, t)) then
+		return false
+	end
+	local from, to = TouchMath.serverSweepSegment(traj, t)
+	return TouchMath.serveSweepHit(from, to, root, hitboxMult, tolerance)
+end
+
 -- T-048: the serve's horizontal direction: the flat `aim` (character facing `look` if the aim is vertical), yaw
 -- clamped to +-Serve.MaxYawDegrees around straight across (-side x X). An aim pointing back (or exactly sideways)
 -- goes straight across.
