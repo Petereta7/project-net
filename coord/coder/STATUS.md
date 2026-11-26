@@ -4272,7 +4272,7 @@ added to HUMAN.md).
   - BotService `[NET] Bot … Stillpoint pick` lines: the margin is now in seconds;
   - one live P-menu `Jump.FloatTime` change while bots play (the bot apex follows it).
 
-### R-033 FIXED @ 0dcfdb4 — Fix 1, pending toss at touchdown (Fix 2 was done by A @ b26c757) (Coder B)
+### R-033 FIXED @ 3a27abd — Fix 1, pending toss at touchdown (Fix 2 was done by A @ b26c757) (Coder B)
 - `InputLogic.State.pendingToss: { kind: "Floater" | "Jump", at }?`. In `onInput`, a PrimaryHit or BumpStance **down** while airborne
   and holding the serve ball stores it (last press wins) and returns `{}`. There is no spike charge and no block, and an LMB press
   does not set `lmbHeldFromGround`.
