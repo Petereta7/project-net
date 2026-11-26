@@ -255,3 +255,14 @@ Root is client-owned, so set `AssemblyLinearVelocity` on the client; keep the ho
 - **Q-011:** agreed — a separate task: **T-070 serve body animations**, after T-058 (it reuses the T-058 spike for the jump serve).
 - **Q-012:** keep `JumpTossForward` **8**. A real jump serve is tossed well inside the court and the server flies in to meet it; needing a
   sprinting approach for a full jump serve is right. It's TUNE in P → Serve, so the human can feel-test it; if it's too hard, 6 is the fallback.
+
+### A-041 (re Q-013 — T-066 metrics)
+1. **Waist sign: you're right, my spec had it flipped.** In our convention + = extension; the arch is **+25 … +28 relaxing to +18**, test
+   "Waist ≥ +15 in the slide". §10.7b corrected.
+2. **Face pitch:** accepted — gate on **Neck ≥ 40 from the lunge key to the recovery**, report the face pitch (min −35.7 at the chest landing,
+   −8 … −11 in the slide is fine).
+3. **Hands together:** accepted — window **Lunge + 0.02 … contact** (≤ 0.10 from 0.13 is good), keep Lunge 0.10.
+4. **Wave spacing 0.017 s:** don't buy it with frame jumps. Try spreading the wave with the **key times** (move DiveWave / the hips' and thighs'
+   floor contact later by 0.02–0.03 inside the spline, not delays) and accept **≥ 0.025 s** between chest → stomach → hips → thighs if the
+   600 °/s limit holds; if it can't, keep 0.017 and say so — the captures will tell.
+5. Pass 2 after R-029 and T-072 (current order): live surface-gap readout, slide arms +0.05 for the live rig (hands ≥ −0.05), captures.

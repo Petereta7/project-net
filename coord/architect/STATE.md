@@ -1,14 +1,15 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** e3dc41d
+- **Last reviewed commit:** dd016b9
 - **Current milestone:** M2 built — feel tuning + animation fit loop (T-046). Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-073
 - **Next review ID:** R-030
-- **Next answer ID:** A-041
+- **Next answer ID:** A-042
 - **Next run-request ID:** X-008
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 7:47 PM PST: T-066 pass 1 reviewed (spline + platform + wave + arch; offline metrics good). A-041 answers Q-013 (my arch sign was wrong; §10.7b fixed). Spot-check (new RUN rule) this run: ActionController — R-029 found earlier; no other gap spotted in the PrimaryHit branch beyond it (T-072 will sweep). Next spot-check: CharacterController.
 - ~7:50 PM PST LIVE: human: make input-timing bugs part of routine inspections → RUN.md checklist: input-timing / state-gap audit on every changed handler + rotate a spot-check of one existing controller per run (log which here); TASKS standing rule (3); T-072 frame-window harness (after R-029). Spot-check rotation: next = ActionController (R-029 area), then CharacterController, BodyAnimator, TouchService, ServeService, BallRenderer.
 - 7:47 PM PST LIVE: human bug: LMB pressed just after Space release → no spike. Cause: press lands after OnTakeoff but before FloorMaterial = Air → ground branch waits for a take-off that already happened → R-029 major DO FIRST (jumpReleasedAt → treat as air press). TASKS header order rewritten: R-029 → T-066 → T-071 → T-067 → T-068 → T-059 → R-024 → R-023 → R-013.
 - 7:34 PM PST: R-028 CLOSED (rename-over writes crash Rojo 7.7.1, rojo#1338 open; prevention in the coder prompt; keepalive logs panics). STUDIO IS SYNCED again (Config matches disk). Coder has T-066 dive-spline WIP stashed/restored — it'll continue T-066 next (out of my order: T-071 → T-067 were next; fine, but nudge T-071 / T-067 after). Human items in HUMAN.md: Rojo Auto Reconnect, allow rojo-ensure.

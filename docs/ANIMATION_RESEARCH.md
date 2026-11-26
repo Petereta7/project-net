@@ -300,8 +300,8 @@ Design values (R15, default dive to the right; mirror only the trunk lean / step
 | lunge 0–0.10 | pitch −45, roll 8 toward the step leg | −10 / 6 / 8 (rotate toward the ball) | +35 | 95 → 110 / **−20 (adducted)** / 5 / 0 | **together in front, palms up, gap ≤ 0.3** |
 | flight / contact 0.10–0.25 | −80 | +5 / 3 / 4 | +45 | 150 / −18 / 0 / −10 (platform under the ball, contact just above the wrists) | together |
 | hands to floor 0.25–0.30 | −88 | +12 (arch builds) / 0 / 0 | +50 | 150 / −5 (hands separate to shoulder width) / 30 → 60 (absorb) / +40 (palms down) | apart, palms on the floor first |
-| chest → belly → hips wave 0.30–0.42 | −92, Y to floor | **−15 → −22 (back arched)**, ±2 roll sway | +55 → +50 | elbows 60 → 80 → 40 (load, then push) | planted, sliding back under the shoulders |
-| slide (rest) | −92 | −22 → −12 (arch slowly relaxes), breath-like ±1.5 | +50 → +40 | shoulders 150 → 110 (hands push back past the head), elbows 40 → 20 | push back |
+| chest → belly → hips wave 0.30–0.42 | −92, Y to floor | **+15 → +25 (back arched; + = extension, A-041)**, ±2 roll sway | +55 → +50 | elbows 60 → 80 → 40 (load, then push) | planted, sliding back under the shoulders |
+| slide (rest) | −92 | +25 → +18 (arch slowly relaxes), breath-like ±1.5 | +50 → +40 | shoulders 150 → 110 (hands push back past the head), elbows 40 → 20 | push back |
 | recovery | as 10.7 | as 10.7, but every joint keeps moving (no hold) | +40 → +20 | → push-up | under the shoulders |
 
 ### 10.8 Recharge (V) and sprint

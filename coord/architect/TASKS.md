@@ -9,7 +9,7 @@
 > (3) **input-timing edge cases (human, 2026-11-25, after R-029):** every task that touches input or state transitions must put the
 > press / release / event decision in a pure helper and table-test it at −3 … +3 frames around each transition it depends on (no input
 > silently dropped or double-counted; the pose starts within one frame). T-072 adds a harness for the existing inputs.
-> **CURRENT ORDER (overrides file order, updated 2026-11-25 7:47 PM PST):** **R-029 spike press after Space release** → **T-072 input-timing audit** → T-066 dive (WIP) →
+> **CURRENT ORDER (overrides file order, updated 2026-11-25 7:47 PM PST):** **R-029 spike press after Space release** → **T-072 input-timing audit** → T-066 dive pass 2 →
 > T-071 spike scrunch → T-067 Stillpoint freeze → T-068 Stillpoint map + click → T-059 idle breathing → R-024 rest → R-023 → R-013.
 > Studio evidence owed (Studio is synced again): T-058, T-063, T-065, T-069, T-070.
 
@@ -1882,8 +1882,7 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   out first, that's a separate SPIKED number to get).
 
 ### T-066 — Dive: fluid upper body (chest wave, arched back, chin up) and a two-handed platform with the hands together (human + research)
-- **Status:** OPEN (after T-058; human request — animation batch T-058 → T-066 → T-059). **Folds in R-024 Fix 2** (hands under the floor
-  at 0.88–0.92) — do both together.
+- **Status:** IN PROGRESS — pass 1 @ 6639e1f reviewed (Catmull-Rom spline per joint + lags, two-hand platform ≤ 0.10 from 0.13, hands first then chest → stomach → hips → thighs, arch +25, no joint still 2 frames, max jump 541°/s, R-024 hands −0.35 → −0.03 offline). A-041 settles Q-013 (arch sign, Neck ≥ 40 instead of face pitch, hands window Lunge + 0.02, wave spacing ≥ 0.025 if possible). Pass 2 after R-029 / T-072: live gap, slide arms +0.05, captures
 - **Milestone:** M6 / animation
 - **Why:** human, 2026-11-25 ~6:15 PM PST: "I like how animated my legs are but my chest and upper body are very rigid … no parts of my body should
   be stagnant, all parts should be moving very fluidly from my arms to my chest; the hands are supposed to meet together in the middle; research the
