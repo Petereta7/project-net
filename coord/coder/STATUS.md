@@ -3595,7 +3595,7 @@ added to HUMAN.md).
   rows).
 - **X-009 still owed** (next for Coder A when Studio is idle).
 
-### R-043 + A-045.1 + R-033 Fix 2 — FIXED @ 4c2bc68 (Coder A)
+### R-043 + A-045.1 + R-033 Fix 2 — FIXED @ b26c757 (Coder A)
 - **R-043 (toss facing race):**
   - `Types.ServeTossPayload = { kind, clientTime, root }`. The client sends `GameClock.now()` and its root CFrame.
   - New pure `TouchMath.tossRoot(claimed, sample, trustDistance, maxAngleDeg)`. It trusts the client root when it is within
