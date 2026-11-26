@@ -125,3 +125,29 @@ HUD**. The Jump group shows MinHeight 3, MaxHeight 7, ChargeTime 0.5, **"Float t
 set to 0.4 (`[NET] Tune Jump.FloatTime = 0.4 (was 0.245)`; the row turns highlighted with "(0.245)"), then 2 full jumps:
 JumpHeight 6.019, air **0.7007 / 0.7006 s** (expected 0.6954 ✅ within 0.05), apex 7.505 / 7.497 (same +0.35 issue). Air time at 0.245 was
 0.65 / 0.63, so it went up as expected. **Reset all** button → `[NET] Tune reset all by …`.
+
+### X-004 — results @ 901856e — run (items 1, 2, 3 done)
+Studio in Edit, Rojo synced: `Config.Net.RootTrustDistance = 12` read from the synced Config source. Input via `NetDebugClient.InputInject`
+(PracticeBlock / BumpStance / Jump / PracticeSpike / PrimaryHit), Studio back in Edit afterwards.
+**1. Practice Block (key 9), real timed full jump (Space held 0.8 s), root at x −1 facing +X, RMB held from just after the key.** The machine
+ball crosses x −1 at key + ~1.10 s (y ≈ 13.5). Take-off (Humanoid `Jumping`) at key + 0.93–0.97 s → contact ~0.13–0.18 s after take-off,
+on the rise. 7 tries, **4 contacts, all accepted, none `root_mismatch`:**
+
+| take-off (after key) | result | contact | root offset |
+|---|---|---|---|
+| 0.967 | Wipe, accepted | (0.65, 14.57, 0) | **6.23** |
+| 0.968 | Wipe, accepted | (0.56, 14.52, 0) | **5.33** |
+| 0.932 | Wipe, accepted | (1.40, 14.94, 0) | **5.96** |
+| 0.966 | Wipe, accepted | (0.56, 14.52, 0) | **5.53** |
+
+The other 3 tries (take-off 0.966 on the first run, 0.899) got no client-side contact, so nothing was sent (no server line, no reject).
+Reconcile corrections 0.000, replies 0.064–0.066 s. Offsets 5.3–6.2 (well under 12; the old 8 would also have passed these, but
+with only ~2 studs to spare).
+Side note, not a request: every contact on the rise was a **wipe** (ball in the top band of the box). For the practice attack
+(y 15.2 at x 2) to hit the box middle, the blocker has to be near the apex, not on the rise.
+**2. Practice Spike (key 8), full jump:** root at x −4, LMB down at key + 0.40, Space held key + 0.44 → 1.243 (apex − 0.457), LMB
+released at the measured ball apex (key + 1.70). ×2: `Spike by … charge 1.00 power 1.00 … contact (-2.69 / -2.66, 17.20, 0) speed 140.0`,
+**root offset 3.54 / 1.96**, accepted, correction 0.000. (The ball went out to the side because of the scripted camera yaw, which sets the aim;
+this is the same as in T-051/T-052.)
+**3. Console:** clean on server and client except the known `rbxassetid://203785492` lines.
+**Summary:** every offset is < 12 (block 5.33–6.23, spike 1.96–3.54). All 6 touches were accepted, none `root_mismatch`. ✅
