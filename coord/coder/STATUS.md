@@ -2700,7 +2700,7 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
 - **Studio:** one case measured (Space pressed 0.49 s before touchdown, held): JumpCharge hold +15.0 ms (1 frame) after touchdown. The
   exact −3 / −1 / +0 / +1 frame presses weren't run separately. The harness covers them offline. Owed if you want them live.
 
-### T-073 — DONE @ daabb0e (Coder A; rebased from a426e73) — coder loop: shorter idle / error waits (done before the lanes landed; no Coder B yet)
+### T-073 — DONE @ f4f3c17 (Coder A; rebased from a426e73) — coder loop: shorter idle / error waits (done before the lanes landed; no Coder B yet)
 - `tools/coder-loop.ps1`: `$IdleSleep` 600 → **120**; errors back off **120 → 240 → 480 → 900 s max**, reset by WORKED / IDLE / turn limit;
   `$WorkSleep` 20 kept. Every wait is logged in `coord\coder\loop.log` (`-> wait 120 s (idle)`, `-> wait 240 s (error #2, backoff)`).
   The idle wait runs `git fetch` every 20 s and ends early when origin/main has an `architect…` commit newer than the iteration's start
