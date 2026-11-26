@@ -1813,3 +1813,30 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
 - **Tests:** a pure helper that builds the six scale values from Config (trivial) — the real check is the playtest.
 - **Playtest (only when the human isn't in Play; a read-only server probe during Play is fine for the height):** the human's character after
   spawn: the six scale values, HipHeight, head-top height; a second player (Test → Clients 2) gets the same numbers.
+
+### T-063 — Court size from SPIKED: court width ≈ 12 × the character's height, halves square (human screenshots)
+- **Status:** OPEN (after T-060 — uses T-062's normalized `h`; human data)
+- **Milestone:** M2 / feel tuning
+- **Why:** human, 2026-11-25 ~6:05 PM PST, three SPIKED screenshots of the court with their 7 ft character (top-down at the attack line, from
+  behind the baseline standing on it, wide oblique). Measured (pixel fits + a pinhole camera fit in my workspace):
+  - Behind-the-baseline view: sidelines meet at (413, −73); baseline 395, attack line 229.5, centre line 185.5, far baseline 105.5 fit the
+    "attack line at 1/3 of the half" proportions to < 1 px. Character on the baseline 55 px tall. Camera fit (unknowns f, pitch, centre,
+    distances): **court width W = 11.4–12.3 × character height** for every focal length tried (the only stable quantity), and the fit also
+    reproduces the net-bottom band at 1.01 h (153.48 vs 153.5 px) and net top 2.04 h → consistent with T-060.
+  - Top-down view: court width = 15.2 character shoulder-widths (36 px vs 547 px at the attack line) → with ~4-stud R15 shoulders, ≈ 12–13 h.
+  - Half-court length ≈ the width (square, like real volleyball 9 × 9): the attack line sits at 0.31 of the half in the top-down view.
+  → **W = 12.0 h, each half square (Length = 2W)**. Ours: 45 / ~4.93 ≈ 9.1 h → SPIKED's court is ~1.3× bigger relative to the player.
+- **Spec:**
+  1. With T-062's normalized `h`: `Court.Width` = **round(12.0 × h)**, `Court.Length` = **2 × Width**; scale factor `s = Width / 45`
+     (≈ 1.31 for h ≈ 4.93). Comment each: `-- T-063 human: SPIKED court ≈ 12 × the character height (was …)`.
+  2. Scale every horizontal court-tied distance by `s` — the same list as T-040 (OutMargin; Receive Long/Short; Set Long/Short;
+     Feint.MaxLandingDistanceFromNet; Dive.PopTargetX; Practice MachineNetDistance / MachineZRange / ReceiveMinNetDistance /
+     SpikeSetterNetDistance / BlockMinNetDistance) **plus** what came after T-040: Serve (BaselineGap, ShortDepth / LongDepth, the serve spot),
+     Spawn (R-013's SpawnFraction is a fraction — check it), camera max zoom if the whole court no longer fits, arena / OutFloor sizes.
+     **Not** scaled (body mechanics): movement speeds, jump heights, Dive.Distance, hitbox sizes, spike / serve speeds, Block.MaxNetDistance.
+  3. Grep for any remaining hard-coded court number and derive it from Config; report the full list with old → new values.
+  4. Note for the feel: balls keep their flight times, so passes / serves travel ~1.3× faster horizontally — say so in STATUS; the human retunes in P.
+- **Tests:** update every distance-dependent spec (receive full charge lands at the new LongDistance, in / out at the new lines, serve table rows
+  via buildServe with the new depths, practice positions); Config test: Width / h within 12.0 ± 0.3, Length == 2 × Width.
+- **Playtest (only when the human isn't in Play):** zoomed-out capture of the full court with a character on the baseline (compare with the
+  human's SPIKED screenshot from behind the baseline); one practice receive / set / spike / block / serve each still sensible.
