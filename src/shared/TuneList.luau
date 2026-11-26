@@ -114,6 +114,9 @@ add("Serve", "Serve.FloaterFlightTime", 0.05)
 
 add("Jump", "Jump.MinHeight", 0.1)
 add("Jump", "Jump.MaxHeight", 0.25)
+add("Jump", "Jump.RunMinHeight", 0.1) -- T-061
+add("Jump", "Jump.RunMaxHeight", 0.25) -- T-061
+add("Jump", "Jump.RunSpeedThreshold", 0.5) -- T-061
 add("Jump", "Jump.ChargeTime", 0.025)
 add("Jump", "Jump.FloatTime", 0.01, 0, 1.0, "Float time (s)") -- T-038 (replaces T-036's FloatSpeedWindow)
 add("Jump", "Jump.FloatGravityCut", 0.05, 0, 0.9, "Float strength") -- T-036
@@ -208,6 +211,7 @@ TuneList.Pairs = table.freeze({
 	{ low = "Receive.ShortDistance", high = "Receive.LongDistance" },
 	{ low = "Set.ShortDistance", high = "Set.LongDistance" },
 	{ low = "Jump.MinHeight", high = "Jump.MaxHeight" },
+	{ low = "Jump.RunMinHeight", high = "Jump.RunMaxHeight" }, -- T-061
 	{ low = "Serve.ShortDepth", high = "Serve.LongDepth" }, -- T-048
 } :: { Pair })
 

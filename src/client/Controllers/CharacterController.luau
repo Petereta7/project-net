@@ -84,6 +84,7 @@ local diveVelocity: LinearVelocity? = nil
 
 -- T-036 jump float
 local floatArmed = false -- airborne from our own charged jump
+local lastJumpRunning = false -- T-061: was the last take-off a running jump (playtest readout)
 local floatLaunched = false -- R-012: a step after release saw vy > JumpMath.LAUNCH_VY (the jump really left the ground)
 local floatForce: VectorForce? = nil
 
@@ -159,13 +160,17 @@ local function releaseJump()
 	local charge = currentCharge()
 	send(sentSprinting, sentRecharging, sentStance, charge)
 	h.UseJumpPower = false
-	local minH, maxH = Tune.get("Jump.MinHeight"), Tune.get("Jump.MaxHeight")
-	h.JumpHeight = JumpMath.launchHeight(
-		minH + (maxH - minH) * charge,
-		Workspace.Gravity,
-		floatWindow(),
-		Tune.get("Jump.FloatGravityCut")
-	)
+	-- T-061: a running jump (sprinting at take-off, decided here at release) uses the running heights.
+	local root = h.RootPart
+	local vel = if root then root.AssemblyLinearVelocity else Vector3.zero
+	local speed = Vector3.new(vel.X, 0, vel.Z).Magnitude
+	lastJumpRunning = JumpMath.isRunning(speed, Tune.get("Jump.RunSpeedThreshold"))
+	h.JumpHeight = JumpMath.chargedLaunchHeight(charge, lastJumpRunning, {
+		MinHeight = Tune.get("Jump.MinHeight"),
+		MaxHeight = Tune.get("Jump.MaxHeight"),
+		RunMinHeight = Tune.get("Jump.RunMinHeight"),
+		RunMaxHeight = Tune.get("Jump.RunMaxHeight"),
+	}, Workspace.Gravity, floatWindow(), Tune.get("Jump.FloatGravityCut"))
 	h:SetStateEnabled(Enum.HumanoidStateType.Jumping, true)
 	h:ChangeState(Enum.HumanoidStateType.Jumping)
 	floatArmed = true
@@ -525,6 +530,11 @@ end
 
 function CharacterController:GetNetPose(): (string, number)
 	return getNetPose()
+end
+
+-- T-061: was the last take-off a running jump (horizontal speed >= Jump.RunSpeedThreshold at release)?
+function CharacterController:WasLastJumpRunning(): boolean
+	return lastJumpRunning
 end
 
 -- T-027: is Recharge (V) held and in effect (on the ground) — the state last sent to the server (HUD label).

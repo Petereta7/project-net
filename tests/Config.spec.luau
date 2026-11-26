@@ -115,6 +115,13 @@ return function(test)
 	test("min/max pairs are ordered", function()
 		expect.truthy(Config.Movement.WalkSpeed < Config.Movement.SprintSpeed, "Walk < Sprint")
 		expect.truthy(Config.Jump.MinHeight < Config.Jump.MaxHeight, "Jump min < max")
+		expect.truthy(Config.Jump.RunMinHeight < Config.Jump.RunMaxHeight, "Jump run min < run max") -- T-061
+		expect.truthy(Config.Jump.MaxHeight < Config.Jump.RunMaxHeight, "standing full < running full") -- T-061
+		expect.truthy(
+			Config.Movement.WalkSpeed < Config.Jump.RunSpeedThreshold
+				and Config.Jump.RunSpeedThreshold <= Config.Movement.SprintSpeed,
+			"walking jumps stand, sprinting jumps run"
+		) -- T-061
 		expect.truthy(Config.Spike.MinSpeed < Config.Spike.MaxSpeed, "Spike min < max")
 		expect.truthy(Config.Serve.ShortDepth <= Config.Serve.LongDepth, "Serve short depth <= long depth")
 		expect.truthy(Config.Rules.SetsCasual <= Config.Rules.SetsRanked, "Casual sets <= Ranked sets")

@@ -81,10 +81,14 @@ local Config = {
 
 	Jump = {
 		ChargeTime = 0.5, -- GDD 3.3, seconds for charge 0 -> 1
-		-- T-057 human: one jump for everyone. No player-height scaling and no running bonus anywhere (movement speeds
-		-- don't depend on body height either); add a running bonus only when the human sends SPIKED's running numbers.
-		MinHeight = 13.000000000000039, -- T-057 human: SPIKED 7 ft, not running, exact (was 4.8 / 11.2); GDD 3.3, studs (tap apex)
-		MaxHeight = 14.8, -- T-057 human: SPIKED 7 ft, not running, exact (was 4.8 / 11.2); GDD 3.3, studs (full-charge apex)
+		-- T-057 human: no player-height scaling anywhere (movement speeds don't depend on body height either).
+		-- T-061 human: SPIKED 7 ft. Standing jumps use Min/MaxHeight, running jumps (sprinting at take-off, see
+		-- RunSpeedThreshold) use RunMin/RunMaxHeight; the charge lerps Min -> Max within each.
+		MinHeight = 5.571, -- T-061 PROVISIONAL (ratio of the T-051 tap 4.8 / 11.2), replace with SPIKED tap numbers; GDD 3.3, studs (standing tap apex)
+		MaxHeight = 13.000000000000039, -- T-061 human: SPIKED 7 ft, full charge, not running, exact (was 14.8); GDD 3.3, studs (standing full apex)
+		RunMinHeight = 6.343, -- T-061 PROVISIONAL (ratio of the T-051 tap 4.8 / 11.2), replace with SPIKED tap numbers; studs (running tap apex)
+		RunMaxHeight = 14.8, -- T-061 human: SPIKED 7 ft, full charge, running, exact; studs (running full apex)
+		RunSpeedThreshold = 20, -- T-061 TUNE, studs/s: horizontal root speed at take-off >= this is a running jump (between Walk 16 and Sprint 24)
 		FloatTime = 0.49, -- T-047 human: float 2x longer (was 0.245). T-038 TUNE, s: how long the float lasts at the top of a jump (window = FloatTime · g · (1 − cut) / 2)
 		FloatGravityCut = 0.5, -- T-036 TUNE, fraction of gravity cancelled in the float window; 0 = no float
 	},
@@ -266,7 +270,7 @@ local Config = {
 		SetFlightTime = 1.6, -- T-013 TUNE, seconds, soft high ball
 		SetLeadDistance = 2, -- T-013, studs in front of the player (net-side)
 		SetMinNetDistance = 3, -- T-040: court 1.5x (was 2; at 2 the 36-stud machine set hits the net); T-013, studs; target never closer to the net
-		SpikeReachFraction = 0.6, -- T-013, apex = net top + Jump.MaxHeight x this + SpikeApexAboveReach
+		SpikeReachFraction = 0.6, -- T-013, apex = net top + Jump.RunMaxHeight x this + SpikeApexAboveReach (T-061: approach spike)
 		SpikeApexAboveReach = 3, -- T-013, studs
 		SpikeApexNetDistance = 3, -- T-013, studs from the net on side A
 		SpikeSetterNetDistance = 12, -- T-040 human: court 1.5x (was 8); T-013, the set comes from a setter spot this far from the net on side A

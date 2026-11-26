@@ -8,7 +8,7 @@
 --   Receive: serve-like ball from the machine (random Z) landing within ReceiveSpread of the player.
 --   Set:     soft high ball from the machine landing SetLeadDistance in front (net-side) of the player.
 --   Spike:   a set from a setter spot on side A whose apex is SpikeApexNetDistance from the net, above the
---            player's Z lane, at net top + Jump.MaxHeight x SpikeReachFraction + SpikeApexAboveReach.
+--            player's Z lane, at net top + Jump.RunMaxHeight x SpikeReachFraction (T-061: an approach spike jumps running) + SpikeApexAboveReach.
 --   Block:   an attack hit from side B near the net at BlockSpikerHeight, straight down the player's Z lane at
 --            BlockSpeed (straight-line distance / BlockSpeed = flight time).
 -- Floor targets are pushed away from the net (per-mode MinNetDistance) and every target / lane Z is clamped to the
@@ -79,7 +79,7 @@ end
 -- Apex height of the Spike-mode set.
 function PracticeMath.spikeApexY(): number
 	local p = Config.Practice
-	return Court.netTopY() + Tune.get("Jump.MaxHeight") * p.SpikeReachFraction + p.SpikeApexAboveReach
+	return Court.netTopY() + Tune.get("Jump.RunMaxHeight") * p.SpikeReachFraction + p.SpikeApexAboveReach
 end
 
 -- T-048: does `mode` run the ball machine? ("Off" doesn't; "Serve" hands the player the ball instead.)

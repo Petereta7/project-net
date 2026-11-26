@@ -109,4 +109,36 @@ function JumpMath.floatCancel(c: number, fraction: number): number
 	return math.min(clampCut(c) * math.max(fraction, 0), MAX_CUT)
 end
 
+-- T-061: standing and running jump heights (Config.Jump). Running = sprinting at take-off, decided at release.
+export type Heights = {
+	MinHeight: number,
+	MaxHeight: number,
+	RunMinHeight: number,
+	RunMaxHeight: number,
+}
+
+-- T-061: is a take-off at horizontal root speed `speed` (studs/s) a running jump? Binary, like SPIKED's.
+function JumpMath.isRunning(speed: number, threshold: number): boolean
+	return speed >= threshold
+end
+
+-- T-061: apex target (studs) for charge 0..1, lerped Min -> Max within the standing or the running pair.
+function JumpMath.targetHeight(charge: number, running: boolean, heights: Heights): number
+	local lo = if running then heights.RunMinHeight else heights.MinHeight
+	local hi = if running then heights.RunMaxHeight else heights.MaxHeight
+	return lo + (hi - lo) * math.clamp(charge, 0, 1)
+end
+
+-- T-061: the Humanoid JumpHeight for charge / running (targetHeight lowered by the float's extra rise).
+function JumpMath.chargedLaunchHeight(
+	charge: number,
+	running: boolean,
+	heights: Heights,
+	g: number,
+	w: number,
+	c: number
+): number
+	return JumpMath.launchHeight(JumpMath.targetHeight(charge, running, heights), g, w, c)
+end
+
 return JumpMath
