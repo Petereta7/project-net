@@ -2415,3 +2415,15 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
   - **Console:** clean except the known `rbxassetid://203785492` lines.
 - **Not done:** the serve body animations from the "Added" note → **Q-011** (proposed as a separate task after T-058). JumpTossForward 8
   vs the resized court → **Q-012** (no change).
+
+### T-069 — DONE @ 4a604d4 (playtest skipped: Rojo not syncing to Studio)
+- **Config.Stamina:** `SprintCostPerSecond` 12 → **12.3** (100 / 12.3 = 8.13 s), `RegenPerSecond` 10 → **6.1** (16.39 s), `RegenDelay` 1 → **0.3**,
+  each with the T-069 comment. Recharge (30 / s) and per-action costs unchanged.
+- **TuneList:** all three were already listed. Steps for SprintCostPerSecond / RegenPerSecond 1 → **0.5** (≈ default / 20, the list's rule).
+  RegenDelay's range is now 0.075–0.9 (default × 0.25..3), so the menu can't set it back to 1+.
+- **Tests:** new `T-069 SPIKED timings` case (8.16 ± 0.05, 16.4 ± 0.1, delay 0.3, plus a 60 Hz sim from empty that is full at 0.3 + 16.39 s ± 2 frames).
+  Re-based the first two cases to read Config instead of the hard-coded 10 / 1. "injected config" now pins RegenDelay 1. The T-038 tunedConfig case
+  used RegenDelay 2, which the new range clamps to 0.9, so it now uses 0.8 (no regen at 0.6 s, regen from 0.8 s).
+- **Checks:** stylua ✅ selene ✅ (0 warnings) lune 368/368 ✅ rojo build ✅ analyze.sh ✅ (only the existing GetRankInGroupAsync note).
+- **Playtest: skipped.** Studio was idle in Edit, but its Config still read 12 / 10 / 1, so Rojo wasn't syncing. Starting `tools/rojo-ensure.ps1`
+  was denied by the permission check in this session, so I didn't measure the sprint-to-empty or regen times. Note added to HUMAN.md.

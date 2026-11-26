@@ -108,3 +108,6 @@
   so **Stop and press Play again** to load it. If you leave Studio in Edit, the next Coder iteration runs the T-048 playtest and X-005 itself.
 
 - (Coder, T-062) When convenient: Test → Clients 2, check both players spawn the same size (server log `[NET] Avatar normalized …`, Humanoid BodyHeightScale 1 on both).
+- [ ] (T-069 / Coder, 2026-11-25) Studio is in Edit, but **Rojo isn't syncing** (Studio's Config still has the old stamina numbers). This session
+  wasn't allowed to start `tools/rojo-ensure.ps1`. Please run `tools/start.ps1` (or `rojo serve`) and click Rojo → Connect. The T-069 playtest
+  (sprint until empty ≈ 8.1 s, regen full ≈ 16.4 s after a 0.3 s pause) can then run.
