@@ -3,12 +3,13 @@
 - **Last reviewed commit:** b50dcad
 - **Current milestone:** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-081
-- **Next review ID:** R-042
+- **Next review ID:** R-043
 - **Next answer ID:** A-044
 - **Next run-request ID:** X-010
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 11:25 PM PST LIVE: human clarified "hitbox accuracy" = **the Stillpoint map**. Offline probe (scratchpad sp4/tests/mapcheck.luau): map vs live dummy block over 5 contacts → 8 / 13,733 cells false-red (chord sag), 0 false-blue → **R-042 major** (chord refine, moving defenders via stored velocity, server snaps pick) folded into the T-068 follow-up. T-080 serve-sphere fix stays queued (real bug, found on the way). Human's Studio MCP websocket dropped ~11:22 and they reconnected.
 - 11:05 PM PST LIVE: human: "verify the hitbox accuracy again". Offline RigFK (T062) check: receive / set / dive / block / spike all register with the body inside; **floater serve sphere (0,+5,−1) r 1.5 is 1–4 studs above the highest reachable hand (+2.35)** → **T-080** (serve sphere on the ServePunch hand, draw it, HitboxBody.spec guard) + **X-009** Studio boundary check (visualizer = client = server, tolerance band, Zone, lag). Asked the human whether to also centre the spike sphere on the hand / lower the block box (both lenient, not wrong). Probe script in scratchpad hb3/tests/probe.luau.
 - 10:58 PM PST LIVE: **T-068 BUILT, not accepted** (core verified: pick lands 0.00 studs, map matches drawing, dummy blocks). Owed in one follow-up: InputWindows freeze rows, real-input freeze + pick, lag 0.1 run, 2-player run, R-039, **R-041** (rejected pick locks the map; opponents' Zone missing), **A-043** (receive boxes grounded only). Human told the ability is playable (key 4 dummies, key 1 freeze, click a cell).
 - 10:50 PM PST LIVE: quiet. Spot-check #8 CharacterController with A–L → **R-040 minor** (dive near the stamina cost: client allows on stale stamina, server spends at receipt → refused silently, client still lunges). Respawn reset (onCharacter) OK; charge clock on GameClock OK. Next spot-check: BodyAnimator (~11:20).

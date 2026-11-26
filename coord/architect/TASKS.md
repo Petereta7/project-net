@@ -2172,6 +2172,7 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   3. a run at `IncomingReplicationLag 0.1` (standing rule 5);
   4. a 2-player run (Clients and Servers: the other player sees the freeze and the spike; reset their character mid-freeze → R-039);
   5. **R-039** (folded in);
+  5b. **R-042** map accuracy (chord refine, moving defenders, server snaps the pick) — human 11:20 PM, required;
   6. **R-041** (below);
   7. A-043 (receive boxes for grounded players only).
 

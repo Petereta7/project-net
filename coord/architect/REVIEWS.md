@@ -578,6 +578,51 @@
   (attribute false) is set before SetTrajectory, so at 0 lag there is no frame with both or neither ball; prediction timeout / reject paths
   are fine for touches (auth always non-nil there).
 
+### R-042 — major (human 11:20 PM PST: "the hitbox accuracy for the Stillpoint ability") — the blue / red map can show red where the ball does get blocked, and is blind to defenders who are moving
+- **Status:** OPEN — part of the T-068 follow-up (required before T-068 is ACCEPTED), lane A.
+- **Architect offline check:** StillpointMath.coverage with the DummyService blocker, compared against what DummyService actually does live
+  (60 Hz chords of the real trajectory, blockSweepFraction tolerance 0, blockIncoming) and against a 240-chord reference, over 5 contacts:
+
+  | contact | cells | map blue (block) | map ≠ live |
+  |---|---|---|---|
+  | (−2, 12.5, 0) | 2939 | 2927 | 0 |
+  | (−3, 12.6, 8) | 2709 | 254 | 0 |
+  | (−4, 13.5, −10) | 2873 | 222 | **4 — map red, ball blocked** |
+  | (−6, 12, 15) | 1784 | 9 | **4 — map red, ball blocked** |
+  | (−1.5, 14, 3) | 3428 | 1974 | 0 |
+
+  No cell was drawn blue that wasn't blocked. The mismatches are all in the bad direction: the map says open and the ball gets blocked.
+- **Problem 1, chord error:** `pathCoveredByPrepared` sweeps the path as `PathSegments` 8 straight chords. On a 0.45 s spike at the Spike feel
+  (g × 1.45), a chord sags ≈ 0.11 stud below the arc. A path that only grazes the box's top edge is missed.
+- **Fix 1:**
+  - Keep the 8 chords as the coarse pass.
+  - When a chord passes within the box's bounding radius + ball radius + the chord's sag bound (`g_eff · dt² / 8 + 0.05`), re-test that piece
+    in 8 sub-chords.
+  - Map compute time should barely change: only chords near a box get refined.
+  - **Test:** these 5 contacts × all cells → map = 240-chord reference in every cell (0 differ). Add the probe as a spec.
+- **Problem 2, moving defenders (real players):** the map tests every defender's box at its **frozen** root. After the unfreeze, an airborne
+  blocker keeps flying with the velocity the freeze stored, so a blocker frozen on the way up is higher by the time the ball reaches the net
+  plane. From 4–10 studs back the ball needs 0.03–0.07 s, so at take-off speed (~70) the box moves 2–5 studs and the map is wrong around the
+  block. The dummies are anchored, so this can't be seen in solo practice.
+- **Fix 2:**
+  - `Net.Freeze` carries each defender's stored root velocity (the server already has it in `held`): `defenders = { [userId] = { pos, vel,
+    airborne } }`.
+  - `StillpointMath.Defender` gets `vel` + `airborne`.
+  - For an airborne defender, each chord is tested against the box at the root predicted for that chord's mid-time:
+    `JumpMath.rootAt(pos, vel, dt)`, the same float-window gravity as the jump (pure, table-tested against JumpMath's existing launch tests).
+  - Grounded defenders are tested where they stand ("if they were standing still", GDD 3.12b).
+  - **Test:** a blocker frozen at vy +40, 2 studs below the net → cells behind its future box are blue and cells behind its frozen box (but
+    not the future one) are red. A grounded receiver is unchanged.
+- **Problem 3, pick target not snapped on the server** (`TechniqueService` line 310 / TouchService 907): the server builds the spike to whatever
+  point the client sent (inside the court). The honest client sends the cell centre, but nothing guarantees the spike lands on the coloured
+  cell. **Fix 3:** the server applies `StillpointMath.snapToCell(target, side, CellSize)` before `buildSpikeTo`. Add a pick-table row with a
+  point inside a cell → spike to its centre.
+- **Pass (Studio, with the T-068 follow-up):** practice with dummies, contact ≈ 4 back from the net, off-centre.
+  - Pick **10 blue (block) cells on the blue / red edge**: every one gets `[NET] Dummy block`.
+  - Pick **10 red cells on the same edge**: every one lands within 0.1 of the cell centre, with no block.
+  - Pick 3 blue (receive) cells: the ball passes through the receiver's drawn box (dummies don't play it; check the logged path vs the box).
+  - Log a table: cell, colour, outcome.
+
 ### R-041 — minor (A–L sweep on T-068: classes C, L, B) — a rejected pick locks the map; opponents' Zone is missing from the map
 - **Status:** OPEN — fold into T-068's follow-up (lane A).
 - **Problem 1 (`StillpointController` line 248 / 256, class C + L):** the first click sets `state.picked = true` and every later click is ignored.
