@@ -12,7 +12,7 @@
 > **CURRENT ORDER (overrides file order, updated 2026-11-25 8:15 PM PST; lanes per PROTOCOL.md "Two Coders"):**
 > **Lane A (Studio):** R-031 (claimed) → T-071 spike scrunch → T-059 idle breathing →
 > R-024 rest → R-023 → Studio evidence owed (T-058, T-063, T-065, T-069, T-070, R-031 pass, and lane B's playtests).
-> **Lane B (no Studio):** ~~T-073~~ (ACCEPTED) → **R-031 BodyAnimator re-jump take-off (major; helper + harness row, Studio pass owed to A)** → A-042 serve-toss double press + R-032 set at dive end → T-067 Stillpoint freeze → T-068 Stillpoint map + click (incl. dummies) → T-075 fits on the T062 rig → R-013 spawn.
+> **Lane B (no Studio):** A-042 serve-toss double press + R-032 set at dive end (R-031 was claimed by Coder A, both entries) → T-067 Stillpoint freeze → T-068 Stillpoint map + click (incl. dummies) → T-075 fits on the T062 rig → R-013 spawn.
 
 ---
 
@@ -2114,4 +2114,3 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   fit and spec, and list each metric that moved (before → after). Anything now out of its gate (soles off the floor > 0.03, palm-on-thigh,
   ball-on-palm, feet spacing, toe-out) → fix the pose value in Config in this task if it's a small refit (≤ ~5° / 0.05 stud), else a Q-###.
 - **Tests:** all existing specs green on T062; a RigFK test that the T062 standing height is 5.089 ± 0.01 and HipHeight 2.0.
-EOF_
