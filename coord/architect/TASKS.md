@@ -37,7 +37,7 @@
 > T-067. **R-024 CLOSED @ 87c12b1; Coder A claimed T-067 (10:08 PM).**
 > **T-068 follow-up DONE @ a16f2e2 (reviewed 11:27 PM: R-039 / R-041 / A-043 fixed, freeze rows in, real-input freeze + click verified). T-068 still needs R-042 + the human's 2-player run (HUMAN.md).**
 > **T-068 ACCEPTED 12:03 AM (R-042 fixed; 2-player run owed by the human). T-080 ACCEPTED 12:17 AM. R-043 + A-045.1 + R-033 Fix 2 FIXED 12:36 AM. Next (re-ordered 12:48 AM — Coder A rightly noted T-082 needs T-081's BotBrain, and Coder B isn't running): **X-009 ✅ DONE 1:02 AM → T-081 ✅ ACCEPTED 1:43 AM → T-082 bot players in Studio (+ R-044) — code in 389d02b / 1f973f4, CI RED → **R-047 BLOCKER first (BotService type errors)** → R-046 → ✅ R-048 → ✅ T-082 bots use Stillpoint + Pass (b, c, a, R-044 contests) → **T-083 IN-GAME ✅ wiring ACCEPTED 5:12 AM @ 75a67ed (6v6 bots-vs-bots 17 rallies 0 rejections, rotation / formation / you+5 / R-052 label OK; owed: real-input bump-stance hand-off row, lag 0.1 run) → NOW: **R-055 (steps 1–2 done; main cause = latency → T-089; next: BotService block-jump timing vs MatchSim)** → T-088 ✅ 12:15 → T-089 Studio Pass PARTIAL 12:58 + R-061 ✅ in code → **(rule 7: testing first, one batched Studio session) NEXT: owed test rows — T-089 row 2 (forced-aim human blocks, 10 at lag 0 + 10 at lag 0.1) + R-061 row (force a server-resolved block on the local player), R-059 key-4 hold row, R-040 dive-stamina lag row, R-053 no already_blocked lines, R-033 Studio rows** → **T-090 Studio look + R-055 Bots6-vs-sim re-run (after B's T-090 part 7)** → **T-092 map check (after B)** → **T-096 part 2 set charge input + feel Pass (after B's part 1)** → then features: R-056 + R-057 (2nd human) → T-087 replay client → then cosmetics: **R-062** (server-resolved block visuals) → **T-091** (smooth bot movement) → **T-087 replays part 2 (menu, rigs, free camera; after T-086)** → R-056 second human in Bots mode (+ R-057 human view / queued-touch hand-off, same file) → R-033 Studio rows → R-035 → R-038 → T-078. (old:) **NEXT after the R-046 rows (claimed 4:02): T-083 IN-GAME — wire BotService to BotTeam (6v6 formations / rotation / ball calling / set choice / block / attack in Studio) + A-047 fair teams (human gets bot teammates) + Bot.PracticeDifficulty 0.6 + practice label fix; then the 6v6 and you+5 vs 6 Studio runs** → R-037 Zone-end lag row → (old note: T-082 owed Studio Pass + bot polish, incl. BOTS USE STILLPOINT IN GAME (human 2:33 AM) (you-vs-bots InputInject rally, Stillpoint vs jumping blocker, bot reset mid-freeze, lag run, R-044 contests; fix what the rallies show) → T-083 Studio part once Coder B's brain lands relative-motion hitbox sweeps (found by the bot sim) → R-035 toss prediction** (at lag 0.1 a normally-timed serve press whiffs). X-009 includes the serve hand trace + jump-toss hit check owed from R-043.**
-> **Lane B — Coder B (overnight order, updated 4:58 AM):** T-083 sim ✅ → R-049 / R-050 ✅ → **T-084 sim part ✅ ACCEPTED 4:58 AM** → R-051 ✅ 5:04 → R-053 ✅ 5:32 → **R-054 defence digs 1.1 % / serve never matters (step 1 diagnose first)** → **T-086 replays part 1 (human 7:20 AM: record + ReplayTrack + ReplayService)** → R-059 ✅ 10:47 → R-040 ✅ 11:08 → T-089 ✅ in code 11:34 → T-090 parts 1–6 ✅ 12:22 → T-090 part 7 ✅ 1:53 (window block + exact hitter view; robustness gap 0.5 pts) → **T-090 part 8 hitter commits its aim 0.15 s before contact (A-054 / Q-019)** → **T-094 missed-ball detector (human 1:24: bots that could dig but don't)** → **R-063 box-aware receive / dive planner (verified cause)** → **T-096 part 1 set charge + pitch tempo (human design 1:36) → part 3 bots use tempo / jump sets / double blocks** → **T-093 fast test tier** → **T-095 parallel sim runner (more tests at once)** → **T-092 Stillpoint map models divers (A-051)** → **T-085 stage 1 self-play tuning + BotReward (uses T-094 misses + T-095 runner)** → ~~A-048~~ (withdrawn 1:07, A-052) → R-040 → R-045 (+ rewindTime NaN guard) → R-058 TouchRequest budget → A-042 + R-033 Fix 1 → R-032. Studio Pass items stay with Coder A.
+> **Lane B — Coder B (overnight order, updated 4:58 AM):** T-083 sim ✅ → R-049 / R-050 ✅ → **T-084 sim part ✅ ACCEPTED 4:58 AM** → R-051 ✅ 5:04 → R-053 ✅ 5:32 → **R-054 defence digs 1.1 % / serve never matters (step 1 diagnose first)** → **T-086 replays part 1 (human 7:20 AM: record + ReplayTrack + ReplayService)** → R-059 ✅ 10:47 → R-040 ✅ 11:08 → T-089 ✅ in code 11:34 → T-090 parts 1–6 ✅ 12:22 → T-090 part 7 ✅ 1:53 (window block + exact hitter view; robustness gap 0.5 pts) → **T-090 part 8 hitter commits its aim 0.15 s before contact (A-054 / Q-019)** → **T-094 missed-ball detector (human 1:24: bots that could dig but don't)** → **R-063 box-aware receive / dive planner (verified cause)** → **T-097 team intent board: bots communicate, coverage decided together, no fixed slots (human 1:58)** → **T-096 part 1 set charge + pitch tempo (human design 1:36) → part 3 bots use tempo / jump sets / double blocks** → **T-093 fast test tier** → **T-095 parallel sim runner (more tests at once)** → **T-092 Stillpoint map models divers (A-051)** → **T-085 stage 1 self-play tuning + BotReward (uses T-094 misses + T-095 runner)** → ~~A-048~~ (withdrawn 1:07, A-052) → R-040 → R-045 (+ rewindTime NaN guard) → R-058 TouchRequest budget → A-042 + R-033 Fix 1 → R-032. Studio Pass items stay with Coder A.
 > **Then R-038 Stillpoint freeze starts at the press (part of the ability, before T-078).**
 > **Then T-079 bug-class guards (30/60/144 fps rows, clock + float32 lint, malformed payloads) — lane B; Coder A if B isn't running.**
 > **Then T-078 spike SPIKED-style (human 10:25 PM: "make those changes once you finish the ability" — arm ×2.5 no wait, building wind-up, tuck on).**
@@ -2573,6 +2573,67 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
      during a download.
   8. **Performance:** 12 replay rigs at ≥ 60 fps on the client. Report the download time of a 30 s round and the server sampler ms.
 - **Acceptance:** the Pass rows pass with numbers in STATUS, and the pose / one-shot harnesses are unchanged for LiveSource.
+
+### T-097 — Bots talk to their teammates: a shared intent board, coverage decided together, no fixed defence slots (human)
+- **Status:** OPEN — **lane [B]**, after R-063 (it needs R-063's true reach to know what each bot can cover). Studio look and counts by
+  **lane [A]**.
+- **Milestone:** M7 / AI
+- **Human 1:58 PM PST:**
+  - "If two blockers cover the straight and the cross, the other bots can go to the cut to cover."
+  - "But I don't want you to hard-wire this behaviour. I want the bots on either team to communicate with each other about their actions
+    and not act independently."
+- **Today (T-090 @ 5661904):**
+  - Defence is a **fixed recipe**: `readDefence` hands out line / cross / deep / tip / mid in that order.
+  - Each bot's commit / pre-dive picks "the most likely cell **of its own area**", without knowing what its teammates have taken.
+  - The block is planned separately from the defence. Only ball calling (one owner + a backup) is a real negotiation.
+- **Spec — coordination by communication, not by script:**
+  1. **`TeamIntent` (pure, shared module): a board per team.**
+     - Each member posts what it is about to do:
+       `{ id, kind = block | cover | receive | dive | backup | set | attack | base, area, from, untilT, confidence }`.
+     - `area` is what it will cover, as the set of attack cells (the T-090 lane grid) whose path its plan stops: a block's shadow, or the
+       cells a defender can reach in time using R-063's receive / dive reach.
+     - A posted intent reaches teammates after `Bot.CallDelay` (new TUNE, 0.1 s: a voice call is not instant). It never reaches the other
+       team.
+     - Intents update when a plan changes; stale ones expire at `untilT`.
+  2. **Decide together:**
+     - Each bot, on its own think tick, reads its teammates' posted intents. It picks the action with the largest **marginal** gain in
+       covered probability: the T-090 `laneOdds` mass of cells it would cover that **no teammate already covers**, minus its cost (time,
+       stamina, out of position for the next touch).
+     - The block counts the same way: whether to join the block, and which hand / lane to take, is the coverage gain of its shadow versus
+       staying back. That's how "two blockers take line + cross, the rest go to the cut" can happen **without** being written anywhere.
+     - **Conflicts:** two bots claiming the same area → the one with the earlier arrival keeps it, and the other gets a `yield` and
+       re-picks. This generalises today's ball calling (owner + backup).
+     - Hysteresis (`Bot.IntentSwitchGain`, TUNE): don't swap plans for a tiny gain, so bots don't dither.
+  3. **Remove the fixed slots:** `readDefence`'s line / cross / deep / tip / mid order goes. Keep formations only where the rules need
+     them (rotation / serve order / serve-receive legality) and the setter's job. Keep the existing pure helpers if the coverage code uses
+     them.
+  4. **Humans on the team:**
+     - A human teammate's position, stance, airborne block and dive are read as **their** intent: their coverage, computed the same way
+       from visible state. Bots fill around a human instead of stacking on them.
+     - Optional and cosmetic, later per rule 7: show bot calls to the human as short call-outs ("Mine", "Line", "Cross", "Cut").
+  5. **No cheating across the net:** intents and their cells come only from the `VisibleAttack` cues (T-090 guard). Extend the guard
+     test: no field of the other team's board is reachable from a bot's decision.
+- **Tests (pure):**
+  - Two blockers posted on line + cross → the remaining defenders' best picks are the uncovered cells (cut / tip / deep), with no defender
+    on cells the block already covers. Then the same scene with the blockers swapped → the defenders swap too. That shows nothing is
+    hard-wired.
+  - A human standing on the cross lane → no bot takes the cross; the next uncovered mass goes to a bot.
+  - The conflict / yield row: two equal claims → one keeps, one re-picks; the result is deterministic per seed.
+  - The CallDelay row: an intent posted at t is not seen before t + CallDelay.
+  - The hysteresis row: a gain below IntentSwitchGain → no switch.
+  - The cross-team guard row.
+- **Metrics (20 matches, before / after):**
+  - **coverage**: the mean share of laneOdds mass covered at the hitter's contact;
+  - **overlap**: the share of covered mass covered by two or more bots;
+  - dig %, kill %, block %;
+  - blockers per attack (0 / 1 / 2 / 3);
+  - T-094 missed-reachable by reason, with a new reason `stacked` (a teammate covered the same area and the ball went to an empty one).
+  - Expected: coverage up, overlap down, digs up.
+- **Studio (Coder A):**
+  - Bots6 spectate, 30 rallies, with the recorder `intent` events on.
+  - Report coverage / overlap and blockers per attack.
+  - A short capture where the two blockers take line + cross and a defender moves to the cut.
+  - With a human on the team: bots don't stack on the human.
 
 ### T-096 — Set charge + camera-pitch tempo (quick / medium / high), and bots that use it: tempo per play, jump sets, double blocks (human)
 - **Status:** OPEN.
