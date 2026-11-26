@@ -129,9 +129,9 @@ add("Movement", "Movement.SprintSpeed", 1)
 
 -- T-038: the remaining gameplay timings.
 add("Stamina", "Stamina.RegenDelay", 0.05)
-add("Stamina", "Stamina.RegenPerSecond", 1)
+add("Stamina", "Stamina.RegenPerSecond", 0.5) -- T-069: default 6.1 (step ~ default / 20)
 add("Stamina", "Stamina.RechargePerSecond", 1)
-add("Stamina", "Stamina.SprintCostPerSecond", 1)
+add("Stamina", "Stamina.SprintCostPerSecond", 0.5) -- T-069: default 12.3
 
 add("Practice balls", "Practice.Interval", 0.25)
 add("Practice balls", "Practice.StartDelay", 0.1)

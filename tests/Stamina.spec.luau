@@ -8,21 +8,42 @@ local expect = require("./expect")
 
 return function(test)
 	test("spend 10 at t=0, no regen before the delay, regen after it (capped)", function()
+		local c = Config.Stamina
 		local s = Stamina.new(0)
-		expect.equal(s.value, Config.Stamina.Max, "starts full")
+		expect.equal(s.value, c.Max, "starts full")
 		expect.truthy(Stamina.spend(s, 10, 0), "spend ok")
-		expect.near(s.value, 90, 1e-9, "after spend")
-		Stamina.tick(s, 0.5, 0.5, false)
-		expect.near(s.value, 90, 1e-9, "inside regen delay")
-		Stamina.tick(s, 1.5, 2.0, false)
-		expect.near(s.value, 100, 1e-9, "90 + 10 x (2.0 - 1.0), capped at Max")
+		expect.near(s.value, c.Max - 10, 1e-9, "after spend")
+		local inside = c.RegenDelay * 0.5
+		Stamina.tick(s, inside, inside, false)
+		expect.near(s.value, c.Max - 10, 1e-9, "inside regen delay")
+		local late = c.RegenDelay + 10 / c.RegenPerSecond + 1
+		Stamina.tick(s, late - inside, late, false)
+		expect.near(s.value, c.Max, 1e-9, "regen past the delay, capped at Max")
 	end)
 
 	test("regen counts only the part of dt after the delay", function()
+		local c = Config.Stamina
 		local s = Stamina.new(0)
 		Stamina.spend(s, 50, 0)
-		Stamina.tick(s, 1.5, 1.5, false) -- 0.5 s past the delay
-		expect.near(s.value, 55, 1e-9)
+		local t = c.RegenDelay + 0.5
+		Stamina.tick(s, t, t, false) -- 0.5 s past the delay
+		expect.near(s.value, c.Max - 50 + c.RegenPerSecond * 0.5, 1e-9)
+	end)
+
+	test("T-069 SPIKED timings: sprint drains 100 in 8.16 s, refills in 16.4 s after ~0.3 s", function()
+		local c = Config.Stamina
+		expect.near(c.Max / c.SprintCostPerSecond, 8.16, 0.05, "full -> empty sprinting")
+		expect.near(c.Max / c.RegenPerSecond, 16.4, 0.1, "empty -> full regen")
+		expect.near(c.RegenDelay, 0.3, 1e-9, "regen delay")
+		-- sim: empty at t = 0, stand still; full at RegenDelay + 16.4 s (dt 1/60)
+		local s = Stamina.new(0)
+		Stamina.spend(s, c.Max, 0)
+		local t, dt = 0, 1 / 60
+		while s.value < c.Max and t < 30 do
+			t += dt
+			Stamina.tick(s, dt, t, false)
+		end
+		expect.near(t, c.RegenDelay + c.Max / c.RegenPerSecond, 2 * dt, "full again")
 	end)
 
 	test("recharging from 50 for 1 s -> 80, ignoring the delay", function()
@@ -72,6 +93,7 @@ return function(test)
 		local cfg = table.clone(Config.Stamina) :: any
 		cfg.Max = 50
 		cfg.RegenPerSecond = 1
+		cfg.RegenDelay = 1
 		local s = Stamina.new(0, cfg)
 		expect.equal(s.value, 50)
 		Stamina.spend(s, 10, 0)
@@ -129,21 +151,21 @@ return function(test)
 	end)
 
 	test(
-		"T-038 tunedConfig: RegenDelay overridden to 2 -> no regen 1.5 s after a spend, regen at 2.5 s",
+		"T-038 tunedConfig: RegenDelay overridden to 0.8 -> no regen 0.6 s after a spend, regen at 1.3 s",
 		function()
 			Tune.resetAll()
-			Tune.set("Stamina.RegenDelay", 2)
+			Tune.set("Stamina.RegenDelay", 0.8) -- inside the TuneList range (max = default x 3)
 			local s = Stamina.new(0, Stamina.tunedConfig())
-			expect.equal(s.config.RegenDelay, 2)
+			expect.equal(s.config.RegenDelay, 0.8)
 			Stamina.spend(s, 30, 0)
-			Stamina.tick(s, 1.5, 1.5, false)
-			expect.near(s.value, Config.Stamina.Max - 30, 1e-9, "no regen at 1.5 s")
-			Stamina.tick(s, 1, 2.5, false)
+			Stamina.tick(s, 0.6, 0.6, false)
+			expect.near(s.value, Config.Stamina.Max - 30, 1e-9, "no regen at 0.6 s")
+			Stamina.tick(s, 0.7, 1.3, false)
 			expect.near(
 				s.value,
 				Config.Stamina.Max - 30 + Config.Stamina.RegenPerSecond * 0.5,
 				1e-9,
-				"regen from 2 s"
+				"regen from 0.8 s"
 			)
 			Tune.resetAll()
 			expect.equal(Stamina.tunedConfig().RegenDelay, Config.Stamina.RegenDelay)

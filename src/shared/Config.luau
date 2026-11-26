@@ -65,7 +65,7 @@ local Config = {
 
 	Stamina = {
 		Max = 100, -- GDD 3.2
-		SprintCostPerSecond = 12, -- GDD 3.2
+		SprintCostPerSecond = 12.3, -- T-069 human: SPIKED video, sprint drains 100 in 8.16 s / refills in 16.4 s after ~0.3 s (was 12); GDD 3.2
 		JumpCost = 8, -- GDD 3.2 / 3.3, base cost
 		JumpChargeCost = 4, -- GDD 3.3, extra stamina x charge (0..1)
 		SpikeCost = 10, -- GDD 3.2
@@ -73,8 +73,8 @@ local Config = {
 		DiveCost = 15, -- GDD 3.2
 		SetCost = 4, -- GDD 3.2
 		ReceiveCost = 3, -- GDD 3.2
-		RegenPerSecond = 10, -- GDD 3.2
-		RegenDelay = 1, -- GDD 3.2, seconds without spending before regen starts
+		RegenPerSecond = 6.1, -- T-069 human: SPIKED video, sprint drains 100 in 8.16 s / refills in 16.4 s after ~0.3 s (was 10); GDD 3.2
+		RegenDelay = 0.3, -- T-069 human: SPIKED video, sprint drains 100 in 8.16 s / refills in 16.4 s after ~0.3 s (was 1); GDD 3.2, seconds without spending before regen starts
 		RechargePerSecond = 30, -- GDD 3.2, while holding Recharge (rooted)
 		ExhaustedPowerMultiplier = 0.7, -- GDD 3.2, power of actions at 0 stamina
 	},
