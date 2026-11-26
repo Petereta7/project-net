@@ -2229,6 +2229,25 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
      - Stamina / Zone: sprint only when needed; activate Zone at full points before the team's attack.
   4. **Difficulty knob (for later play):** `Bot.Difficulty` 0–1 scales the added reaction delay and the aim / timing noise down to 0 at 1.
      The default for tests is **1 (max)**. Lower values reuse T-081's noise so humans get beatable bots later.
+- **Adopted from an outside review the human brought in (12:45 AM PST); the Architect checked each point against our code:**
+  - **Ball calling cost:** use time to reach a *legal contact* (the real receive / set / dive hitbox reaching the ball's path, via
+    TouchMath), not distance to the landing spot. A dive adds +0.25 s and a sprint that empties stamina adds +0.1 s, so a clean standing
+    pass wins.
+  - **Touch-1 priority:** outside / opposite / middle before the setter.
+  - **Touch-2 priority:** the setter gets absolute priority unless its intercept is later than the ball's arrival at set height. In that
+    case it's "out of system": the nearest non-setter takes touch 2 with a high set.
+  - **Owner override:** the owner may hand off once, only if its time-to-reach > the ball's remaining time + 0.05 s.
+  - **Set choice by expected value:** for each hitter (outside pin, opposite pin, middle quick, back-row pipe):
+    - readiness: in its approach zone with ≥ 0.6 s to a full-charge jump;
+    - blocker travel time: the opposing middle's intercept to that hitter's net point; pins sit at Z = ±(Court.halfWidth − 2), *not* ±12
+      as the review assumed;
+    - pass quality: a pass landing > 6 studs from the setter target forbids the middle quick and favours a high outside set.
+  - **Block timing:** hands peak when the ball crosses the net plane. `t_jump = t_contact_pred + d_net / spikeSpeed − t_rise`, where:
+    - `t_contact_pred` is predicted from what a player can see: the hitter's jump start + JumpMath time to apex (never the hidden spike
+      charge);
+    - `t_rise` comes from JumpMath for the blocker's charge.
+    - At difficulty 1, the middle reads: it moves laterally only once the set's trajectory is visible (the frame after the setter
+      touches).
 - **Tests:**
   - formation positions for each rotation;
   - ball calling (2 bots equidistant → role priority; owner never switches while it can still make it);
@@ -2315,6 +2334,33 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
     means it found a way to farm the shaping. Cut that term.
   - **Tests:** table per term; the rally cap; potential-based check (a "do nothing" rally sums to 0 shaped); a hand-built farming case
     (repeated safe passes with no attack) can't beat a rally won.
+- **Reward changes adopted from the outside review (12:45 AM):**
+  - **Team-shared rewards:** every bot on a team gets the same reward (the point ±1 plus shared possession bonuses). Individual touch
+    rewards would teach ball-hogging.
+  - **Bonuses count once per possession:**
+    - pass +0.08 only if it lands within 4 studs of the setter target;
+    - set +0.08 only if a teammate's spike follows within 0.8–1.3 s;
+    - attack +0.12 for an unblocked angle or forcing a dive.
+    - The kill bonus is dropped (the point already pays for it).
+  - **Engine-bug events are not part of the learning signal:** a rejected touch, a tolerance-only touch or an invariant failure
+    **ends and discards the episode** and is logged as a bug. A bot learns nothing from an engine bug, so it can't learn to dodge physics
+    edge cases we want exposed. −0.3 stays only for real gameplay faults. Stage 1 keeps disqualification.
+- **Stage 2 design notes adopted (12:45 AM), to be written into the stage-2 plan before starting:**
+  - **Observations:** ego-centric, with X mirrored so the own court is always −X. Per bot, about 75 floats:
+    - self: position, velocity, stamina, pose state;
+    - ball: position, velocity, and BallSim.plan landing / net crossing with time-to-arrive;
+    - rally: team touch count, last toucher, role, ball-call owner flag;
+    - 11 other players: relative position, velocity, pose state.
+    - Only player-visible information goes in (see the fairness rules).
+  - **Actions:** multi-discrete, mapped onto the same InputLogic inputs a human produces. Move dir 9 × trigger 5 (none / jump-spike /
+    receive / set / dive) × aim bin 5–7 × charge 3. This way bots and humans share the same input timing rules.
+  - **Training:** MAPPO with centralized training and decentralized execution (the critic sees the global state, the actor only its
+    observation). First a behaviour-cloning warm start on 50 000 stage-1 champion rallies. Then a league: 50% current self-play, 30% past
+    checkpoints, 20% stage-1 champion + rule bots at difficulty 0.3–1.0.
+  - **Architect's correction on the inference budget:** a 75→128→64→~20 MLP is about 19k multiply-adds per bot, about 230k per frame
+    for 12 bots at 60 Hz. That's several ms in Luau, too slow. Run the policy at **10–15 Hz** (actions held between decisions, reflexes
+    such as the touch press still per frame through InputLogic) and/or a 64→32 network. **Target: ≤ 0.5 ms per server frame on average
+    for 12 bots.** Measure it in Studio before training anything big.
 - **Stage 2: learned policy (later, ask the human first):** imitation from the champion's recorded matches, then reinforcement learning by
   self-play.
   - This means training in Python outside Roblox on a port of the headless sim; the sim must match the Luau one, checked by replaying
