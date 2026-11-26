@@ -22,7 +22,7 @@
 > T-067. **R-024 CLOSED @ 87c12b1; Coder A claimed T-067 (10:08 PM).**
 > **T-068 follow-up DONE @ a16f2e2 (reviewed 11:27 PM: R-039 / R-041 / A-043 fixed, freeze rows in, real-input freeze + click verified). T-068 still needs R-042 + the human's 2-player run (HUMAN.md).**
 > **T-068 ACCEPTED 12:03 AM (R-042 fixed; 2-player run owed by the human). T-080 ACCEPTED 12:17 AM. R-043 + A-045.1 + R-033 Fix 2 FIXED 12:36 AM. Next (re-ordered 12:48 AM — Coder A rightly noted T-082 needs T-081's BotBrain, and Coder B isn't running): **X-009 ✅ DONE 1:02 AM → T-081 ✅ ACCEPTED 1:43 AM → T-082 bot players in Studio (+ R-044) — code in 389d02b / 1f973f4, CI RED → **R-047 BLOCKER first (BotService type errors)** → R-046 → ✅ R-048 → ✅ T-082 bots use Stillpoint + Pass (b, c, a, R-044 contests) → **T-083 IN-GAME ✅ wiring ACCEPTED 5:12 AM @ 75a67ed (6v6 bots-vs-bots 17 rallies 0 rejections, rotation / formation / you+5 / R-052 label OK; owed: real-input bump-stance hand-off row, lag 0.1 run) → NOW: **R-055 (steps 1–2 done; main cause = latency → T-089; next: BotService block-jump timing vs MatchSim)** → **T-088 bots animate like players (no gliding; human 9:47)** → **T-089 Studio Pass** → **T-087 replays part 2 (menu, rigs, free camera; after T-086)** → R-056 second human in Bots mode (+ R-057 human view / queued-touch hand-off, same file) → R-033 Studio rows → R-035 → R-038 → T-078. (old:) **NEXT after the R-046 rows (claimed 4:02): T-083 IN-GAME — wire BotService to BotTeam (6v6 formations / rotation / ball calling / set choice / block / attack in Studio) + A-047 fair teams (human gets bot teammates) + Bot.PracticeDifficulty 0.6 + practice label fix; then the 6v6 and you+5 vs 6 Studio runs** → R-037 Zone-end lag row → (old note: T-082 owed Studio Pass + bot polish, incl. BOTS USE STILLPOINT IN GAME (human 2:33 AM) (you-vs-bots InputInject rally, Stillpoint vs jumping blocker, bot reset mid-freeze, lag run, R-044 contests; fix what the rallies show) → T-083 Studio part once Coder B's brain lands relative-motion hitbox sweeps (found by the bot sim) → R-035 toss prediction** (at lag 0.1 a normally-timed serve press whiffs). X-009 includes the serve hand trace + jump-toss hit check owed from R-043.**
-> **Lane B — Coder B (overnight order, updated 4:58 AM):** T-083 sim ✅ → R-049 / R-050 ✅ → **T-084 sim part ✅ ACCEPTED 4:58 AM** → R-051 ✅ 5:04 → R-053 ✅ 5:32 → **R-054 defence digs 1.1 % / serve never matters (step 1 diagnose first)** → **T-086 replays part 1 (human 7:20 AM: record + ReplayTrack + ReplayService)** → R-059 ✅ 10:47 → R-040 ✅ 11:08 → **T-089 server-resolved blocks (A-049)** → A-048 (only after R-054 step 1 is reported) → R-040 → R-045 (+ rewindTime NaN guard) → R-058 TouchRequest budget → A-042 + R-033 Fix 1 → R-032. Studio Pass items stay with Coder A.
+> **Lane B — Coder B (overnight order, updated 4:58 AM):** T-083 sim ✅ → R-049 / R-050 ✅ → **T-084 sim part ✅ ACCEPTED 4:58 AM** → R-051 ✅ 5:04 → R-053 ✅ 5:32 → **R-054 defence digs 1.1 % / serve never matters (step 1 diagnose first)** → **T-086 replays part 1 (human 7:20 AM: record + ReplayTrack + ReplayService)** → R-059 ✅ 10:47 → R-040 ✅ 11:08 → **T-089 server-resolved blocks (A-049)** → **T-090 team defence: read / shift / pre-dive / cover (human 11:12; replaces R-054 steps 2–3)** → A-048 (only after R-054 step 1 is reported) → R-040 → R-045 (+ rewindTime NaN guard) → R-058 TouchRequest budget → A-042 + R-033 Fix 1 → R-032. Studio Pass items stay with Coder A.
 > **Then R-038 Stillpoint freeze starts at the press (part of the ability, before T-078).**
 > **Then T-079 bug-class guards (30/60/144 fps rows, clock + float32 lint, malformed payloads) — lane B; Coder A if B isn't running.**
 > **Then T-078 spike SPIKED-style (human 10:25 PM: "make those changes once you finish the ability" — arm ×2.5 no wait, building wind-up, tuck on).**
@@ -2550,6 +2550,80 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
      during a download.
   8. **Performance:** 12 replay rigs at ≥ 60 fps on the client. Report the download time of a 30 s round and the server sampler ms.
 - **Acceptance:** the Pass rows pass with numbers in STATUS, and the pose / one-shot harnesses are unchanged for LiveSource.
+
+### T-090 — Team defence that helps: read the attack, shift across zones, pre-dive, cover the cut and the block (human)
+- **Status:** OPEN — **lane [B]** (pure BotTeam / BotBrain + MatchSim metrics), **right after T-089**. Studio look by Coder A after T-088.
+  This **replaces R-054 steps 2–3** (same goal, wider).
+- **Milestone:** M7 / AI
+- **Human 11:12 AM PST, watching the bots:** "a lot of the bots kind of stay in their zone, but in a practical game of Roblox volleyball the
+  other bots assist even on the side they're not on, by pre-diving to where they think the ball is going to go, or covering a cut slam on a
+  blocker among other things… it must be something with the decision making."
+- **Why it happens (from the code @ 0b6abe2):**
+  - Defence is **static**: each non-owner goes to `BotTeam.defenceSpot(position)`, a fixed perimeter spot for its court position. That
+    spot never moves for where the attack is coming from, or for where the team's own block stands.
+  - **Ball calling starts only after contact.** One owner per ball (BotTeam bids); everyone else holds its spot. There is no backup
+    helper and no commitment before the spike.
+  - R-054 step 1 showed why that loses: a spike flies 0.25 s. Only a defender already on the right line, or one that **commits before
+    contact**, can get there.
+  - There is no cover of the cut shot past the block's inside edge, and no one under our own block for the wipe / tool (25 of 371
+    blocks landed in the blocker's own court).
+  - Cover of our own hitter exists (`BotTeam.coverSpots`) and stays.
+- **Rule that doesn't change:** defenders use **only what a player could see**:
+  - the set's trajectory once it is in the air;
+  - the hitter's position, approach direction, take-off time and facing;
+  - the blockers' positions;
+  - the score.
+  - Never the hitter's chosen aim or target. Put the inputs in one `VisibleAttack` struct and test that the defence function gets nothing
+    else (a table test that feeds a struct with no aim field).
+- **Spec:**
+  1. **Read-based base (perimeter → read defence), pure `BotTeam.readDefence(visible, team) → { [id]: spot }`:** once the set is in the air,
+     the hitter is the opponent closest to the set's predicted contact point, approaching. Place the non-blockers:
+     - **line** defender on the hitter's line, in the block's shadow edge;
+     - **cross** defender on the sharp diagonal past the block's inside hand. This is the "cut" lane.
+     - **tip / short** coverage 6–10 studs behind the block;
+     - **deep** defender on the most open deep lane.
+     Bots on the far side of the court shift over: every non-blocker gets a spot from this scheme, whatever its zone. Assignment is by
+     nearest arrival time, the same way as `receiveSpots`.
+  2. **Open-lane read and commit, pure `BotTeam.laneOdds(visible, blockers) → { {cell, p} }`:**
+     - From the hitter's predicted contact point and the block as it will be at contact (the same projection the hitter uses), score
+       every spike cell by how open it is past the block. Turn the scores into probabilities with a softmax (temperature = new TUNE
+       `Bot.ReadTemperature`).
+     - **At the hitter's take-off** (visible), each assigned defender commits toward the most likely cell in its own area. It starts
+       moving then, not at contact.
+     - If the best cell is out of running reach but inside dive reach at the predicted arrival, it **pre-dives**: dive pressed so that
+       the dive's contact window opens when the ball would arrive (reuse DiveMath; stamina cost as today).
+     - A wrong guess is allowed and expected. That's the risk a real pre-dive takes.
+  3. **Backup helper:** for every ball, the second-fastest teammate (not the owner) moves toward the owner's contact point. It takes the
+     ball if the owner's touch is refused, or if its cost drops below the owner's by `Bot.HandOff` (existing). This is "assisting on the
+     side they're not on".
+  4. **Block cover:** when our block is up, one back-row player stands 4–6 studs behind the blockers. It plays the tool / wipe that lands
+     in our court.
+  5. **The attacker stops being predictable, or reads solve it:** today `BotBrain.attackAim` at difficulty 1 always takes the single most
+     open cell. A defender running the same lane analysis would read it perfectly. At difficulty 1 the attacker instead picks among the top
+     open cells with probability ∝ `exp(margin / Bot.AimTemperature)` (new TUNE, seeded rng, as now). Set the two temperatures so that
+     neither side can fully read the other. Report both values with the stats.
+  6. **Difficulty knob:** read noise and commit delay scale with `(1 − difficulty)`. At 1 there is no added error, but the lane read is
+     still only a probability.
+- **Metrics (MatchSim, 20 max-difficulty 6v6 set matches, seeds 8500–8519, with T-089 in):** before / after for:
+  - dig %, kill %, block touch %, side-out %, touches per rally;
+  - pre-dives (count, and how many guessed right);
+  - backup saves;
+  - cover saves off our own block;
+  - the R-054 `digreach` histogram at contact.
+  - Expected: digs from ~1 % up to a real share. Report it, don't tune to a target.
+  - 0 invariant failures, replays 0 mismatches.
+- **Tests (pure):**
+  - `readDefence` places line / cross / tip / deep correctly for hitters at the left pin, middle and right pin, with 1–3 blockers.
+  - `laneOdds` sums to 1, the most open cell has the highest p, and it is temperature-monotone.
+  - A pre-dive is pressed only when the dive window covers the predicted arrival.
+  - The `VisibleAttack` struct test (no aim field reaches the defence).
+  - Aim sampling at temperature → 0 equals today's argmax.
+- **Studio (Coder A, after T-088):** Bots6 spectate, 10 rallies:
+  - defenders visibly shift toward the attack side;
+  - at least one pre-dive;
+  - a cover player is behind the block;
+  - no new rejected touches.
+  - Short screen capture.
 
 ### T-089 — Server-resolved blocks on the hitter's rewound path (A-049; blocking works online)
 - **Status:** OPEN — **lane [B]** (pure resolver + history flag + TouchService hook + MatchSim latency model + tests), right after R-040.
