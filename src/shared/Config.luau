@@ -396,6 +396,7 @@ local Config = {
 		RootTrustDistance = 14, -- T-057: 14 for the SPIKED jump (was 12; A-035 8 -> 12). T-019 TUNE, studs: a spiker's reported root may be this far from every server history sample
 		AirborneHeightMargin = 0.5, -- T-019 TUNE, studs: a reported root this far above standing height counts as airborne
 		LandingGrace = 0.15, -- R-003 TUNE, seconds the server waits after a planned landing before the rally ends (<= MaxRewind)
+		MaxRootStep = 6, -- R-051 TUNE, studs: a root move larger than this inside one frame / one server sweep is a teleport, and the body-relative sweep (TouchMath.bodySegment) ignores it (jump launch at 30 fps ~ 2.4, sprint 0.8)
 	},
 
 	-- T-025 HUD layout (all TUNE, our own plain look). Sizes / offsets in pixels; colours are 0..255 RGB.

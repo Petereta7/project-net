@@ -916,6 +916,9 @@ end
 -- the ball's motion relative to the body. A moving player's hitbox moves during the frame; testing the world-space
 -- move against the end-of-frame box is off by |v_root| x dt (frame-rate dependent). Positions only: rotation is
 -- ignored (yaw changes per frame are small).
+-- R-051: if any two of the three roots are more than Net.MaxRootStep apart, the root teleported (PivotTo, respawn on
+-- the same root, a debug placement, a history gap): the root motion is ignored and the world segment is returned, so
+-- a jump of the body never turns into a long fake ball move.
 function TouchMath.bodySegment(
 	from: Vector3,
 	to: Vector3,
@@ -923,6 +926,14 @@ function TouchMath.bodySegment(
 	rootTo: Vector3,
 	rootRef: Vector3
 ): (Vector3, Vector3)
+	local maxStep = Config.Net.MaxRootStep
+	if
+		(rootTo - rootFrom).Magnitude > maxStep
+		or (rootRef - rootFrom).Magnitude > maxStep
+		or (rootRef - rootTo).Magnitude > maxStep
+	then
+		return from, to
+	end
 	return from - rootFrom + rootRef, to - rootTo + rootRef
 end
 

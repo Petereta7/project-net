@@ -226,4 +226,50 @@ return function(test)
 			)
 		end
 	)
+
+	-- R-051: a teleport between frames must not become a long fake ball move.
+	test("R-051: a 30-stud root jump -> world segment, no hit on a box the ball never reached", function()
+		local rootPrev = Vector3.new(-15, 5, 0)
+		local rootNow = Vector3.new(15, 5, 0)
+		local y = 5 + B.BoxUp
+		local from, to = Vector3.new(-14, y, 0), Vector3.new(-14.1, y, 0)
+		local a, b = TouchMath.relativeSegment(from, to, rootPrev, rootNow)
+		expect.vecNear(a, from, 1e-9, "from unchanged")
+		expect.vecNear(b, to, 1e-9, "to unchanged")
+		local box = CFrame.lookAt(rootNow, rootNow + Vector3.xAxis)
+		expect.equal(TouchMath.blockSweepHit(a, b, box, 1, 0), false, "guarded: no hit")
+		-- Unguarded, the start would move by +30 and the segment would cross the new box.
+		expect.truthy(
+			TouchMath.blockSweepHit(from - rootPrev + rootNow, to, box, 1, 0),
+			"the unguarded shift would have hit"
+		)
+	end)
+
+	test("R-051: a legal 2.4-stud move (jump launch at 30 fps) is still body-relative", function()
+		local from, to = Vector3.new(0, 10, 0), Vector3.new(-3, 10, 0)
+		local rootPrev, rootNow = Vector3.new(0, 5, 0), Vector3.new(0, 7.4, 0)
+		local a, b = TouchMath.relativeSegment(from, to, rootPrev, rootNow)
+		expect.vecNear(a, Vector3.new(0, 12.4, 0), 1e-9, "from shifted by the root move")
+		expect.vecNear(b, to, 1e-9, "to unchanged")
+		-- Just over the limit -> world; just under -> relative.
+		local over = Vector3.new(0, 5 + Config.Net.MaxRootStep + 0.01, 0)
+		local c = TouchMath.relativeSegment(from, to, rootPrev, over)
+		expect.vecNear(c, from, 1e-9, "over MaxRootStep: world")
+		local under = Vector3.new(0, 5 + Config.Net.MaxRootStep - 0.01, 0)
+		local d = TouchMath.relativeSegment(from, to, rootPrev, under)
+		expect.vecNear(d, from + Vector3.new(0, Config.Net.MaxRootStep - 0.01, 0), 1e-9, "under: relative")
+	end)
+
+	test("R-051: bodySegment / serverBodySweep ignore a history gap (any root pair too far apart)", function()
+		local from, to = Vector3.new(1, 2, 3), Vector3.new(4, 5, 6)
+		local p, q = Vector3.new(0, 5, 0), Vector3.new(0, 5, 20)
+		local a, b = TouchMath.bodySegment(from, to, p, p, q) -- reference far from both ends
+		expect.vecNear(a, from, 1e-9, "far reference: from")
+		expect.vecNear(b, to, 1e-9, "far reference: to")
+		local traj = Trajectory.new(Vector3.new(0, 20, 0), Vector3.new(-50, 10, 0), 100)
+		local f0, t0 = TouchMath.serverSweepSegment(traj, 100.5)
+		local f1, t1 = TouchMath.serverBodySweep(traj, 100.5, p, q, q)
+		expect.vecNear(f1, f0, 1e-9, "server gap: from")
+		expect.vecNear(t1, t0, 1e-9, "server gap: to")
+	end)
 end
