@@ -231,6 +231,14 @@ local Config = {
 			AutoSave = 40, -- GDD 3.12
 			Hex = 120, -- GDD 3.12
 			RallyCry = 90, -- GDD 3.12
+			Stillpoint = 90, -- T-067 GDD 3.12b (the live value is Stillpoint.Cooldown below)
+		},
+		StillpointEnabled = true, -- T-067: Stillpoint on Technique slot 1 (key 1) for everyone until loadouts exist
+		Stillpoint = {
+			Cooldown = 90, -- T-067 TUNE GDD 3.12b, s (game time; a freeze doesn't count)
+			PracticeCooldown = 3, -- T-067 TUNE, s: the cooldown while any practice mode is on (repeat testing)
+			FreezeTime = 2, -- T-067 TUNE GDD 3.12b, s of real time the world stays frozen without a pick
+			RequestInterval = 0.2, -- T-067, s: activation requests closer than this per player are dropped (rate limit)
 		},
 		HexPowerMultiplier = 0.8, -- GDD 3.12 (-20% power)
 		HexHitboxMultiplier = 0.8, -- GDD 3.12 (-20% hitbox)

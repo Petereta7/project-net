@@ -43,9 +43,9 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local ServerStorage = game:GetService("ServerStorage")
-local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local DiveMath = require(ReplicatedStorage.Shared.DiveMath)
 local Net = require(ReplicatedStorage.Shared.Net)
 local PoseMath = require(ReplicatedStorage.Shared.PoseMath)
@@ -96,7 +96,7 @@ local remote: RemoteEvent
 local sendAccumulator = 0
 
 local function now(): number
-	return Workspace:GetServerTimeNow()
+	return GameClock.now()
 end
 
 local function costMultiplier(state: PlayerState, t: number): number
@@ -304,6 +304,9 @@ local function sendChanged(t: number)
 end
 
 local function step(dt: number)
+	if GameClock.isFrozen() then
+		return -- T-067: stamina / Zone / sends pause for a Stillpoint freeze (game time stands still)
+	end
 	local t = now()
 	local cfg = Stamina.tunedConfig() -- T-038: live-tuned regen timings, read every tick
 	local sprintCost = Tune.get("Stamina.SprintCostPerSecond")

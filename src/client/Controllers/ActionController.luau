@@ -73,15 +73,16 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local Court = require(ReplicatedStorage.Shared.Court)
 local DiveMath = require(ReplicatedStorage.Shared.DiveMath)
 local InputLogic = require(ReplicatedStorage.Shared.InputLogic)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Signal = require(ReplicatedStorage.Shared.Signal)
 local TouchReadout = require(ReplicatedStorage.Shared.TouchReadout)
+local TechniqueMath = require(ReplicatedStorage.Shared.TechniqueMath)
 local TouchMath = require(ReplicatedStorage.Shared.TouchMath)
 local Trajectory = require(ReplicatedStorage.Shared.Trajectory)
 local Tune = require(ReplicatedStorage.Shared.Tune)
@@ -148,13 +149,15 @@ local armedSet: ArmedSet? = nil
 local armedSpike: ArmedSpike? = nil
 local armedServe: ArmedServe? = nil -- T-048
 local tossRemote: RemoteEvent
+local techniqueRemote: RemoteEvent -- T-067
+local wasHitter = false -- T-067: we started the running Stillpoint freeze
 -- T-023 block: the ball is inside the box since the last entry (fire once per entry).
 local blockLatched = false
 -- T-024 dive: server-time start of the local dive (nil = none yet), its direction, and whether it already fired.
 local diveAt: number? = nil
 local diveDir = Vector3.xAxis
 local diveFired = false
-local lastStepClock = os.clock()
+local lastStepClock = GameClock.localNow()
 
 local function getHumanoid(): (Humanoid?, BasePart?)
 	local character = player.Character
@@ -189,13 +192,13 @@ end
 
 -- T-024: is the local dive still running (lunge or recovery)?
 local function diving(): boolean
-	return DiveMath.busy(Workspace:GetServerTimeNow(), diveAt)
+	return DiveMath.busy(GameClock.now(), diveAt)
 end
 
 -- T-072: what InputLogic reads from the world this frame.
 local function env(): InputLogic.Env
 	return {
-		now = os.clock(),
+		now = GameClock.localNow(),
 		airborne = airborne(),
 		holdingServe = holdingServe(),
 		ownTossLive = ownTossLive(),
@@ -212,7 +215,7 @@ local function inStance(): boolean
 end
 
 local function receiveCharge(): number
-	return math.clamp((os.clock() - st.receiveChargeStart) / Tune.get("Receive.ChargeTime"), 0, 1)
+	return math.clamp((GameClock.localNow() - st.receiveChargeStart) / Tune.get("Receive.ChargeTime"), 0, 1)
 end
 
 local function hitboxMult(): number
@@ -266,7 +269,7 @@ end
 local function entryServerTime(fraction: number): number
 	local fromTime, toTime = BallRenderer:GetBallTimes()
 	if not fromTime or not toTime then
-		return Workspace:GetServerTimeNow()
+		return GameClock.now()
 	end
 	-- R-008: never before the drawn path started (the previous frame may have been on the old path).
 	return TouchMath.clampEntryTime(
@@ -281,7 +284,7 @@ local lastWeakTouchAt: number? = nil
 -- T-027: note a touch costing `baseCost` as weak if the last PlayerState says it can't be paid in full.
 local function noteWeakTouch(baseCost: number)
 	if TouchMath.touchExhausted(stamina, baseCost, zoneActive) then
-		lastWeakTouchAt = os.clock()
+		lastWeakTouchAt = GameClock.localNow()
 	end
 end
 
@@ -371,7 +374,7 @@ local function tryServe()
 		fireServe(root, entryServerTime(fraction))
 		return
 	end
-	local t = os.clock()
+	local t = GameClock.localNow()
 	armedServe = { expires = t + Tune.get("Serve.BufferTime"), pressedAt = t }
 end
 
@@ -545,7 +548,7 @@ end
 
 -- T-024: every frame while the dive's hit window is open, fire once when the drawn ball enters the dive box.
 local function stepDive()
-	if diveFired or not DiveMath.inHitWindow(Workspace:GetServerTimeNow(), diveAt) then
+	if diveFired or not DiveMath.inHitWindow(GameClock.now(), diveAt) then
 		return
 	end
 	local _, root = getHumanoid()
@@ -573,7 +576,7 @@ local function releaseSpike()
 	if not root then
 		return
 	end
-	local charge = TouchMath.spikeCharge(os.clock() - st.spikeChargeStart)
+	local charge = TouchMath.spikeCharge(GameClock.localNow() - st.spikeChargeStart)
 	local feint = st.spikeFeint
 	ActionController.PoseEvent:Fire(if feint then "Feint" else "Spike")
 	local fraction = spikeFraction(root)
@@ -581,7 +584,7 @@ local function releaseSpike()
 		fireSpike(root, charge, feint, entryServerTime(fraction))
 		return
 	end
-	local t = os.clock()
+	local t = GameClock.localNow()
 	armedSpike =
 		{ expires = t + Tune.get("Spike.BufferTime"), releasedAt = t, charge = charge, feint = feint }
 end
@@ -599,7 +602,7 @@ local function releaseReceive()
 		return
 	end
 	-- T-021: not in the box yet -> arm. A ball that has already passed never enters again, so that is still a whiff.
-	local t = os.clock()
+	local t = GameClock.localNow()
 	armedReceive = { expires = t + Tune.get("Receive.BufferTime"), releasedAt = t, charge = charge }
 end
 
@@ -615,7 +618,7 @@ local function trySet(back: boolean)
 		fireSet(root, back, entryServerTime(fraction))
 		return
 	end
-	local t = os.clock()
+	local t = GameClock.localNow()
 	armedSet = { expires = t + Tune.get("Set.BufferTime"), pressedAt = t, back = back }
 end
 
@@ -734,9 +737,12 @@ end
 -- The receive entry time is interpolated inside the frame (previous step -> now, by the swept-hit fraction), so a ball
 -- that entered before the arm expired still counts when the frame that shows it comes later (low frame rates).
 local function stepBuffers()
-	local t = os.clock()
+	local t = GameClock.localNow()
 	local frameStart = lastStepClock
 	lastStepClock = t
+	if GameClock.isFrozen() then
+		return -- T-067: nothing is armed / fired / auto-sent during a Stillpoint freeze (the clock stands still too)
+	end
 	-- T-072: landing bookkeeping (R-029), landing cancel, dive-end resume, held-LMB receive charge.
 	applyEffects(InputLogic.step(st, env()))
 	trackInside(t)
@@ -835,7 +841,7 @@ end
 
 -- T-024: is the local dive box active (lunge + Dive.HitWindowAfter)?
 function ActionController:IsDiveBoxActive(): boolean
-	return DiveMath.inHitWindow(Workspace:GetServerTimeNow(), diveAt)
+	return DiveMath.inHitWindow(GameClock.now(), diveAt)
 end
 
 -- T-044: is a set press armed right now (BodyAnimator holds the "under the ball" pose while it is)?
@@ -853,7 +859,7 @@ end
 function ActionController:GetCharge(): (string?, number)
 	if st.spikeCharging then
 		return if st.spikeFeint then "Feint" else "Spike",
-			TouchMath.spikeCharge(os.clock() - st.spikeChargeStart)
+			TouchMath.spikeCharge(GameClock.localNow() - st.spikeChargeStart)
 	end
 	if st.receiveCharging then
 		return "Receive", receiveCharge()
@@ -879,6 +885,22 @@ end
 function ActionController:Init()
 	requestRemote = Net.TouchRequest()
 	tossRemote = Net.ServeToss()
+	techniqueRemote = Net.TechniqueRequest()
+end
+
+-- T-067: Technique slot 1 (Stillpoint) pressed. The server judges it like a spike contact at the drawn ball's time
+-- (TechniqueService); we only send. Presses during a freeze never get here (InputController drops them).
+local function requestTechnique(slot: number)
+	local _, root = getHumanoid()
+	if not root then
+		return
+	end
+	local payload: Types.TechniqueRequestPayload = {
+		slot = slot,
+		clientTime = entryServerTime(1),
+		root = root.CFrame,
+	}
+	techniqueRemote:FireServer(payload)
 end
 
 function ActionController:Start()
@@ -889,7 +911,40 @@ function ActionController:Start()
 	end)
 
 	InputController.Changed:Connect(function(action, isDown)
+		if action == "Technique1" then
+			if isDown then
+				requestTechnique(1)
+			end
+			return
+		end
 		applyEffects(InputLogic.onInput(st, action, isDown, env())) -- T-072: decisions in InputLogic
+	end)
+	-- T-067: the hitter's spike is used up by their Stillpoint (picked, or lost at the timeout): forget the running
+	-- charge / buffers at the unfreeze, before InputController delivers the LMB release held back during the freeze.
+	Net.Freeze().OnClientEvent:Connect(function(payload: Types.FreezePayload)
+		if type(payload) == "table" and payload.active == true then
+			wasHitter = payload.hitterId == player.UserId
+		end
+	end)
+	GameClock.Changed:Connect(function(frozen: boolean)
+		if not frozen and wasHitter then
+			wasHitter = false
+			InputLogic.reset(st)
+			armedReceive = nil
+			armedSet = nil
+			armedSpike = nil
+			armedServe = nil
+		end
+	end)
+	-- T-067: the server's verdict on every technique press (readout line in the client console too).
+	Net.TechniqueResult().OnClientEvent:Connect(function(payload: Types.TechniqueResultPayload)
+		if
+			type(payload) == "table"
+			and type(payload.result) == "string"
+			and type(payload.cooldownLeft) == "number"
+		then
+			print(TechniqueMath.readout(payload.result, payload.cooldownLeft))
+		end
 	end)
 
 	-- After BallRenderer has drawn this frame's ball (see BallRenderer.RenderPriority).

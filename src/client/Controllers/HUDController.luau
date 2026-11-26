@@ -26,6 +26,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local HUDMath = require(ReplicatedStorage.Shared.HUDMath)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Tune = require(ReplicatedStorage.Shared.Tune)
@@ -206,18 +207,18 @@ local function onPlayerState(payload: Types.PlayerStatePayload)
 	local newFraction = HUDMath.fill(payload.stamina, Config.Stamina.Max)
 	if newFraction < oldFraction - EPS then
 		-- Stamina spent: remember the value before the drop (the ghost reaches up to it for HUD.GhostTime).
-		table.insert(drops, { at = os.clock(), from = oldFraction })
+		table.insert(drops, { at = GameClock.localNow(), from = oldFraction })
 	end
 	stamina = payload.stamina
 	zonePoints = payload.zonePoints
 	if payload.zoneActive and not zoneActive then
-		zoneStartClock = os.clock()
+		zoneStartClock = GameClock.localNow()
 	end
 	zoneActive = payload.zoneActive
 end
 
 local function update(dt: number)
-	local now = os.clock()
+	local now = GameClock.localNow()
 
 	-- Stamina
 	local target = HUDMath.fill(stamina, Config.Stamina.Max)

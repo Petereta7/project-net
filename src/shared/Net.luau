@@ -22,6 +22,9 @@ Net.Names = table.freeze({
 	"SettingsState", -- saved settings (SettingsSchema shape, partial), server -> one client on join (T-041)
 	"SettingsSave", -- the client's settings (SettingsSchema shape), client -> server, debounced (T-041)
 	"ServeToss", -- Types.ServeTossPayload, client -> server (T-048)
+	"TechniqueRequest", -- Types.TechniqueRequestPayload, client -> server (T-067)
+	"TechniqueResult", -- Types.TechniqueResultPayload, server -> the requesting client (T-067)
+	"Freeze", -- Types.FreezePayload, server -> all (T-067 Stillpoint)
 })
 
 -- Server only. Creates the Remotes folder and one RemoteEvent per name. Idempotent.
@@ -104,6 +107,18 @@ end
 
 function Net.ServeToss(): RemoteEvent
 	return getRemote("ServeToss")
+end
+
+function Net.TechniqueRequest(): RemoteEvent
+	return getRemote("TechniqueRequest")
+end
+
+function Net.TechniqueResult(): RemoteEvent
+	return getRemote("TechniqueResult")
+end
+
+function Net.Freeze(): RemoteEvent
+	return getRemote("Freeze")
 end
 
 return Net

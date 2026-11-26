@@ -36,6 +36,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local DiveMath = require(ReplicatedStorage.Shared.DiveMath)
 local Net = require(ReplicatedStorage.Shared.Net)
 local TouchMath = require(ReplicatedStorage.Shared.TouchMath)
@@ -207,7 +208,7 @@ local function possible(kind: HitboxKind, owner: Player, humanoid: Humanoid, roo
 			return ActionController:IsDiveBoxActive()
 		end
 		local diveAt = owner:GetAttribute("NetDiveAt")
-		return type(diveAt) == "number" and DiveMath.inHitWindow(Workspace:GetServerTimeNow(), diveAt)
+		return type(diveAt) == "number" and DiveMath.inHitWindow(GameClock.now(), diveAt)
 	end
 	return true
 end

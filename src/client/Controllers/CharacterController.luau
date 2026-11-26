@@ -44,6 +44,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local DiveMath = require(ReplicatedStorage.Shared.DiveMath)
 local InputLogic = require(ReplicatedStorage.Shared.InputLogic)
 local JumpMath = require(ReplicatedStorage.Shared.JumpMath)
@@ -113,7 +114,7 @@ local function insideTakeoff(h: Humanoid): boolean
 		jumpReleasedAt,
 		jumpBeenAirborne,
 		not isGrounded(h),
-		os.clock(),
+		GameClock.localNow(),
 		Tune.get("Spike.TakeoffGrace")
 	)
 end
@@ -136,7 +137,7 @@ local function send(
 	local step = Config.Anim.NetChargeStep
 	sentPose = pose
 	sentPoseCharge = math.round(poseCharge / step) * step
-	lastPoseSend = os.clock()
+	lastPoseSend = GameClock.localNow()
 	local payload: Types.ActionStatePayload = {
 		sprinting = sprinting,
 		recharging = recharging,
@@ -156,7 +157,10 @@ local function currentCharge(): number
 	-- applies the same cap when it charges the jump.
 	local mult = if serverZoneActive then Config.Zone.StaminaCostMultiplier else 1
 	local affordable = Stamina.affordableJumpCharge(serverStamina / mult)
-	return math.min(math.clamp((os.clock() - chargeStart) / Tune.get("Jump.ChargeTime"), 0, 1), affordable)
+	return math.min(
+		math.clamp((GameClock.localNow() - chargeStart) / Tune.get("Jump.ChargeTime"), 0, 1),
+		affordable
+	)
 end
 
 -- T-038: the float speed window (studs/s) from the tuned float time and strength, read at use time.
@@ -198,8 +202,8 @@ local function releaseJump()
 	h:ChangeState(Enum.HumanoidStateType.Jumping)
 	floatArmed = true
 	floatLaunched = false
-	jumpReleasedAt, jumpBeenAirborne = os.clock(), false -- T-072
-	ActionController:OnTakeoff(os.clock()) -- T-052: LMB held from the ground starts the spike charge at this take-off
+	jumpReleasedAt, jumpBeenAirborne = GameClock.localNow(), false -- T-072
+	ActionController:OnTakeoff(GameClock.localNow()) -- T-052: LMB held from the ground starts the spike charge at this take-off
 end
 
 -- T-036: the VectorForce that cancels part of gravity near the apex (created once per character, off when idle).
@@ -319,7 +323,7 @@ local function tryDive(h: Humanoid)
 	jumpPending = InputController:IsDown("Jump") -- T-072 (e): a held Space charges when the dive ends
 	floatArmed = false -- T-036: no float during a dive
 	diveDir = DiveMath.direction(h.MoveDirection, root.CFrame.LookVector)
-	diveStartClock = os.clock()
+	diveStartClock = GameClock.localNow()
 	diveLungeEnded = false
 	diveSavedHipHeight = h.HipHeight
 	h.AutoRotate = false
@@ -330,7 +334,7 @@ local function tryDive(h: Humanoid)
 	local lv = lungeConstraint(root)
 	lv.PlaneVelocity = Vector2.new(diveDir.X, diveDir.Z) * DiveMath.lungeSpeed(0)
 	lv.Enabled = true
-	local diveAt = Workspace:GetServerTimeNow()
+	local diveAt = GameClock.now()
 	send(false, false, false, nil, diveAt, diveDir)
 	ActionController:StartDive(diveAt, diveDir)
 	print(
@@ -365,7 +369,7 @@ local function stepDive(h: Humanoid): boolean
 	if not start then
 		return false
 	end
-	local elapsed = os.clock() - start
+	local elapsed = GameClock.localNow() - start
 	local duration = Tune.get("Dive.Duration")
 	if elapsed >= duration + Tune.get("Dive.Recovery") then
 		endDive(h)
@@ -417,7 +421,7 @@ end
 
 -- T-044: send the pose alone when it changed (throttled to Anim.NetSendInterval).
 local function sendPoseIfChanged()
-	if os.clock() - lastPoseSend < Config.Anim.NetSendInterval then
+	if GameClock.localNow() - lastPoseSend < Config.Anim.NetSendInterval then
 		return
 	end
 	local pose, charge = getNetPose()
@@ -429,8 +433,8 @@ end
 
 local function update()
 	local h = humanoid
-	if not h or h.Health <= 0 then
-		return
+	if not h or h.Health <= 0 or GameClock.isFrozen() then
+		return -- T-067: nothing moves during a Stillpoint freeze (FreezeController anchors the root)
 	end
 	if stepDive(h) then
 		charging = false
@@ -453,7 +457,7 @@ local function update()
 			jumpReleasedAt = nil
 		end
 	end
-	if grounded and not insideTakeoff(h) and os.clock() <= diveQueuedUntil then
+	if grounded and not insideTakeoff(h) and GameClock.localNow() <= diveQueuedUntil then
 		tryDive(h)
 		return
 	end
@@ -497,7 +501,7 @@ local function update()
 	then
 		jumpPending = false
 		charging = true -- T-072 (e): Space held from the air / dive / Recharge / take-off frames
-		chargeStart = os.clock()
+		chargeStart = GameClock.localNow()
 		print("[NET] Jump charge from a held Space")
 	end
 
@@ -516,7 +520,7 @@ end
 -- T-028: turn the character to the camera's flat look (skipped while diving, dead, or looking straight up / down).
 local function faceCamera()
 	local h = humanoid
-	if not h or h.Health <= 0 or diving() or not facesCamera() then
+	if not h or h.Health <= 0 or diving() or not facesCamera() or GameClock.isFrozen() then
 		return
 	end
 	local root = h.RootPart
@@ -636,7 +640,7 @@ function CharacterController:Start()
 					)
 				then
 					charging = true
-					chargeStart = os.clock()
+					chargeStart = GameClock.localNow()
 				else
 					jumpPending = true -- T-072 (e): charges the first frame it may, while still held
 				end
@@ -653,7 +657,7 @@ function CharacterController:Start()
 				if decision == "now" then
 					tryDive(h)
 				elseif decision == "queue" then
-					diveQueuedUntil = os.clock() + Tune.get("Dive.LandBuffer") -- T-024: dive on touchdown
+					diveQueuedUntil = GameClock.localNow() + Tune.get("Dive.LandBuffer") -- T-024: dive on touchdown
 				end
 			end
 		end

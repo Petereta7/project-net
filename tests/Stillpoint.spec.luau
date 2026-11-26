@@ -1,0 +1,162 @@
+--!strict
+-- T-067 Stillpoint part 1: FreezeClock (real -> game time across freezes), the ball's trajectory pausing through a
+-- freeze, and the activation validation table (TechniqueMath).
+
+local Config = require("../src/shared/Config")
+local FreezeClock = require("../src/shared/FreezeClock")
+local TechniqueMath = require("../src/shared/TechniqueMath")
+local Trajectory = require("../src/shared/Trajectory")
+local expect = require("./expect")
+
+local function near(a: number, b: number, eps: number?, msg: string?)
+	expect.truthy(math.abs(a - b) <= (eps or 1e-9), `{msg or ""}: {a} vs {b}`)
+end
+
+return function(test)
+	test("FreezeClock: game time stands still during a freeze and resumes without a jump", function()
+		local c = FreezeClock.new()
+		near(FreezeClock.shift(c, 5), 5, nil, "no freeze = real time")
+		expect.truthy(FreezeClock.begin(c, 10, 12), "begin")
+		near(FreezeClock.shift(c, 9.5), 9.5, nil, "before")
+		near(FreezeClock.shift(c, 10), 10, nil, "at the start")
+		near(FreezeClock.shift(c, 11), 10, nil, "inside")
+		expect.truthy(FreezeClock.isFrozen(c, 11), "frozen at 11")
+		near(FreezeClock.finish(c, 11.5) :: number, 1.5, nil, "duration")
+		expect.equal(FreezeClock.isFrozen(c, 11.6), false, "unfrozen")
+		near(FreezeClock.shift(c, 11.5), 10, nil, "at the stop")
+		near(FreezeClock.shift(c, 13), 11.5, nil, "after")
+		near(FreezeClock.toReal(c, 11.5), 13, nil, "inverse after")
+		near(FreezeClock.toReal(c, 9), 9, nil, "inverse before")
+		near(FreezeClock.toReal(c, 10), 10, nil, "the frozen instant maps to the start")
+		near(FreezeClock.totalFinished(c), 1.5, nil, "total")
+		near(FreezeClock.frozenBetween(c, 0, 20), 1.5, nil, "frozenBetween all")
+		near(FreezeClock.frozenBetween(c, 11, 20), 0.5, nil, "frozenBetween part")
+	end)
+
+	test(
+		"FreezeClock: a running freeze ends at untilT for the clock (late finish can't stretch it)",
+		function()
+			local c = FreezeClock.new()
+			FreezeClock.begin(c, 10, 12)
+			expect.equal(FreezeClock.isFrozen(c, 12), false, "over at untilT")
+			near(FreezeClock.shift(c, 12.5), 10.5, nil, "resumed at untilT before finish")
+			near(FreezeClock.finish(c, 12.5) :: number, 2, nil, "finish clamps to untilT")
+			near(FreezeClock.shift(c, 12.5), 10.5, nil, "same reading after finish")
+		end
+	)
+
+	test("FreezeClock: nested and back-to-back freezes are rejected; a later one stacks", function()
+		local c = FreezeClock.new()
+		expect.truthy(FreezeClock.begin(c, 10, 12), "first")
+		local ok, reason = FreezeClock.begin(c, 11, 13)
+		expect.equal(ok, false, "nested")
+		expect.equal(reason, "frozen", "nested reason")
+		FreezeClock.finish(c, 11)
+		ok, reason = FreezeClock.begin(c, 11, 13)
+		expect.equal(ok, false, "back-to-back")
+		expect.equal(reason, "overlap", "back-to-back reason")
+		ok, reason = FreezeClock.begin(c, 12, 12)
+		expect.equal(reason, "bad_until", "empty freeze")
+		expect.truthy(FreezeClock.begin(c, 20, 22), "a later freeze")
+		FreezeClock.finish(c, 21)
+		near(FreezeClock.shift(c, 30), 28, nil, "two freezes: 1 s + 1 s")
+		near(FreezeClock.toReal(c, 28), 30, nil, "inverse")
+		local instants = FreezeClock.instants(c)
+		near(instants[1], 10, nil, "instant 1")
+		near(instants[2], 19, nil, "instant 2 (game)")
+		expect.truthy(FreezeClock.insideFreeze(c, 19), "a frozen reading is inside")
+		expect.equal(FreezeClock.insideFreeze(c, 19.01), false, "a normal time is not")
+		expect.equal(FreezeClock.finish(c, 40), nil, "nothing to finish")
+	end)
+
+	test("replicated clock text keeps full precision at real server times", function()
+		local text = FreezeClock.encode(3.25, 1795674281.968123, 1795674283.968123)
+		local total, start, untilT = FreezeClock.decode(text)
+		near(total :: number, 3.25, 1e-6, "total")
+		near(start :: number, 1795674281.968123, 1e-5, "start")
+		near(untilT :: number, 1795674283.968123, 1e-5, "untilT")
+		expect.equal(FreezeClock.decode("1,2"), nil, "malformed")
+		expect.equal(FreezeClock.decode(5), nil, "not text")
+	end)
+
+	test("ball trajectory pauses: same positions before and after, shifted by the freeze", function()
+		local traj =
+			Trajectory.new(Vector3.new(0, 12, 5), Vector3.new(30, -8, 2), 100, nil, Config.Ball.Gravity, 0.2)
+		local c = FreezeClock.new()
+		FreezeClock.begin(c, 100.4, 102.4)
+		local held = Trajectory.positionAt(traj, FreezeClock.shift(c, 100.4))
+		for _, real in { 100.5, 101.3, 102.3 } do
+			local p = Trajectory.positionAt(traj, FreezeClock.shift(c, real))
+			expect.truthy((p - held).Magnitude < 1e-9, `held at real {real}`)
+		end
+		FreezeClock.finish(c, 102.4)
+		for _, dt in { 0.05, 0.2, 0.6 } do
+			local unfrozen = Trajectory.positionAt(traj, FreezeClock.shift(c, 102.4 + dt))
+			local never = Trajectory.positionAt(traj, 100.4 + dt)
+			expect.truthy(
+				(unfrozen - never).Magnitude < 1e-6,
+				`+{dt} s after the unfreeze = +{dt} s with no freeze`
+			)
+		end
+		-- A touch from before the freeze (game clientTime 100.3) arriving after it is judged at its own game time.
+		local requestGame = 100.3
+		near(FreezeClock.toReal(c, requestGame), 100.3, nil, "pre-freeze request keeps its time")
+		expect.equal(FreezeClock.insideFreeze(c, requestGame), false, "not inside")
+	end)
+
+	test("activation validation table", function()
+		local base: TechniqueMath.StillpointFacts = {
+			enabled = true,
+			slot = 1,
+			cooldownLeft = 0,
+			frozen = false,
+			contactReason = nil,
+		}
+		local function with(over: { [string]: any }): TechniqueMath.StillpointFacts
+			local f = table.clone(base) :: any
+			for k, v in over do
+				f[k] = v
+			end
+			return f
+		end
+		local rows: { { over: { [string]: any }, want: string? } } = {
+			{ over = {}, want = nil },
+			{ over = { enabled = false }, want = "disabled" },
+			{ over = { slot = 2 }, want = "wrong_slot" },
+			{ over = { cooldownLeft = 12.5 }, want = "cooldown" },
+			{ over = { contactReason = "not_airborne" }, want = "not_airborne" },
+			{ over = { contactReason = "out_of_range" }, want = "out_of_range" },
+			{ over = { frozen = true }, want = "frozen" },
+			{ over = { frozen = true, cooldownLeft = 3 }, want = "frozen" },
+			{ over = { cooldownLeft = 3, contactReason = "out_of_range" }, want = "cooldown" },
+		}
+		for i, row in rows do
+			expect.equal(TechniqueMath.stillpointReason(with(row.over)), row.want, `row {i}`)
+		end
+	end)
+
+	test("cooldowns: 90 s normally, the practice cooldown while practising; readout text", function()
+		local sp = Config.Techniques.Stillpoint
+		expect.equal(sp.Cooldown, 90, "cooldown")
+		expect.equal(Config.Techniques.Cooldowns.Stillpoint, 90, "table")
+		expect.equal(sp.FreezeTime, 2, "freeze time")
+		expect.equal(TechniqueMath.cooldownFor(false, sp.Cooldown, sp.PracticeCooldown), 90, "match")
+		expect.equal(TechniqueMath.cooldownFor(true, sp.Cooldown, sp.PracticeCooldown), 3, "practice")
+		expect.equal(TechniqueMath.cooldownLeft(nil, 50), 0, "never used")
+		near(TechniqueMath.cooldownLeft(140, 52.5), 87.5, nil, "left")
+		expect.equal(TechniqueMath.cooldownLeft(40, 52.5), 0, "ready")
+		expect.equal(
+			TechniqueMath.readout("accepted", 90),
+			"[NET] Stillpoint accepted (cooldown left 90.0 s)",
+			"accepted"
+		)
+		expect.equal(
+			TechniqueMath.readout("out_of_range", 0),
+			"[NET] Stillpoint rejected out_of_range (cooldown left 0.0 s)",
+			"rejected"
+		)
+		expect.equal(TechniqueMath.rateLimited(nil, 5, 0.2), false, "first")
+		expect.equal(TechniqueMath.rateLimited(5, 5.1, 0.2), true, "too soon")
+		expect.equal(TechniqueMath.rateLimited(5, 5.25, 0.2), false, "ok")
+	end)
+end

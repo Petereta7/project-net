@@ -125,6 +125,32 @@ export type ServeTossPayload = {
 	kind: string,
 }
 
+-- Client -> server (T-067): use the technique in `slot` (1 = Stillpoint for now). Untrusted; same `clientTime` (game
+-- time) / `root` rules as a TouchRequest. The server rate-limits it and answers with TechniqueResult.
+export type TechniqueRequestPayload = {
+	slot: number,
+	clientTime: number,
+	root: CFrame?,
+}
+
+-- Server -> the requesting client (T-067): "accepted" or a rejection reason, and the cooldown left (game seconds).
+export type TechniqueResultPayload = {
+	technique: string,
+	result: string,
+	cooldownLeft: number,
+}
+
+-- Server -> all (T-067 Stillpoint). active = true at the freeze (hitter, ball position held, real server untilT);
+-- active = false at the unfreeze with the reason ("timeout" | "pick" | "left") and the frozen duration.
+export type FreezePayload = {
+	active: boolean,
+	hitterId: number,
+	contactPos: Vector3,
+	untilT: number,
+	reason: string?,
+	duration: number?,
+}
+
 -- Client -> server (T-013): choose the practice ball machine mode. Untrusted: the server checks `mode` is one of
 -- PracticeMath.Modes ("Off" | "Receive" | "Set" | "Spike" | "Block" | "Serve").
 export type PracticeCommandPayload = {

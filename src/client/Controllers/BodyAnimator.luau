@@ -55,6 +55,7 @@ local Workspace = game:GetService("Workspace")
 
 local Avatar = require(ReplicatedStorage.Shared.Avatar)
 local Config = require(ReplicatedStorage.Shared.Config)
+local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local JumpMath = require(ReplicatedStorage.Shared.JumpMath)
 local Net = require(ReplicatedStorage.Shared.Net)
 local PoseMath = require(ReplicatedStorage.Shared.PoseMath)
@@ -357,13 +358,14 @@ local function startOneShot(st: CharState, name: string, offset: number?)
 	if not def then
 		return
 	end
-	local shot: OneShot = { name = name, def = def, start = os.clock() - (offset or 0), from = st.output }
+	local shot: OneShot =
+		{ name = name, def = def, start = GameClock.localNow() - (offset or 0), from = st.output }
 	if def.FitToAir and isAirborne(st, st.character == player.Character) then
 		fitToAir(st, shot, def.FitToAir)
 	end
 	if isStudio then
 		st.character:SetAttribute("NetAnimLastShot", name) -- R-029 timing readout only
-		st.character:SetAttribute("NetAnimLastShotAt", os.clock())
+		st.character:SetAttribute("NetAnimLastShotAt", GameClock.localNow())
 	end
 	if def.Additive then
 		st.additive = shot
@@ -380,7 +382,7 @@ local function startTakeoff(st: CharState)
 	startOneShot(st, shot)
 	if isStudio then
 		st.character:SetAttribute("NetAnimLastTakeoff", shot) -- Studio harness readout only
-		st.character:SetAttribute("NetAnimTakeoffAt", os.clock()) -- R-027 timing readout only
+		st.character:SetAttribute("NetAnimTakeoffAt", GameClock.localNow()) -- R-027 timing readout only
 	end
 end
 
@@ -899,7 +901,7 @@ local function stepCharacter(st: CharState, isLocal: boolean, now: number, dt: n
 		st.holdName = name
 		if isStudio then
 			st.character:SetAttribute("NetAnimHold", name) -- R-029 timing readout only
-			st.character:SetAttribute("NetAnimHoldAt", os.clock())
+			st.character:SetAttribute("NetAnimHoldAt", GameClock.localNow())
 		end
 	end
 	if name == "Block" then
@@ -1046,8 +1048,25 @@ local function stepCharacter(st: CharState, isLocal: boolean, now: number, dt: n
 	end
 end
 
+-- T-067: during a Stillpoint freeze every character keeps its last written pose (no pose time advances; FreezeController
+-- also pauses the Animator's tracks underneath).
+local function holdJoints(st: CharState)
+	for name, cf in st.written do
+		local joint = st.joints[name]
+		if joint and joint.Parent then
+			joint.Transform = cf
+		end
+	end
+end
+
 local function step(dt: number)
-	local now = os.clock()
+	if GameClock.isFrozen() then
+		for _, st in states do
+			holdJoints(st)
+		end
+		return
+	end
+	local now = GameClock.localNow()
 	local ballPos = BallRenderer:GetBallPosition()
 	local seen: { [Model]: boolean } = {}
 	for _, p in Players:GetPlayers() do
@@ -1133,7 +1152,8 @@ function BodyAnimator:Start()
 			end
 			-- R-031: a Jumping on the floor before PreSimulation has processed this touchdown settles the landing here
 			-- (no Landing one-shot, no stale jumpShot), so the take-off starts on the release frame.
-			local takeoff, landedFirst = PoseMath.jumpEdgeEvent(st.edge, isAirborne(st, true), os.clock())
+			local takeoff, landedFirst =
+				PoseMath.jumpEdgeEvent(st.edge, isAirborne(st, true), GameClock.localNow())
 			if landedFirst then
 				-- R-016: not the last jump's approach flag; the animator never saw this charge's JumpCharge hold
 				local v = st.root.AssemblyLinearVelocity

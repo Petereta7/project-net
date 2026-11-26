@@ -111,6 +111,12 @@
 -- accepted touch: the distance from the reported root to the nearest history sample. Without `root` the rewound
 -- sample is used.
 --
+-- T-067 Stillpoint: all times are game time (GameClock: real time minus frozen intervals). Before every kind:
+--   frozen      the world is frozen now, or clientTime is a frozen clock's reading (inside a freeze)
+--   spike_lost  (Spike / Feint) the live ball is this player's timed-out Stillpoint drop (BallService:GetSpikeLost)
+-- No history samples are recorded while frozen. TouchService:CheckSpikeContact runs the spike checks for the
+-- Stillpoint activation without hitting.
+--
 -- Debug bridge (Studio only): ServerStorage.NetDebug.TouchDebugRequest (BindableFunction (userId, payload) -> string)
 -- runs the same handler for that player and returns "ok", "ignored" (malformed) or the rejection reason.
 
@@ -122,6 +128,7 @@ local Workspace = game:GetService("Workspace")
 
 local BallSim = require(ReplicatedStorage.Shared.BallSim)
 local Config = require(ReplicatedStorage.Shared.Config)
+local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local Court = require(ReplicatedStorage.Shared.Court)
 local DiveMath = require(ReplicatedStorage.Shared.DiveMath)
 local Net = require(ReplicatedStorage.Shared.Net)
@@ -170,7 +177,7 @@ local rejectedRemote: RemoteEvent
 local rng = Random.new()
 
 local function now(): number
-	return Workspace:GetServerTimeNow()
+	return GameClock.now()
 end
 
 local function finite(x: number): boolean
@@ -251,6 +258,9 @@ local function sampleAt(player: Player, t: number): Sample?
 end
 
 local function record()
+	if GameClock.isFrozen() then
+		return -- T-067: game time stands still; no samples (equal timestamps would break the interpolation)
+	end
 	local t = now()
 	local cutoff = t - Config.Net.HistorySeconds
 	for player, buffer in history do
@@ -506,18 +516,27 @@ local function blockerTops(hitter: Player, hitterRoot: CFrame, t: number): { num
 	return tops
 end
 
--- T-019: spike or feint (request.kind), mid-air only.
-local function spike(player: Player, request: Request, t: number): string
+type SpikeContact = {
+	traj: Trajectory.Trajectory,
+	sample: Sample,
+	root: CFrame,
+	offset: number?,
+	zone: { power: number, hitbox: number }?,
+}
+
+-- T-019 / T-067: the checks a legal spike contact at t needs (live ball, root, airborne, ball in the spike sphere).
+-- Shared by spike() and the Stillpoint activation (TouchService:CheckSpikeContact). (contact) or (nil, reason).
+local function spikeContact(player: Player, request: Request, t: number): (SpikeContact?, string?)
 	local traj, sample, reason = liveBallAndSample(player, t)
 	if not traj or not sample then
-		return reject(player, request, reason or "no_ball")
+		return nil, reason or "no_ball"
 	end
 	local rootCFrame, offset, airborne, rootReason = resolveRoot(player, request, t, sample)
 	if not rootCFrame then
-		return reject(player, request, rootReason or "root_mismatch")
+		return nil, rootReason or "root_mismatch"
 	end
 	if not airborne then
-		return reject(player, request, "not_airborne")
+		return nil, "not_airborne"
 	end
 	local zone = PlayerStateService:GetZoneMultipliers(player)
 	local hitboxMult = if zone then zone.hitbox else 1
@@ -525,8 +544,22 @@ local function spike(player: Player, request: Request, t: number): string
 	if
 		not TouchMath.spikeSweepHit(ballBefore, ballAfter, rootCFrame, hitboxMult, Config.Net.HitTolerance)
 	then
-		return reject(player, request, "out_of_range")
+		return nil, "out_of_range"
 	end
+	return { traj = traj, sample = sample, root = rootCFrame, offset = offset, zone = zone :: any }, nil
+end
+
+-- T-019: spike or feint (request.kind), mid-air only.
+local function spike(player: Player, request: Request, t: number): string
+	if BallService:GetSpikeLost() == player.UserId then
+		return reject(player, request, "spike_lost") -- T-067: this player's Stillpoint timed out on this ball
+	end
+	local contact0, contactReason = spikeContact(player, request, t)
+	if not contact0 then
+		return reject(player, request, contactReason or "no_ball")
+	end
+	local traj, sample, rootCFrame, offset, zone =
+		contact0.traj, contact0.sample, contact0.root, contact0.offset, contact0.zone
 	-- T-049: a spike / feint on our own JumpToss is the jump serve (tossTouchReason already checked the toucher).
 	local liveKind = BallService:GetLiveTouch()
 	local isServe = liveKind == "JumpToss"
@@ -793,6 +826,11 @@ local function onTouchRequest(player: Player, payload: unknown): string
 	if not request then
 		return "ignored"
 	end
+	-- T-067: nothing is touched while the world is frozen, nor at a time taken inside a freeze (a frozen clock's
+	-- reading). Requests from before a freeze that arrive after it are judged at their own game time as usual.
+	if GameClock.isFrozen() or GameClock.insideFreeze(request.clientTime) then
+		return reject(player, request, "frozen")
+	end
 	local t = TouchMath.rewindTime(request.clientTime, now())
 	local liveKind, liveToucher = BallService:GetLiveTouch()
 	local tossReason = TouchMath.tossTouchReason(liveKind, liveToucher, player.UserId, request.kind)
@@ -813,6 +851,44 @@ local function onTouchRequest(player: Player, payload: unknown): string
 		return dive(player, request, t)
 	end
 	return reject(player, request, "unsupported_kind")
+end
+
+-- T-067 (Stillpoint activation): is a spike by this player legal right now? `payload` = { clientTime: number,
+-- root: CFrame? } (untrusted; same rules as a TouchRequest). Runs the spike checks without hitting: the toss rule,
+-- live ball, root_mismatch, not_airborne, out_of_range, plus own_touch (the live ball's last toucher is this player).
+-- Returns (true, nil, rewound time t) or (false, reason). No TouchRejected is sent.
+function TouchService:CheckSpikeContact(player: Player, payload: unknown): (boolean, string?, number?)
+	if type(payload) ~= "table" then
+		return false, "malformed"
+	end
+	local p = payload :: { [any]: unknown }
+	local request = parse({
+		kind = "Spike",
+		aim = Vector3.new(1, 0, 0),
+		charge = 1,
+		clientTime = p.clientTime,
+		root = p.root,
+	})
+	if not request then
+		return false, "malformed"
+	end
+	if GameClock.isFrozen() then
+		return false, "frozen"
+	end
+	local t = TouchMath.rewindTime(request.clientTime, now())
+	local liveKind, liveToucher = BallService:GetLiveTouch()
+	local tossReason = TouchMath.tossTouchReason(liveKind, liveToucher, player.UserId, "Spike")
+	if tossReason then
+		return false, tossReason
+	end
+	if liveToucher == player.UserId or liveKind == "JumpToss" then
+		return false, "own_touch"
+	end
+	local contact, reason = spikeContact(player, request, t)
+	if not contact then
+		return false, reason
+	end
+	return true, nil, t
 end
 
 local function addPlayer(player: Player)

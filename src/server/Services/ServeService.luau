@@ -22,9 +22,9 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Workspace = game:GetService("Workspace")
 
 local BallSim = require(ReplicatedStorage.Shared.BallSim)
+local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local Net = require(ReplicatedStorage.Shared.Net)
 local TouchMath = require(ReplicatedStorage.Shared.TouchMath)
 local Trajectory = require(ReplicatedStorage.Shared.Trajectory)
@@ -44,7 +44,7 @@ local lastToss: { [Player]: number } = {}
 local live: LiveToss? = nil
 
 local function now(): number
-	return Workspace:GetServerTimeNow()
+	return GameClock.now()
 end
 
 local function setAttribute(player: Player, value: boolean)

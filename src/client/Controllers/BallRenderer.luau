@@ -40,6 +40,7 @@ local Workspace = game:GetService("Workspace")
 
 local BallSim = require(ReplicatedStorage.Shared.BallSim)
 local Config = require(ReplicatedStorage.Shared.Config)
+local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local Court = require(ReplicatedStorage.Shared.Court)
 local DeadBall = require(ReplicatedStorage.Shared.DeadBall)
 local Net = require(ReplicatedStorage.Shared.Net)
@@ -130,7 +131,7 @@ local function newTrack(traj: Trajectory, kind: Types.TouchKind, toucher: number
 		plan = BallSim.plan(traj),
 		kind = kind,
 		toucher = toucher,
-		shownAt = Workspace:GetServerTimeNow(),
+		shownAt = GameClock.now(),
 	}
 end
 
@@ -201,7 +202,7 @@ end
 local function blendTo(target: Track)
 	local from = drawn
 	if from and from ~= target then
-		blend = { from = from, start = os.clock() }
+		blend = { from = from, start = GameClock.localNow() }
 	end
 	drawn = target
 end
@@ -242,7 +243,7 @@ local function onTrajectory(payload: Types.BallTrajectoryPayload?)
 	end
 	-- The server's answer (or another touch that won): blend from the prediction to it.
 	pending = nil
-	local now = Workspace:GetServerTimeNow()
+	local now = GameClock.now()
 	local serverPos = advance(track, now)
 	local predicted = drawn
 	if predicted then
@@ -295,7 +296,7 @@ local function render()
 	if deadFor ~= track then
 		dead, deadFor = nil, nil
 	end
-	local now = Workspace:GetServerTimeNow()
+	local now = GameClock.now()
 	local auth = authoritative
 	if auth and auth ~= track then
 		advance(auth, now) -- keep the fallback path current while a prediction is drawn
@@ -303,7 +304,7 @@ local function render()
 	local pos, flying = advance(track, now, true)
 	local b = blend
 	if b then
-		local elapsed = os.clock() - b.start
+		local elapsed = GameClock.localNow() - b.start
 		if elapsed >= Config.Ball.ReconcileTime then
 			blend = nil
 		else

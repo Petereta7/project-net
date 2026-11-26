@@ -1,11 +1,312 @@
 --!strict
--- TechniqueService: technique cooldowns and effects (GDD 3.12).
--- Placeholder (T-002): Init/Start are no-ops until the owning task fills them in.
+-- TechniqueService: technique cooldowns and effects (GDD 3.12). T-067: Stillpoint part 1, the world freeze (GDD 3.12b).
+--
+-- Net.TechniqueRequest { slot, clientTime, root? } (Types.TechniqueRequestPayload), untrusted: requests closer than
+-- Techniques.Stillpoint.RequestInterval (real time) per player are dropped, a non-table / non-number slot is dropped.
+-- Then TechniqueMath.stillpointReason, in order:
+--   disabled      Config.Techniques.StillpointEnabled is false
+--   wrong_slot    slot ~= 1 (Stillpoint is Technique slot 1 for everyone until loadouts exist)
+--   frozen        a freeze is already running
+--   cooldown      the player's Stillpoint cooldown (game time) isn't over
+--   <spike>       TouchService:CheckSpikeContact (the Spike rules at the rewound time: toss rule, no_ball / stale,
+--                 root_mismatch, not_airborne, out_of_range, plus own_touch = the live ball is this player's touch)
+-- Every request gets Net.TechniqueResult { technique = "Stillpoint", result, cooldownLeft } and a server line
+-- `[NET] Stillpoint <accepted|rejected reason> (cooldown left x.x s)`.
+--
+-- Accepted -> freeze (GameClock.freeze, real untilT = now + Stillpoint.FreezeTime): the ball holds at contactPos (its
+-- game time stands still), the cooldown is spent (Stillpoint.Cooldown, or PracticeCooldown while a practice mode is
+-- on), every character root is anchored with its velocities stored, Net.Freeze { active = true, hitterId, contactPos,
+-- untilT } goes to everyone, `[NET] Stillpoint freeze by <name> at (x, y, z)`.
+--
+-- Unfreeze (endFreeze): at untilT ("timeout") or when the hitter leaves / dies / respawns ("left"): GameClock.unfreeze,
+-- every root unanchored with its velocities restored (and network ownership handed back), then the spike is lost: the
+-- ball drops straight down from contactPos (BallSim.dropAt at the freeze instant, same kind / toucher, no touch
+-- counted) and BallService:SetSpikeLost(hitter) makes TouchService refuse that player's spike on it. Net.Freeze
+-- { active = false, reason, duration }, `[NET] Stillpoint unfreeze (<reason>) after x.xxx s`. Part 2 (T-068) adds the
+-- "pick" path (the hitter's click spikes the ball instead of the drop).
+--
+-- Debug bridge (Studio only): ServerStorage.NetDebug.TechniqueDebugRequest (BindableFunction (userId, payload) -> string)
+-- runs the same handler (rate limit included) and returns "accepted", "ignored" or the rejection reason.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local ServerStorage = game:GetService("ServerStorage")
+
+local BallSim = require(ReplicatedStorage.Shared.BallSim)
+local Config = require(ReplicatedStorage.Shared.Config)
+local GameClock = require(ReplicatedStorage.Shared.GameClock)
+local Net = require(ReplicatedStorage.Shared.Net)
+local TechniqueMath = require(ReplicatedStorage.Shared.TechniqueMath)
+local Trajectory = require(ReplicatedStorage.Shared.Trajectory)
+local Tune = require(ReplicatedStorage.Shared.Tune)
+local Types = require(ReplicatedStorage.Shared.Types)
+local BallService = require(script.Parent.BallService)
+local PracticeService = require(script.Parent.PracticeService)
+local TouchService = require(script.Parent.TouchService)
+
+type HeldRoot = {
+	player: Player,
+	root: BasePart,
+	wasAnchored: boolean,
+	velocity: Vector3,
+	angular: Vector3,
+}
+
+type FreezeState = {
+	hitter: Player,
+	contactPos: Vector3,
+	gameT: number, -- the game instant the world holds
+	untilT: number, -- real server time
+	held: { HeldRoot },
+	connections: { RBXScriptConnection },
+}
 
 local TechniqueService = {}
 
-function TechniqueService:Init() end
+local readyAt: { [Player]: number } = {} -- game time the player's Stillpoint is ready again
+local lastRequest: { [Player]: number } = {} -- real time of the last request (rate limit)
+local freeze: FreezeState? = nil
+local resultRemote: RemoteEvent
+local freezeRemote: RemoteEvent
 
-function TechniqueService:Start() end
+local function respond(player: Player, result: string, cooldownLeft: number): string
+	print(TechniqueMath.readout(result, cooldownLeft) .. ` ({player.Name})`)
+	local payload: Types.TechniqueResultPayload = {
+		technique = "Stillpoint",
+		result = result,
+		cooldownLeft = cooldownLeft,
+	}
+	resultRemote:FireClient(player, payload)
+	return result
+end
+
+local function rootOf(player: Player): BasePart?
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	return if root and root:IsA("BasePart") then root else nil
+end
+
+local function holdRoots(): { HeldRoot }
+	local held = {}
+	for _, p in Players:GetPlayers() do
+		local root = rootOf(p)
+		if root then
+			table.insert(held, {
+				player = p,
+				root = root,
+				wasAnchored = root.Anchored,
+				velocity = root.AssemblyLinearVelocity,
+				angular = root.AssemblyAngularVelocity,
+			})
+			root.Anchored = true
+		end
+	end
+	return held
+end
+
+local function releaseRoots(held: { HeldRoot })
+	for _, h in held do
+		local root = h.root
+		if not root.Parent then
+			continue
+		end
+		root.Anchored = h.wasAnchored
+		if not h.wasAnchored then
+			root.AssemblyLinearVelocity = h.velocity
+			root.AssemblyAngularVelocity = h.angular
+			-- Anchoring hands a part to the server; give the character back to its player (client-owned physics).
+			if h.player.Parent and root:CanSetNetworkOwnership() then
+				pcall(function()
+					root:SetNetworkOwner(h.player)
+				end)
+			end
+		end
+	end
+end
+
+local function endFreeze(reason: string)
+	local state = freeze
+	if not state then
+		return
+	end
+	freeze = nil
+	for _, c in state.connections do
+		c:Disconnect()
+	end
+	local duration = GameClock.unfreeze() or 0
+	releaseRoots(state.held)
+	if reason ~= "pick" then
+		-- GDD 3.12b timeout: the spike is lost, the ball just drops from where it is (no hit, no touch counted).
+		local traj = BallService:GetLiveTrajectory()
+		local kind, toucher = BallService:GetLiveTouch()
+		if traj and kind then
+			BallService:SetTrajectory(BallSim.dropAt(traj, state.gameT), kind :: Types.TouchKind, toucher)
+			BallService:SetSpikeLost(state.hitter.UserId)
+		end
+	end
+	print(string.format("[NET] Stillpoint unfreeze (%s) after %.3f s", reason, duration))
+	local payload: Types.FreezePayload = {
+		active = false,
+		hitterId = state.hitter.UserId,
+		contactPos = state.contactPos,
+		untilT = state.untilT,
+		reason = reason,
+		duration = duration,
+	}
+	freezeRemote:FireAllClients(payload)
+end
+
+local function startFreeze(player: Player): string?
+	local traj = BallService:GetLiveTrajectory()
+	if not traj then
+		return "no_ball"
+	end
+	local untilT = GameClock.realNow() + Tune.get("Techniques.Stillpoint.FreezeTime")
+	local ok, why = GameClock.freeze(untilT)
+	if not ok then
+		return why or "frozen"
+	end
+	local gameT = GameClock.now()
+	local contactPos = Trajectory.positionAt(traj, gameT)
+	local practiceOn = PracticeService:GetMode() ~= "Off"
+	readyAt[player] = gameT
+		+ TechniqueMath.cooldownFor(
+			practiceOn,
+			Tune.get("Techniques.Stillpoint.Cooldown"),
+			Tune.get("Techniques.Stillpoint.PracticeCooldown")
+		)
+	local state: FreezeState = {
+		hitter = player,
+		contactPos = contactPos,
+		gameT = gameT,
+		untilT = untilT,
+		held = holdRoots(),
+		connections = {},
+	}
+	freeze = state
+	-- Hitter gone / dead / respawned mid-freeze: unfreeze cleanly (timeout path).
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		table.insert(
+			state.connections,
+			humanoid.Died:Connect(function()
+				endFreeze("left")
+			end)
+		)
+	end
+	table.insert(
+		state.connections,
+		player.CharacterRemoving:Connect(function()
+			endFreeze("left")
+		end)
+	)
+	print(
+		string.format(
+			"[NET] Stillpoint freeze by %s at (%.2f, %.2f, %.2f) until +%.2f s",
+			player.Name,
+			contactPos.X,
+			contactPos.Y,
+			contactPos.Z,
+			untilT - GameClock.realNow()
+		)
+	)
+	local payload: Types.FreezePayload = {
+		active = true,
+		hitterId = player.UserId,
+		contactPos = contactPos,
+		untilT = untilT,
+	}
+	freezeRemote:FireAllClients(payload)
+	return nil
+end
+
+-- Net.TechniqueRequest handler. Returns the result for the debug bridge.
+local function onRequest(player: Player, payload: unknown): string
+	local real = GameClock.realNow()
+	if TechniqueMath.rateLimited(lastRequest[player], real, Config.Techniques.Stillpoint.RequestInterval) then
+		return "ignored"
+	end
+	lastRequest[player] = real
+	if type(payload) ~= "table" then
+		return "ignored"
+	end
+	local slot = (payload :: { [any]: unknown }).slot
+	if type(slot) ~= "number" or slot ~= slot then
+		return "ignored"
+	end
+	local left = TechniqueMath.cooldownLeft(readyAt[player], GameClock.now())
+	local facts: TechniqueMath.StillpointFacts = {
+		enabled = Config.Techniques.StillpointEnabled,
+		slot = slot,
+		cooldownLeft = left,
+		frozen = GameClock.isFrozen(),
+		contactReason = nil,
+	}
+	if TechniqueMath.stillpointReason(facts) == nil then
+		local ok, reason = TouchService:CheckSpikeContact(player, payload)
+		facts.contactReason = if ok then nil else (reason or "out_of_range")
+	end
+	local result = TechniqueMath.stillpointReason(facts)
+	if result then
+		return respond(player, result, left)
+	end
+	local freezeReason = startFreeze(player)
+	if freezeReason then
+		return respond(player, freezeReason, left)
+	end
+	return respond(player, "accepted", TechniqueMath.cooldownLeft(readyAt[player], GameClock.now()))
+end
+
+local function step()
+	local state = freeze
+	if state and GameClock.realNow() >= state.untilT then
+		endFreeze("timeout")
+	end
+end
+
+-- T-067: the running freeze's hitter and held ball position (nil when not frozen). For part 2 (the pick).
+function TechniqueService:GetFreeze(): (Player?, Vector3?)
+	local state = freeze
+	if not state then
+		return nil, nil
+	end
+	return state.hitter, state.contactPos
+end
+
+function TechniqueService:Init()
+	resultRemote = Net.TechniqueResult()
+	freezeRemote = Net.Freeze()
+	Net.TechniqueRequest().OnServerEvent:Connect(function(player: Player, payload: unknown)
+		onRequest(player, payload)
+	end)
+end
+
+function TechniqueService:Start()
+	Players.PlayerRemoving:Connect(function(player: Player)
+		local state = freeze
+		if state and state.hitter == player then
+			endFreeze("left")
+		end
+		readyAt[player] = nil
+		lastRequest[player] = nil
+	end)
+	RunService.Heartbeat:Connect(step)
+
+	if RunService:IsStudio() then
+		local folder = ServerStorage:FindFirstChild("NetDebug") or Instance.new("Folder")
+		folder.Name = "NetDebug"
+		folder.Parent = ServerStorage
+		local fn = Instance.new("BindableFunction")
+		fn.Name = "TechniqueDebugRequest"
+		fn.OnInvoke = function(userId: number, payload: unknown): string
+			local player = Players:GetPlayerByUserId(userId)
+			assert(player, `TechniqueDebugRequest: no player with UserId {userId}`)
+			return onRequest(player, payload)
+		end
+		fn.Parent = folder
+	end
+end
 
 return TechniqueService

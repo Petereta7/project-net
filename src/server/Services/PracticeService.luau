@@ -25,6 +25,7 @@ local ServerStorage = game:GetService("ServerStorage")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local Court = require(ReplicatedStorage.Shared.Court)
 local Net = require(ReplicatedStorage.Shared.Net)
 local PracticeMath = require(ReplicatedStorage.Shared.PracticeMath)
@@ -50,7 +51,7 @@ local rng = Random.new()
 local machine: Part? = nil
 
 local function now(): number
-	return Workspace:GetServerTimeNow()
+	return GameClock.now()
 end
 
 local function rootOf(player: Player): BasePart?

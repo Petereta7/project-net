@@ -30,10 +30,10 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local ServerStorage = game:GetService("ServerStorage")
-local Workspace = game:GetService("Workspace")
 
 local BallSim = require(ReplicatedStorage.Shared.BallSim)
 local Config = require(ReplicatedStorage.Shared.Config)
+local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local Court = require(ReplicatedStorage.Shared.Court)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Trajectory = require(ReplicatedStorage.Shared.Trajectory)
@@ -55,6 +55,7 @@ type BallState = {
 	issuedAt: number,
 	requestTime: number?, -- R-005: the touch request's raw clientTime, echoed to clients; nil otherwise
 	serve: boolean?, -- T-048: a serve's path (kept across its net bounce / tape / drop), echoed as payload.serve
+	spikeLostBy: number?, -- T-067: UserId whose Stillpoint timed out on this drop (TouchService rejects their spike)
 }
 
 local BallService = {}
@@ -169,7 +170,7 @@ function BallService:SetTrajectory(
 	requestTime: number?,
 	serve: boolean?
 )
-	local issuedAt = if requestTime then Workspace:GetServerTimeNow() else traj.t0
+	local issuedAt = if requestTime then GameClock.now() else traj.t0
 	setState(traj, kind, toucher, traj.t0, issuedAt, requestTime, serve)
 end
 
@@ -203,12 +204,27 @@ function BallService:GetLiveTouch(): (Types.TouchKind?, number?)
 	return state.kind, state.toucher
 end
 
+-- T-067: mark the current trajectory (a Stillpoint timeout drop) as lost by this player: TouchService rejects their
+-- Spike / Feint on it ("spike_lost"). Cleared by the next trajectory.
+function BallService:SetSpikeLost(userId: number)
+	local state = current
+	if state then
+		state.spikeLostBy = userId
+	end
+end
+
+-- T-067: the UserId whose Stillpoint spike was lost on the live trajectory, nil otherwise.
+function BallService:GetSpikeLost(): number?
+	local state = current
+	return if state and not state.landed then state.spikeLostBy else nil
+end
+
 -- Debug (server only, for MCP execute_luau / tests): launch from p0 with v0 starting now. `kind` (default "Serve")
 -- picks the ball feel (gravity + drag, Config.BallFeel, T-016) and is broadcast as the touch kind.
 function BallService:DebugLaunch(p0: Vector3, v0: Vector3, curves: { Types.Curve }?, kind: Types.TouchKind?)
 	local launchKind: Types.TouchKind = kind or "Serve"
 	local g, k = BallSim.feelFor(launchKind)
-	local traj = Trajectory.new(p0, v0, Workspace:GetServerTimeNow(), curves, g, k)
+	local traj = Trajectory.new(p0, v0, GameClock.now(), curves, g, k)
 	print(
 		string.format(
 			"[NET] DebugLaunch %s g=%.1f drag=%.2f p0=(%.2f, %.2f, %.2f) v0=(%.2f, %.2f, %.2f)",
@@ -231,7 +247,7 @@ local function step()
 	if not state or state.landed then
 		return
 	end
-	local now = Workspace:GetServerTimeNow()
+	local now = GameClock.now()
 	local plan = state.plan
 
 	local netTime = plan.netTime

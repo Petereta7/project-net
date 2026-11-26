@@ -12,7 +12,7 @@
 -- the same task, and its readers call Tune.get at use time.
 -- Deliberately NOT listed (T-038): Net.* (lag-compensation / anti-cheat limits: MaxRewind, LandingGrace, HitSweepTime),
 -- Ball.ReconcileTime / PredictionTimeout (netcode), Feint.MaxFlightTime / FallbackFlightTime (solver limits),
--- Dive.VaultWindow, Serve.Clock / BaselineGap / Hold* / Hand* / MaxFlightTime (T-048), Match.*, Techniques.* (not built yet), Debug.*. Stamina.Max stays unlisted too
+-- Dive.VaultWindow, Serve.Clock / BaselineGap / Hold* / Hand* / MaxFlightTime (T-048), Match.*, Techniques.* except the Stillpoint timings (T-067), Debug.*. Stamina.Max stays unlisted too
 -- (Tune.spec's "unlisted path" case relies on it).
 
 local Config = require("./Config")
@@ -211,6 +211,11 @@ do
 	add("Animation", `Anim.OneShots.{name}.Duration`, 0.01, nil, nil, `{name} anim (s)`)
 end
 
+-- T-067: Stillpoint (GDD 3.12b)
+add("Techniques", "Techniques.Stillpoint.Cooldown", 5, 1, 270, "Stillpoint cooldown (s)")
+add("Techniques", "Techniques.Stillpoint.PracticeCooldown", 0.5, 0.5, 30, "Stillpoint practice cooldown (s)")
+add("Techniques", "Techniques.Stillpoint.FreezeTime", 0.1, 0.5, 6, "Stillpoint freeze (s)")
+
 local TuneList = {}
 
 TuneList.Entries = table.freeze(entries)
@@ -231,6 +236,7 @@ TuneList.Groups = table.freeze({
 	"Zone",
 	"HUD",
 	"Animation",
+	"Techniques",
 })
 
 TuneList.Pairs = table.freeze({

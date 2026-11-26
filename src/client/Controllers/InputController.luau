@@ -21,6 +21,9 @@
 -- CaptureNext(callback) hands the next key / mouse-button press to the settings menu instead of the actions
 -- (callback(nil) on Esc or when cancelled); while it waits no action presses are processed.
 --
+-- T-067 Stillpoint freeze (GameClock.isFrozen): every press except Menu / FreeMouse / TuneMenu / ShiftLock is dropped;
+-- a release of something held from before the freeze is kept back and delivered at the unfreeze (GameClock.Changed).
+--
 -- Debug bridge (Studio only, A-012): ReplicatedStorage.NetDebugClient.InputInject is a client-local BindableEvent
 -- (action: string, isDown: boolean) that presses / releases an action as if from a real input, so MCP playtests
 -- don't depend on OS window focus. Usage from execute_luau (Client):
@@ -31,6 +34,7 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local Actions = require(ReplicatedStorage.Shared.Actions)
+local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local SettingsSchema = require(ReplicatedStorage.Shared.SettingsSchema)
 local Signal = require(ReplicatedStorage.Shared.Signal)
 local ClientSettings = require(script.Parent.Parent.ClientSettings)
@@ -54,6 +58,10 @@ local byKeyCode: { [Enum.KeyCode]: { Action } } = {}
 local byInputType: { [Enum.UserInputType]: { Action } } = {}
 -- action -> set of inputs currently held for it
 local held: { [Action]: { [Actions.Binding]: true } } = {}
+-- T-067: actions that still work during a Stillpoint freeze (UI only); every other press is dropped while frozen.
+local FREEZE_ALLOWED: { [string]: boolean } =
+	{ Menu = true, FreeMouse = true, TuneMenu = true, ShiftLock = true }
+local deferredRelease: { Action } = {}
 
 local function bind(action: Action, binding: Actions.Binding)
 	local map: { [any]: { Action } } = if typeof(binding) == "EnumItem"
@@ -76,6 +84,10 @@ local function setHeld(action: Action, binding: Actions.Binding, down: boolean)
 	if down and menuOpen and table.find(MENU_BLOCKED, action) then
 		return
 	end
+	local frozen = not FREEZE_ALLOWED[action] and GameClock.isFrozen()
+	if down and frozen then
+		return -- T-067: a press during a Stillpoint freeze is dropped by design
+	end
 	local set = held[action]
 	local wasDown = next(set) ~= nil
 	if down then
@@ -85,7 +97,27 @@ local function setHeld(action: Action, binding: Actions.Binding, down: boolean)
 	end
 	local isDown = next(set) ~= nil
 	if isDown ~= wasDown then
-		InputController.Changed:Fire(action, isDown)
+		if frozen then
+			if not table.find(deferredRelease, action) then
+				-- T-067: delivered at the unfreeze (no lost release, no touch while frozen)
+				table.insert(deferredRelease, action)
+			end
+		else
+			InputController.Changed:Fire(action, isDown)
+		end
+	end
+end
+
+-- T-067: at the unfreeze, deliver the releases that happened during the freeze (presses were dropped, so the action
+-- is still up).
+local function flushDeferred()
+	local actions = deferredRelease
+	deferredRelease = {}
+	for _, action: Action in actions :: { Action } do
+		local set = held[action]
+		if set and next(set) == nil then
+			InputController.Changed:Fire(action, false)
+		end
 	end
 end
 
@@ -226,6 +258,11 @@ function InputController:Start()
 		end
 	end)
 	UserInputService.WindowFocusReleased:Connect(releaseAll)
+	GameClock.Changed:Connect(function(frozen: boolean)
+		if not frozen then
+			flushDeferred()
+		end
+	end)
 
 	if RunService:IsStudio() then
 		local folder = ReplicatedStorage:FindFirstChild("NetDebugClient") or Instance.new("Folder")
