@@ -1965,7 +1965,7 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
 - Hands (not legs, not in R-021): the hands still dip −0.33..−0.38 at 0.88–0.92 as the arms swing from overhead to under the shoulders
   (pre-fix −0.23; the chest is now 0.17 lower). Raising DiveHandsUnder's Root Y would trade it for hands hovering at the key.
 
-### T-056 — DONE @ d0e7ded (playtest captures skipped, see below)
+### T-056 — DONE @ 5537d8c (rebased from d0e7ded; playtest captures skipped, see below)
 - **Checks:** stylua ✅ · selene 0/0/0 ✅ · lune 321 passed / 0 failed (27 specs) ✅ · rojo build ✅ · tools/analyze.sh 0 errors (the known
   `GetRankInGroupAsync` DeprecatedApi warning only).
 - **Metric:** `PoseMath.footSpacing` (ankle centres across the body, R15 hip 0.5 / thigh 0.863 / shin 0.9725) + R15 FK toe-out / thigh / knee
