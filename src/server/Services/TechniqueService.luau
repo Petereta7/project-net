@@ -75,6 +75,7 @@ local DummyService = require(script.Parent.DummyService)
 local PlayerStateService = require(script.Parent.PlayerStateService)
 local PracticeService = require(script.Parent.PracticeService)
 local RecorderService = require(script.Parent.RecorderService)
+local ReplayService = require(script.Parent.ReplayService)
 local TouchService = require(script.Parent.TouchService)
 
 type HeldRoot = {
@@ -318,6 +319,7 @@ local function endFreeze(reason: string, target: Vector3?)
 		duration = duration,
 	}
 	freezeRemote:FireAllClients(payload)
+	ReplayService:Freeze(payload)
 end
 
 local function startFreeze(player: Actor): string?
@@ -398,6 +400,7 @@ local function startFreeze(player: Actor): string?
 		defenders = freezeDefenders(player, state.held),
 	}
 	freezeRemote:FireAllClients(payload)
+	ReplayService:Freeze(payload)
 	RecorderService:Emit("freeze", {
 		bot = Actors.userId(player),
 		team = RecorderService:TeamOf(Actors.userId(player)),
@@ -519,6 +522,7 @@ local function onPick(player: Actor, payload: unknown): string
 	local t = snapped :: Vector3
 	print(string.format("[NET] Stillpoint pick by %s at (%.2f, %.2f)", Actors.name(player), t.X, t.Z))
 	answerPick(player, "picked")
+	ReplayService:Pick(player, t)
 	endFreeze("pick", t)
 	return "picked"
 end

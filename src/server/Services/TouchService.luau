@@ -136,6 +136,7 @@ local Court = require(ReplicatedStorage.Shared.Court)
 local DiveMath = require(ReplicatedStorage.Shared.DiveMath)
 local Net = require(ReplicatedStorage.Shared.Net)
 local TouchMath = require(ReplicatedStorage.Shared.TouchMath)
+local ReplayStore = require(ReplicatedStorage.Shared.ReplayStore)
 local Trajectory = require(ReplicatedStorage.Shared.Trajectory)
 local Tune = require(ReplicatedStorage.Shared.Tune)
 local Types = require(ReplicatedStorage.Shared.Types)
@@ -888,6 +889,11 @@ local function onTouchRequest(player: Actor, payload: unknown): string
 	local request = parse(payload)
 	if not request then
 		return "ignored"
+	end
+	-- T-086: a player with the replay menu open plays no ball.
+	local asPlayer = Actors.asPlayer(player)
+	if asPlayer and asPlayer:GetAttribute(ReplayStore.ATTRIBUTE) == true then
+		return reject(player, request, "in_replay")
 	end
 	-- T-067: nothing is touched while the world is frozen, nor at a time taken inside a freeze (a frozen clock's
 	-- reading). Requests from before a freeze that arrive after it are judged at their own game time as usual.

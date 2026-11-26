@@ -69,6 +69,9 @@ BallService.Landed.Name = "BallLanded"
 -- (kind, toucher UserId or nil, serve flag). BotService counts the rally's touches from it (Rules.applyTouch).
 BallService.Changed = Signal.new() :: Signal.Signal<Types.TouchKind, number?, boolean>
 
+-- T-086: fired with every Net.BallTrajectory payload exactly as broadcast (nil = no ball); ReplayService records it.
+BallService.Broadcast = Signal.new() :: Signal.Signal<Types.BallTrajectoryPayload?>
+
 local current: BallState? = nil
 local remote: RemoteEvent
 
@@ -88,7 +91,9 @@ local function toPayload(state: BallState): Types.BallTrajectoryPayload
 end
 
 local function broadcast()
-	remote:FireAllClients(if current then toPayload(current) else nil)
+	local payload = if current then toPayload(current) else nil
+	remote:FireAllClients(payload)
+	BallService.Broadcast:Fire(payload)
 end
 
 local function land(state: BallState, pos: Vector3, isIn: boolean, time: number)
@@ -184,6 +189,16 @@ end
 function BallService:Clear()
 	current = nil
 	broadcast()
+end
+
+-- T-086: where the server's ball is now (nil = no ball): on its trajectory, held at the planned landing point after it.
+-- ReplayService's check track.
+function BallService:GetPosition(): Vector3?
+	local state = current
+	if not state then
+		return nil
+	end
+	return Trajectory.positionAt(state.traj, math.min(GameClock.now(), state.plan.landTime))
 end
 
 function BallService:GetTrajectory(): Trajectory?

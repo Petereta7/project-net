@@ -34,6 +34,7 @@ local Trajectory = require(ReplicatedStorage.Shared.Trajectory)
 local Tune = require(ReplicatedStorage.Shared.Tune)
 local Types = require(ReplicatedStorage.Shared.Types)
 local BallService = require(script.Parent.BallService)
+local ReplayService = require(script.Parent.ReplayService)
 local ServeService = require(script.Parent.ServeService)
 
 type Mode = PracticeMath.Mode
@@ -101,6 +102,7 @@ local function launch()
 	if mode == "Off" or not player or not root then
 		return
 	end
+	ReplayService:BeginRound({ mode = mode }) -- T-086: a machine launch / practice serve starts a replay round
 	if mode == "Serve" then
 		giveServe(player, root)
 		return
@@ -142,6 +144,8 @@ local function setMode(player: Player, newMode: unknown): boolean
 	end
 	mode = newMode :: Mode
 	target = player
+	ReplayService:Cut() -- T-086: a mode change ends the round being recorded and closes every replay menu
+	ReplayService:ClearAll()
 	if mode == "Off" then
 		nextLaunchAt = nil
 	elseif mode == "Serve" then

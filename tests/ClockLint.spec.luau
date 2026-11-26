@@ -31,6 +31,12 @@ local ALLOW: { Allow } = {
 		reason = "latency timers: the prediction's sentAt / timeout and the [NET] log frame clock (real time by design)",
 	},
 	{
+		file = "server/Services/ReplayService.luau",
+		call = "os.clock(",
+		max = 2,
+		reason = "T-086 sampler budget (CPU time around Sample, measured, not game time)",
+	},
+	{
 		file = "server/Services/SettingsService.luau",
 		call = "os.clock(",
 		max = 8,

@@ -103,6 +103,7 @@ local DummyService = require(script.Parent.DummyService)
 local PlayerStateService = require(script.Parent.PlayerStateService)
 local PracticeService = require(script.Parent.PracticeService)
 local RecorderService = require(script.Parent.RecorderService)
+local ReplayService = require(script.Parent.ReplayService)
 local ServeService = require(script.Parent.ServeService)
 local TouchService = require(script.Parent.TouchService)
 
@@ -530,9 +531,10 @@ local function startRally(serving: string)
 			PracticeService:GiveServe(h)
 		end
 		recRally += 1
+		local roundId = ReplayService:BeginRound({ mode = mode, scoreBefore = { A = score.A, B = score.B } })
 		RecorderService:Emit(
 			"rally",
-			{ n = recRally, serving = serving, server = if h then h.UserId else nil }
+			{ n = recRally, serving = serving, server = if h then h.UserId else nil, roundId = roundId }
 		)
 		print(string.format("[NET] Bots: you serve (slot %d)", slot))
 		return
@@ -560,7 +562,11 @@ local function startRally(serving: string)
 		else nil
 	b.task = BotBrain.serveTask(rng, b.side, g + Tune.get("Bot.ServeDelay"), spot, receivers, level)
 	recRally += 1
-	RecorderService:Emit("rally", { n = recRally, serving = serving, server = b.bot.UserId, spot = spot })
+	local roundId = ReplayService:BeginRound({ mode = mode, scoreBefore = { A = score.A, B = score.B } })
+	RecorderService:Emit(
+		"rally",
+		{ n = recRally, serving = serving, server = b.bot.UserId, spot = spot, roundId = roundId }
+	)
 	RecorderService:Emit("decision", { bot = b.bot.UserId, action = "serve", params = b.task })
 	print(
 		string.format(
@@ -639,6 +645,7 @@ local function onLanded(pos: Vector3, isIn: boolean, side: string, reason: strin
 		set = setWinner,
 		sets = { A = recSets.A, B = recSets.B },
 	})
+	ReplayService:Point({ scoreAfter = { A = score.A, B = score.B }, winner = winner, ending = why })
 	if winner ~= rally.servingTeam and teamSize > 0 then
 		serverIdx[winner] = serverIdx[winner] % teamSize + 1 -- side-out: the team rotates (T-083)
 		RecorderService:Emit("rotation", { team = winner, server = serverIdx[winner] })
@@ -1282,7 +1289,8 @@ local function step()
 	local gPrev = lastT or g
 	lastT = g
 	local serveAt = nextServeAt
-	if serveAt and g >= serveAt then
+	-- T-086: while every player has the replay menu open the next serve waits (the rally in play runs on).
+	if serveAt and g >= serveAt and not ReplayService:HoldServe() then
 		nextServeAt = nil
 		startRally(rally.servingTeam)
 	end
@@ -1303,6 +1311,8 @@ local function setMode(player: Player?, newMode: PracticeMath.Opponents, spectat
 	end
 	mode = newMode
 	human = player
+	ReplayService:Cut() -- T-086: a mode change ends the round being recorded and closes every replay menu
+	ReplayService:ClearAll()
 	local n = PracticeMath.botCount(newMode)
 	DummyService:SetOn(newMode == "Dummies")
 	if n > 0 then
@@ -1622,7 +1632,12 @@ function BotService:Start()
 	RecorderService:SetTeamResolver(function(userId: number?): string?
 		return if mode == "Off" or mode == "Dummies" then nil else teamOf(userId)
 	end)
-	RunService.Heartbeat:Connect(step)
+	RunService.Heartbeat:Connect(function()
+		step()
+		-- T-086: the replay sample runs here, after the bodies moved this frame (one call site, so the order doesn't
+		-- depend on Heartbeat connection order).
+		ReplayService:Sample()
+	end)
 	if RunService:IsStudio() then
 		debugBridge()
 	end

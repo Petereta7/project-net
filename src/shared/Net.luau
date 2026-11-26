@@ -28,6 +28,9 @@ Net.Names = table.freeze({
 	"StillpointPick", -- Types.StillpointPickPayload, client -> server (T-068)
 	"PracticeDummies", -- Types.PracticeDummiesPayload, client -> server (T-068)
 	"FaceRequest", -- Types.FaceRequestPayload, server -> one client (R-043)
+	"ReplayList", -- C->S anything (request) / S->C { rounds = { ReplayTrack.Header } } (T-086)
+	"ReplayFetch", -- C->S { roundId } / S->C { roundId, index, count, data: buffer } chunks (T-086)
+	"ReplayState", -- C->S { open: boolean }: the replay menu opened / closed (T-086, NetInReplay)
 })
 
 -- Server only. Creates the Remotes folder and one RemoteEvent per name. Idempotent.
@@ -134,6 +137,18 @@ end
 
 function Net.PracticeDummies(): RemoteEvent
 	return getRemote("PracticeDummies")
+end
+
+function Net.ReplayList(): RemoteEvent
+	return getRemote("ReplayList")
+end
+
+function Net.ReplayFetch(): RemoteEvent
+	return getRemote("ReplayFetch")
+end
+
+function Net.ReplayState(): RemoteEvent
+	return getRemote("ReplayState")
 end
 
 return Net

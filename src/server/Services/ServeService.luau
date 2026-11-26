@@ -33,6 +33,7 @@ local Workspace = game:GetService("Workspace")
 local BallSim = require(ReplicatedStorage.Shared.BallSim)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local Net = require(ReplicatedStorage.Shared.Net)
+local ReplayStore = require(ReplicatedStorage.Shared.ReplayStore)
 local TouchMath = require(ReplicatedStorage.Shared.TouchMath)
 local Trajectory = require(ReplicatedStorage.Shared.Trajectory)
 local Tune = require(ReplicatedStorage.Shared.Tune)
@@ -161,6 +162,11 @@ local function onToss(player: Actor, payload: unknown)
 		return
 	end
 	if not holding[player] then
+		return
+	end
+	local asPlayer = Actors.asPlayer(player)
+	if asPlayer and asPlayer:GetAttribute(ReplayStore.ATTRIBUTE) == true then
+		print(`[NET] Serve toss refused: {Actors.name(player)} in a replay`) -- T-086
 		return
 	end
 	local t = now()
