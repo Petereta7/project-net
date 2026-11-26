@@ -2,13 +2,14 @@
 
 - **Last reviewed commit:** 84bab11
 - **Current milestone:** M2 built — feel tuning + animation fit loop (T-046). Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
-- **Next task ID:** T-069
+- **Next task ID:** T-070
 - **Next review ID:** R-028
 - **Next answer ID:** A-040
 - **Next run-request ID:** X-008
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- ~6:40 PM PST LIVE: human stamina video (yellow sprint bar) → per-frame fit: drain 8.16 s, refill 16.4 s, delay ~0.3 s → T-069 next (SprintCost 12.3, Regen 6.1, RegenDelay 0.3). Open question: is SPIKED's bar shared with jumps/dives? Order: T-069 → T-067 → T-068 → T-058 → T-066 → T-059 → R-024 → R-023 → R-013 → T-049.
 - 6:37 PM PST: T-063 (court 122 × 61) + T-065 (sprint 24.4) ACCEPTED, R-026 CLOSED. GDD §1 / §3.2 updated. Human sent a stamina video (sprint bar) → analyse. Next: T-067 → T-068 → T-058 → T-066 → T-059 → R-024 → R-023 → R-013 → T-049.
 - 6:29 PM PST: T-060 ACCEPTED (net 10.4 / mesh 5.1, practice SetMinNetDistance 5). A-039 under-net = fault. GDD §1/§3.3 updated (court line still says 90 × 45 + 'T-063 pending' — update when T-063 lands). Next: T-063 → T-065 → T-067 → T-068 → T-058 → T-066 → T-059.
 - 6:22 PM PST: T-062 ACCEPTED (h = 5.089 normalized). R-025 CLOSED (sprint full 14.708, standing 12.869), R-027 CLOSED (take-off +0 frames). Expected next: T-060 net 10.4 / depth 5.1 → T-063 court 61 × 122 → T-065 sprint 24.4 → T-067/T-068 Stillpoint → T-058 → T-066 → T-059. Human-only checks piling up: 2-player test (T-046 replication, R-027 remote take-off, T-062 second player, X-007 toss).

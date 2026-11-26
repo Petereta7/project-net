@@ -82,8 +82,8 @@ Gamepad + mobile: Phase 6. Input must go through an action-mapping layer from da
 
 ### 3.2 Movement & stamina
 - Walk `TUNE 16`, sprint `TUNE 24.4` studs/s (SPIKED: baseline to baseline in 5 s sprinting, human 2026-11-25, T-065). Bump stance speed multiplier `TUNE 0.6`.
-- Stamina 0–100. Costs `TUNE`: sprint 12/s, jump 8 (+charge), spike 10, block 6, dive 15, set 4, receive 3.
-- Regen `TUNE 10/s` after 1s without spending; holding V `TUNE 30/s`, but player is rooted.
+- Stamina 0–100. Costs `TUNE`: sprint **12.3/s** (SPIKED video: 100 → 0 in 8.16 s, T-069), jump 8 (+charge), spike 10, block 6, dive 15, set 4, receive 3.
+- Regen **`TUNE 6.1/s` after `TUNE 0.3 s`** without spending (SPIKED video: empty → full in 16.4 s, T-069); holding V `TUNE 30/s`, but player is rooted.
 - At 0 stamina: can't sprint/jump-charge/dive; actions still allowed at reduced power `TUNE 0.7x`.
 
 ### 3.3 Charged jump

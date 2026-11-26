@@ -1965,3 +1965,19 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
 - **Playtest (only when the human isn't in Play):** practice with dummies: freeze → top-down capture of the map (compare with the human's drawing:
   a blue band behind the blocker, blue blobs around receivers, red elsewhere); click a red cell → ball lands within 1 stud of it at full power; click
   a cell behind the blocker → the dummy blocks it; timeout → spike lost. Map compute time.
+
+### T-069 — Stamina from SPIKED: sprint drains in 8.16 s, refills in 16.4 s after a 0.3 s pause (human video)
+- **Status:** OPEN — **next** (tiny Config change; human data)
+- **Milestone:** M2 / feel tuning
+- **Why:** human, 2026-11-25 ~6:37 PM PST: a 21 s SPIKED recording, "the yellow bar at the bottom right is my sprint duration". Measured per
+  frame (30 fps, bar fill from the yellow / dark boundary inside the bar, workspace script): full until 2.93 s, **linear drain to empty at 11.10 s**
+  (fit slope −0.1226 / s → **8.16 s full → empty**), empty for ~0.3 s, then a **linear refill** (slope +0.0610 / s → **16.4 s empty → full**;
+  refill line crosses 0 at ≈ 11.4 s → **≈ 0.3 s delay**). The refill kept going while the Roblox menu was open (player idle).
+- **Spec:** `Config.Stamina.SprintCostPerSecond` 12 → **12.3** (100 / 8.16), `RegenPerSecond` 10 → **6.1** (100 / 16.4), `RegenDelay` 1 → **0.3**,
+  each `-- T-069 human: SPIKED video, sprint drains 100 in 8.16 s / refills in 16.4 s after ~0.3 s (was …)`. Recharge (V, 30 / s) and the
+  per-action costs unchanged (no SPIKED numbers yet). TuneList already has them — check.
+- **Tests:** Config: 100 / SprintCostPerSecond within 8.16 ± 0.05 s, 100 / RegenPerSecond within 16.4 ± 0.1 s; any stamina-sim test re-based.
+- **Playtest (only when the human isn't in Play):** sprint from full until empty: 8.1–8.2 s; stand still: regen starts 0.3 s after the last
+  spend, full after ≈ 16.4 s more. Report both.
+- **Note for later:** whether SPIKED's bar is one shared stamina (jumps / dives also drain it) or a sprint-only meter — ask the human with the
+  next clip; today our design shares it (GDD 3.2).
