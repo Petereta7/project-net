@@ -55,3 +55,4 @@ R-055 secondary (BotService vs MatchSim block-jump timing trace) claimed by A @ 
 T-089 claimed by B @ 2026-11-26 11:08 PST
 T-090 claimed by B @ 2026-11-26 11:30 PST
 T-088 (bot velocity + locomotion tracks + freeze pause + Studio Pass) claimed by A @ 2026-11-26 11:53 local
+T-089 Studio Pass + R-061 (server-resolved BlockPress on own client) claimed by A @ 2026-11-26 12:11 local
