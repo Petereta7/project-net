@@ -21,7 +21,7 @@
 > isn't running); if Coder B starts, B takes T-068's pure parts (`TouchMath.buildSpikeTo`, `StillpointMath` coverage grid + tests) while A does
 > T-067. **R-024 CLOSED @ 87c12b1; Coder A claimed T-067 (10:08 PM).**
 > **T-068 follow-up DONE @ a16f2e2 (reviewed 11:27 PM: R-039 / R-041 / A-043 fixed, freeze rows in, real-input freeze + click verified). T-068 still needs R-042 + the human's 2-player run (HUMAN.md).**
-> **Then T-080 hitbox accuracy (built; A-044 left) → R-042 Stillpoint map accuracy (human 11:20 PM) → T-082 bot players in Studio (human 11:52 PM) → X-009 Studio boundary check.**
+> **T-068 ACCEPTED 12:03 AM (R-042 fixed; 2-player run owed by the human). Next: A-044 (finishes T-080) → T-082 bot players in Studio (human 11:52 PM) → X-009 Studio boundary check.**
 > **Lane B (Coder B; Coder A after T-082 if B isn't running): T-081 headless bot matches (human 11:52 PM).**
 > **Then R-038 Stillpoint freeze starts at the press (part of the ability, before T-078).**
 > **Then T-079 bug-class guards (30/60/144 fps rows, clock + float32 lint, malformed payloads) — lane B; Coder A if B isn't running.**
@@ -2246,7 +2246,7 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   respected. Console clean.
 
 ### T-068 — Stillpoint, part 2: coverage map (blue / red), click to spike at full power, practice dummies (human)
-- **Status:** BUILT, **not ACCEPTED yet** (reviewed 10:58 PM PST @ 619eddb / b50dcad). The core is right:
+- **Status:** **ACCEPTED 12:03 AM PST** (follow-up a16f2e2 + R-042 9a6f6ef). Owed (explicit, standing rule 5 / class H): the human's 2-player run in HUMAN.md (freeze seen by the other player, reset mid-freeze, rising-blocker map check). Earlier review: BUILT (reviewed 10:58 PM PST @ 619eddb / b50dcad). The core is right:
   - buildSpikeTo lands 0.00 studs from the clicked cell at full speed;
   - the map matches the drawing;
   - the dummy blocker really blocks;

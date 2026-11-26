@@ -578,7 +578,7 @@
   (attribute false) is set before SetTrajectory, so at 0 lag there is no frame with both or neither ball; prediction timeout / reject paths
   are fine for touches (auth always non-nil there).
 
-### R-042 — major (human 11:20 PM PST: "the hitbox accuracy for the Stillpoint ability") — the blue / red map can show red where the ball does get blocked, and is blind to defenders who are moving
+### R-042 — major [FIXED @ 9a6f6ef, verified 12:03 AM PST: 3-way sag test + 240-chord refine, 100-contact scan old 283 wrong → 0, moving defenders via JumpMath.rootAt, server pickTarget snap; Studio 10/10 blue-edge blocked, 10/10 red-edge landed 0.000] (human 11:20 PM PST: "the hitbox accuracy for the Stillpoint ability") — the blue / red map can show red where the ball does get blocked, and is blind to defenders who are moving
 - **Status:** OPEN — lane A, right after T-080 (required before T-068 is ACCEPTED).
 - **Architect offline check:** StillpointMath.coverage with the DummyService blocker, compared against what DummyService actually does live
   (60 Hz chords of the real trajectory, blockSweepFraction tolerance 0, blockIncoming) and against a 240-chord reference, over 5 contacts:
