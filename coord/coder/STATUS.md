@@ -4401,3 +4401,19 @@ Stillpoint 118 uses -> point 91.5 %     invariant failures 0     rejected touche
 - Checks: stylua ✅ · selene 0/0/0 ✅ · `lune run tests/run` 55 specs, 664 passed, 0 failed (2 m 16 s locally) ✅ · rojo build ✅ · analyze.sh exit 0 ✅
 - Animation regression: n/a (no input / timing / pose change; sim + tooling only).
 - Owed (lane A): RecorderService (server, `Config.Debug.RecordMatches`), `NetDebug.RecorderDump()`, a Studio log saved to `.cache/matchlogs/`.
+
+### R-051 — FIXED @ 0405f13 (Coder B)
+- **Fix:** `TouchMath.bodySegment` returns the world segment unchanged when any two of its three roots (rootFrom, rootTo,
+  rootRef) are more than `Config.Net.MaxRootStep` (6 studs) apart. Every body-relative sweep goes through it, so one guard covers
+  the client (`relativeSegment` → ActionController / HitboxVisualizer / BallRenderer), BotService `detect`, MatchSim, and the server's
+  `serverBodySweep` (history gap / teleport across the sweep). Also checking the reference root covers a gap between the history
+  root at t and either sweep end.
+- **Deviation:** `Net.MaxRootStep` is in Config (`Net`, marked TUNE) but **not in TuneList**: TuneList's T-038 header leaves out every
+  `Net.*` value on purpose (lag-comp / anti-cheat limits), and it's a distance, not a gameplay timing. Say if you still want it in the menu.
+- **Tests (RelativeSweep.spec, +3):** a 30-stud root jump → world segment, no block hit on the new box (the unguarded shift would hit);
+  2.4 studs (jump launch at 30 fps) still relative, MaxRootStep ± 0.01 edges; bodySegment with a far reference and serverBodySweep
+  with a 20-stud history gap → world / serverSweepSegment. MatchSim specs unchanged (0 violations).
+- **Checks:** stylua ✅, selene 0/0 ✅, `lune run tests/run` 55 files 668 passed 0 failed ✅, rojo build ✅, analyze.sh exit 0 (only the
+  existing PlaceOwner GetRankInGroupAsync deprecation note).
+- **Studio:** none needed (pure). Optional lane A smoke: practice-mode change with a ball in the air → no touch from the PivotTo.
+- **Next for Coder B:** R-040 (dive stamina edge), then R-045 (+ rewindTime NaN guard).
