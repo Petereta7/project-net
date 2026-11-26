@@ -1,37 +1,82 @@
 # Runs Claude Code (the Coder) in a loop on Windows PowerShell.
 # Usage (from repo root):  powershell -ExecutionPolicy Bypass -File tools\coder-loop.ps1
 # Stop with Ctrl+C, or create the file coord\STOP.
+#
+# Dry run (tests the waits without calling claude or taking the lock), e.g. a forced error that backs off:
+#   powershell -File tools\coder-loop.ps1 -DryRun -PromptFile nope.md -MaxIter 3 -WaitScale 0.05 -Log $env:TEMP\loop-dry.log
+param(
+    [string]$PromptFile = "tools\coder-prompt.md",
+    [int]$MaxIter = 500,
+    [string]$Log = "coord\coder\loop.log",
+    [double]$WaitScale = 1,   # multiplies every wait (dry runs only)
+    [switch]$DryRun           # no claude call, no lock: a missing prompt -> error, otherwise IDLE
+)
 Set-Location (Join-Path $PSScriptRoot "..")
 
-$WorkSleep  = 20
-$IdleSleep  = 600
-$ErrorSleep = 1800
-$MaxIter    = 500
-$Log        = "coord\coder\loop.log"
-$Prompt     = Get-Content "tools\coder-prompt.md" -Raw
-$Lock       = "coord\coder\loop.lock"   # gitignored; holds the PID of the running loop
-$Title      = "Project NET - Coder loop (leave open)"
+$WorkSleep      = 20
+$IdleSleep      = 120
+$ErrorSleepMin  = 120                  # error backoff: 120 -> 240 -> 480 -> 900 max, reset by WORKED / IDLE
+$ErrorSleepMax  = 900
+$PollEvery      = 20                   # during an idle wait: git fetch this often, wake early on a new Architect commit
+$Lock           = "coord\coder\loop.lock"   # gitignored; holds the PID of the running loop
+$Title          = "Project NET - Coder loop (leave open)"
 
-# One Coder loop only: two loops would work on the same task and fight over commits.
-if (Test-Path $Lock) {
-    $lockPid = 0
-    [void][int]::TryParse((Get-Content $Lock -Raw).Trim(), [ref]$lockPid)
-    $proc = Get-Process -Id $lockPid -ErrorAction SilentlyContinue
-    if ($proc -and $proc.Id -ne $PID -and $proc.Name -in @("powershell", "pwsh")) {
-        Write-Host "Another Coder loop is already running (PID $lockPid) - not starting a second one."
-        exit 0
+function Write-Log([string]$line) { Write-Host $line; Add-Content $Log $line }
+
+# Unix time of the newest Architect commit on origin/main (0 if none / fetch failed).
+function Get-ArchitectTime {
+    git fetch -q origin 2>$null | Out-Null
+    $t = (git log -1 --format=%ct --grep="^architect" origin/main 2>$null | Out-String).Trim()
+    $n = 0; [void][long]::TryParse($t, [ref]$n); return $n
+}
+
+# Sleeps $seconds (scaled). Returns early on coord\STOP, or (when $wakeOnArchitect) when an Architect commit newer
+# than $since lands on origin/main.
+function Wait-Loop([string]$why, [double]$seconds, [bool]$wakeOnArchitect, [long]$since) {
+    $total = [math]::Max(0, $seconds * $WaitScale)
+    Write-Log "-> wait $([math]::Round($seconds)) s ($why)$(if ($WaitScale -ne 1) { " x$WaitScale" })"
+    $deadline = (Get-Date).AddSeconds($total)
+    $nextPoll = (Get-Date).AddSeconds($PollEvery * $WaitScale)
+    while ((Get-Date) -lt $deadline) {
+        if (Test-Path "coord\STOP") { return }
+        if ($wakeOnArchitect -and -not $DryRun -and (Get-Date) -ge $nextPoll) {
+            $nextPoll = (Get-Date).AddSeconds($PollEvery * $WaitScale)
+            if ((Get-ArchitectTime) -gt $since) { Write-Log "-> new Architect commit - skipping the rest of the wait"; return }
+        }
+        Start-Sleep -Milliseconds ([math]::Min(1000, [math]::Max(10, ($deadline - (Get-Date)).TotalMilliseconds)))
     }
 }
-Set-Content $Lock $PID
 
+# One Coder loop only: two loops would work on the same task and fight over commits.
+if (-not $DryRun) {
+    if (Test-Path $Lock) {
+        $lockPid = 0
+        [void][int]::TryParse((Get-Content $Lock -Raw).Trim(), [ref]$lockPid)
+        $proc = Get-Process -Id $lockPid -ErrorAction SilentlyContinue
+        if ($proc -and $proc.Id -ne $PID -and $proc.Name -in @("powershell", "pwsh")) {
+            Write-Host "Another Coder loop is already running (PID $lockPid) - not starting a second one."
+            exit 0
+        }
+    }
+    Set-Content $Lock $PID
+}
+
+$errorStreak = 0
 try {
 for ($i = 1; $i -le $MaxIter; $i++) {
     $host.UI.RawUI.WindowTitle = $Title   # claude renames the window; put the name back every iteration
     if (Test-Path "coord\STOP") { Write-Host "coord\STOP found - exiting."; exit 0 }
-    $header = "=== iteration $i  $(Get-Date) ==="
-    Write-Host $header; Add-Content $Log $header
+    Write-Log "=== iteration $i  $(Get-Date) ==="
+    $iterStart = [DateTimeOffset]::Now.ToUnixTimeSeconds()
 
-    $out = (& claude -p $Prompt --permission-mode auto --max-turns 250 2>&1 | Out-String)
+    if (-not (Test-Path $PromptFile)) {
+        $out = "prompt file not found: $PromptFile"
+    } elseif ($DryRun) {
+        $out = "dry run`nLOOP_RESULT: IDLE"
+    } else {
+        $Prompt = Get-Content $PromptFile -Raw
+        $out = (& claude -p $Prompt --permission-mode auto --max-turns 250 2>&1 | Out-String)
+    }
     Add-Content $Log $out
     $m = [regex]::Matches($out, "LOOP_RESULT: [A-Z]+")
     $result = if ($m.Count -gt 0) { $m[$m.Count - 1].Value } else { "" }
@@ -39,14 +84,20 @@ for ($i = 1; $i -le $MaxIter; $i++) {
 
     if (-not $result -and $out -match "max turns") {
         Write-Host "-> hit the turn limit; continuing the same task next iteration"
-        Start-Sleep -Seconds $WorkSleep
+        $errorStreak = 0
+        Wait-Loop "turn limit" $WorkSleep $false 0
         continue
     }
     if     ($result -like "*STOP*")   { exit 0 }
-    elseif ($result -like "*WORKED*") { Start-Sleep -Seconds $WorkSleep }
-    elseif ($result -like "*IDLE*")   { Start-Sleep -Seconds $IdleSleep }
-    else   { Get-Content $Log -Tail 5; Start-Sleep -Seconds $ErrorSleep }
+    elseif ($result -like "*WORKED*") { $errorStreak = 0; Wait-Loop "worked" $WorkSleep $false 0 }
+    elseif ($result -like "*IDLE*")   { $errorStreak = 0; Wait-Loop "idle" $IdleSleep $true $iterStart }
+    else {
+        Get-Content $Log -Tail 5
+        $wait = [math]::Min($ErrorSleepMax, $ErrorSleepMin * [math]::Pow(2, $errorStreak))
+        $errorStreak++
+        Wait-Loop "error #$errorStreak, backoff" $wait $false 0
+    }
 }
 } finally {
-    Remove-Item $Lock -ErrorAction SilentlyContinue
+    if (-not $DryRun) { Remove-Item $Lock -ErrorAction SilentlyContinue }
 }

@@ -6,8 +6,10 @@ set -u
 cd "$(dirname "$0")/.."
 
 WORK_SLEEP=${WORK_SLEEP:-20}      # seconds to wait after an iteration that did work
-IDLE_SLEEP=${IDLE_SLEEP:-600}     # seconds to wait when nothing to do (waiting for Architect review)
-ERROR_SLEEP=${ERROR_SLEEP:-1800}  # seconds to wait after an error / usage limit
+IDLE_SLEEP=${IDLE_SLEEP:-120}     # seconds to wait when nothing to do (wakes early on a new Architect commit)
+ERROR_MIN=${ERROR_MIN:-120}       # error / usage-limit backoff: 120 -> 240 -> 480 -> 900 max, reset by WORKED / IDLE
+ERROR_MAX=${ERROR_MAX:-900}
+POLL_EVERY=${POLL_EVERY:-20}      # during an idle wait: git fetch this often
 MAX_ITER=${MAX_ITER:-500}
 LOG=coord/coder/loop.log
 LOCK=coord/coder/loop.lock  # gitignored; holds the PID of the running loop
@@ -23,9 +25,27 @@ fi
 echo $$ > "$LOCK"
 trap 'rm -f "$LOCK"' EXIT
 
+log() { echo "$1" | tee -a "$LOG"; }
+architect_time() { git fetch -q origin 2>/dev/null; git log -1 --format=%ct --grep='^architect' origin/main 2>/dev/null || echo 0; }
+# wait_loop <why> <seconds> [since]: sleeps; returns early on coord/STOP or (with since) a newer Architect commit.
+wait_loop() {
+  log "-> wait $2 s ($1)"
+  local end=$((SECONDS + $2)) next=$((SECONDS + POLL_EVERY))
+  while [ "$SECONDS" -lt "$end" ]; do
+    [ -f coord/STOP ] && return
+    if [ -n "${3:-}" ] && [ "$SECONDS" -ge "$next" ]; then
+      next=$((SECONDS + POLL_EVERY))
+      if [ "$(architect_time)" -gt "$3" ] 2>/dev/null; then log "-> new Architect commit - skipping the rest of the wait"; return; fi
+    fi
+    sleep 1
+  done
+}
+
+error_streak=0
 for ((i = 1; i <= MAX_ITER; i++)); do
   if [ -f coord/STOP ]; then echo "coord/STOP found - exiting."; exit 0; fi
-  echo "=== iteration $i  $(date) ===" | tee -a "$LOG"
+  log "=== iteration $i  $(date) ==="
+  iter_start=$(date +%s)
 
   out=$(claude -p "$(cat tools/coder-prompt.md)" --permission-mode auto --max-turns 250 2>&1)
   printf '%s\n' "$out" >> "$LOG"
@@ -33,12 +53,14 @@ for ((i = 1; i <= MAX_ITER; i++)); do
   echo "-> ${result:-no LOOP_RESULT (error or usage limit?)}"
 
   if [ -z "$result" ] && printf '%s' "$out" | grep -qi "max turns"; then
-    echo "-> hit the turn limit; continuing the same task next iteration"; sleep "$WORK_SLEEP"; continue
+    echo "-> hit the turn limit; continuing the same task next iteration"; error_streak=0; wait_loop "turn limit" "$WORK_SLEEP"; continue
   fi
   case "$result" in
     *STOP*)   exit 0 ;;
-    *WORKED*) sleep "$WORK_SLEEP" ;;
-    *IDLE*)   sleep "$IDLE_SLEEP" ;;
-    *)        tail -5 "$LOG"; sleep "$ERROR_SLEEP" ;;
+    *WORKED*) error_streak=0; wait_loop worked "$WORK_SLEEP" ;;
+    *IDLE*)   error_streak=0; wait_loop idle "$IDLE_SLEEP" "$iter_start" ;;
+    *)        tail -5 "$LOG"
+              w=$((ERROR_MIN << (error_streak < 3 ? error_streak : 3))); [ "$w" -gt "$ERROR_MAX" ] && w=$ERROR_MAX
+              error_streak=$((error_streak + 1)); wait_loop "error #$error_streak, backoff" "$w" ;;
   esac
 done

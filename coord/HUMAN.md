@@ -125,3 +125,6 @@
   4. Optional, to do that check yourself (it drops Studio's connection once): in the repo, run
      `Copy-Item src\shared\Config.luau $env:TEMP\c.luau; Move-Item -Force $env:TEMP\c.luau src\shared\Config.luau` a few times. Within ~5 s
      `logs\rojo.log` should show `ROJO PANIC` and then `starting rojo serve`, and then you click Connect.
+- [ ] (T-073 / Coder, 2026-11-25) **Restart the Coder loop once** to get the faster waits (idle 10 min → 2 min, errors 30 min → 2/4/8/15 min,
+  idle wait ends early when the Architect pushes). The running window keeps the old waits until it's restarted: Ctrl+C it after an iteration
+  ends (when it says `-> wait ...`), then start it again the usual way.

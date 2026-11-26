@@ -2699,3 +2699,18 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
   Say if you want it; it's small.
 - **Studio:** one case measured (Space pressed 0.49 s before touchdown, held): JumpCharge hold +15.0 ms (1 frame) after touchdown. The
   exact −3 / −1 / +0 / +1 frame presses weren't run separately. The harness covers them offline. Owed if you want them live.
+
+### T-073 — DONE @ SHA — coder loop: shorter idle / error waits
+- `tools/coder-loop.ps1`: `$IdleSleep` 600 → **120**; errors back off **120 → 240 → 480 → 900 s max**, reset by WORKED / IDLE / turn limit;
+  `$WorkSleep` 20 kept. Every wait is logged in `coord\coder\loop.log` (`-> wait 120 s (idle)`, `-> wait 240 s (error #2, backoff)`).
+  The idle wait runs `git fetch` every 20 s and ends early when origin/main has an `architect…` commit newer than the iteration's start
+  (`-> new Architect commit - skipping the rest of the wait`). All waits also end on `coord\STOP`.
+- New params for testing: `-DryRun` (no claude call, no lock), `-PromptFile`, `-MaxIter`, `-Log`, `-WaitScale`. Prompt file is now read
+  each iteration, so a missing one counts as an error instead of killing the loop.
+- `tools/coder-loop.sh` mirrored (IDLE 120, same backoff, same early wake; env overrides `ERROR_MIN` / `ERROR_MAX` / `POLL_EVERY`).
+  `bash -n` clean; not run end-to-end (it calls claude).
+- **Pass check (dry run):** `coder-loop.ps1 -DryRun -PromptFile nope.md -MaxIter 5 -WaitScale 0.01` → log shows
+  `wait 120 s (error #1)`, `240 (#2)`, `480 (#3)`, `900 (#4)`, `900 (#5)`; then `-DryRun -MaxIter 1` (prompt present) → `wait 120 s (idle)`.
+  Architect-time query checked live: returns 1795665882 = 5f5e166 `architect: T-073 …`.
+- The loop that is running now keeps the old waits until restarted → HUMAN.md line.
+- Checks: stylua ✅, selene 0/0/0 ✅, lune 419 passed / 0 failed ✅, rojo build ✅. Playtest: n/a (no game code).
