@@ -2122,7 +2122,7 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
   now 11.5–13.3. T-051's 9.73 already worked, so I don't expect a clamp, but the measured apex will confirm it.
 - **Checks:** stylua ✓, selene 0 / 0 / 0, lune **350 / 0**, rojo build ✓.
 
-### T-061 — DONE @ bd92618 (playtest run; **running full apex out of tolerance**, see "Not met")
+### T-061 — DONE @ 27f8440 (rebased from bd92618; playtest run; **running full apex out of tolerance**, see "Not met")
 - **Config.Jump:** `MaxHeight` **13.000000000000039** (standing full, the literal), new `RunMaxHeight` **14.8** (running full), `MinHeight`
   **5.571** / new `RunMinHeight` **6.343** (`-- T-061 PROVISIONAL (ratio of the T-051 tap 4.8 / 11.2), replace with SPIKED tap numbers`),
   new `RunSpeedThreshold` **20** (TUNE). T-057's "no running bonus" comment removed; "no player-height scaling" kept. All five in TuneList
