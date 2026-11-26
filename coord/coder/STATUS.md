@@ -3358,10 +3358,10 @@ full-power spike to that cell and the world unfreezes. Practice dummies (key 4) 
   - Not tested: other players' views and real opponents (single-client Play Solo). A real key-1 press from a human jump was not driven;
     the debug bridge stands in.
 
-### T-068 follow-up (R-039 + R-041 + A-043 + owed Pass items) — DONE @ a16f2e2 (Coder A)
+### T-068 follow-up (R-039 + R-041 + A-043 + owed Pass items) — DONE @ f4210ec (Coder A)
 These are T-068's owed items 1, 2, 3, 5, 6 and 7. Item 4 (the 2-player run) is **owed to the human** (MCP can only run Play Solo; request
 added to HUMAN.md).
-- **R-039 FIXED @ a16f2e2.**
+- **R-039 FIXED @ f4210ec.**
   - Pure `TechniqueMath.freezeExit(event, sameBall)` → `{ unfreeze, anchorNew, drop, spikeLost }`. Events: pick / timeout / left / practice /
     other_respawn / other_join.
   - The freeze stores its trajectory (`state.traj`). The drop and spike_lost happen only if `BallService:GetLiveTrajectory() == state.traj`,
@@ -3372,7 +3372,7 @@ added to HUMAN.md).
     (respawn|join)`. The hitter's own respawn still ends the freeze ("left").
   - `FreezeController`: our own `CharacterAdded` while frozen → anchor the new root and hold it with zero velocity.
   - Test: the class-D table in `Stillpoint.spec` (9 rows: each exit × same / new ball).
-- **R-041 FIXED @ a16f2e2.**
+- **R-041 FIXED @ f4210ec.**
   - Every pick that passes the rate limit and the table check is answered on `TechniqueResult { kind = "pick", result = "picked" | reason }`.
     `ActionController` ignores answers with a kind.
   - Client pick state (`StillpointMath.newPickState / canSendPick / pickSent / pickAnswered`): idle → waiting → accepted. A reject → idle,
