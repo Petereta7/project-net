@@ -2090,3 +2090,7 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
   5. Grounded for the hit = the rewound sample's permissive `grounded` flag (as for the receive), rejection reason `airborne`.
   6. No serve body animation yet (no PoseEvent for the floater swing) and no serve sphere in HitboxVisualizer. Easy follow-ups if wanted.
 - **Playtest:** skipped. Studio is in a Play session (human), checked twice this iteration. X-005 is still not run for the same reason.
+- **A-037 @ 7b37d52:** `Rules` rally state gets `serveLive` (set by the Serve, cleared by the other team's first touch); a serving-team touch
+  while it's set faults **`ServeTouch`** (the server too, ahead of DoubleTouch; blocks and 1v1 included; state unchanged). The old
+  "server touches own serve → DoubleTouch" test now expects ServeTouch; +2 tests (teammate first touch, serveLive cleared). lune **350 / 0**.
+  T-048 code SHA after the rebase onto 83fa455: ac5e6a3. Rules is still not called by the live game (rally loop = next batch).
