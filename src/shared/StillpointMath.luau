@@ -12,6 +12,11 @@
 --       root and facing,
 -- each with the defender's Zone hitbox multiplier (R-041: StillpointMath.zoneHitboxMult of its NetZoneUntil), the same swept-box tests TouchService uses (ball radius added, no latency tolerance). Otherwise open (red).
 --
+-- R-042: a path piece whose chord passes within the piece's sag bound of a box edge is re-tested in
+-- finer sub-pieces (REFINE_LEVELS), so a path grazing a box edge isn't lost in a chord's sag. An airborne defender with `motion`
+-- (the velocity the freeze stored) is tested by the ball's move relative to the root it will have after the unfreeze
+-- (JumpMath.rootAt, the floated jump's gravity); grounded defenders stay where they stand.
+--
 -- Pick (server): StillpointMath.pickTargetReason checks the untrusted target, StillpointMath.pickReason orders the
 -- checks (not_frozen, wrong_player, late, malformed / out_of_court, no_path).
 
@@ -21,17 +26,35 @@ local TouchMath = require("./TouchMath")
 local Trajectory = require("./Trajectory")
 local BallSim = require("./BallSim")
 local Zone = require("./Zone")
+local JumpMath = require("./JumpMath")
 
 local StillpointMath = {}
 
 -- A defender as the map sees it: frozen root CFrame, whether its block box is active, whether its receive box counts
--- (grounded at the freeze, A-043), its Zone hitbox multiplier.
+-- (grounded at the freeze, A-043), its Zone hitbox multiplier, and (R-042, airborne only) how it moves after the
+-- unfreeze.
+export type Motion = {
+	vel: Vector3, -- root velocity stored by the freeze (Net.Freeze defenders)
+	g: number, -- character gravity (Workspace.Gravity)
+	w: number, -- jump float window (JumpMath.windowFromTime)
+	c: number, -- Jump.FloatGravityCut
+	floorY: number, -- standing root height (it lands there)
+}
+
 export type Defender = {
 	root: CFrame,
 	block: boolean,
 	receive: boolean,
 	hitboxMult: number,
+	motion: Motion?,
 }
+
+-- R-042: a path piece near a defender is split into REFINE_LEVELS[1] sub-pieces, each of those still near into
+-- REFINE_LEVELS[2], ... (8 pieces x 6 x 5 = the 240-chord reference grid near a box; chord sag there ≈ 2e-4 stud).
+-- {} = the plain T-068 chords.
+StillpointMath.REFINE_LEVELS = { 6, 5 }
+-- R-042: slack added to a piece's sag bound (studs).
+local SAG_SLACK = 0.05
 
 export type Cell = {
 	pos: Vector3, -- cell centre on the floor (Y = 0)
@@ -89,6 +112,8 @@ export type DefenderBoxes = {
 	boxes: { { kind: string, cframe: CFrame, size: Vector3 } },
 	centre: Vector3,
 	radius: number,
+	pos: Vector3, -- frozen root position
+	motion: Motion?,
 }
 
 function StillpointMath.prepare(defenders: { Defender }): { DefenderBoxes }
@@ -121,7 +146,13 @@ function StillpointMath.prepare(defenders: { Defender }): { DefenderBoxes }
 			end
 		end
 		local centre = (lo + hi) / 2
-		table.insert(out, { boxes = boxes, centre = centre, radius = (hi - centre).Magnitude })
+		table.insert(out, {
+			boxes = boxes,
+			centre = centre,
+			radius = (hi - centre).Magnitude,
+			pos = d.root.Position,
+			motion = d.motion,
+		})
 	end
 	return out
 end
@@ -144,9 +175,22 @@ local function segmentDistance2(
 	return ex * ex + ey * ey + ez * ez
 end
 
+-- R-042: how far a prepared defender's root has moved `dt` seconds after the unfreeze (zero when it doesn't move).
+function StillpointMath.offsetAt(d: DefenderBoxes, dt: number): Vector3
+	local m = d.motion
+	if not m then
+		return Vector3.zero
+	end
+	return JumpMath.rootAt(d.pos, m.vel, dt, m.g, m.w, m.c, m.floorY) - d.pos
+end
+
 -- Does the path `traj` (from its t0 to its landing) touch a prepared defender's block box (active only) or receive
 -- box? The swept test is TouchMath.segmentHitsBox with the ball radius added, as in TouchMath.blockSweepFraction /
 -- receiveSweepFraction (no latency tolerance). Returns "block", "receive" or nil.
+-- R-042: `segments` coarse pieces, each with a sag bound s (how far the real path can be from its chord): a chord
+-- that touches a box shrunk by s is covered, one that misses the box grown by s is not, and only the pieces in
+-- between are split by StillpointMath.REFINE_LEVELS (the finest pieces: the plain chord test). A moving defender:
+-- the ball's move relative to its root (JumpMath.rootAt at both ends), its gravity added to the sag bound.
 function StillpointMath.pathCoveredByPrepared(
 	traj: Trajectory.Trajectory,
 	prepared: { DefenderBoxes },
@@ -159,32 +203,125 @@ function StillpointMath.pathCoveredByPrepared(
 	local p0, v0, g, k = traj.p0, traj.v0, traj.gravity, traj.drag
 	local dragged = k >= Trajectory.DRAG_EPSILON
 	local vty = if dragged then -g / k else 0
+	local curved = traj.curves ~= nil
 	local function sample(dt: number): (number, number, number)
+		if curved then
+			local q = Trajectory.positionAt(traj, traj.t0 + dt)
+			return q.X, q.Y, q.Z
+		end
 		if dragged then
 			local reach = (1 - math.exp(-k * dt)) / k
 			return p0.X + v0.X * reach, p0.Y + vty * dt + (v0.Y - vty) * reach, p0.Z + v0.Z * reach
 		end
 		return p0.X + v0.X * dt, p0.Y + v0.Y * dt - 0.5 * g * dt * dt, p0.Z + v0.Z * dt
 	end
-	local curved = traj.curves ~= nil
+	-- R-042: acceleration bound for a chord's sag (accel · dt² / 8): gravity + drag x a speed bound. Curves add the
+	-- measured mid-chord deviation. A moving defender adds its own gravity (the ball's path relative to it is tested).
+	local accel = math.abs(g) + (if dragged then k * (v0.Magnitude + math.abs(g) * span) else 0)
+	local levels = StillpointMath.REFINE_LEVELS
+
+	-- The piece ta -> tb (chord a -> b) against d's boxes. sag = 0: the plain chord test (the finest level). sag > 0:
+	-- (kind, true) when the chord touches a box shrunk by sag (the real path does too), (nil, true) when it only
+	-- touches a box grown by sag (undecided: split), (nil, false) when it misses the grown boxes (the path does too).
+	local function classify(
+		d: DefenderBoxes,
+		ta: number,
+		tb: number,
+		ax: number,
+		ay: number,
+		az: number,
+		bx: number,
+		by: number,
+		bz: number,
+		sag: number
+	): (string?, boolean)
+		local from, to = Vector3.new(ax, ay, az), Vector3.new(bx, by, bz)
+		if d.motion then
+			from -= StillpointMath.offsetAt(d, ta)
+			to -= StillpointMath.offsetAt(d, tb)
+		end
+		local reach = d.radius + sag
+		if segmentDistance2(from.X, from.Y, from.Z, to.X, to.Y, to.Z, d.centre) > reach * reach then
+			return nil, false
+		end
+		local undecided = false
+		for _, b in d.boxes do
+			if TouchMath.segmentHitsBox(from, to, b.cframe, b.size, inflate + sag) then
+				if sag <= 0 then
+					return b.kind, true
+				end
+				local minHalf = math.min(b.size.X, b.size.Y, b.size.Z) / 2
+				if
+					inflate - sag > -minHalf
+					and TouchMath.segmentHitsBox(from, to, b.cframe, b.size, inflate - sag)
+				then
+					return b.kind, true
+				end
+				undecided = true
+			end
+		end
+		return nil, undecided
+	end
+
+	-- d against the piece ta -> tb at refinement `level`: decided by classify, or split by levels[level] when
+	-- undecided; past the last level the plain chord decides.
+	local function hits(
+		d: DefenderBoxes,
+		level: number,
+		ta: number,
+		tb: number,
+		ax: number,
+		ay: number,
+		az: number,
+		bx: number,
+		by: number,
+		bz: number
+	): string?
+		local n = levels[level]
+		if not n then
+			return (classify(d, ta, tb, ax, ay, az, bx, by, bz, 0))
+		end
+		local dt = tb - ta
+		local motion = d.motion
+		local sag = (accel + (if motion then motion.g else 0)) * dt * dt / 8 + SAG_SLACK
+		if curved then
+			local mx, my, mz = sample((ta + tb) / 2)
+			local dx, dy, dz = mx - (ax + bx) / 2, my - (ay + by) / 2, mz - (az + bz) / 2
+			sag += 1.5 * math.sqrt(dx * dx + dy * dy + dz * dz)
+		end
+		local kind, undecided = classify(d, ta, tb, ax, ay, az, bx, by, bz, sag)
+		if kind or not undecided then
+			return kind
+		end
+		local h = dt / n
+		local sx, sy, sz = ax, ay, az
+		for i = 1, n do
+			local t0 = ta + h * (i - 1)
+			local t1, ex, ey, ez
+			if i == n then
+				t1, ex, ey, ez = tb, bx, by, bz
+			else
+				t1 = ta + h * i
+				ex, ey, ez = sample(t1)
+			end
+			local subKind = hits(d, level + 1, t0, t1, sx, sy, sz, ex, ey, ez)
+			if subKind then
+				return subKind
+			end
+			sx, sy, sz = ex, ey, ez
+		end
+		return nil
+	end
+
+	local piece = span / segments
 	local ax, ay, az = p0.X, p0.Y, p0.Z
 	for s = 1, segments do
-		local dt = span * s / segments
-		local bx, by, bz
-		if curved then
-			local q = Trajectory.positionAt(traj, traj.t0 + dt)
-			bx, by, bz = q.X, q.Y, q.Z
-		else
-			bx, by, bz = sample(dt)
-		end
+		local ta, tb = piece * (s - 1), piece * s
+		local bx, by, bz = sample(tb)
 		for _, d in prepared do
-			if segmentDistance2(ax, ay, az, bx, by, bz, d.centre) <= d.radius * d.radius then
-				local from, to = Vector3.new(ax, ay, az), Vector3.new(bx, by, bz)
-				for _, b in d.boxes do
-					if TouchMath.segmentHitsBox(from, to, b.cframe, b.size, inflate) then
-						return b.kind
-					end
-				end
+			local kind = hits(d, 1, ta, tb, ax, ay, az, bx, by, bz)
+			if kind then
+				return kind
 			end
 		end
 		ax, ay, az = bx, by, bz
@@ -291,6 +428,21 @@ function StillpointMath.pickTargetReason(target: unknown, side: number): string?
 		return "out_of_court"
 	end
 	return nil
+end
+
+-- R-042 Fix 3: the server's spike target for an untrusted pick: the centre of the map cell it falls in
+-- (snapToCell), so the spike lands on the coloured cell whatever point the client sent. Returns (centre, nil) or
+-- (nil, reason): pickTargetReason's, or "out_of_court" when the point is in the court but not in a drawn-grid cell.
+function StillpointMath.pickTarget(target: unknown, side: number, cellSize: number): (Vector3?, string?)
+	local reason = StillpointMath.pickTargetReason(target, side)
+	if reason then
+		return nil, reason
+	end
+	local centre = StillpointMath.snapToCell(target :: Vector3, side, cellSize)
+	if not centre then
+		return nil, "out_of_court"
+	end
+	return centre, nil
 end
 
 -- First failing pick check, nil = accept. Order: not_frozen, wrong_player, late (realNow >= untilT), the target

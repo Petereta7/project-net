@@ -1,0 +1,258 @@
+--!strict
+-- R-042 Stillpoint map accuracy: the map (StillpointMath.coverage, 8 coarse pieces refined near a box) against a
+-- 240-chord reference that tests the boxes the way TouchService / DummyService do (blockSweepFraction /
+-- receiveSweepFraction, tolerance 0); airborne defenders moving after the unfreeze; the server's pick snap.
+
+local Config = require("../src/shared/Config")
+local JumpMath = require("../src/shared/JumpMath")
+local StillpointMath = require("../src/shared/StillpointMath")
+local TouchMath = require("../src/shared/TouchMath")
+local Trajectory = require("../src/shared/Trajectory")
+local expect = require("./expect")
+
+local SIDE_A = -1
+local REF_CHORDS = 240
+local G = 196.2
+local CUT = Config.Jump.FloatGravityCut
+local W = JumpMath.windowFromTime(Config.Jump.FloatTime, G, CUT)
+local STANDING_Y = 3
+
+local function facingMinusX(pos: Vector3): CFrame
+	return CFrame.lookAt(pos, pos - Vector3.xAxis)
+end
+
+local BLOCKER = facingMinusX(
+	Vector3.new(Config.Techniques.Stillpoint.DummyBlockerX, Config.Techniques.Stillpoint.DummyBlockerRootY, 0)
+)
+
+-- The R-042 table's contacts.
+local CONTACTS = {
+	Vector3.new(-2, 12.5, 0),
+	Vector3.new(-3, 12.6, 8),
+	Vector3.new(-4, 13.5, -10),
+	Vector3.new(-6, 12, 15),
+	Vector3.new(-1.5, 14, 3),
+	-- Two from the Coder's 100-contact scan where the plain 8-chord map was wrong (false blue: the chord sags into the box top).
+	Vector3.new(-3.5, 13.5, 0),
+	Vector3.new(-1.5, 15, 0),
+}
+
+-- Reference: REF_CHORDS chords of the real path (Trajectory.positionAt), each tested like the live code
+-- (block / receive sweep, tolerance 0). A moving defender: the ball's move relative to its root (rootAt at both ends).
+-- A chord farther than every box's corner radius (+ ball radius) from the box centres can't touch them (exact skip).
+local function bounds(d: StillpointMath.Defender): { { c: Vector3, r: number } }
+	local out = {}
+	local ball = Config.Ball.Diameter / 2
+	if d.block then
+		local cf, size = TouchMath.blockBox(d.root, d.hitboxMult)
+		table.insert(out, { c = cf.Position, r = (size / 2).Magnitude + ball * math.sqrt(3) + 1e-3 })
+	end
+	if d.receive then
+		local cf, size = TouchMath.receiveBox(d.root, d.hitboxMult)
+		table.insert(out, { c = cf.Position, r = (size / 2).Magnitude + ball * math.sqrt(3) + 1e-3 })
+	end
+	return out
+end
+
+local function chordNear(a: Vector3, b: Vector3, spheres: { { c: Vector3, r: number } }): boolean
+	local ab = b - a
+	local len2 = ab:Dot(ab)
+	for _, s in spheres do
+		local t = if len2 > 1e-12 then math.clamp((s.c - a):Dot(ab) / len2, 0, 1) else 0
+		if (a + ab * t - s.c).Magnitude <= s.r then
+			return true
+		end
+	end
+	return false
+end
+
+local function reference(
+	traj: Trajectory.Trajectory,
+	flight: number,
+	defenders: { StillpointMath.Defender }
+): string?
+	local spheres = {}
+	for n, d in defenders do
+		spheres[n] = bounds(d)
+	end
+	local prev = Trajectory.positionAt(traj, traj.t0)
+	for i = 1, REF_CHORDS do
+		local ta, tb = flight * (i - 1) / REF_CHORDS, flight * i / REF_CHORDS
+		local nextPos = Trajectory.positionAt(traj, traj.t0 + tb)
+		for n, d in defenders do
+			local from, to = prev, nextPos
+			local m = d.motion
+			if m then
+				local p = d.root.Position
+				from -= JumpMath.rootAt(p, m.vel, ta, m.g, m.w, m.c, m.floorY) - p
+				to -= JumpMath.rootAt(p, m.vel, tb, m.g, m.w, m.c, m.floorY) - p
+			end
+			if not chordNear(from, to, spheres[n]) then
+				continue
+			end
+			if d.block and TouchMath.blockSweepFraction(from, to, d.root, d.hitboxMult, 0) then
+				return "block"
+			end
+			if d.receive and TouchMath.receiveSweepFraction(from, to, d.root, d.hitboxMult, 0) then
+				return "receive"
+			end
+		end
+		prev = nextPos
+	end
+	return nil
+end
+
+-- Map vs reference over every cell: (cells, differ, map blue, reference blue).
+local function compare(
+	contact: Vector3,
+	defenders: { StillpointMath.Defender }
+): (number, number, number, number)
+	local map = StillpointMath.coverage(contact, SIDE_A, 1, defenders, Config.Techniques.Stillpoint.CellSize)
+	local differ, blue, refBlue = 0, 0, 0
+	for _, c in map do
+		local traj, _, flight = TouchMath.buildSpikeTo(contact, c.pos, 1, SIDE_A)
+		local ref = reference(traj :: Trajectory.Trajectory, flight :: number, defenders)
+		if (ref ~= nil) ~= c.covered then
+			differ += 1
+		end
+		blue += if c.covered then 1 else 0
+		refBlue += if ref then 1 else 0
+	end
+	return #map, differ, blue, refBlue
+end
+
+return function(test)
+	test("map = 240-chord reference in every cell (5 contacts, the dummy blocker)", function()
+		local defenders: { StillpointMath.Defender } =
+			{ { root = BLOCKER, block = true, receive = false, hitboxMult = 1 } }
+		local oldLevels = StillpointMath.REFINE_LEVELS
+		local oldTotal = 0
+		for _, contact in CONTACTS do
+			StillpointMath.REFINE_LEVELS = {} -- the T-068 map (8 plain chords), for the report
+			local _, oldDiffer = compare(contact, defenders)
+			oldTotal += oldDiffer
+			StillpointMath.REFINE_LEVELS = oldLevels
+			local start = os.clock()
+			local cells, differ, blue, refBlue = compare(contact, defenders)
+			print(
+				string.format(
+					"    contact (%g, %g, %g): %d cells, %d blue (ref %d), differ %d (8 plain chords: %d) [%.0f ms]",
+					contact.X,
+					contact.Y,
+					contact.Z,
+					cells,
+					blue,
+					refBlue,
+					differ,
+					oldDiffer,
+					(os.clock() - start) * 1000
+				)
+			)
+			expect.equal(differ, 0, `contact {contact}: map vs reference`)
+		end
+		StillpointMath.REFINE_LEVELS = oldLevels
+		expect.truthy(
+			oldTotal > 0,
+			"the plain 8-chord map missed cells on these contacts (the refinement matters)"
+		)
+	end)
+
+	test("map = reference with grounded receivers too (unchanged by the motion code)", function()
+		local defenders: { StillpointMath.Defender } = {
+			{ root = BLOCKER, block = true, receive = false, hitboxMult = 1 },
+			{
+				root = facingMinusX(Vector3.new(30, STANDING_Y, 10)),
+				block = false,
+				receive = true,
+				hitboxMult = 1,
+			},
+			{
+				root = facingMinusX(Vector3.new(45, STANDING_Y, -15)),
+				block = false,
+				receive = true,
+				hitboxMult = 1.15,
+			},
+		}
+		local _, differ = compare(Vector3.new(-4, 13, 2), defenders)
+		expect.equal(differ, 0, "map vs reference")
+	end)
+
+	test(
+		"a blocker frozen rising (vy +40, at the dummy height) covers where it will be, not where it froze",
+		function()
+			local pos = Vector3.new(
+				Config.Techniques.Stillpoint.DummyBlockerX,
+				Config.Techniques.Stillpoint.DummyBlockerRootY,
+				0
+			)
+			local frozen: StillpointMath.Defender =
+				{ root = facingMinusX(pos), block = true, receive = false, hitboxMult = 1 }
+			local moving: StillpointMath.Defender = {
+				root = facingMinusX(pos),
+				block = true,
+				receive = false,
+				hitboxMult = 1,
+				motion = { vel = Vector3.new(0, 40, 0), g = G, w = W, c = CUT, floorY = STANDING_Y },
+			}
+			local contact = Vector3.new(-8, 15, 0)
+			local size = Config.Techniques.Stillpoint.CellSize
+			local still = StillpointMath.coverage(contact, SIDE_A, 1, { frozen }, size)
+			local moved = StillpointMath.coverage(contact, SIDE_A, 1, { moving }, size)
+			expect.equal(#still, #moved, "same drawn cells")
+			local onlyFuture, onlyFrozen = 0, 0
+			for n, c in moved do
+				local s = still[n]
+				expect.equal(s.pos, c.pos, "same cell order")
+				if c.covered ~= s.covered then
+					local traj, _, flight = TouchMath.buildSpikeTo(contact, c.pos, 1, SIDE_A)
+					local ref = reference(traj :: Trajectory.Trajectory, flight :: number, { moving })
+					expect.equal(ref ~= nil, c.covered, `moving reference at {c.pos}`)
+					if c.covered then
+						onlyFuture += 1
+					else
+						onlyFrozen += 1
+					end
+				end
+			end
+			print(
+				string.format(
+					"    rising blocker: %d cells blue only behind its future box, %d only behind its frozen box",
+					onlyFuture,
+					onlyFrozen
+				)
+			)
+			expect.truthy(onlyFuture > 0, "cells behind the future box are blue")
+			expect.truthy(onlyFrozen > 0, "cells behind the frozen box only are red")
+			-- The moving map agrees with the moving reference everywhere.
+			local _, differ = compare(contact, { moving })
+			expect.equal(differ, 0, "moving map vs reference")
+		end
+	)
+
+	test("a grounded receiver is unchanged (no motion)", function()
+		local r: StillpointMath.Defender = {
+			root = facingMinusX(Vector3.new(30, STANDING_Y, 6)),
+			block = false,
+			receive = true,
+			hitboxMult = 1,
+		}
+		local prepared = StillpointMath.prepare({ r })
+		expect.equal(StillpointMath.offsetAt(prepared[1], 0.3), Vector3.zero, "no offset")
+	end)
+
+	test("pick: the server spikes to the centre of the cell the point falls in", function()
+		local rows: { { target: unknown, centre: Vector3?, reason: string? } } = {
+			{ target = Vector3.new(10.3, 0, 0.7), centre = Vector3.new(10.5, 0, 1) },
+			{ target = Vector3.new(10.5, 0, 1), centre = Vector3.new(10.5, 0, 1) },
+			{ target = Vector3.new(20.99, 0, -3.4), centre = Vector3.new(20.5, 0, -3) },
+			{ target = Vector3.new(-5, 0, 0), reason = "out_of_court" },
+			{ target = "x", reason = "malformed" },
+			{ target = Vector3.new(0 / 0, 0, 0), reason = "malformed" },
+		}
+		for _, row in rows do
+			local centre, reason = StillpointMath.pickTarget(row.target, SIDE_A, 1)
+			expect.equal(centre, row.centre, `centre for {row.target}`)
+			expect.equal(reason, row.reason, `reason for {row.target}`)
+		end
+	end)
+end

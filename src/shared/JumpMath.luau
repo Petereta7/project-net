@@ -192,4 +192,55 @@ function JumpMath.timeToLand(h: number, vy: number, g: number, w: number, c: num
 	return 0
 end
 
+-- R-042: vertical rise (studs, negative = below) after `dt` seconds of a root rising at `vy` under the floated jump's
+-- gravity: g outside the float window, g·(1 − c) inside it (−w < vy < w), phase by phase (as timeToLand).
+function JumpMath.riseAfter(vy: number, dt: number, g: number, w: number, c: number): number
+	if dt <= 0 then
+		return 0
+	end
+	if g <= 0 then
+		return vy * dt
+	end
+	c = clampCut(c)
+	w = math.max(w, 0)
+	local y, left = 0, dt
+	while left > 0 do
+		local a, dur
+		if vy > w then
+			a, dur = g, (vy - w) / g
+		elseif vy > -w then
+			a = g * (1 - c)
+			dur = (vy + w) / a
+		else
+			a, dur = g, math.huge
+		end
+		local step = math.min(left, dur)
+		y += vy * step - a * step * step / 2
+		vy -= a * step
+		left -= step
+		if step <= 0 then
+			break -- (can't happen: every phase above lasts > 0 s)
+		end
+	end
+	return y
+end
+
+-- R-042: where an airborne root released at `pos` with velocity `vel` is `dt` seconds later: horizontal speed kept,
+-- vertical by riseAfter, never below `floorY` (its standing root height: it lands there; a root already lower stays).
+function JumpMath.rootAt(
+	pos: Vector3,
+	vel: Vector3,
+	dt: number,
+	g: number,
+	w: number,
+	c: number,
+	floorY: number?
+): Vector3
+	local y = pos.Y + JumpMath.riseAfter(vel.Y, dt, g, w, c)
+	if floorY then
+		y = math.max(y, math.min(pos.Y, floorY))
+	end
+	return Vector3.new(pos.X + vel.X * dt, y, pos.Z + vel.Z * dt)
+end
+
 return JumpMath

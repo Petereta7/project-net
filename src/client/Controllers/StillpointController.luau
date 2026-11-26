@@ -20,6 +20,8 @@
 --     click, as does no answer within Ball.PredictionTimeout (StillpointMath pick state).
 --   * A-043 / R-041: a defender's receive box counts only when grounded; its hitbox uses its Zone (NetZoneUntil at the
 --     payload's gameT).
+--   * R-042: players' roots come from the payload's `defenders` (server-held position); an airborne one is moved along
+--     its stored velocity for the map (StillpointMath.Motion). The dummies are anchored (no motion).
 -- On the unfreeze (GameClock.Changed false, or Net.Freeze { active = false }): everything above is removed and the
 -- camera tweens back.
 --
@@ -37,6 +39,7 @@ local Workspace = game:GetService("Workspace")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Court = require(ReplicatedStorage.Shared.Court)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
+local JumpMath = require(ReplicatedStorage.Shared.JumpMath)
 local Net = require(ReplicatedStorage.Shared.Net)
 local StillpointMath = require(ReplicatedStorage.Shared.StillpointMath)
 local TouchMath = require(ReplicatedStorage.Shared.TouchMath)
@@ -103,22 +106,49 @@ local function standingY(model: Model, root: BasePart): number
 	return Court.FLOOR_Y + hip + root.Size.Y / 2
 end
 
+-- R-042: the server's held root for a player (Net.Freeze defenders), or nil (an older / malformed payload).
+local function heldOf(defs: unknown, userId: number): Types.FreezeDefender?
+	if type(defs) ~= "table" then
+		return nil
+	end
+	local d = (defs :: { [any]: unknown })[tostring(userId)]
+	if type(d) ~= "table" then
+		return nil
+	end
+	local t = d :: { [any]: unknown }
+	if typeof(t.pos) ~= "Vector3" or typeof(t.vel) ~= "Vector3" then
+		return nil
+	end
+	return { pos = t.pos :: Vector3, vel = t.vel :: Vector3 }
+end
+
 -- A-043: only grounded defenders' receive boxes count; R-041: each defender's Zone (NetZoneUntil at the freeze instant).
-local function defendersFor(side: number, gameT: number): { StillpointMath.Defender }
+-- R-042: a player's root is where the server holds it, and an airborne one moves after the unfreeze with the
+-- velocity the freeze stored (StillpointMath.Motion, the floated jump's gravity).
+local function defendersFor(side: number, gameT: number, defs: unknown): { StillpointMath.Defender }
 	local list: { StillpointMath.Defender } = {}
+	local g = Workspace.Gravity
+	local cut = Tune.get("Jump.FloatGravityCut")
+	local w = JumpMath.windowFromTime(Tune.get("Jump.FloatTime"), g, cut)
 	for _, p in Players:GetPlayers() do
 		local character = p.Character
 		local root = rootOf(character)
-		if p ~= player and character and root and TouchMath.blockerSide(root.CFrame) ~= side then
-			local airborne =
-				StillpointMath.rootAirborne(root.Position.Y, standingY(character, root), AIRBORNE_MARGIN)
-			local block =
-				TouchMath.blockActive(p:GetAttribute("NetBlocking") == true, airborne, root.Position)
+		local held = heldOf(defs, p.UserId)
+		local cf = if root and held then root.CFrame.Rotation + held.pos elseif root then root.CFrame else nil
+		if p ~= player and character and root and cf and TouchMath.blockerSide(cf) ~= side then
+			local floorY = standingY(character, root)
+			local airborne = StillpointMath.rootAirborne(cf.Position.Y, floorY, AIRBORNE_MARGIN)
+			local block = TouchMath.blockActive(p:GetAttribute("NetBlocking") == true, airborne, cf.Position)
 			table.insert(list, {
-				root = root.CFrame,
+				root = cf,
 				block = block,
 				receive = not airborne,
 				hitboxMult = StillpointMath.zoneHitboxMult(character:GetAttribute("NetZoneUntil"), gameT),
+				motion = if airborne
+						and held
+						and held.vel.Magnitude > 1e-3
+					then { vel = held.vel, g = g, w = w, c = cut, floorY = floorY }
+					else nil,
 			})
 		end
 	end
@@ -355,7 +385,11 @@ local function begin(payload: Types.FreezePayload)
 		payload.contactPos,
 		side,
 		power,
-		defendersFor(side, if type(payload.gameT) == "number" then payload.gameT else GameClock.now()),
+		defendersFor(
+			side,
+			if type(payload.gameT) == "number" then payload.gameT else GameClock.now(),
+			payload.defenders
+		),
 		cellSize,
 		Config.Techniques.Stillpoint.MapCellsPerFrame,
 		slice

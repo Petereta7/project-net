@@ -285,4 +285,35 @@ return function(test)
 			end
 		end
 	end)
+
+	-- R-042: rootAt / riseAfter against the existing launch numbers (apex 7 / 3, air time 0.642 / 0.450 s).
+	test("rootAt: a launch for apex 7 / 3 peaks there at airTime / 2 and is back at airTime", function()
+		for _, target in { 7, 3 } do
+			local v0 = math.sqrt(2 * G * JumpMath.launchHeight(target, G, W, C))
+			local air = JumpMath.airTime(target, G, W, C)
+			local pos = Vector3.new(1, 5, -2)
+			local vel = Vector3.new(3, v0, -4)
+			local top = JumpMath.rootAt(pos, vel, air / 2, G, W, C)
+			expect.near(top.Y - pos.Y, target, 1e-4)
+			expect.near(top.X, 1 + 3 * air / 2, 1e-5)
+			expect.near(top.Z, -2 - 4 * air / 2, 1e-5)
+			expect.near(JumpMath.riseAfter(v0, air, G, W, C), 0, 1e-6)
+			-- timeToLand agrees: from the apex, back at the take-off height after air / 2.
+			expect.near(JumpMath.timeToLand(target, 0, G, W, C), air / 2, 1e-6)
+			-- Monotonic up to the apex, then down.
+			expect.truthy(JumpMath.riseAfter(v0, air / 4, G, W, C) < target, "below the apex on the way up")
+		end
+	end)
+
+	test("rootAt: no float = plain parabola; floorY stops the fall; g = 0 straight line", function()
+		expect.near(JumpMath.riseAfter(30, 0.2, G, W, 0), 30 * 0.2 - G * 0.04 / 2, 1e-9)
+		expect.near(JumpMath.riseAfter(30, 0.2, G, 0, C), 30 * 0.2 - G * 0.04 / 2, 1e-9)
+		expect.near(JumpMath.riseAfter(-50, 0.1, G, W, C), -50 * 0.1 - G * 0.01 / 2, 1e-9)
+		expect.equal(JumpMath.riseAfter(10, 0, G, W, C), 0)
+		local landed = JumpMath.rootAt(Vector3.new(0, 4, 0), Vector3.new(0, -10, 0), 1, G, W, C, 3)
+		expect.equal(landed.Y, 3)
+		local below = JumpMath.rootAt(Vector3.new(0, 2, 0), Vector3.zero, 1, G, W, C, 3)
+		expect.equal(below.Y, 2)
+		expect.near(JumpMath.rootAt(Vector3.zero, Vector3.new(0, 5, 0), 2, 0, W, C).Y, 10, 1e-9)
+	end)
 end

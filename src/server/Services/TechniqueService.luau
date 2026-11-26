@@ -139,6 +139,19 @@ local function holdRoots(): { HeldRoot }
 	return held
 end
 
+-- R-042: every held root's position and stored velocity, keyed by tostring(UserId) (string keys replicate as a
+-- dictionary), so the map can move airborne defenders the way they'll fly after the unfreeze.
+local function freezeDefenders(held: { HeldRoot }): { [string]: Types.FreezeDefender }
+	local out = {}
+	for _, h in held do
+		out[tostring(h.player.UserId)] = {
+			pos = h.root.Position,
+			vel = if h.wasAnchored then Vector3.zero else h.velocity,
+		}
+	end
+	return out
+end
+
 local function releaseRoots(held: { HeldRoot })
 	for _, h in held do
 		local root = h.root
@@ -283,6 +296,7 @@ local function startFreeze(player: Player): string?
 		side = state.side,
 		power = state.power,
 		gameT = gameT,
+		defenders = freezeDefenders(state.held),
 	}
 	freezeRemote:FireAllClients(payload)
 	return nil
@@ -376,7 +390,9 @@ local function onPick(player: Player, payload: unknown): string
 	local target = (payload :: { [any]: unknown }).target
 	local state = freeze
 	local side = if state then state.side else -1
-	local targetReason = StillpointMath.pickTargetReason(target, side)
+	-- R-042 Fix 3: spike to the centre of the cell the point falls in (the coloured cell), not the raw point.
+	local snapped, targetReason =
+		StillpointMath.pickTarget(target, side, Tune.get("Techniques.Stillpoint.CellSize"))
 	local facts: StillpointMath.PickFacts = {
 		frozen = state ~= nil,
 		isHitter = state ~= nil and state.hitter == player,
@@ -386,14 +402,14 @@ local function onPick(player: Player, payload: unknown): string
 		hasPath = false,
 	}
 	if state and StillpointMath.pickReason(facts) == "no_path" then
-		facts.hasPath = TouchMath.buildSpikeTo(state.contactPos, target :: Vector3, state.power, side) ~= nil
+		facts.hasPath = TouchMath.buildSpikeTo(state.contactPos, snapped :: Vector3, state.power, side) ~= nil
 	end
 	local reason = StillpointMath.pickReason(facts)
 	if reason then
 		print(`[NET] Stillpoint pick rejected {reason} ({player.Name})`)
 		return answerPick(player, reason)
 	end
-	local t = target :: Vector3
+	local t = snapped :: Vector3
 	print(string.format("[NET] Stillpoint pick by %s at (%.2f, %.2f)", player.Name, t.X, t.Z))
 	answerPick(player, "picked")
 	endFreeze("pick", t)
