@@ -2,13 +2,14 @@
 
 - **Last reviewed commit:** 0e4ea38
 - **Current milestone:** M2 built — feel tuning + animation fit loop (T-046). Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
-- **Next task ID:** T-075
+- **Next task ID:** T-076
 - **Next review ID:** R-033
 - **Next answer ID:** A-043
 - **Next run-request ID:** X-008
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 8:42 PM PST: T-066 ACCEPTED (pass 2, T062 rig, live = offline). T-075 lane B (move fits to T062). DUPLICATE R-031: the hourly run (04:12 UTC) wrote R-031 major + R-032 before my 8:22 spot-check; marked mine DUPLICATE. ALWAYS read the latest REVIEWS / STATE counters right before assigning an ID. Coder B still hasn't claimed anything at 8:41 → reminded the human once.
 - 8:22 PM PST: spot-check #3 BodyAnimator → R-031 minor (jump released on the touchdown frame: Landing overwrites the R-027 take-off, fallback restarts it late). Next spot-check: TouchService (~8:50). Coder A claimed T-066 pass 2; no Coder B claim yet.
 - 8:15 PM PST: T-073 + T-074 ACCEPTED. Human told: double-click Start ProjectNET B.bat; restart Coder A once (Ctrl+C at a '-> wait' line, then Start ProjectNET.bat) for faster waits + lane header. Watch CLAIMS.md for B's first claim (A-042 / T-067).
 - 8:15 PM PST (scheduled run, ran concurrently with the live session that accepted T-072 / wrote A-042 — check git log for architect commits before writing, a live session may be active): reviewed T-073 (f4f3c17) → ACCEPTED. Spot-check BodyAnimator → **R-031 major**: the local Jumping hook evaluates `stateTakeoff` with stale st.airborne / jumpShot when the release lands on the first input after touchdown (reachable via T-072 e held-Space charge) → no Takeoff, stray Landing, Takeoff +2–3 frames; fix = settle the landing in the hook (pure `PoseMath.localJumpEdge`) + harness row. **R-032 minor**: Set press in the last `Dive.PressCarry` 0.10 s of a dive replayed on DiveResume. Both lane B. lune 0.11.1 works from the github zip in the scratchpad: re-ran tests 419/419, input_windows 0 gaps. Next spot-check: TouchService.

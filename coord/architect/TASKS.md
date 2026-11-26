@@ -10,9 +10,9 @@
 > press / release / event decision in a pure helper and table-test it at −3 … +3 frames around each transition it depends on (no input
 > silently dropped or double-counted; the pose starts within one frame). T-072 adds a harness for the existing inputs.
 > **CURRENT ORDER (overrides file order, updated 2026-11-25 8:15 PM PST; lanes per PROTOCOL.md "Two Coders"):**
-> **Lane A (Studio):** T-066 dive pass 2 → R-031 landing vs take-off frame → T-071 spike scrunch → T-059 idle breathing →
+> **Lane A (Studio):** R-031 (claimed) → T-071 spike scrunch → T-059 idle breathing →
 > R-024 rest → R-023 → Studio evidence owed (T-058, T-063, T-065, T-069, T-070, R-031 pass, and lane B's playtests).
-> **Lane B (no Studio):** ~~T-073~~ (ACCEPTED) → **R-031 BodyAnimator re-jump take-off (major; helper + harness row, Studio pass owed to A)** → A-042 serve-toss double press + R-032 set at dive end → T-067 Stillpoint freeze → T-068 Stillpoint map + click (incl. dummies) → R-013 spawn.
+> **Lane B (no Studio):** ~~T-073~~ (ACCEPTED) → **R-031 BodyAnimator re-jump take-off (major; helper + harness row, Studio pass owed to A)** → A-042 serve-toss double press + R-032 set at dive end → T-067 Stillpoint freeze → T-068 Stillpoint map + click (incl. dummies) → T-075 fits on the T062 rig → R-013 spawn.
 
 ---
 
@@ -1883,7 +1883,7 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   out first, that's a separate SPIKED number to get).
 
 ### T-066 — Dive: fluid upper body (chest wave, arched back, chin up) and a two-handed platform with the hands together (human + research)
-- **Status:** IN PROGRESS — pass 1 @ 6639e1f reviewed (Catmull-Rom spline per joint + lags, two-hand platform ≤ 0.10 from 0.13, hands first then chest → stomach → hips → thighs, arch +25, no joint still 2 frames, max jump 541°/s, R-024 hands −0.35 → −0.03 offline). A-041 settles Q-013 (arch sign, Neck ≥ 40 instead of face pitch, hands window Lunge + 0.02, wave spacing ≥ 0.025 if possible). Pass 2 after R-029 / T-072: live gap, slide arms +0.05, captures
+- **Status:** ACCEPTED (pass 2 @ e944e35: found the real live gap — RigFK was the pre-T-062 1.05 rig and pass-1 live reads were a frame early; new T062 rig in RigFK; live = offline: hands 0.05 apart through contact (both Ready and idle starts), lowest hand −0.034, slide legs −0.015…+0.033, chest +0.024; captures of contact / first touch / mid-wave / slide. Wave spacing stays 0.017 s (re-posing would be needed; accepted). First-frame step foot −0.17 = the accepted R-021 residual. Other fits on the old rig → T-075)
 - **Milestone:** M6 / animation
 - **Why:** human, 2026-11-25 ~6:15 PM PST: "I like how animated my legs are but my chest and upper body are very rigid … no parts of my body should
   be stagnant, all parts should be moving very fluidly from my arms to my chest; the hands are supposed to meet together in the middle; research the
@@ -2103,3 +2103,15 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
      that the human double-clicks `Start ProjectNET B.bat` once.
 - **Pass:** run `tools/start-b.ps1` once (or ask the human to) → clone exists, B's window runs one iteration that claims a `[B]` item (or reports
   IDLE if none), pushes the claim line, and A keeps running; report both loops' log lines.
+
+### T-075 — Move every offline fit / spec to the normalized T062 rig and re-check (T-066 finding)
+- **Status:** OPEN (lane B)
+- **Milestone:** M6 / animation tooling
+- **Why:** T-066 pass 2 found `tests/RigFK` modelled the human's pre-T-062 avatar (HeightScale 1.05); every player now spawns on the normalized
+  rig (heights ×0.952, HipHeight 2.0). `serve_fit`, `spike_fit`, `recharge_fit`, `spacing_fit`, `ServeAnim` / `SpikeTwist` / `LegSpread` specs
+  and `pose_harness` still use the classic rig, so their floor / contact numbers are ~0.1 off.
+- **Spec:** switch them to `RigFK.fk(..., "T062")` (make T062 the default and keep `"Classic"` only if something still needs it), re-run every
+  fit and spec, and list each metric that moved (before → after). Anything now out of its gate (soles off the floor > 0.03, palm-on-thigh,
+  ball-on-palm, feet spacing, toe-out) → fix the pose value in Config in this task if it's a small refit (≤ ~5° / 0.05 stud), else a Q-###.
+- **Tests:** all existing specs green on T062; a RigFK test that the T062 standing height is 5.089 ± 0.01 and HipHeight 2.0.
+EOF_

@@ -482,8 +482,8 @@
 - **Tests:** InputWindows: "SetForward press × dive end" −3…+3 all ✓ (one set, on the DiveResume frame for −3…−1); a press at end − 0.2 s
   stays dropped (d, T-024). 0 gaps.
 
-### R-031 — minor (spot-check: BodyAnimator) — a jump released on the landing frame: Landing one-shot overwrites the take-off, take-off restarts 2–3 frames late
-- **Status:** OPEN (lane A, after T-066 pass 2)
+### R-031 (duplicate) — minor (spot-check: BodyAnimator) — a jump released on the landing frame: Landing one-shot overwrites the take-off, take-off restarts 2–3 frames late
+- **Status:** DUPLICATE of the R-031 (major) above, written by the hourly run 10 min earlier — same bug, follow that entry's fix; this one adds only the Studio pass wording. (Two Architect sessions picked the same ID; the Coder already claimed both as one fix.)
 - **Problem (BodyAnimator.luau ~664–677 + R-027 StateChanged hook):** for the local player the take-off one-shot starts on `Humanoid.Jumping`
   (R-027) and sets `st.jumpShot = true`. If our jump is released in the **same frame the character touches down** (now reachable: R-030 / T-072
   start a pending charge on the touchdown frame, and a quick tap releases it within 1–2 frames), `stepCharacter` still sees `not airborne and
