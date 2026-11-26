@@ -221,3 +221,10 @@ shoulder 165 at 0.100, push leg 0–0.098, keys 0.10 / 0.25 / 0.32 within ±0.03
 a 0.25 s trail adds 6 → √(9.48² + 6²) ≈ 11.2. 12 covers it with a small margin and is still a tight sanity bound (range checks keep running against
 the claimed root). Update the comment (`-- A-035: 12 for the +60 % jump (was 8)`) and the TouchMath test. Re-run the rising practice block: offset
 logged, accepted.
+
+### A-036 (re Q-009 — R-020 stance share < 0.5)
+**Approved: keep the short flight phase, StanceFraction 0.30 / SideStanceFraction 0.15, CycleLength 4.** Your reach numbers check out
+(straight leg 0.863 + 0.9725 = 1.835 with the ankle 1.5–1.7 under the hip → ≈ 0.6–0.75 stud of reach each way, so a 2-stud stance can't
+be covered). A quick, light skimming shuffle reads as athletic, and the alternatives are worse: (a) 8–15 steps/s looks like a stutter,
+(b) a 0.3 dip looks bouncy, (c) visible slide is the bug we just fixed. The two fractions stay TUNE in the P menu; the human feel-tests it
+when back. Do R-023 (turning pivot + level hold soles + the captures) after R-021.

@@ -269,7 +269,10 @@
   whole shot as today).
 
 ### R-020 — minor — T-053 — PoseMath.shuffle / BodyAnimator shuffleLegs — planted foot skates 0.38–0.40 stud per step
-- **Status:** OPEN (after R-019; also do A-035 RootTrustDistance 12 in the same commit — still missing)
+- **Status:** CLOSED (verified @ c5585d6, CI green run 236/237: legIK + shuffleFeetStep lock the planted foot; offline worst slide 0.066, Studio
+  0.040–0.094 in all 5 directions ≤ 0.15; tests assert lockHip 14.036° and the 0.01 world-X sweep; A-035 landed (√(9.48² + 6²) = 11.22 < 12 ✓).
+  Stance share < 0.5 approved in A-036. Left over → **R-023**: turning while planted pivots about the wrong point, Stance hold soles uneven,
+  missing captures; rising-block re-run → X-004)
 - **Problem:** the shuffle is a fixed sine on the hips, so the planted foot moves with the body: 0.38–0.40 stud of slide per stance phase
   (spec ≤ 0.15). At 2 studs of travel per stance phase a ±18° swing can't cover it; ±28° or CycleLength 2.6 (≈ 7.4 steps/s at 9.6 — too fast) would.
 - **Decision:** keep CycleLength 4 (4.8 steps/s at stance speed). **Lock the stance foot analytically** instead of a fixed sine: during a leg's stance
@@ -304,3 +307,27 @@
 - **Process:** add `bash tools/analyze.sh` (exit 0) to the required pre-commit checks in `tools/coder-prompt.md`, and list it in every STATUS
   "Checks" line — CI runs it, so a commit without it can turn main red (second time today).
 - **Pass:** CI green on the fix commit; analyze.sh shows only the known GetRankInGroupAsync DeprecatedApi warning.
+
+### R-023 — minor — R-020 — PoseMath.shuffleFeetStep (yaw turn) + Stance hold soles + R-020 captures
+- **Status:** OPEN (after R-021, before R-013)
+- **Problem 1 — planted foot pivots about the hold foot, not the body:** `shuffleFeetStep` turns a planted foot with
+  `turned = R(yawDelta) · prev.pos`, but `pos` is relative to **where the hold puts that foot**, which sits ~width/2 to the side of the root.
+  A world point must turn about the root: the hold-foot offset `h` turns too. Missing term per frame = `R(δ)·h − h` ≈ δ·|h| forward/back.
+  In shift lock the body follows the camera, so turning while shuffling is normal: 180°/s mouse turn × a 0.125 s stance (0.3 × 4 / 9.6) ×
+  |h| ≈ 0.6 → **≈ 0.24 stud of slide** (spec ≤ 0.15). Straight-line runs (your playtest) don't show it.
+- **Fix 1:** give `shuffleFeetStep` the hold's foot positions in the ground frame (`holdFeet: { Left: Vector2, Right: Vector2 }`, X fwd /
+  Y right: hip joint offset ±HIP_HALF_WIDTH + `legVector` of the hold, mapped `(−v.Z, v.X)`), and for a planted foot use
+  `pos' = R(δ)·(h + prev.pos) − h − (moveFwd, moveRight)`. BodyAnimator computes `holdFeet` once per frame from the hold it already has.
+- **Test 1 (pure):** h = (0, −0.5) (left), prev.pos = (0, 0) planted, δ = 0.39 rad, no move → pos' = **(0.1901, 0.0375)** ±1e-3.
+  Sweep: Ready hold, 9.6 studs/s forward while turning left at 180°/s for one stance phase at 60 fps → the planted foot's world X/Z
+  (root position + yaw-rotated (h + pos)) constant within **0.01**.
+- **Problem 2 — Stance hold soles uneven (your R-020 note, pre-existing):** standing in Stance the right sole is **−0.081** (in the floor), the
+  left **+0.033**; the shuffle keeps each leg's hold height, so it shows while moving too. Idle is 0.00 / 0.00. The staggered stance
+  (LeftHip 62 / Knee −48 vs RightHip 50 / Knee −42) is intended — the heights aren't.
+- **Fix 2:** keep the stagger and the trunk/root, and refit the **knee** (then hip pitch if needed) of each grounded hold — Idle, Stance, Ready,
+  BlockReady, SetReady — so every sole rests at **0.00 ± 0.03** (you can seed it with `legIK` to the ankle height of the Idle pose; write the
+  resulting numbers into the hold table, not a runtime solve). Re-check those holds' T-046 rows (§10 knee / hip / squat depth) stay within ±8°.
+- **Test 2:** a PoseMetrics/PoseMath test: for each grounded hold, both soles (default R15 rig, foot centre − half height) within ±0.03 of the floor.
+- **Pass (Studio, when Rojo is connected again):** (a) Stance and Ready, moving forward then strafing while turning with the mouse ~180°/s:
+  worst planted slide ≤ 0.15; (b) still in each grounded hold: soles 0.00 ± 0.03; (c) **the R-020 captures still owed:** side + front,
+  mid-cycle, Stance and Ready, moving, hitbox visuals off (park the character with a server-side CFrame instead of driving it off the map).
