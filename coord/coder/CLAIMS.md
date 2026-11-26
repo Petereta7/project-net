@@ -57,3 +57,4 @@ T-090 claimed by B @ 2026-11-26 11:30 PST
 T-088 (bot velocity + locomotion tracks + freeze pause + Studio Pass) claimed by A @ 2026-11-26 11:53 local
 T-089 Studio Pass + R-061 (server-resolved BlockPress on own client) claimed by A @ 2026-11-26 12:11 local
 T-090 part 7 (A-050: block covers contact window, half-step grid row, margin histogram) claimed by B @ 2026-11-26 12:40 PST
+T-091 (smooth bot movement: client interp of 30 Hz bot roots) claimed by A @ 2026-11-26 12:59 local
