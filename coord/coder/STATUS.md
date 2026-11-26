@@ -4147,3 +4147,30 @@ added to HUMAN.md).
   "activate at full" rule; the bot's Stillpoint pick is still MatchSim's random red / blue choice.
 - **Tools:** `tools/match_report <n> <fps> team<N>` (fixed team size), `tools/match_one [seed] [team] [rallies] [difficulty]`.
 - **Next for Coder B:** T-084 match recording + replay.
+### T-082 owed Studio Pass (part 3: R-044's 10 net contests) — DONE @ d5eeb1f (Coder A)
+- **Code (small, debug + log only):**
+  - `BotDebug("touch", id, kind, t)` (BotService): the bot decides a `kind` touch at game time t (clientTime t, its current root) and
+    sends it through the R-044 latency queue like a brain touch. Returns the delivery time (t + Bot.VirtualLatency). `send` now
+    returns BotLatency.queue's due time.
+  - TouchService: a `stale` rejection whose t is **earlier** than the live trajectory's t0 logs
+    `[NET] Contested: <name> (t …) lost to <kind> <userId> (t …) by arrival`. That's R-044's contested-touch definition, with both times.
+    T-084's `match_stats` count is still Coder B's.
+- **Setup:** Studio idle in Edit; Rojo already synced (Studio BotService = repo, 41635 bytes). I started and stopped Play Solo. Bots1, bot passive.
+  - The ball was a DebugLaunch dropping on side B at (9.5, 4.6, 0), v0 (0, 4, 0). Human root at (9, 3, 0), bot at (10, 3, 0): both have it in their Set box.
+  - The human touch was the **real client remote**: Net.TouchRequest Set, clientTime th = launch + 0.10. It was fired from the client
+    0.06 s after th, to simulate a 120 ms RTT; measured server rewind 0.083–0.102 s.
+  - The bot touch was at tb = th + 0.05 (the human touched first by 0.05 s, as in R-044's sim case).
+- **With the fix (Bot.VirtualLatency 0.06): the human won 10 / 10.**
+  - Each round: `Set forward by Peter3ta … ground rewind ≈0.100`.
+  - Then `Bot Bot1 Set rejected stale (t tb, delivered tb + 0.066)`.
+  - No `Contested` lines: the earlier touch always won.
+- **Control (Bot.VirtualLatency 0 through the P-menu remote, i.e. without the fix): the bot won 3 / 3.**
+  - `Set forward by Bot1 … rewind 0.000–0.016`.
+  - Then `[NET] Contested: Peter3ta (t th) lost to Set -1 (t th + 0.050) by arrival`.
+  - The tune was reset to 0.06 afterwards.
+- **Note:** the margin in the fixed rows is small. The human arrived about th + 0.10 and the bot at th + 0.116. So a human whose one-way
+  ping is more than (0.05 + 0.06) s still loses a ball they touched 0.05 s first. That is the human-vs-human trade-off R-044 accepts,
+  not a bot advantage.
+- **Console:** no errors, only the known `rbxassetid://203785492` ×3.
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · lune **629 passed, 0 failed** ✅ · rojo build ✅
+- **Still owed from T-082 (lane A):** (a) the you-vs-3-bots InputInject rally; R-046's jumping-blocker X-009 rows; R-037's Zone-end lag Pass.
