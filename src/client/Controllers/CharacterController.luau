@@ -385,7 +385,7 @@ getNetPose = function(): (string, number)
 	if ActionController:IsSetArmed() then
 		return "SetReady", 0
 	end
-	if grounded and InputController:IsDown("BumpStance") then
+	if grounded and InputController:IsDown("BumpStance") and not ActionController:IsTossRmbHeld() then
 		return "Stance", if kind == "Receive" then charge else 0
 	end
 	if charging and grounded then
@@ -430,7 +430,7 @@ local function update()
 		return
 	end
 	local recharging = InputController:IsDown("Recharge") and grounded
-	local stance = InputController:IsDown("BumpStance") and grounded
+	local stance = InputController:IsDown("BumpStance") and grounded and not ActionController:IsTossRmbHeld() -- T-049
 	local moving = h.MoveDirection.Magnitude > 0
 	local sprinting = InputController:IsDown("Sprint")
 		and moving

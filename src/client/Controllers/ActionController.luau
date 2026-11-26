@@ -60,6 +60,11 @@
 -- charge = 1, clientTime = entry time, root } and predicts TouchMath.buildServe (side from where the toss started,
 -- power = Zone power; no stamina); otherwise the press is armed for Serve.BufferTime (log "[NET] Serve buffered ...",
 -- a press that runs out is a whiff). These presses never start a receive / spike / take-off charge.
+-- T-049 jump serve: while holding the serve ball on the ground, an RMB press fires Net.ServeToss { kind = "Jump" }
+-- instead of the stance / block (the press sets neither; IsTossRmbHeld is true until RMB is released, so that held
+-- RMB is not a bump stance here or in CharacterController either). The server's JumpToss (trajectory kind "JumpToss") is hit
+-- with the normal spike: LMB held from the ground charges at our take-off (T-052) or LMB in the air, and the swept
+-- spike sphere test; the server judges the foot fault. A JumpToss is not "our toss" for the floater LMB path.
 -- T-044: the old placeholder joint rotations are gone; PoseEvent(name) tells BodyAnimator to play a one-shot on the
 -- local character at once ("Receive", "Set", "BackSet", "Spike", "Feint"); holds are read through GetCharge,
 -- IsSetArmed, IsBlockActive and IsDiving (CharacterController:GetNetPose).
@@ -178,9 +183,12 @@ local function airborne(): boolean
 	return humanoid ~= nil and humanoid.FloorMaterial == Enum.Material.Air
 end
 
+local tossRmbHeld = false -- T-049: RMB pressed for a jump toss, still held (not a stance)
+
 local function inStance(): boolean
 	local humanoid = getHumanoid()
 	return humanoid ~= nil
+		and not tossRmbHeld
 		and InputController:IsDown("BumpStance")
 		and humanoid.FloorMaterial ~= Enum.Material.Air
 end
@@ -778,6 +786,11 @@ local function stepBuffers()
 	end
 end
 
+-- T-049: is RMB held from a jump-toss press (CharacterController: not a bump stance)?
+function ActionController:IsTossRmbHeld(): boolean
+	return tossRmbHeld
+end
+
 -- T-023: RMB held with block intent (pressed while no spike charge ran). Sent as Net.ActionState.blocking.
 function ActionController:IsBlockHeld(): boolean
 	return blockHeld
@@ -880,6 +893,13 @@ function ActionController:Start()
 		if isDown and diving() then
 			return -- T-024: no other touch input during a dive (releases still clear state)
 		end
+		if action == "BumpStance" and isDown and not airborne() and holdingServe() then
+			tossRmbHeld = true
+			local payload: Types.ServeTossPayload = { kind = "Jump" }
+			tossRemote:FireServer(payload) -- T-049
+			print("[NET] Serve toss sent (Jump)")
+			return
+		end
 		if action == "BumpStance" and isDown and not airborne() then
 			lmbConsumed = true -- T-052: a held LMB that entered the bump stance is a receive, not a spike
 		end
@@ -929,6 +949,7 @@ function ActionController:Start()
 		elseif action == "BumpStance" and not isDown then
 			receiveCharging = false -- stance dropped mid-charge
 			blockHeld = false
+			tossRmbHeld = false
 		end
 	end)
 
@@ -944,6 +965,7 @@ function ActionController:Start()
 		spikeCharging = false
 		lmbHeldFromGround = false
 		blockLatched = false
+		tossRmbHeld = false
 		diveAt = nil
 	end)
 end

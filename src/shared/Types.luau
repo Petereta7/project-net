@@ -3,8 +3,18 @@
 
 export type TeamId = "A" | "B"
 
--- T-048: "Toss" is a trajectory kind only (the serve toss); it is never sent as a touch request.
-export type TouchKind = "Serve" | "Receive" | "Set" | "Spike" | "Feint" | "Block" | "Dive" | "Toss"
+-- T-048: "Toss" is a trajectory kind only (the floater serve toss); it is never sent as a touch request.
+-- T-049: "JumpToss" likewise (the jump-serve toss, Toss feel); only its toucher may Spike / Feint it.
+export type TouchKind =
+	"Serve"
+	| "Receive"
+	| "Set"
+	| "Spike"
+	| "Feint"
+	| "Block"
+	| "Dive"
+	| "Toss"
+	| "JumpToss"
 
 -- Lateral sinusoid added to a trajectory (floater wobble, curve techniques). GDD 3.1 / T-004.
 export type Curve = {
@@ -109,7 +119,7 @@ export type ActionStatePayload = {
 	poseCharge: number?,
 }
 
--- Client -> server (T-048): toss the held serve ball. Untrusted: the server checks `kind` ("Floater"; "Jump" is T-049),
+-- Client -> server (T-048): toss the held serve ball. Untrusted: the server checks `kind` ("Floater" or "Jump" (T-049)),
 -- that this player holds the ball, is grounded, and a rate limit.
 export type ServeTossPayload = {
 	kind: string,

@@ -194,6 +194,8 @@ local Config = {
 		HoldUp = 1.5, -- T-048, studs: held ball / toss start = root + up x HoldUp ...
 		HoldForward = 1, -- T-048, studs: ... + horizontal facing x HoldForward
 		FloaterTossHeight = 4, -- T-048 TUNE, studs: floater toss apex above the toss start
+		JumpTossApexY = 18, -- T-049 TUNE, studs: world Y of the jump-serve toss apex (RMB while holding)
+		JumpTossForward = 8, -- T-049 TUNE, studs: the jump toss apex is this far ahead along the server's facing
 		HandUp = 5, -- T-048, studs: floater hit sphere centre = root + up x HandUp ...
 		HandForward = 1, -- T-048, studs: ... + horizontal facing x HandForward
 		HitRadius = 1.5, -- T-048 TUNE, studs: floater hit sphere radius (x the Zone hitbox multiplier)

@@ -104,6 +104,8 @@ add("Dive", "Dive.HitWindowAfter", 0.01) -- T-038
 add("Serve", "BallFeel.Toss.GravityScale", 0.05, 0.3, 3)
 add("Serve", "BallFeel.Toss.Drag", 0.01, 0, 2)
 add("Serve", "Serve.FloaterTossHeight", 0.25)
+add("Serve", "Serve.JumpTossApexY", 0.25) -- T-049
+add("Serve", "Serve.JumpTossForward", 0.25) -- T-049
 add("Serve", "Serve.HitRadius", 0.1)
 add("Serve", "Serve.BufferTime", 0.005)
 add("Serve", "Serve.ShortDepth", 0.5)

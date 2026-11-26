@@ -90,13 +90,20 @@
 -- no_character / root_mismatch checks, and
 --   out_of_range   the ball path over TouchMath.serverSweepSegment(traj, t) misses the serve sphere of the root
 --                  (TouchMath.serveSweepHit: Serve.HitRadius x Zone hitbox mult + Config.Net.HitTolerance)
---   airborne       the rewound sample is not grounded (the jump serve is T-049)
+--   airborne       the rewound sample is not grounded (the jump serve is a Spike / Feint, below)
 --   foot_fault     the reported root or the rewound sample is not behind the server's own baseline
 --                  (Court.behindBaseline; side = the side the toss started on). ServeService:Fault logs
 --                  "[NET] Serve fault: foot_fault (x = ...)" and drops the toss.
 -- On success: no stamina (GDD has no serve cost), power = Zone power, AddTouch, TouchMath.buildServe, log
 -- "[NET] Serve by <name> ...", ServeService:OnServeHit, BallService:SetTrajectory(traj, "Serve", userId, clientTime,
 -- serve = true).
+--
+-- Jump serve (T-049, GDD 3.10): a Spike / Feint on the player's own JumpToss (tossTouchReason) runs the normal spike
+-- checks (Spike rules, stamina, buildSpike / buildFeint unchanged), then
+--   foot_fault     the rewound sample's groundedX (root X of the last non-airborne history sample at or before t,
+--                  TouchMath.carryGroundedX) is not behind the server's own baseline (TouchMath.jumpServeFootFault;
+--                  side = the side the toss started on). ServeService:Fault logs it and drops the toss.
+-- On success it is logged "[NET] Spike (jump serve) by ...", ServeService:OnServeHit, and broadcast with serve = true.
 --
 -- A-020: every kind above (Receive, Set, Spike / Feint, Block, Dive) judges against the request's `root` when present (resolveRoot:
 -- root_mismatch if it is farther than RootTrustDistance from every history sample since t - MaxRewind; otherwise it
@@ -134,6 +141,7 @@ type Sample = {
 	cframe: CFrame,
 	grounded: boolean,
 	airborne: boolean,
+	groundedX: number?, -- T-049: root X of the last non-airborne sample up to this one (TouchMath.carryGroundedX)
 }
 
 type Request = {
@@ -235,6 +243,7 @@ local function sampleAt(player: Player, t: number): Sample?
 				cframe = a.cframe:Lerp(b.cframe, alpha),
 				grounded = nearest.grounded,
 				airborne = a.airborne or b.airborne,
+				groundedX = a.groundedX, -- the last grounded X at or before t
 			}
 		end
 	end
@@ -251,11 +260,18 @@ local function record()
 		if root and root:IsA("BasePart") and humanoid then
 			local stateGrounded = PlayerStateService:IsGroundedState(humanoid:GetState())
 			local floorGrounded = humanoid.FloorMaterial ~= Enum.Material.Air
+			local airborne = not stateGrounded or not floorGrounded
+			local previous = buffer[#buffer]
 			table.insert(buffer, {
 				time = t,
 				cframe = root.CFrame,
 				grounded = stateGrounded or floorGrounded,
-				airborne = not stateGrounded or not floorGrounded,
+				airborne = airborne,
+				groundedX = TouchMath.carryGroundedX(
+					if previous then previous.groundedX else nil,
+					root.Position.X,
+					airborne
+				),
 			})
 		end
 		while #buffer > 0 and buffer[1].time < cutoff do
@@ -511,12 +527,22 @@ local function spike(player: Player, request: Request, t: number): string
 	then
 		return reject(player, request, "out_of_range")
 	end
+	-- T-049: a spike / feint on our own JumpToss is the jump serve (tossTouchReason already checked the toucher).
+	local liveKind = BallService:GetLiveTouch()
+	local isServe = liveKind == "JumpToss"
+	if isServe then
+		local side: Court.Side = Court.sideOf(traj.p0)
+		if TouchMath.jumpServeFootFault(sample.groundedX, side) then
+			ServeService:Fault(player, "foot_fault", sample.groundedX or rootCFrame.Position.X)
+			return reject(player, request, "foot_fault")
+		end
+	end
 
 	local power = PlayerStateService:SpendForTouch(player, Config.Stamina.SpikeCost)
 		* (if zone then zone.power else 1)
 	PlayerStateService:AddTouch(player)
 	local isFeint = request.kind == "Feint"
-	local newTraj = if isFeint
+	local newTraj: Trajectory.Trajectory = if isFeint
 		then TouchMath.buildFeint(
 			traj,
 			t,
@@ -529,8 +555,9 @@ local function spike(player: Player, request: Request, t: number): string
 	local landTime, landPos = Trajectory.landing(newTraj, BallSim.floorContactY())
 	print(
 		string.format(
-			"[NET] %s by %s charge %.2f power %.2f pitch %.1f rewind %.3f s contact (%.2f, %.2f, %.2f) speed %.1f -> lands (%.2f, %.2f, %.2f) after %.3f s (if unblocked by the net)",
+			"[NET] %s%s by %s charge %.2f power %.2f pitch %.1f rewind %.3f s contact (%.2f, %.2f, %.2f) speed %.1f -> lands (%.2f, %.2f, %.2f) after %.3f s (if unblocked by the net)",
 			request.kind,
+			if isServe then " (jump serve)" else "",
 			player.Name,
 			request.charge,
 			power,
@@ -547,7 +574,12 @@ local function spike(player: Player, request: Request, t: number): string
 		)
 	)
 	logRootOffset(player, request.kind, offset)
-	BallService:SetTrajectory(newTraj, request.kind, player.UserId, request.clientTime)
+	if isServe then
+		ServeService:OnServeHit(player)
+		BallService:SetTrajectory(newTraj, request.kind, player.UserId, request.clientTime, true)
+	else
+		BallService:SetTrajectory(newTraj, request.kind, player.UserId, request.clientTime)
+	end
 	return "ok"
 end
 

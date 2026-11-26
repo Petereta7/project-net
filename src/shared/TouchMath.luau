@@ -812,6 +812,44 @@ function TouchMath.floaterTossVelocity(): Vector3
 	return Vector3.new(0, BallSim.apexLaunchSpeed(Tune.get("Serve.FloaterTossHeight"), g, k), 0)
 end
 
+-- T-049: the jump-serve toss launch velocity from `p0` for a server facing `facing` (Toss feel g, k): the apex is at
+-- world Y Serve.JumpTossApexY, Serve.JumpTossForward ahead of p0 along the horizontal facing. vy = apexLaunchSpeed
+-- (no drag: sqrt(2 g (apexY - p0.Y))); vh puts the apex `forward` ahead (no drag: forward / (vy / g); with drag
+-- k: forward k / (1 - e^(-k ta)), ta = ln(1 + k vy / g) / k). An apex at or below p0 tosses straight forward-flat (vy 0).
+function TouchMath.jumpToss(p0: Vector3, facing: Vector3): Vector3
+	local g, k = BallSim.feelFor("Toss")
+	local dir = TouchMath.flatUnit(facing) or Vector3.xAxis
+	local vy = BallSim.apexLaunchSpeed(Tune.get("Serve.JumpTossApexY") - p0.Y, g, k)
+	local forward = Tune.get("Serve.JumpTossForward")
+	if vy <= 0 then
+		return Vector3.zero
+	end
+	local vh
+	if k < Trajectory.DRAG_EPSILON then
+		vh = forward / (vy / g)
+	else
+		local ta = math.log(1 + k * vy / g) / k
+		vh = forward * k / (1 - math.exp(-k * ta))
+	end
+	return dir * vh + Vector3.yAxis * vy
+end
+
+-- T-049: the root X of the last grounded history sample, carried forward: `x` when this sample is grounded (not
+-- `airborne`, the same test the spike's airborne check uses), else the previous value (nil = never grounded yet).
+function TouchMath.carryGroundedX(previous: number?, x: number, airborne: boolean): number?
+	return if airborne then previous else x
+end
+
+-- T-049: the jump-serve foot fault. The spike / feint on a JumpToss is legal only if the server's last grounded root
+-- X before the contact (`lastGroundedX`) is behind `side`'s baseline (Court.behindBaseline). Landing inside the court
+-- after a legal take-off is fine (the real rule). nil (never seen grounded) is a fault. Returns nil or "foot_fault".
+function TouchMath.jumpServeFootFault(lastGroundedX: number?, side: Court.Side): string?
+	if lastGroundedX == nil or not Court.behindBaseline(lastGroundedX, side) then
+		return "foot_fault"
+	end
+	return nil
+end
+
 -- T-048: the floater hit sphere (centre, radius) of a root at `root`: root + up x Serve.HandUp + horizontal facing x
 -- Serve.HandForward, radius Serve.HitRadius x `hitboxMult` (Zone).
 function TouchMath.serveHand(root: CFrame, hitboxMult: number): (Vector3, number)
@@ -951,8 +989,9 @@ function TouchMath.buildServe(
 end
 
 -- T-048: may `userId` send a `requestKind` touch on the live ball (`liveKind`, `liveToucher`; nil = no live ball)?
--- nil = yes. A Toss can only be hit by its toucher, and only with a Serve ("toss": anyone else / any other kind; T-049
--- adds the jump-serve spike). A Serve needs a live Toss ("not_toss").
+-- nil = yes. A Toss can only be hit by its toucher, and only with a Serve ("toss": anyone else / any other kind).
+-- T-049: a JumpToss only by its toucher, and only with a Spike or Feint ("toss" otherwise). A Serve needs a live
+-- Toss ("not_toss").
 function TouchMath.tossTouchReason(
 	liveKind: string?,
 	liveToucher: number?,
@@ -961,6 +1000,16 @@ function TouchMath.tossTouchReason(
 ): string?
 	if liveKind == "Toss" then
 		if liveToucher == nil or liveToucher ~= userId or requestKind ~= "Serve" then
+			return "toss"
+		end
+		return nil
+	end
+	if liveKind == "JumpToss" then
+		if
+			liveToucher == nil
+			or liveToucher ~= userId
+			or (requestKind ~= "Spike" and requestKind ~= "Feint")
+		then
 			return "toss"
 		end
 		return nil

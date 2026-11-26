@@ -9,7 +9,10 @@
 -- is grounded (Humanoid state or FloorMaterial says ground), at most 2 tosses / s. Then NetServeHold = false
 -- and BallService:SetTrajectory with kind "Toss", toucher = the server: p0 = TouchMath.serveHoldPoint of the server's
 -- root, v0 = TouchMath.floaterTossVelocity() (Toss feel). Log "[NET] Serve toss Floater by <name> p0=(...) v0=(...)".
--- "Jump" is T-049. Only the server may then hit it (TouchService, kind "Serve").
+-- Only the server may then hit it (TouchService, kind "Serve").
+-- T-049 jump serve: { kind = "Jump" } (RMB), same checks; trajectory kind "JumpToss" (Toss feel), v0 =
+-- TouchMath.jumpToss(p0, root facing): apex at Serve.JumpTossApexY, Serve.JumpTossForward ahead. Only the server may
+-- then hit it, with a Spike / Feint in the air (TouchService; foot fault from the last grounded root X).
 --
 -- Faults: TouchService calls Fault(player, "foot_fault", x) on a serve hit from inside the court: log
 -- "[NET] Serve fault: foot_fault (x = ...)" and the toss drops straight down where it is (BallSim.dropAt, kind Toss,
@@ -105,7 +108,11 @@ function ServeService:Fault(player: Player, reason: string, x: number)
 end
 
 local function onToss(player: Player, payload: unknown)
-	if type(payload) ~= "table" or (payload :: { [any]: unknown }).kind ~= "Floater" then
+	if type(payload) ~= "table" then
+		return
+	end
+	local kind = (payload :: { [any]: unknown }).kind
+	if kind ~= "Floater" and kind ~= "Jump" then
 		return
 	end
 	if not holding[player] then
@@ -124,12 +131,16 @@ local function onToss(player: Player, payload: unknown)
 	lastToss[player] = t
 	ServeService:TakeBall(player)
 	local p0 = TouchMath.serveHoldPoint(root.CFrame)
-	local v0 = TouchMath.floaterTossVelocity()
+	local jump = kind == "Jump"
+	local v0 = if jump
+		then TouchMath.jumpToss(p0, root.CFrame.LookVector)
+		else TouchMath.floaterTossVelocity()
 	local g, k = BallSim.feelFor("Toss")
 	live = { player = player, faulted = false }
 	print(
 		string.format(
-			"[NET] Serve toss Floater by %s p0=(%.2f, %.2f, %.2f) v0=(%.3f, %.3f, %.3f)",
+			"[NET] Serve toss %s by %s p0=(%.2f, %.2f, %.2f) v0=(%.3f, %.3f, %.3f)",
+			kind,
 			player.Name,
 			p0.X,
 			p0.Y,
@@ -139,7 +150,11 @@ local function onToss(player: Player, payload: unknown)
 			v0.Z
 		)
 	)
-	BallService:SetTrajectory(Trajectory.new(p0, v0, t, nil, g, k), "Toss", player.UserId)
+	BallService:SetTrajectory(
+		Trajectory.new(p0, v0, t, nil, g, k),
+		if jump then "JumpToss" else "Toss",
+		player.UserId
+	)
 end
 
 function ServeService:Init() end
