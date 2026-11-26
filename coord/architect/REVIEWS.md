@@ -578,6 +578,33 @@
   (attribute false) is set before SetTrajectory, so at 0 lag there is no frame with both or neither ball; prediction timeout / reject paths
   are fine for touches (auth always non-nil there).
 
+### R-044 — major for T-082 (rotating spot-check #10: TouchService, classes A / L) — contested balls go to whoever *arrives* first, so zero-latency server bots would always beat humans
+- **Status:** OPEN — fold into T-082 (lane A) + one stat in T-084.
+- **Problem (`TouchMath` line ~793 `stale`, TouchService header line 18):** within one trajectory, the first valid request to **arrive** wins.
+  Any later request is `stale`, because the new trajectory's t0 is ≥ its t, even if that request's own touch time t was earlier.
+  - Between two humans this is the usual netcode trade-off (lower ping wins ties).
+  - **T-082's bots run on the server with zero latency.** A bot's touch is judged the instant it decides, so on every contested ball (block
+    vs a tip, two players diving for the same dig, a joust at the net) a bot beats a human who touched up to a full round trip (0.1–0.25 s)
+    earlier.
+  - That breaks the "bots never cheat" rule (classes A + L), and nothing in the tests would show it.
+- **Fix:**
+  1. **Bots get a virtual latency.** BotService doesn't call TouchService directly. Each bot request carries `clientTime` = the bot's
+     decision time and is delivered to the **same** request handler after `Bot.VirtualLatency` (TUNE, default 0.06 s one way, i.e. a
+     120 ms round trip, TuneList → Bots), through a server-side queue.
+     - Bots are then judged by exactly the human path: rewind to t, the stale rule by arrival.
+     - The same delay applies to everything else a bot sends that a human sends over the network: action state, serve toss, technique
+       request, Stillpoint pick.
+     - Pure helper `BotLatency.queue / drain(now)` with a table test: deliveries in order, each at decision + latency, none early.
+  2. **Measure contests.** T-084's `match_stats` counts **contested touches**: a request rejected `stale` whose t was earlier than the
+     winning touch's t. Report the count and share per 100 rallies, humans vs bots, in the T-082 Studio run and in sim runs with
+     per-player latency.
+     - If contests are common (> 2 per 100 rallies), the Architect will spec real arbitration (hold the first touch for ≤ 1 frame, then
+       let the earliest t win, rolling the broadcast back). Not now.
+- **Tests:** BotLatency queue table; a sim case: a human with a 0.12 s RTT and a bot touch the same ball, the human 0.05 s earlier. Without
+  the fix the bot wins; with the fix, arrival order equals touch order and the human wins.
+- **Pass (T-082 Studio):** you + a bot contest a ball at the net 10 times with the human touching first (debug-timed). The human wins in
+  ≥ 9 of 10, and the contested-touch log shows both times.
+
 ### R-043 — major [FIXED @ 4c2bc68, verified 12:36 AM PST: tossRoot trust check at the rewound time, FaceRequest, 20/20 floaters hit incl. ±40° turned, 6/6 at lag 0.1; A-045.1 contact +0.20 over the centre (was +1.44); R-033 Fix 2 done (state|ray, origin from the floor). Owed into X-009: per-frame hand trace + jump-toss hit check] (found by Coder A in A-044's Pass, Q-016.2) — about half the practice floater tosses can't be hit: the server builds the toss from its own root facing, not the client's
 - **Status:** OPEN — **lane A, next** (before T-082). Pure + server + client. Do it together with A-045.1 (serve fires at the hand's height)
   and R-033's Fix 2 (toss origin from the floor).

@@ -2158,7 +2158,7 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   not a loosened invariant.
 
 ### T-082 — Bot players in Studio: server-driven characters that receive / set / spike / block, replacing the frozen dummies (human)
-- **Status:** OPEN — **lane A, right after R-042 + A-044** (before X-009).
+- **Status:** OPEN — **lane A, right after R-042 + A-044** (before X-009). **Includes R-044 (bots go through a virtual-latency queue — no zero-latency advantage on contested balls).**
 - **Milestone:** M5 / techniques + practice
 - **Why:** human, 2026-11-25 11:50 PM PST, approved. Three uses:
   - Stillpoint can be tested against blockers that **really jump** (R-042's moving-defender case, which anchored dummies can't show).
