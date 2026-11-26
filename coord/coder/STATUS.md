@@ -2303,3 +2303,66 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
   - Console: clean (only the known `rbxassetid://203785492` avatar lines).
 - GDD §1 / §3.3: NetHeight **10.4**, NetDepth **5.1**, h **5.089**, for the Architect to update.
 - Next: T-063 (court size) + R-026, then T-065.
+
+### T-063 — DONE @ 920d736 (+ T-065 DONE and R-026 FIXED in the same commit)
+- **Court:** h = `Court.CharacterHeight` 5.089 → `Width` = round(12 × 5.089) = **61** (was 45; 61 / 5.089 = 11.99 h), `Length` = 2 × Width = **122**
+  (was 90). Scale **s = 61 / 45 = 1.3556**. Scaled values are rounded to 0.1, each with a `-- T-063 human: …` comment:
+
+  | Config | old → new |
+  |---|---|
+  | Court.OutMargin | 22.5 → **30.5** |
+  | Receive.ShortDistance / LongDistance | 12 / 39 → **16.3 / 52.9** |
+  | Set.ShortDistance / LongDistance | 9 / 27 → **12.2 / 36.6** |
+  | Feint.MaxLandingDistanceFromNet | 9 → **12.2** |
+  | Dive.PopTargetX | 15 → **20.3** |
+  | Practice.MachineNetDistance / MachineZRange | 36 / 15 → **48.8 / 20.3** |
+  | Practice.ReceiveMinNetDistance | 9 → **12.2** |
+  | Practice.SpikeSetterNetDistance / BlockMinNetDistance | 12 / 12 → **16.3 / 16.3** |
+  | Serve.BaselineGap (serve spot −65.1, was −48) | 3 → **4.1** |
+  | Serve.ShortDepth / LongDepth | 6 / 39 → **8.1 / 52.9** |
+
+  **Not scaled:**
+  - `Practice.SetMinNetDistance` 5: it's tied to the net clearance (T-060), not to court size.
+  - The body mechanics T-063 lists (movement speeds aside from T-065, jumps, Dive.Distance, hitboxes, spike/serve speeds, Block.MaxNetDistance).
+  - Camera `MaxZoom` 400: the 122-long court still fits.
+  - Spawn: `SpawnFraction` doesn't exist yet. R-013 is still OPEN, and the place spawn is neutralised by CourtService (R-010).
+- **Grep for hard-coded court numbers:** nothing left in `src/`. CourtService builds Floor (122 × 61), OutFloor (183 × 122), lines, net and
+  antennas from `Config.Court` / `Court.halfLength/halfWidth`. BallSim / DeadBall / Court read the same helpers. Every practice position comes from
+  `Config.Practice`.
+- **Feel note:** flight times stay the same, so passes, sets and serves now travel about **1.36× faster horizontally**. For example, a level
+  full-power floater now has v0 (130.2, 34.8) instead of (96.0, 34.8). The human can retune in P (Receive/Set/Serve distances and flight times).
+- **T-065:** `Movement.SprintSpeed` 24 → **24.4** = round(122 / 5, 0.1); baseline to baseline takes 5.00 s. Readers of SprintSpeed:
+  - CharacterController:448 (Humanoid.WalkSpeed while sprinting).
+  - BodyAnimator:817 (`PoseMath.sprintWeight` lean from Walk → Sprint).
+
+  `Jump.RunSpeedThreshold` 20 still sits between Walk 16 and Sprint 24.4. Shuffle cadence (`Anim…CycleLength`) is per stud, so it doesn't read Sprint.
+- **R-026:**
+  - `TouchMath.serveTarget` clamps the target's Z to ±(`Court.halfWidth()` − new TUNE **`Serve.SideMargin` 1.5**) = ±29 (TuneList "Serve").
+  - MaxYawDegrees 30 stays the outer bound. buildServe solves from the clamped target, so the direction follows it. The same helper will cover T-049.
+- **Tests (363 pass):**
+  - New tests:
+    - Court "T-063" (Width / h 12.0 ± 0.3, Length = 2W, Width = round(12 h)).
+    - Court "T-065" (Length / Sprint 5.0 ± 0.05, Walk < RunSpeedThreshold ≤ Sprint).
+    - Serve "R-026 aim ±60 at full depth" (target z ±29, Court.isIn, BallSim.plan no antenna fault, lands on target, crossing |z| 15.999 < 29.75).
+    - Serve "yaw 10 unclamped" (z 20.807).
+  - Updated to the new court:
+    - Court in/out at 60.9/61.1, 30.4/30.6, OOB 91.4/91.6, 60.9/61.1.
+    - Receive 52.9 / 16.3 / 34.6, charge rows 52.9 / 37.03 / 21.16 / 22.218 / 6.52.
+    - Set 28.6 / −44.6 / pitch 60 = 20.333.
+    - Feint 12.2 (diag 12.2, 15.2).
+    - Dive pop −20.3 / 20.3.
+    - Practice block landing −16.3.
+    - Antenna z 30.
+    - Serve rows from contact (−65.1, 8.5): level target 52.9, Tclear 0.8850, T 1.0, v0 (130.193, 34.848), crosses 0.5268 @ 14.667; down 8.1 →
+      T 1.5522, v0 (54.857, 62.751), crosses 1.3547 @ 12.4; pitch 45 → 30.5, Tclear 0.9916; power 0.5 → 26.45, T 1.0300, v0 (98.353, 36.418);
+      foot fault at 61.
+  - **The new serve-row numbers come from the implementation** (no hand check). The old "yaw 20 lands out" row became "yaw 20 clamped to z 29".
+  - A few exact-equality / 1e-9 checks are now 1e-4 / 1e-5 because 0.1-rounded Config values stored in Vector3 are float32.
+- **Checks:** stylua ✅ selene ✅ (0 warnings) lune 363/363 ✅ rojo build ✅ analyze.sh exit 0 (only the existing GetRankInGroupAsync deprecation note).
+- **Playtest (Studio idle in Edit, Rojo synced: Width 61 / Length 122 / Sprint 24.4 / SideMargin 1.5 read in Studio):**
+  - Play on the server: Floor 122 × 1 × 61 and OutFloor 183 × 1 × 122. The character was teleported onto the baseline at x −61.
+  - **Not met:** the zoomed-out capture from behind the baseline. `screen_capture` returned the player camera frame twice, ignoring both the camera
+    override and a Scriptable client camera, so I have no court picture to compare with the SPIKED screenshot. Left for the human / next pass.
+  - Practice receive / set / spike / block / serve weren't driven live this run. They're covered by the PracticeMath + Serve specs above.
+  - The sprint 5.0 s timing wasn't measured live.
+  - Console clean (only the known `rbxassetid://203785492` lines). Play stopped.
