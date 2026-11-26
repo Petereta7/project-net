@@ -21,8 +21,8 @@
 > isn't running); if Coder B starts, B takes T-068's pure parts (`TouchMath.buildSpikeTo`, `StillpointMath` coverage grid + tests) while A does
 > T-067. **R-024 CLOSED @ 87c12b1; Coder A claimed T-067 (10:08 PM).**
 > **T-068 follow-up DONE @ a16f2e2 (reviewed 11:27 PM: R-039 / R-041 / A-043 fixed, freeze rows in, real-input freeze + click verified). T-068 still needs R-042 + the human's 2-player run (HUMAN.md).**
-> **T-068 ACCEPTED 12:03 AM (R-042 fixed; 2-player run owed by the human). T-080 ACCEPTED 12:17 AM. R-043 + A-045.1 + R-033 Fix 2 FIXED 12:36 AM. Next (re-ordered 12:48 AM — Coder A rightly noted T-082 needs T-081's BotBrain, and Coder B isn't running): **X-009 ✅ DONE 1:02 AM → T-081 ✅ ACCEPTED 1:43 AM → T-082 bot players in Studio (+ R-044) — code in 389d02b / 1f973f4, CI RED → **R-047 BLOCKER first (BotService type errors)** → R-046 → ✅ R-048 → ✅ T-082 bots use Stillpoint + Pass (b, c, a, R-044 contests) → **T-083 IN-GAME ✅ wiring ACCEPTED 5:12 AM @ 75a67ed (6v6 bots-vs-bots 17 rallies 0 rejections, rotation / formation / you+5 / R-052 label OK; owed: real-input bump-stance hand-off row, lag 0.1 run) → NOW: **R-055 sim/game block parity + T-084 RecorderService** (re-claimed 9:35) → **T-088 bots animate like players (no gliding; human 9:47)** → **T-087 replays part 2 (menu, rigs, free camera; after T-086)** → R-056 second human in Bots mode (+ R-057 human view / queued-touch hand-off, same file) → R-033 Studio rows → R-035 → R-038 → T-078. (old:) **NEXT after the R-046 rows (claimed 4:02): T-083 IN-GAME — wire BotService to BotTeam (6v6 formations / rotation / ball calling / set choice / block / attack in Studio) + A-047 fair teams (human gets bot teammates) + Bot.PracticeDifficulty 0.6 + practice label fix; then the 6v6 and you+5 vs 6 Studio runs** → R-037 Zone-end lag row → (old note: T-082 owed Studio Pass + bot polish, incl. BOTS USE STILLPOINT IN GAME (human 2:33 AM) (you-vs-bots InputInject rally, Stillpoint vs jumping blocker, bot reset mid-freeze, lag run, R-044 contests; fix what the rallies show) → T-083 Studio part once Coder B's brain lands relative-motion hitbox sweeps (found by the bot sim) → R-035 toss prediction** (at lag 0.1 a normally-timed serve press whiffs). X-009 includes the serve hand trace + jump-toss hit check owed from R-043.**
-> **Lane B — Coder B (overnight order, updated 4:58 AM):** T-083 sim ✅ → R-049 / R-050 ✅ → **T-084 sim part ✅ ACCEPTED 4:58 AM** → R-051 ✅ 5:04 → R-053 ✅ 5:32 → **R-054 defence digs 1.1 % / serve never matters (step 1 diagnose first)** → **T-086 replays part 1 (human 7:20 AM: record + ReplayTrack + ReplayService)** → R-059 ✅ 10:47 → A-048 (only after R-054 step 1 is reported) → R-040 → R-045 (+ rewindTime NaN guard) → R-058 TouchRequest budget → A-042 + R-033 Fix 1 → R-032. Studio Pass items stay with Coder A.
+> **T-068 ACCEPTED 12:03 AM (R-042 fixed; 2-player run owed by the human). T-080 ACCEPTED 12:17 AM. R-043 + A-045.1 + R-033 Fix 2 FIXED 12:36 AM. Next (re-ordered 12:48 AM — Coder A rightly noted T-082 needs T-081's BotBrain, and Coder B isn't running): **X-009 ✅ DONE 1:02 AM → T-081 ✅ ACCEPTED 1:43 AM → T-082 bot players in Studio (+ R-044) — code in 389d02b / 1f973f4, CI RED → **R-047 BLOCKER first (BotService type errors)** → R-046 → ✅ R-048 → ✅ T-082 bots use Stillpoint + Pass (b, c, a, R-044 contests) → **T-083 IN-GAME ✅ wiring ACCEPTED 5:12 AM @ 75a67ed (6v6 bots-vs-bots 17 rallies 0 rejections, rotation / formation / you+5 / R-052 label OK; owed: real-input bump-stance hand-off row, lag 0.1 run) → NOW: **R-055 (steps 1–2 done; main cause = latency → T-089; next: BotService block-jump timing vs MatchSim)** → **T-088 bots animate like players (no gliding; human 9:47)** → **T-089 Studio Pass** → **T-087 replays part 2 (menu, rigs, free camera; after T-086)** → R-056 second human in Bots mode (+ R-057 human view / queued-touch hand-off, same file) → R-033 Studio rows → R-035 → R-038 → T-078. (old:) **NEXT after the R-046 rows (claimed 4:02): T-083 IN-GAME — wire BotService to BotTeam (6v6 formations / rotation / ball calling / set choice / block / attack in Studio) + A-047 fair teams (human gets bot teammates) + Bot.PracticeDifficulty 0.6 + practice label fix; then the 6v6 and you+5 vs 6 Studio runs** → R-037 Zone-end lag row → (old note: T-082 owed Studio Pass + bot polish, incl. BOTS USE STILLPOINT IN GAME (human 2:33 AM) (you-vs-bots InputInject rally, Stillpoint vs jumping blocker, bot reset mid-freeze, lag run, R-044 contests; fix what the rallies show) → T-083 Studio part once Coder B's brain lands relative-motion hitbox sweeps (found by the bot sim) → R-035 toss prediction** (at lag 0.1 a normally-timed serve press whiffs). X-009 includes the serve hand trace + jump-toss hit check owed from R-043.**
+> **Lane B — Coder B (overnight order, updated 4:58 AM):** T-083 sim ✅ → R-049 / R-050 ✅ → **T-084 sim part ✅ ACCEPTED 4:58 AM** → R-051 ✅ 5:04 → R-053 ✅ 5:32 → **R-054 defence digs 1.1 % / serve never matters (step 1 diagnose first)** → **T-086 replays part 1 (human 7:20 AM: record + ReplayTrack + ReplayService)** → R-059 ✅ 10:47 → R-040 (claimed 10:49) → **T-089 server-resolved blocks (A-049)** → A-048 (only after R-054 step 1 is reported) → R-040 → R-045 (+ rewindTime NaN guard) → R-058 TouchRequest budget → A-042 + R-033 Fix 1 → R-032. Studio Pass items stay with Coder A.
 > **Then R-038 Stillpoint freeze starts at the press (part of the ability, before T-078).**
 > **Then T-079 bug-class guards (30/60/144 fps rows, clock + float32 lint, malformed payloads) — lane B; Coder A if B isn't running.**
 > **Then T-078 spike SPIKED-style (human 10:25 PM: "make those changes once you finish the ability" — arm ×2.5 no wait, building wind-up, tuck on).**
@@ -2550,6 +2550,73 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
      during a download.
   8. **Performance:** 12 replay rigs at ≥ 60 fps on the client. Report the download time of a 30 s round and the server sampler ms.
 - **Acceptance:** the Pass rows pass with numbers in STATUS, and the pose / one-shot harnesses are unchanged for LiveSource.
+
+### T-089 — Server-resolved blocks on the hitter's rewound path (A-049; blocking works online)
+- **Status:** OPEN — **lane [B]** (pure resolver + history flag + TouchService hook + MatchSim latency model + tests), right after R-040.
+  Studio Pass **lane [A]** after T-088.
+- **Milestone:** M7 / netcode (fixes R-055's main cause)
+- **Why (Q-017, R-055 step 2 @ 4263711):**
+  - A spike accepted with rewind r (~0.066 s for bots, more for humans online) starts a path whose first 0.04–0.08 s are already in the past.
+    That is exactly when it crosses the block.
+  - Clients (ActionController, BotService.detect) sweep only from when the path arrived (entry clamped to the drawn start). So the block is
+    never requested.
+  - Studio: 0 blocks in 34 rallies; 2 spikes went straight through a held, active box.
+- **Spec:**
+  1. **History carries the block intent:**
+     - Each player history sample (TouchService Sample / the history buffer) also stores `blockHeld`: the server's latest
+       `Net.ActionState.blocking` for that player at sample time.
+     - Bots: their body's held block (BotService state, the same thing `blockActive` uses for them), exposed through the Actor history the
+       touch checks already use.
+     - `airborne` and the root are already there.
+  2. **Pure `src/shared/BlockResolve.luau`:**
+     ```
+     BlockResolve.resolve(traj, t0, t1, blockers, step) → { id, t, fraction }?
+     ```
+     - Each blocker is `{ id, side, rootAt(t) → CFrame?, heldAt(t) → boolean, airborneAt(t) → boolean, hitboxMult(t) → number }`.
+     - Walk [t0, t1] in steps ≤ `step` (Config.Net.HitSweepTime). Per step, use the body-relative segment (TouchMath.bodySegment with
+       the blocker's roots at both ends: R-046 / R-051 guards).
+     - Test `TouchMath.blockSweepFraction(..., tolerance 0)` (no HitTolerance: there is no client claim to forgive). The block must be
+       active at the entry time (`TouchMath.blockActive(held, airborne, rootPos)`), and `TouchMath.blockIncoming(velocityAt(entry), root)`.
+     - Result: the earliest entry over all blockers. A tie goes to the lower |id| (deterministic). nil if none.
+  3. **TouchService hook:** when a Spike or Feint is accepted (not serves, unless the GDD says serves are blockable — check §3.10 and keep
+     today's rule):
+     - Run `resolve(spikeTraj, contactT, now, opposingBlockers)`.
+     - If it hits, apply that blocker's Block at the entry time through the same internals as `block()`: the root is the history root at
+       entry, plus stamina, Rules, wipe band, and the Zone multiplier at entry.
+     - **Broadcast only the blocked trajectory.** Not the spike then the block: one BallTrajectory, `kind = "Block"`, toucher = the
+       blocker, plus a `serverResolved = true` field for logs and the recorder.
+     - The hitter's client prediction gets corrected by that broadcast, as today. Keep the correction on the existing path; no new
+       client code is needed beyond the payload field.
+     - Freeze: if a Stillpoint freeze starts at that contact, the resolve runs on game time after the unfreeze (`now` = game time).
+       Nothing in the frozen interval counts.
+  4. **Future part:** unchanged. Clients keep requesting Blocks for entries after the path arrived. A request for a ball the server already
+     blocked → `already_blocked` (existing reason), one log line per blocker per ball.
+  5. **MatchSim = game:**
+     - The sim's spike path becomes visible to the blockers only `Bot.VirtualLatency` after contact. Blockers' own detection starts from
+       then, like BotService.
+     - The sim runs the same `BlockResolve` at acceptance.
+     - Remove nothing else. The probe (AttackProbe) and match_stats lines stay.
+- **Tests:**
+  - **BlockResolve table rows:**
+    - a held, airborne box crossed at +0.04 s with t1 = +0.066 → block at the entry;
+    - not held → nil;
+    - landed before the entry → nil;
+    - ball moving away (outgoing) → nil;
+    - two blockers → the earlier one;
+    - equal times → the lower |id|;
+    - Zone × 1.15 widens the hit;
+    - a teleport frame in the history → world segment (R-051), no false hit;
+    - t1 ≤ t0 → nil.
+  - **TouchService-level (Lune harness, like the existing touch specs):** an accepted spike plus a rewound held blocker → one Block
+    broadcast, stamina spent, Rules count one block touch; a later client Block request → `already_blocked`.
+  - **MatchSim:** 6v6 at difficulty 1, latency on → block touch % reported. CI rows unchanged otherwise; replays 0 mismatches.
+- **Pass (Studio, Coder A, after T-088):**
+  - Bots6 spectate, ≥ 30 rallies: block touch % in Studio vs sim on the same settings within ±10 points (closes R-055 together with the
+    jump-timing fix). Report `serverResolved` count vs client-requested blocks.
+  - Human blocker (InputInject held block + jump at the net) vs bot spikes, 10 tries at lag 0 and at lag 0.1: blocks happen. Report the
+    entry time and the correction on the hitter's side.
+  - No double hit: the hitter's client never shows the spike flying past and then a block.
+  - 0 new rejects except one `already_blocked` per late request.
 
 ### T-088 — Bots move with the same animations as players (no more gliding) (human)
 - **Status:** OPEN — **lane [A], right after R-055** (needs Studio to look at it). Human 9:47 AM PST: "the bots just glide around… I want

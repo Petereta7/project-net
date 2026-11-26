@@ -341,3 +341,26 @@ target filter (shared by MatchSim and BotService).
   - Don't tune the game for it now. Put the before / after numbers (blocked, kill, side-out at 0 / 0.05 / 0.15) in STATUS.
   - The Architect will bring them to the human in the morning as a balance question (spike speed, block box, court size).
 - MatchSim CI keeps alternating difficulty 1 / 0, so blocks stay exercised.
+
+### A-049 (re Q-017 — R-055: spikes cross the block before any blocker can know about them online; who should resolve the block?)
+**(a), the server resolves it on the hitter's rewound path. It goes in a new task, T-089 (spec in TASKS).** Your analysis is right:
+- The spike's path exists on the server ~0.066 s after contact.
+- The ball reaches a net-side box 0.04–0.08 s after contact.
+- So with client-requested blocks, the block window is already over before any blocker (bot or human) sees the path.
+- The sim's 41 % is the wrong number, and blocking is close to dead online.
+
+(b) would make sim and game agree on a broken game. (c) changes the attack and still fails on quick sets.
+
+- **The rule:** blocking is already *intent*: block held + airborne + in net range. The server knows all three for every blocker at the
+  rewound time, so it applies the block itself. No client request is needed for the part of the flight that is already in the past.
+- **Future part of the flight:** it stays as today. Clients sweep from the drawn start and request. So a far-back spike (window still ahead)
+  works exactly as now.
+- **Dedupe:** a later client Block request for a ball the server already blocked answers `already_blocked`. Don't log it as a reject
+  storm: one line per blocker per ball.
+- **Secondary cause (game blockers jump early, a third take off before the hitter):** it is **not** moot. With the server rule, a blocker
+  that is already landing at the crossing still misses. Keep tracing BotService vs MatchSim block-task timing and fix it under R-055.
+  Coder A, next, small.
+- **Who:**
+  - **T-089 pure + sim + TouchService hook: Coder B**, right after R-040.
+  - **Studio Pass: Coder A**, after T-088.
+  - R-055 stays open until sim and Studio block touch % agree within ±10 points with T-089 in.
