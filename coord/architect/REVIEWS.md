@@ -649,7 +649,7 @@
   through all five values, BotDebug `mode Bots3` → the label says "vs 3 bots" within one frame of the attribute; 2 players: player 2 presses
   key 4 → player 1's label changes too.
 
-### R-051 — minor (spot-check #14: ActionController after R-046, class D) — a teleport turns the relative-motion sweep into a huge fake ball move
+### R-051 — minor [FIXED @ ff46340 (Coder B), verified 5:04 AM PST: one guard in TouchMath.bodySegment covers client / visualizer / BotService / MatchSim / server (server sweep spans 2 × HitSweepTime = 0.033 s → a jump moves ≤ 2.4, far under 6); +3 tests incl. 20-stud history gap; CI green. Deviation accepted: Net.MaxRootStep stays out of TuneList (Net.* limits are excluded on purpose). Note: below ~12 fps a jump frame exceeds 6 studs and falls back to the old world segment — graceful, accepted] (spot-check #14: ActionController after R-046, class D) — a teleport turns the relative-motion sweep into a huge fake ball move
 - **Status:** OPEN — Coder B (pure TouchMath + one call site each); small.
 - **Problem:** R-046's `TouchMath.relativeSegment` / `bodySegment` shift the ball's previous position by the root's displacement since the last
   frame. When the root **teleports**, the segment becomes as long as the jump, and a swept test can report a hit the ball never made, or
