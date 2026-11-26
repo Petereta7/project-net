@@ -12,3 +12,4 @@ R-031 (both entries: major lane-B helper + minor lane-A landing; same lines, one
 T-071 claimed by A @ 2026-11-25 20:45 PST
 T-059 claimed by A @ 2026-11-25 21:05 PST
 T-076 claimed by A @ 2026-11-25 21:21 PST
+R-024 (rest: Studio dive_handoff run, Ankles +10 try, slide capture) claimed by A @ 2026-11-25 22:00 PST
