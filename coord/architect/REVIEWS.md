@@ -2,6 +2,33 @@
 
 > Owner: **Architect**. Coder: fix OPEN items (blocker → major → minor) and report `R-### FIXED @ <sha>` in `coord/coder/STATUS.md`.
 
+### R-060 — minor (scheduled-run follow-up on R-040 @ 09227fc; class B mirrored state) — the client's stamina prediction starts regen too early after a server-side spend, and uses untuned regen rates
+- **Status:** OPEN — **Coder B, after T-089** (small; same files as R-040). No Studio row needed beyond R-040's owed Pass (watch the HUD bar right after a receive / spike).
+- **Problem 1 (`CharacterController.onPlayerState` / `predictStamina`):** a payload re-bases `predictedStamina` and `predictedAt`, but not
+  `lastSpendAt`. Every ball-touch spend happens on the server only (`TouchService` → `PlayerStateService:SpendForTouch`, Receive 3 / Set 4 /
+  Spike 10 / Block 6; also the jump's real take-off spend), so the client's `lastSpendAt` stays at its own last sprint / dive / jump. After a
+  touch, the payload with the lower value arrives within 0.1 s + trip. The client then regenerates from `payload.at` straight away, while the server
+  waits `RegenDelay` (0.3 s) after the touch. During that delay the server value doesn't change, so `samePayload` sends nothing and nothing
+  corrects the client. Worked example (Config: Regen 6.1/s, delay 0.3): a receive at t = 0 → the payload goes out at t ≈ 0.05 → the client predicts
+  +6.1 × 0.25 ≈ **+1.5 stamina too high** until the server's regen payloads start at t = 0.3. Effects: the HUD bar and number tick up and then
+  snap back a little after every touch, and a dive pressed in that window at predicted ≥ 15 > real is refused (R-040's cancel path catches it,
+  but it is the same symptom R-040 set out to remove).
+- **Problem 2 (`predictStamina`):** `Stamina.predict(..., cfg)` is called without `cfg`, so `RegenPerSecond` / `RechargePerSecond` come from
+  `Config.Stamina` (6.1 / 30). The server uses `Stamina.tunedConfig()` (T-038 live-tuned regen / recharge). After a Tune change the prediction
+  drifts by the rate difference × the time between payloads. (`RegenDelay` is already read through Tune.)
+- **Fix:**
+  1. Server `toPayload`: add `lastSpendAt = state.stamina.lastSpendTime` (game time). It changes only together with a spend, so keep it out of
+     `samePayload`, or compare it there. Either way it adds no payloads while idle. Add the field to `Types.PlayerStatePayload` (optional number).
+  2. Client `onPlayerState`: if `payload.lastSpendAt` is a finite number, `lastSpendAt = math.max(lastSpendAt, payload.lastSpendAt)`. Use max so a
+     local dive / jump spend that the server hasn't seen yet isn't erased.
+  3. `predictStamina`: pass `Stamina.tunedConfig()` as `cfg`, and use its `RegenDelay` for `regenFrom` (one source).
+- **Tests (`tests/DiveStamina.spec.luau`):**
+  - Re-base row: server spends 3 at t = 0 (not sprinting, full regen otherwise), payload at t = 0.05 → client predicted at t = 0.05, 0.2, 0.3 equals the
+    server value (no regen before 0.3). At t = 0.4 it equals the server value ± 1e-6.
+  - Mutation: without step 2, the t = 0.2 cell is high by 6.1 × 0.15 ≈ 0.92 (assert the test fails).
+  - Max-rule row: the client dives at t = 1.0, and a payload with an older `lastSpendAt` = 0.5 arrives at 1.05 → `lastSpendAt` stays 1.0.
+  - Tuned row: Tune `Stamina.RegenPerSecond` = 12 → predict idle 1 s after the delay = +12.
+
 ### R-059 — minor [FIXED @ f032db4 (Coder B), verified 10:47 AM PST: pure ServeHold (give takes the ball from every other holder; clearAll), ServeService.ClearAll at every Bots setMode (on / off / resize) and Bots rally start, Actors.BotRemoving drops a bot's hold / stamp / live toss; tests. Studio row (your serve turn → key 4 → no hold on you) owed by Coder A with the R-055 runs] (spot-check #18 ServeService after T-082 / T-083; class D exit paths / B mirrored state) — two Actors can hold the serve ball at once; bots' entries never leave `holding` / `lastToss`
 - **Status:** OPEN — **Coder B, right after R-054 step 1, before A-048** (small server change). Studio row owed by Coder A, with the R-055 runs.
 - **Problem (`ServeService` @ 389d02b, `BotService` @ 75a67ed):** `holding` is a set, and `GiveBall(player)` adds one entry without clearing
