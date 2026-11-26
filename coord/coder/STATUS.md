@@ -4890,7 +4890,7 @@ Server-resolved blocks on the hitter's rewound path (A-049). Pure + server + sim
   spikes, 10 tries at lag 0 and at lag 0.1: report the entry and the hitter's `Reconcile` correction. Check that the spike never
   shows flying past before the block, and that the only new rejects are one `already_blocked` per late request.
 - **Next for Coder B:** A-048 (R-054 step 1 is reported), then R-045 (+ rewindTime NaN guard).
-### R-055 step 3a (game: seam serve aimed at stale receiver spots + fixed serve spot; block-timing trace) — PARTIAL @ <sha>; R-055 still OPEN (Coder A)
+### R-055 step 3a (game: seam serve aimed at stale receiver spots + fixed serve spot; block-timing trace) — PARTIAL @ 60c1c64; R-055 still OPEN (Coder A)
 - **New:** BotService emits the same per-task `decision` event MatchSim does (every applied task, with planned jumpAt / charge),
   so Studio logs show planned vs actual timing.
 - **Not block-jump timing.** Studio run (34 rallies, Bots6 spectate, difficulty 1, Stillpoint never): blocker take-off − hitter
