@@ -15,6 +15,7 @@
 > **T-077 DONE + ACCEPTED (10:10 PM).** **Both coders, Stillpoint:** **T-067 Stillpoint freeze → T-068 Stillpoint map + click (incl. dummies)** — Coder A builds both (Coder B
 > isn't running); if Coder B starts, B takes T-068's pure parts (`TouchMath.buildSpikeTo`, `StillpointMath` coverage grid + tests) while A does
 > T-067. **R-024 CLOSED @ 87c12b1; Coder A claimed T-067 (10:08 PM).**
+> **Then T-078 spike SPIKED-style (human 10:25 PM: "make those changes once you finish the ability" — arm ×2.5 no wait, building wind-up, tuck on).**
 > **Then (gameplay fixes, not animation):** A-042 serve-toss double press → R-033 → R-035 toss prediction → R-037 Zone edge → R-032 set at dive end → R-013 spawn.
 > **Animations PAUSED until the human says otherwise:** (T-076 ACCEPTED 10:10 PM — nothing left on it), T-059 idle FINAL SPEC,
 > R-023, R-036 (dive-end root pop), T-075, and the animation Studio evidence (T-058, T-063, T-065). Don't start them; don't revert anything already built.
@@ -1974,6 +1975,54 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   - with the fit: the arm reaches SpikeFollow before touchdown for a tap spike.
 - **Playtest (only when Studio is idle):** live RightShoulder transform trace through a practice spike at speed 1 and 1.5: start frame
   equal, contact pose ~2 frames earlier at 1.5. Console clean. No captures needed.
+
+### T-078 — Spike, SPIKED-style feel: arm whip ×2.5 with no start wait, a wind-up that builds through the whole charge, tuck back on (human)
+- **Status:** OPEN — **lane A, right after T-068** (human 10:25 PM PST: "make those changes once you finish the ability"). Animation pause is lifted
+  for this task only.
+- **Milestone:** M6 / animation
+- **Why:** human SPIKED clip (2026-11-25 ~10:05 PM PST, 30 fps, back view, two spikes measured frame by frame, see §10.5 note):
+  - the arm goes cocked → straight up in **≈ 1 frame (≤ 0.033 s)** and is down / forward 1–2 frames later; it starts **on the release frame**;
+  - from take-off to release (≈ 0.5 s) the body **keeps leaning / twisting further** every frame — the wind-up builds with the charge, it never
+    settles into a held pose;
+  - **≈ 2 frames after contact the body is tucked** (knees up, chest over), stays compact ≈ 0.2 s, then the legs open and reach down for the landing.
+  The human approved all three changes (arm 2.5 + no wait, building wind-up, tuck on).
+- **Spec:**
+  1. **Arm whip:** `Anim.SpikeArmSpeed` default 1.5 → **2.5**. TuneList range 1–2.5 → **1–3.5**. New `Spike.FastJointsScaleDelays = true`: the arm
+     chain's **delays also divide by the speed**. Today they are kept, per T-077's "same start". Shoulder / elbow / wrist delays 0.03 / 0.06 / 0.09
+     become 0.012 / 0.024 / 0.036 and the ends 0.048 / 0.048 / 0.056; keep shoulder ≤ elbow ≤ wrist (if two ends tie, the distal one waits for the
+     next frame). Contact pose at ≈ 0.05 s, SpikeFollow arm at ≈ contact + 0.4 / 2.5. Comment: "T-078 human: SPIKED whip, delays scale too (T-077
+     kept them)". Speed 1 with the flag off must still reproduce the pre-T-077 samples exactly.
+  2. **Building wind-up (the SpikeCharge cocking blend):** the cocked pose no longer arrives in `SpikeCockBlend` 0.13 and holds.
+     - By 0.13 it reaches **65 %** of the way from `@from` to `SpikeCocked` (`Anim.SpikeWindupFirst = 0.65`, TUNE).
+     - It then keeps going **linearly** to 100 % at `Anim.SpikeWindupTime = 0.5` s after the charge started (TUNE). Linear means every
+       joint moves at a constant speed with no stall, which satisfies standing rule 4.
+     - **Extra depth at 100 %:** `SpikeCocked` gains a little more lean so the build reads.
+       - Waist roll −8 toward the non-hitting side, Waist pitch +6 more arch.
+       - Pelvis yaw −8 more (−30 → −38), shoulders yaw −8 more (−55 → −63).
+       - Fit with `tools/spike_fit` so the T-076 cocked checks still pass at 65 % and at 100 %: heels ≥ 0.6 behind the hips, left arm within 6°
+         of vertical, feet ≥ 1.4 apart, no §8 clamp.
+     - **Release before 0.5 s:** the swing starts from wherever the build is (`@from` already does this).
+     - **Charge still held after 0.5 s:** the flight drift alone keeps it moving.
+     - Animation only: the charge power and timing are unchanged.
+  3. **Tuck on:** `Anim.SpikeScrunch` default 0 → **1** (the T-071 tuck keys come back). Clip timing for the keys (they are not the T-071 ones):
+     - SpikeScrunch reached at **contact + 0.07** (0.25 → 0.17);
+     - held to **contact + 0.27** (0.35 → 0.37);
+     - SpikeFollow (legs opening down) at 0.50;
+     - @hold at 0.60;
+     - R-034's `fitKeysToAir` still compresses them to the air left, so a tap spike lands with the legs open.
+     - The hitting arm keeps its own fast clock (item 1) through the tuck.
+     - Comment: "T-078 human: SPIKED tuck back on (T-076 had set 0)". The tuck pose itself (T-071 fit, hips 128 / knees −145) is unchanged.
+- **Tests:**
+  - arm: shoulder / elbow / wrist reach SpikeAction at 0.048 / 0.048(+1 frame) / 0.056 (±1 frame), and the shoulder moves on frame 1 after the
+    release; the flag off at speed 1 reproduces the old samples exactly;
+  - wind-up: 65 % at 0.13 ± 1 frame, 100 % at 0.5 ± 1 frame, no joint still for 2+ frames from the charge start to 0.6 s, and the cocked checks
+    pass at 65 % and at 100 %;
+  - tuck: the scrunch key time is contact + 0.07; there is no frame of feet below the floor; a tap spike (fit) has the knees ≥ 150° at touchdown;
+  - the T-076 flight metric (§9) passes over a spike flight at charge 0 / 0.5 / 1.
+- **Playtest (only when Studio is idle):**
+  - a practice spike at a full charge and at a tap: live traces of RightShoulder, Waist and the knees;
+  - a back-view capture of 6 frames (charge start, +0.25, release, contact, tuck, landing) placed beside the human's clip frames;
+  - console clean.
 
 ### T-067 — Stillpoint, part 1: world freeze (everyone + the ball stop for 2 s, gray screen) (human)
 - **Status:** OPEN — **NEXT, top priority (human 10:00 PM PST: "work on the ability")**; T-065 is ACCEPTED, so the dependency is met.

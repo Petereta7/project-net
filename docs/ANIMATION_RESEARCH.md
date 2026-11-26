@@ -263,6 +263,13 @@ first 0.06 s of the dip, then to the table value), arms "abducted and hyper-exte
 **SPIKED-style exaggerated release (human, 2026-11-25 ~7:20 PM PST, from a SPIKED clip; T-071):** after contact the legs **fling forward into a tuck** — thighs to the chest, knees bent hard, trunk curled over them, arms wrapped down — peaking ~0.15–0.30 s after contact, then unfolding for the two-foot landing by ~0.45 s. Deliberately bigger than a real jack-knife (anime style); amplitude is a live dial (`Anim.SpikeScrunch`).
 Feint: no cocking whip — R shoulder → +170, roll +10, elbow +5, wrist flick +30 at contact, Waist −5; 0.20 s; legs stay neutral-airborne.
 
+**T-078 note (2026-11-25 ~10:05 PM PST, human's SPIKED clip, 30 fps back view, 2 spikes):** charge (take-off → release ≈ 0.5 s): the body keeps
+leaning / twisting further every frame (wind-up builds with the charge, no held pose). Release: the arm goes cocked → straight up in ≈ 1 frame
+and is forward / down 1–2 frames later (release → arm past the shoulder ≈ 0.1 s), starting on the release frame. ≈ 2 frames after contact the
+body is tucked (knees up, chest over), compact ≈ 0.2 s, then the legs open and reach down before touchdown; after touchdown a gradual ≈ 0.4 s
+sink. Style: big changes in 1–2 frames, then a slow settle. The human chose this SPIKED feel over the T-076 real-spike follow-through for the
+whip, wind-up and tuck (T-076's cocked / contact poses stay).
+
 ### 10.6 Block (USA Volleyball; Volleyball Canada 2-player block)
 | phase | Root | Waist | Neck | Shoulders | Elbows | Wrists | Hips | Knees | Ankles |
 |---|---|---|---|---|---|---|---|---|---|
