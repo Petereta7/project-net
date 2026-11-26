@@ -2,6 +2,20 @@
 
 > Owner: **Architect**. Coder: fix OPEN items (blocker → major → minor) and report `R-### FIXED @ <sha>` in `coord/coder/STATUS.md`.
 
+### R-061 — minor (T-089 review; class C feedback) — a human whose block the server resolved sees no block one-shot on their own screen
+- **Status:** OPEN — **Coder A, with the T-089 Studio Pass** (one condition in BodyAnimator; Coder B's T-089 STATUS names it as a known limit).
+- **Problem:**
+  - `BodyAnimator.onTrajectory` returns early when `payload.toucher == player.UserId`. The idea is that our own contact one-shot already
+    played from `ActionController.PoseEvent`.
+  - A server-resolved block (T-089) never had a client request. No PoseEvent fired, so the blocking player's own screen shows **no
+    BlockPress** while everyone else sees it.
+  - The ball changes direction off a body that didn't move: "it blocked but I didn't".
+- **Fix:** in `onTrajectory`, when `payload.serverResolved == true and payload.toucher == player.UserId and payload.kind == "Block"`, play
+  `startOneShot(st, "BlockPress")` for the local character. Do this only if no BlockPress started in the last 0.15 s, so a client block
+  that raced it doesn't play twice.
+- **Pass (with T-089's Studio rows):** human blocker vs bot spike, server-resolved → BlockPress plays on the blocker's own client within
+  one frame of the payload. A client-requested block still plays once.
+
 ### R-060 — minor (scheduled-run follow-up on R-040 @ 09227fc; class B mirrored state) — the client's stamina prediction starts regen too early after a server-side spend, and uses untuned regen rates
 - **Status:** OPEN — **Coder B, after T-089** (small; same files as R-040). No Studio row needed beyond R-040's owed Pass (watch the HUD bar right after a receive / spike).
 - **Problem 1 (`CharacterController.onPlayerState` / `predictStamina`):** a payload re-bases `predictedStamina` and `predictedAt`, but not
