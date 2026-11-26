@@ -693,7 +693,7 @@
 - **Pass (Studio):** practice Serve with a forged root 10 studs forward through the debug bridge → `[NET] Serve toss root: root_mismatch`,
   the toss built behind the baseline.
 
-### R-044 — major for T-082 (rotating spot-check #10: TouchService, classes A / L) — contested balls go to whoever *arrives* first, so zero-latency server bots would always beat humans
+### R-044 — major [FIXED @ T-082 / d5eeb1f, verified 3:48 AM PST: Studio 10/10 human-first contests won by the human with Bot.VirtualLatency 0.06; control with 0 → bot won 3/3; Contested log line added] for T-082 (rotating spot-check #10: TouchService, classes A / L) — contested balls go to whoever *arrives* first, so zero-latency server bots would always beat humans
 - **Status:** OPEN — fold into T-082 (lane A) + one stat in T-084.
 - **Problem (`TouchMath` line ~793 `stale`, TouchService header line 18):** within one trajectory, the first valid request to **arrive** wins.
   Any later request is `stale`, because the new trajectory's t0 is ≥ its t, even if that request's own touch time t was earlier.
