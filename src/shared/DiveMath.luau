@@ -96,4 +96,27 @@ function DiveMath.direction(moveDir: Vector3, look: Vector3): Vector3
 	return TouchMath.flatUnit(moveDir) or TouchMath.flatUnit(look) or Vector3.xAxis
 end
 
+-- R-040: is a Net.ActionRejected payload (untrusted shape) the refusal of the local dive that started at `diveAt`
+-- (the server echoes the claimed diveAt the client sent)? Malformed, another kind, or a stale dive -> false.
+function DiveMath.isRefusalOf(payload: unknown, diveAt: number?): boolean
+	if not diveAt or type(payload) ~= "table" then
+		return false
+	end
+	local p = payload :: { [any]: unknown }
+	local at = p.at
+	if p.kind ~= "Dive" or type(at) ~= "number" or at ~= at then
+		return false
+	end
+	return math.abs((at :: number) - diveAt) <= 1e-6
+end
+
+export type DiveEndState = { HipHeight: number, AutoRotate: boolean, lungeEnabled: boolean, diving: boolean }
+
+-- T-024 / R-040: what a dive end puts back - the normal end after the recovery and a refused dive's cancel take the
+-- same path. HipHeight = the standing one saved at the start, AutoRotate = not FaceCamera, the lunge drive off, not
+-- diving. (WalkSpeed is re-applied every frame by CharacterController.update once not diving.)
+function DiveMath.endState(savedHipHeight: number, facesCamera: boolean): DiveEndState
+	return { HipHeight = savedHipHeight, AutoRotate = not facesCamera, lungeEnabled = false, diving = false }
+end
+
 return DiveMath

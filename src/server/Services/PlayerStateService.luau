@@ -21,8 +21,10 @@
 --                   over it.
 --   * diveAt     -> (T-024) set once when a dive starts (client's estimate of the server time). Clamped to
 --                   [now - Net.MaxRewind, now]; ignored while the previous dive is still running (DiveMath.busy); else
---                   Stamina.DiveCost (x Zone cost) is Spent: if short the dive is refused (log "[NET] Dive refused ...",
---                   the PlayerState payload is re-sent so the client sees the real stamina), else the dive window opens
+--                   Stamina.DiveCost (x Zone cost) is Spent, judged at the press (R-040: + the sprint drained during
+--                   the trip, Stamina.tripAllowance): if short the dive is refused (log "[NET] Dive refused ...",
+--                   Net.ActionRejected { kind = "Dive", reason = "stamina", at = claimed diveAt } to the client, which
+--                   cancels its lunge; the PlayerState payload is re-sent so the client sees the real stamina), else the dive window opens
 --                   for TouchService (GetDive / MarkDiveTouched) and the Player attribute "NetDiveAt" is set (other
 --                   clients light that player's dive box).
 --   * diveDir    -> (A-025) required with diveAt: the dive direction, validated by DiveMath.validDirection (invalid or
@@ -58,7 +60,7 @@ local Actors = require(script.Parent.Parent.Actor)
 type Actor = Actors.Actor
 
 local SEND_HZ = 10 -- T-008
-local STAMINA_ROUND = 0.1 -- T-008, payload resolution
+local STAMINA_ROUND = 0.01 -- T-008, payload resolution (R-040: was 0.1; 0.01 keeps the client's dive check within a frame at 144 fps)
 local JUMP_CHARGE_TTL = 1 -- T-009, seconds a reported jumpCharge waits for the jump to be seen
 
 -- Humanoid states that count as "on the ground" (also used by TouchService).
@@ -96,6 +98,7 @@ local PlayerStateService = {}
 
 local states: { [Actor]: PlayerState } = {}
 local remote: RemoteEvent
+local rejectedRemote: RemoteEvent -- R-040: Net.ActionRejected (a refused dive)
 local sendAccumulator = 0
 
 local function now(): number
@@ -194,17 +197,42 @@ local function remove(player: Actor)
 	end
 end
 
--- T-024: a dive started at (client-claimed) server time `claimed`.
-local function startDive(player: Actor, state: PlayerState, claimed: number, dir: Vector3)
+-- T-024: a dive started at (client-claimed) server time `claimed`. R-040: the cost is judged at the press - sprint
+-- drained during the message's trip (`wasSprinting` = the state before this message) is allowed back
+-- (Stamina.tripAllowance, capped at Net.MaxRewind); a refusal tells the client (Net.ActionRejected) so it cancels.
+local function startDive(
+	player: Actor,
+	state: PlayerState,
+	claimed: number,
+	dir: Vector3,
+	wasSprinting: boolean
+)
 	local t = now()
 	local at = math.clamp(claimed, t - Config.Net.MaxRewind, t)
 	if DiveMath.busy(at, state.diveAt) then
 		print(string.format("[NET] Dive ignored (previous dive still running) %s", Actors.name(player)))
 		return
 	end
-	if not Stamina.spend(state.stamina, Config.Stamina.DiveCost * costMultiplier(state, t), t) then
-		print(string.format("[NET] Dive refused (stamina %.1f) %s", state.stamina.value, Actors.name(player)))
+	local mult = costMultiplier(state, t)
+	local allowance = Stamina.tripAllowance(
+		wasSprinting,
+		at,
+		t,
+		Tune.get("Stamina.SprintCostPerSecond") * mult,
+		Config.Net.MaxRewind
+	)
+	if not Stamina.spendWithAllowance(state.stamina, Config.Stamina.DiveCost * mult, allowance, t) then
+		print(
+			string.format(
+				"[NET] Dive refused (stamina %.1f + trip %.2f) %s",
+				state.stamina.value,
+				allowance,
+				Actors.name(player)
+			)
+		)
 		state.lastSent = nil -- re-send PlayerState so the client sees the real stamina
+		local refusal: Types.ActionRejectedPayload = { kind = "Dive", reason = "stamina", at = claimed }
+		Actors.fireClient(player, rejectedRemote, refusal)
 		return
 	end
 	state.diveAt = at
@@ -247,6 +275,7 @@ local function onActionState(player: Actor, payload: unknown)
 		state.blocking = blocking
 		Actors.setAttribute(player, "NetBlocking", blocking)
 	end
+	local wasSprinting = state.sprinting -- R-040: what the server drained during this message's trip
 	state.sprinting = sprinting and state.stamina.value > 0
 	if type(jumpCharge) == "number" then
 		local t = now()
@@ -267,7 +296,7 @@ local function onActionState(player: Actor, payload: unknown)
 		end
 	end
 	if type(diveAt) == "number" then
-		startDive(player, state, diveAt, diveDir :: Vector3)
+		startDive(player, state, diveAt, diveDir :: Vector3, wasSprinting)
 	end
 	-- T-044: the body pose others see. Unknown pose -> ignored (attributes keep their last value).
 	local pose, poseCharge = PoseMath.validNetPose(p.pose, p.poseCharge)
@@ -289,6 +318,7 @@ local function toPayload(state: PlayerState, t: number): Types.PlayerStatePayloa
 		zoneActive = Zone.isActive(state.zone, t),
 		zoneUntil = Zone.activeUntilAt(state.zone, t), -- R-037: the client judges the expiry edge per use
 		sprinting = state.sprinting,
+		at = t, -- R-040: not compared by samePayload (a payload is still only sent when a value changed)
 	}
 end
 
@@ -517,6 +547,7 @@ end
 
 function PlayerStateService:Init()
 	remote = Net.PlayerState()
+	rejectedRemote = Net.ActionRejected()
 	Net.ActionState().OnServerEvent:Connect(onActionState)
 end
 

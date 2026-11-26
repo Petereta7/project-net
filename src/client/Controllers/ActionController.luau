@@ -891,6 +891,13 @@ function ActionController:StartDive(at: number, dir: Vector3)
 	InputLogic.onDiveStart(st)
 end
 
+-- R-040: the server refused our dive (CharacterController already ended the lunge): no dive box, no dive touch; the
+-- dive is over now, so InputLogic's dive-end resume runs next frame (the same exit as a normal dive end).
+function ActionController:CancelDive()
+	diveAt = nil
+	diveFired = true
+end
+
 -- T-052: CharacterController released our charged jump at os.clock `at` (the take-off frame). LMB held since the ground
 -- and not used by a ground action -> the spike charge starts now.
 function ActionController:OnTakeoff(at: number)

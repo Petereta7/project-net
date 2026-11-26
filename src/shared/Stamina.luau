@@ -120,4 +120,59 @@ function Stamina.spendForJump(s: State, charge: number, now: number, costMultipl
 	return used
 end
 
+-- R-040 (server): stamina the sprint drained during the dive message's trip, which the dive may still use. The server
+-- drains sprint at receipt time, so a dive pressed at `at` (clamped server time) while sprinting was charged
+-- sprintPerSecond x (now - at) more than it had at the press. Capped at maxRewind; 0 when not sprinting.
+function Stamina.tripAllowance(
+	sprinting: boolean,
+	at: number,
+	now: number,
+	sprintPerSecond: number,
+	maxRewind: number
+): number
+	if not sprinting then
+		return 0
+	end
+	return sprintPerSecond * math.clamp(now - at, 0, maxRewind)
+end
+
+-- R-040 (server): instant cost judged at the press. Refused (nothing changes) when value + allowance < amount; else
+-- the full amount is spent, down to 0 (never below), and it counts as spending.
+function Stamina.spendWithAllowance(s: State, amount: number, allowance: number, now: number): boolean
+	if s.value + math.max(0, allowance) < amount then
+		return false
+	end
+	s.value = math.max(0, s.value - amount)
+	s.lastSpendTime = now
+	return true
+end
+
+-- R-040 (client): the stamina now, predicted from `value` known at `since` (same clock as `now`).
+--   "sprint"   -> value - sprintPerSecond x (now - since)
+--   "recharge" -> value + RechargePerSecond x (now - since)
+--   "idle"     -> value + RegenPerSecond x the part of (since, now] after `regenFrom` (last spend + RegenDelay)
+-- Clamped to 0 .. Max. now <= since -> value (clamped).
+export type PredictMode = "sprint" | "recharge" | "idle"
+function Stamina.predict(
+	value: number,
+	mode: PredictMode,
+	since: number,
+	now: number,
+	regenFrom: number,
+	sprintPerSecond: number,
+	cfg: StaminaConfig?
+): number
+	local c = cfg or default()
+	local dt = math.max(0, now - since)
+	local v = value
+	if mode == "sprint" then
+		v -= sprintPerSecond * dt
+	elseif mode == "recharge" then
+		v += c.RechargePerSecond * dt
+	else
+		v += c.RegenPerSecond * math.max(0, now - math.max(since, regenFrom))
+	end
+	return math.clamp(v, 0, c.Max)
+end
+
 return Stamina

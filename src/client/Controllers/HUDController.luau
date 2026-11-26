@@ -6,7 +6,8 @@
 -- the last Net.PlayerState payload, CharacterController:GetJumpCharge and ActionController:GetCharge. Layout numbers in
 -- Config.HUD; the maths in HUDMath (tested).
 --
--- * Stamina bar (bottom centre): shown value eases toward stamina / Stamina.Max (HUD.Smoothing). Red while stamina <
+-- * Stamina bar (bottom centre): shown value eases toward the predicted stamina (R-040: CharacterController:GetPredictedStamina,
+--   the last payload stepped between payloads) / Stamina.Max (HUD.Smoothing). Red while stamina <
 --   Stamina.SpikeCost. A white "ghost" segment shows stamina spent in the last HUD.GhostTime
 --   (HUDMath.ghostTop). Rounded number on the right.
 -- * Charge bar (above stamina): visible while a charge runs (Spike/Feint > Receive > Jump), label on the right; stays
@@ -221,16 +222,18 @@ local function update(dt: number)
 	local now = GameClock.localNow()
 
 	-- Stamina
-	local target = HUDMath.fill(stamina, Config.Stamina.Max)
+	-- R-040: the bar shows the stamina predicted between payloads (the dive's canAfford uses the same figure).
+	local predicted = CharacterController:GetPredictedStamina()
+	local target = HUDMath.fill(predicted, Config.Stamina.Max)
 	shownStamina = HUDMath.ease(shownStamina, target, dt, HUD.Smoothing)
 	writeFill(staminaBar.fill, shownStamina)
-	local low = HUDMath.staminaColourState(stamina) == "low"
+	local low = HUDMath.staminaColourState(predicted) == "low"
 	-- T-027: the fill is usually red already when a touch is weak, so the flash tints the whole bar background.
 	local flash = HUDMath.flashOn(ActionController:GetLastWeakTouch(), now, Tune.get("HUD.WeakFlashTime"))
 	set(staminaBar.back, "BackgroundColor3", rgb(if flash then HUD.WeakFlashColour else HUD.BackColour))
 	set(staminaBar.back, "BackgroundTransparency", if flash then 0 else HUD.BackTransparency)
 	set(staminaBar.fill, "BackgroundColor3", rgb(if low then HUD.StaminaLowColour else HUD.StaminaColour))
-	set(staminaBar.label, "Text", tostring(math.floor(stamina + 0.5)))
+	set(staminaBar.label, "Text", tostring(math.floor(predicted + 0.5)))
 	set(rechargeText, "Visible", CharacterController:IsRecharging())
 
 	local ghostTop = HUDMath.ghostTop(drops, now, Tune.get("HUD.GhostTime"))

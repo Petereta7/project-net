@@ -20,13 +20,16 @@
 --     dive starts. Falls you did not jump into never float.
 --   * Recharge (held, on the ground): WalkSpeed 0, no jump, any jump charge is cancelled.
 --   * Dive (T-024, GDD 3.8): Q on the ground (or up to Dive.LandBuffer before landing: it dives on touchdown), not
---     recharging, not already diving, and the last reported stamina covers DiveMath.cost (else nothing happens, log
+--     recharging, not already diving, and the predicted stamina (R-040: the last payload stepped from its game time by
+--     Stamina.predict) covers DiveMath.cost (else nothing happens, log
 --     "[NET] Dive blocked ..."). Direction = MoveDirection, else facing (DiveMath.direction); the character turns to it
 --     (AutoRotate off). A LinearVelocity (plane X/Z, world, no force limit) on the root drives the lunge at
 --     DiveMath.lungeSpeed for Dive.Duration (Dive.Distance in total, ease-out), then the horizontal velocity is zeroed
 --     and Dive.Recovery follows: WalkSpeed 0, no jump, no sprint. HipHeight x Anim.DiveHipHeightScale for the whole dive
 --     (placeholder "low to the floor"; the pose itself is ActionController's). Net.ActionState carries `diveAt` (server
---     time of the start) once; ActionController:StartDive arms the dive box.
+--     time of the start) once; ActionController:StartDive arms the dive box. R-040: if the server refuses it
+--     (Net.ActionRejected for that diveAt) the lunge stops and the dive ends at once (same exit as a normal end) and
+--     ActionController:CancelDive drops the dive box.
 --   * Facing (T-028): with Config.Camera.FaceCamera, AutoRotate is off and every frame (RenderStep "NetFaceCamera",
 --     right after the camera) the root turns to the camera's flat look (CameraController:GetLook), like shift lock.
 --     The dive owns the facing while it runs and hands it back at the end (AutoRotate = not FaceCamera).
@@ -66,6 +69,11 @@ local actionRemote: RemoteEvent
 local humanoid: Humanoid? = nil
 
 local serverStamina = Config.Stamina.Max
+-- R-040: stamina predicted between PlayerState payloads (Stamina.predict, stepped every Heartbeat from the state last
+-- sent to the server): the dive's canAfford and the HUD bar use it, so a sprint's drain during the trip is counted.
+local predictedStamina = Config.Stamina.Max
+local predictedAt = 0 -- game time (GameClock.now) of predictedStamina; a payload re-bases it to the payload's `at`
+local lastSpendAt = -math.huge -- game time of our last known spend (sprint frame, dive, jump release)
 -- R-037: the server's Zone end (game time, nil = inactive), judged per use (Zone.activeAt at GameClock.now()).
 local serverZoneUntil: number? = nil
 local function serverZoneActive(): boolean
@@ -96,6 +104,7 @@ local diveDir = Vector3.xAxis
 local diveSavedHipHeight = 0
 local diveLungeEnded = false
 local diveVelocity: LinearVelocity? = nil
+local diveClaimedAt: number? = nil -- R-040: the diveAt we sent for the running dive (matched by Net.ActionRejected)
 
 -- T-036 jump float
 local floatArmed = false -- airborne from our own charged jump
@@ -126,6 +135,7 @@ local function insideTakeoff(h: Humanoid): boolean
 end
 
 local getNetPose: () -> (string, number) -- defined below (needs the dive / charge state)
+local predictStamina: () -> number -- R-040, defined below
 
 local function send(
 	sprinting: boolean,
@@ -135,6 +145,7 @@ local function send(
 	diveAt: number?,
 	dir: Vector3?
 )
+	predictStamina() -- R-040: step the prediction with the state sent until now, before it changes
 	sentSprinting = sprinting
 	sentRecharging = recharging
 	sentStance = stance
@@ -190,6 +201,10 @@ local function releaseJump()
 	end
 	local charge = currentCharge()
 	send(sentSprinting, sentRecharging, sentStance, charge)
+	-- R-040: the jump's cost (the server pays it at take-off, x Zone) and no regen until after it
+	local jumpMult = if serverZoneActive() then Config.Zone.StaminaCostMultiplier else 1
+	predictedStamina = math.max(0, predictStamina() - Stamina.jumpCost(charge) * jumpMult)
+	lastSpendAt = GameClock.now()
 	h.UseJumpPower = false
 	-- T-061: a running jump (sprinting at take-off, decided here at release) uses the running heights.
 	local root = h.RootPart
@@ -308,16 +323,42 @@ local function diving(): boolean
 	return diveStartClock ~= nil
 end
 
+-- R-040: step the predicted stamina to now from the state we last sent (sprint drain x Zone cost, Recharge, or regen
+-- after our last spend + RegenDelay). Returns it.
+predictStamina = function(): number
+	local t = GameClock.now()
+	local mode: Stamina.PredictMode = if sentSprinting
+		then "sprint"
+		elseif sentRecharging then "recharge"
+		else "idle"
+	local mult = if serverZoneActive() then Config.Zone.StaminaCostMultiplier else 1
+	predictedStamina = Stamina.predict(
+		predictedStamina,
+		mode,
+		predictedAt,
+		t,
+		lastSpendAt + Tune.get("Stamina.RegenDelay"),
+		Tune.get("Stamina.SprintCostPerSecond") * mult
+	)
+	predictedAt = t
+	if sentSprinting then
+		lastSpendAt = t
+	end
+	return predictedStamina
+end
+
 -- T-024: Q pressed (or the queued press landed). Starts the dive if it is allowed.
 local function tryDive(h: Humanoid)
 	local root = h.RootPart
 	if not root or diving() or InputController:IsDown("Recharge") then
 		return
 	end
-	if not DiveMath.canAfford(serverStamina, serverZoneActive()) then
+	local stamina = predictStamina()
+	if not DiveMath.canAfford(stamina, serverZoneActive()) then
 		print(
 			string.format(
-				"[NET] Dive blocked: stamina %.1f < %.1f",
+				"[NET] Dive blocked: stamina %.1f (last payload %.1f) < %.1f",
+				stamina,
 				serverStamina,
 				DiveMath.cost(serverZoneActive())
 			)
@@ -341,11 +382,12 @@ local function tryDive(h: Humanoid)
 	lv.PlaneVelocity = Vector2.new(diveDir.X, diveDir.Z) * DiveMath.lungeSpeed(0)
 	lv.Enabled = true
 	local diveAt = GameClock.now()
+	diveClaimedAt = diveAt
 	send(false, false, false, nil, diveAt, diveDir)
 	ActionController:StartDive(diveAt, diveDir)
-	print(
-		string.format("[NET] Dive start dir (%.2f, %.2f) stamina %.1f", diveDir.X, diveDir.Z, serverStamina)
-	)
+	predictedStamina = math.max(0, stamina - DiveMath.cost(serverZoneActive()))
+	lastSpendAt = diveAt
+	print(string.format("[NET] Dive start dir (%.2f, %.2f) stamina %.1f", diveDir.X, diveDir.Z, stamina))
 end
 
 -- T-024: lunge end -> stop the drive and the horizontal slide.
@@ -362,11 +404,33 @@ local function endLunge(h: Humanoid)
 	end
 end
 
--- T-024: recovery over -> back on the feet.
+-- T-024: recovery over -> back on the feet. R-040: a refused dive's cancel ends here too (DiveMath.endState).
 local function endDive(h: Humanoid)
+	local e = DiveMath.endState(diveSavedHipHeight, facesCamera())
 	diveStartClock = nil
-	h.HipHeight = diveSavedHipHeight
-	h.AutoRotate = not facesCamera()
+	diveClaimedAt = nil
+	h.HipHeight = e.HipHeight
+	h.AutoRotate = e.AutoRotate
+	local lv = diveVelocity
+	if lv then
+		lv.Enabled = e.lungeEnabled
+	end
+end
+
+-- R-040: the server refused our running dive (Net.ActionRejected): stop the lunge and end the dive now - the same
+-- exit as a normal dive end, plus ActionController drops the dive box. Stale / malformed refusals are ignored.
+local function onActionRejected(payload: unknown)
+	local h = humanoid
+	if not h or not diving() or not DiveMath.isRefusalOf(payload, diveClaimedAt) then
+		return
+	end
+	local reason = (payload :: { [any]: unknown }).reason
+	if not diveLungeEnded then
+		endLunge(h)
+	end
+	endDive(h)
+	ActionController:CancelDive()
+	print(string.format("[NET] Dive refused by the server (%s): cancelled", tostring(reason)))
 end
 
 -- T-024: every Heartbeat while diving. Returns true while the dive (lunge or recovery) runs.
@@ -442,6 +506,7 @@ local function update()
 	if not h or h.Health <= 0 or GameClock.isFrozen() then
 		return -- T-067: nothing moves during a Stillpoint freeze (FreezeController anchors the root)
 	end
+	predictStamina() -- R-040: every frame, so a sprint's drain is counted per frame
 	if stepDive(h) then
 		charging = false
 		if
@@ -548,6 +613,7 @@ local function onCharacter(character: Model)
 	jumpPending = false
 	jumpReleasedAt = nil
 	diveStartClock = nil
+	diveClaimedAt = nil
 	diveQueuedUntil = 0
 	diveVelocity = nil
 	floatArmed = false
@@ -575,6 +641,11 @@ end
 
 local function onPlayerState(payload: Types.PlayerStatePayload)
 	serverStamina = payload.stamina
+	-- R-040: re-based on every payload at the payload's own game time, so the trip's drain is predicted too
+	predictedStamina = payload.stamina
+	predictedAt = if type(payload.at) == "number" and payload.at == payload.at
+		then payload.at
+		else GameClock.now()
 	serverZoneUntil = if type(payload.zoneUntil) == "number" then payload.zoneUntil else nil
 	if serverStamina <= 0 and not payload.sprinting then
 		sprintLocked = true
@@ -619,12 +690,18 @@ function CharacterController:GetStaminaFraction(): number
 	return math.clamp(serverStamina / Config.Stamina.Max, 0, 1)
 end
 
+-- R-040: the stamina predicted for now (last payload stepped by Stamina.predict); HUD bar and the dive's canAfford.
+function CharacterController:GetPredictedStamina(): number
+	return predictStamina()
+end
+
 function CharacterController:Init()
 	actionRemote = Net.ActionState()
 end
 
 function CharacterController:Start()
 	Net.PlayerState().OnClientEvent:Connect(onPlayerState)
+	Net.ActionRejected().OnClientEvent:Connect(onActionRejected)
 	-- T-031: re-apply tuned values held on the Humanoid (WalkSpeed is re-applied every frame anyway).
 	Tune.Changed:Connect(function()
 		if humanoid and not charging and not floatArmed then

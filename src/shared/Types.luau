@@ -91,6 +91,7 @@ export type PlayerStatePayload = {
 	zoneActive: boolean, -- HUD (fill animation); prediction uses zoneUntil
 	zoneUntil: number?, -- R-037: Zone end (game time) while active; clients judge Zone.activeAt(zoneUntil, GameClock.now())
 	sprinting: boolean, -- server's view; forced false when stamina hits 0 (T-009)
+	at: number?, -- R-040: game time of `stamina` (the send tick); the client predicts from here (Stamina.predict)
 }
 
 -- Client -> server, sent only when a field changes (T-009). Untrusted: the server type-checks every field.
@@ -118,6 +119,14 @@ export type ActionStatePayload = {
 	diveDir: Vector3?,
 	pose: string?,
 	poseCharge: number?,
+}
+
+-- Server -> one client (R-040): an action the client already played was refused. Only "Dive" today: `at` echoes the
+-- claimed diveAt from Net.ActionState so the client cancels that dive (DiveMath.isRefusalOf), not a later one.
+export type ActionRejectedPayload = {
+	kind: "Dive",
+	reason: string,
+	at: number,
 }
 
 -- Client -> server (T-048): toss the held serve ball. Untrusted: the server checks `kind` ("Floater" or "Jump" (T-049)),
