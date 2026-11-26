@@ -3958,3 +3958,64 @@ added to HUMAN.md).
 - **Note for the Architect:** bot motion uses `BotBrain.G/W/CUT` (Config FloatTime). The client map uses `Tune.get("Jump.FloatTime")`.
   They differ only if Jump.FloatTime is live-tuned, and then bots also jump with the untuned float, so this is a pre-existing bot / tune gap.
 - **Next for A:** T-082's other owed Studio items (a, c, R-044 contests).
+
+### T-082 bots use Stillpoint — DONE @ e18c667 (Coder A)
+- **TechniqueService (Actor hitter):** `readyAt` / rate limits / `FreezeState.hitter` are keyed by Actor; names, UserIds and
+  `TechniqueResult` go through `Actor` helpers (results fire only for players). The cooldown is `TechniqueMath.cooldownForActor`:
+  **bots always get the real 90 s**, even in practice. A bot hitter isn't listed among its own defenders. A bot hitter despawning ends
+  the freeze ("left", via `Actors.BotRemoving`). `BotService:SetTechniqueHooks { request, pick, cooldownLeft, resetCooldown }` is
+  registered in Init, so bots reach the **same** `onRequest` / `onPick` handlers as players (TechniqueService requires BotService,
+  so the hooks avoid a require cycle).
+- **BotService:**
+  - Use rule: `BotBrain.assign`'s `stillpointReady` is now real (Stillpoint enabled + the bot's cooldown is over). The brain's 20 % rule
+    is unchanged (T-083 refines it).
+  - At the moment a stillpoint attack's spike hitbox would touch the ball, the bot sends `{ slot = 1, clientTime = te, root }`
+    (the client's `TechniqueRequestPayload`) through the R-044 queue instead of the spike touch.
+  - `OnFreeze(payload)` (called by TechniqueService after `Net.Freeze` goes out, bot hitters only): it builds the client's map from the
+    payload (`defendersFromPayload` with Workspace.Gravity / Jump.FloatTime, `StillpointMath.coverage`, MapCellsPerFrame cells per
+    frame). It picks with `StillpointMath.botPick`, waits the think delay (`Bot.StillpointThinkMin..Max` 0.4–1.2 s real, TUNE), then
+    queues the pick on a new **real-time** latency queue (`realOut`, drained even while frozen, since game time stands still).
+  - Logs: `[NET] Bot <name> Stillpoint request <result>` and `[NET] Bot <name> Stillpoint pick (x, z) red|blue margin m (open / covered,
+    defenders, think, map time)`.
+  - Debug: `BotDebug("stillpoint", "auto"|"always"|"never", reset?)`. `reset = true` clears the bots' cooldowns, so a Pass doesn't
+    wait 90 s per freeze.
+- **Pure:**
+  - `StillpointMath.botPick(cells, defenders, difficulty, rand, redChance)`. Margin = flat distance to the nearest covered cell or
+    defender root. Difficulty ≥ 1 picks the open cell with the max margin. Lower difficulty picks open with `redChance` (0.7), else
+    covered, with fallbacks.
+  - `StillpointMath.cellMargin`, `TechniqueMath.cooldownForActor`.
+  - Config `Bot.Difficulty = 1` (T-083 will use it too), `Bot.StillpointThinkMin/Max`, `Bot.StillpointRedChance`; TuneList adds the
+    two think times.
+- **Tests:** new `tests/BotStillpoint.spec.luau` (7 tests):
+  - max-margin pick on a hand-built map; the margin formula;
+  - ties / all covered / empty map; the lower-difficulty 70/30 with fallbacks;
+  - a real `coverage` map, where the pick is open and no open cell has a larger margin;
+  - the cooldown rule (practice on → bot 90, human 3);
+  - the pick through BotLatency is not delivered early and the slowest think + latency still lands inside the 2 s freeze.
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · lune **629 passed, 0 failed** ✅ · rojo build ✅ · analyze 0 errors (known
+  GetRankInGroupAsync warning only).
+- **Studio Pass (idle in Edit, Rojo synced; I started and stopped Play Solo):** Bots3, `stillpoint always` + reset, balls fed with
+  BallDebugLaunch from side A.
+  - **3 bot freezes**, all through the real path: request accepted after the 0.06 virtual latency (delivered −te 0.066 / 0.068 /
+    0.085 s), cooldown left 90.0 s each time, `Stillpoint bots held: 3 (max drift 0.0000)`.
+
+    | hitter | defenders on map | open / covered | pick | margin | think | ball |
+    |---|---|---|---|---|---|---|
+    | Bot1 | 0 (my character was on side B at x 3.2, correctly excluded) | 1438 / 0 | (−22.5, −30) red | ∞ | 0.83 s | landed IN (−22.50, −30.00) |
+    | Bot1 | 1 (me at the serve spot, out of court) | 92 / 0 (low contact y 10.9) | (−49.5, 30) red | 33.8 | 0.60 s | landed IN (−49.50, 30.00) |
+    | Bot2 | 1 (me at (−22, −6), in court) | 2098 / 208 | (−60.5, 30) red | 35.6 | 1.04 s | landed IN (−60.50, 30.00) |
+
+  - Map build time 0.065 s on the server (spread over frames).
+  - **Human client during a bot freeze:** `NetFreezeGray` saturation −1.00 (the non-hitter gray), **no** `NetStillpointMap`, as
+    GDD 3.12b says.
+  - Console: no errors or warnings, only the known `rbxassetid://203785492` ×3.
+- **Seen, not changed:**
+  - Max difficulty always picks a far corner when the court is mostly open. That's correct for "largest margin", but very readable.
+    T-083 may want an edge inset or a margin cap.
+  - The client prints `[NET] Stillpoint freeze by -1 at …` (hitterId, not a name, because bots aren't Players), and also a second
+    unfreeze line. Cosmetic.
+  - Bot Stillpoint triggers only on rally attacks (3 of ~18 fed balls became bot attacks). The known debug-launch vs bot-serve overlap
+    still appears (`missed_toss`, `Set rejected no_ball`).
+- **Still owed from T-082 (lane A, next Studio window):** (a) you-vs-3-bots InputInject rally, (c) bot reset mid-freeze plus
+  animation captures, the lag 0.1 run (now incl. a bot freeze), R-044's 10 net contests, R-046's jumping-blocker X-009 rows, and
+  R-037's Zone-end lag Pass.
