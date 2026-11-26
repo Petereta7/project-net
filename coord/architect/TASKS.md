@@ -2112,7 +2112,24 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   respected. Console clean.
 
 ### T-068 — Stillpoint, part 2: coverage map (blue / red), click to spike at full power, practice dummies (human)
-- **Status:** OPEN — right after T-067 (human priority 10:00 PM PST); pure parts can start in parallel (lane B)
+- **Status:** BUILT, **not ACCEPTED yet** (reviewed 10:58 PM PST @ 619eddb / b50dcad). The core is right:
+  - buildSpikeTo lands 0.00 studs from the clicked cell at full speed;
+  - the map matches the drawing;
+  - the dummy blocker really blocks;
+  - pick validation passes in Studio;
+  - the compute is spread over 5 frames (worst frame 9.7 ms; 30 ms total at 1 stud is accepted, keep CellSize 1);
+  - the new solver (not a generalised T-019) is accepted as a deviation.
+
+  **Still owed before ACCEPTED (these were required for this task):**
+  1. T-067's InputWindows freeze-edge rows (standing rule 3);
+  2. one freeze + pick from **real input** (InputInject Jump → hold PrimaryHit → Technique1 → mouse click), not the debug bridge;
+  3. a run at `IncomingReplicationLag 0.1` (standing rule 5);
+  4. a 2-player run (Clients and Servers: the other player sees the freeze and the spike; reset their character mid-freeze → R-039);
+  5. **R-039** (folded in);
+  6. **R-041** (below);
+  7. A-043 (receive boxes for grounded players only).
+
+  These can ship as one follow-up commit.
 - **Milestone:** M5 / techniques
 - **Spec:**
   1. **Targeted full-power spike (pure, TouchMath):** `buildSpikeTo(contact, target, power = 1, side)` → the spike trajectory from the contact point

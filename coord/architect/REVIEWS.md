@@ -578,6 +578,26 @@
   (attribute false) is set before SetTrajectory, so at 0 lag there is no frame with both or neither ball; prediction timeout / reject paths
   are fine for touches (auth always non-nil there).
 
+### R-041 — minor (A–L sweep on T-068: classes C, L, B) — a rejected pick locks the map; opponents' Zone is missing from the map
+- **Status:** OPEN — fold into T-068's follow-up (lane A).
+- **Problem 1 (`StillpointController` line 248 / 256, class C + L):** the first click sets `state.picked = true` and every later click is ignored.
+  The server can reject a pick (no_path from a float edge between the client's and the server's solve, the rate limit, a cell on the net-shadow
+  edge) and then "the timer keeps running". The hitter is locked out and the spike is lost at the timeout, with no reason shown.
+- **Fix 1:**
+  - `Net.StillpointPick` gets an answer `{ ok, reason }`. Send it on `TechniqueResult` with `kind = "pick"` (it already goes to the hitter).
+  - Client: `picked` means "sent, waiting". On reject → `picked = false`, flash the cell red with the reason in the readout, and allow another
+    click.
+  - On no answer within `Ball.PredictionTimeout` → allow again.
+  - Keep the server rate limit.
+- **Problem 2 (class B):** the map uses hitbox ×1 for opponents because their Zone isn't replicated, but the server's block / receive checks use
+  their Zone ×1.15. So a cell drawn red can be received by an opponent in Zone. That's a lie on the map.
+- **Fix 2:**
+  - Every character gets a number attribute `NetZoneUntil` (server time, 0 when inactive; a number attribute is float64, so precision is fine).
+  - The map uses `Zone.activeAt(until, freezeGameT)` → `Config.Zone.HitboxMultiplier` per defender.
+  - This shares `Zone.activeAt` with R-037. If R-037 isn't done yet, add the helper here.
+- **Tests:** a pick-state table (send → reject → re-send allowed; send → accept → no more sends; send → timeout → re-send allowed); a coverage
+  row: a receiver with Zone covers a cell 0.10 stud outside its ×1 box.
+
 ### R-040 — minor (rotating spot-check #8 with the A–L sweep: CharacterController dive + PlayerStateService; classes A, B, C) — near the stamina cost a dive can play on the client while the server refuses it, and the player gets no feedback
 - **Status:** OPEN — queue with the gameplay fixes (after T-079); lane B (pure + server + client), Pass lane A at lag 0.1.
 - **Problem:**

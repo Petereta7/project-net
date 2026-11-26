@@ -272,3 +272,9 @@ Root is client-owned, so set `AssemblyLinearVelocity` on the client; keep the ho
 2. **2nd LMB after the floater toss, before the toss is drawn:** yes, fix it (lane B, small): after sending a floater toss, an LMB press arms the
    hit (`TryServe` for Serve.BufferTime once the toss is drawn) and never sends a second toss until NetServeHold has cleared and come back. Add the
    harness row "PrimaryHit press (2nd) × own toss drawn" −3…+3 → all ✓.
+
+### A-043 (re T-068 STATUS note — whose receive box counts on the Stillpoint map)
+**Only grounded players' receive boxes count** ("a receiver standing still" = on the floor). Airborne players count only through their block box,
+and only if it is active (blocking + at the net), as now. Use the history airborne flag at the freeze instant (`StillpointMath.rootAirborne` is fine
+for the client; the server uses the same rule for dummies: the blocker dummy is airborne). Update the coverage test: a blocker hanging at the net
+with its block box **inactive** covers nothing.
