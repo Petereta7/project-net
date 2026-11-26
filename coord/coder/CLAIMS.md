@@ -29,3 +29,4 @@ R-037 claimed by B @ 2026-11-26 02:25 PST
 R-046 claimed by A @ 2026-11-26 10:24 PST
 T-083 claimed by B @ 2026-11-26 02:32 PST
 R-047 (+ R-048 next) claimed by A @ 2026-11-26 02:42 PST
+T-082 bots-use-Stillpoint (+ owed Pass items) claimed by A @ 2026-11-26 03:12 local
