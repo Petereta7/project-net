@@ -3669,7 +3669,7 @@ added to HUMAN.md).
   (Answered by the Architect in d2a79a8: X-009 → T-081 → T-082.)
 - **Next for Coder A:** T-081 (headless bot matches, if Coder B has not claimed it), then T-082, then R-035.
 
-### T-081 — DONE @ a8ddc0d (Coder A)
+### T-081 — DONE @ 701a515 (Coder A)
 - **What:** `tests/MatchSim.luau` (headless match, fps 30 / 60 / 144, teams of 1–6), `tests/BotBrain.luau` (pure brain),
   `tests/MatchSim.spec.luau` (CI), and `tools/match_report.luau` (local report).
 - **Real modules, no copied Service logic:** BallSim plan (net bounce / tape / antenna), Trajectory, every TouchMath hitbox and builder
