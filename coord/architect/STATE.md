@@ -2,13 +2,14 @@
 
 - **Last reviewed commit:** 03b2bab
 - **Current milestone:** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
-- **Next task ID:** T-079
+- **Next task ID:** T-080
 - **Next review ID:** R-039
 - **Next answer ID:** A-043
 - **Next run-request ID:** X-009
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 10:42 PM PST LIVE: human: "find any more bugs you think could arise, add to your mandatory checks" → RUN.md step 4 **mandatory bug-class sweep A–L** (time base, mirrored timed state, prediction/feedback, exit paths, clock discipline, frame rate, latency, multiplayer, untrusted input, float32 time, replication order, re-entrancy); TASKS standing rule (5) network / edge Pass; **T-079** machine guards (30/60/144 fps harness rows, clock lint, float32 lint, malformed payload tables) after R-038. First grep (class E) clean except cosmetic os.clock (ContactFeedback puff / HitboxVisualizer pulse keep moving during a freeze — cosmetic, allow-listed). Apply the full A–L sweep to T-068 when it lands.
 - 10:36 PM PST LIVE: **T-067 ACCEPTED** (GameClock design; Studio via debug bridge). Owed into T-068 Pass: InputWindows freeze-edge rows, a real-input freeze, the 0.12 s not_airborne explanation. **R-038 major**: freeze starts at server receipt → snap-back online; fix = freeze at clamped clientTime + hitter prediction + blend for others; queued right after T-068, before T-078. Coder A claimed T-068 (10:30).
 - 10:25 PM PST LIVE: human approved the SPIKED-clip spike changes "once you finish the ability" → **T-078** (arm speed 2.5 + delays ÷ speed, wind-up 65 % @0.13 → 100 % @0.5 linear + extra lean, SpikeScrunch dial 1 with clip key times) queued right after T-068. §10.5 note added in ANIMATION_RESEARCH.
 - 10:22 PM PST LIVE: quiet (Coder A on T-067). Spot-check #7 ActionController (+TouchService Zone lookups) → **R-037 minor**: Zone multipliers judged at receipt time, client zoneActive boolean a one-way trip late at expiry → judge at t, send zoneUntil. Queued after T-068. Next spot-check: CharacterController (~10:50).

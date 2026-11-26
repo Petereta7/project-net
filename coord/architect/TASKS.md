@@ -8,6 +8,11 @@
 > delay a pose the player asked for) and put the before/after timeline in STATUS. See ANIMATION_RESEARCH §7.
 > (4) **no frozen body (human, 2026-11-25 ~9:10 PM):** no phase of any move may hold a static pose — airborne, grounded holds, after a one-shot ends;
 > every joint keeps moving (> 5°/s, no joint still 2+ frames) and blends continuously into the next phase (T-066 / T-076 metric).
+> (5) **network / edge Pass (human, 2026-11-25 ~10:40 PM: "add to your mandatory checks"):** every task that adds or changes something networked
+> must, in its Pass: run once at `IncomingReplicationLag 0.1` (restore 0) and report the correction / snap; run 2 players (Clients and Servers)
+> if another player sees or is affected by it; list every state it enters and show the exit on reject / timeout / respawn / leave / practice
+> change; type-check + clamp + rate-limit every new remote with a malformed-payload test row. Gameplay time only via `GameClock`. The
+> classes and their reasons are in RUN.md step 4 ("Mandatory bug-class sweep") — read them once.
 > (3) **input-timing edge cases (human, 2026-11-25, after R-029):** every task that touches input or state transitions must put the
 > press / release / event decision in a pure helper and table-test it at −3 … +3 frames around each transition it depends on (no input
 > silently dropped or double-counted; the pose starts within one frame). T-072 adds a harness for the existing inputs.
@@ -16,6 +21,7 @@
 > isn't running); if Coder B starts, B takes T-068's pure parts (`TouchMath.buildSpikeTo`, `StillpointMath` coverage grid + tests) while A does
 > T-067. **R-024 CLOSED @ 87c12b1; Coder A claimed T-067 (10:08 PM).**
 > **Then R-038 Stillpoint freeze starts at the press (part of the ability, before T-078).**
+> **Then T-079 bug-class guards (30/60/144 fps rows, clock + float32 lint, malformed payloads) — lane B; Coder A if B isn't running.**
 > **Then T-078 spike SPIKED-style (human 10:25 PM: "make those changes once you finish the ability" — arm ×2.5 no wait, building wind-up, tuck on).**
 > **Then (gameplay fixes, not animation):** A-042 serve-toss double press → R-033 → R-035 toss prediction → R-037 Zone edge → R-032 set at dive end → R-013 spawn.
 > **Animations PAUSED until the human says otherwise:** (T-076 ACCEPTED 10:10 PM — nothing left on it), T-059 idle FINAL SPEC,
@@ -1976,6 +1982,36 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   - with the fit: the arm reaches SpikeFollow before touchdown for a tap spike.
 - **Playtest (only when Studio is idle):** live RightShoulder transform trace through a practice spike at speed 1 and 1.5: start frame
   equal, contact pose ~2 frames earlier at 1.5. Console clean. No captures needed.
+
+### T-079 — Harness and lint guards for the bug classes: 30 / 60 / 144 fps rows, clock-discipline lint, float32-time lint (human)
+- **Status:** OPEN — **lane B** (no Studio). If Coder B isn't running, Coder A does it after R-038, before T-078.
+- **Milestone:** M2 / quality
+- **Why:** human, 2026-11-25 ~10:40 PM PST: "find any more bugs you think could arise, add to your mandatory checks". RUN.md step 4 now has a
+  mandatory bug-class sweep (A–L). Three of the classes can be checked by machine on every commit:
+- **Spec:**
+  1. **Frame rate (class F):**
+     - `tests/InputWindows`, `tests/AnimEdgeSim` and `tests/FlightSim` take `fps` as a parameter.
+     - `InputWindows.spec` runs the whole matrix at **30, 60 and 144 fps**. Offsets stay −3…+3 frames at each rate.
+     - Every cell must give the same decision as at 60 fps, or differ only where the window is defined in seconds and the frame falls outside it.
+       List those cells in the test, with the reason.
+     - Flight §9: no joint still for 2+ frames at 30 fps; at 144 fps, no joint still for 0.033 s or longer (the per-frame 5°/s threshold scales).
+     - Report any new gap as an R-### candidate in STATUS. Don't silently loosen a row.
+  2. **Clock lint (class E):** `tests/ClockLint.spec.luau` reads every `src/**/*.luau` and fails if `GetServerTimeNow`, `os.clock(`, `tick(` or
+     `time(` appears outside an allow-list kept in the test, with a reason per entry. The allow-list starts with:
+     - `GameClock.luau`;
+     - the latency timers in `BallRenderer` (sentAt / blend start);
+     - SettingsService / AvatarService / TuneService waits;
+     - the ContactFeedback puff and the HitboxVisualizer pulse (cosmetic; note: they keep moving during a freeze — fine, cosmetic).
+     Comments don't count.
+  3. **Float32 time lint (class J):** the same test fails on `SetAttribute(` calls whose value is a `Vector3.new` / `CFrame` / `Color3`
+     built from a variable named `*time*`, `*Time*`, `*until*`, `*At`, `t0`, `start`. It's a heuristic, so keep it simple and list what it
+     catches.
+  4. **Malformed payloads (class I):** a table test per remote handler that has a pure validator (TouchRequest, TechniqueRequest, ServeToss,
+     PlayerState input, StillpointPick when it exists), with rows for: nil, a wrong type, NaN, ±inf, a huge number, a time in the future,
+     a time older than MaxRewind, and an extra field. Each row expects a reject or a clamp, never an error. Remotes without a pure validator
+     go on a list in STATUS for later.
+- **Tests:** the above are the tests. Run time < 2 s added to `lune run tests/run`.
+- **Acceptance:** all green, or every red cell turned into an R-### candidate in STATUS (with the fps and offset) instead of being loosened.
 
 ### T-078 — Spike, SPIKED-style feel: arm whip ×2.5 with no start wait, a wind-up that builds through the whole charge, tuck back on (human)
 - **Status:** OPEN — **lane A, right after T-068** (human 10:25 PM PST: "make those changes once you finish the ability"). Animation pause is lifted
