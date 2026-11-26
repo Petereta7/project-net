@@ -15,8 +15,10 @@
     - a client block logs `root offset 4.75`.
 - **Fix:**
   1. **New client → server stream**, `Net.RootReport { clientTime, root }`.
-     - Sent at 30 Hz while the character exists (and on take-off / touchdown edges for exact transitions).
-     - Server rules: rate-limited (≤ 40 / s), type-checked (finite, CFrame), clientTime clamped to `[now − MaxRewind, now]` and
+     - Sent at **60 Hz** (`Net.RootReportRate = 60`, Config; one report per client Heartbeat, capped at that rate) while the character
+       exists, plus take-off / touchdown edges for exact transitions. (2:40 PM human: "why only 30" → raised to match the server's 60 Hz
+       Heartbeat read; ~2.4 KB/s per client.)
+     - Server rules: rate-limited (≤ `RootReportRate` × 1.25 / s), type-checked (finite, CFrame), clientTime clamped to `[now − MaxRewind, now]` and
        strictly increasing per player. Malformed → drop.
   2. **Validation (no looser than the touch claims):**
      - a report counts only if it is within `Net.RootTrustDistance` of the server's own history over `[clientTime − MaxRewind,
@@ -31,9 +33,9 @@
      - The airborne / blockHeld flags keep coming from the server's state (already ~15 ms) at the nearest time.
   4. **Bots:** unchanged. Their roots are server truth.
 - **Tests (pure):**
-  - HistoryStamp table: reports at 30 Hz → `sampleAt(t)` interpolates between them; no report → the server fallback;
+  - HistoryStamp table: reports at 60 Hz (and a 30 Hz row: a client that can only render 30 fps) → `sampleAt(t)` interpolates between them; no report → the server fallback;
   - malformed / out-of-order / future / too-old rows → dropped;
-  - a plausibility row: a 6-stud jump in 1/30 s rejected, a sprint step accepted, a dive lunge accepted;
+  - a plausibility row: a 6-stud jump in 1/60 s rejected, a sprint step accepted, a dive lunge accepted;
   - a forged report 13 studs off a stale-but-consistent history → still bounded by RootTrustDistance, the same as touches today;
   - a malformed-payload table for `Net.RootReport`.
 - **Pass (Coder A, Studio):**
