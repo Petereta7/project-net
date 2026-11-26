@@ -1404,7 +1404,7 @@
 ---
 
 ### T-049 — Serve, part 2: jump serve (high toss, approach, spike it)
-- **Status:** OPEN (after T-048)
+- **Status:** ACCEPTED (reviewed @ 741d61e: RMB jump toss → JumpToss kind (separate kind approved), jumpToss vy 46.217 / vh 13.848 / apex 18 @ 8 ahead checked in Studio, own Spike / Feint only, foot fault from the rewound sample's carried groundedX (better than a single lastGroundedX — approved), missed toss, forced full-power jump serve lands IN at 23.08. Serve animations → **T-070** (A-040); JumpTossForward 8 kept (A-040))
 - **Added 2026-11-25 (T-048 decision 6):** also give **both serves a body animation** (PoseEvent + one-shots): floater — ball held in the
   left hand at chest height, toss with the left arm, right arm draws back (§3-style bow, smaller) and punches through with a firm wrist, no wrist
   snap; jump serve — reuse the T-058 spike (hip rotation, split legs) after a two-handed / right-hand high toss. Standing animation rule applies.
@@ -1981,3 +1981,26 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   spend, full after ≈ 16.4 s more. Report both.
 - **Note for later:** whether SPIKED's bar is one shared stamina (jumps / dives also drain it) or a sprint-only meter — ask the human with the
   next clip; today our design shares it (GDD 3.2).
+
+### T-070 — Serve body animations: floater toss + punch, jump-serve toss into the T-058 spike (Q-011)
+- **Status:** OPEN (after T-058 — reuses its hip rotation / split legs; animation batch T-058 → T-070 → T-066 → T-059)
+- **Milestone:** M6 / animation
+- **Why:** T-048 decision 6 / T-049 note / Q-011: both serves play no serve-specific body motion (the floater has none, the jump serve plays the
+  plain spike one-shots).
+- **Spec (PoseEvents + one-shots, standing animation rule applies):**
+  - **Holding (NetServeHold):** ball in the **left** hand at chest height, left arm forward / bent ~90°, right arm relaxed at the side, feet
+    staggered (left foot ahead), slight forward lean. The held ball (BallRenderer hold point) moves to the left palm.
+  - **Floater toss (PoseEvent "ServeToss", kind Floater):** left arm lifts straight up and releases at about head height (the ball's p0 should
+    match the left hand at release — move `Serve.HoldUp / HoldForward` if needed and report); right arm draws back into a smaller §3 bow
+    (elbow high, hand beside the head); weight shifts onto the back foot.
+  - **Floater hit (PoseEvent "Serve"):** step onto the left foot, trunk rotates through (pelvis first, then shoulders — T-058's chain, smaller
+    amplitude: pelvis −15 → +10, shoulders −30 → +15), right arm **punches** through with a firm, flat wrist (no wrist snap — §10.5 notes the
+    floater has no follow-through whip), short follow-through that stops in front of the chest.
+  - **Jump-serve toss (kind Jump):** two-handed or right-hand high toss (arms up ~150° then release), then the normal approach / take-off
+    poses; the spike is the T-058 spike (no new keys).
+  - Remote players identical; every new timing in TuneList.
+- **Metrics / tests:** the left palm within 0.3 of the held ball's hold point; at the toss release frame the hand within 0.5 of the toss p0; the
+  §9 chain order on the punch (pelvis peak before shoulder peak before the right shoulder); §8 limits; the transitions start within one frame of
+  their events (hold → toss → hit → hold-free).
+- **Playtest / captures (only when the human isn't in Play):** floater: hold, toss release, contact, follow-through (side captures); jump serve:
+  toss and contact. Before / after timeline in STATUS.

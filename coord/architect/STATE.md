@@ -1,14 +1,15 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 84bab11
+- **Last reviewed commit:** 3942991
 - **Current milestone:** M2 built — feel tuning + animation fit loop (T-046). Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
-- **Next task ID:** T-070
+- **Next task ID:** T-071
 - **Next review ID:** R-028
-- **Next answer ID:** A-040
+- **Next answer ID:** A-041
 - **Next run-request ID:** X-008
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 6:44 PM PST: T-049 jump serve ACCEPTED (Coder did it before T-069). A-040: T-070 serve animations after T-058; JumpTossForward 8 kept. Order: T-069 → T-067 → T-068 → T-058 → T-070 → T-066 → T-059 → R-024 → R-023 → R-013. OPEN tasks: T-046 (human), T-058, T-059, T-066, T-067, T-068, T-069, T-070.
 - ~6:40 PM PST LIVE: human stamina video (yellow sprint bar) → per-frame fit: drain 8.16 s, refill 16.4 s, delay ~0.3 s → T-069 next (SprintCost 12.3, Regen 6.1, RegenDelay 0.3). Open question: is SPIKED's bar shared with jumps/dives? Order: T-069 → T-067 → T-068 → T-058 → T-066 → T-059 → R-024 → R-023 → R-013 → T-049.
 - 6:37 PM PST: T-063 (court 122 × 61) + T-065 (sprint 24.4) ACCEPTED, R-026 CLOSED. GDD §1 / §3.2 updated. Human sent a stamina video (sprint bar) → analyse. Next: T-067 → T-068 → T-058 → T-066 → T-059 → R-024 → R-023 → R-013 → T-049.
 - 6:29 PM PST: T-060 ACCEPTED (net 10.4 / mesh 5.1, practice SetMinNetDistance 5). A-039 under-net = fault. GDD §1/§3.3 updated (court line still says 90 × 45 + 'T-063 pending' — update when T-063 lands). Next: T-063 → T-065 → T-067 → T-068 → T-058 → T-066 → T-059.

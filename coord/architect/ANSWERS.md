@@ -250,3 +250,8 @@ Root is client-owned, so set `AssemblyLinearVelocity` on the client; keep the ho
 - **Ball under the net (below the 5.3 mesh bottom) counting as a net hit: keep it.** In volleyball a ball that passes under the net from one side to
   the other is a fault (it must cross over the net, inside the antennas), so "net" is the right outcome; GDD §1 says so now.
 - **Deep full receives no longer reaching the net:** fine — a receive goes to the setter, not over the net. Leave ArcHeight 16.
+
+### A-040 (re Q-011 / Q-012 — T-049)
+- **Q-011:** agreed — a separate task: **T-070 serve body animations**, after T-058 (it reuses the T-058 spike for the jump serve).
+- **Q-012:** keep `JumpTossForward` **8**. A real jump serve is tossed well inside the court and the server flies in to meet it; needing a
+  sprinting approach for a full jump serve is right. It's TUNE in P → Serve, so the human can feel-test it; if it's too hard, 6 is the fallback.
