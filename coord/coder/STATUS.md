@@ -2427,3 +2427,41 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
 - **Checks:** stylua ✅ selene ✅ (0 warnings) lune 368/368 ✅ rojo build ✅ analyze.sh ✅ (only the existing GetRankInGroupAsync note).
 - **Playtest: skipped.** Studio was idle in Edit, but its Config still read 12 / 10 / 1, so Rojo wasn't syncing. Starting `tools/rojo-ensure.ps1`
   was denied by the permission check in this session, so I didn't measure the sprint-to-empty or regen times. Note added to HUMAN.md.
+
+### T-058 — DONE @ 32c2239 (playtest / captures skipped: Rojo not syncing to Studio — Studio's Config still lacks T-069 / T-058)
+- **Keys (Config.Anim.Poses, `T-058:` comments):**
+  | key | Root yaw | Waist yaw | L hip / knee | R hip / knee | notes |
+  |---|---|---|---|---|---|
+  | SpikeCocked | −10 → **−30** | −25 | **30 / −55**, roll 35, yaw −10 | **−20 / −105**, roll 35, yaw −10 | Neck yaw 25 → **55** |
+  | SpikeAction | 10 → **15** | 10 | **20 / −25**, roll 12 | **45 / −40**, roll 12 | |
+  | SpikeFollow | 10 → **15** | 20 | **35 / −20** | **30 / −25** | roll 10 |
+  **Changes from the spec table:**
+  - Cocked hip roll 25 → 35, plus yaw −10. With the pelvis turned, the fore-aft split pulls the feet toward the midline: roll 25 gave 1.10 apart. Now feet are 1.65 and knees 1.43 apart.
+  - Action roll 10 → 12, which keeps the feet 1.67 apart (roll 10 gave 1.56).
+  - Follow-through uses L 35 / R 30 instead of the spec's L 25 / R 35. The +15 pelvis turn alone carries the right knee 0.26 ahead, so the spec values put it 0.46 ahead (limit 0.3). Mine measure 0.28.
+- **Spec 2 (arms):** the R-018 bow is measured in the UpperTorso frame, and Waist and the arm values are unchanged, so it still passes with no refit (elbowUp 0.21 / out 0.79 / back 0.40, forearm 5°, handOut 1.75). The left upper arm still points up (world dir 0.12, 0.99, −0.08).
+- **Spec 3 (chain):** Spike `Delays.Waist = 0.022`, `Ends.Waist = 0.1`, so contact stays at 0.10 (Root 15 / Waist 10 there).
+  - At 600 fps, the peaks are pelvis 0.001, trunk 0.024, shoulder 0.031.
+  - At 60 fps, the order holds, but the trunk and shoulder land in the same frame step. Any trunk delay above 0.0167 does that, because the bins are 0.0167 apart. The test therefore checks the order at 60 fps and the timings at 600 fps.
+  - The shoulder series is the arc the joint travels (joint-local). The world-space arm angle includes the trunk turn, so it isn't usable here.
+- **Spec 4 (no snap through 0):**
+  - New `ApproachTakeoff` one-shot and pose, derived in Config from Takeoff: Root yaw −20 (Approach) and hip roll 14, because roll 9 gave 1.33 at take-off frame 2 with the turned pelvis. Worst frame is now 1.41.
+  - `PoseMath.takeoffShot` returns it for every approach jump, and it is in TuneList as its own Duration.
+  - New `PoseMath.spikeChargePose`: the SpikeCharge hold takes Root and legs from SpikeCocked at full weight. Only the trunk, neck and arms scale with the charge.
+  - Without this, Root yaw = −30·c would have dropped from −20 toward 0 while the charge is small (LMB held from the ground).
+  - Tested on both paths: held from the ground, and pressed mid take-off. Root yaw stays ≤ −20 and never turns back.
+- **Charge 0.5:** the pelvis and leg checks pass. Shoulder yaw (−42) and separation (12) don't, because the trunk turn draws with the charge by design. Say if you want the Waist yaw at full weight too.
+- **Spec 5 / 6:** the Feint blends from the new cocked pose. Frame 0 equals cocked, and no Root / Waist / Neck / leg joint moves more than 15° per frame (the largest is the QuadOut first step of the right knee, 13.6°). Block, Set and plain Airborne are untouched. Remote players use the same hold and take-off code.
+- **§8:** no joint is clamped on any Spike frame (60 fps) or in cocked at c = 0 / 0.5 / 1.
+- **New:**
+  - `PoseMetrics.spikeTwist` + `spikeFails(twist, "cocked" | "contact" | "landing", stanceWidth)`.
+  - `tests/RigFK.luau`: R15 forward kinematics shared by tests and tools.
+  - `tests/SpikeTwist.spec.luau`: 8 tests, including that the old symmetric keys fail pelvisYaw / kneeLead / heelBack.
+  - `tools/spike_fit.luau`: prints every check.
+  - Updated: LegSpread spike path (now via ApproachTakeoff, including the held-from-ground hand-off) and the takeoffShot test.
+- **Measured (offline FK):**
+  - cocked: pelvis −29.9, shoulders −53.8, separation 23.9, knee lead 1.50, heel back 1.13 / up 1.30, head 6° off the ball.
+  - contact: pelvis +15.0, shoulders +24.6, right knee 0.66 ahead.
+  - follow: knees 0.28 apart, feet 1.78 apart.
+- **Standing rule:** the before / after numbers come from the offline FK (above). The Studio T-046 rows, the R-019 frame-1 timeline and the captures are still owed, because Rojo isn't syncing.
+- **Checks:** stylua ✅ selene ✅ lune 376/376 ✅ rojo build ✅ analyze.sh ✅ (only the existing GetRankInGroupAsync note).
