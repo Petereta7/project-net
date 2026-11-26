@@ -287,7 +287,7 @@
   sweep a stance phase at 9.6 studs/s → computed foot world X constant within 0.01.
 
 ### R-021 — minor — T-054 / T-045 — dive leg floor contact — legs hover 0.18 in the slide and sink 0.40 at the lunge push and the push-up
-- **Status:** OPEN (after R-020)
+- **Status:** CLOSED (verified @ fe969c4, CI green run 244: slide +0.014..+0.023 ×5, lunge worst −0.040, push −0.008, recovery −0.005..+0.10; RootOffset on its own clock is a clean fix and tested. **Accepted residuals:** the first dive frame −0.17..−0.20 (one 16 ms physics step before any pose frame — don't move the LinearVelocity / HipHeight timing for it); DivePush Ankles 0 instead of +18. Follow-ups → **R-024** (post-dive 2-frame leg pop, hands through the floor at 0.88–0.92, slide capture))
 - **Problem (T-054 STATUS, key-input dive):** the flat slide legs rest **+0.18–0.19 above the floor** (they should touch — the human asked for the
   legs to "clash back into the ground"), and the lowest leg part goes **−0.40** under the floor during the lunge push (~0.08 s) and **−0.39** as the
   knees come under in the push-up (~0.98 s). §7: no legs through the floor.
@@ -331,3 +331,20 @@
 - **Pass (Studio, when Rojo is connected again):** (a) Stance and Ready, moving forward then strafing while turning with the mouse ~180°/s:
   worst planted slide ≤ 0.15; (b) still in each grounded hold: soles 0.00 ± 0.03; (c) **the R-020 captures still owed:** side + front,
   mid-cycle, Stance and Ready, moving, hitbox visuals off (park the character with a server-side CFrame instead of driving it off the map).
+
+### R-024 — minor — R-021 / T-045 — BodyAnimator after the dive: 2-frame leg pop to identity; hands dip 0.35 into the floor mid-recovery
+- **Status:** OPEN (after T-056, before R-023)
+- **Problem 1 (your R-021 STATUS, every dive, also pre-fix):** ~0.17 s after the dive ends (t ≈ 1.32–1.35) one frame shows LeftKnee's Transform
+  at identity (LeftFoot −0.231), the next frame both hips, both ankles and RightKnee at identity. Visible as a leg flick on every dive. Most likely
+  `writeJoints` taking the `layer.w <= 0` branch (hold switches Dive → None/Ready with w 0 for a frame, or the fade-in starts at 0) and writing
+  identity, or `animatorWrote` misfiring (the FuzzyEq check reads a value the default Animator wrote at the hold switch).
+- **Fix 1:** log per frame for t 1.25–1.45 of a key-input dive: hold name, layer.w, one-shot active?, and per leg joint the branch taken
+  (identity / lerp from `current` / lerp from identity) and `animatorWrote`. Then fix the cause so the dive → hold hand-off blends from the dive's last
+  output (no frame of identity unless the hold really is "None" and stays None). Put the cause in STATUS.
+- **Problem 2:** hands go **−0.33..−0.38** into the floor at 0.88–0.92 as the arms swing from overhead to under the shoulders (§7: no limbs through
+  the floor; worse since the chest is 0.17 lower).
+- **Fix 2:** keep the arm swing above the floor: bend the elbows through the swing (an elbow-flex delay / ends entry, or an intermediate arm key
+  between DiveSlide and DiveHandsUnder with Elbows ≈ +90 so the hands travel past the head close to the body), not by raising the chest.
+- **Also:** try DivePush Ankles **+10** (within ±8 of the sheet's +18) — keep it if the toes stay ≥ −0.05, otherwise leave 0.
+- **Pass:** 5 key-input dives: lowest leg point ≥ −0.05 and no joint jumping > 25° between two frames for t 1.15–1.6; lowest hand point ≥ −0.05 for
+  0.8–1.0; side capture of the slide (hitbox visuals off) — run it when the human isn't in a Play session.
