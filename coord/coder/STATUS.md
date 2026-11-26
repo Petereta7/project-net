@@ -2886,3 +2886,45 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
   - **Console:** only the known `rbxassetid://203785492` lines, plus errors from my own first sampler attempt (it looked for
     Motor6Ds; this rig uses AnimationConstraints). No game errors.
   - **Note:** `tools/rojo-ensure.ps1` was refused by the permission classifier this run. Rojo was already serving, so nothing was blocked.
+
+### T-059 — DONE @ 1576d29 (Coder A)
+Idle breathing, built to the 7:30 PM measured values: Rate 0.73, TiredRate 1.0, RootDip 0.28, ArmFlare 9, ArmLead 0.25, WaistLift 2,
+NeckLift −1, Shrug 0.04, Inhale 0.4. The old spec's RootBob / ShoulderComp / ElbowComp are not used; the dip with leg IK replaces them.
+- **New `Idle` hold** (BodyAnimator): grounded, speed < `Anim.IdleMaxSpeed` 0.5, and no other hold (it comes after Ready / BlockReady).
+  Neutral pose at w = 1, so it replaces Roblox's idle. It is in GROUNDED_HOLDS (feet planted) and uses the usual BlendIn / BlendOut.
+- **`PoseMath.idleBreathLayer(hold, phase, rate, amp, thigh, shin, params)`** is a delta added with addRaw after the shuffle layer:
+  - Root dips −RootDip × amp × (1 − b), where b = breathCurve(phase).
+  - Waist / Neck lift and shoulder shrug scale with b.
+  - Shoulder roll flares by ArmFlare on its own phase (`armFlarePhase`), peaking ArmLead s before the bottom of the dip.
+  - Each leg is solved by `legIK` so the ankle stays on its floor point. A straight knee is seeded at a bend, because legIK stalls there.
+  - This uses its own layer rather than `breathPose`, because the dip needs leg IK and the arm curve needs its own phase.
+    It still reuses `breathCurve`.
+- **Amplitude:** 1 on Idle, 0.5 on Ready / Stance / BlockReady / SetReady, 0 everywhere else. Recharge keeps its own T-055 breath.
+  The amplitude settles linearly over Anim.BlendIn (`PoseMath.settle`), so a hold change never pops.
+- **Rate:** `idleBreathRate(stamina, Rate, TiredRate)` is a lerp of the clamped fraction. The phase advances each frame with
+  `advanceBreathPhase` and is never recomputed. It starts at `breathPhaseOffset(character.Name)`, a deterministic hash folded into 0..1.
+  The local player's stamina comes from the new `CharacterController:GetStaminaFraction()` (last server stamina / Stamina.Max).
+  Remotes use the full-stamina rate, because stamina does not replicate as an attribute (spec item 4 fallback).
+- **Config / TuneList:** `Anim.IdleMaxSpeed` and the `Anim.IdleBreath.*` group, all TuneList "Animation". The Config spec now allows
+  the signed WaistLift / NeckLift.
+- **Tests:** new `tests/IdleBreath.spec.luau` (11 tests). It covers:
+  - Config values; the rate lerp and its clamp; measured periods of 1/0.73 s and 1.00 s.
+  - The inhale peak at 0.4; phase continuity across a mid-breath rate change; the phase wrap.
+  - The per-character offset spread; the dip of −0.28 at the bottom and 0 at the peak.
+  - Soles planted (ankles ≤ 0.03 over the breath on the T062 rig, RigFK after footPlant), on Idle and on half-amp Ready.
+  - Arm flare peak = 9° at ArmLead before the bottom; half layer = 0.5 × idle; no §8 clamp over the breath.
+- **Checks:** stylua ✅ selene 0/0/0 ✅ lune 443 passed / 0 failed (39 specs) ✅ rojo build ✅ analyze ✅ (only the known
+  GetRankInGroupAsync note).
+- **Playtest (Studio, Rojo already synced, Play started and stopped by me):** standing still with the ball not live, the hold is `Idle`.
+  - **8 s per-frame sample, live client Transforms:** Root Y −0.280 … 0.000; LeftShoulder roll 0 … −9.00°; left foot world Y range
+    **0.0007** (planted).
+  - **Rate:** measured period 1.370 s = **0.730 Hz**. A second run gave 1.366–1.382 s.
+  - **Front captures (local tool-results only):** the hands spread wider and the body is lower at the dip, and the arms flare outward.
+- **Not verified live: the tired rate.** Sprinting via `user_keyboard_input` (Shift+W / S) did not move the character; client stamina
+  stayed at 1.00. Calling PlayerStateService from execute_luau gets a fresh module copy, so I couldn't drain stamina that way either.
+  The rate lerp and the phase continuity are covered offline. A human feel-test is owed: sprint, stop, and the bob should run
+  ≈ 0.9–1.0 Hz and slow to 0.73 as stamina refills.
+- **Console:** only the known `rbxassetid://203785492` lines and my own sampler's WaitForChild errors.
+  - Those came while "Avatar normalized" fired 4× during the session. That looks like the character respawning during my keyboard
+    input; it is not from T-059.
+- **Note:** `tools/rojo-ensure.ps1` was refused by the permission classifier again. Rojo was already serving.
