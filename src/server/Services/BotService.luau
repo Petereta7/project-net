@@ -58,6 +58,8 @@
 --   "stats"                      counters (touches by kind, rejections by reason, rallies, score)
 --   "stillpoint", mode [, reset] T-082: "auto" | "always" (every attack when off cooldown) | "never"; reset = true
 --                                clears every bot's Stillpoint cooldown (so a Pass doesn't wait 90 s per freeze)
+--   "touch", id, kind, t         R-044 Pass: the bot decides a `kind` touch at game time t (clientTime t, its current
+--                                root), sent through the latency queue like a brain touch (delivered t + VirtualLatency)
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -186,8 +188,8 @@ local function rootCF(pos: Vector3, facing: Vector3): CFrame
 	return CFrame.lookAt(pos, pos + (TouchMath.flatUnit(facing) or Vector3.new(-SIDE, 0, 0)))
 end
 
-local function send(b: Body, msg: Msg, decidedAt: number)
-	BotLatency.queue(b.out, decidedAt, Tune.get("Bot.VirtualLatency"), msg)
+local function send(b: Body, msg: Msg, decidedAt: number): number
+	return BotLatency.queue(b.out, decidedAt, Tune.get("Bot.VirtualLatency"), msg)
 end
 
 -- T-082: a message decided while game time stands still (the Stillpoint pick): queued and delivered by real time.
@@ -1207,6 +1209,11 @@ local function debugBridge()
 				running = o.running == true,
 			}
 			return true
+		elseif op == "touch" then
+			assert(type(b) == "string" and type(c) == "number", "BotDebug touch: id, kind, t")
+			local traj = BallService:GetLiveTrajectory()
+			assert(traj or b ~= "Spike", "BotDebug touch: a Spike needs a live ball")
+			return send(body, { kind = "touch", payload = requestFor(body, b, c, traj :: Traj) }, c)
 		elseif op == "passive" then
 			body.passive = b == true
 			if body.passive then

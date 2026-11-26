@@ -16,7 +16,8 @@
 --                  R-003: BallService keeps the ball live for Config.Net.LandingGrace after the planned landing, so
 --                  a request with t < landTime that arrives a few ms late is still judged against it.
 --   stale          the current trajectory started at or after t (another touch / bounce happened since; this is
---                  also what makes the first valid request win within one trajectory)
+--                  also what makes the first valid request win within one trajectory). R-044: when t was earlier
+--                  than the winning touch's t0, "[NET] Contested: ..." is logged with both times.
 --   no_character   no character / root part / history
 --   not_grounded   the character was in the air at t
 --   not_in_stance  the client has not reported bump stance (Net.ActionState.bumpStance)
@@ -320,6 +321,20 @@ local function liveBallAndSample(player: Actor, t: number): (Trajectory.Trajecto
 	end
 	local windowReason = TouchMath.touchWindowReason(t, traj.t0, landTime, issuedAt)
 	if windowReason then
+		if windowReason == "stale" and t < traj.t0 then
+			-- R-044: a contested touch: this request touched earlier than the one that won (it arrived later).
+			local winnerKind, winner = BallService:GetLiveTouch()
+			print(
+				string.format(
+					"[NET] Contested: %s (t %.3f) lost to %s %s (t %.3f) by arrival",
+					Actors.name(player),
+					t,
+					tostring(winnerKind),
+					tostring(winner),
+					traj.t0
+				)
+			)
+		end
 		return nil, nil, windowReason
 	end
 	local sample = sampleAt(player, t)
