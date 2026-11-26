@@ -7,13 +7,23 @@ Steps, in short:
    coord/coder/RUN_RESULTS.md, write the output there, commit and push (see PROTOCOL.md step 2b).
 2c. If `git status` shows uncommitted changes, a previous iteration was cut off (turn limit). Continue and finish THAT work
    first (check what it was from the diff and STATUS.md), then commit it.
-3. Read coord/architect/REVIEWS.md, coord/architect/ANSWERS.md, coord/architect/TASKS.md and coord/coder/STATUS.md.
-   Pick the highest-priority unit of work per PROTOCOL.md.
+3. Read coord/architect/REVIEWS.md, coord/architect/ANSWERS.md, coord/architect/TASKS.md, coord/coder/STATUS.md and
+   coord/coder/CLAIMS.md. Pick the highest-priority unit of work per PROTOCOL.md **in your lane** (the lane header at the
+   top of this prompt; the lanes are the `Lane A` / `Lane B` lists in the TASKS.md CURRENT ORDER). If your lane is empty you
+   may take the other lane's next item only if it needs no Studio — never a Studio item when you are Coder B.
+   Skip anything claimed by the other Coder in CLAIMS.md (unless that claim is released: a STATUS entry DONE / BLOCKED for
+   it, or 90 min without a commit from that Coder).
+3b. Claim it: append `T-### claimed by A|B @ YYYY-MM-DD HH:MM PST` to coord/coder/CLAIMS.md, commit just that line
+   (`T-###: claim (Coder A|B)`) and `git pull --rebase && git push`. If the push is rejected or the rebase shows the
+   other Coder claimed it first, re-read CLAIMS.md and pick again. Claims are for tasks and reviews alike.
+   Both Coders push to `main`; if your rebase conflicts (Config.luau, TuneList.luau, STATUS.md…), keep both sides'
+   additions, re-run the full checks, then push. Never force-push.
 4. Implement it. Run all checks from CLAUDE.md **plus `bash tools/analyze.sh`** (luau-lsp type check; CI runs it, so it must
    exit 0 — only the known GetRankInGroupAsync DeprecatedApi warning is allowed; R-022). List every check in the STATUS
    "Checks" line. If the task has a Playtest section and Roblox Studio MCP tools are
    available, run the playtest; otherwise mark it skipped with the reason.
-5. Commit (`T-###: ...` or `R-###: ...`), append your report to coord/coder/STATUS.md, commit that too,
+5. Commit (`T-###: ...` or `R-###: ...`), append your report to coord/coder/STATUS.md (heading carries your lane:
+   `### T-### — DONE @ sha (Coder A)` / `(Coder B)`; Coder B lists skipped Studio playtests as `owed (lane A)`), commit that too,
    then `git pull --rebase && git push`.
 6. End your reply with exactly one line: `LOOP_RESULT: WORKED` (did work), `LOOP_RESULT: IDLE` (nothing available),
    or `LOOP_RESULT: STOP`.
@@ -23,6 +33,8 @@ your STATUS.md report so the Architect can allow it.
 
 Big tasks: commit working, tested slices as you go (e.g. pure module + tests first), so a cut-off iteration loses little.
 
+Coder B: skip the rest of this paragraph and the outage check — you never call Studio MCP and never start, stop or check
+Rojo (use `rojo build` for the build check only). Everything below is for Coder A.
 Rojo (T-050): never run `rojo serve` in your own shell and never stop any Rojo process — a process started from
 this iteration's shell dies when the iteration ends, and Studio's Rojo plugin does not reconnect by itself. If Rojo
 doesn't answer on `http://127.0.0.1:34872/api/rojo`, start the keepalive detached exactly as start.ps1 does:

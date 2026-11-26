@@ -8,5 +8,6 @@ Thumbs.db
 coord/coder/loop.log
 .cache/
 coord/coder/loop.lock
+coord/coder/loop-b.*
 logs/
 tmp/

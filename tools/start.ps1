@@ -82,4 +82,4 @@ Add-Type -Namespace Win32 -Name Power -MemberDefinition '[DllImport("kernel32.dl
 [void][Win32.Power]::SetThreadExecutionState([uint32]"0x80000001")  # ES_CONTINUOUS | ES_SYSTEM_REQUIRED
 
 # 5. The Coder loop (runs in this window). Ctrl+C to stop.
-& (Join-Path $PSScriptRoot "coder-loop.ps1")
+& (Join-Path $PSScriptRoot "coder-loop.ps1") -Lane A   # Coder B: "Start ProjectNET B.bat" (tools\start-b.ps1)

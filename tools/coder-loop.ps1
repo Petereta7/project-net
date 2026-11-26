@@ -4,10 +4,12 @@
 #
 # Dry run (tests the waits without calling claude or taking the lock), e.g. a forced error that backs off:
 #   powershell -File tools\coder-loop.ps1 -DryRun -PromptFile nope.md -MaxIter 3 -WaitScale 0.05 -Log $env:TEMP\loop-dry.log
+# Lanes (PROTOCOL.md "Two Coders"): -Lane A (default, Studio + Rojo) or -Lane B (no Studio, no Rojo; own lock / log / title).
 param(
+    [ValidateSet("A", "B")][string]$Lane = "A",
     [string]$PromptFile = "tools\coder-prompt.md",
     [int]$MaxIter = 500,
-    [string]$Log = "coord\coder\loop.log",
+    [string]$Log = "",                # default: coord\coder\loop.log (A) / coord\coder\loop-b.log (B)
     [double]$WaitScale = 1,   # multiplies every wait (dry runs only)
     [switch]$DryRun           # no claude call, no lock: a missing prompt -> error, otherwise IDLE
 )
@@ -18,8 +20,20 @@ $IdleSleep      = 120
 $ErrorSleepMin  = 120                  # error backoff: 120 -> 240 -> 480 -> 900 max, reset by WORKED / IDLE
 $ErrorSleepMax  = 900
 $PollEvery      = 20                   # during an idle wait: git fetch this often, wake early on a new Architect commit
-$Lock           = "coord\coder\loop.lock"   # gitignored; holds the PID of the running loop
-$Title          = "Project NET - Coder loop (leave open)"
+if ($Lane -eq "B") {
+    $Lock  = "coord\coder\loop-b.lock"      # gitignored; holds the PID of the running loop
+    $Title = "Project NET - Coder B (leave open)"
+    if (-not $Log) { $Log = "coord\coder\loop-b.log" }
+    $LaneHeader = "You are Coder B: lane B only (see coord/PROTOCOL.md 'Two Coders'); never call any mcp__Roblox_Studio tool; " +
+        "never run rojo serve / tools\rojo-ensure.ps1 / the keepalive; leave Studio checks as owed (lane A). " +
+        "Claim your task in coord/coder/CLAIMS.md as 'claimed by B'; STATUS entries end the heading with '(Coder B)'."
+} else {
+    $Lock  = "coord\coder\loop.lock"
+    $Title = "Project NET - Coder loop (leave open)"
+    if (-not $Log) { $Log = "coord\coder\loop.log" }
+    $LaneHeader = "You are Coder A: lane A, plus every owed Studio check and X-### request (see coord/PROTOCOL.md 'Two Coders'). " +
+        "Claim your task in coord/coder/CLAIMS.md as 'claimed by A'; STATUS entries end the heading with '(Coder A)'."
+}
 
 function Write-Log([string]$line) { Write-Host $line; Add-Content $Log $line }
 
@@ -66,15 +80,15 @@ try {
 for ($i = 1; $i -le $MaxIter; $i++) {
     $host.UI.RawUI.WindowTitle = $Title   # claude renames the window; put the name back every iteration
     if (Test-Path "coord\STOP") { Write-Host "coord\STOP found - exiting."; exit 0 }
-    Write-Log "=== iteration $i  $(Get-Date) ==="
+    Write-Log "=== iteration $i  (lane $Lane)  $(Get-Date) ==="
     $iterStart = [DateTimeOffset]::Now.ToUnixTimeSeconds()
 
     if (-not (Test-Path $PromptFile)) {
         $out = "prompt file not found: $PromptFile"
     } elseif ($DryRun) {
-        $out = "dry run`nLOOP_RESULT: IDLE"
+        $out = "dry run (lane $Lane)`n$LaneHeader`nLOOP_RESULT: IDLE"
     } else {
-        $Prompt = Get-Content $PromptFile -Raw
+        $Prompt = "$LaneHeader`n`n" + (Get-Content $PromptFile -Raw)
         $out = (& claude -p $Prompt --permission-mode auto --max-turns 250 2>&1 | Out-String)
     }
     Add-Content $Log $out
