@@ -3903,3 +3903,58 @@ added to HUMAN.md).
 - **Checks:** `bash tools/analyze.sh` **0 errors** ✅ (only the known `GetRankInGroupAsync` DeprecatedApi warning remains) · stylua ✅
   selene 0/0/0 ✅ lune **619 passed, 0 failed** ✅ rojo build ✅
 - Type-only change, no runtime behaviour change, so no Studio run. Next for A: R-048.
+
+### R-048 FIXED @ ecbbd82 (Coder A)
+- **Commits:** 0145d94 (one defender list), ecbbd82 (fix found in the Studio Pass).
+- **Server, one source of truth:** `TechniqueService.freezeDefenders` builds `Net.Freeze.defenders` from every actor except the hitter:
+  - held players: stored velocity, `facing`, `airborne` (root height vs standing height, `Net.AirborneHeightMargin`),
+    `block` = `TouchMath.blockActive(PlayerStateService:IsBlocking, airborne, pos)`, `zoneUntil` (NetZoneUntil), `standY`;
+  - bots: new `BotService:GetFreezeDefenders()`, from the body model at the freeze instant (position from `BotBrain.rise` at
+    `tau`, vertical speed from the new `JumpMath.vyAfter`, block = the body's block jump or the delivered ActionState);
+  - dummies: `"dummy:<name>"`, velocity 0, block from `NetDummyBlock`.
+  - `Types.FreezeDefender` gained `facing / airborne / block / zoneUntil / standY` (all optional, so old payloads still parse).
+- **Bots across the freeze:** they aren't anchored. They pause with game time. `endFreeze` compares `BotService:BodySnapshot()` before
+  the unfreeze and logs `[NET] Stillpoint bots held: N (max drift d)`, with a `warn` if any drift is > 1e-4.
+- **Client:** `StillpointController.defendersFor` is now one call to the new pure `StillpointMath.defendersFromPayload(defs, side,
+  gameT, gravity)`. The Players / NetDummies scan is gone. The helper handles the side filter, root from pos + facing, block from the
+  server flag, receive only when grounded, Zone at gameT, motion for airborne defenders with speed, malformed rows skipped, and a
+  key-sorted order.
+- **Bot pick (step 3):** bots don't use Stillpoint yet (BotService still passes `false`). The shared helper is ready for it. MatchSim's
+  bot pick now builds its defenders through `defendersFromPayload` from payload-shaped rows, and checks that the map sees every opponent.
+  Its private `vyAt` was replaced by `JumpMath.vyAfter`.
+- **Tests:**
+  - `JumpMath` vyAfter: a split rise equals the whole rise, and vyAfter matches d(rise)/dt.
+  - `StillpointMap` defendersFromPayload table: player, 2 bots, dummy, hitter's side skipped, malformed rows, airborne bot with
+    vy +40 gets motion, airborne without speed gets none, grounded gets none, Zone until > gameT gives ×1.15 and goes back to 1 after.
+  - `StillpointAccuracy`: a bot blocker rising, frozen at +0.05 / +0.12 / +0.20 s. Map vs a 240-chord reference that moves the box
+    with the bot's own body (start + BotBrain.rise): **0 differ** each time.
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · lune **622 passed, 0 failed** ✅ · rojo build ✅ · analyze 0 errors (known
+  GetRankInGroupAsync warning only).
+- **Studio Pass (idle in Edit, Rojo synced; I started and stopped Play):**
+  - **Setup:** Bots3, all bots passive. Bot2 at (1.6, 0) does a full-charge block jump. My root is anchored at (−3, 11.5, 0) (hand
+    (−2, 14.5)). The freeze fires once Bot2 is ~6.1 high and rising, via `TechniqueDebugRequest` with the server's game time. Picks
+    go through the client's real `Net.StillpointPick`, using cells read from the drawn map (`StillpointCellAt`).
+  - **Bug found first (fixed in ecbbd82).** With `pos = b.pos`, the 5 blue edge cells were wiped (good), but so were all **5 red**
+    neighbours. Cause: `b.pos` is the last Heartbeat step, up to a frame before the freeze instant, while the velocity was taken at the
+    instant. A bot rising at ~30 studs/s sat up to ~0.5 stud low on the map, so its shadow was too short (edge x 32.5 instead of
+    50.5). Fix: evaluate the airborne body at the freeze's game time.
+  - **After the fix (edge between x 48.5–50.5 and the next cell; Bot2 frozen at y ≈ 6.1):**
+
+    | row z | blue edge pick | outcome | red neighbour pick | outcome |
+    |---|---|---|---|---|
+    | 1 | (49.5, 1) | Wipe off Bot2, root offset 0.00 | (51.5, 1) | landed IN (51.50, 1.00) |
+    | −5 | (50.5, −5) | Wipe off Bot2 | (51.5, −5) | landed IN on centre |
+    | 4 | (50.5, 4) | Wipe off Bot2 | (51.5, 4) | landed IN on centre |
+    | −2 | (50.5, −2) | Wipe off Bot2 | (50.5, −2) (red on that map) | landed IN on centre |
+    | 9 | (48.5, 9) | Wipe off Bot2 | (51.5, 9) | landed IN on centre |
+
+    **10/10.** Before the fix, a grounded-bot freeze showed only the bot's receive band at x ≈ 6.5, and a low contact showed it all blue.
+    Both are consistent.
+  - **Lag 0.1** (`IncomingReplicationLag`, restored to 0): red (50.5, 1) landed IN, blue (48.5, 1) wiped off Bot2.
+  - `[NET] Stillpoint bots held: 3 (max drift 0.0000)` on every freeze (16 of them). No drift warning.
+  - **Not run:** "a bot freezing on its own logs the same list". Bots don't use Stillpoint yet, so there's nothing to log. 2 players
+    (other clients' maps aren't affected; only the hitter draws one).
+  - Console: no errors or warnings, only the known `rbxassetid://203785492` lines.
+- **Note for the Architect:** bot motion uses `BotBrain.G/W/CUT` (Config FloatTime). The client map uses `Tune.get("Jump.FloatTime")`.
+  They differ only if Jump.FloatTime is live-tuned, and then bots also jump with the untuned float, so this is a pre-existing bot / tune gap.
+- **Next for A:** T-082's other owed Studio items (a, c, R-044 contests).
