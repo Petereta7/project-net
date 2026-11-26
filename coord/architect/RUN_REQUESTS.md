@@ -59,7 +59,7 @@ never stop the human's Play session — if they're playing, write "not run — h
 3. Take-off and landing transition: pose starts within one frame of the gameplay event (Humanoid Jumping / Landed) — before / after frame numbers.
 4. Console errors/warnings (ignore the known `rbxassetid://203785492` lines).
 
-### X-006 — OPEN
+### X-006 — OPEN (superseded by T-060 step 1 — if you run either, the one measurement answers both; my ≈1.40 estimate below was wrong: the line I read as the floor is the net's bottom band. Better data: net top ≈ 2.04 × character, see T-060)
 Net height vs character height (human sent a SPIKED screenshot, 2026-11-25: net top vs their 7 ft character). My perspective estimate from it:
 **SPIKED net top ≈ 1.40 × the character's standing height** (range 1.3–1.5; floor-line vanishing point → horizon y ≈ 44 px; character 115 px tall
 with its feet 378 px below the horizon, net 110 px tall with its base 258 px below → 0.304 vs 0.426). Ours: NetHeight 7.5. Measure ours (Studio,

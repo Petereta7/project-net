@@ -1733,3 +1733,31 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   idle layer.
 - **Playtest / captures (only when the human isn't in Play):** stand still 8 s: side captures at inhale peak and exhale bottom; measured rate
   0.25 ± 0.02 Hz; sprint until stamina < 30 %, stop: rate ≈ 0.4–0.5 Hz settling toward 0.25 as stamina refills.
+
+### T-060 — Net height from SPIKED: net top ≈ 2.0 × the character's height, net mesh ≈ 1.0 × (human screenshots)
+- **Status:** OPEN (right after T-057, before T-058; human data)
+- **Milestone:** M2 / feel tuning
+- **Why:** human, 2026-11-25 ~6:00 PM PST, SPIKED at the 7 ft setting: a screenshot standing beside the net looking along it. Measured (pixel
+  fits, `/root` workspace): net-top band, net-bottom band and the floor centre line under the net all converge on one vanishing point
+  (324.5, 242.5) → horizon y 242.5. On a vertical through the floor line: net top **1.572**, net bottom **0.776** camera heights above the floor
+  (same at two depths). Character (head top 277, feet 393, horizon 242.5): **0.771**. So **net top ≈ 2.04 × character height, net bottom ≈ 1.01 ×**
+  (the mesh hangs from head height to twice it). An earlier front screenshot agrees (≈ 1.9–2.0 once its bottom band is read as the net's
+  bottom, not the floor). Ours today: NetHeight 7.5 with an R15 ~5-stud character ≈ 1.45, NetDepth 3.
+  The human also confirmed: running max-charge jump = 14.8 as well (no running bonus at full charge — T-057 stands).
+- **Spec:**
+  1. Measure our standing character height `h` (default R15 as spawned, head top − floor, accessories excluded — X-006 asks the same; one
+     measurement answers both). Report it.
+  2. `Config.Court.NetHeight` 7.5 → **round(2.04 × h, 0.1)** and `NetDepth` 3 → **round(1.01 × h, 0.1)** (mesh bottom ≈ head height), with
+     `-- T-060 human: SPIKED net ≈ 2.04 × / mesh ≈ 1.01 × the character height (was 7.5 / 3)`. Antenna: keep `AntennaHeight` 2.5 unless it looks
+     stubby next to the taller net — then scale with the net (×NetHeight / 7.5) and say so.
+  3. **Net-height audit (report each):** everything that reads `Court.NetHeight` follows automatically (list them); find every constant tuned to the
+     7.5 net and re-check it: practice machine heights (`Practice.*` — spike apex is net top + Jump.MaxHeight × 0.6 + 3; BlockSpikerHeight 18.8
+     after T-057 must stay above the new net top + 2), Receive.ArcHeight 16 (a full receive from the back line must still clear the net top + 1 —
+     report the margin), set apex, Feint NetClearance / MaxLandingDistanceFromNet, block box / `blockInNetRange` height bounds, net collision /
+     NetDamping, serve flight (T-048 `buildServe` net clearance — re-run its tests; the floater must still clear the higher net from behind the
+     baseline at the default power, or raise its launch and report the new numbers), camera framing. Fix the ones that break; list the rest.
+  4. GDD §1 / §3.3 text: I'll update the numbers when you report `h` and the new NetHeight.
+- **Tests:** a Config test: NetHeight / h within 2.04 ± 0.05 using the default R15 height constant you measured (store `h` in Config as
+  `Court.CharacterHeight` with a comment, or in the test); every existing net-clearance test passes against the new height (serve, receive, feint).
+- **Playtest (only when the human isn't in Play):** side capture standing at the net (compare with the SPIKED screenshot: net top ≈ 2× the
+  character, mesh bottom ≈ head height); one practice receive, set, spike, block and floater serve still work over the new net.
