@@ -3556,3 +3556,41 @@ added to HUMAN.md).
     - The moving-defender path, which needs a second, real, airborne player. It joins the 2-player run already in HUMAN.md.
   - Console: no errors, only the known `rbxassetid://203785492` lines. Studio was left in Edit.
 - **Next for Coder A:** X-009 (the hitbox boundary matrix), then R-038.
+
+### A-044 / T-080 finish — DONE @ 1cc8fd1 (Coder A)
+- **1. ServePunch key 0.1 → 0.033** (Config.Anim.OneShots.Serve). ServeFollow 0.25 → 0.183, @hold / Duration 0.6 → 0.533, so the
+  follow-through is still 0.15 + 0.35. The §9 chain delays are scaled ×1/3 (Waist 0.007, RightShoulder 0.01, RightElbow / RightWrist 0.017)
+  and Ends = 0.033. Without the scaling, a 0.05 delay is past the 0.033 end, `jointTime` ignores the end, and the wrist would land 0.05 late.
+  With it, every joint still lands on the contact key, in the same order.
+- **2. Falling ball only.** New pure helpers in TouchMath:
+  - `serveHittable(v)`: vy < 0;
+  - `serveTouch(traj, t, root, mult, tol)`: the server test (velocityAt(t), then the serverSweepSegment sphere test);
+  - `serveDrawnFraction(from, to, fromTime, toTime, traj, root, mult)`: the client test (swept fraction, then vy at the interpolated
+    entry time on the drawn path).
+
+  TouchService's serve uses `serveTouch`. A rising graze is `out_of_range`. ActionController's `serveFraction` (press, buffer,
+  lastInside) and HitboxVisualizer's Serve light both use `serveDrawnFraction`, so client, drawn sphere and server all run the same test.
+- **New Serve.spec row:** a vertical path 1.7 from the centre (outside r 1.5, inside Zone 1.725):
+  - rising with Zone → no hit at tolerance 0 / 1.0, client too;
+  - falling with Zone → hit, client too;
+  - falling without Zone → no hit;
+  - vy 0 (apex) → not hittable;
+  - the real floater toss at 0.6 s → hit, with and without Zone.
+- **Checks:** stylua ✅ selene 0/0/0 ✅ lune **509 passed, 0 failed** ✅ rojo build ✅ analyze.sh ✅ (only the known
+  PlaceOwner GetRankInGroupAsync deprecation). ServeAnim.spec (the one-shot harness) passes with the new keys.
+- **Playtest (Studio idle in Edit, synced; I started and stopped Play; InputInject PracticeServe, toss, press 0.47 s later):** 11 hits,
+  all with `Serve buffered: ball entered 0.038–0.041 s after the press`, contact (−63.60, 6.44, −1.26), rewind 0.042–0.044, root offset
+  0.00, reconcile correction **0.000**, landed IN (52.90, 0.75, −1.26). Console clean apart from the known `rbxassetid://203785492` lines.
+  - **Hand at the hit (per render frame, after the animator):** hand to **sphere centre**: f−1 2.01, f0 1.80, **f+1 0.06–0.14, f+2
+    0.40–0.48** (3 hits). Before the change it reached the centre 0.08 s late. Hand to **contact point**: f0 2.5, **f+2 1.55** (4 hits).
+  - **❌ The literal Pass (ball–hand ≤ 0.5 at +2) does not pass.** The floater falls into the r 1.5 sphere from above, so the contact is
+    its top (1.25–1.31 above the centre), and the hand punches to the centre. Options are in **Q-016.1**; I propose accepting it now and
+    raising ServePunch in T-078.
+  - **Found a bug, Q-016.2 (pre-existing, not from this change):** in practice Serve mode about half the tosses are unhittable. The server
+    builds the toss from its own root facing (+X after `giveServe`'s PivotTo), while the client-owned root faces −Z. The drift goes to a hand
+    that isn't there (`missed_toss` / `Serve whiff`, 9 of 20). The proposed fix is in Q-016.
+- **Animation regression (standing rule 2):** only the Serve one-shot's timing changed. The pose starts on the hit frame (f0 already moves
+  2.01 → 1.80), and nothing delays any other pose.
+- **Network Pass (rule 5):** no new remote and no new state. The lag-0.1 run is still owed with X-009 step 5 (same Receive / Spike / Serve
+  rows).
+- **X-009 still owed** (next for Coder A when Studio is idle).
