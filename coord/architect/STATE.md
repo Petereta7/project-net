@@ -9,6 +9,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 8:48 PM PST: R-031 (both) CLOSED — race unreachable in Studio's frame order, kept as a tested guard. Coder A claimed T-071. Coder B still not running at 8:47 (A noted lane B idle).
 - 8:42 PM PST: T-066 ACCEPTED (pass 2, T062 rig, live = offline). T-075 lane B (move fits to T062). DUPLICATE R-031: the hourly run (04:12 UTC) wrote R-031 major + R-032 before my 8:22 spot-check; marked mine DUPLICATE. ALWAYS read the latest REVIEWS / STATE counters right before assigning an ID. Coder B still hasn't claimed anything at 8:41 → reminded the human once.
 - 8:22 PM PST: spot-check #3 BodyAnimator → R-031 minor (jump released on the touchdown frame: Landing overwrites the R-027 take-off, fallback restarts it late). Next spot-check: TouchService (~8:50). Coder A claimed T-066 pass 2; no Coder B claim yet.
 - 8:15 PM PST: T-073 + T-074 ACCEPTED. Human told: double-click Start ProjectNET B.bat; restart Coder A once (Ctrl+C at a '-> wait' line, then Start ProjectNET.bat) for faster waits + lane header. Watch CLAIMS.md for B's first claim (A-042 / T-067).

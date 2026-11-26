@@ -448,7 +448,7 @@
   within one frame of touchdown (standing animation rule).
 
 ### R-031 — major (pose late; rotating spot-check, BodyAnimator) — re-jump released on the first input after touchdown: no Takeoff, a stray Landing, Takeoff 2–3 frames late
-- **Status:** OPEN (lane B for the helper + harness row, first in lane B; the Studio pass is owed to lane A. T-072 (e) made this window reachable: a Space held from the air now charges on the touchdown frame)
+- **Status:** CLOSED (both entries fixed @ 843413d by Coder A: pure PoseMath jump-edge steppers (localJumpEdge, landingShot), AnimEdgeSim harness −3…+3 × jump / walk-off × hook before / after, mutation check fails the old rules in exactly the two reported ways. Studio: the race isn't reachable in our frame order (old and new code both correct live) — kept as a tested guard for hook order / deferred signals. Approach flag re-derived from speed on landedFirst: approved)
 - **Problem (BodyAnimator.luau ~664–678 and the `StateChanged` hook ~951–959):** the local Takeoff one-shot starts from
   `Humanoid.StateChanged → Jumping` only if `PoseMath.stateTakeoff(st.jumpShot, st.airborne)`, and `st.airborne` / `st.jumpShot` are only
   refreshed in `stepCharacter` (PreSimulation). Timeline for a Space held through touchdown and released one frame later:
@@ -483,7 +483,7 @@
   stays dropped (d, T-024). 0 gaps.
 
 ### R-031 (duplicate) — minor (spot-check: BodyAnimator) — a jump released on the landing frame: Landing one-shot overwrites the take-off, take-off restarts 2–3 frames late
-- **Status:** DUPLICATE of the R-031 (major) above, written by the hourly run 10 min earlier — same bug, follow that entry's fix; this one adds only the Studio pass wording. (Two Architect sessions picked the same ID; the Coder already claimed both as one fix.)
+- **Status:** CLOSED (both entries fixed @ 843413d by Coder A: pure PoseMath jump-edge steppers (localJumpEdge, landingShot), AnimEdgeSim harness −3…+3 × jump / walk-off × hook before / after, mutation check fails the old rules in exactly the two reported ways. Studio: the race isn't reachable in our frame order (old and new code both correct live) — kept as a tested guard for hook order / deferred signals. Approach flag re-derived from speed on landedFirst: approved)
 - **Problem (BodyAnimator.luau ~664–677 + R-027 StateChanged hook):** for the local player the take-off one-shot starts on `Humanoid.Jumping`
   (R-027) and sets `st.jumpShot = true`. If our jump is released in the **same frame the character touches down** (now reachable: R-030 / T-072
   start a pending charge on the touchdown frame, and a quick tap releases it within 1–2 frames), `stepCharacter` still sees `not airborne and
