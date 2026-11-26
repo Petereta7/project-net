@@ -9,6 +9,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- ~7:30 PM PST: human SPIKED idle clip → bob 0.73 Hz, body dips 0.28 stud (feet planted), arms flare ±9° leading the dip by 0.25 s → T-059 updated. Next: analyse the human's SET clip.
 - ~7:22 PM PST LIVE: human SPIKED spike clip → contact ≈ 3.40 s, tuck peak +0.15…+0.30, unfold by +0.45 → T-071 (SpikeScrunch key: hips +105, knees −120, Waist −40, Root −15, arms wrapped; hip speed ≥ 700°/s; dial Anim.SpikeScrunch 0–1.5). Order: R-028 → T-071 → T-067 → T-068 → T-066 → T-059 → R-024 → R-023 → R-013.
 - 7:16 PM PST LIVE: human screenshot: manual `rojo serve` crashed — Snapshot error Access is denied (os error 5) on src/shared/Config.luau, then unwrap NotFound panic (change_processor.rs:172) → R-028 major DO FIRST (keepalive only, check newer Rojo release, reduce churn, one HUMAN line per outage, allow rojo-ensure). Told human: run Start ProjectNET.bat (keepalive) not plain rojo serve, then Rojo → Connect.
 - 7:11 PM PST: T-070 serve animations ACCEPTED on tests. Coder keeps picking animation tasks before Stillpoint → added a CURRENT ORDER line to the TASKS header (T-067 → T-068 → T-066 → T-059 → R-024 → R-023 → R-013). Rojo STILL not syncing on that pass → reminded human again.

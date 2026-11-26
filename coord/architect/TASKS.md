@@ -1720,6 +1720,17 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
 - **Milestone:** M6 / animation
 - **Why:** human, 2026-11-25 ~5:55 PM PST: "also include an idle breathing animation". Standing still with no hold, BodyAnimator writes nothing
   (hold "None", w 0), so the default Roblox idle shows and nothing reads as breathing.
+- **UPDATE 2026-11-25 ~7:30 PM PST — measured from the human's SPIKED idle clip ("me standing still", 6.4 s, 30 fps; head / body / arm
+  silhouette tracked per frame, character height 307 px as the ruler). This replaces the subtle 0.25 Hz values below:**
+  - **Rate ≈ 0.73 Hz** (period 1.38 s from 4 height peaks, 1.33 s from 4 arm-span peaks) — a visible "ready" breathing bob, not a calm breath.
+  - **Body dips 5.5 % of its height ≈ 0.28 stud** each cycle (head top to feet: 298 ↔ 315 px) — a knee / hip bend with the **feet planted**
+    (Root Y −0.28 at the bottom, legs solved so the soles stay on the floor — reuse R-020's legIK).
+  - **Arms flare out and back:** hand-to-hand span 0.69 ↔ 0.82 of the height (≈ 0.33 stud per side ≈ **±9° shoulder roll**), peaking
+    **~0.25 s before** the bottom of the dip (arms lead, body follows).
+  - Head and shoulders ride the body (shoulder line moves ~half as much as the head); keep a small chest lift (Waist ±2°).
+  - So set `Anim.IdleBreath`: `Rate` **0.73**, `RootDip` **0.28** (new, with leg IK), `ArmFlare` **9°** (new, shoulder roll), `ArmLead` **0.25 s**
+    (new), `WaistLift` 2, `NeckLift` −1, `Shrug` 0.04; `TiredRate` **1.0** Hz at zero stamina (keep the stamina lerp). Ready / Stance etc. keep
+    the half-amplitude layer. Everything else in this task stands.
 - **Spec:**
   1. **New `Idle` hold:** grounded, speed < `Anim.IdleMaxSpeed` (TUNE **0.5** studs/s), no other hold / one-shot active → the neutral standing pose
      (all joints 0; feet planted level) **plus a breath layer**, w = 1 (so our breathing replaces the default idle). Fades in / out with the usual
