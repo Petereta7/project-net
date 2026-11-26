@@ -4402,7 +4402,7 @@ Stillpoint 118 uses -> point 91.5 %     invariant failures 0     rejected touche
 - Animation regression: n/a (no input / timing / pose change; sim + tooling only).
 - Owed (lane A): RecorderService (server, `Config.Debug.RecordMatches`), `NetDebug.RecorderDump()`, a Studio log saved to `.cache/matchlogs/`.
 
-### R-051 — FIXED @ 0405f13 (Coder B)
+### R-051 — FIXED @ ff46340 (Coder B)
 - **Fix:** `TouchMath.bodySegment` returns the world segment unchanged when any two of its three roots (rootFrom, rootTo,
   rootRef) are more than `Config.Net.MaxRootStep` (6 studs) apart. Every body-relative sweep goes through it, so one guard covers
   the client (`relativeSegment` → ActionController / HitboxVisualizer / BallRenderer), BotService `detect`, MatchSim, and the server's
