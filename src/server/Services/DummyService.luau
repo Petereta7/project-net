@@ -2,7 +2,7 @@
 -- DummyService (T-068, GDD 3.12b): Stillpoint practice dummies, so the coverage map can be tested solo. Practice only
 -- (Config.Practice.Enabled).
 --
--- Net.PracticeDummies { on } (Types.PracticeDummiesPayload; key 4, PracticeController) spawns / removes them. Workspace.NetDummies holds 6 server-owned
+-- T-082: BotService owns Net.PracticeDummies (key 4 cycles Off / Dummies / Bots 1 / 3 / 6) and calls SetOn here. Workspace.NetDummies holds 6 server-owned
 -- R15 rigs (Players:CreateHumanoidModelFromDescription with the Avatar.targetScales body), root anchored, facing the net
 -- (-X), on side B:
 --   * 1 blocker at (Stillpoint.DummyBlockerX, Stillpoint.DummyBlockerRootY, 0), hanging in the air with its block box
@@ -27,7 +27,6 @@ local Avatar = require(ReplicatedStorage.Shared.Avatar)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Court = require(ReplicatedStorage.Shared.Court)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
-local Net = require(ReplicatedStorage.Shared.Net)
 local TouchMath = require(ReplicatedStorage.Shared.TouchMath)
 local Trajectory = require(ReplicatedStorage.Shared.Trajectory)
 local BallService = require(script.Parent.BallService)
@@ -35,14 +34,12 @@ local BallService = require(script.Parent.BallService)
 local FOLDER_NAME = "NetDummies"
 local BLOCK_ATTRIBUTE = "NetDummyBlock"
 local DUMMY_COLOR = Color3.fromRGB(150, 155, 170)
-local REQUEST_INTERVAL = 0.5 -- s per player (rate limit)
 
 local DummyService = {}
 
 local folder: Folder? = nil
 local blockerRoot: BasePart? = nil
 local lastT: number? = nil
-local lastRequest: { [Player]: number } = {}
 
 local function makeRig(name: string, root: CFrame, block: boolean, parent: Folder): Model?
 	local desc = Instance.new("HumanoidDescription")
@@ -172,30 +169,17 @@ function DummyService:IsOn(): boolean
 	return folder ~= nil
 end
 
+-- T-082: spawn (true) / remove (false) the dummies; returns how many are out. BotService calls this for key 4.
+function DummyService:SetOn(on: boolean): number
+	return setOn(on)
+end
+
 function DummyService:Init() end
 
 function DummyService:Start()
 	if not Config.Practice.Enabled then
 		return
 	end
-	Net.PracticeDummies().OnServerEvent:Connect(function(player: Player, payload: unknown)
-		local real = GameClock.realNow()
-		local last = lastRequest[player]
-		if last and real - last < REQUEST_INTERVAL then
-			return
-		end
-		lastRequest[player] = real
-		if type(payload) ~= "table" then
-			return
-		end
-		local on = (payload :: { [any]: unknown }).on
-		if type(on) == "boolean" then
-			setOn(on)
-		end
-	end)
-	Players.PlayerRemoving:Connect(function(player: Player)
-		lastRequest[player] = nil
-	end)
 	RunService.Heartbeat:Connect(step)
 
 	if RunService:IsStudio() then

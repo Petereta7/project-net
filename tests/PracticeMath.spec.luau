@@ -182,4 +182,22 @@ return function(test)
 			PracticeMath.launch("Off", Vector3.zero, constant(0))
 		end, "Off")
 	end)
+
+	test("T-082: key 4 cycles Off -> Dummies -> Bots1 -> Bots3 -> Bots6 -> Off", function()
+		local m: PracticeMath.Opponents = "Off"
+		local seen = {}
+		for _ = 1, 5 do
+			m = PracticeMath.nextOpponents(m)
+			table.insert(seen, m)
+		end
+		expect.equal(table.concat(seen, ","), "Dummies,Bots1,Bots3,Bots6,Off")
+		expect.equal(PracticeMath.botCount("Off"), 0)
+		expect.equal(PracticeMath.botCount("Dummies"), 0)
+		expect.equal(PracticeMath.botCount("Bots1"), 1)
+		expect.equal(PracticeMath.botCount("Bots3"), 3)
+		expect.equal(PracticeMath.botCount("Bots6"), 6)
+		expect.truthy(PracticeMath.isOpponents("Bots3"))
+		expect.truthy(not PracticeMath.isOpponents("Bots4"))
+		expect.truthy(not PracticeMath.isOpponents(3))
+	end)
 end

@@ -1,5 +1,5 @@
 --!strict
--- T-081 bot brain (pure; a test / tool helper for tests/MatchSim, not shipped yet; T-082 moves it to src/shared).
+-- T-081 / T-082 bot brain (pure, shared): drives tests/MatchSim's headless bots and the server's BotService bots.
 --
 -- The brain only reads what a player could see: the live trajectory (and its BallSim.plan), the rally state, every
 -- bot's root / facing / airborne state. It never reads another bot's pending task. It decides; MatchSim applies the
@@ -14,14 +14,14 @@
 -- Serve: random floater or jump serve (an attack plan on the JumpToss, take-off behind the baseline).
 -- Noise: every timed decision gets a seeded error of -3..+3 frames and aims get a small yaw / pitch error.
 
-local BallSim = require("../src/shared/BallSim")
-local Config = require("../src/shared/Config")
-local Court = require("../src/shared/Court")
-local DiveMath = require("../src/shared/DiveMath")
-local JumpMath = require("../src/shared/JumpMath")
-local TouchMath = require("../src/shared/TouchMath")
-local Trajectory = require("../src/shared/Trajectory")
-local Tune = require("../src/shared/Tune")
+local BallSim = require("./BallSim")
+local Config = require("./Config")
+local Court = require("./Court")
+local DiveMath = require("./DiveMath")
+local JumpMath = require("./JumpMath")
+local TouchMath = require("./TouchMath")
+local Trajectory = require("./Trajectory")
+local Tune = require("./Tune")
 
 local BotBrain = {}
 

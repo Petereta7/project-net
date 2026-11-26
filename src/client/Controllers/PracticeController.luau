@@ -3,7 +3,9 @@
 --
 -- While Config.Practice.Enabled, pressing a Practice* action (dev bindings 6/7/8/9/0, see shared/Actions) sends
 -- Net.PracticeCommand { mode } and shows the chosen mode. The server (PracticeService) validates the mode and runs
--- the machine. T-068: key 4 (PracticeDummies) toggles the Stillpoint practice dummies (Net.PracticeDummies { on }).
+-- the machine. T-068 / T-082: key 4 (PracticeDummies) cycles the practice opponents (PracticeMath.nextOpponents: Off ->
+-- Dummies -> Bots1 -> Bots3 -> Bots6 -> Off) with Net.PracticeDummies { mode }; the label shows them. Bots mode stops the
+-- machine on the server (BotService), so the label shows mode Off + the bots.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -31,7 +33,7 @@ local LABEL_SIZE = UDim2.fromOffset(560, 24)
 local LABEL_TEXT_SIZE = 16
 local LABEL_TEXT_COLOR = Color3.fromRGB(255, 255, 255)
 local LABEL_STROKE_TRANSPARENCY = 0.4
-local KEY_HINT = "4 Dummies  5 Serve  6 Receive  7 Set  8 Spike  9 Block  0 Off"
+local KEY_HINT = "4 Opponents  5 Serve  6 Receive  7 Set  8 Spike  9 Block  0 Off"
 local SERVE_HINT = "LMB toss, LMB hit" -- T-048
 
 local PracticeController = {}
@@ -39,14 +41,18 @@ local PracticeController = {}
 local remote: RemoteEvent
 local label: TextLabel? = nil
 local currentMode: PracticeMath.Mode = "Off"
-local dummiesOn = false
+local opponents: PracticeMath.Opponents = "Off"
 
 local function show(mode: PracticeMath.Mode)
 	currentMode = mode
 	if label then
 		local extra = if mode == "Serve" then `: {SERVE_HINT}` else ""
-		local dummies = if dummiesOn then " + dummies" else ""
-		label.Text = `Practice: {mode}{extra}{dummies}   ({KEY_HINT})`
+		local n = PracticeMath.botCount(opponents)
+		local vs = if opponents == "Dummies"
+			then " + dummies"
+			elseif n > 0 then ` vs {n} bot{if n > 1 then "s" else ""}`
+			else ""
+		label.Text = `Practice: {mode}{extra}{vs}   ({KEY_HINT})`
 	end
 end
 
@@ -81,10 +87,10 @@ function PracticeController:Start()
 	createLabel()
 	InputController.Changed:Connect(function(action: Actions.Action, isDown: boolean)
 		if action == "PracticeDummies" and isDown then
-			dummiesOn = not dummiesOn
-			local dummyPayload: Types.PracticeDummiesPayload = { on = dummiesOn }
+			opponents = PracticeMath.nextOpponents(opponents)
+			local dummyPayload: Types.PracticeDummiesPayload = { mode = opponents }
 			Net.PracticeDummies():FireServer(dummyPayload)
-			show(currentMode)
+			show(if PracticeMath.botCount(opponents) > 0 then "Off" else currentMode)
 			return
 		end
 		local mode: PracticeMath.Mode? = MODE_BY_ACTION[action]
@@ -93,6 +99,9 @@ function PracticeController:Start()
 		end
 		local payload: Types.PracticeCommandPayload = { mode = mode }
 		remote:FireServer(payload)
+		if mode ~= "Off" and PracticeMath.botCount(opponents) > 0 then
+			opponents = "Off" -- the server removes the bots when the machine starts (BotService)
+		end
 		show(mode)
 	end)
 end

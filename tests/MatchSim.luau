@@ -26,7 +26,7 @@
 --             (stationary after the unfreeze) defenders' boxes, blue picks touch one (the R-042 map-vs-reality check)
 
 local BallSim = require("../src/shared/BallSim")
-local BotBrain = require("./BotBrain")
+local BotBrain = require("../src/shared/BotBrain")
 local Config = require("../src/shared/Config")
 local Court = require("../src/shared/Court")
 local DiveMath = require("../src/shared/DiveMath")

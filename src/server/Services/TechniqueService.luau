@@ -59,6 +59,7 @@ local Trajectory = require(ReplicatedStorage.Shared.Trajectory)
 local Tune = require(ReplicatedStorage.Shared.Tune)
 local Types = require(ReplicatedStorage.Shared.Types)
 local BallService = require(script.Parent.BallService)
+local BotService = require(script.Parent.BotService)
 local DummyService = require(script.Parent.DummyService)
 local PracticeService = require(script.Parent.PracticeService)
 local TouchService = require(script.Parent.TouchService)
@@ -238,7 +239,7 @@ local function startFreeze(player: Player): string?
 	end
 	local gameT = GameClock.now()
 	local contactPos = Trajectory.positionAt(traj, gameT)
-	local practiceOn = PracticeService:GetMode() ~= "Off" or DummyService:IsOn()
+	local practiceOn = PracticeService:GetMode() ~= "Off" or DummyService:IsOn() or BotService:IsOn()
 	local hitterRoot = rootOf(player)
 	local side = if hitterRoot
 		then TouchMath.blockerSide(hitterRoot.CFrame)

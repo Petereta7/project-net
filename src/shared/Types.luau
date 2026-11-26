@@ -179,9 +179,10 @@ export type StillpointPickPayload = {
 	target: Vector3,
 }
 
--- Client -> server (T-068): show (true) or remove (false) the Stillpoint practice dummies. Practice only.
+-- Client -> server (T-068 / T-082): the practice opponents on side B, PracticeMath.Opponents ("Off" | "Dummies" | "Bots1" |
+-- "Bots3" | "Bots6"). Key 4 cycles them. Untrusted: the server checks `mode` is one of them. Practice only.
 export type PracticeDummiesPayload = {
-	on: boolean,
+	mode: string,
 }
 
 -- Client -> server (T-013): choose the practice ball machine mode. Untrusted: the server checks `mode` is one of

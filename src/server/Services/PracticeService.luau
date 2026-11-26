@@ -185,6 +185,21 @@ local function createMachine()
 	moveMachine(0)
 end
 
+-- T-082: BotService stops the machine when bots come on (same as `player` choosing a mode).
+function PracticeService:SetMode(player: Player, newMode: Mode): boolean
+	return setMode(player, newMode)
+end
+
+-- T-082: hand `player` the serve ball at the side A serve spot (bots mode: the human's side won the rally).
+function PracticeService:GiveServe(player: Player): boolean
+	local root = rootOf(player)
+	if not root then
+		return false
+	end
+	giveServe(player, root)
+	return true
+end
+
 function PracticeService:GetMode(): Mode
 	return mode
 end

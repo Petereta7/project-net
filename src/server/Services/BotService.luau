@@ -1,0 +1,1015 @@
+--!strict
+-- BotService (T-082 + R-044): practice bots, server-driven characters on side B that receive / set / spike / block /
+-- dive / serve. Practice only (Config.Practice.Enabled).
+--
+-- Key 4 (Net.PracticeDummies { mode }, PracticeController) cycles PracticeMath.Opponents: Off -> Dummies (T-068's static
+-- dummies, DummyService) -> Bots1 -> Bots3 -> Bots6 -> Off. Bots mode stops the practice ball machine
+-- (PracticeService:SetMode Off) and plays rallies with the player who chose it (team A, side -X) against the bots
+-- (team B, +X). Choosing a machine mode (keys 5..0) while bots are out removes them.
+--
+-- Bots are Actors (server/Actor.luau): TouchService, PlayerStateService and ServeService judge them with exactly the
+-- player code (history, rewind, root checks, hitboxes, stamina, Zone, builders). Nothing in those services knows a bot
+-- from a player except where the body is read (a bot's grounded / airborne flag is its body model's).
+--
+-- R-044 virtual latency: everything a bot "sends" (touch request, ActionState, serve toss, its take-off / landing
+-- edge) is queued at the bot's decision time and delivered Bot.VirtualLatency (TUNE) later to the same handler a
+-- client's message reaches (BotLatency). Touch requests carry the decision time as clientTime, so a bot is rewound and
+-- loses contested balls exactly like a human with that ping. Rejections are logged "[NET] Bot <name> <kind> rejected
+-- <reason> (t ...)".
+--
+-- Body (kinematic, like tests/MatchSim): the rig's root is anchored and set every Heartbeat from the body model, at
+-- BotBrain.STANDING_Y when standing. Walk / sprint at Movement.WalkSpeed / SprintSpeed toward the task goal (sprint
+-- drains stamina through ActionState), floated jumps with the same JumpMath launch players use (BotBrain.launchVy /
+-- rise / airTime: charge, standing / running), dives along DiveMath.predictedRoot. Bots never cross to side A.
+-- Bots stand still while the world is frozen (game time stops; Stillpoint, R-039): their roots are anchored.
+--
+-- Brain: src/shared/BotBrain (pure, shared with tests/MatchSim). A new plan for every new ball trajectory (touch,
+-- bounce, toss). Touches are found like a client finds them: the hitbox of the bot's current root swept over the
+-- ball's move this frame (tolerance 0, entry time interpolated); one request per kind per trajectory. Bots do not use
+-- Stillpoint yet.
+--
+-- Rally (practice): Rules.applyTouch on every BallService.Changed (faults are logged and decide the point; the ball
+-- plays on), Rules.pointWinner on BallService.Landed, "[NET] Bots rally over: <reason> -> point <team> (A-B)". The
+-- winner serves Practice.Interval later: a bot (rotating) walks to its serve spot and serves after Bot.ServeDelay
+-- (BotBrain.serveTask: floater or jump serve), or the player gets the ball at the side A spot (PracticeService).
+--
+-- Bots' poses go out like a player's: ActionState pose -> character NetPose (BodyAnimator), plus the rig attribute
+-- NetBotAir (their airborne flag; a remote player's Humanoid state isn't usable on an anchored rig). Rigs live in
+-- Workspace.NetBots, attribute NetBotId = the bot's (negative) UserId.
+--
+-- Debug bridge (Studio only): ServerStorage.NetDebug.BotDebug (BindableFunction (op, a?, b?, c?) -> any):
+--   "mode", name [, userId]      set the opponents (as key 4 for that player; default the first player)
+--   "list"                       { { id, name, pos, airborne, task } }
+--   "place", id, Vector3         put a bot there (X / Z; standing), clears its task
+--   "velocity", id, Vector3, s   walk with that flat velocity for s seconds (no task)
+--   "jump", id, t, { charge, block, running }   take off at game time t (block = hold the block in the air)
+--   "passive", id, bool          a passive bot ignores the brain (stands / follows debug commands only)
+--   "rally", "A" | "B"           start a rally now with that team serving
+--   "stats"                      counters (touches by kind, rejections by reason, rallies, score)
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local ServerStorage = game:GetService("ServerStorage")
+local Workspace = game:GetService("Workspace")
+
+local Avatar = require(ReplicatedStorage.Shared.Avatar)
+local BallSim = require(ReplicatedStorage.Shared.BallSim)
+local BotBrain = require(ReplicatedStorage.Shared.BotBrain)
+local BotLatency = require(ReplicatedStorage.Shared.BotLatency)
+local Config = require(ReplicatedStorage.Shared.Config)
+local Court = require(ReplicatedStorage.Shared.Court)
+local DiveMath = require(ReplicatedStorage.Shared.DiveMath)
+local GameClock = require(ReplicatedStorage.Shared.GameClock)
+local JumpMath = require(ReplicatedStorage.Shared.JumpMath)
+local Net = require(ReplicatedStorage.Shared.Net)
+local PracticeMath = require(ReplicatedStorage.Shared.PracticeMath)
+local Rules = require(ReplicatedStorage.Shared.Rules)
+local TouchMath = require(ReplicatedStorage.Shared.TouchMath)
+local Trajectory = require(ReplicatedStorage.Shared.Trajectory)
+local Tune = require(ReplicatedStorage.Shared.Tune)
+local Types = require(ReplicatedStorage.Shared.Types)
+local Actors = require(script.Parent.Parent.Actor)
+local BallService = require(script.Parent.BallService)
+local DummyService = require(script.Parent.DummyService)
+local PlayerStateService = require(script.Parent.PlayerStateService)
+local PracticeService = require(script.Parent.PracticeService)
+local ServeService = require(script.Parent.ServeService)
+local TouchService = require(script.Parent.TouchService)
+
+type Task = BotBrain.Task
+type Traj = Trajectory.Trajectory
+
+local FOLDER_NAME = "NetBots"
+local BOT_COLOR = Color3.fromRGB(205, 120, 90)
+local REQUEST_INTERVAL = 0.3 -- s per player between key-4 requests (rate limit)
+local TEAM = "B"
+local SIDE = 1 -- +X
+local HUMAN_TEAM = "A"
+local STAND = BotBrain.STANDING_Y
+local FRAME = 1 / 60 -- the brain's timing-noise frame
+
+-- What a bot "sends" (R-044): delivered in order after the virtual latency.
+type Msg =
+	{ kind: "touch", payload: Types.TouchRequestPayload }
+	| { kind: "action", payload: { [string]: any } }
+	| { kind: "toss", payload: { [string]: any } }
+	| { kind: "air", airborne: boolean }
+
+type Air = {
+	t0: number,
+	start: Vector3,
+	hvel: Vector3,
+	vy0: number,
+	landAt: number,
+	block: boolean,
+	spike: boolean,
+}
+
+type Body = {
+	bot: Actors.Bot,
+	rig: Model,
+	root: BasePart,
+	slot: number,
+	role: string,
+	pos: Vector3, -- root position (Y = STAND when standing)
+	facing: Vector3,
+	vel: Vector3,
+	air: Air?,
+	chargeFrom: number?,
+	spikeFrom: number?,
+	dive: { at: number, dir: Vector3, start: Vector3 }?,
+	stance: boolean,
+	press: { kind: string, untilT: number }?,
+	task: Task?,
+	sent: { [string]: boolean }, -- request kinds sent on the current trajectory
+	out: BotLatency.Queue<Msg>,
+	lastAction: string, -- the last ActionState sent (change detection)
+	passive: boolean,
+	debugVel: { v: Vector3, untilT: number }?,
+	debugJump: { at: number, charge: number, block: boolean, running: boolean }?,
+}
+
+local BotService = {}
+
+local mode: PracticeMath.Opponents = "Off"
+local human: Player? = nil
+local folder: Folder? = nil
+local bodies: { Body } = {}
+local rng: BotBrain.Rng = BotBrain.rng(Config.Bot.Seed)
+local lastT: number? = nil
+local planned: Traj? = nil -- the trajectory the current tasks were planned for
+local rally: Rules.RallyState = Rules.newRally(TEAM)
+local score: Rules.Score = Rules.newScore()
+local pendingFault: { team: string, fault: string }? = nil
+local nextServeAt: number? = nil
+local serverSlot = 0
+local lastRequest: { [Player]: number } = {}
+local stats: { [string]: number } = {}
+
+local function bump(key: string, n: number?)
+	stats[key] = (stats[key] or 0) + (n or 1)
+end
+
+local function now(): number
+	return GameClock.now()
+end
+
+local function rootCF(pos: Vector3, facing: Vector3): CFrame
+	return CFrame.lookAt(pos, pos + (TouchMath.flatUnit(facing) or Vector3.new(-SIDE, 0, 0)))
+end
+
+local function send(b: Body, msg: Msg, decidedAt: number)
+	BotLatency.queue(b.out, decidedAt, Tune.get("Bot.VirtualLatency"), msg)
+end
+
+-- Rigs -------------------------------------------------------------------------------------------------------------
+
+local function makeRig(name: string, id: number, parent: Folder): (Model?, BasePart?)
+	local desc = Instance.new("HumanoidDescription")
+	for prop, value in Avatar.targetScales() do
+		(desc :: any)[prop] = value
+	end
+	local ok, model = pcall(function()
+		return Players:CreateHumanoidModelFromDescription(desc, Enum.HumanoidRigType.R15)
+	end)
+	if not ok or typeof(model) ~= "Instance" or not model:IsA("Model") then
+		warn(`[NET] Bot: could not build a rig: {model}`)
+		return nil, nil
+	end
+	local rig = model :: Model
+	rig.Name = name
+	local humanoid = rig:FindFirstChildOfClass("Humanoid")
+	local hrp = rig:FindFirstChild("HumanoidRootPart")
+	if not humanoid or not hrp or not hrp:IsA("BasePart") then
+		rig:Destroy()
+		return nil, nil
+	end
+	humanoid.DisplayName = name
+	humanoid:SetStateEnabled(Enum.HumanoidStateType.Dead, false)
+	for _, d in rig:GetDescendants() do
+		if d:IsA("BasePart") then
+			d.CanCollide = false
+			d.CanTouch = false
+			d.Color = BOT_COLOR
+		end
+	end
+	hrp.Anchored = true
+	rig:SetAttribute("NetBotId", id)
+	rig:SetAttribute("NetBotAir", false)
+	rig.Parent = parent
+	return rig, hrp
+end
+
+local function view(): { BotBrain.BotView }
+	local out = {}
+	for _, b in bodies do
+		table.insert(out, {
+			id = b.bot.UserId,
+			team = TEAM,
+			side = SIDE,
+			pos = b.pos,
+			facing = b.facing,
+			airborne = b.air ~= nil,
+			busy = b.dive ~= nil or b.chargeFrom ~= nil or b.air ~= nil,
+			stamina = PlayerStateService:GetStamina(b.bot) or 0,
+			role = b.role,
+			slot = b.slot,
+		})
+	end
+	return out
+end
+
+local function byId(id: number?): Body?
+	for _, b in bodies do
+		if b.bot.UserId == id then
+			return b
+		end
+	end
+	return nil
+end
+
+local function world(traj: Traj, kind: string, toucher: number?): BotBrain.World
+	return {
+		now = now(),
+		dt = FRAME,
+		traj = traj,
+		plan = BallSim.plan(traj),
+		kind = kind,
+		toucher = toucher,
+		rally = rally :: any,
+		bots = view(),
+		oneVsOne = #bodies == 1,
+		rng = rng,
+	}
+end
+
+local function despawn()
+	for _, b in bodies do
+		Actors.removeBot(b.bot)
+		ServeService:TakeBall(b.bot)
+	end
+	table.clear(bodies)
+	if folder then
+		folder:Destroy()
+	end
+	folder = nil
+	planned = nil
+	lastT = nil
+	nextServeAt = nil
+	pendingFault = nil
+end
+
+local function spawnBots(n: number)
+	despawn()
+	local f = Instance.new("Folder")
+	f.Name = FOLDER_NAME
+	f.Parent = Workspace
+	folder = f
+	rng = BotBrain.rng(Config.Bot.Seed)
+	for slot = 1, n do
+		local id = -slot
+		local name = `Bot{slot}`
+		local rig, root = makeRig(name, id, f)
+		if rig and root then
+			local pos = BotBrain.baseSpot(SIDE, slot, n)
+			local bot: Actors.Bot = {
+				IsBot = true,
+				Name = name,
+				UserId = id,
+				Character = rig,
+				team = TEAM,
+				airborne = false,
+			}
+			local b: Body = {
+				bot = bot,
+				rig = rig,
+				root = root,
+				slot = slot,
+				role = if slot == 1 then "setter" elseif slot == 2 or slot == 5 then "hitter" else "def",
+				pos = Vector3.new(pos.X, STAND, pos.Z),
+				facing = BotBrain.netFacing(SIDE),
+				vel = Vector3.zero,
+				air = nil,
+				chargeFrom = nil,
+				spikeFrom = nil,
+				dive = nil,
+				stance = false,
+				press = nil,
+				task = nil,
+				sent = {},
+				out = BotLatency.new(),
+				lastAction = "",
+				passive = false,
+				debugVel = nil,
+				debugJump = nil,
+			}
+			root.CFrame = rootCF(b.pos, b.facing)
+			table.insert(bodies, b)
+			Actors.addBot(bot)
+		end
+	end
+	local humanoid = bodies[1] and bodies[1].rig:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		local real = Court.FLOOR_Y + humanoid.HipHeight + bodies[1].root.Size.Y / 2
+		print(
+			string.format("[NET] Bots on (%d), rig standing root y %.2f (brain %.2f)", #bodies, real, STAND)
+		)
+	end
+end
+
+-- Rally ------------------------------------------------------------------------------------------------------------
+
+local function teamOf(userId: number?): string?
+	if userId == nil then
+		return nil
+	end
+	return if userId < 0 then TEAM else HUMAN_TEAM
+end
+
+local function startRally(serving: string)
+	rally = Rules.newRally(serving :: any)
+	pendingFault = nil
+	planned = nil
+	if serving == HUMAN_TEAM then
+		local h = human
+		if h then
+			PracticeService:GiveServe(h)
+		end
+		return
+	end
+	if #bodies == 0 then
+		return
+	end
+	serverSlot = serverSlot % #bodies + 1
+	local b = bodies[serverSlot]
+	local spot = Vector3.new(SIDE * (Court.halfLength() + Config.Serve.BaselineGap), STAND, 0)
+	b.pos, b.air, b.dive, b.chargeFrom, b.press, b.stance = spot, nil, nil, nil, nil, false
+	b.facing = BotBrain.netFacing(SIDE)
+	ServeService:GiveBall(b.bot)
+	b.task = BotBrain.serveTask(rng, SIDE, now() + Tune.get("Bot.ServeDelay"), spot)
+	for _, o in bodies do
+		if o ~= b then
+			o.task = nil
+		end
+	end
+	print(string.format("[NET] Bots: %s serves (%s)", b.bot.Name, tostring(b.task and b.task.style)))
+end
+
+local function onChanged(kind: Types.TouchKind, toucher: number?, serve: boolean)
+	if mode == "Off" or mode == "Dummies" then
+		return
+	end
+	local team = teamOf(toucher)
+	if not team or kind == "Toss" or kind == "JumpToss" then
+		return
+	end
+	local ruleKind: Types.TouchKind = if serve then "Serve" else kind
+	local ok, fault = Rules.applyTouch(rally, toucher :: number, team :: any, ruleKind, #bodies == 1)
+	if not ok and fault and not pendingFault then
+		pendingFault = { team = team, fault = fault }
+		print(
+			string.format(
+				"[NET] Bots rule fault %s by team %s (the ball plays on; the point is decided)",
+				fault,
+				team
+			)
+		)
+	end
+	if toucher and toucher < 0 then
+		bump("touch_" .. ruleKind)
+	end
+end
+
+local function onLanded(pos: Vector3, isIn: boolean, side: string, reason: string)
+	if mode == "Off" or mode == "Dummies" then
+		return
+	end
+	local winner: string
+	local why = reason
+	local f = pendingFault
+	if f then
+		winner = Rules.faultWinner(f.team :: any)
+		why = f.fault
+	else
+		winner = Rules.pointWinner(rally, side :: any, isIn, reason :: any)
+	end
+	Rules.addPoint(score, winner :: any)
+	bump("rallies")
+	print(
+		string.format(
+			"[NET] Bots rally over: %s at (%.1f, %.1f) -> point %s (%d-%d)",
+			why,
+			pos.X,
+			pos.Z,
+			winner,
+			score.A,
+			score.B
+		)
+	)
+	rally = Rules.newRally(winner :: any) -- the next rally (a debug launch before the serve is touch 1 for anyone)
+	nextServeAt = now() + Tune.get("Practice.Interval")
+	for _, b in bodies do
+		b.press = nil
+		b.stance = false
+		b.task = nil
+	end
+end
+
+-- Planning ---------------------------------------------------------------------------------------------------------
+
+local function afterToss(b: Body, traj: Traj, kind: string)
+	local task = b.task
+	if not task or task.kind ~= "serve" then
+		return
+	end
+	local w = world(traj, kind, b.bot.UserId)
+	if kind == "JumpToss" then
+		local me: BotBrain.BotView? = nil
+		for _, v in w.bots do
+			if v.id == b.bot.UserId then
+				me = v
+			end
+		end
+		local plan = me and BotBrain.jumpServePlan(w, me, traj, b.facing)
+		if plan then
+			plan.aim = task.aim
+			b.task = plan
+		else
+			bump("jumpServeNoPlan")
+			b.task = { kind = "base", goal = b.pos, goalAt = now(), facing = b.facing }
+		end
+	else
+		task.pressKind = "Serve"
+		task.pressAt = BotBrain.floaterPress(w, traj, rootCF(b.pos, b.facing))
+		task.tossAt = nil
+	end
+end
+
+local function replan()
+	local traj = BallService:GetLiveTrajectory()
+	if not traj or traj == planned then
+		return
+	end
+	planned = traj
+	local kind, toucher = BallService:GetLiveTouch()
+	for _, b in bodies do
+		table.clear(b.sent)
+	end
+	if (kind == "Toss" or kind == "JumpToss") and toucher and toucher < 0 then
+		local b = byId(toucher)
+		if b then
+			afterToss(b, traj, kind :: string)
+		end
+	end
+	local w = world(traj, kind :: string, toucher)
+	local tasks = BotBrain.assign(w, TEAM, function()
+		return false -- bots don't use Stillpoint yet
+	end)
+	for id, task in tasks do
+		local b = byId(id)
+		if b and not b.passive then
+			local serving = (kind == "Toss" or kind == "JumpToss") and toucher == id
+			local busy = b.air ~= nil or b.dive ~= nil or b.chargeFrom ~= nil
+			if not serving and not (busy and task.kind == "base") then
+				if not busy then
+					b.press = nil
+					b.stance = false
+				end
+				b.task = task
+			end
+		end
+	end
+end
+
+-- Body -------------------------------------------------------------------------------------------------------------
+
+local function bufferOf(kind: string): number
+	if kind == "Receive" then
+		return Tune.get("Receive.BufferTime")
+	elseif kind == "Set" then
+		return Tune.get("Set.BufferTime")
+	elseif kind == "Serve" then
+		return Tune.get("Serve.BufferTime")
+	end
+	return Tune.get("Spike.BufferTime")
+end
+
+local function poseOf(b: Body): (string, number)
+	if b.dive then
+		return "Dive", 0
+	end
+	local air = b.air
+	if air then
+		if air.block then
+			return "Block", 0
+		end
+		if air.spike then
+			return "SpikeCharge", math.clamp((now() - (b.spikeFrom or now())) / Config.Spike.ChargeTime, 0, 1)
+		end
+		return "None", 0
+	end
+	if b.chargeFrom then
+		return "JumpCharge", math.clamp((now() - b.chargeFrom) / Config.Jump.ChargeTime, 0, 1)
+	end
+	if b.stance then
+		return "Stance", 0
+	end
+	local task = b.task
+	if task and task.pressKind == "Set" then
+		return "SetReady", 0
+	end
+	return "None", 0
+end
+
+local function sendAction(b: Body, g: number, extra: { [string]: any }?)
+	local pose, poseCharge = poseOf(b)
+	local sprinting = b.vel.Magnitude > Config.Movement.WalkSpeed + 1e-3
+	local blocking = b.air ~= nil and (b.air :: Air).block
+	local key = `{sprinting}|{b.stance}|{blocking}|{pose}|{math.floor(poseCharge * 10)}`
+	if key == b.lastAction and not extra then
+		return
+	end
+	b.lastAction = key
+	local payload: { [string]: any } = {
+		sprinting = sprinting,
+		recharging = false,
+		bumpStance = b.stance,
+		blocking = blocking,
+		pose = pose,
+		poseCharge = poseCharge,
+	}
+	if extra then
+		for k, v in extra do
+			payload[k] = v
+		end
+	end
+	send(b, { kind = "action", payload = payload }, g)
+end
+
+local function takeOff(b: Body, g: number, charge: number, running: boolean, block: boolean, spike: boolean)
+	local h = Vector3.new(b.vel.X, 0, b.vel.Z)
+	local run = running or JumpMath.isRunning(h.Magnitude, Config.Jump.RunSpeedThreshold)
+	local stamina = PlayerStateService:GetStamina(b.bot) or 0
+	local used = if stamina > 0 then charge else 0
+	local vy0 = BotBrain.launchVy(used, run)
+	b.air = {
+		t0 = g,
+		start = b.pos,
+		hvel = if run then h else Vector3.zero,
+		vy0 = vy0,
+		landAt = BotBrain.airTime(vy0),
+		block = block,
+		spike = spike,
+	}
+	b.chargeFrom = nil
+	b.stance = false
+	b.spikeFrom = if spike then g else nil
+	b.bot.airborne = true
+	b.rig:SetAttribute("NetBotAir", true)
+	sendAction(b, g, { jumpCharge = used })
+	send(b, { kind = "air", airborne = true }, g)
+	bump("jumps")
+end
+
+local function moveToward(b: Body, goal: Vector3, goalAt: number, g: number, dt: number): Vector3
+	local to = Vector3.new(goal.X - b.pos.X, 0, goal.Z - b.pos.Z)
+	local dist = to.Magnitude
+	if dist <= 1e-4 then
+		return Vector3.zero
+	end
+	local left = math.max(goalAt - g, dt)
+	local need = dist / left
+	local stamina = PlayerStateService:GetStamina(b.bot) or 0
+	local cap = if stamina > 1 and need > Config.Movement.WalkSpeed * 0.9
+		then Config.Movement.SprintSpeed
+		else Config.Movement.WalkSpeed
+	if b.stance then
+		cap = Config.Movement.WalkSpeed * Config.Movement.BumpStanceSpeedMultiplier
+	end
+	return to.Unit * math.min(dist / dt, cap)
+end
+
+local function stepBody(b: Body, gPrev: number, g: number)
+	local dt = g - gPrev
+	if dt <= 0 then
+		return
+	end
+	local air = b.air
+	if air then
+		local tau = g - air.t0
+		if tau >= air.landAt then
+			b.pos = Vector3.new(
+				air.start.X + air.hvel.X * air.landAt,
+				STAND,
+				air.start.Z + air.hvel.Z * air.landAt
+			)
+			b.air = nil
+			b.spikeFrom = nil
+			b.bot.airborne = false
+			b.rig:SetAttribute("NetBotAir", false)
+			if b.press and b.press.kind == "Spike" then
+				b.press = nil
+			end
+			send(b, { kind = "air", airborne = false }, g)
+		else
+			b.pos = Vector3.new(
+				air.start.X + air.hvel.X * tau,
+				STAND + BotBrain.rise(air.vy0, tau),
+				air.start.Z + air.hvel.Z * tau
+			)
+		end
+		b.vel = air.hvel
+	elseif b.dive then
+		local dive = b.dive :: { at: number, dir: Vector3, start: Vector3 }
+		local p = DiveMath.predictedRoot(dive.start, dive.dir, g - dive.at)
+		b.pos = Vector3.new(p.X, STAND, p.Z)
+		if not DiveMath.busy(g, dive.at) then
+			b.dive = nil
+		end
+		b.vel = Vector3.zero
+	else
+		local task = if b.passive then nil else b.task
+		local v = Vector3.zero
+		local dv = b.debugVel
+		if dv and g < dv.untilT then
+			v = dv.v
+		elseif dv then
+			b.debugVel = nil
+		end
+		if task and not dv then
+			b.facing = TouchMath.flatUnit(task.facing) or b.facing
+			local standingCharge = task.jumpAt ~= nil and b.chargeFrom ~= nil and not task.running
+			if task.running and task.runFrom and g >= task.runFrom then
+				v = b.facing * Config.Movement.SprintSpeed
+			elseif not standingCharge then
+				v = moveToward(b, task.goal, task.goalAt, g, dt)
+			end
+			b.stance = (task.kind == "receive" or task.kind == "free")
+				and task.stanceFrom ~= nil
+				and g >= task.stanceFrom
+		end
+		local p = b.pos + v * dt
+		if p.X * SIDE < 0.3 then
+			p = Vector3.new(SIDE * 0.3, p.Y, p.Z)
+		end
+		b.pos = Vector3.new(p.X, STAND, p.Z)
+		b.vel = v
+		local dj = b.debugJump
+		if dj and g >= dj.at then
+			b.debugJump = nil
+			takeOff(b, g, dj.charge, dj.running, dj.block, false)
+		end
+		if task and not b.air then
+			local jumpAt = task.jumpAt
+			if jumpAt then
+				local charge = task.jumpCharge or 0
+				if b.chargeFrom == nil and g >= jumpAt - charge * Config.Jump.ChargeTime then
+					b.chargeFrom = g
+				end
+				if g >= jumpAt then
+					local held = g - (b.chargeFrom or g)
+					task.jumpAt = nil
+					takeOff(
+						b,
+						g,
+						math.min(charge, held / Config.Jump.ChargeTime + 1e-9),
+						task.running == true,
+						task.kind == "block",
+						task.kind == "attack" or task.kind == "jumpserve"
+					)
+				end
+			end
+			local diveAt = task.diveAt
+			if diveAt and g >= diveAt and not b.air then
+				task.diveAt = nil
+				local dir = task.diveDir or b.facing
+				b.dive = { at = g, dir = dir, start = b.pos }
+				b.facing = dir
+				sendAction(b, g, { diveAt = g, diveDir = dir })
+				bump("dives")
+			end
+			if
+				task.kind == "serve"
+				and task.tossAt
+				and g >= task.tossAt
+				and ServeService:IsHolding(b.bot)
+			then
+				task.tossAt = nil
+				send(b, {
+					kind = "toss",
+					payload = {
+						kind = if task.style == "jump" then "Jump" else "Floater",
+						clientTime = g,
+						root = rootCF(b.pos, b.facing),
+					},
+				}, g)
+			end
+		end
+	end
+	local task = b.task
+	if task and task.pressAt and g >= task.pressAt and not b.passive then
+		local kind = task.pressKind :: string
+		task.pressAt = nil
+		b.press = { kind = kind, untilT = g + bufferOf(kind) }
+	end
+	local press = b.press
+	if press and g > press.untilT then
+		b.press = nil
+		bump("pressExpired_" .. press.kind)
+	end
+	b.root.CFrame = rootCF(b.pos, b.facing)
+	sendAction(b, g, nil)
+end
+
+-- Touch detection (like a client: current root, tolerance 0) over the ball's move [a, bt].
+local function detect(b: Body, traj: Traj, a: number, bt: number): (string?, number?)
+	local root = rootCF(b.pos, b.facing)
+	local zone = PlayerStateService:GetZoneMultipliers(b.bot)
+	local mult = if zone then zone.hitbox else 1
+	local from, to = Trajectory.positionAt(traj, a), Trajectory.positionAt(traj, bt)
+	local press = b.press
+	local frac: number? = nil
+	local kind: string? = nil
+	if press and not b.sent[press.kind] then
+		kind = press.kind
+		if kind == "Receive" then
+			frac = if b.air then nil else TouchMath.receiveSweepFraction(from, to, root, mult, 0)
+		elseif kind == "Set" then
+			frac = TouchMath.setSweepFraction(from, to, root, mult, 0)
+		elseif kind == "Spike" then
+			frac = if b.air then TouchMath.spikeSweepFraction(from, to, root, mult, 0) else nil
+		elseif kind == "Serve" then
+			frac = TouchMath.serveFireFraction(from, to, a, bt, traj, root, mult)
+		end
+	end
+	local air = b.air
+	if
+		frac == nil
+		and air
+		and air.block
+		and not b.sent.Block
+		and TouchMath.blockActive(true, true, b.pos)
+	then
+		frac = TouchMath.blockSweepFraction(from, to, root, mult, 0)
+		kind = "Block"
+		if frac then
+			local te = TouchMath.entryTime(a, bt, frac)
+			if not TouchMath.blockIncoming(Trajectory.velocityAt(traj, te), root) then
+				frac = nil
+			end
+		end
+	end
+	local dive = b.dive
+	if frac == nil and dive and not b.sent.Dive and DiveMath.inHitWindow(bt, dive.at) then
+		frac = TouchMath.diveSweepFraction(from, to, root, mult, 0)
+		kind = "Dive"
+	end
+	if frac == nil or kind == nil then
+		return nil, nil
+	end
+	return kind, TouchMath.entryTime(a, bt, frac)
+end
+
+local function requestFor(b: Body, kind: string, te: number, traj: Traj): Types.TouchRequestPayload
+	local root = rootCF(b.pos, b.facing)
+	local task = b.task
+	local aim = (task and task.aim) or root.LookVector
+	local charge = (task and task.charge) or 1
+	if kind == "Spike" then
+		charge = TouchMath.spikeCharge(te - (b.spikeFrom or te))
+		local power = PlayerStateService:GetPowerMultiplier(b.bot)
+		local speedPower = power * TouchMath.spikeSpeed(charge) / Tune.get("Spike.MaxSpeed")
+		aim = BotBrain.spikeAim(rng, Trajectory.positionAt(traj, te), speedPower, SIDE, root.LookVector)
+	elseif kind == "Block" or kind == "Dive" then
+		aim, charge = root.LookVector, 1
+	end
+	return {
+		kind = kind :: any,
+		aim = aim,
+		charge = charge,
+		clientTime = te,
+		setBack = false,
+		root = root,
+	} :: any
+end
+
+local function detectAll(gPrev: number, g: number)
+	local traj = BallService:GetLiveTrajectory()
+	if not traj then
+		return
+	end
+	local a = math.max(gPrev, traj.t0)
+	if g <= a then
+		return
+	end
+	for _, b in bodies do
+		if not b.passive or b.air then
+			local kind, te = detect(b, traj, a, g)
+			if kind and te then
+				b.sent[kind] = true
+				if kind ~= "Block" and kind ~= "Dive" then
+					b.press = nil
+				end
+				send(b, { kind = "touch", payload = requestFor(b, kind, te, traj) }, te)
+			end
+		end
+	end
+end
+
+-- Deliveries (R-044): each message reaches the same handler a client's does.
+local function deliver(g: number)
+	for _, b in bodies do
+		for _, msg in BotLatency.drain(b.out, g) do
+			if msg.kind == "touch" then
+				local p = msg.payload
+				local result = TouchService:HandleRequest(b.bot, p)
+				if result ~= "ok" then
+					bump("rejected_" .. result)
+					print(
+						string.format(
+							"[NET] Bot %s %s rejected %s (t %.3f, delivered %.3f)",
+							b.bot.Name,
+							tostring(p.kind),
+							result,
+							p.clientTime,
+							g
+						)
+					)
+				end
+			elseif msg.kind == "action" then
+				PlayerStateService:HandleActionState(b.bot, msg.payload)
+			elseif msg.kind == "toss" then
+				ServeService:HandleToss(b.bot, msg.payload)
+			elseif msg.kind == "air" then
+				PlayerStateService:OnBotAirborne(b.bot, msg.airborne)
+			end
+		end
+	end
+end
+
+local function step()
+	if #bodies == 0 or GameClock.isFrozen() then
+		return -- T-067: game time stands still; anchored roots hold the bots
+	end
+	local g = now()
+	local gPrev = lastT or g
+	lastT = g
+	local serveAt = nextServeAt
+	if serveAt and g >= serveAt then
+		nextServeAt = nil
+		startRally(rally.servingTeam)
+	end
+	replan()
+	for _, b in bodies do
+		stepBody(b, gPrev, g)
+	end
+	detectAll(gPrev, g)
+	deliver(g)
+end
+
+-- Modes ------------------------------------------------------------------------------------------------------------
+
+local function setMode(player: Player?, newMode: PracticeMath.Opponents)
+	if not Config.Practice.Enabled then
+		return
+	end
+	mode = newMode
+	human = player
+	local n = PracticeMath.botCount(newMode)
+	DummyService:SetOn(newMode == "Dummies")
+	if n > 0 then
+		if player and PracticeService:GetMode() ~= "Off" then
+			PracticeService:SetMode(player, "Off")
+		end
+		mode = newMode -- (the ModeChanged handler below runs on that SetMode)
+		spawnBots(n)
+		score = Rules.newScore()
+		serverSlot = 0
+		rally = Rules.newRally(TEAM)
+		nextServeAt = now() + Tune.get("Practice.StartDelay")
+	else
+		if #bodies > 0 then
+			despawn()
+			print("[NET] Bots off")
+		end
+	end
+	print(string.format("[NET] Practice opponents %s (%s)", newMode, if player then player.Name else "?"))
+end
+
+local function onRequest(player: Player, payload: unknown)
+	local real = GameClock.realNow()
+	local last = lastRequest[player]
+	if last and real - last < REQUEST_INTERVAL then
+		return
+	end
+	lastRequest[player] = real
+	if type(payload) ~= "table" then
+		return
+	end
+	local m = (payload :: { [any]: unknown }).mode
+	if PracticeMath.isOpponents(m) then
+		setMode(player, m :: PracticeMath.Opponents)
+	end
+end
+
+-- API --------------------------------------------------------------------------------------------------------------
+
+-- Are practice bots out? (TechniqueService: practice cooldown for Stillpoint.)
+function BotService:IsOn(): boolean
+	return #bodies > 0
+end
+
+function BotService:Init() end
+
+local function debugBridge()
+	local debugFolder = ServerStorage:FindFirstChild("NetDebug") or Instance.new("Folder")
+	debugFolder.Name = "NetDebug"
+	debugFolder.Parent = ServerStorage
+	local fn = Instance.new("BindableFunction")
+	fn.Name = "BotDebug"
+	fn.OnInvoke = function(op: string, a: any, b: any, c: any): any
+		if op == "mode" then
+			assert(PracticeMath.isOpponents(a), `BotDebug mode: {a}`)
+			local player = if b then Players:GetPlayerByUserId(b) else Players:GetPlayers()[1]
+			setMode(player, a)
+			return #bodies
+		elseif op == "list" then
+			local out = {}
+			for _, x in bodies do
+				table.insert(out, {
+					id = x.bot.UserId,
+					name = x.bot.Name,
+					pos = x.pos,
+					airborne = x.air ~= nil,
+					task = if x.task then x.task.kind else nil,
+				})
+			end
+			return out
+		elseif op == "rally" then
+			assert(a == "A" or a == "B", `BotDebug rally: team {a}`)
+			nextServeAt = nil
+			startRally(a)
+			return true
+		elseif op == "stats" then
+			local out = table.clone(stats)
+			out.scoreA, out.scoreB = score.A, score.B
+			return out
+		end
+		local body = byId(a)
+		assert(body, `BotDebug {op}: no bot {a}`)
+		if op == "place" then
+			body.pos = Vector3.new((b :: Vector3).X, STAND, (b :: Vector3).Z)
+			body.task, body.air, body.dive, body.press, body.chargeFrom = nil, nil, nil, nil, nil
+			body.root.CFrame = rootCF(body.pos, body.facing)
+			return true
+		elseif op == "velocity" then
+			body.debugVel =
+				{ v = Vector3.new((b :: Vector3).X, 0, (b :: Vector3).Z), untilT = now() + (c or 1) }
+			return true
+		elseif op == "jump" then
+			local o = c or {}
+			body.debugJump = {
+				at = b :: number,
+				charge = o.charge or 0,
+				block = o.block == true,
+				running = o.running == true,
+			}
+			return true
+		elseif op == "passive" then
+			body.passive = b == true
+			if body.passive then
+				body.task = nil
+			end
+			return true
+		end
+		error(`BotDebug: unknown op {op}`)
+	end
+	fn.Parent = debugFolder
+end
+
+function BotService:Start()
+	if not Config.Practice.Enabled then
+		return
+	end
+	Net.PracticeDummies().OnServerEvent:Connect(onRequest)
+	Players.PlayerRemoving:Connect(function(player: Player)
+		lastRequest[player] = nil
+		if player == human then
+			setMode(nil, "Off")
+		end
+	end)
+	PracticeService.ModeChanged:Connect(function(m: string)
+		if m ~= "Off" and #bodies > 0 then
+			setMode(human, "Off") -- the ball machine and the bots don't share the court
+		end
+	end)
+	BallService.Changed:Connect(onChanged)
+	BallService.Landed.Event:Connect(onLanded)
+	RunService.Heartbeat:Connect(step)
+	if RunService:IsStudio() then
+		debugBridge()
+	end
+end
+
+return BotService

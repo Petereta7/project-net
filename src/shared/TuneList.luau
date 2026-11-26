@@ -223,6 +223,8 @@ add("Techniques", "Techniques.Stillpoint.PracticeCooldown", 0.5, 0.5, 30, "Still
 add("Techniques", "Techniques.Stillpoint.FreezeTime", 0.1, 0.5, 6, "Stillpoint freeze (s)")
 add("Techniques", "Techniques.Stillpoint.MapTween", 0.05, 0.05, 0.75, "Stillpoint map camera tween (s)") -- T-068
 add("Techniques", "Techniques.Stillpoint.CellSize", 0.5, 0.5, 3, "Stillpoint map cell (studs)") -- T-068
+add("Bots", "Bot.VirtualLatency", 0.01, 0, 0.25, "Bot one-way latency (s)") -- R-044
+add("Bots", "Bot.ServeDelay", 0.1, 0.3, 5, "Bot serve delay (s)") -- T-082
 
 local TuneList = {}
 
@@ -245,6 +247,7 @@ TuneList.Groups = table.freeze({
 	"HUD",
 	"Animation",
 	"Techniques",
+	"Bots",
 })
 
 TuneList.Pairs = table.freeze({

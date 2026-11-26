@@ -316,6 +316,14 @@ local Config = {
 		BlockMinNetDistance = 16.3, -- T-063 human: SPIKED court ≈ 12 × the character height, ×61/45 (was 12); T-040 human: court 1.5x (was 8); T-013, studs; target never closer to the net (so the ball clears it)
 	},
 
+	-- T-082 practice bots (server-driven characters, BotService). R-044: everything a bot sends goes through a server
+	-- queue with this one-way delay, so a bot is judged exactly like a human with that ping (no zero-latency advantage).
+	Bot = {
+		VirtualLatency = 0.06, -- R-044 TUNE, s one way (a 120 ms round trip)
+		ServeDelay = 1.5, -- T-082 TUNE, s from a bot getting the serve ball to its serve task starting
+		Seed = 82, -- T-082, BotBrain RNG seed for each spawn
+	},
+
 	Net = {
 		MaxRewind = 0.25, -- ARCHITECTURE 3, max lag-compensation rewind, seconds
 		HitTolerance = 1.0, -- ARCHITECTURE 3 / T-015, extra studs the server allows on touch range checks (latency)

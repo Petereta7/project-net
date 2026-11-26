@@ -36,6 +36,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local Court = require(ReplicatedStorage.Shared.Court)
 local Net = require(ReplicatedStorage.Shared.Net)
+local Signal = require(ReplicatedStorage.Shared.Signal)
 local Trajectory = require(ReplicatedStorage.Shared.Trajectory)
 local Types = require(ReplicatedStorage.Shared.Types)
 
@@ -63,6 +64,10 @@ local BallService = {}
 -- Server-side event: (pos: Vector3, isIn: boolean, side: "A" | "B", reason: LandedReason). Fired once per rally end.
 BallService.Landed = Instance.new("BindableEvent")
 BallService.Landed.Name = "BallLanded"
+
+-- T-082: fired by every SetTrajectory (touches, tosses, launches, fault drops; not by net bounces / tape / landing) with
+-- (kind, toucher UserId or nil, serve flag). BotService counts the rally's touches from it (Rules.applyTouch).
+BallService.Changed = Signal.new() :: Signal.Signal<Types.TouchKind, number?, boolean>
 
 local current: BallState? = nil
 local remote: RemoteEvent
@@ -172,6 +177,7 @@ function BallService:SetTrajectory(
 )
 	local issuedAt = if requestTime then GameClock.now() else traj.t0
 	setState(traj, kind, toucher, traj.t0, issuedAt, requestTime, serve)
+	BallService.Changed:Fire(kind, toucher, serve == true)
 end
 
 -- Remove the ball (clients hide it).

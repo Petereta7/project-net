@@ -141,6 +141,9 @@ local Types = require(ReplicatedStorage.Shared.Types)
 local BallService = require(script.Parent.BallService)
 local PlayerStateService = require(script.Parent.PlayerStateService)
 local ServeService = require(script.Parent.ServeService)
+local Actors = require(script.Parent.Parent.Actor)
+
+type Actor = Actors.Actor
 
 -- T-019: the server's Humanoid state and FloorMaterial of a client-owned character lag the client and often disagree
 -- (measured mid-jump: state Running with FloorMaterial Air, or Freefall with Plastic). Each flag is permissive for the
@@ -174,7 +177,7 @@ local KNOWN_KINDS: { [string]: boolean } = {
 
 local TouchService = {}
 
-local history: { [Player]: { Sample } } = {}
+local history: { [Actor]: { Sample } } = {}
 local rejectedRemote: RemoteEvent
 local rng = Random.new()
 
@@ -232,7 +235,7 @@ local function parse(payload: unknown): Request?
 end
 
 -- Root CFrame + grounded flag at time t, interpolated from the history buffer.
-local function sampleAt(player: Player, t: number): Sample?
+local function sampleAt(player: Actor, t: number): Sample?
 	local buffer = history[player]
 	if not buffer or #buffer == 0 then
 		return nil
@@ -266,12 +269,18 @@ local function record()
 	local t = now()
 	local cutoff = t - Config.Net.HistorySeconds
 	for player, buffer in history do
-		local character = player.Character
+		local character = Actors.character(player)
 		local root = character and character:FindFirstChild("HumanoidRootPart")
 		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 		if root and root:IsA("BasePart") and humanoid then
-			local stateGrounded = PlayerStateService:IsGroundedState(humanoid:GetState())
-			local floorGrounded = humanoid.FloorMaterial ~= Enum.Material.Air
+			local bot = Actors.asBot(player)
+			-- T-082: a bot's body is kinematic (anchored root), so its flags come from BotService's body model.
+			local stateGrounded = if bot
+				then not bot.airborne
+				else PlayerStateService:IsGroundedState(humanoid:GetState())
+			local floorGrounded = if bot
+				then not bot.airborne
+				else humanoid.FloorMaterial ~= Enum.Material.Air
 			local airborne = not stateGrounded or not floorGrounded
 			local previous = buffer[#buffer]
 			table.insert(buffer, {
@@ -292,19 +301,19 @@ local function record()
 	end
 end
 
-local function reject(player: Player, request: Request, reason: string): string
+local function reject(player: Actor, request: Request, reason: string): string
 	local payload: Types.TouchRejectedPayload = {
 		kind = request.kind,
 		clientTime = request.clientTime,
 		reason = reason,
 	}
-	rejectedRemote:FireClient(player, payload)
+	Actors.fireClient(player, rejectedRemote, payload)
 	return reason
 end
 
 -- Checks shared by every touch kind: a live ball that can be hit at t, and the rewound character sample.
 -- Returns (live trajectory, sample) or (nil, nil, rejection reason).
-local function liveBallAndSample(player: Player, t: number): (Trajectory.Trajectory?, Sample?, string?)
+local function liveBallAndSample(player: Actor, t: number): (Trajectory.Trajectory?, Sample?, string?)
 	local traj, landTime, issuedAt = BallService:GetLiveTrajectory()
 	if not traj or not landTime or not issuedAt then
 		return nil, nil, "no_ball"
@@ -321,7 +330,7 @@ local function liveBallAndSample(player: Player, t: number): (Trajectory.Traject
 end
 
 -- T-019: root positions in the history from `fromTime` on (the server's recent view of the character).
-local function recentPositions(player: Player, fromTime: number): { Vector3 }
+local function recentPositions(player: Actor, fromTime: number): { Vector3 }
 	local out = {}
 	local samples: { Sample } = history[player] or {}
 	for _, s in samples do
@@ -334,20 +343,15 @@ end
 
 -- R-010: is a reported root airborne by height? Casts down from the root against collidable parts only (characters
 -- excluded), so standing on any surface - not just the Y = 0 floor - counts as standing. Nil if the character is gone.
-local function airborneByHeight(player: Player, rootPos: Vector3): boolean?
-	local character = player.Character
+local function airborneByHeight(player: Actor, rootPos: Vector3): boolean?
+	local character = Actors.character(player)
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 	if not humanoid or not root or not root:IsA("BasePart") then
 		return nil
 	end
 	local half = root.Size.Y / 2
-	local exclude = {}
-	for _, other in Players:GetPlayers() do
-		if other.Character then
-			table.insert(exclude, other.Character)
-		end
-	end
+	local exclude = Actors.characters()
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances = exclude
@@ -363,7 +367,7 @@ end
 -- the rewound sample is used. Returns (root CFrame, offset to the nearest history sample or nil, airborne at t) or
 -- (nil, nil, false, "root_mismatch").
 local function resolveRoot(
-	player: Player,
+	player: Actor,
 	request: Request,
 	t: number,
 	sample: Sample
@@ -382,13 +386,13 @@ local function resolveRoot(
 end
 
 -- A-020: one log line per accepted touch with a reported root.
-local function logRootOffset(player: Player, kind: string, offset: number?)
+local function logRootOffset(player: Actor, kind: string, offset: number?)
 	if offset then
-		print(string.format("[NET] root offset %.2f (%s by %s)", offset, kind, player.Name))
+		print(string.format("[NET] root offset %.2f (%s by %s)", offset, kind, Actors.name(player)))
 	end
 end
 
-local function receive(player: Player, request: Request, t: number): string
+local function receive(player: Actor, request: Request, t: number): string
 	local traj, sample, reason = liveBallAndSample(player, t)
 	if not traj or not sample then
 		return reject(player, request, reason or "no_ball")
@@ -429,7 +433,7 @@ local function receive(player: Player, request: Request, t: number): string
 	print(
 		string.format(
 			"[NET] Receive by %s charge %.2f power %.2f pitch %.1f error %.1f rewind %.3f s contact (%.2f, %.2f, %.2f) -> lands (%.2f, %.2f, %.2f), %.2f studs",
-			player.Name,
+			Actors.name(player),
 			request.charge,
 			power,
 			pitch,
@@ -445,11 +449,11 @@ local function receive(player: Player, request: Request, t: number): string
 		)
 	)
 	logRootOffset(player, "Receive", offset)
-	BallService:SetTrajectory(newTraj, "Receive", player.UserId, request.clientTime)
+	BallService:SetTrajectory(newTraj, "Receive", Actors.userId(player), request.clientTime)
 	return "ok"
 end
 
-local function set(player: Player, request: Request, t: number): string
+local function set(player: Actor, request: Request, t: number): string
 	local traj, sample, reason = liveBallAndSample(player, t)
 	if not traj or not sample then
 		return reject(player, request, reason or "no_ball")
@@ -477,7 +481,7 @@ local function set(player: Player, request: Request, t: number): string
 		string.format(
 			"[NET] Set %s by %s power %.2f pitch %.1f %s rewind %.3f s contact (%.2f, %.2f, %.2f) -> target (%.2f, %.2f, %.2f), %.2f studs, apex y %.2f",
 			if request.setBack then "back" else "forward",
-			player.Name,
+			Actors.name(player),
 			power,
 			TouchMath.pitchDegrees(request.aim),
 			if airborne then "air" else "ground",
@@ -493,13 +497,13 @@ local function set(player: Player, request: Request, t: number): string
 		)
 	)
 	logRootOffset(player, "Set", offset)
-	BallService:SetTrajectory(newTraj, "Set", player.UserId, request.clientTime)
+	BallService:SetTrajectory(newTraj, "Set", Actors.userId(player), request.clientTime)
 	return "ok"
 end
 
 -- T-023: block box tops (absolute Y) of every active opposing blocker at time t: other players reporting the block held
 -- whose rewound sample is airborne, within Block.MaxNetDistance of the net, and on the other side from `hitterRoot`.
-local function blockerTops(hitter: Player, hitterRoot: CFrame, t: number): { number }
+local function blockerTops(hitter: Actor, hitterRoot: CFrame, t: number): { number }
 	local tops = {}
 	local hitterSide = TouchMath.blockerSide(hitterRoot)
 	for other in history do
@@ -528,7 +532,7 @@ type SpikeContact = {
 
 -- T-019 / T-067: the checks a legal spike contact at t needs (live ball, root, airborne, ball in the spike sphere).
 -- Shared by spike() and the Stillpoint activation (TouchService:CheckSpikeContact). (contact) or (nil, reason).
-local function spikeContact(player: Player, request: Request, t: number): (SpikeContact?, string?)
+local function spikeContact(player: Actor, request: Request, t: number): (SpikeContact?, string?)
 	local traj, sample, reason = liveBallAndSample(player, t)
 	if not traj or not sample then
 		return nil, reason or "no_ball"
@@ -552,8 +556,8 @@ local function spikeContact(player: Player, request: Request, t: number): (Spike
 end
 
 -- T-019: spike or feint (request.kind), mid-air only.
-local function spike(player: Player, request: Request, t: number): string
-	if BallService:GetSpikeLost() == player.UserId then
+local function spike(player: Actor, request: Request, t: number): string
+	if BallService:GetSpikeLost() == Actors.userId(player) then
 		return reject(player, request, "spike_lost") -- T-067: this player's Stillpoint timed out on this ball
 	end
 	local contact0, contactReason = spikeContact(player, request, t)
@@ -593,7 +597,7 @@ local function spike(player: Player, request: Request, t: number): string
 			"[NET] %s%s by %s charge %.2f power %.2f pitch %.1f rewind %.3f s contact (%.2f, %.2f, %.2f) speed %.1f -> lands (%.2f, %.2f, %.2f) after %.3f s (if unblocked by the net)",
 			request.kind,
 			if isServe then " (jump serve)" else "",
-			player.Name,
+			Actors.name(player),
 			request.charge,
 			power,
 			TouchMath.pitchDegrees(request.aim),
@@ -611,21 +615,21 @@ local function spike(player: Player, request: Request, t: number): string
 	logRootOffset(player, request.kind, offset)
 	if isServe then
 		ServeService:OnServeHit(player)
-		BallService:SetTrajectory(newTraj, request.kind, player.UserId, request.clientTime, true)
+		BallService:SetTrajectory(newTraj, request.kind, Actors.userId(player), request.clientTime, true)
 	else
-		BallService:SetTrajectory(newTraj, request.kind, player.UserId, request.clientTime)
+		BallService:SetTrajectory(newTraj, request.kind, Actors.userId(player), request.clientTime)
 	end
 	return "ok"
 end
 
 -- T-023: block (auto-sent by the client when the ball enters its active block box), mid-air at the net only.
-local function block(player: Player, request: Request, t: number): string
+local function block(player: Actor, request: Request, t: number): string
 	local traj, sample, reason = liveBallAndSample(player, t)
 	if not traj or not sample then
 		return reject(player, request, reason or "no_ball")
 	end
 	local incomingKind, toucher = BallService:GetLiveTouch()
-	if incomingKind == "Block" and toucher == player.UserId then
+	if incomingKind == "Block" and toucher == Actors.userId(player) then
 		return reject(player, request, "already_blocked")
 	end
 	local rootCFrame, offset, airborne, rootReason = resolveRoot(player, request, t, sample)
@@ -664,7 +668,7 @@ local function block(player: Player, request: Request, t: number): string
 		string.format(
 			"[NET] %s %s power %.2f incoming %s v_in (%.1f, %.1f, %.1f) rewind %.3f s contact (%.2f, %.2f, %.2f) -> v_out (%.1f, %.1f, %.1f), lands (%.2f, %.2f, %.2f) after %.3f s (if unblocked by the net)",
 			if wipe then "Wipe off" else "Block by",
-			player.Name,
+			Actors.name(player),
 			power,
 			tostring(incomingKind),
 			vIn.X,
@@ -684,12 +688,12 @@ local function block(player: Player, request: Request, t: number): string
 		)
 	)
 	logRootOffset(player, "Block", offset)
-	BallService:SetTrajectory(newTraj, "Block", player.UserId, request.clientTime)
+	BallService:SetTrajectory(newTraj, "Block", Actors.userId(player), request.clientTime)
 	return "ok"
 end
 
 -- T-024: dive receive (auto-sent by the client when the ball enters its active dive box).
-local function dive(player: Player, request: Request, t: number): string
+local function dive(player: Actor, request: Request, t: number): string
 	local traj, sample, reason = liveBallAndSample(player, t)
 	if not traj or not sample then
 		return reject(player, request, reason or "no_ball")
@@ -734,7 +738,7 @@ local function dive(player: Player, request: Request, t: number): string
 	print(
 		string.format(
 			"[NET] Dive by %s %.3f s into the dive, rewind %.3f s contact (%.2f, %.2f, %.2f) -> apex y %.2f, lands (%.2f, %.2f, %.2f) after %.3f s",
-			player.Name,
+			Actors.name(player),
 			t - diveAt,
 			now() - t,
 			contact.X,
@@ -748,12 +752,12 @@ local function dive(player: Player, request: Request, t: number): string
 		)
 	)
 	logRootOffset(player, offsetLabel, offset)
-	BallService:SetTrajectory(newTraj, "Dive", player.UserId, request.clientTime)
+	BallService:SetTrajectory(newTraj, "Dive", Actors.userId(player), request.clientTime)
 	return "ok"
 end
 
 -- T-048: the floater serve hit on this player's own toss (TouchMath.tossTouchReason already passed).
-local function serve(player: Player, request: Request, t: number): string
+local function serve(player: Actor, request: Request, t: number): string
 	local traj, sample, reason = liveBallAndSample(player, t)
 	if not traj or not sample then
 		return reject(player, request, reason or "no_ball")
@@ -797,7 +801,7 @@ local function serve(player: Player, request: Request, t: number): string
 	print(
 		string.format(
 			"[NET] Serve by %s power %.2f pitch %.1f rewind %.3f s %.3f s after the toss contact (%.2f, %.2f, %.2f) v0 (%.3f, %.3f, %.3f) -> target (%.2f, %.2f, %.2f) after %.3f s (if unblocked by the net)",
-			player.Name,
+			Actors.name(player),
 			power,
 			TouchMath.pitchDegrees(request.aim),
 			now() - t,
@@ -816,12 +820,12 @@ local function serve(player: Player, request: Request, t: number): string
 	)
 	logRootOffset(player, "Serve", offset)
 	ServeService:OnServeHit(player)
-	BallService:SetTrajectory(newTraj, "Serve", player.UserId, request.clientTime, true)
+	BallService:SetTrajectory(newTraj, "Serve", Actors.userId(player), request.clientTime, true)
 	return "ok"
 end
 
 -- Net.TouchRequest handler. Returns a result string for the debug bridge.
-local function onTouchRequest(player: Player, payload: unknown): string
+local function onTouchRequest(player: Actor, payload: unknown): string
 	local request = parse(payload)
 	if not request then
 		return "ignored"
@@ -833,7 +837,7 @@ local function onTouchRequest(player: Player, payload: unknown): string
 	end
 	local t = TouchMath.rewindTime(request.clientTime, now())
 	local liveKind, liveToucher = BallService:GetLiveTouch()
-	local tossReason = TouchMath.tossTouchReason(liveKind, liveToucher, player.UserId, request.kind)
+	local tossReason = TouchMath.tossTouchReason(liveKind, liveToucher, Actors.userId(player), request.kind)
 	if tossReason then
 		return reject(player, request, tossReason)
 	end
@@ -853,11 +857,17 @@ local function onTouchRequest(player: Player, payload: unknown): string
 	return reject(player, request, "unsupported_kind")
 end
 
+-- T-082: a bot's touch request, delivered by BotService after its virtual latency (R-044). Exactly the client path:
+-- parse (untrusted), frozen, rewind to clientTime, every check. Returns "ok", "ignored" or the rejection reason.
+function TouchService:HandleRequest(player: Actor, payload: unknown): string
+	return onTouchRequest(player, payload)
+end
+
 -- T-067 (Stillpoint activation): is a spike by this player legal right now? `payload` = { clientTime: number,
 -- root: CFrame? } (untrusted; same rules as a TouchRequest). Runs the spike checks without hitting: the toss rule,
 -- live ball, root_mismatch, not_airborne, out_of_range, plus own_touch (the live ball's last toucher is this player).
 -- Returns (true, nil, rewound time t) or (false, reason). No TouchRejected is sent.
-function TouchService:CheckSpikeContact(player: Player, payload: unknown): (boolean, string?, number?)
+function TouchService:CheckSpikeContact(player: Actor, payload: unknown): (boolean, string?, number?)
 	if type(payload) ~= "table" then
 		return false, "malformed"
 	end
@@ -877,11 +887,11 @@ function TouchService:CheckSpikeContact(player: Player, payload: unknown): (bool
 	end
 	local t = TouchMath.rewindTime(request.clientTime, now())
 	local liveKind, liveToucher = BallService:GetLiveTouch()
-	local tossReason = TouchMath.tossTouchReason(liveKind, liveToucher, player.UserId, "Spike")
+	local tossReason = TouchMath.tossTouchReason(liveKind, liveToucher, Actors.userId(player), "Spike")
 	if tossReason then
 		return false, tossReason
 	end
-	if liveToucher == player.UserId or liveKind == "JumpToss" then
+	if liveToucher == Actors.userId(player) or liveKind == "JumpToss" then
 		return false, "own_touch"
 	end
 	local contact, reason = spikeContact(player, request, t)
@@ -896,7 +906,7 @@ end
 -- spike, but the pick is always full power), AddTouch, TouchMath.buildSpikeTo, logged like a spike, broadcast as a
 -- Spike by the hitter. Returns the trajectory, or (nil, reason) when buildSpikeTo has no path.
 function TouchService:StillpointSpike(
-	player: Player,
+	player: Actor,
 	contact: Vector3,
 	t: number,
 	target: Vector3,
@@ -913,7 +923,7 @@ function TouchService:StillpointSpike(
 	print(
 		string.format(
 			"[NET] Spike (Stillpoint) by %s power %.2f contact (%.2f, %.2f, %.2f) speed %.1f -> target (%.2f, %.2f) lands (%.2f, %.2f, %.2f) after %.3f s (if unblocked)",
-			player.Name,
+			Actors.name(player),
 			power,
 			contact.X,
 			contact.Y,
@@ -927,24 +937,24 @@ function TouchService:StillpointSpike(
 			landTime - t
 		)
 	)
-	BallService:SetTrajectory(newTraj, "Spike", player.UserId)
+	BallService:SetTrajectory(newTraj, "Spike", Actors.userId(player))
 	return newTraj, nil
 end
 
 -- T-068: the power a Stillpoint pick by this player would use now (1 x Zone power).
-function TouchService:StillpointPower(player: Player): number
+function TouchService:StillpointPower(player: Actor): number
 	local zone = PlayerStateService:GetZoneMultipliers(player)
 	return if zone then zone.power else 1
 end
 
-local function addPlayer(player: Player)
+local function addPlayer(player: Actor)
 	history[player] = history[player] or {}
 end
 
 -- R-043: the root `player`'s serve toss is built from: the request's `claimed` root if it is within
 -- Config.Net.RootTrustDistance and Serve.TossFacingTrust degrees of the history sample at the rewound `clientTime`
 -- (TouchMath.tossRoot), else that sample. Returns (root, reason) or nil when there is no history yet.
-local function tossRoot(player: Player, claimed: CFrame?, clientTime: number?): (CFrame?, string?)
+local function tossRoot(player: Actor, claimed: CFrame?, clientTime: number?): (CFrame?, string?)
 	local t = now()
 	local sample = sampleAt(player, if clientTime then TouchMath.rewindTime(clientTime, t) else t)
 	if not sample then
@@ -961,7 +971,7 @@ end
 function TouchService:Init()
 	rejectedRemote = Net.TouchRejected()
 	ServeService:SetTossRootResolver(tossRoot)
-	Net.TouchRequest().OnServerEvent:Connect(function(player: Player, payload: unknown)
+	Net.TouchRequest().OnServerEvent:Connect(function(player: Actor, payload: unknown)
 		onTouchRequest(player, payload)
 	end)
 end
@@ -970,6 +980,10 @@ function TouchService:Start()
 	Players.PlayerAdded:Connect(addPlayer)
 	Players.PlayerRemoving:Connect(function(player: Player)
 		history[player] = nil
+	end)
+	Actors.BotAdded:Connect(addPlayer) -- T-082: bots have a history like players
+	Actors.BotRemoving:Connect(function(bot)
+		history[bot] = nil
 	end)
 	for _, player in Players:GetPlayers() do
 		addPlayer(player)
@@ -983,8 +997,8 @@ function TouchService:Start()
 		local fn = Instance.new("BindableFunction")
 		fn.Name = "TouchDebugRequest"
 		fn.OnInvoke = function(userId: number, payload: unknown): string
-			local player = Players:GetPlayerByUserId(userId)
-			assert(player, `TouchDebugRequest: no player with UserId {userId}`)
+			local player = Actors.byUserId(userId)
+			assert(player, `TouchDebugRequest: no player / bot with UserId {userId}`)
 			return onTouchRequest(player, payload)
 		end
 		fn.Parent = folder

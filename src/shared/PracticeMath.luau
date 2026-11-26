@@ -56,6 +56,26 @@ local PracticeMath = {}
 
 PracticeMath.Modes = table.freeze({ "Off", "Receive", "Set", "Spike", "Block", "Serve" } :: { Mode })
 
+-- T-082: practice opponents on side B (key 4 cycles them): T-068's static Stillpoint dummies, or 1 / 3 / 6 bots.
+export type Opponents = "Off" | "Dummies" | "Bots1" | "Bots3" | "Bots6"
+
+PracticeMath.Opponents = table.freeze({ "Off", "Dummies", "Bots1", "Bots3", "Bots6" } :: { Opponents })
+
+function PracticeMath.isOpponents(value: unknown): boolean
+	return type(value) == "string" and table.find(PracticeMath.Opponents, value :: any) ~= nil
+end
+
+-- Key 4: Off -> Dummies -> Bots1 -> Bots3 -> Bots6 -> Off.
+function PracticeMath.nextOpponents(current: Opponents): Opponents
+	local i = table.find(PracticeMath.Opponents, current) or 1
+	return PracticeMath.Opponents[i % #PracticeMath.Opponents + 1]
+end
+
+-- How many bots a mode spawns (0 for Off / Dummies).
+function PracticeMath.botCount(mode: Opponents): number
+	return if mode == "Bots1" then 1 elseif mode == "Bots3" then 3 elseif mode == "Bots6" then 6 else 0
+end
+
 function PracticeMath.isMode(value: unknown): boolean
 	return type(value) == "string" and table.find(PracticeMath.Modes, value :: any) ~= nil
 end

@@ -306,6 +306,11 @@ local function isAirborne(st: CharState, isLocal: boolean): boolean
 	if isLocal then
 		return st.humanoid.FloorMaterial == Enum.Material.Air
 	end
+	-- T-082: a practice bot's root is anchored (kinematic, BotService): its airborne flag is a rig attribute.
+	local botAir = st.character:GetAttribute("NetBotAir")
+	if botAir ~= nil then
+		return botAir == true
+	end
 	-- R-009: other players' FloorMaterial is not simulated here; their Humanoid state replicates.
 	local state = st.humanoid:GetState()
 	return state == Enum.HumanoidStateType.Jumping or state == Enum.HumanoidStateType.Freefall
@@ -1081,6 +1086,19 @@ local function step(dt: number)
 		seen[character] = true
 		stepCharacter(st, p == player, now, dt, ballPos)
 	end
+	-- T-082: practice bots (Workspace.NetBots) animate like remote players, from the same attributes.
+	local bots = Workspace:FindFirstChild("NetBots")
+	if bots then
+		for _, character in bots:GetChildren() do
+			if character:IsA("Model") then
+				local st = getState(character)
+				if st and st.root.Parent then
+					seen[character] = true
+					stepCharacter(st, false, now, dt, ballPos)
+				end
+			end
+		end
+	end
 	for character in states do
 		if not seen[character] then
 			states[character] = nil
@@ -1101,6 +1119,15 @@ local function onTrajectory(payload: Types.BallTrajectoryPayload?)
 	end
 	local toucher = Players:GetPlayerByUserId(payload.toucher)
 	local character = toucher and toucher.Character
+	if payload.toucher < 0 then
+		-- T-082: a practice bot (negative UserId, rig attribute NetBotId in Workspace.NetBots).
+		local bots = Workspace:FindFirstChild("NetBots")
+		for _, rig in if bots then bots:GetChildren() else {} do
+			if rig:IsA("Model") and rig:GetAttribute("NetBotId") == payload.toucher then
+				character = rig
+			end
+		end
+	end
 	local st = character and getState(character)
 	if not st then
 		return

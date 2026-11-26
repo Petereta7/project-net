@@ -53,6 +53,9 @@ local Stamina = require(ReplicatedStorage.Shared.Stamina)
 local Tune = require(ReplicatedStorage.Shared.Tune)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Zone = require(ReplicatedStorage.Shared.Zone)
+local Actors = require(script.Parent.Parent.Actor)
+
+type Actor = Actors.Actor
 
 local SEND_HZ = 10 -- T-008
 local STAMINA_ROUND = 0.1 -- T-008, payload resolution
@@ -91,7 +94,7 @@ type PlayerState = {
 
 local PlayerStateService = {}
 
-local states: { [Player]: PlayerState } = {}
+local states: { [Actor]: PlayerState } = {}
 local remote: RemoteEvent
 local sendAccumulator = 0
 
@@ -140,7 +143,7 @@ local function watchCharacter(state: PlayerState, character: Model)
 	end
 end
 
-local function add(player: Player)
+local function add(player: Actor)
 	if states[player] then
 		return
 	end
@@ -166,15 +169,18 @@ local function add(player: Player)
 		lastSent = nil,
 	}
 	states[player] = state
-	state.characterConn = player.CharacterAdded:Connect(function(character)
-		watchCharacter(state, character)
-	end)
-	if player.Character then
-		task.spawn(watchCharacter, state, player.Character)
-	end
+	local real = Actors.asPlayer(player)
+	if real then
+		state.characterConn = real.CharacterAdded:Connect(function(character)
+			watchCharacter(state, character)
+		end)
+		if real.Character then
+			task.spawn(watchCharacter, state, real.Character)
+		end
+	end -- T-082: a bot has no Humanoid state to watch; BotService reports its take-off / landing (OnBotAirborne)
 end
 
-local function remove(player: Player)
+local function remove(player: Actor)
 	local state = states[player]
 	if not state then
 		return
@@ -189,27 +195,27 @@ local function remove(player: Player)
 end
 
 -- T-024: a dive started at (client-claimed) server time `claimed`.
-local function startDive(player: Player, state: PlayerState, claimed: number, dir: Vector3)
+local function startDive(player: Actor, state: PlayerState, claimed: number, dir: Vector3)
 	local t = now()
 	local at = math.clamp(claimed, t - Config.Net.MaxRewind, t)
 	if DiveMath.busy(at, state.diveAt) then
-		print(string.format("[NET] Dive ignored (previous dive still running) %s", player.Name))
+		print(string.format("[NET] Dive ignored (previous dive still running) %s", Actors.name(player)))
 		return
 	end
 	if not Stamina.spend(state.stamina, Config.Stamina.DiveCost * costMultiplier(state, t), t) then
-		print(string.format("[NET] Dive refused (stamina %.1f) %s", state.stamina.value, player.Name))
+		print(string.format("[NET] Dive refused (stamina %.1f) %s", state.stamina.value, Actors.name(player)))
 		state.lastSent = nil -- re-send PlayerState so the client sees the real stamina
 		return
 	end
 	state.diveAt = at
 	state.diveDir = dir
 	state.diveTouched = false
-	player:SetAttribute("NetDiveAt", at)
-	print(string.format("[NET] Dive start by %s stamina %.1f", player.Name, state.stamina.value))
+	Actors.setAttribute(player, "NetDiveAt", at)
+	print(string.format("[NET] Dive start by %s stamina %.1f", Actors.name(player), state.stamina.value))
 end
 
 -- Net.ActionState handler. Every field is untrusted (ARCHITECTURE 5): wrong types drop the whole message.
-local function onActionState(player: Player, payload: unknown)
+local function onActionState(player: Actor, payload: unknown)
 	local state = states[player]
 	if not state or type(payload) ~= "table" then
 		return
@@ -239,7 +245,7 @@ local function onActionState(player: Player, payload: unknown)
 	state.bumpStance = bumpStance
 	if state.blocking ~= blocking then
 		state.blocking = blocking
-		player:SetAttribute("NetBlocking", blocking)
+		Actors.setAttribute(player, "NetBlocking", blocking)
 	end
 	state.sprinting = sprinting and state.stamina.value > 0
 	if type(jumpCharge) == "number" then
@@ -265,7 +271,7 @@ local function onActionState(player: Player, payload: unknown)
 	end
 	-- T-044: the body pose others see. Unknown pose -> ignored (attributes keep their last value).
 	local pose, poseCharge = PoseMath.validNetPose(p.pose, p.poseCharge)
-	local character = player.Character
+	local character = Actors.character(player)
 	if pose and character then
 		if character:GetAttribute("NetPose") ~= pose then
 			character:SetAttribute("NetPose", pose)
@@ -298,7 +304,7 @@ local function sendChanged(t: number)
 		local last = state.lastSent
 		if not last or not samePayload(last, payload) then
 			state.lastSent = payload
-			remote:FireClient(player, payload)
+			Actors.fireClient(player, remote, payload)
 		end
 	end
 end
@@ -313,7 +319,7 @@ local function step(dt: number)
 	for player, state in states do
 		state.stamina.config = cfg
 		-- R-041: the Zone end (game time, 0 = inactive) on the character, so the Stillpoint map uses the same x1.15 boxes.
-		local character = player.Character
+		local character = Actors.character(player)
 		if character then
 			local zoneUntil = if Zone.isActive(state.zone, t) then state.zone.activeUntil or 0 else 0
 			if character:GetAttribute("NetZoneUntil") ~= zoneUntil then
@@ -342,13 +348,13 @@ end
 
 -- API ----------------------------------------------------------------------------------------------
 
-function PlayerStateService:GetStamina(player: Player): number?
+function PlayerStateService:GetStamina(player: Actor): number?
 	local state = states[player]
 	return if state then state.stamina.value else nil
 end
 
 -- Instant action cost (base amount from Config.Stamina), reduced while the Zone is active. False if not enough.
-function PlayerStateService:Spend(player: Player, baseAmount: number): boolean
+function PlayerStateService:Spend(player: Actor, baseAmount: number): boolean
 	local state = states[player]
 	if not state then
 		return false
@@ -360,7 +366,7 @@ end
 -- Ball-touch cost (T-012, GDD 3.2): never refused. Spends the base amount (Zone reduction applied first), or what
 -- is left if that's less, and returns the touch power multiplier from stamina: 1 if paid in full, else
 -- Config.Stamina.ExhaustedPowerMultiplier. Use for receive / set / spike / block / serve; dives use Spend.
-function PlayerStateService:SpendForTouch(player: Player, baseAmount: number): number
+function PlayerStateService:SpendForTouch(player: Actor, baseAmount: number): number
 	local state = states[player]
 	if not state then
 		return 1
@@ -371,14 +377,14 @@ end
 
 -- Extra continuous base cost per second, 0 to stop (sprint itself comes from ActionState). The Zone reduction is
 -- applied every tick, so a Zone that starts or ends mid-drain takes effect immediately.
-function PlayerStateService:SetDraining(player: Player, basePerSecond: number)
+function PlayerStateService:SetDraining(player: Actor, basePerSecond: number)
 	local state = states[player]
 	if state then
 		state.drainPerSecond = basePerSecond
 	end
 end
 
-function PlayerStateService:SetRecharging(player: Player, recharging: boolean)
+function PlayerStateService:SetRecharging(player: Actor, recharging: boolean)
 	local state = states[player]
 	if state then
 		state.recharging = recharging
@@ -386,20 +392,20 @@ function PlayerStateService:SetRecharging(player: Player, recharging: boolean)
 end
 
 -- T-015: last bump-stance flag the client reported (TouchService also checks the character is grounded).
-function PlayerStateService:IsInBumpStance(player: Player): boolean
+function PlayerStateService:IsInBumpStance(player: Actor): boolean
 	local state = states[player]
 	return state ~= nil and state.bumpStance
 end
 
 -- T-023: last block-held flag the client reported (TouchService also checks airborne + net distance).
-function PlayerStateService:IsBlocking(player: Player): boolean
+function PlayerStateService:IsBlocking(player: Actor): boolean
 	local state = states[player]
 	return state ~= nil and state.blocking
 end
 
 -- T-024: server time of the last accepted dive start (nil if none), whether that dive already received the ball and
 -- (A-025) its horizontal unit direction.
-function PlayerStateService:GetDive(player: Player): (number?, boolean, Vector3?)
+function PlayerStateService:GetDive(player: Actor): (number?, boolean, Vector3?)
 	local state = states[player]
 	if not state then
 		return nil, false, nil
@@ -408,7 +414,7 @@ function PlayerStateService:GetDive(player: Player): (number?, boolean, Vector3?
 end
 
 -- T-024: the current dive received the ball (one dive receive per dive).
-function PlayerStateService:MarkDiveTouched(player: Player)
+function PlayerStateService:MarkDiveTouched(player: Actor)
 	local state = states[player]
 	if state then
 		state.diveTouched = true
@@ -420,13 +426,13 @@ function PlayerStateService:IsGroundedState(humanoidState: Enum.HumanoidStateTyp
 	return GROUNDED_STATES[humanoidState] == true
 end
 
-function PlayerStateService:IsSprinting(player: Player): boolean
+function PlayerStateService:IsSprinting(player: Actor): boolean
 	local state = states[player]
 	return state ~= nil and state.sprinting
 end
 
 -- Action power multiplier: exhausted stamina x Zone power.
-function PlayerStateService:GetPowerMultiplier(player: Player): number
+function PlayerStateService:GetPowerMultiplier(player: Actor): number
 	local state = states[player]
 	if not state then
 		return 1
@@ -434,22 +440,41 @@ function PlayerStateService:GetPowerMultiplier(player: Player): number
 	return Stamina.powerMultiplier(state.stamina) * Zone.multipliers(state.zone, now()).power
 end
 
-function PlayerStateService:GetZoneMultipliers(player: Player): Zone.Multipliers?
+function PlayerStateService:GetZoneMultipliers(player: Actor): Zone.Multipliers?
 	local state = states[player]
 	return if state then Zone.multipliers(state.zone, now()) else nil
 end
 
 -- Call on every ball touch by this player (any kind).
-function PlayerStateService:AddTouch(player: Player)
+function PlayerStateService:AddTouch(player: Actor)
 	local state = states[player]
 	if state then
 		Zone.addTouch(state.zone, now())
 	end
 end
 
-function PlayerStateService:ActivateZone(player: Player): boolean
+function PlayerStateService:ActivateZone(player: Actor): boolean
 	local state = states[player]
 	return state ~= nil and Zone.activate(state.zone, now())
+end
+
+-- T-082: a bot's ActionState message, delivered by BotService after its virtual latency (R-044). The same handler and
+-- the same validation as a client's Net.ActionState.
+function PlayerStateService:HandleActionState(player: Actor, payload: unknown)
+	onActionState(player, payload)
+end
+
+-- T-082: a bot's take-off (airborne = true) or landing, standing in for the Humanoid StateChanged a player's
+-- character gives (the jump's stamina is paid here with the pending jumpCharge, exactly as for a player).
+function PlayerStateService:OnBotAirborne(player: Actor, airborne: boolean)
+	local state = states[player]
+	if state then
+		if airborne then
+			onHumanoidState(state, Enum.HumanoidStateType.Running, Enum.HumanoidStateType.Jumping)
+		else
+			onHumanoidState(state, Enum.HumanoidStateType.Freefall, Enum.HumanoidStateType.Landed)
+		end
+	end
 end
 
 -- Lifecycle ----------------------------------------------------------------------------------------
@@ -461,8 +486,8 @@ local function createDebugBridge()
 	local fn = Instance.new("BindableFunction")
 	fn.Name = "PlayerStateDebug"
 	fn.OnInvoke = function(op: string, userId: number, arg: number?): any
-		local player = Players:GetPlayerByUserId(userId)
-		assert(player, `PlayerStateDebug: no player with UserId {userId}`)
+		local player = Actors.byUserId(userId)
+		assert(player, `PlayerStateDebug: no player / bot with UserId {userId}`)
 		local state = states[player]
 		if op == "spend" then
 			return PlayerStateService:Spend(player, arg or 0)
@@ -493,6 +518,8 @@ end
 function PlayerStateService:Start()
 	Players.PlayerAdded:Connect(add)
 	Players.PlayerRemoving:Connect(remove)
+	Actors.BotAdded:Connect(add) -- T-082
+	Actors.BotRemoving:Connect(remove)
 	for _, player in Players:GetPlayers() do
 		add(player)
 	end

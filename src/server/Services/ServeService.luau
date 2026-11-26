@@ -38,25 +38,28 @@ local Trajectory = require(ReplicatedStorage.Shared.Trajectory)
 local Tune = require(ReplicatedStorage.Shared.Tune)
 local BallService = require(script.Parent.BallService)
 local PlayerStateService = require(script.Parent.PlayerStateService)
+local Actors = require(script.Parent.Parent.Actor)
+
+type Actor = Actors.Actor
 
 local HOLD_ATTRIBUTE = "NetServeHold"
 local TOSS_MIN_INTERVAL = 0.5 -- s, rate limit: 2 tosses / s (anti-spam, not a gameplay value)
 
 -- The toss in the air: whose it is and whether it already ended in a fault (foot fault drop).
-type LiveToss = { player: Player, faulted: boolean }
+type LiveToss = { player: Actor, faulted: boolean }
 
 local ServeService = {}
 
-local holding: { [Player]: boolean } = {}
-local lastToss: { [Player]: number } = {}
+local holding: { [Actor]: boolean } = {}
+local lastToss: { [Actor]: number } = {}
 local live: LiveToss? = nil
 
 local function now(): number
 	return GameClock.now()
 end
 
-local function setAttribute(player: Player, value: boolean)
-	local character = player.Character
+local function setAttribute(player: Actor, value: boolean)
+	local character = Actors.character(player)
 	if character then
 		character:SetAttribute(HOLD_ATTRIBUTE, value)
 	end
@@ -64,20 +67,16 @@ end
 
 -- R-033 Fix 2: the server's root if `player` may toss now (TouchMath.serveTossGrounded), the standing root Y (floor
 -- hit + hip + half, or the root's own Y without a hit) and which check passed. nil if not grounded / no character.
-local function groundedRoot(player: Player): (BasePart?, number, string?)
-	local character = player.Character
+local function groundedRoot(player: Actor): (BasePart?, number, string?)
+	local character = Actors.character(player)
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 	if not character or not humanoid or not root or not root:IsA("BasePart") or humanoid.Health <= 0 then
 		return nil, 0, nil
 	end
 	local hip, half = humanoid.HipHeight, root.Size.Y / 2
-	local exclude: { Instance } = {}
-	for _, other in Players:GetPlayers() do
-		if other.Character then
-			table.insert(exclude, other.Character)
-		end
-	end
+	local bot = Actors.asBot(player)
+	local exclude = Actors.characters()
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances = exclude
@@ -86,7 +85,8 @@ local function groundedRoot(player: Player): (BasePart?, number, string?)
 	local hit = Workspace:Raycast(root.Position, Vector3.new(0, -(hip + half + slack), 0), params)
 	local gap = if hit then root.Position.Y - hit.Position.Y else nil
 	local ok, how = TouchMath.serveTossGrounded(
-		PlayerStateService:IsGroundedState(humanoid:GetState()),
+		-- T-082: a bot's body is kinematic (anchored root): its own airborne flag stands in for the Humanoid state.
+		if bot then not bot.airborne else PlayerStateService:IsGroundedState(humanoid:GetState()),
 		gap,
 		hip,
 		half,
@@ -100,7 +100,7 @@ local function groundedRoot(player: Player): (BasePart?, number, string?)
 end
 
 -- R-043: TouchService's toss root check (set in its Init; ServeService can't require it, TouchService requires us).
-type TossRootResolver = (player: Player, claimed: CFrame?, clientTime: number?) -> (CFrame?, string?)
+type TossRootResolver = (player: Actor, claimed: CFrame?, clientTime: number?) -> (CFrame?, string?)
 local resolveTossRoot: TossRootResolver? = nil
 
 function ServeService:SetTossRootResolver(fn: TossRootResolver)
@@ -112,7 +112,7 @@ local function finite(x: number): boolean
 end
 
 -- Give `player` the serve ball (clears the ball in play).
-function ServeService:GiveBall(player: Player)
+function ServeService:GiveBall(player: Actor)
 	live = nil
 	BallService:Clear()
 	holding[player] = true
@@ -120,19 +120,19 @@ function ServeService:GiveBall(player: Player)
 end
 
 -- `player` no longer holds the serve ball (no-op if they don't).
-function ServeService:TakeBall(player: Player)
+function ServeService:TakeBall(player: Actor)
 	if holding[player] then
 		holding[player] = nil
 		setAttribute(player, false)
 	end
 end
 
-function ServeService:IsHolding(player: Player): boolean
+function ServeService:IsHolding(player: Actor): boolean
 	return holding[player] == true
 end
 
 -- TouchService: a serve hit by `player` was accepted (the toss is no longer a missed toss).
-function ServeService:OnServeHit(player: Player)
+function ServeService:OnServeHit(player: Actor)
 	local l = live
 	if l and l.player == player then
 		live = nil
@@ -140,8 +140,8 @@ function ServeService:OnServeHit(player: Player)
 end
 
 -- TouchService: `player`'s serve hit was a fault (`reason`, root x for the log). The toss drops where it is.
-function ServeService:Fault(player: Player, reason: string, x: number)
-	print(string.format("[NET] Serve fault: %s (x = %.2f, %s)", reason, x, player.Name))
+function ServeService:Fault(player: Actor, reason: string, x: number)
+	print(string.format("[NET] Serve fault: %s (x = %.2f, %s)", reason, x, Actors.name(player)))
 	local l = live
 	if l and l.player == player then
 		l.faulted = true
@@ -152,7 +152,7 @@ function ServeService:Fault(player: Player, reason: string, x: number)
 	end
 end
 
-local function onToss(player: Player, payload: unknown)
+local function onToss(player: Actor, payload: unknown)
 	if type(payload) ~= "table" then
 		return
 	end
@@ -170,7 +170,7 @@ local function onToss(player: Player, payload: unknown)
 	end
 	local root, standY, how = groundedRoot(player)
 	if not root then
-		print(`[NET] Serve toss refused: {player.Name} not grounded`)
+		print(`[NET] Serve toss refused: {Actors.name(player)} not grounded`)
 		return
 	end
 	-- R-043: the client's root (untrusted: type, finite, then the resolver's distance / facing check).
@@ -194,7 +194,7 @@ local function onToss(player: Player, payload: unknown)
 			based = resolved
 		end
 		if reason then
-			print(`[NET] Serve toss root: {reason} ({player.Name}), using the server's sample`)
+			print(`[NET] Serve toss root: {reason} ({Actors.name(player)}), using the server's sample`)
 		end
 	end
 	lastToss[player] = t
@@ -211,7 +211,7 @@ local function onToss(player: Player, payload: unknown)
 		string.format(
 			"[NET] Serve toss %s by %s p0=(%.2f, %.2f, %.2f) v0=(%.3f, %.3f, %.3f) grounded=%s",
 			kind,
-			player.Name,
+			Actors.name(player),
 			p0.X,
 			p0.Y,
 			p0.Z,
@@ -224,8 +224,13 @@ local function onToss(player: Player, payload: unknown)
 	BallService:SetTrajectory(
 		Trajectory.new(p0, v0, t, nil, g, k),
 		if jump then "JumpToss" else "Toss",
-		player.UserId
+		Actors.userId(player)
 	)
+end
+
+-- T-082: a bot's ServeToss message, delivered by BotService after its virtual latency (R-044); the client path.
+function ServeService:HandleToss(player: Actor, payload: unknown)
+	onToss(player, payload)
 end
 
 function ServeService:Init() end
@@ -236,7 +241,7 @@ function ServeService:Start()
 		local l = live
 		live = nil
 		if l and not l.faulted then
-			print(`[NET] Serve fault: missed_toss ({l.player.Name})`)
+			print(`[NET] Serve fault: missed_toss ({Actors.name(l.player)})`)
 		end
 	end)
 	Players.PlayerAdded:Connect(function(player: Player)

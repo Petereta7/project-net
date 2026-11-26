@@ -3,7 +3,7 @@
 -- invariant violations, plus one deliberately broken state per invariant to prove it fires.
 
 local BallSim = require("../src/shared/BallSim")
-local BotBrain = require("./BotBrain")
+local BotBrain = require("../src/shared/BotBrain")
 local Config = require("../src/shared/Config")
 local Court = require("../src/shared/Court")
 local MatchSim = require("./MatchSim")
