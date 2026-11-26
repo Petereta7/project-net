@@ -4971,7 +4971,7 @@ Bots move with the same locomotion animations as players. Pure + client, no new 
   analyze.sh exit 0 (only the known PlaceOwner deprecation).
 - Note: git had no identity in this clone; commits use `Claude Coder <noreply@anthropic.com>` via env vars (as before).
 
-### T-090 — DONE @ 167e8e4 (Coder B; code 5342888 + 167e8e4)
+### T-090 — DONE @ 5661904 (Coder B; code 5342888 + 5661904)
 Team defence: read spots, a lane read with commit / pre-dive at take-off, a backup helper, and the attack aim draw. Pure BotTeam /
 BotBrain + MatchSim + BotService wiring. The Studio look is owed by lane A (after T-088).
 - **Spec 1, `BotTeam.readDefence(visible, members)`:**
@@ -5011,7 +5011,7 @@ BotBrain + MatchSim + BotService wiring. The Studio look is owed by lane A (afte
   every lane score. Both are 0 at difficulty 1.
 - **Values:** ReadTemperature 0.08 s, AimTemperature 0.08 s. New TUNEs in TuneList: ReadTemperature, AimTemperature, ReadNoise,
   PreDiveMinP, BackupLag. Config only: CommitMinP, AimTop, ReadCell, BackupSide / Behind, Read.*.
-- **Metrics (`match_record` 20 × set, seeds 8500–8519, 60 fps, difficulty 1, latency on; before = 2ce03a4, after = 167e8e4):**
+- **Metrics (`match_record` 20 × set, seeds 8500–8519, 60 fps, difficulty 1, latency on; before = 2ce03a4, after = 5661904):**
 
   | | before | after |
   |---|---|---|
@@ -5059,7 +5059,7 @@ BotBrain + MatchSim + BotService wiring. The Studio look is owed by lane A (afte
   - aim draw at T 0 = argmax, T > 0 stays in the top AimTop.
 
   Plus a MatchSim CI row (seed 8519, 40 rallies: reads, commits and pre-dives happen, no `reject_`).
-- **Checks (@ 167e8e4):** stylua ✅ · selene 0/0/0 ✅ · rojo build ✅ · analyze.sh clean (only the known PlaceOwner deprecation) ✅
+- **Checks (@ 5661904):** stylua ✅ · selene 0/0/0 ✅ · rojo build ✅ · analyze.sh clean (only the known PlaceOwner deprecation) ✅
   · `lune run tests/run` 63 specs, 745 passed, 0 failed ✅.
 - **Deviation — the MatchLog CI time guard, 8 s → 12 s (`tests/MatchLog.spec`), please review:**
   - That row (one 12-rally 6v6 match, record + replay) took 6.6–7.2 s locally before T-090 and ~10 s after.
