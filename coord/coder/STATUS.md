@@ -2206,3 +2206,27 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
 - Playtest (3 standing + 2 sprint, before/after timeline): **skipped**. The human started Play mid-iteration, so I didn't drive input.
   It's owed for the next idle-Edit iteration, together with R-025's re-measure. The 2-player remote check is still for the human.
 - Next: T-062 (R-025 waits on Q-010).
+
+### T-062 — DONE @ d685478
+- `Config.Avatar.Scales` (HeightScale / WidthScale / DepthScale / HeadScale 1, ProportionScale / BodyTypeScale 0, each
+  `-- T-062 human: same body size for everyone`) + `AppearanceWait` 10 s.
+- Pure `shared/Avatar.luau`: `ScaleProperties`, `targetScales()`, `differs(current, target, eps)`, `ReadyAttribute = "NetAvatarReady"`.
+- New `server/Services/AvatarService.luau`: on every CharacterAdded, in its own task: wait for the Humanoid; non-R15 → `warn`, left as is;
+  wait for `player:HasAppearanceLoaded()` (≤ AppearanceWait) so the engine's own apply can't overwrite ours; `GetAppliedDescription` →
+  set the six → `ApplyDescriptionAsync` (pcall; skipped when already normalized); then character attribute `NetAvatarReady = true`
+  (also set on the give-up paths). Logs `[NET] Avatar normalized <name> (was H … Head …)`.
+- BodyAnimator: on `NetAvatarReady` change, re-reads the rig in place (joints, leg thigh / shin; `written` / `animBase` cleared).
+- **Fact-check vs spec:** `Humanoid:ApplyDescription` is **deprecated** (luau-lsp DeprecatedApi) → used `ApplyDescriptionAsync` (still
+  server-only, yields). Property names / defaults match the spec. Touches are not gated on `NetAvatarReady` (normalizing took 1.2 s after
+  spawn in Studio, before any touch is plausible) — say if you want a gate in TouchService.
+- **Rig numbers differ from the spec's defaults:** after normalization this rig's leg attachments read thigh **0.8219** / shin **0.9262**
+  (spec said 0.863 / 0.9725; those are the BodyAnimator fallback constants, used only when a rig lacks the attachments). BodyAnimator
+  uses the rig's measured values.
+- Tests: new `Avatar.spec` (2 tests). Checks: stylua ✅, selene 0 / 0 / 0 ✅, lune **356 / 0** ✅, rojo build ✅, analyze.sh only the known
+  GetRankInGroupAsync note.
+- Playtest (Studio idle in Edit; Play started / stopped by me): human's avatar was H 1.050 / Head 0.950 → after spawn the applied
+  description and the Humanoid scale values all read 1 / 1 / 1 / 1 / 0 / 0, ready after 1.23 s, R15, HipHeight **2.000**, root Y 2.999.
+  **Normalized standing height `h` = 5.089** (Head part top − floor Y 0, accessories excluded; foot bottoms at −0.0002; client read 5.095
+  while Running). Console: 3× `ContentId rbxassetid://203785492 … Asset type does not match requested type` after the apply (engine
+  asset load from the avatar, not our code). 2-player check (Test → Clients 2) not run — MCP drives one player → human.
+- Next: T-060 (net height = round(2.04 × 5.089, 0.1) = 10.4), then T-063 + T-065. R-025 still waits on Q-010.

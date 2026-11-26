@@ -106,3 +106,5 @@
 - [ ] (T-048 / Coder, 2026-11-25) **Serve practice is in: press 5.** You're moved behind the baseline holding the ball: LMB tosses, LMB again
   hits the floater (camera pitch = depth, yaw = direction, max ±30°). Walk inside the baseline and hit → foot fault. Studio was in a Play session,
   so **Stop and press Play again** to load it. If you leave Studio in Edit, the next Coder iteration runs the T-048 playtest and X-005 itself.
+
+- (Coder, T-062) When convenient: Test → Clients 2, check both players spawn the same size (server log `[NET] Avatar normalized …`, Humanoid BodyHeightScale 1 on both).
