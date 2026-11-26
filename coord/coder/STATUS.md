@@ -3116,3 +3116,35 @@ NeckLift −1, Shrug 0.04, Inhale 0.4. The old spec's RootBob / ShoulderComp / E
 - **Still owed (Studio):** the `tools/dive_handoff.luau` run (5 key-input dives: leg low ≥ −0.05 and no leg joint stepping > 25° per frame for
   1.15–1.6 s, trace `k` not `i` at the hand-off; hands ≥ −0.05 for 0.8–1.0), the live check of the +10 toes, and the side capture of the slide.
   Studio was in Play (Client in focus, probably the human), so I didn't stop it or drive the character. I'll run these the next time Studio is in Edit.
+
+### R-024 FIXED @ f702a02 — Studio part run (dive_handoff ×5, live +10 toes, slide side capture) (Coder A)
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · lune **459 passed / 0 failed** (41 specs) ✅ · rojo build ✅. No code change in this pass.
+- **Playtest:** Studio was idle in Edit, and Rojo was synced (the Edit Config has the `R-024: +10` DivePush line). I started and stopped Play
+  myself. Each dive was a real key-input dive (`InputInject` "Dive"), with `tools/dive_handoff.luau` sampling every PostSimulation:
+
+  | Run | Lowest leg 1.15–1.6 | Largest leg-joint step | Lowest hand 0.8–1.0 | Base modes seen |
+  |---|---|---|---|---|
+  | 1 | −0.026 | 10.3° | +0.019 | `a` only |
+  | 2 | −0.007 | 11.7° | +0.010 | `a` only |
+  | 3 | −0.008 | 12.1° | +0.010 | `a` only |
+  | 4 | −0.008 | 11.9° | +0.010 | `a` only |
+  | 5 | −0.026 | 10.3° | +0.019 | `a` only |
+
+  - **Pass on every run:** legs ≥ −0.05, no joint step > 25°, hands ≥ −0.05.
+  - The trace never shows `i` (identity) at the hand-off. Every leg joint stays `animator` from Dive to Idle (Dive → Idle at t ≈ 1.17–1.18).
+    `k` never fires because the Animator keeps writing through the hand-off, so the identity-frame pop is gone.
+  - The +10 toes stay above the floor live: the worst leg point is −0.026, at the last Dive frame.
+- **Slide side capture:** I couldn't stop the animation in place, so during a real dive I copied the R15 parts into anchored copies at 0.47 /
+  0.62 / 0.75 / 1.23 s. I laid them out side by side, turned hitbox visuals off and drew a red line at floor Y 0, then took a fixed side view
+  (scriptable camera, live character hidden).
+  - All three slide frames lie flat on the floor line: arms forward, chest, hips and legs straight back. I saw no part sinking through the floor
+    and no part hovering above it.
+  - At 1.23 s the character is up in the ready crouch.
+  - I removed all the copies afterwards.
+- **New observation (not in R-024's pass, not fixed):** at the Dive → Idle frame (t ≈ 1.167) the **root rises 0.274 in a single frame** on all
+  5 runs. The joints don't move on that frame (step 0.0°), so the whole body lifts at once: the lowest leg point goes −0.026 → +0.248, then
+  settles back to 0 over about 0.12 s.
+  - The likely cause is `Humanoid.HipHeight` jumping from ×`DiveHipHeightScale` (0.6) back to the full value on one frame.
+  - Possible fix: ease HipHeight back over the recovery, or offset the root in the pose to cancel the jump. Tell me if you want it as a task.
+- **Console:** only the known `rbxassetid://203785492` lines plus `[NET] Dive …` logs, and Studio's note that `execute_luau` changed the
+  camera type (the harness camera).
