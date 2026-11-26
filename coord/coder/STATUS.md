@@ -4824,7 +4824,7 @@ Stillpoint 118 uses -> point 91.5 %     invariant failures 0     rejected touche
   covered: there the server is stricter by design.
 - **Deviation:** the review asked for the "recover one-shot" on a cancel. No recover one-shot exists, and animations are paused, so the
   cancel ends the Dive hold and BodyAnimator's normal hold change blends out. I added no new animation.
-- **Checks:** stylua ✅ · selene 0/0/0 ✅ · `lune run tests/run` 59 specs, 709 passed, 0 failed ✅ · rojo build ✅ · analyze.sh exit 0 (only
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · `lune run tests/run` 59 specs, 709 passed, 0 failed ✅ (re-run after rebasing onto Coder A's R-055 step 2: 60 specs, 712 passed, 0 failed ✅) · rojo build ✅ · analyze.sh exit 0 (only
   the known PlaceOwner deprecation).
 - **Owed (lane A, Studio Pass):** IncomingReplicationLag 0.1, sprint down to ~16 and dive → accepted, no `Dive refused`. Force a refusal
   (stamina 5 via the debug op, dive straight after) → `[NET] Dive refused by the server (stamina): cancelled` within one trip, lunge
