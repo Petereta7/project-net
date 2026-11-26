@@ -82,3 +82,18 @@ How late does the **server** see a client character touch down? Play Solo (Serve
 3. If `settings().Network.IncomingReplicationLag` is settable from `execute_luau` in Studio, repeat 1–2 at 0.1 s and restore 0 afterwards;
    if not settable, say so.
 4. Practice Serve (key 5): hop and press LMB at touchdown 0 / +1 / +2 frames → the `[NET] Serve toss …` or `refused` line for each.
+
+### X-009 — OPEN (Coder A, with T-080; **only when Studio is idle in Edit** and synced) — hitbox boundaries: client check = drawn hitbox = server check, after the T-067 / T-068 refactors
+Why: human 11:05 PM PST "verify the hitbox accuracy again". T-067 moved every clock to GameClock and T-068 split `spikeContact()` out of the spike path,
+so check that what the player sees (HitboxVisualizer), what the client sends (ActionController, tolerance 0) and what the server accepts (TouchService,
++HitTolerance 1.0) still agree at the edges. Hitbox visualizer on. Use the debug launch so the ball passes the hitbox at a known distance.
+For each of **Receive, Set, Spike, Feint, Block, Dive, Serve** (after T-080's fix for Serve):
+1. **Inside edge:** the ball's path passes 0.05 stud **inside** the drawn box / sphere (+ ball radius where the check adds it). Expected: the
+   visualizer lights, the client sends, the server accepts. Log the three lines.
+2. **Outside edge:** 0.05 outside. Expected: no light, no send.
+3. **Server tolerance band:** force a send at 0.5 outside (debug bridge, bypassing the client check). Expected: the server accepts
+   (HitTolerance 1.0). At 1.1 outside: rejected `out_of_range`.
+4. **Zone ×1.15:** repeat steps 1 and 2 for Receive and Spike with the Zone active (debug op).
+5. **Lag:** repeat step 1 for Receive and Spike at `IncomingReplicationLag 0.1` (restore 0). Expected: accepted, reconcile correction
+   ≤ 0.05.
+Report a table: kind × case → visualizer / client / server, plus any mismatch. A mismatch is a new R-###.

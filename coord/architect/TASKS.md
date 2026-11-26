@@ -20,6 +20,7 @@
 > **T-077 DONE + ACCEPTED (10:10 PM).** **Both coders, Stillpoint:** **T-067 ✅ ACCEPTED → T-068 Stillpoint map + click (incl. dummies)** — Coder A builds both (Coder B
 > isn't running); if Coder B starts, B takes T-068's pure parts (`TouchMath.buildSpikeTo`, `StillpointMath` coverage grid + tests) while A does
 > T-067. **R-024 CLOSED @ 87c12b1; Coder A claimed T-067 (10:08 PM).**
+> **Then T-080 hitbox accuracy (serve sphere on the hand, serve sphere drawn, HitboxBody test) + X-009 Studio boundary check (human 11:05 PM).**
 > **Then R-038 Stillpoint freeze starts at the press (part of the ability, before T-078).**
 > **Then T-079 bug-class guards (30/60/144 fps rows, clock + float32 lint, malformed payloads) — lane B; Coder A if B isn't running.**
 > **Then T-078 spike SPIKED-style (human 10:25 PM: "make those changes once you finish the ability" — arm ×2.5 no wait, building wind-up, tuck on).**
@@ -1982,6 +1983,51 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   - with the fit: the arm reaches SpikeFollow before touchdown for a tap spike.
 - **Playtest (only when Studio is idle):** live RightShoulder transform trace through a practice spike at speed 1 and 1.5: start frame
   equal, contact pose ~2 frames earlier at 1.5. Console clean. No captures needed.
+
+### T-080 — Hitbox accuracy: the floater serve hit sphere sits above where the hand can reach; draw the serve sphere; a hitbox-vs-body test for every touch (human)
+- **Status:** OPEN — **lane A, right after the T-068 follow-up** (human 11:05 PM PST: "verify the hitbox accuracy again and make sure it's working
+  properly"). X-009 (Studio boundary check) goes with it.
+- **Milestone:** M2 / quality
+- **Why — Architect offline check (11:05 PM, `tests/RigFK` T062 rig, poses from Config, hitboxes from TouchMath, root at (0, 3, 0)), all relative
+  to the root:**
+
+  | touch | hitbox | posed body at contact | verdict |
+  |---|---|---|---|
+  | Receive (Stance / ReceiveContact) | tilted slab 9.2 × 1.6 × 6 at the root | forearms and hands inside (≥ 0.3 from the faces) | ✅ |
+  | Set (SetReady / SetExtend) | box 4.6 × 3.2 × 3, root → +3.2 | hands and head inside | ✅ |
+  | Dive (DiveFlight) | box 3.5 × 2 × 5 at (0, −1.5, −1.5) | hands, forearms, head and chest inside | ✅ |
+  | Block (Block) | box 4.6 × 3 × 1.2, +1.7 → +4.7 | hands inside at +2.21 (head 0.13 below) | ✅ — top is ~2.3 above the hand tips (lenient) |
+  | Spike / Feint (SpikeAction) | sphere r 5 at (0, +3, −1) | R hand at (+1.63, +2.12, −1.05): 1.86 from the centre, inside | ✅ registers — centre is on the midline, not the hand |
+  | **Floater serve (ServePunch)** | **sphere r 1.5 at (0, +5, −1)** | **R hand at (+1.69, +1.98, −1.27): 3.47 from the centre** | ❌ |
+
+  The highest any R15 hand can reach on this rig is ≈ +2.35 above the root centre (shoulder joint +0.75, joint → hand centre ≈ 1.6). The serve
+  sphere spans +3.5 … +6.5, so **the ball is always hit 1–4 studs above the hand**: the punch never meets the ball. (T-048 placed the sphere
+  under the toss apex, Hold +1.5 + toss 4, on the classic rig, before the T-062 rig and the T-070 poses.)
+- **Spec:**
+  1. **Serve sphere on the hand.**
+     - New `Serve.HandRight` (studs, + = the hitting side). Set `HandUp` / `HandForward` / `HandRight` so `TouchMath.serveHand` is within
+       **0.3** of the `ServePunch` right-hand centre on the T062 rig (expected ≈ +2.0 up / +1.3 forward / +1.7 right; fit it, don't copy these).
+     - `HitRadius` 1.5 and `FloaterTossHeight` 4 are unchanged. The toss still peaks at +5.5, then falls ≈ 3.5 studs into the hand (≈ 0.18 s later),
+       which is the real floater (hit on the way down, at full reach).
+     - `serveSweep*`, ActionController's serve press and `buildServe` all use the new contact. Check the T-048 / T-070 serve tests and the
+       net-crossing solve still pass. A lower contact may need a steeper launch: report the serve's net clearance before and after.
+     - Add `Serve.HandUp` / `HandForward` / `HandRight` to TuneList → Serve.
+  2. **Draw the serve sphere** in HitboxVisualizer (kind "Serve": a Ball part at `serveHand`, lit while the own toss is live), so it can be seen.
+  3. **`tests/HitboxBody.spec.luau` (new, guards it from now on).** For each touch, at its contact pose on the T062 rig:
+     - Receive (ReceiveContact): forearms inside the receive box.
+     - Set (SetExtend): hands inside the set box.
+     - Block (Block): hands inside the block box.
+     - Dive (DiveFlight): hands inside the dive box.
+     - Spike (SpikeAction) and Feint: right hand inside the spike sphere.
+     - Serve (ServePunch): right hand within 0.3 of the serve sphere centre.
+     - Any later pose / hitbox change that breaks one of these fails CI.
+  4. **Not changed without the human (asked 11:05 PM):**
+     - the spike sphere centre (midline +3 / +1 forward vs the hand at +1.6 right / +2.1 up);
+     - the block box height (top ~2.3 above the hand tips).
+     Both still register correctly; they are just lenient. Leave them as they are unless an answer comes in.
+- **Tests:** the HitboxBody spec above; serve tests re-run; ServeSweep rows at the new centre ± (HitRadius ± 0.05).
+- **Playtest:** see X-009, plus a floater serve with the hitbox visualizer on: a capture at the hit frame with the ball touching the hand (≤ 0.5
+  stud gap). Console clean.
 
 ### T-079 — Harness and lint guards for the bug classes: 30 / 60 / 144 fps rows, clock-discipline lint, float32-time lint (human)
 - **Status:** OPEN — **lane B** (no Studio). If Coder B isn't running, Coder A does it after R-038, before T-078.
