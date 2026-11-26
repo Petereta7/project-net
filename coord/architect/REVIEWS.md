@@ -578,6 +578,35 @@
   (attribute false) is set before SetTrajectory, so at 0 lag there is no frame with both or neither ball; prediction timeout / reject paths
   are fine for touches (auth always non-nil there).
 
+### R-040 — minor (rotating spot-check #8 with the A–L sweep: CharacterController dive + PlayerStateService; classes A, B, C) — near the stamina cost a dive can play on the client while the server refuses it, and the player gets no feedback
+- **Status:** OPEN — queue with the gameplay fixes (after T-079); lane B (pure + server + client), Pass lane A at lag 0.1.
+- **Problem:**
+  - Client (`CharacterController` tryDive line 311) checks `DiveMath.canAfford(serverStamina, …)`. `serverStamina` is the last `PlayerState`
+    payload (class B), which is one network trip old; while sprinting the real value is already ~12.3 × latency lower (≈ 1.2 at 100 ms).
+  - Server (`PlayerStateService` line 199) spends `DiveCost` (15) at **receipt** time `t` (class A), so sprint drain during the trip counts against
+    the dive.
+  - With stamina just above 15 the client lunges (client-owned physics: the player really moves), but the server refuses. The log shows
+    `[NET] Dive refused`, the server opens no dive box, and every dive touch is then rejected (class C: no feedback). It looks like "my dive went
+    through the ball".
+- **Fix:**
+  1. Server: judge the cost at the dive's time. Add `Stamina.valueAt(state, at, now, sprintingSince?)`, or more simply allow the shortfall that
+     happened during the trip: refuse only if `stamina + SprintCostPerSecond × (now − at) × (sprinting and 1 or 0) < cost`. Here `at` is the
+     clamped `diveAt` (already ≤ MaxRewind), and the extra is capped at `SprintCost × MaxRewind`. Then spend (it can go to 0, never below).
+  2. Server → client on refusal: `Net.ActionRejected { kind = "dive", reason = "stamina" }` (or reuse TouchRejected with a kind). Client:
+     `CharacterController:CancelDive()` stops the lunge, restores HipHeight / WalkSpeed / AutoRotate and ends the dive pose with the recover
+     one-shot. Class D exit, the same path as a normal dive end.
+  3. Client: predict stamina between payloads. `predicted = serverStamina − SprintCost × (localNow − payloadAt)` while sprinting (regen
+     after RegenDelay otherwise), clamped 0–Max. Use it for canAfford and for the HUD bar. Pure: `Stamina.predict(value, sprinting, since,
+     now)`.
+- **Tests:**
+  - `Stamina.predict` table (sprinting, idle before / after RegenDelay, clamps).
+  - Server allowance table: stamina 14.5, sprinting, `now − at` = 0.1 → accepted; 13.0 → refused; not sprinting 14.9 → refused.
+  - Cancel-dive state table: every flag the dive set is restored.
+  - InputWindows row "Dive press × stamina crossing DiveCost while sprinting" −3…+3 frames: client and server agree in every cell.
+- **Pass (Studio):** IncomingReplicationLag 0.1, sprint down to ~16 and dive:
+  - accepted, with no `Dive refused`;
+  - force a refusal (set stamina 5 via the debug op): the lunge cancels within one trip and the recover pose plays.
+
 ### R-039 — minor (first bug-class sweep, class D exit paths, on T-067) — a character that respawns during a freeze isn't frozen; a practice change during a freeze drops the wrong ball
 - **Status:** OPEN — fold into T-068 (same files, lane A).
 - **Problem 1 (`TechniqueService` holdRoots line 90 / `FreezeController` onFreeze line 70):** roots are anchored once, at the freeze start. If any
