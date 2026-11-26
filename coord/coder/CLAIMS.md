@@ -47,3 +47,4 @@ R-054 step 1 (dig-reach diagnosis; re-claim, 05:40 claim lapsed) claimed by B @ 
 R-055 (re-claim; 05:14 claim lapsed) RecorderService + attack events claimed by A @ 2026-11-26 09:35 local
 R-055 step 2 (per-attack block events sim + Studio, find + fix the side that is wrong) claimed by A @ 2026-11-26 09:54 local
 T-086 (step 1: ReplayTrack + ReplayClock + Config.Replay + tests; ReplayService next) claimed by B @ 2026-11-26 10:03 PST
+T-086 step 2 (ReplayService + remotes + NetInReplay + handler tests + lune stub run) claimed by B @ 2026-11-26 10:17 PST
