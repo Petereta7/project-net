@@ -578,6 +578,24 @@
   (attribute false) is set before SetTrajectory, so at 0 lag there is no frame with both or neither ball; prediction timeout / reject paths
   are fine for touches (auth always non-nil there).
 
+### R-039 — minor (first bug-class sweep, class D exit paths, on T-067) — a character that respawns during a freeze isn't frozen; a practice change during a freeze drops the wrong ball
+- **Status:** OPEN — fold into T-068 (same files, lane A).
+- **Problem 1 (`TechniqueService` holdRoots line 90 / `FreezeController` onFreeze line 70):** roots are anchored once, at the freeze start. If any
+  player other than the hitter resets / respawns in the 2 s (the hitter's own reset ends the freeze, fine), the **new** character is not anchored on
+  the server or on its client, so it falls / walks while everyone else is frozen. The stale `held` / `heldRoot` entry is then skipped at the
+  unfreeze. A player who joins mid-freeze is anchored by the client (`Start` checks) but not by the server.
+- **Problem 2 (`endFreeze` line 128):** the timeout drops **whatever** `BallService:GetLiveTrajectory()` returns. If the practice mode changes or
+  PracticeService launches a new ball during the freeze (the P menu still works; server-side mode changes aren't blocked), the new ball is
+  dropped and marked `spike_lost`.
+- **Fix:**
+  1. While `freeze` is active, `Players.PlayerAdded` / each player's `CharacterAdded` → anchor the new root and add it to `state.held` with zero
+     velocity (server); `FreezeController` does the same for its own new character (`LocalPlayer.CharacterAdded` while `GameClock.isFrozen()`).
+  2. Store the frozen trajectory in the freeze state (`state.traj = traj`) and drop only if `BallService:GetLiveTrajectory() == state.traj`.
+     Otherwise just unfreeze, with no drop and no spike_lost. `PracticeService:SetMode` during a freeze → `endFreeze("practice")`.
+- **Tests:** a class-D table for the freeze state: for each exit (pick, timeout, hitter dies, hitter leaves, other player respawns, other player
+  joins, practice change, new ball launched), give the expected anchors, drop and spike_lost. Pure where possible (a `TechniqueMath.freezeExit`
+  decision); the rest goes in T-068's Studio Pass (reset a second player's character mid-freeze in the 2-player run).
+
 ### R-038 — major (feel of the ability online; from the T-067 review) — the Stillpoint freeze starts one network trip late, so the ball and the hitter keep moving, then snap back
 - **Status:** OPEN — lane A, right after T-068 (before T-078). Pure parts lane-B compatible.
 - **Problem (Coder's own note in T-067 STATUS + `TechniqueService` / `FreezeController` / `GameClock`):** the server freezes at its **receipt** time and

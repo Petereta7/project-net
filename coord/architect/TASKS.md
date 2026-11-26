@@ -2068,7 +2068,7 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   **Owed, moved into T-068's Pass:** (a) the InputWindows rows at the freeze edges (standing rule 3: Technique1 × charge start / × LMB release /
   × landing; touch press × freeze start / × unfreeze; pick × timeout) — required, not optional; (b) one freeze from **real input** (InputInject
   Jump → hold PrimaryHit → Technique1 with the practice ball in range), not the debug bridge; (c) why `not_airborne` fired 0.12 s after take-off
-  (history flag or the bridge's root?) — one line in STATUS. Late freeze start on the client → **R-038**.
+  (history flag or the bridge's root?) — one line in STATUS. Late freeze start on the client → **R-038**. Respawn / practice change mid-freeze → **R-039** (fold into T-068).
 - **Added 10:00 PM PST:** practice testing needs repeat presses — while any practice mode is on, the cooldown is
   `Techniques.Stillpoint.PracticeCooldown` (TUNE, 3 s, TuneList) instead of 90. Readout line on every activation / reject:
   `[NET] Stillpoint <accepted|rejected reason> (cooldown left x.x s)`.
