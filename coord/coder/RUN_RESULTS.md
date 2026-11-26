@@ -167,3 +167,67 @@ Studio is still in a Play session this iteration. Not stopped; left for an idle-
   `GetExtentsSize` Y = 6.31 (hair / hat).
 - `Config.Court.NetHeight` = 7.5 → **7.5 / 5.176 = 1.449**, inside your 1.3–1.5 SPIKED estimate (≈ 1.40). Scaled back to BodyHeightScale 1.0
   (≈ 5.18 / 1.05 ≈ 4.93, rough, since head and limbs don't all scale alike) it would be ≈ 1.52. NetHeight not changed.
+
+### X-007 — results @ 41ad2cb — run (all items except the 2-client toss check)
+Studio idle in Edit, synced (`Config` has `RunMaxHeight`). I started Play and stopped it at the end. Input via `NetDebugClient.InputInject`
+(PracticeServe, PrimaryHit) and `CameraLook` (yaw −90 = facing +X); a client listener on `Net.BallTrajectory` read the broadcast serve and
+recomputed `TouchMath.serveNetCrossingY` (= what buildServe used) from the contact + aim. Spot (−48, 3.15, 0), toss p0 (−47, 4.60, 0) v0 (0, 25.298, 0).
+
+| serve | contact | v0 | net crossing t / y | buildServe y | T / Tclear | landing (log) | target |
+|---|---|---|---|---|---|---|---|
+| level 1 (first try) | (−47.00, 8.50, 0) | (94.886, 34.844, 0) | — | — | 1.000 | IN B (39.00, 0.75, 0) 1.000 s | (39, 0.75, 0) ✅ |
+| level 2 | (−47.00, 8.589, 0) | (94.886, 34.750, 0) | 0.5216 / **14.761** | 14.761 | 1.000 / 0.705 | IN B (39.00, 0.75, 0) 1.000 s | (39, 0.75, 0) ✅ |
+| level 3 | (−47.00, 8.590, 0) | (94.886, 34.749, 0) | 0.5216 / **14.762** | 14.762 | 1.000 / 0.705 | IN B (39.00, 0.75, 0) 1.000 s | ✅ |
+| pitch-up (80 = CameraController MaxPitch) | (−47.00, 8.587, 0) | (57.822, 39.481, 0) | 0.8871 / **9.500** | 9.500 | **1.091 / 1.091** | IN B (9.67, 0.75, 0) 1.091 s | (9.667, 0.75, 0) ✅ |
+| yaw 60° sideways | (−47.50, 8.589, −0.87) | (95.438, 34.750, −55.101) | 0.5243 / 14.734 | 14.734 | 1.000 / 0.707 | **Antenna fault** (0, 14.73, −28.29) 0.524 s | (39, 0.75, −50.81) |
+
+- Net top 7.5 + NetClearance 2 = 9.5: the pitch-up serve crosses at exactly 9.500 (Tclear search), level serves 14.76. Measured == buildServe in every row.
+- Sideways: aim clamped to 30° (v0 z/x = −0.5774 = tan 30° ✅). At full depth a 30° serve targets z −50.8, so it hits the antenna (z −28.29) —
+  correct physics, but it means MaxYawDegrees 30 at LongDepth 39 is always out / antenna. Design note, not changed.
+- All hits: rewind 0.048–0.050 s, root offset 0.00, reconcile correction 0.000, reply 0.049–0.050 s; hit 0.27–0.33 s after the toss.
+- **Foot fault:** root moved to x −43.5 (inside the −45 baseline) before the toss → `[NET] Serve fault: foot_fault (x = -43.50, Peter3ta)`,
+  `Touch rejected Serve: foot_fault`, client `Reconcile Toss (another touch won): correction 7.765`, the toss dropped straight down
+  (`landed IN side A at (-42.50, 0.75, 0)`), then practice reset (ball given back at −48) ✅.
+- **Missed toss:** toss, no hit → `landed OUT side A at (-47.00, 0.75, 0.00), 0.759 s` + `[NET] Serve fault: missed_toss (Peter3ta)`, reset ✅.
+- **Second client's receive on the toss: not run** — MCP's start_stop_play starts a 1-player session only (Test → Clients 2 is manual).
+  Covered offline by the `tossTouchReason` tests; left for the human.
+- **Console:** clean on server and client except the known `rbxassetid://203785492` lines.
+
+### X-005 — results @ 41ad2cb — run (Studio idle in Edit; Play started and stopped by me)
+**2. T-046 harness rows** (`tools/pose_harness.luau` pasted, ONLY = the 12 poses T-056 touched, plus a live `feet` = ankle-attachment spacing
+along the LowerTorso right axis). Every row **FIT**; live feet match the offline `spacing_fit` numbers to 0.01–0.04:
+
+| pose | feet (live) | T-056 offline | toe-out L / R | worst Δ (tol) |
+|---|---|---|---|---|
+| SetReady | 1.61 | 1.61 | 11.1 / 12.8 | 5.0 (8) FIT |
+| SetExtend | 1.71 | 1.71 | 11.6 / 11.9 | 5.0 (8) FIT |
+| BackSetExtend | 1.72 | 1.72 | 11.6 / 11.6 | 7.5 (8) FIT (abduction 17.5 / 25, upperArm 162.5 / 170) |
+| Dip | 1.69 | 1.69 | 9.3 / 9.3 | 5.0 (8) FIT |
+| Takeoff | 1.57 | 1.57 | 7.0 / 7.0 | 1.3 (8) FIT |
+| Airborne (no targets) | 1.62 | 1.62 | — | — |
+| Landing | 1.61 | 1.62 | 7.3 / 7.3 | 5.0 (8) FIT |
+| SpikeCocked | 1.73 | 1.70 | n/a (foot back) | 4.8 (12) FIT, bow FIT |
+| SpikeAction | 1.72 | 1.69 | 12.1 / −8.1 | 1.2 (12) FIT |
+| SpikeFollow | 1.72 | 1.69 | 9.6 / −10.4 | 8.1 (12) FIT (R.upperArm 48.1 / 40) |
+| Feint | 1.71 | 1.71 | 9.8 / 9.8 | 0.6 (12) FIT |
+| Block | 1.70 | 1.70 | 7.9 / 7.9 | 3.0 (8) FIT |
+| BlockLanding | 1.61 | 1.62 | 7.3 / 7.3 | 0.0 (8) FIT |
+
+**1. Front-view captures** (hitbox visuals hidden via LocalTransparencyModifier, camera yaw 180 / pitch −8 in front of the character at
+(−20, 3.15, 5) facing −Z): `X005_Takeoff_front` (feet 1.57, arms up, legs visibly apart), `X005_Airborne_front` (apex hold, feet 1.62),
+`X005_SpikeCocked_front` (feet 1.73, knees bent, hitting arm drawn up/back, trunk turned), `X005_Block_front` (feet 1.70, both arms up),
+`X005_Landing_front` (feet 1.61, knees bent). These are **forced poses on the floor** (NetAnimForce), not frames grabbed mid-jump: MCP
+capture latency (≈ 1 s per call) is longer than the 0.93 s jump. No leg crossing or knee contact in any of them.
+**3. Take-off / landing timing** (Heartbeat frame counter, Humanoid.StateChanged, BodyAnimator `NetAnimTrace` one-shot field), 2 standing full jumps:
+
+| jump | Space up | Jumping | Freefall | Takeoff one-shot starts | Landed | Landing one-shot starts |
+|---|---|---|---|---|---|---|
+| 1 | f86 | f87 | f88 | **f90 (+3)** ❌ | f143 | f144 (+1) ✅ |
+| 2 | f266 | f267 | f268 | **f270 (+3)** ❌ | f323 | f324 (+1) ✅ |
+
+Landing is within one frame. **Take-off starts 3 frames (~50 ms at 60 fps) after Jumping**, not ≤ 1. Likely cause (not changed, diagnostic
+only): `stepCharacter` starts Takeoff on the first frame `isAirborne` is true **and** `velocity.Y > JumpMath.LAUNCH_VY`; the Humanoid state
+flips to Jumping a frame or two before the root's replicated/assembly velocity passes that threshold. The trace attribute is read on Heartbeat,
+so up to one of those frames can be sampling order. Fix candidate: also start Takeoff on Humanoid.Jumping for the local character. Say if you
+want a task.
+**4. Console:** clean except the known `rbxassetid://203785492` lines.
