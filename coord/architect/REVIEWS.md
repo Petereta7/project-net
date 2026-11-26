@@ -578,6 +578,29 @@
   (attribute false) is set before SetTrajectory, so at 0 lag there is no frame with both or neither ball; prediction timeout / reject paths
   are fine for touches (auth always non-nil there).
 
+### R-052 — minor (T-082 Pass note; class B mirrored state / class H) — the practice label is the client's guess, never the server's state
+- **Status:** OPEN — **Coder A, with A-047's label bullet in T-083 in-game** (this is the exact fix for it; no separate iteration needed).
+- **Problem (`src/client/Controllers/PracticeController.luau` lines 41–43, 86–103):** `currentMode` and `opponents` are local variables the
+  client changes **when it sends** a PracticeCommand / PracticeDummies request. The server never confirms them. So the label is wrong whenever
+  the server's state changes for another reason, or the request is refused:
+  - BotDebug `mode` (the T-082 Pass saw "Practice: Off" with Bots3 on);
+  - BotService removing the bots when the ball machine starts (the client *assumes* this at line 99);
+  - a second player pressing key 4 / a mode key (bots live in one server-wide `Workspace.NetBots`; the other player's label never changes);
+  - a respawn or rejoin (the label resets to "Off" in `createLabel`, the server keeps its mode);
+  - a rejected or rate-limited request.
+- **Fix:**
+  - The server owns both values and publishes them as attributes on every change, from every path (key 4, mode keys, BotDebug, machine start,
+    player leaving): `Workspace:SetAttribute("NetPracticeOpponents", "Off" | "Dummies" | "Bots1" | "Bots3" | "Bots6")` (server-wide, like the
+    bots) and `player:SetAttribute("NetPracticeMode", <mode>)` (per player, if the machine is per player; if it is server-wide, put it on
+    Workspace too, and say which in STATUS). Strings only (class J).
+  - The client sends requests and renders **only** from the attributes (`GetAttributeChangedSignal` + the current value at start / respawn).
+    `nextOpponents` is computed from the attribute, not a local copy.
+  - Small, same change: the client's `[NET] Stillpoint freeze by -<id>` line prints the bot's name (look up `NetBotId` in `Workspace.NetBots`),
+    and the duplicate unfreeze print goes away (T-082 notes).
+- **Tests:** a pure `PracticeMath.label(mode, opponents)` table (the strings the label shows); `nextOpponents` from each value. Studio: key 4
+  through all five values, BotDebug `mode Bots3` → the label says "vs 3 bots" within one frame of the attribute; 2 players: player 2 presses
+  key 4 → player 1's label changes too.
+
 ### R-051 — minor (spot-check #14: ActionController after R-046, class D) — a teleport turns the relative-motion sweep into a huge fake ball move
 - **Status:** OPEN — Coder B (pure TouchMath + one call site each); small.
 - **Problem:** R-046's `TouchMath.relativeSegment` / `bodySegment` shift the ball's previous position by the root's displacement since the last

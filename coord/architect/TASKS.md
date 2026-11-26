@@ -2169,7 +2169,14 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   not a loosened invariant.
 
 ### T-082 — Bot players in Studio: server-driven characters that receive / set / spike / block, replacing the frozen dummies (human)
-- **Status:** OPEN — **lane A, right after R-042 + A-044** (before X-009). **Includes R-044 (bots go through a virtual-latency queue — no zero-latency advantage on contested balls).**
+- **Status:** **ACCEPTED 4:10 AM PST 2026-11-26** (code 389d02b / 1f973f4 / f1207bf; Pass in four parts @ 1f973f4, d9d5127, d5eeb1f, 939aa3e).
+  - (a) you vs 3 bots, real input (InputInject + CameraLook autopilot, 225 s, 24 rallies): 11 / 11 receives accepted, 0 rejections, console clean.
+  - (b) Stillpoint vs a rising bot blocker: R-048's 10 / 10 edge picks (also at lag 0.1). Bots use Stillpoint: 3 bot freezes landed on the picked cell.
+  - (c) bot despawn mid-freeze + human reset mid-bot-freeze: held, no drift, clean exits; lag 0.1 bot freeze OK. R-044: 10 / 10 human-first contests.
+  - **Carried over, not blocking:** the 0–24 balance → A-047 (fair teams + `Bot.PracticeDifficulty`, in T-083 in-game); the practice label →
+    A-047's last bullet, exact fix in **R-052**; bot set / spike / block animation captures (only a bump-stance capture so far) → T-083's Studio
+    runs; R-046's X-009 jumping-blocker rows (Coder A claimed 4:02 AM).
+- **Was:** OPEN — lane A, right after R-042 + A-044 (before X-009). Includes R-044 (bots go through a virtual-latency queue — no zero-latency advantage on contested balls).
 - **Milestone:** M5 / techniques + practice
 - **Why:** human, 2026-11-25 11:50 PM PST, approved. Three uses:
   - Stillpoint can be tested against blockers that **really jump** (R-042's moving-defender case, which anchored dummies can't show).
