@@ -446,3 +446,38 @@
   landing → normal; Recharge held → nothing.
 - **Pass (Studio):** jump, press Space at landing − 3 / −1 / +0 / +1 frames and hold 0.3 s → a charged jump every time, JumpCharge dip pose
   within one frame of touchdown (standing animation rule).
+
+### R-031 — major (pose late; rotating spot-check, BodyAnimator) — re-jump released on the first input after touchdown: no Takeoff, a stray Landing, Takeoff 2–3 frames late
+- **Status:** OPEN (lane B for the helper + harness row, first in lane B; the Studio pass is owed to lane A. T-072 (e) made this window reachable: a Space held from the air now charges on the touchdown frame)
+- **Problem (BodyAnimator.luau ~664–678 and the `StateChanged` hook ~951–959):** the local Takeoff one-shot starts from
+  `Humanoid.StateChanged → Jumping` only if `PoseMath.stateTakeoff(st.jumpShot, st.airborne)`, and `st.airborne` / `st.jumpShot` are only
+  refreshed in `stepCharacter` (PreSimulation). Timeline for a Space held through touchdown and released one frame later:
+  physics of frame L sets FloorMaterial ≠ Air → Heartbeat L: CharacterController starts the charge (T-072 e) → input phase of L+1: release →
+  `releaseJump` → `ChangeState(Jumping)` → the hook runs **before** BodyAnimator's L+1 step, so it still sees `st.airborne = true,
+  st.jumpShot = true` (the previous jump) → `stateTakeoff` = false, no Takeoff. Then PreSimulation L+1 sees the floor → **Landing** one-shot
+  (the previous flight was ≥ LandMinAir) and `jumpShot = false`; the root leaves the floor at L+2/L+3 → `edgeTakeoff` finally starts Takeoff
+  **2–3 frames after the gameplay take-off**, with a Landing absorb flashed in between. Same for any jump whose `Jumping` arrives before the
+  animator has processed the landing. (If `StateChanged` turns out to fire after PreSimulation in this order, the bug can't happen — the Studio
+  check below decides; report either way.)
+- **Fix:** a pure helper `PoseMath.localJumpEdge(stAirborne, jumpShot, floorAirborne) → (landedFirst: boolean, startTakeoff: boolean)`: in the
+  Jumping hook, read the floor now (`isAirborne(st, true)`); if `st.airborne` and the floor says grounded, this frame's landing hasn't been
+  processed yet → settle it first (`st.airborne = false`, `st.jumpShot = false`, `st.approach = false`, **no** Landing one-shot — the take-off
+  replaces it), then `startTakeoff`. The PreSimulation edge must then see no landing edge (st.airborne already false) and no second Takeoff
+  (`jumpShot` true). Keep `stateTakeoff`'s "already in the air with this jump's take-off running" rule for genuine mid-air Jumping events.
+- **Tests:** helper table: (airborne, shot running, floor grounded) → land-then-takeoff; (grounded, no shot) → takeoff; (airborne, shot, floor
+  airborne) → none. Add an InputSim / InputWindows row **"Jump release × Landed (Space held from the air)" at −3 … +3** that also drives the
+  animator edge logic: Takeoff on frame max(release, landing) + ≤ 1, never a Landing one-shot after a release on the floor, exactly one Takeoff.
+- **Pass (Studio):** hold Space from the air, release on touchdown +1 / +2 / +3 frames (InputInject): `NetAnimTakeoffAt` ≤ 1 frame after the
+  release, `NetAnimLastShot` never `Landing` between them. Before/after timeline in STATUS (standing rule 2).
+
+### R-032 — minor (input dropped; a T-072 matrix "d" cell I don't accept) — Set pressed in the last frames of a dive is lost
+- **Status:** OPEN (lane B; can share an iteration with the A-042 serve-toss fix — same file)
+- **Problem 1 (InputLogic.onInput line 165):** every press while `env.diving` returns `{}`. Jump, Dive, held RMB and held LMB already carry
+  over the dive end (T-072 d / e), but F / R are press-only: a Set pressed 1–3 frames before the recovery ends is silently lost, while the same
+  press 1 frame later arms the set buffer. Matrix row "SetForward press × dive end" −3…−1 = d; that's a dropped input, not a design.
+- **Fix 1:** `Dive.PressCarry` (`TUNE 0.10 s`, in TuneList → Dive): a SetForward / SetBackward press while diving with
+  `DiveMath` remaining time ≤ PressCarry is remembered (`s.carrySet = "Set" | "BackSet"`, last press wins); the `DiveResume` frame in `step`
+  emits it (→ `trySet`, which fires now or arms Set.BufferTime as usual). Earlier presses stay locked (T-024). Needs `env.diveRemaining`
+  (seconds, 0 when not diving). Clear `carrySet` on reset / dive start.
+- **Tests:** InputWindows: "SetForward press × dive end" −3…+3 all ✓ (one set, on the DiveResume frame for −3…−1); a press at end − 0.2 s
+  stays dropped (d, T-024). 0 gaps.

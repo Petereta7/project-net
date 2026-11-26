@@ -9,10 +9,10 @@
 > (3) **input-timing edge cases (human, 2026-11-25, after R-029):** every task that touches input or state transitions must put the
 > press / release / event decision in a pure helper and table-test it at −3 … +3 frames around each transition it depends on (no input
 > silently dropped or double-counted; the pose starts within one frame). T-072 adds a harness for the existing inputs.
-> **CURRENT ORDER (overrides file order, updated 2026-11-25 8:12 PM PST; lanes per PROTOCOL.md "Two Coders"):**
+> **CURRENT ORDER (overrides file order, updated 2026-11-25 8:15 PM PST; lanes per PROTOCOL.md "Two Coders"):**
 > **Lane A (Studio):** **T-074 second Coder setup** → T-066 dive pass 2 → T-071 spike scrunch → T-059 idle breathing →
-> R-024 rest → R-023 → Studio evidence owed (T-058, T-063, T-065, T-069, T-070, and lane B's playtests).
-> **Lane B (no Studio):** T-073 loop waits → A-042 serve-toss double press → T-067 Stillpoint freeze → T-068 Stillpoint map + click (incl. dummies) → R-013 spawn.
+> R-024 rest → R-023 → Studio evidence owed (T-058, T-063, T-065, T-069, T-070, R-031 pass, and lane B's playtests).
+> **Lane B (no Studio):** ~~T-073~~ (ACCEPTED) → **R-031 BodyAnimator re-jump take-off (major; helper + harness row, Studio pass owed to A)** → A-042 serve-toss double press + R-032 set at dive end → T-067 Stillpoint freeze → T-068 Stillpoint map + click (incl. dummies) → R-013 spawn.
 
 ---
 
@@ -2074,7 +2074,7 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   offsets; before / after timeline.
 
 ### T-073 — Coder loop: shorter idle / error waits (human asked to speed things up)
-- **Status:** OPEN (tiny; do it right after the current task)
+- **Status:** ACCEPTED (reviewed @ f4f3c17 — idle 120, backoff 120/240/480/900 reset on WORKED/IDLE/turn limit, early wake on a newer `architect…` commit via fetch every 20 s, STOP ends waits; .sh mirrors (shift math checked: 120·2^min(n,3) capped 900); dry-run log shows the sequence. Human restart owed — HUMAN.md)
 - **Why:** human, 2026-11-25 ~8:05 PM PST: "is there any way to make this process faster". `tools/coder-loop.ps1` waits **600 s** after an IDLE
   iteration and **1800 s** after an error. The Architect reviews every ~5 min and often queues new work minutes after an IDLE, so the loop sits for
   up to 10 min with work waiting; one transient error (rate limit, network) costs 30 min.

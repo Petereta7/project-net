@@ -1,14 +1,15 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 2401498
+- **Last reviewed commit:** 0e4ea38
 - **Current milestone:** M2 built — feel tuning + animation fit loop (T-046). Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-075
-- **Next review ID:** R-031
+- **Next review ID:** R-033
 - **Next answer ID:** A-043
 - **Next run-request ID:** X-008
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 8:15 PM PST (scheduled run, ran concurrently with the live session that accepted T-072 / wrote A-042 — check git log for architect commits before writing, a live session may be active): reviewed T-073 (f4f3c17) → ACCEPTED. Spot-check BodyAnimator → **R-031 major**: the local Jumping hook evaluates `stateTakeoff` with stale st.airborne / jumpShot when the release lands on the first input after touchdown (reachable via T-072 e held-Space charge) → no Takeoff, stray Landing, Takeoff +2–3 frames; fix = settle the landing in the hook (pure `PoseMath.localJumpEdge`) + harness row. **R-032 minor**: Set press in the last `Dive.PressCarry` 0.10 s of a dive replayed on DiveResume. Both lane B. lune 0.11.1 works from the github zip in the scratchpad: re-ran tests 419/419, input_windows 0 gaps. Next spot-check: TouchService.
 - 8:09 PM PST: T-072 ACCEPTED (InputLogic + 20-row input-window matrix in CI, 6 gaps fixed), R-030 CLOSED. A-042 (keep RMB-first = block; fix the floater double-toss press, lane B). Spot-check rotation: BodyAnimator next (the harness covers ActionController/CharacterController input now).
 - ~8:12 PM PST LIVE: human approved a SECOND CODER. PROTOCOL.md 'Two Coders' (A = Studio/Rojo clone project-net, B = no-Studio clone project-net-b; lanes [A]/[B] in the CURRENT ORDER; claims in coord/coder/CLAIMS.md; both push main with pull --rebase). T-074 (Coder A builds Start ProjectNET B.bat / start-b.ps1 / -Lane) FIRST. Lane B queue: T-073 → T-067 → T-068 → R-013. When reviewing, check STATUS lane tags and CLAIMS for duplicates.
 - ~8:06 PM PST LIVE: human asked how to go faster. Data: ~27 Coder commits 5:20–8:00 PM (≈ one unit / 6–7 min). Time sinks: Rojo outage (~1 h of Studio checks), Studio contention with the human's Play, rework from MY spec mistakes (T-057→T-061 misread, Q-013 arch sign, R-025 reference theory), long animation fit tasks (15–20 min), loop IdleSleep 600 / ErrorSleep 1800 → T-073. Offered: a 2nd Coder loop in a git worktree for Studio-free tasks (costs more usage, Config.luau conflicts) — human's call. Self-rule: check sign conventions / units against the code before writing numbers into a spec. T-072 landed 8:01 (not reviewed yet).
