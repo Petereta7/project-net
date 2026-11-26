@@ -4417,7 +4417,7 @@ Stillpoint 118 uses -> point 91.5 %     invariant failures 0     rejected touche
   existing PlaceOwner GetRankInGroupAsync deprecation note).
 - **Studio:** none needed (pure). Optional lane A smoke: practice-mode change with a ball in the air → no touch from the PivotTo.
 - **Next for Coder B:** R-040 (dive stamina edge), then R-045 (+ rewindTime NaN guard).
-### T-083 IN-GAME (BotService ↔ BotTeam 6v6) + A-047 fair teams + Bot.PracticeDifficulty + R-052 — DONE @ 07948ec (Coder A)
+### T-083 IN-GAME (BotService ↔ BotTeam 6v6) + A-047 fair teams + Bot.PracticeDifficulty + R-052 — DONE @ 5e24b3a (Coder A)
 - **What changed (BotService):** bodies carry their own `team` / `side`; `BotsN` spawns N opponents (`Bot1..N`, team B) and N − 1
   teammates (`Mate*`, team A, blue) with the human in lineup slot 2 (slot 1 in 1v1). Roles from `BotTeam.roleFor` (6v6 = 5-1).
   Both teams are planned each new trajectory by `BotBrain.assign` with their own difficulty (A-047: teammates 1, opponents
