@@ -3489,3 +3489,70 @@ added to HUMAN.md).
     the Serve one-shot's ServePunch key (t 0.1) puts the hand at the centre (0.04) at 0.634 s, 0.08 s later. At the hit frame the ball
     was 2.5 from the hand. → **Q-015** (proposed: start the punch early so ServePunch lands at contact). R-### candidate if you prefer a review.
 - **X-009 not run this iteration** (the 7-kind × 5-case boundary matrix is a full iteration on its own). It is next for Coder A, owed.
+
+### R-042 FIXED @ 9a6f6ef — Stillpoint map accuracy (chord sag, moving defenders, server pick snap) (Coder A)
+- **Fix 1, chord sag (`StillpointMath.pathCoveredByPrepared`):** each of the 8 coarse pieces gets a sag bound
+  `s = accel·dt²/8 + 0.05`, where accel = |g| + k·(|v0| + |g|·flight). For curved paths, 1.5× the measured mid-chord deviation is
+  added. Each piece then gets one of three outcomes:
+  - the chord touches a box **shrunk** by s: covered (the real path must touch the box);
+  - the chord misses the box **grown** by s: open;
+  - anything in between: the piece is split by `StillpointMath.REFINE_LEVELS = { 6, 5 }`. That is 8 × 6 × 5 = the 240-chord grid,
+    and the finest level is the plain chord test.
+
+  This is slightly different from the review's "re-test near the bounding radius in 8 sub-chords", for two reasons:
+  - 8 sub-chords (64 chords in all) still left 14 razor-edge cells different from the 240 reference in a 100-contact scan;
+  - refining every piece inside the bounding radius made the map 5× slower in Lune (140 → 700 ms).
+
+  With the three-way test the map takes 171 ms (was 140 ms) and agrees with the reference everywhere I checked.
+- **Offline accuracy (new `tests/StillpointAccuracy.spec.luau`):** map vs a 240-chord reference that uses blockSweepFraction /
+  receiveSweepFraction at tolerance 0:
+  - your 5 contacts: **0 cells differ**. The old plain 8-chord map *also* had 0 against my reference on those 5, so I couldn't
+    reproduce your 4-cell misses. My guess is that your reference used 60 Hz live chords offset from t0.
+  - So I scanned 100 contacts (X −1.5…−6, Y 11.5…15, Z −12…11) with the dummy blocker. The **old map was wrong in 283 cells and the
+    new map in 0.** Nearly all of the old map's errors were **false blue**: the chord sags *into* the box top on steep spikes from a
+    high contact. That is the opposite direction to your table.
+  - Two of those contacts are now in the spec: (−3.5, 13.5, 0) old 6 wrong → 0, and (−1.5, 15, 0) old 55 wrong → 0. The spec asserts
+    that the old map had misses, so the refinement test can't pass for nothing.
+  - A blocker plus 2 grounded receivers (one at Zone ×1.15): 0 differ.
+- **Fix 2, moving defenders:**
+  - **Server:** `Net.Freeze` carries `defenders = { [tostring(UserId)] = { pos, vel } }` (`Types.FreezeDefender`), taken from the
+    held roots. A root that was already anchored sends vel 0. The keys are strings so the table replicates as a dictionary.
+  - **Shared:** `StillpointMath.Defender.motion = { vel, g, w, c, floorY }`. For a moving defender the sweep tests the ball's move
+    relative to the root: each chord end minus `JumpMath.rootAt(pos, vel, t, g, w, c, floorY) − pos`, against the frozen boxes. The
+    sag bound gets the defender's g added.
+  - **New pure maths:** `JumpMath.riseAfter` / `rootAt` use the floated-jump gravity phase by phase (the same as timeToLand). The
+    root can't fall below floorY.
+  - **Client (`StillpointController.defendersFor`):** a player's root position comes from the payload, falling back to the local
+    root. Players who are airborne and moving get `motion`, with Workspace.Gravity and the tuned FloatTime / FloatGravityCut. Grounded
+    players and the dummies get no motion.
+  - **Tests:**
+    - riseAfter / rootAt: apex 7 / 3 at airTime / 2 and back at airTime; agrees with timeToLand; no-float / floor / g = 0 rows.
+    - A blocker frozen at the dummy height rising at vy +40, contact (−8, 15, 0): **582 cells are blue only behind its future box and
+      71 only behind its frozen box.** Every changed cell matches the moving reference, and the whole moving map is 0 off the reference.
+    - I couldn't use the spec's "2 studs below" setup: there the frozen-only set is empty, because the risen box still covers every
+      legal path the low box covered.
+    - A grounded receiver has a zero offset.
+- **Fix 3, the server snaps the pick:** `StillpointMath.pickTarget(target, side, CellSize)` runs pickTargetReason, then snapToCell.
+  An in-court point outside a grid cell is rejected as `out_of_court`. TechniqueService uses the snapped centre for buildSpikeTo and
+  the spike, with `Tune.get("Techniques.Stillpoint.CellSize")`, the same value the client map uses. A 6-row table in the spec covers
+  it (e.g. (10.3, 0.7) → (10.5, 1); (20.99, −3.4) → (20.5, −3); out of court; malformed; NaN).
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · lune **507 passed / 0 failed** (46 specs) ✅ · rojo build ✅. The suite now takes ≈60 s
+  because the reference is slow in Lune.
+- **Playtest (Studio idle in Edit, Rojo synced; I started and stopped Play myself):**
+  - **Setup:** `DummyDebug(true)` gave 6 dummies (blocker (1.5, 9, 0), receivers as in Config). The map came from the same
+    `StillpointMath.coverage` call the client makes, with the same defender rules as `defendersFor`. Contact (−4, 13, 4): 4 back,
+    off-centre. Result: 2658 cells, 1816 blue.
+  - **Spikes:** each one was launched live with `BallDebugLaunch(contact, buildSpikeTo(...).v0, nil, "Spike")` (Spike feel g 116 /
+    drag 0.65). DummyService's 60 Hz sweep decided the outcome.
+
+    | cells (X, Z) | colour | outcome |
+    |---|---|---|
+    | (19.5,0) (21.5,0) (23.5,−1) (25.5,−1) (27.5,−1) (29.5,−2) (31.5,−2) (33.5,−2) (35.5,−3) (37.5,−3) | blue (block), on the edge | **10/10 `[NET] Dummy block`** |
+    | the red neighbour (Z+1) of each: (19.5,1) (21.5,1) (23.5,0) (25.5,0) (27.5,0) (29.5,−1) (31.5,−1) (33.5,−1) (35.5,−2) (37.5,−2) | red, on the same edge | **10/10 landed IN on the cell centre, error 0.000, no block** |
+    | (17.5,22) (32.5,7) (46.5,10) | blue (receive) | path passes through Receiver1 / Receiver3 / Receiver3's box (240-chord check), landed on target |
+
+  - **Not covered by this run:**
+    - The real freeze → click path (verified in T-068's follow-up).
+    - The moving-defender path, which needs a second, real, airborne player. It joins the 2-player run already in HUMAN.md.
+  - Console: no errors, only the known `rbxassetid://203785492` lines. Studio was left in Edit.
+- **Next for Coder A:** X-009 (the hitbox boundary matrix), then R-038.

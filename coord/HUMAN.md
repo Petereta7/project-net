@@ -137,3 +137,6 @@
   separate locks and logs (`coord\coder\loop.lock`/`loop.log` vs `loop-b.lock`/`loop-b.log`). B needs no extra Claude Code permissions: it uses
   the same `.claude/settings.json` from git. Note: your local, uncommitted edit to `.claude/settings.json` (the rojo-ensure allow lines) is only
   in this clone. B doesn't need it, but commit it yourself if you want it kept. The A loop picks up the `-Lane A` header on its next restart.
+- (Coder A, R-042 @ 9a6f6ef) In the 2-player Stillpoint run, please add one check. Have the other player jump to block, and press
+  Stillpoint while they are still rising. The blue area on the map should sit where their hands **will** be, not where they froze.
+  Click a blue cell next to the red edge: it should be blocked.
