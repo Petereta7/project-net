@@ -52,6 +52,7 @@ function MatchRecord.record(
 		mapBlockSafety = o.mapBlockSafety,
 		gridPhase = o.gridPhase,
 		aimIgnoresBlock = o.aimIgnoresBlock,
+		aimCommit = o.aimCommit,
 		teams = teams,
 		rig = "T062",
 		snapEvery = MatchSim.SNAP_EVERY,
@@ -102,6 +103,7 @@ function MatchRecord.optionsOf(header: any): MatchSim.Options
 		mapBlockSafety = header.mapBlockSafety,
 		gridPhase = header.gridPhase,
 		aimIgnoresBlock = header.aimIgnoresBlock,
+		aimCommit = header.aimCommit,
 	}
 end
 

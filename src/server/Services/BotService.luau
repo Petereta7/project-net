@@ -1279,6 +1279,150 @@ local function opponentBoxes(team: Types.TeamId, gameT: number, side: number): {
 	return StillpointMath.defendersFromPayload(raw, side, gameT, { g = g, w = w, c = cut })
 end
 
+-- A-054 (T-090 part 8): the opponents of `team` (hitter on `side`) as the hitter reads them at game time `g`, carried
+-- to its planned contact `tc` (MatchSim's commitDefenders): a bot on its jump arc at tc (landed by then -> where it
+-- lands), a diver with no box, a grounded one at the net as its full block jump (BotBrain.projectGrounded); a player
+-- (team B's hitter) from its root now, BotBrain.projectSeen.
+local function commitDefenders(
+	team: Types.TeamId,
+	g: number,
+	tc: number,
+	side: number
+): { StillpointMath.Defender }
+	local raw: { [string]: any } = {}
+	local defending = -side
+	for _, b in bodies do
+		if b.team == team then
+			continue
+		end
+		local air = b.air
+		local pos, vel, airborne, block = b.pos, Vector3.zero, false, false
+		if air then
+			local tau = tc - air.t0
+			if tau < air.landAt then
+				pos = Vector3.new(
+					air.start.X + air.hvel.X * tau,
+					STAND + BotBrain.rise(air.vy0, tau),
+					air.start.Z + air.hvel.Z * tau
+				)
+				local vy = JumpMath.vyAfter(air.vy0, tau, BotBrain.G, BotBrain.window(), BotBrain.cut())
+				vel = air.hvel + Vector3.new(0, vy, 0)
+				airborne = true
+				block = TouchMath.blockActive(air.block or PlayerStateService:IsBlocking(b.bot), true, pos)
+			else
+				pos = Vector3.new(
+					air.start.X + air.hvel.X * air.landAt,
+					STAND,
+					air.start.Z + air.hvel.Z * air.landAt
+				)
+			end
+		elseif b.dive then
+			airborne = true
+		end
+		local zoneUntil = b.rig:GetAttribute("NetZoneUntil")
+		local seen = {
+			pos = pos,
+			vel = vel,
+			facing = TouchMath.flatUnit(b.facing) or BotBrain.netFacing(b.side),
+			airborne = airborne,
+			block = block,
+			zoneUntil = if type(zoneUntil) == "number" then zoneUntil else 0,
+			standY = STAND,
+		}
+		raw[tostring(b.bot.UserId)] = if air or b.dive
+			then seen
+			else BotBrain.projectGrounded(seen, defending)
+	end
+	local g0 = Workspace.Gravity
+	local cut = Tune.get("Jump.FloatGravityCut")
+	local gravity = { g = g0, w = JumpMath.windowFromTime(Tune.get("Jump.FloatTime"), g0, cut), c = cut }
+	if team ~= HUMAN_TEAM then
+		for _, player in Players:GetPlayers() do
+			local root = rootOf(player)
+			if root then
+				local character = root.Parent :: Model
+				local humanoid = character:FindFirstChildOfClass("Humanoid")
+				local standY = Court.FLOOR_Y + (if humanoid then humanoid.HipHeight else 2) + root.Size.Y / 2
+				local airborne =
+					StillpointMath.rootAirborne(root.Position.Y, standY, Config.Net.AirborneHeightMargin)
+				local zoneUntil = character:GetAttribute("NetZoneUntil")
+				raw[tostring(player.UserId)] = BotBrain.projectSeen({
+					pos = root.Position,
+					vel = root.AssemblyLinearVelocity,
+					facing = root.CFrame.LookVector,
+					airborne = airborne,
+					block = TouchMath.blockActive(
+						PlayerStateService:IsBlocking(player),
+						airborne,
+						root.Position
+					),
+					zoneUntil = if type(zoneUntil) == "number" then zoneUntil else 0,
+					standY = standY,
+				}, tc - g, defending, gravity)
+			end
+		end
+	end
+	return StillpointMath.defendersFromPayload(raw, side, tc, gravity)
+end
+
+-- A-054: every bot whose attack is due (BotBrain.aimCommitDue) picks its cell now, as MatchSim's commitAims: the
+-- predicted contact on the live ball at the planned contact, the charge its jump gives there, its power now, the
+-- contact-window check (BotBrain.commitContactTimes / pathsCovered, one 60 Hz step). spikeAimFor then uses it.
+local function commitAims(g: number)
+	local traj = BallService:GetLiveTrajectory()
+	if not traj then
+		return
+	end
+	for _, b in bodies do
+		local task = b.task
+		if b.passive or not task then
+			continue
+		end
+		local level = levelOf(b.team)
+		if not BotBrain.aimCommitDue(task, g, BotBrain.aimCommitLead(level)) then
+			continue
+		end
+		local tc = math.max(task.contactAt :: number, g)
+		local contact = Trajectory.positionAt(traj, tc)
+		local from = b.spikeFrom or task.jumpAt or tc
+		local power = PlayerStateService:GetPowerMultiplier(b.bot)
+		local speedPower = power
+			* TouchMath.spikeSpeed(TouchMath.spikeCharge(tc - from))
+			/ Tune.get("Spike.MaxSpeed")
+		local prepared = StillpointMath.prepare(commitDefenders(b.team, g, tc, b.side))
+		local others: { BotBrain.CommitContact } = {}
+		for _, t in BotBrain.commitContactTimes(traj, tc, 1 / 60, g) do
+			table.insert(others, {
+				p = Trajectory.positionAt(traj, t),
+				t = t,
+				prepared = StillpointMath.prepare(commitDefenders(b.team, g, t, b.side)),
+			})
+		end
+		local function covered(path: Traj, flight: number, cell: Vector3): boolean
+			return BotBrain.pathsCovered(path, flight, cell, others, speedPower, b.side, prepared)
+		end
+		local other = if b.team == HUMAN_TEAM then OPP_TEAM else HUMAN_TEAM
+		local aim, cell, margin, yaw = BotBrain.attackAim(
+			rng,
+			level,
+			contact,
+			speedPower,
+			b.side,
+			TouchMath.flatUnit(task.facing) or b.facing,
+			BotBrain.defenders(view(), other, BotBrain.reaction(level)),
+			covered
+		)
+		task.aimCommit =
+			{ at = g, version = 0, traj = traj, cell = cell, aim = aim, yaw = yaw, margin = margin }
+		bump("aim_commits")
+		RecorderService:Emit("decision", {
+			bot = b.bot.UserId,
+			action = "aim_commit",
+			params = { tc = tc, cell = cell, margin = margin, lead = (task.contactAt :: number) - g },
+		})
+	end
+end
+
 -- T-083: the spike aim, as MatchSim's: the best open cell against the opponents (BotBrain.attackAim by intercept
 -- margin), skipping paths their block boxes touch; T-081's random aim for a jump serve outside 6v6.
 local function spikeAimFor(b: Body, contact: Vector3, speedPower: number, look: Vector3, te: number): Vector3
@@ -1292,6 +1436,15 @@ local function spikeAimFor(b: Body, contact: Vector3, speedPower: number, look: 
 	local serve = b.task ~= nil and (b.task :: Task).kind == "jumpserve"
 	if serve and teamSize ~= 6 then
 		return (BotBrain.spikeAim(rng, contact, speedPower, b.side, look))
+	end
+	-- A-054: a committed attack spikes to its cell; it never re-reads the block at the contact.
+	local committed = if not serve and b.task then (b.task :: Task).aimCommit else nil
+	if committed and committed.traj == BallService:GetLiveTrajectory() then
+		bump("aim_committed")
+		return BotBrain.committedAim(committed, contact, speedPower, b.side)
+	end
+	if not serve then
+		bump("aim_uncommitted")
 	end
 	local other = if b.team == HUMAN_TEAM then OPP_TEAM else HUMAN_TEAM
 	local level = levelOf(b.team)
@@ -1458,6 +1611,7 @@ local function step()
 	for _, b in bodies do
 		stepBody(b, gPrev, g)
 	end
+	commitAims(g)
 	detectAll(gPrev, g)
 	deliver(g)
 end

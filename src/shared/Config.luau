@@ -371,6 +371,8 @@ local Config = {
 		-- T-090 team defence (read / shift / pre-dive / cover). Temperatures are in seconds of BotTeam.pathMargin.
 		ReadTemperature = 0.08, -- T-090 TUNE, s: softmax temperature of the defence's lane read (BotTeam.laneOdds)
 		AimTemperature = 0.08, -- T-090 TUNE, s: the attacker draws among its open cells with p ~ exp(margin / this) (-> 0 = argmax)
+		AimCommit = 0.15, -- A-054 TUNE, s: a hitter (attack, not serve) commits its aim this long before the planned contact, from what it sees then
+		AimCommitPerLevel = 0.1, -- A-054 TUNE, s: ... plus this x (1 - Difficulty): lower difficulty commits earlier
 		AimTop = 12, -- T-090 TUNE: the attacker draws among this many most open cells (covered ones rejected; T-083 scanned 12)
 		ReadCell = 8, -- T-090 TUNE, studs: the defence's lane-read grid (BotTeam.laneOdds; the attack aims on TargetCell)
 		ReadNoise = 0.1, -- T-090 TUNE, s: lane-score noise at difficulty 0 (x (1 - Difficulty)); 0 at max difficulty

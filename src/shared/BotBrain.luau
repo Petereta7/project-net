@@ -23,6 +23,7 @@ local TouchMath = require("./TouchMath")
 local Trajectory = require("./Trajectory")
 local Tune = require("./Tune")
 local BotTeam = require("./BotTeam")
+local StillpointMath = require("./StillpointMath")
 
 local BotBrain = {}
 
@@ -201,6 +202,20 @@ export type Task = {
 	stillpoint: boolean?, -- attack: try Stillpoint at the contact
 	targetSide: number?, -- attack / free ball: the X sign of the court to hit into
 	defence: string?, -- T-090: the read-defence role ("line" | "cross" | "deep" | "tip" | "mid" | "commit" | "predive")
+	contactAt: number?, -- A-054 attack: the planned contact time (planAttack's tc, no press noise)
+	aimCommit: AimCommit?, -- A-054 attack: the aim the hitter committed to BotBrain.aimCommitLead before contactAt
+}
+
+-- A-054: a hitter's committed aim: the target cell (nil = no open cell -> spikeAim's `aim`), the yaw error drawn with
+-- it, the ball it was read on (MatchSim: the ball version; BotService: the live trajectory).
+export type AimCommit = {
+	at: number,
+	version: number,
+	traj: Trajectory.Trajectory?,
+	cell: Vector3?,
+	aim: Vector3,
+	yaw: number,
+	margin: number?,
 }
 
 export type BotView = {
@@ -593,6 +608,7 @@ local function attackTask(w: World, b: BotView, a: AttackPlan, facing: Vector3, 
 		facing = facing,
 		pressKind = "Spike",
 		pressAt = a.tc + noise(w),
+		contactAt = a.tc,
 		jumpAt = a.jumpAt + n,
 		jumpCharge = a.charge,
 		running = a.running,
@@ -704,7 +720,7 @@ end
 
 -- T-083 attack / jump-serve aim: the best open cell (skipping the first few whose path `covered` says a box would
 -- touch, e.g. a jumping block), plus the difficulty's yaw error. Falls back to spikeAim when no cell is reachable.
--- Returns (aim, target cell, margin).
+-- Returns (aim, target cell, margin, yaw error).
 function BotBrain.attackAim(
 	r: Rng,
 	d: number,
@@ -713,8 +729,8 @@ function BotBrain.attackAim(
 	side: number,
 	facing: Vector3,
 	defenders: { BotTeam.Defender },
-	covered: ((Trajectory.Trajectory, number) -> boolean)?
-): (Vector3, Vector3?, number?)
+	covered: ((Trajectory.Trajectory, number, Vector3) -> boolean)? -- (path, flight, target cell)
+): (Vector3, Vector3?, number?, number)
 	local list = BotBrain.targets(contact, speedPower, side, defenders)
 	-- T-090 spec 5: draw among the AimTop most open cells with p ~ exp(margin / Bot.AimTemperature), so a defence running
 	-- the same lane analysis can't read it perfectly (temperature -> 0 = the old argmax). Covered cells are rejected as
@@ -732,14 +748,162 @@ function BotBrain.attackAim(
 		end
 		local i = BotBrain.draw(r, BotTeam.softmax(margins, temp))
 		local t = pool[i]
-		if not covered or not covered(t.traj, t.flight) then
+		if not covered or not covered(t.traj, t.flight, t.cell) then
 			local yaw = BotBrain.range(r, -1.5, 1.5) * (1 - math.clamp(d, 0, 1))
-			return TouchMath.rotateYaw(t.traj.v0.Unit, yaw), t.cell, t.margin
+			return TouchMath.rotateYaw(t.traj.v0.Unit, yaw), t.cell, t.margin, yaw
 		end
 		table.remove(pool, i)
 	end
 	local aim, target = BotBrain.spikeAim(r, contact, speedPower, side, facing)
-	return aim, target, nil
+	return aim, target, nil, 0
+end
+
+-- A-054 (T-090 part 8): how long before the planned contact a hitter at difficulty `d` commits its aim (s):
+-- Bot.AimCommit, plus Bot.AimCommitPerLevel x (1 - d) (lower difficulty commits earlier). `override` (MatchSim
+-- Options.aimCommit) replaces Bot.AimCommit; <= 0 = no commit (the aim is chosen at the contact, as before A-054).
+function BotBrain.aimCommitLead(d: number, override: number?): number
+	local base = if override ~= nil then override else Tune.get("Bot.AimCommit")
+	if base <= 0 then
+		return 0
+	end
+	return base + (1 - math.clamp(d, 0, 1)) * Tune.get("Bot.AimCommitPerLevel")
+end
+
+-- A-054: is it time to commit the aim of attack `task` at game time `now` (lead from aimCommitLead)? Once per task,
+-- not for a Stillpoint attack (its aim is the map pick) or a jump serve (no block to read; aims at the contact).
+function BotBrain.aimCommitDue(task: Task?, now: number, lead: number): boolean
+	if not task or task.kind ~= "attack" or task.stillpoint or task.aimCommit or not task.contactAt then
+		return false
+	end
+	return lead > 0 and now >= task.contactAt - lead
+end
+
+-- A-054: a grounded opponent at the net, as a hitter projects its block at the contact: its full standing jump at the
+-- block spot (X = side x 1.5, BotBrain.blockPlanWindow's spot; its own Z), root at the jump's peak. The defence times
+-- its jump so the box peaks as the spike crosses, so the peak box is the block the hitter has to beat.
+function BotBrain.projectedBlockRoot(pos: Vector3, side: number): Vector3
+	local vy = BotBrain.launchVy(1, false)
+	local hw = Court.halfWidth() - 1
+	return Vector3.new(
+		side * 1.5,
+		BotBrain.STANDING_Y + BotBrain.rise(vy, BotBrain.apexTime(vy)),
+		math.clamp(pos.Z, -hw, hw)
+	)
+end
+
+-- A-054: an opponent as the hitter projects it to its contact (a Types.FreezeDefender-shaped entry already at the
+-- contact time): grounded at the net (TouchMath.blockInNetRange) -> its full block jump (projectedBlockRoot), airborne
+-- with the block box on, no motion. Any other entry is returned as is. `side` = the defending court's X sign.
+function BotBrain.projectGrounded(e: { [string]: any }, side: number): { [string]: any }
+	if e.airborne or not TouchMath.blockInNetRange(e.pos) then
+		return e
+	end
+	local out = table.clone(e)
+	out.pos = BotBrain.projectedBlockRoot(e.pos, side)
+	out.vel = Vector3.zero
+	out.airborne = true
+	out.block = true
+	return out
+end
+
+-- A-054: an entry seen at its own time, `ahead` s before the contact, carried to the contact: airborne -> along its
+-- floated jump from pos / vel (JumpMath.rootAt, landing at standY; velocity by a central difference), its block box
+-- kept only while still airborne and in net range; landed by then -> grounded at the landing spot (not projected:
+-- it can't jump again in time). A grounded entry -> projectGrounded. (BotService's players; bots use their arcs.)
+function BotBrain.projectSeen(
+	e: { [string]: any },
+	ahead: number,
+	side: number,
+	gravity: { g: number, w: number, c: number }
+): { [string]: any }
+	local out = table.clone(e)
+	local vel = e.vel :: Vector3
+	if e.airborne and vel.Magnitude > 1e-3 and ahead > 0 then
+		local standY = if type(e.standY) == "number" then e.standY else BotBrain.STANDING_Y
+		local function at(dt: number): Vector3
+			return JumpMath.rootAt(e.pos, vel, dt, gravity.g, gravity.w, gravity.c, standY)
+		end
+		local pos = at(ahead)
+		if pos.Y <= standY + 1e-6 then
+			out.pos = Vector3.new(pos.X, standY, pos.Z)
+			out.vel = Vector3.zero
+			out.airborne = false
+			out.block = false
+			return out
+		else
+			local h = 1e-3
+			out.pos = pos
+			out.vel = (at(ahead + h) - at(math.max(ahead - h, 0))) / (ahead + h - math.max(ahead - h, 0))
+			out.block = e.block == true and TouchMath.blockInNetRange(pos)
+		end
+	end
+	return BotBrain.projectGrounded(out, side)
+end
+
+-- A-054: the hitter's other possible contacts around its planned contact `tc` on the set `traj`: the press fires on
+-- the first frame at / after tc and the ball enters the hand box somewhere inside that frame, so the real contact
+-- lies in [tc - dt, tc]. Returns the contact times tc - dt and tc - dt / 2 (not before `now` or the set's start);
+-- tc itself is the path attackAim already builds.
+function BotBrain.commitContactTimes(
+	traj: Trajectory.Trajectory,
+	tc: number,
+	dt: number,
+	now: number
+): { number }
+	local out = {}
+	for _, back in { dt, dt / 2 } do
+		local t = tc - back
+		if t >= now and t >= traj.t0 then
+			table.insert(out, t)
+		end
+	end
+	return out
+end
+
+-- One extra contact of the commit's check: the contact point, its time, and the projected view at that time.
+export type CommitContact = { p: Vector3, t: number, prepared: { StillpointMath.DefenderBoxes } }
+
+-- A-054: the commit's block check: is the path `path` (flight `flight`, to `cell`) touched by a block box of
+-- `prepared` (the projected view at its contact), or the path to the same cell from any of `contacts` by the boxes of
+-- that contact's own view? Exact boxes, no margin; a contact the cell is out of reach from is skipped.
+function BotBrain.pathsCovered(
+	path: Trajectory.Trajectory,
+	flight: number,
+	cell: Vector3,
+	contacts: { CommitContact },
+	speedPower: number,
+	side: number,
+	prepared: { StillpointMath.DefenderBoxes }
+): boolean
+	local segments = Config.Techniques.Stillpoint.PathSegments
+	if StillpointMath.pathCoveredByPrepared(path, prepared, segments, flight) == "block" then
+		return true
+	end
+	for _, c in contacts do
+		local other, _, f = TouchMath.buildSpikeTo(c.p, cell, speedPower, side, c.t)
+		if
+			other
+			and f
+			and StillpointMath.pathCoveredByPrepared(other, c.prepared, segments, f) == "block"
+		then
+			return true
+		end
+	end
+	return false
+end
+
+-- A-054: the spike direction at the real contact for a committed aim: the path from `contact` to the committed cell
+-- (TouchMath.buildSpikeTo at the real launch speed) turned by the committed yaw error; the committed `aim` when there
+-- is no cell or the cell is out of reach from this contact. The aim never re-reads the defence.
+function BotBrain.committedAim(c: AimCommit, contact: Vector3, speedPower: number, side: number): Vector3
+	local cell = c.cell
+	if cell then
+		local traj = TouchMath.buildSpikeTo(contact, cell, speedPower, side)
+		if traj then
+			return TouchMath.rotateYaw(traj.v0.Unit, c.yaw)
+		end
+	end
+	return c.aim
 end
 
 -- T-090: an index drawn from probabilities `ps` (summing to 1). A single certain entry draws no random number.

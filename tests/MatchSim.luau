@@ -135,6 +135,7 @@ export type Options = {
 	latency: number?, -- T-089: one-way latency of a spike path to the other bots (nil = Tune Bot.VirtualLatency, 0 = off)
 	gridPhase: number?, -- T-090 part 7: offset of the hitters' planAttack tc grid (s; 1/60 = the half-step row, nil = 0)
 	aimIgnoresBlock: boolean?, -- T-090 part 7 (tests): hitters aim without their block check, so blocks happen
+	aimCommit: number?, -- A-054: Bot.AimCommit override (s; the 0.10 / 0.15 / 0.20 rows; 0 = aim at the contact as before; nil = Tune)
 }
 
 export type Stats = { [string]: number }
@@ -564,6 +565,11 @@ end
 
 local function level(sim: Sim): number
 	return sim.opts.difficulty or Tune.get("Bot.Difficulty")
+end
+
+-- A-054: how long before the planned contact a hitter commits its aim (0 = no commit).
+local function lead(sim: Sim): number
+	return BotBrain.aimCommitLead(level(sim), sim.opts.aimCommit)
 end
 
 local function oneVsOne(sim: Sim): boolean
@@ -1086,20 +1092,39 @@ local function serverSpike(sim: Sim, b: Bot, t: number, gPrev: number): string
 	local contact = Trajectory.positionAt(ball.traj, t)
 	local speedPower = power * TouchMath.spikeSpeed(charge) / Tune.get("Spike.MaxSpeed")
 	-- T-083: the best open cell against the opponents' positions; skip paths their block boxes would touch.
-	local defs = mapDefenders(sim, b, t, gPrev)
 	-- (R-050: the exact boxes here, not the map's block safety: this is the attack aim, not the Stillpoint map.)
-	local prepared = StillpointMath.prepare(defs)
+	local prepared: { StillpointMath.DefenderBoxes }? = nil
 	local function covered(path: Trajectory, flight: number): boolean
+		if not prepared then
+			prepared = StillpointMath.prepare((mapDefenders(sim, b, t, gPrev)))
+		end
 		return StillpointMath.pathCoveredByPrepared(
 			path,
-			prepared,
+			prepared :: { StillpointMath.DefenderBoxes },
 			Config.Techniques.Stillpoint.PathSegments,
 			flight
 		) == "block"
 	end
+	-- A-054: an attack whose aim was committed before the contact (commitAims) spikes to that cell; it never re-reads
+	-- the block here.
+	local task = b.task
+	local committed = if not isServe and task and task.kind == "attack" then task.aimCommit else nil
+	if committed and committed.version ~= ball.version then
+		committed = nil
+	end
+	if not isServe and lead(sim) > 0 then
+		bump(sim, if committed then "aimCommitted" else "aimUncommitted")
+	end
 	-- (A jump serve aims this way in 6v6 only, like the floater's seam serve; smaller teams keep T-081's aim.)
-	local aim = if isServe and sim.opts.teamSize ~= 6
-		then BotBrain.spikeAim(sim.rng, contact, speedPower, b.side, root.LookVector)
+	local aim = if committed
+		then BotBrain.committedAim(committed, contact, speedPower, b.side)
+		elseif isServe and sim.opts.teamSize ~= 6 then BotBrain.spikeAim(
+			sim.rng,
+			contact,
+			speedPower,
+			b.side,
+			root.LookVector
+		)
 		else BotBrain.attackAim(
 			sim.rng,
 			level(sim),
@@ -1483,6 +1508,118 @@ function view(sim: Sim): { BotBrain.BotView }
 		})
 	end
 	return out
+end
+
+-- A-054 (T-090 part 8): the opponents of `hitter` as it reads them at game time `now` (this frame's end state, what
+-- is visible), projected to its planned contact `tc`, in the Stillpoint map's model (defendersFromPayload boxes):
+-- an airborne one on its jump arc at tc (block box if it holds block, as the server's blockActive), a grounded one at
+-- the net as its full block jump (BotBrain.projectedBlockRoot), anyone else where it stands now (receive box).
+local function commitDefenders(sim: Sim, hitter: Bot, now: number, tc: number): { StillpointMath.Defender }
+	local payload: { [string]: any } = {}
+	for _, b in sim.bots do
+		if b.team == hitter.team then
+			continue
+		end
+		local air = b.air
+		local pos, vel, airborne, block = b.pos, Vector3.zero, false, false
+		if air then
+			local tau = tc - air.t0
+			if tau < air.landAt then
+				pos = Vector3.new(
+					air.start.X + air.hvel.X * tau,
+					STAND + BotBrain.rise(air.vy0, tau),
+					air.start.Z + air.hvel.Z * tau
+				)
+				local vy = JumpMath.vyAfter(air.vy0, tau, BotBrain.G, BotBrain.window(), BotBrain.cut())
+				vel = air.hvel + Vector3.new(0, vy, 0)
+				airborne = true
+				block = TouchMath.blockActive(b.blockHeld, true, pos)
+			else
+				pos = Vector3.new(
+					air.start.X + air.hvel.X * air.landAt,
+					STAND,
+					air.start.Z + air.hvel.Z * air.landAt
+				)
+			end
+		elseif b.dive then
+			airborne = true -- (as mapDefenders: a diver has no box)
+		end
+		local seen = {
+			pos = pos,
+			vel = vel,
+			facing = b.facing,
+			airborne = airborne,
+			block = block,
+			zoneUntil = Zone.activeUntilAt(b.zone, now) or 0,
+			standY = STAND,
+		}
+		-- (A bot that lands before tc can't jump again in time: it stays where it lands.)
+		payload[tostring(b.id)] = if air or b.dive then seen else BotBrain.projectGrounded(seen, b.side)
+	end
+	return StillpointMath.defendersFromPayload(payload, hitter.side, tc, BotBrain.gravityParams())
+end
+
+-- A-054: every hitter whose attack is due (BotBrain.aimCommitDue) picks its cell now from what it sees: the predicted
+-- contact on the live ball at the planned contact time, the charge its jump gives there, its stamina now; the same
+-- attackAim draw as at the contact. The spike then goes to that cell (serverSpike -> BotBrain.committedAim).
+local function commitAims(sim: Sim)
+	local ball = sim.ball
+	local l = lead(sim)
+	if not ball or l <= 0 or sim.pick then
+		return
+	end
+	for _, b in sim.bots do
+		local task = b.task
+		if b.passive or not task or not BotBrain.aimCommitDue(task, sim.game, l) then
+			continue
+		end
+		local tc = math.max(task.contactAt :: number, sim.game)
+		local contact = Trajectory.positionAt(ball.traj, tc)
+		local from = b.spikeFrom or task.jumpAt or tc
+		local z = zoneMult(b, tc)
+		local power = (
+			if b.stamina.value >= Config.Stamina.SpikeCost * z.staminaCost
+				then 1
+				else b.stamina.config.ExhaustedPowerMultiplier
+		) * z.power
+		local speedPower = power
+			* TouchMath.spikeSpeed(TouchMath.spikeCharge(tc - from))
+			/ Tune.get("Spike.MaxSpeed")
+		local prepared = StillpointMath.prepare(commitDefenders(sim, b, sim.game, tc))
+		-- The hitter's own contact instant isn't exact: the press fires on the first frame at / after it and the ball
+		-- enters the hand box somewhere in that frame. A cell is open only if the paths from every contact of that
+		-- window are (BotBrain.commitContacts), so the result doesn't hang on the frame grid (A-050).
+		local others: { BotBrain.CommitContact } = {}
+		for _, t in BotBrain.commitContactTimes(ball.traj, tc, sim.dt, sim.game) do
+			table.insert(others, {
+				p = Trajectory.positionAt(ball.traj, t),
+				t = t,
+				prepared = StillpointMath.prepare(commitDefenders(sim, b, sim.game, t)),
+			})
+		end
+		local function covered(path: Trajectory, flight: number, cell: Vector3): boolean
+			return BotBrain.pathsCovered(path, flight, cell, others, speedPower, b.side, prepared)
+		end
+		local facing = TouchMath.flatUnit(task.facing) or b.facing
+		local aim, cell, margin, yaw = BotBrain.attackAim(
+			sim.rng,
+			level(sim),
+			contact,
+			speedPower,
+			b.side,
+			facing,
+			BotBrain.defenders(view(sim), other(b.team), BotBrain.reaction(level(sim))),
+			if sim.opts.aimIgnoresBlock then nil else covered
+		)
+		task.aimCommit =
+			{ at = sim.game, version = ball.version, cell = cell, aim = aim, yaw = yaw, margin = margin }
+		bump(sim, "aimCommits")
+		emit(sim, "decision", {
+			bot = b.id,
+			action = "aim_commit",
+			params = { tc = tc, cell = cell, margin = margin, lead = (task.contactAt :: number) - sim.game },
+		})
+	end
 end
 
 local function replan(sim: Sim)
@@ -2273,6 +2410,7 @@ local function frameBody(sim: Sim)
 		for _, b in sim.bots do
 			stepBot(sim, b, gPrev, sim.game)
 		end
+		commitAims(sim)
 		stepBall(sim, gPrev, sim.game)
 		local ball = sim.ball
 		if
