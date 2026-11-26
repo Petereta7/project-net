@@ -2669,13 +2669,14 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   - The sim is deterministic per seed, so matches are independent and can run side by side.
 - **Spec:**
   1. **`tools/sim_sweep.luau`:**
-     - Split a seed range over **N worker processes** (`--workers N`, default = CPU cores − 1). Each worker is a separate
+     - Split a seed range over **N worker processes** (`--workers N`, **default 8: the human's choice, 1:47 PM PST, "use 8 of mine"**; never more than the machine's cores − 1; `--workers` overrides). Each worker is a separate
        `lune run tools/match_record …` with its own seed slice and output folder.
      - Wait for all of them. Merge the logs into one `match_stats` report (the per-match stats are additive) plus the T-094 miss table.
      - A failed worker reports its seed, and the merged report says which seeds are missing.
      - Same seeds → the same merged report, whatever N is. That's a determinism check across worker counts.
      - Options: `--matches`, `--seed0`, `--fps`, `--difficulty`, `--team`, `--latency`, and `--params <file>` (for T-085).
-  2. **Measure:** wall time for 100 set-length matches at N = 1, 2, 4, and all cores on this PC, in STATUS.
+  2. **Measure:** wall time for 100 set-length matches at N = 1, 2, 4 and 8 on this PC, in STATUS. While a sweep runs at 8, Studio and both
+     coder windows must stay responsive: report Studio's fps during the sweep.
   3. **Optional cloud runs. The human didn't answer the OK question (1:36), so the default is: build the workflow, but it is only ever started by the
      human by hand. Coders never trigger it.** a `workflow_dispatch` workflow
      `.github/workflows/sim-sweep.yml`.
