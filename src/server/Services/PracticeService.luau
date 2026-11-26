@@ -150,6 +150,7 @@ local function setMode(player: Player, newMode: unknown): boolean
 		nextLaunchAt = now() + Tune.get("Practice.StartDelay")
 	end
 	print(string.format("[NET] Practice mode %s (%s)", mode, player.Name))
+	Workspace:SetAttribute(PracticeMath.MODE_ATTRIBUTE, mode) -- R-052: server-wide machine mode, the client renders it
 	PracticeService.ModeChanged:Fire(mode)
 	return true
 end
@@ -211,6 +212,7 @@ function PracticeService:Start()
 		return
 	end
 	createMachine()
+	Workspace:SetAttribute(PracticeMath.MODE_ATTRIBUTE, mode)
 	Net.PracticeCommand().OnServerEvent:Connect(onCommand)
 	BallService.Landed.Event:Connect(function()
 		if mode ~= "Off" then
@@ -222,6 +224,7 @@ function PracticeService:Start()
 			mode = "Off"
 			target = nil
 			nextLaunchAt = nil
+			Workspace:SetAttribute(PracticeMath.MODE_ATTRIBUTE, mode)
 		end
 	end)
 	RunService.Heartbeat:Connect(step)

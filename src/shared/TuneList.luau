@@ -231,6 +231,7 @@ add("Bots", "Bot.StillpointThinkMin", 0.1, 0, 1.5, "Bot Stillpoint think min (s)
 add("Bots", "Bot.StillpointThinkMax", 0.1, 0, 1.8, "Bot Stillpoint think max (s)") -- T-082
 add("Bots", "Bot.StillpointPickTie", 0.01, 0, 0.5, "Bot Stillpoint pick tie window (s)") -- T-083
 add("Bots", "Bot.Difficulty", 0.05, 0, 1, "Bot difficulty (1 = max, no noise)") -- T-083
+add("Bots", "Bot.PracticeDifficulty", 0.05, 0, 1, "Opponent bots' difficulty (practice)") -- A-047
 
 local TuneList = {}
 

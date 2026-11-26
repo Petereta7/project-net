@@ -200,4 +200,36 @@ return function(test)
 		expect.truthy(not PracticeMath.isOpponents("Bots4"))
 		expect.truthy(not PracticeMath.isOpponents(3))
 	end)
+
+	test("R-052: label text from the server's mode + opponents", function()
+		local rows: { { any } } = {
+			{ "Off", "Off", "Practice: Off" },
+			{ "Receive", "Off", "Practice: Receive" },
+			{ "Serve", "Off", "Practice: Serve: HINT" },
+			{ "Off", "Dummies", "Practice: Off + dummies" },
+			{ "Spike", "Dummies", "Practice: Spike + dummies" },
+			{ "Off", "Bots1", "Practice: Off vs 1 bot" },
+			{ "Off", "Bots3", "Practice: Off vs 3 bots" },
+			{ "Off", "Bots6", "Practice: Off vs 6 bots" },
+		}
+		for _, r in rows do
+			expect.equal(PracticeMath.label(r[1], r[2], "HINT"), r[3], `{r[1]} / {r[2]}`)
+		end
+	end)
+
+	test("R-052: attribute values parse; nextOpponents from every value", function()
+		expect.equal(PracticeMath.asMode("Set"), "Set")
+		expect.equal(PracticeMath.asMode(nil), "Off")
+		expect.equal(PracticeMath.asMode("Bots3"), "Off")
+		expect.equal(PracticeMath.asMode(4), "Off")
+		expect.equal(PracticeMath.asOpponents("Bots6"), "Bots6")
+		expect.equal(PracticeMath.asOpponents(nil), "Off")
+		expect.equal(PracticeMath.asOpponents("Receive"), "Off")
+		local nexts = { Off = "Dummies", Dummies = "Bots1", Bots1 = "Bots3", Bots3 = "Bots6", Bots6 = "Off" }
+		for from, to in nexts do
+			expect.equal(PracticeMath.nextOpponents(PracticeMath.asOpponents(from)), to, from)
+		end
+		-- an unknown attribute value starts the cycle like Off
+		expect.equal(PracticeMath.nextOpponents(PracticeMath.asOpponents("garbage")), "Dummies")
+	end)
 end

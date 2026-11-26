@@ -76,6 +76,30 @@ function PracticeMath.botCount(mode: Opponents): number
 	return if mode == "Bots1" then 1 elseif mode == "Bots3" then 3 elseif mode == "Bots6" then 6 else 0
 end
 
+-- R-052: the server publishes both values as Workspace attributes (strings; the machine and the bots are
+-- server-wide); the client's label renders only from them.
+PracticeMath.MODE_ATTRIBUTE = "NetPracticeMode"
+PracticeMath.OPPONENTS_ATTRIBUTE = "NetPracticeOpponents"
+
+-- R-052: the practice label's text for a machine mode + opponents (the key hint is appended by the controller).
+function PracticeMath.label(mode: Mode, opponents: Opponents, serveHint: string): string
+	local extra = if mode == "Serve" then `: {serveHint}` else ""
+	local n = PracticeMath.botCount(opponents)
+	local vs = if opponents == "Dummies"
+		then " + dummies"
+		elseif n > 0 then ` vs {n} bot{if n > 1 then "s" else ""}`
+		else ""
+	return `Practice: {mode}{extra}{vs}`
+end
+
+-- R-052: an attribute value as a mode / opponents (anything else = "Off").
+function PracticeMath.asMode(value: unknown): Mode
+	return if PracticeMath.isMode(value) then value :: Mode else "Off"
+end
+function PracticeMath.asOpponents(value: unknown): Opponents
+	return if PracticeMath.isOpponents(value) then value :: Opponents else "Off"
+end
+
 function PracticeMath.isMode(value: unknown): boolean
 	return type(value) == "string" and table.find(PracticeMath.Modes, value :: any) ~= nil
 end

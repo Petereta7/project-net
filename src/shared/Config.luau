@@ -324,6 +324,8 @@ local Config = {
 		VirtualLatency = 0.06, -- R-044 TUNE, s one way (a 120 ms round trip)
 		ServeDelay = 1.5, -- T-082 TUNE, s from a bot getting the serve ball to its serve task starting
 		Seed = 82, -- T-082, BotBrain RNG seed for each spawn
+		HumanClaimRadius = 6, -- A-047, studs: a teammate bot leaves the ball when the human holds the bump stance this close to its contact spot
+		PracticeDifficulty = 0.6, -- A-047 TUNE: 0..1, the OPPOSING bots' difficulty in practice (teammates always play at 1)
 		Difficulty = 1, -- T-082 / T-083 TUNE: 0..1; 1 = max (no added error: no timing / aim noise, no added reaction; Stillpoint pick = the max-margin open cell)
 		StillpointThinkMin = 0.4, -- T-082 TUNE, s real time from a bot's freeze to its pick going out (random in min..max)
 		StillpointThinkMax = 1.2, -- T-082 TUNE, s (must stay < Techniques.Stillpoint.FreezeTime - Bot.VirtualLatency)

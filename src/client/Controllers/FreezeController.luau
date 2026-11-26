@@ -8,13 +8,14 @@
 --               Animator tracks are paused (AdjustSpeed 0, BodyAnimator holds its own last pose on top).
 --   unfreeze -> the effect is removed, our root unanchored (always: see onUnfreeze) with its velocities restored (a jump continues the same
 --               jump), the tracks resume at their old speeds.
--- Net.Freeze only adds the console lines: `[NET] Stillpoint freeze by <name> at (x, y, z)` / `[NET] Stillpoint unfreeze
--- (<reason>) after x.xxx s`. Input is dropped by InputController and ActionController while frozen.
+-- Net.Freeze only adds the console line `[NET] Stillpoint freeze by <name> at (x, y, z)` (a bot's rig name; R-052: the
+-- unfreeze line is the server's only). Input is dropped by InputController and ActionController while frozen.
 
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
 
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local Net = require(ReplicatedStorage.Shared.Net)
@@ -110,20 +111,30 @@ local function onFreezeEvent(payload: Types.FreezePayload)
 	if type(payload) ~= "table" or typeof(payload.contactPos) ~= "Vector3" then
 		return
 	end
-	local hitter = Players:GetPlayerByUserId(payload.hitterId)
-	local name = if hitter then hitter.Name else tostring(payload.hitterId)
-	if payload.active then
-		local p = payload.contactPos
-		print(string.format("[NET] Stillpoint freeze by %s at (%.2f, %.2f, %.2f)", name, p.X, p.Y, p.Z))
-	else
-		print(
-			string.format(
-				"[NET] Stillpoint unfreeze (%s) after %.3f s",
-				tostring(payload.reason),
-				if type(payload.duration) == "number" then payload.duration else 0
-			)
-		)
+	if not payload.active then
+		return -- R-052: the server prints the unfreeze line (one line, not two in a Play Solo output)
 	end
+	local hitter = Players:GetPlayerByUserId(payload.hitterId)
+	local name = if hitter then hitter.Name else nil
+	if not name then
+		-- R-052: a bot hitter's name (its rig in Workspace.NetBots carries NetBotId = its negative UserId)
+		local bots = Workspace:FindFirstChild("NetBots")
+		for _, rig in (if bots then bots:GetChildren() else {}) do
+			if rig:GetAttribute("NetBotId") == payload.hitterId then
+				name = rig.Name
+			end
+		end
+	end
+	local p = payload.contactPos
+	print(
+		string.format(
+			"[NET] Stillpoint freeze by %s at (%.2f, %.2f, %.2f)",
+			name or tostring(payload.hitterId),
+			p.X,
+			p.Y,
+			p.Z
+		)
+	)
 end
 
 -- T-067: is the world frozen right now (as this client sees it)?
