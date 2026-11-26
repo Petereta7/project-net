@@ -2831,3 +2831,58 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
     controller's frame order, and the old code was not visibly wrong in Studio. The fix is kept as a guard. It covers the hook-before
     order and Deferred-signal timing (the harness proves both), and it moves the edge logic into tested pure code.
     (The "BlockTakeoff" is because the spawn point is in the net range, so it's not a symptom.)
+
+### T-071 — DONE @ d09aeea (Coder A) — spike scrunch: legs fling forward and the body tucks after contact
+- **Timeline (Config.Anim.OneShots.Spike, Duration 0.5 → 0.6):** `@from` 0 → SpikeAction 0.10 (contact, unchanged) → **SpikeScrunch 0.25,
+  held to 0.35** → SpikeFollow 0.50 (unfold) → `@hold` 0.60. QuadOut on every segment, so the legs start each move fast. Landing is
+  unchanged: it still starts on Landed and replaces the spike from its current output. Feint is untouched (no scrunch key).
+- **Whip:** Delays Knees 0.02 / Ankles 0.04 with Ends 0.12 / 0.14. The knees hit the contact key 0.02 late, trail the hips into the
+  tuck and catch up by 0.60, so there's no pop at the end. One frame after contact the hips have moved +23 while the knees are still at
+  their contact value.
+- **Scrunch pose: the spec's first guess failed the "feet above hips − 0.5" gate** (feet −0.83 on the T062 rig). The fitted pose, found
+  by sweeping the offline FK:
+  - **Hips 128** (§8 max 130) and **knees −145** (§8 max) fold the legs up.
+  - **Root pitch −5 / Waist −45** instead of −15 / −40. Tipping the Root forward swings the thighs down; the Waist gives the same
+    trunk lean.
+  - **Hip roll 16 / yaw −25** instead of SpikeAction's 12 / −9. With 12 / −9 the folded feet overlapped by 0.044; now there's a 0.041
+    gap and the feet are 1.42 apart.
+  - Arms and neck as specified: R shoulder 20 / roll −20, elbow 60; L shoulder 40, elbow 110; neck 25. Root yaw 15 (T-058) is kept.
+  - The spec test keeps the first-guess pose as a negative case.
+- **SpikeFollow hips 35 / 30 → 30 / 25** (the same 5° gap T-058 used to keep the knees level), so the unfold reads hips ≤ 30.
+  SpikeTwist's landing checks still pass.
+- **Dial:** `Anim.SpikeScrunch` (Config 1.0; TuneList "Animation", 0–1.5, step 0.05). Driven by a new OneShotDef field
+  `Exaggerate = { SpikeScrunch = { from = "SpikeAction", tune = … } }` that BodyAnimator.keyLayer reads, plus
+  `PoseMath.exaggerate(base, pose, k)`. At 1.5 the §8 write clamp caps hips at 130 and knees at −145. At 0 the hips never pass 45.
+- **New metrics (PoseMetrics):**
+  - `scrunch` / `scrunchFails`: thigh-to-trunk, knee included angle, foot-above-hip, trunk lean.
+  - `boxOverlap` (separating-axis test on oriented boxes) and `legOverlap` (left vs right leg parts). The two upper legs are skipped:
+    their boxes overlap 0.05–0.20 at the hips in every existing pose (Ready 0.10, Dip 0.20), which is an R15 box artefact.
+  - `tools/spike_fit` now prints the scrunch timeline.
+- **Metrics (offline T062 = live Studio, matched to ±0.01):**
+
+  | t | hips L / R | knee L | trunk | thigh-trunk | knee incl | foot − hip | leg overlap |
+  |---|---|---|---|---|---|---|---|
+  | 0.10 contact | 20 / 45 | −26 | 14.7 | 148 | 154 | −1.72 | −0.19 |
+  | 0.25 peak | 128 / 128 | −144 | 49.0 | 17.4 (≤ 45 ✅) | 36 (≤ 70 ✅) | −0.48 (≥ −0.5 ✅) | −0.06 |
+  | 0.35 hold | 128 / 128 | −145 | 49.0 | 17.4 | 35 | −0.47 | −0.04 |
+  | 0.50 unfold | 30 / 25 (≤ 30 ✅) | −20 (≥ −40 ✅) | 29 | 120 | 160 | −1.73 | −0.14 |
+
+  - Peak hip speed after contact: **1360°/s** (gate ≥ 700 ✅), left hip.
+  - Hips reach 96% of the travel (122.7) by +0.12 s and 128 at +0.15 s. The spec's "≤ 0.12 s" is met to 96%, because the 0.25
+    peak time is fixed by the spec.
+  - No §8 clamp and no leg overlap on any 60 fps frame 0–0.60, from charge 0, 0.5 or 1.
+  - The foot gate margin is thin (0.02–0.03). It is limited by the §8 hip / knee maxima.
+- **Tests:** new `tests/SpikeScrunch.spec.luau` (6 tests). SpikeTwist's clamp sweep now covers 0–0.60.
+- **Checks:** stylua ✅ selene 0/0/0 ✅ lune 432 passed / 0 failed (38 specs) ✅ rojo build ✅ analyze ✅ (only the known
+  GetRankInGroupAsync note).
+- **Playtest (Studio, Rojo already synced, Play started and stopped by me):**
+  - **Live run:** `NetAnimShot = Spike`, sampled every frame from the client's AnimationConstraint Transforms and part CFrames.
+    The table above is the live run; it matches offline within a frame of start offset. Worst leg overlap in the live run was −0.027.
+  - **Captures:** side views of contact and the scrunch (forced poses, scriptable camera, hitboxes hidden; local tool-results only).
+    The scrunch reads as a tight ball with the head over the knees. The black avatar makes the pictures hard to judge, so the numbers
+    above are the evidence.
+  - **Not captured:** the +0.08 / +0.35 slow-motion frames and an airborne landing capture. A standing shot can't show the landing.
+    The airborne spike → Landing hand-off is owed to a human feel-test.
+  - **Console:** only the known `rbxassetid://203785492` lines, plus errors from my own first sampler attempt (it looked for
+    Motor6Ds; this rig uses AnimationConstraints). No game errors.
+  - **Note:** `tools/rojo-ensure.ps1` was refused by the permission classifier this run. Rojo was already serving, so nothing was blocked.
