@@ -4211,9 +4211,9 @@ added to HUMAN.md).
   wiring to BotTeam roles; `tools/studio_autopilot.luau` can drive the human slot).
 
 
-### R-049 — FIXED @ 088244d (Coder B)
-### R-050 — FIXED @ 088244d (Coder B)
-### T-083 botPick by intercept time (3:28 AM addendum) — DONE @ 088244d (Coder B)
+### R-049 — FIXED @ 3402cf7 (Coder B)
+### R-050 — FIXED @ 3402cf7 (Coder B)
+### T-083 botPick by intercept time (3:28 AM addendum) — DONE @ 3402cf7 (Coder B)
 - **R-049 (live jump tuning):**
   - `BotBrain.G` stays the gravity constant. `BotBrain.W` and `BotBrain.CUT` are gone; they are replaced by `BotBrain.window()`, `BotBrain.cut()`, `BotBrain.gravityParams()` and `BotBrain.jumpHeights()`, which all call `Tune.get` at use time.
   - Also moved to Tune:
