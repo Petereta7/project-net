@@ -59,7 +59,7 @@
 -- Debug bridge (Studio only): ServerStorage.NetDebug.BotDebug (BindableFunction (op, a?, b?, c?) -> any):
 --   "mode", name [, userId [, spectate]]  set the opponents (as key 4 for that player; default the first player);
 --                                spectate = true (T-083 Pass): N bots on team A too, the player plays no slot
---   "list"                       { { id, name, pos, airborne, task } }
+--   "list"                       { { id, name, pos, airborne, task, defence, goal, team } }
 --   "place", id, Vector3         put a bot there (X / Z; standing), clears its task
 --   "velocity", id, Vector3, s   walk with that flat velocity for s seconds (no task)
 --   "jump", id, t, { charge, block, running }   take off at game time t (block = hold the block in the air)
@@ -1848,6 +1848,9 @@ local function debugBridge()
 					pos = x.pos,
 					airborne = x.air ~= nil,
 					task = if x.task then x.task.kind else nil,
+					defence = if x.task then x.task.defence else nil, -- T-090 Studio look: read role
+					goal = if x.task then x.task.goal else nil,
+					team = x.team,
 				})
 			end
 			return out
