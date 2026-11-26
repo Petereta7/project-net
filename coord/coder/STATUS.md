@@ -4621,7 +4621,7 @@ Stillpoint 118 uses -> point 91.5 %     invariant failures 0     rejected touche
 - **Next for Coder B:** per the lane-B order, T-086 replays part 1 (R-054 step 2 waits for the Architect's call on the numbers above;
   A-048 hold can lift now that step 1 is reported).
 
-### T-086 step 1 — DONE @ 73dda23 (spec 1 + 2 + Config; ReplayService = step 2) (Coder B)
+### T-086 step 1 — DONE @ 1d00902 (spec 1 + 2 + Config; ReplayService = step 2) (Coder B)
 - **`src/shared/ReplayTrack.luau`** (pure, `--!strict`): one `buffer` per round. `"NRPT"` magic + u16 version + header (roundId, mode,
   score before / after, winner, ending, real duration, out-of-range count, truncated, actor table {key, name, team, isBot, rigTemplate}),
   frames (f64 realT + f64 gameT; per actor u8 flags present / airborne / dive / out-of-range + 3 × i16 at 1/200 stud + 4 × i16 quaternion
