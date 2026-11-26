@@ -540,6 +540,19 @@ local Config = {
 			ArmFlare = 0, -- T-059 TUNE, degrees of shoulder roll outward at the arm peak (human: 0)
 			ArmLead = 0.25, -- T-059 TUNE, s the arm flare peaks before the bottom of the dip (only matters when ArmFlare > 0)
 		},
+		-- T-076 §7 / §8 flight (human: "after the animation was done the body just froze"): the airborne hold is the
+		-- velocity-driven blend PoseMath.flightPose of FlightRise / Airborne (the apex hang) / FlightFall, linear in the root's
+		-- vertical speed (full Rise at +FullVy, full Fall at -FullVy); every one-shot ends into it. On top of everything in the
+		-- air (holds and one-shots) runs PoseMath.flightDrift: two-axis joints circle Amp degrees at Rate Hz, elbows / knees
+		-- flex HingeRate deg/s up to HingeMax. The layer settles in / out over Blend s at take-off / touchdown.
+		Flight = {
+			FullVy = 73, -- T-076 TUNE, studs/s: >= the launch speed of the highest (running full, 14.8: 72.3) jump, so the rise blend never clamps
+			Amp = 1.5, -- T-076 TUNE, degrees of the circling drift (spec: +-1-2)
+			Rate = 1, -- T-076 TUNE, Hz of the circling drift (1.5 deg at 1 Hz = 9.4 deg/s)
+			HingeRate = 8, -- T-076 TUNE, deg/s the elbows / knees flex over the flight
+			HingeMax = 10, -- T-076 TUNE, degrees: most the elbows / knees flex that way
+			Blend = 0.12, -- T-076 TUNE, s the drift layer takes to settle in / out
+		},
 		-- T-053 shuffle steps (§10.1 / §10.2): a leg layer added to the grounded holds (Stance, Ready, BlockReady,
 		-- SetReady) while the character moves (PoseMath.shuffle). One cycle = a left + right step pair.
 		-- R-020: the planted foot is locked to its floor point by leg IK (PoseMath.shuffleFeetStep / legIK) instead of a
@@ -677,7 +690,10 @@ local Config = {
 				Elbows = { pitch = 5 },
 				Wrists = { pitch = 25 },
 				Hips = { pitch = 5, roll = 11.5, yaw = 8 }, -- T-056: roll 10 -> 11.5, feet 1.7 apart
-				Knees = { pitch = -5 },
+				-- T-076: the knees keep SetExtend's -10 / -12 (were -5): a 5-degree re-straighten against the air knee flex
+				-- (Anim.Flight.HingeRate) stalled the knees for 2 frames in a jump set.
+				LeftKnee = { pitch = -10 },
+				RightKnee = { pitch = -12 },
 				Ankles = { pitch = 0 },
 			},
 			BackSetExtend = {
@@ -729,6 +745,26 @@ local Config = {
 				Hips = { pitch = 10, roll = 10 }, -- T-056: feet 1.6 apart in the air
 				Knees = { pitch = -20 },
 				Ankles = { pitch = -25 },
+			},
+			-- T-076 §7 flight blend ends (Airborne above is the apex hang between them). Neck, arms and legs differ between the
+			-- three so they keep moving as vy changes, rise -> hang -> fall monotonically except the shoulders (arms finish the
+			-- take-off swing high, drop at the apex, come forward / out for balance in the fall). Root, Waist (upright) and the
+			-- wrists are left to the flight drift alone (a slow blend on the drift's axes could cancel it into a still frame).
+			FlightRise = { -- rising: body long, legs extended down, toes pointed, arms high from the take-off swing
+				Neck = { pitch = 22 },
+				Shoulders = { pitch = 110, roll = 12 },
+				Elbows = { pitch = 10 },
+				Hips = { pitch = 2, roll = 9 }, -- T-056 spacing (feet >= 1.4)
+				Knees = { pitch = -6 },
+				Ankles = { pitch = -35 },
+			},
+			FlightFall = { -- falling: legs reach down, knees start to bend, arms forward / out for balance, trunk upright, chin level
+				Neck = { pitch = 5 },
+				Shoulders = { pitch = 60, roll = 25 },
+				Elbows = { pitch = 30 },
+				Hips = { pitch = 22, roll = 11 },
+				Knees = { pitch = -36 },
+				Ankles = { pitch = -12 },
 			},
 			Landing = { -- T-046: Waist -20 measured trunk 30 (A-028 fit item, target 15); shoulders keep the arms at 30 world
 				Root = { pitch = -10, offset = Vector3.new(0, -0.5, 0) },

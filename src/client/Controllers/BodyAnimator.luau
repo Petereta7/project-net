@@ -134,6 +134,10 @@ type CharState = {
 	shin: number,
 	breathPhase: number, -- T-059: idle breath phase 0..1 (advanced, never recomputed)
 	breathAmp: number, -- T-059: idle breath amplitude, settling toward IDLE_BREATH_AMP[hold]
+	flightStart: number, -- T-076: when this character last left the floor (the flight drift's clock)
+	flightAmp: number, -- T-076: flight drift weight, settling to 1 in the air and 0 on the floor
+	wasAirborne: boolean,
+	flightPhase: number, -- T-076: per-character drift phase offset (cycles)
 }
 
 local NONE: Layer = table.freeze({ pose = table.freeze({}) :: Pose, w = 0 })
@@ -144,6 +148,9 @@ local POSES: { [string]: Pose } = {}
 for name, def in (ANIM.Poses :: any) :: { [string]: Pose } do
 	POSES[name] = PoseMath.expand(def)
 end
+-- T-076 §7: the flight blend's three poses (Airborne = the apex hang).
+local FLIGHT: PoseMath.FlightPoses =
+	{ rise = POSES.FlightRise, hang = POSES.Airborne, fall = POSES.FlightFall }
 -- R-018: the spike's slerped joints, shared by the SpikeCharge cocking blend and the Spike one-shot's whip.
 local SPIKE_SLERP: { [string]: boolean }? = (ANIM.OneShots :: any).Spike.Slerp
 
@@ -264,6 +271,10 @@ local function getState(character: Model): CharState?
 		shin = legLength(character, "LowerLeg", "KneeRigAttachment", "AnkleRigAttachment", DEFAULT_SHIN),
 		breathPhase = PoseMath.breathPhaseOffset(character.Name),
 		breathAmp = 0,
+		flightStart = 0,
+		flightAmp = 0,
+		wasAirborne = false,
+		flightPhase = PoseMath.breathPhaseOffset(character.Name .. "/flight"),
 	}
 	states[character] = st
 	-- T-062: the server normalizes the avatar's scales after spawn (AvatarService, ApplyDescriptionAsync) and then sets
@@ -415,7 +426,8 @@ local function holdTarget(
 	ballPos: Vector3?,
 	speed: number,
 	now: number,
-	isLocal: boolean
+	isLocal: boolean,
+	vy: number
 ): (string, Layer, boolean)
 	local ballLive = ballPos ~= nil
 	local forced = if isStudio then st.character:GetAttribute("NetAnimForce") else nil
@@ -472,7 +484,10 @@ local function holdTarget(
 	elseif not airborne and st.character:GetAttribute(SERVE_HOLD_ATTRIBUTE) == true then
 		return "ServeHold", { pose = POSES.ServeHold, w = 1 }, false -- T-070: ball on the left palm (BallRenderer)
 	elseif airborne then
-		return "Airborne", { pose = POSES.Airborne, w = 1 }, false
+		-- T-076 §7: rise -> apex hang -> fall by the vertical speed, never a static pose
+		return "Airborne",
+			{ pose = PoseMath.flightPose(FLIGHT, vy, Tune.get("Anim.Flight.FullVy")), w = 1 },
+			false
 	elseif ballLive and speed < ANIM.ReadyMaxSpeed then
 		local w = 1 - speed / ANIM.ReadyMaxSpeed
 		if TouchMath.blockInNetRange(st.root.Position) then
@@ -763,13 +778,15 @@ local function stepCharacter(st: CharState, isLocal: boolean, now: number, dt: n
 		netPose, charge = p or "None", c
 	end
 
-	local name, target, cocking = holdTarget(st, netPose, charge, airborne, ballPos, speed, now, isLocal)
+	local name, target, cocking =
+		holdTarget(st, netPose, charge, airborne, ballPos, speed, now, isLocal, velocity.Y)
 	if name ~= st.holdName then
 		if name == "JumpCharge" then
 			st.approach = speed >= ANIM.ApproachSpeed
 			st.chargeStart = now
 			-- the dip's first frame already uses the approach flag
-			name, target, cocking = holdTarget(st, netPose, charge, airborne, ballPos, speed, now, isLocal)
+			name, target, cocking =
+				holdTarget(st, netPose, charge, airborne, ballPos, speed, now, isLocal, velocity.Y)
 		elseif name == "Stance" then
 			startOneShot(st, "SplitStep")
 		end
@@ -847,6 +864,31 @@ local function stepCharacter(st: CharState, isLocal: boolean, now: number, dt: n
 	end
 
 	local pose = out.pose
+	-- T-076 §8: secondary motion on top of everything in the air (holds and one-shots), so no joint holds still; the
+	-- dive has its own timeline. Settles in from take-off and out after the touchdown (the Landing shot runs under it).
+	-- It is taken back out of st.output below, so a one-shot's "@from" / a hold's blend start never carry it twice.
+	if airborne and not st.wasAirborne then
+		st.flightStart = now
+	end
+	st.wasAirborne = airborne
+	local inFlight = airborne and name ~= "Dive"
+	st.flightAmp = PoseMath.settle(st.flightAmp, if inFlight then 1 else 0, dt, Tune.get("Anim.Flight.Blend"))
+	local drift: Pose? = nil
+	if st.flightAmp > 0 or inFlight then
+		drift = PoseMath.flightDrift(
+			now - st.flightStart,
+			st.flightPhase,
+			st.flightAmp,
+			if inFlight then 1 else st.flightAmp,
+			{
+				Amp = Tune.get("Anim.Flight.Amp"),
+				Rate = Tune.get("Anim.Flight.Rate"),
+				HingeRate = Tune.get("Anim.Flight.HingeRate"),
+				HingeMax = Tune.get("Anim.Flight.HingeMax"),
+			}
+		)
+		pose = PoseMath.addRaw(pose, drift :: Pose)
+	end
 	if name == "JumpCharge" and st.approach and now - st.chargeStart < Tune.get("Anim.HeelPlantTime") then
 		pose = table.clone(pose) -- §10.4 last-step heel plant
 		for _, ankle in { "LeftAnkle", "RightAnkle" } do
@@ -894,7 +936,7 @@ local function stepCharacter(st: CharState, isLocal: boolean, now: number, dt: n
 		)
 	local lean = if sprintW > 0 then PoseMath.scale(POSES.Sprint, sprintW) else nil
 
-	st.output = { pose = pose, w = out.w }
+	st.output = { pose = if drift then PoseMath.add(pose, drift, -1) else pose, w = out.w }
 	-- R-024 (Studio only): character attribute "NetAnimTrace" = true publishes, every frame, "NetAnimTraceLine" =
 	-- hold name, hold weight, written weight, one-shot, and the write mode of each leg joint (a = Animator base,
 	-- k = kept Animator base, i = identity base) so a harness can log the hand-off after a dive frame by frame.

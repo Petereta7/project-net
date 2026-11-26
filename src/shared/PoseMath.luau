@@ -1318,6 +1318,61 @@ function PoseMath.spikeChargePose(
 	return out
 end
 
+-- T-076 §7: the velocity-driven flight hold. Piecewise linear in the root's vertical speed: `hang` at vy 0, `rise` at
+-- vy >= +fullVy, `fall` at vy <= -fullVy. Linear (not eased) on purpose: vy changes at a steady rate in the air, so every
+-- joint that differs between the three poses moves at a steady speed through the whole flight, apex included.
+export type FlightPoses = { rise: Pose, hang: Pose, fall: Pose }
+function PoseMath.flightPose(poses: FlightPoses, vy: number, fullVy: number): Pose
+	local x = math.clamp(vy / math.max(fullVy, 1e-3), -1, 1)
+	if x >= 0 then
+		return PoseMath.lerpPose(poses.hang, poses.rise, x)
+	end
+	return PoseMath.lerpPose(poses.hang, poses.fall, -x)
+end
+
+-- T-076 §8: secondary motion in the air so no joint ever holds still (added on top of everything airborne).
+--   Amp (degrees) / Rate (Hz): every joint that can turn on two axes circles them (A·sin, A·cos), so it moves at a
+--   constant 2π·Rate·Amp deg/s and never stops at a turnaround; joints are phase-staggered (and the two arms run in
+--   opposition) so it reads as breathing / balance, not a wobble. The circle uses axes the flight blend leaves alone
+--   (Neck yaw / roll, hip yaw / roll; Root, Waist and the wrists are not in the blend) or, on the shoulders, a blend
+--   much faster than it, so the two never cancel into a still frame.
+--   HingeRate / HingeMax: elbows and knees (one axis, a sine would stop at every peak) flex steadily instead,
+--   HingeRate deg/s from take-off up to HingeMax: the arms soften and the knees start to give before the landing.
+-- `t` = s since take-off, `phase` = a per-character offset in cycles, `k` 0..1 = the circles' weight, `hingeK` 0..1 =
+-- the flex's weight (1 for the whole flight - the flex starts at 0 by itself, a ramp would stall it - and fading with k
+-- after the touchdown).
+export type FlightDriftParams = { Amp: number, Rate: number, HingeRate: number, HingeMax: number }
+local DRIFT_CIRCLE: { { joint: string, a: string, b: string, phase: number, scale: number } } = {
+	{ joint = "Root", a = "pitch", b = "roll", phase = 0, scale = 1 },
+	{ joint = "Waist", a = "pitch", b = "roll", phase = 0.1, scale = 1 },
+	{ joint = "Neck", a = "yaw", b = "roll", phase = 0.2, scale = 1 },
+	{ joint = "LeftShoulder", a = "pitch", b = "roll", phase = 0.3, scale = 1.2 },
+	{ joint = "RightShoulder", a = "pitch", b = "roll", phase = 0.8, scale = 1.2 },
+	{ joint = "LeftWrist", a = "pitch", b = "roll", phase = 0.45, scale = 1.5 },
+	{ joint = "RightWrist", a = "pitch", b = "roll", phase = 0.95, scale = 1.5 },
+	{ joint = "LeftHip", a = "yaw", b = "roll", phase = 0.6, scale = 1 },
+	{ joint = "RightHip", a = "yaw", b = "roll", phase = 0.1, scale = 1 },
+	{ joint = "LeftAnkle", a = "pitch", b = "roll", phase = 0.7, scale = 1 },
+	{ joint = "RightAnkle", a = "pitch", b = "roll", phase = 0.2, scale = 1 },
+}
+local DRIFT_HINGE: { [string]: number } = { LeftElbow = 1, RightElbow = 1, LeftKnee = -1, RightKnee = -1 }
+function PoseMath.flightDrift(t: number, phase: number, k: number, hingeK: number, p: FlightDriftParams): Pose
+	local out: Pose = {}
+	if k <= 0 and hingeK <= 0 then
+		return out
+	end
+	for _, d in DRIFT_CIRCLE do
+		local a = 2 * math.pi * (phase + d.phase + p.Rate * t)
+		local amp = p.Amp * d.scale * k
+		out[d.joint] = { [d.a] = amp * math.sin(a), [d.b] = amp * math.cos(a) } :: any
+	end
+	local flex = math.min(p.HingeRate * math.max(t, 0), p.HingeMax) * hingeK
+	for joint, sign in DRIFT_HINGE do
+		out[joint] = { pitch = sign * flex }
+	end
+	return out
+end
+
 -- R-016: the take-off one-shot. A standing jump at the net (nearNet = TouchMath.blockInNetRange at take-off) is a block
 -- jump; a standing jump away from the net is the plain take-off. T-058: an approach jump keeps the approach's pelvis turn
 -- (Approach Root yaw) through the take-off (ApproachTakeoff), so a spike's cocking turns on from it, not back through 0.

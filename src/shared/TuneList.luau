@@ -179,6 +179,12 @@ add("Animation", "Anim.IdleBreath.NeckLift", 0.5, -10, 10, "Idle breath head lif
 add("Animation", "Anim.IdleBreath.Shrug", 0.01, 0, 0.3, "Idle breath shrug")
 add("Animation", "Anim.IdleBreath.RootDip", 0.01, 0, 0.6, "Idle breath dip")
 add("Animation", "Anim.IdleBreath.ArmFlare", 0.5, 0, 30, "Idle breath arm flare")
+add("Animation", "Anim.Flight.FullVy", 1, 20, 150, "Flight blend full speed") -- T-076
+add("Animation", "Anim.Flight.Amp", 0.1, 0, 5, "Flight drift (deg)") -- T-076
+add("Animation", "Anim.Flight.Rate", 0.05, 0.2, 3, "Flight drift rate (Hz)") -- T-076
+add("Animation", "Anim.Flight.HingeRate", 0.5, 0, 40, "Flight knee / elbow flex (deg/s)") -- T-076
+add("Animation", "Anim.Flight.HingeMax", 0.5, 0, 30, "Flight knee / elbow flex max") -- T-076
+add("Animation", "Anim.Flight.Blend", 0.01, 0.01, 0.5, "Flight drift blend (s)") -- T-076
 add("Animation", "Anim.IdleBreath.ArmLead", 0.01, 0, 1, "Idle breath arm lead (s)")
 for _, name in
 	{
