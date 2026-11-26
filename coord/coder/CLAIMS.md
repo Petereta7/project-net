@@ -34,3 +34,4 @@ T-082 owed Studio Pass (bot reset mid-freeze, lag 0.1 run, R-044 contests, you-v
 R-049 + botPick by intercept time + R-050 (finish T-083) claimed by B @ 2026-11-26 03:45 PST
 T-082 owed Pass: R-044 net contests (+ BotDebug touch op) claimed by A @ 2026-11-26 03:40 local
 T-082 owed Pass (a): you-vs-3-bots real-input rally claimed by A @ 2026-11-26 03:47 local
+R-046 owed Pass (X-009 jumping-blocker / jump-spiker ±0.05 rows) claimed by A @ 2026-11-26 04:02 local
