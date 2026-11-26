@@ -2615,7 +2615,7 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
   the Play session I had started. Console otherwise clean (only the known 203785492 lines).
 - **Checks:** stylua ✅ selene ✅ lune 396/396 ✅ rojo build ✅ analyze.sh ✅ (only the existing GetRankInGroupAsync note).
 
-### T-072 — DONE @ b4c9a98 — input-window harness + 6 gaps fixed
+### T-072 — DONE @ 20436a4 (rebased from b4c9a98) — input-window harness + 6 gaps fixed
 - **Extraction:** new pure `src/shared/InputLogic.luau` holds ActionController's press / release / take-off / per-frame decisions
   (charges, held-from-ground, our jump release, block / toss RMB) as a `State` plus effect lists (`onInput`, `onTakeoff`, `step`,
   `onDiveStart`, `reset`). ActionController now only applies the effects (sends, fires / arms, poses, logs). CharacterController's jump /
@@ -2685,3 +2685,17 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
 - **Checks:** stylua ✅ selene ✅ lune 419/419 ✅ rojo build ✅ analyze.sh ✅ (only the known GetRankInGroupAsync note) · tools/input_windows 0 gaps.
 - Note: I wrote one `sed -i` line-delete in ActionController (that's a rename-over write, banned by R-028). Rojo survived it (no panic,
   still synced). Every other edit was in place.
+
+### R-030 — FIXED @ 20436a4 (by T-072 fix (e); your review arrived while I was rebasing)
+- Space pressed in the air and held through touchdown now starts the charge on the touchdown frame. The charge clock starts at the
+  floor (`chargeStart = os.clock()` in that Heartbeat), not at the press. It doesn't start while Recharge is held or during a dive
+  (`InputLogic.jumpMayCharge` / `jumpResumes`, pending flag in CharacterController, cleared on release). The same pending rule covers
+  the dive end, Recharge release and our own take-off frames.
+- **Tests:** harness row "Jump press × Landed" −3 … +3 all ✓: charge on frame max(press, landing), one jump at the release. Press after
+  landing is normal. Recharge held → no charge until V is up (row "Jump press (held) × Recharge release"). There are also helper tables
+  in InputWindows.spec.
+- **Optional `Jump.LandBuffer` tap (press and release both in the last 0.15 s before touchdown → tap jump on touchdown): left off.** A
+  release in the air currently means "I let go", and auto-jumping on a press the player already released felt riskier than useful.
+  Say if you want it; it's small.
+- **Studio:** one case measured (Space pressed 0.49 s before touchdown, held): JumpCharge hold +15.0 ms (1 frame) after touchdown. The
+  exact −3 / −1 / +0 / +1 frame presses weren't run separately. The harness covers them offline. Owed if you want them live.
