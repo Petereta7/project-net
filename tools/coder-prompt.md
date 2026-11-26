@@ -28,6 +28,16 @@ this iteration's shell dies when the iteration ends, and Studio's Rojo plugin do
 doesn't answer on `http://127.0.0.1:34872/api/rojo`, start the keepalive detached exactly as start.ps1 does:
 `powershell -NoProfile -ExecutionPolicy Bypass -File tools\rojo-ensure.ps1`, then add a HUMAN.md line asking for one
 Rojo → Connect click. For build checks use `rojo build` only. Rojo's output and exits are logged in `logs\rojo.log`.
+Rojo file churn (R-028): Rojo 7.7.1 panics when a watched file is **replaced by a rename** (write a temp file, then
+`mv`/`Move-Item`/`[IO.File]::Replace` it over the original) — reproduced 3/3; in-place writes, the Edit tool, stylua,
+`git stash`/`pop`/`checkout` and delete-then-recreate survived every trial. So: change `src/**` files with the Edit tool
+(or an in-place write); never generate a file elsewhere and move it over a file under `src/`; `git pull --rebase` only
+at the start of the iteration and before the push, never mid-edit. The keepalive restarts a panicked Rojo within
+~2–4 s (look for `ROJO PANIC` in `logs\rojo.log`), but Studio's plugin then stays disconnected until someone clicks
+Connect (its Auto Reconnect only fires when a place opens).
+Outage check: when Studio MCP is reachable, compare Studio's `ReplicatedStorage.Shared.Config.Source` length with the
+CR-stripped byte size of `src/shared/Config.luau`. If they differ, add ONE HUMAN.md line asking for Rojo → Connect —
+but only if there isn't already an unticked Rojo-connect line from an earlier iteration (one line per outage).
 Never edit scripts in Studio through MCP (not even Shared.Config for a measurement): if Rojo isn't synced, mark the
 Studio measurement `pending (Rojo not connected)` and do repo-only work.
 

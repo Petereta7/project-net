@@ -91,6 +91,12 @@ try {
             while ($tail.Count -gt $TailLines) { [void]$tail.Dequeue() }
         }
         $code = $LASTEXITCODE
+        # R-028: Rojo 7.7.1's change processor panics (exit 1) when a watched file is replaced by a rename
+        # (rojo-rbx/rojo#1338, fix PR #1319 unmerged). Put the panic reason on one greppable line.
+        $details = $tail | Where-Object { $_ -match "Details:|in file src" }
+        if ($tail | Where-Object { $_ -match "Rojo crashed!" }) {
+            Write-Log "=== $(Stamp) ROJO PANIC (exit $code): $(($details | ForEach-Object { $_ -replace '^\[ERROR rojo\] ', '' }) -join ' ')"
+        }
         Write-Log "=== $(Stamp) rojo exited, exit code $code; last $($tail.Count) output lines:"
         foreach ($l in $tail) { Write-Log "    | $l" }
         Write-Host "Rojo exited (code $code) - restarting in 2 s. See $LogFile."
