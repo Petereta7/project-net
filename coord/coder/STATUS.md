@@ -4179,3 +4179,33 @@ added to HUMAN.md).
   press path too, I'll redo a few rows with InputInject on the next Pass.
 - **Rebased onto Coder B's T-083 / R-049 claim.** Checks were re-run after the rebase (results below).
 - **Checks after rebase:** stylua ✅ · selene ✅ · lune **642 passed, 0 failed** ✅ · rojo build ✅
+
+### T-082 owed Studio Pass (a): you-vs-3-bots real-input rally — DONE @ PENDING, no game code changed (Coder A)
+- **Setup:** Studio idle in Edit, Rojo synced (Studio BotService = repo, 41635 bytes). I started and stopped Play Solo. `BotDebug("mode", "Bots3")`.
+  The player was driven by a client autopilot (new `tools/studio_autopilot.luau`, Studio-only, not synced). It uses only the real input path:
+  `NetDebugClient.InputInject` (Sprint / BumpStance / PrimaryHit / SetForward / Dive) and `CameraLook(−90, 0)`, and it walks with `Humanoid:MoveTo` to
+  the `BallLandingMarker`. It never writes the root CFrame. It holds stance and charge, then releases as the ball arrives (the T-021 buffer covers early releases).
+- **Two harness mistakes on the way (not game bugs):**
+  - My first runs set the camera to Scriptable. `fireReceive` aims with `CameraController:GetAim()`, so receives went exactly along −Z, 52.9 studs, out.
+  - Root CFrame writes didn't change the aim either. Using `CameraLook` fixed it, and AimProbe confirmed (yaw −90 → aim +X).
+- **Results (final harness, 225 s, 24 rallies, all served by the bots):**
+  - **Player receives: 11 sent, 11 accepted, 0 rejections.** Rewind 0.033–0.046 s.
+  - **Root offset:** 0.00–0.32 when the player had stopped; 1.8–2.5 when still walking in stance (client root vs the server's trailing copy, limit
+    RootTrustDistance 14).
+  - **Full-charge receives (6, charge 0.91–1.00) all crossed the net**, landing at x 8.4–23.4, d 50–52.9. Twice the bots then played
+    Receive → Set → Spike and scored (touch_Receive / Set / Spike counters rose; 1 bot dive as well).
+  - **Short-charge receives (5, charge 0.43–0.81, the stance started late) fell on our own side** near the net (x −5.8 … −0.2, d 34.8–46.9). Expected:
+    a short charge gives less distance, and with no teammate the second-touch set never came in time.
+  - **Score 0–24 for the bots.**
+    - 23 of 38 incoming balls landed before the player got there. Bot serves go to the sidelines and deep corners (z ±17…29, x −18…−51) in
+      ~0.9 s, while a lone player at (−36, 0) sprinting 24.4 studs/s covers ~20 studs.
+    - So the player never won a point and never served (serve path not exercised here; X-007 / R-043 covered it before).
+    - **Balance note for the Architect, not a bug:** 1 human vs 3 bots that serve at the seams is unwinnable. If Bots1 / Bots3 are meant as
+      practice, a lower bot serve difficulty there may be wanted. Proposal only; I changed nothing.
+  - Dive: the autopilot's dive trigger never fired (the stance trigger at < 22 studs comes first), so no human dive was tested here.
+- **Console:** no errors. One warning, the known `ContentId rbxassetid://203785492 … Asset type does not match`.
+- **Seen again, not changed:** the practice label reads "Practice: Off" while Bots3 is on (set through the debug bridge; already noted in T-082).
+- **Capture:** `T082_you_vs_3bots` (player in stance on side A, bots across the net, 5 readout lines c0.43–1.00 "early 20–55 ms").
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · lune **642 passed, 0 failed** ✅ · rojo build ✅.
+- **Still owed (lane A):** R-046's jumping-blocker X-009 rows; R-037's Zone-end lag Pass; T-083 Studio Pass (6v6 and you + 5 vs 6, needs BotService
+  wiring to BotTeam roles; `tools/studio_autopilot.luau` can drive the human slot).
