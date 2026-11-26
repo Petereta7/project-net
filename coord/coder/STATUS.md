@@ -3265,3 +3265,95 @@ timeout the ball drops and the spike is lost.
   - A pressed-and-held key-1 → LMB spike from a real human jump was not driven; the debug bridge stands in for it.
   - The client's view of the freeze starts / ends one replication delay late, so the ball can move by about latency × speed at the start;
     0 in Studio.
+
+### T-068 — DONE @ dc5d14a (Coder A)
+Stillpoint part 2. The frozen hitter now sees a blue / red coverage map over the opponent's half and clicks a cell; the ball leaves as a
+full-power spike to that cell and the world unfreezes. Practice dummies (key 4) let you test this solo.
+- **`TouchMath.buildSpikeTo(contact, target, power?, side, t0?)`** → (traj, nil, flight) or (nil, reason).
+  - Speed = `Spike.MaxSpeed` × power, Spike ball feel. The launch is `BallSim.solveLaunch` for the shortest flight time whose launch speed
+    equals the full speed (the low, direct path).
+  - The search scans in 0.02 s steps starting from straight-line distance ÷ speed (no shorter flight can work), then bisects 24 times.
+  - Reasons: `out` (not in the opponent's court), `too_far`, `antenna`, and `net` (crosses below net top + ball radius +
+    `Stillpoint.NetClearance` 0, so a tape graze isn't drawn).
+  - The net crossing is computed in scalar maths. A test checks every accepted path on a 2-stud grid (2 contacts) against `BallSim.plan`:
+    no net, tape or antenna.
+  - Spec deviation: the existing T-019 spike flies along the aim and has no landing solver to generalise, so this is a new solver.
+- **`shared/StillpointMath` (pure):**
+  - `cellCentres` / `snapToCell`: the grid. The 61-stud width puts Z centres on whole studs.
+  - `prepare` + `pathCoveredByPrepared`: the boxes are built once per map from `TouchMath.blockBox` / `receiveBox`, with a bounding-sphere
+    prefilter. Each path is swept in `PathSegments` 8 straight pieces with `TouchMath.segmentHitsBox` + ball radius, the same test as
+    blockSweepFraction / receiveSweepFraction, tolerance 0.
+  - `coverage`: takes an injected yield so the client can spread the work over frames. Also `mergeTiles`, `rootAirborne`, and
+    `pickTargetReason` / `pickReason`.
+  - The pick checks run in this order: not_frozen, wrong_player, late, malformed / out_of_court, no_path.
+- **Server:**
+  - `Net.Freeze` now also carries `side` (from the hitter's root) and `power` (1 × Zone power), so the client builds the same paths.
+  - `Net.StillpointPick { target }` is rate-limited (`PickInterval` 0.1 s). Invalid picks print `[NET] Stillpoint pick rejected <reason>`
+    and the timer keeps running.
+  - A valid pick → `endFreeze("pick")` → `TouchService:StillpointSpike`. Stamina is spent (SpikeCost), but the spike is always full power
+    × Zone. Then AddTouch and `SetTrajectory(Spike, hitter)` at the freeze instant.
+  - Debug bridge: `NetDebug.StillpointDebugPick`.
+  - New **`DummyService`**: `Net.PracticeDummies { on }`, practice only.
+    - 6 server-owned R15 rigs with the Avatar.targetScales body, root anchored, facing the net.
+    - The blocker hangs at (1.5, 9, 0) with its block box over the net top and really blocks: a Heartbeat sweep of the live Spike / Feint
+      against its block box, tolerance 0, then `buildBlock`.
+    - The 5 receivers stand at (16, ±17), (34, ±10) and (50, 0). They cover the map but don't play the ball.
+    - Debug bridge: `NetDebug.DummyDebug`.
+    - While dummies are out, the Stillpoint practice cooldown applies.
+- **Client:**
+  - **`StillpointController`**, hitter only. Defenders = opponents' roots (block active = NetBlocking + airborne by height + net range,
+    hitbox ×1 because the Zone isn't replicated) + dummies.
+  - The camera tweens at once to a top-down view (`MapHeight` 62, `MapTween` 0.25 s, cursor free). Screen up = across the court; the net
+    is at the right of the screen, the far baseline at the left (my code comment said left).
+  - The map is computed over frames (`MapCellsPerFrame` 900), then drawn as run-length-merged flat tiles (blue / red, 0.6 opacity), with a
+    white cell under the cursor and a shrinking countdown ring.
+  - The gray effect is eased to saturation −`MapGray` 0.7 for the hitter only. I tried 0.85 first and it read washed out.
+  - LMB on a drawn cell sends the pick once. Everything is removed at the unfreeze, including when the freeze ends mid-compute.
+  - `CameraController:SetMapView` was added. PracticeController: key **4** toggles the dummies, and the label shows it.
+  - Studio probes: `NetDebugClient.StillpointMapProbe` and `StillpointCellAt`.
+- **Config / TuneList:** `Techniques.Stillpoint` gained CellSize 1, PathSegments 8, MapCellsPerFrame 900, NetClearance 0, MaxFlightTime 3,
+  MapHeight 62, MapTween 0.25, MapGray 0.7, TileTransparency 0.4, PickInterval 0.1, and the Dummy* positions. TuneList adds `MapTween` and
+  `CellSize` (0.5–3).
+- **Tests:** new `tests/StillpointMap.spec.luau` (10):
+  - buildSpikeTo lands on 3 targets within 1e-2 at exactly MaxSpeed; power and t0;
+  - nil for the net shadow, past the baseline, past the sideline, on the own side, and outside the antenna;
+  - every accepted path clears the net according to BallSim.plan;
+  - the grid count, all cells in bounds, and snapping;
+  - coverage: behind the blocker → block; a receiver's feet → receive; an empty corner → red; out-of-bounds cells and the net shadow not
+    drawn;
+  - an inactive blocker's block box doesn't count;
+  - mergeTiles, rootAirborne, and the pick table: ok, not_frozen, wrong_player, late, out_of_court, no_path, the order, NaN, inf, and a
+    non-Vector3.
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · lune **483 passed / 0 failed** (44 specs) ✅ · rojo build ✅ · luau-lsp analyze: 0 errors (only the
+  known PlaceOwner deprecation).
+- **Playtest:** Studio was idle in Edit with Rojo synced; I started and stopped Play myself. The freezes came from the debug bridge, with my
+  root anchored mid-air near the net and a ball launched into the spike sphere. Dummies were spawned with key 4's server path.
+  - **Map capture** (hitter at z = 8): a blue band behind the blocker, blue blobs around all 4 near / mid receivers, red elsewhere, and the
+    net shadow (~13 studs deep at contact y 12.6) not drawn. It matches the drawing. With the hitter straight in front of the blocker
+    (z = 0), almost all of it is blue (2647 / 40): the blocker's hands and its receive box sit in every path.
+  - **Map compute time** (Studio client):
+    - first version: 28.6 ms in front of the blocker and 49–61 ms in the mixed case;
+    - after the scalar solver, scalar path sampling and 8 segments: 20.5–21.8 ms (in front) and 31.7–36.4 ms (mixed);
+    - now: spread over frames, **30.0 ms total over 5 frames, worst frame 9.7 ms**, so no frame stalls.
+    - The mixed case still sits at about the 30 ms total. If the Architect wants a hard ≤ 30 ms total, `CellSize` 1.5 is in TuneList; I
+      kept 1 stud as specified.
+  - **A real mouse click on a red cell** sent `[NET] Stillpoint pick sent (55.50, 18.00)`. The server shows `Spike (Stillpoint) … speed
+    140.0` and **`Ball landed IN side B at (55.50, 0.75, 18.00)`**: 0.00 studs from the cell, unfrozen on the pick after 1.200 s.
+  - **A pick behind the blocker** at (25, 0) produced `[NET] Dummy block of a Spike at (-0.45, 11.75, 0.00)`, and the ball came back to side
+    A. The first run blocked at x = −1.45 because it used the lag tolerance `HitTolerance`; the dummy now uses 0. −0.45 is the ball's
+    radius in front of the box's front face, the same geometry TouchService checks.
+  - **Validation in Studio:** own side → out_of_court; too wide → out_of_court; NaN → malformed; a string → malformed; the net shadow →
+    no_path; a second pick 0 s later → ignored (rate limit); after the unfreeze → not_frozen.
+  - **Timeout:** `unfreeze (timeout) after 2.000 s`, the ball drops from the contact (part 1 unchanged). After the timeout the camera
+    returns to the player and the map and gray effect are removed.
+  - Console clean apart from the known `rbxassetid://203785492` lines.
+  - One click in the last run landed after the timeout (taking the capture used up the time), so nothing was picked; the click path passed
+    in the earlier run.
+  - My first capture right after the freeze showed an empty 3D view mid-tween; later captures are fine.
+- **Not done / notes:**
+  - The receive-box rule follows the spec literally: any opponent's box as drawn at its frozen root. So a blocker hanging at the net also
+    covers paths with its receive box (root height ±2.2), which adds to the blue band. Say if only grounded receivers should count.
+  - The pick uses 1 × Zone power: stamina is spent, but there is no exhaustion penalty, since it is a full-power spike.
+  - The map uses hitbox ×1 for opponents (their Zone isn't replicated to the client).
+  - Not tested: other players' views and real opponents (single-client Play Solo). A real key-1 press from a human jump was not driven;
+    the debug bridge stands in.
