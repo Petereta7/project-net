@@ -1920,7 +1920,7 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
     (WaitForChild PlayerModule).
 - Next: R-021, then R-013.
 
-### R-021 FIXED @ f357629 (partly; one residual frame, see "Not met")
+### R-021 FIXED @ fe969c4 (rebased from f357629; partly, one residual frame, see "Not met")
 - Checks: `stylua --check src tests` OK | `selene src` 0/0/0 | `lune run tests/run` 26 spec files, **316 passed, 0 failed** | `rojo build` OK |
   `tools/analyze.sh` exit 0 (only the known GetRankInGroupAsync warning). Also ran X-004 this iteration (39a5c07).
 - **Measured first (new `tools/dive_floor.luau`: real key-input dive via InputInject, every PostSimulation, lowest corner of each leg part):**
