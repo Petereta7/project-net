@@ -201,6 +201,9 @@ local Config = {
 		HandRight = 1.7, -- T-080 TUNE, studs: ... + horizontal right x HandRight (+ = the hitting side). The floater toss is aimed to fall through this centre
 		HitRadius = 1.5, -- T-048 TUNE, studs: floater hit sphere radius (x the Zone hitbox multiplier)
 		BufferTime = 0.1, -- T-048 TUNE, s: LMB pressed before the toss is in the hit sphere stays armed this long
+		FireAboveCentre = 0.25, -- A-045.1 TUNE, studs: an armed floater hit fires once the falling ball is in the sphere and at most this far above its centre (the hand's height)
+		TossFacingTrust = 60, -- R-043 TUNE, degrees: a toss request's root is trusted if its flat facing is within this of the server's rewound sample
+		TossGroundSlack = 0.5, -- R-033 TUNE, studs: a toss counts as grounded if a floor is within hip + half + this below the root
 		ShortDepth = 8.1, -- T-063 human: SPIKED court ≈ 12 × the character height, ×61/45 (was 6); T-048 TUNE, studs past the net with the camera pitched fully up or down
 		LongDepth = 52.9, -- T-063 human: SPIKED court ≈ 12 × the character height, ×61/45 (was 39); T-048 TUNE, studs past the net with a level camera
 		MaxYawDegrees = 30, -- T-048 TUNE, degrees the serve may aim away from straight across (outer bound; R-026 SideMargin clamps the target)

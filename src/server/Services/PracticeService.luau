@@ -32,6 +32,7 @@ local PracticeMath = require(ReplicatedStorage.Shared.PracticeMath)
 local Signal = require(ReplicatedStorage.Shared.Signal)
 local Trajectory = require(ReplicatedStorage.Shared.Trajectory)
 local Tune = require(ReplicatedStorage.Shared.Tune)
+local Types = require(ReplicatedStorage.Shared.Types)
 local BallService = require(script.Parent.BallService)
 local ServeService = require(script.Parent.ServeService)
 
@@ -72,7 +73,8 @@ local function moveMachine(z: number)
 	end
 end
 
--- T-048: move `player` to the side A serve spot, facing +X, and hand them the ball.
+-- T-048: move `player` to the side A serve spot, facing +X (R-043: Net.FaceRequest so the client faces +X too), and hand
+-- them the ball.
 local function giveServe(player: Player, root: BasePart)
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
@@ -84,6 +86,9 @@ local function giveServe(player: Player, root: BasePart)
 	local pos = Vector3.new(x, y, 0)
 	character:PivotTo(CFrame.lookAt(pos, pos + Vector3.xAxis))
 	root.AssemblyLinearVelocity = Vector3.zero
+	-- R-043: the client owns its root and keeps its own facing; ask it to face the net too, so the two agree.
+	local face: Types.FaceRequestPayload = { look = Vector3.xAxis }
+	Net.FaceRequest():FireClient(player, face)
 	ServeService:GiveBall(player)
 	print(
 		string.format("[NET] Practice serve: %s holds the ball at (%.2f, %.2f, %.2f)", player.Name, x, y, 0)

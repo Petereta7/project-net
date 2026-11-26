@@ -111,6 +111,9 @@ add("Serve", "Serve.HandUp", 0.1) -- T-080
 add("Serve", "Serve.HandForward", 0.05) -- T-080
 add("Serve", "Serve.HandRight", 0.1) -- T-080
 add("Serve", "Serve.BufferTime", 0.005)
+add("Serve", "Serve.FireAboveCentre", 0.05) -- A-045.1
+add("Serve", "Serve.TossFacingTrust", 5) -- R-043
+add("Serve", "Serve.TossGroundSlack", 0.05) -- R-033
 add("Serve", "Serve.ShortDepth", 0.5)
 add("Serve", "Serve.LongDepth", 1)
 add("Serve", "Serve.MaxYawDegrees", 1)

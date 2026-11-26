@@ -27,6 +27,7 @@ Net.Names = table.freeze({
 	"Freeze", -- Types.FreezePayload, server -> all (T-067 Stillpoint)
 	"StillpointPick", -- Types.StillpointPickPayload, client -> server (T-068)
 	"PracticeDummies", -- Types.PracticeDummiesPayload, client -> server (T-068)
+	"FaceRequest", -- Types.FaceRequestPayload, server -> one client (R-043)
 })
 
 -- Server only. Creates the Remotes folder and one RemoteEvent per name. Idempotent.
@@ -109,6 +110,10 @@ end
 
 function Net.ServeToss(): RemoteEvent
 	return getRemote("ServeToss")
+end
+
+function Net.FaceRequest(): RemoteEvent
+	return getRemote("FaceRequest")
 end
 
 function Net.TechniqueRequest(): RemoteEvent

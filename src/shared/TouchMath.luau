@@ -1077,6 +1077,99 @@ function TouchMath.serveTouch(
 	return TouchMath.serveSweepHit(from, to, root, hitboxMult, tolerance)
 end
 
+-- A-045.1: where an armed floater hit fires on the drawn move `from` (at `fromTime`) -> `to` (at `toTime`): the first
+-- point that is inside the serve sphere, on the falling ball (serveDrawnFraction) and at most Serve.FireAboveCentre
+-- above the sphere centre (the punching hand's height), so the contact is where the hand is, not the sphere's top. A
+-- move that starts at or below that height uses its sphere entry (0 when it starts inside: a late press fires at
+-- once). nil = not yet (still above the height) or not in the sphere. The press window is unchanged: callers still
+-- use serveDrawnFraction for "the ball is in the sphere".
+function TouchMath.serveFireFraction(
+	from: Vector3,
+	to: Vector3,
+	fromTime: number?,
+	toTime: number?,
+	traj: Trajectory.Trajectory?,
+	root: CFrame,
+	hitboxMult: number
+): number?
+	local centre = TouchMath.serveHand(root, hitboxMult)
+	local fireY = centre.Y + Tune.get("Serve.FireAboveCentre")
+	local start = 0
+	local q = from
+	if from.Y > fireY then
+		if to.Y > fireY then
+			return nil
+		end
+		start = (from.Y - fireY) / (from.Y - to.Y)
+		q = from:Lerp(to, start)
+	end
+	local qTime = if fromTime and toTime then TouchMath.entryTime(fromTime, toTime, start) else nil
+	local rest = TouchMath.serveDrawnFraction(q, to, qTime, toTime, traj, root, hitboxMult)
+	if rest == nil then
+		return nil
+	end
+	return start + (1 - start) * rest
+end
+
+-- R-043: the root a serve toss is built from. The client's `claimed` root (the request's, nil = none sent) is trusted
+-- when its position is within `trustDistance` of the server's rewound `sample` and its flat facing within `maxAngleDeg`
+-- of the sample's; otherwise the sample is used and the reason is "root_mismatch" (position) or "facing_mismatch".
+-- Returns (root, reason or nil).
+function TouchMath.tossRoot(
+	claimed: CFrame?,
+	sample: CFrame,
+	trustDistance: number,
+	maxAngleDeg: number
+): (CFrame, string?)
+	if claimed == nil then
+		return sample, nil
+	end
+	if (claimed.Position - sample.Position).Magnitude > trustDistance then
+		return sample, "root_mismatch"
+	end
+	local a = TouchMath.flatUnit(claimed.LookVector)
+	local b = TouchMath.flatUnit(sample.LookVector)
+	if a and b then
+		local angle = math.deg(math.acos(math.clamp(a:Dot(b), -1, 1)))
+		if angle > maxAngleDeg then
+			return sample, "facing_mismatch"
+		end
+	elseif a ~= b then
+		return sample, "facing_mismatch"
+	end
+	return claimed, nil
+end
+
+-- R-033 Fix 2 (X-008): may a serve toss start now? The server's Humanoid state is grounded (`stateGrounded`), or a
+-- downward ray from the root hit a floor `gap` studs below the root (nil = no hit) within hip + half + slack. The
+-- server's FloorMaterial is not used: it is 0.2-0.5 s stale both on landing and on take-off. Returns (ok, which check
+-- passed: "state" | "ray" | nil).
+function TouchMath.serveTossGrounded(
+	stateGrounded: boolean,
+	gap: number?,
+	hip: number,
+	half: number,
+	slack: number
+): (boolean, string?)
+	if stateGrounded then
+		return true, "state"
+	end
+	if gap ~= nil and gap <= hip + half + slack then
+		return true, "ray"
+	end
+	return false, nil
+end
+
+-- R-033 Fix 2: the root a toss is built from, at standing height `standY` (floor hit Y + hip + half; nil = keep the
+-- root's Y). X / Z and facing are kept, so the same press makes the same toss whether the server's root is still
+-- settling from a hop or not.
+function TouchMath.serveTossOrigin(root: CFrame, standY: number?): CFrame
+	if standY == nil then
+		return root
+	end
+	return root + Vector3.new(0, standY - root.Position.Y, 0)
+end
+
 -- T-048: the serve's horizontal direction: the flat `aim` (character facing `look` if the aim is vertical), yaw
 -- clamped to +-Serve.MaxYawDegrees around straight across (-side x X). An aim pointing back (or exactly sideways)
 -- goes straight across.

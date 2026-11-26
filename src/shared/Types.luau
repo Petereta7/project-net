@@ -120,9 +120,19 @@ export type ActionStatePayload = {
 }
 
 -- Client -> server (T-048): toss the held serve ball. Untrusted: the server checks `kind` ("Floater" or "Jump" (T-049)),
--- that this player holds the ball, is grounded, and a rate limit.
+-- that this player holds the ball, is grounded, and a rate limit. R-043: `root` = the client's own root CFrame and
+-- `clientTime` = game time of the press; the toss is built from `root` if it agrees with the server's history sample at
+-- that time (distance and facing, TouchMath.tossRoot), else from the sample.
 export type ServeTossPayload = {
 	kind: string,
+	clientTime: number,
+	root: CFrame,
+}
+
+-- Server -> one client (R-043): turn your character to face the flat direction `look` (practice serve spot). The client
+-- owns its root, so a server PivotTo alone doesn't stick the facing.
+export type FaceRequestPayload = {
+	look: Vector3,
 }
 
 -- Client -> server (T-067): use the technique in `slot` (1 = Stillpoint for now). Untrusted; same `clientTime` (game

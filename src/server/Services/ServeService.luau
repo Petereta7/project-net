@@ -5,10 +5,16 @@
 -- every client draws a cosmetic ball at that character's TouchMath.serveCarryPoint while it is true (BallRenderer).
 -- The holder may walk freely. TakeBall(player) ends it (practice mode change, player leaving).
 --
--- Toss: Net.ServeToss { kind = "Floater" } (Types.ServeTossPayload, untrusted). Checks: this player holds the ball,
--- is grounded (Humanoid state or FloorMaterial says ground), at most 2 tosses / s. Then NetServeHold = false
--- and BallService:SetTrajectory with kind "Toss", toucher = the server: p0 = TouchMath.serveHoldPoint of the server's
--- root, v0 = TouchMath.floaterTossVelocity(root CFrame) (Toss feel, T-080 drifts into the hand). Log "[NET] Serve toss Floater by <name> p0=(...) v0=(...)".
+-- Toss: Net.ServeToss { kind = "Floater", clientTime, root } (Types.ServeTossPayload, untrusted). Checks: this player
+-- holds the ball, is grounded (R-033 Fix 2, TouchMath.serveTossGrounded: the Humanoid state is grounded or a downward ray
+-- finds a floor within hip + half + Serve.TossGroundSlack; FloorMaterial is not used, it is stale both ways), at most
+-- 2 tosses / s. Then NetServeHold = false and BallService:SetTrajectory with kind "Toss", toucher = the server.
+-- R-043: the toss is built from the client's `root` when TouchService's resolver trusts it (position within
+-- RootTrustDistance and facing within Serve.TossFacingTrust of the history sample at the rewound clientTime), else
+-- from that sample (log "[NET] Serve toss root: <reason>"), at standing height (TouchMath.serveTossOrigin: floor hit
+-- + hip + half; the server root's Y without a ray hit): p0 = TouchMath.serveHoldPoint, v0 =
+-- TouchMath.floaterTossVelocity (Toss feel, T-080 drifts into the hand). Log "[NET] Serve toss Floater by <name>
+-- p0=(...) v0=(...) grounded=state|ray".
 -- Only the server may then hit it (TouchService, kind "Serve").
 -- T-049 jump serve: { kind = "Jump" } (RMB), same checks; trajectory kind "JumpToss" (Toss feel), v0 =
 -- TouchMath.jumpToss(p0, root facing): apex at Serve.JumpTossApexY, Serve.JumpTossForward ahead. Only the server may
@@ -22,12 +28,14 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
 
 local BallSim = require(ReplicatedStorage.Shared.BallSim)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local Net = require(ReplicatedStorage.Shared.Net)
 local TouchMath = require(ReplicatedStorage.Shared.TouchMath)
 local Trajectory = require(ReplicatedStorage.Shared.Trajectory)
+local Tune = require(ReplicatedStorage.Shared.Tune)
 local BallService = require(script.Parent.BallService)
 local PlayerStateService = require(script.Parent.PlayerStateService)
 
@@ -54,16 +62,53 @@ local function setAttribute(player: Player, value: boolean)
 	end
 end
 
-local function groundedRoot(player: Player): BasePart?
+-- R-033 Fix 2: the server's root if `player` may toss now (TouchMath.serveTossGrounded), the standing root Y (floor
+-- hit + hip + half, or the root's own Y without a hit) and which check passed. nil if not grounded / no character.
+local function groundedRoot(player: Player): (BasePart?, number, string?)
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	local root = character and character:FindFirstChild("HumanoidRootPart")
-	if not humanoid or not root or not root:IsA("BasePart") or humanoid.Health <= 0 then
-		return nil
+	if not character or not humanoid or not root or not root:IsA("BasePart") or humanoid.Health <= 0 then
+		return nil, 0, nil
 	end
-	local grounded = PlayerStateService:IsGroundedState(humanoid:GetState())
-		or humanoid.FloorMaterial ~= Enum.Material.Air
-	return if grounded then root else nil
+	local hip, half = humanoid.HipHeight, root.Size.Y / 2
+	local exclude: { Instance } = {}
+	for _, other in Players:GetPlayers() do
+		if other.Character then
+			table.insert(exclude, other.Character)
+		end
+	end
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = exclude
+	params.RespectCanCollide = true
+	local slack = Tune.get("Serve.TossGroundSlack")
+	local hit = Workspace:Raycast(root.Position, Vector3.new(0, -(hip + half + slack), 0), params)
+	local gap = if hit then root.Position.Y - hit.Position.Y else nil
+	local ok, how = TouchMath.serveTossGrounded(
+		PlayerStateService:IsGroundedState(humanoid:GetState()),
+		gap,
+		hip,
+		half,
+		slack
+	)
+	if not ok then
+		return nil, 0, nil
+	end
+	local standY = if hit then hit.Position.Y + hip + half else root.Position.Y
+	return root, standY, how
+end
+
+-- R-043: TouchService's toss root check (set in its Init; ServeService can't require it, TouchService requires us).
+type TossRootResolver = (player: Player, claimed: CFrame?, clientTime: number?) -> (CFrame?, string?)
+local resolveTossRoot: TossRootResolver? = nil
+
+function ServeService:SetTossRootResolver(fn: TossRootResolver)
+	resolveTossRoot = fn
+end
+
+local function finite(x: number): boolean
+	return x == x and math.abs(x) ~= math.huge
 end
 
 -- Give `player` the serve ball (clears the ball in play).
@@ -123,23 +168,48 @@ local function onToss(player: Player, payload: unknown)
 	if last and t - last < TOSS_MIN_INTERVAL then
 		return
 	end
-	local root = groundedRoot(player)
+	local root, standY, how = groundedRoot(player)
 	if not root then
 		print(`[NET] Serve toss refused: {player.Name} not grounded`)
 		return
 	end
+	-- R-043: the client's root (untrusted: type, finite, then the resolver's distance / facing check).
+	local p = payload :: { [any]: unknown }
+	local claimed: CFrame? = nil
+	if typeof(p.root) == "CFrame" then
+		local c = p.root :: CFrame
+		local pos, look = c.Position, c.LookVector
+		if finite(pos.X) and finite(pos.Y) and finite(pos.Z) and finite(look.X) and finite(look.Z) then
+			claimed = c
+		end
+	end
+	local clientTime: number? = if type(p.clientTime) == "number" and finite(p.clientTime :: number)
+		then p.clientTime :: number
+		else nil
+	local based = root.CFrame
+	local resolver = resolveTossRoot
+	if resolver then
+		local resolved, reason = resolver(player, claimed, clientTime)
+		if resolved then
+			based = resolved
+		end
+		if reason then
+			print(`[NET] Serve toss root: {reason} ({player.Name}), using the server's sample`)
+		end
+	end
 	lastToss[player] = t
 	ServeService:TakeBall(player)
-	local p0 = TouchMath.serveHoldPoint(root.CFrame)
+	local origin = TouchMath.serveTossOrigin(based, standY)
+	local p0 = TouchMath.serveHoldPoint(origin)
 	local jump = kind == "Jump"
 	local v0 = if jump
-		then TouchMath.jumpToss(p0, root.CFrame.LookVector)
-		else TouchMath.floaterTossVelocity(root.CFrame)
+		then TouchMath.jumpToss(p0, origin.LookVector)
+		else TouchMath.floaterTossVelocity(origin)
 	local g, k = BallSim.feelFor("Toss")
 	live = { player = player, faulted = false }
 	print(
 		string.format(
-			"[NET] Serve toss %s by %s p0=(%.2f, %.2f, %.2f) v0=(%.3f, %.3f, %.3f)",
+			"[NET] Serve toss %s by %s p0=(%.2f, %.2f, %.2f) v0=(%.3f, %.3f, %.3f) grounded=%s",
 			kind,
 			player.Name,
 			p0.X,
@@ -147,7 +217,8 @@ local function onToss(player: Player, payload: unknown)
 			p0.Z,
 			v0.X,
 			v0.Y,
-			v0.Z
+			v0.Z,
+			how or "?"
 		)
 	)
 	BallService:SetTrajectory(

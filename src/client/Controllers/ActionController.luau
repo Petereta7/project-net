@@ -54,9 +54,10 @@
 -- spike buffer that runs out (or a spike that lands first) emits { outcome = "whiff", kind, late }: `late` = s between
 -- the last frame the drawn ball's sweep touched that hitbox and the release, if within Debug.ReadoutLateWindow.
 -- T-048 Serve (GDD 3.10): while our character holds the serve ball (attribute NetServeHold) and is on the ground, an
--- LMB press fires Net.ServeToss { kind = "Floater" } (the server tosses). While our own Toss is the drawn ball
+-- LMB press fires Net.ServeToss { kind = "Floater", clientTime, root } (the server tosses; R-043: from our root). While our own Toss is the drawn ball
 -- (BallRenderer kind "Toss", toucher = us) an LMB press on the ground is the hit: if the drawn ball is in the serve
--- sphere (TouchMath.serveDrawnFraction: swept, no tolerance, falling ball only, A-044) it fires { kind = "Serve", aim = CameraController:GetAim(),
+-- sphere (TouchMath.serveDrawnFraction: swept, no tolerance, falling ball only, A-044) and down at the hand's height
+-- (A-045.1 TouchMath.serveFireFraction; a press while it is in the sphere above the hand waits for that) it fires { kind = "Serve", aim = CameraController:GetAim(),
 -- charge = 1, clientTime = entry time, root } and predicts TouchMath.buildServe (side from where the toss started,
 -- power = Zone power; no stamina); otherwise the press is armed for Serve.BufferTime (log "[NET] Serve buffered ...",
 -- a press that runs out is a whiff). These presses never start a receive / spike / take-off charge.
@@ -143,7 +144,7 @@ local st = InputLogic.new()
 type ArmedReceive = { expires: number, releasedAt: number, charge: number }
 type ArmedSet = { expires: number, pressedAt: number, back: boolean }
 type ArmedSpike = { expires: number, releasedAt: number, charge: number, feint: boolean }
-type ArmedServe = { expires: number, pressedAt: number }
+type ArmedServe = { expires: number, pressedAt: number, enteredAt: number? } -- A-045.1: enteredAt = sphere entry
 local armedReceive: ArmedReceive? = nil
 local armedSet: ArmedSet? = nil
 local armedSpike: ArmedSpike? = nil
@@ -372,23 +373,59 @@ local function fireServe(root: BasePart, clientTime: number, timing: number?)
 	end
 end
 
--- T-048: LMB on the ground during our own toss: hit now, or arm for Serve.BufferTime.
+-- A-045.1: where on the drawn ball's move this frame an armed floater hit fires (TouchMath.serveFireFraction: in the
+-- sphere, falling, at most Serve.FireAboveCentre above its centre, i.e. at the punching hand's height).
+local function serveFireFraction(root: BasePart): number?
+	local ballPos = BallRenderer:GetBallPosition()
+	if not ballPos then
+		return nil
+	end
+	local from = BallRenderer:GetPreviousBallPosition() or ballPos
+	local fromTime, toTime = BallRenderer:GetBallTimes()
+	return TouchMath.serveFireFraction(
+		from,
+		ballPos,
+		fromTime,
+		toTime,
+		BallRenderer:GetTrajectory(),
+		root.CFrame,
+		hitboxMult()
+	)
+end
+
+local function serveWhiff(a: ArmedServe, t: number)
+	armedServe = nil
+	print(
+		string.format("[NET] Serve whiff: ball not in the hit sphere %.3f s after the press", t - a.pressedAt)
+	)
+	reportWhiff("Serve", "Serve", a.pressedAt)
+end
+
+-- T-048: LMB on the ground during our own toss: hit now, or arm for Serve.BufferTime. A-045.1: "now" means the ball
+-- is already down at the hand's height (serveFireFraction); a press while it is in the sphere but still above the hand
+-- is armed as already entered and fires when it gets there.
 local function tryServe()
 	local _, root = getHumanoid()
 	if not root then
 		return
 	end
-	local fraction = serveFraction(root)
-	if fraction then
+	local fire = serveFireFraction(root)
+	if fire then
 		armedServe = nil
-		fireServe(root, entryServerTime(fraction))
+		fireServe(root, entryServerTime(fire))
 		return
 	end
 	local t = GameClock.localNow()
-	armedServe = { expires = t + Tune.get("Serve.BufferTime"), pressedAt = t }
+	armedServe = {
+		expires = t + Tune.get("Serve.BufferTime"),
+		pressedAt = t,
+		enteredAt = if serveFraction(root) then t else nil,
+	}
 end
 
--- T-048: every frame, fire an armed serve the moment the toss enters the sphere, or let it expire (whiff).
+-- T-048: every frame, an armed serve waits for the toss to enter the sphere (by Serve.BufferTime after the press, else
+-- a whiff); A-045.1: once in, it fires the moment the ball reaches the hand's height (serveFireFraction), or whiffs
+-- if the ball leaves the sphere first.
 local function stepServe(t: number, frameStart: number)
 	local a = armedServe
 	if not a then
@@ -399,27 +436,32 @@ local function stepServe(t: number, frameStart: number)
 		armedServe = nil
 		return
 	end
-	local fraction = serveFraction(root)
-	local from = math.max(frameStart, a.pressedAt)
-	local enteredAt = if fraction then from + (t - from) * fraction else nil
-	if enteredAt and enteredAt <= a.expires then
+	if not a.enteredAt then
+		local entry = serveFraction(root)
+		local from = math.max(frameStart, a.pressedAt)
+		local enteredAt = if entry then from + (t - from) * entry else nil
+		if enteredAt and enteredAt <= a.expires then
+			a.enteredAt = enteredAt
+		elseif t > a.expires then
+			serveWhiff(a, t)
+			return
+		else
+			return
+		end
+	end
+	local enteredAt = a.enteredAt :: number
+	local fire = serveFireFraction(root)
+	if fire then
 		armedServe = nil
 		print(
 			string.format(
 				"[NET] Serve buffered: ball entered %.3f s after the press",
-				enteredAt - a.pressedAt
+				math.max(enteredAt - a.pressedAt, 0)
 			)
 		)
-		fireServe(root, entryServerTime(fraction :: number), enteredAt - a.pressedAt)
-	elseif t > a.expires then
-		armedServe = nil
-		print(
-			string.format(
-				"[NET] Serve whiff: ball not in the hit sphere %.3f s after the press",
-				t - a.pressedAt
-			)
-		)
-		reportWhiff("Serve", "Serve", a.pressedAt)
+		fireServe(root, entryServerTime(fire), math.max(enteredAt - a.pressedAt, 0))
+	elseif not serveFraction(root) then
+		serveWhiff(a, t)
 	end
 end
 
@@ -635,16 +677,20 @@ end
 -- T-072: carry out what InputLogic decided (sends, fires / arms, poses, logs).
 local function applyEffects(fx: { string })
 	for _, e in fx do
-		if e == "TossJump" then
-			local payload: Types.ServeTossPayload = { kind = "Jump" }
-			tossRemote:FireServer(payload) -- T-049
-			print("[NET] Serve toss sent (Jump)")
-			ActionController.PoseEvent:Fire("JumpServeToss") -- T-070
-		elseif e == "TossFloater" then
-			local payload: Types.ServeTossPayload = { kind = "Floater" }
-			tossRemote:FireServer(payload) -- T-048
-			print("[NET] Serve toss sent (Floater)")
-			ActionController.PoseEvent:Fire("ServeToss") -- T-070
+		if e == "TossJump" or e == "TossFloater" then
+			-- R-043: our root + press time, so the server builds the toss where we stand and face.
+			local _, tossRootPart = getHumanoid()
+			if tossRootPart then
+				local jump = e == "TossJump"
+				local payload: Types.ServeTossPayload = {
+					kind = if jump then "Jump" else "Floater",
+					clientTime = GameClock.now(),
+					root = tossRootPart.CFrame,
+				}
+				tossRemote:FireServer(payload) -- T-048 / T-049
+				print(`[NET] Serve toss sent ({payload.kind})`)
+				ActionController.PoseEvent:Fire(if jump then "JumpServeToss" else "ServeToss") -- T-070
+			end
 		elseif e == "TryServe" then
 			tryServe() -- T-048
 		elseif e == "ReceiveStart" then

@@ -941,8 +941,26 @@ local function addPlayer(player: Player)
 	history[player] = history[player] or {}
 end
 
+-- R-043: the root `player`'s serve toss is built from: the request's `claimed` root if it is within
+-- Config.Net.RootTrustDistance and Serve.TossFacingTrust degrees of the history sample at the rewound `clientTime`
+-- (TouchMath.tossRoot), else that sample. Returns (root, reason) or nil when there is no history yet.
+local function tossRoot(player: Player, claimed: CFrame?, clientTime: number?): (CFrame?, string?)
+	local t = now()
+	local sample = sampleAt(player, if clientTime then TouchMath.rewindTime(clientTime, t) else t)
+	if not sample then
+		return nil, nil
+	end
+	return TouchMath.tossRoot(
+		claimed,
+		sample.cframe,
+		Config.Net.RootTrustDistance,
+		Tune.get("Serve.TossFacingTrust")
+	)
+end
+
 function TouchService:Init()
 	rejectedRemote = Net.TouchRejected()
+	ServeService:SetTossRootResolver(tossRoot)
 	Net.TouchRequest().OnServerEvent:Connect(function(player: Player, payload: unknown)
 		onTouchRequest(player, payload)
 	end)

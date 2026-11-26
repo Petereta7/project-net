@@ -32,6 +32,7 @@
 --     The dive owns the facing while it runs and hands it back at the end (AutoRotate = not FaceCamera).
 --     T-039: only while ClientSettings "ShiftLock" is on; with it off AutoRotate is on (the character faces its move
 --     direction, like Roblox's default). Toggling re-applies AutoRotate at once (not during a dive).
+--     R-043: Net.FaceRequest { look } (server, practice serve spot) turns the root and the camera yaw to `look`.
 --   * Body pose (T-044): GetNetPose() names the hold pose the local character is in (PoseMath.NetPoses) and its
 --     charge; BodyAnimator draws it at once and every ActionState carries { pose, poseCharge } so the server can set the
 --     character attributes NetPose / NetPoseCharge for everyone else. A change alone (new pose, or the charge moved by
@@ -677,6 +678,28 @@ function CharacterController:Start()
 	end
 	RunService.Heartbeat:Connect(update)
 	RunService.PreSimulation:Connect(stepFloat)
+	-- R-043: the server asks us to face a direction (practice serve spot); we own the root, so we turn it.
+	Net.FaceRequest().OnClientEvent:Connect(function(payload: unknown)
+		if type(payload) ~= "table" then
+			return
+		end
+		local look = (payload :: { [any]: unknown }).look
+		if typeof(look) ~= "Vector3" then
+			return
+		end
+		local flat = Vector3.new((look :: Vector3).X, 0, (look :: Vector3).Z)
+		if flat.Magnitude < 1e-6 then
+			return
+		end
+		CameraController:SetFlatLook(flat)
+		local h = humanoid
+		local root = h and h.RootPart
+		if root then
+			local pos = root.Position
+			root.CFrame = CFrame.lookAt(pos, pos + flat)
+		end
+		print(string.format("[NET] Face request: (%.2f, %.2f)", flat.Unit.X, flat.Unit.Z))
+	end)
 	if Config.Camera.FaceCamera then
 		RunService:BindToRenderStep("NetFaceCamera", Enum.RenderPriority.Camera.Value + 1, faceCamera)
 	end

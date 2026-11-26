@@ -248,6 +248,15 @@ function CameraController:SetMapView(to: CFrame?, tween: number)
 	end
 end
 
+-- R-043: turn the camera to the flat direction `look` (pitch kept), e.g. the practice serve spot facing the net, so
+-- the shift-lock facing (CharacterController) follows it. No-op for a vertical `look`.
+function CameraController:SetFlatLook(look: Vector3)
+	if Vector3.new(look.X, 0, look.Z).Magnitude < 1e-6 then
+		return
+	end
+	yaw = CameraMath.yawFromLook(look)
+end
+
 -- Current yaw in degrees (0 = looking along -Z).
 function CameraController:GetYaw(): number
 	if not CAM.LockMouse then

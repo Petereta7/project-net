@@ -181,7 +181,8 @@ local function inside(kind: HitboxKind, ballPos: Vector3, root: BasePart, hitbox
 		return TouchMath.diveSweepHit(from, ballPos, root.CFrame, hitboxMult, 0)
 	elseif kind == "Serve" then
 		local fromTime, toTime = BallRenderer:GetBallTimes()
-		return TouchMath.serveDrawnFraction(
+		-- A-045.1: green where the hit fires (in the sphere, falling, at the hand's height), as ActionController.
+		return TouchMath.serveFireFraction(
 			from,
 			ballPos,
 			fromTime,

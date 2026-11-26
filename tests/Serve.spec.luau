@@ -369,4 +369,184 @@ return function(test)
 		expect.equal(TouchMath.tossTouchReason("Receive", 7, 7, "Serve"), "not_toss", "serve on a pass")
 		expect.equal(TouchMath.tossTouchReason(nil, nil, 7, "Serve"), nil, "no ball: no_ball decides")
 	end)
+
+	test(
+		"A-045.1 serveFireFraction: fires at the hand's height (centre + FireAboveCentre), not the sphere top",
+		function()
+			local root = CFrame.lookAt(Vector3.new(10, 3, -4), Vector3.new(10, 3, -10))
+			local centre = TouchMath.serveHand(root, 1)
+			local g, k = BallSim.feelFor("Toss")
+			local function falling(at: Vector3): Trajectory.Trajectory
+				return Trajectory.new(at, Vector3.new(0, -10, 0), T0, nil, g, k)
+			end
+			-- A vertical drop through the centre: one frame from +0.5 to 0 above it crosses +0.25 halfway.
+			local a, b = centre + Vector3.yAxis * 0.5, centre
+			local traj = falling(a)
+			local f = TouchMath.serveFireFraction(a, b, T0, T0 + 0.05, traj, root, 1)
+			expect.near(f :: number, 0.5, 1e-9, "crossing +0.25 halfway")
+			expect.near(a:Lerp(b, f :: number).Y, centre.Y + 0.25, 1e-9, "contact at the hand's height")
+			-- Inside the sphere but still above the hand (+1.2 -> +0.8): not yet (the press waits).
+			local hi, lo = centre + Vector3.yAxis * 1.2, centre + Vector3.yAxis * 0.8
+			expect.truthy(
+				TouchMath.serveDrawnFraction(hi, lo, T0, T0 + 0.05, falling(hi), root, 1) ~= nil,
+				"in the sphere"
+			)
+			expect.equal(
+				TouchMath.serveFireFraction(hi, lo, T0, T0 + 0.05, falling(hi), root, 1),
+				nil,
+				"above the hand"
+			)
+			-- Pressed after the crossing (the move starts below +0.25, inside): fires at once.
+			local below = centre + Vector3.yAxis * 0.1
+			expect.equal(
+				TouchMath.serveFireFraction(below, centre, T0, T0 + 0.05, falling(below), root, 1),
+				0,
+				"late press fires at once"
+			)
+			-- A rising move through the same height never fires (falling only).
+			local rising = Trajectory.new(b, Vector3.new(0, 10, 0), T0, nil, g, k)
+			expect.equal(
+				TouchMath.serveFireFraction(b, a, T0, T0 + 0.05, rising, root, 1),
+				nil,
+				"rising never fires"
+			)
+			-- Below the height but outside the sphere: nil.
+			local out = centre + Vector3.new(2, 0.1, 0)
+			expect.equal(
+				TouchMath.serveFireFraction(
+					out,
+					out - Vector3.yAxis * 0.1,
+					T0,
+					T0 + 0.05,
+					falling(out),
+					root,
+					1
+				),
+				nil,
+				"outside"
+			)
+		end
+	)
+
+	test(
+		"A-045.1 real floater toss at 60 Hz: the first fire frame's contact is within 0.25 of the sphere centre's height",
+		function()
+			local g, k = BallSim.feelFor("Toss")
+			for _, mult in { 1, 1.15 } do
+				local root = CFrame.lookAt(Vector3.new(-65.1, 3, 0), Vector3.new(0, 3, 0))
+				local centre = TouchMath.serveHand(root, mult)
+				local toss = Trajectory.new(
+					TouchMath.serveHoldPoint(root),
+					TouchMath.floaterTossVelocity(root),
+					T0,
+					nil,
+					g,
+					k
+				)
+				local dt = 1 / 60
+				local contact: Vector3? = nil
+				for i = 1, 120 do
+					local t1, t2 = T0 + (i - 1) * dt, T0 + i * dt
+					local a, b = Trajectory.positionAt(toss, t1), Trajectory.positionAt(toss, t2)
+					local f = TouchMath.serveFireFraction(a, b, t1, t2, toss, root, mult)
+					if f then
+						contact = Trajectory.positionAt(toss, TouchMath.entryTime(t1, t2, f))
+						-- The server test at that time still passes.
+						expect.truthy(
+							TouchMath.serveTouch(toss, TouchMath.entryTime(t1, t2, f), root, mult, 0),
+							`server at fire x{mult}`
+						)
+						break
+					end
+				end
+				expect.truthy(contact ~= nil, `fires x{mult}`)
+				-- + 0.01: the fire point is found on the frame chord, the contact is on the arc (sag < 0.001 at 60 Hz).
+				expect.near(
+					(contact :: Vector3).Y,
+					centre.Y,
+					0.25 + 0.01,
+					`contact Y near the centre x{mult}`
+				)
+			end
+		end
+	)
+
+	test("R-043 tossRoot: client root trusted by distance and facing, else the server sample", function()
+		local sample = CFrame.lookAt(Vector3.new(-65, 3, 0), Vector3.new(0, 3, 0)) -- facing +X
+		local near = CFrame.lookAt(Vector3.new(-64, 3, 1), Vector3.new(0, 3, 10))
+		local r, why = TouchMath.tossRoot(near, sample, 14, 60)
+		expect.equal(r, near, "client root accepted")
+		expect.equal(why, nil, "no reason")
+		local far = CFrame.lookAt(Vector3.new(-40, 3, 0), Vector3.new(0, 3, 0))
+		r, why = TouchMath.tossRoot(far, sample, 14, 60)
+		expect.equal(r, sample, "too far -> sample")
+		expect.equal(why, "root_mismatch", "too far reason")
+		local turned = CFrame.lookAt(Vector3.new(-65, 3, 0), Vector3.new(-65, 3, -10)) -- facing -Z: 90 degrees off
+		r, why = TouchMath.tossRoot(turned, sample, 14, 60)
+		expect.equal(r, sample, "facing 90 off -> sample")
+		expect.equal(why, "facing_mismatch", "facing reason")
+		local fifty = CFrame.lookAt(
+			Vector3.new(-65, 3, 0),
+			Vector3.new(-65 + math.cos(math.rad(50)), 3, math.sin(math.rad(50)))
+		)
+		expect.equal((TouchMath.tossRoot(fifty, sample, 14, 60)), fifty, "50 degrees off is trusted")
+		r, why = TouchMath.tossRoot(nil, sample, 14, 60)
+		expect.equal(r, sample, "no claim -> sample")
+		expect.equal(why, nil, "no claim, no reason")
+	end)
+
+	test(
+		"R-043 a toss built from the client root passes that root's serve sphere centre (4 facings)",
+		function()
+			local g, k = BallSim.feelFor("Toss")
+			for _, dir in { Vector3.xAxis, -Vector3.xAxis, Vector3.zAxis, -Vector3.zAxis } do
+				local pos = Vector3.new(-65.1, 3, 0)
+				local root = CFrame.lookAt(pos, pos + dir)
+				local centre = TouchMath.serveHand(root, 1)
+				local toss = Trajectory.new(
+					TouchMath.serveHoldPoint(root),
+					TouchMath.floaterTossVelocity(root),
+					T0,
+					nil,
+					g,
+					k
+				)
+				local best = math.huge
+				for i = 0, 2000 do
+					local t = T0 + i * 0.0005
+					if Trajectory.velocityAt(toss, t).Y < 0 then
+						best = math.min(best, (Trajectory.positionAt(toss, t) - centre).Magnitude)
+					end
+				end
+				expect.truthy(best < 0.05, `falls through the centre facing {dir} (closest {best})`)
+			end
+		end
+	)
+
+	test("R-033 Fix 2 serveTossGrounded / serveTossOrigin", function()
+		local hip, half, slack = 2, 1, 0.5
+		local ok, how = TouchMath.serveTossGrounded(true, nil, hip, half, slack)
+		expect.equal(ok, true, "state grounded")
+		expect.equal(how, "state", "state check")
+		ok, how = TouchMath.serveTossGrounded(false, hip + half + 0.3, hip, half, slack)
+		expect.equal(ok, true, "air state, ray gap hip + half + 0.3")
+		expect.equal(how, "ray", "ray check")
+		expect.equal(
+			(TouchMath.serveTossGrounded(false, hip + half + 0.8, hip, half, slack)),
+			false,
+			"gap + 0.8"
+		)
+		expect.equal((TouchMath.serveTossGrounded(false, nil, hip, half, slack)), false, "no hit")
+		-- Freefall with a stale FloorMaterial (not an input any more) and the floor 2 below the feet: refused.
+		expect.equal(
+			(TouchMath.serveTossGrounded(false, hip + half + 2, hip, half, slack)),
+			false,
+			"freefall, gap + 2"
+		)
+		local root = CFrame.lookAt(Vector3.new(-65, 4, 3), Vector3.new(0, 4, 10))
+		expect.equal(TouchMath.serveTossOrigin(root, nil), root, "standY nil -> unchanged")
+		local o = TouchMath.serveTossOrigin(root, 4 - 0.8)
+		expect.vecNear(o.Position, Vector3.new(-65, 3.2, 3), 1e-9, "Y lowered 0.8, same X / Z")
+		expect.vecNear(o.LookVector, root.LookVector, 1e-9, "same facing")
+	end)
 end
