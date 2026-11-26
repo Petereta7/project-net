@@ -4796,3 +4796,37 @@ Stillpoint 118 uses -> point 91.5 %     invariant failures 0     rejected touche
   hitter finds open cells more often (9 % vs 48 % seen). Next to trace: BotService vs MatchSim block-task timing.
 - Checks (after rebasing onto Coder B's R-054 digreach + T-086 + R-059; MatchSim / MatchRecord merged, `attack` gated on `sim.events` like `digreach`, sim probe re-run: same 48 % / 48 %): stylua ✅, selene 0/0/0 ✅, `lune run tests/run` all passed ✅, rojo build ✅, luau-lsp analyze clean (the known
   PlaceOwner warning).
+
+### R-040 — FIXED @ 09227fc (Coder B)
+- **Fix 1 (server, `PlayerStateService.startDive`):** the cost is judged at the press. New pure `Stamina.tripAllowance(wasSprinting, at,
+  now, sprint x Zone cost, Net.MaxRewind)` gives back the sprint drained during the trip (`wasSprinting` = the server's state *before*
+  this message, because the dive message itself sends sprinting=false). `Stamina.spendWithAllowance` refuses only if value + allowance <
+  cost, then spends the full cost down to 0, never below. Log: `[NET] Dive refused (stamina x + trip y)`.
+- **Fix 2 (refusal → cancel):** new remote `Net.ActionRejected` (server → one client) `{ kind = "Dive", reason = "stamina", at = claimed
+  diveAt }` (the unclamped value the client sent, so the client can match it). Bots get nothing (`Actors.fireClient`). Client:
+  `DiveMath.isRefusalOf(payload, diveClaimedAt)` checks the payload (malformed, wrong kind, NaN or stale → ignored), then `endLunge` +
+  `endDive` (the normal end path; `DiveMath.endState` restores HipHeight / AutoRotate / lunge off; WalkSpeed is re-applied by `update`)
+  + `ActionController:CancelDive()` (diveAt nil, no dive touch, so InputLogic's DiveResume runs on the next frame).
+- **Fix 3 (client prediction), with one deviation:** I predict from the payload's **game time**, not from its local arrival time.
+  `PlayerStatePayload.at` (new, = the send tick, ignored by `samePayload`, so payloads are still sent only on change). Arrival-time
+  prediction over-estimates by sprint × one-way lag (≈ 6 frames at 60 fps, lag 0.1): that is the R-040 bug again. The mutation test
+  shows it. `Stamina.predict(value, "sprint"|"recharge"|"idle", since, now, regenFrom, sprint)` is stepped every Heartbeat and before
+  every send, and re-based on each payload. Dive and jump release subtract their cost and set the last spend. `canAfford` and the HUD bar /
+  number use it (`CharacterController:GetPredictedStamina`). Jump-charge capping still uses the payload value (out of scope).
+- **Also:** payload stamina resolution `STAMINA_ROUND` 0.1 → 0.01. With 0.1 the ±0.05 rounding is about 0.6 frame of sprint drain at
+  144 fps, which was enough to flip the crossing cell.
+- **Tests (+8, `tests/DiveStamina.spec.luau`):** `Stamina.predict` table (sprint / recharge / idle before, inside and after RegenDelay,
+  clamps); the review's allowance table (14.5 sprinting +0.1 s → ok and spent to 0; 13.0 → refused; 14.9 not sprinting → refused; full
+  cost spent); allowance cap / future / negative; **the −3…+3-frame row "dive press × stamina crossing DiveCost while sprinting" at
+  30/60/144 fps × lag 0/0.05/0.1/0.2: client = server in every cell, accepted exactly up to the crossing frame**; 2 mutation checks
+  (arrival-time prediction, no allowance) each disagree in ≥ 3 cells; `isRefusalOf` malformed-payload table (10 rows); `endState` table.
+  I put the row in its own spec rather than in InputWindows (InputSim has no stamina / server model). Lag > MaxRewind (0.25) is not
+  covered: there the server is stricter by design.
+- **Deviation:** the review asked for the "recover one-shot" on a cancel. No recover one-shot exists, and animations are paused, so the
+  cancel ends the Dive hold and BodyAnimator's normal hold change blends out. I added no new animation.
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · `lune run tests/run` 59 specs, 709 passed, 0 failed ✅ · rojo build ✅ · analyze.sh exit 0 (only
+  the known PlaceOwner deprecation).
+- **Owed (lane A, Studio Pass):** IncomingReplicationLag 0.1, sprint down to ~16 and dive → accepted, no `Dive refused`. Force a refusal
+  (stamina 5 via the debug op, dive straight after) → `[NET] Dive refused by the server (stamina): cancelled` within one trip, lunge
+  stops, standing again, next touch inputs work. Also check that the HUD bar drains smoothly between payloads.
+- **Next for Coder B:** R-045 (+ rewindTime NaN guard).
