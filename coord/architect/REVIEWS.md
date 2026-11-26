@@ -578,6 +578,32 @@
   (attribute false) is set before SetTrajectory, so at 0 lag there is no frame with both or neither ball; prediction timeout / reject paths
   are fine for touches (auth always non-nil there).
 
+### R-038 — major (feel of the ability online; from the T-067 review) — the Stillpoint freeze starts one network trip late, so the ball and the hitter keep moving, then snap back
+- **Status:** OPEN — lane A, right after T-068 (before T-078). Pure parts lane-B compatible.
+- **Problem (Coder's own note in T-067 STATUS + `TechniqueService` / `FreezeController` / `GameClock`):** the server freezes at its **receipt** time and
+  the client mirrors `NetFreezeClock` when it replicates. So the hitter presses 1, the ball keeps flying for a full round trip (~0.1–0.25 s online), then
+  the client's game clock drops back to the server's freeze instant and the ball **snaps back** by latency × ball speed (2–5 studs for a set). The hitter's
+  own character, anchored by the client at its later position, is also off from where the server anchored it. 0 in Studio, so the Studio run can't see it.
+  Every other touch in the game is judged at the client's time (lag compensation); the freeze should be too.
+- **Fix:**
+  1. **Server freezes at the press:** `TechniqueRequest.clientTime` (already sent) clamped to `[now − Net.MaxRewind, now]` (like `diveAt`) is the
+     freeze start. `GameClock.freeze(start, start + FreezeTime)`: FreezeClock already supports a start in the past (the game clock steps back by
+     `now − start`; add a test). The activation checks already run on the rewound sample at that time (CheckSpikeContact); contactPos = the ball at
+     `start`. Anchor positions = the history samples at `start` (not the roots now), velocities from the same samples.
+  2. **Hitter predicts it:** on Technique1, if the local checks pass (airborne, drawn ball inside the spike sphere × Zone, client cooldown mirror ready,
+     not frozen) → `FreezeController:Predict(clientTime)`: gray screen, anchor, the local game clock frozen at clientTime **at once**. On
+     `TechniqueResult` accepted → keep it (the server's attribute will carry the same start; snap ≤ 1e-3). On rejected → cancel: ungray, unanchor,
+     restore the cached velocities, game clock resumes (ball blends back over `Ball.ReconcileTime`). No answer in `Ball.PredictionTimeout` → cancel too.
+  3. **Other clients:** they still learn it a trip late; when their game clock steps back, the drawn ball and other characters **blend** to the
+     frozen positions over 0.1 s instead of snapping (reuse `Reconcile.blend`).
+  4. Requests from other players with clientTime inside the (now earlier) freeze → `frozen` as today.
+- **Tests:** FreezeClock with a start 0.15 s in the past (game time steps back, monotonic afterwards, inverse); `TechniqueMath` clamp of the start;
+  a pure `FreezeController` prediction state table (predict → accepted / rejected / timeout → final state); the InputWindows rows from T-067's owed
+  list must pass with prediction on.
+- **Pass (Studio, lane A):** `IncomingReplicationLag` 0.1 (restore 0): real-input freeze → the drawn ball moves ≤ 0.05 studs between the press frame
+  and the end of the freeze (no snap), the hitter's root ≤ 0.05 studs from the server's anchored root; a rejected press (out of range) → gray for
+  ≤ RTT then back, no stuck anchor. Console clean.
+
 ### R-037 — minor (timing gap; rotating spot-check #7: ActionController + TouchService Zone lookups) — Zone multipliers are judged at receipt time, and the client learns the Zone end a one-way trip late, so touches near the Zone's end disagree
 - **Status:** OPEN (lane B: pure + server + client, no Studio for tests; Pass in Studio with replication lag → lane A). Queue: after T-068, with the gameplay fixes.
 - **Problem:**

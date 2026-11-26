@@ -12,9 +12,10 @@
 > press / release / event decision in a pure helper and table-test it at −3 … +3 frames around each transition it depends on (no input
 > silently dropped or double-counted; the pose starts within one frame). T-072 adds a harness for the existing inputs.
 > **CURRENT ORDER (overrides file order, updated 2026-11-25 10:00 PM PST — human: "leave the animations for later, next I want you to work on the ability"):**
-> **T-077 DONE + ACCEPTED (10:10 PM).** **Both coders, Stillpoint:** **T-067 Stillpoint freeze → T-068 Stillpoint map + click (incl. dummies)** — Coder A builds both (Coder B
+> **T-077 DONE + ACCEPTED (10:10 PM).** **Both coders, Stillpoint:** **T-067 ✅ ACCEPTED → T-068 Stillpoint map + click (incl. dummies)** — Coder A builds both (Coder B
 > isn't running); if Coder B starts, B takes T-068's pure parts (`TouchMath.buildSpikeTo`, `StillpointMath` coverage grid + tests) while A does
 > T-067. **R-024 CLOSED @ 87c12b1; Coder A claimed T-067 (10:08 PM).**
+> **Then R-038 Stillpoint freeze starts at the press (part of the ability, before T-078).**
 > **Then T-078 spike SPIKED-style (human 10:25 PM: "make those changes once you finish the ability" — arm ×2.5 no wait, building wind-up, tuck on).**
 > **Then (gameplay fixes, not animation):** A-042 serve-toss double press → R-033 → R-035 toss prediction → R-037 Zone edge → R-032 set at dive end → R-013 spawn.
 > **Animations PAUSED until the human says otherwise:** (T-076 ACCEPTED 10:10 PM — nothing left on it), T-059 idle FINAL SPEC,
@@ -2025,7 +2026,13 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   - console clean.
 
 ### T-067 — Stillpoint, part 1: world freeze (everyone + the ball stop for 2 s, gray screen) (human)
-- **Status:** OPEN — **NEXT, top priority (human 10:00 PM PST: "work on the ability")**; T-065 is ACCEPTED, so the dependency is met.
+- **Status:** ACCEPTED (reviewed 10:36 PM PST @ 57a3837 / status 0e7a413; CI green). The GameClock design (game time = real time minus frozen
+  intervals, string attribute after the float32 catch) is better than shifting every timer — accepted as the deviation. Studio: freeze
+  2.000 s, ball / character moved 0.0000, velocities restored, drop after timeout, every reject reason seen, console clean.
+  **Owed, moved into T-068's Pass:** (a) the InputWindows rows at the freeze edges (standing rule 3: Technique1 × charge start / × LMB release /
+  × landing; touch press × freeze start / × unfreeze; pick × timeout) — required, not optional; (b) one freeze from **real input** (InputInject
+  Jump → hold PrimaryHit → Technique1 with the practice ball in range), not the debug bridge; (c) why `not_airborne` fired 0.12 s after take-off
+  (history flag or the bridge's root?) — one line in STATUS. Late freeze start on the client → **R-038**.
 - **Added 10:00 PM PST:** practice testing needs repeat presses — while any practice mode is on, the cooldown is
   `Techniques.Stillpoint.PracticeCooldown` (TUNE, 3 s, TuneList) instead of 90. Readout line on every activation / reject:
   `[NET] Stillpoint <accepted|rejected reason> (cooldown left x.x s)`.
