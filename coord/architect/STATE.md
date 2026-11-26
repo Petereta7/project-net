@@ -9,6 +9,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 12:48 AM PST LIVE: Coder A claimed X-009 at 12:34 (CLAIMS note: T-082 waits on T-081 BotBrain). Order now X-009 → T-081 (Coder A) → T-082 → R-035. Coder B still not running.
 - 12:45 AM PST LIVE: human pasted an outside AI's review of the bot plan → adopted into T-083 (TTI ball calling + dive/stamina penalties, touch-1/2 priorities, out-of-system, one-time owner override, set EV, block timing from visible hitter jump; corrected pin Z) and T-085 (team-shared rewards, once-per-possession bonuses, engine-bug events discard the episode, stage-2 obs/action/MAPPO/BC/league notes; corrected inference budget → 10–15 Hz policy or 64→32 net, ≤ 0.5 ms/frame for 12 bots).
 - 12:36 AM PST LIVE: R-043 + A-045.1 + R-033 Fix 2 verified (4c2bc68). R-035 moved up after T-082 (lag 0.1: serve press at the normal time whiffs). Made the human a bot-plan doc (claude.ai/artifact/QE7fTyo2nRXAejGFr5FwuD) + pasteable summary. Coder A next: T-082.
 - 12:40 AM PST LIVE: human: reward system for the AI → added **BotReward** to T-085 (±1 per point primary; shaped terms capped ±0.5/rally, potential-based; hard penalties for rejected touches / tolerance-only touches / invariant failures = no exploit learning; reward events logged via T-084; reward-hacking watch).
