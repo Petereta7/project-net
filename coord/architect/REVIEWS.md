@@ -2,6 +2,57 @@
 
 > Owner: **Architect**. Coder: fix OPEN items (blocker → major → minor) and report `R-### FIXED @ <sha>` in `coord/coder/STATUS.md`.
 
+### R-063 — major (human 1:30 PM PST: "the bot waits too long to receive or dive… even a human could dive to those spots and the bots don't even try"; verified in the code by the Architect) — the receive / dive planner ignores the hitbox's reach and the stance slowdown, and tries only one dive
+- **Status:** OPEN — **Coder B, right after T-094** (T-094 measures the before; this fixes it; T-094 measures the after). The Studio check
+  goes in Coder A's batched session after.
+- **What the code does (BotBrain @ 5218740):**
+  1. **It plans to put its root on the ball, not to get the ball into its box.**
+     - Ball calling picks one contact: the ball's descent through `STANDING_Y + 0.2` (`descendingAt`, l. ~1181). The bot must stand
+       **exactly there** by `tR − 0.1` (`arrival` ≤ `tR − 0.1 − now`; `receiveTask` goal = `pR`).
+     - The receive box is 9.2 studs wide and 6 long (Config.Receive.BoxSize), so the bot throws away up to ~4.6 studs of sideways reach and
+       ~3 of forward / back reach. At sprint speed 4.6 studs = 0.19 s, and an unblocked spike flies ~0.29 s.
+     - It also ignores every *earlier* moment on the ball's path when the ball is already inside the box (higher up, sooner).
+  2. **The stance slows it down, and the plan doesn't know.**
+     - `stanceFrom = t − 0.45` (STANCE_LEAD). From then BotService / MatchSim cap the speed at `WalkSpeed × BumpStanceSpeedMultiplier` =
+       9.6 studs/s.
+     - `arrival` assumes sprint (24.4) all the way. A bot still running when the stance starts loses up to ~5 studs and arrives late,
+       which looks like "waits too long".
+  3. **The dive is only a fallback, with one timing.**
+     - `diveTask` is tried **only when the receive is infeasible**.
+     - It uses a single point (the ball at height 1.6 on descent) and a single timing (box contact at 70 % of the lunge). It needs
+       `reachW` to the exact start point, plus `Bot.DivePenalty`.
+     - Any other dive time / angle where the lunge's box would meet the ball is never considered. That's the "a human could dive there".
+- **Fix (pure BotBrain / BotTeam, shared by MatchSim and BotService):**
+  1. **Box-aware intercept, pure `BotBrain.receiveIntercept(traj, b, now, untilT) → { t, root, cost }?`:**
+     - Sample the ball's path through the receive box's height band (every frame step from the first in-box height to the floor).
+     - For each sample, the nearest root position that puts the ball inside the receive box, with the box oriented by the facing the bot
+       will have. Use TouchMath.receiveBox / the sweep the server uses, tolerance 0.
+     - Return the **earliest** sample the bot can make, with its cost. The bid uses this cost and deadline.
+  2. **Arrival with the stance:**
+     - `arrival` / `reach` model the run as sprint, then stance speed for the last stretch.
+     - Or: start the stance only when the remaining distance ≤ stance speed × the time left, so the bot sprints in and drops into the
+       stance at the last moment it can still make the box. Pick one and say which in STATUS.
+     - The press stays inside `Receive.BufferTime`, so an early press still counts. This is the human's "pre-receive while running".
+  3. **The dive as a real option:**
+     - Pure `BotBrain.diveOptions(traj, b, now, untilT)`: dive start times over the lunge's whole hit window (e.g. contact at 30–100 % of
+       Dive.Duration, every frame), with directions toward the ball's path.
+     - The lunge's box must meet the ball (TouchMath.diveBox + DiveMath.predictedRoot), not one fixed point.
+     - Bid the cheapest feasible receive **and** the cheapest feasible dive. Calling picks with the existing costs, DivePenalty included.
+  4. Keep `REACTION` and the difficulty knob exactly as they are. This is about using the reach, not about reacting faster.
+- **Tests (pure):**
+  - A ball passing 4 studs to the side of a standing bot → receive planned with almost no move.
+  - A ball reachable only by the box's front edge → planned. Unreachable even with the box → not.
+  - The stance row: a bot at sprint that would arrive at the stance cap too late → the new plan starts the stance later and makes it
+    (or calls it infeasible), and **never plans a receive it can't make**.
+  - The dive table: a ball the 70 % dive misses but a 40 % or 100 % dive meets → dive planned. A ball outside every dive → none.
+  - Same-seed MatchSim replays stay deterministic.
+- **Metrics (20 matches, T-094's table, before / after):**
+  - missed-reachable by reason;
+  - dig %, receive % on serves;
+  - dives attempted / dug;
+  - kills.
+  - Expected: missed-reachable near 0, digs and dives up.
+
 ### R-062 — major (T-089 Studio Pass row 3, found by Coder A; class C feedback / K replication order) — a server-resolved block shows the ball sailing ~1.9 studs over the net off the set, then snapping back; the hitter's spike swing never plays
 - **Status:** OPEN — **Coder A, next** (before T-091). Client BallRenderer / BodyAnimator plus a payload field; Coder B's BlockResolve is
   untouched.
