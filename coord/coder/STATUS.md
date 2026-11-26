@@ -3266,7 +3266,7 @@ timeout the ball drops and the spike is lost.
   - The client's view of the freeze starts / ends one replication delay late, so the ball can move by about latency × speed at the start;
     0 in Studio.
 
-### T-068 — DONE @ dc5d14a (Coder A)
+### T-068 — DONE @ 619eddb (Coder A)
 Stillpoint part 2. The frozen hitter now sees a blue / red coverage map over the opponent's half and clicks a cell; the ball leaves as a
 full-power spike to that cell and the world unfreezes. Practice dummies (key 4) let you test this solo.
 - **`TouchMath.buildSpikeTo(contact, target, power?, side, t0?)`** → (traj, nil, flight) or (nil, reason).
@@ -3304,7 +3304,7 @@ full-power spike to that cell and the world unfreezes. Practice dummies (key 4) 
   - **`StillpointController`**, hitter only. Defenders = opponents' roots (block active = NetBlocking + airborne by height + net range,
     hitbox ×1 because the Zone isn't replicated) + dummies.
   - The camera tweens at once to a top-down view (`MapHeight` 62, `MapTween` 0.25 s, cursor free). Screen up = across the court; the net
-    is at the right of the screen, the far baseline at the left (my code comment said left).
+    is at the right of the screen, the far baseline at the left.
   - The map is computed over frames (`MapCellsPerFrame` 900), then drawn as run-length-merged flat tiles (blue / red, 0.6 opacity), with a
     white cell under the cursor and a shrinking countdown ring.
   - The gray effect is eased to saturation −`MapGray` 0.7 for the hitter only. I tried 0.85 first and it read washed out.
