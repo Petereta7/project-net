@@ -2188,3 +2188,21 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
 - Playtest: not run here — the task folds the 1-frame tap check into R-025's re-measure (which waits on Q-010). Note the Humanoid launch-frame
   excess from Q-010 will show on the taps too until that's decided.
 - Next: R-027 (major, "right after T-064 / R-025") — doing it next since R-025 is blocked on Q-010.
+
+### R-027 — FIXED @ 2ca8275 (code; Studio timing re-measure owed — human was in Play)
+- Local player: `BodyAnimator:Start` hooks `Humanoid.StateChanged` (CharacterAdded + current character); on `Jumping` it calls
+  `startTakeoff` (same `PoseMath.takeoffShot(blockInNetRange, st.approach)` choice as before, so R-016's block / approach decision
+  still uses the take-off-moment inputs). The shot's `start` is the event's `os.clock()`, sampled by the next PreSimulation.
+- Remote players / fallback: the airborne edge is unchanged except it now asks `PoseMath.edgeTakeoff(st.jumpShot, vy, LAUNCH_VY)`.
+- One take-off per jump: `st.jumpShot` is set when a take-off starts and cleared on landing. `PoseMath.stateTakeoff(started, airborne)`
+  ignores a Jumping while this jump's shot is already running in the air. A Jumping that never left the ground still lets the next
+  Jumping start.
+- T-052 / R-019: the spike-charge hold still switches on the airborne frame (holdTarget's `airborne` is unchanged). The take-off's
+  UpperBodyYieldsTo mask still hands the upper body to the hold, so the cocking frame is the same as before, and the legs now start ≤ 2
+  frames earlier.
+- Studio readout added: character attribute `NetAnimTakeoffAt` (os.clock of the take-off start, Studio only) for the frame check.
+- Tests: new PoseMath.spec "R-027 one take-off per jump" (7 asserts).
+- Checks: stylua ✅, selene 0 / 0 / 0 ✅, lune **354 / 0** ✅, rojo build ✅, analyze.sh only the known GetRankInGroupAsync note.
+- Playtest (3 standing + 2 sprint, before/after timeline): **skipped**. The human started Play mid-iteration, so I didn't drive input.
+  It's owed for the next idle-Edit iteration, together with R-025's re-measure. The 2-player remote check is still for the human.
+- Next: T-062 (R-025 waits on Q-010).
