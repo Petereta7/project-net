@@ -168,6 +168,20 @@ end
 export type Summary = {
 	counts: { [string]: number },
 	rejected: { { kind: string, reason: string, who: number, frame: number, t: number } },
+	-- R-053: one row per contested loser (MatchSim `contest` events): winner vs loser, `gap` = loser.at - winner.at
+	-- (clientTime, s; < 0 = the loser touched earlier).
+	contests: {
+		{
+			frame: number,
+			who: number,
+			kind: string,
+			loser: number,
+			loserKind: string,
+			reason: string,
+			sameTeam: boolean,
+			gap: number,
+		}
+	},
 }
 
 local function inc(c: { [string]: number }, key: string, n: number?)
@@ -186,6 +200,7 @@ end
 function MatchRecord.summarise(logs: { { any } }): Summary
 	local c: { [string]: number } = {}
 	local rejected = {}
+	local contests = {}
 	for _, events in logs do
 		inc(c, "matches")
 		local rally: any = nil
@@ -203,6 +218,26 @@ function MatchRecord.summarise(logs: { { any } }): Summary
 						rejected,
 						{ kind = e.kind, reason = tostring(e.reason), who = e.who, frame = e.frame, t = e.t }
 					)
+				end
+			elseif ev == "contest" then
+				inc(c, "contests")
+				for _, l in e.losers do
+					local gap = l.at - e.at
+					inc(c, "contestLosers")
+					-- A stale loser (never judged first) that touched earlier than the winner = won by a later request.
+					if l.reason == "stale" and gap < 0 then
+						inc(c, "contestWonLater")
+					end
+					table.insert(contests, {
+						frame = e.frame,
+						who = e.who,
+						kind = e.kind,
+						loser = l.who,
+						loserKind = l.kind,
+						reason = tostring(l.reason),
+						sameTeam = l.team == e.team,
+						gap = gap,
+					})
 				end
 			elseif ev == "freeze" and rally then
 				table.insert(rally.freezes, e.team)
@@ -286,7 +321,7 @@ function MatchRecord.summarise(logs: { { any } }): Summary
 			end
 		end
 	end
-	return { counts = c, rejected = rejected }
+	return { counts = c, rejected = rejected, contests = contests }
 end
 
 local function pct(a: number?, b: number?): string
@@ -346,6 +381,16 @@ function MatchRecord.report(s: Summary): { string }
 	for _, line in byReason do
 		table.insert(out, line)
 	end
+	table.insert(
+		out,
+		string.format(
+			"contested touches %d (%.2f / 100 rallies), %d losers, won by a later request %d",
+			c.contests or 0,
+			100 * (c.contests or 0) / math.max(rallies, 1),
+			c.contestLosers or 0,
+			c.contestWonLater or 0
+		)
+	)
 	return out
 end
 

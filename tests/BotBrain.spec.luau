@@ -122,4 +122,28 @@ return function(test)
 			expect.near(BotBrain.launchVy(1, false), vyDefault, 1e-12, "back to Config after the reset")
 		end
 	)
+	test("R-053: blockFire fires once per box entry, incoming only, never on its own Block", function()
+		-- { latched, inBox, incoming, ownBlock } -> { fire, latched after }
+		local rows = {
+			{ false, false, true, false, false, false }, -- not in the box: nothing, latch released
+			{ true, false, true, false, false, false }, -- left the box: latch released
+			{ false, true, true, false, true, true }, -- entry, incoming: fire + latch
+			{ true, true, true, false, false, true }, -- still inside: no second fire
+			{ false, true, false, false, false, true }, -- entry, leaving the court: no fire, still latched
+			{ false, true, true, true, false, true }, -- its own deflection: no fire
+		}
+		for i, r in rows do
+			local fire, latched = BotBrain.blockFire(r[1], r[2], r[3], r[4])
+			expect.equal(fire, r[5], `row {i} fire`)
+			expect.equal(latched, r[6], `row {i} latched`)
+		end
+		-- A ball that stays in the box for three frames fires once.
+		local latched, fires = false, 0
+		for _ = 1, 3 do
+			local fire
+			fire, latched = BotBrain.blockFire(latched, true, true, false)
+			fires += if fire then 1 else 0
+		end
+		expect.equal(fires, 1, "one fire per entry")
+	end)
 end

@@ -66,3 +66,24 @@ if #total.rejected > 0 then
 		print(string.format("  %s %s by %d at frame %d t %.3f", r.kind, r.reason, r.who, r.frame, r.t))
 	end
 end
+if #total.contests > 0 then
+	print("\ncontested touches (winner vs loser, gap = loser clientTime - winner clientTime; first 40):")
+	for i, r in total.contests do
+		if i > 40 then
+			break
+		end
+		print(
+			string.format(
+				"  frame %d: %d %s won, %d %s lost (%s, %s team) gap %+.4f s",
+				r.frame,
+				r.who,
+				r.kind,
+				r.loser,
+				r.loserKind,
+				r.reason,
+				if r.sameTeam then "same" else "other",
+				r.gap
+			)
+		)
+	end
+end

@@ -713,6 +713,26 @@ end
 
 export type BlockPlan = { jumpAt: number, charge: number, spot: Vector3, crossAt: number, cross: Vector3 }
 
+-- R-053: a bot's block fire rule, the same as ActionController.stepBlock: one fire per box entry (the latch holds
+-- while the ball stays in the box and is released when it leaves), only for a ball coming into the blocker's own
+-- court (TouchMath.blockIncoming at the entry time), and never on the bot's own live Block (its deflection is still
+-- inside the box for a frame or two). `inBox` = the block box is active and this frame's move touches it.
+-- Returns (fire, latched after this frame).
+function BotBrain.blockFire(
+	latched: boolean,
+	inBox: boolean,
+	incoming: boolean,
+	ownBlock: boolean
+): (boolean, boolean)
+	if not inBox then
+		return false, false
+	end
+	if latched then
+		return false, true
+	end
+	return incoming and not ownBlock, true
+end
+
 -- Block on a predicted spike path: the box (standing jump) peaks when the ball crosses the net plane, at the charge
 -- whose peak puts the box centre at the crossing height (clamped 0..1). The root stands 1.5 studs off the net
 -- (`side` = the blocker's court) in line with the crossing.

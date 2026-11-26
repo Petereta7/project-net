@@ -237,6 +237,19 @@ return function(test)
 					t = 14,
 					frame = 840,
 				},
+				-- R-053: a contest: 1 won, 2 (later, never judged) and 4 (earlier, rejected) lost
+				{
+					ev = "contest",
+					who = 1,
+					team = "A",
+					kind = "Dive",
+					at = 14.5,
+					frame = 870,
+					losers = {
+						{ who = 2, team = "A", kind = "Dive", at = 14.51, reason = "stale" },
+						{ who = 4, team = "B", kind = "Block", at = 14.49, reason = "already_blocked" },
+					},
+				},
 				touch("A", "Dive"),
 				touch("A", "Set"),
 				touch("A", "Spike"),
@@ -262,6 +275,12 @@ return function(test)
 			expect.equal(c["points_Out"], 2)
 			local text = table.concat(MatchRecord.report(s), "\n")
 			expect.truthy(string.find(text, "Block_late: 1", 1, true) ~= nil, text)
+			expect.equal(c.contests, 1)
+			expect.equal(c.contestLosers, 2)
+			expect.equal(c.contestWonLater or 0, 0) -- the earlier loser was rejected for its own reason
+			expect.near(s.contests[1].gap, 0.01, 1e-9)
+			expect.equal(s.contests[2].sameTeam, false)
+			expect.truthy(string.find(text, "won by a later request 0", 1, true) ~= nil, text)
 		end
 	)
 end

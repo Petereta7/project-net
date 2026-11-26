@@ -69,6 +69,7 @@ export type Bot = {
 	chargeFrom: number?,
 	spikeFrom: number?,
 	blockHeld: boolean,
+	blockLatched: boolean, -- R-053: the ball is inside the block box since the last fire (ActionController's latch)
 	stance: boolean,
 	dive: { at: number, dir: Vector3, start: Vector3, used: boolean }?,
 	serveHoldFrom: number?,
@@ -527,6 +528,7 @@ function MatchSim.new(opts: Options): Sim
 				chargeFrom = nil,
 				spikeFrom = nil,
 				blockHeld = false,
+				blockLatched = false,
 				stance = false,
 				dive = nil,
 				serveHoldFrom = nil,
@@ -1540,6 +1542,27 @@ end
 
 -- Ball ------------------------------------------------------------------------------------------------------------
 
+-- R-053 (owed from R-044): a contested touch = another bot sent a touch on the same ball within
+-- 2 x Bot.VirtualLatency (by clientTime) of the accepted one. The sim judges every request at once (no latency), so all
+-- contests fall inside one frame's candidate list: the ones after the winner are never judged (on the server they'd
+-- arrive later and be `stale`), the ones before it were rejected for their own reason. `at` = clientTime.
+local function contest(sim: Sim, cands: { any }, outcome: { string }, wi: number)
+	local w = cands[wi]
+	local window = 2 * Tune.get("Bot.VirtualLatency")
+	local losers = {}
+	for i, c in cands do
+		if i ~= wi and c.bot.id ~= w.bot.id and math.abs(c.t - w.t) <= window then
+			table.insert(
+				losers,
+				{ who = c.bot.id, team = c.bot.team, kind = c.kind, at = c.t, reason = outcome[i] or "stale" }
+			)
+		end
+	end
+	if #losers > 0 then
+		emit(sim, "contest", { who = w.bot.id, team = w.bot.team, kind = w.kind, at = w.t, losers = losers })
+	end
+end
+
 -- Client-side hit detection of one bot over the ball's move [a, b] (tolerance 0, current root). Returns (kind, time).
 -- R-046: the move is taken relative to the body (TouchMath.bodySegment: the roots at a and bt on this frame).
 local function detect(
@@ -1553,6 +1576,7 @@ local function detect(
 	worldTo: Vector3
 ): (string?, number?)
 	if not b.press and not b.blockHeld and not b.dive then
+		b.blockLatched = false
 		return nil, nil
 	end
 	local root = rootCF(b.pos, b.facing)
@@ -1574,9 +1598,26 @@ local function detect(
 			frac = TouchMath.serveFireFraction(from, to, a, bt, ball.traj, root, mult)
 		end
 	end
-	if frac == nil and b.blockHeld and TouchMath.blockActive(true, b.air ~= nil, b.pos) then
-		frac = TouchMath.blockSweepFraction(from, to, root, mult, 0)
-		kind = "Block"
+	if frac == nil then
+		-- R-053: the client's block rule (BotBrain.blockFire): once per box entry, incoming only, never its own Block.
+		local hit = if b.blockHeld and TouchMath.blockActive(true, b.air ~= nil, b.pos)
+			then TouchMath.blockSweepFraction(from, to, root, mult, 0)
+			else nil
+		local incoming = hit ~= nil
+			and TouchMath.blockIncoming(
+				Trajectory.velocityAt(ball.traj, TouchMath.entryTime(a, bt, hit)),
+				root
+			)
+		local fire, latched = BotBrain.blockFire(
+			b.blockLatched,
+			hit ~= nil,
+			incoming,
+			ball.kind == "Block" and ball.toucher == b.id
+		)
+		b.blockLatched = latched
+		if fire then
+			frac, kind = hit, "Block"
+		end
 	end
 	local dive = b.dive
 	if frac == nil and dive and not dive.used and DiveMath.inHitWindow(bt, dive.at) then
@@ -1722,13 +1763,16 @@ local function stepBall(sim: Sim, gPrev: number, g: number)
 				end
 				return x.bot.id < y.bot.id
 			end)
-			for _, c in cands do
+			local outcome: { string } = {}
+			for i, c in cands do
 				local result = request(sim, c.bot, c.kind, c.t, gPrev)
+				outcome[i] = result
 				if c.kind ~= "Block" and c.kind ~= "Dive" then
 					c.bot.press = nil
 				end
 				if result == "ok" then
 					touched = c.t
+					contest(sim, cands, outcome, i)
 					break
 				end
 				bump(sim, "reject_" .. c.kind .. "_" .. result)
@@ -1947,7 +1991,7 @@ function MatchSim.rally(sim: Sim): string
 		b.pos, b.prevPos, b.vel = pos, pos, Vector3.zero
 		b.facing = BotBrain.netFacing(b.side)
 		b.air, b.dive, b.chargeFrom, b.spikeFrom, b.press = nil, nil, nil, nil, nil
-		b.blockHeld, b.stance, b.passive, b.serveHoldFrom = false, false, false, nil
+		b.blockHeld, b.blockLatched, b.stance, b.passive, b.serveHoldFrom = false, false, false, false, nil
 		b.lastGroundedX = pos.X
 		b.task = { kind = "base", goal = pos, goalAt = sim.game, facing = b.facing }
 	end

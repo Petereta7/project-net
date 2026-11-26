@@ -85,6 +85,17 @@ return function(test)
 		expect.truthy((total.stillpoints or 0) > 0, "Stillpoint used")
 	end)
 
+	test(
+		"R-053: 6v6 max difficulty, bots never send a touch the server rejects (no own-block re-sends)",
+		function()
+			local stats = MatchSim.run({ fps = 60, teamSize = 6, seed = 8519, difficulty = 1 }, 40)
+			expect.truthy((stats.touch_Block or 0) > 5, "blocks happen")
+			for k, v in stats do
+				expect.truthy(string.sub(k, 1, 7) ~= "reject_", `{k} = {v}`)
+			end
+		end
+	)
+
 	test("CI: 50 rallies at 30 fps, zero violations", function()
 		expect.equal(runBatch(30, 83000, 5, 10).rallies, 50)
 	end)

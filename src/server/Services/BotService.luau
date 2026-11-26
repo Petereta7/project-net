@@ -164,6 +164,7 @@ type Body = {
 	press: { kind: string, untilT: number }?,
 	task: Task?,
 	sent: { [string]: boolean }, -- request kinds sent on the current trajectory
+	blockLatched: boolean, -- R-053: the ball is inside the block box since the last block fire
 	out: BotLatency.Queue<Msg>,
 	realOut: BotLatency.Queue<Msg>, -- T-082: delivered by real time (the Stillpoint pick, sent while game time is frozen)
 	lastAction: string, -- the last ActionState sent (change detection)
@@ -405,6 +406,7 @@ local function spawnOne(f: Folder, team: Types.TeamId, slot: number, n: number)
 		press = nil,
 		task = nil,
 		sent = {},
+		blockLatched = false,
 		out = BotLatency.new(),
 		realOut = BotLatency.new(),
 		lastAction = "",
@@ -999,20 +1001,27 @@ local function detect(b: Body, traj: Traj, gPrev: number, a: number, bt: number)
 		end
 	end
 	local air = b.air
-	if
-		frac == nil
-		and air
-		and air.block
-		and not b.sent.Block
-		and TouchMath.blockActive(true, true, b.pos)
-	then
-		frac = TouchMath.blockSweepFraction(from, to, root, mult, 0)
-		kind = "Block"
-		if frac then
-			local te = TouchMath.entryTime(a, bt, frac)
-			if not TouchMath.blockIncoming(Trajectory.velocityAt(traj, te), root) then
-				frac = nil
-			end
+	if frac == nil then
+		-- R-053: the client's block rule (BotBrain.blockFire): once per box entry (not once per trajectory: `sent` is
+		-- cleared when the bot's own block comes back, while the deflection is still in the box), incoming only, never
+		-- on its own live Block.
+		local hit = if air
+				and air.block
+				and TouchMath.blockActive(true, true, b.pos)
+			then TouchMath.blockSweepFraction(from, to, root, mult, 0)
+			else nil
+		local incoming = hit ~= nil
+			and TouchMath.blockIncoming(Trajectory.velocityAt(traj, TouchMath.entryTime(a, bt, hit)), root)
+		local liveKind, liveToucher = BallService:GetLiveTouch()
+		local fire, latched = BotBrain.blockFire(
+			b.blockLatched,
+			hit ~= nil,
+			incoming,
+			liveKind == "Block" and liveToucher == b.bot.UserId
+		)
+		b.blockLatched = latched
+		if fire then
+			frac, kind = hit, "Block"
 		end
 	end
 	local dive = b.dive
