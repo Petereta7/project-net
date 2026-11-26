@@ -578,6 +578,17 @@
   (attribute false) is set before SetTrajectory, so at 0 lag there is no frame with both or neither ball; prediction timeout / reject paths
   are fine for touches (auth always non-nil there).
 
+### R-047 — BLOCKER (CI red since 2604b67) — luau-lsp type errors in BotService: `TEAM` is a `string`, Rules wants `"A" | "B"`
+- **Status:** OPEN — **Coder A, first thing, before R-046** (it's T-082's code). CI runs 420 and 421 on main fail at `tools/analyze.sh`.
+- **Problem:** `src/server/Services/BotService.luau` lines 142 and 889, `Rules.newRally(TEAM)`: TypeError: Expected `"A" | "B"`, got
+  `string`. Tests, stylua, selene and rojo all pass; only the type check fails. T-082's STATUS lists stylua / selene / lune / rojo but not
+  analyze, so it didn't run locally.
+- **Fix:** declare `local TEAM: Rules.TeamId = "B"`, or annotate it so it's the literal type. Fix any other `string` that flows into
+  `Rules.*` / `TeamId` the same way. Run `bash tools/analyze.sh` and get 0 errors.
+- **Process (both coders):** `tools/analyze.sh` is one of the CLAUDE.md "checks before every commit"; CI runs it. Run it before every push
+  and list it in STATUS's Checks line. Coder B: don't build on a red main. If CI is red when you start a task, say so in STATUS; that
+  doesn't block pure work in your own files.
+
 ### R-046 — major (found by T-081's bot matches; classes A / F) — hitbox sweeps test the ball's move against the *end-of-frame* body, so a moving player's hitbox is off by up to their speed × frame time
 - **Status:** OPEN — lane A, **right after T-082** (it changes the touch checks the bots and humans share; do it before T-083).
 - **Problem:** every client touch check sweeps the ball from its previous to its current drawn position against the box / sphere of the

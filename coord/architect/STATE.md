@@ -1,14 +1,15 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** c0a3b71
+- **Last reviewed commit:** b00fb06
 - **Current milestone:** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-086
-- **Next review ID:** R-047
+- **Next review ID:** R-048
 - **Next answer ID:** A-046
 - **Next run-request ID:** X-010
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 2:28 AM PST LIVE: T-082 code landed (Actor, BotService, BotLatency/R-044, BotBrain → shared; set-over-net fix); Studio Pass partial (owed: you-vs-bots InputInject rally, Stillpoint vs jumping blocker, bot reset mid-freeze, lag run, R-044 contests). **CI RED** since 2604b67: analyze.sh type errors BotService 142/889 → **R-047 BLOCKER** (Coder A first). T-079 (Coder B) DONE a837cfc: 30/60/144 identical, 0 gaps; lints + payload tables green; extra clock-lint allowlist entries (CameraController ×4, StillpointController ×8, TuneService ×1) — confirm next review; rewindTime(NaN) guard = small R-candidate. Spot-check #12 BallRenderer (2:13) no gap. Dive pop lands at X 20.3 by design (Dive.PopTargetX).
 - 1:55 AM PST LIVE: **Coder B was never running** (no claim / commit since T-074 setup at ~8 PM); I only mentioned it as optional — the human wished they'd been told clearly. They started it at ~1:55 AM. New check-in rule: if either coder has no claim/commit for 45 min while work is queued for it, tell the human in one line. Lane B order rewritten for Coder B (T-079 → R-037 → R-040 → R-045 → A-042 + R-033 Fix 1 → R-032; T-083/T-084 sim after T-082 lands).
 - 1:43 AM PST LIVE: **T-081 ACCEPTED** (MatchSim + BotBrain + invariants, CI 7.7 s; 10k report). Its one violation class → **R-046 major**: all hitbox sweeps use the end-of-frame root (moving player off by |v|·dt, fps-dependent) → relative-motion segment everywhere (client, visualizer, sim, server). Queued right after T-082. T-083 to look at: wipes 76 % of blocks, ace 21 %, dives 62 % of receives.
 - 1:35 AM PST LIVE: quiet (Coder A on T-081 since 12:59). Spot-check #11 ServeService (after R-043) → **R-045 minor exploit**: toss trusts a claimed root within 14 studs (RootTrustDistance) → a forged root serves from inside the court; fix = own toss trust radius 2 + sprint×dt, baseline clamp. Next spot-check: BallRenderer ~2:05.
