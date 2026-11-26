@@ -129,7 +129,7 @@ return function(test)
 			"past the bound fails"
 		)
 		-- The trailing server copy (still at the start) would be 11.7 studs from the claim: with the old bound of 8 the
-		-- history check alone rejected it (A-035 raised the bound to 12, the lunge check still covers longer lunges).
+		-- history check alone rejected it (A-035 raised the bound to 12, T-057 to 14; the lunge check still covers longer lunges).
 		expect.truthy((predicted - start).Magnitude > 8, "history alone would reject at the old bound")
 	end)
 
