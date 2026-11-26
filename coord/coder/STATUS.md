@@ -2582,7 +2582,7 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
   reverted it. Live hand floor/gap as above. Q-013 for three metrics.
 - **Checks:** stylua ✅ selene ✅ lune 395/395 ✅ rojo build ✅ analyze.sh ✅ (only the existing GetRankInGroupAsync note).
 
-### R-029 — FIXED @ cd6f95e
+### R-029 — FIXED @ 482d17c
 - **Cause (confirmed):** a PrimaryHit press after `releaseJump` → `OnTakeoff` but while `FloorMaterial` was still not Air took the
   ground branch (`lmbHeldFromGround`, "charge at our take-off"), and that take-off had already happened, so nothing started the charge.
 - **Fix:** new pure helper `TouchMath.spikePressKind(airborne, releasedAt, now, grace, landed)` → "air" | "ground". ActionController
