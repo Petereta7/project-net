@@ -4271,3 +4271,30 @@ added to HUMAN.md).
   - re-run the R-048 edge picks with the 0.05 margin (5 blue / 5 red vs a rising bot blocker);
   - BotService `[NET] Bot … Stillpoint pick` lines: the margin is now in seconds;
   - one live P-menu `Jump.FloatTime` change while bots play (the bot apex follows it).
+
+### R-033 FIXED @ 0dcfdb4 — Fix 1, pending toss at touchdown (Fix 2 was done by A @ b26c757) (Coder B)
+- `InputLogic.State.pendingToss: { kind: "Floater" | "Jump", at }?`. In `onInput`, a PrimaryHit or BumpStance **down** while airborne
+  and holding the serve ball stores it (last press wins) and returns `{}`. There is no spike charge and no block, and an LMB press
+  does not set `lmbHeldFromGround`.
+- `step`: if holdingServe has gone false, the pending toss is cleared. On the first frame on the floor, it emits `TossFloater` /
+  `TossJump` if `now − at ≤ Serve.TossLandBuffer`; otherwise it just clears. `reset` clears it.
+- **One deviation, please confirm:** a pending Jump toss sets `tossRmbHeld = env.bumpDown` instead of always `true`. If RMB was
+  released in the air before touchdown, that release has already run, so a hard `true` would stick. The next RMB stance would
+  then fail `inStance` until a second release. Tested.
+- `Serve.TossLandBuffer = 0.12` (TUNE, s) is in Config and TuneList → Serve. `InputLogic.Env` gains `tossLandBuffer`
+  (ActionController reads it with `Tune.get`).
+- **Tests:**
+  - InputWindows rows `lmb_x_land_holding` and `rmb_x_land_holding` at −3…+3 and 30/60/144 fps: exactly one toss, at
+    max(T, T+o). Every cell checks for zero spike starts and blockHeld false on every frame.
+  - The spec "R-033 Fix 1: pending serve toss edge cases":
+    - 0.30 s early → no toss and no spike charge (LMB and RMB);
+    - 7 frames early (0.117 s) → toss on the touchdown frame;
+    - ball taken away in the air → no toss;
+    - LMB then RMB → one jump toss;
+    - RMB released before touchdown → jump toss, tossRmbHeld false;
+    - reset clears.
+  - Mutation check: with the buffer set to −1, the 6 new window rows and the edge-case test fail (7 FAIL); they pass with 0.12.
+- **Checks:** stylua ✅ selene 0/0/0 ✅ lune **655 passed, 0 failed** ✅ rojo build ✅ analyze.sh ✅ (only the known GetRankInGroupAsync
+  deprecation).
+- **Playtest:** owed (lane A). R-033's Pass: holding the floater ball, hop and press LMB at touchdown −2 / 0 / +1 frames (InputInject),
+  expecting exactly one `[NET] Serve toss Floater` and no `refused`. Same for RMB / Jump.
