@@ -1033,7 +1033,7 @@
 - **Tests:** a pick-state table (send → reject → re-send allowed; send → accept → no more sends; send → timeout → re-send allowed); a coverage
   row: a receiver with Zone covers a cell 0.10 stud outside its ×1 box.
 
-### R-040 — minor (rotating spot-check #8 with the A–L sweep: CharacterController dive + PlayerStateService; classes A, B, C) — near the stamina cost a dive can play on the client while the server refuses it, and the player gets no feedback
+### R-040 — minor [FIXED in code @ 09227fc (Coder B), verified 11:08 AM PST: cost judged at the press with a capped trip allowance (Stamina.tripAllowance; max SprintCost × MaxRewind, only if the server had the player sprinting — a forged early diveAt gains at most that cap, accepted), Net.ActionRejected → client CancelDive through the normal end path, client stamina predicted from the payload's game time (deviation accepted: arrival-time prediction re-creates the bug, mutation-tested), payload rounding 0.01; −3…+3-frame crossing row agrees at 30/60/144 × lag 0–0.2. Deviation accepted: no recover one-shot exists (animations paused). Studio Pass owed by Coder A (lag 0.1 dive near cost; forced refusal cancels within one trip; HUD bar smooth)] (rotating spot-check #8 with the A–L sweep: CharacterController dive + PlayerStateService; classes A, B, C) — near the stamina cost a dive can play on the client while the server refuses it, and the player gets no feedback
 - **Status:** OPEN — queue with the gameplay fixes (after T-079); lane B (pure + server + client), Pass lane A at lag 0.1.
 - **Problem:**
   - Client (`CharacterController` tryDive line 311) checks `DiveMath.canAfford(serverStamina, …)`. `serverStamina` is the last `PlayerState`
