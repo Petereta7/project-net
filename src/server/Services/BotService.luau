@@ -102,6 +102,7 @@ local BallService = require(script.Parent.BallService)
 local DummyService = require(script.Parent.DummyService)
 local PlayerStateService = require(script.Parent.PlayerStateService)
 local PracticeService = require(script.Parent.PracticeService)
+local RecorderService = require(script.Parent.RecorderService)
 local ServeService = require(script.Parent.ServeService)
 local TouchService = require(script.Parent.TouchService)
 
@@ -195,6 +196,8 @@ local difficultyOverride: number? = nil -- BotDebug "difficulty" (Studio Pass: o
 local lastRequest: { [Player]: number } = {}
 local stats: { [string]: number } = {}
 local techniqueHooks: TechniqueHooks? = nil
+local recRally = 0 -- R-055: rally number in the MatchLog (RecorderService)
+local recSets: { [string]: number } = { A = 0, B = 0 } -- sets won, for the log only (the score is not reset)
 local stillpointMode = "auto" -- debug: "auto" (BotBrain's rule) | "always" (every attack when ready) | "never"
 
 local function bump(key: string, n: number?)
@@ -526,6 +529,11 @@ local function startRally(serving: string)
 		if h then
 			PracticeService:GiveServe(h)
 		end
+		recRally += 1
+		RecorderService:Emit(
+			"rally",
+			{ n = recRally, serving = serving, server = if h then h.UserId else nil }
+		)
 		print(string.format("[NET] Bots: you serve (slot %d)", slot))
 		return
 	end
@@ -551,6 +559,9 @@ local function startRally(serving: string)
 		then BotBrain.defenders(views, other, BotBrain.reaction(level))
 		else nil
 	b.task = BotBrain.serveTask(rng, b.side, g + Tune.get("Bot.ServeDelay"), spot, receivers, level)
+	recRally += 1
+	RecorderService:Emit("rally", { n = recRally, serving = serving, server = b.bot.UserId, spot = spot })
+	RecorderService:Emit("decision", { bot = b.bot.UserId, action = "serve", params = b.task })
 	print(
 		string.format(
 			"[NET] Bots: %s (team %s, slot %d) serves (%s)",
@@ -572,6 +583,20 @@ local function onChanged(kind: Types.TouchKind, toucher: number?, serve: boolean
 	end
 	local ruleKind: Types.TouchKind = if serve then "Serve" else kind
 	local ok, fault = Rules.applyTouch(rally, toucher :: number, team :: any, ruleKind, teamSize == 1)
+	if RecorderService:IsRecording() then
+		local traj = BallService:GetLiveTrajectory()
+		RecorderService:Emit("touch", {
+			who = toucher,
+			team = team,
+			kind = kind,
+			serve = serve,
+			contact = traj and traj.p0,
+			v0 = traj and traj.v0,
+			power = traj and traj.v0.Magnitude,
+			accepted = true,
+			fault = if ok then nil else fault, -- a rule fault: the ball plays on in game, the point is decided
+		})
+	end
 	if not ok and fault and not pendingFault then
 		pendingFault = { team = team, fault = fault }
 		print(
@@ -600,10 +625,23 @@ local function onLanded(pos: Vector3, isIn: boolean, side: string, reason: strin
 	else
 		winner = Rules.pointWinner(rally, side :: any, isIn, reason :: any)
 	end
-	Rules.addPoint(score, winner :: any)
+	local setWinner = Rules.addPoint(score, winner :: any)
 	bump("rallies")
+	RecorderService:Emit("land", { pos = pos, result = reason, side = side })
+	if setWinner then
+		recSets[setWinner] += 1
+	end
+	RecorderService:Emit("point", {
+		team = winner,
+		reason = why,
+		serving = rally.servingTeam,
+		score = { A = score.A, B = score.B },
+		set = setWinner,
+		sets = { A = recSets.A, B = recSets.B },
+	})
 	if winner ~= rally.servingTeam and teamSize > 0 then
 		serverIdx[winner] = serverIdx[winner] % teamSize + 1 -- side-out: the team rotates (T-083)
+		RecorderService:Emit("rotation", { team = winner, server = serverIdx[winner] })
 	end
 	print(
 		string.format(
@@ -810,6 +848,11 @@ local function takeOff(b: Body, g: number, charge: number, running: boolean, blo
 		block = block,
 		spike = spike,
 	}
+	RecorderService:Emit("decision", {
+		bot = b.bot.UserId,
+		action = "takeoff",
+		params = { charge = used, running = run, block = block, spike = spike, pos = b.pos },
+	})
 	b.chargeFrom = nil
 	b.stance = false
 	b.spikeFrom = if spike then g else nil
@@ -961,6 +1004,7 @@ local function stepBody(b: Body, gPrev: number, g: number)
 		local kind = task.pressKind :: string
 		task.pressAt = nil
 		b.press = { kind = kind, untilT = g + bufferOf(kind) }
+		RecorderService:Emit("decision", { bot = b.bot.UserId, action = "press", params = { kind = kind } })
 	end
 	local press = b.press
 	if press and g > press.untilT then
@@ -1269,12 +1313,31 @@ local function setMode(player: Player?, newMode: PracticeMath.Opponents, spectat
 		spawnBots(n, spectate)
 		score = Rules.newScore()
 		rally = Rules.newRally(OPP_TEAM)
+		recRally, recSets = 0, { A = 0, B = 0 }
+		local teams: { [string]: { any } } = { A = {}, B = {} }
+		for _, b in bodies do
+			table.insert(teams[b.team], { id = b.bot.UserId, slot = b.slot, role = b.role })
+		end
+		if player and humanSlot > 0 then
+			table.insert(teams[HUMAN_TEAM], { id = player.UserId, slot = humanSlot, human = true })
+		end
+		RecorderService:Begin({
+			seed = Config.Bot.Seed,
+			teamSize = n,
+			length = "session",
+			practice = true,
+			difficulty = difficultyOverride or Tune.get("Bot.PracticeDifficulty"),
+			mapBlockSafety = Tune.get("Techniques.Stillpoint.MapBlockSafety"),
+			teams = teams,
+			mode = newMode,
+		})
 		nextServeAt = now() + Tune.get("Practice.StartDelay")
 	else
 		if #bodies > 0 then
 			despawn()
 			print("[NET] Bots off")
 		end
+		RecorderService:Stop()
 	end
 	-- R-052: the server owns the opponents value; every path (key 4, BotDebug, machine start, leaving) lands here.
 	Workspace:SetAttribute(PracticeMath.OPPONENTS_ATTRIBUTE, newMode)
@@ -1556,6 +1619,9 @@ function BotService:Start()
 	end)
 	BallService.Changed:Connect(onChanged)
 	BallService.Landed.Event:Connect(onLanded)
+	RecorderService:SetTeamResolver(function(userId: number?): string?
+		return if mode == "Off" or mode == "Dummies" then nil else teamOf(userId)
+	end)
 	RunService.Heartbeat:Connect(step)
 	if RunService:IsStudio() then
 		debugBridge()

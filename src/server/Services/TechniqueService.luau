@@ -74,6 +74,7 @@ local BotService = require(script.Parent.BotService)
 local DummyService = require(script.Parent.DummyService)
 local PlayerStateService = require(script.Parent.PlayerStateService)
 local PracticeService = require(script.Parent.PracticeService)
+local RecorderService = require(script.Parent.RecorderService)
 local TouchService = require(script.Parent.TouchService)
 
 type HeldRoot = {
@@ -307,6 +308,7 @@ local function endFreeze(reason: string, target: Vector3?)
 		BallService:SetSpikeLost(Actors.userId(state.hitter))
 	end
 	print(string.format("[NET] Stillpoint unfreeze (%s) after %.3f s", reason, duration))
+	RecorderService:Emit("unfreeze", { bot = Actors.userId(state.hitter), event = reason, picked = picked })
 	local payload: Types.FreezePayload = {
 		active = false,
 		hitterId = Actors.userId(state.hitter),
@@ -396,6 +398,11 @@ local function startFreeze(player: Actor): string?
 		defenders = freezeDefenders(player, state.held),
 	}
 	freezeRemote:FireAllClients(payload)
+	RecorderService:Emit("freeze", {
+		bot = Actors.userId(player),
+		team = RecorderService:TeamOf(Actors.userId(player)),
+		contact = contactPos,
+	})
 	if Actors.isBot(player) then
 		BotService:OnFreeze(payload) -- T-082: the bot builds its map and picks (through its latency queue)
 	end

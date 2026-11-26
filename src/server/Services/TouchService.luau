@@ -141,6 +141,7 @@ local Tune = require(ReplicatedStorage.Shared.Tune)
 local Types = require(ReplicatedStorage.Shared.Types)
 local BallService = require(script.Parent.BallService)
 local PlayerStateService = require(script.Parent.PlayerStateService)
+local RecorderService = require(script.Parent.RecorderService)
 local ServeService = require(script.Parent.ServeService)
 local Actors = require(script.Parent.Parent.Actor)
 
@@ -309,6 +310,17 @@ local function reject(player: Actor, request: Request, reason: string): string
 		reason = reason,
 	}
 	Actors.fireClient(player, rejectedRemote, payload)
+	if RecorderService:IsRecording() then
+		local userId = Actors.userId(player)
+		RecorderService:Emit("touch", {
+			who = userId,
+			team = RecorderService:TeamOf(userId),
+			kind = request.kind,
+			clientTime = request.clientTime,
+			accepted = false,
+			reason = reason,
+		})
+	end
 	return reason
 end
 

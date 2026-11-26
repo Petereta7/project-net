@@ -21,6 +21,7 @@ local Config = {
 		ReadoutLines = 5, -- T-029, lines kept in the readout (newest on top)
 		ReadoutLateWindow = 0.5, -- T-029, s: a whiff within this long after the ball left the hitbox reads "late <ms>"
 		AllowLiveTuning = false, -- T-031, live tuning menu (P) outside Studio: true also allows the place creator in a live server
+		RecordMatches = true, -- T-084 spec 3 / R-055, Studio only: RecorderService keeps a MatchLog of every Bots-mode match (NetDebug.RecorderDump)
 	},
 
 	Ball = {
