@@ -395,13 +395,44 @@ function PoseMath.jointTime(keys: { Key }, t: number, delay: number, finish: num
 	return k1 + (t - finish) / (last - finish) * (last - k1)
 end
 
+-- T-077: jointTime for a joint that travels `speed` x faster with the same start. The first window [delay, finish]
+-- shrinks to [delay, delay + (finish - delay) / speed]; after it the joint's clock runs x speed from the contact key, so
+-- a key at t reaches at contactT + (t - contactT) / speed (the last key at last' = contactT + (last - contactT) / speed,
+-- then the joint holds it). The rest of the shot maps linearly over [finish', last'], so speed 1 is jointTime exactly.
+function PoseMath.jointTimeFast(
+	keys: { Key },
+	t: number,
+	delay: number,
+	finish: number?,
+	contactT: number,
+	speed: number
+): number
+	if finish == nil or #keys < 2 or finish <= delay or speed == 1 then
+		return PoseMath.jointTime(keys, t, delay, finish)
+	end
+	local s = math.max(speed, 1e-3)
+	local f = delay + (finish - delay) / s
+	local k1, last = keys[2].t, keys[#keys].t
+	local lastT = contactT + (last - contactT) / s
+	if t <= delay then
+		return keys[1].t
+	elseif t <= f then
+		return keys[1].t + (t - delay) / (f - delay) * (k1 - keys[1].t)
+	elseif f >= lastT or t >= lastT then
+		return last
+	end
+	return k1 + (t - f) / (lastT - f) * (last - k1)
+end
+
+-- T-077 `fast` (joint name -> speed): those joints use jointTimeFast with the contact at keys[2] (the first window's key).
 function PoseMath.sampleKeys(
 	keys: { Key },
 	t: number,
 	delays: { [string]: number }?,
 	easing: string?,
 	ends: { [string]: number }?,
-	slerp: { [string]: boolean }?
+	slerp: { [string]: boolean }?,
+	fast: { [string]: number }?
 ): Pose
 	assert(#keys >= 1, "PoseMath.sampleKeys: no keys")
 	local names: { [string]: boolean } = {}
@@ -417,13 +448,11 @@ function PoseMath.sampleKeys(
 			d = delays[name] or delays[groupOf[name] or name] or 0
 		end
 		local e = if ends then ends[name] or ends[groupOf[name] or name] else nil
-		local jp = sampleJoint(
-			keys,
-			name,
-			PoseMath.jointTime(keys, t, d, e),
-			easing,
-			slerp ~= nil and slerp[name] == true
-		)
+		local speed = if fast then fast[name] else nil
+		local jt = if speed and #keys >= 2
+			then PoseMath.jointTimeFast(keys, t, d, e, keys[2].t, speed)
+			else PoseMath.jointTime(keys, t, d, e)
+		local jp = sampleJoint(keys, name, jt, easing, slerp ~= nil and slerp[name] == true)
 		local offsetDelay = if delays and name == "Root" then delays.RootOffset else nil
 		if offsetDelay ~= nil then
 			-- R-021: the root's offset (hip height) on its own clock, so a delayed trunk pitch doesn't hold the hips

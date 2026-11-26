@@ -151,6 +151,7 @@ add("Animation", "Anim.SpikeCockBlend", 0.01)
 add("Animation", "Anim.SpikeScrunch", 0.05, 0, 1.5, "Spike scrunch") -- T-071
 add("Animation", "Anim.SpikeLandMargin", 0.01, 0, 0.2, "Spike fit: margin before landing (s)") -- R-034
 add("Animation", "Anim.SpikeFitMinScale", 0.05, 0.1, 1, "Spike fit: min time scale") -- R-034
+add("Animation", "Anim.SpikeArmSpeed", 0.1, 1, 2.5, "Spike arm speed") -- T-077
 add("Animation", "Anim.LandMinAir", 0.01)
 add("Animation", "Anim.HeelPlantTime", 0.01)
 add("Animation", "Anim.LookRate", 0.5)

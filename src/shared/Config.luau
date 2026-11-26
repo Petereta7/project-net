@@ -504,6 +504,8 @@ local Config = {
 		SpikeLandMargin = 0.04,
 		-- ... but never faster than this fraction of the authored timing (shorter air: the scrunch dial fades to 0 instead).
 		SpikeFitMinScale = 0.45,
+		-- T-077 human TUNE: hitting-arm travel x1/speed, start times unchanged; 1 = the T-076 timing (Spike.FastJoints).
+		SpikeArmSpeed = 1.5,
 		LandMinAir = 0.2, -- T-044, s airborne before a touchdown plays the landing absorb (no dip on small steps)
 		ReadyMaxSpeed = 8, -- T-044, studs/s: the ready stance fades out linearly between 0 and this ground speed
 		ApproachSpeed = 12, -- §10.4, studs/s: moving at least this fast when the jump charge starts = approach variant
@@ -1311,6 +1313,12 @@ local Config = {
 				-- R-018: the hitting shoulder rotates along the shortest arc (slerp), also in the SpikeCharge cocking blend;
 				-- the straight Euler path dropped the elbow below the shoulder mid-whip.
 				Slerp = { RightShoulder = true },
+				-- T-077: the hitting arm travels x (Tune) faster, same start (PoseMath.jointTimeFast): joint -> speed dial.
+				FastJoints = {
+					RightShoulder = "Anim.SpikeArmSpeed",
+					RightElbow = "Anim.SpikeArmSpeed",
+					RightWrist = "Anim.SpikeArmSpeed",
+				},
 			},
 			Feint = {
 				Duration = 0.4,

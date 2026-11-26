@@ -90,6 +90,7 @@ type OneShotDef = {
 	-- T-071: keys whose pose is scaled from another pose by a Tune weight (PoseMath.exaggerate)
 	Exaggerate: { [string]: { from: string, tune: string } }?,
 	FitToAir: { Contact: string, Unfold: string }?, -- R-034: post-contact keys fitted to the air left (PoseMath.fitKeysToAir)
+	FastJoints: { [string]: string }?, -- T-077: joint -> Tune key of its travel speed (PoseMath.jointTimeFast)
 }
 -- mirror: play the poses mirrored (left-reach dive); fixed: keys are in seconds as given (no Tune duration scaling).
 -- speed: Studio-only playback rate (NetAnimShotSpeed), 1 when nil.
@@ -571,6 +572,19 @@ local function keyLayer(key: string, shot: OneShot, hold: Layer): Layer
 	return { pose = pose or {}, w = 1 }
 end
 
+-- T-077: the shot's FastJoints as joint -> live Tune speed (nil when the shot has none).
+local function fastSpeeds(def: OneShotDef): { [string]: number }?
+	local fast = def.FastJoints
+	if not fast then
+		return nil
+	end
+	local out: { [string]: number } = {}
+	for name, tune in fast do
+		out[name] = Tune.get(tune)
+	end
+	return out
+end
+
 -- Sample a one-shot at its tuned time. Returns nil once it is over.
 function sampleOneShot(shot: OneShot, hold: Layer, now: number): Layer?
 	local def = shot.def
@@ -615,7 +629,15 @@ function sampleOneShot(shot: OneShot, hold: Layer, now: number): Layer?
 	end
 	local pose = if def.Spline
 		then PoseMath.sampleSpline(poseKeys, t, def.Spline)
-		else PoseMath.sampleKeys(poseKeys, t, def.Delays, def.Easing, def.Ends, def.Slerp)
+		else PoseMath.sampleKeys(
+			poseKeys,
+			t,
+			def.Delays,
+			def.Easing,
+			def.Ends,
+			def.Slerp,
+			fastSpeeds(def)
+		)
 	-- T-054: the dive's trailing legs slap down after the chest lands (overrides the timeline's legs over that window).
 	local legPose = if shot.legs then PoseMath.sampleEased(shot.legs, t) else nil
 	if legPose then

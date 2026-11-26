@@ -123,7 +123,15 @@ local function sampleShot(shot: Shot, hold: PoseMath.Pose, t: number): PoseMath.
 		end
 		keys[i] = { t = k.t, pose = pose }
 	end
-	return PoseMath.sampleKeys(keys, s, def.Delays, def.Easing, def.Ends, def.Slerp)
+	local fast: { [string]: number }? = nil
+	if def.FastJoints then -- T-077, as BodyAnimator.fastSpeeds
+		local speeds: { [string]: number } = {}
+		for name, key in def.FastJoints do
+			speeds[name] = tune(key)
+		end
+		fast = speeds
+	end
+	return PoseMath.sampleKeys(keys, s, def.Delays, def.Easing, def.Ends, def.Slerp, fast)
 end
 
 export type Frame = { t: number, vy: number, pose: PoseMath.Pose, hold: string, shot: string? }
