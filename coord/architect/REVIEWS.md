@@ -578,6 +578,54 @@
   (attribute false) is set before SetTrajectory, so at 0 lag there is no frame with both or neither ball; prediction timeout / reject paths
   are fine for touches (auth always non-nil there).
 
+### R-058 — minor (spot-check #17 TouchService, class I untrusted input; Tier-3 anti-cheat, not urgent) — TouchRequest has no budget: rejected requests are free, so a modified client can sweep `clientTime` across the whole rewind window
+- **Status:** OPEN — **Coder B, after R-053 / R-054 step 1** (pure helper + one counter in TouchService; no client change).
+- **Problem (`src/server/Services/TouchService.luau` `onTouchRequest` ~877, `Init` ~1018):** every other remote has a rate limit
+  (TechniqueRequest / StillpointPick / PracticeDummies, `REQUEST_INTERVAL`), TouchRequest has none, and a rejection costs nothing (no stamina,
+  no cooldown). `rewindTime` accepts any `clientTime` in `[now − Net.MaxRewind, now]` = 0.25 s. A client that fires, every frame, 10 Receive /
+  Block requests with `clientTime` spread over that window gets each one judged against a different history sample, and "the first valid
+  request wins" (R-004) — in effect the hitbox gets a 0.25 s time tolerance a real client never has. It is also free server CPU (history
+  lookup + body sweeps per request). A normal client sends ≤ 1 request per box entry (ActionController), and bots the same once R-053 lands.
+- **Fix:**
+  1. Pure `TouchMath.touchBudgetReason(count: number, max: number): string?` → `"rate_limited"` when `count >= max`, else nil.
+  2. TouchService keeps `requestCount[actor]` keyed to the live trajectory (reset when `BallService:GetLiveTrajectory()` changes; cleared on
+     PlayerRemoving / BotRemoving). Count every request that **parses** (rejected ones included) before any other check except `frozen`.
+     Over budget → `reject(player, request, "rate_limited")`, but send `TouchRejected` only for the **first** over-budget request per
+     trajectory (no reply spam).
+  3. `Config.Net.MaxTouchRequestsPerTrajectory` — measure first: the max requests per actor per trajectory in the 20-match MatchSim report
+     and in one Studio rally session (real input: stance + block + spike on the same ball). Set it to `max(4, measured + 2)` and write both
+     numbers in STATUS. Not in TuneList (Net.* limits are excluded, as R-051).
+- **Tests:** helper table (0 / max−1 / max / max+5); a TouchService-level row via the debug bridge: 20 Receive requests on one trajectory with
+  `clientTime` stepped across the window → at most `max` judged, the rest `rate_limited`, exactly one TouchRejected for the excess; a new
+  trajectory resets the count. MatchSim invariant: `rate_limited` = 0 at difficulty 1 and 0 (bots never hit it).
+- **Spot-check #17 notes (no other gap):** class A — every judgement uses the rewound `t`; `tNow` / `now()` appear only in log lines
+  (`rewind %.3f s`) and in `tossRoot`'s legacy no-clientTime branch. Class L — same-frame requests from two Actors: R-004 issuedAt + the
+  stale rule give exactly one winner, the loser gets `stale` via TouchRejected; bots enter through `HandleRequest` = the same path. Class D —
+  history is cleared for leaving players and removed bots. Nit only: `CheckSpikeContact` (Stillpoint activation) checks `isFrozen()` but
+  not `insideFreeze(clientTime)` like `onTouchRequest`; a press timed inside a just-ended freeze is still refused (as `stale`, the new
+  trajectory starts at the freeze instant), so only the reason string differs — align it when you are in the file.
+
+### R-057 — minor (T-083 in-game review @ 75a67ed, scheduled 5:15 run; classes B / D) — the human's ball-calling view uses the stale server FloorMaterial; the bump-stance hand-off leaves a teammate's queued touch in flight; Tune `Bot.Difficulty` no longer does anything in game
+- **Status:** OPEN — **Coder A, with R-056** (same file, small; its Pass rides on the owed real-input bump-stance hand-off row).
+- **1. `humanView` airborne (`src/server/Services/BotService.luau` ~285):** `humanoid.FloorMaterial == Air` on the server is 0.2–0.5 s stale
+  both ways for a client-owned character (X-008; the reason R-033 Fix 2 / `TouchMath.serveTossGrounded` dropped it). For up to 0.5 s after the
+  human lands, the brain thinks the human is `busy` and gives a teammate a ball the human was fastest to; after take-off it can still count the
+  human as standing. The same file's `opponentBoxes` (~1047) already uses `StillpointMath.rootAirborne(root.Y, standY,
+  Config.Net.AirborneHeightMargin)`. **Fix:** one local `playerAirborne(root): (boolean, number)` (returns airborne + standY) used by both
+  `humanView` and `opponentBoxes`; no FloorMaterial anywhere in BotService.
+- **2. `yieldToHuman` and requests already sent (~ new `yieldToHuman`):** clearing the task and `press` stops future presses, but a touch the
+  teammate decided in the last `Bot.VirtualLatency` (0.06 s) is still queued in `b.out` and is delivered → the bot touches the ball the human
+  claimed (A-047: "no bot ever takes a ball the human has already pressed for"). **Fix:** when a body yields, drop its undelivered `touch`
+  messages from `b.out` (a `BotLatency.dropWhere(queue, pred)` helper, pure, with a test) and log `dropped n queued touch(es)`. Leave stance /
+  movement messages alone. Table test (pure, on the decision): human stance seen at the bot's decide time −3 / 0 / +3 frames → the bot's touch
+  is delivered / dropped / dropped.
+- **3. Tune `Bot.Difficulty`:** in game every level now comes from `levelOf` (teammates 1, opponents `Bot.PracticeDifficulty`), so the P-menu
+  "Bot difficulty (1 = max, no noise)" row changes nothing in Studio (it only feeds MatchSim / tools when `w.difficulty` is nil). **Fix:** rename
+  the TuneList label to "Sim bot difficulty (MatchSim / tools)" — keep the key, MatchSim uses it.
+- **Pass:** fold into the owed T-083 real-input hand-off row: a real-input W receive where the human holds RMB on a teammate's spot →
+  `leaves the ball to` + no bot touch on that ball (×5, one within 3 frames of the bot's decide); land from a jump next to a free ball → the
+  log shows the human as the owner within 1 frame of touchdown (print the ball-calling owner once per trajectory).
+
 ### R-056 — minor (T-083 in-game review; class H multiplayer) — a second human in Bots mode has no lineup slot and is invisible to ball calling
 - **Status:** OPEN — **Coder A, after R-055** (with the human's 2-player test in HUMAN.md; the human's goal is "me and a friend" vs bots).
 - **Problem (`BotService` @ 75a67ed):** `human` is one player (`setMode(player, …)`); `humanView()` adds only that player to the brain.
@@ -615,6 +663,11 @@
      blocker leaves the ground (or the reverse), the hitter's `pathCoveredByPrepared` and the real box disagree.
   3. **Blocker positioning:** `startSpots` / block read in BotService vs MatchSim. Does the in-game blocker reach the hitter's line before
      the contact?
+  4. *(added by the 5:15 scheduled review)* **The two aim filters may differ:** in game `spikeAimFor` → `opponentBoxes` →
+     `GetFreezeDefenders` carries a rising blocker's vertical speed (R-048, `JumpMath.vyAfter`), and `defendersFromPayload` projects its box to
+     where the hands *will* be, so the game hitter avoids the block's future shadow. If MatchSim's filter tests the boxes **at contact** without
+     that projection, the game bot is simply the better attacker. One rule for both — the map's (projected) one; then the sim's 41 % is the
+     number that has to move, and R-054 / A-048 need re-running on it.
 - **Do:**
   - **RecorderService** (T-084 spec 3: server, `Config.Debug.RecordMatches`, `NetDebug.RecorderDump()`, MatchLog v1 events, same names as
     the sim). Save one 6v6 Studio log (≥ 30 rallies) to `.cache/matchlogs/studio-<time>.jsonl` and run `tools/match_stats` on it.
@@ -678,8 +731,8 @@
 - **Pass:** the same 20 matches → `already_blocked` 0 from the blocker's own deflection; rejected touches listed with reasons; contested-touch
   table in STATUS; replays 0 mismatches.
 
-### R-052 — minor (T-082 Pass note; class B mirrored state / class H) — the practice label is the client's guess, never the server's state
-- **Status:** OPEN — **Coder A, with A-047's label bullet in T-083 in-game** (this is the exact fix for it; no separate iteration needed).
+### R-052 — minor [FIXED @ 75a67ed (Coder A), verified 5:15 AM PST: server-owned Workspace attributes NetPracticeMode (PracticeService setMode / Start / the Landed stop) + NetPracticeOpponents (BotService.setMode = key 4, BotDebug, machine start, leaving; + Start); client renders only from them (GetAttributeChangedSignal), nextOpponents from the attribute; PracticeMath.label / asMode / asOpponents + 2 test tables; bot name in the client freeze line, duplicate unfreeze print gone; Studio labels for Bots1/3/6/Off. 2-player label row rides on R-056's 2-player Pass] (T-082 Pass note; class B mirrored state / class H) — the practice label is the client's guess, never the server's state
+- **Status:** FIXED (see header). Was: Coder A, with A-047's label bullet in T-083 in-game.
 - **Problem (`src/client/Controllers/PracticeController.luau` lines 41–43, 86–103):** `currentMode` and `opponents` are local variables the
   client changes **when it sends** a PracticeCommand / PracticeDummies request. The server never confirms them. So the label is wrong whenever
   the server's state changes for another reason, or the request is refused:
