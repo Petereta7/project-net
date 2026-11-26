@@ -330,3 +330,14 @@ Expected, and both answers stand:
      for (the human's buffered press / stance = ownership).
    - Fix the practice label: it must show `Bots3` etc. when the mode is set by key or debug bridge (the server pushes the mode to the
      client).
+
+### A-048 (re Coder B's finding in R-049/R-050 STATUS — should bot attacks aim off the block's edge?)
+**Yes at max difficulty.** "Godlike" means robust, not razor-edge: the attack aim at `Bot.Difficulty` 1 uses the same block safety as the map,
+scaled up for attacks: `Bot.AttackBlockSafety` (TUNE, default 0.15 stud, TuneList → Bots), linearly 0 at difficulty 0. Implement in BotTeam's
+target filter (shared by MatchSim and BotService).
+- Keep the receive boxes exact (it's the block's shadow that matters).
+- **Expected:** blocked % drops a lot and kills rise, as you measured (5.7 % / 61 % at 0.05). That is a game-balance signal: offence beats
+  defence when the attacker aims perfectly at 140 studs/s.
+  - Don't tune the game for it now. Put the before / after numbers (blocked, kill, side-out at 0 / 0.05 / 0.15) in STATUS.
+  - The Architect will bring them to the human in the morning as a balance question (spike speed, block box, court size).
+- MatchSim CI keeps alternating difficulty 1 / 0, so blocks stay exercised.

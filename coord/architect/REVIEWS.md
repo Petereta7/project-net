@@ -620,7 +620,7 @@
 - **Tests:** a root jump of 30 studs between frames → world segment (no hit on a box the ball never reached); 2.4 studs at 30 fps → still
   relative; MatchSim unchanged (0 violations).
 
-### R-050 — minor (Stillpoint map vs moving blockers, residual after R-046) — near-grazes still show red; the map should round toward blue
+### R-050 — minor [FIXED @ 088244d (Coder B), verified 4:22 AM PST: MapBlockSafety 0.05 on block boxes only; scans 0 false red, false blue 0.5–1 %; seed 69232201 fixed; 6v6 2000 rallies 0 violations] (Stillpoint map vs moving blockers, residual after R-046) — near-grazes still show red; the map should round toward blue
 - **Status:** OPEN — Coder B (StillpointMath is pure; Coder A re-runs the R-048 Studio edge picks after).
 - **Problem:** T-081 and T-083 both report a red pick whose path misses a *moving* blocker's box by ≤ 0.02 stud but gets blocked
   (1 in 2000 6v6 rallies, seed `69232201`, rally 46). The map's moving-box model and the live per-frame sweep can disagree by a hair. For
@@ -631,7 +631,7 @@
 - **Tests:** the seed above → its cell now blue; StillpointAccuracy's 100-contact scan: red ⊆ the reference's red (no false red), with
   false blue ≤ 1 % of cells; MatchSim 6v6 2000 rallies → 0 violations.
 
-### R-049 — minor (from R-048's STATUS note) — bots jump with Config's float values, players with the live-tuned ones
+### R-049 — minor [FIXED @ 088244d (Coder B), verified 4:22 AM PST: every jump / float / speed / reach number via Tune.get at use time, BotService body too; test with tuned values] (from R-048's STATUS note) — bots jump with Config's float values, players with the live-tuned ones
 - **Status:** OPEN — Coder B, inside T-083 (BotBrain is its file).
 - **Problem:** `BotBrain.G / W / CUT` are built from `Config` (Jump.FloatTime, FloatGravityCut) at load. Players and the Stillpoint map
   use `Tune.get("Jump.FloatTime")` etc. When the human live-tunes the jump in the P menu, bots keep the old float, so their jumps, the
