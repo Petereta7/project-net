@@ -1,14 +1,15 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 86018e4
+- **Last reviewed commit:** 7f8fba3
 - **Current milestone:** M2 built — feel tuning + animation fit loop (T-046). Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
-- **Next task ID:** T-061
+- **Next task ID:** T-062
 - **Next review ID:** R-025
 - **Next answer ID:** A-038
 - **Next run-request ID:** X-008
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- ~5:57 PM PST LIVE: human CORRECTION: 13.000000000000039 = standing FULL jump, 14.8 = RUNNING full jump (my T-057 put 13 on the tap). T-057 ACCEPTED as built; T-061 DO FIRST corrects (MaxHeight 13.0…039, RunMaxHeight 14.8, running = speed ≥ 20 at take-off, taps provisional 5.571 / 6.343 — asked human for SPIKED tap numbers). X-006: human's avatar h 5.176 (BodyHeightScale 1.05) → 7.5/5.176 = 1.45; T-060 net = 2.04 h → ~10.6. Suggest normalizing avatar scales (no height-based anything) — asked human. Order: T-061 → T-060 → T-058 → T-059 → R-024 → R-023 → R-013 → T-049.
 - 5:52 PM PST: T-048 ACCEPTED on tests (+A-037 ServeTouch done); serve body animations added to T-049; playtest → X-007. OPEN tasks: T-046 (human), T-049, T-057, T-058, T-059, T-060 (6). Coder order: T-057 → T-060 → T-058 → T-059 → R-024 rest → R-023 → R-013 → T-049.
 - ~6:00 PM PST LIVE: human side screenshot along SPIKED's net → VP fit: net top 2.04 × char height, mesh bottom 1.01 × (my earlier 1.40 read the bottom band as the floor — wrong). T-060 (after T-057): NetHeight = 2.04 h, NetDepth = 1.01 h, full net-height audit (serve T-048 clearance, receive arc, practice heights). Human: running full-charge jump = 14.8 too (no running bonus at max). Coder landed T-048 serve (ac5e6a3, 7b37d52 A-037) BEFORE T-057 — review next check-in. Open question for later: SPIKED 7 ft char size in studs vs ours (jump copied in absolute studs, net copied as a ratio) — a side jump clip would settle it.
 - 5:44 PM PST: T-011 ACCEPTED (A-037: ServeTouch fault in T-048). R-024 part 1 code in (transformBase 'kept'), Studio run + hands still owed. OPEN tasks: T-046 (human), T-048, T-049, T-057, T-058, T-059. Coder order: T-057 → T-058 → T-059 → R-024 rest → R-023 → R-013 → T-048 → T-049; X-005/X-006 when Studio idle.

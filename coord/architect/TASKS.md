@@ -1636,7 +1636,7 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   frame. Print the measured foot spacing on each capture frame.
 
 ### T-057 — Jump heights copied from SPIKED: tap 13.000000000000039, full 14.8 (human, exact)
-- **Status:** OPEN — **DO FIRST** (human request, live)
+- **Status:** ACCEPTED (reviewed @ d625b13: exactly as spec'd — literal, JumpMath 11.52789 / 67.2573 / 0.93060 and 13.32789 / 72.3178 / 0.98218, RootTrustDistance 14, BlockSpikerHeight 18.8, audit clean). **My spec misread the human → corrected by T-061** (13.0 is the standing FULL jump, 14.8 the running full jump). Studio playtest still owed
 - **Milestone:** M2 / feel tuning
 - **Why:** human, 2026-11-25 ~5:40 PM PST, playing SPIKED with F9 open: SPIKED prints `Jump Height` per jump; it depends on the player's height
   setting (5–7 ft) and on running. The human **does not want height-based jumping or movement** — everyone gets one jump, copied **exactly** from
@@ -1764,3 +1764,31 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   `Court.CharacterHeight` with a comment, or in the test); every existing net-clearance test passes against the new height (serve, receive, feint).
 - **Playtest (only when the human isn't in Play):** side capture standing at the net (compare with the SPIKED screenshot: net top ≈ 2× the
   character, mesh bottom ≈ head height); one practice receive, set, spike, block and floater serve still work over the new net.
+
+### T-061 — Jump heights, corrected: standing full 13.000000000000039, running full 14.8 (human)
+- **Status:** OPEN — **DO FIRST** (human correction, live; before T-060)
+- **Milestone:** M2 / feel tuning
+- **Why:** human, 2026-11-25 ~5:55 PM PST: "no — the full jump running is 14.8 max charge but the full jump not running is 13". T-057 put 13.0 on
+  the **tap** and 14.8 on the standing full jump; both were my misread. SPIKED (7 ft): full charge standing **13.000000000000039**, full charge
+  running **14.8**. Tap values: not given yet (asked) — provisional below.
+- **Spec:**
+  1. Config.Jump: `MaxHeight` = **13.000000000000039** (full charge, not running — the literal), new `RunMaxHeight` = **14.8** (full charge,
+     running). `MinHeight` / new `RunMinHeight` (tap) **provisional** until the human sends SPIKED's tap numbers: keep T-051's tap / full ratio
+     4.8 / 11.2 → `MinHeight` **5.571** (13 × 0.42857), `RunMinHeight` **6.343** (14.8 × 0.42857), commented `-- T-061 PROVISIONAL (ratio of the
+     T-051 tap), replace with SPIKED tap numbers`. All four in TuneList (Jump group).
+  2. **Running = sprinting at take-off:** horizontal root speed at the moment of take-off ≥ `Jump.RunSpeedThreshold` (TUNE **20** = halfway
+     between WalkSpeed 16 and SprintSpeed 24). Binary like SPIKED's (running heights vs standing heights; charge lerps Min → Max within each).
+     Decide at take-off (release), not at charge start. Remove T-057's "no running bonus" comment; keep "no player-height scaling".
+  3. `JumpMath` / CharacterController: `launchHeight(charge, running)`; stamina costs unchanged. Expected (g 196.2, cut 0.5, w 24.0345):
+     standing full 13.0 → launch **11.5279**, v0 **67.257**, air **0.9306**; running full 14.8 → **13.3279**, **72.318**, **0.9822** (the T-057 rows).
+     Provisional taps: standing 5.571 → launch **4.0989**, running 6.343 → **4.8709** (apex − 1.47211); recompute v0 / air in the test.
+  4. Anything modelling an **approach** spike or block keeps using the running max (14.8): Practice spike apex (`Jump.MaxHeight × 0.6` → use
+     `RunMaxHeight`, stays **19.38**), BlockSpikerHeight 18.8, RootTrustDistance 14 (sized for 14.8). List anything else that reads MaxHeight
+     and say which one it should use.
+  5. Animation standing rule: the approach flag (BodyAnimator `st.approach`, ≥ 12 studs/s at charge start) is separate from the running jump
+     flag — leave it, but report both flags for the playtest jumps.
+- **Tests:** JumpMath rows above (1e-3); `launchHeight(1, false)` → 11.5279, `(1, true)` → 13.3279, `(0, false)` → 4.0989, `(0, true)` → 4.8709;
+  running decision at 19.9 → standing, 20.0 → running; `Config.Jump.MaxHeight == 13.000000000000039` exactly; integrator at 30 / 60 / 144 fps:
+  standing full apex 13.0 ± 0.05, running full 14.8 ± 0.05.
+- **Playtest (only when the human isn't in Play):** 2 standing full jumps (apex 13.0 ± 0.15, air 0.931 ± 0.05), 2 sprinting full jumps
+  (14.8 ± 0.15, 0.982 ± 0.05), 1 tap each; take-off / landing pose within one frame of Jumping / Landed.
