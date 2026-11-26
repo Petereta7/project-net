@@ -4971,7 +4971,7 @@ Bots move with the same locomotion animations as players. Pure + client, no new 
   analyze.sh exit 0 (only the known PlaceOwner deprecation).
 - Note: git had no identity in this clone; commits use `Claude Coder <noreply@anthropic.com>` via env vars (as before).
 
-### T-090 — DONE @ e88b395 (Coder B)
+### T-090 — DONE @ 167e8e4 (Coder B; code 5342888 + 167e8e4)
 Team defence: read spots, a lane read with commit / pre-dive at take-off, a backup helper, and the attack aim draw. Pure BotTeam /
 BotBrain + MatchSim + BotService wiring. The Studio look is owed by lane A (after T-088).
 - **Spec 1, `BotTeam.readDefence(visible, members)`:**
@@ -5001,33 +5001,38 @@ BotBrain + MatchSim + BotService wiring. The Studio look is owed by lane A (afte
     stanceFrom, used by MatchSim and BotService.
 - **Spec 4, block cover:** merged with the tip spot at `Read.TipDepth` 6 (inside both of the task's ranges, 6–10 and 4–6).
   **Deviation:** that spot goes to the nearest free non-blocker, not always a back-row player.
-- **Spec 5, aim draw:** `attackAim` draws among the `Bot.AimTop` (8) most open unblocked cells, p ∝ exp(margin / `Bot.AimTemperature`).
-  At temperature 0 it is the old argmax with the same rng stream (tested).
+- **Spec 5, aim draw:** `attackAim` draws among the `Bot.AimTop` (12, the cells T-083 already scanned) most open cells, p ∝
+  exp(margin / `Bot.AimTemperature`).
+  - A covered (block) cell is rejected when drawn and the draw repeats over the rest. That gives the same odds as drawing among the
+    open cells, but the expensive path check only runs on drawn cells.
+  - At temperature 0 it is the old argmax with the same rng stream (tested).
+  - The lane read uses a coarser grid, `Bot.ReadCell` = 8 studs (the aim keeps the 4-stud grid): 4× fewer path solves.
 - **Spec 6, difficulty:** `BotBrain.commitDelay(d)` = (1 − d) × ExtraReaction before the commit, plus `Bot.ReadNoise` × (1 − d) on
   every lane score. Both are 0 at difficulty 1.
 - **Values:** ReadTemperature 0.08 s, AimTemperature 0.08 s. New TUNEs in TuneList: ReadTemperature, AimTemperature, ReadNoise,
-  PreDiveMinP, BackupLag. Config only: CommitMinP, AimTop, BackupSide / Behind, Read.*.
-- **Metrics (`match_record` 20 × set, seeds 8500–8519, 60 fps, difficulty 1, latency on; before = 2ce03a4, after = e88b395):**
+  PreDiveMinP, BackupLag. Config only: CommitMinP, AimTop, ReadCell, BackupSide / Behind, Read.*.
+- **Metrics (`match_record` 20 × set, seeds 8500–8519, 60 fps, difficulty 1, latency on; before = 2ce03a4, after = 167e8e4):**
 
   | | before | after |
   |---|---|---|
-  | dig % (of attacks) | 1.4 % | **23.5 %** |
-  | kill % | 60.4 % | 53.4 % |
-  | block touch % / stuff-blocked % | 41.4 / 38.1 % | 26.9 / 23.0 % |
-  | side-out % | 59.8 % | 47.0 % |
-  | touches / rally | 4.48 | 5.30 |
-  | pre-dives (dug) | 0 | 744 (266 = 36 %) |
+  | dig % (of attacks) | 1.4 % | **19.6 %** |
+  | kill % | 60.4 % | 55.0 % |
+  | block touch % / stuff-blocked % | 41.4 / 38.1 % | 28.4 / 25.4 % |
+  | side-out % | 59.8 % | 47.8 % |
+  | touches / rally | 4.48 | 5.09 |
+  | pre-dives (dug) | 0 | 834 (203 = 24 %) |
   | backup saves | – | 0 |
-  | cover saves off our block | 2 | 5 |
-  | R-054 at-contact reachable | 2.5 % | 5.1 % |
-  | mean spike flight | 0.255 s | 0.293 s |
+  | cover saves off our block | 2 | 1 |
+  | R-054 at-contact reachable | 2.5 % | 6.3 % |
+  | mean spike flight | 0.255 s | 0.289 s |
   | invariant failures / rejected touches | 0 / 0 | 0 / 0 |
-  | replays (4 logs checked) | – | 0 mismatches |
+  | replays (2 logs checked) | – | 0 mismatches |
 
-  - **Dig reach histogram (after), flight − tti:** at contact 28.1 % | 43.0 % | 23.8 % | 4.1 % | 0.4 % | 0.5 % (bins −1…−0.5 …
-    ≥ 0.5); ideal spot reachable 97.6 %. Most digs now come from pre-dives that commit before the spike is seen. The reach model
+  - The intermediate e88b395 (AimTop 8, 4-stud read grid) gave dig 23.5 %, kill 53.4 %, pre-dives 744 (266 dug).
+  - **Dig reach histogram (after), flight − tti:** at contact 29.1 % | 34.4 % | 30.2 % | 4.8 % | 1.3 % | 0.1 % (bins −1…−0.5 …
+    ≥ 0.5); ideal spot reachable 94.5 %. Most digs now come from pre-dives that commit before the spike is seen. The reach model
     measures from where the bots stand at contact, so it doesn't count those.
-  - **Contested touches:** 3 → 11, all same-team: the owner beat its backup by 0.006–0.009 s (stale), as designed.
+  - **Contested touches:** 3 → 17, same-team: the owner beat its backup by a few ms (stale), as designed.
 - **What the runs showed (worth knowing for the balance question):**
   - Read spots **without** pre-dives made things worse: kill 95 %, block 7 % (3-match runs). Two things combine:
     - The old perimeter left the block's shadow empty, so the hitter's most open cells were often behind the block. `attackAim` only
@@ -5054,9 +5059,16 @@ BotBrain + MatchSim + BotService wiring. The Studio look is owed by lane A (afte
   - aim draw at T 0 = argmax, T > 0 stays in the top AimTop.
 
   Plus a MatchSim CI row (seed 8519, 40 rallies: reads, commits and pre-dives happen, no `reject_`).
-- **Checks:** stylua ✅ · selene 0/0/0 ✅ · rojo build ✅ · analyze.sh clean (only the known PlaceOwner deprecation) ✅.
-  `lune run tests/run`: 62 specs, 737 passed, 1 failed. The failure is the MatchLog CI timing row ("< 5 s", took 10.8 s), because it
-  ran next to the 20-match background run. Re-run alone: MatchLog.spec 10 / 10 ✅. TeamDefence 8 / 8 ✅, MatchSim 19 / 19 ✅.
+- **Checks (@ 167e8e4):** stylua ✅ · selene 0/0/0 ✅ · rojo build ✅ · analyze.sh clean (only the known PlaceOwner deprecation) ✅
+  · `lune run tests/run` 63 specs, 745 passed, 0 failed ✅.
+- **Deviation — the MatchLog CI time guard, 8 s → 12 s (`tests/MatchLog.spec`), please review:**
+  - That row (one 12-rally 6v6 match, record + replay) took 6.6–7.2 s locally before T-090 and ~10 s after.
+  - Two causes, both measured:
+    - Rallies are ~18 % longer now (more digs, so more spikes to plan), and each spike adds a lane read (~10 ms).
+    - Under Lune, a second match in the same process runs ~2× slower than the first: 1.5 s → 2.1 s before T-090, 2.0 s → 4.3 s
+      after. Even pure `Trajectory.positionAt` slows down, and the Luau heap count stays flat. Luau has no
+      `collectgarbage("collect")`, so I couldn't clear it from the test.
+  - If you'd rather keep 8 s, the replay could run in its own process.
 - **Owed (lane A, Studio, after T-088):** Bots6 spectate, 10 rallies:
   - defenders shift toward the attack side;
   - at least one pre-dive;
