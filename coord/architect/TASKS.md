@@ -2291,6 +2291,30 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
     - its stats (T-084);
     - 3 recorded "highlight" rallies.
   - Acceptance: the champion beats the hand-tuned brain ≥ 70 % over 200 matches, with 0 invariant failures.
+- **Reward system (human 12:40 AM: "if you think a reward system would help the AI make decisions, do that") — `src/shared/BotReward.luau`
+  (pure), used by stage 1's fitness, stage 2's training, and the T-084 logs:**
+  - **Primary:** point won **+1**, point lost **−1**. The match result decides everything in the end, and the shaped terms below only speed
+    up learning.
+  - **Shaped (small; the sum over a rally is capped at ±0.5 so it can never outweigh a point). Potential-based, so it can't change what the
+    best play is:**
+    - pass quality: the receive lands within 3 studs of the setter target (+0.1), scaled by distance;
+    - set quality: the hitter can reach the ball at the apex of a full jump (+0.1);
+    - attack: the target cell's predicted defender margin (the T-083 cell score), +0.15 max;
+    - kill / ace (+0.2), block touch (+0.1), dig of a spike (+0.15);
+    - Stillpoint used and scored (+0.1).
+  - **Penalties:**
+    - faults: four touches / double / net / foot fault / out (−0.3);
+    - wasted Zone or Stillpoint (−0.05);
+    - sprinting at zero stamina (−0.02).
+  - **Hard penalties ("good must never mean exploiting a bug"):**
+    - any rejected touch (−0.5), invariant failure (−10, the match stops), a touch that only the server's latency tolerance accepted (−0.5).
+    - Each such event is also written to an R-### candidate list.
+  - **Logged:** T-084 writes a `reward {team, bot, term, value}` event for every term, so `match_stats` can show which decisions win points
+    (per-action reward averages by role).
+  - **Watch for reward hacking:** if a champion's shaped total goes up while its point differential doesn't, flag it in STATUS. That
+    means it found a way to farm the shaping. Cut that term.
+  - **Tests:** table per term; the rally cap; potential-based check (a "do nothing" rally sums to 0 shaped); a hand-built farming case
+    (repeated safe passes with no attack) can't beat a rally won.
 - **Stage 2: learned policy (later, ask the human first):** imitation from the champion's recorded matches, then reinforcement learning by
   self-play.
   - This means training in Python outside Roblox on a port of the headless sim; the sim must match the Luau one, checked by replaying
