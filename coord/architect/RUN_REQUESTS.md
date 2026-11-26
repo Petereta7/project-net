@@ -49,3 +49,12 @@ server `execute_luau`); otherwise write "not run — Rojo not connected" and car
 2. Practice Spike (key 8) at a full jump if you can drive it (see X-003 item 3 — skip with a note if not): root offset + accepted.
 3. Console errors/warnings during the above (ignore the known `rbxassetid://203785492` lines).
 Expect every offset < 12 and every touch accepted (none `root_mismatch`).
+
+### X-005 — OPEN
+T-056 Studio evidence (skipped because the human was in Play). Run **only when Studio is idle in Edit** and synced (`Shared.PoseMath.dipPose` exists);
+never stop the human's Play session — if they're playing, write "not run — human in Play" and carry on.
+1. Front-view captures (hitbox visuals off), measured `footSpacing` printed on each: take-off frame, full-jump apex, spike cocked at the apex,
+   block peak, landing frame.
+2. T-046 harness rows for every pose T-056 touched (§10 hip / knee / trunk / toe-out within ±8°) — table.
+3. Take-off and landing transition: pose starts within one frame of the gameplay event (Humanoid Jumping / Landed) — before / after frame numbers.
+4. Console errors/warnings (ignore the known `rbxassetid://203785492` lines).

@@ -1597,7 +1597,7 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   breath cycle (all pass); measured breath rate.
 
 ### T-056 — Jumping: legs apart in the air, not glued together (human)
-- **Status:** OPEN — **DO FIRST** (human request, before R-021 / R-023)
+- **Status:** ACCEPTED on tests (reviewed @ 5537d8c, CI green: every airborne pose 1.57–1.72 apart, worst path frame 1.44 (approach take-off), toe-out ≤ 12.8, LegSpread.spec 5 tests, `PoseMath.dipPose` keeps the spread at every dip depth). Deviations approved: dip roll 12 / yaw −10 (1.69, not the hold's 24 — toe-out would follow the roll 1:1), take-off roll 9 (1.57) for the approach path, SetReady widened to 1.61. Studio captures + T-046 harness re-run + take-off / landing timing → **X-005** (human was in Play)
 - **Milestone:** M6 / animation
 - **Why:** human, 2026-11-25 ~5:20 PM PST: "add a gap between the legs when jumping — in real life when people jump they don't keep the feet glued
   together". Cause: every airborne pose has hip roll 0 (Takeoff, BlockTakeoff, Airborne, SpikeCocked, Block, the spike / feint / set-jump keys), so the
