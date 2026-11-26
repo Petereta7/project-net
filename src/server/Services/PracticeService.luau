@@ -35,6 +35,7 @@ local Tune = require(ReplicatedStorage.Shared.Tune)
 local Types = require(ReplicatedStorage.Shared.Types)
 local BallService = require(script.Parent.BallService)
 local ReplayService = require(script.Parent.ReplayService)
+local RootReportService = require(script.Parent.RootReportService)
 local ServeService = require(script.Parent.ServeService)
 
 type Mode = PracticeMath.Mode
@@ -87,6 +88,7 @@ local function giveServe(player: Player, root: BasePart)
 	local pos = Vector3.new(x, y, 0)
 	character:PivotTo(CFrame.lookAt(pos, pos + Vector3.xAxis))
 	root.AssemblyLinearVelocity = Vector3.zero
+	RootReportService:Reset(player) -- R-064: the reports from before the move would hold the old spot
 	-- R-043: the client owns its root and keeps its own facing; ask it to face the net too, so the two agree.
 	local face: Types.FaceRequestPayload = { look = Vector3.xAxis }
 	Net.FaceRequest():FireClient(player, face)

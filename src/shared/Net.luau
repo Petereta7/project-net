@@ -32,6 +32,7 @@ Net.Names = table.freeze({
 	"ReplayFetch", -- C->S { roundId } / S->C { roundId, index, count, data: buffer } chunks (T-086)
 	"ReplayState", -- C->S { open: boolean }: the replay menu opened / closed (T-086, NetInReplay)
 	"ActionRejected", -- Types.ActionRejectedPayload, server -> one client: a refused dive (R-040)
+	"RootReport", -- Types.RootReportPayload, client -> server: the client's own root at its clientTime (R-064)
 })
 
 -- Server only. Creates the Remotes folder and one RemoteEvent per name. Idempotent.
@@ -118,6 +119,10 @@ end
 
 function Net.ActionRejected(): RemoteEvent
 	return getRemote("ActionRejected")
+end
+
+function Net.RootReport(): RemoteEvent
+	return getRemote("RootReport")
 end
 
 function Net.FaceRequest(): RemoteEvent

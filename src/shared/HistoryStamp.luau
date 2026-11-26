@@ -1,0 +1,280 @@
+--!strict
+-- HistoryStamp (R-064, A-055): a human's lag-compensation history stamped with the client time it describes.
+--
+-- Roblox replicates a client-owned character through an interpolation buffer, so the server's copy of a human's
+-- HumanoidRootPart is ~0.23 s old even at zero network lag (Q-020). The client therefore reports its own root every
+-- Heartbeat (Net.RootReport { clientTime, root }, at most Config.Net.RootReportRate / s, plus take-off / touchdown
+-- edges), and the server keeps the accepted reports here, at their clientTime. TouchService's rewound samples
+-- (sampleAt: BlockResolve, the R-046 sweeps, the toss root), ServeService's toss ground ray and BotService's hitter
+-- commit read the root through this; the airborne / blockHeld flags stay the server's (~15 ms behind).
+--
+-- Trust (no looser than the touch / toss root claims, R-043): a report counts only if
+--   * it parses (a table with a finite number clientTime and a CFrame root with a finite position and look);
+--   * the player is inside its rate budget (RootReportRate x RootReportRateMargin reports per 1 s window of arrival);
+--   * clientTime is not in the future (> now + RootReportFutureSlack: dropped; within the slack: clamped to now),
+--     not older than now - MaxRewind, and strictly later than the last accepted report;
+--   * its position is within RootTrustDistance of the server's own history since clientTime - MaxRewind (the check
+--     TouchService's resolveRoot makes for touch claims);
+--   * it is physically plausible from the previous accepted report: horizontal move <= maxHorizontalSpeed x dt +
+--     slack, vertical move <= maxVerticalSpeed x dt + slack (HistoryStamp.limits).
+-- A report that fails the trust or plausibility check is dropped and counted; after RootReportMaxFails such failures
+-- in a row the player falls back to the server root (reports cleared) until the next trusted report re-anchors it.
+--
+-- Lookups: rootAt(t) interpolates between the two accepted reports around t; past the newest report it holds that
+-- report for up to RootReportFresh seconds. nil (the caller uses the server's own sample) when there is no report,
+-- t is before the oldest one, the reports around t are more than RootReportFresh apart, or the newest is older.
+
+local Config = require("./Config")
+
+local HistoryStamp = {}
+
+export type Report = { time: number, cframe: CFrame }
+
+export type Limits = {
+	maxRewind: number,
+	futureSlack: number,
+	ratePerWindow: number, -- reports accepted per 1 s window of arrival
+	trustDistance: number,
+	maxHorizontalSpeed: number,
+	maxVerticalSpeed: number,
+	slack: number,
+	maxFails: number,
+	fresh: number,
+	historySeconds: number,
+}
+
+export type State = {
+	reports: { Report },
+	windowStart: number,
+	windowCount: number,
+	fails: number, -- trust / plausibility failures in a row
+	dropped: number, -- every dropped report (any reason), for logs
+	fallbacks: number, -- times this player fell back to the server root
+}
+
+export type Reason = "rate" | "future" | "too_old" | "out_of_order" | "untrusted" | "implausible"
+
+local function finite(x: number): boolean
+	return x == x and math.abs(x) ~= math.huge
+end
+
+-- The take-off speed of the highest jump (Jump.RunMaxHeight) under gravity `g`: no jump rises or falls faster on our
+-- court (the float only lowers the launch speed).
+function HistoryStamp.verticalSpeed(g: number): number
+	return math.sqrt(2 * math.max(g, 0) * Config.Jump.RunMaxHeight)
+end
+
+-- The fastest a root moves sideways: the sprint or the dive lunge (Dive.Distance over Dive.Duration).
+function HistoryStamp.horizontalSpeed(): number
+	return math.max(Config.Movement.SprintSpeed, Config.Dive.Distance / Config.Dive.Duration)
+end
+
+-- The limits from Config, with the character gravity `g` (Workspace.Gravity).
+function HistoryStamp.limits(g: number): Limits
+	local n = Config.Net
+	return {
+		maxRewind = n.MaxRewind,
+		futureSlack = n.RootReportFutureSlack,
+		ratePerWindow = n.RootReportRate * n.RootReportRateMargin,
+		trustDistance = n.RootTrustDistance,
+		maxHorizontalSpeed = HistoryStamp.horizontalSpeed() * n.RootReportSpeedMargin,
+		maxVerticalSpeed = HistoryStamp.verticalSpeed(g) * n.RootReportSpeedMargin,
+		slack = n.RootReportSlack,
+		maxFails = n.RootReportMaxFails,
+		fresh = n.RootReportFresh,
+		historySeconds = n.HistorySeconds,
+	}
+end
+
+function HistoryStamp.new(): State
+	return { reports = {}, windowStart = -math.huge, windowCount = 0, fails = 0, dropped = 0, fallbacks = 0 }
+end
+
+-- Client pacing (RootReportController): is a regular report due at local clock `clock`, given the next due time
+-- `nextDue` (nil = never sent)? Returns (send, the new nextDue). Half a period of tolerance, so a 60 fps client whose
+-- frame lands a hair early still sends every frame; the due time advances one period per send, so a faster client
+-- never averages more than `rate` (a stall resumes at once, without a burst).
+function HistoryStamp.nextSend(nextDue: number?, clock: number, rate: number): (boolean, number?)
+	local period = 1 / rate
+	if nextDue == nil then
+		return true, clock + period
+	end
+	if clock < nextDue - period / 2 then
+		return false, nextDue
+	end
+	return true, math.max(nextDue + period, clock + period / 2)
+end
+
+-- Forget every report (respawn, teleport, fallback). The rate window and the counters stay.
+function HistoryStamp.reset(state: State)
+	table.clear(state.reports)
+	state.fails = 0
+end
+
+-- Type-check an untrusted Net.RootReport payload. Returns (clientTime, root) or nil.
+function HistoryStamp.parse(payload: unknown): (number?, CFrame?)
+	if type(payload) ~= "table" then
+		return nil, nil
+	end
+	local p = payload :: { [any]: unknown }
+	local clientTime, root = p.clientTime, p.root
+	if type(clientTime) ~= "number" or not finite(clientTime) then
+		return nil, nil
+	end
+	if typeof(root) ~= "CFrame" then
+		return nil, nil
+	end
+	local c = root :: CFrame
+	local pos, look = c.Position, c.LookVector
+	if not (finite(pos.X) and finite(pos.Y) and finite(pos.Z)) then
+		return nil, nil
+	end
+	if not (finite(look.X) and finite(look.Y) and finite(look.Z)) then
+		return nil, nil
+	end
+	return clientTime, c
+end
+
+-- One report arriving at server time `now`: true if it is inside the rate budget (and counts it).
+function HistoryStamp.allowRate(state: State, now: number, limits: Limits): boolean
+	if now - state.windowStart >= 1 then
+		state.windowStart = now
+		state.windowCount = 0
+	end
+	if state.windowCount >= limits.ratePerWindow then
+		return false
+	end
+	state.windowCount += 1
+	return true
+end
+
+-- Is `cframe` at `t` a plausible move from the report `from`?
+function HistoryStamp.plausible(from: Report, t: number, cframe: CFrame, limits: Limits): boolean
+	local dt = t - from.time
+	if dt <= 0 then
+		return false
+	end
+	local d = cframe.Position - from.cframe.Position
+	local horizontal = Vector3.new(d.X, 0, d.Z).Magnitude
+	return horizontal <= limits.maxHorizontalSpeed * dt + limits.slack
+		and math.abs(d.Y) <= limits.maxVerticalSpeed * dt + limits.slack
+end
+
+local function nearestDistance(p: Vector3, positions: { Vector3 }): number
+	local best = math.huge
+	for _, q in positions do
+		local d = (p - q).Magnitude
+		if d < best then
+			best = d
+		end
+	end
+	return best
+end
+
+local function drop(state: State, reason: Reason, counts: boolean, limits: Limits): (Reason, boolean)
+	state.dropped += 1
+	if not counts then
+		return reason, false
+	end
+	state.fails += 1
+	if state.fails >= limits.maxFails then
+		HistoryStamp.reset(state)
+		state.fallbacks += 1
+		return reason, true
+	end
+	return reason, false
+end
+
+-- Offer a parsed report (rate already checked) arriving at server time `now`. `serverPositions` = the server's own
+-- history root positions since clientTime - MaxRewind (TouchService). Returns (nil, false) when accepted, else
+-- (reason, fellBack) where fellBack is true on the failure that made this player fall back to the server root.
+function HistoryStamp.offer(
+	state: State,
+	clientTime: number,
+	root: CFrame,
+	now: number,
+	serverPositions: { Vector3 },
+	limits: Limits
+): (Reason?, boolean)
+	if clientTime > now + limits.futureSlack then
+		return drop(state, "future", false, limits)
+	end
+	if clientTime < now - limits.maxRewind then
+		return drop(state, "too_old", false, limits)
+	end
+	local t = math.min(clientTime, now)
+	local reports = state.reports
+	local last = reports[#reports]
+	if last and t <= last.time then
+		return drop(state, "out_of_order", false, limits)
+	end
+	if nearestDistance(root.Position, serverPositions) > limits.trustDistance then
+		return drop(state, "untrusted", true, limits)
+	end
+	if last and not HistoryStamp.plausible(last, t, root, limits) then
+		return drop(state, "implausible", true, limits)
+	end
+	state.fails = 0
+	table.insert(reports, { time = t, cframe = root })
+	local cutoff = now - limits.historySeconds
+	while #reports > 0 and reports[1].time < cutoff do
+		table.remove(reports, 1)
+	end
+	return nil, false
+end
+
+-- The reported root at time t (see the header), or nil for the server's own sample.
+function HistoryStamp.rootAt(state: State, t: number, limits: Limits): CFrame?
+	local reports = state.reports
+	local n = #reports
+	if n == 0 then
+		return nil
+	end
+	local newest = reports[n]
+	if t >= newest.time then
+		return if t - newest.time <= limits.fresh then newest.cframe else nil
+	end
+	for i = n - 1, 1, -1 do
+		local a = reports[i]
+		if a.time <= t then
+			local b = reports[i + 1]
+			if b.time - a.time > limits.fresh then
+				return nil
+			end
+			return a.cframe:Lerp(b.cframe, (t - a.time) / (b.time - a.time))
+		end
+	end
+	return nil -- before the oldest report
+end
+
+-- The newest report carried to time t: (position, velocity), or nil when it is older than RootReportFresh. The
+-- velocity is the finite difference to the newest report at least VELOCITY_SPAN older (zero without one within
+-- RootReportFresh). For BotService's hitter commit (T-090 part 8 / A-054).
+local VELOCITY_SPAN = 1 / 30
+function HistoryStamp.latest(state: State, t: number, limits: Limits): (Vector3?, Vector3?)
+	local reports = state.reports
+	local n = #reports
+	if n == 0 then
+		return nil, nil
+	end
+	local newest = reports[n]
+	local age = t - newest.time
+	if age > limits.fresh then
+		return nil, nil
+	end
+	local velocity = Vector3.zero
+	for i = n - 1, 1, -1 do
+		local r = reports[i]
+		local span = newest.time - r.time
+		if span > limits.fresh then
+			break
+		end
+		if span >= VELOCITY_SPAN - 1e-9 then
+			velocity = (newest.cframe.Position - r.cframe.Position) / span
+			break
+		end
+	end
+	return newest.cframe.Position + velocity * math.max(age, 0), velocity
+end
+
+return HistoryStamp

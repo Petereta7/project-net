@@ -109,6 +109,7 @@ local DummyService = require(script.Parent.DummyService)
 local PlayerStateService = require(script.Parent.PlayerStateService)
 local PracticeService = require(script.Parent.PracticeService)
 local RecorderService = require(script.Parent.RecorderService)
+local RootReportService = require(script.Parent.RootReportService)
 local ReplayService = require(script.Parent.ReplayService)
 local ServeService = require(script.Parent.ServeService)
 local TouchService = require(script.Parent.TouchService)
@@ -1279,6 +1280,16 @@ local function opponentBoxes(team: Types.TeamId, gameT: number, side: number): {
 	return StillpointMath.defendersFromPayload(raw, side, gameT, { g = g, w = w, c = cut })
 end
 
+-- R-064: a player's (position, velocity) at game time g: the newest root report carried to g
+-- (RootReportService:Latest), else the server's root and its velocity.
+local function humanReadout(player: Player, root: BasePart, g: number): (Vector3, Vector3)
+	local pos, vel = RootReportService:Latest(player, g)
+	if pos and vel then
+		return pos, vel
+	end
+	return root.Position, root.AssemblyLinearVelocity
+end
+
 -- A-054 (T-090 part 8): the opponents of `team` (hitter on `side`) as the hitter reads them at game time `g`, carried
 -- to its planned contact `tc` (MatchSim's commitDefenders): a bot on its jump arc at tc (landed by then -> where it
 -- lands), a diver with no box, a grounded one at the net as its full block jump (BotBrain.projectGrounded); a player
@@ -1343,19 +1354,18 @@ local function commitDefenders(
 				local character = root.Parent :: Model
 				local humanoid = character:FindFirstChildOfClass("Humanoid")
 				local standY = Court.FLOOR_Y + (if humanoid then humanoid.HipHeight else 2) + root.Size.Y / 2
-				local airborne =
-					StillpointMath.rootAirborne(root.Position.Y, standY, Config.Net.AirborneHeightMargin)
+				-- R-064: the player as its client last reported it, carried to g (the server's copy is ~0.23 s old);
+				-- the server root without a fresh report.
+				local pos, vel = humanReadout(player, root, g)
+				local airborne = StillpointMath.rootAirborne(pos.Y, standY, Config.Net.AirborneHeightMargin)
+				local reported = RootReportService:RootAt(player, g)
 				local zoneUntil = character:GetAttribute("NetZoneUntil")
 				raw[tostring(player.UserId)] = BotBrain.projectSeen({
-					pos = root.Position,
-					vel = root.AssemblyLinearVelocity,
-					facing = root.CFrame.LookVector,
+					pos = pos,
+					vel = vel,
+					facing = (reported or root.CFrame).LookVector,
 					airborne = airborne,
-					block = TouchMath.blockActive(
-						PlayerStateService:IsBlocking(player),
-						airborne,
-						root.Position
-					),
+					block = TouchMath.blockActive(PlayerStateService:IsBlocking(player), airborne, pos),
 					zoneUntil = if type(zoneUntil) == "number" then zoneUntil else 0,
 					standY = standY,
 				}, tc - g, defending, gravity)

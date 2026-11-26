@@ -126,6 +126,13 @@ export type PlayerStatePayload = {
 -- `pose` / `poseCharge` (T-044): the sender's hold pose (PoseMath.NetPoses) and its charge. The server validates them
 -- (PoseMath.validNetPose; an unknown pose is ignored, the charge clamped 0..1) and sets the character attributes
 -- NetPose / NetPoseCharge that other clients animate from.
+-- Client -> server (R-064), at most Config.Net.RootReportRate / s plus take-off / touchdown edges: the local
+-- character's HumanoidRootPart CFrame at GameClock.now() (HistoryStamp validates and stores it).
+export type RootReportPayload = {
+	clientTime: number,
+	root: CFrame,
+}
+
 export type ActionStatePayload = {
 	sprinting: boolean,
 	recharging: boolean,

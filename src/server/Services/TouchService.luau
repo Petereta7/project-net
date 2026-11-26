@@ -3,7 +3,10 @@
 --
 -- History: every Heartbeat each player's HumanoidRootPart CFrame (and the grounded / airborne flags, see Sample) is appended
 -- to a per-player buffer; samples older than Config.Net.HistorySeconds are dropped. Lookups interpolate between the
--- two samples around the requested time (lag compensation).
+-- two samples around the requested time (lag compensation). R-064: the server's copy of a human's root trails the
+-- client by ~0.23 s (Roblox's physics interpolation, Q-020), so a human's rewound root (sampleAt) is the client's own
+-- report stamped at its clientTime (RootReportService / HistoryStamp) when one is fresh; the server's root stays as
+-- the fallback and as the trust anchor every claim and report is checked against (recentPositions).
 --
 -- Net.TouchRequest { kind, aim, charge, clientTime } (Types.TouchRequestPayload), every field untrusted:
 --   * malformed payloads (not a table, wrong types, NaN / inf, zero aim) are dropped silently;
@@ -155,6 +158,7 @@ local Types = require(ReplicatedStorage.Shared.Types)
 local BallService = require(script.Parent.BallService)
 local PlayerStateService = require(script.Parent.PlayerStateService)
 local RecorderService = require(script.Parent.RecorderService)
+local RootReportService = require(script.Parent.RootReportService)
 local ServeService = require(script.Parent.ServeService)
 local Actors = require(script.Parent.Parent.Actor)
 
@@ -250,8 +254,8 @@ local function parse(payload: unknown): Request?
 	}
 end
 
--- Root CFrame + grounded flag at time t, interpolated from the history buffer.
-local function sampleAt(player: Actor, t: number): Sample?
+-- Root CFrame + grounded flag at time t, interpolated from the server's history buffer.
+local function serverSampleAt(player: Actor, t: number): Sample?
 	local buffer = history[player]
 	if not buffer or #buffer == 0 then
 		return nil
@@ -277,6 +281,28 @@ local function sampleAt(player: Actor, t: number): Sample?
 		end
 	end
 	return buffer[1]
+end
+
+-- R-064: the sample every check reads. A human's root is the client's own report at t (RootReportService, stamped
+-- with the client time it describes) when one is fresh; the flags stay the server's (~15 ms behind). Otherwise, and
+-- for bots, the server's sample.
+local function sampleAt(player: Actor, t: number): Sample?
+	local sample = serverSampleAt(player, t)
+	if not sample then
+		return nil
+	end
+	local reported = RootReportService:RootAt(player, t)
+	if not reported then
+		return sample
+	end
+	return {
+		time = sample.time,
+		cframe = reported,
+		grounded = sample.grounded,
+		airborne = sample.airborne,
+		groundedX = sample.groundedX,
+		blockHeld = sample.blockHeld,
+	}
 end
 
 local function record()
@@ -1188,6 +1214,9 @@ end
 function TouchService:Init()
 	rejectedRemote = Net.TouchRejected()
 	ServeService:SetTossRootResolver(tossRoot)
+	RootReportService:SetServerHistory(function(player: Player, fromTime: number): { Vector3 }
+		return recentPositions(player, fromTime) -- R-064: reports are checked against the server's own roots
+	end)
 	Net.TouchRequest().OnServerEvent:Connect(function(player: Actor, payload: unknown)
 		onTouchRequest(player, payload)
 	end)

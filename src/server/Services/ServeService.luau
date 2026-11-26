@@ -43,6 +43,7 @@ local Trajectory = require(ReplicatedStorage.Shared.Trajectory)
 local Tune = require(ReplicatedStorage.Shared.Tune)
 local BallService = require(script.Parent.BallService)
 local PlayerStateService = require(script.Parent.PlayerStateService)
+local RootReportService = require(script.Parent.RootReportService)
 local Actors = require(script.Parent.Parent.Actor)
 
 type Actor = Actors.Actor
@@ -67,7 +68,7 @@ local function setAttribute(player: Actor, value: boolean)
 	end
 end
 
--- R-033 Fix 2: the server's root if `player` may toss now (TouchMath.serveTossGrounded), the standing root Y (floor
+-- R-033 Fix 2 (+ R-064: the ray from the client's reported root): the server's root if `player` may toss now (TouchMath.serveTossGrounded), the standing root Y (floor
 -- hit + hip + half, or the root's own Y without a hit) and which check passed. nil if not grounded / no character.
 local function groundedRoot(player: Actor): (BasePart?, number, string?)
 	local character = Actors.character(player)
@@ -84,8 +85,12 @@ local function groundedRoot(player: Actor): (BasePart?, number, string?)
 	params.FilterDescendantsInstances = exclude
 	params.RespectCanCollide = true
 	local slack = Tune.get("Serve.TossGroundSlack")
-	local hit = Workspace:Raycast(root.Position, Vector3.new(0, -(hip + half + slack), 0), params)
-	local gap = if hit then root.Position.Y - hit.Position.Y else nil
+	-- R-064: the ray starts at the client's own root now when it has a fresh report (the server's copy is ~0.23 s
+	-- behind, still up in the air at the client's touchdown); a bot's or a player's without one at the server root.
+	local reported = if bot then nil else RootReportService:RootAt(player, now())
+	local origin = if reported then reported.Position else root.Position
+	local hit = Workspace:Raycast(origin, Vector3.new(0, -(hip + half + slack), 0), params)
+	local gap = if hit then origin.Y - hit.Position.Y else nil
 	local ok, how = TouchMath.serveTossGrounded(
 		-- T-082: a bot's body is kinematic (anchored root): its own airborne flag stands in for the Humanoid state.
 		if bot then not bot.airborne else PlayerStateService:IsGroundedState(humanoid:GetState()),
@@ -97,7 +102,7 @@ local function groundedRoot(player: Actor): (BasePart?, number, string?)
 	if not ok then
 		return nil, 0, nil
 	end
-	local standY = if hit then hit.Position.Y + hip + half else root.Position.Y
+	local standY = if hit then hit.Position.Y + hip + half else origin.Y
 	return root, standY, how
 end
 

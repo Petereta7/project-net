@@ -1,0 +1,407 @@
+--!strict
+-- R-064 (A-055): HistoryStamp, a human's history stamped with the client time it describes. Interpolation at 60 / 30
+-- Hz, the server fallback, malformed / out-of-order / future / too-old reports, the plausibility bounds, the trust
+-- bound (a forged report is held to RootTrustDistance exactly like a touch claim), the fallback after N failures,
+-- the rate window, the hitter-commit read (latest) and the Q-020 jump: the server's copy trails by 0.23 s, the
+-- stamped history peaks at the client's apex.
+
+local Config = require("../src/shared/Config")
+local HistoryStamp = require("../src/shared/HistoryStamp")
+local expect = require("./expect")
+
+local NAN = 0 / 0
+local INF = math.huge
+local G = 196.2 -- default.project.json Workspace.Gravity
+local FRAME = 1 / 60
+local STAND = 3
+
+local L = HistoryStamp.limits(G)
+
+local function at(x: number, y: number?, z: number?): CFrame
+	return CFrame.new(x, y or STAND, z or 0)
+end
+
+-- A state with reports at `times` (root x = 10 * t), all offered at their own time against a server history that
+-- matches them.
+local function filled(times: { number }): HistoryStamp.State
+	local s = HistoryStamp.new()
+	for _, t in times do
+		local root = at(10 * t)
+		local reason = HistoryStamp.offer(s, t, root, t, { root.Position }, L)
+		expect.equal(reason, nil, `report at {t}`)
+	end
+	return s
+end
+
+local function steps(from: number, to: number, dt: number): { number }
+	local out = {}
+	local t = from
+	while t <= to + 1e-9 do
+		table.insert(out, t)
+		t += dt
+	end
+	return out
+end
+
+return function(test)
+	test("Config: the R-064 numbers are sane", function()
+		local n = Config.Net
+		expect.equal(n.RootReportRate, 60, "60 Hz (human 2:40 PM)")
+		expect.truthy(n.RootReportRateMargin >= 1, "margin >= 1")
+		expect.truthy(n.RootReportFresh > 1 / n.RootReportRate, "fresh spans more than one report")
+		expect.truthy(n.RootReportFresh <= n.MaxRewind, "fresh <= MaxRewind")
+		expect.truthy(n.RootReportMaxFails >= 2, "a single bad report never drops the stream")
+		expect.equal(L.ratePerWindow, 75, "60 x 1.25")
+		expect.near(
+			L.maxHorizontalSpeed,
+			40 * 1.25,
+			1e-9,
+			"the dive lunge 14 / 0.35 is the fastest sideways move"
+		)
+		expect.near(
+			L.maxVerticalSpeed,
+			math.sqrt(2 * G * 14.8) * 1.25,
+			1e-9,
+			"the running full jump's take-off"
+		)
+	end)
+
+	test("60 Hz: rootAt interpolates between reports", function()
+		local s = filled(steps(1, 1.5, FRAME))
+		for _, t in { 1, 1 + FRAME / 2, 1.2, 1.2 + FRAME / 3, 1.5 } do
+			local root = HistoryStamp.rootAt(s, t, L)
+			expect.truthy(root ~= nil, `root at {t}`)
+			expect.near((root :: CFrame).Position.X, 10 * t, 1e-6, `x at {t}`)
+		end
+	end)
+
+	test("30 Hz (a client that renders 30 fps): still interpolates", function()
+		local s = filled(steps(1, 1.5, 1 / 30))
+		local root = HistoryStamp.rootAt(s, 1 + 1 / 60, L)
+		expect.near((root :: CFrame).Position.X, 10 * (1 + 1 / 60), 1e-6, "mid-gap")
+	end)
+
+	test("no report / before the oldest / stale / gap -> nil (the server's sample)", function()
+		expect.equal(HistoryStamp.rootAt(HistoryStamp.new(), 1, L), nil, "no report")
+		local s = filled(steps(1, 1.2, FRAME))
+		expect.equal(HistoryStamp.rootAt(s, 0.99, L), nil, "before the oldest")
+		local held = HistoryStamp.rootAt(s, 1.2 + 0.19, L)
+		expect.near((held :: CFrame).Position.X, 12, 1e-6, "held 0.19 s past the newest")
+		expect.equal(HistoryStamp.rootAt(s, 1.2 + 0.21, L), nil, "older than RootReportFresh")
+		-- a 0.3 s hole in the stream (the client stalled): no interpolation across it
+		local g = filled({ 1, 1 + FRAME })
+		local late = at(10 * 1.35)
+		expect.equal(HistoryStamp.offer(g, 1.35, late, 1.35, { late.Position }, L), nil, "after the hole")
+		expect.equal(HistoryStamp.rootAt(g, 1.2, L), nil, "inside the hole")
+		expect.truthy(HistoryStamp.rootAt(g, 1.35, L) ~= nil, "at the newest")
+	end)
+
+	test("Net.RootReport malformed payloads: dropped, never an error", function()
+		local rows: { { name: string, value: any } } = {
+			{ name = "nil", value = nil },
+			{ name = "string", value = "x" },
+			{ name = "number", value = 1 },
+			{ name = "empty table", value = {} },
+			{ name = "no root", value = { clientTime = 1 } },
+			{ name = "no clientTime", value = { root = CFrame.new() } },
+			{ name = "clientTime string", value = { clientTime = "1", root = CFrame.new() } },
+			{ name = "clientTime NaN", value = { clientTime = NAN, root = CFrame.new() } },
+			{ name = "clientTime inf", value = { clientTime = INF, root = CFrame.new() } },
+			{ name = "clientTime -inf", value = { clientTime = -INF, root = CFrame.new() } },
+			{ name = "root Vector3", value = { clientTime = 1, root = Vector3.zero } },
+			{ name = "root table", value = { clientTime = 1, root = { 1, 2, 3 } } },
+			{ name = "root NaN", value = { clientTime = 1, root = CFrame.new(NAN, 0, 0) } },
+			{ name = "root inf", value = { clientTime = 1, root = CFrame.new(0, INF, 0) } },
+		}
+		for _, row in rows do
+			local ok, t, root = pcall(HistoryStamp.parse, row.value)
+			expect.truthy(ok, `{row.name}: no error`)
+			expect.equal(t, nil, `{row.name}: clientTime nil`)
+			expect.equal(root, nil, `{row.name}: root nil`)
+		end
+		local t, root = HistoryStamp.parse({ clientTime = 2, root = at(1), extra = "ignored" })
+		expect.equal(t, 2, "a good payload (extra field ignored)")
+		expect.truthy(root ~= nil, "root")
+		-- a CFrame is float32: 1e300 becomes inf and is dropped; a far but finite root parses, and trust drops it
+		expect.equal(
+			(HistoryStamp.parse({ clientTime = 1, root = CFrame.new(1e300, 0, 0) })),
+			nil,
+			"1e300 root"
+		)
+		local _, far = HistoryStamp.parse({ clientTime = 1, root = CFrame.new(1e6, 0, 0) })
+		local s = HistoryStamp.new()
+		expect.equal(HistoryStamp.offer(s, 1, far :: CFrame, 1, { Vector3.zero }, L), "untrusted", "far root")
+	end)
+
+	test("out of order / future / too old -> dropped; small clock noise -> clamped to now", function()
+		local s = filled({ 1, 1 + FRAME })
+		local p = { Vector3.new(10, STAND, 0) }
+		expect.equal(HistoryStamp.offer(s, 1, at(10), 1.05, p, L), "out_of_order", "older than the last")
+		expect.equal(HistoryStamp.offer(s, 1 + FRAME, at(10), 1.05, p, L), "out_of_order", "same time")
+		expect.equal(HistoryStamp.offer(s, 1.2, at(10), 1.1, p, L), "future", "0.1 s ahead")
+		expect.equal(
+			HistoryStamp.offer(s, 1.05 - 0.26, at(10), 1.05, p, L),
+			"too_old",
+			"older than MaxRewind"
+		)
+		expect.equal(HistoryStamp.offer(s, 1.08, at(10.5), 1.05, p, L), nil, "0.03 s ahead: accepted")
+		expect.equal(s.reports[#s.reports].time, 1.05, "clamped to now")
+		expect.equal(s.fails, 0, "time drops are not trust failures")
+	end)
+
+	test("plausibility: a 6-stud jump in 1/60 s is refused; sprint, dive lunge and take-off pass", function()
+		local function step(dx: number, dy: number, dz: number): string?
+			local s = filled({ 1 })
+			local root = at(10 + dx, STAND + dy, dz)
+			return (HistoryStamp.offer(s, 1 + FRAME, root, 1 + FRAME, { root.Position }, L))
+		end
+		expect.equal(step(6, 0, 0), "implausible", "6 studs sideways")
+		expect.equal(step(0, 0, 6), "implausible", "6 studs along Z")
+		expect.equal(step(0, 6, 0), "implausible", "6 studs up")
+		expect.equal(step(0, -6, 0), "implausible", "6 studs down")
+		expect.equal(step(Config.Movement.SprintSpeed * FRAME, 0, 0), nil, "a sprint step")
+		expect.equal(
+			step(0, 0, Config.Dive.Distance / Config.Dive.Duration * FRAME),
+			nil,
+			"a dive lunge step"
+		)
+		expect.equal(step(0, HistoryStamp.verticalSpeed(G) * FRAME, 0), nil, "the full jump's first frame")
+		-- the bounds scale with the gap: 6 studs over 0.2 s is a sprint
+		local s = filled({ 1 })
+		local root = at(16)
+		expect.equal(HistoryStamp.offer(s, 1.2, root, 1.2, { root.Position }, L), nil, "6 studs in 0.2 s")
+	end)
+
+	test(
+		"trust: a forged report is held to RootTrustDistance of the server history, like a touch claim",
+		function()
+			-- the server's copy is stale but consistent: standing at x = 0 for the last 0.25 s
+			local server = { Vector3.new(0, STAND, 0), Vector3.new(0.1, STAND, 0) }
+			local d = Config.Net.RootTrustDistance
+			local s = HistoryStamp.new()
+			expect.equal(
+				HistoryStamp.offer(s, 1, at(13), 1, server, L),
+				nil,
+				"13 studs off: inside 14, as for touches"
+			)
+			local s2 = HistoryStamp.new()
+			expect.equal(
+				HistoryStamp.offer(s2, 1, at(d + 0.2), 1, server, L),
+				"untrusted",
+				"past RootTrustDistance"
+			)
+			expect.equal(
+				HistoryStamp.offer(HistoryStamp.new(), 1, at(0), 1, {}, L),
+				"untrusted",
+				"no server history"
+			)
+			-- and walking a forged root away 1 plausible step at a time stops at the bound too
+			local walk = HistoryStamp.new()
+			local x, t, last = 0, 1, nil
+			for _ = 1, 120 do
+				x += Config.Movement.SprintSpeed * FRAME
+				t += FRAME
+				local reason = HistoryStamp.offer(walk, t, at(x), t, server, L)
+				if reason then
+					last = reason
+					break
+				end
+			end
+			expect.equal(last, "untrusted", "the walk is cut at the bound")
+			expect.truthy(walk.reports[#walk.reports].cframe.Position.X <= d + 0.1, "never past it")
+		end
+	)
+
+	test("N failures in a row -> fall back to the server root, then a trusted report re-anchors", function()
+		local s = filled(steps(1, 1.1, FRAME))
+		local t = 1.1
+		local fell = false
+		for i = 1, Config.Net.RootReportMaxFails do
+			t += FRAME
+			local reason, fellBack = HistoryStamp.offer(s, t, at(40), t, { Vector3.new(30, STAND, 0) }, L)
+			expect.equal(reason, "implausible", `fail {i}`)
+			expect.equal(fellBack, i == Config.Net.RootReportMaxFails, `fellBack on fail {i}`)
+			fell = fell or fellBack
+		end
+		expect.truthy(fell, "fell back")
+		expect.equal(#s.reports, 0, "reports cleared")
+		expect.equal(HistoryStamp.rootAt(s, t, L), nil, "server root now")
+		expect.equal(s.fallbacks, 1, "counted")
+		t += FRAME
+		expect.equal(
+			HistoryStamp.offer(s, t, at(40), t, { Vector3.new(30, STAND, 0) }, L),
+			nil,
+			"re-anchored"
+		)
+		-- a single bad report between good ones resets the run
+		local r = filled(steps(1, 1.1, FRAME))
+		local tt = 1.1
+		for _ = 1, 3 do
+			for _ = 1, Config.Net.RootReportMaxFails - 1 do
+				tt += FRAME
+				HistoryStamp.offer(r, tt, at(40), tt, { Vector3.new(30, STAND, 0) }, L)
+			end
+			tt += FRAME
+			expect.equal(
+				HistoryStamp.offer(r, tt, at(11), tt, { Vector3.new(11, STAND, 0) }, L),
+				nil,
+				"good one"
+			)
+		end
+		expect.equal(r.fallbacks, 0, "never N in a row")
+	end)
+
+	test("rate: RootReportRate x margin per 1 s window", function()
+		local s = HistoryStamp.new()
+		local allowed = 0
+		for i = 0, 99 do
+			if HistoryStamp.allowRate(s, 10 + i * 0.005, L) then
+				allowed += 1
+			end
+		end
+		expect.equal(allowed, 75, "a 200 Hz flood: 75 in its first second")
+		expect.truthy(HistoryStamp.allowRate(s, 11.01, L), "the next window")
+		-- 60 Hz + 4 edges a second always fit
+		local ok = HistoryStamp.new()
+		local refused = 0
+		for i = 0, 599 do
+			if not HistoryStamp.allowRate(ok, i / 60, L) then
+				refused += 1
+			end
+			if i % 15 == 0 and not HistoryStamp.allowRate(ok, i / 60, L) then
+				refused += 1
+			end
+		end
+		expect.equal(refused, 0, "60 Hz + edges")
+	end)
+
+	test("latest (T-090 hitter commit): the newest report carried to t, its velocity", function()
+		local s = HistoryStamp.new()
+		for _, t in steps(1, 1.2, FRAME) do
+			local root = at(5 * t, STAND + 20 * (t - 1), 0)
+			HistoryStamp.offer(s, t, root, t, { root.Position }, L)
+		end
+		local pos, vel = HistoryStamp.latest(s, 1.25, L)
+		-- (CFrame positions are float32)
+		expect.near((vel :: Vector3).X, 5, 1e-3, "vx")
+		expect.near((vel :: Vector3).Y, 20, 1e-3, "vy")
+		expect.near((pos :: Vector3).X, 5 * 1.25, 1e-4, "x carried 0.05 s")
+		expect.near((pos :: Vector3).Y, STAND + 20 * 0.25, 1e-4, "y carried")
+		expect.equal(HistoryStamp.latest(s, 1.41, L), nil, "older than fresh")
+		expect.equal(HistoryStamp.latest(HistoryStamp.new(), 1, L), nil, "no report")
+		local one = filled({ 1 })
+		local p1, v1 = HistoryStamp.latest(one, 1.01, L)
+		expect.near((p1 :: Vector3).X, 10, 1e-6, "one report: held")
+		expect.equal(v1, Vector3.zero, "one report: no velocity")
+	end)
+
+	test(
+		"Q-020: the server's copy peaks 0.23 s late; the stamped history peaks at the client's apex",
+		function()
+			-- a standing full jump: y(t) = STAND + v t - g t^2 / 2 from t = 0 (no float, enough for the timing)
+			local v = math.sqrt(2 * G * Config.Jump.MaxHeight)
+			local apexT = v / G
+			local function y(t: number): number
+				local tt = math.clamp(t, 0, 2 * apexT)
+				return STAND + v * tt - G * tt * tt / 2
+			end
+			local LAG = 0.23
+			local s = HistoryStamp.new()
+			local server: { { t: number, p: Vector3 } } = {}
+			local now = -0.3
+			while now <= 2 * apexT + 0.3 do
+				table.insert(server, { t = now, p = Vector3.new(0, y(now - LAG), 0) }) -- what record() samples
+				local positions = {}
+				for _, h in server do
+					if h.t >= now - Config.Net.MaxRewind then
+						table.insert(positions, h.p)
+					end
+				end
+				-- the report sent one frame ago arrives now (lag 0)
+				local ct = now - FRAME
+				expect.equal(
+					HistoryStamp.offer(s, ct, CFrame.new(0, y(ct), 0), now, positions, L),
+					nil,
+					`report {ct}`
+				)
+				now += FRAME
+			end
+			local bestT, bestY = 0, -math.huge
+			local t = 0
+			while t <= 2 * apexT do
+				local root = HistoryStamp.rootAt(s, t, L)
+				if root and root.Position.Y > bestY then
+					bestT, bestY = t, root.Position.Y
+				end
+				t += FRAME / 4
+			end
+			expect.truthy(math.abs(bestT - apexT) <= FRAME, `stamped apex {bestT} vs client {apexT}`)
+			expect.near(bestY, STAND + Config.Jump.MaxHeight, 0.05, "apex height")
+		end
+	)
+	test(
+		"client pacing (nextSend): 60 fps with jitter sends every frame; 144 fps averages <= 60; stalls don't burst",
+		function()
+			local function count(frameTimes: { number }): (number, number)
+				local due: number? = nil
+				local sent, clock = 0, 0
+				for _, dt in frameTimes do
+					clock += dt
+					local send, nd = HistoryStamp.nextSend(due, clock, 60)
+					due = nd
+					if send then
+						sent += 1
+					end
+				end
+				return sent, clock
+			end
+			local jitter = {}
+			for i = 1, 600 do
+				table.insert(jitter, FRAME + (if i % 2 == 0 then 0.0012 else -0.0012))
+			end
+			local sent = count(jitter)
+			expect.equal(sent, 600, "60 fps +-1.2 ms: every frame")
+			local fast = table.create(1440, 1 / 144)
+			local fastSent, fastClock = count(fast)
+			expect.truthy(fastSent <= 60 * fastClock + 1, `144 fps: {fastSent} in {fastClock} s`)
+			expect.truthy(fastSent >= 60 * fastClock * 0.95, "and close to 60 / s")
+			local slow = table.create(300, 1 / 30)
+			expect.equal((count(slow)), 300, "30 fps: every frame")
+			-- a 0.5 s stall, then 60 fps: one send per frame right away, never two in a frame
+			local stall = { FRAME, FRAME, 0.5 }
+			for _ = 1, 60 do
+				table.insert(stall, FRAME)
+			end
+			expect.equal((count(stall)), 63, "no burst after a stall")
+			-- and at most one report per frame is ever due, so the server's 75 / s window always holds 60 + edges
+		end
+	)
+
+	test(
+		"T-090 part 8 hitter commit: Latest during the Q-020 jump is the client's body, not the 0.23 s-old copy",
+		function()
+			local v = math.sqrt(2 * G * Config.Jump.MaxHeight)
+			local function y(t: number): number
+				local tt = math.clamp(t, 0, 2 * v / G)
+				return STAND + v * tt - G * tt * tt / 2
+			end
+			local s = HistoryStamp.new()
+			local now = -0.3
+			local g = 0.2 -- the commit, mid-rise
+			while now <= g + 1e-9 do
+				local ct = now - FRAME -- lag 0: one frame in flight
+				HistoryStamp.offer(s, ct, CFrame.new(0, y(ct), 0), now, { Vector3.new(0, y(ct), 0) }, L)
+				now += FRAME
+			end
+			local pos, vel = HistoryStamp.latest(s, g, L)
+			expect.near((pos :: Vector3).Y, y(g), 0.2, "within 0.2 studs of the client's body at g")
+			expect.truthy(math.abs(y(g - 0.23) - y(g)) > 2, "the server copy is > 2 studs off (why R-064)")
+			expect.near(
+				(vel :: Vector3).Y,
+				v - G * (g - FRAME - 1 / 60),
+				1.5,
+				"rising speed (midpoint difference)"
+			)
+		end
+	)
+end
