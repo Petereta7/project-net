@@ -175,10 +175,25 @@ Two equipped slots (keys 1, 2). Rolled from a gacha-style spin with rarities. Ou
 | Auto Save | Receive | Auto-saves balls within short radius with your leg | 40s |
 | Hex | Debuff | Opponents −20% power & hitbox 60s, cancels their Zone | 120s |
 | Rally Cry | Support | Forces teammates into Zone; +10 Zone pts if already in | 90s |
+| **Stillpoint** (working name, human 2026-11-25) | Spike | Freeze the whole game 2 s; the hitter sees which landing spots are covered (blue) or open (red) and clicks one — full-power spike there. See 3.12b | 90s |
 | Common passives (94% pool) | Passive | +1–5% power / hitbox / receive | — |
 | Wide Guard (passive) | Receive | Receive & dive hitbox +20% | — |
 
 Roll odds `TUNE`: Common/passive 94%, Rare 4%, Legendary 1.5%, Unique 0.5%. Rolls cost in-game currency.
+
+### 3.12b Stillpoint (first technique to build; human 2026-11-25, from a drawing)
+- **Trigger:** the Technique key while **airborne and spiking** with the ball inside the spike hitbox (a legal spike contact right now). Cooldown
+  `TUNE 90 s`. Not usable on other touches.
+- **Freeze:** every player and the ball stop for **`TUNE 2 s`** (real time). Screen turns **gray** for everyone. Only the hitter sees the coverage map
+  and can act (click); everyone else's input is ignored until the freeze ends.
+- **Coverage map (hitter only), over the opponent's half, from the ball's current position with a full-power spike to each spot:**
+  - **Blue = covered:** a full-power spike to that spot (a) passes through an opposing **blocker's block hitbox** where they are now, or (b) passes
+    through an opposing player's **receive hitbox where they are standing now** (they could receive it without moving).
+  - **Red = open:** the block can't reach the path from where the blocker is, and receivers would have to **move or dive** to play it.
+  - Spots a full-power spike can't reach legally (net / antenna / out) aren't drawn.
+- **Click a spot** (red or blue — blue just means it will probably be blocked / received): the ball leaves at **full spike power** to that spot and
+  everything unfreezes at once. The real block / receive rules apply after the unfreeze.
+- **Timeout:** if the 2 s run out without a click, **the spike is lost** — the ball just drops from where it is (no hit).
 
 ### 3.13 Rules
 - Max 3 touches per side (block excluded). Same player can't touch twice in a row (except after a block,

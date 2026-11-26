@@ -1901,3 +1901,67 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   still pass offline (`tools/dive_floor` / `dive_handoff` model).
 - **Playtest / captures (only when the human isn't in Play; hitbox visuals off):** key-input dive: side + front captures at contact (hands
   together), first floor touch, mid-wave, slide (arched back); per-frame lowest hand / leg point and the stagnant-joint report.
+
+### T-067 — Stillpoint, part 1: world freeze (everyone + the ball stop for 2 s, gray screen) (human)
+- **Status:** OPEN (after T-065 — the coverage map depends on the final court / net / jump numbers; human request, first technique)
+- **Milestone:** M5 / techniques (pulled forward by the human)
+- **Why:** human, 2026-11-25 ~6:25 PM PST, with a drawing: the first technique. GDD **§3.12b** (new) is the design; human answers: trigger = the
+  Technique key while spiking (cooldown); timeout = the spike is lost; coverage = blocked by a block where the blocker is now / receivable by a
+  receiver standing still (blue) vs needs a move / dive / unblockable (red). Assumption (unanswered, told the human): **only the hitter sees the map**.
+  Name: **Stillpoint** (working; "Freeze Frame" is already the set technique — don't reuse it, and no SPIKED names).
+- **Spec (server-authoritative):**
+  1. `Config.Techniques.Stillpoint = { Cooldown = 90, FreezeTime = 2, ... }` (+ `Cooldowns.Stillpoint = 90` in the table), all TUNE + TuneList
+     group "Techniques". For now bind it to **Technique slot 1** (key 1) for everyone (no loadout yet), behind a Studio / practice flag
+     `Techniques.StillpointEnabled = true`.
+  2. **Activation remote** `Net.TechniqueRequest { slot = 1 }` (or a dedicated remote): type-check, rate limit, then server checks — cooldown ready,
+     no freeze already running, the player is airborne (rewound sample, same rule as the spike), the live ball is within the player's spike
+     hitbox × mult + HitTolerance at the server's time (the same check TouchService does for a Spike; reuse it), ball not already touched by this
+     player this flight. Reject with a reason in the touch readout.
+  3. **Freeze:** server stores `{ hitter, contactPos = ball position now, t0 = now, untilT = now + FreezeTime }`, broadcasts `Net.Freeze { hitterId,
+     contactPos, untilT }` and sets a replicated `NetFrozen` attribute. **Ball:** BallService pauses the live trajectory (on unfreeze every live
+     trajectory's t0 shifts by the frozen duration; the renderer holds the ball at contactPos). **Players:** server anchors every character root
+     for the freeze; each client also anchors its own (client-owned physics) and ignores movement / action input; BodyAnimator holds its last
+     output (no pose time advances), jump float / charge timers pause. **Timers:** stamina, Zone, cooldowns, rally timers and the lag-comp history
+     timestamps skip the frozen interval (shift by the frozen duration) so nothing jumps after the unfreeze.
+  4. **Gray screen:** every client adds a ColorCorrection (Saturation −1, slight darken) for the freeze, removed on unfreeze. Studio console line
+     `[NET] Stillpoint freeze by … at (x, y, z)`.
+  5. **Unfreeze:** on the hitter's valid pick (part 2) or at `untilT` (timeout → **spike lost**: the ball drops from contactPos with `BallSim.dropAt`,
+     no touch counted; cooldown is spent). Unanchor, restore physics state (velocities preserved: store each root's AssemblyLinearVelocity at
+     freeze and restore it, so a player mid-jump continues the same jump).
+  6. Disconnect / respawn during a freeze → unfreeze cleanly (timeout path).
+- **Tests (pure where possible):** a FreezeClock helper (`shift(t)` maps times across freezes; nested / back-to-back freezes rejected); trajectory
+  pause → same positions before and after shifted by the freeze; activation validation table (cooldown, not airborne, ball out of range, already frozen).
+- **Playtest (only when the human isn't in Play):** practice Spike (key 8): jump, press 1 with the ball in range → freeze 2.0 ± 0.05 s, gray screen,
+  ball hangs in place, character stays mid-air, then (no click) the ball drops and the jump continues; press 1 out of range → rejected; cooldown
+  respected. Console clean.
+
+### T-068 — Stillpoint, part 2: coverage map (blue / red), click to spike at full power, practice dummies (human)
+- **Status:** OPEN (after T-067)
+- **Milestone:** M5 / techniques
+- **Spec:**
+  1. **Targeted full-power spike (pure, TouchMath):** `buildSpikeTo(contact, target, power = 1, side)` → the spike trajectory from the contact point
+     that lands at `target` (floor + ball radius) at full spike speed with the spike's ball feel (gravity / drag); nil when no legal path exists
+     (net + clearance, antennas, out). Reuse the T-019 spike solver (it already lands along the camera yaw at a distance) — generalise it to a point.
+  2. **Coverage grid (client of the hitter, computed once at the freeze, pure function in a new `StillpointMath`):** cells `CellSize` TUNE **1 stud**
+     over the opponent's half, in bounds. For each cell centre: path = buildSpikeTo(...); no path → not drawn. **Blue** if the swept path intersects
+     (a) any opponent's **block box** at their frozen pose, only for players whose block box is active (Block action / airborne at the net — use the
+     same box TouchService checks), or (b) any opponent's **receive box at their frozen root and facing** (the box as drawn, whether or not they hold
+     the stance — "if they were standing still"), before the ball lands. Otherwise **red**. Use the same swept-box tests TouchService uses (no new
+     geometry). Budget: ≤ 30 ms for the full grid on the client (report the time); coarser cells if needed.
+  3. **Map display (hitter only):** camera tweens to a high view over the opponent's half (like the human's drawing: top-down, net at the side),
+     cursor unlocked; cells drawn as flat translucent tiles on the floor (blue / red, 0.6 opacity) plus a highlight under the cursor; the gray
+     ColorCorrection stays but the tiles keep their colour (draw them in a layer the correction doesn't gray, e.g. a SurfaceGui / highlight, or
+     use saturation −0.85 so colour still reads — pick what looks right and send captures). A 2 s countdown ring.
+  4. **Click:** raycast the cursor to the floor → cell → `Net.StillpointPick { target = Vector3 }`. Server validates: the sender is the frozen hitter,
+     before untilT, target finite and inside the opponent's court, `buildSpikeTo` from the stored contact gives a path → the ball leaves as a **Spike
+     touch at power 1** (Zone multiplier as usual, AddTouch, Rules), then unfreeze (T-067 step 5). Invalid → ignored (the timer keeps running).
+     Camera returns to the player on unfreeze.
+  5. **Practice:** a Stillpoint practice setup: key in the P menu or practice mode that spawns **dummy defenders** (R15 rigs, anchored, server-owned)
+     on side B like the human's drawing — 1 blocker at the net mid (block box active), 5 receivers spread over the half — so the map can be tested
+     solo. Dummies use the same block / receive box functions.
+- **Tests:** buildSpikeTo lands on target (3 targets, 1e-2) and returns nil for a spot behind the net-shadow / out; coverage on a hand-built scene:
+  a cell straight behind the blocker (path through the block box) → blue; a cell at a receiver's feet → blue; an empty corner → red; a cell out of
+  bounds → not drawn; pick validation table (wrong player, late, out of court, no path).
+- **Playtest (only when the human isn't in Play):** practice with dummies: freeze → top-down capture of the map (compare with the human's drawing:
+  a blue band behind the blocker, blue blobs around receivers, red elsewhere); click a red cell → ball lands within 1 stud of it at full power; click
+  a cell behind the blocker → the dummy blocks it; timeout → spike lost. Map compute time.

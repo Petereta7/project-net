@@ -2,13 +2,14 @@
 
 - **Last reviewed commit:** 0546147
 - **Current milestone:** M2 built — feel tuning + animation fit loop (T-046). Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
-- **Next task ID:** T-067
+- **Next task ID:** T-069
 - **Next review ID:** R-028
 - **Next answer ID:** A-039
 - **Next run-request ID:** X-008
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- ~6:25 PM PST LIVE: human's FIRST TECHNIQUE (drawing): 'Stillpoint' (working name; Freeze Frame is taken by the set technique) → GDD 3.12b + T-067 (world freeze 2 s, gray, server-authoritative pause of players / ball / timers) + T-068 (coverage grid blue = through a current block box or a standing receiver's receive box on the full-power path; red = open; click → full-power spike to the spot; practice dummies). Human answers: key while spiking, timeout = spike lost, coverage as above; ASSUMED hitter-only map (told human). Order: R-025 → T-062 → T-060 → T-063 → T-065 → T-067 → T-068 → T-058 → T-066 → T-059 → R-024 → R-023 → R-013 → T-049.
 - ~6:18 PM PST LIVE: human: dive upper body rigid, hands must meet in the middle, research technique → researched (Volleyball Canada, FIVB poster, SportsEdTV, USSC, VolleyballXL) → ANIMATION_RESEARCH §10.7b + T-066 (two-arm platform hands ≤ 0.3 apart, chin up, chest→stomach→hips→thighs wave, arched back, no joint < 5°/s, smooth interpolation; R-024 Fix 2 folded in). Order: R-025 → T-062 → T-060 → T-063 → T-065 → T-058 → T-066 → T-059 → R-024 rest → R-023 → R-013 → T-049.
 - 6:13 PM PST: T-064 ACCEPTED. R-025: excess is the Humanoid launch frame → A-038 (b): clamp vy to the analytic energy on the first airborne step (never boost). R-027 code verified, Studio frame timeline owed (with R-025). Order: R-025/A-038 (+R-027 timing) → T-062 → T-060 → T-063 (+R-026) → T-065 → T-058 → T-059 → R-024 → R-023 → R-013 → T-049.
 - ~6:10 PM PST LIVE: human: SPIKED sprint baseline→baseline 5 s → T-065 SprintSpeed = Length / 5 after T-063 (≈ 23.7 vs 24 now — the 12 h court estimate and the sprint time agree). Still wanted from the human: stamina drain/refill clip, jump side clip, spike clip, idle clip, 2-player test.
