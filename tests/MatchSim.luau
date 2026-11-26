@@ -25,6 +25,7 @@
 --   pick      a Stillpoint pick's untouched spike lands within 0.1 of its cell centre; red picks are untouched by the
 --             (stationary after the unfreeze) defenders' boxes, blue picks touch one (the R-042 map-vs-reality check)
 
+local AttackProbe = require("../src/shared/AttackProbe")
 local BallSim = require("../src/shared/BallSim")
 local BotBrain = require("../src/shared/BotBrain")
 local Config = require("../src/shared/Config")
@@ -910,6 +911,39 @@ local function emitDigReach(
 	})
 end
 
+-- R-055: the per-attack block diagnostics (AttackProbe), the same event BotService records in Studio.
+local function emitAttack(sim: Sim, b: Bot, traj: Trajectory, t: number)
+	local blockers: { AttackProbe.Blocker } = {}
+	for _, o in sim.bots do
+		if o.team ~= b.team then
+			local air = o.air
+			table.insert(blockers, {
+				id = o.id,
+				ground = o.pos,
+				facing = o.facing,
+				air = if air and air.t0 <= t then air else nil,
+				held = o.blockHeld,
+				mult = zoneMult(o, t).hitbox,
+				zoneUntil = Zone.activeUntilAt(o.zone, t) or 0,
+			})
+		end
+	end
+	local hitterAir = b.air
+	local r = AttackProbe.measure(
+		traj,
+		t,
+		if hitterAir then hitterAir.t0 else nil,
+		b.side,
+		blockers,
+		BotBrain.gravityParams()
+	)
+	local fields: { [string]: any } = { hitter = b.id, team = b.team, contact = traj.p0 }
+	for k, v in r :: any do
+		fields[k] = v
+	end
+	emit(sim, "attack", fields)
+end
+
 local function serverSpike(sim: Sim, b: Bot, t: number, gPrev: number): string
 	local ball = sim.ball :: Ball
 	local why = spikeContactReason(sim, b, t, gPrev)
@@ -959,6 +993,7 @@ local function serverSpike(sim: Sim, b: Bot, t: number, gPrev: number): string
 	local result = commit(sim, b, traj, "Spike", if isServe then "Serve" else "Spike")
 	if result == "ok" and not isServe and sim.events then
 		emitDigReach(sim, b, traj, t, if peak and peak.version == ball.version then peak else nil)
+		emitAttack(sim, b, traj, t)
 	end
 	return result
 end

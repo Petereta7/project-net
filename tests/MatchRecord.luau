@@ -193,6 +193,8 @@ export type Summary = {
 			flight: number,
 		}
 	},
+	-- R-055: the `attack` events (AttackProbe reports + hitter / team / contact).
+	probes: { any }?,
 }
 
 local function inc(c: { [string]: number }, key: string, n: number?)
@@ -213,6 +215,7 @@ function MatchRecord.summarise(logs: { { any } }): Summary
 	local rejected = {}
 	local contests = {}
 	local reach = {}
+	local probes = {}
 	for _, events in logs do
 		inc(c, "matches")
 		local rally: any = nil
@@ -256,6 +259,22 @@ function MatchRecord.summarise(logs: { { any } }): Summary
 						gap = gap,
 					})
 				end
+			elseif ev == "attack" then
+				-- R-055: per-attack block probe (AttackProbe).
+				inc(c, "probes")
+				if e.active then
+					inc(c, "probeActive")
+				end
+				if e.seen == "block" then
+					inc(c, "probeSeenBlock")
+				end
+				if e.real ~= nil and e.real <= 0 then
+					inc(c, "probeRealTouch")
+				end
+				if (e.jumpers or 0) > 0 then
+					inc(c, "probeJumpers")
+				end
+				table.insert(probes, e)
 			elseif ev == "freeze" and rally then
 				table.insert(rally.freezes, e.team)
 			elseif ev == "invariant_fail" then
@@ -350,7 +369,7 @@ function MatchRecord.summarise(logs: { { any } }): Summary
 			end
 		end
 	end
-	return { counts = c, rejected = rejected, contests = contests, reach = reach }
+	return { counts = c, rejected = rejected, contests = contests, reach = reach, probes = probes }
 end
 
 local function pct(a: number?, b: number?): string
@@ -399,6 +418,37 @@ function MatchRecord.report(s: Summary): { string }
 			c.stillpoints
 		)}`
 	)
+	if (c.probes or 0) > 0 then
+		local function median(key: string): string
+			local xs = {}
+			for _, e in s.probes or {} do
+				if type(e[key]) == "number" then
+					table.insert(xs, e[key])
+				end
+			end
+			if #xs == 0 then
+				return "-"
+			end
+			table.sort(xs)
+			return string.format("%.3f", xs[math.floor((#xs + 1) / 2)])
+		end
+		table.insert(
+			out,
+			`block probe ({c.probes}): block active at contact {pct(c.probeActive, c.probes)}  a jumping blocker {pct(
+				c.probeJumpers,
+				c.probes
+			)}  hitter saw block {pct(c.probeSeenBlock, c.probes)}  real box touched {pct(
+				c.probeRealTouch,
+				c.probes
+			)}`
+		)
+		table.insert(
+			out,
+			`  nearest blocker (median): take-off - hitter take-off {median("lead")} s  closest {median(
+				"closest"
+			)} studs at +{median("closestAt")} s  root y {median("closestRootY")}`
+		)
+	end
 	table.insert(out, `invariant failures {c.invariantFails or 0}  rejected touches {c.rejected or 0}`)
 	local byReason = {}
 	for k, v in c do

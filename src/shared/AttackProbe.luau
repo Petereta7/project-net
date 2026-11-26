@@ -1,0 +1,194 @@
+--!strict
+-- R-055: per-attack block diagnostics, shared by MatchSim and BotService (MatchLog `attack` event). Pure.
+-- For one accepted (non-serve) spike: every opponent's body is evaluated with the bot body model (BotBrain.rise from
+-- the take-off) along the ball's flight, so the sim and the game measure the same thing the same way:
+--   seen       what the hitter's own path check says about this path, from the opponents' state at contact
+--              (Types.FreezeDefender payload -> StillpointMath.defendersFromPayload -> pathCoveredByPrepared: the
+--              rule both attack aims use, incl. the rising blocker's projection)
+--   real       the closest the ball centre comes to an *active* block box over the flight (signed, studs, ball radius
+--              taken off: <= 0 = the box is touched), with the bodies moving
+--   nearest    the opponent whose box (active or not) comes closest: its take-off time relative to the hitter's,
+--              airborne / held / active at contact, the box centre at contact, the closest approach and when
+
+local BotBrain = require("./BotBrain")
+local Config = require("./Config")
+local JumpMath = require("./JumpMath")
+local StillpointMath = require("./StillpointMath")
+local TouchMath = require("./TouchMath")
+local Trajectory = require("./Trajectory")
+
+local AttackProbe = {}
+
+AttackProbe.STEP = 1 / 2400 -- seconds between flight samples (140 studs/s -> 0.06 stud)
+AttackProbe.HORIZON = 0.6 -- seconds after contact at most
+
+export type Air = { t0: number, start: Vector3, hvel: Vector3, vy0: number, landAt: number }
+
+export type Blocker = {
+	id: number,
+	ground: Vector3, -- root position when not airborne (the body's position now)
+	facing: Vector3,
+	air: Air?, -- the last take-off (may have landed before / after contact)
+	held: boolean, -- block intent of that jump (the sim's blockHeld / BotService air.block)
+	mult: number, -- Zone hitbox multiplier
+	zoneUntil: number,
+}
+
+export type Report = {
+	seen: string?, -- "block" / "receive" / nil (StillpointMath.pathCoveredByPrepared)
+	real: number?, -- closest approach to an active box (nil: no active box during the flight)
+	jumpers: number, -- opponents airborne with the block held at contact
+	nearest: number?, -- id
+	lead: number?, -- nearest's take-off time minus the hitter's take-off time (s)
+	airborne: boolean?,
+	held: boolean?,
+	active: boolean?, -- TouchMath.blockActive at contact
+	box: Vector3?, -- block box centre at contact
+	closest: number?, -- nearest's closest approach (box treated as active)
+	closestAt: number?, -- seconds after contact
+	closestRootY: number?,
+}
+
+-- The body at game time t: (root position, airborne, vertical speed).
+function AttackProbe.bodyAt(b: Blocker, t: number): (Vector3, boolean, number)
+	local air = b.air
+	if air then
+		local tau = t - air.t0
+		if tau >= 0 and tau < air.landAt then
+			local pos = Vector3.new(
+				air.start.X + air.hvel.X * tau,
+				BotBrain.STANDING_Y + BotBrain.rise(air.vy0, tau),
+				air.start.Z + air.hvel.Z * tau
+			)
+			return pos, true, JumpMath.vyAfter(air.vy0, tau, BotBrain.G, BotBrain.window(), BotBrain.cut())
+		end
+		if tau >= air.landAt then
+			return Vector3.new(
+				air.start.X + air.hvel.X * air.landAt,
+				BotBrain.STANDING_Y,
+				air.start.Z + air.hvel.Z * air.landAt
+			),
+				false,
+				0
+		end
+	end
+	return b.ground, false, 0
+end
+
+-- Signed distance from a ball centre p to the block box of a root, in the hit tests' metric (TouchMath.segmentHitsBox
+-- grows every half-extent by the ball radius, so the corners stay square): the largest per-axis gap minus the ball
+-- radius. <= 0 exactly when the hit test would touch.
+function AttackProbe.boxDistance(p: Vector3, root: CFrame, mult: number): number
+	local box, size = TouchMath.blockBox(root, mult)
+	local lp = box:PointToObjectSpace(p)
+	local qx = math.abs(lp.X) - size.X / 2
+	local qy = math.abs(lp.Y) - size.Y / 2
+	local qz = math.abs(lp.Z) - size.Z / 2
+	return math.max(qx, qy, qz) - Config.Ball.Diameter / 2
+end
+
+local function rootOf(pos: Vector3, facing: Vector3): CFrame
+	local f = TouchMath.flatUnit(facing) or Vector3.xAxis
+	return CFrame.lookAt(pos, pos + f)
+end
+
+function AttackProbe.measure(
+	traj: Trajectory.Trajectory,
+	tc: number,
+	hitterTakeoff: number?,
+	hitterSide: number,
+	blockers: { Blocker },
+	gravityParams: any
+): Report
+	-- The hitter's view at contact (the attack aims' rule).
+	local payload: { [string]: any } = {}
+	local jumpers = 0
+	for _, b in blockers do
+		local pos, airborne, vy = AttackProbe.bodyAt(b, tc)
+		local hvel = if airborne and b.air then (b.air :: Air).hvel else Vector3.zero
+		local active = TouchMath.blockActive(b.held and airborne, airborne, pos)
+		if active then
+			jumpers += 1
+		end
+		payload[tostring(b.id)] = {
+			pos = pos,
+			vel = hvel + Vector3.new(0, vy, 0),
+			facing = TouchMath.flatUnit(b.facing) or BotBrain.netFacing(-hitterSide),
+			airborne = airborne,
+			block = active,
+			zoneUntil = b.zoneUntil,
+			standY = BotBrain.STANDING_Y,
+		}
+	end
+	local defs = StillpointMath.defendersFromPayload(payload, hitterSide, tc, gravityParams)
+	local seen = StillpointMath.pathCoveredByPrepared(
+		traj,
+		StillpointMath.prepare(defs),
+		Config.Techniques.Stillpoint.PathSegments
+	)
+	-- The real flight against the moving bodies.
+	local real: number? = nil
+	local best: { [number]: { d: number, at: number, y: number } } = {}
+	local floorY = Config.Ball.Diameter / 2
+	local n = math.floor(AttackProbe.HORIZON / AttackProbe.STEP)
+	-- Only opponents near the net can block (TouchMath.blockInNetRange); the box reaches BoxForward + Depth / 2 past
+	-- the root, x a Zone, + the ball radius.
+	local reach = Config.Block.MaxNetDistance
+		+ 2 * (Config.Block.BoxForward + Config.Block.Depth)
+		+ Config.Ball.Diameter
+	local near: { Blocker } = {}
+	for _, b in blockers do
+		local pos = AttackProbe.bodyAt(b, tc)
+		if math.abs(pos.X) <= Config.Block.MaxNetDistance + 2 then
+			table.insert(near, b)
+		end
+	end
+	for i = 0, n do
+		local t = tc + i * AttackProbe.STEP
+		local p = Trajectory.positionAt(traj, t)
+		-- Past every block box (the ball is deeper in the blockers' court than any box can reach) or on the floor.
+		if p.Y < floorY or p.X * -hitterSide > reach then
+			break
+		end
+		for _, b in near do
+			local pos, airborne = AttackProbe.bodyAt(b, t)
+			local d = AttackProbe.boxDistance(p, rootOf(pos, b.facing), b.mult)
+			local cur = best[b.id]
+			if not cur or d < cur.d then
+				best[b.id] = { d = d, at = t - tc, y = pos.Y }
+			end
+			if
+				TouchMath.blockActive(b.held and airborne, airborne, pos)
+				and (real == nil or d < real :: number)
+			then
+				real = d
+			end
+		end
+	end
+	local report: Report = { seen = seen, real = real, jumpers = jumpers }
+	local nearest: Blocker? = nil
+	for _, b in near do
+		local cur = best[b.id]
+		if cur and (nearest == nil or cur.d < best[(nearest :: Blocker).id].d) then
+			nearest = b
+		end
+	end
+	if nearest then
+		local nb = nearest :: Blocker
+		local pos, airborne = AttackProbe.bodyAt(nb, tc)
+		local box = TouchMath.blockBox(rootOf(pos, nb.facing), nb.mult)
+		local cur = best[nb.id]
+		report.nearest = nb.id
+		report.lead = if nb.air and hitterTakeoff then (nb.air :: Air).t0 - hitterTakeoff else nil
+		report.airborne = airborne
+		report.held = nb.held and airborne
+		report.active = TouchMath.blockActive(nb.held and airborne, airborne, pos)
+		report.box = box.Position
+		report.closest = cur.d
+		report.closestAt = cur.at
+		report.closestRootY = cur.y
+	end
+	return report
+end
+
+return AttackProbe

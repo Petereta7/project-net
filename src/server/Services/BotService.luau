@@ -79,6 +79,7 @@ local RunService = game:GetService("RunService")
 local ServerStorage = game:GetService("ServerStorage")
 local Workspace = game:GetService("Workspace")
 
+local AttackProbe = require(ReplicatedStorage.Shared.AttackProbe)
 local Avatar = require(ReplicatedStorage.Shared.Avatar)
 local BallSim = require(ReplicatedStorage.Shared.BallSim)
 local BotBrain = require(ReplicatedStorage.Shared.BotBrain)
@@ -159,6 +160,7 @@ type Body = {
 	facing: Vector3,
 	vel: Vector3,
 	air: Air?,
+	lastAir: Air?, -- R-055: the last take-off, kept after landing (the recorder's `attack` probe at the contact time)
 	chargeFrom: number?,
 	spikeFrom: number?,
 	dive: { at: number, dir: Vector3, start: Vector3 }?,
@@ -580,6 +582,51 @@ local function startRally(serving: string)
 	)
 end
 
+-- R-055: the per-attack block diagnostics (AttackProbe, the same `attack` event MatchSim records): every opposing
+-- bot's body at the spike's contact time (its last take-off if that was at or before the contact).
+local function emitAttack(hitter: Body, traj: Traj)
+	local tc = traj.t0
+	local blockers: { AttackProbe.Blocker } = {}
+	for _, o in bodies do
+		if o.team ~= hitter.team then
+			local air = o.lastAir
+			local zone = PlayerStateService:GetZoneMultipliers(o.bot)
+			local zoneUntil = o.rig:GetAttribute("NetZoneUntil")
+			table.insert(blockers, {
+				id = o.bot.UserId,
+				ground = o.pos,
+				facing = o.facing,
+				air = if air and air.t0 <= tc
+					then {
+						t0 = air.t0,
+						start = air.start,
+						hvel = air.hvel,
+						vy0 = air.vy0,
+						landAt = air.landAt,
+					}
+					else nil,
+				held = air ~= nil and air.t0 <= tc and air.block,
+				mult = if zone then zone.hitbox else 1,
+				zoneUntil = if type(zoneUntil) == "number" then zoneUntil else 0,
+			})
+		end
+	end
+	local hitterAir = hitter.lastAir
+	local r = AttackProbe.measure(
+		traj,
+		tc,
+		if hitterAir and hitterAir.t0 <= tc then hitterAir.t0 else nil,
+		hitter.side,
+		blockers,
+		BotBrain.gravityParams()
+	)
+	local fields: { [string]: any } = { hitter = hitter.bot.UserId, team = hitter.team, contact = traj.p0 }
+	for k, v in r :: any do
+		fields[k] = v
+	end
+	RecorderService:Emit("attack", fields)
+end
+
 local function onChanged(kind: Types.TouchKind, toucher: number?, serve: boolean)
 	if mode == "Off" or mode == "Dummies" then
 		return
@@ -603,6 +650,10 @@ local function onChanged(kind: Types.TouchKind, toucher: number?, serve: boolean
 			accepted = true,
 			fault = if ok then nil else fault, -- a rule fault: the ball plays on in game, the point is decided
 		})
+		local hitter = byId(toucher)
+		if traj and hitter and kind == "Spike" and not serve then
+			emitAttack(hitter, traj)
+		end
 	end
 	if not ok and fault and not pendingFault then
 		pendingFault = { team = team, fault = fault }
@@ -856,6 +907,7 @@ local function takeOff(b: Body, g: number, charge: number, running: boolean, blo
 		block = block,
 		spike = spike,
 	}
+	b.lastAir = b.air
 	RecorderService:Emit("decision", {
 		bot = b.bot.UserId,
 		action = "takeoff",
