@@ -5079,7 +5079,7 @@ BotBrain + MatchSim + BotService wiring. The Studio look is owed by lane A (afte
   BotService's `commitCheck` / `keepTask` / backup / stance wiring has only run under Lune types (analyze), never in Studio.
 - **Next for Coder B:** R-060 (stamina prediction regen), then A-048 / R-045.
 
-### R-061 — FIXED @ 64145dd; T-089 Studio Pass — PARTIAL (rows 1, 3, 4 run; row 2 short of 10 tries; R-061's own Studio row not caught) (Coder A)
+### R-061 — FIXED @ 951433e; T-089 Studio Pass — PARTIAL (rows 1, 3, 4 run; row 2 short of 10 tries; R-061's own Studio row not caught) (Coder A)
 - **R-061 fix:** pure `PoseMath.ownResolvedBlockPress(kind, serverResolved, toucher, localUserId, lastBlockPressAt, now, dedupe)`.
   `BodyAnimator.onTrajectory` no longer returns at once for our own toucher: on a `Block` with `serverResolved == true` it starts
   BlockPress on our character unless a BlockPress started < `Anim.OwnBlockDedupe` ago (new TUNE 0.15 s + TuneList).
