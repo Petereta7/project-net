@@ -2034,3 +2034,24 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
 - **Not done yet:** the Studio run of the above (the human was in the Play session, with their own dives / spikes in the log, so I didn't stop it or
   drive the character), Fix 2 (hands −0.33..−0.38 at 0.88–0.92: bend the elbows through the swing), the DivePush Ankles +10 try and the slide
   capture. Next R-024 iteration: run `tools/dive_handoff.luau` first to confirm the trace shows `k` (not `i`) at the hand-off, then Fix 2.
+
+### T-011 — DONE @ a1deb9c
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · lune **337 passed / 0 failed** (29 specs; +13 in new `tests/Rules.spec.luau`) ✅ · rojo build ✅ ·
+  tools/analyze.sh 0 errors (the known `GetRankInGroupAsync` DeprecatedApi warning only).
+- **What:** `src/shared/Rules.luau`, pure, Config.Rules injectable (`cfg` arg) for tests.
+  - `newRally(servingTeam)`, `applyTouch(state, playerId, team, kind, isOneVsOne, cfg?) → (ok, fault?)` exactly per spec. **On a fault the state
+    is left unchanged** (the caller ends the rally); `faultWinner(faultingTeam)` gives the point winner (other team), for applyTouch faults and
+    later net-touch / foot faults.
+  - `pointWinner(state, landedSide, landedIn, reason?)`: In → other side of the landing wins; Out / `"Antenna"` (antenna wins over `landedIn`)
+    → the possession team loses; before any touch at all (possession nil) the serving team loses.
+  - `newScore()`, `addPoint(score, team, cfg?) → setWinner?` (PointsToWinSet + WinBy), `matchWinner(sets, bestOf)` (need `bestOf // 2 + 1`).
+  - `Rules.other(team)` helper.
+- **Tests (all required ones + extras):** 3 OK / 4th FourTouches (state unchanged); block + 3 OK, 4th faults; same player twice → DoubleTouch;
+  OK after own block (that touch is #1, a third in a row then faults); 1v1 allows repeats but still faults on 4; IN on B → A, IN on A → B;
+  OUT / antenna after B touched last → A; serve out with no receive → receiving team; 24–24 → 25–24 nil → 26–24 A; 25–0 wins at 25;
+  best of 3 needs 2, best of 1 needs 1.
+- **Decision (say if wrong):** the serve sets `lastToucher` = the server, so the server touching their own serve again is a `DoubleTouch`
+  (tested). A same-team touch after the serve (a teammate) counts as touch #1 for the serving team — the spec's "same team: touches += 1".
+- **Not wired yet:** nothing calls Rules (T-048 / the match flow will). No playtest section. X-005 still not run: Studio is in a Play session
+  (human), checked at the start of this iteration.
+- **Next:** R-024 Studio run + Fix 2 when Studio is idle; T-048 is now unblocked except for T-046's human-only check.
