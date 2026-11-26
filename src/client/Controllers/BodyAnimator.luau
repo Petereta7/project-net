@@ -54,6 +54,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Avatar = require(ReplicatedStorage.Shared.Avatar)
+local BlockReveal = require(ReplicatedStorage.Shared.BlockReveal)
 local Config = require(ReplicatedStorage.Shared.Config)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local JumpMath = require(ReplicatedStorage.Shared.JumpMath)
@@ -148,6 +149,7 @@ type CharState = {
 	groundY: number, -- R-034: root Y on the last grounded frame
 	takeoffY: number, -- R-034: root Y at the last take-off edge (groundY then)
 	lastBlockPressAt: number?, -- R-061: GameClock.localNow() of the last BlockPress started on this character
+	lastSpikeAt: number?, -- R-062: GameClock.localNow() of the last Spike / Feint one-shot started on this character
 }
 
 local NONE: Layer = table.freeze({ pose = table.freeze({}) :: Pose, w = 0 })
@@ -382,6 +384,8 @@ local function startOneShot(st: CharState, name: string, offset: number?)
 	end
 	if name == "BlockPress" then
 		st.lastBlockPressAt = shot.start -- R-061
+	elseif name == "Spike" or name == "Feint" then
+		st.lastSpikeAt = shot.start -- R-062
 	end
 	if def.Additive then
 		st.additive = shot
@@ -1117,11 +1121,55 @@ local function step(dt: number)
 	end
 end
 
+-- The rig of a toucher (a player's character, or a practice bot's rig: negative UserId, attribute NetBotId).
+local function characterFor(userId: number): Model?
+	if userId < 0 then
+		local bots = Workspace:FindFirstChild("NetBots")
+		for _, rig in if bots then bots:GetChildren() else {} do
+			if rig:IsA("Model") and rig:GetAttribute("NetBotId") == userId then
+				return rig
+			end
+		end
+		return nil
+	end
+	local toucher = Players:GetPlayerByUserId(userId)
+	return toucher and toucher.Character
+end
+
+-- R-062: a server-resolved Block carries the spike it stopped; play the hitter's swing from it (no Spike broadcast
+-- ever played it). Same rule as a Spike broadcast (no offset); our own swing only if it didn't already play.
+local function playResolvedSpike(payload: Types.BallTrajectoryPayload)
+	if payload.kind ~= "Block" or payload.serverResolved ~= true then
+		return
+	end
+	local spike = BlockReveal.spikeFromPayload(payload.spike)
+	if not spike then
+		return
+	end
+	local character = characterFor(spike.toucher)
+	local st = character and getState(character)
+	if not st then
+		return
+	end
+	local shot = PoseMath.resolvedSpikeShot(
+		spike.kind,
+		spike.toucher,
+		player.UserId,
+		st.lastSpikeAt,
+		GameClock.localNow(),
+		Tune.get("Anim.OwnSpikeDedupe")
+	)
+	if shot then
+		startOneShot(st, shot)
+	end
+end
+
 -- Another player's touch broadcast: play their contact one-shot (ours already played from PoseEvent).
 local function onTrajectory(payload: Types.BallTrajectoryPayload?)
 	if not payload or payload.toucher == nil then
 		return
 	end
+	playResolvedSpike(payload) -- R-062: the hitter's swing first, then the blocker's BlockPress below
 	if payload.toucher == player.UserId then
 		-- R-061: our block that the server resolved (T-089) had no request, so no PoseEvent played it.
 		local character = player.Character
@@ -1148,17 +1196,7 @@ local function onTrajectory(payload: Types.BallTrajectoryPayload?)
 	if payload.requestTime == nil and not (serveShot and kind ~= "Serve") then
 		return
 	end
-	local toucher = Players:GetPlayerByUserId(payload.toucher)
-	local character = toucher and toucher.Character
-	if payload.toucher < 0 then
-		-- T-082: a practice bot (negative UserId, rig attribute NetBotId in Workspace.NetBots).
-		local bots = Workspace:FindFirstChild("NetBots")
-		for _, rig in if bots then bots:GetChildren() else {} do
-			if rig:IsA("Model") and rig:GetAttribute("NetBotId") == payload.toucher then
-				character = rig
-			end
-		end
-	end
+	local character = characterFor(payload.toucher) -- T-082: a practice bot has a negative UserId
 	local st = character and getState(character)
 	if not st then
 		return

@@ -618,6 +618,28 @@ return function(test)
 			expect.equal(f("Block", true, me, me, 10, 10, D), false)
 		end
 	)
+	test(
+		"R-062 resolvedSpikeShot: a server-resolved block plays the hitter's swing once (our own only if not played)",
+		function()
+			local D = Config.Anim.OwnSpikeDedupe
+			local me = 42
+			local f = PoseMath.resolvedSpikeShot
+			-- a remote hitter (player or bot) -> their Spike / Feint, whatever our own stamps say
+			expect.equal(f("Spike", 7, me, nil, 10, D), "Spike")
+			expect.equal(f("Feint", -3, me, nil, 10, D), "Feint")
+			expect.equal(f("Spike", -3, me, 9.99, 10, D), "Spike")
+			-- not a spike / no hitter -> nothing
+			expect.equal(f("Set", 7, me, nil, 10, D), nil)
+			expect.equal(f(nil, 7, me, nil, 10, D), nil)
+			expect.equal(f("Spike", nil, me, nil, 10, D), nil)
+			-- our own spike: it played from our request's PoseEvent (one round trip ago) -> no second swing
+			expect.equal(f("Spike", me, me, 10 - 0.15, 10, D), nil)
+			expect.equal(f("Feint", me, me, 10, 10, D), nil)
+			-- our own swing never played (e.g. a Stillpoint pick) or long ago -> play it
+			expect.equal(f("Spike", me, me, nil, 10, D), "Spike")
+			expect.equal(f("Spike", me, me, 10 - D, 10, D), "Spike")
+		end
+	)
 	test("R-027 one take-off per jump: Jumping event first, airborne edge only as the fallback", function()
 		-- local jump: Jumping fires on the ground (not started) -> start
 		expect.truthy(PoseMath.stateTakeoff(false, false))

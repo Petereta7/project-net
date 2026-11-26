@@ -636,7 +636,8 @@ local function resolveBlock(
 	kind: Types.TouchKind,
 	spikeTraj: Trajectory.Trajectory,
 	t: number,
-	hitterRoot: CFrame
+	hitterRoot: CFrame,
+	requestTime: number?
 ): boolean
 	local blockers, byId = historyBlockers(hitter, hitterRoot)
 	if #blockers == 0 then
@@ -690,7 +691,14 @@ local function resolveBlock(
 			blockTraj.v0.Z
 		)
 	)
-	BallService:SetResolvedBlock(spikeTraj, kind, Actors.userId(hitter), blockTraj, applied.hit.id)
+	BallService:SetResolvedBlock(
+		spikeTraj,
+		kind,
+		Actors.userId(hitter),
+		blockTraj,
+		applied.hit.id,
+		requestTime
+	) -- R-062
 	return true
 end
 
@@ -791,7 +799,7 @@ local function spike(player: Actor, request: Request, t: number): string
 	if isServe then
 		ServeService:OnServeHit(player)
 		BallService:SetTrajectory(newTraj, request.kind, Actors.userId(player), request.clientTime, true)
-	elseif not resolveBlock(player, request.kind, newTraj, t, rootCFrame) then
+	elseif not resolveBlock(player, request.kind, newTraj, t, rootCFrame, request.clientTime) then
 		BallService:SetTrajectory(newTraj, request.kind, Actors.userId(player), request.clientTime)
 	end
 	return "ok"

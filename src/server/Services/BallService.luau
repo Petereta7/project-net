@@ -58,6 +58,7 @@ type BallState = {
 	serve: boolean?, -- T-048: a serve's path (kept across its net bounce / tape / drop), echoed as payload.serve
 	spikeLostBy: number?, -- T-067: UserId whose Stillpoint timed out on this drop (TouchService rejects their spike)
 	serverResolved: boolean?, -- T-089: a Block the server resolved on the hitter's rewound path (echoed in the payload)
+	spike: Types.ResolvedSpikePayload?, -- R-062: with serverResolved, the spike it stopped (echoed in the payload)
 }
 
 local BallService = {}
@@ -89,6 +90,7 @@ local function toPayload(state: BallState): Types.BallTrajectoryPayload
 		requestTime = state.requestTime,
 		serve = state.serve,
 		serverResolved = state.serverResolved,
+		spike = state.spike,
 	}
 end
 
@@ -125,7 +127,8 @@ local setState: (
 	issuedAt: number,
 	requestTime: number?,
 	serve: boolean?,
-	serverResolved: boolean?
+	serverResolved: boolean?,
+	spike: Types.ResolvedSpikePayload?
 ) -> ()
 
 local function fault(state: BallState, pos: Vector3, reason: LandedReason, time: number)
@@ -157,7 +160,8 @@ function setState(
 	issuedAt: number,
 	requestTime: number?,
 	serve: boolean?,
-	serverResolved: boolean?
+	serverResolved: boolean?,
+	spike: Types.ResolvedSpikePayload?
 )
 	current = {
 		traj = traj,
@@ -170,6 +174,7 @@ function setState(
 		requestTime = requestTime,
 		serve = serve,
 		serverResolved = serverResolved,
+		spike = spike,
 	}
 	broadcast()
 end
@@ -195,12 +200,16 @@ end
 -- never broadcast: the one broadcast is the Block (`blockTraj`, toucher = the blocker, t0 = the entry time,
 -- payload.serverResolved = true). `requestTime` = the block's entry time (non-nil: clients play the blocker's contact,
 -- and touches before now on the block path are stale like any answered touch).
+-- R-062: the Block payload also carries the spike (`spike`: its path, kind, hitter and `spikeRequestTime`, the spike
+-- request's raw clientTime, nil for a Stillpoint pick), so clients play the hitter's swing and draw contact -> entry.
+-- Only this one broadcast carries it; the block path's later net bounce / fault broadcasts don't.
 function BallService:SetResolvedBlock(
 	spikeTraj: Trajectory,
 	spikeKind: Types.TouchKind,
 	hitter: number,
 	blockTraj: Trajectory,
-	blocker: number
+	blocker: number,
+	spikeRequestTime: number?
 )
 	local issuedAt = GameClock.now()
 	current = {
@@ -215,7 +224,18 @@ function BallService:SetResolvedBlock(
 		serve = nil,
 	}
 	BallService.Changed:Fire(spikeKind, hitter, false)
-	setState(blockTraj, "Block", blocker, blockTraj.t0, issuedAt, blockTraj.t0, nil, true)
+	local spike: Types.ResolvedSpikePayload = {
+		p0 = spikeTraj.p0,
+		v0 = spikeTraj.v0,
+		t0 = spikeTraj.t0,
+		curves = spikeTraj.curves,
+		gravity = spikeTraj.gravity,
+		drag = spikeTraj.drag,
+		kind = spikeKind,
+		toucher = hitter,
+		requestTime = spikeRequestTime,
+	}
+	setState(blockTraj, "Block", blocker, blockTraj.t0, issuedAt, blockTraj.t0, nil, true, spike)
 	BallService.Changed:Fire("Block", blocker, false)
 end
 

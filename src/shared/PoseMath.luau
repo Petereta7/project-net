@@ -1483,6 +1483,26 @@ function PoseMath.ownResolvedBlockPress(
 	return lastBlockPressAt == nil or now - lastBlockPressAt >= dedupe
 end
 
+-- R-062: the hitter's swing a server-resolved Block payload plays (its `spike` was never broadcast, so no Spike
+-- broadcast played it): the spike's kind ("Spike" / "Feint") on the hitter, or nil. For the local hitter, nil when
+-- our own Spike / Feint already started within `dedupe` s (it played from our request's PoseEvent; nil = never).
+function PoseMath.resolvedSpikeShot(
+	spikeKind: string?,
+	spikeToucher: number?,
+	localUserId: number,
+	lastOwnSpikeAt: number?,
+	now: number,
+	dedupe: number
+): string?
+	if (spikeKind ~= "Spike" and spikeKind ~= "Feint") or spikeToucher == nil then
+		return nil
+	end
+	if spikeToucher == localUserId and lastOwnSpikeAt ~= nil and now - lastOwnSpikeAt < dedupe then
+		return nil
+	end
+	return spikeKind
+end
+
 -- T-070: the serve one-shot another player's broadcast plays (trajectory kind -> one-shot name), nil for other kinds.
 -- A floater toss ("Toss") / jump toss ("JumpToss") with a toucher is their toss; "Serve" is their floater contact.
 local SERVE_SHOTS = table.freeze({ Toss = "ServeToss", JumpToss = "JumpServeToss", Serve = "Serve" })

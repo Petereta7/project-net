@@ -52,6 +52,7 @@ local Config = {
 		ShadowFadeHeight = 30, -- T-030 TUNE, studs of ball height (above floor contact) where the shadow stops shrinking/fading
 		ReconcileTime = 0.1, -- T-017 TUNE, s: drawn ball blends from the local prediction to the server's path (smoothstep)
 		PredictionTimeout = 1, -- T-017, s: no server answer to a predicted touch by then -> blend back to the server's path
+		ResolvedBlockBlend = 0.3, -- R-062 TUNE (netcode, not in TuneList like ReconcileTime), s: a server-resolved block's drawn ball catches up from where it was drawn onto the block path (BlockReveal)
 		BounceRestitution = 0.55, -- T-020 TUNE, dead ball (cosmetic): rebound vy = -vy x this at each floor contact
 		BounceFriction = 0.82, -- T-020 TUNE, dead ball: horizontal velocity x this at each floor contact
 		BounceStopSpeed = 2, -- T-020 TUNE, studs/s: a rebound slower than this switches the dead ball to rolling
@@ -672,6 +673,7 @@ local Config = {
 			ElbowComp = -13.5, -- T-055 (fit: the elbow straightens as the trunk lifts), degrees of elbow pitch at the inhale peak (keeps the palms planted)
 		},
 		OwnBlockDedupe = 0.15, -- R-061 TUNE, s: a server-resolved block plays our BlockPress unless one started this recently
+		OwnSpikeDedupe = 1, -- R-062 TUNE, s: a server-resolved block's payload plays our own Spike / Feint swing unless one started this recently (it played from our request)
 		BotVelocitySmooth = 0.08, -- T-088 TUNE, s: time constant of a bot's observed velocity (PoseMath.observedVelocity; its root is anchored)
 		IdleMaxSpeed = 0.5, -- T-059 TUNE, studs/s: standing slower than this with no other hold = the Idle hold (our breathing replaces Roblox's idle)
 		-- T-059 idle breathing (PoseMath.idleBreathLayer). REVISED (human, 2026-11-25 ~9:15 PM PST): light, chest only - "when

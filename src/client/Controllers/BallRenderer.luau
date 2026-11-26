@@ -30,6 +30,12 @@
 -- attribute goes false. The real ball is cleared by the server while someone holds. GetToucher tells ActionController
 -- whose toss is in the air.
 
+-- R-062 server-resolved block: the Block payload carries the spike it stopped (never broadcast on its own). The drawn
+-- ball doesn't snap: from where it was drawn it follows BlockReveal's catch-up (contact -> entry on the spike if the
+-- drawn ball hadn't crossed the net yet, then the block path; else straight onto the block path) over
+-- Config.Ball.ResolvedBlockBlend, on a rendered clock that starts behind and ends at real time. The hitter's own
+-- prediction is replaced the same way (the spike's requestTime is its answer). Hit tests keep the real drawTime.
+
 -- T-043: the drawn path's local net / tape hits and the dead ball's floor bounces play ContactFeedback thumps; Predict
 -- plays the hitter's own touch at once.
 
@@ -39,6 +45,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local BallSim = require(ReplicatedStorage.Shared.BallSim)
+local BlockReveal = require(ReplicatedStorage.Shared.BlockReveal)
 local Config = require(ReplicatedStorage.Shared.Config)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local Court = require(ReplicatedStorage.Shared.Court)
@@ -66,6 +73,7 @@ local SHADOW_LIFT = 0.03
 local SAME_TIME_EPSILON = 1e-6 -- s, server t0 vs our clientTime
 -- R-008: the earliest entry time sent for a path is this far after its t0 (the server calls t <= t0 stale).
 local AFTER_START_EPSILON = 1e-3 -- s
+local NET_X = 0 -- the net plane (Court.sideOf)
 
 type Trajectory = Trajectory.Trajectory
 
@@ -118,6 +126,9 @@ local previousRootPos: Vector3? = nil
 -- T-020: the cosmetic dead-ball animation and the track it belongs to (cancelled when `drawn` changes).
 local dead: DeadBall.State? = nil
 local deadFor: Track? = nil
+-- R-062: the catch-up of a server-resolved block and the track it belongs to (ignored once `drawn` changes).
+local reveal: BlockReveal.Reveal? = nil
+local revealFor: Track? = nil
 
 local function makePart(name: string): Part
 	local part = Instance.new("Part")
@@ -216,11 +227,31 @@ end
 local function hide()
 	authoritative, drawn, pending, blend = nil, nil, nil, nil
 	dead, deadFor = nil, nil
+	reveal, revealFor = nil, nil
 	inFlight = false
 	previousPos = nil
 	ball.Parent = nil
 	marker.Parent = nil
 	shadow.Transparency = 1
+end
+
+-- R-062: draw `track` (a server-resolved block) from `drawnPos` via BlockReveal instead of snapping.
+local function startReveal(track: Track, spike: BlockReveal.Spike, drawnPos: Vector3)
+	blend = nil
+	drawn = track
+	local now = GameClock.now()
+	local r = BlockReveal.plan(drawnPos, spike.traj, track.traj, now, NET_X, Config.Ball.ResolvedBlockBlend)
+	reveal, revealFor = r, track
+	print(
+		string.format(
+			"[NET] Resolved block reveal (%s): drawn ball %.2f studs from the net plane, lag %.3f s, offset %.2f studs, blend %.2f s",
+			if r.viaSpike then "via the spike" else "from past the net",
+			drawnPos.X - NET_X,
+			r.lag,
+			r.offset.Magnitude,
+			r.duration
+		)
+	)
 end
 
 local function onTrajectory(payload: Types.BallTrajectoryPayload?)
@@ -233,17 +264,27 @@ local function onTrajectory(payload: Types.BallTrajectoryPayload?)
 		payload.kind,
 		payload.toucher
 	)
+	-- R-062: a server-resolved block with a well-formed spike, while a ball is drawn in flight -> reveal from it.
+	local spike = if payload.kind == "Block" and payload.serverResolved == true
+		then BlockReveal.spikeFromPayload(payload.spike)
+		else nil
+	local drawnPos = if spike and inFlight and drawn and ball.Parent ~= nil then ball.Position else nil
 	authoritative = track
 	ball.Parent = Workspace
 	local p = pending
 	if not p then
+		if spike and drawnPos then
+			startReveal(track, spike, drawnPos)
+			return
+		end
 		blend = nil
 		drawn = track -- nothing predicted (other players, serves, bounces): switch at once as before
 		return
 	end
 	-- R-005: our answer is recognised by the echoed request time, not by t0 (the server clamps t0 to its clock, so
-	-- with clock skew it can be slightly before our clientTime).
+	-- with clock skew it can be slightly before our clientTime). R-062: or our spike that the server blocked.
 	local isOurAnswer = payload.requestTime == p.clientTime
+		or (spike ~= nil and spike.requestTime == p.clientTime)
 	if not isOurAnswer and payload.t0 < p.clientTime - SAME_TIME_EPSILON then
 		return -- older than our touch (e.g. a net bounce broadcast in transit): keep drawing the prediction
 	end
@@ -263,6 +304,10 @@ local function onTrajectory(payload: Types.BallTrajectoryPayload?)
 				os.clock() - p.sentAt
 			)
 		)
+	end
+	if spike and drawnPos then
+		startReveal(track, spike, drawnPos)
+		return
 	end
 	blendTo(track)
 end
@@ -307,7 +352,22 @@ local function render()
 	if auth and auth ~= track then
 		advance(auth, now) -- keep the fallback path current while a prediction is drawn
 	end
-	local pos, flying = advance(track, now, true)
+	-- R-062: during a resolved-block reveal the track runs on the reveal's clock (behind real time, catching up) and
+	-- the drawn ball carries the decaying offset from where it was drawn.
+	local clock, extra = now, Vector3.zero
+	local r = reveal
+	if r and (revealFor ~= track or BlockReveal.done(r, now)) then
+		reveal, revealFor, r = nil, nil, nil
+	end
+	local pos: Vector3, flying: boolean
+	if r then
+		clock, extra = BlockReveal.sample(r, now)
+	end
+	if r and clock < r.entry then
+		pos, flying = Trajectory.positionAt(r.spike, clock), true
+	else
+		pos, flying = advance(track, clock, true)
+	end
 	local b = blend
 	if b then
 		local elapsed = GameClock.localNow() - b.start
@@ -329,7 +389,7 @@ local function render()
 			dead, deadFor = d, track
 		end
 		local impacts = d.impacts
-		DeadBall.advanceTo(d, now)
+		DeadBall.advanceTo(d, clock)
 		pos, rotation = d.pos, d.rotation
 		if d.impacts > impacts then
 			ContactFeedback:Bounce(d.pos, d.lastImpactSpeed) -- T-043 (several in one frame -> the latest)
@@ -344,6 +404,7 @@ local function render()
 	drawRootPos = if rootPart then rootPart.Position else nil
 	drawTime = now
 	inFlight = flying
+	pos += extra
 	ball.CFrame = CFrame.new(pos) * rotation
 
 	if inFlight and ClientSettings.get("LandingMarker") then

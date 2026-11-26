@@ -48,6 +48,22 @@ export type BallTrajectoryPayload = {
 	requestTime: number?, -- R-005: raw clientTime of the touch request this answers; nil for bounces/tape/drop/launches
 	serve: boolean?, -- T-048: true on a serve's trajectory (and its net bounces / tape / drop); nil otherwise
 	serverResolved: boolean?, -- T-089: true on a Block the server resolved on the hitter's rewound path (BlockResolve); nil otherwise
+	-- R-062: on that server-resolved Block only, the accepted spike it stopped (never broadcast on its own), so clients
+	-- play the hitter's swing and draw contact -> entry. Untrusted shape on the client: BlockReveal.spikeFromPayload.
+	spike: ResolvedSpikePayload?,
+}
+
+-- R-062: the spike / feint a server-resolved block stopped (fields as in BallTrajectoryPayload).
+export type ResolvedSpikePayload = {
+	p0: Vector3,
+	v0: Vector3,
+	t0: number, -- the hitter's contact time
+	curves: { Curve }?,
+	gravity: number,
+	drag: number,
+	kind: TouchKind, -- "Spike" or "Feint"
+	toucher: number, -- the hitter's UserId (negative for a bot)
+	requestTime: number?, -- the spike request's raw clientTime (the hitter's client recognises its own spike); nil for a Stillpoint pick
 }
 
 -- Client -> server. Every field is untrusted and must be type-checked and clamped (ARCHITECTURE 3.4).
