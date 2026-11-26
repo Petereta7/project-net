@@ -2163,3 +2163,18 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
   fell off the court during a sprint test).
 - **X-005 / X-007:** Studio was idle this iteration, but I spent the Studio time on the T-061 playtest. Both are still open for the next idle-Edit iteration.
 - **Checks:** stylua ✓, selene 0 / 0 / 0, lune **352 / 0**, rojo build ✓, `tools/analyze.sh` exit 0 (only the existing GetRankInGroupAsync deprecation note).
+
+### R-025 — measured, not FIXED (Q-010)
+- Re-ran with the review's reference (apex root Y − root Y standing still on the flat floor, 3.150; HipHeight 2.100 standing and sprinting;
+  root Y at the Jumping state 3.150, once 3.100): **sprint full 15.255 / 15.254, standing full 13.144 / 13.142** → running still +0.45 ❌.
+- Per-frame trace: the float matches spec (on at w 24.03, force 0.5 · m · g); the excess is in the Humanoid's launch frame (energy-equivalent
+  launch height 13.94 vs 13.33 sprinting, 11.80 vs 11.53 standing). Details and a no-fudge fix proposal in **Q-010**. No code changed.
+- One earlier sprint jump read 14.90 (sprinting along Z from a respawned character); I couldn't reproduce it, so I left it out.
+
+### X-005 / X-007 — results @ f785c21 (RUN_RESULTS.md)
+- X-007: every serve's net crossing == buildServe (level 14.76, pitch-up 9.500 = net + clearance), landings on target; foot fault / missed toss
+  logged and reset. 2-client toss check not run (MCP = 1 player). Note: a 30° serve at full depth always hits the antenna.
+- X-005: all 12 T-056 poses FIT, live feet = offline spacing ± 0.04; 5 front captures (forced poses). **Take-off one-shot starts 3 frames after
+  Humanoid Jumping** (landing +1 ✅) — likely the `velocity.Y > LAUNCH_VY` gate; fix candidate in RUN_RESULTS.
+- Checks: no src/tests change this iteration (coord files only).
+- Next: T-062 (waiting on nothing; R-025 waits on Q-010).

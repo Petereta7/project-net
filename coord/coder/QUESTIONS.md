@@ -119,3 +119,17 @@
   fast), (b) a deeper RootBob at the strikes (the body dips ~0.3 to lengthen the reach, which looks bouncy), or (c) accept ~0.3–0.9 of
   slide sideways.
 - **Proposed answer:** keep the flight phase with 0.30 / 0.15 and let the human feel-test it.
+
+### Q-010 — R-025: the Humanoid's launch carries more energy than JumpHeight says (+0.27 standing, +0.61 sprinting)
+- **Measured (per-Heartbeat trace, 2 sprint + 2 standing full jumps, flat floor, standing root Y 3.150):** apex − standing root = **15.255 /
+  15.254** sprinting (JumpHeight 13.3279), **13.144** standing (11.5279). Same as T-061, so the reference wasn't the cause.
+- **The float is exactly on spec:** it switches on at vy 24.9 → 22.8 (w = 24.03), force Y = **1402 = 0.5 · m · g** (m 14.29), accel −96…−103
+  inside, −193…−206 outside. From the 2nd airborne frame to the window the rise matches ballistics to < 0.1.
+- **The extra is all in the launch frame.** Energy-equivalent launch height from the first airborne sample (y − 3.15 + vy² / 2g):
+  sprint **13.94 / 13.93** (y 4.35 vy 70.68; y 4.05 vy 71.50) vs **13.33** expected → +0.61; standing **11.80 / 11.80** vs 11.53 → +0.27.
+  i.e. the first step moves the root ~v0 · dt up but only takes off ~g · dt / 2 of speed, and more so when sprinting. That is inside the Humanoid's
+  jump (engine), not our float code. Apex excess ends up +0.45 / +0.14 because of where the float window cuts in.
+- **Options:** (a) accept (+0.45 running, +0.14 standing); (b) own the launch: on the first airborne step after release set root vy to the
+  exact v0 for the height already reached (`vy = √(v0² − 2g·(y − y0))`), so the apex is analytic for both — no fudge factor, frame-rate
+  independent, and the server sees the same velocity (client-owned root); (c) a measured per-mode correction (the review says no).
+- **Proposed answer:** (b), as a small CharacterController change with an integrator test; I'll do it as the next R-025 iteration if you agree.
