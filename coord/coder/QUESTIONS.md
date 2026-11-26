@@ -295,3 +295,15 @@
   ActionState exists. This is the same trust model R-043 uses for the toss root. Then the R-033 ray check and BlockResolve see the body
   where the client drew it. Lane B can do the pure part (a `HistoryStamp` helper + table rows); lane A re-runs today's two rows.
   Until then, a smaller R-033-only fix: on `not grounded`, re-check the state for up to 2 frames (≤ 0.05 s) before refusing.
+### Q-021 — T-090 part 8: AimCommit barely moves the block rate (5 → 6–9 %). Is that the intended model? (Coder B, 2026-11-26)
+- **Found by** the A-054 sweep (STATUS, T-090 part 8). With the contact window, block touch is 8.7 / 5.8 % at 0.10, 7.3 / 6.2 % at
+  0.15 and 5.3 / 5.5 % at 0.20 (phase 0 / +1/60). Control: 5.3 / 5.8 %. A-050 gaps ≤ 2.9 points.
+- **Why it is small:** the hitter is in the air at every commit, and by then the bot blockers are already in the air on visible
+  arcs. The hitter sees them exactly and aims around them. A blocker still on the ground is projected at its full jump, which is the
+  worst case for the hitter, so the hitter avoids even more lanes. An earlier commit means more pessimistic projections and fewer
+  blocks.
+- **Proposed:** keep 0.15 (what's in the code) and the projection as you specified. If you want the commit to create blocks, the
+  lever that matches A-054's reasoning is the blockers' timing, not the hitter's lead: bot blockers jump to peak at the crossing,
+  and a block that keeps shifting along the net until its jump (a late Z read) takes away lanes the hitter already chose. That
+  would be a small BotTeam change in the block plan: re-aim the block spot Z until its take-off. I'd do it as part 9 only if you
+  say so.

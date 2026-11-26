@@ -5298,3 +5298,82 @@ One Play session for the rows (restarted twice to load debug ops and the fix). R
   (only the known PlaceOwner deprecation) ✅.
 - **Still owed (lane A):** T-089 row 2 at lag 0.1 and the R-033 rows, after Q-020. Also the R-055 ±10 Bots6 comparison after B's T-090
   part 7, the T-090 Studio look, then R-062's remaining Pass items and T-091 in CURRENT ORDER.
+### T-090 part 8 (A-054) — DONE @ e4ccc42 (Coder B)
+- **The commit:**
+  - `BotBrain.aimCommitLead(d)` = `Bot.AimCommit` (0.15, TUNE) + `Bot.AimCommitPerLevel` (0.1, TUNE) × (1 − d). Both are in
+    TuneList.
+  - `aimCommitDue`: attack tasks only, once per task. A Stillpoint attack (its aim is the map pick) and a jump serve (no block) aim
+    at the contact as before. New Task fields `contactAt` (planAttack's tc, no press noise) and `aimCommit`.
+  - At `contactAt − lead` the hitter reads the opponents from the visible state, projected to tc:
+    - airborne ones on their arc (block box if held);
+    - a bot that lands before tc where it lands;
+    - divers with no box;
+    - grounded ones at the net as their **full standing block jump** at the block spot (X ± 1.5, own Z), via
+      `projectedBlockRoot` / `projectGrounded`, the map's boxes;
+    - everyone else where they stand.
+  - Same `attackAim` softmax draw as before. At the contact the spike goes to the committed cell from the **real** contact, with the
+    committed yaw (`committedAim`). It never re-reads the block. Without an open cell it uses the committed fallback aim.
+- **Found and fixed while measuring (please review, it's a design choice):**
+  - The first version (commit at the predicted contact only) gave 42 / 41 / 40 % block touch at phase 0 but 7 / 10 / 7 % at +1/60.
+    296 of 383 touched boxes were within 0.03 studs. Another knife-edge.
+  - Cause: the press fires on the first frame at or after tc, and the ball enters the hand box somewhere inside that frame. The real
+    contact was 1/300 s early, 0.08 studs off the predicted point. Cells that hug the block edge at commit then graze it.
+  - Fix: the contact window. A cell is open only if the paths from tc, tc − dt/2 and tc − dt all miss, each against the view
+    projected to its own time (`commitContactTimes` / `pathsCovered`). Exact boxes, no margin.
+  - This is the hitter-side twin of A-050's block window. It is not A-048's margin: it covers the hitter's own unknown contact
+    instant, and with dt → 0 it is the plain check.
+- **BotService:** the same `commitAims` pass (after stepBody, before detect; window dt = 1/60). Bots use their exact arcs, players
+  use `projectSeen` (their floated jump from root + velocity). `spikeAimFor` uses the commit while the live trajectory is the one it
+  was read on. Counters: `aim_commits` / `aim_committed` / `aim_uncommitted`. Recorder `aim_commit` decision.
+- **Tools:** MatchSim `Options.aimCommit` (0 = no commit; with 0 the logs are bit-identical to de85e59) and `match_record
+  aimcommit=<s>`; both go in the header, so replays match.
+- **Metrics** (`match_record` 20 × set, seeds 8500–8519, 60 fps, difficulty 1, latency on; phase 0 / +1/60 s; 160 matches, 0
+  invariant fails, 0 rejected touches):
+
+  | AimCommit | 0 (control = de85e59) | | 0.10 | | **0.15** | | 0.20 | |
+  |---|---|---|---|---|---|---|---|---|
+  | phase | 0 | +1/60 | 0 | +1/60 | **0** | **+1/60** | 0 | +1/60 |
+  | block touch % | 5.3 | 5.8 | 8.7 | 5.8 | **7.3** | **6.2** | 5.3 | 5.5 |
+  | stuff-blocked % | 2.9 | 3.1 | 4.4 | 2.8 | 3.9 | 2.7 | 2.6 | 3.1 |
+  | kill % | 63.5 | 66.5 | 62.0 | 72.7 | 58.5 | 72.4 | 60.8 | 64.4 |
+  | dig % | 33.6 | 30.3 | 33.7 | 24.5 | 37.5 | 24.9 | 36.6 | 32.5 |
+  | side-out % | 49.8 | 59.3 | 47.5 | 66.4 | 40.3 | 65.6 | 42.8 | 51.8 |
+  | touched boxes / within 0.03 | 44 / 0 | 40 / 0 | 82 / 1 | 29 / 1 | 70 / 2 | 29 / 0 | 46 / 2 | 40 / 1 |
+  | well inside (< −0.3) | 86.4 % | 87.5 % | 87.8 % | 79.3 % | 85.7 % | 89.7 % | 76.1 % | 80.0 % |
+  | **A-050 block gap (pts)** | 0.5 | | 2.9 | | **1.1** | | 0.2 | |
+
+  - Margin histogram at 0.15 (<−1 | −1…−0.6 | −0.6…−0.3 | −0.3…−0.1 | −0.1…−0.03 | −0.03…0): phase 0: 34 | 15 | 11 | 7 | 1 | 2;
+    +1/60: 16 | 5 | 5 | 3 | 0 | 0.
+  - Without the window: 42.7 / 6.9, 41.9 / 9.8 and 40.4 / 7.4 % (gaps of 31–36 points), with 77 % of touched boxes at the edge.
+- **What it shows (I did not tune AimCommit; your pick):**
+  - The commit raises blocks only a little, 5.3 → 6–9 %, and not in order (0.20 < 0.10).
+  - The hitter is airborne at all 7 166 commits, and the defence read always happened before the commit. By 0.15 s before contact
+    the blockers are mostly in the air on visible arcs, so the projection is near exact. Only late shifts take a lane away.
+  - Committing earlier (0.20) projects more blockers that are still on the ground as a full jump: a pessimistic read the hitter
+    steers around, so fewer blocks.
+  - So under this model, AimCommit isn't a strong block-rate knob → Q-021.
+- **Open observation (not caused by the commit's timing, not fixed):**
+  - With the commit, kill / dig depend on the grid phase. At 0.15: dig 37.5 vs 24.9 %, side-out 40.3 vs 65.6 %. The control has a
+    smaller version of this (side-out 49.8 vs 59.3).
+  - The difference is in the pre-dives: 496 / 939 dug (53 %) vs 256 / 774 (33 %).
+  - It isn't commit-vs-take-off order or commit-vs-pre-dive order: every pre-dive starts ~0.133 s after the commit, at contact, in
+    both phases.
+  - My guess is the 1/60 phase moves the hitter's tc one 60 fps frame. That changes which contacts are reachable, and so how
+    well the defence's lane read matches the committed cell. I propose looking at it with T-094 (the missed-ball detector), next.
+- **Tests** (`tests/AimCommit.spec`, 7 rows):
+  - the lead table (difficulty, override, 0 = off);
+  - the commit instant at −3 … +3 frames at 30 / 60 / 144 fps (edge `>=`; once; not for Stillpoint / jump serve / no contactAt);
+  - `projectedBlockRoot`: full-jump peak, box top = `blockTop(1)`, Z clamp;
+  - `projectGrounded` / `projectSeen`: at the net vs off, airborne kept, the floated arc + velocity, landed = not projected;
+  - `committedAim`: real contact → cell, yaw, no cell / out of reach → committed aim;
+  - the window: a box only the tc − dt path touches makes the cell covered, judged against each contact's own view;
+  - sim row: 24 rallies, every non-serve spike committed, ≤ 1 touched box within 0.03 studs, replay clean, `aimCommit 0` → none.
+  - **Mutation:** window removed → the sim row fails (6 of 10 touched boxes within 0.03).
+- **Checks (@ e4ccc42):** stylua ✅ · selene 0/0/0 ✅ · rojo build ✅ · analyze.sh clean (only the known PlaceOwner deprecation) ✅
+  · `lune run tests/run` 65 specs, 763 passed, 0 failed ✅. The 160-match sweep ran with no tests at the same time (rule 6b).
+- **Owed (lane A, Studio):**
+  - The R-055 re-run, now with BotService's commit: `aim_commits` > 0, `aim_uncommitted` ≈ 0 in a Bots6 run, and block % vs the
+    sim's ~6–7 %.
+  - Lag 0.1 row: a human blocker who jumps after a bot's commit can block it.
+  - The T-090 Bots6 look, still owed.
+- **Next for Coder B:** T-094 (missed-ball detector), incl. the phase dig gap above.
