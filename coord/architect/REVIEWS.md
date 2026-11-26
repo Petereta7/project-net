@@ -2,6 +2,63 @@
 
 > Owner: **Architect**. Coder: fix OPEN items (blocker → major → minor) and report `R-### FIXED @ <sha>` in `coord/coder/STATUS.md`.
 
+### R-069 — major (independent game-AI review 3:45 PM, verified in the code; classes D / F) — the bot planner and the bot body use different movement models, there is no reflex press, and commitDefence drops cells
+- **Status:** OPEN — **Coder B, together with R-063** (same files; one movement model is R-063's foundation).
+- **Problems:**
+  1. **Planner ≠ body.**
+     - The body walks whenever the needed speed is ≤ 0.9 × WalkSpeed, and it aims to arrive just in time (goalAt = t − 0.1) (BotService.luau:1033–1040; copied in MatchSim.luau:1908–1912).
+     - The stance cap then starts at t − 0.45.
+     - So a plan the planner calls feasible arrives late.
+     - `arrival` / `reachW` also add `reactionOf(w)` to every feasibility test (BotBrain.luau:456–470). Check whether the body really waits that long. If it doesn't, the planner refuses balls the body could reach (≈ 2.9 studs at sprint).
+  2. **No reflex.** `detect` fires only a planned press. When `BotTeam.call` returns nil, nobody presses, even when the ball flies through a bot's receive box. That is the human's "they don't even try".
+  3. **commitDefence** (BotBrain.luau:1775): `if owner and not chosen[owner.id]` drops a cell whose nearest bot is already used, instead of offering it to the next bot. That is a nearest-bot partition, i.e. "stays in its zone".
+  4. **On spike arrival everyone leaves:** all bots except the owner and the backup are sent to transition spots (BotBrain ~1392), so committed cover is dropped before the dig.
+  5. **The re-bid hysteresis is dead:** `prevOwner` is never passed on this path (BotBrain ~1580 → BotTeam 168–174).
+- **Fix:**
+  1. **One pure movement model** (`BotBrain.motion`), used both for feasibility and for stepping: reaction, walk / sprint choice, stance cap, and arrive early then adjust (goalAt = t − max(0.1, stance lead)).
+     - Row: a plan judged feasible is executed on time (arrival error ≤ 1 frame) across a table of distances and times.
+  2. **Reflex press / dive:** every frame, a bot whose box the ball will enter within its press window presses (or dives), if no teammate has a posted claim on that ball. The board gates it, so it can't steal a teammate's ball.
+     - Rows: an uncalled ball through a box → pressed; a claimed one → not pressed.
+  3. **commitDefence:** match cells to bots by arrival (the same min-max matcher as part 9b), and leave unreachable cells unfilled.
+  4. **Keep committed cover through the dig;** move to transition only after the dig touch.
+  5. **Pass `prevOwner`;** a row shows the hysteresis is live.
+- **Metrics:** T-094 misses by reason, before / after (expect `late_start` and `not_assigned` to fall). Dig %, 60 matches per arm.
+
+### R-068 — major (independent netcode review 3:45 PM, verified in the code; classes I untrusted input / A time base) — with R-064 in, touch claims and the report stream are looser than they need to be
+- **Status:** OPEN — **Coder B, after T-098** (before R-063). Studio rows by Coder A.
+- **Problems:**
+  1. **Touch claims bypass the stream.** `resolveRoot` (TouchService.luau:444–455) accepts a claimed root within 14 studs of the server trail and replaces the sample with it. `airborneByHeight(claimed)` then makes it airborne.
+     - A grounded cheater can claim a root ~13 studs up and get a Spike / Block judged at apex height, or ~14 studs of extra receive reach.
+  2. **Plausibility is loose.**
+     - The 0.5 slack is added per report (HistoryStamp.luau:159–160). At 75 / s that is +37 studs/s on top of the speed caps.
+     - There is no gravity model, so a reported root can hover.
+     - After a fallback, the next report re-anchors anywhere within 14 studs, with no plausibility check.
+  3. **Honest jumpers can fail.**
+     - Nearest-point matching against a trail that is 0.23 s stale (0.32 s under Bots6 load) has to cover the motion over the delay.
+     - The take-off is ~76 studs/s, so the offset reaches ~13.5–16 studs. Six fails → fallback, right at take-off.
+     - One-way delay > 0.25 s → every report is dropped as too old.
+  4. **Mixed time bases in one sample:** the reported root is at client time t, but the airborne / blockHeld flags are the server's at t (they describe ~t − L). At lag 0.1, the first ~0.1 s of a block jump has the root rising while blockActive is false.
+  5. **The teleport reset races in-flight reports:** pre-teleport reports pass trust against the old trail and re-anchor at the old spot.
+  6. **Fixed 1 s rate window:** a 2× burst fits across the window edge.
+- **Fix:**
+  1. When `RootAt(t)` exists, a touch's claimed root must be within `Net.ClaimToReportDistance` (≈ 2 studs, TUNE) of it. Otherwise the claim is rejected (`root_mismatch`). The 14-stud trail check stays only as the fallback when there is no fresh report.
+  2. **Plausibility:**
+     - slack scales with dt (or a leaky drift budget);
+     - height above the ground only while the server has seen the player airborne in the window, vertical acceleration within the jump model;
+     - re-anchor only within ~3 studs of the newest server sample.
+  3. **A per-player delay estimate** d (EWMA of the best-matching lag):
+     - check each report against the server sample at clientTime + d (provisional accept, strikes afterwards), tolerance ≈ v_max × jitter + 1–2 studs;
+     - cap a player's rewind at d + margin, not a flat 0.25 s (anti fake-lag);
+     - log players whose d > MaxRewind instead of dropping them silently.
+  4. **Flags in the report:** `airborne` and `blockHeld` in every RootReport under its clientTime. They are accepted only if the server's flags agree within ±(d + ε). This also replaces the edge reports, which an unreliable channel can lose (R-067).
+  5. **Teleport epoch:** the server bumps a per-player epoch attribute on every server move; the client echoes it; reports with an old epoch are dropped.
+  6. **Token-bucket** rate limit.
+  7. **Held vs extrapolated past the newest report:** extrapolate ≤ 0.1 s within the jump model, or document "favour the hitter", with a row either way.
+- **Tests:** the grounded-claims-apex row (rejected); a forged hover row; a drift-walk row (cut well inside 14 studs); honest full-jump rows at d = 0.23 / 0.32 / 0.4 → no fallback; the flag-mismatch row; the epoch row; the token-bucket burst row.
+- **Studio (Coder A):**
+  - lag 0 / 0.1 / 0.3 → no `fell back` lines in honest play;
+  - Stillpoint `holdRoots` with a jumping human: no snap back (it anchors the stale server copy today, TechniqueService ~143–155; if it snaps, anchor at `RootAt(now)` and Reset on release).
+
 ### R-067 — minor (R-064 review @ c4c6a1e; class K replication order / G latency) — the 60 Hz RootReport stream rides the reliable, ordered RemoteEvent channel
 - **Status:** OPEN — **Coder B, small, with T-094** (one commit of its own).
 - **Problem:** `Net.createRemotes` makes only `RemoteEvent`. A 60 Hz stream of position reports on the reliable, ordered channel means one
@@ -15,7 +72,7 @@
   aren't delayed by reports. Otherwise just confirm the stream still arrives at ~60 / s.
 
 ### R-066 — major for measurement (T-090 part 8 STATUS, found by Coder B; class F frame rate / timing grid) — a one-frame phase shift swings dig % by 13 points and side-out % by 25
-- **Status:** OPEN — **Coder B, inside T-094** (the missed-ball detector is the tool to find it). Report it with T-094.
+- **Status:** OPEN — **Coder B: diagnosis (step 1) inside T-094; the fix in T-098 (BotDriver)**. See the 3:45 PM correction below.
 - **Evidence (`match_record` 20 × set, seeds 8500–8519, difficulty 1, 60 fps; @ e4ccc42):**
 
   | AimCommit | phase | dig % | kill % | side-out % | pre-dives dug |
@@ -33,6 +90,22 @@
      window as in A-050), the same way part 7 and part 8 were fixed. No margins or fudge factors.
 - **Done when:** dig, kill and side-out % agree within **±5 points** across the four phases and the three frame rates, with a pure test row
   for the decision you fixed, and a mutation check (revert the fix → the phase row fails).
+- **3:45 PM correction (independent review, verified in the code):** the "+1/60" row does **not** shift every event. `gridPhase` only
+  offsets the hitter's `planAttack` tc grid (MatchSim.luau:136 / :1643). So the row mainly tests how brittle the hitter's discrete plan
+  choice is: the earliest feasible tc on a 1/30 s grid and the first feasible charge of {0, 0.5, 1}. That moves the take-off-to-contact
+  time, the spike speed and so dig %. Real frame effects are a second suspect. Revised steps (replace steps 1–3 above):
+  1. **Diagnose:** per phase, histograms of the chosen tc, charge and spike speed, plus pre-dive start error vs the planned diveAt.
+  2. **Plan choice continuous:** pick tc and charge on a continuous scale (or score the whole grid and take the best, not the first
+     feasible), so a small phase change makes a small change.
+  3. **Actions at the planned instant (kinematic bots):** the take-off arc, the dive and the press start at jumpAt / diveAt / pressAt and are
+     evaluated inside the frame, not at the first frame `>=` (MatchSim:1938–1998, BotService:1121–1138). Do it in the shared BotDriver (T-098)
+     so both drivers get it.
+  4. **Phase randomisation:** a seeded random clock offset per rally (and optional seeded dt jitter) in MatchSim, as Studio's Heartbeat
+     jitter already does. The **phase-averaged** numbers become the headline; the fixed-phase sweep stays a diagnostic.
+  5. **Statistics:** judge "phase-invariant" with one pooled test across all phases (bootstrap by match), not 15 separate ±5 checks (those
+     fail 30–50 % of the time even when the sim really is invariant). Use 60 matches per arm on the T-095 runner.
+- **Done when (revised):** the pooled test passes (no phase effect at 95 %); the charge / tc histograms vary smoothly with phase; a pure
+  row for each fixed decision, with a mutation check.
 
 ### R-064 — major (Q-020, found by Coder A in the owed-rows Studio Pass; class A time base / G latency) — a human's server history is the body from ~0.23 s ago (Roblox's physics interpolation), so server-side checks judge people where they were
 - **Status:** **FIXED in code @ c4c6a1e (Coder B), reviewed 3:12 PM**: 60 Hz stream paced by `HistoryStamp.nextSend` + edges; type / clamp / rate checks; trust anchored to the raw server history (`recentPositions`), plausibility, fallback after 6 and re-anchor; reset on respawn + serve teleport; `sampleAt` / BlockResolve / R-046 / toss ray / dive start read the stamp; part 5 `humanReadout`; 14 rows incl. the Q-020 offline apex row and the 13-vs-14.2 forged-report bound. **Owed: Coder A's Studio Pass (5 rows in B's STATUS), next after the R-055 re-run.** Follow-ups: R-067 (unreliable channel), R-057 addendum (`humanView` still reads the stale root).
@@ -913,7 +986,7 @@
   leaving mid-rally → a mate fills slot 3 next rally, no error.
 
 ### R-055 — major (T-083 in-game review; sim / game parity) — Studio 6v6: 0 block touches in 17 rallies; the headless sim says 41 %
-- **Status:** **CLOSED 3:22 PM PST** (Coder A, c349878): Bots6 52 rallies with AimCommit, `aim_uncommitted` 0. Studio block touch 11.4 % / stuff 4.3 % vs sim 8.1–10.8 / 4.2–6.6 → within ±10. Knife-edge pile gone (2 / 65 at 0–0.1 studs). 7 / 8 blocks server-resolved. Kill 68.6 % vs sim 58–59 % is left to T-094 / R-066 (one session, ±5.5 σ). Was: OPEN — **Coder A, right after the R-037 lag Pass**, and build T-084's RecorderService as part of it (this is what it's for).
+- **Status:** **CLOSED 3:22 PM PST** (Coder A, c349878): Bots6 52 rallies with AimCommit, `aim_uncommitted` 0. Studio block touch 11.4 % / stuff 4.3 % vs sim 8.1–10.8 / 4.2–6.6 → within ±10. Knife-edge pile gone (2 / 65 at 0–0.1 studs). 7 / 8 blocks server-resolved. Kill 68.6 % vs sim 58–59 % is **unresolved**, not noise: 1 σ ≈ 5.5 points at n = 70, so the gap is ≈ 1.7 σ. Also the configs differed (sim used Stillpoint, Studio didn't). Re-check with ~300 Studio attacks or decision-level parity (T-098). Was: OPEN — **Coder A, right after the R-037 lag Pass**, and build T-084's RecorderService as part of it (this is what it's for).
 - **Evidence:**
   - Studio 6v6 at difficulty 1, 17 rallies @ 75a67ed: **no block touch at all**, every attack scored.
   - The headless sim with the same brain (T-084 report, 884 attacks): block touch **41.3 %**, stuff-blocked 38.1 %.

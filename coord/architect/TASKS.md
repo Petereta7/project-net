@@ -37,7 +37,7 @@
 > T-067. **R-024 CLOSED @ 87c12b1; Coder A claimed T-067 (10:08 PM).**
 > **T-068 follow-up DONE @ a16f2e2 (reviewed 11:27 PM: R-039 / R-041 / A-043 fixed, freeze rows in, real-input freeze + click verified). T-068 still needs R-042 + the human's 2-player run (HUMAN.md).**
 > **T-068 ACCEPTED 12:03 AM (R-042 fixed; 2-player run owed by the human). T-080 ACCEPTED 12:17 AM. R-043 + A-045.1 + R-033 Fix 2 FIXED 12:36 AM. Next (re-ordered 12:48 AM — Coder A rightly noted T-082 needs T-081's BotBrain, and Coder B isn't running): **X-009 ✅ DONE 1:02 AM → T-081 ✅ ACCEPTED 1:43 AM → T-082 bot players in Studio (+ R-044) — code in 389d02b / 1f973f4, CI RED → **R-047 BLOCKER first (BotService type errors)** → R-046 → ✅ R-048 → ✅ T-082 bots use Stillpoint + Pass (b, c, a, R-044 contests) → **T-083 IN-GAME ✅ wiring ACCEPTED 5:12 AM @ 75a67ed (6v6 bots-vs-bots 17 rallies 0 rejections, rotation / formation / you+5 / R-052 label OK; owed: real-input bump-stance hand-off row, lag 0.1 run) → NOW: **R-055 (steps 1–2 done; main cause = latency → T-089; next: BotService block-jump timing vs MatchSim)** → T-088 ✅ 12:15 → T-089 Studio Pass PARTIAL 12:58 + R-061 ✅ in code → owed rows batch 2:24 PM ✅ (R-059, R-040, R-053, R-061 after fix 7559294; T-089 row 2 + R-033 touchdown → after R-064) → **NOW for A (2:28 PM): R-056 + R-057 (second human in Bots mode + human view): functional and not waiting on B. Then the Studio rows as B lands part 8 / R-064 / T-094.** (**3:22 PM: R-055 ✅ CLOSED (c349878). Fold A-056's lag 0.1 row (a human who jumps after a bot's commit can block it) into the R-064 Studio Pass's lag 0.1 run: same session.** 3:12 PM order for A: R-055 re-run ✅ → the R-064 Studio Pass (B's 5 rows: T-089 row 2 at lag 0 / 0.1, the R-033 touchdown rows, the apex row, bandwidth + no fall-back lines, lag 0.1; + R-067's check once B lands it) → R-056 + R-057 (with the `humanView` addendum).** Rule 7: the test rows come before the features.) (**2:56 PM: the human accidentally stopped the Studio playtest during your R-055 re-run.** Nothing in `src/` is affected. Start Play again and redo the run from a fresh Bots6 start; don't merge partial rallies from the stopped session into the ±10 numbers.) (2:34 PM: A claimed the T-090 Studio look at 2:25, before this order: fine, finish it now (shift / pre-dive / cover / no new rejections; part 8 only moves the hitter's aim). Then R-056 + R-057. The R-055 Bots6-vs-sim re-run still waits for part 8.) → **(rule 7: testing first, one batched Studio session) was: owed test rows — T-089 row 2 (forced-aim human blocks, 10 at lag 0 + 10 at lag 0.1) + R-061 row (force a server-resolved block on the local player), R-059 key-4 hold row, R-040 dive-stamina lag row, R-053 no already_blocked lines, R-033 Studio rows** → **T-090 Studio look + R-055 Bots6-vs-sim re-run (after B's T-090 part 7)** → **T-092 map check (after B)** → **T-096 part 2 set charge input + feel Pass (after B's part 1)** → then features: R-056 + R-057 (2nd human) → T-087 replay client → then cosmetics: **R-062** (server-resolved block visuals) → **T-091** (smooth bot movement) → **T-087 replays part 2 (menu, rigs, free camera; after T-086)** → R-056 second human in Bots mode (+ R-057 human view / queued-touch hand-off, same file) → R-033 Studio rows → R-035 → R-038 → T-078. (old:) **NEXT after the R-046 rows (claimed 4:02): T-083 IN-GAME — wire BotService to BotTeam (6v6 formations / rotation / ball calling / set choice / block / attack in Studio) + A-047 fair teams (human gets bot teammates) + Bot.PracticeDifficulty 0.6 + practice label fix; then the 6v6 and you+5 vs 6 Studio runs** → R-037 Zone-end lag row → (old note: T-082 owed Studio Pass + bot polish, incl. BOTS USE STILLPOINT IN GAME (human 2:33 AM) (you-vs-bots InputInject rally, Stillpoint vs jumping blocker, bot reset mid-freeze, lag run, R-044 contests; fix what the rallies show) → T-083 Studio part once Coder B's brain lands relative-motion hitbox sweeps (found by the bot sim) → R-035 toss prediction** (at lag 0.1 a normally-timed serve press whiffs). X-009 includes the serve hand trace + jump-toss hit check owed from R-043.**
-> **Lane B — Coder B (overnight order, updated 4:58 AM):** T-083 sim ✅ → R-049 / R-050 ✅ → **T-084 sim part ✅ ACCEPTED 4:58 AM** → R-051 ✅ 5:04 → R-053 ✅ 5:32 → **R-054 defence digs 1.1 % / serve never matters (step 1 diagnose first)** → **T-086 replays part 1 (human 7:20 AM: record + ReplayTrack + ReplayService)** → R-059 ✅ 10:47 → R-040 ✅ 11:08 → T-089 ✅ in code 11:34 → T-090 parts 1–6 ✅ 12:22 → T-090 part 7 ✅ 1:53 (window block + exact hitter view; robustness gap 0.5 pts) → **T-090 part 8 ✅ ACCEPTED 2:45 PM (e4ccc42; AimCommit 0.15)** → **R-064 ✅ FIXED in code 3:12 PM (c4c6a1e)** → **T-094 missed-ball detector (+ `match_record stillpoint=0` switch for Studio parity (A's R-055 note) + R-065 backup stale + R-067 unreliable RootReport + R-066 one-frame phase swings digs / side-out) (human 1:24: bots that could dig but don't)** → **T-090 part 9 block re-reads until take-off (A-056) + 9b min-max-arrival spot match (A-057, Q-022 block cover never arrives)** → **R-063 box-aware receive / dive planner (verified cause)** → **T-097 team intent board: bots communicate, coverage decided together, no fixed slots (human 1:58)** → **T-096 part 1 set charge + pitch tempo (human design 1:36) → part 3 bots use tempo / jump sets / double blocks** → **T-093 fast test tier** → **T-095 parallel sim runner (more tests at once)** → **T-092 Stillpoint map models divers (A-051)** → **T-085 stage 1 self-play tuning + BotReward (uses T-094 misses + T-095 runner)** → ~~A-048~~ (withdrawn 1:07, A-052) → R-040 → R-045 (+ rewindTime NaN guard) → R-058 TouchRequest budget → A-042 + R-033 Fix 1 → R-032. Studio Pass items stay with Coder A.
+> **Lane B — Coder B (overnight order, updated 4:58 AM):** T-083 sim ✅ → R-049 / R-050 ✅ → **T-084 sim part ✅ ACCEPTED 4:58 AM** → R-051 ✅ 5:04 → R-053 ✅ 5:32 → **R-054 defence digs 1.1 % / serve never matters (step 1 diagnose first)** → **T-086 replays part 1 (human 7:20 AM: record + ReplayTrack + ReplayService)** → R-059 ✅ 10:47 → R-040 ✅ 11:08 → T-089 ✅ in code 11:34 → T-090 parts 1–6 ✅ 12:22 → T-090 part 7 ✅ 1:53 (window block + exact hitter view; robustness gap 0.5 pts) → **T-090 part 8 ✅ ACCEPTED 2:45 PM (e4ccc42; AimCommit 0.15)** → **R-064 ✅ FIXED in code 3:12 PM (c4c6a1e)** → **T-094 missed-ball detector (+ `match_record stillpoint=0` switch for Studio parity (A's R-055 note) + R-065 backup stale + R-067 unreliable RootReport + R-066 one-frame phase swings digs / side-out) (human 1:24: bots that could dig but don't)** → **(3:45 PM re-order after the independent reviews) T-095 parallel sim runner (+ bootstrap CIs by match in the merged report; 60 matches / arm becomes the standard)** → **T-098 one shared BotDriver (sim = game) + R-066 fix (actions at the planned instant, phase randomisation)** → **R-068 trust tightening (claims vs RootAt, plausibility, per-player delay, flags in reports, epoch)** → **R-063 + R-069 one movement model, reflex press, commitDefence matching** → **T-090 part 9 block re-reads until take-off (A-056) + 9b min-max-arrival spot match (A-057, Q-022; also commitDefence)** → **T-097 team intent board: bots communicate, coverage decided together, no fixed slots (human 1:58)** → **T-096 part 1 set charge + pitch tempo (human design 1:36) → part 3 bots use tempo / jump sets / double blocks** → **T-093 fast test tier** → (T-095 moved up) → **T-092 Stillpoint map models divers (A-051)** → **T-085 stage 1 self-play tuning + BotReward (uses T-094 misses + T-095 runner)** → ~~A-048~~ (withdrawn 1:07, A-052) → R-040 → R-045 (+ rewindTime NaN guard) → R-058 TouchRequest budget → A-042 + R-033 Fix 1 → R-032. Studio Pass items stay with Coder A.
 > **Then R-038 Stillpoint freeze starts at the press (part of the ability, before T-078).**
 > **Then T-079 bug-class guards (30/60/144 fps rows, clock + float32 lint, malformed payloads) — lane B; Coder A if B isn't running.**
 > **Then T-078 spike SPIKED-style (human 10:25 PM: "make those changes once you finish the ability" — arm ×2.5 no wait, building wind-up, tuck on).**
@@ -2366,6 +2366,14 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   anything odd flagged as R-### candidates.
 
 ### T-085 — Self-play improvement toward a "godlike" bot: tune by playing itself, then (optionally) a learned policy (human)
+- **3:45 PM preconditions + guardrails (independent sim / AI reviews; binding):**
+  - **Preconditions:** R-066, T-098 (one driver), R-063 + R-069 (structural planning fixes). Tuning can't make an infeasible plan feasible; it would paper over it by inflating other parameters.
+  - **Common random numbers:** split `sim.rng` into one stream per purpose (serve, aim draw, read noise, timing noise…), reseeded per rally. Then a candidate and the champion play the same rallies, and comparisons are paired.
+  - **Score over randomised conditions:** clock phase, dt jitter, frame rate (30 / 60 / 144) and latency on. Disqualify a parameter set whose metrics move across phases by more than the bar.
+  - **Re-test the champion on held-out seeds** before adopting it (best-of-16 inflates its score).
+  - **Use point-level outcomes with a sequential test.** Unpaired, a 2-point win-rate gap needs ~225 matches per arm.
+  - **Prefer CMA-ES over a few parameters** to a GA (fewer evaluations), if B agrees after a pilot.
+  - **Before adoption:** a Studio decision-parity check (T-098 step 5), and compare exploit indicators vs the baseline: margin histograms, pre-dive dig %, contact-time spread.
 - **Status:** OPEN — **stage 1 lane B, queued after T-094 + T-095 + T-092** (human 1:24 PM: "how are we going to improve this reward system… try more things"). Stage 2 needs the human's go-ahead (compute / time).
 - **Updates (1:28 PM PST):**
   - **Evaluation runs on T-095's parallel runner.** Each generation plays its round-robin across all cores (or the cloud workflow if the
@@ -2393,8 +2401,7 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   (pure), used by stage 1's fitness, stage 2's training, and the T-084 logs:**
   - **Primary:** point won **+1**, point lost **−1**. The match result decides everything in the end, and the shaped terms below only speed
     up learning.
-  - **Shaped (small; the sum over a rally is capped at ±0.5 so it can never outweigh a point). Potential-based, so it can't change what the
-    best play is:**
+  - **Shaped (small; the sum over a rally is capped at ±0.5 so it can never outweigh a point). (3:45 PM correction: these are event bonuses, **not** potential-based, so they *can* change the best play. Keep them small and capped, and check that the champion's point win rate rises, not just its shaped score.):**
     - pass quality: the receive lands within 3 studs of the setter target (+0.1), scaled by distance;
     - set quality: the hitter can reach the ball at the apex of a full jump (+0.1);
     - attack: the target cell's predicted defender margin (the T-083 cell score), +0.15 max;
@@ -2574,7 +2581,43 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   8. **Performance:** 12 replay rigs at ≥ 60 fps on the client. Report the download time of a 30 s round and the server sampler ms.
 - **Acceptance:** the Pass rows pass with numbers in STATUS, and the pose / one-shot harnesses are unchanged for LiveSource.
 
+### T-098 — One bot driver for the sim and the game (shared BotDriver), so sim = game (independent review 3:45 PM)
+- **Status:** OPEN — **lane [B]**, after T-094 + T-095. The Studio decision-parity check is lane [A].
+- **Milestone:** M7 / AI
+- **Why:**
+  - MatchSim and BotService each have their own copy of `stepBody`, the commit pass and the replan (MatchSim.luau:1824–2006 vs BotService.luau:1044–1175). They have already drifted apart:
+    - sprint / walk speed: Config in the sim, Tune in the game, so Tune overrides only reach the game;
+    - dive stamina: the sim checks `canAfford`, the game doesn't;
+    - the contact window: the sim uses `sim.dt`, the game a fixed 1/60;
+    - timing noise: the sim scales by `w.dt`, the game by `FRAME`;
+    - touch latency: the sim judges every request at once, the game queues it 0.06 s (that's why R-065 is invisible in the sim).
+  - Every tuning number we take from the sim is only as good as this parity.
+  - The human was offered this at 1:00 PM; the review evidence makes it necessary, so it is queued.
+- **Spec:**
+  1. **A pure shared module `src/shared/BotDriver.luau`:** `stepBody`, `commitAims`, `commitCheck` and the replan entry. It talks only to a small adapter interface:
+     - the clock (game time + frame dt);
+     - the ball (live trajectory);
+     - touch sending (through BotLatency in **both** drivers);
+     - stamina (canAfford / spend);
+     - tunables (Tune.get in both);
+     - the recorder.
+  2. **Move it in steps.** `stepBody` first, then `commitAims`, then `commitCheck`, then replan. Each step is its own commit, with the full checks.
+  3. **R-066 fix inside it:** actions start at the planned instant (R-066 step 3).
+  4. **Parity trace test (Lune):** scripted inputs through both adapters (the MatchSim one and a BotService-shaped test adapter) → identical per-frame traces.
+  5. **Decision-level parity (Coder A, Studio):** log ~40 decision states in Studio (planner inputs + chosen action), replay them through the sim's brain, diff the decisions. Paired and near-deterministic, so it needs far fewer rallies than outcome parity.
+- **Done when:** no `stepBody` / commit / replan code is left in MatchSim or BotService, only adapters. The parity trace is identical. The sim runs at ≥ 90 % of its old speed. MatchLog replays still pass.
+
 ### T-097 — Bots talk to their teammates: a shared intent board, coverage decided together, no fixed defence slots (human)
+- **3:45 PM design addendum (independent game-AI review; binding):**
+  - **Negotiation = one ordered auction per team tick (10–15 Hz):**
+    - bots bid in arrival order;
+    - each bot reads the claims already posted ahead of it in the same pass, then posts its own.
+  - That is still bots talking: each claim is a message the next ones fill around. It also avoids the simultaneous-best-response failures: two bots both claiming the cut or both dropping it, yield deadlocks, oscillation. Coverage is submodular, so greedy in this order is near-optimal.
+  - **CallDelay** applies to how fast a bot reacts to a teammate's *change* of plan, not to every round of negotiation. A conflict must never cost 2 × CallDelay.
+  - **Freeze the lane-odds snapshot once per attack.** `laneOdds` scores cells against our own defenders' positions (BotBrain ~1755, BotTeam ~583), so moving defenders would otherwise change the odds they are chasing.
+  - **Claims lock at the hitter's visible commit moment.** Re-auction only on a new trajectory (a touch or a block).
+  - **One board for everything:** ball calling, block slots (T-096 part 3: 1–3 blockers), cut / tip cover, defence cells, the backup helper. Today four separate greedy allocators (call, readDefence, commitDefence, assignBlock) fight each other.
+  - **Reachability is a hard gate** (see the reachability test row).
 - **Status:** OPEN — **lane [B]**, after R-063 (it needs R-063's true reach to know what each bot can cover). Studio look and counts by
   **lane [A]**.
 - **Milestone:** M7 / AI
