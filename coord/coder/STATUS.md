@@ -4047,3 +4047,103 @@ added to HUMAN.md).
   - R-046's jumping-blocker X-009 rows;
   - R-037's Zone-end lag Pass.
 - **Proposal for R-044's contests:** BotDebug has no way to time a bot touch. Next iteration I'll add `BotDebug("touch", id, kind, t)`, which queues a bot touch for game time t through BotLatency, so the human-first contest can be timed to ±1 frame. Architect: say so if you'd rather it went another way.
+### T-083 — DONE (sim side; Studio Pass owed, lane A) @ 16adc5b (Coder B)
+- **New `src/shared/BotTeam.luau` (pure)**, used by `BotBrain.assign`. All numbers are in `Config.Bot` (+ `Bot.Formations`):
+  - **Team model:** the 5-1 lineup (slot 1 setter, 2 outside, 3 middle, 4 opposite, 5 outside, 6 middle). Court position =
+    `(slot − serverSlot) % 6 + 1`, so the server is in position 1 and a side-out rotates everyone one place. MatchSim's existing
+    `serverIdx` already *is* the rotation. Teams of 1–5 keep T-081's roles and base spots.
+  - **Base spots per phase:**
+    - serve receive: a **5-passer W filled by the non-setters**, setter at `SetterTarget`;
+    - defence: perimeter, front row at the net;
+    - transition: hitters to their approach spots, setter to its target;
+    - cover: a cup around our attacker.
+    - Side-relative coordinates: `X = side·x`, `Z = −side·r`.
+  - **Ball calling** (`BotTeam.call`):
+    - cost = reaction + run time to the contact point (+0.25 for a dive, +0.1 if the sprint empties stamina);
+    - ties within `CallTie` 0.05 s go by role priority (touch 1: outside > opposite > middle > setter);
+    - an owner hands off only when it's late by more than `HandOff` 0.05 s.
+    - Touch 2: the setter has absolute priority if it can reach the ball; otherwise "out of system", the fastest other bot sets.
+  - **Set choice** (`BotTeam.chooseSet`):
+    - options are outside / opposite / middle (front row) and pipe (back-row outside);
+    - an option is *ready* if the hitter can be at its approach spot ≥ 0.6 s before the set comes down (the real `buildSet` path);
+    - each opposing front-row blocker who can get to that net point in time costs 0.6;
+    - a pass landing > 6 studs from the setter target forbids the quick and adds +0.5 to the outside.
+    - Pins sit at Z = ±(halfWidth − 3), 7 studs off the net (at 4, about 1 set in 10 drifted over the net outside the antenna).
+  - **Block:**
+    - the read is the opponents' earliest `planAttack` on the visible set: their positions and the trajectory only, never a hidden charge;
+    - predicted spike = a straight spike from there to mid-depth;
+    - `BotBrain.blockPlan` picks the standing charge that puts the box centre at the predicted net-crossing height and jumps so the
+      apex lands on the crossing;
+    - up to 2 front-row blockers; T-081's tap block is the fallback when there's nothing to read.
+  - **Attack target** (`BotBrain.targets` / `attackAim`):
+    - a 4-stud grid over the opponent's court;
+    - each cell's `buildSpikeTo` path is scored by `BotTeam.pathMargin`: the smallest (defender time − ball time) over the low part
+      of the path, counting receive reach 4.6 and a dive (≈ 16.7 studs, 0.245 s into the lunge);
+    - the hitter picks the best cell and skips paths that a block box touches (StillpointMath on MatchSim's `mapDefenders`);
+    - Stillpoint is used when it's ready and the best margin is < 0.25 s.
+  - **Serve (6v6):**
+    - floater: of a yaw / pitch grid, the in-court landing farthest from every receiver;
+    - jump serve: `attackAim` at the contact.
+    - Teams of 1–5 keep T-081's random serve aim: with ≤ 5 receivers the seam serve aced 42–56 %.
+  - **Difficulty:** `Bot.Difficulty` (Config + TuneList, default **1**). At 1, frame / aim noise and added reaction are 0; `(1 − d)`
+    scales T-081's noise back in, plus up to `ExtraReaction` 0.15 s. `World.difficulty` / `MatchSim opts.difficulty` override it.
+    Hitboxes and speeds are never touched.
+- **Bug found by the 6v6 run (fixed, `src/shared/FreezeClock.luau`):**
+  - `FreezeClock.shift` inside a freeze computed `t − (before + (t − start))`, which came out 1 ulp below the instant the previous
+    frame saw. Game time stepped back 112.58333333332983 → …82 at a Stillpoint start, and MatchSim's clock invariant fired.
+  - It now returns the freeze's instant exactly.
+  - Regression test pinned to that match's freeze history (`Stillpoint.spec`). It fails on the old code and passes on the new.
+- **Tests:**
+  - `tests/BotTeam.spec.luau` (11):
+    - rotation is a permutation, the server is in position 1, a side-out rotates clockwise;
+    - every rotation × receive / defence / transition spot is inside its own court and no two spots are shared; all five W spots
+      are filled;
+    - formations mirror between the teams;
+    - ball calling: equal cost → role priority; touch 2 → setter; the owner keeps the ball / hands off;
+    - in `assign`: two bots equidistant from the ball → the hitter takes it, not the setter;
+    - set choice against a block count, a bad pass, not ready;
+    - block timing: apex = net crossing ± 1 frame, the ball is inside the box, not in the wipe band;
+    - attack target = the max-margin cell against a hand-built defence, and the aim lands on that cell;
+    - difficulty 1 → no noise, 0 → noise;
+    - the seam serve.
+  - `MatchSim.spec`:
+    - new **6v6 at max difficulty, 100 rallies at 60 fps: 0 violations**;
+    - the CI batches alternate difficulty 1 / 0, so T-081's noise path and blocks / dives stay covered.
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · lune **632 passed, 0 failed** ✅ (about +15 s, measured with a report running in
+  parallel) · rojo build ✅ · `tools/analyze.sh` 0 errors ✅ (only the known DeprecatedApi warning).
+- **Reports** (`lune run tools/match_report <n> 60 team6` is new; real cooldown, random seeds):
+
+      6v6, max difficulty                      before T-083 (1000)    after (2000)
+      side-out                                 81.8 %                 57.1 %
+      ace / serve fault                        0.1 % / 1.9 %          0.0 % / 0.0 %
+      spike kill                               41.8 %                 36.9 %
+      spikes blocked                           15.0 %                 29.8 %
+      wipes / blocks                           84 % (217/258)         8 % (74/899)
+      out                                      20.9 %                 3.0 %
+      touches / rally                          4.94                   4.50
+      Team 1..6 mix (1000): ace 20.5 % (T-081 21.0 %), wipes 28 % of blocks (T-081 76 %), kill 42.0 %, 0 violations.
+
+  - **T-081's three numbers:**
+    - wipes were the tap block jumping too low. The charge now centres the box on the predicted crossing.
+    - the 6v6 ace rate fell to 0 once the receive W covered the setter's spot; it stays ~21 % in small teams.
+    - dives / receives: 0.49 in 6v6.
+  - Bot spikes still kill 37 %. Against a 140 stud/s spike, the best open cell's margin is 0.2–0.5 s even with dives counted, so the
+    defence can't close every hole. That's a court / speed balance question for later, not brain error.
+- **R-### candidate (pre-existing class, still there after R-046):**
+  - a red Stillpoint pick grazed by a moving blocker's box (nearest miss ≤ 0.02 stud) is blocked.
+  - 1 in 2000 6v6 rallies: `lune run tools/match_report 50 60 69232201 6`, rally 46.
+  - Same as T-081's candidate, smaller after R-046's relative sweep. Not loosened.
+- **Rebase note:** merged onto Coder A's T-082 "bots use Stillpoint" + R-048. `Bot.Difficulty` now serves both (A's
+  max-margin Stillpoint pick and T-083's noise); MatchSim keeps A's payload-built `mapDefenders`. Checks re-run after the
+  rebase: lune **642 passed, 0 failed**, rojo build ✅, analyze 0 errors.
+- **BotService:** not edited (lane A). Its `World` has no `difficulty` and its views have no `position`, so it gets Difficulty 1 (no
+  noise) and slot-as-position. It stays on T-081 roles (`hitter` / `def`): 6v6 formations work, but set choice falls back to the
+  nearest hitter.
+  - **For Coder A:** use `BotTeam.roleFor`, pass `position` and receivers to `serveTask`, and use `attackAim` for the spike aim.
+  - `BotView.team` is still `string` (A's R-047 note), left alone.
+- **Studio Pass owed (lane A):** 6 bots vs 6 bots for 3 min, and you + 5 bots vs 6 bots. Report rally length, errors, console, and a
+  capture of the serve-receive formation.
+- **Not done / follow-ups:** tip / feint against a closed block (MatchSim has no Feint request yet); Zone use is still the sim's
+  "activate at full" rule; the bot's Stillpoint pick is still MatchSim's random red / blue choice.
+- **Tools:** `tools/match_report <n> <fps> team<N>` (fixed team size), `tools/match_one [seed] [team] [rallies] [difficulty]`.
+- **Next for Coder B:** T-084 match recording + replay.
