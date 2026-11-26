@@ -11,7 +11,7 @@ local RigFK = {}
 
 local V = Vector3.new
 -- joint = { name, parent part, child part, a0 (parent attachment), a1 (child attachment) }
-local JOINTS = {
+local CLASSIC_JOINTS = {
 	{ "Root", "HumanoidRootPart", "LowerTorso", V(0, -1.05, 0), V(0, -0.21, 0) },
 	{ "Waist", "LowerTorso", "UpperTorso", V(0, 0.21, 0), V(0, -0.84, 0) },
 	{ "Neck", "UpperTorso", "Head", V(0, 0.84, 0), V(0, -0.5567, 0) },
@@ -28,7 +28,7 @@ local JOINTS = {
 	{ "RightAnkle", "RightLowerLeg", "RightFoot", V(0, -0.5745, 0), V(0, 0.107, 0) },
 	{ "LeftAnkle", "LeftLowerLeg", "LeftFoot", V(0, -0.5745, 0), V(0, 0.107, 0) },
 }
-local SIZES = {
+local CLASSIC_SIZES = {
 	HumanoidRootPart = V(2, 2.1, 1),
 	LowerTorso = V(2, 0.4201, 1),
 	UpperTorso = V(2, 1.68, 1),
@@ -48,13 +48,67 @@ local SIZES = {
 }
 RigFK.HIP_HEIGHT = 2.1
 
+-- T-066 pass 2: the rig every player spawns with since T-062 (Avatar scales normalized; HipHeight 2.0, the classic
+-- rig's heights x ~0.952, depth unchanged, bigger head). Attachments dumped from a Play session, 2026-11-25. The dive
+-- is fitted on this one (the classic rig sat its prone body ~0.05 higher than the live one).
+local T062_JOINTS = {
+	{ "Root", "HumanoidRootPart", "LowerTorso", V(0, -1, 0), V(0, -0.2, 0) },
+	{ "Waist", "LowerTorso", "UpperTorso", V(0, 0.2, 0), V(0, -0.8, 0) },
+	{ "Neck", "UpperTorso", "Head", V(0, 0.8, 0), V(0, -0.586, 0) },
+	{ "RightShoulder", "UpperTorso", "RightUpperArm", V(1, 0.563, 0), V(-0.5, 0.3943, 0) },
+	{ "LeftShoulder", "UpperTorso", "LeftUpperArm", V(-1, 0.563, 0), V(0.5, 0.3943, 0) },
+	{ "RightElbow", "RightUpperArm", "RightLowerArm", V(0, -0.3342, 0), V(0, 0.2586, 0) },
+	{ "LeftElbow", "LeftUpperArm", "LeftLowerArm", V(0, -0.3341, 0), V(0, 0.2587, 0) },
+	{ "RightWrist", "RightLowerArm", "RightHand", V(0, -0.5009, 0), V(0, 0.125, 0) },
+	{ "LeftWrist", "LeftLowerArm", "LeftHand", V(0, -0.5009, 0), V(0, 0.125, 0) },
+	{ "RightHip", "LowerTorso", "RightUpperLeg", V(0.5, -0.2, 0), V(0, 0.4208, 0) },
+	{ "LeftHip", "LowerTorso", "LeftUpperLeg", V(-0.5, -0.2, 0), V(0, 0.4208, 0) },
+	{ "RightKnee", "RightUpperLeg", "RightLowerLeg", V(0, -0.4009, 0), V(0, 0.3792, 0) },
+	{ "LeftKnee", "LeftUpperLeg", "LeftLowerLeg", V(0, -0.4011, 0), V(0, 0.379, 0) },
+	{ "RightAnkle", "RightLowerLeg", "RightFoot", V(0, -0.5472, 0), V(0, 0.1019, 0) },
+	{ "LeftAnkle", "LeftLowerLeg", "LeftFoot", V(0, -0.5472, 0), V(0, 0.1019, 0) },
+}
+local T062_SIZES = {
+	HumanoidRootPart = V(2, 2, 1),
+	LowerTorso = V(2, 0.4001, 1),
+	UpperTorso = V(2, 1.6, 1),
+	Head = V(1.1962, 1.2029, 1.1979),
+	RightUpperArm = V(1, 1.1687, 1),
+	LeftUpperArm = V(1, 1.1687, 1),
+	RightLowerArm = V(1, 1.0519, 1),
+	LeftLowerArm = V(1, 1.0519, 1),
+	RightHand = V(1, 0.3001, 1),
+	LeftHand = V(1, 0.3001, 1),
+	RightUpperLeg = V(1, 1.2166, 1),
+	LeftUpperLeg = V(1, 1.2166, 1),
+	RightLowerLeg = V(1, 1.1931, 1),
+	LeftLowerLeg = V(1, 1.1931, 1),
+	RightFoot = V(1, 0.3, 1),
+	LeftFoot = V(1, 0.3, 1),
+}
+
+export type RigName = "Classic" | "T062"
+type RigDef = { joints: { any }, sizes: { [string]: Vector3 }, hipHeight: number, rootHalf: number }
+local RIGS: { [string]: RigDef } = {
+	Classic = { joints = CLASSIC_JOINTS, sizes = CLASSIC_SIZES, hipHeight = 2.1, rootHalf = 1.05 },
+	T062 = { joints = T062_JOINTS, sizes = T062_SIZES, hipHeight = 2, rootHalf = 1 },
+}
+-- Classic is the default (the serve / spike / recharge fits were made on it).
+RigFK.HIP_HEIGHT = RIGS.Classic.hipHeight
+
 -- The rig (part CFrames + sizes) and the world joint positions for `pose`, clamped to §8 as BodyAnimator writes it
--- (`cocking` = the spike's shoulder exception). The HumanoidRootPart stands upright at the origin facing -Z.
-function RigFK.fk(pose: PoseMath.Pose, cocking: boolean?): (PoseMetrics.Rig, { [string]: Vector3 })
+-- (`cocking` = the spike's shoulder exception). The HumanoidRootPart stands upright at the origin facing -Z, feet on
+-- Y 0. `rigName` picks the rig (default Classic).
+function RigFK.fk(
+	pose: PoseMath.Pose,
+	cocking: boolean?,
+	rigName: RigName?
+): (PoseMetrics.Rig, { [string]: Vector3 })
+	local def = RIGS[rigName or "Classic"]
 	pose = PoseMath.clampPose(pose, cocking)
-	local cfs: { [string]: CFrame } = { HumanoidRootPart = CFrame.new(0, RigFK.HIP_HEIGHT + 1.05, 0) }
+	local cfs: { [string]: CFrame } = { HumanoidRootPart = CFrame.new(0, def.hipHeight + def.rootHalf, 0) }
 	local joints: { [string]: Vector3 } = {}
-	for _, j in JOINTS do
+	for _, j in def.joints do
 		local name, p0, p1, a0, a1 = j[1], j[2], j[3], j[4], j[5]
 		local parent = cfs[p0]
 		local t = PoseMath.toCFrame(name, pose[name] or {})
@@ -63,7 +117,7 @@ function RigFK.fk(pose: PoseMath.Pose, cocking: boolean?): (PoseMetrics.Rig, { [
 	end
 	local rig: PoseMetrics.Rig = {}
 	for name, cf in cfs do
-		rig[name] = { cf = cf, size = SIZES[name] }
+		rig[name] = { cf = cf, size = def.sizes[name] }
 	end
 	return rig, joints
 end

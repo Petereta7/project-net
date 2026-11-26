@@ -36,6 +36,17 @@ export type Timeline = {
 
 -- Tools may swap key poses (expanded, unmirrored) to try values without editing Config.
 DiveSample.overrides = {} :: { [string]: PoseMath.Pose }
+-- ... and the timeline numbers (Config is frozen): DivePhases and DiveLegDrop.
+DiveSample.phases = nil :: PoseMath.DivePhases?
+DiveSample.legDrop = nil :: number?
+
+local function phases(): PoseMath.DivePhases
+	return DiveSample.phases or Config.Anim.DivePhases
+end
+
+local function legDrop(): number
+	return DiveSample.legDrop or Config.Anim.DiveLegDrop
+end
 
 local function pose(name: string, mirror: boolean): PoseMath.Pose
 	local p = DiveSample.overrides[name] or PoseMath.expand(Config.Anim.Poses[name])
@@ -48,7 +59,7 @@ function DiveSample.timeline(mirror: boolean, from: PoseMath.Pose?, total: numbe
 	local t = total or DiveSample.TOTAL
 	local ready = PoseMath.footPlant(pose("Ready", mirror))
 	local keys: { PoseMath.Key } = {}
-	for i, k in PoseMath.diveKeys(t, anim.DivePhases) do
+	for i, k in PoseMath.diveKeys(t, phases()) do
 		local p = if k.pose == "@from"
 			then from or ready
 			elseif k.pose == "Ready" then ready
@@ -57,8 +68,8 @@ function DiveSample.timeline(mirror: boolean, from: PoseMath.Pose?, total: numbe
 	end
 	local legs = PoseMath.diveLegKeys(
 		t,
-		anim.DivePhases,
-		{ Drop = anim.DiveLegDrop, BounceTime = anim.DiveLegBounceTime, Bounce = anim.DiveLegBounce },
+		phases(),
+		{ Drop = legDrop(), BounceTime = anim.DiveLegBounceTime, Bounce = anim.DiveLegBounce },
 		pose("DiveLand", mirror),
 		pose("DiveSlide", mirror)
 	)
@@ -74,6 +85,13 @@ function DiveSample.pose(tl: Timeline, t: number): PoseMath.Pose
 		end
 	end
 	return p
+end
+
+-- T-066 pass 2: the dive is measured on the rig players spawn with (RigFK T062), not the classic one.
+DiveSample.RIG = "T062" :: RigFK.RigName
+
+function DiveSample.fk(p: PoseMath.Pose): PoseMetrics.Rig
+	return (RigFK.fk(p, nil, DiveSample.RIG))
 end
 
 -- Lowest world Y of a part's box.
@@ -155,6 +173,8 @@ export type Report = {
 	maxWaist: number, -- in the slide window
 	minHand: number,
 	minHandAt: number,
+	minForearm: number, -- lowest forearm point, whole dive (live forearms went 0.2 into the floor in pass 1's rig)
+	minForearmAt: number,
 	maxHandSlide: number, -- highest the lower hand gets over the slide window (hands planted, pushing back)
 	minLeg: number, -- slide window (legs on the floor)
 	minLegAt: number,
@@ -173,9 +193,9 @@ local LEGS = { "LeftUpperLeg", "LeftLowerLeg", "LeftFoot", "RightUpperLeg", "Rig
 -- Sample the whole dive at FPS and measure everything T-066 asks for.
 function DiveSample.report(tl: Timeline): Report
 	local dt = 1 / DiveSample.FPS
-	local phases = Config.Anim.DivePhases
-	local slideFrom = phases.Land + Config.Anim.DiveLegDrop
-	local slideTo = PoseMath.diveRecoverAt(DiveSample.TOTAL, phases)
+	local ph = phases()
+	local slideFrom = ph.Land + legDrop()
+	local slideTo = PoseMath.diveRecoverAt(DiveSample.TOTAL, ph)
 	local rep: Report = {
 		minSpeed = {},
 		minSpeedAt = {},
@@ -189,6 +209,8 @@ function DiveSample.report(tl: Timeline): Report
 		maxWaist = -math.huge,
 		minHand = math.huge,
 		minHandAt = 0,
+		minForearm = math.huge,
+		minForearmAt = 0,
 		maxHandSlide = -math.huge,
 		minLeg = math.huge,
 		minLegAt = 0,
@@ -204,7 +226,7 @@ function DiveSample.report(tl: Timeline): Report
 	for i = 0, n do
 		local t = i * dt
 		local p = DiveSample.pose(tl, t)
-		local rig = RigFK.fk(p)
+		local rig = DiveSample.fk(p)
 		if prev then
 			for _, name in DiveSample.UPPER do
 				local speed = DiveSample.angleBetween(name, prev[name] or {}, p[name] or {}) / dt
@@ -238,6 +260,10 @@ function DiveSample.report(tl: Timeline): Report
 		local handLow = math.min(DiveSample.lowest(rig.RightHand), DiveSample.lowest(rig.LeftHand))
 		if handLow < rep.minHand then
 			rep.minHand, rep.minHandAt = handLow, t
+		end
+		local armLow = math.min(DiveSample.lowest(rig.RightLowerArm), DiveSample.lowest(rig.LeftLowerArm))
+		if armLow < rep.minForearm then
+			rep.minForearm, rep.minForearmAt = armLow, t
 		end
 		local legLow = math.huge
 		for _, name in LEGS do

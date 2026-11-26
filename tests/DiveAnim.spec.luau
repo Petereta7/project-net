@@ -110,19 +110,35 @@ return function(test)
 		"T-066 two-handed platform: hands together from just after the lunge key to the contact; one-arm reach fails",
 		function()
 			local from, to = PHASES.Lunge + 0.02, PHASES.Flight
-			local function maxGap(): number
-				local tl = DiveSample.timeline(false)
-				local m = 0
+			-- returns the widest surface gap and the closest hand centres (side by side = 1.0; much less = crossed)
+			local function maxGap(start: PoseMath.Pose?): (number, number)
+				local tl = DiveSample.timeline(false, start)
+				local m, c = 0, math.huge
 				for i = math.ceil(from * 60 - 1e-9), math.floor(to * 60 + 1e-9) do
-					m = math.max(m, DiveSample.handGap((RigFK.fk(DiveSample.pose(tl, i / 60)))))
+					local rig = DiveSample.fk(DiveSample.pose(tl, i / 60))
+					m = math.max(m, DiveSample.handGap(rig))
+					c = math.min(
+						c,
+						((rig.RightHand.cf :: CFrame).Position - (rig.LeftHand.cf :: CFrame).Position).Magnitude
+					)
 				end
-				return m
+				return m, c
 			end
-			expect.truthy(maxGap() <= 0.3, `hands {maxGap()} apart`)
+			-- T-066 pass 2: the spline's lunge tangent depends on the pose the dive starts from. Live, a dive from Roblox's
+			-- idle (elbows ~20 / 12, shoulders ~0) measured 0.36 at the lunge with keys that gave 0.23 from Ready, so the
+			-- check runs from both and keeps 0.15 of margin under the spec's 0.3.
+			for label, start in
+				{ ready = false, idle = { RightElbow = { pitch = 20 }, LeftElbow = { pitch = 12 } } } :: any
+			do
+				local gap, centres = maxGap(if start then start else nil)
+				expect.truthy(gap <= 0.15, `hands {gap} apart (from {label})`)
+				expect.truthy(centres >= 0.85, `hands crossed: centres {centres} apart (from {label})`)
+			end
 			for _, mirror in { false, true } do
 				local tl = DiveSample.timeline(mirror)
 				-- then they part to about shoulder width before the floor
-				local apart = DiveSample.handGap((RigFK.fk(DiveSample.pose(tl, PHASES.HandsFloor + 0.01))))
+				local apart =
+					DiveSample.handGap((DiveSample.fk(DiveSample.pose(tl, PHASES.HandsFloor + 0.01))))
 				expect.truthy(apart > 0.8, `hands part before the floor ({apart})`)
 			end
 			-- the pre-T-066 one-arm reach (R shoulder 165 / L 155, no adduction) fails the same check
@@ -133,7 +149,7 @@ return function(test)
 			oldFlight.RightShoulder, oldFlight.LeftShoulder = { pitch = 175 }, { pitch = 150 }
 			oldFlight.RightElbow, oldFlight.LeftElbow = { pitch = 0 }, { pitch = 30 }
 			DiveSample.overrides.DiveLunge, DiveSample.overrides.DiveFlight = oldLunge, oldFlight
-			local old = maxGap()
+			local old = maxGap(nil)
 			DiveSample.overrides.DiveLunge, DiveSample.overrides.DiveFlight = nil, nil
 			expect.truthy(old > 0.3, `old one-arm keys measure {old}`)
 		end

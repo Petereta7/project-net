@@ -851,7 +851,7 @@ local Config = {
 				Root = { pitch = -45, roll = 8, offset = Vector3.new(0, 0.1, 0) },
 				Waist = { pitch = -2, roll = 6, yaw = 8 }, -- T-046: pitch ~0 for the 45 trunk; T-066 roll / yaw toward the ball
 				Neck = { pitch = 45, yaw = -6 }, -- T-066: chin up (face ~level)
-				Shoulders = { pitch = 100, roll = -20, yaw = 40 }, -- T-066 fit: hands 0.13 apart
+				Shoulders = { pitch = 100, roll = -26, yaw = 40 }, -- T-066 pass 2: roll -26 (was -20): hands <= 0.08 apart from Ready or idle
 				Elbows = { pitch = 10 },
 				Wrists = { pitch = 0 },
 				RightHip = { pitch = 70 },
@@ -865,7 +865,7 @@ local Config = {
 				Root = { pitch = -86, roll = 4, offset = Vector3.new(0, -1.1, 0) }, -- T-046: -86 for the 80 trunk
 				Waist = { pitch = 5, roll = 3, yaw = 4 },
 				Neck = { pitch = 55, yaw = -2 },
-				Shoulders = { pitch = 150, roll = -30, yaw = -10 }, -- T-066 fit: hands 0.07 apart
+				Shoulders = { pitch = 150, roll = -32, yaw = -10 }, -- T-066 pass 2: roll -32 (was -30), platform held to contact
 				Elbows = { pitch = 25 },
 				Wrists = { pitch = -10 },
 				Hips = { pitch = -5 },
@@ -883,8 +883,10 @@ local Config = {
 				Knees = { pitch = -30 },
 				Ankles = { pitch = -40 },
 			},
-			DiveLand = { -- R-021: Root Y -1.57 (chest and legs hovered 0.19 at -1.4)
-				Root = { pitch = -97, roll = -1.5, offset = Vector3.new(0, -1.45, 0) },
+			-- T-066 pass 2: the prone Root Y values below are fitted on the T-062 rig players spawn with (HipHeight 2.0,
+			-- tests/RigFK "T062"); the classic rig sat ~0.1 higher, so live the body was 0.07-0.13 into the floor.
+			DiveLand = { -- R-021: Root Y -1.57 (chest and legs hovered 0.19 at -1.4). T-066 pass 2: -1.365 (was -1.45)
+				Root = { pitch = -97, roll = -1.5, offset = Vector3.new(0, -1.365, 0) },
 				Waist = { pitch = 8, roll = -2, yaw = -1 }, -- T-066: the arch builds as the chest lands
 				Neck = { pitch = 53, yaw = 5 },
 				Shoulders = { pitch = 180, roll = -3 }, -- T-066 fit (tools/dive_fit): hands on the floor
@@ -895,7 +897,7 @@ local Config = {
 				Ankles = { pitch = -40 },
 			},
 			DiveWave = { -- T-066: chest -> stomach -> hips wave, back arched
-				Root = { pitch = -93, roll = 1.5, offset = Vector3.new(0, -1.57, 0) },
+				Root = { pitch = -93, roll = 1.5, offset = Vector3.new(0, -1.47, 0) }, -- T-066 pass 2: -1.47 (was -1.57)
 				Waist = { pitch = 22, roll = 2, yaw = 1 }, -- T-066: back arched (Waist + = extension; chest up, face ~level)
 				Neck = { pitch = 55, yaw = 2 },
 				Shoulders = { pitch = 150, roll = -35 }, -- T-066 fit (tools/dive_fit): hands on the floor, pushing back
@@ -906,7 +908,7 @@ local Config = {
 				Ankles = { pitch = -35 },
 			},
 			DiveSlide = { -- the hands push back to slide; the arch slowly relaxes toward DiveSlideEnd
-				Root = { pitch = -90, roll = -2, offset = Vector3.new(0, -1.57, 0) },
+				Root = { pitch = -90, roll = -2, offset = Vector3.new(0, -1.47, 0) }, -- T-066 pass 2: -1.47 (was -1.57)
 				Waist = { pitch = 25, roll = -1.5, yaw = -1 },
 				Neck = { pitch = 54, yaw = -2 },
 				Shoulders = { pitch = 120, roll = -19 }, -- T-066 fit (tools/dive_fit): hands on the floor
@@ -917,7 +919,7 @@ local Config = {
 				Ankles = { pitch = -30 }, -- T-054: toes pointed back (was -40)
 			},
 			DiveSlideEnd = { -- T-066: end of the slide (recovery start): arch relaxed, hands pushed back past the head
-				Root = { pitch = -87, roll = 2, offset = Vector3.new(0, -1.5, 0) },
+				Root = { pitch = -87, roll = 2, offset = Vector3.new(0, -1.4, 0) }, -- T-066 pass 2: -1.4 (was -1.5)
 				Waist = { pitch = 18, roll = 1.5, yaw = 0.5 },
 				Neck = { pitch = 50, yaw = -5 },
 				Shoulders = { pitch = 120, roll = -23 }, -- T-066 fit (tools/dive_fit): hands on the floor
@@ -928,7 +930,7 @@ local Config = {
 				Ankles = { pitch = -30 },
 			},
 			DiveHandsUnder = { -- recovery: hands under the shoulders, elbows bent, chest up
-				Root = { pitch = -88, offset = Vector3.new(0, -1.1, 0) },
+				Root = { pitch = -88, offset = Vector3.new(0, -1, 0) }, -- T-066 pass 2: -1.0 (was -1.1)
 				Waist = { pitch = 10 },
 				Neck = { pitch = 45, yaw = -2 },
 				Shoulders = { pitch = 115, roll = 2 }, -- T-066 fit (tools/dive_fit): hands on the floor under the shoulders

@@ -24,14 +24,15 @@ for _, mirror in { false, true } do
 	if process.args[1] == "frames" and not mirror then
 		for i = 0, math.floor(tl.finish * 60) do
 			local t = i / 60
-			local rig = RigFK.fk(DiveSample.pose(tl, t))
+			local rig = DiveSample.fk(DiveSample.pose(tl, t))
 			print(
 				string.format(
-					"%.3f gap %.2f face %+6.1f hand %+.3f chest %+.3f belly %+.3f thighTop %+.3f",
+					"%.3f gap %.2f face %+6.1f hand %+.3f fore %+.3f chest %+.3f belly %+.3f thighTop %+.3f",
 					t,
 					DiveSample.handGap(rig),
 					DiveSample.facePitch(rig),
 					math.min(DiveSample.lowest(rig.RightHand), DiveSample.lowest(rig.LeftHand)),
+					math.min(DiveSample.lowest(rig.RightLowerArm), DiveSample.lowest(rig.LeftLowerArm)),
 					DiveSample.lowest(rig.UpperTorso),
 					DiveSample.lowest(rig.LowerTorso),
 					math.min(
@@ -57,7 +58,11 @@ for _, mirror in { false, true } do
 		)
 	end
 	print(`  hands gap max (0.05-0.25) {f(rep.maxGap)}   face min {f(rep.minFace)} @ {f(rep.minFaceAt)}`)
-	print(`  slide Waist max {f(rep.maxWaist)}   lowest hand {f(rep.minHand)} @ {f(rep.minHandAt)}`)
+	print(
+		`  slide Waist max {f(rep.maxWaist)}   lowest hand {f(rep.minHand)} @ {f(rep.minHandAt)}   hands planted max {f(
+			rep.maxHandSlide
+		)}   lowest forearm {f(rep.minForearm)} @ {f(rep.minForearmAt)}`
+	)
 	print(
 		`  legs: slide {f(rep.minLeg)} @ {f(rep.minLegAt)} .. {f(rep.maxLegSlide)}   whole dive min {f(
 			rep.minLegAll
