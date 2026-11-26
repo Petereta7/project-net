@@ -45,16 +45,26 @@ local function ownRoot(): BasePart?
 	return if root and root:IsA("BasePart") then root else nil
 end
 
+local function pauseCharacter(character: Instance?)
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local animator = humanoid and humanoid:FindFirstChildOfClass("Animator")
+	if animator then
+		for _, track in animator:GetPlayingAnimationTracks() do
+			pausedTracks[track] = track.Speed
+			track:AdjustSpeed(0)
+		end
+	end
+end
+
 local function pauseTracks()
 	for _, p in Players:GetPlayers() do
-		local character = p.Character
-		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-		local animator = humanoid and humanoid:FindFirstChildOfClass("Animator")
-		if animator then
-			for _, track in animator:GetPlayingAnimationTracks() do
-				pausedTracks[track] = track.Speed
-				track:AdjustSpeed(0)
-			end
+		pauseCharacter(p.Character)
+	end
+	-- T-088: practice bots play locomotion tracks too (BotLocomotion)
+	local bots = Workspace:FindFirstChild("NetBots")
+	for _, rig in if bots then bots:GetChildren() else {} do
+		if rig:IsA("Model") then
+			pauseCharacter(rig)
 		end
 	end
 end

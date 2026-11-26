@@ -64,6 +64,7 @@ local Tune = require(ReplicatedStorage.Shared.Tune)
 local Types = require(ReplicatedStorage.Shared.Types)
 local ActionController = require(script.Parent.ActionController)
 local BallRenderer = require(script.Parent.BallRenderer)
+local BotLocomotion = require(script.Parent.BotLocomotion)
 local CharacterController = require(script.Parent.CharacterController)
 local ContactFeedback = require(script.Parent.ContactFeedback)
 
@@ -302,6 +303,12 @@ local function getState(character: Model): CharState?
 	return st
 end
 
+-- T-088: a practice bot's root is anchored (its AssemblyLinearVelocity reads 0), so bots use the velocity BotLocomotion
+-- observes from the replicated root position. Players keep the real velocity.
+local function velocityOf(st: CharState): Vector3
+	return BotLocomotion.velocity(st.character) or st.root.AssemblyLinearVelocity
+end
+
 local function isAirborne(st: CharState, isLocal: boolean): boolean
 	if isLocal then
 		return st.humanoid.FloorMaterial == Enum.Material.Air
@@ -335,7 +342,7 @@ local function fitToAir(st: CharState, shot: OneShot, fit: { Contact: string, Un
 	local cut = Tune.get("Jump.FloatGravityCut")
 	local tLand = JumpMath.timeToLand(
 		st.root.Position.Y - st.takeoffY,
-		st.root.AssemblyLinearVelocity.Y,
+		velocityOf(st).Y,
 		g,
 		JumpMath.windowFromTime(Tune.get("Jump.FloatTime"), g, cut),
 		cut
@@ -807,7 +814,7 @@ end
 
 local function stepCharacter(st: CharState, isLocal: boolean, now: number, dt: number, ballPos: Vector3?)
 	local airborne = isAirborne(st, isLocal)
-	local velocity = st.root.AssemblyLinearVelocity
+	local velocity = velocityOf(st)
 	if not airborne then
 		st.groundY = st.root.Position.Y -- R-034: the take-off height for the spike's air fit
 	end

@@ -1059,6 +1059,32 @@ function PoseMath.shuffleWeight(speed: number, fadeSpeed: number): number
 	return math.clamp(speed / math.max(fadeSpeed, 1e-3), 0, 1)
 end
 
+-- T-088: a practice bot's root is anchored and moved by CFrame (BotService), so its AssemblyLinearVelocity reads 0.
+-- The client observes it instead: the finite difference of the replicated root position, exponentially smoothed
+-- with time constant `tau` (s; frame-rate independent). `dt <= 0` keeps `prevVel`; no previous position, or a move
+-- of more than `maxStep` studs in one frame (a teleport / respawn, Net.MaxRootStep), gives zero.
+function PoseMath.observedVelocity(
+	prevPos: Vector3?,
+	pos: Vector3,
+	dt: number,
+	prevVel: Vector3,
+	tau: number,
+	maxStep: number
+): Vector3
+	if dt <= 0 then
+		return prevVel
+	end
+	if prevPos == nil then
+		return Vector3.zero
+	end
+	local d = pos - prevPos
+	if d.Magnitude > maxStep then
+		return Vector3.zero
+	end
+	local a = 1 - math.exp(-dt / math.max(tau, 1e-3))
+	return prevVel + (d / dt - prevVel) * a
+end
+
 -- T-053: move `current` toward `target` by at most dt / `time` (a full 1 -> 0 settle takes `time` s, no pop).
 function PoseMath.settle(current: number, target: number, dt: number, time: number): number
 	local step = dt / math.max(time, 1e-3)

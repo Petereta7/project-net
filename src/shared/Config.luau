@@ -652,6 +652,7 @@ local Config = {
 			ShoulderComp = 1, -- T-055 (tools/recharge_fit), degrees of shoulder pitch at the inhale peak (keeps the palms planted)
 			ElbowComp = -13.5, -- T-055 (fit: the elbow straightens as the trunk lifts), degrees of elbow pitch at the inhale peak (keeps the palms planted)
 		},
+		BotVelocitySmooth = 0.08, -- T-088 TUNE, s: time constant of a bot's observed velocity (PoseMath.observedVelocity; its root is anchored)
 		IdleMaxSpeed = 0.5, -- T-059 TUNE, studs/s: standing slower than this with no other hold = the Idle hold (our breathing replaces Roblox's idle)
 		-- T-059 idle breathing (PoseMath.idleBreathLayer). REVISED (human, 2026-11-25 ~9:15 PM PST): light, chest only - "when
 		-- people are breathing they don't bend their knees, their chest puffs up a little". No Root dip / knee bend and no arm

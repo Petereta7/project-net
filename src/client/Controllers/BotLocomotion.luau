@@ -1,0 +1,226 @@
+--!strict
+-- BotLocomotion (T-088): practice bots move with the same locomotion animations as players. Cosmetic, client-only.
+--
+-- A bot rig (Workspace.NetBots, BotService) has an anchored root moved by CFrame, so:
+--   1. its AssemblyLinearVelocity is 0 - this observes it instead, every frame, from the replicated root position
+--      (PoseMath.observedVelocity, smoothed over Anim.BotVelocitySmooth; zero after a teleport > Net.MaxRootStep).
+--      BodyAnimator reads it through BotLocomotion.velocity (shuffle / run blend / approach / flight / landing).
+--   2. no Animate script runs for it - this loads the local player's Animate idle / walk / run / jump / fall
+--      animations (the same asset ids; Roblox's default R15 ids when they can't be read) on the bot's Animator and
+--      drives them like Animate does (LocomotionMath: idle below 0.75 studs/s, the walk / run blend at speed / 16,
+--      jump while rising, fall while descending; airborne from the rig's NetBotAir attribute).
+-- Runs on PreAnimation, so the track weights apply this frame; BodyAnimator layers on top on PreSimulation exactly as
+-- for remote players (base = the Animator's value this frame). While the world is frozen (Stillpoint) nothing is
+-- updated: FreezeController pauses the bot tracks with every player's and restores them by track.
+-- A rig that leaves NetBots has its tracks stopped and destroyed.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local GameClock = require(ReplicatedStorage.Shared.GameClock)
+local LocomotionMath = require(ReplicatedStorage.Shared.LocomotionMath)
+local PoseMath = require(ReplicatedStorage.Shared.PoseMath)
+local Tune = require(ReplicatedStorage.Shared.Tune)
+
+local BotLocomotion = {}
+
+local player = Players.LocalPlayer
+local FADE = 0.2 -- s: Animate's playAnimation transition time
+local TRACKS = { "idle", "walk", "run", "jump", "fall" }
+-- Roblox's default R15 Animate ids (fallback only: the local player's Animate values are read first)
+local DEFAULT_IDS: { [string]: string } = {
+	idle = "rbxassetid://507766666",
+	walk = "rbxassetid://507777826",
+	run = "rbxassetid://507767714",
+	jump = "rbxassetid://507765000",
+	fall = "rbxassetid://507767968",
+}
+-- the Animate script's Animation child per StringValue (idle has Animation1 / Animation2; Animation1 is the main one)
+local CHILD_NAMES: { [string]: string } = {
+	idle = "Animation1",
+	walk = "WalkAnim",
+	run = "RunAnim",
+	jump = "JumpAnim",
+	fall = "FallAnim",
+}
+
+type Rig = {
+	character: Model,
+	root: BasePart,
+	humanoid: Humanoid,
+	tracks: { [string]: AnimationTrack },
+	playing: { [string]: boolean },
+	prevPos: Vector3?,
+	vel: Vector3,
+	source: string, -- "Animate" or "default" (Studio readout)
+}
+
+local rigs: { [Model]: Rig } = {}
+
+-- The local player's Animate animation ids (the same set the player moves with), else Roblox's defaults.
+local function animationIds(): ({ [string]: string }, string)
+	local character = player.Character
+	local animate = character and character:FindFirstChild("Animate")
+	local ids: { [string]: string } = {}
+	local fromAnimate = animate ~= nil
+	for _, name in TRACKS do
+		local folder = animate and animate:FindFirstChild(name)
+		local anim = folder
+			and (folder:FindFirstChild(CHILD_NAMES[name]) or folder:FindFirstChildOfClass("Animation"))
+		if anim and anim:IsA("Animation") and anim.AnimationId ~= "" then
+			ids[name] = anim.AnimationId
+		else
+			ids[name] = DEFAULT_IDS[name]
+			fromAnimate = false
+		end
+	end
+	return ids, if fromAnimate then "Animate" else "default"
+end
+
+local function release(rig: Rig)
+	for _, track in rig.tracks do
+		track:Stop(0)
+		track:Destroy()
+	end
+	rig.tracks = {}
+	rig.playing = {}
+end
+
+local function setup(character: Model): Rig?
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	local root = character:FindFirstChild("HumanoidRootPart")
+	if not humanoid or not root or not root:IsA("BasePart") then
+		return nil
+	end
+	local animator = humanoid:FindFirstChildOfClass("Animator")
+	if not animator then
+		local a = Instance.new("Animator")
+		a.Parent = humanoid
+		animator = a
+	end
+	local ids, source = animationIds()
+	local tracks: { [string]: AnimationTrack } = {}
+	for _, name in TRACKS do
+		local anim = Instance.new("Animation")
+		anim.AnimationId = ids[name]
+		local ok, track = pcall(function()
+			return (animator :: Animator):LoadAnimation(anim)
+		end)
+		if ok and track then
+			track.Looped = name ~= "jump" -- Animate: jump is a one-shot into fall; the rest loop
+			tracks[name] = track
+		else
+			warn(`[NET] BotLocomotion: could not load {name} for {character.Name}: {track}`)
+		end
+	end
+	local rig: Rig = {
+		character = character,
+		root = root,
+		humanoid = humanoid,
+		tracks = tracks,
+		playing = {},
+		prevPos = nil,
+		vel = Vector3.zero,
+		source = source,
+	}
+	rigs[character] = rig
+	character:SetAttribute("NetBotLocoSource", source) -- Studio readout
+	return rig
+end
+
+-- Play exactly the named tracks (fading the others out); `weights` / `speeds` per playing track.
+local function drive(rig: Rig, weights: { [string]: number }, speeds: { [string]: number })
+	for name, track in rig.tracks do
+		local w = weights[name]
+		if w then
+			if not rig.playing[name] then
+				track:Play(FADE, w, speeds[name] or 1)
+				rig.playing[name] = true
+			else
+				track:AdjustWeight(w, FADE)
+				track:AdjustSpeed(speeds[name] or 1)
+			end
+		elseif rig.playing[name] then
+			track:Stop(FADE)
+			rig.playing[name] = nil
+		end
+	end
+end
+
+local function heightScale(humanoid: Humanoid): number
+	-- Animate's getHeightScale: HipHeight / 2 when the avatar auto-scales, else 1
+	if humanoid.AutomaticScalingEnabled then
+		return humanoid.HipHeight / 2
+	end
+	return 1
+end
+
+local function stepRig(rig: Rig, dt: number)
+	local pos = rig.root.Position
+	rig.vel = PoseMath.observedVelocity(
+		rig.prevPos,
+		pos,
+		dt,
+		rig.vel,
+		Tune.get("Anim.BotVelocitySmooth"),
+		Config.Net.MaxRootStep
+	)
+	rig.prevPos = pos
+	local v = rig.vel
+	local speed = Vector3.new(v.X, 0, v.Z).Magnitude
+	local airborne = rig.character:GetAttribute("NetBotAir") == true
+	local hs = heightScale(rig.humanoid)
+	local state = LocomotionMath.state(speed, airborne, v.Y, hs)
+	if state == "Idle" then
+		drive(rig, { idle = 1 }, {})
+	elseif state == "Walk" or state == "Run" then
+		local b = LocomotionMath.blend(speed, hs)
+		drive(rig, { walk = b.walkWeight, run = b.runWeight }, { walk = b.walkSpeed, run = b.runSpeed })
+	elseif state == "Jump" then
+		drive(rig, { jump = 1 }, {})
+	else
+		drive(rig, { fall = 1 }, {})
+	end
+end
+
+local function step(dt: number)
+	if GameClock.isFrozen() then
+		return -- FreezeController paused the tracks; positions don't move, so the observed velocity is kept as is
+	end
+	local bots = Workspace:FindFirstChild("NetBots")
+	local seen: { [Model]: boolean } = {}
+	if bots then
+		for _, character in bots:GetChildren() do
+			if character:IsA("Model") then
+				local rig = rigs[character] or setup(character)
+				if rig and rig.root.Parent then
+					seen[character] = true
+					stepRig(rig, dt)
+				end
+			end
+		end
+	end
+	for character, rig in rigs do
+		if not seen[character] then
+			release(rig)
+			rigs[character] = nil
+		end
+	end
+end
+
+-- T-088: a bot's observed velocity (nil for anything that is not a tracked bot rig).
+function BotLocomotion.velocity(character: Model): Vector3?
+	local rig = rigs[character]
+	return if rig then rig.vel else nil
+end
+
+function BotLocomotion:Init() end
+
+function BotLocomotion:Start()
+	RunService.PreAnimation:Connect(step)
+end
+
+return BotLocomotion
