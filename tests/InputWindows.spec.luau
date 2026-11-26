@@ -1,21 +1,65 @@
 --!strict
 -- T-072: the input-window matrix (tests/InputWindows) has no "fail" cell, and the pure InputLogic helpers.
+-- T-079: the matrix runs at 30, 60 and 144 fps.
 local InputLogic = require("../src/shared/InputLogic")
 local StillpointMath = require("../src/shared/StillpointMath")
 local TechniqueMath = require("../src/shared/TechniqueMath")
+local Sim = require("./InputSim")
 local Windows = require("./InputWindows")
 local expect = require("./expect")
 
+-- T-079 class F: cells whose decision may differ from 60 fps because the window is defined in seconds and the frame
+-- falls outside it at that rate ("<case id> <fps> <offset>" -> reason). Empty: at 30 and 144 fps every cell gives the
+-- 60 fps decision (−3 … +3 frames stay inside Spike.TakeoffGrace 0.15 s even at 30 fps, where 3 frames = 0.1 s).
+local SECONDS_CELLS: { [string]: string } = {}
+
 return function(test)
-	for _, row in Windows.evaluate() do
-		test(string.format("T-072 window: %s x %s", row.case.input, row.case.transition), function()
+	for _, fps in Windows.RATES do
+		for _, row in Windows.evaluate(fps) do
+			test(
+				string.format("T-072 window @%d fps: %s x %s", fps, row.case.input, row.case.transition),
+				function()
+					for _, cell in row.cells do
+						if cell.status == "fail" then
+							error(
+								string.format(
+									"%s %d fps %+d frames: %s",
+									row.case.id,
+									fps,
+									cell.offset,
+									cell.note or "?"
+								)
+							)
+						end
+					end
+				end
+			)
+		end
+	end
+	Sim.setFps(60)
+
+	test("T-079 class F: every window cell at 30 / 144 fps gives the 60 fps decision", function()
+		local base: { [string]: string } = {}
+		for _, row in Windows.evaluate(60) do
 			for _, cell in row.cells do
-				if cell.status == "fail" then
-					error(string.format("%s %+d frames: %s", row.case.id, cell.offset, cell.note or "?"))
+				base[row.case.id .. " " .. cell.offset] = cell.status
+			end
+		end
+		local diffs: { string } = {}
+		for _, fps in { 30, 144 } do
+			for _, row in Windows.evaluate(fps) do
+				for _, cell in row.cells do
+					local want = base[row.case.id .. " " .. cell.offset]
+					local key = string.format("%s %d %+d", row.case.id, fps, cell.offset)
+					if cell.status ~= want and not SECONDS_CELLS[key] then
+						table.insert(diffs, string.format("%s: %s (60 fps: %s)", key, cell.status, want))
+					end
 				end
 			end
-		end)
-	end
+		end
+		Sim.setFps(60)
+		expect.equal(#diffs, 0, table.concat(diffs, "; "))
+	end)
 
 	test("T-072: insideOwnTakeoff", function()
 		local f = 1 / 60
@@ -64,56 +108,66 @@ return function(test)
 	-- T-067 / T-068 freeze edge: the hitter's pick arriving -3 … +3 frames around untilT. Server frame: the pick remote
 	-- and the Heartbeat timeout check run in either order; exactly one outcome, spike to the pick before untilT, spike
 	-- lost from untilT on (pickReason "late" at realNow >= untilT, so a pick in the timeout frame is late either way).
-	test("T-067 window: Stillpoint pick x timeout (exactly one of: spike to the pick, spike lost)", function()
-		local T, dt = Windows.T, 1 / 60
-		local untilT = T * dt
-		for _, o in Windows.OFFSETS do
-			for _, pickFirst in { true, false } do
-				local frozen = true
-				local outcomes: { string } = {}
-				for f = 0, T + 10 do
-					local now = f * dt
-					local function heartbeat()
-						if frozen and now >= untilT then
-							frozen = false
-							local e = TechniqueMath.freezeExit("timeout", true)
-							table.insert(outcomes, if e.drop and e.spikeLost then "lost" else "timeout?")
+	test(
+		"T-067 window: Stillpoint pick x timeout (exactly one of: spike to the pick, spike lost) @30/60/144",
+		function()
+			for _, fps in Windows.RATES do
+				local dt = 1 / fps
+				local T = math.round(30 * fps / 60)
+				local untilT = T * dt
+				for _, o in Windows.OFFSETS do
+					for _, pickFirst in { true, false } do
+						local frozen = true
+						local outcomes: { string } = {}
+						for f = 0, T + 10 do
+							local now = f * dt
+							local function heartbeat()
+								if frozen and now >= untilT then
+									frozen = false
+									local e = TechniqueMath.freezeExit("timeout", true)
+									table.insert(
+										outcomes,
+										if e.drop and e.spikeLost then "lost" else "timeout?"
+									)
+								end
+							end
+							local function pick()
+								if f ~= T + o then
+									return
+								end
+								local reason = StillpointMath.pickReason({
+									frozen = frozen,
+									isHitter = true,
+									realNow = now,
+									untilT = untilT,
+									targetReason = nil,
+									hasPath = true,
+								})
+								if reason == nil then
+									frozen = false
+									local e = TechniqueMath.freezeExit("pick", true)
+									table.insert(outcomes, if e.drop or e.spikeLost then "pick?" else "spike")
+								end
+							end
+							if pickFirst then
+								pick()
+								heartbeat()
+							else
+								heartbeat()
+								pick()
+							end
 						end
-					end
-					local function pick()
-						if f ~= T + o then
-							return
-						end
-						local reason = StillpointMath.pickReason({
-							frozen = frozen,
-							isHitter = true,
-							realNow = now,
-							untilT = untilT,
-							targetReason = nil,
-							hasPath = true,
-						})
-						if reason == nil then
-							frozen = false
-							local e = TechniqueMath.freezeExit("pick", true)
-							table.insert(outcomes, if e.drop or e.spikeLost then "pick?" else "spike")
-						end
-					end
-					if pickFirst then
-						pick()
-						heartbeat()
-					else
-						heartbeat()
-						pick()
+						local label = string.format(
+							"%d fps %+d frames, pick %s",
+							fps,
+							o,
+							if pickFirst then "first" else "after the timeout check"
+						)
+						expect.equal(#outcomes, 1, label .. ": one outcome")
+						expect.equal(outcomes[1], if o < 0 then "spike" else "lost", label)
 					end
 				end
-				local label = string.format(
-					"%+d frames, pick %s",
-					o,
-					if pickFirst then "first" else "after the timeout check"
-				)
-				expect.equal(#outcomes, 1, label .. ": one outcome")
-				expect.equal(outcomes[1], if o < 0 then "spike" else "lost", label)
 			end
 		end
-	end)
+	)
 end

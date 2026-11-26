@@ -11,9 +11,13 @@ local Sim = require("./InputSim")
 
 local Windows = {}
 
-Windows.T = 30 -- the transition frame in every scenario
+Windows.T = 30 -- the transition frame in every scenario (30 frames at 60 fps; Sim.frames60(30) at other rates)
 Windows.OFFSETS = { -3, -2, -1, 0, 1, 2, 3 }
+Windows.RATES = { 30, 60, 144 } -- T-079 class F
 
+-- T-079: every duration in a scenario is written in 60 fps frames and goes through D (whole frames at Sim.FPS);
+-- the offset `o` is raw frames at every rate.
+local D = Sim.frames60
 local T = Windows.T
 local SPIKE_STARTS = { "SpikeStart", "SpikeStartTakeoffPress", "SpikeFromTakeoff" }
 
@@ -70,12 +74,12 @@ Windows.cases = {
 		transition = "Space release (OnTakeoff -> FloorMaterial Air)",
 		scenario = function(o)
 			return {
-				frames = 80,
+				frames = D(80),
 				inputs = {
 					press(0, "Jump"),
 					release(T, "Jump"),
 					press(T + o, "PrimaryHit"),
-					release(T + 25, "PrimaryHit"),
+					release(T + D(25), "PrimaryHit"),
 				},
 			}
 		end,
@@ -88,7 +92,7 @@ Windows.cases = {
 				return v
 			end
 			return none(Sim.frames(r, "SpikeCancel"), "SpikeCancel")
-				or onceAt(Sim.frames(r, "SpikeRelease"), T + 25, "swing")
+				or onceAt(Sim.frames(r, "SpikeRelease"), T + D(25), "swing")
 		end,
 	},
 	{
@@ -97,7 +101,7 @@ Windows.cases = {
 		transition = "Space release",
 		scenario = function(o)
 			return {
-				frames = 80,
+				frames = D(80),
 				inputs = {
 					press(0, "BumpStance"),
 					press(0, "Jump"),
@@ -122,10 +126,10 @@ Windows.cases = {
 		transition = "FloorMaterial -> Air",
 		scenario = function(o)
 			return {
-				frames = 80,
+				frames = D(80),
 				inputs = {
 					press(0, "Jump"),
-					press(5, "PrimaryHit"),
+					press(D(5), "PrimaryHit"),
 					release(T - Sim.FLOOR_LAG, "Jump"),
 					release(T + o, "PrimaryHit"),
 				},
@@ -146,9 +150,9 @@ Windows.cases = {
 		transition = "Landed (then a charged jump)",
 		scenario = function(o)
 			return {
-				frames = 80,
+				frames = D(80),
 				airborneUntil = T,
-				inputs = { press(T + o, "PrimaryHit"), press(T + 5, "Jump"), release(T + 15, "Jump") },
+				inputs = { press(T + o, "PrimaryHit"), press(T + D(5), "Jump"), release(T + D(15), "Jump") },
 			}
 		end,
 		judge = function(o, r)
@@ -158,7 +162,7 @@ Windows.cases = {
 					return v
 				end
 			end
-			return onceAt(Sim.frames(r, "SpikeFromTakeoff"), T + 15, "spike at the next take-off")
+			return onceAt(Sim.frames(r, "SpikeFromTakeoff"), T + D(15), "spike at the next take-off")
 		end,
 	},
 	{
@@ -167,7 +171,7 @@ Windows.cases = {
 		transition = "Landed",
 		scenario = function(o)
 			return {
-				frames = 60,
+				frames = D(60),
 				airborneUntil = T,
 				inputs = { press(0, "BumpStance"), press(T + o, "PrimaryHit") },
 			}
@@ -182,9 +186,9 @@ Windows.cases = {
 		transition = "Landed",
 		scenario = function(o)
 			return {
-				frames = 60,
+				frames = D(60),
 				airborneUntil = T,
-				inputs = { press(5, "PrimaryHit"), release(T + o, "PrimaryHit") },
+				inputs = { press(D(5), "PrimaryHit"), release(T + o, "PrimaryHit") },
 			}
 		end,
 		judge = function(o, r)
@@ -205,8 +209,8 @@ Windows.cases = {
 		transition = "spike charge start (air)",
 		scenario = function(o)
 			return {
-				frames = 60,
-				airborneUntil = 59,
+				frames = D(60),
+				airborneUntil = D(59),
 				inputs = { press(T, "PrimaryHit"), press(T + o, "BumpStance") },
 			}
 		end,
@@ -225,7 +229,7 @@ Windows.cases = {
 		input = "PrimaryHit press",
 		transition = "stance enter (RMB press, floor)",
 		scenario = function(o)
-			return { frames = 60, inputs = { press(T, "BumpStance"), press(T + o, "PrimaryHit") } }
+			return { frames = D(60), inputs = { press(T, "BumpStance"), press(T + o, "PrimaryHit") } }
 		end,
 		judge = function(o, r)
 			return onceAt(Sim.frames(r, "ReceiveStart"), math.max(T, T + o), "receive charge")
@@ -237,10 +241,10 @@ Windows.cases = {
 		transition = "stance exit (RMB release)",
 		scenario = function(o)
 			return {
-				frames = 60,
+				frames = D(60),
 				inputs = {
-					press(5, "BumpStance"),
-					press(10, "PrimaryHit"),
+					press(D(5), "BumpStance"),
+					press(D(10), "PrimaryHit"),
 					release(T, "BumpStance"),
 					release(T + o, "PrimaryHit"),
 				},
@@ -262,9 +266,9 @@ Windows.cases = {
 		transition = "Landed",
 		scenario = function(o)
 			return {
-				frames = 70,
+				frames = D(70),
 				airborneUntil = T,
-				inputs = { press(T + o, "Jump"), release(T + 20, "Jump") },
+				inputs = { press(T + o, "Jump"), release(T + D(20), "Jump") },
 			}
 		end,
 		judge = function(o, r)
@@ -272,7 +276,7 @@ Windows.cases = {
 			if v.status ~= "ok" then
 				return v
 			end
-			return onceAt(r.jumps, T + 20, "jump")
+			return onceAt(r.jumps, T + D(20), "jump")
 		end,
 	},
 	{
@@ -284,7 +288,7 @@ Windows.cases = {
 		end,
 		scenario = function(o)
 			return {
-				frames = 70,
+				frames = D(70),
 				inputs = {
 					press(0, "Jump"),
 					release(T, "Jump"),
@@ -302,7 +306,7 @@ Windows.cases = {
 		input = "Dive press",
 		transition = "Landed",
 		scenario = function(o)
-			return { frames = 60, airborneUntil = T, inputs = { press(T + o, "Dive") } }
+			return { frames = D(60), airborneUntil = T, inputs = { press(T + o, "Dive") } }
 		end,
 		judge = function(o, r)
 			return onceAt(r.dives, math.max(T, T + o), "dive")
@@ -313,7 +317,7 @@ Windows.cases = {
 		input = "Dive press",
 		transition = "Space release",
 		scenario = function(o)
-			return { frames = 80, inputs = { press(0, "Jump"), release(T, "Jump"), press(T + o, "Dive") } }
+			return { frames = D(80), inputs = { press(0, "Jump"), release(T, "Jump"), press(T + o, "Dive") } }
 		end,
 		judge = function(o, r)
 			if o < 0 then
@@ -329,8 +333,8 @@ Windows.cases = {
 		scenario = function(o)
 			local e = Sim.DIVE_FRAMES
 			return {
-				frames = e + 40,
-				inputs = { press(0, "Dive"), press(e + o, "Jump"), release(e + 20, "Jump") },
+				frames = e + D(40),
+				inputs = { press(0, "Dive"), press(e + o, "Jump"), release(e + D(20), "Jump") },
 			}
 		end,
 		judge = function(o, r)
@@ -349,12 +353,12 @@ Windows.cases = {
 		scenario = function(o)
 			local e = Sim.DIVE_FRAMES
 			return {
-				frames = e + 40,
+				frames = e + D(40),
 				inputs = {
 					press(0, "Dive"),
 					press(e + o, "BumpStance"),
-					press(e + 5, "Jump"),
-					release(e + 12, "Jump"),
+					press(e + D(5), "Jump"),
+					release(e + D(12), "Jump"),
 				},
 			}
 		end,
@@ -363,7 +367,7 @@ Windows.cases = {
 			if #r.jumps ~= 1 then
 				return fail("no jump")
 			end
-			return if r.blockHeldAt[e + 20] then ok() else fail("block intent dropped")
+			return if r.blockHeldAt[e + D(20)] then ok() else fail("block intent dropped")
 		end,
 	},
 	{
@@ -373,8 +377,8 @@ Windows.cases = {
 		scenario = function(o)
 			local e = Sim.DIVE_FRAMES
 			return {
-				frames = e + 30,
-				inputs = { press(0, "Dive"), press(e - 10, "BumpStance"), press(e + o, "PrimaryHit") },
+				frames = e + D(30),
+				inputs = { press(0, "Dive"), press(e - D(10), "BumpStance"), press(e + o, "PrimaryHit") },
 			}
 		end,
 		judge = function(o, r)
@@ -392,7 +396,7 @@ Windows.cases = {
 		transition = "dive end",
 		scenario = function(o)
 			local e = Sim.DIVE_FRAMES
-			return { frames = e + 20, inputs = { press(0, "Dive"), press(e + o, "SetForward") } }
+			return { frames = e + D(20), inputs = { press(0, "Dive"), press(e + o, "SetForward") } }
 		end,
 		judge = function(o, r)
 			local e = Sim.DIVE_FRAMES
@@ -410,12 +414,12 @@ Windows.cases = {
 		transition = "Recharge release",
 		scenario = function(o)
 			return {
-				frames = 70,
+				frames = D(70),
 				inputs = {
 					press(0, "Recharge"),
 					press(T + o, "Jump"),
 					release(T, "Recharge"),
-					release(T + 20, "Jump"),
+					release(T + D(20), "Jump"),
 				},
 			}
 		end,
@@ -424,7 +428,7 @@ Windows.cases = {
 			if v.status ~= "ok" then
 				return v
 			end
-			return onceAt(r.jumps, T + 20, "jump")
+			return onceAt(r.jumps, T + D(20), "jump")
 		end,
 	},
 	{
@@ -433,8 +437,8 @@ Windows.cases = {
 		transition = "serve ball given (NetServeHold)",
 		scenario = function(o)
 			return {
-				frames = 60,
-				holdingServe = { from = T, to = 60 },
+				frames = D(60),
+				holdingServe = { from = T, to = D(60) },
 				inputs = { press(T + o, "PrimaryHit") },
 			}
 		end,
@@ -454,10 +458,14 @@ Windows.cases = {
 		transition = "own toss drawn (hold cleared)",
 		scenario = function(o)
 			return {
-				frames = 60,
+				frames = D(60),
 				holdingServe = { from = 0, to = T },
-				ownToss = { from = T, to = 60 },
-				inputs = { press(2, "PrimaryHit"), release(4, "PrimaryHit"), press(T + o, "PrimaryHit") },
+				ownToss = { from = T, to = D(60) },
+				inputs = {
+					press(D(2), "PrimaryHit"),
+					release(D(4), "PrimaryHit"),
+					press(T + o, "PrimaryHit"),
+				},
 			}
 		end,
 		judge = function(o, r)
@@ -482,11 +490,11 @@ Windows.cases = {
 		transition = "spike-charge start (LMB press in the air)",
 		scenario = function(o)
 			return {
-				frames = 80 + Sim.FREEZE_FRAMES,
-				airborneUntil = T + 60,
+				frames = D(80) + Sim.FREEZE_FRAMES,
+				airborneUntil = T + D(60),
 				inputs = {
 					press(T, "PrimaryHit"),
-					release(T + 20, "PrimaryHit"),
+					release(T + D(20), "PrimaryHit"),
 					press(T + o, "Technique1"),
 				},
 			}
@@ -519,10 +527,10 @@ Windows.cases = {
 		transition = "LMB release (the spike itself)",
 		scenario = function(o)
 			return {
-				frames = 80 + Sim.FREEZE_FRAMES,
-				airborneUntil = T + 60,
+				frames = D(80) + Sim.FREEZE_FRAMES,
+				airborneUntil = T + D(60),
 				inputs = {
-					press(T - 20, "PrimaryHit"),
+					press(T - D(20), "PrimaryHit"),
 					release(T, "PrimaryHit"),
 					press(T + o, "Technique1"), -- listed last: at o = 0 the release is handled first
 				},
@@ -553,7 +561,7 @@ Windows.cases = {
 		transition = "landing (FloorMaterial Air -> floor)",
 		scenario = function(o)
 			return {
-				frames = 80 + Sim.FREEZE_FRAMES,
+				frames = D(80) + Sim.FREEZE_FRAMES,
 				airborneUntil = T,
 				inputs = { press(T + o, "Technique1") },
 			}
@@ -592,12 +600,12 @@ Windows.cases = {
 		transition = "freeze start",
 		scenario = function(o)
 			return {
-				frames = 60 + Sim.FREEZE_FRAMES,
-				airborneUntil = 300,
+				frames = D(60) + Sim.FREEZE_FRAMES,
+				airborneUntil = D(300),
 				freeze = { from = T, to = T + Sim.FREEZE_FRAMES },
 				inputs = {
 					press(T + o, "PrimaryHit"),
-					release(T + o + 10, "PrimaryHit"),
+					release(T + o + D(10), "PrimaryHit"),
 				},
 			}
 		end,
@@ -629,12 +637,12 @@ Windows.cases = {
 		transition = "unfreeze",
 		scenario = function(o)
 			return {
-				frames = 80,
-				airborneUntil = 300,
-				freeze = { from = T - Sim.FREEZE_FRAMES + 20, to = T },
+				frames = D(80),
+				airborneUntil = D(300),
+				freeze = { from = T - Sim.FREEZE_FRAMES + D(20), to = T },
 				inputs = {
 					press(T + o, "PrimaryHit"),
-					release(T + o + 10, "PrimaryHit"),
+					release(T + o + D(10), "PrimaryHit"),
 				},
 			}
 		end,
@@ -648,7 +656,7 @@ Windows.cases = {
 			if v.status ~= "ok" then
 				return v
 			end
-			return onceAt(Sim.frames(r, "SpikeRelease"), T + o + 10, "swing")
+			return onceAt(Sim.frames(r, "SpikeRelease"), T + o + D(10), "swing")
 		end,
 	},
 } :: { Case }
@@ -656,7 +664,11 @@ Windows.cases = {
 export type Cell = { offset: number, status: string, note: string? }
 export type Row = { case: Case, cells: { Cell } }
 
-function Windows.evaluate(): { Row }
+-- `fps` defaults to 60. Sets the simulator's rate (left set afterwards; callers that care call Sim.setFps back).
+function Windows.evaluate(fps: number?): { Row }
+	Sim.setFps(fps or 60)
+	T = D(30)
+	Windows.T = T
 	local rows = {}
 	for _, c in Windows.cases do
 		local cells = {}

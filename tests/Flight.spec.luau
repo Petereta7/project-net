@@ -177,6 +177,29 @@ return function(test)
 		end
 	)
 
+	-- T-079 class F: the same flights at 30 and 144 fps. A joint is "still" below STILL_SPEED deg/s (a speed, so the
+	-- per-frame angle threshold scales with dt); the longest still run must stay under 0.033 s (2 frames at 60), i.e.
+	-- at most 1 frame at 30 fps and 4 frames at 144 fps.
+	test("T-079 §9 every flight at 30 / 144 fps: no joint still for 0.033 s or longer", function()
+		for _, fps in { 30, 144 } do
+			FlightSim.FPS = fps
+			local maxRun = math.max(1, math.ceil(0.033 * fps) - 1)
+			for _, scn in FlightSim.scenarios() do
+				local rep = FlightSim.report(FlightSim.run(scn))
+				for _, joint in FlightSim.JOINTS do
+					local run = rep.stillRun[joint] or 0
+					if run > maxRun then
+						FlightSim.FPS = 60
+						error(
+							`{fps} fps {scn.name}: {joint} still {run} frames at {rep.stillAt[joint]} (max {maxRun})`
+						)
+					end
+				end
+			end
+		end
+		FlightSim.FPS = 60
+	end)
+
 	test(
 		"T-076 §7 one-shots end into the flight blend: no speed step (<= 600 deg/s) when a shot hands over",
 		function()

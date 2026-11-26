@@ -1,7 +1,7 @@
 --!strict
 -- T-072 input-window simulator (not a spec; used by tests/InputWindows.spec.luau and tools/input_windows.luau).
 --
--- Drives the pure decisions (src/shared/InputLogic) the way the controllers call them, frame by frame at 60 fps:
+-- Drives the pure decisions (src/shared/InputLogic) the way the controllers call them, frame by frame at Sim.FPS (60 by default; T-079 also runs 30 and 144):
 --   per frame: input events (in order) -> ActionController's render step (InputLogic.step) -> physics (floor state)
 --   -> CharacterController's Heartbeat (jump charge / pending / queued dive).
 -- CharacterController's jump / dive bookkeeping is mirrored here (it isn't a module of its own); every decision in it is
@@ -15,13 +15,32 @@ local InputLogic = require("../src/shared/InputLogic")
 
 local Sim = {}
 
+Sim.FPS = 60
 Sim.DT = 1 / 60
 Sim.FLOOR_LAG = 2
 Sim.AIR_FRAMES = 55
 Sim.DIVE_FRAMES = 45
+Sim.FREEZE_FRAMES = 120
 Sim.GRACE = 0.15 -- Spike.TakeoffGrace
 Sim.LAND_BUFFER = 0.1 -- Dive.LandBuffer
-Sim.FREEZE_FRAMES = 120 -- T-067 Stillpoint.FreezeTime 2 s at 60 fps
+
+-- T-079 class F: the frame rate. Every world duration is fixed in seconds (written as 60 fps frames) and rounded to
+-- whole frames at `fps`; Sim.frames60(n) does the same for a scenario's durations. Offsets around a transition are
+-- not scaled (−3 … +3 frames at each rate).
+function Sim.frames60(n: number): number
+	return math.round(n * Sim.FPS / 60)
+end
+
+function Sim.setFps(fps: number)
+	Sim.FPS = fps
+	Sim.DT = 1 / fps
+	Sim.FLOOR_LAG = math.max(1, Sim.frames60(2)) -- R-029 measured 2–3 frames at 60
+	Sim.AIR_FRAMES = Sim.frames60(55)
+	Sim.DIVE_FRAMES = Sim.frames60(45)
+	Sim.FREEZE_FRAMES = Sim.frames60(120) -- T-067 Stillpoint.FreezeTime 2 s
+end
+
+Sim.setFps(60)
 
 export type Range = { from: number, to: number } -- frames, `to` exclusive
 export type Input = { frame: number, action: string, down: boolean }

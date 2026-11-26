@@ -1,16 +1,22 @@
 --!strict
 -- R-031: animation transitions around a touchdown (tests/AnimEdgeSim) — a jump released on / after the touchdown frame
 -- gets exactly one Takeoff within one frame of its Jumping event and no Landing after it; both hook orders, both kinds
--- of previous flight. Plus the pure helpers (PoseMath.localJumpEdge / landingShot).
+-- of previous flight, at 30 / 60 / 144 fps (T-079). Plus the pure helpers (PoseMath.localJumpEdge / landingShot).
 local PoseMath = require("../src/shared/PoseMath")
 local Sim = require("./AnimEdgeSim")
 local expect = require("./expect")
 
-local T = 30
+local T = 30 -- the touchdown frame (≈ 0.5 s of air at every rate, T-079)
 
 local function check(previous: "jump" | "fall", hook: "before" | "after", o: number)
-	local r = Sim.run({ frames = T + 20, touchdown = T, release = T + o, previous = previous, hook = hook })
-	local where = string.format("%s / hook %s / release %+d", previous, hook, o)
+	local r = Sim.run({
+		frames = T + math.round(20 * Sim.FPS / 60),
+		touchdown = T,
+		release = T + o,
+		previous = previous,
+		hook = hook,
+	})
+	local where = string.format("%d fps / %s / hook %s / release %+d", Sim.FPS, previous, hook, o)
 	local takeoffs = Sim.frames(r, "Takeoff", 1)
 	local landings = Sim.frames(r, "Landing")
 	if o < 0 then
@@ -45,11 +51,21 @@ return function(test)
 	for _, previous in { "jump", "fall" } :: { "jump" | "fall" } do
 		for _, hook in { "before", "after" } :: { "before" | "after" } do
 			test(
-				string.format("R-031 Jump release x Landed (%s, hook %s) -3 … +3", previous, hook),
+				string.format(
+					"R-031 Jump release x Landed (%s, hook %s) -3 … +3 @30/60/144 fps",
+					previous,
+					hook
+				),
 				function()
-					for o = -3, 3 do
-						check(previous, hook, o)
+					for _, fps in { 30, 60, 144 } do -- T-079 class F
+						Sim.setFps(fps)
+						T = math.round(30 * fps / 60)
+						for o = -3, 3 do
+							check(previous, hook, o)
+						end
 					end
+					Sim.setFps(60)
+					T = 30
 				end
 			)
 		end

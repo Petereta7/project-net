@@ -1,6 +1,7 @@
 --!strict
 -- R-031 animation-transition harness (not a spec; used by tests/AnimEdges.spec.luau): drives the animator's take-off /
--- landing edge rules (PoseMath.jumpEdgeStep / jumpEdgeEvent, exactly what BodyAnimator calls) frame by frame at 60 fps.
+-- landing edge rules (PoseMath.jumpEdgeStep / jumpEdgeEvent, exactly what BodyAnimator calls) frame by frame at Sim.FPS
+-- (60; T-079 also 30 and 144 via Sim.setFps).
 --
 -- Per frame k: [hook "before": the local Humanoid Jumping event, input phase] -> PreSimulation (jumpEdgeStep reads the
 -- floor) -> [hook "after": a deferred StateChanged resumed after PreSimulation] -> physics. Which order Roblox uses is
@@ -16,8 +17,17 @@ local PoseMath = require("../src/shared/PoseMath")
 
 local Sim = {}
 
+Sim.FPS = 60
 Sim.DT = 1 / 60
 Sim.FLOOR_LAG = 2
+
+-- T-079 class F: run at another frame rate. FLOOR_LAG stays ≈ 2 / 60 s (whole frames, at least 1).
+function Sim.setFps(fps: number)
+	Sim.FPS = fps
+	Sim.DT = 1 / fps
+	Sim.FLOOR_LAG = math.max(1, math.round(2 * fps / 60))
+end
+
 Sim.LAUNCH_VY = 1
 Sim.LAND_MIN_AIR = 0.2
 
