@@ -4658,7 +4658,7 @@ Stillpoint 118 uses -> point 91.5 %     invariant failures 0     rejected touche
   State remotes with validation + rate limit, NetInReplay rejections) + handler tests and the lune stub run (record → list → fetch → join
   byte-equal).
 
-### T-086 step 2 — DONE @ 0811b64 (spec 3 ReplayService + spec 4 sizes; T-086 complete in code, Studio Pass owed by lane A) (Coder B)
+### T-086 step 2 — DONE @ 55c9f46 (spec 3 ReplayService + spec 4 sizes; T-086 complete in code, Studio Pass owed by lane A) (Coder B)
 - **Pure core (Lune-tested):**
   - `src/shared/ReplayStore.luau`: stored rounds (MaxRounds 50 / MaxBytes 16 MB, oldest evicted first; a round being sent is never
     evicted, eviction runs again when its transfer ends or is cancelled; the newest round is never evicted, so a pinned round can leave the
