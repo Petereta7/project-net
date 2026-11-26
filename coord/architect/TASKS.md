@@ -13,7 +13,6 @@
 > **Lane A (Studio):** **T-074 second Coder setup** → T-072 finish (if not done) + R-030 → T-066 dive pass 2 → T-071 spike scrunch → T-059 idle breathing →
 > R-024 rest → R-023 → Studio evidence owed (T-058, T-063, T-065, T-069, T-070, and lane B's playtests).
 > **Lane B (no Studio):** T-073 loop waits → T-067 Stillpoint freeze → T-068 Stillpoint map + click (incl. dummies) → R-013 spawn.
-> Studio evidence owed (Studio is synced again): T-058, T-063, T-065, T-069, T-070.
 
 ---
 
