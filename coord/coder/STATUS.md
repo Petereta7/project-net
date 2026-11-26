@@ -4657,3 +4657,72 @@ Stillpoint 118 uses -> point 91.5 %     invariant failures 0     rejected touche
 - **Next for Coder B:** T-086 step 2 — ReplayService (record in practice / Bots, rig templates, store + eviction, ReplayList / Fetch /
   State remotes with validation + rate limit, NetInReplay rejections) + handler tests and the lune stub run (record → list → fetch → join
   byte-equal).
+
+### T-086 step 2 — DONE @ 0811b64 (spec 3 ReplayService + spec 4 sizes; T-086 complete in code, Studio Pass owed by lane A) (Coder B)
+- **Pure core (Lune-tested):**
+  - `src/shared/ReplayStore.luau`: stored rounds (MaxRounds 50 / MaxBytes 16 MB, oldest evicted first; a round being sent is never
+    evicted, eviction runs again when its transfer ends or is cancelled; the newest round is never evicted, so a pinned round can leave the
+    store over a cap until its transfer ends), rig-template refcounts (freed names returned), ReplayFetch transfers (one per player,
+    chunks in byte = frame order, paced by a byte credit at SendBytesPerSecond, first chunk at once, credit capped at 2 chunks so a hitch
+    can't burst the round), a per-player token bucket (RequestsPerSecond, shared by the three remotes), `validFetch` / `validState`,
+    `holdServe(flags)`.
+  - `src/shared/ReplayRecorder.luau`: one round over a ReplayTrack writer. The actor table is fixed at the start (a mid-round joiner isn't
+    in that round). It writes `present` true / false events from the samples, dedupes `attr` events per actor + holder + name (values
+    ReplayTrack can't store are counted and dropped), and keeps the point result. The first landing arms the realT + TailSeconds end.
+    `due()` is also true on truncation.
+- **`ReplayService` (server glue):**
+  - **Rounds:** `BeginRound` is called by BotService.startRally (both serve branches; the roundId goes on RecorderService's `rally` line,
+    so MatchLog and the replay share it) and by PracticeService.launch (machine launches + practice serves). A round still recording is
+    finished first. A round ends at Landed + TailSeconds, at `Cut` (every Bots / practice mode change; ending "cut" if it never landed),
+    or at MaxRoundSeconds (truncated).
+  - **Sampling:** `Sample()` runs at the end of BotService's Heartbeat handler (one call site, after the bodies move). It records root
+    CFrame, airborne (Bot.airborne / FloorMaterial Air), dive (DiveMath.busy on NetDiveAt) and the ball check track. For the ball,
+    BallService has a new `GetPosition()`, held at the planned landing point after the ball lands.
+  - **Events:** Net* attribute changes on the holder (Player / bot rig) and the character, seeded at the start and re-watched on
+    CharacterAdded; trajectories (BallService has a new `Broadcast` signal carrying the exact Net.BallTrajectory payload); touches from
+    BallService.Changed (contact = the new trajectory's p0); freeze / unfreeze payloads and the pick cell (TechniqueService); and a score
+    event (BotService `Point`, whose reason becomes the header's `ending`).
+  - **Rig templates:** `ReplicatedStorage.ReplayRigs/<p<UserId> | bot<n>>`. Bots get a clone of their rig. Players get
+    `CreateHumanoidModelFromDescription(humanoid:GetAppliedDescription())` (the T-062-normalised one), built in its own task because the
+    call yields. Every template is anchored, has CanCollide / CanQuery / CanTouch false and no scripts. A template is destroyed when
+    neither the store nor the live round uses it.
+  - **Remotes:** `Net.ReplayList` / `ReplayFetch` / `ReplayState` are added to Net.Names. Every handler applies the rate limit first,
+    then the validator, and ignores anything else; an unknown round or a busy fetch is logged and ignored.
+  - **NetInReplay:**
+    - TouchService rejects the player's touches as `in_replay` (before the freeze checks; bots never have the flag).
+    - ServeService refuses their tosses.
+    - BotService holds the next serve while `HoldServe()` is true (every player in the server is in a replay); the rally in play runs on.
+    - Exits: CharacterAdded (respawn), PlayerRemoving (the transfer is cancelled and the limiter dropped), and a Bots / practice mode
+      change (`ClearAll`).
+  - **Debug bridge (Studio):** `ServerStorage.NetDebug.ReplayDebug` (`"list"`, `"cut"`, or `"list" / "fetch" / "state"` with
+    (userId, payload) to act as that player).
+- **Tests (+10, `tests/ReplayService.spec.luau`):**
+  - Malformed rows for ReplayFetch (16: nil / string / NaN / ±inf / negative / fractional / 1e300 / bool / Vector3 / table…) and
+    ReplayState (8); extra fields are ignored.
+  - Flood: 100 requests at once let exactly 2 through; then one per 0.5 s; per player; NaN / backwards time doesn't crash; `forget`.
+  - Fetch refusals: unknown round, busy.
+  - Eviction: by count and by bytes, with template freeing; with a transfer in flight (pinned, then evicted when it ends, is cancelled, or
+    the player leaves).
+  - Pacing: index order, the first chunk at t = 0, each next one after `len / rate` (±1 frame), total ≈ (bytes − first chunk) / rate,
+    a 10 s hitch sends ≤ 2 chunks, a NaN dt sends none.
+  - holdServe rows.
+  - Recorder: present / despawn / late appear, attr dedupe + an unrecordable Color3, tail timing, the point's ending beats the landing's,
+    truncation without a landing.
+  - **Studio-free service run:** 12 fake actors, a 6 s rally with a 2 s freeze, one bot despawning mid-round, plus the 1.5 s tail. The
+    round is recorded through ReplayRecorder, stored, listed (header: 450 frames, ending "kill", 12 actors), fetched through `allow` +
+    `validFetch` + `fetch` + `pump` at 60 Hz, joined from chunks in reverse order → **byte-equal** to the stored buffer, read back
+    (despawned bot absent, gameT flat in the freeze).
+- **Sizes / budget:**
+  - The stub run's round is 88 462 B for 7.5 s real (**11.5 KB/s** at 60 Hz, 12 actors) and was sent in 6 chunks over 1.52 s at
+    48 000 B/s.
+  - Sampler + encoding cost is step 1's number (same writer): avg 0.09 ms, p99 ≤ 0.23 ms per frame with 12 actors in Lune.
+  - In Studio, the `[NET] Replay round N stored` line prints each round's real sampler avg / max, frames, bytes and evictions.
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · `lune run tests/run` 57 specs, 693 passed, 0 failed ✅ · rojo build ✅ · analyze.sh (only the
+  known PlaceOwner deprecation). ClockLint: `os.clock` is allowed in ReplayService (max 2, the sampler budget).
+- **Owed (lane A, Studio):** one Bots6 round, checking the `[NET] Replay round` line (sampler ms with 12 actors, bytes) and that
+  ReplayRigs has 12 templates with no collisions. Then:
+  - ReplayDebug list → fetch → state rows;
+  - in_replay touch rejection and the serve hold (rally plays out, the next serve waits, it resumes on close);
+  - respawn / leave / mode change clearing NetInReplay;
+  - a lag 0.1 run (standing rule 5).
+- **Next for Coder B:** R-059 one serve ball (mode change with the serve in hand).
