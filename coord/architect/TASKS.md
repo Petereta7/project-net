@@ -9,7 +9,7 @@
 > (3) **input-timing edge cases (human, 2026-11-25, after R-029):** every task that touches input or state transitions must put the
 > press / release / event decision in a pure helper and table-test it at −3 … +3 frames around each transition it depends on (no input
 > silently dropped or double-counted; the pose starts within one frame). T-072 adds a harness for the existing inputs.
-> **CURRENT ORDER (overrides file order, updated 2026-11-25 7:47 PM PST):** **R-029 spike press after Space release** → **T-072 input-timing audit** → T-066 dive pass 2 →
+> **CURRENT ORDER (overrides file order, updated 2026-11-25 7:47 PM PST):** **T-072 input-timing audit (+ R-030 jump pressed before landing)** → T-066 dive pass 2 →
 > T-071 spike scrunch → T-067 Stillpoint freeze → T-068 Stillpoint map + click → T-059 idle breathing → R-024 rest → R-023 → R-013.
 > Studio evidence owed (Studio is synced again): T-058, T-063, T-065, T-069, T-070.
 

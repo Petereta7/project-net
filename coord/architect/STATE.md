@@ -1,14 +1,15 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** dd016b9
+- **Last reviewed commit:** cbd2fc3
 - **Current milestone:** M2 built — feel tuning + animation fit loop (T-046). Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-073
-- **Next review ID:** R-030
+- **Next review ID:** R-031
 - **Next answer ID:** A-042
 - **Next run-request ID:** X-008
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 7:55 PM PST: R-029 CLOSED (Studio: all 5 press offsets charge next frame). Spot-check #1 CharacterController → R-030 (Space held through touchdown never charges; dive has LandBuffer, jump doesn't). Next spot-check: BodyAnimator. Order: T-072 (+R-030) → T-066 pass 2 → T-071 → T-067 → T-068 → T-059 → R-024 → R-023 → R-013.
 - 7:47 PM PST: T-066 pass 1 reviewed (spline + platform + wave + arch; offline metrics good). A-041 answers Q-013 (my arch sign was wrong; §10.7b fixed). Spot-check (new RUN rule) this run: ActionController — R-029 found earlier; no other gap spotted in the PrimaryHit branch beyond it (T-072 will sweep). Next spot-check: CharacterController.
 - ~7:50 PM PST LIVE: human: make input-timing bugs part of routine inspections → RUN.md checklist: input-timing / state-gap audit on every changed handler + rotate a spot-check of one existing controller per run (log which here); TASKS standing rule (3); T-072 frame-window harness (after R-029). Spot-check rotation: next = ActionController (R-029 area), then CharacterController, BodyAnimator, TouchService, ServeService, BallRenderer.
 - 7:47 PM PST LIVE: human bug: LMB pressed just after Space release → no spike. Cause: press lands after OnTakeoff but before FloorMaterial = Air → ground branch waits for a take-off that already happened → R-029 major DO FIRST (jumpReleasedAt → treat as air press). TASKS header order rewritten: R-029 → T-066 → T-071 → T-067 → T-068 → T-059 → R-024 → R-023 → R-013.

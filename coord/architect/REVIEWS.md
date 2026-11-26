@@ -410,7 +410,7 @@
   running ends with Rojo still serving and Studio's Config equal to disk.
 
 ### R-029 — major (input dropped) — ActionController: LMB pressed just after Space release (before FloorMaterial = Air) never starts the spike
-- **Status:** OPEN — **do first** (gameplay bug the human hits; before T-066 / T-071)
+- **Status:** CLOSED (verified @ 482d17c: TouchMath.spikePressKind tested (release +0…+3 on the floor → air, landed / walk-off / grace over → ground); jumpReleasedAt set in OnTakeoff, cleared after airborne-then-floor; on-floor air press uses startSpike(now) with the T-052 grace. Studio: presses at release +0/+1/+2/+3/+5 frames all start the SpikeCharge hold the next frame (14–17 ms) and play the Spike one-shot on release. Gap audit: same-frame press before OnTakeoff goes the T-052 path ✓, landing frame → ground ✓, blocked jump → floor cancel after 0.15 s ✓. T-052 regression rerun owed with T-072 (the human's dives interfered))
 - **Evidence:** human, 2026-11-25 ~7:45 PM PST, with an 11.7 s Studio clip: "there's a moment where if I hold left click after I've just let go of
   Space, in that moment it won't play the spiking section".
 - **Cause (code, ActionController.luau ~909–935 + OnTakeoff ~825):** `releaseJump` calls `OnTakeoff(at)` on the release frame. An LMB press that
@@ -429,3 +429,20 @@
 - **Pass (Studio, animation standing rule):** for presses at release + 0, 1, 2, 3, 5 frames (InputInject): every one starts the charge and the
   SpikeCharge / cocking pose within one frame of the press (or of the take-off if later), and a release then plays the Spike one-shot; before /
   after timeline in STATUS.
+
+### R-030 — major (input dropped; found by the rotating spot-check, CharacterController) — Space pressed just before landing never starts a jump charge
+- **Status:** OPEN (after T-072 — fold the fix into the harness work if convenient; it is the same class as R-029)
+- **Problem (CharacterController.luau ~571–580):** `InputController.Changed` → `Jump` down starts `charging` **only if `isGrounded(h)` at the
+  press**. A Space press 1–3 frames (or any time) before touchdown, held through the landing, never starts a charge — the player has to release
+  and press again. Releasing then does `releaseJump()` → `not charging` → nothing. Players naturally press jump right before they land (back-to-
+  back jumps, block → re-jump); today that input is silently dropped. Dive already solves the same thing with `Dive.LandBuffer`.
+- **Fix:** a pure helper (e.g. `JumpMath.chargeStartOnLand(heldNow, pressedAt, landedAt, buffer)`): when Jump is **held at touchdown** (pressed while
+  airborne and not released), start `charging` at the touchdown frame (`chargeStart = landedAt`, so the charge time runs from the floor, not from
+  the press) unless Recharge is held / diving / the dive hit this landing. Optional `Jump.LandBuffer` TUNE (0.15 s, in TuneList): a press-and-
+  release that happens entirely in the last 0.15 s before touchdown becomes a tap jump on touchdown (charge 0) — say if you think it feels wrong
+  and leave it off.
+- **Tests:** helper table at −3 … +3 frames around Landed: held through landing → charge starts at the landing frame (charge 0 then rising);
+  pressed and released before landing outside the buffer → nothing; inside the buffer → tap jump on touchdown (if implemented); pressed after
+  landing → normal; Recharge held → nothing.
+- **Pass (Studio):** jump, press Space at landing − 3 / −1 / +0 / +1 frames and hold 0.3 s → a charged jump every time, JumpCharge dip pose
+  within one frame of touchdown (standing animation rule).
