@@ -27,6 +27,7 @@
 
 local AttackProbe = require("../src/shared/AttackProbe")
 local BallSim = require("../src/shared/BallSim")
+local BlockResolve = require("../src/shared/BlockResolve")
 local BotBrain = require("../src/shared/BotBrain")
 local Config = require("../src/shared/Config")
 local Court = require("../src/shared/Court")
@@ -79,7 +80,10 @@ export type Bot = {
 	lastGroundedX: number?,
 	stillpointReadyAt: number,
 	passive: boolean,
+	landed: { air: Air, held: boolean, at: number }?, -- T-089: the arc that ended on frame `at` (BlockResolve's view of it)
 }
+
+type Air = { t0: number, start: Vector3, hvel: Vector3, vy0: number, landAt: number }
 
 export type Ball = {
 	traj: Trajectory,
@@ -89,6 +93,11 @@ export type Ball = {
 	issuedAt: number,
 	version: number,
 	serve: boolean,
+	-- T-089: a Spike path reaches the other bots only Bot.VirtualLatency after contact (the server accepts it then and
+	-- broadcasts it): their own detection starts at visibleAt; until then the server resolves blocks on it (resolve).
+	visibleAt: number?,
+	resolve: { hitter: Bot, kind: string, from: number, untilT: number }?,
+	spikePath: Trajectory?, -- T-089: on a server-resolved Block, the spike path it replaced (flown up to the entry)
 }
 
 export type Recount = {
@@ -123,6 +132,7 @@ export type Options = {
 	difficulty: number?, -- T-083: BotBrain difficulty 0..1 (nil = Config.Bot.Difficulty, max)
 	mapBlockSafety: number?, -- R-050: the map's block-box growth (nil = Tune Techniques.Stillpoint.MapBlockSafety; 0 = before R-050)
 	record: boolean?, -- T-084: keep a MatchLog event stream in sim.events (tests/MatchRecord writes / replays it)
+	latency: number?, -- T-089: one-way latency of a spike path to the other bots (nil = Tune Bot.VirtualLatency, 0 = off)
 }
 
 export type Stats = { [string]: number }
@@ -944,6 +954,100 @@ local function emitAttack(sim: Sim, b: Bot, traj: Trajectory, t: number)
 	emit(sim, "attack", fields)
 end
 
+-- T-089 -------------------------------------------------------------------------------------------------------------
+
+local function latency(sim: Sim): number
+	return sim.opts.latency or Tune.get("Bot.VirtualLatency")
+end
+
+-- A bot as a BlockResolve blocker over this frame [gPrev, sim.game]: on its jump arc (exact) while airborne, also for
+-- an arc that ended this frame, else between the frame samples (TouchService reads the same from its history).
+local function simBlocker(sim: Sim, o: Bot, gPrev: number): BlockResolve.Blocker
+	local landed = o.landed
+	local air: Air? = o.air or (if landed and landed.at == sim.game then landed.air else nil)
+	local held = if o.air
+		then o.blockHeld
+		elseif landed and landed.at == sim.game then landed.held
+		else o.blockHeld
+	local function inAir(t: number): boolean
+		return air ~= nil and t >= air.t0 and t - air.t0 < air.landAt
+	end
+	return {
+		id = o.id,
+		rootAt = function(t: number): CFrame?
+			local pos = if air
+					and t >= air.t0
+					and t - air.t0 <= air.landAt
+				then Vector3.new(
+					air.start.X + air.hvel.X * (t - air.t0),
+					STAND + BotBrain.rise(air.vy0, t - air.t0),
+					air.start.Z + air.hvel.Z * (t - air.t0)
+				)
+				else rootAt(sim, o, t, gPrev)
+			return rootCF(pos, o.facing)
+		end,
+		heldAt = function(_t: number): boolean
+			return held
+		end,
+		airborneAt = inAir,
+		hitboxMult = function(t: number): number
+			return zoneMult(o, t).hitbox
+		end,
+	}
+end
+
+-- Run the server's resolve over [from, to] of the live spike path (the part no blocker can have seen yet). On a hit,
+-- the blocker's Block is committed at the entry time (BlockResolve.apply: stamina, Zone, wipe band) and the ball
+-- becomes that Block (stepBall flies the spike path up to the entry: spikePath). Returns true if blocked.
+local function resolveSpike(sim: Sim, from: number, to: number, gPrev: number): boolean
+	local ball = sim.ball
+	local r = ball and ball.resolve
+	if not ball or not r or not (to > from) then
+		return false
+	end
+	local blockers: { BlockResolve.Blocker } = {}
+	local byId: { [number]: Bot } = {}
+	for _, o in sim.bots do
+		if o.team ~= r.hitter.team then
+			byId[o.id] = o
+			table.insert(blockers, simBlocker(sim, o, gPrev))
+		end
+	end
+	local spikeTraj = ball.traj
+	local applied = BlockResolve.apply(spikeTraj, r.kind, from, to, blockers, Config.Net.HitSweepTime, {
+		zone = function(id: number, t: number)
+			local z = zoneMult(byId[id], t)
+			return { power = z.power, hitbox = z.hitbox }
+		end,
+		spend = function(id: number, cost: number, t: number): number
+			local o = byId[id]
+			return Stamina.spendForTouch(o.stamina, cost * zoneMult(o, t).staminaCost, t)
+		end,
+		addTouch = function(_id: number) end, -- commit adds the Zone touch
+	})
+	if not applied then
+		return false
+	end
+	local blocker = byId[applied.hit.id]
+	bump(sim, "serverResolvedBlocks")
+	if applied.wipe then
+		bump(sim, "wipes")
+	end
+	if r.kind == "Spike" then
+		bump(sim, "blockedSpikes")
+	end
+	log(
+		sim,
+		`server-resolved block by {blocker.id} at +{string.format("%.3f", applied.hit.t - spikeTraj.t0)} s`
+	)
+	local result = commit(sim, blocker, applied.traj, "Block", "Block")
+	local now = sim.ball
+	if result == "ok" and now then
+		now.spikePath = spikeTraj
+	end
+	return true
+end
+
 local function serverSpike(sim: Sim, b: Bot, t: number, gPrev: number): string
 	local ball = sim.ball :: Ball
 	local why = spikeContactReason(sim, b, t, gPrev)
@@ -994,6 +1098,18 @@ local function serverSpike(sim: Sim, b: Bot, t: number, gPrev: number): string
 	if result == "ok" and not isServe and sim.events then
 		emitDigReach(sim, b, traj, t, if peak and peak.version == ball.version then peak else nil)
 		emitAttack(sim, b, traj, t)
+	end
+	-- T-089: the path reaches the others `latency` later; the server resolves the blocks before that (this frame's
+	-- part now, later frames at the start of stepBall).
+	local live = sim.ball
+	local l = latency(sim)
+	if result == "ok" and not isServe and live and l > 0 then
+		live.visibleAt = t + l
+		live.resolve = { hitter = b, kind = "Spike", from = t, untilT = BlockResolve.windowEnd(traj, t + l) }
+		local to = math.min(sim.game, live.resolve.untilT)
+		if not resolveSpike(sim, t, to, gPrev) and sim.ball == live then
+			live.resolve.from = to
+		end
 	end
 	return result
 end
@@ -1501,6 +1617,7 @@ local function stepBot(sim: Sim, b: Bot, gPrev: number, g: number)
 				STAND,
 				air.start.Z + air.hvel.Z * air.landAt
 			)
+			b.landed = { air = air, held = b.blockHeld, at = g }
 			b.air = nil
 			b.spikeFrom = nil
 			b.blockHeld = false
@@ -1821,12 +1938,34 @@ local function stepBall(sim: Sim, gPrev: number, g: number)
 	local a = gPrev
 	local touchesOpen = true
 	local guard = 0
+	-- T-089: the rest of a spike's resolve window that falls in this frame.
+	local pending = sim.ball and sim.ball.resolve
+	if pending and pending.from < pending.untilT then
+		local to = math.min(g, pending.untilT)
+		if resolveSpike(sim, math.max(pending.from, gPrev), to, gPrev) then
+			touchesOpen = false -- the Block is this frame's touch
+		elseif sim.ball and sim.ball.resolve == pending then
+			pending.from = to
+		end
+	end
 	while sim.ball and not sim.ended and a < g do
 		guard += 1
 		if guard > 50 then
 			violate(sim, "ball step did not converge")
 		end
 		local ball = sim.ball :: Ball
+		if ball.traj.t0 > a then
+			-- T-089: a server-resolved Block starts at its entry; the ball flew the spike path until then.
+			local stop = math.min(ball.traj.t0, g)
+			local path = ball.spikePath
+			if path then
+				sim.lastSide = checkCrossing(sim, path, a, stop, sim.lastSide)
+			end
+			if ball.traj.t0 >= g then
+				break
+			end
+			a = ball.traj.t0
+		end
 		local plan = ball.plan
 		local evT, ev = plan.landTime, "land"
 		for _, e in { { plan.netTime, "net" }, { plan.tapeTime, "tape" }, { plan.faultTime, "antenna" } } do
@@ -1842,11 +1981,13 @@ local function stepBall(sim: Sim, gPrev: number, g: number)
 		if sim.pick and bt > a then
 			pickContacts(sim, sim.pick :: Pick, ball, a, bt, gPrev)
 		end
-		if touchesOpen and bt > a then
+		-- T-089: before visibleAt only the server sees the spike path (resolveSpike); the bots' detection starts then.
+		local da = math.max(a, ball.visibleAt or a)
+		if touchesOpen and bt > da then
 			local cands = {}
-			local pFrom, pTo = Trajectory.positionAt(ball.traj, a), Trajectory.positionAt(ball.traj, bt)
+			local pFrom, pTo = Trajectory.positionAt(ball.traj, da), Trajectory.positionAt(ball.traj, bt)
 			for _, b in sim.bots do
-				local kind, te = detect(sim, b, ball, a, bt, gPrev, pFrom, pTo)
+				local kind, te = detect(sim, b, ball, da, bt, gPrev, pFrom, pTo)
 				if kind and te and not (kind == "Spike" and b.task and b.task.stillpoint) then
 					table.insert(cands, { bot = b, kind = kind, t = te })
 				end

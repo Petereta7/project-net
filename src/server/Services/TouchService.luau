@@ -55,9 +55,20 @@
 -- with the IsBlocking flag whose rewound sample at t is airborne, in net range and on the other side of the net from the
 -- hitter), so the feint clears their hands by Feint.BlockerClearance.
 --
+-- T-089 (A-049) server-resolved block: an accepted Spike / Feint (not a jump serve) starts a path whose first
+-- now - t seconds are already in the past, before any blocker could see it. BlockResolve walks that part [t, now]
+-- (clamped to the path's first net / tape / antenna event) against every opposing actor's history (root, blockHeld,
+-- airborne, Zone hitbox); on a hit the blocker's Block is applied at the entry time (BlockCost stamina, AddTouch, wipe
+-- band) and only it is broadcast (BallService:SetResolvedBlock: the spike still fires Changed for Rules / the
+-- recorder, the payload carries serverResolved = true). Log "[NET] Block by <blocker> (server-resolved) on <kind> by
+-- <hitter> ...". A Stillpoint pick resolves over [freeze instant, game time now] (the frozen interval doesn't count).
+-- Later entries stay client-requested.
+--
 -- Block (T-023, GDD 3.7), in the air only, sent automatically by the client when the ball enters its active block box:
 -- the same no_ball / stale / no_character checks, then
---   already_blocked  the live trajectory is this player's own Block (or wipe): the same hands can't block it again
+--   already_blocked  the live trajectory is this player's own Block (or wipe): the same hands can't block it again;
+--                    or (T-089) a server-resolved Block and this player is on the resolving blocker's side (one log
+--                    line per blocker per ball)
 --   root_mismatch    as for the others (A-020)
 --   not_airborne     as for Spike
 --   too_far_from_net the (reported) root is farther than Block.MaxNetDistance from the net plane
@@ -130,6 +141,7 @@ local ServerStorage = game:GetService("ServerStorage")
 local Workspace = game:GetService("Workspace")
 
 local BallSim = require(ReplicatedStorage.Shared.BallSim)
+local BlockResolve = require(ReplicatedStorage.Shared.BlockResolve)
 local Config = require(ReplicatedStorage.Shared.Config)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local Court = require(ReplicatedStorage.Shared.Court)
@@ -157,6 +169,7 @@ type Sample = {
 	grounded: boolean,
 	airborne: boolean,
 	groundedX: number?, -- T-049: root X of the last non-airborne sample up to this one (TouchMath.carryGroundedX)
+	blockHeld: boolean, -- T-089: block intent at sample time (Net.ActionState.blocking; bots: their block jump too)
 }
 
 type Request = {
@@ -259,6 +272,7 @@ local function sampleAt(player: Actor, t: number): Sample?
 				grounded = nearest.grounded,
 				airborne = a.airborne or b.airborne,
 				groundedX = a.groundedX, -- the last grounded X at or before t
+				blockHeld = a.blockHeld or b.blockHeld, -- permissive, like airborne
 			}
 		end
 	end
@@ -296,6 +310,7 @@ local function record()
 					root.Position.X,
 					airborne
 				),
+				blockHeld = (bot ~= nil and bot.blockHeld == true) or PlayerStateService:IsBlocking(player),
 			})
 		end
 		while #buffer > 0 and buffer[1].time < cutoff do
@@ -573,6 +588,115 @@ local function blockerTops(hitter: Actor, hitterRoot: CFrame, t: number): { numb
 	return tops
 end
 
+-- T-089 (A-049): the opposing blockers of a spike by `hitter` (side of `hitterRoot`) as BlockResolve blockers, read
+-- from the history: root, block held, airborne and the Zone hitbox at any rewound time.
+local function historyBlockers(
+	hitter: Actor,
+	hitterRoot: CFrame
+): ({ BlockResolve.Blocker }, { [number]: Actor })
+	local out: { BlockResolve.Blocker } = {}
+	local byId: { [number]: Actor } = {}
+	local hitterSide = TouchMath.blockerSide(hitterRoot)
+	for other, buffer in history do
+		local newest = buffer[#buffer]
+		if other ~= hitter and newest and TouchMath.blockerSide(newest.cframe) ~= hitterSide then
+			local id = Actors.userId(other)
+			byId[id] = other
+			table.insert(out, {
+				id = id,
+				rootAt = function(t: number): CFrame?
+					local s = sampleAt(other, t)
+					return if s then s.cframe else nil
+				end,
+				heldAt = function(t: number): boolean
+					local s = sampleAt(other, t)
+					return s ~= nil and s.blockHeld
+				end,
+				airborneAt = function(t: number): boolean
+					local s = sampleAt(other, t)
+					return s ~= nil and s.airborne
+				end,
+				hitboxMult = function(t: number): number
+					local zone = PlayerStateService:GetZoneMultipliers(other, t)
+					return if zone then zone.hitbox else 1
+				end,
+			})
+		end
+	end
+	return out, byId
+end
+
+-- T-089 (A-049): run BlockResolve over the past part [t, now] of an accepted Spike / Feint path (not serves: GDD 3.10
+-- has no serve block, today's rule) and, on a hit, apply that blocker's Block at the entry time (BlockResolve.apply:
+-- the history root at entry, BlockCost stamina, AddTouch, the Zone multipliers at entry, the wipe band). Broadcasts
+-- only the Block (BallService:SetResolvedBlock, serverResolved = true). Returns true when the spike was blocked (the
+-- caller must not broadcast it).
+local function resolveBlock(
+	hitter: Actor,
+	kind: Types.TouchKind,
+	spikeTraj: Trajectory.Trajectory,
+	t: number,
+	hitterRoot: CFrame
+): boolean
+	local blockers, byId = historyBlockers(hitter, hitterRoot)
+	if #blockers == 0 then
+		return false
+	end
+	local applied = BlockResolve.apply(
+		spikeTraj,
+		kind,
+		t,
+		BlockResolve.windowEnd(spikeTraj, now()),
+		blockers,
+		Config.Net.HitSweepTime,
+		{
+			zone = function(id: number, at: number)
+				return PlayerStateService:GetZoneMultipliers(byId[id], at) :: any
+			end,
+			spend = function(id: number, cost: number, at: number): number
+				return PlayerStateService:SpendForTouch(byId[id], cost, at)
+			end,
+			addTouch = function(id: number)
+				PlayerStateService:AddTouch(byId[id])
+			end,
+		}
+	)
+	if not applied then
+		return false
+	end
+	local blocker = byId[applied.hit.id]
+	local te = applied.hit.t
+	local blockTraj = applied.traj
+	local vIn = Trajectory.velocityAt(spikeTraj, te)
+	local contact = blockTraj.p0
+	print(
+		string.format(
+			"[NET] %s %s (server-resolved) on %s by %s: entry +%.3f s after contact, rewind %.3f s, power %.2f v_in (%.1f, %.1f, %.1f) contact (%.2f, %.2f, %.2f) -> v_out (%.1f, %.1f, %.1f)",
+			if applied.wipe then "Wipe off" else "Block by",
+			Actors.name(blocker),
+			kind,
+			Actors.name(hitter),
+			te - t,
+			now() - t,
+			applied.power,
+			vIn.X,
+			vIn.Y,
+			vIn.Z,
+			contact.X,
+			contact.Y,
+			contact.Z,
+			blockTraj.v0.X,
+			blockTraj.v0.Y,
+			blockTraj.v0.Z
+		)
+	)
+	BallService:SetResolvedBlock(spikeTraj, kind, Actors.userId(hitter), blockTraj, applied.hit.id)
+	return true
+end
+
+-- T-089: one "already blocked" log line per blocker per ball (the live trajectory) for late client Block requests.
+local alreadyLogged: { [Actor]: Trajectory.Trajectory } = {}
+
 type SpikeContact = {
 	traj: Trajectory.Trajectory,
 	sample: Sample,
@@ -667,7 +791,7 @@ local function spike(player: Actor, request: Request, t: number): string
 	if isServe then
 		ServeService:OnServeHit(player)
 		BallService:SetTrajectory(newTraj, request.kind, Actors.userId(player), request.clientTime, true)
-	else
+	elseif not resolveBlock(player, request.kind, newTraj, t, rootCFrame) then
 		BallService:SetTrajectory(newTraj, request.kind, Actors.userId(player), request.clientTime)
 	end
 	return "ok"
@@ -680,7 +804,23 @@ local function block(player: Actor, request: Request, t: number): string
 		return reject(player, request, reason or "no_ball")
 	end
 	local incomingKind, toucher = BallService:GetLiveTouch()
-	if incomingKind == "Block" and toucher == Actors.userId(player) then
+	local resolver = if toucher then Actors.byUserId(toucher) else nil
+	local resolverSample = if resolver then sampleAt(resolver, t) else nil
+	-- T-089: the server already blocked this ball on the rewound path. A late request from the blocker's side (the
+	-- resolving blocker or a teammate at the net) is answered already_blocked, logged once per blocker per ball.
+	local resolvedHere = BlockResolve.lateRequestBlocked(
+		incomingKind,
+		BallService:IsServerResolved(),
+		toucher,
+		Actors.userId(player),
+		if resolverSample then TouchMath.blockerSide(resolverSample.cframe) else nil,
+		TouchMath.blockerSide(sample.cframe)
+	)
+	if resolvedHere and alreadyLogged[player] ~= traj then
+		alreadyLogged[player] = traj
+		print(`[NET] Block request by {Actors.name(player)}: already blocked by the server (T-089)`)
+	end
+	if resolvedHere or (incomingKind == "Block" and toucher == Actors.userId(player)) then
 		return reject(player, request, "already_blocked")
 	end
 	local rootCFrame, offset, airborne, rootReason = resolveRoot(player, request, t, sample)
@@ -1002,7 +1142,11 @@ function TouchService:StillpointSpike(
 			landTime - t
 		)
 	)
-	BallService:SetTrajectory(newTraj, "Spike", Actors.userId(player))
+	-- T-089: the pick starts at the freeze instant; game time stood still, so [t, now] is only the time since the
+	-- unfreeze (nothing in the frozen interval counts). Later entries stay client-requested.
+	if not resolveBlock(player, "Spike", newTraj, t, CFrame.new(Vector3.new(side, 0, 0))) then
+		BallService:SetTrajectory(newTraj, "Spike", Actors.userId(player))
+	end
 	return newTraj, nil
 end
 
@@ -1045,10 +1189,12 @@ function TouchService:Start()
 	Players.PlayerAdded:Connect(addPlayer)
 	Players.PlayerRemoving:Connect(function(player: Player)
 		history[player] = nil
+		alreadyLogged[player] = nil
 	end)
 	Actors.BotAdded:Connect(addPlayer) -- T-082: bots have a history like players
 	Actors.BotRemoving:Connect(function(bot)
 		history[bot] = nil
+		alreadyLogged[bot] = nil
 	end)
 	for _, player in Players:GetPlayers() do
 		addPlayer(player)

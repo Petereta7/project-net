@@ -551,6 +551,7 @@ local function startRally(serving: string)
 		-- (a rally started while this bot was in the air, e.g. BotDebug "rally": land it first, or ServeService
 		-- refuses its toss as airborne — seen in the T-083 Pass)
 		b.bot.airborne = false
+		b.bot.blockHeld = false
 		b.rig:SetAttribute("NetBotAir", false)
 		send(b, { kind = "air", airborne = false }, g)
 	end
@@ -649,6 +650,7 @@ local function onChanged(kind: Types.TouchKind, toucher: number?, serve: boolean
 			power = traj and traj.v0.Magnitude,
 			accepted = true,
 			fault = if ok then nil else fault, -- a rule fault: the ball plays on in game, the point is decided
+			serverResolved = if kind == "Block" and BallService:IsServerResolved() then true else nil, -- T-089
 		})
 		local hitter = byId(toucher)
 		if traj and hitter and kind == "Spike" and not serve then
@@ -917,6 +919,7 @@ local function takeOff(b: Body, g: number, charge: number, running: boolean, blo
 	b.stance = false
 	b.spikeFrom = if spike then g else nil
 	b.bot.airborne = true
+	b.bot.blockHeld = block
 	b.rig:SetAttribute("NetBotAir", true)
 	sendAction(b, g, { jumpCharge = used })
 	send(b, { kind = "air", airborne = true }, g)
@@ -959,6 +962,7 @@ local function stepBody(b: Body, gPrev: number, g: number)
 			b.air = nil
 			b.spikeFrom = nil
 			b.bot.airborne = false
+			b.bot.blockHeld = false
 			b.rig:SetAttribute("NetBotAir", false)
 			if b.press and b.press.kind == "Spike" then
 				b.press = nil

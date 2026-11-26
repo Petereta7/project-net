@@ -57,6 +57,7 @@ type BallState = {
 	requestTime: number?, -- R-005: the touch request's raw clientTime, echoed to clients; nil otherwise
 	serve: boolean?, -- T-048: a serve's path (kept across its net bounce / tape / drop), echoed as payload.serve
 	spikeLostBy: number?, -- T-067: UserId whose Stillpoint timed out on this drop (TouchService rejects their spike)
+	serverResolved: boolean?, -- T-089: a Block the server resolved on the hitter's rewound path (echoed in the payload)
 }
 
 local BallService = {}
@@ -87,6 +88,7 @@ local function toPayload(state: BallState): Types.BallTrajectoryPayload
 		toucher = state.toucher,
 		requestTime = state.requestTime,
 		serve = state.serve,
+		serverResolved = state.serverResolved,
 	}
 end
 
@@ -122,7 +124,8 @@ local setState: (
 	touchTime: number,
 	issuedAt: number,
 	requestTime: number?,
-	serve: boolean?
+	serve: boolean?,
+	serverResolved: boolean?
 ) -> ()
 
 local function fault(state: BallState, pos: Vector3, reason: LandedReason, time: number)
@@ -153,7 +156,8 @@ function setState(
 	touchTime: number,
 	issuedAt: number,
 	requestTime: number?,
-	serve: boolean?
+	serve: boolean?,
+	serverResolved: boolean?
 )
 	current = {
 		traj = traj,
@@ -165,6 +169,7 @@ function setState(
 		issuedAt = issuedAt,
 		requestTime = requestTime,
 		serve = serve,
+		serverResolved = serverResolved,
 	}
 	broadcast()
 end
@@ -183,6 +188,35 @@ function BallService:SetTrajectory(
 	local issuedAt = if requestTime then GameClock.now() else traj.t0
 	setState(traj, kind, toucher, traj.t0, issuedAt, requestTime, serve)
 	BallService.Changed:Fire(kind, toucher, serve == true)
+end
+
+-- T-089 (A-049): a Spike / Feint whose rewound path the server found blocked before any client could see it
+-- (BlockResolve). The spike is the hitter's touch (Changed fires for it, so Rules / the recorder count it) but it is
+-- never broadcast: the one broadcast is the Block (`blockTraj`, toucher = the blocker, t0 = the entry time,
+-- payload.serverResolved = true). `requestTime` = the block's entry time (non-nil: clients play the blocker's contact,
+-- and touches before now on the block path are stale like any answered touch).
+function BallService:SetResolvedBlock(
+	spikeTraj: Trajectory,
+	spikeKind: Types.TouchKind,
+	hitter: number,
+	blockTraj: Trajectory,
+	blocker: number
+)
+	local issuedAt = GameClock.now()
+	current = {
+		traj = spikeTraj,
+		plan = BallSim.plan(spikeTraj),
+		kind = spikeKind,
+		toucher = hitter,
+		landed = false,
+		touchTime = spikeTraj.t0,
+		issuedAt = issuedAt,
+		requestTime = nil,
+		serve = nil,
+	}
+	BallService.Changed:Fire(spikeKind, hitter, false)
+	setState(blockTraj, "Block", blocker, blockTraj.t0, issuedAt, blockTraj.t0, nil, true)
+	BallService.Changed:Fire("Block", blocker, false)
 end
 
 -- Remove the ball (clients hide it).
@@ -223,6 +257,12 @@ function BallService:GetLiveTouch(): (Types.TouchKind?, number?)
 		return nil, nil
 	end
 	return state.kind, state.toucher
+end
+
+-- T-089: is the live trajectory a Block the server resolved on the hitter's rewound path (SetResolvedBlock)?
+function BallService:IsServerResolved(): boolean
+	local state = current
+	return state ~= nil and not state.landed and state.serverResolved == true
 end
 
 -- T-067: mark the current trajectory (a Stillpoint timeout drop) as lost by this player: TouchService rejects their

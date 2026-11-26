@@ -10,6 +10,7 @@ local MatchRecord = require("./MatchRecord")
 local MatchSim = require("./MatchSim")
 local Rules = require("../src/shared/Rules")
 local Trajectory = require("../src/shared/Trajectory")
+local Tune = require("../src/shared/Tune")
 local expect = require("./expect")
 
 local Checks = MatchSim.Checks
@@ -86,10 +87,30 @@ return function(test)
 	end)
 
 	test(
-		"R-053: 6v6 max difficulty, bots never send a touch the server rejects (no own-block re-sends)",
+		"R-053 / T-089: 6v6 max difficulty, latency on: blocks happen (some server-resolved), no rejected touch",
 		function()
 			local stats = MatchSim.run({ fps = 60, teamSize = 6, seed = 8519, difficulty = 1 }, 40)
 			expect.truthy((stats.touch_Block or 0) > 5, "blocks happen")
+			local touches = 0
+			for k, v in stats do
+				if string.sub(k, 1, 6) == "touch_" then
+					touches += v
+				end
+			end
+			print(
+				string.format(
+					"    T-089 6v6 latency %.3f s: block touch %.1f %% (%d of %d touches), %d of %d spikes blocked, %d server-resolved",
+					Tune.get("Bot.VirtualLatency"),
+					100 * (stats.touch_Block or 0) / math.max(touches, 1),
+					stats.touch_Block or 0,
+					touches,
+					stats.blockedSpikes or 0,
+					stats.touch_Spike or 0,
+					stats.serverResolvedBlocks or 0
+				)
+			)
+			-- The first ~0.06 s of a spike path is in the past when it reaches the blockers: only the server can block there.
+			expect.truthy((stats.serverResolvedBlocks or 0) > 0, "server-resolved blocks happen")
 			for k, v in stats do
 				expect.truthy(string.sub(k, 1, 7) ~= "reject_", `{k} = {v}`)
 			end

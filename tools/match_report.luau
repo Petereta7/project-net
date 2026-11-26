@@ -21,6 +21,15 @@ local fps = tonumber(process.args[2]) or 60
 local replay = tonumber(process.args[3])
 local fixedTeam = if process.args[3] then tonumber(string.match(process.args[3], "^team(%d)$")) else nil
 
+-- T-089: "latency=<s>" anywhere in the arguments sets the sim's spike-path latency (default Bot.VirtualLatency, 0 = off)
+local latency: number? = nil
+for _, a in process.args do
+	local v = tonumber(string.match(a, "^latency=([%d.]+)$") or "")
+	if v then
+		latency = v
+	end
+end
+
 local function teamSize(seed: number): number
 	return fixedTeam or seed % 6 + 1
 end
@@ -31,7 +40,14 @@ if replay then
 	local safety = tonumber(string.match(process.args[6] or "", "^safety=([%d.]+)$") or "")
 	local ok, err = pcall(
 		MatchSim.run,
-		{ fps = fps, teamSize = team, seed = replay, practice = practice, mapBlockSafety = safety },
+		{
+			fps = fps,
+			teamSize = team,
+			seed = replay,
+			practice = practice,
+			mapBlockSafety = safety,
+			latency = latency,
+		},
 		rallies
 	)
 	print(if ok then "no violation" else tostring(err))
@@ -48,7 +64,8 @@ while played < rallies do
 	matches += 1
 	local seed = base + matches
 	local ok, err = pcall(function()
-		local stats = MatchSim.run({ fps = fps, teamSize = teamSize(seed), seed = seed }, PER_MATCH)
+		local stats =
+			MatchSim.run({ fps = fps, teamSize = teamSize(seed), seed = seed, latency = latency }, PER_MATCH)
 		for k, v in stats do
 			total[k] = (total[k] or 0) + v
 		end
@@ -109,7 +126,12 @@ print(
 print(
 	"block             "
 		.. pct(n("blockedSpikes"), n("touch_Spike"))
-		.. string.format(" of spikes blocked (%d blocks, %d wipes)", n("touch_Block"), n("wipes"))
+		.. string.format(
+			" of spikes blocked (%d blocks, %d wipes, %d server-resolved)",
+			n("touch_Block"),
+			n("wipes"),
+			n("serverResolvedBlocks")
+		)
 )
 print(
 	string.format(
