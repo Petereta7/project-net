@@ -13,6 +13,7 @@
 
 local Config = require("./Config")
 local Court = require("./Court")
+local TouchMath = require("./TouchMath")
 local Trajectory = require("./Trajectory")
 local Tune = require("./Tune")
 
@@ -364,6 +365,239 @@ function BotTeam.digReach(
 		end
 	end
 	return { best = best, slack = bestSlack, tti = flight - bestSlack, flight = flight }
+end
+
+-- T-090 team defence -------------------------------------------------------------------------------------------------
+--
+-- The defence reads only what a player could see: VisibleAttack. Never the hitter's aim or target (BotTeam.visible
+-- copies the allowed fields and nothing else; a spec row feeds it a struct with an aim and checks it never arrives).
+
+export type BlockView = { pos: Vector3, top: number } -- a blocker's root at contact and its box top (Y)
+
+export type VisibleAttack = {
+	side: number, -- the hitter's court X sign
+	hitter: Vector3, -- the hitter's root
+	facing: Vector3, -- the hitter's facing
+	contact: Vector3, -- the predicted contact point (on the set's visible path)
+	contactAt: number, -- its time
+	takeoffAt: number?, -- the hitter's take-off, once it is in the air
+	speedPower: number, -- the spike's launch / Spike.MaxSpeed the hitter's visible jump timing gives
+	blockers: { BlockView }, -- the defending team's own block, as it will be at contact
+}
+
+BotTeam.VISIBLE_FIELDS = {
+	side = true,
+	hitter = true,
+	facing = true,
+	contact = true,
+	contactAt = true,
+	takeoffAt = true,
+	speedPower = true,
+	blockers = true,
+}
+
+-- A VisibleAttack from any table: only VISIBLE_FIELDS are copied (an aim / target field never gets through).
+function BotTeam.visible(fields: { [string]: any }): VisibleAttack
+	local out: { [string]: any } = {}
+	for k: string in BotTeam.VISIBLE_FIELDS :: { [string]: boolean } do
+		out[k] = fields[k]
+	end
+	out.blockers = table.clone(fields.blockers or {})
+	return out :: any
+end
+
+-- The block's net interval [lo, hi] (world Z: Block.Width per blocker + the ball's radius); nil = no block.
+function BotTeam.blockSpan(blockers: { BlockView }): (number?, number?)
+	local lo, hi = math.huge, -math.huge
+	local half = Config.Block.Width / 2 + Config.Ball.Diameter / 2
+	for _, b in blockers do
+		lo = math.min(lo, b.pos.Z - half)
+		hi = math.max(hi, b.pos.Z + half)
+	end
+	if lo > hi then
+		return nil, nil
+	end
+	return lo, hi
+end
+
+-- World Z where the straight line from `contact` through the net point (0, netZ) is `x` studs into the defending court.
+function BotTeam.rayZ(contact: Vector3, netZ: number, x: number): number
+	local cx = math.max(math.abs(contact.X), 0.5)
+	return contact.Z + (netZ - contact.Z) * (cx + x) / cx
+end
+
+export type ReadMember = { id: number, pos: Vector3, speed: number }
+
+-- T-090 spec 1: read-based base. Spots on the defending court (side -visible.side), in this order: line (the hitter's
+-- line, just outside the block shadow's sideline edge), cross (the sharp diagonal past the block's inside edge: the
+-- cut lane), deep (the most open deep lane), tip / block cover (Read.TipDepth behind the block), mid (the most open
+-- spot left at mid depth). With no block the shadow is the contact's own line. Each spot in order takes the free member
+-- with the earliest arrival (distance / speed; ties by id), like receiveSpots. Returns ({ [id]: spot }, { [id]: role }).
+function BotTeam.readDefence(
+	visible: VisibleAttack,
+	members: { ReadMember }
+): ({ [number]: Vector3 }, { [number]: string })
+	local R = Config.Bot.Read
+	local dside = -visible.side
+	local hw = Court.halfWidth() - 1.5
+	local c = visible.contact
+	local lo, hi = BotTeam.blockSpan(visible.blockers)
+	local blocked = lo ~= nil
+	local zlo: number, zhi: number = lo or c.Z, hi or c.Z
+	local centre = (zlo + zhi) / 2
+	-- The line side: the hitter's side of the block (its sideline); a hitter square on the block takes its Z sign.
+	local lineSign = if c.Z > centre + 0.5
+		then 1
+		elseif c.Z < centre - 0.5 then -1
+		elseif c.Z ~= 0 then math.sign(c.Z)
+		else 1
+	local lineEdge = if lineSign > 0 then zhi else zlo
+	local crossEdge = if lineSign > 0 then zlo else zhi
+	local function at(x: number, z: number): Vector3
+		return Vector3.new(dside * x, BotTeam.STANDING_Y, math.clamp(z, -hw, hw))
+	end
+	local function inShadow(x: number, z: number): boolean
+		if not blocked then
+			return false
+		end
+		local a, b = BotTeam.rayZ(c, zlo, x), BotTeam.rayZ(c, zhi, x)
+		return z >= math.min(a, b) and z <= math.max(a, b)
+	end
+	local spots: { { role: string, pos: Vector3 } } = {}
+	local function add(role: string, p: Vector3)
+		table.insert(spots, { role = role, pos = p })
+	end
+	add("line", at(R.LineDepth, BotTeam.rayZ(c, lineEdge, R.LineDepth) + lineSign * R.ShadowGap))
+	add("cross", at(R.CrossDepth, BotTeam.rayZ(c, crossEdge, R.CrossDepth) - lineSign * R.ShadowGap))
+	-- The most open lane at depth x: the in-court Z outside the shadow farthest from every spot so far (a contact close
+	-- to the net can shadow the whole width: then any Z).
+	local function open(x: number): Vector3
+		local best, bestD = at(x, 0), -math.huge
+		local room = false
+		for z = -hw, hw, 1 do
+			room = room or not inShadow(x, z)
+		end
+		for z = -hw, hw, 1 do
+			if not room or not inShadow(x, z) then
+				local p = at(x, z)
+				local d = math.huge
+				for _, s in spots do
+					d = math.min(d, (s.pos - p).Magnitude)
+				end
+				if d > bestD then
+					best, bestD = p, d
+				end
+			end
+		end
+		return best
+	end
+	add("deep", open(R.DeepDepth))
+	add("tip", at(R.TipDepth, if blocked then centre else c.Z))
+	add("mid", open(R.MidDepth))
+	local out: { [number]: Vector3 } = {}
+	local roles: { [number]: string } = {}
+	local free = table.clone(members)
+	for _, s in spots do
+		local best: number? = nil
+		local bestT = math.huge
+		for i, m in free do
+			local dx, dz = m.pos.X - s.pos.X, m.pos.Z - s.pos.Z
+			local t = math.sqrt(dx * dx + dz * dz) / math.max(m.speed, 1e-3)
+			if t < bestT or (t == bestT and best ~= nil and m.id < free[best :: number].id) then
+				best, bestT = i, t
+			end
+		end
+		if best then
+			out[free[best].id] = s.pos
+			roles[free[best].id] = s.role
+			table.remove(free, best)
+		end
+	end
+	return out, roles
+end
+
+-- Does a spike path cross the net plane inside a blocker's box (its net Z span, below its top)?
+function BotTeam.pathBlocked(traj: Trajectory.Trajectory, blockers: { BlockView }): boolean
+	if #blockers == 0 then
+		return false
+	end
+	local tX = Trajectory.planeCrossTime(traj, "X", 0)
+	if not tX then
+		return false
+	end
+	local p = Trajectory.positionAt(traj, tX)
+	local half = Config.Block.Width / 2 + Config.Ball.Diameter / 2
+	for _, b in blockers do
+		if math.abs(p.Z - b.pos.Z) <= half and p.Y <= b.top + Config.Ball.Diameter / 2 then
+			return true
+		end
+	end
+	return false
+end
+
+-- Softmax weights of `scores` at `temperature` (<= 1e-6: the argmax, ties shared). Scores are clamped to +-2 s.
+function BotTeam.softmax(scores: { number }, temperature: number): { number }
+	local out = {}
+	local top = -math.huge
+	for _, s in scores do
+		top = math.max(top, math.clamp(s, -2, 2))
+	end
+	local sum = 0
+	for i, s in scores do
+		local v = math.clamp(s, -2, 2)
+		local w = if temperature <= 1e-6
+			then (if v >= top then 1 else 0)
+			else math.exp((v - top) / temperature)
+		out[i] = w
+		sum += w
+	end
+	for i = 1, #out do
+		out[i] = if sum > 0 then out[i] / sum else 0
+	end
+	return out
+end
+
+export type LaneOdd = { cell: Vector3, p: number, score: number, traj: Trajectory.Trajectory, flight: number }
+
+-- T-090 spec 2: the open-lane read. Every target cell of a spike from the predicted contact at the visible speed is
+-- scored by how open it is past the block: cells whose path the block covers are dropped, the rest score
+-- pathMargin(traj, flight, defenders) (the hitter's own model; no defenders = 0 each) + `noise(cell)` if given. Then a
+-- softmax at `temperature` (nil = Tune "Bot.ReadTemperature"). Sorted by p (best first).
+function BotTeam.laneOdds(
+	visible: VisibleAttack,
+	blockers: { BlockView },
+	defenders: { Defender }?,
+	temperature: number?,
+	noise: ((Vector3) -> number)?
+): { LaneOdd }
+	local list: { LaneOdd } = {}
+	local scores: { number } = {}
+	for _, cell in BotTeam.targetCells(visible.side) do
+		local traj, _, flight =
+			TouchMath.buildSpikeTo(visible.contact, cell, visible.speedPower, visible.side, visible.contactAt)
+		if traj and flight and not BotTeam.pathBlocked(traj, blockers) then
+			local s = if defenders then BotTeam.pathMargin(traj, flight, defenders) else 0
+			if noise then
+				s += noise(cell)
+			end
+			table.insert(list, { cell = cell, p = 0, score = s, traj = traj, flight = flight })
+			table.insert(scores, s)
+		end
+	end
+	local ps = BotTeam.softmax(scores, temperature or Tune.get("Bot.ReadTemperature"))
+	for i, o in list do
+		o.p = ps[i]
+	end
+	table.sort(list, function(a, b)
+		if a.p ~= b.p then
+			return a.p > b.p
+		end
+		if a.cell.X ~= b.cell.X then
+			return a.cell.X < b.cell.X
+		end
+		return a.cell.Z < b.cell.Z
+	end)
+	return list
 end
 
 return BotTeam

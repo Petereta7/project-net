@@ -223,8 +223,23 @@ function MatchRecord.summarise(logs: { { any } }): Summary
 			local ev = e.ev
 			if ev == "rally" then
 				rally = { serving = e.serving, start = e.t, touches = {}, freezes = {}, reach = {} }
+			elseif ev == "read" then
+				inc(c, "reads")
+			elseif ev == "decision" and e.action == "dive" and e.params and e.params.predive then
+				inc(c, "preDives")
 			elseif ev == "touch" and rally then
 				if e.accepted then
+					-- T-090: saves by the backup helper / a pre-dive, and our own block covered (the next touch
+					-- after our Block is ours).
+					if e.task == "backup" then
+						inc(c, "backupSaves")
+					elseif e.task == "predive" and e.kind == "Dive" then
+						inc(c, "preDiveDigs")
+					end
+					local prev = rally.touches[#rally.touches]
+					if prev and prev.kind == "Block" and prev.team == e.team and e.kind ~= "Block" then
+						inc(c, "coverSaves")
+					end
 					table.insert(rally.touches, e)
 				else
 					inc(c, "rejected")
@@ -449,6 +464,10 @@ function MatchRecord.report(s: Summary): { string }
 			)} studs at +{median("closestAt")} s  root y {median("closestRootY")}`
 		)
 	end
+	table.insert(
+		out,
+		`defence (T-090): reads {c.reads or 0}  pre-dives {c.preDives or 0} (dug {c.preDiveDigs or 0})  backup saves {c.backupSaves or 0}  cover saves off our block {c.coverSaves or 0}`
+	)
 	table.insert(out, `invariant failures {c.invariantFails or 0}  rejected touches {c.rejected or 0}`)
 	local byReason = {}
 	for k, v in c do

@@ -1,0 +1,510 @@
+--!strict
+-- T-090: team defence — read-based spots, the open-lane read, pre-dive, the backup helper, the attacker's aim draw, and
+-- the VisibleAttack rule (no aim / target reaches the defence).
+
+local BallSim = require("../src/shared/BallSim")
+local BotBrain = require("../src/shared/BotBrain")
+local BotTeam = require("../src/shared/BotTeam")
+local Config = require("../src/shared/Config")
+local Court = require("../src/shared/Court")
+local DiveMath = require("../src/shared/DiveMath")
+local TouchMath = require("../src/shared/TouchMath")
+local Trajectory = require("../src/shared/Trajectory")
+local Tune = require("../src/shared/Tune")
+local expect = require("./expect")
+
+local STAND = BotBrain.STANDING_Y
+local R = Config.Bot.Read
+local SPEED = Config.Movement.SprintSpeed
+
+-- Hitter on side A (X < 0) at the net, contact `z`; the defence is side B (+X).
+local function visibleAt(z: number, blockers: { BotTeam.BlockView }): BotTeam.VisibleAttack
+	return BotTeam.visible({
+		side = -1,
+		hitter = Vector3.new(-3, STAND, z),
+		facing = Vector3.xAxis,
+		contact = Vector3.new(-7, 16, z), -- a pin contact: Formations.PinNetDistance off the net
+		contactAt = 10,
+		speedPower = 1,
+		blockers = blockers,
+	})
+end
+
+-- 1..3 blockers in front of a contact at `z` (the next ones toward the court's middle).
+local function block(z: number, n: number): { BotTeam.BlockView }
+	local hw = Court.halfWidth() - 1
+	local toward = if z > 0 then -1 else 1
+	local out = {}
+	for i = 1, n do
+		local bz = math.clamp(z + toward * (i - 1) * Config.Block.Width, -hw, hw)
+		table.insert(out, { pos = Vector3.new(1.5, STAND, bz), top = BotBrain.blockTop(0) })
+	end
+	return out
+end
+
+local function members(n: number): { BotTeam.ReadMember }
+	local out = {}
+	for i = 1, n do
+		table.insert(out, { id = i, pos = Vector3.new(30, STAND, -24 + 12 * (i - 1)), speed = SPEED })
+	end
+	return out
+end
+
+local function shadowOf(v: BotTeam.VisibleAttack, x: number): (number, number)
+	local lo, hi = BotTeam.blockSpan(v.blockers)
+	local a, b = BotTeam.rayZ(v.contact, lo :: number, x), BotTeam.rayZ(v.contact, hi :: number, x)
+	return math.min(a, b), math.max(a, b)
+end
+
+return function(test)
+	test(
+		"readDefence: line / cross / deep / tip / mid for left pin, middle and right pin with 1..3 blockers",
+		function()
+			local hw = Court.halfWidth() - 1.5
+			for _, z in { -26, 0, 26 } do
+				for nb = 1, 3 do
+					local v = visibleAt(z, block(z, nb))
+					local spots, roles = BotTeam.readDefence(v, members(6 - nb))
+					local byRole: { [string]: Vector3 } = {}
+					local n = 0
+					for id, p in spots do
+						n += 1
+						byRole[roles[id]] = p
+						expect.truthy(
+							p.X > 0 and p.X <= Court.halfLength(),
+							`z {z} nb {nb}: {roles[id]} in B's court {p}`
+						)
+						expect.truthy(
+							math.abs(p.Z) <= hw + 1e-9,
+							`z {z} nb {nb}: {roles[id]} inside the lines`
+						)
+						expect.near(p.Y, STAND, 1e-9)
+					end
+					expect.equal(n, 6 - nb, "every non-blocker gets a spot")
+					local lo, hi = BotTeam.blockSpan(v.blockers)
+					local centre = ((lo :: number) + (hi :: number)) / 2
+					-- The line side is the hitter's side of the block (a hitter square on it: its own Z sign, + for 0).
+					local lineSign = if z > centre + 0.5
+						then 1
+						elseif z < centre - 0.5 then -1
+						elseif z ~= 0 then math.sign(z)
+						else 1
+					local line, cross = byRole.line, byRole.cross
+					expect.near(line.X, R.LineDepth, 1e-4)
+					expect.near(cross.X, R.CrossDepth, 1e-4)
+					local llo, lhi = shadowOf(v, R.LineDepth)
+					local clo, chi = shadowOf(v, R.CrossDepth)
+					local lineEdge = if lineSign > 0 then lhi else llo
+					local crossEdge = if lineSign > 0 then clo else chi
+					-- Line: just outside the shadow's sideline edge (or held at the sideline); cross: past the inside edge.
+					local lineWant = math.clamp(lineEdge + lineSign * R.ShadowGap, -hw, hw)
+					local crossWant = math.clamp(crossEdge - lineSign * R.ShadowGap, -hw, hw)
+					expect.near(line.Z, lineWant, 1e-4, `z {z} nb {nb} line`)
+					expect.near(cross.Z, crossWant, 1e-4, `z {z} nb {nb} cross`)
+					expect.truthy(
+						(cross.Z - line.Z) * lineSign < 0,
+						`z {z} nb {nb}: cross on the other side of the block`
+					)
+					if nb <= 2 then
+						local tip, deep = byRole.tip, byRole.deep
+						expect.near(tip.X, R.TipDepth, 1e-4)
+						expect.near(tip.Z, math.clamp(centre, -hw, hw), 1e-4, "tip / cover behind the block")
+						expect.near(deep.X, R.DeepDepth, 1e-4)
+						local dlo, dhi = shadowOf(v, R.DeepDepth)
+						local room = dlo > -hw or dhi < hw -- some in-court Z is outside the shadow at that depth
+						expect.truthy(
+							not room or deep.Z < dlo or deep.Z > dhi,
+							`z {z} nb {nb}: deep {deep.Z} outside the shadow`
+						)
+					else
+						expect.equal(byRole.tip, nil, "3 non-blockers: line, cross, deep")
+						expect.truthy(byRole.deep ~= nil)
+					end
+				end
+			end
+		end
+	)
+
+	test(
+		"readDefence: no block -> the shadow is the hitter's own line; each spot takes the earliest arrival",
+		function()
+			local v = visibleAt(20, {})
+			local spots, roles = BotTeam.readDefence(v, members(5))
+			local byRole: { [string]: Vector3 } = {}
+			for id, p in spots do
+				byRole[roles[id]] = p
+			end
+			expect.near(byRole.line.Z, BotTeam.rayZ(v.contact, 20, R.LineDepth) + R.ShadowGap, 1e-9)
+			expect.near(byRole.cross.Z, BotTeam.rayZ(v.contact, 20, R.CrossDepth) - R.ShadowGap, 1e-9)
+			expect.near(byRole.tip.Z, 20, 1e-9)
+			-- Put five members exactly on the five spots, shuffled: each keeps its own spot.
+			local order = { "mid", "tip", "line", "deep", "cross" }
+			local placed: { BotTeam.ReadMember } = {}
+			for i, role in order do
+				table.insert(placed, { id = 10 + i, pos = byRole[role], speed = SPEED })
+			end
+			local again, roles2 = BotTeam.readDefence(v, placed)
+			for i, role in order do
+				expect.equal(roles2[10 + i], role)
+				expect.near((again[10 + i] - byRole[role]).Magnitude, 0, 1e-9)
+			end
+		end
+	)
+
+	test(
+		"VisibleAttack: no aim / target field reaches the defence; readDefence and laneOdds read only visible fields",
+		function()
+			local raw = {
+				side = -1,
+				hitter = Vector3.new(-3, STAND, 5),
+				facing = Vector3.xAxis,
+				contact = Vector3.new(-2, 12, 5),
+				contactAt = 10,
+				speedPower = 1,
+				blockers = block(5, 2),
+				aim = Vector3.new(1, -0.3, 0.2), -- hidden intent: must never get through
+				target = Vector3.new(40, 0, -20),
+				cell = Vector3.new(40, 0, -20),
+			}
+			local v = BotTeam.visible(raw)
+			for k in v :: any do
+				expect.truthy(BotTeam.VISIBLE_FIELDS[k] == true, `field {k} is not a visible field`)
+			end
+			expect.equal((v :: any).aim, nil)
+			expect.equal((v :: any).target, nil)
+			-- A guard that fails on any read of a field outside VISIBLE_FIELDS.
+			local guarded = setmetatable({}, {
+				__index = function(_, k)
+					expect.truthy(BotTeam.VISIBLE_FIELDS[k] == true, `the defence read hidden field {k}`)
+					return (v :: any)[k]
+				end,
+			}) :: any
+			local a = BotTeam.readDefence(guarded, members(4))
+			local b = BotTeam.readDefence(v, members(4))
+			for id, p in b do
+				expect.near((a[id] - p).Magnitude, 0, 1e-12)
+			end
+			local oa = BotTeam.laneOdds(guarded, v.blockers, nil, 0.08)
+			local ob = BotTeam.laneOdds(v, v.blockers, nil, 0.08)
+			expect.equal(#oa, #ob)
+		end
+	)
+
+	test(
+		"laneOdds: sums to 1, the most open cell has the highest p, sharper as the temperature falls, block dropped",
+		function()
+			local v = BotTeam.visible({
+				side = -1,
+				contact = Vector3.new(-7, 17, -20),
+				contactAt = 10,
+				speedPower = 1,
+				blockers = block(-20, 2),
+			})
+			local defs: { BotTeam.Defender } = {
+				{ pos = Vector3.new(20, STAND, -20), speed = SPEED, delay = BotBrain.REACTION },
+				{ pos = Vector3.new(40, STAND, 15), speed = SPEED, delay = BotBrain.REACTION },
+				{ pos = Vector3.new(10, STAND, 10), speed = SPEED, delay = BotBrain.REACTION },
+				{ pos = Vector3.new(50, STAND, -10), speed = SPEED, delay = BotBrain.REACTION },
+			}
+			local lastTop = 0
+			for _, temp in { 0.3, 0.1, 0.03, 0.01 } do
+				local odds = BotTeam.laneOdds(v, v.blockers, defs, temp)
+				expect.truthy(#odds > 10, "open lanes exist")
+				local sum, bestScore = 0, -math.huge
+				for _, o in odds do
+					sum += o.p
+					bestScore = math.max(bestScore, math.clamp(o.score, -2, 2))
+					expect.equal(
+						BotTeam.pathBlocked(o.traj, v.blockers),
+						false,
+						"a blocked path is never a lane"
+					)
+				end
+				expect.near(sum, 1, 1e-9)
+				expect.near(math.clamp(odds[1].score, -2, 2), bestScore, 1e-12, "top p = the most open cell")
+				expect.truthy(odds[1].p >= lastTop - 1e-12, `T {temp}: top p {odds[1].p} >= {lastTop}`)
+				lastTop = odds[1].p
+			end
+			-- Some cells really are behind the block (dropped).
+			local all, open = 0, 0
+			for _, cell in BotTeam.targetCells(-1) do
+				local traj = TouchMath.buildSpikeTo(v.contact, cell, 1, -1, 10)
+				if traj then
+					all += 1
+					if not BotTeam.pathBlocked(traj, v.blockers) then
+						open += 1
+					end
+				end
+			end
+			expect.truthy(open < all, "the block covers some cells")
+			expect.equal(#BotTeam.laneOdds(v, v.blockers, defs, 0.1), open)
+			-- Temperature 0: all mass on the argmax.
+			local z = BotTeam.softmax({ 0.1, 0.3, 0.2 }, 0)
+			expect.equal(z[2], 1)
+			expect.equal(z[1] + z[3], 0)
+		end
+	)
+
+	test(
+		"pre-dive: only when the run is too late and the dive's hit window covers the predicted arrival",
+		function()
+			local contact = Vector3.new(-2, 12, 0)
+			local traj =
+				TouchMath.buildSpikeTo(contact, Vector3.new(30, 0, 10), 1, -1, 10) :: Trajectory.Trajectory
+			local flight = BallSim.plan(traj).landTime - traj.t0
+			local odd: BotTeam.LaneOdd =
+				{ cell = Vector3.new(30, 0, 10), p = 0.3, score = 0, traj = traj, flight = flight }
+			local low = Trajectory.timeAtHeight(traj, 1.6) :: number
+			local lowP = Trajectory.positionAt(traj, low)
+			local function w(now: number): BotBrain.World
+				return {
+					now = now,
+					dt = 1 / 60,
+					traj = traj,
+					plan = BallSim.plan(traj),
+					kind = "Set",
+					toucher = nil,
+					rally = {
+						possession = "A",
+						touches = 2,
+						lastToucher = nil,
+						lastWasBlock = false,
+						servingTeam = "A",
+						serveLive = false,
+					},
+					bots = {},
+					oneVsOne = false,
+					rng = BotBrain.rng(90),
+					difficulty = 1,
+				}
+			end
+			local function bot(d: number): BotBrain.BotView
+				-- d studs from the ball's low point, back along the ball's travel.
+				local back =
+					TouchMath.flatUnit(Vector3.new(contact.X - lowP.X, 0, contact.Z - lowP.Z)) :: Vector3
+				local p = Vector3.new(lowP.X, STAND, lowP.Z) + back * d
+				return {
+					id = 1,
+					team = "B",
+					side = 1,
+					pos = p,
+					facing = -Vector3.xAxis,
+					airborne = false,
+					busy = false,
+					stamina = 100,
+					role = "outside",
+					slot = 2,
+					position = 5,
+				}
+			end
+			local now = 9.7 -- the hitter's take-off, 0.3 s before the contact
+			local seen = { run = 0, dive = 0, none = 0 }
+			for d = 0, 30, 0.5 do
+				local task = BotBrain.preDive(w(now), bot(d), odd)
+				if task then
+					seen.dive += 1
+					expect.equal(task.kind, "predive")
+					local diveAt = task.diveAt :: number
+					expect.truthy(DiveMath.inHitWindow(low, diveAt), `d {d}: the window covers the arrival`)
+					expect.near(
+						diveAt + Tune.get("Dive.Duration") * 0.7,
+						low,
+						1e-9,
+						"box meets the ball at 70 %"
+					)
+				else
+					local tR = Trajectory.timeAtHeight(traj, STAND + 0.2) :: number
+					local pR = Trajectory.positionAt(traj, tR)
+					local b = bot(d)
+					local dist = Vector3.new(pR.X - b.pos.X, 0, pR.Z - b.pos.Z).Magnitude
+					if BotBrain.REACTION + dist / SPEED <= tR - 0.1 - now then
+						seen.run += 1
+					else
+						seen.none += 1
+					end
+				end
+			end
+			expect.truthy(
+				seen.run > 0 and seen.dive > 0 and seen.none > 0,
+				`run {seen.run} dive {seen.dive} none {seen.none}`
+			)
+			-- A read below Bot.PreDiveMinP never pre-dives.
+			local unlikely = table.clone(odd)
+			unlikely.p = Tune.get("Bot.PreDiveMinP") / 2
+			for d = 0, 30, 0.5 do
+				expect.equal(BotBrain.preDive(w(now), bot(d), unlikely), nil)
+			end
+		end
+	)
+
+	test(
+		"keepTask / inStance: a pre-dive due inside the reaction stays; the backup's receive holds the stance",
+		function()
+			local base: BotBrain.Task =
+				{ kind = "predive", goal = Vector3.zero, goalAt = 0, facing = Vector3.xAxis }
+			local function at(diveAt: number?, kind: string?): BotBrain.Task
+				local t = table.clone(base)
+				t.diveAt = diveAt
+				t.kind = kind or "predive"
+				return t
+			end
+			local r = BotBrain.reaction(1)
+			for f = -3, 3 do
+				local diveAt = 5 + r + f / 60
+				expect.equal(BotBrain.keepTask(at(diveAt), 5, 1), f <= 0, `frame {f}`)
+			end
+			expect.equal(BotBrain.keepTask(at(5, "dive"), 5, 1), false, "a normal dive can be re-planned")
+			expect.equal(
+				BotBrain.keepTask(at(nil), 5, 1),
+				false,
+				"already pressed: the body is busy, not the task"
+			)
+			expect.equal(BotBrain.keepTask(nil, 5, 1), false)
+			expect.truthy(BotBrain.reaction(0.5) > r, "lower difficulty reacts later -> keeps longer")
+			local stance: BotBrain.Task = {
+				kind = "backup",
+				goal = Vector3.zero,
+				goalAt = 0,
+				facing = Vector3.xAxis,
+				pressKind = "Receive",
+				stanceFrom = 2,
+			}
+			for f = -3, 3 do
+				expect.equal(BotBrain.inStance(stance, 2 + f / 60), f >= 0, `stance frame {f}`)
+			end
+			local set = table.clone(stance)
+			set.pressKind = "Set"
+			set.stanceFrom = nil
+			expect.equal(BotBrain.inStance(set, 3), false)
+		end
+	)
+
+	test(
+		"backup: the second-fastest stands beside the owner (inside its box) and presses Bot.BackupLag later",
+		function()
+			local g, k = BallSim.feelFor("Receive")
+			local p0 = Vector3.new(20, 8, 0)
+			local traj = Trajectory.new(
+				p0,
+				BallSim.solveLaunch(p0, Vector3.new(-30, STAND + 0.2, 4), 1.6, g, k),
+				0,
+				nil,
+				g,
+				k
+			)
+			local bots: { BotBrain.BotView } = {}
+			local spots = { { 40, 20 }, { 3, 20 }, { 3, 0 }, { 3, -20 }, { 26, 0 }, { 40, -16 } }
+			for i, s in spots do
+				local role = BotTeam.roleFor(i, 6)
+				table.insert(bots, {
+					id = i,
+					team = "A",
+					side = -1,
+					pos = Vector3.new(-s[1], STAND, s[2]),
+					facing = Vector3.xAxis,
+					airborne = false,
+					busy = false,
+					stamina = 100,
+					role = role,
+					slot = i,
+					position = i,
+				})
+			end
+			local w: BotBrain.World = {
+				now = 0,
+				dt = 1 / 60,
+				traj = traj,
+				plan = BallSim.plan(traj),
+				kind = "Receive",
+				toucher = nil,
+				rally = {
+					possession = "B",
+					touches = 1,
+					lastToucher = 99,
+					lastWasBlock = false,
+					servingTeam = "B",
+					serveLive = false,
+				},
+				bots = bots,
+				oneVsOne = false,
+				rng = BotBrain.rng(7),
+				difficulty = 1,
+			}
+			local tasks = BotBrain.assign(w, "A", function()
+				return false
+			end)
+			local owner, helper
+			for _, t in tasks do
+				if t.kind == "receive" then
+					owner = t
+				elseif t.kind == "backup" then
+					helper = t
+				end
+			end
+			expect.truthy(owner ~= nil and helper ~= nil, "an owner and a backup")
+			local o, h = owner :: BotBrain.Task, helper :: BotBrain.Task
+			expect.equal(h.pressKind, "Receive")
+			expect.near((h.pressAt :: number) - (o.pressAt :: number), Tune.get("Bot.BackupLag"), 1e-9)
+			local flat = Vector3.new(h.goal.X - o.goal.X, 0, h.goal.Z - o.goal.Z)
+			local f = TouchMath.flatUnit(o.facing) :: Vector3
+			local across = math.abs(flat:Dot(Vector3.new(-f.Z, 0, f.X)))
+			expect.near(across, Config.Bot.BackupSide, 0.5, "beside the owner along the box width")
+			expect.truthy(
+				across < Tune.get("Receive.BoxSize.Width") / 2,
+				"inside the owner's receive box width"
+			)
+			expect.truthy(
+				flat.Magnitude <= Config.Bot.BackupSide + Config.Bot.BackupBehind + 1e-4,
+				"and just behind"
+			)
+		end
+	)
+
+	test(
+		"attack aim: temperature 0 = the old argmax (same cell, same rng stream); > 0 draws among the top cells",
+		function()
+			local contact = Vector3.new(-2, 12, 6)
+			local defs: { BotTeam.Defender } = {
+				{ pos = Vector3.new(20, STAND, -20), speed = SPEED, delay = BotBrain.REACTION },
+				{ pos = Vector3.new(40, STAND, 15), speed = SPEED, delay = BotBrain.REACTION },
+				{ pos = Vector3.new(50, STAND, -10), speed = SPEED, delay = BotBrain.REACTION },
+			}
+			local prev = Tune.get("Bot.AimTemperature")
+			Tune.set("Bot.AimTemperature", 0)
+			local list = BotBrain.targets(contact, 1, -1, defs)
+			for d = 0, 1, 0.5 do
+				local r1, r2 = BotBrain.rng(31), BotBrain.rng(31)
+				local aim, cell = BotBrain.attackAim(r1, d, contact, 1, -1, Vector3.xAxis, defs, nil)
+				local yaw = BotBrain.range(r2, -1.5, 1.5) * (1 - d)
+				local want = TouchMath.rotateYaw(list[1].traj.v0.Unit, yaw)
+				expect.near(((cell :: Vector3) - list[1].cell).Magnitude, 0, 1e-12, "the most open cell")
+				expect.near((aim - want).Magnitude, 0, 1e-12, "and the same aim")
+				expect.equal(r1.state, r2.state, "no extra random number drawn")
+			end
+			Tune.set("Bot.AimTemperature", 0.08)
+			local r = BotBrain.rng(32)
+			local picked: { [string]: boolean } = {}
+			local n = 0
+			for _ = 1, 200 do
+				local _, cell = BotBrain.attackAim(r, 1, contact, 1, -1, Vector3.xAxis, defs, nil)
+				local key = tostring(cell)
+				if not picked[key] then
+					picked[key] = true
+					n += 1
+				end
+				local rank = 0
+				for i, t in list do
+					if (t.cell - (cell :: Vector3)).Magnitude < 1e-9 then
+						rank = i
+					end
+				end
+				expect.truthy(
+					rank >= 1 and rank <= Config.Bot.AimTop,
+					`a top-{Config.Bot.AimTop} cell (rank {rank})`
+				)
+			end
+			expect.truthy(n > 1, "more than one cell drawn")
+			Tune.set("Bot.AimTemperature", prev)
+		end
+	)
+end

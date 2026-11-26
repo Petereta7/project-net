@@ -364,6 +364,24 @@ local Config = {
 		TargetCell = 4, -- T-083 TUNE, studs: attack / serve target grid over the opponent's court
 		TargetInset = 1.5, -- T-083 TUNE, studs: targets stay this far inside the lines
 		MaxBlockers = 2, -- T-083 TUNE, blockers committed on one attack (6v6)
+		-- T-090 team defence (read / shift / pre-dive / cover). Temperatures are in seconds of BotTeam.pathMargin.
+		ReadTemperature = 0.08, -- T-090 TUNE, s: softmax temperature of the defence's lane read (BotTeam.laneOdds)
+		AimTemperature = 0.08, -- T-090 TUNE, s: the attacker draws among its open cells with p ~ exp(margin / this) (-> 0 = argmax)
+		AimTop = 8, -- T-090 TUNE: how many of the most open (unblocked) cells the attacker draws among
+		ReadNoise = 0.1, -- T-090 TUNE, s: lane-score noise at difficulty 0 (x (1 - Difficulty)); 0 at max difficulty
+		PreDiveMinP = 0.05, -- T-090 TUNE: a defender pre-dives only on a lane read at least this likely
+		CommitMinP = 0.05, -- T-090 TUNE: at the hitter's take-off a defender commits only toward a lane read at least this likely
+		BackupLag = 0.03, -- T-090 TUNE, s: the backup helper presses this long after the owner's planned press
+		BackupSide = 3, -- T-090 TUNE, studs: the backup stands this far beside the owner's contact point (inside the 9.2 receive box)
+		BackupBehind = 1, -- T-090 TUNE, studs: ... and this far behind it along the ball's travel (the owner's box meets the ball first)
+		Read = { -- T-090 TUNE, studs from the net (x) of the read-defence spots; ShadowGap = studs outside the block's shadow
+			LineDepth = 32,
+			CrossDepth = 20,
+			TipDepth = 6, -- tip / short + block cover (GDD-free: T-090 asks 6-10 for the tip, 4-6 for the cover; 6 is both)
+			DeepDepth = 48,
+			MidDepth = 28,
+			ShadowGap = 2,
+		},
 		-- T-083 base spots, side-relative: x = studs from the net, r = studs to the team's right (facing the net).
 		-- Defence by court position 1..6 (1 right-back, 2 right-front, 3 middle-front, 4 left-front, 5 left-back,
 		-- 6 middle-back); Receive = the W's five spots; Approach by role; Cover offsets from the attacker (dr = studs

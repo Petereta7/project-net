@@ -391,6 +391,7 @@ export type Sim = {
 	events: { string }?, -- T-084: encoded MatchLog event lines (nil = not recording)
 	-- R-054 step 1: every bot's root when the current (non-spike) ball passed its apex (recording only).
 	peak: { version: number, t: number, pos: { [number]: Vector3 } }?,
+	commit: { version: number, at: number, done: boolean }?, -- T-090: the defence's take-off commit on the live set
 	onEvent: ((line: string, index: number) -> ())?, -- T-084: called per event (the replay stops at a mismatch)
 	onFrame: ((sim: Sim) -> ())?, -- T-086: called at the end of every frame (ReplayTrack fidelity test)
 }
@@ -765,6 +766,7 @@ local function commit(
 		power = traj.v0.Magnitude,
 		accepted = true,
 		pickBlue = pickBlue,
+		task = if b.task then b.task.kind else nil, -- T-090: the toucher's task (backup / predive saves)
 	})
 	Checks.applyRecount(sim.recount, ruleKind, b.id, b.team)
 	check(sim, Checks.touches(sim.rally, sim.recount))
@@ -1240,7 +1242,9 @@ function mapDefenders(sim: Sim, hitter: Bot, t: number): ({ StillpointMath.Defen
 	local recs = {}
 	for _, b in sim.bots do
 		if b.team ~= hitter.team then
-			local airborne = b.air ~= nil
+			-- T-090: a diving bot (pre-dive) has no receive box; the map sees it as airborne with no velocity (BotService
+			-- GetFreezeDefenders does the same).
+			local airborne = b.air ~= nil or b.dive ~= nil
 			local block = TouchMath.blockActive(b.blockHeld, airborne, b.pos)
 			local vel = Vector3.zero
 			local air = b.air
@@ -1487,7 +1491,12 @@ local function replan(sim: Sim)
 			local b = sim.byId[id]
 			local serving = (ball.kind == "Toss" or ball.kind == "JumpToss") and ball.toucher == id
 			local busy = b.air ~= nil or b.dive ~= nil or b.chargeFrom ~= nil
-			if not serving and not (busy and task.kind == "base") then
+			-- T-090: a pre-dive due inside the reaction stays (BotBrain.keepTask).
+			local keep = BotBrain.keepTask(b.task, sim.game, level(sim))
+			if keep then
+				bump(sim, "preDivesKept")
+			end
+			if not serving and not keep and not (busy and task.kind == "base") then
 				if chance and task.kind == "attack" then
 					task.stillpoint = ready(id) and BotBrain.chance(sim.rng, chance)
 				end
@@ -1498,6 +1507,86 @@ local function replan(sim: Sim)
 				b.task = task
 				emit(sim, "decision", { bot = id, action = task.kind, params = task })
 			end
+		end
+	end
+end
+
+-- T-090 spec 2: when an opponent takes off under a live set (visible), each defending team commits once per ball,
+-- BotBrain.commitDelay after it first saw the take-off.
+local function commitCheck(sim: Sim)
+	local ball = sim.ball
+	if not ball or ball.kind ~= "Set" or sim.opts.teamSize ~= 6 or sim.pick then
+		return
+	end
+	local attacking = (sim.rally :: any).possession
+	if attacking == nil then
+		return
+	end
+	local airborne = false
+	for _, b in sim.bots do
+		if b.team == attacking and b.air and b.id ~= ball.toucher then
+			airborne = true
+		end
+	end
+	if not airborne then
+		return
+	end
+	local team = other(attacking)
+	local c = sim.commit
+	if c and c.version == ball.version then
+		if c.done or sim.game < c.at then
+			return
+		end
+	else
+		sim.commit =
+			{ version = ball.version, at = sim.game + BotBrain.commitDelay(level(sim)), done = false }
+		if BotBrain.commitDelay(level(sim)) > 0 then
+			return
+		end
+	end
+	local w: BotBrain.World = {
+		now = sim.game,
+		dt = sim.dt,
+		traj = ball.traj,
+		plan = ball.plan,
+		kind = ball.kind,
+		toucher = ball.toucher,
+		rally = sim.rally :: any,
+		bots = view(sim),
+		oneVsOne = oneVsOne(sim),
+		rng = sim.rng,
+		difficulty = level(sim),
+	}
+	local hitter = BotBrain.attackTakeoff(w, team)
+	if not hitter then
+		return
+	end
+	local cm = sim.commit :: any
+	cm.done = true
+	local blocking: { [number]: BotTeam.BlockView } = {}
+	for _, b in sim.bots do
+		if b.team == team and b.task and b.task.kind == "block" then
+			blocking[b.id] = { pos = b.task.goal, top = BotBrain.blockTop(b.task.jumpCharge or 1) }
+		end
+	end
+	local tasks, odds = BotBrain.commitDefence(w, team, hitter, blocking)
+	bump(sim, "reads")
+	local top = if odds and odds[1] then odds[1] else nil
+	emit(sim, "read", {
+		team = team,
+		hitter = hitter.id,
+		cell = if top then top.cell else nil,
+		p = if top then top.p else nil,
+		lanes = if odds then #odds else 0,
+	})
+	for id, task in tasks do
+		local b = sim.byId[id]
+		if not (b.air or b.dive or b.chargeFrom) then
+			b.press = nil
+			b.stance = false
+			b.task = task
+			bump(sim, if task.kind == "predive" then "preDivePlans" else "commits")
+			emit(sim, "decision", { bot = id, action = task.kind, params = task })
 		end
 	end
 end
@@ -1662,9 +1751,7 @@ local function stepBot(sim: Sim, b: Bot, gPrev: number, g: number)
 					v = to.Unit * math.min(dist / dtg, cap)
 				end
 			end
-			b.stance = (task.kind == "receive" or task.kind == "free")
-				and task.stanceFrom ~= nil
-				and g >= task.stanceFrom
+			b.stance = BotBrain.inStance(task, g)
 		end
 		if v.Magnitude > Config.Movement.WalkSpeed + 1e-6 then
 			Stamina.drain(b.stamina, Config.Stamina.SprintCostPerSecond * z.staminaCost, dtg, g)
@@ -1725,11 +1812,15 @@ local function stepBot(sim: Sim, b: Bot, gPrev: number, g: number)
 					b.dive = { at = g, dir = task.diveDir or b.facing, start = b.pos, used = false }
 					b.facing = task.diveDir or b.facing
 					bump(sim, "dives")
-					emit(
-						sim,
-						"decision",
-						{ bot = b.id, action = "dive", params = { dir = b.facing, start = b.pos } }
-					)
+					local pre = task.kind == "predive"
+					if pre then
+						bump(sim, "preDives")
+					end
+					emit(sim, "decision", {
+						bot = b.id,
+						action = "dive",
+						params = { dir = b.facing, start = b.pos, predive = pre },
+					})
 				end
 			end
 			if task.kind == "serve" and task.tossAt and g >= task.tossAt then
@@ -1830,8 +1921,10 @@ local function detect(
 			frac, kind = hit, "Block"
 		end
 	end
+	-- T-090: a bot already lunging (a pre-dive) when a Stillpoint pick flies is passive like the rest, and its dive box
+	-- stays out of the pick flight: the map has no lunge model and shows a diver with no box (mapDefenders).
 	local dive = b.dive
-	if frac == nil and dive and not dive.used and DiveMath.inHitWindow(bt, dive.at) then
+	if frac == nil and dive and not dive.used and not b.passive and DiveMath.inHitWindow(bt, dive.at) then
 		frac = TouchMath.diveSweepFraction(from, to, root, mult, 0)
 		kind = "Dive"
 	end
@@ -2164,6 +2257,7 @@ local function frameBody(sim: Sim)
 	end
 	if not sim.ended then
 		replan(sim)
+		commitCheck(sim)
 		for _, b in sim.bots do
 			stepBot(sim, b, gPrev, sim.game)
 		end

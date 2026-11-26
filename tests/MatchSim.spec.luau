@@ -117,6 +117,31 @@ return function(test)
 		end
 	)
 
+	test(
+		"T-090: 6v6 max difficulty: the defence reads every attack, commits / pre-dives, no rejected touch",
+		function()
+			local stats = MatchSim.run({ fps = 60, teamSize = 6, seed = 8519, difficulty = 1 }, 40)
+			print(
+				string.format(
+					"    T-090 6v6: %d reads, %d commits, %d pre-dive plans, %d pre-dives (%d kept over a re-plan), %d dive touches of %d spikes",
+					stats.reads or 0,
+					stats.commits or 0,
+					stats.preDivePlans or 0,
+					stats.preDives or 0,
+					stats.preDivesKept or 0,
+					stats.touch_Dive or 0,
+					stats.touch_Spike or 0
+				)
+			)
+			expect.truthy((stats.reads or 0) > 10, "reads at the take-off")
+			expect.truthy((stats.commits or 0) > 0, "commits")
+			expect.truthy((stats.preDives or 0) > 0, "pre-dives")
+			for k, v in stats do
+				expect.truthy(string.sub(k, 1, 7) ~= "reject_", `{k} = {v}`)
+			end
+		end
+	)
+
 	test("CI: 50 rallies at 30 fps, zero violations", function()
 		expect.equal(runBatch(30, 83000, 5, 10).rallies, 50)
 	end)

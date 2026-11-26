@@ -233,6 +233,11 @@ add("Bots", "Bot.StillpointThinkMax", 0.1, 0, 1.8, "Bot Stillpoint think max (s)
 add("Bots", "Bot.StillpointPickTie", 0.01, 0, 0.5, "Bot Stillpoint pick tie window (s)") -- T-083
 add("Bots", "Bot.Difficulty", 0.05, 0, 1, "Bot difficulty (1 = max, no noise)") -- T-083
 add("Bots", "Bot.PracticeDifficulty", 0.05, 0, 1, "Opponent bots' difficulty (practice)") -- A-047
+add("Bots", "Bot.ReadTemperature", 0.01, 0, 0.5, "Bot defence read temperature (s)") -- T-090
+add("Bots", "Bot.AimTemperature", 0.01, 0, 0.5, "Bot attack aim temperature (s)") -- T-090
+add("Bots", "Bot.ReadNoise", 0.01, 0, 0.5, "Bot read noise at difficulty 0 (s)") -- T-090
+add("Bots", "Bot.PreDiveMinP", 0.05, 0, 1, "Bot pre-dive min read probability") -- T-090
+add("Bots", "Bot.BackupLag", 0.01, 0, 0.2, "Bot backup press lag (s)") -- T-090
 add("Replay", "Replay.MaxRoundSeconds", 5, 10, 600, "Replay max round (s)") -- T-086
 add("Replay", "Replay.TailSeconds", 0.1, 0, 5, "Replay tail after the point (s)") -- T-086
 add("Replay", "Replay.SendBytesPerSecond", 2000, 8000, 200000, "Replay send rate (B/s)") -- T-086

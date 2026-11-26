@@ -186,6 +186,8 @@ local bodies: { Body } = {}
 local rng: BotBrain.Rng = BotBrain.rng(Config.Bot.Seed)
 local lastT: number? = nil
 local planned: Traj? = nil -- the trajectory the current tasks were planned for
+-- T-090: the defence's take-off commit on the live set (once per trajectory, BotBrain.commitDelay after the take-off)
+local commitState: { traj: Traj?, at: number, done: boolean } = { traj = nil, at = 0, done = false }
 local rally: Rules.RallyState = Rules.newRally(OPP_TEAM)
 local score: Rules.Score = Rules.newScore()
 local pendingFault: { team: string, fault: string }? = nil
@@ -811,7 +813,9 @@ local function replan()
 			if b and not b.passive then
 				local serving = (kind == "Toss" or kind == "JumpToss") and toucher == id
 				local busy = b.air ~= nil or b.dive ~= nil or b.chargeFrom ~= nil
-				if not serving and not (busy and task.kind == "base") then
+				-- T-090: a pre-dive due inside the reaction stays (BotBrain.keepTask).
+				local keep = BotBrain.keepTask(b.task, now(), levelOf(team))
+				if not serving and not keep and not (busy and task.kind == "base") then
 					if not busy then
 						b.press = nil
 						b.stance = false
@@ -825,7 +829,69 @@ local function replan()
 	end
 end
 
-local BALL_TASKS = { receive = true, free = true, dive = true, set = true }
+local BALL_TASKS = { receive = true, free = true, dive = true, set = true, backup = true, predive = true }
+
+-- T-090 spec 2 (same rule as MatchSim.commitCheck): when an attacker takes off under a live set (visible), the defending
+-- team's bots commit once per set, BotBrain.commitDelay after the take-off was first seen.
+local function commitCheck()
+	if teamSize ~= 6 then
+		return
+	end
+	local traj = BallService:GetLiveTrajectory()
+	local kind, toucher = BallService:GetLiveTouch()
+	local attacking = (rally :: any).possession
+	if not traj or kind ~= "Set" or attacking == nil then
+		return
+	end
+	local team = if attacking == "A" then "B" else "A"
+	local airborne = false
+	local mine = false
+	for _, b in bodies do
+		airborne = airborne or (b.team == attacking and b.air ~= nil and b.bot.UserId ~= toucher)
+		mine = mine or b.team == team
+	end
+	local hv = humanView()
+	if hv and hv.team == attacking and hv.airborne and hv.id ~= toucher then
+		airborne = true
+	end
+	if not airborne or not mine then
+		return
+	end
+	local g = now()
+	if commitState.traj == traj then
+		if commitState.done or g < commitState.at then
+			return
+		end
+	else
+		local delay = BotBrain.commitDelay(levelOf(team))
+		commitState = { traj = traj, at = g + delay, done = false }
+		if delay > 0 then
+			return
+		end
+	end
+	local w = world(traj, kind :: string, toucher, team)
+	local hitter = BotBrain.attackTakeoff(w, team)
+	if not hitter then
+		return
+	end
+	commitState.done = true
+	local blocking: { [number]: BotTeam.BlockView } = {}
+	for _, b in bodies do
+		if b.team == team and b.task and b.task.kind == "block" then
+			blocking[b.bot.UserId] = { pos = b.task.goal, top = BotBrain.blockTop(b.task.jumpCharge or 1) }
+		end
+	end
+	local tasks = BotBrain.commitDefence(w, team, hitter, blocking)
+	for id, task in tasks do
+		local b = byId(id)
+		if b and not b.passive and not (b.air or b.dive or b.chargeFrom) then
+			b.press = nil
+			b.stance = false
+			b.task = task
+			bump(if task.kind == "predive" then "preDivePlans" else "commits")
+		end
+	end
+end
 
 -- A-047: no bot takes a ball the human has pressed for. While the human holds the bump stance within
 -- Bot.HumanClaimRadius of a teammate's planned contact spot, that teammate leaves the ball (stands, no press).
@@ -1023,9 +1089,7 @@ local function stepBody(b: Body, gPrev: number, g: number)
 			elseif not standingCharge then
 				v = moveToward(b, task.goal, task.goalAt, g, dt)
 			end
-			b.stance = (task.kind == "receive" or task.kind == "free")
-				and task.stanceFrom ~= nil
-				and g >= task.stanceFrom
+			b.stance = BotBrain.inStance(task, g)
 		end
 		local p = b.pos + v * dt
 		if p.X * b.side < 0.3 then
@@ -1374,6 +1438,7 @@ local function step()
 		startRally(rally.servingTeam)
 	end
 	replan()
+	commitCheck()
 	yieldToHuman()
 	for _, b in bodies do
 		stepBody(b, gPrev, g)
@@ -1484,7 +1549,9 @@ function BotService:GetFreezeDefenders(): { [string]: Types.FreezeDefender }
 			local vy = JumpMath.vyAfter(air.vy0, tau, BotBrain.G, BotBrain.window(), BotBrain.cut())
 			vel = air.hvel + Vector3.new(0, vy, 0)
 		end
-		local airborne = air ~= nil
+		-- T-090: a diving bot (a pre-dive can be under way at the hitter's contact) has no receive box: the map treats
+		-- it like an airborne body with no velocity (receive off, no motion), so it never shows blue for it.
+		local airborne = air ~= nil or b.dive ~= nil
 		local held = (air ~= nil and air.block) or PlayerStateService:IsBlocking(b.bot)
 		local zoneUntil = b.rig:GetAttribute("NetZoneUntil")
 		out[tostring(b.bot.UserId)] = {
