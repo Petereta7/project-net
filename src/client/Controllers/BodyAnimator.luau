@@ -12,13 +12,16 @@
 --      lunge -> flight -> hands land -> slide -> push-up -> Ready, mirrored when the ball is left of the dive line, lifted
 --      by the Humanoid's dive HipHeight drop) > Recharge (T-055: + PoseMath.breathPose huffing, head down - no look-at) > Block > SpikeCharge (Airborne -> SpikeCocked x charge, T-058: pelvis + legs at full, PoseMath.spikeChargePose) > SetReady >
 --      Stance (+ StanceCharge x charge) > JumpCharge (Dip x DipMinScale..1, + Approach when the charge started at
---      Anim.ApproachSpeed) > Airborne (any airborne) > Ready (ball in play, standing; fades out by Anim.ReadyMaxSpeed;
+--      Anim.ApproachSpeed) > ServeHold (T-070: grounded with NetServeHold, ball on the left palm) > Airborne (any
+--      airborne) > Ready (ball in play, standing; fades out by Anim.ReadyMaxSpeed;
 --      BlockReady instead within Block.MaxNetDistance of the net)
 --      > none (Roblox's own animation). A change cross-fades over Anim.BlendIn (Anim.BlendOut back to none,
 --      Anim.SpikeCockBlend into the spike cocking).
 --   2. One-shot (Config.Anim.OneShots, keys + §9 per-joint delays): Receive / Set / BackSet / Spike / Feint for the
 --      local player from ActionController.PoseEvent at once, for others from their touch broadcast (BallTrajectory with
---      toucher + requestTime; a set going backwards relative to their facing is a BackSet); Takeoff on the local
+--      toucher + requestTime; a set going backwards relative to their facing is a BackSet; T-070 serves: ServeToss /
+--      JumpServeToss on their toss broadcast (kind Toss / JumpToss with a toucher), started at the release key
+--      Anim.ServeTossRelease, and Serve on their floater contact); Takeoff on the local
 --      Humanoid's Jumping state (R-027), for others when they leave the ground rising (JumpMath.LAUNCH_VY), once per jump
 --      (BlockTakeoff for a standing jump at the net); Landing when it lands after
 --      >= Anim.LandMinAir in the air (BlockLanding, arms tucked, if it blocked in that jump). SplitStep (additive) when
@@ -61,6 +64,7 @@ local HEAD_HEIGHT = 1.5 -- studs above the root part the eyes sit (look-at origi
 local EMPTY: PoseMath.JointPose = table.freeze({})
 local LEG_JOINTS = { "LeftHip", "LeftKnee", "LeftAnkle", "RightHip", "RightKnee", "RightAnkle" }
 local WRITE_EPSILON = 1e-3 -- CFrame.FuzzyEq tolerance: "the joint still holds what we wrote last frame"
+local SERVE_HOLD_ATTRIBUTE = "NetServeHold" -- T-070: set by ServeService while the character holds the serve ball
 
 type Pose = PoseMath.Pose
 type Layer = { pose: Pose, w: number, add: Pose? } -- add: applied on top of the result (Transform x add), e.g. sprint lean
@@ -149,10 +153,17 @@ local function mirrored(name: string): Pose?
 end
 
 -- Hold poses whose feet are on the floor (§11 rule 1 applies).
-local GROUNDED_HOLDS =
-	{ Ready = true, BlockReady = true, Stance = true, SetReady = true, JumpCharge = true, Recharge = true }
+local GROUNDED_HOLDS = {
+	Ready = true,
+	BlockReady = true,
+	Stance = true,
+	SetReady = true,
+	JumpCharge = true,
+	Recharge = true,
+	ServeHold = true,
+}
 -- T-053: grounded holds whose legs shuffle-step while the character moves.
-local SHUFFLE_HOLDS = { Ready = true, BlockReady = true, Stance = true, SetReady = true }
+local SHUFFLE_HOLDS = { Ready = true, BlockReady = true, Stance = true, SetReady = true, ServeHold = true }
 
 local BodyAnimator = {}
 
@@ -267,12 +278,13 @@ local function isAirborne(st: CharState, isLocal: boolean): boolean
 	return state == Enum.HumanoidStateType.Jumping or state == Enum.HumanoidStateType.Freefall
 end
 
-local function startOneShot(st: CharState, name: string)
+-- `offset` (s, live time) starts the shot that far in (T-070: a remote toss shows its release key at once).
+local function startOneShot(st: CharState, name: string, offset: number?)
 	local def = (ANIM.OneShots :: any)[name] :: OneShotDef?
 	if not def then
 		return
 	end
-	local shot: OneShot = { name = name, def = def, start = os.clock(), from = st.output }
+	local shot: OneShot = { name = name, def = def, start = os.clock() - (offset or 0), from = st.output }
 	if def.Additive then
 		st.additive = shot
 	else
@@ -443,6 +455,8 @@ local function holdTarget(
 			pose = PoseMath.addRaw(pose, POSES.Approach)
 		end
 		return "JumpCharge", { pose = pose, w = 1 }, false
+	elseif not airborne and st.character:GetAttribute(SERVE_HOLD_ATTRIBUTE) == true then
+		return "ServeHold", { pose = POSES.ServeHold, w = 1 }, false -- T-070: ball on the left palm (BallRenderer)
 	elseif airborne then
 		return "Airborne", { pose = POSES.Airborne, w = 1 }, false
 	elseif ballLive and speed < ANIM.ReadyMaxSpeed then
@@ -871,12 +885,13 @@ end
 
 -- Another player's touch broadcast: play their contact one-shot (ours already played from PoseEvent).
 local function onTrajectory(payload: Types.BallTrajectoryPayload?)
-	if
-		not payload
-		or payload.toucher == nil
-		or payload.requestTime == nil
-		or payload.toucher == player.UserId
-	then
+	if not payload or payload.toucher == nil or payload.toucher == player.UserId then
+		return
+	end
+	local kind = payload.kind :: string
+	local serveShot = PoseMath.serveShotFor(kind)
+	-- T-070: a toss has no touch request; every other contact needs one (bounces / drops carry no requestTime).
+	if payload.requestTime == nil and not (serveShot and kind ~= "Serve") then
 		return
 	end
 	local toucher = Players:GetPlayerByUserId(payload.toucher)
@@ -885,8 +900,14 @@ local function onTrajectory(payload: Types.BallTrajectoryPayload?)
 	if not st then
 		return
 	end
-	local kind = payload.kind
-	if kind == "Receive" or kind == "Spike" or kind == "Feint" then
+	if serveShot then
+		-- T-070: their toss broadcast arrives as the ball leaves the hand, so the toss starts at its release key.
+		local release = (ANIM.ServeTossRelease :: any)[serveShot] :: number?
+		local def = (ANIM.OneShots :: any)[serveShot]
+		local offset =
+			PoseMath.shotOffset(release, def.Duration, Tune.get(`Anim.OneShots.{serveShot}.Duration`))
+		startOneShot(st, serveShot, offset)
+	elseif kind == "Receive" or kind == "Spike" or kind == "Feint" then
 		startOneShot(st, kind)
 	elseif kind == "Block" then
 		startOneShot(st, "BlockPress")

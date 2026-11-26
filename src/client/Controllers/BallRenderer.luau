@@ -26,8 +26,9 @@
 -- it is not touchable and the landing marker stays hidden.
 
 -- T-048 held serve ball: every character with the attribute NetServeHold = true gets a cosmetic ball drawn at its
--- TouchMath.serveHoldPoint (one pooled part per holder, removed when the attribute goes false). The real ball is
--- cleared by the server while someone holds. GetToucher tells ActionController whose toss is in the air.
+-- TouchMath.serveCarryPoint (T-070: on the ServeHold pose's left palm), one pooled part per holder, removed when the
+-- attribute goes false. The real ball is cleared by the server while someone holds. GetToucher tells ActionController
+-- whose toss is in the air.
 
 -- T-043: the drawn path's local net / tape hits and the dead ball's floor bounces play ContactFeedback thumps; Predict
 -- plays the hitter's own touch at once.
@@ -152,7 +153,7 @@ local function renderHeldBalls()
 				part = newPart
 			end
 			local held = part :: Part
-			held.CFrame = CFrame.new(TouchMath.serveHoldPoint(root.CFrame))
+			held.CFrame = CFrame.new(TouchMath.serveCarryPoint(root.CFrame)) -- T-070: on the left palm
 			held.Parent = Workspace
 		end
 	end

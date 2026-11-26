@@ -291,6 +291,29 @@ function PoseMetrics.handOnThigh(rig: Rig, sideName: string, joints: { [string]:
 	}
 end
 
+-- T-070: a ball of `radius` centred at `centre` resting on side `sideName`'s hand (studs):
+--   horizontal  flat distance from the hand centre to the ball centre (0 = the ball sits straight above the hand)
+--   gap         ball bottom - the hand's top (its box's highest point above the centre; 0 = touching, < 0 = overlapping)
+export type BallOnHand = { horizontal: number, gap: number }
+
+function PoseMetrics.ballOnHand(rig: Rig, sideName: string, centre: Vector3, radius: number): BallOnHand?
+	local hand = rig[sideName .. "Hand"]
+	if not hand then
+		return nil
+	end
+	local cf, size = hand.cf, hand.size
+	local extent = (
+		math.abs(cf.RightVector.Y) * size.X
+		+ math.abs(cf.UpVector.Y) * size.Y
+		+ math.abs(cf.LookVector.Y) * size.Z
+	) / 2
+	local d = centre - cf.Position
+	return {
+		horizontal = Vector3.new(d.X, 0, d.Z).Magnitude,
+		gap = d.Y - radius - extent,
+	}
+end
+
 -- T-055 §6 Recharge limits (ANIMATION_RESEARCH §6 / TASKS T-055): per hand 0.1-0.5 above the knee, on the front of the
 -- thigh, gap <= 0.1 and no sinking deeper than 0.05; face 50-70 below horizontal; trunk 45-55; elbows 155-175 and knees
 -- 145-160 included. Returns the failed check names ("R.gap", "faceDown", ...; empty = fits). Missing measures fail.

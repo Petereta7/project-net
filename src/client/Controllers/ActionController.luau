@@ -66,7 +66,8 @@
 -- with the normal spike: LMB held from the ground charges at our take-off (T-052) or LMB in the air, and the swept
 -- spike sphere test; the server judges the foot fault. A JumpToss is not "our toss" for the floater LMB path.
 -- T-044: the old placeholder joint rotations are gone; PoseEvent(name) tells BodyAnimator to play a one-shot on the
--- local character at once ("Receive", "Set", "BackSet", "Spike", "Feint"); holds are read through GetCharge,
+-- local character at once ("Receive", "Set", "BackSet", "Spike", "Feint"; T-070 "ServeToss" / "JumpServeToss" when a
+-- toss is sent, "Serve" when the floater hit is fired); holds are read through GetCharge,
 -- IsSetArmed, IsBlockActive and IsDiving (CharacterController:GetNetPose).
 
 local Players = game:GetService("Players")
@@ -342,6 +343,7 @@ local function fireServe(root: BasePart, clientTime: number, timing: number?)
 		root = root.CFrame,
 	}
 	requestRemote:FireServer(payload)
+	ActionController.PoseEvent:Fire("Serve") -- T-070: the floater punch
 	local power = if zoneActive then Config.Zone.PowerMultiplier else 1
 	reportRequest(payload.kind, 1, power, timing, clientTime)
 	local old = BallRenderer:GetTrajectory()
@@ -898,6 +900,7 @@ function ActionController:Start()
 			local payload: Types.ServeTossPayload = { kind = "Jump" }
 			tossRemote:FireServer(payload) -- T-049
 			print("[NET] Serve toss sent (Jump)")
+			ActionController.PoseEvent:Fire("JumpServeToss") -- T-070
 			return
 		end
 		if action == "BumpStance" and isDown and not airborne() then
@@ -909,6 +912,7 @@ function ActionController:Start()
 				local payload: Types.ServeTossPayload = { kind = "Floater" }
 				tossRemote:FireServer(payload) -- T-048
 				print("[NET] Serve toss sent (Floater)")
+				ActionController.PoseEvent:Fire("ServeToss") -- T-070
 				return
 			elseif isDown and not airborne() and ownTossLive() then
 				lmbHeldFromGround = false

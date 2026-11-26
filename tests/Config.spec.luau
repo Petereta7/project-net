@@ -35,6 +35,7 @@ end
 local function isPoseData(path: string): boolean
 	return string.sub(path, 1, 11) == "Anim.Poses."
 		or (string.sub(path, 1, 14) == "Anim.OneShots." and not endsWith(path, ".Duration"))
+		or string.sub(path, 1, 16) == "Anim.ServeCarry." -- T-070: a signed position in the root's space
 end
 
 return function(test)

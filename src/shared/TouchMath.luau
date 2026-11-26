@@ -794,16 +794,24 @@ function TouchMath.clampEntryTime(entryTime: number, drawnStartTime: number?): n
 end
 
 -- T-048 serve (GDD 3.10) --------------------------------------------------------------------------------------------
--- The server holds the ball at serveHoldPoint (cosmetic until the toss). The floater toss goes straight up
+-- The held ball is cosmetic until the toss, which starts at serveHoldPoint. The floater toss goes straight up
 -- Serve.FloaterTossHeight with the Toss ball feel; the floater is hit inside a sphere above the head (serveHand) and
 -- flies, with the Serve feel and no curve, to a target `depth` past the net along the (yaw-clamped) aim, slow enough
 -- to clear the net top by Serve.NetClearance (serveFlightTime). `side` = -1 for a server on side A, +1 on side B.
 
--- T-048: where the held ball sits / the toss starts: root + up x Serve.HoldUp + horizontal facing x Serve.HoldForward.
+-- T-048: where the toss starts: root + up x Serve.HoldUp + horizontal facing x Serve.HoldForward (T-070: the held ball is
+-- drawn at serveCarryPoint).
 function TouchMath.serveHoldPoint(root: CFrame): Vector3
 	local s = Config.Serve
 	local facing = TouchMath.flatUnit(root.LookVector) or Vector3.xAxis
 	return root.Position + Vector3.yAxis * s.HoldUp + facing * s.HoldForward
+end
+
+-- T-070: where the held serve ball is drawn (cosmetic): on the left palm of the ServeHold pose, Config.Anim.ServeCarry in
+-- the root's space (right, up, back). The toss itself still starts at serveHoldPoint (the toss release pose reaches it).
+function TouchMath.serveCarryPoint(root: CFrame): Vector3
+	local c = Config.Anim.ServeCarry
+	return root:PointToWorldSpace(Vector3.new(c.Right, c.Up, c.Back))
 end
 
 -- T-048: the floater toss launch velocity: straight up, apex Serve.FloaterTossHeight above the start (Toss feel).

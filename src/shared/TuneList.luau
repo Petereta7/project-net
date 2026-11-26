@@ -183,6 +183,9 @@ for _, name in
 		"BlockTakeoff",
 		"BlockLanding",
 		"BlockPress",
+		"ServeToss", -- T-070
+		"Serve",
+		"JumpServeToss",
 	}
 do
 	add("Animation", `Anim.OneShots.{name}.Duration`, 0.01, nil, nil, `{name} anim (s)`)

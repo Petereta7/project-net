@@ -937,6 +937,101 @@ local Config = {
 				Waist = { pitch = -10 },
 				Neck = { pitch = 8 },
 			},
+			-- T-070 serve (tools/serve_fit, R15 FK). Left foot ahead in every serve pose; the left hand carries / tosses.
+			ServeHold = { -- holding the serve ball: ball on the left palm at chest height (Anim.ServeCarry), slight lean
+				Root = { offset = Vector3.new(0, -0.06, 0) },
+				Waist = { pitch = -6 },
+				Neck = { pitch = 5 },
+				-- forearm forward, elbow ~90, hand bent back flat under the ball (yaw -40 brings the forearm in front of the body)
+				LeftShoulder = { pitch = 5, roll = -5, yaw = -40 },
+				LeftElbow = { pitch = 80 },
+				LeftWrist = { pitch = -80 },
+				RightShoulder = { pitch = 5, roll = 5 }, -- relaxed at the side
+				RightElbow = { pitch = 15 },
+				LeftHip = { pitch = 18, roll = 8 },
+				RightHip = { pitch = -8, roll = 8 },
+				LeftKnee = { pitch = -12 },
+				RightKnee = { pitch = -6 },
+			},
+			ServeTossRelease = { -- floater toss release: the left hand pushes the ball up at the toss start (Serve.HoldUp / HoldForward)
+				Root = { offset = Vector3.new(0, -0.07, 0) },
+				Waist = { pitch = -3 },
+				Neck = { pitch = 20 },
+				-- across to the centre line, in front of the face (the toss starts in front of the hitting shoulder's side)
+				LeftShoulder = { pitch = 35, roll = -40, yaw = -40 },
+				LeftElbow = { pitch = 50 },
+				LeftWrist = { pitch = 80 },
+				RightShoulder = { pitch = 20, roll = 45 }, -- the draw begins
+				RightElbow = { pitch = 60 },
+				LeftHip = { pitch = 18, roll = 8 },
+				RightHip = { pitch = -8, roll = 8 },
+				LeftKnee = { pitch = -12 },
+				RightKnee = { pitch = -10 },
+			},
+			ServeTossUp = { -- floater toss, ball in the air: left arm straight up, smaller §3 bow, weight on the back (right) foot
+				Root = { yaw = -15, offset = Vector3.new(0, -0.1, 0.1) }, -- pelvis -15
+				Waist = { pitch = 5, yaw = -15 }, -- shoulders -30
+				Neck = { pitch = 30, yaw = 30 },
+				LeftShoulder = { pitch = 165, roll = -5 },
+				LeftElbow = { pitch = 5 },
+				RightShoulder = { pitch = 0, roll = 120, yaw = 40 }, -- elbow high (0.67 above the shoulder), hand beside the head
+				RightElbow = { pitch = 115 },
+				LeftHip = { pitch = 18, roll = 8 },
+				RightHip = { pitch = -4, roll = 8 },
+				LeftKnee = { pitch = -6 },
+				RightKnee = { pitch = -22 },
+			},
+			ServePunch = { -- floater contact: step onto the left foot, pelvis +10 / shoulders +15, flat-wrist punch (no snap)
+				Root = { yaw = 10, offset = Vector3.new(0, -0.09, -0.12) },
+				Waist = { pitch = -8, yaw = 5 },
+				Neck = { pitch = 25 },
+				RightShoulder = { pitch = 165, roll = 15 },
+				RightElbow = { pitch = 5 },
+				RightWrist = { pitch = 0 },
+				LeftShoulder = { pitch = 60, roll = 10 },
+				LeftElbow = { pitch = 70 },
+				LeftHip = { pitch = 24, roll = 8 },
+				RightHip = { pitch = -12, roll = 8 },
+				LeftKnee = { pitch = -22 },
+				RightKnee = { pitch = -8 },
+			},
+			ServeFollow = { -- floater follow-through: short, stops with the hand in front of the chest
+				Root = { yaw = 10, offset = Vector3.new(0, -0.09, -0.12) },
+				Waist = { pitch = -10, yaw = 5 },
+				Neck = { pitch = 15 },
+				RightShoulder = { pitch = 50, yaw = -60 }, -- the hand stops in front of the chest
+				RightElbow = { pitch = 100 },
+				RightWrist = { pitch = 0 },
+				LeftShoulder = { pitch = 30, roll = 10 },
+				LeftElbow = { pitch = 60 },
+				LeftHip = { pitch = 24, roll = 8 },
+				RightHip = { pitch = -12, roll = 8 },
+				LeftKnee = { pitch = -22 },
+				RightKnee = { pitch = -8 },
+			},
+			JumpTossRelease = { -- jump-serve toss release: both hands under the ball at the toss start
+				Root = { offset = Vector3.new(0, -0.06, 0) },
+				Waist = { pitch = -3 },
+				Neck = { pitch = 20 },
+				Shoulders = { pitch = 35, roll = -40, yaw = -40 },
+				Elbows = { pitch = 50 },
+				Wrists = { pitch = 80 },
+				LeftHip = { pitch = 18, roll = 8 },
+				RightHip = { pitch = -8, roll = 8 },
+				LeftKnee = { pitch = -12 },
+				RightKnee = { pitch = -6 },
+			},
+			JumpTossUp = { -- jump-serve toss follow-through: both arms up ~150
+				Root = { offset = Vector3.new(0, -0.06, 0) },
+				Waist = { pitch = 3 },
+				Neck = { pitch = 30 },
+				Shoulders = { pitch = 150, roll = 5 },
+				Elbows = { pitch = 10 },
+				LeftHip = { pitch = 18, roll = 8 },
+				RightHip = { pitch = -8, roll = 8 },
+				LeftKnee = { pitch = -12 },
+				RightKnee = { pitch = -6 },
+			},
 		},
 
 		-- One-shots: keys at seconds (the sheet's t). "@from" = the pose shown when the one-shot started, "@hold" = the
@@ -1091,7 +1186,62 @@ local Config = {
 				Delays = { RightWrist = 0.05 },
 				Ends = { RightWrist = 0.2 }, -- T-046 pass 2: §10.5 the wrist flick lands at contact (0.20), not 0.05 after
 			},
+			-- T-070 floater toss (LMB while holding): release at 0.1 (Anim.ServeTossRelease = that key), then the arm follows
+			-- the ball up and the hitting arm draws back; held until the hit (the Serve one-shot takes over) or 1.2 s.
+			ServeToss = {
+				Duration = 1.4,
+				Easing = "QuadOut",
+				FootPlant = true,
+				Cocking = true,
+				Keys = {
+					{ t = 0, pose = "@from" },
+					{ t = 0.1, pose = "ServeTossRelease" },
+					{ t = 0.3, pose = "ServeTossUp" },
+					{ t = 1.2, pose = "ServeTossUp" },
+					{ t = 1.4, pose = "@hold" },
+				},
+				-- the trunk turn and the right arm's draw start as the ball leaves the hand
+				Delays = { Root = 0.1, Waist = 0.1, RightShoulder = 0.05, RightElbow = 0.05 },
+				Ends = { Root = 0.3, Waist = 0.3, RightShoulder = 0.3, RightElbow = 0.3 },
+				Slerp = { RightShoulder = true },
+			},
+			-- T-070 floater hit (our Serve contact / a remote "Serve" broadcast): §9 chain pelvis 0, trunk +0.02, right shoulder
+			-- +0.03, elbow / wrist +0.05, all at the contact key 0.1; a short punch that stops in front of the chest.
+			Serve = {
+				Duration = 0.6,
+				Easing = "QuadOut",
+				FootPlant = true,
+				Cocking = true,
+				Keys = {
+					{ t = 0, pose = "@from" },
+					{ t = 0.1, pose = "ServePunch" },
+					{ t = 0.25, pose = "ServeFollow" },
+					{ t = 0.6, pose = "@hold" },
+				},
+				Delays = { Waist = 0.02, RightShoulder = 0.03, RightElbow = 0.05, RightWrist = 0.05 },
+				Ends = { Waist = 0.1, RightShoulder = 0.1, RightElbow = 0.1, RightWrist = 0.1 },
+				Slerp = { RightShoulder = true },
+			},
+			-- T-070 jump-serve toss (RMB while holding): both hands release at 0.08, arms up ~150, then the approach / take-off
+			-- and the T-058 spike as for any jump.
+			JumpServeToss = {
+				Duration = 0.45,
+				Easing = "QuadOut",
+				FootPlant = true,
+				Keys = {
+					{ t = 0, pose = "@from" },
+					{ t = 0.08, pose = "JumpTossRelease" },
+					{ t = 0.2, pose = "JumpTossUp" },
+					{ t = 0.45, pose = "@hold" },
+				},
+			},
 		},
+		-- T-070: the key (s, before Duration tuning) at which each serve toss one-shot releases the ball. A remote player's
+		-- toss one-shot starts this far in, since their toss broadcast arrives when the ball has already left the hand.
+		ServeTossRelease = { ServeToss = 0.1, JumpServeToss = 0.08 },
+		-- T-070: where the held serve ball is drawn (cosmetic), in the root's space (studs; Back < 0 = in front). On the left palm of the
+		-- ServeHold pose (tools/serve_fit: the ball rests on the hand).
+		ServeCarry = { Right = -0.79, Up = 0.67, Back = -1.06 },
 	},
 
 	Court = {

@@ -1092,6 +1092,22 @@ function PoseMath.takeoffShot(nearNet: boolean, approach: boolean): string
 	return if nearNet then "BlockTakeoff" else "Takeoff"
 end
 
+-- T-070: the serve one-shot another player's broadcast plays (trajectory kind -> one-shot name), nil for other kinds.
+-- A floater toss ("Toss") / jump toss ("JumpToss") with a toucher is their toss; "Serve" is their floater contact.
+local SERVE_SHOTS = table.freeze({ Toss = "ServeToss", JumpToss = "JumpServeToss", Serve = "Serve" })
+function PoseMath.serveShotFor(kind: string): string?
+	return SERVE_SHOTS[kind]
+end
+
+-- T-070: how far (s) into one-shot `name` to start it so the key at `keyTime` (untuned sheet seconds; `duration` =
+-- the sheet Duration, `tuned` = the live tuned Duration) shows now. 0 when there is no such key.
+function PoseMath.shotOffset(keyTime: number?, duration: number, tuned: number): number
+	if not keyTime or duration <= 0 then
+		return 0
+	end
+	return keyTime * tuned / duration
+end
+
 -- R-027: one take-off one-shot per jump. The local player's starts on Humanoid StateChanged -> Jumping (the release
 -- frame); the airborne edge (FloorMaterial / replicated state + rising faster than `launchVy`) is the path for remote
 -- players and the fallback. `started` = a take-off one-shot already started for the current jump.

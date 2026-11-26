@@ -2,7 +2,7 @@
 -- ServeService (T-048, GDD 3.10): who holds the serve ball, the toss, and serve faults.
 --
 -- Holding: GiveBall(player) clears the ball (BallService:Clear) and sets the character attribute NetServeHold = true;
--- every client draws a cosmetic ball at that character's TouchMath.serveHoldPoint while it is true (BallRenderer).
+-- every client draws a cosmetic ball at that character's TouchMath.serveCarryPoint while it is true (BallRenderer).
 -- The holder may walk freely. TakeBall(player) ends it (practice mode change, player leaving).
 --
 -- Toss: Net.ServeToss { kind = "Floater" } (Types.ServeTossPayload, untrusted). Checks: this player holds the ball,
