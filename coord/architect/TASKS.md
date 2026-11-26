@@ -12,7 +12,7 @@
 > press / release / event decision in a pure helper and table-test it at −3 … +3 frames around each transition it depends on (no input
 > silently dropped or double-counted; the pose starts within one frame). T-072 adds a harness for the existing inputs.
 > **CURRENT ORDER (overrides file order, updated 2026-11-25 10:00 PM PST — human: "leave the animations for later, next I want you to work on the ability"):**
-> **Both coders, Stillpoint first:** **T-067 Stillpoint freeze → T-068 Stillpoint map + click (incl. dummies)** — Coder A builds both (Coder B
+> **Lane A first: T-077 spike arm 1.5× faster (human 10:02 PM, small — the one animation exception), then** **Both coders, Stillpoint:** **T-067 Stillpoint freeze → T-068 Stillpoint map + click (incl. dummies)** — Coder A builds both (Coder B
 > isn't running); if Coder B starts, B takes T-068's pure parts (`TouchMath.buildSpikeTo`, `StillpointMath` coverage grid + tests) while A does
 > T-067. **Coder A: finish / push what you have on R-024 now, then stop it and claim T-067.**
 > **Then (gameplay fixes, not animation):** A-042 serve-toss double press → R-033 → R-035 toss prediction → R-032 set at dive end → R-013 spawn.
@@ -1943,6 +1943,37 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   still pass offline (`tools/dive_floor` / `dive_handoff` model).
 - **Playtest / captures (only when the human isn't in Play; hitbox visuals off):** key-input dive: side + front captures at contact (hands
   together), first floor touch, mid-wave, slide (arched back); per-frame lowest hand / leg point and the stagnant-joint report.
+
+### T-077 — Spike: the hitting arm travels 1.5× faster (same start times) (human)
+- **Status:** OPEN — **lane A, do first (small), then T-067** — the one animation exception to the pause (human asked for it directly)
+- **Milestone:** M6 / animation
+- **Why:** human, 2026-11-25 ~10:02 PM PST: "make the arm when spiking 50 percent faster — the timing is fine but the reason it looks a little
+  slow is the travel time of the spiking arm". So: **when** the arm starts stays; **how long it takes to get there** shrinks to 1 / 1.5.
+- **Spec (`Config.Anim.OneShots.Spike`, `PoseMath`):**
+  1. New `Anim.SpikeArmSpeed = 1.5` (TUNE, TuneList → Animation, range 1–2.5, step 0.1; comment "T-077 human: hitting-arm travel ×1/speed,
+     start times unchanged; 1 = the T-076 timing"). Applies to the hitting-arm chain only: **RightShoulder, RightElbow, RightWrist**. The left
+     arm, trunk, pelvis and legs are unchanged.
+  2. **Swing (release → contact):** each arm joint keeps its Delay and its window shrinks: `end' = delay + (end − delay) / speed`. At 1.5:
+     RightShoulder 0.03 → **0.09** (was 0.12), RightElbow 0.06 → **0.10** (was 0.12), RightWrist 0.09 → **0.1233** (was 0.14). The
+     proximal → distal order of the ends is kept (shoulder < elbow < wrist). Compute it from the dial; don't hard-code the new numbers.
+  3. **After contact:** the arm's own clock runs ×speed from its contact time, so it reaches each later key (SpikeFollow, then the @hold
+     hand-over) at `contact + (key − contact) / speed`. At dial 0 / no fit that's SpikeFollow at ≈ 0.37 instead of 0.50 (arm ends at 0.09,
+     the 0.41 s to 0.50 becomes 0.27 s). Then the arm holds the live flight pose (T-076 flight blend + drift), so it keeps moving.
+     **R-034 fit:** apply the speed on top of `fitKeysToAir`'s scale (the arm still lands before touchdown, just sooner).
+  4. Today's `jointTime` stretches the rest of the shot over [end, last key] once a joint's first window ends, so a shorter End alone would make
+     the follow-through *slower*. Implement 2 + 3 together, e.g. a pure `PoseMath.jointTimeFast(keys, t, delay, finish, contactT, speed)`, and use
+     it only for the joints listed in a new `Spike.FastJoints = { RightShoulder = "Anim.SpikeArmSpeed", ... }` entry.
+     Speed 1 must reproduce today's samples exactly.
+- **Tests:**
+  - speed 1 → identical samples to today at every 60 fps frame;
+  - speed 1.5 → the right shoulder's peak angular speed in the swing is ×1.5 ± 5% and its move starts on the same frame (delay unchanged);
+  - the shoulder, elbow and wrist reach SpikeAction at 0.09 / 0.10 / 0.1233 (±1 frame);
+  - SpikeFollow arm pose reached at ≈ 0.37 at dial 0 with no fit;
+  - no §8 clamp, and the R-018 slerp is still used (the elbow never drops below the shoulder mid-whip);
+  - the T-076 §9 metric still passes (no still joint 2+ frames over a spike flight);
+  - with the fit: the arm reaches SpikeFollow before touchdown for a tap spike.
+- **Playtest (only when Studio is idle):** live RightShoulder transform trace through a practice spike at speed 1 and 1.5: start frame
+  equal, contact pose ~2 frames earlier at 1.5. Console clean. No captures needed.
 
 ### T-067 — Stillpoint, part 1: world freeze (everyone + the ball stop for 2 s, gray screen) (human)
 - **Status:** OPEN — **NEXT, top priority (human 10:00 PM PST: "work on the ability")**; T-065 is ACCEPTED, so the dependency is met.

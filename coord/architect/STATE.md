@@ -2,13 +2,14 @@
 
 - **Last reviewed commit:** 98866c2
 - **Current milestone:** M2 built — feel tuning + animation fit loop (T-046). Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
-- **Next task ID:** T-077
+- **Next task ID:** T-078
 - **Next review ID:** R-036
 - **Next answer ID:** A-043
 - **Next run-request ID:** X-009
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 10:03 PM PST LIVE: human: spike arm 50% faster (travel time, not timing) → T-077 (Anim.SpikeArmSpeed 1.5, arm chain only, same delays; swing ends + post-contact clock ×speed; jointTime would otherwise slow the follow). Lane A: T-077 → T-067 → T-068. Other animations still paused.
 - 10:00 PM PST LIVE: human: "leave the animations for later, next work on the ability" → CURRENT ORDER: T-067 → T-068 (Stillpoint) first, then serve / dive gameplay fixes; ALL animation work paused (T-076 pass 2b @ 26babf0 built, review deferred; T-059 final idle, R-024 rest, R-023, T-075). Coder A was on R-024 (offline Ankles +10 pushed f702a02) — told to stop and claim T-067. Added PracticeCooldown 3 s to T-067.
 - 9:53 PM PST LIVE: T-076 pass 2a (1bb1ff2) reviewed OK — flight blend + drift, no frozen joints live. Answered: 600°/s rule = hand-overs only, not one-shot whips. Pass 2b = R-034 left.
 - 9:47 PM PST LIVE: quiet (no Coder commits since 7237a8c). Spot-check #6 BallRenderer → **R-035 minor**: own serve toss not predicted (palm-hold for a round trip, then pops mid-path; refused toss silent; cancelPrediction with auth nil would leave a ghost). Lane B after R-033. Next spot-check: rotation restarts at ActionController (~10:15).
