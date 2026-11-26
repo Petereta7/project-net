@@ -3668,3 +3668,92 @@ added to HUMAN.md).
   moved to shared"), and T-081 is not done yet. Coder B hasn't committed it, and nothing has claimed it in CLAIMS.md.
   (Answered by the Architect in d2a79a8: X-009 → T-081 → T-082.)
 - **Next for Coder A:** T-081 (headless bot matches, if Coder B has not claimed it), then T-082, then R-035.
+
+### T-081 — DONE @ a8ddc0d (Coder A)
+- **What:** `tests/MatchSim.luau` (headless match, fps 30 / 60 / 144, teams of 1–6), `tests/BotBrain.luau` (pure brain),
+  `tests/MatchSim.spec.luau` (CI), and `tools/match_report.luau` (local report).
+- **Real modules, no copied Service logic:** BallSim plan (net bounce / tape / antenna), Trajectory, every TouchMath hitbox and builder
+  (receive / set / spike / buildSpikeTo / block + wipe / dive / floater / jump toss / serveFireFraction / serveTouch / foot fault),
+  Rules, Stamina, Zone, JumpMath, DiveMath, FreezeClock, TechniqueMath (stillpointReason, cooldownFor, freezeExit) and StillpointMath
+  (prepare, pathCoveredByPrepared, pickTarget, pickReason).
+  - The sim's "server" is TouchService's checks, in the same order, as thin calls into those modules.
+  - **Client side:** a hitbox swept over the frame's ball move (tolerance 0, current root).
+  - **Server side:** `serverSweepSegment` at the entry time with `HitTolerance`, and the root rewound between the frame's two samples.
+  - The frame is split at every planned net / tape / antenna / landing event. After a touch, later requests in that frame are stale
+    (R-004).
+  - No lag, so the landing ends the rally at `landTime` (LandingGrace only matters for rewound requests).
+  - **Not modelled:** feints, and bots charging the receive.
+- **Brain:**
+  - Touch 1: receive toward the setter spot; dive when the receive can't be reached on foot.
+  - Touch 2: set toward the attacker (the setter has priority).
+  - Touch 3: attack plan. It picks contact time, jump charge, take-off point and time from JumpMath, so the TouchMath.spikeHand sphere
+    is at the ball. The aim uses buildSpikeTo to a random in-court target; if none is possible, the spike goes along the facing,
+    pitched down. If there's no attack, it plays a free ball.
+  - Blocking: one blocker per opponent set near the net, timed to the attack height.
+  - Serve: 50 / 50 floater or jump serve. The jump serve is an attack plan on the JumpToss, sprinting from the serve spot. Its take-off
+    margin is 0.3 + 3 frames × sprint speed, so its own noise can't foot-fault it.
+  - Stillpoint on 20 % of attacks when off cooldown. The pick is red 70 % / blue 30 %, chosen from the same per-cell map
+    (buildSpikeTo + pathCoveredByPrepared) the client draws. 5 % of freezes time out, so the ball drops and the spike is lost.
+  - Noise: seeded −3…+3 frames on every timed decision, plus a yaw / pitch aim error. Same seed → same match (tested).
+- **Invariants (every frame; the error message has the seed, frame, a 60-line rally log and a state dump):**
+  - net crossing: the ball crosses only above the net top, inside the antennas;
+  - Rules.applyTouch vs an independent recount (same verdict every touch; ≤ 3 touches);
+  - score: changes only on a rally end, by 1, to the recount's winner (checked against Rules.pointWinner / faultWinner);
+  - stuck states: jump charge, air, spike charge, dive, serve hold and press buffers stay within their maximum + 1 frame; a rally ends
+    within 60 s;
+  - freeze: ends within FreezeTime + 1 frame; the ball is held still and unchanged during it;
+  - stamina in [0, Max] and Zone points in [0, MaxPoints];
+  - the game clock never goes backwards;
+  - Stillpoint picks: an untouched pick lands within 0.1 of its cell centre; a red pick touches no defender box; a blue pick touches one.
+    The reference check is the ball's move relative to each defender's exact root (jump arc), in chords of ≤ 0.25 stud, against the
+    freeze-time block / receive boxes (the map's model).
+  - Each invariant has a deliberately broken state test that proves it fires: the frame loop catches a plan with its net hit removed,
+    a stalled rally, and stamina −5.
+- **Checks:** stylua ✅ selene 0/0/0 ✅ lune **529 passed, 0 failed** ✅ (MatchSim.spec 7.7 s: 200 rallies at 60 fps take 5.3 s,
+  50 at 30 fps 0.6 s, 50 at 144 fps 1.7 s) rojo build ✅
+- **Bugs found while building it:** all three were in the sim itself and are fixed.
+  1. A rejected pick finished the FreezeClock but left the freeze open.
+  2. The pick check ran after a block touch had already closed the pick.
+  3. The first reference check lerped the jumping root between frames, which disagreed with the map by up to 0.02 stud.
+  - The first jump-serve plan foot-faulted 25–45 % of the time on its own take-off noise. That was a brain fix (the margin above).
+- **R-### candidate (one class, every remaining violation is this): a red Stillpoint cell grazing a moving blocker's box gets
+  blocked.**
+  - The exact path misses the blocker's box by ≤ 0.02–0.1 stud. The map says red, and reality blocks it.
+  - **Cause:** the block check in the sim, and in the game (`ActionController.luau:567`,
+    `blockSweepFraction(from, ballPos, root.CFrame, …, 0)`), tests the frame's ball move against the **end-of-frame** root. For a
+    jumping blocker that root is off from the relative path by up to |v_root| × dt (≈ 0.1–0.3 stud at 60 fps). The server then
+    accepts it with HitTolerance 1.0.
+  - **Size:** about 9 of ~545 red picks in the 10k report (~1.7 %).
+  - The same thing can make a blue (receive) pick look untouched: a grazing real block stops the ball before the receiver.
+  - **Reproduce:** `lune run tools/match_report 20 60 54 6 practice` (also seeds 66 / 83 / 143 with team `(seed−1) % 6 + 1`), and
+    `lune run tools/match_report 50 60 68540524` (also …530, …666, …687). Each prints "nearest box miss ≤ x studs".
+  - **Proposed fix (Architect's call):** test the ball's move relative to the root (`from − rootPrev + rootNow`) in the client block
+    check. Alternatively, the map could treat cells within ~0.3 stud of a moving blocker's box as blue.
+  - **Not loosened.** CI uses fixed seeds (81001–81010, 83001–83005, 84001–84005) that don't hit it.
+- **tools/match_report (10 000 rallies, 60 fps, random seeds, real 90 s cooldown, 210 matches, 275 s):**
+
+      rally length      4.87 s game time (mean)
+      touches / rally   3.74 (serve included)
+      point reasons     In 8747 (87.5 %), Out 1253 (12.5 %)
+      side-out          54.7 %
+      serve             ace 21.0 %, fault 1.7 % (floaters 5071, jump serves 4929, jump serve with no plan 0)
+      spike kill        37.8 % of 12794 spikes
+      block             13.9 % of spikes blocked (1773 blocks, 1351 wipes)
+      Stillpoint        832 activations, 51 timeouts; red picks 545 -> point 100.0 %; blue picks 236 -> point 46.2 %
+      touches / misses  reject_Block_already_blocked 1151, reject_Block_wrong_direction 5, pressExpired_Spike 1,
+                        touch_Block 1773, touch_Dive 3700, touch_Receive 5943, touch_Serve 5071, touch_Set 8122, touch_Spike 12794
+      violations        10 (all the R-candidate above)
+
+  This report ran before the exact-root reference. With it, …687 still fails, as this same class; I didn't re-run all 10.
+- **Numbers that look off:**
+  - **Wipes are 76 % of blocks (1351 / 1773).** Most blocks catch the ball in the box's top 1-stud band. Either the brain's tap block
+    (charge 0) is too low against attacks at hand height ~16–19, or the 1-stud WipeBandHeight is large against a 3-stud box. Worth a
+    look before T-083.
+  - **Red picks score 100 %** by construction: defenders stand still during a pick flight, so the map check is clean. This number
+    isn't a game-balance number. Blue picks score 46 %.
+  - **Ace rate 21 % with fault 1.7 %.** Bots serve hard and in, and receivers need ≥ 0.12 s reaction plus a sprint. Plausible against
+    max-effort serves, but high.
+  - **Dives (3700) are 62 % as frequent as receives (5943).** Bots only dive when the ball can't be reached on foot, so many balls land
+    out of reach.
+  - `reject_Block_already_blocked` (1151) is expected: a blocked ball still overlaps the box for a frame or two.
+- **Next for Coder A:** T-082 (bot players in Studio; BotBrain moves to `src/shared`), then R-035.
