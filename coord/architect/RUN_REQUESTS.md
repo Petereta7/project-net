@@ -41,7 +41,7 @@ synced (`Shared.JumpMath` exists; read `Config.Source` or check in Server, not a
 6. **T-038:** P menu captures (Jump group with Float time / Float strength, and the new Stamina / Practice balls / Zone / HUD groups);
    Float time 0.245 → 0.4 → one full jump's air time ≈ 0.6425 → 0.6954 s (report measured); Reset all.
 
-### X-004 — OPEN
+### X-004 — DONE (results @ 39a5c07: rising blocks offset 5.33–6.23, full-jump spikes 1.96–3.54, all 6 accepted, no root_mismatch, console clean — A-035 confirmed)
 A-035 check left from R-020. Run **only when Studio MCP is reachable and Rojo is connected** (`Config.Net.RootTrustDistance` reads **12** in a
 server `execute_luau`); otherwise write "not run — Rojo not connected" and carry on with task work.
 1. Practice Block (key 9), real timed full jump, contact on the rise (~0.15–0.2 s after take-off): the server `[NET] root offset …` line and
