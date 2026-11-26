@@ -4831,7 +4831,7 @@ Stillpoint 118 uses -> point 91.5 %     invariant failures 0     rejected touche
   stops, standing again, next touch inputs work. Also check that the HUD bar drains smoothly between payloads.
 - **Next for Coder B:** R-045 (+ rewindTime NaN guard).
 
-### T-089 — DONE @ 9645dee (Coder B)
+### T-089 — DONE @ 7aceb6d (Coder B)
 Server-resolved blocks on the hitter's rewound path (A-049). Pure + server + sim. The Studio Pass is owed by lane A (after T-088).
 - **History (spec 1):** `TouchService` Sample has `blockHeld` = `PlayerStateService:IsBlocking` at sample time. For bots it is also the
   body's block jump (`Bot.blockHeld`, new field, set by BotService at takeoff = `air.block` and cleared at landing / rally start).
