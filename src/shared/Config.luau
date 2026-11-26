@@ -84,9 +84,9 @@ local Config = {
 		-- T-057 human: no player-height scaling anywhere (movement speeds don't depend on body height either).
 		-- T-061 human: SPIKED 7 ft. Standing jumps use Min/MaxHeight, running jumps (sprinting at take-off, see
 		-- RunSpeedThreshold) use RunMin/RunMaxHeight; the charge lerps Min -> Max within each.
-		MinHeight = 5.571, -- T-061 PROVISIONAL (ratio of the T-051 tap 4.8 / 11.2), replace with SPIKED tap numbers; GDD 3.3, studs (standing tap apex)
+		MinHeight = 7, -- T-064 human: SPIKED 1-frame tap, standing 7 / sprinting 9; GDD 3.3, studs (standing tap apex)
 		MaxHeight = 13.000000000000039, -- T-061 human: SPIKED 7 ft, full charge, not running, exact (was 14.8); GDD 3.3, studs (standing full apex)
-		RunMinHeight = 6.343, -- T-061 PROVISIONAL (ratio of the T-051 tap 4.8 / 11.2), replace with SPIKED tap numbers; studs (running tap apex)
+		RunMinHeight = 9, -- T-064 human: SPIKED 1-frame tap, standing 7 / sprinting 9; studs (running tap apex)
 		RunMaxHeight = 14.8, -- T-061 human: SPIKED 7 ft, full charge, running, exact; studs (running full apex)
 		RunSpeedThreshold = 20, -- T-061 TUNE, studs/s: horizontal root speed at take-off >= this is a running jump (between Walk 16 and Sprint 24)
 		FloatTime = 0.49, -- T-047 human: float 2x longer (was 0.245). T-038 TUNE, s: how long the float lasts at the top of a jump (window = FloatTime · g · (1 − cut) / 2)

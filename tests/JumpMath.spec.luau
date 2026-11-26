@@ -211,19 +211,29 @@ return function(test)
 		expect.equal(h.RunMaxHeight, 14.8)
 		expect.near(JumpMath.chargedLaunchHeight(1, false, h, G, w, c), 11.5279, 1e-3, "standing full")
 		expect.near(JumpMath.chargedLaunchHeight(1, true, h, G, w, c), 13.3279, 1e-3, "running full")
-		expect.near(JumpMath.chargedLaunchHeight(0, false, h, G, w, c), 4.0989, 1e-3, "standing tap")
-		expect.near(JumpMath.chargedLaunchHeight(0, true, h, G, w, c), 4.8709, 1e-3, "running tap")
-		expect.near(JumpMath.targetHeight(0.5, false, h), (5.571 + 13) / 2, 1e-9, "half charge lerps")
+		-- T-064: SPIKED taps, standing 7 / sprinting 9
+		expect.equal(h.MinHeight, 7)
+		expect.equal(h.RunMinHeight, 9)
+		expect.near(JumpMath.chargedLaunchHeight(0, false, h, G, w, c), 5.5279, 1e-3, "standing tap")
+		expect.near(JumpMath.chargedLaunchHeight(0, true, h, G, w, c), 7.5279, 1e-3, "running tap")
+		expect.near(JumpMath.targetHeight(0.5, false, h), (7 + 13) / 2, 1e-9, "half charge lerps")
 		expect.near(JumpMath.targetHeight(2, true, h), 14.8, 1e-9, "charge clamped")
-		-- provisional taps: v0 / air (recomputed, not from the spec)
 		local tapS = JumpMath.chargedLaunchHeight(0, false, h, G, w, c)
 		local tapR = JumpMath.chargedLaunchHeight(0, true, h, G, w, c)
-		expect.near(math.sqrt(2 * G * tapS), 40.105, 1e-2, "standing tap v0")
-		expect.near(math.sqrt(2 * G * tapR), 43.719, 1e-2, "running tap v0")
-		expect.truthy(
-			JumpMath.airTime(h.MinHeight, G, w, c) < JumpMath.airTime(h.RunMinHeight, G, w, c),
-			"tap air"
-		)
+		expect.near(math.sqrt(2 * G * tapS), 46.574, 1e-2, "standing tap v0")
+		expect.near(math.sqrt(2 * G * tapR), 54.350, 1e-2, "running tap v0")
+		expect.near(JumpMath.airTime(h.MinHeight, G, w, c), 0.7198, 1e-3, "standing tap air")
+		expect.near(JumpMath.airTime(h.RunMinHeight, G, w, c), 0.7990, 1e-3, "running tap air")
+	end)
+
+	test("T-064 integrator: taps 7 / 9 at 30 / 60 / 144 fps", function()
+		for _, fps in { 30, 60, 144 } do
+			local tol = if fps < 60 then 0.1 else 0.05
+			local apexS = simulate(Config.Jump.MinHeight, 1 / fps)
+			local apexR = simulate(Config.Jump.RunMinHeight, 1 / fps)
+			expect.near(apexS, 7.0, tol, `standing tap apex @ {fps}`)
+			expect.near(apexR, 9.0, tol, `running tap apex @ {fps}`)
+		end
 	end)
 
 	test("T-061 isRunning: 19.9 stands, 20.0 runs (Config threshold)", function()
