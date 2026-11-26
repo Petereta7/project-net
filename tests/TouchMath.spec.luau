@@ -577,7 +577,7 @@ return function(test)
 			"Zone, short"
 		)
 	end)
-	-- T-018 Set. Real Config: short 9 / long 27 (T-040), target net top 7.5 + 4 = 11.5, travel 1.1 s, hitbox r 5 up 3.
+	-- T-018 Set. Real Config: short 9 / long 27 (T-040), target net top 10.4 (T-060) + 4 = 14.4, travel 1.1 s, hitbox r 5 up 3.
 	local SET_CONTACT = Vector3.new(-8, 9, 0)
 	local function setOld(): Trajectory.Trajectory
 		-- A live ball that is at SET_CONTACT at T0 + 0.5 (plain drop-in from above).
@@ -587,24 +587,24 @@ return function(test)
 		return Trajectory.new(start, v0, T0, nil, g, k)
 	end
 
-	test("set F, camera yaw +X pitch 0: passes (19, 11.5, 0) at t0 + 1.1", function()
+	test("set F, camera yaw +X pitch 0: passes (19, 14.4, 0) at t0 + 1.1", function()
 		local old = setOld()
 		local t = T0 + 0.5
 		expect.vecNear(Trajectory.positionAt(old, t), SET_CONTACT, 1e-9, "old trajectory at contact")
 		local traj = TouchMath.buildSet(old, t, Vector3.xAxis, Vector3.xAxis, false, 1)
 		expect.vecNear(traj.p0, SET_CONTACT, 1e-9, "starts at the contact")
 		expect.near(traj.t0, t, 1e-12, "t0 = t")
-		expect.vecNear(Trajectory.positionAt(traj, t + 1.1), Vector3.new(19, 11.5, 0), 1e-4, "target")
+		expect.vecNear(Trajectory.positionAt(traj, t + 1.1), Vector3.new(19, 14.4, 0), 1e-4, "target")
 		local g, k = BallSim.feelFor("Set")
 		expect.near(traj.gravity, g, 1e-12, "Set gravity")
 		expect.near(traj.drag, k, 1e-12, "Set drag")
 	end)
 
-	test("set R, same camera: passes (-35, 11.5, 0)", function()
+	test("set R, same camera: passes (-35, 14.4, 0)", function()
 		local old = setOld()
 		local t = T0 + 0.5
 		local traj = TouchMath.buildSet(old, t, Vector3.xAxis, Vector3.xAxis, true, 1)
-		expect.vecNear(Trajectory.positionAt(traj, t + 1.1), Vector3.new(-35, 11.5, 0), 1e-4, "back target")
+		expect.vecNear(Trajectory.positionAt(traj, t + 1.1), Vector3.new(-35, 14.4, 0), 1e-4, "back target")
 	end)
 
 	test("set pitch 60 -> distance 15; power scales; facing fallback", function()
@@ -616,11 +616,11 @@ return function(test)
 		local t = T0 + 0.5
 		local aim60 = Vector3.new(math.cos(math.rad(60)), math.sin(math.rad(60)), 0)
 		local traj = TouchMath.buildSet(old, t, Vector3.xAxis, aim60, false, 1)
-		expect.vecNear(Trajectory.positionAt(traj, t + 1.1), Vector3.new(7, 11.5, 0), 1e-4, "pitch 60 target")
+		expect.vecNear(Trajectory.positionAt(traj, t + 1.1), Vector3.new(7, 14.4, 0), 1e-4, "pitch 60 target")
 		local weak = TouchMath.buildSet(old, t, Vector3.xAxis, Vector3.xAxis, false, 0.7)
 		expect.vecNear(
 			Trajectory.positionAt(weak, t + 1.1),
-			Vector3.new(-8 + 27 * 0.7, 11.5, 0),
+			Vector3.new(-8 + 27 * 0.7, 14.4, 0),
 			1e-4,
 			"power 0.7"
 		)

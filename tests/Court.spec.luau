@@ -1,5 +1,5 @@
 --!strict
--- Court (T-005): corners, line edges, just-outside points, sides. Uses the real Config.Court (90 x 45 since T-040, net 7.5).
+-- Court (T-005): corners, line edges, just-outside points, sides. Uses the real Config.Court (90 x 45 since T-040, net 10.4 since T-060).
 
 local Config = require("../src/shared/Config")
 local Court = require("../src/shared/Court")
@@ -75,7 +75,7 @@ return function(test)
 
 	test("netTopY comes from Config", function()
 		expect.equal(Court.netTopY(), Config.Court.NetHeight)
-		expect.equal(Court.netTopY(), 7.5)
+		expect.equal(Court.netTopY(), 10.4) -- T-060
 	end)
 
 	test("isOutOfBounds uses OutMargin", function()

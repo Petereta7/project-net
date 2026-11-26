@@ -1,6 +1,6 @@
 --!strict
 -- BallSim (T-006, T-010): acceptance launches, floor contact at radius, antenna faults, bounce.
--- Real Config (g = 80, net top 7.5, ball radius 0.75, court half width 15).
+-- Real Config (g = 80, net top 10.4 since T-060, ball radius 0.75, court half width 22.5).
 
 local BallSim = require("../src/shared/BallSim")
 local Config = require("../src/shared/Config")
@@ -13,16 +13,17 @@ local T0 = 1000
 
 return function(test)
 	test("acceptance 1: clears the net, lands IN on side B", function()
-		local traj = Trajectory.new(Vector3.new(-20, 10, 0), Vector3.new(30, 25, 0), T0, nil, G)
+		-- T-060: launched from y 13 (was 10) so it clears the 10.4 net
+		local traj = Trajectory.new(Vector3.new(-20, 13, 0), Vector3.new(30, 25, 0), T0, nil, G)
 		local cross = Trajectory.planeCrossTime(traj, "X", 0) :: number
-		expect.near(Trajectory.positionAt(traj, cross).Y, 8.8889, 1e-3, "net crossing height")
+		expect.near(Trajectory.positionAt(traj, cross).Y, 11.8889, 1e-3, "net crossing height")
 		local plan = BallSim.plan(traj)
 		expect.equal(plan.netTime, nil, "no net hit")
 		expect.equal(plan.faultTime, nil, "no fault")
-		-- Ball bottom touches the floor: centre y = 0.75 -> t = (25 + sqrt(625 + 4*40*9.25)) / 80
-		expect.near(plan.landTime - T0, (25 + math.sqrt(625 + 4 * 40 * 9.25)) / 80, 1e-6, "land time")
-		expect.near(plan.landTime - T0, 0.8860, 1e-3, "land time (number)")
-		expect.near(plan.landPos.X, 6.580, 1e-2, "land x")
+		-- Ball bottom touches the floor: centre y = 0.75 -> t = (25 + sqrt(625 + 4*40*12.25)) / 80
+		expect.near(plan.landTime - T0, (25 + math.sqrt(625 + 4 * 40 * 12.25)) / 80, 1e-6, "land time")
+		expect.near(plan.landTime - T0, 0.9480, 1e-3, "land time (number)")
+		expect.near(plan.landPos.X, 8.441, 1e-2, "land x")
 		expect.equal(plan.landPos.Y, 0.75, "landing height is the ball radius")
 		expect.truthy(Court.isIn(plan.landPos), "in")
 		expect.equal(Court.sideOf(plan.landPos), "B", "side")
@@ -56,7 +57,7 @@ return function(test)
 	end)
 
 	test("T-010: crossing at |z| = 13 is clean and lands IN", function()
-		local traj = Trajectory.new(Vector3.new(-20, 10, 13), Vector3.new(30, 25, 0), T0, nil, G)
+		local traj = Trajectory.new(Vector3.new(-20, 13, 13), Vector3.new(30, 25, 0), T0, nil, G) -- T-060: y 13 (was 10)
 		local plan = BallSim.plan(traj)
 		expect.equal(plan.faultTime, nil, "no fault")
 		expect.equal(plan.netTime, nil, "no net hit")
@@ -139,8 +140,9 @@ return function(test)
 	end)
 
 	test("T-014: tape on a falling ball kills vertical speed", function()
-		local traj = Trajectory.new(Vector3.new(-10, 12, 0), Vector3.new(30, 0, 0), T0, nil, G)
-		-- centre at t = 1/3: 12 - 40/9 = 7.556, within [7.5, 8.25)
+		-- centre at t = 1/3: net top + 4.5 - 40/9 = net top + 0.056, within [net top, net top + 0.75)
+		local traj =
+			Trajectory.new(Vector3.new(-10, Court.netTopY() + 4.5, 0), Vector3.new(30, 0, 0), T0, nil, G)
 		local plan = BallSim.plan(traj)
 		expect.truthy(plan.tapeTime, "tape")
 		local deflected = BallSim.tapeDeflect(traj, plan.tapeTime :: number)

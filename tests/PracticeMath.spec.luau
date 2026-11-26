@@ -1,5 +1,5 @@
 --!strict
--- PracticeMath + BallSim.solveLaunch (T-013, T-016 drag). Real Config (g = 80, net top 7.5, ball radius 0.75).
+-- PracticeMath + BallSim.solveLaunch (T-013, T-016 drag). Real Config (g = 80, net top 10.4 since T-060, ball radius 0.75).
 -- Launches fly with their BallFeel gravity + drag (launch.gravity / launch.drag).
 
 local BallSim = require("../src/shared/BallSim")
@@ -110,8 +110,8 @@ return function(test)
 			local apexT = Trajectory.apexTime(traj)
 			expect.near(apexT - T0, launch.flightTime, 1e-6, "target is the apex")
 			local apex = Trajectory.positionAt(traj, apexT)
-			expect.near(PracticeMath.spikeApexY(), 7.5 + 14.8 * 0.6 + 3, 1e-9, "apex formula") -- T-057: 19.38
-			expect.vecNear(apex, Vector3.new(-3, 19.38, 5), 1e-4, "apex point")
+			expect.near(PracticeMath.spikeApexY(), 10.4 + 14.8 * 0.6 + 3, 1e-9, "apex formula") -- T-060: 22.28
+			expect.vecNear(apex, Vector3.new(-3, 22.28, 5), 1e-4, "apex point")
 			expect.truthy(launch.p0.X < 0, "set comes from side A")
 			expectClean(launch, "spike set")
 		end

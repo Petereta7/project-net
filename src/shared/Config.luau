@@ -269,7 +269,7 @@ local Config = {
 		ReceiveMinNetDistance = 9, -- T-040 human: court 1.5x (was 6); T-013, studs; target never closer to the net (so the ball clears it)
 		SetFlightTime = 1.6, -- T-013 TUNE, seconds, soft high ball
 		SetLeadDistance = 2, -- T-013, studs in front of the player (net-side)
-		SetMinNetDistance = 3, -- T-040: court 1.5x (was 2; at 2 the 36-stud machine set hits the net); T-013, studs; target never closer to the net
+		SetMinNetDistance = 5, -- T-060: the 10.4 net (was 3; at 3 the machine set hits it, worst -1.38; 5 clears by 2.73); T-040: court 1.5x (was 2); T-013, studs; target never closer to the net
 		SpikeReachFraction = 0.6, -- T-013, apex = net top + Jump.RunMaxHeight x this + SpikeApexAboveReach (T-061: approach spike)
 		SpikeApexAboveReach = 3, -- T-013, studs
 		SpikeApexNetDistance = 3, -- T-013, studs from the net on side A
@@ -1078,12 +1078,13 @@ local Config = {
 	Court = {
 		Length = 90, -- T-040 human: court 1.5x (was 60); T-002, studs along X (both halves)
 		Width = 45, -- T-040 human: court 1.5x (was 30); T-002, studs along Z
-		NetHeight = 7.5, -- T-002, studs, top of net
+		NetHeight = 10.4, -- T-060 human: SPIKED net ≈ 2.04 × / mesh ≈ 1.01 × the character height (was 7.5 / 3); T-002, studs, top of net
 		NetThickness = 0.3, -- T-002, studs
 		OutMargin = 22.5, -- T-040 human: court 1.5x (was 15); T-002, studs beyond lines before ball is out of play
 		LineWidth = 0.3, -- T-005, studs, boundary lines painted inside the court edge (lines count as in)
 		FloorThickness = 1, -- T-005, studs, floor parts; top surface at Y = 0
-		NetDepth = 3, -- T-005, studs, vertical extent of the net mesh below NetHeight
+		NetDepth = 5.1, -- T-060 human: SPIKED net ≈ 2.04 × / mesh ≈ 1.01 × the character height (was 7.5 / 3); T-005, studs, vertical extent of the net mesh below NetHeight
+		CharacterHeight = 5.089, -- T-060, studs: the T-062 normalized R15 standing height (Head top − floor, accessories excluded), measured in Studio
 		NetBandHeight = 0.3, -- T-005, studs, net-top band
 		NetOverhang = 1, -- T-005, studs the net extends past each sideline
 		AntennaHeight = 2.5, -- T-005, studs an antenna rises above the net top

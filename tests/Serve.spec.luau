@@ -1,6 +1,6 @@
 --!strict
 -- T-048 floater serve: TouchMath.buildServe / serveFlightTime / serveDirection, the toss, the hit window and the
--- foot-fault boundary. Real Config: Serve feel g 84 / k 0.2, Toss feel g 80 / k 0, net top 7.5, court 90 x 45.
+-- foot-fault boundary. Real Config: Serve feel g 84 / k 0.2, Toss feel g 80 / k 0, net top 10.4 (T-060), court 90 x 45.
 
 local BallSim = require("../src/shared/BallSim")
 local Court = require("../src/shared/Court")
@@ -68,29 +68,29 @@ local function row(
 end
 
 return function(test)
-	test("level aim: target 39 past the net, Tclear 0.7112, T 1.0", function()
+	test("level aim: target 39 past the net, Tclear 0.8850, T 1.0", function()
 		row(
 			"level",
 			Vector3.xAxis,
 			1,
 			Vector3.new(39, 0.75, 0),
-			0.7112,
+			0.8850, -- T-060 (was 0.7112 with the 7.5 net)
 			1.0,
 			Vector3.new(95.990, 34.848, 0),
 			{ 0.5269, 14.666 }
 		)
 	end)
 
-	test("pitch -90 (straight down): short target 6, the net decides the flight (1.3323)", function()
+	test("pitch -90 (straight down): short target 6, the net decides the flight (1.5493)", function()
 		row(
 			"down",
 			Vector3.new(0, -1, 0),
 			1,
 			Vector3.new(6, 0.75, 0),
-			1.3323,
-			1.3323,
-			Vector3.new(46.171, 51.812, 0),
-			{ 1.1655, 9.5 }
+			1.5493, -- T-060 (was 1.3323 / v0 (46.171, 51.812) / crossing 1.1655 at 9.5 with the 7.5 net)
+			1.5493,
+			Vector3.new(40.532, 62.610, 0),
+			{ 1.3515, 12.4 }
 		)
 	end)
 
@@ -100,7 +100,7 @@ return function(test)
 			pitched(45),
 			1,
 			Vector3.new(22.5, 0.75, 0),
-			0.8215,
+			0.9915, -- T-060 (was 0.8215)
 			1.0,
 			Vector3.new(77.785, 34.848, 0),
 			{ 0.6586, 12.56 }
@@ -113,22 +113,23 @@ return function(test)
 			yawed(20),
 			1,
 			Vector3.new(39, 0.75, 31.665),
-			0.7112,
+			0.8850, -- T-060 (was 0.7112)
 			1.0,
 			Vector3.new(95.990, 34.848, 34.937)
 		)
 		expect.equal(Court.isIn(Vector3.new(39, 0.75, 31.665)), false, "out (sideline 22.5)")
 	end)
 
-	test("level, power 0.5: target 19.5", function()
+	test("level, power 0.5: target 19.5 (T-060: the net now decides the flight, 1.0300)", function()
 		row(
 			"power 0.5",
 			Vector3.xAxis,
 			0.5,
 			Vector3.new(19.5, 0.75, 0),
-			0.8586,
-			1.0,
-			Vector3.new(74.475, 34.848, 0)
+			1.0300, -- T-060 (was Tclear 0.8586, T 1.0, v0 (74.475, 34.848))
+			1.0300,
+			Vector3.new(72.514, 36.420, 0),
+			{ 0.7101, 12.4 }
 		)
 	end)
 

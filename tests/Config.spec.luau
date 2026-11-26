@@ -142,4 +142,13 @@ return function(test)
 			"court dimensions > 0"
 		)
 	end)
+
+	test("T-060: net top ~ 2.04 x and mesh ~ 1.01 x the normalized character height", function()
+		local c = Config.Court
+		expect.near(c.CharacterHeight, 5.089, 1e-9, "T-062 normalized R15 height")
+		expect.near(c.NetHeight / c.CharacterHeight, 2.04, 0.05, "net top / h")
+		expect.near(c.NetDepth / c.CharacterHeight, 1.01, 0.05, "net mesh / h")
+		expect.equal(c.NetHeight, 10.4, "round(2.04 x 5.089, 0.1)")
+		expect.equal(c.NetDepth, 5.1, "round(1.01 x 5.089, 0.1)")
+	end)
 end

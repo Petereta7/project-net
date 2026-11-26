@@ -146,7 +146,8 @@ return function(test)
 		local netClear = Court.netTopY() + Config.Feint.NetClearance
 		expect.near(TouchMath.feintClearY(nil), netClear, 1e-9, "no blockers")
 		expect.near(TouchMath.feintClearY({ 7 }), netClear, 1e-9, "low blocker: net clearance wins")
-		expect.near(TouchMath.feintClearY({ 9.7, 11 }), 11 + Config.Feint.BlockerClearance, 1e-9, "highest")
+		-- T-060: blocker tops above net top + 3 - 1.5 (the net is 10.4)
+		expect.near(TouchMath.feintClearY({ 12.6, 14 }), 14 + Config.Feint.BlockerClearance, 1e-9, "highest")
 
 		local contact = Vector3.new(-2, 12, 0)
 		local old = Trajectory.new(contact, Vector3.new(0, 0, 0), T0, nil, 80, 0)
