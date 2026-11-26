@@ -518,6 +518,31 @@ local function rootAt(sim: Sim, b: Bot, t: number, gPrev: number): Vector3
 	return b.prevPos:Lerp(b.pos, a)
 end
 
+-- R-046: the server's swept segment at t in the body frame of `root` (TouchService's bodySweep): the roots at the sweep's
+-- ends from the frame samples (rootAt, clamped to this frame).
+local function rootsOverSweep(
+	sim: Sim,
+	b: Bot,
+	traj: Trajectory,
+	t: number,
+	gPrev: number
+): (Vector3, Vector3)
+	local tFrom, tTo = TouchMath.serverSweepTimes(traj, t)
+	return rootAt(sim, b, tFrom, gPrev), rootAt(sim, b, tTo, gPrev)
+end
+
+local function bodySweep(
+	sim: Sim,
+	b: Bot,
+	traj: Trajectory,
+	t: number,
+	gPrev: number,
+	root: CFrame
+): (Vector3, Vector3)
+	local rootFrom, rootTo = rootsOverSweep(sim, b, traj, t, gPrev)
+	return TouchMath.serverBodySweep(traj, t, rootFrom, rootTo, root.Position)
+end
+
 local function airborneRoot(pos: Vector3): boolean
 	return StillpointMath.rootAirborne(pos.Y, STAND, Config.Net.AirborneHeightMargin)
 end
@@ -696,7 +721,7 @@ local function serverReceive(sim: Sim, b: Bot, t: number, gPrev: number): string
 		return "not_in_stance"
 	end
 	local mult = zoneMult(b, t).hitbox
-	local from, to = TouchMath.serverSweepSegment(ball.traj, t)
+	local from, to = bodySweep(sim, b, ball.traj, t, gPrev, root)
 	if not TouchMath.receiveSweepHit(from, to, root, mult, Config.Net.HitTolerance) then
 		return "out_of_range"
 	end
@@ -720,7 +745,7 @@ local function serverSet(sim: Sim, b: Bot, t: number, gPrev: number): string
 	local ball = sim.ball :: Ball
 	local root = rootCF(rootAt(sim, b, t, gPrev), b.facing)
 	local mult = zoneMult(b, t).hitbox
-	local from, to = TouchMath.serverSweepSegment(ball.traj, t)
+	local from, to = bodySweep(sim, b, ball.traj, t, gPrev, root)
 	if not TouchMath.setSweepHit(from, to, root, mult, Config.Net.HitTolerance) then
 		return "out_of_range"
 	end
@@ -740,7 +765,7 @@ local function spikeContactReason(sim: Sim, b: Bot, t: number, gPrev: number): s
 		return "not_airborne"
 	end
 	local mult = zoneMult(b, t).hitbox
-	local from, to = TouchMath.serverSweepSegment(ball.traj, t)
+	local from, to = bodySweep(sim, b, ball.traj, t, gPrev, root)
 	if not TouchMath.spikeSweepHit(from, to, root, mult, Config.Net.HitTolerance) then
 		return "out_of_range"
 	end
@@ -790,7 +815,7 @@ local function serverBlock(sim: Sim, b: Bot, t: number, gPrev: number): string
 		return "wrong_direction"
 	end
 	local mult = zoneMult(b, t).hitbox
-	local from, to = TouchMath.serverSweepSegment(ball.traj, t)
+	local from, to = bodySweep(sim, b, ball.traj, t, gPrev, root)
 	if not TouchMath.blockSweepHit(from, to, root, mult, Config.Net.HitTolerance) then
 		return "out_of_range"
 	end
@@ -816,7 +841,7 @@ local function serverDive(sim: Sim, b: Bot, t: number, gPrev: number): string
 	end
 	local root = rootCF(rootAt(sim, b, t, gPrev), b.facing)
 	local mult = zoneMult(b, t).hitbox
-	local from, to = TouchMath.serverSweepSegment(ball.traj, t)
+	local from, to = bodySweep(sim, b, ball.traj, t, gPrev, root)
 	if not TouchMath.diveSweepHit(from, to, root, mult, Config.Net.HitTolerance) then
 		return "out_of_range"
 	end
@@ -829,7 +854,16 @@ local function serverServe(sim: Sim, b: Bot, t: number, gPrev: number): string
 	local ball = sim.ball :: Ball
 	local root = rootCF(rootAt(sim, b, t, gPrev), b.facing)
 	local mult = zoneMult(b, t).hitbox
-	if not TouchMath.serveTouch(ball.traj, t, root, mult, Config.Net.HitTolerance) then
+	if
+		not TouchMath.serveTouch(
+			ball.traj,
+			t,
+			root,
+			mult,
+			Config.Net.HitTolerance,
+			rootsOverSweep(sim, b, ball.traj, t, gPrev)
+		)
+	then
 		return "out_of_range"
 	end
 	if airborneRoot(root.Position) or b.air then
@@ -1374,19 +1408,23 @@ end
 -- Ball ------------------------------------------------------------------------------------------------------------
 
 -- Client-side hit detection of one bot over the ball's move [a, b] (tolerance 0, current root). Returns (kind, time).
+-- R-046: the move is taken relative to the body (TouchMath.bodySegment: the roots at a and bt on this frame).
 local function detect(
 	sim: Sim,
 	b: Bot,
 	ball: Ball,
 	a: number,
 	bt: number,
-	from: Vector3,
-	to: Vector3
+	gPrev: number,
+	worldFrom: Vector3,
+	worldTo: Vector3
 ): (string?, number?)
 	if not b.press and not b.blockHeld and not b.dive then
 		return nil, nil
 	end
 	local root = rootCF(b.pos, b.facing)
+	local from, to =
+		TouchMath.bodySegment(worldFrom, worldTo, rootAt(sim, b, a, gPrev), rootAt(sim, b, bt, gPrev), b.pos)
 	local mult = zoneMult(b, bt).hitbox
 	local press = b.press
 	local frac: number? = nil
@@ -1540,7 +1578,7 @@ local function stepBall(sim: Sim, gPrev: number, g: number)
 			local cands = {}
 			local pFrom, pTo = Trajectory.positionAt(ball.traj, a), Trajectory.positionAt(ball.traj, bt)
 			for _, b in sim.bots do
-				local kind, te = detect(sim, b, ball, a, bt, pFrom, pTo)
+				local kind, te = detect(sim, b, ball, a, bt, gPrev, pFrom, pTo)
 				if kind and te and not (kind == "Spike" and b.task and b.task.stillpoint) then
 					table.insert(cands, { bot = b, kind = kind, t = te })
 				end

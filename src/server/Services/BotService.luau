@@ -113,6 +113,7 @@ type Body = {
 	slot: number,
 	role: string,
 	pos: Vector3, -- root position (Y = STAND when standing)
+	prevPos: Vector3, -- R-046: `pos` at the start of the last step (the previous frame's root)
 	facing: Vector3,
 	vel: Vector3,
 	air: Air?,
@@ -288,6 +289,7 @@ local function spawnBots(n: number)
 				slot = slot,
 				role = if slot == 1 then "setter" elseif slot == 2 or slot == 5 then "hitter" else "def",
 				pos = Vector3.new(pos.X, STAND, pos.Z),
+				prevPos = Vector3.new(pos.X, STAND, pos.Z),
 				facing = BotBrain.netFacing(SIDE),
 				vel = Vector3.zero,
 				air = nil,
@@ -591,6 +593,7 @@ local function moveToward(b: Body, goal: Vector3, goalAt: number, g: number, dt:
 end
 
 local function stepBody(b: Body, gPrev: number, g: number)
+	b.prevPos = b.pos
 	local dt = g - gPrev
 	if dt <= 0 then
 		return
@@ -722,12 +725,20 @@ local function stepBody(b: Body, gPrev: number, g: number)
 	sendAction(b, g, nil)
 end
 
--- Touch detection (like a client: current root, tolerance 0) over the ball's move [a, bt].
-local function detect(b: Body, traj: Traj, a: number, bt: number): (string?, number?)
+-- Touch detection (like a client: current root, tolerance 0) over the ball's move [a, bt] of the frame [gPrev, bt].
+-- R-046: the move is taken relative to the body (TouchMath.relativeSegment), the root at `a` lerped on the frame.
+local function detect(b: Body, traj: Traj, gPrev: number, a: number, bt: number): (string?, number?)
 	local root = rootCF(b.pos, b.facing)
 	local zone = PlayerStateService:GetZoneMultipliers(b.bot)
 	local mult = if zone then zone.hitbox else 1
-	local from, to = Trajectory.positionAt(traj, a), Trajectory.positionAt(traj, bt)
+	local span = bt - gPrev
+	local rootAtA = if span > 1e-9 then b.prevPos:Lerp(b.pos, math.clamp((a - gPrev) / span, 0, 1)) else b.pos
+	local from, to = TouchMath.relativeSegment(
+		Trajectory.positionAt(traj, a),
+		Trajectory.positionAt(traj, bt),
+		rootAtA,
+		b.pos
+	)
 	local press = b.press
 	local frac: number? = nil
 	local kind: string? = nil
@@ -805,7 +816,7 @@ local function detectAll(gPrev: number, g: number)
 	end
 	for _, b in bodies do
 		if not b.passive or b.air then
-			local kind, te = detect(b, traj, a, g)
+			local kind, te = detect(b, traj, gPrev, a, g)
 			if kind and te then
 				b.sent[kind] = true
 				if kind ~= "Block" and kind ~= "Dive" then

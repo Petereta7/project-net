@@ -905,6 +905,59 @@ function TouchMath.serverSweepSegment(traj: Trajectory.Trajectory, t: number): (
 	return Trajectory.positionAt(traj, math.max(t - h, traj.t0)), Trajectory.positionAt(traj, t + h)
 end
 
+-- R-046: the times at the two ends of serverSweepSegment(traj, t), for looking up the root at each end.
+function TouchMath.serverSweepTimes(traj: Trajectory.Trajectory, t: number): (number, number)
+	local h = Config.Net.HitSweepTime
+	return math.max(t - h, traj.t0), t + h
+end
+
+-- R-046: a ball move `from` -> `to` seen from a body that moved too. Each end is shifted by where the root was at
+-- that end (`rootFrom`, `rootTo`) relative to the reference root `rootRef` the hitbox is built on, so the sweep tests
+-- the ball's motion relative to the body. A moving player's hitbox moves during the frame; testing the world-space
+-- move against the end-of-frame box is off by |v_root| x dt (frame-rate dependent). Positions only: rotation is
+-- ignored (yaw changes per frame are small).
+function TouchMath.bodySegment(
+	from: Vector3,
+	to: Vector3,
+	rootFrom: Vector3,
+	rootTo: Vector3,
+	rootRef: Vector3
+): (Vector3, Vector3)
+	return from - rootFrom + rootRef, to - rootTo + rootRef
+end
+
+-- R-046: the server form: serverSweepSegment(traj, t) in the body frame of the root `rootRef` the hitbox is built on
+-- (the trusted claimed root or the rewound sample), with `rootFrom` / `rootTo` = the history roots at serverSweepTimes.
+-- nil ends = no body motion known (the world segment is returned unchanged).
+function TouchMath.serverBodySweep(
+	traj: Trajectory.Trajectory,
+	t: number,
+	rootFrom: Vector3?,
+	rootTo: Vector3?,
+	rootRef: Vector3
+): (Vector3, Vector3)
+	local from, to = TouchMath.serverSweepSegment(traj, t)
+	if rootFrom == nil or rootTo == nil then
+		return from, to
+	end
+	return TouchMath.bodySegment(from, to, rootFrom, rootTo, rootRef)
+end
+
+-- R-046: the client form: the ball's move this frame in the end-of-frame body frame. `rootPrev` = the root position
+-- on the previous frame (nil = unknown, e.g. the first frame or a new character: the move is left unchanged),
+-- `rootNow` = the root the hitbox is built on. Returns (fromRel, to): only the start moves.
+function TouchMath.relativeSegment(
+	from: Vector3,
+	to: Vector3,
+	rootPrev: Vector3?,
+	rootNow: Vector3
+): (Vector3, Vector3)
+	if rootPrev == nil then
+		return from, to
+	end
+	return TouchMath.bodySegment(from, to, rootPrev, rootNow, rootNow)
+end
+
 -- R-006: the time the ball entered a hitbox, from the times of the two drawn frames it was swept between and the
 -- swept-hit fraction (0 = already inside at the earlier frame).
 function TouchMath.entryTime(fromTime: number, toTime: number, fraction: number): number
@@ -1062,18 +1115,21 @@ function TouchMath.serveDrawnFraction(
 end
 
 -- A-044: the server's floater hit test at rewound time `t` on `traj`: the swept segment (serverSweepSegment) touches
--- the serve sphere (radius + `tolerance`) and the ball is falling at `t` (serveHittable).
+-- the serve sphere (radius + `tolerance`) and the ball is falling at `t` (serveHittable). R-046: `rootFrom` / `rootTo` = the
+-- root positions at the segment's ends (serverSweepTimes) for the body-relative sweep (serverBodySweep); nil = a still root.
 function TouchMath.serveTouch(
 	traj: Trajectory.Trajectory,
 	t: number,
 	root: CFrame,
 	hitboxMult: number,
-	tolerance: number
+	tolerance: number,
+	rootFrom: Vector3?,
+	rootTo: Vector3?
 ): boolean
 	if not TouchMath.serveHittable(Trajectory.velocityAt(traj, t)) then
 		return false
 	end
-	local from, to = TouchMath.serverSweepSegment(traj, t)
+	local from, to = TouchMath.serverBodySweep(traj, t, rootFrom, rootTo, root.Position)
 	return TouchMath.serveSweepHit(from, to, root, hitboxMult, tolerance)
 end
 

@@ -236,7 +236,7 @@ local function receiveBoxFraction(root: BasePart): number?
 	if not ballPos then
 		return nil
 	end
-	local from = BallRenderer:GetPreviousBallPosition() or ballPos
+	local from = BallRenderer:GetRelativeMoveStart(root.Position) or ballPos -- R-046: body-relative
 	return TouchMath.receiveSweepFraction(from, ballPos, root.CFrame, hitboxMult(), 0)
 end
 
@@ -246,7 +246,7 @@ local function setBoxFraction(root: BasePart): number?
 	if not ballPos then
 		return nil
 	end
-	local from = BallRenderer:GetPreviousBallPosition() or ballPos
+	local from = BallRenderer:GetRelativeMoveStart(root.Position) or ballPos -- R-046: body-relative
 	return TouchMath.setSweepFraction(from, ballPos, root.CFrame, hitboxMult(), 0)
 end
 
@@ -256,7 +256,7 @@ local function spikeFraction(root: BasePart): number?
 	if not ballPos then
 		return nil
 	end
-	local from = BallRenderer:GetPreviousBallPosition() or ballPos
+	local from = BallRenderer:GetRelativeMoveStart(root.Position) or ballPos -- R-046: body-relative
 	return TouchMath.spikeSweepFraction(from, ballPos, root.CFrame, hitboxMult(), 0)
 end
 
@@ -266,7 +266,7 @@ local function serveFraction(root: BasePart): number?
 	if not ballPos then
 		return nil
 	end
-	local from = BallRenderer:GetPreviousBallPosition() or ballPos
+	local from = BallRenderer:GetRelativeMoveStart(root.Position) or ballPos -- R-046: body-relative
 	local fromTime, toTime = BallRenderer:GetBallTimes()
 	-- A-044: falling ball only (TouchMath.serveDrawnFraction), the same test the server runs.
 	return TouchMath.serveDrawnFraction(
@@ -386,7 +386,7 @@ local function serveFireFraction(root: BasePart): number?
 	if not ballPos then
 		return nil
 	end
-	local from = BallRenderer:GetPreviousBallPosition() or ballPos
+	local from = BallRenderer:GetRelativeMoveStart(root.Position) or ballPos -- R-046: body-relative
 	local fromTime, toTime = BallRenderer:GetBallTimes()
 	return TouchMath.serveFireFraction(
 		from,
@@ -569,7 +569,7 @@ local function stepBlock()
 		blockLatched = false
 		return
 	end
-	local from = BallRenderer:GetPreviousBallPosition() or ballPos
+	local from = BallRenderer:GetRelativeMoveStart(root.Position) or ballPos -- R-046: body-relative
 	local fraction = TouchMath.blockSweepFraction(from, ballPos, root.CFrame, hitboxMult(), 0)
 	if not fraction then
 		blockLatched = false
@@ -614,7 +614,7 @@ local function stepDive()
 	if not root or not ballPos then
 		return
 	end
-	local from = BallRenderer:GetPreviousBallPosition() or ballPos
+	local from = BallRenderer:GetRelativeMoveStart(root.Position) or ballPos -- R-046: body-relative
 	local fraction = TouchMath.diveSweepFraction(from, ballPos, root.CFrame, hitboxMult(), 0)
 	if not fraction then
 		return

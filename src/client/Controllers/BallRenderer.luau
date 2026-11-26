@@ -109,6 +109,12 @@ local previousPos: Vector3? = nil
 -- R-006: server times (GetServerTimeNow) the current and previous drawn positions were computed for.
 local drawTime: number? = nil
 local previousTime: number? = nil
+-- R-046: the local character's root position on the current and previous drawn frames (same frames as `previousPos`
+-- and the ball's current position), so hit tests can sweep the ball's move relative to a moving body
+-- (TouchMath.relativeSegment). nil across a respawn (another root part).
+local drawRoot: BasePart? = nil
+local drawRootPos: Vector3? = nil
+local previousRootPos: Vector3? = nil
 -- T-020: the cosmetic dead-ball animation and the track it belongs to (cancelled when `drawn` changes).
 local dead: DeadBall.State? = nil
 local deadFor: Track? = nil
@@ -331,6 +337,11 @@ local function render()
 	end
 	previousPos = if inFlight and ball.Parent ~= nil then ball.Position else nil
 	previousTime = if previousPos then drawTime else nil
+	local character = Players.LocalPlayer.Character
+	local rootPart = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	previousRootPos = if previousPos and rootPart and rootPart == drawRoot then drawRootPos else nil
+	drawRoot = rootPart
+	drawRootPos = if rootPart then rootPart.Position else nil
 	drawTime = now
 	inFlight = flying
 	ball.CFrame = CFrame.new(pos) * rotation
@@ -371,6 +382,28 @@ function BallRenderer:GetPreviousBallPosition(): Vector3?
 		return nil
 	end
 	return previousPos
+end
+
+-- R-046: the local character's root position on the frame of GetPreviousBallPosition (nil when there was none, or
+-- the character changed). ActionController / HitboxVisualizer pass it to TouchMath.relativeSegment with the current root.
+function BallRenderer:GetPreviousRootPosition(): Vector3?
+	if not inFlight or ball.Parent == nil or previousPos == nil then
+		return nil
+	end
+	return previousRootPos
+end
+
+-- R-046: the start of the drawn ball's move this frame for a hit test on the local character's current root position
+-- `rootNow`: the previous drawn position shifted by the root's move since then (TouchMath.relativeSegment), so the swept
+-- test runs on the ball's motion relative to the body. Falls back to the current position (no move) like
+-- GetPreviousBallPosition. nil when the ball is not drawn in flight.
+function BallRenderer:GetRelativeMoveStart(rootNow: Vector3): Vector3?
+	local pos = BallRenderer:GetBallPosition()
+	if not pos then
+		return nil
+	end
+	local from = previousPos or pos
+	return (TouchMath.relativeSegment(from, pos, BallRenderer:GetPreviousRootPosition(), rootNow))
 end
 
 -- R-006: the server times of the previous and current drawn positions (previous falls back to current when there was

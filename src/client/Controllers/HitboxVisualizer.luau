@@ -170,8 +170,18 @@ local function geometry(kind: HitboxKind, root: BasePart, hitboxMult: number): (
 end
 
 -- Is the drawn ball inside `kind`? The same check ActionController runs before sending a request (tolerance 0).
-local function inside(kind: HitboxKind, ballPos: Vector3, root: BasePart, hitboxMult: number): boolean
-	local from = BallRenderer:GetPreviousBallPosition() or ballPos
+-- R-046: `isLocal` = the local character's boxes, swept on the ball's move relative to the body (BallRenderer only tracks
+-- the local root's previous position; other players' boxes use the world move).
+local function inside(
+	kind: HitboxKind,
+	ballPos: Vector3,
+	root: BasePart,
+	hitboxMult: number,
+	isLocal: boolean
+): boolean
+	local from = (if isLocal then BallRenderer:GetRelativeMoveStart(root.Position) else nil)
+		or BallRenderer:GetPreviousBallPosition()
+		or ballPos
 	if kind == "Receive" then
 		return TouchMath.receiveSweepHit(from, ballPos, root.CFrame, hitboxMult, 0)
 	elseif kind == "Spike" then
@@ -285,7 +295,7 @@ local function render()
 				v.part.Size = size
 			end
 			v.part.CFrame = cframe
-			if ballPos and inside(def.kind, ballPos, root, hitboxMult) then
+			if ballPos and inside(def.kind, ballPos, root, hitboxMult, owner == player) then
 				style(v, INSIDE_COLOR, INSIDE_TRANSPARENCY)
 			elseif def.kind == "Receive" and owner == player and ActionController:IsReceiveArmed() then
 				local wave = 0.5 + 0.5 * math.sin(os.clock() * PULSE_HZ * 2 * math.pi)
