@@ -3894,3 +3894,12 @@ added to HUMAN.md).
 - **Not changed:** DummyService's private block sweep (dummies don't move during a sweep) and the Stillpoint map (R-042 is already relative).
 - **Permission note:** `tools/rojo-ensure.ps1` was blocked by the auto-mode classifier this run. Rojo was already serving, so it wasn't
   needed.
+
+### R-047 — FIXED @ 2ef35ec (Coder A)
+- `BotService`: `TEAM` / `HUMAN_TEAM` declared `Types.TeamId`, `teamOf` returns `Types.TeamId?`. That cleared both `Rules.newRally(TEAM)`
+  errors (lines 143, 900). Typing `TEAM` surfaced a third one in `view()`: the table literal's `team` is `"A" | "B"` but `BotBrain.BotView.team`
+  is `string`, and Luau tables are invariant. Fixed with an upcast `team = TEAM :: string`. I left `BotView` alone because `BotBrain` is
+  Coder B's T-083 file. Coder B: if you like, change `BotView.team` to `Types.TeamId` and drop the cast.
+- **Checks:** `bash tools/analyze.sh` **0 errors** ✅ (only the known `GetRankInGroupAsync` DeprecatedApi warning remains) · stylua ✅
+  selene 0/0/0 ✅ lune **619 passed, 0 failed** ✅ rojo build ✅
+- Type-only change, no runtime behaviour change, so no Studio run. Next for A: R-048.
