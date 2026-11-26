@@ -109,9 +109,7 @@ type CharState = {
 	output: Layer,
 	oneShot: OneShot?,
 	additive: OneShot?,
-	airborne: boolean,
-	airSince: number,
-	jumpShot: boolean, -- R-027: a take-off one-shot already started for the current jump (cleared on landing)
+	edge: PoseMath.JumpEdge, -- R-027 / R-031: take-off / landing edge state (airborne, jumpShot, blockedInAir, ...)
 	approach: boolean,
 	chargeStart: number,
 	lookPitch: number,
@@ -119,7 +117,6 @@ type CharState = {
 	holdStart: number,
 	breathCycle: number, -- T-055: index of the Recharge breath last started (sound once per breath)
 	diveShot: OneShot?,
-	blockedInAir: boolean,
 	shufflePhase: number, -- T-053
 	shuffleW: number,
 	shuffleForward: number,
@@ -235,9 +232,7 @@ local function getState(character: Model): CharState?
 		output = NONE,
 		oneShot = nil,
 		additive = nil,
-		airborne = false,
-		airSince = 0,
-		jumpShot = false,
+		edge = PoseMath.newJumpEdge(),
 		approach = false,
 		chargeStart = 0,
 		lookPitch = 0,
@@ -245,7 +240,6 @@ local function getState(character: Model): CharState?
 		holdStart = 0,
 		breathCycle = -1,
 		diveShot = nil,
-		blockedInAir = false,
 		shufflePhase = 0,
 		shuffleW = 0,
 		shuffleForward = 1,
@@ -303,7 +297,6 @@ local function startTakeoff(st: CharState)
 	-- R-016: the hold here is JumpCharge (Space is held), so decide from the net range and the approach flag.
 	local shot = PoseMath.takeoffShot(TouchMath.blockInNetRange(st.root.Position), st.approach)
 	startOneShot(st, shot)
-	st.jumpShot = true
 	if isStudio then
 		st.character:SetAttribute("NetAnimLastTakeoff", shot) -- Studio harness readout only
 		st.character:SetAttribute("NetAnimTakeoffAt", os.clock()) -- R-027 timing readout only
@@ -660,23 +653,24 @@ local function stepCharacter(st: CharState, isLocal: boolean, now: number, dt: n
 	local velocity = st.root.AssemblyLinearVelocity
 	local speed = Vector3.new(velocity.X, 0, velocity.Z).Magnitude
 
-	-- Take-off / landing one-shots.
-	if airborne and not st.airborne then
-		st.airSince = now
-		st.blockedInAir = false
-		-- R-027: the local player's take-off already started on Humanoid Jumping; this edge is the remote path / fallback.
-		if PoseMath.edgeTakeoff(st.jumpShot, velocity.Y, JumpMath.LAUNCH_VY) then
-			startTakeoff(st)
-		end
-	elseif not airborne and st.airborne then
-		if now - st.airSince >= Tune.get("Anim.LandMinAir") then
-			startOneShot(st, if st.blockedInAir then "BlockLanding" else "Landing")
-		end
+	-- Take-off / landing one-shots (R-031: PoseMath.jumpEdgeStep; the local take-off normally started on Jumping).
+	local edgeShot, clearApproach = PoseMath.jumpEdgeStep(
+		st.edge,
+		airborne,
+		now,
+		velocity.Y,
+		JumpMath.LAUNCH_VY,
+		Tune.get("Anim.LandMinAir")
+	)
+	if clearApproach then
 		-- R-016: a remote quick tap can miss JumpCharge at 10 Hz, so never reuse the last jump's approach flag.
 		st.approach = false
-		st.jumpShot = false
 	end
-	st.airborne = airborne
+	if edgeShot == "Takeoff" then
+		startTakeoff(st)
+	elseif edgeShot then
+		startOneShot(st, edgeShot)
+	end
 
 	if isStudio then
 		local forcedShot = st.character:GetAttribute("NetAnimShot")
@@ -754,7 +748,7 @@ local function stepCharacter(st: CharState, isLocal: boolean, now: number, dt: n
 		end
 	end
 	if name == "Block" then
-		st.blockedInAir = true
+		st.edge.blockedInAir = true
 	end
 	local holdBase = if string.sub(name, 1, 6) == "Force:" then string.sub(name, 7) else name
 	local k = PoseMath.ease("QuadOut", (now - st.holdSwitch) / math.max(st.holdBlend, 1e-3))
@@ -953,7 +947,18 @@ function BodyAnimator:Start()
 				return
 			end
 			local st = getState(character)
-			if st and st.humanoid.Health > 0 and PoseMath.stateTakeoff(st.jumpShot, st.airborne) then
+			if not st or st.humanoid.Health <= 0 then
+				return
+			end
+			-- R-031: a Jumping on the floor before PreSimulation has processed this touchdown settles the landing here
+			-- (no Landing one-shot, no stale jumpShot), so the take-off starts on the release frame.
+			local takeoff, landedFirst = PoseMath.jumpEdgeEvent(st.edge, isAirborne(st, true), os.clock())
+			if landedFirst then
+				-- R-016: not the last jump's approach flag; the animator never saw this charge's JumpCharge hold
+				local v = st.root.AssemblyLinearVelocity
+				st.approach = Vector3.new(v.X, 0, v.Z).Magnitude >= ANIM.ApproachSpeed
+			end
+			if takeoff then
 				startTakeoff(st)
 			end
 		end)

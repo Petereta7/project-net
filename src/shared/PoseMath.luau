@@ -1234,6 +1234,122 @@ function PoseMath.edgeTakeoff(started: boolean, vy: number, launchVy: number): b
 	return not started and vy > launchVy
 end
 
+-- R-031 (major): the local Jumping event. `stAirborne` / `jumpShot` are what the animator last processed (PreSimulation),
+-- `floorAirborne` is FloorMaterial == Air right now. A Jumping that arrives on the floor before the animator has seen
+-- this touchdown settles the landing first (no Landing one-shot: the take-off replaces it) and then starts the take-off.
+-- Returns (landedFirst, startTakeoff).
+function PoseMath.localJumpEdge(
+	stAirborne: boolean,
+	jumpShot: boolean,
+	floorAirborne: boolean
+): (boolean, boolean)
+	if stAirborne and not floorAirborne then
+		return true, true
+	end
+	return false, PoseMath.stateTakeoff(jumpShot, stAirborne)
+end
+
+-- R-031 (minor): the one-shot for a landing edge seen in PreSimulation. `touchdownAt` is the animator's previous step
+-- (the touchdown happened in the physics since then); a take-off one-shot that started after it (strictly: an
+-- airborne-edge take-off is stamped with that step's own time) belongs to a jump released on this touchdown, so no
+-- Landing overwrites it. Otherwise Landing / BlockLanding after >= landMinAir in the air.
+-- `jumpShotAt` is nil when no take-off one-shot is running. Returns (shot, jumpedHere): jumpedHere keeps jumpShot / approach.
+function PoseMath.landingShot(
+	jumpShotAt: number?,
+	touchdownAt: number,
+	airSince: number,
+	now: number,
+	landMinAir: number,
+	blockedInAir: boolean
+): (string?, boolean)
+	if jumpShotAt and jumpShotAt > touchdownAt then
+		return nil, true
+	end
+	if now - airSince >= landMinAir then
+		return if blockedInAir then "BlockLanding" else "Landing", false
+	end
+	return nil, false
+end
+
+-- R-031: the animator's take-off / landing edge state, one per character. BodyAnimator and tests/AnimEdgeSim drive it
+-- through jumpEdgeStep (PreSimulation) and jumpEdgeEvent (local Humanoid Jumping), so the harness runs the real rules.
+export type JumpEdge = {
+	airborne: boolean, -- the floor state the animator last processed
+	airSince: number,
+	jumpShot: boolean, -- R-027: a take-off one-shot already started for the current jump
+	jumpShotAt: number?, -- when it started
+	lastStep: number, -- time of the previous jumpEdgeStep
+	blockedInAir: boolean,
+}
+
+function PoseMath.newJumpEdge(): JumpEdge
+	return {
+		airborne = false,
+		airSince = 0,
+		jumpShot = false,
+		jumpShotAt = nil,
+		lastStep = 0,
+		blockedInAir = false,
+	}
+end
+
+local function markTakeoff(e: JumpEdge, now: number)
+	e.jumpShot = true
+	e.jumpShotAt = now
+end
+
+-- PreSimulation. Returns (shot, clearApproach): shot is "Takeoff" (the caller picks Takeoff / BlockTakeoff /
+-- ApproachTakeoff), "Landing", "BlockLanding" or nil; clearApproach = a landing ended the last jump (R-016).
+function PoseMath.jumpEdgeStep(
+	e: JumpEdge,
+	floorAirborne: boolean,
+	now: number,
+	vy: number,
+	launchVy: number,
+	landMinAir: number
+): (string?, boolean)
+	local shot: string?, clearApproach = nil, false
+	if floorAirborne and not e.airborne then
+		e.airSince = now
+		e.blockedInAir = false
+		if PoseMath.edgeTakeoff(e.jumpShot, vy, launchVy) then
+			markTakeoff(e, now)
+			shot = "Takeoff"
+		end
+	elseif not floorAirborne and e.airborne then
+		local landing, jumpedHere = PoseMath.landingShot(
+			if e.jumpShot then e.jumpShotAt else nil,
+			e.lastStep,
+			e.airSince,
+			now,
+			landMinAir,
+			e.blockedInAir
+		)
+		shot = landing
+		if not jumpedHere then
+			e.jumpShot = false
+			clearApproach = true
+		end
+	end
+	e.airborne = floorAirborne
+	e.lastStep = now
+	return shot, clearApproach
+end
+
+-- Local Humanoid StateChanged -> Jumping. Returns (startTakeoff, landedFirst); landedFirst = this touchdown was settled
+-- here (the caller re-derives the approach flag: the animator never saw this charge's JumpCharge hold).
+function PoseMath.jumpEdgeEvent(e: JumpEdge, floorAirborne: boolean, now: number): (boolean, boolean)
+	local landedFirst, takeoff = PoseMath.localJumpEdge(e.airborne, e.jumpShot, floorAirborne)
+	if landedFirst then
+		e.airborne = false
+		e.jumpShot = false
+	end
+	if takeoff then
+		markTakeoff(e, now)
+	end
+	return takeoff, landedFirst
+end
+
 -- R-019: the upper-body joints a one-shot hands to the hold when its def says the hold wins there
 -- (OneShots.<name>.UpperBodyYieldsTo); Root and the legs (Hips / Knees / Ankles) stay with the shot.
 -- R-022: a typed local (string keys) before the freeze, so luau-lsp knows the loop key in maskUpperBody is a joint name.
