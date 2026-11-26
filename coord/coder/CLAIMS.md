@@ -54,3 +54,4 @@ R-040 (dive stamina edge: server allowance, ActionRejected + CancelDive, Stamina
 R-055 secondary (BotService vs MatchSim block-jump timing trace) claimed by A @ 2026-11-26 11:05 local
 T-089 claimed by B @ 2026-11-26 11:08 PST
 T-090 claimed by B @ 2026-11-26 11:30 PST
+T-088 (bot velocity + locomotion tracks + freeze pause + Studio Pass) claimed by A @ 2026-11-26 11:53 local
