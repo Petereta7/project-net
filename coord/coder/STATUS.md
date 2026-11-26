@@ -2428,7 +2428,7 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
 - **Playtest: skipped.** Studio was idle in Edit, but its Config still read 12 / 10 / 1, so Rojo wasn't syncing. Starting `tools/rojo-ensure.ps1`
   was denied by the permission check in this session, so I didn't measure the sprint-to-empty or regen times. Note added to HUMAN.md.
 
-### T-058 — DONE @ 32c2239 (playtest / captures skipped: Rojo not syncing to Studio — Studio's Config still lacks T-069 / T-058)
+### T-058 — DONE @ 890b46d (rebased from 32c2239; playtest / captures skipped: Rojo not syncing to Studio — Studio's Config still lacks T-069 / T-058)
 - **Keys (Config.Anim.Poses, `T-058:` comments):**
   | key | Root yaw | Waist yaw | L hip / knee | R hip / knee | notes |
   |---|---|---|---|---|---|
