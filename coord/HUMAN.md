@@ -27,6 +27,9 @@
 - [ ] (T-050 / Architect, 2026-11-25 ~1:55 PM PST) **Rojo dropped again (WebSocket err 56 = the Rojo server process stopped).** To get back now:
   double-click `Start ProjectNET.bat` (it starts Rojo in its own window if none answers and won't start a second Coder loop), then Rojo → **Connect**
   in Studio. T-050 (first in the queue) makes Rojo restart itself, logs why it stopped, and stops the Coder from running Rojo inside its own session.
+- [ ] (T-068 / Coder A, 2026-11-25 ~11:55 PM PST) **2-player Stillpoint check** (Studio Test → Clients and Servers, 2 players; MCP can only run Play Solo):
+  player 1 jumps at the practice Spike ball (key 8) and presses 1. Player 2 should see the gray freeze, the ball held, then the spike. While frozen,
+  have player 2 reset (Esc → Reset): the new character must stay still until the unfreeze (R-039). Paste the Output lines into this file.
 
 ## Feel-test notes (human → Architect)
 <!-- After playing SPIKED and our build side by side, write things like:

@@ -3357,3 +3357,99 @@ full-power spike to that cell and the world unfreezes. Practice dummies (key 4) 
   - The map uses hitbox ×1 for opponents (their Zone isn't replicated to the client).
   - Not tested: other players' views and real opponents (single-client Play Solo). A real key-1 press from a human jump was not driven;
     the debug bridge stands in.
+
+### T-068 follow-up (R-039 + R-041 + A-043 + owed Pass items) — DONE @ a16f2e2 (Coder A)
+These are T-068's owed items 1, 2, 3, 5, 6 and 7. Item 4 (the 2-player run) is **owed to the human** (MCP can only run Play Solo; request
+added to HUMAN.md).
+- **R-039 FIXED @ a16f2e2.**
+  - Pure `TechniqueMath.freezeExit(event, sameBall)` → `{ unfreeze, anchorNew, drop, spikeLost }`. Events: pick / timeout / left / practice /
+    other_respawn / other_join.
+  - The freeze stores its trajectory (`state.traj`). The drop and spike_lost happen only if `BallService:GetLiveTrajectory() == state.traj`,
+    so a ball launched during the freeze isn't dropped. A pick whose spike can't be built counts as a timeout.
+  - `PracticeService.ModeChanged` (a Signal fired by every mode change) → `endFreeze("practice")`.
+  - Server: `CharacterAdded` for every player. During a freeze, another player's new character (respawn or join) is anchored and added to
+    `held` with zero velocity; the stale entry for the old character is removed. Log: `[NET] Stillpoint holds <name>'s new character
+    (respawn|join)`. The hitter's own respawn still ends the freeze ("left").
+  - `FreezeController`: our own `CharacterAdded` while frozen → anchor the new root and hold it with zero velocity.
+  - Test: the class-D table in `Stillpoint.spec` (9 rows: each exit × same / new ball).
+- **R-041 FIXED @ a16f2e2.**
+  - Every pick that passes the rate limit and the table check is answered on `TechniqueResult { kind = "pick", result = "picked" | reason }`.
+    `ActionController` ignores answers with a kind.
+  - Client pick state (`StillpointMath.newPickState / canSendPick / pickSent / pickAnswered`): idle → waiting → accepted. A reject → idle,
+    and the cell flashes red for 0.4 s with `pick rejected: <reason>` under the ring. No answer within `Ball.PredictionTimeout` → you can click
+    again. The client also keeps `PickInterval` between sends so a quick re-click after a reject isn't silently dropped by the server's rate
+    limit. The server rate limit is kept.
+  - Zone: `Zone.activeAt(until, t)` was added (R-037 can reuse it). `PlayerStateService` writes the character attribute `NetZoneUntil` (game
+    time, 0 = inactive) on change.
+  - The freeze payload now carries `gameT`. The map uses `StillpointMath.zoneHitboxMult(NetZoneUntil, gameT)` per defender.
+  - Tests:
+    - the pick-state table (send → reject → re-send; the interval; send → accept → no more sends, a late reject doesn't undo it; send →
+      timeout → re-send);
+    - a coverage row: a straight path 0.10 stud outside a grounded receiver's ×1 box (ball radius included) is red at ×1 and blue in Zone;
+    - zoneHitboxMult edge cases (0, ends exactly at gameT, nil, a string).
+- **A-043 done.** `Defender.receive` was added: the receive box counts only for grounded defenders (`not rootAirborne`, for players and
+  dummies; the blocker dummy is airborne). The existing test now expects a blocker hanging at the net with its block box inactive to cover
+  **nothing**.
+- **InputWindows freeze-edge rows (T-067 standing rule 3).**
+  - `tests/InputSim` gained a freeze model:
+    - world frames stop while frozen (jump, dive, landing, `airborneUntil`);
+    - a press during a freeze is dropped; a release is held back to the unfreeze;
+    - no step / Heartbeat runs while frozen;
+    - at the unfreeze the hitter is reset before the held releases are delivered (ActionController before InputController: alphabetical
+      Start order);
+    - a Technique1 press logs a request and, if the server would accept it (airborne and our spike not sent yet), freezes from the next
+      frame for 120 frames.
+  - New matrix rows, −3…+3 (existing rows unchanged):
+
+    | Row | −3 | −2 | −1 | 0 | +1 | +2 | +3 |
+    |---|---|---|---|---|---|---|---|
+    | Technique1 × spike-charge start | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+    | Technique1 × LMB release | ✓ | ✓ | ✓ | d | d | d | d |
+    | Technique1 × landing | ✓ | ✓ | d | d | d | d | d |
+    | touch press × freeze start | ✓ | ✓ | ✓ | d | d | d | d |
+    | touch press × unfreeze | d | d | d | ✓ | ✓ | ✓ | ✓ |
+
+    - Spike-charge start: the swing never goes; at −3…−1 the LMB press falls in the freeze and is dropped.
+    - LMB release: from 0 on, the spike goes first and the server refuses the Stillpoint (own_touch).
+    - Landing: at −3/−2 the landing is held and moves later by exactly the freeze. At −1, **the freeze starts one frame after the press,
+      when we have just landed, so we are held on the floor**. That is R-038's late start; R-038 is next.
+    - Freeze start: a press before the freeze charges, and the held release swings once, at the unfreeze frame. A press in the freeze is
+      dropped by design.
+    - Unfreeze: a press in the freeze is dropped by design (press again).
+  - Plus `Stillpoint pick × timeout`, a server-frame model with the pick remote run before or after the Heartbeat timeout check: exactly one
+    outcome. Before untilT the spike goes to the pick; from untilT on the spike is lost (`late` at realNow ≥ untilT).
+  - `lune run tools/input_windows`: 0 gaps.
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · lune **492 passed / 0 failed** (44 specs) ✅ · rojo build ✅ · luau-lsp analyze (tools/analyze.sh): no
+  errors.
+- **Playtest:**
+  - Setup: Studio was idle in Edit and already synced (my `rojo-ensure.ps1` call was refused by the permission classifier, but the new code
+    was in the place). I started and stopped Play myself. Practice Spike was on, the root was placed under the set's lane, and **real input**
+    came through `InputInject`: Jump held 0.5 s → PrimaryHit in the air → Technique1 when the hand was within 4.3 studs of the drawn ball.
+  - **Freeze from real input:** `Stillpoint freeze by Peter3ta at (0.08, 21.22, -1.97)` → `accepted` → map 3721 cells → `unfreeze (timeout)
+    after 2.000 s`. The ball dropped straight down from the contact (`landed IN side B at (0.08, 0.75, -1.97)`).
+  - **Map with dummies (key 4 server path):** 937–951 blue / 2770–2784 red in 36.8–42.2 ms over 5 frames, worst frame 9.7–14.8 ms. Before
+    A-043 the figure for a comparable contact was 2647 blue, though that contact was straight in front of the blocker.
+  - **Real mouse click pick:**
+    - For this one I set `Techniques.Stillpoint.FreezeTime` to 6 through the in-game tune remote (MCP round trips take ~4–5 s) and reset it
+      afterwards.
+    - `user_mouse_input` click → `pick sent (48.50, -12.00)` → server `pick by … (48.50, -12.00)`, `Spike (Stillpoint) … speed 140.0` →
+      client `pick accepted` → **`Ball landed IN side B at (48.50, 0.75, -12.00)`**.
+    - Note for future runs: the tool's mouse coordinates are screen coordinates, which is `WorldToViewportPoint` minus the GUI inset
+      (58 px). My first clicks landed 58 px low, off the drawn cells, and were correctly ignored.
+  - **R-041 in Studio:** an out-of-court pick fired from the client during a freeze → server `pick rejected out_of_court`, client `pick
+    rejected out_of_court (click again)` and the note under the ring. Then a **real click in the same freeze** → `pick by … (30.50, 0.00)` →
+    landed at (30.50, 0.75, 0.00).
+  - **R-039 in Studio:** a practice mode change mid-freeze (`PracticeCommand { mode = "Receive" }`, the P-menu remote) → `unfreeze (practice)
+    after 0.584 s`. The frozen ball dropped from the contact, and the root was unanchored. Other-player respawn / join needs 2 players
+    (HUMAN.md).
+  - **IncomingReplicationLag 0.1** (set from the client, reset to 0 afterwards). The freeze from real input plus a real click works
+    (`landed IN side B at (30.50, 0.75, 0.00)`), and it shows R-038 clearly:
+    - the client saw the freeze **0.261 s after the press**;
+    - the server held the ball at (2.30, 19.12) vs the client's drawn ball at the press (0.11, 21.21), so **≈3.0 studs of snap**;
+    - our root kept rising from y 14.28 to 15.73 before it was held.
+
+    These are the numbers for R-038.
+  - Console: no errors and no warnings apart from the known `rbxassetid://203785492` lines. Studio was left in Edit with FreezeTime, lag,
+    practice and dummies all back at their defaults.
+- **Not done:** the 2-player run (item 4, HUMAN.md). Not re-investigated this run: T-067's (c), why `not_airborne` fired 0.12 s after
+  take-off. Every real-input press this run was accepted.
