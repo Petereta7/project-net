@@ -2619,11 +2619,21 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
     - The difficulty knob adds tempo misreads at < 1.
   - **Jump sets:** when the pass peaks above the setter's standing set box but within its jump reach, the setter jumps and sets in the air.
     This uses the existing jump model.
-  - **Double blocks:** report blockers-per-attack (0 / 1 / 2) in `match_stats` for the sim **and** the Studio recorder. If Studio shows
-    only singles while the sim shows doubles, that's a BotService wiring bug → fix it here.
+  - **Multi-player blocks (human 1:55 PM PST: "by double blocking I mean more than one player blocking"):** two **and three** blockers.
+    - Raise `Bot.MaxBlockers` to 3 (TUNE).
+    - The front row reads the set from the visible pass and the setter:
+      - the blocker in front of the hitter sets the block;
+      - the middle **closes** to it (moves along the net and jumps beside it, the boxes side by side with no gap wider than the ball);
+      - on a high ball to a pin the third (off-side) blocker joins too, if it can get there in time.
+      - Each one only commits if it can arrive and take off on the shared timing (the A-050 window). Late = stays down and digs.
+    - A human front-row player counts in the team's block plan: bots close next to the human's block instead of on top of it.
+    - Report blockers-per-attack (0 / 1 / 2 / 3), and block % by the number of blockers, in `match_stats` for the sim **and** the Studio
+      recorder. If Studio shows only singles while the sim shows doubles / triples, that's a BotService wiring bug → fix it here.
+    - **Rules check:** two or three blockers touching the same ball in one block is **one** block for the team, as in volleyball. The touch
+      count doesn't increase. A table row in the Rules tests.
   - **Metrics (20 matches, rule 6d):** tempo mix, jump sets, blockers per attack, kills / blocks / digs by tempo.
 - **Pass (Studio, Coder A, after part 3):**
-  - Bots6 spectate, 30 rallies: quicks, mediums and highs all appear; at least one jump set; double blocks appear.
+  - Bots6 spectate, 30 rallies: quicks, mediums and highs all appear; at least one jump set; double **and** triple blocks appear.
   - Report the counts.
 
 ### T-094 — Missed-ball detector: every ball a bot could have dug or received but didn't, with the reason (human)
