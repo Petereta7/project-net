@@ -9,6 +9,7 @@
 > **CURRENT ORDER (overrides file order, updated 2026-11-25 7:47 PM PST):** **R-029 spike press after Space release** → T-066 dive (WIP) →
 > T-071 spike scrunch → T-067 Stillpoint freeze → T-068 Stillpoint map + click → T-059 idle breathing → R-024 rest → R-023 → R-013.
 > Studio evidence owed (Studio is synced again): T-058, T-063, T-065, T-069, T-070.
+
 ---
 
 ### T-001 — Toolchain bootstrap
