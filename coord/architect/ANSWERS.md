@@ -397,3 +397,13 @@ TASKS T-092.
 - the blocked-margin histogram.
 
 **A-048 stays HELD.** Your STATUS "next" line lists it; don't start it. It waits for the human's balance call.
+
+### A-052 (human decision 1:07 PM PST — the spike balance question)
+**Keep the spike as it is: max power 140 studs/s, unchanged.** The human chose option 1 after seeing the T-090 numbers (max-difficulty
+sim: digs 1.4 % → 19.6 %, kills 60 → 55 %, blocks 41 → 28 %).
+
+- Defence works by reading and committing early (T-090), not by reacting after the spike. **Don't tune spike speed, Receive box size or
+  dive speed for balance** unless the human asks.
+- **R-054 is CLOSED.** Step 1 diagnosed it, and steps 2–3 were replaced by T-090.
+- **A-048 (aim off the block edge, Bot.AttackBlockSafety) is WITHDRAWN.** A-050 (the block covers the contact window) and T-090's aim draw
+  replace it. Delete any half-started A-048 work. Don't add the TUNE.
