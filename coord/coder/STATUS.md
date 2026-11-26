@@ -3576,7 +3576,7 @@ added to HUMAN.md).
   - falling without Zone → no hit;
   - vy 0 (apex) → not hittable;
   - the real floater toss at 0.6 s → hit, with and without Zone.
-- **Checks:** stylua ✅ selene 0/0/0 ✅ lune **509 passed, 0 failed** ✅ rojo build ✅ analyze.sh ✅ (only the known
+- **Checks:** stylua ✅ selene 0/0/0 ✅ lune **508 passed, 0 failed** ✅ rojo build ✅ analyze.sh ✅ (only the known
   PlaceOwner GetRankInGroupAsync deprecation). ServeAnim.spec (the one-shot harness) passes with the new keys.
 - **Playtest (Studio idle in Edit, synced; I started and stopped Play; InputInject PracticeServe, toss, press 0.47 s later):** 11 hits,
   all with `Serve buffered: ball entered 0.038–0.041 s after the press`, contact (−63.60, 6.44, −1.26), rewind 0.042–0.044, root offset
