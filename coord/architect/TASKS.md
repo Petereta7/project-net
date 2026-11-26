@@ -2232,7 +2232,7 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   - Console clean.
 
 ### T-083 — 6v6 team AI at max difficulty: positions, rotation, roles, ball calling, block / dig choice (human)
-- **Status:** **SIM SIDE ACCEPTED 3:40 AM PST** (Coder B, 16adc5b); R-049 / R-050 / intercept-time botPick done 4:15 (088244d). Next sim item: A-048 attack block safety (Coder B). Studio part = Coder A.
+- **Status:** **SIM SIDE ACCEPTED 3:40 AM PST** (Coder B, 16adc5b); R-049 / R-050 / intercept-time botPick done 4:15 (088244d). **IN-GAME WIRING ACCEPTED 5:12 AM PST @ 75a67ed (Coder A)** — owed: real-input bump-stance hand-off row, lag 0.1 run; follow-ups R-055 (block parity), R-056 (2nd human), R-053 / R-054 (B). A-048 held until R-054 step 1.
   - It adds BotTeam: rotation, a 5-passer W, ball calling with costs, set choice, block read + timing, the attack by intercept margin, the
     seam serve, and the Difficulty knob.
   - 6v6 at max difficulty: 100 rallies in CI, 2000 in the report, 0 violations.
