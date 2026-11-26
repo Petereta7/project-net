@@ -3797,3 +3797,38 @@ added to HUMAN.md).
   - **R-candidate (minor):** `TouchMath.rewindTime(NaN, now)` returns NaN (`math.clamp` passes it through). Every caller filters NaN first
     today, so no live bug; a `if t ~= t then return now end` guard would make it safe on its own. Not changed (TouchMath is near T-082).
 - **Next for Coder B:** R-037 Zone edge.
+
+### T-082 — DONE (code + partial Studio Pass) @ 1f973f4 (Coder A)
+- **Includes R-044 (virtual latency).** Commits 389d02b (bots, Actor, BotLatency, BotBrain moved to `src/shared`) and 1f973f4 (set fix found in Studio).
+- **What's in it:**
+  - `src/server/Actor.luau`: Player | Bot. TouchService, PlayerStateService and ServeService key their state by Actor and judge bots with the
+    player code (history, rewind, root checks, hitboxes, stamina, Zone, builders). DummyService's private block sweep is gone.
+  - `BotService`: kinematic R15 rigs on side B, using the same JumpMath launch and DiveMath. Poses go through the replicated attributes, so
+    BodyAnimator animates them. Key 4 cycles Off → Dummies → Bots1 → Bots3 → Bots6 (`PracticeDummiesPayload { mode }`); Bots mode stops the
+    ball machine. Debug bridge `NetDebug.BotDebug` (mode / list / place / velocity / jump / passive / rally / stats).
+  - **R-044:** `BotLatency.queue / drain`. Every bot message (touch, ActionState, serve toss) goes out at decision time and arrives
+    `Bot.VirtualLatency` (TUNE 0.06 s, TuneList → Bots) later at the same handler. Tests: queue order, never early, and the
+    human-0.05-s-earlier contest (no queue: bot wins; with the queue: human wins).
+  - Tests: new `BotBrain.spec` (launchVy vs JumpMath, apexTime / airTime vs riseAfter / timeToLand, noise bounds, set direction table),
+    `BotLatency.spec`, and PracticeMath key-4 cycle.
+- **Checks:** stylua ✅ selene 0/0/0 ✅ lune **540 passed, 0 failed** ✅ (MatchSim CI unchanged, 0 violations) rojo build ✅
+- **Studio (a) partial, Bots3, the player idle, balls fed with BallDebugLaunch from side A:**
+  - 18 rallies across two runs; bots played receive, dive, set and spike. Bot rewinds were 0.061–0.085 s, which is the 0.06 virtual
+    latency plus one frame. Root offset was 0.00 on every touch.
+  - **Bug found and fixed (1f973f4):** a set is never shorter than `Set.ShortDistance` (12.2). A setter at x 7.6 aiming at the hitter spot
+    (x 4) sent the ball over the net to x −0.5. `BotBrain.setDirection` now turns the set along the net, so it ends ≥ 2 studs off the net
+    on its own side. After the fix: 4 / 4 receive → set → spike chains, with set targets at x 4.3–4.8.
+  - Console: only `ContentId rbxassetid://203785492 … Asset type does not match` (×3 at join, before the bots spawn; not from T-082 as far
+    as I can tell). No errors.
+- **Owed (lane A, next Studio window):**
+  - (a) a real you-vs-3-bots rally with InputInject (the player was idle here);
+  - (b) Stillpoint vs a jumping blocker bot (5 blue / 5 red);
+  - (c) a bot reset mid-freeze, plus animation captures (one capture shows a bot in the bump stance);
+  - the lag 0.1 run;
+  - R-044's Pass: 10 net contests with the human touching first.
+- **Small issues seen:**
+  - A BallDebugLaunch during the bots' between-rally serve delay gets replaced by the bot's serve. This only happens with debug
+    launches.
+  - The practice label read "Practice: Off" after the mode was set through the debug bridge, because the server doesn't push it to the
+    client. Key 4 itself not tested yet.
+  - Every dive pass lands at (20.30, y, z), the same X each time. Worth checking against the dive target spec.
