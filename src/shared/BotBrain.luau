@@ -713,26 +713,27 @@ function BotBrain.attackAim(
 	covered: ((Trajectory.Trajectory, number) -> boolean)?
 ): (Vector3, Vector3?, number?)
 	local list = BotBrain.targets(contact, speedPower, side, defenders)
-	-- T-090 spec 5: draw among the AimTop most open unblocked cells with p ~ exp(margin / Bot.AimTemperature), so a
-	-- defence running the same lane analysis can't read it perfectly (temperature -> 0 = the old argmax).
-	local open: { Target } = {}
-	for i = 1, math.min(#list, 12) do
-		local t = list[i]
-		if not covered or not covered(t.traj, t.flight) then
-			table.insert(open, t)
-			if #open >= Config.Bot.AimTop then
-				break
-			end
-		end
+	-- T-090 spec 5: draw among the AimTop most open cells with p ~ exp(margin / Bot.AimTemperature), so a defence running
+	-- the same lane analysis can't read it perfectly (temperature -> 0 = the old argmax). Covered cells are rejected as
+	-- they are drawn (the draw repeats over the rest): the same odds as drawing among the uncovered ones, and the
+	-- (expensive) path check runs only on drawn cells.
+	local pool: { Target } = {}
+	for i = 1, math.min(#list, Config.Bot.AimTop) do
+		table.insert(pool, list[i])
 	end
-	if #open > 0 then
+	local temp = Tune.get("Bot.AimTemperature")
+	while #pool > 0 do
 		local margins = {}
-		for i, t in open do
+		for i, t in pool do
 			margins[i] = t.margin
 		end
-		local t = open[BotBrain.draw(r, BotTeam.softmax(margins, Tune.get("Bot.AimTemperature")))]
-		local yaw = BotBrain.range(r, -1.5, 1.5) * (1 - math.clamp(d, 0, 1))
-		return TouchMath.rotateYaw(t.traj.v0.Unit, yaw), t.cell, t.margin
+		local i = BotBrain.draw(r, BotTeam.softmax(margins, temp))
+		local t = pool[i]
+		if not covered or not covered(t.traj, t.flight) then
+			local yaw = BotBrain.range(r, -1.5, 1.5) * (1 - math.clamp(d, 0, 1))
+			return TouchMath.rotateYaw(t.traj.v0.Unit, yaw), t.cell, t.margin
+		end
+		table.remove(pool, i)
 	end
 	local aim, target = BotBrain.spikeAim(r, contact, speedPower, side, facing)
 	return aim, target, nil

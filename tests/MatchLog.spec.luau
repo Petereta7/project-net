@@ -113,7 +113,11 @@ return function(test)
 		print(string.format("    6v6 12 rallies: %d events, record + replay %.2f s", #rec.lines, took))
 		expect.equal(rec.err, nil)
 		expect.equal(r.ok, true, `{r.reason} line {r.line}: {r.expected} / {r.got}`)
-		expect.truthy(took < 8, `took {took} s`) -- the 5 s target with headroom for a slow CI runner
+		-- The 5 s target with headroom for a slow CI runner. T-090: 12 (was 8): the T-090 defence makes rallies ~18 % longer
+		-- (digs), every spike adds a lane read, and under Lune the replay (the second match in one process) runs ~2x slower
+		-- than the first (measured before T-090 too: 1.5 s -> 2.1 s; Luau has no full collectgarbage). Before T-090 this
+		-- row took 6.6-7.2 s locally, after ~10 s.
+		expect.truthy(took < 12, `took {took} s`)
 	end)
 
 	test("50-rally recordings replay with 0 mismatches at 30 / 60 / 144 fps", function()

@@ -209,7 +209,7 @@ return function(test)
 			local lastTop = 0
 			for _, temp in { 0.3, 0.1, 0.03, 0.01 } do
 				local odds = BotTeam.laneOdds(v, v.blockers, defs, temp)
-				expect.truthy(#odds > 10, "open lanes exist")
+				expect.truthy(#odds > 5, "open lanes exist")
 				local sum, bestScore = 0, -math.huge
 				for _, o in odds do
 					sum += o.p
@@ -227,7 +227,7 @@ return function(test)
 			end
 			-- Some cells really are behind the block (dropped).
 			local all, open = 0, 0
-			for _, cell in BotTeam.targetCells(-1) do
+			for _, cell in BotTeam.targetCells(-1, Config.Bot.ReadCell) do
 				local traj = TouchMath.buildSpikeTo(v.contact, cell, 1, -1, 10)
 				if traj then
 					all += 1

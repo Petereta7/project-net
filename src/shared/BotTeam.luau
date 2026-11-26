@@ -238,26 +238,29 @@ end
 
 -- Targets --------------------------------------------------------------------------------------------------------
 
-local cellCache: { [number]: { Vector3 } } = {}
+local cellCache: { [string]: { Vector3 } } = {}
 
--- Target grid over the opponent's court of a hitter on `side` (Bot.TargetCell cells, Bot.TargetInset off the lines).
-function BotTeam.targetCells(side: number): { Vector3 }
-	local cached = cellCache[side]
+-- Target grid over the opponent's court of a hitter on `side` (Bot.TargetCell cells, Bot.TargetInset off the lines);
+-- `size` = another cell size (T-090: the defence's coarser read grid, Bot.ReadCell).
+function BotTeam.targetCells(side: number, size: number?): { Vector3 }
+	local key = `{side}:{size or 0}`
+	local cached = cellCache[key]
 	if cached then
 		return cached
 	end
 	local out = {}
-	local size, inset = Config.Bot.TargetCell, Config.Bot.TargetInset
+	local inset = Config.Bot.TargetInset
+	local cell: number = size or Config.Bot.TargetCell
 	local hl, hw = Court.halfLength() - inset, Court.halfWidth() - inset
-	local nx = math.max(math.floor((hl - 2) / size), 1)
-	local nz = math.max(math.floor(2 * hw / size), 1)
+	local nx = math.max(math.floor((hl - 2) / cell), 1)
+	local nz = math.max(math.floor(2 * hw / cell), 1)
 	for i = 0, nx do
 		local x = -side * (2 + (hl - 2) * i / nx)
 		for j = 0, nz do
 			table.insert(out, Vector3.new(x, 0, -hw + 2 * hw * j / nz))
 		end
 	end
-	cellCache[side] = out
+	cellCache[key] = out
 	return out
 end
 
@@ -562,7 +565,8 @@ export type LaneOdd = { cell: Vector3, p: number, score: number, traj: Trajector
 -- T-090 spec 2: the open-lane read. Every target cell of a spike from the predicted contact at the visible speed is
 -- scored by how open it is past the block: cells whose path the block covers are dropped, the rest score
 -- pathMargin(traj, flight, defenders) (the hitter's own model; no defenders = 0 each) + `noise(cell)` if given. Then a
--- softmax at `temperature` (nil = Tune "Bot.ReadTemperature"). Sorted by p (best first).
+-- softmax at `temperature` (nil = Tune "Bot.ReadTemperature"). Sorted by p (best first). The cells are the Bot.ReadCell
+-- grid (a lane read, not an aim: coarser than the attack's Bot.TargetCell grid, 4x fewer path solves).
 function BotTeam.laneOdds(
 	visible: VisibleAttack,
 	blockers: { BlockView },
@@ -572,7 +576,7 @@ function BotTeam.laneOdds(
 ): { LaneOdd }
 	local list: { LaneOdd } = {}
 	local scores: { number } = {}
-	for _, cell in BotTeam.targetCells(visible.side) do
+	for _, cell in BotTeam.targetCells(visible.side, Config.Bot.ReadCell) do
 		local traj, _, flight =
 			TouchMath.buildSpikeTo(visible.contact, cell, visible.speedPower, visible.side, visible.contactAt)
 		if traj and flight and not BotTeam.pathBlocked(traj, blockers) then
