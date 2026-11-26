@@ -2304,7 +2304,7 @@ Console clean (known `rbxassetid://203785492` lines, Assistant-plugin warning).
 - GDD §1 / §3.3: NetHeight **10.4**, NetDepth **5.1**, h **5.089**, for the Architect to update.
 - Next: T-063 (court size) + R-026, then T-065.
 
-### T-063 — DONE @ 920d736 (+ T-065 DONE and R-026 FIXED in the same commit)
+### T-063 — DONE @ 0ebce50 (rebased from 920d736; + T-065 DONE and R-026 FIXED in the same commit)
 - **Court:** h = `Court.CharacterHeight` 5.089 → `Width` = round(12 × 5.089) = **61** (was 45; 61 / 5.089 = 11.99 h), `Length` = 2 × Width = **122**
   (was 90). Scale **s = 61 / 45 = 1.3556**. Scaled values are rounded to 0.1, each with a `-- T-063 human: …` comment:
 
