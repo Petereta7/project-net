@@ -1,16 +1,17 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 792aacc
+- **Last reviewed commit:** d731e6e
 - **Current milestone:** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-094
 - **Next review ID:** R-063
-- **Next answer ID:** A-053
+- **Next answer ID:** A-054
 - **Next run-request ID:** X-010
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
 - 11:12 AM PST scheduled run: reviewed 86fa030..d759b65 (only R-040 STATUS + the live 11:08 verification). Second pass on R-040 @ 09227fc → **R-060 minor [B, after T-089]**: payload re-base keeps the client's old lastSpendAt, so after every server-side touch spend the client predicts regen ~0.25 s early (≈ +1.5 stamina, HUD tick-and-snap, rare refused dive); predict also ignores tuned Regen / Recharge rates. Fix = payload lastSpendAt + max rule + tunedConfig. The live review's "forged diveAt gains ≤ the cap" stands (cap 12.3 × 0.25 ≈ 3.1). CI green on 86fa030.
 - 7:25 AM PST LIVE: human awake (on the laptop). Asked for in-game REPLAYS → **T-086 [B]** (ReplayTrack per-frame buffer, ReplayClock, ReplayService record / list / chunked fetch / NetInReplay) + **T-087 [A]** (AnimSource refactor, replay menu H, stand-in rigs, free camera, frame-perfect Studio check) + GDD §3.14. Human answers: session only, free camera, only the viewer sees it. Binding: playback of recorded server state, NOT re-simulation (Humanoid physics + network aren't deterministic). Fact-check: description APIs can't build rigs on the client → server builds ReplayRigs templates; buffers go through RemoteEvents. Also asked: how to run Coder B on the laptop (coder-loop.sh has no -Lane → Mac would need a small tools task) and why no digging (R-054 step 1 not run yet; coders stopped ~5:15 / 5:40).
+- 1:08 PM PST: A claimed T-091 + R-062 at 1:00 (before rule 7) → A-053 redirects A to the owed test rows first.
 - 1:07 PM PST LIVE: **human: keep the spike speed the same** (balance question closed) → A-052: no balance tuning of spike speed / receive box / dive; R-054 CLOSED (T-090 did steps 2–3); A-048 WITHDRAWN (A-050 + aim draw replace it). Still pending with the human: queue the "extract shared bot logic so sim = game" task?
 - 1:04 PM PST LIVE: human: "always prioritize testing tasks in front of cosmetic or animation ones" → TASKS standing rule (7); lane A reordered: owed test rows (T-089 row 2 + R-061, R-059, R-040, R-053, R-033) → T-090 look + R-055 re-run → T-092 check → R-056/057 → T-087 → R-062 → T-091 → … → T-078. Lane B unchanged (part 7 → T-093 → T-092 → R-060 HUD after).
 - 1:02 PM PST: T-089 Studio Pass PARTIAL (A): Bots6 36 rallies → 1 block (server-resolved), still knife-edge (R-055 → after T-090); human blocker 1/10 at lag 0 (max-difficulty hitter aims around an active human box), 0/10 at lag 0.1; 0 rejects. **R-062 major** (A found): server-resolved block → clients draw the set sailing ~1.9 studs over the net, then snap, and the hitter never swings → payload carries the spike + blend, A next. R-061 fixed in code (Studio row owed). Notes: RecorderDump too big for MCP (464 KB, mostly decision events) → A may add paging / an event filter; MatchLog CI timing row flaky under load → T-093 3b. Human told.

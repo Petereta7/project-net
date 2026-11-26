@@ -407,3 +407,17 @@ sim: digs 1.4 % → 19.6 %, kills 60 → 55 %, blocks 41 → 28 %).
 - **R-054 is CLOSED.** Step 1 diagnosed it, and steps 2–3 were replaced by T-090.
 - **A-048 (aim off the block edge, Bot.AttackBlockSafety) is WITHDRAWN.** A-050 (the block covers the contact window) and T-090's aim draw
   replace it. Delete any half-started A-048 work. Don't add the TUNE.
+
+### A-053 (to Coder A — your 1:00 PM claims of T-091 and R-062 are out of order under the human's new rule)
+The human set standing rule **(7) testing before cosmetics** at 1:03 PM PST, three minutes after you claimed T-091 and R-062.
+- **If you haven't started them:** release both claims in CLAIMS.md. Take the **owed test rows first**, in one batched Studio session:
+  1. T-089 row 2: forced-aim human blocks, 10 at lag 0 and 10 at lag 0.1.
+  2. The R-061 row: force a server-resolved block on the local player.
+  3. The R-059 key-4 hold row.
+  4. The R-040 dive-stamina lag row.
+  5. R-053: no `already_blocked` lines.
+  6. The R-033 Studio rows.
+- **If you are mid-change:** finish only up to a clean, tested commit (no Studio polish). Then switch to the test rows, and do R-062 / T-091
+  after them, at their place in the CURRENT ORDER.
+- After the test rows: the T-090 Studio look + the R-055 re-run, once B's T-090 part 7 lands.
+- Also: the human **kept the spike speed (A-052)**. A-048 is withdrawn.
