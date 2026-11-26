@@ -310,8 +310,16 @@ local function step(dt: number)
 	local t = now()
 	local cfg = Stamina.tunedConfig() -- T-038: live-tuned regen timings, read every tick
 	local sprintCost = Tune.get("Stamina.SprintCostPerSecond")
-	for _, state in states do
+	for player, state in states do
 		state.stamina.config = cfg
+		-- R-041: the Zone end (game time, 0 = inactive) on the character, so the Stillpoint map uses the same x1.15 boxes.
+		local character = player.Character
+		if character then
+			local zoneUntil = if Zone.isActive(state.zone, t) then state.zone.activeUntil or 0 else 0
+			if character:GetAttribute("NetZoneUntil") ~= zoneUntil then
+				character:SetAttribute("NetZoneUntil", zoneUntil)
+			end
+		end
 		local perSecond = state.drainPerSecond
 		if state.sprinting then
 			perSecond += sprintCost

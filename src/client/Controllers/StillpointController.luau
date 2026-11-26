@@ -4,8 +4,8 @@
 -- On Net.Freeze { active = true } for our own UserId:
 --   * defenders = every other player's root on the other side (TouchMath.blockerSide ~= the payload's side), block box
 --     active when the player attribute NetBlocking is set, the root is airborne (StillpointMath.rootAirborne: above
---     its standing height by > 0.5) and within Block.MaxNetDistance (TouchMath.blockActive), hitbox x1 (their Zone
---     isn't replicated); plus the practice dummies in Workspace.NetDummies (block = attribute NetDummyBlock).
+--     its standing height by > 0.5) and within Block.MaxNetDistance (TouchMath.blockActive), hitbox x their Zone (R-041); plus the practice dummies in
+--     Workspace.NetDummies (block = attribute NetDummyBlock).
 --   * StillpointMath.coverage(contactPos, side, power, defenders, Stillpoint.CellSize), spread over frames
 --     (Stillpoint.MapCellsPerFrame cells each) and timed: `[NET] Stillpoint map: N cells (B blue / R red) in X.X ms over
 --     F frames (worst frame W ms)`. A map still computing when the freeze ends is dropped.
@@ -15,7 +15,11 @@
 --   * CameraController:SetMapView (at once, before the map is computed): a top-down view over the opponent's half (net at the left of the screen) from
 --     Stillpoint.MapHeight, tween Stillpoint.MapTween, cursor free; a countdown ring (shrinks to the untilT).
 --   * LMB on a drawn cell -> Net.StillpointPick { target = cell centre }, `[NET] Stillpoint pick sent (x, z)`. Clicks
---     outside the drawn cells are ignored. The map stays until the unfreeze.
+--     outside the drawn cells are ignored. The map stays until the unfreeze. R-041: the server answers every pick
+--     (TechniqueResult kind = "pick"); a reject flashes the cell red with the reason under the ring and allows another
+--     click, as does no answer within Ball.PredictionTimeout (StillpointMath pick state).
+--   * A-043 / R-041: a defender's receive box counts only when grounded; its hitbox uses its Zone (NetZoneUntil at the
+--     payload's gameT).
 -- On the unfreeze (GameClock.Changed false, or Net.Freeze { active = false }): everything above is removed and the
 -- camera tweens back.
 --
@@ -54,6 +58,7 @@ local AIRBORNE_MARGIN = 0.5 -- studs above the standing root height
 local RING_SIZE = 84 -- px
 local RING_THICKNESS = 6
 local RING_COLOR = Color3.fromRGB(255, 255, 255)
+local PICK_FLASH = 0.4 -- s: a rejected cell flashes red this long
 
 local StillpointController = {}
 
@@ -69,7 +74,10 @@ type MapState = {
 	gui: ScreenGui,
 	ring: Frame,
 	countdown: TextLabel,
-	picked: boolean,
+	note: TextLabel, -- R-041: the last pick rejection reason
+	pick: StillpointMath.PickState, -- R-041: idle / waiting / accepted
+	pickCell: Vector3?, -- the last cell sent
+	flashUntil: number, -- os.clock() until the rejected cell flashes red
 	connections: { RBXScriptConnection },
 }
 
@@ -95,7 +103,8 @@ local function standingY(model: Model, root: BasePart): number
 	return Court.FLOOR_Y + hip + root.Size.Y / 2
 end
 
-local function defendersFor(side: number): { StillpointMath.Defender }
+-- A-043: only grounded defenders' receive boxes count; R-041: each defender's Zone (NetZoneUntil at the freeze instant).
+local function defendersFor(side: number, gameT: number): { StillpointMath.Defender }
 	local list: { StillpointMath.Defender } = {}
 	for _, p in Players:GetPlayers() do
 		local character = p.Character
@@ -105,7 +114,12 @@ local function defendersFor(side: number): { StillpointMath.Defender }
 				StillpointMath.rootAirborne(root.Position.Y, standingY(character, root), AIRBORNE_MARGIN)
 			local block =
 				TouchMath.blockActive(p:GetAttribute("NetBlocking") == true, airborne, root.Position)
-			table.insert(list, { root = root.CFrame, block = block, hitboxMult = 1 })
+			table.insert(list, {
+				root = root.CFrame,
+				block = block,
+				receive = not airborne,
+				hitboxMult = StillpointMath.zoneHitboxMult(character:GetAttribute("NetZoneUntil"), gameT),
+			})
 		end
 	end
 	local dummies = Workspace:FindFirstChild(DUMMY_FOLDER)
@@ -113,9 +127,15 @@ local function defendersFor(side: number): { StillpointMath.Defender }
 		for _, model in dummies:GetChildren() do
 			local root = if model:IsA("Model") then rootOf(model) else nil
 			if root and TouchMath.blockerSide(root.CFrame) ~= side then
+				local airborne = StillpointMath.rootAirborne(
+					root.Position.Y,
+					standingY(model :: Model, root),
+					AIRBORNE_MARGIN
+				)
 				table.insert(list, {
 					root = root.CFrame,
 					block = model:GetAttribute("NetDummyBlock") == true,
+					receive = not airborne,
 					hitboxMult = 1,
 				})
 			end
@@ -149,7 +169,7 @@ local function newPart(
 	return part
 end
 
-local function buildGui(): (ScreenGui, Frame, TextLabel)
+local function buildGui(): (ScreenGui, Frame, TextLabel, TextLabel)
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "NetStillpointHUD"
 	gui.ResetOnSpawn = false
@@ -180,8 +200,20 @@ local function buildGui(): (ScreenGui, Frame, TextLabel)
 	text.TextColor3 = RING_COLOR
 	text.TextStrokeTransparency = 0.5
 	text.Parent = gui
+	local note = Instance.new("TextLabel")
+	note.Name = "PickNote"
+	note.AnchorPoint = Vector2.new(0.5, 0)
+	note.Position = UDim2.new(0.5, 0, 0, 70 + RING_SIZE / 2 + 8)
+	note.Size = UDim2.fromOffset(320, 28)
+	note.BackgroundTransparency = 1
+	note.Font = Enum.Font.GothamBold
+	note.TextSize = 18
+	note.TextColor3 = RED
+	note.TextStrokeTransparency = 0.5
+	note.Text = ""
+	note.Parent = gui
 	gui.Parent = player:WaitForChild("PlayerGui")
-	return gui, ring, text
+	return gui, ring, text, note
 end
 
 local function floorPointUnderCursor(): Vector3?
@@ -231,10 +263,14 @@ local function render()
 	local size = RING_SIZE * math.clamp(left / total, 0, 1)
 	state.ring.Size = UDim2.fromOffset(size, size)
 	state.countdown.Text = string.format("%.1f", left)
+	local flashing = state.pickCell and os.clock() < state.flashUntil
 	local hit = floorPointUnderCursor()
-	local cell = hit and StillpointMath.snapToCell(hit, state.side, state.cellSize)
+	local cell = if flashing
+		then state.pickCell
+		else hit and StillpointMath.snapToCell(hit, state.side, state.cellSize)
 	if cell and state.drawn[cellKey(cell)] ~= nil then
 		state.cursor.Transparency = CURSOR_TRANSPARENCY
+		state.cursor.Color = if flashing then RED else CURSOR_COLOR
 		state.cursor.Position = Vector3.new(cell.X, TILE_Y + 0.02, cell.Z)
 	else
 		state.cursor.Transparency = 1
@@ -242,10 +278,16 @@ local function render()
 end
 
 -- gameProcessed is ignored like InputController does (nothing on screen during the map takes clicks; Studio-injected
--- clicks arrive flagged processed).
+-- clicks arrive flagged processed). R-041: a click sends only when the pick state allows it (idle, or no answer
+-- within Ball.PredictionTimeout); a rejected pick allows another click.
 local function onClick(input: InputObject, _processed: boolean)
 	local state = map
-	if not state or input.UserInputType ~= Enum.UserInputType.MouseButton1 or state.picked then
+	if not state or input.UserInputType ~= Enum.UserInputType.MouseButton1 then
+		return
+	end
+	local now = os.clock()
+	local timeout, interval = Config.Ball.PredictionTimeout, Config.Techniques.Stillpoint.PickInterval
+	if not StillpointMath.canSendPick(state.pick, now, timeout, interval) then
 		return
 	end
 	local hit = floorPointUnderCursor()
@@ -253,10 +295,34 @@ local function onClick(input: InputObject, _processed: boolean)
 	if not cell or state.drawn[cellKey(cell)] == nil then
 		return
 	end
-	state.picked = true
+	StillpointMath.pickSent(state.pick, now)
+	state.pickCell = cell
+	state.note.Text = ""
 	local payload: Types.StillpointPickPayload = { target = cell }
 	Net.StillpointPick():FireServer(payload)
 	print(string.format("[NET] Stillpoint pick sent (%.2f, %.2f)", cell.X, cell.Z))
+end
+
+-- R-041: the server's answer to our pick (Net.TechniqueResult kind = "pick").
+local function onResult(payload: Types.TechniqueResultPayload)
+	local state = map
+	if
+		not state
+		or type(payload) ~= "table"
+		or payload.kind ~= "pick"
+		or type(payload.result) ~= "string"
+	then
+		return
+	end
+	local ok = payload.result == "picked"
+	StillpointMath.pickAnswered(state.pick, ok)
+	if ok then
+		print("[NET] Stillpoint pick accepted")
+	else
+		state.flashUntil = os.clock() + PICK_FLASH
+		state.note.Text = `pick rejected: {payload.result}`
+		print(`[NET] Stillpoint pick rejected {payload.result} (click again)`)
+	end
 end
 
 local function begin(payload: Types.FreezePayload)
@@ -289,7 +355,7 @@ local function begin(payload: Types.FreezePayload)
 		payload.contactPos,
 		side,
 		power,
-		defendersFor(side),
+		defendersFor(side, if type(payload.gameT) == "number" then payload.gameT else GameClock.now()),
 		cellSize,
 		Config.Techniques.Stillpoint.MapCellsPerFrame,
 		slice
@@ -352,7 +418,7 @@ local function begin(payload: Types.FreezePayload)
 		)
 	)
 
-	local gui, ring, countdown = buildGui()
+	local gui, ring, countdown, note = buildGui()
 	local state: MapState = {
 		payload = payload,
 		side = side,
@@ -363,7 +429,10 @@ local function begin(payload: Types.FreezePayload)
 		gui = gui,
 		ring = ring,
 		countdown = countdown,
-		picked = false,
+		note = note,
+		pick = StillpointMath.newPickState(),
+		pickCell = nil,
+		flashUntil = 0,
 		connections = {},
 	}
 	table.insert(state.connections, UserInputService.InputBegan:Connect(onClick))
@@ -387,6 +456,7 @@ function StillpointController:Init() end
 
 function StillpointController:Start()
 	Net.Freeze().OnClientEvent:Connect(onFreezeEvent)
+	Net.TechniqueResult().OnClientEvent:Connect(onResult)
 	GameClock.Changed:Connect(function(frozen: boolean)
 		if not frozen then
 			finish()

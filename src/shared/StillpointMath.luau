@@ -7,8 +7,10 @@
 -- TouchMath.buildSpikeTo(contact, cell, power, side); no path -> the cell isn't drawn. Covered (blue) if the path, swept
 -- in Techniques.Stillpoint.PathSegments straight pieces from the contact to the landing, touches
 --   (a) the block box (TouchMath.blockSweepFraction) of a defender whose block is active (`block` = true), or
---   (b) the receive box (TouchMath.receiveSweepFraction) of any defender at its frozen root and facing,
--- the same swept-box tests TouchService uses (ball radius added, no latency tolerance). Otherwise open (red).
+--   (b) the receive box (TouchMath.receiveSweepFraction) of a grounded defender (`receive` = true; A-043: "a receiver
+--       standing still" is on the floor, an airborne defender counts only through an active block box) at its frozen
+--       root and facing,
+-- each with the defender's Zone hitbox multiplier (R-041: StillpointMath.zoneHitboxMult of its NetZoneUntil), the same swept-box tests TouchService uses (ball radius added, no latency tolerance). Otherwise open (red).
 --
 -- Pick (server): StillpointMath.pickTargetReason checks the untrusted target, StillpointMath.pickReason orders the
 -- checks (not_frozen, wrong_player, late, malformed / out_of_court, no_path).
@@ -18,13 +20,16 @@ local Court = require("./Court")
 local TouchMath = require("./TouchMath")
 local Trajectory = require("./Trajectory")
 local BallSim = require("./BallSim")
+local Zone = require("./Zone")
 
 local StillpointMath = {}
 
--- A defender as the map sees it: frozen root CFrame, whether its block box is active, its Zone hitbox multiplier.
+-- A defender as the map sees it: frozen root CFrame, whether its block box is active, whether its receive box counts
+-- (grounded at the freeze, A-043), its Zone hitbox multiplier.
 export type Defender = {
 	root: CFrame,
 	block: boolean,
+	receive: boolean,
 	hitboxMult: number,
 }
 
@@ -95,8 +100,13 @@ function StillpointMath.prepare(defenders: { Defender }): { DefenderBoxes }
 			local cf, size = TouchMath.blockBox(d.root, d.hitboxMult)
 			table.insert(boxes, { kind = "block", cframe = cf, size = size })
 		end
-		local cf, size = TouchMath.receiveBox(d.root, d.hitboxMult)
-		table.insert(boxes, { kind = "receive", cframe = cf, size = size })
+		if d.receive then
+			local cf, size = TouchMath.receiveBox(d.root, d.hitboxMult)
+			table.insert(boxes, { kind = "receive", cframe = cf, size = size })
+		end
+		if #boxes == 0 then
+			continue -- airborne and not blocking: covers nothing
+		end
 		-- Sphere around every box corner.
 		local lo, hi = Vector3.one * math.huge, -Vector3.one * math.huge
 		for _, b in boxes do
@@ -222,6 +232,47 @@ end
 -- Is a root standing at height `rootY` airborne? (above `standingY`, the standing root height, by more than `margin`)
 function StillpointMath.rootAirborne(rootY: number, standingY: number, margin: number): boolean
 	return rootY - standingY > margin
+end
+
+-- R-041: a defender's hitbox multiplier at the frozen game instant from its replicated NetZoneUntil attribute (game
+-- time its Zone ends, 0 / nil = inactive): Zone.HitboxMultiplier while active, else 1 (as TouchService uses).
+function StillpointMath.zoneHitboxMult(zoneUntil: unknown, gameT: number): number
+	if type(zoneUntil) ~= "number" then
+		return 1
+	end
+	return if Zone.activeAt(zoneUntil, gameT) then Config.Zone.HitboxMultiplier else 1
+end
+
+-- R-041 client pick state: "idle" (a click may send), "waiting" (sent at sentAt, no answer yet), "accepted" (done, no
+-- more sends). A reject -> idle again; no answer within `timeout` (Ball.PredictionTimeout) -> a click may send again.
+-- `interval` (Stillpoint.PickInterval) keeps a quick re-send after a reject inside the server's rate limit.
+export type PickState = { phase: string, sentAt: number? }
+
+function StillpointMath.newPickState(): PickState
+	return { phase = "idle", sentAt = nil }
+end
+
+function StillpointMath.canSendPick(s: PickState, now: number, timeout: number, interval: number): boolean
+	if s.phase == "accepted" then
+		return false
+	end
+	local sentAt = s.sentAt
+	if s.phase == "waiting" then
+		return sentAt ~= nil and now - sentAt >= timeout
+	end
+	return sentAt == nil or now - sentAt >= interval
+end
+
+function StillpointMath.pickSent(s: PickState, now: number)
+	s.phase = "waiting"
+	s.sentAt = now
+end
+
+-- The server's answer (TechniqueResult kind = "pick"). Once accepted nothing changes it.
+function StillpointMath.pickAnswered(s: PickState, ok: boolean)
+	if s.phase ~= "accepted" then
+		s.phase = if ok then "accepted" else "idle"
+	end
 end
 
 -- Untrusted pick target: "malformed" (not a finite Vector3) or "out_of_court" (not inside the opponent's court of a

@@ -55,4 +55,25 @@ function TechniqueMath.rateLimited(last: number?, now: number, interval: number)
 	return last ~= nil and now - last < interval
 end
 
+-- R-039: what a freeze event does. Events:
+--   "pick"           a valid pick whose spike was built (unfreeze, no drop)
+--   "timeout"        untilT passed; also a pick whose spike couldn't be built
+--   "left"           the hitter's humanoid died, its character was removed, or the player left
+--   "practice"       PracticeService's mode changed during the freeze
+--   "other_respawn" / "other_join"   another player's new character / a new player during the freeze (stays frozen,
+--                                    the new root is anchored with zero velocity)
+-- `sameBall`: the live trajectory is still the one frozen (a new ball launched during the freeze isn't dropped).
+-- drop = the live ball drops from the held contact (BallSim.dropAt); spikeLost = BallService:SetSpikeLost(hitter).
+export type FreezeExit = { unfreeze: boolean, anchorNew: boolean, drop: boolean, spikeLost: boolean }
+
+local STAY: FreezeExit = table.freeze({ unfreeze = false, anchorNew = true, drop = false, spikeLost = false })
+
+function TechniqueMath.freezeExit(event: string, sameBall: boolean): FreezeExit
+	if event == "other_respawn" or event == "other_join" then
+		return STAY
+	end
+	local lost = event ~= "pick" and sameBall
+	return { unfreeze = true, anchorNew = false, drop = lost, spikeLost = lost }
+end
+
 return TechniqueMath

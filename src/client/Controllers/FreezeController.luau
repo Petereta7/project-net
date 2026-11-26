@@ -150,6 +150,19 @@ function FreezeController:Start()
 			lastFree.angular = root.AssemblyAngularVelocity
 		end
 	end)
+	-- R-039: a new character of ours during a freeze (respawn) is held too, with zero velocity (the server anchors it
+	-- on its side as well).
+	player.CharacterAdded:Connect(function(character: Model)
+		if not GameClock.isFrozen() then
+			return
+		end
+		local root = character:WaitForChild("HumanoidRootPart", 5)
+		if not root or not root:IsA("BasePart") or not GameClock.isFrozen() then
+			return
+		end
+		heldRoot = { root = root, velocity = Vector3.zero, angular = Vector3.zero }
+		root.Anchored = true
+	end)
 	if GameClock.isFrozen() then
 		onFreeze() -- joined mid-freeze
 	end

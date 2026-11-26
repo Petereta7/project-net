@@ -21,14 +21,26 @@ Sim.AIR_FRAMES = 55
 Sim.DIVE_FRAMES = 45
 Sim.GRACE = 0.15 -- Spike.TakeoffGrace
 Sim.LAND_BUFFER = 0.1 -- Dive.LandBuffer
+Sim.FREEZE_FRAMES = 120 -- T-067 Stillpoint.FreezeTime 2 s at 60 fps
 
 export type Range = { from: number, to: number } -- frames, `to` exclusive
 export type Input = { frame: number, action: string, down: boolean }
+-- T-067 freeze edges: the world (jump, dive, landing, `airborneUntil`, holdingServe / ownToss) runs on world frames,
+-- which stop while frozen; inputs and the log stay on real frames. While frozen (InputController + the controllers'
+-- GameClock.isFrozen returns): a press is dropped (logged "PressDropped"), a release is held back and delivered at
+-- the unfreeze, ActionController's step and CharacterController's Heartbeat don't run. At the unfreeze (GameClock.Changed
+-- false, ActionController before InputController: alphabetical Start order) the hitter's InputLogic is reset
+-- ("HitterReset"), then the held-back releases are delivered.
+-- Technique1 press (not frozen) -> "TechniqueRequest"; if the server would accept (`techniqueAccept`, default: airborne
+-- and our spike not sent yet, else own_touch / not_airborne) we are the hitter of a freeze from the next frame for
+-- Sim.FREEZE_FRAMES ("Freeze").
 export type Scenario = {
 	frames: number,
-	airborneUntil: number?, -- starts in the air, lands on this frame
+	airborneUntil: number?, -- starts in the air, lands on this world frame
 	holdingServe: Range?,
 	ownToss: Range?,
+	freeze: Range?, -- another player's freeze over these real frames (we are not the hitter)
+	techniqueAccept: ((airborne: boolean, spiked: boolean) -> boolean)?,
 	inputs: { Input },
 }
 export type Entry = { frame: number, src: string, e: string }
@@ -40,6 +52,8 @@ export type Result = {
 	blockHeldAt: { [number]: boolean },
 	spikeChargingAt: { [number]: boolean },
 	receiveChargingAt: { [number]: boolean },
+	airborneAt: { [number]: boolean }, -- per real frame
+	frozenAt: { [number]: boolean }, -- per real frame
 }
 
 local function inRange(r: Range?, f: number): boolean
@@ -52,11 +66,22 @@ function Sim.run(scn: Scenario): Result
 	local down: { [string]: boolean } = {}
 	local jumps: { number } = {}
 	local dives: { number } = {}
-	local blockHeldAt, spikeAt, receiveAt = {}, {}, {}
+	local blockHeldAt, spikeAt, receiveAt, airAt, frozenAt = {}, {}, {}, {}, {}
 
-	-- world
+	-- world (world frames)
+	local wf = 0
 	local jumpFrame: number? = nil
 	local diveStart: number? = nil
+
+	-- T-067 freeze
+	local freezeR: Range? = scn.freeze
+	local hitter = false
+	local spiked = false
+	local deferred: { string } = {}
+	local accept = scn.techniqueAccept
+		or function(airborne: boolean, wasSpiked: boolean): boolean
+			return airborne and not wasSpiked
+		end
 
 	-- CharacterController mirror
 	local charging = false
@@ -80,43 +105,46 @@ function Sim.run(scn: Scenario): Result
 	local function note(f: number, src: string, fx: { string })
 		for _, e in fx do
 			table.insert(log, { frame = f, src = src, e = e })
+			if e == "SpikeRelease" or e == "Feint" then
+				spiked = true
+			end
 		end
 	end
 
-	local function airborneAt(f: number): boolean
-		if scn.airborneUntil and f < scn.airborneUntil then
+	local function airborneAt(w: number): boolean
+		if scn.airborneUntil and w < scn.airborneUntil then
 			return true
 		end
 		local j = jumpFrame
-		return j ~= nil and f >= j + Sim.FLOOR_LAG and f < j + Sim.FLOOR_LAG + Sim.AIR_FRAMES
+		return j ~= nil and w >= j + Sim.FLOOR_LAG and w < j + Sim.FLOOR_LAG + Sim.AIR_FRAMES
 	end
 
-	local function divingAt(f: number): boolean
-		return diveStart ~= nil and f < (diveStart :: number) + Sim.DIVE_FRAMES
+	local function divingAt(w: number): boolean
+		return diveStart ~= nil and w < (diveStart :: number) + Sim.DIVE_FRAMES
 	end
 
 	for f = 0, scn.frames - 1 do
-		local t = f * Sim.DT
+		local t = wf * Sim.DT
 		local function env(): InputLogic.Env
 			return {
 				now = t,
-				airborne = airborneAt(f),
-				holdingServe = inRange(scn.holdingServe, f),
-				ownTossLive = inRange(scn.ownToss, f),
-				diving = divingAt(f),
+				airborne = airborneAt(wf),
+				holdingServe = inRange(scn.holdingServe, wf),
+				ownTossLive = inRange(scn.ownToss, wf),
+				diving = divingAt(wf),
 				primaryDown = down.PrimaryHit == true,
 				bumpDown = down.BumpStance == true,
 				grace = Sim.GRACE,
 			}
 		end
 		local function inside(): boolean
-			return InputLogic.insideOwnTakeoff(releasedAt, beenAir, airborneAt(f), t, Sim.GRACE)
+			return InputLogic.insideOwnTakeoff(releasedAt, beenAir, airborneAt(wf), t, Sim.GRACE)
 		end
 		local function startDive()
 			diveQueuedUntil = -1
 			charging = false
 			pending = down.Jump == true
-			diveStart = f
+			diveStart = wf
 			InputLogic.onDiveStart(st)
 			table.insert(dives, f)
 			note(f, "CC", { "Dive" })
@@ -126,14 +154,74 @@ function Sim.run(scn: Scenario): Result
 				return
 			end
 			charging = false
-			if airborneAt(f) or down.Recharge then
+			if airborneAt(wf) or down.Recharge then
 				return
 			end
-			jumpFrame = f
+			jumpFrame = wf
 			releasedAt, beenAir = t, false
 			table.insert(jumps, f)
 			note(f, "CC", { "Jump" })
 			note(f, "AC", InputLogic.onTakeoff(st, t, env()))
+		end
+		-- InputController.Changed -> ActionController's then CharacterController's handler
+		local function deliver(action: string, isDown: boolean)
+			if action == "Technique1" then
+				if isDown then
+					note(f, "AC", { "TechniqueRequest" })
+					if accept(airborneAt(wf), spiked) and not inRange(freezeR, f + 1) then
+						freezeR = { from = f + 1, to = f + 1 + Sim.FREEZE_FRAMES }
+						hitter = true
+						note(f, "S", { "Freeze" })
+					end
+				end
+				return
+			end
+			note(f, "AC", InputLogic.onInput(st, action, isDown, env()))
+			if action == "Jump" then
+				if isDown then
+					if
+						InputLogic.jumpMayCharge(
+							not airborneAt(wf),
+							inside(),
+							down.Recharge == true,
+							divingAt(wf)
+						)
+					then
+						charging = true
+						note(f, "CC", { "JumpCharge" })
+					else
+						pending = true
+					end
+				else
+					pending = false
+					releaseJump()
+				end
+			elseif action == "Dive" and isDown then
+				local d = InputLogic.diveDecision(not airborneAt(wf), inside(), divingAt(wf))
+				if d == "now" then
+					startDive()
+				elseif d == "queue" then
+					diveQueuedUntil = t + Sim.LAND_BUFFER
+				end
+			end
+		end
+
+		local frozen = inRange(freezeR, f)
+		-- 0. the unfreeze edge (GameClock.Changed false)
+		local fr = freezeR
+		if fr and f == fr.to then
+			if hitter then
+				hitter = false
+				InputLogic.reset(st)
+				note(f, "AC", { "HitterReset" })
+			end
+			local held = deferred
+			deferred = {}
+			for _, action in held do
+				if not down[action] then
+					deliver(action, false)
+				end
+			end
 		end
 
 		-- 1. input events
@@ -141,96 +229,83 @@ function Sim.run(scn: Scenario): Result
 			local inp = inputs[nextInput]
 			nextInput += 1
 			if (down[inp.action] == true) ~= inp.down then
-				down[inp.action] = inp.down
-				-- ActionController's handler
-				note(f, "AC", InputLogic.onInput(st, inp.action, inp.down, env()))
-				-- CharacterController's handler
-				if inp.action == "Jump" then
-					if inp.down then
-						if
-							InputLogic.jumpMayCharge(
-								not airborneAt(f),
-								inside(),
-								down.Recharge == true,
-								divingAt(f)
-							)
-						then
-							charging = true
-							note(f, "CC", { "JumpCharge" })
-						else
-							pending = true
+				if frozen and inp.down then
+					note(f, "IC", { "PressDropped" }) -- T-067: by design
+				elseif frozen then
+					down[inp.action] = false
+					if not table.find(deferred, inp.action) then
+						table.insert(deferred, inp.action)
+					end
+				else
+					down[inp.action] = inp.down
+					deliver(inp.action, inp.down)
+				end
+			end
+		end
+
+		if not frozen then
+			-- 2. ActionController render step
+			note(f, "AC", InputLogic.step(st, env()))
+
+			-- 3. CharacterController Heartbeat
+			local busy = false
+			if diveStart then
+				if divingAt(wf) then
+					charging = false
+					busy = true
+				else
+					diveStart = nil
+				end
+			end
+			if not busy then
+				local grounded = not airborneAt(wf)
+				if releasedAt then
+					if not grounded then
+						beenAir = true
+					elseif beenAir then
+						releasedAt = nil
+					end
+				end
+				if grounded and not inside() and t <= diveQueuedUntil then
+					startDive()
+				else
+					local recharging = down.Recharge == true and grounded
+					if recharging then
+						if charging then
+							pending = down.Jump == true
 						end
-					else
+						charging = false
+					end
+					if charging and not grounded then
+						charging = false
+						pending = true
+					end
+					if
+						InputLogic.jumpResumes(
+							pending,
+							down.Jump == true,
+							charging,
+							grounded,
+							inside(),
+							recharging,
+							false
+						)
+					then
 						pending = false
-						releaseJump()
+						charging = true
+						note(f, "CC", { "JumpCharge" })
 					end
-				elseif inp.action == "Dive" and inp.down then
-					local d = InputLogic.diveDecision(not airborneAt(f), inside(), divingAt(f))
-					if d == "now" then
-						startDive()
-					elseif d == "queue" then
-						diveQueuedUntil = t + Sim.LAND_BUFFER
-					end
-				end
-			end
-		end
-
-		-- 2. ActionController render step
-		note(f, "AC", InputLogic.step(st, env()))
-
-		-- 3. CharacterController Heartbeat
-		local busy = false
-		if diveStart then
-			if divingAt(f) then
-				charging = false
-				busy = true
-			else
-				diveStart = nil
-			end
-		end
-		if not busy then
-			local grounded = not airborneAt(f)
-			if releasedAt then
-				if not grounded then
-					beenAir = true
-				elseif beenAir then
-					releasedAt = nil
-				end
-			end
-			if grounded and not inside() and t <= diveQueuedUntil then
-				startDive()
-			else
-				local recharging = down.Recharge == true and grounded
-				if recharging then
-					if charging then
-						pending = down.Jump == true
-					end
-					charging = false
-				end
-				if charging and not grounded then
-					charging = false
-					pending = true
-				end
-				if
-					InputLogic.jumpResumes(
-						pending,
-						down.Jump == true,
-						charging,
-						grounded,
-						inside(),
-						recharging,
-						false
-					)
-				then
-					pending = false
-					charging = true
-					note(f, "CC", { "JumpCharge" })
 				end
 			end
 		end
 		blockHeldAt[f] = st.blockHeld
 		spikeAt[f] = st.spikeCharging
 		receiveAt[f] = st.receiveCharging
+		airAt[f] = airborneAt(wf)
+		frozenAt[f] = frozen
+		if not frozen then
+			wf += 1
+		end
 	end
 
 	return {
@@ -241,6 +316,8 @@ function Sim.run(scn: Scenario): Result
 		blockHeldAt = blockHeldAt,
 		spikeChargingAt = spikeAt,
 		receiveChargingAt = receiveAt,
+		airborneAt = airAt,
+		frozenAt = frozenAt,
 	}
 end
 

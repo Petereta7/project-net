@@ -118,8 +118,8 @@ return function(test)
 			)
 			local receiver = Vector3.new(34, STANDING_Y, 12)
 			local defenders: { StillpointMath.Defender } = {
-				{ root = facingMinusX(blocker), block = true, hitboxMult = 1 },
-				{ root = facingMinusX(receiver), block = false, hitboxMult = 1 },
+				{ root = facingMinusX(blocker), block = true, receive = false, hitboxMult = 1 },
+				{ root = facingMinusX(receiver), block = false, receive = true, hitboxMult = 1 },
 			}
 			local function cellAt(x: number, z: number): StillpointMath.Cell?
 				local target = Vector3.new(x, 0, z)
@@ -193,7 +193,7 @@ return function(test)
 		expect.equal(
 			StillpointMath.pathCoveredBy(
 				traj,
-				{ { root = facingMinusX(blocker), block = true, hitboxMult = 1 } },
+				{ { root = facingMinusX(blocker), block = true, receive = false, hitboxMult = 1 } },
 				segments
 			),
 			"block",
@@ -202,11 +202,11 @@ return function(test)
 		expect.equal(
 			StillpointMath.pathCoveredBy(
 				traj,
-				{ { root = facingMinusX(blocker), block = false, hitboxMult = 1 } },
+				{ { root = facingMinusX(blocker), block = false, receive = false, hitboxMult = 1 } },
 				segments
 			),
-			"receive",
-			"not blocking: no block, but its receive box where it hangs (root 9) still covers the path (spec: any opponent's box as drawn)"
+			nil,
+			"A-043: hanging at the net with its block box inactive it covers nothing (airborne: no receive box)"
 		)
 	end)
 
@@ -273,5 +273,88 @@ return function(test)
 			"inf"
 		)
 		expect.equal(StillpointMath.pickTargetReason("x", SIDE_A), "malformed", "not a Vector3")
+	end)
+
+	-- R-041: a straight path 0.10 stud outside a grounded receiver's x1 receive box (ball radius included), along the
+	-- box's largest axis: red with hitbox x1, blue once the receiver's Zone is active at the freeze instant.
+	test("coverage: a receiver in Zone covers a path 0.10 stud outside its x1 box", function()
+		local root = facingMinusX(Vector3.new(34, STANDING_Y, 12))
+		local cf, size = TouchMath.receiveBox(root, 1)
+		local r = BallSim.radius()
+		-- a = the largest local axis (offset), b = another axis (the path runs along it, through the box's middle).
+		local axes = { Vector3.xAxis, Vector3.yAxis, Vector3.zAxis }
+		local extents = { size.X, size.Y, size.Z }
+		local a = 1
+		for i = 2, 3 do
+			if extents[i] > extents[a] then
+				a = i
+			end
+		end
+		local b = if a == 1 then 2 else 1
+		local offset = axes[a] * (extents[a] / 2 + r + 0.10)
+		local from = cf:PointToWorldSpace(offset - axes[b] * (extents[b] + 2))
+		local to = cf:PointToWorldSpace(offset + axes[b] * (extents[b] + 2))
+		local path = Trajectory.new(from, to - from, 0, nil, 1e-9, 0)
+		local segments = Config.Techniques.Stillpoint.PathSegments
+		local function covered(mult: number): string?
+			local d: StillpointMath.Defender =
+				{ root = root, block = false, receive = true, hitboxMult = mult }
+			return StillpointMath.pathCoveredByPrepared(path, StillpointMath.prepare({ d }), segments, 1)
+		end
+		expect.truthy(0.075 * extents[a] > 0.10, "x1.15 grows that half-extent by more than 0.10")
+		expect.equal(covered(1), nil, "x1: red")
+		local gameT = 500
+		local inZone = StillpointMath.zoneHitboxMult(gameT + 3, gameT)
+		expect.equal(
+			inZone,
+			Config.Zone.HitboxMultiplier,
+			"NetZoneUntil after the freeze instant -> Zone hitbox"
+		)
+		expect.equal(covered(inZone), "receive", "in Zone: blue")
+		expect.equal(StillpointMath.zoneHitboxMult(0, gameT), 1, "0 = inactive")
+		expect.equal(StillpointMath.zoneHitboxMult(gameT, gameT), 1, "ended exactly at the freeze instant")
+		expect.equal(StillpointMath.zoneHitboxMult(nil, gameT), 1, "no attribute")
+		expect.equal(StillpointMath.zoneHitboxMult("9e9", gameT), 1, "not a number")
+		-- A-043: the same path with the receiver's box not counting (airborne) is red even in Zone.
+		local airborne: StillpointMath.Defender =
+			{ root = root, block = false, receive = false, hitboxMult = inZone }
+		expect.equal(
+			StillpointMath.pathCoveredByPrepared(path, StillpointMath.prepare({ airborne }), segments, 1),
+			nil,
+			"airborne, not blocking: covers nothing"
+		)
+	end)
+
+	-- R-041: the client's pick state (send -> reject -> re-send; send -> accept -> no more; send -> timeout -> re-send).
+	test("pick state table: reject, accept, timeout, interval", function()
+		local timeout, interval = 1, 0.1
+		local s = StillpointMath.newPickState()
+		expect.equal(StillpointMath.canSendPick(s, 0, timeout, interval), true, "first click sends")
+		StillpointMath.pickSent(s, 0)
+		expect.equal(StillpointMath.canSendPick(s, 0.5, timeout, interval), false, "waiting: no second send")
+		StillpointMath.pickAnswered(s, false)
+		expect.equal(StillpointMath.canSendPick(s, 0.5, timeout, interval), true, "rejected: may send again")
+		StillpointMath.pickSent(s, 0.5)
+		StillpointMath.pickAnswered(s, false)
+		expect.equal(
+			StillpointMath.canSendPick(s, 0.55, timeout, interval),
+			false,
+			"within PickInterval of the last send"
+		)
+		expect.equal(StillpointMath.canSendPick(s, 0.65, timeout, interval), true, "after PickInterval")
+		StillpointMath.pickSent(s, 0.65)
+		StillpointMath.pickAnswered(s, true)
+		expect.equal(StillpointMath.canSendPick(s, 5, timeout, interval), false, "accepted: no more sends")
+		StillpointMath.pickAnswered(s, false)
+		expect.equal(s.phase, "accepted", "a late reject doesn't undo an accept")
+
+		local t = StillpointMath.newPickState()
+		StillpointMath.pickSent(t, 10)
+		expect.equal(StillpointMath.canSendPick(t, 10.99, timeout, interval), false, "no answer yet")
+		expect.equal(
+			StillpointMath.canSendPick(t, 11, timeout, interval),
+			true,
+			"no answer within the timeout"
+		)
 	end)
 end

@@ -46,6 +46,12 @@ function Zone.isActive(z: State, now: number): boolean
 	return untilTime ~= nil and now < untilTime
 end
 
+-- R-041 / R-037: is a Zone that ends at `untilTime` (0 = inactive) active at time `t`? For a replicated end time (the
+-- NetZoneUntil character attribute) where the full State isn't available.
+function Zone.activeAt(untilTime: number, t: number): boolean
+	return untilTime > 0 and t < untilTime
+end
+
 function Zone.addTouch(z: State, now: number)
 	if Zone.isActive(z, now) then
 		return

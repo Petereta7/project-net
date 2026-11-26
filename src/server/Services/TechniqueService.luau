@@ -23,14 +23,20 @@
 -- ball drops straight down from contactPos (BallSim.dropAt at the freeze instant, same kind / toucher, no touch
 -- counted) and BallService:SetSpikeLost(hitter) makes TouchService refuse that player's spike on it. Net.Freeze
 -- { active = false, reason, duration }, `[NET] Stillpoint unfreeze (<reason>) after x.xxx s`.
+-- R-039 (TechniqueMath.freezeExit): the drop / spike lost only happen if the live trajectory is still the frozen one
+-- (a ball launched during the freeze isn't touched); a practice mode change (PracticeService.ModeChanged) ends the
+-- freeze ("practice"); another player's new character (respawn or join) during the freeze is anchored at once and
+-- held with zero velocity until the unfreeze.
 --
--- T-068 pick: the freeze payload also carries `side` (X sign of the hitter's court, from its root at the freeze) and
--- `power` (1 x its Zone power then), so the hitter's client builds the same paths for its coverage map.
+-- T-068 pick: the freeze payload also carries `side` (X sign of the hitter's court, from its root at the freeze),
+-- `power` (1 x its Zone power then) and `gameT` (the held game instant, R-041: defenders' Zone at that time), so the
+-- hitter's client builds the same paths for its coverage map.
 -- Net.StillpointPick { target } (untrusted, rate-limited to one per Stillpoint.PickInterval per player):
 -- StillpointMath.pickReason (not_frozen, wrong_player, late, malformed / out_of_court, no_path: TouchMath.buildSpikeTo
 -- from the held contact). Invalid -> `[NET] Stillpoint pick rejected <reason>` and ignored (the timer keeps running).
 -- Valid -> unfreeze ("pick"), then TouchService:StillpointSpike: the ball leaves the contact at the freeze instant as a
--- full-power Spike by the hitter to the target.
+-- full-power Spike by the hitter to the target. R-041: every pick that isn't dropped by the rate limit / a non-table
+-- payload is answered on Net.TechniqueResult { kind = "pick", result = "picked" | reason }, so the client can re-pick.
 --
 -- Debug bridge (Studio only): ServerStorage.NetDebug.TechniqueDebugRequest (BindableFunction (userId, payload) -> string)
 -- runs the same handler (rate limit included) and returns "accepted", "ignored" or the rejection reason.
@@ -72,6 +78,7 @@ type FreezeState = {
 	untilT: number, -- real server time
 	side: number, -- T-068: X sign of the hitter's court
 	power: number, -- T-068: the pick's spike power
+	traj: Trajectory.Trajectory, -- R-039: the frozen live trajectory (only this one is dropped)
 	held: { HeldRoot },
 	connections: { RBXScriptConnection },
 }
@@ -91,6 +98,18 @@ local function respond(player: Player, result: string, cooldownLeft: number): st
 		technique = "Stillpoint",
 		result = result,
 		cooldownLeft = cooldownLeft,
+	}
+	resultRemote:FireClient(player, payload)
+	return result
+end
+
+-- R-041: the answer to a pick ("picked" or the rejection reason), so the client can allow another click.
+local function answerPick(player: Player, result: string): string
+	local payload: Types.TechniqueResultPayload = {
+		technique = "Stillpoint",
+		kind = "pick",
+		result = result,
+		cooldownLeft = TechniqueMath.cooldownLeft(readyAt[player], GameClock.now()),
 	}
 	resultRemote:FireClient(player, payload)
 	return result
@@ -152,7 +171,8 @@ local function endFreeze(reason: string, target: Vector3?)
 	local duration = GameClock.unfreeze() or 0
 	releaseRoots(state.held)
 	local picked = false
-	if reason == "pick" and target then
+	local live = BallService:GetLiveTrajectory()
+	if reason == "pick" and target and live == state.traj then
 		-- T-068: the ball leaves the held contact at the freeze instant (game time resumes there).
 		picked = TouchService:StillpointSpike(
 			state.hitter,
@@ -163,14 +183,23 @@ local function endFreeze(reason: string, target: Vector3?)
 			state.power
 		) ~= nil
 	end
-	if not picked then
+	local exit = TechniqueMath.freezeExit(
+		if picked then "pick" elseif reason == "pick" then "timeout" else reason,
+		live == state.traj
+	)
+	if exit.drop then
 		-- GDD 3.12b timeout: the spike is lost, the ball just drops from where it is (no hit, no touch counted).
-		local traj = BallService:GetLiveTrajectory()
 		local kind, toucher = BallService:GetLiveTouch()
-		if traj and kind then
-			BallService:SetTrajectory(BallSim.dropAt(traj, state.gameT), kind :: Types.TouchKind, toucher)
-			BallService:SetSpikeLost(state.hitter.UserId)
+		if kind then
+			BallService:SetTrajectory(
+				BallSim.dropAt(state.traj, state.gameT),
+				kind :: Types.TouchKind,
+				toucher
+			)
 		end
+	end
+	if exit.spikeLost then
+		BallService:SetSpikeLost(state.hitter.UserId)
 	end
 	print(string.format("[NET] Stillpoint unfreeze (%s) after %.3f s", reason, duration))
 	local payload: Types.FreezePayload = {
@@ -214,6 +243,7 @@ local function startFreeze(player: Player): string?
 		untilT = untilT,
 		side = side,
 		power = TouchService:StillpointPower(player),
+		traj = traj,
 		held = holdRoots(),
 		connections = {},
 	}
@@ -252,9 +282,48 @@ local function startFreeze(player: Player): string?
 		untilT = untilT,
 		side = state.side,
 		power = state.power,
+		gameT = gameT,
 	}
 	freezeRemote:FireAllClients(payload)
 	return nil
+end
+
+-- R-039: a character added during the freeze (another player's respawn, or a player who joined) is anchored at once
+-- and held with zero velocity; the hitter's own respawn already ended the freeze (CharacterRemoving).
+local function onCharacterAdded(player: Player, character: Model)
+	local state = freeze
+	if not state or player == state.hitter then
+		return
+	end
+	local root = character:WaitForChild("HumanoidRootPart", 5)
+	if freeze ~= state or not root or not root:IsA("BasePart") or root.Anchored then
+		return
+	end
+	local known = false
+	for i = #state.held, 1, -1 do
+		if state.held[i].player == player then
+			known = true
+			table.remove(state.held, i) -- the old character's root (gone)
+		end
+	end
+	if not TechniqueMath.freezeExit(if known then "other_respawn" else "other_join", true).anchorNew then
+		return
+	end
+	table.insert(state.held, {
+		player = player,
+		root = root,
+		wasAnchored = false,
+		velocity = Vector3.zero,
+		angular = Vector3.zero,
+	})
+	root.Anchored = true
+	print(`[NET] Stillpoint holds {player.Name}'s new character ({if known then "respawn" else "join"})`)
+end
+
+local function watchCharacters(player: Player)
+	player.CharacterAdded:Connect(function(character: Model)
+		onCharacterAdded(player, character)
+	end)
 end
 
 -- Net.TechniqueRequest handler. Returns the result for the debug bridge.
@@ -322,10 +391,11 @@ local function onPick(player: Player, payload: unknown): string
 	local reason = StillpointMath.pickReason(facts)
 	if reason then
 		print(`[NET] Stillpoint pick rejected {reason} ({player.Name})`)
-		return reason
+		return answerPick(player, reason)
 	end
 	local t = target :: Vector3
 	print(string.format("[NET] Stillpoint pick by %s at (%.2f, %.2f)", player.Name, t.X, t.Z))
+	answerPick(player, "picked")
 	endFreeze("pick", t)
 	return "picked"
 end
@@ -366,6 +436,14 @@ function TechniqueService:Start()
 		readyAt[player] = nil
 		lastRequest[player] = nil
 		lastPick[player] = nil
+	end)
+	Players.PlayerAdded:Connect(watchCharacters)
+	for _, p in Players:GetPlayers() do
+		watchCharacters(p)
+	end
+	-- R-039: a practice mode change during a freeze ends it (its new ball would otherwise be dropped / held).
+	PracticeService.ModeChanged:Connect(function()
+		endFreeze("practice")
 	end)
 	RunService.Heartbeat:Connect(step)
 

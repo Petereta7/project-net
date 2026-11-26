@@ -474,6 +474,183 @@ Windows.cases = {
 			return onceAt(Sim.frames(r, "TryServe"), T + o, "serve hit press")
 		end,
 	},
+	-- T-067 Stillpoint freeze edges (standing rule 3). FZ = Sim.FREEZE_FRAMES; our accepted Technique1 at frame p
+	-- freezes p + 1 … p + FZ.
+	{
+		id = "tech_x_spike_charge",
+		input = "Technique1 press (airborne, ball in range)",
+		transition = "spike-charge start (LMB press in the air)",
+		scenario = function(o)
+			return {
+				frames = 80 + Sim.FREEZE_FRAMES,
+				airborneUntil = T + 60,
+				inputs = {
+					press(T, "PrimaryHit"),
+					release(T + 20, "PrimaryHit"),
+					press(T + o, "Technique1"),
+				},
+			}
+		end,
+		judge = function(o, r)
+			local v = onceAt(Sim.frames(r, "TechniqueRequest"), T + o, "technique request")
+			if v.status ~= "ok" then
+				return v
+			end
+			v = onceAt(Sim.frames(r, "Freeze"), T + o, "freeze")
+			if v.status ~= "ok" then
+				return v
+			end
+			-- Exactly one of Stillpoint / spike: the swing never goes (the release is held back and the hitter is reset).
+			local swing = none(Sim.framesAny(r, { "SpikeRelease", "Feint" }), "swing after the Stillpoint")
+			if swing then
+				return swing
+			end
+			if o < 0 then
+				-- The LMB press falls inside the freeze: dropped by design.
+				return none(Sim.framesAny(r, SPIKE_STARTS), "spike charge in the freeze")
+					or onceAt(Sim.frames(r, "PressDropped"), T, "dropped press")
+			end
+			return onceAt(Sim.framesAny(r, SPIKE_STARTS), T, "spike charge")
+		end,
+	},
+	{
+		id = "tech_x_lmb_release",
+		input = "Technique1 press (airborne, spike charging)",
+		transition = "LMB release (the spike itself)",
+		scenario = function(o)
+			return {
+				frames = 80 + Sim.FREEZE_FRAMES,
+				airborneUntil = T + 60,
+				inputs = {
+					press(T - 20, "PrimaryHit"),
+					release(T, "PrimaryHit"),
+					press(T + o, "Technique1"), -- listed last: at o = 0 the release is handled first
+				},
+			}
+		end,
+		judge = function(o, r)
+			local v = onceAt(Sim.frames(r, "TechniqueRequest"), T + o, "technique request")
+			if v.status ~= "ok" then
+				return v
+			end
+			if o < 0 then
+				-- Stillpoint first: the release lands in the freeze, is delivered after the hitter reset -> no swing.
+				return none(Sim.frames(r, "SpikeRelease"), "swing after the Stillpoint")
+					or onceAt(Sim.frames(r, "Freeze"), T + o, "freeze")
+			end
+			-- Spike first: the server refuses the Stillpoint (own_touch: the live ball is our spike).
+			local swing = onceAt(Sim.frames(r, "SpikeRelease"), T, "swing")
+			if swing.status ~= "ok" then
+				return swing
+			end
+			return none(Sim.frames(r, "Freeze"), "freeze after our own spike")
+				or design("spike first; Stillpoint rejected own_touch")
+		end,
+	},
+	{
+		id = "tech_x_landing",
+		input = "Technique1 press (ball in range)",
+		transition = "landing (FloorMaterial Air -> floor)",
+		scenario = function(o)
+			return {
+				frames = 80 + Sim.FREEZE_FRAMES,
+				airborneUntil = T,
+				inputs = { press(T + o, "Technique1") },
+			}
+		end,
+		judge = function(o, r)
+			local v = onceAt(Sim.frames(r, "TechniqueRequest"), T + o, "technique request")
+			if v.status ~= "ok" then
+				return v
+			end
+			if o < 0 then
+				v = onceAt(Sim.frames(r, "Freeze"), T + o, "freeze")
+				if v.status ~= "ok" then
+					return v
+				end
+				-- Held mid-air for the freeze: the landing moves later by exactly the freeze. A press in the last airborne
+				-- frame (o = -1): the freeze starts one frame after the press, when we have just landed, so we are held on
+				-- the floor (the server accepted on the rewound airborne sample). R-038 starts the freeze at the press.
+				if o == -1 then
+					return if r.airborneAt[T]
+						then fail("airborne at the freeze start?")
+						else design("freeze 1 frame after the press: held on the floor (R-038)")
+				end
+				local land = T + Sim.FREEZE_FRAMES
+				if not r.airborneAt[land - 1] or r.airborneAt[land] then
+					return fail("landing not shifted by the freeze")
+				end
+				return ok()
+			end
+			return none(Sim.frames(r, "Freeze"), "freeze on the floor")
+				or design("on the floor: rejected not_airborne")
+		end,
+	},
+	{
+		id = "touch_x_freeze_start",
+		input = "PrimaryHit press (airborne; another player's Stillpoint)",
+		transition = "freeze start",
+		scenario = function(o)
+			return {
+				frames = 60 + Sim.FREEZE_FRAMES,
+				airborneUntil = 300,
+				freeze = { from = T, to = T + Sim.FREEZE_FRAMES },
+				inputs = {
+					press(T + o, "PrimaryHit"),
+					release(T + o + 10, "PrimaryHit"),
+				},
+			}
+		end,
+		judge = function(o, r)
+			if o < 0 then
+				-- Pressed before: the charge holds through the freeze, the held-back release swings at the unfreeze, once.
+				return none(Sim.frames(r, "PressDropped"), "dropped press")
+					or none(Sim.frames(r, "HitterReset"), "reset (not the hitter)")
+					or (function()
+						local v = onceAt(Sim.framesAny(r, SPIKE_STARTS), T + o, "spike charge")
+						if v.status ~= "ok" then
+							return v
+						end
+						return onceAt(
+							Sim.frames(r, "SpikeRelease"),
+							T + Sim.FREEZE_FRAMES,
+							"swing at the unfreeze"
+						)
+					end)()
+			end
+			return none(Sim.framesAny(r, SPIKE_STARTS), "spike charge in the freeze")
+				or none(Sim.frames(r, "SpikeRelease"), "swing")
+				or design("pressed during the freeze: dropped by design")
+		end,
+	},
+	{
+		id = "touch_x_unfreeze",
+		input = "PrimaryHit press (airborne; another player's Stillpoint)",
+		transition = "unfreeze",
+		scenario = function(o)
+			return {
+				frames = 80,
+				airborneUntil = 300,
+				freeze = { from = T - Sim.FREEZE_FRAMES + 20, to = T },
+				inputs = {
+					press(T + o, "PrimaryHit"),
+					release(T + o + 10, "PrimaryHit"),
+				},
+			}
+		end,
+		judge = function(o, r)
+			if o < 0 then
+				return none(Sim.framesAny(r, SPIKE_STARTS), "spike charge in the freeze")
+					or none(Sim.frames(r, "SpikeRelease"), "swing")
+					or design("pressed during the freeze: dropped by design (press again)")
+			end
+			local v = onceAt(Sim.framesAny(r, SPIKE_STARTS), T + o, "spike charge")
+			if v.status ~= "ok" then
+				return v
+			end
+			return onceAt(Sim.frames(r, "SpikeRelease"), T + o + 10, "swing")
+		end,
+	},
 } :: { Case }
 
 export type Cell = { offset: number, status: string, note: string? }

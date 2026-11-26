@@ -29,6 +29,7 @@ local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local Court = require(ReplicatedStorage.Shared.Court)
 local Net = require(ReplicatedStorage.Shared.Net)
 local PracticeMath = require(ReplicatedStorage.Shared.PracticeMath)
+local Signal = require(ReplicatedStorage.Shared.Signal)
 local Trajectory = require(ReplicatedStorage.Shared.Trajectory)
 local Tune = require(ReplicatedStorage.Shared.Tune)
 local BallService = require(script.Parent.BallService)
@@ -43,6 +44,9 @@ local MACHINE_GAP_BELOW_LAUNCH = 1 -- studs between the machine top and the laun
 local MACHINE_COLOR = Color3.fromRGB(60, 60, 70)
 
 local PracticeService = {}
+
+-- R-039: fired after every mode change (TechniqueService ends a running Stillpoint freeze on it).
+PracticeService.ModeChanged = Signal.new() :: Signal.Signal<string>
 
 local mode: Mode = "Off"
 local target: Player? = nil
@@ -141,6 +145,7 @@ local function setMode(player: Player, newMode: unknown): boolean
 		nextLaunchAt = now() + Tune.get("Practice.StartDelay")
 	end
 	print(string.format("[NET] Practice mode %s (%s)", mode, player.Name))
+	PracticeService.ModeChanged:Fire(mode)
 	return true
 end
 

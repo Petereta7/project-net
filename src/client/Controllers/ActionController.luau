@@ -940,6 +940,7 @@ function ActionController:Start()
 	Net.TechniqueResult().OnClientEvent:Connect(function(payload: Types.TechniqueResultPayload)
 		if
 			type(payload) == "table"
+			and payload.kind == nil -- R-041: pick answers are StillpointController's
 			and type(payload.result) == "string"
 			and type(payload.cooldownLeft) == "number"
 		then

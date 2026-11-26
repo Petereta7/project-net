@@ -159,4 +159,28 @@ return function(test)
 		expect.equal(TechniqueMath.rateLimited(5, 5.1, 0.2), true, "too soon")
 		expect.equal(TechniqueMath.rateLimited(5, 5.25, 0.2), false, "ok")
 	end)
+
+	-- R-039: each way a freeze ends (or doesn't): anchors, drop, spike lost.
+	test("freeze exits (class D table)", function()
+		-- { event, sameBall, unfreeze, anchorNew, drop, spikeLost }
+		local rows: { { any } } = {
+			{ "pick", true, true, false, false, false },
+			{ "timeout", true, true, false, true, true },
+			{ "timeout", false, true, false, false, false }, -- a new ball launched during the freeze: not dropped
+			{ "left", true, true, false, true, true }, -- hitter died / character removed / left
+			{ "left", false, true, false, false, false },
+			{ "practice", true, true, false, true, true },
+			{ "practice", false, true, false, false, false },
+			{ "other_respawn", true, false, true, false, false },
+			{ "other_join", true, false, true, false, false },
+		}
+		for _, row in rows do
+			local e = TechniqueMath.freezeExit(row[1], row[2])
+			local label = `{row[1]} sameBall={row[2]}`
+			expect.equal(e.unfreeze, row[3], label .. " unfreeze")
+			expect.equal(e.anchorNew, row[4], label .. " anchorNew")
+			expect.equal(e.drop, row[5], label .. " drop")
+			expect.equal(e.spikeLost, row[6], label .. " spikeLost")
+		end
+	end)
 end
