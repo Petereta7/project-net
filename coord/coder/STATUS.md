@@ -3959,7 +3959,7 @@ added to HUMAN.md).
   They differ only if Jump.FloatTime is live-tuned, and then bots also jump with the untuned float, so this is a pre-existing bot / tune gap.
 - **Next for A:** T-082's other owed Studio items (a, c, R-044 contests).
 
-### T-082 bots use Stillpoint — DONE @ e18c667 (Coder A)
+### T-082 bots use Stillpoint — DONE @ f1207bf (Coder A)
 - **TechniqueService (Actor hitter):** `readyAt` / rate limits / `FreezeState.hitter` are keyed by Actor; names, UserIds and
   `TechniqueResult` go through `Actor` helpers (results fire only for players). The cooldown is `TechniqueMath.cooldownForActor`:
   **bots always get the real 90 s**, even in practice. A bot hitter isn't listed among its own defenders. A bot hitter despawning ends
