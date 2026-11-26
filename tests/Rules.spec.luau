@@ -91,13 +91,50 @@ return function(test)
 		expect.equal(fault, "FourTouches")
 	end)
 
-	test("server touching own serve again is a double touch", function()
+	test(
+		"A-037: server touching own serve again faults ServeTouch (ahead of DoubleTouch), state unchanged",
+		function()
+			local s = Rules.newRally("A")
+			ok(s, P1, "A", "Serve")
+			local good, fault = Rules.applyTouch(s, P1, "A", "Set", false)
+			expect.equal(good, false)
+			expect.equal(fault, "ServeTouch")
+			expect.equal(s.serveLive, true, "still live")
+			expect.equal(s.lastToucher, P1, "unchanged")
+		end
+	)
+
+	test("A-037: a teammate touching the serve first faults ServeTouch (blocks and 1v1 too)", function()
+		for _, kind in { "Receive", "Set", "Block" } do
+			local s = Rules.newRally("A")
+			ok(s, P1, "A", "Serve")
+			local good, fault = Rules.applyTouch(s, P2, "A", kind :: any, false)
+			expect.equal(good, false, kind)
+			expect.equal(fault, "ServeTouch", kind)
+			expect.equal(s.touches, 0, `{kind}: unchanged`)
+		end
 		local s = Rules.newRally("A")
 		ok(s, P1, "A", "Serve")
-		local good, fault = Rules.applyTouch(s, P1, "A", "Set", false)
-		expect.equal(good, false)
-		expect.equal(fault, "DoubleTouch")
+		local _, fault = Rules.applyTouch(s, P1, "A", "Receive", true)
+		expect.equal(fault, "ServeTouch", "1v1 server")
 	end)
+
+	test(
+		"A-037: the receiving team's first touch clears serveLive; the serving team plays normally after",
+		function()
+			local s = Rules.newRally("A")
+			ok(s, P1, "A", "Serve")
+			expect.equal(s.serveLive, true)
+			ok(s, Q1, "B", "Receive")
+			expect.equal(s.serveLive, false)
+			expect.equal(s.possession, "B")
+			expect.equal(s.touches, 1)
+			ok(s, Q2, "B", "Spike")
+			ok(s, P1, "A", "Receive") -- the server may play the ball once it came back
+			expect.equal(s.possession, "A")
+			expect.equal(s.touches, 1)
+		end
+	)
 
 	test("landed IN on side B -> A wins; IN on side A -> B wins", function()
 		local s = servedToA()

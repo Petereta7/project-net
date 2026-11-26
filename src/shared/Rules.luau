@@ -8,6 +8,8 @@
 -- A serve's first trajectory carries `serve = true`; the caller maps that to `kind = "Serve"` (floater and jump
 -- serve alike). The serve isn't a team touch: possession = servingTeam, touches = 0, but the server is the last
 -- toucher, so the serving player touching it again is a double touch.
+-- A-037 (T-048): the serve must go straight over. `serveLive` is set by the Serve and cleared by the first touch from
+-- the other team; any serving-team touch while it is set (the server too, ahead of DoubleTouch) faults "ServeTouch".
 --
 -- Config is injectable for tests (`cfg` argument); default is Config.Rules.
 
@@ -29,6 +31,7 @@ export type RallyState = {
 	lastToucher: number?,
 	lastWasBlock: boolean,
 	servingTeam: TeamId,
+	serveLive: boolean, -- A-037: the serve has not been played by the receiving team yet
 }
 
 export type Score = { A: number, B: number }
@@ -36,7 +39,7 @@ export type Score = { A: number, B: number }
 -- "In": landed inside the court; "Out": landed outside; "Antenna": hit the antenna / crossed outside it.
 export type LandReason = "In" | "Out" | "Antenna"
 
-export type Fault = "FourTouches" | "DoubleTouch"
+export type Fault = "FourTouches" | "DoubleTouch" | "ServeTouch"
 
 local Rules = {}
 
@@ -55,6 +58,7 @@ function Rules.newRally(servingTeam: TeamId): RallyState
 		lastToucher = nil,
 		lastWasBlock = false,
 		servingTeam = servingTeam,
+		serveLive = false,
 	}
 end
 
@@ -76,7 +80,15 @@ function Rules.applyTouch(
 		state.touches = 0
 		state.lastToucher = playerId
 		state.lastWasBlock = false
+		state.serveLive = true
 		return true, nil
+	end
+
+	if state.serveLive then
+		if team == state.servingTeam then
+			return false, "ServeTouch" -- A-037: the serving team can't play its own serve
+		end
+		state.serveLive = false
 	end
 
 	if state.possession ~= team then
