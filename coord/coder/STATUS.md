@@ -4921,3 +4921,52 @@ Server-resolved blocks on the hitter's rewound path (A-049). Pure + server + sim
 - **Checks:** stylua ✅ · selene 0/0/0 ✅ · `lune run tests/run` 59 specs, 704 passed before the rebase; after rebasing onto T-089: 61 specs, 729 passed, 0 failed ✅ (one earlier run hit the MatchLog CI 5 s limit at 8.1 s under load from a parallel run; the rerun passed) · rojo build ✅ · analyze.sh exit 0 (only the known PlaceOwner deprecation). Note: T-089 (server-resolved blocks) landed while I was working, so the Studio numbers above are from before it.
 - **Studio:** Play started and stopped by me (3 runs: 34 rallies @ lat 0.06 before the fix; 45 @ 0.06 and 36 @ 0 after).
   Owed from R-059 (Bots6 key-4 hold row): not run this iteration.
+
+### T-088 — DONE @ ccf5414 (Coder A)
+Bots move with the same locomotion animations as players. Pure + client, no new network traffic.
+- **Spec 1 (velocity):** pure `PoseMath.observedVelocity(prevPos, pos, dt, prevVel, tau, maxStep)` — finite difference of the
+  replicated root, exponential smoothing (frame-rate independent `1 − e^(−dt/τ)`), `dt ≤ 0` → prevVel, no prev / move >
+  `maxStep` → 0. **Deviation:** `maxStep` is a parameter (PoseMath has no requires); callers pass `Config.Net.MaxRootStep`.
+  New TUNE `Anim.BotVelocitySmooth` 0.08 (+ TuneList). BodyAnimator reads `velocityOf(st)` = `BotLocomotion.velocity(rig)` or
+  the real `AssemblyLinearVelocity` in `stepCharacter` (speed, shuffle, approach, jump edges, flight) and the R-034 air fit
+  (`velocity.Y`). Players unchanged (the local-only Jumping hook keeps the real velocity).
+- **Spec 2 (tracks):** new client `BotLocomotion` (PreAnimation, before BodyAnimator's PreSimulation). Per rig in
+  `Workspace.NetBots`: loads the **local player's Animate** idle (Animation1) / walk / run / jump / fall ids onto the bot's
+  Animator (Roblox R15 defaults only if unreadable; Studio readout attribute `NetBotLocoSource` = "Animate" in the run).
+  Pure `LocomotionMath.state(speed, airborne, vy, heightScale?)` + `LocomotionMath.blend` = Animate's `onRunning` /
+  `setRunSpeed` (idle ≤ 0.75 × heightScale; walk/run cross-fade runSpeed 0.5 → 1 with speed/16 × 1.25; jump rising, fall
+  descending). BodyAnimator layers on top unchanged.
+- **Spec 3 (freeze):** FreezeController `pauseTracks` also walks NetBots rigs; BotLocomotion does nothing while
+  `GameClock.isFrozen()` (so it never re-speeds a paused track).
+- **Spec 4 (cleanup):** a rig that leaves NetBots has its tracks stopped and destroyed.
+- **Tests:** `tests/BotLocomotion.spec.luau` (7): observedVelocity at 30/60/144 fps, teleport / dt=0 / first frame, vertical,
+  20 Hz replication into 60 fps; LocomotionMath state table + blend weights; a bot path at 60 fps (every frame and 20 Hz)
+  gives shuffle weight > 0.5 at 8 and 24.4 studs/s (was 0: anchored root).
+  **Deviation (math):** an exponential smoother from rest leaves e^(−t/τ): at τ = 0.08 that is **2.35 % at 0.3 s**, so "within
+  2 % after 0.3 s" can't hold at the spec'd default. Tested ≤ 2.5 % at 0.3 s and ≤ 2 % at 0.35 s. (τ 0.075 would meet 2 % at
+  0.3 s — Architect's call.)
+- **Studio Pass** (Play started / stopped by me; Bots6 spectate, ~30 rallies, Stillpoint "always"):
+  - Tracks live on all 12 bots, ids = the player's Animate (walk 913402848, run 913376220, idle 507766388, jump/fall).
+    5 s sample: idle 2220 / run 1074 / walk 118 / jump 26 rig-frames at weight > 0.5. ✅ walk / run cycle.
+  - Airborne: rising → jump 31 frames, falling → fall 21 (+ jump 13 inside the 0.2 s cross-fade). ✅
+  - Freeze: 2 bot freezes (1.22 s, 1.10 s): 17 bot tracks, all Speed 0, **0** advanced TimePosition inside the freeze;
+    0.3 s after: 21–22 tracks all running. ✅
+  - Console: server 0 warnings / errors, BotDebug stats 0 rejections; client 1 warning `rbxassetid://203785492 … Asset type
+    does not match` — not an id this code loads (not in src); noted, not chased.
+  - Cost: the per-frame work for 12 bots (observe + state + re-weight every playing track) 0.071 ms. ✅ (≤ +0.5 ms)
+  - Captures (ScreenCapture_1/2, this run): bots mid-stride with run arms / legs instead of a static glide.
+  - ❌ **Foot slide ≤ 0.3 studs per step — not met, and not met by players either.** Metric: lowest foot's XZ drift during its
+    stance, grounded, run weight > 0.9. **Local player sprinting (real input, LeftShift+W/S, 24.4 studs/s): median 2.10,
+    p90 2.29 studs per stance** (root travel per stance 4.07) — Roblox's own run track at sprint speed. **Bots: median 3.51,
+    p90 5.00** (root travel 3.74). Bot legs here are pure run track (BodyAnimator hold `None` on 463/463 running frames).
+    **Why bots slide more — found:** the bot roots replicate at **30 Hz** into a 60 fps client (gaps: 873 × 2 frames, 8 × 1
+    frame; BotService sets the CFrame every Heartbeat) and are **not interpolated** (anchored CFrame property replication),
+    so the body moves in 2-frame steps while the track cycles smoothly. That stepping is also part of the remaining "glide"
+    look. **Proposal (new task, lane A, small):** a client-side render interpolation for NetBots roots (draw ~1 update
+    behind, lerp between the last two received CFrames), then observe velocity from the interpolated root. A ≤ 0.3 foot-slide
+    target needs foot IK (our shuffle plant) on the run too, for players as well — a design call, not in this task.
+- **Not done:** 2-player Local Server side-by-side (used the local player sprint instead, same metric). Before-captures
+  (pre-change) not taken.
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · `lune run tests/run` 62 specs, 736 passed, 0 failed ✅ · rojo build ✅ ·
+  analyze.sh exit 0 (only the known PlaceOwner deprecation).
+- Note: git had no identity in this clone; commits use `Claude Coder <noreply@anthropic.com>` via env vars (as before).
