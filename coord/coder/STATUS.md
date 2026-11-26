@@ -3757,3 +3757,43 @@ added to HUMAN.md).
     out of reach.
   - `reject_Block_already_blocked` (1151) is expected: a blocked ball still overlaps the box for a frame or two.
 - **Next for Coder A:** T-082 (bot players in Studio; BotBrain moves to `src/shared`), then R-035.
+
+### T-079 — DONE @ a837cfc (Coder B)
+- **Checks:** `stylua --check src tests` ✓, `selene src` ✓ (0/0), `lune run tests/run` ✓ 49 specs / 591 passed / 0 failed,
+  `rojo build` ✓, `tools/analyze.sh` ✓ (only the old PlaceOwner deprecation warning). Added run time ≈ 0.8 s (InputWindows rates 0.3,
+  Flight 30/144 0.27, ClockLint 0.16, Payloads 0.04). No `src/` change. Playtest: none in the task.
+- **1. Frame rate (class F):**
+  - `tests/InputSim` `Sim.setFps(fps)`: DT, FLOOR_LAG (≈ 2/60 s, at least 1 frame), AIR / DIVE / FREEZE frames all scale with the
+    rate. In `tests/InputWindows` every scenario duration goes through `D(n)` (written in 60 fps frames, rounded at the rate); the
+    offset `o` stays raw frames (−3 … +3 at each rate). `Windows.evaluate(fps)`, `Windows.RATES = {30, 60, 144}`.
+  - `InputWindows.spec` runs the whole matrix at 30 / 60 / 144, plus a test that every cell at 30 and 144 gives the 60 fps decision.
+    **Result: identical at all three rates, 0 gaps, no differing cell** (`SECONDS_CELLS` is empty, with the reason: ±3 frames stays
+    inside Spike.TakeoffGrace 0.15 s even at 30 fps). The Stillpoint pick × timeout row also runs at all three.
+  - `tests/AnimEdgeSim` `Sim.setFps`; the R-031 rows run at 30 / 60 / 144 — all pass.
+  - Flight §9 at 30 and 144 (`FlightSim.FPS`): still = below 5 °/s (a speed, so the per-frame angle scales with dt); longest still run
+    must be < 0.033 s → ≤ 1 frame at 30, ≤ 4 frames at 144. **All six flights pass.** The 600 °/s speed-jump checks stay at 60 fps only
+    (a smooth acceleration's per-frame step scales with dt, so the number isn't rate-free; not in the spec).
+  - `lune run tools/input_windows notes 144` prints the matrix at another rate.
+  - **No new gap → no R-### candidate from class F.**
+- **2. Clock lint (class E)** `tests/ClockLint.spec.luau`: comments and one-line strings stripped; `GetServerTimeNow`, `os.clock(`,
+  bare `tick(` / `time(` (not `Stamina.tick(` / `:time(`) counted per file. Each ALLOW entry has a reason **and a max count**, so a new
+  call in an allowed file still fails. Beyond the spec's starting list I added (all real time by design — **Architect please confirm**):
+  - `CameraController` ×4: the Stillpoint map-view tween in/out (runs during the freeze, must be real time);
+  - `StillpointController` ×8: pick resend / interval gate, rejected-cell flash, the map build's per-frame ms budget (all during the freeze);
+  - `TuneService` ×1: the tune request rate window.
+  Stale entries fail too.
+- **3. Float32 time lint (class J)** (same file): a `SetAttribute(` value with `Vector3.new` / `Vector2.new` / `CFrame.` / `Color3.` and
+  an identifier named `*time*` / `*Time*` / `*until*` / `*At` / `t0` / `start` (called names like `CFrame.lookAt(` skipped).
+  `FLOAT32_CATCHES` lists 6 caught and 3 passed examples. **0 hits in src** (GameClock's freeze attribute is a `%.6f` string; all time
+  attributes are plain numbers = doubles).
+- **4. Malformed payloads (class I)** `tests/Payloads.spec.luau`: rows nil / wrong types / NaN / ±inf / ±huge / future / older than
+  MaxRewind / extra field, each must reject or clamp, never raise. All green:
+  - StillpointPick `StillpointMath.pickTarget`; ActionState diveDir `DiveMath.validDirection`; clientTime `TouchMath.rewindTime`;
+    TechniqueRequest slot `TechniqueMath.stillpointReason`; TuneRequest `Tune.isListed` / `Tune.set`; SettingsSave `SettingsSchema.sanitize`.
+  - **Remotes without a pure validator (for later):** TouchRequest `parse` (local in TouchService — left alone, T-082 is in that file),
+    ServeToss kind / root / clientTime checks (inline in ServeService.onToss), ActionState booleans / jumpCharge / diveAt (inline in
+    PlayerStateService.onActionState), TechniqueRequest slot type / NaN (inline), PracticeCommand mode, PracticeDummies on. Suggest a
+    later task moving them into a pure `src/shared/Payloads.luau` so this table covers them.
+  - **R-candidate (minor):** `TouchMath.rewindTime(NaN, now)` returns NaN (`math.clamp` passes it through). Every caller filters NaN first
+    today, so no live bug; a `if t ~= t then return now end` guard would make it safe on its own. Not changed (TouchMath is near T-082).
+- **Next for Coder B:** R-037 Zone edge.
