@@ -6048,7 +6048,7 @@ Added to HUMAN.md.
   no new rejects (esp. `Dive not_diving`), and `[NET] Missed reachable ball` lines without `dropped`.
 - **Next for B:** R-074 (folds R-065). Claim released.
 
-### T-087 step 1 — DONE @ fa3b18c (ReplayController + menu / download / playback / HUD / free camera / exits; spec 1 AnimSource = step 2) (Coder A)
+### T-087 step 1 — DONE @ 0c11168 (ReplayController + menu / download / playback / HUD / free camera / exits; spec 1 AnimSource = step 2) (Coder A)
 - **Pure, Lune-tested:**
   - `src/shared/ReplayView.luau`:
     - Menu: `rowText` ("#9  2-1  A won  6.4 s  kill") and `newestFirst` (malformed entries dropped).
