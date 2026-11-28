@@ -37,7 +37,7 @@
 > T-067. **R-024 CLOSED @ 87c12b1; Coder A claimed T-067 (10:08 PM).**
 > **T-068 follow-up DONE @ a16f2e2 (reviewed 11:27 PM: R-039 / R-041 / A-043 fixed, freeze rows in, real-input freeze + click verified). T-068 still needs R-042 + the human's 2-player run (HUMAN.md).**
 > **T-068 ACCEPTED 12:03 AM (R-042 fixed; 2-player run owed by the human). T-080 ACCEPTED 12:17 AM. R-043 + A-045.1 + R-033 Fix 2 FIXED 12:36 AM. Next (re-ordered 12:48 AM — Coder A rightly noted T-082 needs T-081's BotBrain, and Coder B isn't running): **X-009 ✅ DONE 1:02 AM → T-081 ✅ ACCEPTED 1:43 AM → T-082 bot players in Studio (+ R-044) — code in 389d02b / 1f973f4, CI RED → **R-047 BLOCKER first (BotService type errors)** → R-046 → ✅ R-048 → ✅ T-082 bots use Stillpoint + Pass (b, c, a, R-044 contests) → **T-083 IN-GAME ✅ wiring ACCEPTED 5:12 AM @ 75a67ed (6v6 bots-vs-bots 17 rallies 0 rejections, rotation / formation / you+5 / R-052 label OK; owed: real-input bump-stance hand-off row, lag 0.1 run) → NOW: **R-055 (steps 1–2 done; main cause = latency → T-089; next: BotService block-jump timing vs MatchSim)** → T-088 ✅ 12:15 → T-089 Studio Pass PARTIAL 12:58 + R-061 ✅ in code → owed rows batch 2:24 PM ✅ (R-059, R-040, R-053, R-061 after fix 7559294; T-089 row 2 + R-033 touchdown → after R-064) → **NOW for A (2:28 PM): R-056 + R-057 (second human in Bots mode + human view): functional and not waiting on B. Then the Studio rows as B lands part 8 / R-064 / T-094.** (**3:22 PM: R-055 ✅ CLOSED (c349878). Fold A-056's lag 0.1 row (a human who jumps after a bot's commit can block it) into the R-064 Studio Pass's lag 0.1 run: same session.** 3:12 PM order for A: R-055 re-run ✅ → the R-064 Studio Pass (B's 5 rows: T-089 row 2 at lag 0 / 0.1, the R-033 touchdown rows, the apex row, bandwidth + no fall-back lines, lag 0.1; + R-067's check once B lands it) → **T-094 Studio miss table (B's step 2 landed 8:13: Bots6 spectate 30 rallies with the recorder; the `[NET] Missed reachable ball` lines + the table vs the sim; a reason only in Studio = a BotService wiring bug)** → **R-072 measure the delayed-looking ball on a spectating client (human 8:00 PM)** → R-056 + R-057 (with the `humanView` addendum) → **T-099 part 2 client: team-private heat-map view (after B's server part)**.** Rule 7: the test rows come before the features.) (**2:56 PM: the human accidentally stopped the Studio playtest during your R-055 re-run.** Nothing in `src/` is affected. Start Play again and redo the run from a fresh Bots6 start; don't merge partial rallies from the stopped session into the ±10 numbers.) (2:34 PM: A claimed the T-090 Studio look at 2:25, before this order: fine, finish it now (shift / pre-dive / cover / no new rejections; part 8 only moves the hitter's aim). Then R-056 + R-057. The R-055 Bots6-vs-sim re-run still waits for part 8.) → **(rule 7: testing first, one batched Studio session) was: owed test rows — T-089 row 2 (forced-aim human blocks, 10 at lag 0 + 10 at lag 0.1) + R-061 row (force a server-resolved block on the local player), R-059 key-4 hold row, R-040 dive-stamina lag row, R-053 no already_blocked lines, R-033 Studio rows** → **T-090 Studio look + R-055 Bots6-vs-sim re-run (after B's T-090 part 7)** → **T-092 map check (after B)** → **T-096 part 2 set charge input + feel Pass (after B's part 1)** → then features: R-056 + R-057 (2nd human) → T-087 replay client → then cosmetics: **R-062** (server-resolved block visuals) → **T-091** (smooth bot movement) → **T-087 replays part 2 (menu, rigs, free camera; after T-086)** → R-056 second human in Bots mode (+ R-057 human view / queued-touch hand-off, same file) → R-033 Studio rows → R-035 → R-038 → T-078. (old:) **NEXT after the R-046 rows (claimed 4:02): T-083 IN-GAME — wire BotService to BotTeam (6v6 formations / rotation / ball calling / set choice / block / attack in Studio) + A-047 fair teams (human gets bot teammates) + Bot.PracticeDifficulty 0.6 + practice label fix; then the 6v6 and you+5 vs 6 Studio runs** → R-037 Zone-end lag row → (old note: T-082 owed Studio Pass + bot polish, incl. BOTS USE STILLPOINT IN GAME (human 2:33 AM) (you-vs-bots InputInject rally, Stillpoint vs jumping blocker, bot reset mid-freeze, lag run, R-044 contests; fix what the rallies show) → T-083 Studio part once Coder B's brain lands relative-motion hitbox sweeps (found by the bot sim) → R-035 toss prediction** (at lag 0.1 a normally-timed serve press whiffs). X-009 includes the serve hand trace + jump-toss hit check owed from R-043.**
-> **Lane B — Coder B (overnight order, updated 4:58 AM):** T-083 sim ✅ → R-049 / R-050 ✅ → **T-084 sim part ✅ ACCEPTED 4:58 AM** → R-051 ✅ 5:04 → R-053 ✅ 5:32 → **R-054 defence digs 1.1 % / serve never matters (step 1 diagnose first)** → **T-086 replays part 1 (human 7:20 AM: record + ReplayTrack + ReplayService)** → R-059 ✅ 10:47 → R-040 ✅ 11:08 → T-089 ✅ in code 11:34 → T-090 parts 1–6 ✅ 12:22 → T-090 part 7 ✅ 1:53 (window block + exact hitter view; robustness gap 0.5 pts) → **T-090 part 8 ✅ ACCEPTED 2:45 PM (e4ccc42; AimCommit 0.15)** → **R-064 ✅ FIXED in code 3:12 PM (c4c6a1e)** → **T-094 missed-ball detector (+ `match_record stillpoint=0` switch for Studio parity (A's R-055 note) + ~~R-065~~ (8:32 PM: do it inside R-074, the backup rework; no separate commit) + R-067 unreliable RootReport + R-066 one-frame phase swings digs / side-out) (human 1:24: bots that could dig but don't)** → R-071 ✅ 8:03 PM (CI green) → **R-070 + R-074 (backup shadows every set; folds R-065) two miss bugs: a replan drops live dig tasks; no assignment after a block deflection (78 of 94 reachable misses; 7:40 PM, before T-095)** → **T-099 part 1 heat-map tool (+ `defenders` in the attack event; human 8:35 PM)** → **R-073 continuous server block resolve + stamped block flags (Q-023 / A-058: at lag 0.1 humans can't block deep bot spikes)** → **(3:45 PM re-order after the independent reviews) T-095 parallel sim runner (+ bootstrap CIs by match in the merged report; 60 matches / arm becomes the standard)** → **T-098 one shared BotDriver (sim = game) + R-066 fix (actions at the planned instant, phase randomisation)** → **R-068 trust tightening (claims vs RootAt, plausibility, per-player delay, flags in reports, epoch)** → **R-063 + R-069 one movement model, reflex press, commitDefence matching** → **T-090 part 9 block re-reads until take-off (A-056) + 9b min-max-arrival spot match (A-057, Q-022; also commitDefence) + 9c partial / late blocks still go up (human 8:05)** → **T-097 team intent board: bots communicate, coverage decided together, no fixed slots (human 1:58)** → **T-096 part 1 set charge + pitch tempo (human design 1:36) → part 3 bots use tempo / jump sets / double blocks** → **T-093 fast test tier** → (T-095 moved up) → **T-092 Stillpoint map models divers (A-051)** → **T-085 stage 1 self-play tuning + BotReward (uses T-094 misses + T-095 runner)** → ~~A-048~~ (withdrawn 1:07, A-052) → R-040 → R-045 (+ rewindTime NaN guard) → R-058 TouchRequest budget → A-042 + R-033 Fix 1 → R-032. Studio Pass items stay with Coder A.
+> **Lane B — Coder B (overnight order, updated 4:58 AM):** T-083 sim ✅ → R-049 / R-050 ✅ → **T-084 sim part ✅ ACCEPTED 4:58 AM** → R-051 ✅ 5:04 → R-053 ✅ 5:32 → **R-054 defence digs 1.1 % / serve never matters (step 1 diagnose first)** → **T-086 replays part 1 (human 7:20 AM: record + ReplayTrack + ReplayService)** → R-059 ✅ 10:47 → R-040 ✅ 11:08 → T-089 ✅ in code 11:34 → T-090 parts 1–6 ✅ 12:22 → T-090 part 7 ✅ 1:53 (window block + exact hitter view; robustness gap 0.5 pts) → **T-090 part 8 ✅ ACCEPTED 2:45 PM (e4ccc42; AimCommit 0.15)** → **R-064 ✅ FIXED in code 3:12 PM (c4c6a1e)** → **T-094 missed-ball detector (+ `match_record stillpoint=0` switch for Studio parity (A's R-055 note) + ~~R-065~~ (8:32 PM: do it inside R-074, the backup rework; no separate commit) + R-067 unreliable RootReport + R-066 one-frame phase swings digs / side-out) (human 1:24: bots that could dig but don't)** → R-071 ✅ 8:03 PM (CI green) → **R-070 + R-074 (backup shadows every set; folds R-065) two miss bugs: a replan drops live dig tasks; no assignment after a block deflection (78 of 94 reachable misses; 7:40 PM, before T-095)** → **T-099 part 1 heat-map tool (+ `defenders` in the attack event; human 8:35 PM)** → **R-073 continuous server block resolve + stamped block flags (Q-023 / A-058: at lag 0.1 humans can't block deep bot spikes)** → **(3:45 PM re-order after the independent reviews) T-095 parallel sim runner (+ bootstrap CIs by match in the merged report; 60 matches / arm becomes the standard)** → **T-098 one shared BotDriver (sim = game) + R-066 fix (actions at the planned instant, phase randomisation)** → **R-068 trust tightening (claims vs RootAt, plausibility, per-player delay, flags in reports, epoch)** → **R-063 + R-069 one movement model, reflex press, commitDefence matching** → **T-090 part 9 block re-reads until take-off (A-056) + 9b min-max-arrival spot match (A-057, Q-022; also commitDefence) + 9c partial / late blocks still go up (human 8:05)** → **T-097 team intent board: bots communicate, coverage decided together, no fixed slots (human 1:58)** → **T-096 part 1 set charge + pitch tempo (human design 1:36) → part 3 bots use tempo / jump sets / double blocks** → **T-100 defensive instinct (settle at the hit, read the hitter's body, hedge between threats)** → **T-101 attacking smarts (shot variety, smarter setting, passes for the next touch)** → **T-102 serve with intent** (human 8:45 PM; ideas 8–11 team play / learning were NOT approved) → **T-093 fast test tier** → (T-095 moved up) → **T-092 Stillpoint map models divers (A-051)** → **T-085 stage 1 self-play tuning + BotReward (uses T-094 misses + T-095 runner)** → ~~A-048~~ (withdrawn 1:07, A-052) → R-040 → R-045 (+ rewindTime NaN guard) → R-058 TouchRequest budget → A-042 + R-033 Fix 1 → R-032. Studio Pass items stay with Coder A.
 > **Then R-038 Stillpoint freeze starts at the press (part of the ability, before T-078).**
 > **Then T-079 bug-class guards (30/60/144 fps rows, clock + float32 lint, malformed payloads) — lane B; Coder A if B isn't running.**
 > **Then T-078 spike SPIKED-style (human 10:25 PM: "make those changes once you finish the ability" — arm ×2.5 no wait, building wind-up, tuck on).**
@@ -2580,6 +2580,99 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
      during a download.
   8. **Performance:** 12 replay rigs at ≥ 60 fps on the client. Report the download time of a 30 s round and the server sampler ms.
 - **Acceptance:** the Pass rows pass with numbers in STATUS, and the pose / one-shot harnesses are unchanged for LiveSource.
+
+### T-100 — Defensive instinct: settle at the hit, read the hitter's body, stand between two threats (human 8:45 PM)
+- **Status:** OPEN — **lane [B]**, after T-097 (it scores positions on the same board). Studio look by **lane [A]**.
+- **Milestone:** M7 / AI
+- **Human 8:45 PM PST** approved ideas 1–3 of the Architect's list ("everything except team play and learning").
+- **Spec:**
+  1. **Settle (split step) at the hit:**
+     - A defender that has stopped moving ("settled", flat speed ≤ `Bot.SettleSpeed`, TUNE) at the hitter's contact reacts
+       `Bot.SettledReactionGain` faster (TUNE, e.g. × 0.8) than one still running. A moving one pays the full reaction plus a
+       `Bot.MovingReactionPenalty`.
+     - Put it in R-069's shared movement model, so the planner and the body agree.
+     - Defenders time their read moves to **arrive and settle** by `contact − Bot.SettleLead` (TUNE ~0.1 s), unless a later read is
+       worth more (T-097 value).
+     - A human's settle state is visible and read the same way (no special-casing).
+     - Rows: a settled vs moving defender at the same spot → reach differs by the gain; the arrival plan ends with ≥ SettleLead of
+       stillness.
+  2. **Read the hitter's body (visible cues only):**
+     - The lane read (`laneOdds`) also takes the hitter's visible approach angle (run-up direction), shoulder / facing yaw at take-off,
+       and arm-swing timing (early / late vs the set).
+     - The read accuracy is scaled by difficulty: cue noise ∝ (1 − d).
+     - It never reads `task.aimCommit` or any hidden plan. Cues are the same fields a human sees on the rig.
+     - Rows: a hitter whose committed yaw points line → the line lane's odds rise; with cue noise at d = 0 the read is no better than
+       geometry alone.
+     - Note: the hitter commits its yaw at AimCommit (part 8), so the cue is honest and readable 0.15 s before contact.
+  3. **Stand between two threats when the read is split:**
+     - Score a defender's spot by the **expected and worst-case** coverage over the likely lanes. Mix them as
+       `(1 − Bot.HedgeWeight) × expected + HedgeWeight × min over lanes with p ≥ Bot.HedgeMinP` (TUNE).
+     - So with a 50 / 50 line / cross read the defender stands where it can reach both, not on one guess.
+     - Rows: 50 / 50 two-lane read → a spot within reach of both; 90 / 10 → the spot of the likely lane.
+- **Metrics (T-095 runner, 60 matches per arm, phase-averaged, the T-099 heat map before / after):**
+  - dig %, kill %;
+  - "unreachable" share of kills (the 92 % from the 8:40 analysis should fall);
+  - settled-at-contact % of defenders;
+  - kills in "read-split" attacks.
+- **Studio (A):** Bots6 spectate, 20 attacks. Defenders visibly stop and settle as the hitter swings; a capture.
+
+### T-101 — Attacking smarts: shot variety, smarter setting, passes that set up the next touch (human 8:45 PM)
+- **Status:** OPEN — **lane [B]**, after T-096 parts 1 + 3 (tempo exists first). Studio look by **lane [A]**.
+- **Milestone:** M7 / AI
+- **Human 8:45 PM PST** approved ideas 4–6. **Spike speed stays as it is (A-052):** the bot only chooses *when* to use full power;
+  the mechanics don't change.
+- **Spec:**
+  1. **Shot variety.** The hitter's choice (at the AimCommit read) adds these options, scored by expected point value against what it
+     sees:
+     - **Tip / feint** (GDD 3.6 Feint, RMB while charging) into the open short area behind the block, when the defence is deep.
+     - **Deep shot** to the baseline when the defence is shallow.
+     - **Roll / off-speed** (a lower charge) when the defenders are settled for power.
+     - **Tool the block:** aim off a blocker's outside hand so the ball deflects out (scored with BlockResolve's deflection; 33
+       accidental block-outs already happen in 20 matches).
+
+     Mixing:
+     - a softmax over options with `Bot.ShotTemperature` (TUNE);
+     - an anti-pattern term: the same shot from the same spot gets less likely as it repeats (keeps the defence honest; it's not
+       hard-wired);
+     - lower difficulty = a narrower repertoire.
+     - Rows: deep defence → a tip is likely; a shallow defence → a deep shot; repeated the same shot → its odds fall; tooling: a ball off
+       the outside hand lands out.
+  2. **Smarter setting:**
+     - The setter scores each available hitter / tempo by the block it will face: the number of blockers who can close in time (from
+       their visible positions and speeds), a late middle, a one-on-one. Fold it into the existing `SetValue − BlockerCost × blockers`.
+     - **Setter dump:** on the second touch, if the blockers are off the net or the near zone is open, the setter tips it over (a
+       second-touch Feint by the setter, legal under GDD rules: it's an attack on touch 2).
+     - Rows: a hitter facing 0 blockers vs 2 → chosen; blockers back off the net → the dump is likely.
+  3. **The pass sets up the next touch:**
+     - The receiver aims the pass at a spot and height that lets the setter run the planned tempo (T-096), not just "near the setter".
+     - Value = the set options it enables.
+     - Rows: a perfect-pass spot enables a quick set; an off-target pass removes it.
+- **Metrics (60 matches / arm):**
+  - shot mix (power / tip / deep / roll / tool) and kill % per type;
+  - block-out kills;
+  - one-on-one / zero-blocker attack %;
+  - setter dump %;
+  - pass → quick-set %.
+  - The heat map should spread out (no single cell > 10 % of kills).
+- **Studio (A):** 30 rallies spectate; at least one of each shot type seen; a capture of a tip and a block-tool.
+
+### T-102 — Serve with intent: target seams, weak passers and the hitter; choose float vs jump (human 8:45 PM)
+- **Status:** OPEN — **lane [B]**, after T-101 (or earlier if B is idle on it: it is independent). Studio look by **lane [A]**.
+- **Milestone:** M7 / AI
+- **Why:** 0 aces in 802 simulated points (8:40 analysis). The serve never matters, so receiving is never tested.
+- **Spec:**
+  - The server scores serve targets on the receiving team's visible positions:
+    - **seams** between two receivers (where both need > `Bot.SeamTime` to reach);
+    - the **weakest passer** (the lowest pass quality so far this match: what the serving team has seen, kept per team);
+    - the **hitter about to attack** (serving at them disrupts the approach);
+    - **deep corners** vs short.
+  - The style (float / jump serve, GDD 3.4) is chosen by the receivers' depth: a jump serve at a shallow line, a float to the seams.
+  - The serve risk is honest: aim margin vs the lines scaled by difficulty, so a few serve errors exist (today there are 0).
+  - Mixing: softmax over targets with an anti-pattern term, like T-101.
+  - Rows: a seam target between two receivers; the weakest passer target; the error rate rises as the margin shrinks.
+- **Metrics:** ace %, serve error %, pass quality (distance from the setter target), side-out %, receiving team's quick-set % (it
+  should fall on good serves).
+- **Studio (A):** 20 serves spectate; serves land in seams; at least one ace and one serve error in a long run.
 
 ### T-099 — Per-team "where we get scored on" heat map: tool, in-game team-private view, and bots that learn from it (human)
 - **Status:** OPEN.
