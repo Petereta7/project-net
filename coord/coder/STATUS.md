@@ -5675,3 +5675,47 @@ Game-side missed-ball audit (spec 2), sharing the sim's code.
   ball` lines + the miss table vs the sim (a reason only in Studio = a BotService wiring bug).
 - **Still to do in T-094 (next for B), then R-070:** `match_record stillpoint=0`, R-065 backup `stale`, R-067 unreliable
   RootReport, R-066 step 1. T-094 step 2 claim released.
+
+### A-056 lag row (a human jumps after a bot's AimCommit and blocks it) — PARTIAL: ✅ at lag 0, ❌ at lag 0.1 (a resolve gap, Q-023); no code change (Coder A)
+Play Solo, Rojo synced (checked in Edit: `serveTossGroundRetry` present). Code @ f9a9405, no src change since. I started and stopped
+Play 4 times; the first 3 were harness bugs (see Harness). Bots6 **spectate**, difficulty 1, Stillpoint never, autoserve off.
+A Studio-only server watcher (execute_luau, reading `RecorderDump`) did three things:
+- set team A passive after its serve, so B always attacks into an empty A court;
+- published each B `set` (pre-position) and B `attack` decision (`contactAt`, jump spot Z) as Workspace attributes;
+- logged every B `aim_commit` (g, tc, cell) and every B Spike.
+
+The client harness (InputInject) then ran each try the same way:
+- wait at x = −11.5 on the hitter's Z (out of net range, so `commitDefenders` sees the human grounded and not projected);
+- sprint toward the net from tc − 0.37 + δ;
+- tap Jump at **tc − 0.15 + δ**, then RMB at take-off;
+- with δ = +0.02 / +0.05 the press lands after the commit (the commit came at tc − 0.133…0.140 in all 37 attacks).
+
+A BallTrajectory listener logged when the client received each path.
+- **Commit:** 37 / 37 B attacks committed (`aim_commit` before every Spike). The lead was 0.133–0.140 s, not 0.15: the commit
+  fires on the first Heartbeat after contactAt − lead, and the logged contact time is the bot's clientTime, so it is about one
+  frame short. Note only.
+- **Lag 0 ✅:** try 31: press **+0.014 s after the commit** → **server-resolved Block** (entry contact +0.05 s; the client got
+  the Block payload with `serverResolved = true`). Try 37 (+0.014 s): the ball passed 0.6 studs over the box top (at
+  contact + 0.065 s the root was at 9.4–9.7), so the jump was too low. Control try 27 (press 0.087 s **before** the commit,
+  airborne with RMB at the commit): also blocked. One sample: the hitter didn't aim around a visible airborne human there. I
+  didn't chase it.
+- **Lag 0.1 ❌:** tries 2 and 7: press +0.046 / +0.011 s after the commit. By hand geometry (the client root track every
+  frame vs the logged spike p0 / v0, box root+1.7…+4.7, ±2.3 wide), the ball **entered the box at contact +0.085 / +0.09 s**
+  (y 13.7 / 12.2 inside the box's 11.3–14.3 / 11.85–14.85). **Neither was blocked, and there was no Block request and no reject
+  line.** Server receipt of the bot spikes was contact +0.062…+0.084 s (the end of T-089's resolve window). The client
+  got the path at contact **+0.18…+0.22 s** (10 / 10; lag 0: +0.08…+0.12). So these entries fall between the two, and
+  neither the server window nor the client's frame-by-frame drawn-ball sweep (`stepBlock`) checks them → **Q-023**, with a
+  proposed fix (keep server-resolving the live spike path after receipt, up to each blocker's newest RootReport).
+- **Geometry note (for T-090 part 9 / T-096):** most bot spikes touch at x ≈ 7–9 (the rest at x 2.2–2.5 or 13–15), y 13.4–17.2. With
+  140-stud/s, nearly flat spikes, a human tap jump that starts after a 0.135 s commit only reaches the ball if it is a
+  *running* jump (standing tap root ~8.6 at the crossing → box top 13.3, under the ball). Every try that reached was running.
+- **Not reached (harness, not game):** 23 of 37 tries were `notready`: the B set came too late to sprint to the pin, or
+  the run start was missed. 3 runs had vx 6.8 at take-off, so Sprint wasn't engaged yet. 4 pre-commit controls ran over
+  the net. Blocks by the spectating human aren't in the recorder (`onChanged` skips a player with no team), so I read
+  them from the client's BallTrajectory payloads.
+- **Harness bug found and worked around:** firing `InputInject("Sprint", true)` every frame stops all movement (WalkToPoint
+  set, MoveDirection 0). Firing it once on the edge works. A real key fires once, so this is not a game bug, but noted for
+  future Passes.
+- Client `IncomingReplicationLag` was put back to 0 before Stop.
+- **Checks:** stylua ✅ · selene 0 parse errors ✅ · `lune run tests/run` 67 specs, 790 passed, 0 failed ✅ · rojo build ✅ (no src change; luau-lsp analyze not run, no Luau touched).
+- **Next (lane A):** R-067's check once B lands it. Then R-056 + R-057. The lag 0.1 row gets re-run after Q-023's fix.

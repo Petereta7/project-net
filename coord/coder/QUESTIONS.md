@@ -321,3 +321,24 @@
   This is pure BotTeam (lane B) plus one table row: tip-cover arrival ≤ tc for the standard left-pin / right-pin set. **T-097 (the intent
   board) may replace this assignment entirely.** If so, fold this in as an acceptance row there: the block-cover player reaches its spot
   before contact.
+
+### Q-023 — A-056 lag row: at lag 0.1 a human's block of a bot spike from deep falls in a gap nobody checks (Coder A, 2026-11-27)
+- **What I saw (Studio, Bots6 spectate, difficulty 1, team A passive after its serve, the human run+jump harness; details in STATUS):**
+  the commit is fine. At lag 0, a human who jumped 0.014 s after the hitter's `aim_commit` got a **server-resolved block**.
+  At lag 0.1, both clean post-commit jumps (press +0.046 s and +0.011 s after the commit) were **not blocked, and the server
+  logged nothing for them**. My box was on the path in both: the ball entered it at contact **+0.085 / +0.09 s**.
+- **Why:** bot hitters touch at x ≈ 7–9, so the ball gets to the human's box at contact + 0.06–0.10 s.
+  - T-089's server resolve covers [contact, server receipt]. Server receipt is contact + `Bot.VirtualLatency`, which measured
+    +0.062…+0.084 s.
+  - The client blocks only on the drawn ball, frame by frame (ActionController `stepBlock`). At lag 0.1 the spike path reached
+    the client at contact **+0.18…+0.22 s** (10 / 10 measured). At lag 0 it was +0.08…+0.12.
+  - So an entry in (server receipt, client receipt] is checked by neither side. At lag 0.1 that is ~0.12 s wide and covers
+    almost every human block of a bot spike from deep. At lag 0 it is ~0.03 s wide.
+- **Proposed answer (lane B, TouchService + pure BlockResolve rows):** keep server-resolving a live, unresolved Spike / Feint
+  path after receipt. Each Heartbeat, run BlockResolve over [last resolved end, now − the newest RootReport age for that
+  blocker] (the stamped history already holds the human's own clientTime). Stop at the path's first net-range exit or
+  net event, or after `MaxRewind`. A client request that arrives later for the same entry gets `already_blocked` as today
+  (`lateRequestBlocked`). Test rows: a 0.10 s entry with a 0.065 s bot receipt and reports 0.02 s behind → blocked by the
+  server; an entry beyond the net-range exit → not; no double block when the client request also arrives.
+  The other option, a client sweep of the received path's past part against its own root history, works for humans only. It
+  is also a client-trust change. I'd do the server one.
