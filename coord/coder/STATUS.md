@@ -6961,7 +6961,7 @@ Client `IncomingReplicationLag` was set back to 0 before Stop.
     SprintSpeed override reaching the run-up; rest path = full step (passive and not); the net margin.
   - **Mutation checks:** revert the hvel rule, the air-dive guard, `vel = hvel`, the rest path's pressAt guard, or the Spike-only clear
     → a row fails each time.
-- **Checks:** stylua ✅ · selene 0/0/0 ✅ · `tools/analyze.sh` 0 TypeErrors (only the known PlaceOwner deprecation) ✅ ·
+- **Checks** (re-run after the rebase onto 6e23286, which brought in Coder A's f263151; 931 passed): stylua ✅ · selene 0/0/0 ✅ · `tools/analyze.sh` 0 TypeErrors (only the known PlaceOwner deprecation) ✅ ·
   `lune run tests/run` 80 specs, 930 passed, 0 failed ✅ · rojo build ✅. The sims ran before the suite, not at the same time. CI: not run
   (billing).
 - **Noticed, not changed:** at the net clamp, `vel` still reports the asked speed while the root is pinned (both old copies did this).
