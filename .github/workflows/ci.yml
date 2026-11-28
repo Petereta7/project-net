@@ -1,7 +1,20 @@
 name: CI
+# T-103 (CI minutes diet): commits that touch only coord / docs / markdown start no run; a burst of pushes
+# runs only the newest; the rokit tool binaries are cached by rokit.toml. Every check below still runs for code.
 on:
   push:
+    paths-ignore:
+      - "coord/**"
+      - "docs/**"
+      - "**/*.md"
   pull_request:
+    paths-ignore:
+      - "coord/**"
+      - "docs/**"
+      - "**/*.md"
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   checks:
     runs-on: ubuntu-latest
@@ -11,6 +24,8 @@ jobs:
         uses: CompeyDev/setup-rokit@v0.2.1
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
+          # setup-rokit's own actions/cache step: ~/.rokit/bin + ~/.rokit/tool-storage, keyed by hashFiles(rokit.toml).
+          cache: true
       - name: Tool versions
         run: |
           rojo --version
