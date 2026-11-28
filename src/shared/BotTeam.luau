@@ -337,37 +337,279 @@ end
 -- slack == -pathMargin (same samples).
 export type DigReach = { best: number?, slack: number, tti: number, flight: number }
 
+type Sample = { t: number, p: Vector3 }
+
+-- The low part of a path (from its descent through INTERCEPT_Y to the landing): n + 1 samples.
+local function lowSamples(traj: Trajectory.Trajectory, flight: number, n: number): { Sample }
+	local tEnd = traj.t0 + flight
+	local tLow = Trajectory.timeAtHeight(traj, BotTeam.INTERCEPT_Y) or tEnd
+	tLow = math.clamp(tLow, traj.t0, tEnd)
+	local out = {}
+	for i = 0, n do
+		local t = tLow + (tEnd - tLow) * i / n
+		table.insert(out, { t = t, p = Trajectory.positionAt(traj, t) })
+	end
+	return out
+end
+
+-- One defender's largest (ball time - its need) over the samples, the sample it is reached at, and whether its stand
+-- reach alone (no dive) is in time there.
+local function defenderSlack(
+	samples: { Sample },
+	t0: number,
+	d: Defender & { pre: number? }
+): (number, number, boolean)
+	local reach, diveReach, diveTime = BotTeam.reach(), BotTeam.diveReach(), BotTeam.diveTime()
+	local pre = d.pre or 0
+	local slack, at, stand = -math.huge, 1, false
+	for i, s in samples do
+		local p = s.p
+		local dx, dz = d.pos.X - p.X, d.pos.Z - p.Z
+		local dist = math.sqrt(dx * dx + dz * dz) - pre
+		local standNeed = d.delay + math.max(dist - reach, 0) / d.speed
+		local need = standNeed
+		if p.Y <= BotTeam.DIVE_Y then
+			need = math.min(need, d.delay + math.max(dist - diveReach, 0) / d.speed + diveTime)
+		end
+		local sl = (s.t - t0) - need
+		if sl > slack then
+			slack, at, stand = sl, i, (s.t - t0) >= standNeed
+		end
+	end
+	return slack, at, stand
+end
+
 function BotTeam.digReach(
 	traj: Trajectory.Trajectory,
 	flight: number,
 	defenders: { Defender & { pre: number? } },
 	samples: number?
 ): DigReach
-	local n = samples or 6
-	local tEnd = traj.t0 + flight
-	local tLow = Trajectory.timeAtHeight(traj, BotTeam.INTERCEPT_Y) or tEnd
-	tLow = math.clamp(tLow, traj.t0, tEnd)
-	local reach, diveReach, diveTime = BotTeam.reach(), BotTeam.diveReach(), BotTeam.diveTime()
+	local pts = lowSamples(traj, flight, samples or 6)
 	local best: number?, bestSlack = nil, -math.huge
 	for k, d in defenders do
-		local pre = d.pre or 0
-		local slack = -math.huge
-		for i = 0, n do
-			local t = tLow + (tEnd - tLow) * i / n
-			local p = Trajectory.positionAt(traj, t)
-			local dx, dz = d.pos.X - p.X, d.pos.Z - p.Z
-			local dist = math.sqrt(dx * dx + dz * dz) - pre
-			local need = d.delay + math.max(dist - reach, 0) / d.speed
-			if p.Y <= BotTeam.DIVE_Y then
-				need = math.min(need, d.delay + math.max(dist - diveReach, 0) / d.speed + diveTime)
-			end
-			slack = math.max(slack, (t - traj.t0) - need)
-		end
+		local slack = defenderSlack(pts, traj.t0, d)
 		if slack > bestSlack then
 			best, bestSlack = k, slack
 		end
 	end
 	return { best = best, slack = bestSlack, tti = flight - bestSlack, flight = flight }
+end
+
+-- T-094 missed-ball audit --------------------------------------------------------------------------------------------
+--
+-- For a ball that came down on a team's side with no touch by that team: could a defender have played it (from where
+-- it stood at the last opponent contact, after its delay, by digReach's reach model), and if so, why didn't it.
+-- Pure: the caller (MatchSim, BotService) records each defender's tasks and presses over the flight.
+
+export type AuditDefender = { id: number, pos: Vector3, speed: number, delay: number }
+-- A task as handed out at game time `at` (copied then: the runner clears diveAt / pressAt as they fire).
+export type AuditTask = {
+	kind: string,
+	at: number,
+	goal: Vector3,
+	pressKind: string?,
+	diveAt: number?,
+	defence: string?,
+}
+-- A press over the flight. result: "missed" = pressed (or dived) and the box never met the ball; "ok"; else the
+-- server's reason ("out_of_range" counts as missing the box, not as a refusal).
+export type AuditPress = { kind: string, t: number, result: string }
+export type Miss = {
+	reachable: boolean,
+	bot: number?, -- the defender blamed (reachable) or the closest one (unreachable)
+	reason: string, -- one of BotTeam.MISS_REASONS, or "unreachable"
+	slack: number, -- s: the bot's reach slack (>= 0 reachable; < 0 = how late even a perfect run is)
+	studs: number, -- unreachable: studs short (-slack x speed); 0 when reachable
+	by: number?, -- late_start: s after the on-time start; wrong_press: press time - intercept time (s)
+	-- wrong_press: "early" | "late" | "wrong_kind" | "none"; rejected: the server reason; not_assigned "dropped" /
+	-- committed_elsewhere "moved": a later order (before the intercept) replaced the covering task
+	detail: string?,
+}
+
+BotTeam.MISS_REASONS = {
+	"not_assigned",
+	"committed_elsewhere",
+	"late_start",
+	"wrong_press",
+	"rejected",
+	"blocked_path",
+	"other",
+}
+BotTeam.BODY_RADIUS = 1.5 -- studs: a teammate this close to the straight run is in the way (rig half width + margin)
+
+local STAGE: { [string]: number } = {}
+for i, r in BotTeam.MISS_REASONS do
+	STAGE[r] = i
+end
+
+local function flatDist(a: Vector3, b: Vector3): number
+	local dx, dz = a.X - b.X, a.Z - b.Z
+	return math.sqrt(dx * dx + dz * dz)
+end
+
+local function segmentDist(p: Vector3, a: Vector3, b: Vector3): number
+	local abx, abz = b.X - a.X, b.Z - a.Z
+	local len2 = abx * abx + abz * abz
+	local u = if len2 > 0 then math.clamp(((p.X - a.X) * abx + (p.Z - a.Z) * abz) / len2, 0, 1) else 0
+	return flatDist(p, Vector3.new(a.X + abx * u, 0, a.Z + abz * u))
+end
+
+local function isDiveTask(tk: AuditTask): boolean
+	return tk.kind == "dive" or tk.kind == "predive" or tk.diveAt ~= nil
+end
+
+-- The straight run from `from` to `to` crosses the net or passes through a teammate standing clear of both ends.
+local function runBlocked(from: Vector3, to: Vector3, mates: { AuditDefender }, self: number): boolean
+	if from.X * to.X < 0 then
+		return true
+	end
+	for _, m in mates do
+		if
+			m.id ~= self
+			and flatDist(m.pos, from) > BotTeam.BODY_RADIUS
+			and flatDist(m.pos, to) > BotTeam.BODY_RADIUS
+			and segmentDist(m.pos, from, to) < BotTeam.BODY_RADIUS
+		then
+			return true
+		end
+	end
+	return false
+end
+
+local function classify(
+	d: AuditDefender,
+	hit: Sample,
+	stand: boolean,
+	pts: { Sample },
+	t0: number,
+	tasks: { AuditTask },
+	presses: { AuditPress },
+	mates: { AuditDefender },
+	frame: number
+): (string, number?, string?)
+	local function owns(tk: AuditTask): boolean
+		return isDiveTask(tk) or tk.pressKind == "Receive" or tk.defence == "commit"
+	end
+	local function covers(tk: AuditTask): boolean
+		local tol = if isDiveTask(tk) then BotTeam.diveReach() else BotTeam.reach()
+		for _, s in pts do
+			if flatDist(tk.goal, s.p) <= tol + 1e-6 then
+				return true
+			end
+		end
+		return false
+	end
+	local owning, covering = false, nil :: AuditTask?
+	for _, tk in tasks do
+		if owns(tk) then
+			owning = true
+			if covering == nil and covers(tk) then
+				covering = tk
+			end
+		end
+	end
+	if not owning then
+		return "not_assigned"
+	end
+	if not covering then
+		return "committed_elsewhere"
+	end
+	-- A later order before the intercept replaced the covering task: with one that doesn't play the ball (a replan
+	-- dropped it: nobody owned the ball in the end), or with a play elsewhere.
+	local final: AuditTask? = nil
+	for _, tk in tasks do
+		if tk.at <= hit.t then
+			final = tk
+		end
+	end
+	if final and final ~= covering and final.at >= covering.at and not (owns(final) and covers(final)) then
+		if owns(final) then
+			return "committed_elsewhere", nil, "moved"
+		end
+		return "not_assigned", nil, "dropped"
+	end
+	local late = covering.at - (t0 + d.delay)
+	if late > frame + 1e-9 then
+		return "late_start", late
+	end
+	local last = presses[#presses]
+	if last == nil then
+		if runBlocked(d.pos, hit.p, mates, d.id) then
+			return "blocked_path"
+		end
+		return "wrong_press", nil, "none"
+	end
+	if last.result == "missed" or last.result == "out_of_range" then
+		if last.kind == "Receive" and not stand then
+			return "wrong_press", last.t - hit.t, "wrong_kind"
+		end
+		return "wrong_press", last.t - hit.t, if last.t < hit.t then "early" else "late"
+	end
+	if last.result ~= "ok" then
+		return "rejected", nil, last.result
+	end
+	return "other"
+end
+
+-- `landing.t` = when the ball came down (or died) on the team's side; `tasks` / `presses` by defender id (in time
+-- order); `frame` = one frame's time (a task handed out within a frame of the delay is on time). Of the defenders that
+-- could reach it, the one that got furthest down MISS_REASONS (then the most slack) is blamed.
+function BotTeam.missAudit(
+	traj: Trajectory.Trajectory,
+	landing: { t: number, pos: Vector3 },
+	defenders: { AuditDefender },
+	tasks: { [number]: { AuditTask } },
+	presses: { [number]: { AuditPress } },
+	frame: number
+): Miss
+	local pts = lowSamples(traj, landing.t - traj.t0, 6)
+	local closest: AuditDefender? = nil
+	local closestSlack = -math.huge
+	local pick: Miss? = nil
+	local pickStage = 0
+	for _, d in defenders do
+		local slack, at, stand = defenderSlack(pts, traj.t0, d)
+		if slack > closestSlack then
+			closest, closestSlack = d, slack
+		end
+		if slack >= 0 then
+			local reason, by, detail = classify(
+				d,
+				pts[at],
+				stand,
+				pts,
+				traj.t0,
+				tasks[d.id] or {},
+				presses[d.id] or {},
+				defenders,
+				frame
+			)
+			local stage = STAGE[reason]
+			if pick == nil or stage > pickStage or (stage == pickStage and slack > pick.slack) then
+				pick = {
+					reachable = true,
+					bot = d.id,
+					reason = reason,
+					slack = slack,
+					studs = 0,
+					by = by,
+					detail = detail,
+				}
+				pickStage = stage
+			end
+		end
+	end
+	if pick then
+		return pick
+	end
+	return {
+		reachable = false,
+		bot = if closest then closest.id else nil,
+		reason = "unreachable",
+		slack = closestSlack,
+		studs = if closest and closestSlack > -math.huge then -closestSlack * closest.speed else math.huge,
+	}
 end
 
 -- T-090 team defence -------------------------------------------------------------------------------------------------

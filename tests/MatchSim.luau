@@ -100,6 +100,19 @@ export type Ball = {
 	spikePath: Trajectory?, -- T-089: on a server-resolved Block, the spike path it replaced (flown up to the entry)
 }
 
+-- T-094: what BotTeam.missAudit needs for the live ball: the defending team's roots at the contact, every task they
+-- were handed and every press they made until the ball came down (or another touch replaced it).
+export type Audit = {
+	version: number,
+	team: string, -- the defending team (the toucher's opponents)
+	hitter: number,
+	kind: string, -- the touch that sent the ball (Spike / Serve / Block / Set / Receive ...; "Stillpoint" = a pick)
+	defenders: { BotTeam.AuditDefender },
+	tasks: { [number]: { BotTeam.AuditTask } },
+	presses: { [number]: { BotTeam.AuditPress } },
+	seen: { [number]: any }, -- bot id -> the task table last copied (a new table = a new task)
+}
+
 export type Recount = {
 	team: string?,
 	count: number,
@@ -395,6 +408,7 @@ export type Sim = {
 	-- R-054 step 1: every bot's root when the current (non-spike) ball passed its apex (recording only).
 	peak: { version: number, t: number, pos: { [number]: Vector3 } }?,
 	commit: { version: number, at: number, done: boolean }?, -- T-090: the defence's take-off commit on the live set
+	audit: Audit?, -- T-094: the receiving team's view of the live ball since the last accepted touch (recording only)
 	onEvent: ((line: string, index: number) -> ())?, -- T-084: called per event (the replay stops at a mismatch)
 	onFrame: ((sim: Sim) -> ())?, -- T-086: called at the end of every frame (ReplayTrack fidelity test)
 }
@@ -729,8 +743,15 @@ local function endRally(sim: Sim, winner: string, reason: string, detail: string
 	end
 end
 
+-- T-094 (defined with the digreach / attack diagnostics below).
+local startAudit: (Sim, Bot, string) -> ()
+local finishAudit: (Sim, Vector3, string) -> ()
+
 local function landRally(sim: Sim, pos: Vector3, isIn: boolean, reason: string)
 	local side: string = Court.sideOf(pos)
+	if isIn then
+		finishAudit(sim, pos, side)
+	end
 	local winner = Rules.pointWinner(sim.rally, side :: any, isIn, reason :: any)
 	local expected = Checks.expectedWinner(sim.recount, side, isIn, reason)
 	if winner ~= expected then
@@ -797,6 +818,7 @@ local function commit(
 		finishPick(sim, nil, "touch")
 	end
 	setBall(sim, traj, kind, b.id, sim.game, ruleKind == "Serve")
+	startAudit(sim, b, if pickBlue ~= nil then "Stillpoint" else kind)
 	sim.touchesThisRally += 1
 	sim.lastTouch = { kind = kind, team = b.team, serve = ruleKind == "Serve", pickBlue = pickBlue }
 	bump(sim, "touch_" .. kind)
@@ -976,6 +998,147 @@ local function emitAttack(sim: Sim, b: Bot, traj: Trajectory, t: number)
 		fields[k] = v
 	end
 	emit(sim, "attack", fields)
+end
+
+-- T-094 missed-ball audit (recording only; never changes the match) ------------------------------------------------
+
+local function copyTask(task: Task, at: number): BotTeam.AuditTask
+	return {
+		kind = task.kind,
+		at = at,
+		goal = task.goal,
+		pressKind = task.pressKind,
+		diveAt = task.diveAt,
+		defence = task.defence,
+	}
+end
+
+startAudit = function(sim: Sim, b: Bot, kind: string)
+	if not sim.events or not sim.ball then
+		sim.audit = nil
+		return
+	end
+	local team = other(b.team)
+	local reaction = BotBrain.reaction(level(sim))
+	local views = view(sim)
+	local defs = BotBrain.defenders(views, team, reaction)
+	local ids = {}
+	for _, v in views do
+		if v.team == team then
+			table.insert(ids, v.id)
+		end
+	end
+	local defenders: { BotTeam.AuditDefender } = {}
+	for i, d in defs do
+		table.insert(defenders, { id = ids[i], pos = d.pos, speed = d.speed, delay = d.delay })
+	end
+	local a: Audit = {
+		version = (sim.ball :: Ball).version,
+		team = team,
+		hitter = b.id,
+		kind = kind,
+		defenders = defenders,
+		tasks = {},
+		presses = {},
+		seen = {},
+	}
+	sim.audit = a
+	for _, o in sim.bots do
+		if o.team == team then
+			a.tasks[o.id] = {}
+			a.presses[o.id] = {}
+			if o.task then
+				a.seen[o.id] = o.task
+				table.insert(a.tasks[o.id], copyTask(o.task, sim.game))
+			end
+		end
+	end
+end
+
+local function liveAudit(sim: Sim): Audit?
+	local a = sim.audit
+	local ball = sim.ball
+	if a and ball and ball.version == a.version then
+		return a
+	end
+	return nil
+end
+
+-- Copy every task handed to the defending team since the last frame (called after the planners, before the bots act).
+local function trackAudit(sim: Sim)
+	local a = liveAudit(sim)
+	if not a then
+		return
+	end
+	for _, o in sim.bots do
+		local task = o.task
+		if o.team == a.team and task and a.seen[o.id] ~= task then
+			a.seen[o.id] = task
+			table.insert(a.tasks[o.id], copyTask(task, sim.game))
+		end
+	end
+end
+
+-- A Receive / Dive press by a defender ("missed" until a request answers it), or a request's answer.
+local function auditPress(sim: Sim, b: Bot, kind: string, t: number, result: string?)
+	local a = liveAudit(sim)
+	if not a or b.team ~= a.team or (kind ~= "Receive" and kind ~= "Dive") then
+		return
+	end
+	local list = a.presses[b.id]
+	local last = list[#list]
+	if result and last and last.kind == kind and last.result == "missed" then
+		last.result = result
+	else
+		table.insert(list, { kind = kind, t = t, result = result or "missed" })
+	end
+end
+
+finishAudit = function(sim: Sim, pos: Vector3, side: string)
+	local a = sim.audit
+	sim.audit = nil
+	local ball = sim.ball
+	if not sim.events or not a or not ball or side ~= a.team then
+		return
+	end
+	if ball.version ~= a.version then
+		bump(sim, "missAuditSkipped") -- net / tape bounce since the touch: the audit's roots are for another path
+		return
+	end
+	if a.kind == "Stillpoint" then
+		bump(sim, "missAuditPick") -- a pick flight: the defenders are held passive by design (the map's own check)
+		return
+	end
+	-- The defenders could start only once the path reached them (T-089: a spike is visible a latency late).
+	local seenLate = math.max((ball.visibleAt or ball.traj.t0) - ball.traj.t0, 0)
+	local defenders = {}
+	for _, d in a.defenders do
+		table.insert(defenders, { id = d.id, pos = d.pos, speed = d.speed, delay = d.delay + seenLate })
+	end
+	local m = BotTeam.missAudit(
+		ball.traj,
+		{ t = ball.plan.landTime, pos = pos },
+		defenders,
+		a.tasks,
+		a.presses,
+		sim.dt
+	)
+	local who = if m.bot then sim.byId[m.bot] else nil
+	emit(sim, "miss", {
+		team = a.team,
+		hitter = a.hitter,
+		kind = a.kind,
+		bot = m.bot,
+		role = if who then who.role else nil,
+		reachable = m.reachable,
+		reason = m.reason,
+		slack = m.slack,
+		studs = m.studs,
+		by = m.by,
+		detail = m.detail,
+		landPos = pos,
+	})
+	bump(sim, if m.reachable then "missReachable" else "missUnreachable")
 end
 
 -- T-089 -------------------------------------------------------------------------------------------------------------
@@ -1975,6 +2138,7 @@ local function stepBot(sim: Sim, b: Bot, gPrev: number, g: number)
 					b.dive = { at = g, dir = task.diveDir or b.facing, start = b.pos, used = false }
 					b.facing = task.diveDir or b.facing
 					bump(sim, "dives")
+					auditPress(sim, b, "Dive", g, nil)
 					local pre = task.kind == "predive"
 					if pre then
 						bump(sim, "preDives")
@@ -1997,6 +2161,7 @@ local function stepBot(sim: Sim, b: Bot, gPrev: number, g: number)
 		task.pressAt = nil
 		b.press = { kind = kind, from = g, untilT = g + bufferOf(kind) }
 		emit(sim, "decision", { bot = b.id, action = "press", params = { kind = kind } })
+		auditPress(sim, b, kind, g, nil)
 	end
 	local press = b.press
 	if press and g > press.untilT then
@@ -2242,8 +2407,12 @@ local function stepBall(sim: Sim, gPrev: number, g: number)
 			end)
 			local outcome: { string } = {}
 			for i, c in cands do
+				local auditing = liveAudit(sim)
 				local result = request(sim, c.bot, c.kind, c.t, gPrev)
 				outcome[i] = result
+				if result ~= "ok" and auditing == sim.audit then
+					auditPress(sim, c.bot, c.kind, c.t, result)
+				end
 				if c.kind ~= "Block" and c.kind ~= "Dive" then
 					c.bot.press = nil
 				end
@@ -2407,6 +2576,7 @@ local function frameBody(sim: Sim)
 	if not sim.ended then
 		replan(sim)
 		commitCheck(sim)
+		trackAudit(sim)
 		for _, b in sim.bots do
 			stepBot(sim, b, gPrev, sim.game)
 		end
@@ -2460,6 +2630,7 @@ function MatchSim.rally(sim: Sim): string
 	sim.pick = nil
 	sim.freeze = nil
 	sim.lostSpike = {}
+	sim.audit = nil
 	sim.touchesThisRally = 0
 	sim.lastTouch = nil
 	sim.lastSide = 0

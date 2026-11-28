@@ -89,7 +89,15 @@ AP.conn = RS.RenderStepped:Connect(function()
 		if AP.phase == "idle" then
 			AP.phase = "chase"
 			AP.counts.chase += 1
-			log(string.format("chase%s marker (%.1f, %.1f) dist %.1f", second and "(2nd)" or "", m.X, m.Z, flat))
+			log(
+				string.format(
+					"chase%s marker (%.1f, %.1f) dist %.1f",
+					second and "(2nd)" or "",
+					m.X,
+					m.Z,
+					flat
+				)
+			)
 		end
 		if AP.phase == "chase" or AP.phase == "stance" then
 			if flat > 0.5 then

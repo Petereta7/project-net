@@ -114,9 +114,12 @@ export type ReplayResult = {
 	expected: string?,
 	got: string?,
 	events: number,
+	stopped: boolean?, -- T-094: stopFrame reached (every event before it matched)
+	sim: MatchSim.Sim?, -- with stopFrame: the replayed sim at that frame (its rally log, bots, ball)
 }
 
-function MatchRecord.replay(lines: { string }): ReplayResult
+-- `stopFrame` (T-094, tools/match_replay --stop): replay up to the first event at that frame and hand back the sim there.
+function MatchRecord.replay(lines: { string }, stopFrame: number?): ReplayResult
 	local okHeader, header = pcall(MatchLog.decode, lines[1] or "")
 	if not okHeader or type(header) ~= "table" or header.ev ~= "header" then
 		return { ok = false, reason = "header", line = 1, events = #lines }
@@ -144,17 +147,27 @@ function MatchRecord.replay(lines: { string }): ReplayResult
 	end
 	-- Stop at the first diverging event (index + 1: the header is line 1) instead of playing the match out.
 	local STOP = "MatchRecord.replay: mismatch"
+	local STOP_AT = "MatchRecord.replay: stop frame"
+	local stoppedAt: number? = nil
 	local again = MatchRecord.record(
 		MatchRecord.optionsOf(header),
 		header.length,
 		header.sha,
 		nil,
 		function(line: string, index: number)
+			local frame = if stopFrame then tonumber(string.match(line, '"frame":(%d+)')) else nil
+			if stopFrame and frame and frame >= stopFrame then
+				stoppedAt = index
+				error(STOP_AT, 0)
+			end
 			if lines[index + 1] ~= line then
 				error(STOP, 0)
 			end
 		end
 	)
+	if stoppedAt then
+		return { ok = true, events = stoppedAt - 1, stopped = true, sim = again.sim }
+	end
 	local line, expected, got = MatchLog.firstMismatch(lines, again.lines)
 	if line then
 		return {
@@ -201,6 +214,9 @@ export type Summary = {
 	},
 	-- R-055: the `attack` events (AttackProbe reports + hitter / team / contact).
 	probes: { any }?,
+	-- T-094: the `miss` events (BotTeam.missAudit per ball that came down untouched on a side, In only), with the
+	-- log's seed so each row replays (tools/match_replay <log> --stop <frame>).
+	misses: { any }?,
 }
 
 local function inc(c: { [string]: number }, key: string, n: number?)
@@ -222,12 +238,25 @@ function MatchRecord.summarise(logs: { { any } }): Summary
 	local contests = {}
 	local reach = {}
 	local probes = {}
+	local misses = {}
 	for _, events in logs do
 		inc(c, "matches")
 		local rally: any = nil
+		local seed = nil
 		for _, e in events do
 			local ev = e.ev
-			if ev == "rally" then
+			if ev == "header" then
+				seed = e.seed
+			elseif ev == "miss" then
+				inc(c, "audited")
+				if e.reachable then
+					inc(c, "missReachable")
+					inc(c, `miss_{e.reason}`)
+				end
+				local row = table.clone(e)
+				row.seed = seed
+				table.insert(misses, row)
+			elseif ev == "rally" then
 				rally = { serving = e.serving, start = e.t, touches = {}, freezes = {}, reach = {} }
 			elseif ev == "read" then
 				inc(c, "reads")
@@ -390,7 +419,14 @@ function MatchRecord.summarise(logs: { { any } }): Summary
 			end
 		end
 	end
-	return { counts = c, rejected = rejected, contests = contests, reach = reach, probes = probes }
+	return {
+		counts = c,
+		rejected = rejected,
+		contests = contests,
+		reach = reach,
+		probes = probes,
+		misses = misses,
+	}
 end
 
 local function pct(a: number?, b: number?): string
@@ -551,6 +587,121 @@ end
 -- that land in court: from where the defenders stood at contact, from the best spot reachable after the set's peak,
 -- and that without reaction. Plus the dig rate among the reachable ones.
 MatchRecord.REACH_BINS = { -1, -0.5, -0.25, 0, 0.25, 0.5 }
+
+-- T-094: the missed-reachable table (by reason, role and the touch that sent the ball), unreachable shortfalls,
+-- and the 10 clearest misses (most slack) with seed / frame.
+function MatchRecord.missReport(s: Summary): { string }
+	local c = s.counts
+	local rows = s.misses or {}
+	local out = {}
+	local reachable, unreachable = {}, {}
+	for _, m in rows do
+		table.insert(if m.reachable then reachable else unreachable, m)
+	end
+	table.insert(
+		out,
+		string.format(
+			"missed balls (T-094): %d balls came down In untouched on a side; reachable %d (%s of %d attacks, %s of those balls)",
+			#rows,
+			#reachable,
+			pct(#reachable, c.attacks),
+			c.attacks or 0,
+			pct(#reachable, #rows)
+		)
+	)
+	local function tally(key: string, list: { any }): { string }
+		local n: { [string]: number } = {}
+		local keys = {}
+		for _, m in list do
+			local k = tostring(m[key])
+			if n[k] == nil then
+				table.insert(keys, k)
+			end
+			n[k] = (n[k] or 0) + 1
+		end
+		table.sort(keys, function(a, b)
+			if n[a] ~= n[b] then
+				return n[a] > n[b]
+			end
+			return a < b
+		end)
+		local parts = {}
+		for _, k in keys do
+			table.insert(parts, string.format("%s %d (%s)", k, n[k], pct(n[k], #list)))
+		end
+		return parts
+	end
+	if #reachable > 0 then
+		table.insert(out, "  by reason: " .. table.concat(tally("reason", reachable), ", "))
+		local detailed = {}
+		for _, m in reachable do
+			if m.detail then
+				table.insert(detailed, { key = `{m.reason}:{m.detail}` })
+			end
+		end
+		if #detailed > 0 then
+			table.insert(out, "  details: " .. table.concat(tally("key", detailed), ", "))
+		end
+		table.insert(out, "  by role: " .. table.concat(tally("role", reachable), ", "))
+		table.insert(out, "  by sending touch: " .. table.concat(tally("kind", reachable), ", "))
+	end
+	if #unreachable > 0 then
+		local short = {}
+		for _, m in unreachable do
+			if type(m.studs) == "number" then
+				table.insert(short, m.studs)
+			end
+		end
+		table.sort(short)
+		local function q(f: number): number
+			return if #short > 0 then short[math.clamp(math.floor(f * #short) + 1, 1, #short)] else 0
+		end
+		table.insert(
+			out,
+			string.format(
+				"  unreachable %d: studs short p25 %.1f / median %.1f / p75 %.1f (by sending touch: %s)",
+				#unreachable,
+				q(0.25),
+				q(0.5),
+				q(0.75),
+				table.concat(tally("kind", unreachable), ", ")
+			)
+		)
+	end
+	table.sort(reachable, function(a, b)
+		if a.slack ~= b.slack then
+			return a.slack > b.slack
+		end
+		return a.frame < b.frame
+	end)
+	if #reachable > 0 then
+		table.insert(
+			out,
+			"  clearest 10 (most slack first; replay: tools/match_replay <log> --stop <frame>):"
+		)
+	end
+	for i = 1, math.min(10, #reachable) do
+		local m = reachable[i]
+		table.insert(
+			out,
+			string.format(
+				"    seed %s frame %d t %.3f: bot %s (%s) %s%s slack %.3f s%s, after %s by %s",
+				tostring(m.seed),
+				m.frame,
+				m.t,
+				tostring(m.bot),
+				tostring(m.role),
+				m.reason,
+				if m.detail then ":" .. m.detail else "",
+				m.slack,
+				if type(m.by) == "number" then string.format(" by %+.3f s", m.by) else "",
+				tostring(m.kind),
+				tostring(m.hitter)
+			)
+		)
+	end
+	return out
+end
 
 function MatchRecord.reachReport(s: Summary): { string }
 	local rows = {}

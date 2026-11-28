@@ -38,18 +38,14 @@ if replay then
 	local team = tonumber(process.args[4]) or teamSize(replay)
 	local practice = process.args[5] == "practice"
 	local safety = tonumber(string.match(process.args[6] or "", "^safety=([%d.]+)$") or "")
-	local ok, err = pcall(
-		MatchSim.run,
-		{
-			fps = fps,
-			teamSize = team,
-			seed = replay,
-			practice = practice,
-			mapBlockSafety = safety,
-			latency = latency,
-		},
-		rallies
-	)
+	local ok, err = pcall(MatchSim.run, {
+		fps = fps,
+		teamSize = team,
+		seed = replay,
+		practice = practice,
+		mapBlockSafety = safety,
+		latency = latency,
+	}, rallies)
 	print(if ok then "no violation" else tostring(err))
 	return
 end

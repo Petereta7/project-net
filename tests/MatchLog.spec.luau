@@ -357,4 +357,40 @@ return function(test)
 			expect.truthy(string.find(text, "dug when reachable at contact: 1 / 1", 1, true) ~= nil, text)
 		end
 	)
+	test(
+		"T-094: miss events carry a known reason and a consistent slack; --stop replays up to a miss's frame",
+		function()
+			local BotTeam = require("../src/shared/BotTeam")
+			local known: { [string]: boolean } = { unreachable = true }
+			for _, r in BotTeam.MISS_REASONS do
+				known[r] = true
+			end
+			local events = {}
+			local first: any = nil
+			for _, line in match6().lines do
+				local e = MatchLog.decode(line)
+				table.insert(events, e)
+				if e.ev == "miss" then
+					expect.truthy(known[e.reason], `reason {e.reason}`)
+					expect.equal(e.reachable, e.reason ~= "unreachable")
+					if e.reachable then
+						expect.truthy(e.slack >= 0, `reachable slack {e.slack}`)
+					else
+						expect.truthy(e.slack < 0, `unreachable slack {e.slack}`)
+					end
+					first = first or e
+				end
+			end
+			expect.truthy(first ~= nil, "12 rallies have at least one ball that came down untouched")
+			local s = MatchRecord.summarise({ events })
+			local text = table.concat(MatchRecord.missReport(s), "\n")
+			expect.truthy(string.find(text, "missed balls (T-094)", 1, true) ~= nil, text)
+			local r = MatchRecord.replay(match6().lines, first.frame)
+			expect.truthy(r.ok and r.stopped, `stopped: {r.reason}`)
+			expect.truthy(
+				r.sim ~= nil and (r.sim :: any).frame == first.frame,
+				"the sim is handed back at the miss's frame"
+			)
+		end
+	)
 end
