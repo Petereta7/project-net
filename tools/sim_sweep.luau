@@ -12,7 +12,9 @@
 --   --resume    run only the seeds with no log in --out yet (after a crashed worker or a dropped VM).
 --   --host      run the sweep on the cloud VM in .simhost (SIM_HOST / SIM_ZONE / allow_start; git-ignored):
 --               the exact local commit (must be pushed), every vCPU, logs + report copied back over scp into
---               .cache/sweeps/<sha>/<tag>-remote. A VM this run started is stopped afterwards (--no-stop keeps it).
+--               .cache/sweeps/<sha>/<tag>-remote. The VM is shared (T-105): each run uses its own git worktree, sweeps
+--               queue on a VM-wide lock, and the last sweep out stops a VM a sweep started (--no-stop keeps it; a VM
+--               the human started is never stopped).
 -- Writes <out>/w<k>/match-<seed>-<fps>.jsonl, <out>/w<k>.log (worker output) and <out>/report.txt.
 -- Exits 1 if a seed is missing or a worker failed (the report names them), 2 on bad arguments.
 local roblox = require("@lune/roblox") :: any
@@ -225,6 +227,29 @@ local function runRemote(o: SimSweep.Options, sha: string): number
 		return 2
 	end
 	local allowStart = cfg.allow_start == "true"
+	-- T-105 part 2: this run's id on the shared VM (lease, worktree, remote output, /tmp names).
+	local runId = `{sha}-{nowMs()}-{math.random(1000, 9999)}`
+	fs.writeDir(`.cache/sweeps/{sha}`)
+	local ctlPath = `.cache/sweeps/{sha}/ctl-{runId}.sh`
+	fs.writeFile(ctlPath, SimSweep.ctlScript(runId))
+	-- Uploaded on every call: a VM restarted mid-run may have lost /tmp.
+	RUNNER.ctl = function(action: string): (boolean, string)
+		local remote = `/tmp/sweep-ctl-{runId}.sh`
+		local up, upMsg = gcloud({ "compute", "scp", ctlPath, `{host}:{remote}`, "--zone", zone, "--quiet" })
+		if not up then
+			return false, upMsg
+		end
+		return gcloud({
+			"compute",
+			"ssh",
+			host,
+			"--zone",
+			zone,
+			"--quiet",
+			"--command",
+			`sudo -iu sim bash {remote} {action}`,
+		})
+	end
 	local full = git({ "rev-parse", "HEAD" }) or ""
 	git({ "fetch", "-q", "origin" })
 	local remotes = git({ "branch", "-r", "--contains", full })
@@ -247,14 +272,13 @@ local function runRemote(o: SimSweep.Options, sha: string): number
 		o.noStop,
 		function(ctx): Done | number
 			local tag = `s{o.seed0}-n{o.matches}-f{o.fps}-w{if o.workers then tostring(o.workers) else "all"}`
-			local remoteOut = `.cache/sweeps/{sha}/{tag}-remote`
-			local localOut = o.out or remoteOut
-			local tar = `sweep-{sha}-{tag}.tgz`
-			local scriptName = `sweep-{sha}-{tag}.sh`
-			fs.writeDir(`.cache/sweeps/{sha}`)
+			local remoteOut = SimSweep.remoteOutOf(runId)
+			local localOut = o.out or `.cache/sweeps/{sha}/{tag}-remote`
+			local tar = `sweep-{tag}-{runId}.tgz`
+			local scriptName = `sweep-{tag}-{runId}.sh`
 			local remoteParams: string? = nil
 			if o.params then
-				remoteParams = `/tmp/sweep-{sha}-{tag}-params.json`
+				remoteParams = `/tmp/sweep-{tag}-{runId}-params.json`
 				local ok, msg =
 					gcloud({ "compute", "scp", o.params, `{host}:{remoteParams}`, "--zone", zone, "--quiet" })
 				if not ok then
@@ -269,7 +293,7 @@ local function runRemote(o: SimSweep.Options, sha: string): number
 			while attempt < 3 and not remoteOk do
 				attempt += 1
 				local scriptPath = `.cache/sweeps/{sha}/{scriptName}`
-				fs.writeFile(scriptPath, SimSweep.remoteScript(full, ro, remoteOut, tar, remoteParams))
+				fs.writeFile(scriptPath, SimSweep.remoteScript(full, ro, remoteOut, tar, remoteParams, runId))
 				local up, upMsg = gcloud({
 					"compute",
 					"scp",

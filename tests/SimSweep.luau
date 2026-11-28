@@ -333,17 +333,32 @@ local function word(s: string): string
 	return s
 end
 
+-- T-105 part 2: the VM is shared by every coder's sweeps. Each run has an id (`runId`, a plain word); its lease is
+-- LEASE_DIR/<runId>, its git worktree RUN_DIR/<runId> and its remote output RUN_DIR/<runId>.out.
+SimSweep.LEASE_DIR = "/home/sim/leases"
+SimSweep.RUN_DIR = "/home/sim/runs"
+SimSweep.MARKER = "/home/sim/leases/.sweep-started" -- a sweep started this VM (so the last sweep out stops it)
+SimSweep.LEASE_STALE_S = 3 * 3600 -- a lease this old with no live PID is stale
+
+-- The remote output folder of a run (outside its worktree, so a retry's --resume still finds the first attempt's logs).
+function SimSweep.remoteOutOf(runId: string): string
+	return `{SimSweep.RUN_DIR}/{word(runId)}.out`
+end
+
 -- The remote sweep as a bash script (uploaded to /tmp and run as the `sim` user, so nothing goes through cmd / ssh
--- quoting). Checks out the exact commit (detached), installs the tools, runs this same sweep with every vCPU into
--- `remoteOut`, then packs it into /tmp/<tar> (readable by the ssh user, who copies it back with scp). A failed sweep
--- still packs what it made (the caller resumes the rest). The checkout goes back to main on exit, so the boot script's
--- pull keeps working.
+-- quoting). T-105 part 2: it refreshes its lease (PID = this script), queues on a VM-wide flock (two sweeps queue
+-- instead of each getting half the cores), adds its own detached `git worktree` at the exact commit under RUN_DIR (the
+-- main checkout at REMOTE_DIR is only fetched, never moved), installs the tools, runs this same sweep with every vCPU
+-- into `remoteOut`, then packs it into /tmp/<tar> (readable by the ssh user, who copies it back with scp). A failed
+-- sweep still packs what it made (the caller resumes the rest). On exit the worktree is removed and the lease's PID is
+-- cleared (the lease itself stays until the caller's `release`).
 function SimSweep.remoteScript(
 	sha: string,
 	o: Options,
 	remoteOut: string,
 	tar: string,
-	params: string?
+	params: string?,
+	runId: string
 ): string
 	assert(string.match(sha, "^%x+$"), "SimSweep.remoteScript: sha must be hex")
 	local sweep = {
@@ -374,14 +389,31 @@ function SimSweep.remoteScript(
 	if o.resume then
 		table.insert(sweep, "--resume")
 	end
+	local main = SimSweep.REMOTE_DIR
+	local run = `{SimSweep.RUN_DIR}/{word(runId)}`
 	return table.concat({
 		"#!/bin/bash",
-		"# T-095 remote sweep (written by tools/sim_sweep; safe to delete)",
+		"# T-095 / T-105 remote sweep (written by tools/sim_sweep; safe to delete)",
 		'export PATH="$HOME/.rokit/bin:$PATH"',
-		`cd {SimSweep.REMOTE_DIR} || exit 3`,
-		"trap 'git checkout -q main' EXIT",
-		"git fetch -q origin || exit 4",
-		`git checkout -q --detach {sha} || exit 5`,
+		`LEASE={SimSweep.LEASE_DIR}/{word(runId)}`,
+		`RUN={run}`,
+		`mkdir -p {SimSweep.LEASE_DIR} {SimSweep.RUN_DIR} || exit 3`,
+		'echo "$$" > "$LEASE"',
+		"cleanup() {",
+		"  cd / || true",
+		`  git -C {main} worktree remove --force "$RUN" >/dev/null 2>&1`,
+		'  rm -rf "$RUN"',
+		`  git -C {main} worktree prune >/dev/null 2>&1`,
+		'  if [ -e "$LEASE" ]; then echo 0 > "$LEASE"; fi',
+		"}",
+		"trap cleanup EXIT",
+		`exec 9>{SimSweep.LEASE_DIR}/.sweep.lock`,
+		'if ! flock -n 9; then echo "sim_sweep: waiting for another sweep (VM-wide lock)"; flock 9; fi',
+		`git -C {main} fetch -q origin || exit 4`,
+		'rm -rf "$RUN"',
+		`git -C {main} worktree prune >/dev/null 2>&1`,
+		`git -C {main} worktree add -q --detach "$RUN" {sha} || exit 5`,
+		'cd "$RUN" || exit 3',
 		"rokit install --no-trust-check >/dev/null || exit 6",
 		`mkdir -p {word(remoteOut)}`,
 		table.concat(sweep, " "),
@@ -392,12 +424,100 @@ function SimSweep.remoteScript(
 	}, "\n")
 end
 
+-- The lease control script (run as `sim`: `bash <script> lease|mark|unmark|release`). Lease writes and the release
+-- listing take a lock on LEASE_DIR so two runs' releases see each other. `release` drops this run's lease, worktree,
+-- output and /tmp files, then prints one `lease <id> <age s> <pid alive 0|1>` line per OTHER lease, `marker 0|1` and
+-- `end` (parsed by SimSweep.parseRelease; SimSweep.stopDecision decides).
+function SimSweep.ctlScript(runId: string): string
+	local id = word(runId)
+	local dir = SimSweep.LEASE_DIR
+	return table.concat({
+		"#!/bin/bash",
+		"# T-105 sim VM lease control (written by tools/sim_sweep; safe to delete)",
+		`mkdir -p {dir} {SimSweep.RUN_DIR} || exit 3`,
+		`exec 8>{dir}/.lease.lock`,
+		"flock 8",
+		`LEASE={dir}/{id}`,
+		'case "$1" in',
+		'  lease) echo 0 > "$LEASE" ;;',
+		`  mark) touch {SimSweep.MARKER} ;;`,
+		`  unmark) rm -f {SimSweep.MARKER} ;;`,
+		"  release)",
+		'    rm -f "$LEASE"',
+		`    rm -rf {SimSweep.RUN_DIR}/{id} {SimSweep.RUN_DIR}/{id}.out /tmp/sweep-*{id}*`,
+		`    git -C {SimSweep.REMOTE_DIR} worktree prune >/dev/null 2>&1`,
+		"    now=$(date +%s)",
+		`    for f in {dir}/*; do`,
+		'      [ -f "$f" ] || continue',
+		'      pid=$(head -n 1 "$f" 2>/dev/null)',
+		"      alive=0",
+		'      if [ -n "$pid" ] && [ "$pid" -gt 0 ] 2>/dev/null && kill -0 "$pid" 2>/dev/null; then alive=1; fi',
+		'      echo "lease $(basename "$f") $((now - $(stat -c %Y "$f"))) $alive"',
+		"    done",
+		`    if [ -e {SimSweep.MARKER} ]; then echo "marker 1"; else echo "marker 0"; fi`,
+		'    echo "end" ;;',
+		'  *) echo "usage: lease|mark|unmark|release"; exit 2 ;;',
+		"esac",
+		"",
+	}, "\n")
+end
+
+export type Lease = { id: string, age: number, alive: boolean }
+export type ReleaseInfo = { leases: { Lease }, marker: boolean }
+
+-- The `release` output (ssh noise around it is ignored); nil if it never got to `end` (cut off / failed).
+function SimSweep.parseRelease(text: string): ReleaseInfo?
+	local info: ReleaseInfo = { leases = {}, marker = false }
+	local ended = false
+	for line in string.gmatch(text, "[^\r\n]+") do
+		local id, age, alive = string.match(line, "^lease%s+(%S+)%s+(%-?%d+)%s+([01])%s*$")
+		if id then
+			table.insert(info.leases, { id = id, age = tonumber(age) :: number, alive = alive == "1" })
+		elseif string.match(line, "^marker%s+1%s*$") then
+			info.marker = true
+		elseif string.match(line, "^end%s*$") then
+			ended = true
+		end
+	end
+	return if ended then info else nil
+end
+
+-- A lease is live while its PID runs, or (between a run's remote steps, when no script runs) for LEASE_STALE_S after
+-- its last write.
+function SimSweep.leaseLive(l: Lease): boolean
+	return l.alive or l.age < SimSweep.LEASE_STALE_S
+end
+
+-- Stop the VM when this run leaves? Only when no other live lease exists, and only a VM a sweep started (the marker, or
+-- this run itself). A VM the human started is never stopped. `info` nil = the VM could not be asked: fall back to
+-- R-078 (stop only what this run started, so a dropped ssh can't leave credits burning).
+function SimSweep.stopDecision(info: ReleaseInfo?, startedByMe: boolean): (boolean, string)
+	if info == nil then
+		return startedByMe,
+			if startedByMe
+				then "could not read the leases; this run started it"
+				else "could not read the leases"
+	end
+	for _, l in info.leases do
+		if SimSweep.leaseLive(l) then
+			return false, `another sweep holds a live lease ({l.id})`
+		end
+	end
+	if info.marker or startedByMe then
+		return true, "last sweep out, and a sweep started it"
+	end
+	return false, "it was started by hand"
+end
+
 -- The VM lifecycle (R-078), with gcloud / waiting / the clock / printing injected so the rows can stub them.
 export type Runner = {
 	gcloud: ({ string }) -> (boolean, string),
 	wait: (number) -> (),
 	now: () -> number, -- ms
 	log: (string) -> (),
+	-- T-105: run the lease control script on the VM (`lease` / `mark` / `unmark` / `release`); nil = no leases (R-078
+	-- behaviour: stop exactly what this run started).
+	ctl: ((string) -> (boolean, string))?,
 }
 
 export type VmCtx = { started: boolean } -- `started`: this sweep started the VM (so it stops it)
@@ -426,6 +546,9 @@ function SimSweep.startVm(r: Runner, ctx: VmCtx, host: string, zone: string): bo
 				end
 				r.wait(10)
 			end
+			if r.ctl then
+				r.ctl("mark") -- a sweep started it: the last sweep out stops it
+			end
 			return true
 		end
 		r.wait(wait)
@@ -435,8 +558,9 @@ function SimSweep.startVm(r: Runner, ctx: VmCtx, host: string, zone: string): bo
 end
 
 -- Run `body` with the VM up. `noVm(reason)` runs instead when it isn't RUNNING and may not / could not be started.
--- On EVERY exit (a result, an early return, an error) a VM this call started is stopped (or, with noStop, a loud
--- reminder that it is still running is printed); then the result is returned or the error re-raised.
+-- T-105: once the VM is up this run takes a lease; on EVERY exit (a result, an early return, an error) it releases it
+-- and stops the VM only if SimSweep.stopDecision says so (no other live lease, and a sweep started it); with noStop a
+-- loud reminder is printed instead. Then the result is returned or the error re-raised.
 function SimSweep.withVm<T>(
 	r: Runner,
 	host: string,
@@ -447,6 +571,7 @@ function SimSweep.withVm<T>(
 	noVm: (string) -> T
 ): T
 	local ctx: VmCtx = { started = false }
+	local up = false
 	local ok, result = pcall(function(): T
 		local status = SimSweep.vmStatus(r, host, zone)
 		if status ~= "RUNNING" then
@@ -457,14 +582,32 @@ function SimSweep.withVm<T>(
 				return noVm(`{host} did not start in 10 min`)
 			end
 		end
+		up = true
+		if r.ctl then
+			r.ctl("lease")
+		end
 		return body(ctx)
 	end)
-	if ctx.started then
-		if noStop then
+	if up or ctx.started then
+		local stop, why
+		local ctl = r.ctl
+		if up and ctl then
+			local okc, out = ctl("release")
+			stop, why = SimSweep.stopDecision(if okc then SimSweep.parseRelease(out) else nil, ctx.started)
+		else
+			stop, why =
+				ctx.started, if ctx.started then "this run started it" else "this run did not start it"
+		end
+		if not stop then
+			r.log(`sim_sweep: leaving {host} running: {why}`)
+		elseif noStop then
 			r.log(`sim_sweep: !!! {host} is STILL RUNNING (--no-stop) and billing credits: stop it with`)
 			r.log(`sim_sweep: !!!   gcloud compute instances stop {host} --zone {zone}`)
 		else
-			r.log(`sim_sweep: stopping {host} (this run started it)`)
+			if up and ctl then
+				ctl("unmark")
+			end
+			r.log(`sim_sweep: stopping {host} ({why})`)
 			r.gcloud({ "compute", "instances", "stop", host, "--zone", zone, "--quiet" })
 		end
 	end

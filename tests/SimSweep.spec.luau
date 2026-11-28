@@ -62,6 +62,38 @@ local function stubRunner(status: string): (SimSweep.Runner, { calls: { string }
 	return r, rec
 end
 
+-- T-105: a stub of the VM-side lease control. `others` = the other runs' leases as the VM would list them; `marker`
+-- = a sweep started the VM. Every action is recorded in rec.calls as "ctl <action>".
+local function withLeases(
+	r: SimSweep.Runner,
+	rec: { calls: { string }, logs: { string } },
+	others: { SimSweep.Lease },
+	marker: boolean
+): { marker: boolean, mine: boolean }
+	local vm = { marker = marker, mine = false }
+	r.ctl = function(action: string): (boolean, string)
+		table.insert(rec.calls, "ctl " .. action)
+		if action == "lease" then
+			vm.mine = true
+		elseif action == "mark" then
+			vm.marker = true
+		elseif action == "unmark" then
+			vm.marker = false
+		elseif action == "release" then
+			vm.mine = false
+			local lines = { "Warning: some ssh banner" }
+			for _, l in others do
+				table.insert(lines, `lease {l.id} {l.age} {if l.alive then 1 else 0}`)
+			end
+			table.insert(lines, if vm.marker then "marker 1" else "marker 0")
+			table.insert(lines, "end")
+			return true, table.concat(lines, "\n")
+		end
+		return true, ""
+	end
+	return vm
+end
+
 local function count(list: { string }, item: string): number
 	local n = 0
 	for _, v in list do
@@ -303,33 +335,233 @@ return function(test)
 		expect.equal(t.allow_start, "true")
 	end)
 
-	test("remoteScript: exact commit, every vCPU, packs even a failed run, refuses unsafe words", function()
-		local o = opts({ "--matches", "400", "--latency", "0.06", "--arg", "stillpoint=0" })
-		local s = SimSweep.remoteScript(
-			"abc123f",
-			o,
-			".cache/sweeps/abc123f/x-remote",
-			"sweep-x.tgz",
-			"/tmp/p.json"
-		)
-		expect.truthy(string.find(s, "git checkout -q --detach abc123f", 1, true) ~= nil)
-		expect.truthy(string.find(s, "trap 'git checkout -q main' EXIT", 1, true) ~= nil)
-		expect.truthy(string.find(s, "--all-cores", 1, true) ~= nil)
-		expect.truthy(string.find(s, "--matches 400", 1, true) ~= nil)
-		expect.truthy(string.find(s, "--params /tmp/p.json", 1, true) ~= nil)
-		expect.truthy(string.find(s, "--arg stillpoint=0", 1, true) ~= nil)
-		-- the tar comes after the sweep without `&&`, so a failed sweep still packs its logs
-		local sweepAt = string.find(s, "lune run tools/sim_sweep", 1, true) :: number
-		local tarAt = string.find(s, "tar czf", 1, true) :: number
-		expect.truthy(tarAt > sweepAt)
-		expect.truthy(string.find(string.sub(s, sweepAt, tarAt), "&&", 1, true) == nil)
-		expect.throws(function()
-			SimSweep.remoteScript("abc123f", o, "x; rm -rf ~", "t.tgz", nil)
-		end)
-		expect.throws(function()
-			SimSweep.remoteScript("HEAD; true", o, "x", "t.tgz", nil)
-		end)
-	end)
+	test(
+		"remoteScript: exact commit in its own worktree, every vCPU, packs a failed run, no unsafe words",
+		function()
+			local o = opts({ "--matches", "400", "--latency", "0.06", "--arg", "stillpoint=0" })
+			local runId = "abc123f-1700000000000-4242"
+			local out = SimSweep.remoteOutOf(runId)
+			local s = SimSweep.remoteScript("abc123f", o, out, "sweep-x.tgz", "/tmp/p.json", runId)
+			local main = SimSweep.REMOTE_DIR
+			-- T-105 (a): its own detached worktree at the exact commit; the main checkout is only fetched, never moved
+			expect.truthy(
+				string.find(s, `git -C {main} worktree add -q --detach "$RUN" abc123f`, 1, true) ~= nil
+			)
+			expect.truthy(string.find(s, `RUN={SimSweep.RUN_DIR}/{runId}`, 1, true) ~= nil)
+			expect.truthy(string.find(s, `worktree remove --force "$RUN"`, 1, true) ~= nil)
+			expect.truthy(string.find(s, "trap cleanup EXIT", 1, true) ~= nil)
+			expect.truthy(string.find(s, "checkout", 1, true) == nil)
+			expect.truthy(string.find(s, `cd {main}`, 1, true) == nil)
+			-- the output lives outside the worktree (a retry's --resume still finds it)
+			expect.truthy(string.find(out, SimSweep.RUN_DIR, 1, true) == 1)
+			expect.truthy(string.find(s, `--out {out}`, 1, true) ~= nil)
+			-- (b) the VM-wide lock, taken before the fetch, with the queue message
+			local lockAt = string.find(s, "flock -n 9", 1, true) :: number
+			expect.truthy(lockAt ~= nil)
+			expect.truthy(string.find(s, "waiting for another sweep", 1, true) ~= nil)
+			expect.truthy(lockAt < (string.find(s, "fetch -q origin", 1, true) :: number))
+			-- (c) the lease carries this script's PID, written before the lock wait (a queued run holds a lease)
+			local leaseAt = string.find(s, 'echo "$$" > "$LEASE"', 1, true) :: number
+			expect.truthy(leaseAt ~= nil and leaseAt < lockAt)
+			expect.throws(function()
+				SimSweep.remoteScript("abc123f", o, "x", "t.tgz", nil, "id; reboot")
+			end)
+			expect.truthy(string.find(s, "--all-cores", 1, true) ~= nil)
+			expect.truthy(string.find(s, "--matches 400", 1, true) ~= nil)
+			expect.truthy(string.find(s, "--params /tmp/p.json", 1, true) ~= nil)
+			expect.truthy(string.find(s, "--arg stillpoint=0", 1, true) ~= nil)
+			-- the tar comes after the sweep without `&&`, so a failed sweep still packs its logs
+			local sweepAt = string.find(s, "lune run tools/sim_sweep", 1, true) :: number
+			local tarAt = string.find(s, "tar czf", 1, true) :: number
+			expect.truthy(tarAt > sweepAt)
+			expect.truthy(string.find(string.sub(s, sweepAt, tarAt), "&&", 1, true) == nil)
+			expect.throws(function()
+				SimSweep.remoteScript("abc123f", o, "x; rm -rf ~", "t.tgz", nil, runId)
+			end)
+			expect.throws(function()
+				SimSweep.remoteScript("HEAD; true", o, "x", "t.tgz", nil, runId)
+			end)
+		end
+	)
+
+	test(
+		"T-105 ctlScript + parseRelease: release lists the other leases, the marker and an end line",
+		function()
+			local c = SimSweep.ctlScript("r1")
+			expect.truthy(string.find(c, "flock 8", 1, true) ~= nil)
+			expect.truthy(string.find(c, 'rm -f "$LEASE"', 1, true) ~= nil)
+			expect.truthy(string.find(c, `touch {SimSweep.MARKER}`, 1, true) ~= nil)
+			expect.throws(function()
+				SimSweep.ctlScript("r1 && halt")
+			end)
+			local info = SimSweep.parseRelease("banner\nlease r2 120 1\r\nlease r3 99999 0\nmarker 1\nend\n")
+			assert(info)
+			expect.equal(#info.leases, 2)
+			expect.equal(info.leases[1].id, "r2")
+			expect.equal(info.leases[1].alive, true)
+			expect.equal(info.leases[2].age, 99999)
+			expect.equal(info.leases[2].alive, false)
+			expect.equal(info.marker, true)
+			-- cut off before `end` = unknown, not "no leases"
+			expect.equal(SimSweep.parseRelease("lease r2 120 1\nmarker 0\n"), nil)
+		end
+	)
+
+	test(
+		"T-105 leases: my lease only -> stop; another live lease -> no stop; only a stale lease -> stop",
+		function()
+			local H = SimSweep.LEASE_STALE_S
+			-- my lease only (this run started the VM)
+			local r, rec = stubRunner("TERMINATED")
+			local vm = withLeases(r, rec, {}, false)
+			SimSweep.withVm(r, "vm", "z", true, false, function(_ctx): number
+				expect.truthy(vm.mine)
+				expect.truthy(vm.marker) -- startVm marked it
+				return 0
+			end, function(): number
+				return 2
+			end)
+			expect.equal(count(rec.calls, "ctl lease"), 1)
+			expect.equal(count(rec.calls, "ctl release"), 1)
+			expect.equal(count(rec.calls, "instances stop"), 1)
+			expect.equal(vm.marker, false) -- unmarked before the stop
+			expect.equal(vm.mine, false)
+			-- another live lease: a running script (PID alive, any age) or one between remote steps (young, no PID)
+			local others: { SimSweep.Lease } = {
+				{ id = "b", age = 5 * H, alive = true },
+				{ id = "b", age = 60, alive = false },
+			}
+			for _, other in others do
+				local r2, rec2 = stubRunner("TERMINATED")
+				local vm2 = withLeases(r2, rec2, { other }, false)
+				SimSweep.withVm(r2, "vm", "z", true, false, function(_ctx): number
+					return 0
+				end, function(): number
+					return 2
+				end)
+				expect.equal(count(rec2.calls, "instances stop"), 0)
+				expect.equal(vm2.marker, true) -- kept: the other sweep is now the last one out
+			end
+			-- only a stale lease (older than 3 h, no live PID): stop
+			local r3, rec3 = stubRunner("TERMINATED")
+			withLeases(r3, rec3, { { id = "old", age = H + 1, alive = false } }, false)
+			SimSweep.withVm(r3, "vm", "z", true, false, function(_ctx): number
+				return 0
+			end, function(): number
+				return 2
+			end)
+			expect.equal(count(rec3.calls, "instances stop"), 1)
+		end
+	)
+
+	test(
+		"T-105 leases: a human-started VM is never stopped; the last sweep out stops one a sweep started",
+		function()
+			-- running at the start, no marker: the human started it
+			local r, rec = stubRunner("RUNNING")
+			withLeases(r, rec, {}, false)
+			SimSweep.withVm(r, "vm", "z", true, false, function(_ctx): number
+				return 0
+			end, function(): number
+				return 2
+			end)
+			expect.equal(count(rec.calls, "instances start"), 0)
+			expect.equal(count(rec.calls, "instances stop"), 0)
+			-- running at the start, but another sweep started it (marker) and has left: this run is the last one out
+			local r2, rec2 = stubRunner("RUNNING")
+			local vm2 = withLeases(
+				r2,
+				rec2,
+				{ { id = "gone", age = SimSweep.LEASE_STALE_S * 2, alive = false } },
+				true
+			)
+			SimSweep.withVm(r2, "vm", "z", true, false, function(_ctx): number
+				return 0
+			end, function(): number
+				return 2
+			end)
+			expect.equal(count(rec2.calls, "instances stop"), 1)
+			expect.equal(vm2.marker, false)
+			-- two overlapping runs on one VM: A started it, B joined; B leaves first (keeps it), A leaves last (stops it)
+			local shared = { marker = true } -- A's startVm marked it
+			local leases: { [string]: boolean } = {}
+			local stops = 0
+			local function runner(id: string): SimSweep.Runner
+				local one, _ = stubRunner("RUNNING")
+				one.gcloud = function(args: { string }): (boolean, string)
+					local verb = args[2] .. " " .. args[3]
+					if verb == "instances stop" then
+						stops += 1
+					end
+					return true, if verb == "instances describe" then "RUNNING" else ""
+				end
+				one.ctl = function(action: string): (boolean, string)
+					if action == "lease" then
+						leases[id] = true
+					elseif action == "unmark" then
+						shared.marker = false
+					elseif action == "release" then
+						leases[id] = nil
+						local lines = {}
+						for other in leases do
+							table.insert(lines, `lease {other} 10 1`)
+						end
+						table.insert(lines, if shared.marker then "marker 1" else "marker 0")
+						table.insert(lines, "end")
+						return true, table.concat(lines, "\n")
+					end
+					return true, ""
+				end
+				return one
+			end
+			SimSweep.withVm(runner("A"), "vm", "z", true, false, function(_ctx): number
+				SimSweep.withVm(runner("B"), "vm", "z", true, false, function(_ctx2): number
+					expect.truthy(leases.A and leases.B)
+					return 0
+				end, function(): number
+					return 2
+				end)
+				expect.equal(stops, 0) -- B left while A still ran
+				return 0
+			end, function(): number
+				return 2
+			end)
+			expect.equal(stops, 1)
+			expect.equal(shared.marker, false)
+		end
+	)
+
+	test(
+		"T-105 leases: an unreadable release falls back to R-078 (stop only what this run started)",
+		function()
+			local r, rec = stubRunner("TERMINATED")
+			withLeases(r, rec, {}, false)
+			local inner = r.ctl :: (string) -> (boolean, string)
+			r.ctl = function(action: string): (boolean, string)
+				if action == "release" then
+					return false, "ssh: connection reset"
+				end
+				return inner(action)
+			end
+			SimSweep.withVm(r, "vm", "z", true, false, function(_ctx): number
+				return 0
+			end, function(): number
+				return 2
+			end)
+			expect.equal(count(rec.calls, "instances stop"), 1)
+			-- running at the start (not ours) and the listing cut off: no stop
+			local r2, rec2 = stubRunner("RUNNING")
+			r2.ctl = function(_action: string): (boolean, string)
+				return true, "lease x 1 1\n" -- no end line
+			end
+			SimSweep.withVm(r2, "vm", "z", true, false, function(_ctx): number
+				return 0
+			end, function(): number
+				return 2
+			end)
+			expect.equal(count(rec2.calls, "instances stop"), 0)
+		end
+	)
 
 	test(
 		"R-078: an early return after the VM was started (params upload failed) still stops it, once",
