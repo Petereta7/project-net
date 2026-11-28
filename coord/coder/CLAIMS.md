@@ -93,3 +93,4 @@ T-104 part 0 (Studio: player running-jump profile, W held vs released, apex, car
 T-099 part 1 (tools/heatmap.luau + defenders in attack event + pre-dive decisions; pure, sim) claimed by B @ 2026-11-28 09:10 PST
 R-076 (BotInterp start-from-rest step + KEEP vs delay range + Studio pose-vs-drawn-root row) claimed by A @ 2026-11-28 09:08 local
 R-075 Studio row (Bots6 spectate 20 sets: blockers still go up on most attacks, 0 new rejections) claimed by A @ 2026-11-28 09:29 local
+R-073 (continuous server block resolve + stamped block flags in RootReport + human hitter paths) claimed by B @ 2026-11-28 17:40 PST
