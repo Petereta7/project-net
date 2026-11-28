@@ -10,6 +10,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 2:30 PM PST Nov 28 LIVE: offered Fast / Middle / Full bot scope; the human chose "keep it the way it is now" = the FULL bot-intelligence list within the prototype scope (2–3 weeks). Don't re-offer cuts.
 - 2:25 PM PST Nov 28 LIVE: PROTOTYPE SCOPE (human). Order: bot intelligence → lane C → animation only. OUT: M5 techniques (Stillpoint frozen), M7, anti-exploit (R-045 / R-058 / R-068 deferred), VFX / SFX / UI. Hardening = functional only. Written into ROADMAP (top), TASKS (scope line), REVIEWS (defer markers), HUMAN priorities. The Blender VFX pilot question is moot. Don't plan out-of-scope items.
 - 2:25 PM PST Nov 28: T-087 2 s buffered start ACCEPTED (A, d13508c). Confirm CI run 46196437061 with actions_get get_workflow_run. Don't use actions_list for this: it ignores filters and returns 30 runs. A's next item: Studio fps during a sweep → T-098 light Bots6 row → T-099 part 2 client (after C). Last reviewed ead84bf.
 - 2:20 PM PST Nov 28: T-105 part 2 ACCEPTED IN CODE (C, cb7c530, CI green). R-081: a dead PID shouldn't count as a live lease for 3 h. C is now on T-093 (claimed 2:14); R-081 + the live check come after B's clone is past cb7c530. Last reviewed 66cea0d. Next R-082.
