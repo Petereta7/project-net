@@ -5929,3 +5929,30 @@ client, 0 rejections in BotDebug stats, `IncomingReplicationLag` restored to 0 (
 - **Checks:** stylua ✅ · selene 0 / 0 / 0 ✅ · `lune run tests/run` 70 specs, 806 passed, 0 failed ✅ (after the rebase onto B's R-066; new: Reconcile offset catch-up) ·
   rojo build ✅ · `tools/analyze.sh` ✅ (only the old PlaceOwner deprecation warning).
 - **Next for A:** R-056 + R-057 (second human in Bots mode + human view).
+
+### R-067 Studio check — Pass ✅: RootReport arrives at 60 / s on an `UnreliableRemoteEvent`; touch-class claims are not delayed by the stream at 100 ms + 0.5 % loss; no code change (Coder A)
+Play Solo, Rojo synced (checked in Edit: `NetNames` + R-072's `Reconcile.offsetAt` present). I started and stopped Play. Network knobs read
+0 / 0 / 0 before and restored to 0 after (read back). Probes were temporary runtime instances (`ReplicatedStorage.__R067Probe`, destroyed
+after); nothing in `src/`.
+
+- **Classes:** `RootReport` = `UnreliableRemoteEvent`; `TouchRequest` / `ActionState` / `BallTrajectory` = `RemoteEvent`. 22 reliable, 1 unreliable.
+- **Stream rate (RootReportDebug `stats`, Δreceived / Δt):** lag 0: **60.0 / s** received, 60.0 accepted, 0 dropped / fails / fallbacks, 60 fps.
+  At outbound 100 ms + 0.5 % loss (Studio's max loss): **59.5 / s** received = accepted, 0 dropped / fails / fallbacks over 63 s.
+- **Claims vs the stream** (a reliable probe remote fired 20 / s with `GetServerTimeNow()`, the server logs arrival − send; the client's
+  clock offset is biased by the one-way outbound delay, so read the columns relative to each other, not as absolute latency):
+
+| run (outbound 100 ms, 0.5 % loss unless noted) | claims | p50 | p90 | p99 | max | > 0.15 s |
+|---|---|---|---|---|---|---|
+| no shaping (baseline) | 167 | 0.017 | — | 0.018 | 0.033 | 0 |
+| today: unreliable RootReport 60 / s, run 1 | 1001 | 0.068 | 0.117 | 0.200 | 0.251 | 23 |
+| today: unreliable RootReport 60 / s, run 2 | 1005 | 0.067 | 0.068 | 0.133 | 0.201 | 7 |
+| + an extra **reliable** 60 / s stream (number + CFrame, the pre-R-067 shape) | 996 | 0.066 | 0.068 | 0.166 | 0.200 | 12 |
+
+- **Reading:** the tails (≈ 1 % of claims at +0.07–0.13 s) are each claim's own resend after a lost packet, present in every run. Adding a
+  reliable 60 Hz stream did **not** measurably delay claims at 0.5 % loss: run 1's wider p90 was a one-off (run 2 with the same setup
+  matches the reliable-stream run). So with Studio's simulator capped at 0.5 % loss, head-of-line blocking from reports isn't visible
+  either way. R-067 stays right on principle (real links lose more than 0.5 %), and it costs nothing measurable: the stream still arrives at
+  ~60 / s with no trust failures under loss.
+- Console: 0 errors (only the known avatar `rbxassetid://203785492` asset-type lines).
+- **Checks:** stylua ✅ · selene 0 errors ✅ · `lune run tests/run` 70 specs, 806 passed, 0 failed ✅ · rojo build ✅ (no code change).
+- **Next for A:** R-056 + R-057 (second human in Bots mode + human view). R-073's A-056 lag 0.1 re-run and R-074's Studio count wait on B.
