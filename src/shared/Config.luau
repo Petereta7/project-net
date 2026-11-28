@@ -71,6 +71,15 @@ local Config = {
 		ReconcileTime = 0.1, -- T-017 TUNE, s: drawn ball blends from the local prediction to the server's path (smoothstep)
 		PredictionTimeout = 1, -- T-017, s: no server answer to a predicted touch by then -> blend back to the server's path
 		ResolvedBlockBlend = 0.3, -- R-062 TUNE (netcode, not in TuneList like ReconcileTime), s: a server-resolved block's drawn ball catches up from where it was drawn onto the block path (BlockReveal)
+		-- R-072 follow-up (A-064) TUNE (netcode render, not in TuneList, like ResolvedBlockBlend): after another actor's
+		-- touch the ball is drawn up to the touch's lateness behind real time (BallTimebase), so it turns at the drawn
+		-- contact instead of catching up. The delay is at most RemoteDrawCatchUp x the time before the ball could be within
+		-- RemoteDrawNear studs of the local root (closing at Movement.SprintSpeed), so it is 0 for every touchable ball
+		-- (RemoteDrawNear covers every hitbox reach: BallTimebase.spec checks it).
+		RemoteDrawDelayMax = 0.25, -- s, = Net.MaxRewind: the most a remote touch is drawn behind
+		RemoteDrawNear = 18, -- studs
+		RemoteDrawCatchUp = 0.5, -- s of delay removed per s of approach: the drawn clock runs at <= 1.5x while it catches up
+		RemoteDrawSlowDown = 0.15, -- s of delay regained per s out of reach (toward the last remote lateness): >= 0.85x; 0 = never
 		BounceRestitution = 0.55, -- T-020 TUNE, dead ball (cosmetic): rebound vy = -vy x this at each floor contact
 		BounceFriction = 0.82, -- T-020 TUNE, dead ball: horizontal velocity x this at each floor contact
 		BounceStopSpeed = 2, -- T-020 TUNE, studs/s: a rebound slower than this switches the dead ball to rolling

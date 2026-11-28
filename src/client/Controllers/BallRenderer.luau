@@ -20,7 +20,7 @@
 --     server's path the same way.
 -- R-072 other actors' touches (bots, other players; payload.requestTime set) adopted while the ball is drawn in flight:
 -- the drawn ball keeps where it was and moves with the new path from there, the offset decaying over
--- Config.Ball.ReconcileTime (Reconcile.offsetAt), on the real clock (hit tests stay on drawTime = now). It used to
+-- Config.Ball.ReconcileTime (Reconcile.offsetAt), on the drawn clock (see the R-072 follow-up below). It used to
 -- switch at once: the path arrives ~VirtualLatency + replication after the contact, a 7-28 stud jump in Studio.
 -- Bounces / tape / drops / launches / tosses (no requestTime) still switch at once. nil payload -> hide immediately.
 --
@@ -38,7 +38,16 @@
 -- ball doesn't snap: from where it was drawn it follows BlockReveal's catch-up (contact -> entry on the spike if the
 -- drawn ball hadn't crossed the net yet, then the block path; else straight onto the block path) over
 -- Config.Ball.ResolvedBlockBlend, on a rendered clock that starts behind and ends at real time. The hitter's own
--- prediction is replaced the same way (the spike's requestTime is its answer). Hit tests keep the real drawTime.
+-- prediction is replaced the same way (the spike's requestTime is its answer). Hit tests keep drawTime (the drawn clock).
+
+-- R-072 follow-up (A-064): the drawn ball runs on clock = now - drawDelay (BallTimebase). Another actor's touch sets
+-- drawDelay to its lateness (arrival - contact, capped at Ball.RemoteDrawDelayMax), so the ball turns at the drawn
+-- contact; it is at most Ball.RemoteDrawCatchUp x the time before the path could be within Ball.RemoteDrawNear of the
+-- local root (every touchable ball is on the real clock); out of reach it grows back toward the last lateness by at
+-- most Ball.RemoteDrawSlowDown s/s (the next remote toucher sees the turn at its hands). The local player's prediction
+-- and hide() reset it to 0. Hit tests report the drawn clock (GetBallTimes), which is `now` wherever they can hit. A
+-- path that starts after the drawn clock (a server net bounce / tape / drop broadcast arriving sooner than the delay)
+-- keeps drawing the path before it (`before`) until the drawn clock reaches its t0.
 
 -- T-043: the drawn path's local net / tape hits and the dead ball's floor bounces play ContactFeedback thumps; Predict
 -- plays the hitter's own touch at once.
@@ -49,6 +58,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local BallSim = require(ReplicatedStorage.Shared.BallSim)
+local BallTimebase = require(ReplicatedStorage.Shared.BallTimebase)
 local BlockReveal = require(ReplicatedStorage.Shared.BlockReveal)
 local Config = require(ReplicatedStorage.Shared.Config)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
@@ -88,6 +98,7 @@ type Track = {
 	kind: Types.TouchKind, -- T-023: touch kind of the path (the server's payload.kind, or the predicted kind)
 	toucher: number?, -- T-048: UserId of the toucher (payload.toucher; the local player for a prediction)
 	shownAt: number, -- R-008: server time the client got this path (broadcast receipt / prediction)
+	before: Track?, -- R-072 follow-up: drawn instead while the drawn clock is before traj.t0 (cleared once past it)
 }
 
 type Pending = {
@@ -119,7 +130,7 @@ local blend: Blend? = nil
 local inFlight = false
 -- T-021: where the ball was drawn on the previous frame while in flight (nil if it wasn't), for swept hit tests.
 local previousPos: Vector3? = nil
--- R-006: server times (GetServerTimeNow) the current and previous drawn positions were computed for.
+-- R-006: server times the current and previous drawn positions were computed for (the drawn clock: now - drawDelay).
 local drawTime: number? = nil
 local previousTime: number? = nil
 -- R-046: the local character's root position on the current and previous drawn frames (same frames as `previousPos`
@@ -134,6 +145,11 @@ local deadFor: Track? = nil
 -- R-062: the catch-up of a server-resolved block and the track it belongs to (ignored once `drawn` changes).
 local reveal: BlockReveal.Reveal? = nil
 local revealFor: Track? = nil
+-- R-072 follow-up: how far behind real time the ball is drawn (s); the last remote touch's capped lateness (what the
+-- delay grows back toward, kept across rallies: it is a property of the connection); localNow of the last step.
+local drawDelay = 0
+local delayTarget = 0
+local delayStepAt: number? = nil
 
 local function makePart(name: string): Part
 	local part = Instance.new("Part")
@@ -220,6 +236,48 @@ local function advance(track: Track, now: number, audible: boolean?): (Vector3, 
 	return if flying then Trajectory.positionAt(t, now) else p.landPos, flying
 end
 
+-- R-072 follow-up: `advance` on the drawn clock, drawing the path before `track` while the clock is before its t0 (a
+-- broadcast that starts later than the delayed clock). A path with nothing before it waits at its start point.
+local function drawAt(track: Track, clock: number, audible: boolean?): (Vector3, boolean)
+	local before = track.before
+	if before then
+		if clock < track.traj.t0 then
+			return drawAt(before, clock, audible)
+		end
+		track.before = nil
+	end
+	return advance(track, math.max(clock, track.traj.t0), audible)
+end
+
+-- R-072 follow-up: the most the draw delay may be now (BallTimebase.limit): `traj` on the real clock from server time
+-- `now` (clamped to t0 .. landTime) must not come into the local player's reach sooner than the delay can be removed,
+-- and no drawn position up to `maxBack` s behind now may be in reach. math.huge-free: no character -> maxBack.
+local AVAILABLE_STEP = 1 / 60 -- s between path samples (a 150 studs/s ball moves 2.5: inside RemoteDrawNear's margin)
+local function limitFor(traj: Trajectory, landTime: number, now: number, maxBack: number): number
+	local character = Players.LocalPlayer.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	local rootPos = if root and root:IsA("BasePart") then root.Position else nil
+	local B = Config.Ball
+	local function posAt(s: number): Vector3
+		return Trajectory.positionAt(traj, math.clamp(now + s, traj.t0, math.max(landTime, traj.t0)))
+	end
+	local ahead = BallTimebase.ahead(
+		posAt,
+		rootPos,
+		B.RemoteDrawNear,
+		Config.Movement.SprintSpeed,
+		B.RemoteDrawDelayMax / B.RemoteDrawCatchUp,
+		AVAILABLE_STEP
+	)
+	local behind = BallTimebase.behindFree(posAt, rootPos, B.RemoteDrawNear, maxBack, AVAILABLE_STEP)
+	return BallTimebase.limit(ahead, B.RemoteDrawCatchUp, behind)
+end
+
+-- The drawn clock at server time `now`.
+local function drawClock(now: number): number
+	return now - drawDelay
+end
+
 -- Draw `target` from now on, blending from whatever was drawn until now.
 local function blendTo(target: Track)
 	local from = drawn
@@ -233,6 +291,7 @@ local function hide()
 	authoritative, drawn, pending, blend = nil, nil, nil, nil
 	dead, deadFor = nil, nil
 	reveal, revealFor = nil, nil
+	drawDelay = 0
 	inFlight = false
 	previousPos = nil
 	ball.Parent = nil
@@ -244,7 +303,7 @@ end
 local function startReveal(track: Track, spike: BlockReveal.Spike, drawnPos: Vector3)
 	blend = nil
 	drawn = track
-	local now = GameClock.now()
+	local now = drawClock(GameClock.now()) -- R-072 follow-up: the reveal runs on the drawn clock
 	local r = BlockReveal.plan(drawnPos, spike.traj, track.traj, now, NET_X, Config.Ball.ResolvedBlockBlend)
 	reveal, revealFor = r, track
 	print(
@@ -291,14 +350,25 @@ local function onTrajectory(payload: Types.BallTrajectoryPayload?)
 			and ball.Parent ~= nil
 			and (inFlight or wasDrawn.plan.landTime > payload.t0)
 		then
+			-- R-072 follow-up: draw it `lateness` behind (less if the ball comes to the local player soon), so the drawn
+			-- clock is at the contact and the ball turns there; the offset is what is left (delay changes, jitter).
 			local now = GameClock.now()
-			local offset = Reconcile.offsetFrom(ball.Position, (advance(track, now)))
+			local lateness = now - payload.t0
+			local B = Config.Ball
+			delayTarget = BallTimebase.cap(lateness, B.RemoteDrawDelayMax)
+			drawDelay = BallTimebase.adopt(
+				lateness,
+				limitFor(track.traj, track.plan.landTime, now, delayTarget),
+				B.RemoteDrawDelayMax
+			)
+			local offset = Reconcile.offsetFrom(ball.Position, (drawAt(track, drawClock(now))))
 			print(
 				string.format(
-					"[NET] Remote %s: catch-up %.2f studs, %.3f s after the contact",
+					"[NET] Remote %s: catch-up %.2f studs, %.3f s after the contact, drawn %.3f s behind",
 					payload.kind,
 					offset.Magnitude,
-					now - payload.t0
+					lateness,
+					drawDelay
 				)
 			)
 			blend = { offset = offset, start = GameClock.localNow() }
@@ -306,7 +376,12 @@ local function onTrajectory(payload: Types.BallTrajectoryPayload?)
 			return
 		end
 		blend = nil
-		drawn = track -- nothing predicted (bounces, tape, drops, launches, tosses): switch at once
+		-- Nothing predicted (bounces, tape, drops, launches, tosses): switch at once. R-072 follow-up: a path that starts
+		-- after the drawn clock (a net bounce broadcast arriving sooner than drawDelay) waits behind the drawn one.
+		if wasDrawn and drawClock(GameClock.now()) < track.traj.t0 then
+			track.before = wasDrawn
+		end
+		drawn = track
 		return
 	end
 	-- R-005: our answer is recognised by the echoed request time, not by t0 (the server clamps t0 to its clock, so
@@ -318,11 +393,11 @@ local function onTrajectory(payload: Types.BallTrajectoryPayload?)
 	end
 	-- The server's answer (or another touch that won): blend from the prediction to it.
 	pending = nil
-	local now = GameClock.now()
-	local serverPos = advance(track, now)
+	local now = drawClock(GameClock.now()) -- = now: Predict reset the delay
+	local serverPos = drawAt(track, now)
 	local predicted = drawn
 	if predicted then
-		local predictedPos = advance(predicted, now)
+		local predictedPos = drawAt(predicted, now)
 		print(
 			string.format(
 				"[NET] Reconcile %s%s: correction %.3f studs, reply after %.3f s",
@@ -384,16 +459,39 @@ local function render()
 	if not track then
 		inFlight = false
 		previousPos = nil
+		delayStepAt = nil -- R-072 follow-up: no regrowth across a hidden stretch
 		shadow.Transparency = 1
 		return
 	end
 	if deadFor ~= track then
 		dead, deadFor = nil, nil
 	end
-	local now = GameClock.now()
+	-- R-072 follow-up: the delay drops to 0 before the ball can be in reach and grows back slowly toward delayTarget
+	-- while it can't (not while our own prediction is drawn). Read on the real-clock path (ahead of the drawn ball on
+	-- approach; no feedback from the drawn clock's own speed).
+	local realNow = GameClock.now()
+	local localNow = GameClock.localNow()
+	local stepDt = if delayStepAt then math.max(0, localNow - delayStepAt) else 0
+	delayStepAt = localNow
+	if drawDelay > 0 or (delayTarget > 0 and not pending) then
+		drawDelay = BallTimebase.step(
+			drawDelay,
+			-- back over the largest delay this step can give (a regrowth can't pull the drawn ball into reach)
+			limitFor(
+				track.traj,
+				track.plan.landTime,
+				realNow,
+				drawDelay + Config.Ball.RemoteDrawSlowDown * stepDt
+			),
+			if pending then 0 else delayTarget,
+			Config.Ball.RemoteDrawSlowDown,
+			stepDt
+		)
+	end
+	local now = drawClock(realNow)
 	local auth = authoritative
 	if auth and auth ~= track then
-		advance(auth, now) -- keep the fallback path current while a prediction is drawn
+		drawAt(auth, now) -- keep the fallback path current while a prediction is drawn
 	end
 	-- R-062: during a resolved-block reveal the track runs on the reveal's clock (behind real time, catching up) and
 	-- the drawn ball carries the decaying offset from where it was drawn.
@@ -409,7 +507,7 @@ local function render()
 	if r and clock < r.entry then
 		pos, flying = Trajectory.positionAt(r.spike, clock), true
 	else
-		pos, flying = advance(track, clock, true)
+		pos, flying = drawAt(track, clock, true)
 	end
 	local b = blend
 	if b then
@@ -419,7 +517,7 @@ local function render()
 		else
 			local from, offset = b.from, b.offset
 			if from then
-				pos = Reconcile.blend(advance(from, now), pos, elapsed, Config.Ball.ReconcileTime)
+				pos = Reconcile.blend(drawAt(from, now), pos, elapsed, Config.Ball.ReconcileTime)
 			elseif offset then
 				pos += Reconcile.offsetAt(offset, elapsed, Config.Ball.ReconcileTime)
 			end
@@ -559,6 +657,7 @@ function BallRenderer:Predict(traj: Trajectory, clientTime: number, kind: Types.
 		return
 	end
 	blend = nil
+	drawDelay = 0 -- R-072 follow-up: our own touch is drawn on the real clock, from where we hit it
 	drawn = newTrack(traj, kind, Players.LocalPlayer.UserId)
 	pending = { clientTime = clientTime, kind = kind, sentAt = os.clock() }
 	ContactFeedback:Predicted(kind, traj.p0, clientTime) -- T-043: thump + puff at the predicted contact, now
@@ -570,6 +669,11 @@ function BallRenderer:Predict(traj: Trajectory, clientTime: number, kind: Types.
 			os.clock()
 		)
 	)
+end
+
+-- R-072 follow-up: how far behind real time the ball is drawn this frame (s; 0 near the local player).
+function BallRenderer:GetDrawDelay(): number
+	return drawDelay
 end
 
 -- T-087: hide (true) / show (false) the live ball for the replay.
