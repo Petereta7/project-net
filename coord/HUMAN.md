@@ -36,7 +36,8 @@
      remaining credits still apply), the cap lifts. Upgrade if you want the 16-vCPU option.
   2. **Create the VM** (Console → Compute Engine → Create instance):
      - name `net-sim`, region `us-central1`;
-     - machine `c2d-highcpu-16` (16 vCPU, 32 GB); on the trial use `c2d-highcpu-8` instead;
+     - machine **`t2d-standard-8`** on the trial (T2D: each vCPU is a full physical core, no hyperthreading, so 8 vCPU = 8 real cores);
+       if you upgrade to paid, `t2d-standard-16` (or `c4d-highcpu-16`). Not E2 (shared, older CPUs);
      - provisioning model **Spot**;
      - boot disk Ubuntu 24.04 LTS (x86_64), 30 GB balanced;
      - no HTTP/HTTPS firewall rules.
@@ -50,7 +51,7 @@
      - install the Google Cloud CLI and run `gcloud auth login` + `gcloud config set project <your project>`;
      - create `.simhost` in both clones (`project-net` and `project-net-b`) with `SIM_HOST=net-sim`, `SIM_ZONE=<the zone>`, and
        `allow_start=true` if you want the coder to start / stop it (it always stops it after a sweep).
-  5. **Stop the VM when not sweeping.** Spot `c2d-highcpu-16` is roughly $0.29 / h (on-demand ~$0.60), so $300 is several hundred hours.
+  5. **Stop the VM when not sweeping.** Check the price the console shows on the right before creating it; Spot is much cheaper than on-demand.
 
 ## Feel-test notes (human → Architect)
 <!-- After playing SPIKED and our build side by side, write things like:

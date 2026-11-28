@@ -2812,6 +2812,8 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
      - A Spot VM can be pre-empted. The runner detects a dropped ssh, reports the missing seeds and `--resume`s just those.
      - The coder may **start / stop the VM** (`gcloud compute instances start|stop`) only if `.simhost` says `allow_start=true`. It always
        stops it after a sweep when it started it, so credits aren't burned idle.
+     - **Benchmark both (7:25 PM, human asked if 8 cloud vCPUs beat 10 laptop workers):** wall time for the same 100 matches on the laptop
+       at N = 1 / 10 (with Studio open, as it really runs) and on the VM at N = 1 / all vCPUs. Put it in STATUS; the faster one is the default host.
      - The laptop default stays `--workers 10` for small runs. The GitHub Actions workflow (item 3) is no longer needed; skip it unless the
        human asks.
 - **Pass:**
