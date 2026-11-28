@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** ead84bf
+- **Last reviewed commit:** fb71f85
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-107
@@ -10,6 +10,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 2:45 PM PST Nov 28: T-098 step 5 ACCEPTED (7005401): fps spread collapsed (side-out 8.3 → 0.6). New 60 fps baseline 650f17c8 (kill 64.4, dig 30.6, block 9.5). B → T-090 part 9 now; R-066 steps 4–5 + the decision clock come after. A's T-095 Studio fps row: a 10-worker sweep doesn't move server Heartbeat (60.0). A now on the T-098 light Bots6 row. Last reviewed fb71f85.
 - 2:40 PM PST Nov 28 LIVE: the human sent a pancake-dive clip (David Seybering) as THE official dive. MediaPipe (py3.11 venv, mediapipe 0.10.14 legacy full model, in the scratchpad) measured key poses → ANIMATION_RESEARCH §10.7c + the stick-figure PNG. T-106: part 1 lane C after T-093, part 2 lane A. Gameplay timing unchanged (the real 1.54 s maps to 0.32 s). Never commit the clip (repo public).
 - 2:30 PM PST Nov 28 LIVE: offered Fast / Middle / Full bot scope; the human chose "keep it the way it is now" = the FULL bot-intelligence list within the prototype scope (2–3 weeks). Don't re-offer cuts.
 - 2:25 PM PST Nov 28 LIVE: PROTOTYPE SCOPE (human). Order: bot intelligence → lane C → animation only. OUT: M5 techniques (Stillpoint frozen), M7, anti-exploit (R-045 / R-058 / R-068 deferred), VFX / SFX / UI. Hardening = functional only. Written into ROADMAP (top), TASKS (scope line), REVIEWS (defer markers), HUMAN priorities. The Blender VFX pilot question is moot. Don't plan out-of-scope items.
