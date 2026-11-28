@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 11d896d
+- **Last reviewed commit:** 6e5471f
 - **Current milestone:** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-099
 - **Next review ID:** R-073
@@ -9,6 +9,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 8:17 PM PST: **T-094 step 2 ACCEPTED** (B, 98bf46f): pure shared `MissTracker` (sim = game; MatchSim numbers unchanged, 94 / 6.7 %), BotService audit while recording + the `[NET] Missed reachable ball` line, Stillpoint picks bracketed; analyze run this time. A's queue: A-056 row → T-094 Studio miss table → R-072 → R-056 + R-057.
 - 8:06 PM PST LIVE: human: blockers sometimes don't even try; a partial block still cuts options, and a touch helps the team → verified in `assignBlock`: all-or-nothing on one spot's reach, the second blocker hard-coded, no value for partial cover → **T-090 part 9c** (B with part 9 / 9b): best reachable block by lane mass removed, late uncharged blocks count, a block task on T-097's board, a no-try metric.
 - 8:03 PM PST: **R-071 FIXED** (B, 2c4728b), CI green again.
 - 8:02 PM PST LIVE: human: the ball looks delayed while watching A's Studio run → **R-072** (A, after the A-056 lag row): measure the drawn-contact → drawn-redirect delay and the jump at lag 0 / 0.1; causes: VirtualLatency, no blend on other actors' touches, ball on game time vs bodies on replicated time (T-091), and A's current lag 0.1 test. Human also asked about a GCP quota increase → told them the trial can't raise it; activate the full account, then `T2D CPUs` + `CPUs (all regions)` in us-central1.
