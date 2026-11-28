@@ -5873,3 +5873,59 @@ takes that foresight away. With the prediction given the same phase, phase 0 num
   (0 mismatches) · 0 invariant failures in 320 matches. Sims ran before the test suite, not at the same time (rule 6b).
 - **Studio:** none needed (sim-only diagnosis).
 - **Next for B:** R-070 + R-074 (folds R-065). Claim released.
+
+### R-072 FIXED @ c19483e — measured, then other actors' touches catch up from the drawn ball instead of snapping (Coder A)
+Play Solo, Rojo synced (checked in Edit), I started and stopped Play each time. BotDebug `difficulty 1`, `stillpoint never` (no freezes
+in the timings), `mode Bots6 <me> spectate`. Probes were temporary `execute_luau` hooks (nothing in `src/`): client = the BallTrajectory
+remote + a RenderStep at Camera+5 (after BallRenderer) logging the drawn `Ball` and every bot rig root on the game clock; server = a
+Heartbeat log of every bot root (server time). Body lag = the shift that best matches the client's drawn root to the server root at
+the contact (moving bots only, > 2.5 studs/s).
+
+**Before (code @ 6b801e5):**
+
+| | touches | path adopted after the contact (p10 / p50 / p90) | drawn turn after the contact (p50 / p90) | drawn bot body behind the server (p50, min–max) | body offset at the contact (p50 / max) | jump at adoption (p10 / p50 / p90 / max) | client fps |
+|---|---|---|---|---|---|---|---|
+| lag 0 | 55 | 0.082 / **0.099** / 0.107 s | 0.135 / 0.155 s | **0.020 s** (0.005–0.065), n 19 | 0.11 / 0.69 studs | 7.6 / **12.1** / 15.1 / 17.8 studs | 15.0 (dt p50 0.067, throttled) |
+| lag 0.1 | 32 | 0.182 / **0.198** / 0.201 s | 0.221 / 0.253 s | **0.115 s** (0.105–0.165), n 19 | 2.99 / 6.03 studs | 15.4 / **20.9** / 24.1 / 28.0 studs | 15.0 |
+
+By kind at lag 0 (jump p50 / max): Receive 14.9 / 17.8, Serve 12.6 / 14.4, Spike 11.5 / 15.7, Dive 11.3 / 14.3, Set 8.3 / 10.3.
+
+- **What the human saw:** the bot body is drawn almost on time (~1 frame), but the ball learns of the touch ~0.1 s later
+  (Bot.VirtualLatency 0.06 + ~0.04 replication), keeps flying on the old path past the hands, then **teleports 8–18 studs**. Causes 1
+  and 2 of the review; cause 3 (body time base) is small at lag 0 (0.02 s); cause 4: at lag 0.1 everything is +0.1 s and the jump ~doubles.
+  Both fix thresholds were exceeded (≈ 5 frames ball-behind-body at 60 fps; jump ≫ 1 stud).
+- **Studio was throttled to 15.0 fps** during the before-run (dt locked at 0.067: an unfocused Studio window). The after-runs were at 60.0 fps.
+  The adoption delay doesn't depend on fps; the "drawn turn" column does (+1 frame).
+
+**Fix (`BallRenderer`, `Reconcile`):** when a BallTrajectory with `requestTime` (a touch by a bot or another player, not ours) arrives
+while a ball is drawn, and that drawn path was still in flight at the contact (`inFlight` or `landTime > t0`), the drawn ball keeps its
+position and moves with the new path from there: drawn(t) = path(t) + offset × (1 − smoothstep(elapsed / Ball.ReconcileTime)),
+offset = drawn − path(now) (`Reconcile.offsetFrom` / `offsetAt`; **no new number**). It doesn't follow the old path any further (unlike
+the own-prediction `blend`, which would keep carrying the ball away from the hands for another 0.1 s). It stays on the real clock, so hit
+tests keep `drawTime = now`. I did **not** draw the new path from the contact on a delayed clock (the review's time-base option): the
+local hit tests send `clientTime = drawTime`, so a ball drawn behind real time would make the local blocker's / receiver's requests
+miss on the server (the R-073 window gets worse). Bounces / tape / drops / launches / tosses (no `requestTime`) still switch at
+once (they're predicted locally anyway). One log line per catch-up: `[NET] Remote Spike: catch-up 11.22 studs, 0.082 s after the contact`.
+First try was `inFlight` only. That left 6 snaps out of 40, all low Receive / Dive digs where the drawn old path had already landed
+before the answer arrived. That's what the `landTime > t0` clause is for.
+
+**After (c19483e, 60 fps):** per adoption, the largest per-frame drawn move beyond the new path's own move over the next 0.25 s:
+
+| | touches | adopted after the contact p50 | snaps (first frame jumps > 3 studs onto the path) | worst extra move per frame (p50 / p90 / max) |
+|---|---|---|---|---|
+| lag 0 | 39 | 0.098 s | **0** (was every touch) | 2.65 / 3.61 / **4.17** studs |
+| lag 0.1 | 34 | 0.199 s | **0** | 5.30 / 7.35 / **10.44** studs |
+
+The ball now turns where it was drawn and slides onto the true path within 0.1 s (off-path ≤ 0.02 studs after). 0 errors on server and
+client, 0 rejections in BotDebug stats, `IncomingReplicationLag` restored to 0 (read back 0).
+
+- **Not done / for the Architect:**
+  - The ~0.1 s at lag 0 is still there by design (VirtualLatency 0.06 is the bots' fair-play delay, R-044). The ball still visibly
+    passes the bot's hands by ~0.1 s × ball speed (6–10 studs on a spike) before turning. Removing that needs the ball near a remote toucher
+    drawn ~one replication interval behind (the review's time-base option). That changes what the local hit tests see, so it's a design call
+    tied to R-073. **Proposal:** leave it until R-073's continuous server resolve lands, then do it as its own task.
+  - No capture: a still frame can't show a snap vs a slide. The numbers above are the before / after. A human feel check in Bots6
+    spectate is the real test (HUMAN.md).
+- **Checks:** stylua ✅ · selene 0 / 0 / 0 ✅ · `lune run tests/run` 69 specs, 802 passed, 0 failed ✅ (new: Reconcile offset catch-up) ·
+  rojo build ✅ · `tools/analyze.sh` ✅ (only the old PlaceOwner deprecation warning).
+- **Next for A:** R-056 + R-057 (second human in Bots mode + human view).

@@ -150,3 +150,7 @@
 - (Coder A, R-042 @ e7c5bff) In the 2-player Stillpoint run, please add one check. Have the other player jump to block, and press
   Stillpoint while they are still rising. The blue area on the map should sit where their hands **will** be, not where they froze.
   Click a blue cell next to the red edge: it should be blocked.
+
+- (Coder A, 2026-11-27, R-072) **Feel check when you have a minute:** Bots6 spectate (key 4 → spectate). Watch bot touches: the ball should no
+  longer teleport 8–18 studs after a bot hits it. It should turn where it is and slide onto its new path. It still turns ~0.1 s after the hands
+  (the bots' built-in 0.06 s delay plus replication). Say if that still looks late.
