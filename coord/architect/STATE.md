@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 161e73d
+- **Last reviewed commit:** 6e23286
 - **Current milestone:** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-105
 - **Next review ID:** R-080
@@ -9,6 +9,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 12:50 PM PST Nov 28: T-087 owed rows ACCEPTED (f263151 replay ball k+1 fix, mutation-checked; e658f1f). A claimed R-073 fix 4 Studio rows 12:44: those are block rows, so R-079 facing (camera/controller to the net, LookVector logged, >15° refused) applies to them. Last reviewed 6e23286. Counters unchanged: next T-105, R-080, A-065. Waiting on the human: Coder C? / block auto-square to net?
 - 12:52 PM PST Nov 28 LIVE: the human's 4.5 s clip of A's block harness: the human character stands side-on (the controller turns the body to the camera) → **R-079** (A, before its next block row): set the facing via the camera / controller, log LookVector at take-off and entry, refuse > 15°, re-check the reported block rows. Asked the human whether blocks should auto-square to the net. Also offered a Coder C (third lane) + moving T-093 up (unanswered).
 - 12:17 PM PST Nov 28: **R-073 fix 4 DONE** (B, 6c822cc: Fresh = MaxRewind; (final, tested) coverage). A owes one lag-0.2 re-run. B on T-098 step 1 (12:11).
 - 12:05 PM PST Nov 28: **R-072 follow-up DONE** (A, 86809d7: the ball drawn behind real time after remote touches, 0 in reach; turn-at-hands p50 4.4 → 1.5 studs). A now on the T-087 owed Studio rows (12:03). B on R-073 fix 4.
