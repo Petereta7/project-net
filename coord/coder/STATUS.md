@@ -5719,3 +5719,19 @@ A BallTrajectory listener logged when the client received each path.
 - Client `IncomingReplicationLag` was put back to 0 before Stop.
 - **Checks:** stylua ✅ · selene 0 parse errors ✅ · `lune run tests/run` 67 specs, 790 passed, 0 failed ✅ · rojo build ✅ (no src change; luau-lsp analyze not run, no Luau touched).
 - **Next (lane A):** R-067's check once B lands it. Then R-056 + R-057. The lag 0.1 row gets re-run after Q-023's fix.
+
+### T-094 `match_record stillpoint=0` switch — DONE @ 3e29e29 (Coder B)
+For Studio parity: A's R-055 note says the Studio Bots6 run didn't use Stillpoint, but the sim did.
+- **`tools/match_record … stillpoint=<p>`** sets `MatchSim.Options.stillpointChance`, clamped to 0..1. It is already in the
+  MatchLog header, so `match_replay` reproduces it.
+- **MatchSim:** with `stillpointChance = 0`, every attack task gets `stillpoint = false` and **no rng draw** is made
+  (before, `0` still drew a number when the bot was off cooldown). No existing test or tool passed the option, so the
+  default runs are unchanged.
+- **Test:** `MatchSim.spec` "T-094: stillpointChance 0". Seed 83001, 6v6, practice, 25 rallies: the control run uses
+  Stillpoint (> 0) and the `0` run has 0 Stillpoints and 0 picks.
+- **Tool check:** `match_record .cache/sp0 1 8500 20 … stillpoint=0` → 0 `"stillpoint":true` decisions (the default
+  run has 4). `match_replay` on that log → OK, 0 mismatches.
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · `tools/analyze.sh` exit 0, 0 TypeErrors ✅ · `lune run tests/run` 68 specs,
+  795 passed, 0 failed ✅ · rojo build ✅.
+- **Next for B (T-094 leftovers, then R-070):** R-065 (backup `stale`), R-067 (unreliable RootReport), R-066 step 1.
+  Claim released. (Rebased onto fb1203c: the incoming commits change only coord/ files, so the tested code is unchanged.)
