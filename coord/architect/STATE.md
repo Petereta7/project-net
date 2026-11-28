@@ -9,6 +9,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 7:55 PM PST: **cloud VM READY**: `net-sim`, us-central1-f, t2d-standard-8 Standard, user `sim`, repo `/home/sim/project-net` (read-only deploy key), `lune run tests/run` 0 failed on the VM; gcloud on the laptop works (plink keys made); `.simhost` written in `C:\Users\Ardao\Documents\project-net` and `project-net-b` (git-excluded locally); VM stopped. B needs a window restart to see gcloud.
 - 7:45 PM PST: CI RED since 3dacb4c (luau-lsp: AuditDefender vs `Defender & { pre }` at BotTeam:572) → **R-071 BLOCKER, B first**. Human: GCP VM `net-sim` us-central1-f set up via the startup script, deploy key added, repo cloned (testing lune now).
 - 7:40 PM PST: **T-094 step 1 ACCEPTED** (B, 3dacb4c; checks green; the MatchLog CI timing guard flaked once under sim load → T-093). 94 reachable misses = 6.7 % of attacks, 93 % `not_assigned`: 35 a replan dropped a live dig, 43 after a block deflection (nobody assigned) → **R-070 major, B right after T-094's remaining items (before T-095)**.
 - 7:31 PM PST (Nov 27): human reconnected 7:02; coders restarted. Human set up a Standard `t2d-standard-8` GCP VM (quota 8 vCPU) → T-095 remote host mode (user `sim`, startup script, gcloud from the laptop, `.simhost`), HUMAN.md entry. **R-064 Studio rows 3–5 ✅** (A, 1d90de2): stamped apex within a frame at lag 0 / 0.1, ~60 / s, ≤ 3 KB/s, 0 fallbacks. Rows 1–2 next (A claimed 7:24). B on T-094 (re-claimed 7:11).

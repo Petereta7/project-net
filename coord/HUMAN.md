@@ -31,7 +31,7 @@
   player 1 jumps at the practice Spike ball (key 8) and presses 1. Player 2 should see the gray freeze, the ball held, then the spike. While frozen,
   have player 2 reset (Esc → Reset): the new character must stay still until the unfreeze (R-039). Paste the Output lines into this file.
 
-- [ ] (Architect, 2026-11-27 8:00 PM PST, replaces the 7:20 entry) **Cloud sim VM for T-095**. The step-by-step setup is in the Architect's chat
+- [x] (Architect, 2026-11-27 8:00 PM PST, replaces the 7:20 entry; **DONE 7:55 PM: VM `net-sim` in us-central1-f ready, tests pass on it, `.simhost` in both clones, VM stopped**) **Cloud sim VM for T-095**. The step-by-step setup is in the Architect's chat
   reply of 8:00 PM. In short:
   - a Standard `t2d-standard-8` VM named `net-sim`, Debian 13, a 30 GB balanced disk, no snapshots, no Ops Agent;
   - the startup script (it creates user `sim`, installs rokit / Lune, and clones `~/project-net` once the read-only deploy key is added);
