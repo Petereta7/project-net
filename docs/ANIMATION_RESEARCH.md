@@ -320,6 +320,87 @@ Design values (R15, default dive to the right; mirror only the trunk lean / step
 | slide (rest) | −92 | +25 → +18 (arch slowly relaxes), breath-like ±1.5 | +50 → +40 | shoulders 150 → 110 (hands push back past the head), elbows 40 → 20 | push back |
 | recovery | as 10.7 | as 10.7, but every joint keeps moving (no hold) | +40 → +20 | → push-up | under the shoulders |
 
+### 10.7c PANCAKE DIVE — the official dive (human, 2026-11-28 2:35 PM PST; T-106). Supersedes 10.7 / 10.7b wherever they differ
+Human: "this file i have attached will be the official diving animation copy it as closely as you can". The file is a coaching clip,
+*How to learn the diving pancake* (David Seybering, 12 s, 1080×1920, 30 fps). It shows steps 1–4 (progressions) and step 5 (the full dive from
+a defensive read). It is not in the repo, because the repo is public and the clip isn't ours. The human keeps it locally; see T-106.
+
+**Method (Architect, 2026-11-28):**
+- Every frame of step 4 (t 4.43–6.83 s, a clean side view) and step 5 (t 9.53–11.87 s) went through MediaPipe Pose (full model, 2× upscaled
+  crop). 143 / 145 frames were detected.
+- Angles are in the image plane (sagittal, the camera is roughly side-on). The camera looks slightly down and the dive line runs a little
+  toward the camera, so a flat body reads −18.5° (step 5) / −19.5° (step 4). Trunk angles below have that offset removed: 0 = horizontal,
+  + = shoulders above the hips.
+- Left / right swaps of the estimator were resolved by role:
+  - **step leg** = the more flexed hip;
+  - **reach arm** = the higher shoulder angle.
+- Expect ±10° noise per angle.
+- Sequence figure: `docs/analysis/dive-pancake-reference-2026-11-28.png` (stick figures from the landmarks; not video frames).
+
+**What the dive is, in words:**
+1. From a low read, a long lunge on the **step leg** toward the ball. The trunk drops to horizontal, and both arms swing forward to overhead.
+2. Push off the step leg. The **trail leg kicks up behind**, nearly straight (a scorpion kick).
+3. The **reach arm** extends fully ahead, straight elbow, low along the floor. Its **hand lands flat, palm down, and slides under the ball**
+   (the "pancake"; the ball rebounds off the back of the hand).
+4. The **support arm** comes down from overhead and plants beside / under the chest, elbow bent ~70°, to absorb.
+5. The body is slightly head-down (−10°) as the hand lands. Then **chest → stomach → hips** land in a wave over ~0.5 s.
+6. On the slide the reach arm stays extended on the floor. The kick leg keeps rising: hip hyperextension −65 → −80°, knee only ~15° bent.
+   The step leg's knee bends 30 → 65° (heel up). Chin up; the head watches the ball.
+- Sides:
+  - reach arm and kick leg = the **same side**;
+  - step leg = the **other** side (contralateral, like a walking step).
+
+**Measured key poses** (medians of ±2 frames). Hip = thigh vs the trunk line: + flexion (forward), − extension (behind). Shoulder = upper arm vs
+the trunk line: 0 along the body (down), 180 overhead. Knee / elbow = flexion (0 straight).
+
+| # | key (step 5 time from the read) | trunk | step hip / knee | kick hip / knee | reach shoulder / elbow | support shoulder / elbow |
+|---|---|---|---|---|---|---|
+| 0 | ready / read (0.00) | +30 | 84 / 44 | 62 / 34 | 89 / 6 | 66 / 27 |
+| 1 | lunge (0.47) | 0 (step 4: +49 → +20) | 79 / 46 | 48 / 19 | 129 / 16 | 113 / 29 |
+| 2 | push-off, arms overhead (0.80) | −8 | 90 / 30 | 16 / 18 | 147 / 7 | 120 / 24 |
+| 3 | kick rises, hand nears the floor (1.00) | −10 | 51 / 4 | −12 / 11 | 158 / 12 | 102 / 45 |
+| 4 | **pancake contact** (1.20) | −10 | 44 / 7 | −16 / 28 | 168 / 4 | 70 / 74 |
+| 5 | chest lands (1.54) | −5 | 9 / 8 | −35 / 36 | 174 / 0 | 36 / 70 |
+| 6 | slide, hips down (1.87) | −4 | −2 / 33 | −68 / 20 | 186 / 1 | 12 / 47 |
+| 7 | slide, kick peak (2.14) | 0 | −3 / 70 | −78 / 9 | 189 / 4 | 6 / 24 |
+
+Step 4 (from a standing ready, faster) agrees within ~15° on every column. It takes 1.2 s from the lunge to the chest landing; the reach hand is on the
+floor 0.87 s after the lunge starts.
+
+**Game timing (gameplay unchanged):** Dive.Duration 0.35 s, contact key at 0.25 s, Land at 0.32 s, Recovery 0.8 s. The real dive's read →
+chest-land of 1.54 s is mapped linearly onto 0 → 0.32 s (×0.21):
+- Lunge 0.10;
+- PushOff 0.17;
+- KickRise 0.21;
+- **Contact 0.25** (= today's Flight key and the hit window);
+- Land 0.32;
+- Slide key 0.39 (row 6);
+- KickPeak 0.45 (row 7).
+
+From 0.45 to the recovery the pose drifts slowly (every joint keeps moving, 10.7b rule). The recovery stays as 10.7 / 10.7b. Making the
+dive itself slower and closer to real time would be a gameplay change (Dive.Duration); only the human can ask for it.
+
+**R15 design targets** (default = reach with the **right** arm: the ball straight ahead or to the right; a ball on the left plays the mirror;
+the step leg is the opposite side). Root pitch ≈ −(90 − trunk); keep Waist +10 → +20 (mild arch) and Neck +45 → +55 (chin up) as in 10.7b.
+Root Y offsets are **fitted** (tools/dive_fit floor checks), not taken from here.
+
+| key (s) | Root pitch | reach shoulder / elbow / wrist | support shoulder / elbow | step hip / knee (R15 knee −) | kick hip / knee | notes |
+|---|---|---|---|---|---|---|
+| Lunge 0.10 | −70 | 125 / 12 / 0 | 110 / 28 | +85 / −45 | +40 / −20 | long lunge, step foot planted, trail leg pushing |
+| PushOff 0.17 | −98 | 150 / 6 / 0 | 120 / 25 | +88 / −30 | +15 / −18 | both arms overhead, trunk just past horizontal |
+| KickRise 0.21 | −100 | 162 / 10 / −10 | 105 / 45 | +55 / −8 | −14 / −14 | the kick leg passes the trunk line, still straight |
+| **Contact 0.25** | −100 | **172 / 4 / palm flat down on the floor** | 72 / 72 | +42 / −8 | −22 / −22 | reach hand on the floor ahead of the head, under the ball |
+| Land 0.32 | −95 | 176 / 3 / flat | 42 / 70 (hand planted by the chest) | +10 / −15 | −36 / −30 | chest touches; the support hand absorbs |
+| Slide 0.39 | −92 | 180 / 3 / flat | 15 / 45 | 0 / −35 | −66 / −18 | hips down; the step heel lifts |
+| KickPeak 0.45 | −90 | 180 / 4 / flat | 8 / 25 | 0 / −65 | −79 / −10 | the scorpion peak, held with a slow drift to the recovery |
+
+**Gone from 10.7b:** the two-hand platform with the hands together (it's a one-hand pancake now), and the legs slapping flat after the
+landing (DiveLegDrop / DiveLegBounce): in the pancake the legs stay **up**. Everything else in 10.7b still stands: chin up, a mild arch, no
+frozen joints, the body wave. The 10.7 recovery stands.
+
+**Tolerance for the T-106 rows:** every column within ±12° of this table at each key (measured on RigFK world segments); the reach hand
+≤ 0.15 stud above the floor from Contact to the recovery; nothing through the floor (the tools/dive_fit floor rules).
+
 ### 10.8 Recharge (V) and sprint
 | | Root | Waist | Neck | Shoulders | Elbows | Hips | Knees | Ankles |
 |---|---|---|---|---|---|---|---|---|
