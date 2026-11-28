@@ -35,7 +35,8 @@
 -- block box's reach on the defending side (BlockResolve.netExit), and contact + MaxRewind. BlockResolve.advance (every
 -- Heartbeat) walks each blocker from where it got to (`progress`) up to its own coverage: the newest time its history
 -- is final (a bot: the server's newest sample; a human: its newest accepted RootReport, held back while a stamped
--- block flag in it is still unconfirmed, never older than now - MaxRewind). The earliest entry wins once it is
+-- block flag in it is still unconfirmed, never older than now - MaxRewind; fix 4: the part past a human's reports is
+-- passed over untested, BlockResolve.coverage). The earliest entry wins once it is
 -- definitive: every other blocker has been checked up to it. Then the caller applies it at its entry time
 -- (BlockResolve.applyHit), exactly like the acceptance-time one; a late client request for it is already_blocked.
 --
@@ -255,13 +256,32 @@ function BlockResolve.newPending(
 	}
 end
 
+-- R-073 fix 4 (A-064): one blocker's coverage for advance: (final, tested). `server` = the server's newest sample
+-- time; `stream` = how far the blocker's own accepted RootReports reach (held back by an unconfirmed stamped block),
+-- nil when it has no report stream (a bot, or a human in the R-064 fallback state). Everything before now -
+-- maxRewind is final (nothing is rewound further), but with a stream only the part its reports cover is tested: an
+-- entry no report covered is never resolved on the stale server sample (it made false wipes at 0.2 s lag, Q-027); a
+-- late client request may still claim it under the usual rules. Without a stream the server sample is tested, as
+-- before R-064.
+function BlockResolve.coverage(
+	server: number,
+	stream: number?,
+	now: number,
+	maxRewind: number
+): (number, number)
+	local final = math.max(stream or server, now - maxRewind)
+	return final, if stream then math.min(stream, final) else final
+end
+
 -- R-073: walk every blocker up to min(coverage(id), cap) and return the winning entry once it is definitive (every
 -- blocker without an entry has been walked up to it), else nil. `done` is set when a hit is returned or when every
 -- blocker has been walked to the cap without one. A blocker missing from a later call (it left) is ignored.
+-- coverage(id) returns (final, tested?) (BlockResolve.coverage): the walk is final up to `final` but entries are only
+-- searched up to `tested` (default `final`); the part in between is passed over without a test (fix 4, A-064).
 function BlockResolve.advance(
 	p: Pending,
 	blockers: { Blocker },
-	coverage: (id: number) -> number,
+	coverage: (id: number) -> (number, number?),
 	step: number
 ): Hit?
 	if p.done then
@@ -270,10 +290,15 @@ function BlockResolve.advance(
 	for _, b in blockers do
 		if not p.entries[b.id] then
 			local from = p.progress[b.id] or p.from
-			local to = math.min(coverage(b.id), p.cap)
+			local final, tested = coverage(b.id)
+			local to = math.min(final, p.cap)
 			if to > from then
-				local n = math.max(1, math.ceil((to - from) / step - 1e-9))
-				local t, fraction = firstEntry(p.traj, from, to, n, b)
+				local testTo = math.min(tested or to, to)
+				local t, fraction = nil, nil
+				if testTo > from then
+					local n = math.max(1, math.ceil((testTo - from) / step - 1e-9))
+					t, fraction = firstEntry(p.traj, from, testTo, n, b)
+				end
 				if t and fraction then
 					p.entries[b.id] = { id = b.id, t = t, fraction = fraction }
 					p.progress[b.id] = t

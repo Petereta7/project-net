@@ -76,12 +76,12 @@ local function run(
 	p: BlockResolve.Pending,
 	blockers: { BlockResolve.Blocker },
 	start: number,
-	coverage: (id: number, now: number) -> number
+	coverage: (id: number, now: number) -> (number, number?)
 ): (BlockResolve.Hit?, number, number)
 	local k = 0
 	while k < 120 do
 		local tNow = start + k * FRAME
-		local hit = BlockResolve.advance(p, blockers, function(id: number): number
+		local hit = BlockResolve.advance(p, blockers, function(id: number): (number, number?)
 			return coverage(id, tNow)
 		end, STEP)
 		if hit or p.done then
@@ -129,13 +129,96 @@ return function(test)
 			expect.truthy(hit, "blocked at lag 0.1")
 			expect.near((hit :: BlockResolve.Hit).t, T0 + 0.10, 1e-4, "entry time")
 			expect.truthy(at >= T0 + 0.22 - 1e-9, "decided once the reports reach it")
-			-- reports that stopped coming: the caller floors coverage at now - MaxRewind, so it still ends
+			-- coverage that stopped moving: the caller floors it at now - MaxRewind, so it still ends. (A single number =
+			-- everything final is tested: a blocker with no report stream. With a stuck stream, fix 4 tests only up to
+			-- the report: see the fix 4 rows.)
 			local p2 = pending(traj)
 			local hit2, at2 = run(p2, { blocker({ id = 7 }) }, T0 + 0.065, function(_id, tNow)
 				return math.max(T0 + 0.01, tNow - MAX_REWIND)
 			end)
 			expect.truthy(hit2, "blocked on the held data")
 			expect.truthy(at2 <= T0 + 0.10 + MAX_REWIND + FRAME, "bounded by MaxRewind")
+		end
+	)
+
+	test("fix 4 (A-064): BlockResolve.coverage = (final, tested)", function()
+		-- { server newest, stream (nil = no report stream), now } -> { final, tested }
+		local rows: { { any } } = {
+			{ 1.0, 0.98, 1.0, 0.98, 0.98, "fresh stream: reports decide both" },
+			{ 1.0, 0.783, 1.0, 0.783, 0.783, "0.217 s old (lag 0.2): still the stream, inside MaxRewind" },
+			{
+				1.0,
+				0.70,
+				1.0,
+				1.0 - MAX_REWIND,
+				0.70,
+				"stuck stream: final at the floor, tested only to the report",
+			},
+			{ 1.0, nil, 1.0, 1.0, 1.0, "no stream (bot / R-064 fallback): the server sample, as before" },
+			{
+				0.6,
+				nil,
+				1.0,
+				1.0 - MAX_REWIND,
+				1.0 - MAX_REWIND,
+				"no stream, no fresh sample: the floor, tested",
+			},
+		}
+		for _, r in rows do
+			local final, tested = BlockResolve.coverage(r[1], r[2], r[3], MAX_REWIND)
+			expect.near(final, r[4], 1e-9, `final: {r[6]}`)
+			expect.near(tested, r[5], 1e-9, `tested: {r[6]}`)
+			expect.truthy(tested <= final, `tested <= final: {r[6]}`)
+		end
+	end)
+
+	test(
+		"fix 4 (A-064, Q-027): lag 0.2 rows - reports 0.217 s old block on the report root, never the stale one",
+		function()
+			local traj = spike(60, 0.106)
+			-- (a) reports 0.217 s behind (one-way lag 0.2): fresh = MaxRewind, so the stream covers the entry and decides it
+			local hit, at = run(pending(traj), { blocker({ id = 7 }) }, T0 + 0.065, function(_id, tNow)
+				return BlockResolve.coverage(tNow, tNow - 0.217, tNow, MAX_REWIND)
+			end)
+			expect.truthy(hit, "blocked from the reports at lag 0.2")
+			expect.near((hit :: BlockResolve.Hit).t, T0 + 0.106, 1e-4, "at the entry")
+			expect.truthy(at >= T0 + 0.106 + 0.217 - 1e-9, "once the reports reach it")
+			-- (b) the stream stopped before the entry (report at T0 + 0.05). The report body is far from the path; the
+			-- server's stale root (every t past the report) sits in it, so testing it would make a false block / wipe.
+			local REPORT = T0 + 0.05
+			local reportRoot, staleRoot = rootAtX(10), rootAtX(1)
+			local split: BlockResolve.Blocker = blocker({ id = 7 })
+			split.rootAt = function(t: number): CFrame?
+				return if t <= REPORT then reportRoot else staleRoot
+			end
+			local function stuck(_id: number, tNow: number): (number, number?)
+				return BlockResolve.coverage(tNow, REPORT, tNow, MAX_REWIND)
+			end
+			local p = pending(traj)
+			local none = run(p, { split }, T0 + 0.065, stuck)
+			expect.equal(none, nil, "not resolved on the stale root (left to a client request)")
+			expect.truthy(p.done, "and the window still ends (floored at now - MaxRewind)")
+			-- the same data with the pre-fix single number (floor tested on the server sample) found the false block
+			local before = run(
+				pending(traj),
+				{ split },
+				T0 + 0.065,
+				function(id: number, tNow: number): (number, number?)
+					return (stuck(id, tNow))
+				end
+			)
+			expect.truthy(before, "mutation: testing the floored part blocks on the stale root")
+			-- (c) lag 0.1 (reports 0.12 s old): resolved exactly as before
+			local hit1 = run(pending(traj), { blocker({ id = 7 }) }, T0 + 0.065, function(_id, tNow)
+				return BlockResolve.coverage(tNow, tNow - 0.12, tNow, MAX_REWIND)
+			end)
+			expect.near((hit1 :: BlockResolve.Hit).t, T0 + 0.106, 1e-4, "lag 0.1: blocked at the entry")
+			-- (d) a human with no report stream (R-064 fallback): the server sample, as before R-064
+			local hitF, atF = run(pending(traj), { split }, T0 + 0.065, function(_id, tNow)
+				return BlockResolve.coverage(tNow, nil, tNow, MAX_REWIND)
+			end)
+			expect.near((hitF :: BlockResolve.Hit).t, T0 + 0.106, 1e-4, "fallback: the server sample's entry")
+			expect.truthy(atF < T0 + 0.106 + 2 * FRAME, "decided as soon as the server sample covers it")
 		end
 	)
 

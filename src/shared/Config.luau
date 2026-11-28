@@ -467,7 +467,7 @@ local Config = {
 	},
 
 	Net = {
-		MaxRewind = 0.25, -- ARCHITECTURE 3, max lag-compensation rewind, seconds
+		MaxRewind = 0.25, -- ARCHITECTURE 3, max lag-compensation rewind, seconds. R-073 fix 4 (A-064): also the RootReport freshness (HistoryStamp limits.fresh; was RootReportFresh 0.2, under the 0.217 s report age at 0.2 s lag)
 		HitTolerance = 1.0, -- ARCHITECTURE 3 / T-015, extra studs the server allows on touch range checks (latency)
 		HistorySeconds = 1, -- ARCHITECTURE 3 / T-015, seconds of character root CFrames the server keeps
 		HitSweepTime = 1 / 60, -- T-021/R-006, s: the server sweeps the ball path over [t - this, t + this] for touch hit tests
@@ -477,7 +477,6 @@ local Config = {
 		-- R-064 (A-055): the client's own root stream, Net.RootReport { clientTime, root } (HistoryStamp).
 		RootReportRate = 60, -- R-064 (2:40 PM human: matches the server's 60 Hz Heartbeat), reports / s the client sends at most (plus take-off / touchdown edges)
 		RootReportRateMargin = 1.25, -- R-064, the server accepts up to RootReportRate x this per 1 s window (the edges, jitter)
-		RootReportFresh = 0.2, -- R-064, s: a report older than this (or two reports further apart) no longer stands in for the server root
 		RootReportFutureSlack = 0.05, -- R-064, s: clientTime up to this far ahead of the server's now is clamped to now (clock sync noise); further is dropped
 		RootReportSlack = 0.5, -- R-064 TUNE, studs added to each plausibility bound (collision pushes)
 		RootReportSpeedMargin = 1.25, -- R-064 TUNE, x the fastest move (sprint / dive lunge sideways, the highest jump's take-off speed vertically)

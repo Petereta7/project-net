@@ -74,7 +74,8 @@
 -- client request for the same entry is already_blocked as below. A human's airborne / blockHeld for the resolve are
 -- stamped on the root's clock (RootReport flags, HistoryStamp.stampFlag: a true needs the server's own flag within
 -- +-MaxRewind). Hitters of both kinds (bot or human) and blockers of both kinds go through the same path.
--- Entries the server never covered (past the cap) stay client-requested.
+-- Entries the server never covered (past the cap, or past a human's reports: R-073 fix 4, A-064) stay
+-- client-requested; they are never resolved on the stale server root.
 --
 -- Block (T-023, GDD 3.7), in the air only, sent automatically by the client when the ball enters its active block box:
 -- the same no_ball / stale / no_character checks, then
@@ -712,31 +713,31 @@ local function historyBlockers(
 	return out, byId
 end
 
--- R-073 (A-058): how far `other`'s history is final, for the continuous resolve walked from `from`. A bot: the
--- server's newest sample (its body is server truth). A human: the newest accepted RootReport while it is fresh
--- (else the server's newest sample: sampleAt falls back to it), held back while a stamped active block in it is not
--- confirmed yet (RootReportService:SafeUntil). Never older than now - MaxRewind: nothing is rewound further, so
--- older data is final as it is.
-local function coverageOf(other: Actor, from: number): number
+-- R-073 (A-058): how far `other`'s history is final, for the continuous resolve walked from `from`, and how far of it
+-- may be tested (BlockResolve.coverage). A bot: the server's newest sample (its body is server truth). A human: its
+-- newest accepted RootReport, held back while a stamped active block in it is not confirmed yet
+-- (RootReportService:SafeUntil). Never older than now - MaxRewind: nothing is rewound further, so older data is final
+-- as it is. Fix 4 (A-064): past a human's reports nothing is tested on the stale server root; only a human with no
+-- report stream (none yet, or the R-064 fallback) is tested on the server's own samples.
+local function coverageOf(other: Actor, from: number): (number, number)
 	local buffer = history[other]
 	local newest = buffer and buffer[#buffer]
 	if not newest then
-		return -math.huge
+		return -math.huge, -math.huge
 	end
-	local t = newest.time
 	local tNow = now()
+	local stream: number? = nil
 	if not Actors.asBot(other) then
 		local reported = RootReportService:NewestTime(other)
-		if reported and tNow - reported <= Config.Net.RootReportFresh then
-			t = reported
+		if reported then
+			local tol = Config.Net.MaxRewind
+			stream = RootReportService:SafeUntil(other, from, reported, function(at: number): boolean
+				return serverFlagWithin(other, at - tol, at + tol, "airborne")
+					and serverFlagWithin(other, at - tol, at + tol, "blockHeld")
+			end, tol, tNow)
 		end
-		local tol = Config.Net.MaxRewind
-		t = RootReportService:SafeUntil(other, from, t, function(at: number): boolean
-			return serverFlagWithin(other, at - tol, at + tol, "airborne")
-				and serverFlagWithin(other, at - tol, at + tol, "blockHeld")
-		end, tol, tNow)
 	end
-	return math.max(t, tNow - Config.Net.MaxRewind)
+	return BlockResolve.coverage(newest.time, stream, tNow, Config.Net.MaxRewind)
 end
 
 -- T-089 / R-073: one resolve step over `w` (BlockResolve.advance with every blocker's coverage); on a definitive hit,
@@ -745,7 +746,7 @@ end
 local function stepResolve(w: Watched, late: boolean): BlockResolve.Applied?
 	local blockers, byId = historyBlockers(w.hitter, w.hitterSide)
 	local p = w.pending
-	local hit = BlockResolve.advance(p, blockers, function(id: number): number
+	local hit = BlockResolve.advance(p, blockers, function(id: number): (number, number?)
 		return coverageOf(byId[id], p.progress[id] or p.from)
 	end, Config.Net.HitSweepTime)
 	if not hit then

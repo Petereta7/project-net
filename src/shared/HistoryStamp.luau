@@ -29,7 +29,7 @@
 -- in a row the player falls back to the server root (reports cleared) until the next trusted report re-anchors it.
 --
 -- Lookups: rootAt(t) interpolates between the two accepted reports around t; past the newest report it holds that
--- report for up to RootReportFresh seconds. nil (the caller uses the server's own sample) when there is no report,
+-- report for up to RootReportFresh (= Net.MaxRewind, A-064) seconds. nil (the caller uses the server's own sample) when there is no report,
 -- t is before the oldest one, the reports around t are more than RootReportFresh apart, or the newest is older.
 
 local Config = require("./Config")
@@ -89,7 +89,7 @@ function HistoryStamp.limits(g: number): Limits
 		maxVerticalSpeed = HistoryStamp.verticalSpeed(g) * n.RootReportSpeedMargin,
 		slack = n.RootReportSlack,
 		maxFails = n.RootReportMaxFails,
-		fresh = n.RootReportFresh,
+		fresh = n.MaxRewind, -- R-073 fix 4 (A-064): RootReportFresh = MaxRewind, one number
 		historySeconds = n.HistorySeconds,
 	}
 end
