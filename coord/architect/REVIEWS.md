@@ -2,6 +2,16 @@
 
 > Owner: **Architect**. Coder: fix OPEN items (blocker → major → minor) and report `R-### FIXED @ <sha>` in `coord/coder/STATUS.md`.
 
+### R-071 — BLOCKER (CI red since 3dacb4c, T-094 step 1; class: checks) — luau-lsp type check fails in `BotTeam.missAudit`
+- **Status:** OPEN — **Coder B, first thing, before T-094 step 2 continues.**
+- **CI log (run 46103583220, "Type check (luau-lsp)"):** `src/shared/BotTeam.luau:572:56: TypeError: Expected 'Defender & { pre: number? }'
+  but got 'AuditDefender'`. The call is `defenderSlack(pts, traj.t0, d)` inside `missAudit`.
+- **Fix:** make `AuditDefender` a subtype of what `defenderSlack` takes (or widen `defenderSlack`'s parameter type to the fields it
+  reads). No `any` casts.
+- **Process:** step 1's STATUS lists stylua / selene / tests / rojo but **not** `tools/analyze.sh` (luau-lsp), which CI runs. Run it before
+  every commit, like the other checks (CLAUDE.md's list plus analyze, as in earlier STATUS entries).
+- **Done when:** CI is green on the fix commit.
+
 ### R-070 — major (found by T-094 step 1 @ 3dacb4c, Coder B; class D exit paths) — 78 of the 94 reachable misses are two bugs: a replan drops a live dig task, and nobody re-plans after a block deflection
 - **Status:** OPEN — **Coder B, right after T-094's remaining items** (before T-095). This is the human's "bots could dig it but don't",
   found and counted, so it jumps the queue.
