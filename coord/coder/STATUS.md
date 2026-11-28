@@ -5547,3 +5547,49 @@ One Play Solo session. Rojo synced (checked `RootReportDebug` in the Edit source
 - **Still owed (lane A, next):** row 1, T-089 row 2 forced-aim blocks (10 at lag 0 + 10 at lag 0.1, using the BotDebug `aimat` setup
   from the A-053 batch). Row 2, the R-033 touchdown −1…−3-frame presses. Then A-056's lag 0.1 jump-after-commit row and R-067's
   check once B lands it. After that, R-056 + R-057.
+
+### T-094 step 1 — DONE @ 822a9ce (sim side; RecorderService miss line, `stillpoint=0`, R-065 / R-067 / R-066 step 1 next) (Coder B)
+- **Built:**
+  - `BotTeam.missAudit(traj, landing, defenders, tasks, presses, frame)`. Reach uses the same model as `digReach`, from the
+    roots at the hitter's contact, with the reaction delay plus T-089's visibility lag. The two share the low-path sampling, and
+    `digReach` is unchanged (a test row checks slack = −pathMargin).
+  - Reasons are checked in spec order. The blamed bot is the reachable one that got furthest down the list, then the one with
+    the most slack.
+  - Details beyond the spec: `not_assigned:dropped` / `committed_elsewhere:moved` (a later order before the intercept replaced
+    the covering task), and `wrong_press:early|late|wrong_kind|none`. `out_of_range` counts as a missed box, not as `rejected`.
+  - MatchSim: a recording-only audit per ball (the defending team's tasks and presses). A `miss` event is emitted at every In
+    landing on the defending side. Skipped (counted only): a net / tape bounce since the touch (`missAuditSkipped`), and
+    Stillpoint picks (`missAuditPick`, where the defenders are held passive by design).
+  - `match_stats`: a missed-reachable table by reason / detail / role / sending touch, as a % of attacks, plus unreachable
+    shortfall quartiles and the 10 clearest cases with seed / frame.
+  - `tools/match_replay <log> --stop <frame>`: replays and checks every event up to the first event at that frame. It then
+    prints the rally's sim log and every bot's root and task.
+- **Tests:** `tests/MissAudit.spec` covers each reason, the blame order, and an unreachable ball → never a miss.
+  `MatchLog.spec` adds a row: the recorded match's `miss` events have known reasons and a consistent slack sign, and
+  `--stop` hands back the sim at the miss's frame.
+- **First numbers** (`match_record` 20 × set, seeds 8500–8519, 60 fps, difficulty 1, phase 0, @ 822a9ce):
+  - 701 balls came down In untouched. **94 were reachable = 6.7 % of 1401 attacks** (13.4 % of those balls). Not near 0.
+  - By reason: **not_assigned 87 (92.6 %)**, of which 35 are `dropped`; committed_elsewhere 4; wrong_press 3 (all `early`).
+    late_start, rejected, blocked_path, other: 0.
+  - By role: outside 45, middle 28, setter 13, opposite 8. By sending touch: Spike 51, Block 43 (block deflections: likely
+    nobody re-plans after a block touch).
+  - Unreachable 607: studs short p25 3.7 / median 6.4 / p75 9.1.
+  - Clearest case: seed 8512 frame 2435, bot 2 (outside) `not_assigned:dropped`, slack 0.338 s. `--stop 2435` shows every
+    side-A bot back on `base` / `block` at the landing. So a replan dropped the dig task with the ball still live.
+- **Bot bugs found (to fix next, not in this commit):**
+  1. A replan drops the receive / dive task mid-flight (`dropped`, 35).
+  2. Nobody is assigned on a block deflection (43 of 94 come from `Block`).
+  3. The remaining `not_assigned` cases: spikes that no lane covered.
+  These overlap R-063 (planner reach); I'll split them with `--stop` on the top 10 next.
+- **Not done in this step (next for B, in this order):**
+  - the RecorderService `miss` event + `[NET] Missed reachable ball` line (game side)
+  - the `match_record stillpoint=0` switch
+  - R-065 backup `stale`
+  - R-067 unreliable RootReport
+  - R-066 step 1 (phase histograms + miss reasons per phase)
+- **Studio (lane A):** owed after the RecorderService line lands.
+- **Checks:**
+  - stylua ✅ · selene 0/0/0 ✅ · rojo build ✅
+  - `lune run tests/run`: 67 specs, 788 passed, 1 failed. The failure was the new T-094 row: I changed `--stop` to `>=` and the
+    assertion was still the old one. Fixed, and `lune run tests/run MatchLog` now passes 11 / 11.
+  - The MatchLog CI timing guard (< 12 ms / event) failed once while the 20-match run used the CPU. It passed both full runs.
