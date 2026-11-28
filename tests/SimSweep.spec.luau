@@ -83,7 +83,7 @@ local function withLeases(
 			vm.mine = false
 			local lines = { "Warning: some ssh banner" }
 			for _, l in others do
-				table.insert(lines, `lease {l.id} {l.age} {if l.alive then 1 else 0}`)
+				table.insert(lines, `lease {l.id} {l.age} {l.pid} {if l.alive then 1 else 0}`)
 			end
 			table.insert(lines, if vm.marker then "marker 1" else "marker 0")
 			table.insert(lines, "end")
@@ -394,23 +394,43 @@ return function(test)
 			expect.throws(function()
 				SimSweep.ctlScript("r1 && halt")
 			end)
-			local info = SimSweep.parseRelease("banner\nlease r2 120 1\r\nlease r3 99999 0\nmarker 1\nend\n")
+			-- R-081: the listing carries the recorded PID (0 = none), and `lease` keeps a running script's PID (touch)
+			expect.truthy(
+				string.find(c, '"lease $(basename "$f") $((now - $(stat -c %Y "$f"))) $pid $alive"', 1, true)
+					~= nil
+			)
+			expect.truthy(
+				string.find(
+					c,
+					'kill -0 "$pid" 2>/dev/null; then touch "$LEASE"; else echo 0 > "$LEASE"; fi',
+					1,
+					true
+				) ~= nil
+			)
+			local info =
+				SimSweep.parseRelease("banner\nlease r2 120 4242 1\r\nlease r3 99999 0 0\nmarker 1\nend\n")
 			assert(info)
 			expect.equal(#info.leases, 2)
 			expect.equal(info.leases[1].id, "r2")
+			expect.equal(info.leases[1].pid, 4242)
 			expect.equal(info.leases[1].alive, true)
 			expect.equal(info.leases[2].age, 99999)
+			expect.equal(info.leases[2].pid, 0)
 			expect.equal(info.leases[2].alive, false)
+			-- the old 3-field line (no PID) is not a lease line
+			local old = SimSweep.parseRelease("lease r2 120 1\nmarker 0\nend\n")
+			assert(old)
+			expect.equal(#old.leases, 0)
 			expect.equal(info.marker, true)
 			-- cut off before `end` = unknown, not "no leases"
-			expect.equal(SimSweep.parseRelease("lease r2 120 1\nmarker 0\n"), nil)
+			expect.equal(SimSweep.parseRelease("lease r2 120 4242 1\nmarker 0\n"), nil)
 		end
 	)
 
 	test(
 		"T-105 leases: my lease only -> stop; another live lease -> no stop; only a stale lease -> stop",
 		function()
-			local H = SimSweep.LEASE_STALE_S
+			local H = 3600
 			-- my lease only (this run started the VM)
 			local r, rec = stubRunner("TERMINATED")
 			local vm = withLeases(r, rec, {}, false)
@@ -426,10 +446,13 @@ return function(test)
 			expect.equal(count(rec.calls, "instances stop"), 1)
 			expect.equal(vm.marker, false) -- unmarked before the stop
 			expect.equal(vm.mine, false)
-			-- another live lease: a running script (PID alive, any age) or one between remote steps (young, no PID)
+			-- another live lease: a running script (PID alive, any age) or one between remote steps (PID 0, within
+			-- LEASE_GAP_S; R-081)
 			local others: { SimSweep.Lease } = {
-				{ id = "b", age = 5 * H, alive = true },
-				{ id = "b", age = 60, alive = false },
+				{ id = "b", age = 5 * H, pid = 4242, alive = true },
+				{ id = "b", age = 60, pid = 4242, alive = true },
+				{ id = "b", age = 60, pid = 0, alive = false },
+				{ id = "b", age = SimSweep.LEASE_GAP_S - 1, pid = 0, alive = false },
 			}
 			for _, other in others do
 				local r2, rec2 = stubRunner("TERMINATED")
@@ -442,15 +465,32 @@ return function(test)
 				expect.equal(count(rec2.calls, "instances stop"), 0)
 				expect.equal(vm2.marker, true) -- kept: the other sweep is now the last one out
 			end
-			-- only a stale lease (older than 3 h, no live PID): stop
-			local r3, rec3 = stubRunner("TERMINATED")
-			withLeases(r3, rec3, { { id = "old", age = H + 1, alive = false } }, false)
-			SimSweep.withVm(r3, "vm", "z", true, false, function(_ctx): number
-				return 0
-			end, function(): number
-				return 2
-			end)
-			expect.equal(count(rec3.calls, "instances stop"), 1)
+			-- only a stale lease: stop. R-081: a dead recorded PID is stale at any age (that script died without
+			-- clearing it: a hard kill, the laptop slept, the window closed); PID 0 is stale after LEASE_GAP_S (15 min).
+			expect.equal(SimSweep.LEASE_GAP_S, 15 * 60)
+			local stale: { SimSweep.Lease } = {
+				{ id = "old", age = 60, pid = 4242, alive = false }, -- dead PID written 60 s ago
+				{ id = "old", age = 1, pid = 4242, alive = false },
+				{ id = "old", age = 20 * 60, pid = 0, alive = false }, -- PID 0 at 20 min
+				{ id = "old", age = SimSweep.LEASE_GAP_S, pid = 0, alive = false },
+				{ id = "old", age = 5 * H, pid = 0, alive = false },
+			}
+			for _, l in stale do
+				local r3, rec3 = stubRunner("TERMINATED")
+				withLeases(r3, rec3, { l }, false)
+				SimSweep.withVm(r3, "vm", "z", true, false, function(_ctx): number
+					return 0
+				end, function(): number
+					return 2
+				end)
+				expect.equal(count(rec3.calls, "instances stop"), 1)
+			end
+			-- the rule itself, through the parsed listing
+			local info = SimSweep.parseRelease("lease d 60 4242 0\nlease z 1200 0 0\nlease y 60 0 0\nend\n")
+			assert(info)
+			expect.equal(SimSweep.leaseLive(info.leases[1]), false)
+			expect.equal(SimSweep.leaseLive(info.leases[2]), false)
+			expect.equal(SimSweep.leaseLive(info.leases[3]), true)
 		end
 	)
 
@@ -472,7 +512,7 @@ return function(test)
 			local vm2 = withLeases(
 				r2,
 				rec2,
-				{ { id = "gone", age = SimSweep.LEASE_STALE_S * 2, alive = false } },
+				{ { id = "gone", age = SimSweep.LEASE_GAP_S * 2, pid = 0, alive = false } },
 				true
 			)
 			SimSweep.withVm(r2, "vm", "z", true, false, function(_ctx): number
@@ -504,7 +544,7 @@ return function(test)
 						leases[id] = nil
 						local lines = {}
 						for other in leases do
-							table.insert(lines, `lease {other} 10 1`)
+							table.insert(lines, `lease {other} 10 4242 1`)
 						end
 						table.insert(lines, if shared.marker then "marker 1" else "marker 0")
 						table.insert(lines, "end")
@@ -552,7 +592,7 @@ return function(test)
 			-- running at the start (not ours) and the listing cut off: no stop
 			local r2, rec2 = stubRunner("RUNNING")
 			r2.ctl = function(_action: string): (boolean, string)
-				return true, "lease x 1 1\n" -- no end line
+				return true, "lease x 1 4242 1\n" -- no end line
 			end
 			SimSweep.withVm(r2, "vm", "z", true, false, function(_ctx): number
 				return 0

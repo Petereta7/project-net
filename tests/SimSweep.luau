@@ -338,7 +338,9 @@ end
 SimSweep.LEASE_DIR = "/home/sim/leases"
 SimSweep.RUN_DIR = "/home/sim/runs"
 SimSweep.MARKER = "/home/sim/leases/.sweep-started" -- a sweep started this VM (so the last sweep out stops it)
-SimSweep.LEASE_STALE_S = 3 * 3600 -- a lease this old with no live PID is stale
+-- R-081: a lease with no recorded PID (PID 0: between a run's remote steps, e.g. a retry wait or the scp back) stays live
+-- this long after its last write. A local wait longer than this refreshes the lease (`lease` over ssh).
+SimSweep.LEASE_GAP_S = 15 * 60
 
 -- The remote output folder of a run (outside its worktree, so a retry's --resume still finds the first attempt's logs).
 function SimSweep.remoteOutOf(runId: string): string
@@ -426,7 +428,7 @@ end
 
 -- The lease control script (run as `sim`: `bash <script> lease|mark|unmark|release`). Lease writes and the release
 -- listing take a lock on LEASE_DIR so two runs' releases see each other. `release` drops this run's lease, worktree,
--- output and /tmp files, then prints one `lease <id> <age s> <pid alive 0|1>` line per OTHER lease, `marker 0|1` and
+-- output and /tmp files, then prints one `lease <id> <age s> <recorded pid, 0 = none> <pid alive 0|1>` line per OTHER lease, `marker 0|1` and
 -- `end` (parsed by SimSweep.parseRelease; SimSweep.stopDecision decides).
 function SimSweep.ctlScript(runId: string): string
 	local id = word(runId)
@@ -439,7 +441,10 @@ function SimSweep.ctlScript(runId: string): string
 		"flock 8",
 		`LEASE={dir}/{id}`,
 		'case "$1" in',
-		'  lease) echo 0 > "$LEASE" ;;',
+		"  lease)",
+		"    # take or refresh (R-081): a running script's PID is kept (just touched); otherwise PID 0 = between steps",
+		'    pid=$(head -n 1 "$LEASE" 2>/dev/null)',
+		'    if [ -n "$pid" ] && [ "$pid" -gt 0 ] 2>/dev/null && kill -0 "$pid" 2>/dev/null; then touch "$LEASE"; else echo 0 > "$LEASE"; fi ;;',
 		`  mark) touch {SimSweep.MARKER} ;;`,
 		`  unmark) rm -f {SimSweep.MARKER} ;;`,
 		"  release)",
@@ -451,8 +456,12 @@ function SimSweep.ctlScript(runId: string): string
 		'      [ -f "$f" ] || continue',
 		'      pid=$(head -n 1 "$f" 2>/dev/null)',
 		"      alive=0",
-		'      if [ -n "$pid" ] && [ "$pid" -gt 0 ] 2>/dev/null && kill -0 "$pid" 2>/dev/null; then alive=1; fi',
-		'      echo "lease $(basename "$f") $((now - $(stat -c %Y "$f"))) $alive"',
+		'      if [ -n "$pid" ] && [ "$pid" -gt 0 ] 2>/dev/null; then',
+		'        if kill -0 "$pid" 2>/dev/null; then alive=1; fi',
+		"      else",
+		"        pid=0",
+		"      fi",
+		'      echo "lease $(basename "$f") $((now - $(stat -c %Y "$f"))) $pid $alive"',
 		"    done",
 		`    if [ -e {SimSweep.MARKER} ]; then echo "marker 1"; else echo "marker 0"; fi`,
 		'    echo "end" ;;',
@@ -462,7 +471,7 @@ function SimSweep.ctlScript(runId: string): string
 	}, "\n")
 end
 
-export type Lease = { id: string, age: number, alive: boolean }
+export type Lease = { id: string, age: number, pid: number, alive: boolean } -- pid 0 = none recorded
 export type ReleaseInfo = { leases: { Lease }, marker: boolean }
 
 -- The `release` output (ssh noise around it is ignored); nil if it never got to `end` (cut off / failed).
@@ -470,9 +479,14 @@ function SimSweep.parseRelease(text: string): ReleaseInfo?
 	local info: ReleaseInfo = { leases = {}, marker = false }
 	local ended = false
 	for line in string.gmatch(text, "[^\r\n]+") do
-		local id, age, alive = string.match(line, "^lease%s+(%S+)%s+(%-?%d+)%s+([01])%s*$")
+		local id, age, pid, alive = string.match(line, "^lease%s+(%S+)%s+(%-?%d+)%s+(%d+)%s+([01])%s*$")
 		if id then
-			table.insert(info.leases, { id = id, age = tonumber(age) :: number, alive = alive == "1" })
+			table.insert(info.leases, {
+				id = id,
+				age = tonumber(age) :: number,
+				pid = tonumber(pid) :: number,
+				alive = alive == "1",
+			})
 		elseif string.match(line, "^marker%s+1%s*$") then
 			info.marker = true
 		elseif string.match(line, "^end%s*$") then
@@ -482,10 +496,14 @@ function SimSweep.parseRelease(text: string): ReleaseInfo?
 	return if ended then info else nil
 end
 
--- A lease is live while its PID runs, or (between a run's remote steps, when no script runs) for LEASE_STALE_S after
--- its last write.
+-- R-081: a recorded PID decides alone (alive = live at any age; dead = that script died without clearing it, so not
+-- live at any age). No PID (between a run's remote steps, when no script runs) = live for LEASE_GAP_S after its last
+-- write.
 function SimSweep.leaseLive(l: Lease): boolean
-	return l.alive or l.age < SimSweep.LEASE_STALE_S
+	if l.pid ~= 0 then
+		return l.alive
+	end
+	return l.age < SimSweep.LEASE_GAP_S
 end
 
 -- Stop the VM when this run leaves? Only when no other live lease exists, and only a VM a sweep started (the marker, or

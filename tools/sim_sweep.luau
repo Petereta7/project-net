@@ -233,7 +233,7 @@ local function runRemote(o: SimSweep.Options, sha: string): number
 	local ctlPath = `.cache/sweeps/{sha}/ctl-{runId}.sh`
 	fs.writeFile(ctlPath, SimSweep.ctlScript(runId))
 	-- Uploaded on every call: a VM restarted mid-run may have lost /tmp.
-	RUNNER.ctl = function(action: string): (boolean, string)
+	local function ctl(action: string): (boolean, string)
 		local remote = `/tmp/sweep-ctl-{runId}.sh`
 		local up, upMsg = gcloud({ "compute", "scp", ctlPath, `{host}:{remote}`, "--zone", zone, "--quiet" })
 		if not up then
@@ -250,6 +250,7 @@ local function runRemote(o: SimSweep.Options, sha: string): number
 			`sudo -iu sim bash {remote} {action}`,
 		})
 	end
+	RUNNER.ctl = ctl
 	local full = git({ "rev-parse", "HEAD" }) or ""
 	git({ "fetch", "-q", "origin" })
 	local remotes = git({ "branch", "-r", "--contains", full })
@@ -330,6 +331,9 @@ local function runRemote(o: SimSweep.Options, sha: string): number
 					else
 						task.wait(20) -- e.g. the boot script's own pull holding the git lock
 					end
+					-- R-081: refresh the lease after the wait (a VM restart can take > LEASE_GAP_S, and a reboot
+					-- leaves the dead script's PID in it), so a sweep leaving meanwhile still sees this one.
+					ctl("lease")
 					ro.resume = true
 				end
 			end
