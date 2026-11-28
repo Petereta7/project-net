@@ -5736,7 +5736,7 @@ For Studio parity: A's R-055 note says the Studio Bots6 run didn't use Stillpoin
 - **Next for B (T-094 leftovers, then R-070):** R-065 (backup `stale`), R-067 (unreliable RootReport), R-066 step 1.
   Claim released. (Rebased onto fb1203c: the incoming commits change only coord/ files, so the tested code is unchanged.)
 
-### R-067 — FIXED @ 52bc169 (Coder B)
+### R-067 — FIXED @ 52af18e (Coder B)
 The 60 Hz RootReport stream now rides an `UnreliableRemoteEvent`, so a lost report no longer holds back touch claims.
 - **`src/shared/NetNames.luau` (new, pure):** the remote names moved here from Net, plus:
   - `Unreliable` = `{ RootReport }`, `isUnreliable(name)`, `className(name)`;
@@ -5766,4 +5766,4 @@ The 60 Hz RootReport stream now rides an `UnreliableRemoteEvent`, so a lost repo
 - **Studio (lane A, owed, with the R-064 rows):** confirm the stream still arrives at ~60 / s
   (`RootReportDebug` `received` Δ / Δt). At lag 0.1 with packet loss, if the network simulator offers it, check that touch
   claims aren't delayed.
-- **Next for B:** R-066 step 1 (diagnosis inside T-094), then R-070 + R-074 (folds R-065). Claim released.
+- **Next for B:** R-066 step 1 (diagnosis inside T-094), then R-070 + R-074 (folds R-065). Claim released. (Rebased onto fdf2c77, which changes only docs / coord, so the tested code is the same.)
