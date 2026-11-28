@@ -6103,3 +6103,41 @@ Added to HUMAN.md.
   - The live HUD (stamina bar / practice label) still shows under the replay HUD, and a live freeze's gray effect would show during a replay.
   - Studio-probe lesson for the next frame check: log from inside BotService's order (or with `task.defer`) and use real time, not a fresh GameClock.
 - **Checks:** stylua ✅ · selene 0/0/0 ✅ · analyze.sh ✅ (only the known PlaceOwner deprecation) · `lune run tests/run` 71 specs, 822 passed, 0 failed ✅ · rojo build ✅
+
+### T-087 step 2 — DONE in code @ c9bd8d5 (spec 1 AnimSource; Studio Pass skipped: Studio not synced) (Coder A)
+- **`src/shared/AnimSource.luau` (pure, Lune-tested):**
+  - The interface: `getAttribute(AttrName)`, `rootCFrame`, `velocity`, `airborne`, `now` (game clock), `hipHeight`, plus touch events. `AttrName` = `"NetPose" | "NetPoseCharge" | "NetServeHold"` (the closed list the remote path reads).
+  - `index(track)`: per-actor attribute change lists (only those 3 names), the recorded trajectory payloads per frame (`touchPayload` rebuilds kind / toucher / requestTime / serverResolved / v0 / spike from the JSON, Vector3 arrays back to Vector3; malformed → nil), toucher UserId → actor (`p<id>` → id, `bot<n>` → −n = NetBotId).
+  - `replay(index, actor, hipHeight)`: a ReplaySource at a frame cursor (`seek`, clamped). Attribute = last change on a frame ≤ k (binary search). Velocity = finite difference over gameT, stepping back over frozen frames (≤ 8), 0 on the first frame or after an absence.
+  - `prerollStart(track, k, s)`: the first frame within s of game time before k (deterministic).
+- **BodyAnimator:**
+  - `CharState.source`. A `liveSource` makes exactly the reads the file made before: root CFrame, BotLocomotion.velocity or AssemblyLinearVelocity, airborne (local FloorMaterial / NetBotAir / Humanoid state), GameClock.localNow, Humanoid.HipHeight, character attributes. Every per-character read in the animator now goes through `st.source`, including one-shot start times, fitToAir, takeoff net range, the dive mirror, look-at, shuffle heading and the Set / BackSet facing.
+  - Studio harness attributes (NetAnimForce / NetAnimShot / NetAnimTrace …) are read through `studioAttr`. Live only, so a replay rig has none.
+  - Touches: one `playTouch(payload, resolve, own, ownState)` for both paths. Live passes `player.UserId`, so own contacts and the R-061 / R-062 rules are unchanged. A replay passes no owner: the viewer's own recorded contacts play from their broadcast like everyone's.
+  - Live-only code (LiveSource, the live loop, `characterFor`, the live hooks) sits between `-- AnimSource:live-begin` / `live-end` markers.
+  - Replay API:
+    - `ReplayBegin(index, models, ballAt)`, `ReplayShow(k)`, `ReplayEnd()`, `ReplayJoints(i)`.
+    - Rigs are stepped once per **recorded** frame with its gameT / dt: touches first, then `stepCharacter(isLocal = false)`. A frame where gameT stands still (a freeze) holds the joints, as live does.
+    - Forward within `Config.Replay.AnimPreroll` (2 s, cosmetic, not in TuneList like the other Replay UI values) steps every frame in between. A jump back, scrub or long skip resets every rig (joints to identity, fresh state) and re-simulates from `prerollStart`, so a given frame range always writes the same Transforms.
+- **ReplayController:**
+  - Rigs keep only HumanoidRootPart anchored, so the Motor6Ds move the limbs, as on a live bot rig. `Humanoid.EvaluateStateMachine = false`.
+  - `ReplayBegin` at playback start, `ReplayShow(k0)` in renderFrame, `ReplayEnd` in destroyStage.
+  - The debug `("frame", k)` now also returns every rig's joint Transforms, for Pass row 3.
+- **Tests (+6, `tests/AnimSource.spec.luau`):**
+  - The input list, and AttrName = ATTRIBUTES (parsed from the source).
+  - **The spec-1 rule as a lint.** With the live blocks removed, BodyAnimator has no `st.root`, `st.humanoid`, `:GetAttribute(`, `BotLocomotion.`, `GameClock.localNow`, `FloorMaterial`, `AssemblyLinearVelocity` or `GetState(`. All 4 CharacterController / ActionController reads sit behind `isLocal`. A mutation row checks that an injected `st.root` read is caught.
+  - ReplaySource attribute table at 8 frames, incl. a nil clear and a non-indexed attribute. Root, airborne, now, hipHeight, absence, seek clamps.
+  - Velocity across a freeze and a gap.
+  - Touches: Set + a server-resolved Block whose spike passes BlockReveal, a cleared / broken payload, key → UserId.
+  - prerollStart, including across a freeze.
+- **Studio Pass: skipped (Studio not synced).** Rojo serves on 34872, but the open ProjectNET.rbxl has the scripts from before step 1: no ReplayController / ReplayView / AnimSource. MCP can't press the Rojo plugin's Connect, and I didn't edit in Studio. HUMAN.md → Needs human action. Owed once synced (one Play session):
+  - Bots6 rounds → H → play. The limbs animate: stance, spike cocking + swing, block press, dive, serve toss.
+  - Row 3: `ReplayDebug("frame", k)` joints identical when played twice from the same seek.
+  - Seek / step-back cost with 12 rigs.
+  - The live pose harnesses, as a LiveSource regression check.
+- **Known limits (step 3 / follow-up):**
+  - Roblox's walk / run tracks don't play on replay rigs (no Animator tracks). A running "None" hold shows the template legs until BotLocomotion-style tracks are driven for replay rigs.
+  - BallRenderer / ContactFeedback weren't wrapped in a source object: the replay already drives them from recorded data (ReplayView.ballAt, ContactFeedback:ReplayTouch, from step 1).
+  - Breath sounds stay muted in a replay (ContactFeedback is muted).
+  - Step-1 leftovers unchanged: 2 s buffered start, menu touch count, Pass rows 2 and 5–8.
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · analyze.sh ✅ (only the known PlaceOwner deprecation) · `lune run tests/run` 73 specs, 837 passed, 0 failed ✅ · rojo build ✅
