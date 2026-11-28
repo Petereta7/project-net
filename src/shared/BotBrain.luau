@@ -230,6 +230,7 @@ export type BotView = {
 	role: string, -- "setter" | "hitter" | "def"; 6v6 (T-083): "setter" | "outside" | "middle" | "opposite"
 	slot: number,
 	position: number?, -- T-083: court position 1..6 (rotation); nil = the slot
+	human: boolean?, -- R-074: a human's view (BotService humanViewOf): its task is never applied
 }
 
 export type Rally = {
@@ -653,10 +654,11 @@ local backup: (
 	{ [number]: Task },
 	number,
 	number,
-	Vector3,
 	Task,
 	Vector3,
-	{ [number]: Task }
+	{ [number]: Task },
+	boolean,
+	(BotView) -> boolean
 ) -> ()
 
 local function nearestFirst(list: { BotView }, p: Vector3): { BotView }
@@ -1268,17 +1270,97 @@ function BotBrain.inStance(task: Task, g: number): boolean
 	return task.pressKind == "Receive" and task.stanceFrom ~= nil and g >= (task.stanceFrom :: number)
 end
 
--- T-090 spec 3: the backup helper. The second-fastest feasible bidder (never the owner, never a dive bid) stands
--- Bot.BackupSide beside the owner's contact point and Bot.BackupBehind past it along the ball's travel, and presses the
--- same touch Bot.BackupLag after the owner: the owner's box meets the ball first, so the backup only plays a ball the
--- owner's touch didn't take (refused, late, missed). Any touch 1 / 2 of a 6v6 team.
-function BotBrain.backupSpot(p: Vector3, travel: Vector3, facing: Vector3, from: Vector3): Vector3
-	local dir = TouchMath.flatUnit(travel) or Vector3.xAxis
-	local f = TouchMath.flatUnit(facing) or dir
+-- R-074 (was T-090 spec 3): the backup helper, only when it is worth it (BotBrain.backupWorth). It is the fastest
+-- feasible bidder the caller doesn't exclude (never the owner, a dive bid or a human; on a set, nobody with an attack
+-- option this play). It stands Bot.BackupSide beside where the ball is at its decision time and presses only then
+-- (R-065): the owner's planned press + 2 x Bot.VirtualLatency + one frame, the earliest the owner's touch could be
+-- visible to it. A touch it has seen replans the team (a new trajectory), so it never presses after one and is never
+-- `stale`. If its box (the owner's kind, else the receive box) won't meet the ball in its press window from then, it
+-- holds the spot without a press: cover for a deflection.
+function BotBrain.backupWorth(slack: number, offTarget: number?, ownerHuman: boolean): boolean
+	return ownerHuman
+		or slack < Tune.get("Bot.BackupSlack")
+		or (offTarget ~= nil and offTarget > Tune.get("Bot.BackupOffTarget"))
+end
+
+function BotBrain.backupDecideAt(ownerPress: number): number
+	return ownerPress + 2 * Tune.get("Bot.VirtualLatency") + 1 / 60
+end
+
+-- Bot.BackupSide beside the ball's flat position `ball` across `facing` (the owner's), on the side of `from`.
+function BotBrain.backupSpot(ball: Vector3, facing: Vector3, from: Vector3): Vector3
+	local f = TouchMath.flatUnit(facing) or Vector3.xAxis
 	local across = Vector3.new(-f.Z, 0, f.X) -- along the receive box's width
-	local s = if (flat(from) - flat(p)):Dot(across) >= 0 then 1 else -1
-	local q = flat(p) + across * (s * Config.Bot.BackupSide) + dir * Config.Bot.BackupBehind
+	local s = if (flat(from) - flat(ball)):Dot(across) >= 0 then 1 else -1
+	local q = flat(ball) + across * (s * Config.Bot.BackupSide)
 	return Vector3.new(q.X, BotBrain.STANDING_Y, q.Z)
+end
+
+-- Whether a "Set" / "Receive" box of a root standing on `spot` facing `facing` meets the ball in the press window
+-- [from, from + BufferTime] (frame steps, until the ball reaches the floor).
+function BotBrain.backupMeets(
+	traj: Trajectory.Trajectory,
+	kind: string,
+	spot: Vector3,
+	facing: Vector3,
+	from: number
+): boolean
+	local buffer = if kind == "Set" then Config.Set.BufferTime else Config.Receive.BufferTime
+	local f = TouchMath.flatUnit(facing) or Vector3.xAxis
+	local root = CFrame.new(spot, spot + f)
+	local step = 1 / 60
+	local a = Trajectory.positionAt(traj, from)
+	for i = 1, math.ceil(buffer / step - 1e-9) do
+		local b = Trajectory.positionAt(traj, from + i * step)
+		local hit = if kind == "Set"
+			then TouchMath.setSweepHit(a, b, root, 1, 0)
+			else TouchMath.receiveSweepHit(a, b, root, 1, 0)
+		if hit then
+			return true
+		end
+		if b.Y < Config.Ball.Diameter / 2 then
+			return false
+		end
+		a = b
+	end
+	return false
+end
+
+-- Where the backup stands and what it presses: Bot.BackupSide beside the ball at `decideAt` (BotBrain.backupSpot),
+-- shifted along the box's facing by up to 3 studs (nearest first) until its box ("Set" first on a set, else
+-- "Receive", facing `target` like receiveTask) meets the ball in the press window from `decideAt`. None meets → the
+-- unshifted spot as cover (kind nil). nil = no reachable spot (`reaches`).
+local SHIFTS = { 0, -0.5, 0.5, -1, 1, -1.5, 1.5, -2, 2, -2.5, 2.5, -3, 3 }
+function BotBrain.backupPlace(
+	traj: Trajectory.Trajectory,
+	ball: Vector3,
+	ownerFacing: Vector3,
+	target: Vector3,
+	from: Vector3,
+	decideAt: number,
+	set: boolean,
+	reaches: (Vector3) -> boolean
+): (Vector3?, string?)
+	local base = BotBrain.backupSpot(ball, ownerFacing, from)
+	local kinds: { string } = if set then { "Set", "Receive" } else { "Receive" }
+	for _, kind in kinds do
+		for _, d in SHIFTS do
+			local f = if kind == "Set"
+				then ownerFacing
+				else (TouchMath.flatUnit(flat(target) - flat(base)) or ownerFacing)
+			local spot = base + (TouchMath.flatUnit(f) or Vector3.xAxis) * d
+			local facing = if kind == "Set"
+				then ownerFacing
+				else (TouchMath.flatUnit(flat(target) - flat(spot)) or ownerFacing)
+			if reaches(spot) and BotBrain.backupMeets(traj, kind, spot, facing, decideAt) then
+				return spot, kind
+			end
+		end
+	end
+	if reaches(base) then
+		return base, nil
+	end
+	return nil, nil
 end
 
 function backup(
@@ -1288,48 +1370,71 @@ function backup(
 	dives: { [number]: Task },
 	ownerId: number,
 	t: number,
-	p: Vector3,
 	own: Task,
 	target: Vector3,
-	tasks: { [number]: Task }
+	tasks: { [number]: Task },
+	set: boolean,
+	exclude: (BotView) -> boolean
 )
-	local best: BotTeam.Bid? = nil
-	for _, bid in bids do
-		if bid.id ~= ownerId and not dives[bid.id] and bid.cost <= bid.deadline then
-			if best == nil or bid.cost < best.cost or (bid.cost == best.cost and bid.id < best.id) then
-				best = bid
-			end
-		end
-	end
-	if not best then
-		return
-	end
-	local b: BotView? = nil
+	local byId: { [number]: BotView } = {}
 	for _, x in candidates do
-		if x.id == best.id then
-			b = x
+		byId[x.id] = x
+	end
+	local order: { BotTeam.Bid } = {}
+	for _, bid in bids do
+		local x = byId[bid.id]
+		if
+			x
+			and bid.id ~= ownerId
+			and not dives[bid.id]
+			and bid.cost <= bid.deadline
+			and not x.human
+			and not exclude(x)
+		then
+			table.insert(order, bid)
 		end
 	end
-	if not b then
-		return
+	table.sort(order, function(a, b)
+		return a.cost < b.cost or (a.cost == b.cost and a.id < b.id)
+	end)
+	local decideAt = BotBrain.backupDecideAt(own.pressAt or t)
+	local ball = Trajectory.positionAt(w.traj, decideAt)
+	for _, bid in order do
+		local b = byId[bid.id]
+		local spot, kind = BotBrain.backupPlace(
+			w.traj,
+			ball,
+			own.facing,
+			target,
+			b.pos,
+			decideAt,
+			set,
+			function(q)
+				return reachW(w, b, q, decideAt - 0.1)
+			end
+		)
+		if spot then
+			local task = receiveTask(w, b, decideAt, spot, target, "backup")
+			task.pressAt = decideAt
+			if kind == "Set" then
+				task.pressKind = "Set"
+				task.aim = own.aim
+				task.facing = own.facing
+				task.charge = nil
+				task.stanceFrom = nil
+			elseif kind == "Receive" then
+				task.stanceFrom = decideAt - BotBrain.BACKUP_STANCE -- it runs farther than the owner: a late stance
+			else
+				task.pressKind = nil
+				task.pressAt = nil
+				task.aim = nil
+				task.charge = nil
+				task.stanceFrom = nil
+			end
+			tasks[b.id] = task
+			return
+		end
 	end
-	local spot = BotBrain.backupSpot(p, Trajectory.velocityAt(w.traj, t), own.facing, b.pos)
-	if not reachW(w, b, spot, t - 0.1) then
-		return
-	end
-	local task = receiveTask(w, b, t, spot, target, "backup")
-	if own.pressKind == "Set" then
-		task.pressKind = "Set"
-		task.aim = own.aim
-		task.facing = own.facing
-		task.charge = nil
-		task.stanceFrom = nil
-	end
-	task.pressAt = (own.pressAt or t) + Tune.get("Bot.BackupLag")
-	if task.stanceFrom then
-		task.stanceFrom = t - BotBrain.BACKUP_STANCE -- it runs farther than the owner: the slow stance starts late
-	end
-	tasks[b.id] = task
 end
 
 -- Assign -----------------------------------------------------------------------------------------------------------
@@ -1603,22 +1708,21 @@ function BotBrain.assign(w: World, team: string, stillpointReady: (number) -> bo
 				local point = spot :: Vector3
 				local own = setTask(w, setter, tS, pS, point)
 				tasks[setter.id] = own
-				if six then
-					local others: { BotView } = {}
-					for _, b in candidates do
-						if b.id ~= hitter then
-							table.insert(others, b)
-						end
-					end
+				local slack = tS - 0.1 - w.now - arrival(w, setter, pS)
+				local off = if outOfSystem then math.huge else flatDist(pS, BotTeam.setterTarget(side))
+				if six and BotBrain.backupWorth(slack, off, setter.human == true) then
 					local bbids: { BotTeam.Bid } = {}
-					for _, b in others do
+					for _, b in candidates do
 						local cost = arrival(w, b, pS)
 						table.insert(
 							bbids,
 							{ id = b.id, role = b.role, cost = cost, deadline = tS - 0.1 - w.now }
 						)
 					end
-					backup(w, others, bbids, {}, setter.id, tS, pS, own, point, tasks)
+					-- R-074 item 2: never the hitter, nor anyone with an approach this play.
+					backup(w, candidates, bbids, {}, setter.id, tS, own, point, tasks, true, function(x)
+						return x.id == hitter or BotTeam.attackOption(x.role, positionOf(x)) ~= nil
+					end)
 				end
 				if hitter and hitter ~= setter.id then
 					local hb: BotView? = nil
@@ -1683,8 +1787,14 @@ function BotBrain.assign(w: World, team: string, stillpointReady: (number) -> bo
 		elseif tR and pR then
 			local own = receiveTask(w, me, tR, pR, target, "receive")
 			tasks[me.id] = own
-			if six then
-				backup(w, candidates, bids, dives, me.id, tR, pR, own, target, tasks)
+			local slack = owner.deadline - owner.cost
+			if six and BotBrain.backupWorth(slack, nil, me.human == true) then
+				-- R-074 item 2: a safe human owner's backup is never the setter or an attacker.
+				local humanOnly = slack >= Tune.get("Bot.BackupSlack")
+				backup(w, candidates, bids, dives, me.id, tR, own, target, tasks, false, function(x)
+					return humanOnly
+						and (x.role == "setter" or BotTeam.attackOption(x.role, positionOf(x)) ~= nil)
+				end)
 			end
 		end
 		if touchNo == 1 and n > 1 and not six then

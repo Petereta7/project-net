@@ -242,7 +242,8 @@ add("Bots", "Bot.AimCommit", 0.01, 0, 0.5, "Bot aim commit before contact (s)") 
 add("Bots", "Bot.AimCommitPerLevel", 0.01, 0, 0.3, "Bot aim commit extra at difficulty 0 (s)") -- A-054
 add("Bots", "Bot.ReadNoise", 0.01, 0, 0.5, "Bot read noise at difficulty 0 (s)") -- T-090
 add("Bots", "Bot.PreDiveMinP", 0.05, 0, 1, "Bot pre-dive min read probability") -- T-090
-add("Bots", "Bot.BackupLag", 0.01, 0, 0.2, "Bot backup press lag (s)") -- T-090
+add("Bots", "Bot.BackupSlack", 0.01, 0, 1, "Bot backup when owner slack under (s)") -- R-074
+add("Bots", "Bot.BackupOffTarget", 0.5, 0, 40, "Bot backup when set this far off target (studs)") -- R-074
 add("Replay", "Replay.MaxRoundSeconds", 5, 10, 600, "Replay max round (s)") -- T-086
 add("Replay", "Replay.TailSeconds", 0.1, 0, 5, "Replay tail after the point (s)") -- T-086
 add("Replay", "Replay.SendBytesPerSecond", 2000, 8000, 200000, "Replay send rate (B/s)") -- T-086

@@ -54,6 +54,7 @@ function MatchRecord.record(
 		phaseBoth = o.phaseBoth,
 		aimIgnoresBlock = o.aimIgnoresBlock,
 		aimCommit = o.aimCommit,
+		ownersMiss = o.ownersMiss,
 		teams = teams,
 		rig = "T062",
 		snapEvery = MatchSim.SNAP_EVERY,
@@ -106,6 +107,7 @@ function MatchRecord.optionsOf(header: any): MatchSim.Options
 		phaseBoth = header.phaseBoth,
 		aimIgnoresBlock = header.aimIgnoresBlock,
 		aimCommit = header.aimCommit,
+		ownersMiss = header.ownersMiss,
 	}
 end
 
@@ -260,6 +262,20 @@ function MatchRecord.summarise(logs: { { any } }): Summary
 				table.insert(misses, row)
 			elseif ev == "rally" then
 				rally = { serving = e.serving, start = e.t, touches = {}, freezes = {}, reach = {} }
+			elseif ev == "plan" then
+				-- R-074: backups per set / receive plan, their press, attackers taken, attackers free per set.
+				local k = if e.what == "set" then "Set" else "Receive"
+				inc(c, `plans{k}`)
+				if e.backup then
+					inc(c, `backups{k}`)
+					inc(c, `backupPress_{e.press or "none"}`)
+					if e.backupAttacker then
+						inc(c, `backupAttackers{k}`)
+					end
+				end
+				if k == "Set" then
+					inc(c, "freeAttackersSet", e.freeAttackers or 0)
+				end
 			elseif ev == "read" then
 				inc(c, "reads")
 			elseif ev == "decision" and e.action == "dive" and e.params and e.params.predive then
@@ -276,6 +292,17 @@ function MatchRecord.summarise(logs: { { any } }): Summary
 					local prev = rally.touches[#rally.touches]
 					if prev and prev.kind == "Block" and prev.team == e.team and e.kind ~= "Block" then
 						inc(c, "coverSaves")
+					end
+					-- R-074: set -> attack (the next touch after our Set is our Spike / Feint).
+					if e.kind == "Set" then
+						inc(c, "sets")
+					elseif
+						prev
+						and prev.kind == "Set"
+						and prev.team == e.team
+						and (e.kind == "Spike" or e.kind == "Feint")
+					then
+						inc(c, "setAttacks")
 					end
 					table.insert(rally.touches, e)
 				else
@@ -560,6 +587,23 @@ function MatchRecord.report(s: Summary): { string }
 	table.insert(
 		out,
 		`defence (T-090): reads {c.reads or 0}  pre-dives {c.preDives or 0} (dug {c.preDiveDigs or 0})  backup saves {c.backupSaves or 0}  cover saves off our block {c.coverSaves or 0}`
+	)
+	table.insert(
+		out,
+		string.format(
+			"backup (R-074): per set %d / %d (attackers %d, free attackers / set %.2f)  per receive %d / %d  presses Set %d Receive %d none %d  saves %d  set -> attack %s",
+			c.backupsSet or 0,
+			c.plansSet or 0,
+			c.backupAttackersSet or 0,
+			(c.freeAttackersSet or 0) / math.max(c.plansSet or 0, 1),
+			c.backupsReceive or 0,
+			c.plansReceive or 0,
+			c.backupPress_Set or 0,
+			c.backupPress_Receive or 0,
+			c.backupPress_none or 0,
+			c.backupSaves or 0,
+			pct(c.setAttacks, c.sets)
+		)
 	)
 	table.insert(out, `invariant failures {c.invariantFails or 0}  rejected touches {c.rejected or 0}`)
 	local byReason = {}

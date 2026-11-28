@@ -141,6 +141,7 @@ export type Options = {
 	phaseBoth: boolean?, -- R-066 diagnosis: the defence's prediction of the other hitter uses gridPhase too (nil = phase 0)
 	aimIgnoresBlock: boolean?, -- T-090 part 7 (tests): hitters aim without their block check, so blocks happen
 	aimCommit: number?, -- A-054: Bot.AimCommit override (s; the 0.10 / 0.15 / 0.20 rows; 0 = aim at the contact as before; nil = Tune)
+	ownersMiss: boolean?, -- R-074 / R-065 (tests): the owner of a set / receive never presses, so only a backup can play it
 }
 
 export type Stats = { [string]: number }
@@ -1712,6 +1713,47 @@ local function commitAims(sim: Sim)
 	end
 end
 
+-- R-074 metrics: one `plan` event per set / receive plan of a 6v6 team: the backup (if any), its press kind, whether
+-- it has an attack option this play, and how many attackers are free to approach (not setting, not backing up).
+local function backupPlan(sim: Sim, w: BotBrain.World, team: string, tasks: { [number]: BotBrain.Task })
+	if sim.opts.teamSize ~= 6 then
+		return
+	end
+	local what: string? = nil
+	local helper: number? = nil
+	for id, t in tasks do
+		if t.kind == "set" then
+			what = "set"
+		elseif t.kind == "receive" and what == nil then
+			what = "receive"
+		elseif t.kind == "backup" then
+			helper = id
+		end
+	end
+	if what == nil then
+		return
+	end
+	local free, helperAttacks = 0, false
+	for _, v in w.bots do
+		if v.team == team and BotTeam.attackOption(v.role, v.position or v.slot) ~= nil then
+			local t = tasks[v.id]
+			if v.id == helper then
+				helperAttacks = true
+			elseif not (t and (t.kind == "set" or t.kind == "receive")) then
+				free += 1
+			end
+		end
+	end
+	emit(sim, "plan", {
+		team = team,
+		what = what,
+		backup = helper,
+		press = if helper then tasks[helper].pressKind else nil,
+		backupAttacker = helperAttacks,
+		freeAttackers = free,
+	})
+end
+
 local function replan(sim: Sim)
 	local ball = sim.ball
 	if not ball or sim.planned == ball.version or sim.pick then
@@ -1747,6 +1789,7 @@ local function replan(sim: Sim)
 	end
 	for _, team in { "A", "B" } do
 		local tasks = BotBrain.assign(w, team, ready)
+		backupPlan(sim, w, team, tasks)
 		for id, task in tasks do
 			local b = sim.byId[id]
 			local serving = (ball.kind == "Toss" or ball.kind == "JumpToss") and ball.toucher == id
@@ -2094,9 +2137,13 @@ local function stepBot(sim: Sim, b: Bot, gPrev: number, g: number)
 	if task and task.pressAt and g >= task.pressAt and not b.passive then
 		local kind = task.pressKind :: string
 		task.pressAt = nil
-		b.press = { kind = kind, from = g, untilT = g + bufferOf(kind) }
-		emit(sim, "decision", { bot = b.id, action = "press", params = { kind = kind } })
-		auditPress(sim, b, kind, g, nil)
+		if sim.opts.ownersMiss and (task.kind == "set" or task.kind == "receive") then
+			emit(sim, "decision", { bot = b.id, action = "skip_press", params = { kind = kind } })
+		else
+			b.press = { kind = kind, from = g, untilT = g + bufferOf(kind) }
+			emit(sim, "decision", { bot = b.id, action = "press", params = { kind = kind } })
+			auditPress(sim, b, kind, g, nil)
+		end
 	end
 	local press = b.press
 	if press and g > press.untilT then

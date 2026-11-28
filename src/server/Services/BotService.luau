@@ -380,6 +380,7 @@ local function humanViewOf(e: HumanEntry): BotBrain.BotView?
 		role = BotTeam.roleFor(roleSlot(e.slot), n),
 		slot = e.slot,
 		position = BotTeam.courtPosition(e.slot, serverIdx.A, n),
+		human = true, -- R-074: a backup is always worth it behind a human; a human is never a backup
 	}
 end
 

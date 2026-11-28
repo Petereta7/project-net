@@ -394,9 +394,11 @@ local Config = {
 		ReadNoise = 0.1, -- T-090 TUNE, s: lane-score noise at difficulty 0 (x (1 - Difficulty)); 0 at max difficulty
 		PreDiveMinP = 0.05, -- T-090 TUNE: a defender pre-dives only on a lane read at least this likely
 		CommitMinP = 0.05, -- T-090 TUNE: at the hitter's take-off a defender commits only toward a lane read at least this likely
-		BackupLag = 0.03, -- T-090 TUNE, s: the backup helper presses this long after the owner's planned press
-		BackupSide = 3, -- T-090 TUNE, studs: the backup stands this far beside the owner's contact point (inside the 9.2 receive box)
-		BackupBehind = 1, -- T-090 TUNE, studs: ... and this far behind it along the ball's travel (the owner's box meets the ball first)
+		-- R-074: a backup helper only when it is worth it: the owner's slack (deadline - arrival) under BackupSlack, a set
+		-- whose contact is over BackupOffTarget from the setter target (or out of system), or a human owner.
+		BackupSlack = 0.15, -- R-074 TUNE, s
+		BackupOffTarget = 8, -- R-074 TUNE, studs (flat) from BotTeam.setterTarget to the set contact
+		BackupSide = 3, -- T-090 TUNE, studs: the backup stands this far beside the ball's path (inside the 9.2 receive box)
 		Read = { -- T-090 TUNE, studs from the net (x) of the read-defence spots; ShadowGap = studs outside the block's shadow
 			LineDepth = 32,
 			CrossDepth = 20,

@@ -394,20 +394,22 @@ return function(test)
 		end
 	)
 	test(
-		"R-070 regression (T-094's clearest case, seed 8512 frame 2435): bot 2's covering pre-dive survives the spike's replan",
+		"R-070 regression (seed 8506 frame 2929; was seed 8512 frame 2435 before R-074): bot 104's covering pre-dive survives the spike's replan",
 		function()
-			-- Rally 6: 104's spike at frame 2404; before R-070 the replan at 2405 put every side-A bot on base / block
-			-- and the ball came down at frame 2435 (`not_assigned:dropped`, slack 0.338 s).
-			local rec = MatchRecord.record({ fps = 60, teamSize = 6, seed = 8512, difficulty = 1 }, 7, "t")
-			local r = MatchRecord.replay(rec.lines, 2406)
+			-- Rally 7: bot 4's spike at frame 2929. Without the sticky intercept the replan at 2930 puts bot 104 on base
+			-- and the ball comes down at frame 2955 (`not_assigned:dropped`); with it, 104's pre-dive is kept and it
+			-- digs at 2952. (R-074 changed every rally after the first backup decision, so the T-094 seed 8512 case is
+			-- gone; this one was found with the sticky call switched off.)
+			local rec = MatchRecord.record({ fps = 60, teamSize = 6, seed = 8506, difficulty = 1 }, 7, "t")
+			local r = MatchRecord.replay(rec.lines, 2931)
 			expect.truthy(r.ok and r.stopped and r.sim ~= nil, `stopped: {r.reason}`)
 			local sim = r.sim :: any
 			expect.equal(sim.ball.kind, "Spike")
-			expect.equal(sim.ball.toucher, 104)
-			local task = sim.byId[2].task
+			expect.equal(sim.ball.toucher, 4)
+			local task = sim.byId[104].task
 			expect.truthy(
 				task ~= nil and task.kind == "predive",
-				`bot 2 still plays the ball ({task and task.kind})`
+				`bot 104 still plays the ball ({task and task.kind})`
 			)
 			for _, line in rec.lines do
 				local e = MatchLog.decode(line)
@@ -415,6 +417,33 @@ return function(test)
 					expect.truthy(e.detail ~= "dropped", `a dropped intercept at frame {e.frame}`)
 				end
 			end
+		end
+	)
+	test(
+		"R-074 / R-065: owners that never press (ownersMiss): backups are assigned, and nothing is refused (no stale backup)",
+		function()
+			-- seed 8502, 20 rallies: 10 set / 2 receive backups. Each backup decides at the owner's press + 2 x latency +
+			-- one frame (BotBrain.backupDecideAt), so it presses only if its box still meets the ball from then. Today
+			-- none does: the ball is past every box by then (Q-025), and the backup stays as cover.
+			local rec = MatchRecord.record(
+				{ fps = 60, teamSize = 6, seed = 8502, difficulty = 1, ownersMiss = true },
+				20,
+				"t"
+			)
+			local logs = {}
+			local skipped = 0
+			for _, line in rec.lines do
+				local e = MatchLog.decode(line)
+				table.insert(logs, e)
+				if e.ev == "decision" and e.action == "skip_press" then
+					skipped += 1
+				end
+			end
+			local c = MatchRecord.summarise({ logs }).counts
+			expect.truthy(skipped > 0, "owners skipped their presses")
+			expect.truthy((c.backupsSet or 0) + (c.backupsReceive or 0) > 0, "backups assigned")
+			expect.equal(c.rejected or 0, 0, "no refused touch (no stale backup)")
+			expect.equal(c.invariantFails or 0, 0)
 		end
 	)
 end

@@ -380,83 +380,204 @@ return function(test)
 		end
 	)
 
+	-- R-074: side A's six (side -1) and a ball from `p0` to `land`; `humanId` marks one view as a human's.
+	local function backupWorld(
+		p0: Vector3,
+		land: Vector3,
+		flight: number,
+		rally: any,
+		humanId: number?
+	): BotBrain.World
+		local g, k = BallSim.feelFor("Receive")
+		local traj = Trajectory.new(p0, BallSim.solveLaunch(p0, land, flight, g, k), 0, nil, g, k)
+		local bots: { BotBrain.BotView } = {}
+		local spots = { { 40, 20 }, { 3, 20 }, { 3, 0 }, { 3, -20 }, { 26, 0 }, { 40, -16 } }
+		for i, sp in spots do
+			table.insert(bots, {
+				id = i,
+				team = "A",
+				side = -1,
+				pos = Vector3.new(-sp[1], STAND, sp[2]),
+				facing = Vector3.xAxis,
+				airborne = false,
+				busy = false,
+				stamina = 100,
+				role = BotTeam.roleFor(i, 6),
+				slot = i,
+				position = i,
+				human = if i == humanId then true else nil,
+			})
+		end
+		return {
+			now = 0,
+			dt = 1 / 60,
+			traj = traj,
+			plan = BallSim.plan(traj),
+			kind = "Receive",
+			toucher = nil,
+			rally = rally,
+			bots = bots,
+			oneVsOne = false,
+			rng = BotBrain.rng(7),
+			difficulty = 1,
+		}
+	end
+	local serveRally = {
+		possession = "B",
+		touches = 1,
+		lastToucher = 99,
+		lastWasBlock = false,
+		servingTeam = "B",
+		serveLive = false,
+	}
+	local function byKind(tasks: { [number]: BotBrain.Task }, kind: string): (number?, BotBrain.Task?)
+		for id, t in tasks do
+			if t.kind == kind then
+				return id, t
+			end
+		end
+		return nil, nil
+	end
+	local function none(): boolean
+		return false
+	end
+	local SERVE_FROM = Vector3.new(20, 8, 0)
+	local SERVE_TO = Vector3.new(-30, STAND + 0.2, 4)
+
+	test("R-074 backupWorth: slack under Bot.BackupSlack, a set off target, or a human owner", function()
+		local slack = Tune.get("Bot.BackupSlack")
+		local off = Tune.get("Bot.BackupOffTarget")
+		expect.equal(BotBrain.backupWorth(slack + 0.01, nil, false), false, "safe owner")
+		expect.equal(BotBrain.backupWorth(slack - 0.01, nil, false), true, "tight owner")
+		expect.equal(BotBrain.backupWorth(1, off - 0.1, false), false, "set on target")
+		expect.equal(BotBrain.backupWorth(1, off + 0.1, false), true, "set off target")
+		expect.equal(BotBrain.backupWorth(1, math.huge, false), true, "out of system")
+		expect.equal(BotBrain.backupWorth(1, nil, true), true, "human owner")
+		expect.near(
+			BotBrain.backupDecideAt(2),
+			2 + 2 * Tune.get("Bot.VirtualLatency") + 1 / 60,
+			1e-9,
+			"R-065: the owner's press + 2 x latency + one frame"
+		)
+	end)
+
+	test("R-074: a safe bot owner on a receive gets no backup (was: always the second-fastest)", function()
+		local w = backupWorld(SERVE_FROM, SERVE_TO, 1.6, serveRally)
+		local tasks = BotBrain.assign(w, "A", none)
+		expect.truthy(byKind(tasks, "receive") ~= nil, "an owner")
+		expect.equal(byKind(tasks, "backup"), nil)
+	end)
+
 	test(
-		"backup: the second-fastest stands beside the owner (inside its box) and presses Bot.BackupLag later",
+		"R-074: behind a human owner the backup is no setter / attacker; a steep serve is past its box by the visible-touch time: cover",
+		function()
+			local ownerId = byKind(
+				BotBrain.assign(backupWorld(SERVE_FROM, SERVE_TO, 1.6, serveRally), "A", none),
+				"receive"
+			)
+			expect.truthy(ownerId ~= nil, "an owner")
+			local w = backupWorld(SERVE_FROM, SERVE_TO, 1.6, serveRally, ownerId)
+			local tasks = BotBrain.assign(w, "A", none)
+			local _, own = byKind(tasks, "receive")
+			local hid, helper = byKind(tasks, "backup")
+			expect.truthy(
+				own ~= nil and helper ~= nil and hid ~= nil,
+				"the human's (unapplied) task and a backup"
+			)
+			local o, h = own :: BotBrain.Task, helper :: BotBrain.Task
+			local hv = w.bots[hid :: number]
+			expect.truthy(hv.role ~= "setter", `not the setter ({hv.role})`)
+			expect.equal(
+				BotTeam.attackOption(hv.role, hv.position :: number),
+				nil,
+				`no attack option ({hv.role})`
+			)
+			local decideAt = BotBrain.backupDecideAt(o.pressAt :: number)
+			local ball = Trajectory.positionAt(w.traj, decideAt)
+			local f = TouchMath.flatUnit(o.facing) :: Vector3
+			local d = Vector3.new(h.goal.X - ball.X, 0, h.goal.Z - ball.Z)
+			expect.near(
+				math.abs(d:Dot(Vector3.new(-f.Z, 0, f.X))),
+				Config.Bot.BackupSide,
+				1e-6,
+				"beside the ball"
+			)
+			expect.equal(h.pressKind, nil, "no press")
+			expect.equal(h.pressAt, nil)
+			expect.equal(BotBrain.inStance(h, decideAt), false)
+		end
+	)
+
+	test(
+		"R-074: an off-target pass gets a backup with no attack option, pressing at the visible-touch time into the ball; on target none",
+		function()
+			-- touch 2: our pass from (-30, 6, 4) comes down at (-30, 4.6, -8), out of system: the outside (5) sets.
+			local rally = {
+				possession = "A",
+				touches = 1,
+				lastToucher = 2,
+				lastWasBlock = false,
+				servingTeam = "B",
+				serveLive = false,
+			}
+			local w = backupWorld(
+				Vector3.new(-30, 6, 4),
+				Vector3.new(-30, STAND + Config.Set.BoxUp, -8),
+				0.9,
+				rally
+			)
+			local tasks = BotBrain.assign(w, "A", none)
+			local sid, own = byKind(tasks, "set")
+			expect.truthy(sid ~= nil and own ~= nil, "someone sets")
+			local hid, helper = byKind(tasks, "backup")
+			expect.truthy(hid ~= nil and helper ~= nil, "an off-target set gets a backup")
+			local hv = w.bots[hid :: number]
+			expect.equal(
+				BotTeam.attackOption(hv.role, hv.position :: number),
+				nil,
+				`no attack option ({hv.role})`
+			)
+			local o, h = own :: BotBrain.Task, helper :: BotBrain.Task
+			local decideAt = BotBrain.backupDecideAt(o.pressAt :: number)
+			expect.truthy(h.pressKind ~= nil, "it presses")
+			expect.near(h.pressAt :: number, decideAt, 1e-9, "never before the owner's touch could be seen")
+			local facing = if h.pressKind == "Set" then o.facing else h.facing
+			expect.truthy(
+				BotBrain.backupMeets(w.traj, h.pressKind :: string, h.goal, facing, decideAt),
+				"its box meets the ball if the owner's touch doesn't happen"
+			)
+			if h.pressKind == "Receive" then
+				expect.near(h.stanceFrom :: number, decideAt - BotBrain.BACKUP_STANCE, 1e-9)
+			end
+			-- On the setter target, set by the setter with time to spare: no backup.
+			local target = BotTeam.setterTarget(-1)
+			local onT = Vector3.new(target.X, STAND + Config.Set.BoxUp, target.Z)
+			local tasks2 = BotBrain.assign(backupWorld(Vector3.new(-30, 6, 4), onT, 1.8, rally), "A", none)
+			expect.equal(byKind(tasks2, "set"), 1, "the setter sets")
+			expect.equal(byKind(tasks2, "backup"), nil, "an on-target set by a safe setter")
+		end
+	)
+
+	test(
+		"R-074 backupMeets: a box beside the path meets it; one far off, or after the ball lands, doesn't",
 		function()
 			local g, k = BallSim.feelFor("Receive")
-			local p0 = Vector3.new(20, 8, 0)
-			local traj = Trajectory.new(
-				p0,
-				BallSim.solveLaunch(p0, Vector3.new(-30, STAND + 0.2, 4), 1.6, g, k),
-				0,
-				nil,
-				g,
-				k
+			local p0 = Vector3.new(0, 10, 0)
+			local traj =
+				Trajectory.new(p0, BallSim.solveLaunch(p0, Vector3.new(-12, STAND, 0), 1, g, k), 0, nil, g, k)
+			local at = 0.8
+			local ball = Trajectory.positionAt(traj, at + 0.1)
+			local spot = Vector3.new(ball.X, STAND, ball.Z + 1)
+			expect.truthy(BotBrain.backupMeets(traj, "Receive", spot, Vector3.xAxis, at), "beside the path")
+			expect.equal(
+				BotBrain.backupMeets(traj, "Receive", spot + Vector3.new(0, 0, 20), Vector3.xAxis, at),
+				false,
+				"20 studs off"
 			)
-			local bots: { BotBrain.BotView } = {}
-			local spots = { { 40, 20 }, { 3, 20 }, { 3, 0 }, { 3, -20 }, { 26, 0 }, { 40, -16 } }
-			for i, s in spots do
-				local role = BotTeam.roleFor(i, 6)
-				table.insert(bots, {
-					id = i,
-					team = "A",
-					side = -1,
-					pos = Vector3.new(-s[1], STAND, s[2]),
-					facing = Vector3.xAxis,
-					airborne = false,
-					busy = false,
-					stamina = 100,
-					role = role,
-					slot = i,
-					position = i,
-				})
-			end
-			local w: BotBrain.World = {
-				now = 0,
-				dt = 1 / 60,
-				traj = traj,
-				plan = BallSim.plan(traj),
-				kind = "Receive",
-				toucher = nil,
-				rally = {
-					possession = "B",
-					touches = 1,
-					lastToucher = 99,
-					lastWasBlock = false,
-					servingTeam = "B",
-					serveLive = false,
-				},
-				bots = bots,
-				oneVsOne = false,
-				rng = BotBrain.rng(7),
-				difficulty = 1,
-			}
-			local tasks = BotBrain.assign(w, "A", function()
-				return false
-			end)
-			local owner, helper
-			for _, t in tasks do
-				if t.kind == "receive" then
-					owner = t
-				elseif t.kind == "backup" then
-					helper = t
-				end
-			end
-			expect.truthy(owner ~= nil and helper ~= nil, "an owner and a backup")
-			local o, h = owner :: BotBrain.Task, helper :: BotBrain.Task
-			expect.equal(h.pressKind, "Receive")
-			expect.near((h.pressAt :: number) - (o.pressAt :: number), Tune.get("Bot.BackupLag"), 1e-9)
-			local flat = Vector3.new(h.goal.X - o.goal.X, 0, h.goal.Z - o.goal.Z)
-			local f = TouchMath.flatUnit(o.facing) :: Vector3
-			local across = math.abs(flat:Dot(Vector3.new(-f.Z, 0, f.X)))
-			expect.near(across, Config.Bot.BackupSide, 0.5, "beside the owner along the box width")
-			expect.truthy(
-				across < Tune.get("Receive.BoxSize.Width") / 2,
-				"inside the owner's receive box width"
-			)
-			expect.truthy(
-				flat.Magnitude <= Config.Bot.BackupSide + Config.Bot.BackupBehind + 1e-4,
-				"and just behind"
+			expect.equal(
+				BotBrain.backupMeets(traj, "Receive", spot, Vector3.xAxis, 2),
+				false,
+				"after the landing"
 			)
 		end
 	)
