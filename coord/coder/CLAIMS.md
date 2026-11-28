@@ -106,3 +106,4 @@ T-098 step 2 (commitAims into BotDriver: one commit-aim pass for MatchSim + BotS
 R-079 (block harness facing: camera/controller yaw to the net, LookVector logged at take-off + entry, >15° refused; re-check R-064 / A-056 / R-073 rows) claimed by A @ 2026-11-28 13:10 local
 T-098 step 3 (commitCheck into BotDriver: one commit-check pass for MatchSim + BotService via adapters; parity rows) claimed by B @ 2026-11-28 13:12 PST
 T-105 part 1 (launcher: start-b.ps1 -Lane B|C, coder-loop A/B/C, prompt lanes, .gitignore, HUMAN.md) claimed by A @ 2026-11-28 13:40 local
+T-098 step 4 (replan into BotDriver: one replan entry for MatchSim + BotService via adapters; R-066 step 3 actions at the planned instant; net-clamp vel) claimed by B @ 2026-11-28 13:30 PST
