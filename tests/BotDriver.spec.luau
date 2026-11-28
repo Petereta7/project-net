@@ -16,6 +16,15 @@
 --   * busy (air / dive / charge) and passive bodies keep their task;
 --   * no arming without a Set / ball / possession / airborne attacker / a body on our team; no hitter read = retry;
 --   * MatchSim's real CheckAdapter: 1v1 / a pick -> no ball; the team map; the sim's level sets the delay.
+-- T-098 step 4: BotDriver.replan (the plan on every new ball), on the same snapshot with bodies for both teams:
+--   * once per ball key; begin before any world; teams in order; a team with no body doesn't plan;
+--   * the tasks = BotBrain.assign on each team's world with prev = every body's task; press / stance cleared;
+--   * passive / the toss's server / busy + base keep their task; busy + a real task takes it but keeps press /
+--     stance; a human's id is never applied; the Stillpoint hook only on attack tasks taken;
+--   * T-099's pre-dive fate: kept (inside the reaction) / replaced, only on a spike and not busy;
+--   * MatchSim's real PlanAdapter: no ball / a pick -> nothing; the world at the sim's level / grid phase; the
+--     Stillpoint override (0 = never, no rng draw).
+-- And the step 1 nit: pinned at the net, `vel` is the speed actually moved.
 
 local BotBrain = require("../src/shared/BotBrain")
 local BotDriver = require("../src/shared/BotDriver")
@@ -475,6 +484,169 @@ local function count(t: { [any]: any }): number
 		n += 1
 	end
 	return n
+end
+
+-- T-098 step 4: a stub PlanAdapter over the snapshot: bodies for both teams on base at their seen spots.
+type PlanLog = {
+	calls: { string },
+	worlds: { [string]: BotBrain.World },
+	stillpoint: { number },
+	fates: { string },
+}
+type PlanOpts = { key: any?, kind: string?, toucher: number?, skip: { [number]: boolean }? }
+
+-- A copy of the snapshot's world (own views, own rng stream, no prev) so every plan sees the same inputs.
+local function viewsCopy(w: BotBrain.World): BotBrain.World
+	local c = table.clone(w)
+	c.rng = BotBrain.rng(77)
+	local bots = {}
+	for _, v in w.bots do
+		table.insert(bots, table.clone(v))
+	end
+	c.bots = bots
+	c.prev = nil
+	return c
+end
+
+local function planRig(
+	snap: { w: BotBrain.World },
+	opts: PlanOpts
+): (BotDriver.PlanAdapter, { [string]: { [number]: Body } }, PlanLog)
+	local teams: { [string]: { [number]: Body } } = { A = {}, B = {} }
+	for _, v in snap.w.bots do
+		if not (opts.skip and opts.skip[v.id]) then
+			local b = newBody(v.pos)
+			b.side = v.side
+			b.task = { kind = "base", goal = v.pos, goalAt = 0, facing = v.facing }
+			teams[v.team][v.id] = b
+		end
+	end
+	local log: PlanLog = { calls = {}, worlds = {}, stillpoint = {}, fates = {} }
+	local a: BotDriver.PlanAdapter = {
+		ball = function(): (any?, string?, number?)
+			return opts.key, opts.kind, opts.toucher
+		end,
+		begin = function(kind: string?, _toucher: number?)
+			table.insert(log.calls, "begin " .. tostring(kind))
+		end,
+		teams = function(): { string }
+			return { "B", "A" }
+		end,
+		team = function(team: string): { [number]: Body }
+			return teams[team]
+		end,
+		world = function(team: string): BotBrain.World
+			table.insert(log.calls, "world " .. team)
+			local w = viewsCopy(snap.w)
+			log.worlds[team] = w
+			return w
+		end,
+		level = function(_team: string): number
+			return 1
+		end,
+		ready = function(_id: number): boolean
+			return false
+		end,
+		planned = function(team: string, _w: BotBrain.World, _tasks: { [number]: Task })
+			table.insert(log.calls, "planned " .. team)
+		end,
+		stillpoint = function(id: number, task: Task)
+			table.insert(log.stillpoint, id)
+			task.stillpoint = false
+		end,
+		kept = function(id: number)
+			table.insert(log.calls, "kept " .. id)
+		end,
+		fate = function(id: number, fate: string, old: Task?, new: Task)
+			table.insert(log.fates, `{id} {fate} {(old :: Task).kind}->{new.kind}`)
+		end,
+		assigned = function(id: number, _task: Task)
+			table.insert(log.calls, "assigned " .. id)
+		end,
+	}
+	return a, teams, log
+end
+
+-- BotBrain.assign on a fresh copy of the snapshot's world (planRig's rng seed) with `prev`.
+local function expectedTasks(
+	snap: { w: BotBrain.World },
+	team: string,
+	prev: { [number]: Task }
+): { [number]: Task }
+	local w = viewsCopy(snap.w)
+	w.prev = prev
+	return BotBrain.assign(w, team, function(_id: number): boolean
+		return false
+	end)
+end
+
+local function taskLine(t: Task?): string
+	if t == nil then
+		return "nil"
+	end
+	local x = t :: any
+	return string.format(
+		"%s %s %.6f %s %s %s %s",
+		t.kind,
+		fmtV(t.goal),
+		t.goalAt,
+		tostring(x.jumpAt),
+		tostring(x.diveAt),
+		tostring(x.pressAt),
+		tostring(x.pressKind)
+	)
+end
+
+local function basePrev(teams: { [string]: { [number]: Body } }): { [number]: Task }
+	local prev: { [number]: Task } = {}
+	for _, mine in teams do
+		for id, b in mine do
+			prev[id] = b.task :: Task
+		end
+	end
+	return prev
+end
+
+-- The first frame of a real 6v6 rally (seed 8500) with a live ball of `kind`, and the team that touched it. On a
+-- Receive the passing team's setter plans the set; on a Set the hitter plans its attack and the other team a block.
+-- The rally state is copied (the sim keeps mutating its own). Cached per kind like takeoffSnap.
+type PlanSnap = { w: BotBrain.World, team: string }
+local planCache: { [string]: PlanSnap } = {}
+local function planSnap(kind: string): PlanSnap
+	local cached = planCache[kind]
+	if cached then
+		return cached
+	end
+	local sim = MatchSim.new({ fps = 60, teamSize = 6, seed = 8500, difficulty = 1 })
+	local got: PlanSnap? = nil
+	sim.onFrame = function(s: any)
+		local ball = s.ball
+		if got or not ball or ball.kind ~= kind or s.pick then
+			return
+		end
+		local w = MatchSim.planAdapter(s).world("A")
+		w.rally = table.clone(w.rally)
+		got = { w = w, team = (s.byId[ball.toucher] :: any).team }
+	end
+	for _ = 1, 6 do
+		MatchSim.rally(sim)
+		if got then
+			break
+		end
+	end
+	assert(got, `no {kind} in 6 rallies`)
+	planCache[kind] = got
+	return got
+end
+
+local function firstFate(fates: { string }, id: number): string?
+	local prefix = id .. " "
+	for _, f in fates do
+		if string.sub(f, 1, #prefix) == prefix then
+			return f
+		end
+	end
+	return nil
 end
 
 return function(test)
@@ -1169,4 +1341,255 @@ return function(test)
 			expect.truthy(a.delay("A") > 0, "setup: a delay at this level")
 		end
 	)
+
+	test("replan: once per ball key; begin before the worlds; teams in order; no body = no plan", function()
+		local snap = takeoffSnap()
+		local opts: PlanOpts = { key = nil, kind = "Set" }
+		local a, teams, log = planRig(snap, opts)
+		local st = BotDriver.newPlanState()
+		expect.equal(BotDriver.replan(a, st, snap.w.now), false, "no ball")
+		expect.equal(#log.calls, 0, "no hook without a ball")
+		opts.key = 1
+		expect.equal(BotDriver.replan(a, st, snap.w.now), true)
+		expect.equal(log.calls[1], "begin Set")
+		expect.equal(log.calls[2], "world B", "adapter order: B first")
+		expect.equal(log.calls[3], "planned B")
+		expect.truthy(table.find(log.calls, "world A") ~= nil, "then A")
+		local n = #log.calls
+		expect.equal(BotDriver.replan(a, st, snap.w.now + DT), false, "same key: no replan")
+		expect.equal(#log.calls, n)
+		opts.key = 2
+		table.clear(teams.A)
+		table.clear(log.calls)
+		expect.equal(BotDriver.replan(a, st, snap.w.now + DT), true, "a new key replans")
+		expect.equal(log.calls[1], "begin Set")
+		for _, c in log.calls do
+			expect.truthy(c ~= "world A" and c ~= "planned A", "team A has no body: " .. c)
+		end
+	end)
+
+	test(
+		"replan: tasks = BotBrain.assign per team with prev = every body's task; press / stance cleared",
+		function()
+			local snap = planSnap("Set")
+			local a, teams, log = planRig(snap, { key = 1, kind = "Set" })
+			local prev = basePrev(teams)
+			local want = { A = expectedTasks(snap, "A", prev), B = expectedTasks(snap, "B", prev) }
+			for _, mine in teams do
+				for _, b in mine do
+					b.press = { kind = "Receive", from = 0, untilT = 99 }
+					b.stance = true
+				end
+			end
+			BotDriver.replan(a, BotDriver.newPlanState(), snap.w.now)
+			local taken, attacks = 0, 0
+			for team, mine in teams do
+				expect.equal(count(log.worlds[team].prev :: any), 12, team .. ": prev has every body")
+				for id, b in mine do
+					local t = want[team][id]
+					if t then
+						expect.equal(taskLine(b.task), taskLine(t), `body {id}`)
+						expect.truthy(b.press == nil and not b.stance, `body {id}: press / stance cleared`)
+						taken += 1
+						if t.kind == "attack" then
+							attacks += 1
+						end
+					else
+						expect.equal((b.task :: Task).kind, "base", `body {id}: no new task, kept`)
+						expect.truthy(b.press ~= nil, `body {id}: untouched`)
+					end
+				end
+			end
+			expect.truthy(taken >= 6, `setup: most bodies got a task ({taken})`)
+			expect.truthy(attacks >= 1, `setup: an attack task ({attacks})`)
+			local assigned = 0
+			for _, c in log.calls do
+				if string.sub(c, 1, 9) == "assigned " then
+					assigned += 1
+				end
+			end
+			expect.equal(assigned, taken, "assigned once per taken task")
+			expect.equal(
+				#log.stillpoint,
+				attacks,
+				"the Stillpoint hook once per attack taken, never otherwise"
+			)
+		end
+	)
+
+	test(
+		"replan: passive / server / busy + base keep their task; busy + real task keeps press; humans never",
+		function()
+			local snap = planSnap("Receive")
+			local team = snap.team -- the passing team: its setter plans the set
+			local _a0, teams0 = planRig(snap, {})
+			local want = expectedTasks(snap, team, basePrev(teams0))
+			local setter, other = nil, nil
+			for id, t in want do
+				if t.kind == "set" then
+					setter = id
+				elseif t.kind == "base" and other == nil then
+					other = id
+				end
+			end
+			assert(setter and other, "setup: a set task and a base task on the passing team")
+			local g = snap.w.now
+			-- each case: the ball opts, then (optionally) a change to the rig's bodies -> the setter keeps its old task
+			type Case = { opts: PlanOpts, body: ((Body) -> ())? }
+			local cases: { [string]: Case } = {
+				passive = {
+					opts = { key = 1, kind = "Receive" },
+					body = function(b: Body)
+						b.passive = true
+					end,
+				},
+				["the toss's server"] = { opts = { key = 1, kind = "Toss", toucher = setter } },
+				["a human (no body)"] = { opts = { key = 1, kind = "Receive", skip = { [setter] = true } } },
+			}
+			for name, c in cases do
+				local a, teams, log = planRig(snap, c.opts)
+				local b = teams[team][setter]
+				local old = b and b.task
+				if b and c.body then
+					c.body(b)
+				end
+				BotDriver.replan(a, BotDriver.newPlanState(), g)
+				if b then
+					expect.truthy(b.task == old, name .. ": kept")
+				end
+				expect.equal(table.find(log.calls, "assigned " .. setter), nil, name .. ": never applied")
+			end
+			-- busy (charging a jump) + a real task: taken, press / stance kept
+			local a, teams, log = planRig(snap, { key = 1, kind = "Receive" })
+			local s = teams[team][setter]
+			s.chargeFrom = g - 0.1
+			s.press = { kind = "Receive", from = 0, untilT = 99 }
+			s.stance = true
+			-- busy + base: kept
+			local o = teams[team][other]
+			o.chargeFrom = g - 0.1
+			local oldOther = o.task
+			BotDriver.replan(a, BotDriver.newPlanState(), g)
+			expect.equal(taskLine(s.task), taskLine(want[setter]), "busy + a real task: taken")
+			expect.truthy(s.press ~= nil and s.stance, "busy: press / stance kept")
+			expect.truthy(table.find(log.calls, "assigned " .. setter) ~= nil)
+			expect.truthy(o.task == oldOther, "busy + base: kept")
+			expect.equal(table.find(log.calls, "assigned " .. other), nil)
+			-- control: not busy, the base is taken (a new task object)
+			local a2, teams2 = planRig(snap, { key = 1, kind = "Receive" })
+			local old2 = teams2[team][other].task
+			BotDriver.replan(a2, BotDriver.newPlanState(), g)
+			expect.truthy(teams2[team][other].task ~= old2, "control: not busy, the base is taken")
+		end
+	)
+
+	test(
+		"replan: T-099 pre-dive fate on a spike: kept inside the reaction, replaced later; none when busy",
+		function()
+			local snap = takeoffSnap()
+			local team = snap.team
+			local g = snap.w.now
+			local function predive(b: Body, at: number): Task
+				return {
+					kind = "predive",
+					goal = b.pos + Vector3.new(0, 0, 3),
+					goalAt = at,
+					facing = b.facing,
+					diveAt = at,
+				}
+			end
+			local a, teams, log = planRig(snap, { key = 1, kind = "Spike" })
+			local mine = teams[team]
+			local ids = {}
+			for id in mine do
+				table.insert(ids, id)
+			end
+			table.sort(ids)
+			local soon = predive(mine[ids[1]], g + BotBrain.reaction(1) * 0.5)
+			local late = predive(mine[ids[2]], g + 5)
+			local busy = predive(mine[ids[3]], g + 5)
+			mine[ids[1]].task, mine[ids[2]].task, mine[ids[3]].task = soon, late, busy
+			mine[ids[3]].chargeFrom = g
+			BotDriver.replan(a, BotDriver.newPlanState(), g)
+			expect.truthy(mine[ids[1]].task == soon, "inside the reaction: the same pre-dive")
+			expect.truthy(table.find(log.calls, "kept " .. ids[1]) ~= nil, "kept hook")
+			local f1, f2 = firstFate(log.fates, ids[1]), firstFate(log.fates, ids[2])
+			expect.truthy(
+				f1 ~= nil and string.find(f1 :: string, " kept predive->", 1, true) ~= nil,
+				tostring(f1)
+			)
+			expect.truthy(
+				f2 ~= nil and string.find(f2 :: string, " replaced predive->", 1, true) ~= nil,
+				tostring(f2)
+			)
+			expect.equal(firstFate(log.fates, ids[3]), nil, "busy: no fate")
+			expect.truthy(mine[ids[2]].task ~= late, "replaced: took the new task")
+			-- the same scene on a Set: no fate at all
+			local a2, teams2, log2 = planRig(snap, { key = 1, kind = "Set" })
+			teams2[team][ids[2]].task = predive(teams2[team][ids[2]], g + 5)
+			BotDriver.replan(a2, BotDriver.newPlanState(), g)
+			expect.equal(#log2.fates, 0, "no fate off a spike")
+		end
+	)
+
+	test(
+		"MatchSim's PlanAdapter: no ball / a pick -> nothing; world at the sim's level / phase; Stillpoint",
+		function()
+			local sim =
+				MatchSim.new({ fps = 60, teamSize = 6, seed = 1, difficulty = 0.25, gridPhase = 1 / 120 })
+			local a = MatchSim.planAdapter(sim)
+			expect.truthy(MatchSim.planAdapter(sim) == a, "cached per sim")
+			sim.ball = nil
+			expect.equal((a.ball()), nil, "no ball")
+			local traj = Trajectory.new(Vector3.new(-10, 5, 0), Vector3.new(10, 10, 0), 0, nil, 0.0001, 0)
+			sim.ball = { traj = traj, plan = {}, kind = "Set", toucher = 3, version = 9 } :: any
+			local key, kind, toucher = a.ball()
+			expect.truthy(
+				key == 9 and kind == "Set" and toucher == 3,
+				"the live ball's version / kind / toucher"
+			)
+			sim.pick = {} :: any
+			expect.equal((a.ball()), nil, "a pick in flight")
+			sim.pick = nil
+			local w = a.world("A")
+			expect.truthy(w.traj == traj and w.kind == "Set" and w.toucher == 3, "the live ball")
+			expect.near(w.difficulty, 0.25, 1e-12)
+			expect.near(a.level("B"), 0.25, 1e-12)
+			expect.near(w.attackPhase :: number, 1 / 120, 1e-12)
+			expect.equal(#w.bots, 12)
+			expect.truthy(w.rng == sim.rng, "the sim's stream")
+			expect.equal(count(a.team("A")), 6)
+			local t: Task = { kind = "attack", goal = Vector3.zero, goalAt = 0, facing = Vector3.xAxis }
+			a.stillpoint(1, t)
+			expect.equal(t.stillpoint, nil, "no override: the brain's choice stays")
+			local ref = MatchSim.new({ fps = 60, teamSize = 6, seed = 1, stillpointChance = 0 })
+			local s0 = MatchSim.new({ fps = 60, teamSize = 6, seed = 1, stillpointChance = 0 })
+			MatchSim.planAdapter(s0).stillpoint(1, t)
+			expect.equal(t.stillpoint, false, "chance 0: never")
+			expect.equal(s0.rng.state, ref.rng.state, "chance 0: no rng draw")
+		end
+	)
+
+	test("net margin: pinned at the net, vel is the speed actually moved (step 1 nit)", function()
+		local b = newBody(Vector3.new(BotDriver.NET_MARGIN + 0.1, STAND, 0))
+		b.task = {
+			kind = "base",
+			goal = Vector3.new(-5, STAND, 3),
+			goalAt = 10,
+			facing = Vector3.new(-1, 0, 0),
+		}
+		local a = gameAdapter(b, 100, {})
+		local g = 0
+		for _ = 1, 3 do
+			local before = b.pos
+			BotDriver.stepBody(b, a, g, g + DT)
+			g += DT
+			local moved = (b.pos - before) / DT
+			expect.near(b.vel.X, moved.X, 1e-4, "vel.X = actual dx / dt (float32 positions)")
+			expect.near(b.vel.Z, moved.Z, 1e-4, "vel.Z = actual dz / dt (float32 positions)")
+		end
+		expect.near(b.pos.X, BotDriver.NET_MARGIN, 1e-6, "pinned (float32)")
+		expect.near(b.vel.X, 0, 1e-12, "no speed into the net")
+		expect.truthy(b.vel.Z > 0, "still slides along it")
+	end)
 end

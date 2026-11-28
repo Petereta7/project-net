@@ -12,20 +12,28 @@
 --
 -- Step 3: `commitCheck`, T-090's defence commit: once per set, BotBrain.commitDelay after the defending team first
 -- sees an attacker take off under it, the team reads the hitter and commits (block cover / cells / pre-dive),
--- through a `CheckAdapter`. (The replan moves here in step 4.)
+-- through a `CheckAdapter`.
+--
+-- Step 4: `replan`, the plan on every new ball: each team's BotBrain.assign on the live ball, and which bodies take
+-- the new task (not the server, not a pre-dive kept inside the reaction, not a busy body given a base), through a
+-- `PlanAdapter`.
 --
 -- Where the two old copies differed, this is what both drivers now do (one rule each, the game's, which is the one
 -- the planner already assumes):
 --   * speeds / charge time / run threshold: Tune.get (the sim used Config, so a Tune override never reached it);
 --   * a take-off keeps the run-up's horizontal speed only if it's a running jump (`task.running` or
 --     JumpMath.isRunning); a walking or standing jump goes straight up (BotBrain.attackPlan's `hvel` rule);
---   * `vel` = the arc's horizontal speed in the air, zero in a dive;
+--   * `vel` = the arc's horizontal speed in the air, zero in a dive, and the speed actually moved when the net pins
+--     a ground step (step 4; it was the asked speed);
 --   * a dive needs the stamina for it (adapter.diveAllowed), and never starts in the air;
 --   * a dive's root stays at standing height;
 --   * the aim commit's contact window (BotBrain.commitContactTimes) is one *frame* of the driver (adapter.frameDt);
 --     the game used a fixed 1/60;
 --   * the defence commit's delay is the defending team's level (the sim used one level for both teams), it needs a
---     body on the defending team, and it never retasks a passive body (both no-ops in the sim's 6v6 rows).
+--     body on the defending team, and it never retasks a passive body (both no-ops in the sim's 6v6 rows);
+--   * the replan builds each team's world at that team's level (the sim built one world for both), with `prev` = every
+--     body's task just before that team plans; a team with no body doesn't plan; a passive body is never retasked;
+--     the Stillpoint draw on an attack task happens only when the body takes it (adapter.stillpoint).
 
 local BotBrain = require("./BotBrain")
 local BotTeam = require("./BotTeam")
@@ -213,6 +221,9 @@ local function stepGround(b: Body, a: Adapter, g: number, dt: number)
 	local p = b.pos + v * dt
 	if p.X * b.side < BotDriver.NET_MARGIN then
 		p = Vector3.new(b.side * BotDriver.NET_MARGIN, p.Y, p.Z) -- bots never cross to the other court
+		-- pinned at the net: report the speed it actually moved, not the one it asked for (a running take-off and
+		-- every view read `vel`)
+		v = Vector3.new((p.X - b.pos.X) / dt, 0, v.Z)
 	end
 	b.pos = Vector3.new(p.X, STAND, p.Z)
 	b.vel = v
@@ -464,6 +475,102 @@ function BotDriver.commitCheck(a: CheckAdapter, st: CommitState, g: number): boo
 			b.stance = false
 			b.task = task
 			a.assigned(id, task)
+		end
+	end
+	return true
+end
+
+-- Step 4: the replan (one per driver; the hooks close over the driver's state).
+export type PlanAdapter = {
+	-- the live ball: a key that changes on every new trajectory, its touch kind and toucher; nil = no plan now (no
+	-- ball, a Stillpoint pick in flight)
+	ball: () -> (any?, string?, number?),
+	begin: (kind: string?, toucher: number?) -> (), -- a new ball, before any team plans (the game: sends, the toss)
+	teams: () -> { string }, -- the teams in planning order
+	team: (team: string) -> { [number]: Body }, -- the driver's bodies on `team` by id
+	world: (team: string) -> BotBrain.World, -- the planner's world now at `team`'s level (`prev` is set by the driver)
+	level: (team: string) -> number, -- `team`'s difficulty (BotBrain.keepTask)
+	ready: (id: number) -> boolean, -- may body `id` try Stillpoint now (assign's callback)
+	planned: (team: string, w: BotBrain.World, tasks: { [number]: Task }) -> (), -- after assign, before any apply
+	stillpoint: (id: number, task: Task) -> (), -- an attack task a body is about to take: set task.stillpoint
+	kept: (id: number) -> (), -- a pre-dive due inside the reaction stays
+	fate: (id: number, fate: string, old: Task?, new: Task) -> (), -- T-099: a commit-time pre-dive at a spike's replan
+	assigned: (id: number, task: Task) -> (), -- after a body took its new task
+}
+
+-- The replan's memory: the ball key the current tasks were planned for.
+export type PlanState = { key: any? }
+
+function BotDriver.newPlanState(): PlanState
+	return { key = nil }
+end
+
+-- On a new ball (key), every team with a body plans on it (BotBrain.assign, in adapter.teams order). Each body the
+-- plan names takes its task unless: it is passive; it is the server of this toss (the serve follow-up is the
+-- driver's); its pre-dive is due inside the reaction (BotBrain.keepTask); or it is busy (in the air, diving,
+-- charging) and the plan is only a base. A body that takes a task while not busy drops its press and stance.
+-- Returns whether it planned.
+function BotDriver.replan(a: PlanAdapter, st: PlanState, g: number): boolean
+	local key, kind, toucher = a.ball()
+	if key == nil or st.key == key then
+		return false
+	end
+	st.key = key
+	a.begin(kind, toucher)
+	local tossing = kind == "Toss" or kind == "JumpToss"
+	local spike = kind == "Spike" or kind == "Feint"
+	local bodies: { [string]: { [number]: Body } } = {}
+	local teams = a.teams()
+	for _, team in teams do
+		bodies[team] = a.team(team)
+	end
+	for _, team in teams do
+		local mine = bodies[team]
+		if next(mine) == nil then
+			continue
+		end
+		local w = a.world(team)
+		-- R-070: each body's task before this plan (a live intercept that still covers the new path is sticky).
+		local prev: { [number]: Task } = {}
+		for _, t in teams do
+			for id, b in bodies[t] do
+				if b.task then
+					prev[id] = b.task
+				end
+			end
+		end
+		w.prev = prev
+		local tasks = BotBrain.assign(w, team, a.ready)
+		a.planned(team, w, tasks)
+		local lvl = a.level(team)
+		for id, task in tasks do
+			local b = mine[id] -- nil for a human (A-047: the brain may leave it the ball; never applied)
+			if not b or b.passive then
+				continue
+			end
+			local serving = tossing and toucher == id
+			local busy = b.air ~= nil or b.dive ~= nil or b.chargeFrom ~= nil
+			-- T-090: a pre-dive due inside the reaction stays.
+			local keep = BotBrain.keepTask(b.task, g, lvl)
+			if keep then
+				a.kept(id)
+			end
+			-- T-099: a commit-time pre-dive at the spike's replan: kept / retimed / replaced.
+			local fate = if spike and not busy then BotBrain.preDiveFate(b.task, task, keep) else nil
+			if fate then
+				a.fate(id, fate, b.task, task)
+			end
+			if not serving and not keep and not (busy and task.kind == "base") then
+				if task.kind == "attack" then
+					a.stillpoint(id, task)
+				end
+				if not busy then
+					b.press = nil
+					b.stance = false
+				end
+				b.task = task
+				a.assigned(id, task)
+			end
 		end
 	end
 	return true

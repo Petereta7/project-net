@@ -199,7 +199,7 @@ local folder: Folder? = nil
 local bodies: { Body } = {}
 local rng: BotBrain.Rng = BotBrain.rng(Config.Bot.Seed)
 local lastT: number? = nil
-local planned: Traj? = nil -- the trajectory the current tasks were planned for
+local planState: BotDriver.PlanState = BotDriver.newPlanState() -- the trajectory the tasks were planned for (T-098)
 -- T-090: the defence's take-off commit on the live set (once per trajectory, BotBrain.commitDelay after the take-off)
 local commitState: BotDriver.CommitState = BotDriver.newCommitState()
 local rally: Rules.RallyState = Rules.newRally(OPP_TEAM)
@@ -451,7 +451,7 @@ local function despawn()
 		folder:Destroy()
 	end
 	folder = nil
-	planned = nil
+	planState.key = nil
 	lastT = nil
 	nextServeAt = nil
 	pendingFault = nil
@@ -645,7 +645,7 @@ end
 local function startRally(serving: string)
 	rally = Rules.newRally(serving :: any)
 	pendingFault = nil
-	planned = nil
+	planState.key = nil
 	if #bodies == 0 and teamSize == 0 then
 		return
 	end
@@ -1018,77 +1018,76 @@ local function afterToss(b: Body, traj: Traj, kind: string)
 	end
 end
 
-local function replan()
-	local traj = BallService:GetLiveTrajectory()
-	if not traj or traj == planned then
-		return
-	end
-	planned = traj
-	local kind, toucher = BallService:GetLiveTouch()
+-- T-098 step 4: the game's side of BotDriver.replan. The ball key is the live trajectory; a new one clears every bot's
+-- pending sends and gives a bot's toss its serve follow-up (afterToss) before the teams plan.
+local function teamBodies(team: string): { [number]: BotDriver.Body }
+	local out: { [number]: BotDriver.Body } = {}
 	for _, b in bodies do
-		table.clear(b.sent)
-	end
-	if (kind == "Toss" or kind == "JumpToss") and toucher and toucher < 0 then
-		local b = byId(toucher)
-		if b then
-			afterToss(b, traj, kind :: string)
+		if b.team == team then
+			out[b.bot.UserId] = b
 		end
 	end
-	for _, team in { OPP_TEAM, HUMAN_TEAM } do
-		local has = false
+	return out
+end
+
+local planAdapter: BotDriver.PlanAdapter = {
+	ball = function(): (any?, string?, number?)
+		local traj = BallService:GetLiveTrajectory()
+		if not traj then
+			return nil, nil, nil
+		end
+		local kind, toucher = BallService:GetLiveTouch()
+		return traj, kind, toucher
+	end,
+	begin = function(kind: string?, toucher: number?)
 		for _, b in bodies do
-			has = has or b.team == team
+			table.clear(b.sent)
 		end
-		if not has then
-			continue
+		if (kind == "Toss" or kind == "JumpToss") and toucher and toucher < 0 then
+			local b = byId(toucher)
+			if b then
+				afterToss(b, BallService:GetLiveTrajectory() :: Traj, kind :: string)
+			end
 		end
+	end,
+	teams = function(): { string }
+		return { OPP_TEAM, HUMAN_TEAM }
+	end,
+	team = teamBodies,
+	world = function(team: string): BotBrain.World
 		-- T-083: each team plans with its own difficulty (A-047: teammates 1, opponents Bot.PracticeDifficulty).
-		local w = world(traj, kind :: string, toucher, team)
-		-- R-070: each bot's task before this plan (a live intercept that still covers the new path is sticky).
-		local prev: { [number]: BotBrain.Task } = {}
-		for _, b in bodies do
-			if b.task then
-				prev[b.bot.UserId] = b.task
-			end
+		local kind, toucher = BallService:GetLiveTouch()
+		return world(BallService:GetLiveTrajectory() :: Traj, kind :: string, toucher, team)
+	end,
+	level = levelOf,
+	ready = function(id: number): boolean
+		return stillpointReady(byId(id))
+	end,
+	planned = function(_team: string, _w: BotBrain.World, _tasks: { [number]: BotBrain.Task }) end,
+	stillpoint = function(id: number, task: BotBrain.Task)
+		if stillpointMode == "always" then
+			task.stillpoint = stillpointReady(byId(id))
 		end
-		w.prev = prev
-		local tasks = BotBrain.assign(w, team, function(id: number): boolean
-			return stillpointReady(byId(id))
-		end)
-		for id, task in tasks do
-			local b = byId(id) -- nil for the human (A-047: the brain may leave it the ball; never applied)
-			if stillpointMode == "always" and task.kind == "attack" then
-				task.stillpoint = stillpointReady(b)
-			end
-			if b and not b.passive then
-				local serving = (kind == "Toss" or kind == "JumpToss") and toucher == id
-				local busy = b.air ~= nil or b.dive ~= nil or b.chargeFrom ~= nil
-				-- T-090: a pre-dive due inside the reaction stays (BotBrain.keepTask).
-				local keep = BotBrain.keepTask(b.task, now(), levelOf(team))
-				-- T-099: a commit-time pre-dive at the spike's replan: kept / retimed / replaced (same in MatchSim).
-				local fate = if (kind == "Spike" or kind == "Feint") and not busy
-					then BotBrain.preDiveFate(b.task, task, keep)
-					else nil
-				if fate then
-					bump("preDive_" .. fate)
-					RecorderService:Emit("decision", {
-						bot = id,
-						action = "predive_" .. fate,
-						params = { diveAt = (b.task :: any).diveAt, to = task.kind, newDiveAt = task.diveAt },
-					})
-				end
-				if not serving and not keep and not (busy and task.kind == "base") then
-					if not busy then
-						b.press = nil
-						b.stance = false
-					end
-					b.task = task
-					-- R-055: the same per-task `decision` event MatchSim records (planned jumpAt / charge per task).
-					RecorderService:Emit("decision", { bot = id, action = task.kind, params = task })
-				end
-			end
-		end
-	end
+	end,
+	kept = function(_id: number)
+		bump("preDivesKept")
+	end,
+	fate = function(id: number, fate: string, old: BotBrain.Task?, new: BotBrain.Task)
+		bump("preDive_" .. fate)
+		RecorderService:Emit("decision", {
+			bot = id,
+			action = "predive_" .. fate,
+			params = { diveAt = (old :: any).diveAt, to = new.kind, newDiveAt = new.diveAt },
+		})
+	end,
+	assigned = function(id: number, task: BotBrain.Task)
+		-- R-055: the same per-task `decision` event MatchSim records (planned jumpAt / charge per task).
+		RecorderService:Emit("decision", { bot = id, action = task.kind, params = task })
+	end,
+}
+
+local function replan()
+	BotDriver.replan(planAdapter, planState, now())
 end
 
 local BALL_TASKS = { receive = true, free = true, dive = true, set = true, backup = true, predive = true }
@@ -1124,15 +1123,7 @@ local checkAdapter: BotDriver.CheckAdapter = {
 		end
 		return false
 	end,
-	team = function(team: string): { [number]: BotDriver.Body }
-		local out: { [number]: BotDriver.Body } = {}
-		for _, b in bodies do
-			if b.team == team then
-				out[b.bot.UserId] = b
-			end
-		end
-		return out
-	end,
+	team = teamBodies,
 	delay = function(team: string): number
 		return BotBrain.commitDelay(levelOf(team))
 	end,

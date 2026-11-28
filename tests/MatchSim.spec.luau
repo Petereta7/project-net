@@ -206,7 +206,7 @@ return function(test)
 			version = 1,
 			serve = false,
 		}
-		sim.planned = 1
+		sim.plan.key = 1
 		fires(function()
 			for _ = 1, 60 do
 				MatchSim.frame(sim)

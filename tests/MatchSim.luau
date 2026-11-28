@@ -363,7 +363,7 @@ export type Sim = {
 	byId: { [number]: Bot },
 	ball: Ball?,
 	version: number,
-	planned: number,
+	plan: BotDriver.PlanState, -- the ball the tasks were planned for (T-098: BotDriver.replan)
 	rally: Rules.RallyState,
 	recount: Recount,
 	score: Rules.Score,
@@ -505,7 +505,7 @@ function MatchSim.new(opts: Options): Sim
 		byId = {},
 		ball = nil,
 		version = 0,
-		planned = -1,
+		plan = BotDriver.newPlanState(),
 		rally = Rules.newRally("A"),
 		recount = { team = nil, count = 0, last = nil, lastBlock = false, serving = "A", serveLive = false },
 		score = Rules.newScore(),
@@ -1754,76 +1754,94 @@ local function backupPlan(sim: Sim, w: BotBrain.World, team: string, tasks: { [n
 	})
 end
 
-local function replan(sim: Sim)
-	local ball = sim.ball
-	if not ball or sim.planned == ball.version or sim.pick then
-		return
+-- T-098 step 4: the sim's side of BotDriver.replan. One adapter per sim; the plan state lives in sim.plan.
+local planAdapters: { [Sim]: BotDriver.PlanAdapter } = setmetatable({} :: any, { __mode = "k" })
+
+local function planAdapterOf(sim: Sim): BotDriver.PlanAdapter
+	local cached = planAdapters[sim]
+	if cached then
+		return cached
 	end
-	sim.planned = ball.version
-	local w: BotBrain.World = {
-		now = sim.game,
-		dt = sim.dt,
-		traj = ball.traj,
-		plan = ball.plan,
-		kind = ball.kind,
-		toucher = ball.toucher,
-		rally = sim.rally :: any,
-		bots = view(sim),
-		oneVsOne = oneVsOne(sim),
-		rng = sim.rng,
-		difficulty = level(sim),
-		attackPhase = sim.opts.gridPhase,
-		prev = {},
-	}
-	for _, b in sim.bots do
-		if b.task then
-			(w.prev :: any)[b.id] = b.task
-		end
-	end
-	local chance = sim.opts.stillpointChance
 	local function ready(id: number): boolean
 		local b = sim.byId[id]
 		return Config.Techniques.StillpointEnabled
 			and TechniqueMath.cooldownLeft(b.stillpointReadyAt, sim.game) <= 0
 	end
-	for _, team in { "A", "B" } do
-		local tasks = BotBrain.assign(w, team, ready)
-		backupPlan(sim, w, team, tasks)
-		for id, task in tasks do
-			local b = sim.byId[id]
-			local serving = (ball.kind == "Toss" or ball.kind == "JumpToss") and ball.toucher == id
-			local busy = b.air ~= nil or b.dive ~= nil or b.chargeFrom ~= nil
-			-- T-090: a pre-dive due inside the reaction stays (BotBrain.keepTask).
-			local keep = BotBrain.keepTask(b.task, sim.game, level(sim))
-			if keep then
-				bump(sim, "preDivesKept")
+	local a: BotDriver.PlanAdapter = {
+		ball = function(): (any?, string?, number?)
+			local ball = sim.ball
+			if not ball or sim.pick then
+				return nil, nil, nil
 			end
-			-- T-099: a commit-time pre-dive at the spike's replan: kept / retimed / replaced (same in BotService).
-			local fate = if (ball.kind == "Spike" or ball.kind == "Feint") and not busy
-				then BotBrain.preDiveFate(b.task, task, keep)
-				else nil
-			if fate then
-				bump(sim, "preDive_" .. fate)
-				emit(sim, "decision", {
-					bot = id,
-					action = "predive_" .. fate,
-					params = { diveAt = (b.task :: any).diveAt, to = task.kind, newDiveAt = task.diveAt },
-				})
-			end
-			if not serving and not keep and not (busy and task.kind == "base") then
-				if chance and task.kind == "attack" then
-					-- T-094: chance 0 (`match_record stillpoint=0`, Studio parity) = never, without an rng draw.
-					task.stillpoint = chance > 0 and ready(id) and BotBrain.chance(sim.rng, chance)
+			return ball.version, ball.kind, ball.toucher
+		end,
+		begin = function(_kind: string?, _toucher: number?) end,
+		teams = function(): { string }
+			return { "A", "B" }
+		end,
+		team = function(team: string): { [number]: BotDriver.Body }
+			local out: { [number]: BotDriver.Body } = {}
+			for _, b in sim.bots do
+				if b.team == team then
+					out[b.id] = b
 				end
-				if not busy then
-					b.press = nil
-					b.stance = false
-				end
-				b.task = task
-				emit(sim, "decision", { bot = id, action = task.kind, params = task })
 			end
-		end
-	end
+			return out
+		end,
+		world = function(_team: string): BotBrain.World
+			local ball = sim.ball :: Ball
+			return {
+				now = sim.game,
+				dt = sim.dt,
+				traj = ball.traj,
+				plan = ball.plan,
+				kind = ball.kind,
+				toucher = ball.toucher,
+				rally = sim.rally :: any,
+				bots = view(sim),
+				oneVsOne = oneVsOne(sim),
+				rng = sim.rng,
+				difficulty = level(sim),
+				attackPhase = sim.opts.gridPhase,
+			}
+		end,
+		level = function(_team: string): number
+			return level(sim)
+		end,
+		ready = ready,
+		planned = function(team: string, w: BotBrain.World, tasks: { [number]: Task })
+			backupPlan(sim, w, team, tasks)
+		end,
+		stillpoint = function(id: number, task: Task)
+			local chance = sim.opts.stillpointChance
+			if chance then
+				-- T-094: chance 0 (`match_record stillpoint=0`, Studio parity) = never, without an rng draw.
+				task.stillpoint = chance > 0 and ready(id) and BotBrain.chance(sim.rng, chance)
+			end
+		end,
+		kept = function(_id: number)
+			bump(sim, "preDivesKept")
+		end,
+		fate = function(id: number, fate: string, old: Task?, new: Task)
+			bump(sim, "preDive_" .. fate)
+			emit(sim, "decision", {
+				bot = id,
+				action = "predive_" .. fate,
+				params = { diveAt = (old :: any).diveAt, to = new.kind, newDiveAt = new.diveAt },
+			})
+		end,
+		assigned = function(id: number, task: Task)
+			emit(sim, "decision", { bot = id, action = task.kind, params = task })
+		end,
+	}
+	planAdapters[sim] = a
+	return a
+end
+
+MatchSim.planAdapter = planAdapterOf -- tests/BotDriver.spec: the replan rows
+
+local function replan(sim: Sim)
+	BotDriver.replan(planAdapterOf(sim), sim.plan, sim.game)
 end
 
 -- T-098 step 3: the sim's side of BotDriver.commitCheck (T-090 spec 2: the defence commits once per set, after it
