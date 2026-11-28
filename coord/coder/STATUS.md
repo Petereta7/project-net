@@ -5956,3 +5956,50 @@ after); nothing in `src/`.
 - Console: 0 errors (only the known avatar `rbxassetid://203785492` asset-type lines).
 - **Checks:** stylua ✅ · selene 0 errors ✅ · `lune run tests/run` 70 specs, 806 passed, 0 failed ✅ · rojo build ✅ (no code change).
 - **Next for A:** R-056 + R-057 (second human in Bots mode + human view). R-073's A-056 lag 0.1 re-run and R-074's Studio count wait on B.
+
+### R-056 + R-057 — FIXED @ 30217df (Pass: solo rows ✅; 2-player rows + real-input bump-stance row owed to the human, no 2-client Play via MCP) (Coder A)
+**R-056 (BotService):** `human` / `humanSlot` → `humans: { {player, slot} }` + `owner`.
+- Bots N start: the chooser (unless spectating) **and every player whose root is on side A (X < 0)** join team A. Slots come from
+  `PracticeMath.lineup` / `nextHumanSlot` (2, 3, …, n, then 1, then n+1…). Mates fill the rest (`reconcileRoster`).
+- Key 4 from a player who isn't the owner or already a human, while Bots is on, **joins** (no respawn, no mode change). The slot is applied at the next
+  rally start: the mate in that slot is removed (`removeBody`: Actors.removeBot, TakeBall, queues cleared, rig destroyed). BotDebug `"join", userId`
+  does the same.
+- Leaving (`onLeave`): the entry is dropped now and a mate fills the slot at the next rally start. The last human (or, when spectating, the owner)
+  leaving → `Off`. When the owner leaves, ownership passes to the next human.
+- `view()` / `commitCheck` / `yieldToHuman` loop over every human (`humanViewOf`). A slot > N (e.g. 2 v 1) wraps for its role (`roleSlot`).
+- The serve goes to the human in the serving slot (`humanInSlot`). The recorder `teams` list includes every human.
+- **Addendum:** `opponentBoxes` + `commitDefenders` add every player with `teamOf(id) ~= hitter team`. Humans are all team A (as R-056's fix
+  says), so this is the same single source as Rules / Recorder. A team-A hitter skips the humans.
+- Label: Workspace `NetPracticeHumans` (`publishHumans`) → `PracticeMath.label(..., humans)` shows "Practice: Off: you + friend vs 6 bots".
+  The client re-renders on the attribute.
+
+**R-057:**
+1. One `playerAirborne(root, y?) → (airborne, standY)` (root height, `StillpointMath.rootAirborne`). It is used by `humanViewOf`, `opponentBoxes` and
+   `commitDefenders`. **No FloorMaterial left in BotService.**
+   Addendum: `humanViewOf` reads position through `humanReadout` (RootReportService:Latest, server root fallback; moved above it) and facing
+   through `RootAt`. `yieldToHuman` uses the same readout.
+2. `BotLatency.dropWhere(q, pred) → n` (pure; keeps order + lastDue). On a yield the bot drops its queued `touch` msgs (stance / action / air
+   stay). Logs `… leaves the ball to X (bump stance), dropped n queued touch(es)`; stat `yieldDroppedTouches`.
+   **Table test (rule 3)** replays BotService's frame order (yieldToHuman → stepBody decide → deliver) at −3…+3 frames around **both** transitions.
+   Around the decide frame D: stance seen at D−3…D → **not sent** (the yield clears the task before stepBody decides). D+1…D+3 → **dropped**.
+   Around the delivery frame (D+4 at 0.06 s): up to and including that frame → **dropped** (yield runs before deliver). +1…+3 → **delivered**.
+   The non-touch message is always delivered.
+   *Note on the spec row "−3 / 0 / +3 → delivered / dropped / dropped":* with this step order a stance seen before the decision means no touch
+   is ever sent, so "delivered" only happens once the stance is seen after the delivery frame. I tested both edges instead. Say if you meant a
+   different time base.
+   Mutation (`dropWhere` → no-op): both R-057 tests fail ✅.
+3. TuneList label is now "Sim bot difficulty (MatchSim / tools)" (key kept).
+
+**Tests:** PracticeMath lineup table ((1,6)→{2}/5, (2,6)→{2,3}/4, (2,1)→{1,2}/0, (0,6)→{}/6, + (1,1), (1,3), (3,3)→{2,3,1}, (4,3)), freed-slot rows,
+label rows; BotLatency dropWhere + the yield table.
+
+**Studio (solo Play, Rojo synced, one session):** Bots6 → `[NET] Bots on (6 v 6: 6 opponents, 5 teammates, 1 human(s) in slot(s) 2)`. formation:
+humans {Peter3ta slot 2}, mates 1,3,4,5,6, `NetPracticeHumans` 1. The owner's `join` is a no-op (1 human). 2 rallies played (0-2), no errors. Spectate
+Bots6 → 6 mates, 0 humans, attr 0. Bots3 → human slot 2 + mates 1, 3. Console clean (only the known asset-type lines).
+**Owed (needs 2 clients; MCP can't start a multi-client Local Server):** the R-056 2-player rows (2 humans + 4 mates in formation, the mate yields to
+player 2's stance, side-out rotates the serve to player 2's slot, player 2 leaving mid-rally → a mate in slot 3 next rally). Also the R-057
+real-input bump-stance hand-off ×5 and the touchdown-owner row. The owner is only recomputed per trajectory (replan), not on a human's
+touchdown, so "owner within 1 frame of touchdown" holds only for the next trajectory planned after it. Say if a touchdown replan is wanted.
+Added to HUMAN.md.
+**No network-edge regressions expected:** no new remote. Key 4 uses the existing rate-limited, type-checked `PracticeDummies`.
+**Checks:** stylua ✅ · selene 0/0/0 ✅ · analyze ✅ (only the old PlaceOwner deprecation) · lune 70 files 811 passed 0 failed ✅ · rojo build ✅

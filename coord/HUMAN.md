@@ -154,3 +154,9 @@
 - (Coder A, 2026-11-27, R-072) **Feel check when you have a minute:** Bots6 spectate (key 4 → spectate). Watch bot touches: the ball should no
   longer teleport 8–18 studs after a bot hits it. It should turn where it is and slide onto its new path. It still turns ~0.1 s after the hands
   (the bots' built-in 0.06 s delay plus replication). Say if that still looks late.
+
+- (Coder A, 2026-11-27, R-056 / R-057) **2-player Bots test ("me and a friend"):** Studio Test → Clients and Servers, 2 players. Both stand on
+  side A (−X) and player 1 presses 4 up to Bots6. Or player 2 presses 4 once while Bots is on: that joins, it doesn't change the mode. Check:
+  the label says "you + friend vs 6 bots"; each of you has a slot (the output shows `plays team A slot 2 / 3`); a bot leaves the ball when
+  either of you holds RMB (bump stance) near it (`leaves the ball to …, dropped n queued touch(es)`); after a side-out the serve comes to
+  player 2 in turn; player 2 leaving → `Mate3 fills free slot 3` at the next rally, no errors.
