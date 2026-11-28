@@ -40,7 +40,14 @@
   Class G n/a: a constant `IncomingReplicationLag` adds no jitter, so it doesn't change the spacing. Class H n/a: client-local only.
 
 ### R-075 — major (R-066 step 1 diagnosis @ de7795d, Coder B; fairness: bots must read only visible state) — the defence predicts the hitter by re-running the hitter's own planner, so it knows the planned contact exactly
-- **Status:** OPEN — **Coder B, right after R-070 + R-074** (before T-099 part 1). It changes every defence number, so the heat-map
+- **Status:** **FIXED 9:12 AM PST Nov 28** (B, 5eb4d71):
+  - `readContact` scans the set on its own grid with an assumed standing jump, plus the `readSpread` window for the block;
+  - the invariance row (keep forever) fails on the old code, so it guards;
+  - `phaseBoth` removed;
+  - the phase swing collapsed: dig spread 8.6 → 3.9 points, side-out 24.5 → 6.9; the residual fps effect is much smaller;
+  - phase-0 digs 39.1 → 33.3 (the honest baseline); block touch up in every arm; 0 rejects.
+  - **Owed: A's light Studio row** (blockers still go up; no new rejects).
+  - Architect heat-map re-run in `docs/analysis/heatmap-2026-11-28.md`.
   baseline gets re-taken after it.
 - **Finding (B's table, 20 matches per arm):**
   - `BotBrain.predictedAttack` (~1060) runs `planAttack` over the opponents' visible bots. That is **the same deterministic planner, with
