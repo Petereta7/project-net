@@ -2,13 +2,14 @@
 
 - **Last reviewed commit:** d65fe5f
 - **Current milestone:** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
-- **Next task ID:** T-104
+- **Next task ID:** T-105
 - **Next review ID:** R-077
 - **Next answer ID:** A-063
 - **Next run-request ID:** X-010
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 8:30 AM PST Nov 28 LIVE: human asked whether bots do running jumps for blocks / spikes → verified: never (planAttack running=false for attacks; blockTask running=false; only the jump serve runs) → **T-104**: part 0 A measures the player's running-jump air profile in Studio; part 1 running attacks (B) with a hard no-net-crossing constraint; part 2 running / swing blocks along the net (B, with T-090 part 9). Placed after T-090 part 9 / 9b / 9c, before T-097.
 - 8:27 AM PST Nov 28: **T-103 ACCEPTED in code** (B, 9ef8bbd: paths-ignore, concurrency, rokit cache). CI still billing-blocked. B next: R-075.
 - 8:15 AM PST Nov 28: **R-074 FIXED** (B, 00b72ac): backups 88 → 33 % of sets, 0 attackers stolen, free attackers 2.82 → 3.50, contested 20 → 0. **Q-025 → A-062**: cover-only; the backup's late save is a reflex dive (R-069 addendum). A owes the R-070 + R-074 Studio rows. B next: T-103.
 - 8:08 AM PST Nov 28: **T-091 ACCEPTED** (A): bots no longer step at 30 Hz on screen (zero-move frames 49.5 → 1.4 %); foot slide remains (stride vs speed, cosmetic, later). **Rojo is connected again** (A's Pass ran synced). A now on the T-087 step 2 Studio Pass (claimed 8:03). B on R-074 (re-claimed 8:00). CI still billing-blocked.
