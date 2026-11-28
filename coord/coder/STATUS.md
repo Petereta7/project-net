@@ -7302,3 +7302,61 @@ Client `IncomingReplicationLag` was set back to 0 before Stop.
   the old PlaceOwner deprecation).
 - **Still owed from T-087:** row 6 (2nd client, `in_replay`, lag 0.1), the leaver rig, the side-by-side spike capture.
 - Claim released.
+### T-098 step 5 — DONE @ 06eb921 (R-066 step 3: bot actions at the planned instant, inside the frame, in BotDriver) (Coder B)
+- **What changed (`BotDriver.stepBody`, so both MatchSim and BotService get it):** the ground frame (gPrev, g] is cut at each planned
+  instant inside it: the run-up start (`runFrom`), the standing-charge start (`jumpAt − charge × ChargeTime`), the take-off (`jumpAt`) and
+  the dive (`diveAt`). The move before the cut uses the old velocity. A take-off sets `air.t0 = jumpAt` from the take-off point and flies
+  the rest of the frame on the arc. A dive sets `dive.at = diveAt` from where it started and lunges the rest of the frame. The press uses
+  `from = pressAt`, `untilT = pressAt + buffer`. Before this, each of these happened at the first frame end at or after its instant.
+  - `BotDriver.instant(planned, gPrev, g)`: the planned time if it falls inside the frame, the frame start if it has already passed
+    (a late task acts as early as this frame allows), nil if it's in a later frame.
+  - The hooks get the instant: `takeoff` / `jumpCharge` / `dove` / `diveAllowed` / `pressAllowed` / `pressed`. So the game's
+    `sendAction` (jumpCharge, diveAt) carries the planned clientTime. It stays monotone: it is ≥ gPrev, and `finish(g)` still sends last.
+  - Touch sweeps (MatchSim `detect` and BotService): a press that starts inside the frame clamps its entry time to `press.from`, the same
+    rule R-070 uses for a dive. `MatchSim.detect` is exported for the spec.
+  - The old precedence is kept: a take-off wins over a dive in the same frame, there is no dive in the air, and the toss is still checked
+    at g. A dive refused for lack of stamina leaves the rest of the frame on the ground. `takeOff` now returns its Air (needed for
+    luau-lsp narrowing).
+- **Sim, before (aedb813) → after (06eb921)** (`sim_sweep` 20 × set, seeds 8500–8519, 6v6, difficulty 1; 0 invariant fails, 0 rejected
+  touches in all six runs):
+
+  | fps | hash | side-out % | kill % | dig % | block touch % | pre-dives (dug) | reachable misses |
+  |---|---|---|---|---|---|---|---|
+  | 60 | 30c86cc9 → **650f17c8** | 59.7 → 61.8 | 61.2 → 64.4 | 33.3 → 30.6 | 10.4 → 9.5 | 971 (387) → 916 (373) | 78 → 73 |
+  | 144 | d23c6f37 → **9be49656** | 56.1 → 61.8 | 62.9 → 66.9 | 32.1 → 27.7 | 14.1 → 15.3 | 594 (257) → 484 (212) | 86 → 105 |
+  | 30 | 4efd94be → **534030f9** | 51.4 → 62.4 | 57.9 → 65.0 | 38.6 → 29.6 | 7.9 → 10.3 | 1232 (509) → 1087 (341) | 70 → 76 |
+  | **spread across fps** | | **8.3 → 0.6** | **5.0 → 2.5** | **6.5 → 2.9** | 6.2 → 5.8 | | |
+
+  - The frame-rate effect on the headline numbers mostly collapses. Overall dig goes down ~3 points and kill up ~3, because hitters now
+    leave the ground on their planned instant instead of up to a frame late.
+  - **Still frame-rate dependent:** the pre-dive *count* (484 at 144 fps vs 1087 at 30) and block touch % at 144 fps (15.3 vs ~10). These
+    don't come from the body step (the rows below show it is grid-free now). The likely place is the per-frame decisions: commitCheck /
+    pre-dive arming and block-jump timing are evaluated once per frame. This is the next R-066 suspect. I'd measure it with step 4's
+    phase randomisation plus step 5's pooled test rather than guess. I haven't changed it here.
+  - Wall times aren't comparable this run: every sweep warned that lune tests were running, from the other coders' loops on the same PC.
+    The body step adds at most a few pieces per frame, and only on frames that hold an instant.
+- **Tests:** `tests/BotDriver.spec` +7 rows (34 total). Each row runs on 7 grids (30 / 60 / 144 fps × phases 0, 1/240, 1/120, 1/90,
+  1/300):
+  - `instant` table (nil, inside, the frame start / end, already past);
+  - standing block: `t0 = jumpAt`, full charge, on the arc at the frame end;
+  - running attack: run-up from `runFrom`, the same take-off spot `30 − sprint × (jumpAt − runFrom)`, the same hvel / vy0;
+  - dive: `at = diveAt` from the goal, on the lunge at the frame end, the same root at a common later time;
+  - press: `from = pressAt`, `untilT = pressAt + buffer`; a late press starts at the frame start;
+  - standing charge: `chargeFrom = cs` exactly, and the body walked only until cs;
+  - sim touch: a press that starts mid-frame clamps the entry to `from`; a press from an earlier frame gives the frame start.
+  - **Mutation checks (10):** take-off at g, no arc step after take-off, dive.at = g, no lunge in the dive frame, press from g, no
+    charge cut, no run-up cut, `instant` without the gPrev clamp, no press-entry clamp. Each one fails at least one row. `chargeFrom = t`
+    instead of `max(cs, gPrev)` survives, because it is equivalent: the loop always cuts at cs.
+  - `tests/MatchLog.spec` R-070 regression re-pinned. The rallies changed, so seed 8506 frame 2429 is gone. I found it again the way the
+    earlier coders did: sticky intercept switched off over seeds 8500–8519, which gave 2 `dropped` cases. Now: **seed 8507**, bot 105's
+    spike at 2497. With sticky off, bot 6 goes to base and the ball drops at 2524. With sticky on, bot 6 keeps its pre-dive and digs at
+    2521. Mutation (sticky off) fails the row.
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · `tools/analyze.sh` 0 TypeErrors (only the known PlaceOwner deprecation) ✅ ·
+  `lune run tests/run` 80 specs, 954 passed, 0 failed ✅ · rojo build ✅.
+- **Studio (lane A), owed, light:** Bots6 spectate ~10 rallies. Check that bots still jump / dive / press normally, there are no new
+  rejections (in particular no `not_diving` / `too_early` on Dive or touch claims, since the clientTime is now the planned instant), and
+  that the attack and block arcs look the same.
+- **T-098 "done when":** steps 1–5 are in code. Left: the Studio decision-level parity (spec 5, lane A). For R-066, step 4 (phase
+  randomisation) and step 5 (pooled test, 60 matches / arm) are still to do.
+- **Next for B:** T-090 part 9 (per the lane B order), unless the Architect wants R-066 steps 4–5 first for the pre-dive / block fps
+  effect above. Claim released.
