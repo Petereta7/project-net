@@ -1650,66 +1650,66 @@ local function commitDefenders(sim: Sim, hitter: Bot, now: number, tc: number): 
 	return StillpointMath.defendersFromPayload(payload, hitter.side, tc, BotBrain.gravityParams())
 end
 
--- A-054: every hitter whose attack is due (BotBrain.aimCommitDue) picks its cell now from what it sees: the predicted
--- contact on the live ball at the planned contact time, the charge its jump gives there, its stamina now; the same
--- attackAim draw as at the contact. The spike then goes to that cell (serverSpike -> BotBrain.committedAim).
-local function commitAims(sim: Sim)
-	local ball = sim.ball
-	local l = lead(sim)
-	if not ball or l <= 0 or sim.pick then
-		return
+-- T-098 step 2: the sim's side of BotDriver.commitAim (A-054: every hitter whose attack is due picks its cell from
+-- what it sees; the spike then goes there, serverSpike -> BotBrain.committedAim). Power = the sim's stamina model.
+local aimAdapters: { [Bot]: BotDriver.AimAdapter } = setmetatable({} :: any, { __mode = "k" })
+
+local function aimAdapterOf(sim: Sim, b: Bot): BotDriver.AimAdapter
+	local cached = aimAdapters[b]
+	if cached then
+		return cached
 	end
+	local a: BotDriver.AimAdapter = {
+		ball = function(): (Trajectory?, number)
+			local ball = sim.ball
+			if not ball or sim.pick then
+				return nil, 0
+			end
+			return ball.traj, ball.version
+		end,
+		lead = function(): number
+			return lead(sim)
+		end,
+		level = function(): number
+			return level(sim)
+		end,
+		frameDt = function(): number
+			return sim.dt
+		end,
+		power = function(tc: number): number
+			local z = zoneMult(b, tc)
+			return (
+				if b.stamina.value >= Config.Stamina.SpikeCost * z.staminaCost
+					then 1
+					else b.stamina.config.ExhaustedPowerMultiplier
+			) * z.power
+		end,
+		seen = function(now: number, t: number): { StillpointMath.Defender }
+			return commitDefenders(sim, b, now, t)
+		end,
+		opponents = function(lv: number): { BotTeam.Defender }
+			return BotBrain.defenders(view(sim), other(b.team), BotBrain.reaction(lv))
+		end,
+		blockCheck = function(): boolean
+			return not sim.opts.aimIgnoresBlock
+		end,
+		rng = function(): BotBrain.Rng
+			return sim.rng
+		end,
+		committed = function(_commit: BotBrain.AimCommit, params: { [string]: any })
+			bump(sim, "aimCommits")
+			emit(sim, "decision", { bot = b.id, action = "aim_commit", params = params })
+		end,
+	}
+	aimAdapters[b] = a
+	return a
+end
+
+MatchSim.aimAdapter = aimAdapterOf -- tests/BotDriver.spec: the commit parity rows
+
+local function commitAims(sim: Sim)
 	for _, b in sim.bots do
-		local task = b.task
-		if b.passive or not task or not BotBrain.aimCommitDue(task, sim.game, l) then
-			continue
-		end
-		local tc = math.max(task.contactAt :: number, sim.game)
-		local contact = Trajectory.positionAt(ball.traj, tc)
-		local from = b.spikeFrom or task.jumpAt or tc
-		local z = zoneMult(b, tc)
-		local power = (
-			if b.stamina.value >= Config.Stamina.SpikeCost * z.staminaCost
-				then 1
-				else b.stamina.config.ExhaustedPowerMultiplier
-		) * z.power
-		local speedPower = power
-			* TouchMath.spikeSpeed(TouchMath.spikeCharge(tc - from))
-			/ Tune.get("Spike.MaxSpeed")
-		local prepared = StillpointMath.prepare(commitDefenders(sim, b, sim.game, tc))
-		-- The hitter's own contact instant isn't exact: the press fires on the first frame at / after it and the ball
-		-- enters the hand box somewhere in that frame. A cell is open only if the paths from every contact of that
-		-- window are (BotBrain.commitContacts), so the result doesn't hang on the frame grid (A-050).
-		local others: { BotBrain.CommitContact } = {}
-		for _, t in BotBrain.commitContactTimes(ball.traj, tc, sim.dt, sim.game) do
-			table.insert(others, {
-				p = Trajectory.positionAt(ball.traj, t),
-				t = t,
-				prepared = StillpointMath.prepare(commitDefenders(sim, b, sim.game, t)),
-			})
-		end
-		local function covered(path: Trajectory, flight: number, cell: Vector3): boolean
-			return BotBrain.pathsCovered(path, flight, cell, others, speedPower, b.side, prepared)
-		end
-		local facing = TouchMath.flatUnit(task.facing) or b.facing
-		local aim, cell, margin, yaw = BotBrain.attackAim(
-			sim.rng,
-			level(sim),
-			contact,
-			speedPower,
-			b.side,
-			facing,
-			BotBrain.defenders(view(sim), other(b.team), BotBrain.reaction(level(sim))),
-			if sim.opts.aimIgnoresBlock then nil else covered
-		)
-		task.aimCommit =
-			{ at = sim.game, version = ball.version, cell = cell, aim = aim, yaw = yaw, margin = margin }
-		bump(sim, "aimCommits")
-		emit(sim, "decision", {
-			bot = b.id,
-			action = "aim_commit",
-			params = { tc = tc, cell = cell, margin = margin, lead = (task.contactAt :: number) - sim.game },
-		})
+		BotDriver.commitAim(b, aimAdapterOf(sim, b), sim.game)
 	end
 end
 

@@ -4,11 +4,20 @@
 --     identical per-frame traces (pos, vel, facing, arc, dive, press, stance, charge);
 --   * the rules the two old copies disagreed on (one row each, see BotDriver's header);
 --   * the rest path = the full ground step.
+-- T-098 step 2: BotDriver.commitAim (A-054's aim commit), shared the same way:
+--   * one commit when due, with the adapter's ball identity and decision params, never twice;
+--   * no commit (no hook, no rng draw) when not due / passive / no task / no ball / lead off;
+--   * the contact window is the adapter's frame (60 / 144 fps), every view read at `now`;
+--   * same result as the old inline commit (attackAim on the same inputs); the rng stream is read per commit;
+--   * MatchSim's real AimAdapter: no ball / a pick -> no commits; sim.dt is the frame.
 
 local BotBrain = require("../src/shared/BotBrain")
 local BotDriver = require("../src/shared/BotDriver")
 local Config = require("../src/shared/Config")
 local MatchSim = require("./MatchSim")
+local StillpointMath = require("../src/shared/StillpointMath")
+local TouchMath = require("../src/shared/TouchMath")
+local Trajectory = require("../src/shared/Trajectory")
 local Tune = require("../src/shared/Tune")
 local expect = require("./expect")
 
@@ -255,6 +264,90 @@ local function sameTrace(name: string, x: { string }, y: { string })
 	for i = 1, #x do
 		expect.equal(y[i], x[i], `{name}: frame {i}`)
 	end
+end
+
+-- T-098 step 2: an attack due at contactAt, a set falling to a side-B hitter at the net, and a recording AimAdapter.
+local function attackTask(contactAt: number): Task
+	return {
+		kind = "attack",
+		goal = Vector3.new(3, STAND, 0),
+		goalAt = 0,
+		facing = Vector3.new(-1, 0, 0),
+		pressKind = "Spike",
+		pressAt = contactAt,
+		contactAt = contactAt,
+		jumpAt = contactAt - 0.45,
+	}
+end
+
+local SET = Trajectory.new(Vector3.new(6, 18, 2), Vector3.new(-2, -4, 0), 10, nil, 60)
+local OPPONENTS = { { pos = Vector3.new(-20, STAND, 0), speed = 16, delay = 0.2 } }
+
+type AimLog = { seen: { { number } }, power: { number }, commits: { { [string]: any } } }
+type AimOpts = {
+	lead: number?,
+	dt: number?,
+	ball: boolean?,
+	check: boolean?,
+	rng: BotBrain.Rng,
+	defenders: { StillpointMath.Defender }?,
+}
+
+-- A block defender (side A) whose box centre sits on point `p`.
+local function blockAt(p: Vector3): StillpointMath.Defender
+	local root = CFrame.lookAt(Vector3.new(-1.5, STAND, p.Z), Vector3.new(0, STAND, p.Z))
+	local box = TouchMath.blockBox(root, 1)
+	return { root = root + (p - box.Position), block = true, receive = false, hitboxMult = 1 }
+end
+
+local function aimAdapter(opts: AimOpts, log: AimLog): BotDriver.AimAdapter
+	return {
+		ball = function(): (Trajectory.Trajectory?, number)
+			if opts.ball == false then
+				return nil, 0
+			end
+			return SET, 7
+		end,
+		lead = function(): number
+			return opts.lead or 0.15
+		end,
+		level = function(): number
+			return 1
+		end,
+		frameDt = function(): number
+			return opts.dt or DT
+		end,
+		power = function(tc: number): number
+			table.insert(log.power, tc)
+			return 1
+		end,
+		seen = function(now: number, t: number): { StillpointMath.Defender }
+			table.insert(log.seen, { now, t })
+			return opts.defenders or {}
+		end,
+		opponents = function(_level: number)
+			return OPPONENTS
+		end,
+		blockCheck = function(): boolean
+			return opts.check ~= false
+		end,
+		rng = function(): BotBrain.Rng
+			return opts.rng
+		end,
+		committed = function(commit: BotBrain.AimCommit, params: { [string]: any })
+			table.insert(log.commits, { commit = commit, params = params })
+		end,
+	}
+end
+
+local function newLog(): AimLog
+	return { seen = {}, power = {}, commits = {} }
+end
+
+local function hitter(contactAt: number): Body
+	local b = newBody(Vector3.new(3, STAND, 2))
+	b.task = attackTask(contactAt)
+	return b
 end
 
 return function(test)
@@ -539,5 +632,208 @@ return function(test)
 			return gameAdapter(b, 100, log)
 		end)
 		expect.truthy(string.sub(trace[60], 1, 9) == string.format("%.6f,", BotDriver.NET_MARGIN), trace[60])
+	end)
+
+	test("commitAim: due -> one commit (ball identity, params), never twice; power read at tc", function()
+		local log = newLog()
+		local b = hitter(10.3)
+		local a = aimAdapter({ rng = BotBrain.rng(5) }, log)
+		local g = 10.3 - 0.15
+		expect.equal(BotDriver.commitAim(b, a, g), true)
+		local c = (b.task :: Task).aimCommit :: BotBrain.AimCommit
+		expect.truthy(c ~= nil, "committed")
+		expect.equal(c.at, g)
+		expect.equal(c.version, 7, "the adapter's ball version")
+		expect.truthy(c.traj == SET, "the ball it was read on")
+		expect.equal(#log.commits, 1)
+		expect.truthy(log.commits[1].commit == c, "the hook gets the commit")
+		local params = log.commits[1].params
+		expect.near(params.tc, 10.3, 1e-12)
+		expect.near(params.lead, 0.15, 1e-12)
+		expect.equal(params.cell, c.cell)
+		expect.equal(params.margin, c.margin)
+		expect.equal(#log.power, 1)
+		expect.near(log.power[1], 10.3, 1e-12, "power at the planned contact")
+		expect.equal(BotDriver.commitAim(b, a, g + DT), false, "once")
+		expect.equal(#log.commits, 1)
+	end)
+
+	test(
+		"commitAim: a frame early / passive / no task / no ball / lead 0 -> nothing (no hook, no draw)",
+		function()
+			local contactAt = 10.3
+			type Case = { name: string, prep: (Body) -> (), opts: AimOpts, g: number }
+			local cases: { Case } = {
+				{
+					name = "one frame early",
+					prep = function(_b: Body) end,
+					opts = { rng = BotBrain.rng(1) },
+					g = contactAt - 0.15 - DT,
+				},
+				{
+					name = "passive",
+					prep = function(b: Body)
+						b.passive = true
+					end,
+					opts = { rng = BotBrain.rng(1) },
+					g = contactAt - 0.1,
+				},
+				{
+					name = "no task",
+					prep = function(b: Body)
+						b.task = nil
+					end,
+					opts = { rng = BotBrain.rng(1) },
+					g = contactAt - 0.1,
+				},
+				{
+					name = "no ball",
+					prep = function(_b: Body) end,
+					opts = { ball = false, rng = BotBrain.rng(1) },
+					g = contactAt - 0.1,
+				},
+				{
+					name = "lead 0",
+					prep = function(_b: Body) end,
+					opts = { lead = 0, rng = BotBrain.rng(1) },
+					g = contactAt,
+				},
+			}
+			for _, case in cases do
+				local log = newLog()
+				local b = hitter(contactAt)
+				case.prep(b)
+				local before = case.opts.rng.state
+				expect.equal(BotDriver.commitAim(b, aimAdapter(case.opts, log), case.g), false, case.name)
+				expect.equal(#log.commits + #log.seen + #log.power, 0, case.name .. ": no hook")
+				expect.equal(case.opts.rng.state, before, case.name .. ": no rng draw")
+				expect.equal(b.task and (b.task :: Task).aimCommit, nil, case.name)
+			end
+			-- exactly at the lead it commits; late, past the contact, tc clamps to now
+			local log = newLog()
+			expect.equal(
+				BotDriver.commitAim(
+					hitter(contactAt),
+					aimAdapter({ rng = BotBrain.rng(1) }, log),
+					contactAt - 0.15
+				),
+				true
+			)
+			log = newLog()
+			expect.equal(
+				BotDriver.commitAim(
+					hitter(contactAt),
+					aimAdapter({ rng = BotBrain.rng(1) }, log),
+					contactAt + 0.01
+				),
+				true
+			)
+			expect.near(log.commits[1].params.tc, contactAt + 0.01, 1e-12, "late: tc = now")
+			expect.near(log.commits[1].params.lead, -0.01, 1e-12)
+		end
+	)
+
+	test(
+		"commitAim: the contact window is the adapter's frame (60 / 144 fps), every view read at now",
+		function()
+			for _, dt in { 1 / 60, 1 / 144 } do
+				local log = newLog()
+				local g = 10.3 - 0.15
+				BotDriver.commitAim(hitter(10.3), aimAdapter({ dt = dt, rng = BotBrain.rng(2) }, log), g)
+				expect.equal(#log.seen, 3, "tc + the window's two contacts")
+				expect.near(log.seen[1][2], 10.3, 1e-12)
+				expect.near(log.seen[2][2], 10.3 - dt, 1e-12)
+				expect.near(log.seen[3][2], 10.3 - dt / 2, 1e-12)
+				for _, v in log.seen do
+					expect.equal(v[1], g, "seen at now")
+				end
+			end
+			local log = newLog()
+			BotDriver.commitAim(hitter(10.3), aimAdapter({ check = false, rng = BotBrain.rng(2) }, log), 10.2)
+			expect.equal(#log.seen, 0, "no block check -> no view")
+			expect.equal(#log.commits, 1)
+		end
+	)
+
+	test("commitAim = the old inline commit (attackAim on the same inputs); rng read per commit", function()
+		local tc, g = 10.3, 10.15
+		local contact = Trajectory.positionAt(SET, tc)
+		local covers = 0
+		-- a blocker at several heights over the straight line from the contact (some cover cells, some don't)
+		for _, dy in { -3, -1.5, 0 } do
+			local defenders = { blockAt(Vector3.new(0, contact.Y + dy, contact.Z)) }
+			for _, check in { true, false } do
+				local log = newLog()
+				local b = hitter(tc)
+				BotDriver.commitAim(
+					b,
+					aimAdapter({ rng = BotBrain.rng(9), check = check, defenders = defenders }, log),
+					g
+				)
+				local c = (b.task :: Task).aimCommit :: BotBrain.AimCommit
+				-- the old code, inline (MatchSim / BotService before step 2)
+				local from = tc - 0.45
+				local sp = TouchMath.spikeSpeed(TouchMath.spikeCharge(tc - from)) / Tune.get("Spike.MaxSpeed")
+				local prepared = StillpointMath.prepare(defenders)
+				local others = {}
+				for _, t in BotBrain.commitContactTimes(SET, tc, DT, g) do
+					table.insert(others, { p = Trajectory.positionAt(SET, t), t = t, prepared = prepared })
+				end
+				local aim, cell, margin, yaw = BotBrain.attackAim(
+					BotBrain.rng(9),
+					1,
+					contact,
+					sp,
+					SIDE,
+					Vector3.new(-1, 0, 0),
+					OPPONENTS,
+					if check
+						then function(path: Trajectory.Trajectory, flight: number, cl: Vector3): boolean
+							local hit = BotBrain.pathsCovered(path, flight, cl, others, sp, SIDE, prepared)
+							if hit then
+								covers += 1
+							end
+							return hit
+						end
+						else nil
+				)
+				expect.equal(c.aim, aim, `aim (dy {dy}, check {check})`)
+				expect.equal(c.cell, cell, `cell (dy {dy}, check {check})`)
+				expect.equal(c.margin, margin)
+				expect.equal(c.yaw, yaw)
+			end
+		end
+		expect.truthy(covers > 0, "setup: the block check covered some path")
+		-- the stream is read per commit (the game re-seeds its rng per session): a swapped stream is honoured
+		local first, second = BotBrain.rng(3), BotBrain.rng(4)
+		local current = first
+		local a = aimAdapter({ rng = first }, newLog())
+		a.rng = function(): BotBrain.Rng
+			return current
+		end
+		BotDriver.commitAim(hitter(tc), a, g)
+		local s1 = first.state
+		expect.truthy(s1 ~= BotBrain.rng(3).state, "the first stream is drawn")
+		current = second
+		BotDriver.commitAim(hitter(tc), a, g)
+		expect.equal(first.state, s1, "the old stream is not drawn after the swap")
+		expect.truthy(second.state ~= BotBrain.rng(4).state, "the new stream is drawn")
+	end)
+
+	test("MatchSim's AimAdapter: no ball or a Stillpoint pick -> no commit; sim.dt is the frame", function()
+		local sim = MatchSim.new({ fps = 144, teamSize = 1, seed = 1 })
+		local a = MatchSim.aimAdapter(sim, sim.bots[2])
+		expect.near(a.frameDt(), 1 / 144, 1e-12)
+		local saved = sim.ball
+		sim.ball = nil
+		expect.equal((a.ball()), nil, "no ball")
+		sim.ball = saved
+		if saved then
+			sim.pick = {} :: any
+			expect.equal((a.ball()), nil, "a pick in progress")
+			sim.pick = nil
+			local traj, version = a.ball()
+			expect.truthy(traj == saved.traj and version == saved.version, "the live ball")
+		end
 	end)
 end

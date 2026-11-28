@@ -1552,61 +1552,56 @@ local function commitDefenders(
 	return StillpointMath.defendersFromPayload(raw, side, tc, gravity)
 end
 
--- A-054: every bot whose attack is due (BotBrain.aimCommitDue) picks its cell now, as MatchSim's commitAims: the
--- predicted contact on the live ball at the planned contact, the charge its jump gives there, its power now, the
--- contact-window check (BotBrain.commitContactTimes / pathsCovered, one 60 Hz step). spikeAimFor then uses it.
-local function commitAims(g: number)
-	local traj = BallService:GetLiveTrajectory()
-	if not traj then
-		return
+-- T-098 step 2: the game's side of BotDriver.commitAim (A-054: every bot whose attack is due picks its cell now;
+-- spikeAimFor then uses it). The commit remembers the live trajectory it was read on (version 0).
+local aimAdapters: { [Body]: BotDriver.AimAdapter } = setmetatable({} :: any, { __mode = "k" })
+
+local function aimAdapterOf(b: Body): BotDriver.AimAdapter
+	local cached = aimAdapters[b]
+	if cached then
+		return cached
 	end
+	local a: BotDriver.AimAdapter = {
+		ball = function(): (Traj?, number)
+			return BallService:GetLiveTrajectory(), 0
+		end,
+		lead = function(): number
+			return BotBrain.aimCommitLead(levelOf(b.team))
+		end,
+		level = function(): number
+			return levelOf(b.team)
+		end,
+		frameDt = function(): number
+			return frameDt
+		end,
+		power = function(_tc: number): number
+			return PlayerStateService:GetPowerMultiplier(b.bot)
+		end,
+		seen = function(g: number, t: number): { StillpointMath.Defender }
+			return commitDefenders(b.team, g, t, b.side)
+		end,
+		opponents = function(level: number): { BotTeam.Defender }
+			local other = if b.team == HUMAN_TEAM then OPP_TEAM else HUMAN_TEAM
+			return BotBrain.defenders(view(), other, BotBrain.reaction(level))
+		end,
+		blockCheck = function(): boolean
+			return true
+		end,
+		rng = function(): BotBrain.Rng
+			return rng
+		end,
+		committed = function(_commit: BotBrain.AimCommit, params: { [string]: any })
+			bump("aim_commits")
+			RecorderService:Emit("decision", { bot = b.bot.UserId, action = "aim_commit", params = params })
+		end,
+	}
+	aimAdapters[b] = a
+	return a
+end
+
+local function commitAims(g: number)
 	for _, b in bodies do
-		local task = b.task
-		if b.passive or not task then
-			continue
-		end
-		local level = levelOf(b.team)
-		if not BotBrain.aimCommitDue(task, g, BotBrain.aimCommitLead(level)) then
-			continue
-		end
-		local tc = math.max(task.contactAt :: number, g)
-		local contact = Trajectory.positionAt(traj, tc)
-		local from = b.spikeFrom or task.jumpAt or tc
-		local power = PlayerStateService:GetPowerMultiplier(b.bot)
-		local speedPower = power
-			* TouchMath.spikeSpeed(TouchMath.spikeCharge(tc - from))
-			/ Tune.get("Spike.MaxSpeed")
-		local prepared = StillpointMath.prepare(commitDefenders(b.team, g, tc, b.side))
-		local others: { BotBrain.CommitContact } = {}
-		for _, t in BotBrain.commitContactTimes(traj, tc, 1 / 60, g) do
-			table.insert(others, {
-				p = Trajectory.positionAt(traj, t),
-				t = t,
-				prepared = StillpointMath.prepare(commitDefenders(b.team, g, t, b.side)),
-			})
-		end
-		local function covered(path: Traj, flight: number, cell: Vector3): boolean
-			return BotBrain.pathsCovered(path, flight, cell, others, speedPower, b.side, prepared)
-		end
-		local other = if b.team == HUMAN_TEAM then OPP_TEAM else HUMAN_TEAM
-		local aim, cell, margin, yaw = BotBrain.attackAim(
-			rng,
-			level,
-			contact,
-			speedPower,
-			b.side,
-			TouchMath.flatUnit(task.facing) or b.facing,
-			BotBrain.defenders(view(), other, BotBrain.reaction(level)),
-			covered
-		)
-		task.aimCommit =
-			{ at = g, version = 0, traj = traj, cell = cell, aim = aim, yaw = yaw, margin = margin }
-		bump("aim_commits")
-		RecorderService:Emit("decision", {
-			bot = b.bot.UserId,
-			action = "aim_commit",
-			params = { tc = tc, cell = cell, margin = margin, lead = (task.contactAt :: number) - g },
-		})
+		BotDriver.commitAim(b, aimAdapterOf(b), g)
 	end
 end
 

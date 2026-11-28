@@ -5,8 +5,10 @@
 -- its driver.
 --
 -- Step 1: `stepBody`, one frame [gPrev, g] of a body: land / fly an arc, run a dive, move toward the task's goal
--- (or run up), start the jump charge, take off, dive, toss, start / expire the touch press. (commitAims,
--- commitCheck and the replan move here in later steps.)
+-- (or run up), start the jump charge, take off, dive, toss, start / expire the touch press.
+--
+-- Step 2: `commitAim`, A-054's aim commit of one hitter whose attack is due (BotBrain.aimCommitDue): the cell it
+-- picks from what it sees then, through an `AimAdapter`. (commitCheck and the replan move here in later steps.)
 --
 -- Where the two old copies differed, this is what both drivers now do (one rule each, the game's, which is the one
 -- the planner already assumes):
@@ -15,13 +17,18 @@
 --     JumpMath.isRunning); a walking or standing jump goes straight up (BotBrain.attackPlan's `hvel` rule);
 --   * `vel` = the arc's horizontal speed in the air, zero in a dive;
 --   * a dive needs the stamina for it (adapter.diveAllowed), and never starts in the air;
---   * a dive's root stays at standing height.
+--   * a dive's root stays at standing height;
+--   * the aim commit's contact window (BotBrain.commitContactTimes) is one *frame* of the driver (adapter.frameDt);
+--     the game used a fixed 1/60.
 
 local BotBrain = require("./BotBrain")
+local BotTeam = require("./BotTeam")
 local Config = require("./Config")
 local DiveMath = require("./DiveMath")
 local JumpMath = require("./JumpMath")
 local TouchMath = require("./TouchMath")
+local StillpointMath = require("./StillpointMath")
+local Trajectory = require("./Trajectory")
 local Tune = require("./Tune")
 
 local BotDriver = {}
@@ -313,6 +320,73 @@ function BotDriver.stepBody(b: Body, a: Adapter, gPrev: number, g: number)
 		a.pressExpired(press.kind)
 	end
 	a.finish(g)
+end
+
+-- Step 2: the aim commit (A-054). Per body, built once by its driver (the hooks close over the body).
+export type AimAdapter = {
+	ball: () -> (Trajectory.Trajectory?, number), -- the live ball and its version; nil = no commits now (no ball, a pick)
+	lead: () -> number, -- the commit lead (s) for this body; <= 0 = never commits
+	level: () -> number, -- the difficulty it aims at
+	frameDt: () -> number, -- one frame of the driver (the press fires on the first frame at / after the contact)
+	power: (tc: number) -> number, -- the power multiplier it would hit with at tc (stamina / Zone)
+	seen: (now: number, t: number) -> { StillpointMath.Defender }, -- the opponents seen at `now`, projected to t
+	opponents: (level: number) -> { BotTeam.Defender }, -- the opponents as attackAim's reach model
+	blockCheck: () -> boolean, -- false = aim without the block check (MatchSim's aimIgnoresBlock rows)
+	rng: () -> BotBrain.Rng, -- the driver's aim stream (read per commit: the game re-seeds it per session)
+	committed: (commit: BotBrain.AimCommit, params: { [string]: any }) -> (), -- after task.aimCommit is set
+}
+
+-- A-054: if `b`'s attack is due at game time g, commit its aim now: the predicted contact on the live ball at the
+-- planned contact, the charge its jump gives there, its power now, and attackAim's draw with the block check
+-- against what it sees. The hitter's own contact instant isn't exact (the press fires on the first frame at /
+-- after it, the ball enters the hand box somewhere in that frame), so a cell is open only if the paths from every
+-- contact of that window are (BotBrain.commitContactTimes / pathsCovered; A-050). Returns whether it committed.
+function BotDriver.commitAim(b: Body, a: AimAdapter, g: number): boolean
+	local task = b.task
+	if b.passive or not task then
+		return false
+	end
+	local traj, version = a.ball()
+	if not traj or not BotBrain.aimCommitDue(task, g, a.lead()) then
+		return false
+	end
+	local tc = math.max(task.contactAt :: number, g)
+	local contact = Trajectory.positionAt(traj, tc)
+	local from = b.spikeFrom or task.jumpAt or tc
+	local speedPower = a.power(tc)
+		* TouchMath.spikeSpeed(TouchMath.spikeCharge(tc - from))
+		/ Tune.get("Spike.MaxSpeed")
+	local covered: ((Trajectory.Trajectory, number, Vector3) -> boolean)? = nil
+	if a.blockCheck() then
+		local prepared = StillpointMath.prepare(a.seen(g, tc))
+		local others: { BotBrain.CommitContact } = {}
+		for _, t in BotBrain.commitContactTimes(traj, tc, a.frameDt(), g) do
+			table.insert(others, {
+				p = Trajectory.positionAt(traj, t),
+				t = t,
+				prepared = StillpointMath.prepare(a.seen(g, t)),
+			})
+		end
+		covered = function(path: Trajectory.Trajectory, flight: number, cell: Vector3): boolean
+			return BotBrain.pathsCovered(path, flight, cell, others, speedPower, b.side, prepared)
+		end
+	end
+	local level = a.level()
+	local aim, cell, margin, yaw = BotBrain.attackAim(
+		a.rng(),
+		level,
+		contact,
+		speedPower,
+		b.side,
+		TouchMath.flatUnit(task.facing) or b.facing,
+		a.opponents(level),
+		covered
+	)
+	local commit: BotBrain.AimCommit =
+		{ at = g, version = version, traj = traj, cell = cell, aim = aim, yaw = yaw, margin = margin }
+	task.aimCommit = commit
+	a.committed(commit, { tc = tc, cell = cell, margin = margin, lead = (task.contactAt :: number) - g })
+	return true
 end
 
 return BotDriver
