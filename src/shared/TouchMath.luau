@@ -1233,6 +1233,14 @@ function TouchMath.serveTossGrounded(
 	return false, nil
 end
 
+-- R-064 Pass (R-033 touchdown rows): a toss that fails serveTossGrounded is re-checked on later server frames while
+-- t − startedAt ≤ wait (Serve.TossLandBuffer). The client sends a pending toss on its touchdown frame, and its root
+-- there is up to ~0.9 studs (more at 30 fps) above rest, while the server's Humanoid state can still be Freefall,
+-- so the first check can miss by a frame. Past the wait → refuse.
+function TouchMath.serveTossGroundRetry(startedAt: number, t: number, wait: number): boolean
+	return t - startedAt <= wait
+end
+
 -- R-033 Fix 2: the root a toss is built from, at standing height `standY` (floor hit Y + hip + half; nil = keep the
 -- root's Y). X / Z and facing are kept, so the same press makes the same toss whether the server's root is still
 -- settling from a hop or not.

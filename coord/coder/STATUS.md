@@ -5591,3 +5591,46 @@ One Play Solo session. Rojo synced (checked `RootReportDebug` in the Edit source
 - **Checks (after rebasing onto 1d90de2's RootReportService change):** stylua ✅ · selene 0/0/0 ✅ · `lune run tests/run`
   67 specs, 789 passed, 0 failed ✅ · rojo build ✅. The MatchLog CI timing guard (< 12 ms / event) failed once while the
   20-match run used the CPU; it passed in the clean runs.
+
+### R-064 Studio Pass — rows 1 (T-089 row 2) ✅ + 2 (R-033 touchdown) ✅ after a ServeService fix; all 5 of B's rows now done (Coder A)
+Two Play Solo sessions (restarted once to load the fix). Rojo synced, checked in Edit before each start. I started and stopped Play.
+Client `IncomingReplicationLag` was put back to 0.
+- **Row 2, R-033 touchdown, before the fix (Practice Serve, InputInject hop, press timed by a ballistic prediction, real
+  press-to-touchdown offset logged):** LMB at −1 / −2 / −3 frames (3 each) → **3 / 9 refused `not grounded`**, one at each offset.
+  So it depends on the landing-frame phase, not on how early the press is. (A first 20-try run was thrown out: my loop pressed
+  while the previous toss was still in the air.)
+  - **Server probe at each ServeToss** (a second OnServerEvent listener): in every refusal the server Humanoid state was still
+    **Freefall**, and the newest report root was the client's own touchdown frame, y 3.47–3.66. Rest is 2.95 and the floor is at −0.05,
+    so the ray gap was 3.52–3.71, over hip + half + slack = 3.5. The client's pending toss (Fix 1) fires on its first floor frame, and
+    there the root is still ~0.5–0.9 studs above rest (Roblox detects the floor before the root settles; more at 30 fps). The
+    accepted ones passed only because the server state was already Landed (`grounded=state`). The raw server root was 8–9 (the
+    stale copy, as in Q-020); the stamped report was right.
+  - **Fix:** if the ground check fails, the server re-checks it every Heartbeat while `t − first ≤ Serve.TossLandBuffer` (0.12 s,
+    the same landing grace the client's pending toss uses; no new number). Only after that does it refuse. A second toss while one
+    is waiting is ignored. The holding / replay / rate checks run again on each re-check. The log reads `grounded=<how> after <ms> ms`
+    when it waited. Pure `TouchMath.serveTossGroundRetry` + a test (4 rows + the "0.30 s early is still refused" row).
+    I did not raise `Serve.TossGroundSlack` instead: the touchdown-frame height depends on frame rate.
+  - **After the fix: LMB −1 / −2 / −3 ×3 and RMB −1 ×3, −2 ×1, −3 ×5 → 18 / 18 accepted, 0 refused.** One of them needed the
+    re-check (`Serve toss Jump … grounded=state after 1 ms`, the next Heartbeat).
+- **Row 1, T-089 row 2 (forced aim), Bots1 spectate, both bots passive, autoserve off, Bot1 `aimat` (−14, 0.75, 0):** the same
+  spike as A-053 (Bot1 at (5, 3, 0) jumps at T, charge 1; the ball hangs at (3.5, 17.4, 0); debug Spike at T+0.5, 140 studs/s,
+  pitch −40.5). I stand at (−1.6, 3, 0) facing +X and press RMB at take-off.
+  - **Note on A-053's "lag 0 → wipes":** part of that was geometry, not the stale root. The ball meets the box front face
+    (x −0.4) at y ≈ 14.07, so a front-face block needs the root at 10.4–12.4 then. A-053's tap jump (apex 10.1) puts the ball in the
+    top 1-stud wipe band: re-run here, it is still a **wipe** (contact y 14.85, up from A-053's 11.96–13.45, so the box is now
+    stamped higher). A charged jump at its apex (14.1) puts the box over the ball (0 / 10, no block). So I timed a charged jump
+    (Jump held 0.35 s, apex 14.08) to come down through ~11.4 at contact (Jump pressed at contact − 0.97 s).
+  - **Lag 0: 10 / 10 blocks**, all server-resolved real blocks (`Block by Peter3ta (server-resolved) … entry +0.028 s`, contact
+    (0.58, 14.85)), each landing in side B at (16.8, 8.15). **0 `already blocked` lines.** NetBlocking on from −0.50 s.
+  - **Lag 0.1: 10 / 10 blocks**, the same entry / contact / landing. NetBlocking was on from −0.28…−0.32 s (it arrives later, as
+    expected). Before R-064 this was 0 / 10.
+- **Found (minor, R-064 area, not fixed): a RootReport fall-back on every Practice Serve start.** Both sessions logged
+  `RootReport: Peter3ta fell back to the server root after 6 bad reports in a row` 0.13 s after `Practice serve: … holds the ball`.
+  `PracticeService.giveServe` calls `RootReportService:Reset` and then `PivotTo`, but reports the client sent from the old spot
+  (in flight, clientTime after the reset) arrive afterwards. They fail the trust check: 6 in a row → fall-back. It recovers
+  (fails 0 afterwards), but for those frames the history is the stale server root. A possible fix: drop reports with clientTime
+  < the reset's server time + one RTT, or have the reset start a short grace window. In session 2 the counter later reached 6
+  fallbacks (only the first is logged). The other 5 are most likely my harness, which moves the client's own root between tries
+  (an implausible move, correctly rejected).
+- **Checks:** stylua ✅ · selene 0 / 0 / 0 ✅ · `lune run tests/run` 66 specs, 779 passed, 0 failed ✅ · rojo build ✅.
+- **Still owed (lane A, next):** A-056's lag 0.1 jump-after-commit row, and R-067's check once B lands it. Then R-056 + R-057.

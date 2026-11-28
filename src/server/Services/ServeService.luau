@@ -11,7 +11,9 @@
 -- Toss: Net.ServeToss { kind = "Floater", clientTime, root } (Types.ServeTossPayload, untrusted). Checks: this player
 -- holds the ball, is grounded (R-033 Fix 2, TouchMath.serveTossGrounded: the Humanoid state is grounded or a downward ray
 -- finds a floor within hip + half + Serve.TossGroundSlack; FloorMaterial is not used, it is stale both ways), at most
--- 2 tosses / s. Then NetServeHold = false and BallService:SetTrajectory with kind "Toss", toucher = the server.
+-- 2 tosses / s. R-064 Pass: a toss that fails the ground check is re-checked every Heartbeat for up to
+-- Serve.TossLandBuffer (TouchMath.serveTossGroundRetry; the client's touchdown-frame root is still ~0.7 above rest
+-- and the server state can lag a frame), then refused; the log says "grounded=<how> after <ms> ms". Then NetServeHold = false and BallService:SetTrajectory with kind "Toss", toucher = the server.
 -- R-043: the toss is built from the client's `root` when TouchService's resolver trusts it (position within
 -- RootTrustDistance and facing within Serve.TossFacingTrust of the history sample at the rewound clientTime), else
 -- from that sample (log "[NET] Serve toss root: <reason>"), at standing height (TouchMath.serveTossOrigin: floor hit
@@ -31,6 +33,7 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local BallSim = require(ReplicatedStorage.Shared.BallSim)
@@ -167,9 +170,16 @@ function ServeService:Fault(player: Actor, reason: string, x: number)
 	end
 end
 
-local function onToss(player: Actor, payload: unknown)
+-- R-064 Pass: players whose toss is waiting for the ground check (TouchMath.serveTossGroundRetry).
+local groundWaiting: { [Actor]: boolean } = {}
+
+-- `waitStart`: set on a re-check (the time of the first, failed ground check).
+local function onToss(player: Actor, payload: unknown, waitStart: number?)
 	if type(payload) ~= "table" then
 		return
+	end
+	if waitStart == nil and groundWaiting[player] then
+		return -- a toss is already waiting for the ground check
 	end
 	local kind = (payload :: { [any]: unknown }).kind
 	if kind ~= "Floater" and kind ~= "Jump" then
@@ -190,8 +200,20 @@ local function onToss(player: Actor, payload: unknown)
 	end
 	local root, standY, how = groundedRoot(player)
 	if not root then
+		local started = waitStart or t
+		if TouchMath.serveTossGroundRetry(started, t, Tune.get("Serve.TossLandBuffer")) then
+			groundWaiting[player] = true
+			RunService.Heartbeat:Once(function()
+				groundWaiting[player] = nil
+				onToss(player, payload, started)
+			end)
+			return
+		end
 		print(`[NET] Serve toss refused: {Actors.name(player)} not grounded`)
 		return
+	end
+	if waitStart then
+		how = string.format("%s after %.0f ms", how or "?", (t - waitStart) * 1000)
 	end
 	-- R-043: the client's root (untrusted: type, finite, then the resolver's distance / facing check).
 	local p = payload :: { [any]: unknown }

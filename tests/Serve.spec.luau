@@ -549,4 +549,31 @@ return function(test)
 		expect.vecNear(o.Position, Vector3.new(-65, 3.2, 3), 1e-9, "Y lowered 0.8, same X / Z")
 		expect.vecNear(o.LookVector, root.LookVector, 1e-9, "same facing")
 	end)
+
+	test("R-064 Pass serveTossGroundRetry: re-check a failed ground check within the land buffer", function()
+		local wait = 0.12
+		-- Studio rows: the touchdown-frame report (gap 3.52-3.71) fails the ray (3.5) and the server state is still
+		-- Freefall; one Heartbeat later the state is Landed / the next report is at rest.
+		expect.equal(TouchMath.serveTossGroundRetry(10, 10, wait), true, "first failure -> wait")
+		expect.equal(TouchMath.serveTossGroundRetry(10, 10 + 1 / 60, wait), true, "+1 frame")
+		expect.equal(TouchMath.serveTossGroundRetry(10, 10 + 0.12, wait), true, "at the buffer")
+		expect.equal(
+			TouchMath.serveTossGroundRetry(10, 10 + 0.12 + 1 / 60, wait),
+			false,
+			"past the buffer -> refuse"
+		)
+		-- A toss pressed 0.30 s before a landing (no InputLogic pending toss) is still refused: still airborne at +0.12.
+		local gap0 = 3 + 0.30 * 40 -- ~40 studs/s falling
+		local at012 = gap0 - 0.12 * 40
+		expect.equal(
+			(TouchMath.serveTossGrounded(false, at012, 2, 1, 0.5)),
+			false,
+			"0.30 s early, still air at +0.12"
+		)
+		expect.equal(
+			TouchMath.serveTossGroundRetry(10, 10.3, wait),
+			false,
+			"and the wait has run out by then"
+		)
+	end)
 end
