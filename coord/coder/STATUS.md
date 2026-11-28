@@ -5735,3 +5735,35 @@ For Studio parity: A's R-055 note says the Studio Bots6 run didn't use Stillpoin
   795 passed, 0 failed ✅ · rojo build ✅.
 - **Next for B (T-094 leftovers, then R-070):** R-065 (backup `stale`), R-067 (unreliable RootReport), R-066 step 1.
   Claim released. (Rebased onto fb1203c: the incoming commits change only coord/ files, so the tested code is unchanged.)
+
+### R-067 — FIXED @ 52bc169 (Coder B)
+The 60 Hz RootReport stream now rides an `UnreliableRemoteEvent`, so a lost report no longer holds back touch claims.
+- **`src/shared/NetNames.luau` (new, pure):** the remote names moved here from Net, plus:
+  - `Unreliable` = `{ RootReport }`, `isUnreliable(name)`, `className(name)`;
+  - `payloadBytes(v)`: an upper-bound size estimate (type tag + data; number 8, CFrame 48, string 4 + length, tables
+    summed).
+- **`Net`:**
+  - `createRemotes` makes each remote with `NetNames.className`. A child of the wrong class (a stale saved place) is
+    destroyed and remade.
+  - `getRemote` asserts the name is reliable; the new `getUnreliable` asserts it is unreliable and that the instance is
+    an `UnreliableRemoteEvent`.
+  - `Net.RootReport(): UnreliableRemoteEvent`. Every touch / action / state remote is unchanged and reliable.
+- **RootReportController:** the remote is typed `UnreliableRemoteEvent`. The server handler needs no change.
+  HistoryStamp already drops an out-of-order report as `out_of_order` (not a trust failure, so it never causes a
+  fallback), and a gap still falls back to the server root after `RootReportFresh`.
+- **Config:** `Net.UnreliableMaxBytes = 900` (Roblox's unreliable payload limit).
+- **Tests (`tests/NetNames.spec`, 6 rows):**
+  - RootReport is unreliable; 12 touch / action / state remotes are reliable; exactly one unreliable name, and it is
+    declared.
+  - A RootReport payload estimates 4× under the limit (it is about 80 bytes).
+  - `payloadBytes` counts each part.
+  - A source scan of `Net.luau`: one getter per name, and the return type plus getter (`getRemote` / `getUnreliable`)
+    match NetNames.
+- **Known trade-off:** a dropped take-off / touchdown edge report is no longer resent. The next 60 Hz report follows
+  within 1/60 s, and the edge's server-side flags are unaffected.
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · `lune run tests/run` 69 specs, 801 passed, 0 failed ✅ · rojo build ✅ ·
+  `tools/analyze.sh` (luau-lsp) exit 0, 0 TypeErrors (1 existing DeprecatedApi warning) ✅.
+- **Studio (lane A, owed, with the R-064 rows):** confirm the stream still arrives at ~60 / s
+  (`RootReportDebug` `received` Δ / Δt). At lag 0.1 with packet loss, if the network simulator offers it, check that touch
+  claims aren't delayed.
+- **Next for B:** R-066 step 1 (diagnosis inside T-094), then R-070 + R-074 (folds R-065). Claim released.
