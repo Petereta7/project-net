@@ -5548,7 +5548,7 @@ One Play Solo session. Rojo synced (checked `RootReportDebug` in the Edit source
   from the A-053 batch). Row 2, the R-033 touchdown −1…−3-frame presses. Then A-056's lag 0.1 jump-after-commit row and R-067's
   check once B lands it. After that, R-056 + R-057.
 
-### T-094 step 1 — DONE @ 822a9ce (sim side; RecorderService miss line, `stillpoint=0`, R-065 / R-067 / R-066 step 1 next) (Coder B)
+### T-094 step 1 — DONE @ 3dacb4c (sim side; RecorderService miss line, `stillpoint=0`, R-065 / R-067 / R-066 step 1 next) (Coder B)
 - **Built:**
   - `BotTeam.missAudit(traj, landing, defenders, tasks, presses, frame)`. Reach uses the same model as `digReach`, from the
     roots at the hitter's contact, with the reaction delay plus T-089's visibility lag. The two share the low-path sampling, and
@@ -5567,7 +5567,7 @@ One Play Solo session. Rojo synced (checked `RootReportDebug` in the Edit source
 - **Tests:** `tests/MissAudit.spec` covers each reason, the blame order, and an unreachable ball → never a miss.
   `MatchLog.spec` adds a row: the recorded match's `miss` events have known reasons and a consistent slack sign, and
   `--stop` hands back the sim at the miss's frame.
-- **First numbers** (`match_record` 20 × set, seeds 8500–8519, 60 fps, difficulty 1, phase 0, @ 822a9ce):
+- **First numbers** (`match_record` 20 × set, seeds 8500–8519, 60 fps, difficulty 1, phase 0, @ 3dacb4c):
   - 701 balls came down In untouched. **94 were reachable = 6.7 % of 1401 attacks** (13.4 % of those balls). Not near 0.
   - By reason: **not_assigned 87 (92.6 %)**, of which 35 are `dropped`; committed_elsewhere 4; wrong_press 3 (all `early`).
     late_start, rejected, blocked_path, other: 0.
