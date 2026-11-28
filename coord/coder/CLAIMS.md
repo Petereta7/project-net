@@ -101,3 +101,4 @@ R-072 follow-up (A-064: draw the ball near a remote toucher one replication inte
 R-073 fix 4 (A-064: RootReportFresh = MaxRewind; no resolve of an uncovered entry on the stale server root) claimed by B @ 2026-11-28 11:51 PST
 T-087 owed Studio rows (one-shot harness A/B, row 2 ball + touch marker, rows 5 / 7, fps after warm-up) claimed by A @ 2026-11-28 12:03 local
 T-098 step 1 (shared BotDriver.stepBody: one body step for MatchSim + BotService via adapters; parity trace rows) claimed by B @ 2026-11-28 12:11 PST
+R-073 fix 4 Studio rows (lag 0.2 A-056 forced-aim deep spike re-run + lag 0.1 10/10 unchanged) claimed by A @ 2026-11-28 12:44 local
