@@ -2,6 +2,23 @@
 
 > Owner: **Architect**. Coder: fix OPEN items (blocker → major → minor) and report `R-### FIXED @ <sha>` in `coord/coder/STATUS.md`.
 
+### R-077 — minor (T-095 review @ e325c10; class D exit paths; cost) — `sim_sweep --host` can leave a VM it started running
+- **Status:** OPEN — **Coder B, fold into T-095** before its STATUS (or as the next commit).
+- **Problem (`tools/sim_sweep.luau` ~254–335):**
+  - The VM is stopped only at the end of the happy path (`if startedByUs and not o.noStop`).
+  - The `--params` upload failure does `return 1` **after** the VM may have been started (`startedByUs = true`), so the VM keeps running and
+    billing the human's credits.
+  - The same happens on any Lua error thrown between start and stop (fs write, tar, a nil from a failed `process.exec`).
+  - With a Standard VM at ~$0.35 / h, one forgotten VM costs ~$8 / day.
+- **Fix:** run everything after "the VM is RUNNING" inside one `pcall` (or a `finally`-style helper). On **every** exit (success, early return,
+  error), if `startedByUs and not noStop`, stop the VM and print it; then re-raise / return the original result. The `--no-stop` path prints
+  a loud reminder that the VM is still running.
+- **Rows (pure, with `gcloud` stubbed through an injectable runner):**
+  - the params-upload failure → stop called once;
+  - an error thrown mid-run → stop called once, and the error still surfaces;
+  - a VM that was already running when the sweep began → never stopped;
+  - `--no-stop` → not stopped, reminder printed.
+
 ### R-077 — minor (R-075 @ 5eb4d71, Coder B) — the visible-state read is late on hurried (tap-jump) hitters, and the readers don't use the window yet
 - **Status:** OPEN — **Coder B, with T-100** (read quality is T-100's job; no churn before the T-099 part 1 baseline). Item 3 goes with
   T-104 part 1.

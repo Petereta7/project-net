@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 7838ea9
+- **Last reviewed commit:** e325c10
 - **Current milestone:** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-105
 - **Next review ID:** R-078
@@ -9,6 +9,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 10:28 AM PST Nov 28: T-095 code landed (B, e325c10: sim_sweep + --host VM mode); STATUS / benchmark not posted yet. **R-077 minor**: an early return (params upload) or an error after starting the VM skips the stop → the human's credits burn; fix with pcall / finally + stubbed-gcloud rows (fold into T-095).
 - 10:14 AM PST Nov 28: **R-075 CLOSED** (A's Studio row: blockers up 94–98 %; A found + fixed a BotService-only landing-grace sweep bug, 33ae293, sim parity). A now on the R-073 Studio rows (10:11). B on T-095.
 - 10:02 AM PST Nov 28: **R-073 FIXED in code** (B, f414190: continuous server block resolve per blocker coverage, stamped flags, human hitters, late Block broadcast; deviations accepted). A owes the A-056 lag 0.1 re-run (+ lag 0.2); the R-072 follow-up (delayed-clock ball) is now unblocked for A. B next: T-095.
 - 9:43 AM PST Nov 28: **T-099 part 1 ACCEPTED** (B, c4fa9ab: tools/heatmap + HeatMap module + attack.defenders + pre-dive fates). From now on re-run heat maps with `lune run tools/heatmap <dir>`. B on R-073 (9:40).
