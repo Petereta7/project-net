@@ -2,6 +2,13 @@
 
 > Owner: **Architect**. Coder: fix OPEN items (blocker → major → minor) and report `R-### FIXED @ <sha>` in `coord/coder/STATUS.md`.
 
+### R-080 — minor (Coder A's R-073 fix 4 lag 0.2 rows, 2e3c704; class G latency) — a client's late Block request after the server already resolved that player's block is logged as a `no_ball` rejection
+- **What:** at lag ≥ 0.2 the client still predicts its own Block after it receives the spike. That request arrives after the server-resolved block has already **landed**, so TouchService logs `Touch rejected Block: no_ball`. At lag 0.1 the same race ends in T-089's `already blocked by the server` line. The server outcome and the client blend are both correct. But the line is counted as a rejection, so every "0 rejections" target at lag ≥ 0.2 fails on a non-bug and hides real ones.
+- **Fix (lane B, small):** when a Block request names a rally (or ball id) whose server-resolved Block was credited to this same player, answer `already_blocked` (T-089's path, the same client cancel) even after the landing. Keep this narrow: only that player, only that rally, only Block, only until the next serve. Every other late request stays `no_ball`.
+- **Rows:** a Lune row with a resolved block, then a landing, then a late Block request from the blocker → `already_blocked`. The same request from another player → `no_ball`. A late Spike request → `no_ball`. Mutation-check the player match.
+- **Studio (lane A, fold into the next lag 0.2 block session):** 0 `no_ball` lines from the blocker.
+- **Status:** OPEN — lane [B], after T-098 step 2.
+
 ### R-079 — minor, test validity (human 12:50 PM PST Nov 28, video of a Coder A block-test harness: "you don't make me turn; I'm just sideways"; class H) — Studio harnesses leave the human's character facing along the net, so block rows test a rotated block box
 - **Status:** OPEN — **Coder A, before its next blocking Studio row** (it also re-checks the rows already reported).
 - **Problem:**
@@ -187,7 +194,7 @@
   off-target passes).
 
 ### R-073 — major (Q-023, found by Coder A in the A-056 lag row; classes A time base / G latency) — at 0.1 s lag a human can't block a bot spike from deep: the entry falls in a window neither side checks
-- **Status:** **FIXED in code 10:02 AM PST Nov 28** (B, f414190):
+- **Status:** **Fix 4 Studio rows ✅ 1:12 PM PST Nov 28** (A, 2e3c704): lag 0.2 25 / 25 blocked **at the entry** (was 5 / 17, and those were deeper on the path), lag 0.1 10 / 10, lag 0 2 / 2, late-jump control 0 / 3. The rewind of 0.228–0.247 s sits just under MaxRewind, matching A-064's budget. These rows stand once R-079's facing re-check confirms the human faced the net (STATUS says facing +X; A claimed R-079 at 1:08). The `no_ball` race → R-080. - **Status:** **FIXED in code 10:02 AM PST Nov 28** (B, f414190):
   - the continuous resolve walks each blocker up to its own coverage (bot: newest sample; human: newest fresh report, held while a stamped block is unconfirmed), capped at the net-range exit / net event / contact + MaxRewind;
   - the earliest entry wins only once it is definitive; a late hit is applied at the entry and broadcast as a late server-resolved Block;
   - stamped airborne / blockHeld flags (true only if the server agrees within ±MaxRewind);

@@ -1,14 +1,15 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** a77328e
+- **Last reviewed commit:** 5b2c1fc
 - **Current milestone:** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-105
-- **Next review ID:** R-080
+- **Next review ID:** R-081
 - **Next answer ID:** A-065
 - **Next run-request ID:** X-010
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 1:12 PM PST Nov 28: R-073 fix 4 Studio rows ✅ (A, 2e3c704: lag 0.2 25/25 at the entry). They stand pending R-079's facing re-check (A claimed R-079 at 1:08). New R-080 (lane B, after T-098 step 2): a late Block from the player the server already credited the block to → already_blocked, not a no_ball rejection. Last reviewed 5b2c1fc. Next R-081.
 - 1:00 PM PST Nov 28: T-098 step 1 ACCEPTED (aa94af3; old-rules hash exact, new-rules hashes unchanged, speed ≈100 %). Nit → step 2: game diveAllowed should call DiveMath.canAfford. Net-clamp vel → replan step. B on step 2 (12:54). Last reviewed a77328e. Counters unchanged.
 - 12:50 PM PST Nov 28: T-087 owed rows ACCEPTED (f263151 replay ball k+1 fix, mutation-checked; e658f1f). A claimed R-073 fix 4 Studio rows 12:44: those are block rows, so R-079 facing (camera/controller to the net, LookVector logged, >15° refused) applies to them. Last reviewed 6e23286. Counters unchanged: next T-105, R-080, A-065. Waiting on the human: Coder C? / block auto-square to net?
 - 12:52 PM PST Nov 28 LIVE: the human's 4.5 s clip of A's block harness: the human character stands side-on (the controller turns the body to the camera) → **R-079** (A, before its next block row): set the facing via the camera / controller, log LookVector at take-off and entry, refuse > 15°, re-check the reported block rows. Asked the human whether blocks should auto-square to the net. Also offered a Coder C (third lane) + moving T-093 up (unanswered).
