@@ -69,3 +69,4 @@ T-094 (step 1: BotTeam.missAudit + MatchSim/RecorderService miss events + match_
 R-064 Studio Pass (B's 5 rows: T-089 row 2 lag 0/0.1, R-033 touchdown, apex, bandwidth + fall-back, lag 0.1) claimed by A @ 2026-11-26 15:20 local
 T-094 step 1 (re-claim; 15:05 claim lapsed — missAudit + MatchSim miss events + match_stats table + replay --stop) claimed by B @ 2026-11-27 19:11 PST
 R-064 Studio Pass rows 1-2 (T-089 row 2 forced-aim lag 0/0.1, R-033 touchdown) claimed by A @ 2026-11-27 19:30 local
+T-094 step 2 (RecorderService miss event + [NET] Missed reachable ball line, game side) claimed by B @ 2026-11-27 19:36 PST
