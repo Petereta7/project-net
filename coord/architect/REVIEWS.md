@@ -135,7 +135,11 @@
 - **Done when:** CI is green on the fix commit.
 
 ### R-070 — major (found by T-094 step 1 @ 3dacb4c, Coder B; class D exit paths) — 78 of the 94 reachable misses are two bugs: a replan drops a live dig task, and nobody re-plans after a block deflection
-- **Status:** OPEN — **Coder B, right after T-094's remaining items** (before T-095). This is the human's "bots could dig it but don't",
+- **Status:** **FIXED 10:14 PM PST (fix 1)** (B, 77422ab):
+  - sticky live intercept (`stickyIntercept` + `retimeDive`, `World.prev` in both drivers) and a shared `BotTeam.taskCovers`; the Dive entry is clamped to the dive start (a found `not_diving`);
+  - reachable misses 94 → 58; `dropped` 35 → 0; dug-when-reachable 26.9 % → 71.8 %; 0 rejects;
+  - mutation-checked.
+  **Fix 2: the premise was wrong (Q-024 → A-061):** deflections are called; the 43 misses are the exact-point planner → the "Block-sent −80 %" done-when moves to R-063 / R-069. **Owed: A's Studio row.**
   found and counted, so it jumps the queue.
 - **Evidence** (`match_record` 20 × set, seeds 8500–8519):
   - 94 reachable balls landed untouched (6.7 % of attacks). 87 of them are `not_assigned`:
@@ -158,6 +162,7 @@
   dig % before / after in STATUS. No new invariant failures or rejects.
 
 ### R-069 — major (independent game-AI review 3:45 PM, verified in the code; classes D / F) — the bot planner and the bot body use different movement models, there is no reflex press, and commitDefence drops cells
+- **10:14 PM addendum (A-061):** this item now owns R-070's "Block-sent reachable misses −80 %" done-when (seeds 8500–8519: 39 Block-sent reachable misses after R-070 → ≤ 8). The ball passes inside the box, but the exact-point plan / no reflex gives zero bids.
 - **Status:** OPEN — **Coder B, together with R-063** (same files; one movement model is R-063's foundation).
 - **Problems:**
   1. **Planner ≠ body.**
@@ -325,6 +330,7 @@
   - Studio (Coder A): Bots6 spectate, 20 rallies → 0 `rejected_stale`.
 
 ### R-063 — major (human 1:30 PM PST: "the bot waits too long to receive or dive… even a human could dive to those spots and the bots don't even try"; verified in the code by the Architect) — the receive / dive planner ignores the hitbox's reach and the stance slowdown, and tries only one dive
+- **10:14 PM addendum (A-061):** this item now owns R-070's "Block-sent reachable misses −80 %" done-when (seeds 8500–8519: 39 Block-sent reachable misses after R-070 → ≤ 8). The ball passes inside the box, but the exact-point plan / no reflex gives zero bids.
 - **Status:** OPEN — **Coder B, right after T-094** (T-094 measures the before; this fixes it; T-094 measures the after). The Studio check
   goes in Coder A's batched session after.
 - **What the code does (BotBrain @ 5218740):**

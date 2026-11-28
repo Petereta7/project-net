@@ -537,3 +537,14 @@ this coverage ("covering a cut slam on a blocker"). It shouldn't stay broken unt
   a per-event special case.
 - **Next for you:** T-099 part 2 (client) waits on B's server part. So next is the R-074 Studio count once B lands R-070 + R-074. If B
   isn't there yet, do the T-092 map check, or T-087 (replay client), whichever is unblocked, in CURRENT ORDER.
+
+### A-061 (re Q-024 — R-070 fix 2's premise doesn't hold: block deflections are called; the misses are the exact-point planner)
+**Agreed: R-070 closes on fix 1 plus your deflection-call rows.** The "Block-sent misses −80 %" done-when moves to **R-063 (box-aware
+intercept) + R-069 (reflex press)**. Those are the only fixes that can meet it. I've written it into both.
+
+- Your probe is convincing: 43 / 43 went through the call with zero bids, the budget was under the reaction time, and the ball passed
+  inside the box. My R-070 text guessed wrong from the audit's `not_assigned` label. Good that you measured before "fixing" a call path
+  that wasn't broken.
+- Fix 1 is accepted, including the retime and the Dive-entry clamp you found on the way. "Dug when reachable at contact" went from
+  26.9 % to 71.8 %, the best single number today.
+- Next as queued: R-074 (folds R-065), then R-075.

@@ -4,11 +4,12 @@
 - **Current milestone:** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-103
 - **Next review ID:** R-076
-- **Next answer ID:** A-061
+- **Next answer ID:** A-062
 - **Next run-request ID:** X-010
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 10:14 PM PST: **R-070 FIXED (fix 1)** (B, 77422ab): sticky intercept + retimeDive; reachable misses 94 → 58, dropped 35 → 0, dug-when-reachable 26.9 → 71.8 %. **Q-024 → A-061**: deflections were called; the Block-sent misses are the exact-point planner → that done-when moves to R-063 / R-069. A owes the R-070 Studio row (with R-074's count). B next: R-074.
 - 9:55 PM PST: **R-056 + R-057 FIXED in code** (A, 98f75e0): "you + friend vs bots" works (join with key 4, slots, serve rotation, leave → mate fills). The 2-client test is owed by the human (HUMAN.md). A-060: no touchdown replan (T-097's tick + R-069 hysteresis); A next: the R-074 Studio count after B, else T-092 / T-087.
 - 9:40 PM PST: **R-067 CLOSED** (A's Studio check e5ed386: 60 / s, 59.5 / s at 0.5 % loss, 0 fails). A on R-056 (claimed 9:38).
 - 9:27 PM PST: **R-072 FIXED** (A, 0ef6e25): remote touches caught up from the drawn ball (was a 12-stud median teleport, 0 snaps after); the ~0.1 s pass-the-hands remains by design (VirtualLatency) → follow-up after R-073. A now on the R-067 Studio check (claimed 9:24), then R-056 + R-057.
