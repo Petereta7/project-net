@@ -2,6 +2,36 @@
 
 > Owner: **Architect**. Coder: fix OPEN items (blocker → major → minor) and report `R-### FIXED @ <sha>` in `coord/coder/STATUS.md`.
 
+### R-077 — minor (R-075 @ 5eb4d71, Coder B) — the visible-state read is late on hurried (tap-jump) hitters, and the readers don't use the window yet
+- **Status:** OPEN — **Coder B, with T-100** (read quality is T-100's job; no churn before the T-099 part 1 baseline). Item 3 goes with
+  T-104 part 1.
+- **What I measured (9:05 AM, a lune probe on 5eb4d71, not committed):** I wrapped `BotBrain.readContact` and, for each read, also ran the old
+  oracle `planAttack(o, …, running = false)` on the same bot at the same moment: the contact that bot would really plan. 4 seeds
+  (8500–8503) × 40 rallies, 6v6, 60 fps. Read tc − planned tc:
+  - **Difficulty 1:** n 281, median +1/60, mean +0.036 s, p90 +0.15 s; 84 % inside the d = 1 window (± 1/30).
+    - Planned charge 0.5 (87 %): median 0, mean +0.020. `Bot.ReadCharge = 0.5` is well calibrated for these.
+    - **Planned charge 0 (12.5 %): median +0.150 s, mean +0.148, max +0.32.** The bot is far from the ball and must tap-jump (no charge
+      time). The read assumes a 0.25 s charge, so it only finds a contact later, and its ± 1/30 window misses the real one.
+  - **Difficulty 0:** n 212, 86 % inside ± 1/30 (the d = 0 window is ± 0.133, so most are covered); charge-0 mean +0.092.
+  - Caveat: the probe compares every grounded candidate, not only the chosen hitter. Treat it as the read's error model, not a hit rate.
+- **1. A read-error table (the column B said is missing).** In `match_record` / MatchSim, for each attack the defence read, log read tc − real
+  contact tc and the distance from the read contact to the real one, split by the hitter's real charge (0 / 0.5 / 1) and running / standing.
+  Report the median, p90 and the share inside ± spread. This becomes T-100's read-quality metric.
+- **2. A tap-jump read from a visible cue.** A hurried hitter is visible: it is far from the set's path. In `readContact`, also try a
+  charge-0 jump (`Bot.ReadTapCharge = 0`, Config) at each step, and keep the earliest feasible read over {ReadCharge, tap}. When both are
+  feasible within `Bot.ReadSpreadFloor` of each other, use ReadCharge. Only visible state (position, speed) goes in, so the invariance row
+  must still pass unchanged. Target: the charge-0 bucket's median within ± 1/30, and the charge-0.5 bucket unchanged.
+- **3. Running hitters (T-104 part 1).** `readContact` assumes a standing jump. When bots run in, model a running take-off from the visible
+  approach (sprinting toward the set's path → the running apex). Noted in T-104 part 1.
+- **4. The readers don't integrate over the window yet (A-059 item 3, second half).** `readSpots` passes `contactAt = pa.tc` and only the
+  centre contact. Give `BotTeam.visible` the window's contacts (`pa.window` already has them) and average the lane odds over them, with
+  uniform weights. At d = 1 this changes little (3 contacts); at d = 0 the 9 contacts spread the readers, as a weaker read should.
+  Row: the same set at d = 0 vs d = 1 → the d = 0 lane odds have higher entropy.
+- **Fine as is:** the invariance row (5 variants × 2 difficulties × before / at take-off, plus the shifted-planner guard that fails on the old
+  code, plus the non-vacuous check); `readSpread`; the `blockWindow` span (k = floor(0.133 / (1/30) + 1e-6) = 4 at d = 0, 1 at d = 1);
+  the predicted speed from the assumed jump's air time; humans and bots read the same way; the `phaseboth` removal.
+  Cleanup some time: the 0.6 / +4 / 0.02 literals copy `planAttack`'s court bounds; move both copies to shared named locals together.
+
 ### R-076 — minor (T-091 @ e0a0d5c / 442a4f5, Coder A) — BotInterp: each start from rest jumps a whole step then stalls 2 frames; KEEP 4 can't cover the Tune range; check pose vs drawn root
 - **Status:** OPEN — **Coder A, after the T-087 step 2 Studio Pass** (claimed 08:02). Item 3 goes in the same Studio session.
 - **1. Start from rest (this explains most of the leftover 1.4 % zero frames and the "< 0.5" bucket).**
@@ -48,6 +78,8 @@
   - phase-0 digs 39.1 → 33.3 (the honest baseline); block touch up in every arm; 0 rejects.
   - **Owed: A's light Studio row** (blockers still go up; no new rejects).
   - Architect heat-map re-run in `docs/analysis/heatmap-2026-11-28.md`.
+  - 9:25 AM review: the read's tc is calibrated for charge-0.5 hitters but ~0.15 s late on tap-jump hitters (12.5 % of reads), and the
+    readers still use only the window's centre → **R-077 minor** (with T-100). Doesn't block FIXED.
   baseline gets re-taken after it.
 - **Finding (B's table, 20 matches per arm):**
   - `BotBrain.predictedAttack` (~1060) runs `planAttack` over the opponents' visible bots. That is **the same deterministic planner, with

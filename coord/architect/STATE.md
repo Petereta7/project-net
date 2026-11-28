@@ -1,14 +1,15 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** cc1c100
+- **Last reviewed commit:** 0f66234
 - **Current milestone:** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-105
-- **Next review ID:** R-077
+- **Next review ID:** R-078
 - **Next answer ID:** A-064
 - **Next run-request ID:** X-010
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 9:25 AM PST Nov 28 scheduled run (reviewed cc1c100..0f66234; a live session had already marked R-075 FIXED and accepted T-104 part 0 at 9:12 / 9:20 but left the sha line at cc1c100): second pass on R-075 @ 5eb4d71 with a lune probe (lune 0.11.1 in ~/bin of the cloud box; `.cache/probe.luau`, not committed) → **R-077 minor** (B with T-100): read late by ~0.15 s on tap-jump hitters (12.5 %), readers ignore the window (A-059 item 3), running reads with T-104 part 1. Added the R-075 light Studio row to lane A (in the R-076 session). No new questions or human notes.
 - 9:20 AM PST Nov 28: **T-104 part 0 ACCEPTED** (A, 5f0f8fc): the player's running jump measured (apex 14.66 / 9.09, air control 144 studs/s² toward WalkSpeed × input, W release → 2.4-stud carry with the running apex kept); written into T-104 as the binding bot model. R-076 (minor, BotInterp) came from the 8:11 AM hourly run; A claimed it at 9:08. B on T-099 part 1 (9:10).
 - 9:15 AM PST Nov 28: **R-075 FIXED** (B, 5eb4d71: no oracle; the phase swing collapsed; invariance row). Heat map re-run (docs/analysis/heatmap-2026-11-28.md + compare png): deep holes closed (A's back-left 97 → 11, deep kills 192 → 93, reachable misses 61 → 22, read-but-uncovered 129 → 46), but short pin corners are now 48 % of kills → **lane B re-ordered**: T-090 part 9 / 9b / 9c + T-104 before R-063 / R-069, R-068 after (game not public). A owes the light R-075 Studio row.
 - 8:55 AM PST Nov 28: **R-070 + R-074 CLOSED** (A's Studio rows cc1c100: pre-dives kept, 0 dropped, 0 rejects; backups only on off-target sets, 0 Set stale). New finding: 67 % of passes are 13–24 studs off the setter target → R-063 addendum (find why + pass-quality metrics). The commitCheck pre-dive `decision` emit → T-099 part 1. A next: T-104 part 0.
