@@ -39,6 +39,7 @@ local Config = {
 		-- T-087 replay client (cosmetic / UI, real time; not gameplay, so not in TuneList)
 		FetchTimeout = 6, -- s without a chunk (or a list answer) -> the download is dropped, toast "replay expired"
 		StepRepeatHz = 10, -- held , / . steps per second (the first one on the press)
+		AnimPreroll = 2, -- s of game time re-animated before a seeked frame (> the longest one-shot, 1.4 s)
 		FreeCamSpeed = 40, -- studs/s, base fly speed (the scroll wheel scales it)
 		FreeCamFastMul = 3, -- x speed while Shift is held
 		FreeCamSlowMul = 0.25, -- x speed while Ctrl is held

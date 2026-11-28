@@ -3,8 +3,11 @@
 --
 -- Plays back RECORDED server state (T-086's ReplayTrack): rigs are posed from the recorded roots, the ball from the
 -- recorded BallTrajectory payloads at the clock's gameT (ReplayView.ballAt; check-track fallback). Nothing is simulated.
--- Step 1 limits (step 2 = spec 1, the AnimSource refactor): replay rigs hold their template pose (roots move, limbs
--- don't animate); the download starts playback once it is complete (ReplayTrack.read needs the whole buffer).
+-- Rig poses (T-087 step 2, spec 1): BodyAnimator animates each rig through the remote-character path from an
+-- AnimSource.replay of its actor (recorded NetPose / airborne / root / touches), stepped once per recorded frame
+-- (BodyAnimator:ReplayShow). Rigs keep only the root anchored so the joints move the limbs, as a live bot rig.
+-- Limits: Roblox's walk / run tracks don't play on replay rigs (no Animator tracks, so a running "None" hold shows the
+-- template legs); the download starts playback once it is complete (ReplayTrack.read needs the whole buffer).
 --
 -- States: closed → list (H, the `Replay` action) → loading (click a row; progress bar) → playing (the stage) → Esc /
 -- Backspace back to the list → Esc / Backspace / H closes. H closes from anywhere.
@@ -29,7 +32,8 @@
 -- Debug bridge (Studio only): ReplicatedStorage.NetDebugClient.ReplayDebug (BindableFunction):
 --   ("open") / ("close") / ("state") → state string; ("rounds") → { roundId } of the last list;
 --   ("play", roundId) → starts the download (state "loading" until it plays);
---   ("frame", k) → pauses on frame k, renders it and returns { k, n, gameT, roots = { [actorKey] = Vector3 }, ball };
+--   ("frame", k) → pauses on frame k, renders it and returns { k, n, gameT, roots = { [actorKey] = Vector3 }, ball,
+--     joints = { [actorKey] = { [joint] = CFrame components } } } (T-087 pose determinism row);
 --   ("touches") → the touch frame indexes.
 
 local Lighting = game:GetService("Lighting")
@@ -39,6 +43,7 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
+local AnimSource = require(ReplicatedStorage.Shared.AnimSource)
 local BallSim = require(ReplicatedStorage.Shared.BallSim)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Court = require(ReplicatedStorage.Shared.Court)
@@ -51,6 +56,7 @@ local ReplayTrack = require(ReplicatedStorage.Shared.ReplayTrack)
 local ReplayView = require(ReplicatedStorage.Shared.ReplayView)
 local Types = require(ReplicatedStorage.Shared.Types)
 local BallRenderer = require(script.Parent.BallRenderer)
+local BodyAnimator = require(script.Parent.BodyAnimator)
 local CameraController = require(script.Parent.CameraController)
 local ContactFeedback = require(script.Parent.ContactFeedback)
 local InputController = require(script.Parent.InputController)
@@ -221,13 +227,19 @@ local function buildRig(actor: ReplayTrack.Actor): Rig?
 		model:Destroy()
 		return nil
 	end
+	-- Only the root is anchored (pivoted every frame): the limbs hang on their Motor6Ds, so BodyAnimator's joint
+	-- Transforms move them (an all-anchored model ignores its joints).
 	for _, d in model:GetDescendants() do
 		if d:IsA("BasePart") then
-			d.Anchored = true
+			d.Anchored = d == root
 			d.CanCollide = false
 			d.CanQuery = false
 			d.CanTouch = false
 		end
+	end
+	local humanoid = model:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		humanoid.EvaluateStateMachine = false -- client-only rig: no state machine / physics of its own
 	end
 	model.PrimaryPart = root
 	local offset = model:GetPivot():ToObjectSpace(root.CFrame)
@@ -264,6 +276,7 @@ local function destroyStage()
 		gray:Destroy()
 		gray = nil
 	end
+	BodyAnimator:ReplayEnd()
 	track, clock, ballCache = nil, nil, nil
 	table.clear(freezes)
 	stepHeld, dragging = nil, false
@@ -304,6 +317,7 @@ local function renderFrame()
 			rig.shown = false
 		end
 	end
+	BodyAnimator:ReplayShow(k0) -- T-087 spec 1: limbs posed for the shown recorded frame
 	local pos = if ballCache then ReplayView.ballAt(ballCache, k0, k1, alpha, gameT) else nil
 	local b, sh = replayBall, replayShadow
 	if b and sh then
@@ -649,6 +663,15 @@ local function startPlayback(t: ReplayTrack.Track)
 			rigs[i] = rig
 		end
 	end
+	local models: { [number]: Model } = {}
+	for i, rig in rigs do
+		models[i] = rig.model
+	end
+	local cache = ballCache
+	BodyAnimator:ReplayBegin(AnimSource.index(t), models, function(k: number): Vector3?
+		local frame = t.frames[k]
+		return if cache and frame then ReplayView.ballAt(cache, k, k, 0, frame.gameT) else nil
+	end)
 	local b = makePart("ReplayBall", f)
 	b.Shape = Enum.PartType.Ball
 	b.Size = Vector3.one * Config.Ball.Diameter
@@ -847,7 +870,20 @@ local function debugCall(cmd: unknown, arg: unknown): any
 			end
 		end
 		local b = replayBall
+		local joints: { [string]: { [string]: { number } } } = {}
+		for i in rigs do
+			local key = t.header.actors[i].key
+			local list = BodyAnimator:ReplayJoints(i)
+			if list then
+				local byKey: { [string]: { number } } = {}
+				for name, cf in pairs(list) do
+					byKey[name] = { cf:GetComponents() }
+				end
+				joints[key] = byKey
+			end
+		end
 		return {
+			joints = joints, -- T-087 pose determinism row: each rig's joint Transforms on this frame
 			k = c.k,
 			n = #t.frames,
 			gameT = t.frames[c.k].gameT,

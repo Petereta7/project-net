@@ -47,12 +47,22 @@
 -- "NetAnimShotSpeed" x (default 1; < 1 = slow motion, so the T-046 harness can sample the §9 chain finely).
 -- "NetAnimForce" = "SpikeCharge" forces the cocking blend at "NetAnimForceCharge" (0..1, default 1) - R-018 blend captures.
 -- "NetAnimShot" = "Dive" / "DiveLeft" plays the §10.7 dive timeline (right / left reach) as a one-shot, without the lunge.
+--
+-- T-087 spec 1 (AnimSource): every per-character input (root, velocity, airborne, the Net* pose attributes, the game
+-- clock, HipHeight) is read through the character's AnimSource. Live characters get a LiveSource (below: exactly the
+-- reads this file made before); replay rigs (ReplayController, Workspace.ReplayStage) get an AnimSource.replay at the
+-- shown frame and run the remote-character path (isLocal = false), touches from the recorded trajectory events.
+-- Replay rigs are stepped once per recorded frame with the recorded gameT / dt (ReplayShow), not per render frame, so
+-- a frame range played twice writes the same Transforms; a seek re-simulates from AnimSource.prerollStart.
+-- Live-only reads (the Studio harness attributes, the local player's controllers) stay inside the `live` blocks /
+-- `isLocal` branches; tests/AnimSource.spec.luau checks the rest of the file reads only the source.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
+local AnimSource = require(ReplicatedStorage.Shared.AnimSource)
 local Avatar = require(ReplicatedStorage.Shared.Avatar)
 local BlockReveal = require(ReplicatedStorage.Shared.BlockReveal)
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -74,7 +84,7 @@ local HEAD_HEIGHT = 1.5 -- studs above the root part the eyes sit (look-at origi
 local EMPTY: PoseMath.JointPose = table.freeze({})
 local LEG_JOINTS = { "LeftHip", "LeftKnee", "LeftAnkle", "RightHip", "RightKnee", "RightAnkle" }
 local WRITE_EPSILON = 1e-3 -- CFrame.FuzzyEq tolerance: "the joint still holds what we wrote last frame"
-local SERVE_HOLD_ATTRIBUTE = "NetServeHold" -- T-070: set by ServeService while the character holds the serve ball
+local SERVE_HOLD_ATTRIBUTE: AnimSource.AttrName = "NetServeHold" -- T-070: set by ServeService while the character holds the serve ball
 
 type Pose = PoseMath.Pose
 type Layer = { pose: Pose, w: number, add: Pose? } -- add: applied on top of the result (Transform x add), e.g. sprint lean
@@ -113,6 +123,7 @@ type CharState = {
 	character: Model,
 	humanoid: Humanoid,
 	root: BasePart,
+	source: AnimSource.AnimSource, -- T-087: every animation input (LiveSource or ReplaySource)
 	joints: { [string]: any }, -- Motor6D or AnimationConstraint (both have Transform)
 	written: { [string]: CFrame },
 	animBase: { [string]: CFrame? }, -- R-024: the Animator's value last seen per joint (PoseMath.transformBase)
@@ -148,8 +159,8 @@ type CharState = {
 	flightPhase: number, -- T-076: per-character drift phase offset (cycles)
 	groundY: number, -- R-034: root Y on the last grounded frame
 	takeoffY: number, -- R-034: root Y at the last take-off edge (groundY then)
-	lastBlockPressAt: number?, -- R-061: GameClock.localNow() of the last BlockPress started on this character
-	lastSpikeAt: number?, -- R-062: GameClock.localNow() of the last Spike / Feint one-shot started on this character
+	lastBlockPressAt: number?, -- R-061: source:now() of the last BlockPress started on this character
+	lastSpikeAt: number?, -- R-062: source:now() of the last Spike / Feint one-shot started on this character
 }
 
 local NONE: Layer = table.freeze({ pose = table.freeze({}) :: Pose, w = 0 })
@@ -235,11 +246,63 @@ local function legLength(character: Model, partSuffix: string, a: string, b: str
 	return default
 end
 
-local function getState(character: Model): CharState?
-	local existing = states[character]
-	if existing then
-		return existing
+-- AnimSource:live-begin (T-087: the LiveSource — the only place the remote-character path touches the live rig)
+-- T-088: a practice bot's root is anchored (its AssemblyLinearVelocity reads 0), so bots use the velocity BotLocomotion
+-- observes from the replicated root position. Players keep the real velocity.
+local function liveSource(character: Model, humanoid: Humanoid, root: BasePart): AnimSource.AnimSource
+	local s = { kind = "live" } :: any
+	function s.getAttribute(_self, name: AnimSource.AttrName): any
+		return character:GetAttribute(name)
 	end
+	function s.rootCFrame(_self): CFrame
+		return root.CFrame
+	end
+	function s.velocity(_self): Vector3
+		return BotLocomotion.velocity(character) or root.AssemblyLinearVelocity
+	end
+	function s.airborne(_self): boolean
+		if character == player.Character then
+			return humanoid.FloorMaterial == Enum.Material.Air
+		end
+		-- T-082: a practice bot's root is anchored (kinematic, BotService): its airborne flag is a rig attribute.
+		local botAir = character:GetAttribute("NetBotAir")
+		if botAir ~= nil then
+			return botAir == true
+		end
+		-- R-009: other players' FloorMaterial is not simulated here; their Humanoid state replicates.
+		local state = humanoid:GetState()
+		return state == Enum.HumanoidStateType.Jumping or state == Enum.HumanoidStateType.Freefall
+	end
+	function s.now(_self): number
+		return GameClock.localNow()
+	end
+	function s.hipHeight(_self): number
+		return humanoid.HipHeight
+	end
+	return s :: AnimSource.AnimSource
+end
+
+-- A live character is animated while alive and in the world.
+local function liveAlive(st: CharState): boolean
+	return st.humanoid.Health > 0 and st.root.Parent ~= nil
+end
+
+-- Studio harness attributes (NetAnimForce / NetAnimShot ...): live characters only (a replay rig has none).
+local function studioAttr(st: CharState, name: string): any
+	if not isStudio or st.source.kind ~= "live" then
+		return nil
+	end
+	return st.character:GetAttribute(name)
+end
+
+local function clearStudioAttr(st: CharState, name: string)
+	if isStudio and st.source.kind == "live" then
+		st.character:SetAttribute(name, nil)
+	end
+end
+-- AnimSource:live-end
+
+local function rigOf(character: Model): (Humanoid?, BasePart?)
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	local root = character:FindFirstChild("HumanoidRootPart")
 	if
@@ -248,12 +311,23 @@ local function getState(character: Model): CharState?
 		or not root
 		or not root:IsA("BasePart")
 	then
-		return nil
+		return nil, nil
 	end
-	local st: CharState = {
+	return humanoid, root
+end
+
+local function newState(
+	character: Model,
+	humanoid: Humanoid,
+	root: BasePart,
+	source: AnimSource.AnimSource
+): CharState
+	local rootY = source:rootCFrame().Position.Y
+	return {
 		character = character,
 		humanoid = humanoid,
 		root = root,
+		source = source,
 		joints = findJoints(character),
 		written = {},
 		animBase = {},
@@ -287,9 +361,21 @@ local function getState(character: Model): CharState?
 		flightAmp = 0,
 		wasAirborne = false,
 		flightPhase = PoseMath.breathPhaseOffset(character.Name .. "/flight"),
-		groundY = root.Position.Y,
-		takeoffY = root.Position.Y,
+		groundY = rootY,
+		takeoffY = rootY,
 	}
+end
+
+local function getState(character: Model): CharState?
+	local existing = states[character]
+	if existing then
+		return existing
+	end
+	local humanoid, root = rigOf(character)
+	if not humanoid or not root then
+		return nil
+	end
+	local st = newState(character, humanoid, root, liveSource(character, humanoid, root))
 	states[character] = st
 	-- T-062: the server normalizes the avatar's scales after spawn (AvatarService, ApplyDescriptionAsync) and then sets
 	-- NetAvatarReady. Re-read the rig then: legIK needs the normalized leg lengths, and the joints may be new objects.
@@ -304,26 +390,6 @@ local function getState(character: Model): CharState?
 		st.shin = legLength(character, "LowerLeg", "KneeRigAttachment", "AnkleRigAttachment", DEFAULT_SHIN)
 	end)
 	return st
-end
-
--- T-088: a practice bot's root is anchored (its AssemblyLinearVelocity reads 0), so bots use the velocity BotLocomotion
--- observes from the replicated root position. Players keep the real velocity.
-local function velocityOf(st: CharState): Vector3
-	return BotLocomotion.velocity(st.character) or st.root.AssemblyLinearVelocity
-end
-
-local function isAirborne(st: CharState, isLocal: boolean): boolean
-	if isLocal then
-		return st.humanoid.FloorMaterial == Enum.Material.Air
-	end
-	-- T-082: a practice bot's root is anchored (kinematic, BotService): its airborne flag is a rig attribute.
-	local botAir = st.character:GetAttribute("NetBotAir")
-	if botAir ~= nil then
-		return botAir == true
-	end
-	-- R-009: other players' FloorMaterial is not simulated here; their Humanoid state replicates.
-	local state = st.humanoid:GetState()
-	return state == Enum.HumanoidStateType.Jumping or state == Enum.HumanoidStateType.Freefall
 end
 
 -- R-034: squeeze the shot's post-contact keys so its unfold key lands Anim.SpikeLandMargin before the predicted touchdown
@@ -344,8 +410,8 @@ local function fitToAir(st: CharState, shot: OneShot, fit: { Contact: string, Un
 	local g = Workspace.Gravity
 	local cut = Tune.get("Jump.FloatGravityCut")
 	local tLand = JumpMath.timeToLand(
-		st.root.Position.Y - st.takeoffY,
-		velocityOf(st).Y,
+		st.source:rootCFrame().Position.Y - st.takeoffY,
+		st.source:velocity().Y,
 		g,
 		JumpMath.windowFromTime(Tune.get("Jump.FloatTime"), g, cut),
 		cut
@@ -374,13 +440,13 @@ local function startOneShot(st: CharState, name: string, offset: number?)
 		return
 	end
 	local shot: OneShot =
-		{ name = name, def = def, start = GameClock.localNow() - (offset or 0), from = st.output }
-	if def.FitToAir and isAirborne(st, st.character == player.Character) then
+		{ name = name, def = def, start = st.source:now() - (offset or 0), from = st.output }
+	if def.FitToAir and st.source:airborne() then
 		fitToAir(st, shot, def.FitToAir)
 	end
 	if isStudio then
 		st.character:SetAttribute("NetAnimLastShot", name) -- R-029 timing readout only
-		st.character:SetAttribute("NetAnimLastShotAt", GameClock.localNow())
+		st.character:SetAttribute("NetAnimLastShotAt", st.source:now())
 	end
 	if name == "BlockPress" then
 		st.lastBlockPressAt = shot.start -- R-061
@@ -397,12 +463,12 @@ end
 -- R-016 / R-027: the take-off one-shot (BlockTakeoff for a standing jump at the net), once per jump.
 local function startTakeoff(st: CharState)
 	-- R-016: the hold here is JumpCharge (Space is held), so decide from the net range and the approach flag.
-	local shot = PoseMath.takeoffShot(TouchMath.blockInNetRange(st.root.Position), st.approach)
+	local shot = PoseMath.takeoffShot(TouchMath.blockInNetRange(st.source:rootCFrame().Position), st.approach)
 	st.takeoffY = st.groundY -- R-034
 	startOneShot(st, shot)
 	if isStudio then
 		st.character:SetAttribute("NetAnimLastTakeoff", shot) -- Studio harness readout only
-		st.character:SetAttribute("NetAnimTakeoffAt", GameClock.localNow()) -- R-027 timing readout only
+		st.character:SetAttribute("NetAnimTakeoffAt", st.source:now()) -- R-027 timing readout only
 	end
 end
 
@@ -426,7 +492,7 @@ end
 local function newDiveShot(st: CharState, now: number, ballPos: Vector3?): OneShot
 	local total = Tune.get("Dive.Duration") + Tune.get("Dive.Recovery")
 	local keys = PoseMath.diveKeys(total, ANIM.DivePhases)
-	local ballLocal = if ballPos then st.root.CFrame:PointToObjectSpace(ballPos) else nil
+	local ballLocal = if ballPos then st.source:rootCFrame():PointToObjectSpace(ballPos) else nil
 	local mirror = PoseMath.diveReachLeft(ballLocal)
 	local legs = PoseMath.diveLegKeys(
 		total,
@@ -461,7 +527,7 @@ end
 -- §10.7: the sheet's Root Y offsets are measured from standing; the Humanoid already sits HipHeight x
 -- (1 - DiveHipHeightScale) lower while diving, so the dive pose is lifted by that much.
 local function diveLift(st: CharState, isLocal: boolean): number
-	local standing = if isLocal then CharacterController:GetStandingHipHeight() else st.humanoid.HipHeight
+	local standing = if isLocal then CharacterController:GetStandingHipHeight() else st.source:hipHeight()
 	return (standing or 0) * (1 - ANIM.DiveHipHeightScale)
 end
 
@@ -506,9 +572,9 @@ local function holdTarget(
 	vy: number
 ): (string, Layer, boolean)
 	local ballLive = ballPos ~= nil
-	local forced = if isStudio then st.character:GetAttribute("NetAnimForce") else nil
+	local forced = studioAttr(st, "NetAnimForce")
 	if forced == "SpikeCharge" then
-		local c = st.character:GetAttribute("NetAnimForceCharge")
+		local c = studioAttr(st, "NetAnimForceCharge")
 		local k = if type(c) == "number" then math.clamp(c, 0, 1) else 1
 		return "Force:SpikeCharge",
 			{ pose = PoseMath.spikeChargePose(POSES.Airborne, POSES.SpikeCocked, k, SPIKE_SLERP), w = 1 },
@@ -557,7 +623,7 @@ local function holdTarget(
 			pose = PoseMath.addRaw(pose, POSES.Approach)
 		end
 		return "JumpCharge", { pose = pose, w = 1 }, false
-	elseif not airborne and st.character:GetAttribute(SERVE_HOLD_ATTRIBUTE) == true then
+	elseif not airborne and st.source:getAttribute(SERVE_HOLD_ATTRIBUTE) == true then
 		return "ServeHold", { pose = POSES.ServeHold, w = 1 }, false -- T-070: ball on the left palm (BallRenderer)
 	elseif airborne then
 		-- T-076 §7: rise -> apex hang -> fall by the vertical speed, never a static pose
@@ -566,7 +632,7 @@ local function holdTarget(
 			false
 	elseif ballLive and speed < ANIM.ReadyMaxSpeed then
 		local w = 1 - speed / ANIM.ReadyMaxSpeed
-		if TouchMath.blockInNetRange(st.root.Position) then
+		if TouchMath.blockInNetRange(st.source:rootCFrame().Position) then
 			return "BlockReady", { pose = POSES.BlockReady, w = w }, false -- §10.6 ready at the net
 		end
 		return "Ready", { pose = POSES.Ready, w = w }, false
@@ -737,7 +803,7 @@ local function shuffleLegs(
 		then 0
 		else PoseMath.settle(st.shuffleW, target, dt, Tune.get("Anim.Shuffle.SettleTime"))
 	st.shufflePhase = PoseMath.shufflePhase(st.shufflePhase, speed, dt, params.CycleLength)
-	local rootCF = st.root.CFrame
+	local rootCF = st.source:rootCFrame()
 	if speed > 0.1 then
 		local v = rootCF:VectorToObjectSpace(velocity)
 		st.shuffleForward, st.shuffleRight = -v.Z / speed, v.X / speed
@@ -821,10 +887,10 @@ local function idleBreath(
 end
 
 local function stepCharacter(st: CharState, isLocal: boolean, now: number, dt: number, ballPos: Vector3?)
-	local airborne = isAirborne(st, isLocal)
-	local velocity = velocityOf(st)
+	local airborne = st.source:airborne()
+	local velocity = st.source:velocity()
 	if not airborne then
-		st.groundY = st.root.Position.Y -- R-034: the take-off height for the spike's air fit
+		st.groundY = st.source:rootCFrame().Position.Y -- R-034: the take-off height for the spike's air fit
 	end
 	local speed = Vector3.new(velocity.X, 0, velocity.Z).Magnitude
 
@@ -848,9 +914,9 @@ local function stepCharacter(st: CharState, isLocal: boolean, now: number, dt: n
 	end
 
 	if isStudio then
-		local forcedShot = st.character:GetAttribute("NetAnimShot")
+		local forcedShot = studioAttr(st, "NetAnimShot")
 		if type(forcedShot) == "string" then
-			st.character:SetAttribute("NetAnimShot", nil)
+			clearStudioAttr(st, "NetAnimShot")
 			if forcedShot == "Dive" or forcedShot == "DiveLeft" then
 				-- T-046 pass 3: the §10.7 timeline alone (no lunge physics), so the harness can time it.
 				local dive = newDiveShot(st, now, nil)
@@ -860,7 +926,7 @@ local function stepCharacter(st: CharState, isLocal: boolean, now: number, dt: n
 			else
 				startOneShot(st, forcedShot)
 			end
-			local rate = st.character:GetAttribute("NetAnimShotSpeed")
+			local rate = studioAttr(st, "NetAnimShotSpeed")
 			local shot = if (ANIM.OneShots :: any)[forcedShot]
 					and (ANIM.OneShots :: any)[forcedShot].Additive
 				then st.additive
@@ -875,10 +941,8 @@ local function stepCharacter(st: CharState, isLocal: boolean, now: number, dt: n
 	if isLocal then
 		netPose, charge = CharacterController:GetNetPose()
 	else
-		local p, c = PoseMath.validNetPose(
-			st.character:GetAttribute("NetPose"),
-			st.character:GetAttribute("NetPoseCharge")
-		)
+		local p, c =
+			PoseMath.validNetPose(st.source:getAttribute("NetPose"), st.source:getAttribute("NetPoseCharge"))
 		netPose, charge = p or "None", c
 	end
 
@@ -921,7 +985,7 @@ local function stepCharacter(st: CharState, isLocal: boolean, now: number, dt: n
 		st.holdName = name
 		if isStudio then
 			st.character:SetAttribute("NetAnimHold", name) -- R-029 timing readout only
-			st.character:SetAttribute("NetAnimHoldAt", GameClock.localNow())
+			st.character:SetAttribute("NetAnimHoldAt", st.source:now())
 		end
 	end
 	if name == "Block" then
@@ -1013,8 +1077,8 @@ local function stepCharacter(st: CharState, isLocal: boolean, now: number, dt: n
 	if ballPos and name ~= "Recharge" and name ~= "Force:Recharge" then
 		local rootJ: PoseMath.JointPose = pose.Root or EMPTY
 		local waistJ: PoseMath.JointPose = pose.Waist or EMPTY
-		local dir =
-			st.root.CFrame:VectorToObjectSpace(ballPos - (st.root.Position + Vector3.yAxis * HEAD_HEIGHT))
+		local rootCF = st.source:rootCFrame()
+		local dir = rootCF:VectorToObjectSpace(ballPos - (rootCF.Position + Vector3.yAxis * HEAD_HEIGHT))
 		wantPitch, wantYaw = PoseMath.lookAt(
 			dir,
 			(rootJ.pitch or 0) + (waistJ.pitch or 0),
@@ -1044,8 +1108,7 @@ local function stepCharacter(st: CharState, isLocal: boolean, now: number, dt: n
 	-- R-024 (Studio only): character attribute "NetAnimTrace" = true publishes, every frame, "NetAnimTraceLine" =
 	-- hold name, hold weight, written weight, one-shot, and the write mode of each leg joint (a = Animator base,
 	-- k = kept Animator base, i = identity base) so a harness can log the hand-off after a dive frame by frame.
-	local trace: { [string]: string }? = if isStudio
-			and st.character:GetAttribute("NetAnimTrace") == true
+	local trace: { [string]: string }? = if isStudio and studioAttr(st, "NetAnimTrace") == true
 		then {}
 		else nil
 	writeJoints(st, { pose = pose, w = out.w, add = lean }, trace)
@@ -1079,6 +1142,90 @@ local function holdJoints(st: CharState)
 	end
 end
 
+-- Touch broadcasts ----------------------------------------------------------------------------------------------------
+
+local NOBODY = math.huge -- "no local player" for the PoseMath own-touch rules (a replay: every rig is remote)
+
+-- Plays a touch broadcast's one-shots. `resolve` = toucher UserId (negative for a bot) -> its CharState; `own` = the
+-- local player's UserId on the live path (our own contacts already played from PoseEvent) with its state, nil in a
+-- replay (the viewer's own recorded contacts play from their broadcast like everyone's).
+local function playTouch(
+	payload: AnimSource.TouchPayload,
+	resolve: (userId: number) -> CharState?,
+	own: number?,
+	ownState: CharState?
+)
+	local toucher = payload.toucher
+	if toucher == nil then
+		return
+	end
+	-- R-062: a server-resolved Block carries the spike it stopped; play the hitter's swing from it (no Spike broadcast
+	-- ever played it), first, then the blocker's BlockPress below. Same rule as a Spike broadcast (no offset); our own
+	-- swing only if it didn't already play.
+	if payload.kind == "Block" and payload.serverResolved == true then
+		local spike = BlockReveal.spikeFromPayload(payload.spike)
+		local hitter = spike and resolve(spike.toucher)
+		if spike and hitter then
+			local shot = PoseMath.resolvedSpikeShot(
+				spike.kind,
+				spike.toucher,
+				own or NOBODY,
+				hitter.lastSpikeAt,
+				hitter.source:now(),
+				Tune.get("Anim.OwnSpikeDedupe")
+			)
+			if shot then
+				startOneShot(hitter, shot)
+			end
+		end
+	end
+	if own and toucher == own then
+		-- R-061: our block that the server resolved (T-089) had no request, so no PoseEvent played it.
+		if
+			ownState
+			and PoseMath.ownResolvedBlockPress(
+				payload.kind,
+				payload.serverResolved,
+				toucher,
+				own,
+				ownState.lastBlockPressAt,
+				ownState.source:now(),
+				Tune.get("Anim.OwnBlockDedupe")
+			)
+		then
+			startOneShot(ownState, "BlockPress")
+		end
+		return
+	end
+	local kind = payload.kind
+	local serveShot = PoseMath.serveShotFor(kind)
+	-- T-070: a toss has no touch request; every other contact needs one (bounces / drops carry no requestTime).
+	if payload.requestTime == nil and not (serveShot and kind ~= "Serve") then
+		return
+	end
+	local st = resolve(toucher)
+	if not st then
+		return
+	end
+	if serveShot then
+		-- T-070: their toss broadcast arrives as the ball leaves the hand, so the toss starts at its release key.
+		local release = (ANIM.ServeTossRelease :: any)[serveShot] :: number?
+		local def = (ANIM.OneShots :: any)[serveShot]
+		local offset =
+			PoseMath.shotOffset(release, def.Duration, Tune.get(`Anim.OneShots.{serveShot}.Duration`))
+		startOneShot(st, serveShot, offset)
+	elseif kind == "Receive" or kind == "Spike" or kind == "Feint" then
+		startOneShot(st, kind)
+	elseif kind == "Block" then
+		startOneShot(st, "BlockPress")
+	elseif kind == "Set" then
+		local flat = Vector3.new(payload.v0.X, 0, payload.v0.Z)
+		local back = flat:Dot(st.source:rootCFrame().LookVector) < 0
+		startOneShot(st, if back then "BackSet" else "Set")
+	end
+end
+
+-- AnimSource:live-begin (the live world: which rigs exist, the local player's own hooks)
 local function step(dt: number)
 	if GameClock.isFrozen() then
 		for _, st in states do
@@ -1095,7 +1242,7 @@ local function step(dt: number)
 			continue
 		end
 		local st = getState(character)
-		if not st or st.humanoid.Health <= 0 or not st.root.Parent then
+		if not st or not liveAlive(st) then
 			continue
 		end
 		seen[character] = true
@@ -1136,91 +1283,170 @@ local function characterFor(userId: number): Model?
 	return toucher and toucher.Character
 end
 
--- R-062: a server-resolved Block carries the spike it stopped; play the hitter's swing from it (no Spike broadcast
--- ever played it). Same rule as a Spike broadcast (no offset); our own swing only if it didn't already play.
-local function playResolvedSpike(payload: Types.BallTrajectoryPayload)
-	if payload.kind ~= "Block" or payload.serverResolved ~= true then
-		return
-	end
-	local spike = BlockReveal.spikeFromPayload(payload.spike)
-	if not spike then
-		return
-	end
-	local character = characterFor(spike.toucher)
-	local st = character and getState(character)
-	if not st then
-		return
-	end
-	local shot = PoseMath.resolvedSpikeShot(
-		spike.kind,
-		spike.toucher,
-		player.UserId,
-		st.lastSpikeAt,
-		GameClock.localNow(),
-		Tune.get("Anim.OwnSpikeDedupe")
-	)
-	if shot then
-		startOneShot(st, shot)
-	end
+local function liveState(userId: number): CharState?
+	local character = characterFor(userId)
+	return character and getState(character)
 end
 
--- Another player's touch broadcast: play their contact one-shot (ours already played from PoseEvent).
+-- A live touch broadcast: other players' / bots' contact one-shots (ours already played from PoseEvent).
 local function onTrajectory(payload: Types.BallTrajectoryPayload?)
 	if not payload or payload.toucher == nil then
 		return
 	end
-	playResolvedSpike(payload) -- R-062: the hitter's swing first, then the blocker's BlockPress below
-	if payload.toucher == player.UserId then
-		-- R-061: our block that the server resolved (T-089) had no request, so no PoseEvent played it.
-		local character = player.Character
-		local st = character and getState(character)
-		if
-			st
-			and PoseMath.ownResolvedBlockPress(
-				payload.kind,
-				payload.serverResolved,
-				payload.toucher,
-				player.UserId,
-				st.lastBlockPressAt,
-				GameClock.localNow(),
-				Tune.get("Anim.OwnBlockDedupe")
-			)
-		then
-			startOneShot(st, "BlockPress")
+	local character = player.Character
+	local touch: AnimSource.TouchPayload = {
+		kind = payload.kind,
+		toucher = payload.toucher,
+		requestTime = payload.requestTime,
+		serverResolved = payload.serverResolved,
+		v0 = payload.v0,
+		spike = payload.spike,
+	}
+	playTouch(touch, liveState, player.UserId, character and getState(character))
+end
+-- AnimSource:live-end
+
+-- Replay rigs (T-087 spec 1) ------------------------------------------------------------------------------------------
+
+type ReplayRig = {
+	st: CharState,
+	source: AnimSource.ReplaySource,
+	model: Model,
+	humanoid: Humanoid,
+	root: BasePart,
+}
+type Replay = {
+	index: AnimSource.Index,
+	rigs: { [number]: ReplayRig },
+	ballAt: (k: number) -> Vector3?,
+	shown: number?, -- the frame the rigs' joints show (nil = none stepped yet)
+}
+local replay: Replay? = nil
+local REPLAY_FIRST_DT = 1 / 60 -- dt of a track's first frame (no previous frame)
+
+local function replayState(userId: number): CharState?
+	local r = replay
+	local i = r and r.index.actorOf[userId]
+	local rig = r and i and r.rigs[i]
+	return rig and rig.st
+end
+
+-- Fresh animator state on every rig, joints back to the template pose (a seek re-simulates from here).
+local function resetReplayRigs(r: Replay)
+	for _, rig in r.rigs do
+		for _, joint in rig.st.joints do
+			if joint.Parent then
+				joint.Transform = CFrame.identity
+			end
 		end
+		rig.source:seek(1)
+		rig.st = newState(rig.model, rig.humanoid, rig.root, rig.source)
+	end
+	r.shown = nil
+end
+
+-- One recorded frame: the touches fired on it (as the live path receives them before PreSimulation), then every rig
+-- present on it through the remote-character path at the frame's gameT. A frame where gameT stands still (a
+-- Stillpoint freeze) advances nothing: the joints hold, as live.
+local function replayFrame(r: Replay, k: number)
+	local track = r.index.track
+	local f = track.frames[k]
+	if not f then
 		return
 	end
-	local kind = payload.kind :: string
-	local serveShot = PoseMath.serveShotFor(kind)
-	-- T-070: a toss has no touch request; every other contact needs one (bounces / drops carry no requestTime).
-	if payload.requestTime == nil and not (serveShot and kind ~= "Serve") then
+	local prev = track.frames[k - 1]
+	local dt = if prev then f.gameT - prev.gameT else REPLAY_FIRST_DT
+	for _, rig in r.rigs do
+		rig.source:seek(k)
+	end
+	for _, p in r.index.touchesAt[k] or ({} :: { AnimSource.TouchPayload }) do
+		playTouch(p, replayState, nil, nil)
+	end
+	if dt <= 1e-6 then
 		return
 	end
-	local character = characterFor(payload.toucher) -- T-082: a practice bot has a negative UserId
-	local st = character and getState(character)
-	if not st then
+	local ball = r.ballAt(k)
+	for i, rig in r.rigs do
+		if track:sample(i, k) then
+			stepCharacter(rig.st, false, f.gameT, dt, ball)
+		end
+	end
+end
+
+-- Starts animating replay rigs: `models[i]` = the rig of actor i of the indexed track (R15 rigs only; others keep their
+-- template pose), `ballAt(k)` = the replay ball on frame k (head look-at), nil when hidden.
+function BodyAnimator:ReplayBegin(
+	index: AnimSource.Index,
+	models: { [number]: Model },
+	ballAt: (k: number) -> Vector3?
+)
+	local rigs: { [number]: ReplayRig } = {}
+	for i, model in models do
+		local humanoid, root = rigOf(model)
+		if humanoid and root then
+			local source = AnimSource.replay(index, i, humanoid.HipHeight)
+			rigs[i] = {
+				st = newState(model, humanoid, root, source),
+				source = source,
+				model = model,
+				humanoid = humanoid,
+				root = root,
+			}
+		end
+	end
+	replay = { index = index, rigs = rigs, ballAt = ballAt, shown = nil }
+end
+
+-- Poses the replay rigs for frame k. Forward within Config.Replay.AnimPreroll of game time: steps each recorded frame
+-- in between; anything else (a jump back, a scrub, a long skip): reset and re-simulate from AnimSource.prerollStart.
+function BodyAnimator:ReplayShow(k: number)
+	local r = replay
+	if not r then
 		return
 	end
-	if serveShot then
-		-- T-070: their toss broadcast arrives as the ball leaves the hand, so the toss starts at its release key.
-		local release = (ANIM.ServeTossRelease :: any)[serveShot] :: number?
-		local def = (ANIM.OneShots :: any)[serveShot]
-		local offset =
-			PoseMath.shotOffset(release, def.Duration, Tune.get(`Anim.OneShots.{serveShot}.Duration`))
-		startOneShot(st, serveShot, offset)
-	elseif kind == "Receive" or kind == "Spike" or kind == "Feint" then
-		startOneShot(st, kind)
-	elseif kind == "Block" then
-		startOneShot(st, "BlockPress")
-	elseif kind == "Set" then
-		local flat = Vector3.new(payload.v0.X, 0, payload.v0.Z)
-		local back = flat:Dot(st.root.CFrame.LookVector) < 0
-		startOneShot(st, if back then "BackSet" else "Set")
+	local frames = r.index.track.frames
+	if not frames[k] then
+		return
 	end
+	local last = r.shown
+	if last == k then
+		return
+	end
+	local preroll = Config.Replay.AnimPreroll
+	if last and k > last and frames[k].gameT - frames[last].gameT <= preroll then
+		for j = last + 1, k do
+			replayFrame(r, j)
+		end
+	else
+		resetReplayRigs(r)
+		for j = AnimSource.prerollStart(r.index.track, k, preroll), k do
+			replayFrame(r, j)
+		end
+	end
+	r.shown = k
+end
+
+function BodyAnimator:ReplayEnd()
+	replay = nil
+end
+
+-- Studio harness: the joint Transforms of replay actor i as last written (pose determinism row).
+function BodyAnimator:ReplayJoints(i: number): { [string]: CFrame }?
+	local r = replay
+	local rig = r and r.rigs[i]
+	if not rig then
+		return nil
+	end
+	local out: { [string]: CFrame } = {}
+	for name, joint in rig.st.joints do
+		out[name] = joint.Transform
+	end
+	return out
 end
 
 function BodyAnimator:Init() end
 
+-- AnimSource:live-begin (live hooks: the local player's PoseEvent / Jumping, the live broadcast)
 function BodyAnimator:Start()
 	ActionController.PoseEvent:Connect(function(name: string)
 		local character = player.Character
@@ -1249,7 +1475,7 @@ function BodyAnimator:Start()
 			-- R-031: a Jumping on the floor before PreSimulation has processed this touchdown settles the landing here
 			-- (no Landing one-shot, no stale jumpShot), so the take-off starts on the release frame.
 			local takeoff, landedFirst =
-				PoseMath.jumpEdgeEvent(st.edge, isAirborne(st, true), GameClock.localNow())
+				PoseMath.jumpEdgeEvent(st.edge, st.source:airborne(), st.source:now())
 			if landedFirst then
 				-- R-016: not the last jump's approach flag; the animator never saw this charge's JumpCharge hold
 				local v = st.root.AssemblyLinearVelocity
@@ -1265,5 +1491,6 @@ function BodyAnimator:Start()
 		task.spawn(hookCharacter, player.Character)
 	end
 end
+-- AnimSource:live-end
 
 return BodyAnimator

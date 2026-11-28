@@ -40,6 +40,10 @@
   - `.simhost` in both clones;
   - restart Coder B;
   - stop the VM when idle.
+- (Coder A, 2026-11-27, T-087 step 2) **Reconnect the Rojo plugin in Studio.** Rojo is serving (port 34872), but the open
+  ProjectNET.rbxl has scripts from before T-087 step 1 (no ReplayController, ReplayView or AnimSource; maybe reopened from an older save). In Studio:
+  Plugins → Rojo → Connect (localhost 34872), accept the sync. The T-087 step 2 Studio Pass (animated replay rigs, pose determinism)
+  waits on this. I did not edit scripts in Studio.
 
 ## Feel-test notes (human → Architect)
 <!-- After playing SPIKED and our build side by side, write things like:
