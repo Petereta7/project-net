@@ -6244,6 +6244,7 @@ Added to HUMAN.md.
 - **Checks:** stylua ✅ · selene 0/0/0 ✅ · `lune run tests/run` 74 specs, 851 passed, 0 failed ✅ · rojo build ✅ ·
   `tools/analyze.sh` 0 TypeErrors (only the known PlaceOwner deprecation) ✅. CI: not run (billing).
 - **Next for B:** the lane-B queue in TASKS (R-075 / T-098 / R-068 …, per the Architect's order). Claim released.
+
 ### T-087 step 2 — Studio Pass DONE (owed rows from d17a8ec; no code change; seek-path finding → Q-026) (Coder A)
 - **Setup:** Studio synced via Rojo (`Shared.AnimSource` and `Shared.BotInterp` present). I started and stopped Play myself. Solo Play,
   Bots6 with the human in team A slot 2; 6 rounds recorded (sampler avg 0.063–0.073 ms, max 0.322 ms).
@@ -6316,3 +6317,62 @@ One Play Solo session, which I started and stopped. Rojo synced: Studio's `BotBr
 - **Console:** server and client have 0 errors and 0 warnings (other than the known asset lines).
 - **Checks:** stylua ✅ · selene 0/0/0 ✅ · `lune run tests/run` 74 specs, 851 passed, 0 failed ✅ · rojo build ✅ (no source change).
 - **Next for A:** T-104 part 0 (measure the player's running-jump profile). Claim released.
+
+### R-075 — FIXED @ 5eb4d71 (no oracle: the defence reads the hitter from visible state; invariance row) (Coder B)
+- **The read (A-059 items 1, 3, 5):** `predictedAttack` no longer calls `planAttack`. New `BotBrain.readContact(traj, o, now, untilT, facing)`:
+  - it scans the set on its own 1/60 grid from `now` + REACTION (`BotBrain.READ_STEP`), never the hitter's tc grid or phase;
+  - the reader assumes a standing jump of `Bot.ReadCharge` (0.5) met at its apex;
+  - the contact is the first time the set is at most `Bot.ReadBand` (0.6 stud) above that hand, with the take-off root on the
+    hitter's side and in court, and the hitter able to walk there (visible position / speed) before the assumed charge starts;
+  - the predicted speed is the one that assumed jump gives, never the hitter's charge.
+  - The earliest such read over the grounded opponents picks the hitter. Humans and bots go through the same model; the `human` flag is not read.
+- **Spread:** `BotBrain.readSpread(d) = Bot.ReadSpreadFloor (1/30) + Bot.ReadSpreadTc (TUNE 0.1) × (1 − d)`. `blockWindow` takes it as a new
+  optional `span` (default still `Bot.BlockWindow`), so the block plans over tc ± spread. The position spread is the set's positions across that window.
+  `PredictedAttack` now has `tc` / `spread` instead of the hitter's `plan`. The readers' `contactAt` is the read's tc.
+- **Item 2 (after take-off):** already visible. `commitDefence` uses `predictContact` (the airborne body's hand column on the set) and
+  the jump-timing speed. The block's re-read after take-off is T-090 part 9 (A-056), so it is not done here.
+- **Item 4, invariance row (MatchSim.spec, keep forever):** a 6v6 set world with the defence at difficulty 1 and at 0. These variants
+  must give byte-identical defence plans (kind / goal / goalAt / jumpAt / charge / diveAt / role), before take-off (`assign`, which
+  must contain a block) and at take-off (`commitDefence`):
+  - grid phase 1/60 or 1/120;
+  - a planted hitter task with a different charge / contactAt / jumpAt / aim commit;
+  - the hitter flagged human;
+  - `BotBrain.planAttack` itself shifted +1/60.
+  - Guard check: the shifted-planner variant **fails on the old code** (block spot Z 6.15 → 5.99, jumpAt 0.700 → 0.677); I stashed BotBrain to check this.
+  - A last assert shows the row isn't vacuous: the same phase change does move the hitter's own contactAt.
+- **Removed:** the R-066 `phaseBoth` diagnostic (MatchSim option, `World.predictPhase`, MatchRecord header, `match_record phaseboth=1`,
+  the 4 `…b` arms in `tools/r066_arms.txt`). With no planner in the read, there is nothing left to align.
+- **Metrics** (`match_record` 20 × set, seeds 8500–8519, 6v6, difficulty 1, AimCommit 0.15 default; before = d65fe5f):
+
+  | arm | dig % | kill % | side-out % | block touch % | stuff % | reachable misses |
+  |---|---|---|---|---|---|---|
+  | phase 0, before (oracle) | 39.1 | 56.4 | 41.3 | 8.4 | 4.4 | 72 (5.2 %) |
+  | phase 0, **after** | 33.3 | 61.2 | 59.7 | 10.4 | 5.2 | 78 (5.9 %) |
+  | +1/120, before | 30.5 | 66.8 | 65.8 | 8.1 | 2.5 | 62 (4.7 %) |
+  | +1/120, **after** | 31.1 | 65.5 | 63.5 | 8.8 | 2.9 | 58 (4.2 %) |
+  | +1/60, before | 30.8 | 65.5 | 62.2 | 6.6 | 3.7 | 67 (5.1 %) |
+  | +1/60, **after** | 29.4 | 64.4 | 66.6 | 10.1 | 5.7 | 87 (6.8 %) |
+  | 144 fps, before | 35.0 | 62.2 | 54.7 | 10.0 | 2.8 | 58 (4.2 %) |
+  | 144 fps, **after** | 32.1 | 62.9 | 56.1 | 14.1 | 4.8 | 86 (6.4 %) |
+
+  - **The phase swing collapsed.** Across phases 0 / 1/120 / 1/60, the dig spread went from 8.6 to 3.9 points and side-out from 24.5
+    to 6.9. Phase 0 is no longer the optimistic outlier, which confirms R-066's oracle diagnosis. What's left is about the size of
+    the per-match noise; T-095's 60-match CIs will tell.
+  - **60 vs 144 fps:** at phase 0, 144 fps is now 32.1 / 56.1 against 33.3 / 59.7 at 60 fps, so the residual fps effect is much
+    smaller than R-066's 34–38 vs 28–30. Step 3 stays in T-098.
+  - **As expected, phase-0 digs drop** (39.1 → 33.3) and side-out rises. Blocks don't drop: block touch % is up in every arm (the
+    wider window gives a box centred on the band). Stuff-blocks are up at +1/60 and 144 fps. Reported, not tuned (per the review).
+  - **T-094 reachable misses:** mixed. +1/120 is better (62 → 58). Phase 0 is slightly worse (72 → 78). +1/60 (67 → 87) and 144 fps
+    (58 → 86) are worse; almost all are `not_assigned` (after a Block, R-070's class). R-063 / R-069 / T-097 are where those get fixed;
+    I didn't touch the dig planner here.
+  - 0 invariant failures and 0 rejected touches in all 160 matches. I didn't measure the read's own tc error against the real
+    contact; that's a candidate column for T-100's read quality.
+- **Tests:** the invariance row (new). `tests/MatchLog.spec` R-070 regression moved to **seed 8506 frame 2429** (bot 105's spike: with
+  the sticky intercept, bot 6 keeps its pre-dive and digs at 2449; with it off, base and `dropped` at 2451). As after R-074, the old
+  case is gone and I found the new one with the sticky call switched off.
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · `lune run tests/run` 74 specs, 852 passed, 0 failed ✅ · rojo build ✅ · `tools/analyze.sh`
+  0 TypeErrors (only the known PlaceOwner deprecation) ✅. Sims ran before the suite, not at the same time. CI: not run (billing).
+  Rebased onto a35a257; the commits it brought in change only coord / docs, so the tested code is the same.
+- **Studio (lane A):** owed, light. BotService uses the same `assign`, so Studio gets the read too. Rows: Bots6 spectate 20 sets,
+  blockers still go up on most attacks, and no new rejections.
+- **Next for B:** the TASKS lane-B order after R-075: T-099 part 1 (re-take the heat-map baseline on this read), then R-073. Claim released.
