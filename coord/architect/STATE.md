@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 5b2c1fc
+- **Last reviewed commit:** 110f2c3
 - **Current milestone:** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-106
 - **Next review ID:** R-081
@@ -9,6 +9,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 1:24 PM PST Nov 28: T-098 step 2 ACCEPTED (4c91b32, hashes unchanged). diveAllowed nit → step 3. B on step 3 (1:12). Last reviewed 110f2c3.
 - 1:20 PM PST Nov 28 LIVE: the human approved Coder C ("sure lets try it out"). T-105: part 1 launcher by A or B (whoever finishes first); part 2 shared-VM safety (worktrees, flock, leases) is C's first task. Lane C line added in TASKS. Moved from B: T-093, R-080, R-068, T-096 part 1, R-058, R-040, R-045, and the T-099 part 2 server part. PROTOCOL "Third Coder" added. HUMAN.md tells the human to wait for the launcher. Next T-106.
 - 1:15 PM PST Nov 28 LIVE: human answered the block-facing question. The block follows the camera, with no auto-square (GDD updated). Test harnesses take control of the client camera and face the net → A-065, R-079 updated. Still open with the human: Coder C?
 - 1:12 PM PST Nov 28: R-073 fix 4 Studio rows ✅ (A, 2e3c704: lag 0.2 25/25 at the entry). They stand pending R-079's facing re-check (A claimed R-079 at 1:08). New R-080 (lane B, after T-098): a late Block from the player the server already credited the block to → already_blocked, not a no_ball rejection. Last reviewed 5b2c1fc. Next R-081.
