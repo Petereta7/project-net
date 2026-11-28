@@ -90,3 +90,4 @@ T-103 (CI minutes diet: paths-ignore, concurrency cancel, rokit cache) claimed b
 R-075 (no oracle: defence predicts the hitter from visible state; invariance row; R-066 phase table) claimed by B @ 2026-11-28 08:26 PST
 R-070 + R-074 Studio rows (Bots6 spectate: pre-dive kept through spike, no Dive not_diving, Missed lines w/o dropped; 20 sets backup at setter only off-target, 0 Set stale) claimed by A @ 2026-11-28 08:34 local
 T-104 part 0 (Studio: player running-jump profile, W held vs released, apex, carry, air control; 5 jumps each) claimed by A @ 2026-11-28 08:53 local
+T-099 part 1 (tools/heatmap.luau + defenders in attack event + pre-dive decisions; pure, sim) claimed by B @ 2026-11-28 09:10 PST
