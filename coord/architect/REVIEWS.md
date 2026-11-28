@@ -28,7 +28,7 @@
   at lag 0.
 
 ### R-071 — BLOCKER (CI red since 3dacb4c, T-094 step 1; class: checks) — luau-lsp type check fails in `BotTeam.missAudit`
-- **Status:** OPEN — **Coder B, first thing, before T-094 step 2 continues.**
+- **Status:** **FIXED 8:03 PM PST** (B, 2c4728b): `defenderSlack` takes the structural fields it reads, and `AuditDefender` carries `pre`. No casts. CI green (run on 11d896d).
 - **CI log (run 46103583220, "Type check (luau-lsp)"):** `src/shared/BotTeam.luau:572:56: TypeError: Expected 'Defender & { pre: number? }'
   but got 'AuditDefender'`. The call is `defenderSlack(pts, traj.t0, d)` inside `missAudit`.
 - **Fix:** make `AuditDefender` a subtype of what `defenderSlack` takes (or widen `defenderSlack`'s parameter type to the fields it
