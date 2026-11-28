@@ -5809,7 +5809,7 @@ too much to move through MCP.
 - **Checks:** stylua ✅ · selene 0 / 0 / 0 ✅ · `lune run tests/run` 68 specs, 795 passed, 0 failed ✅ · rojo build ✅ (no source change).
 - **Next for A:** R-072 (the delayed-looking ball on a spectating client), then R-056 + R-057.
 
-### R-066 step 1 — DIAGNOSIS DONE @ 9f03434 (Coder B)
+### R-066 step 1 — DIAGNOSIS DONE @ de7795d (Coder B)
 Most of the phase swing comes from the `phase=` knob itself, not from the bots. `gridPhase` shifts only the hitter's
 `planAttack` grid. The defence's `predictedAttack` (BotBrain ~1064) re-runs the same planner at phase 0. So at phase 0 the
 blockers and readers know the hitter's planned contact time *exactly* (same planner, same `now`), and any nonzero phase
