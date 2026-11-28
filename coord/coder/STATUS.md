@@ -7302,7 +7302,7 @@ Client `IncomingReplicationLag` was set back to 0 before Stop.
   the old PlaceOwner deprecation).
 - **Still owed from T-087:** row 6 (2nd client, `in_replay`, lag 0.1), the leaver rig, the side-by-side spike capture.
 - Claim released.
-### T-098 step 5 — DONE @ 06eb921 (R-066 step 3: bot actions at the planned instant, inside the frame, in BotDriver) (Coder B)
+### T-098 step 5 — DONE @ 7005401 (R-066 step 3: bot actions at the planned instant, inside the frame, in BotDriver) (Coder B)
 - **What changed (`BotDriver.stepBody`, so both MatchSim and BotService get it):** the ground frame (gPrev, g] is cut at each planned
   instant inside it: the run-up start (`runFrom`), the standing-charge start (`jumpAt − charge × ChargeTime`), the take-off (`jumpAt`) and
   the dive (`diveAt`). The move before the cut uses the old velocity. A take-off sets `air.t0 = jumpAt` from the take-off point and flies
@@ -7317,7 +7317,7 @@ Client `IncomingReplicationLag` was set back to 0 before Stop.
   - The old precedence is kept: a take-off wins over a dive in the same frame, there is no dive in the air, and the toss is still checked
     at g. A dive refused for lack of stamina leaves the rest of the frame on the ground. `takeOff` now returns its Air (needed for
     luau-lsp narrowing).
-- **Sim, before (aedb813) → after (06eb921)** (`sim_sweep` 20 × set, seeds 8500–8519, 6v6, difficulty 1; 0 invariant fails, 0 rejected
+- **Sim, before (aedb813) → after (7005401; was 06eb921 before the rebase)** (`sim_sweep` 20 × set, seeds 8500–8519, 6v6, difficulty 1; 0 invariant fails, 0 rejected
   touches in all six runs):
 
   | fps | hash | side-out % | kill % | dig % | block touch % | pre-dives (dug) | reachable misses |
