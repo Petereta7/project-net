@@ -7011,3 +7011,36 @@ Client `IncomingReplicationLag` was set back to 0 before Stop.
 - **Console:** no errors. The only rejections are the `no_ball` lines above.
 - **Checks:** stylua ✅ · selene 0 / 0 / 0 ✅ · `lune run tests/run` 79 specs, 920 passed, 0 failed ✅ · rojo build ✅ (no `src/` change).
 - **Next for A:** T-087's 2 s buffered start (code), unless B's T-099 part 2 server part lands first. Claim released.
+
+### T-098 step 2 — DONE @ 4c91b32 (shared `BotDriver.commitAim`; steps 3–4 = commitCheck, replan + the R-066 step 3 fix) (Coder B)
+- **`BotDriver.commitAim(b, a: AimAdapter, g)`** (pure): A-054's aim commit of one due hitter, moved out of both drivers: the predicted
+  contact at `max(contactAt, g)`, the jump charge's speed × `a.power(tc)`, the contact-window block check (commitContactTimes /
+  pathsCovered), `attackAim`, `task.aimCommit`, then `a.committed(commit, params)`. The `AimAdapter` is per body and cached, like step 1's:
+  `ball` (live trajectory + version; nil = no ball / a Stillpoint pick), `lead`, `level`, `frameDt`, `power`, `seen(now, t)` (opponents
+  projected to t), `opponents(level)`, `blockCheck`, `rng`, `committed`.
+  - **MatchSim:** `commitAims` = a loop over `BotDriver.commitAim`. Its adapter keeps the sim's stamina + Zone power, `commitDefenders`,
+    `sim.pick`, `aimIgnoresBlock`, the `aimCommits` bump and the decision event (`MatchSim.aimAdapter` exported for the spec).
+  - **BotService:** `commitAims` = the same loop. Its adapter keeps `GetPowerMultiplier`, its `commitDefenders`, per-team `levelOf`, the
+    `aim_commits` bump and the recorder event. The commit keeps the live `traj` (version 0), which `spikeAimFor` compares as before.
+- **One rule unified:** the commit's contact window is the driver's **frame** (`frameDt`: `sim.dt` in the sim, the last step's span in
+  the game). The game used a fixed 1/60 (spec item "contact window").
+- **Found and handled:** BotService re-seeds its module `rng` per session (line ~580), so a cached adapter that captured `rng` would keep
+  drawing from the stale stream. `AimAdapter.rng` is therefore a getter read per commit, and a spec row covers it.
+- **Sim unchanged** (`sim_sweep` 20 × set, seeds 8500–8519, 6v6, difficulty 1): 60 fps hash **`30c86cc9`**, 144 fps **`d23c6f37`**. Both
+  equal step 1's, with 0 invariant failures and 0 rejected touches (60 fps: dig 33.3 %, block touch 10.4 %, reachable misses 78 / 5.9 %;
+  144 fps: 86 / 6.4 %). The suite ran after the sims, not alongside them.
+- **Tests:** `tests/BotDriver.spec` +5 rows (16 total):
+  - one commit when due (ball version / traj, params tc / lead / cell / margin, power at tc), never twice;
+  - a frame early / passive / no task / no ball / lead 0 → no commit, no hook, no rng draw; exactly at the lead and late (tc clamps to
+    now) → a commit;
+  - the window = the adapter's frame at 60 and 144 fps, every view read at `now`; no block check → no view;
+  - **same as the old inline commit** (attackAim on the same inputs, a blocker at 3 heights, check on / off; the setup asserts that the
+    block check covered some path); the rng read per commit (a swapped stream is honoured);
+  - MatchSim's real adapter: no ball / a pick → nil, `frameDt` = sim.dt.
+  - **Mutation checks:** a fixed 1/60 window, no tc clamp, the window views at tc, version 0, and ignoring blockCheck → a row fails each
+    time.
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · `tools/analyze.sh` 0 TypeErrors (only the known PlaceOwner deprecation) ✅ ·
+  `lune run tests/run` 80 specs, 936 passed, 0 failed ✅ · rojo build ✅. CI: not run (billing).
+- **Studio (lane A), owed, light (can fold into step 1's Bots6 row):** ~10 rallies. `aim_commits` ≈ the attacks, `aim_uncommitted` ≈ 0,
+  no new rejections.
+- **Next for B:** T-098 step 3 (`commitCheck` into the driver). Claim released for step 2.
