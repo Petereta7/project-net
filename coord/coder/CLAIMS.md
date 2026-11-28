@@ -107,3 +107,4 @@ R-079 (block harness facing: camera/controller yaw to the net, LookVector logged
 T-098 step 3 (commitCheck into BotDriver: one commit-check pass for MatchSim + BotService via adapters; parity rows) claimed by B @ 2026-11-28 13:12 PST
 T-105 part 1 (launcher: start-b.ps1 -Lane B|C, coder-loop A/B/C, prompt lanes, .gitignore, HUMAN.md) claimed by A @ 2026-11-28 13:40 local
 T-098 step 4 (replan into BotDriver: one replan entry for MatchSim + BotService via adapters; R-066 step 3 actions at the planned instant; net-clamp vel) claimed by B @ 2026-11-28 13:30 PST
+T-087 2 s buffered start (partial ReplayTrack reader: play from frame 0 once 2 s are downloaded; download continues) claimed by A @ 2026-11-28 13:55 local
