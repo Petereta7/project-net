@@ -6047,3 +6047,59 @@ Added to HUMAN.md.
 - **Studio (lane A):** owed. Bots6 spectate: a pre-dive kept through the spike (`decision predive` re-logged at the spike's replan),
   no new rejects (esp. `Dive not_diving`), and `[NET] Missed reachable ball` lines without `dropped`.
 - **Next for B:** R-074 (folds R-065). Claim released.
+
+### T-087 step 1 — DONE @ fa3b18c (ReplayController + menu / download / playback / HUD / free camera / exits; spec 1 AnimSource = step 2) (Coder A)
+- **Pure, Lune-tested:**
+  - `src/shared/ReplayView.luau`:
+    - Menu: `rowText` ("#9  2-1  A won  6.4 s  kill") and `newestFirst` (malformed entries dropped).
+    - Download: `download` / `addChunk` / `progress` / `finish`. Chunk shape is untrusted (wrong round, non-buffer data, bad index or count, a duplicate, or a count change → ignored). Uses `ReplayTrack.join` + `read` under pcall.
+    - `pacer` / `take`: mirrors `ReplayStore.allow`. Open sends ReplayState + ReplayList at once, so a click right after would be the 3rd request in the same second.
+    - `ballCache` / `ballAt`: `Trajectory.positionAt(gameT)` of the recorded BallTrajectory payload in effect at frame k0, held at its landing point. It falls back to the recorded check track (lerped) after the path's own net / tape / antenna time (the server re-broadcasts there) or when no path can be read. No check-track ball → hidden.
+    - Timeline / HUD helpers: `markers` (touch / freeze / point at real-time fractions), `realAtFraction` / `fractionAtReal`, `frameLabel`, `scoreAt`, `servingSide`.
+    - `repeatDue`: held `,` / `.` repeat at `StepRepeatHz` (first step on the press).
+  - `src/shared/ReplayCam.luau`: free camera. Starts behind the serving team's baseline (+12) at height 25, looking at the net top. WASD fly along look / right, E / Q up / down. Shift ×3, Ctrl ×0.25, wheel ×1.25 per notch (5–200). Mouse look, pitch ±89. Clamped to the court + 40 on X / Z and 1–80 in height. NaN-safe.
+  - `Config.Replay`: FetchTimeout 6, StepRepeatHz 10, FreeCam* (cosmetic / UI on real time, so not in TuneList).
+- **`ReplayController` (client):**
+  - States: closed → list (H) → loading (progress bar) → playing → Esc / Backspace to the list → Esc / Backspace / H closes.
+  - Open: ReplayState {open = true} + ReplayList, menu mode "Replay", PlayerModule controls disabled.
+  - Playing:
+    - The live world is hidden locally: LocalTransparencyModifier on every player character, NetBots and NetDummies part / decal (re-applied every frame), name tags off, `BallRenderer:SetHidden`, `ContactFeedback:SetMuted`.
+    - Rigs are cloned from `ReplicatedStorage.ReplayRigs` into the client-only `Workspace.ReplayStage` and pivoted to `ReplayTrack.blend` each frame. Absent actors are unparented.
+    - Ball + shadow; a local gray ColorCorrection between freeze and unfreeze; the pick marker from the pick event to the unfreeze.
+    - Forward play / steps fire the recorded touches through `ContactFeedback:ReplayTouch`.
+    - HUD: recorded score, frame k / N + time + speed, timeline with markers (touch white, freeze purple, point gold), click / drag scrub.
+    - Keys: Space, `,` `.` (held 10 Hz), `[` `]`, ← →, Home.
+    - Free camera via the new `CameraController:SetExternal` (eases back on close). Cursor is locked; LeftAlt frees it (raw key, since menu mode holds FreeMouse).
+  - Close on every exit: H / Esc, our CharacterAdded, the server clearing NetInReplay (mode change / ClearAll; toast "Replay closed"), and no chunk for FetchTimeout ("Replay expired"; the server silently ignores a fetch for an evicted round). Close restores the camera, controls, input mode, the live view and sound, destroys the stage and sends ReplayState {open = false}.
+  - Requests are paced through the pacer, so none is dropped as rate-limited.
+- **Other changes:**
+  - New `Replay` action (H): Actions.Labels / List / DefaultBindings + SettingsSchema.ControlsRows, so it can be rebound.
+  - InputController: while the "Replay" menu owner is open, every press except Menu / FreeMouse / TuneMenu / Replay is dropped and held gameplay actions are released. `Replay` also works during a freeze.
+  - ClockLint: CameraController os.clock max 4 → 5 (the ease back from the replay camera).
+  - Debug bridge `NetDebugClient.ReplayDebug` (open / close / back / rounds / play / frame k / touches).
+- **Tests (+11, `tests/ReplayView.spec.luau`):**
+  - Menu rows.
+  - Download: shuffled chunks, 11 malformed rows, duplicate, count change, incomplete, corrupt.
+  - The pacer against a real ReplayStore bucket while spamming every frame: every request it lets out is allowed. NaN time.
+  - Ball vs `Trajectory.positionAt` at 149 frames and the half-frames between them (≤ 1e-4, landing hold).
+  - Hidden / cleared / unreadable path → check track; net hit → check track after netTime; freeze hold.
+  - Markers / score / serving side / labels; repeat table.
+  - Free camera: start pose A / B, speeds ×1 / ×3 / ×0.25, right = +X, bounds on every axis, NaN, wheel clamps, look direction + pitch clamp.
+- **Studio Pass (solo Play, Rojo synced, Bots6 spectate):**
+  - **Recording:** 7 rounds stored (`[NET] Replay round N stored`). ReplicatedStorage.ReplayRigs had 13 templates (12 bots + the player). Sampler avg 0.034–0.076 ms, max 0.471 ms; ~115–204 KB per round.
+  - **List → download → play:** H lists rounds newest first. Download + start took 2.18 s for round 2 (115 KB, 8 chunks) and 3.24 s for round 4 (166 KB, 11 chunks). NetInReplay was true. Screenshot: rigs + ball + timeline markers + recorded score "A 1 - 0 B" + frame label shown.
+  - **Frame check (round 4, with a Stillpoint freeze):** a Server Heartbeat probe logged NetBots roots by frame. The replay rig roots for Bot1 / Bot4 / Mate2 at 14 frame indices before the freeze match the server within **≤ 0.0029 stud** (limit 0.005). Each one matches the probe's next Heartbeat entry: my probe ran before BotService moved the bodies, and its GameClock (MCP `require` = a fresh module copy) reads ~1.5 ms later inside the frame.
+    The 2 frames after the freeze couldn't be matched: the probe's fresh GameClock copy doesn't know about the freeze, so its game time runs ahead. That comes from the probe, not the replay. For the same reason the probe's BallService copy had no ball, so **the ball row isn't measured in Studio yet**. It is covered in Lune (≤ 1e-4 vs the recorded trajectory).
+  - **Serve hold:** while the only player was in the replay, the next Bots serve waited (no new round until close). After close, rounds resumed.
+  - **Exits:**
+    - BotDebug mode Bots6 → Bots3 while watching: NetInReplay nil, client `closed`, no ReplayStage, live bots visible again (LocalTransparencyModifier 0).
+    - Reset while watching (Health 0): `closed`, stage gone, NetInReplay nil, camera back to Scriptable / LockCenter.
+  - Console: no errors (only the known avatar asset-type lines and one `Bot Mate3 Set rejected stale`, the R-065 / R-074 class).
+- **Not done (step 2 or owed):**
+  - Spec 1: the AnimSource refactor (rigs hold their template pose).
+  - Start once 2 s are buffered: needs a partial ReplayTrack reader; today playback starts after the full download.
+  - "touches" count in the menu rows: not in the header.
+  - Pass rows 2 (ball in Studio, 20-frame touch-marker frame check, side-by-side capture), 3 (pose determinism, needs AnimSource), 5 (free-camera feel with real input), 6 (a 2nd client, lag 0.1), 7 (leaver rig, eviction during a download), 8 (60 fps with 12 rigs).
+  - The live HUD (stamina bar / practice label) still shows under the replay HUD, and a live freeze's gray effect would show during a replay.
+  - Studio-probe lesson for the next frame check: log from inside BotService's order (or with `task.defer`) and use real time, not a fresh GameClock.
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · analyze.sh ✅ (only the known PlaceOwner deprecation) · `lune run tests/run` 71 specs, 822 passed, 0 failed ✅ · rojo build ✅
