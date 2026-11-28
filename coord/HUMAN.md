@@ -31,6 +31,27 @@
   player 1 jumps at the practice Spike ball (key 8) and presses 1. Player 2 should see the gray freeze, the ball held, then the spike. While frozen,
   have player 2 reset (Esc → Reset): the new character must stay still until the unfreeze (R-039). Paste the Output lines into this file.
 
+- [ ] (Architect, 2026-11-27 7:20 PM PST) **Cloud sim VM for T-095 (your Google Cloud credits).** Coder B needs these before it can use it:
+  1. **Trial limit:** Google's free-trial terms cap you at **8 vCPUs running at once**. If you upgrade the billing account to paid (your
+     remaining credits still apply), the cap lifts. Upgrade if you want the 16-vCPU option.
+  2. **Create the VM** (Console → Compute Engine → Create instance):
+     - name `net-sim`, region `us-central1`;
+     - machine `c2d-highcpu-16` (16 vCPU, 32 GB); on the trial use `c2d-highcpu-8` instead;
+     - provisioning model **Spot**;
+     - boot disk Ubuntu 24.04 LTS (x86_64), 30 GB balanced;
+     - no HTTP/HTTPS firewall rules.
+  3. **On the VM (SSH button):**
+     - `sudo apt update && sudo apt install -y git build-essential unzip`;
+     - install rokit (https://github.com/rojo-rbx/rokit, its install script);
+     - `git clone https://github.com/petereta7/project-net` (private repo → add a **read-only** deploy key to the repo and clone with it;
+       never put your own GitHub login on the VM);
+     - `cd project-net && rokit install && lune run tests/run` once to prove it works.
+  4. **On the laptop:**
+     - install the Google Cloud CLI and run `gcloud auth login` + `gcloud config set project <your project>`;
+     - create `.simhost` in both clones (`project-net` and `project-net-b`) with `SIM_HOST=net-sim`, `SIM_ZONE=<the zone>`, and
+       `allow_start=true` if you want the coder to start / stop it (it always stops it after a sweep).
+  5. **Stop the VM when not sweeping.** Spot `c2d-highcpu-16` is roughly $0.29 / h (on-demand ~$0.60), so $300 is several hundred hours.
+
 ## Feel-test notes (human → Architect)
 <!-- After playing SPIKED and our build side by side, write things like:
      "Spike feels too slow — SPIKED spikes cross the court in about 0.4s"

@@ -2801,6 +2801,19 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
      - It uploads the logs plus the merged report as an artifact.
      - It is never triggered automatically, only by hand from the Actions tab. Write the steps for the human in HUMAN.md.
   4. Don't run sweeps while the test suite runs (rule 6b). The runner warns if `tests/run` is running.
+  5. **Remote host mode (human 7:15 PM PST Nov 27: "I have a Google Cloud instance with free credits; use that instead of my laptop's cores"). This is now the default for big sweeps:**
+     - `--host <name>` runs the same workers on the cloud VM: `gcloud compute ssh <name> --zone <zone> --command "…"`.
+     - The steps: `git fetch` + checkout of the **exact local commit** (refuse if it isn't pushed) → `rokit install` → the sweep with
+       `--workers` = the VM's vCPUs − 1 → copy the merged report and logs back (`gcloud compute scp`) into `.cache/sweeps/<sha>/`.
+     - Read `SIM_HOST` / `SIM_ZONE` from a git-ignored `.simhost` file (never commit it).
+     - Same seeds → the same merged report locally and remote (a determinism row in the Pass).
+     - **No push credentials on the VM:** read-only clone (a public repo, or a read-only deploy key the human adds). Results come back
+       over scp only.
+     - A Spot VM can be pre-empted. The runner detects a dropped ssh, reports the missing seeds and `--resume`s just those.
+     - The coder may **start / stop the VM** (`gcloud compute instances start|stop`) only if `.simhost` says `allow_start=true`. It always
+       stops it after a sweep when it started it, so credits aren't burned idle.
+     - The laptop default stays `--workers 10` for small runs. The GitHub Actions workflow (item 3) is no longer needed; skip it unless the
+       human asks.
 - **Pass:**
   - 100 matches merged report = the sum of the 100 single runs.
   - Same report at N = 1 and N = all cores.
