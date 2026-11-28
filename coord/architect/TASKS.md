@@ -3007,7 +3007,15 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   Compare it with the sim: a reason that shows in Studio but not in the sim is a BotService wiring bug → R-###.
 
 ### T-095 — Run many more simulated matches at once: parallel sim runner (+ optional cloud runs) (human)
-- **Status:** OPEN — **lane [B]**, after T-094 and T-093.
+- **Status:** **ACCEPTED 11:52 AM PST Nov 28** (B, e325c10 + 97d613f + R-078 00af11f).
+  - Merged = sum of singles (0 differences).
+  - Report hash identical at laptop N = 1 / 2 / 4 / 8 / 10 and on the VM at N = 1 / 8.
+  - 100 matches: laptop N = 10 takes 221.7 s, the VM (8 vCPU) 112.3 s, and the VM is 2.3× faster per core.
+  - The VM ends TERMINATED (verified).
+  - The explicit `--host` (no silent billed start) is accepted.
+  - **Standing rule: use `--host` for sweeps of ≥ ~50 matches, the laptop (N = 10) for smaller ones.**
+  - Owed (lane A, light): Studio fps during a 30-match local sweep.
+  - Not done, per spec: the Actions workflow.
 - **Milestone:** tooling / AI
 - **Human 1:24 PM PST:** "how do I increase the amount of tests that can happen at once."
   - Today `tools/match_record` runs one match at a time, in one Lune process, on one CPU core.

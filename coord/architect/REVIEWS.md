@@ -3,7 +3,7 @@
 > Owner: **Architect**. Coder: fix OPEN items (blocker → major → minor) and report `R-### FIXED @ <sha>` in `coord/coder/STATUS.md`.
 
 ### R-078 — minor (T-095 review @ e325c10; class D exit paths; cost) — `sim_sweep --host` can leave a VM it started running
-- **Status:** OPEN — **Coder B, fold into T-095** before its STATUS (or as the next commit). **Renumbered 11:10 AM PST Nov 28:** this was
+- **Status:** **FIXED 11:52 AM PST Nov 28** (B, 00af11f): `SimSweep.withVm` with an injectable runner, so a VM it started is stopped once on every exit (success, early return, error re-raised); 4 stubbed rows; `--no-stop` prints a loud reminder. **CLOSED.**
   written as a second "R-077" by mistake (R-077 is the tap-jump read item below, with T-100). Report it as **R-078**.
 - **Problem (`tools/sim_sweep.luau` ~254–335):**
   - The VM is stopped only at the end of the happy path (`if startedByUs and not o.noStop`).
