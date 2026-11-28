@@ -98,3 +98,4 @@ R-073 Studio rows (A-056 lag 0.1 re-run, lag 0.2 spot, Bots6 blockSuperseded / r
 T-095 (parallel sim runner: tools/sim_sweep + --host VM mode + benchmarks) claimed by B @ 2026-11-28 10:13 PST
 T-087 step 3 (A-063: replay rig CharState checkpoints every Replay.AnimCheckpointEvery, seek = restore + step, snapshot lint; 5 stale pose-harness targets) claimed by A @ 2026-11-28 10:34 local
 R-072 follow-up (A-064: draw the ball near a remote toucher one replication interval behind; measure before / after) claimed by A @ 2026-11-28 11:01 local
+R-073 fix 4 (A-064: RootReportFresh = MaxRewind; no resolve of an uncovered entry on the stale server root) claimed by B @ 2026-11-28 11:51 PST
