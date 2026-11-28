@@ -5588,8 +5588,6 @@ One Play Solo session. Rojo synced (checked `RootReportDebug` in the Edit source
   - R-067 unreliable RootReport
   - R-066 step 1 (phase histograms + miss reasons per phase)
 - **Studio (lane A):** owed after the RecorderService line lands.
-- **Checks:**
-  - stylua ✅ · selene 0/0/0 ✅ · rojo build ✅
-  - `lune run tests/run`: 67 specs, 788 passed, 1 failed. The failure was the new T-094 row: I changed `--stop` to `>=` and the
-    assertion was still the old one. Fixed, and `lune run tests/run MatchLog` now passes 11 / 11.
-  - The MatchLog CI timing guard (< 12 ms / event) failed once while the 20-match run used the CPU. It passed both full runs.
+- **Checks (after rebasing onto 1d90de2's RootReportService change):** stylua ✅ · selene 0/0/0 ✅ · `lune run tests/run`
+  67 specs, 789 passed, 0 failed ✅ · rojo build ✅. The MatchLog CI timing guard (< 12 ms / event) failed once while the
+  20-match run used the CPU; it passed in the clean runs.
