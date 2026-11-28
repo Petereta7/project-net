@@ -394,14 +394,14 @@ return function(test)
 		end
 	)
 	test(
-		"R-070 regression (seed 8506 frame 2429; was frame 2929 before R-075, seed 8512 frame 2435 before R-074): bot 6's covering pre-dive survives the spike's replan",
+		"R-070 regression (seed 8507 frame 2497; was seed 8506 frame 2429 before R-066 step 3, frame 2929 before R-075, seed 8512 frame 2435 before R-074): bot 6's covering pre-dive survives the spike's replan",
 		function()
-			-- Rally 7: bot 105's spike at frame 2429. Without the sticky intercept the replan at 2430 puts bot 6 on base
-			-- and the ball comes down at frame 2451 (`not_assigned:dropped`); with it, 6's pre-dive is kept and it digs
-			-- at 2449. (R-074, then R-075's visible-state read, changed the rallies, so the earlier cases are gone; each
-			-- was found again with the sticky call switched off.)
-			local rec = MatchRecord.record({ fps = 60, teamSize = 6, seed = 8506, difficulty = 1 }, 7, "t")
-			local r = MatchRecord.replay(rec.lines, 2431)
+			-- Bot 105's spike at frame 2497. Without the sticky intercept the replan after it puts bot 6 on base and the
+			-- ball comes down at frame 2524 (`not_assigned:dropped`); with it, 6's pre-dive is kept and it digs at 2521.
+			-- (R-074, R-075's visible-state read, then R-066 step 3's actions at the planned instant changed the rallies,
+			-- so the earlier cases are gone; each was found again with the sticky call switched off, seeds 8500-8519.)
+			local rec = MatchRecord.record({ fps = 60, teamSize = 6, seed = 8507, difficulty = 1 }, 7, "t")
+			local r = MatchRecord.replay(rec.lines, 2499)
 			expect.truthy(r.ok and r.stopped and r.sim ~= nil, `stopped: {r.reason}`)
 			local sim = r.sim :: any
 			expect.equal(sim.ball.kind, "Spike")

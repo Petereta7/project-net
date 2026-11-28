@@ -2197,9 +2197,15 @@ local function detect(
 		-- R-070: a dive started this frame (a retimed dive can meet the ball at once): the box exists from its start,
 		-- so an entry earlier in the frame is the ball already inside at the start (the server: `not_diving` before).
 		t = TouchMath.clampEntryTime(t, dive.at)
+	elseif press and kind == press.kind then
+		-- R-066 step 3: a press starts at its planned instant inside the frame (BotDriver.stepBody); an entry earlier in
+		-- the frame is the ball already in the box when the press began
+		t = TouchMath.clampEntryTime(t, press.from)
 	end
 	return kind, t
 end
+
+MatchSim.detect = detect -- tests/BotDriver.spec: the R-066 step 3 press-entry row
 
 -- Pick flight: do the defenders' boxes (the map's model, at the bots' real roots) touch the ball's move [a, b]?
 local NEAR_STEPS = { 0.02, 0.05, 0.1, 0.25, 0.5, 1 }

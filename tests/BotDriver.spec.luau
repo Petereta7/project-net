@@ -25,9 +25,16 @@
 --   * MatchSim's real PlanAdapter: no ball / a pick -> nothing; the world at the sim's level / grid phase; the
 --     Stillpoint override (0 = never, no rng draw).
 -- And the step 1 nit: pinned at the net, `vel` is the speed actually moved.
+-- T-098 step 5 (R-066 step 3): actions at the planned instant, inside the frame:
+--   * BotDriver.instant: nil before the frame, the planned time inside it, the frame start when already past;
+--   * take-off / dive / press / standing-charge start / run-up start happen at their planned instants at 30 / 60 /
+--     144 fps and at several frame phases, so the arc, the lunge, the press window and the charge used don't depend
+--     on the frame grid (before: the first frame end at / after the instant);
+--   * a press that starts inside a frame: the sim's touch entry is clamped to its start.
 
 local BotBrain = require("../src/shared/BotBrain")
 local BotDriver = require("../src/shared/BotDriver")
+local DiveMath = require("../src/shared/DiveMath")
 local Config = require("../src/shared/Config")
 local MatchSim = require("./MatchSim")
 local StillpointMath = require("../src/shared/StillpointMath")
@@ -1591,5 +1598,248 @@ return function(test)
 		expect.near(b.pos.X, BotDriver.NET_MARGIN, 1e-6, "pinned (float32)")
 		expect.near(b.vel.X, 0, 1e-12, "no speed into the net")
 		expect.truthy(b.vel.Z > 0, "still slides along it")
+	end)
+
+	-- R-066 step 3 ----------------------------------------------------------------------------------------------
+
+	test(
+		"instant: nil before the frame; planned time inside it; the frame start when already past",
+		function()
+			expect.equal(BotDriver.instant(nil, 1, 1 + DT), nil, "no instant")
+			expect.equal(BotDriver.instant(1 + 2 * DT, 1, 1 + DT), nil, "a later frame")
+			expect.equal(BotDriver.instant(1 + DT / 3, 1, 1 + DT), 1 + DT / 3, "inside the frame")
+			expect.equal(BotDriver.instant(1 + DT, 1, 1 + DT), 1 + DT, "at the frame end")
+			expect.equal(BotDriver.instant(1, 1, 1 + DT), 1, "at the frame start")
+			expect.equal(BotDriver.instant(0.5, 1, 1 + DT), 1, "already past: as early as this frame allows")
+		end
+	)
+
+	-- Steps `task` in frames of 1/fps from t = phase until the first frame end >= untilT; returns the body, the hook
+	-- log and that frame end.
+	local function stepped(
+		task: Task,
+		start: Vector3,
+		fps: number,
+		phase: number,
+		untilT: number
+	): (Body, Log, number)
+		local b = newBody(start)
+		b.task = task
+		local log: Log = {}
+		local a = gameAdapter(b, 100, log)
+		local dt = 1 / fps
+		local g = phase
+		local f = 0
+		while g < untilT - 1e-12 do
+			f += 1
+			local gNext = phase + f * dt
+			BotDriver.stepBody(b, a, g, gNext)
+			g = gNext
+		end
+		return b, log, g
+	end
+	local GRIDS = {
+		{ fps = 60, phase = 0 },
+		{ fps = 60, phase = 1 / 240 },
+		{ fps = 60, phase = 1 / 120 },
+		{ fps = 30, phase = 0 },
+		{ fps = 30, phase = 1 / 90 },
+		{ fps = 144, phase = 0 },
+		{ fps = 144, phase = 1 / 300 },
+	}
+
+	test(
+		"standing block: take-off at jumpAt with the full charge, on the arc at the frame end, any fps / phase",
+		function()
+			local jumpAt, charge = 0.4071, 0.5
+			for _, grid in GRIDS do
+				local name = `{grid.fps} fps + {grid.phase}`
+				local task: Task = {
+					kind = "block",
+					goal = Vector3.new(3, STAND, 4),
+					goalAt = 0,
+					facing = Vector3.new(-1, 0, 0),
+					jumpAt = jumpAt,
+					jumpCharge = charge,
+				}
+				local b, log, g = stepped(task, Vector3.new(3, STAND, 4), grid.fps, grid.phase, jumpAt)
+				local air = b.air :: BotDriver.Air
+				expect.truthy(air ~= nil, `{name}: airborne in the take-off frame`)
+				expect.near(air.t0, jumpAt, 1e-9, `{name}: the arc starts at jumpAt`)
+				expect.near(
+					air.vy0,
+					BotBrain.launchVy(charge, false),
+					1e-9,
+					`{name}: full charge (held = charge x time)`
+				)
+				expect.equal(
+					log[1],
+					string.format("%.4f takeoff %.3f false true false", jumpAt, charge),
+					name
+				)
+				expect.near(
+					b.pos.Y,
+					STAND + BotBrain.rise(air.vy0, g - jumpAt),
+					1e-4,
+					`{name}: on the arc at the frame end`
+				)
+				expect.truthy(g - jumpAt < 1 / grid.fps, `{name}: the take-off frame`)
+			end
+		end
+	)
+
+	test(
+		"running attack: run-up from runFrom, take-off at jumpAt from the same spot, any fps / phase",
+		function()
+			local runFrom, jumpAt = 0.3013, 0.7029
+			local sprint = Tune.get("Movement.SprintSpeed")
+			for _, grid in GRIDS do
+				local name = `{grid.fps} fps + {grid.phase}`
+				local task: Task = {
+					kind = "attack",
+					goal = Vector3.new(30, STAND, 0),
+					goalAt = 0,
+					facing = Vector3.new(-1, 0, 0),
+					running = true,
+					runFrom = runFrom,
+					jumpAt = jumpAt,
+					jumpCharge = 1,
+				}
+				local b = stepped(task, Vector3.new(30, STAND, 0), grid.fps, grid.phase, jumpAt)
+				local air = b.air :: BotDriver.Air
+				expect.near(air.t0, jumpAt, 1e-9, `{name}: t0`)
+				expect.near(
+					air.start.X,
+					30 - sprint * (jumpAt - runFrom),
+					1e-3,
+					`{name}: take-off spot (float32)`
+				)
+				expect.near(air.hvel.X, -sprint, 1e-3, `{name}: run-up speed carried`)
+				expect.near(air.vy0, BotBrain.launchVy(1, true), 1e-9, `{name}: full running charge`)
+			end
+		end
+	)
+
+	test("dive: the lunge starts at diveAt from the goal; the same root later, any fps / phase", function()
+		local diveAt, sample = 0.3017, 0.45
+		local dir = Vector3.new(0, 0, 1)
+		local goal = Vector3.new(16, STAND, 0)
+		for _, grid in GRIDS do
+			local name = `{grid.fps} fps + {grid.phase}`
+			local task: Task = {
+				kind = "predive",
+				goal = goal,
+				goalAt = 0.25,
+				facing = Vector3.new(-1, 0, 0),
+				diveAt = diveAt,
+				diveDir = dir,
+			}
+			local b, log, g = stepped(task, Vector3.new(20, STAND, 0), grid.fps, grid.phase, diveAt)
+			local dive = b.dive :: BotDriver.Dive
+			expect.near(dive.at, diveAt, 1e-9, `{name}: dive.at`)
+			expect.near((dive.start - goal).Magnitude, 0, 1e-4, `{name}: from the goal`)
+			expect.equal(log[1], string.format("%.4f dove true", diveAt), name)
+			expect.near(
+				b.pos.Z,
+				DiveMath.predictedRoot(goal, dir, g - diveAt).Z,
+				1e-4,
+				`{name}: on the lunge`
+			)
+			BotDriver.stepBody(b, gameAdapter(b, 100, {}), g, sample)
+			expect.near(
+				b.pos.Z,
+				DiveMath.predictedRoot(goal, dir, sample - diveAt).Z,
+				1e-4,
+				`{name}: root at {sample}`
+			)
+		end
+	end)
+
+	test(
+		"press: from = pressAt and the buffer runs from it, any fps / phase; a late press starts at the frame start",
+		function()
+			local pressAt = 0.5009
+			for _, grid in GRIDS do
+				local name = `{grid.fps} fps + {grid.phase}`
+				local task: Task = {
+					kind = "receive",
+					goal = Vector3.new(20, STAND, 0),
+					goalAt = 0,
+					facing = Vector3.new(-1, 0, 0),
+					pressKind = "Receive",
+					pressAt = pressAt,
+				}
+				local b, log = stepped(task, Vector3.new(20, STAND, 0), grid.fps, grid.phase, pressAt)
+				local press = b.press :: BotDriver.Press
+				expect.near(press.from, pressAt, 1e-9, `{name}: from`)
+				expect.near(press.untilT, pressAt + Tune.get("Receive.BufferTime"), 1e-9, `{name}: until`)
+				expect.equal(log[1], string.format("%.4f press Receive", pressAt), name)
+			end
+			local b = newBody(Vector3.new(20, STAND, 0))
+			b.task = {
+				kind = "receive",
+				goal = Vector3.new(20, STAND, 0),
+				goalAt = 0,
+				facing = Vector3.new(-1, 0, 0),
+				pressKind = "Receive",
+				pressAt = 0.2,
+			}
+			BotDriver.stepBody(b, gameAdapter(b, 100, {}), 1, 1 + DT)
+			expect.near((b.press :: BotDriver.Press).from, 1, 1e-12, "late: the frame start")
+		end
+	)
+
+	test(
+		"standing charge starts at its instant: the body walks until then and stands from then, any fps / phase",
+		function()
+			local walk = Tune.get("Movement.WalkSpeed")
+			local chargeTime = Tune.get("Jump.ChargeTime")
+			local jumpAt, charge = 0.6, 0.5
+			local cs = jumpAt - charge * chargeTime
+			for _, grid in GRIDS do
+				local name = `{grid.fps} fps + {grid.phase}`
+				local task: Task = {
+					kind = "block",
+					goal = Vector3.new(20, STAND, 30),
+					goalAt = 5,
+					facing = Vector3.new(-1, 0, 0),
+					jumpAt = jumpAt,
+					jumpCharge = charge,
+				}
+				local b = stepped(task, Vector3.new(20, STAND, 0), grid.fps, grid.phase, cs + 0.05)
+				expect.near(b.chargeFrom :: number, cs, 1e-9, `{name}: chargeFrom`)
+				expect.near(
+					b.pos.Z,
+					walk * (cs - grid.phase),
+					1e-3,
+					`{name}: walked until the charge started`
+				)
+			end
+		end
+	)
+
+	test("sim touch: a press that starts inside the frame clamps the entry to its start", function()
+		local sim = MatchSim.new({ fps = 60, teamSize = 1, seed = 1 })
+		local b = sim.bots[1]
+		local pos = Vector3.new(12 * b.side, STAND, 0)
+		local facing = BotBrain.netFacing(b.side)
+		b.pos, b.prevPos, b.facing = pos, pos, facing
+		b.air, b.dive, b.blockHeld, b.passive = nil, nil, false, false
+		local box = TouchMath.receiveBox(CFrame.lookAt(pos, pos + facing), 1)
+		local g0 = 2
+		sim.game = g0 + DT
+		-- a ball crawling through the box centre: inside for the whole frame
+		local traj =
+			Trajectory.new(box.Position - Vector3.new(0, 0, 0.01), Vector3.new(0, 0, 0.6), g0, nil, 0.0001, 0)
+		local ball = { traj = traj, plan = {}, kind = "Set", issuedAt = g0, version = 1, serve = false }
+		local p0, p1 = Trajectory.positionAt(traj, g0), Trajectory.positionAt(traj, g0 + DT)
+		local from = g0 + DT * 0.4
+		b.press = { kind = "Receive", from = from, untilT = from + 0.2 }
+		local kind, t = MatchSim.detect(sim, b, ball :: any, g0, g0 + DT, g0, p0, p1)
+		expect.equal(kind, "Receive")
+		expect.near(t :: number, from, 1e-9, "entry clamped to the press start")
+		b.press = { kind = "Receive", from = g0 - DT, untilT = g0 + 0.2 }
+		local _, t2 = MatchSim.detect(sim, b, ball :: any, g0, g0 + DT, g0, p0, p1)
+		expect.near(t2 :: number, g0, 1e-9, "a press from an earlier frame: the entry is the frame start")
 	end)
 end

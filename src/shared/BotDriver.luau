@@ -150,7 +150,7 @@ function BotDriver.takeOff(
 	running: boolean,
 	block: boolean,
 	spike: boolean
-)
+): Air
 	local h = Vector3.new(b.vel.X, 0, b.vel.Z)
 	local run = running or JumpMath.isRunning(h.Magnitude, Tune.get("Jump.RunSpeedThreshold"))
 	local used = a.jumpCharge(charge, g)
@@ -171,6 +171,7 @@ function BotDriver.takeOff(
 	b.spikeFrom = if spike then g else nil
 	b.blockHeld = block
 	a.takeoff(g, { charge = used, running = run, block = block, spike = spike, vy0 = vy0 })
+	return air
 end
 
 local function stepAir(b: Body, a: Adapter, air: Air, g: number)
@@ -197,27 +198,24 @@ local function stepAir(b: Body, a: Adapter, air: Air, g: number)
 	b.vel = air.hvel
 end
 
-local function stepGround(b: Body, a: Adapter, g: number, dt: number)
-	local task = if b.passive then nil else b.task
-	local v = Vector3.zero
-	local dv = b.debugVel
-	if dv and g < dv.untilT then
-		v = dv.v
-	elseif dv then
-		b.debugVel = nil
-		dv = nil
+-- One ground piece [t0, t1] of a frame: the velocity the task asks for at t0 (run-up, standing charge, or toward the
+-- goal due at goalAt, judged from t1 as the whole-frame step did), the net pin, the move. Returns the speed.
+local function groundPiece(b: Body, a: Adapter, task: Task?, dv: boolean, t0: number, t1: number): number
+	local dt = t1 - t0
+	if dt <= 0 then
+		return 0
 	end
-	if task and not dv then
-		b.facing = TouchMath.flatUnit(task.facing) or b.facing
+	local v = Vector3.zero
+	if dv then
+		v = (b.debugVel :: { v: Vector3, untilT: number }).v
+	elseif task then
 		local standingCharge = task.jumpAt ~= nil and b.chargeFrom ~= nil and not task.running
-		if task.running and task.runFrom and g >= task.runFrom then
+		if task.running and task.runFrom and t0 >= task.runFrom then
 			v = b.facing * Tune.get("Movement.SprintSpeed")
 		elseif not standingCharge then
-			v = BotDriver.moveToward(b.pos, task.goal, task.goalAt, g, dt, a.staminaValue(), b.stance)
+			v = BotDriver.moveToward(b.pos, task.goal, task.goalAt, t1, dt, a.staminaValue(), b.stance)
 		end
-		b.stance = BotBrain.inStance(task, g)
 	end
-	a.stamina(dt, g, v.Magnitude > Tune.get("Movement.WalkSpeed") + 1e-6)
 	local p = b.pos + v * dt
 	if p.X * b.side < BotDriver.NET_MARGIN then
 		p = Vector3.new(b.side * BotDriver.NET_MARGIN, p.Y, p.Z) -- bots never cross to the other court
@@ -227,7 +225,74 @@ local function stepGround(b: Body, a: Adapter, g: number, dt: number)
 	end
 	b.pos = Vector3.new(p.X, STAND, p.Z)
 	b.vel = v
-	a.grounded(g)
+	return v.Magnitude
+end
+
+-- R-066 step 3: the instant inside the frame (gPrev, g] at which a planned action happens: its planned time, or the
+-- frame's start when that time has already passed (a late task acts as early as this frame allows). nil = not in this
+-- frame yet.
+function BotDriver.instant(planned: number?, gPrev: number, g: number): number?
+	if planned == nil or planned > g then
+		return nil
+	end
+	return math.max(planned, gPrev)
+end
+
+-- The ground frame [gPrev, g]. R-066 step 3: the frame is cut at every planned instant inside it (run-up start,
+-- standing-charge start, take-off, dive), so each action starts at its planned instant, not at the first frame end
+-- at / after it: the move before it runs at the old velocity, a take-off flies the rest of the frame on its arc from the
+-- take-off point, a dive lunges the rest of the frame from where it started.
+local function stepGround(b: Body, a: Adapter, gPrev: number, g: number)
+	local dt = g - gPrev
+	local task = if b.passive then nil else b.task
+	local dv = b.debugVel
+	if dv and g >= dv.untilT then
+		b.debugVel = nil
+		dv = nil
+	end
+	local useDv = dv ~= nil
+	local plan = if useDv then nil else task -- the task that steers the move (a debug velocity overrides it)
+	if plan then
+		b.facing = TouchMath.flatUnit(plan.facing) or b.facing
+	end
+	local chargeTime = Tune.get("Jump.ChargeTime")
+	local jumpAt, diveAt = nil :: number?, nil :: number?
+	if task then
+		jumpAt = BotDriver.instant(task.jumpAt, gPrev, g)
+		diveAt = BotDriver.instant(task.diveAt, gPrev, g)
+	end
+	-- the ground part of this frame ends at a take-off, else at a dive (a take-off wins, as before: no dive in the
+	-- air), else at the frame end
+	local stop = jumpAt or diveAt or g
+	local t = gPrev
+	local sprinting = false
+	while true do
+		-- the jump charge starts at its instant (before: at the first frame end at / after it), so a standing charge
+		-- stops the body from then on
+		local cs = if task and task.jumpAt then task.jumpAt - (task.jumpCharge or 0) * chargeTime else nil
+		if cs and b.chargeFrom == nil and cs <= t then
+			b.chargeFrom = math.max(cs, gPrev)
+		end
+		if t >= stop then
+			break
+		end
+		local cut = stop
+		if cs and b.chargeFrom == nil and cs < cut then
+			cut = cs
+		end
+		local runFrom = if plan and plan.running then plan.runFrom else nil
+		if runFrom and runFrom > t and runFrom < cut then
+			cut = runFrom
+		end
+		sprinting = groundPiece(b, a, plan, useDv, t, cut) > Tune.get("Movement.WalkSpeed") + 1e-6
+			or sprinting
+		t = cut
+	end
+	if plan then
+		b.stance = BotBrain.inStance(plan, g)
+	end
+	a.stamina(dt, g, sprinting)
+	a.grounded(t)
 	local dj = b.debugJump
 	if dj and g >= dj.at then
 		b.debugJump = nil
@@ -236,35 +301,33 @@ local function stepGround(b: Body, a: Adapter, g: number, dt: number)
 	if not task or b.air then
 		return
 	end
-	local jumpAt = task.jumpAt
 	if jumpAt then
 		local charge = task.jumpCharge or 0
-		local chargeTime = Tune.get("Jump.ChargeTime")
-		if b.chargeFrom == nil and g >= jumpAt - charge * chargeTime then
-			b.chargeFrom = g
-		end
-		if g >= jumpAt then
-			local held = g - (b.chargeFrom or g)
-			task.jumpAt = nil
-			BotDriver.takeOff(
-				b,
-				a,
-				g,
-				math.min(charge, held / chargeTime + 1e-9),
-				task.running == true,
-				task.kind == "block",
-				task.kind == "attack" or task.kind == "jumpserve"
-			)
-		end
-	end
-	local diveAt = task.diveAt
-	if diveAt and g >= diveAt and not b.air then
+		local held = jumpAt - (b.chargeFrom or jumpAt)
+		task.jumpAt = nil
+		local air = BotDriver.takeOff(
+			b,
+			a,
+			jumpAt,
+			math.min(charge, held / chargeTime + 1e-9),
+			task.running == true,
+			task.kind == "block",
+			task.kind == "attack" or task.kind == "jumpserve"
+		)
+		stepAir(b, a, air, g) -- the rest of the frame on the arc
+	elseif diveAt then
 		task.diveAt = nil
-		if a.diveAllowed(g) then
+		if a.diveAllowed(diveAt) then
 			local dir = task.diveDir or b.facing
-			b.dive = { at = g, dir = dir, start = b.pos, used = false }
+			local start = b.pos
+			b.dive = { at = diveAt, dir = dir, start = start, used = false }
 			b.facing = dir
-			a.dove(g, task.kind == "predive")
+			a.dove(diveAt, task.kind == "predive")
+			local p = DiveMath.predictedRoot(start, dir, g - diveAt) -- the rest of the frame on the lunge
+			b.pos = Vector3.new(p.X, STAND, p.Z)
+			b.vel = Vector3.zero
+		else
+			groundPiece(b, a, plan, useDv, diveAt, g) -- no stamina for it: the rest of the frame on the ground
 		end
 	end
 	if task.kind == "serve" and task.tossAt and g >= task.tossAt then
@@ -320,15 +383,18 @@ function BotDriver.stepBody(b: Body, a: Adapter, gPrev: number, g: number)
 		b.vel = Vector3.zero
 		a.stamina(dt, g, false)
 	else
-		stepGround(b, a, g, dt)
+		stepGround(b, a, gPrev, g)
 	end
 	local task = b.task
-	if task and task.pressAt and g >= task.pressAt and not b.passive then
+	local pressAt = if task and not b.passive then BotDriver.instant(task.pressAt, gPrev, g) else nil
+	if task and pressAt then
+		-- R-066 step 3: the press starts (and its buffer runs) from its planned instant inside the frame; a touch sweep
+		-- clamps its entry to `from` (an entry earlier in the frame = the ball already in the box when the press began)
 		local kind = task.pressKind :: string
 		task.pressAt = nil
-		if a.pressAllowed(task, kind, g) then
-			b.press = { kind = kind, from = g, untilT = g + BotDriver.bufferOf(kind) }
-			a.pressed(kind, g)
+		if a.pressAllowed(task, kind, pressAt) then
+			b.press = { kind = kind, from = pressAt, untilT = pressAt + BotDriver.bufferOf(kind) }
+			a.pressed(kind, pressAt)
 		end
 	end
 	local press = b.press
