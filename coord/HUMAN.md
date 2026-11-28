@@ -52,6 +52,7 @@
 - [ ] (Architect, 2026-11-27 10:40 PM PST) **Studio isn't synced to Rojo.** Coder A found the open place has scripts from before the replay
   work. Rojo is serving on port 34872. In Studio: Plugins → Rojo → **Connect**. Coder A's replay animation check (T-087 step 2) and every
   later Studio test need it.
+- [ ] (T-095 / Coder B, 2026-11-28) **Optional: OK a 400-match cloud sweep?** The parallel runner is built. The VM `net-sim` runs 100 matches in ~2 min (the laptop takes ~3.7 min at 10 workers). A 400-match run is ~8 min of VM time (~$0.05). Reply "OK 400" here and a coder runs `lune run tools/sim_sweep --host --matches 400`; it starts and stops the VM itself. The VM is stopped now.
 
 ## Feel-test notes (human → Architect)
 <!-- After playing SPIKED and our build side by side, write things like:

@@ -6697,3 +6697,67 @@ Client `IncomingReplicationLag` was set back to 0 before Stop.
   buffered start) are still owed.
 - **Checks:** stylua ✅ · selene ✅ · `lune run tests/run` ✅ 904 · rojo build ✅ · `tools/analyze.sh` ✅ 0 errors.
 - **Next for A (A-064):** the R-072 follow-up (draw the ball near a remote toucher one replication interval behind). Claim released.
+
+### T-095 — DONE @ e325c10 + 97d613f; R-078 FIXED @ 00af11f (Coder B)
+**Parallel sim runner `tools/sim_sweep.luau`** (pure parts in `tests/SimSweep.luau`, 17 rows in `tests/SimSweep.spec.luau`).
+- **Local:** splits `--seed0 .. +--matches` into contiguous slices over N `lune run tools/match_record` workers (`<out>/w<k>/`, output in
+  `<out>/w<k>.log`), waits, merges every log **in seed order** into one report: `MatchRecord.report` + the R-054 reach table + the T-094
+  miss table, plus `missing seeds`, `invariant fails`, `failed workers` (worker, seed range, exit code) and a **report hash**
+  (`MatchLog.hash` of the stats lines). Written to `<out>/report.txt`; exit 1 if a seed is missing or a worker failed.
+  - `--workers`: default min(10, cores − 1), an explicit value is still capped at cores − 1, never more than matches.
+  - Options: `--matches --seed0 --workers --length --fps --difficulty --team --latency --params <tune.json> --arg name=value` (phase=,
+    aimcommit=, stillpoint=), `--out`, `--resume` (runs only the seeds with no log yet, balanced over the workers; refuses a non-empty
+    `--out` without it).
+  - Warns when `lune run tests/run` is running anywhere on the machine (rule 6b; Windows `Win32_Process`, Linux `pgrep`). It fired once in
+    my runs, when Coder A's suite was running in the other clone.
+- **match_record:** new `latency=<s>` and `params=<file>` (JSON of TuneList paths → numbers; anything else exits 2). Both go into the
+  header (`latency`, `tune` = the effective clamped values); `MatchRecord.record` applies `tune` on top of the current overrides for that
+  match only and restores them after; `optionsOf` carries both, so `match_replay` reproduces them (row: replay OK, Tune restored). Logs
+  without them are byte-identical to before (nil fields aren't encoded).
+- **`--host[=<vm>]` (cloud VM, item 5):** reads `.simhost`; refuses an unpushed commit (`git branch -r --contains`), warns about
+  uncommitted changes; starts a TERMINATED VM only with `allow_start=true` (backoff up to 10 min, then waits up to 3 min for sshd). It
+  uploads a generated bash script (no cmd / ssh quoting) and runs it as `sudo -iu sim bash /tmp/…sh`. The script does: fetch → detached
+  checkout of the exact sha → `rokit install --no-trust-check` → the same sweep with `--all-cores` → tar (packed even if the sweep failed)
+  → back to `main` on exit (so the boot pull keeps working). Then it scp's the tar back to `.cache/sweeps/<sha>/<tag>-remote`. A dropped run
+  is checked with `describe`: a restart if TERMINATED, else a 20 s wait, then a `--resume` retry (3 attempts). After that, any missing
+  seeds finish locally and the merge runs locally (same commit → the same hash).
+- **R-078 (folded in):** the VM lifecycle is `SimSweep.withVm(runner, …)` with gcloud / wait / clock / log injected. On every exit
+  (result, early return such as the params-upload failure, a thrown error), a VM this call started is stopped once, then the error is
+  re-raised. `ctx.started` is set before the first start command, and a mid-run restart counts too. `--no-stop` prints a loud
+  "STILL RUNNING … gcloud compute instances stop" reminder. Rows (stubbed gcloud): params failure → 1 stop; error → 1 stop + same error;
+  already running → 0 stops (and a mid-run restart → 1); `--no-stop` → 0 stops + reminder; no allow_start → never started, body not run.
+- **Not done (per spec):** the GitHub Actions `sim-sweep.yml` (item 3: "no longer needed; skip it unless the human asks").
+- **Deviation:** `--host` stays an explicit flag, not automatic for big sweeps. Choosing a host silently would start a billed VM; the
+  numbers below say "use `--host` from ~50 matches up". Say if you want it automatic above a match count.
+
+**Pass**
+- **Merged = sum of singles:** the 100 logs of the N = 10 run summarised one by one and added up vs `summarise(all)`: 40 count keys, **0
+  differences**. Also a spec row (2 matches, additive + order-independent + the hash changes with the set).
+- **Determinism across worker counts and hosts:** 100 set-length matches, seeds 1–100, 60 fps, 6v6, @ e325c10: **report hash `d5621373`
+  at laptop N = 1 / 2 / 4 / 8 / 10 and on the VM at N = 1 / 8.** With params + latency (4 × 3 rallies): `a5a837fe` locally (N = 1, 2) and on
+  the VM @ 00af11f.
+- **Times (100 set-length matches, 4565 rallies):**
+
+| host | N | wall | speed-up vs N = 1 |
+|---|---|---|---|
+| laptop (20 logical, Coder A active in the other clone) | 1 | 1943.5 s | 1.0× |
+| laptop | 2 | 903.1 s | 2.2× |
+| laptop | 4 | 419.1 s | 4.6× |
+| laptop | 8 | 263.1 s | 7.4× |
+| laptop | 10 | **221.7 s** | 8.8× |
+| VM `net-sim` t2d-standard-8 | 1 | 830.8 s | 1.0× (2.3× faster per core than the laptop) |
+| VM | 8 (all vCPUs) | **112.3 s** | 7.4× |
+
+  - VM overhead is about 10 s per run (upload, install, tar, scp back), plus about 1–2 min to boot from TERMINATED. **The VM is the faster
+    host for ≥ ~50 matches; the laptop at N = 10 for small runs.** (My first VM run burned one attempt because the VM wasn't ready for ssh
+    yet → fixed in 97d613f with the sshd wait; the smoke afterwards needed 1 attempt.)
+  - VM use this iteration: two 100-match runs plus one 4-match smoke, about 25 min of VM time in total. The VM is **TERMINATED** now, and I
+    checked. Between my two benchmark runs I used `--no-stop` on purpose. The second run hadn't started the VM, so it correctly didn't
+    stop it, and I stopped it by hand.
+- **Studio fps during a 10-worker sweep:** not measured, because lane B doesn't touch Studio → **owed (lane A)**: read Studio's fps while
+  `lune run tools/sim_sweep --matches 30` runs. My own coder window stayed responsive throughout.
+- **400-match cloud run:** only if the human OKs it (HUMAN.md).
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · analyze.sh ✅ (only the known PlaceOwner deprecation) · `lune run tests/run` 78 specs, 908
+  passed, 0 failed ✅ · rojo build ✅.
+- **Usage:** `lune run tools/sim_sweep --matches 60` (laptop) · `lune run tools/sim_sweep --host --matches 400` (VM, push first).
+- **Next for B:** T-098 (shared BotDriver + R-066 fix), as queued. Claim released.
