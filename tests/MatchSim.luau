@@ -395,7 +395,7 @@ export type Sim = {
 	events: { string }?, -- T-084: encoded MatchLog event lines (nil = not recording)
 	-- R-054 step 1: every bot's root when the current (non-spike) ball passed its apex (recording only).
 	peak: { version: number, t: number, pos: { [number]: Vector3 } }?,
-	commit: { version: number, at: number, done: boolean }?, -- T-090: the defence's take-off commit on the live set
+	commit: BotDriver.CommitState?, -- T-090: the defence's take-off commit on the live set (T-098: BotDriver.commitCheck)
 	audit: Audit?, -- T-094: the receiving team's view of the live ball since the last accepted touch (recording only)
 	onEvent: ((line: string, index: number) -> ())?, -- T-084: called per event (the replay stops at a mismatch)
 	onFrame: ((sim: Sim) -> ())?, -- T-086: called at the end of every frame (ReplayTrack fidelity test)
@@ -1826,84 +1826,91 @@ local function replan(sim: Sim)
 	end
 end
 
--- T-090 spec 2: when an opponent takes off under a live set (visible), each defending team commits once per ball,
--- BotBrain.commitDelay after it first saw the take-off.
-local function commitCheck(sim: Sim)
-	local ball = sim.ball
-	if not ball or ball.kind ~= "Set" or sim.opts.teamSize ~= 6 or sim.pick then
-		return
+-- T-098 step 3: the sim's side of BotDriver.commitCheck (T-090 spec 2: the defence commits once per set, after it
+-- saw the take-off). One adapter per sim; the commit state lives in sim.commit.
+local checkAdapters: { [Sim]: BotDriver.CheckAdapter } = setmetatable({} :: any, { __mode = "k" })
+
+local function checkAdapterOf(sim: Sim): BotDriver.CheckAdapter
+	local cached = checkAdapters[sim]
+	if cached then
+		return cached
 	end
-	local attacking = (sim.rally :: any).possession
-	if attacking == nil then
-		return
-	end
-	local airborne = false
-	for _, b in sim.bots do
-		if b.team == attacking and b.air and b.id ~= ball.toucher then
-			airborne = true
-		end
-	end
-	if not airborne then
-		return
-	end
-	local team = other(attacking)
-	local c = sim.commit
-	if c and c.version == ball.version then
-		if c.done or sim.game < c.at then
-			return
-		end
-	else
-		sim.commit =
-			{ version = ball.version, at = sim.game + BotBrain.commitDelay(level(sim)), done = false }
-		if BotBrain.commitDelay(level(sim)) > 0 then
-			return
-		end
-	end
-	local w: BotBrain.World = {
-		now = sim.game,
-		dt = sim.dt,
-		traj = ball.traj,
-		plan = ball.plan,
-		kind = ball.kind,
-		toucher = ball.toucher,
-		rally = sim.rally :: any,
-		bots = view(sim),
-		oneVsOne = oneVsOne(sim),
-		rng = sim.rng,
-		difficulty = level(sim),
-	}
-	local hitter = BotBrain.attackTakeoff(w, team)
-	if not hitter then
-		return
-	end
-	local cm = sim.commit :: any
-	cm.done = true
-	local blocking: { [number]: BotTeam.BlockView } = {}
-	for _, b in sim.bots do
-		if b.team == team and b.task and b.task.kind == "block" then
-			blocking[b.id] = { pos = b.task.goal, top = BotBrain.blockTop(b.task.jumpCharge or 1) }
-		end
-	end
-	local tasks, odds = BotBrain.commitDefence(w, team, hitter, blocking)
-	bump(sim, "reads")
-	local top = if odds and odds[1] then odds[1] else nil
-	emit(sim, "read", {
-		team = team,
-		hitter = hitter.id,
-		cell = if top then top.cell else nil,
-		p = if top then top.p else nil,
-		lanes = if odds then #odds else 0,
-	})
-	for id, task in tasks do
-		local b = sim.byId[id]
-		if not (b.air or b.dive or b.chargeFrom) then
-			b.press = nil
-			b.stance = false
-			b.task = task
+	local a: BotDriver.CheckAdapter = {
+		ball = function(): (any?, string?, number?)
+			local ball = sim.ball
+			if not ball or sim.opts.teamSize ~= 6 or sim.pick then
+				return nil, nil, nil
+			end
+			return ball.version, ball.kind, ball.toucher
+		end,
+		possession = function(): string?
+			return (sim.rally :: any).possession
+		end,
+		attackerAirborne = function(attacking: string, toucher: number?): boolean
+			for _, b in sim.bots do
+				if b.team == attacking and b.air and b.id ~= toucher then
+					return true
+				end
+			end
+			return false
+		end,
+		team = function(team: string): { [number]: BotDriver.Body }
+			local out: { [number]: BotDriver.Body } = {}
+			for _, b in sim.bots do
+				if b.team == team then
+					out[b.id] = b
+				end
+			end
+			return out
+		end,
+		delay = function(_team: string): number
+			return BotBrain.commitDelay(level(sim))
+		end,
+		world = function(_team: string): BotBrain.World
+			local ball = sim.ball :: Ball
+			return {
+				now = sim.game,
+				dt = sim.dt,
+				traj = ball.traj,
+				plan = ball.plan,
+				kind = ball.kind,
+				toucher = ball.toucher,
+				rally = sim.rally :: any,
+				bots = view(sim),
+				oneVsOne = oneVsOne(sim),
+				rng = sim.rng,
+				difficulty = level(sim),
+			}
+		end,
+		read = function(team: string, hitter: BotBrain.BotView, odds: { BotTeam.LaneOdd }?)
+			bump(sim, "reads")
+			local top = if odds and odds[1] then odds[1] else nil
+			emit(sim, "read", {
+				team = team,
+				hitter = hitter.id,
+				cell = if top then top.cell else nil,
+				p = if top then top.p else nil,
+				lanes = if odds then #odds else 0,
+			})
+		end,
+		assigned = function(id: number, task: Task)
 			bump(sim, if task.kind == "predive" then "preDivePlans" else "commits")
 			emit(sim, "decision", { bot = id, action = task.kind, params = task })
-		end
+		end,
+	}
+	checkAdapters[sim] = a
+	return a
+end
+
+MatchSim.checkAdapter = checkAdapterOf -- tests/BotDriver.spec: the defence-commit parity rows
+
+local function commitCheck(sim: Sim)
+	local st = sim.commit
+	if not st then
+		st = BotDriver.newCommitState()
+		sim.commit = st
 	end
+	BotDriver.commitCheck(checkAdapterOf(sim), st, sim.game)
 end
 
 local function toss(sim: Sim, b: Bot, task: Task)

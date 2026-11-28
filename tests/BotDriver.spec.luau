@@ -10,6 +10,12 @@
 --   * the contact window is the adapter's frame (60 / 144 fps), every view read at `now`;
 --   * same result as the old inline commit (attackAim on the same inputs); the rng stream is read per commit;
 --   * MatchSim's real AimAdapter: no ball / a pick -> no commits; sim.dt is the frame.
+-- T-098 step 3: BotDriver.commitCheck (T-090's defence commit), on a real 6v6 take-off snapshot from MatchSim:
+--   * the delay arms on first sight, commits once at the armed instant, a new ball re-arms; delay 0 commits at once;
+--   * the tasks = commitDefence on the same world with our own block view; press / stance cleared; hooks once each;
+--   * busy (air / dive / charge) and passive bodies keep their task;
+--   * no arming without a Set / ball / possession / airborne attacker / a body on our team; no hitter read = retry;
+--   * MatchSim's real CheckAdapter: 1v1 / a pick -> no ball; the team map; the sim's level sets the delay.
 
 local BotBrain = require("../src/shared/BotBrain")
 local BotDriver = require("../src/shared/BotDriver")
@@ -348,6 +354,127 @@ local function hitter(contactAt: number): Body
 	local b = newBody(Vector3.new(3, STAND, 2))
 	b.task = attackTask(contactAt)
 	return b
+end
+
+-- T-098 step 3: the first frame of a real 6v6 rally (seed 8500, difficulty 1) where the defence sees an attacker in the
+-- air under the set and BotBrain.attackTakeoff reads it. Cached: the world's views are copies, the trajectory immutable.
+type Snap = { w: BotBrain.World, team: string, hitter: BotBrain.BotView, toucher: number? }
+local snapCache: Snap? = nil
+local function takeoffSnap(): Snap
+	if snapCache then
+		return snapCache
+	end
+	local sim = MatchSim.new({ fps = 60, teamSize = 6, seed = 8500, difficulty = 1 })
+	local got: Snap? = nil
+	sim.onFrame = function(s: any)
+		local ball = s.ball
+		local attacking = (s.rally :: any).possession
+		if got or not ball or ball.kind ~= "Set" or attacking == nil then
+			return
+		end
+		local a = MatchSim.checkAdapter(s)
+		if a.attackerAirborne(attacking, ball.toucher) then
+			local team = if attacking == "A" then "B" else "A"
+			local w = a.world(team)
+			local h = BotBrain.attackTakeoff(w, team)
+			if h then
+				got = { w = w, team = team, hitter = h, toucher = ball.toucher }
+			end
+		end
+	end
+	for _ = 1, 6 do
+		MatchSim.rally(sim)
+		if got then
+			break
+		end
+	end
+	assert(got, "no take-off under a set in 6 rallies")
+	snapCache = got
+	return got
+end
+
+-- A copy of the snapshot's world with its own rng stream (commitDefence may draw), so two calls see the same inputs.
+-- airborne = false: nobody shows in the air (attackTakeoff reads no hitter).
+local function worldCopy(w: BotBrain.World, airborne: boolean?): BotBrain.World
+	local c = table.clone(w)
+	c.rng = BotBrain.rng(77)
+	if airborne == false then
+		local bots = {}
+		for _, v in w.bots do
+			local o = table.clone(v)
+			o.airborne = false
+			table.insert(bots, o)
+		end
+		c.bots = bots
+	end
+	return c
+end
+
+type CheckOpts = {
+	key: any?,
+	kind: string?,
+	possession: string?,
+	airborne: boolean,
+	delay: number,
+	empty: boolean?, -- no body on the defending team
+	grounded: boolean?, -- the world shows nobody in the air
+}
+type CheckLog = { worlds: number, reads: { string }, assigned: { [number]: string } }
+
+-- A stub CheckAdapter over the snapshot: fresh bodies for the defending team (on base at their seen spots).
+local function checkRig(snap: Snap, opts: CheckOpts): (BotDriver.CheckAdapter, { [number]: Body }, CheckLog)
+	local bodies: { [number]: Body } = {}
+	if not opts.empty then
+		for _, v in snap.w.bots do
+			if v.team == snap.team then
+				local b = newBody(v.pos)
+				b.side = v.side
+				b.task = { kind = "base", goal = v.pos, goalAt = 0, facing = v.facing }
+				bodies[v.id] = b
+			end
+		end
+	end
+	local log: CheckLog = { worlds = 0, reads = {}, assigned = {} }
+	local a: BotDriver.CheckAdapter = {
+		ball = function(): (any?, string?, number?)
+			return opts.key, opts.kind, snap.toucher
+		end,
+		possession = function(): string?
+			return opts.possession
+		end,
+		attackerAirborne = function(_attacking: string, _toucher: number?): boolean
+			return opts.airborne
+		end,
+		team = function(team: string): { [number]: Body }
+			return if team == snap.team then bodies else {}
+		end,
+		delay = function(_team: string): number
+			return opts.delay
+		end,
+		world = function(_team: string): BotBrain.World
+			log.worlds += 1
+			return worldCopy(snap.w, if opts.grounded then false else nil)
+		end,
+		read = function(team: string, hitter: BotBrain.BotView, _odds: { any }?)
+			table.insert(log.reads, team .. ":" .. hitter.id)
+		end,
+		assigned = function(id: number, task: Task)
+			log.assigned[id] = task.kind
+		end,
+	}
+	return a, bodies, log
+end
+
+local function attackerOf(team: string): string
+	return if team == "A" then "B" else "A"
+end
+
+local function count(t: { [any]: any }): number
+	local n = 0
+	for _ in t do
+		n += 1
+	end
+	return n
 end
 
 return function(test)
@@ -836,4 +963,210 @@ return function(test)
 			expect.truthy(traj == saved.traj and version == saved.version, "the live ball")
 		end
 	end)
+
+	test(
+		"commitCheck: the delay arms on first sight, commits once at the armed instant; a new ball re-arms",
+		function()
+			local snap = takeoffSnap()
+			local opts: CheckOpts = {
+				key = "set1",
+				kind = "Set",
+				possession = attackerOf(snap.team),
+				airborne = true,
+				delay = 0.2,
+			}
+			local a, _bodies, log = checkRig(snap, opts)
+			local st = BotDriver.newCommitState()
+			local g = snap.w.now
+			expect.equal(BotDriver.commitCheck(a, st, g), false, "first sight only arms")
+			expect.equal(st.key, "set1")
+			expect.near(st.at, g + 0.2, 1e-12)
+			expect.equal(log.worlds, 0, "no read while waiting")
+			expect.equal(BotDriver.commitCheck(a, st, g + 0.2 - 1e-6), false, "still waiting")
+			expect.equal(BotDriver.commitCheck(a, st, g + 0.2), true, "commits at the armed instant")
+			expect.equal(st.done, true)
+			expect.equal(#log.reads, 1)
+			expect.equal(log.reads[1], snap.team .. ":" .. snap.hitter.id, "the hitter attackTakeoff reads")
+			expect.equal(BotDriver.commitCheck(a, st, g + 1), false, "once per ball")
+			expect.equal(log.worlds, 1)
+			opts.key = "set2"
+			expect.equal(BotDriver.commitCheck(a, st, g + 1), false, "a new ball re-arms")
+			expect.equal(st.done, false)
+			expect.near(st.at, g + 1.2, 1e-12)
+			opts.delay = 0
+			opts.key = "set3"
+			expect.equal(BotDriver.commitCheck(a, st, g + 2), true, "delay 0 commits on first sight")
+			expect.equal(#log.reads, 2)
+		end
+	)
+
+	test(
+		"commitCheck = commitDefence on the same world with our block view; press / stance cleared",
+		function()
+			local snap = takeoffSnap()
+			local a, bodies, log = checkRig(
+				snap,
+				{ key = 1, kind = "Set", possession = attackerOf(snap.team), airborne = true, delay = 0 }
+			)
+			-- one of ours already blocks in front of the hitter: the commit must plan around it
+			local blockerId: number? = nil
+			for id, b in bodies do
+				if blockerId == nil or id < blockerId then
+					blockerId = id
+				end
+				b.press = { kind = "Receive", from = 0, untilT = 1 }
+				b.stance = true
+			end
+			local bid = blockerId :: number
+			local side = bodies[bid].side
+			local goal = Vector3.new(side * 1, STAND, snap.hitter.pos.Z)
+			bodies[bid].task =
+				{ kind = "block", goal = goal, goalAt = 0, facing = BotBrain.netFacing(side), jumpCharge = 1 }
+			local blocking = { [bid] = { pos = goal, top = BotBrain.blockTop(1) } }
+			local expected = BotBrain.commitDefence(worldCopy(snap.w), snap.team, snap.hitter, blocking)
+			local unblocked = BotBrain.commitDefence(worldCopy(snap.w), snap.team, snap.hitter, {})
+			local function sig(t: { [number]: Task }): string
+				local o = {}
+				for id, task in t do
+					table.insert(o, `{id}:{task.kind}:{task.goal}`)
+				end
+				table.sort(o)
+				return table.concat(o, "|")
+			end
+			expect.truthy(sig(expected) ~= sig(unblocked), "setup: the block view changes the commit")
+			expect.truthy(count(expected) > 0, "setup: the commit retasks someone")
+			expect.equal(BotDriver.commitCheck(a, BotDriver.newCommitState(), snap.w.now), true)
+			for id, b in bodies do
+				local want = expected[id]
+				if want then
+					local got = b.task :: Task
+					expect.equal(got.kind, want.kind, `bot {id} kind`)
+					expect.vecNear(got.goal, want.goal, 1e-9, `bot {id} goal`)
+					expect.equal(b.press, nil, `bot {id} press cleared`)
+					expect.equal(b.stance, false, `bot {id} stance cleared`)
+					expect.equal(log.assigned[id], want.kind, `bot {id} assigned hook`)
+				else
+					expect.truthy(b.press ~= nil and b.stance, `bot {id} untouched`)
+					expect.equal(log.assigned[id], nil, `bot {id} no hook`)
+				end
+			end
+			expect.equal(count(log.assigned), count(expected))
+			expect.equal(#log.reads, 1)
+		end
+	)
+
+	test("commitCheck: bodies in the air / diving / charging / passive keep their task", function()
+		local snap = takeoffSnap()
+		local expected = BotBrain.commitDefence(worldCopy(snap.w), snap.team, snap.hitter, {})
+		local ids = {}
+		for id in expected do
+			table.insert(ids, id)
+		end
+		table.sort(ids)
+		expect.truthy(#ids > 0, "setup: someone is retasked")
+		for _, busy in { "air", "dive", "charge", "passive" } do
+			local a, bodies, log = checkRig(
+				snap,
+				{ key = 1, kind = "Set", possession = attackerOf(snap.team), airborne = true, delay = 0 }
+			)
+			local b = bodies[ids[1]]
+			local before = b.task
+			if busy == "air" then
+				b.air = {
+					t0 = 0,
+					start = b.pos,
+					hvel = Vector3.zero,
+					vy0 = 10,
+					landAt = 1,
+					block = false,
+					spike = false,
+				}
+			elseif busy == "dive" then
+				b.dive = { at = 0, dir = Vector3.xAxis, start = b.pos, used = false }
+			elseif busy == "charge" then
+				b.chargeFrom = 0
+			else
+				b.passive = true
+			end
+			expect.equal(BotDriver.commitCheck(a, BotDriver.newCommitState(), snap.w.now), true, busy)
+			expect.truthy(b.task == before, `{busy}: task kept`)
+			expect.equal(log.assigned[ids[1]], nil, `{busy}: no hook`)
+			expect.equal(count(log.assigned), #ids - 1, `{busy}: the others still commit`)
+		end
+	end)
+
+	test(
+		"commitCheck: no arming without a set / ball / possession / airborne attacker / our body; no read = retry",
+		function()
+			local snap = takeoffSnap()
+			local att = attackerOf(snap.team)
+			local cases: { [string]: CheckOpts } = {
+				["no ball"] = { key = nil, kind = "Set", possession = att, airborne = true, delay = 0.3 },
+				["not a set"] = { key = 1, kind = "Receive", possession = att, airborne = true, delay = 0.3 },
+				["no possession"] = { key = 1, kind = "Set", possession = nil, airborne = true, delay = 0.3 },
+				["nobody in the air"] = {
+					key = 1,
+					kind = "Set",
+					possession = att,
+					airborne = false,
+					delay = 0.3,
+				},
+				["no body of ours"] = {
+					key = 1,
+					kind = "Set",
+					possession = att,
+					airborne = true,
+					delay = 0.3,
+					empty = true,
+				},
+			}
+			for name, opts in cases do
+				local a, _bodies, log = checkRig(snap, opts)
+				local st = BotDriver.newCommitState()
+				expect.equal(BotDriver.commitCheck(a, st, snap.w.now), false, name)
+				expect.equal(st.key, nil, `{name}: not armed`)
+				expect.equal(log.worlds, 0, `{name}: no read`)
+			end
+			local opts: CheckOpts =
+				{ key = 1, kind = "Set", possession = att, airborne = true, delay = 0, grounded = true }
+			local a, _bodies, log = checkRig(snap, opts)
+			local st = BotDriver.newCommitState()
+			expect.equal(BotDriver.commitCheck(a, st, snap.w.now), false, "attackTakeoff reads no hitter")
+			expect.equal(st.done, false, "not done")
+			expect.equal(#log.reads, 0)
+			opts.grounded = false
+			expect.equal(BotDriver.commitCheck(a, st, snap.w.now + DT), true, "retried next frame")
+		end
+	)
+
+	test(
+		"MatchSim's CheckAdapter: 1v1 / a pick -> no ball; the team map; the sim's level sets the delay",
+		function()
+			local one = MatchSim.new({ fps = 60, teamSize = 1, seed = 1 })
+			local a1 = MatchSim.checkAdapter(one)
+			one.ball = {} :: any
+			expect.equal((a1.ball()), nil, "1v1: no defence commit")
+			local sim = MatchSim.new({ fps = 60, teamSize = 6, seed = 1, difficulty = 0.25 })
+			local a = MatchSim.checkAdapter(sim)
+			expect.truthy(MatchSim.checkAdapter(sim) == a, "cached per sim")
+			sim.ball = nil
+			expect.equal((a.ball()), nil, "no ball")
+			sim.ball = { version = 9, kind = "Set", toucher = 3 } :: any
+			local key, kind, toucher = a.ball()
+			expect.truthy(
+				key == 9 and kind == "Set" and toucher == 3,
+				"the live ball's version / kind / toucher"
+			)
+			sim.pick = {} :: any
+			expect.equal((a.ball()), nil, "a pick in progress")
+			sim.pick = nil
+			local mine = a.team("B")
+			expect.equal(count(mine), 6)
+			for id, b in mine do
+				expect.truthy(sim.byId[id] == b and (b :: any).team == "B", `id {id}`)
+			end
+			expect.near(a.delay("A"), BotBrain.commitDelay(0.25), 1e-12)
+			expect.truthy(a.delay("A") > 0, "setup: a delay at this level")
+		end
+	)
 end

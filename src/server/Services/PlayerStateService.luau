@@ -480,6 +480,13 @@ function PlayerStateService:GetZoneMultipliers(player: Actor, t: number?): Zone.
 	return if state then Zone.multipliers(state.zone, t or now()) else nil
 end
 
+-- T-098: whether this player's Zone is active at `t` (default now): the dive cost rule (DiveMath.canAfford) both bot
+-- drivers share.
+function PlayerStateService:IsZoneActive(player: Actor, t: number?): boolean
+	local state = states[player]
+	return state ~= nil and Zone.isActive(state.zone, t or now())
+end
+
 -- Call on every ball touch by this player (any kind).
 function PlayerStateService:AddTouch(player: Actor)
 	local state = states[player]

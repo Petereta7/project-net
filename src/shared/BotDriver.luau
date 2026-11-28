@@ -8,7 +8,11 @@
 -- (or run up), start the jump charge, take off, dive, toss, start / expire the touch press.
 --
 -- Step 2: `commitAim`, A-054's aim commit of one hitter whose attack is due (BotBrain.aimCommitDue): the cell it
--- picks from what it sees then, through an `AimAdapter`. (commitCheck and the replan move here in later steps.)
+-- picks from what it sees then, through an `AimAdapter`.
+--
+-- Step 3: `commitCheck`, T-090's defence commit: once per set, BotBrain.commitDelay after the defending team first
+-- sees an attacker take off under it, the team reads the hitter and commits (block cover / cells / pre-dive),
+-- through a `CheckAdapter`. (The replan moves here in step 4.)
 --
 -- Where the two old copies differed, this is what both drivers now do (one rule each, the game's, which is the one
 -- the planner already assumes):
@@ -19,7 +23,9 @@
 --   * a dive needs the stamina for it (adapter.diveAllowed), and never starts in the air;
 --   * a dive's root stays at standing height;
 --   * the aim commit's contact window (BotBrain.commitContactTimes) is one *frame* of the driver (adapter.frameDt);
---     the game used a fixed 1/60.
+--     the game used a fixed 1/60;
+--   * the defence commit's delay is the defending team's level (the sim used one level for both teams), it needs a
+--     body on the defending team, and it never retasks a passive body (both no-ops in the sim's 6v6 rows).
 
 local BotBrain = require("./BotBrain")
 local BotTeam = require("./BotTeam")
@@ -386,6 +392,80 @@ function BotDriver.commitAim(b: Body, a: AimAdapter, g: number): boolean
 		{ at = g, version = version, traj = traj, cell = cell, aim = aim, yaw = yaw, margin = margin }
 	task.aimCommit = commit
 	a.committed(commit, { tc = tc, cell = cell, margin = margin, lead = (task.contactAt :: number) - g })
+	return true
+end
+
+-- Step 3: the defence commit (T-090 spec 2). One per driver (the hooks close over the driver's state).
+export type CheckAdapter = {
+	-- the live ball: a key that changes on every new trajectory (ball version / trajectory identity), its touch kind
+	-- and toucher; nil = no commits now (no ball, a Stillpoint pick, not 6v6)
+	ball: () -> (any?, string?, number?),
+	possession: () -> string?, -- the attacking team (rally possession)
+	attackerAirborne: (attacking: string, toucher: number?) -> boolean, -- anyone of `attacking` but the toucher in the air
+	team: (team: string) -> { [number]: Body }, -- the driver's bodies on `team` by id
+	delay: (team: string) -> number, -- BotBrain.commitDelay at `team`'s level
+	world: (team: string) -> BotBrain.World, -- the planner's world now (the live ball)
+	read: (team: string, hitter: BotBrain.BotView, odds: { BotTeam.LaneOdd }?) -> (), -- after the hitter is read
+	assigned: (id: number, task: Task) -> (), -- after a body took its commit task
+}
+
+-- The defence commit's memory: which ball it is waiting on, from when, and whether it already committed.
+export type CommitState = { key: any?, at: number, done: boolean }
+
+function BotDriver.newCommitState(): CommitState
+	return { key = nil, at = 0, done = false }
+end
+
+-- T-090 spec 2: when an attacker (not the setter) takes off under a live set, the defending team's bodies commit once
+-- per set, BotBrain.commitDelay after the take-off was first seen: the hitter read from visible state
+-- (BotBrain.attackTakeoff), then commitDefence around our own block. A body in the air, diving, charging a jump or
+-- passive keeps its task. Returns whether it committed.
+function BotDriver.commitCheck(a: CheckAdapter, st: CommitState, g: number): boolean
+	local key, kind, toucher = a.ball()
+	local attacking = a.possession()
+	if key == nil or kind ~= "Set" or attacking == nil then
+		return false
+	end
+	local team = if attacking == "A" then "B" else "A"
+	local mine = a.team(team)
+	if next(mine) == nil or not a.attackerAirborne(attacking, toucher) then
+		return false
+	end
+	if st.key == key then
+		if st.done or g < st.at then
+			return false
+		end
+	else
+		local delay = a.delay(team)
+		st.key, st.at, st.done = key, g + delay, false
+		if delay > 0 then
+			return false
+		end
+	end
+	local w = a.world(team)
+	local hitter = BotBrain.attackTakeoff(w, team)
+	if not hitter then
+		return false
+	end
+	st.done = true
+	local blocking: { [number]: BotTeam.BlockView } = {}
+	for id, b in mine do
+		local task = b.task
+		if task and task.kind == "block" then
+			blocking[id] = { pos = task.goal, top = BotBrain.blockTop(task.jumpCharge or 1) }
+		end
+	end
+	local tasks, odds = BotBrain.commitDefence(w, team, hitter, blocking)
+	a.read(team, hitter, odds)
+	for id, task in tasks do
+		local b = mine[id]
+		if b and not b.passive and not (b.air or b.dive or b.chargeFrom) then
+			b.press = nil
+			b.stance = false
+			b.task = task
+			a.assigned(id, task)
+		end
+	end
 	return true
 end
 

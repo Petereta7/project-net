@@ -201,7 +201,7 @@ local rng: BotBrain.Rng = BotBrain.rng(Config.Bot.Seed)
 local lastT: number? = nil
 local planned: Traj? = nil -- the trajectory the current tasks were planned for
 -- T-090: the defence's take-off commit on the live set (once per trajectory, BotBrain.commitDelay after the take-off)
-local commitState: { traj: Traj?, at: number, done: boolean } = { traj = nil, at = 0, done = false }
+local commitState: BotDriver.CommitState = BotDriver.newCommitState()
 local rally: Rules.RallyState = Rules.newRally(OPP_TEAM)
 local score: Rules.Score = Rules.newScore()
 local pendingFault: { team: string, fault: string }? = nil
@@ -1093,78 +1093,73 @@ end
 
 local BALL_TASKS = { receive = true, free = true, dive = true, set = true, backup = true, predive = true }
 
--- T-090 spec 2 (same rule as MatchSim.commitCheck): when an attacker takes off under a live set (visible), the defending
--- team's bots commit once per set, BotBrain.commitDelay after the take-off was first seen.
+-- T-098 step 3: the game's side of BotDriver.commitCheck (T-090 spec 2: when an attacker takes off under a live set,
+-- the defending team's bots commit once per set, BotBrain.commitDelay after the take-off was first seen). The ball key
+-- is the live trajectory; humans the server sees in the air count as attackers.
+local checkAdapter: BotDriver.CheckAdapter = {
+	ball = function(): (any?, string?, number?)
+		if teamSize ~= 6 then
+			return nil, nil, nil
+		end
+		local traj = BallService:GetLiveTrajectory()
+		local kind, toucher = BallService:GetLiveTouch()
+		if not traj then
+			return nil, nil, nil
+		end
+		return traj, kind, toucher
+	end,
+	possession = function(): string?
+		return (rally :: any).possession
+	end,
+	attackerAirborne = function(attacking: string, toucher: number?): boolean
+		for _, b in bodies do
+			if b.team == attacking and b.air ~= nil and b.bot.UserId ~= toucher then
+				return true
+			end
+		end
+		for _, hv in humanViews() do
+			if hv.team == attacking and hv.airborne and hv.id ~= toucher then
+				return true
+			end
+		end
+		return false
+	end,
+	team = function(team: string): { [number]: BotDriver.Body }
+		local out: { [number]: BotDriver.Body } = {}
+		for _, b in bodies do
+			if b.team == team then
+				out[b.bot.UserId] = b
+			end
+		end
+		return out
+	end,
+	delay = function(team: string): number
+		return BotBrain.commitDelay(levelOf(team))
+	end,
+	world = function(team: string): BotBrain.World
+		local kind, toucher = BallService:GetLiveTouch()
+		return world(BallService:GetLiveTrajectory() :: Traj, kind :: string, toucher, team)
+	end,
+	-- T-099: the same `read` + per-task `decision` events the sim records (the heat map's read cell; the commit-time
+	-- pre-dive share, A's R-070 Studio note).
+	read = function(team: string, hitter: BotBrain.BotView, odds: { BotTeam.LaneOdd }?)
+		local top = if odds and odds[1] then odds[1] else nil
+		RecorderService:Emit("read", {
+			team = team,
+			hitter = hitter.id,
+			cell = if top then top.cell else nil,
+			p = if top then top.p else nil,
+			lanes = if odds then #odds else 0,
+		})
+	end,
+	assigned = function(id: number, task: BotBrain.Task)
+		bump(if task.kind == "predive" then "preDivePlans" else "commits")
+		RecorderService:Emit("decision", { bot = id, action = task.kind, params = task })
+	end,
+}
+
 local function commitCheck()
-	if teamSize ~= 6 then
-		return
-	end
-	local traj = BallService:GetLiveTrajectory()
-	local kind, toucher = BallService:GetLiveTouch()
-	local attacking = (rally :: any).possession
-	if not traj or kind ~= "Set" or attacking == nil then
-		return
-	end
-	local team = if attacking == "A" then "B" else "A"
-	local airborne = false
-	local mine = false
-	for _, b in bodies do
-		airborne = airborne or (b.team == attacking and b.air ~= nil and b.bot.UserId ~= toucher)
-		mine = mine or b.team == team
-	end
-	for _, hv in humanViews() do
-		if hv.team == attacking and hv.airborne and hv.id ~= toucher then
-			airborne = true
-		end
-	end
-	if not airborne or not mine then
-		return
-	end
-	local g = now()
-	if commitState.traj == traj then
-		if commitState.done or g < commitState.at then
-			return
-		end
-	else
-		local delay = BotBrain.commitDelay(levelOf(team))
-		commitState = { traj = traj, at = g + delay, done = false }
-		if delay > 0 then
-			return
-		end
-	end
-	local w = world(traj, kind :: string, toucher, team)
-	local hitter = BotBrain.attackTakeoff(w, team)
-	if not hitter then
-		return
-	end
-	commitState.done = true
-	local blocking: { [number]: BotTeam.BlockView } = {}
-	for _, b in bodies do
-		if b.team == team and b.task and b.task.kind == "block" then
-			blocking[b.bot.UserId] = { pos = b.task.goal, top = BotBrain.blockTop(b.task.jumpCharge or 1) }
-		end
-	end
-	local tasks, odds = BotBrain.commitDefence(w, team, hitter, blocking)
-	-- T-099: the same `read` + per-task `decision` events MatchSim.commitCheck records (the heat map's read cell; the
-	-- commit-time pre-dive share, A's R-070 Studio note).
-	local top = if odds and odds[1] then odds[1] else nil
-	RecorderService:Emit("read", {
-		team = team,
-		hitter = hitter.id,
-		cell = if top then top.cell else nil,
-		p = if top then top.p else nil,
-		lanes = if odds then #odds else 0,
-	})
-	for id, task in tasks do
-		local b = byId(id)
-		if b and not b.passive and not (b.air or b.dive or b.chargeFrom) then
-			b.press = nil
-			b.stance = false
-			b.task = task
-			bump(if task.kind == "predive" then "preDivePlans" else "commits")
-			RecorderService:Emit("decision", { bot = id, action = task.kind, params = task })
-		end
-	end
+	BotDriver.commitCheck(checkAdapter, commitState, now())
 end
 
 local function isTouch(m: Msg): boolean
@@ -1280,9 +1275,8 @@ local function adapterOf(b: Body): BotDriver.Adapter
 			return if staminaOf(b) > 0 then charge else 0
 		end,
 		diveAllowed = function(_g: number): boolean
-			-- the server's own check (PlayerStateService, Stamina.DiveCost x the Zone cost) judges it again on arrival
-			local zone = PlayerStateService:GetZoneMultipliers(b.bot)
-			return staminaOf(b) >= Config.Stamina.DiveCost * (if zone then zone.staminaCost else 1)
+			-- the sim's rule (DiveMath.canAfford); the server's own check (PlayerStateService) judges it again on arrival
+			return DiveMath.canAfford(staminaOf(b), PlayerStateService:IsZoneActive(b.bot))
 		end,
 		takeoff = function(g: number, info: BotDriver.Takeoff)
 			RecorderService:Emit("decision", {
