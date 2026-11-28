@@ -5874,7 +5874,7 @@ takes that foresight away. With the prediction given the same phase, phase 0 num
 - **Studio:** none needed (sim-only diagnosis).
 - **Next for B:** R-070 + R-074 (folds R-065). Claim released.
 
-### R-072 FIXED @ c19483e — measured, then other actors' touches catch up from the drawn ball instead of snapping (Coder A)
+### R-072 FIXED @ 0ef6e25 — measured, then other actors' touches catch up from the drawn ball instead of snapping (Coder A)
 Play Solo, Rojo synced (checked in Edit), I started and stopped Play each time. BotDebug `difficulty 1`, `stillpoint never` (no freezes
 in the timings), `mode Bots6 <me> spectate`. Probes were temporary `execute_luau` hooks (nothing in `src/`): client = the BallTrajectory
 remote + a RenderStep at Camera+5 (after BallRenderer) logging the drawn `Ball` and every bot rig root on the game clock; server = a
@@ -5909,7 +5909,7 @@ once (they're predicted locally anyway). One log line per catch-up: `[NET] Remot
 First try was `inFlight` only. That left 6 snaps out of 40, all low Receive / Dive digs where the drawn old path had already landed
 before the answer arrived. That's what the `landTime > t0` clause is for.
 
-**After (c19483e, 60 fps):** per adoption, the largest per-frame drawn move beyond the new path's own move over the next 0.25 s:
+**After (0ef6e25, 60 fps):** per adoption, the largest per-frame drawn move beyond the new path's own move over the next 0.25 s:
 
 | | touches | adopted after the contact p50 | snaps (first frame jumps > 3 studs onto the path) | worst extra move per frame (p50 / p90 / max) |
 |---|---|---|---|---|
