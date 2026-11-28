@@ -86,3 +86,4 @@ T-091 (smooth bot movement: client interp of 30 Hz bot roots; Studio Pass owed u
 T-091 (smooth bot movement: client interp of 30 Hz bot roots; re-claim, prior claim expired) claimed by A @ 2026-11-28 07:40 local
 R-074 (resumed after the shutdown; uncommitted work on disk) claimed by B @ 2026-11-28 08:00 local
 T-087 step 2 Studio Pass (replay rigs animate, row 3 pose determinism, seek cost, live pose harness regression) claimed by A @ 2026-11-28 08:02 local
+T-103 (CI minutes diet: paths-ignore, concurrency cancel, rokit cache) claimed by B @ 2026-11-28 08:18 PST
