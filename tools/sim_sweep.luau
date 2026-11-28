@@ -217,6 +217,15 @@ local function startVm(host: string, zone: string): boolean
 		print(`sim_sweep: starting {host}`)
 		gcloud({ "compute", "instances", "start", host, "--zone", zone, "--quiet" })
 		if vmStatus(host, zone) == "RUNNING" then
+			-- RUNNING comes before sshd is up: wait (up to 3 min) for a login before the first upload.
+			local t1 = nowMs()
+			while nowMs() - t1 < 180000 do
+				local ok = gcloud({ "compute", "ssh", host, "--zone", zone, "--quiet", "--command", "true" })
+				if ok then
+					break
+				end
+				task.wait(10)
+			end
 			return true
 		end
 		task.wait(wait)
@@ -265,7 +274,7 @@ local function runRemote(o: SimSweep.Options, sha: string): number
 		startedByUs = true
 	end
 
-	local tag = `s{o.seed0}-n{o.matches}-f{o.fps}`
+	local tag = `s{o.seed0}-n{o.matches}-f{o.fps}-w{if o.workers then tostring(o.workers) else "all"}`
 	local remoteOut = `.cache/sweeps/{sha}/{tag}-remote`
 	local localOut = o.out or remoteOut
 	local tar = `sweep-{sha}-{tag}.tgz`
