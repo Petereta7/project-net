@@ -72,3 +72,4 @@ R-064 Studio Pass rows 1-2 (T-089 row 2 forced-aim lag 0/0.1, R-033 touchdown) c
 T-094 step 2 (RecorderService miss event + [NET] Missed reachable ball line, game side) claimed by B @ 2026-11-27 19:36 PST
 A-056 lag 0.1 row (human jumps after a bot's AimCommit and can block it) claimed by A @ 2026-11-27 19:52 local
 T-094 match_record stillpoint=0 switch (Studio parity) claimed by B @ 2026-11-27 20:20 PST
+T-094 Studio miss table (Bots6 spectate 30 rallies, difficulty 1, recorder on; [NET] Missed reachable lines + table vs sim) claimed by A @ 2026-11-27 20:30 local
