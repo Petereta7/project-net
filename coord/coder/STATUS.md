@@ -6452,3 +6452,68 @@ One Play Solo session, which I started and stopped. Rojo synced: Studio's `BotBr
   0 failed ✅ · rojo build ✅. CI down (billing): the local checks are the gate.
 - **Next for A:** T-087 step 3 (A-063 keyframe snapshots + the 5 stale pose-harness targets + the owed T-087 rows in one Studio session),
   plus Studio rows as B lands them. Claim released.
+
+
+### T-099 part 1 — DONE @ f4e4fd8 (heat-map tool + `attack.defenders` + pre-dive fates; pure / sim, no Studio rows) (Coder B)
+- **`tools/heatmap.luau <log dir | logs…> [cell=10] [out=<dir>]`** reads MatchLogs (sim or Studio RecorderService) and writes
+  `<out>/heatmap-A|B.json` + `.svg` (default out `<dir>/heatmap`). It prints each team's ASCII grid, the top 5 cells with their breakdown,
+  the read-but-uncovered share, and the points off the grid.
+  - **Frame** (`src/shared/HeatMap.luau`): depth = studs from the net into the team's half; lateral = studs right of centre as its defenders
+    face the net (A: +Z, B: −Z). Rows run from the net; columns go from the defenders' left to their right. With a 61-stud half, the last
+    band takes in a remainder under half a cell (10 → 6 × 6, last band 11 wide) instead of leaving a 1-stud sliver.
+  - **Per point:** `how` (spike / tip / block kill / ace / free / touched on the grid; error / blockout / fault off it), the hitter's role +
+    pin (thirds of the width, in its own frame), the shot (Feint → tip; Spike → line within 15° of straight, else cross), flight, speed,
+    blockers up (`attack.jumpers`), the conceder's last `read` cell before the hit → distance + same cell, the T-094 miss (reachable /
+    reason / studs), and the nearest defender at contact → landing.
+  - **SVG:** single-hue ramp #EFF6FC → #08306B, counts in cells, the net marked, left / right labelled.
+  - **Split:** `HeatMap` (pure: frame, bands, add, decay, grid, top, breakdown, bounds) is the module part 2's server and part 3's prior
+    will share. Log parsing and the renderers live in `tests/HeatMapLog.luau`, next to MatchRecord.
+- **`attack` event + `defenders`** (`AttackProbe.defenders`): the defending team's roots at contact, by id, airborne bodies on their arc.
+  BotService adds the humans' report-based roots (`humanViews`) when the bots attack team A.
+- **Pre-dive share (A's 8:55 note):**
+  - BotService.commitCheck now emits the `read` event and a per-task `decision`, like MatchSim.
+  - Both replans log `decision predive_kept / predive_retimed / predive_replaced` (params `diveAt`, `to`, `newDiveAt`) for each pending
+    commit-time pre-dive at the spike's (or a feint's) replan.
+  - This comes from one pure `BotBrain.preDiveFate(old, new, kept)`. "kept" means `keepTask`, or the same dive; "retimed" means R-070's
+    sticky retime (same goal, new diveAt). Counters `preDive_<fate>`.
+- **Rows** (`tests/HeatMap.spec.luau`, 11): frame mirroring; bands / clamped edges / outside refused; a synthetic log → the exact 6 × 6 grid
+  for both teams (B mirrored into the same cell); the breakdown fields (hitter "outside right", cross, flight 0.25, read 2.5 studs / same
+  cell, nearest √58.25, miss reason); line vs cross and pin; `how` for ace / block / touched / blockout / error / fault (only in-half on
+  the grid); decay; ASCII / SVG / JSON agree; `AttackProbe.defenders`; `preDiveFate`'s table; a recorded 12-rally match end to end (every
+  attack has the 6 defenders, points = parsed, grid + off-grid = points).
+  - Mutation-checked: dropping B's mirror fails 4 rows, and making a same-time dive "retimed" fails the fate row.
+- **Baseline on the R-075 read** (`match_record` 20 × set, seeds 8500–8519, 60 fps, difficulty 1, 6v6, `stillpoint=0`; the analysis's
+  arguments, code @ d536594 = f4e4fd8 before the rebase onto R-076). There are 929 points: 871 land in (all on the grid) and 58 are block-outs (28 A, 30 B). 0 aces, 0 errors.
+  Kills are 58.5 % of 1496 attacks (match_stats agrees: rallies 929, In 871, Out 58).
+
+  ```
+  team A conceded (net at the top, defenders' left -> right)       team B conceded
+           -30.5 -20.5 -10.5  -0.5   9.5  19.5                              -30.5 -20.5 -10.5  -0.5   9.5  19.5
+      0 |      .     .     3     .     .     5                          0 |      .     1     3     .     .     1
+     10 |     78    32    17    15    36   135                         10 |     67    16    23     8    41   108
+     20 |      4     2    13    19     8    10                         20 |      4     5    10    11    17    30
+     30 |      .     1    15    11     .     1                         30 |      .     3    19     5     .     .
+     40 |      .     .     .     1     .     .                         40 |      .     .     .     2     .     .
+     50 |     11     .     2     1     6     6                         50 |      6     .     1    12    16    30
+  ```
+  - **Top cells (both teams look alike):**
+    - **Short line at the pins** is still #1 and #2: depth 10–20 at the defenders' right sideline (A 135, B 108), by the opposing
+      **outside from its left pin**, 71–83 % line, 0.20 s flight, 1 blocker up. The read was 47 studs away, and 2–6 % of these landed
+      in the read cell. 2–3 % were reachable.
+    - The mirror is the opposite from its right pin: A 78, B 67, 76–88 % line.
+    - The short cross from the same outside follows (A 36, B 41).
+  - **The analysis's "B's middle → A's deep back-left 97, read cell = landing" pattern is gone on the R-075 read.** A's deep-left is 11 now.
+    B's deep right (50–61, 30) is by A's **middle**: deep cross, 0 blockers, 0.63 s flight, nearest defender 30 studs, read 50 studs away.
+  - **Read-but-uncovered: A 20 / 397 kills (5 %), B 17 / 419 (4 %).** The read and the kill cell mostly don't coincide now. The
+    bigger gap is the read itself: 40–50 studs off on the pin kills, which points at T-100 (read the hitter's body) / T-090 part 9c
+    (block takes the line).
+  - **Commit-time pre-dives at the spike replan** (2 379 pending): **kept 268 (11 %), retimed 99 (4 %), replaced 2 012 (85 %)**. Of the
+    replaced ones, 1 990 go to `base`, 14 to `dive` and 8 to `receive`. So the pre-dives on lanes the spike didn't take are sent back to
+    base at the spike (R-069 item 4's "everyone leaves" shape). match_stats' "pre-dives 1181 (dug 488)" counts executed ones.
+  - The SVGs are in `.cache/hm20/heatmap/` (not committed; `docs/` is the Architect's, so regenerate with the command above).
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · `tools/analyze.sh` (luau-lsp) ✅ (only the known PlaceOwner deprecation) · `lune run tests/run`
+  75 specs, 863 passed, 0 failed ✅ · rojo build ✅ · `match_replay` of a new log: 0 mismatches ✅.
+- **Owed (lane A, optional):** one Studio recorder run through `tools/heatmap`, to confirm `defenders` / `read` / `predive_*` appear in
+  RecorderService logs. These are new BotService emits with no offline harness.
+- **Next for B:** R-073 (continuous server block resolve + stamped block flags). T-099 part 2's server half comes after, in the lane-B
+  order. Claim released.
