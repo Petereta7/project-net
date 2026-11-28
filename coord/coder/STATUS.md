@@ -6517,3 +6517,73 @@ One Play Solo session, which I started and stopped. Rojo synced: Studio's `BotBr
   RecorderService logs. These are new BotService emits with no offline harness.
 - **Next for B:** R-073 (continuous server block resolve + stamped block flags). T-099 part 2's server half comes after, in the lane-B
   order. Claim released.
+
+### R-073 — FIXED @ 3c376e1 (continuous server block resolve + stamped block flags + human hitters; Studio rows owed by lane A) (Coder B)
+- **Fix 1: continuous resolve** (`BlockResolve.newPending / advance / applyHit / netExit / reach`, pure):
+  - Every accepted Spike / Feint that isn't blocked at acceptance stays **watched**. The same goes for a Stillpoint pick, from its freeze instant.
+  - After each Heartbeat's history samples, `TouchService.record` → `stepWatched` → `advance` walks **each blocker from where it got to up
+    to its own coverage** (`coverageOf`):
+    - a bot: the server's newest sample;
+    - a human: its newest accepted RootReport while it is fresh, else the server's newest sample (what `sampleAt` falls back to). It is held back while a stamped active block in it is unconfirmed (fix 2).
+    - Neither is ever older than `now − MaxRewind`, so a stuck stream can delay a decision by at most MaxRewind.
+  - **Cap:** the path's net / tape / antenna event or landing (`windowEnd`), its **net-range exit**, and contact + MaxRewind. The exit is the first
+    1/60 s sample on the defending side past `reach()` = MaxNetDistance + BoxForward + the box half-diagonal × Zone × Wide Guard + the ball radius, ≈ 8.6 studs. A row checks every legal box corner against it.
+  - **The earliest entry wins only once it is definitive**, meaning every other blocker has been walked up to it. A bot's entry waits for a
+    human whose reports lag, so the human's earlier block isn't lost. Ties go to the lower |id|, as in T-089.
+  - A hit found at acceptance is broadcast as before (`SetResolvedBlock`: the spike is not broadcast, BlockReveal runs).
+  - A **late** hit is applied at its entry time (`applyHit`: root at the entry, stamina spent at the entry, Zone, wipe band). It goes out as
+    `BallService:SetLateResolvedBlock`: a Block with `requestTime` = the entry and `serverResolved` = true, logged `[NET] Block by X (server-resolved, late) …`.
+    `TouchService:LateBlockCount()` counts them.
+  - The watch stops at the next trajectory, the landing or a clear (a live-trajectory identity check), or when the window is done.
+- **Fix 2: block flags on the root's clock** (was R-068 item 4):
+  - `Net.RootReport` gains optional `airborne` (Jumping / Freefall or no floor, the server's permissive rule) and `blockHeld`
+    (`ActionController:IsBlockHeld`). The client also sends an edge report when blockHeld changes.
+  - Parse: a flag that is present but not a boolean drops the whole report.
+  - `HistoryStamp.stampFlag`:
+    - no flag in the report → the server's flag;
+    - reported false → false (it can only cost the reporter);
+    - reported true → counts only if the server's own flag was true within ±`Net.MaxRewind` (the fixed tolerance until R-068's per-player delay). Otherwise it is refused.
+  - `flagsAt` is permissive between reports, like the server samples.
+  - `safeUntil` keeps the human's coverage at the report before an unconfirmed held + airborne report until it is confirmed or its tolerance runs out.
+  - The stamped flags are used **only by the server resolve** (`historyBlockers`). The client Block request checks are unchanged.
+- **Fix 3: human hitters.** Bot and human spikes both go through `spike()` → `resolveBlock` → the same watch, against bot and human blockers alike.
+- **No double block:**
+  - a late hit sets `serverResolved`, so a later client request from the blocker's side gets `already_blocked` (`lateRequestBlocked`, unchanged);
+  - a client request that lands first changes the live trajectory, which ends the watch;
+  - a finished pending never returns a second hit.
+  - **BotService:** a bot's queued Block, delivered after the server already blocked that ball for its team, is dropped and counted as
+    `blockSuperseded` instead of becoming a `rejected_already_blocked`. The server reads the bot's exact body every frame, so the request's
+    0.06 s trip would lose every time. This keeps the R-053 "0 rejections" signal and T-085's reward clean.
+- **Deviations (please confirm):**
+  1. Late blocks carry **no `spike` payload**. Every client already drew the spike, so BallRenderer catches up from the drawn ball (R-072's
+     path) instead of BlockReveal replaying contact → entry, and BodyAnimator doesn't play the hitter's swing a second time. The blocker's
+     own client still plays BlockPress through `ownResolvedBlockPress` (serverResolved = true).
+  2. A bot's coverage is the **newest server sample**, not `now`. Its body is known only once `record` has stored it, so an entry in the
+     last partial frame resolves on the next Heartbeat.
+  3. **MatchSim is unchanged.** The sim judges bot block requests at once, so it already behaves like the continuous resolve for bots. The sim
+     numbers don't move (`BlockResolve.apply` keeps its behaviour, now `resolve` + `applyHit`).
+- **Rows** (`tests/ContinuousResolve.spec.luau`, 14):
+  - the Q-023 case (a 0.10 s entry, 0.065 s receipt, reports 0.02 s behind) is blocked at the entry on the first frame whose coverage reaches it (frame 4, not 5), and the old T-089 window misses it;
+  - lag 0.1 (reports 0.12 s behind) still blocks;
+  - a stuck stream ends within MaxRewind;
+  - a bot's entry waits for a lagging human, and the human wins if it came first; the bot wins once an idle human is walked past it;
+  - incremental windows give the same entry as one window (0 / 1 / 3 / 7 frames of lag);
+  - caps: contact + MaxRewind for a slow ball, the net-range exit for 140 studs/s (the hitter's own side is not an exit), the net event, and never walking past the cap;
+  - `reach()` covers every legal box;
+  - no double block, and `lateRequestBlocked` by side;
+  - `applyHit` = `apply` (same contact and velocity, stamina at the entry);
+  - a human hitter (side B) into a bot block, and human vs human;
+  - `stampFlag`'s table, including the case where the window isn't searched;
+  - a stamped block (server flag 0.1 s late) blocks, while a forged one and one beyond the tolerance are refused;
+  - `flagsAt` (permissive, stale, pre-R-073 client);
+  - `safeUntil` (held at the report before, confirmed, expired, partly confirmed);
+  - malformed flag payloads.
+  - Mutation-checked: deciding before the lagging blocker is covered fails the wait row, and disabling the `safeUntil` hold fails its row.
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · `tools/analyze.sh` (luau-lsp) ✅ (only the known PlaceOwner deprecation) · `lune run tests/run`
+  76 specs, 881 passed, 0 failed ✅ · rojo build ✅.
+- **Owed (lane A, Studio, one session):**
+  - the A-056 lag 0.1 row re-run. Target: post-commit running human blocks of deep bot spikes are blocked at lag 0.1 as at lag 0. Look for `(server-resolved, late)` lines;
+  - a lag 0.2 spot check;
+  - Bots6 spectate: `blockSuperseded` > 0 with 0 `rejected_already_blocked`, and no new rejections;
+  - how a late block looks on a spectating client (catch-up, no double hitter swing).
+- **Next for B:** T-095 (parallel sim runner), as queued. Claim released.
