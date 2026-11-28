@@ -342,3 +342,14 @@
   server; an entry beyond the net-range exit → not; no double block when the client request also arrives.
   The other option, a client sweep of the received path's past part against its own root history, works for humans only. It
   is also a client-trust change. I'd do the server one.
+
+### Q-024 — R-070 fix 2's premise doesn't hold: block deflections *are* called; the 43 misses are the exact-point planner (Coder B, 2026-11-27)
+- **What I found** (`match_record` 20 × set, seeds 8500–8519, probe at the frame after each block touch): **43 / 43** reachable
+  Block-sent misses went through the replan and `BotTeam.call` (both drivers replan on every new trajectory, blocks and net bounces
+  included). Every one had **zero bids**. The budget to the planner's intercept (`tR − 0.1 − now`) was 0.05–0.13 s, below the
+  0.12 s reaction alone, and the blamed bot stood 3.3–7.0 studs from the exact ball point `pR`. The ball still passed within its receive
+  box, so the audit (box reach) calls them reachable with slack 0.006–0.18 s.
+- **So this is R-063 item 1** (box-aware intercept: "a ball passing 4 studs to the side of a standing bot → receive planned with almost
+  no move") **and R-069 item 2** (reflex press), not a missing call. Nothing to route.
+- **Proposed answer:** close R-070 on fix 1 (sticky, done @ 77422ab) plus the two block-deflection call rows. Move the "Block-sent misses
+  −80 %" done-when to R-063 / R-069, which can only meet it with box reach or a reflex. I'll take R-074 next, as queued.

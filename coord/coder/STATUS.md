@@ -6003,3 +6003,47 @@ touchdown, so "owner within 1 frame of touchdown" holds only for the next trajec
 Added to HUMAN.md.
 **No network-edge regressions expected:** no new remote. Key 4 uses the existing rate-limited, type-checked `PracticeDummies`.
 **Checks:** stylua ✅ · selene 0/0/0 ✅ · analyze ✅ (only the old PlaceOwner deprecation) · lune 70 files 811 passed 0 failed ✅ · rojo build ✅
+### R-070 — fix 1 FIXED @ 77422ab; fix 2 diagnosed: no missing call, the planner's exact point → Q-024 (Coder B)
+- **Fix 1, sticky live intercept (pure, shared):** `BotBrain.stickyIntercept` runs inside `BotBrain.assign` when the call on a new
+  trajectory finds **no owner**.
+  - A candidate whose task before the plan (`World.prev`, filled by MatchSim and BotService) played the ball keeps playing it, if the
+    old task still covers the new path. "Played the ball" means receive / free / dive / predive / commit run (`BotBrain.ownsBall`).
+  - "Covers" is `BotTeam.taskCovers`, the audit's own test, now one shared function.
+  - A dive still to come is kept, retimed to the real path (`BotBrain.retimeDive`): same start, aimed at the path's descent through
+    1.6 (diveTask's point), with the lunge fraction that makes the box reach it.
+  - A run or receive becomes a receive at the new intercept.
+  - One bot at most. With an owner from the call, the old task is handed off (not sticky).
+  - Why the retime: the first version kept the pre-dive as it was, and all 35 `dropped` cases turned into `wrong_press:early`
+    (dives 0.07–0.24 s early, timed for the read's path).
+- **Found on the way:** a dive that starts in the frame the ball is already in its box sent a touch time before `dive.at` →
+  `not_diving` (1 in 20 matches, accepted the next frame). Both drivers now clamp a Dive entry to the dive start
+  (`TouchMath.clampEntryTime`). After that: 0 rejects.
+- **Fix 2 (block deflections):** both drivers already replan on every new trajectory, blocks included. A probe of all 43 Block-sent
+  misses: the call ran, **0 bids**. Budget 0.05–0.13 s (under the 0.12 s reaction), and the bot stood 3.3–7 studs from the exact point
+  while the ball passed inside its box. That is R-063 item 1 / R-069 item 2. **Q-024** proposes moving that done-when there. Rows added
+  that a deflection on each side is called on the block touch.
+- **Metrics** (`match_record` 20 × set, seeds 8500–8519, 60 fps, difficulty 1, default options; before = 8142dcd, identical to T-094's
+  table):
+
+  | | before | after |
+  |---|---|---|
+  | reachable misses | 94 (6.7 % of attacks) | **58 (4.2 %)** |
+  | not_assigned:dropped | 35 | **0** |
+  | Spike-sent / Block-sent | 51 / 43 | 19 / 39 |
+  | wrong_press:early | 3 | 7 |
+  | dig % | 37.5 | 38.3 |
+  | dug when reachable at contact | 29 / 108 (26.9 %) | 84 / 117 (71.8 %) |
+  | kill % / side-out % | 58.5 / 40.3 | 57.5 / 42.4 |
+  | pre-dives (dug) | 939 (496) | 981 (484) |
+  | invariant failures / rejects | 0 / 0 | 0 / 0 |
+
+- **Tests:** `tests/StickyIntercept.spec` (8 rows). It covers the seed 8512 case geometry (no owner without prev), the covering pre-dive
+  kept + retimed (the box meets the ball exactly; later than the read's dive), a commit run → receive on the new path, not sticky
+  (far / pressed dive / read spot only), hand-off when the call has an owner, `retimeDive` edges, and the block deflection called on
+  each side. There is also a MatchLog regression row: seed 8512 recorded 7 rallies, `--stop 2406` → bot 2 still on its pre-dive, no
+  `dropped` miss. Mutation check: with the sticky call removed, the 2 sticky rows and the regression row fail.
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · `lune run tests/run` 72 specs, all passed (814 + the MatchLog row) ✅ · rojo build ✅ ·
+  `tools/analyze.sh` 0 TypeErrors ✅. Sims ran before the suite, not at the same time.
+- **Studio (lane A):** owed. Bots6 spectate: a pre-dive kept through the spike (`decision predive` re-logged at the spike's replan),
+  no new rejects (esp. `Dive not_diving`), and `[NET] Missed reachable ball` lines without `dropped`.
+- **Next for B:** R-074 (folds R-065). Claim released.
