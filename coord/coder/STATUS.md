@@ -6415,3 +6415,40 @@ One Play Solo session, which I started and stopped. Rojo synced: Studio's `BotBr
 - **Console:** 0 errors / warnings other than the known asset lines. No rejections.
 - **Checks:** stylua ✅ · selene 0/0/0 ✅ · `lune run tests/run` 74 specs, 851 passed, 0 failed ✅ · rojo build ✅ (no source change). CI: not run (billing).
 - **Next for A:** owed Studio rows as B lands them (R-063 Studio check, T-099 part 2 client after B's server part). Claim released.
+### R-076 FIXED @ 0ea309d (Coder A): BotInterp start from rest, KEEP vs the delay range, pose vs drawn root measured
+- **1. Start from rest (`BotInterp.push`):** `push` takes a new `interval` argument. When a sample arrives more than 2 intervals after the
+  last one, a copy of the last pose is inserted at `t − interval`, so the first moving step spans one interval.
+  - **Deviation:** BotLocomotion passes `math.max(Anim.BotRenderDelay, 1/30)`, not the review's `1/60` floor. At delay 0, or at any delay
+    under 1/30, a 1/60 floor puts the threshold at 2/60 = exactly one 30 Hz replication gap. Then a normal moving stream, received on
+    60 fps frame boundaries, would trigger the copy on every sample. A 1/30 floor never fires inside a moving stream (threshold 1/15).
+    The new test row checks that a 1.5-interval late sample inserts nothing.
+  - **Row (30 / 60 / 144 fps):** still from 0 to 1 s (last sample at 0.5), then 24.4 studs/s at 30 Hz. From the first non-zero step on,
+    every step is > 0 and within 0.4–1.6× the mean ✅.
+  - **Mutation:** with the copy disabled, the row fails (30 fps min step 0.054 vs mean 0.81), and so does the unit row.
+- **2. KEEP 4 → 16** (~0.5 s at 30 Hz; covers TuneList 0–0.2 plus rest-gap copies). `checkSmooth` now takes a delay.
+  - **Rows:** (60, 1/30), (144, 1/30), (30, 1/30) new, class F; (60, 0.2) new. All monotone and within 0.4–1.6× ✅.
+  - **Mutation:** KEEP = 4 fails the 0.2 row.
+  - The two old lerp / shortest-arc rows use 0.1 s and 1 s gaps, so they now pass `interval = 1` (they test the lerp, not the rest gap).
+- **3. Class K, pose vs drawn root (Studio Play Solo).** I started and stopped Play. Rojo was synced (checked `KEEP = 16` in Edit).
+  BotDebug settings: `difficulty 1`, `stillpoint never`, `Bots6 <me> spectate`. Client ran at 59.8 fps. I switched the delay live with
+  Net.TuneRequest (then reset it).
+  - **Probe:** a temporary client RenderStep at Camera+5, so it ran after BallRenderer and BotLocomotion's PreRender write. Nothing in `src/`.
+    - (a) Pose start = the frame NetBotAir → true arrives (BodyAnimator's bot jump-pose trigger). Root leaves the floor = drawn root
+      Y > that frame's Y + 0.05.
+    - (b) Ball turn = drawn ball direction change > 25° above Y 4. The distance is the nearest bot hand (RightHand / LeftHand) within 15.
+
+  | delay | (a) jumps | pose start → drawn root off the floor | (b) ball turns | hand → ball at the turn: median (p25 / p75) |
+  |---|---|---|---|---|
+  | 1/30 (default) | 16 | **4 frames** (15 × 4, 1 × 3) | 18 | **3.13** (1.96 / 4.27) studs |
+  | 0 | 19 | **3 frames** (19 × 3) | 20 | **2.86** (2.19 / 3.28) studs |
+
+  - (a) is worse by exactly 1 frame, the delay itself: 2 frames at 60 fps minus the receive-frame rounding. That's not more than 1.
+  - (b) is worse by +0.28 stud at the median, under the 0.5 bound. The p75 moves more (+1 stud). The turn detector is noisy: 2 outliers at
+    11–12 studs in each arm are turns with no bot near the ball, such as net or tape deflections.
+  - Neither bound is exceeded, so I did **not** shift bot one-shot start times to `now − BotRenderDelay`. If you'd rather close the 1 frame
+    anyway, LiveSource is the place.
+- **Console:** 0 errors / warnings from this change. The normal `[NET]` rally lines appeared, and no rejections were in the tail.
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · analyze.sh ✅ (only the known PlaceOwner deprecation) · `lune run tests/run` 74 specs, 856 passed,
+  0 failed ✅ · rojo build ✅. CI down (billing): the local checks are the gate.
+- **Next for A:** T-087 step 3 (A-063 keyframe snapshots + the 5 stale pose-harness targets + the owed T-087 rows in one Studio session),
+  plus Studio rows as B lands them. Claim released.
