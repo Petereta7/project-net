@@ -21,6 +21,9 @@
 -- CaptureNext(callback) hands the next key / mouse-button press to the settings menu instead of the actions
 -- (callback(nil) on Esc or when cancelled); while it waits no action presses are processed.
 --
+-- T-087 replay: SetMenuOpen(true, "Replay") also drops every press except Menu / FreeMouse / TuneMenu / Replay (and
+-- releases what is held), because the replay player uses the gameplay keys for playback and the free camera.
+--
 -- T-067 Stillpoint freeze (GameClock.isFrozen): every press except Menu / FreeMouse / TuneMenu / ShiftLock is dropped;
 -- a release of something held from before the freeze is kept back and delivered at the unfreeze (GameClock.Changed).
 --
@@ -47,6 +50,10 @@ local DEBUG_BINDING: Actions.Binding = Enum.UserInputType.None
 local MENU_BINDING: Actions.Binding = Enum.KeyCode.None
 local MENU_BLOCKED: { Action } = { "PrimaryHit", "BumpStance", "SetForward", "SetBackward", "Jump", "Dive" }
 local menuOpen = false
+-- T-087: while the replay is open (SetMenuOpen(true, "Replay")) every gameplay action is ignored, not only MENU_BLOCKED:
+-- the replay owns Space / , / . / [ / ] / arrows / WASD / E / Q / Shift / Ctrl itself. These still work:
+local REPLAY_ALLOWED: { [string]: boolean } =
+	{ Menu = true, FreeMouse = true, TuneMenu = true, Replay = true }
 local menuOwners: { [string]: true } = {}
 local capture: ((Actions.Binding?) -> ())? = nil
 
@@ -60,7 +67,7 @@ local byInputType: { [Enum.UserInputType]: { Action } } = {}
 local held: { [Action]: { [Actions.Binding]: true } } = {}
 -- T-067: actions that still work during a Stillpoint freeze (UI only); every other press is dropped while frozen.
 local FREEZE_ALLOWED: { [string]: boolean } =
-	{ Menu = true, FreeMouse = true, TuneMenu = true, ShiftLock = true }
+	{ Menu = true, FreeMouse = true, TuneMenu = true, ShiftLock = true, Replay = true }
 local deferredRelease: { Action } = {}
 
 local function bind(action: Action, binding: Actions.Binding)
@@ -82,6 +89,9 @@ end
 
 local function setHeld(action: Action, binding: Actions.Binding, down: boolean)
 	if down and menuOpen and table.find(MENU_BLOCKED, action) then
+		return
+	end
+	if down and menuOwners.Replay and not REPLAY_ALLOWED[action] then
 		return
 	end
 	local frozen = not FREEZE_ALLOWED[action] and GameClock.isFrozen()
@@ -142,6 +152,18 @@ function InputController:SetMenuOpen(open: boolean, owner: string?)
 		menuOwners[owner or "Menu"] = true
 	else
 		menuOwners[owner or "Menu"] = nil
+	end
+	if menuOwners.Replay then
+		-- T-087: release every held gameplay action (a sprint / charge held into the replay must not stay down)
+		for action, set in held do
+			if not REPLAY_ALLOWED[action] then
+				for binding in set do
+					if binding ~= MENU_BINDING then
+						setHeld(action :: Action, binding, false)
+					end
+				end
+			end
+		end
 	end
 	open = next(menuOwners) ~= nil
 	if open == menuOpen then

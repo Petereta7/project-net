@@ -69,8 +69,8 @@ local ALLOW: { Allow } = {
 	{
 		file = "client/Controllers/CameraController.luau",
 		call = "os.clock(",
-		max = 4,
-		reason = "the Stillpoint map-view tween in / out: it runs during the freeze, so it must be real time",
+		max = 5,
+		reason = "the Stillpoint map-view tween in / out (it runs during the freeze, so it must be real time) and T-087's ease back from the replay camera (cosmetic)",
 	},
 	{
 		file = "client/Controllers/StillpointController.luau",

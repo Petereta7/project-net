@@ -59,6 +59,8 @@ local overrideOffset: Vector3? = nil
 type MapView = { from: CFrame, to: CFrame, start: number, tween: number }
 local mapView: MapView? = nil
 local mapReturn: MapView? = nil -- tweening back from the map to the normal camera
+-- T-087: the replay's free camera owns the camera (and the cursor) while set; nil = normal.
+local external: ((camera: Camera, dt: number) -> ())? = nil
 local crosshair: Frame
 local rayParams = RaycastParams.new()
 rayParams.FilterType = Enum.RaycastFilterType.Exclude
@@ -130,13 +132,21 @@ local function refreshRayFilter()
 	rayParams.FilterDescendantsInstances = exclude
 end
 
-local function step()
+local function step(dt: number)
 	local camera = Workspace.CurrentCamera
 	if not camera then
 		return
 	end
 	if camera.CameraType ~= Enum.CameraType.Scriptable then
 		camera.CameraType = Enum.CameraType.Scriptable
+	end
+
+	local ext = external
+	if ext then
+		lockActive = false
+		crosshair.Visible = false
+		ext(camera, dt)
+		return
 	end
 
 	local view = mapView
@@ -246,6 +256,17 @@ function CameraController:SetMapView(to: CFrame?, tween: number)
 		mapView = nil
 		mapReturn = { from = current, to = current, start = os.clock(), tween = tween }
 	end
+end
+
+-- T-087: hand the camera to `fn(camera, dt)` every frame (it also owns MouseBehavior), or (nil) give it back. Giving it
+-- back eases from the replay's last view to the live aim camera like the map does.
+function CameraController:SetExternal(fn: ((camera: Camera, dt: number) -> ())?)
+	if fn == nil and external ~= nil then
+		local camera = Workspace.CurrentCamera
+		local current = if camera then camera.CFrame else CFrame.identity
+		mapReturn = { from = current, to = current, start = os.clock(), tween = 0.25 }
+	end
+	external = fn
 end
 
 -- R-043: turn the camera to the flat direction `look` (pitch kept), e.g. the practice serve spot facing the net, so

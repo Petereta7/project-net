@@ -359,8 +359,23 @@ local function onRejected(payload: Types.TouchRejectedPayload)
 	end
 end
 
+-- T-087: while the replay is open the live ball, marker, shadow and held balls are hidden locally
+-- (LocalTransparencyModifier; the live state keeps running underneath, so closing shows it at once).
+local hidden = false
+
+local function applyHidden()
+	local m = if hidden then 1 else 0
+	ball.LocalTransparencyModifier = m
+	marker.LocalTransparencyModifier = m
+	shadow.LocalTransparencyModifier = m
+	for _, part in heldBalls do
+		part.LocalTransparencyModifier = m
+	end
+end
+
 local function render()
 	renderHeldBalls()
+	applyHidden()
 	local p = pending
 	if p and os.clock() - p.sentAt > Config.Ball.PredictionTimeout then
 		cancelPrediction("timeout")
@@ -555,6 +570,12 @@ function BallRenderer:Predict(traj: Trajectory, clientTime: number, kind: Types.
 			os.clock()
 		)
 	)
+end
+
+-- T-087: hide (true) / show (false) the live ball for the replay.
+function BallRenderer:SetHidden(on: boolean)
+	hidden = on
+	applyHidden()
 end
 
 function BallRenderer:Init()

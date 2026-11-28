@@ -21,6 +21,7 @@ export type Action =
 	| "FreeMouse" -- T-028: hold to unlock the camera's mouse lock (Studio clicks, menus)
 	| "TuneMenu" -- T-031: toggle the live tuning menu (Studio / AllowLiveTuning only)
 	| "ShiftLock" -- T-039: press toggles ClientSettings ShiftLock (mouse-locked aim camera <-> free cursor)
+	| "Replay" -- T-087: open / close the replay menu
 	-- Dev bindings (T-013): practice ball machine modes. Only used while Config.Practice.Enabled.
 	| "PracticeReceive"
 	| "PracticeSet"
@@ -50,6 +51,7 @@ Actions.Labels = table.freeze({
 	Menu = "Settings menu",
 	FreeMouse = "Free mouse",
 	ShiftLock = "Shift lock",
+	Replay = "Replays",
 } :: { [Action]: string })
 
 Actions.List = table.freeze({
@@ -76,6 +78,7 @@ Actions.List = table.freeze({
 	"PracticeServe",
 	"PracticeOff",
 	"PracticeDummies",
+	"Replay",
 } :: { Action })
 
 -- Move uses four directional keys; every other action is a single button (possibly several bindings).
@@ -102,6 +105,7 @@ Actions.DefaultBindings = table.freeze({
 	FreeMouse = { Enum.KeyCode.LeftAlt },
 	TuneMenu = { Enum.KeyCode.P },
 	ShiftLock = { Enum.KeyCode.LeftControl },
+	Replay = { Enum.KeyCode.H }, -- T-087
 	-- Dev bindings (T-013, practice mode only).
 	PracticeReceive = { Enum.KeyCode.Six },
 	PracticeSet = { Enum.KeyCode.Seven },

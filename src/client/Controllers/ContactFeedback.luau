@@ -107,8 +107,29 @@ local function render()
 	end
 end
 
+-- T-087: muted while the replay is open (the live game is hidden); ReplayTouch plays the replay's own touches.
+local muted = false
+
+function ContactFeedback:SetMuted(on: boolean)
+	muted = on
+end
+
+local function touchNow(kind: Types.TouchKind, pos: Vector3)
+	local volume, pitch = FeedbackMath.touchSound(kind, master())
+	playSound(pos, volume, pitch)
+	playPuff(pos, kind)
+end
+
+-- T-087: a recorded touch played back by the replay (plays while muted).
+function ContactFeedback:ReplayTouch(kind: Types.TouchKind, pos: Vector3)
+	touchNow(kind, pos)
+end
+
 -- A touch at `pos`: puff + the kind's thump.
 function ContactFeedback:Touch(kind: Types.TouchKind, pos: Vector3)
+	if muted then
+		return
+	end
 	local volume, pitch = FeedbackMath.touchSound(kind, master())
 	playSound(pos, volume, pitch)
 	playPuff(pos, kind)
@@ -122,6 +143,9 @@ end
 
 -- A floor bounce of the dead ball with vertical impact speed `speed` (studs/s). Sound only.
 function ContactFeedback:Bounce(pos: Vector3, speed: number)
+	if muted then
+		return
+	end
 	playSound(pos, FeedbackMath.bounceVolume(speed, master()), FB.Bounce.Pitch)
 end
 
@@ -129,7 +153,7 @@ end
 -- Config.Feedback.RechargeBreathSoundId is set (no built-in sound fits); quiet, pooled like the thumps.
 function ContactFeedback:Breath(pos: Vector3)
 	local id = FB.RechargeBreathSoundId
-	if id == "" or #breathSounds == 0 then
+	if muted or id == "" or #breathSounds == 0 then
 		return
 	end
 	local i = nextBreath
@@ -143,6 +167,9 @@ end
 
 -- The drawn ball hit the net or the tape. Sound only.
 function ContactFeedback:NetHit(pos: Vector3)
+	if muted then
+		return
+	end
 	playSound(pos, FB.NetVolume * math.clamp(master(), 0, 1), FB.NetPitch)
 end
 

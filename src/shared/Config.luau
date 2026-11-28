@@ -36,6 +36,21 @@ local Config = {
 		ChunkBytes = 16384, -- T-086, bytes per ReplayFetch chunk
 		RequestsPerSecond = 2, -- T-086, ReplayList / ReplayFetch / ReplayState requests per player per second
 		Speeds = { 0.25, 0.5, 1, 2 }, -- T-086, playback speeds (ReplayClock.setSpeed snaps to these)
+		-- T-087 replay client (cosmetic / UI, real time; not gameplay, so not in TuneList)
+		FetchTimeout = 6, -- s without a chunk (or a list answer) -> the download is dropped, toast "replay expired"
+		StepRepeatHz = 10, -- held , / . steps per second (the first one on the press)
+		FreeCamSpeed = 40, -- studs/s, base fly speed (the scroll wheel scales it)
+		FreeCamFastMul = 3, -- x speed while Shift is held
+		FreeCamSlowMul = 0.25, -- x speed while Ctrl is held
+		FreeCamWheelStep = 1.25, -- x base speed per wheel notch
+		FreeCamMinSpeed = 5, -- studs/s
+		FreeCamMaxSpeed = 200, -- studs/s
+		FreeCamMargin = 40, -- studs past the court lines on X / Z the camera may go
+		FreeCamMinHeight = 1, -- studs above the floor
+		FreeCamMaxHeight = 80, -- studs above the floor
+		FreeCamStartHeight = 25, -- studs above the floor at the start
+		FreeCamStartBack = 12, -- studs behind the serving team's baseline at the start
+		FreeCamDegreesPerPixel = 0.25, -- mouse look rate
 	},
 
 	Ball = {
