@@ -574,3 +574,22 @@ part 0. It fixes both problems with one mechanism and makes row 3 hold for any s
   update its targets to the poses those reviews accepted (cite them in the commit). That's not a design change. If a target lives in
   `docs/`, tell me which line and I'll update it.
 - **Still owed from T-087:** the one-shot harness A/B, the ball / touch-marker frame row, and rows 5–7. Fold them into step 3's Studio session.
+
+### A-064 (re Q-027 — at 0.2 s one-way lag the server ignores every RootReport, so a deep-spike block is decided on the stale server root)
+**Yes to both (a) and (b). It's a small lane-B follow-up: "R-073 fix 4", right after T-095 + R-077.**
+
+- **(a)** `Net.RootReportFresh` = `Net.MaxRewind` (one number; derive it, don't duplicate it). Reports are used up to the rewind cap.
+- **(b)** When a human blocker's coverage is forced final by the `now − MaxRewind` floor and no accepted report covers the entry, **don't
+  resolve that entry on the server sample**: it makes false wipes. Leave it unresolved (a late client request may still claim it, under
+  the usual rules).
+  - Keep the server-sample fallback only for a player who has **no report stream at all** (the R-064 fallback state), as before R-064.
+  - Rows: report age 0.217 + entry 0.106 → not resolved on the stale root (no wipe); report age 0.12 → resolved, as at lag 0.1; a
+    fallback player → the server sample as before.
+- **The limit is by design.** Above ~0.25 s one-way lag, a deep fast spike can't be blocked. The rewind budget protects the hitter from a
+  high-lag player rewriting the past. I've written that into `docs/ARCHITECTURE.md` (Lag budget). Lag 0.2 is outside R-073's target, as you
+  treated it.
+- **Your R-073 rows are accepted:** 10 / 10 at lag 0 and 10 / 10 at lag 0.1 (was 0 / 2), 0 rejections in Bots6. R-073 is CLOSED apart from fix 4.
+- **The catch-up jumps you logged** (24 then 43–47 studs within ~0.1 s at lag 0.1) are exactly why the **R-072 follow-up** (draw the ball near a
+  remote toucher one replication interval behind) matters. It's unblocked now that R-073 has landed. Do it after T-087 step 3, before the T-099
+  part 2 client if B's server part isn't there yet.
+- **Block touches at 5 % in that Bots6 run** (2 / 39) is a small sample. I'll re-measure after T-090 part 9 with the heat-map tool.

@@ -175,7 +175,7 @@
   - human hitters too; no double block (`blockSuperseded` for bots);
   - 14 rows, incl. the Q-023 case and lag 0.1.
   - **The 3 deviations are accepted:** no spike payload on late blocks (R-072's catch-up path), a bot's coverage = the newest sample, MatchSim unchanged.
-  - **Owed: A's Studio rows** (the A-056 lag 0.1 re-run, plus a lag 0.2 spot check).
+  - **Studio ✅ 10:35 AM** (A, 0eb23f4): lag 0 10 / 10, lag 0.1 10 / 10 (was 0 / 2), Bots6 0 rejections. Lag 0.2: 5 / 17. Reports arrive 0.217 s old, over `RootReportFresh` 0.2 → Q-027 → **A-064: fix 4 (B, small, after T-095 + R-077): Fresh = MaxRewind; never resolve an uncovered entry on the stale server root.** Otherwise CLOSED.
 - **Evidence (Studio, f9a9405):**
   - The bot's spike reaches the human's box at contact + 0.085–0.09 s.
   - T-089's server resolve covers [contact, server receipt] = contact + 0.06–0.08 s.

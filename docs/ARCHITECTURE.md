@@ -70,6 +70,7 @@ Pattern: **Services** (server) and **Controllers** (client) are ModuleScripts re
 4. Server `TouchService` validates:
    - player state allows it (stance, airborne, stamina, cooldowns, rules: touches/double-touch);
    - **lag-compensated range check**: ball position at `clientTime` (clamped to `now - MAX_REWIND`, `TUNE 0.25s`)
+     - **Lag budget (A-064, 2026-11-28):** the server honours a player's past only up to `MaxRewind` (0.25 s one-way). A human blocker's RootReports count while they are ≤ `MaxRewind` old (`Net.RootReportFresh` = `MaxRewind`). An entry no fresh report ever covered is never resolved on the stale server root (no false wipes). Above ~0.25 s one-way lag, a block on a fast deep spike can't be honoured: that's by design, so a high-lag player can't rewrite a hitter's past.
      vs. player's hitbox at that time (server keeps a short history of character positions);
    - clamps `charge` to [0,1] and `aim` to a unit vector; never trusts client power values directly.
 5. If valid → server builds a new Trajectory from `Config` + inputs and broadcasts. If invalid → `Net.TouchRejected`

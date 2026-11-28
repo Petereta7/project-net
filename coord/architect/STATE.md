@@ -1,14 +1,15 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** e325c10
+- **Last reviewed commit:** 0eb23f4
 - **Current milestone:** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-105
 - **Next review ID:** R-078
-- **Next answer ID:** A-064
+- **Next answer ID:** A-065
 - **Next run-request ID:** X-010
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 10:35 AM PST Nov 28: **R-073 Studio ✅** (A: lag 0 / 0.1 10 / 10 each, was 0 / 2; 0 rejections). Q-027 (lag 0.2: reports 0.217 s old > Fresh 0.2) → **A-064**: R-073 fix 4 (B after T-095 + R-077: Fresh = MaxRewind; no stale-root resolve); the lag budget is written into docs/ARCHITECTURE.md. The R-072 follow-up is now unblocked for A (after T-087 step 3).
 - 10:28 AM PST Nov 28: T-095 code landed (B, e325c10: sim_sweep + --host VM mode); STATUS / benchmark not posted yet. **R-077 minor**: an early return (params upload) or an error after starting the VM skips the stop → the human's credits burn; fix with pcall / finally + stubbed-gcloud rows (fold into T-095).
 - 10:14 AM PST Nov 28: **R-075 CLOSED** (A's Studio row: blockers up 94–98 %; A found + fixed a BotService-only landing-grace sweep bug, 33ae293, sim parity). A now on the R-073 Studio rows (10:11). B on T-095.
 - 10:02 AM PST Nov 28: **R-073 FIXED in code** (B, f414190: continuous server block resolve per blocker coverage, stamped flags, human hitters, late Block broadcast; deviations accepted). A owes the A-056 lag 0.1 re-run (+ lag 0.2); the R-072 follow-up (delayed-clock ball) is now unblocked for A. B next: T-095.
