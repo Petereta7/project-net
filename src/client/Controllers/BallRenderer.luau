@@ -18,7 +18,11 @@
 --     replaces the fallback path; the prediction stays drawn;
 --   * TouchRejected for that clientTime, or no answer within Config.Ball.PredictionTimeout -> blend back to the
 --     server's path the same way.
--- Other players' touches are drawn as before (switch at once, no blend). nil payload -> hide immediately.
+-- R-072 other actors' touches (bots, other players; payload.requestTime set) adopted while the ball is drawn in flight:
+-- the drawn ball keeps where it was and moves with the new path from there, the offset decaying over
+-- Config.Ball.ReconcileTime (Reconcile.offsetAt), on the real clock (hit tests stay on drawTime = now). It used to
+-- switch at once: the path arrives ~VirtualLatency + replication after the contact, a 7-28 stud jump in Studio.
+-- Bounces / tape / drops / launches / tosses (no requestTime) still switch at once. nil payload -> hide immediately.
 --
 -- T-020 dead ball: once the drawn track has landed (and no blend is running), the ball bounces and rolls locally
 -- (DeadBall, cosmetic, no network traffic) starting from the trajectory's velocity at landTime. Any change of the
@@ -93,8 +97,9 @@ type Pending = {
 }
 
 type Blend = {
-	from: Track,
-	start: number, -- os.clock()
+	from: Track?, -- blend from this track's position (own prediction <-> server path)
+	offset: Vector3?, -- R-072: or carry this offset (drawn - new path at the start), decaying to zero
+	start: number, -- GameClock.localNow()
 }
 
 local BallRenderer = {}
@@ -277,8 +282,31 @@ local function onTrajectory(payload: Types.BallTrajectoryPayload?)
 			startReveal(track, spike, drawnPos)
 			return
 		end
+		local wasDrawn = drawn
+		-- R-072: another actor's touch: no snap, catch up from where the ball is drawn. Also when the drawn path has
+		-- landed since the contact (a low dig arrives after the old path reached the floor: Studio, every snap left).
+		if
+			payload.requestTime ~= nil
+			and wasDrawn
+			and ball.Parent ~= nil
+			and (inFlight or wasDrawn.plan.landTime > payload.t0)
+		then
+			local now = GameClock.now()
+			local offset = Reconcile.offsetFrom(ball.Position, (advance(track, now)))
+			print(
+				string.format(
+					"[NET] Remote %s: catch-up %.2f studs, %.3f s after the contact",
+					payload.kind,
+					offset.Magnitude,
+					now - payload.t0
+				)
+			)
+			blend = { offset = offset, start = GameClock.localNow() }
+			drawn = track
+			return
+		end
 		blend = nil
-		drawn = track -- nothing predicted (other players, serves, bounces): switch at once as before
+		drawn = track -- nothing predicted (bounces, tape, drops, launches, tosses): switch at once
 		return
 	end
 	-- R-005: our answer is recognised by the echoed request time, not by t0 (the server clamps t0 to its clock, so
@@ -374,8 +402,12 @@ local function render()
 		if elapsed >= Config.Ball.ReconcileTime then
 			blend = nil
 		else
-			local fromPos = advance(b.from, now)
-			pos = Reconcile.blend(fromPos, pos, elapsed, Config.Ball.ReconcileTime)
+			local from, offset = b.from, b.offset
+			if from then
+				pos = Reconcile.blend(advance(from, now), pos, elapsed, Config.Ball.ReconcileTime)
+			elseif offset then
+				pos += Reconcile.offsetAt(offset, elapsed, Config.Ball.ReconcileTime)
+			end
 		end
 	end
 	local rotation = CFrame.identity

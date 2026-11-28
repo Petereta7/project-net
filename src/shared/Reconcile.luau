@@ -27,4 +27,17 @@ function Reconcile.blend(from: Vector3, to: Vector3, elapsed: number, duration: 
 	return from:Lerp(to, Reconcile.weight(elapsed, duration))
 end
 
+-- R-072: another actor's touch adopted while the ball is drawn in flight. The drawn ball keeps where it was
+-- (`drawnPos`) and from there moves with the new path: drawn(t) = path(t) + offset x (1 - weight), offset = drawnPos -
+-- path(start). No snap at the start, exactly on the path (zero relative velocity) after `duration`, and unlike
+-- `blend` the old path is not followed any further (it no longer exists past the contact).
+function Reconcile.offsetFrom(drawnPos: Vector3, pathAtStart: Vector3): Vector3
+	return drawnPos - pathAtStart
+end
+
+-- The part of `offset` still drawn after `elapsed` seconds of a `duration`-second catch-up.
+function Reconcile.offsetAt(offset: Vector3, elapsed: number, duration: number): Vector3
+	return offset * (1 - Reconcile.weight(elapsed, duration))
+end
+
 return Reconcile

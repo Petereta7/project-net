@@ -35,4 +35,28 @@ return function(test)
 			last = d
 		end
 	end)
+
+	test(
+		"R-072 offset catch-up: no snap at the start, on the path at the end, shrinking in between",
+		function()
+			local drawn, pathStart = Vector3.new(3, 12, -1), Vector3.new(-9, 10, 4)
+			local offset = Reconcile.offsetFrom(drawn, pathStart)
+			expect.vecNear(
+				pathStart + Reconcile.offsetAt(offset, 0, 0.1),
+				drawn,
+				1e-9,
+				"start = where it was drawn"
+			)
+			expect.vecNear(Reconcile.offsetAt(offset, 0.1, 0.1), Vector3.zero, 1e-12, "gone at the end")
+			expect.vecNear(Reconcile.offsetAt(offset, 0.3, 0.1), Vector3.zero, 1e-12, "stays gone")
+			expect.vecNear(Reconcile.offsetAt(offset, 0.05, 0.1), offset * 0.5, 1e-9, "half at the middle")
+			expect.vecNear(Reconcile.offsetAt(offset, 0, 0), Vector3.zero, 1e-12, "zero duration snaps")
+			local last = math.huge
+			for i = 0, 10 do
+				local m = Reconcile.offsetAt(offset, i / 100, 0.1).Magnitude
+				expect.truthy(m <= last, "monotonic")
+				last = m
+			end
+		end
+	)
 end
