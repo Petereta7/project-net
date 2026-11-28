@@ -77,3 +77,4 @@ R-067 (RootReport on an UnreliableRemoteEvent; action remotes stay reliable; Net
 R-066 step 1 (diagnosis: per-phase tc / charge / spike speed histograms + pre-dive start error, T-094 leftover) claimed by B @ 2026-11-27 21:05 PST
 R-072 (measure: drawn bot contact → drawn ball turn, adopt jump, fps; Bots6 spectate lag 0 / 0.1) claimed by A @ 2026-11-27 20:49 local
 R-070 (sticky live intercept + full call on block / every new trajectory; R-074 next) claimed by B @ 2026-11-27 21:40 PST
+R-067 Studio check (RootReport unreliable: stream ~60/s, classes, touch claims at lag 0.1) claimed by A @ 2026-11-27 21:55 local
