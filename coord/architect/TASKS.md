@@ -2806,6 +2806,9 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
      - The steps: `git fetch` + checkout of the **exact local commit** (refuse if it isn't pushed) → `rokit install` → the sweep with
        `--workers` = all the VM's vCPUs (the VM does nothing else; the human's quota allows `t2d-standard-8` = 8 real cores, 7:30 PM) → copy the merged report and logs back (`gcloud compute scp`) into `.cache/sweeps/<sha>/`.
      - Read `SIM_HOST` / `SIM_ZONE` from a git-ignored `.simhost` file (never commit it).
+     - **VM layout (7:50 PM, set up by the human's GCE startup script):** user `sim`, repo at `/home/sim/project-net`, tools from
+       `~/.rokit/bin`. On every boot the script pulls the repo and runs `rokit install`. Run remote commands as
+       `sudo -iu sim bash -lc '…'` (the gcloud ssh login user has passwordless sudo).
      - Same seeds → the same merged report locally and remote (a determinism row in the Pass).
      - **No push credentials on the VM:** read-only clone (a public repo, or a read-only deploy key the human adds). Results come back
        over scp only.
