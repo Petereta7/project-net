@@ -37,6 +37,12 @@ local ALLOW: { Allow } = {
 		reason = "T-086 sampler budget (CPU time around Sample, measured, not game time)",
 	},
 	{
+		file = "client/Controllers/BodyAnimator.luau",
+		call = "os.clock(",
+		max = 2,
+		reason = "T-087 step 3 replay checkpoint warm-up CPU budget per render frame (GetServerTimeNow does not advance within a frame)",
+	},
+	{
 		file = "server/Services/SettingsService.luau",
 		call = "os.clock(",
 		max = 8,

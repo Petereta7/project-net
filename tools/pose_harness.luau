@@ -31,20 +31,26 @@ local TARGETS = {
 		"SpikeCocked",
 		12,
 		-- R-018: the hitting arm is checked by the §3 bow checks (BOW line below), not by upper-arm elevation.
-		{ trunk = -15, trunkYaw = -30, ["R.elbow"] = 100, knee = 90, ankle = -30 },
+		-- T-087 step 3 / A-063: knees retargeted to the accepted T-076 cocked legs (heels kicked up, L -95 / R -110; was
+		-- knee 90 both: R measured 70).
+		{ trunk = -15, trunkYaw = -30, ["R.elbow"] = 100, ["L.knee"] = 85, ["R.knee"] = 70, ankle = -30 },
 	},
 	{
 		"SpikeAction",
 		12,
-		{ trunk = 15, trunkYaw = 10, ["R.upperArm"] = 140, ["R.elbow"] = 155, ankle = -30 },
+		-- A-063: the accepted T-076 contact arm is fully extended above the head (was upperArm 140 / elbow 155).
+		{ trunk = 15, trunkYaw = 10, ["R.upperArm"] = 155, ["R.elbow"] = 170, ankle = -30 },
 	},
-	{ "SpikeFollow", 12, { trunk = 30, trunkYaw = 20, ["R.upperArm"] = 40, ["R.elbow"] = 170, ankle = -20 } },
+	-- A-063: trunk retargeted to the accepted T-076 mild pike (Waist -15, was -30; trunk target was 30, measures 14.5).
+	{ "SpikeFollow", 12, { trunk = 15, trunkYaw = 20, ["R.upperArm"] = 40, ["R.elbow"] = 170, ankle = -20 } },
 	{ "Feint", 12, { ["R.upperArm"] = 172, ["R.elbow"] = 175 } },
 	{ "BlockReady", 8, { trunk = 10, upperArm = 70, elbow = 90, toeOut = 0 } },
 	{ "Block", 8, { trunk = 5, upperArm = 155, elbow = 175, abduction = 8, ankle = -30 } },
 	{ "BlockLanding", 8, { trunk = 15, upperArm = 60, elbow = 100 } },
-	{ "DiveLunge", 12, { trunk = 45, ["R.upperArm"] = 120, ["R.knee"] = 90 } },
-	{ "DiveFlight", 12, { trunk = 80, ["R.elbow"] = 175, ankle = -40 } },
+	-- A-063: arms retargeted to the accepted T-066 pass 2 platform (hands together, Shoulders roll -26 / -32, Elbows
+	-- 10 / 25): DiveLunge upperArm was 120 (measures 54), DiveFlight elbow was 175 (measures 155).
+	{ "DiveLunge", 12, { trunk = 45, ["R.upperArm"] = 55, ["R.knee"] = 90 } },
+	{ "DiveFlight", 12, { trunk = 80, ["R.elbow"] = 155, ankle = -40 } },
 	{ "DiveLand", 12, { trunk = 88, ankle = -40 } },
 	{ "Recharge", 8, { trunk = 50, elbow = 165, knee = 150 } }, -- T-055: hands on thighs via PoseMetrics.rechargeFails
 }

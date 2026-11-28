@@ -40,6 +40,8 @@ local Config = {
 		FetchTimeout = 6, -- s without a chunk (or a list answer) -> the download is dropped, toast "replay expired"
 		StepRepeatHz = 10, -- held , / . steps per second (the first one on the press)
 		AnimPreroll = 2, -- s of game time re-animated before a seeked frame (> the longest one-shot, 1.4 s)
+		AnimCheckpointEvery = 15, -- T-087 step 3 (A-063): frames between replay animation checkpoints (a seek steps <= 14)
+		AnimWarmBudget = 0.004, -- T-087 step 3: s of real time per render frame spent filling checkpoints in the background
 		FreeCamSpeed = 40, -- studs/s, base fly speed (the scroll wheel scales it)
 		FreeCamFastMul = 3, -- x speed while Shift is held
 		FreeCamSlowMul = 0.25, -- x speed while Ctrl is held

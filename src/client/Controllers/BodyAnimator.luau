@@ -62,6 +62,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
+local AnimCheckpoint = require(ReplicatedStorage.Shared.AnimCheckpoint)
 local AnimSource = require(ReplicatedStorage.Shared.AnimSource)
 local Avatar = require(ReplicatedStorage.Shared.Avatar)
 local BlockReveal = require(ReplicatedStorage.Shared.BlockReveal)
@@ -1315,11 +1316,57 @@ type ReplayRig = {
 	humanoid: Humanoid,
 	root: BasePart,
 }
+-- T-087 step 3 (A-063): the CharState fields a replay checkpoint copies (AnimCheckpoint). Every CharState field is in
+-- one of the two lists (tests/AnimCheckpoint.spec.luau lints it against the type).
+-- AnimCheckpoint:fields-begin
+-- shared (instance refs / the source, never copied): character humanoid root source joints
+local CHECKPOINT_FIELDS = {
+	"written",
+	"animBase",
+	"holdName",
+	"hold",
+	"holdFrom",
+	"holdSwitch",
+	"holdBlend",
+	"output",
+	"oneShot",
+	"additive",
+	"edge",
+	"approach",
+	"chargeStart",
+	"lookPitch",
+	"lookYaw",
+	"holdStart",
+	"breathCycle",
+	"diveShot",
+	"shufflePhase",
+	"shuffleW",
+	"shuffleForward",
+	"shuffleRight",
+	"shuffleFeet",
+	"shuffleYaw",
+	"thigh",
+	"shin",
+	"breathPhase",
+	"breathAmp",
+	"flightStart",
+	"flightAmp",
+	"wasAirborne",
+	"flightPhase",
+	"groundY",
+	"takeoffY",
+	"lastBlockPressAt",
+	"lastSpikeAt",
+}
+-- AnimCheckpoint:fields-end
+
+type RigSnap = { st: { [string]: any }, joints: { [string]: CFrame }, k: number }
+type ReplaySnap = { [number]: RigSnap }
 type Replay = {
 	index: AnimSource.Index,
 	rigs: { [number]: ReplayRig },
 	ballAt: (k: number) -> Vector3?,
-	shown: number?, -- the frame the rigs' joints show (nil = none stepped yet)
+	driver: AnimCheckpoint.Driver<ReplaySnap>,
 }
 local replay: Replay? = nil
 local REPLAY_FIRST_DT = 1 / 60 -- dt of a track's first frame (no previous frame)
@@ -1331,7 +1378,7 @@ local function replayState(userId: number): CharState?
 	return rig and rig.st
 end
 
--- Fresh animator state on every rig, joints back to the template pose (a seek re-simulates from here).
+-- Fresh animator state on every rig, joints back to the template pose (the state before frame 1).
 local function resetReplayRigs(r: Replay)
 	for _, rig in r.rigs do
 		for _, joint in rig.st.joints do
@@ -1342,7 +1389,57 @@ local function resetReplayRigs(r: Replay)
 		rig.source:seek(1)
 		rig.st = newState(rig.model, rig.humanoid, rig.root, rig.source)
 	end
-	r.shown = nil
+end
+
+-- Pose caches that are never mutated in place: shared by reference in checkpoints instead of copied.
+local function checkpointShared(): { [any]: any }
+	local list: { any } = {}
+	for _, pose in POSES do
+		table.insert(list, pose)
+	end
+	for _, pose in MIRRORED do
+		table.insert(list, pose)
+	end
+	for _, layer in DIVE_READY do
+		table.insert(list, layer)
+		table.insert(list, layer.pose)
+	end
+	return AnimCheckpoint.sharedMemo(list)
+end
+
+local function captureReplay(r: Replay): ReplaySnap
+	local shared = checkpointShared()
+	local snap: ReplaySnap = {}
+	for i, rig in r.rigs do
+		local joints: { [string]: CFrame } = {}
+		for name, joint in rig.st.joints do
+			if joint.Parent then
+				joints[name] = joint.Transform
+			end
+		end
+		snap[i] = {
+			st = AnimCheckpoint.capture(rig.st :: any, CHECKPOINT_FIELDS, shared),
+			joints = joints,
+			k = rig.source.k,
+		}
+	end
+	return snap
+end
+
+local function applyReplay(r: Replay, snap: ReplaySnap)
+	local shared = checkpointShared()
+	for i, rig in r.rigs do
+		local s = snap[i]
+		if s then
+			AnimCheckpoint.apply(rig.st :: any, s.st, CHECKPOINT_FIELDS, shared)
+			for name, joint in rig.st.joints do
+				if joint.Parent then
+					joint.Transform = s.joints[name] or CFrame.identity
+				end
+			end
+			rig.source:seek(s.k)
+		end
+	end
 end
 
 -- One recorded frame: the touches fired on it (as the live path receives them before PreSimulation), then every rig
@@ -1394,36 +1491,73 @@ function BodyAnimator:ReplayBegin(
 			}
 		end
 	end
-	replay = { index = index, rigs = rigs, ballAt = ballAt, shown = nil }
+	local r: Replay
+	local track = index.track
+	local hooks: AnimCheckpoint.Hooks<ReplaySnap> = {
+		frames = #track.frames,
+		step = function(k: number)
+			replayFrame(r, k)
+		end,
+		reset = function()
+			resetReplayRigs(r)
+		end,
+		capture = function(): ReplaySnap
+			return captureReplay(r)
+		end,
+		apply = function(snap: ReplaySnap)
+			applyReplay(r, snap)
+		end,
+		prerollStart = function(k: number): number
+			return AnimSource.prerollStart(track, k, Config.Replay.AnimPreroll)
+		end,
+	}
+	r = {
+		index = index,
+		rigs = rigs,
+		ballAt = ballAt,
+		driver = AnimCheckpoint.driver(hooks, Config.Replay.AnimCheckpointEvery),
+	}
+	replay = r
 end
 
--- Poses the replay rigs for frame k. Forward within Config.Replay.AnimPreroll of game time: steps each recorded frame
--- in between; anything else (a jump back, a scrub, a long skip): reset and re-simulate from AnimSource.prerollStart.
+-- Poses the replay rigs for frame k (T-087 step 3, AnimCheckpoint.show): forward play steps on; a seek restores the
+-- nearest checkpoint <= k and steps the rest (exact = continuous play); before the warm-up reaches k, the old
+-- pre-roll re-simulation (Config.Replay.AnimPreroll), re-shown exactly once the warm-up covers it.
 function BodyAnimator:ReplayShow(k: number)
 	local r = replay
+	if not r or not r.index.track.frames[k] then
+		return
+	end
+	AnimCheckpoint.show(r.driver, k)
+end
+
+-- Fills replay checkpoints for up to Config.Replay.AnimWarmBudget s of real time (call once per render frame, after
+-- ReplayShow). `full` = until every checkpoint exists (Studio harness). Returns true when the warm-up is done.
+function BodyAnimator:ReplayWarm(full: boolean?): boolean
+	local r = replay
 	if not r then
-		return
+		return true
 	end
-	local frames = r.index.track.frames
-	if not frames[k] then
-		return
+	local deadline = os.clock() + Config.Replay.AnimWarmBudget -- CPU budget (real time within this frame)
+	return AnimCheckpoint.warm(r.driver, function(): boolean
+		return full == true or os.clock() < deadline
+	end)
+end
+
+-- Studio harness: checkpoint counts (stored, warm done, frames stepped so far, the shown frame is exact).
+function BodyAnimator:ReplayAnimStats(): { [string]: any }?
+	local r = replay
+	if not r then
+		return nil
 	end
-	local last = r.shown
-	if last == k then
-		return
-	end
-	local preroll = Config.Replay.AnimPreroll
-	if last and k > last and frames[k].gameT - frames[last].gameT <= preroll then
-		for j = last + 1, k do
-			replayFrame(r, j)
-		end
-	else
-		resetReplayRigs(r)
-		for j = AnimSource.prerollStart(r.index.track, k, preroll), k do
-			replayFrame(r, j)
-		end
-	end
-	r.shown = k
+	local d = r.driver
+	return {
+		points = d.count,
+		warmDone = d.warmDone,
+		steps = d.steps,
+		canonical = d.canonical,
+		shown = d.shown,
+	}
 end
 
 function BodyAnimator:ReplayEnd()

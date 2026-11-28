@@ -832,6 +832,7 @@ local function onRender(dt: number)
 	lastK = k
 	setLiveHidden(true) -- new live parts (a respawned bot, a held ball) stay hidden
 	renderFrame()
+	BodyAnimator:ReplayWarm() -- T-087 step 3: fill animation checkpoints within the frame budget
 end
 
 -- Debug bridge ------------------------------------------------------------------------------------------------------
@@ -851,6 +852,10 @@ local function debugCall(cmd: unknown, arg: unknown): any
 		return ids
 	elseif cmd == "play" and type(arg) == "number" then
 		ReplayController:Play(arg)
+	elseif cmd == "animwarm" then
+		return BodyAnimator:ReplayWarm(true) -- T-087 step 3 harness: every checkpoint now
+	elseif cmd == "animstats" then
+		return BodyAnimator:ReplayAnimStats()
 	elseif cmd == "touches" then
 		return if track then track:touchFrames() else {}
 	elseif cmd == "frame" and type(arg) == "number" then
