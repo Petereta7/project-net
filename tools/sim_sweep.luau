@@ -203,36 +203,14 @@ local function gcloud(args: { string }): (boolean, string)
 	return r.ok, r.stdout .. r.stderr
 end
 
-local function vmStatus(host: string, zone: string): string
-	local ok, out =
-		gcloud({ "compute", "instances", "describe", host, "--zone", zone, "--format=value(status)" })
-	return if ok then (string.gsub(out, "%s+", "")) else "UNKNOWN"
-end
-
--- Start the VM, retrying with backoff for up to 10 min (Spot capacity can be short). Returns whether it is RUNNING.
-local function startVm(host: string, zone: string): boolean
-	local t0 = nowMs()
-	local wait = 10
-	while nowMs() - t0 < 600000 do
-		print(`sim_sweep: starting {host}`)
-		gcloud({ "compute", "instances", "start", host, "--zone", zone, "--quiet" })
-		if vmStatus(host, zone) == "RUNNING" then
-			-- RUNNING comes before sshd is up: wait (up to 3 min) for a login before the first upload.
-			local t1 = nowMs()
-			while nowMs() - t1 < 180000 do
-				local ok = gcloud({ "compute", "ssh", host, "--zone", zone, "--quiet", "--command", "true" })
-				if ok then
-					break
-				end
-				task.wait(10)
-			end
-			return true
-		end
-		task.wait(wait)
-		wait = math.min(wait * 2, 120)
-	end
-	return false
-end
+local RUNNER: SimSweep.Runner = {
+	gcloud = gcloud,
+	wait = function(seconds: number)
+		task.wait(seconds)
+	end,
+	now = nowMs,
+	log = print,
+}
 
 local function runRemote(o: SimSweep.Options, sha: string): number
 	if not fs.isFile(".simhost") then
@@ -260,90 +238,101 @@ local function runRemote(o: SimSweep.Options, sha: string): number
 			"sim_sweep: WARNING: uncommitted changes are NOT part of the remote run (it runs the pushed commit)"
 		)
 	end
-	local startedByUs = false
-	local status = vmStatus(host, zone)
-	if status ~= "RUNNING" then
-		if not allowStart then
-			print(`sim_sweep: {host} is {status} and .simhost does not say allow_start=true`)
-			return 2
-		end
-		if not startVm(host, zone) then
-			print(`sim_sweep: {host} did not start in 10 min; running locally`)
-			return runLocal(o, sha, false)
-		end
-		startedByUs = true
-	end
-
-	local tag = `s{o.seed0}-n{o.matches}-f{o.fps}-w{if o.workers then tostring(o.workers) else "all"}`
-	local remoteOut = `.cache/sweeps/{sha}/{tag}-remote`
-	local localOut = o.out or remoteOut
-	local tar = `sweep-{sha}-{tag}.tgz`
-	local scriptName = `sweep-{sha}-{tag}.sh`
-	fs.writeDir(`.cache/sweeps/{sha}`)
-	local remoteParams: string? = nil
-	if o.params then
-		remoteParams = `/tmp/sweep-{sha}-{tag}-params.json`
-		local ok, msg =
-			gcloud({ "compute", "scp", o.params, `{host}:{remoteParams}`, "--zone", zone, "--quiet" })
-		if not ok then
-			print(`sim_sweep: could not upload --params: {msg}`)
-			return 1
-		end
-	end
-	local t0 = nowMs()
-	local attempt = 0
-	local remoteOk = false
-	local ro = table.clone(o)
-	while attempt < 3 and not remoteOk do
-		attempt += 1
-		local scriptPath = `.cache/sweeps/{sha}/{scriptName}`
-		fs.writeFile(scriptPath, SimSweep.remoteScript(full, ro, remoteOut, tar, remoteParams))
-		local up, upMsg =
-			gcloud({ "compute", "scp", scriptPath, `{host}:/tmp/{scriptName}`, "--zone", zone, "--quiet" })
-		if up then
-			print(`sim_sweep: remote attempt {attempt} on {host}`)
-			local ok, msg = gcloud({
-				"compute",
-				"ssh",
-				host,
-				"--zone",
-				zone,
-				"--quiet",
-				"--command",
-				`sudo -iu sim bash /tmp/{scriptName}`,
-			})
-			print(msg)
-			remoteOk = ok
-		else
-			print(`sim_sweep: upload failed: {upMsg}`)
-		end
-		if not remoteOk then
-			local s = vmStatus(host, zone)
-			print(`sim_sweep: remote run failed; {host} is {s}`)
-			if s ~= "RUNNING" then
-				if not (allowStart and startVm(host, zone)) then
-					break
+	type Done = { remoteOk: boolean, attempts: number, wall: number, localOut: string }
+	local done: Done | number = SimSweep.withVm(
+		RUNNER,
+		host,
+		zone,
+		allowStart,
+		o.noStop,
+		function(ctx): Done | number
+			local tag = `s{o.seed0}-n{o.matches}-f{o.fps}-w{if o.workers then tostring(o.workers) else "all"}`
+			local remoteOut = `.cache/sweeps/{sha}/{tag}-remote`
+			local localOut = o.out or remoteOut
+			local tar = `sweep-{sha}-{tag}.tgz`
+			local scriptName = `sweep-{sha}-{tag}.sh`
+			fs.writeDir(`.cache/sweeps/{sha}`)
+			local remoteParams: string? = nil
+			if o.params then
+				remoteParams = `/tmp/sweep-{sha}-{tag}-params.json`
+				local ok, msg =
+					gcloud({ "compute", "scp", o.params, `{host}:{remoteParams}`, "--zone", zone, "--quiet" })
+				if not ok then
+					print(`sim_sweep: could not upload --params: {msg}`)
+					return 1
 				end
-				startedByUs = true
-			else
-				task.wait(20) -- e.g. the boot script's own pull holding the git lock
 			end
-			ro.resume = true
+			local t0 = nowMs()
+			local attempt = 0
+			local remoteOk = false
+			local ro = table.clone(o)
+			while attempt < 3 and not remoteOk do
+				attempt += 1
+				local scriptPath = `.cache/sweeps/{sha}/{scriptName}`
+				fs.writeFile(scriptPath, SimSweep.remoteScript(full, ro, remoteOut, tar, remoteParams))
+				local up, upMsg = gcloud({
+					"compute",
+					"scp",
+					scriptPath,
+					`{host}:/tmp/{scriptName}`,
+					"--zone",
+					zone,
+					"--quiet",
+				})
+				if up then
+					print(`sim_sweep: remote attempt {attempt} on {host}`)
+					local ok, msg = gcloud({
+						"compute",
+						"ssh",
+						host,
+						"--zone",
+						zone,
+						"--quiet",
+						"--command",
+						`sudo -iu sim bash /tmp/{scriptName}`,
+					})
+					print(msg)
+					remoteOk = ok
+				else
+					print(`sim_sweep: upload failed: {upMsg}`)
+				end
+				if not remoteOk then
+					local s = SimSweep.vmStatus(RUNNER, host, zone)
+					print(`sim_sweep: remote run failed; {host} is {s}`)
+					if s ~= "RUNNING" then
+						if not (allowStart and SimSweep.startVm(RUNNER, ctx, host, zone)) then
+							break
+						end
+					else
+						task.wait(20) -- e.g. the boot script's own pull holding the git lock
+					end
+					ro.resume = true
+				end
+			end
+			local wall = (nowMs() - t0) / 1000
+			-- Copy back whatever was packed (a failed run still packs its logs); missing seeds finish locally below.
+			fs.writeDir(localOut)
+			local localTar = `.cache/sweeps/{sha}/{tar}`
+			local got = gcloud({ "compute", "scp", `{host}:/tmp/{tar}`, localTar, "--zone", zone, "--quiet" })
+			if got then
+				process.exec("tar", { "xzf", localTar, "-C", localOut })
+			end
+			return { remoteOk = remoteOk, attempts = attempt, wall = wall, localOut = localOut }
+		end,
+		function(reason: string): Done | number
+			print(`sim_sweep: {reason}`)
+			return if allowStart then -1 else 2
 		end
+	)
+	if done == -1 then
+		print("sim_sweep: no VM; running locally")
+		return runLocal(o, sha, false)
+	elseif type(done) == "number" then
+		return done
 	end
-	local remoteWall = (nowMs() - t0) / 1000
-	-- Copy back whatever was packed (a failed run still packs its logs), then finish missing seeds locally.
-	fs.writeDir(localOut)
-	local localTar = `.cache/sweeps/{sha}/{tar}`
-	local got = gcloud({ "compute", "scp", `{host}:/tmp/{tar}`, localTar, "--zone", zone, "--quiet" })
-	if got then
-		process.exec("tar", { "xzf", localTar, "-C", localOut })
-	end
-	if startedByUs and not o.noStop then
-		print(`sim_sweep: stopping {host} (this run started it)`)
-		gcloud({ "compute", "instances", "stop", host, "--zone", zone, "--quiet" })
-	end
-	print(string.format("sim_sweep: remote part took %.1f s (%d attempt(s))", remoteWall, attempt))
+	print(string.format("sim_sweep: remote part took %.1f s (%d attempt(s))", done.wall, done.attempts))
+	local localOut = done.localOut
+	local remoteOk = done.remoteOk
 	-- The merge (and any missing seeds) runs here: same commit, so the same report hash as the VM's own report.
 	local lo = table.clone(o)
 	lo.out = localOut

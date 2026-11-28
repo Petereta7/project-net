@@ -392,4 +392,86 @@ function SimSweep.remoteScript(
 	}, "\n")
 end
 
+-- The VM lifecycle (R-078), with gcloud / waiting / the clock / printing injected so the rows can stub them.
+export type Runner = {
+	gcloud: ({ string }) -> (boolean, string),
+	wait: (number) -> (),
+	now: () -> number, -- ms
+	log: (string) -> (),
+}
+
+export type VmCtx = { started: boolean } -- `started`: this sweep started the VM (so it stops it)
+
+function SimSweep.vmStatus(r: Runner, host: string, zone: string): string
+	local ok, out =
+		r.gcloud({ "compute", "instances", "describe", host, "--zone", zone, "--format=value(status)" })
+	return if ok then (string.gsub(out, "%s+", "")) else "UNKNOWN"
+end
+
+-- Start the VM, retrying with backoff for up to 10 min (Spot capacity can be short); once RUNNING, wait up to 3 min
+-- for sshd (RUNNING comes before a login works). Marks ctx.started before the first start command, so a start that
+-- succeeds after a failed status poll is still stopped. Returns whether it is RUNNING.
+function SimSweep.startVm(r: Runner, ctx: VmCtx, host: string, zone: string): boolean
+	ctx.started = true
+	local t0 = r.now()
+	local wait = 10
+	while r.now() - t0 < 600000 do
+		r.log(`sim_sweep: starting {host}`)
+		r.gcloud({ "compute", "instances", "start", host, "--zone", zone, "--quiet" })
+		if SimSweep.vmStatus(r, host, zone) == "RUNNING" then
+			local t1 = r.now()
+			while r.now() - t1 < 180000 do
+				if r.gcloud({ "compute", "ssh", host, "--zone", zone, "--quiet", "--command", "true" }) then
+					break
+				end
+				r.wait(10)
+			end
+			return true
+		end
+		r.wait(wait)
+		wait = math.min(wait * 2, 120)
+	end
+	return false
+end
+
+-- Run `body` with the VM up. `noVm(reason)` runs instead when it isn't RUNNING and may not / could not be started.
+-- On EVERY exit (a result, an early return, an error) a VM this call started is stopped (or, with noStop, a loud
+-- reminder that it is still running is printed); then the result is returned or the error re-raised.
+function SimSweep.withVm<T>(
+	r: Runner,
+	host: string,
+	zone: string,
+	allowStart: boolean,
+	noStop: boolean,
+	body: (VmCtx) -> T,
+	noVm: (string) -> T
+): T
+	local ctx: VmCtx = { started = false }
+	local ok, result = pcall(function(): T
+		local status = SimSweep.vmStatus(r, host, zone)
+		if status ~= "RUNNING" then
+			if not allowStart then
+				return noVm(`{host} is {status} and .simhost does not say allow_start=true`)
+			end
+			if not SimSweep.startVm(r, ctx, host, zone) then
+				return noVm(`{host} did not start in 10 min`)
+			end
+		end
+		return body(ctx)
+	end)
+	if ctx.started then
+		if noStop then
+			r.log(`sim_sweep: !!! {host} is STILL RUNNING (--no-stop) and billing credits: stop it with`)
+			r.log(`sim_sweep: !!!   gcloud compute instances stop {host} --zone {zone}`)
+		else
+			r.log(`sim_sweep: stopping {host} (this run started it)`)
+			r.gcloud({ "compute", "instances", "stop", host, "--zone", zone, "--quiet" })
+		end
+	end
+	if not ok then
+		error(result, 0)
+	end
+	return result :: T
+end
+
 return SimSweep

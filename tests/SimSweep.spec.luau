@@ -30,6 +30,48 @@ local function twoMatches(): { { seed: number, events: { any } } }
 	return out
 end
 
+-- R-078: a stub gcloud. `status` is what describe answers (start flips it to RUNNING); every call is recorded.
+local function stubRunner(status: string): (SimSweep.Runner, { calls: { string }, logs: { string } })
+	local rec = { calls = {} :: { string }, logs = {} :: { string } }
+	local state = status
+	local clock = 0
+	local r: SimSweep.Runner = {
+		gcloud = function(args: { string }): (boolean, string)
+			local verb = args[2] .. " " .. args[3]
+			table.insert(rec.calls, verb)
+			if verb == "instances describe" then
+				return true, state .. " \t"
+			elseif verb == "instances start" then
+				state = "RUNNING"
+			elseif verb == "instances stop" then
+				state = "TERMINATED"
+			end
+			return true, ""
+		end,
+		wait = function(s: number)
+			clock += s * 1000
+		end,
+		now = function(): number
+			clock += 1
+			return clock
+		end,
+		log = function(line: string)
+			table.insert(rec.logs, line)
+		end,
+	}
+	return r, rec
+end
+
+local function count(list: { string }, item: string): number
+	local n = 0
+	for _, v in list do
+		if v == item then
+			n += 1
+		end
+	end
+	return n
+end
+
 return function(test)
 	test("parseArgs: defaults (100 set-length matches from seed 1 at 60 fps, 6v6, local)", function()
 		local o = opts({})
@@ -288,4 +330,91 @@ return function(test)
 			SimSweep.remoteScript("HEAD; true", o, "x", "t.tgz", nil)
 		end)
 	end)
+
+	test(
+		"R-078: an early return after the VM was started (params upload failed) still stops it, once",
+		function()
+			local r, rec = stubRunner("TERMINATED")
+			local res = SimSweep.withVm(r, "vm", "z", true, false, function(_ctx): number
+				return 1 -- the --params upload failed
+			end, function(): number
+				return 2
+			end)
+			expect.equal(res, 1)
+			expect.equal(count(rec.calls, "instances start"), 1)
+			expect.equal(count(rec.calls, "instances stop"), 1)
+		end
+	)
+
+	test("R-078: an error thrown mid-run stops the VM once and the error still surfaces", function()
+		local r, rec = stubRunner("TERMINATED")
+		local ok, err = pcall(function()
+			SimSweep.withVm(r, "vm", "z", true, false, function(_ctx): number
+				error("tar blew up", 0)
+			end, function(): number
+				return 2
+			end)
+		end)
+		expect.equal(ok, false)
+		expect.equal(err, "tar blew up")
+		expect.equal(count(rec.calls, "instances stop"), 1)
+	end)
+
+	test(
+		"R-078: a VM that was already running is never stopped; a restart mid-run (pre-empted) is",
+		function()
+			local r, rec = stubRunner("RUNNING")
+			expect.equal(
+				SimSweep.withVm(r, "vm", "z", true, false, function(_ctx): number
+					return 0
+				end, function(): number
+					return 2
+				end),
+				0
+			)
+			expect.equal(count(rec.calls, "instances stop"), 0)
+			expect.equal(count(rec.calls, "instances start"), 0)
+			-- pre-empted during the run, restarted by the sweep: now it is ours to stop
+			local r2, rec2 = stubRunner("RUNNING")
+			SimSweep.withVm(r2, "vm", "z", true, false, function(ctx): number
+				expect.truthy(SimSweep.startVm(r2, ctx, "vm", "z"))
+				return 0
+			end, function(): number
+				return 2
+			end)
+			expect.equal(count(rec2.calls, "instances stop"), 1)
+		end
+	)
+
+	test(
+		"R-078: --no-stop leaves a started VM running and prints a loud reminder; no allow_start never starts it",
+		function()
+			local r, rec = stubRunner("TERMINATED")
+			SimSweep.withVm(r, "vm", "z", true, true, function(_ctx): number
+				return 0
+			end, function(): number
+				return 2
+			end)
+			expect.equal(count(rec.calls, "instances stop"), 0)
+			local reminded = false
+			for _, line in rec.logs do
+				if string.find(line, "STILL RUNNING", 1, true) then
+					reminded = true
+				end
+			end
+			expect.truthy(reminded)
+			local r2, rec2 = stubRunner("TERMINATED")
+			local ran = false
+			local res = SimSweep.withVm(r2, "vm", "z", false, false, function(_ctx): number
+				ran = true
+				return 0
+			end, function(): number
+				return 2
+			end)
+			expect.equal(res, 2)
+			expect.equal(ran, false)
+			expect.equal(count(rec2.calls, "instances start"), 0)
+			expect.equal(count(rec2.calls, "instances stop"), 0)
+		end
+	)
 end
