@@ -6518,7 +6518,7 @@ One Play Solo session, which I started and stopped. Rojo synced: Studio's `BotBr
 - **Next for B:** R-073 (continuous server block resolve + stamped block flags). T-099 part 2's server half comes after, in the lane-B
   order. Claim released.
 
-### R-073 — FIXED @ 3c376e1 (continuous server block resolve + stamped block flags + human hitters; Studio rows owed by lane A) (Coder B)
+### R-073 — FIXED @ f414190 (continuous server block resolve + stamped block flags + human hitters; Studio rows owed by lane A) (Coder B)
 - **Fix 1: continuous resolve** (`BlockResolve.newPending / advance / applyHit / netExit / reach`, pure):
   - Every accepted Spike / Feint that isn't blocked at acceptance stays **watched**. The same goes for a Stillpoint pick, from its freeze instant.
   - After each Heartbeat's history samples, `TouchService.record` → `stepWatched` → `advance` walks **each blocker from where it got to up
@@ -6580,7 +6580,7 @@ One Play Solo session, which I started and stopped. Rojo synced: Studio's `BotBr
   - malformed flag payloads.
   - Mutation-checked: deciding before the lagging blocker is covered fails the wait row, and disabling the `safeUntil` hold fails its row.
 - **Checks:** stylua ✅ · selene 0/0/0 ✅ · `tools/analyze.sh` (luau-lsp) ✅ (only the known PlaceOwner deprecation) · `lune run tests/run`
-  76 specs, 881 passed, 0 failed ✅ · rojo build ✅.
+  76 specs, 881 passed, 0 failed ✅ · rojo build ✅ (re-run after the rebase onto fbade75: same ✅).
 - **Owed (lane A, Studio, one session):**
   - the A-056 lag 0.1 row re-run. Target: post-commit running human blocks of deep bot spikes are blocked at lag 0.1 as at lag 0. Look for `(server-resolved, late)` lines;
   - a lag 0.2 spot check;
