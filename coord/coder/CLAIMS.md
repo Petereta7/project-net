@@ -84,3 +84,4 @@ R-074 (backup only when worth it: slack / off-target / human owner, no attackers
 T-087 step 2 (AnimSource: LiveSource / ReplaySource for BodyAnimator, BallRenderer, ContactFeedback; replay rigs animated via the remote path; inputs-list test) claimed by A @ 2026-11-27 22:18 local
 T-091 (smooth bot movement: client interp of 30 Hz bot roots; Studio Pass owed until Rojo sync) claimed by A @ 2026-11-27 23:05 local
 T-091 (smooth bot movement: client interp of 30 Hz bot roots; re-claim, prior claim expired) claimed by A @ 2026-11-28 07:40 local
+R-074 (resumed after the shutdown; uncommitted work on disk) claimed by B @ 2026-11-28 08:00 local
