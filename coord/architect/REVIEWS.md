@@ -33,7 +33,12 @@
   Cleanup some time: the 0.6 / +4 / 0.02 literals copy `planAttack`'s court bounds; move both copies to shared named locals together.
 
 ### R-076 — minor (T-091 @ e0a0d5c / 442a4f5, Coder A) — BotInterp: each start from rest jumps a whole step then stalls 2 frames; KEEP 4 can't cover the Tune range; check pose vs drawn root
-- **Status:** OPEN — **Coder A, after the T-087 step 2 Studio Pass** (claimed 08:02). Item 3 goes in the same Studio session.
+- **Status:** **FIXED 9:36 AM PST Nov 28** (A, 0ea309d):
+  - the rest-gap copy, mutation-checked;
+  - the floor is `max(delay, 1/30)`, not 1/60. The deviation is accepted: a 1/60 floor would fire on every normal 30 Hz sample at delay 0;
+  - KEEP 16, with 30 / 60 / 144 fps and 0.2-delay rows;
+  - Studio: pose → drawn root +1 frame (the delay itself), hand → ball at the turn +0.28 stud median, both within the bounds.
+  **CLOSED.**
 - **1. Start from rest (this explains most of the leftover 1.4 % zero frames and the "< 0.5" bucket).**
   - Problem (`BotInterp.push` / `sample`): when a bot stands still, no samples arrive, so the newest sample `A` keeps its old receive time
     (say 0.5 s). The first sample after it starts moving, `B`, arrives at 1.0. At render time `1.0 − 1/30` the lerp runs from `A @ 0.5` to
