@@ -7480,7 +7480,7 @@ Fast / slow test tiers, timed; CI split into parallel jobs; the MatchLog cost ro
     (473 s) ✅ · `--fast` 939 passed, 24 not run, **23.5 s** ✅. The new tests all landed in the fast tier, and none is slower than 3 s.
 - **Proposal → Q-028:** a local parallel full run using the shards.
 - **No `src/` change**, so no Studio rows.
-### T-098 spec 5 — DONE @ SHA (decision-level parity: 143 Studio planner decisions replayed under Lune, 0 differ) (Coder A)
+### T-098 spec 5 — DONE @ edeae71 (decision-level parity: 143 Studio planner decisions replayed under Lune, 0 differ) (Coder A)
 **What it checks:** whether the brain makes the same choice in the game (Roblox Luau, BotService's inputs) and in the sim's runtime (Lune)
 when it gets the same planner state. Each record holds exact inputs: the World, the rng state before the call, `prev`, the Stillpoint-ready
 answers, the blockers, the Tune overrides. It also holds the choice: every task, plus the lane odds and hitter for a commit, and the rng
@@ -7523,5 +7523,5 @@ in Studio = `src`). BotDebug: `difficulty 1`, `stillpoint never`, `parity start`
   builds the same World from the same body state as BotService's `view()`. Read side by side, they build the same fields the same way
   (`busy` / `airborne` / position / stamina), except that the game adds the human views and the sim adds `attackPhase` (nil by default).
   If the Architect wants the aim commit covered too, it fits the same recorder (record `seen` per contact time).
-- **Checks:** stylua ✅ · selene 0 / 0 / 0 ✅ · `lune run tests/run` 81 specs, 967 passed, 0 failed ✅ · rojo build ✅.
+- **Checks (re-run after rebasing on C's T-093):** stylua ✅ · selene 0 / 0 / 0 ✅ · `lune run tests/run` 81 specs, 967 passed, 0 failed (tier all, 415.7 s) ✅ · rojo build ✅. The new spec is 0.8 s, fast tier.
 - **Next for A:** T-099 part 2 client (after lane C's server part) or T-106 part 2 (after C's part 1). Claim released.
