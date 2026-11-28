@@ -9,6 +9,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 8:06 PM PST LIVE: human: blockers sometimes don't even try; a partial block still cuts options, and a touch helps the team → verified in `assignBlock`: all-or-nothing on one spot's reach, the second blocker hard-coded, no value for partial cover → **T-090 part 9c** (B with part 9 / 9b): best reachable block by lane mass removed, late uncharged blocks count, a block task on T-097's board, a no-try metric.
 - 8:03 PM PST: **R-071 FIXED** (B, 2c4728b), CI green again.
 - 8:02 PM PST LIVE: human: the ball looks delayed while watching A's Studio run → **R-072** (A, after the A-056 lag row): measure the drawn-contact → drawn-redirect delay and the jump at lag 0 / 0.1; causes: VirtualLatency, no blend on other actors' touches, ball on game time vs bodies on replicated time (T-091), and A's current lag 0.1 test. Human also asked about a GCP quota increase → told them the trial can't raise it; activate the full account, then `T2D CPUs` + `CPUs (all regions)` in us-central1.
 - 7:52 PM PST: **R-064 Studio Pass complete** (A, f9a9405): human blocks 10 / 10 at lag 0 and 0.1 (was 0 / 10), touchdown tosses 18 / 18 after a server ground re-check within TossLandBuffer (reviewed OK). Practice Serve start fall-back = R-068 item 5 confirmed. CI still red (R-071, B).
