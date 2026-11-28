@@ -7480,7 +7480,7 @@ Fast / slow test tiers, timed; CI split into parallel jobs; the MatchLog cost ro
     (473 s) ✅ · `--fast` 939 passed, 24 not run, **23.5 s** ✅. The new tests all landed in the fast tier, and none is slower than 3 s.
 - **Proposal → Q-028:** a local parallel full run using the shards.
 - **No `src/` change**, so no Studio rows.
-### T-098 spec 5 — DONE @ edeae71 (decision-level parity: 143 Studio planner decisions replayed under Lune, 0 differ) (Coder A)
+### T-098 spec 5 — DONE @ f21f3c7 (decision-level parity: 143 Studio planner decisions replayed under Lune, 0 differ) (Coder A)
 **What it checks:** whether the brain makes the same choice in the game (Roblox Luau, BotService's inputs) and in the sim's runtime (Lune)
 when it gets the same planner state. Each record holds exact inputs: the World, the rng state before the call, `prev`, the Stillpoint-ready
 answers, the blockers, the Tune overrides. It also holds the choice: every task, plus the lane odds and hitter for a commit, and the rng
