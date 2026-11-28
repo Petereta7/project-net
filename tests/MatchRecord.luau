@@ -51,6 +51,7 @@ function MatchRecord.record(
 		stillpointChance = o.stillpointChance,
 		mapBlockSafety = o.mapBlockSafety,
 		gridPhase = o.gridPhase,
+		phaseBoth = o.phaseBoth,
 		aimIgnoresBlock = o.aimIgnoresBlock,
 		aimCommit = o.aimCommit,
 		teams = teams,
@@ -102,6 +103,7 @@ function MatchRecord.optionsOf(header: any): MatchSim.Options
 		stillpointChance = header.stillpointChance,
 		mapBlockSafety = header.mapBlockSafety,
 		gridPhase = header.gridPhase,
+		phaseBoth = header.phaseBoth,
 		aimIgnoresBlock = header.aimIgnoresBlock,
 		aimCommit = header.aimCommit,
 	}

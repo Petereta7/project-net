@@ -254,6 +254,7 @@ export type World = {
 	rng: Rng,
 	difficulty: number?, -- T-083: 0..1 (nil = Tune "Bot.Difficulty", Config.Bot.Difficulty)
 	attackPhase: number?, -- T-090 part 7: our hitter's planAttack grid offset (s; MatchSim robustness row, nil = 0)
+	predictPhase: number?, -- R-066 diagnosis: the grid offset the defence's predictedAttack uses for the other hitter (nil = 0)
 }
 
 local function speedOf(b: BotView): number
@@ -1061,7 +1062,7 @@ local function predictedAttack(w: World, team: string, untilT: number): Predicte
 	local hitter: BotView? = nil
 	for _, o in w.bots do
 		if o.team ~= team and o.id ~= w.toucher and not o.airborne and not o.busy then
-			local a = BotBrain.planAttack(o, w.traj, w.now, untilT, facing, false, false)
+			local a = BotBrain.planAttack(o, w.traj, w.now, untilT, facing, false, false, nil, w.predictPhase)
 			if a and (best == nil or a.tc < (best :: AttackPlan).tc) then
 				best, hitter = a, o
 			end

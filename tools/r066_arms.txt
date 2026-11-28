@@ -1,0 +1,16 @@
+a0_p0 60 aimcommit=0 phase=0
+a0_p240 60 aimcommit=0 phase=0.0041667
+a0_p120 60 aimcommit=0 phase=0.0083333
+a0_p60 60 aimcommit=0 phase=0.0166667
+a15_p0 60 aimcommit=0.15 phase=0
+a15_p240 60 aimcommit=0.15 phase=0.0041667
+a15_p120 60 aimcommit=0.15 phase=0.0083333
+a15_p60 60 aimcommit=0.15 phase=0.0166667
+a0_f30 30 aimcommit=0 phase=0
+a0_f144 144 aimcommit=0 phase=0
+a15_f30 30 aimcommit=0.15 phase=0
+a15_f144 144 aimcommit=0.15 phase=0
+a0_p60b 60 aimcommit=0 phase=0.0166667 phaseboth=1
+a15_p240b 60 aimcommit=0.15 phase=0.0041667 phaseboth=1
+a15_p120b 60 aimcommit=0.15 phase=0.0083333 phaseboth=1
+a15_p60b 60 aimcommit=0.15 phase=0.0166667 phaseboth=1
