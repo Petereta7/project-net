@@ -1094,7 +1094,7 @@
 - **3:12 PM addendum (after R-064):** `BotService.humanView` (ball calling) still reads the live server root, ~0.23 s stale. Read the human's
   position / velocity through `RootReportService:Latest` (the same `humanReadout` part 5 uses), with the server root as the fallback. A row:
   a sprinting human 2 studs closer to the ball than a bot teammate wins the call.
-- **Status:** OPEN — **Coder A, with R-056** (same file, small; its Pass rides on the owed real-input bump-stance hand-off row).
+- **Status:** **FIXED in code 9:55 PM PST** (A, 98f75e0): one root-height `playerAirborne` (no FloorMaterial left), `humanViewOf` / `yieldToHuman` read `humanReadout` (the 3:12 addendum), a yield drops queued touches (`BotLatency.dropWhere`, both edges tested ±3 frames, mutation-checked), Tune label fixed. Owed: the real-input bump-stance row in the human's 2-client test. Was: OPEN — **Coder A, with R-056** (same file, small; its Pass rides on the owed real-input bump-stance hand-off row).
 - **1. `humanView` airborne (`src/server/Services/BotService.luau` ~285):** `humanoid.FloorMaterial == Air` on the server is 0.2–0.5 s stale
   both ways for a client-owned character (X-008; the reason R-033 Fix 2 / `TouchMath.serveTossGrounded` dropped it). For up to 0.5 s after the
   human lands, the brain thinks the human is `busy` and gives a teammate a ball the human was fastest to; after take-off it can still count the
@@ -1118,7 +1118,7 @@
 - **2:45 PM addendum (T-090 part 8 @ e4ccc42):** `BotService.commitDefenders` adds every `Players` root as an opponent only when the
   hitter's team `~= HUMAN_TEAM`. With R-056, humans can be on either team: take each human's team from its lineup slot, skip the hitter's
   own teammates, add them as opponents of the other team's hitter. A row: human on team B, bot hitter on team A sees it.
-- **Status:** OPEN — **Coder A, after R-055** (with the human's 2-player test in HUMAN.md; the human's goal is "me and a friend" vs bots).
+- **Status:** **FIXED in code 9:55 PM PST** (A, 98f75e0 / 30217df): `humans` list + owner, side-A players join at start, key 4 joins mid-session (applied at the next rally), leave → a mate fills the slot at the next rally, ownership passes, the serve rotates to human slots, opponentBoxes / commitDefenders use `teamOf`, label "you + friend vs 6 bots". Solo rows ✅. **Owed: the human's 2-client test (HUMAN.md).** Was: OPEN — **Coder A, after R-055** (with the human's 2-player test in HUMAN.md; the human's goal is "me and a friend" vs bots).
 - **Problem (`BotService` @ 75a67ed):** `human` is one player (`setMode(player, …)`); `humanView()` adds only that player to the brain.
   Any other player on the server:
   - is not in the lineup, so it never gets a slot, a rotation turn, or the serve;

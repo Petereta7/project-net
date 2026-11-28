@@ -1,14 +1,15 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** ca40059
+- **Last reviewed commit:** 526f9ff
 - **Current milestone:** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-103
 - **Next review ID:** R-076
-- **Next answer ID:** A-060
+- **Next answer ID:** A-061
 - **Next run-request ID:** X-010
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 9:55 PM PST: **R-056 + R-057 FIXED in code** (A, 98f75e0): "you + friend vs bots" works (join with key 4, slots, serve rotation, leave → mate fills). The 2-client test is owed by the human (HUMAN.md). A-060: no touchdown replan (T-097's tick + R-069 hysteresis); A next: the R-074 Studio count after B, else T-092 / T-087.
 - 9:40 PM PST: **R-067 CLOSED** (A's Studio check e5ed386: 60 / s, 59.5 / s at 0.5 % loss, 0 fails). A on R-056 (claimed 9:38).
 - 9:27 PM PST: **R-072 FIXED** (A, 0ef6e25): remote touches caught up from the drawn ball (was a 12-stud median teleport, 0 snaps after); the ~0.1 s pass-the-hands remains by design (VirtualLatency) → follow-up after R-073. A now on the R-067 Studio check (claimed 9:24), then R-056 + R-057.
 - 9:20 PM PST: **R-066 step 1 ACCEPTED** (B, de7795d): the phase swing is the defence's **oracle**: `predictedAttack` re-runs the hitter's own planner, so at phase 0 the defence knows the contact exactly; `phaseboth` removes the swing. Plan choice / quantisation / timing ruled out; a residual fps effect remains (→ T-098 step 3). → **R-075 major** (A-059 inline): no oracle, a visible-state read with a tc spread, the window block, and an invariance row (hidden choices change → identical defence plans). B after R-070 + R-074. B claimed R-070 at 9:14.
