@@ -5647,3 +5647,31 @@ Client `IncomingReplicationLag` was put back to 0.
   confirm green.
 - **T-094 step 2** (RecorderService / BotService miss event, MissTracker shared module) is work in progress in my clone.
   It lands next iteration, then R-070.
+
+### T-094 step 2 — DONE @ 33d69d2 (Coder B)
+Game-side missed-ball audit (spec 2), sharing the sim's code.
+- **`src/shared/MissTracker.luau` (new, pure):** the audit bookkeeping moved out of MatchSim so sim = game:
+  `defenders` (from BotBrain views; optional filter), `start`, `noteTask`, `notePress`, `finish` (runs `BotTeam.missAudit`;
+  returns the `miss` fields or a skip stat `missAuditSkipped` / `missAuditPick`), and `line` (the Studio print).
+- **MatchSim:** now calls MissTracker. Behaviour-neutral: `match_record` 20 × set, seeds 8500–8519 gives the same numbers as
+  step 1 (701 untouched In, **94 reachable = 6.7 %**, not_assigned 87 / dropped 35, committed_elsewhere 4, wrong_press 3;
+  top case seed 8512 frame 2435 slack 0.338).
+- **BotService (only while RecorderService is recording):**
+  - `startAudit` at every accepted touch (BallService.Changed; tosses ignored). Defenders = the opponents' **bots** (a human
+    has no tasks to blame), from their roots at the moment the server accepted the touch; `seenLate` = accept time − t0.
+  - `trackAudit` each step after replan / commitCheck / yieldToHuman (same spot as MatchSim's), `auditPress` on the Dive /
+    Receive presses and on a refused request (with the server reason → `rejected`).
+  - `finishAudit` at an In landing on the audited side: emits `miss` (MatchSim's fields + `role`), bumps
+    `missReachable` / `missUnreachable`, and for a reachable one prints
+    `[NET] Missed reachable ball: <bot> <reason[:detail]> slack <s>`.
+  - A net / tape bounce replaces the live trajectory table → `missAuditSkipped`, as in the sim.
+  - Stillpoint picks: TechniqueService brackets `TouchService:StillpointSpike` with `BotService:MarkStillpointPick(true/false)`
+    (Signal is synchronous, so the Changed handler sees it) → that flight is audited as kind `Stillpoint` → `missAuditPick`.
+- **Tests:** `tests/MissTracker.spec` (start / noteTask copies only new tables / notePress answers the last press / the skip
+  rules / the line format).
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · `lune run tests/run` 68 specs, 794 passed, 0 failed ✅ · rojo build ✅ ·
+  `tools/analyze.sh` (luau-lsp) exit 0 ✅.
+- **Studio (lane A, owed):** spec's Bots6 spectate, 30 rallies, difficulty 1 with recording on: the `[NET] Missed reachable
+  ball` lines + the miss table vs the sim (a reason only in Studio = a BotService wiring bug).
+- **Still to do in T-094 (next for B), then R-070:** `match_record stillpoint=0`, R-065 backup `stale`, R-067 unreliable
+  RootReport, R-066 step 1. T-094 step 2 claim released.
