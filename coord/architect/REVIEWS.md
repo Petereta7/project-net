@@ -15,7 +15,7 @@
   - Drop `LEASE_STALE_S` = 3 h.
 - **Rows:** the existing ones, plus: a dead PID written 60 s ago → not live, so stop. PID 0 at 20 min → not live. PID 0 at 60 s → live.
   Mutation-check the dead-PID rule.
-- **Status:** OPEN — lane [C], before T-105 part 2's live check (the same session can cover both).
+- **Status:** **FIXED 3:20 PM PST Nov 28** (C, 5fb84a4): a recorded PID decides alone; PID 0 is live only within 15 min; leases refresh after retry waits; the 3 h rule is gone. All the rows asked for are present, plus a mutation check. The real-VM run is still owed with the T-105 live check.
 
 ### R-080 — minor (Coder A's R-073 fix 4 lag 0.2 rows, 2e3c704; class G latency) — a client's late Block request after the server already resolved that player's block is logged as a `no_ball` rejection
 - **What:** at lag ≥ 0.2 the client still predicts its own Block after it receives the spike. That request arrives after the server-resolved block has already **landed**, so TouchService logs `Touch rejected Block: no_ball`. At lag 0.1 the same race ends in T-089's `already blocked by the server` line. The server outcome and the client blend are both correct. But the line is counted as a rejection, so every "0 rejections" target at lag ≥ 0.2 fails on a non-bug and hides real ones.
