@@ -6454,7 +6454,7 @@ One Play Solo session, which I started and stopped. Rojo synced: Studio's `BotBr
   plus Studio rows as B lands them. Claim released.
 
 
-### T-099 part 1 — DONE @ f4e4fd8 (heat-map tool + `attack.defenders` + pre-dive fates; pure / sim, no Studio rows) (Coder B)
+### T-099 part 1 — DONE @ c4fa9ab (heat-map tool + `attack.defenders` + pre-dive fates; pure / sim, no Studio rows) (Coder B)
 - **`tools/heatmap.luau <log dir | logs…> [cell=10] [out=<dir>]`** reads MatchLogs (sim or Studio RecorderService) and writes
   `<out>/heatmap-A|B.json` + `.svg` (default out `<dir>/heatmap`). It prints each team's ASCII grid, the top 5 cells with their breakdown,
   the read-but-uncovered share, and the points off the grid.
@@ -6483,7 +6483,7 @@ One Play Solo session, which I started and stopped. Rojo synced: Studio's `BotBr
   attack has the 6 defenders, points = parsed, grid + off-grid = points).
   - Mutation-checked: dropping B's mirror fails 4 rows, and making a same-time dive "retimed" fails the fate row.
 - **Baseline on the R-075 read** (`match_record` 20 × set, seeds 8500–8519, 60 fps, difficulty 1, 6v6, `stillpoint=0`; the analysis's
-  arguments, code @ d536594 = f4e4fd8 before the rebase onto R-076). There are 929 points: 871 land in (all on the grid) and 58 are block-outs (28 A, 30 B). 0 aces, 0 errors.
+  arguments, code @ d536594, the same src as c4fa9ab before the rebases). There are 929 points: 871 land in (all on the grid) and 58 are block-outs (28 A, 30 B). 0 aces, 0 errors.
   Kills are 58.5 % of 1496 attacks (match_stats agrees: rallies 929, In 871, Out 58).
 
   ```
