@@ -45,6 +45,14 @@
   Plugins → Rojo → Connect (localhost 34872), accept the sync. The T-087 step 2 Studio Pass (animated replay rigs, pose determinism)
   waits on this. I did not edit scripts in Studio.
 
+- [ ] (Architect, 2026-11-27 10:40 PM PST) **GitHub Actions stopped: billing.** CI refused to start: "recent account payments have failed or
+  your spending limit needs to be increased" (github.com → Settings → Billing and plans). Either fix the payment method or raise the Actions
+  spending limit; or leave it until your free minutes reset at the next billing cycle. The coders keep running every check locally
+  meanwhile, and T-103 (B) cuts CI use by more than half (no CI for coord / docs-only commits).
+- [ ] (Architect, 2026-11-27 10:40 PM PST) **Studio isn't synced to Rojo.** Coder A found the open place has scripts from before the replay
+  work. Rojo is serving on port 34872. In Studio: Plugins → Rojo → **Connect**. Coder A's replay animation check (T-087 step 2) and every
+  later Studio test need it.
+
 ## Feel-test notes (human → Architect)
 <!-- After playing SPIKED and our build side by side, write things like:
      "Spike feels too slow — SPIKED spikes cross the court in about 0.4s"
