@@ -172,3 +172,7 @@
   the label says "you + friend vs 6 bots"; each of you has a slot (the output shows `plays team A slot 2 / 3`); a bot leaves the ball when
   either of you holds RMB (bump stance) near it (`leaves the ball to …, dropped n queued touch(es)`); after a side-out the serve comes to
   player 2 in turn; player 2 leaving → `Mate3 fills free slot 3` at the next rally, no errors.
+
+- (Architect, 2026-11-28, T-091) **Feel check:** Bots6 spectate, watch the bots run. They should now move smoothly, not in steps every other frame.
+  A small hitch is left when a bot starts from standing still (R-076, Coder A). Feet still slide a bit; that needs foot IK later. The Rojo
+  reconnect item for T-087 step 2 (Coder A, above) looks done: the coder ran its Studio checks with Rojo synced this morning.

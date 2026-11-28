@@ -3062,6 +3062,7 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
 
 ### T-091 — Smooth bot movement on clients (interpolate the 30 Hz bot roots) (T-088 follow-up)
 - **Status:** **ACCEPTED 8:08 AM PST Nov 28** (A, e0a0d5c / 442a4f5): client render interpolation of the replicated bot roots (`BotInterp`, `Anim.BotRenderDelay` 1/30), client-local, so hit tests use server roots. Running frames: zero-move 49.5 % → 1.4 %; 2-frame steps 48.9 % → 2.4 %; 0.014 ms for 12 bots. Foot slide is barely changed (median 3.56 → 3.29, player 2.1): the cause is the stride vs root speed, not the root (foot IK / stride matching is out of scope; queued as a low-priority cosmetic note after the bot-AI work). Was: OPEN — **lane [A], small**. Queue it after the T-089 Studio Pass + R-061, before the T-090 Studio look.
+- **Follow-up (scheduled run, same morning): R-076 minor (lane A).** Most of the leftover 1.4 % zero frames is the start-from-rest catch-up step. Also: KEEP 4 vs the 0.2 Tune max, and pose vs drawn-root timing.
 - **Milestone:** M7 / AI polish
 - **Why (T-088 Studio Pass @ ccf5414):**
   - BotService sets each anchored bot root's CFrame every server Heartbeat. A 60 fps client receives those as **30 Hz steps**

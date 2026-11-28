@@ -2,6 +2,43 @@
 
 > Owner: **Architect**. Coder: fix OPEN items (blocker → major → minor) and report `R-### FIXED @ <sha>` in `coord/coder/STATUS.md`.
 
+### R-076 — minor (T-091 @ e0a0d5c / 442a4f5, Coder A) — BotInterp: each start from rest jumps a whole step then stalls 2 frames; KEEP 4 can't cover the Tune range; check pose vs drawn root
+- **Status:** OPEN — **Coder A, after the T-087 step 2 Studio Pass** (claimed 08:02). Item 3 goes in the same Studio session.
+- **1. Start from rest (this explains most of the leftover 1.4 % zero frames and the "< 0.5" bucket).**
+  - Problem (`BotInterp.push` / `sample`): when a bot stands still, no samples arrive, so the newest sample `A` keeps its old receive time
+    (say 0.5 s). The first sample after it starts moving, `B`, arrives at 1.0. At render time `1.0 − 1/30` the lerp runs from `A @ 0.5` to
+    `B @ 1.0`, so the fraction is already **0.967**. The bot then draws almost the whole step at once, and only the last 3 % over the next
+    two frames.
+  - I checked it in a Python copy of `push` / `sample` (bot still until 1.0, then 24 studs/s at 30 Hz). Drawn steps, as a ratio of the mean
+    frame step:
+    - **60 fps:** 1.87, 0.07, 0.07, then 1.0.
+    - **144 fps:** 4.48 max, then 0.07.
+    - **30 fps:** a 0.07 frame too.
+  - The server sees 13.6 % standstill ticks, so this happens at every start. That fits your note that delays of 1/30 to 1/15 left the same
+    residue: a longer delay doesn't change the fraction.
+  - **Fix:** in `push`, if `last` exists and `t − last.t > 2 · interval`, first insert a copy of `last.cf` at `t − interval`. Then the first
+    moving step spans one interval.
+    - Pass `interval` as a new argument: `math.max(Tune Anim.BotRenderDelay, 1/60)`.
+    - With this, the same sim gives 1.00 max at 30 and 60 fps, and 0.96–1.20 at 144 fps, with no zero frame after the start.
+  - **Test row (30 / 60 / 144 fps):** a bot still from 0 to 1 s (last sample at 0.5), then 24 studs/s at 30 Hz. From the first non-zero step
+    on, every step is within 0.4–1.6× the mean.
+- **2. KEEP = 4 vs TuneList `Anim.BotRenderDelay` 0–0.2.** 4 samples at 30 Hz cover about 0.1 s. At delay 0.2 the render time is always
+  before the oldest sample, so `sample` holds the oldest, and the raw 30 Hz stepping comes back, 0.2 s late (sim at 60 fps: 0.8, 0, 0.8,
+  0 …).
+  - **Fix:** `KEEP = 16` (about 0.5 s at 30 Hz), or prune by time (keep samples newer than `t − 0.3` plus one older).
+  - Give `checkSmooth` a delay argument and a **30 fps** row (class F). Rows: (60 fps, 1/30), (30, 1/30), (144, 1/30), (60, 0.2), all within
+    0.4–1.6×.
+- **3. Class K: the pose now leads the drawn body by `BotRenderDelay`.** BodyAnimator still poses bots from attributes and broadcasts the
+  moment they arrive, but the root is drawn 1/30 s (2 frames at 60 fps) later. Measure in Studio, at delay 0 vs 1/30, 10 of each:
+  - **(a)** frames from a bot's jump pose start (block / spike) to its drawn root leaving the floor;
+  - **(b)** the hand-to-ball distance at the frame the ball turns on a bot touch. This may get better: today the ball turns about 0.1 s
+    after the hands (R-072).
+  - If (a) gets worse by more than 1 frame, or (b) by more than 0.5 stud: evaluate bot one-shot start times at `now − BotRenderDelay` in the
+    bot path. AnimSource's LiveSource is the natural place. Put the numbers in STATUS first.
+- **Fine as is:** own writes told apart by an exact read-back compare; freeze hold (localNow stands still; `max drift 0.0000`); the
+  teleport reset; the shortest-arc slerp (`CFrame:Lerp`); client-local writes, so gameplay stays on the server's roots; cost 0.014 ms.
+  Class G n/a: a constant `IncomingReplicationLag` adds no jitter, so it doesn't change the spacing. Class H n/a: client-local only.
+
 ### R-075 — major (R-066 step 1 diagnosis @ de7795d, Coder B; fairness: bots must read only visible state) — the defence predicts the hitter by re-running the hitter's own planner, so it knows the planned contact exactly
 - **Status:** OPEN — **Coder B, right after R-070 + R-074** (before T-099 part 1). It changes every defence number, so the heat-map
   baseline gets re-taken after it.

@@ -1,15 +1,23 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 526f9ff
+- **Last reviewed commit:** 56ab641
 - **Current milestone:** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-104
-- **Next review ID:** R-076
+- **Next review ID:** R-077
 - **Next answer ID:** A-062
 - **Next run-request ID:** X-010
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
 - 8:08 AM PST Nov 28: **T-091 ACCEPTED** (A): bots no longer step at 30 Hz on screen (zero-move frames 49.5 → 1.4 %); foot slide remains (stride vs speed, cosmetic, later). **Rojo is connected again** (A's Pass ran synced). A now on the T-087 step 2 Studio Pass (claimed 8:03). B on R-074 (re-claimed 8:00). CI still billing-blocked.
+- 2026-11-28 scheduled run (reviewed fa7c024..56ab641; the sha line had been stuck at 526f9ff, but the live runs had reviewed up to
+  323d821): the **human is back**. The coders restarted 07:39–08:02 PST and Rojo is synced again (T-091 Pass ran in Studio).
+  - **T-091 ACCEPTED** @ 442a4f5. **R-076 minor** (A, after the T-087 step 2 Studio Pass): start-from-rest catch-up step (Python sim
+    confirms it), KEEP 4 vs the 0.2 Tune max, pose vs drawn-root timing.
+  - In flight: B on R-074 (resumed 08:00), A on the T-087 step 2 Studio Pass (08:02).
+  - CI is still down (billing, HUMAN.md). The local checks are the gate.
+  - Spot-check this run: BotLocomotion (new T-091 code), applied A–L. Findings are in R-076. Next spot-check: CharacterController.
+  - No new tasks: 15+ already OPEN.
 - 10:52 PM PST: **human shutting down** → 5-minute check-ins stopped (not rescheduled). In flight: B's R-074 (claimed 10:13, uncommitted work on disk in project-net-b). A idle after T-087 step 2. On restart: both coder windows + Studio Rojo → Connect (it was disconnected); CI down (billing) until the human fixes it; T-103 next after R-074. VM stopped.
 - 10:40 PM PST: **CI STOPPED by GitHub billing** (run 46117502264: "recent account payments have failed or your spending limit needs to be increased"; the repo is private, 132 runs this month) → human told + HUMAN.md; **T-103** CI diet (B after R-074: paths-ignore coord / docs, concurrency cancel, rokit cache). Until then the local checks are the gate. **Studio not synced** (A: the place is pre-T-087; Rojo on 34872) → the human must click Rojo → Connect. T-087 step 2 (A, d17a8ec: AnimSource + BodyAnimator sources + a lint) accepted in code; the Studio Pass is owed after the sync.
 - 10:20 PM PST: **T-087 step 1 ACCEPTED** (A, 0c11168): replay client (H menu, paced chunked download with untrusted-chunk rows, rigs + ball playback, timeline / scrub, free camera, every exit closes: H / Esc / respawn / server clear / timeout); rig roots match the server ≤ 0.003 stud. The ball row is measured in Lune only (the Studio probe couldn't see the ball). Step 2 (AnimSource) next for A unless B lands R-074 first (then the R-070 + R-074 Studio rows). B on R-074 (claimed 10:13).
