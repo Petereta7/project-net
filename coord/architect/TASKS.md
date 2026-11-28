@@ -2582,9 +2582,15 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
 - **Acceptance:** the Pass rows pass with numbers in STATUS, and the pose / one-shot harnesses are unchanged for LiveSource.
 
 ### T-104 — Bots use running jumps for spikes and blocks, with the same jump physics as players (human 8:30 AM Nov 28)
-- **Status:** OPEN.
-  - **Part 0, lane [A]:** a short Studio measurement, after the R-070 + R-074 rows.
-  - **Parts 1–2, lane [B]:** with T-090 part 9 / 9b / 9c (same block code) and before T-097.
+- **Status:** **Part 0 ACCEPTED 9:20 AM PST Nov 28** (A, 5f0f8fc). Parts 1–2 (lane B) OPEN, with T-090 part 9 (now first in lane B).
+  - **The measured model is binding for parts 1–2:**
+    - running apex 14.66 full / 9.09 tap, standing 12.87 / 6.91;
+    - air time 0.98 / 0.80 s;
+    - air control `v ← v + clamp(target − v, 144 studs/s² × dt)`, target = WalkSpeed (24.4 with Sprint, else 16) × input direction;
+    - input takes effect 1 frame after release; the feet leave ~3 frames after release;
+    - releasing W at take-off stops the carry in 0.17–0.20 s (2.4 studs) and **keeps the running apex**.
+  - So the bot's net-crossing guarantee is simple: drop the input ≥ 0.2 s before the root would reach the no-cross margin.
+  - A Z-only block drift is a choice. Players can steer, so bots may use the same air control, never past the net plane.
 - **Milestone:** M7 / AI
 - **Human:** "do the bots even try to do a running jump for blocks and spikes? If not they should."
 - **Verified in the code:** they don't.
