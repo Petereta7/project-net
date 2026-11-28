@@ -239,6 +239,17 @@ function BallService:SetResolvedBlock(
 	BallService.Changed:Fire("Block", blocker, false)
 end
 
+-- R-073 (A-058): a Block the server's continuous resolve found on a spike / feint path that was already broadcast (the
+-- blocker's stamped history reached the entry only after the acceptance). Broadcast like a requested Block with
+-- requestTime = the entry time (touches before now on the block path are stale), serverResolved = true (a late client
+-- request from the blocker's side is already_blocked; the blocker's own client plays its BlockPress), and no `spike`:
+-- every client already drew the spike, so the block path is caught up from the drawn ball (BallRenderer, R-072)
+-- instead of BlockReveal replaying the spike, and the hitter's swing isn't played twice.
+function BallService:SetLateResolvedBlock(blockTraj: Trajectory, blocker: number)
+	setState(blockTraj, "Block", blocker, blockTraj.t0, GameClock.now(), blockTraj.t0, nil, true, nil)
+	BallService.Changed:Fire("Block", blocker, false)
+end
+
 -- Remove the ball (clients hide it).
 function BallService:Clear()
 	current = nil

@@ -30,6 +30,15 @@
 -- BlockResolve.lateRequestBlocked(...): a client Block request on a ball the server already blocked this way is
 -- answered already_blocked when it comes from the blocker's side (the resolving blocker or a teammate at the net).
 --
+-- R-073 (A-058) continuous resolve: a path that was not blocked at acceptance stays watched. BlockResolve.newPending
+-- opens a window [from, cap] with cap = the path's first net / tape / antenna event or landing, its exit from every
+-- block box's reach on the defending side (BlockResolve.netExit), and contact + MaxRewind. BlockResolve.advance (every
+-- Heartbeat) walks each blocker from where it got to (`progress`) up to its own coverage: the newest time its history
+-- is final (a bot: the server's newest sample; a human: its newest accepted RootReport, held back while a stamped
+-- block flag in it is still unconfirmed, never older than now - MaxRewind). The earliest entry wins once it is
+-- definitive: every other blocker has been checked up to it. Then the caller applies it at its entry time
+-- (BlockResolve.applyHit), exactly like the acceptance-time one; a late client request for it is already_blocked.
+--
 -- Pure: no services, no clock. TouchService (game) and tests/MatchSim (sim) both call it.
 
 local BallSim = require("./BallSim")
@@ -63,6 +72,17 @@ export type Applied = {
 	wipe: boolean,
 	power: number,
 	root: CFrame,
+}
+
+-- R-073: a watched spike / feint path (newPending / advance).
+export type Pending = {
+	traj: Trajectory.Trajectory,
+	kind: string,
+	from: number, -- every blocker's walk starts here
+	cap: number, -- nothing is resolved past this (see the header)
+	progress: { [number]: number }, -- per blocker id: walked up to here with no entry before it
+	entries: { [number]: Hit }, -- per blocker id: its first entry (the winner once definitive)
+	done: boolean,
 }
 
 local BlockResolve = {}
@@ -151,6 +171,17 @@ function BlockResolve.apply(
 	if not hit then
 		return nil
 	end
+	return BlockResolve.applyHit(spikeTraj, kind, hit, blockers, hooks)
+end
+
+-- The Block of `hit`'s blocker at the entry time (apply's second half; R-073's late hits use it directly).
+function BlockResolve.applyHit(
+	spikeTraj: Trajectory.Trajectory,
+	kind: string,
+	hit: Hit,
+	blockers: { Blocker },
+	hooks: Hooks
+): Applied?
 	local root: CFrame? = nil
 	for _, b in blockers do
 		if b.id == hit.id then
@@ -166,6 +197,121 @@ function BlockResolve.apply(
 	hooks.addTouch(hit.id)
 	local traj, wipe = TouchMath.buildBlock(spikeTraj, hit.t, root, hitboxMult, power, kind)
 	return { hit = hit, traj = traj, wipe = wipe, power = power, root = root }
+end
+
+-- R-073: the farthest a ball centre can be from the net plane (X = 0) and still touch a block box: a root at
+-- Block.MaxNetDistance, the box pushed BoxForward along the facing, its half-diagonal at the largest hitbox multiplier
+-- (Zone x Wide Guard), plus the ball radius.
+function BlockResolve.reach(): number
+	local b = Config.Block
+	local mult = math.max(1, Config.Zone.HitboxMultiplier)
+		* math.max(1, Config.Techniques.WideGuardHitboxMultiplier)
+	local halfDiagonal = 0.5 * math.sqrt(b.Width * b.Width + b.Depth * b.Depth) * mult
+	return b.MaxNetDistance + math.abs(b.BoxForward) + halfDiagonal + Config.Ball.Diameter / 2
+end
+
+-- R-073: the first time in [t0, tEnd] (sampled every `step`) the ball is on the defending side (`defendSide`, the X
+-- sign of the blockers' court) farther than reach() from the net: no block box can touch it from then on. tEnd if
+-- it never gets there.
+function BlockResolve.netExit(
+	traj: Trajectory.Trajectory,
+	t0: number,
+	defendSide: number,
+	tEnd: number,
+	step: number
+): number
+	local reach = BlockResolve.reach()
+	local t = t0
+	while t < tEnd do
+		if Trajectory.positionAt(traj, t).X * defendSide > reach then
+			return t
+		end
+		t += step
+	end
+	return tEnd
+end
+
+-- R-073: watch a spike / feint path (contact `t0`) from `from` (the acceptance window start: the contact, or a
+-- Stillpoint pick's freeze instant). `defendSide` = the blockers' court X sign.
+function BlockResolve.newPending(
+	traj: Trajectory.Trajectory,
+	kind: string,
+	t0: number,
+	from: number,
+	defendSide: number,
+	maxRewind: number,
+	step: number
+): Pending
+	local cap = math.min(BlockResolve.windowEnd(traj, math.huge), t0 + maxRewind)
+	cap = BlockResolve.netExit(traj, from, defendSide, cap, step)
+	return {
+		traj = traj,
+		kind = kind,
+		from = from,
+		cap = cap,
+		progress = {},
+		entries = {},
+		done = not (cap > from),
+	}
+end
+
+-- R-073: walk every blocker up to min(coverage(id), cap) and return the winning entry once it is definitive (every
+-- blocker without an entry has been walked up to it), else nil. `done` is set when a hit is returned or when every
+-- blocker has been walked to the cap without one. A blocker missing from a later call (it left) is ignored.
+function BlockResolve.advance(
+	p: Pending,
+	blockers: { Blocker },
+	coverage: (id: number) -> number,
+	step: number
+): Hit?
+	if p.done then
+		return nil
+	end
+	for _, b in blockers do
+		if not p.entries[b.id] then
+			local from = p.progress[b.id] or p.from
+			local to = math.min(coverage(b.id), p.cap)
+			if to > from then
+				local n = math.max(1, math.ceil((to - from) / step - 1e-9))
+				local t, fraction = firstEntry(p.traj, from, to, n, b)
+				if t and fraction then
+					p.entries[b.id] = { id = b.id, t = t, fraction = fraction }
+					p.progress[b.id] = t
+				else
+					p.progress[b.id] = to
+				end
+			else
+				p.progress[b.id] = from
+			end
+		end
+	end
+	local best: Hit? = nil
+	for _, b in blockers do
+		local e = p.entries[b.id]
+		if e then
+			local cur = best
+			if cur == nil or e.t < cur.t or (e.t == cur.t and math.abs(e.id) < math.abs(cur.id)) then
+				best = e
+			end
+		end
+	end
+	local walkedTo = math.huge -- how far every blocker without an entry has been walked
+	for _, b in blockers do
+		if not p.entries[b.id] then
+			walkedTo = math.min(walkedTo, p.progress[b.id] or p.from)
+		end
+	end
+	if best then
+		if walkedTo >= best.t then
+			p.done = true
+			return best
+		end
+		return nil
+	end
+	if walkedTo >= p.cap then
+		p.done = true
+	end
+	return nil
 end
 
 -- `liveKind` / `liveToucher` / `liveResolved` = the live trajectory (BallService); `requester` = the requesting

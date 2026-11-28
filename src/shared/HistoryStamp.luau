@@ -6,7 +6,15 @@
 -- Heartbeat (Net.RootReport { clientTime, root }, at most Config.Net.RootReportRate / s, plus take-off / touchdown
 -- edges), and the server keeps the accepted reports here, at their clientTime. TouchService's rewound samples
 -- (sampleAt: BlockResolve, the R-046 sweeps, the toss root), ServeService's toss ground ray and BotService's hitter
--- commit read the root through this; the airborne / blockHeld flags stay the server's (~15 ms behind).
+-- commit read the root through this.
+--
+-- R-073 (A-058, was R-068 item 4): a report may also carry the client's own `airborne` / `blockHeld` flags at its
+-- clientTime, so the block flags sit on the same clock as the root (the server's own flags arrive ~one latency late,
+-- so at lag 0.1 the stamped root can be in the path while the server still says "not blocking"). A reported flag
+-- counts only as far as the server agrees (stampFlag): true needs the server's own flag true somewhere within
+-- +-tolerance of that time (Config.Net.MaxRewind until R-068's per-player delay), false is taken as is (it can only
+-- cost the reporter), absent = the server's flag. While a reported true is not confirmed yet and could still be
+-- (now < time + tolerance), the history after the report before it isn't final (safeUntil): BlockResolve waits.
 --
 -- Trust (no looser than the touch / toss root claims, R-043): a report counts only if
 --   * it parses (a table with a finite number clientTime and a CFrame root with a finite position and look);
@@ -28,7 +36,7 @@ local Config = require("./Config")
 
 local HistoryStamp = {}
 
-export type Report = { time: number, cframe: CFrame }
+export type Report = { time: number, cframe: CFrame, airborne: boolean?, blockHeld: boolean? }
 
 export type Limits = {
 	maxRewind: number,
@@ -111,28 +119,38 @@ function HistoryStamp.reset(state: State)
 	state.fails = 0
 end
 
--- Type-check an untrusted Net.RootReport payload. Returns (clientTime, root) or nil.
-function HistoryStamp.parse(payload: unknown): (number?, CFrame?)
+export type Flags = { airborne: boolean?, blockHeld: boolean? }
+
+-- Type-check an untrusted Net.RootReport payload. Returns (clientTime, root, flags) or nil. R-073: `airborne` /
+-- `blockHeld` are optional; present but not a boolean = malformed (the whole report is dropped).
+function HistoryStamp.parse(payload: unknown): (number?, CFrame?, Flags?)
 	if type(payload) ~= "table" then
-		return nil, nil
+		return nil, nil, nil
 	end
 	local p = payload :: { [any]: unknown }
 	local clientTime, root = p.clientTime, p.root
 	if type(clientTime) ~= "number" or not finite(clientTime) then
-		return nil, nil
+		return nil, nil, nil
 	end
 	if typeof(root) ~= "CFrame" then
-		return nil, nil
+		return nil, nil, nil
 	end
 	local c = root :: CFrame
 	local pos, look = c.Position, c.LookVector
 	if not (finite(pos.X) and finite(pos.Y) and finite(pos.Z)) then
-		return nil, nil
+		return nil, nil, nil
 	end
 	if not (finite(look.X) and finite(look.Y) and finite(look.Z)) then
-		return nil, nil
+		return nil, nil, nil
 	end
-	return clientTime, c
+	local airborne, blockHeld = p.airborne, p.blockHeld
+	if airborne ~= nil and type(airborne) ~= "boolean" then
+		return nil, nil, nil
+	end
+	if blockHeld ~= nil and type(blockHeld) ~= "boolean" then
+		return nil, nil, nil
+	end
+	return clientTime, c, { airborne = airborne :: boolean?, blockHeld = blockHeld :: boolean? }
 end
 
 -- One report arriving at server time `now`: true if it is inside the rate budget (and counts it).
@@ -194,7 +212,8 @@ function HistoryStamp.offer(
 	root: CFrame,
 	now: number,
 	serverPositions: { Vector3 },
-	limits: Limits
+	limits: Limits,
+	flags: Flags?
 ): (Reason?, boolean)
 	if clientTime > now + limits.futureSlack then
 		return drop(state, "future", false, limits)
@@ -215,7 +234,12 @@ function HistoryStamp.offer(
 		return drop(state, "implausible", true, limits)
 	end
 	state.fails = 0
-	table.insert(reports, { time = t, cframe = root })
+	table.insert(reports, {
+		time = t,
+		cframe = root,
+		airborne = flags and flags.airborne,
+		blockHeld = flags and flags.blockHeld,
+	})
 	local cutoff = now - limits.historySeconds
 	while #reports > 0 and reports[1].time < cutoff do
 		table.remove(reports, 1)
@@ -245,6 +269,91 @@ function HistoryStamp.rootAt(state: State, t: number, limits: Limits): CFrame?
 		end
 	end
 	return nil -- before the oldest report
+end
+
+-- R-073: the reported flags at time t: from the reports around t, permissive like the server's own samples (true if
+-- either says true; nil if neither carries the flag). Past the newest report: its flags while it is fresh. (nil, nil)
+-- where rootAt has no report.
+function HistoryStamp.flagsAt(state: State, t: number, limits: Limits): (boolean?, boolean?)
+	local reports = state.reports
+	local n = #reports
+	if n == 0 then
+		return nil, nil
+	end
+	local newest = reports[n]
+	if t >= newest.time then
+		if t - newest.time <= limits.fresh then
+			return newest.airborne, newest.blockHeld
+		end
+		return nil, nil
+	end
+	local function either(x: boolean?, y: boolean?): boolean?
+		if x == nil and y == nil then
+			return nil
+		end
+		return x == true or y == true
+	end
+	for i = n - 1, 1, -1 do
+		local a = reports[i]
+		if a.time <= t then
+			local b = reports[i + 1]
+			if b.time - a.time > limits.fresh then
+				return nil, nil
+			end
+			return either(a.airborne, b.airborne), either(a.blockHeld, b.blockHeld)
+		end
+	end
+	return nil, nil
+end
+
+-- R-073: one stamped flag. `reported` = the report's flag (nil = none), `serverAt` = the server's own flag at that
+-- time, `serverWithin()` = was the server's flag true anywhere within +-tolerance (only asked for a reported true).
+function HistoryStamp.stampFlag(reported: boolean?, serverAt: boolean, serverWithin: () -> boolean): boolean
+	if reported == nil then
+		return serverAt
+	end
+	if reported == false then
+		return false
+	end
+	return serverWithin()
+end
+
+-- R-073: how far the stamped history is final over (from, to]. A report that says airborne and blockHeld (an active
+-- block) whose flags the server has not confirmed (`confirmed(time)`) while it still could (now < time + tolerance)
+-- holds it back: the result is the report before it (or `from`), since the permissive flagsAt already uses its flags
+-- after that one. `to` when nothing is pending.
+function HistoryStamp.safeUntil(
+	state: State,
+	from: number,
+	to: number,
+	confirmed: (t: number) -> boolean,
+	tolerance: number,
+	now: number
+): number
+	local before = from
+	for _, r in state.reports do
+		if r.time > to then
+			break
+		end
+		if r.time > from then
+			if
+				r.airborne == true
+				and r.blockHeld == true
+				and now < r.time + tolerance
+				and not confirmed(r.time)
+			then
+				return before
+			end
+			before = r.time
+		end
+	end
+	return to
+end
+
+-- R-073: the newest accepted report's time, or nil.
+function HistoryStamp.newestTime(state: State): number?
+	local r = state.reports[#state.reports]
+	return if r then r.time else nil
 end
 
 -- The newest report carried to time t: (position, velocity), or nil when it is older than RootReportFresh. The

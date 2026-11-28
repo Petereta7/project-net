@@ -1,9 +1,11 @@
 --!strict
--- RootReportService (R-064, A-055): receives Net.RootReport { clientTime, root } from each player's client and keeps
+-- RootReportService (R-064, A-055): receives Net.RootReport { clientTime, root, airborne?, blockHeld? } from each player's client and keeps
 -- the accepted reports (HistoryStamp, which has the trust rules). Readers:
 --   * TouchService.sampleAt: a human's rewound root (BlockResolve, the R-046 sweeps, the toss root) = RootAt(t);
 --   * ServeService.groundedRoot: the toss ground ray starts at RootAt(now);
 --   * BotService.commitDefenders (T-090 part 8): Latest(player, g), the newest report carried to the commit time.
+--   * TouchService's continuous block resolve (R-073): FlagsAt (the stamped airborne / blockHeld), NewestTime and
+--     SafeUntil (how far a human blocker's history is final).
 -- Each returns nil when the player has no fresh report, and the caller uses the server's own root. Bots never report
 -- (their roots are server truth).
 --
@@ -61,6 +63,37 @@ function RootReportService:Latest(actor: any, t: number): (Vector3?, Vector3?)
 	return HistoryStamp.latest(state, t, limits())
 end
 
+-- R-073: the reported (airborne, blockHeld) flags of `actor` at game time t (HistoryStamp.flagsAt), nil = none.
+function RootReportService:FlagsAt(actor: any, t: number): (boolean?, boolean?)
+	local state = states[actor]
+	if not state then
+		return nil, nil
+	end
+	return HistoryStamp.flagsAt(state, t, limits())
+end
+
+-- R-073: the newest accepted report's clientTime of `actor`, nil = none (a bot, no reports, a fallback).
+function RootReportService:NewestTime(actor: any): number?
+	local state = states[actor]
+	return if state then HistoryStamp.newestTime(state) else nil
+end
+
+-- R-073: how far `actor`'s stamped history is final over (from, to] (HistoryStamp.safeUntil); `to` without reports.
+function RootReportService:SafeUntil(
+	actor: any,
+	from: number,
+	to: number,
+	confirmed: (t: number) -> boolean,
+	tolerance: number,
+	now: number
+): number
+	local state = states[actor]
+	if not state then
+		return to
+	end
+	return HistoryStamp.safeUntil(state, from, to, confirmed, tolerance, now)
+end
+
 -- Forget `player`'s reports (the server moved the character).
 function RootReportService:Reset(player: Player)
 	local state = states[player]
@@ -82,13 +115,13 @@ local function onReport(player: Player, payload: unknown)
 		state.dropped += 1
 		return
 	end
-	local clientTime, root = HistoryStamp.parse(payload)
+	local clientTime, root, flags = HistoryStamp.parse(payload)
 	if not clientTime or not root then
 		state.dropped += 1
 		return
 	end
 	local positions = history(player, math.min(clientTime, now) - l.maxRewind)
-	local reason, fellBack = HistoryStamp.offer(state, clientTime, root, now, positions, l)
+	local reason, fellBack = HistoryStamp.offer(state, clientTime, root, now, positions, l, flags)
 	if reason == nil then
 		accepted[player] = (accepted[player] or 0) + 1
 	end

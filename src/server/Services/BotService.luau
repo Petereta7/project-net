@@ -1811,11 +1811,25 @@ local function detectAll(gPrev: number, g: number)
 	end
 end
 
+-- R-073: is this queued touch a Block on a ball the server already blocked (server-resolved) for `b`'s team?
+local function superseded(b: Body, payload: Types.TouchRequestPayload): boolean
+	if payload.kind ~= "Block" or not BallService:IsServerResolved() then
+		return false
+	end
+	local liveKind, liveToucher = BallService:GetLiveTouch()
+	return liveKind == "Block" and liveToucher ~= nil and teamOf(liveToucher) == b.team
+end
+
 -- Deliveries (R-044): each message reaches the same handler a client's does.
 local function deliver(g: number)
 	for _, b in bodies do
 		for _, msg in BotLatency.drain(b.out, g) do
-			if msg.kind == "touch" then
+			if msg.kind == "touch" and superseded(b, msg.payload) then
+				-- R-073: the server's continuous resolve already blocked this ball for the bot's side while the request
+				-- was in flight (it reads the bot's exact body every Heartbeat): the request would only be answered
+				-- already_blocked, a rejection that isn't one.
+				bump("blockSuperseded")
+			elseif msg.kind == "touch" then
 				local p = msg.payload
 				local result = TouchService:HandleRequest(b.bot, p)
 				if result ~= "ok" then

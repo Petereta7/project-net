@@ -127,10 +127,13 @@ export type PlayerStatePayload = {
 -- (PoseMath.validNetPose; an unknown pose is ignored, the charge clamped 0..1) and sets the character attributes
 -- NetPose / NetPoseCharge that other clients animate from.
 -- Client -> server (R-064), at most Config.Net.RootReportRate / s plus take-off / touchdown edges: the local
--- character's HumanoidRootPart CFrame at GameClock.now() (HistoryStamp validates and stores it).
+-- character's HumanoidRootPart CFrame at GameClock.now() (HistoryStamp validates and stores it), plus (R-073) the
+-- block flags at that instant; an edge report goes out when blockHeld changes, too.
 export type RootReportPayload = {
 	clientTime: number,
 	root: CFrame,
+	airborne: boolean?, -- R-073: the Humanoid is Jumping / Freefall at clientTime (HistoryStamp.stampFlag)
+	blockHeld: boolean?, -- R-073: ActionController:IsBlockHeld() at clientTime (= Net.ActionState.blocking, stamped)
 }
 
 export type ActionStatePayload = {
