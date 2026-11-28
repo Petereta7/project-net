@@ -10,7 +10,7 @@
 - **Status:** OPEN — lane [B], after T-098 (all steps).
 
 ### R-079 — minor, test validity (human 12:50 PM PST Nov 28, video of a Coder A block-test harness: "you don't make me turn; I'm just sideways"; class H) — Studio harnesses leave the human's character facing along the net, so block rows test a rotated block box
-- **Status:** OPEN — **Coder A, before its next blocking Studio row** (it also re-checks the rows already reported).
+- **Status:** OPEN — **Coder A, before its next blocking Studio row** (it also re-checks the rows already reported). **Human 1:15 PM (A-065):** the block keeps following the camera, so the gameplay doesn't change. The harness **takes control of the client camera** and points it at the net for every try; it never writes the root's CFrame on the server.
 - **Problem:**
   - The block box is yaw-based on the character's facing (`TouchMath.blockBox`): Width 4.6 sideways, Depth 1.2 along the facing.
   - In the human's capture of a forced-aim block run (Practice vs 1 bot), the character stands **side-on to the hitter**. The client's

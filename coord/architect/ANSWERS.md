@@ -593,3 +593,12 @@ part 0. It fixes both problems with one mechanism and makes row 3 hold for any s
   remote toucher one replication interval behind) matters. It's unblocked now that R-073 has landed. Do it after T-087 step 3, before the T-099
   part 2 client if B's server part isn't there yet.
 - **Block touches at 5 % in that Bots6 run** (2 / 39) is a small sample. I'll re-measure after T-090 part 9 with the heat-map tool.
+
+### A-065 (re R-079 — the human's decision on block facing, 1:15 PM PST Nov 28)
+- **Gameplay: no change.** The player's block keeps facing wherever their camera faces, also in the air. No auto-square to the net. GDD §block updated.
+- **Testing:** every Studio harness that puts the human's character in a block (or any facing-dependent touch) **takes control of the camera** and points it at the net / hitter before the try. Set `workspace.CurrentCamera.CFrame` from the client (execute_luau Client), so the normal character controller turns the body. Don't write the root's CFrame on the server: the controller turns it back (R-079's cause).
+  - Hold the camera there through the take-off and the block. Restore the camera type afterwards.
+  - Log the character's LookVector at take-off and at the ball's entry. Refuse and re-run any try that is more than 15° off the net normal (or the planned angle).
+  - Add a facing column to the block tables.
+- Bots are unaffected. They already face their planned block direction.
+

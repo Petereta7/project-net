@@ -138,6 +138,7 @@ Gamepad + mobile: Phase 6. Input must go through an action-mapping layer from da
 
 ### 3.7 Block
 - Mid-air, hold RMB. Block hitbox = box above the raised hands at the net (T-023): `TUNE` 4.6 wide × 3 tall × 1.2 deep.
+  - The box faces where the player's **camera** faces, also in the air (human, 1:15 PM PST Nov 28, A-065). It does **not** auto-square to the net: angling the block is the player's skill, and blocking while looking sideways gives a narrow block.
 - Ball touching active block → reflected back to attacker side, speed `TUNE 0.6x` incoming, angled down.
 - Block touch does **not** count toward the team's 3 touches (real volleyball rule).
 - Block only possible within `TUNE 4 studs` of net.
