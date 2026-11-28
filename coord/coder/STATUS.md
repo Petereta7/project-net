@@ -5634,3 +5634,16 @@ Client `IncomingReplicationLag` was put back to 0.
   (an implausible move, correctly rejected).
 - **Checks:** stylua ✅ · selene 0 / 0 / 0 ✅ · `lune run tests/run` 66 specs, 779 passed, 0 failed ✅ · rojo build ✅.
 - **Still owed (lane A, next):** A-056's lag 0.1 jump-after-commit row, and R-067's check once B lands it. Then R-056 + R-057.
+
+### R-071 — FIXED @ 2c4728b (Coder B)
+- **Cause:** `missAudit` passed a `BotTeam.AuditDefender` to `defenderSlack`, whose parameter was `Defender & { pre: number? }`.
+  `AuditDefender` has `id` and no `pre`, so luau-lsp rejected it (src/shared/BotTeam.luau:572).
+- **Fix (no casts):** `defenderSlack` now takes only the fields it reads, `{ pos, speed, delay, pre? }`. `Defender` and
+  `AuditDefender` both fit it. `AuditDefender` also declares `pre: number?`, because the audit's defenders come from
+  `BotBrain.defenders`.
+- **Process:** `tools/analyze.sh` (luau-lsp) is in my checks list from now on, same as CI.
+- **Checks:** `tools/analyze.sh` exit 0, 0 TypeErrors (1 existing DeprecatedApi warning in PlaceOwner) ✅ · stylua ✅ ·
+  selene 0/0/0 ✅ · `lune run tests/run` 67 specs, 789 passed, 0 failed ✅ · rojo build ✅. CI on this commit should
+  confirm green.
+- **T-094 step 2** (RecorderService / BotService miss event, MissTracker shared module) is work in progress in my clone.
+  It lands next iteration, then R-070.
