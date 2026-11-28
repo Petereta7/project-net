@@ -6222,7 +6222,7 @@ Added to HUMAN.md.
   the decide time into the ball, and an on-target set gets none; `backupMeets` edges. MatchLog: the ownersMiss row (seed
   8502). The R-070 regression moved to seed 8506 frame 2929, because R-074 changes every later rally and the old seed 8512
   case is gone. It was found with the sticky call switched off.
-- **Checks:** stylua ✅ · selene 0/0/0 ✅ · `lune run tests/run` 73 specs, 842 passed, 0 failed ✅ · rojo build ✅ ·
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · `lune run tests/run` 74 specs, 851 passed, 0 failed (re-run after rebasing onto db5defe, A's T-091) ✅ · rojo build ✅ ·
   `tools/analyze.sh` 0 TypeErrors ✅. CI is down (billing), so the local checks are the gate.
 - **Studio (lane A):** owed. Bots6 spectate, 20 sets: a second body at the setter only on off-target / tight passes, 0
   `Set stale` / `rejected_stale`.
