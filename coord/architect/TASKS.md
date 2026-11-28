@@ -2804,7 +2804,7 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   5. **Remote host mode (human 7:15 PM PST Nov 27: "I have a Google Cloud instance with free credits; use that instead of my laptop's cores"). This is now the default for big sweeps:**
      - `--host <name>` runs the same workers on the cloud VM: `gcloud compute ssh <name> --zone <zone> --command "…"`.
      - The steps: `git fetch` + checkout of the **exact local commit** (refuse if it isn't pushed) → `rokit install` → the sweep with
-       `--workers` = the VM's vCPUs − 1 → copy the merged report and logs back (`gcloud compute scp`) into `.cache/sweeps/<sha>/`.
+       `--workers` = all the VM's vCPUs (the VM does nothing else; the human's quota allows `t2d-standard-8` = 8 real cores, 7:30 PM) → copy the merged report and logs back (`gcloud compute scp`) into `.cache/sweeps/<sha>/`.
      - Read `SIM_HOST` / `SIM_ZONE` from a git-ignored `.simhost` file (never commit it).
      - Same seeds → the same merged report locally and remote (a determinism row in the Pass).
      - **No push credentials on the VM:** read-only clone (a public repo, or a read-only deploy key the human adds). Results come back
