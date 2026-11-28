@@ -7352,7 +7352,7 @@ Client `IncomingReplicationLag` was set back to 0 before Stop.
     spike at 2497. With sticky off, bot 6 goes to base and the ball drops at 2524. With sticky on, bot 6 keeps its pre-dive and digs at
     2521. Mutation (sticky off) fails the row.
 - **Checks:** stylua ✅ · selene 0/0/0 ✅ · `tools/analyze.sh` 0 TypeErrors (only the known PlaceOwner deprecation) ✅ ·
-  `lune run tests/run` 80 specs, 954 passed, 0 failed ✅ · rojo build ✅.
+  `lune run tests/run` 80 specs, 954 passed, 0 failed ✅; after the rebase onto C's T-105 part 2 + A's T-087: 963 passed, 0 failed ✅ · rojo build ✅.
 - **Studio (lane A), owed, light:** Bots6 spectate ~10 rallies. Check that bots still jump / dive / press normally, there are no new
   rejections (in particular no `not_diving` / `too_early` on Dive or touch claims, since the clientTime is now the planned instant), and
   that the attack and block arcs look the same.
