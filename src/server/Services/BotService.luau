@@ -795,7 +795,15 @@ local function emitAttack(hitter: Body, traj: Traj)
 		blockers,
 		BotBrain.gravityParams()
 	)
-	local fields: { [string]: any } = { hitter = hitter.bot.UserId, team = hitter.team, contact = traj.p0 }
+	-- T-099: the defending team's roots at contact (bots at their body's spot; humans from their root reports).
+	local defenders = AttackProbe.defenders(blockers, tc)
+	if hitter.team ~= HUMAN_TEAM then
+		for _, v in humanViews() do
+			table.insert(defenders, { id = v.id, pos = v.pos })
+		end
+	end
+	local fields: { [string]: any } =
+		{ hitter = hitter.bot.UserId, team = hitter.team, contact = traj.p0, defenders = defenders }
 	for k, v in r :: any do
 		fields[k] = v
 	end
@@ -1061,6 +1069,18 @@ local function replan()
 				local busy = b.air ~= nil or b.dive ~= nil or b.chargeFrom ~= nil
 				-- T-090: a pre-dive due inside the reaction stays (BotBrain.keepTask).
 				local keep = BotBrain.keepTask(b.task, now(), levelOf(team))
+				-- T-099: a commit-time pre-dive at the spike's replan: kept / retimed / replaced (same in MatchSim).
+				local fate = if (kind == "Spike" or kind == "Feint") and not busy
+					then BotBrain.preDiveFate(b.task, task, keep)
+					else nil
+				if fate then
+					bump("preDive_" .. fate)
+					RecorderService:Emit("decision", {
+						bot = id,
+						action = "predive_" .. fate,
+						params = { diveAt = (b.task :: any).diveAt, to = task.kind, newDiveAt = task.diveAt },
+					})
+				end
 				if not serving and not keep and not (busy and task.kind == "base") then
 					if not busy then
 						b.press = nil
@@ -1128,7 +1148,17 @@ local function commitCheck()
 			blocking[b.bot.UserId] = { pos = b.task.goal, top = BotBrain.blockTop(b.task.jumpCharge or 1) }
 		end
 	end
-	local tasks = BotBrain.commitDefence(w, team, hitter, blocking)
+	local tasks, odds = BotBrain.commitDefence(w, team, hitter, blocking)
+	-- T-099: the same `read` + per-task `decision` events MatchSim.commitCheck records (the heat map's read cell; the
+	-- commit-time pre-dive share, A's R-070 Studio note).
+	local top = if odds and odds[1] then odds[1] else nil
+	RecorderService:Emit("read", {
+		team = team,
+		hitter = hitter.id,
+		cell = if top then top.cell else nil,
+		p = if top then top.p else nil,
+		lanes = if odds then #odds else 0,
+	})
 	for id, task in tasks do
 		local b = byId(id)
 		if b and not b.passive and not (b.air or b.dive or b.chargeFrom) then
@@ -1136,6 +1166,7 @@ local function commitCheck()
 			b.stance = false
 			b.task = task
 			bump(if task.kind == "predive" then "preDivePlans" else "commits")
+			RecorderService:Emit("decision", { bot = id, action = task.kind, params = task })
 		end
 	end
 end

@@ -985,7 +985,12 @@ local function emitAttack(sim: Sim, b: Bot, traj: Trajectory, t: number)
 		blockers,
 		BotBrain.gravityParams()
 	)
-	local fields: { [string]: any } = { hitter = b.id, team = b.team, contact = traj.p0 }
+	local fields: { [string]: any } = {
+		hitter = b.id,
+		team = b.team,
+		contact = traj.p0,
+		defenders = AttackProbe.defenders(blockers, t), -- T-099: the defending team's roots at contact
+	}
 	for k, v in r :: any do
 		fields[k] = v
 	end
@@ -1796,6 +1801,18 @@ local function replan(sim: Sim)
 			local keep = BotBrain.keepTask(b.task, sim.game, level(sim))
 			if keep then
 				bump(sim, "preDivesKept")
+			end
+			-- T-099: a commit-time pre-dive at the spike's replan: kept / retimed / replaced (same in BotService).
+			local fate = if (ball.kind == "Spike" or ball.kind == "Feint") and not busy
+				then BotBrain.preDiveFate(b.task, task, keep)
+				else nil
+			if fate then
+				bump(sim, "preDive_" .. fate)
+				emit(sim, "decision", {
+					bot = id,
+					action = "predive_" .. fate,
+					params = { diveAt = (b.task :: any).diveAt, to = task.kind, newDiveAt = task.diveAt },
+				})
 			end
 			if not serving and not keep and not (busy and task.kind == "base") then
 				if chance and task.kind == "attack" then

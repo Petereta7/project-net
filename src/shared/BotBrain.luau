@@ -1921,6 +1921,23 @@ function BotBrain.keepTask(task: Task?, now: number, d: number): boolean
 		and (task.diveAt :: number) <= now + BotBrain.reaction(d)
 end
 
+-- T-099 (A's R-070 note): what a replan did to a commit-time pre-dive still to come (`old`, the bot's task before
+-- it): "kept" (BotBrain.keepTask held it, or the new plan is the same dive), "retimed" (R-070's sticky intercept:
+-- the same pre-dive's goal with a new dive time), "replaced" (anything else). nil when `old` is not a pending
+-- pre-dive. `kept` = keepTask's answer; `new` = the replan's task for the bot (nil = none).
+function BotBrain.preDiveFate(old: Task?, new: Task?, kept: boolean): string?
+	if old == nil or old.kind ~= "predive" or old.diveAt == nil then
+		return nil
+	end
+	if kept then
+		return "kept"
+	end
+	if new and new.kind == "predive" and new.diveAt ~= nil and flatDist(new.goal, old.goal) < 1e-6 then
+		return if math.abs((new.diveAt :: number) - (old.diveAt :: number)) < 1e-9 then "kept" else "retimed"
+	end
+	return "replaced"
+end
+
 -- T-090: the pre-dive on a lane read `o` (its predicted spike path): only when the bot can't run to the read's receive
 -- point in time, the read is at least Bot.PreDiveMinP likely, and a dive (diveTask: pressed so the lunge's box meets the
 -- ball at ~70 % of Dive.Duration, at the path's low point) reaches it. nil = no pre-dive.

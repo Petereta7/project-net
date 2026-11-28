@@ -75,6 +75,19 @@ function AttackProbe.bodyAt(b: Blocker, t: number): (Vector3, boolean, number)
 	return b.ground, false, 0
 end
 
+-- T-099: every blocker's root at game time t ({id, pos}, by id), for the `attack` event's `defenders` field.
+function AttackProbe.defenders(blockers: { Blocker }, t: number): { { id: number, pos: Vector3 } }
+	local out = {}
+	for _, b in blockers do
+		local pos = AttackProbe.bodyAt(b, t)
+		table.insert(out, { id = b.id, pos = pos })
+	end
+	table.sort(out, function(a, b)
+		return a.id < b.id
+	end)
+	return out
+end
+
 -- Signed distance from a ball centre p to the block box of a root, in the hit tests' metric (TouchMath.segmentHitsBox
 -- grows every half-extent by the ball radius, so the corners stay square): the largest per-axis gap minus the ball
 -- radius. <= 0 exactly when the hit test would touch.
