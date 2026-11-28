@@ -6512,7 +6512,7 @@ One Play Solo session, which I started and stopped. Rojo synced: Studio's `BotBr
     base at the spike (R-069 item 4's "everyone leaves" shape). match_stats' "pre-dives 1181 (dug 488)" counts executed ones.
   - The SVGs are in `.cache/hm20/heatmap/` (not committed; `docs/` is the Architect's, so regenerate with the command above).
 - **Checks:** stylua ✅ · selene 0/0/0 ✅ · `tools/analyze.sh` (luau-lsp) ✅ (only the known PlaceOwner deprecation) · `lune run tests/run`
-  75 specs, 863 passed, 0 failed ✅ · rojo build ✅ · `match_replay` of a new log: 0 mismatches ✅.
+  75 specs, 863 passed, 0 failed ✅ (after the rebase onto R-076: 867 passed, 0 failed ✅) · rojo build ✅ · `match_replay` of a new log: 0 mismatches ✅.
 - **Owed (lane A, optional):** one Studio recorder run through `tools/heatmap`, to confirm `defenders` / `read` / `predive_*` appear in
   RecorderService logs. These are new BotService emits with no offline harness.
 - **Next for B:** R-073 (continuous server block resolve + stamped block flags). T-099 part 2's server half comes after, in the lane-B
