@@ -151,7 +151,14 @@
   off-target passes).
 
 ### R-073 — major (Q-023, found by Coder A in the A-056 lag row; classes A time base / G latency) — at 0.1 s lag a human can't block a bot spike from deep: the entry falls in a window neither side checks
-- **Status:** OPEN — **Coder B, right after R-070** (before T-095). Coder A re-runs the A-056 lag 0.1 row after.
+- **Status:** **FIXED in code 10:02 AM PST Nov 28** (B, f414190):
+  - the continuous resolve walks each blocker up to its own coverage (bot: newest sample; human: newest fresh report, held while a stamped block is unconfirmed), capped at the net-range exit / net event / contact + MaxRewind;
+  - the earliest entry wins only once it is definitive; a late hit is applied at the entry and broadcast as a late server-resolved Block;
+  - stamped airborne / blockHeld flags (true only if the server agrees within ±MaxRewind);
+  - human hitters too; no double block (`blockSuperseded` for bots);
+  - 14 rows, incl. the Q-023 case and lag 0.1.
+  - **The 3 deviations are accepted:** no spike payload on late blocks (R-072's catch-up path), a bot's coverage = the newest sample, MatchSim unchanged.
+  - **Owed: A's Studio rows** (the A-056 lag 0.1 re-run, plus a lag 0.2 spot check).
 - **Evidence (Studio, f9a9405):**
   - The bot's spike reaches the human's box at contact + 0.085–0.09 s.
   - T-089's server resolve covers [contact, server receipt] = contact + 0.06–0.08 s.

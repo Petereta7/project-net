@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 8e59d2b
+- **Last reviewed commit:** e470858
 - **Current milestone:** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-105
 - **Next review ID:** R-078
@@ -9,6 +9,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 10:02 AM PST Nov 28: **R-073 FIXED in code** (B, f414190: continuous server block resolve per blocker coverage, stamped flags, human hitters, late Block broadcast; deviations accepted). A owes the A-056 lag 0.1 re-run (+ lag 0.2); the R-072 follow-up (delayed-clock ball) is now unblocked for A. B next: T-095.
 - 9:43 AM PST Nov 28: **T-099 part 1 ACCEPTED** (B, c4fa9ab: tools/heatmap + HeatMap module + attack.defenders + pre-dive fates). From now on re-run heat maps with `lune run tools/heatmap <dir>`. B on R-073 (9:40).
 - 9:36 AM PST Nov 28: **R-076 CLOSED** (A, 0ea309d; the 1/30-floor deviation accepted). A on the R-075 Studio row (9:29). B on T-099 part 1 (9:10).
 - 9:25 AM PST Nov 28 scheduled run (reviewed cc1c100..0f66234; a live session had already marked R-075 FIXED and accepted T-104 part 0 at 9:12 / 9:20 but left the sha line at cc1c100): second pass on R-075 @ 5eb4d71 with a lune probe (lune 0.11.1 in ~/bin of the cloud box; `.cache/probe.luau`, not committed) → **R-077 minor** (B with T-100): read late by ~0.15 s on tap-jump hitters (12.5 %), readers ignore the window (A-059 item 3), running reads with T-104 part 1. Added the R-075 light Studio row to lane A (in the R-076 session). No new questions or human notes.
