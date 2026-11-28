@@ -2530,7 +2530,7 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   (lune with stubs) showing a round recorded, listed, fetched and joined byte-equal.
 
 ### T-087 — Replays, part 2: replay menu, stand-in rigs, free camera, exact playback in Studio (human)
-- **Status:** OPEN — **lane [A]**, after T-086 (and after R-055, which is in progress). It needs Studio.
+- **Status:** **Step 1 ACCEPTED 10:20 PM PST** (A, 0c11168: menu H, paced download, playback, timeline, free camera, exits; frame check ≤ 0.003 stud). Step 2 (AnimSource: recorded poses) next; the R-070 + R-074 Studio rows jump ahead of it once B lands R-074. Was: OPEN — **lane [A]**, after T-086 (and after R-055, which is in progress). It needs Studio.
 - **Milestone:** M7
 - **Spec:**
   1. **AnimSource refactor (BodyAnimator, BallRenderer, ContactFeedback).** Each animated rig reads its inputs through one typed interface:
