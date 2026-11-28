@@ -5957,7 +5957,7 @@ after); nothing in `src/`.
 - **Checks:** stylua ✅ · selene 0 errors ✅ · `lune run tests/run` 70 specs, 806 passed, 0 failed ✅ · rojo build ✅ (no code change).
 - **Next for A:** R-056 + R-057 (second human in Bots mode + human view). R-073's A-056 lag 0.1 re-run and R-074's Studio count wait on B.
 
-### R-056 + R-057 — FIXED @ 30217df (Pass: solo rows ✅; 2-player rows + real-input bump-stance row owed to the human, no 2-client Play via MCP) (Coder A)
+### R-056 + R-057 — FIXED @ 98f75e0 (Pass: solo rows ✅; 2-player rows + real-input bump-stance row owed to the human, no 2-client Play via MCP) (Coder A)
 **R-056 (BotService):** `human` / `humanSlot` → `humans: { {player, slot} }` + `owner`.
 - Bots N start: the chooser (unless spectating) **and every player whose root is on side A (X < 0)** join team A. Slots come from
   `PracticeMath.lineup` / `nextHumanSlot` (2, 3, …, n, then 1, then n+1…). Mates fill the rest (`reconcileRoster`).
