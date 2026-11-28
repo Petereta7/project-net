@@ -138,7 +138,6 @@ export type Options = {
 	record: boolean?, -- T-084: keep a MatchLog event stream in sim.events (tests/MatchRecord writes / replays it)
 	latency: number?, -- T-089: one-way latency of a spike path to the other bots (nil = Tune Bot.VirtualLatency, 0 = off)
 	gridPhase: number?, -- T-090 part 7: offset of the hitters' planAttack tc grid (s; 1/60 = the half-step row, nil = 0)
-	phaseBoth: boolean?, -- R-066 diagnosis: the defence's prediction of the other hitter uses gridPhase too (nil = phase 0)
 	aimIgnoresBlock: boolean?, -- T-090 part 7 (tests): hitters aim without their block check, so blocks happen
 	aimCommit: number?, -- A-054: Bot.AimCommit override (s; the 0.10 / 0.15 / 0.20 rows; 0 = aim at the contact as before; nil = Tune)
 	ownersMiss: boolean?, -- R-074 / R-065 (tests): the owner of a set / receive never presses, so only a backup can play it
@@ -1773,7 +1772,6 @@ local function replan(sim: Sim)
 		rng = sim.rng,
 		difficulty = level(sim),
 		attackPhase = sim.opts.gridPhase,
-		predictPhase = if sim.opts.phaseBoth then sim.opts.gridPhase else nil,
 		prev = {},
 	}
 	for _, b in sim.bots do

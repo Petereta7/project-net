@@ -384,6 +384,13 @@ local Config = {
 		BlockWindow = 1 / 30, -- T-090 part 7, s: the block covers the read contact time +- this (one planAttack step)
 		BlockWindowStep = 1 / 30, -- T-090 part 7, s: sample spacing of that window (the band comes from its ends)
 		BlockReadDepths = { 12, 20, 30, 59 }, -- T-090 part 7, studs into our court: the block's read spikes from each contact (59 = deep)
+		-- R-075 (A-059): the defence reads the hitter from visible state only (BotBrain.readContact): a standing jump of
+		-- ReadCharge met at its apex, the first time the set is at most ReadBand above that hand; its contact-time window
+		-- is +- (ReadSpreadFloor + ReadSpreadTc x (1 - Difficulty)).
+		ReadCharge = 0.5, -- R-075, 0..1: the jump charge the reader assumes
+		ReadBand = 0.6, -- R-075, studs: the set may be this far above the assumed hand at the read's contact
+		ReadSpreadTc = 0.1, -- R-075 TUNE, s: read window half-width added at difficulty 0 (x (1 - Difficulty))
+		ReadSpreadFloor = 1 / 30, -- R-075, s: read window half-width at max difficulty
 		-- T-090 team defence (read / shift / pre-dive / cover). Temperatures are in seconds of BotTeam.pathMargin.
 		ReadTemperature = 0.08, -- T-090 TUNE, s: softmax temperature of the defence's lane read (BotTeam.laneOdds)
 		AimTemperature = 0.08, -- T-090 TUNE, s: the attacker draws among its open cells with p ~ exp(margin / this) (-> 0 = argmax)

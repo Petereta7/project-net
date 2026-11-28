@@ -6,8 +6,8 @@
 -- A-054: "aimcommit=<s>" overrides Bot.AimCommit (the hitter's aim commit before contact; 0 = aim at the contact).
 -- T-094: "stillpoint=<p>" overrides the bots' Stillpoint choice per attack (0 = never: parity with a Studio run where the
 -- bots don't use it; 1 = whenever it is off cooldown).
--- R-066: "phaseboth=1" makes the defence's prediction of the other team's hitter use the same phase (diagnosis: without
--- it, phase=<s> also breaks the blockers' exact foresight of the hitter's planned contact).
+-- R-075: "phaseboth=1" (R-066's diagnosis) is gone: the defence no longer runs the hitter's planner, so phase=<s> only
+-- moves the hitter.
 -- Writes <out dir>/match-<seed>-<fps>.jsonl per match; a match that hits an invariant still writes its log (last
 -- event `invariant_fail`) and the tool exits 1 at the end.
 local roblox = require("@lune/roblox") :: any
@@ -34,11 +34,7 @@ local practice = args[8] == "1"
 local gridPhase: number? = nil
 local aimCommit: number? = nil
 local stillpointChance: number? = nil
-local phaseBoth: boolean? = nil
 for _, a in args do
-	if a == "phaseboth=1" then
-		phaseBoth = true
-	end
 	local v = tonumber(string.match(a, "^phase=([%d.]+)$") or "")
 	if v then
 		gridPhase = v
@@ -70,7 +66,6 @@ for i = 1, matches do
 		practice = practice,
 		difficulty = difficulty,
 		gridPhase = gridPhase,
-		phaseBoth = phaseBoth,
 		aimCommit = aimCommit,
 		stillpointChance = stillpointChance,
 	}, length, sha)

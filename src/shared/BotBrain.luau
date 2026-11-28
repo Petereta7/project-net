@@ -255,7 +255,6 @@ export type World = {
 	rng: Rng,
 	difficulty: number?, -- T-083: 0..1 (nil = Tune "Bot.Difficulty", Config.Bot.Difficulty)
 	attackPhase: number?, -- T-090 part 7: our hitter's planAttack grid offset (s; MatchSim robustness row, nil = 0)
-	predictPhase: number?, -- R-066 diagnosis: the grid offset the defence's predictedAttack uses for the other hitter (nil = 0)
 	prev: { [number]: Task }?, -- R-070: each bot's task before this plan (nil = none: no sticky intercepts)
 }
 
@@ -1014,34 +1013,37 @@ function BotBrain.blockPlanWindow(spikes: { Trajectory.Trajectory }, side: numbe
 	}
 end
 
--- The read: the earliest attack an opponent could make on this set (BotBrain.planAttack on its visible position,
--- the same model our hitters use) and a straight spike from there to mid-depth. Never the hidden spike charge: the
--- predicted speed is the charge the hitter's jump would give at that contact.
+-- R-075 (A-059): the defence's read of an opponent's attack on this set, from visible state only: the set's path and
+-- the hitter's position / facing. Never the hitter's planner, grid phase, charge, contactAt or aim commit, so changing
+-- any of those leaves the read (and every defence plan built on it) unchanged. The predicted speed is the one the read's
+-- assumed jump would give.
 export type PredictedAttack = {
 	hitter: BotView,
-	plan: AttackPlan,
+	tc: number, -- the read's contact time (the centre of its window)
+	spread: number, -- s: the read's tc window is tc +- this (BotBrain.readSpread)
 	contact: Vector3,
 	speedPower: number,
 	spike: Trajectory.Trajectory?, -- the straight spike to mid-depth (the block's read)
-	window: { Trajectory.Trajectory }, -- T-090 part 7: the same spike from every contact time of the hitter's window
+	window: { Trajectory.Trajectory }, -- the same spike from every contact time of the read's window
 }
 
--- T-090 part 7 (A-050): the hitter's reachable contact window, as the block reads it. The hitter's own tc grid may
--- sit up to one step either side of the read's `tc`, so: contacts at tc +- Bot.BlockWindow (Bot.BlockWindowStep
--- apart) along the set `traj`, inside (now, untilT), and from each a straight spike (the hitter on `hitterSide`,
--- `speedPower`) to every Bot.BlockReadDepths depth, short to deep (their net crossings span more height than the box).
+-- T-090 part 7 (A-050): the hitter's reachable contact window, as the block reads it: contacts at tc +- `span`
+-- (default Config.Bot.BlockWindow; R-075: the read's spread) Bot.BlockWindowStep apart along the set `traj`, inside
+-- (now, untilT), and from each a straight spike (the hitter on `hitterSide`, `speedPower`) to every
+-- Bot.BlockReadDepths depth, short to deep (their net crossings span more height than the box).
 function BotBrain.blockWindow(
 	traj: Trajectory.Trajectory,
 	tc: number,
 	speedPower: number,
 	hitterSide: number,
 	now: number,
-	untilT: number
+	untilT: number,
+	span: number?
 ): { Trajectory.Trajectory }
 	local window: { Trajectory.Trajectory } = {}
 	local hw = Court.halfWidth() - 2
-	local span, wstep = Config.Bot.BlockWindow, Config.Bot.BlockWindowStep
-	local k = math.floor(span / wstep + 1e-6)
+	local wstep = Config.Bot.BlockWindowStep
+	local k = math.floor((span or Config.Bot.BlockWindow) / wstep + 1e-6)
 	for i = -k, k do
 		local t = tc + i * wstep
 		if t > now and t < untilT then
@@ -1058,34 +1060,82 @@ function BotBrain.blockWindow(
 	return window
 end
 
+-- R-075: half-width (s) of the read's contact-time window at difficulty `d`: Bot.ReadSpreadTc x (1 - d) on top of
+-- Bot.ReadSpreadFloor (even a max-level reader can't see the hitter's timing to the frame).
+function BotBrain.readSpread(d: number): number
+	return Config.Bot.ReadSpreadFloor + Tune.get("Bot.ReadSpreadTc") * (1 - math.clamp(d, 0, 1))
+end
+
+BotBrain.READ_STEP = 1 / 60 -- R-075: the read's own contact-time scan (from `now`; never the hitter's planAttack grid)
+
+-- R-075: where and when a grounded opponent `o` would meet the set `traj`, as a reader sees it: the reader assumes a
+-- standing jump of Bot.ReadCharge met at its apex (hand at Spike.HandUp above the apex root). The contact is the first
+-- READ_STEP time after `now` + REACTION at which the set is at most Bot.ReadBand above that hand height, the hitter's
+-- take-off root (the ball's flat point minus facing x Spike.HandForward) is on its own side and in the court, and the
+-- hitter can walk there before the assumed charge starts. Returns (tc, contact, speedPower) or nil.
+function BotBrain.readContact(
+	traj: Trajectory.Trajectory,
+	o: BotView,
+	now: number,
+	untilT: number,
+	facing: Vector3
+): (number?, Vector3?, number?)
+	local s = Config.Spike
+	local charge = Config.Bot.ReadCharge
+	local vy0 = BotBrain.launchVy(charge, false)
+	local tau = BotBrain.apexTime(vy0)
+	local hand = BotBrain.STANDING_Y + s.HandUp + BotBrain.rise(vy0, tau)
+	local lead = tau + charge * Tune.get("Jump.ChargeTime")
+	local k = 1
+	while true do
+		local t = now + BotBrain.REACTION + k * BotBrain.READ_STEP
+		if t >= untilT - 0.02 then
+			return nil, nil, nil
+		end
+		local ball = Trajectory.positionAt(traj, t)
+		local root = flat(ball) - facing * s.HandForward
+		if
+			ball.Y <= hand + Config.Bot.ReadBand
+			and root.X * o.side >= 0.6
+			and math.abs(root.X) <= Court.halfLength()
+			and math.abs(root.Z) <= Court.halfWidth() + 4
+			and t - lead >= now + BotBrain.REACTION
+			and reach(o, root, now, t - lead)
+		then
+			return t, ball, TouchMath.spikeSpeed(TouchMath.spikeCharge(tau)) / Tune.get("Spike.MaxSpeed")
+		end
+		k += 1
+	end
+end
+
 local function predictedAttack(w: World, team: string, untilT: number): PredictedAttack?
 	local oppSide = -BotBrain.sideSign(team)
 	local facing = BotBrain.netFacing(oppSide)
-	local best: AttackPlan? = nil
+	local bestT, bestP, bestSp = math.huge, nil :: Vector3?, 0
 	local hitter: BotView? = nil
 	for _, o in w.bots do
 		if o.team ~= team and o.id ~= w.toucher and not o.airborne and not o.busy then
-			local a = BotBrain.planAttack(o, w.traj, w.now, untilT, facing, false, false, nil, w.predictPhase)
-			if a and (best == nil or a.tc < (best :: AttackPlan).tc) then
-				best, hitter = a, o
+			local t, p, sp = BotBrain.readContact(w.traj, o, w.now, untilT, facing)
+			if t and p and sp and t < bestT then
+				bestT, bestP, bestSp, hitter = t, p, sp, o
 			end
 		end
 	end
-	if not best or not hitter then
+	if not bestP or not hitter then
 		return nil
 	end
-	local contact = Trajectory.positionAt(w.traj, best.tc)
+	local contact = bestP :: Vector3
 	local hw = Court.halfWidth() - 2
 	local target = Vector3.new(-oppSide * 30, 0, math.clamp(contact.Z, -hw, hw))
-	local sp = TouchMath.spikeSpeed(TouchMath.spikeCharge(best.tc - best.jumpAt)) / Tune.get("Spike.MaxSpeed")
-	local window = BotBrain.blockWindow(w.traj, best.tc, sp, oppSide, w.now, untilT)
+	local spread = BotBrain.readSpread(difficulty(w))
 	return {
 		hitter = hitter,
-		plan = best,
+		tc = bestT,
+		spread = spread,
 		contact = contact,
-		speedPower = sp,
-		spike = (TouchMath.buildSpikeTo(contact, target, sp, oppSide, best.tc)),
-		window = window,
+		speedPower = bestSp,
+		spike = (TouchMath.buildSpikeTo(contact, target, bestSp, oppSide, bestT)),
+		window = BotBrain.blockWindow(w.traj, bestT, bestSp, oppSide, w.now, untilT, spread),
 	}
 end
 
@@ -1188,7 +1238,7 @@ local function readSpots(
 		hitter = pa.hitter.pos,
 		facing = pa.hitter.facing,
 		contact = pa.contact,
-		contactAt = pa.plan.tc,
+		contactAt = pa.tc,
 		speedPower = pa.speedPower,
 		blockers = block,
 	})
