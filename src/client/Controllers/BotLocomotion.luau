@@ -13,12 +13,22 @@
 -- for remote players (base = the Animator's value this frame). While the world is frozen (Stillpoint) nothing is
 -- updated: FreezeController pauses the bot tracks with every player's and restores them by track.
 -- A rig that leaves NetBots has its tracks stopped and destroyed.
+--
+-- T-091 render interpolation: the server sets each bot root's CFrame every Heartbeat, which a client receives as
+-- ~30 Hz steps (anchored CFrames are not interpolated by Roblox). On PreRender this records every replicated root
+-- CFrame with its receive time (GameClock.localNow, which stands still in a freeze) and writes the root locally to
+-- BotInterp.sample(now - Anim.BotRenderDelay): a lerp / slerp between the two samples around that time, a snap on a
+-- teleport (> Net.MaxRootStep), a hold when updates stop. Our own writes are told apart from replicated ones by
+-- comparing the root's CFrame with the value read back right after our last write. The write is local only (the
+-- server owns the root), so touches, blocks and the Stillpoint map still use the server's positions. The velocity
+-- above is observed from the interpolated root.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
+local BotInterp = require(ReplicatedStorage.Shared.BotInterp)
 local Config = require(ReplicatedStorage.Shared.Config)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local LocomotionMath = require(ReplicatedStorage.Shared.LocomotionMath)
@@ -56,6 +66,9 @@ type Rig = {
 	prevPos: Vector3?,
 	vel: Vector3,
 	source: string, -- "Animate" or "default" (Studio readout)
+	interp: BotInterp.Buffer, -- T-091: replicated root samples
+	written: CFrame?, -- T-091: the root CFrame as read back after our last local write
+	drawnPos: Vector3?, -- T-091: the interpolated root position drawn this frame (the velocity reads it)
 }
 
 local rigs: { [Model]: Rig } = {}
@@ -125,6 +138,9 @@ local function setup(character: Model): Rig?
 		prevPos = nil,
 		vel = Vector3.zero,
 		source = source,
+		interp = BotInterp.new(),
+		written = nil,
+		drawnPos = nil,
 	}
 	rigs[character] = rig
 	character:SetAttribute("NetBotLocoSource", source) -- Studio readout
@@ -159,7 +175,7 @@ local function heightScale(humanoid: Humanoid): number
 end
 
 local function stepRig(rig: Rig, dt: number)
-	local pos = rig.root.Position
+	local pos = rig.drawnPos or rig.root.Position
 	rig.vel = PoseMath.observedVelocity(
 		rig.prevPos,
 		pos,
@@ -211,6 +227,39 @@ local function step(dt: number)
 	end
 end
 
+-- T-091: record a newly replicated root CFrame and draw the root at the interpolated one.
+local function interpRig(rig: Rig, now: number, delay: number)
+	local root = rig.root
+	local cur = root.CFrame
+	if rig.written == nil or cur ~= rig.written then
+		BotInterp.push(rig.interp, now, cur, Config.Net.MaxRootStep)
+	end
+	local cf = BotInterp.sample(rig.interp, now - delay)
+	if cf then
+		root.CFrame = cf
+		local back = root.CFrame
+		rig.written = back
+		rig.drawnPos = back.Position
+	end
+end
+
+local function render()
+	local bots = Workspace:FindFirstChild("NetBots")
+	if not bots then
+		return
+	end
+	local now = GameClock.localNow()
+	local delay = Tune.get("Anim.BotRenderDelay")
+	for _, character in bots:GetChildren() do
+		if character:IsA("Model") then
+			local rig = rigs[character] or setup(character)
+			if rig and rig.root.Parent then
+				interpRig(rig, now, delay)
+			end
+		end
+	end
+end
+
 -- T-088: a bot's observed velocity (nil for anything that is not a tracked bot rig).
 function BotLocomotion.velocity(character: Model): Vector3?
 	local rig = rigs[character]
@@ -220,6 +269,7 @@ end
 function BotLocomotion:Init() end
 
 function BotLocomotion:Start()
+	RunService.PreRender:Connect(render)
 	RunService.PreAnimation:Connect(step)
 end
 

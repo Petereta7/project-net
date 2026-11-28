@@ -183,6 +183,7 @@ add("Animation", "Anim.Breath.ElbowComp", 0.5, -20, 20, "Breath elbow comp")
 add("Animation", "Anim.OwnBlockDedupe", 0.01, 0, 0.5, "Own resolved-block dedupe (s)") -- R-061
 add("Animation", "Anim.OwnSpikeDedupe", 0.05, 0, 2, "Own resolved-spike dedupe (s)") -- R-062
 add("Animation", "Anim.BotVelocitySmooth", 0.01, 0.01, 0.5, "Bot velocity smoothing (s)") -- T-088
+add("Animation", "Anim.BotRenderDelay", 0.005, 0, 0.2, "Bot render delay (s)") -- T-091
 add("Animation", "Anim.IdleMaxSpeed", 0.1, 0, 4, "Idle max speed") -- T-059
 add("Animation", "Anim.IdleBreath.Rate", 0.01, 0.1, 2, "Idle breath rate (Hz)")
 add("Animation", "Anim.IdleBreath.TiredRate", 0.01, 0.1, 3, "Idle breath tired rate (Hz)")
