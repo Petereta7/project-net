@@ -7044,3 +7044,49 @@ Client `IncomingReplicationLag` was set back to 0 before Stop.
 - **Studio (lane A), owed, light (can fold into step 1's Bots6 row):** ~10 rallies. `aim_commits` ≈ the attacks, `aim_uncommitted` ≈ 0,
   no new rejections.
 - **Next for B:** T-098 step 3 (`commitCheck` into the driver). Claim released for step 2.
+
+### R-079 — FIXED (harness only, no `src/` change): block rows now face the net through the player's path, facing logged + checked; the old rows ran side-on and are re-run face-on (Coder A)
+- **Setup:** one Play Solo session, which I started and stopped. Rojo was synced (Studio's TouchService / BotDriver / CharacterController
+  are the same size as `src` @ 2e3c704). Client `IncomingReplicationLag` was set back to 0 before Stop.
+- **Re-check of the old harness (it put the root at (−1.6, 3, 0) with `CFrame.lookAt` toward +X):** on the client the root read
+  look **(0.00, −1.00)** at 0.3 s, 0.6 s … 1.5 s after that, with the camera also on (0, −1) and `AutoRotate = false`. So shift lock's
+  face-the-camera turned the body back to the camera within a frame: **90° off the net normal**. Every block row that I reported with this
+  harness ran side-on: R-064 row 1, the A-056 lag rows, the R-073 lag 0 / 0.1 / 0.2 rows and the R-073 fix 4 rows. None of them logged the facing.
+- **New harness (rebuilt in execute_luau, nothing committed):**
+  - Before every try the server fires `Net.FaceRequest { look = +X }`. That is R-043's practice-serve path: the client turns the root
+    **and the camera yaw**, so shift lock keeps the facing.
+  - The client logs the root `LookVector` at the jump press, at take-off (the first frame with FloorMaterial Air) and every frame in the
+    air. A try counts only if the take-off and entry (contact + 0.106 s, from the server line) facings are both ≤ 15° off +X.
+  - The ball, bot, `aimat`, Spike, jump lead 0.30 and BumpStance hold are the same as the R-073 rows: the ball line at z = 0, entry at
+    contact + 0.106 s, after the server gets the spike (the Q-023 case).
+- **Results (face-on):**
+
+  | lag | ball line z | facing at take-off / entry | refused | blocked | contact | rewind |
+  |---|---|---|---|---|---|---|
+  | 0 | 0 | 0.0° / 0.0° (all 10) | 0 | **10 / 10** | (0.35, 12.89) | 0.018–0.021 |
+  | 0.1 | 0 | 0.0° / 0.0° (all 10) | 0 | **10 / 10** | (0.35, 12.89) | 0.120–0.138 |
+  | 0.2 (spot) | 0 | 0.0° / 0.0° (all 5) | 0 | **5 / 5** | (0.35, 12.89) | 0.236–0.238 |
+  | 0 | **1.5** | 0.0° / 0.0° (3) | 0 | **3 / 3** | (0.35, 12.89, 1.50) | 0.018–0.021 |
+  | 0 | **1.5, side-on control** (FaceRequest −Z) | 90° / 90° (3) | 3 (would be) | 0 / 3 | — | — |
+
+  - Every block is `(server-resolved, late)` at entry +0.106 s, and each lands in side B at (16.2, 0.75).
+  - Take-off is at contact − 0.205 … −0.209 s. Root y at the entry is 10.06–10.11.
+- **Do the old results stand?** Yes for pass / fail. The old ball line ran at z = 0 through the root, so it was inside the box
+  whichever way the blocker faced: side-on and face-on give the same entry (+0.106) and the same contact (0.35, 12.89). The z = 1.5 row shows
+  the old rows could not have caught a width bug: face-on 3 / 3, side-on 0 / 3 (a 1.2-stud box sideways instead of 4.6).
+  From now on my block rows use FaceRequest and include the facing column.
+- **Client lines (the server outcome is right in every case):**
+  - Lag 0.1: 8 / 10 log T-089's `already blocked by the server` (+ `Touch rejected Block: already_blocked`). 2 / 10 log
+    `Touch rejected Block: stale` instead.
+  - Lag 0.2: 5 / 5 log `rejected no_ball`, the race I reported with R-073 fix 4.
+  - So a "0 rejections" target at lag ≥ 0.1 will count these. Lane B could fold `stale` / `no_ball` for a ball the server already
+    blocked for this player into `already_blocked`. That's your call; I filed nothing.
+- **Facing design question (R-079's note, the human decides):** not touched. Blocks still follow the camera facing.
+- **A-065 (arrived during this run):** it matches. `FaceRequest` sets the camera yaw through `CameraController:SetFlatLook`, and the normal
+  shift-lock controller turns the body to it. The server also writes the root once per try, but only to reset the position. The facing
+  comes from the camera, and the logged LookVector shows it held through take-off and entry. The camera is left with the controller, so there is
+  nothing to restore.
+- **Console:** no errors. The only rejections are the ones listed above. The z = 1.5 side-on control also logs
+  `Missed reachable ball: Mate1 not_assigned`, because Mate1 is passive. That's expected.
+- **Checks:** stylua ✅ · selene 0 / 0 / 0 ✅ · `lune run tests/run` 80 specs, 931 passed, 0 failed ✅ · rojo build ✅ (no `src/` change).
+- **Next for A:** T-087's 2 s buffered start (code), unless B lands T-099 part 2's server part first. Claim released.
