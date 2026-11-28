@@ -111,3 +111,4 @@ T-087 2 s buffered start (partial ReplayTrack reader: play from frame 0 once 2 s
 T-105 part 2 (shared sim VM: per-run git worktree, VM-wide flock, leases + last-out stop; stubbed-runner rows) claimed by C @ 2026-11-28 14:01 local
 T-098 step 5 (R-066 step 3: take-off / dive / press at the planned instant inside the frame, in BotDriver) claimed by B @ 2026-11-28 14:02 PST
 T-093 (fast test tier: --fast / slow marks, timing table, CI two parallel jobs, MatchLog timing row load-proof) claimed by C @ 2026-11-28 14:14 local
+T-095 owed Studio row (Studio fps during a local sim_sweep --matches 30, vs idle baseline same session) claimed by A @ 2026-11-28 14:25 local
