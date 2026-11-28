@@ -2,13 +2,14 @@
 
 - **Last reviewed commit:** a9d9c10
 - **Current milestone:** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
-- **Next task ID:** T-099
+- **Next task ID:** T-100
 - **Next review ID:** R-075
 - **Next answer ID:** A-059
 - **Next run-request ID:** X-010
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 8:40 PM PST LIVE: the human asked for per-team, team-private heat maps of where each team is scored on, plus my analysis → ran 20 sims locally (lune 0.11.1 in ~/bin) and wrote `docs/analysis/heatmap-2026-11-27.md` + `.png`: 93 % of points are spike kills, 92 % unreachable; 64 % land short (0.22 s flight) as short line shots at the pins past an inside block; B's middle → A's deep back-left 97 times although A's read named that cell (coverage chain broken, R-069 item 3 / part 9b); only 0.75 defenders deep. → **T-099** (part 1 tool B after R-070 + R-074; part 2 team-private in-game view B server + A client after R-056 / R-057; part 3 bots learn from their own map, with T-097).
 - 8:32 PM PST: `match_record stillpoint=0` ACCEPTED (B, 3e29e29; no rng draw at 0, header field, replay OK). R-065 folded into R-074 (told B in TASKS).
 - 8:31 PM PST LIVE: the human sent a 66 s video (Bots6 vs Practice) asking why 2 bots always go to set → frames show the setter + a second bot shoulder-to-shoulder in the set pose (e.g. Mate3 + Mate1 at 0:17–0:19), on both teams → the T-090 backup helper, unconditional on every set (BotBrain ~1515–1532), copies the set press 0.03 s later, takes a would-be attacker → **R-074 major** (B with R-070; folds R-065): backup only when the owner's slack is low / the pass is off / the owner is human, never an attacker with an approach, no copied press.
 - 8:25 PM PST: A-056 lag row (A, d3d99f0): lag 0 ✅ (a post-commit human jump is server-resolved as a block); lag 0.1 ❌: entry at contact + 0.085 s falls between the server receipt (+0.06–0.08) and the client receipt (+0.18–0.22), so nobody checks it → **Q-023 → A-058 / R-073 major** (B after R-070): continuous server resolve up to each blocker's stamped history + block flags in RootReport (moved from R-068 item 4), also for human hitters. CI green.
