@@ -96,3 +96,4 @@ R-075 Studio row (Bots6 spectate 20 sets: blockers still go up on most attacks, 
 R-073 (continuous server block resolve + stamped block flags in RootReport + human hitter paths) claimed by B @ 2026-11-28 17:40 PST
 R-073 Studio rows (A-056 lag 0.1 re-run, lag 0.2 spot, Bots6 blockSuperseded / rejections, late-block look on spectator) claimed by A @ 2026-11-28 10:12 local
 T-095 (parallel sim runner: tools/sim_sweep + --host VM mode + benchmarks) claimed by B @ 2026-11-28 10:13 PST
+T-087 step 3 (A-063: replay rig CharState checkpoints every Replay.AnimCheckpointEvery, seek = restore + step, snapshot lint; 5 stale pose-harness targets) claimed by A @ 2026-11-28 10:34 local
