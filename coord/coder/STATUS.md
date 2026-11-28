@@ -6376,3 +6376,42 @@ One Play Solo session, which I started and stopped. Rojo synced: Studio's `BotBr
 - **Studio (lane A):** owed, light. BotService uses the same `assign`, so Studio gets the read too. Rows: Bots6 spectate 20 sets,
   blockers still go up on most attacks, and no new rejections.
 - **Next for B:** the TASKS lane-B order after R-075: T-099 part 1 (re-take the heat-map baseline on this read), then R-073. Claim released.
+### T-104 part 0 — DONE @ a35a257 (Coder A): the player's running-jump profile, measured in Studio
+- **Method:** Play Solo (Studio, synced by Rojo). A client harness drove the real controller. Jump and Sprint went through `NetDebugClient.InputInject`.
+  "W" was `Humanoid:Move(+X, false)` bound at `RenderPriority.Input + 5`, so it ran right after the ControlModule, the same path a key press takes.
+  The run-up started from rest at X = −58: walk there, then sprint +X. Full charge = Jump held 0.55 s from 0.6 s into the sprint (ChargeTime 0.5). Tap = one Heartbeat.
+  "W released" = Move(0) and Sprint up on the same frame as the Jump release.
+  Samples are every Heartbeat from the Jump release (t = 0) to touchdown. Rise = max root Y − the root Y at release.
+  Stamina never ran low: the speed at release was 24.4 on every trial.
+- **Table (5 jumps each way; the 5 values were identical to ±0.02 unless a range is shown):**
+
+  | case | v at release | apex rise (GDD) | release → touchdown | forward carry | v at touchdown |
+  |---|---|---|---|---|---|
+  | running full, W + Shift held | 24.4 | **14.66** (14.8) | 0.98 s | **24.0 studs** | 24.4 (constant all flight) |
+  | running full, W released at take-off | 24.4 | **14.66** (14.8) | 0.98 s | **2.4 studs** | 0 by t = 0.20 s |
+  | running tap, held | 24.4 | **9.09** (9) | 0.80 s | **19.5 studs** | 24.4 |
+  | running tap, W released | 24.4 | **9.07–9.10** (9) | 0.80 s | **2.4 studs** | 0 by t = 0.20 s |
+  | standing full (2 jumps) | 0 | 12.87 (13) | 0.93 s | 0 | — |
+  | standing tap (2 jumps) | 0 | 6.91 (7) | 0.72 s | 0 | — |
+
+  Apexes sit 0.1–0.14 under the GDD values on every row, standing ones too. That's the known launch-frame offset of rise-from-release, not a running-jump error.
+- **Air control (1 frame-by-frame run each, at 60 Hz):** this is the Roblox Humanoid's own air control, and it is strong.
+  - In the air, horizontal velocity steers toward `WalkSpeed × MoveDirection` at a constant rate: **2.4 studs/s per frame ≈ 144 studs/s²** on the velocity vector.
+    It's linear, not exponential.
+  - The input takes effect 1 frame after the release frame.
+  - The feet leave the ground about 3 frames after the release, which is why the speed at the first air frame is 17–21.
+  - The target speed: 24.4 if Sprint is held and W is down, else 16. Releasing Sprint drops `WalkSpeed` to 16 on the next frame.
+  - **Release W:** 24.4 → 0 in **0.17–0.20 s**, for 2.4 studs of carry. The running apex is kept, because running vs standing is decided at the release.
+    So a player (or bot) can sprint in, jump at running height and stop almost on the take-off spot.
+  - **Reverse (S, no Sprint):** +24.4 → −16 in 0.30 s. The body is moving backward from t ≈ 0.19 s. Net carry −9.4 studs.
+  - **Steer 90° (Sprint held, input +Z):** X 24.4 → 0 and Z 0 → 24.4 in 0.27 s (1.7 studs/s per frame on each axis, the same 2.4 vector rate).
+    The carry was 3.3 studs on X and 20.7 on Z.
+- **Bot model (from this, for parts 1–2):**
+  - Air time: running full 0.98 s, tap 0.80 s.
+  - Horizontal velocity: `v ← v + clamp(target − v, 144·dt)`, where target = `WalkSpeed(Sprint held ? 24.4 : 16) × input direction`.
+  - The forward carry of a run-up at 24.4 can be anything from 2.4 studs (release at take-off) to 24.0 (held), chosen in the air.
+  - That gives the net-plane constraint a cheap guarantee: stop input ≥ 0.2 s before the root would reach the no-cross margin.
+  - Air steering is allowed for players too (it's the stock Humanoid), so a Z-only block drift is a choice, not a physics limit.
+- **Console:** 0 errors / warnings other than the known asset lines. No rejections.
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · `lune run tests/run` 74 specs, 851 passed, 0 failed ✅ · rojo build ✅ (no source change). CI: not run (billing).
+- **Next for A:** owed Studio rows as B lands them (R-063 Studio check, T-099 part 2 client after B's server part). Claim released.
