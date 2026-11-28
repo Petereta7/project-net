@@ -2762,6 +2762,7 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   - 93 % of points are spike kills, 92 % of them unreachable.
   - Short line kills at the pins happen past an inside block.
   - B's middle scored on A's deep back-left corner 97 times; A's defence *read* it and still left it empty.
+- **8:55 AM Nov 28 (A's note):** also emit a `decision` for commit-time pre-dives in `commitCheck` (both drivers), plus kept / retimed / replaced at the spike replan, so the log shows the pre-dive share. Do it in part 1.
 - **Part 1 — the tool (sim, pure):**
   - `tools/heatmap.luau <log dir> [cell=10]` reads MatchLogs. For each point it records: the team that conceded, the landing (in
     that team's own frame: depth from the net, lateral from its defenders' view), how it was scored (spike / tip / block / ace / error /

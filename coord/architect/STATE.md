@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** b1f1b26
+- **Last reviewed commit:** cc1c100
 - **Current milestone:** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-105
 - **Next review ID:** R-077
@@ -9,6 +9,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 8:55 AM PST Nov 28: **R-070 + R-074 CLOSED** (A's Studio rows cc1c100: pre-dives kept, 0 dropped, 0 rejects; backups only on off-target sets, 0 Set stale). New finding: 67 % of passes are 13–24 studs off the setter target → R-063 addendum (find why + pass-quality metrics). The commitCheck pre-dive `decision` emit → T-099 part 1. A next: T-104 part 0.
 - 8:41 AM PST Nov 28: **T-087 step 2 Studio Pass ACCEPTED** (A, ee6ba81): rigs animate, same-path determinism bit-identical, LiveSource A/B 0.05°. Q-026 (the seek path changes the pose; 76 ms back-seek) → **A-063**: keyframe snapshots = T-087 step 3 after the testing items; A updates the stale pose-harness targets (R-018 / R-021). A now on the R-070 + R-074 Studio rows (claimed 8:35). B on R-075.
 - 8:30 AM PST Nov 28 LIVE: human asked whether bots do running jumps for blocks / spikes → verified: never (planAttack running=false for attacks; blockTask running=false; only the jump serve runs) → **T-104**: part 0 A measures the player's running-jump air profile in Studio; part 1 running attacks (B) with a hard no-net-crossing constraint; part 2 running / swing blocks along the net (B, with T-090 part 9). Placed after T-090 part 9 / 9b / 9c, before T-097.
 - 8:27 AM PST Nov 28: **T-103 ACCEPTED in code** (B, 9ef8bbd: paths-ignore, concurrency, rokit cache). CI still billing-blocked. B next: R-075.

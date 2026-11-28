@@ -73,7 +73,7 @@
 - **Note:** this makes T-100 (read the hitter's body) the *right* place for read quality to come from: cues, not foresight.
 
 ### R-074 — major (human 8:30 PM PST video, Bots6 vs Practice: "why are there always 2 people going to set"; verified in BotBrain) — the T-090 backup helper shadows every set, unconditionally
-- **Status:** **FIXED 8:15 AM PST Nov 28** (B, 00b72ac; folds R-065):
+- **Status:** **Studio rows ✅ 8:55 AM Nov 28** (A, cc1c100): 0 backups on 21 on-target sets, 29 of 43 off-target, 0 `Set stale` (was 12). **CLOSED.** Was: **FIXED 8:15 AM PST Nov 28** (B, 00b72ac; folds R-065):
   - backups 88 % → 33 % of sets, attackers taken as backup 941 → 0, free attackers per set 2.82 → 3.50, contested touches 20 → 0, no scheduled press (no `stale` possible);
   - missed-reachable unchanged over 40 matches; 0 rejects.
   - Q-025 → A-062: the backup is cover only; its late play is a dive via R-069 / T-097.
@@ -176,7 +176,7 @@
 - **Done when:** CI is green on the fix commit.
 
 ### R-070 — major (found by T-094 step 1 @ 3dacb4c, Coder B; class D exit paths) — 78 of the 94 reachable misses are two bugs: a replan drops a live dig task, and nobody re-plans after a block deflection
-- **Status:** **FIXED 10:14 PM PST (fix 1)** (B, 77422ab):
+- **Status:** **Studio rows ✅ 8:55 AM Nov 28** (A, cc1c100): the pre-dive is kept through the spike (4 / 4 dove), 0 `dropped`, 0 rejections. **CLOSED.** Was: **FIXED 10:14 PM PST (fix 1)** (B, 77422ab):
   - sticky live intercept (`stickyIntercept` + `retimeDive`, `World.prev` in both drivers) and a shared `BotTeam.taskCovers`; the Dive entry is clamped to the dive start (a found `not_diving`);
   - reachable misses 94 → 58; `dropped` 35 → 0; dug-when-reachable 26.9 % → 71.8 %; 0 rejects;
   - mutation-checked.
@@ -372,6 +372,7 @@
   - Studio (Coder A): Bots6 spectate, 20 rallies → 0 `rejected_stale`.
 
 ### R-063 — major (human 1:30 PM PST: "the bot waits too long to receive or dive… even a human could dive to those spots and the bots don't even try"; verified in the code by the Architect) — the receive / dive planner ignores the hitbox's reach and the stance slowdown, and tries only one dive
+- **8:55 AM Nov 28 addendum (A's R-074 Studio run):** **67 % of sets (43 / 64) were 13–24 studs off the setter target.** Most passes are out of system, with nothing between 2.2 and 13.5. That looks systematic, not noise. While rewriting the receive planner, find why: the receive aim, the setter target definition, or the box geometry. Add the metrics: pass distance from `BotTeam.setterTarget` (median, % ≤ 8 studs) before / after, in sim and Studio. Target: most passes in system (≤ 8 studs) on a normal serve.
 - **10:14 PM addendum (A-061):** this item now owns R-070's "Block-sent reachable misses −80 %" done-when (seeds 8500–8519: 39 Block-sent reachable misses after R-070 → ≤ 8). The ball passes inside the box, but the exact-point plan / no reflex gives zero bids.
 - **Status:** OPEN — **Coder B, right after T-094** (T-094 measures the before; this fixes it; T-094 measures the after). The Studio check
   goes in Coder A's batched session after.
