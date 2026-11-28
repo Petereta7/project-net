@@ -73,3 +73,4 @@ T-094 step 2 (RecorderService miss event + [NET] Missed reachable ball line, gam
 A-056 lag 0.1 row (human jumps after a bot's AimCommit and can block it) claimed by A @ 2026-11-27 19:52 local
 T-094 match_record stillpoint=0 switch (Studio parity) claimed by B @ 2026-11-27 20:20 PST
 T-094 Studio miss table (Bots6 spectate 30 rallies, difficulty 1, recorder on; [NET] Missed reachable lines + table vs sim) claimed by A @ 2026-11-27 20:30 local
+R-067 (RootReport on an UnreliableRemoteEvent; action remotes stay reliable; Net rows + payload size test) claimed by B @ 2026-11-27 20:40 PST
