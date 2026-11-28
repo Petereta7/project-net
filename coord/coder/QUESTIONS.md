@@ -353,3 +353,17 @@
   no move") **and R-069 item 2** (reflex press), not a missing call. Nothing to route.
 - **Proposed answer:** close R-070 on fix 1 (sticky, done @ 77422ab) plus the two block-deflection call rows. Move the "Block-sent misses
   −80 %" done-when to R-063 / R-069, which can only meet it with box reach or a reflex. I'll take R-074 next, as queued.
+
+### Q-025 — R-074 / R-065: with the visible-touch rule a backup can never press in time; it is cover only (Coder B, 2026-11-28)
+- **What I measured (00b72ac):** the backup decides at the owner's planned press + 2 × `Bot.VirtualLatency` + one frame
+  (≈ +0.137 s), and presses only if its set / receive box (the spot searched ±3 studs along the facing) still meets the ball
+  from then. In 40 matches (seeds 8500–8539) **0 of 1117 backups pressed**. With `ownersMiss` (owners never press, seeds
+  8500–8504 × 20 rallies) there were 31 set / 11 receive backups, **0 presses, 0 saves**.
+- **Why:** a receive owner meets the ball on its descent through `STANDING_Y + 0.2`. 0.137 s later the ball is at or near
+  the floor, past every receive box. A set ball falls 2–4 studs in that time and has left the set box beside the setter.
+  Only the unit row's out-of-system pass (a slow 0.9 s ball) leaves a press.
+- **What still holds:** no attacker is ever taken (941 → 0 per 1382 sets), backups 88 % → 33 % of sets, contested
+  touches 20 → 0, no `stale` possible, missed-reachable not worse (140 → 140 over 40 matches).
+- **Proposed answer:** accept R-074 as cover-only. The backup's late play is a **dive** started at the decision time toward
+  where the ball will be: a "backup" claim in T-097 or a reflex dive (R-063 / R-069). Don't add a pre-emptive press, since
+  that is what R-065 removed. For now I'm leaving it as built.

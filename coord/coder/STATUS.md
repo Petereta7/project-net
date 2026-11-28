@@ -6183,3 +6183,47 @@ Added to HUMAN.md.
 - **Checks:** stylua ✅ · selene 0/0/0 ✅ · analyze.sh ✅ (only the known PlaceOwner deprecation) · `lune run tests/run` 74 specs,
   846 passed, 0 failed ✅ · rojo build ✅. CI is down (billing), so the local checks are the gate.
 - **Commits:** e0a0d5c (BotInterp + wiring + tests), 442a4f5 (PreAnimation repeat).
+
+### R-074 — FIXED @ 00b72ac (folds R-065; backups are cover-only by the R-065 rule → Q-025) (Coder B)
+- **Item 1, worth it only:** `BotBrain.backupWorth(slack, offTarget, ownerHuman)`. The owner's slack (deadline − arrival)
+  must be under `Bot.BackupSlack` (TUNE 0.15 s), or the set contact more than `Bot.BackupOffTarget` (TUNE 8 studs) from
+  `BotTeam.setterTarget` / out of system, or the owner a human. `BotView.human` is set in `BotService.humanViewOf`.
+  Humans are never picked as backups.
+- **Item 2:** set backups exclude the hitter and anyone with `BotTeam.attackOption` this play. A safe human receiver's
+  backup is never the setter or an attacker. The fastest feasible remaining bidder gets it.
+- **Item 3 (R-065):** no scheduled press. `backupDecideAt` = the owner's press + 2 × VirtualLatency + 1/60. At that time the
+  backup stands `BackupSide` beside the ball (`backupSpot`, searched ±3 studs along the facing by `backupPlace`) and
+  presses only if its box still meets the ball (`backupMeets`: Set box first on a set, else Receive). Otherwise it holds
+  the spot as cover with no press. A touch it has seen replans the team, so it can't be `stale`.
+  `Bot.BackupLag` / `BackupBehind` are removed, and Tune rows are added for the two new values.
+- **Metrics** (`match_record` 20 × set, 60 fps, difficulty 1; before = fa7c024 with the new report line copied in):
+
+  | | 8500–8519 before | after | 8520–8539 before | after |
+  |---|---|---|---|---|
+  | backups / sets | 1211 / 1382 | **459 / 1402** | 1239 / 1411 | **418 / 1431** |
+  | backups that were attackers | 941 | **0** | 967 | **0** |
+  | free attackers per set | 2.82 | **3.50** | 2.81 | **3.51** |
+  | backups / receive plans | 131 / 760 | 120 / 695 | 126 / 778 | 120 / 750 |
+  | backup presses / touches | 1342 / 0 | **0 / 0** | 1365 / 0 | **0 / 0** |
+  | contested touches (same team) | 20 | **0** | 28 | **1** |
+  | set → attack | 99.3 % | 99.5 % | 99.4 % | 99.2 % |
+  | reachable misses | 58 | 72 | 82 | 68 |
+  | kill % / dig % | 57.5 / 38.3 | 56.4 / 39.1 | 56.2 / 38.7 | 57.6 / 38.7 |
+  | invariant failures / rejects | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
+
+  Missed-reachable is **not worse**: 140 → 140 over the 40 matches (the two blocks move in opposite directions: noise).
+  Set → attack was already ~99 % in the sim. The extra free attackers are T-096's input.
+- **Owner-miss row (R-065's test):** `MatchSim.Options.ownersMiss` turns off the set / receive owner's press (a
+  `skip_press` decision). Backups are assigned and nothing is refused, but **no backup ever presses**: by the
+  visible-touch time the ball is past its box (a receive is at the floor). So the backup is cover only → **Q-025**
+  (proposed: its late play is a dive, in T-097 / R-063).
+- **Tests:** TeamDefence 5 rows: `backupWorth` / `backupDecideAt`; a safe owner gets no backup; a human owner gets a
+  non-setter, non-attacker backup that is cover on a steep serve; an off-target set gets a no-attack backup that presses at
+  the decide time into the ball, and an on-target set gets none; `backupMeets` edges. MatchLog: the ownersMiss row (seed
+  8502). The R-070 regression moved to seed 8506 frame 2929, because R-074 changes every later rally and the old seed 8512
+  case is gone. It was found with the sticky call switched off.
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · `lune run tests/run` 73 specs, 842 passed, 0 failed ✅ · rojo build ✅ ·
+  `tools/analyze.sh` 0 TypeErrors ✅. CI is down (billing), so the local checks are the gate.
+- **Studio (lane A):** owed. Bots6 spectate, 20 sets: a second body at the setter only on off-target / tight passes, 0
+  `Set stale` / `rejected_stale`.
+- **Next for B:** T-103 (CI minutes diet). Claim released.
