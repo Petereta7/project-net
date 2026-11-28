@@ -11,9 +11,16 @@
 -- Exits: a respawn (CharacterAdded) and a server teleport (Reset, PracticeService.giveServe) clear the reports; leaving
 -- drops the state. Reports are dropped while the game clock is frozen (TouchService records nothing then either).
 -- A player that falls back to the server root (Config.Net.RootReportMaxFails bad reports in a row) is logged once.
+--
+-- Debug bridge (Studio only, R-064 Studio Pass): ServerStorage.NetDebug.RootReportDebug (BindableFunction (op, player?, t?)):
+--   "rootAt", player, t   the stamped root at game time t (CFrame?) — what sampleAt reads for that player
+--   "stats", player       { received, accepted, dropped, fails, fallbacks, reports, newest } (received counts every
+--                         RootReport that reached the server, so reports / s = Δreceived / Δt)
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local ServerStorage = game:GetService("ServerStorage")
 local Workspace = game:GetService("Workspace")
 
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
@@ -26,6 +33,8 @@ type ServerHistory = (player: Player, fromTime: number) -> { Vector3 }
 
 local states: { [Player]: HistoryStamp.State } = {}
 local loggedFallback: { [Player]: boolean } = {}
+local received: { [Player]: number } = {} -- debug bridge: every report that reached onReport
+local accepted: { [Player]: number } = {}
 local serverHistory: ServerHistory? = nil
 
 local function limits(): HistoryStamp.Limits
@@ -61,6 +70,7 @@ function RootReportService:Reset(player: Player)
 end
 
 local function onReport(player: Player, payload: unknown)
+	received[player] = (received[player] or 0) + 1
 	local state = states[player]
 	local history = serverHistory
 	if not state or not history or GameClock.isFrozen() then
@@ -78,7 +88,10 @@ local function onReport(player: Player, payload: unknown)
 		return
 	end
 	local positions = history(player, math.min(clientTime, now) - l.maxRewind)
-	local _, fellBack = HistoryStamp.offer(state, clientTime, root, now, positions, l)
+	local reason, fellBack = HistoryStamp.offer(state, clientTime, root, now, positions, l)
+	if reason == nil then
+		accepted[player] = (accepted[player] or 0) + 1
+	end
 	if fellBack and not loggedFallback[player] then
 		loggedFallback[player] = true
 		print(
@@ -108,11 +121,37 @@ function RootReportService:Start()
 	Players.PlayerRemoving:Connect(function(player: Player)
 		states[player] = nil
 		loggedFallback[player] = nil
+		received[player], accepted[player] = nil, nil
 	end)
 	for _, player in Players:GetPlayers() do
 		if not states[player] then
 			addPlayer(player)
 		end
+	end
+	if RunService:IsStudio() then
+		local folder = ServerStorage:FindFirstChild("NetDebug") or Instance.new("Folder")
+		folder.Name = "NetDebug"
+		folder.Parent = ServerStorage
+		local fn = Instance.new("BindableFunction")
+		fn.Name = "RootReportDebug"
+		fn.OnInvoke = function(op: string, player: Player, t: number?): any
+			local state = states[player]
+			if op == "rootAt" then
+				return RootReportService:RootAt(player, t or GameClock.now())
+			elseif op == "stats" then
+				return {
+					received = received[player] or 0,
+					accepted = accepted[player] or 0,
+					dropped = if state then state.dropped else 0,
+					fails = if state then state.fails else 0,
+					fallbacks = if state then state.fallbacks else 0,
+					reports = if state then #state.reports else 0,
+					newest = if state and #state.reports > 0 then state.reports[#state.reports].time else nil,
+				}
+			end
+			error(`RootReportDebug: unknown op {op}`)
+		end
+		fn.Parent = folder
 	end
 end
 

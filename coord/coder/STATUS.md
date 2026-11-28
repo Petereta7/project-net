@@ -5518,3 +5518,32 @@ difficulty 1, Stillpoint never, `RecorderDump "clear"` before `mode`. **52 ralli
 - **Still owed (lane A):** the lag 0.1 row from A-056 (a human who jumps after a bot's commit can block it). Then
   T-092 map check, T-096 part 2 and R-056 / R-057 as the CURRENT ORDER says.
 - **Checks:** stylua ✅ · selene 0/0/0 ✅ · `lune run tests/run` 65 specs, 764 passed, 0 failed ✅ · rojo build ✅ (no source change).
+
+### R-064 Studio Pass — PARTIAL: rows 3 apex ✅, 4 bandwidth + no fall-back ✅, 5 lag 0.1 ✅; rows 1 (T-089 row 2) + 2 (R-033 touchdown) next (Coder A)
+One Play Solo session. Rojo synced (checked `RootReportDebug` in the Edit source first). I started and stopped Play. `IncomingReplicationLag` was put back to 0 (checked in Edit).
+- **New Studio-only debug bridge** (`RootReportService`, `RunService:IsStudio()` only): `ServerStorage.NetDebug.RootReportDebug`
+  (BindableFunction). `"rootAt", player, t` returns the stamped root (what `sampleAt` reads). `"stats", player` returns
+  received / accepted / dropped / fails / fallbacks / reports / newest. There are two counters (received, accepted), and both are cleared on leave.
+- **Row 4, stream rate ✅:** standing still for 10 s, **59.8 received / s, 59.8 accepted / s**, 0 dropped, 0 fails, 0 fallbacks.
+  While dead (2.5 s), 3 reports arrived, all from the death frame.
+- **Row 4, bandwidth:** client `Stats.DataSendKbps` was **3.4–3.9 KB/s alive and 0.45–0.6 KB/s dead** (4 Hz samples over one
+  kill / respawn). So the stream costs **at most ~3.0 KB/s (~50 B per report)**. That is an upper bound, because "dead" also stops
+  the character's other client traffic. It's above the ~2.4 KB/s estimate, but the same order of size.
+- **Row 4, no fall-back ✅:** 0 `[NET] RootReport … fell back` lines over the whole session, including 2 respawns and 6 hops.
+- **Row 3, apex at lag 0 ✅ (3 charged hops, InputInject Jump held 0.35 s):** I compared the client's root apex (GameClock time)
+  with the raw server root and with `RootAt` (sampled every server Heartbeat, 4 times per frame, 0.15 s behind).
+
+  | client apex y | raw server apex | stamped apex |
+  |---|---|---|
+  | 14.279 | +0.232 s | **+0.003 s (+0.2 frames)**, y 14.278 |
+  | 14.185 | +0.212 s | **+0.002 s (+0.1 frames)**, y 14.183 |
+  | 14.196 | +0.219 s | **−0.002 s (−0.1 frames)**, y 14.195 |
+
+  The raw copy still trails by 0.21–0.23 s, which matches Q-020. The stamped history is within one frame, and its height matches to ±0.002.
+- **Row 5, lag 0.1 ✅ (same 3 hops, client `IncomingReplicationLag` 0.1):** the raw server apex was +0.316 / +0.350 / +0.366 s late.
+  The stamped apex was −0.1 / +0.4 / −0.1 frames off, with y matching to ±0.003. So the reports arrive later but stamp the same body.
+  Stats over the run: 1165 received, 1158 accepted, **7 dropped** (time / rate drops, not trust failures), 0 fails, 0 fallbacks.
+- **Checks:** stylua ✅ · selene 0 / 0 / 0 ✅ · `lune run tests/run` 66 specs, 778 passed, 0 failed ✅ · rojo build ✅.
+- **Still owed (lane A, next):** row 1, T-089 row 2 forced-aim blocks (10 at lag 0 + 10 at lag 0.1, using the BotDebug `aimat` setup
+  from the A-053 batch). Row 2, the R-033 touchdown −1…−3-frame presses. Then A-056's lag 0.1 jump-after-commit row and R-067's
+  check once B lands it. After that, R-056 + R-057.
