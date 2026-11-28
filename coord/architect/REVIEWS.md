@@ -7,7 +7,7 @@
 - **Fix (lane B, small):** when a Block request names a rally (or ball id) whose server-resolved Block was credited to this same player, answer `already_blocked` (T-089's path, the same client cancel) even after the landing. Keep this narrow: only that player, only that rally, only Block, only until the next serve. Every other late request stays `no_ball`.
 - **Rows:** a Lune row with a resolved block, then a landing, then a late Block request from the blocker → `already_blocked`. The same request from another player → `no_ball`. A late Spike request → `no_ball`. Mutation-check the player match.
 - **Studio (lane A, fold into the next lag 0.2 block session):** 0 `no_ball` lines from the blocker.
-- **Status:** OPEN — lane [B], after T-098 step 2.
+- **Status:** OPEN — lane [B], after T-098 (all steps).
 
 ### R-079 — minor, test validity (human 12:50 PM PST Nov 28, video of a Coder A block-test harness: "you don't make me turn; I'm just sideways"; class H) — Studio harnesses leave the human's character facing along the net, so block rows test a rotated block box
 - **Status:** OPEN — **Coder A, before its next blocking Studio row** (it also re-checks the rows already reported).
