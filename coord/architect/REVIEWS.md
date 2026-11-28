@@ -271,7 +271,7 @@
   - Bandwidth of the stream: report bytes / s.
 
 ### R-065 — minor (Coder A's R-062 / owed-rows note; class G latency) — the T-090 backup helper's touches are rejected `stale` in game (4–21 per run)
-- **Status:** OPEN — **Coder B, with T-094** (the missed-ball detector already counts rejections; fix it in the same pass).
+- **Status:** **FOLDED INTO R-074 (8:32 PM)**: the backup rework replaces the scheduled press with the visible-touch rule. Do it there.
 - **Problem:**
   - The backup presses the same touch `Bot.BackupLag` (0.03 s) after the owner. In the sim, the owner's touch commits first and the backup's
     becomes a same-team "contest" (17 per 20 matches).

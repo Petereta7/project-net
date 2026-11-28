@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** f46d407
+- **Last reviewed commit:** a9d9c10
 - **Current milestone:** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-099
 - **Next review ID:** R-075
@@ -9,6 +9,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 8:32 PM PST: `match_record stillpoint=0` ACCEPTED (B, 3e29e29; no rng draw at 0, header field, replay OK). R-065 folded into R-074 (told B in TASKS).
 - 8:31 PM PST LIVE: the human sent a 66 s video (Bots6 vs Practice) asking why 2 bots always go to set → frames show the setter + a second bot shoulder-to-shoulder in the set pose (e.g. Mate3 + Mate1 at 0:17–0:19), on both teams → the T-090 backup helper, unconditional on every set (BotBrain ~1515–1532), copies the set press 0.03 s later, takes a would-be attacker → **R-074 major** (B with R-070; folds R-065): backup only when the owner's slack is low / the pass is off / the owner is human, never an attacker with an approach, no copied press.
 - 8:25 PM PST: A-056 lag row (A, d3d99f0): lag 0 ✅ (a post-commit human jump is server-resolved as a block); lag 0.1 ❌: entry at contact + 0.085 s falls between the server receipt (+0.06–0.08) and the client receipt (+0.18–0.22), so nobody checks it → **Q-023 → A-058 / R-073 major** (B after R-070): continuous server resolve up to each blocker's stamped history + block flags in RootReport (moved from R-068 item 4), also for human hitters. CI green.
 - 8:17 PM PST: **T-094 step 2 ACCEPTED** (B, 98bf46f): pure shared `MissTracker` (sim = game; MatchSim numbers unchanged, 94 / 6.7 %), BotService audit while recording + the `[NET] Missed reachable ball` line, Stillpoint picks bracketed; analyze run this time. A's queue: A-056 row → T-094 Studio miss table → R-072 → R-056 + R-057.
