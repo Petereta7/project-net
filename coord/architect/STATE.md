@@ -9,6 +9,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 11:08 AM PST Nov 28: **T-087 step 3 ACCEPTED** (A, 11daa1e: exact seeks, 5–6 ms; pose-harness retargets). A on the R-072 follow-up (11:01). B silent since 10:21 (T-095 STATUS pending; idle alert at/after 11:06 → sent now if still nothing).
 - 10:35 AM PST Nov 28: **R-073 Studio ✅** (A: lag 0 / 0.1 10 / 10 each, was 0 / 2; 0 rejections). Q-027 (lag 0.2: reports 0.217 s old > Fresh 0.2) → **A-064**: R-073 fix 4 (B after T-095 + R-077: Fresh = MaxRewind; no stale-root resolve); the lag budget is written into docs/ARCHITECTURE.md. The R-072 follow-up is now unblocked for A (after T-087 step 3).
 - 10:28 AM PST Nov 28: T-095 code landed (B, e325c10: sim_sweep + --host VM mode); STATUS / benchmark not posted yet. **R-077 minor**: an early return (params upload) or an error after starting the VM skips the stop → the human's credits burn; fix with pcall / finally + stubbed-gcloud rows (fold into T-095).
 - 10:14 AM PST Nov 28: **R-075 CLOSED** (A's Studio row: blockers up 94–98 %; A found + fixed a BotService-only landing-grace sweep bug, 33ae293, sim parity). A now on the R-073 Studio rows (10:11). B on T-095.
