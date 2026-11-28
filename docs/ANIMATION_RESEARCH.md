@@ -139,6 +139,12 @@ re-run the animation harnesses for **every move it touches**, including the **tr
 pose must start within one frame of the gameplay event that drives it, and no one-shot may hold back a pose the player asked for. Report the
 before/after timeline in STATUS.
 
+- **Accepted game overrides (A-063, T-087 step 3, 2026-11-28).** The tables above are the real-volleyball reference. Where an accepted
+  retune chose a different, SPIKED-style pose, the fit target (`tools/pose_harness.luau`) follows the retune, not the table:
+  - SpikeCocked knees: included **L 85° / R 70°** (T-076 heels kicked up; the table's ~90° both is the reference).
+  - SpikeAction hitting arm: upper arm **155°**, elbow included **170°** (T-076 fully extended contact; §3 / §10.5 list 140 / ~155).
+  - SpikeFollow trunk: **15°** (T-076 mild pike; §3 lists ~30°).
+  - DiveLunge upper arm: **55°**; DiveFlight elbow included: **155°** (T-066 pass 2 hands-together platform; §5 lists ~120° / ~175°).
 - **No frozen body (human, 2026-11-25):** after a one-shot ends the body must flow into a velocity-driven flight blend (rise → apex hang → fall / reach for the floor) — never a static hold; every joint keeps moving (> 5°/s) through every phase of a jump (T-076). Reference: the human's VNL slow-motion spike.
 
 ## Sources

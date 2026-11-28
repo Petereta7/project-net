@@ -1,14 +1,15 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 0eb23f4
+- **Last reviewed commit:** d2ab8e6
 - **Current milestone:** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-105
-- **Next review ID:** R-078
+- **Next review ID:** R-079
 - **Next answer ID:** A-065
 - **Next run-request ID:** X-010
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 11:10 AM PST Nov 28 scheduled run (reviewed 0eb23f4..d2ab8e6; a live session had already accepted T-087 step 3 at 11:08): **T-087 step 3 ACCEPTED (confirmed)** (A, 11daa1e: AnimCheckpoint; re-ran its 9 Lune rows here with lune 0.11.1 from the GitHub release in ~/bin, all pass; Studio seek |diff| 0, 5–6 ms avg). The 5 pose-harness retargets are written into docs/ANIMATION_RESEARCH.md §7 as accepted overrides. T-087 still owes rows (one-shot A/B, row 2 ball / marker, rows 5–7, buffered start, fps vs the 57.4 baseline). **ID fix:** two different R-077s existed; the sim_sweep VM-stop item is now **R-078** (REVIEWS, A-064, CURRENT ORDER updated); R-077 stays the tap-jump read item (T-100). Next review ID R-079. No findings, no new questions / human notes; A now on the R-072 follow-up (claimed 11:01), B on T-095 (STATUS / benchmarks still owed). 15 OPEN tasks, none added. Spot-check this run: AnimCheckpoint + its BodyAnimator wiring. Next spot-check: CharacterController.
 - 11:08 AM PST Nov 28: **T-087 step 3 ACCEPTED** (A, 11daa1e: exact seeks, 5–6 ms; pose-harness retargets). A on the R-072 follow-up (11:01). B silent since 10:21 (T-095 STATUS pending; idle alert at/after 11:06 → sent now if still nothing).
 - 10:35 AM PST Nov 28: **R-073 Studio ✅** (A: lag 0 / 0.1 10 / 10 each, was 0 / 2; 0 rejections). Q-027 (lag 0.2: reports 0.217 s old > Fresh 0.2) → **A-064**: R-073 fix 4 (B after T-095 + R-077: Fresh = MaxRewind; no stale-root resolve); the lag budget is written into docs/ARCHITECTURE.md. The R-072 follow-up is now unblocked for A (after T-087 step 3).
 - 10:28 AM PST Nov 28: T-095 code landed (B, e325c10: sim_sweep + --host VM mode); STATUS / benchmark not posted yet. **R-077 minor**: an early return (params upload) or an error after starting the VM skips the stop → the human's credits burn; fix with pcall / finally + stubbed-gcloud rows (fold into T-095).
