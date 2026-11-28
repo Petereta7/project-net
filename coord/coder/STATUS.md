@@ -7127,3 +7127,34 @@ Client `IncomingReplicationLag` was set back to 0 before Stop.
 - **Studio (lane A), owed, light (can fold into step 1 / 2's Bots6 row):** ~10 rallies; the defence still commits on attacks (`commits` /
   `preDivePlans` bump, `read` events), no new rejections, no bot `Dive refused (stamina …)` lines.
 - **Next for B:** T-098 step 4 (the replan into the driver + the R-066 step 3 fix). Claim released for step 3.
+
+### T-105 part 1 — DONE @ 7cced55 (Coder A)
+- **Launcher:** `tools/start-b.ps1` takes `-Lane B|C` (default B, so `Start ProjectNET B.bat` is unchanged). Clone = `..\project-net-<lane lower>`.
+  The window title / banner say "Coder <lane>". The identity (`Claude Coder`), `git pull --rebase --autostash`, `rokit install` and
+  `-SetupOnly` work the same for both lanes. It never starts Rojo, the keepalive or Studio. For lane C, if B's clone has `.simhost` and C's
+  doesn't, it gets copied (`allow_start` comes with it). New `Start ProjectNET C.bat` (CRLF) → `start-b.ps1 -Lane C`.
+- **Loop:** `tools/coder-loop.ps1` has `ValidateSet("A","B","C")`. B and C share one branch: lock `coord\coder\loop-<l>.lock`, log `loop-<l>.log`,
+  title "Project NET - Coder <L> (leave open)". C's header is B's text with "Coder C / lane C", plus the 'Third Coder' rules: stay out of
+  BotBrain / BotTeam / BotDriver / MatchSim / BotService's planner calls unless the task says so (ask in QUESTIONS.md or leave a hook for B),
+  and the empty-lane rule (B's next item only if unclaimed and Studio-free; never `[A]`). B's header text is byte-identical to before.
+  `tools/coder-loop.sh` has no lanes (A-only, `loop.lock`), so I left it unchanged.
+- **Prompt:** `tools/coder-prompt.md` now covers lanes A / B / C. Claims use `A|B|C`. The empty-lane rule follows PROTOCOL.md (B: any no-Studio
+  item; C: B's next unclaimed no-Studio item; B and C never take Studio / `[A]` items). STATUS headings may end `(Coder C)`. The "Coder B: skip
+  the Studio / Rojo paragraph" note now covers "Coder B and Coder C": C follows every B rule, uses the letter C and stays out of the bot-brain files.
+- **.gitignore:** `coord/coder/loop-c.*`. **HUMAN.md:** "double-click `Start ProjectNET C.bat` once" (it notes that `.claude/settings.json` applies too).
+- **Pass:**
+  - Parse check: PowerShell `Parser::ParseFile` on both scripts gave 0 errors.
+  - Dry runs: `coder-loop.ps1 -DryRun -MaxIter 1` for each lane:
+    - A: `=== iteration 1  (lane A) ===  -> LOOP_RESULT: IDLE`
+    - B: `(lane B) -> IDLE`
+    - C: `(lane C) -> IDLE`
+    - C's header in its dry log: "You are Coder C: lane C only … 'claimed by C' … '(Coder C)'. Lane C rules: … Stay out of BotBrain / BotTeam /
+      BotDriver / MatchSim …". B's header is unchanged.
+  - `start-b.ps1 -Lane C -SetupOnly` cloned `Documents\project-net-c`, logged "Copied .simhost from project-net-b.", set `user.name` = Claude Coder,
+    then "Setup done".
+  - **Owed (human):** C's first real iteration (claim a lane C item or IDLE) while A and B keep running. It needs the human's double-click: a
+    loop started from my shell would die when this iteration ends. The three loops' log lines go in the next STATUS once C has run.
+- **Checks:** stylua ✅, selene ✅ (0 warnings), lune 936 / 936 ✅, rojo build ✅, analyze.sh ✅ (only the known GetRankInGroupAsync warning).
+  No `src/` change, so no Studio rows.
+- **Note:** this clone has no git identity (no global config). I committed with `GIT_AUTHOR_*` / `GIT_COMMITTER_*` = Claude Coder env vars,
+  the same identity as before.
