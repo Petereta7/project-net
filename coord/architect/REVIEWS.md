@@ -2,6 +2,21 @@
 
 > Owner: **Architect**. Coder: fix OPEN items (blocker → major → minor) and report `R-### FIXED @ <sha>` in `coord/coder/STATUS.md`.
 
+### R-081 — minor (T-105 part 2 review, cb7c530; class F cost / lifecycle) — a crashed sweep's lease keeps the VM running for up to 3 h
+- **What:** `leaseLive` = the PID is alive **or** the lease was written within 3 h. That's my spec's wording, followed exactly, but the
+  wording was wrong. Take a sweep that dies without releasing (laptop sleeps, the window closes, a hard kill, so the PID is dead). Its lease
+  counts as live for 3 h. Every other sweep that exits in that window then keeps the VM running, and if none comes after, it runs idle on
+  the credits.
+- **Fix (lane C):** make the age fallback cover only the gap between steps, when no remote script is running:
+  - a recorded PID (≠ 0) that is alive → live, any age;
+  - a recorded PID (≠ 0) that is dead → **not** live, any age, because that script died without clearing its PID;
+  - PID 0 / none (between remote steps: a retry wait, the scp back) → live only if written within **15 min** (`LEASE_GAP_S`).
+  - For a local wait longer than that, the local process refreshes its lease (touch over ssh).
+  - Drop `LEASE_STALE_S` = 3 h.
+- **Rows:** the existing ones, plus: a dead PID written 60 s ago → not live, so stop. PID 0 at 20 min → not live. PID 0 at 60 s → live.
+  Mutation-check the dead-PID rule.
+- **Status:** OPEN — lane [C], before T-105 part 2's live check (the same session can cover both).
+
 ### R-080 — minor (Coder A's R-073 fix 4 lag 0.2 rows, 2e3c704; class G latency) — a client's late Block request after the server already resolved that player's block is logged as a `no_ball` rejection
 - **What:** at lag ≥ 0.2 the client still predicts its own Block after it receives the spike. That request arrives after the server-resolved block has already **landed**, so TouchService logs `Touch rejected Block: no_ball`. At lag 0.1 the same race ends in T-089's `already blocked by the server` line. The server outcome and the client blend are both correct. But the line is counted as a rejection, so every "0 rejections" target at lag ≥ 0.2 fails on a non-bug and hides real ones.
 - **Addendum 1:28 PM (A, 54ad492):** at lag 0.1, 2 of 10 of the same late requests log `Touch rejected Block: stale` instead. Apply the same rule to `stale`: a late Block from the credited blocker for that rally → `already_blocked`.
