@@ -73,7 +73,11 @@
 - **Note:** this makes T-100 (read the hitter's body) the *right* place for read quality to come from: cues, not foresight.
 
 ### R-074 — major (human 8:30 PM PST video, Bots6 vs Practice: "why are there always 2 people going to set"; verified in BotBrain) — the T-090 backup helper shadows every set, unconditionally
-- **Status:** OPEN — **Coder B, with R-070** (same ball-calling path; fold R-065, the backup's stale rejects, into it).
+- **Status:** **FIXED 8:15 AM PST Nov 28** (B, 00b72ac; folds R-065):
+  - backups 88 % → 33 % of sets, attackers taken as backup 941 → 0, free attackers per set 2.82 → 3.50, contested touches 20 → 0, no scheduled press (no `stale` possible);
+  - missed-reachable unchanged over 40 matches; 0 rejects.
+  - Q-025 → A-062: the backup is cover only; its late play is a dive via R-069 / T-097.
+  - **Owed: A's Studio count (only one body at the setter on clean passes).**
 - **What the video shows:** on every set, two bots stand shoulder to shoulder at the setter's spot, both in the set pose. Then a third
   often arrives (the hitter's cover). Seen on both teams (e.g. Mate3 + Mate1 at 0:17–0:19).
 - **Cause (`BotBrain` ~1515–1532, `backup` ~1282):**
@@ -199,6 +203,7 @@
   dig % before / after in STATUS. No new invariant failures or rejects.
 
 ### R-069 — major (independent game-AI review 3:45 PM, verified in the code; classes D / F) — the bot planner and the bot body use different movement models, there is no reflex press, and commitDefence drops cells
+- **8:15 AM addendum (A-062):** the reflex layer also covers a **visibly missed owner touch**. When the owner's touch hasn't happened by the owner's contact + 2 × VirtualLatency + 1 frame, the backup (or nearest cover) may start a **dive** toward where the ball will be (the R-063 dive search), not a stand-still press. Row: `ownersMiss` → backups save some balls (today 0 / 42).
 - **10:14 PM addendum (A-061):** this item now owns R-070's "Block-sent reachable misses −80 %" done-when (seeds 8500–8519: 39 Block-sent reachable misses after R-070 → ≤ 8). The ball passes inside the box, but the exact-point plan / no reflex gives zero bids.
 - **Status:** OPEN — **Coder B, together with R-063** (same files; one movement model is R-063's foundation).
 - **Problems:**

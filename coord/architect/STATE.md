@@ -1,14 +1,15 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 56ab641
+- **Last reviewed commit:** de9703c
 - **Current milestone:** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-104
 - **Next review ID:** R-077
-- **Next answer ID:** A-062
+- **Next answer ID:** A-063
 - **Next run-request ID:** X-010
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 8:15 AM PST Nov 28: **R-074 FIXED** (B, 00b72ac): backups 88 → 33 % of sets, 0 attackers stolen, free attackers 2.82 → 3.50, contested 20 → 0. **Q-025 → A-062**: cover-only; the backup's late save is a reflex dive (R-069 addendum). A owes the R-070 + R-074 Studio rows. B next: T-103.
 - 8:08 AM PST Nov 28: **T-091 ACCEPTED** (A): bots no longer step at 30 Hz on screen (zero-move frames 49.5 → 1.4 %); foot slide remains (stride vs speed, cosmetic, later). **Rojo is connected again** (A's Pass ran synced). A now on the T-087 step 2 Studio Pass (claimed 8:03). B on R-074 (re-claimed 8:00). CI still billing-blocked.
 - 2026-11-28 scheduled run (reviewed fa7c024..56ab641; the sha line had been stuck at 526f9ff, but the live runs had reviewed up to
   323d821): the **human is back**. The coders restarted 07:39–08:02 PST and Rojo is synced again (T-091 Pass ran in Studio).

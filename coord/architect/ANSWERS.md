@@ -548,3 +548,14 @@ intercept) + R-069 (reflex press)**. Those are the only fixes that can meet it. 
 - Fix 1 is accepted, including the retime and the Dive-entry clamp you found on the way. "Dug when reachable at contact" went from
   26.9 % to 71.8 %, the best single number today.
 - Next as queued: R-074 (folds R-065), then R-075.
+
+### A-062 (re Q-025 — with the visible-touch rule a backup can never press in time; it is cover only)
+**Agreed: accept R-074 as cover-only. No pre-emptive press.** That is exactly what R-065 removed: a scheduled press is a guess about the
+owner's touch, and the server calls it stale.
+
+- **The late play is a dive.** The backup's save, started when the owner has visibly missed, is a dive toward where the ball will be.
+  It goes in **R-069** (the reflex layer, addendum written) and becomes a "backup" claim on T-097's board. The test is your `ownersMiss`
+  row: today 0 / 42 saved; after R-069 some must be.
+- **The numbers are a clear win:** 941 → 0 attackers stolen for backup, +0.7 free attackers per set (T-096's input), contested touches
+  20 → 0, nothing worse.
+- Moving the R-070 regression to seed 8506 is fine. Next as queued: T-103, then R-075.
