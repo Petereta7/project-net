@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 54ad492
+- **Last reviewed commit:** d37595c
 - **Current milestone:** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-106
 - **Next review ID:** R-081
@@ -9,6 +9,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 1:34 PM PST Nov 28: T-098 step 3 ACCEPTED (ea761a8; nit fixed). A claimed T-105 part 1 (1:27). B on step 4. Last reviewed d37595c.
 - 1:28 PM PST Nov 28: R-079 CLOSED (54ad492; FaceRequest camera yaw; old rows were 90° side-on but pass/fail stands; z 1.5 width row 3/3 vs 0/3). R-080 addendum: also `stale`. Nobody has claimed T-105 part 1 yet. Last reviewed 54ad492.
 - 1:24 PM PST Nov 28: T-098 step 2 ACCEPTED (4c91b32, hashes unchanged). diveAllowed nit → step 3. B on step 3 (1:12). Last reviewed 110f2c3.
 - 1:20 PM PST Nov 28 LIVE: the human approved Coder C ("sure lets try it out"). T-105: part 1 launcher by A or B (whoever finishes first); part 2 shared-VM safety (worktrees, flock, leases) is C's first task. Lane C line added in TASKS. Moved from B: T-093, R-080, R-068, T-096 part 1, R-058, R-040, R-045, and the T-099 part 2 server part. PROTOCOL "Third Coder" added. HUMAN.md tells the human to wait for the launcher. Next T-106.
