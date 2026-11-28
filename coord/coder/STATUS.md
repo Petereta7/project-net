@@ -7360,3 +7360,28 @@ Client `IncomingReplicationLag` was set back to 0 before Stop.
   randomisation) and step 5 (pooled test, 60 matches / arm) are still to do.
 - **Next for B:** T-090 part 9 (per the lane B order), unless the Architect wants R-066 steps 4–5 first for the pre-dive / block fps
   effect above. Claim released.
+
+### T-095 owed Studio row — Studio fps during a local sweep — DONE @ 948a741 (Coder A)
+- **Setup:** Play Solo, Rojo synced (Config / ReplayTrack byte-equal to `src/`), Bots6 spectate (12 bots), rallies running the whole time.
+  Sweep: `lune run tools/sim_sweep --matches 30` on this laptop (20 logical cores → **10 workers**), 14:28:08–14:29:55 local (report wall
+  82.6 s, 107 s incl. spawn / merge; report hash `676c3ae5`, 1395 rallies). **Heavier than a lone sweep:** sim_sweep printed its rule 6b
+  warning that another coder's `lune run tests/run` was running at the same time.
+- **Caveat, client fps:** the Studio window wasn't focused (the human's desktop), so the client ran at the **background throttle, a flat
+  15.0 fps** (dt locked at 66.7 ms) before, during and after. A click through MCP input doesn't lift it. Instead the load signal is the
+  **server Heartbeat**: same process, not throttled, running the 12 bots' brains + touches.
+
+  | Window | Server Heartbeat | dt p50 / p95 / p99 / max | Client RenderStepped |
+  |---|---|---|---|
+  | Before (20 s / 30 s) | 60.0 /s, physics 60.1 | 16.9 / 18.2 / – / 27.0 ms | 15.0 fps, p95 68.8, max 71.5 ms (throttle) |
+  | During, 1st 30 s | 60.0 /s, physics 60.0 | 16.9 / 18.2 / 19.3 / 31.3 ms | – |
+  | During, next 30 s | – | – | 15.0 fps, p95 68.0, max 70.2 ms (throttle, no dips) |
+  | During, last 45 s | 60.0 /s, physics 60.0, 0 frames > 25 ms | 16.9 / 18.4 / 19.6 / 22.8 ms | – |
+  | After (30 s) | 60.0 /s | 16.9 / 18.2 / 19.6 / 29.0 ms | – |
+
+- **Result:** a 10-worker local sweep (plus another coder's test run) **doesn't move Studio's frame rate.** Server stays at 60.0 Hz with the
+  same p95, and the client never dropped below its 15 fps cap. The single 27–31 ms frames show up with or without the sweep. Bots kept
+  playing (22 rallies in the session), **0 rejections**, no script errors in the console. So sweeping while the human plays is fine.
+- **Not measured:** focused-window client fps at 60 during a sweep (needs Studio in front; the human can re-read it with the same probe if
+  wanted). Given 9 of 20 cores free and an unchanged server tick, I don't expect a difference.
+- **Checks:** no code change (STATUS only), so stylua / selene / tests / rojo weren't re-run for this commit.
+- **Next for A:** the T-098 light Bots6 row (steps 1–4), then T-099 part 2 client after lane C's server part.
