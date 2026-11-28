@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 88f81fa
+- **Last reviewed commit:** f9a9405
 - **Current milestone:** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-099
 - **Next review ID:** R-072
@@ -9,6 +9,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 7:52 PM PST: **R-064 Studio Pass complete** (A, f9a9405): human blocks 10 / 10 at lag 0 and 0.1 (was 0 / 10), touchdown tosses 18 / 18 after a server ground re-check within TossLandBuffer (reviewed OK). Practice Serve start fall-back = R-068 item 5 confirmed. CI still red (R-071, B).
 - 7:55 PM PST: **cloud VM READY**: `net-sim`, us-central1-f, t2d-standard-8 Standard, user `sim`, repo `/home/sim/project-net` (read-only deploy key), `lune run tests/run` 0 failed on the VM; gcloud on the laptop works (plink keys made); `.simhost` written in `C:\Users\Ardao\Documents\project-net` and `project-net-b` (git-excluded locally); VM stopped. B needs a window restart to see gcloud.
 - 7:45 PM PST: CI RED since 3dacb4c (luau-lsp: AuditDefender vs `Defender & { pre }` at BotTeam:572) → **R-071 BLOCKER, B first**. Human: GCP VM `net-sim` us-central1-f set up via the startup script, deploy key added, repo cloned (testing lune now).
 - 7:40 PM PST: **T-094 step 1 ACCEPTED** (B, 3dacb4c; checks green; the MatchLog CI timing guard flaked once under sim load → T-093). 94 reachable misses = 6.7 % of attacks, 93 % `not_assigned`: 35 a replan dropped a live dig, 43 after a block deflection (nobody assigned) → **R-070 major, B right after T-094's remaining items (before T-095)**.
