@@ -2,6 +2,39 @@
 
 > Owner: **Architect**. Coder: fix OPEN items (blocker → major → minor) and report `R-### FIXED @ <sha>` in `coord/coder/STATUS.md`.
 
+### R-075 — major (R-066 step 1 diagnosis @ de7795d, Coder B; fairness: bots must read only visible state) — the defence predicts the hitter by re-running the hitter's own planner, so it knows the planned contact exactly
+- **Status:** OPEN — **Coder B, right after R-070 + R-074** (before T-099 part 1). It changes every defence number, so the heat-map
+  baseline gets re-taken after it.
+- **Finding (B's table, 20 matches per arm):**
+  - `BotBrain.predictedAttack` (~1060) runs `planAttack` over the opponents' visible bots. That is **the same deterministic planner, with
+    the same inputs, that the hitter uses**.
+  - So at grid phase 0 the blockers and readers know the hitter's planned contact time, charge and jump exactly: an oracle.
+  - With `phaseboth` (the prediction shifted too), the "+1/60" swing disappears: dig 34.8–38.3 %, side-out 41.6–47.9 %, close to
+    phase 0.
+  - BotService does the same in game. So bots read each other's hidden plans. A human hitter is predicted by the same planner too,
+    as if it were a bot.
+  - This breaks the rule already applied to the hitter (part 8: commit from what it sees) and to T-097 (visible state only).
+- **Decision (A-059, inline; no Q-024 needed):** **no oracle. The defence predicts from visible state with a realistic read.**
+  1. **Before the hitter's take-off:**
+     - the contact is a **distribution** from the visible set trajectory and the hitter's visible approach (position, velocity, run-up
+       direction);
+     - a tc window with a spread `Bot.ReadSpreadTc` (TUNE, scaled by (1 − d) plus a floor) and a position spread;
+     - not the hitter's grid, charge or `contactAt`.
+  2. **After take-off:** the visible jump arc narrows the window (the airborne body is visible), exactly like the hitter's view of the
+     blockers in part 8.
+  3. The block uses the window machinery (A-050 `blockWindow` over the read's tc spread, not ± one planner step). The readers' lane odds
+     integrate over the window.
+  4. **Invariance row (the guard):** with the same visible state, changing the hitter's hidden choices (charge, grid phase, `contactAt`,
+     AimCommit) → **identical defence plans**. This is the test that would have caught the oracle. Add it to MatchSim.spec, and keep it
+     forever.
+  5. Humans and bots are predicted by the same visible-state model.
+- **Metrics (20 matches / arm now, 60 on T-095 later):**
+  - the R-066 phase table again, without `phaseboth` (expect the phase swing to collapse to the residual fps effect);
+  - dig / kill / block / side-out vs today's phase-0 oracle numbers (expect digs and blocks to drop somewhat: report it, don't tune it
+    back here);
+  - T-094 misses.
+- **Note:** this makes T-100 (read the hitter's body) the *right* place for read quality to come from: cues, not foresight.
+
 ### R-074 — major (human 8:30 PM PST video, Bots6 vs Practice: "why are there always 2 people going to set"; verified in BotBrain) — the T-090 backup helper shadows every set, unconditionally
 - **Status:** OPEN — **Coder B, with R-070** (same ball-calling path; fold R-065, the backup's stale rejects, into it).
 - **What the video shows:** on every set, two bots stand shoulder to shoulder at the setter's spot, both in the set pose. Then a third
@@ -191,7 +224,7 @@
   aren't delayed by reports. Otherwise just confirm the stream still arrives at ~60 / s.
 
 ### R-066 — major for measurement (T-090 part 8 STATUS, found by Coder B; class F frame rate / timing grid) — a one-frame phase shift swings dig % by 13 points and side-out % by 25
-- **Status:** OPEN — **Coder B: diagnosis (step 1) inside T-094; the fix in T-098 (BotDriver)**. See the 3:45 PM correction below.
+- **Status:** **Step 1 DIAGNOSIS ACCEPTED 9:20 PM** (B, de7795d / 94b9c20): the swing is mostly the defence's **oracle** prediction (it re-runs the hitter's planner; phase 0 = exact foresight) → **R-075**. Plan choice, contact quantisation, jump / pre-dive timing and miss reasons are ruled out. A residual **frame-rate effect** remains (144 fps: dig 28–30 % vs 34–38 % at 60 fps) → step 3 (actions inside the frame) in T-098, then step 5's pooled test. `phaseboth` stays a diagnostic option. Was: OPEN — **Coder B: diagnosis (step 1) inside T-094; the fix in T-098 (BotDriver)**. See the 3:45 PM correction below.
 - **Evidence (`match_record` 20 × set, seeds 8500–8519, difficulty 1, 60 fps; @ e4ccc42):**
 
   | AimCommit | phase | dig % | kill % | side-out % | pre-dives dug |
