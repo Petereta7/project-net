@@ -99,3 +99,4 @@ T-095 (parallel sim runner: tools/sim_sweep + --host VM mode + benchmarks) claim
 T-087 step 3 (A-063: replay rig CharState checkpoints every Replay.AnimCheckpointEvery, seek = restore + step, snapshot lint; 5 stale pose-harness targets) claimed by A @ 2026-11-28 10:34 local
 R-072 follow-up (A-064: draw the ball near a remote toucher one replication interval behind; measure before / after) claimed by A @ 2026-11-28 11:01 local
 R-073 fix 4 (A-064: RootReportFresh = MaxRewind; no resolve of an uncovered entry on the stale server root) claimed by B @ 2026-11-28 11:51 PST
+T-087 owed Studio rows (one-shot harness A/B, row 2 ball + touch marker, rows 5 / 7, fps after warm-up) claimed by A @ 2026-11-28 12:03 local
