@@ -141,6 +141,7 @@ export type Options = {
 	aimIgnoresBlock: boolean?, -- T-090 part 7 (tests): hitters aim without their block check, so blocks happen
 	aimCommit: number?, -- A-054: Bot.AimCommit override (s; the 0.10 / 0.15 / 0.20 rows; 0 = aim at the contact as before; nil = Tune)
 	ownersMiss: boolean?, -- R-074 / R-065 (tests): the owner of a set / receive never presses, so only a backup can play it
+	tune: { [string]: number }?, -- T-095: Tune overrides for the match (MatchRecord applies them around the run; MatchSim reads Tune.get)
 }
 
 export type Stats = { [string]: number }

@@ -10,6 +10,7 @@
 local Config = require("../src/shared/Config")
 local MatchLog = require("../src/shared/MatchLog")
 local MatchSim = require("./MatchSim")
+local Tune = require("../src/shared/Tune")
 
 local MatchRecord = {}
 
@@ -32,6 +33,22 @@ function MatchRecord.record(
 ): Recording
 	local o = table.clone(opts)
 	o.record = true
+	-- T-095: `tune` (tools/match_record params=<file>) is applied on top of the current overrides for this match only;
+	-- the header keeps the effective (clamped) values so a replay applies the same ones.
+	local tuneBefore = Tune.snapshot()
+	local tuneUsed: { [string]: number }? = nil
+	if o.tune then
+		local merged = table.clone(tuneBefore)
+		for path, v in o.tune do
+			merged[path] = v
+		end
+		Tune.applySnapshot(merged)
+		local applied: { [string]: number } = {}
+		for path in o.tune do
+			applied[path] = Tune.get(path)
+		end
+		tuneUsed = applied
+	end
 	local sim = MatchSim.new(o)
 	local teams: { [string]: { any } } = { A = {}, B = {} }
 	for _, b in sim.bots do
@@ -54,6 +71,8 @@ function MatchRecord.record(
 		aimIgnoresBlock = o.aimIgnoresBlock,
 		aimCommit = o.aimCommit,
 		ownersMiss = o.ownersMiss,
+		latency = o.latency,
+		tune = tuneUsed,
 		teams = teams,
 		rig = "T062",
 		snapEvery = MatchSim.SNAP_EVERY,
@@ -73,6 +92,9 @@ function MatchRecord.record(
 			end
 		end
 	end)
+	if o.tune then
+		Tune.applySnapshot(tuneBefore)
+	end
 	local lines = { header }
 	for _, line in sim.events :: { string } do
 		table.insert(lines, line)
@@ -106,6 +128,8 @@ function MatchRecord.optionsOf(header: any): MatchSim.Options
 		aimIgnoresBlock = header.aimIgnoresBlock,
 		aimCommit = header.aimCommit,
 		ownersMiss = header.ownersMiss,
+		latency = header.latency,
+		tune = header.tune,
 	}
 end
 

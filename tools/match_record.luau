@@ -1,13 +1,16 @@
 --!strict
 -- T-084: record headless 6v6 bot matches as MatchLog files (JSON Lines).
 -- Usage: lune run tools/match_record <out dir> [matches=1] [seed0=1] [length=set|<rallies>] [fps=60] [difficulty=1]
---        [team=6] [practice=0] [phase=<s>] [aimcommit=<s>] [stillpoint=<p>]
+--        [team=6] [practice=0] [phase=<s>] [aimcommit=<s>] [stillpoint=<p>] [latency=<s>] [params=<file>]
 -- T-090 part 7: "phase=<s>" (e.g. phase=0.016667, half a 1/30 s step) shifts the hitters' planAttack tc grid.
 -- A-054: "aimcommit=<s>" overrides Bot.AimCommit (the hitter's aim commit before contact; 0 = aim at the contact).
 -- T-094: "stillpoint=<p>" overrides the bots' Stillpoint choice per attack (0 = never: parity with a Studio run where the
 -- bots don't use it; 1 = whenever it is off cooldown).
 -- R-075: "phaseboth=1" (R-066's diagnosis) is gone: the defence no longer runs the hitter's planner, so phase=<s> only
 -- moves the hitter.
+-- T-095: "latency=<s>" overrides the spike path's one-way latency to the other bots (MatchSim `latency`; 0 = off);
+-- "params=<file>" applies a JSON object of Tune overrides ({"Bot.AimCommit": 0.12, ...}, TuneList paths only) for every
+-- match. Both go into the header, so match_replay reproduces them. tools/sim_sweep runs this tool in parallel workers.
 -- Writes <out dir>/match-<seed>-<fps>.jsonl per match; a match that hits an invariant still writes its log (last
 -- event `invariant_fail`) and the tool exits 1 at the end.
 local roblox = require("@lune/roblox") :: any
@@ -19,6 +22,7 @@ for _, name in { "Vector3", "Vector2", "CFrame", "Color3", "Enum", "NumberRange"
 end
 local MatchLog = require("../src/shared/MatchLog")
 local MatchRecord = require("../tests/MatchRecord")
+local Tune = require("../src/shared/Tune")
 
 local args = process.args
 local dir = args[1] or ".cache/matchlogs"
@@ -34,6 +38,8 @@ local practice = args[8] == "1"
 local gridPhase: number? = nil
 local aimCommit: number? = nil
 local stillpointChance: number? = nil
+local latency: number? = nil
+local tune: { [string]: number }? = nil
 for _, a in args do
 	local v = tonumber(string.match(a, "^phase=([%d.]+)$") or "")
 	if v then
@@ -46,6 +52,27 @@ for _, a in args do
 	local p = tonumber(string.match(a, "^stillpoint=([%d.]+)$") or "")
 	if p then
 		stillpointChance = math.clamp(p, 0, 1)
+	end
+	local l = tonumber(string.match(a, "^latency=([%d.]+)$") or "")
+	if l then
+		latency = l
+	end
+	local file = string.match(a, "^params=(.+)$")
+	if file then
+		local ok, decoded = pcall(MatchLog.decode, fs.readFile(file))
+		if not ok or type(decoded) ~= "table" then
+			print(`params={file}: not a JSON object ({decoded})`)
+			process.exit(2)
+		end
+		local t: { [string]: number } = {}
+		for path, v in decoded do
+			if not Tune.isListed(path) or type(v) ~= "number" then
+				print(`params={file}: {path} is not a TuneList path with a number value`)
+				process.exit(2)
+			end
+			t[path] = v
+		end
+		tune = t
 	end
 end
 
@@ -68,6 +95,8 @@ for i = 1, matches do
 		gridPhase = gridPhase,
 		aimCommit = aimCommit,
 		stillpointChance = stillpointChance,
+		latency = latency,
+		tune = tune,
 	}, length, sha)
 	local path = `{dir}/match-{seed}-{fps}.jsonl`
 	fs.writeFile(path, MatchLog.join(rec.lines))
