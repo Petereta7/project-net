@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 96e6949
+- **Last reviewed commit:** c6cdfca
 - **Current milestone:** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-099
 - **Next review ID:** R-070
@@ -9,6 +9,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 7:31 PM PST (Nov 27): human reconnected 7:02; coders restarted. Human set up a Standard `t2d-standard-8` GCP VM (quota 8 vCPU) → T-095 remote host mode (user `sim`, startup script, gcloud from the laptop, `.simhost`), HUMAN.md entry. **R-064 Studio rows 3–5 ✅** (A, 1d90de2): stamped apex within a frame at lag 0 / 0.1, ~60 / s, ≤ 3 KB/s, 0 fallbacks. Rows 1–2 next (A claimed 7:24). B on T-094 (re-claimed 7:11).
 - 3:45 PM PST LIVE: the human asked for 3 independent agents to discuss our AI decision-making / fixes / prediction (game-AI, netcode, sim-methodology). Spot-checked key claims in the code (resolveRoot 14-stud claim, commitDefence drop, gridPhase only shifts planAttack, Config-vs-Tune drift, per-report slack). Outcomes: **R-066 premise corrected** (gridPhase = plan-choice brittleness; revised steps 1–5: histograms, continuous plan choice, actions at the planned instant, phase randomisation, pooled statistics). **R-068 major** (trust tightening after R-064). **R-069 major** (planner ≠ body movement model, no reflex press, commitDefence nearest-bot partition, cover dropped on arrival, dead hysteresis). **T-098** shared BotDriver (sim = game; drift already found). T-097 design addendum (ordered auction, frozen odds, claims lock at commit, one board). T-085 preconditions + guardrails (CRN, randomised conditions, held-out seeds; the "potential-based" claim was wrong). R-055 kill gap re-labelled unresolved (1.7 σ). **Lane B re-ordered:** T-094 → T-095 → T-098 → R-068 → R-063 + R-069 → part 9 / 9b → T-097 → T-096 …
 - 3:30 PM PST LIVE: **human closed everything (out of time).** 5-minute check-in chain stopped. In flight when closed: B's T-094 (claimed 3:08), A's R-064 Studio Pass (claimed 3:20): both resume from their claims next session. Open offer to the human: move T-095 (parallel runner) right after T-094 (unanswered, don't re-ask; decide next session if still unanswered). Pending human decision: shared bot logic so sim = game (offered 1:00 PM).
 - 3:22 PM PST: **R-055 CLOSED** (A, c349878): Studio Bots6 block 11.4 % / stuff 4.3 % vs sim 8–11 / 4–7 (±10 met), aim_uncommitted 0, knife-edge gone. Studio kills 68.6 % (above my ≤ 60 %) → watch in T-094 / R-066. Asked B for `match_record stillpoint=0` (parity). A-056's lag row folds into the R-064 Studio Pass (A claimed 3:20). Studio logs are too big for MCP (785 KB); A counts in Studio (fine).
