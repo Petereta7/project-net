@@ -10,39 +10,78 @@ local DELAY = Config.Anim.BotRenderDelay
 local MAX_STEP = Config.Net.MaxRootStep
 local SPRINT = 24.4
 
--- A bot running +X at `speed`, replicated at 30 Hz (each sample received on the first client frame at or after its
--- send time), drawn at `fps` for `seconds`. Returns the drawn X per frame.
-local function runAt(fps: number, seconds: number, speed: number): { number }
+local function intervalFor(delay: number): number
+	return math.max(delay, 1 / 30) -- what BotLocomotion passes
+end
+
+-- A bot replicated at 30 Hz (each sample received on the first client frame at or after its send time), drawn at
+-- `fps` with render delay `delay` for `seconds`. It stands at X = 0 (one sample sent at `restSample`) until `startAt`,
+-- then runs +X at `speed`. A still bot sends nothing (its CFrame doesn't change). Returns the drawn X per frame.
+local function runAt(
+	fps: number,
+	seconds: number,
+	speed: number,
+	delay: number,
+	startAt: number,
+	restSample: number?
+): { number }
 	local buf = BotInterp.new()
 	local dt = 1 / fps
-	local nextSend = 0
+	local interval = intervalFor(delay)
+	local nextSend = startAt
+	local restSent = restSample == nil
 	local xs = {}
 	for frame = 0, math.floor(seconds * fps) do
 		local now = frame * dt
+		if not restSent and now + 1e-9 >= (restSample :: number) then
+			BotInterp.push(buf, now, CFrame.new(0, 3, 0), MAX_STEP, interval)
+			restSent = true
+		end
 		while nextSend <= now + 1e-9 do
-			BotInterp.push(buf, now, CFrame.new(speed * nextSend, 3, 0), MAX_STEP)
+			-- the sample sent at nextSend shows the move made during the tick before it
+			local x = speed * (nextSend - startAt + (restSample and 1 / 30 or 0))
+			BotInterp.push(buf, now, CFrame.new(x, 3, 0), MAX_STEP, interval)
 			nextSend += 1 / 30
 		end
-		local cf = BotInterp.sample(buf, now - DELAY)
-		table.insert(xs, (cf :: CFrame).Position.X)
+		local cf = BotInterp.sample(buf, now - delay)
+		table.insert(xs, if cf then cf.Position.X else 0)
 	end
 	return xs
 end
 
-local function checkSmooth(fps: number)
-	local xs = runAt(fps, 2, SPRINT)
-	local warm = math.ceil(0.2 * fps) -- the first frames hold the first sample (no history yet)
+-- From frame `from` on, every step is > 0 (no zero-move frame) and within 0.4-1.6x the mean step.
+local function checkSteps(xs: { number }, from: number, fps: number, label: string)
+	local mean = SPRINT / fps
 	local minStep, maxStep = math.huge, 0
-	for i = warm + 1, #xs do
+	for i = from + 1, #xs do
 		local d = xs[i] - xs[i - 1]
-		expect.truthy(d > 0, `fps {fps} frame {i}: step {d} (monotone, no zero-move frame)`)
+		expect.truthy(d > 0, `{label} frame {i}: step {d} (monotone, no zero-move frame)`)
 		minStep = math.min(minStep, d)
 		maxStep = math.max(maxStep, d)
 	end
 	-- a 2-frame step (the raw 30 Hz look) would be ~2x the mean; interpolation keeps steps within ~1.6x of each other
-	local mean = SPRINT / fps
-	expect.truthy(maxStep < mean * 1.6, `fps {fps}: max step {maxStep} vs mean {mean}`)
-	expect.truthy(minStep > mean * 0.4, `fps {fps}: min step {minStep} vs mean {mean}`)
+	expect.truthy(maxStep < mean * 1.6, `{label}: max step {maxStep} vs mean {mean}`)
+	expect.truthy(minStep > mean * 0.4, `{label}: min step {minStep} vs mean {mean}`)
+end
+
+local function checkSmooth(fps: number, delay: number)
+	local xs = runAt(fps, 2, SPRINT, delay, 0)
+	-- the first frames hold the first sample (no history yet)
+	checkSteps(xs, math.ceil((delay + 0.2) * fps), fps, `fps {fps} delay {delay}`)
+end
+
+-- R-076 item 1: still from 0 to 1 s (last sample at 0.5), then 24.4 studs/s at 30 Hz.
+local function checkStart(fps: number)
+	local xs = runAt(fps, 2, SPRINT, DELAY, 1, 0.5)
+	local first = nil
+	for i = 2, #xs do
+		if xs[i] - xs[i - 1] > 1e-9 then
+			first = i - 1
+			break
+		end
+	end
+	expect.truthy(first ~= nil, `fps {fps}: the bot never moved`)
+	checkSteps(xs, first :: number, fps, `start fps {fps}`)
 end
 
 return function(test)
@@ -51,45 +90,70 @@ return function(test)
 	end)
 
 	test("30 Hz samples at 60 fps: monotone, no 2-frame steps", function()
-		checkSmooth(60)
+		checkSmooth(60, DELAY)
 	end)
 
 	test("30 Hz samples at 144 fps: monotone, no 2-frame steps", function()
-		checkSmooth(144)
+		checkSmooth(144, DELAY)
+	end)
+
+	test("R-076: 30 Hz samples at 30 fps (class F): monotone, even steps", function()
+		checkSmooth(30, DELAY)
+	end)
+
+	test("R-076: render delay 0.2 (TuneList max) at 60 fps: still interpolated", function()
+		checkSmooth(60, 0.2)
+	end)
+
+	test("R-076: start from rest at 30 / 60 / 144 fps: no whole-step jump, no stall after it", function()
+		for _, fps in { 30, 60, 144 } do
+			checkStart(fps)
+		end
+	end)
+
+	test("R-076: a rest gap inserts the held pose one interval before the new sample", function()
+		local buf = BotInterp.new()
+		BotInterp.push(buf, 0.5, CFrame.new(0, 3, 0), MAX_STEP, 1 / 30)
+		BotInterp.push(buf, 1, CFrame.new(0.8, 3, 0), MAX_STEP, 1 / 30)
+		expect.near((BotInterp.sample(buf, 0.9) :: CFrame).Position.X, 0, 1e-6)
+		expect.near((BotInterp.sample(buf, 1 - 1 / 60) :: CFrame).Position.X, 0.4, 1e-6)
+		-- a normal 30 Hz stream (gap = 1 interval, or 1.5 with a late frame) inserts nothing
+		BotInterp.push(buf, 1 + 1.5 / 30, CFrame.new(1.6, 3, 0), MAX_STEP, 1 / 30)
+		expect.equal(#buf.samples, 4)
 	end)
 
 	test("empty buffer samples nil; one sample holds", function()
 		local buf = BotInterp.new()
 		expect.equal(BotInterp.sample(buf, 1), nil)
-		BotInterp.push(buf, 1, CFrame.new(1, 2, 3), MAX_STEP)
+		BotInterp.push(buf, 1, CFrame.new(1, 2, 3), MAX_STEP, 1 / 30)
 		expect.equal((BotInterp.sample(buf, 0) :: CFrame).Position, Vector3.new(1, 2, 3))
 		expect.equal((BotInterp.sample(buf, 5) :: CFrame).Position, Vector3.new(1, 2, 3))
 	end)
 
 	test("midpoint lerps position", function()
 		local buf = BotInterp.new()
-		BotInterp.push(buf, 0, CFrame.new(0, 3, 0), MAX_STEP)
-		BotInterp.push(buf, 0.1, CFrame.new(1, 3, 0), MAX_STEP)
+		BotInterp.push(buf, 0, CFrame.new(0, 3, 0), MAX_STEP, 1) -- interval 1: no rest-gap copy
+		BotInterp.push(buf, 0.1, CFrame.new(1, 3, 0), MAX_STEP, 1) -- interval 1: no rest-gap copy
 		expect.near((BotInterp.sample(buf, 0.05) :: CFrame).Position.X, 0.5, 1e-6)
 	end)
 
 	test("a teleport snaps with no blend", function()
 		local buf = BotInterp.new()
-		BotInterp.push(buf, 0, CFrame.new(0, 3, 0), MAX_STEP)
-		BotInterp.push(buf, 1 / 30, CFrame.new(0.8, 3, 0), MAX_STEP)
-		local tele = BotInterp.push(buf, 2 / 30, CFrame.new(40, 3, 10), MAX_STEP)
+		BotInterp.push(buf, 0, CFrame.new(0, 3, 0), MAX_STEP, 1 / 30)
+		BotInterp.push(buf, 1 / 30, CFrame.new(0.8, 3, 0), MAX_STEP, 1 / 30)
+		local tele = BotInterp.push(buf, 2 / 30, CFrame.new(40, 3, 10), MAX_STEP, 1 / 30)
 		expect.truthy(tele, "jump > MaxRootStep is a teleport")
 		-- even a render time between the old samples shows the new place
 		expect.equal((BotInterp.sample(buf, 1 / 60) :: CFrame).Position, Vector3.new(40, 3, 10))
 		expect.equal((BotInterp.sample(buf, 2 / 30) :: CFrame).Position, Vector3.new(40, 3, 10))
-		local small = BotInterp.push(buf, 3 / 30, CFrame.new(40.8, 3, 10), MAX_STEP)
+		local small = BotInterp.push(buf, 3 / 30, CFrame.new(40.8, 3, 10), MAX_STEP, 1 / 30)
 		expect.equal(small, false, "a running step is not a teleport")
 	end)
 
 	test("a stalled stream holds the latest sample (no extrapolation)", function()
 		local buf = BotInterp.new()
 		for k = 0, 5 do
-			BotInterp.push(buf, k / 30, CFrame.new(0.8 * k, 3, 0), MAX_STEP)
+			BotInterp.push(buf, k / 30, CFrame.new(0.8 * k, 3, 0), MAX_STEP, 1 / 30)
 		end
 		for _, renderT in { 5 / 30, 0.3, 1, 10 } do
 			expect.near((BotInterp.sample(buf, renderT) :: CFrame).Position.X, 4, 1e-6)
@@ -100,8 +164,8 @@ return function(test)
 		local buf = BotInterp.new()
 		local a = CFrame.Angles(0, math.rad(170), 0)
 		local b = CFrame.Angles(0, math.rad(-170), 0)
-		BotInterp.push(buf, 0, a, MAX_STEP)
-		BotInterp.push(buf, 1, b, MAX_STEP)
+		BotInterp.push(buf, 0, a, MAX_STEP, 1) -- interval 1: no rest-gap copy
+		BotInterp.push(buf, 1, b, MAX_STEP, 1) -- interval 1: no rest-gap copy
 		local mid = BotInterp.sample(buf, 0.5) :: CFrame
 		-- the short way passes through 180 (look vector ~ +Z), the long way through 0 (look ~ -Z)
 		local look = mid.LookVector
@@ -110,8 +174,8 @@ return function(test)
 
 	test("receive times never go backwards", function()
 		local buf = BotInterp.new()
-		BotInterp.push(buf, 1, CFrame.new(0, 3, 0), MAX_STEP)
-		BotInterp.push(buf, 0.5, CFrame.new(1, 3, 0), MAX_STEP)
+		BotInterp.push(buf, 1, CFrame.new(0, 3, 0), MAX_STEP, 1 / 30)
+		BotInterp.push(buf, 0.5, CFrame.new(1, 3, 0), MAX_STEP, 1 / 30)
 		expect.equal((BotInterp.sample(buf, 1) :: CFrame).Position.X, 1)
 	end)
 end

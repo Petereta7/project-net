@@ -209,7 +209,7 @@ local function interpRig(rig: Rig, now: number, delay: number)
 	local root = rig.root
 	local cur = root.CFrame
 	if rig.written == nil or cur ~= rig.written then
-		BotInterp.push(rig.interp, now, cur, Config.Net.MaxRootStep)
+		BotInterp.push(rig.interp, now, cur, Config.Net.MaxRootStep, math.max(delay, 1 / 30))
 	end
 	local cf = BotInterp.sample(rig.interp, now - delay)
 	if cf then
