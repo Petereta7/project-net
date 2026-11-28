@@ -246,7 +246,7 @@ return function(test)
 		-- both arms flare outward the same (roll is anatomical per side)
 		local layer = PoseMath.idleBreathLayer({}, at, MECH_RATE, 1, THIGH, SHIN, MECH)
 		expect.near((layer.RightShoulder :: any).roll, (layer.LeftShoulder :: any).roll, 1e-9)
-	end)
+	end, { slow = true })
 
 	test("half layer on Ready = 0.5 x the idle layer (config and mechanism), feet still planted", function()
 		for _, params in { PARAMS, MECH } do

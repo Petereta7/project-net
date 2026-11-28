@@ -269,6 +269,7 @@ return function(test)
 			local off =
 				MatchRecord.record({ fps = 60, teamSize = 6, seed = 8500, difficulty = 1, aimCommit = 0 }, 4)
 			expect.equal(off.sim.stats.aimCommits, nil)
-		end
+		end,
+		{ slow = true }
 	)
 end

@@ -16,6 +16,9 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  # T-093: parallel jobs that together run the whole suite: the fast tier here (with format / lint / build / type
+  # checks), the slow tier in slow-tests split into 3 shards. `--fast` + the `--slow` shards cover every test exactly
+  # once (tests/run.luau). Each job pays ~30 s of setup in minutes; the wall time is the slowest job.
   checks:
     runs-on: ubuntu-latest
     steps:
@@ -37,8 +40,8 @@ jobs:
         run: stylua --check src tests
       - name: Lint
         run: selene src
-      - name: Unit tests
-        run: lune run tests/run
+      - name: Unit tests (fast tier)
+        run: lune run tests/run --fast --times
       - name: Rojo build
         run: rojo build default.project.json -o build.rbxl
       - name: Type check (luau-lsp)
@@ -47,6 +50,28 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: matchlogs
+          name: matchlogs-fast
+          path: .cache/matchlogs/
+          if-no-files-found: ignore
+  slow-tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rokit + tools
+        uses: CompeyDev/setup-rokit@v0.2.1
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          cache: true
+      - name: Unit tests (slow tier, shard ${{ matrix.shard }}/3)
+        run: lune run tests/run --slow --shard ${{ matrix.shard }}/3 --times
+      - name: Upload failing match logs (T-084)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: matchlogs-slow-${{ matrix.shard }}
           path: .cache/matchlogs/
           if-no-files-found: ignore

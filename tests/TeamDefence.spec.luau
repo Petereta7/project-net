@@ -627,7 +627,8 @@ return function(test)
 			end
 			expect.truthy(n > 1, "more than one cell drawn")
 			Tune.set("Bot.AimTemperature", prev)
-		end
+		end,
+		{ slow = true }
 	)
 	-- T-090 part 7 (A-050): the block covers the hitter's reachable contact window ------------------------------------
 

@@ -1,13 +1,23 @@
 --!strict
--- Lune test runner (T-003). Usage: `lune run tests/run` (optional: `lune run tests/run <substring>` runs only the spec
--- files whose name contains it; CI runs them all)
+-- Lune test runner (T-003, tiers T-093). Usage:
+--     lune run tests/run                  everything (what CLAUDE.md runs before every commit; CI runs the same set)
+--     lune run tests/run --fast           the fast tier, for the edit loop (every test not marked slow)
+--     lune run tests/run --slow           only the tests marked slow (CI's second, parallel job)
+--     lune run tests/run --times          also print each test's time, the per-file times and the 10 slowest tests
+--     lune run tests/run --shard 2/3      only every 3rd selected test, starting with the 2nd (CI splits the slow tier)
+--     lune run tests/run <substring>      only the spec files whose name contains it (works with every flag)
 --
 -- Discovers every `tests/*.spec.luau`, runs it, prints PASS/FAIL per test and exits 1 on any failure.
 --
--- Spec format: a spec module returns a function that receives `test(name, fn)` and registers its tests:
+-- Spec format: a spec module returns a function that receives `test(name, fn, opts?)` and registers its tests:
 --     return function(test)
 --         test("adds", function() expect.equal(1 + 1, 2) end)
+--         test("a 100-rally sim row", function() ... end, { slow = true })
 --     end
+-- `--fast` and `--slow` together cover every test exactly once, and so do the shards 1/n .. n/n of one tier (shard k
+-- takes the tier's tests whose 1-based index, counted in file-name order, is k mod n), so CI's parallel jobs still
+-- run the whole suite. Every spec file must keep at least one fast test (a smoke row), so a break in any module still shows in the fast tier:
+-- a file whose tests are all marked slow fails the run, in every tier.
 --
 -- Roblox datatypes: Lune's `@lune/roblox` provides real Vector3/CFrame/etc. They are injected into the global
 -- environment here, before any spec (and thus any src module) is required, so shared modules can use `Vector3`
@@ -26,14 +36,46 @@ for _, name in { "Vector3", "Vector2", "CFrame", "Color3", "Enum", "NumberRange"
 end
 
 type TestFn = () -> ()
-type Spec = ((name: string, fn: TestFn) -> ()) -> ()
+type TestOpts = { slow: boolean? }
+type Spec = ((name: string, fn: TestFn, opts: TestOpts?) -> ()) -> ()
+
+-- Flags go anywhere in the args; the first non-flag arg is the file-name substring filter.
+local tier: "all" | "fast" | "slow" = "all"
+local showTimes = false
+local only: string? = nil
+local shardK, shardN = 1, 1
+local args = process.args
+local ai = 1
+while ai <= #args do
+	local arg = args[ai]
+	ai += 1
+	if arg == "--shard" then
+		local spec = args[ai] or ""
+		ai += 1
+		local k, n = string.match(spec, "^(%d+)/(%d+)$")
+		shardK, shardN = tonumber(k) or 0, tonumber(n) or 0
+		assert(
+			shardN >= 1 and shardK >= 1 and shardK <= shardN,
+			`--shard wants k/n with 1 <= k <= n, got "{spec}"`
+		)
+	elseif arg == "--fast" or arg == "--slow" then
+		local want: "fast" | "slow" = if arg == "--fast" then "fast" else "slow"
+		assert(tier == "all" or tier == want, "--fast and --slow together: drop both to run everything")
+		tier = want
+	elseif arg == "--times" then
+		showTimes = true
+	elseif string.sub(arg, 1, 2) == "--" then
+		error(`unknown flag {arg} (known: --fast, --slow, --shard k/n, --times)`)
+	elseif only == nil then
+		only = arg
+	end
+end
 
 -- `lune run tests/run` resolves this script relative to the CWD, so read the dir the same way.
 local TESTS_DIR = "tests"
 
 local specFiles = {}
 for _, entry in fs.readDir(TESTS_DIR) do
-	local only = process.args[1]
 	if
 		string.sub(entry, -10) == ".spec.luau" and (only == nil or string.find(entry, only, 1, true) ~= nil)
 	then
@@ -42,43 +84,113 @@ for _, entry in fs.readDir(TESTS_DIR) do
 end
 table.sort(specFiles)
 
-local passed, failed = 0, 0
+local passed, failed, skipped = 0, 0, 0
+local selected = 0 -- tests in the tier so far, across files: the shard index
 local failures: { string } = {}
+-- os.clock is Luau's monotonic high-resolution timer (wall time, not CPU time), so these times move with machine load.
+local fileTimes: { { file: string, secs: number, ran: number, slow: number } } = {}
+local testTimes: { { name: string, secs: number, slow: boolean } } = {}
+local runStart = os.clock()
+
+local function fail(line: string, shown: string)
+	failed += 1
+	table.insert(failures, line)
+	print(shown)
+end
 
 for _, file in specFiles do
 	local moduleName = string.sub(file, 1, -6) -- strip ".luau"
 	print(`\n{file}`)
+	local fileStart = os.clock()
 
-	local tests: { { name: string, fn: TestFn } } = {}
+	local tests: { { name: string, fn: TestFn, slow: boolean } } = {}
 	local loadOk, loadErr = pcall(function()
 		local spec = (require :: any)("./" .. moduleName) :: Spec
 		assert(type(spec) == "function", "spec must return function(test)")
-		spec(function(name: string, fn: TestFn)
-			table.insert(tests, { name = name, fn = fn })
+		spec(function(name: string, fn: TestFn, opts: TestOpts?)
+			assert(type(name) == "string" and type(fn) == "function", "test(name, fn, opts?)")
+			assert(opts == nil or type(opts) == "table", `test "{name}": opts must be a table`)
+			table.insert(tests, { name = name, fn = fn, slow = opts ~= nil and opts.slow == true })
 		end)
 	end)
 	if not loadOk then
-		failed += 1
-		local line = `{file}: failed to load: {loadErr}`
-		table.insert(failures, line)
-		print(`  FAIL  (load) {loadErr}`)
+		fail(`{file}: failed to load: {loadErr}`, `  FAIL  (load) {loadErr}`)
 		continue
 	end
 
+	local slowCount = 0
 	for _, t in tests do
+		if t.slow then
+			slowCount += 1
+		end
+	end
+	if #tests > 0 and slowCount == #tests then
+		fail(
+			`{file}: every test is marked slow; keep at least one fast smoke test (T-093)`,
+			"  FAIL  (tiers) every test is marked slow; keep at least one fast smoke test (T-093)"
+		)
+	end
+
+	local ran = 0
+	for _, t in tests do
+		if (tier == "fast" and t.slow) or (tier == "slow" and not t.slow) then
+			skipped += 1
+			continue
+		end
+		selected += 1
+		if (selected - 1) % shardN ~= shardK - 1 then
+			skipped += 1
+			continue
+		end
+		ran += 1
+		local t0 = os.clock()
 		local ok, err = pcall(t.fn)
+		local secs = os.clock() - t0
+		table.insert(testTimes, { name = `{file} > {t.name}`, secs = secs, slow = t.slow })
+		local tag = (if t.slow then " [slow]" else "")
+			.. (if showTimes then string.format(" (%.2f s)", secs) else "")
 		if ok then
 			passed += 1
-			print(`  PASS  {t.name}`)
+			print(`  PASS  {t.name}{tag}`)
 		else
-			failed += 1
-			table.insert(failures, `{file} > {t.name}: {err}`)
-			print(`  FAIL  {t.name}\n        {err}`)
+			fail(`{file} > {t.name}: {err}`, `  FAIL  {t.name}{tag}\n        {err}`)
 		end
+	end
+	table.insert(fileTimes, { file = file, secs = os.clock() - fileStart, ran = ran, slow = slowCount })
+end
+
+local total = os.clock() - runStart
+local where = if shardN > 1 then `tier {tier} shard {shardK}/{shardN}` else `tier {tier}`
+if showTimes then
+	table.sort(fileTimes, function(a, b)
+		return a.secs > b.secs
+	end)
+	print(`\n[times] per spec file ({where}), slowest first:   secs  ran  marked slow`)
+	for _, f in fileTimes do
+		print(string.format("  %7.2f  %4d  %3d  %s", f.secs, f.ran, f.slow, f.file))
+	end
+	table.sort(testTimes, function(a, b)
+		return a.secs > b.secs
+	end)
+	print("\n[times] 10 slowest tests:")
+	for i = 1, math.min(10, #testTimes) do
+		local t = testTimes[i]
+		print(string.format("  %7.2f  %s%s", t.secs, t.name, if t.slow then " [slow]" else ""))
 	end
 end
 
-print(`\n[tests] {#specFiles} spec file(s), {passed} passed, {failed} failed`)
+local skippedNote = if skipped > 0 then `, {skipped} not run` else ""
+print(
+	string.format(
+		"\n[tests] %d spec file(s), %d passed, %d failed%s, %s, %.1f s",
+		#specFiles,
+		passed,
+		failed,
+		skippedNote,
+		where,
+		total
+	)
+)
 if failed > 0 then
 	print("\nFailures:")
 	for _, line in failures do

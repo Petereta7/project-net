@@ -66,7 +66,7 @@ return function(test)
 			(s.stillpoints or 0) > 0 and (s.pickRed or 0) + (s.pickBlue or 0) > 0,
 			"Stillpoint picks"
 		)
-	end)
+	end, { slow = true })
 
 	test("T-083: 6v6 at max difficulty, 100 rallies at 60 fps, zero violations", function()
 		local total: MatchSim.Stats = {}
@@ -84,7 +84,7 @@ return function(test)
 		expect.truthy((total.kills or 0) > 0 and (total.touch_Block or 0) > 0, "kills and blocks")
 		expect.truthy((total.touch_Receive or 0) + (total.touch_Dive or 0) > 50, "serves and attacks dug")
 		expect.truthy((total.stillpoints or 0) > 0, "Stillpoint used")
-	end)
+	end, { slow = true })
 
 	test(
 		"T-094: stillpointChance 0 -> no Stillpoint at all; the same match without it uses Stillpoint",
@@ -99,7 +99,8 @@ return function(test)
 			expect.equal(s.rallies, 25)
 			expect.equal(s.stillpoints or 0, 0)
 			expect.equal((s.pickRed or 0) + (s.pickBlue or 0), 0)
-		end
+		end,
+		{ slow = true }
 	)
 
 	test(
@@ -135,7 +136,8 @@ return function(test)
 			for k, v in stats do
 				expect.truthy(string.sub(k, 1, 7) ~= "reject_", `{k} = {v}`)
 			end
-		end
+		end,
+		{ slow = true }
 	)
 
 	test(
@@ -160,16 +162,17 @@ return function(test)
 			for k, v in stats do
 				expect.truthy(string.sub(k, 1, 7) ~= "reject_", `{k} = {v}`)
 			end
-		end
+		end,
+		{ slow = true }
 	)
 
 	test("CI: 50 rallies at 30 fps, zero violations", function()
 		expect.equal(runBatch(30, 83000, 5, 10).rallies, 50)
-	end)
+	end, { slow = true })
 
 	test("CI: 50 rallies at 144 fps, zero violations", function()
 		expect.equal(runBatch(144, 84000, 5, 10).rallies, 50)
-	end)
+	end, { slow = true })
 
 	test("same seed -> same match (reproducible)", function()
 		local a = MatchSim.run({ fps = 60, teamSize = 3, seed = 7, practice = true }, 5)

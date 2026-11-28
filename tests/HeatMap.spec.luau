@@ -504,6 +504,7 @@ return function(test)
 				2
 			)
 			print(`  recorded 12 rallies: {attacks} attacks, {points} points, {fates} pre-dive fates`)
-		end
+		end,
+		{ slow = true }
 	)
 end

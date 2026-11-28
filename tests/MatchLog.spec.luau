@@ -103,9 +103,9 @@ return function(test)
 		expect.truthy((kinds.freeze or 0) > 0, "practice Stillpoint: freeze events")
 		local whole = MatchLog.join(rec.lines)
 		expect.truthy(deepEqual(MatchLog.split(whole), rec.lines), "join / split")
-	end)
+	end, { slow = true })
 
-	test("CI: one 6v6 match records and replays with 0 mismatches (< 12 ms / event)", function()
+	test("CI: one 6v6 match records and replays with 0 mismatches (cost guard < 30 ms / event)", function()
 		local t0 = os.clock()
 		local rec = MatchRecord.record({ fps = 60, teamSize = 6, seed = 8402, difficulty = 1 }, 12, "ci")
 		local r = MatchRecord.replay(rec.lines)
@@ -124,9 +124,13 @@ return function(test)
 		-- 12 s (8 before T-090) broke when fewer spikes were blocked: the same 12 rallies went from 1305 to 1595 events
 		-- (more digs). Measured 6.6-7.3 ms / event alone, ~8.5 ms in the full suite (under Lune the replay, the second
 		-- match in one process, runs ~2x slower than the first; Luau has no full collectgarbage).
+		-- T-093 3b: os.clock is wall time in Luau (Lune has no CPU clock), so the 12 ms / event bound failed whenever Studio
+		-- or another coder's sim loaded the PC. The row is in the slow tier now, and the bound is a generous catastrophe
+		-- guard (~3.5x the 8.5 ms / event seen in the full suite): it still catches an accidental O(n^2) or a per-frame deep
+		-- copy, not load. The 0-mismatch assertions above stay strict.
 		local perEvent = took / #rec.lines
-		expect.truthy(perEvent < 0.012, `{string.format("%.2f", perEvent * 1000)} ms / event ({took} s)`)
-	end)
+		expect.truthy(perEvent < 0.030, `{string.format("%.2f", perEvent * 1000)} ms / event ({took} s)`)
+	end, { slow = true })
 
 	test("50-rally recordings replay with 0 mismatches at 30 / 60 / 144 fps", function()
 		for _, fps in { 30, 60, 144 } do
@@ -137,7 +141,7 @@ return function(test)
 			local r = MatchRecord.replay(rec.lines)
 			expect.equal(r.ok, true, `fps {fps}: {r.reason} line {r.line}`)
 		end
-	end)
+	end, { slow = true })
 
 	test("an altered log is caught: a touch power, a decision, the Config hash", function()
 		local lines = table.clone(match6().lines)
@@ -175,7 +179,7 @@ return function(test)
 		r = MatchRecord.replay(lines)
 		expect.equal(r.reason, "mismatch", "a truncated log")
 		expect.equal(r.line, #lines + 1)
-	end)
+	end, { slow = true })
 
 	test("an invariant failure ends the log with invariant_fail (name + dump)", function()
 		local rec = MatchRecord.record({ fps = 60, teamSize = 2, seed = 8420 }, 3, "t", function(sim)
@@ -391,7 +395,8 @@ return function(test)
 				r.sim ~= nil and (r.sim :: any).frame == first.frame,
 				"the sim is handed back at the miss's frame"
 			)
-		end
+		end,
+		{ slow = true }
 	)
 	test(
 		"R-070 regression (seed 8507 frame 2497; was seed 8506 frame 2429 before R-066 step 3, frame 2929 before R-075, seed 8512 frame 2435 before R-074): bot 6's covering pre-dive survives the spike's replan",
@@ -417,7 +422,8 @@ return function(test)
 					expect.truthy(e.detail ~= "dropped", `a dropped intercept at frame {e.frame}`)
 				end
 			end
-		end
+		end,
+		{ slow = true }
 	)
 	test(
 		"R-074 / R-065: owners that never press (ownersMiss): backups are assigned, and nothing is refused (no stale backup)",
@@ -444,6 +450,7 @@ return function(test)
 			expect.truthy((c.backupsSet or 0) + (c.backupsReceive or 0) > 0, "backups assigned")
 			expect.equal(c.rejected or 0, 0, "no refused touch (no stale backup)")
 			expect.equal(c.invariantFails or 0, 0)
-		end
+		end,
+		{ slow = true }
 	)
 end

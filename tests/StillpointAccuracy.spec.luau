@@ -237,7 +237,7 @@ return function(test)
 			table.insert(defenders, d)
 		end
 		scan("fixed", defenders, 0.01)
-	end)
+	end, { slow = true })
 
 	test("R-050 scan, plus a rising blocker: no false red, false blue <= 2 %", function()
 		local defenders: { StillpointMath.Defender } = {
@@ -254,7 +254,7 @@ return function(test)
 			table.insert(defenders, d)
 		end
 		scan("rising", defenders, 0.02)
-	end)
+	end, { slow = true })
 
 	test(
 		"map = 240-chord reference in every cell (5 contacts, the dummy blocker, block safety 0)",
@@ -291,7 +291,8 @@ return function(test)
 				oldTotal > 0,
 				"the plain 8-chord map missed cells on these contacts (the refinement matters)"
 			)
-		end)
+		end),
+		{ slow = true }
 	)
 
 	test(
@@ -314,7 +315,8 @@ return function(test)
 			}
 			local _, differ = compare(Vector3.new(-4, 13, 2), defenders)
 			expect.equal(differ, 0, "map vs reference")
-		end)
+		end),
+		{ slow = true }
 	)
 
 	test(
@@ -366,7 +368,8 @@ return function(test)
 			-- The moving map agrees with the moving reference everywhere.
 			local _, differ = compare(contact, { moving })
 			expect.equal(differ, 0, "moving map vs reference")
-		end)
+		end),
+		{ slow = true }
 	)
 
 	-- R-048: a BotService bot blocker rising, frozen mid-rise. Its payload entry comes from the body model (BotBrain
@@ -449,7 +452,8 @@ return function(test)
 				expect.equal(differ, 0, `map vs the bot body at +{tau}`)
 			end
 			expect.truthy(anyBlue > 0, "the bot covers cells")
-		end)
+		end),
+		{ slow = true }
 	)
 
 	test("a grounded receiver is unchanged (no motion)", function()
