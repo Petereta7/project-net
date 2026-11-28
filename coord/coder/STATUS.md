@@ -6839,3 +6839,80 @@ Client `IncomingReplicationLag` was set back to 0 before Stop.
 - **Owed (lane A, Studio):** the lag 0.2 spot row re-run (A-056 forced-aim deep spike: expect blocks on the report root, 0 wipes deeper on
   the path), and lag 0.1 10 / 10 unchanged, in the next batched session.
 - **Next for B:** T-098 one shared BotDriver + R-066 fix. Claim released.
+
+### T-087 owed Studio rows — row 2 ball + touch marker ✅ after a fix @ f263151, one-shot harness A/B ✅, rows 5 / 7 ✅ (partial), fps after warm-up ✅ (Coder A)
+- **Setup:** Studio synced via Rojo. I started and stopped Solo Play myself (3 sessions). Bots6 spectate, difficulty 1, Stillpoint auto
+  (session 1) / always (session 2).
+- **Probe:** a Studio-only tap on ReplayService's existing `NetDebug.ReplayDebug` bridge (`"tap"` / `"tapped"` / `"untap"`). Each
+  `Sample` logs the frame index, game time, ball and roots exactly as recorded, in BotService's order with the real GameClock. Each
+  touch logs its frame index and game time. Capped at 6000 entries. This fixes the step 1 probe problems (wrong order, a fresh module
+  copy with no ball).
+- **Row 2, found a bug and fixed it:** before the fix, rounds 12 / 13 (8 touches each):
+  - roots ≤ **0.0039** ✅;
+  - touch markers = the server's touch frames, 8 / 8 exact ✅;
+  - the ball was p50 0.0024, but **4.6–7.9 studs off on every touch frame k** (the frames k ± 1 matched ≤ 0.01).
+  - **Cause:** the writer tags an event with the last frame already written. ReplayService samples at the end of BotService's
+    Heartbeat, and the touch arrives after that (its gameT is ~17 ms after frame k's). So frame k's server ball is still on the
+    **old** path, but `ReplayView.ballCache` already used the new path, which is rewound (t0 ~0.07 s back) and so already past the
+    contact.
+  - **Fix:** a trajectory tagged k takes effect from frame k + 1. The spec's `record` helper had the impossible order baked in (ball
+    at frame k on the path fired after it). It now uses the server order. New row: a rewound touch on frame 40 → every frame = the
+    server's sample. **Mutation-checked:** on the old rule it fails, on the new rule it passes.
+  - **After the fix, every frame of rounds 6 / 5** (510 + 545 frames, 1 freeze-free and 1 with a block):
+
+    | row | after |
+    |---|---|
+    | roots | 2110 checks, max **0.0035** ✅ (≤ 0.005) |
+    | ball | 784 flying frames: p50 0.0008, p99 0.0090, max **0.0122** (1 frame, k = 173, right after a 140 studs/s spike = 87 µs of travel); 783 / 784 ≤ 0.01 |
+    | ball on touch frames | 0.000–0.005 (was 3.6–7.9) |
+    | ball shown / hidden | identical to the server on every frame |
+    | markers | `[152,204,243,326,393,394]` / `[119,172,211,294,398]` = the server's, exact ✅ |
+
+    The one 0.0122 frame is 0.002 over the 0.01 spec. I didn't chase it (it's the first frame on a new 140 studs/s path). Your call
+    whether that's a finding.
+  - Not done: the side-by-side spike capture (it needs a 2nd client recording the live round; goes with row 6).
+- **One-shot harness A/B (LiveSource regression, owed since step 2):** I ran `tools/oneshot_harness.luau` live on HEAD, then with
+  `BodyAnimator` + `ReplayController` temporarily restored from `d17a8ec^` (before steps 2 + 3; only those two commits touch these
+  files). Restored with `git checkout HEAD`, and checked that Studio re-synced.
+  - **Every window verdict and every chain order is identical on both builds.** 8 shots, 31 window rows.
+  - The same OUT rows show on both builds, so they're older than T-087: Spike shoulderR end −0.032, Takeoff ankleR start −0.037, and
+    Dive's 5 window rows (its key times are all OK on both).
+  - Windowed starts are within ≤ 0.003 s. Detected ends move by ≤ 0.017 s (Spike wristR 0.142 / 0.125; the end detector picks a
+    speed minimum from wall-clock samples). Peak speeds are within ~7 %.
+  - So the live path is unchanged, and the pose harness A/B from step 2 still stands.
+- **Row 5, free camera with real keys** (user_keyboard_input, round 14 playing):
+
+  | check | result |
+  |---|---|
+  | start | (−73, 25, 0): behind A's baseline (+12), height 25 ✅ |
+  | W 1 s | 40.6 studs ✅ |
+  | Shift + W | 121.3 (×3) ✅ |
+  | Ctrl + W | 9.8 (×0.25) ✅ |
+  | E | 40.7 up ✅ |
+  | bounds | clamped exactly at X −101, Z +70.5, Y 1 and 80 (= court ± 40, height 1–80) ✅ |
+  | LeftAlt | held → `MouseBehavior` Default; released → LockCenter again (1122 LockCenter frames before it) ✅ |
+  | **H exit** | state closed, no ReplayStage, NetInReplay nil, camera back to Scriptable / the player's Humanoid / LockCenter (= before), 0 / 192 bot parts still hidden ✅ |
+
+  - Not done: the mouse-look feel and the wheel. MCP has no mouse-delta input; the ReplayCam spec covers the math.
+- **Row 8, fps after the warm-up:** while playing at 1x (frames 40 → 520 in 8 s, 12 rigs + the player, `warmDone`), **59.8 fps, p95
+  18.5 ms, max 26.8 ms**. Live view in the same session: 60.0 fps, p95 18.6 ms. That's up from 57.4 (step 2) / 53.4 (step 3, read during
+  the warm-up). Download + start: 2.2–3.1 s for 115–160 KB.
+- **Row 7, exits:**
+  - **Mode change mid-download** (Bots6 → Bots3 at 0.5 s of a ~3 s download): the client closed at 0.94 s, no ReplayStage,
+    NetInReplay nil ✅. The server's stored rounds stay (a mode change doesn't evict); the transfer was dropped with the menu. No
+    errors.
+  - **Fetch of a round the server doesn't have** (an evicted id): `[NET] Replay fetch 9999 … ignored: unknown`. The client went
+    loading → **list** at 6.0 s (= FetchTimeout) with the "Replay expired" toast. Deviation: it goes back to the list (the menu stays
+    open, NetInReplay true), not a full close. The stage isn't built while loading, so nothing else is held. I think that's the better
+    UX; tell me if you want a full close.
+  - A round being sent is pinned against cap eviction (ReplayStore), so in practice only these two paths can lose a round
+    mid-download. Both are covered.
+  - **Not done:** the leaver rig. It needs a 2nd player who leaves mid-round; bots only leave through a mode change, which cuts the
+    round.
+- **Still owed from T-087:** row 6 (a 2nd client keeps playing, `in_replay` rejections, lag 0.1), the leaver rig, the side-by-side
+  spike capture, and the **2 s buffered start**, which is code: a partial ReplayTrack reader. Playback still starts after the full
+  download.
+- **Console:** no errors. The only warnings are the known `rbxassetid://203785492` asset-type lines.
+- **Checks:** stylua ✅ · selene 0 / 0 / 0 ✅ · `lune run tests/run` 79 specs, 918 passed, 0 failed ✅ · rojo build ✅ · `tools/analyze.sh`
+  ✅ (only the old PlaceOwner deprecation).
+- **Next for A:** the 2 s buffered start (code, T-087's last spec item), unless B's T-099 part 2 server part lands first. Claim released.
