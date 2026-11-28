@@ -6761,3 +6761,53 @@ Client `IncomingReplicationLag` was set back to 0 before Stop.
   passed, 0 failed ✅ · rojo build ✅.
 - **Usage:** `lune run tools/sim_sweep --matches 60` (laptop) · `lune run tools/sim_sweep --host --matches 400` (VM, push first).
 - **Next for B:** T-098 (shared BotDriver + R-066 fix), as queued. Claim released.
+
+### R-072 follow-up — DONE @ 86809d7 (A-064: the ball is drawn behind real time after a remote touch, so it turns at the toucher's hands; Studio rows run) (Coder A)
+- **What:** `src/shared/BallTimebase.luau` (pure) + `BallRenderer`. The drawn clock is `now − drawDelay`. It's used for paths, the
+  R-062 reveal, the dead ball, and the times hit tests report (`GetBallTimes`).
+  - **Adoption** of another actor's touch: delay = min(lateness = arrival − t0, `Ball.RemoteDrawDelayMax` 0.25 = Net.MaxRewind, limit).
+    It is never more than the lateness, so the drawn clock is never before the new path's t0. The R-072 offset catch-up covers what's left.
+  - **limit** = min(`RemoteDrawCatchUp` 0.5 × *ahead*, *behindFree*):
+    - *ahead* = how long until the real-clock path could be within `RemoteDrawNear` 18 studs of the local root, with the root closing
+      at Movement.SprintSpeed (the path is sampled every 1/60 s);
+    - *behindFree* = how far back the drawn stretch stays out of reach.
+  - **Every frame:** the delay drops to the limit. Below min(last lateness, limit) it grows back by ≤ `RemoteDrawSlowDown` 0.15 s/s. So
+    the drawn clock runs between 0.85× and 1.5× (spec rows at 30 / 60 / 144 fps). It is 0 for every ball the local player can reach (spec:
+    `RemoteDrawNear` ≥ every hitbox reach + one 30 fps frame of a 150 studs/s ball). So local hit tests and entry times are unchanged.
+    A dive that closes faster than sprint drops the delay early, never late.
+  - Predict and hide() reset the delay to 0. A broadcast that starts after the drawn clock (a server net bounce arriving sooner than the
+    delay) keeps drawing the previous path (`Track.before`) until its t0.
+  - New numbers are Config only (netcode render, like `ResolvedBlockBlend`), not in TuneList.
+- **Design path (measured, two rejected versions):**
+  1. Weight by distance from the local root: almost no delay, because the spectating character stands at court centre.
+  2. Time-to-reach, shrink only: 2–3-stud catch-ups were left after a ball passed near the player. Fixed by the bounded regrowth.
+  3. At lag 0.1, one 16.9-stud snap: the adoption ignored that the contact → now stretch was in reach, and the next frame's
+     back-scan dropped the delay to 0. Fixed by *behindFree* at both points, plus a spec row for it.
+- **Spec `BallTimebase.spec` (9 rows):** cap / ahead / behindFree / limit tables; adopt ≤ lateness / max / limit; step ≤ limit,
+  regrowth ≤ SlowDown × dt; spectator / ball going away → turns at the contact, delay kept; a remote attack at the local player
+  (spike 150 from 70 / 45 / 25, pass with the root running in, lag 0.25, a dive at 60 studs/s) → clock ≥ 0.85×, ≤ 1 + CatchUp, delay 0
+  whenever the drawn or real ball is in reach; regrowth; the Studio-snap row; near ≥ hitbox reach.
+  - Mutation-checked: in-reach rule removed → 2 rows fail; no shrink → 3 fail; behindFree ignored → 3 fail.
+- **Studio** (synced; I started and stopped Solo Play; Bots6, difficulty 1, Stillpoint never; 60 fps; client probe on
+  `BallTrajectory` + the drawn ball each frame). "From the contact" = the drawn ball's distance from the contact on the first frame after
+  the touch is adopted, i.e. how far past the toucher's hands the ball turns. "Before" = the same thing on the real clock for the same
+  touches (the old drawing).
+
+  | row | touches | lateness p50 | from the contact p50 / p90 / max (before) | worst extra move / frame p50 / p90 / max | max clock rate |
+  |---|---|---|---|---|---|
+  | spectate, lag 0 | 52 | 0.099 s | **1.46 / 4.02 / 8.19** (4.39 / 12.05 / 14.10) | 0.97 / 2.17 / 3.35 (R-072 after-fix: 2.65 / 3.61 / 4.17) | 1.50 |
+  | spectate, lag 0.1 | 48 | 0.199 s | **3.37 / 10.43 / 27.22** (10.10 / 21.88 / 31.44) | 2.46 / 5.40 / 7.81 (R-072: 5.30 / 7.35 / 10.44) | 1.50 |
+  | you in slot 2, lag 0 | 22 | 0.099 s | **0.75 / 3.46 / 4.31** (3.23 / 10.33 / 13.44) | 0.76 / 1.93 / 3.45 | 1.53 |
+
+  - **In reach:** 209 + 241 + 157 flying frames within 18 studs of the local root, 0 off the real-clock path by more than 0.5 stud
+    (max 0.04). A first build counted 3 frames, but those were dead-ball rebounds (Y 1.0 → 2.4 off the floor), excluded after that.
+  - 0 rejections in BotDebug stats (29 rallies), 0 server / client errors. `IncomingReplicationLag` restored to 0 (read back).
+  - What's left: in this place the idle character stands at court centre (even in slot 2), so touches near it keep part of the
+    catch-up (the lag 0.1 max of 27). That's by design: those balls are within the player's reach horizon.
+- **Not done:** a real-input local touch row (the in-reach frames show the drawn ball = the real-clock path, so hit tests see what
+  they saw before, but I didn't press keys). No capture: a still frame can't show a turn vs a slide; the table is the evidence. A human
+  feel check in Bots6 is the real test (the old HUMAN.md R-072 line covers it). ContactFeedback still plays on arrival. That's when the
+  drawn ball is at the contact (delay ≤ lateness), so no change was needed.
+- **Checks:** stylua ✅ · selene 0 / 0 / 0 ✅ · `lune run tests/run` 79 specs, 917 passed, 0 failed ✅ (after the rebase onto B's T-095 /
+  R-078) · rojo build ✅ · `tools/analyze.sh` ✅ (only the old PlaceOwner deprecation warning).
+- **Next for A:** T-099 part 2 (client heat-map view) per CURRENT ORDER, once B's server part is in. Claim released.
