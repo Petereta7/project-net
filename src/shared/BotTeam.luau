@@ -357,7 +357,7 @@ end
 local function defenderSlack(
 	samples: { Sample },
 	t0: number,
-	d: Defender & { pre: number? }
+	d: { pos: Vector3, speed: number, delay: number, pre: number? }
 ): (number, number, boolean)
 	local reach, diveReach, diveTime = BotTeam.reach(), BotTeam.diveReach(), BotTeam.diveTime()
 	local pre = d.pre or 0
@@ -402,7 +402,7 @@ end
 -- it stood at the last opponent contact, after its delay, by digReach's reach model), and if so, why didn't it.
 -- Pure: the caller (MatchSim, BotService) records each defender's tasks and presses over the flight.
 
-export type AuditDefender = { id: number, pos: Vector3, speed: number, delay: number }
+export type AuditDefender = { id: number, pos: Vector3, speed: number, delay: number, pre: number? }
 -- A task as handed out at game time `at` (copied then: the runner clears diveAt / pressAt as they fire).
 export type AuditTask = {
 	kind: string,
