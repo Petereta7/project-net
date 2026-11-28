@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** ff4f035
+- **Last reviewed commit:** 6b801e5
 - **Current milestone:** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-103
 - **Next review ID:** R-075
@@ -9,6 +9,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 8:55 PM PST: **T-094 Studio miss table ACCEPTED** (A, 1835fa7): 6.0 % reachable vs sim 6.7 %; all 5 cases are R-070's two bugs; no wiring bug. A skipped R-067's check → fold it into R-072's session (noted in TASKS). A's "same rally 3×" note → a rally-variety metric added to T-101. T-094 complete except R-066 step 1 (B, in progress).
 - 8:42 PM PST: **R-067 FIXED in code** (B, 52af18e; RootReport unreliable, NetNames). A owes the Studio check. B on R-066 step 1 (claimed 8:39).
 - 8:47 PM PST LIVE: human approved my bot-intelligence ideas 1–7 (not 8–11: the scouting report, visible calls, personalities, learning from human replays — don't re-propose them unasked) → **T-100** defensive instinct (settle at the hit, body cues, hedge), **T-101** attacking smarts (shot variety incl. tips / deep / roll / tooling, the setter picks the weakest block + setter dump, passes for the next touch; spike speed unchanged), **T-102** serve with intent (seams / weak passer / hitter, float vs jump, honest error rate). Lane B after T-096 parts 1 + 3, before T-093 / T-085.
 - 8:40 PM PST LIVE: the human asked for per-team, team-private heat maps of where each team is scored on, plus my analysis → ran 20 sims locally (lune 0.11.1 in ~/bin) and wrote `docs/analysis/heatmap-2026-11-27.md` + `.png`: 93 % of points are spike kills, 92 % unreachable; 64 % land short (0.22 s flight) as short line shots at the pins past an inside block; B's middle → A's deep back-left 97 times although A's read named that cell (coverage chain broken, R-069 item 3 / part 9b); only 0.75 defenders deep. → **T-099** (part 1 tool B after R-070 + R-074; part 2 team-private in-game view B server + A client after R-056 / R-057; part 3 bots learn from their own map, with T-097).
