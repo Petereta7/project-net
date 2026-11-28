@@ -6812,7 +6812,7 @@ Client `IncomingReplicationLag` was set back to 0 before Stop.
   R-078) · rojo build ✅ · `tools/analyze.sh` ✅ (only the old PlaceOwner deprecation warning).
 - **Next for A:** T-099 part 2 (client heat-map view) per CURRENT ORDER, once B's server part is in. Claim released.
 
-### R-073 fix 4 — FIXED @ 24f4255 (A-064: RootReportFresh = MaxRewind; no resolve of an uncovered entry on the stale server root) (Coder B)
+### R-073 fix 4 — FIXED @ 6c822cc (A-064: RootReportFresh = MaxRewind; no resolve of an uncovered entry on the stale server root) (Coder B)
 - **(a) one number:** `Net.RootReportFresh` is gone from Config; `HistoryStamp.limits().fresh = Net.MaxRewind` (0.25, was 0.2).
   `coverageOf` no longer checks freshness itself: a report stream counts up to the rewind cap, so a 0.217 s old report (lag 0.2) is used.
 - **(b) pure `BlockResolve.coverage(server, stream, now, maxRewind) -> (final, tested)`:** final = max(stream or server, now − MaxRewind)
