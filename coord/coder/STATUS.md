@@ -6970,3 +6970,44 @@ Client `IncomingReplicationLag` was set back to 0 before Stop.
   rejections, and no `Dive refused (stamina …)` lines for bots (the new pre-check should make them rarer, never more common). Spec
   item 5's decision-parity log is still lane A's, after the replan step.
 - **Next for B:** T-098 step 2 (`commitAims` into the driver). Claim released for step 1.
+
+### R-073 fix 4 Studio rows — lag 0.2 ✅ 25 / 25 blocked at the entry (was 5 / 17), lag 0.1 ✅ 10 / 10 unchanged, lag 0 ✅ 2 / 2, late-jump control 0 / 3; no code change (Coder A)
+- **Setup:** one Play Solo session, which I started and stopped. Rojo was synced: in Edit, Studio's BlockResolve / HistoryStamp / TouchService
+  were the same size as `src` @ 6e23286. Client `IncomingReplicationLag` was set back to 0 before Stop.
+- **Harness (the same shape as the R-073 rows, rebuilt in execute_luau, nothing committed):**
+  - Bots1 spectate, both bots passive, autoserve off. Bot1 is placed at (16, 3, 0) with `aimat` (−30, 0.75, 0).
+  - A Serve-feel debug ball goes straight up from (14.5, 3.5, 0) with vy 47.9, to its apex (14.5, 16.2, 0) at launch + 0.540 s. That apex is the
+    contact. Bot1 jumps at contact − 0.5 with charge 1, and its debug Spike goes at the contact: 140 studs/s, pitch −10.7.
+  - I stand at (−1.6, 3, 0) facing +X. A client listener on a workspace attribute (the contact time) taps Jump at contact − lead (client
+    GameClock), then holds BumpStance 0.9 s.
+  - The ball reaches the box at **contact + 0.098 s**. The last run's entry was +0.106, from a slightly different ball. The bot's spike
+    reaches the server at contact + 0.060–0.077 s, so the entry is still in the Q-023 window.
+- **Results:**
+
+  | lag | lead | blocked | wipes | contact | rewind |
+  |---|---|---|---|---|---|
+  | 0 | 0.30 | 2 / 2 | 0 | (1.45, 13.20) | 0.029–0.030 |
+  | 0.1 | 0.30 | **10 / 10** | 0 | (1.45, 13.20) | 0.128–0.147 |
+  | 0.2 | 0.30 | **20 / 20** | 0 | (1.45, 13.20) | 0.228–0.247 |
+  | 0.2 | 0.20 | **5 / 5** | 0 | (1.45, 13.20) | 0.229–0.230 |
+  | 0.2 | −0.6 (control: jumps after the ball has passed) | 0 / 3 | 0 | — | — |
+
+  - Every block at lag 0.2 is `(server-resolved, late)` **at the entry**: contact x 1.45, the same as at lag 0, landing in side B at
+    (17.65, 0.75). **0 hits deeper on the path** (was x −0.8 … −1.15). So the reports are used now, not the stale server root.
+  - The rewind at lag 0.2 is 0.228–0.247 s, just under `MaxRewind` 0.25. Two clusters (~0.229 / ~0.246) = which report frame lands first.
+    There's little headroom: with ~0.03 s more one-way lag, or jitter, the entry's reports would be `too_old` and that span untested. That
+    matches A-064's budget text.
+  - (The lead-1.6 tries are not counted: the attribute reaches the client only at about contact − 0.34 s at lag 0.2, so the client jumped
+    right away = a normal lead. All 3 were blocked.)
+- **Observation, lag 0.2 only (no finding filed, your call):** on about half the tries the client still predicts its own Block after it
+  receives the spike (+0.28–0.31 s). That request reaches the server after the blocked ball has **landed** (block + 0.243 s), so it logs
+  `Touch rejected Block: no_ball` + `Prediction cancelled (rejected no_ball): blending back to the server path`. At lag 0.1 the same race
+  ends in T-089's `already blocked by the server` line instead (3 of 10). The server outcome is correct either way, and the blend goes to
+  the server's blocked path. But a `no_ball` rejection is counted as a rejection, so "0 rejections" targets at lag ≥ 0.2 will see it.
+  Possible fix (lane B): treat a Block request for a rally whose last touch was the server's resolved Block for that player as
+  `already_blocked` even after the landing.
+- **Look on the client at lag 0.2:** `Remote Spike: catch-up ~35.7 studs` at +0.28–0.31 s, then `Remote Block: catch-up 54–60 studs` at
+  +0.44–0.48 s. That's the R-072 catch-up path at twice the lag. It's a big jump, but expected.
+- **Console:** no errors. The only rejections are the `no_ball` lines above.
+- **Checks:** stylua ✅ · selene 0 / 0 / 0 ✅ · `lune run tests/run` 79 specs, 920 passed, 0 failed ✅ · rojo build ✅ (no `src/` change).
+- **Next for A:** T-087's 2 s buffered start (code), unless B's T-099 part 2 server part lands first. Claim released.
