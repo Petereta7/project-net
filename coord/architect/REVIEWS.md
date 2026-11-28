@@ -179,7 +179,7 @@
   - Stillpoint `holdRoots` with a jumping human: no snap back (it anchors the stale server copy today, TechniqueService ~143–155; if it snaps, anchor at `RootAt(now)` and Reset on release).
 
 ### R-067 — minor (R-064 review @ c4c6a1e; class K replication order / G latency) — the 60 Hz RootReport stream rides the reliable, ordered RemoteEvent channel
-- **Status:** OPEN — **Coder B, small, with T-094** (one commit of its own).
+- **Status:** **FIXED in code 8:42 PM PST** (B, 52af18e): pure `NetNames` (names, unreliable set, size estimate), RootReport is an `UnreliableRemoteEvent`, the action remotes stay reliable, a stale wrong-class remote is replaced. Note: the edge reports can now be lost; R-073 step 2 (flags in every report) covers that. **Owed: A's Studio check (the stream arrives at ~60 / s, nothing else changed).**
 - **Problem:** `Net.createRemotes` makes only `RemoteEvent`. A 60 Hz stream of position reports on the reliable, ordered channel means one
   lost packet holds back every later report **and the touch claims queued behind them** until it is resent. That's head-of-line blocking on
   exactly the messages that are judged by time (class G). Old reports are worthless anyway: HistoryStamp drops out-of-order ones, and a gap
