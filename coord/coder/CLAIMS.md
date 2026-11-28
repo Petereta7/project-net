@@ -88,3 +88,4 @@ R-074 (resumed after the shutdown; uncommitted work on disk) claimed by B @ 2026
 T-087 step 2 Studio Pass (replay rigs animate, row 3 pose determinism, seek cost, live pose harness regression) claimed by A @ 2026-11-28 08:02 local
 T-103 (CI minutes diet: paths-ignore, concurrency cancel, rokit cache) claimed by B @ 2026-11-28 08:18 PST
 R-075 (no oracle: defence predicts the hitter from visible state; invariance row; R-066 phase table) claimed by B @ 2026-11-28 08:26 PST
+R-070 + R-074 Studio rows (Bots6 spectate: pre-dive kept through spike, no Dive not_diving, Missed lines w/o dropped; 20 sets backup at setter only off-target, 0 Set stale) claimed by A @ 2026-11-28 08:34 local
