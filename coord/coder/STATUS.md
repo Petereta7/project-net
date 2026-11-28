@@ -6916,3 +6916,57 @@ Client `IncomingReplicationLag` was set back to 0 before Stop.
 - **Checks:** stylua ✅ · selene 0 / 0 / 0 ✅ · `lune run tests/run` 79 specs, 918 passed, 0 failed ✅ · rojo build ✅ · `tools/analyze.sh`
   ✅ (only the old PlaceOwner deprecation).
 - **Next for A:** the 2 s buffered start (code, T-087's last spec item), unless B's T-099 part 2 server part lands first. Claim released.
+
+### T-098 step 1 — DONE @ de3d6eb (shared `BotDriver.stepBody`; steps 2–4 = commitAims, commitCheck, replan + the R-066 step 3 fix) (Coder B)
+- **New `src/shared/BotDriver.luau` (pure):** `stepBody`, `takeOff`, `moveToward`, `atRest`, `bufferOf`. Everything the two drivers do
+  differently goes through an `Adapter` of hooks, built once per body: `staminaValue`, `stamina` (per frame), `jumpCharge`, `diveAllowed`,
+  `takeoff`, `landed`, `grounded`, `dove`, `toss`, `pressAllowed`, `pressed`, `pressExpired`, `finish`.
+  - **MatchSim:** `stepBot` = prevPos + Zone activation + `BotDriver.stepBody(b, adapterOf(sim, b), …)`. The adapter keeps the sim's own
+    stamina model, `landed`, `lastGroundedX`, the decision events and `ownersMiss`. The idle fast path moved into the driver
+    (`atRest`), so no body code is left in MatchSim.
+  - **BotService:** `stepBody` = `BotDriver.stepBody(b, adapterOf(b), …)`. The adapter does the recorder events, `NetBotAir`, the `air` /
+    `toss` / action sends through BotLatency (unchanged), and `root.CFrame` in `finish`. `takeOff`, `moveToward` and `bufferOf` are gone
+    from the file. The body has a new `blockHeld` field (mirrored on `bot.blockHeld`), plus `Dive.used` and `Press.from`.
+- **Rules unified** (each one was different in the two copies; I took the game's, which is what the planner assumes):
+  1. Speeds, charge time and the run threshold come from **Tune** (the sim used Config). The press buffer in the sim's `Checks.stuck` is now
+     the driver's Tune value as well.
+  2. A take-off keeps its horizontal speed **only on a running jump** (`task.running` or `JumpMath.isRunning`). A walking jump goes
+     straight up, as `BotBrain` (`hvel` at ~355) plans it. The sim kept the walk speed before.
+  3. `vel` = the arc's `hvel` in the air, and **0** in a dive. The sim kept the last ground speed in both.
+  4. A dive needs its stamina in **both** drivers. The game had no check: it now uses `Stamina.DiveCost` × the Zone cost against
+     `GetStamina`, and the server still judges it on arrival. Neither driver can **dive in the air** any more (the sim could on the
+     take-off frame).
+  5. The rest path also requires no scheduled `diveAt` / `pressAt`. A passive bot at rest drops its stance; the old game kept a stale
+     stance there.
+- **Proof the move itself is exact:** with a temporary switch that put back the old sim rules (removed before the commit), 10 matches
+  (seeds 8500–8509, 60 fps) gave **report hash `7acfe4f8` = the old code's**.
+- **Effect of the unified rules on the sim** (`sim_sweep` 20 × set, seeds 8500–8519, 6v6, difficulty 1; before = 161e73d):
+
+  | arm | report hash before → after | dig % | kill % | side-out % | block touch % | reachable misses |
+  |---|---|---|---|---|---|---|
+  | 60 fps | `30c86cc9` → `30c86cc9` | 33.3 | 61.2 | 59.7 | 10.4 | 78 (5.9 %) |
+  | 144 fps | `d23c6f37` → `d23c6f37` | 32.1 | 62.9 | 56.1 | 14.1 | 86 (6.4 %) |
+
+  The hashes are identical, so on these seeds the sim never took a walking jump, never dived in the air, and never read `vel` in a way
+  that changed a decision. The new rules matter for parity with the game, not for today's sim numbers. 0 invariant failures, 0 rejected
+  touches.
+- **Speed (spec: ≥ 90 %):** 3 matches, 144 fps, 1 worker, run alternately: before 64.2 / 69.3 s, after 65.7 / 66.5 s → **≈ 100 %**,
+  same hash `d50ec36e`.
+- **Tests:** new `tests/BotDriver.spec` (11 rows):
+  - **Parity trace:** 6 scripts (walk then rest, sprint + receive stance, running attack, standing block, dive then replan, net clamp)
+    run through **MatchSim's real adapter** (`MatchSim.bodyAdapter`) and a **BotService-shaped adapter**. The per-frame traces are
+    identical: pos, vel, facing, arc, dive, press, stance, charge.
+  - Rule rows: hook order; walking vs running take-off; `task.running` launch; landing clears only a Spike press; vel in the air; vel in
+    a dive; a dive refused without stamina; no dive in the air; press buffer (Tune) and its expiry frame; a refused press; a Tune
+    SprintSpeed override reaching the run-up; rest path = full step (passive and not); the net margin.
+  - **Mutation checks:** revert the hvel rule, the air-dive guard, `vel = hvel`, the rest path's pressAt guard, or the Spike-only clear
+    → a row fails each time.
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · `tools/analyze.sh` 0 TypeErrors (only the known PlaceOwner deprecation) ✅ ·
+  `lune run tests/run` 80 specs, 930 passed, 0 failed ✅ · rojo build ✅. The sims ran before the suite, not at the same time. CI: not run
+  (billing).
+- **Noticed, not changed:** at the net clamp, `vel` still reports the asked speed while the root is pinned (both old copies did this).
+  Harmless today; I'd fold it into the replan step if you want it changed.
+- **Studio (lane A), owed, light:** Bots6 spectate ~10 rallies. Bots still move, jump, block, dive, serve and press as before. 0 new
+  rejections, and no `Dive refused (stamina …)` lines for bots (the new pre-check should make them rarer, never more common). Spec
+  item 5's decision-parity log is still lane A's, after the replan step.
+- **Next for B:** T-098 step 2 (`commitAims` into the driver). Claim released for step 1.
