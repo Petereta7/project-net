@@ -6141,3 +6141,45 @@ Added to HUMAN.md.
   - Breath sounds stay muted in a replay (ContactFeedback is muted).
   - Step-1 leftovers unchanged: 2 s buffered start, menu touch count, Pass rows 2 and 5–8.
 - **Checks:** stylua ✅ · selene 0/0/0 ✅ · analyze.sh ✅ (only the known PlaceOwner deprecation) · `lune run tests/run` 73 specs, 837 passed, 0 failed ✅ · rojo build ✅; re-run after the rebase onto 5a98fdd: same
+
+### T-091 — DONE @ 7deaeeb (Coder A)
+- **How (spec item 2): local writes to the server rig's root**, not a clone. `BotLocomotion` records each replicated root CFrame with its
+  receive time (`GameClock.localNow`, so a freeze holds) and writes the root to `BotInterp.sample(now − Anim.BotRenderDelay)`.
+  Our own writes are told apart from replicated ones by comparing `root.CFrame` with the value read back right after our last write.
+  This runs on PreRender. A Studio probe showed replicated CFrames land between Heartbeat and the next frame. The same idempotent step
+  runs again on PreAnimation, for frames with no PreRender (in this Studio session the client sometimes skipped PreRender).
+  The write is client-local, so touches, blocks and the Stillpoint map still use the server's roots. HitboxVisualizer draws only
+  players' boxes (no bot boxes), so it needed no change. `BotLocomotion.velocity` (`PoseMath.observedVelocity`) now reads the drawn
+  (interpolated) position.
+- **Pure `shared/BotInterp`:** `new` / `push(buf, t, cf, maxStep)` / `sample(buf, renderT)`. It keeps the last 4 samples, uses
+  `CFrame:Lerp` (shortest-arc slerp), and resets the buffer on a jump > `Net.MaxRootStep` (a snap). It holds the newest sample past
+  the end (no extrapolation) and the oldest before the start. Receive times never go backwards.
+- **Config / Tune:** `Anim.BotRenderDelay = 1/30` (TuneList, 0–0.2).
+- **Tests:** `tests/BotInterp.spec.luau` (9). 30 Hz samples at 60 and 144 fps are monotone, with no zero-move frame and every step
+  within 0.4–1.6× the mean. Also covered: teleport snap, stalled-stream hold, shortest arc 170° → −170° through 180°, lerp midpoint,
+  empty / single sample, non-decreasing receive times.
+- **Studio Pass** (I started and stopped Play; Rojo synced, `Shared.BotInterp` present; Bots6 spectate, ~60 fps, ~12 rallies):
+  - **Per-frame root step histogram**, client PreSimulation, 12 bots × 10 s. A frame counts as running when the bot moves > 4 studs/s
+    over the 6 frames before and the 6 after. Each step is shown as a ratio of the expected step. "Before" = the same build with
+    `Anim.BotRenderDelay = 0` (draws the newest sample, the raw replicated stream):
+
+    | | running frames | zero (< 0.05) | < 0.5 | < 0.8 | 0.8–1.25 | < 1.6 | ≥ 1.6 (2-frame step) |
+    |---|---|---|---|---|---|---|---|
+    | before | 2120 | **1049 (49.5 %)** | 1 | 0 | 29 (1.4 %) | 4 | **1037 (48.9 %)** |
+    | after | 1640 | **23 (1.4 %)** | 24 | 7 | **1406 (85.7 %)** | 141 | 39 (2.4 %) |
+
+    The spec asks for **no** zero-move frames; **23 (1.4 %) remain**. A looser filter (0.2 s speed window) showed 7–9 % at delays
+    1/30, 0.05 and 1/15 alike. A server Heartbeat probe with that filter sees **13.6 %** standstill ticks itself, with 0 isolated
+    1-tick gaps inside motion, so those are real stops and starts. The leftover 1.4 % are most likely late samples (3-frame
+    replication gaps), which a delay of up to 1/15 didn't remove.
+  - ❌ **Foot slide per stance** (lowest foot's XZ drift, run weight > 0.9, grounded): before **median 3.56, p90 5.13** (n 199). After
+    **median 3.29, p90 4.64** (n 83). Still above the player's 2.1 (T-088). The root is no longer the cause: the run track's stride
+    vs the bots' 24-stud/s root speed is. This needs the foot-IK work the spec puts out of scope.
+  - **Cost:** the per-frame interpolation work for 12 bots (read, compare, lerp, write, read back) took **0.014 ms** (limit +0.2 ms).
+  - **Console:** 0 errors / warnings from this change. The only bot lines are the existing `Bot … Set rejected stale`. A Stillpoint
+    freeze during the run went fine: `bots held: 12 (max drift 0.0000)`.
+  - **Capture** (ScreenCapture_1, this run): Bots6 spectate, bots drawn normally, no doubled or flickering rigs. One still can't show
+    smoothness. Human feel check: watch a bot run in Bots6 spectate.
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · analyze.sh ✅ (only the known PlaceOwner deprecation) · `lune run tests/run` 74 specs,
+  846 passed, 0 failed ✅ · rojo build ✅. CI is down (billing), so the local checks are the gate.
+- **Commits:** 9c3d8cb (BotInterp + wiring + tests), 7deaeeb (PreAnimation repeat).
