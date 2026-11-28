@@ -85,6 +85,9 @@
 --   "touch", id, kind, t         R-044 Pass: the bot decides a `kind` touch at game time t (clientTime t, its current
 --                                root), sent through the latency queue like a brain touch (delivered t + VirtualLatency);
 --                                a Spike with no charge running is fully charged
+--   "parity", "start" | "stop" | "count" | "dump" | "clear"   T-098 spec 5: capture each planner decision (assign /
+--                                commitDefence: exact inputs + rng state + the choice) as DecisionParity lines;
+--                                "dump" -> the lines as text for tools/decision_parity (off by default; capped)
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -99,6 +102,7 @@ local BotBrain = require(ReplicatedStorage.Shared.BotBrain)
 local BotDriver = require(ReplicatedStorage.Shared.BotDriver)
 local BotLatency = require(ReplicatedStorage.Shared.BotLatency)
 local BotTeam = require(ReplicatedStorage.Shared.BotTeam)
+local DecisionParity = require(ReplicatedStorage.Shared.DecisionParity)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Court = require(ReplicatedStorage.Shared.Court)
 local DiveMath = require(ReplicatedStorage.Shared.DiveMath)
@@ -226,6 +230,8 @@ local auditSeenLate = 0 -- s from the contact until the server accepted the touc
 local pickNext = false
 local frameDt = 1 / 60 -- the last step's game-time span (missAudit's one frame)
 local stillpointMode = "auto" -- debug: "auto" (BotBrain's rule) | "always" (every attack when ready) | "never"
+-- T-098 spec 5 (BotDebug "parity", Studio only): planner decisions as DecisionParity records (capped).
+local parity = DecisionParity.newRecorder(2000)
 
 local function bump(key: string, n: number?)
 	stats[key] = (stats[key] or 0) + (n or 1)
@@ -1057,13 +1063,28 @@ local planAdapter: BotDriver.PlanAdapter = {
 	world = function(team: string): BotBrain.World
 		-- T-083: each team plans with its own difficulty (A-047: teammates 1, opponents Bot.PracticeDifficulty).
 		local kind, toucher = BallService:GetLiveTouch()
-		return world(BallService:GetLiveTrajectory() :: Traj, kind :: string, toucher, team)
+		local w = world(BallService:GetLiveTrajectory() :: Traj, kind :: string, toucher, team)
+		if parity.on then
+			-- BotDriver.replan's `prev`: every body's task now (nothing changes them before this team's assign)
+			local prev: { [number]: BotBrain.Task } = {}
+			for _, b in bodies do
+				if b.task then
+					prev[b.bot.UserId] = b.task
+				end
+			end
+			DecisionParity.begin(parity, "assign", team, w, Tune.snapshot(), { prev = prev })
+		end
+		return w
 	end,
 	level = levelOf,
 	ready = function(id: number): boolean
-		return stillpointReady(byId(id))
+		local ok = stillpointReady(byId(id))
+		DecisionParity.ready(parity, id, ok)
+		return ok
 	end,
-	planned = function(_team: string, _w: BotBrain.World, _tasks: { [number]: BotBrain.Task }) end,
+	planned = function(team: string, _w: BotBrain.World, tasks: { [number]: BotBrain.Task })
+		DecisionParity.planned(parity, team, tasks, rng.state)
+	end,
 	stillpoint = function(id: number, task: BotBrain.Task)
 		if stillpointMode == "always" then
 			task.stillpoint = stillpointReady(byId(id))
@@ -1129,11 +1150,25 @@ local checkAdapter: BotDriver.CheckAdapter = {
 	end,
 	world = function(team: string): BotBrain.World
 		local kind, toucher = BallService:GetLiveTouch()
-		return world(BallService:GetLiveTrajectory() :: Traj, kind :: string, toucher, team)
+		local w = world(BallService:GetLiveTrajectory() :: Traj, kind :: string, toucher, team)
+		if parity.on then
+			-- BotDriver.commitCheck's `blocking`, built from the same tasks before commitDefence
+			local blocking: { [number]: BotTeam.BlockView } = {}
+			for _, b in bodies do
+				local task = b.task
+				if b.team == team and task and task.kind == "block" then
+					blocking[b.bot.UserId] =
+						{ pos = task.goal, top = BotBrain.blockTop(task.jumpCharge or 1) }
+				end
+			end
+			DecisionParity.begin(parity, "commit", team, w, Tune.snapshot(), { blocking = blocking })
+		end
+		return w
 	end,
 	-- T-099: the same `read` + per-task `decision` events the sim records (the heat map's read cell; the commit-time
 	-- pre-dive share, A's R-070 Studio note).
 	read = function(team: string, hitter: BotBrain.BotView, odds: { BotTeam.LaneOdd }?)
+		DecisionParity.read(parity, team, hitter, odds, rng.state) -- the applied tasks follow (assigned)
 		local top = if odds and odds[1] then odds[1] else nil
 		RecorderService:Emit("read", {
 			team = team,
@@ -1144,6 +1179,7 @@ local checkAdapter: BotDriver.CheckAdapter = {
 		})
 	end,
 	assigned = function(id: number, task: BotBrain.Task)
+		DecisionParity.assigned(parity, id, task)
 		bump(if task.kind == "predive" then "preDivePlans" else "commits")
 		RecorderService:Emit("decision", { bot = id, action = task.kind, params = task })
 	end,
@@ -2158,6 +2194,20 @@ local function debugBridge()
 				ServeService:ClearAll() -- nobody keeps holding a serve ball while serves are paused
 			end
 			return autoServe
+		elseif op == "parity" then
+			if a == "start" then
+				parity.on = true
+			elseif a == "stop" then
+				parity.on, parity.open = false, nil
+			elseif a == "clear" then
+				table.clear(parity.records)
+				parity.open = nil
+			elseif a == "dump" then
+				return DecisionParity.dump(parity)
+			else
+				assert(a == "count", `BotDebug parity: {a}`)
+			end
+			return #parity.records
 		elseif op == "stats" then
 			local out = table.clone(stats)
 			out.scoreA, out.scoreB = score.A, score.B

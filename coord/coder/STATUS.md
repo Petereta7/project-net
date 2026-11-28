@@ -7480,3 +7480,48 @@ Fast / slow test tiers, timed; CI split into parallel jobs; the MatchLog cost ro
     (473 s) ✅ · `--fast` 939 passed, 24 not run, **23.5 s** ✅. The new tests all landed in the fast tier, and none is slower than 3 s.
 - **Proposal → Q-028:** a local parallel full run using the shards.
 - **No `src/` change**, so no Studio rows.
+### T-098 spec 5 — DONE @ SHA (decision-level parity: 143 Studio planner decisions replayed under Lune, 0 differ) (Coder A)
+**What it checks:** whether the brain makes the same choice in the game (Roblox Luau, BotService's inputs) and in the sim's runtime (Lune)
+when it gets the same planner state. Each record holds exact inputs: the World, the rng state before the call, `prev`, the Stillpoint-ready
+answers, the blockers, the Tune overrides. It also holds the choice: every task, plus the lane odds and hitter for a commit, and the rng
+state after.
+- **`src/shared/DecisionParity.luau` (new, pure):** an exact capture. Vector3 values and number keys are tagged, so a MatchLog line decodes back
+  to the same float32 vectors and the same id keys. It also has the recorder hooks (begin / ready / planned / read / assigned / dump) and an
+  exact field diff.
+- **BotService:** BotDebug `"parity", "start" | "stop" | "count" | "dump" | "clear"` (Studio only, off by default, capped at 2000 records).
+  It hooks the PlanAdapter (`world` / `ready` / `planned`, which was an empty hook) and the CheckAdapter (`world` / `read` / `assigned`).
+  Inputs are copied when the driver asks for the world, so nothing can change them before the planner call. No BotDriver / BotBrain change.
+- **`tests/DecisionReplay.luau` + `tools/decision_parity.luau`:** replay each record. assign = `BotBrain.assign`. commit = `attackTakeoff` →
+  `commitDefence`, compared on the tasks the game applied. Both also re-run `BallSim.plan` against the game's plan. The tool exits 1 on any
+  difference.
+- **Spec `tests/DecisionParity.spec.luau` (4 rows):** exact round trip; the diff; the sim's own decisions (6v6, seed 8500, 2 rallies,
+  captured with the same recorder calls) replay to 0 differences; mutation rows (a changed ball, an rng state off by one draw, a changed
+  difficulty) are each caught.
+
+**Studio run:** one Play Solo session, which I started and stopped. Rojo was synced (DecisionParity 8 291 bytes and BotService 83 896 bytes
+in Studio = `src`). BotDebug: `difficulty 1`, `stillpoint never`, `parity start`, then `mode Bots6 <me> spectate`. Lag 0, about 2 minutes,
+8 rallies. No rejection counters in `stats`.
+- **Getting the data out:** the dump is 887 KB, too big for an MCP reply, and Studio refuses HttpService from the assistant ("Assistant HTTP
+  permissions are not configured"; I set HttpEnabled back to false). So I printed it in 800-char numbered pieces (Studio's log cuts a line at
+  about 1000 chars) and rebuilt it from `%LOCALAPPDATA%\Roblox\logs` (`.cache/parity/rebuild.py`, gitignored). That gave 143 / 143 records,
+  0 incomplete, byte-identical length. **This also answers the old "dump too big to move out" note (R-055 / T-094):** the same trick works
+  for RecorderDump.
+
+| decision | records | differ |
+|---|---|---|
+| assign on Toss / JumpToss | 10 / 8 | 0 / 0 |
+| assign on Serve / Receive / Set | 10 / 12 / 30 | 0 / 0 / 0 |
+| assign on Spike / Block / Dive | 36 / 2 / 20 | 0 / 0 / 0 |
+| commit (commitDefence) on Set | 15 | 0 |
+| **total** | **143 (796 task choices)** | **0**: rng end state = on 143, BallSim.plan = on 143, max abs diff 0, 0 ready() answers missing |
+
+- **Mutation check on the Studio file** (3 records edited: Receive ball v0.z +2, one bot +0.01 stud in a commit, a Spike assign's rng0 one
+  draw ahead): all 3 were caught (plan / 43 fields / rng), and the tool exited 1.
+- **What this does and doesn't cover:** on the same planner state, Roblox and Lune make bit-identical choices. That covers Luau number
+  handling, Vector3 float32, table iteration order, the rng stream and BallSim.plan. It doesn't cover A-054's `commitAim` (its inputs come
+  through the AimAdapter's `seen` callbacks, not a World, so they aren't captured here). It also doesn't check that the sim's `view(sim)`
+  builds the same World from the same body state as BotService's `view()`. Read side by side, they build the same fields the same way
+  (`busy` / `airborne` / position / stamina), except that the game adds the human views and the sim adds `attackPhase` (nil by default).
+  If the Architect wants the aim commit covered too, it fits the same recorder (record `seen` per contact time).
+- **Checks:** stylua ✅ · selene 0 / 0 / 0 ✅ · `lune run tests/run` 81 specs, 967 passed, 0 failed ✅ · rojo build ✅.
+- **Next for A:** T-099 part 2 client (after lane C's server part) or T-106 part 2 (after C's part 1). Claim released.
