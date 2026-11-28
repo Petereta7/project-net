@@ -6104,7 +6104,7 @@ Added to HUMAN.md.
   - Studio-probe lesson for the next frame check: log from inside BotService's order (or with `task.defer`) and use real time, not a fresh GameClock.
 - **Checks:** stylua ✅ · selene 0/0/0 ✅ · analyze.sh ✅ (only the known PlaceOwner deprecation) · `lune run tests/run` 71 specs, 822 passed, 0 failed ✅ · rojo build ✅
 
-### T-087 step 2 — DONE in code @ c9bd8d5 (spec 1 AnimSource; Studio Pass skipped: Studio not synced) (Coder A)
+### T-087 step 2 — DONE in code @ d17a8ec (spec 1 AnimSource; Studio Pass skipped: Studio not synced) (Coder A)
 - **`src/shared/AnimSource.luau` (pure, Lune-tested):**
   - The interface: `getAttribute(AttrName)`, `rootCFrame`, `velocity`, `airborne`, `now` (game clock), `hipHeight`, plus touch events. `AttrName` = `"NetPose" | "NetPoseCharge" | "NetServeHold"` (the closed list the remote path reads).
   - `index(track)`: per-actor attribute change lists (only those 3 names), the recorded trajectory payloads per frame (`touchPayload` rebuilds kind / toucher / requestTime / serverResolved / v0 / spike from the JSON, Vector3 arrays back to Vector3; malformed → nil), toucher UserId → actor (`p<id>` → id, `bot<n>` → −n = NetBotId).
@@ -6140,4 +6140,4 @@ Added to HUMAN.md.
   - BallRenderer / ContactFeedback weren't wrapped in a source object: the replay already drives them from recorded data (ReplayView.ballAt, ContactFeedback:ReplayTouch, from step 1).
   - Breath sounds stay muted in a replay (ContactFeedback is muted).
   - Step-1 leftovers unchanged: 2 s buffered start, menu touch count, Pass rows 2 and 5–8.
-- **Checks:** stylua ✅ · selene 0/0/0 ✅ · analyze.sh ✅ (only the known PlaceOwner deprecation) · `lune run tests/run` 73 specs, 837 passed, 0 failed ✅ · rojo build ✅
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · analyze.sh ✅ (only the known PlaceOwner deprecation) · `lune run tests/run` 73 specs, 837 passed, 0 failed ✅ · rojo build ✅; re-run after the rebase onto 5a98fdd: same
