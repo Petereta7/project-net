@@ -6042,7 +6042,7 @@ Added to HUMAN.md.
   (far / pressed dive / read spot only), hand-off when the call has an owner, `retimeDive` edges, and the block deflection called on
   each side. There is also a MatchLog regression row: seed 8512 recorded 7 rallies, `--stop 2406` → bot 2 still on its pre-dive, no
   `dropped` miss. Mutation check: with the sticky call removed, the 2 sticky rows and the regression row fail.
-- **Checks:** stylua ✅ · selene 0/0/0 ✅ · `lune run tests/run` 72 specs, all passed (814 + the MatchLog row) ✅ · rojo build ✅ ·
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · `lune run tests/run` 71 specs, 820 passed, 0 failed (re-run after rebasing onto 869537f, A's R-056 / R-057) ✅ · rojo build ✅ ·
   `tools/analyze.sh` 0 TypeErrors ✅. Sims ran before the suite, not at the same time.
 - **Studio (lane A):** owed. Bots6 spectate: a pre-dive kept through the spike (`decision predive` re-logged at the spike's replan),
   no new rejects (esp. `Dive not_diving`), and `[NET] Missed reachable ball` lines without `dropped`.
