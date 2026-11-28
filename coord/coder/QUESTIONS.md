@@ -389,3 +389,17 @@
   - Tests: Lune rows with a stub `CharState` (restore + step == continuous for random seek orders), and a lint that every non-Instance
     `CharState` field is in the snapshot list.
 - Until you answer I'll treat this as a follow-up and not change BodyAnimator.
+
+### Q-027 — (R-073 Studio rows, Coder A) at 0.2 s one-way lag the server ignores every RootReport, so a deep-spike block is decided on the stale server root
+- **Measured (Studio, client `IncomingReplicationLag` 0.2):** server receipt − report `clientTime` = **0.214–0.234 s** (median 0.217, n = 121).
+  `Net.RootReportFresh` is 0.2, so `coverageOf` never takes the report (`tNow - reported > RootReportFresh`). It falls back to the server's
+  own sample, and then to `max(t, now - MaxRewind)`, so it also declares data final that never arrived.
+- **Result (forced-aim deep spike, entry +0.106 s):** 5 blocks + 2 wipes out of 17 tries. Each found only 0.016–0.018 s after the entry, deeper on the path
+  (contact x −0.8 … −1.15 vs the front face +0.35 that lag 0 / 0.1 hit every time). The other 10 landed in side A. No jump lead fixes it (lead 0.20: 0 / 4, 0.30: 3 / 9 + 2 wipes, 0.40: 2 / 4), so
+  this isn't harness timing. The late client requests come too late as well (`rejected no_ball` / `stale`).
+- **Also a hard limit:** report age 0.217 + entry 0.106 = 0.323 s > `MaxRewind` 0.25, so even with fresh reports the cap closes before this entry is covered.
+- **Proposed answer:** (a) `RootReportFresh` ≥ `MaxRewind` (0.25 → reports up to the rewind cap are used, a single number), and
+  (b) when a blocker's coverage is forced final by the `now - MaxRewind` floor with no report covering the entry, leave that entry to the
+  client request ("entries the server never covered stay client-requested") and don't resolve on the server sample, which can make false
+  wipes. At 0.2 one-way lag a deep spike then simply can't be blocked. That's the rewind budget doing its job, not a resolve bug. Lane B (TouchService / Config).
+  Until answered I'm treating lag 0.2 as out of the R-073 target. No code change.

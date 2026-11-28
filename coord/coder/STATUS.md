@@ -6619,3 +6619,37 @@ out the numbers in Studio from the recorder log. `jumpers` in the `attack` event
 - **Checks:** stylua ✅ · selene 0/0/0 ✅ · analyze.sh ✅ (only the known PlaceOwner deprecation) · `lune run tests/run` 76 specs (after the rebase onto B's T-099 part 1 + R-073), 882 passed,
   0 failed ✅ · rojo build ✅.
 - **Next for A:** T-087 step 3, plus Studio rows as B lands them. Claim released.
+
+### R-073 Studio rows — lag 0 ✅ 10/10, lag 0.1 ✅ 10/10 (the Q-023 gap is closed), lag 0.2 ❌ 5/17 (→ Q-027), Bots6 ✅ 0 rejections; no code change (Coder A)
+One Play Solo session, which I started and stopped. Rojo was synced: in Edit, Studio's TouchService / BotService / BlockResolve were the same size as `src` @ 33ae293.
+Client `IncomingReplicationLag` was set back to 0 before Stop.
+- **Setup (forced aim, a deeper version of T-089 row 2, so the entry falls after the server gets the spike):**
+  - Bots1 spectate, both bots passive, autoserve off.
+  - Bot1 at (16, 3, 0) with `aimat` (−30, 0.75, 0). It jumps at T with charge 1. A debug ball rises to (14.5, ~16.2, 0), and Bot1 makes a debug Spike at T + 0.5: 140 studs/s, pitch −10.7.
+  - I stand at (−1.6, 3, 0) facing +X. InputInject taps Jump at contact − 0.30 s (client clock), then holds BumpStance (RMB) 0.9 s. The root apex is 10.5–10.7 at about contact + 0.15.
+  - The ball reaches the box front face at **contact + 0.106 s**. The bot's spike reaches the server at contact + 0.065–0.068 s (`rewind` on the Spike line), so this entry is after T-089's window: the Q-023 case.
+- **Lag 0: 10 / 10 blocked.** Each was `Block by Peter3ta (server-resolved, late) … entry +0.106 s, rewind 0.026–0.028 s`, contact (0.35, 12.9), landing in side B at (16.2, 0.75).
+  One try also logged a client `Block request … already blocked by the server`, the expected T-089 line.
+- **Lag 0.1: 10 / 10 blocked**, with the same entry, contact and landing. `rewind 0.126–0.144 s`: the server waited for my reports, as R-073 intends.
+  - The client got the Spike path at **contact + 0.20–0.23 s**, after the entry. Before R-073 nobody checked this window (A-056: 0 / 2).
+  - The client got the Block payload (`serverResolved = true`) at +0.37–0.40 s.
+  - My `NetBlocking` attribute (the server's flag) read true on the client only from +0.035 s. The stamped report flag covered it.
+- **Lag 0.2 spot check: ❌ 5 blocks + 2 wipes out of 17 tries** (the other 10 landed in side A).
+  - The hits were found 0.016–0.018 s after the entry, deeper on the path (x −0.8 … −1.15).
+  - Jump lead 0.20 / 0.30 / 0.40 gave 0 / 4, 3 / 9 (+2 wipes) and 2 / 4, so it isn't my timing.
+  - Measured: my reports reach the server **0.217 s old** (median, n = 121). That is over `Net.RootReportFresh` 0.2, so `coverageOf`
+    never uses them and resolves on the stale server root. Also 0.217 + 0.106 > `MaxRewind` 0.25.
+  - → **Q-027**, with a proposed answer (lane B). I'm treating lag 0.2 deep entries as outside the R-073 target until answered.
+- **Bots6 spectate (lag 0, difficulty 1, Stillpoint never, autoserve on, 29 rallies, ~5.5 min):**
+  - 2 blocks, both server-resolved, 1 of them late.
+  - **0 rejected / refused lines, 0 `already_blocked`.**
+  - `blockSuperseded` = **0**: no bot block was queued on a ball the server had already blocked. With only 2 blocks there wasn't much chance, so the "> 0" target isn't shown here. It isn't contradicted either.
+  - Note: block touches were 2 of 39 attacks (5 %). R-055's run had 11.4 %, but it was a different build and had 52 rallies, so I didn't chase it.
+- **How a late block looks on the spectating client (from `[NET] Remote … catch-up` lines):**
+  - At lag 0 the Block payload arrived 0.058 s after contact, with a 3.5–3.9 stud catch-up.
+  - At lag 0.1: `Remote Spike: catch-up 24 studs` at +0.18 s, then `Remote Block: catch-up 43–47 studs` at +0.24–0.28 s. So the drawn ball
+    jumps far, twice, within ~0.1 s. That's R-072's catch-up path working as designed, but it is a lot at lag 0.1.
+  - There is no spike payload on late blocks (an accepted deviation), so the hitter swings only once (one Spike event). I didn't screen-capture the swing.
+- **Harness notes:** RMB is `BumpStance` (in the air = block), not `SetBackward`. The block flag is a **Player** attribute (`NetBlocking`). `BallDebugLaunch` with no kind is a Serve-feel ball (g 84, drag 0.2).
+- **Checks:** stylua ✅ · selene 0 / 0 / 0 ✅ · `lune run tests/run` 76 specs, 882 passed, 0 failed ✅ · rojo build ✅ (no `src/` change).
+- **Next for A:** T-099 part 2 (client heat-map view) per CURRENT ORDER, or Q-027's row once answered. Claim released.
