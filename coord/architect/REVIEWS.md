@@ -2,6 +2,29 @@
 
 > Owner: **Architect**. Coder: fix OPEN items (blocker → major → minor) and report `R-### FIXED @ <sha>` in `coord/coder/STATUS.md`.
 
+### R-070 — major (found by T-094 step 1 @ 3dacb4c, Coder B; class D exit paths) — 78 of the 94 reachable misses are two bugs: a replan drops a live dig task, and nobody re-plans after a block deflection
+- **Status:** OPEN — **Coder B, right after T-094's remaining items** (before T-095). This is the human's "bots could dig it but don't",
+  found and counted, so it jumps the queue.
+- **Evidence** (`match_record` 20 × set, seeds 8500–8519):
+  - 94 reachable balls landed untouched (6.7 % of attacks). 87 of them are `not_assigned`:
+    - 35 `dropped`: a replan replaced a covering receive / dive task while the ball was still live (seed 8512 frame 2435: every side-A
+      bot back on `base` / `block` at the landing);
+    - 43 come from a **Block** touch: after a deflection off the block, nobody is assigned.
+- **Fix:**
+  1. **A live intercept is sticky:** once a bot holds a receive / dive task on the current trajectory, a replan may replace it only with
+     another intercept of the same ball that arrives earlier, or by handing it to a teammate with a posted claim (the hysteresis path,
+     with `prevOwner` passed, see R-069 item 5). Never with base / block / transition while the ball is live and reachable.
+  2. **Every new trajectory gets a full call.** That includes block touches (both sides: the blocker's team for a ball deflected back
+     over, and the attacker's team for a block cover), net-tape bounces and back-row overpasses. Find the place where a block touch skips
+     `BotTeam.call` / replan in both drivers, and route it through the same path as any other touch.
+  3. Do both in the shared BotBrain / BotTeam path, so T-098's later move doesn't duplicate them.
+- **Tests:**
+  - a sticky row: a replan during a live dig keeps the dig task;
+  - a block-deflection row on each side: someone is assigned within one frame of the block touch;
+  - the clearest case (seed 8512 frame 2435) as a MatchLog `--stop` regression row.
+- **Done when:** `not_assigned:dropped` = 0 and `Block`-sent misses fall by ≥ 80 % on the same 20 seeds, with the missed-reachable % and
+  dig % before / after in STATUS. No new invariant failures or rejects.
+
 ### R-069 — major (independent game-AI review 3:45 PM, verified in the code; classes D / F) — the bot planner and the bot body use different movement models, there is no reflex press, and commitDefence drops cells
 - **Status:** OPEN — **Coder B, together with R-063** (same files; one movement model is R-063's foundation).
 - **Problems:**
