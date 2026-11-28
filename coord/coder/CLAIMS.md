@@ -79,3 +79,4 @@ R-072 (measure: drawn bot contact → drawn ball turn, adopt jump, fps; Bots6 sp
 R-070 (sticky live intercept + full call on block / every new trajectory; R-074 next) claimed by B @ 2026-11-27 21:40 PST
 R-067 Studio check (RootReport unreliable: stream ~60/s, classes, touch claims at lag 0.1) claimed by A @ 2026-11-27 21:55 local
 R-056 + R-057 (humans list + lineup slots + humanView via RootReport, playerAirborne, dropWhere queued touches, Tune label) claimed by A @ 2026-11-27 22:20 local
+T-087 step 1 (ReplayController: menu, download, rigs + ball playback, HUD keys, free camera, close paths; AnimSource = step 2) claimed by A @ 2026-11-27 22:45 local
