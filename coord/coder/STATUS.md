@@ -7476,5 +7476,7 @@ Fast / slow test tiers, timed; CI split into parallel jobs; the MatchLog cost ro
     20.8 s** (BotDriver, …). Reverted with `git checkout -- src/shared/Trajectory.luau`; the diff is clean.
 - **Checks:** stylua ✅ · selene 0 errors ✅ · `lune run tests/run` 80 specs, 951 passed, 0 failed (466 s) ✅ · `--fast` 927 passed (24.8 s) ✅
   · rojo build ✅. analyze.sh not run: no `src/` change.
+  - **Again after rebasing onto 886b40b** (A's and B's new tests): stylua ✅ · selene ✅ · rojo build ✅ · full 80 specs, **963 passed**, 0 failed
+    (473 s) ✅ · `--fast` 939 passed, 24 not run, **23.5 s** ✅. The new tests all landed in the fast tier, and none is slower than 3 s.
 - **Proposal → Q-028:** a local parallel full run using the shards.
 - **No `src/` change**, so no Studio rows.
