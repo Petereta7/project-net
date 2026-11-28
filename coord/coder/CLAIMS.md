@@ -68,3 +68,4 @@ R-055 re-run with AimCommit (Bots6 ≥30 rallies, aim_commits / block % vs sim) 
 T-094 (step 1: BotTeam.missAudit + MatchSim/RecorderService miss events + match_stats table; R-065 / R-066 next) claimed by B @ 2026-11-26 15:05 PST
 R-064 Studio Pass (B's 5 rows: T-089 row 2 lag 0/0.1, R-033 touchdown, apex, bandwidth + fall-back, lag 0.1) claimed by A @ 2026-11-26 15:20 local
 T-094 step 1 (re-claim; 15:05 claim lapsed — missAudit + MatchSim miss events + match_stats table + replay --stop) claimed by B @ 2026-11-27 19:11 PST
+R-064 Studio Pass rows 1-2 (T-089 row 2 forced-aim lag 0/0.1, R-033 touchdown) claimed by A @ 2026-11-27 19:30 local
