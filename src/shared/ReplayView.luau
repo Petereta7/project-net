@@ -9,7 +9,7 @@
 --     right after would be the third request in the same second).
 --   * Ball: `ballCache(track)` turns the recorded trajectory events into Trajectories once; `ballAt(cache, k0, k1,
 --     alpha, gameT)` = Trajectory.positionAt(gameT) of the path in effect at frame k0 (the recorded BallTrajectory
---     payload), held at its landing point. Where that path's own plan hits the net / an antenna before the next
+--     payload; one fired after frame k's sample takes effect on frame k + 1), held at its landing point. Where that path's own plan hits the net / an antenna before the next
 --     broadcast arrives (the server re-broadcasts at those moments), or where no path is known, it falls back to the
 --     recorded check track (lerped). No ball in the check track at k0 → nil (hidden), like the live ball.
 --   * Timeline: `markers(track)` → { {x = 0..1 along real time, kind = "touch" | "freeze" | "point"} }.
@@ -198,17 +198,21 @@ function ReplayView.ballCache(track: ReplayTrack.Track): BallCache
 			byFrame[k] = list
 		end
 	end
+	-- An event tagged k was fired after frame k was sampled (ReplayTrack's writer tags the last frame written, and
+	-- ReplayService samples at the end of BotService's Heartbeat, before touches / broadcasts arrive), so frame k still
+	-- shows the old path and the new one starts on frame k + 1. Using it on frame k drew the ball 4–8 studs off the
+	-- server's on every touch frame (a rewound touch's path is already well past the contact).
 	local pathAt: { [number]: Path } = {}
 	local current: Path? = nil
 	for k = 1, #track.frames do
+		if current then
+			pathAt[k] = current
+		end
 		local list = byFrame[k]
 		if list then
 			local last = list[#list] -- several in one frame: the last one fired wins
 			local traj = ReplayView.trajFromData(last.data)
 			current = if traj then pathOf(traj) else nil
-		end
-		if current then
-			pathAt[k] = current
 		end
 	end
 	return { track = track, pathAt = pathAt }

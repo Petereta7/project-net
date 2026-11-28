@@ -24,6 +24,9 @@ local ACTORS: { ReplayTrack.Actor } = {
 -- A recorded round: `frames` frames at 60 fps from gameT = 100. `trajAt[k]` = a trajectory fired on frame k (or
 -- false = ball cleared). The check-track ball follows the latest trajectory (held at its landing point), like
 -- BallService:GetPosition. `freeze` = {k0, k1}: gameT stands still on those frames.
+-- Server order (ReplayService): frame k is sampled first, then the events fired after it (a touch / broadcast arrives
+-- after BotService's Heartbeat), which the writer tags with k. So frame k's ball is still on the old path; the
+-- trajectory fired on frame k is the ball from frame k + 1 on (Studio T-087 row 2: 8 / 8 touch frames).
 local function record(
 	frames: number,
 	trajAt: { [number]: Trajectory.Trajectory | false },
@@ -48,9 +51,6 @@ local function record(
 			end
 		end
 		local t = trajAt[k]
-		if t ~= nil then
-			current = if t then t else nil
-		end
 		local ballPos: Vector3? = nil
 		if current and not (o.noBall and o.noBall[k]) then
 			local land = BallSim.plan(current)
@@ -63,6 +63,7 @@ local function record(
 		}
 		w:frame(real, g, samples, ballPos)
 		if t ~= nil then
+			current = if t then t else nil
 			w:event({ kind = "trajectory", data = if t then ReplayTrack.encodeData(t) else "" })
 		end
 		for _, e in o.events or {} do
@@ -227,7 +228,12 @@ return function(test)
 			local t = ReplayTrack.read(buf)
 			local cache = ReplayView.ballCache(t)
 			local land = BallSim.plan(traj)
-			for k = 1, 149 do
+			expect.equal(
+				ReplayView.ballAt(cache, 1, 1, 0, t.frames[1].gameT),
+				nil,
+				"fired after frame 1's sample"
+			)
+			for k = 2, 149 do
 				local g = t.frames[k].gameT
 				local pos = ReplayView.ballAt(cache, k, k, 0, g) :: Vector3
 				expect.vecNear(pos, truth[k] :: Vector3, POS_EPS, `frame {k}`)
@@ -237,6 +243,35 @@ return function(test)
 				local want = if gm >= land.landTime then land.landPos else Trajectory.positionAt(traj, gm)
 				expect.vecNear(mid, want, 1e-4, `frame {k}.5`)
 			end
+		end
+	)
+
+	test(
+		"ball: a touch fired after frame k's sample (rewound path) shows from frame k + 1; frame k = the old path",
+		function()
+			-- a receive on frame 40 whose path starts 0.1 s back (lag-compensated contact), like the Studio row-2 frames
+			local g40 = 100 + 39 * DT
+			local touch = Trajectory.new(
+				Vector3.new(15, 4, 0),
+				Vector3.new(-5, 30, 2),
+				g40 - 0.1,
+				nil,
+				Config.Ball.Gravity,
+				0
+			)
+			local buf, truth = record(80, { [1] = serve(100), [40] = touch })
+			local t = ReplayTrack.read(buf)
+			local cache = ReplayView.ballCache(t)
+			for k = 2, 80 do
+				local pos = ReplayView.ballAt(cache, k, k, 0, t.frames[k].gameT) :: Vector3
+				expect.vecNear(pos, truth[k] :: Vector3, POS_EPS, `frame {k} = the server's sample`)
+			end
+			local old = Trajectory.positionAt(serve(100), g40)
+			local new = Trajectory.positionAt(touch, g40)
+			expect.truthy(
+				(old - new).Magnitude > 1,
+				"the two paths are far apart on frame 40 (the row can fail)"
+			)
 		end
 	)
 

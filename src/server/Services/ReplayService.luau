@@ -81,6 +81,10 @@ local nextRoundId = 0
 local rigs: Folder? = nil
 local lastPump: number? = nil
 local sampleTotal, sampleMax, sampleCount = 0, 0, 0
+-- Studio-only debug tap (T-087 row 2): while armed, each Sample logs the frame index, game time, ball and roots exactly as
+-- recorded (BotService's order, the real GameClock), and each touch logs its frame index and game time. Bounded.
+local TAP_MAX = 6000
+local tap: { any }? = nil
 local listRemote: RemoteEvent
 local fetchRemote: RemoteEvent
 
@@ -463,7 +467,26 @@ function ReplayService:Sample()
 			samples[l.index] = { cf = root.CFrame, airborne = airborne(l.actor), dive = diving(l.actor, g) }
 		end
 	end
-	r:frame(real, g, samples, BallService:GetPosition())
+	local ballPos = BallService:GetPosition()
+	r:frame(real, g, samples, ballPos)
+	local t = tap
+	if t and #t < TAP_MAX then
+		local roots: { [string]: Vector3 } = {}
+		for _, l in live do
+			local s = samples[l.index]
+			if s then
+				roots[l.key] = s.cf.Position
+			end
+		end
+		table.insert(t, {
+			what = "frame",
+			roundId = r.roundId,
+			k = r:frameCount(),
+			gameT = g,
+			ball = ballPos,
+			roots = roots,
+		})
+	end
 	local dt = os.clock() - t0
 	sampleTotal += dt
 	sampleCount += 1
@@ -572,6 +595,16 @@ function ReplayService:Start()
 				name = kind,
 				value = if traj then traj.p0 else nil,
 			})
+			local t = tap
+			if t and #t < TAP_MAX then
+				table.insert(t, {
+					what = "touch",
+					roundId = r.roundId,
+					k = r:frameCount(),
+					gameT = GameClock.now(),
+					kind = kind,
+				})
+			end
 		end
 	end)
 	BallService.Landed.Event:Connect(function(_pos: Vector3, _isIn: boolean, _side: string, reason: string)
@@ -612,12 +645,25 @@ function ReplayService:Start()
 		--   "list"                 -> the stored headers
 		--   "list" / "fetch" / "state" with (userId, payload) -> the handler's result, as that player sending it
 		--   "cut"                  -> finishes the round being recorded
+		--   "tap" / "untap"        -> arm / disarm the frame + touch tap; "tapped" -> its log (and clears it)
 		local fn = Instance.new("BindableFunction")
 		fn.Name = "ReplayDebug"
 		fn.OnInvoke = function(op: string, userId: number?, payload: any): any
 			if op == "cut" then
 				ReplayService:Cut()
 				return #store.rounds
+			elseif op == "tap" then
+				tap = {}
+				return true
+			elseif op == "untap" then
+				tap = nil
+				return true
+			elseif op == "tapped" then
+				local out = tap or {}
+				if tap then
+					tap = {}
+				end
+				return out
 			end
 			local player = if userId then Players:GetPlayerByUserId(userId) else nil
 			if op == "list" and not player then
