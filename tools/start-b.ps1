@@ -1,14 +1,18 @@
-# Coder B launcher (T-074, PROTOCOL.md "Two Coders"). Started by "Start ProjectNET B.bat".
-# Makes / updates the second clone ..\project-net-b and runs the lane-B Coder loop in it.
-# Coder B never touches Studio or Rojo: this script does NOT start Rojo, the keepalive or Studio.
+# Coder B / Coder C launcher (T-074, T-105; PROTOCOL.md "Two Coders" / "Third Coder").
+# Started by "Start ProjectNET B.bat" (-Lane B) or "Start ProjectNET C.bat" (-Lane C).
+# Makes / updates the lane's own clone ..\project-net-<lane> and runs that lane's Coder loop in it.
+# Coders B and C never touch Studio or Rojo: this script does NOT start Rojo, the keepalive or Studio.
 param(
-    [string]$CloneDir = "",          # default: <parent of this repo>\project-net-b
+    [ValidateSet("B", "C")][string]$Lane = "B",
+    [string]$CloneDir = "",          # default: <parent of this repo>\project-net-<lane lower>
     [switch]$SetupOnly               # clone / update + rokit install, then exit (no loop)
 )
 $repoA = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
-if (-not $CloneDir) { $CloneDir = Join-Path (Split-Path $repoA -Parent) "project-net-b" }
-$host.UI.RawUI.WindowTitle = "Project NET - Coder B (leave open)"
-Write-Host "== Project NET - Coder B launcher ==" -ForegroundColor Cyan
+$parent = Split-Path $repoA -Parent
+$laneLower = $Lane.ToLower()
+if (-not $CloneDir) { $CloneDir = Join-Path $parent "project-net-$laneLower" }
+$host.UI.RawUI.WindowTitle = "Project NET - Coder $Lane (leave open)"
+Write-Host "== Project NET - Coder $Lane launcher ==" -ForegroundColor Cyan
 
 # The same identity Coder A's commits use (no global git config on this PC).
 $GitName  = "Claude Coder"
@@ -24,6 +28,16 @@ if (-not (Test-Path (Join-Path $CloneDir ".git"))) {
 git -C $CloneDir config user.name  $GitName
 git -C $CloneDir config user.email $GitEmail
 
+# .simhost (the sim VM, gitignored; allow_start comes with it): Coder C gets a copy of B's if it has none.
+if ($Lane -eq "C") {
+    $simB = Join-Path (Join-Path $parent "project-net-b") ".simhost"
+    $simC = Join-Path $CloneDir ".simhost"
+    if ((Test-Path $simB) -and -not (Test-Path $simC)) {
+        Copy-Item $simB $simC
+        Write-Host "Copied .simhost from project-net-b."
+    }
+}
+
 Set-Location $CloneDir
 git pull --rebase --autostash
 Write-Host "rokit install (tools for the checks)..."
@@ -35,5 +49,5 @@ if ($SetupOnly) { Write-Host "Setup done ($CloneDir)."; exit 0 }
 Add-Type -Namespace Win32 -Name Power -MemberDefinition '[DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint esFlags);'
 [void][Win32.Power]::SetThreadExecutionState([uint32]"0x80000001")  # ES_CONTINUOUS | ES_SYSTEM_REQUIRED
 
-# The loop from B's own clone: its own lock (coord\coder\loop-b.lock), log (coord\coder\loop-b.log) and window title.
-& (Join-Path $CloneDir "tools\coder-loop.ps1") -Lane B
+# The loop from the lane's own clone: its own lock (coord\coder\loop-<lane>.lock), log (loop-<lane>.log) and window title.
+& (Join-Path $CloneDir "tools\coder-loop.ps1") -Lane $Lane

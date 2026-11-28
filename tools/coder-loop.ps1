@@ -4,12 +4,13 @@
 #
 # Dry run (tests the waits without calling claude or taking the lock), e.g. a forced error that backs off:
 #   powershell -File tools\coder-loop.ps1 -DryRun -PromptFile nope.md -MaxIter 3 -WaitScale 0.05 -Log $env:TEMP\loop-dry.log
-# Lanes (PROTOCOL.md "Two Coders"): -Lane A (default, Studio + Rojo) or -Lane B (no Studio, no Rojo; own lock / log / title).
+# Lanes (PROTOCOL.md "Two Coders" / "Third Coder"): -Lane A (default, Studio + Rojo), -Lane B or -Lane C
+# (no Studio, no Rojo; each with its own lock / log / title).
 param(
-    [ValidateSet("A", "B")][string]$Lane = "A",
+    [ValidateSet("A", "B", "C")][string]$Lane = "A",
     [string]$PromptFile = "tools\coder-prompt.md",
     [int]$MaxIter = 500,
-    [string]$Log = "",                # default: coord\coder\loop.log (A) / coord\coder\loop-b.log (B)
+    [string]$Log = "",                # default: coord\coder\loop.log (A) / loop-b.log (B) / loop-c.log (C)
     [double]$WaitScale = 1,   # multiplies every wait (dry runs only)
     [switch]$DryRun           # no claude call, no lock: a missing prompt -> error, otherwise IDLE
 )
@@ -20,13 +21,21 @@ $IdleSleep      = 120
 $ErrorSleepMin  = 120                  # error backoff: 120 -> 240 -> 480 -> 900 max, reset by WORKED / IDLE
 $ErrorSleepMax  = 900
 $PollEvery      = 20                   # during an idle wait: git fetch this often, wake early on a new Architect commit
-if ($Lane -eq "B") {
-    $Lock  = "coord\coder\loop-b.lock"      # gitignored; holds the PID of the running loop
-    $Title = "Project NET - Coder B (leave open)"
-    if (-not $Log) { $Log = "coord\coder\loop-b.log" }
-    $LaneHeader = "You are Coder B: lane B only (see coord/PROTOCOL.md 'Two Coders'); never call any mcp__Roblox_Studio tool; " +
+if ($Lane -eq "B" -or $Lane -eq "C") {
+    # B and C: the same no-Studio rules; C also stays out of the bot-brain files (PROTOCOL.md "Third Coder").
+    $l = $Lane.ToLower()
+    $Lock  = "coord\coder\loop-$l.lock"      # gitignored; holds the PID of the running loop
+    $Title = "Project NET - Coder $Lane (leave open)"
+    if (-not $Log) { $Log = "coord\coder\loop-$l.log" }
+    $LaneHeader = "You are Coder ${Lane}: lane $Lane only (see coord/PROTOCOL.md 'Two Coders'); never call any mcp__Roblox_Studio tool; " +
         "never run rojo serve / tools\rojo-ensure.ps1 / the keepalive; leave Studio checks as owed (lane A). " +
-        "Claim your task in coord/coder/CLAIMS.md as 'claimed by B'; STATUS entries end the heading with '(Coder B)'."
+        "Claim your task in coord/coder/CLAIMS.md as 'claimed by $Lane'; STATUS entries end the heading with '(Coder $Lane)'."
+    if ($Lane -eq "C") {
+        $LaneHeader += " Lane C rules: coord/PROTOCOL.md 'Third Coder'. Stay out of BotBrain / BotTeam / BotDriver / MatchSim " +
+            "(and BotService's planner calls, tests/MatchSim) unless the task says so; if a lane C task needs a change there, ask in " +
+            "coord/coder/QUESTIONS.md or leave a hook and note it for Coder B. Empty lane: take lane B's next item only if B hasn't " +
+            "claimed it and it needs no Studio; never an [A] item."
+    }
 } else {
     $Lock  = "coord\coder\loop.lock"
     $Title = "Project NET - Coder loop (leave open)"

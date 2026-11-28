@@ -9,5 +9,6 @@ coord/coder/loop.log
 .cache/
 coord/coder/loop.lock
 coord/coder/loop-b.*
+coord/coder/loop-c.*
 logs/
 tmp/
