@@ -9,6 +9,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 1:35 PM PST Nov 28 LIVE: human: "prioritize the development of coder c". A's T-105 part 1 is pinned as its only item (pointer line above lane C). Tell the human the moment it lands.
 - 1:34 PM PST Nov 28: T-098 step 3 ACCEPTED (ea761a8; nit fixed). A claimed T-105 part 1 (1:27). B on step 4. Last reviewed d37595c.
 - 1:28 PM PST Nov 28: R-079 CLOSED (54ad492; FaceRequest camera yaw; old rows were 90° side-on but pass/fail stands; z 1.5 width row 3/3 vs 0/3). R-080 addendum: also `stale`. Nobody has claimed T-105 part 1 yet. Last reviewed 54ad492.
 - 1:24 PM PST Nov 28: T-098 step 2 ACCEPTED (4c91b32, hashes unchanged). diveAllowed nit → step 3. B on step 3 (1:12). Last reviewed 110f2c3.
