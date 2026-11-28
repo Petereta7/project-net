@@ -6278,3 +6278,41 @@ Added to HUMAN.md.
 - **Still owed from T-087:** the one-shot harness A/B, row 2's ball and touch-marker frame check, rows 5–7 (free camera with real input,
   2nd client / lag 0.1, leaver + eviction during a download), and the 2 s buffered start.
 - **Checks:** no `src` change. stylua ✅ · selene ✅ · `lune run tests/run` ✅ · rojo build ✅ (re-run on this commit).
+
+### R-070 + R-074 Studio rows — Pass ✅ (pre-dive kept through the spike, 0 `dropped`, 0 rejections; backups only on off-target sets, 0 `Set stale`); no code change (Coder A)
+One Play Solo session, which I started and stopped. Rojo synced: Studio's `BotBrain` matched `src` byte for byte (74 159 bytes, `backupWorth` /
+`retimeDive` in). `src` @ 00b72ac, the newest `src/` change. BotDebug: `difficulty 1`, `stillpoint auto`, `RecorderDump "clear"`, then
+`mode Bots6 <me> spectate`. **38 rallies, 64 sets.** I worked out the numbers in Studio from the recorder log and BotDebug `stats`.
+
+**R-070 rows**
+- **Pre-dive kept through the spike:** 4 `decision predive` events, each logged in the same frame as the accepted Spike touch (the spike's
+  replan). Each bot's task before that was `base` with a read (`tip` ×3, `cross` ×1). **All 4 ended in an accepted Dive**, 23–41 frames
+  later. `diveAt − t` at the replan was 0.002–0.281 s.
+- **No new rejections:** BotDebug `stats` has **no `rejected_*` counter at all**, so 0 `Dive not_diving` and 0 of any other kind. The server
+  log has no `rejected` lines.
+- **`[NET] Missed reachable ball` with no `dropped`:** `missReachable` 2, both `not_assigned` after a **Block** (slack 0.060 / 0.107). There were
+  **0 `not_assigned:dropped`**; the T-094 Studio table had 2 of 5. The Block-sent kind is what A-061 moved to R-063 / R-069. The other 29 misses
+  were `unreachable`, all from Spikes.
+- **Note, not a bug:** `commitDefence` pre-dives (`preDivePlans` 135) aren't recorded as `decision` events, and BotBrain.keepTask keeps a
+  task without logging it. So the log can't say how many commit-time pre-dives were kept, retimed or replaced at the spike replan. If the
+  Architect wants that share, a `decision` emit in `commitCheck` (as MatchSim does) is a small lane B change.
+
+**R-074 rows (64 sets)**
+- How far each set's contact (`touch` Set) landed from `BotTeam.setterTarget(side)`. The split is clean: **21 on target (0.4–2.2 studs)
+  and 43 off target (13.5–24.0 studs)**, with nothing in between. The set plan's goal was 0.0–0.9 studs from the contact.
+
+  | sets | n | with a `backup` decision |
+  |---|---|---|
+  | on target (≤ 2.2, under BackupOffTarget 8) | 21 | **0** |
+  | off target (≥ 13.5) | 43 | 29 |
+
+  Every backup was planned in the same frame as a set plan. None came without one, so all 29 are setter backups. 14 off-target sets got no
+  backup; this was a spectate run with no human, so the candidate filter (no hitter, no approach this play) leaves nobody. The tight-slack
+  branch never fired on its own: every backup also had off > 8.
+- **0 `Set stale` / `rejected_stale`** (no rejections at all). The T-094 Studio run before R-074 had 12 `Set stale`.
+- **Seen, not chased:** 43 of 64 sets (67 %) were 13+ studs off the setter target, which means most passes are out of system. That's an input
+  for T-096 / T-101, and not something R-074 caused.
+
+- **Console:** server and client have 0 errors and 0 warnings (other than the known asset lines).
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · `lune run tests/run` 74 specs, 851 passed, 0 failed ✅ · rojo build ✅ (no source change).
+- **Next for A:** T-104 part 0 (measure the player's running-jump profile). Claim released.
