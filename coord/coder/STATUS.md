@@ -7415,3 +7415,66 @@ One Play Solo session, which I started and stopped. Rojo was synced: in Edit, St
 - **Checks (no `src/` change):** stylua ✅ · selene 0 / 0 / 0 ✅ · `lune run tests/run` 80 specs, 963 passed, 0 failed ✅ · rojo build ✅.
 - **Next for A:** T-099 part 2 client (after lane C's server part), or T-098 spec 5 decision parity if the Architect puts it first. Claim
   released.
+
+### T-093 — DONE @ 2ade9de (Coder C)
+Fast / slow test tiers, timed; CI split into parallel jobs; the MatchLog cost row no longer fails under load.
+- **1. Measured first** (`lune run tests/run --times`, before any marks; this PC was loaded by the other coders, so expect ~3x the
+  2.5 min the Architect's note had: full suite **447 s**, 80 specs, 951 tests). Per spec file, slowest first:
+
+  | secs | tests | file |
+  |---:|---:|---|
+  | 245.7 | 9 | StillpointAccuracy |
+  | 106.1 | 21 | MatchSim |
+  | 35.2 | 13 | MatchLog |
+  | 14.1 | 7 | AimCommit |
+  | 13.3 | 13 | IdleBreath |
+  | 6.4 | 15 | TeamDefence |
+  | 6.0 | 21 | SimSweep |
+  | 4.6 | 11 | HeatMap |
+  | 3.5 | 37 | PoseMath |
+  | 2.2 | 9 | Replay |
+  | 1.4 | 27 | BotDriver |
+  | ≤ 1.1 each | 768 | the other 69 files (sum ≈ 9 s) |
+
+  10 slowest tests: StillpointAccuracy map = 240-chord reference 113.2 s · StillpointAccuracy bot blocker rising 38.7 · R-050 scan + rising
+  blocker 37.7 · MatchSim T-083 6v6 max 100 rallies 36.9 · R-050 scan fixed blocker 28.2 · MatchSim CI 200 rallies 20.1 · MatchSim T-094
+  stillpointChance 0 17.3 · StillpointAccuracy frozen rising blocker 16.2 · AimCommit sim row 13.7 · IdleBreath arm flare 13.1.
+- **2. Tiers** (`tests/run.luau`): `test(name, fn, { slow = true })`.
+  - `--fast` = everything not marked slow; `--slow` = only the marked ones; no flag = **everything** (CLAUDE.md's check, unchanged).
+  - `--shard k/n` takes every n-th test of the chosen tier, so the shards 1..n cover it exactly once.
+  - `--times` prints each test's time, the per-file table and the 10 slowest.
+  - The substring filter works with every flag. Unknown flags and a bad `--shard` are errors.
+  - **Guard:** a spec file whose tests are *all* marked slow fails the run, in every tier. So every file keeps a fast smoke test.
+  - **Slow split (24 tests, 7 files; each file keeps fast tests):**
+    - StillpointAccuracy: 6 of 9 (both R-050 scans, map = 240-chord reference, map = reference with grounded receivers, frozen rising
+      blocker, bot blocker rising).
+    - MatchSim: 7 of 21 (CI 200 rallies, CI 50 at 30 fps, CI 50 at 144 fps, T-083 6v6 max, T-094 stillpointChance 0, R-053 / T-089 latency,
+      T-090 defence reads).
+    - MatchLog: 7 of 13 (round-trip, CI 6v6 cost row, 50-rally 30 / 60 / 144, altered log, T-094 miss events, R-070 regression,
+      R-074 / R-065).
+    - AimCommit: the sim row. IdleBreath: arm flare. TeamDefence: attack aim temperature. HeatMap: the recorded-match row.
+  - **No test removed, skipped or weakened.** The only assertion change is 3b below. `--fast` 927 + `--slow` 24 = the full 951.
+- **Fast tier: 24.8 s** on this PC under the same load (target ≤ 30 s ✅). It was 32 s before I also moved the "altered log" row, which
+  builds the cached 6v6 match by itself when the round-trip row isn't run first. Full suite after: 466 s (same load, same 951 tests).
+- **3. CI** (`.github/workflows/ci.yml`): job `checks` = stylua, selene, `--fast --times`, rojo build, analyze.sh. Job `slow-tests` = a
+  3-shard matrix (`--slow --shard k/3 --times`, `fail-fast: false`) in parallel with it. Each job uploads its own matchlogs artifact. The
+  YAML parses (checked with Lune's serde).
+  - I used 3 shards, not 1, because the slow tier is ~95 % of the time. One slow job would barely beat today's wall time.
+  - Local slow shards, run side by side: 88 / 190 / 107 s, 8 tests each. Shard 2 holds the 91 s reference-map row. Expected CI wall time ≈
+    the slowest shard + ~30 s setup, so roughly 1–1.5 min vs ~2.5 min before. Cost: 3 extra job setups, ~1.5 runner-min more per run
+    (T-103 cares about minutes). Easy to drop to `[1, 2]` if minutes matter more than wall time.
+  - **CI wall time before / after: owed.** Actions is blocked (free minutes used up, repo private) until Dec 1. It goes in the first green
+    run's STATUS line.
+- **3b. MatchLog CI timing row:** moved to the slow tier. The bound is 12 → 30 ms / event, a catastrophe guard. Luau's `os.clock` is wall
+  time and Lune has no CPU clock, so a CPU-time bound isn't available. 30 ms is ~3.5x the 8.5 ms seen in the full suite, and still catches
+  an O(n²) or per-frame deep copy. The 0-mismatch `expect.equal`s are unchanged.
+- **4. (optional) setup caching:** not done. MatchLog already caches `match6()`, and the other slow rows each run a different match.
+- **Pass:**
+  - Fast tier time: 24.8 s (full before 447 s / after 466 s, under load). CI: owed (billing).
+  - The split is listed above.
+  - Broken shared module: `Trajectory.positionAt` drag branch `p0.Z + v0.Z * reach` → `-`, one line. `--fast` **failed: 25 tests, exit 1,
+    20.8 s** (BotDriver, …). Reverted with `git checkout -- src/shared/Trajectory.luau`; the diff is clean.
+- **Checks:** stylua ✅ · selene 0 errors ✅ · `lune run tests/run` 80 specs, 951 passed, 0 failed (466 s) ✅ · `--fast` 927 passed (24.8 s) ✅
+  · rojo build ✅. analyze.sh not run: no `src/` change.
+- **Proposal → Q-028:** a local parallel full run using the shards.
+- **No `src/` change**, so no Studio rows.

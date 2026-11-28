@@ -403,3 +403,14 @@
   client request ("entries the server never covered stay client-requested") and don't resolve on the server sample, which can make false
   wipes. At 0.2 one-way lag a deep spike then simply can't be blocked. That's the rewind budget doing its job, not a resolve bug. Lane B (TouchService / Config).
   Until answered I'm treating lag 0.2 as out of the R-073 target. No code change.
+
+### Q-028 — (T-093, Coder C) run the full local check as parallel shards?
+- The full `lune run tests/run` takes ~7.5 min on the shared PC while three coders run, and each coder runs it ≥ 2x per iteration.
+- T-093's `--shard k/n` covers the tier exactly once. Three processes side by side finished the slow tier in 190 s (the slowest shard),
+  vs ~430 s in one process.
+- **Proposed answer:** a small `tools/test_all.luau` that runs `--fast` plus `--slow --shard k/3` as 4 Lune processes, prints each one's
+  summary, and exits 1 if any fails. That's the same 951 tests in ~3.5 min instead of ~7.5.
+  - CLAUDE.md's "`lune run tests/run`" would then read "or `lune run tools/test_all`". That's the human's / Architect's call, since the
+    Coder doesn't own CLAUDE.md.
+  - Downside: 4 processes load the PC more for a short time (rule 6b), but fewer total minutes than one long run.
+- I won't build it until it's answered. Lane C, small.
