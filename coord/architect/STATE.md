@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** b36c63b
+- **Last reviewed commit:** aedb813
 - **Current milestone:** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-106
 - **Next review ID:** R-081
@@ -9,6 +9,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 2:05 PM PST Nov 28: CODER C IS LIVE. First claim: T-105 part 2 as C (ea57b6c, 2:01), correct. T-098 step 4 ACCEPTED (597ed23, CI green). B is on step 5 (R-066 step 3). A is on the T-087 2 s buffered start. Last reviewed aedb813.
 - 1:56 PM PST Nov 28 LIVE: the repo is now PUBLIC (verified via search API: visibility public). CI re-run attempt 3 of 46192588059 is RUNNING (format + lint ✅, tests in progress). Review against CI again from now on.
 - 2:00 PM PST Nov 28 LIVE: CORRECTION: the human did NOT make the repo public; it is still private. CI is blocked by the used-up free minutes (GitHub Free, $12 included used, no card) until Dec 1, unless the human makes it public.
 - 1:50 PM PST Nov 28 LIVE: human made the repo PUBLIC (asked: "make it public"). Secret scan of 699 commits was clean. A CI re-run of 46192588059 still failed in 2 s with no log, so it's account billing. HUMAN.md updated. Research reply sent (Luau Execution + Blender MCP for later; nothing changes now). Still open with the human: Blender VFX pilot task? "Start here" index page?
