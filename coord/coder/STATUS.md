@@ -7207,3 +7207,47 @@ Client `IncomingReplicationLag` was set back to 0 before Stop.
   Stillpoint, and there are no new rejections.
 - **Next for B:** T-098 step 5 (R-066 step 3: take-off / dive / press at the planned instant inside the frame, in the driver), then
   T-090 part 9. Claim released for step 4.
+
+### T-105 part 2 — DONE in code @ c20259c (shared sim VM; live check owed) (Coder C)
+- **(a) Own worktree per run:** each `--host` run has a run id `<sha>-<ms>-<rand>`. Its remote script fetches into `SimSweep.REMOTE_DIR`
+  (`git -C`, never `cd` / `checkout` there), then `git worktree add --detach /home/sim/runs/<id> <sha>`. It runs in that worktree, and an
+  EXIT trap removes it (`worktree remove --force` + `rm -rf` + `prune`). The remote output is `/home/sim/runs/<id>.out`, outside the worktree,
+  so a retry's `--resume` still finds the first attempt's logs. The tar, script and params names in `/tmp` carry the run id, so two sweeps of
+  the same seeds / tag no longer overwrite each other's files. The local output default is unchanged (`.cache/sweeps/<sha>/<tag>-remote`).
+- **(b) VM-wide flock:** `exec 9>/home/sim/leases/.sweep.lock`. On `flock -n` failure it prints "sim_sweep: waiting for another sweep
+  (VM-wide lock)" and then blocks. The lock is taken before the fetch, so fetch / worktree add never race either.
+- **(c) Leases:** a new `SimSweep.ctlScript(id)` is uploaded and run as `sim` (`lease | mark | unmark | release`, under `flock` on
+  `leases/.lease.lock`).
+  - `withVm` takes the lease once the VM is up. `startVm` writes the marker `leases/.sweep-started` once a sweep has started the VM.
+  - The remote script writes its PID into the lease and clears it to 0 on exit, which refreshes the mtime.
+  - On every exit, `release` drops this run's lease, worktree, output and /tmp files. It then prints `lease <id> <age> <alive>` for every
+    other lease, plus `marker 0|1` and `end`.
+  - `SimSweep.stopDecision` (pure) then decides:
+    - any live lease → keep the VM running and log why;
+    - else, marker or this run started it → `unmark`, then stop;
+    - else → keep it (human-started).
+  - **Live** = PID alive, or written within 3 h (`LEASE_STALE_S`). This is the spec's rule: stale = older than 3 h *and* no live PID. It also
+    covers a run that sits between remote steps (a 20 s retry wait, the scp back), when no script is running.
+  - If the release can't be read (ssh failed, or the output has no `end`), it falls back to R-078: stop only what this run started.
+  - `--no-stop` keeps the marker, so the next sweep out stops the VM.
+- **Rows (tests/SimSweep.spec, stub `Runner.ctl`):**
+  - The remote script uses a worktree, contains no `checkout` and no `cd REMOTE_DIR`, writes the lease before the lock, takes the lock before
+    the fetch, and prints the queue message. It refuses an unsafe run id.
+  - ctlScript / parseRelease: CRLF handled, ssh banner ignored, no `end` → nil.
+  - My lease only → stop (and unmarked first).
+  - Another live lease (PID alive at 5 h; or no PID at 60 s) → no stop, and the marker is kept.
+  - Only a stale lease → stop.
+  - Human-started VM → no stop.
+  - Marker set + the other run gone → stop.
+  - A/B overlap: B leaves first → no stop; A leaves last → exactly 1 stop.
+  - Unreadable release → R-078 fallback.
+  - **Mutation checks (3 of `leaseLive`):** `alive` only, age only, always live. Each fails ≥ 1 row.
+  - The generated remote and ctl scripts pass `bash -n`.
+- **Checks:** stylua ✅ · selene 0 errors ✅ · `lune run tests/run` 80 specs, 951 passed, 0 failed ✅ · rojo build ✅ · analyze.sh: only the
+  known GetRankInGroupAsync warning ✅.
+- **Owed — live check, not run:** two overlapping `--host` sweeps of 10 matches (B's and C's clones). Both hashes must equal the same seeds run
+  alone, and the VM must be stopped exactly once, at the end. I didn't run it because B's claim (T-098 step 5) may be using the VM right now,
+  and B's clone still has the old checkout-moving script until it pulls c20259c. A pre-c20259c sweep and a new one would still break each
+  other. Proposal: run it once both clones are past c20259c and B reports no sweep running, either by me in a later iteration or by B.
+  Not exercised on a real VM yet: the ctl script's `stat -c %Y` / `kill -0` on the VM image, and `git worktree` on the VM's git version.
+- **No `src/` change**, so no Studio rows.
