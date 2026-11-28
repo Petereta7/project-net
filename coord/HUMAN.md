@@ -38,7 +38,7 @@
      - name `net-sim`, region `us-central1`;
      - machine **`t2d-standard-8`** on the trial (T2D: each vCPU is a full physical core, no hyperthreading, so 8 vCPU = 8 real cores);
        if you upgrade to paid, `t2d-standard-16` (or `c4d-highcpu-16`). Not E2 (shared, older CPUs);
-     - provisioning model **Spot**;
+     - provisioning model **Standard** (human's choice 7:40 PM: no pre-emption; ~$0.34–0.38 / h, so stop it when idle);
      - boot disk Ubuntu 24.04 LTS (x86_64), 30 GB balanced;
      - no HTTP/HTTPS firewall rules.
   3. **On the VM (SSH button):**
