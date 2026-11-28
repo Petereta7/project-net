@@ -6142,7 +6142,7 @@ Added to HUMAN.md.
   - Step-1 leftovers unchanged: 2 s buffered start, menu touch count, Pass rows 2 and 5–8.
 - **Checks:** stylua ✅ · selene 0/0/0 ✅ · analyze.sh ✅ (only the known PlaceOwner deprecation) · `lune run tests/run` 73 specs, 837 passed, 0 failed ✅ · rojo build ✅; re-run after the rebase onto 5a98fdd: same
 
-### T-091 — DONE @ 7deaeeb (Coder A)
+### T-091 — DONE @ 442a4f5 (Coder A)
 - **How (spec item 2): local writes to the server rig's root**, not a clone. `BotLocomotion` records each replicated root CFrame with its
   receive time (`GameClock.localNow`, so a freeze holds) and writes the root to `BotInterp.sample(now − Anim.BotRenderDelay)`.
   Our own writes are told apart from replicated ones by comparing `root.CFrame` with the value read back right after our last write.
@@ -6182,4 +6182,4 @@ Added to HUMAN.md.
     smoothness. Human feel check: watch a bot run in Bots6 spectate.
 - **Checks:** stylua ✅ · selene 0/0/0 ✅ · analyze.sh ✅ (only the known PlaceOwner deprecation) · `lune run tests/run` 74 specs,
   846 passed, 0 failed ✅ · rojo build ✅. CI is down (billing), so the local checks are the gate.
-- **Commits:** 9c3d8cb (BotInterp + wiring + tests), 7deaeeb (PreAnimation repeat).
+- **Commits:** e0a0d5c (BotInterp + wiring + tests), 442a4f5 (PreAnimation repeat).
