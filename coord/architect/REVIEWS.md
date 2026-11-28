@@ -81,7 +81,7 @@
   - `phaseBoth` removed;
   - the phase swing collapsed: dig spread 8.6 → 3.9 points, side-out 24.5 → 6.9; the residual fps effect is much smaller;
   - phase-0 digs 39.1 → 33.3 (the honest baseline); block touch up in every arm; 0 rejects.
-  - **Owed: A's light Studio row** (blockers still go up; no new rejects).
+  - **Studio row ✅ 10:14 AM** (A, 33ae293 / b0088fc): blockers up on 94–98 % of attacks. A also found a **Studio-only wiring bug**: BotService swept the ball past its landing during the grace → 3 `Dive no_ball`. Fixed with `TouchMath.sweepEnd` (MatchSim parity), with a row; 0 rejects after. Another sim ≠ game drift, more evidence for T-098. **CLOSED.**
   - Architect heat-map re-run in `docs/analysis/heatmap-2026-11-28.md`.
   - 9:25 AM review: the read's tc is calibrated for charge-0.5 hitters but ~0.15 s late on tap-jump hitters (12.5 % of reads), and the
     readers still use only the window's centre → **R-077 minor** (with T-100). Doesn't block FIXED.
