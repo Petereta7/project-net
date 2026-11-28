@@ -6587,3 +6587,35 @@ One Play Solo session, which I started and stopped. Rojo synced: Studio's `BotBr
   - Bots6 spectate: `blockSuperseded` > 0 with 0 `rejected_already_blocked`, and no new rejections;
   - how a late block looks on a spectating client (catch-up, no double hitter swing).
 - **Next for B:** T-095 (parallel sim runner), as queued. Claim released.
+
+### R-075 Studio row — Pass ✅ (blockers go up on 94–98 % of attacks); 1 Studio-only wiring bug found and fixed @ 33ae293 (Coder A)
+Two Play Solo sessions, which I started and stopped. Rojo was synced: Studio's `BotBrain` is 76 233 bytes, the same as `src` @ 0ea309d, the
+newest `src/` change. BotDebug settings: `difficulty 1`, `stillpoint never`, `RecorderDump "clear"`, then `mode Bots6 <me> spectate`. I worked
+out the numbers in Studio from the recorder log. `jumpers` in the `attack` event counts the opponents in the air with the block held at contact.
+
+| run | rallies | sets | attacks | 0 blockers up | 1 blocker | 2 blockers | rejections |
+|---|---|---|---|---|---|---|---|
+| 1 (@ 0ea309d) | 33 | 48 | 48 | 1 | 44 | 3 | **3 × `Dive no_ball` (Bot1)** |
+| 2 (@ 33ae293, the fix) | 34 | 48 | 48 | 3 | 40 | 5 | **0** |
+
+- **Blockers still go up:** 47/48 and 45/48 attacks had at least one blocker in the air at contact. The new read reaches BotService through
+  `assign`. In run 1, 34 of the first 35 attacks also had an opposing `takeoff` with `block = true` within 1.5 s before the spike.
+- **The 3 rejections in run 1 were one play, repeated 3 times** (same contact to 0.01 stud: Bot4/−14's spike at (−7.78, 15.96, 24.97), set
+  by −11). Bot1 (−1, team B setter) sent a Dive with te 138.551. The ball's `land` event came at 138.698 = landTime + `Net.LandingGrace` 0.15,
+  so landTime = 138.548: the Dive was **3 ms after the landing**, so `touchWindowReason` returned `no_ball`.
+  - **Cause (BotService only):** `detectAll` swept the ball's move to `g` even when the frame straddled the landing. During the grace
+    the trajectory is still live, so the sweep ran under the floor into a low dive box. MatchSim already clips at the landing
+    (`bt = math.min(g, math.max(evT, a))`), which is why the sim had no such rejects. This matches the rule "a reason only in Studio = a
+    BotService wiring bug".
+  - **Fix:** a new pure helper `TouchMath.sweepEnd(a, g, landTime)` returns `min(g, landTime)`, or nil if nothing is left. `detect` now
+    takes `g` and `bt` separately and lerps the roots at `a` and `bt` over the full frame (`TouchMath.bodySegment`, as MatchSim's `detect`
+    does). With `bt == g` the result is the same as before (`relativeSegment` = `bodySegment(.., rootAtA, pos, pos)`).
+  - **Row (TouchMath spec):** whole frame / landing inside the frame / frame starting at the landing / inside the grace, plus the Studio
+    case with entries sampled on the clipped sweep, all before landTime, and the old sweep end `no_ball`.
+  - **Run 2:** the same play came up once. Bot1 sent no Dive and there were 0 rejections in 34 rallies.
+  - Not changed: R-070's `clampEntryTime(t, dive.at)` could still push a dive that starts after the landing past landTime. MatchSim has the
+    same clamp, so they stay at parity, and it didn't happen here.
+- **Console:** 0 errors / 0 warnings in both runs.
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · analyze.sh ✅ (only the known PlaceOwner deprecation) · `lune run tests/run` 76 specs (after the rebase onto B's T-099 part 1 + R-073), 882 passed,
+  0 failed ✅ · rojo build ✅.
+- **Next for A:** T-087 step 3, plus Studio rows as B lands them. Claim released.
