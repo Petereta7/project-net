@@ -804,6 +804,17 @@ function TouchMath.touchWindowReason(t: number, t0: number, landTime: number, is
 	return nil
 end
 
+-- R-075 Studio row: the end of a frame's touch sweep [a, g] on a live trajectory that lands at `landTime`: the sweep
+-- stops at the landing (during Net.LandingGrace the trajectory is still live, but past landTime the path runs under
+-- the floor). nil = nothing left to sweep this frame. BotService; MatchSim clips inline (also at net / tape events).
+function TouchMath.sweepEnd(a: number, g: number, landTime: number): number?
+	local bt = math.min(g, landTime)
+	if bt <= a then
+		return nil
+	end
+	return bt
+end
+
 -- T-021: the receive box tilt in degrees, signed: +BoxTiltFromFlat if BoxTiltFrontUp (front edge higher), else minus.
 function TouchMath.receiveTiltDegrees(): number
 	local r = Config.Receive

@@ -1458,18 +1458,29 @@ local function stepBody(b: Body, gPrev: number, g: number)
 	sendAction(b, g, nil)
 end
 
--- Touch detection (like a client: current root, tolerance 0) over the ball's move [a, bt] of the frame [gPrev, bt].
--- R-046: the move is taken relative to the body (TouchMath.relativeSegment), the root at `a` lerped on the frame.
-local function detect(b: Body, traj: Traj, gPrev: number, a: number, bt: number): (string?, number?)
+-- Touch detection (like a client: current root, tolerance 0) over the ball's move [a, bt] of the frame [gPrev, g]
+-- (bt <= g: the sweep stops at the landing, as MatchSim's). R-046: the move is taken relative to the body
+-- (TouchMath.bodySegment), the roots at `a` and `bt` lerped on the frame, in the end-of-frame body frame.
+local function detect(
+	b: Body,
+	traj: Traj,
+	gPrev: number,
+	g: number,
+	a: number,
+	bt: number
+): (string?, number?)
 	local root = rootCF(b.pos, b.facing)
 	local zone = PlayerStateService:GetZoneMultipliers(b.bot)
 	local mult = if zone then zone.hitbox else 1
-	local span = bt - gPrev
-	local rootAtA = if span > 1e-9 then b.prevPos:Lerp(b.pos, math.clamp((a - gPrev) / span, 0, 1)) else b.pos
-	local from, to = TouchMath.relativeSegment(
+	local span = g - gPrev
+	local function rootAt(t: number): Vector3
+		return if span > 1e-9 then b.prevPos:Lerp(b.pos, math.clamp((t - gPrev) / span, 0, 1)) else b.pos
+	end
+	local from, to = TouchMath.bodySegment(
 		Trajectory.positionAt(traj, a),
 		Trajectory.positionAt(traj, bt),
-		rootAtA,
+		rootAt(a),
+		rootAt(bt),
 		b.pos
 	)
 	local press = b.press
@@ -1779,17 +1790,21 @@ local function requestFor(b: Body, kind: string, te: number, traj: Traj): Types.
 end
 
 local function detectAll(gPrev: number, g: number)
-	local traj = BallService:GetLiveTrajectory()
-	if not traj then
+	local traj, landTime = BallService:GetLiveTrajectory()
+	if not traj or not landTime then
 		return
 	end
 	local a = math.max(gPrev, traj.t0)
-	if g <= a then
+	-- R-075 Studio row: no sweep past the planned landing. During Net.LandingGrace the trajectory is still live,
+	-- and a sweep to `g` saw the ball under the floor in a low dive box, so the bot sent a Dive at t >= landTime
+	-- (rejected no_ball). MatchSim stops at the landing too (TouchMath.sweepEnd).
+	local bt = TouchMath.sweepEnd(a, g, landTime)
+	if not bt then
 		return
 	end
 	for _, b in bodies do
 		if not b.passive or b.air then
-			local kind, te = detect(b, traj, gPrev, a, g)
+			local kind, te = detect(b, traj, gPrev, g, a, bt)
 			if kind and te then
 				b.sent[kind] = true
 				if kind ~= "Block" and kind ~= "Dive" then

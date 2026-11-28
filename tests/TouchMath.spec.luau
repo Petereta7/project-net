@@ -455,6 +455,40 @@ return function(test)
 		expect.equal(TouchMath.rewindTime(200, 100), 100, "future claim clamped to now")
 	end)
 
+	test(
+		"R-075 Studio row: a touch sweep stops at the landing (no Dive at t >= landTime in the grace)",
+		function()
+			expect.equal(
+				TouchMath.sweepEnd(10, 10 + 1 / 60, 12),
+				10 + 1 / 60,
+				"frame before the landing: whole frame"
+			)
+			expect.equal(
+				TouchMath.sweepEnd(11.99, 12.005, 12),
+				12,
+				"landing inside the frame: stops at landTime"
+			)
+			expect.equal(TouchMath.sweepEnd(12, 12 + 1 / 60, 12), nil, "frame starts at the landing: nothing")
+			expect.equal(TouchMath.sweepEnd(12.05, 12.07, 12), nil, "in the grace: nothing")
+			-- The Studio case: a spike's frame straddles landTime; every sampled entry time on the clipped sweep is
+			-- before the landing (only an entry exactly at landTime, fraction 1, is rejected), and the unclipped end is not.
+			local landTime, frameA, frameG = 138.548, 138.540, 138.5567
+			local bt = TouchMath.sweepEnd(frameA, frameG, landTime) :: number
+			for i = 0, 9 do
+				local te = TouchMath.entryTime(frameA, bt, i / 10)
+				expect.truthy(
+					TouchMath.touchWindowReason(te, 138.398, landTime, 138.398) ~= "no_ball",
+					`entry {i}/10`
+				)
+			end
+			expect.equal(
+				TouchMath.touchWindowReason(frameG, 138.398, landTime, 138.398),
+				"no_ball",
+				"the old sweep end"
+			)
+		end
+	)
+
 	test("R-004: a touch before the trajectory was issued is stale (first valid touch wins)", function()
 		expect.equal(TouchMath.touchWindowReason(10.1, 10.0, 12, 10.2), "stale", "t between t0 and issuedAt")
 		expect.equal(TouchMath.touchWindowReason(10.25, 10.0, 12, 10.2), nil, "t after issuedAt")
