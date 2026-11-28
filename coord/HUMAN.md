@@ -2,6 +2,7 @@
 
 ## Needs human action
 <!-- Agents: append `- [ ] (T-### / who) what you need` here. Human: tick it when done. -->
+- [ ] (T-105 / Architect, 1:20 PM Nov 28) **Coder C: nothing to do yet.** Coder A or B builds the launcher (`Start ProjectNET C.bat`) first. When it lands, a line here will say "double-click `Start ProjectNET C.bat` once". It opens a third window you leave open, like B's. It uses more Claude usage, and it never touches Studio.
 - [ ] (T-044/T-045 / Coder) 2-player Studio test (Test → Clients 2): watch the other player's stance, dip, set, spike, block, dive (does the dive lie on the floor, not float/sink?) and recharge. Also: restarting Studio would fix the half-rendered captures ("Assistant plugin version changed").
 - [ ] (R-006/R-007 / Coder) Studio is open but the **Rojo plugin isn't connected**: the place still has old scripts (`Receive.HitboxRadius`, no T-021 box). `rojo serve` is running on :34872. Please click Connect in the Rojo plugin so the R-006/R-007 playtest (side capture of the slab, 5 receives, 5 sets) can run next iteration.
 

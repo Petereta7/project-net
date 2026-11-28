@@ -92,3 +92,15 @@ Two Coder loops run at the same time on the human's PC, each in its **own clone*
   `TuneList.luau`, `coord/coder/STATUS.md`) are resolved by the Coder whose push failed — keep both sides' additions, re-run the full checks,
   then push. Never force-push.
 - STATUS.md entries start with the lane: `### T-### — DONE @ sha (Coder B)`.
+
+## Third Coder (human, 2026-11-28 1:20 PM PST: "sure lets try it out")
+- **Coder C** (`C:\Users\Ahmet\Documents\project-net-c`, started by `Start ProjectNET C.bat`, built in T-105): the **same rules as Coder B**. It never
+  touches Studio MCP and never runs or restarts Rojo. Its Studio rows are left as "owed (lane A)".
+- **Lane C** = work that stays **out of the bot-brain files**, so B and C don't edit the same code: networking / trust, server touch rules,
+  the player's own mechanics, test infrastructure, tools. Coder C does **not** edit `BotBrain`, `BotTeam`, `BotDriver`, `BotService`'s
+  planner calls or `tests/MatchSim` unless its task says so. If a lane C task needs a change there, it asks in QUESTIONS.md, or leaves a
+  hook and notes it for B.
+- **Empty lane:** Coder C may take lane B's next item only if B hasn't claimed it and it needs no Studio. It never takes an `[A]` item.
+- **Claims and STATUS** work as for A / B, with the letter C: `T-### claimed by C @ <time>`, `### T-### — DONE @ sha (Coder C)`.
+- **The sim VM is shared** (T-105 part 2): until that part is accepted, only Coder B uses `sim_sweep --host`. Coder C runs local sweeps of ≤ 20
+  matches and lists bigger ones as owed.
