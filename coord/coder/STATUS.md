@@ -5808,3 +5808,68 @@ too much to move through MCP.
   rotation are near-deterministic. That's worth knowing for T-085 self-play variety, but it isn't a bug.
 - **Checks:** stylua ✅ · selene 0 / 0 / 0 ✅ · `lune run tests/run` 68 specs, 795 passed, 0 failed ✅ · rojo build ✅ (no source change).
 - **Next for A:** R-072 (the delayed-looking ball on a spectating client), then R-056 + R-057.
+
+### R-066 step 1 — DIAGNOSIS DONE @ 9f03434 (Coder B)
+Most of the phase swing comes from the `phase=` knob itself, not from the bots. `gridPhase` shifts only the hitter's
+`planAttack` grid. The defence's `predictedAttack` (BotBrain ~1064) re-runs the same planner at phase 0. So at phase 0 the
+blockers and readers know the hitter's planned contact time *exactly* (same planner, same `now`), and any nonzero phase
+takes that foresight away. With the prediction given the same phase, phase 0 numbers come back.
+- **New:**
+  - `tests/PhaseDiag.luau` (pure) + `tests/PhaseDiag.spec` (4 rows). Per spike it pairs the hitter's last `attack` plan and
+    records: the grid index k, charge, set → contact, spike speed, jump start − jumpAt, contact − contactAt. It also records
+    pre-dive / dive start − diveAt.
+  - `tools/phase_diag <dir>...` prints one block per arm. The arms are in `tools/r066_arms.txt`.
+  - Diagnostic option `phaseBoth` (MatchSim / MatchRecord header / `match_record phaseboth=1`): the defence's
+    `predictedAttack` uses the same gridPhase (`World.predictPhase`; nil = unchanged, so all existing logs and tests are
+    the same).
+- **Results** (20 × set, seeds 8500–8519, difficulty 1, 60 fps unless noted; all four `phaseboth` arms are AimCommit 0.15
+  except one AimCommit 0 row at +1/60):
+
+  | arm | dig % | kill % | side-out % | grid k = 19 / 20 | 140-speed spikes | contact err |
+  |---|---|---|---|---|---|---|
+  | AC 0, phase 0 | 33.6 | 63.5 | 49.8 | 10 / 64 % | 87 % | 13.3 ms |
+  | AC 0, +1/240 | 30.5 | 67.0 | 57.4 | 37 / 36 % | 89 % | 9.2 ms |
+  | AC 0, +1/120 | 28.8 | 69.2 | 63.0 | 55 / 20 % | 90 % | 5.0 ms |
+  | AC 0, +1/60 | 30.3 | 66.5 | 59.3 | 69 / 7 % | 91 % | 13.3 ms |
+  | AC 0, +1/60 **phaseboth** | **36.3** | 59.9 | **50.1** | 65 / 5 % | — | 13.3 ms |
+  | AC 0.15, phase 0 | 37.5 | 58.5 | 40.3 | 12 / 64 % | 89 % | 13.3 ms |
+  | AC 0.15, +1/240 | 30.7 | 66.6 | 55.6 | 37 / 35 % | 88 % | 9.2 ms |
+  | AC 0.15, +1/120 | 26.5 | 70.4 | 65.8 | 55 / 19 % | 90 % | 5.0 ms |
+  | AC 0.15, +1/60 | 24.9 | 72.4 | 65.6 | 68 / 9 % | 91 % | 13.3 ms |
+  | AC 0.15, +1/240 **phaseboth** | **38.3** | 58.5 | **41.6** | 42 / 33 % | — | 9.2 ms |
+  | AC 0.15, +1/120 **phaseboth** | **37.9** | 59.0 | **43.8** | 56 / 18 % | — | 5.0 ms |
+  | AC 0.15, +1/60 **phaseboth** | **34.8** | 60.3 | **47.9** | 69 / 6 % | — | 13.3 ms |
+  | AC 0, 30 fps | 28.7 | 68.7 | 63.9 | 62 / 11 % | — | 13.3 ms |
+  | AC 0, 144 fps | 28.4 | 69.0 | 60.6 | 0 / 78 % | — | 0.8–6.4 ms |
+  | AC 0.15, 30 fps | 39.8 | 57.5 | 38.9 | 65 / 9 % | — | 13.3 ms |
+  | AC 0.15, 144 fps | 30.1 | 65.5 | 54.9 | 0 / 80 % | — | 0.8–6.4 ms |
+
+- **What does not explain the swing:**
+  - **Plan choice:** charge is 0.5 in 90–100 % of spikes in every arm. 140-studs/s spikes are 87–91 % in every arm. The
+    grid-k share moves smoothly with phase, because the planner keeps the same earliest feasible *absolute* tc. Set →
+    contact means are 1.013–1.031 s. Step 2's "first feasible" brittleness is real but small.
+  - **Contact quantization:** contact − contactAt is a constant per phase (first frame ≥ tc). Phase 0 and +1/60 have the
+    same 13.3 ms but the biggest dig gap, so this is not the cause.
+  - **Jump / pre-dive timing:** jump start error ≤ 1 frame. Pre-dive start error mean 6.5–10.5 ms, max 1 frame, with no
+    phase pattern.
+  - **Miss reasons (T-094):** reachable misses are 3.8–6.7 % in every arm, almost all `not_assigned` (R-070). The dig
+    gap is not in the misses; it is in where the defence stands and when it pre-dives.
+- **What is left: a real frame-rate effect.** At phase 0 the prediction is still exact, yet 144 fps gives dig 28–30 % /
+  side-out 55–61 %, against 34–38 % / 40–50 % at 60 fps. 30 fps goes opposite ways for AC 0 and AC 0.15. The cause is
+  probably step 3's suspects (actions at the first frame ≥ the planned instant, and the `read` / replan cadence per
+  frame), plus noise: per-match side-out ranges are about 30 points wide. Not yet found.
+- **Read for the Architect:**
+  - (a) The "+1/60" row as defined measures *loss of the defence's oracle foresight*, not a frame bug. Phase 0 is the
+    optimistic outlier. Studio has the same oracle, because BotService runs the same planner for both teams.
+  - (b) Proposal: phase-averaged headline numbers (step 4) should shift both the hitter and the prediction, or else the
+    defence should predict with a noisy tc on purpose (a realistic read). That's a design choice; I'll put it in Q-024
+    if you want it asked.
+  - (c) Step 3 (actions inside the frame) remains the lead for the fps effect, in BotDriver (T-098).
+  - (d) Step 5's pooled bootstrap test is needed before calling any ±5 result.
+- **Note:** the non-pre-dive "dive err" rows are unreliable (n ≤ 26; a receive task's diveAt is replaced on replan) and
+  are not used above.
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · `lune run tests/run` 70 specs, 805 passed, 0 failed ✅ · rojo build ✅ ·
+  `tools/analyze.sh` 0 TypeErrors (1 existing DeprecatedApi warning) ✅ · `match_replay` of a `phaseboth` log OK
+  (0 mismatches) · 0 invariant failures in 320 matches. Sims ran before the test suite, not at the same time (rule 6b).
+- **Studio:** none needed (sim-only diagnosis).
+- **Next for B:** R-070 + R-074 (folds R-065). Claim released.
