@@ -1,0 +1,318 @@
+--!strict
+-- BotDriver (T-098): the bot body, shared by the headless sim (tests/MatchSim) and the game (BotService), so the
+-- sim's numbers come from the same code the game runs. Pure: everything a driver does differently (stamina
+-- bookkeeping, sending, recording, the serve toss) goes through an `Adapter` of hooks, built once per body by
+-- its driver.
+--
+-- Step 1: `stepBody`, one frame [gPrev, g] of a body: land / fly an arc, run a dive, move toward the task's goal
+-- (or run up), start the jump charge, take off, dive, toss, start / expire the touch press. (commitAims,
+-- commitCheck and the replan move here in later steps.)
+--
+-- Where the two old copies differed, this is what both drivers now do (one rule each, the game's, which is the one
+-- the planner already assumes):
+--   * speeds / charge time / run threshold: Tune.get (the sim used Config, so a Tune override never reached it);
+--   * a take-off keeps the run-up's horizontal speed only if it's a running jump (`task.running` or
+--     JumpMath.isRunning); a walking or standing jump goes straight up (BotBrain.attackPlan's `hvel` rule);
+--   * `vel` = the arc's horizontal speed in the air, zero in a dive;
+--   * a dive needs the stamina for it (adapter.diveAllowed), and never starts in the air;
+--   * a dive's root stays at standing height.
+
+local BotBrain = require("./BotBrain")
+local Config = require("./Config")
+local DiveMath = require("./DiveMath")
+local JumpMath = require("./JumpMath")
+local TouchMath = require("./TouchMath")
+local Tune = require("./Tune")
+
+local BotDriver = {}
+
+local STAND = BotBrain.STANDING_Y
+BotDriver.NET_MARGIN = 0.3 -- studs: a bot's root never comes closer than this to the net plane (never crosses)
+
+type Task = BotBrain.Task
+
+export type Air = {
+	t0: number,
+	start: Vector3,
+	hvel: Vector3,
+	vy0: number,
+	landAt: number,
+	block: boolean,
+	spike: boolean,
+}
+
+export type Dive = { at: number, dir: Vector3, start: Vector3, used: boolean }
+
+export type Press = { kind: string, from: number, untilT: number }
+
+-- The fields the driver reads and writes. Each driver's own body type has these (same types) plus its own.
+export type Body = {
+	pos: Vector3,
+	prevPos: Vector3,
+	vel: Vector3,
+	facing: Vector3,
+	side: number,
+	air: Air?,
+	lastAir: Air?,
+	chargeFrom: number?,
+	spikeFrom: number?,
+	blockHeld: boolean,
+	stance: boolean,
+	dive: Dive?,
+	press: Press?,
+	task: Task?,
+	passive: boolean,
+	debugVel: { v: Vector3, untilT: number }?,
+	debugJump: { at: number, charge: number, block: boolean, running: boolean }?,
+}
+
+export type Takeoff = { charge: number, running: boolean, block: boolean, spike: boolean, vy0: number }
+
+export type Adapter = {
+	staminaValue: () -> number, -- for the sprint decision
+	stamina: (dt: number, g: number, sprinting: boolean) -> (), -- once per stepped frame
+	jumpCharge: (charge: number, g: number) -> number, -- the charge actually used (stamina)
+	diveAllowed: (g: number) -> boolean, -- spends the dive's stamina when it returns true
+	takeoff: (g: number, info: Takeoff) -> (), -- after b.air is set
+	landed: (air: Air, held: boolean, g: number) -> (), -- after the body is back on the floor
+	grounded: (g: number) -> (), -- after a ground move
+	dove: (g: number, predive: boolean) -> (), -- after b.dive is set
+	toss: (task: Task, g: number) -> (), -- task.kind == "serve" and g >= task.tossAt
+	pressAllowed: (task: Task, kind: string, g: number) -> boolean,
+	pressed: (kind: string, g: number) -> (), -- after b.press is set
+	pressExpired: (kind: string) -> (),
+	finish: (g: number) -> (), -- end of every stepped frame
+}
+
+function BotDriver.bufferOf(kind: string): number
+	if kind == "Receive" then
+		return Tune.get("Receive.BufferTime")
+	elseif kind == "Set" then
+		return Tune.get("Set.BufferTime")
+	elseif kind == "Serve" then
+		return Tune.get("Serve.BufferTime")
+	end
+	return Tune.get("Spike.BufferTime")
+end
+
+-- The ground velocity toward `goal` (due at `goalAt`): the speed that arrives on time, capped at walk speed, or at
+-- sprint speed when the trip needs more than 0.9 x walk and there's stamina; bump stance caps it at the stance speed.
+function BotDriver.moveToward(
+	pos: Vector3,
+	goal: Vector3,
+	goalAt: number,
+	g: number,
+	dt: number,
+	stamina: number,
+	stance: boolean
+): Vector3
+	local to = Vector3.new(goal.X - pos.X, 0, goal.Z - pos.Z)
+	local dist = to.Magnitude
+	if dist <= 1e-4 then
+		return Vector3.zero
+	end
+	local walk = Tune.get("Movement.WalkSpeed")
+	local need = dist / math.max(goalAt - g, dt)
+	local cap = if stamina > 1 and need > walk * 0.9 then Tune.get("Movement.SprintSpeed") else walk
+	if stance then
+		cap = walk * Config.Movement.BumpStanceSpeedMultiplier
+	end
+	return to.Unit * math.min(dist / dt, cap)
+end
+
+-- Take off now with `charge` (before stamina). `running` = the plan says run-up; a fast enough ground speed counts too.
+function BotDriver.takeOff(
+	b: Body,
+	a: Adapter,
+	g: number,
+	charge: number,
+	running: boolean,
+	block: boolean,
+	spike: boolean
+)
+	local h = Vector3.new(b.vel.X, 0, b.vel.Z)
+	local run = running or JumpMath.isRunning(h.Magnitude, Tune.get("Jump.RunSpeedThreshold"))
+	local used = a.jumpCharge(charge, g)
+	local vy0 = BotBrain.launchVy(used, run)
+	local air: Air = {
+		t0 = g,
+		start = b.pos,
+		hvel = if run then h else Vector3.zero,
+		vy0 = vy0,
+		landAt = BotBrain.airTime(vy0),
+		block = block,
+		spike = spike,
+	}
+	b.air = air
+	b.lastAir = air
+	b.chargeFrom = nil
+	b.stance = false
+	b.spikeFrom = if spike then g else nil
+	b.blockHeld = block
+	a.takeoff(g, { charge = used, running = run, block = block, spike = spike, vy0 = vy0 })
+end
+
+local function stepAir(b: Body, a: Adapter, air: Air, g: number)
+	local tau = g - air.t0
+	if tau >= air.landAt then
+		b.pos =
+			Vector3.new(air.start.X + air.hvel.X * air.landAt, STAND, air.start.Z + air.hvel.Z * air.landAt)
+		local held = b.blockHeld
+		b.air = nil
+		b.spikeFrom = nil
+		b.blockHeld = false
+		local press = b.press
+		if press and press.kind == "Spike" then
+			b.press = nil
+		end
+		a.landed(air, held, g)
+	else
+		b.pos = Vector3.new(
+			air.start.X + air.hvel.X * tau,
+			STAND + BotBrain.rise(air.vy0, tau),
+			air.start.Z + air.hvel.Z * tau
+		)
+	end
+	b.vel = air.hvel
+end
+
+local function stepGround(b: Body, a: Adapter, g: number, dt: number)
+	local task = if b.passive then nil else b.task
+	local v = Vector3.zero
+	local dv = b.debugVel
+	if dv and g < dv.untilT then
+		v = dv.v
+	elseif dv then
+		b.debugVel = nil
+		dv = nil
+	end
+	if task and not dv then
+		b.facing = TouchMath.flatUnit(task.facing) or b.facing
+		local standingCharge = task.jumpAt ~= nil and b.chargeFrom ~= nil and not task.running
+		if task.running and task.runFrom and g >= task.runFrom then
+			v = b.facing * Tune.get("Movement.SprintSpeed")
+		elseif not standingCharge then
+			v = BotDriver.moveToward(b.pos, task.goal, task.goalAt, g, dt, a.staminaValue(), b.stance)
+		end
+		b.stance = BotBrain.inStance(task, g)
+	end
+	a.stamina(dt, g, v.Magnitude > Tune.get("Movement.WalkSpeed") + 1e-6)
+	local p = b.pos + v * dt
+	if p.X * b.side < BotDriver.NET_MARGIN then
+		p = Vector3.new(b.side * BotDriver.NET_MARGIN, p.Y, p.Z) -- bots never cross to the other court
+	end
+	b.pos = Vector3.new(p.X, STAND, p.Z)
+	b.vel = v
+	a.grounded(g)
+	local dj = b.debugJump
+	if dj and g >= dj.at then
+		b.debugJump = nil
+		BotDriver.takeOff(b, a, g, dj.charge, dj.running, dj.block, false)
+	end
+	if not task or b.air then
+		return
+	end
+	local jumpAt = task.jumpAt
+	if jumpAt then
+		local charge = task.jumpCharge or 0
+		local chargeTime = Tune.get("Jump.ChargeTime")
+		if b.chargeFrom == nil and g >= jumpAt - charge * chargeTime then
+			b.chargeFrom = g
+		end
+		if g >= jumpAt then
+			local held = g - (b.chargeFrom or g)
+			task.jumpAt = nil
+			BotDriver.takeOff(
+				b,
+				a,
+				g,
+				math.min(charge, held / chargeTime + 1e-9),
+				task.running == true,
+				task.kind == "block",
+				task.kind == "attack" or task.kind == "jumpserve"
+			)
+		end
+	end
+	local diveAt = task.diveAt
+	if diveAt and g >= diveAt and not b.air then
+		task.diveAt = nil
+		if a.diveAllowed(g) then
+			local dir = task.diveDir or b.facing
+			b.dive = { at = g, dir = dir, start = b.pos, used = false }
+			b.facing = dir
+			a.dove(g, task.kind == "predive")
+		end
+	end
+	if task.kind == "serve" and task.tossAt and g >= task.tossAt then
+		a.toss(task, g)
+	end
+end
+
+-- Standing on its goal with nothing scheduled: the full ground step would only face the task, stop and regen.
+function BotDriver.atRest(b: Body): boolean
+	if b.air or b.dive or b.press or b.chargeFrom or b.debugVel or b.debugJump then
+		return false
+	end
+	local task = b.task
+	if task == nil or b.passive then
+		return true
+	end
+	return task.kind == "base"
+		and task.jumpAt == nil
+		and task.diveAt == nil
+		and task.pressAt == nil
+		and math.abs(task.goal.X - b.pos.X) + math.abs(task.goal.Z - b.pos.Z) < 1e-4
+end
+
+-- One frame [gPrev, g] of body `b` (see the header). Nothing happens on a zero / negative frame.
+function BotDriver.stepBody(b: Body, a: Adapter, gPrev: number, g: number)
+	b.prevPos = b.pos
+	local dt = g - gPrev
+	if dt <= 0 then
+		return
+	end
+	if BotDriver.atRest(b) then -- the same result as the full step, cheaper (the sim steps many idle bodies)
+		local task = b.task
+		if task and not b.passive then
+			b.facing = TouchMath.flatUnit(task.facing) or b.facing
+		end
+		b.vel = Vector3.zero
+		b.stance = false
+		a.stamina(dt, g, false)
+		a.finish(g)
+		return
+	end
+	local air = b.air
+	local dive = b.dive
+	if air then
+		stepAir(b, a, air, g)
+		a.stamina(dt, g, false)
+	elseif dive then
+		local p = DiveMath.predictedRoot(dive.start, dive.dir, g - dive.at)
+		b.pos = Vector3.new(p.X, STAND, p.Z)
+		if not DiveMath.busy(g, dive.at) then
+			b.dive = nil
+		end
+		b.vel = Vector3.zero
+		a.stamina(dt, g, false)
+	else
+		stepGround(b, a, g, dt)
+	end
+	local task = b.task
+	if task and task.pressAt and g >= task.pressAt and not b.passive then
+		local kind = task.pressKind :: string
+		task.pressAt = nil
+		if a.pressAllowed(task, kind, g) then
+			b.press = { kind = kind, from = g, untilT = g + BotDriver.bufferOf(kind) }
+			a.pressed(kind, g)
+		end
+	end
+	local press = b.press
+	if press and g > press.untilT then
+		b.press = nil
+		a.pressExpired(press.kind)
+	end
+	a.finish(g)
+end
+
+return BotDriver

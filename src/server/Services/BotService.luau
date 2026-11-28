@@ -96,6 +96,7 @@ local AttackProbe = require(ReplicatedStorage.Shared.AttackProbe)
 local Avatar = require(ReplicatedStorage.Shared.Avatar)
 local BallSim = require(ReplicatedStorage.Shared.BallSim)
 local BotBrain = require(ReplicatedStorage.Shared.BotBrain)
+local BotDriver = require(ReplicatedStorage.Shared.BotDriver)
 local BotLatency = require(ReplicatedStorage.Shared.BotLatency)
 local BotTeam = require(ReplicatedStorage.Shared.BotTeam)
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -152,15 +153,7 @@ export type TechniqueHooks = {
 	resetCooldown: (Actors.Bot) -> (),
 }
 
-type Air = {
-	t0: number,
-	start: Vector3,
-	hvel: Vector3,
-	vy0: number,
-	landAt: number,
-	block: boolean,
-	spike: boolean,
-}
+type Air = BotDriver.Air
 
 type Body = {
 	bot: Actors.Bot,
@@ -178,9 +171,10 @@ type Body = {
 	lastAir: Air?, -- R-055: the last take-off, kept after landing (the recorder's `attack` probe at the contact time)
 	chargeFrom: number?,
 	spikeFrom: number?,
-	dive: { at: number, dir: Vector3, start: Vector3 }?,
+	dive: BotDriver.Dive?,
+	blockHeld: boolean, -- BotDriver: the arc in the air is a block (mirrored on bot.blockHeld)
 	stance: boolean,
-	press: { kind: string, untilT: number }?,
+	press: BotDriver.Press?,
 	task: Task?,
 	sent: { [string]: boolean }, -- request kinds sent on the current trajectory
 	blockLatched: boolean, -- R-053: the ball is inside the block box since the last block fire
@@ -499,6 +493,7 @@ local function spawnOne(f: Folder, team: Types.TeamId, slot: number, n: number)
 		chargeFrom = nil,
 		spikeFrom = nil,
 		dive = nil,
+		blockHeld = false,
 		stance = false,
 		press = nil,
 		task = nil,
@@ -711,6 +706,7 @@ local function startRally(serving: string)
 		-- refuses its toss as airborne — seen in the T-083 Pass)
 		b.bot.airborne = false
 		b.bot.blockHeld = false
+		b.blockHeld = false
 		b.rig:SetAttribute("NetBotAir", false)
 		send(b, { kind = "air", airborne = false }, g)
 	end
@@ -1209,17 +1205,6 @@ end
 
 -- Body -------------------------------------------------------------------------------------------------------------
 
-local function bufferOf(kind: string): number
-	if kind == "Receive" then
-		return Tune.get("Receive.BufferTime")
-	elseif kind == "Set" then
-		return Tune.get("Set.BufferTime")
-	elseif kind == "Serve" then
-		return Tune.get("Serve.BufferTime")
-	end
-	return Tune.get("Spike.BufferTime")
-end
-
 local function poseOf(b: Body): (string, number)
 	if b.dive then
 		return "Dive", 0
@@ -1273,189 +1258,101 @@ local function sendAction(b: Body, g: number, extra: { [string]: any }?)
 	send(b, { kind = "action", payload = payload }, g)
 end
 
-local function takeOff(b: Body, g: number, charge: number, running: boolean, block: boolean, spike: boolean)
-	local h = Vector3.new(b.vel.X, 0, b.vel.Z)
-	local run = running or JumpMath.isRunning(h.Magnitude, Tune.get("Jump.RunSpeedThreshold"))
-	local stamina = PlayerStateService:GetStamina(b.bot) or 0
-	local used = if stamina > 0 then charge else 0
-	local vy0 = BotBrain.launchVy(used, run)
-	b.air = {
-		t0 = g,
-		start = b.pos,
-		hvel = if run then h else Vector3.zero,
-		vy0 = vy0,
-		landAt = BotBrain.airTime(vy0),
-		block = block,
-		spike = spike,
-	}
-	b.lastAir = b.air
-	RecorderService:Emit("decision", {
-		bot = b.bot.UserId,
-		action = "takeoff",
-		params = { charge = used, running = run, block = block, spike = spike, pos = b.pos },
-	})
-	b.chargeFrom = nil
-	b.stance = false
-	b.spikeFrom = if spike then g else nil
-	b.bot.airborne = true
-	b.bot.blockHeld = block
-	b.rig:SetAttribute("NetBotAir", true)
-	sendAction(b, g, { jumpCharge = used })
-	send(b, { kind = "air", airborne = true }, g)
-	bump("jumps")
+-- T-098: the game's side of BotDriver.stepBody. Stamina lives in PlayerStateService (the server spends it from the
+-- action state the bot sends, as for a human), so the driver only reads it here.
+local adapters: { [Body]: BotDriver.Adapter } = setmetatable({} :: any, { __mode = "k" })
+
+local function staminaOf(b: Body): number
+	return PlayerStateService:GetStamina(b.bot) or 0
 end
 
-local function moveToward(b: Body, goal: Vector3, goalAt: number, g: number, dt: number): Vector3
-	local to = Vector3.new(goal.X - b.pos.X, 0, goal.Z - b.pos.Z)
-	local dist = to.Magnitude
-	if dist <= 1e-4 then
-		return Vector3.zero
+local function adapterOf(b: Body): BotDriver.Adapter
+	local cached = adapters[b]
+	if cached then
+		return cached
 	end
-	local left = math.max(goalAt - g, dt)
-	local need = dist / left
-	local stamina = PlayerStateService:GetStamina(b.bot) or 0
-	local cap = if stamina > 1 and need > Tune.get("Movement.WalkSpeed") * 0.9
-		then Tune.get("Movement.SprintSpeed")
-		else Tune.get("Movement.WalkSpeed")
-	if b.stance then
-		cap = Tune.get("Movement.WalkSpeed") * Config.Movement.BumpStanceSpeedMultiplier
-	end
-	return to.Unit * math.min(dist / dt, cap)
-end
-
-local function stepBody(b: Body, gPrev: number, g: number)
-	b.prevPos = b.pos
-	local dt = g - gPrev
-	if dt <= 0 then
-		return
-	end
-	local air = b.air
-	if air then
-		local tau = g - air.t0
-		if tau >= air.landAt then
-			b.pos = Vector3.new(
-				air.start.X + air.hvel.X * air.landAt,
-				STAND,
-				air.start.Z + air.hvel.Z * air.landAt
-			)
-			b.air = nil
-			b.spikeFrom = nil
+	local a: BotDriver.Adapter = {
+		staminaValue = function(): number
+			return staminaOf(b)
+		end,
+		stamina = function(_dt: number, _g: number, _sprinting: boolean) end,
+		jumpCharge = function(charge: number, _g: number): number
+			return if staminaOf(b) > 0 then charge else 0
+		end,
+		diveAllowed = function(_g: number): boolean
+			-- the server's own check (PlayerStateService, Stamina.DiveCost x the Zone cost) judges it again on arrival
+			local zone = PlayerStateService:GetZoneMultipliers(b.bot)
+			return staminaOf(b) >= Config.Stamina.DiveCost * (if zone then zone.staminaCost else 1)
+		end,
+		takeoff = function(g: number, info: BotDriver.Takeoff)
+			RecorderService:Emit("decision", {
+				bot = b.bot.UserId,
+				action = "takeoff",
+				params = {
+					charge = info.charge,
+					running = info.running,
+					block = info.block,
+					spike = info.spike,
+					pos = b.pos,
+				},
+			})
+			b.bot.airborne = true
+			b.bot.blockHeld = info.block
+			b.rig:SetAttribute("NetBotAir", true)
+			sendAction(b, g, { jumpCharge = info.charge })
+			send(b, { kind = "air", airborne = true }, g)
+			bump("jumps")
+		end,
+		landed = function(_air: Air, _held: boolean, g: number)
 			b.bot.airborne = false
 			b.bot.blockHeld = false
 			b.rig:SetAttribute("NetBotAir", false)
-			if b.press and b.press.kind == "Spike" then
-				b.press = nil
-			end
 			send(b, { kind = "air", airborne = false }, g)
-		else
-			b.pos = Vector3.new(
-				air.start.X + air.hvel.X * tau,
-				STAND + BotBrain.rise(air.vy0, tau),
-				air.start.Z + air.hvel.Z * tau
+		end,
+		grounded = function(_g: number) end,
+		dove = function(g: number, _predive: boolean)
+			sendAction(b, g, { diveAt = g, diveDir = b.facing })
+			bump("dives")
+			auditPress(b, "Dive", g, nil)
+		end,
+		toss = function(task: Task, g: number)
+			if not ServeService:IsHolding(b.bot) then
+				return -- (tossAt stays: checked again next frame)
+			end
+			task.tossAt = nil
+			send(b, {
+				kind = "toss",
+				payload = {
+					kind = if task.style == "jump" then "Jump" else "Floater",
+					clientTime = g,
+					root = rootCF(b.pos, b.facing),
+				},
+			}, g)
+		end,
+		pressAllowed = function(_task: Task, _kind: string, _g: number): boolean
+			return true
+		end,
+		pressed = function(kind: string, g: number)
+			RecorderService:Emit(
+				"decision",
+				{ bot = b.bot.UserId, action = "press", params = { kind = kind } }
 			)
-		end
-		b.vel = air.hvel
-	elseif b.dive then
-		local dive = b.dive :: { at: number, dir: Vector3, start: Vector3 }
-		local p = DiveMath.predictedRoot(dive.start, dive.dir, g - dive.at)
-		b.pos = Vector3.new(p.X, STAND, p.Z)
-		if not DiveMath.busy(g, dive.at) then
-			b.dive = nil
-		end
-		b.vel = Vector3.zero
-	else
-		local task = if b.passive then nil else b.task
-		local v = Vector3.zero
-		local dv = b.debugVel
-		if dv and g < dv.untilT then
-			v = dv.v
-		elseif dv then
-			b.debugVel = nil
-		end
-		if task and not dv then
-			b.facing = TouchMath.flatUnit(task.facing) or b.facing
-			local standingCharge = task.jumpAt ~= nil and b.chargeFrom ~= nil and not task.running
-			if task.running and task.runFrom and g >= task.runFrom then
-				v = b.facing * Tune.get("Movement.SprintSpeed")
-			elseif not standingCharge then
-				v = moveToward(b, task.goal, task.goalAt, g, dt)
-			end
-			b.stance = BotBrain.inStance(task, g)
-		end
-		local p = b.pos + v * dt
-		if p.X * b.side < 0.3 then
-			p = Vector3.new(b.side * 0.3, p.Y, p.Z) -- bots never cross to the other court
-		end
-		b.pos = Vector3.new(p.X, STAND, p.Z)
-		b.vel = v
-		local dj = b.debugJump
-		if dj and g >= dj.at then
-			b.debugJump = nil
-			takeOff(b, g, dj.charge, dj.running, dj.block, false)
-		end
-		if task and not b.air then
-			local jumpAt = task.jumpAt
-			if jumpAt then
-				local charge = task.jumpCharge or 0
-				if b.chargeFrom == nil and g >= jumpAt - charge * Tune.get("Jump.ChargeTime") then
-					b.chargeFrom = g
-				end
-				if g >= jumpAt then
-					local held = g - (b.chargeFrom or g)
-					task.jumpAt = nil
-					takeOff(
-						b,
-						g,
-						math.min(charge, held / Tune.get("Jump.ChargeTime") + 1e-9),
-						task.running == true,
-						task.kind == "block",
-						task.kind == "attack" or task.kind == "jumpserve"
-					)
-				end
-			end
-			local diveAt = task.diveAt
-			if diveAt and g >= diveAt and not b.air then
-				task.diveAt = nil
-				local dir = task.diveDir or b.facing
-				b.dive = { at = g, dir = dir, start = b.pos }
-				b.facing = dir
-				sendAction(b, g, { diveAt = g, diveDir = dir })
-				bump("dives")
-				auditPress(b, "Dive", g, nil)
-			end
-			if
-				task.kind == "serve"
-				and task.tossAt
-				and g >= task.tossAt
-				and ServeService:IsHolding(b.bot)
-			then
-				task.tossAt = nil
-				send(b, {
-					kind = "toss",
-					payload = {
-						kind = if task.style == "jump" then "Jump" else "Floater",
-						clientTime = g,
-						root = rootCF(b.pos, b.facing),
-					},
-				}, g)
-			end
-		end
-	end
-	local task = b.task
-	if task and task.pressAt and g >= task.pressAt and not b.passive then
-		local kind = task.pressKind :: string
-		task.pressAt = nil
-		b.press = { kind = kind, untilT = g + bufferOf(kind) }
-		RecorderService:Emit("decision", { bot = b.bot.UserId, action = "press", params = { kind = kind } })
-		auditPress(b, kind, g, nil)
-	end
-	local press = b.press
-	if press and g > press.untilT then
-		b.press = nil
-		bump("pressExpired_" .. press.kind)
-	end
-	b.root.CFrame = rootCF(b.pos, b.facing)
-	sendAction(b, g, nil)
+			auditPress(b, kind, g, nil)
+		end,
+		pressExpired = function(kind: string)
+			bump("pressExpired_" .. kind)
+		end,
+		finish = function(g: number)
+			b.root.CFrame = rootCF(b.pos, b.facing)
+			sendAction(b, g, nil)
+		end,
+	}
+	adapters[b] = a
+	return a
+end
+
+local function stepBody(b: Body, gPrev: number, g: number)
+	BotDriver.stepBody(b, adapterOf(b), gPrev, g)
 end
 
 -- Touch detection (like a client: current root, tolerance 0) over the ball's move [a, bt] of the frame [gPrev, g]

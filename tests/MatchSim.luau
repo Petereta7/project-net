@@ -29,6 +29,7 @@ local AttackProbe = require("../src/shared/AttackProbe")
 local BallSim = require("../src/shared/BallSim")
 local BlockResolve = require("../src/shared/BlockResolve")
 local BotBrain = require("../src/shared/BotBrain")
+local BotDriver = require("../src/shared/BotDriver")
 local Config = require("../src/shared/Config")
 local Court = require("../src/shared/Court")
 local DiveMath = require("../src/shared/DiveMath")
@@ -68,23 +69,26 @@ export type Bot = {
 	facing: Vector3,
 	stamina: Stamina.State,
 	zone: Zone.State,
-	air: { t0: number, start: Vector3, hvel: Vector3, vy0: number, landAt: number }?,
+	air: Air?,
+	lastAir: Air?,
 	chargeFrom: number?,
 	spikeFrom: number?,
 	blockHeld: boolean,
 	blockLatched: boolean, -- R-053: the ball is inside the block box since the last fire (ActionController's latch)
 	stance: boolean,
-	dive: { at: number, dir: Vector3, start: Vector3, used: boolean }?,
+	dive: BotDriver.Dive?,
 	serveHoldFrom: number?,
-	press: { kind: string, from: number, untilT: number }?,
+	press: BotDriver.Press?,
 	task: Task?,
 	lastGroundedX: number?,
 	stillpointReadyAt: number,
 	passive: boolean,
+	debugVel: { v: Vector3, untilT: number }?, -- BotDriver.Body (game-only BotDebug fields, never set here)
+	debugJump: { at: number, charge: number, block: boolean, running: boolean }?,
 	landed: { air: Air, held: boolean, at: number }?, -- T-089: the arc that ended on frame `at` (BlockResolve's view of it)
 }
 
-type Air = { t0: number, start: Vector3, hvel: Vector3, vy0: number, landAt: number }
+type Air = BotDriver.Air
 
 export type Ball = {
 	traj: Trajectory,
@@ -275,16 +279,7 @@ local function maxAir(): number
 	return MAX_AIR :: number
 end
 
-local function bufferOf(kind: string): number
-	if kind == "Receive" then
-		return Config.Receive.BufferTime
-	elseif kind == "Set" then
-		return Config.Set.BufferTime
-	elseif kind == "Serve" then
-		return Config.Serve.BufferTime
-	end
-	return Config.Spike.BufferTime
-end
+local bufferOf = BotDriver.bufferOf -- T-098: the press buffer the driver uses (Tune), so the check matches it
 
 -- Stuck states: every timed state ends within its Config maximum + 1 frame.
 function Checks.stuck(b: Bot, t: number, dt: number): string?
@@ -1978,37 +1973,101 @@ local function toss(sim: Sim, b: Bot, task: Task)
 	log(sim, `toss {task.style} by {b.id}`)
 end
 
+-- T-098: the sim's side of BotDriver.stepBody (stamina is the sim's own model; the game's lives in PlayerStateService).
+local adapters: { [Bot]: BotDriver.Adapter } = setmetatable({} :: any, { __mode = "k" })
+
+local function adapterOf(sim: Sim, b: Bot): BotDriver.Adapter
+	local cached = adapters[b]
+	if cached then
+		return cached
+	end
+	local a: BotDriver.Adapter = {
+		staminaValue = function(): number
+			return b.stamina.value
+		end,
+		stamina = function(dt: number, g: number, sprinting: boolean)
+			if sprinting then
+				Stamina.drain(
+					b.stamina,
+					Config.Stamina.SprintCostPerSecond * zoneMult(b, g).staminaCost,
+					dt,
+					g
+				)
+			else
+				Stamina.tick(b.stamina, dt, g, false)
+			end
+		end,
+		jumpCharge = function(charge: number, g: number): number
+			return Stamina.spendForJump(b.stamina, charge, g, zoneMult(b, g).staminaCost)
+		end,
+		diveAllowed = function(g: number): boolean
+			local active = Zone.isActive(b.zone, g)
+			if not DiveMath.canAfford(b.stamina.value, active) then
+				return false
+			end
+			Stamina.spend(b.stamina, DiveMath.cost(active), g)
+			return true
+		end,
+		takeoff = function(_g: number, info: BotDriver.Takeoff)
+			bump(sim, "jumps")
+			emit(sim, "decision", {
+				bot = b.id,
+				action = "jump",
+				params = {
+					charge = info.charge,
+					vy0 = info.vy0,
+					running = info.running,
+					start = (b.air :: Air).start,
+				},
+			})
+		end,
+		landed = function(air: Air, held: boolean, g: number)
+			b.landed = { air = air, held = held, at = g }
+		end,
+		grounded = function(_g: number)
+			b.lastGroundedX = TouchMath.carryGroundedX(b.lastGroundedX, b.pos.X, false)
+		end,
+		dove = function(g: number, predive: boolean)
+			bump(sim, "dives")
+			auditPress(sim, b, "Dive", g, nil)
+			if predive then
+				bump(sim, "preDives")
+			end
+			emit(sim, "decision", {
+				bot = b.id,
+				action = "dive",
+				params = { dir = b.facing, start = b.pos, predive = predive },
+			})
+		end,
+		toss = function(task: Task, _g: number)
+			toss(sim, b, task)
+		end,
+		pressAllowed = function(task: Task, kind: string, _g: number): boolean
+			if sim.opts.ownersMiss and (task.kind == "set" or task.kind == "receive") then
+				emit(sim, "decision", { bot = b.id, action = "skip_press", params = { kind = kind } })
+				return false
+			end
+			return true
+		end,
+		pressed = function(kind: string, g: number)
+			emit(sim, "decision", { bot = b.id, action = "press", params = { kind = kind } })
+			auditPress(sim, b, kind, g, nil)
+		end,
+		pressExpired = function(kind: string)
+			bump(sim, "pressExpired_" .. kind)
+		end,
+		finish = function(_g: number) end,
+	}
+	adapters[b] = a
+	return a
+end
+
+MatchSim.bodyAdapter = adapterOf -- tests/BotDriver.spec: the parity trace
+
 local function stepBot(sim: Sim, b: Bot, gPrev: number, g: number)
 	b.prevPos = b.pos
 	local dtg = g - gPrev
 	if dtg <= 0 then
-		return
-	end
-	-- Idle fast path: standing on its goal with nothing scheduled (same result as the full step: no move, regen).
-	local idle = b.task
-	if
-		not b.air
-		and not b.dive
-		and not b.press
-		and not b.chargeFrom
-		and not b.zone.activeUntil
-		and b.zone.points < Config.Zone.MaxPoints
-		and (
-			idle == nil
-			or b.passive
-			or (
-				idle.kind == "base"
-				and idle.jumpAt == nil
-				and math.abs(idle.goal.X - b.pos.X) + math.abs(idle.goal.Z - b.pos.Z) < 1e-4
-			)
-		)
-	then
-		if idle and not b.passive then
-			b.facing = TouchMath.flatUnit(idle.facing) or b.facing
-		end
-		b.vel = Vector3.zero
-		b.stance = false
-		Stamina.tick(b.stamina, dtg, g, false)
 		return
 	end
 	if Zone.canActivate(b.zone, g) then
@@ -2016,156 +2075,7 @@ local function stepBot(sim: Sim, b: Bot, gPrev: number, g: number)
 		bump(sim, "zones")
 		emit(sim, "decision", { bot = b.id, action = "zone", params = {} })
 	end
-	local z = zoneMult(b, g)
-	local air = b.air
-	if air then
-		local tau = g - air.t0
-		if tau >= air.landAt then
-			b.pos = Vector3.new(
-				air.start.X + air.hvel.X * air.landAt,
-				STAND,
-				air.start.Z + air.hvel.Z * air.landAt
-			)
-			b.landed = { air = air, held = b.blockHeld, at = g }
-			b.air = nil
-			b.spikeFrom = nil
-			b.blockHeld = false
-			if b.press and b.press.kind == "Spike" then
-				b.press = nil
-			end
-		else
-			b.pos = Vector3.new(
-				air.start.X + air.hvel.X * tau,
-				STAND + BotBrain.rise(air.vy0, tau),
-				air.start.Z + air.hvel.Z * tau
-			)
-		end
-		Stamina.tick(b.stamina, dtg, g, false)
-	elseif b.dive then
-		local dive = b.dive :: any
-		b.pos = DiveMath.predictedRoot(dive.start, dive.dir, g - dive.at)
-		if not DiveMath.busy(g, dive.at) then
-			b.dive = nil
-		end
-		Stamina.tick(b.stamina, dtg, g, false)
-	else
-		local task = b.task
-		local v = Vector3.zero
-		if task and not b.passive then
-			b.facing = TouchMath.flatUnit(task.facing) or b.facing
-			local standingCharge = task.jumpAt ~= nil and b.chargeFrom ~= nil and not task.running
-			if task.running and task.runFrom and g >= task.runFrom then
-				v = b.facing * Config.Movement.SprintSpeed
-			elseif not standingCharge then
-				local to = Vector3.new(task.goal.X - b.pos.X, 0, task.goal.Z - b.pos.Z)
-				local dist = to.Magnitude
-				if dist > 1e-4 then
-					local left = math.max(task.goalAt - g, dtg)
-					local need = dist / left
-					local cap = if b.stamina.value > 1 and need > Config.Movement.WalkSpeed * 0.9
-						then Config.Movement.SprintSpeed
-						else Config.Movement.WalkSpeed
-					if b.stance then
-						cap = Config.Movement.WalkSpeed * Config.Movement.BumpStanceSpeedMultiplier
-					end
-					v = to.Unit * math.min(dist / dtg, cap)
-				end
-			end
-			b.stance = BotBrain.inStance(task, g)
-		end
-		if v.Magnitude > Config.Movement.WalkSpeed + 1e-6 then
-			Stamina.drain(b.stamina, Config.Stamina.SprintCostPerSecond * z.staminaCost, dtg, g)
-		else
-			Stamina.tick(b.stamina, dtg, g, false)
-		end
-		local p = b.pos + v * dtg
-		if p.X * b.side < 0.3 then
-			p = Vector3.new(b.side * 0.3, p.Y, p.Z)
-		end
-		b.pos = Vector3.new(p.X, STAND, p.Z)
-		b.vel = v
-		b.lastGroundedX = TouchMath.carryGroundedX(b.lastGroundedX, b.pos.X, false)
-		if task and not b.passive then
-			local jumpAt = task.jumpAt
-			if jumpAt then
-				local charge = task.jumpCharge or 0
-				if b.chargeFrom == nil and g >= jumpAt - charge * Config.Jump.ChargeTime then
-					b.chargeFrom = g
-				end
-				if g >= jumpAt then
-					local held = g - (b.chargeFrom or g)
-					local used = Stamina.spendForJump(
-						b.stamina,
-						math.min(charge, held / Config.Jump.ChargeTime + 1e-9),
-						g,
-						z.staminaCost
-					)
-					local running =
-						JumpMath.isRunning(Vector3.new(v.X, 0, v.Z).Magnitude, Config.Jump.RunSpeedThreshold)
-					local vy0 = BotBrain.launchVy(used, running)
-					b.air = {
-						t0 = g,
-						start = b.pos,
-						hvel = Vector3.new(v.X, 0, v.Z),
-						vy0 = vy0,
-						landAt = BotBrain.airTime(vy0),
-					}
-					b.chargeFrom = nil
-					b.stance = false
-					b.spikeFrom = if task.kind == "attack" or task.kind == "jumpserve" then g else nil
-					b.blockHeld = task.kind == "block"
-					task.jumpAt = nil
-					bump(sim, "jumps")
-					emit(sim, "decision", {
-						bot = b.id,
-						action = "jump",
-						params = { charge = used, vy0 = vy0, running = running, start = b.pos },
-					})
-				end
-			end
-			local diveAt = task.diveAt
-			if diveAt and g >= diveAt then
-				task.diveAt = nil
-				local active = Zone.isActive(b.zone, g)
-				if DiveMath.canAfford(b.stamina.value, active) then
-					Stamina.spend(b.stamina, DiveMath.cost(active), g)
-					b.dive = { at = g, dir = task.diveDir or b.facing, start = b.pos, used = false }
-					b.facing = task.diveDir or b.facing
-					bump(sim, "dives")
-					auditPress(sim, b, "Dive", g, nil)
-					local pre = task.kind == "predive"
-					if pre then
-						bump(sim, "preDives")
-					end
-					emit(sim, "decision", {
-						bot = b.id,
-						action = "dive",
-						params = { dir = b.facing, start = b.pos, predive = pre },
-					})
-				end
-			end
-			if task.kind == "serve" and task.tossAt and g >= task.tossAt then
-				toss(sim, b, task)
-			end
-		end
-	end
-	local task = b.task
-	if task and task.pressAt and g >= task.pressAt and not b.passive then
-		local kind = task.pressKind :: string
-		task.pressAt = nil
-		if sim.opts.ownersMiss and (task.kind == "set" or task.kind == "receive") then
-			emit(sim, "decision", { bot = b.id, action = "skip_press", params = { kind = kind } })
-		else
-			b.press = { kind = kind, from = g, untilT = g + bufferOf(kind) }
-			emit(sim, "decision", { bot = b.id, action = "press", params = { kind = kind } })
-			auditPress(sim, b, kind, g, nil)
-		end
-	end
-	local press = b.press
-	if press and g > press.untilT then
-		b.press = nil
-		bump(sim, "pressExpired_" .. press.kind)
-	end
+	BotDriver.stepBody(b, adapterOf(sim, b), gPrev, g)
 end
 
 -- Ball ------------------------------------------------------------------------------------------------------------
