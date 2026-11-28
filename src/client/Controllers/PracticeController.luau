@@ -54,7 +54,9 @@ end
 
 local function render()
 	if label then
-		label.Text = `{PracticeMath.label(serverMode(), serverOpponents(), SERVE_HINT)}   ({KEY_HINT})`
+		local humans = Workspace:GetAttribute(PracticeMath.HUMANS_ATTRIBUTE) -- R-056
+		local n = if type(humans) == "number" then humans else nil
+		label.Text = `{PracticeMath.label(serverMode(), serverOpponents(), SERVE_HINT, n)}   ({KEY_HINT})`
 	end
 end
 
@@ -89,6 +91,7 @@ function PracticeController:Start()
 	createLabel()
 	Workspace:GetAttributeChangedSignal(PracticeMath.MODE_ATTRIBUTE):Connect(render)
 	Workspace:GetAttributeChangedSignal(PracticeMath.OPPONENTS_ATTRIBUTE):Connect(render)
+	Workspace:GetAttributeChangedSignal(PracticeMath.HUMANS_ATTRIBUTE):Connect(render)
 	InputController.Changed:Connect(function(action: Actions.Action, isDown: boolean)
 		if action == "PracticeDummies" and isDown then
 			local dummyPayload: Types.PracticeDummiesPayload =

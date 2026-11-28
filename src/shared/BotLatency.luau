@@ -58,6 +58,24 @@ function BotLatency.pending<T>(q: Queue<T>): number
 	return #q.items
 end
 
+-- R-057: drop every item in flight whose payload matches `pred` (a bot that yields a ball to a human drops its
+-- queued touch requests; stance / movement stay). Order of the rest and `lastDue` are kept. Returns how many dropped.
+function BotLatency.dropWhere<T>(q: Queue<T>, pred: (T) -> boolean): number
+	local kept: { Item<T> } = {}
+	local dropped = 0
+	for _, item in q.items do
+		if pred(item.payload) then
+			dropped += 1
+		else
+			table.insert(kept, item)
+		end
+	end
+	if dropped > 0 then
+		q.items = kept
+	end
+	return dropped
+end
+
 -- Drop everything in flight (bot removed / mode change).
 function BotLatency.clear<T>(q: Queue<T>)
 	table.clear(q.items)

@@ -43,7 +43,109 @@ local function contest(humanT: number, humanOneWay: number, botT: number, botLat
 	return "none"
 end
 
+-- R-057: BotService's frame order for a team-A bot with a ball task, decided at frame `decideFrame`, while the human's
+-- bump stance (claiming that ball) is first seen at frame `stanceFrame`. Each 60 Hz frame: yieldToHuman (stance seen
+-- -> the task is cleared and the queued touches dropped), then stepBody (the bot decides its touch at decideFrame if it
+-- still holds the task; a stance message is queued with it), then deliver (drain). Returns "not sent" | "dropped" |
+-- "delivered" for the touch, and whether the stance message (not a touch) was delivered.
+local function yieldRun(decideFrame: number, stanceFrame: number, latency: number): (string, boolean)
+	local q = BotLatency.new()
+	local hasTask, sent, dropped, delivered, stanceOut = true, false, false, false, false
+	for frame = 0, decideFrame + 30 do
+		local t = frame / 60
+		if frame >= stanceFrame and hasTask then
+			hasTask = false
+			if BotLatency.dropWhere(q, function(m: any): boolean
+				return m.kind == "touch"
+			end) > 0 then
+				dropped = true
+			end
+		end
+		if frame == decideFrame and hasTask then
+			BotLatency.queue(q, t, latency, { kind = "action" } :: any)
+			BotLatency.queue(q, t, latency, { kind = "touch" } :: any)
+			sent = true
+		end
+		for _, m: any in BotLatency.drain(q, t) do
+			if m.kind == "touch" then
+				delivered = true
+			else
+				stanceOut = true
+			end
+		end
+	end
+	local touch = if not sent
+		then "not sent"
+		elseif delivered then "delivered"
+		elseif dropped then "dropped"
+		else "?"
+	return touch, stanceOut
+end
+
 return function(test)
+	test("R-057: dropWhere drops matching items only, keeps order and lastDue", function()
+		local q = BotLatency.new()
+		BotLatency.queue(q, 1.00, 0.06, "touch1")
+		BotLatency.queue(q, 1.01, 0.06, "move")
+		BotLatency.queue(q, 1.02, 0.06, "touch2")
+		local lastDue = q.lastDue
+		expect.equal(
+			BotLatency.dropWhere(q, function(p: string): boolean
+				return string.sub(p, 1, 5) == "touch"
+			end),
+			2
+		)
+		expect.equal(BotLatency.pending(q), 1)
+		expect.equal(q.lastDue, lastDue)
+		expect.equal(
+			BotLatency.dropWhere(q, function(): boolean
+				return false
+			end),
+			0
+		)
+		local out = BotLatency.drain(q, 2)
+		expect.equal(#out, 1)
+		expect.equal(out[1], "move")
+	end)
+
+	test(
+		"R-057: a bot's touch vs the human's bump stance, -3 .. +3 frames around decide and delivery",
+		function()
+			local lat = Config.Bot.VirtualLatency -- 0.06 s = 3.6 frames: decided at frame 60, drained at frame 64
+			local D = 60
+			local deliverFrame = D + math.ceil(lat * 60 - 1e-9)
+			expect.equal(deliverFrame, 64)
+			-- around the decision: a stance seen at or before the decide frame clears the task first (no touch at all);
+			-- after it, the touch is still in flight and is dropped
+			local rows: { { any } } = {
+				{ D - 3, "not sent" },
+				{ D - 2, "not sent" },
+				{ D - 1, "not sent" },
+				{ D, "not sent" }, -- yieldToHuman runs before stepBody in the same frame
+				{ D + 1, "dropped" },
+				{ D + 2, "dropped" },
+				{ D + 3, "dropped" },
+				-- around the delivery: dropped until the frame that delivers it (yield runs before deliver), then delivered
+				{ deliverFrame - 3, "dropped" },
+				{ deliverFrame - 1, "dropped" },
+				{ deliverFrame, "dropped" },
+				{ deliverFrame + 1, "delivered" },
+				{ deliverFrame + 2, "delivered" },
+				{ deliverFrame + 3, "delivered" },
+			}
+			for _, r in rows do
+				local touch, stanceOut = yieldRun(D, r[1], lat)
+				expect.equal(touch, r[2], `stance at frame {r[1]} (decide {D})`)
+				if touch ~= "not sent" then
+					expect.truthy(
+						stanceOut,
+						`stance at frame {r[1]}: the non-touch message is still delivered`
+					)
+				end
+			end
+		end
+	)
+
 	test("default latency is 0.06 s one way (a 120 ms round trip)", function()
 		expect.near(Config.Bot.VirtualLatency, 0.06, 1e-9)
 	end)

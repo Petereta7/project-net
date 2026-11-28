@@ -217,6 +217,47 @@ return function(test)
 		end
 	end)
 
+	test("R-056: label with a friend on team A", function()
+		expect.equal(PracticeMath.label("Off", "Bots6", "HINT", 2), "Practice: Off: you + friend vs 6 bots")
+		expect.equal(
+			PracticeMath.label("Off", "Bots3", "HINT", 3),
+			"Practice: Off: you + 2 friends vs 3 bots"
+		)
+		expect.equal(PracticeMath.label("Off", "Bots6", "HINT", 1), "Practice: Off vs 6 bots")
+		expect.equal(PracticeMath.label("Off", "Bots6", "HINT", 0), "Practice: Off vs 6 bots") -- spectate
+		expect.equal(PracticeMath.label("Off", "Dummies", "HINT", 2), "Practice: Off + dummies")
+	end)
+
+	test("R-056: lineup(nHumans, n): human slots + bot teammates", function()
+		local rows: { { any } } = {
+			{ 1, 6, { 2 }, 5 },
+			{ 2, 6, { 2, 3 }, 4 },
+			{ 2, 1, { 1, 2 }, 0 }, -- 2 v 1 is allowed (practice)
+			{ 0, 6, {}, 6 }, -- spectate
+			{ 1, 1, { 1 }, 0 },
+			{ 1, 3, { 2 }, 2 },
+			{ 3, 3, { 2, 3, 1 }, 0 }, -- the setter slot goes last
+			{ 4, 3, { 2, 3, 1, 4 }, 0 },
+		}
+		for _, r in rows do
+			local l = PracticeMath.lineup(r[1], r[2])
+			local label = `lineup({r[1]}, {r[2]})`
+			expect.equal(#l.humans, #r[3], label .. " count")
+			for i, s in r[3] do
+				expect.equal(l.humans[i], s, `{label} human {i}`)
+			end
+			expect.equal(l.mates, r[4], label .. " mates")
+		end
+	end)
+
+	test("R-056: nextHumanSlot fills a freed slot, keeps the others", function()
+		-- player in slot 2 stays; the one in slot 3 left -> the next joiner takes 3
+		expect.equal(PracticeMath.nextHumanSlot(6, { [2] = true }), 3)
+		-- slot 2 freed while 3 is taken -> 2
+		expect.equal(PracticeMath.nextHumanSlot(6, { [3] = true }), 2)
+		expect.equal(PracticeMath.nextHumanSlot(1, { [1] = true }), 2)
+	end)
+
 	test("R-052: attribute values parse; nextOpponents from every value", function()
 		expect.equal(PracticeMath.asMode("Set"), "Set")
 		expect.equal(PracticeMath.asMode(nil), "Off")

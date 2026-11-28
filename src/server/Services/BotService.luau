@@ -11,10 +11,16 @@
 -- human in lineup slot 2 (1 in 1v1). Both teams run BotBrain.assign / BotTeam (6v6: 5-1 roles, rotation, W receive,
 -- ball calling, set choice, block, attack by intercept margin, seam serve) with their own difficulty: teammates 1,
 -- opponents Tune Bot.PracticeDifficulty. The human is a team-A view for ball calling (its task is never applied) and
--- owns a ball while it holds the bump stance near a teammate's contact spot (yieldToHuman). Side-outs rotate the
+-- owns a ball while it holds the bump stance near a teammate's contact spot (yieldToHuman; R-057: its touches already
+-- in the latency queue are dropped). Side-outs rotate the
 -- winner (serverIdx); the slot in position 1 serves (the human when it is its slot). Spike aim = BotBrain.attackAim
 -- against the opponents (incl. the players), skipping paths their block boxes touch (as MatchSim).
 -- R-052: Workspace attribute NetPracticeOpponents (PracticeService: NetPracticeMode) is the label's only source.
+-- R-056 more humans: every player standing on side A when Bots mode starts joins team A, and key 4 from another
+-- player while Bots is on joins (no respawn). Lineup slots PracticeMath.lineup / nextHumanSlot (2, 3, ..., then 1);
+-- joins and leaves apply at the next rally start (a mate leaves a human's slot / fills a freed one); the last human
+-- leaving turns Bots off. Each human is a team-A view (humanViewOf: position from its root reports, R-057).
+-- Workspace attribute NetPracticeHumans = the humans on team A (the label's "you + friend").
 --
 -- Bots are Actors (server/Actor.luau): TouchService, PlayerStateService and ServeService judge them with exactly the
 -- player code (history, rewind, root checks, hitboxes, stamina, Zone, builders). Nothing in those services knows a bot
@@ -68,6 +74,8 @@
 --   "stats"                      counters (touches by kind, rejections by reason, rallies, score)
 --   "difficulty", x | nil        T-083: the opponents' level (nil = Tune Bot.PracticeDifficulty); teammates stay at 1
 --   "formation"                  T-083: every bot's team / slot / role / court position / pos / goal + serverIdx
+--                                (+ R-056 `humans` { { name, slot } }; humanSlot = the first human's slot, 0 = none)
+--   "join", userId               R-056 Pass: that player joins team A (as its key 4 while Bots is on)
 --   "stillpoint", mode [, reset] T-082: "auto" | "always" (every attack when off cooldown) | "never"; reset = true
 --                                clears every bot's Stillpoint cooldown (so a Pass doesn't wait 90 s per freeze)
 --   "aimat", id, Vector3 | nil   owed T-089 row 2 / R-061 Pass: this bot's spikes aim at that floor point (no open-cell
@@ -188,7 +196,11 @@ type Body = {
 local BotService = {}
 
 local mode: PracticeMath.Opponents = "Off"
-local human: Player? = nil
+-- R-056: the humans on team A, in join order (slot 0 = joined, takes a slot at the next rally start), and the player
+-- who chose the mode (spectate: plays no slot; the mode ends when it leaves with no human left).
+type HumanEntry = { player: Player, slot: number }
+local humans: { HumanEntry } = {}
+local owner: Player? = nil
 local folder: Folder? = nil
 local bodies: { Body } = {}
 local rng: BotBrain.Rng = BotBrain.rng(Config.Bot.Seed)
@@ -201,10 +213,9 @@ local score: Rules.Score = Rules.newScore()
 local pendingFault: { team: string, fault: string }? = nil
 local nextServeAt: number? = nil
 local autoServe = true -- BotDebug "autoserve" (Studio Pass): false = no next serve starts by itself
--- T-083 in-game: players per side (= the bots mode's N), the human's lineup slot on team A (A-047) and, per team, the
--- lineup slot in court position 1 (serving; rotates on a side-out like MatchSim / Rules).
+-- T-083 in-game: players per side (= the bots mode's N) and, per team, the lineup slot in court position 1 (serving;
+-- rotates on a side-out like MatchSim / Rules).
 local teamSize = 0
-local humanSlot = 1
 local serverIdx: { [string]: number } = { A = 1, B = 1 }
 local difficultyOverride: number? = nil -- BotDebug "difficulty" (Studio Pass: opponents at max)
 local lastRequest: { [Player]: number } = {}
@@ -299,32 +310,93 @@ local function rootOf(player: Player?): BasePart?
 	return if root and root:IsA("BasePart") then root else nil
 end
 
--- A-047: the human as the brain sees a player (root, sprint speed by stamina, airborne): a team-A member in
--- lineup slot `humanSlot`, so ball calling leaves the human the balls it is fastest to (its task is never applied).
-local function humanView(): BotBrain.BotView?
-	local h = human
+-- R-064: a player's (position, velocity) at game time g: the newest root report carried to g
+-- (RootReportService:Latest), else the server's root and its velocity.
+local function humanReadout(player: Player, root: BasePart, g: number): (Vector3, Vector3)
+	local pos, vel = RootReportService:Latest(player, g)
+	if pos and vel then
+		return pos, vel
+	end
+	return root.Position, root.AssemblyLinearVelocity
+end
+
+-- R-057: is a player's root (at height `y`, default the server root's) off the floor, and its standing root height.
+-- Root height, not Humanoid.FloorMaterial: that is 0.2-0.5 s stale both ways for a client-owned character (X-008).
+local function playerAirborne(root: BasePart, y: number?): (boolean, number)
+	local character = root.Parent
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local standY = Court.FLOOR_Y + (if humanoid then humanoid.HipHeight else 2) + root.Size.Y / 2
+	return StillpointMath.rootAirborne(y or root.Position.Y, standY, Config.Net.AirborneHeightMargin), standY
+end
+
+local function humanEntry(player: Player?): HumanEntry?
+	for _, e in humans do
+		if e.player == player then
+			return e
+		end
+	end
+	return nil
+end
+
+local function humanInSlot(slot: number): HumanEntry?
+	for _, e in humans do
+		if e.slot == slot then
+			return e
+		end
+	end
+	return nil
+end
+
+-- A lineup slot's role slot (R-056: more humans than slots, e.g. 2 v 1, wrap around).
+local function roleSlot(slot: number): number
+	return (slot - 1) % math.max(teamSize, 1) + 1
+end
+
+-- A-047: a human as the brain sees a player (sprint speed by stamina, airborne): a team-A member in its lineup slot,
+-- so ball calling leaves the human the balls it is fastest to (its task is never applied). R-057: the position comes
+-- from the player's root reports (humanReadout; the server root is ~0.23 s old), airborne from that root height.
+local function humanViewOf(e: HumanEntry): BotBrain.BotView?
+	local h = e.player
 	local root = rootOf(h)
-	if not h or not root or humanSlot == 0 then
+	if not root or e.slot == 0 then
 		return nil
 	end
-	local humanoid = (root.Parent :: Instance):FindFirstChildOfClass("Humanoid")
-	local airborne = humanoid ~= nil and humanoid.FloorMaterial == Enum.Material.Air
+	local g = now()
+	local p = humanReadout(h, root, g)
+	local airborne = playerAirborne(root, p.Y)
 	local diveAt = PlayerStateService:GetDive(h)
-	local diving = diveAt ~= nil and DiveMath.busy(now(), diveAt)
-	local p = root.Position
+	local diving = diveAt ~= nil and DiveMath.busy(g, diveAt)
+	local n = math.max(teamSize, 1)
 	return {
 		id = h.UserId,
 		team = HUMAN_TEAM :: string,
 		side = -1,
 		pos = Vector3.new(p.X, if airborne then p.Y else STAND, p.Z),
-		facing = TouchMath.flatUnit(root.CFrame.LookVector) or BotBrain.netFacing(-1),
+		facing = TouchMath.flatUnit((RootReportService:RootAt(h, g) or root.CFrame).LookVector)
+			or BotBrain.netFacing(-1),
 		airborne = airborne,
 		busy = airborne or diving,
 		stamina = PlayerStateService:GetStamina(h) or 0,
-		role = BotTeam.roleFor(humanSlot, math.max(teamSize, 1)),
-		slot = humanSlot,
-		position = BotTeam.courtPosition(humanSlot, serverIdx.A, math.max(teamSize, 1)),
+		role = BotTeam.roleFor(roleSlot(e.slot), n),
+		slot = e.slot,
+		position = BotTeam.courtPosition(e.slot, serverIdx.A, n),
 	}
+end
+
+local function humanViews(): { BotBrain.BotView }
+	local out: { BotBrain.BotView } = {}
+	for _, e in humans do
+		local v = humanViewOf(e)
+		if v then
+			table.insert(out, v)
+		end
+	end
+	return out
+end
+
+-- R-056: the Workspace attribute the practice label reads (humans on team A).
+local function publishHumans()
+	Workspace:SetAttribute(PracticeMath.HUMANS_ATTRIBUTE, #humans)
 end
 
 local function view(): { BotBrain.BotView }
@@ -344,8 +416,7 @@ local function view(): { BotBrain.BotView }
 			position = BotTeam.courtPosition(b.slot, serverIdx[b.team], teamSize),
 		})
 	end
-	local hv = humanView()
-	if hv then
+	for _, hv in humanViews() do
 		table.insert(out, hv)
 	end
 	return out
@@ -445,9 +516,66 @@ local function spawnOne(f: Folder, team: Types.TeamId, slot: number, n: number)
 	Actors.addBot(bot)
 end
 
--- A-047 fair teams: N opponents (team B) and N - 1 teammates (team A) around the human in lineup slot `humanSlot`
--- (2 = an outside / hitter, so a bot sets; 1 in 1v1).
-local function spawnBots(n: number, spectate: boolean?)
+-- R-056: remove body i (a mate whose slot a human takes).
+local function removeBody(i: number)
+	local b = bodies[i]
+	Actors.removeBot(b.bot)
+	ServeService:TakeBall(b.bot)
+	BotLatency.clear(b.out)
+	BotLatency.clear(b.realOut)
+	b.rig:Destroy()
+	table.remove(bodies, i)
+end
+
+-- R-056: apply joins and leaves (at a rally start / spawn): every human without a slot takes
+-- PracticeMath.nextHumanSlot, a mate standing in a human's slot leaves, every free slot 1..N gets a mate. Returns
+-- whether the roster changed.
+local function reconcileRoster(): boolean
+	local f = folder
+	if not f or teamSize == 0 then
+		return false
+	end
+	local taken: { [number]: boolean } = {}
+	for _, e in humans do
+		if e.slot > 0 then
+			taken[e.slot] = true
+		end
+	end
+	local changed = false
+	for _, e in humans do
+		if e.slot == 0 then
+			e.slot = PracticeMath.nextHumanSlot(teamSize, taken)
+			taken[e.slot] = true
+			changed = true
+			print(`[NET] Bots: {e.player.Name} plays team A slot {e.slot}`)
+		end
+	end
+	local mates: { [number]: boolean } = {}
+	for i = #bodies, 1, -1 do
+		local b = bodies[i]
+		if b.team == HUMAN_TEAM then
+			if taken[b.slot] then
+				print(`[NET] Bots: {b.bot.Name} leaves slot {b.slot} to a human`)
+				removeBody(i)
+				changed = true
+			else
+				mates[b.slot] = true
+			end
+		end
+	end
+	for slot = 1, teamSize do
+		if not taken[slot] and not mates[slot] then
+			spawnOne(f, HUMAN_TEAM, slot, teamSize)
+			changed = true
+			print(`[NET] Bots: Mate{slot} fills free slot {slot}`)
+		end
+	end
+	return changed
+end
+
+-- A-047 fair teams + R-056: N opponents (team B); team A = the humans (PracticeMath.lineup: slot 2 first, so a bot
+-- sets; 1 in 1v1) + N - #humans teammates. No human (spectate) = N teammates.
+local function spawnBots(n: number)
 	despawn()
 	local f = Instance.new("Folder")
 	f.Name = FOLDER_NAME
@@ -455,27 +583,30 @@ local function spawnBots(n: number, spectate: boolean?)
 	folder = f
 	rng = BotBrain.rng(Config.Bot.Seed)
 	teamSize = n
-	humanSlot = if spectate then 0 elseif n >= 2 then 2 else 1
 	serverIdx = { A = 1, B = 1 }
 	for slot = 1, n do
 		spawnOne(f, OPP_TEAM, slot, n)
 	end
-	for slot = 1, n do
-		if slot ~= humanSlot then
-			spawnOne(f, HUMAN_TEAM, slot, n)
-		end
+	for _, e in humans do
+		e.slot = 0
+	end
+	reconcileRoster()
+	local slots = {}
+	for _, e in humans do
+		table.insert(slots, tostring(e.slot))
 	end
 	local humanoid = bodies[1] and bodies[1].rig:FindFirstChildOfClass("Humanoid")
 	if humanoid then
 		local real = Court.FLOOR_Y + humanoid.HipHeight + bodies[1].root.Size.Y / 2
 		print(
 			string.format(
-				"[NET] Bots on (%d v %d: %d opponents, %d teammates, you in slot %d), rig standing root y %.2f (brain %.2f)",
+				"[NET] Bots on (%d v %d: %d opponents, %d teammates, %d human(s) in slot(s) %s), rig root y %.2f (brain %.2f)",
 				n,
 				n,
 				n,
 				#bodies - n,
-				humanSlot,
+				#humans,
+				if #slots > 0 then table.concat(slots, ", ") else "-",
 				real,
 				STAND
 			)
@@ -522,6 +653,9 @@ local function startRally(serving: string)
 	if #bodies == 0 and teamSize == 0 then
 		return
 	end
+	if reconcileRoster() then
+		publishHumans()
+	end
 	ServeService:ClearAll() -- R-059: one serve ball; whoever still holds one (e.g. BotDebug "rally") drops it
 	local g = now()
 	local views = view()
@@ -548,18 +682,17 @@ local function startRally(serving: string)
 			}
 			else nil
 	end
-	if serving == HUMAN_TEAM and slot == humanSlot then
-		local h = human
-		if h then
-			PracticeService:GiveServe(h)
-		end
+	local serverHuman = if serving == HUMAN_TEAM then humanInSlot(slot) else nil
+	if serverHuman then
+		local h = serverHuman.player
+		PracticeService:GiveServe(h)
 		recRally += 1
 		local roundId = ReplayService:BeginRound({ mode = mode, scoreBefore = { A = score.A, B = score.B } })
 		RecorderService:Emit(
 			"rally",
-			{ n = recRally, serving = serving, server = if h then h.UserId else nil, roundId = roundId }
+			{ n = recRally, serving = serving, server = h.UserId, roundId = roundId }
 		)
-		print(string.format("[NET] Bots: you serve (slot %d)", slot))
+		print(string.format("[NET] Bots: %s serves (slot %d)", h.Name, slot))
 		return
 	end
 	local b = server
@@ -954,9 +1087,10 @@ local function commitCheck()
 		airborne = airborne or (b.team == attacking and b.air ~= nil and b.bot.UserId ~= toucher)
 		mine = mine or b.team == team
 	end
-	local hv = humanView()
-	if hv and hv.team == attacking and hv.airborne and hv.id ~= toucher then
-		airborne = true
+	for _, hv in humanViews() do
+		if hv.team == attacking and hv.airborne and hv.id ~= toucher then
+			airborne = true
+		end
 	end
 	if not airborne or not mine then
 		return
@@ -997,24 +1131,37 @@ local function commitCheck()
 	end
 end
 
--- A-047: no bot takes a ball the human has pressed for. While the human holds the bump stance within
--- Bot.HumanClaimRadius of a teammate's planned contact spot, that teammate leaves the ball (stands, no press).
+local function isTouch(m: Msg): boolean
+	return m.kind == "touch"
+end
+
+-- A-047: no bot takes a ball a human has pressed for. While a human (R-056: each) holds the bump stance within
+-- Bot.HumanClaimRadius of a teammate's planned contact spot, that teammate leaves the ball (stands, no press) and
+-- R-057: drops the touch requests it already sent that are still in the latency queue (stance / movement stay).
 local function yieldToHuman()
-	local h = human
-	local root = rootOf(h)
-	if not h or not root or humanSlot == 0 or not PlayerStateService:IsInBumpStance(h) then
-		return
-	end
-	local p = root.Position
-	for _, b in bodies do
-		local task = b.task
-		if b.team == HUMAN_TEAM and task and BALL_TASKS[task.kind] and not b.air and not b.dive then
-			local dx, dz = task.goal.X - p.X, task.goal.Z - p.Z
-			if dx * dx + dz * dz <= Config.Bot.HumanClaimRadius ^ 2 then
-				b.task = { kind = "base", goal = b.pos, goalAt = now(), facing = b.facing }
-				b.press, b.stance, b.chargeFrom = nil, false, nil
-				bump("yieldToHuman")
-				print(`[NET] Bot {b.bot.Name} leaves the ball to {h.Name} (bump stance)`)
+	for _, e in humans do
+		local h = e.player
+		local root = rootOf(h)
+		if e.slot == 0 or not root or not PlayerStateService:IsInBumpStance(h) then
+			continue
+		end
+		local p = humanReadout(h, root, now())
+		for _, b in bodies do
+			local task = b.task
+			if b.team == HUMAN_TEAM and task and BALL_TASKS[task.kind] and not b.air and not b.dive then
+				local dx, dz = task.goal.X - p.X, task.goal.Z - p.Z
+				if dx * dx + dz * dz <= Config.Bot.HumanClaimRadius ^ 2 then
+					b.task = { kind = "base", goal = b.pos, goalAt = now(), facing = b.facing }
+					b.press, b.stance, b.chargeFrom = nil, false, nil
+					bump("yieldToHuman")
+					local dropped = BotLatency.dropWhere(b.out, isTouch)
+					if dropped > 0 then
+						bump("yieldDroppedTouches", dropped)
+					end
+					print(
+						`[NET] Bot {b.bot.Name} leaves the ball to {h.Name} (bump stance), dropped {dropped} queued touch(es)`
+					)
+				end
 			end
 		end
 	end
@@ -1336,7 +1483,8 @@ local function detect(b: Body, traj: Traj, gPrev: number, a: number, bt: number)
 end
 
 -- T-083: the opponents of `team` as the Stillpoint map sees them (Types.FreezeDefender): their bots' body models
--- and, for team B, the players' roots (players are team A). Used for the attack's block-box check.
+-- and the roots of the players not on `team` (teamOf; R-056: every human is team A). Used for the attack's block-box
+-- check.
 local function opponentBoxes(team: Types.TeamId, gameT: number, side: number): { StillpointMath.Defender }
 	local raw: { [string]: Types.FreezeDefender } = {}
 	for key, d in BotService:GetFreezeDefenders() do
@@ -1345,46 +1493,27 @@ local function opponentBoxes(team: Types.TeamId, gameT: number, side: number): {
 			raw[key] = d
 		end
 	end
-	if team ~= HUMAN_TEAM then
-		for _, player in Players:GetPlayers() do
-			local root = rootOf(player)
-			if root then
-				local character = root.Parent :: Model
-				local humanoid = character:FindFirstChildOfClass("Humanoid")
-				local standY = Court.FLOOR_Y + (if humanoid then humanoid.HipHeight else 2) + root.Size.Y / 2
-				local airborne =
-					StillpointMath.rootAirborne(root.Position.Y, standY, Config.Net.AirborneHeightMargin)
-				local zoneUntil = character:GetAttribute("NetZoneUntil")
-				raw[tostring(player.UserId)] = {
-					pos = root.Position,
-					vel = root.AssemblyLinearVelocity,
-					facing = root.CFrame.LookVector,
-					airborne = airborne,
-					block = TouchMath.blockActive(
-						PlayerStateService:IsBlocking(player),
-						airborne,
-						root.Position
-					),
-					zoneUntil = if type(zoneUntil) == "number" then zoneUntil else 0,
-					standY = standY,
-				}
-			end
+	for _, player in Players:GetPlayers() do
+		local root = rootOf(player)
+		if root and teamOf(player.UserId) ~= team then
+			local character = root.Parent :: Model
+			local airborne, standY = playerAirborne(root)
+			local zoneUntil = character:GetAttribute("NetZoneUntil")
+			raw[tostring(player.UserId)] = {
+				pos = root.Position,
+				vel = root.AssemblyLinearVelocity,
+				facing = root.CFrame.LookVector,
+				airborne = airborne,
+				block = TouchMath.blockActive(PlayerStateService:IsBlocking(player), airborne, root.Position),
+				zoneUntil = if type(zoneUntil) == "number" then zoneUntil else 0,
+				standY = standY,
+			}
 		end
 	end
 	local g = Workspace.Gravity
 	local cut = Tune.get("Jump.FloatGravityCut")
 	local w = JumpMath.windowFromTime(Tune.get("Jump.FloatTime"), g, cut)
 	return StillpointMath.defendersFromPayload(raw, side, gameT, { g = g, w = w, c = cut })
-end
-
--- R-064: a player's (position, velocity) at game time g: the newest root report carried to g
--- (RootReportService:Latest), else the server's root and its velocity.
-local function humanReadout(player: Player, root: BasePart, g: number): (Vector3, Vector3)
-	local pos, vel = RootReportService:Latest(player, g)
-	if pos and vel then
-		return pos, vel
-	end
-	return root.Position, root.AssemblyLinearVelocity
 end
 
 -- A-054 (T-090 part 8): the opponents of `team` (hitter on `side`) as the hitter reads them at game time `g`, carried
@@ -1444,29 +1573,26 @@ local function commitDefenders(
 	local g0 = Workspace.Gravity
 	local cut = Tune.get("Jump.FloatGravityCut")
 	local gravity = { g = g0, w = JumpMath.windowFromTime(Tune.get("Jump.FloatTime"), g0, cut), c = cut }
-	if team ~= HUMAN_TEAM then
-		for _, player in Players:GetPlayers() do
-			local root = rootOf(player)
-			if root then
-				local character = root.Parent :: Model
-				local humanoid = character:FindFirstChildOfClass("Humanoid")
-				local standY = Court.FLOOR_Y + (if humanoid then humanoid.HipHeight else 2) + root.Size.Y / 2
-				-- R-064: the player as its client last reported it, carried to g (the server's copy is ~0.23 s old);
-				-- the server root without a fresh report.
-				local pos, vel = humanReadout(player, root, g)
-				local airborne = StillpointMath.rootAirborne(pos.Y, standY, Config.Net.AirborneHeightMargin)
-				local reported = RootReportService:RootAt(player, g)
-				local zoneUntil = character:GetAttribute("NetZoneUntil")
-				raw[tostring(player.UserId)] = BotBrain.projectSeen({
-					pos = pos,
-					vel = vel,
-					facing = (reported or root.CFrame).LookVector,
-					airborne = airborne,
-					block = TouchMath.blockActive(PlayerStateService:IsBlocking(player), airborne, pos),
-					zoneUntil = if type(zoneUntil) == "number" then zoneUntil else 0,
-					standY = standY,
-				}, tc - g, defending, gravity)
-			end
+	-- R-056 addendum: every player not on the hitter's team (teamOf: humans are team A).
+	for _, player in Players:GetPlayers() do
+		local root = rootOf(player)
+		if root and teamOf(player.UserId) ~= team then
+			local character = root.Parent :: Model
+			-- R-064: the player as its client last reported it, carried to g (the server's copy is ~0.23 s old);
+			-- the server root without a fresh report.
+			local pos, vel = humanReadout(player, root, g)
+			local airborne, standY = playerAirborne(root, pos.Y)
+			local reported = RootReportService:RootAt(player, g)
+			local zoneUntil = character:GetAttribute("NetZoneUntil")
+			raw[tostring(player.UserId)] = BotBrain.projectSeen({
+				pos = pos,
+				vel = vel,
+				facing = (reported or root.CFrame).LookVector,
+				airborne = airborne,
+				block = TouchMath.blockActive(PlayerStateService:IsBlocking(player), airborne, pos),
+				zoneUntil = if type(zoneUntil) == "number" then zoneUntil else 0,
+				standY = standY,
+			}, tc - g, defending, gravity)
 		end
 	end
 	return StillpointMath.defendersFromPayload(raw, side, tc, gravity)
@@ -1728,12 +1854,23 @@ end
 
 -- Modes ------------------------------------------------------------------------------------------------------------
 
+-- R-056: `player` joins team A while Bots is on; it takes a slot (and a mate leaves it) at the next rally start.
+local function joinHuman(player: Player)
+	if PracticeMath.botCount(mode) == 0 or humanEntry(player) then
+		return
+	end
+	table.insert(humans, { player = player, slot = 0 })
+	publishHumans()
+	print(`[NET] Bots: {player.Name} joins team A (slot at the next rally start)`)
+end
+
 local function setMode(player: Player?, newMode: PracticeMath.Opponents, spectate: boolean?)
 	if not Config.Practice.Enabled then
 		return
 	end
 	mode = newMode
-	human = player
+	owner = player
+	table.clear(humans)
 	ReplayService:Cut() -- T-086: a mode change ends the round being recorded and closes every replay menu
 	ReplayService:ClearAll()
 	local n = PracticeMath.botCount(newMode)
@@ -1748,7 +1885,17 @@ local function setMode(player: Player?, newMode: PracticeMath.Opponents, spectat
 			PracticeService:SetMode(player, "Off")
 		end
 		mode = newMode -- (the ModeChanged handler below runs on that SetMode)
-		spawnBots(n, spectate)
+		-- R-056: the player who chose it (unless spectating) and every other player standing on side A join team A.
+		if player and not spectate then
+			table.insert(humans, { player = player, slot = 0 })
+			for _, other in Players:GetPlayers() do
+				local root = rootOf(other)
+				if other ~= player and root and root.Position.X < 0 then
+					table.insert(humans, { player = other, slot = 0 })
+				end
+			end
+		end
+		spawnBots(n)
 		score = Rules.newScore()
 		rally = Rules.newRally(OPP_TEAM)
 		recRally, recSets = 0, { A = 0, B = 0 }
@@ -1756,8 +1903,8 @@ local function setMode(player: Player?, newMode: PracticeMath.Opponents, spectat
 		for _, b in bodies do
 			table.insert(teams[b.team], { id = b.bot.UserId, slot = b.slot, role = b.role })
 		end
-		if player and humanSlot > 0 then
-			table.insert(teams[HUMAN_TEAM], { id = player.UserId, slot = humanSlot, human = true })
+		for _, e in humans do
+			table.insert(teams[HUMAN_TEAM], { id = e.player.UserId, slot = e.slot, human = true })
 		end
 		RecorderService:Begin({
 			seed = Config.Bot.Seed,
@@ -1779,6 +1926,7 @@ local function setMode(player: Player?, newMode: PracticeMath.Opponents, spectat
 	end
 	-- R-052: the server owns the opponents value; every path (key 4, BotDebug, machine start, leaving) lands here.
 	Workspace:SetAttribute(PracticeMath.OPPONENTS_ATTRIBUTE, newMode)
+	publishHumans()
 	print(string.format("[NET] Practice opponents %s (%s)", newMode, if player then player.Name else "?"))
 end
 
@@ -1794,8 +1942,38 @@ local function onRequest(player: Player, payload: unknown)
 	end
 	local m = (payload :: { [any]: unknown }).mode
 	if PracticeMath.isOpponents(m) then
+		-- R-056: key 4 from another player while Bots is on joins team A (no respawn); the owner and the humans
+		-- already playing cycle the mode as before.
+		if PracticeMath.botCount(mode) > 0 and player ~= owner and not humanEntry(player) then
+			joinHuman(player)
+			return
+		end
 		setMode(player, m :: PracticeMath.Opponents)
 	end
+end
+
+-- R-056: a player leaves the server: its slot is freed (a mate takes it at the next rally start); the mode ends when
+-- the last human (or, spectating, the owner) leaves.
+local function onLeave(player: Player)
+	local wasOwner = player == owner
+	local e = humanEntry(player)
+	if e then
+		table.remove(humans, table.find(humans, e) :: number)
+	end
+	if not wasOwner and not e then
+		return
+	end
+	if #humans == 0 then
+		setMode(nil, "Off")
+		return
+	end
+	if wasOwner then
+		owner = humans[1].player
+	end
+	publishHumans()
+	print(
+		`[NET] Bots: {player.Name} left (slot {if e then e.slot else 0}); a mate takes it at the next rally`
+	)
 end
 
 -- API --------------------------------------------------------------------------------------------------------------
@@ -2001,12 +2179,22 @@ local function debugBridge()
 					goal = if x.task then x.task.goal else nil,
 				})
 			end
+			local hs = {}
+			for _, e in humans do
+				table.insert(hs, { name = e.player.Name, id = e.player.UserId, slot = e.slot })
+			end
 			return {
 				bots = out,
 				serverIdx = table.clone(serverIdx),
-				humanSlot = humanSlot,
+				humanSlot = if humans[1] then humans[1].slot else 0,
+				humans = hs,
 				teamSize = teamSize,
 			}
+		elseif op == "join" then
+			local player = Players:GetPlayerByUserId(a)
+			assert(player, `BotDebug join: no player {a}`)
+			joinHuman(player)
+			return #humans
 		elseif op == "autoserve" then
 			assert(type(a) == "boolean", "BotDebug autoserve: boolean")
 			autoServe = a
@@ -2071,13 +2259,11 @@ function BotService:Start()
 	Net.PracticeDummies().OnServerEvent:Connect(onRequest)
 	Players.PlayerRemoving:Connect(function(player: Player)
 		lastRequest[player] = nil
-		if player == human then
-			setMode(nil, "Off")
-		end
+		onLeave(player)
 	end)
 	PracticeService.ModeChanged:Connect(function(m: string)
 		if m ~= "Off" and #bodies > 0 then
-			setMode(human, "Off") -- the ball machine and the bots don't share the court
+			setMode(owner, "Off") -- the ball machine and the bots don't share the court
 		end
 	end)
 	BallService.Changed:Connect(onChanged)

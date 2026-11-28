@@ -77,19 +77,59 @@ function PracticeMath.botCount(mode: Opponents): number
 end
 
 -- R-052: the server publishes both values as Workspace attributes (strings; the machine and the bots are
--- server-wide); the client's label renders only from them.
+-- server-wide); the client's label renders only from them. R-056: NetPracticeHumans = the humans on team A (number).
 PracticeMath.MODE_ATTRIBUTE = "NetPracticeMode"
 PracticeMath.OPPONENTS_ATTRIBUTE = "NetPracticeOpponents"
+PracticeMath.HUMANS_ATTRIBUTE = "NetPracticeHumans"
 
 -- R-052: the practice label's text for a machine mode + opponents (the key hint is appended by the controller).
-function PracticeMath.label(mode: Mode, opponents: Opponents, serveHint: string): string
+-- R-056: with 2+ humans on team A it reads "you + friend vs N bots" (nil / 0 / 1 humans: the old text).
+function PracticeMath.label(mode: Mode, opponents: Opponents, serveHint: string, humans: number?): string
 	local extra = if mode == "Serve" then `: {serveHint}` else ""
 	local n = PracticeMath.botCount(opponents)
+	local friends = (humans or 1) - 1
+	local who = if friends == 1 then " you + friend" elseif friends > 1 then ` you + {friends} friends` else ""
 	local vs = if opponents == "Dummies"
 		then " + dummies"
-		elseif n > 0 then ` vs {n} bot{if n > 1 then "s" else ""}`
+		elseif n > 0 then `{if who ~= "" then ":" .. who else ""} vs {n} bot{if n > 1 then "s" else ""}`
 		else ""
 	return `Practice: {mode}{extra}{vs}`
+end
+
+-- R-056: the next lineup slot a human takes on a team of `n` (Bots N) when `taken` slots are in use: 2, 3, ..., n,
+-- then 1 (the setter slot stays a bot while there is another free one), then n + 1, n + 2, ... (more humans than
+-- slots, e.g. 2 v 1: practice allows it). In 1v1 the order is 1, 2, ...
+function PracticeMath.nextHumanSlot(n: number, taken: { [number]: boolean }): number
+	if n >= 2 then
+		for slot = 2, n do
+			if not taken[slot] then
+				return slot
+			end
+		end
+	end
+	if n >= 1 and not taken[1] then
+		return 1
+	end
+	local slot = math.max(n, 1) + 1
+	while taken[slot] do
+		slot += 1
+	end
+	return slot
+end
+
+export type Lineup = { humans: { number }, mates: number }
+
+-- R-056: a fresh Bots N start with `nHumans` humans on team A: their lineup slots (in join order) and how many bot
+-- teammates fill the rest (N - humans, min 0). 0 humans = spectate (N mates).
+function PracticeMath.lineup(nHumans: number, n: number): Lineup
+	local taken: { [number]: boolean } = {}
+	local slots: { number } = {}
+	for _ = 1, nHumans do
+		local s = PracticeMath.nextHumanSlot(n, taken)
+		taken[s] = true
+		table.insert(slots, s)
+	end
+	return { humans = slots, mates = math.max(n - nHumans, 0) }
 end
 
 -- R-052: an attribute value as a mode / opponents (anything else = "Off").
