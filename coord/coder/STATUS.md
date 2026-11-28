@@ -5767,3 +5767,44 @@ The 60 Hz RootReport stream now rides an `UnreliableRemoteEvent`, so a lost repo
   (`RootReportDebug` `received` Δ / Δt). At lag 0.1 with packet loss, if the network simulator offers it, check that touch
   claims aren't delayed.
 - **Next for B:** R-066 step 1 (diagnosis inside T-094), then R-070 + R-074 (folds R-065). Claim released. (Rebased onto fdf2c77, which changes only docs / coord, so the tested code is the same.)
+
+### T-094 Studio miss table — Pass ✅: Studio 6.0 % reachable misses vs sim 6.7 %, no reason only in Studio → no BotService wiring bug; no code change (Coder A)
+One Play Solo session. Rojo synced (checked in Edit that `MissTracker` and BotService's audit were in). Code @ 98bf46f, the newest
+`src/` change at run time (B's R-067 landed in `src/` after the run; RootReportController / Net / NetNames / Config only: no BotService, BotTeam or MissTracker change). I started and stopped Play. BotDebug: `difficulty 1`, `stillpoint auto`
+(the sim's default; picks are skipped in both), `RecorderDump "clear"` before `mode Bots6 <me> spectate`. **59 rallies.** The table was
+computed in Studio from the recorder log with `match_stats`' definitions: attacks = accepted non-serve Spikes in finished rallies;
+reachable / reason / role / kind from the `miss` events. The log wasn't copied out: 72 KB after dropping `decision` / `attack` events,
+too much to move through MCP.
+
+| | rallies | attacks | untouched In balls | **reachable** | % of attacks | % of balls | not_assigned | (of which dropped) | committed_elsewhere | wrong_press | other reasons |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| **Studio** | 59 | 84 | 40 | **5** | **6.0 %** | 12.5 % | 4 | 2 | 1 | 0 | 0 |
+| sim (T-094 step 1, 20 sets, seeds 8500–8519) | — | 1401 | 701 | 94 | 6.7 % | 13.4 % | 87 | 35 | 4 | 3 | 0 |
+
+- **By sending touch:** Studio Spike 3 / Block 2; sim Spike 51 / Block 43. **By role:** outside 2, middle 1, opposite 1, setter 1.
+- **Unreachable 35:** studs short p25 3.3 / median 5.9 / p75 7.9, all from Spikes. Sim: 3.7 / 6.4 / 9.1.
+- **The 5 cases** (game time t, from the recorder):
+
+  | bot | reason | slack | sent by | lands at (x, z) |
+  |---|---|---|---|---|
+  | Bot2 (outside, B) | not_assigned | 0.122 s | Block by Mate2 | (15.7, 5.1) |
+  | Bot5 (outside, B) | not_assigned | 0.081 s | Block by Mate2 | (15.2, 25.5) |
+  | Bot4 (opposite, B) | not_assigned:dropped | 0.064 s | Spike by Mate2 | (22.5, 29.0) |
+  | Mate1 (setter, A) | not_assigned:dropped | 0.044 s | Spike by Bot2 | (−26.6, −8.3) |
+  | Bot3 (middle, B) | committed_elsewhere | 0.008 s | Spike by Mate2 | (22.5, 29.0) |
+
+  These are R-070's two bugs: nobody is assigned after a block deflection that falls back on the hitter's side (both Block rows),
+  and a replan drops a live dig task (`dropped`). The slacks are smaller than the sim's worst case (0.338 s).
+- **Verdict:** every Studio reason also shows in the sim, and the rate agrees (6.0 % of 84 attacks: one session, ±~2.6 points at
+  1 σ). So **no BotService wiring bug, no new R-###.** R-070's fix (B) should lower both numbers.
+- **Counters:** BotDebug stats at the end: `missReachable` 5, `missUnreachable` 36 (one landing after my log snapshot),
+  `missAuditPick` 15, `stillpointPicks` 17 (all accepted). Touches: Spike 84 + 34 jump serves, Set 84, Dive 52, Receive 32, Serve 25,
+  Block 5. Rejections: 12, all `Set stale` (the known R-065 / R-074 class). No errors in the server log.
+- **`[NET] Missed reachable ball` lines:** printed with the format from the spec, e.g. `[NET] Missed reachable ball: Bot2 not_assigned
+  slack 0.122`. The server's LogService history still held only the last 3 of the 5; the earlier 2 had scrolled out of the buffer.
+  The counter and the recorder both show 5.
+- **Seen, not chased:** after a run of side-outs the same rally repeated almost exactly 3 times (B's floater → Mate5 receive → Mate4
+  spike → Bot4 dive → Bot5 spike → server-resolved wipe off Mate3 → Out on side A). Bots at difficulty 1 with the same server and
+  rotation are near-deterministic. That's worth knowing for T-085 self-play variety, but it isn't a bug.
+- **Checks:** stylua ✅ · selene 0 / 0 / 0 ✅ · `lune run tests/run` 68 specs, 795 passed, 0 failed ✅ · rojo build ✅ (no source change).
+- **Next for A:** R-072 (the delayed-looking ball on a spectating client), then R-056 + R-057.
