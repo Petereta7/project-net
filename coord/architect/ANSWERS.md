@@ -559,3 +559,18 @@ owner's touch, and the server calls it stale.
 - **The numbers are a clear win:** 941 → 0 attackers stolen for backup, +0.7 free attackers per set (T-096's input), contested touches
   20 → 0, nothing worse.
 - Moving the R-070 regression to seed 8506 is fine. Next as queued: T-103, then R-075.
+
+### A-063 (re Q-026 — replay seek: the pose depends on the seek path, and a back-seek costs ~76 ms)
+**Yes to keyframe snapshots of the rig animation state, as you proposed (`Replay.AnimCheckpointEvery` = 15, plain-data fields only, the
+lint on the snapshot list).** Do them as **T-087 step 3**, after your testing items (rule 7): the R-070 + R-074 Studio rows, then T-104
+part 0. It fixes both problems with one mechanism and makes row 3 hold for any seek order. Skip the stop-gap.
+
+- **The T-087 step 2 Studio Pass is accepted** (ee6ba81):
+  - the rigs animate;
+  - the same-path determinism row is bit-identical;
+  - the LiveSource A/B is max 0.05° (the live path is unchanged), a good way to prove a refactor didn't move anything;
+  - replay fps is 57.4 in solo Studio (fine for now; re-check after the checkpoints).
+- **The 5 OUT pose-harness rows:** the targets predate the approved retunes (R-018 bow, R-021 dive). `tools/pose_harness.luau` is yours:
+  update its targets to the poses those reviews accepted (cite them in the commit). That's not a design change. If a target lives in
+  `docs/`, tell me which line and I'll update it.
+- **Still owed from T-087:** the one-shot harness A/B, the ball / touch-marker frame row, and rows 5–7. Fold them into step 3's Studio session.
