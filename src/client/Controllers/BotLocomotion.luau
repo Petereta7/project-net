@@ -19,7 +19,9 @@
 -- CFrame with its receive time (GameClock.localNow, which stands still in a freeze) and writes the root locally to
 -- BotInterp.sample(now - Anim.BotRenderDelay): a lerp / slerp between the two samples around that time, a snap on a
 -- teleport (> Net.MaxRootStep), a hold when updates stop. Our own writes are told apart from replicated ones by
--- comparing the root's CFrame with the value read back right after our last write. The write is local only (the
+-- comparing the root's CFrame with the value read back right after our last write. Replicated updates land between
+-- Heartbeat and the next frame (Studio probe), so PreRender draws them; PreAnimation repeats the (idempotent) step
+-- for frames that have no PreRender. The write is local only (the
 -- server owns the root), so touches, blocks and the Stillpoint map still use the server's positions. The velocity
 -- above is observed from the interpolated root.
 
@@ -202,31 +204,6 @@ local function stepRig(rig: Rig, dt: number)
 	end
 end
 
-local function step(dt: number)
-	if GameClock.isFrozen() then
-		return -- FreezeController paused the tracks; positions don't move, so the observed velocity is kept as is
-	end
-	local bots = Workspace:FindFirstChild("NetBots")
-	local seen: { [Model]: boolean } = {}
-	if bots then
-		for _, character in bots:GetChildren() do
-			if character:IsA("Model") then
-				local rig = rigs[character] or setup(character)
-				if rig and rig.root.Parent then
-					seen[character] = true
-					stepRig(rig, dt)
-				end
-			end
-		end
-	end
-	for character, rig in rigs do
-		if not seen[character] then
-			release(rig)
-			rigs[character] = nil
-		end
-	end
-end
-
 -- T-091: record a newly replicated root CFrame and draw the root at the interpolated one.
 local function interpRig(rig: Rig, now: number, delay: number)
 	local root = rig.root
@@ -256,6 +233,32 @@ local function render()
 			if rig and rig.root.Parent then
 				interpRig(rig, now, delay)
 			end
+		end
+	end
+end
+
+local function step(dt: number)
+	render() -- T-091: again here (idempotent within a frame) for frames without a PreRender (a client not drawing)
+	if GameClock.isFrozen() then
+		return -- FreezeController paused the tracks; positions don't move, so the observed velocity is kept as is
+	end
+	local bots = Workspace:FindFirstChild("NetBots")
+	local seen: { [Model]: boolean } = {}
+	if bots then
+		for _, character in bots:GetChildren() do
+			if character:IsA("Model") then
+				local rig = rigs[character] or setup(character)
+				if rig and rig.root.Parent then
+					seen[character] = true
+					stepRig(rig, dt)
+				end
+			end
+		end
+	end
+	for character, rig in rigs do
+		if not seen[character] then
+			release(rig)
+			rigs[character] = nil
 		end
 	end
 end
