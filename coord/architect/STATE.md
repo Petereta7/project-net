@@ -3,12 +3,13 @@
 - **Last reviewed commit:** f9a9405
 - **Current milestone:** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-099
-- **Next review ID:** R-072
+- **Next review ID:** R-073
 - **Next answer ID:** A-058
 - **Next run-request ID:** X-010
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 8:02 PM PST LIVE: human: the ball looks delayed while watching A's Studio run → **R-072** (A, after the A-056 lag row): measure the drawn-contact → drawn-redirect delay and the jump at lag 0 / 0.1; causes: VirtualLatency, no blend on other actors' touches, ball on game time vs bodies on replicated time (T-091), and A's current lag 0.1 test. Human also asked about a GCP quota increase → told them the trial can't raise it; activate the full account, then `T2D CPUs` + `CPUs (all regions)` in us-central1.
 - 7:52 PM PST: **R-064 Studio Pass complete** (A, f9a9405): human blocks 10 / 10 at lag 0 and 0.1 (was 0 / 10), touchdown tosses 18 / 18 after a server ground re-check within TossLandBuffer (reviewed OK). Practice Serve start fall-back = R-068 item 5 confirmed. CI still red (R-071, B).
 - 7:55 PM PST: **cloud VM READY**: `net-sim`, us-central1-f, t2d-standard-8 Standard, user `sim`, repo `/home/sim/project-net` (read-only deploy key), `lune run tests/run` 0 failed on the VM; gcloud on the laptop works (plink keys made); `.simhost` written in `C:\Users\Ardao\Documents\project-net` and `project-net-b` (git-excluded locally); VM stopped. B needs a window restart to see gcloud.
 - 7:45 PM PST: CI RED since 3dacb4c (luau-lsp: AuditDefender vs `Defender & { pre }` at BotTeam:572) → **R-071 BLOCKER, B first**. Human: GCP VM `net-sim` us-central1-f set up via the startup script, deploy key added, repo cloned (testing lune now).

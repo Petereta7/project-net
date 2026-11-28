@@ -2,6 +2,31 @@
 
 > Owner: **Architect**. Coder: fix OPEN items (blocker → major → minor) and report `R-### FIXED @ <sha>` in `coord/coder/STATUS.md`.
 
+### R-072 — minor, measure first (human 8:00 PM PST, watching Coder A's Studio run: "why do the ball movements seem delayed"; class C prediction / G latency) — on a spectating client the ball reacts to other actors' touches late and then jumps
+- **Status:** OPEN — **Coder A, after the A-056 lag row (testing first; this is a measurement, then a small fix)**.
+- **Likely causes (from the code):**
+  1. **The planned delay:** bot touches are delivered after `Bot.VirtualLatency` (0.06 s), plus the replication delay to the client.
+  2. **No blend on other actors' touches:** `BallRenderer` keeps drawing the old path past the contact, then **switches at once**
+     ("Other players' touches are drawn as before (switch at once, no blend)"). It's only blended for our own predicted touches. So
+     the ball visibly carries on, then jumps onto the new path.
+  3. **Mixed time bases:** the ball is drawn on the synced game clock ("now"), but bot bodies are drawn where they were (replicated
+     anchored roots at ~30 Hz, not interpolated: T-091). Other humans are drawn later still. The ball reaches a bot's drawn hands
+     before the body does.
+  4. **During A's lag tests** (`IncomingReplicationLag` 0.1), everything above is 0.1 s worse. Laptop load (Studio + two coders +
+     local sims) adds frame hitches.
+- **Measure (Studio, Bots6 spectate, lag 0 and 0.1, 20 bot touches each):**
+  - the time from the bot's **drawn** hand contact to the **drawn** ball's direction change;
+  - the size of the jump when the new path is adopted (studs);
+  - client fps.
+- **Fix (if the lag-0 delay is > ~2 frames or the jump is > ~1 stud):**
+  - blend other actors' touches the same way as our own (from the drawn position onto the new path over `Ball.ReconcileTime`; no new
+    number);
+  - put bots on the same time base as the ball (T-091's interpolation, rendered about one replication interval behind, the same offset
+    applied to the ball near a remote toucher), or at least start the blend from the contact point.
+  - Before / after numbers in STATUS, plus a capture.
+- **Note for the human:** stepping on the ball from a lagged client view is normal netcode; the aim is that it never *looks* late
+  at lag 0.
+
 ### R-071 — BLOCKER (CI red since 3dacb4c, T-094 step 1; class: checks) — luau-lsp type check fails in `BotTeam.missAudit`
 - **Status:** OPEN — **Coder B, first thing, before T-094 step 2 continues.**
 - **CI log (run 46103583220, "Type check (luau-lsp)"):** `src/shared/BotTeam.luau:572:56: TypeError: Expected 'Defender & { pre: number? }'
