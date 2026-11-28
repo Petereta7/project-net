@@ -7128,7 +7128,7 @@ Client `IncomingReplicationLag` was set back to 0 before Stop.
   `preDivePlans` bump, `read` events), no new rejections, no bot `Dive refused (stamina …)` lines.
 - **Next for B:** T-098 step 4 (the replan into the driver + the R-066 step 3 fix). Claim released for step 3.
 
-### T-105 part 1 — DONE @ 7cced55 (Coder A)
+### T-105 part 1 — DONE @ c72cc45 (Coder A)
 - **Launcher:** `tools/start-b.ps1` takes `-Lane B|C` (default B, so `Start ProjectNET B.bat` is unchanged). Clone = `..\project-net-<lane lower>`.
   The window title / banner say "Coder <lane>". The identity (`Claude Coder`), `git pull --rebase --autostash`, `rokit install` and
   `-SetupOnly` work the same for both lanes. It never starts Rojo, the keepalive or Studio. For lane C, if B's clone has `.simhost` and C's
@@ -7154,7 +7154,7 @@ Client `IncomingReplicationLag` was set back to 0 before Stop.
     then "Setup done".
   - **Owed (human):** C's first real iteration (claim a lane C item or IDLE) while A and B keep running. It needs the human's double-click: a
     loop started from my shell would die when this iteration ends. The three loops' log lines go in the next STATUS once C has run.
-- **Checks:** stylua ✅, selene ✅ (0 warnings), lune 936 / 936 ✅, rojo build ✅, analyze.sh ✅ (only the known GetRankInGroupAsync warning).
+- **Checks:** stylua ✅, selene ✅ (0 errors), lune 936 / 936 ✅ (941 / 941 again after rebasing onto B's T-098 step 3), rojo build ✅, analyze.sh ✅ (only the known GetRankInGroupAsync warning).
   No `src/` change, so no Studio rows.
 - **Note:** this clone has no git identity (no global config). I committed with `GIT_AUTHOR_*` / `GIT_COMMITTER_*` = Claude Coder env vars,
   the same identity as before.
