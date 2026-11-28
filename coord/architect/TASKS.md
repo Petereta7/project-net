@@ -2809,7 +2809,10 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
      - Same seeds → the same merged report locally and remote (a determinism row in the Pass).
      - **No push credentials on the VM:** read-only clone (a public repo, or a read-only deploy key the human adds). Results come back
        over scp only.
-     - A Spot VM can be pre-empted. The runner detects a dropped ssh, reports the missing seeds and `--resume`s just those.
+     - A Spot VM can be pre-empted, and **it does not restart by itself**. The runner detects the dropped ssh and checks the instance status
+       (`gcloud compute instances describe`). If it is TERMINATED and `allow_start=true`, the runner starts it again (retrying with backoff for up
+       to 10 min; Spot capacity can be short), then `--resume`s only the missing seeds. If it can't restart, it finishes the missing seeds on
+       the laptop and says so in the report.
      - The coder may **start / stop the VM** (`gcloud compute instances start|stop`) only if `.simhost` says `allow_start=true`. It always
        stops it after a sweep when it started it, so credits aren't burned idle.
      - **Benchmark both (7:25 PM, human asked if 8 cloud vCPUs beat 10 laptop workers):** wall time for the same 100 matches on the laptop
