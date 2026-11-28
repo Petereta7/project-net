@@ -87,6 +87,22 @@ return function(test)
 	end)
 
 	test(
+		"T-094: stillpointChance 0 -> no Stillpoint at all; the same match without it uses Stillpoint",
+		function()
+			local opts: MatchSim.Options =
+				{ fps = 60, teamSize = 6, seed = 83001, practice = true, difficulty = 1 }
+			local base = MatchSim.run(opts, 25)
+			expect.truthy((base.stillpoints or 0) > 0, "the control match uses Stillpoint")
+			local off = table.clone(opts)
+			off.stillpointChance = 0
+			local s = MatchSim.run(off, 25)
+			expect.equal(s.rallies, 25)
+			expect.equal(s.stillpoints or 0, 0)
+			expect.equal((s.pickRed or 0) + (s.pickBlue or 0), 0)
+		end
+	)
+
+	test(
 		"R-053 / T-089: 6v6 max difficulty, latency on: blocks happen (some server-resolved), no rejected touch",
 		function()
 			-- T-090 part 7: hitters that see the rising block exactly (mapDefenders at the contact time) aim around it

@@ -1,9 +1,11 @@
 --!strict
 -- T-084: record headless 6v6 bot matches as MatchLog files (JSON Lines).
 -- Usage: lune run tools/match_record <out dir> [matches=1] [seed0=1] [length=set|<rallies>] [fps=60] [difficulty=1]
---        [team=6] [practice=0] [phase=<s>] [aimcommit=<s>]
+--        [team=6] [practice=0] [phase=<s>] [aimcommit=<s>] [stillpoint=<p>]
 -- T-090 part 7: "phase=<s>" (e.g. phase=0.016667, half a 1/30 s step) shifts the hitters' planAttack tc grid.
 -- A-054: "aimcommit=<s>" overrides Bot.AimCommit (the hitter's aim commit before contact; 0 = aim at the contact).
+-- T-094: "stillpoint=<p>" overrides the bots' Stillpoint choice per attack (0 = never: parity with a Studio run where the
+-- bots don't use it; 1 = whenever it is off cooldown).
 -- Writes <out dir>/match-<seed>-<fps>.jsonl per match; a match that hits an invariant still writes its log (last
 -- event `invariant_fail`) and the tool exits 1 at the end.
 local roblox = require("@lune/roblox") :: any
@@ -29,6 +31,7 @@ local teamSize = tonumber(args[7]) or 6
 local practice = args[8] == "1"
 local gridPhase: number? = nil
 local aimCommit: number? = nil
+local stillpointChance: number? = nil
 for _, a in args do
 	local v = tonumber(string.match(a, "^phase=([%d.]+)$") or "")
 	if v then
@@ -37,6 +40,10 @@ for _, a in args do
 	local c = tonumber(string.match(a, "^aimcommit=([%d.]+)$") or "")
 	if c then
 		aimCommit = c
+	end
+	local p = tonumber(string.match(a, "^stillpoint=([%d.]+)$") or "")
+	if p then
+		stillpointChance = math.clamp(p, 0, 1)
 	end
 end
 
@@ -58,6 +65,7 @@ for i = 1, matches do
 		difficulty = difficulty,
 		gridPhase = gridPhase,
 		aimCommit = aimCommit,
+		stillpointChance = stillpointChance,
 	}, length, sha)
 	local path = `{dir}/match-{seed}-{fps}.jsonl`
 	fs.writeFile(path, MatchLog.join(rec.lines))

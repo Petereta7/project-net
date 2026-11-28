@@ -132,7 +132,7 @@ export type Options = {
 	teamSize: number,
 	seed: number,
 	practice: boolean?, -- Stillpoint uses the practice cooldown (more picks per run)
-	stillpointChance: number?, -- override of the brain's Stillpoint choice (tests)
+	stillpointChance: number?, -- override of the brain's Stillpoint choice (tests; 0 = bots never use it)
 	difficulty: number?, -- T-083: BotBrain difficulty 0..1 (nil = Config.Bot.Difficulty, max)
 	mapBlockSafety: number?, -- R-050: the map's block-box growth (nil = Tune Techniques.Stillpoint.MapBlockSafety; 0 = before R-050)
 	record: boolean?, -- T-084: keep a MatchLog event stream in sim.events (tests/MatchRecord writes / replays it)
@@ -1750,7 +1750,8 @@ local function replan(sim: Sim)
 			end
 			if not serving and not keep and not (busy and task.kind == "base") then
 				if chance and task.kind == "attack" then
-					task.stillpoint = ready(id) and BotBrain.chance(sim.rng, chance)
+					-- T-094: chance 0 (`match_record stillpoint=0`, Studio parity) = never, without an rng draw.
+					task.stillpoint = chance > 0 and ready(id) and BotBrain.chance(sim.rng, chance)
 				end
 				if not busy then
 					b.press = nil
