@@ -95,3 +95,4 @@ R-076 (BotInterp start-from-rest step + KEEP vs delay range + Studio pose-vs-dra
 R-075 Studio row (Bots6 spectate 20 sets: blockers still go up on most attacks, 0 new rejections) claimed by A @ 2026-11-28 09:29 local
 R-073 (continuous server block resolve + stamped block flags in RootReport + human hitter paths) claimed by B @ 2026-11-28 17:40 PST
 R-073 Studio rows (A-056 lag 0.1 re-run, lag 0.2 spot, Bots6 blockSuperseded / rejections, late-block look on spectator) claimed by A @ 2026-11-28 10:12 local
+T-095 (parallel sim runner: tools/sim_sweep + --host VM mode + benchmarks) claimed by B @ 2026-11-28 10:13 PST
