@@ -7090,3 +7090,40 @@ Client `IncomingReplicationLag` was set back to 0 before Stop.
   `Missed reachable ball: Mate1 not_assigned`, because Mate1 is passive. That's expected.
 - **Checks:** stylua ✅ · selene 0 / 0 / 0 ✅ · `lune run tests/run` 80 specs, 931 passed, 0 failed ✅ · rojo build ✅ (no `src/` change).
 - **Next for A:** T-087's 2 s buffered start (code), unless B lands T-099 part 2's server part first. Claim released.
+
+### T-098 step 3 — DONE @ ea761a8 (shared `BotDriver.commitCheck`; step 4 = the replan + the R-066 step 3 fix) (Coder B)
+- **`BotDriver.commitCheck(a: CheckAdapter, st: CommitState, g)`** (pure): T-090 spec 2's defence commit, moved out of both drivers. On a
+  live Set with possession, if an attacker other than the toucher is in the air and the defending team has a body: arm once per ball key
+  (`BotBrain.commitDelay` at the defending team's level), then at the armed instant read the hitter (`BotBrain.attackTakeoff`), build our
+  own block view from the bodies with a `block` task, `commitDefence`, and give the tasks to every body that is not in the air, diving,
+  charging or passive (press + stance cleared). `CheckAdapter`: `ball` (key / kind / toucher; nil = no ball, a pick, not 6v6),
+  `possession`, `attackerAirborne`, `team` (bodies by id), `delay`, `world`, `read`, `assigned`. `CommitState` = `{ key, at, done }`,
+  mutated in place (`BotDriver.newCommitState`).
+  - **MatchSim:** `commitCheck` = one call through a per-sim cached adapter (key = ball version; `reads` / `commits` / `preDivePlans`
+    bumps and the `read` / `decision` events in the hooks; `MatchSim.checkAdapter` exported for the spec).
+  - **BotService:** `commitCheck` = one call through a module adapter (key = the live trajectory; humans the server sees in the air count
+    as attackers; the recorder events in the hooks).
+- **Rules unified (no-ops in the sim's 6v6 rows):** the delay uses the defending team's level (the sim had one level for both teams);
+  a commit needs a body on the defending team (the game's rule); a passive body is never retasked (the game's rule).
+- **Step 1 nit folded:** the game adapter's `diveAllowed` now calls `DiveMath.canAfford(staminaOf(b), PlayerStateService:IsZoneActive(b.bot))`
+  (new 3-line accessor), the sim's rule; same cost as before.
+- **Sim unchanged** (`sim_sweep` 20 × set, seeds 8500–8519, 6v6, difficulty 1): 60 fps hash **`30c86cc9`**, 144 fps **`d23c6f37`**, both
+  = steps 1 / 2; 0 invariant failures, 0 rejected touches. Sweeps ran before the suite, not alongside it.
+- **Tests:** `tests/BotDriver.spec` +5 rows (21 total), on a real 6v6 take-off snapshot (the first frame of seed 8500 where the defence
+  reads a hitter under a set):
+  - delay arms on first sight, no world read while waiting, commits at the armed instant, once per ball; a new key re-arms; delay 0
+    commits at once;
+  - the tasks = `commitDefence` on the same world with our block view (setup asserts the block view changes the result and someone is
+    retasked); press / stance cleared on retasked bodies only; `assigned` per retasked body, `read` once;
+  - air / dive / charge / passive bodies keep their task, the others still commit;
+  - no ball / not a Set / no possession / nobody in the air / no body of ours → not armed, no read; no hitter read → not done, retried
+    next frame;
+  - MatchSim's real adapter: 1v1 and a pick → no ball; the live ball's version / kind / toucher; the team map = `sim.byId`; the delay =
+    `commitDelay(level)`.
+  - **Mutation checks (7):** no passive guard, no `done`, block view ignored, delay never waits, no empty-team guard, stance not cleared,
+    `done` ignored → a row fails each time.
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · `tools/analyze.sh` 0 TypeErrors (only the known PlaceOwner deprecation) ✅ ·
+  `lune run tests/run` 80 specs, 941 passed, 0 failed ✅ · rojo build ✅. CI: not run (billing).
+- **Studio (lane A), owed, light (can fold into step 1 / 2's Bots6 row):** ~10 rallies; the defence still commits on attacks (`commits` /
+  `preDivePlans` bump, `read` events), no new rejections, no bot `Dive refused (stamina …)` lines.
+- **Next for B:** T-098 step 4 (the replan into the driver + the R-066 step 3 fix). Claim released for step 3.
