@@ -1,5 +1,22 @@
 # Roadmap
 
+## ⚠⚠ PROTOTYPE SCOPE (human, 2026-11-28 2:25 PM PST) — supersedes everything below where they differ
+> "this game we are making is just a prototype i dont need anti exploit i just need the game mechanics functional"
+1. **Bot intelligence first** (lane B queue: T-098 step 5 → T-090 part 9 → T-104 → R-063 + R-069 → T-097 → T-096 part 3 → T-100 → T-101 →
+   T-102 → T-085 tuning).
+2. **Lane C queue** in parallel, then the human's order continues with it: functional items only (see TASKS lane C line).
+3. **Animation** is the only presentation work (M6 = animations of the core moves; no VFX, SFX, menus, keybind remap, gamepad / mobile).
+4. **Out of scope (don't plan, don't build):** M5 techniques and the roll system (Stillpoint stays as built, no further work on it); all of M7
+   (DataStore, coins, inventory, lobby, matchmaking, ranked); every **anti-exploit / trust-tightening** item (R-045, R-058, R-068, and the
+   anti-exploit half of M8); VFX / SFX / UI polish.
+5. **Hardening = "the mechanics work in real play", nothing more:**
+   - no script errors;
+   - the game stays playable (target 60 fps) with the full bot / player count;
+   - the mechanics behave the same for 2 real clients and at lag 0.1–0.2;
+   - a mechanics bug bash.
+   No release checklist, no exploit review.
+6. **Done** = bots polished + the lane C items + animations of the core moves + functional hardening, and the human signs off in HUMAN.md.
+
 ## ⚠ Human priority (2026-11-22) — read first
 The human mainly cares about **ball physics** and the **base character mechanics: jumping, blocking, receiving,
 diving, setting, spiking** — matching SPIKED's feel. Plan accordingly:

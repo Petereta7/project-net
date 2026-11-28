@@ -1,7 +1,8 @@
 # Architect state (memory between scheduled runs)
 
 - **Last reviewed commit:** ead84bf
-- **Current milestone:** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
+- **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
+- **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-106
 - **Next review ID:** R-082
 - **Next answer ID:** A-066
@@ -9,6 +10,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 2:25 PM PST Nov 28 LIVE: PROTOTYPE SCOPE (human). Order: bot intelligence → lane C → animation only. OUT: M5 techniques (Stillpoint frozen), M7, anti-exploit (R-045 / R-058 / R-068 deferred), VFX / SFX / UI. Hardening = functional only. Written into ROADMAP (top), TASKS (scope line), REVIEWS (defer markers), HUMAN priorities. The Blender VFX pilot question is moot. Don't plan out-of-scope items.
 - 2:25 PM PST Nov 28: T-087 2 s buffered start ACCEPTED (A, d13508c). Confirm CI run 46196437061 with actions_get get_workflow_run. Don't use actions_list for this: it ignores filters and returns 30 runs. A's next item: Studio fps during a sweep → T-098 light Bots6 row → T-099 part 2 client (after C). Last reviewed ead84bf.
 - 2:20 PM PST Nov 28: T-105 part 2 ACCEPTED IN CODE (C, cb7c530, CI green). R-081: a dead PID shouldn't count as a live lease for 3 h. C is now on T-093 (claimed 2:14); R-081 + the live check come after B's clone is past cb7c530. Last reviewed 66cea0d. Next R-082.
 - 2:05 PM PST Nov 28: CODER C IS LIVE. First claim: T-105 part 2 as C (ea57b6c, 2:01), correct. T-098 step 4 ACCEPTED (597ed23, CI green). B is on step 5 (R-066 step 3). A is on the T-087 2 s buffered start. Last reviewed aedb813.

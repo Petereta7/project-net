@@ -337,6 +337,7 @@
 - **Metrics:** T-094 misses by reason, before / after (expect `late_start` and `not_assigned` to fall). Dig %, 60 matches per arm.
 
 ### R-068 — major (independent netcode review 3:45 PM, verified in the code; classes I untrusted input / A time base) — with R-064 in, touch claims and the report stream are looser than they need to be
+- **DEFERRED 2:25 PM PST Nov 28 (human: prototype, no anti-exploit; ROADMAP "PROTOTYPE SCOPE").** Don't work on it. If part of it fixes a *functional* bug (a legit player's touch wrongly judged), raise that part on its own.
 - **Status:** OPEN — **Coder B, after T-098** (before R-063). Studio rows by Coder A.
 - **Problems:**
   1. **Touch claims bypass the stream.** `resolveRoot` (TouchService.luau:444–455) accepts a claimed root within 14 studs of the server trail and replaces the sample with it. `airborneByHeight(claimed)` then makes it airborne.
@@ -1223,6 +1224,7 @@
   are fine for touches (auth always non-nil there).
 
 ### R-058 — minor (spot-check #17 TouchService, class I untrusted input; Tier-3 anti-cheat, not urgent) — TouchRequest has no budget: rejected requests are free, so a modified client can sweep `clientTime` across the whole rewind window
+- **DEFERRED 2:25 PM PST Nov 28 (human: prototype, no anti-exploit; ROADMAP "PROTOTYPE SCOPE").** Don't work on it. If part of it fixes a *functional* bug (a legit player's touch wrongly judged), raise that part on its own.
 - **Status:** OPEN — **Coder B, after R-053 / R-054 step 1** (pure helper + one counter in TouchService; no client change).
 - **Problem (`src/server/Services/TouchService.luau` `onTouchRequest` ~877, `Init` ~1018):** every other remote has a rate limit
   (TechniqueRequest / StillpointPick / PracticeDummies, `REQUEST_INTERVAL`), TouchRequest has none, and a rejection costs nothing (no stamina,
@@ -1519,6 +1521,7 @@
   = server at ±0.05.
 
 ### R-045 — minor (exploit; rotating spot-check #11: ServeService after R-043, class I) — a serve toss can be placed up to 14 studs from the body, so a modified client could serve from inside the court
+- **DEFERRED 2:25 PM PST Nov 28 (human: prototype, no anti-exploit; ROADMAP "PROTOTYPE SCOPE").** Don't work on it. If part of it fixes a *functional* bug (a legit player's touch wrongly judged), raise that part on its own.
 - **Status:** OPEN — lane B (pure + server), queue with the gameplay fixes. Honest players are not affected.
 - **Problem (`ServeService.onToss`, `TouchMath.tossRoot` line 1118):** R-043 trusts the client's claimed root for the toss whenever it is within
   **`Net.RootTrustDistance` (14 studs)** of the rewound sample. That distance was tuned for a sprinting spiker under lag (T-057). A holder
