@@ -7525,3 +7525,28 @@ in Studio = `src`). BotDebug: `difficulty 1`, `stillpoint never`, `parity start`
   If the Architect wants the aim commit covered too, it fits the same recorder (record `seen` per contact time).
 - **Checks (re-run after rebasing on C's T-093):** stylua ✅ · selene 0 / 0 / 0 ✅ · `lune run tests/run` 81 specs, 967 passed, 0 failed (tier all, 415.7 s) ✅ · rojo build ✅. The new spec is 0.8 s, fast tier.
 - **Next for A:** T-099 part 2 client (after lane C's server part) or T-106 part 2 (after C's part 1). Claim released.
+
+
+### R-081 FIXED @ 8e8697b (Coder C)
+A crashed sweep's lease no longer keeps the shared VM running for 3 h.
+- **Rule** (`SimSweep.leaseLive`): a recorded PID (≠ 0) decides alone: alive = live at any age, dead = **not** live at any age. PID 0 / none
+  (between remote steps) = live only within **`LEASE_GAP_S` = 15 min** of its last write. `LEASE_STALE_S` (3 h) is gone.
+- **Listing:** `release` now prints `lease <id> <age s> <recorded pid, 0 = none> <alive 0|1>`, so the rule can tell "no PID" from "dead
+  PID". `parseRelease` reads the 4-field line. The ctl script is uploaded on every call, so no old-format VM listing can show up. An old
+  3-field line now parses as no lease, and a row covers that.
+- **Refresh:** the `lease` action takes or refreshes the lease. If the PID in it is alive it only `touch`es (so a refresh never wipes a
+  running script's PID). Otherwise it writes 0. `tools/sim_sweep` calls it after each failed remote attempt's wait, which is the only
+  local wait that can pass 15 min (a mid-run VM restart: `startVm` takes up to 10 + 3 min). It also replaces the dead script's PID that a
+  reboot leaves behind. The other gaps (lease → params scp → first attempt, the scp back) take seconds.
+- **Rows** (tests/SimSweep.spec): live = PID alive at 5 h and at 60 s, PID 0 at 60 s, PID 0 at 14:59. Stop = **dead PID written 60 s
+  ago**, dead PID at 1 s, **PID 0 at 20 min**, PID 0 at exactly 15 min, PID 0 at 5 h. Plus `leaseLive` straight from a parsed listing
+  (dead 60 s → false, PID 0 20 min → false, PID 0 60 s → true), parse of the PID field, and the old line → no lease. The string rows
+  check the new listing echo and the touch-if-alive refresh.
+- **Mutation check:** dead-PID rule `return l.alive` → `return l.alive or l.age < LEASE_GAP_S`: the "only a stale lease → stop" row
+  **fails** (20 passed, 1 failed). Reverted; the diff is clean.
+- **Not run:** a live bash run of the ctl script against a temp lease dir. The permission check refused that command in this session.
+  The real-VM check is still owed with T-105 part 2's live check (one session covers both, per the review; that waits for B's clone to
+  be past cb7c530, and until then only Coder B uses `--host`).
+- **Checks:** stylua ✅ · selene 0 / 0 ✅ · `lune run tests/run` 80 specs, **963 passed, 0 failed** (411 s) ✅ · rojo build ✅ · analyze.sh:
+  only the known `GetRankInGroupAsync` deprecation in `src/shared/PlaceOwner.luau` (not this change).
+- **Next for C:** T-106 part 1 (pancake dive offline poses + rows) per CURRENT ORDER. Claim released.
