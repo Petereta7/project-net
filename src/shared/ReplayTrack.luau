@@ -6,7 +6,9 @@
 -- this is the per-frame visual record. Both carry the same roundId.
 --
 -- Layout (little endian; strings are u16 length + bytes unless noted):
---   "NRPT" magic, u16 version, u32 header bytes, header, u32 frame count, frames, u32 event count, events.
+--   "NRPT" magic, u16 version, u32 header bytes, header, u32 frame count, u32 event count, events, frames.
+--   (v2: the events come before the frames, so a download's prefix plays as soon as the events and the first frames are
+--   in; `stream` reads it chunk by chunk. Rounds live only in server memory, so no older version is read.)
 --   Header: u32 roundId, str mode, u16 ×2 score before (A, B), u16 ×2 score after, str winner, str ending,
 --           f64 real duration, u32 out-of-range count, u8 truncated, u8 actor count, per actor
 --           { str key, str name, str team, u8 isBot, str rigTemplate }.
@@ -25,7 +27,7 @@ local MatchLog = require("./MatchLog")
 
 local ReplayTrack = {}
 
-ReplayTrack.VERSION = 1
+ReplayTrack.VERSION = 2 -- v2 (T-087 buffered start): events moved ahead of the frames
 ReplayTrack.MAGIC = "NRPT"
 ReplayTrack.POS_SCALE = 200 -- i16 units per stud
 ReplayTrack.POS_LIMIT = 32767 / 200 -- studs from the court centre, per axis
@@ -611,13 +613,14 @@ function ReplayTrack.writer(header: Header, maxSeconds: number?): Writer
 		buffer.copy(out.buf, out.n, head.buf, 0, head.n)
 		out.n += head.n
 		u32(out, frameCount)
-		reserve(out, frames.n)
-		buffer.copy(out.buf, out.n, frames.buf, 0, frames.n)
-		out.n += frames.n
 		u32(out, eventCount)
+		-- events before frames (v2): any prefix of the buffer is playable once the events are in (buffered start)
 		reserve(out, events.n)
 		buffer.copy(out.buf, out.n, events.buf, 0, events.n)
 		out.n += events.n
+		reserve(out, frames.n)
+		buffer.copy(out.buf, out.n, frames.buf, 0, frames.n)
+		out.n += frames.n
 		return toBuffer(out)
 	end
 
@@ -689,93 +692,93 @@ local function bsearchReal(frames: { Frame }, t: number): number
 	return lo
 end
 
-function ReplayTrack.read(b: buffer): Track
-	local r, headEnd = openIn(b)
-	local header = readHeader(r)
-	if r.n ~= headEnd then
-		error("ReplayTrack.read: header size mismatch", 0)
+-- Bytes of the next frame when all of it is in the buffer, else nil (peeks the presence flags; reads nothing).
+-- An actor sample is flags + position (3 × i16) + quaternion (4 × i16); the ball is flags + position.
+local function frameBytes(r: In, nActors: number): number?
+	local left = r.len - r.n
+	local size = 16
+	for i = 1, nActors + 1 do
+		if size + 1 > left then
+			return nil
+		end
+		local flags = buffer.readu8(r.buf, r.n + size)
+		size += 1
+		if bit32.band(flags, ReplayTrack.FLAG_PRESENT) ~= 0 then
+			size += if i <= nActors then 14 else 6
+		end
 	end
-	local nActors = #header.actors
-	local frameCount = ru32(r)
-	-- Each frame is at least 16 + nActors + 1 bytes: reject an absurd count before allocating.
-	if frameCount * (17 + nActors) > r.len - r.n then
-		error(`ReplayTrack.read: frame count {frameCount} larger than the buffer`, 0)
-	end
-	header.frameCount = frameCount
-	header.version = ReplayTrack.VERSION
-	local frames: { Frame } = table.create(frameCount)
+	return if size <= left then size else nil
+end
+
+local function readFrame(r: In, nActors: number): Frame
 	local s = ReplayTrack.ROT_SCALE
-	for k = 1, frameCount do
-		local realT = rf64(r)
-		local gameT = rf64(r)
-		local actors: { [number]: ReadSample } = {}
-		for i = 1, nActors do
-			local flags = ru8(r)
-			if bit32.band(flags, ReplayTrack.FLAG_PRESENT) == 0 then
-				continue
-			end
-			local pos = readPos(r)
-			local qx = ri16(r) / s
-			local qy = ri16(r) / s
-			local qz = ri16(r) / s
-			local qw = ri16(r) / s
-			local len = math.sqrt(qx * qx + qy * qy + qz * qz + qw * qw)
-			if len < 1e-6 then
-				qx, qy, qz, qw, len = 0, 0, 0, 1, 1
-			end
-			actors[i] = {
-				pos = pos,
-				cf = CFrame.new(pos.X, pos.Y, pos.Z, qx / len, qy / len, qz / len, qw / len),
-				airborne = bit32.band(flags, ReplayTrack.FLAG_AIRBORNE) ~= 0,
-				dive = bit32.band(flags, ReplayTrack.FLAG_DIVE) ~= 0,
-				outOfRange = bit32.band(flags, ReplayTrack.FLAG_OUT_OF_RANGE) ~= 0,
-			}
+	local realT = rf64(r)
+	local gameT = rf64(r)
+	local actors: { [number]: ReadSample } = {}
+	for i = 1, nActors do
+		local flags = ru8(r)
+		if bit32.band(flags, ReplayTrack.FLAG_PRESENT) == 0 then
+			continue
 		end
-		local bflags = ru8(r)
-		local ball: Vector3? = nil
-		if bit32.band(bflags, ReplayTrack.FLAG_PRESENT) ~= 0 then
-			ball = readPos(r)
+		local pos = readPos(r)
+		local qx = ri16(r) / s
+		local qy = ri16(r) / s
+		local qz = ri16(r) / s
+		local qw = ri16(r) / s
+		local len = math.sqrt(qx * qx + qy * qy + qz * qz + qw * qw)
+		if len < 1e-6 then
+			qx, qy, qz, qw, len = 0, 0, 0, 1, 1
 		end
-		frames[k] = {
-			realT = realT,
-			gameT = gameT,
-			actors = actors,
-			ball = ball,
-			ballOutOfRange = bit32.band(bflags, ReplayTrack.FLAG_OUT_OF_RANGE) ~= 0,
+		actors[i] = {
+			pos = pos,
+			cf = CFrame.new(pos.X, pos.Y, pos.Z, qx / len, qy / len, qz / len, qw / len),
+			airborne = bit32.band(flags, ReplayTrack.FLAG_AIRBORNE) ~= 0,
+			dive = bit32.band(flags, ReplayTrack.FLAG_DIVE) ~= 0,
+			outOfRange = bit32.band(flags, ReplayTrack.FLAG_OUT_OF_RANGE) ~= 0,
 		}
 	end
-	local eventCount = ru32(r)
-	if eventCount * 12 > r.len - r.n then
-		error(`ReplayTrack.read: event count {eventCount} larger than the buffer`, 0)
+	local bflags = ru8(r)
+	local ball: Vector3? = nil
+	if bit32.band(bflags, ReplayTrack.FLAG_PRESENT) ~= 0 then
+		ball = readPos(r)
 	end
-	local events: { Event } = table.create(eventCount)
-	for i = 1, eventCount do
-		local k = ru32(r)
-		local code = ru8(r)
-		local kind = ReplayTrack.KINDS[code]
-		if not kind then
-			error(`ReplayTrack.read: bad event kind {code}`, 0)
-		end
-		local actor = ru8(r)
-		if actor > nActors then
-			error(`ReplayTrack.read: event actor {actor} out of range`, 0)
-		end
-		local name = rstr16(r)
-		local value = readValue(r)
-		local data = rstr32(r)
-		events[i] = {
-			k = k,
-			kind = kind,
-			actor = if actor > 0 then actor else nil,
-			name = if name ~= "" then name else nil,
-			value = value,
-			data = if data ~= "" then data else nil,
-		}
+	return {
+		realT = realT,
+		gameT = gameT,
+		actors = actors,
+		ball = ball,
+		ballOutOfRange = bit32.band(bflags, ReplayTrack.FLAG_OUT_OF_RANGE) ~= 0,
+	}
+end
+
+local function readEvent(r: In, nActors: number): Event
+	local k = ru32(r)
+	local code = ru8(r)
+	local kind = ReplayTrack.KINDS[code]
+	if not kind then
+		error(`ReplayTrack.read: bad event kind {code}`, 0)
 	end
-	if r.n ~= r.len then
-		error(`ReplayTrack.read: {r.len - r.n} trailing bytes`, 0)
+	local actor = ru8(r)
+	if actor > nActors then
+		error(`ReplayTrack.read: event actor {actor} out of range`, 0)
 	end
+	local name = rstr16(r)
+	local value = readValue(r)
+	local data = rstr32(r)
+	return {
+		k = k,
+		kind = kind,
+		actor = if actor > 0 then actor else nil,
+		name = if name ~= "" then name else nil,
+		value = value,
+		data = if data ~= "" then data else nil,
+	}
+end
+
+-- A track over `events` with no frames yet (the stream appends them to `frames` in place).
+local function makeTrack(header: Header, events: { Event }): Track
 	-- Events in frame order (stable: a writer appends them in order already; sorting guards hand-built buffers).
+	local eventCount = #events
 	local order = table.create(eventCount)
 	for i = 1, eventCount do
 		order[i] = i
@@ -792,7 +795,7 @@ function ReplayTrack.read(b: buffer): Track
 		sorted[i] = events[j]
 	end
 
-	local track = { header = header, frames = frames, events = sorted } :: any
+	local track = { header = header, frames = {}, events = sorted } :: any
 
 	function track.sample(self: Track, actorIndex: number, k: number): ReadSample?
 		local f = self.frames[k]
@@ -852,6 +855,145 @@ function ReplayTrack.read(b: buffer): Track
 	end
 
 	return track :: Track
+end
+
+-- Streaming reader (T-087 2 s buffered start) ---------------------------------------------------------------------------
+-- Bytes are pushed in order as chunks arrive. `track` exists once the header and every event are in (they come first in
+-- the layout); its `frames` then grow in place with each push (the same table, so whoever holds the track sees the new
+-- frames). `complete` once every frame is in. A malformed buffer errors from `push` with the same messages as `read`.
+
+export type Stream = {
+	track: Track?,
+	complete: boolean,
+	frameCount: number?, -- frames in the whole round (from the header block); nil before it is in
+	bytes: number, -- bytes pushed so far
+	push: (self: Stream, b: buffer) -> number, -- appends bytes; returns the frames this push added
+}
+
+local function isTruncation(err: any): boolean
+	return type(err) == "string" and string.find(err, "truncated buffer", 1, true) ~= nil
+end
+
+function ReplayTrack.stream(): Stream
+	local r: In = { buf = buffer.create(4096), n = 0, len = 0 }
+	local header: Header? = nil
+	local frameCount, eventCount, nActors = 0, 0, 0
+	local events: { Event } = {}
+	local frames: { Frame } = {}
+
+	local st = { track = nil, complete = false, frameCount = nil, bytes = 0 } :: any
+
+	-- Runs `fn` at the current position; on a truncation, rewinds and returns nil (wait for more bytes).
+	local function try<T>(fn: () -> T): T?
+		local at = r.n
+		local ok, result = pcall(fn)
+		if ok then
+			return result
+		end
+		r.n = at
+		if isTruncation(result) then
+			return nil
+		end
+		error(result, 0)
+	end
+
+	function st.push(self: Stream, b: buffer): number
+		if typeof(b) ~= "buffer" then
+			error("ReplayTrack.read: not a buffer", 0)
+		end
+		local add = buffer.len(b)
+		if self.complete and add > 0 then
+			error(`ReplayTrack.read: {add} trailing bytes`, 0)
+		end
+		if r.len + add > buffer.len(r.buf) then
+			local cap = buffer.len(r.buf)
+			while cap < r.len + add do
+				cap *= 2
+			end
+			local nb = buffer.create(cap)
+			buffer.copy(nb, 0, r.buf, 0, r.len)
+			r.buf = nb
+		end
+		buffer.copy(r.buf, r.len, b, 0, add)
+		r.len += add
+		self.bytes = r.len
+		if not header then
+			local got = try(function(): { h: Header, frames: number, events: number }
+				local view = buffer.create(r.len)
+				buffer.copy(view, 0, r.buf, 0, r.len)
+				local r2, headEnd = openIn(view) -- magic / version / header size (errors as `read`)
+				r.n = r2.n
+				local h = readHeader(r)
+				if r.n ~= headEnd then
+					error("ReplayTrack.read: header size mismatch", 0)
+				end
+				return { h = h, frames = ru32(r), events = ru32(r) }
+			end)
+			if not got then
+				return 0
+			end
+			header = got.h
+			frameCount, eventCount = got.frames, got.events
+			got.h.frameCount = frameCount
+			got.h.version = ReplayTrack.VERSION
+			nActors = #got.h.actors
+			self.frameCount = frameCount
+		end
+		if not self.track then
+			while #events < eventCount do
+				local e = try(function(): Event
+					return readEvent(r, nActors)
+				end)
+				if not e then
+					return 0
+				end
+				table.insert(events, e)
+			end
+			local track = makeTrack(header :: Header, events)
+			frames = track.frames
+			self.track = track
+		end
+		local before = #frames
+		while #frames < frameCount do
+			if not frameBytes(r, nActors) then
+				break
+			end
+			table.insert(frames, readFrame(r, nActors))
+		end
+		if #frames == frameCount then
+			if r.n ~= r.len then
+				error(`ReplayTrack.read: {r.len - r.n} trailing bytes`, 0)
+			end
+			self.complete = true
+		end
+		return #frames - before
+	end
+
+	return st :: Stream
+end
+
+function ReplayTrack.read(b: buffer): Track
+	-- a cheap check first: the counts must fit the buffer (a frame is >= 16 + nActors + 1 bytes, an event >= 12), so an
+	-- absurd count errors at once
+	local r, headEnd = openIn(b)
+	local h = readHeader(r)
+	if r.n ~= headEnd then
+		error("ReplayTrack.read: header size mismatch", 0)
+	end
+	local frameCount = ru32(r)
+	local eventCount = ru32(r)
+	if frameCount * (17 + #h.actors) + eventCount * 12 > r.len - r.n then
+		error(
+			`ReplayTrack.read: frame count {frameCount} / event count {eventCount} larger than the buffer`,
+			0
+		)
+	end
+	local st = ReplayTrack.stream()
+	st:push(b)
+	if not st.complete then
+		error(`ReplayTrack.read: truncated buffer ({st.bytes} bytes, not every frame is in)`, 0)
+	end
+	return st.track :: Track
 end
 
 -- Interpolated root between two recorded frames (lerp position, slerp rotation); nil when absent in either frame

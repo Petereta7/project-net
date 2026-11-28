@@ -7,6 +7,7 @@ local Config = require("../src/shared/Config")
 local MatchSim = require("./MatchSim")
 local ReplayClock = require("../src/shared/ReplayClock")
 local ReplayTrack = require("../src/shared/ReplayTrack")
+local ReplayView = require("../src/shared/ReplayView")
 local Trajectory = require("../src/shared/Trajectory")
 local expect = require("./expect")
 
@@ -92,6 +93,7 @@ local function simFidelity(
 	maxMs: number,
 	p99Ms: number,
 	freezeFrames: number,
+	buf: buffer,
 }
 	local sim = MatchSim.new({ fps = fps, teamSize = 6, seed = seed, practice = true, difficulty = 1 })
 	local actors = {}
@@ -180,6 +182,7 @@ local function simFidelity(
 		maxMs = worst * 1000,
 		p99Ms = p99(times) * 1000,
 		freezeFrames = freezeFrames,
+		buf = buf,
 	}
 end
 
@@ -653,6 +656,347 @@ return function(test)
 					)
 				)
 			end
+		end
+	)
+
+	-- T-087 2 s buffered start --------------------------------------------------------------------------------------
+
+	test(
+		"ReplayTrack.stream: pushed in pieces of any size, the track appears once the events are in, frames grow in place, the end = read",
+		function()
+			local w = ReplayTrack.writer(header(3))
+			local NF = 120
+			for k = 1, NF do
+				local t = k / 60
+				w:frame(t, t * 0.5, {
+					{ cf = CFrame.new(k * 0.1, 3, 1) },
+					{
+						cf = CFrame.new(-k * 0.1, 3, 2) * CFrame.Angles(0, k * 0.01, 0),
+						airborne = k % 2 == 0,
+					},
+					{ cf = CFrame.new(5, 3, k * 0.05), dive = k % 3 == 0 },
+				}, Vector3.new(0, 10 + k * 0.01, 0))
+				if k % 10 == 0 then
+					w:event({ kind = "touch", actor = 1 + k % 3, name = "Bump", value = Vector3.new(k, 1, 2) })
+					w:event({ kind = "trajectory", data = string.rep("x", 300) })
+				end
+				if k % 25 == 0 then
+					w:event({
+						kind = "attr",
+						actor = 2,
+						name = "NetPose",
+						value = `pose{k}`,
+						data = "character",
+					})
+				end
+			end
+			w:event({ kind = "score", data = '{"A":1,"B":0}' })
+			local buf = w:finish({ scoreAfter = { A = 1, B = 0 }, winner = "A", ending = "kill" })
+			local full = ReplayTrack.read(buf)
+			local len = buffer.len(buf)
+			local FRAME_BYTES = 16 + 3 * 15 + 7 -- every actor present + the ball
+			local eventsEnd = len - NF * FRAME_BYTES
+			expect.truthy(
+				eventsEnd > 0 and eventsEnd < len - FRAME_BYTES,
+				"events come before the frames (v2)"
+			)
+			for _, piece in { 1, 7, 64, 1000, len } do
+				local st = ReplayTrack.stream()
+				local pushed = 0
+				local framesTable = nil
+				while pushed < len do
+					local size = math.min(piece, len - pushed)
+					local b = buffer.create(size)
+					buffer.copy(b, 0, buf, pushed, size)
+					st:push(b)
+					pushed += size
+					expect.equal(st.bytes, pushed)
+					if pushed < eventsEnd then
+						expect.equal(
+							st.track,
+							nil,
+							`piece {piece}: no track before the events are in ({pushed} bytes)`
+						)
+					else
+						local t = st.track :: ReplayTrack.Track
+						expect.truthy(t, `piece {piece}: a track once the events are in ({pushed} bytes)`)
+						expect.equal(#t.events, #full.events)
+						expect.equal(t.header.frameCount, NF)
+						expect.equal(
+							#t.frames,
+							(pushed - eventsEnd) // FRAME_BYTES,
+							`piece {piece} at {pushed}`
+						)
+						if framesTable then
+							expect.equal(t.frames, framesTable, "the frames table grows in place")
+						end
+						framesTable = t.frames
+					end
+					expect.equal(st.complete, pushed == len)
+				end
+				local t = st.track :: ReplayTrack.Track
+				for k = 1, NF do
+					local a, b = t.frames[k], full.frames[k]
+					expect.equal(a.realT, b.realT)
+					expect.equal(a.gameT, b.gameT)
+					expect.equal(a.ball, b.ball)
+					for i = 1, 3 do
+						expect.equal(a.actors[i].pos, b.actors[i].pos)
+						expect.equal(a.actors[i].airborne, b.actors[i].airborne)
+						expect.equal(a.actors[i].dive, b.actors[i].dive)
+					end
+				end
+				for i, e in t.events do
+					local f = full.events[i]
+					expect.equal(e.k, f.k)
+					expect.equal(e.kind, f.kind)
+					expect.equal(e.name, f.name)
+					expect.equal(e.value, f.value)
+					expect.equal(e.data, f.data)
+				end
+				local ok, err = pcall(function()
+					st:push(buffer.create(1))
+				end)
+				expect.equal(ok, false, "a byte after the end")
+				expect.truthy(string.find(tostring(err), "trailing", 1, true), tostring(err))
+			end
+			-- a corrupt event kind errors from push (not a wait for more bytes)
+			local bad = buffer.create(len)
+			buffer.copy(bad, 0, buf, 0, len)
+			-- the first event's kind byte: 4 magic + 2 version + 4 header size + header + 8 (counts) + 4 (its frame index)
+			local firstEvent = 10 + buffer.readu32(buf, 6) + 8 + 4
+			buffer.writeu8(bad, firstEvent, 200)
+			local st = ReplayTrack.stream()
+			local ok, err = pcall(function()
+				st:push(bad)
+			end)
+			expect.equal(ok, false)
+			expect.truthy(string.find(tostring(err), "bad event kind", 1, true), tostring(err))
+		end
+	)
+
+	test(
+		"ReplayView download: playback can start once BufferSeconds are in; out-of-order chunks wait; a short round plays complete; corrupt = no track",
+		function()
+			local function round(seconds: number): buffer
+				local w = ReplayTrack.writer(header(2))
+				for k = 0, math.floor(seconds * 60) do
+					local t = 10 + k / 60
+					w:frame(
+						t,
+						t,
+						{ { cf = CFrame.new(k * 0.01, 3, 0) }, { cf = CFrame.new(0, 3, k * 0.01) } },
+						nil
+					)
+					if k % 30 == 0 then
+						w:event({ kind = "touch", actor = 1, name = "Set", value = Vector3.one })
+					end
+				end
+				return w:finish()
+			end
+			local function payloads(buf: buffer, bytes: number): { any }
+				local out = {}
+				for _, c in ReplayTrack.split(buf, bytes) do
+					table.insert(out, { roundId = 4, index = c.index, count = c.count, data = c.data })
+				end
+				return out
+			end
+			local B = Config.Replay.BufferSeconds
+			expect.equal(B, 2)
+			-- 6 s round, 1000-byte chunks
+			local buf = round(6)
+			local full = ReplayTrack.read(buf)
+			local dl = ReplayView.download(4)
+			local startedAt: number? = nil
+			local playing: ReplayTrack.Track? = nil
+			for i, p in payloads(buf, 1000) do
+				local result = ReplayView.addChunk(dl, p)
+				local t = ReplayView.playable(dl, B)
+				if not startedAt then
+					if t then
+						startedAt = i
+						playing = t
+						expect.truthy(ReplayView.bufferedSeconds(dl) >= B, "starts with >= 2 s in")
+						expect.equal(ReplayView.complete(dl), false, "it starts before the download ends")
+					else
+						expect.truthy(ReplayView.bufferedSeconds(dl) < B)
+					end
+				else
+					expect.equal(t, playing, "the same track keeps growing")
+				end
+				if result ~= "done" then
+					local ft, err = ReplayView.finish(dl)
+					expect.equal(ft, nil)
+					expect.equal(err, "incomplete")
+				end
+			end
+			expect.truthy(
+				startedAt and startedAt <= (dl.count :: number) // 2,
+				`started at chunk {startedAt} of {dl.count}`
+			)
+			local ft = ReplayView.finish(dl) :: ReplayTrack.Track
+			expect.equal(ft, playing, "finish = the track already playing")
+			expect.equal(#ft.frames, #full.frames)
+			expect.equal(ft.frames[#ft.frames].realT, full.frames[#full.frames].realT)
+			expect.equal(ReplayView.bufferedSeconds(dl), full.header.duration)
+			-- out of order: chunk 2 before chunk 1 waits; chunk 1 then feeds both
+			local dl2 = ReplayView.download(4)
+			local ps = payloads(buf, 1000)
+			ReplayView.addChunk(dl2, ps[2])
+			expect.equal(dl2.stream.track, nil, "no prefix without chunk 1")
+			ReplayView.addChunk(dl2, ps[1])
+			expect.equal(
+				dl2.stream.bytes,
+				buffer.len(ps[1].data) + buffer.len(ps[2].data),
+				"both fed in order"
+			)
+			-- a round shorter than the buffer plays once complete
+			local short = round(1)
+			local dl3 = ReplayView.download(4)
+			local sp = payloads(short, 500)
+			for i, p in sp do
+				ReplayView.addChunk(dl3, p)
+				local t = ReplayView.playable(dl3, B)
+				if i < #sp then
+					expect.equal(t, nil, `short round, chunk {i}`)
+				else
+					expect.truthy(t, "a 1 s round plays once it is all in")
+				end
+			end
+			-- corrupt: a bad event kind in chunk 1 → no track ever, finish gives the error
+			local bad = buffer.create(buffer.len(buf))
+			buffer.copy(bad, 0, buf, 0, buffer.len(buf))
+			buffer.writeu8(bad, 10 + buffer.readu32(buf, 6) + 8 + 4, 200)
+			local dl4 = ReplayView.download(4)
+			for _, p in payloads(bad, 1000) do
+				ReplayView.addChunk(dl4, p)
+				expect.equal(ReplayView.playable(dl4, B), nil)
+			end
+			local t4, err4 = ReplayView.finish(dl4)
+			expect.equal(t4, nil)
+			expect.truthy(string.find(tostring(err4), "bad event kind", 1, true), tostring(err4))
+		end
+	)
+
+	test(
+		"buffered start on a MatchSim 6v6 round: the growing ball cache / markers = the complete track's; bytes before the start",
+		function()
+			local r = simFidelity(60, 8711)
+			local buf = r.buf
+			local full = ReplayTrack.read(buf)
+			local fullCache = ReplayView.ballCache(full)
+			local fullMarkers = ReplayView.markers(full)
+			local dl = ReplayView.download(1)
+			local cache: ReplayView.BallCache? = nil
+			local startBytes, startFrames = nil, nil
+			for _, c in ReplayTrack.split(buf, Config.Replay.ChunkBytes // 8) do
+				ReplayView.addChunk(dl, { roundId = 1, index = c.index, count = c.count, data = c.data })
+				local t = dl.stream.track
+				if t then
+					if not cache then
+						cache = ReplayView.ballCache(t)
+					else
+						ReplayView.extendBallCache(cache :: ReplayView.BallCache)
+					end
+					local bc = cache :: ReplayView.BallCache
+					expect.equal(bc.upTo, #t.frames)
+					for k = 1, #t.frames do
+						local f = t.frames[k]
+						local a = ReplayView.ballAt(bc, k, k, 0, f.gameT)
+						local b = ReplayView.ballAt(fullCache, k, k, 0, f.gameT)
+						expect.equal(a, b, `ball at frame {k} with {#t.frames} frames in`)
+					end
+					local byK: { [string]: number } = {}
+					for _, m in fullMarkers do
+						byK[`{m.kind}{m.k}`] = m.x
+					end
+					for _, m in ReplayView.markers(t) do
+						expect.equal(
+							m.x,
+							byK[`{m.kind}{m.k}`],
+							`marker {m.kind} at {m.k}: same place as complete`
+						)
+					end
+					expect.truthy(ReplayView.loadedFraction(t) <= 1)
+					if not startBytes and ReplayView.playable(dl, Config.Replay.BufferSeconds) then
+						startBytes, startFrames = dl.stream.bytes, #t.frames
+					end
+				end
+			end
+			expect.equal(ReplayView.loadedFraction(full), 1)
+			local t = dl.stream.track :: ReplayTrack.Track
+			expect.equal(#t.frames, #full.frames)
+			if startBytes then
+				print(
+					string.format(
+						"        [T-087 buffered start] %d frames %d bytes (%.1f s): playback starts with %d bytes in (%.0f %%, %d frames); at %d B/s that is %.2f s vs %.2f s for all",
+						#full.frames,
+						buffer.len(buf),
+						full.header.duration :: number,
+						startBytes,
+						100 * startBytes / buffer.len(buf),
+						startFrames :: number,
+						Config.Replay.SendBytesPerSecond,
+						startBytes / Config.Replay.SendBytesPerSecond,
+						buffer.len(buf) / Config.Replay.SendBytesPerSecond
+					)
+				)
+			else
+				expect.truthy(
+					(full.header.duration :: number) < Config.Replay.BufferSeconds,
+					"short rally: complete start"
+				)
+			end
+		end
+	)
+
+	test(
+		"ReplayClock partial: holds (buffering) at the downloaded end, plays on after grow, stops once complete",
+		function()
+			local realT, gameT = {}, {}
+			for k = 1, 31 do
+				realT[k] = (k - 1) / 60
+				gameT[k] = realT[k]
+			end
+			local c = ReplayClock.new(table.clone(realT), table.clone(gameT), nil)
+			ReplayClock.grow(c, table.clone(realT), table.clone(gameT), false)
+			expect.equal(c.partial, true)
+			ReplayClock.play(c)
+			ReplayClock.advance(c, 1)
+			expect.equal(c.k, 31)
+			expect.equal(c.playing, true, "still playing at a partial end")
+			expect.equal(ReplayClock.buffering(c), true)
+			ReplayClock.play(c)
+			expect.equal(c.k, 31, "play at a partial end waits, doesn't restart")
+			ReplayClock.advance(c, 5)
+			expect.equal(c.k, 31, "time doesn't run on while buffering")
+			for k = 32, 61 do
+				realT[k] = (k - 1) / 60
+				gameT[k] = realT[k]
+			end
+			ReplayClock.grow(c, table.clone(realT), table.clone(gameT), false)
+			expect.equal(ReplayClock.buffering(c), false)
+			ReplayClock.advance(c, 1 / 60)
+			expect.equal(c.k, 32, "plays on from where it held (no jump over the stall)")
+			ReplayClock.pause(c)
+			ReplayClock.step(c, 1)
+			expect.equal(c.k, 33)
+			ReplayClock.grow(c, table.clone(realT), table.clone(gameT), true)
+			expect.equal(c.partial, false)
+			ReplayClock.play(c)
+			ReplayClock.advance(c, 10)
+			expect.equal(c.k, 61)
+			expect.equal(c.playing, false, "a complete end stops playback")
+			expect.equal(ReplayClock.buffering(c), false)
+			ReplayClock.play(c)
+			expect.equal(c.k, 1, "play at a complete end restarts")
+			expect.equal(
+				pcall(function()
+					ReplayClock.grow(c, { 0 }, { 0 }, true)
+				end),
+				false,
+				"a track only grows"
+			)
 		end
 	)
 end

@@ -3,7 +3,9 @@
 --
 --   * Menu rows: `rowText(header)` (round #, score after, winner, length, ending); `newestFirst(headers)`.
 --   * Download: `download(roundId)` + `addChunk(dl, payload)` collects ReplayFetch chunks (untrusted shape, checked) and
---     joins them once every index has arrived (`ReplayTrack.join`); `progress(dl)` for the bar.
+--     feeds each in-order run of them to a ReplayTrack.stream; `progress(dl)` for the bar. `playable(dl, seconds)` = the
+--     growing track once `seconds` of it (Config.Replay.BufferSeconds, 2) or the whole round is in (T-087: playback
+--     starts at frame 1 once 2 s are buffered while the rest keeps arriving); `finish(dl)` = the complete track.
 --   * Request pacing: `pacer(rate)` mirrors the server's token bucket (ReplayStore.allow), so the client never sends a
 --     request the server would drop as over the rate (opening the menu sends ReplayState + ReplayList at once; a click
 --     right after would be the third request in the same second).
@@ -65,10 +67,36 @@ export type Download = {
 	chunks: { [number]: buffer },
 	got: number,
 	bytes: number,
+	stream: ReplayTrack.Stream, -- chunks 1 .. fed - 1 pushed, in order
+	fed: number, -- the next chunk index the stream needs
+	err: string?, -- the stream rejected the bytes (a corrupt transfer): no track
 }
 
 function ReplayView.download(roundId: number): Download
-	return { roundId = roundId, count = nil, chunks = {}, got = 0, bytes = 0 }
+	return {
+		roundId = roundId,
+		count = nil,
+		chunks = {},
+		got = 0,
+		bytes = 0,
+		stream = ReplayTrack.stream(),
+		fed = 1,
+		err = nil,
+	}
+end
+
+-- Pushes every chunk that continues the stream's in-order prefix (chunks may arrive in any order).
+local function feed(dl: Download)
+	while dl.err == nil and dl.chunks[dl.fed] ~= nil do
+		local data = dl.chunks[dl.fed]
+		dl.fed += 1
+		local ok, err = pcall(function()
+			dl.stream:push(data)
+		end)
+		if not ok then
+			dl.err = tostring(err)
+		end
+	end
 end
 
 local function isIndex(v: unknown, max: number): boolean
@@ -95,6 +123,7 @@ function ReplayView.addChunk(dl: Download, payload: unknown): "ignored" | "parti
 	dl.chunks[p.index] = p.data
 	dl.got += 1
 	dl.bytes += buffer.len(p.data)
+	feed(dl)
 	return if dl.got == dl.count then "done" else "partial"
 end
 
@@ -104,23 +133,46 @@ function ReplayView.progress(dl: Download): number
 	return if n and n > 0 then dl.got / n else 0
 end
 
--- The joined, parsed round, or (nil, error) for a broken transfer.
+-- The complete, parsed round, or (nil, error) for a broken transfer.
 function ReplayView.finish(dl: Download): (ReplayTrack.Track?, string?)
 	local n = dl.count
 	if not n or dl.got ~= n then
 		return nil, "incomplete"
 	end
-	local list: { ReplayTrack.Chunk } = {}
-	for i = 1, n do
-		table.insert(list, { index = i, count = n, data = dl.chunks[i] })
+	if dl.err then
+		return nil, dl.err
 	end
-	local ok, result = pcall(function(): ReplayTrack.Track
-		return ReplayTrack.read(ReplayTrack.join(list))
-	end)
-	if not ok then
-		return nil, tostring(result)
+	local st = dl.stream
+	if not st.complete or not st.track then
+		return nil, `ReplayTrack.read: truncated buffer ({st.bytes} bytes, not every frame is in)`
 	end
-	return result, nil
+	return st.track, nil
+end
+
+-- Real seconds of the round downloaded so far (first frame to the last one in; 0 before the track exists).
+function ReplayView.bufferedSeconds(dl: Download): number
+	local t = dl.stream.track
+	local n = if t then #t.frames else 0
+	return if t and n > 0 then t.frames[n].realT - t.frames[1].realT else 0
+end
+
+-- The growing track once playback can start: the events and `seconds` of frames are in, or the whole round is (a
+-- round shorter than `seconds`). nil before that, or after a corrupt chunk. The same table keeps growing afterwards.
+function ReplayView.playable(dl: Download, seconds: number): ReplayTrack.Track?
+	local st = dl.stream
+	local t = st.track
+	if dl.err or not t then
+		return nil
+	end
+	if st.complete then
+		return t
+	end
+	return if #t.frames > 0 and ReplayView.bufferedSeconds(dl) >= seconds then t else nil
+end
+
+-- True once every frame of the round is in (and nothing was corrupt).
+function ReplayView.complete(dl: Download): boolean
+	return dl.err == nil and dl.stream.complete
 end
 
 -- Request pacing ----------------------------------------------------------------------------------------------------
@@ -153,6 +205,9 @@ type Path = { traj: Trajectory.Trajectory, landTime: number, landPos: Vector3, b
 export type BallCache = {
 	track: ReplayTrack.Track,
 	pathAt: { [number]: Path }, -- per frame: the path in effect (absent = none known / ball cleared)
+	byFrame: { [number]: { ReplayTrack.Event } }, -- trajectory events by frame
+	upTo: number, -- pathAt is filled for frames 1 .. upTo
+	current: Path?, -- the path in effect after frame upTo
 }
 
 -- Rebuilds a Trajectory from a recorded trajectory event's JSON (nil for a cleared ball or a malformed payload).
@@ -202,20 +257,28 @@ function ReplayView.ballCache(track: ReplayTrack.Track): BallCache
 	-- ReplayService samples at the end of BotService's Heartbeat, before touches / broadcasts arrive), so frame k still
 	-- shows the old path and the new one starts on frame k + 1. Using it on frame k drew the ball 4–8 studs off the
 	-- server's on every touch frame (a rewound touch's path is already well past the contact).
-	local pathAt: { [number]: Path } = {}
-	local current: Path? = nil
-	for k = 1, #track.frames do
+	local cache: BallCache = { track = track, pathAt = {}, byFrame = byFrame, upTo = 0, current = nil }
+	ReplayView.extendBallCache(cache)
+	return cache
+end
+
+-- Fills the cache for the frames that arrived since (a growing track, T-087 buffered start): the same result as a
+-- fresh ballCache of the longer track.
+function ReplayView.extendBallCache(cache: BallCache)
+	local current = cache.current
+	for k = cache.upTo + 1, #cache.track.frames do
 		if current then
-			pathAt[k] = current
+			cache.pathAt[k] = current
 		end
-		local list = byFrame[k]
+		local list = cache.byFrame[k]
 		if list then
 			local last = list[#list] -- several in one frame: the last one fired wins
 			local traj = ReplayView.trajFromData(last.data)
 			current = if traj then pathOf(traj) else nil
 		end
+		cache.upTo = k
 	end
-	return { track = track, pathAt = pathAt }
+	cache.current = current
 end
 
 local function checkBall(track: ReplayTrack.Track, k0: number, k1: number, alpha: number): Vector3?
@@ -252,20 +315,34 @@ export type Marker = { x: number, kind: string, k: number } -- kind: "touch" | "
 
 local MARKER_KIND: { [string]: string } = { touch = "touch", freeze = "freeze", score = "point" }
 
--- Markers at their frame's real time along the timeline (0 = first frame, 1 = last).
+-- The timeline's real-time span: the first frame to the round's end (the header's duration, so a track that is still
+-- downloading keeps the whole round's scale; for a complete track it equals the last frame's realT); the last frame in
+-- when the header has no duration.
+local function span(track: ReplayTrack.Track): (number, number)
+	local n = #track.frames
+	local t0 = track.frames[1].realT
+	local d = track.header.duration
+	if type(d) == "number" and d == d and d > 0 then
+		return t0, t0 + d
+	end
+	return t0, track.frames[n].realT
+end
+
+-- Markers at their frame's real time along the timeline (0 = first frame, 1 = the round's end). Only downloaded frames
+-- have a time, so a growing track gains markers as it arrives (call again after it grows).
 function ReplayView.markers(track: ReplayTrack.Track): { Marker }
 	local out: { Marker } = {}
 	local n = #track.frames
 	if n == 0 then
 		return out
 	end
-	local t0, t1 = track.frames[1].realT, track.frames[n].realT
-	local span = t1 - t0
+	local t0, t1 = span(track)
+	local width = t1 - t0
 	for _, e in track.events do
 		local kind = MARKER_KIND[e.kind]
 		local k = e.k
 		if kind and k and k >= 1 and k <= n then
-			local x = if span > 0 then (track.frames[k].realT - t0) / span else 0
+			local x = if width > 0 then (track.frames[k].realT - t0) / width else 0
 			table.insert(out, { x = math.clamp(x, 0, 1), kind = kind, k = k })
 		end
 	end
@@ -274,28 +351,35 @@ end
 
 -- Real time on the timeline at fraction x (0..1).
 function ReplayView.realAtFraction(track: ReplayTrack.Track, x: number): number
-	local n = #track.frames
-	if n == 0 then
+	if #track.frames == 0 then
 		return 0
 	end
-	local t0, t1 = track.frames[1].realT, track.frames[n].realT
+	local t0, t1 = span(track)
 	return t0 + (t1 - t0) * math.clamp(if x == x then x else 0, 0, 1)
 end
 
 -- Fraction (0..1) of the timeline at real time t.
 function ReplayView.fractionAtReal(track: ReplayTrack.Track, t: number): number
-	local n = #track.frames
-	if n < 2 then
+	if #track.frames == 0 then
 		return 0
 	end
-	local t0, t1 = track.frames[1].realT, track.frames[n].realT
+	local t0, t1 = span(track)
 	return if t1 > t0 then math.clamp((t - t0) / (t1 - t0), 0, 1) else 0
 end
 
--- "frame 37 / 412  0.60 s" (time from the first frame).
-function ReplayView.frameLabel(track: ReplayTrack.Track, k: number, realT: number): string
+-- Fraction (0..1) of the timeline already downloaded (1 for a complete track).
+function ReplayView.loadedFraction(track: ReplayTrack.Track): number
 	local n = #track.frames
-	local t0 = if n > 0 then track.frames[1].realT else 0
+	if n == 0 then
+		return 0
+	end
+	return ReplayView.fractionAtReal(track, track.frames[n].realT)
+end
+
+-- "frame 37 / 412  0.60 s" (time from the first frame; 412 = the round's frames, downloaded or not).
+function ReplayView.frameLabel(track: ReplayTrack.Track, k: number, realT: number): string
+	local n = math.max(#track.frames, track.header.frameCount or 0)
+	local t0 = if #track.frames > 0 then track.frames[1].realT else 0
 	return string.format("frame %d / %d  %.2f s", k, n, realT - t0)
 end
 

@@ -124,6 +124,17 @@ function AnimCheckpoint.driver<S>(hooks: Hooks<S>, every: number): Driver<S>
 	}
 end
 
+-- The track grew to `frames` (T-087 buffered start: frames arrive while it plays). Frames 1..old are unchanged and
+-- each step depends only on the frames up to it, so every stored checkpoint stays exact; the warm-up resumes for the
+-- new grid frames.
+function AnimCheckpoint.extend<S>(d: Driver<S>, frames: number)
+	assert(frames >= d.hooks.frames, "AnimCheckpoint.extend: a track only grows")
+	if frames > d.hooks.frames then
+		d.hooks.frames = frames
+		d.warmDone = false
+	end
+end
+
 -- The nearest stored checkpoint frame <= k (0 = the reset state, always available).
 function AnimCheckpoint.nearest<S>(d: Driver<S>, k: number): number
 	local c = math.floor(k / d.every) * d.every

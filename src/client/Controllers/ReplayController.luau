@@ -7,7 +7,11 @@
 -- AnimSource.replay of its actor (recorded NetPose / airborne / root / touches), stepped once per recorded frame
 -- (BodyAnimator:ReplayShow). Rigs keep only the root anchored so the joints move the limbs, as a live bot rig.
 -- Limits: Roblox's walk / run tracks don't play on replay rigs (no Animator tracks, so a running "None" hold shows the
--- template legs); the download starts playback once it is complete (ReplayTrack.read needs the whole buffer).
+-- template legs).
+-- Buffered start (T-087): chunks feed a ReplayTrack.stream (events come first in the layout); playback starts at frame 1
+-- once Config.Replay.BufferSeconds of the round are in (or all of it) and the rest keeps arriving: the track's frames,
+-- the clock, the ball cache, the animation checkpoints and the timeline markers grow in place. Playing into the last
+-- downloaded frame holds there ("buffering") until more arrives; the timeline shows the downloaded part.
 --
 -- States: closed → list (H, the `Replay` action) → loading (click a row; progress bar) → playing (the stage) → Esc /
 -- Backspace back to the list → Esc / Backspace / H closes. H closes from anywhere.
@@ -87,6 +91,7 @@ local outbox: { { remote: RemoteEvent, payload: any } } = {}
 local rounds: { ReplayTrack.Header } = {}
 local download: ReplayView.Download? = nil
 local lastArrival = 0 -- real time of the last chunk (download timeout)
+local clickedAt = 0 -- real time of the click that started the download (start delay log)
 
 -- Playback
 local track: ReplayTrack.Track? = nil
@@ -118,6 +123,7 @@ local hudLabel: TextLabel
 local scoreLabel: TextLabel
 local bar: Frame
 local barFill: Frame
+local barLoaded: Frame
 local playhead: Frame
 local markerHolder: Frame
 local progressBar: Frame
@@ -252,7 +258,7 @@ local function freezeSpans(t: ReplayTrack.Track): { Freeze }
 	for _, e in t.events do
 		local k = e.k or 1
 		if e.kind == "freeze" then
-			local f: Freeze = { k0 = k, k1 = #t.frames }
+			local f: Freeze = { k0 = k, k1 = math.max(#t.frames, t.header.frameCount or 0) }
 			open = f
 			table.insert(out, f)
 		elseif e.kind == "unfreeze" and open then
@@ -357,12 +363,13 @@ local function renderFrame()
 	-- HUD
 	local realT = ReplayClock.realNow(c)
 	local speed = string.format("%gx", c.speed)
-	hudLabel.Text =
-		`{ReplayView.frameLabel(t, k0, realT)}   {if c.playing then "playing" else "paused"} {speed}`
+	local mode = if ReplayClock.buffering(c) then "buffering" elseif c.playing then "playing" else "paused"
+	hudLabel.Text = `{ReplayView.frameLabel(t, k0, realT)}   {mode} {speed}`
 	local score = ReplayView.scoreAt(t, k0)
 	scoreLabel.Text = `Replay #{t.header.roundId}   A {score.A} - {score.B} B`
 	local x = ReplayView.fractionAtReal(t, realT)
 	barFill.Size = UDim2.fromScale(x, 1)
+	barLoaded.Size = UDim2.fromScale(ReplayView.loadedFraction(t), 1)
 	playhead.Position = UDim2.fromScale(x, 0.5)
 end
 
@@ -546,6 +553,12 @@ local function buildGui()
 	bar.BorderSizePixel = 0
 	bar.Active = true
 	bar.Parent = hud
+	barLoaded = Instance.new("Frame") -- the downloaded part of the round (buffered start)
+	barLoaded.Name = "Loaded"
+	barLoaded.Size = UDim2.fromScale(1, 1)
+	barLoaded.BackgroundColor3 = Color3.fromRGB(85, 85, 100)
+	barLoaded.BorderSizePixel = 0
+	barLoaded.Parent = bar
 	barFill = Instance.new("Frame")
 	barFill.Size = UDim2.fromScale(0, 1)
 	barFill.BackgroundColor3 = Color3.fromRGB(110, 110, 130)
@@ -642,16 +655,18 @@ function ReplayController:Play(roundId: number)
 	state = "loading"
 	download = ReplayView.download(roundId)
 	lastArrival = GameClock.realNow()
+	clickedAt = lastArrival
 	progressFill.Size = UDim2.fromScale(0, 1)
 	listStatus.Text = `Downloading round #{roundId}...`
 	send(Net.ReplayFetch(), { roundId = roundId })
 	showList()
 end
 
-local function startPlayback(t: ReplayTrack.Track)
+local function startPlayback(t: ReplayTrack.Track, complete: boolean)
 	state = "playing"
 	track = t
 	clock = ReplayClock.new(t:realTimes(), t:gameTimes(), t:touchFrames())
+	ReplayClock.grow(clock :: ReplayClock.Clock, t:realTimes(), t:gameTimes(), complete)
 	ballCache = ReplayView.ballCache(t)
 	freezes = freezeSpans(t)
 	local f = Instance.new("Folder")
@@ -707,9 +722,39 @@ local function startPlayback(t: ReplayTrack.Track)
 	renderFrame()
 end
 
+-- New frames of the playing track arrived (buffered start): everything built from the frames covers them too.
+local function grow(t: ReplayTrack.Track, complete: boolean)
+	local c = clock
+	if track ~= t or not c then
+		return
+	end
+	ReplayClock.grow(c, t:realTimes(), t:gameTimes(), complete)
+	if ballCache then
+		ReplayView.extendBallCache(ballCache)
+	end
+	BodyAnimator:ReplayExtend()
+	freezes = freezeSpans(t)
+	for _, child in markerHolder:GetChildren() do
+		child:Destroy()
+	end
+	buildMarkers(t)
+end
+
+local function unreadable(dl: ReplayView.Download, err: string?)
+	warn(`[NET] Replay {dl.roundId} unreadable: {err}`)
+	if state == "playing" then
+		leavePlayback()
+	end
+	download = nil
+	state = "list"
+	Toast.show("Replay unreadable")
+	requestList()
+	showList()
+end
+
 local function onChunk(payload: unknown)
 	local dl = download
-	if state ~= "loading" or not dl then
+	if (state ~= "loading" and state ~= "playing") or not dl then
 		return
 	end
 	local result = ReplayView.addChunk(dl, payload)
@@ -718,18 +763,41 @@ local function onChunk(payload: unknown)
 	end
 	lastArrival = GameClock.realNow()
 	progressFill.Size = UDim2.fromScale(ReplayView.progress(dl), 1)
-	if result == "done" then
-		download = nil
-		local t, err = ReplayView.finish(dl)
-		if not t then
-			warn(`[NET] Replay {dl.roundId} unreadable: {err}`)
-			state = "list"
-			Toast.show("Replay unreadable")
-			showList()
+	if dl.err then
+		unreadable(dl, dl.err)
+		return
+	end
+	local done = result == "done"
+	if done then
+		local _, err = ReplayView.finish(dl)
+		if err then
+			unreadable(dl, err)
 			return
 		end
+		download = nil
+		local t = dl.stream.track :: ReplayTrack.Track
 		print(`[NET] Replay {dl.roundId} downloaded: {dl.bytes} bytes, {dl.count} chunks, {#t.frames} frames`)
-		startPlayback(t)
+	end
+	if state == "loading" then
+		local t = ReplayView.playable(dl, R.BufferSeconds)
+		if t then
+			print(
+				string.format(
+					"[NET] Replay %d starts: %.2f s buffered (%d / %d frames, %d bytes, %d / %d chunks) %.2f s after the click",
+					dl.roundId,
+					ReplayView.bufferedSeconds(dl),
+					#t.frames,
+					t.header.frameCount or #t.frames,
+					dl.stream.bytes,
+					dl.got,
+					dl.count or 0,
+					GameClock.realNow() - clickedAt
+				)
+			)
+			startPlayback(t, done)
+		end
+	elseif dl.stream.track then
+		grow(dl.stream.track :: ReplayTrack.Track, done)
 	end
 end
 
@@ -804,7 +872,11 @@ end
 
 local function onRender(dt: number)
 	flushOutbox()
-	if state == "loading" and GameClock.realNow() - lastArrival > R.FetchTimeout then
+	if download and GameClock.realNow() - lastArrival > R.FetchTimeout then
+		-- loading, or playing a partial round whose next chunk stopped arriving (evicted / the server let it go)
+		if state == "playing" then
+			leavePlayback()
+		end
 		download = nil
 		state = "list"
 		Toast.show("Replay expired")
@@ -856,6 +928,18 @@ local function debugCall(cmd: unknown, arg: unknown): any
 		return BodyAnimator:ReplayWarm(true) -- T-087 step 3 harness: every checkpoint now
 	elseif cmd == "animstats" then
 		return BodyAnimator:ReplayAnimStats()
+	elseif cmd == "dl" then
+		-- buffered start harness: the playing track's download state
+		local t, c = track, clock
+		return {
+			downloading = download ~= nil,
+			frames = if t then #t.frames else 0,
+			total = if t then t.header.frameCount else nil,
+			k = if c then c.k else nil,
+			partial = if c then c.partial else nil,
+			buffering = if c then ReplayClock.buffering(c) else nil,
+			loaded = if t then ReplayView.loadedFraction(t) else 0,
+		}
 	elseif cmd == "touches" then
 		return if track then track:touchFrames() else {}
 	elseif cmd == "frame" and type(arg) == "number" then

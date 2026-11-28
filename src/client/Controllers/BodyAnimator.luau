@@ -1531,6 +1531,15 @@ function BodyAnimator:ReplayShow(k: number)
 	AnimCheckpoint.show(r.driver, k)
 end
 
+-- The replay track grew (T-087 buffered start: frames still arriving while it plays): the checkpoints cover the new
+-- frames too (AnimCheckpoint.extend; the stored ones stay exact).
+function BodyAnimator:ReplayExtend()
+	local r = replay
+	if r then
+		AnimCheckpoint.extend(r.driver, #r.index.track.frames)
+	end
+end
+
 -- Fills replay checkpoints for up to Config.Replay.AnimWarmBudget s of real time (call once per render frame, after
 -- ReplayShow). `full` = until every checkpoint exists (Studio harness). Returns true when the warm-up is done.
 function BodyAnimator:ReplayWarm(full: boolean?): boolean

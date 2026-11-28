@@ -38,6 +38,7 @@ local Config = {
 		Speeds = { 0.25, 0.5, 1, 2 }, -- T-086, playback speeds (ReplayClock.setSpeed snaps to these)
 		-- T-087 replay client (cosmetic / UI, real time; not gameplay, so not in TuneList)
 		FetchTimeout = 6, -- s without a chunk (or a list answer) -> the download is dropped, toast "replay expired"
+		BufferSeconds = 2, -- T-087, s of the round downloaded before playback starts at frame 1 (the rest keeps arriving)
 		StepRepeatHz = 10, -- held , / . steps per second (the first one on the press)
 		AnimPreroll = 2, -- s of game time re-animated before a seeked frame (> the longest one-shot, 1.4 s)
 		AnimCheckpointEvery = 15, -- T-087 step 3 (A-063): frames between replay animation checkpoints (a seek steps <= 14)

@@ -404,6 +404,65 @@ return function(test)
 		end
 	)
 
+	test(
+		"extend (buffered start): a track that grows while it plays keeps every checkpoint exact; seeks = continuous play",
+		function()
+			local ref = reference(FRAMES)
+			for _, every in { 1, 7, 15 } do
+				local w = world(FRAMES)
+				local hooks = hooksFor(w)
+				hooks.frames = 50 -- the first chunks: 50 frames in
+				local d = AnimCheckpoint.driver(hooks, every)
+				local rnd = lcg(every * 17 + 3)
+				local avail = 50
+				while true do
+					-- play / seek inside what is in, with budgeted warm-ups between
+					for _ = 1, 40 do
+						local k = 1 + math.floor(rnd() * avail)
+						AnimCheckpoint.show(d, k)
+						if d.canonical then
+							expect.equal(w.key(), ref[k], `every {every}, avail {avail}, frame {k}`)
+						end
+						local left = 3
+						AnimCheckpoint.warm(d, function()
+							left -= 1
+							return left > 0
+						end)
+					end
+					if avail == FRAMES then
+						break
+					end
+					local before = d.count
+					avail = math.min(FRAMES, avail + 37)
+					AnimCheckpoint.extend(d, avail)
+					expect.equal(d.count, before, "extend keeps the stored checkpoints")
+					expect.equal(d.warmDone, false, "the warm-up resumes for the new frames")
+				end
+				expect.equal(
+					AnimCheckpoint.warm(d, function()
+						return true
+					end),
+					true
+				)
+				expect.equal(d.count, math.floor(FRAMES / every), "every grid frame of the whole track")
+				for k = 1, FRAMES do
+					AnimCheckpoint.show(d, k)
+					expect.equal(w.key(), ref[k], `every {every}, after the download, frame {k}`)
+				end
+				-- no change / shrinking
+				AnimCheckpoint.extend(d, FRAMES)
+				expect.equal(d.warmDone, true, "same length: still warm")
+				expect.equal(
+					pcall(function()
+						AnimCheckpoint.extend(d, FRAMES - 1)
+					end),
+					false,
+					"a track only grows"
+				)
+			end
+		end
+	)
+
 	test("lint: every BodyAnimator CharState field is in exactly one checkpoint list", function()
 		local src = fs.readFile(BODY_ANIMATOR)
 		local problems = lint(src)

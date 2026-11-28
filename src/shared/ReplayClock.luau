@@ -8,6 +8,8 @@
 --
 -- Rules: paused or stepping → frac = 0, so a stepped / paused frame shows the recorded sample exactly. Both ends clamp;
 -- reaching the end stops playback. Speeds come from Config.Replay.Speeds (setSpeed snaps to the nearest one).
+-- A clock over a track that is still downloading is `partial` (T-087 buffered start): playing into its last frame holds
+-- there, still playing (buffering), and `grow` adds the new frames so it plays on; play at that end doesn't restart.
 
 local Config = require("./Config")
 
@@ -21,6 +23,7 @@ export type Clock = {
 	realT: { number },
 	gameT: { number },
 	touches: { number }, -- sorted frame indexes of touch events (timeline markers, next / previous touch)
+	partial: boolean, -- more frames are coming (grow); the end holds instead of stopping
 }
 
 -- `realT` / `gameT`: per-frame times (Track:realTimes() / :gameTimes()); `touches`: Track:touchFrames().
@@ -34,7 +37,25 @@ function ReplayClock.new(realT: { number }, gameT: { number }, touches: { number
 		realT = realT,
 		gameT = gameT,
 		touches = touches or {},
+		partial = false,
 	}
+end
+
+-- Replaces the frame times with a longer list of the same track (frames 1..old unchanged) as it downloads; `complete` =
+-- the last frames are in (the end stops playback again). The shown moment doesn't move.
+function ReplayClock.grow(c: Clock, realT: { number }, gameT: { number }, complete: boolean)
+	assert(#realT == #gameT, "ReplayClock.grow: realT / gameT length mismatch")
+	assert(#realT >= #c.realT, "ReplayClock.grow: a track only grows")
+	c.realT, c.gameT = realT, gameT
+	if c.k == 0 and #realT > 0 then
+		c.k = 1
+	end
+	c.partial = not complete
+end
+
+-- Playing, but held at the last downloaded frame (waiting for more of a partial track).
+function ReplayClock.buffering(c: Clock): boolean
+	return c.partial and c.playing and c.k >= #c.realT
 end
 
 local function count(c: Clock): number
@@ -104,8 +125,8 @@ function ReplayClock.play(c: Clock)
 	if count(c) == 0 then
 		return
 	end
-	if c.k >= count(c) then
-		c.k, c.frac = 1, 0 -- play at the end restarts
+	if c.k >= count(c) and not c.partial then
+		c.k, c.frac = 1, 0 -- play at the end restarts (at a partial end it waits for the next frames instead)
 	end
 	c.playing = true
 end
@@ -127,7 +148,8 @@ function ReplayClock.setSpeed(c: Clock, speed: number)
 	c.speed = best
 end
 
--- Moves the playing clock by dt real seconds × speed. Paused: no change. Reaching the last frame stops playback there.
+-- Moves the playing clock by dt real seconds × speed. Paused: no change. Reaching the last frame stops playback there
+-- (a partial clock holds there, still playing, until `grow`).
 function ReplayClock.advance(c: Clock, dt: number)
 	if not c.playing or count(c) == 0 or dt ~= dt or dt <= 0 then
 		return
@@ -135,7 +157,10 @@ function ReplayClock.advance(c: Clock, dt: number)
 	local t = ReplayClock.realNow(c) + dt * c.speed
 	seekReal(c, t, true)
 	if c.k >= count(c) then
-		c.k, c.frac, c.playing = count(c), 0, false
+		c.k, c.frac = count(c), 0
+		if not c.partial then
+			c.playing = false
+		end
 	end
 end
 
