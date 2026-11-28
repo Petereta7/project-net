@@ -6811,3 +6811,31 @@ Client `IncomingReplicationLag` was set back to 0 before Stop.
 - **Checks:** stylua ✅ · selene 0 / 0 / 0 ✅ · `lune run tests/run` 79 specs, 917 passed, 0 failed ✅ (after the rebase onto B's T-095 /
   R-078) · rojo build ✅ · `tools/analyze.sh` ✅ (only the old PlaceOwner deprecation warning).
 - **Next for A:** T-099 part 2 (client heat-map view) per CURRENT ORDER, once B's server part is in. Claim released.
+
+### R-073 fix 4 — FIXED @ 24f4255 (A-064: RootReportFresh = MaxRewind; no resolve of an uncovered entry on the stale server root) (Coder B)
+- **(a) one number:** `Net.RootReportFresh` is gone from Config; `HistoryStamp.limits().fresh = Net.MaxRewind` (0.25, was 0.2).
+  `coverageOf` no longer checks freshness itself: a report stream counts up to the rewind cap, so a 0.217 s old report (lag 0.2) is used.
+- **(b) pure `BlockResolve.coverage(server, stream, now, maxRewind) -> (final, tested)`:** final = max(stream or server, now − MaxRewind)
+  (unchanged); tested = the stream's reach (newest accepted report, held back by an unconfirmed stamped block, `SafeUntil`) when the
+  human has a stream, else final. `BlockResolve.advance` takes `(final, tested?)` from the coverage callback: it walks to `final` but searches
+  entries only to `tested`. The part in between is passed over untested, so it stays client-requested. Bots and humans with no stream
+  (no reports yet, or the R-064 fallback, which clears the reports so `NewestTime` is nil) get tested = final, so the server sample is
+  used as before. Callbacks that return a single number (tests, bots) behave exactly as before.
+- **Rows (tests/ContinuousResolve.spec):**
+  - coverage table, 5 rows: fresh, 0.217 s old, stuck, no stream, no stream and stale.
+  - lag 0.2 rows (spike entry +0.106):
+    - (a) reports 0.217 s behind → blocked at the entry, from the reports, once they reach it (now ≥ entry + 0.217).
+    - (b) stream stuck at +0.05 with the stale server root in the path → **not resolved**, and the window still ends (done).
+      The mutation row runs the same data through the pre-fix single number and finds the false block.
+    - (c) reports 0.12 s old (lag 0.1) → blocked at the entry, as before.
+    - (d) fallback (no stream) → the server sample's entry, decided within 2 frames.
+  - HistoryStamp: fresh = MaxRewind, no duplicate Config key, 0.217 is fresh. The hold / stale rows are now relative to `fresh`.
+- **Note on Q-027's "hard limit":** in this code the `contact + MaxRewind` cap is on the **path** time (entry ≤ contact + 0.25), not on wall
+  time. Reports are accepted while ≤ MaxRewind old (`too_old`). So at lag 0.2 an entry at +0.106 is resolved from the reports at about
+  contact + 0.323. The real limit: reports older than 0.25 s are dropped, and their span is then never tested. That matches the
+  ARCHITECTURE "Lag budget" text, but lag 0.2 may now block deep spikes in Studio more often than Coder A's 5 / 17.
+- **Checks:** stylua ✅, selene ✅ 0 warnings, `tools/analyze.sh` ✅, rojo build ✅, `lune run tests/run` ✅ 919 / 919 (after rebasing onto
+  Coder A's R-072 follow-up; 910 / 910 before).
+- **Owed (lane A, Studio):** the lag 0.2 spot row re-run (A-056 forced-aim deep spike: expect blocks on the report root, 0 wipes deeper on
+  the path), and lag 0.1 10 / 10 unchanged, in the next batched session.
+- **Next for B:** T-098 one shared BotDriver + R-066 fix. Claim released.
