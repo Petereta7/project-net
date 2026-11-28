@@ -2,6 +2,37 @@
 
 > Owner: **Architect**. Coder: fix OPEN items (blocker → major → minor) and report `R-### FIXED @ <sha>` in `coord/coder/STATUS.md`.
 
+### R-073 — major (Q-023, found by Coder A in the A-056 lag row; classes A time base / G latency) — at 0.1 s lag a human can't block a bot spike from deep: the entry falls in a window neither side checks
+- **Status:** OPEN — **Coder B, right after R-070** (before T-095). Coder A re-runs the A-056 lag 0.1 row after.
+- **Evidence (Studio, f9a9405):**
+  - The bot's spike reaches the human's box at contact + 0.085–0.09 s.
+  - T-089's server resolve covers [contact, server receipt] = contact + 0.06–0.08 s.
+  - At lag 0.1 the client gets the path at contact + 0.18–0.22 s, and the client blocks only against the drawn ball.
+  - So an entry in (server receipt, client receipt] is checked by nobody. At lag 0.1 that gap is ~0.12 s and covers almost every
+    human block of a deep bot spike. At lag 0 it is ~0.03 s.
+- **Fix (A-058: Coder A's proposal, the server option):**
+  1. **Continuous server resolve.** While a Spike / Feint path is live and unresolved, every Heartbeat run BlockResolve over
+     [last resolved end, the newest time each opposing blocker's stamped history covers]:
+     - for a human, its newest accepted RootReport clientTime;
+     - for a bot, now.
+     Stop at the path's first exit from the net range, a net event, or `MaxRewind` after contact. A block found late is applied at its
+     entry time, exactly like T-089's (BlockReveal on clients). A later client request for the same entry → `already_blocked`
+     (`lateRequestBlocked`), as today.
+  2. **The block flag must be on the same clock as the root.** Today the human's `blockHeld` / airborne flags are the server's (they arrive
+     ~L late), so at lag 0.1 the stamped root can be in the path while the server's flag still says "not blocking". So **R-068 item 4
+     moves here**: `airborne` and `blockHeld` ride in each RootReport under its clientTime, accepted only if they agree with the server's
+     own flags within ±(d + ε) (d = the per-player delay estimate; until R-068 lands, a fixed `Net.MaxRewind`).
+  3. Generalise it: the same continuous resolve for **human hitters' paths** against bot and human blockers, not just bot spikes.
+- **Tests (pure BlockResolve / HistoryStamp rows):**
+  - a 0.10 s entry with a 0.065 s bot receipt and reports 0.02 s behind → blocked by the server, on the right frame;
+  - an entry after the net-range exit → not blocked;
+  - a client request arriving later for the same entry → no double block;
+  - `blockHeld` in the report but the server flag false within the tolerance → block counts; a flag forged beyond the tolerance →
+    refused;
+  - a human hitter's path into a bot block resolved the same way.
+- **Pass (Coder A):** the A-056 lag 0.1 row re-run (target: post-commit running blocks on the path are blocked at lag 0.1 the same as at
+  lag 0), and a lag 0.2 spot check.
+
 ### R-072 — minor, measure first (human 8:00 PM PST, watching Coder A's Studio run: "why do the ball movements seem delayed"; class C prediction / G latency) — on a spectating client the ball reacts to other actors' touches late and then jumps
 - **Status:** OPEN — **Coder A, after the A-056 lag row (testing first; this is a measurement, then a small fix)**.
 - **Likely causes (from the code):**
@@ -108,7 +139,7 @@
      - check each report against the server sample at clientTime + d (provisional accept, strikes afterwards), tolerance ≈ v_max × jitter + 1–2 studs;
      - cap a player's rewind at d + margin, not a flat 0.25 s (anti fake-lag);
      - log players whose d > MaxRewind instead of dropping them silently.
-  4. **Flags in the report:** `airborne` and `blockHeld` in every RootReport under its clientTime. They are accepted only if the server's flags agree within ±(d + ε). This also replaces the edge reports, which an unreliable channel can lose (R-067).
+  4. **(moved to R-073 step 2, 8:25 PM)** **Flags in the report:** `airborne` and `blockHeld` in every RootReport under its clientTime. They are accepted only if the server's flags agree within ±(d + ε). This also replaces the edge reports, which an unreliable channel can lose (R-067).
   5. **Teleport epoch:** the server bumps a per-player epoch attribute on every server move; the client echoes it; reports with an old epoch are dropped.
   6. **Token-bucket** rate limit.
   7. **Held vs extrapolated past the newest report:** extrapolate ≤ 0.1 s within the jump model, or document "favour the hitter", with a row either way.

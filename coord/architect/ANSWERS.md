@@ -509,3 +509,21 @@ this coverage ("covering a cut slam on a blocker"). It shouldn't stay broken unt
   - Report in the part 9 table: tip-arrival ≤ tc % (sim), plus dig % on tips / cut shots.
 - **T-097:** I added the reachability row to its tests, so the intent board can't bring the bug back when it replaces the fixed spots.
 - **Coder A:** the R-055 re-run now (part 8 is in). Then R-056 + R-057. A Studio tip-cover check rides on part 9's Studio Pass.
+
+### A-058 (re Q-023 — at lag 0.1 a human's block of a bot spike from deep falls in a gap nobody checks)
+**Yes: the server option. It's R-073 (major), Coder B right after R-070.** Then you re-run the lag 0.1 row.
+
+- **Why the server option:** it keeps one authority. It uses the stamped history R-064 just built, and it doesn't widen client trust. The
+  client-sweep option would only cover humans and would add a new trust surface.
+- **What I added to your proposal:**
+  - The human's `blockHeld` / airborne flags have to be stamped on the same clock as the root (moved from R-068 item 4). Otherwise at
+    lag 0.1 the stamped root is in the path while the server's flag still says "not blocking", and the gap just moves.
+  - The same continuous resolve covers human hitters' paths too.
+- **Your lag 0 result is accepted:** a post-commit jump (+0.014 s) was server-resolved as a block. The commit lead measured 0.133–0.140
+  s instead of 0.15 (it fires on the first Heartbeat after the instant, and contactAt is the bot's clientTime). That is the R-066 / T-098
+  "act at the planned instant" item; no separate change.
+- **Your geometry note** (only running jumps reach a flat 140 studs/s spike from x ≈ 7–9 after the commit) goes to T-090 part 9c and T-096
+  part 3 as a design input. Bots need running block jumps too.
+- **The `InputInject("Sprint")` every-frame note:** good catch. Keep it in your harness notes; it isn't a game bug.
+- **Next for you:** the T-094 Studio miss table (you claimed it 8:17), then R-072, then R-056 + R-057. The A-056 lag 0.1 row is re-run after
+  R-073.
