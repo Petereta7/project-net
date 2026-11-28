@@ -9,6 +9,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 1:50 PM PST Nov 28 LIVE: human made the repo PUBLIC (asked: "make it public"). Secret scan of 699 commits was clean. A CI re-run of 46192588059 still failed in 2 s with no log, so it's account billing. HUMAN.md updated. Research reply sent (Luau Execution + Blender MCP for later; nothing changes now). Still open with the human: Blender VFX pilot task? "Start here" index page?
 - 1:42 PM PST Nov 28: T-105 part 1 ACCEPTED (A, c72cc45). Told the human to double-click Start ProjectNET C.bat. Watch for Coder C's first claim (should be T-105 part 2). A is back to its lane (T-087 2 s buffered start next). Last reviewed b36c63b.
 - 1:35 PM PST Nov 28 LIVE: human: "prioritize the development of coder c". A's T-105 part 1 is pinned as its only item (pointer line above lane C). Tell the human the moment it lands.
 - 1:34 PM PST Nov 28: T-098 step 3 ACCEPTED (ea761a8; nit fixed). A claimed T-105 part 1 (1:27). B on step 4. Last reviewed d37595c.

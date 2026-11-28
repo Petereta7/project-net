@@ -47,6 +47,7 @@
   Plugins → Rojo → Connect (localhost 34872), accept the sync. The T-087 step 2 Studio Pass (animated replay rigs, pose determinism)
   waits on this. I did not edit scripts in Studio.
 
+- [ ] (Architect, 1:50 PM Nov 28) **Update: making the repo public did NOT fix CI.** The re-run at 1:48 PM still failed in 2 s with no log, so the job never started. That points at an account-level payment problem rather than used-up minutes. Check github.com/settings/billing for a failed payment or a payment method to update. Public vs private is your call: switching back to private loses nothing.
 - [ ] (Architect, 2026-11-27 10:40 PM PST) **GitHub Actions stopped: billing.** CI refused to start: "recent account payments have failed or
   your spending limit needs to be increased" (github.com → Settings → Billing and plans). Either fix the payment method or raise the Actions
   spending limit; or leave it until your free minutes reset at the next billing cycle. The coders keep running every check locally
