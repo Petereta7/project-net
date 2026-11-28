@@ -5926,6 +5926,6 @@ client, 0 rejections in BotDebug stats, `IncomingReplicationLag` restored to 0 (
     tied to R-073. **Proposal:** leave it until R-073's continuous server resolve lands, then do it as its own task.
   - No capture: a still frame can't show a snap vs a slide. The numbers above are the before / after. A human feel check in Bots6
     spectate is the real test (HUMAN.md).
-- **Checks:** stylua ✅ · selene 0 / 0 / 0 ✅ · `lune run tests/run` 69 specs, 802 passed, 0 failed ✅ (new: Reconcile offset catch-up) ·
+- **Checks:** stylua ✅ · selene 0 / 0 / 0 ✅ · `lune run tests/run` 70 specs, 806 passed, 0 failed ✅ (after the rebase onto B's R-066; new: Reconcile offset catch-up) ·
   rojo build ✅ · `tools/analyze.sh` ✅ (only the old PlaceOwner deprecation warning).
 - **Next for A:** R-056 + R-057 (second human in Bots mode + human view).
