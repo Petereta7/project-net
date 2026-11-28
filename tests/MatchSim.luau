@@ -1732,7 +1732,13 @@ local function replan(sim: Sim)
 		difficulty = level(sim),
 		attackPhase = sim.opts.gridPhase,
 		predictPhase = if sim.opts.phaseBoth then sim.opts.gridPhase else nil,
+		prev = {},
 	}
+	for _, b in sim.bots do
+		if b.task then
+			(w.prev :: any)[b.id] = b.task
+		end
+	end
 	local chance = sim.opts.stillpointChance
 	local function ready(id: number): boolean
 		local b = sim.byId[id]
@@ -2188,7 +2194,13 @@ local function detect(
 	if frac == nil or kind == nil then
 		return nil, nil
 	end
-	return kind, TouchMath.entryTime(a, bt, frac)
+	local t = TouchMath.entryTime(a, bt, frac)
+	if kind == "Dive" and dive then
+		-- R-070: a dive started this frame (a retimed dive can meet the ball at once): the box exists from its start,
+		-- so an entry earlier in the frame is the ball already inside at the start (the server: `not_diving` before).
+		t = TouchMath.clampEntryTime(t, dive.at)
+	end
+	return kind, t
 end
 
 -- Pick flight: do the defenders' boxes (the map's model, at the bots' real roots) touch the ball's move [a, b]?

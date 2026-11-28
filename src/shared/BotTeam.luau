@@ -352,6 +352,25 @@ local function lowSamples(traj: Trajectory.Trajectory, flight: number, n: number
 	return out
 end
 
+-- R-070 / T-094: a task standing at `goal` covers the ball: some low sample (lowSamples, n = 6) of `traj` over
+-- `flight` comes within the task's reach of it (BotTeam.diveReach for a dive, else BotTeam.reach). The audit's
+-- "covering task" test and the planner's sticky-intercept test are this one function.
+function BotTeam.taskCovers(
+	goal: Vector3,
+	dive: boolean,
+	traj: Trajectory.Trajectory,
+	flight: number
+): boolean
+	local tol = if dive then BotTeam.diveReach() else BotTeam.reach()
+	for _, s in lowSamples(traj, flight, 6) do
+		local dx, dz = goal.X - s.p.X, goal.Z - s.p.Z
+		if math.sqrt(dx * dx + dz * dz) <= tol + 1e-6 then
+			return true
+		end
+	end
+	return false
+end
+
 -- One defender's largest (ball time - its need) over the samples, the sample it is reached at, and whether its stand
 -- reach alone (no dive) is in time there.
 local function defenderSlack(
@@ -481,24 +500,19 @@ local function classify(
 	d: AuditDefender,
 	hit: Sample,
 	stand: boolean,
-	pts: { Sample },
 	t0: number,
 	tasks: { AuditTask },
 	presses: { AuditPress },
 	mates: { AuditDefender },
-	frame: number
+	frame: number,
+	traj: Trajectory.Trajectory,
+	flight: number
 ): (string, number?, string?)
 	local function owns(tk: AuditTask): boolean
 		return isDiveTask(tk) or tk.pressKind == "Receive" or tk.defence == "commit"
 	end
 	local function covers(tk: AuditTask): boolean
-		local tol = if isDiveTask(tk) then BotTeam.diveReach() else BotTeam.reach()
-		for _, s in pts do
-			if flatDist(tk.goal, s.p) <= tol + 1e-6 then
-				return true
-			end
-		end
-		return false
+		return BotTeam.taskCovers(tk.goal, isDiveTask(tk), traj, flight)
 	end
 	local owning, covering = false, nil :: AuditTask?
 	for _, tk in tasks do
@@ -578,12 +592,13 @@ function BotTeam.missAudit(
 				d,
 				pts[at],
 				stand,
-				pts,
 				traj.t0,
 				tasks[d.id] or {},
 				presses[d.id] or {},
 				defenders,
-				frame
+				frame,
+				traj,
+				landing.t - traj.t0
 			)
 			local stage = STAGE[reason]
 			if pick == nil or stage > pickStage or (stage == pickStage and slack > pick.slack) then

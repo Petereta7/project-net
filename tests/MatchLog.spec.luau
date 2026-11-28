@@ -393,4 +393,28 @@ return function(test)
 			)
 		end
 	)
+	test(
+		"R-070 regression (T-094's clearest case, seed 8512 frame 2435): bot 2's covering pre-dive survives the spike's replan",
+		function()
+			-- Rally 6: 104's spike at frame 2404; before R-070 the replan at 2405 put every side-A bot on base / block
+			-- and the ball came down at frame 2435 (`not_assigned:dropped`, slack 0.338 s).
+			local rec = MatchRecord.record({ fps = 60, teamSize = 6, seed = 8512, difficulty = 1 }, 7, "t")
+			local r = MatchRecord.replay(rec.lines, 2406)
+			expect.truthy(r.ok and r.stopped and r.sim ~= nil, `stopped: {r.reason}`)
+			local sim = r.sim :: any
+			expect.equal(sim.ball.kind, "Spike")
+			expect.equal(sim.ball.toucher, 104)
+			local task = sim.byId[2].task
+			expect.truthy(
+				task ~= nil and task.kind == "predive",
+				`bot 2 still plays the ball ({task and task.kind})`
+			)
+			for _, line in rec.lines do
+				local e = MatchLog.decode(line)
+				if e.ev == "miss" then
+					expect.truthy(e.detail ~= "dropped", `a dropped intercept at frame {e.frame}`)
+				end
+			end
+		end
+	)
 end

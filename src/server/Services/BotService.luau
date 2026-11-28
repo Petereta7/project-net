@@ -1039,6 +1039,14 @@ local function replan()
 		end
 		-- T-083: each team plans with its own difficulty (A-047: teammates 1, opponents Bot.PracticeDifficulty).
 		local w = world(traj, kind :: string, toucher, team)
+		-- R-070: each bot's task before this plan (a live intercept that still covers the new path is sticky).
+		local prev: { [number]: BotBrain.Task } = {}
+		for _, b in bodies do
+			if b.task then
+				prev[b.bot.UserId] = b.task
+			end
+		end
+		w.prev = prev
 		local tasks = BotBrain.assign(w, team, function(id: number): boolean
 			return stillpointReady(byId(id))
 		end)
@@ -1479,7 +1487,13 @@ local function detect(b: Body, traj: Traj, gPrev: number, a: number, bt: number)
 	if frac == nil or kind == nil then
 		return nil, nil
 	end
-	return kind, TouchMath.entryTime(a, bt, frac)
+	local t = TouchMath.entryTime(a, bt, frac)
+	if kind == "Dive" and dive then
+		-- R-070: a dive started this frame (a retimed dive can meet the ball at once): the box exists from its start,
+		-- so an entry earlier in the frame is the ball already inside at the start (the server: `not_diving` before).
+		t = TouchMath.clampEntryTime(t, dive.at)
+	end
+	return kind, t
 end
 
 -- T-083: the opponents of `team` as the Stillpoint map sees them (Types.FreezeDefender): their bots' body models

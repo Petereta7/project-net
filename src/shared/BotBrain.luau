@@ -255,6 +255,7 @@ export type World = {
 	difficulty: number?, -- T-083: 0..1 (nil = Tune "Bot.Difficulty", Config.Bot.Difficulty)
 	attackPhase: number?, -- T-090 part 7: our hitter's planAttack grid offset (s; MatchSim robustness row, nil = 0)
 	predictPhase: number?, -- R-066 diagnosis: the grid offset the defence's predictedAttack uses for the other hitter (nil = 0)
+	prev: { [number]: Task }?, -- R-070: each bot's task before this plan (nil = none: no sticky intercepts)
 }
 
 local function speedOf(b: BotView): number
@@ -1339,6 +1340,93 @@ end
 -- cover; smaller teams: T-081's base spots). One owner per ball by ball calling (BotTeam.call): the earliest legal
 -- contact (run, or dive + Bot.DivePenalty), ties by role priority; on touch 2 the setter has absolute priority unless
 -- it can't get there (then "out of system": the fastest other bot sets high to the outside).
+-- R-070: the tasks that play the ball (an owner's intercept; a T-090 commit run counts: it was sent to play it).
+function BotBrain.ownsBall(task: Task?): boolean
+	if task == nil then
+		return false
+	end
+	local k = task.kind
+	return k == "receive" or k == "free" or k == "dive" or k == "predive" or task.defence == "commit"
+end
+
+-- R-070: a kept dive (planned on a read / an earlier path) retimed to the new path `traj`: the same start (its goal),
+-- aimed at the path's descent through height 1.6 (diveTask's point), with the lunge fraction that makes the box
+-- (DiveMath.lungeOffset + Dive.BoxForward) reach that point (0..100 % of Dive.Duration: the box is live from the
+-- dive start, DiveMath.inHitWindow; beyond the full lunge it meets the ball at the lunge's end). nil when that point is gone (before `now`, after `untilT`) or the dive would start before
+-- `now`. A copy of the old task (same kind, defence and goal).
+function BotBrain.retimeDive(old: Task, traj: Trajectory.Trajectory, now: number, untilT: number): Task?
+	local t = Trajectory.timeAtHeight(traj, 1.6)
+	if not t or t <= now or t >= untilT then
+		return nil
+	end
+	local p = Trajectory.positionAt(traj, t)
+	local dir = TouchMath.flatUnit(flat(p) - flat(old.goal))
+	if not dir then
+		return nil
+	end
+	local dur = Tune.get("Dive.Duration")
+	local need = flatDist(old.goal, p) - Config.Dive.BoxForward
+	local into = (1 - math.sqrt(1 - math.clamp(need / Tune.get("Dive.Distance"), 0, 1))) * dur
+	local diveAt = t - into
+	if diveAt <= now then
+		return nil
+	end
+	local re = table.clone(old)
+	re.diveAt = diveAt
+	re.goalAt = diveAt
+	re.facing = dir
+	re.diveDir = dir
+	return re
+end
+
+-- R-070 fix 1: a live intercept is sticky. Called when the call on a new trajectory found no owner (nobody can
+-- make the planner's exact intercept): a candidate whose task before this plan (w.prev) played the ball and still
+-- covers the new path (BotTeam.taskCovers, the audit's test) keeps playing it instead of going back to base / block /
+-- transition. A dive still to come (diveAt after now) is kept, retimed to the new path (BotBrain.retimeDive); a run
+-- or receive becomes a receive at the new path's intercept (tR, pR) toward `target`. One bot at most: the one
+-- nearest the intercept (or its old goal). With an owner from the call, the old task is handed off (not sticky).
+function BotBrain.stickyIntercept(
+	w: World,
+	candidates: { BotView },
+	tR: number?,
+	pR: Vector3?,
+	target: Vector3,
+	tasks: { [number]: Task }
+): BotView?
+	local prev = w.prev
+	if prev == nil then
+		return nil
+	end
+	local flight = BotBrain.planEnd(w.plan) - w.traj.t0
+	local best: BotView?, bestD = nil, math.huge
+	for _, b in candidates do
+		local old = prev[b.id]
+		if old and BotBrain.ownsBall(old) then
+			local dive = old.kind == "dive" or old.kind == "predive" or old.diveAt ~= nil
+			local live = if dive then old.diveAt ~= nil and (old.diveAt :: number) > w.now else pR ~= nil
+			if live and BotTeam.taskCovers(old.goal, dive, w.traj, flight) then
+				local d = flatDist(b.pos, pR or old.goal)
+				if d < bestD then
+					best, bestD = b, d
+				end
+			end
+		end
+	end
+	if best == nil then
+		return nil
+	end
+	local old = prev[best.id]
+	if old.kind == "dive" or old.kind == "predive" or old.diveAt ~= nil then
+		local re = BotBrain.retimeDive(old, w.traj, w.now, BotBrain.planEnd(w.plan))
+		if re then
+			tasks[best.id] = re
+		end
+	else
+		tasks[best.id] = receiveTask(w, best, tR :: number, pR :: Vector3, target, "receive")
+	end
+	return best
+end
+
 function BotBrain.assign(w: World, team: string, stillpointReady: (number) -> boolean): { [number]: Task }
 	local tasks: { [number]: Task } = {}
 	local mine: { BotView } = {}
@@ -1579,6 +1667,9 @@ function BotBrain.assign(w: World, team: string, stillpointReady: (number) -> bo
 		end
 	end
 	local owner = BotTeam.call(bids, touchNo)
+	if not owner then
+		BotBrain.stickyIntercept(w, candidates, tR, pR, target, tasks)
+	end
 	if owner then
 		local me: BotView = candidates[1]
 		for _, x in candidates do
