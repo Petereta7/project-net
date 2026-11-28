@@ -7251,3 +7251,54 @@ Client `IncomingReplicationLag` was set back to 0 before Stop.
   other. Proposal: run it once both clones are past c20259c and B reports no sweep running, either by me in a later iteration or by B.
   Not exercised on a real VM yet: the ctl script's `stat -c %Y` / `kill -0` on the VM image, and `git worktree` on the VM's git version.
 - **No `src/` change**, so no Studio rows.
+
+### T-087 2 s buffered start — DONE @ d13508c (T-087's last spec item, code; Studio ✅) (Coder A)
+- **What:** a replay now starts at frame 1 once `Config.Replay.BufferSeconds` (2, new, cosmetic / UI like FetchTimeout, so it's not in TuneList) of the
+  round are downloaded, and the rest keeps arriving while it plays. Before this, playback waited for the whole download.
+- **Format (ReplayTrack v2):** the events now come **before** the frames (`header, u32 frames, u32 events, events, frames`). Because of that, any byte
+  prefix can be played once the events are in. The writer already buffered both parts separately, so only `finish` changed. `readHeader` is unchanged.
+  Rounds live only in server memory, so no v1 reader is kept. The server still sends chunks in byte order, unchanged.
+- **`ReplayTrack.stream()`:** a streaming reader. `push(bytes)` in order. `track` exists once the header and every event are in. Its `frames` table then
+  grows in place, so the controller, AnimSource's index and BodyAnimator all see new frames without a rebuild. `complete` is set at the end, and
+  trailing / corrupt bytes error with `read`'s messages. `read` now runs through the stream, after the cheap absurd-count check.
+- **ReplayView:** the Download feeds each in-order run of chunks to the stream (an out-of-order chunk waits). New: `playable(dl, s)`,
+  `bufferedSeconds`, `complete`, `extendBallCache` (same result as a fresh cache), `loadedFraction`. The timeline span now comes from
+  `header.duration`, so markers keep the whole round's scale while it downloads; for a complete track this is identical to before. The frame
+  label shows the round's total frames.
+- **ReplayClock:** `grow(c, realT, gameT, complete)` + `partial` + `buffering(c)`. A partial clock that plays into the last downloaded frame holds
+  there and keeps playing ("buffering" in the HUD). After `grow` it plays on from where it held, without jumping over the stall. Play at a partial end
+  doesn't restart.
+- **AnimCheckpoint.extend(d, frames)** (+ `BodyAnimator:ReplayExtend`): stored checkpoints stay exact, and the warm-up resumes for the new grid frames.
+- **ReplayController:** starts on `playable`. Each later chunk grows the clock, ball cache, checkpoints, freeze spans and markers. The timeline
+  shows the downloaded part (a lighter fill). If a chunk stops arriving while the replay plays, the FetchTimeout → "Replay expired" path now runs
+  too. A corrupt chunk mid-play → "Replay unreadable" → list. New debug op `ReplayDebug("dl")`. New log: `[NET] Replay N starts: … buffered … after the click`.
+- **Tests (+5):**
+  - stream at piece sizes 1 / 7 / 64 / 1000 / all: no track before the events end. Frames = complete frames in, same table. End = `read` on every
+    field. A trailing byte errors, and so does a bad event kind.
+  - download: starts with ≥ 2 s in and before the end (chunk 7 of 18). Same track all along, and `finish` = the playing track. An out-of-order
+    chunk waits. A 1 s round plays once complete. A corrupt chunk 1 gives no track and finish returns the error.
+  - MatchSim 6v6 round, chunk by chunk: the growing ball cache = the complete one on every frame, and markers sit where the complete track's sit.
+    Print: 289 frames (4.8 s) starts with 26.6 KB of 59.7 KB = 0.55 s vs 1.24 s at 48 KB/s.
+  - ReplayClock partial table: hold, no time run-on, grow, step, complete stops, restart, a shrink asserts.
+  - AnimCheckpoint extend at every = 1 / 7 / 15: seeks / warms interleaved with growth = continuous play on every frame. The count is kept.
+    Shrinking asserts.
+  - Existing replay tests unchanged, including the every-truncation / every-byte-flip malformed test, which now goes through the stream.
+- **Studio Pass (Play Solo, Rojo synced, Bots6 spectate, 6 rounds recorded as v2; round 6 has a Stillpoint):**
+
+  | Row | Result |
+  |---|---|
+  | Start delay, round 4 (156 KB, 10 chunks, 11.3 s) | **0.73–0.79 s** after the click with 187 / 678 frames (3.10 s) in. Full download 2.97 s (was the start time before) |
+  | Start delay, round 5 (115 KB) | **0.45–0.54 s** with 2.02 s in |
+  | Growth while playing | frames 187 → 678 in 7 steps over 2.2 s while k went 1 → 136. Never `buffering` at 1× (download ≈ 4× real time), partial → false at the end |
+  | Pose exactness | round 3: frames 30 / 90 / 150 captured with only 187 frames in vs after the full download: roots diff **0**, joints diff **0** over 585 joints. Frame 600 (past the first buffer): 13 rigs + ball shown |
+  | Freeze past the first buffer | round 6 (176 / 684 in at the start): gray on frames 510–568 = 0.98 s = the server's "unfreeze after 0.983 s". 10 timeline markers |
+  | Exit paths | Back at 187 / 678 → list, still list 3 s later (late chunks ignored), no ReplayStage. A fresh play after it works. Close → closed, no stage |
+  | Console | no errors. Only the known `rbxassetid://203785492` lines |
+
+  - Not run in Studio: the buffering hold itself. At 48 KB/s the download outruns 2× playback, so it only shows if a transfer stalls. It's covered
+    by the ReplayClock partial test. Lag 0.1 / 2nd client wasn't run: this change is client-only and doesn't touch a remote's payload (row 6 is
+    still owed from T-087 as before).
+- **Checks:** stylua ✅ · selene 0 / 0 / 0 ✅ · `lune run tests/run` 80 specs, **946 passed, 0 failed** ✅ (after rebasing onto B's T-098 step 4 + C's T-105 part 2: 956 passed, 0 failed) · rojo build ✅ · `tools/analyze.sh` ✅ (only
+  the old PlaceOwner deprecation).
+- **Still owed from T-087:** row 6 (2nd client, `in_replay`, lag 0.1), the leaver rig, the side-by-side spike capture.
+- Claim released.
