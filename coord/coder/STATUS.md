@@ -7385,3 +7385,33 @@ Client `IncomingReplicationLag` was set back to 0 before Stop.
   wanted). Given 9 of 20 cores free and an unchanged server tick, I don't expect a difference.
 - **Checks:** no code change (STATUS only), so stylua / selene / tests / rojo weren't re-run for this commit.
 - **Next for A:** the T-098 light Bots6 row (steps 1–4), then T-099 part 2 client after lane C's server part.
+
+### T-098 light Bots6 Studio row (steps 1–5 in the game) — Pass ✅ (0 rejections, 0 refusals, blockers up on 24 / 24 attacks); no code change (Coder A)
+One Play Solo session, which I started and stopped. Rojo was synced: in Edit, Studio's `BotDriver` (25 229 bytes) and `BotService`
+(81 820 bytes) were the same size as `src` @ 36b8af4 (HEAD includes B's step 5, 7005401). BotDebug: `difficulty 1`, `stillpoint never`,
+`RecorderDump "clear"`, then `mode Bots6 <me> spectate`. Lag 0, autoserve on, about 4 minutes.
+- **Volume:** 21 rallies (console). The recorder log was read at rally 18: 88 accepted touches (Serve 7, Receive 6, Set 23, Spike 34
+  incl. jump serves, Dive 17, Block 1), 23 `attack` events, 1 399 decisions (serve 18, receive 8, set 23, attack 23, block 23, dive 13,
+  predive 48, backup 15, takeoff 57, press 72, aim_commit 23).
+- **Bots still move / jump / block / dive / serve / press:** every kind shows up above. Serves were both floater and jump.
+  Take-offs: 36 spike (incl. jump serves) + 24 block; 0 other.
+- **Rejections: 0.** No `accepted = false` touch in the recorder log. In the server and client log history (all 21 rallies): **0 errors,
+  0 `Dive refused (stamina …)`, 0 `not_diving` / `too_early` / `stale` / reject lines.** The only warning is the known engine
+  `rbxassetid://203785492` one. One dive started at stamina 9.7 and was accepted (above the cost), so the step 1 `DiveMath.canAfford` rule
+  matches the server.
+- **Blockers go up:** all 23 recorded `attack` events had 1 blocker in the air at contact (R-075's row was 94–98 %). 1 Block touch, which
+  was server-resolved and late (`entry +0.068 s, rewind 0.030 s`).
+- **Take-off at the planned instant (step 5):** for each `attack` / `block` decision I matched the bot's next `takeoff` record. The
+  record is stamped at the server Heartbeat that runs the step, so ≤ one frame (16.7 ms) after a take-off inside the frame is the
+  expected value. Block: 0–17 ms after `jumpAt` (n = 24, median 6). Attack: 5–15 ms (n = 24, median 13). None is later than one frame. 12
+  take-offs had no matching plan (jump serves, which have no `jumpAt` in their decision).
+- **Arcs:** spike contact heights 14.0–16.9 studs (n = 39). That's the same band as earlier Bots6 runs: standing-charge spikes 14.0–14.4,
+  full-charge 15.7–16.9. Jump serves contact at 15.8 (as before). Dives: `apex y 22.00` and lands ~1.49–1.53 s after, as before. I
+  didn't screen-capture the arcs. These are the numbers.
+- **Missed reachable balls (console):** 3 in 21 rallies (`not_assigned` slack 0.106, `wrong_press:early` slack 0.106, `committed_elsewhere`
+  slack 0.010). No Studio-only reason. These are the planner miss classes the sim also reports.
+- **Not done here:** T-098 spec 5's decision-level parity (sim vs game on the same snapshot). That is the larger lane A item, not this
+  light row. No lag 0.1 run: the row asks for lag 0, and step 5 only moves clientTime stamps that already go through the lag path.
+- **Checks (no `src/` change):** stylua ✅ · selene 0 / 0 / 0 ✅ · `lune run tests/run` 80 specs, 963 passed, 0 failed ✅ · rojo build ✅.
+- **Next for A:** T-099 part 2 client (after lane C's server part), or T-098 spec 5 decision parity if the Architect puts it first. Claim
+  released.
