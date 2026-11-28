@@ -396,6 +396,7 @@ export type Sim = {
 	-- R-054 step 1: every bot's root when the current (non-spike) ball passed its apex (recording only).
 	peak: { version: number, t: number, pos: { [number]: Vector3 } }?,
 	commit: BotDriver.CommitState?, -- T-090: the defence's take-off commit on the live set (T-098: BotDriver.commitCheck)
+	reaim: BotDriver.ReaimState?, -- T-090 part 9: the block re-aim on the live set (BotDriver.blockReaim)
 	audit: Audit?, -- T-094: the receiving team's view of the live ball since the last accepted touch (recording only)
 	onEvent: ((line: string, index: number) -> ())?, -- T-084: called per event (the replay stops at a mismatch)
 	onFrame: ((sim: Sim) -> ())?, -- T-086: called at the end of every frame (ReplayTrack fidelity test)
@@ -1931,6 +1932,49 @@ local function commitCheck(sim: Sim)
 	BotDriver.commitCheck(checkAdapterOf(sim), st, sim.game)
 end
 
+-- T-090 part 9: the sim's side of BotDriver.blockReaim (the blockers re-read the visible attack until their charge).
+local reaimAdapters: { [Sim]: BotDriver.ReaimAdapter } = setmetatable({} :: any, { __mode = "k" })
+
+local function reaimAdapterOf(sim: Sim): BotDriver.ReaimAdapter
+	local cached = reaimAdapters[sim]
+	if cached then
+		return cached
+	end
+	local check = checkAdapterOf(sim)
+	local a: BotDriver.ReaimAdapter = {
+		ball = function(): (any?, string?)
+			local ball = sim.ball
+			if not ball or sim.pick then
+				return nil, nil
+			end
+			return ball.version, ball.kind
+		end,
+		possession = check.possession,
+		team = check.team,
+		world = check.world,
+		level = function(_team: string): number
+			return level(sim)
+		end,
+		reaimed = function(_id: number, fromZ: number, toZ: number)
+			bump(sim, "blockReaims")
+			bump(sim, "blockReaimStuds", math.abs(toZ - fromZ))
+		end,
+	}
+	reaimAdapters[sim] = a
+	return a
+end
+
+MatchSim.reaimAdapter = reaimAdapterOf -- tests/BotDriver.spec: the re-aim rows
+
+local function blockReaim(sim: Sim)
+	local st = sim.reaim
+	if not st then
+		st = BotDriver.newReaimState()
+		sim.reaim = st
+	end
+	BotDriver.blockReaim(reaimAdapterOf(sim), st, sim.game)
+end
+
 local function toss(sim: Sim, b: Bot, task: Task)
 	local root = rootCF(b.pos, b.facing)
 	local g, k = BallSim.feelFor("Toss")
@@ -2521,6 +2565,7 @@ local function frameBody(sim: Sim)
 	if not sim.ended then
 		replan(sim)
 		commitCheck(sim)
+		blockReaim(sim)
 		trackAudit(sim)
 		for _, b in sim.bots do
 			stepBot(sim, b, gPrev, sim.game)

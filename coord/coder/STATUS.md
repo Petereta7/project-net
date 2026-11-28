@@ -7550,3 +7550,54 @@ A crashed sweep's lease no longer keeps the shared VM running for 3 h.
 - **Checks:** stylua ✅ · selene 0 / 0 ✅ · `lune run tests/run` 80 specs, **963 passed, 0 failed** (411 s) ✅ · rojo build ✅ · analyze.sh:
   only the known `GetRankInGroupAsync` deprecation in `src/shared/PlaceOwner.luau` (not this change).
 - **Next for C:** T-106 part 1 (pancake dive offline poses + rows) per CURRENT ORDER. Claim released.
+
+### T-090 part 9 — DONE (measured; ships OFF, Q-029) @ SHA_PLACEHOLDER (block re-reads until the charge, A-056) (Coder B)
+- **What's in code (shared by MatchSim and BotService):**
+  - `BotBrain.blockReread(w, team, takeoffAt)` reads visible state only: the set's path and the opponents' roots / facing / airborne.
+    It never reads a task, plan or aim commit. An opponent already in the air under the set (`attackTakeoff`) is read from its arc:
+    `predictContact`, a window ± `Bot.ReadSpreadFloor`, and the speed its air time gives since this team first saw it in the air.
+    Before any take-off it is the plan's own read (`predictedAttack`) from where the hitters stand now. Result: `blockPlanWindow`.
+  - `BotDriver.blockReaim` (step 6) runs every `BotBrain.reaimEvery(level)` while a Set is live: `Bot.BlockReaimEvery` (TUNE) at
+    difficulty 1, ×(1 + 3 × (1 − d)), so difficulty 0 re-reads 4× less often. Each re-read reaches the blocker `reaction(level) +
+    Bot.VirtualLatency` later. The goal moves only along the net (Z), at most `SprintSpeed × (charge start − now)`, and only if it
+    moves ≥ `Bot.BlockReaimMin` 0.25. Take-off time, charge and goal X stay the plan's. A blocker in the air, charging, diving or
+    passive doesn't move. With two blockers, each takes one of `BotBrain.blockSpots` (now shared with `assignBlock`, same result),
+    using the pairing with the smaller largest move.
+  - **Class F (A-056):** the game's aim-commit window now uses `BotDriver.frameDt`: the real step clamped to [1/240, 1/30]. The
+    missAudit frame stays the raw step. The sim already used `sim.dt`.
+  - Counters: `blockReaims`, `blockReaimStuds` (sim stats and BotService `bump`).
+- **Measured, re-aim off vs on** (`sim_sweep` 20 × set, seeds 8500–8519, 6v6, difficulty 1, 60 fps, AimCommit 0.15; off =
+  `--params {"Bot.BlockReaimEvery": 0}`; 0 invariant fails and 0 rejected touches in all 8 runs):
+
+  | phase | hash off → on | side-out % | kill % | stuff % | block touch % | dig % | pre-dives (dug) | box margin well inside |
+  |---|---|---|---|---|---|---|---|---|
+  | 0 | 650f17c8 → 7c587457 | 61.8 → 71.4 | 64.4 → 69.8 | 4.4 → 3.8 | 9.5 → 7.9 | 30.6 → 26.0 | 916 (373) → 1038 (316) | 92.6 → 92.3 % |
+  | 1/240 | baf8f93d → 3de8de3e | 52.9 → 64.9 | 59.7 → 65.5 | 4.2 → 2.7 | 9.0 → 7.5 | 35.8 → 31.1 | 1006 (464) → 1104 (398) | 89.9 → 93.5 % |
+  | 1/120 | 08441532 → cff591fb | 68.8 → 70.9 | 69.6 → 69.9 | 5.3 → 5.5 | 13.8 → 13.6 | 24.6 → 24.0 | 760 (227) → 925 (235) | 91.3 → 86.6 % |
+  | 1/60 | ae4eddc5 → f21c113c | 63.0 → 73.7 | 67.6 → 71.3 | 4.4 → 4.7 | 11.4 → 11.6 | 27.1 → 23.6 | 921 (290) → 1049 (240) | 84.2 → 81.5 % |
+  | **mean** | | **61.6 → 70.2** | **65.3 → 69.1** | 4.6 → 4.2 | **10.9 → 10.2** | **29.5 → 26.2** | | |
+
+  - Phase spread of block touch (the A-050 gap): 4.8 points off, 6.1 on. Target was block touch 10–20 %, kill ≤ 60 %: **not met,
+    and on is worse in every phase.** Per A-056, no fudge was added.
+  - **Why (probe, 80 rallies, seed 8500):** (1) 75 re-reads came after the hitter's take-off and **0 of them landed**. A bot blocker
+    starts its standing charge before the hitter jumps (median take-off +0.111 s after the hitter's), and a standing charge roots
+    its feet. The 0.18 s delay always arrives too late. (2) Before take-off, the read can only change its contact time. The set path is
+    fixed, so that is the only thing that moves. `readContact`'s "the hitter can still walk there" check is measured from `now`, so it
+    drifts later: 147 of 360 re-reads moved later, p90 +0.08 s. That slides the block along the set, away from the real contact.
+    Median |blocker Z − crossing Z| barely moved (3.85 → 3.68), but the hitter saw a block 7.2 → 5.9 % at phase 0.
+  - **So the default is `Bot.BlockReaimEvery = 0` (off). The default sweep hash is unchanged: 650f17c8** (re-run at the final code).
+    Proposal in **Q-029**: keep it off, go to 9b + 9c next. A real re-aim needs a charging bot that can keep shuffling (players
+    can; fold into T-104 part 2) or a hitter-approach read (T-100).
+- **Tests:** new `tests/BlockReaim.spec` (10 rows): visible-only (opponents' tasks / aim commits don't change the read); airborne arc
+  read = `predictContact` + `blockWindow` ± floor with the take-off-seen speed, and the grounded path never asks for a take-off; the
+  delay (not before, exactly at); the reach clamp, and nothing after the charge start; off / Spike / no possession / no ball / charging /
+  passive / diving / air / not-a-block give no move; read rate 20 / s at level 1, 5 / s at level 0, sub-0.25 moves dropped; two-blocker
+  pairing; `frameDt` clamp table; default off; MatchSim's adapter (no ball / pick). **Mutation checks (14):** no delay, no reach clamp,
+  charging / passive / diving / air / any-task allowed, no level scaling, no swap pairing, no min move, no frameDt clamp, a late
+  arrival applied, a wider airborne window, the take-off-seen time ignored. All 14 fail at least one row. (An "any ball kind" mutation
+  wasn't run, because the pattern isn't unique; the Spike-ball case row covers that guard.)
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · `tools/analyze.sh` 0 TypeErrors ✅ · `lune run tests/run` 81 specs, 973 passed, 0 failed ✅ ·
+  rojo build ✅.
+- **Studio (lane A):** none owed. It's off by default; with `Bot.BlockReaimEvery` set in the P menu, a Bots6 look would only confirm
+  the sim.
+- **Still claimed by B:** 9b (min-max-arrival spot match, A-057) and 9c (partial / late blocks) are next, same claim.

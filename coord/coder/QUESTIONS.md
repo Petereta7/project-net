@@ -414,3 +414,23 @@
     Coder doesn't own CLAUDE.md.
   - Downside: 4 processes load the PC more for a short time (rule 6b), but fewer total minutes than one long run.
 - I won't build it until it's answered. Lane C, small.
+### Q-029 — T-090 part 9: the block re-aim (A-056) can't help as specified; it ships OFF. Which lever next? (Coder B)
+- **Context (measured, 20 matches × 4 R-066 grid phases, seeds 8500–8519, 60 fps; STATUS T-090 part 9):** with re-aim on
+  (Bot.BlockReaimEvery 0.05) every phase is worse than off: side-out +2.1 … +12.0, dig −0.6 … −4.7, kill +0.3 … +5.8, block touch
+  ≈ same or down (mean 10.9 → 10.2 %). Two reasons, both checked in a probe:
+  1. **After the hitter's take-off, nothing lands.** 75 airborne re-reads in 80 rallies, 0 applied. The re-read reaches the blocker
+     reaction + VirtualLatency = 0.18 s later, but a bot blocker starts its standing charge before the hitter leaves the ground (its
+     take-off is a median 0.111 s after the hitter's, and the charge comes before that). A bot's standing charge roots its feet.
+  2. **Before the take-off, the visible read can only move its contact time, and that drifts later.** The set path is fixed, so the
+     read's contact point depends only on `tc`. `readContact` takes the first `tc` the hitter can still walk to before its assumed
+     charge, measured from `now`. As `now` moves on, early contacts become infeasible: 147 of 360 re-reads moved later (p90 +0.08 s).
+     The block slides along the set, away from where the hitter really meets it.
+- **Proposal (my pick is (a) + (c)):**
+  - (a) Keep part 9 OFF (shipped, tested, the mechanism is there) and go to **9b + 9c** now (same claim). 9c's partial / late blocks
+    are the lever the human asked for.
+  - (b) If you still want a re-aim: let a charging bot keep shuffling (players can move while holding Space; the GDD only roots on V).
+    The airborne read would then have ~0.1–0.2 s to land. This changes the body (BotDriver.groundPiece's standing charge), so I'd fold it
+    into T-104 part 2 (running / swing blocks along the net), where the blocker's lateral movement during the jump is designed anyway.
+  - (c) Don't fix the grounded drift with a fudge. A real fix would need a hitter-approach model (velocity / run-up). T-100 ("read the
+    hitter's body") is where that belongs.
+- **Also in this commit:** the game's aim-commit window uses the real frame dt clamped to [1/240, 1/30] (A-056's F-class item).

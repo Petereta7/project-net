@@ -206,6 +206,8 @@ local lastT: number? = nil
 local planState: BotDriver.PlanState = BotDriver.newPlanState() -- the trajectory the tasks were planned for (T-098)
 -- T-090: the defence's take-off commit on the live set (once per trajectory, BotBrain.commitDelay after the take-off)
 local commitState: BotDriver.CommitState = BotDriver.newCommitState()
+-- T-090 part 9: the blockers' re-read of the visible attack on the live set (BotDriver.blockReaim)
+local reaimState: BotDriver.ReaimState = BotDriver.newReaimState()
 local rally: Rules.RallyState = Rules.newRally(OPP_TEAM)
 local score: Rules.Score = Rules.newScore()
 local pendingFault: { team: string, fault: string }? = nil
@@ -229,6 +231,7 @@ local auditLand = 0 -- the audited path's planned landing time
 local auditSeenLate = 0 -- s from the contact until the server accepted the touch (bots plan from then)
 local pickNext = false
 local frameDt = 1 / 60 -- the last step's game-time span (missAudit's one frame)
+local aimFrameDt = 1 / 60 -- A-056: the aim commit's contact window, the real step clamped (BotDriver.frameDt)
 local stillpointMode = "auto" -- debug: "auto" (BotBrain's rule) | "always" (every attack when ready) | "never"
 -- T-098 spec 5 (BotDebug "parity", Studio only): planner decisions as DecisionParity records (capped).
 local parity = DecisionParity.newRecorder(2000)
@@ -1189,6 +1192,30 @@ local function commitCheck()
 	BotDriver.commitCheck(checkAdapter, commitState, now())
 end
 
+-- T-090 part 9: the game's side of BotDriver.blockReaim (the same hooks as the defence commit's, any team size).
+local reaimAdapter: BotDriver.ReaimAdapter = {
+	ball = function(): (any?, string?)
+		local traj = BallService:GetLiveTrajectory()
+		if not traj then
+			return nil, nil
+		end
+		local kind = BallService:GetLiveTouch()
+		return traj, kind
+	end,
+	possession = checkAdapter.possession,
+	team = teamBodies,
+	world = checkAdapter.world,
+	level = levelOf,
+	reaimed = function(_id: number, fromZ: number, toZ: number)
+		bump("blockReaims")
+		bump("blockReaimStuds", math.abs(toZ - fromZ))
+	end,
+}
+
+local function blockReaim()
+	BotDriver.blockReaim(reaimAdapter, reaimState, now())
+end
+
 local function isTouch(m: Msg): boolean
 	return m.kind == "touch"
 end
@@ -1597,7 +1624,7 @@ local function aimAdapterOf(b: Body): BotDriver.AimAdapter
 			return levelOf(b.team)
 		end,
 		frameDt = function(): number
-			return frameDt
+			return aimFrameDt
 		end,
 		power = function(_tc: number): number
 			return PlayerStateService:GetPowerMultiplier(b.bot)
@@ -1832,8 +1859,10 @@ local function step()
 		startRally(rally.servingTeam)
 	end
 	frameDt = if g > gPrev then g - gPrev else frameDt
+	aimFrameDt = BotDriver.frameDt(gPrev, g, aimFrameDt)
 	replan()
 	commitCheck()
+	blockReaim()
 	yieldToHuman()
 	trackAudit(g)
 	for _, b in bodies do

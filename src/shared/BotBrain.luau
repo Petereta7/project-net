@@ -1160,6 +1160,62 @@ local function blockTask(w: World, spot: Vector3, side: number, jumpAt: number, 
 	}
 end
 
+-- The block spots for a plan's main spot: that spot, and in 6v6 (Bot.MaxBlockers >= 2) a second one a box width
+-- toward the middle of the net.
+function BotBrain.blockSpots(spot: Vector3, six: boolean): { Vector3 }
+	local spots = { spot }
+	if six and Config.Bot.MaxBlockers >= 2 then
+		local toward = if spot.Z > 0 then -1 else 1
+		local hw = Court.halfWidth() - 1
+		local z2 = math.clamp(spot.Z + toward * Config.Block.Width, -hw, hw)
+		table.insert(spots, Vector3.new(spot.X, spot.Y, z2))
+	end
+	return spots
+end
+
+-- T-090 part 9 (A-056): the block's re-read of the attack on the live set, from visible state only (the set's path,
+-- the opponents' roots / facing / airborne, never a task, plan or aim commit). An opponent already in the air under
+-- the set (attackTakeoff) is read from its arc: the contact where the set meets its hand column (predictContact), the
+-- speed its jump timing gives (`takeoffAt(id)` = when this team first saw it in the air), the window
+-- +- Bot.ReadSpreadFloor (the contact is visible now, only the frame is unknown). Before any take-off, the read is the
+-- same one the plan made (predictedAttack) from where the hitters stand now. nil = no read.
+function BotBrain.blockReread(w: World, team: string, takeoffAt: (id: number) -> number): BlockPlan?
+	local side = BotBrain.sideSign(team)
+	local untilT = BotBrain.planEnd(w.plan)
+	local window: { Trajectory.Trajectory }
+	local hitter = BotBrain.attackTakeoff(w, team)
+	if hitter then
+		local tc = BotBrain.predictContact(w.traj, hitter, w.now, untilT)
+		if not tc then
+			return nil
+		end
+		local sp = TouchMath.spikeSpeed(TouchMath.spikeCharge(tc - takeoffAt(hitter.id)))
+			/ Tune.get("Spike.MaxSpeed")
+		window = BotBrain.blockWindow(w.traj, tc, sp, -side, w.now, untilT, Config.Bot.ReadSpreadFloor)
+	else
+		local pa = predictedAttack(w, team, untilT)
+		if not pa then
+			return nil
+		end
+		window = pa.window
+	end
+	if #window == 0 then
+		return nil
+	end
+	return BotBrain.blockPlanWindow(window, side)
+end
+
+-- T-090 part 9: seconds between a blocker's re-reads at difficulty `d` (Bot.BlockReaimEvery at 1, x (1 +
+-- Bot.BlockReaimSlow) at 0); 0 = no re-read.
+function BotBrain.reaimEvery(d: number): number
+	return Tune.get("Bot.BlockReaimEvery") * (1 + (1 - math.clamp(d, 0, 1)) * Config.Bot.BlockReaimSlow)
+end
+
+-- T-090 part 9: how late a re-read reaches the blocker's feet: its reaction at `d` + Bot.VirtualLatency.
+function BotBrain.reaimDelay(d: number): number
+	return BotBrain.reaction(d) + Tune.get("Bot.VirtualLatency")
+end
+
 -- Returns the committed block (T-090: BotTeam.BlockView per blocker) and the read of the attack (nil = none).
 local function assignBlock(
 	w: World,
@@ -1177,13 +1233,7 @@ local function assignBlock(
 	local jumpAt, charge
 	if bp and bp.jumpAt - bp.charge * Tune.get("Jump.ChargeTime") > w.now then
 		jumpAt, charge = bp.jumpAt, bp.charge
-		table.insert(spots, bp.spot)
-		if six and Config.Bot.MaxBlockers >= 2 then
-			local toward = if bp.spot.Z > 0 then -1 else 1
-			local hw = Court.halfWidth() - 1
-			local z2 = math.clamp(bp.spot.Z + toward * Config.Block.Width, -hw, hw)
-			table.insert(spots, Vector3.new(bp.spot.X, bp.spot.Y, z2))
-		end
+		spots = BotBrain.blockSpots(bp.spot, six)
 	else
 		-- Read-block (no attack plan to read): T-081's tap block under the set's top.
 		local traj = w.traj

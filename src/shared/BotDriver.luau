@@ -18,6 +18,11 @@
 -- the new task (not the server, not a pre-dive kept inside the reaction, not a busy body given a base), through a
 -- `PlanAdapter`.
 --
+-- Step 6 (T-090 part 9, A-056): `blockReaim`, every Bot.BlockReaimEvery (by level) while a set is live, the defending
+-- team re-reads the visible attack (BotBrain.blockReread) and each blocker still on the ground before its charge moves
+-- its spot along the net, a reaction + VirtualLatency later and only as far as it can shuffle by the charge start,
+-- through a `ReaimAdapter`. The take-off time and charge stay the plan's.
+--
 -- Where the two old copies differed, this is what both drivers now do (one rule each, the game's, which is the one
 -- the planner already assumes):
 --   * speeds / charge time / run threshold: Tune.get (the sim used Config, so a Tune override never reached it);
@@ -38,6 +43,7 @@
 local BotBrain = require("./BotBrain")
 local BotTeam = require("./BotTeam")
 local Config = require("./Config")
+local Court = require("./Court")
 local DiveMath = require("./DiveMath")
 local JumpMath = require("./JumpMath")
 local TouchMath = require("./TouchMath")
@@ -640,6 +646,178 @@ function BotDriver.replan(a: PlanAdapter, st: PlanState, g: number): boolean
 		end
 	end
 	return true
+end
+
+-- Step 6: the block re-aim (T-090 part 9, A-056). One per driver (the hooks close over the driver's state).
+export type ReaimAdapter = {
+	-- the live ball: a key that changes on every new trajectory, its touch kind; nil = no re-aim now (no ball, a pick)
+	ball: () -> (any?, string?),
+	possession: () -> string?, -- the attacking team (rally possession)
+	team: (team: string) -> { [number]: Body }, -- the driver's bodies on `team` by id
+	world: (team: string) -> BotBrain.World, -- the planner's world now (the live ball)
+	level: (team: string) -> number, -- `team`'s difficulty
+	reaimed: (id: number, fromZ: number, toZ: number) -> (), -- after a blocker's goal moved
+}
+
+-- The re-aim's memory: the ball it reads, the next read time, when each opponent was first seen in the air on it, and
+-- each blocker's re-reads still on their way to its feet ({ at, z }, in order).
+export type ReaimState = {
+	key: any?,
+	nextAt: number,
+	seen: { [number]: number },
+	queue: { [number]: { { at: number, z: number } } },
+}
+
+function BotDriver.newReaimState(): ReaimState
+	return { key = nil, nextAt = 0, seen = {}, queue = {} }
+end
+
+-- The bodies of `mine` that can still move their block spot: a live block task with its take-off still to come, on
+-- the ground, not charging, not diving, not passive. Sorted by id (determinism).
+type Blocker = { id: number, b: Body }
+
+local function reaimable(mine: { [number]: Body }): { Blocker }
+	local out: { Blocker } = {}
+	for id, b in mine do
+		local t = b.task
+		if
+			t
+			and t.kind == "block"
+			and t.jumpAt ~= nil
+			and not b.passive
+			and b.air == nil
+			and b.dive == nil
+			and b.chargeFrom == nil
+		then
+			table.insert(out, { id = id, b = b })
+		end
+	end
+	table.sort(out, function(x, y)
+		return x.id < y.id
+	end)
+	return out
+end
+
+-- Which of `spots` (BotBrain.blockSpots) each blocker takes (Z by id): one blocker the spot nearest its goal; one
+-- spot the blocker nearest it; two and two the pairing with the smaller largest move along the net (ties: in order).
+local function pairSpots(blockers: { Blocker }, spots: { Vector3 }): { [number]: number }
+	local function dz(k: Blocker, s: Vector3): number
+		return math.abs((k.b.task :: Task).goal.Z - s.Z)
+	end
+	local out: { [number]: number } = {}
+	if #blockers == 1 then
+		local b, best = blockers[1], spots[1]
+		for i = 2, #spots do
+			if dz(b, spots[i]) < dz(b, best) then
+				best = spots[i]
+			end
+		end
+		out[b.id] = best.Z
+	elseif #spots == 1 then
+		local best = blockers[1]
+		for i = 2, #blockers do
+			if dz(blockers[i], spots[1]) < dz(best, spots[1]) then
+				best = blockers[i]
+			end
+		end
+		out[best.id] = spots[1].Z
+	else
+		local a, c = blockers[1], blockers[2]
+		if math.max(dz(a, spots[2]), dz(c, spots[1])) < math.max(dz(a, spots[1]), dz(c, spots[2])) then
+			out[a.id], out[c.id] = spots[2].Z, spots[1].Z
+		else
+			out[a.id], out[c.id] = spots[1].Z, spots[2].Z
+		end
+	end
+	return out
+end
+
+-- T-090 part 9 (A-056): while the attacking team's set is live, the defending team re-reads the attack every
+-- BotBrain.reaimEvery(level) (BotBrain.blockReread, visible state only) and queues each re-read for its blockers;
+-- a re-read reaches a blocker BotBrain.reaimDelay(level) after it was made. Then each blocker takes its latest
+-- arrived re-read: its goal moves along the net (Z) toward it, only as far as Movement.SprintSpeed covers by its charge
+-- start, and only if it moves at least Bot.BlockReaimMin. The take-off time, charge and the goal's X stay the plan's.
+-- Returns how many goals moved.
+function BotDriver.blockReaim(a: ReaimAdapter, st: ReaimState, g: number): number
+	local key, kind = a.ball()
+	local attacking = a.possession()
+	if key == nil or kind ~= "Set" or attacking == nil or Tune.get("Bot.BlockReaimEvery") <= 0 then
+		st.key = nil
+		return 0
+	end
+	if st.key ~= key then
+		st.key, st.seen, st.queue = key, {}, {}
+		st.nextAt = -math.huge
+	end
+	local team = if attacking == "A" then "B" else "A"
+	local blockers = reaimable(a.team(team))
+	if #blockers == 0 then
+		return 0
+	end
+	local lvl = a.level(team)
+	if g >= st.nextAt then
+		st.nextAt = g + BotBrain.reaimEvery(lvl)
+		local w = a.world(team)
+		for _, o in w.bots do
+			if o.team ~= team and o.airborne and st.seen[o.id] == nil then
+				st.seen[o.id] = g
+			end
+		end
+		local bp = BotBrain.blockReread(w, team, function(id: number): number
+			return st.seen[id] or g
+		end)
+		if bp then
+			local n = 0
+			for _, o in w.bots do
+				if o.team == team then
+					n += 1
+				end
+			end
+			local at = g + BotBrain.reaimDelay(lvl)
+			for id, z in pairSpots(blockers, BotBrain.blockSpots(bp.spot, n == 6)) do
+				local q = st.queue[id]
+				if not q then
+					q = {}
+					st.queue[id] = q
+				end
+				table.insert(q, { at = at, z = z })
+			end
+		end
+	end
+	local moved = 0
+	local hw = Court.halfWidth() - 1
+	local chargeTime = Tune.get("Jump.ChargeTime")
+	for _, k in blockers do
+		local b = k.b
+		local q = st.queue[k.id]
+		local z: number? = nil
+		while q and #q > 0 and q[1].at <= g do
+			z = q[1].z
+			table.remove(q, 1)
+		end
+		local task = b.task :: Task
+		local left = (task.jumpAt :: number) - (task.jumpCharge or 0) * chargeTime - g
+		if z and left > 0 then
+			local reach = Tune.get("Movement.SprintSpeed") * left
+			local to = math.clamp(math.clamp(z, b.pos.Z - reach, b.pos.Z + reach), -hw, hw)
+			local from = task.goal.Z
+			if math.abs(to - from) >= Config.Bot.BlockReaimMin then
+				task.goal = Vector3.new(task.goal.X, task.goal.Y, to)
+				a.reaimed(k.id, from, to)
+				moved += 1
+			end
+		end
+	end
+	return moved
+end
+
+-- T-090 part 9 (A-056, class F): the game's frame span for the aim commit's contact window: the real step g - gPrev,
+-- clamped to [1/240, 1/30] (a hitch can't stretch the window past two 60 Hz frames); `last` when the step is empty.
+function BotDriver.frameDt(gPrev: number, g: number, last: number): number
+	if g <= gPrev then
+		return last
+	end
+	return math.clamp(g - gPrev, 1 / 240, 1 / 30)
 end
 
 return BotDriver
