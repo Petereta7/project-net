@@ -2,6 +2,24 @@
 
 > Owner: **Architect**. Coder: fix OPEN items (blocker → major → minor) and report `R-### FIXED @ <sha>` in `coord/coder/STATUS.md`.
 
+### R-079 — minor, test validity (human 12:50 PM PST Nov 28, video of a Coder A block-test harness: "you don't make me turn; I'm just sideways"; class H) — Studio harnesses leave the human's character facing along the net, so block rows test a rotated block box
+- **Status:** OPEN — **Coder A, before its next blocking Studio row** (it also re-checks the rows already reported).
+- **Problem:**
+  - The block box is yaw-based on the character's facing (`TouchMath.blockBox`): Width 4.6 sideways, Depth 1.2 along the facing.
+  - In the human's capture of a forced-aim block run (Practice vs 1 bot), the character stands **side-on to the hitter**. The client's
+    character / camera controller turns the body to the camera direction, so a harness that sets the root to face +X once gets turned back.
+  - A side-on blocker covers ~1.2 studs of net width instead of 4.6. Rows measured that way don't represent a real blocker, even when
+    they pass.
+- **Fix (harness only, no gameplay change):**
+  - Before every block try, set the facing through the same path a player uses: the camera yaw toward the net / hitter (or the
+    controller's facing API, if it has one).
+  - Log the root's `LookVector` at take-off and at the entry, and refuse the try if it's more than 15° off the net normal.
+  - Add the facing column to the R-073 / T-089 tables.
+- **Re-check:** state the logged facing for the rows already reported (R-064 row 1, A-056 lag rows, R-073 lag 0 / 0.1 / 0.2). If any ran
+  side-on, re-run that row face-on (lag 0 and 0.1 are enough) and report both.
+- **Related design note (human to decide, see the reply):** whether a player's block should square to the net automatically while
+  blocking. Today it follows the camera facing.
+
 ### R-078 — minor (T-095 review @ e325c10; class D exit paths; cost) — `sim_sweep --host` can leave a VM it started running
 - **Status:** **FIXED 11:52 AM PST Nov 28** (B, 00af11f): `SimSweep.withVm` with an injectable runner, so a VM it started is stopped once on every exit (success, early return, error re-raised); 4 stubbed rows; `--no-stop` prints a loud reminder. **CLOSED.**
   written as a second "R-077" by mistake (R-077 is the tap-jump read item below, with T-100). Report it as **R-078**.

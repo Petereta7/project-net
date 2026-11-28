@@ -3,12 +3,13 @@
 - **Last reviewed commit:** 161e73d
 - **Current milestone:** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-105
-- **Next review ID:** R-079
+- **Next review ID:** R-080
 - **Next answer ID:** A-065
 - **Next run-request ID:** X-010
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 12:52 PM PST Nov 28 LIVE: the human's 4.5 s clip of A's block harness: the human character stands side-on (the controller turns the body to the camera) → **R-079** (A, before its next block row): set the facing via the camera / controller, log LookVector at take-off and entry, refuse > 15°, re-check the reported block rows. Asked the human whether blocks should auto-square to the net. Also offered a Coder C (third lane) + moving T-093 up (unanswered).
 - 12:17 PM PST Nov 28: **R-073 fix 4 DONE** (B, 6c822cc: Fresh = MaxRewind; (final, tested) coverage). A owes one lag-0.2 re-run. B on T-098 step 1 (12:11).
 - 12:05 PM PST Nov 28: **R-072 follow-up DONE** (A, 86809d7: the ball drawn behind real time after remote touches, 0 in reach; turn-at-hands p50 4.4 → 1.5 studs). A now on the T-087 owed Studio rows (12:03). B on R-073 fix 4.
 - 11:52 AM PST Nov 28: **T-095 ACCEPTED + R-078 CLOSED** (B): sim_sweep (determinism hash identical across N and hosts); 100 matches: laptop N = 10 = 222 s, VM = 112 s → use `--host` for ≥ 50 matches. VM TERMINATED after. (The hourly run renamed my duplicate R-077 → R-078; R-077 is the tap-jump read item.) B next: R-073 fix 4 → T-098.
