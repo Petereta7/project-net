@@ -82,3 +82,4 @@ R-056 + R-057 (humans list + lineup slots + humanView via RootReport, playerAirb
 T-087 step 1 (ReplayController: menu, download, rigs + ball playback, HUD keys, free camera, close paths; AnimSource = step 2) claimed by A @ 2026-11-27 22:45 local
 R-074 (backup only when worth it: slack / off-target / human owner, no attackers, visible-touch press; folds R-065) claimed by B @ 2026-11-27 22:20 PST
 T-087 step 2 (AnimSource: LiveSource / ReplaySource for BodyAnimator, BallRenderer, ContactFeedback; replay rigs animated via the remote path; inputs-list test) claimed by A @ 2026-11-27 22:18 local
+T-091 (smooth bot movement: client interp of 30 Hz bot roots; Studio Pass owed until Rojo sync) claimed by A @ 2026-11-27 23:05 local
