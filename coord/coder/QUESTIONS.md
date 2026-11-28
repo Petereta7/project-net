@@ -367,3 +367,25 @@
 - **Proposed answer:** accept R-074 as cover-only. The backup's late play is a **dive** started at the decision time toward
   where the ball will be: a "backup" claim in T-097 or a reflex dive (R-063 / R-069). Don't add a pre-emptive press, since
   that is what R-065 removed. For now I'm leaving it as built.
+### Q-026 — Replay seek: the pose depends on the seek path, and a back-seek costs ~76 ms (T-087 step 2 Studio Pass)
+- **Context (measured, round 4 of a Bots6 session, 12 rigs):**
+  - Pass row 3 as written holds: the same frames visited in the same order give bit-identical joints (1800 joint comparisons, max 0).
+  - **The same frame reached by a different path differs.** I compared frame k after continuous play from frame 1 with frame k after a jump
+    from frame 590 (reset + 2 s pre-roll, `Replay.AnimPreroll`). 6 of 7 frames differ by ≤ 0.013 (Waist / Neck). Frame 216 differs by
+    **0.157 on bot14's LeftKnee**: 7 leg / root joints of the bot that received at frame 160. Likely cause: the R-020 planted-foot state
+    (`shuffleFeet` floor points, `shufflePhase`) lasts longer than the 2 s pre-roll. When a user scrubs back and forth, a standing bot's
+    legs can show a small pop.
+  - **Cost:** a forward step is ~2.0 ms per call for 12 rigs, render included. A back-seek (reset + 2 s ≈ 120 frames) costs **avg 76 ms,
+    max 84 ms**. Dragging the timeline re-seeks every render frame, so a drag runs at ~12 fps. Re-simulating from frame 1 instead would
+    cost ~1.4 ms per frame (≈ 2.6 s for a 30 s round), so that isn't a fix.
+- **Proposal (one change fixes both):** keyframe snapshots of the rig animation state.
+  - On the first forward pass (and lazily on a seek), deep-copy each replay rig's `CharState` every `Replay.AnimCheckpointEvery` = 15
+    frames. Only the plain-data fields: one-shot clock / name, blends, breath / flight / shuffle phases, planted-foot points, smoothed
+    velocities. Instance refs are shared.
+  - A seek restores the nearest checkpoint ≤ k and steps forward ≤ 14 frames (≲ 10 ms). Because checkpoints are taken on the forward
+    path, a seek then equals continuous play exactly, and row 3 holds for any order.
+  - Memory: 12 rigs × (600 / 15) × ~1 KB ≈ 0.5 MB per open replay, freed on close.
+  - Cheaper stop-gap if you'd rather not: during a drag, pose only the roots and re-simulate the limbs on release.
+  - Tests: Lune rows with a stub `CharState` (restore + step == continuous for random seek orders), and a lint that every non-Instance
+    `CharState` field is in the snapshot list.
+- Until you answer I'll treat this as a follow-up and not change BodyAnimator.

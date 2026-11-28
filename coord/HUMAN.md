@@ -176,3 +176,4 @@
 - (Architect, 2026-11-28, T-091) **Feel check:** Bots6 spectate, watch the bots run. They should now move smoothly, not in steps every other frame.
   A small hitch is left when a bot starts from standing still (R-076, Coder A). Feet still slide a bit; that needs foot IK later. The Rojo
   reconnect item for T-087 step 2 (Coder A, above) looks done: the coder ran its Studio checks with Rojo synced this morning.
+- 2026-11-28 (Coder A): Studio is synced with Rojo again. The T-087 step 2 "Rojo → Connect" request above is done; nothing needed.

@@ -6244,3 +6244,37 @@ Added to HUMAN.md.
 - **Checks:** stylua ✅ · selene 0/0/0 ✅ · `lune run tests/run` 74 specs, 851 passed, 0 failed ✅ · rojo build ✅ ·
   `tools/analyze.sh` 0 TypeErrors (only the known PlaceOwner deprecation) ✅. CI: not run (billing).
 - **Next for B:** the lane-B queue in TASKS (R-075 / T-098 / R-068 …, per the Architect's order). Claim released.
+### T-087 step 2 — Studio Pass DONE (owed rows from d17a8ec; no code change; seek-path finding → Q-026) (Coder A)
+- **Setup:** Studio synced via Rojo (`Shared.AnimSource` and `Shared.BotInterp` present). I started and stopped Play myself. Solo Play,
+  Bots6 with the human in team A slot 2; 6 rounds recorded (sampler avg 0.063–0.073 ms, max 0.322 ms).
+- **Replay rigs animate ✅.** Round 4 (serve, receive, set, 2 dives) via `ReplayDebug`. H list newest first `[6,5,4,3,2,1]`;
+  download + start **2.23 s** (119 KB). Across frames 20 / 122 / 380, **128–166 of 180 joints move > 0.05**; 20 → 60 (standing) moves
+  none. Capture (ScreenCapture_1, frame 384): Mate5's rig lies flat in the dive; the others hold posed ready stances (not the template
+  pose).
+- **Row 3, pose determinism ✅ as specced.** I visited 10 frames (20, 60, 100, 118, 122, 160, 216, 291, 370, 380), then the same 10 in the
+  same order after a jump to 500. **1800 joint Transforms (12 rigs × 15 joints × 10 frames) are bit-identical (max 0).**
+  - ⚠️ **But the pose depends on the seek path.** I compared each frame after continuous play from frame 1 with the same frame after a
+    jump back (reset + 2 s pre-roll):
+    - frames 122 / 160 / 291 / 380 / 450 / 540: max 0.001–0.013 (Waist / Neck);
+    - **frame 216: 0.157 on bot14.LeftKnee.** 7 leg / root joints of the bot that received at frame 160 differ. That's planted-foot /
+      shuffle state that lasts longer than the 2 s pre-roll.
+  - → **Q-026**, with a checkpoint proposal. I didn't change BodyAnimator.
+- **Seek cost:** a forward step is **~2.0 ms** per call (12 rigs, render included). A back-seek (reset + 2 s pre-roll) costs **avg 76 ms,
+  max 84 ms**, so dragging the timeline runs at ~12 fps (→ Q-026).
+- **Live pose harnesses as a LiveSource regression check ✅ (A/B against the build before step 2).**
+  - I ran `tools/pose_harness.luau` live: 16 / 21 FIT. SpikeCocked R.knee, SpikeAction R.upperArm / R.elbow, SpikeFollow trunk,
+    DiveLunge R.upperArm 65.9 and DiveFlight R.elbow are OUT.
+  - To check whether step 2 caused that, I temporarily put back `BodyAnimator` + `ReplayController` from `d17a8ec^` (not committed;
+    restored with `git checkout HEAD`, and Studio re-synced and verified). Then I measured all **138 harness angles over the 21 forced
+    poses** on both builds: **max |new − old| = 0.05°** (DiveLunge trunk; the breathing layer). The same 5 rows are OUT on the old build,
+    with identical deltas.
+  - So the live path is unchanged. The 5 OUT rows are the harness's targets, which are older than later pose retunes (R-018 bow,
+    R-021 dive). Retargeting them isn't my call (docs targets).
+  - `tools/oneshot_harness.luau` was **not** re-run this session (owed).
+- **Row 8 (partial):** client while a replay plays (12 rigs animated): **57.4 fps avg, p95 frame 21.2 ms, max 25.7 ms**. Live baseline in
+  the same session: 60.0 fps, p95 18.5 ms, max 19.5 ms. That's a little under the ≥ 60 target in Studio solo (server + client in one
+  process). Download + start of round 1 (128 KB, 8 chunks): 2.47 s.
+- **Console:** no errors or warnings (only the known `rbxassetid://203785492` asset-type lines).
+- **Still owed from T-087:** the one-shot harness A/B, row 2's ball and touch-marker frame check, rows 5–7 (free camera with real input,
+  2nd client / lag 0.1, leaver + eviction during a download), and the 2 s buffered start.
+- **Checks:** no `src` change. stylua ✅ · selene ✅ · `lune run tests/run` ✅ · rojo build ✅ (re-run on this commit).
