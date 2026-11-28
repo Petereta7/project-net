@@ -6917,7 +6917,7 @@ Client `IncomingReplicationLag` was set back to 0 before Stop.
   ✅ (only the old PlaceOwner deprecation).
 - **Next for A:** the 2 s buffered start (code, T-087's last spec item), unless B's T-099 part 2 server part lands first. Claim released.
 
-### T-098 step 1 — DONE @ de3d6eb (shared `BotDriver.stepBody`; steps 2–4 = commitAims, commitCheck, replan + the R-066 step 3 fix) (Coder B)
+### T-098 step 1 — DONE @ aa94af3 (shared `BotDriver.stepBody`; steps 2–4 = commitAims, commitCheck, replan + the R-066 step 3 fix) (Coder B)
 - **New `src/shared/BotDriver.luau` (pure):** `stepBody`, `takeOff`, `moveToward`, `atRest`, `bufferOf`. Everything the two drivers do
   differently goes through an `Adapter` of hooks, built once per body: `staminaValue`, `stamina` (per frame), `jumpCharge`, `diveAllowed`,
   `takeoff`, `landed`, `grounded`, `dove`, `toss`, `pressAllowed`, `pressed`, `pressExpired`, `finish`.
@@ -6961,7 +6961,7 @@ Client `IncomingReplicationLag` was set back to 0 before Stop.
     SprintSpeed override reaching the run-up; rest path = full step (passive and not); the net margin.
   - **Mutation checks:** revert the hvel rule, the air-dive guard, `vel = hvel`, the rest path's pressAt guard, or the Spike-only clear
     → a row fails each time.
-- **Checks** (re-run after the rebase onto 6e23286, which brought in Coder A's f263151; 931 passed): stylua ✅ · selene 0/0/0 ✅ · `tools/analyze.sh` 0 TypeErrors (only the known PlaceOwner deprecation) ✅ ·
+- **Checks** (re-run after the rebase onto 6e23286, which brought in Coder A's f263151; 931 passed; the later rebase onto 97fc835 is coord-only): stylua ✅ · selene 0/0/0 ✅ · `tools/analyze.sh` 0 TypeErrors (only the known PlaceOwner deprecation) ✅ ·
   `lune run tests/run` 80 specs, 930 passed, 0 failed ✅ · rojo build ✅. The sims ran before the suite, not at the same time. CI: not run
   (billing).
 - **Noticed, not changed:** at the net clamp, `vel` still reports the asked speed while the root is pinned (both old copies did this).
