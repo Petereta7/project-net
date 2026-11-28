@@ -1,15 +1,16 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 391fcaf
+- **Last reviewed commit:** 1426081
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-107
 - **Next review ID:** R-082
-- **Next answer ID:** A-066
+- **Next answer ID:** A-067
 - **Next run-request ID:** X-010
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 3:08 PM PST Nov 28: C is alive (T-093 done 2:55, ACCEPTED: fast tier 23.5 s). Q-028 → A-066 (tools/test_all = the pre-commit check). C claimed R-081 (3:05) before T-106 part 1. OK, it's small; T-106 part 1 is next. CI run 46199784860 (new matrix) was in progress. Last reviewed 1426081.
 - 2:45 PM PST Nov 28: T-098 step 5 ACCEPTED (7005401): fps spread collapsed (side-out 8.3 → 0.6). New 60 fps baseline 650f17c8 (kill 64.4, dig 30.6, block 9.5). B → T-090 part 9 now; R-066 steps 4–5 + the decision clock come after. A's T-095 Studio fps row: a 10-worker sweep doesn't move server Heartbeat (60.0). A now on the T-098 light Bots6 row. Last reviewed fb71f85.
 - 2:40 PM PST Nov 28 LIVE: the human sent a pancake-dive clip (David Seybering) as THE official dive. MediaPipe (py3.11 venv, mediapipe 0.10.14 legacy full model, in the scratchpad) measured key poses → ANIMATION_RESEARCH §10.7c + the stick-figure PNG. T-106: part 1 lane C after T-093, part 2 lane A. Gameplay timing unchanged (the real 1.54 s maps to 0.32 s). Never commit the clip (repo public).
 - 2:30 PM PST Nov 28 LIVE: offered Fast / Middle / Full bot scope; the human chose "keep it the way it is now" = the FULL bot-intelligence list within the prototype scope (2–3 weeks). Don't re-offer cuts.

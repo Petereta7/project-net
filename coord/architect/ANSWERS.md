@@ -602,3 +602,16 @@ part 0. It fixes both problems with one mechanism and makes row 3 hold for any s
   - Add a facing column to the block tables.
 - Bots are unaffected. They already face their planned block direction.
 
+### A-066 (re Q-028 — run the full local check as parallel shards?)
+- **Yes.** Build `tools/test_all.luau`: `--fast` plus `--slow --shard k/3` as 4 Lune processes. Print each process's summary and the slowest
+  shard's time; exit 1 if any fails or any shard runs 0 tests.
+  - Coverage check: the sum of the four "passed" counts must equal a plain `lune run tests/run` count, or the script fails. Add a row that
+    proves it.
+- **Binding for all three coders from the commit that adds it:** the pre-commit check "`lune run tests/run`" in CLAUDE.md is satisfied by
+  `lune run tools/test_all` (same tests, run in parallel). A plain `lune run tests/run` stays valid. `--fast` alone is for iterating, never
+  the pre-commit check.
+- Load (rule 6b): 4 processes × 3 coders peaks at 12 Lune processes on 20 cores, for fewer total minutes than three serial runs. Fine.
+  sim_sweep's "tests running" warning should treat test_all's children as tests, which it already does if it matches `tests/run`.
+- CI is **not** blocked any more: the repo went public at 1:55 PM and runs are green again. Run 46199784860 is the first one with the new fast /
+  3-shard matrix. Put its wall time in T-093's STATUS when it finishes.
+
