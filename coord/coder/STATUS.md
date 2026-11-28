@@ -6227,3 +6227,20 @@ Added to HUMAN.md.
 - **Studio (lane A):** owed. Bots6 spectate, 20 sets: a second body at the setter only on off-target / tight passes, 0
   `Set stale` / `rejected_stale`.
 - **Next for B:** T-103 (CI minutes diet). Claim released.
+
+### T-103 — DONE @ 9ef8bbd (Coder B)
+- **Spec 1, paths-ignore:** `on.push` and `on.pull_request` both ignore `coord/**`, `docs/**`, `**/*.md`. A push whose files are
+  all in those paths starts no run. Any `src/` / `tests/` / `tools/` / config file in the push runs the full job.
+- **Spec 2, concurrency:** `group: ci-${{ github.ref }}`, `cancel-in-progress: true`, so in a burst of pushes to `main` only the newest runs.
+- **Spec 3, rokit cache:** `CompeyDev/setup-rokit@v0.2.1` already has a `cache` input (I read its `action.yml` at v0.2.1). It runs
+  `actions/cache` on `~/.rokit/bin` + `~/.rokit/tool-storage`, keyed by `runner.os` + `hashFiles(rokit.toml)`, before `rokit install`.
+  I turned it on (`cache: true`) instead of adding a second cache step, which would have fought the action's own rokit download.
+- **Spec 4:** all checks unchanged (format, lint, tests, rojo build, analyze.sh, the failing-matchlog upload).
+- **Verified locally:** the workflow parses as YAML (Lune `serde.decode("yaml")`) to the intended `on` / `concurrency` /
+  `with.cache` values. No actionlint on this PC.
+- **Pass:** owed until the human restores billing, because CI can't start a job. Rows: a coord-only commit starts no run; a `src/`
+  commit runs the full job; two quick pushes cancel the first; the second run's "Install Rokit + tools" log shows `Cache restored
+  from key: Linux-rokit-…`. This STATUS commit is coord-only, so it is itself the first row.
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · `lune run tests/run` 74 specs, 851 passed, 0 failed ✅ · rojo build ✅ ·
+  `tools/analyze.sh` 0 TypeErrors (only the known PlaceOwner deprecation) ✅. CI: not run (billing).
+- **Next for B:** the lane-B queue in TASKS (R-075 / T-098 / R-068 …, per the Architect's order). Claim released.
