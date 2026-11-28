@@ -7158,3 +7158,52 @@ Client `IncomingReplicationLag` was set back to 0 before Stop.
   No `src/` change, so no Studio rows.
 - **Note:** this clone has no git identity (no global config). I committed with `GIT_AUTHOR_*` / `GIT_COMMITTER_*` = Claude Coder env vars,
   the same identity as before.
+
+### T-098 step 4 — DONE @ 597ed23 (shared `BotDriver.replan` + the step 1 net-clamp `vel` nit; step 5 = the R-066 step 3 fix, actions at the planned instant) (Coder B)
+- **Split:** the spec's step 4 was "the replan + R-066 step 3". This commit is the replan move alone, so the hashes can prove it exact.
+  R-066 step 3 changes behaviour on purpose (new hashes, new tables), so it gets its own commit as step 5.
+- **`BotDriver.replan(a: PlanAdapter, st: PlanState, g)`** (pure): on a new ball key, `begin`, then each team in `a.teams()` order that has a
+  body plans with `BotBrain.assign` on its own world (`a.world(team)`, that team's level). `prev` = every body's task just before that team
+  plans (R-070). A body takes its task unless it is passive, it served this toss, its pre-dive is due inside the reaction (`keepTask`, the
+  `kept` hook), or it is busy (air / dive / charge) and the plan is only a base. A body that takes a task while not busy drops its press and
+  stance. T-099's `preDiveFate` runs on a spike / feint when the body isn't busy (the `fate` hook). The Stillpoint hook runs only on an attack
+  task the body takes. `PlanState = { key }` (`BotDriver.newPlanState`).
+  - **MatchSim:** `replan` = one call through a per-sim cached adapter (key = ball version, nil during a pick). It keeps `backupPlan` in
+    `planned`, the `stillpointChance` override in `stillpoint` (0 = never, no rng draw), and `preDivesKept` / `preDive_*` / `decision` in the
+    hooks. `sim.plan` replaces `sim.planned`. `MatchSim.planAdapter` is exported for the spec.
+  - **BotService:** `replan` = one call through a module adapter (key = the live trajectory). `begin` clears the sends and runs
+    `afterToss`. Teams are OPP, then HUMAN. `stillpointMode "always"` sits in `stillpoint`. `planState` replaces `planned` (both resets
+    kept). `teamBodies` is now shared with the check adapter.
+- **Rules unified (no-ops on today's seeds):** the sim builds each team's world at that team's level (it built one world for both). A
+  passive body is never retasked (the game's rule; in the sim a pick already stops the replan). The game now bumps `preDivesKept` like
+  the sim. The game's Stillpoint "always" flag is set only on a task a bot actually takes (before, it was set on every attack task, so
+  nothing used changes).
+- **Step 1 nit:** in `stepGround`, when the net pins a body, `vel` = the speed it actually moved (x = Δx / dt, z as asked). Before, it
+  reported the asked speed.
+- **Sim unchanged** (`sim_sweep` 20 × set, seeds 8500–8519, 6v6, difficulty 1), both after the move and again after the `vel` fix:
+  60 fps hash **`30c86cc9`**, 144 fps **`d23c6f37`**, both the same as steps 1–3. 0 invariant failures, 0 rejected touches. On these
+  seeds no pinned body's `vel` reached a decision. Sweeps ran before the suite, not alongside it. The replan runs once per new ball, so
+  speed is unaffected. (The four 20-match sweeps took about 1.5 min each.)
+- **Tests:** `tests/BotDriver.spec` +6 rows (27 total). They use real 6v6 snapshots: a new `planSnap(kind)` (the first Receive / Set
+  frame of seed 8500, with its own rally copy) and the existing take-off one.
+  - once per key, nil key = no hook, `begin` before any world, teams in the adapter's order, a team with no body never plans;
+  - on the Set snapshot, the tasks = `BotBrain.assign` on the same world with `prev` = all 12 bodies' tasks; press / stance cleared only
+    on taken tasks; `assigned` once each; the Stillpoint hook once per attack taken (setup asserts ≥ 1);
+  - on the Receive snapshot, the setter keeps its task when passive, when it is the server of a toss, and as a human (no body). A busy
+    setter takes the set but keeps press / stance. A busy base is kept. Control: a body that isn't busy takes its base;
+  - pre-dive fate: kept inside the reaction (same task, `kept` hook), replaced at +5 s, none when busy, none off a spike;
+  - MatchSim's real PlanAdapter: no ball / a pick → nil; version / kind / toucher; the world at the sim's level and grid phase on the
+    sim's rng; the Stillpoint override (nil = untouched, 0 = false with no rng draw);
+  - net pin: `vel` = actual Δpos / dt each frame, x → 0, it still slides along the net.
+  - **Mutation checks (12):** no passive guard, no server guard, busy + base taken, press always cleared, key never stored, Stillpoint
+    hook on every task, fate off a non-spike, fate while busy, empty team plans, empty `prev`, `keepTask` ignored, `vel` fix reverted.
+    Each one fails at least one row.
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · `tools/analyze.sh` 0 TypeErrors (only the known PlaceOwner deprecation) ✅ ·
+  `lune run tests/run` 80 specs, 947 passed, 0 failed ✅ (again after the rebase) · rojo build ✅. CI: run 46194454721 queued at push.
+- **T-098 "done when" status:** no `stepBody` / commit / replan code is left in MatchSim or BotService, only adapters. Still left:
+  step 5 (R-066 step 3) and the Studio decision-level parity (lane A).
+- **Studio (lane A), owed, light (can fold into step 1–3's Bots6 row):** ~10 rallies. Bots still plan on every touch (serve → receive →
+  set → attack → block / defence), the jump-serve follow-up still runs (afterToss through `begin`), `stillpoint always` still uses
+  Stillpoint, and there are no new rejections.
+- **Next for B:** T-098 step 5 (R-066 step 3: take-off / dive / press at the planned instant inside the frame, in the driver), then
+  T-090 part 9. Claim released for step 4.
