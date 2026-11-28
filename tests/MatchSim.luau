@@ -35,6 +35,7 @@ local DiveMath = require("../src/shared/DiveMath")
 local FreezeClock = require("../src/shared/FreezeClock")
 local JumpMath = require("../src/shared/JumpMath")
 local MatchLog = require("../src/shared/MatchLog")
+local MissTracker = require("../src/shared/MissTracker")
 local Rules = require("../src/shared/Rules")
 local Stamina = require("../src/shared/Stamina")
 local StillpointMath = require("../src/shared/StillpointMath")
@@ -100,18 +101,8 @@ export type Ball = {
 	spikePath: Trajectory?, -- T-089: on a server-resolved Block, the spike path it replaced (flown up to the entry)
 }
 
--- T-094: what BotTeam.missAudit needs for the live ball: the defending team's roots at the contact, every task they
--- were handed and every press they made until the ball came down (or another touch replaced it).
-export type Audit = {
-	version: number,
-	team: string, -- the defending team (the toucher's opponents)
-	hitter: number,
-	kind: string, -- the touch that sent the ball (Spike / Serve / Block / Set / Receive ...; "Stillpoint" = a pick)
-	defenders: { BotTeam.AuditDefender },
-	tasks: { [number]: { BotTeam.AuditTask } },
-	presses: { [number]: { BotTeam.AuditPress } },
-	seen: { [number]: any }, -- bot id -> the task table last copied (a new table = a new task)
-}
+-- T-094: what BotTeam.missAudit needs for the live ball (MissTracker, shared with BotService).
+export type Audit = MissTracker.Audit
 
 export type Recount = {
 	team: string?,
@@ -1002,57 +993,20 @@ end
 
 -- T-094 missed-ball audit (recording only; never changes the match) ------------------------------------------------
 
-local function copyTask(task: Task, at: number): BotTeam.AuditTask
-	return {
-		kind = task.kind,
-		at = at,
-		goal = task.goal,
-		pressKind = task.pressKind,
-		diveAt = task.diveAt,
-		defence = task.defence,
-	}
-end
-
 startAudit = function(sim: Sim, b: Bot, kind: string)
 	if not sim.events or not sim.ball then
 		sim.audit = nil
 		return
 	end
 	local team = other(b.team)
-	local reaction = BotBrain.reaction(level(sim))
-	local views = view(sim)
-	local defs = BotBrain.defenders(views, team, reaction)
-	local ids = {}
-	for _, v in views do
-		if v.team == team then
-			table.insert(ids, v.id)
-		end
-	end
-	local defenders: { BotTeam.AuditDefender } = {}
-	for i, d in defs do
-		table.insert(defenders, { id = ids[i], pos = d.pos, speed = d.speed, delay = d.delay })
-	end
-	local a: Audit = {
-		version = (sim.ball :: Ball).version,
-		team = team,
-		hitter = b.id,
-		kind = kind,
-		defenders = defenders,
-		tasks = {},
-		presses = {},
-		seen = {},
-	}
-	sim.audit = a
+	local defenders = MissTracker.defenders(view(sim), team, BotBrain.reaction(level(sim)))
+	local current: { [number]: any } = {}
 	for _, o in sim.bots do
 		if o.team == team then
-			a.tasks[o.id] = {}
-			a.presses[o.id] = {}
-			if o.task then
-				a.seen[o.id] = o.task
-				table.insert(a.tasks[o.id], copyTask(o.task, sim.game))
-			end
+			current[o.id] = o.task
 		end
 	end
+	sim.audit = MissTracker.start((sim.ball :: Ball).version, team, b.id, kind, defenders, current, sim.game)
 end
 
 local function liveAudit(sim: Sim): Audit?
@@ -1071,10 +1025,8 @@ local function trackAudit(sim: Sim)
 		return
 	end
 	for _, o in sim.bots do
-		local task = o.task
-		if o.team == a.team and task and a.seen[o.id] ~= task then
-			a.seen[o.id] = task
-			table.insert(a.tasks[o.id], copyTask(task, sim.game))
+		if o.team == a.team then
+			MissTracker.noteTask(a, o.id, o.task, sim.game)
 		end
 	end
 end
@@ -1082,15 +1034,8 @@ end
 -- A Receive / Dive press by a defender ("missed" until a request answers it), or a request's answer.
 local function auditPress(sim: Sim, b: Bot, kind: string, t: number, result: string?)
 	local a = liveAudit(sim)
-	if not a or b.team ~= a.team or (kind ~= "Receive" and kind ~= "Dive") then
-		return
-	end
-	local list = a.presses[b.id]
-	local last = list[#list]
-	if result and last and last.kind == kind and last.result == "missed" then
-		last.result = result
-	else
-		table.insert(list, { kind = kind, t = t, result = result or "missed" })
+	if a and b.team == a.team then
+		MissTracker.notePress(a, b.id, kind, t, result)
 	end
 end
 
@@ -1101,44 +1046,25 @@ finishAudit = function(sim: Sim, pos: Vector3, side: string)
 	if not sim.events or not a or not ball or side ~= a.team then
 		return
 	end
-	if ball.version ~= a.version then
-		bump(sim, "missAuditSkipped") -- net / tape bounce since the touch: the audit's roots are for another path
-		return
-	end
-	if a.kind == "Stillpoint" then
-		bump(sim, "missAuditPick") -- a pick flight: the defenders are held passive by design (the map's own check)
-		return
-	end
 	-- The defenders could start only once the path reached them (T-089: a spike is visible a latency late).
-	local seenLate = math.max((ball.visibleAt or ball.traj.t0) - ball.traj.t0, 0)
-	local defenders = {}
-	for _, d in a.defenders do
-		table.insert(defenders, { id = d.id, pos = d.pos, speed = d.speed, delay = d.delay + seenLate })
-	end
-	local m = BotTeam.missAudit(
+	local f, skip = MissTracker.finish(
+		a,
+		ball.version,
 		ball.traj,
-		{ t = ball.plan.landTime, pos = pos },
-		defenders,
-		a.tasks,
-		a.presses,
+		ball.plan.landTime,
+		pos,
+		(ball.visibleAt or ball.traj.t0) - ball.traj.t0,
 		sim.dt
 	)
-	local who = if m.bot then sim.byId[m.bot] else nil
-	emit(sim, "miss", {
-		team = a.team,
-		hitter = a.hitter,
-		kind = a.kind,
-		bot = m.bot,
-		role = if who then who.role else nil,
-		reachable = m.reachable,
-		reason = m.reason,
-		slack = m.slack,
-		studs = m.studs,
-		by = m.by,
-		detail = m.detail,
-		landPos = pos,
-	})
-	bump(sim, if m.reachable then "missReachable" else "missUnreachable")
+	if not f then
+		bump(sim, skip :: string)
+		return
+	end
+	local who = if f.bot then sim.byId[f.bot] else nil
+	local fields: { [string]: any } = table.clone(f :: any)
+	fields.role = if who then who.role else nil
+	emit(sim, "miss", fields)
+	bump(sim, if f.reachable then "missReachable" else "missUnreachable")
 end
 
 -- T-089 -------------------------------------------------------------------------------------------------------------

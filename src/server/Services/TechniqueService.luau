@@ -281,6 +281,7 @@ local function endFreeze(reason: string, target: Vector3?)
 	local live = BallService:GetLiveTrajectory()
 	if reason == "pick" and target and live == state.traj then
 		-- T-068: the ball leaves the held contact at the freeze instant (game time resumes there).
+		BotService:MarkStillpointPick(true) -- T-094: the pick's flight is not a missed-ball audit
 		picked = TouchService:StillpointSpike(
 			state.hitter,
 			state.contactPos,
@@ -289,6 +290,7 @@ local function endFreeze(reason: string, target: Vector3?)
 			state.side,
 			state.power
 		) ~= nil
+		BotService:MarkStillpointPick(false)
 	end
 	local exit = TechniqueMath.freezeExit(
 		if picked then "pick" elseif reason == "pick" then "timeout" else reason,

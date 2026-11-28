@@ -95,6 +95,7 @@ local Court = require(ReplicatedStorage.Shared.Court)
 local DiveMath = require(ReplicatedStorage.Shared.DiveMath)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local JumpMath = require(ReplicatedStorage.Shared.JumpMath)
+local MissTracker = require(ReplicatedStorage.Shared.MissTracker)
 local Net = require(ReplicatedStorage.Shared.Net)
 local StillpointMath = require(ReplicatedStorage.Shared.StillpointMath)
 local PracticeMath = require(ReplicatedStorage.Shared.PracticeMath)
@@ -211,6 +212,14 @@ local stats: { [string]: number } = {}
 local techniqueHooks: TechniqueHooks? = nil
 local recRally = 0 -- R-055: rally number in the MatchLog (RecorderService)
 local recSets: { [string]: number } = { A = 0, B = 0 } -- sets won, for the log only (the score is not reset)
+-- T-094 spec 2: the missed-ball audit of the live ball (MissTracker, as MatchSim; only while recording). `version` =
+-- the live trajectory table (a net bounce / tape replaces it: skipped). pickNext: TechniqueService's next touch is a
+-- Stillpoint pick (MarkStillpointPick; the defenders are held, never audited).
+local audit: MissTracker.Audit? = nil
+local auditLand = 0 -- the audited path's planned landing time
+local auditSeenLate = 0 -- s from the contact until the server accepted the touch (bots plan from then)
+local pickNext = false
+local frameDt = 1 / 60 -- the last step's game-time span (missAudit's one frame)
 local stillpointMode = "auto" -- debug: "auto" (BotBrain's rule) | "always" (every attack when ready) | "never"
 
 local function bump(key: string, n: number?)
@@ -659,6 +668,87 @@ local function emitAttack(hitter: Body, traj: Traj)
 	RecorderService:Emit("attack", fields)
 end
 
+-- T-094 ------------------------------------------------------------------------------------------------------------
+
+local function liveAudit(): MissTracker.Audit?
+	local a = audit
+	if a and BallService:GetLiveTrajectory() == a.version then
+		return a
+	end
+	return nil
+end
+
+-- At an accepted touch by `toucher` (team `team`): the opponents' bots, from where they stand now, with the delay
+-- counted from now (auditSeenLate: the server accepts a touch a latency after its contact; bots see it from then).
+local function startAudit(team: string, toucher: number, kind: string)
+	audit = nil
+	local traj, landTime = BallService:GetLiveTrajectory()
+	if not RecorderService:IsRecording() or not traj or not landTime then
+		return
+	end
+	local other = if team == HUMAN_TEAM then OPP_TEAM else HUMAN_TEAM
+	local defenders = MissTracker.defenders(
+		view(),
+		other,
+		BotBrain.reaction(levelOf(other)),
+		function(id: number): boolean
+			return byId(id) ~= nil -- a human has no tasks to blame
+		end
+	)
+	local current: { [number]: any } = {}
+	for _, b in bodies do
+		if b.team == other then
+			current[b.bot.UserId] = b.task
+		end
+	end
+	audit = MissTracker.start(traj, other, toucher, kind, defenders, current, now())
+	auditLand = landTime
+	auditSeenLate = now() - traj.t0
+end
+
+-- Every task the defending bots hold this frame (after the planners, before the bots act: MatchSim's trackAudit).
+local function trackAudit(g: number)
+	local a = liveAudit()
+	if not a then
+		return
+	end
+	for _, b in bodies do
+		if b.team == a.team then
+			MissTracker.noteTask(a, b.bot.UserId, b.task, g)
+		end
+	end
+end
+
+local function auditPress(b: Body, kind: string, t: number, result: string?)
+	local a = liveAudit()
+	if a and b.team == a.team then
+		MissTracker.notePress(a, b.bot.UserId, kind, t, result)
+	end
+end
+
+-- An In landing on `side`: the `miss` event, and the [NET] line for a reachable one.
+local function finishAudit(pos: Vector3, side: string)
+	local a = audit
+	audit = nil
+	local traj = BallService:GetTrajectory()
+	if not a or not traj or side ~= a.team or not RecorderService:IsRecording() then
+		return
+	end
+	local f, skip = MissTracker.finish(a, traj, traj, auditLand, pos, auditSeenLate, frameDt)
+	if not f then
+		bump(skip :: string)
+		return
+	end
+	local who = byId(f.bot)
+	local fields: { [string]: any } = table.clone(f :: any)
+	fields.role = if who then who.role else nil
+	RecorderService:Emit("miss", fields)
+	bump(if f.reachable then "missReachable" else "missUnreachable")
+	if f.reachable then
+		print(MissTracker.line(if who then who.bot.Name else tostring(f.bot), f))
+	end
+end
+
 local function onChanged(kind: Types.TouchKind, toucher: number?, serve: boolean)
 	if mode == "Off" or mode == "Dummies" then
 		return
@@ -669,6 +759,8 @@ local function onChanged(kind: Types.TouchKind, toucher: number?, serve: boolean
 	end
 	local ruleKind: Types.TouchKind = if serve then "Serve" else kind
 	local ok, fault = Rules.applyTouch(rally, toucher :: number, team :: any, ruleKind, teamSize == 1)
+	startAudit(team, toucher :: number, if pickNext then "Stillpoint" else ruleKind)
+	pickNext = false
 	if RecorderService:IsRecording() then
 		local traj = BallService:GetLiveTrajectory()
 		RecorderService:Emit("touch", {
@@ -718,6 +810,9 @@ local function onLanded(pos: Vector3, isIn: boolean, side: string, reason: strin
 	end
 	local setWinner = Rules.addPoint(score, winner :: any)
 	bump("rallies")
+	if isIn then
+		finishAudit(pos, side)
+	end
 	RecorderService:Emit("land", { pos = pos, result = reason, side = side })
 	if setWinner then
 		recSets[setWinner] += 1
@@ -1139,6 +1234,7 @@ local function stepBody(b: Body, gPrev: number, g: number)
 				b.facing = dir
 				sendAction(b, g, { diveAt = g, diveDir = dir })
 				bump("dives")
+				auditPress(b, "Dive", g, nil)
 			end
 			if
 				task.kind == "serve"
@@ -1164,6 +1260,7 @@ local function stepBody(b: Body, gPrev: number, g: number)
 		task.pressAt = nil
 		b.press = { kind = kind, untilT = g + bufferOf(kind) }
 		RecorderService:Emit("decision", { bot = b.bot.UserId, action = "press", params = { kind = kind } })
+		auditPress(b, kind, g, nil)
 	end
 	local press = b.press
 	if press and g > press.untilT then
@@ -1551,6 +1648,7 @@ local function deliver(g: number)
 				local result = TouchService:HandleRequest(b.bot, p)
 				if result ~= "ok" then
 					bump("rejected_" .. result)
+					auditPress(b, tostring(p.kind), p.clientTime, result) -- T-094: a refused Receive / Dive
 					print(
 						string.format(
 							"[NET] Bot %s %s rejected %s (t %.3f, delivered %.3f)",
@@ -1615,9 +1713,11 @@ local function step()
 		nextServeAt = nil
 		startRally(rally.servingTeam)
 	end
+	frameDt = if g > gPrev then g - gPrev else frameDt
 	replan()
 	commitCheck()
 	yieldToHuman()
+	trackAudit(g)
 	for _, b in bodies do
 		stepBody(b, gPrev, g)
 	end
@@ -1824,6 +1924,12 @@ function BotService:OnFreeze(payload: Types.FreezePayload)
 		)
 		sendReal(body, { kind = "pick", target = p.pos })
 	end)
+end
+
+-- T-094: TechniqueService brackets a Stillpoint pick's spike (true before TouchService:StillpointSpike, false after):
+-- that touch's flight is not audited for misses (the defenders are held by design, as MatchSim's "Stillpoint").
+function BotService:MarkStillpointPick(on: boolean)
+	pickNext = on
 end
 
 -- R-048: the bodies' positions by UserId (TechniqueService checks they don't move across a freeze).
