@@ -20,7 +20,7 @@ local Types = require(ReplicatedStorage.Shared.Types)
 local RootReportController = {}
 
 local player = Players.LocalPlayer
-local remote: RemoteEvent
+local remote: UnreliableRemoteEvent -- R-067
 local nextDue: number? = nil
 local lastSentTime = -math.huge
 local stateConn: RBXScriptConnection? = nil
