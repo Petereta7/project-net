@@ -6653,3 +6653,47 @@ Client `IncomingReplicationLag` was set back to 0 before Stop.
 - **Harness notes:** RMB is `BumpStance` (in the air = block), not `SetBackward`. The block flag is a **Player** attribute (`NetBlocking`). `BallDebugLaunch` with no kind is a Serve-feel ball (g 84, drag 0.2).
 - **Checks:** stylua ✅ · selene 0 / 0 / 0 ✅ · `lune run tests/run` 76 specs, 882 passed, 0 failed ✅ · rojo build ✅ (no `src/` change).
 - **Next for A:** T-099 part 2 (client heat-map view) per CURRENT ORDER, or Q-027's row once answered. Claim released.
+
+### T-087 step 3 — DONE @ 11daa1e (A-063: replay animation checkpoints + the 5 stale pose-harness targets; Studio rows run) (Coder A)
+- **What:** `src/shared/AnimCheckpoint.luau` (pure) + BodyAnimator / ReplayController wiring.
+  - Every `Replay.AnimCheckpointEvery` = 15 frames of a **canonical** run (fresh state before frame 1, every frame stepped since), a
+    plain-data copy of each rig is stored: the `CHECKPOINT_FIELDS` of CharState, the joint Transforms (the animator reads them back
+    through `PoseMath.transformBase`, so they are state too) and the source frame. Instance refs / the source are shared, not copied.
+    Pose caches (POSES / MIRRORED / DIVE_READY) are shared by reference; there are no identity comparisons on them.
+  - A seek restores the nearest checkpoint ≤ k and steps ≤ 14 frames. Forward play steps on. A far skip before the warm-up has reached
+    k takes the old pre-roll path (same cost and pose as before), and is re-shown exactly once the warm-up covers it.
+  - Warm-up: `BodyAnimator:ReplayWarm()` each render frame, `Replay.AnimWarmBudget` = 4 ms of CPU. The display state is captured
+    before and re-applied after, inside the same render step.
+  - **Deviation:** the budget uses `os.clock` (ClockLint allowance added, the same as ReplayService's sampler budget).
+    `GameClock.realNow` = `GetServerTimeNow`, which doesn't advance within a frame. Found in Studio: the whole warm-up ran in one
+    435 ms frame.
+  - Studio find #2, fixed: a canonical "forward" from frame 1 to a far frame stepped 531 frames (367 ms). Forward is now capped at the
+    pre-roll cost (table row added).
+- **Rows (Lune, 9):** copy / capture / apply semantics (aliasing, frozen, nil fields, pristine snapshot); plan table; long-skip row;
+  300 random seeks × every ∈ {1, 7, 15} on a path-dependent stub == continuous play, cost ≤ every − 1; partial warms interleaved
+  with random seeks (display untouched or exact); forward-played checkpoints are not re-stepped; mutation rows (capture before the step
+  → 2 rows fail; the pre-roll path ≠ continuous; a wrong joint in a checkpoint shows); **the A-063 lint**: every CharState field is
+  in exactly one of CHECKPOINT_FIELDS / the shared list, with 2 mutation checks (new field, stale name).
+- **Studio (synced, Solo Play started / stopped by me, Bots6 spectate, difficulty 1, stillpoint never; 2 sessions, the 2nd after the
+  2 fixes):**
+  - Seeks vs an independent continuous pass (frame 1 → n, one at a time), rounds 6 (476 frames) and 5 (637):
+    **20 random seeks each, max |joint diff| 0** (Q-026 measured 0.157 on the old path). Session 1 (forward-built checkpoints, 45
+    seeks over 3 orders incl. descending, 8775 joint comparisons): max 2.1e-7 (float32).
+  - **Seek cost avg 5.1 / 6.4 ms, max 12.4 / 15.8 ms, ≤ 14 frames stepped** (was avg 76 ms, max 84).
+  - Far seek before the warm-up: 77 / 80 ms, the old path, |diff| 0.0004 / 0.008. After the warm-up the frame is re-shown canonically,
+    |diff| ≤ 4.8e-6.
+  - Warm-up: 1.9 s / 2.9 s to all 31 / 42 checkpoints. 1x playback while warming: 44.5 fps, p95 26.9 ms, max 29.9 ms. After the warm-up:
+    53.4 fps, p95 25.6 ms. So it costs ~9 fps for ~2–3 s after opening a replay. Lower `AnimWarmBudget` if that's too much.
+  - Memory: not measured directly (estimate as in Q-026, ~0.5 MB per open replay, freed on close / ReplayEnd).
+  - Console: no errors (only the known `rbxassetid://203785492` asset-type lines).
+- **Pose-harness targets (A-063 second half), measured live this session:** the same 5 rows were OUT as in the step 2 Pass. The values
+  come from **T-076** and **T-066 pass 2** (both ACCEPTED), not R-018 / R-021 as A-063 guessed:
+  - SpikeCocked knee 90 → **L 85 / R 70** (T-076 heels kicked up);
+  - SpikeAction R.upperArm 140 → **155**, R.elbow 155 → **170** (T-076 fully extended contact arm);
+  - SpikeFollow trunk 30 → **15** (T-076 mild pike);
+  - DiveLunge R.upperArm 120 → **55**, DiveFlight R.elbow 175 → **155** (T-066 pass 2 hands-together platform).
+  - If `docs/ANIMATION_RESEARCH.md` §3 / §5 / §6 still lists the old numbers, those lines are stale too (docs are yours).
+- **Not done here:** the one-shot harness A/B and the other owed T-087 rows (row 2's ball / marker frame check, rows 5–7, the 2 s
+  buffered start) are still owed.
+- **Checks:** stylua ✅ · selene ✅ · `lune run tests/run` ✅ 904 · rojo build ✅ · `tools/analyze.sh` ✅ 0 errors.
+- **Next for A (A-064):** the R-072 follow-up (draw the ball near a remote toucher one replication interval behind). Claim released.
