@@ -2,6 +2,36 @@
 
 > Owner: **Architect**. Coder: fix OPEN items (blocker → major → minor) and report `R-### FIXED @ <sha>` in `coord/coder/STATUS.md`.
 
+### R-074 — major (human 8:30 PM PST video, Bots6 vs Practice: "why are there always 2 people going to set"; verified in BotBrain) — the T-090 backup helper shadows every set, unconditionally
+- **Status:** OPEN — **Coder B, with R-070** (same ball-calling path; fold R-065, the backup's stale rejects, into it).
+- **What the video shows:** on every set, two bots stand shoulder to shoulder at the setter's spot, both in the set pose. Then a third
+  often arrives (the hitter's cover). Seen on both teams (e.g. Mate3 + Mate1 at 0:17–0:19).
+- **Cause (`BotBrain` ~1515–1532, `backup` ~1282):**
+  - For every set on a 6v6 team, the second-fastest bot, excluding only the planned hitter, gets a `backup` task.
+  - It stands `Bot.BackupSide` 3 studs beside the setter's contact and 1 behind, copies the set (`pressKind = "Set"`, the same aim) and
+    presses 0.03 s after.
+  - Unconditional: it happens even when the setter is early and safe.
+  - It costs an attacker. Usually that's a middle or opposite who should be starting an approach, which is part of why there are no
+    quick / medium sets or second hitters (T-096).
+  - In game its press is refused `stale` (R-065: 16 `Set stale` in the R-055 run).
+- **Fix:**
+  1. **A backup only when it is worth it:** assign one only if the owner's slack (deadline − arrival, with R-069's movement model) is below
+     `Bot.BackupSlack` (TUNE, start 0.15 s), or the ball is off target (receive quality / distance from the setter target over a
+     threshold), or the owner is a human (whose touch the bots can't predict).
+  2. **Never take an attacker who has an approach** when the owner is safe. On a set the backup comes from players with no attack role in
+     this play.
+  3. **No copied press:** the backup holds its stance and presses only if the owner's touch has visibly not happened by the owner's contact
+     + 2 × VirtualLatency + one frame (R-065's rule). It never fires on a schedule.
+  4. In T-097 this becomes a "backup" claim with value = P(owner fails) × the ball's value, competing with approach / cover claims.
+- **Metrics (same seeds):**
+  - backups assigned per set, and the share of them that touched the ball;
+  - attackers in an approach per set (expect more);
+  - set → attack %;
+  - `rejected_stale` backups in Studio → 0;
+  - missed-reachable count not worse.
+- **Studio (Coder A, with the T-094 / R-070 passes):** Bots6 spectate, 20 sets. Count the second body at the setter (expect only on
+  off-target passes).
+
 ### R-073 — major (Q-023, found by Coder A in the A-056 lag row; classes A time base / G latency) — at 0.1 s lag a human can't block a bot spike from deep: the entry falls in a window neither side checks
 - **Status:** OPEN — **Coder B, right after R-070** (before T-095). Coder A re-runs the A-056 lag 0.1 row after.
 - **Evidence (Studio, f9a9405):**
