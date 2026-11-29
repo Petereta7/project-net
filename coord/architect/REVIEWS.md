@@ -31,6 +31,23 @@
   or a client drop line, and no point lost.
 - **Status:** OPEN.
 
+### R-087 — minor (review of T-109 part 1 @ 4fd1792, 9:30 PM PST Nov 28; classes B / G) — server-resolved blocks and the feint clearance ignore the block lean
+- **Evidence:** TouchService's header (T-109) says it itself: "Server-resolved blocks (BlockResolve) and feint clearance still use the
+  upright box (no lean in the history yet)". Only a client Block request carries `lean` / `leanAt`. The T-089 path that resolves blocks on
+  the rewound timeline (latency, bots) and `blockTopY` for the feint both call `blockBox` without a lean.
+- **Why it matters:** with lag (the T-089 case), a human's leaned block is judged upright, so a ball the leaned box covers is missed. A
+  feint aims over the upright top, not the leaned highest corner. Once T-104 part 2 lets bots lean, bot blocks in the game go through the
+  same path, so the sim (which will use the lean) and the game would disagree. That's the R-055 class of bug.
+- **Fix:** keep the held lean side in the per-player root history the server already rewinds: `RootReport` / ActionState carries the side
+  (−1 / 0 / 1, validated the same way). BotService records a bot's chosen side. BlockResolve and the feint's `blockTopY` read the side at the
+  rewound time. Rows:
+  - a server-resolved block with D held at the contact uses the rolled box, at 0.1 s lag;
+  - the feint over a leaned blocker clears the leaned top;
+  - the history side is refused on a bad value;
+  - mutation: dropping the history lean fails the first row.
+- **Who:** Coder C, right after A-066 and before T-102 (B's T-104 part 2 needs it for leaning bots).
+- **Status:** OPEN.
+
 ### R-085 — BLOCKER (CI red since run 708, 7:52 PM Nov 28; class K process) — selene `shadowing` warning in InputController (T-107)
 - **CI log (run 46222322478, job `checks`, step Lint):** `warning[shadowing]: shadowing variable 'sink'` at
   `src/client/Controllers/InputController.luau:245:9`. `local sink = Instance.new("TextButton")` (the banner's click sink) shadows
