@@ -7931,7 +7931,7 @@ The pancake dive from the human's clip (§10.7c), offline. Gameplay is unchanged
 - **Studio (lane A, light, owed):** Bots6 spectate 20 sets. Count sets where a front-row bot that can't reach the plan still jumps
   (late / partial). 0 new rejections; no `Block` refusals.
 - **Claim released** (T-090 part 9 / 9b / 9c done). Next for B: T-104 (running jumps), unless Q-032 says otherwise.
-### R-080 — FIXED @ 06a9400 (late Block from the credited blocker = already_blocked) (Coder C)
+### R-080 — FIXED @ 7568aca (late Block from the credited blocker = already_blocked) (Coder C)
 - **Pure (`src/shared/BlockResolve.luau`):** `BlockResolve.lateBlockReason(kind, reason, credits, requester)`: a `Block` that failed
   `no_ball` or `stale` from a player in `credits` → `already_blocked`; any other kind / reason / player keeps its reason.
   `BlockResolve.creditsReset(toucher, serve)`: a new rally = a serve, or a launch with no toucher (serve toss, practice ball, debug launch).
