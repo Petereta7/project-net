@@ -1087,7 +1087,13 @@ function BotDriver.blockReaim(a: ReaimAdapter, st: ReaimState, g: number): numbe
 				end
 			end
 			local at = g + BotBrain.reaimDelay(lvl)
-			for id, z in pairSpots(blockers, BotBrain.blockSpots(bp.spot, n == 6)) do
+			-- T-111 part 1c: the spots are box centres; the goals are roots (BotBrain.blockRoot, Block.BoxSide).
+			local side = BotBrain.sideSign(team)
+			local roots: { Vector3 } = {}
+			for _, sp in BotBrain.blockSpots(bp.spot, n == 6) do
+				table.insert(roots, BotBrain.blockRoot(sp, side))
+			end
+			for id, z in pairSpots(blockers, roots) do
 				local q = st.queue[id]
 				if not q then
 					q = {}

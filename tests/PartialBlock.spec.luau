@@ -332,6 +332,39 @@ return function(test)
 		expect.truthy(noTryOff > 0, `part 7 does ({noTryOff})`)
 	end)
 
+	-- T-111 part 1c: block spots are box centres; with Block.BoxSide the root stands at blockRoot (spot - right x side),
+	-- so the box the bot jumps with is centred where the plan put it, in part 7 and in the search.
+	test(
+		"Block.BoxSide: every block goal is the box-centre spot minus right x BoxSide (modes 0 / 1)",
+		function()
+			local right = BotBrain.netFacing(BotBrain.sideSign("B")):Cross(Vector3.yAxis)
+			local compared = 0
+			for _, flag in { 0, 1 } do
+				for _, dz in { 0, 6, 14 } do
+					Tune.set("Bot.PartialBlock", flag)
+					local base = blocks(BotBrain.assign(pinWorld(traj, dz, false), "B", none))
+					local shifted = Tune.withOverrides({ ["Block.BoxSide"] = 0.5 }, function()
+						return blocks(BotBrain.assign(pinWorld(traj, dz, false), "B", none))
+					end)
+					Tune.reset("Bot.PartialBlock")
+					for id, t in base do
+						local s2 = shifted[id]
+						if s2 and s2.jumpAt == t.jumpAt and s2.jumpCharge == t.jumpCharge then
+							compared += 1
+							expect.vecNear(
+								s2.goal,
+								t.goal - right * 0.5,
+								1e-9,
+								`mode {flag} dz {dz} bot {id}`
+							)
+						end
+					end
+				end
+			end
+			expect.truthy(compared >= 3, `compared {compared} blocks`)
+		end
+	)
+
 	test("Bot.PartialBlock 0: no audit = no search; tasks equal with and without the audit", function()
 		Tune.set("Bot.PartialBlock", 0)
 		for _, dz in { 0, 6, 14 } do

@@ -150,6 +150,22 @@ function BotBrain.netFacing(side: number): Vector3
 	return Vector3.new(-side, 0, 0)
 end
 
+-- T-111 part 1c: a block box's Z half span for lane / seal tests (box half width + the ball's radius), through Tune
+-- so an edited hitbox (Hitboxes group) moves the bots' plans with it.
+function BotBrain.blockHalfSpan(): number
+	return Tune.get("Block.Width") / 2 + Config.Ball.Diameter / 2
+end
+
+-- T-111 part 1c: block spots are box centres (the lane / seal / pair math works in box Z). The root stands at the spot
+-- minus the box's side offset along the blocker's right (net facing x up, TouchMath.blockBox). Block.BoxSide 0 = the spot.
+function BotBrain.blockRoot(spot: Vector3, side: number): Vector3
+	local side0 = Tune.get("Block.BoxSide")
+	if side0 == 0 then
+		return spot
+	end
+	return spot - BotBrain.netFacing(side):Cross(Vector3.yAxis) * side0
+end
+
 -- Aim vector: horizontal `dir` pitched up by `pitchDeg`.
 function BotBrain.pitched(dir: Vector3, pitchDeg: number): Vector3
 	local f = TouchMath.flatUnit(dir) or Vector3.xAxis
@@ -705,7 +721,7 @@ local function diveTask(w: World, b: BotView, traj: Trajectory.Trajectory, until
 		return nil
 	end
 	local into = Tune.get("Dive.Duration") * 0.7
-	local start = flat(p) - dir * (DiveMath.lungeOffset(into) + Config.Dive.BoxForward)
+	local start = flat(p) - dir * (DiveMath.lungeOffset(into) + Tune.get("Dive.BoxForward"))
 	local diveAt = t - into
 	if not reachW(w, b, start, diveAt) then
 		return nil
@@ -1056,7 +1072,7 @@ function BotBrain.blockPlanWindow(spikes: { Trajectory.Trajectory }, side: numbe
 	end
 	local tX = (tLo + tHi) / 2
 	local c = Vector3.new(0, (yLo + yHi) / 2, (zLo + zHi) / 2)
-	local need = c.Y - BotBrain.STANDING_Y - Config.Block.BoxUp
+	local need = c.Y - BotBrain.STANDING_Y - Tune.get("Block.BoxUp")
 	local function peak(charge: number): number
 		local vy = BotBrain.launchVy(charge, false)
 		return BotBrain.rise(vy, BotBrain.apexTime(vy))
@@ -1244,8 +1260,8 @@ end
 function BotBrain.blockTop(charge: number): number
 	local vy = BotBrain.launchVy(charge, false)
 	return BotBrain.STANDING_Y
-		+ Config.Block.BoxUp
-		+ Config.Block.Height / 2
+		+ Tune.get("Block.BoxUp")
+		+ Tune.get("Block.Height") / 2
 		+ BotBrain.rise(vy, BotBrain.apexTime(vy))
 end
 
@@ -1263,7 +1279,7 @@ local function blockTask(
 	local withCross = bp ~= nil and main == true
 	return {
 		kind = "block",
-		goal = spot,
+		goal = BotBrain.blockRoot(spot, side),
 		goalAt = jumpAt - charge * Tune.get("Jump.ChargeTime"),
 		facing = BotBrain.netFacing(side),
 		jumpAt = jumpAt + noise(w),
@@ -1281,7 +1297,7 @@ function BotBrain.blockSpots(spot: Vector3, six: boolean): { Vector3 }
 	if six and Config.Bot.MaxBlockers >= 2 then
 		local toward = if spot.Z > 0 then -1 else 1
 		local hw = Court.halfWidth() - 1
-		local z2 = math.clamp(spot.Z + toward * Config.Block.Width, -hw, hw)
+		local z2 = math.clamp(spot.Z + toward * Tune.get("Block.Width"), -hw, hw)
 		table.insert(spots, Vector3.new(spot.X, spot.Y, z2))
 	end
 	return spots
@@ -1349,7 +1365,7 @@ function BotBrain.sealSpot(
 	if not pin or not outer then
 		return spot
 	end
-	local half = Config.Block.Width / 2 + Config.Ball.Diameter / 2
+	local half = BotBrain.blockHalfSpan()
 	local hw = Court.halfWidth() - 1
 	local want = math.min(outer + Tune.get("Bot.SealMargin") - half, hw)
 	local z = pin * spot.Z
@@ -1456,7 +1472,10 @@ function BotBrain.blockTopAt(charge: number, tau: number): number?
 	if tau < 0 or tau > BotBrain.airTime(vy) then
 		return nil
 	end
-	return BotBrain.STANDING_Y + Config.Block.BoxUp + Config.Block.Height / 2 + BotBrain.rise(vy, tau)
+	return BotBrain.STANDING_Y
+		+ Tune.get("Block.BoxUp")
+		+ Tune.get("Block.Height") / 2
+		+ BotBrain.rise(vy, tau)
 end
 
 -- The share of `lanes` (indices `idx`, nil = all) a block box at net Z `z`, from a take-off at `jumpAt` with `charge`,
@@ -1473,7 +1492,7 @@ function BotBrain.blockLaneValue(
 	covered: { [number]: boolean }?,
 	mark: boolean?
 ): number
-	local half = Config.Block.Width / 2 + Config.Ball.Diameter / 2
+	local half = BotBrain.blockHalfSpan()
 	local r = Config.Ball.Diameter / 2
 	local sum = 0
 	local function one(i: number)
@@ -1569,7 +1588,7 @@ local function searchBlock(
 	for i = 0, n do
 		table.insert(zs, -hw + i * step)
 	end
-	local half = Config.Block.Width / 2 + Config.Ball.Diameter / 2
+	local half = BotBrain.blockHalfSpan()
 	local idxs: { { number } } = {}
 	for k, z in zs do
 		local idx = {}
@@ -1611,7 +1630,9 @@ local function searchBlock(
 					continue
 				end
 				local spot = Vector3.new(side * 1.5, BotBrain.STANDING_Y, z)
-				local arriveAt = w.now + reaction + flatDist(b.pos, spot) / speedOf(b)
+				local arriveAt = w.now
+					+ reaction
+					+ flatDist(b.pos, BotBrain.blockRoot(spot, side)) / speedOf(b)
 				local o = BotBrain.bestBlockOption(lanes, idxs[k], spot, arriveAt, bp, w.now, w.dt, covered)
 				if o and (not mineBest or o.value > mineBest.value + 1e-9) then
 					mineBest = o
@@ -1709,7 +1730,12 @@ local function assignBlock(
 				and not used[b.id]
 				and not b.airborne
 				and not b.busy
-				and reachW(w, b, spot, jumpAt - charge * Tune.get("Jump.ChargeTime"))
+				and reachW(
+					w,
+					b,
+					BotBrain.blockRoot(spot, side),
+					jumpAt - charge * Tune.get("Jump.ChargeTime")
+				)
 			then
 				used[b.id] = true
 				tasks[b.id] = blockTask(w, spot, side, jumpAt, charge, bp, #views == 0)
@@ -1841,7 +1867,9 @@ end
 local function setArrival(w: World, t: number, p: Vector3, point: Vector3, side: number): number
 	local dir, aim = BotBrain.setAim(p, point, side)
 	local setTraj = TouchMath.buildSet(w.traj, t, dir, aim, false, 1)
-	local hitY = BotBrain.STANDING_Y + Config.Spike.HandUp + BotBrain.rise(BotBrain.launchVy(0.5, false), 0.3)
+	local hitY = BotBrain.STANDING_Y
+		+ Tune.get("Spike.HandUp")
+		+ BotBrain.rise(BotBrain.launchVy(0.5, false), 0.3)
 	local tHit = Trajectory.timeAtHeight(setTraj, hitY) or (t + 1)
 	return tHit - w.now
 end
@@ -2098,7 +2126,7 @@ function BotBrain.retimeDive(old: Task, traj: Trajectory.Trajectory, now: number
 		return nil
 	end
 	local dur = Tune.get("Dive.Duration")
-	local need = flatDist(old.goal, p) - Config.Dive.BoxForward
+	local need = flatDist(old.goal, p) - Tune.get("Dive.BoxForward")
 	local into = (1 - math.sqrt(1 - math.clamp(need / Tune.get("Dive.Distance"), 0, 1))) * dur
 	local diveAt = t - into
 	if diveAt <= now then
@@ -2296,7 +2324,7 @@ function BotBrain.assign(w: World, team: string, stillpointReady: (number) -> bo
 	end
 
 	if touchNo == 2 then
-		local tS, pS = descendingAt(traj, BotBrain.STANDING_Y + Config.Set.BoxUp, w.now, untilT, side)
+		local tS, pS = descendingAt(traj, BotBrain.STANDING_Y + Tune.get("Set.BoxUp"), w.now, untilT, side)
 		if tS and pS then
 			local who: BotView? = nil
 			for _, b in candidates do
@@ -2456,8 +2484,10 @@ function BotBrain.predictContact(
 	now: number,
 	untilT: number
 ): (number?, Vector3?)
+	local facing = TouchMath.flatUnit(hitter.facing) or Vector3.xAxis
 	local hand = flat(hitter.pos)
-		+ (TouchMath.flatUnit(hitter.facing) or Vector3.xAxis) * Config.Spike.HandForward
+		+ facing * Tune.get("Spike.HandForward")
+		+ facing:Cross(Vector3.yAxis) * Tune.get("Spike.HandSide")
 	local bestT: number?, bestD = nil, math.huge
 	local t = now
 	while t <= untilT do
@@ -2467,7 +2497,7 @@ function BotBrain.predictContact(
 		end
 		t += 1 / 60
 	end
-	if not bestT or bestD > Config.Spike.HitboxRadius + 1 then
+	if not bestT or bestD > Tune.get("Spike.HitboxRadius") + 1 then
 		return nil, nil
 	end
 	return bestT, Trajectory.positionAt(traj, bestT)

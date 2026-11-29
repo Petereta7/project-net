@@ -280,12 +280,14 @@ function BotTeam.reachTime(defenders: { Defender }, cell: Vector3): number
 end
 
 -- T-083: how open a spike path is. A defender can play the ball wherever it comes down below receive height
--- (INTERCEPT_Y) within reach() studs of its root, or — below DIVE_Y — dive for it: diveReach() more studs, diveTime()
+-- (INTERCEPT_Y) within reach() studs of its root, or — below diveY() — dive for it: diveReach() more studs, diveTime()
 -- into the lunge (its box meets the ball at ~70 % of Dive.Duration, as BotBrain's dive plan). The margin is the
 -- smallest (defender's time to get there - ball time there) over the path's low part (from the descent through
 -- INTERCEPT_Y to the landing, `samples` points). Positive = no defender gets there in time.
 BotTeam.INTERCEPT_Y = BotTeam.STANDING_Y + 2.5
-BotTeam.DIVE_Y = Config.Dive.BoxSize.Height + 0.5
+function BotTeam.diveY(): number
+	return Tune.get("Dive.BoxSize.Height") + 0.5
+end
 -- R-049: the receive box width and the dive distance / duration are live-tuned; read them at use time.
 function BotTeam.reach(): number
 	return Tune.get("Receive.BoxSize.Width") / 2 -- the receive slab's half width
@@ -295,8 +297,8 @@ function BotTeam.diveTime(): number
 end
 function BotTeam.diveReach(): number
 	return Tune.get("Dive.Distance") * (1 - 0.3 * 0.3)
-		+ Config.Dive.BoxForward
-		+ Config.Dive.BoxSize.Length / 2
+		+ Tune.get("Dive.BoxForward")
+		+ Tune.get("Dive.BoxSize.Length") / 2
 end
 
 function BotTeam.pathMargin(
@@ -311,10 +313,11 @@ function BotTeam.pathMargin(
 	tLow = math.clamp(tLow, traj.t0, tEnd)
 	local margin = math.huge
 	local reach, diveReach, diveTime = BotTeam.reach(), BotTeam.diveReach(), BotTeam.diveTime()
+	local diveY = BotTeam.diveY()
 	for i = 0, n do
 		local t = tLow + (tEnd - tLow) * i / n
 		local p = Trajectory.positionAt(traj, t)
-		local low = p.Y <= BotTeam.DIVE_Y
+		local low = p.Y <= diveY
 		for _, d in defenders do
 			local dx, dz = d.pos.X - p.X, d.pos.Z - p.Z
 			local dist = math.sqrt(dx * dx + dz * dz)
@@ -330,7 +333,7 @@ function BotTeam.pathMargin(
 end
 
 -- R-054 step 1 (diagnostics): who gets to a spike first, by pathMargin's reach model (stand reach, or dive below
--- DIVE_Y). Each defender may carry `pre`: studs it already covered before t0 (a head start, e.g. moving from the set's
+-- diveY()). Each defender may carry `pre`: studs it already covered before t0 (a head start, e.g. moving from the set's
 -- peak to the best spot for this attack). Per defender, slack = the largest (ball time - defender's need) over the
 -- path's low part; `best` = the defender index with the largest slack. tti = flight - slack (the best defender's
 -- time-to-intercept on the same scale as flight: tti <= flight = reachable). With every pre nil,
@@ -379,6 +382,7 @@ local function defenderSlack(
 	d: { pos: Vector3, speed: number, delay: number, pre: number? }
 ): (number, number, boolean)
 	local reach, diveReach, diveTime = BotTeam.reach(), BotTeam.diveReach(), BotTeam.diveTime()
+	local diveY = BotTeam.diveY()
 	local pre = d.pre or 0
 	local slack, at, stand = -math.huge, 1, false
 	for i, s in samples do
@@ -387,7 +391,7 @@ local function defenderSlack(
 		local dist = math.sqrt(dx * dx + dz * dz) - pre
 		local standNeed = d.delay + math.max(dist - reach, 0) / d.speed
 		local need = standNeed
-		if p.Y <= BotTeam.DIVE_Y then
+		if p.Y <= diveY then
 			need = math.min(need, d.delay + math.max(dist - diveReach, 0) / d.speed + diveTime)
 		end
 		local sl = (s.t - t0) - need
@@ -669,7 +673,7 @@ end
 -- The block's net interval [lo, hi] (world Z: Block.Width per blocker + the ball's radius); nil = no block.
 function BotTeam.blockSpan(blockers: { BlockView }): (number?, number?)
 	local lo, hi = math.huge, -math.huge
-	local half = Config.Block.Width / 2 + Config.Ball.Diameter / 2
+	local half = Tune.get("Block.Width") / 2 + Config.Ball.Diameter / 2
 	for _, b in blockers do
 		lo = math.min(lo, b.pos.Z - half)
 		hi = math.max(hi, b.pos.Z + half)
@@ -923,7 +927,7 @@ function BotTeam.pathBlocked(traj: Trajectory.Trajectory, blockers: { BlockView 
 		return false
 	end
 	local p = Trajectory.positionAt(traj, tX)
-	local half = Config.Block.Width / 2 + Config.Ball.Diameter / 2
+	local half = Tune.get("Block.Width") / 2 + Config.Ball.Diameter / 2
 	for _, b in blockers do
 		if math.abs(p.Z - b.pos.Z) <= half and p.Y <= b.top + Config.Ball.Diameter / 2 then
 			return true

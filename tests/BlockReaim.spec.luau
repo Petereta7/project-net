@@ -283,6 +283,22 @@ return function(test)
 		end
 	)
 
+	-- T-111 part 1c: the re-read's spots are box centres; the goal (a root) is blockRoot of the spot.
+	testOn("blockReaim: with Block.BoxSide the goal Z is the spot minus right x BoxSide", function()
+		local snap = takeoffSnap()
+		local g0 = snap.w.now
+		local want = expectedZ(snap, 0)
+		local rightZ = BotBrain.netFacing(snap.side):Cross(Vector3.yAxis).Z
+		Tune.withOverrides({ ["Block.BoxSide"] = 0.5 }, function()
+			local b = newBody(snap.side, want - 3)
+			b.task = blockTask(snap.side, want - 3, g0 + 2, 0.5)
+			local r = rig(snap, { [7] = b })
+			step(r, g0)
+			expect.equal(step(r, g0 + BotBrain.reaimDelay(1)), 1, "moved")
+			expect.near((b.task :: Task).goal.Z, want - rightZ * 0.5, 1e-9, "goal = blockRoot(spot)")
+		end)
+	end)
+
 	testOn(
 		"blockReaim: at most SprintSpeed x the time left to the charge start; nothing once that has passed",
 		function()
