@@ -145,10 +145,15 @@ return function(test)
 			expect.near(t, c.want, 1e-9, c.name)
 		end
 		-- NaN: the handlers drop it before this (TouchService parse / CheckSpikeContact, ServeService's finite
-		-- check); rewindTime itself must still not raise.
-		noError("NaN", function()
+		-- check); rewindTime itself must not raise and (R-045) returns now, never NaN.
+		local tNan = noError("NaN", function()
 			return TouchMath.rewindTime(NAN, now)
 		end)
+		expect.equal(tNan == tNan, true, "NaN clientTime -> a real number")
+		expect.equal(tNan, now, "NaN clientTime -> now (no rewind)")
+		-- -NaN (another NaN bit pattern) takes the same path.
+		local tNegNan = TouchMath.rewindTime(-NAN, now)
+		expect.equal(tNegNan, now, "-NaN clientTime -> now")
 	end)
 
 	test(

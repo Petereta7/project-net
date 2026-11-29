@@ -1089,6 +1089,11 @@ end
 
 -- Rewound touch time (ARCHITECTURE 3): the client's claimed time clamped to [now - Config.Net.MaxRewind, now].
 function TouchMath.rewindTime(clientTime: number, now: number): number
+	-- R-045 / T-079: math.clamp passes NaN through, and a NaN time would poison every later comparison
+	-- (history lookups, touch windows). Treat it as "no rewind".
+	if clientTime ~= clientTime then
+		return now
+	end
 	return math.clamp(clientTime, now - Config.Net.MaxRewind, now)
 end
 
