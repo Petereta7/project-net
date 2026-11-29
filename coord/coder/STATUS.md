@@ -11273,7 +11273,7 @@ Lane C item taken while A's lane was empty (R-101's Studio row done at f2e4020) 
   calibration's min instead of its median. Each is a one-line change, with rows (a) / (e) adjusted. Say which in REVIEWS / ANSWERS.
 - **Checks:** (on c943fed; the rebase onto 630291e brought only coord files, so src / tests / tools are identical at 45a8e3b) `[check_all] PASS: all 5 checks (271 s); fingerprint f618441aedba`; test_all `PASS 1421 passed = the plain count` (fast 1374,
   slow 14 / 16 / 17). stylua / selene / analyze / rojo ok. No Studio rows (none owed by R-105).
-### A-088 item 2 — DONE @ baa68b2 (each attack plan draws its tc-grid offset from the plan stream: `Bot.AttackGridRandom 1`; default hash a7afb9cd → **c9894cf1**; phase spread 13.4 → **3.1 points**, under 5, so no follow-up item for the hitter's aim) (Coder B)
+### A-088 item 2 — DONE @ 5ee3065 (baa68b2 before the rebase onto A's item 1 / R-105 and C's A-090 item 1 / T-108 part 5; each attack plan draws its tc-grid offset from the plan stream: `Bot.AttackGridRandom 1`; default hash a7afb9cd → **c9894cf1**; phase spread 13.4 → **3.1 points**, under 5, so no follow-up item for the hitter's aim) (Coder B)
 - **Lane:** lane B, claimed 9057a71. Item 1 (`sim_sweep --phases`) is A's claim and hasn't landed yet, so the phase arms below are
   4 × `--arg phase=` sweeps plus a scratch pairing script (`.cache/a088/pair.luau`, not committed). It's the same standard as R-101's table:
   seeds 8500–8529, 30 × set per phase 0 / ¼ / ½ / ¾ of the 1/30 grid step.
@@ -11339,6 +11339,7 @@ Lane C item taken while A's lane was empty (R-101's Studio row done at f2e4020) 
 - **Mutation (run once, reverted):** planning with `w.attackPhase` instead of the drawn offset fails the `assign` row.
 - **Studio (lane A, owed, light):** Bots6 spectate 20 attacks. Spikes are accepted, 0 new rejections, and the defence still goes up on most
   attacks (the draw reaches BotService through `assign`).
-- **Checks:** `lune run tools/check_all` ✓ all 5 (279 s; test_all **1417 passed = the plain count**; fingerprint a989e25c892c).
+- **Checks:** `lune run tools/check_all` ✓ all 5 (279 s; test_all **1417 passed = the plain count**; fingerprint a989e25c892c). Re-run on the rebased tree: ✓ all 5 (246 s; test_all **1426 passed = the plain count**; fingerprint ae42602d48ea). A's `sim_sweep --phases` / `--against` landed in the same rebase; the next balance tables will use it instead of the scratch pairing script.
+- **Also seen in the rebase:** A-091 (re Q-056) asks for the R-101 front wait as a TUNE, a re-measure on main, and the side-out jump explained. I'll take that before A-085 step 2 unless the order says otherwise.
 - **Next for B:** A-085 step 2 (the outside's line block check; set option share by rotation per A-089 item 2), on this phase standard. I'll
   add the read-vs-contact row above to it. Claim released.
