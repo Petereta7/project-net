@@ -8940,7 +8940,7 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
   applies only to the Sphere shape.
 - **Next for B:** R-063 + R-069 (one movement model, reflex press, commitDefence matching). Claim released.
 
-### T-102 part 2 (serve-intent wiring, A-076) — DONE @ e47cd40 (Coder C); default stays OFF (the sweep says no)
+### T-102 part 2 (serve-intent wiring, A-076) — DONE @ 172771e (Coder C; was e47cd40 before the rebase, same tree, the sweeps ran on it); default stays OFF (the sweep says no)
 - **BotServe (pure, C's module):**
   - `receiversFrom(bots, team, defenders)` adds ids and hitter flags to the defenders list, in the same order. A hitter is a body with a set
     option after this reception (`BotTeam.attackOption`), or a smaller team's "hitter". It is generic over the body type: a `{ BotView }`
