@@ -95,6 +95,10 @@
 --   wrong_direction  the ball at t is not moving into the blocker's own court (TouchMath.blockIncoming)
 --   out_of_range     the ball path over TouchMath.serverSweepSegment(traj, t) misses the block box (TouchMath.
 --                    blockSweepHit: x Zone hitbox mult, half-extents + ball radius + Config.Net.HitTolerance)
+--                    T-109: the box rolled by the request's `lean` (-1 / 0 / 1, held since `leanAt`) if that side was
+--                    held at t (TouchMath.blockLeanAtContact), else upright; a malformed lean drops the request
+--                    (TouchMath.parseBlockLean). The deflection ignores the lean. Server-resolved blocks (BlockResolve)
+--                    and feint clearance still use the upright box (no lean in the history yet).
 -- On success: power = SpendForTouch(BlockCost) x Zone power, AddTouch (Zone points; it is not a team touch once Rules
 -- exist), TouchMath.buildBlock with the live trajectory's kind (an incoming Spike in the top Spike.WipeBandHeight is a
 -- wipe), log "[NET] Block by <name> ..." or "[NET] Wipe off <name> ...", BallService:SetTrajectory(traj, "Block", userId).
@@ -200,6 +204,8 @@ type Request = {
 	clientTime: number,
 	setBack: boolean,
 	setCharge: number?, -- T-096 part 1: Set only, clamped 0..1; nil = legacy set
+	lean: number, -- T-109: Block only, the held side -1 / 0 / 1 (TouchMath.parseBlockLean); other kinds 0
+	leanAt: number?, -- T-109: Block only, game time the held side began
 	root: CFrame?,
 }
 
@@ -256,6 +262,12 @@ local function parse(payload: unknown): Request?
 	if not setChargeOk then
 		return nil
 	end
+	-- T-109: Block only: lean exactly -1 / 0 / 1 with a finite leanAt when non-zero; anything else drops the request.
+	-- Other kinds ignore the fields (a lean only exists in a block).
+	local leanOk, lean, leanAt = TouchMath.parseBlockLean(p.lean, p.leanAt)
+	if kind == "Block" and not leanOk then
+		return nil
+	end
 	local root = p.root
 	if root ~= nil then
 		if typeof(root) ~= "CFrame" then
@@ -274,6 +286,8 @@ local function parse(payload: unknown): Request?
 		clientTime = clientTime,
 		setBack = setBack == true,
 		setCharge = if kind == "Set" then setCharge else nil,
+		lean = if kind == "Block" then lean else 0,
+		leanAt = if kind == "Block" then leanAt else nil,
 		root = root :: CFrame?,
 	}
 end
@@ -1080,9 +1094,19 @@ local function block(player: Actor, request: Request, t: number): string
 	end
 	local zone = PlayerStateService:GetZoneMultipliers(player, t)
 	local hitboxMult = if zone then zone.hitbox else 1
+	-- T-109: the side held at the rewound contact time (only reached airborne, in net range, blocking); the box rolls,
+	-- the deflection below doesn't read it.
+	local lean = TouchMath.blockLeanAtContact(request.lean, request.leanAt, t)
 	local ballBefore, ballAfter = bodySweep(player, traj, t)
 	if
-		not TouchMath.blockSweepHit(ballBefore, ballAfter, rootCFrame, hitboxMult, Config.Net.HitTolerance)
+		not TouchMath.blockSweepHit(
+			ballBefore,
+			ballAfter,
+			rootCFrame,
+			hitboxMult,
+			Config.Net.HitTolerance,
+			lean
+		)
 	then
 		return reject(player, request, "out_of_range")
 	end
@@ -1095,10 +1119,11 @@ local function block(player: Actor, request: Request, t: number): string
 	local landTime, landPos = Trajectory.landing(newTraj, BallSim.floorContactY())
 	print(
 		string.format(
-			"[NET] %s %s power %.2f incoming %s v_in (%.1f, %.1f, %.1f) rewind %.3f s contact (%.2f, %.2f, %.2f) -> v_out (%.1f, %.1f, %.1f), lands (%.2f, %.2f, %.2f) after %.3f s (if unblocked by the net)",
+			"[NET] %s %s power %.2f lean %d incoming %s v_in (%.1f, %.1f, %.1f) rewind %.3f s contact (%.2f, %.2f, %.2f) -> v_out (%.1f, %.1f, %.1f), lands (%.2f, %.2f, %.2f) after %.3f s (if unblocked by the net)",
 			if wipe then "Wipe off" else "Block by",
 			Actors.name(player),
 			power,
+			lean,
 			tostring(incomingKind),
 			vIn.X,
 			vIn.Y,

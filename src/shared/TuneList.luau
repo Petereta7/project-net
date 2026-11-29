@@ -97,6 +97,7 @@ add("Feint", "Feint.MaxLandingDistanceFromNet", 0.25)
 
 add("Block", "Block.ReflectSpeedMultiplier", 0.03)
 add("Block", "Block.DownAngle", 1)
+add("Block", "Block.LeanAngle", 1, 0, 45, "Lean angle (deg)") -- T-109
 
 add("Dive", "Dive.Distance", 0.5)
 add("Dive", "Dive.PopApexY", 1)

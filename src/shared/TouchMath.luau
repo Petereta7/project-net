@@ -312,18 +312,94 @@ end
 -- T-023: the block hitbox as an oriented box (box CFrame, full size) for a root part CFrame `root`: yaw only, hands
 -- raised above the head. Centre = root + up x Block.BoxUp + horizontal facing x Block.BoxForward; local size =
 -- (Width, Height, Depth) x `hitboxMult` (Zone). Shared by the hit tests and the debug visualizer.
-function TouchMath.blockBox(root: CFrame, hitboxMult: number): (CFrame, Vector3)
+-- T-109 (GDD 3.7 "Block glide + lean"): `lean` = the held side (-1 = A / left, +1 = D / right, 0 / nil = upright, the
+-- T-023 box bit for bit). A lean rolls the whole box about the root's horizontal facing axis, through the root
+-- position, by lean x Block.LeanAngle: the box's up tilts toward the held side (up' = up cos a + right sin a, right' =
+-- right cos a - up sin a, right = facing x up = the player's right). The facing offset doesn't change. Instant: no
+-- in-between angles (TouchMath.blockLeanSide / blockLeanAt). The deflection never reads it (buildBlock).
+function TouchMath.blockBox(root: CFrame, hitboxMult: number, lean: number?): (CFrame, Vector3)
 	local b = Config.Block
 	local facing = TouchMath.flatUnit(root.LookVector) or Vector3.xAxis
-	local centre = root.Position + Vector3.yAxis * b.BoxUp + facing * b.BoxForward
 	local size = Vector3.new(b.Width, b.Height, b.Depth) * hitboxMult
-	return CFrame.new(centre, centre + facing), size
+	if lean == nil or lean == 0 then
+		local centre = root.Position + Vector3.yAxis * b.BoxUp + facing * b.BoxForward
+		return CFrame.new(centre, centre + facing), size
+	end
+	local a = math.rad(Tune.get("Block.LeanAngle")) * lean
+	local right = facing:Cross(Vector3.yAxis)
+	local c, s = math.cos(a), math.sin(a)
+	local up = Vector3.yAxis * c + right * s
+	local rolledRight = right * c - Vector3.yAxis * s
+	local centre = root.Position + up * b.BoxUp + facing * b.BoxForward
+	return CFrame.fromMatrix(centre, rolledRight, up), size
 end
 
--- T-023: absolute Y of the top of the block box (feint clearance).
-function TouchMath.blockTopY(root: CFrame, hitboxMult: number): number
-	local box, size = TouchMath.blockBox(root, hitboxMult)
-	return box.Position.Y + size.Y / 2
+-- T-109: the lean side from the held keys, instantly: A only -> -1, D only -> +1; neither, both or not airborne -> 0.
+function TouchMath.blockLeanSide(aHeld: boolean, dHeld: boolean, airborne: boolean): number
+	if not airborne or aHeld == dHeld then
+		return 0
+	end
+	return if dHeld then 1 else -1
+end
+
+export type LeanKeyEvent = { t: number, key: "A" | "D", down: boolean }
+
+-- T-109: the lean side at time `t` from A / D press / release times (`events`, any order; an event at exactly `t`
+-- counts: the lean switches on the press frame and off on the release frame), with `airborne` at t. Pure; the
+-- client's frame loop and the rows use it.
+function TouchMath.blockLeanAt(events: { LeanKeyEvent }, t: number, airborne: boolean): number
+	local held = { A = false, D = false }
+	local at = { A = -math.huge, D = -math.huge }
+	for _, e in events do
+		if e.t <= t and e.t >= at[e.key] then
+			at[e.key] = e.t
+			held[e.key] = e.down
+		end
+	end
+	return TouchMath.blockLeanSide(held.A, held.D, airborne)
+end
+
+-- T-109: the untrusted `lean` / `leanAt` fields of a Block request. Returns (ok, lean, leanAt): `lean` absent -> (true,
+-- 0, nil) = upright (bots, old clients); -1 / 0 / 1 exactly -> that side; anything else (NaN, 2, 0.5, "x") -> (false)
+-- = drop. `leanAt` (game time the held side began, from the press / release times): absent or finite; a non-zero
+-- lean needs it.
+function TouchMath.parseBlockLean(lean: unknown, leanAt: unknown): (boolean, number, number?)
+	if lean == nil then
+		return leanAt == nil, 0, nil
+	end
+	if type(lean) ~= "number" or not (lean == -1 or lean == 0 or lean == 1) then
+		return false, 0, nil
+	end
+	local side = lean :: number
+	if leanAt == nil then
+		return side == 0, side, nil
+	end
+	if type(leanAt) ~= "number" then
+		return false, 0, nil
+	end
+	local at = leanAt :: number
+	if at ~= at or math.abs(at) == math.huge then
+		return false, 0, nil
+	end
+	return true, side, at
+end
+
+-- T-109: the lean the server judges a Block with, at the rewound contact time `t`: the reported side if it was already
+-- held at t (leanAt <= t), else upright (a side pressed after the contact can't reach back to it).
+function TouchMath.blockLeanAtContact(lean: number, leanAt: number?, t: number): number
+	if lean == 0 or leanAt == nil or leanAt > t then
+		return 0
+	end
+	return lean
+end
+
+-- T-023: absolute Y of the top of the block box (feint clearance; T-109: the highest corner of a leaned box).
+function TouchMath.blockTopY(root: CFrame, hitboxMult: number, lean: number?): number
+	local box, size = TouchMath.blockBox(root, hitboxMult, lean)
+	if lean == nil or lean == 0 then
+		return box.Position.Y + size.Y / 2
+	end
+	return box.Position.Y + math.abs(box.UpVector.Y) * size.Y / 2 + math.abs(box.RightVector.Y) * size.X / 2
 end
 
 -- T-023: is a root at `rootPos` close enough to the net plane (X = 0) to block? |X| <= Block.MaxNetDistance.
@@ -354,27 +430,29 @@ end
 
 -- T-023: where along the ball's move from `from` to `to` (fraction 0..1) it first touches the block box of a root at
 -- CFrame `root`, or nil. Ball radius (Ball.Diameter / 2) + `tolerance` is added to each half-extent (server
--- Config.Net.HitTolerance, client 0).
+-- Config.Net.HitTolerance, client 0). T-109: `lean` = the held side (TouchMath.blockBox; nil = upright).
 function TouchMath.blockSweepFraction(
 	from: Vector3,
 	to: Vector3,
 	root: CFrame,
 	hitboxMult: number,
-	tolerance: number
+	tolerance: number,
+	lean: number?
 ): number?
-	local box, size = TouchMath.blockBox(root, hitboxMult)
+	local box, size = TouchMath.blockBox(root, hitboxMult, lean)
 	return TouchMath.segmentHitsBox(from, to, box, size, Config.Ball.Diameter / 2 + tolerance)
 end
 
--- T-023: does the ball's move from `from` to `to` touch the block box? (blockSweepFraction ~= nil)
+-- T-023: does the ball's move from `from` to `to` touch the block box? (blockSweepFraction ~= nil; T-109 `lean`)
 function TouchMath.blockSweepHit(
 	from: Vector3,
 	to: Vector3,
 	root: CFrame,
 	hitboxMult: number,
-	tolerance: number
+	tolerance: number,
+	lean: number?
 ): boolean
-	return TouchMath.blockSweepFraction(from, to, root, hitboxMult, tolerance) ~= nil
+	return TouchMath.blockSweepFraction(from, to, root, hitboxMult, tolerance, lean) ~= nil
 end
 
 -- T-023: is the ball centre `contact` in the top Spike.WipeBandHeight of the block box (or above its top, inside the
@@ -412,6 +490,8 @@ end
 -- T-023: the block trajectory for a touch at time `t` on `old` (server and predicting client). Contact =
 -- positionAt(old, t), t0 = t (R-003), Block ball feel. `incomingKind` = the touch kind of `old` (a Spike can be
 -- wiped). Returns the trajectory and whether it was a wipe.
+-- T-109: deliberately no `lean` parameter: a leaned block changes where the ball can be touched, never where it goes
+-- (GDD 3.7), so the outgoing velocity and the wipe band are judged as an upright block would judge them.
 function TouchMath.buildBlock(
 	old: Trajectory.Trajectory,
 	t: number,

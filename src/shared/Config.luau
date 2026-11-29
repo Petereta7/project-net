@@ -218,6 +218,7 @@ local Config = {
 		ReflectSpeedMultiplier = 0.6, -- GDD 3.7, x incoming speed
 		MaxNetDistance = 4, -- GDD 3.7, studs from net plane (root part X)
 		DownAngle = 30, -- T-023 TUNE, degrees below horizontal the blocked ball leaves at
+		LeanAngle = 25, -- T-109 TUNE (GDD 3.7, human 9:10 PM Nov 28), degrees the whole blocker rolls toward a held A / D; instant (no lean time)
 		WipeCarry = 0.8, -- T-023 TUNE, wipe: horizontal velocity = incoming horizontal x this
 		WipeLift = 0.25, -- T-023 TUNE, wipe: vy = +|incoming speed| x this
 	},

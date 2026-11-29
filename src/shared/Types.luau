@@ -77,6 +77,10 @@ export type TouchRequestPayload = {
 	-- T-096 part 1: kind "Set" only: the held set charge 0..1 (clamped; NaN / inf / non-number = dropped). Present = the
 	-- player's set (T-096 part 1b: camera look x lerp(MinSpeed, MaxSpeed, charge), TouchMath.buildSet); nil = the legacy set (bots, old clients).
 	setCharge: number?,
+	-- T-109: kind "Block" only: the held lean side at the contact (-1 = A, 0 = upright, +1 = D; TouchMath.blockLeanAt)
+	-- and the game time that side began (needed when non-zero). Anything but exactly -1 / 0 / 1 drops the request.
+	lean: number?,
+	leanAt: number?,
 	-- T-019 / A-020: every touch kind: the hitter's HumanoidRootPart CFrame on its own screen when it fired. The server's
 	-- copy of a client-owned character trails it (~0.23 s measured mid-jump), so the server checks this against its
 	-- history (TouchMath.rootPlausible) and then uses it for the hitbox instead of the lagging rewound sample.
