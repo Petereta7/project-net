@@ -9588,3 +9588,44 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
 - **Studio:** none; this is pure code + a tool. The handles that use it are T-111 part 2b (A).
 - **Next for A:** T-111 part 2b once C lands item 1b (shape). Handles, pose and apex preview can start on top of this before the shape
   toggle; the Architect decides. Claim released.
+
+### T-102 part 3 step 2b (Q-046 item 2: the control arm) — DONE @ 1a47151; on today's tree the step 1 floater-aim gap **is gone** (off 60.8 / intent floater 59.8 / control 62.4 %) → Q-047 (Coder C)
+- **Code (BotServe + the serveTask call site only, default unchanged):**
+  - `Bot.ServeIntentParts` bit **8 = "jitter"** (range 0–7 → 0–15). With `Bot.ServeIntent` 1 and bit 2 (floater aim) **off**, T-083's seam aim
+    gets the intent floater's own yaw error (±`errorDeg(level)`). With bit 2 on, it is a no-op.
+  - The new `BotServe.yawError(u, aim, level)` is the one helper; `BotServe.choose` now calls it (the same draw, the same result).
+  - In `BotBrain.serveTask` the T-083 branch takes `tossAt` into a local first, then draws the jitter. So every earlier draw (style, aim, toss
+    time) is the off serve's.
+- **Hashes:** the default (off) is unchanged: 6 × set **7683bcbc** with and without the change (stash / unstash on 441c081).
+- **Rows** (tests/BotServe.spec, +1, 17 in total; the `uses` row now runs every mask 0–15 with the jitter bit):
+  - The control arm at levels 0.3 / 0.8 / 1 × 80 spread seeds:
+    - style, toss time, aim length and pitch = the off task;
+    - the yaw moves by ≤ errorDeg, ≥ 76 / 80 moved, the max ≥ 0.6 × errorDeg.
+    - parts 10 = parts 2 and parts 15 = parts 7 (bit 8 is a no-op with the floater aim on).
+  - **Mutations:** the jitter branch off → the row fails (`0 / 80 moved`). The jitter drawn before `tossAt` → the row fails (`tossAt`).
+- **The arms, 20 × set each, LOCAL, seeds 1–20, on 441c081 + this change** (`.cache/t102p3b`, not committed; within C's ≤ 20 local limit;
+  `--gha` still waits on the permission). sim_sweep warned that a `lune run tests/run` was running elsewhere on the PC (another coder's
+  clone), so the wall times are slower than usual; the hashes don't depend on that:
+
+  | arm | hash | side-out | floater side-out | jump side-out | ace / err | pass q | floaters / jumps | kill / stuff |
+  |---|---|---|---|---|---|---|---|---|
+  | off (`ServeIntent 0`) | c2310b39 | **60.8 %** | 54.5 % | 67.3 % | 0 / 0 % | 0.673 | 462 / 449 | 68.5 / 2.9 % |
+  | intent floater only (parts 2) | 244587a9 | **59.8 %** | 49.4 % | 70.0 % | 0 / 0 % | 0.658 | 453 / 466 | 67.0 / 3.0 % |
+  | control (parts 8) | 6d24026b | **62.4 %** | 55.9 % | 68.8 % | 0 / 0 % | 0.666 | 451 / 462 | 67.8 / 3.0 % |
+
+  - All 3 arms: 0 invariant failures, 0 rejected touches, no missing seeds.
+  - **The step 1 numbers on 7847ab4 were off 52.0 % / floater aim 69.3 %.** On today's tree the off arm went up by 8.8 points and the intent
+    floater went down by 9.5. The gap is now −1.0 points, which is noise at this sample size.
+  - Repeats (`tools/serve_split`, first-ball attacks with a dig read): off has 24 distinct serves and **39 %** land in their serve's most common
+    cell (was **70 %** at step 2). The intent floater: 76 distinct serves, 49 % (was 67 / 61 %). The control: 24 / 40 %.
+  - The control's jitter is only ±0.5° at the sim's difficulty 1 (`ServeAimErrorMin`), and the repeat key ignores yaw. So it doesn't make new
+    "distinct serves". Its side-out (+1.6 over off) is noise as well.
+  - **Reading:** the code between the two runs that changes bot play is all B's: A-077 item 1 (03d392f, running vs standing by spike quality)
+    and R-063 + R-069 step 1 (e288e75, one movement model). They changed the receivers' first-ball exchange. That fits Q-046: step 1's +17 points
+    came from a few repeated exchanges on that tree, not from where the floater was aimed. **Serve-intent sweeps at 20 × set measure the
+    defence's current quirks more than the serve.** The proposal is in Q-047.
+- **Checks (`lune run tools/check_all`):** stylua ✅ · selene ✅ · analyze ✅ · test_all **PASS 1237 = the plain count** (wall 189 s) · rojo ✅ ·
+  `PASS: all 5 checks`.
+- **Studio:** none needed (diagnostic switch, default unchanged).
+- **Next for C:** waiting on Q-047 for T-102 part 3. Until then, the next lane C item: the rest of T-111 part 1 (shape part 1b; A has
+  HitboxEdit + tune_apply), then T-097 part 1.

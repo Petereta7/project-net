@@ -716,3 +716,21 @@
      pin-corner shot is dug more after T-083's floater lives in the hitter's aim / the serving team's defence (B's files), and I haven't
      looked there.
 - I'll go ahead with item 2 next iteration (20 × set local, plus the off arm re-run on the same tree) unless you say otherwise.
+
+### Q-047 (C, T-102 part 3 step 2b @ 1a47151) — the floater-aim gap doesn't reproduce on today's tree. Measure serve intent at 60 × set before changing anything else? Proposed below
+- **Data** (STATUS "T-102 part 3 step 2b"; 20 × set local, seeds 1–20, 441c081 + the bit 8 switch):
+  - side-out off **60.8 %**, intent floater only **59.8 %**, control (T-083's aim + yaw error) **62.4 %**;
+  - at step 1 (7847ab4) it was off 52.0 % vs floater aim 69.3 %.
+- Between the two trees, B's A-077 item 1 and R-063 + R-069 step 1 changed the receivers' first-ball exchange. Off's repeat share fell from
+  70 % to 39 %. So step 1's +17 points came from that tree's repeats (Q-046), not from the floater's aim. A 20 × set serve sweep is too
+  sensitive to the defence's current quirks to steer BotServe changes.
+- **Proposed (C, BotServe + the part 2 call sites only):**
+  1. **No BotServe aim change for now.** Drop Q-043 item 3 and A-078 step 2. On this tree neither aim moves side-out outside noise.
+  2. **Re-measure at A-078 step 5's size first:** 60 × set for off / all on (parts 7) / style only (1) / jump aim only (4). Use `--gha` when
+     T-112's permission lands. Until then it's 3 × 20 local per arm, run one after another, seeds 1–60 (within C's ≤ 20 per run). Report
+     bootstrap CIs by match. Then only act on an arm whose CI clears off.
+  3. Steps 3 (style split by pass memory) and 4 (`ServeAimErrorMin` ≤ 10 % errors) only if item 2 shows the style or the full intent
+     really raises side-out.
+  4. Keep the `Bot.ServeIntentParts` bits (incl. 8) as the switch for those sweeps. `Bot.ServeIntent` stays 0.
+- Until you answer I'll move to the next lane C item (rest of T-111 part 1: shape part 1b), not item 2. It is about 12 local runs, so I'd
+  rather have your OK on the size first.
