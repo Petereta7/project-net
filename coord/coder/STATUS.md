@@ -11230,3 +11230,46 @@ slightly early, and gameplay doesn't change.
   sim_sweep / PhaseSweep code, so the realism cache (df4e858f0004) is now **stale** for bot_tune; item 2 changes the drills anyway, and
   its realism re-run writes the new cache. Before the rebase: `[check_all] PASS: all 5 checks (381 s); fingerprint df4e858f0004`; test_all `PASS 1404 passed = the plain count`. stylua /
   selene / analyze / rojo ok. Not touched: BotBrain / BotTeam / BotDriver / MatchSim. No Studio rows.
+
+### R-105 — FIXED @ c943fed (Coder A)
+Lane C item taken while A's lane was empty (R-101's Studio row done at f2e4020) and C is on A-090. No Studio, no src change.
+- **`tests/Timing.luau`** — `Timing.budgetOk(fn, budgetMs, opts?)`: `fn` runs the workload once and returns its unit count (events /
+  reads / calls). Up to `REPEATS` 5 runs. Before **each** run a calibration is timed: median of 5 runs of a fixed pure-Luau loop (arithmetic,
+  short-lived tables, `string.format`; ~10 ms). The run's limit is `budget × max(1, calib / CALIB_REF_MS)`. Verdict = **min over runs of
+  ms / scale ≤ budget**. It stops at the first run under its limit, so a passing row costs one run, and only a failing row pays all 5. The
+  scale is clamped at ≥ 1, so a budget is never stricter than the number written in the row. Returns `ok / bestMs / normMs / scale / calibMs /
+  limitMs / runs / text`. Tests can inject `clock`, `calibrate` and `noScale`.
+- **Two choices that differ from the R-105 text, with reasons:**
+  1. *Calibration = median, timed before each run* (R-105 says one loop "timed in the same run"). A min-of-5 of a short loop slips into a
+     quiet slice and doesn't see the sustained slowdown. Re-timing before each repeat makes each run's limit follow the load at that moment.
+     A row covers this: a quiet run's raw time doesn't borrow a busy run's limit.
+  2. *The reference is measured in the runner's environment.* **Finding:** `tests/run` injects the Roblox globals via `getfenv()`, and that
+     turns off Luau's safe-env fastcalls for every module loaded after it. The same loop takes 10.4 ms under the runner vs ~2.6 ms in a plain
+     `lune run` script, a 4× difference. A reference measured in a plain script would have made every row ~4× too lenient. `tools/timing_calib`
+     sets up the same globals the same way. `CALIB_REF_MS = 10.4` (lowest of 3 × 10 rounds: 10.37 / 10.61 / 10.69, with B / C running).
+- **Rows moved onto it** (grep of `os.clock(` in tests/*.spec: only these 3 assert a budget; Replay, StillpointAccuracy and StillpointMap only
+  print, and ClockLint holds patterns):
+  - MatchLog "CI: one 6v6 match … (cost guard < 30 ms / event)": the test name is unchanged, so the ShardTimes key still holds. A run =
+    record + replay. The correctness assertions check the last run, which is the same seeded match each time.
+  - ReadMatch "perf: matchMinMax <= 0.1 ms per read": was its own min of 5 × 200 reads vs a fixed 0.1. Now 200 reads per run, calibrated.
+  - VisibleStateGuard "Q-052: cost of one guard call": 3 calls per run, 2000 ms per call.
+- **Rows (`tests/Timing.spec.luau`, 9, all fast, fake clock + injected calibration):** (a) fake slow machine (calib × 3): a workload at 2.5×
+  the budget passes on run 1. (b) The same machine with `noScale` fails after 5 runs (the spec's mutation row). (c) A real 2× regression at
+  calib × 1 fails after every repeat, best = 2× budget. (d) Min of repeats: spikes 3× on runs 1–2 and 0.9× on run 3 → passes at run 3; with
+  `repeats = 2` it fails. (e) Per-run calibration: 1× / 1× / 3× → passes at run 3 with scale 3; 1.5× at 1× and 4× at 3× → fails (norm 4/3).
+  (f) A faster machine never tightens: scaleFor(0.5 ref) = scaleFor(0) = scaleFor(NaN) = 1; 0.99× passes, 1.01× fails. (g) Per unit: 200 reads
+  at 0.08 ms pass a 0.1 budget. (h) Real clock: calibrate() is positive and finite, a trivial workload passes. (i) **Lint:** every
+  `tests/*.spec.luau` that calls `os.clock(` is either on a PRINT_ONLY list with its reason or has to time through budgetOk. The list can't
+  go stale: a listed file that stopped reading os.clock fails the row.
+- **Mutations (by hand, restored after):** scale forced to 1 in budgetOk → (a) and (e) FAIL. Repeats forced to 1 → (b) (c) (d) (e) FAIL. A
+  temporary `tests/ZzMut.spec.luau` with an `os.clock()` call → the lint row FAILS and names the file. Restored → 9 / 0.
+- **Measured in this iteration's full check_all (4 test processes + 2 other coders running):** MatchLog best 12.54 ms / event vs limit 86.3
+  (scale 2.88), VisibleStateGuard 941 ms / call vs 3815 (scale 1.91), every row passed on run 1. Run alone under the same background:
+  MatchLog 10.27 ms vs 62.4 (scale 2.08), VisibleStateGuard 867 ms vs 4601 (2.30).
+- **For the Architect (a limitation, not changed):** under suite load the calibration loop slows **more** than these workloads. The scale
+  was 1.9–2.9 while MatchLog only went 10.3 → 12.5 ms. So in the full suite the limit loosens more than the load explains. A 2× regression
+  could pass inside a loaded check_all and still fail when the row runs alone or on CI (calib ≈ ref there). R-105's design accepts this
+  trade: load-robust first, and the catastrophe guards stay. If you want it tighter, two options: cap the scale (e.g. ≤ 2), or use the
+  calibration's min instead of its median. Each is a one-line change, with rows (a) / (e) adjusted. Say which in REVIEWS / ANSWERS.
+- **Checks:** `[check_all] PASS: all 5 checks (271 s); fingerprint f618441aedba`; test_all `PASS 1421 passed = the plain count` (fast 1374,
+  slow 14 / 16 / 17). stylua / selene / analyze / rojo ok. No Studio rows (none owed by R-105).
