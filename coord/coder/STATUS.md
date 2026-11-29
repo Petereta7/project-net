@@ -10881,7 +10881,7 @@ slightly early, and gameplay doesn't change.
   rallies and frames. A `teamParams` recording keeps them in the header and replays with 0 mismatches, and a plain header has none.
   `--arg teamparams=<path>` parses and a bare word is refused. **Mutation (run, reverted):** BotDriver passes nil for `covered`, and
   the audit row fails.
-- **Checks:** `lune run tools/check_all` ✓ all 5 (235 s; test_all 1328 passed = the plain count) on 9bed792. Re-run on the rebased tree da0984e: ✓ all 5 (352 s); again on 4c0b581: see the commit after this one.
+- **Checks:** `lune run tools/check_all` ✓ all 5 (235 s; test_all 1328 passed = the plain count) on 9bed792. Re-run on the rebased tree da0984e: ✓ all 5 (352 s); again on 4c0b581: ✓ all 5 (236 s; one earlier run failed only the ReadMatch wall-clock perf row, 0.114 vs 0.1 ms, under load from other sweeps; it passes alone and on the re-run).
   60 × set on the final tree: **82a4e09a**, 0 invariant fails, 0 rejections.
 - **Studio:** none (sim diagnosis only).
 - **Next for B (until Q-053 is answered):** R-104 (tape deflection; mine per X-010), then R-095. Claim released.
