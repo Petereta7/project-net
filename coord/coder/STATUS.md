@@ -10668,7 +10668,7 @@ slightly early, and gameplay doesn't change.
   - the guard: after Q-052.
 - Studio: none (offline). Claim released.
 
-### T-108 part 4b — DONE @ 0095248 (bot_tune full-match check every K generations; part 5 league / part 6 pilot next; 3c still waits on Q-051, the guard on Q-052) (Coder C)
+### T-108 part 4b — DONE @ 089060a (0095248 before a coordination-only rebase onto the Architect review f2122be, same tree under src / tests / tools; bot_tune full-match check every K generations; part 5 league / part 6 pilot next; 3c still waits on Q-051, the guard on Q-052) (Coder C)
 - **Bot files untouched** (no BotBrain / BotTeam / BotDriver / MatchSim edits). Only `tests/BotTune.luau`, its spec, `tools/bot_tune.luau`,
   and a new run file `tools/tune/smoke-match.json`.
 - **Run file:** an optional `fullMatch: { every K, matches M, rallies R (<= 200), heldOut H (default M) }`. Unknown keys and bad values are
