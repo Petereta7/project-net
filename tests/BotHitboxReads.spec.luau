@@ -81,6 +81,127 @@ return function(test: (string, () -> ()) -> ())
 		end
 	end)
 
+	-- R-090: the block views (BotTeam.BlockView) carry the box centre, so blockSpan / pathBlocked move with Block.BoxSide.
+	test("R-090: blockCentre is blockRoot's inverse and lands on TouchMath.blockBox's centre", function()
+		local root = Vector3.new(-1.5, BotBrain.STANDING_Y, 2)
+		for _, side in { -1, 1 } do
+			expect.truthy(
+				rawequal(BotBrain.blockCentre(root, side), root),
+				`side {side}: BoxSide 0 = the root itself`
+			)
+			for _, s in { -1.5, 0.5, 2 } do
+				Tune.withOverrides({ ["Block.BoxSide"] = s }, function()
+					local c = BotBrain.blockCentre(root, side)
+					expect.vecNear(
+						BotBrain.blockRoot(c, side),
+						root,
+						1e-9,
+						`side {side} BoxSide {s}: round trip`
+					)
+					local facing = BotBrain.netFacing(side)
+					local box = TouchMath.blockBox(CFrame.lookAt(root, root + facing), 1)
+					expect.near(c.Z, box.Position.Z, 1e-6, `side {side} BoxSide {s}: centre Z = the real box`)
+					expect.equal(c.X, root.X, "X kept")
+					expect.equal(c.Y, root.Y, "Y kept")
+					local v = BotBrain.blockView(root, side, 15)
+					expect.vecNear(v.pos, c, 0, "blockView pos = blockCentre")
+					expect.equal(v.top, 15, "blockView top")
+				end)
+			end
+		end
+	end)
+
+	test(
+		"R-090: BoxSide 0.5 shifts blockSpan and flips pathBlocked near the old edges (both sides)",
+		function()
+			local half = BotBrain.blockHalfSpan()
+			local s = 0.5
+			for _, side in { -1, 1 } do
+				local root = Vector3.new(side * 1.5, BotBrain.STANDING_Y, 3)
+				local rightZ = BotBrain.netFacing(side):Cross(Vector3.yAxis).Z
+				-- a low spike crossing the net plane at Z = z (straight along X, from the other court)
+				local function path(z: number): Trajectory.Trajectory
+					return Trajectory.new(
+						Vector3.new(-side * 2, 5, z),
+						Vector3.new(side * 20, 0, 0),
+						0,
+						nil,
+						60
+					)
+				end
+				local outer = root.Z + rightZ * (half + 0.4) -- 0.4 outside the old (root) edge on the shift side
+				local inner = root.Z - rightZ * (half - 0.3) -- 0.3 inside the old edge on the far side
+				local old = { { pos = root, top = 15 } }
+				expect.equal(
+					BotTeam.pathBlocked(path(outer), old),
+					false,
+					`side {side}: root view misses outer`
+				)
+				expect.equal(
+					BotTeam.pathBlocked(path(inner), old),
+					true,
+					`side {side}: root view takes inner`
+				)
+				local lo0, hi0 = BotTeam.blockSpan({ BotBrain.blockView(root, side, 15) })
+				expect.near(lo0 :: number, root.Z - half, 1e-9, "BoxSide 0: span on the root")
+				expect.near(hi0 :: number, root.Z + half, 1e-9, "BoxSide 0: span on the root")
+				Tune.withOverrides({ ["Block.BoxSide"] = s }, function()
+					local views = { BotBrain.blockView(root, side, 15) }
+					local lo, hi = BotTeam.blockSpan(views)
+					expect.near(
+						(lo :: number) - (lo0 :: number),
+						s * rightZ,
+						1e-9,
+						`side {side}: lo shifts by BoxSide x right.Z`
+					)
+					expect.near(
+						(hi :: number) - (hi0 :: number),
+						s * rightZ,
+						1e-9,
+						`side {side}: hi shifts by BoxSide x right.Z`
+					)
+					expect.equal(
+						BotTeam.pathBlocked(path(outer), views),
+						true,
+						`side {side}: the moved box takes outer`
+					)
+					expect.equal(
+						BotTeam.pathBlocked(path(inner), views),
+						false,
+						`side {side}: the moved box leaves inner`
+					)
+				end)
+			end
+		end
+	)
+
+	test("R-090: every BlockView a bot file builds is a box centre (blockView, or a block spot)", function()
+		-- Spots (blockSpots / searchBlock options) are already box centres (part 1c); a root must go through blockView.
+		local centres = { spot = true, ["o.spot"] = true }
+		local bad = {}
+		for _, f in BOT_FILES do
+			local n = 0
+			for line in (fs.readFile(f) .. "\n"):gmatch("([^\n]*)\n") do
+				n += 1
+				local e = line:match("{%s*pos%s*=%s*([^,]+),%s*top%s*=")
+				if e and not centres[e] then
+					table.insert(bad, `{f}:{n} pos = {e}`)
+				end
+			end
+		end
+		expect.equal(#bad, 0, "BlockView built from a non-centre: " .. table.concat(bad, "; "))
+		local brain = fs.readFile("src/shared/BotBrain.luau")
+		local driver = fs.readFile("src/shared/BotDriver.luau")
+		expect.truthy(
+			brain:find("atNet then BotBrain.blockView(b.pos, side,", 1, true) ~= nil,
+			"commitDefence at-net view"
+		)
+		local service = fs.readFile("src/server/Services/BotService.luau")
+		local viewOfGoal = "BotBrain%.blockView%(%s*task%.goal," -- %s spans stylua's line break
+		expect.truthy(driver:find(viewOfGoal) ~= nil, "BotDriver blocking view")
+		expect.truthy(service:find(viewOfGoal) ~= nil, "BotService parity blocking view")
+	end)
+
 	test("dive readers follow Dive.BoxSize.Height / BoxForward / Length", function()
 		local y0, r0 = BotTeam.diveY(), BotTeam.diveReach()
 		Tune.withOverrides({ ["Dive.BoxSize.Height"] = Config.Dive.BoxSize.Height + 1 }, function()

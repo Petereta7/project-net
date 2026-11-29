@@ -655,7 +655,7 @@ end
 -- The defence reads only what a player could see: VisibleAttack. Never the hitter's aim or target (BotTeam.visible
 -- copies the allowed fields and nothing else; a spec row feeds it a struct with an aim and checks it never arrives).
 
-export type BlockView = { pos: Vector3, top: number } -- a blocker's root at contact and its box top (Y)
+export type BlockView = { pos: Vector3, top: number } -- R-090: a blocker's box centre at contact (BotBrain.blockCentre, not its root; Z is what the span / path tests read) and its box top (Y)
 
 export type VisibleAttack = {
 	side: number, -- the hitter's court X sign

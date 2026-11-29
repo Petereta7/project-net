@@ -743,7 +743,12 @@ local function commitTeam(
 	for id, b in mine do
 		local task = b.task
 		if task and task.kind == "block" then
-			blocking[id] = { pos = task.goal, top = BotBrain.blockTop(task.jumpCharge or 1) }
+			-- R-090: task.goal is the blocker's root (blockRoot); the view carries its box centre.
+			blocking[id] = BotBrain.blockView(
+				task.goal,
+				BotBrain.sideSign(team),
+				BotBrain.blockTop(task.jumpCharge or 1)
+			)
 		end
 	end
 	local tasks, odds = BotBrain.commitDefence(w, team, hitter, blocking)

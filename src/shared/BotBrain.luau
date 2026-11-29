@@ -166,6 +166,23 @@ function BotBrain.blockRoot(spot: Vector3, side: number): Vector3
 	return spot - BotBrain.netFacing(side):Cross(Vector3.yAxis) * side0
 end
 
+-- R-090: the inverse of blockRoot: the box centre (horizontal; Y and X kept) of a blocker whose root is `root`, facing the
+-- net from `side`. TouchMath.blockBox puts the box Block.BoxSide along the blocker's right; the lane / seal / span math
+-- works in box Z, so every BotTeam.BlockView carries this, never the root. No lean: a view is made before the bot's
+-- in-air lean choice (T-104 part 2), so the upright box is the one the plan knows.
+function BotBrain.blockCentre(root: Vector3, side: number): Vector3
+	local side0 = Tune.get("Block.BoxSide")
+	if side0 == 0 then
+		return root
+	end
+	return root + BotBrain.netFacing(side):Cross(Vector3.yAxis) * side0
+end
+
+-- R-090: a BotTeam.BlockView from a blocker's root (pos = its box centre, blockCentre) and box top.
+function BotBrain.blockView(root: Vector3, side: number, top: number): BotTeam.BlockView
+	return { pos = BotBrain.blockCentre(root, side), top = top }
+end
+
 -- Aim vector: horizontal `dir` pitched up by `pitchDeg`.
 function BotBrain.pitched(dir: Vector3, pitchDeg: number): Vector3
 	local f = TouchMath.flatUnit(dir) or Vector3.xAxis
@@ -2986,7 +3003,7 @@ function BotBrain.commitDefence(
 		local atNet = math.abs(b.pos.X) <= Config.Block.MaxNetDistance and BotTeam.isFront(positionOf(b))
 		local view: BotTeam.BlockView? = if blocking
 			then blocking[b.id]
-			elseif atNet then { pos = b.pos, top = BotBrain.blockTop(1) }
+			elseif atNet then BotBrain.blockView(b.pos, side, BotBrain.blockTop(1))
 			else nil
 		if view then
 			table.insert(blockers, view)

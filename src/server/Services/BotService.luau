@@ -1193,8 +1193,12 @@ local checkAdapter: BotDriver.CheckAdapter = {
 			for _, b in bodies do
 				local task = b.task
 				if b.team == team and task and task.kind == "block" then
-					blocking[b.bot.UserId] =
-						{ pos = task.goal, top = BotBrain.blockTop(task.jumpCharge or 1) }
+					-- R-090: the same box-centre view as BotDriver's
+					blocking[b.bot.UserId] = BotBrain.blockView(
+						task.goal,
+						BotBrain.sideSign(team),
+						BotBrain.blockTop(task.jumpCharge or 1)
+					)
 				end
 			end
 			DecisionParity.begin(parity, "commit", team, w, Tune.snapshot(), { blocking = blocking })
