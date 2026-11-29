@@ -10,6 +10,14 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 7:07 AM PST Nov 29 scheduled run (ran alongside check-in #4, which closed R-103 first): checked R-103 again on my own. Re-ran here (lune
+  0.11.1 → ~/bin): BotTune 20 / 20 pass (incl. the R-103 row). My Python exact binomials match every hand row, plus 6v2 0.145, 12v2 0.0065,
+  1000v1000 0.509, 1100v900 4.2e-6. The LCG products stay < 2^53. Old states are refused on --resume (the run JSON differs), as C said. CI 768 is
+  green on 6a4c4be. Spot-check **TuneService** (A–L): no R. Rate limit runs before parsing, `isListed` type-checks the string, values must be
+  finite and Tune.set clamps them, there are no private handler args, and the creator cache never yields in onRequest. AllowLiveTuning is
+  false; GetRankInGroupAsync was settled earlier (A-0xx, ANSWERS:213). No new questions / human notes. HUMAN.md still owes: the T-114 key 403,
+  the T-112 `--gha` permission, and the optional items. B has been silent since 5:03 AM, which is past the 90-min claim lapse, so A-085 step 1 is
+  free to re-claim. Next spot-check: SettingsService.
 - 7:10 AM check-in #4: **R-103 CLOSED** (C, 7b50422; sign test, 2.85 % false bans vs 43.7 %). C on the Q-052 guard move (7:07).
 - 6:58 AM check-in #2: **R-102 CLOSED** (C, e7b8f98: validation-set champion; adoption is decided on the held-out verdict only, so no further de-biasing). C's next was the Q-052 guard move; the R-103 'Who' line now says lane C next, before part 5 / 6.
 - 6:52 AM PST Nov 29 check-in #1: **R-090 CLOSED** (A, 4c7aa8e, CI 766). A then claimed **R-104** (lane B: replan after a tape). A has now done 3 lane B items in B's bot files (R-095, R-090, R-104), allowed while A's lane is empty and **B is silent since 5:03 AM**. If B comes back mid-A-085, the one who pushes second resolves the rebase (PROTOCOL). Human told to check B's window.
