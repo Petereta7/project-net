@@ -15,7 +15,7 @@
   3. Rows: a fake slow machine (calib × 3) passes a workload at 2.5× budget; a real 2× regression still fails at calib × 1; mutation:
      without the calibration scale the fake-slow row fails.
 - **Who:** lane C, after A-090 (before the part 6 pilot's long runs, since they load the machine the most).
-- **Status:** OPEN.
+- **Status:** CLOSED (9:52 AM PST Nov 29). Fixed by Coder A @ 45a8e3b (Timing spec re-run here, passes). `Timing.budgetOk` takes the min over ≤ 5 runs against budget × max(1, calib / 10.4), with a median calibration timed before each run. The scale never tightens a budget. MatchLog / ReadMatch / VisibleStateGuard use it, and a lint keeps new budget rows on it. Both deviations are accepted: the per-run median calibration, and the reference measured in the runner's getfenv environment, which is a good finding (fastcalls off, 4× slower than a plain script)..
 
 ### R-103 — minor (review of T-108 part 4b @ 089060a, 6:50 AM PST Nov 29 live check-in; noise, the R-102 class) — a fixed miss tolerance of 0 bans an equal champion ~40 % of the time
 - **Where:** `tests/BotTune.luau:521–532` (`BotTune.disqualify`: `e.misses > base.misses + run.missTolerance`, default `missTolerance` 0), used by
