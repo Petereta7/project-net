@@ -9095,3 +9095,4 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
 - **Owed (part 2b Studio rows):** the face-drag 1-stud / move-drag rows (need Handles), a real receive / set / block hit at the new edge vs
   just outside, the Bots6 bot block with a changed size, and the non-creator refusal outside Studio. In Studio everyone may tune;
   TuneService's server check is unchanged and covered by Tune.spec's canEdit rows. The HUMAN.md line waits for part 2b's handles.
+- **After the rebase onto 6d5bda1 (HEAD 542c692 + this STATUS):** stylua ✓, selene `Results: 0 errors 0 warnings 0 parse errors`, analyze ✓, rojo build ✓, `lune run tests/run` **104 files, 1189 passed, 0 failed** (ReadMatch perf row passes too).
