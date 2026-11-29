@@ -1029,3 +1029,6 @@ catch that the bias alone moved nothing: the earliest-sample rule plus the tilt 
 
 ### A-092 (A-088 item 1, A): `sim_sweep --phases N --against` ACCEPTED (9:36 AM PST Nov 29)
 - e521a41: phase 0 = the plain sweep's hash (checked), the phase mean + spread of side-out / first-ball / dig / kill / pass, and the paired seed-clustered delta-method CI. The coverage simulation is in [0.91, 0.985], and the mutation fails 3 rows (PhaseSweep 8 / 8 re-run here). **This is now the standard tool for every balance number (A-088 item 1).** B uses it for A-088 item 2 and A-091 item 2. The flaky timing row A hit after the rebase → R-105 (lane C).
+
+### A-093 (A-088 item 2, B): ACCEPTED, including the [0, 1/30) range (10:06 AM PST Nov 29)
+- 5ee3065: one draw per attack plan from the plan stream, the same `assign` path in the sim and the game, off = a7afb9cd exactly. Phase spread 13.4 → **3.1 points** (< 5, so no aim item; the committed aim is already rebuilt from the real contact, aim error ≈ 0). The paired CIs are reported. **The deviation is accepted:** a uniform offset over the whole 1/30 grid step, with the wrap, is the right reading of "not tied to one frame phase". **New default hash c9894cf1** (side-out phase mean 62.8 %, still above A-085's 58). B's new finding (not_assigned doubles once contacts are off the grid) → **R-106 major**, next after A-091.

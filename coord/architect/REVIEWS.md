@@ -2,6 +2,31 @@
 
 > Owner: **Architect**. Coder: fix OPEN items (blocker → major → minor) and report `R-### FIXED @ <sha>` in `coord/coder/STATUS.md`.
 
+### R-106 — major (review of A-088 item 2 @ 5ee3065, 10:06 AM PST Nov 29; "perfect bots" + class F frame quantisation) — the defence's contact read only works when the hitter's contact sits on its 1/60 scan grid
+- **Evidence (B's own table):** with the attack grid randomised (the honest setting), **reachable balls the defence didn't even assign double:
+  not_assigned 79 → 152 (2.4 → 4.4 % of attacks)**, and block touches go 5.8 → 10.0 %. With the fixed grid, every spike's contact sat at the same
+  sub-frame spot (13.333 ms after its planned tc). The read scans `now + REACTION + k × READ_STEP` (`BotBrain.luau:1594`, READ_STEP 1/60), so it
+  met those contacts. A real hitter, human or bot, hits anywhere inside a frame.
+- **Why it's major:** it's a real defence weakness that the old sim hid, and humans will exploit it in the game. Their contacts are never on
+  the bot's grid. Under the human's 9:03 AM rule we fix the defence; we don't put the grid back.
+- **Fix (lane B):**
+  1. **Measure first** (B's proposal): for each attack, the read's predicted contact time / point vs the real one, grid off vs on. Report the
+     error distribution (p50 / p95 / max ms) and which read outputs it feeds (the commit spot, the block timing, the dig spot).
+  2. **Make the read continuous:** after the 1/60 scan brackets the contact (the first step where the set is within `Bot.ReadBand` of the
+     hand height), refine inside that step with bisection (or the closed-form crossing of the ball's height with the hand height) to
+     ≤ 0.5 ms. Every downstream read (spot, block timing, dig sample) then uses the refined time and point, not the scan step.
+     The read still uses **only visible state** (the set trajectory and the hitter's visible approach). VisibleStateGuard must pass both
+     scenes.
+  3. **Rows:**
+     - a pure row: a hitter contact at 16 sub-frame offsets across one 1/30 step → predicted contact error ≤ 1 ms at every offset;
+     - the phase standard (`sim_sweep --phases 4 --against`, grid random on) → not_assigned back to ≤ the grid-off arm's rate (2.4 %),
+       with the paired CI;
+     - a mutation: the refine step removed → the pure row fails at the mid-step offsets.
+  4. Report the new default hash, plus side-out / dig / kill / pass on the phase mean.
+- **Who:** lane B, **next after A-091 items 1–3** (claimed 10:03). A-085 step 2 (the outside line block) comes after this, since the read
+  affects the block.
+- **Status:** OPEN.
+
 ### R-105 — minor (9:36 AM PST Nov 29; test infrastructure, class "a check that fails for reasons other than the code") — wall-clock budget rows fail under three-coder load, and the commit guard then blocks commits
 - **Evidence:** `tests/MatchLog.spec.luau:108` (cost guard < 30 ms / event) failed at 30.70 in A's check_all after the A-088 item 1 rebase.
   `tests/ReadMatch.spec.luau:328` (≤ 0.1 ms per read) failed at 0.114 / 0.117 in B's and A's runs earlier today. Each passes alone. With T-113's

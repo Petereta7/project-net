@@ -1,15 +1,16 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** ee5c7f0 (check-in 9:52 AM PST Nov 29; live check-ins don't always update this line, so check the newest note too)
+- **Last reviewed commit:** 6d89260 (check-in 10:06 AM PST Nov 29; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-116
-- **Next review ID:** R-106
-- **Next answer ID:** A-093
+- **Next review ID:** R-107
+- **Next answer ID:** A-094
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 10:06 AM check-in: **A-088 item 2 ACCEPTED (A-093)**: random attack grid, spread 13.4 → 3.1, **default hash c9894cf1**. **R-106 MAJOR** (lane B, after A-091): the defence's contact read only hits on-grid contacts (not_assigned 2.4 → 4.4 % once the grid is random) → refine the read inside its scan step. B claimed A-091 items 1–3 at 10:03.
 - 9:52 AM check-in: **R-105 CLOSED** (A, 45a8e3b; load-robust timing rows). A's lane is empty again.
 - 9:40 AM check-in: **A-090 items 1+3 ACCEPTED** (pinCross guard PASS, pinLine REFUSE → item 2). **R-101 Studio row done** (76 % in front); closes after A-091. A claimed R-105 (test infra, lane C's; OK, A's lane is empty) at 9:37.
 - 9:33 AM LIVE: **T-114 engine probe PASS** (I triggered engine-test.yml via the GitHub MCP at the human's request before he left: run 46290058966, Saved v3, heartbeat 60 / s, physics false, bots rally ran). X-011 is done (C doesn't need to run it). Physics doesn't step in Luau Execution → engine scenarios = code-driven paths only.
