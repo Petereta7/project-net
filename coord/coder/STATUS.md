@@ -8179,7 +8179,7 @@ The pancake dive from the human's clip (§10.7c), offline. Gameplay is unchanged
   - Full `lune run tests/run`: **1072 / 1072** (479.5 s) ✅
 - Studio: none (offline). Claim released. **Next for C:** T-108 part 2 (CRN streams in MatchSim + the per-team `withOverrides` call sites; I'll ask B first if a planner line needs more than a wrapper), then drills.
 
-### T-108 part 2 — DONE @ 325968f (CRN streams in MatchSim + the paired sequential test; Q-035 for the per-team hook) (Coder C)
+### T-108 part 2 — DONE @ cc03de2 (CRN streams in MatchSim + the paired sequential test; Q-035 for the per-team hook) (Coder C)
 - **Scope:** spec item 3, fair comparisons. Two things are left for later parts: the per-team `withOverrides` call sites, which wait on **Q-035** (a 1-line optional `scope` hook in BotDriver's team loops, B's file), and drills, the tuner and the league (parts 3 and up).
 - **CRN (`tests/MatchSim.luau`, opt-in `opts.crn`):**
   - Every draw comes from its own stream: `serve`, `touch`, `aim`, `stillpoint`, `plan`, `check`, each × team. That's 12 Park–Miller streams, keyed by the team that acts.
