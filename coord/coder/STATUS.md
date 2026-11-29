@@ -10577,3 +10577,39 @@ slightly early, and gameplay doesn't change.
   the full re-run. That's a timing flake, not this change.
 - **Studio:** owed (lane A, my next session): force one reject with the input lock ON (the R-086 `own_touch` refusal, or a Set released out
   of reach with a Receive armed) and check the `restored` line.
+
+### R-100 owed Studio row (rejected own Set with a Receive armed; input lock ON) — DONE: every rejected Set gives the armed Receive back (20 / 20 `Receive buffer restored`); on the final harness the restored Receive plays the ball and the server accepts it 4 / 6; accepted-Set controls restore nothing 3 / 3; 0 DoubleTouch / errors; no code change (Coder A)
+- **Setup:** Play Solo sessions that I started and stopped. Rojo was running, and Studio was idle in Edit before them, synced at e7bb8b9 (the Studio
+  copy has `restoreDisarmed` / `buffer restored: own`). **Input lock ON (T-107)** for every row, OFF at the end (`[NET] Input lock OFF`).
+  Practice machine in Set mode (`PracticeDebug`). Every press came from `InputInject` (BumpStance held; PrimaryHit down / up = a Receive
+  release; SetForward down early, up on the set frame). The character was moved by client `root.CFrame` writes (the network owner).
+- **How the reject is forced:** a client teleport larger than `Net.RootTrustDistance` (14). After the machine launch, the character waits ≥ 0.5 s
+  at Q, then releases the Receive there: the ball is far away, so it arms (0.5 s). On the frame the falling ball is in the set box, the root
+  jumps to R (15.5 studs from Q, ball in the box) and the Set is released. The server's last 0.25 s of history is all at Q, so the Set is
+  refused `root_mismatch`. Two frames later the root steps 2.5 studs back toward Q (13 studs from it), so the restored Receive's claimed root
+  passes the same 14-stud check. The ball's sideways travel (≈ 41 studs/s) keeps it in the 9.2-wide slab. **`Set.BoxUp` was tuned 1.6 → 5 for
+  the row only** (TuneRequest; reset after, `[NET] Tune reset Set.BoxUp`). With the stock box, the set box sits ~2 studs above the slab. This
+  machine ball falls ≈ 54 studs/s, so it went through the slab while the 50 ms reject was still on its way (measured below).
+- **Results:**
+
+  | batch | balls | `Receive buffer cleared: own Set sent` | `Touch rejected Set: root_mismatch` | `Receive buffer restored: own Set rejected` | restored Receive fires | server |
+  |---|---|---|---|---|---|---|
+  | stock set box (BoxUp 1.6) | 8 | 8 | 8 | 8 (0.05 s after the send) | 0: `expired after 0.50 s (whiff)` | – |
+  | BoxUp 5, stay at R | 6 | 6 | 6 | 6 | 3 (0.24 s after release) | 3 × `Touch rejected Receive: root_mismatch` (harness: history still at Q) |
+  | **BoxUp 5, step to 13 studs (final)** | 6 | 6 | 6 | 6 | **4** (`entered 0.240–0.244 s after release`) | **4 × `Receive by Peter3ta`**, Reconcile 0.115–0.396 studs; 2 restored buffers expired as whiffs |
+  | control: stand at R (Set accepted) | 3 | 3 | 0 | **0** | 0 Receive sent | 3 × `Set forward by`, correction 0.000 |
+  | control: no Set (Receive only) | 2 | – | – | – | 2 / 2 (`entered 0.033 / 0.037 s`) | 2 × Receive reconciled |
+
+- **Why the stock-box rows expire:** I traced it with a temporary print in `stepBuffers` (reverted, never committed). One frame after the restore,
+  `BallRenderer:GetBallPosition()` is nil: the server path has already landed, so the drawn ball blends to its landing spot. The draw delay was
+  0.000 throughout, so this is not the R-072 delay. The real ball crossed the slab during the reject's round trip. That is the ball's speed
+  against the box gap, not a restore bug. In real play the same thing happens: a restored buffer can only catch a ball that hasn't passed yet.
+- **Not traced:** why 2 of the 6 final restored buffers expired. The ball z at the set was 0.26 / 0.94 vs −0.54…1.61 for the 4 that fired, so
+  there's no clear pattern. Most likely the ball edge misses the slab after the 2.5-stud step. Like the other whiffs, the buffer expired at its
+  normal 0.50 s.
+- **Session totals (final session):** 0 DoubleTouch / rule faults, 0 script errors. The only Receive rejections are the 3 harness
+  `root_mismatch` ones above. The `RootReport fell back to the server root after 6 bad reports` line comes from my server `PivotTo` at the
+  session start (before the lock). It is a teleport side effect, not the rows.
+- **Checks:** no `src/` / `tests/` change (only `coord/`), so no code checks are needed. `git status` clean after the debug-print revert.
+- **Harness note for later rows:** a forced own-touch reject = a client teleport > 14 studs on the send frame, then a step back inside 14
+  for any follow-up touch. A faster ball needs a raised box (live Tune), because the round trip is ~50 ms in Play Solo. Claim released.
