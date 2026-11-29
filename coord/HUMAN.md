@@ -284,3 +284,9 @@
 - (Architect, 9:33 AM Nov 29) ✅ **Roblox test server works.** After your key fix, the first live test passed on Roblox's servers (run 46290058966):
   the game loaded, ran a full bots-only rally, and scored. One limit: Roblox physics doesn't run in these tests, so they check game logic
   and bots only. Feel / physics tests still happen in Studio.
+- (Architect, 10:12 AM Nov 29) **You approved GitHub sweeps.** The coders' tool still blocks the command until one settings file says so. When you're
+  back: open `.claude/settings.json` in each project-net folder (A, B, C) and add these two lines to the `"allow"` list, next to `"Bash(gh run:*)"`:
+  `"Bash(gh workflow:*)",` and `"Bash(lune run tools/sim_sweep --gha:*)",`. Until then I start those GitHub runs myself when a coder needs one.
+- (Architect, 10:12 AM Nov 29) **Bot limits: removed, kept on file (T-116).** Bots in matches, sims and tuning run with no reaction delay,
+  simulated ping, serve wobble or glide-read error. One switch (`Bot.HumanLimits`) brings them all back. **Practice opponents stay at 60 %** so
+  your own testing still works, and nothing about how your inputs are judged changes. Say so if you want practice opponents perfect too.
