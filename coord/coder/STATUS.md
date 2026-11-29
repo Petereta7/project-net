@@ -10748,7 +10748,7 @@ slightly early, and gameplay doesn't change.
 - **Studio:** none (the spec says no Studio row).
 - **Next for A:** R-101's 20-serve Studio row once B lands it. Claim released.
 
-### R-102 FIXED @ 23bf315 (2746c5f before the rebases onto A's R-095 and R-090; check_all re-run on the final rebased tree: PASS all 5, 1363 passed = the plain count, fingerprint 491eb7e2ffef; bot_tune champion on a fixed validation set; + X-010 results @ 978ca86) (Coder C)
+### R-102 FIXED @ e7b8f98 (23bf315 before a coordination-only rebase onto the Architect a832635, same tree under src / tests / tools; 2746c5f before the rebases onto A's R-095 and R-090; check_all re-run on the final rebased tree: PASS all 5, 1363 passed = the plain count, fingerprint 491eb7e2ffef; bot_tune champion on a fixed validation set; + X-010 results @ 978ca86) (Coder C)
 - **Bot files untouched.** Only `tests/BotTune.luau`, its spec and `tools/bot_tune.luau` changed. Old saved states load: a state without
   `validate` gets the defaults.
 - **Built as specified:**
