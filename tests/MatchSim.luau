@@ -1804,6 +1804,7 @@ local function planAdapterOf(sim: Sim): BotDriver.PlanAdapter
 				rng = sim.rng,
 				difficulty = level(sim),
 				attackPhase = sim.opts.gridPhase,
+				blockAudit = if sim.events then {} else nil, -- T-090 part 9c
 			}
 		end,
 		level = function(_team: string): number
@@ -1812,6 +1813,18 @@ local function planAdapterOf(sim: Sim): BotDriver.PlanAdapter
 		ready = ready,
 		planned = function(team: string, w: BotBrain.World, tasks: { [number]: Task })
 			backupPlan(sim, w, team, tasks)
+			local audit = w.blockAudit
+			if audit and audit.team then
+				-- T-090 part 9c: the block search's audit of this set (recording only).
+				emit(sim, "blockplan", {
+					team = audit.team,
+					went = audit.went,
+					kinds = audit.kinds,
+					value = audit.value,
+					noTry = audit.noTry,
+					lanes = audit.lanes,
+				})
+			end
 		end,
 		stillpoint = function(id: number, task: Task)
 			local chance = sim.opts.stillpointChance

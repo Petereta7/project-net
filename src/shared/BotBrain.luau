@@ -256,6 +256,7 @@ export type World = {
 	difficulty: number?, -- T-083: 0..1 (nil = Tune "Bot.Difficulty", Config.Bot.Difficulty)
 	attackPhase: number?, -- T-090 part 7: our hitter's planAttack grid offset (s; MatchSim robustness row, nil = 0)
 	prev: { [number]: Task }?, -- R-070: each bot's task before this plan (nil = none: no sticky intercepts)
+	blockAudit: { [string]: any }?, -- T-090 part 9c: if given, assign writes the block search's audit here (sim log)
 }
 
 local function speedOf(b: BotView): number
@@ -1216,6 +1217,238 @@ function BotBrain.reaimDelay(d: number): number
 	return BotBrain.reaction(d) + Tune.get("Bot.VirtualLatency")
 end
 
+-- T-090 part 9c ------------------------------------------------------------------------------------------------------
+
+-- One of the hitter's lanes as the block sees it: where (Z, Y) and when its spike crosses the net plane, and its share
+-- of the read's lane mass.
+export type BlockLane = { z: number, y: number, t: number, p: number }
+
+-- A blocker's jump option: its root spot, take-off, charge, the share of the lanes it takes away (marginal on the
+-- lanes already covered) and its kind ("plan" = the read's charge and take-off, "peak" = uncharged, peaking at the
+-- crossing, "late" = uncharged, taking off on arrival, still rising at the crossing).
+export type BlockOption = { spot: Vector3, jumpAt: number, charge: number, value: number, kind: string }
+
+-- The hitter's lanes on the read `pa` (the set `traj`): a straight spike at the read's speed from the read's contact
+-- at tc - spread, tc and tc + spread (inside (now, untilT)) to every Bot.ReadCell target cell, kept if it crosses the
+-- net plane above the net. Every lane has the same share (sum 1): the hitter's lane odds before any block or defender.
+function BotBrain.blockLanes(
+	traj: Trajectory.Trajectory,
+	pa: PredictedAttack,
+	now: number,
+	untilT: number
+): { BlockLane }
+	local lanes: { BlockLane } = {}
+	local hitterSide = pa.hitter.side
+	local cells = BotTeam.targetCells(hitterSide, Config.Bot.ReadCell)
+	local times: { number } = if pa.spread > 1e-6
+		then { pa.tc - pa.spread, pa.tc, pa.tc + pa.spread }
+		else { pa.tc }
+	local netTop = Config.Court.NetHeight + Config.Ball.Diameter / 2
+	for _, t in times do
+		if t > now and t < untilT then
+			local c = Trajectory.positionAt(traj, t)
+			for _, cell in cells do
+				local path = TouchMath.buildSpikeTo(c, cell, pa.speedPower, hitterSide, t)
+				local tX = if path then Trajectory.planeCrossTime(path, "X", 0) else nil
+				if path and tX then
+					local x = Trajectory.positionAt(path, tX)
+					if x.Y >= netTop then
+						table.insert(lanes, { z = x.Z, y = x.Y, t = tX, p = 0 })
+					end
+				end
+			end
+		end
+	end
+	for _, l in lanes do
+		l.p = 1 / #lanes
+	end
+	return lanes
+end
+
+-- The top (Y) of a standing block box `tau` s after a take-off at `charge` (nil = on the ground or landed).
+function BotBrain.blockTopAt(charge: number, tau: number): number?
+	local vy = BotBrain.launchVy(charge, false)
+	if tau < 0 or tau > BotBrain.airTime(vy) then
+		return nil
+	end
+	return BotBrain.STANDING_Y + Config.Block.BoxUp + Config.Block.Height / 2 + BotBrain.rise(vy, tau)
+end
+
+-- The share of `lanes` (indices `idx`, nil = all) a block box at net Z `z`, from a take-off at `jumpAt` with `charge`,
+-- takes away: lanes crossing inside its Z span (Block.Width + the ball) with the whole ball below the box top's wipe
+-- band (Spike.WipeBandHeight) at their crossing time count +share (a real block); lanes that only reach the band or
+-- skim the top (up to a ball radius over it) are wiped on (often out off the hands) and count +share x
+-- Bot.BlockWipeShare (1 = like a real block: the hitter avoids them too). `covered` lanes (met by an earlier box) are skipped; `mark` = also mark the ones it meets covered.
+function BotBrain.blockLaneValue(
+	lanes: { BlockLane },
+	idx: { number }?,
+	z: number,
+	jumpAt: number,
+	charge: number,
+	covered: { [number]: boolean }?,
+	mark: boolean?
+): number
+	local half = Config.Block.Width / 2 + Config.Ball.Diameter / 2
+	local r = Config.Ball.Diameter / 2
+	local sum = 0
+	local function one(i: number)
+		local l = lanes[i]
+		if (covered and covered[i]) or math.abs(l.z - z) > half then
+			return
+		end
+		local top = BotBrain.blockTopAt(charge, l.t - jumpAt)
+		if not top or l.y > top + r then
+			return
+		end
+		if l.y + r <= top - Config.Spike.WipeBandHeight then
+			sum += l.p
+		else
+			sum += l.p * Tune.get("Bot.BlockWipeShare")
+		end
+		if mark and covered then
+			covered[i] = true
+		end
+	end
+	if idx then
+		for _, i in idx do
+			one(i)
+		end
+	else
+		for i = 1, #lanes do
+			one(i)
+		end
+	end
+	return sum
+end
+
+-- The best jump option for a bot arriving at block spot `spot` at `arriveAt` (absolute), on the plan `bp` (its charge
+-- and take-off, its crossing time), now `now` (a take-off must be after it, `dt` = one frame): "plan" if it is there by
+-- the plan's charge start, "peak" (uncharged, peaking at the crossing) if there by that take-off, "late" (uncharged,
+-- on arrival) if that is still before the crossing. Ties keep the earlier kind. nil = none reachable.
+function BotBrain.bestBlockOption(
+	lanes: { BlockLane },
+	idx: { number }?,
+	spot: Vector3,
+	arriveAt: number,
+	bp: BlockPlan,
+	now: number,
+	dt: number,
+	covered: { [number]: boolean }?
+): BlockOption?
+	local best: BlockOption? = nil
+	local function try(jumpAt: number, charge: number, kind: string)
+		local v = BotBrain.blockLaneValue(lanes, idx, spot.Z, jumpAt, charge, covered, false)
+		if not best or v > best.value + 1e-9 then
+			best = { spot = spot, jumpAt = jumpAt, charge = charge, value = v, kind = kind }
+		end
+	end
+	local ct = Tune.get("Jump.ChargeTime")
+	local planStart = bp.jumpAt - bp.charge * ct
+	if planStart > now and arriveAt <= planStart then
+		try(bp.jumpAt, bp.charge, "plan")
+	end
+	local peakAt = bp.crossAt - BotBrain.apexTime(BotBrain.launchVy(0, false))
+	if bp.charge > 0 and peakAt > now and arriveAt <= peakAt then
+		try(peakAt, 0, "peak")
+	end
+	local lateAt = math.max(arriveAt, now + dt)
+	if lateAt > peakAt and lateAt < bp.crossAt then
+		try(lateAt, 0, "late")
+	end
+	return best
+end
+
+-- T-090 part 9c: the greedy block-spot search. Each round, every eligible front-row bot (grounded, not busy, not used)
+-- scores the read's ideal spot and every Bot.BlockSpotStep along the net (X = side x 1.5) by its best option's
+-- marginal lane share (bestBlockOption on the lanes not yet covered); the best (bot, option) goes up if it is worth
+-- >= Bot.MinBlockValue, its lanes are covered, and the next round looks for the next blocker (up to `maxN`). Ties: the
+-- ideal spot first, then the grid from -Z, bots nearest the ideal spot first. Returns the chosen options by bot id (in
+-- order) and, per eligible bot that stayed down, its best option's marginal value after the search (`leftValue`).
+-- `forced` (the audit of part 7's blocks): those picks go up first (their values filled in) and nothing else is picked.
+type BlockPick = { b: BotView, o: BlockOption }
+
+local function searchBlock(
+	w: World,
+	mine: { BotView },
+	six: boolean,
+	bp: BlockPlan,
+	lanes: { BlockLane },
+	side: number,
+	maxN: number,
+	forced: { BlockPick }?
+): ({ BlockPick }, { [number]: number })
+	local hw = Court.halfWidth() - 1
+	local step = Config.Bot.BlockSpotStep
+	local zs: { number } = { math.clamp(bp.spot.Z, -hw, hw) }
+	local n = math.floor(2 * hw / step + 1e-6)
+	for i = 0, n do
+		table.insert(zs, -hw + i * step)
+	end
+	local half = Config.Block.Width / 2 + Config.Ball.Diameter / 2
+	local idxs: { { number } } = {}
+	for k, z in zs do
+		local idx = {}
+		for i, l in lanes do
+			if math.abs(l.z - z) <= half then
+				table.insert(idx, i)
+			end
+		end
+		idxs[k] = idx
+	end
+	local eligible: { BotView } = {}
+	for _, b in nearestFirst(mine, bp.spot) do
+		if (not six or BotTeam.isFront(positionOf(b))) and not b.airborne and not b.busy then
+			table.insert(eligible, b)
+		end
+	end
+	local reaction = reactionOf(w)
+	local covered: { [number]: boolean } = {}
+	local used: { [number]: boolean } = {}
+	local picks: { BlockPick } = {}
+	local leftValue: { [number]: number } = {}
+	local minV = Tune.get("Bot.MinBlockValue")
+	local pre: { BlockPick } = forced or {}
+	for _, pk in pre do
+		local o = pk.o
+		o.value = BotBrain.blockLaneValue(lanes, nil, o.spot.Z, o.jumpAt, o.charge, covered, true)
+		used[pk.b.id] = true
+		table.insert(picks, pk)
+	end
+	while true do
+		local best: BlockPick? = nil
+		for _, b in eligible do
+			if used[b.id] then
+				continue
+			end
+			local mineBest: BlockOption? = nil
+			for k, z in zs do
+				if #idxs[k] == 0 then
+					continue
+				end
+				local spot = Vector3.new(side * 1.5, BotBrain.STANDING_Y, z)
+				local arriveAt = w.now + reaction + flatDist(b.pos, spot) / speedOf(b)
+				local o = BotBrain.bestBlockOption(lanes, idxs[k], spot, arriveAt, bp, w.now, w.dt, covered)
+				if o and (not mineBest or o.value > mineBest.value + 1e-9) then
+					mineBest = o
+				end
+			end
+			leftValue[b.id] = if mineBest then mineBest.value else 0
+			if mineBest and (not best or mineBest.value > best.o.value + 1e-9) then
+				best = { b = b, o = mineBest }
+			end
+		end
+		if forced or not best or best.o.value < minV or #picks >= maxN then
+			break
+		end
+		local pick = best :: BlockPick
+		used[pick.b.id] = true
+		leftValue[pick.b.id] = nil
+		BotBrain.blockLaneValue(lanes, nil, pick.o.spot.Z, pick.o.jumpAt, pick.o.charge, covered, true)
+		table.insert(picks, pick)
+	end
+	return picks, leftValue
+end
+
 -- Returns the committed block (T-090: BotTeam.BlockView per blocker) and the read of the attack (nil = none).
 local function assignBlock(
 	w: World,
@@ -1229,8 +1462,36 @@ local function assignBlock(
 	local pa = predictedAttack(w, team, untilT)
 	local bp = if pa and #pa.window > 0 then BotBrain.blockPlanWindow(pa.window, side) else nil
 	local views: { BotTeam.BlockView } = {}
+	local audit = w.blockAudit
+	local mode = Tune.get("Bot.PartialBlock")
+	local lanes = if pa
+			and bp
+			and (mode > 0 or audit)
+		then BotBrain.blockLanes(w.traj, pa, w.now, untilT)
+		else nil
+	local maxN = if six then Config.Bot.MaxBlockers else 1
+	-- T-090 part 9c: the searched blocks (a late jump's box top is the one it has at the crossing).
+	local function searched(): ({ BotTeam.BlockView }, PredictedAttack?)
+		local picks, leftValue =
+			searchBlock(w, mine, six, bp :: BlockPlan, lanes :: { BlockLane }, side, maxN, nil)
+		for _, pk in picks do
+			local o = pk.o
+			tasks[pk.b.id] = blockTask(w, o.spot, side, o.jumpAt, o.charge)
+			local top = BotBrain.blockTopAt(o.charge, (bp :: BlockPlan).crossAt - o.jumpAt)
+				or BotBrain.blockTop(o.charge)
+			table.insert(views, { pos = o.spot, top = top })
+		end
+		if audit then
+			BotBrain.fillBlockAudit(audit, team, picks, leftValue, #(lanes :: { BlockLane }), maxN)
+		end
+		return views, pa
+	end
+	local searchable = lanes ~= nil and #lanes > 0 and bp ~= nil
+	if mode == 1 and searchable then
+		return searched()
+	end
 	local spots: { Vector3 } = {}
-	local jumpAt, charge
+	local jumpAt, charge = 0, 0
 	if bp and bp.jumpAt - bp.charge * Tune.get("Jump.ChargeTime") > w.now then
 		jumpAt, charge = bp.jumpAt, bp.charge
 		spots = BotBrain.blockSpots(bp.spot, six)
@@ -1239,16 +1500,12 @@ local function assignBlock(
 		local traj = w.traj
 		local yA = math.min(Trajectory.positionAt(traj, Trajectory.apexTime(traj)).Y - 0.5, 14.5)
 		local tA = Trajectory.timeAtHeight(traj, yA)
-		if not tA or tA >= untilT then
-			return views, pa
+		local p = if tA and tA < untilT then Trajectory.positionAt(traj, tA) else nil
+		if tA and p and math.abs(p.X) <= 10 and p.X * side < 0 then
+			table.insert(spots, Vector3.new(side * 1.5, BotBrain.STANDING_Y, math.clamp(p.Z, -26, 26)))
+			jumpAt = tA + 0.05 - BotBrain.apexTime(BotBrain.launchVy(0, false))
+			charge = 0
 		end
-		local p = Trajectory.positionAt(traj, tA)
-		if math.abs(p.X) > 10 or p.X * side >= 0 then
-			return views, pa
-		end
-		table.insert(spots, Vector3.new(side * 1.5, BotBrain.STANDING_Y, math.clamp(p.Z, -26, 26)))
-		jumpAt = tA + 0.05 - BotBrain.apexTime(BotBrain.launchVy(0, false))
-		charge = 0
 	end
 	local used: { [number]: boolean } = {}
 	for _, spot in spots do
@@ -1268,7 +1525,59 @@ local function assignBlock(
 			end
 		end
 	end
+	if mode == 2 and searchable and #views == 0 then
+		return searched() -- part 7 put nobody up: the search's partial / late block instead
+	end
+	if audit and lanes and #lanes > 0 and bp then
+		-- Part 7's blocks (or the tap block), audited by the search: what a bot that stayed down could still add.
+		local forced: { BlockPick } = {}
+		for _, b in mine do
+			local spot = if used[b.id] then tasks[b.id].goal else nil
+			if spot then
+				local o = { spot = spot, jumpAt = jumpAt, charge = charge, value = 0, kind = "plan" }
+				table.insert(forced, { b = b, o = o })
+			end
+		end
+		table.sort(forced, function(x, y)
+			return x.b.id < y.b.id
+		end)
+		local picks, leftValue = searchBlock(w, mine, six, bp, lanes, side, maxN, forced)
+		BotBrain.fillBlockAudit(audit, team, picks, leftValue, #lanes, maxN)
+	end
 	return views, pa
+end
+
+-- T-090 part 9c: the block audit (sim log): the team, how many went up and their kinds, the lane share their boxes
+-- take away (`value`), and `noTry` = a bot that stayed down could still have taken >= Bot.MinBlockValue more while
+-- the block had room (fewer than `maxN` went up).
+function BotBrain.fillBlockAudit(
+	audit: { [string]: any },
+	team: string,
+	went: { BlockPick },
+	leftValue: { [number]: number },
+	nLanes: number,
+	maxN: number
+)
+	local kinds: { string } = {}
+	local value = 0
+	for _, pk in went do
+		table.insert(kinds, pk.o.kind)
+		value += pk.o.value
+	end
+	local noTry = false
+	if #went < maxN then
+		for _, v in leftValue do
+			if v >= Tune.get("Bot.MinBlockValue") then
+				noTry = true
+			end
+		end
+	end
+	audit.team = team
+	audit.went = #went
+	audit.kinds = kinds
+	audit.value = value
+	audit.noTry = noTry
+	audit.lanes = nLanes
 end
 
 -- T-090 spec 1: while the opponents' set is in the air, every non-blocker takes a read-defence spot

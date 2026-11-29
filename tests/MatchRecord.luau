@@ -289,7 +289,8 @@ function MatchRecord.summarise(logs: { { any } }): Summary
 				table.insert(misses, row)
 			elseif ev == "rally" then
 				table.clear(tips)
-				rally = { serving = e.serving, start = e.t, touches = {}, freezes = {}, reach = {} }
+				rally =
+					{ serving = e.serving, start = e.t, touches = {}, freezes = {}, reach = {}, probe = {} }
 			elseif ev == "plan" then
 				-- R-074: backups per set / receive plan, their press, attackers taken, attackers free per set.
 				local k = if e.what == "set" then "Set" else "Receive"
@@ -306,6 +307,17 @@ function MatchRecord.summarise(logs: { { any } }): Summary
 				end
 			elseif ev == "read" then
 				inc(c, "reads")
+			elseif ev == "blockplan" then
+				-- T-090 part 9c: the block search's audit per opponents' set.
+				inc(c, "blockPlans")
+				local went = e.went or 0
+				inc(c, if went >= 2 then "blockPlan2" elseif went == 1 then "blockPlan1" else "blockPlan0")
+				for _, k in e.kinds or {} do
+					inc(c, `blockKind_{k}`)
+				end
+				if e.noTry then
+					inc(c, "blockNoTry")
+				end
 			elseif ev == "decision" and e.action == "dive" and e.params and e.params.predive then
 				inc(c, "preDives")
 			elseif ev == "decision" and e.params and e.params.defence == "tip" and e.params.goal then
@@ -370,6 +382,11 @@ function MatchRecord.summarise(logs: { { any } }): Summary
 					})
 				end
 			elseif ev == "attack" then
+				-- T-090 part 9c: the probe of the last spike (its blockers in the air at contact).
+				local last = rally and rally.touches[#rally.touches]
+				if last and last.kind == "Spike" and last.who == e.hitter then
+					rally.probe[last] = e
+				end
 				for _, d in e.defenders or {} do
 					local g = tips[d.id]
 					if g then
@@ -461,6 +478,24 @@ function MatchRecord.summarise(logs: { { any } }): Summary
 						if dug then
 							inc(c, "digs")
 						end
+						-- T-090 part 9c: attacks by blockers in the air at contact, their kills, soft blocks dug.
+						local probe = rally.probe[tch]
+						local nb = if probe then probe.jumpers or 0 else nil
+						local bucket = if nb == nil
+							then nil
+							elseif nb >= 2 then "2"
+							elseif nb == 1 then "1"
+							else "0"
+						local blockTouch = nextT ~= nil and nextT.team ~= tch.team and nextT.kind == "Block"
+						if bucket then
+							inc(c, `attacksB{bucket}`)
+						end
+						if blockTouch and not (#after == 1 and winner == nextT.team) then
+							inc(c, "softBlocks")
+							if dug then
+								inc(c, "softBlockDigs")
+							end
+						end
 						local r = rally.reach[tch]
 						local blocked = nextT ~= nil and nextT.team ~= tch.team and nextT.kind == "Block"
 						if r and not blocked then
@@ -475,6 +510,9 @@ function MatchRecord.summarise(logs: { { any } }): Summary
 						end
 						if not attackerAgain and not dug and winner == tch.team then
 							inc(c, "kills")
+							if bucket then
+								inc(c, `killsB{bucket}`)
+							end
 						elseif #after == 0 and winner ~= tch.team then
 							inc(c, "attackErrors")
 						end
@@ -625,6 +663,25 @@ function MatchRecord.report(s: Summary): { string }
 				)}`
 			)
 		end
+	end
+	if (c.blockPlans or 0) > 0 then
+		table.insert(
+			out,
+			`block (T-090 part 9c): plans {c.blockPlans} -> 0 / 1 / 2+ blockers {c.blockPlan0 or 0} / {c.blockPlan1 or 0} / {c.blockPlan2 or 0}  kinds plan {c.blockKind_plan or 0} peak {c.blockKind_peak or 0} late {c.blockKind_late or 0}  no-try {pct(
+				c.blockNoTry,
+				c.blockPlans
+			)}`
+		)
+		table.insert(
+			out,
+			`  attacks by blockers up at contact 0 / 1 / 2+: {c.attacksB0 or 0} / {c.attacksB1 or 0} / {c.attacksB2 or 0}  kill {pct(
+				c.killsB0,
+				c.attacksB0
+			)} / {pct(c.killsB1, c.attacksB1)} / {pct(c.killsB2, c.attacksB2)}  soft blocks {c.softBlocks or 0} -> dug {pct(
+				c.softBlockDigs,
+				c.softBlocks
+			)}`
+		)
 	end
 	table.insert(
 		out,

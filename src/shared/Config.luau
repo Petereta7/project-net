@@ -405,6 +405,15 @@ local Config = {
 		BlockReaimEvery = 0, -- T-090 part 9 TUNE, s between re-reads at difficulty 1 (0 = no re-read: the spot from the set's plan)
 		BlockReaimSlow = 3, -- T-090 part 9, x: the interval grows by this x (1 - Difficulty) (difficulty 0 re-reads 4x less often)
 		BlockReaimMin = 0.25, -- T-090 part 9, studs: a re-read that moves the spot less than this leaves it
+		-- T-090 part 9c (human 8:05 PM): a block that can't be perfect still goes up. Each front-row bot scores the block
+		-- spots it can reach by take-off (the read's ideal spot + every BlockSpotStep along the net; the plan's charge, an
+		-- uncharged jump at the crossing, or a late uncharged jump still rising) by the share of the hitter's lanes
+		-- (BotBrain.blockLanes) its box takes away, and goes up at the best one worth >= MinBlockValue (greedy by marginal
+		-- share, up to MaxBlockers).
+		PartialBlock = 2, -- T-090 part 9c TUNE: 2 = the search only when part 7 puts nobody up (default: measured best); 1 = the search always (measured worse: side-out +10, 242 wipe-outs); 0 = part 7 only, all or nothing
+		MinBlockValue = 0.1, -- T-090 part 9c TUNE, 0..1: the least share of the hitter's lanes a block must take away
+		BlockSpotStep = 0.5, -- T-090 part 9c, studs: spacing of the candidate block spots along the net
+		BlockWipeShare = 1, -- T-090 part 9c TUNE, x: a lane only the box's wipe band (or its top) meets counts +share x this; 1 (default) = like a real block (the hitter avoids it too); 0 (neutral) measured worse
 		-- R-075 (A-059): the defence reads the hitter from visible state only (BotBrain.readContact): a standing jump of
 		-- ReadCharge met at its apex, the first time the set is at most ReadBand above that hand; its contact-time window
 		-- is +- (ReadSpreadFloor + ReadSpreadTc x (1 - Difficulty)).
