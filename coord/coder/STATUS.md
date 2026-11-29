@@ -8309,3 +8309,32 @@ The pancake dive from the human's clip (§10.7c), offline. Gameplay is unchanged
     - The ReadMatch perf row (0.118 ms vs 0.1, the machine was busy). Re-run alone, it passes.
   - Block / Tune / Config / Payloads re-run ✅.
 - Studio: none (offline). **Part 2 (A)** is unblocked: the client sends `lean` / `leanAt` from `TouchMath.blockLeanAt`, the visualizer passes the lean to `blockBox`, the whole-body roll, then the Studio rows. Claim released. **Next for C:** A-066 tools/test_all.
+
+### A-066 — DONE @ 55dbe2b (Coder C)
+- **What:** `lune run tools/test_all` runs the full suite as 5 parallel Lune processes: `tests/run --fast`, `tests/run --slow --shard k/3`
+  (k = 1..3) and a new `tests/run --count` (loads every spec, counts the registered tests, runs none: the plain-run count, ~2 s).
+  It prints each process's summary + time and the slowest one, writes each full output to `.cache/test_all/<name>.log`, prints a failing
+  process's failure list, and exits 1 if any process fails / crashes (no `[tests]` line), any test process runs 0 tests, any process sees a
+  different suite size than the count, a spec fails to load, or **the four "passed" counts don't add up to the plain count**.
+- Pure half in `tests/TestAll.luau` (plan, `parseSummary`, `parseCount`, `judge`, `slowest`); 7 rows in `tests/TestAll.spec.luau`:
+  parsers, plan args, clean pass, **coverage rows** (a dropped test → "passed 99, plain count 100"; a test in two shards → 101; a plan missing
+  shard 3 → coverage fail; all with every process exiting 0), failing / crashed / 0-test / different-suite process, crashed count / load failure.
+- **Live run on this commit's tree (proof of the coverage check):**
+  ```
+  fast         54.4 s  exit 0  1068 passed, 0 failed, 26 not run (94 spec files)
+  slow 1/3    323.5 s  exit 0  9 passed, 0 failed, 1085 not run (94 spec files)
+  slow 2/3    194.3 s  exit 0  9 passed, 0 failed, 1085 not run (94 spec files)
+  slow 3/3    153.5 s  exit 0  8 passed, 0 failed, 1086 not run (94 spec files)
+  count      1094 tests registered in 94 spec files
+  test_all: slowest process slow 1/3 323.5 s, wall 323.6 s
+  test_all: PASS  1094 passed = the plain count
+  ```
+  1068 + 9 + 9 + 8 = 1094 = `tests/run --count`. Wall 5.4 min (other coders' loops running on the same box) vs ~7 min serial.
+- **Note:** shard 1/3 is the long pole (323 s vs 154–194 s): the round-robin `--shard` split (T-093) isn't time-balanced, so the 9 slow tests
+  it gets happen to be the heavy ones. A time-balanced split (by the `--times` table) would bring the wall near ~230 s; not in A-066's scope,
+  proposing it as a small follow-up if wanted. Mutation: checked through the pure rows (a missing shard / dropped / doubled test fails
+  `judge`), not by a second 5-min live run.
+- `sim_sweep`'s "tests running" warning already matches test_all's children (`tests[/\]run` in their command lines). CLAUDE.md is not
+  mine to edit; per A-066 `lune run tools/test_all` now satisfies the pre-commit `lune run tests/run` for all three coders.
+- Checks: stylua --check src tests ✅, selene src ✅ (0/0/0), `lune run tools/test_all` ✅ (1094 = plain count), rojo build ✅, tools/analyze.sh ✅.
+- Studio: none (tooling only). Claim released. **Next for C:** T-102 serve with intent.
