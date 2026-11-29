@@ -342,6 +342,12 @@ export type DigReach = { best: number?, slack: number, tti: number, flight: numb
 
 type Sample = { t: number, p: Vector3 }
 
+-- R-094: a ball a bot may play is on our side (`side` = our court's X sign) and clear of the net plane by its radius
+-- (closer, it is touching the net). BotBrain.receiveIntercept and missAudit use this one rule.
+function BotTeam.netPlayable(p: Vector3, side: number): boolean
+	return p.X * side > Config.Ball.Diameter / 2
+end
+
 -- The low part of a path (from its descent through INTERCEPT_Y to the landing): n + 1 samples.
 local function lowSamples(traj: Trajectory.Trajectory, flight: number, n: number): { Sample }
 	local tEnd = traj.t0 + flight
@@ -581,7 +587,15 @@ function BotTeam.missAudit(
 	presses: { [number]: { AuditPress } },
 	frame: number
 ): Miss
-	local pts = lowSamples(traj, landing.t - traj.t0, 6)
+	-- R-094: only samples a bot may play (BotTeam.netPlayable on the landing's side, as the planner's intercept): a ball
+	-- touching the net isn't reachable, one just clear of it is
+	local side = if landing.pos.X >= 0 then 1 else -1
+	local pts = {}
+	for _, smp in lowSamples(traj, landing.t - traj.t0, 6) do
+		if BotTeam.netPlayable(smp.p, side) then
+			table.insert(pts, smp)
+		end
+	end
 	local closest: AuditDefender? = nil
 	local closestSlack = -math.huge
 	local pick: Miss? = nil

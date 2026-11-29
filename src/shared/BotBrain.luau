@@ -799,6 +799,44 @@ function BotBrain.receiveRoot(p: Vector3, from: Vector3, facing: Vector3, margin
 	return Vector3.new(root.X, BotBrain.STANDING_Y, root.Z)
 end
 
+-- R-094: whether the receive box of a root at `root` facing `facing` holds the ball centre `p` with `margin` to spare
+-- (receiveRoot's own test).
+function BotBrain.receiveHolds(p: Vector3, root: Vector3, facing: Vector3, margin: number): boolean
+	local f = TouchMath.flatUnit(facing) or Vector3.xAxis
+	local r0 = Vector3.new(root.X, BotBrain.STANDING_Y, root.Z)
+	local box, size = TouchMath.receiveBox(CFrame.new(r0, r0 + f), 1)
+	local half = size / 2 + Vector3.one * (Config.Ball.Diameter / 2 - margin)
+	local l = box:PointToObjectSpace(p)
+	return math.abs(l.X) <= half.X + 1e-9
+		and math.abs(l.Y) <= half.Y + 1e-9
+		and math.abs(l.Z) <= half.Z + 1e-9
+end
+
+-- R-094: a ball a bot may play is on our side (`side` = our court's X sign) and clear of the net plane by its radius
+-- (closer, it is touching the net). The planner's intercept and the miss audit (BotTeam.missAudit) use this one rule.
+function BotBrain.netPlayable(p: Vector3, side: number): boolean
+	return BotTeam.netPlayable(p, side)
+end
+
+-- R-094: the root that plays `p` kept >= NET_CLEAR off the net: `root` as it is when it already is; else moved straight
+-- back to NET_CLEAR, kept only if that box still holds the ball with `margin` (receiveHolds). nil = refused.
+function BotBrain.netClampRoot(
+	root: Vector3,
+	p: Vector3,
+	facing: Vector3,
+	margin: number,
+	side: number
+): Vector3?
+	if root.X * side >= BotBrain.NET_CLEAR then
+		return root
+	end
+	local clamped = Vector3.new(side * BotBrain.NET_CLEAR, root.Y, root.Z)
+	if BotBrain.receiveHolds(p, clamped, facing, margin) then
+		return clamped
+	end
+	return nil
+end
+
 export type Intercept = { t: number, ball: Vector3, root: Vector3, cost: number }
 
 BotBrain.INTERCEPT_STEP = 1 / 60 -- s between the receive intercept's samples of the ball's path
@@ -806,8 +844,9 @@ BotBrain.INTERCEPT_STEP = 1 / 60 -- s between the receive intercept's samples of
 -- R-063 fix 1: the earliest receive a bot starting at `from` can make. Samples the ball's descent every
 -- INTERCEPT_STEP from now + REACTION (as the old exact point) to `untilT` or the floor contact; for each in-box-band sample
 -- the nearest root (BotBrain.receiveRoot, facing `target` from the ball as receiveTask does, Bot.ReceiveBoxMargin)
--- on our side (`side`, root and ball >= 1 stud off the net, inside the court + 8). The first whose `costOf(root)`
--- (s from now) is <= t - 0.1 - now (receiveTask's goalAt) wins. nil = none.
+-- on our side (`side`, inside the court + 8; R-094: the ball only clear of the net plane by its radius, the root
+-- kept >= NET_CLEAR by BotBrain.netClampRoot). The first whose `costOf(root)` (s from now) is <= t - 0.1 - now
+-- (receiveTask's goalAt) wins. nil = none.
 function BotBrain.receiveIntercept(
 	traj: Trajectory.Trajectory,
 	from: Vector3,
@@ -834,10 +873,11 @@ function BotBrain.receiveIntercept(
 		end
 		local descending = p.Y < prevY
 		prevY = p.Y
-		if descending and p.X * side >= 1 and math.abs(p.X) <= hl and math.abs(p.Z) <= hw then
+		if descending and BotBrain.netPlayable(p, side) and math.abs(p.X) <= hl and math.abs(p.Z) <= hw then
 			local facing = TouchMath.flatUnit(flat(target) - flat(p)) or BotBrain.netFacing(side)
 			local root = BotBrain.receiveRoot(p, from, facing, margin)
-			if root and root.X * side >= 1 and math.abs(root.X) <= hl and math.abs(root.Z) <= hw then
+			root = if root then BotBrain.netClampRoot(root, p, facing, margin, side) else nil
+			if root and math.abs(root.X) <= hl and math.abs(root.Z) <= hw then
 				local cost = costOf(root)
 				if cost <= t - 0.1 - now then
 					return { t = t, ball = p, root = root, cost = cost }
