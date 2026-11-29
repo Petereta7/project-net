@@ -23,13 +23,15 @@
 --   * R-101 Bot.ReceiveFrontBias (default 1): receiveRoot's `bias` puts the ball `bias` in front of the root along the
 --     facing (sideways move unchanged), clamped to the box; bias 0 / nil = the nearest root, bit-identical on a 200-point
 --     grid. receiveIntercept keeps a makeable back-of-body sample only as the fallback and waits up to
---     BotBrain.RECEIVE_FRONT_WAIT for one with the ball in front (the earliest in-band sample of a serve is the top of the
+--     Bot.ReceiveFrontWait (A-091 TUNE, 0.15 s) for one with the ball in front (the earliest in-band sample of a serve is the top of the
 --     band, which only the tilted box's high back edge holds). 60 seeded serves: in front 0 / 60 at bias 0 -> 60 / 60 at
 --     bias 1, none lost. The earliest-sample and side-ball rows pin bias 0 (today's rule).
 -- Mutation check (run once, reverted): receiveRoot returning the ball's flat point makes the side-ball row fail.
 -- R-101 mutations (run once, reverted): `c` back to clamp(0, ...) fails the pure-root row and the side-ball row's
 -- bias 1 check (the 60 serves still reach 54 / 60 through the wait alone); no wait (return the first makeable sample)
 -- fails the 60-serve row (0 / 60) and the wait row.
+-- A-091: Bot.ReceiveFrontWait 0 at bias 1 = 0 / 60 in front (the earliest sample), the same serves played as bias 0.
+-- A-091 mutation (run once, reverted): receiveIntercept ignoring the TUNE (a fixed 0.15 wait) fails the wait-0 row (60 in front).
 -- R-094 mutations (run once, reverted): the old ball gate `p.X * side >= 1` in receiveIntercept fails the 0.8 row;
 -- dropping netClampRoot there fails it too (the start at x 0.3); no netPlayable in missAudit fails the audit row.
 -- R-097 mutation (run once, reverted): netPlayable back to R-094's `> Ball.Diameter / 2` fails A's batch row (x 0.5 /
@@ -693,9 +695,12 @@ return function(test)
 	-- 60 seeded serves onto side A (x > 0): from behind the far baseline, landing anywhere in our half; the receiver is
 	-- the nearest serve-receive spot (Config.Bot.Formations.Receive), facing the setter target as receiveTask does.
 	-- Returns the planned contacts' forward offsets (ball - root along the facing; nil = unplayed) per serve.
-	local function serveOffsets(bias: number): { number | false }
-		local was = Tune.get("Bot.ReceiveFrontBias")
+	local function serveOffsets(bias: number, wait: number?): { number | false }
+		local was, waitWas = Tune.get("Bot.ReceiveFrontBias"), Tune.get("Bot.ReceiveFrontWait")
 		Tune.set("Bot.ReceiveFrontBias", bias)
+		if wait then
+			Tune.set("Bot.ReceiveFrontWait", wait)
+		end
 		local setter = BotTeam.setterTarget(SIDE)
 		local spots: { Vector3 } = {}
 		for _, f in Config.Bot.Formations.Receive do
@@ -727,6 +732,7 @@ return function(test)
 			out[i] = if ic then flat(ic.ball - ic.root):Dot(facingFor(ic.ball, setter)) else false
 		end
 		Tune.set("Bot.ReceiveFrontBias", was)
+		Tune.set("Bot.ReceiveFrontWait", waitWas)
 		return out
 	end
 
@@ -758,12 +764,35 @@ return function(test)
 	)
 
 	test(
-		"R-101 the biased intercept: ball in front, or no makeable front sample within RECEIVE_FRONT_WAIT of the earliest",
+		"A-091 Bot.ReceiveFrontWait 0 at bias 1 takes the earliest makeable sample: 0 / 60 in front, none lost",
+		function()
+			expect.equal(Config.Bot.ReceiveFrontWait, 0.15)
+			expect.equal(Tune.get("Bot.ReceiveFrontWait"), 0.15)
+			local base, noWait = serveOffsets(0), serveOffsets(1, 0)
+			local played, front = 0, 0
+			for i = 1, 60 do
+				expect.equal(noWait[i] ~= false, base[i] ~= false, `serve {i}: played the same as bias 0`)
+				if noWait[i] ~= false then
+					played += 1
+					if (noWait[i] :: number) >= 0 then
+						front += 1
+					end
+				end
+			end
+			print(`[A-091] wait 0 at bias 1: played {played} / 60, fwd >= 0 {front}`)
+			expect.truthy(played >= 45, `enough played serves ({played})`)
+			expect.equal(front, 0, "no wait: every serve is taken at the earliest (behind-the-body) sample")
+			expect.equal(Tune.get("Bot.ReceiveFrontWait"), 0.15, "restored")
+		end
+	)
+
+	test(
+		"R-101 the biased intercept: ball in front, or no makeable front sample within Bot.ReceiveFrontWait of the earliest",
 		function()
 			local margin = Tune.get("Bot.ReceiveBoxMargin")
 			local bias = Tune.get("Bot.ReceiveFrontBias")
 			local step = BotBrain.INTERCEPT_STEP
-			local wait = BotBrain.RECEIVE_FRONT_WAIT
+			local wait = Tune.get("Bot.ReceiveFrontWait")
 			local front, back, checked = 0, 0, 0
 			for _, startZ in { -12, -4, 0, 6, 14 } do
 				for _, landZ in { -10, 0, 9 } do

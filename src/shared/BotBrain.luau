@@ -949,8 +949,6 @@ end
 
 export type Intercept = { t: number, ball: Vector3, root: Vector3, cost: number }
 
-BotBrain.RECEIVE_FRONT_WAIT = 0.15 -- R-101: s a receive may wait past the earliest makeable sample for the ball in front
-
 BotBrain.INTERCEPT_STEP = 1 / 60 -- s between the receive intercept's samples of the ball's path
 
 -- R-063 fix 1: the earliest receive a bot starting at `from` can make. Samples the ball's descent every
@@ -963,7 +961,7 @@ BotBrain.INTERCEPT_STEP = 1 / 60 -- s between the receive intercept's samples of
 -- `bias`), then the nearest root for the same sample, so a preference never loses a reachable ball. The box is tilted
 -- back edge high, so on a serve the earliest in-band sample is the top of the band, where only the back edge holds the
 -- ball (behind the body, whatever the root). So a makeable sample with the ball behind the root (forward offset < 0)
--- is kept as the fallback while the scan looks up to RECEIVE_FRONT_WAIT s further for one with the ball in front
+-- is kept as the fallback while the scan looks up to Bot.ReceiveFrontWait s (A-091 TUNE) further for one with the ball in front
 -- (offset >= 0); none → the fallback (the earliest makeable, as at bias 0). Bias 0 = the earliest makeable nearest root.
 function BotBrain.receiveIntercept(
 	traj: Trajectory.Trajectory,
@@ -976,6 +974,7 @@ function BotBrain.receiveIntercept(
 ): Intercept?
 	local margin = Tune.get("Bot.ReceiveBoxMargin")
 	local bias = Tune.get("Bot.ReceiveFrontBias")
+	local frontWait = Tune.get("Bot.ReceiveFrontWait")
 	local step = BotBrain.INTERCEPT_STEP
 	local hl, hw = Court.halfLength() + 8, Court.halfWidth() + 8
 	local floorY = BallSim.floorContactY()
@@ -991,7 +990,7 @@ function BotBrain.receiveIntercept(
 		if p.Y < floorY then
 			return fallback
 		end
-		if fallback and t > fallback.t + BotBrain.RECEIVE_FRONT_WAIT + 1e-9 then
+		if fallback and t > fallback.t + frontWait + 1e-9 then
 			return fallback
 		end
 		local descending = p.Y < prevY
