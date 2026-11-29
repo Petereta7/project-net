@@ -8310,7 +8310,7 @@ The pancake dive from the human's clip (§10.7c), offline. Gameplay is unchanged
   - Block / Tune / Config / Payloads re-run ✅.
 - Studio: none (offline). **Part 2 (A)** is unblocked: the client sends `lean` / `leanAt` from `TouchMath.blockLeanAt`, the visualizer passes the lean to `blockBox`, the whole-body roll, then the Studio rows. Claim released. **Next for C:** A-066 tools/test_all.
 
-### A-066 — DONE @ 55dbe2b (Coder C)
+### A-066 — DONE @ 46ec3d6 (Coder C)
 - **What:** `lune run tools/test_all` runs the full suite as 5 parallel Lune processes: `tests/run --fast`, `tests/run --slow --shard k/3`
   (k = 1..3) and a new `tests/run --count` (loads every spec, counts the registered tests, runs none: the plain-run count, ~2 s).
   It prints each process's summary + time and the slowest one, writes each full output to `.cache/test_all/<name>.log`, prints a failing
