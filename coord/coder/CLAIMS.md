@@ -135,3 +135,4 @@ T-108 part 1 (BotParams ranges + refusal, Tune.withOverrides scoped per-team ove
 T-090 part 9d (seal the line: pin blocker outside-hand box over the line lane, line-side back defender shifts to cross; 4-phase sweep + pin-line cells) claimed by B @ 2026-11-28 20:47 PST
 T-108 part 2 (CRN: sim.rng split into per-purpose streams reseeded per rally; MatchSim per-team Tune.withOverrides call sites; isolation + same-hash rows, shared-rng mutation) claimed by C @ 2026-11-28 20:52 local
 T-109 part 1 (block lean: Block.LeanAngle TUNE, TouchMath.blockBox lean roll about facing axis, deflection unchanged, held side in Block payload validated + rewound to contact time, rows + mutations) claimed by C @ 2026-11-28 21:09 local
+T-096 part 2 (set client: hold F / R to charge, release to set, buffered release, charge bar, diving-set input, InputWindows rows, Studio feel Pass) claimed by A @ 2026-11-28 21:23 local
