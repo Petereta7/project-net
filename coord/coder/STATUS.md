@@ -10061,3 +10061,34 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
 - **Console:** 0 touch / Block / Dive rejections, 0 script errors in the session (Studio's own HTTP 403 telemetry lines only).
   **Checks:** no `src/` change; stylua ok, selene 0 errors / 0 warnings / 0 parse errors, rojo build ok.
 - **Next for A:** R-095's ≥ 20-glide row once B lands it; this row again after B looks at the x 0.8 case. Claim released.
+### R-086 — FIXED @ a25cd2c (2cd4100 before a coordination-only rebase; same tree under src / tests; own re-touch guard: a double press on our own touch is refused `own_touch`, not a DoubleTouch fault) (Coder C)
+- **Shared rule:** `TouchMath.ownRetouch(liveKind, liveToucher, requester, kind, t, t0, guard?)` → true when the live ball is the requester's
+  own touch and `0 <= t − t0 < Net.OwnRetouchGuard` (new **0.15 s**, `Config.Net`, comment "R-086"; Net.* stays out of TuneList per T-038).
+  Exempt: a **Block** request, a **Serve** (own toss), and a live **Block / Toss / JumpToss** (a touch after your own block is legal; a toss
+  isn't a touch). `t < t0` returns false (that is `stale`'s job).
+- **Server:** `TouchService.onTouchRequest` checks it right after the toss rule, before the kind dispatch, so it covers Receive / Set /
+  Spike / Feint / Dive in one place: `reject(..., "own_touch")` (TouchRejected; no AddTouch, no stamina, no Rules call) and a log line
+  `[NET] <kind> by <name> refused: own touch x.xxx s ago (R-086)`. Bots go through the same path (`HandleRequest`); they never double-press,
+  and MatchSim is not touched (sim hash unchanged by construction). Header + `Types.TouchRejectedPayload` reason list updated.
+- **Client:** `ActionController.ownTouchDrop(kind, clientTime)` (same helper on the drawn track: kind / toucher / t0 after our own
+  `Predict`) → `[NET] <kind> dropped: own touch x.xxx s ago`. Checked in `releaseSet` / `releaseReceive` / `releaseSpike` **before** the box
+  test, so the press is neither fired nor armed (the spike swing pose isn't played either), and at the top of `fireReceive` / `fireSet` /
+  `fireSpike`, which covers the buffered fires (e.g. an armed set firing the frame after our receive). Dive is server-guarded only (its
+  client fire is automatic, not a press).
+- **Note:** the guard is unconditional, also in 1v1 (where Rules allows your own re-touch): a 1v1 set-to-self followed by a spike less than
+  0.15 s later is refused. That is a press inside ~9 frames of the set, so I read it as the spec's intent; say if 1v1 should skip it.
+- **Rows (`tests/OwnRetouch.spec`, 3 fast tests):**
+  - table: same / other player × dt 0, 1, 3, 9 frames at 30 / 60 / 144 fps × Receive / Set / Spike / Feint / Dive; Block / Serve exempt;
+    live Block / Toss / JumpToss / none exempt; edges at a realistic t0 (guard − 1 ms refused, + 1 ms allowed, before t0 false, guard 0 off).
+  - server row: `onTouchRequest`'s order mirrored on the real helpers (toss rule → own_touch → touch window → set sweep → `Rules.applyTouch`;
+    the service itself needs Roblox): a teammate's pass, our set, then a second Set request 1 / 2 / 3 frames later at lag 0 → `ok`, then
+    `own_touch`, rally touches 2, no fault.
+  - client row: `releaseSet`'s order (ownTouchDrop → set box → fire / arm) frame by frame: F, then F again 1 / 2 / 3 frames later at
+    30 / 60 / 144 fps (tap set straight up) → exactly one request + prediction, the second press dropped.
+  - **mutation:** guard 0 → the server row's second set passes every other check and Rules faults `DoubleTouch` (the review's bug,
+    reproduced), and the client re-fires in ≥ 6 / 9 rows. Separately, `ownRetouch` patched to `return false` fails all 3 tests; restored.
+  - Found and fixed in my own test while mutating: `for _, g in { nil, 0 }` skips the nil entry, so the default-guard branch first never
+    ran; now a −1 sentinel.
+- **Checks:** `tools/check_all` PASS all 5 (stylua, selene, analyze, test_all 1288 = the plain count, rojo build); fingerprint 52eee942ae2a (on 2cd4100, same src / tests tree).
+- **Owed (lane A):** the Studio row from the review, in A's next session that uses the human's character with the **input lock ON (T-107)**:
+  set at the machine, double-tap F → one Set, a `[NET] Set dropped: own touch` line (or a TouchRejected `own_touch`), no point lost.
