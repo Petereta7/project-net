@@ -847,3 +847,18 @@
      and glides are equal across the arms, so I'd next log the blocker's arc vs the path at the commit to find what geometry differs. I'd
      fix it only if the check is wrong (too pessimistic). If the line really is sealed now, that is a correct block and not a bug.
 - Until you answer I'm doing R-104 / R-095, and I'm not changing the grid.
+### Q-054 — Q-052 move: the R-075 row's "the defence blocks" precondition disqualifies tuner candidates that aren't oracles. OK to count those as "vacuous" instead? (Coder C, 2026-11-29)
+- The moved check has two non-vacuity asserts besides its invariance compares: "d {d}: the defence blocks" (team B's plan at the set has a
+  `:block:` task) and "hitter tc t0 ~= t1" (the hidden phase moves the hitter). They prove the row isn't vacuous *for the defaults*. For a
+  tuner candidate they are param-dependent: in the first smoke run, gen 1 #1 (`Bot.MinBlockValue` 0.807, `ReadSpreadTc` 0.218,
+  `ReadTemperature` 0.323) makes the d 0 defence skip the block on that one set. With `check()` that candidate was **disqualified as an oracle**,
+  and the pcall stopped before any invariance compare ran for it. That's a false ban, and it biases the search away from higher
+  MinBlockValue for a reason that has nothing to do with hidden state.
+- **What I did (easy to flip):** the body takes a `pre(cond, msg)` for those two asserts. `VisibleStateGuard.check()` keeps them as
+  `expect.truthy` (the MatchSim.spec row is unchanged in meaning). `VisibleStateGuard.checkInvariance()` notes them and **keeps comparing**:
+  a variant that differs still disqualifies, and a precondition miss marks the candidate "vacuous", which is counted per generation and shown in
+  the report ("PASS (18 candidates; 1 vacuous …)"). bot_tune uses `checkInvariance`. Flipping back = pass `VisibleStateGuard.check` in
+  `tools/bot_tune.luau` (one line).
+- **Proposed answer:** keep this. A vacuous candidate is still checked on every compare that can run (the read spots and commitDefence for
+  d 0 and everything for d 1). If you want a candidate that never blocks this set to be scrutinised more, the better fix is a second scene
+  (another set) in the guard, not a ban.

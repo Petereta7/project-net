@@ -54,6 +54,7 @@ local Cmaes = require("./Cmaes")
 local Drills = require("./Drills")
 local MatchLog = require("../src/shared/MatchLog")
 local Paired = require("./Paired")
+local Tune = require("../src/shared/Tune")
 
 local BotTune = {}
 
@@ -119,6 +120,10 @@ export type Eval = {
 	counts: { [number]: Counts }?, -- full matches: the set's team's counts per instance
 }
 
+-- Q-052: the visible-state guard: (set) -> (reason?, vacuous?). A reason disqualifies; vacuous = the check's
+-- precondition didn't hold for this set (counted and reported, not disqualifying; Q-053).
+export type Guard = (BotParams.Set) -> (string?, boolean?)
+
 export type GenRecord = {
 	generation: number,
 	best: number, -- the best fitness this generation (paired gain vs defaults; -DISQUALIFIED if all were out)
@@ -129,6 +134,9 @@ export type GenRecord = {
 	sigma: number,
 	validated: number?, -- R-102: sets validated after this generation (0 = no validation ran)
 	championValidation: number?, -- R-102: the champion's validation fitness after it (-DISQUALIFIED = no champion)
+	guarded: number?, -- Q-052: guard calls this generation (candidates + validation members); nil = no guard was passed
+	guardFailed: number?, -- Q-052: how many of them the guard disqualified
+	guardVacuous: number?, -- Q-053: how many had a precondition that didn't hold (not disqualified)
 }
 
 -- fitness = the validation fitness (R-102); trainFitness = its training fitness in its generation; gains = per drill
@@ -859,6 +867,70 @@ local function sameChampion(a: Champion?, b: Champion?): boolean
 		and BotParams.encode(a.set) == BotParams.encode(b.set)
 end
 
+-- Q-052 / A-087 item 3: the visible-state (anti-oracle) guard for BotTune.step: runs `check` (bot_tune passes
+-- VisibleStateGuard.checkInvariance, the R-075 row) with the candidate's params layered over Config; an invariance
+-- failure disqualifies with GUARD_PREFIX + its message; notes (vacuous preconditions) only mark the set vacuous.
+BotTune.GUARD_PREFIX = "visible-state guard: "
+function BotTune.visibleGuard(check: () -> (string?, { string }?)): Guard
+	return function(set: BotParams.Set): (string?, boolean?)
+		local why, notes = Tune.withOverrides(set, check)
+		return if why then BotTune.GUARD_PREFIX .. why else nil, notes ~= nil and #notes > 0
+	end
+end
+
+-- The report's guard line from the state: PASS (n checks) when every generation ran the guard and none failed; FAIL with
+-- the first failure (#k in generation g, or a validation member) otherwise; NOT RUN when no generation had it (a state
+-- from before Q-052, or no generations), "PARTIAL" when only some did (a resumed old state).
+function BotTune.guardLine(st: State): string
+	local n, failed, ran, missing, vacuous = 0, 0, 0, 0, 0
+	local first: string? = nil
+	for _, h in st.history do
+		if h.guarded == nil then
+			missing += 1
+		else
+			ran += 1
+			n += h.guarded
+			failed += h.guardFailed or 0
+			vacuous += h.guardVacuous or 0
+			if first == nil then
+				for _, r in h.reasons do
+					local k, why = string.match(r, "^(#%d+): (.*)$")
+					if k and why and string.sub(why, 1, #BotTune.GUARD_PREFIX) == BotTune.GUARD_PREFIX then
+						first = `gen {h.generation} {k}: {string.sub(why, #BotTune.GUARD_PREFIX + 1)}`
+						break
+					end
+				end
+			end
+		end
+	end
+	if first == nil then
+		for _, v in st.validated do
+			local why = v.disqualify
+			if why and string.sub(why, 1, #BotTune.GUARD_PREFIX) == BotTune.GUARD_PREFIX then
+				first = `validation (gen {v.at}, {v.kind} of gen {v.generation}): {string.sub(
+					why,
+					#BotTune.GUARD_PREFIX + 1
+				)}`
+				break
+			end
+		end
+	end
+	local head = "visible-state (anti-oracle) guard: "
+	if ran == 0 then
+		return head .. "NOT RUN (no generation ran it; a state from before Q-052)"
+	end
+	local scope = if missing > 0
+		then ` in {ran} of {ran + missing} generations (PARTIAL: {missing} ran before Q-052)`
+		else ""
+	local vac = if vacuous > 0
+		then `; {vacuous} vacuous: a precondition of the row didn't hold, compares still ran`
+		else ""
+	if failed == 0 then
+		return head .. `PASS ({n} candidates{scope}{vac})`
+	end
+	return head .. `FAIL ({failed} of {n} candidates{scope}{vac}; first {first or "?"})`
+end
+
 -- A set that failed a full-match check can't be champion again.
 function BotTune.banned(st: State, set: BotParams.Set): boolean
 	local key = BotParams.encode(set)
@@ -900,12 +972,7 @@ end
 -- defaults' validation eval (played in the same batch the first time, then kept), disqualifies by the same rules (+ the
 -- guard), records them in st.validated and crowns a qualified, not banned one whose validation fitness beats the
 -- champion's (a tie keeps the earlier one). Clears the pool. Returns how many sets it validated.
-function BotTune.validatePool(
-	st: State,
-	g: number,
-	evalMany: EvalMany,
-	guard: ((BotParams.Set) -> string?)?
-): number
+function BotTune.validatePool(st: State, g: number, evalMany: EvalMany, guard: Guard?): number
 	local run = st.run
 	local done: { [string]: boolean } = {}
 	for _, v in st.validated do
@@ -976,9 +1043,25 @@ end
 -- `guard(set)` (optional) = the visible-state guard: a reason string disqualifies. R-102: the generation's best qualified
 -- (not banned) candidate and the CMA-ES mean go to the pool; every validateEvery generations and after the run's last
 -- one, the pool is validated (BotTune.validatePool), which is where the champion changes.
-function BotTune.step(st: State, evalMany: EvalMany, guard: ((BotParams.Set) -> string?)?): GenRecord
+function BotTune.step(st: State, evalMany: EvalMany, guard: Guard?): GenRecord
 	local run = st.run
 	local g = st.es.generation + 1
+	-- Q-052: count the guard's calls / failures for the record (the report's "visible-state guard" line).
+	local guarded, guardFailed, guardVacuous = 0, 0, 0
+	if guard then
+		local inner = guard
+		guard = function(set: BotParams.Set): (string?, boolean?)
+			guarded += 1
+			local why, vacuous = inner(set)
+			if why then
+				guardFailed += 1
+			end
+			if vacuous then
+				guardVacuous += 1
+			end
+			return why, vacuous
+		end
+	end
 	local xs = Cmaes.ask(st.es)
 	local sets = table.create(#xs + 1)
 	for k, x in xs do
@@ -1043,6 +1126,9 @@ function BotTune.step(st: State, evalMany: EvalMany, guard: ((BotParams.Set) -> 
 		sigma = st.es.sigma,
 		validated = nValidated,
 		championValidation = if st.champion then st.champion.fitness else -BotTune.DISQUALIFIED,
+		guarded = if guard then guarded else nil,
+		guardFailed = if guard then guardFailed else nil,
+		guardVacuous = if guard then guardVacuous else nil,
 	}
 	table.insert(st.history, rec)
 	local full = run.fullMatch

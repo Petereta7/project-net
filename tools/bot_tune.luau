@@ -32,6 +32,7 @@ for _, name in { "Vector3", "Vector2", "CFrame", "Color3", "Enum", "NumberRange"
 end
 local BotParams = require("../tests/BotParams")
 local BotTune = require("../tests/BotTune")
+local VisibleStateGuard = require("../tests/VisibleStateGuard")
 
 local function nowMs(): number
 	return DateTime.now().unixTimestampMillis
@@ -412,7 +413,7 @@ local function writeReport(dir: string, st: BotTune.State)
 	end
 	table.insert(lines, "")
 	table.insert(lines, `run hash {BotTune.hash(st)}`)
-	table.insert(lines, "visible-state (anti-oracle) guard: NOT RUN (BotTune.step's guard hook; Q-052)")
+	table.insert(lines, BotTune.guardLine(st))
 	table.insert(lines, "Config is unchanged: adoption is an Architect / human decision.")
 	local text = table.concat(lines, "\n") .. "\n"
 	fs.writeFile(`{dir}/report.txt`, text)
@@ -469,10 +470,22 @@ print(
 		1
 	)} drills / candidate / generation  {workers} workers -> {dir}`
 )
+-- Q-052: the visible-state (anti-oracle) guard on every candidate and validation member, timed (pure BotBrain, no sim).
+-- Q-053: checkInvariance, so a candidate whose params only break the row's precondition (the defence doesn't block this
+-- set) is counted vacuous, not disqualified.
+local guardOf = BotTune.visibleGuard(VisibleStateGuard.checkInvariance)
+local guardMs = 0
+local function guard(set: BotParams.Set): (string?, boolean?)
+	local t = os.clock()
+	local why, vacuous = guardOf(set)
+	guardMs += (os.clock() - t) * 1000
+	return why, vacuous
+end
 while st.es.generation < target do
 	local t0 = nowMs()
 	local nChecks = #st.checks
-	local rec = BotTune.step(st, evalMany(dir))
+	guardMs = 0
+	local rec = BotTune.step(st, evalMany(dir), guard)
 	save(dir, st)
 	local line = string.format(
 		"gen %3d  best %+.4f  mean %+.4f  defaults %.4f  out %d  sigma %.4f  validated %d  champion validation %s  %.1f s",
@@ -485,6 +498,12 @@ while st.es.generation < target do
 		rec.validated or 0,
 		valText(rec.championValidation),
 		(nowMs() - t0) / 1000
+	) .. string.format(
+		"  guard %d / %d out (%d vacuous), %.1f ms / call",
+		rec.guardFailed or 0,
+		rec.guarded or 0,
+		rec.guardVacuous or 0,
+		if (rec.guarded or 0) > 0 then guardMs / (rec.guarded :: number) else 0
 	)
 	print(line)
 	for _, r in rec.reasons do

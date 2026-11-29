@@ -835,4 +835,69 @@ return function(test)
 		d.validated[1].fitness += 1e-9
 		expect.truthy(BotTune.hash(d) ~= BotTune.hash(a), "validated records change the hash")
 	end)
+	test(
+		"Q-052: the guard disqualifies, is counted per generation and is named in the report line",
+		function()
+			local run = valid({ generations = 4, sigma = 0.3, validateEvery = 2 })
+			-- no guard: NOT RUN, no counts
+			local none = BotTune.new(run)
+			local r0 = BotTune.step(none, BotTune.serialEvalMany(fakeRunner))
+			expect.equal(r0.guarded, nil)
+			expect.truthy(
+				string.find(BotTune.guardLine(none), "NOT RUN", 1, true) ~= nil,
+				BotTune.guardLine(none)
+			)
+			-- a guard that bans ReadTemperature > 0.2 (like a param that makes the defence read hidden state)
+			-- and marks SealMargin > 1.5 vacuous (counted, not disqualified)
+			local guard = function(set: BotParams.Set): (string?, boolean?)
+				local t = set["Bot.ReadTemperature"]
+				local m = set["Bot.SealMargin"] or 1
+				return if t and t > 0.2 then BotTune.GUARD_PREFIX .. `variant 3 moved at {t}` else nil,
+					m > 1.5
+			end
+			local st = BotTune.new(run)
+			local calls, outs, vac = 0, 0, 0
+			for _ = 1, run.generations do
+				local rec = BotTune.step(st, BotTune.serialEvalMany(fakeRunner), guard)
+				expect.truthy(rec.guarded ~= nil and (rec.guarded :: number) >= 0, "counted")
+				calls += rec.guarded :: number
+				outs += rec.guardFailed :: number
+				vac += rec.guardVacuous :: number
+				expect.truthy(
+					(rec.guardFailed :: number) <= rec.disqualified + (rec.validated or 0),
+					"a guard out is an out"
+				)
+			end
+			expect.truthy(calls > 0 and outs > 0, `calls {calls} outs {outs}`)
+			local champ = st.champion :: any
+			expect.truthy(
+				champ == nil or (champ.set["Bot.ReadTemperature"] or 0) <= 0.2,
+				"a guarded-out set is never champion"
+			)
+			local line = BotTune.guardLine(st)
+			expect.truthy(string.find(line, `FAIL ({outs} of {calls} candidates`, 1, true) ~= nil, line)
+			expect.truthy(string.find(line, "variant 3 moved", 1, true) ~= nil, line)
+			expect.truthy(vac > 0 and string.find(line, `; {vac} vacuous`, 1, true) ~= nil, `{vac}: {line}`)
+			-- a guard that passes everything: PASS (n)
+			local ok = BotTune.new(run)
+			local n = 0
+			for _ = 1, 2 do
+				n += BotTune.step(ok, BotTune.serialEvalMany(fakeRunner), function()
+					return nil
+				end).guarded :: number
+			end
+			expect.equal(BotTune.guardLine(ok), `visible-state (anti-oracle) guard: PASS ({n} candidates)`)
+			-- a resumed old state (generations without the guard) reads PARTIAL
+			BotTune.step(none, BotTune.serialEvalMany(fakeRunner), function()
+				return nil
+			end)
+			expect.truthy(
+				string.find(BotTune.guardLine(none), "PARTIAL", 1, true) ~= nil,
+				BotTune.guardLine(none)
+			)
+			-- counts survive the state round trip
+			local back = BotTune.fromData(serde.decode("json", serde.encode("json", BotTune.toData(st))))
+			expect.equal(BotTune.guardLine(back), line)
+		end
+	)
 end
