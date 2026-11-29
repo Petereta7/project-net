@@ -11098,3 +11098,46 @@ slightly early, and gameplay doesn't change.
 - **Checks:** `lune run tools/check_all` ✓ all 5 (340 s; test_all **1371 passed = the plain count**; fingerprint cbb80c4c2251).
   Re-run on the rebased tree 8d20041 (onto C's A-089 item 1, whose second guard scene runs the new receive): ✓ all 5, test_all 1393 passed = the plain count, fingerprint 14c4a373f5df. 5ede0a9 differs from it only by architect files.
 - **Next for B:** A-085 step 2 once Q-053 is answered (the side-out target may already be met; see Q-056). Claim released.
+
+### T-108 part 5 — DONE @ 17e37a6 (9662f1d before the rebase onto B's R-101 and the Architect's bb01272; check_all re-run on the rebased tree, below; league of past champions; part 6 pilot next, still blocked on Q-055's realism refusals) (Coder C)
+- **Run file:** `league: { sample: S (0..16, default 3), matches: L (default fullMatch.matches) }`. It needs `fullMatch`, because the league
+  plays at the full-match checks. Unknown keys and bad values are refused.
+- **Archive:** `.cache/tune/league/<id>.json` = `{ id, params, generation, fitness, runHash }`, one file per run. After its loop, `tools/bot_tune`
+  archives the champion only if it passed its last full-match check. A **new** run takes a snapshot of the archive into its state
+  (`BotTune.new(run, entries)`): sorted by id, its own id dropped, a duplicate refused. A bad archive file (bad id, out-of-range params, or an id
+  that doesn't match the file name) is refused, not skipped. Resume and re-runs use the snapshot, so later archiving can't change a run.
+- **Check:** the champion is first checked against the defaults as before (part 4b). If it passes, it plays L matches against each league
+  opponent: the **current champion** (`st.passed`, unless it's the same set) plus S past champions. The past ones are drawn without replacement
+  by a partial Fisher–Yates on `MatchLog.hash(seed, check, draw)`, skipping sets equal to the candidate or the current champion. Every league
+  match has a pair: the **defaults against the same opponent**, on the same seed / fps / clock phase / latency / team. Every opponent meets the
+  same seeds (index = (check − 1)·L + k), on their own seed offset `LEAGUE_SALT`. The opponent's params go on the other team
+  (`BotTune.matchTeamParams`; an empty set means no layer, so defaults vs defaults stays bit-identical).
+- **Record and gate:** `CheckRecord.league` holds, per opponent: n, the candidate's and the defaults' **win rate** (more than half the rallies
+  = a win, a tie = ½), point share and side-out / kill / dig, plus the paired point-share gain with a 95 % CI. `leagueGain` is the pooled gain.
+  **The gate (my reading of "so it can't learn a trick that only beats itself"):** `BotTune.disqualify` runs on the league matches (invariant /
+  rejects / misses sign test). The champion is also banned when the pooled paired gain's 95 % CI lies entirely below 0 (n ≥ 2): it does worse
+  than the defaults against past champions, on evidence. A ban works like a failed check: the champion goes back to `passed`, and the banned set
+  never comes back. If you want the league report-only instead, it's one line in `fullCheck`.
+- **Report:** under each check, a line per opponent ("league vs X: win rate … (defaults …), point share …, gain [CI]") and the pooled line. A
+  summary line lists the snapshot's ids. **Held-out league:** the champion against **every** archived champion on `fullMatch.heldOut` matches
+  each, on another seed. That's the report's "win rate vs each archived champion". The run hash covers the league records and the snapshot.
+- **Rows** (BotTune.spec +9; 31 in all, 2 slow): run-file refusals and defaults. Entry validation, plus snapshot sort / own-id drop / duplicate.
+  The sample is deterministic, without replacement, skips excluded sets, changes by check and is capped by the archive. Opponents = the
+  current champion + the sample, and a champion never plays itself. Instances share seeds across opponents, are new per check and held out on
+  another seed. matchTeamParams puts the opponent on the other team (empty = nil). **Trick row:** a fake set that gains +0.3 against the defaults
+  and loses −0.6 against any real opponent **passes** the part 4b check without a league and is **banned** with one (`league: … worse on
+  evidence`). A real gain passes, gets win rates per opponent, then plays as `current (gen 2)`. Win-rate arithmetic (tie = ½, void skipped).
+  Resume = uninterrupted with a league; the league changes the hash; a numeric id ("42") survives the JSON round trip. (Slow) a real match
+  against an empty opponent = the plain match; an archived opponent changes the event stream.
+- **Mutations (by hand):** pooled-CI rule removed → the trick row FAILS (30 / 1). Opponent dropped from `matchTeamParams` → the team-params row
+  and the slow real-match row FAIL (29 / 2). Both restored → 31 / 0.
+- **Smoke (local, 6 workers):** two tiny runs (tip, unguarded; 2 gens; fullMatch 2 × 3 rallies; league sample 2). Run 1: "league: no opponent
+  (empty archive, no passed champion yet)", champion archived. Run 2: snapshot 1. Its check played `league vs p5-league-1: win rate 100.0 %
+  (defaults 100.0 %), point share 66.7 vs 83.3 %, gain −0.1667 [−0.4933, +0.1600]`, so it passed (CI covers 0). The held-out league table
+  printed. ~11 s per run. **I deleted both smoke entries from `.cache/tune/league/`, so the archive is empty for the real pilot.**
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 5 checks (248 s); fingerprint e787f063c96e`; test_all `PASS 1399 passed = the
+  plain count`. stylua / selene / analyze ok (only the existing PlaceOwner deprecation warning), rojo ok. tests/ShardTimes has no entry for the
+  one new slow row yet; it lands in a shard by the default and the split still passes.
+- Not touched: BotBrain / BotTeam / BotDriver / MatchSim. No Studio rows. **Part 6 (pilot)** is next for lane C. It still can't start on
+  pinLine + pinCross until Q-055 is answered: both refuse the realism guard, and the fingerprint changed, so the cache needs `tools/drill
+  realism=N` again anyway.
