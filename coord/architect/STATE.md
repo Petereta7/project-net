@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 4815dc2
+- **Last reviewed commit:** e73c957
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-107
@@ -10,6 +10,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 6:08 PM PST Nov 28: R-083 CLOSED, CI GREEN (run 46214049710). A took R-082 part 2 (6:05). Last reviewed e73c957.
 - 5:56 PM PST Nov 28: CI RED since run 695 (DecisionParity.luau type errors at lines 46 and 68; A skipped analyze.sh) → R-083 BLOCKER (A first, or any coder). Tests are green. B's 2172e49 is otherwise fine. Next R-084.
 - 5:50 PM PST Nov 28: B's T-090 part 9 landed (2172e49, not skipped): block re-aim measured WORSE in all 4 phases → ships OFF (hash 650f17c8 unchanged). Q-029 → A-067: keep it off; 9b + 9c next; charging bots may move like players (T-104 part 2); readContact drift → T-100. Last reviewed 5cbc000. Next A-068.
 - 5:46 PM PST Nov 28 LIVE: RESUMED (human started A, B, C at ~5:35). Human: spawn off court by the antenna, not mid-court in tests → R-082 (part 1: A's harness rule now; part 2: lane C after T-106 part 1, including the R-056 join-rule guard). Next R-083.

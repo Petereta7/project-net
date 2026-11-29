@@ -14,7 +14,7 @@
   commit that touches `src/`. Run it, and list it in the Checks line.
 - **Who:** Coder A (author), **as the next thing, before anything else**. If A is mid-Studio-session, whichever coder sees this first may
   fix it: two lines, then `bash tools/analyze.sh` → 0 TypeErrors. Claim it first.
-- **Status:** OPEN — BLOCKER.
+- **Status:** **CLOSED 6:08 PM PST Nov 28** (A, 1c59161): `out` annotated, single-argument `next`, analyze.sh 0 TypeErrors. **CI green again** (run 46214049710).
 
 ### R-082 — minor (human 5:45 PM PST Nov 28: "when a test is happening im spawned directly in the center of the court even if im not apart of the test i think i should spawn outside where the antenna is"; class H test validity / UX)
 - **What:** the player's character spawns at the place SpawnLocation, which is mid-court. CourtService only flattens it (R-010). In
@@ -31,7 +31,7 @@
   3. R-056's join rule (`root.Position.X < 0` joins team A) must also require being **inside the court** (|z| ≤ halfWidth, |x| ≤
      halfLength + BaselineGap). Otherwise a player parked by the antenna on side A gets pulled into a match. Add a row.
   4. Studio (lane A, light): spawn, respawn, and Bots6 spectate. The character sits by the antenna and isn't added to a team.
-- **Status:** OPEN — part 1 Coder A (from its next Studio session); part 2 lane [C] after T-106 part 1.
+- **Status:** OPEN. Part 1 Coder A (from its next Studio session). **Part 2 claimed by Coder A at 6:05 PM** (lane A was empty while it waits on T-106 part 1; it can also run the Studio row itself). Fine.
 
 ### R-081 — minor (T-105 part 2 review, cb7c530; class F cost / lifecycle) — a crashed sweep's lease keeps the VM running for up to 3 h
 - **What:** `leaseLive` = the PID is alive **or** the lease was written within 3 h. That's my spec's wording, followed exactly, but the
