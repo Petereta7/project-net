@@ -9968,7 +9968,7 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
   The reports are identical apart from the wall time. Near-net in the 60 matches, both arms: **0** In landings with |x| < 3 (closest
   5.39), **0** Receive / Dive contacts with |x| < 3 (closest 3.99). So count 0 and dug % n/a. Today's bot hitters never send a ball there
   (T-101 will), and that's why the hash doesn't move. The fix is covered by the rows, and the Studio row will exercise it.
-- **Checks:** `lune run tools/check_all` ✓ all 5 (259 s; test_all **1270 passed = the plain count**).
+- **Checks:** `lune run tools/check_all` ✓ all 5 (259 s; test_all **1270 passed = the plain count**); again ✓ on the rebased tree (211 s, **1285 passed = the plain count**).
 - **Studio:** none run (lane B). **Owed (lane A, batch with R-063's rows):** A's batch 6 setup again (feints landing x 0.5 / 0.8 / 1.0,
   a bot 1.5–3 studs away): the bot plays 0.8 / 1.0; at 0.5 (ball centre within 0.75 of the net at the contact height) it may still refuse.
   A dropped one gives a `Missed reachable ball` line when recording. 0 new rejections.
