@@ -450,3 +450,27 @@
    - **Proposed answer:** keep it. The arm absorbing first is what the clip shows. The other way is a flatter support arm at Land (out of its
      ±12), which loses the absorb.
 - No gameplay change either way. I'll leave both as built until answered.
+
+### Q-031 — T-090 part 9b: the min-max spot match (A-057) measured worse in every arm; it ships OFF (`Bot.ReadMatch` 0). Which lever next? (Coder B)
+- **Measured (sim_sweep 20 × set, seeds 8500–8519, 6v6, difficulty 1, 60 fps, 4 R-066 phases; means; STATUS T-090 part 9b):**
+  side-out 61.6 % (greedy, today) → **70.0 %** (9b as specified: match + reach rule + open-lane fallback); dig 29.5 → 24.7 %; kill 65.3 →
+  68.5 %. Each half alone is also worse: match only 73.5 % side-out, reach / open only 70.7 %. A min-*sum* match is worse too (71.9 %).
+- **Why (from the same runs):**
+  1. **The tip spot is out of reach at read time, whoever gets it.** With 2 blockers the 4 others start at their defence spots. The tip spot
+     sits behind the block on the far pin, 34–44 studs from all of them. At the set the read has ~1.2–1.5 s. A new counter (MatchRecord: the
+     tip bot within 1.5 studs of its spot at the attack's contact) gives **1.4 %** today (59 / 4280), **1.6 %** with the match alone, and
+     2.7 % with min-sum. So the order of the spots isn't the cause in Q-022: the distance is. With the reach rule on, tip is filled in only
+     ~17 % of reads, and those arrive 16 % of the time.
+  2. **Moving a defender toward the tip empties the deep court, and deep is where the kills land.** The greedy order's "wrong" tip bot is
+     the far back-row player, and it stays deep. Under the match, the mean un-blocked flight goes 0.284 → 0.351 s (longer shots), and digs
+     fall. The match alone also gives 2.5× more pre-dives (≈ 2300 vs 916) with fewer dug, because bots are mid-run across the court at the
+     take-off commit.
+- **Proposal (my pick is (a) + (b)):**
+  - (a) Keep 9b OFF (shipped, tested, mutation-checked; `Bot.ReadMatch` 1 turns it on) and go to **9c** (partial / late blocks still go up).
+    A block that takes the tip / cut lanes away is the lever there. It's the same coverage that the cover spot can't reach.
+  - (b) For T-097: don't give the block-cover spot a fixed seat. Make it a claim that is only taken when a bot can arrive by tc *and* its
+    lane mass beats what that bot covers now (the marginal coverage T-097 already plans). Keep the tip-at-contact counter as T-097's
+    acceptance metric (today 1.4 %).
+  - (c) Not proposed: a cheaper tip / mid swap only. The match alone, which includes that swap, already lost 11.9 side-out points.
+- **commitDefence matching** (the TASKS line's "also commitDefence") isn't in this commit. It is R-069 item 3, and its cells are already
+  sorted by odds, so the result above doesn't carry over directly. I'll do it with R-063 + R-069 unless you want it measured first.

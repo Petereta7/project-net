@@ -7746,3 +7746,49 @@ The pancake dive from the human's clip (§10.7c), offline. Gameplay is unchanged
   - A human who joins mid-match gets the map at the next point, or on request. The client (lane A) should request when the view opens.
   - ARCHITECTURE's remote list (docs, yours) should get `HeatMap`.
   - **Owed (lane A), with the T-099 part 2 client:** Bots6 with one human. After a few points, check that the client gets `Net.HeatMap` with team A only and that the counts match the `[NET] Bots rally over` lines. A spectating owner (`mode … spectate`) gets nothing. A request with `{ team = "B" }` returns A's map. The two-client run stays the human's.
+
+### T-090 part 9b — DONE (measured; ships OFF, Q-031) @ 4d5977c (read spots by min-max-arrival match, A-057 / Q-022) (Coder B)
+- **What's in code:**
+  - `BotTeam.matchMinMax(cost, nRows, nCols)`: depth-first over the injective spot → member maps, pruned by the best max. It minimises
+    the latest arrival; ties (1e-9) go to the lower total, then the lexicographic first. 5 × 6 = 720 maps at most.
+  - `BotTeam.readDefence(visible, members, opts?)`: `opts.match` uses the match (members in id order). `opts.now` drops a spot nobody
+    reaches before `contactAt`. One member left over per dropped spot goes to role `"open"`: the highest-odds `laneOdds` cell (against
+    the filled spots and the block) it reaches before the ball lands there (ties: earlier arrival, then id). `opts.arrive` = the arrival
+    function. Without opts it is today's greedy order, bit for bit.
+  - `BotBrain.readSpots` passes `{ match, now, arrive = BotBrain's arrival (reaction + run + empty-sprint penalty) }` only when
+    **`Bot.ReadMatch` (TUNE, TuneList "Bots") > 0. Default 0.**
+  - MatchRecord (sim report) counts **tip cover at its spot at contact**: the last `tip`-role decision per bot, judged at the next
+    attack's contact from `attack.defenders` (≤ `MatchRecord.TIP_AT` 1.5 flat studs).
+- **Measured** (`sim_sweep` 20 × set, seeds 8500–8519, 6v6, difficulty 1, 60 fps, AimCommit 0.15; phases 0 / 1/240 / 1/120 / 1/60;
+  0 invariant fails, 0 rejected touches in all 20 runs). 4-phase means:
+
+  | arm | side-out % | kill % | stuff % | block touch % | dig % | pre-dives (dug), phase 0 | tip at spot at contact |
+  |---|---|---|---|---|---|---|---|
+  | greedy (today, default) | **61.6** | 65.3 | 4.6 | 10.9 | **29.5** | 916 (373) | 59 / 4280 = 1.4 % |
+  | 9b as specified (match + reach + open) | 70.0 | 68.5 | 6.1 | 12.7 | 24.7 | 531 (213) | 112 / 715 = 15.7 % |
+  | match only (no reach rule) | 73.5 | 69.9 | 5.7 | 11.8 | 23.5 | 2338 (215) | 62 / 3784 = 1.6 % |
+  | reach + open only (greedy order) | 70.7 | 70.0 | 5.5 | 11.1 | 24.0 | 547 (269) | 114 / 647 = 17.6 % |
+  | min-*sum* match (probe, not shipped) | 71.9 | 68.7 | 5.5 | 11.4 | 25.0 | 2175 (219) | 101 / 3757 = 2.7 % |
+
+  - Per phase, side-out greedy → 9b: 61.8 → 74.7, 52.9 → 73.7, 68.8 → 64.9, 63.0 → 66.5 (only 1/120 is better). Hashes 9b:
+    13663465 / f9c08f28 / ff1e6b2d / b66aadf6; greedy reproduced part 9's 650f17c8 / baf8f93d / 08441532 / ae4eddc5 before the counter.
+  - **Why it loses:** see Q-031. In short, the tip spot is 34–44 studs from every non-blocker at read time, so who gets it doesn't
+    matter (1.4 → 1.6 % arrive). Pulling anyone toward it empties the deep court: un-blocked mean flight 0.284 → 0.351 s.
+  - Target "short pin-corner kills −50 %" (with part 9 / 9c): **not met by 9b.** No fudge added. 9c is next.
+- **Default sweep after the change** (phase 0): every report line identical to before except the new counter line → **new default
+  hash `aaec02b1`** (was 650f17c8; only the added `tip cover … 22 / 1090` text differs).
+- **Tests:** new `tests/ReadMatch.spec` (8 rows): brute force agrees with `matchMinMax` on 200 random 5×6 / 4×5 / 3×3 / 5×5 / 1×4 tables
+  (distinct columns); a greedy-trap table; ties (lower total, then lexicographic, 1e-9 tie); left / right pin: the tip player arrives
+  ≤ tc and the latest arrival ≤ the greedy order's; an unreachable tip isn't filled, and the left-over member takes a reachable lane cell
+  (no `now` → tip filled); late reads (lead 0.3 / 0.5 / 0.8 s, 3 contacts) → every open member reaches its cell in time; member order
+  and equal-arrival ties don't change the result; default 0 / no opts = the greedy order by hand; perf. **Mutation checks (8):** no total
+  tie-break, loose prune, no reach rule, open cell without its reach check, no id sort, identity match, plus 2 more from the first pass.
+  All are caught by ≥ 1 row.
+- **Perf:** `matchMinMax` 0.023 ms (5 members) / 0.065 ms (6) per read under Lune (row: ≤ 0.1 ms). A whole `readDefence` is ~0.4–0.5 ms
+  under Lune (its Vector3 is emulated; the spot geometry dominates, unchanged). The open-lane fallback runs one `laneOdds`, 10–22 ms
+  under Lune, only with `Bot.ReadMatch` on and a spot dropped. commitDefence already runs the same `laneOdds` once per take-off.
+- **Not done here:** commitDefence matching ("also commitDefence"). It is R-069 item 3; see Q-031's last bullet.
+- **Checks** (after rebasing onto 89308a7): stylua ✅ · selene 0/0/0 ✅ · `tools/analyze.sh` 0 TypeErrors ✅ · `lune run tests/run`
+  83 specs, **986 passed, 0 failed** (414 s) ✅ · rojo build ✅.
+- **Studio (lane A):** none owed (off by default).
+- **Still claimed by B:** 9c (partial / late blocks still go up) is next, same claim.
