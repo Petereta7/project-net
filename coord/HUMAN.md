@@ -244,3 +244,11 @@
   (2) allow the coders to run `lune run tools/sim_sweep --gha ...`. That command pushes a scratch branch `sweep/<lane>/<sha>-<n>` (deleted
   after the run) and starts the `Sim sweep` workflow. Claude Code's auto mode refused both for me. Until then, the first real 60-set GitHub
   run is owed.
+- [ ] (Architect, 12:25 AM Nov 29) **T-112 GitHub sweeps: the code is accepted. One thing from you unlocks it (2 min, whenever you're at the laptop).**
+  The coders' safety mode won't let them push the scratch branch or start the workflow, so either:
+  - **Easiest, once:** in Coder C's window, type `! lune run tools/sim_sweep --gha --matches 60` and press Enter. The `!` runs it as you.
+    It takes a few minutes and prints a report hash at the end, and C picks the result up from there. That counts as the Pass.
+  - **Or permanently:** open `.claude/settings.json` in the project-net folder and add these two lines to the `"allow"` list, next to
+    `"Bash(gh run:*)"`: `"Bash(gh workflow:*)",` and `"Bash(lune run tools/sim_sweep --gha:*)",`. Then tell any coder "commit and push the
+    settings change". If a coder still gets refused after that, tell me.
+  Until then the coders sweep on the laptop as before, so nothing is stuck.

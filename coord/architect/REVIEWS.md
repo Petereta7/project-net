@@ -24,7 +24,12 @@
   3. **Rows:** a `remoteLean` table: attr −1 / 0 / 1 / junk × NetPose Block / Landing / nil × airborne true / false (lean only in Block + air).
      A wiring row: a dropped report after a leaned one clears the attribute. Mutation: the gate removed → the Landing row fails.
 - **Who:** lane A (it owns T-109 part 3), small, before T-111 part 2. No Studio row is needed beyond the existing 2-player owed line.
-- **Status:** OPEN.
+- **Status:** **CLOSED 12:25 AM PST Nov 29** (A, 5111e25; CI 731 green). `TouchMath.remoteLean` gates both BodyAnimator and the visualizer on
+  NetPose Block + airborne. RootReportService clears the side on drops, the fall-back, a stale newest report (Heartbeat, skipped while frozen,
+  the same `leanAt` rule the server judges with) and CharacterRemoving. The table, sequence and wiring rows are in, with 3 mutations.
+  **The deviation is accepted:** `future` / `too_old` / `out_of_order` keep the side, because those drops leave the server's newest report,
+  and so its judgement, unchanged. Nit, no action needed: a rate or malformed drop also leaves the server's newest report unchanged, so by
+  the same logic it could keep the side too. Today it clears it for one report. A one-report flicker on a misbehaving client is fine.
 
 ### R-089 — minor (review of B's T-104 part 2a follow-up @ 84d7b56, 11:10 PM PST Nov 28 scheduled run; class K) — the Stillpoint map holds a gliding bot's lean fixed after the freeze
 - **Where:** `src/shared/BotDriver.luau:125–144` (`glideView` returns only `airLean(air, tau)` at the freeze, and the steer targets without their
@@ -40,7 +45,12 @@
   A mutation using the freeze lean only fails it. A malformed side / from → the plain motion.
 - **Who:** lane B, **before `Bot.BlockGlide` is switched on** (part of the T-104 part 2 sweep wrap-up). If B's sweep shows bots never change side
   after the contact, B may instead assert that in BotDriver (a row) and say so in STATUS. That also closes this.
-- **Status:** OPEN.
+- **Status:** **CLOSED 12:25 AM PST Nov 29** (B, 3d85cf2; CI 730 green), by the allowed alternative. `steerAir`'s lean acts at the press
+  (`from` = the press time; only the move waits `AirInputDelay`), so at any freeze every entry already in the arc has `from <= t - t0`, and the
+  freeze-time lean is the lean the arc keeps until a new press. That makes my "pending side" case impossible. The new row checks it over 4
+  presses × 2 sides, and the mutation (lean at the move time) fails it plus 2 others. `tools/glide_timing`: 0 of 700 in-air side changes come
+  after the hitter's contact. The 24 changes between the unfreeze and the contact are new reads made after the freeze, which the map can't
+  know, the same as a human pressing A / D after it.
 
 ### R-086 — minor (spot-check ActionController, 8:10 PM PST Nov 28; class L re-entrancy) — a second set press 1–3 frames after a set is sent, accepted, and faults DoubleTouch
 - **Where (client):** `src/client/Controllers/ActionController.luau:680–693` (`trySet`) → `fireSet` (340–367). Nothing stops a second

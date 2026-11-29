@@ -1,15 +1,27 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** aa164cf (scheduled run 11:10 PM PST Nov 28; live check-ins don't always update this line, so check the newest note too)
+- **Last reviewed commit:** be77623 (scheduled run 12:25 AM PST Nov 29; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-115
 - **Next review ID:** R-090
-- **Next answer ID:** A-077
+- **Next answer ID:** A-078
 - **Next run-request ID:** X-010
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 12:25 AM PST Nov 29 scheduled run: reviewed aa164cf..be77623 (CI 729–731 green; the repo is public, confirmed). **T-112 ACCEPTED IN CODE**
+  (C, bdc086d; SimSweep 26/26 re-run here with lune 0.11.1 in ~/bin). The live 20-shard Pass waits on the human: auto mode refused `--gha` and
+  the settings edit → HUMAN.md has a 2-option line (`! lune run tools/sim_sweep --gha --matches 60` in C's window, or 2 allow lines).
+  **R-088 CLOSED** (A, 5111e25; the keep-on-reorder deviation accepted). **R-089 CLOSED** (B, 3d85cf2, assert route: the lean acts at the
+  press, so there is never a pending side). **T-104 part 2 glide + lean ACCEPTED IN CODE**, `Bot.BlockGlide 1` (hash bb7a0293), but the
+  reachable misses doubled → **A-077** (Q-039): item 2 (misses; check for a square-box deflection model) before item 1 (running vs standing
+  by spike quality, new `Bot.RunSpeedTie`). The original part 2 running / swing blocks + A-067 charging movement were never built
+  (`blockTask running = false`) → **T-104 part 2c** in lane B after R-063 + R-069. Lane A owes the Bots6 glide row. Spot-check
+  **TouchService** (A–L): no R. Every request is judged at the rewound t. History survives a respawn only ≤ 1 s (trimmed), and a PivotTo lerp
+  can't reach a touch. `CheckSpikeContact` lacks the `insideFreeze` check that `onTouchRequest` has, but only a modified client can send that
+  (InputController drops presses while frozen), so it's anti-exploit and deferred. A real 4-match shard / merge run here timed out (2 cores,
+  10 min). Don't retry that here; trust the spec row + C's 6-set run. Next spot-check: ServeService. Next T-115, R-090, A-078, X-010.
 - 11:50 PM PST Nov 28 LIVE: **T-114 setup DONE by the human** (place + key + GitHub secret / variables). T-114 is unblocked (still after T-112 / T-113 in lane C). I can't see repo secrets from here; C's probe is the first real check.
 - 11:38 PM PST Nov 28 LIVE: **the human is back home on the laptop** (repo path now C:\Users\Ardao\Documents\project-net). He asked for detailed T-114 test-place steps (given in chat; HUMAN.md correction appended: user-owned experience, `universe-places:write` (saved versions only) + `universe.place.luau-execution-session` read / write, no IP restriction, 60-day auto-expiry), and showed a Rojo panic screenshot. That's the known R-028 (7.7.1 change_processor unwrap on a rename-over write, upstream #1338). The keepalive restarted it in 2 s, and the later "Snapshot error os 2 / os 5" lines are non-fatal. Told him to press Esc in the console (the title said "Select…": QuickEdit selection pauses the console and can stall the keepalive pipe) and to Rojo → Disconnect / Connect in Studio after a restart. The check-in chain is still paused until he asks.
 - 11:10 PM PST Nov 28 scheduled run (laptop off; the coders' last pushes landed at 10:39–10:51 PM): reviewed f2804c2..aa164cf, plus B's 84d7b56, which

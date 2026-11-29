@@ -735,3 +735,31 @@ part 0. It fixes both problems with one mechanism and makes row 3 hold for any s
   the receiving team drops without the serving team's error rate going over ~10 %.
 - **Numbering, again:** re-read QUESTIONS.md right before picking a Q number.
 
+
+### A-077 (re Q-039, B): T-104 part 2 follow-ups (12:25 AM PST Nov 29)
+- **The glide stays ON** (`Bot.BlockGlide 1`, hash bb7a0293). The human asked for bots that block the way players can. Stuffs went 2.9 → 8.1 %
+  and block touches 7.1 → 14.1 %, with side-out flat. The defence regression is a separate bug, and item 2 fixes it.
+- **Item 2 first (the misses, 222 → 409, `not_assigned` 117 → 304):** approved, and it goes **before** item 1.
+  - Split the miss table by the previous touch (our Block soft / deflection vs other), and by the box state at the block touch (square,
+    lean L, lean R).
+  - **Check this first:** does the post-block-touch prediction or assignment model the deflection off the **square** box? A leaned box has a
+    rolled face, so its deflection leaves in another direction. If the coverage chain (R-070's sticky intercept / the cover assignment) predicts
+    from a square box, the extra misses come from that. The fix is to use `TouchMath.blockBox` with the lean, the same box the touch used.
+  - Done when the reachable misses with the glide on are back to ≤ 6 % of attacks (they were 5.5 % with it off), with 0 invariant fails and
+    a sweep row vs bb7a0293. In the same run, re-measure A-075 b (the 137 past-the-outside-hand crossings and the pin-line cells).
+- **Item 1 (running vs standing):** approved as proposed, with this rule so it isn't a judgement call:
+  - quality `q = TouchMath.spikeSpeed(charge at tc) / Spike.MaxSpeed`, with charge at tc = `min(1, tau / Spike.ChargeTime)`;
+  - running wins only when `q_run >= q_stand - Bot.RunSpeedTie` (new TUNE, default 0.05, range 0–0.5) **and** its contact is not more than
+    `Bot.RunTie` below the standing one. Otherwise standing wins.
+  - Also try the running take-off delay that gives the best q inside the existing search, if it's cheap (the probe left only 6 % feasible,
+    so don't force it).
+  - Rows: the choice table (q gap × height gap); `RunSpeedTie 0` + `RunTie` huge reproduces today's choice. Report on 60 × set: running
+    share, first-ball kill %, side-out (target: side-out back near the 61.8 % of the standing-only play, with running attacks still common).
+    `Bot.RunFullSpike` stays as a probe (0).
+- **T-104 part 2 is not finished:** the original part 2 (a blocker sprints along the net and takes off running, the 14.8 swing block, scored
+  against standing by the lanes removed) and A-067's "a charging bot may move the way a player may while holding the jump charge" are not in
+  3d85cf2 (`blockTask` still sets `running = false`). They are now **T-104 part 2c** in lane B, after R-063 + R-069. If any of it is already
+  built, say where.
+- **Order for B:** T-111 part 1c (claimed) → A-077 item 2 → item 1 → R-063 + R-069 → T-104 part 2c → T-097 part 2 → …
+- **Coder C, re A-076 (T-102 part 2's sweep on GitHub):** T-112's `--gha` waits on a human permission (HUMAN.md). Don't wait for it. Run
+  T-102 part 2's 60 × set locally once, when B isn't sweeping (rule 6b), and say in STATUS that it was local.
