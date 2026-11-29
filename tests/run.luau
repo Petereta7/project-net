@@ -4,7 +4,7 @@
 --     lune run tests/run --fast           the fast tier, for the edit loop (every test not marked slow)
 --     lune run tests/run --slow           only the tests marked slow (CI's second, parallel job)
 --     lune run tests/run --times          also print each test's time, the per-file times and the 10 slowest tests
---     lune run tests/run --shard 2/3      only every 3rd selected test, starting with the 2nd (CI splits the slow tier)
+--     lune run tests/run --shard 2/3      the 2nd of 3 time-balanced parts of the selected tests (CI splits the slow tier)
 --     lune run tests/run --count          load every spec, print how many tests are registered, run none (A-066's
 --                                         coverage check in tools/test_all)
 --     lune run tests/run <substring>      only the spec files whose name contains it (works with every flag)
@@ -16,9 +16,11 @@
 --         test("adds", function() expect.equal(1 + 1, 2) end)
 --         test("a 100-rally sim row", function() ... end, { slow = true })
 --     end
--- `--fast` and `--slow` together cover every test exactly once, and so do the shards 1/n .. n/n of one tier (shard k
--- takes the tier's tests whose 1-based index, counted in file-name order, is k mod n), so CI's parallel jobs still
--- run the whole suite. Every spec file must keep at least one fast test (a smoke row), so a break in any module still shows in the fast tier:
+-- `--fast` and `--slow` together cover every test exactly once, and so do the shards 1/n .. n/n of one tier, so CI's
+-- parallel jobs still run the whole suite. The shards are time-balanced (A-066 follow-up): every spec is loaded first,
+-- then the tier's tests are split greedy longest-first by tests/ShardTimes.luau (tests/ShardPlan; a test the table
+-- doesn't list costs the table's median). Refresh the table with `lune run tools/shard_times` after adding a slow
+-- test. Every spec file must keep at least one fast test (a smoke row), so a break in any module still shows in the fast tier:
 -- a file whose tests are all marked slow fails the run, in every tier.
 --
 -- Roblox datatypes: Lune's `@lune/roblox` provides real Vector3/CFrame/etc. They are injected into the global
@@ -31,6 +33,8 @@
 local fs = require("@lune/fs")
 local process = require("@lune/process")
 local roblox = require("@lune/roblox") :: any
+local ShardPlan = require("./ShardPlan")
+local ShardTimes = require("./ShardTimes") :: { [string]: number }
 
 local globals = getfenv()
 for _, name in { "Vector3", "Vector2", "CFrame", "Color3", "Enum", "NumberRange" } do
@@ -91,7 +95,6 @@ table.sort(specFiles)
 
 local passed, failed, skipped = 0, 0, 0
 local registered = 0 -- every test the spec files register, in every tier (--count prints it)
-local selected = 0 -- tests in the tier so far, across files: the shard index
 local failures: { string } = {}
 -- os.clock is Luau's monotonic high-resolution timer (wall time, not CPU time), so these times move with machine load.
 local fileTimes: { { file: string, secs: number, ran: number, slow: number } } = {}
@@ -104,25 +107,69 @@ local function fail(line: string, shown: string)
 	print(shown)
 end
 
+type Test = { name: string, fn: TestFn, slow: boolean, key: string }
+type Loaded = { file: string, tests: { Test }, loadErr: string?, loadSecs: number }
+
+-- Pass 1: load every spec (registering is cheap), so the shard split sees the whole tier.
+local loaded: { Loaded } = {}
 for _, file in specFiles do
 	local moduleName = string.sub(file, 1, -6) -- strip ".luau"
-	if not countOnly then
-		print(`\n{file}`)
-	end
-	local fileStart = os.clock()
-
-	local tests: { { name: string, fn: TestFn, slow: boolean } } = {}
+	local loadStart = os.clock()
+	local tests: { Test } = {}
+	local seen: { [string]: number } = {}
 	local loadOk, loadErr = pcall(function()
 		local spec = (require :: any)("./" .. moduleName) :: Spec
 		assert(type(spec) == "function", "spec must return function(test)")
 		spec(function(name: string, fn: TestFn, opts: TestOpts?)
 			assert(type(name) == "string" and type(fn) == "function", "test(name, fn, opts?)")
 			assert(opts == nil or type(opts) == "table", `test "{name}": opts must be a table`)
-			table.insert(tests, { name = name, fn = fn, slow = opts ~= nil and opts.slow == true })
+			-- A repeated name in one file gets " #2", " #3" in its key, so every test has its own shard.
+			local key = ShardPlan.key(file, name)
+			seen[key] = (seen[key] or 0) + 1
+			if seen[key] > 1 then
+				key ..= ` #{seen[key]}`
+			end
+			table.insert(tests, { name = name, fn = fn, slow = opts ~= nil and opts.slow == true, key = key })
 		end)
 	end)
-	if not loadOk then
-		fail(`{file}: failed to load: {loadErr}`, `  FAIL  (load) {loadErr}`)
+	table.insert(loaded, {
+		file = file,
+		tests = tests,
+		loadErr = if loadOk then nil else tostring(loadErr),
+		loadSecs = os.clock() - loadStart,
+	})
+end
+
+local function inTier(t: Test): boolean
+	return not ((tier == "fast" and t.slow) or (tier == "slow" and not t.slow))
+end
+
+-- The time-balanced shard split over the tier's tests (A-066 follow-up; nil = one shard, run them all).
+local shardOf: { [string]: number }? = nil
+local shardLoads: { number } = {}
+if shardN > 1 and not countOnly then
+	local keys: { string } = {}
+	for _, l in loaded do
+		if l.loadErr == nil then
+			for _, t in l.tests do
+				if inTier(t) then
+					table.insert(keys, t.key)
+				end
+			end
+		end
+	end
+	shardOf, shardLoads = ShardPlan.assign(keys, ShardTimes, shardN)
+end
+
+-- Pass 2: run.
+for _, l in loaded do
+	local file, tests = l.file, l.tests
+	if not countOnly then
+		print(`\n{file}`)
+	end
+	local fileStart = os.clock() - l.loadSecs
+	if l.loadErr ~= nil then
+		fail(`{file}: failed to load: {l.loadErr}`, `  FAIL  (load) {l.loadErr}`)
 		continue
 	end
 
@@ -146,12 +193,7 @@ for _, file in specFiles do
 
 	local ran = 0
 	for _, t in tests do
-		if (tier == "fast" and t.slow) or (tier == "slow" and not t.slow) then
-			skipped += 1
-			continue
-		end
-		selected += 1
-		if (selected - 1) % shardN ~= shardK - 1 then
+		if not inTier(t) or (shardOf ~= nil and shardOf[t.key] ~= shardK) then
 			skipped += 1
 			continue
 		end
@@ -204,6 +246,13 @@ if showTimes then
 	table.sort(testTimes, function(a, b)
 		return a.secs > b.secs
 	end)
+	if #shardLoads > 0 then
+		local parts: { string } = {}
+		for k, secs in shardLoads do
+			table.insert(parts, string.format("%d/%d %.1f s", k, shardN, secs))
+		end
+		print(`\n[times] predicted shard loads (tests/ShardTimes): {table.concat(parts, ", ")}`)
+	end
 	print("\n[times] 10 slowest tests:")
 	for i = 1, math.min(10, #testTimes) do
 		local t = testTimes[i]
