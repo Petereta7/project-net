@@ -747,3 +747,32 @@
 - **Proposed:** keep `Bot.ReceiveIntercept 1` (it is the review's fix, and 0 gives back exactly the old play). After R-094 (next, A-083's order), I'd diagnose the first-ball kill drop: set option shares, hitter at the approach spot at the set, contact quality /
   running share, per arm. Then fix it at its cause rather than in the receive. If you'd rather keep the old side-out balance meanwhile,
   I flip the default to 0 in one line (hash d741bdb0).
+
+### Q-049 (A, T-110 part A @ ef97569) — 4 grounded timelines put the CoM outside the feet. Fix the poses this way? Proposed below
+- **Measured** (`tests/Balance.spec`, T062 rig, 60 fps, both sides; margin = signed distance from the CoM's floor projection to the
+  support hull, + inside; fail < -0.02):
+  - **Receive** worst **-0.904** (t 0.083, mirrored; 36 of 62 frames fail). The left sole floats **0.06–0.11** above the floor from
+    about t 0.05 to 0.3, so only the right foot carries weight, and the CoM (X 0) is outside it. With a full foot plant it is still
+    -0.704 (18 frames), so the cause is the float, not the ankle.
+  - **Set** worst **-0.430** (t 0.117; 34 / 68) and **BackSet** worst **-0.591** (t 0.133; 44 / 68). `FootPlant = false` keeps the
+    sheet ankle pitch (SetExtend / BackSetExtend Ankles -15), so the heels lift and only the toe edge carries weight. The root stays at
+    HipHeight, so the body never moves over the toes (Set's CoM is 0.43 behind them; BackSet's 0.59). With a full plant both pass
+    (worst +0.283).
+  - **Dive** worst **-0.051**: only the 2 stand-up frames at t 1.10 (both sides). The last toe-off before the planted Ready puts the CoM
+    0.05 ahead of the toe edge.
+  - Everything else passes with a real margin: Ready +0.283, BlockReady +0.529, SetReady +0.538, ServeHold +0.586, Stance (charge 0–1)
+    +0.541, Recharge (one breath) +0.450, Landing settle +0.283, BlockLanding settle +0.502.
+- **Proposed (lane A; the poses are §10 sheet values, so I'd like your OK before touching them):**
+  1. **Set / BackSet:** set `FootPlant = true` on both shots (flat feet; the rows above show it passes). The other option keeps the toe
+     rise and adds a Root offset forward (about -0.45 Z at SetExtend) so the pelvis goes over the toes. That changes the hands' set
+     position, so I'd rather do the plant.
+  2. **Receive:** level the left leg in ReceiveContact / ReceiveEnd (LeftHip / LeftKnee pitch) so both soles sit within 0.05 of each
+     other. Then decide `FootPlant` with the rows. I'd fit it with a small tool and keep the platform (arm) values as they are.
+  3. **Dive:** accept it. -0.05 for 2 frames of a stand-up is momentum. Add a "stand-up toe-off" exemption over the window
+     [plant, plant + 0.05) with that reason, or leave it on the KNOWN list.
+- **Floor rule I chose** (the spec says "within 0.05 of the floor"): the floor is FK Y 0, a corner below it is sunk and still carries
+  weight, and a rig floating above Y 0 rests on its lowest sole (Ready floats +0.066). Measuring strictly from Y 0 would have skipped Ready
+  as airborne, and "lowest sole" alone dropped a foot that sits 0.11 lower than the other (Stance). Today's planted soles are -0.22 (Landing
+  sinks) to +0.13 (ReceiveEnd floats). A frame more than 0.25 above Y 0 is airborne and skipped with that reason.
+- Until you answer, the four are pinned in `KNOWN` in Balance.spec with today's worst margins. A listed timeline that gets worse, or
+  starts to pass, fails the row, so fixing one means removing its line.

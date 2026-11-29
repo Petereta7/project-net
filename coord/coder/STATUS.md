@@ -10092,3 +10092,48 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
 - **Checks:** `tools/check_all` PASS all 5 (stylua, selene, analyze, test_all 1288 = the plain count, rojo build); fingerprint 52eee942ae2a (on 2cd4100, same src / tests tree).
 - **Owed (lane A):** the Studio row from the review, in A's next session that uses the human's character with the **input lock ON (T-107)**:
   set at the machine, double-tap F → one Set, a `[NET] Set dropped: own touch` line (or a TouchRejected `own_touch`), no point lost.
+
+### T-110 part A — DONE @ ef97569 (5286650 before the rebase onto the Architect's review + C's part B claim; same tree under src / tests) (CoM balance on grounded poses; 4 timelines fail today, pinned + fixes proposed in Q-049) (Coder A)
+- **Lane:** a lane C item, taken because lane A was empty (R-094 / part 2b rows done, R-095 waits on B). Part B (angle spikes) is C's (claimed
+  c7db60a).
+- **`tests/RigBalance.luau`** (pure helper):
+  - de Leva 1996 masses (adjusted Zatsiorsky, male) as given, with UpperTorso = upper + middle trunk. Segment CoM = the part centre from
+    RigFK's T062 rig.
+  - The support polygon is the convex hull (monotone chain, X / Z) of the Foot parts' bottom-face corners within `CONTACT_EPS` 0.05 of the
+    floor.
+  - Signed margin: + inside, - outside. A point or segment hull has no inside.
+  - Floor rule: see Q-049. It is FK Y 0 (sunk corners count), or the lowest sole if the rig floats. Above +0.25 = airborne, skipped.
+- **Timelines** are sampled as BodyAnimator writes them:
+  - holds through `footPlant`;
+  - one-shots via sampleKeys with the shot's Delays / Ends, then `footPlant(p, keepPitch = FootPlant false)`;
+  - Recharge = one breath via breathPose;
+  - Stance = charge 0 → 1;
+  - Receive = charged stance → stance;
+  - Landing / BlockLanding settle = [reverse-chain end 0.13, 0.35];
+  - the dive (DiveSample) from the first frame of its trailing both-feet-planted run.
+- **Exemptions** (explicit window + reason each): dive [0, planted), Takeoff (whole), Landing / BlockLanding impact [0, 0.13), Sprint,
+  running take-off (Dip + Approach). `RigBalance.covers` is the overlap rule.
+- **Results today:** 564 checked frames (both sides).
+  - **Pass:** Ready +0.283, BlockReady +0.529, SetReady +0.538, ServeHold +0.586, Stance +0.541, Recharge +0.450, Landing settle +0.283,
+    BlockLanding settle +0.502.
+  - **Fail:** Receive -0.904, Set -0.430, BackSet -0.591, Dive stand-up -0.051 (2 frames). Causes and fixes are in Q-049. Nothing was
+    retuned.
+- **`tests/Balance.spec`** (12 rows, fast tier, ~1 s):
+  - mass sum = 1;
+  - hull / margin unit square;
+  - floor rule + airborne skip;
+  - every exemption has a reason and covers no checked window;
+  - a point exemption on Ready counts as covering it (it would hide the frame);
+  - **the main row**: every checked frame balances, except the KNOWN list pinned at today's worst. Getting worse fails, and so does
+    starting to pass;
+  - real margin > 0.1 on the passing poses;
+  - the landing settle window = the chain end;
+  - the dive's planted run is found inside the recovery, both sides.
+- **Mutations** (spec):
+  - Ready's body 1 stud forward over the toes (feet planted) fails every frame;
+  - head 0.5 fails the sum row and moves the CoM toward the head;
+  - with no exemption list the dive launch fails, and with the list no launch frame fails.
+  - By hand: margin sign forced + (4 rows fail); CONTACT_EPS 5 (the main row fails).
+- **Not done:** the optional Hof extrapolated-CoM print for exempt frames (report only).
+- Checks: stylua ✓ | selene ✓ | luau-lsp analyze ✓ | tests 1300 / 1300 ✓ (`lune run tools/check_all`, PASS all 5, wall 337 s) | rojo
+  build ✓ | Studio: none (offline task).
