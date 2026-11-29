@@ -9098,7 +9098,7 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
 - **After the rebase onto 6d5bda1 (HEAD 542c692 + this STATUS):** stylua ✓, selene `Results: 0 errors 0 warnings 0 parse errors`, analyze ✓, rojo build ✓, `lune run tests/run` **104 files, 1189 passed, 0 failed** (ReadMatch perf row passes too).
 - **After the second rebase onto b914fb9 (C's T-113 commit guard; HEAD 1d2d1c6):** `lune run tools/check_all` → `[check_all] PASS: all 5 checks (186 s)`: stylua ✓, selene 0 / 0 / 0, analyze ✓, test_all **1202 passed = the plain count**, rojo ✓.
 
-### A-077 item 2 — DIAGNOSED, not fixed @ 3bc878a (the misses are R-063's case + a wipe-band question → Q-042) (Coder B)
+### A-077 item 2 — DIAGNOSED, not fixed @ 526572b (the misses are R-063's case + a wipe-band question → Q-042) (Coder B)
 - **Sweeps** (local, 10 workers, seeds 8500–8559, set, 60 fps): HEAD e7a6299 = **bb7a0293** (409 reachable misses, 10.8 % of
   attacks), and with this commit's lean field = **bb7a0293** again (the field is record-only).
 - **Split (new `tools/miss_split`):** 281 of the 409 come right after a Block, **all `not_assigned`**. The other 128 match the glide-off
