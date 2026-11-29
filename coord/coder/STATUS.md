@@ -7638,3 +7638,57 @@ One Play Solo session. Rojo synced (checked: Edit `DecisionParity` source 8291 B
 - **R-082 part 1:** taken as a harness rule. From my next Studio session whose rows don't use the human, the setup line will say the
   character was moved off court by the antenna (server `PivotTo` + `FaceRequest` to the court).
 - **Lane A after this:** T-106 part 2 waits on C's part 1, and the T-099 part 2 client waits on C's server part. Neither is ready yet.
+### T-106 part 1 — DONE @ e864381 (Coder C)
+The pancake dive from the human's clip (§10.7c), offline. Gameplay is unchanged: Dive.Duration / Recovery / hit box / pop and the Contact time 0.25 all stay as they were.
+- **Timeline** (`Anim.DivePhases`, `PoseMath.diveKeys`): Lunge 0.10 → PushOff 0.17 → KickRise 0.21 → **Contact 0.25** → Land 0.32 → Slide 0.39 →
+  KickPeak 0.45, then a slow drift to `DiveSlideEnd` at the recovery start (0.85). After that comes the existing recovery (HandsUnder +0.08,
+  Push +0.18, Ready +0.30). The 10.7b keys DiveFlight / DiveHandsFloor / DiveWave are gone.
+- **Leg slap removed:** `PoseMath.diveLegKeys` / `sampleEased` / `DiveLegBouncePeak`, the `Anim.DiveLeg*` config and its 3 TuneList entries,
+  and the BodyAnimator `legs` track. In the pancake the legs stay **up**.
+- **Sides:** the sheet is written for the right reach. Reach arm and kick leg = Right, support arm and step leg = Left. `diveReachLeft` (ball left
+  of the dive line → mirror) now mirrors both. Rows run each way.
+- **Recovery:** `DiveHandsUnder` gets its own support (Left) arm: shoulder −10 / elbow 70, a push-up start beside the chest. The symmetric
+  115 / 55 swept the support hand 0.63 through the floor coming out of the along-the-body slide. The mirror swaps it for left reaches.
+- **Angle rows** (new `tests/DiveAngles`): the same measure as the reference. Segments are projected on the sagittal plane: trunk vs horizontal,
+  hip / shoulder vs the hip → shoulder line, knee / elbow flexion. They are measured on the T062 rig **as played** (spline + lags at each key's
+  time), on both sides. Fitted key values (reach side; target in brackets):
+
+  | key | trunk | reach sh / el | support sh / el | step hip / knee | kick hip / knee |
+  |---|---|---|---|---|---|
+  | Lunge | 20 (20) | 125 / 12 | 110 / 28 | 85 / 45 | 51 (40) / 30 (20) |
+  | PushOff | −8 | 150 / 6 | 120 / 25 | 88 / 30 | 15 / 18 |
+  | KickRise | −10 | 162 / 10 | 105 / 45 | 55 / 8 | −14 / 14 |
+  | Contact | −18 (−10) | 164 (172) / 1 | 74 / 81 (72) | 42 / 8 | −22 / 22 |
+  | Land | −15 (−5) | 168 (176) / 3 | 32 (42) / 66 | 10 / 15 | −36 / 30 |
+  | Slide | 0 (−2) | 169 (180) / 5 | 5 (15) / 35 (45) | 0 / 35 | −60 (−66) / 18 |
+  | KickPeak | 0 | 172 (180) / 9 | −2 (8) / 16 (25) | 0 / 65 | **−56.5 (−79)** / 10 |
+
+  Every column is inside ±12 except KickPeak's kick hip (**Q-030** item 1: §8 hip extension −30; the waist arch, up to +38, carries the rest).
+  The row holds that one to ≤ −50 and points at Q-030.
+- **Mutation checks (rows in the spec):** the old two-hand platform at Contact fails. Legs swapped (the step leg kicks) fail at ≥ 5 of 7 keys.
+- **Floor** (60 fps over the whole dive, both sides):
+  - lowest part −0.048 (the trail shin leaving Ready);
+  - reach hand ≤ 0.142 above the floor from Contact to the recovery (spec ≤ 0.15);
+  - first touch: hands 0.20 → chest 0.45 → stomach 0.50.
+
+  The chest lands at KickPeak, not at Land. R15 arms are as deep as the torso, so the absorbing support arm holds the chest ≈ 0.55 up at Land
+  (**Q-030** item 2, proposed: keep it). The old "hips / thighs touch" and "slide legs flat" rows went with the leg slap. The new rows are
+  "nothing below −0.05" and "reach hand ≤ 0.15".
+- **Kept rows:** no stagnant upper-body joint (max still run 1 frame), frame jump ≤ 600 deg/s (max 568, LeftElbow at 0.267), chin up (Neck ≥ 40
+  from the lunge; the lunge Neck went 40 → 46 for the 16 ms lag), slide arch ≥ 15 (38).
+- **Tools:**
+  - new `tools/dive_pancake_fit` (fits the pitches to the §10.7c columns within ±10 plus the floor rules; `check` only measures);
+  - `tools/dive_fit` reports the new rules;
+  - `hitbox_body` / `HitboxBody.spec`: the reach hand is inside the dive box at DiveContact;
+  - Studio harnesses (lane A): `pose_harness` dive rows now name DiveLunge / DiveContact / DiveLand. The trunk / elbow numbers there are
+    approximate; the real table is tests/DiveAngles. `dive_floor`'s window is now Land → recovery.
+- **`.gitignore`:** `reference/` (the human's clips; never committed).
+- **Bots:** no BotBrain change. Bots dive through the same BodyAnimator shot.
+- **Rule 2 (animation regression):** input, timing and state are unchanged. Only the dive's own keys changed, and their transitions are the
+  rows above. The Studio capture is part 2 (lane A).
+- **Checks:** stylua ✅ · selene 0 / 0 ✅ · `lune run tests/run` 81 specs, **968 passed, 0 failed** (506 s) ✅ · rojo build ✅.
+  analyze.sh: re-run after the rebase, see the line below. (Before the rebase it showed 2 `DecisionParity.luau` type errors from f21f3c7;
+  Coder A fixed them in R-083, 1c59161.) Q-029 was taken by Coder B at the same time, so this question is **Q-030**.
+- **After the rebase onto e73c957:** stylua ✅ · selene 0 / 0 ✅ · `lune run tests/run` 82 specs, **978 passed, 0 failed** (498 s) ✅ · rojo build ✅ · analyze.sh 0 TypeErrors ✅.
+- **Owed (lane A):** T-106 part 2 (Studio captures at the 7 keys, the live angle table, the bots' dives, the HUMAN.md feel line).
+- **Next for C:** T-099 part 2 server (team-private heat map) per CURRENT ORDER. Claim released.
