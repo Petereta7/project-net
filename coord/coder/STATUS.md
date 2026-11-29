@@ -11231,7 +11231,7 @@ slightly early, and gameplay doesn't change.
   its realism re-run writes the new cache. Before the rebase: `[check_all] PASS: all 5 checks (381 s); fingerprint df4e858f0004`; test_all `PASS 1404 passed = the plain count`. stylua /
   selene / analyze / rojo ok. Not touched: BotBrain / BotTeam / BotDriver / MatchSim. No Studio rows.
 
-### R-105 — FIXED @ c943fed (Coder A)
+### R-105 — FIXED @ 45a8e3b (Coder A)
 Lane C item taken while A's lane was empty (R-101's Studio row done at f2e4020) and C is on A-090. No Studio, no src change.
 - **`tests/Timing.luau`** — `Timing.budgetOk(fn, budgetMs, opts?)`: `fn` runs the workload once and returns its unit count (events /
   reads / calls). Up to `REPEATS` 5 runs. Before **each** run a calibration is timed: median of 5 runs of a fixed pure-Luau loop (arithmetic,
@@ -11271,5 +11271,5 @@ Lane C item taken while A's lane was empty (R-101's Studio row done at f2e4020) 
   could pass inside a loaded check_all and still fail when the row runs alone or on CI (calib ≈ ref there). R-105's design accepts this
   trade: load-robust first, and the catastrophe guards stay. If you want it tighter, two options: cap the scale (e.g. ≤ 2), or use the
   calibration's min instead of its median. Each is a one-line change, with rows (a) / (e) adjusted. Say which in REVIEWS / ANSWERS.
-- **Checks:** `[check_all] PASS: all 5 checks (271 s); fingerprint f618441aedba`; test_all `PASS 1421 passed = the plain count` (fast 1374,
+- **Checks:** (on c943fed; the rebase onto 630291e brought only coord files, so src / tests / tools are identical at 45a8e3b) `[check_all] PASS: all 5 checks (271 s); fingerprint f618441aedba`; test_all `PASS 1421 passed = the plain count` (fast 1374,
   slow 14 / 16 / 17). stylua / selene / analyze / rojo ok. No Studio rows (none owed by R-105).
