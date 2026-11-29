@@ -7551,7 +7551,7 @@ A crashed sweep's lease no longer keeps the shared VM running for 3 h.
   only the known `GetRankInGroupAsync` deprecation in `src/shared/PlaceOwner.luau` (not this change).
 - **Next for C:** T-106 part 1 (pancake dive offline poses + rows) per CURRENT ORDER. Claim released.
 
-### T-090 part 9 — DONE (measured; ships OFF, Q-029) @ SHA_PLACEHOLDER (block re-reads until the charge, A-056) (Coder B)
+### T-090 part 9 — DONE (measured; ships OFF, Q-029) @ 2172e49 (block re-reads until the charge, A-056) (Coder B)
 - **What's in code (shared by MatchSim and BotService):**
   - `BotBrain.blockReread(w, team, takeoffAt)` reads visible state only: the set's path and the opponents' roots / facing / airborne.
     It never reads a task, plan or aim commit. An opponent already in the air under the set (`attackTakeoff`) is read from its arc:
@@ -7596,8 +7596,9 @@ A crashed sweep's lease no longer keeps the shared VM running for 3 h.
   charging / passive / diving / air / any-task allowed, no level scaling, no swap pairing, no min move, no frameDt clamp, a late
   arrival applied, a wider airborne window, the take-off-seen time ignored. All 14 fail at least one row. (An "any ball kind" mutation
   wasn't run, because the pattern isn't unique; the Spike-ball case row covers that guard.)
-- **Checks:** stylua ✅ · selene 0/0/0 ✅ · `tools/analyze.sh` 0 TypeErrors ✅ · `lune run tests/run` 81 specs, 973 passed, 0 failed ✅ ·
+- **Checks:** stylua ✅ · selene 0/0/0 ✅ · `tools/analyze.sh` 0 TypeErrors ✅ · `lune run tests/run` 82 specs, 977 passed, 0 failed (re-run after rebasing on A's T-098 spec 5 + C's R-081, 465.8 s) ✅ ·
   rojo build ✅.
 - **Studio (lane A):** none owed. It's off by default; with `Bot.BlockReaimEvery` set in the P menu, a Bots6 look would only confirm
   the sim.
+- **Note:** the code commit's subject says "Q-028"; the question is **Q-029** (Q-028 is C's T-093 question).
 - **Still claimed by B:** 9b (min-max-arrival spot match, A-057) and 9c (partial / late blocks) are next, same claim.
