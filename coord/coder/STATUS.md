@@ -10496,3 +10496,62 @@ slightly early, and gameplay doesn't change.
   read from the full console.
 - **Checks:** no `src/` change. stylua ok; selene 0 errors / 0 warnings / 0 parse errors; rojo build ok.
 - **Next for A:** R-095's ≥ 20-glide row once B lands it. Claim released.
+
+### T-108 part 3b — DONE @ b062c42 (drills: MatchSim.drill + library v1 + tools/drill; the realism guard rows wait on Q-051) (Coder C)
+- **MatchSim (the scenario entry point T-108 allows; note for B on the lines touched):**
+  - `resetRally(sim, key, serving, place)` is now shared by `MatchSim.rally` and `MatchSim.drill`. This is moved code; the CRN key is
+    still the rally number. Event hashes are bit-identical before / after: seed 1 CRN off `1e36c52c`, seed 2 CRN on `69bd8a67`, 2v2
+    seed 5 `dbee9917` (8 rallies each).
+  - `MatchSim.drill(sim, start)` does three things. It sets each team's rotation (`serverIdx`) and resets the rally (start spots, then
+    `place` on top). It commits the lead touches through the server's own `commit` (Rules, recount, audit, Zone and the serve memory
+    all see them). Then it plays frames until the point ends or `start.stop(sim)` says so. There's no point pause and no serve clock.
+  - In `serverSpike`, `sim.drill.attack` forces the attacking team's first attack. Its landing spot is `targetFor(contact)`, through
+    `buildSpikeTo` at the real launch speed, or `buildFeint` with the opposing block tops. The bot's own aim is still drawn first, so
+    the CRN streams don't move. With nil from targetFor or an unreachable target, the bot keeps its own aim and the run counts as
+    forced = false. `sim.drill` is nil in normal rallies, so nothing changes there.
+- **tests/Drills.luau:**
+  - Library v1: pinLine, pinCross, tip (a forced feint), receive (float / jump into zones 1–6), outOfSystem (a pass 10–16 studs off,
+    nothing forced) and deepCorner. The builders are pure functions of (name, seed, index) and use their own rng.
+  - Attack drills start at a good pass. The bots set it themselves; a forced set fought the planner's `chooseSet`, so I dropped it.
+  - Classifiers: `attackOutcome` (kill / blocked / dug / error / free), which is also used for full-match `situations`, plus
+    `shotOf`, `passQuality` and `receiveOutcome`. Default scores come from `Drills.score`.
+  - `fromHeatmap` builds drills from tools/heatmap's JSON. Each cell's target is a seeded point inside the cell, gated on the cell's
+    hitter pin. A tip cell gives a feint.
+  - Drills run with Stillpoint off, because a pick would replace the forced shot.
+- **Finding for B (no change made):** in 6v6 the bots set the first ball to a pin **only in rotations 2 / 3 / 5**. In rotations
+  1 / 4 / 6 it went to the middle or the pipe in 8 / 8 drills each. The outside hitters start the play across the court from their
+  pin (the W receive spots don't switch). So pin drills draw from `Drills.PIN_ROTATIONS = {2, 3, 5}`.
+- **`lune run tools/drill all n=20`** (seed 1, 60 fps), outcome %, mean score:
+
+  | drill | outcomes | score | s / drill |
+  |---|---|---|---|
+  | pinLine | kill 40 / blocked 55 / dug 5 | 0.60 | 0.27 |
+  | pinCross | dug 100 (2 void) | 1.00 | 0.45 |
+  | tip | kill 20 / dug 80 | 0.80 | 0.56 |
+  | receive | pass 100, mean quality | 0.93 | 0.05 |
+  | outOfSystem | kill 35 / blocked 10 / dug 55 | 0.35 | 0.44 |
+  | deepCorner | dug 100 | 1.00 | 0.49 |
+
+  So a drill costs 0.05–0.56 s, against ~0.64 s per full-match rally here (10 × 25 rallies took 160 s).
+- **The realism guard is not met. Q-051** has the table: the forced pinLine kills 40 % vs 92 % in matches, pinCross 0 vs 22, and
+  deepCorner 0 vs 75. My read is selection bias: in a match the bot shoots a class only when that lane is open. Proposed (option 1):
+  force the class, not the cell, picking from the bot's own `BotBrain.targets` filtered to that class, and void the run when none is
+  open. **The ±5-point guard rows (part 3c) wait on the answer.**
+- **Rows (tests/Drills.spec, 7 fast + 2 slow):**
+  - builder determinism and unique keys
+  - the drill pass is good, and pin drills use pin rotations
+  - `attackOutcome`: 12 hand-made cases plus refused-touch, serve and `own` cases
+  - `shotOf`: every class box, both pins, both teams, plus a middle attack
+  - `passQuality` / `receiveOutcome`
+  - `fromHeatmap`: cell bounds, tip → feint, pin gate
+  - `MatchSim.drill` refusals
+  - (slow) every library drill plays clean; forced attacks land in their class; a run replays its hash
+  - (slow) both teams at `BotParams.defaults()` give the same drill hash as no params
+- **Mutations (both fail, restored):**
+  - `serverSpike` ignores the forced target → the class row fails.
+  - The builder rng is seeded from `os.clock` → the determinism row fails.
+- **Checks** (`lune run tools/check_all` at b062c42's tree): stylua ok, selene 0 / 0 / 0, analyze ok (only the old PlaceOwner
+  deprecation note), `test_all: PASS 1332 passed = the plain count`, rojo ok. Fingerprint 130e2cc68ec5.
+- Not done: tests/ShardTimes isn't refreshed for the 2 new slow rows (each is costed at the median). Studio: none (offline). Claim
+  released.
+- **Next for C:** part 3c (the realism guard rows) after Q-051, or T-108 part 4 (bot_tune over drills) if the Architect prefers.
