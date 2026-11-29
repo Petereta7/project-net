@@ -8475,7 +8475,7 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
   ≤ 1.2 × ideal. **Mutations:** everything → shard 1 fails 3 rows; no longest-first sort fails the determinism + table rows.
 - **Checks:** stylua ✅, selene ✅ (0/0/0), `lune run tools/test_all` ✅ `test_all: PASS  1106 passed = the plain count`, rojo build ✅.
 - **Studio:** none needed.
-### T-090 part 9d — DONE (measured; ships OFF, Q-035) @ a94fa91 (seal the line, A-070) (Coder B)
+### T-090 part 9d — DONE (measured; ships OFF, Q-035) @ c732966 (seal the line, A-070; was a94fa91 before a rebase) (Coder B)
 - **First, a diagnosis** (20 × set, seeds 8500–8519, phase 0, main @ c794a01, hash 4286fcb5). I logged each spike's net-crossing Z
   against the nearest blocker's box at contact. Of 801 pin attacks:
   - 555 crossed inside the box (cross side): 33 % kills;
