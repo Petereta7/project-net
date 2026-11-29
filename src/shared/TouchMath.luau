@@ -1142,6 +1142,16 @@ end
 -- R-075 Studio row: the end of a frame's touch sweep [a, g] on a live trajectory that lands at `landTime`: the sweep
 -- stops at the landing (during Net.LandingGrace the trajectory is still live, but past landTime the path runs under
 -- the floor). nil = nothing left to sweep this frame. BotService; MatchSim clips inline (also at net / tape events).
+-- R-095: the start of a frame's touch sweep [gPrev, g] on a live trajectory that started at `t0` and became authoritative
+-- at `issuedAt`. A touch before issuedAt is always `stale` (touchWindowReason, R-004), so the sweep never starts before
+-- it: a requested trajectory (a spike) goes live on the frame the server processes the request, one trip after its
+-- rewound t0, and that frame's gPrev is before issuedAt. A glided blocker whose box already holds the ball then entered
+-- at the sweep start (fraction 0) and sent a Block at gPrev, refused stale every time. MatchSim starts the bots'
+-- detection at visibleAt (t + latency) for the same reason. BotService.detectAll.
+function TouchMath.sweepStart(gPrev: number, t0: number, issuedAt: number): number
+	return math.max(gPrev, t0, issuedAt)
+end
+
 function TouchMath.sweepEnd(a: number, g: number, landTime: number): number?
 	local bt = math.min(g, landTime)
 	if bt <= a then

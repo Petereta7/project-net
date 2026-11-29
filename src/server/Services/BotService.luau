@@ -1807,11 +1807,12 @@ local function requestFor(b: Body, kind: string, te: number, traj: Traj): Types.
 end
 
 local function detectAll(gPrev: number, g: number)
-	local traj, landTime = BallService:GetLiveTrajectory()
-	if not traj or not landTime then
+	local traj, landTime, issuedAt = BallService:GetLiveTrajectory()
+	if not traj or not landTime or not issuedAt then
 		return
 	end
-	local a = math.max(gPrev, traj.t0)
+	-- R-095: never before the trajectory went live (a glided Block at gPrev < issuedAt was refused stale)
+	local a = TouchMath.sweepStart(gPrev, traj.t0, issuedAt)
 	-- R-075 Studio row: no sweep past the planned landing. During Net.LandingGrace the trajectory is still live,
 	-- and a sweep to `g` saw the ball under the floor in a low dive box, so the bot sent a Dive at t >= landTime
 	-- (rejected no_ball). MatchSim stops at the landing too (TouchMath.sweepEnd).
