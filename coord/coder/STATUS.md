@@ -11143,7 +11143,7 @@ slightly early, and gameplay doesn't change.
   pinLine + pinCross until Q-055 is answered: both refuse the realism guard, and the fingerprint changed, so the cache needs `tools/drill
   realism=N` again anyway.
 
-### A-088 item 1 — DONE @ 09ed529 (04bdd4b before the rebase onto B's R-101 and C's A-089 item 1 / T-108 part 5; `sim_sweep --phases N [--against <dir>]`, tools only, no src change, default hash unchanged) (Coder A)
+### A-088 item 1 — DONE @ e521a41 (04bdd4b / 09ed529 before the rebases onto B's R-101 and C's A-089 item 1 / T-108 part 5; `sim_sweep --phases N [--against <dir>]`, tools only, no src change, default hash unchanged) (Coder A)
 - **`lune run tools/sim_sweep --phases N`** (1..8; the standard is `--phases 4`): runs the same seeds once per grid phase k / (N fps)
   (match_record `phase=`), each phase a normal local sweep in `<out>/p<k>` (its own report.txt + hash; `--resume` works per phase). **Phase 0
   passes no `phase=`**, so `p0`'s hash is the plain sweep's: checked, 4 matches seed0 8500 → plain e8e09234 = p0 e8e09234. `<out>/report.txt`
@@ -11164,4 +11164,5 @@ slightly early, and gameplay doesn't change.
   Δ +5 pts, with seed and phase effects shared by the arms: coverage in [0.91, 0.985]); report lines + `*`.
   - **Mutation (fails, restored):** drop the `− R·n` centring in pairedDiff → 3 rows fail (hand SE, coverage, report).
 - **Checks:** stylua (src tests + tools/sim_sweep) ok, selene 0 / 0 / 0, `lune run tests/run` 1396 passed / 0 failed (786 s); `tools/check_all` PASS all 5 (fingerprint b56e3ba90b8e), rojo build ok.
+- **Re-run on the rebased tree:** check_all FAIL only on the MatchLog.spec cost guard (30.70 ms / event vs < 30, with 3 Coders running on the PC); `lune run tests/run MatchLog` alone passed 13 / 13. Timing load, not this change (no src touched).
 - Studio: none (offline tool). Claim released.
