@@ -1,0 +1,290 @@
+--!strict
+-- T-114: engine tests on Roblox's servers (Open Cloud Luau Execution against a Saved version of the private test place).
+-- Pure helpers, shared by tools/engine_cloud (runs inside the GitHub workflow, holds the key) and tools/engine_test
+-- (the coders' --gha entry) and table-tested in tests/EngineCloud.spec. No I/O here.
+--
+-- Endpoints (create.roblox.com/docs/cloud/reference/features/luau-execution, .../places; read 2026-11-29):
+--   upload   POST  https://apis.roblox.com/universes/v1/{u}/places/{p}/versions?versionType=Saved   (rbxlx body)
+--            -> { versionNumber }
+--   create   POST  https://apis.roblox.com/cloud/v2/universes/{u}/places/{p}/versions/{v}/luau-execution-session-tasks
+--            body { script, timeout } -> task { path, state, ... }; it does not wait for the task.
+--   poll     GET   https://apis.roblox.com/cloud/v2/{task.path}          state QUEUED / PROCESSING / COMPLETE / FAILED / CANCELLED
+--   logs     GET   https://apis.roblox.com/cloud/v2/{task.path}/logs?view=FLAT  -> luauExecutionSessionTaskLogs[].messages
+-- Limits: a task runs ≤ 5 min; ≤ 10 incomplete tasks per place (more = HTTP 429); 5 creates / min per key owner;
+-- return values ≤ 4 MB (JSON); logs ≤ 450 KB. The docs say physics does not run in a task and the place's scripts don't
+-- start by themselves (the probe, spec 0, measures what does run).
+--
+-- Hard rules (TASKS T-114): Saved versions only, never Published; only the private test place (ids from the workflow's
+-- vars); the key only ever travels in a request header and is never part of a printed line (`describe` redacts it).
+
+local EngineCloud = {}
+
+EngineCloud.API = "https://apis.roblox.com"
+EngineCloud.WORKFLOW = "engine-test.yml"
+EngineCloud.MAX_RESULT_BYTES = 4 * 1024 * 1024
+EngineCloud.MAX_TASK_S = 300
+EngineCloud.MAX_PARALLEL = 10
+
+export type Request = {
+	url: string,
+	method: string,
+	headers: { [string]: string },
+	body: string?,
+}
+
+export type Scenario = {
+	name: string,
+	timeoutS: number, -- the task's own deadline (≤ MAX_TASK_S)
+	about: string,
+}
+
+-- The scenario registry: the names tests/engine/Runner knows, in run order. A scenario that isn't here can't be
+-- dispatched (the tool and the workflow both check).
+EngineCloud.SCENARIOS = {
+	{
+		name = "probe",
+		timeoutS = 120,
+		about = "spec 0: IsServer, Heartbeat + game time over 10 s, physics, Players, the game's services start",
+	},
+} :: { Scenario }
+
+local function idOk(s: string): boolean
+	return string.match(s, "^%d+$") ~= nil
+end
+
+function EngineCloud.scenario(name: string): Scenario?
+	for _, s in EngineCloud.SCENARIOS do
+		if s.name == name then
+			return s
+		end
+	end
+	return nil
+end
+
+-- "probe,a" -> the scenario list, or nil + why. Empty, unknown, duplicate or more than MAX_PARALLEL names are refused.
+function EngineCloud.parseScenarios(text: string): ({ Scenario }?, string?)
+	local out: { Scenario } = {}
+	local seen: { [string]: boolean } = {}
+	for name in string.gmatch(text, "[^,%s]+") do
+		local s = EngineCloud.scenario(name)
+		if not s then
+			return nil, `unknown scenario '{name}'`
+		end
+		if seen[name] then
+			return nil, `scenario '{name}' listed twice`
+		end
+		seen[name] = true
+		table.insert(out, s)
+	end
+	if #out == 0 then
+		return nil, "no scenarios"
+	end
+	if #out > EngineCloud.MAX_PARALLEL then
+		return nil, `at most {EngineCloud.MAX_PARALLEL} scenarios (10 incomplete tasks per place)`
+	end
+	return out, nil
+end
+
+function EngineCloud.uploadRequest(universe: string, place: string, key: string, rbxlx: string): Request
+	assert(idOk(universe) and idOk(place), "EngineCloud.uploadRequest: universe / place must be numeric ids")
+	assert(key ~= "", "EngineCloud.uploadRequest: no key")
+	return {
+		-- Saved, never Published (hard rule): the published game the place may serve is never touched.
+		url = `{EngineCloud.API}/universes/v1/{universe}/places/{place}/versions?versionType=Saved`,
+		method = "POST",
+		headers = { ["x-api-key"] = key, ["Content-Type"] = "application/xml" },
+		body = rbxlx,
+	}
+end
+
+-- The Luau the task runs: switch the engine-test folder on, run one scenario, return its verdict (results[1]).
+function EngineCloud.taskScript(scenario: string, seed: number): string
+	assert(EngineCloud.scenario(scenario) ~= nil, "EngineCloud.taskScript: unknown scenario")
+	assert(seed == math.floor(seed) and seed >= 0 and seed < 2 ^ 31, "EngineCloud.taskScript: seed")
+	return table.concat({
+		'workspace:SetAttribute("NetEngineTest", true)',
+		'local Runner = require(game:GetService("ServerScriptService"):WaitForChild("EngineTest"):WaitForChild("Runner"))',
+		`return Runner.run("{scenario}", \{ seed = {string.format("%d", seed)} \})`,
+	}, "\n")
+end
+
+-- `encode` = a JSON encoder (Lune's serde / HttpService), injected so this module stays pure.
+function EngineCloud.createTaskRequest(
+	universe: string,
+	place: string,
+	version: string,
+	key: string,
+	scenario: string,
+	seed: number,
+	encode: (any) -> string
+): Request
+	assert(
+		idOk(universe) and idOk(place) and idOk(version),
+		"EngineCloud.createTaskRequest: ids must be numeric"
+	)
+	local s = EngineCloud.scenario(scenario)
+	assert(s, "EngineCloud.createTaskRequest: unknown scenario")
+	return {
+		url = `{EngineCloud.API}/cloud/v2/universes/{universe}/places/{place}/versions/{version}/luau-execution-session-tasks`,
+		method = "POST",
+		headers = { ["x-api-key"] = key, ["Content-Type"] = "application/json" },
+		body = encode({ script = EngineCloud.taskScript(scenario, seed), timeout = `{s.timeoutS}s` }),
+	}
+end
+
+-- A task path from the create response, checked so a poll can only ever go to a task of this place.
+function EngineCloud.taskPathOk(path: string, universe: string, place: string): boolean
+	local pattern = "^universes/"
+		.. universe
+		.. "/places/"
+		.. place
+		.. "/versions/%d+/luau%-execution%-sessions/[%w%-_]+/tasks/[%w%-_]+$"
+	return string.match(path, pattern) ~= nil
+end
+
+function EngineCloud.pollRequest(path: string, key: string): Request
+	return { url = `{EngineCloud.API}/cloud/v2/{path}`, method = "GET", headers = { ["x-api-key"] = key } }
+end
+
+function EngineCloud.logsRequest(path: string, key: string): Request
+	return {
+		url = `{EngineCloud.API}/cloud/v2/{path}/logs?view=FLAT&maxPageSize=10000`,
+		method = "GET",
+		headers = { ["x-api-key"] = key },
+	}
+end
+
+-- A request as one printable line: method + url + header names only. The key never reaches a log through this.
+function EngineCloud.describe(r: Request): string
+	local names: { string } = {}
+	for k in r.headers do
+		table.insert(names, k)
+	end
+	table.sort(names)
+	return `{r.method} {r.url} [headers: {table.concat(names, ", ")}; values redacted] body {if r.body
+		then #r.body
+		else 0} B`
+end
+
+EngineCloud.TERMINAL = { COMPLETE = true, FAILED = true, CANCELLED = true } :: { [string]: boolean }
+
+-- How long to wait before try `attempt` (1-based) of a call that got `status`. Returns nil = don't retry.
+-- 429 (rate limit / 10 incomplete tasks) and 5xx retry with Retry-After when it's a sane number of seconds, else
+-- exponential 2, 4, 8 … capped at 60 s; at most `maxAttempts` tries. Other 4xx (401 / 403 / 404 / 409) never retry.
+function EngineCloud.retryDelay(
+	status: number,
+	retryAfter: string?,
+	attempt: number,
+	maxAttempts: number
+): number?
+	if attempt >= maxAttempts then
+		return nil
+	end
+	if status ~= 429 and not (status >= 500 and status <= 599) then
+		return nil
+	end
+	local ra = if retryAfter then tonumber(retryAfter) else nil
+	if ra and ra == ra and ra >= 0 and ra <= 300 then
+		return math.max(ra, 1)
+	end
+	return math.min(2 ^ attempt, 60)
+end
+
+-- The poll interval while a task is QUEUED / PROCESSING: 2 s, then ×1.5 up to 15 s (200 polls / min / key owner is
+-- far above this even for 10 parallel tasks).
+function EngineCloud.pollDelay(n: number): number
+	return math.min(2 * 1.5 ^ math.max(n - 1, 0), 15)
+end
+
+export type Verdict = {
+	scenario: string,
+	ok: boolean,
+	summary: string,
+	data: any,
+}
+
+-- The verdict from a finished task (the decoded poll body) and the raw body's byte size. Refuses: a non-COMPLETE
+-- state (with the task's error), a missing result, a result over 4 MB, a result that isn't a verdict, and a verdict
+-- for a different scenario.
+function EngineCloud.parseVerdict(task: any, rawBytes: number, scenario: string): (Verdict?, string?)
+	if type(task) ~= "table" then
+		return nil, "task body is not an object"
+	end
+	local state = task.state
+	if state ~= "COMPLETE" then
+		local err = task.error
+		local why = if type(err) == "table"
+			then `{err.code or "?"}: {err.message or ""}`
+			else "no error given"
+		return nil, `task {tostring(state)} ({why})`
+	end
+	if rawBytes > EngineCloud.MAX_RESULT_BYTES then
+		return nil, `result {rawBytes} B is over the 4 MB limit`
+	end
+	local output = task.output
+	local results = if type(output) == "table" then output.results else nil
+	local v = if type(results) == "table" then results[1] else nil
+	if type(v) ~= "table" then
+		return nil, "task returned no verdict"
+	end
+	if type(v.scenario) ~= "string" or type(v.ok) ~= "boolean" or type(v.summary) ~= "string" then
+		return nil, "result is not a verdict (scenario / ok / summary)"
+	end
+	if v.scenario ~= scenario then
+		return nil, `verdict is for '{v.scenario}', expected '{scenario}'`
+	end
+	return { scenario = v.scenario, ok = v.ok, summary = v.summary, data = v.data }, nil
+end
+
+-- The coder's lane from the clone folder (project-net = a, project-net-b = b, project-net-c = c), as SimSweep.laneOf
+-- (not required from there: SimSweep loads the sim, which needs Roblox datatypes).
+function EngineCloud.laneOf(cwd: string): string
+	local tail = string.match(string.gsub(cwd, "[/\\]+$", ""), "([^/\\]+)$") or ""
+	return string.match(string.lower(tail), "%-([abc])$") or "a"
+end
+
+-- The scratch branch engine/<lane>/<sha>-<n> (the same rule as T-112's sweep branches; ci.yml ignores engine/**).
+function EngineCloud.ghaBranch(lane: string, sha: string, lsRemote: string): string
+	assert(
+		string.match(lane, "^[abc]$") and string.match(sha, "^%x+$"),
+		"EngineCloud.ghaBranch: bad lane / sha"
+	)
+	local top = 0
+	for n in string.gmatch(lsRemote, "refs/heads/engine/" .. lane .. "/" .. sha .. "%-(%d+)%f[%s%z]") do
+		top = math.max(top, tonumber(n) :: number)
+	end
+	return `engine/{lane}/{sha}-{top + 1}`
+end
+
+function EngineCloud.ghaDispatchArgs(branch: string, scenarios: { Scenario }, seed: number): { string }
+	local names: { string } = {}
+	for _, s in scenarios do
+		table.insert(names, s.name)
+	end
+	return {
+		"workflow",
+		"run",
+		EngineCloud.WORKFLOW,
+		"--ref",
+		branch,
+		"-f",
+		`scenarios={table.concat(names, ",")}`,
+		"-f",
+		`seed={string.format("%d", seed)}`,
+	}
+end
+
+-- The workflow's matrix for `scenarios` (a JSON array of names), or nil + why.
+function EngineCloud.matrixJson(text: string): (string?, string?)
+	local list, err = EngineCloud.parseScenarios(text)
+	if not list then
+		return nil, err
+	end
+	local q: { string } = {}
+	for _, s in list do
+		table.insert(q, `"{s.name}"`)
+	end
+	return `[{table.concat(q, ",")}]`, nil
+end
+
+return EngineCloud

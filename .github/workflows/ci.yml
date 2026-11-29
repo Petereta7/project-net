@@ -6,6 +6,7 @@ on:
     # T-112: `sim_sweep --gha` pushes scratch branches sweep/<lane>/<sha>-<n>; they run only sim-sweep.yml.
     branches-ignore:
       - "sweep/**"
+      - "engine/**"
     paths-ignore:
       - "coord/**"
       - "docs/**"

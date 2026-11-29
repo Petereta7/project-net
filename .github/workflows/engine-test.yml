@@ -1,0 +1,121 @@
+name: Engine test
+# T-114: engine tests on Roblox's servers. Builds engine-test.project.json (the game + tests/engine), uploads it as a
+# **Saved** (never Published) version of the private test place, then runs one Open Cloud Luau Execution task per
+# scenario in parallel against that version. Started only by hand / `lune run tools/engine_test --gha`
+# (workflow_dispatch), never on push or a pull request, so a fork can't reach the key. The key is the secret
+# ROBLOX_API_KEY; the ids are the repo variables ROBLOX_UNIVERSE_ID / ROBLOX_PLACE_ID. Nothing prints the key
+# (tools/engine_cloud prints header names only; GitHub also masks secrets).
+on:
+  workflow_dispatch:
+    inputs:
+      scenarios:
+        description: "Comma-separated scenario names (tests/EngineCloud.SCENARIOS), at most 10"
+        default: "probe"
+        required: true
+      seed:
+        description: "Seed passed to every scenario"
+        default: "1"
+        required: true
+permissions:
+  contents: read
+concurrency:
+  # One upload + task batch at a time on the one test place (10 incomplete tasks per place).
+  group: engine-test
+  cancel-in-progress: false
+env:
+  SCENARIOS: ${{ inputs.scenarios }}
+  SEED: ${{ inputs.seed }}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      version: ${{ steps.upload.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rokit + tools
+        uses: CompeyDev/setup-rokit@v0.2.1
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          cache: true
+      - id: plan
+        name: Check inputs, build the scenario list
+        run: |
+          set -eu
+          if ! [[ "$SEED" =~ ^[0-9]+$ ]]; then echo "::error::seed must be a whole number"; exit 1; fi
+          lune run tools/engine_test --matrix "$SCENARIOS" >> "$GITHUB_OUTPUT"
+      - name: Build the engine-test place
+        run: rojo build engine-test.project.json -o engine.rbxlx
+      - id: upload
+        name: Upload a Saved version of the test place
+        env:
+          ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
+          ROBLOX_UNIVERSE_ID: ${{ vars.ROBLOX_UNIVERSE_ID }}
+          ROBLOX_PLACE_ID: ${{ vars.ROBLOX_PLACE_ID }}
+        run: lune run tools/engine_cloud upload engine.rbxlx
+  scenario:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      max-parallel: 10
+      matrix:
+        scenario: ${{ fromJSON(needs.build.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rokit + tools
+        uses: CompeyDev/setup-rokit@v0.2.1
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          cache: true
+      - name: Run ${{ matrix.scenario }}
+        env:
+          ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
+          ROBLOX_UNIVERSE_ID: ${{ vars.ROBLOX_UNIVERSE_ID }}
+          ROBLOX_PLACE_ID: ${{ vars.ROBLOX_PLACE_ID }}
+          VERSION: ${{ needs.build.outputs.version }}
+          SCENARIO: ${{ matrix.scenario }}
+        run: lune run tools/engine_cloud run "$VERSION" "$SCENARIO" "$SEED" out
+      - name: Upload the verdict + log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: engine-${{ matrix.scenario }}
+          path: out/
+          if-no-files-found: ignore
+          retention-days: 14
+  summary:
+    needs: [build, scenario]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Download every verdict
+        uses: actions/download-artifact@v4
+        with:
+          pattern: engine-*
+          merge-multiple: true
+          path: out
+      - name: Summary
+        run: |
+          set -u
+          {
+            echo "### engine test @ ${GITHUB_SHA::7}, Saved version ${{ needs.build.outputs.version }}"
+            echo
+            echo '```'
+            for f in out/*.verdict.json; do
+              [ -f "$f" ] || { echo "no verdicts"; break; }
+              jq -r '"\(.scenario): \(if .ok then "PASS" else "FAIL" end): \(.summary) (\(.wallS) s)"' "$f"
+            done
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload every verdict
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: engine-verdicts
+          path: out/
+          if-no-files-found: ignore
+          retention-days: 14

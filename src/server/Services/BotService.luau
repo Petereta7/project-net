@@ -2421,7 +2421,9 @@ function BotService:Start()
 		-- depend on Heartbeat connection order).
 		ReplayService:Sample()
 	end)
-	if RunService:IsStudio() then
+	-- T-114: also in an engine-test task on the private test place (the task script sets NetEngineTest before it
+	-- starts the services; a client can't set a server Workspace attribute, and the real game never sets it).
+	if RunService:IsStudio() or Workspace:GetAttribute("NetEngineTest") == true then
 		debugBridge()
 	end
 end
