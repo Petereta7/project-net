@@ -11135,7 +11135,8 @@ slightly early, and gameplay doesn't change.
   (empty archive, no passed champion yet)", champion archived. Run 2: snapshot 1. Its check played `league vs p5-league-1: win rate 100.0 %
   (defaults 100.0 %), point share 66.7 vs 83.3 %, gain −0.1667 [−0.4933, +0.1600]`, so it passed (CI covers 0). The held-out league table
   printed. ~11 s per run. **I deleted both smoke entries from `.cache/tune/league/`, so the archive is empty for the real pilot.**
-- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 5 checks (248 s); fingerprint e787f063c96e`; test_all `PASS 1399 passed = the
+- **Checks:** re-run on the rebased tree 17e37a6: `[check_all] PASS: all 5 checks (285 s); fingerprint dd6a0a6cf1cc`, test_all `PASS 1402
+  passed = the plain count`. Before the rebase: `PASS: all 5 checks (248 s); fingerprint e787f063c96e`; test_all `PASS 1399 passed = the
   plain count`. stylua / selene / analyze ok (only the existing PlaceOwner deprecation warning), rojo ok. tests/ShardTimes has no entry for the
   one new slow row yet; it lands in a shard by the default and the split still passes.
 - Not touched: BotBrain / BotTeam / BotDriver / MatchSim. No Studio rows. **Part 6 (pilot)** is next for lane C. It still can't start on
