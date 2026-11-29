@@ -10667,3 +10667,48 @@ slightly early, and gameplay doesn't change.
   - part 3c: after Q-051;
   - the guard: after Q-052.
 - Studio: none (offline). Claim released.
+
+### T-108 part 4b — DONE @ 0095248 (bot_tune full-match check every K generations; part 5 league / part 6 pilot next; 3c still waits on Q-051, the guard on Q-052) (Coder C)
+- **Bot files untouched** (no BotBrain / BotTeam / BotDriver / MatchSim edits). Only `tests/BotTune.luau`, its spec, `tools/bot_tune.luau`,
+  and a new run file `tools/tune/smoke-match.json`.
+- **Run file:** an optional `fullMatch: { every K, matches M, rallies R (<= 200), heldOut H (default M) }`. Unknown keys and bad values are
+  refused. Without the block, a run behaves exactly as in 4a.
+- **The check (BotTune.fullCheck, called by `step` when g % K == 0):** if the champion changed since the last check, it plays M full 6v6
+  matches of R rallies from 0-0. They run with CRN on, recording on and Stillpoint off. The champion is on team A for odd match indices and
+  B for even ones; the other team plays the defaults. The pair for each match is defaults vs defaults on the same seed, fps, clock phase
+  (fps 30 / 60 / 144 × phases, as for drills) and latency. Each check gets new match indices. Held-out matches use another seed and are
+  report-only.
+  - **It is a gate, not a fitness term.** BotTune.disqualify runs on the matches: an invariant failure, more rejects, or more reachable
+    misses than the paired default matches. A champion that fails is **banned** and can't be crowned again. The champion then goes back to
+    the last one that passed (`st.passed`, or nil if none has). Your call whether the match gain should also enter the CMA-ES fitness. I
+    kept it out because only the champion plays matches, not every candidate.
+  - **Each record** holds the paired point-share gain (95 % CI) and the candidate team's side-out / kill / dig against the same team at the
+    defaults. It also holds rejects and misses for both. Records are in the state (exact JSON), so resume and the run hash cover them.
+- **Per-team counts** come from `BotTune.teamCounts(events, team)`, which applies MatchRecord.summarise's kill / dig rules split by team.
+  `playMatch` drives `MatchSim.new` + `MatchSim.rally` only. Worker jobs carry the counts, and `merge` puts them back by instance.
+- **CLI:** the history and progress lines print each check. The report lists every check and marks whether the champion "passed its
+  full-match check" or is "NOT full-match checked yet". It also adds a held-out full-match line.
+- **Measured** with `tools/tune/smoke-match.json` (3 params, pinLine + pinCross, 2 generations, check every 1, 6 × 15 rallies, 6
+  held-out), 10 workers: **59.8 s in all**. That splits into gen 1 + its check 20.8 s, gen 2 4.6 s (champion unchanged, no check), and the
+  report 2.2 s held-out drills + 31.6 s held-out matches. A full 6v6 rally costs ~0.3–0.6 s. Run hash a42d26ae.
+  - Check 1: point share +0.044 [−0.043, +0.132]. Held-out: −0.022 [−0.066, +0.021]. Rejects 0 vs 0; the gate passed.
+  - **Pilot note (part 6):** one team's side-out % is noisy in short matches. 15-rally matches are streaky: in one default match, one side
+    served 14 of 15 rallies. The check's default side-out was 28 % vs 62 % on the held-out seeds, with the same code. The paired point share
+    is the stable number. For the pilot I suggest `rallies` ≥ 25 and `matches` ≥ 8 (≈ 1 min per check on 10 workers).
+- **Rows (tests/BotTune.spec, +6 fast, +1 slow):**
+  - the fullMatch block: defaults, plus 9 refusals;
+  - match instances: deterministic, team alternating with half on each side, fps cycling, new per check, held-out on another seed;
+  - teamCounts on a synthetic 4-rally list covering kill, dig, block-back, last-touch Dive (not a dig), rejected touch, ace and side-out;
+  - the gate: no champion means no check; a pass sets `passed`; the same champion isn't checked twice; a failing one is banned and
+    reverts; the next check meets new matches;
+  - step checks only at g % K, and a banned set never comes back;
+  - resume with checks = uninterrupted, and the checks change the hash;
+  - (slow) a real 3-rally match: the empty set = BotParams.defaults(); A + B counts = MatchRecord.summarise (rallies / side-outs /
+    attacks / kills / digs); the evaluate (worker) path carries the counts.
+- **Mutations (both fail, restored):** no revert on a ban fails 2 rows (the revert row and the banned-set row). Counting a dig on the
+  rally's last touch fails the counts row.
+- **Checks** (`lune run tools/check_all` at 0095248's tree): stylua ok, selene 0 / 0 / 0, analyze ok (only the old PlaceOwner deprecation
+  note), `test_all: PASS 1353 passed = the plain count`, rojo ok, **PASS all 5**. Fingerprint 120a7676d2d4. ShardTimes not refreshed: the
+  one new slow row takes ~3 s and gets ShardPlan's default.
+- **Next for C:** part 5 (league) → part 6 (pilot). Part 3c is after Q-051; the visible-state guard is after Q-052.
+- Studio: none (offline). Claim released.
