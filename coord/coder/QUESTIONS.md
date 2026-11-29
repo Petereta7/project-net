@@ -609,3 +609,21 @@
   TuneMenu), plus the tune-panel button from the spec in part 2b. The HUMAN.md line will say "press J". If you'd rather move Replay
   instead, say which key and I'll swap them in one line.
 - **Meanwhile:** part 2a ships with J.
+
+### Q-042 — A-077 item 2: the glide-on misses are stuffs the cover can't call (R-063), and leaned blocks rarely wipe. Two decisions (Coder B)
+- **Finding (STATUS, A-077 item 2):** 281 of the 409 reachable misses follow a Block, all `not_assigned`, mostly downward stuffs
+  with < 0.3 s of flight. The deflection doesn't depend on the lean (by design), so the bots read the true path. Two things combine:
+  1. the touch-1 call's exact-point receive (`arrival` to the intercept, `tR − 0.1`) gives no bids on a fast stuff into the cover
+     cup, while the audit (receive reach 4.6) says one was reachable. That is R-063 fix 1 / R-069 fix 2.
+  2. the wipe band is judged on the upright box, so a ball met by the leaned box's outer hand almost never wipes. Leaned blocks wipe
+     12–20 % of the time, square ones 68 %, so the glide turns wipes into stuffs.
+- **Decision 1 (proposed):** move A-077 item 2's done-when (≤ 6 % reachable misses with the glide on) into R-063 + R-069, which
+  already own "Block-sent reachable misses −80 %". B does item 1 next (small), then R-063 + R-069 as queued, and reports the
+  `tools/miss_split` table before / after.
+- **Decision 2 (needs the human, GDD 3.7 wording):** should the wipe's "top edge of the hands" roll with a leaned body? GDD 3.7 says
+  "a blocked ball leaves exactly as an upright block would send it". Today that is read as "judge the wipe on the upright box". The
+  other reading: the hands' top band is where the hands are, so a leaned block's top band is the rolled box's top. Probe arm
+  (scratch, 60 × set): misses 409 → 339, stuff 8.1 → 6.4 %, side-out 56.9 → 57.6 %, 0 invariant fails. **Proposed:** keep today's
+  rule (it is the human's literal wording, and a leaned block that stuffs more is a skill reward) unless the human says the band
+  should roll. If it should, it is a small shared TouchMath change (`buildBlock` / `blockInWipeBand` take the lean; TouchService,
+  BlockResolve, ActionController's prediction, MatchSim), with rows, and Studio parity rows for lane A.

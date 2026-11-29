@@ -9097,3 +9097,53 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
   TuneService's server check is unchanged and covered by Tune.spec's canEdit rows. The HUMAN.md line waits for part 2b's handles.
 - **After the rebase onto 6d5bda1 (HEAD 542c692 + this STATUS):** stylua ✓, selene `Results: 0 errors 0 warnings 0 parse errors`, analyze ✓, rojo build ✓, `lune run tests/run` **104 files, 1189 passed, 0 failed** (ReadMatch perf row passes too).
 - **After the second rebase onto b914fb9 (C's T-113 commit guard; HEAD 1d2d1c6):** `lune run tools/check_all` → `[check_all] PASS: all 5 checks (186 s)`: stylua ✓, selene 0 / 0 / 0, analyze ✓, test_all **1202 passed = the plain count**, rojo ✓.
+
+### A-077 item 2 — DIAGNOSED, not fixed @ 3bc878a (the misses are R-063's case + a wipe-band question → Q-042) (Coder B)
+- **Sweeps** (local, 10 workers, seeds 8500–8559, set, 60 fps): HEAD e7a6299 = **bb7a0293** (409 reachable misses, 10.8 % of
+  attacks), and with this commit's lean field = **bb7a0293** again (the field is record-only).
+- **Split (new `tools/miss_split`):** 281 of the 409 come right after a Block, **all `not_assigned`**. The other 128 match the glide-off
+  run. The blamed bot is a grounded cover player (outside 142, setter 103, middle 33), never the hitter. 256 of the 281 are a block
+  going **down** (a stuff) with < 0.3 s of flight, and the audit gives most of them 0.1–0.2 s of slack. Only 3 Block balls land
+  untouched on the blocker's own side, so that unaudited case doesn't matter.
+- **The A-077 check (square-box deflection model): no.** The planner predicts from the real outgoing path. `TouchMath.buildBlock`
+  ignores the lean on purpose (T-109, GDD 3.7 "the deflection is unchanged"), so the path the bots read is the path the ball flies.
+- **Where the lean does matter: the wipe band.** A normal block always goes down at `Block.DownAngle`; only a wipe goes up. The wipe
+  band is judged on the **upright** box. A ball met by a leaned box's outer hand sits below the upright top band, so it rarely wipes and
+  becomes a stuff:
+
+  | box at the block touch | touches | wipes (up) | stuffs (down) | reachable misses after it |
+  |---|---|---|---|---|
+  | square | 267 | 181 (68 %) | 86 | 71 |
+  | lean L | 175 | 35 (20 %) | 140 | 132 |
+  | lean R | 91 | 11 (12 %) | 80 | 78 |
+
+  Whatever the box, the hitter's team misses 83–97 % of stuffs that land In.
+- **Why nobody is assigned (traced in `BotBrain.assign` on seed 8500):** the touch-1 call needs the bot's root **at** the one
+  intercept point (height 3.2), costed as reaction + full distance / sprint, inside `tR − 0.1 − now`. The audit only needs the
+  ball within `BotTeam.reach()` (4.6) of the bot. A stuff flies ~0.2 s to that height, right past the cover cup, so no bot bids, the
+  sticky intercept doesn't apply, and every bot keeps a `base` task. This is R-063 fix 1 (box-aware intercept) / R-069 fix 2
+  (reflex), which already own "Block-sent reachable misses −80 %" (A-061).
+- **Probe arm (scratch only, NOT committed):** wipe band judged in the leaned box (`blockBox(root, mult, lean)` in
+  `blockInWipeBand`, lean passed by MatchSim and `BlockResolve.applyHit`) → **675d90c0**: reachable misses **339 (8.6 %)**, stuff
+  8.1 → 6.4 %, block touch 14.1 → 13.4 %, dig 29.1 → 30.6 %, side-out 56.9 → 57.6 %, kill 62.8 → 63.0 %, 0 invariant fails, 0
+  rejected. It helps, but it is not ≤ 6 %, and it is a GDD rule change → Q-042.
+- **Done-when not met** (≤ 6 % reachable misses): it needs R-063 fix 1. Proposed in Q-042: fold this done-when into R-063.
+- **A-075 b re-measure** (seeds 8500–8519 of the bb7a0293 sweep vs 9d's base-p0 logs, same new `tools/line_cross` on both; on 9d's logs
+  it gives 801 pin attacks / 145 past the outside hand at 98.6 % kills, vs 9d's hand count of 137 / 99 %):
+
+  | | pin attacks | inside the box's Z span | past the outside hand | cross side |
+  |---|---|---|---|---|
+  | 9d base (glide off, 4286fcb5) | 801 | 84 (70 % kills) | **145 (99 %)** | 572 (33 %) |
+  | glide on (bb7a0293) | 709 | 91 (77 %) | **86 (93 %)** | 532 (29 %) |
+
+  Pin-line heat-map cells (depth 10–20 at the pins, A + B): **349 → 343**. The glide closes ~40 % of the outside-hand crossings but
+  not the pin-line hole (A-075's short pin-corner shots go into the cross side).
+- **Rows:** `BlockGlide.spec` +1 (slow): over a recorded 40-rally match, every Block touch carries lean −1 / 0 / 1, equal to the
+  blocker's last logged glide side in the rally; non-Block touches carry none; ≥ 3 blocks, ≥ 1 leaned. Mutation: dropping the field
+  fails it. Forcing the server-resolved path's lean to 0 does **not** fail it: that seed has no glided server-resolved block. The sweep's
+  split covers that path.
+- **Checks:** stylua ✓ | selene ✓ 0 / 0 / 0 | rojo build ✓ | `tools/analyze.sh` exit 0 (only the old PlaceOwner note) |
+  `lune run tools/test_all` ✓ **PASS 1179 passed = the plain count**. After the rebases onto C's T-102 part 2 / T-113 and A's T-111 part 2a (172771e..9dfb3c2; code came in, so the checks ran again): stylua / selene (0 / 0 / 0) / rojo / analyze ✓, `lune run tools/check_all` ✓ all 5 checks, **PASS 1203 passed = the plain count** (on 9dfb3c2 + this). The sweep numbers are from e7a6299; C's part 2 keeps its switch off by default. I ran the sweeps and the tests one after the other (rule 6b); another
+  coder's `tests/run` overlapped the sweeps (the warning line), so their times are not meaningful.
+- **Studio:** none (sim / tools only).
+- **Next for B:** A-077 item 1 (running vs standing by spike quality), unless the Q-042 answer moves R-063 first. Claim released.
