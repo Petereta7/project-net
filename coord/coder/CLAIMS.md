@@ -116,3 +116,4 @@ T-098 light Bots6 Studio row (steps 1–5: bots move / jump / block / dive / ser
 T-090 part 9 / 9b / 9c (block re-reads until take-off A-056, min-max-arrival spot match A-057, partial / late blocks still go up) claimed by B @ 2026-11-28 22:40 PST
 T-098 spec 5 (decision-level parity: ~40 Studio decision states replayed through the sim's brain, diff) claimed by A @ 2026-11-28 14:46 local
 R-081 (lease live rule: dead PID not live, PID 0 live only within LEASE_GAP_S 15 min, local refresh; drop LEASE_STALE_S) claimed by C @ 2026-11-28 15:05 local
+T-106 part 1 (official pancake dive: §10.7c keys in Poses / DivePhases, sides rule, dive_fit re-fit, RigFK ±12° rows, .gitignore reference/) claimed by C @ 2026-11-28 17:35 local
