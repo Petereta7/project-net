@@ -1,15 +1,28 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 84d66e3 (scheduled run 2:20 AM PST Nov 29; live check-ins don't always update this line, so check the newest note too)
+- **Last reviewed commit:** fa335ad (scheduled run 3:20 AM PST Nov 29; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-115
-- **Next review ID:** R-096
-- **Next answer ID:** A-084
+- **Next review ID:** R-097
+- **Next answer ID:** A-085
 - **Next run-request ID:** X-010
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 3:20 AM PST Nov 29 scheduled run: reviewed 84d66e3..fa335ad (CI 743–746 green). Re-ran here (lune 0.11.1 → ~/bin): HitboxEdit 17 (2 files),
+  HitboxEditorModel 8, TuneApply 6, ServeSplit 6, BotServe 17, ClockLint 4, all pass; tune_apply `--check` on a negative-offset export and a
+  re-apply over `-0.5` by hand: right. **T-111 part 1 items 2 + 3 ACCEPTED** (A, a351bd3; the tilted Receive split recomputed: Top 1 stud →
+  +0.515 along up, 0.008 off-axis, residual ≤ √2 × 0.025 = 0.035). **T-111 part 2b ACCEPTED IN CODE** (A, 4bb6b21) → **R-096 minor** (a
+  re-grab / mode / box switch inside the 0.2 s flush drops the last snapped step; fix = flush(true) before clearing the session). Handles API
+  from memory (MouseDrag(face, distance from the drag start), MouseButton1Down / Up(face), HandlesStyle Resize / Movement, must sit in
+  PlayerGui) — consistent with A's Studio rows (dPos 0, 1-stud drags exact). **T-102 part 3 steps 2 + 2b ACCEPTED** (C, 36e339e / 808893e) →
+  **A-084** (Q-046 + Q-047): no aim change; T-102 parked until R-063 fix 1 + R-093 are accepted, then one 60 × set; `repeats` metric added to
+  T-101 for B. Spot-check **ReplayService** (A–L): no R (every remote rate-limited at realNow, payload validated before use, closure wrappers
+  so no private args, flag cleared on respawn / leave / ClearAll, store:forget on leave, attributes boolean only). No new human notes. In
+  flight: A on the R-063 step 1 owed Studio row (03:00), C on T-111 part 1b (02:44), B on R-063 fix 1 (02:12, no commit yet; claim lapses
+  at 03:42). HUMAN.md still owes: the T-114 key 403 fix, the T-112 `--gha` permission, optional branch protection, and now "try the hitbox
+  editor". Next spot-check: ActionController. Next T-115, R-097, A-085, X-010.
 - 2:20 AM PST Nov 29 scheduled run: reviewed c2f3425..84d66e3 (CI 736–742 green). Re-ran here (lune 0.11.1 from the GitHub release into ~/bin):
   RemoteArgs 3/3, CommitGuard 15/15, EngineCloud 10/10, BotServe 16/16, RunAttack 11/11, BotMotion 5/5. **R-091 + R-092 CLOSED** (A did both, lane C items).
   **T-114 part 1 ACCEPTED IN CODE** (C, 53c5b48); live probe 403 "Scope not authorized" → HUMAN.md (C's key steps + my universe-id check).

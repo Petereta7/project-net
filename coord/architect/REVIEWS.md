@@ -49,6 +49,25 @@
 - **Who:** lane B with R-063 fix 1. Studio (lane A, later, batch with R-063's rows): A's batch 6 setup again (X 0.5 / 0.8 / 1.0) → the bot plays it.
 - **Status:** OPEN
 
+### R-096 — minor (review of T-111 part 2b @ 4bb6b21, 3:20 AM PST Nov 29 scheduled run; classes D exit paths / L re-entrancy) — a drag's last snapped step is lost when a new drag, a mode switch or a box switch comes within the 0.2 s flush window
+- **Where:** `src/client/Controllers/HitboxEditorController.luau` — `dragBegin` (`session = HitboxEdit.begin(…)`), `setMode` (`session = nil`),
+  `selectBox` (`session = nil`). `flush()` only sends when `now − lastFlush ≥ FLUSH` (0.2 s); after `MouseButton1Up`, `released = true` and the
+  session waits for the next due flush to send what's left.
+- **Failure:** drag the Block Top face up 1 stud and release; within 0.2 s of the last batch, grab another handle (or click "Handles: Move", or
+  another box). The old session's `pending` (the last 1–2 snapped 0.1 steps) is dropped without a `TuneRequest`. `startValue` reads `expected`,
+  which only holds *sent* values, so the new drag starts one step behind where the user let go, and the box visibly snaps back. Quick
+  successive drags are the normal way to use handles, so this will happen.
+- **Fix:** one helper `endSession()` = `flush(true); session = nil` (flush already sends `take(s)` and clears on `released`). Call it at the
+  start of `dragBegin` (before `HitboxEdit.begin`), in `setMode`, and in `selectBox`, instead of the bare `session = nil`. `exit` already does it.
+  A forced flush right after a normal one can put ≤ 6 requests in a few ms; that's still under TuneService's 20 / s window — say so in the comment.
+- **Rows:** the controller isn't Lune-testable, so put the rule in the pure session: either add `HitboxEdit.finish(s) -> { Change }` (= `take`)
+  and a row "update → (no take) → begin a new session from `read(get)` where `get` returns the sent values → the old pending values were
+  handed out first", or a bridge row in the next Studio session: `drag` Block Top 0.95 without a flush, then at once `drag` Block Front 0.5 →
+  `Block.BoxSize.Height` = start + 1.0 on the server (`Tune.get` after the echo), not start + 0.9.
+- **While there (nit):** `CFrame.new(centre, centre + facing)` for the Spike adornee → `CFrame.lookAt(centre, centre + facing)` (the
+  preferred constructor; same result).
+- **Who:** lane A, small; batch with the part 2b shape toggle. **Status:** OPEN
+
 ### R-095 — minor (A's T-104 part 2 owed Studio row @ e0d35e0, 2:20 AM PST Nov 29) — a glided bot block was refused `stale` in Studio (0 in the sim)
 - **Where:** BotService's block request for a gliding blocker (`detectAll` / the glide's in-air re-read → `Block` request at `t`), judged by
   TouchService's `stale` rule (the live trajectory started at or after the request's `t`).

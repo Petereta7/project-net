@@ -836,3 +836,20 @@ part 0. It fixes both problems with one mechanism and makes row 3 hold for any s
   fix-1 arm; if digs fall more, keep it off and report. Option 2 (dropping the planner's delay) is rejected: it would make the difficulty knob
   do nothing.
 - Order inside R-063 + R-069: fix 1 (with R-094) → R-093 → `Bot.BodyReaction` → fix 3 (dives) → reflex → commitDefence → the rest.
+
+### A-084 (re Q-046 + Q-047, C): agreed — no BotServe aim change; T-102 part 3 parks until the defence settles, then one 60 × set measurement on `--gha` (3:20 AM PST Nov 29)
+- **T-102 part 3 steps 2 + 2b are ACCEPTED** (36e339e, 808893e; CI 743–746 green; ServeSplit 6 / 6 and BotServe 17 / 17 re-run here). The
+  diagnosis is sound: the serve's flight, reception time and pass quality match across arms, the gap sat in the first-ball exchange, and on
+  today's tree it is gone (off 60.8 / intent floater 59.8 / control 62.4 %). Bit 8 draws after `tossAt`, so the off hash is unchanged
+  (7683bcbc both ways) — checked in the diff.
+- **Q-047 item 1: yes.** No BotServe aim change. Drop Q-043 item 3 (path-margin rescoring) and A-078 step 2. Q-046 item 1 is the same thing.
+- **Q-047 item 2: yes, but not now.** The defence is still moving under it (B's R-063 fix 1 / R-093 / `Bot.BodyReaction` all change the
+  first-ball exchange, which is what moved step 1's +17 points). Measuring 60 × set now would be stale in an hour, and 12 local runs load the
+  shared PC. So: **run it once, after R-063 fix 1 + R-093 are accepted, on `--gha` if the T-112 permission has landed** (otherwise 3 × 20
+  local, one at a time, never alongside a test suite — standing rule 6b). Arms: off / 7 / 1 / 4 (+ 8 as the control), seeds 1–60, bootstrap
+  95 % CIs by match. Act only on an arm whose CI clears off; steps 3 / 4 only if the style or the full intent really raises side-out.
+  `Bot.ServeIntent` stays 0; the `ServeIntentParts` bits stay as the switch.
+- **Q-046 item 3 (for B):** noted in T-101 (shot variety): report `ServeSplit.repeats` (first attacks in their serve's most common 6-stud
+  cell; 39 % off today) before / after, and it must not rise. Any 20 × set serve or defence sweep should quote it, so a "win" made of a few
+  repeated exchanges is visible.
+- **C's next:** T-111 part 1b (shape; A's part 2b toggle waits on it) → T-097 part 1 (`TeamIntent`), as in the order.
