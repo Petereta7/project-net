@@ -15,6 +15,14 @@
 --   Tune.exportReport()       [] with no overrides, else the header line then each exportLines line prefixed
 --                             "[NET] TUNE " (T-034: printed by the server on BindToClose and by the menu's Export).
 --   Tune.Changed              fires once (no arguments) after any call that changed a value.
+--   Tune.withOverrides(map, fn, ...)  (T-108) runs fn(...) with `map` (path -> value) layered over everything: inside fn,
+--                             Tune.get returns the map's value first, then the live overrides, then Config. Nested
+--                             calls stack (inner wins), and the layer is popped even if fn errors (the error is re-raised).
+--                             The map is validated, not clamped: an unlisted path, a non-number / non-finite value, a
+--                             value outside the entry range or a TuneList pair pushed out of order (low > high) errors.
+--                             The layer is module-wide, so fn must not yield (MatchSim calls it around each team's
+--                             planner / driver calls in one frame). It doesn't touch the live overrides or fire Changed;
+--                             snapshot / export never see it.
 --   Tune.canEdit(isStudio, allowFlag, isCreator)  = isStudio or (allowFlag and isCreator). isCreator comes from
 --                             shared/PlaceOwner (R-011: user- or group-owned place); pure so it can be tested.
 --
@@ -43,6 +51,8 @@ for _, pair in TuneList.Pairs do
 end
 
 local overrides: { [string]: number } = {}
+-- T-108: the merged withOverrides layer (nil outside any call). Checked before `overrides` in get.
+local scoped: { [string]: number }? = nil
 
 local function current(path: string): number
 	local v = overrides[path]
@@ -67,6 +77,12 @@ local function fmt(v: number): string
 end
 
 function Tune.get(path: string): number
+	if scoped then
+		local s = scoped[path]
+		if s ~= nil then
+			return s
+		end
+	end
 	local v = overrides[path]
 	if v ~= nil then
 		return v
@@ -195,6 +211,45 @@ function Tune.exportReport(): { string }
 		table.insert(report, "[NET] TUNE " .. line)
 	end
 	return report
+end
+
+local function scopedCurrent(layer: { [string]: number }, path: string): number
+	local v = layer[path]
+	if v ~= nil then
+		return v
+	end
+	return current(path)
+end
+
+function Tune.withOverrides<A..., R...>(map: { [string]: number }, fn: (A...) -> R..., ...: A...): R...
+	local outer = scoped
+	local layer: { [string]: number } = if outer then table.clone(outer) else {}
+	for path, value in map :: { [any]: any } do
+		local entry = if type(path) == "string" then entryOf[path] else nil
+		if not entry then
+			error(`Tune.withOverrides: {tostring(path)} is not in TuneList`, 2)
+		end
+		if type(value) ~= "number" or value ~= value or value == math.huge or value == -math.huge then
+			error(`Tune.withOverrides: {path} = {tostring(value)} is not a finite number`, 2)
+		end
+		if value < entry.min or value > entry.max then
+			error(`Tune.withOverrides: {path} = {value} is outside [{entry.min}, {entry.max}]`, 2)
+		end
+		layer[path] = value
+	end
+	for path in map do
+		local p = pairOf[path]
+		if p and scopedCurrent(layer, p.pair.low) > scopedCurrent(layer, p.pair.high) then
+			error(`Tune.withOverrides: {p.pair.low} > {p.pair.high}`, 2)
+		end
+	end
+	scoped = layer
+	local results = table.pack(pcall(fn, ...))
+	scoped = outer
+	if not results[1] then
+		error(results[2], 0)
+	end
+	return (table.unpack :: any)(results, 2, results.n)
 end
 
 function Tune.canEdit(isStudio: boolean, allowFlag: boolean, isCreator: boolean): boolean

@@ -193,4 +193,69 @@ return function(test)
 		Tune.resetAll()
 		expect.near(TouchMath.spikeSpeed(1), 140, 1e-9, "default again")
 	end)
+
+	-- T-108: a scoped per-team override layer (MatchSim wraps each team's planner / driver calls in it).
+	test(
+		"withOverrides: get sees the layer inside fn only, over live overrides; returns fn's results",
+		function()
+			Tune.resetAll()
+			Tune.set("Bot.ReadTemperature", 0.2)
+			local inside, extra = Tune.withOverrides({ ["Bot.ReadTemperature"] = 0.4 }, function(a: number)
+				return Tune.get("Bot.ReadTemperature"), a + Tune.get("Spike.MaxSpeed")
+			end, 1)
+			expect.equal(inside, 0.4)
+			expect.equal(extra, 141)
+			expect.equal(Tune.get("Bot.ReadTemperature"), 0.2, "live override back after the call")
+			expect.equal(Tune.snapshot()["Bot.ReadTemperature"], 0.2, "the layer never reaches snapshot")
+			Tune.resetAll()
+		end
+	)
+
+	test("withOverrides: nested layers stack (inner wins) and unwind", function()
+		Tune.resetAll()
+		Tune.withOverrides({ ["Bot.ReadTemperature"] = 0.3, ["Bot.AimTemperature"] = 0.1 }, function()
+			Tune.withOverrides({ ["Bot.ReadTemperature"] = 0.05 }, function()
+				expect.equal(Tune.get("Bot.ReadTemperature"), 0.05)
+				expect.equal(Tune.get("Bot.AimTemperature"), 0.1, "outer layer still visible")
+			end)
+			expect.equal(Tune.get("Bot.ReadTemperature"), 0.3)
+		end)
+		expect.equal(Tune.get("Bot.ReadTemperature"), Tune.default("Bot.ReadTemperature"))
+	end)
+
+	test("withOverrides: the layer is popped when fn errors, and the error is re-raised", function()
+		Tune.resetAll()
+		local ok, err = pcall(function()
+			Tune.withOverrides({ ["Bot.ReadTemperature"] = 0.3 }, function()
+				error("boom")
+			end)
+		end)
+		expect.equal(ok, false)
+		expect.truthy(string.find(tostring(err), "boom", 1, true) ~= nil, tostring(err))
+		expect.equal(Tune.get("Bot.ReadTemperature"), Tune.default("Bot.ReadTemperature"))
+	end)
+
+	test(
+		"withOverrides: refuses unlisted, non-finite, out-of-range, pair out of order; no Changed",
+		function()
+			Tune.resetAll()
+			local fired = 0
+			local conn = Tune.Changed:Connect(function()
+				fired += 1
+			end)
+			local function refused(map: any, why: string)
+				expect.throws(function()
+					Tune.withOverrides(map, function() end)
+				end, why)
+			end
+			refused({ ["Stamina.Max"] = 1 }, "unlisted")
+			refused({ ["Bot.ReadTemperature"] = 0 / 0 }, "NaN")
+			refused({ ["Bot.ReadTemperature"] = "0.1" }, "string")
+			refused({ ["Bot.ReadTemperature"] = 0.51 }, "above max")
+			refused({ ["Spike.MinSpeed"] = 139, ["Spike.MaxSpeed"] = 100 }, "pair low > high")
+			Tune.withOverrides({ ["Bot.ReadTemperature"] = 0.3 }, function() end)
+			expect.equal(fired, 0, "Changed fired")
+			conn:Disconnect()
+		end
+	)
 end
