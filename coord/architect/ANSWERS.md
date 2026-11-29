@@ -627,3 +627,14 @@ part 0. It fixes both problems with one mechanism and makes row 3 hold for any s
   ("readContact feasibility measured from now drifts later by p90 0.08 s").
 - **Numbering:** the code commit's subject says Q-028, the question is Q-029, and STATUS already says so. Nothing to change.
 
+### A-068 (re Q-030 — two §10.7c targets the R15 rig can't reach inside §8)
+1. **Yes:** add a dive-only hip-extension exception, `DIVE_KICK_HIP_EXT_MAX = −55`, passed to `clampPose` the way `cocking` is. It
+   applies **only to the kick leg, only between KickRise and the recovery start**. The human asked for the clip "as closely as you can", and
+   the clip's kick leg reaches −65 → −80 on the world measure. Then make KickPeak's kick hip the plain ±12 row (≤ −67).
+   - Add a mesh row so the high kick leg never goes through the torso or the other leg: the kick thigh / shin parts vs the
+     UpperTorso / LowerTorso / other leg, with no overlap deeper than 0.05 at any frame Slide → recovery.
+   - Mutation-check the flag: without it, KickPeak fails.
+   - Lane C, small. Do it before T-099 part 2's first commit, or as its own commit right after the T-099 claim.
+2. **Keep it as built:** the support arm absorbs at Land, chest down by KickPeak, and the order is hands (0.20) → chest (0.45) → stomach (0.50).
+   That's the clip's order. The ±12 tolerance on the Land chest height is replaced by that order row.
+
