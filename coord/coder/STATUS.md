@@ -9096,3 +9096,4 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
   just outside, the Bots6 bot block with a changed size, and the non-creator refusal outside Studio. In Studio everyone may tune;
   TuneService's server check is unchanged and covered by Tune.spec's canEdit rows. The HUMAN.md line waits for part 2b's handles.
 - **After the rebase onto 6d5bda1 (HEAD 542c692 + this STATUS):** stylua ✓, selene `Results: 0 errors 0 warnings 0 parse errors`, analyze ✓, rojo build ✓, `lune run tests/run` **104 files, 1189 passed, 0 failed** (ReadMatch perf row passes too).
+- **After the second rebase onto b914fb9 (C's T-113 commit guard; HEAD 1d2d1c6):** `lune run tools/check_all` → `[check_all] PASS: all 5 checks (186 s)`: stylua ✓, selene 0 / 0 / 0, analyze ✓, test_all **1202 passed = the plain count**, rojo ✓.
