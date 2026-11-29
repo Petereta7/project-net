@@ -900,3 +900,48 @@ part 0. It fixes both problems with one mechanism and makes row 3 hold for any s
 3. **A-074 (C's refit search): closed on the fallback.** The table shows the only passing raise trades one ±12 column for another at its
    limit. Keep today's values. **Don't loosen the reach-hand rule** (0.15 between Contact and Land): it is what keeps the pancake hand on the
    floor, which is the point of the dive. The chest landing ~1° early is accepted.
+
+### A-087 (re Q-051 and Q-052, C; A's R-097 tape note; C's pin-rotation finding): drills force the class, not the cell; a denied class plays on; the guard is a CI test, not a ±5 point estimate; C moves the R-075 row into a shared module (6:15 AM PST Nov 29)
+1. **Q-051: option 1, with one change.** Your read is right: a match line shot is "a line shot when the line was open", so a forced cell isn't
+   the same situation.
+   - At the forced attack, draw from the hitter's own `BotBrain.targets` list (read-only, the same covered-path skip), filtered to cells whose
+     `Drills.shotOf` class is the drill's. Take the one the bot's own scoring ranks first (the bot picks *which* line cell; the drill only says
+     "line"). This stays inside the part 3b `serverSpike` hook (MatchSim, allowed by T-108); BotBrain isn't edited.
+   - **No void when the class is shut.** If no cell of the class is open, the hitter keeps its own aim (`forced = false`, new
+     `classDenied = true`) and the drill **plays on and scores normally**. Taking the line away is something the defence did, and the tuner
+     must see it. Voiding it would drop exactly the instances where the candidate defended well (a selection bias in the fitness). Report the
+     `classDenied` share per drill. The realism guard reads only the forced runs.
+   - Keep today's forced-cell drills as `pinLineCell` / `pinCrossCell` / `deepCornerCell` ("the defence's worst case"). They have no realism
+     guard, and `bot_tune` refuses an unguarded drill name unless the run file lists it in `"unguarded": [...]`. The report marks those drills.
+   - **tip:** bots never feint in matches today (n 0), so `tip` has nothing to match. It is unguarded (same `"unguarded"` rule) until T-101's
+     shot variety makes bots feint.
+2. **The guard test (part 3c), replacing "within ±5 points".** At n ≈ 100 a ±5 point check fails half the time on noise alone (a 50 % rate has
+   SE ≈ 7 points for a difference of two samples that size). So:
+   - Situations: `tools/drill realism=N` plays N full 6v6 matches (CRN, no Stillpoint) and collects `Drills.situations` per class. A class
+     needs **n ≥ 100 match situations**; under that it is "unguarded: too rare (n)" (deepCorner had 8 in 10 matches: try 40 matches, and
+     if it is still under 100 it stays unguarded).
+   - Drills: n = 200 forced runs per drill.
+   - **Refuse** a drill when, for any of kill / blocked / dug, the 95 % CI of (drill − match) lies **entirely outside ±5 points** (Newcombe /
+     Wilson score interval for a difference of proportions; write the helper in `tests/Paired.luau` or Drills with a hand-checked row:
+     40 / 100 vs 50 / 100 → CI ≈ [−23.2, +3.7] points; 176 / 200 vs 184 / 200 → [−10.0, +2.0]). Report the point difference and the CI for every class and outcome.
+   - The full guard is a tool run (40 matches ≈ 11 min on 1 worker; use the local workers). Cache its verdicts in
+     `.cache/drills/realism.json`, keyed by the check_all fingerprint, and have `bot_tune` refuse a guarded drill whose cached verdict is
+     missing, stale or "refuse". The slow test row runs a small version (4 matches, n 40). It checks the mechanics only (situations
+     classified the same way in both, CI helper rows, the cache key), not the verdict.
+   - Rows: the CI helper vs hand values; a fake 40 % vs 92 % table → refuse; 88 % vs 92 % at n 200 / 200 → pass; a class with n 60 →
+     unguarded. Mutation: compare against the drill's own forced-cell variant instead of the matches → the 92 / 40 fake row passes (it must not).
+3. **Q-052: yes, C moves it.** Move the body of `MatchSim.spec` > "R-075: the defence's plans don't change with the hitter's hidden choices"
+   into `tests/VisibleStateGuard.luau` as `VisibleStateGuard.check(): string?`. Move the code unchanged; the spec row becomes
+   `expect.equal(VisibleStateGuard.check(), nil)`. C may edit **only that row** of B's spec file. Note it for B in STATUS. After the move,
+   re-run the R-075 row's mutation (a defence plan that reads the hitter's hidden choice): it must still fail. `bot_tune` calls
+   `Tune.withOverrides(set, VisibleStateGuard.check)` once per candidate (and per validation member, R-102). The report says
+   "visible-state guard: PASS (n candidates) / FAIL (#k: reason)". Quote the cost per call.
+4. **Lane C order:** R-102 → the Q-052 move → part 3c (items 1–2 above) → part 4b → part 5 → part 6 (the pilot runs on class-forced pinLine +
+   pinCross, both guarded) → T-105 live check.
+5. **C's pin-rotation finding (for B, inside A-085 step 1):** in rotations 1 / 4 / 6 the first-ball set never went to a pin (8 / 8 to the middle
+   or pipe each), because the outside hitters start across the court from their pin. Add **set option share by rotation** in full matches to
+   A-085 step 1's table. If full matches show the same (pins ≈ 0 in three rotations), that is the hitters not moving to their pin after the
+   receive. That is a real gap and a likely part of the side-out drop: report it with the table, and I'll write it up as an R.
+6. **A's tape note (R-097 row):** yes, the after-tape path is planned: MatchSim / BotService replace the live trajectory with
+   `BallSim.tapeDeflect` at the tape, and the bots re-plan on it like any new path (`BotBrain.planEnd` stops the old one at `plan.tapeTime`).
+   What we don't know is whether that 0.48 s drop is reachable. That's **X-010** (offline, any Coder that isn't busy; light).

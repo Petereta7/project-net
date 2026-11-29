@@ -1,15 +1,30 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 8d1f76e (scheduled run 5:10 AM PST Nov 29; live check-ins don't always update this line, so check the newest note too)
+- **Last reviewed commit:** 620aa0a (scheduled run 6:10 AM PST Nov 29; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-116
-- **Next review ID:** R-102
-- **Next answer ID:** A-087
-- **Next run-request ID:** X-010
+- **Next review ID:** R-103
+- **Next answer ID:** A-088
+- **Next run-request ID:** X-011
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 6:10 AM PST Nov 29 scheduled run: reviewed 8d1f76e..620aa0a (15 Coder commits; CI 761–763 green; 620aa0a is STATUS-only). The sandbox's
+  local `main` was a stale shallow ref (bbc7828, Nov 23) — not a force-push; 8d1f76e is an ancestor of origin/main. Re-ran here (lune 0.11.1 →
+  ~/bin): OwnTouchDisarm 9, BotTune 7 fast, Drills 7 fast + 2 slow, all pass. **Closed: R-100** (A, f2ad816 + Studio row 124f72d; reject echo
+  and requestTime are both the raw clientTime, checked in TouchService / BallService) **and R-097** (A's Studio row: every crossing near-net feint
+  played, 0 rejections). **T-108 part 3b ACCEPTED** (realism guard → part 3c) and **part 4a ACCEPTED IN CODE** → **R-102 minor** (champion = max
+  single-batch training score; the pilot would crown ≈ +0.36 from noise, Python; fix = a fixed validation set + pool of best + CMA-ES mean).
+  **A-087** (Q-051: force the class from the bot's own `targets`, a denied class plays on and scores (no void), cell drills kept as `*Cell`
+  unguarded, tip unguarded; the guard = refuse when the Newcombe 95 % CI of drill − match lies entirely outside ±5, n ≥ 100 match situations,
+  cached verdicts keyed by fingerprint. Q-052: C moves the R-075 row into `tests/VisibleStateGuard.luau`. C's pin-rotation finding → B's A-085
+  table by rotation. A's tape note → **X-010** offline). Spot-check **CharacterController** (A–L): no R (dive exits: normal end, ActionRejected
+  via `isRefusalOf`, respawn resets in onCharacter, freeze: update() returns and InputController drops presses / defers releases to the
+  unfreeze; E clean; stamina prediction re-bases on every payload; server keeps sprint state across respawn, so sent* flags stay valid).
+  In flight: A on R-095 (06:01), B on A-085 step 1 (05:03), C free (next R-102). HUMAN.md unchanged: still owes the T-114 key 403 fix, the
+  T-112 `--gha` permission, optional branch protection, "try the hitbox editor", optional "fix balance now". Next spot-check: BodyAnimator.
+  Next T-116, R-103, A-088, X-011.
 - 5:10 AM PST Nov 29 scheduled run: reviewed c7db60a..8d1f76e (31 commits; CI 754–760 green). Re-ran here (lune 0.11.1 → ~/bin): TeamIntent 14,
   OwnTouchDisarm 4, BotIntercept 12, RunAttack 15, Balance 12, AngleSpikes 8 (+1 slow not run), TeamParams 1 fast, all pass; R-099's murmur3
   vectors re-checked in Python. **Closed: R-099, R-098 (A did both, + A's Studio row), R-093** (premise didn't hold: mismatch 0.9 %; the shared

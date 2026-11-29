@@ -97,3 +97,15 @@ For each of **Receive, Set, Spike, Feint, Block, Dive, Serve** (after T-080's fi
 5. **Lag:** repeat step 1 for Receive and Spike at `IncomingReplicationLag 0.1` (restore 0). Expected: accepted, reconcile correction
    ≤ 0.05.
 Report a table: kind × case → visualizer / client / server, plus any mismatch. A mismatch is a new R-###.
+
+### X-010 — OPEN (A-087 item 6, from A's R-097 Studio row; **offline, any Coder not on a claimed item; no Studio**) — is a feint's post-tape drop reachable?
+A's Studio row: a Feint-feel ball (g 92, drag 0.30) from p0 (−2, 13, z) solved to land at (0.5, 0.75, z) in 1.0 s crosses x = 0 at y 10.99,
+hits the tape, and drops onto x ≈ 0.57 about 0.48 s later. No side B bot played it (18 / 18). Measure, with today's shared modules only
+(a scratch script or a temporary spec row; commit nothing in `src/`):
+1. For z ∈ {−9, 0, 9}: the tape time and point from `BallSim.plan`, the `BallSim.tapeDeflect` path, its floor landing, and the time from the tape
+   to the last sample that is centre-on-our-side and inside the receive box's height band.
+2. A defender standing at (2.0, z ± 1.5), facing the net, side B's real setter target: `BotBrain.receiveIntercept` on the post-tape path at the
+   tape time (with the bot's reaction from `BotBrain.reaction(level)` at the default level). Print planned / not, the best sample's `costOf`
+   vs the time available, and the `missAudit` verdict (reachable or not).
+3. One line per case in RUN_RESULTS: `z, tape (t, y), land (x, t after tape), planned?, best cost vs available, missAudit`.
+I'll decide from the table: unreachable for a human too → no change; reachable but not planned → an R for lane B.

@@ -2,6 +2,37 @@
 
 > Owner: **Architect**. Coder: fix OPEN items (blocker → major → minor) and report `R-### FIXED @ <sha>` in `coord/coder/STATUS.md`.
 
+### R-102 — minor (review of T-108 part 4a @ 9e2ebe9, 6:15 AM PST Nov 29 scheduled run; class "measure what you think you measure") — the tuner crowns the luckiest single-batch score, so a pilot "finds" a gain from pure noise
+- **Where:** `tests/BotTune.luau` `BotTune.step` (~495): `if champ == nil or f > champ.fitness then st.champion = …`. Each candidate's `f`
+  is its mean paired gain on **that generation's** fresh training batch (perDrill × drills instances), and the champion is the max of those over
+  every candidate of every generation. Batches differ between generations, so the comparison across generations isn't even paired.
+- **Why it matters (computed here):** the pilot (part 6) is 3 params → CMA-ES λ = 7, 8 generations = 56 candidates. A drill score is 0 / 1, so a
+  paired diff is −1 / 0 / +1. If **every candidate equals the defaults** and ~30 % of instances differ by chance (a small param change
+  re-rolls a chaotic rally), a 12-instance batch has SE ≈ 0.16, and the max of 56 such scores averages **+0.36** (Python, 5000 trials; ≥ +0.25
+  in 99.5 % of them). So champion.json would carry a large "gain" that the held-out report then shows as ~0, and an adoption decision reads the
+  wrong file. The held-out report catches it, but only after the fact, and the champion is still the noise winner.
+- **Fix (lane C, before part 6's pilot; no bot-file change):**
+  1. A fixed **validation set**: `validate` instances per drill (run file, default `2 × perDrill`), seed `run.seed + 2000003` (disjoint from
+     training and from held-out's `+ 1000003`), the same instances every time, the same fps / phase / latency cycle.
+  2. A candidate pool: each generation adds its best qualified training candidate **and the CMA-ES mean** (decoded with `BotParams.fromUnit`).
+  3. Every `validateEvery` generations (run file, default 2) and after the last one: play the pool's members not yet validated + the current
+     mean on the validation set, paired with the defaults on the same set (the defaults' validation eval is computed once and kept in the
+     state). Disqualify on the same rules there. Clear the pool.
+  4. **Champion = the best validation fitness** among qualified validated sets (tie → the earlier one). Keep `trainFitness` next to it for the
+     report. The history line adds `validated` / `champion validation` columns.
+  5. The report prints, per drill, training / validation / held-out gains, and a one-line verdict: "held-out gain CI excludes 0: yes / no".
+     The champion file says the same. A "no" champion is not a candidate for adoption.
+  6. State + resume: the pool, the validated set and the defaults' validation eval go through `toData` / `fromData` (exact) and into `hash`.
+- **Rows (`tests/BotTune.spec`):** (a) a **null runner**: every set's true score = the defaults' score, plus seeded per-(set, instance) noise
+  (±1 with p 0.3). The old rule's champion training fitness ≥ 0.2 on the pilot shape (shows the bias; keep it as a documented row), while the
+  new champion's validation fitness is within 2 SE of 0 and the verdict is "no". (b) The existing synthetic optimum row still reaches its
+  optimum (ReadTemperature ±0.03). (c) Validation instances: deterministic, disjoint from training and held-out, the same every validation.
+  (d) Resume mid-pool (after generation 1 of a `validateEvery 2` run) = uninterrupted (same hash and champion). Mutation: champion back to the
+  max training fitness → row (a) fails.
+- **Cost:** each validation plays ≤ 2 × validateEvery sets (best + mean per generation) × validate × drills, plus the defaults once per run;
+  that's ~4 × 12 × 2 = 96 drills per 2 generations on the pilot shape (~+50 % wall time). Say the smoke-run wall time before / after.
+- **Status:** OPEN
+
 ### R-101 — minor (A's R-063 fix 1 Studio look @ 12e3ec5, verified in the code 5:15 AM PST Nov 29; class "looks human") — bot receivers take 15 / 22 serves on the high back half of the slab, behind their own body centre
 - **Evidence (A, Bots6 spectate, 22 serves):** first-touch contact in the receiver's root frame: 15 at fwd −1.4…−1.8, up 2.6…2.8 (the top of the
   back half: head height, behind the body); 3 at the outer side edge, back half; only 3 in front, and those are low side stretches. Every pass
@@ -48,7 +79,7 @@
   → nothing restored; a new Receive press between the disarm and the reject → the newer one is kept; an accepted Set → nothing restored and
   0 Receive (today's row still passes). Mutation: skip the restore → the first row sends 0 Receives.
 - **Who:** lane C (client logic, offline rows); A's next Studio session forces one reject (any existing debug path, e.g. the R-086 `own_touch` server refusal or a Set released out of reach) with the input lock ON and checks the `restored` line.
-- **Status:** OPEN
+- **Status:** **CLOSED 6:15 AM PST Nov 29** (A, f2ad816; Studio row 124f72d). `disarmed` keyed by the sent clientTime; Block / Serve leave it; `onRejected` matches `payload.clientTime` (TouchService `reject` echoes the **raw** `request.clientTime`, checked) and restores through `InputLogic.restoreOnReject` on `GameClock.localNow()` (the buffers' clock, checked at 545 / 784 / 804 / InputLogic 148); the answer drop matches `requestTime` (BallService echoes the raw clientTime) + our UserId; cleared on dive start, the Stillpoint reset and CharacterAdded. An "ignored" touch (no reject, no answer) just leaves a stale record that the next disarming touch replaces: harmless. OwnTouchDisarm 9/9 re-run here. Studio (input lock ON): 20 / 20 rejected Sets restored the Receive, 4 / 6 restored Receives accepted on the final harness (the 2 whiffs and the stock-box expiries are the ball passing during the ~50 ms round trip, not the restore), accepted-Set controls restore nothing 3 / 3, 0 DoubleTouch. Was: OPEN
 
 ### R-099 — minor / nit (review of T-097 part 1 @ 5bff8e7, 4:20 AM PST Nov 29 scheduled run) — `TeamIntent`'s tie hash isn't real murmur3: its 32-bit multiplies overflow the double's 53-bit mantissa
 - **Where:** `src/shared/TeamIntent.luau:165` `tieHash`: `(h * 0x85EBCA6B) % 4294967296`, `(h * 0xC2B2AE35) % 4294967296` and
@@ -107,7 +138,7 @@
 - **Rows:** step 2's table; the netPlayable edge row moves to 0 ± 0.05 (and the other side); mutation: the old 0.75 gate fails the 0.5 / 0.8
   rows. Sweep: 60 × set vs 82a4e09a; expect the hash to stay (no near-net balls in today's sim, R-094's count); say so if it does.
 - **Studio:** owed (lane A): A's batch again, x 0.5 / 0.8, the z set above; target: played whenever the root can stand ≥ 0.6, 0 rejections.
-- **Who:** lane B, right after R-093 (claimed). **Status:** **FIXED IN CODE 5:15 AM PST Nov 29** (B, ff1523f; hash 82a4e09a unchanged, the sim has no near-net balls): `netPlayable` = centre > `NET_PLAY_EPS` 0.05 on our side, shared by the intercept and `missAudit`; A's batch reproduced offline first (0.3 / 0.5 refused by the ball gate, 0.8 refused 6 / 18 by the clamp losing the box, exactly A's z knife edge), then 72 / 72 planned and touched at 30 / 60 / 144; no facing fallback needed. BotIntercept 12/12 re-run here. **Closes with A's Studio row** (claimed 05:20: x 0.5 / 0.8, z −12…12, played whenever the root can stand ≥ 0.6, 0 rejections). Was: OPEN
+- **Who:** lane B, right after R-093 (claimed). **Status:** **FIXED IN CODE 5:15 AM PST Nov 29** (B, ff1523f; hash 82a4e09a unchanged, the sim has no near-net balls): `netPlayable` = centre > `NET_PLAY_EPS` 0.05 on our side, shared by the intercept and `missAudit`; A's batch reproduced offline first (0.3 / 0.5 refused by the ball gate, 0.8 refused 6 / 18 by the clamp losing the box, exactly A's z knife edge), then 72 / 72 planned and touched at 30 / 60 / 144; no facing fallback needed. BotIntercept 12/12 re-run here. **CLOSED 6:15 AM PST Nov 29** on A's Studio row (f5b56c1, Bots6 spectate, 70 launches): every near-net feint that crosses is played (x 0.8 19 / 19, 0.5 18 / 18, 0.3 5 / 5, 1.0 3 / 3, 6 / 6 from 3 studs back), min root x 2.00 / 2.57, 0 rejections; the R-094 z knife edge is gone. A's 1.0 s ball to x 0.5 hits the tape (drag 0.30 → crosses at y 10.99) and the post-tape drop isn't played: a different case → **X-010** (offline, is it reachable?). Was: FIXED IN CODE
 
 ### R-093 — major (review of A-077 item 1 @ 03d392f, 2:20 AM PST Nov 29 scheduled run; class "one model": the reader and the hitter disagree) — the defenders' contact read still assumes a running hitter whenever one can run in, but hitters now stand ~90 % of the time
 - **Where:** `src/shared/BotBrain.luau` `readContact` (~1270–1320 @ 84d66e3): with `Bot.ReadRun 1` the loop returns the **first** t where a
