@@ -298,7 +298,8 @@ function BotDriver.bufferOf(kind: string): number
 end
 
 -- The ground velocity toward `goal` (due at `goalAt`): the speed that arrives on time, capped at walk speed, or at
--- sprint speed when the trip needs more than 0.9 x walk and there's stamina; bump stance caps it at the stance speed.
+-- sprint speed when the trip needs more than 0.9 x walk and there's stamina; bump stance caps it at the stance speed
+-- (the rule is BotBrain.motion.speed, the planner's model).
 function BotDriver.moveToward(
 	pos: Vector3,
 	goal: Vector3,
@@ -313,13 +314,8 @@ function BotDriver.moveToward(
 	if dist <= 1e-4 then
 		return Vector3.zero
 	end
-	local walk = Tune.get("Movement.WalkSpeed")
 	local need = dist / math.max(goalAt - g, dt)
-	local cap = if stamina > 1 and need > walk * 0.9 then Tune.get("Movement.SprintSpeed") else walk
-	if stance then
-		cap = walk * Config.Movement.BumpStanceSpeedMultiplier
-	end
-	return to.Unit * math.min(dist / dt, cap)
+	return to.Unit * math.min(dist / dt, BotBrain.motion.speed(need, stamina, stance)) -- R-063 + R-069: one model
 end
 
 -- Take off now with `charge` (before stamina). `running` = the plan says run-up; a fast enough ground speed counts too.
@@ -479,7 +475,7 @@ local function stepGround(b: Body, a: Adapter, gPrev: number, g: number)
 		t = cut
 	end
 	if plan then
-		b.stance = BotBrain.inStance(plan, g)
+		b.stance = BotBrain.motion.stanceAt(plan, g, b.pos) -- R-063 fix 2: late stance entry (BotBrain.motion)
 	end
 	a.stamina(dt, g, sprinting)
 	a.grounded(t)

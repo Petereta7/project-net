@@ -279,12 +279,71 @@ export type World = {
 	blockAudit: { [string]: any }?, -- T-090 part 9c: if given, assign writes the block search's audit here (sim log)
 }
 
+-- R-063 + R-069 step 1: ONE movement model, used by the planner (feasibility: `travel` / `reaches`) and by the body
+-- (BotDriver.moveToward's speed: `speed`; the bump stance: `stanceAt`), so a plan judged feasible is met on time.
+--   * cruise: sprint while stamina > 1, else walk (the body's rule; a trip whose needed speed is <= 0.9 x walk walks,
+--     and walk speed > that need, so it still arrives early);
+--   * the reaction is a start delay the caller adds (`delay`): BotBrain.REACTION for attack plans, reactionOf(w) for
+--     the team plan. The body itself does not wait it (Q-045);
+--   * the stance (R-063 fix 2, option b): a receive task's stance starts at its stanceFrom only once the rest of the
+--     trip fits at stance speed by goalAt (or at goalAt), so a bot still sprinting in drops into the stance at the
+--     last moment it can still make its spot. Before, the stance always started at stanceFrom (contact - 0.45) and
+--     capped a sprinting bot at 9.6 studs/s for the last 0.35 s: up to ~5 studs late on a plan called feasible.
+BotBrain.motion = {}
+
+-- The cruise speed (studs/s) of a trip started with `stamina`.
+function BotBrain.motion.cruise(stamina: number): number
+	return if stamina > 1 then Tune.get("Movement.SprintSpeed") else Tune.get("Movement.WalkSpeed")
+end
+
+-- The bump-stance speed cap (studs/s).
+function BotBrain.motion.stanceSpeed(): number
+	return Tune.get("Movement.WalkSpeed") * Config.Movement.BumpStanceSpeedMultiplier
+end
+
+-- Seconds of moving to cover flat distance `d` (no start delay).
+function BotBrain.motion.travel(d: number, stamina: number): number
+	return d / BotBrain.motion.cruise(stamina)
+end
+
+-- Whether a bot at `pos` makes `goal` by game time `at`, starting to move `delay` s after `now`.
+function BotBrain.motion.reaches(
+	pos: Vector3,
+	goal: Vector3,
+	stamina: number,
+	delay: number,
+	now: number,
+	at: number
+): boolean
+	return delay + BotBrain.motion.travel(flatDist(pos, goal), stamina) <= at - now
+end
+
+-- The body's ground speed cap this step: `need` = the speed that arrives on time.
+function BotBrain.motion.speed(need: number, stamina: number, stance: boolean): number
+	if stance then
+		return BotBrain.motion.stanceSpeed()
+	end
+	local walk = Tune.get("Movement.WalkSpeed")
+	return if stamina > 1 and need > walk * 0.9 then Tune.get("Movement.SprintSpeed") else walk
+end
+
+-- Whether a receive task holds the bump stance at game time `g` with the body at `pos`: from its stanceFrom on, once
+-- the rest of the trip to its goal fits at stance speed by goalAt (always from goalAt on). 1e-3 studs absorbs the
+-- float32 Vector3 rounding of a trip stepped frame by frame (a walk exactly on time at 144 fps is ~1e-4 short).
+function BotBrain.motion.stanceAt(task: Task, g: number, pos: Vector3): boolean
+	if task.pressKind ~= "Receive" or task.stanceFrom == nil or g < (task.stanceFrom :: number) then
+		return false
+	end
+	local left = task.goalAt - g
+	return left <= 0 or flatDist(pos, task.goal) <= BotBrain.motion.stanceSpeed() * left + 1e-3
+end
+
 local function speedOf(b: BotView): number
-	return if b.stamina > 1 then Tune.get("Movement.SprintSpeed") else Tune.get("Movement.WalkSpeed")
+	return BotBrain.motion.cruise(b.stamina)
 end
 
 local function reach(b: BotView, goal: Vector3, now: number, at: number): boolean
-	return BotBrain.REACTION + flatDist(b.pos, goal) / speedOf(b) <= at - now
+	return BotBrain.motion.reaches(b.pos, goal, b.stamina, BotBrain.REACTION, now, at)
 end
 
 -- Base spots by slot (distance from the net, Z), side-relative.
@@ -570,7 +629,7 @@ end
 -- Arrival (s from now) at `goal`, and whether the sprint there empties the bot's stamina (+ Bot.EmptySprintPenalty).
 local function arrival(w: World, b: BotView, goal: Vector3): number
 	local d = flatDist(b.pos, goal)
-	local t = reactionOf(w) + d / speedOf(b)
+	local t = reactionOf(w) + BotBrain.motion.travel(d, b.stamina)
 	if
 		speedOf(b) > Tune.get("Movement.WalkSpeed")
 		and d / speedOf(b) * Config.Stamina.SprintCostPerSecond >= b.stamina
@@ -581,7 +640,7 @@ local function arrival(w: World, b: BotView, goal: Vector3): number
 end
 
 local function reachW(w: World, b: BotView, goal: Vector3, at: number): boolean
-	return reactionOf(w) + flatDist(b.pos, goal) / speedOf(b) <= at - w.now
+	return BotBrain.motion.reaches(b.pos, goal, b.stamina, reactionOf(w), w.now, at)
 end
 
 local function baseTaskAt(goal: Vector3, side: number, now: number): Task

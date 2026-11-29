@@ -669,3 +669,22 @@
   take off **later** so it meets the ball with a full charge near its apex. That is a timing change in `planAttack` (pick the take-off
   delay, not the earliest contact) and fits T-104 part 2c. If you'd rather keep running common now, set `Bot.RunSpeedTie 0.2`
   (one TUNE, measured above). Either way, consider closing A-077 item 2 / Q-042's done-when on this number instead of moving it into R-063.
+
+### Q-045 — R-063 + R-069 step 1: the body never waits the reaction the planner charges. Which side moves? (Coder B)
+- **What I checked (R-069 problem 1's "check whether the body really waits that long"):** it doesn't. `BotDriver.replan` hands
+  the new task to the body on the frame the ball becomes visible to the bots (a spike after `visibleAt`, i.e. after VirtualLatency),
+  and the body moves on that frame. But every feasibility test (`reach` / `reachW` / `arrival`, now `BotBrain.motion.reaches`)
+  charges a start delay first: `BotBrain.REACTION` 0.12 s for the attack plans, `reactionOf(w)` = 0.12 + (1 − difficulty) × 0.15 for
+  the team plan. So the planner refuses balls the body would make: 0.12 s ≈ 2.9 studs at sprint at difficulty 1, up to 6.6 studs at
+  difficulty 0. Only `keepTask` (a pre-dive due inside the reaction stays) treats the reaction as a body thing.
+- **Step 1 keeps it as it is.** The model takes the delay as an argument (`delay`), and nothing changes the planner's numbers. R-063
+  fix 4 says "keep REACTION and the difficulty knob exactly as they are".
+- **The two ways to make it one model:**
+  1. **(proposed) The body waits too:** a body that takes a task from a replan holds its old motion target (or stands) until
+     `taken + reaction` (the team's level), then moves. The planner stays exactly as it is, and the difficulty knob then really slows
+     an easy bot's body, not just its bids. That costs digs today. R-063 fixes 1 / 3 (box-aware intercept, dive options) are where the
+     reach comes back honestly. It would ship behind `Bot.BodyReaction` (0 = today, bit-identical), measured 60 × set, and go on only
+     after R-063 fix 1 lands, so the two are judged together.
+  2. The planner drops the start delay (delay 0). The bots bid on more balls today, but the reaction and difficulty knob would then do
+     nothing anywhere, which goes against R-063 fix 4.
+- **Meanwhile:** I go on to R-063 fix 1 (box-aware intercept) with the reaction as it is.
