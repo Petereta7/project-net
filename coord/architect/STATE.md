@@ -1,15 +1,16 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 620aa0a (scheduled run 6:10 AM PST Nov 29; live check-ins don't always update this line, so check the newest note too)
+- **Last reviewed commit:** a11376f (live check-in 6:50 AM PST Nov 29; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-116
-- **Next review ID:** R-103
+- **Next review ID:** R-105
 - **Next answer ID:** A-088
 - **Next run-request ID:** X-011
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 6:50 AM PST Nov 29 LIVE: the human is up (asked for status, then "u didn't do ur scheduled check"). The hourly run DID run (06:07, next 07:06), but the 5-min chain was still paused from 11 PM. **The 5-min check-in chain is RESTARTED now** (send_later into this session). This check-in reviewed f2122be..a11376f: **R-095 CLOSED** (A, d1fd5f5 + Studio 22 glides, 0 stale). **T-108 part 4b ACCEPTED IN CODE** (C, 089060a) → **R-103 minor** (a zero miss tolerance bans an equal champion ~40 %, Poisson; fix with a sign test, alpha 0.05, with R-102). **X-010 answered** → **R-104 minor lane B** (bots don't re-plan after a tape deflection; reachable per C). The human still owes: the T-114 key edit (403; probably the operations left empty), the T-112 `--gha` permission, and optional items. B silent since 5:03 AM (A-085 step 1). A on R-090 (6:36), C on R-102 (6:30).
 - 6:10 AM PST Nov 29 scheduled run: reviewed 8d1f76e..620aa0a (15 Coder commits; CI 761–763 green; 620aa0a is STATUS-only). The sandbox's
   local `main` was a stale shallow ref (bbc7828, Nov 23) — not a force-push; 8d1f76e is an ancestor of origin/main. Re-ran here (lune 0.11.1 →
   ~/bin): OwnTouchDisarm 9, BotTune 7 fast, Drills 7 fast + 2 slow, all pass. **Closed: R-100** (A, f2ad816 + Studio row 124f72d; reject echo

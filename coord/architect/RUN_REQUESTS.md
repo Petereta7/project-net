@@ -98,7 +98,7 @@ For each of **Receive, Set, Spike, Feint, Block, Dive, Serve** (after T-080's fi
    ≤ 0.05.
 Report a table: kind × case → visualizer / client / server, plus any mismatch. A mismatch is a new R-###.
 
-### X-010 — OPEN (A-087 item 6, from A's R-097 Studio row; **offline, any Coder not on a claimed item; no Studio**) — is a feint's post-tape drop reachable?
+### X-010 — ANSWERED 6:50 AM PST Nov 29 (C, 978ca86: reachable, and planned when handed the post-tape path → R-104 lane B) (A-087 item 6, from A's R-097 Studio row; **offline, any Coder not on a claimed item; no Studio**) — is a feint's post-tape drop reachable?
 A's Studio row: a Feint-feel ball (g 92, drag 0.30) from p0 (−2, 13, z) solved to land at (0.5, 0.75, z) in 1.0 s crosses x = 0 at y 10.99,
 hits the tape, and drops onto x ≈ 0.57 about 0.48 s later. No side B bot played it (18 / 18). Measure, with today's shared modules only
 (a scratch script or a temporary spec row; commit nothing in `src/`):

@@ -2,6 +2,44 @@
 
 > Owner: **Architect**. Coder: fix OPEN items (blocker → major → minor) and report `R-### FIXED @ <sha>` in `coord/coder/STATUS.md`.
 
+### R-103 — minor (review of T-108 part 4b @ 089060a, 6:50 AM PST Nov 29 live check-in; noise, the R-102 class) — a fixed miss tolerance of 0 bans an equal champion ~40 % of the time
+- **Where:** `tests/BotTune.luau:521–532` (`BotTune.disqualify`: `e.misses > base.misses + run.missTolerance`, default `missTolerance` 0), used by
+  part 4a's per-generation drill check **and** part 4b's full-match gate (`fullCheck`, a banned champion never comes back).
+- **Problem:** reachable misses are counts with noise. For two equally good teams with Poisson counts, P(candidate > defaults) is 0.35 / 0.42 /
+  0.44 / 0.46 at λ = 1 / 3 / 5 / 10 (Python). So a champion **no better and no worse** than the defaults fails the gate ~40 % of the time.
+  Over a pilot with several checks, a good champion is banned almost surely and the run reverts to nil. A fixed tolerance can't fix this: its
+  false-ban rate depends on λ, which changes with the drills and the match length. Invariants and rejects stay strict, because the defaults have 0.
+- **Fix:** for misses, ban only on evidence. Use a one-sided exact sign test on the paired counts: with c = candidate misses and d = default
+  misses on the same instances, n = c + d, ban when `P(Binom(n, 0.5) ≥ c) < run.missAlpha` (new run-file key, default **0.05**, range
+  (0, 0.5]). Remove `missTolerance`, or keep it as an extra floor, but then the default must not be 0. Put the test in a pure
+  `BotTune.missesWorse(c, d, alpha)`.
+  - Rows (checked by hand): (c, d) = (4, 0) → p 0.0625, **not** banned; (9, 1) → p 0.0107, banned; (8, 2) → p 0.0547, not banned; (15, 5) →
+    p 0.0207, banned; (0, 0) → not banned.
+  - A simulation row: 2000 draws of equal Poisson(5) pairs → ban rate ≤ 0.05.
+  - A mutation: the old `>` rule fails the simulation row.
+- **Who:** lane C, together with R-102 (claimed 6:30 AM), before part 6 (pilot).
+- **Status:** OPEN.
+
+### R-104 — minor (X-010 result @ 978ca86, 6:50 AM PST Nov 29; my X-010 rule: "reachable but not planned → an R for lane B") — bots don't play a ball after it deflects off the tape
+- **Evidence:**
+  - A's R-097 Studio row: 18 / 18 feints that hit the tape and dropped onto x ≈ 0.57, about 0.48 s later, were not played.
+  - C's X-010: the post-tape drop is **reachable** (~0.2 s slack, missAudit says reachable), and `receiveIntercept` **does** plan it when handed the
+    post-tape path at the tape time. The intercept and the audit are fine. What's missing is the hand-off.
+  - BotService's own header (231) says the audit skips a replaced trajectory, and MissTracker returns `missAuditSkipped`, so the miss table
+    can't show these balls.
+- **Fix:**
+  1. **Find the gap:** in BotService, does a tape deflection (BallService replacing the live trajectory) reach the planner as a new
+     trajectory? That means a replan, with the defence commit / TeamIntent re-auction (T-097: "re-auction per trajectory"), and with the
+     reaction counted from the tape time. Also check that a stale task for the feint's original landing doesn't hold the receiver.
+     Then do the same check in MatchSim (`setBall` on the tape event).
+  2. **Make both re-plan** from the tape time, with the normal reaction delay.
+  3. **MissTracker:** audit the post-tape path from the tape time, instead of skipping it, so these misses show up as reachable / unreachable.
+  4. **Rows:** a MatchSim scenario where a feint hits the tape at z ∈ {−9, 0, 9} and the side B defender plays it (or is audited as unreachable).
+     A replan row: the task after the tape targets the post-tape path. A mutation: with no replan on the tape, the scenario row fails.
+  5. Report the 60 × set sweep vs the current hash (tapes are rare, so expect a small change) and how many tape balls are played.
+- **Who:** lane B, after A-085 step 1. Studio (lane A, later): 18 tape feints like the R-097 row → bots play the reachable ones, 0 rejections.
+- **Status:** OPEN.
+
 ### R-102 — minor (review of T-108 part 4a @ 9e2ebe9, 6:15 AM PST Nov 29 scheduled run; class "measure what you think you measure") — the tuner crowns the luckiest single-batch score, so a pilot "finds" a gain from pure noise
 - **Where:** `tests/BotTune.luau` `BotTune.step` (~495): `if champ == nil or f > champ.fitness then st.champion = …`. Each candidate's `f`
   is its mean paired gain on **that generation's** fresh training batch (perDrill × drills instances), and the champion is the max of those over
@@ -218,7 +256,7 @@
   happens after the spike → its request `t` ≥ the live `t0`; and make MatchSim apply the same `stale` check TouchService does, so the sim can't
   miss this again. If the sim already checks it, log both `t`s on a Studio repro instead and report.
 - **Who:** lane B, small, after R-093. Studio (lane A, later): one Bots6 spectate session with `rejected_stale` = 0 over ≥ 20 glides.
-- **Status:** OPEN
+- **Status:** CLOSED (6:50 AM PST Nov 29). Fixed by Coder A @ d1fd5f5: `TouchMath.sweepStart = max(gPrev, t0, issuedAt)`. A touch before issuedAt is always `stale` (R-004), so this only turns a certain reject into a judged touch, and the sim hash is unchanged by construction. SweepStart.spec has 3 rows. Studio Bots6: 22 glides over 97 rallies, `rejected_stale` 0, 0 rejections. A took a lane B item while its own lane was empty. That's OK: BotService wiring + one pure helper, no planner files.
 
 ### R-090 — minor (review of T-111 part 1c @ f707546, 1:20 AM PST Nov 29 scheduled run; class G one model) — the bots' block reads use the blocker's root, not the box centre, so an edited `Block.BoxSide` moves the real box but not the bots' idea of it
 - **Where:** `src/shared/BotTeam.luau:639` (`BlockView.pos` = "a blocker's root at contact"), `BotTeam.blockSpan` (674–682) and
