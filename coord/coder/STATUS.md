@@ -8178,3 +8178,38 @@ The pancake dive from the human's clip (§10.7c), offline. Gameplay is unchanged
   - rojo build ✅
   - Full `lune run tests/run`: **1072 / 1072** (479.5 s) ✅
 - Studio: none (offline). Claim released. **Next for C:** T-108 part 2 (CRN streams in MatchSim + the per-team `withOverrides` call sites; I'll ask B first if a planner line needs more than a wrapper), then drills.
+
+### T-108 part 2 — DONE @ 325968f (CRN streams in MatchSim + the paired sequential test; Q-035 for the per-team hook) (Coder C)
+- **Scope:** spec item 3, fair comparisons. Two things are left for later parts: the per-team `withOverrides` call sites, which wait on **Q-035** (a 1-line optional `scope` hook in BotDriver's team loops, B's file), and drills, the tuner and the league (parts 3 and up).
+- **CRN (`tests/MatchSim.luau`, opt-in `opts.crn`):**
+  - Every draw comes from its own stream: `serve`, `touch`, `aim`, `stillpoint`, `plan`, `check`, each × team. That's 12 Park–Miller streams, keyed by the team that acts.
+  - `MatchSim.rally` reseeds them all at each rally from `streamSeed(seed, rallyNo, index)`, a pure exact-integer mix. `MatchSim.reseed(sim, key)` is the entry point drills will use with the drill seed.
+  - `MatchSim.rngOf(sim, purpose, team)` returns the stream, or the shared `sim.rng` with CRN off.
+  - **CRN off is the default, so every existing seed plays exactly as before.** The full suite, including MatchSim / DecisionParity / BotDriver parity rows, passes unchanged. The tuner will turn it on.
+- **Note for B, MatchSim lines touched (draw sites only, no logic):**
+  - `serverReceive` error, `serverSpike` aims (serve vs attack stream), `beginFreeze` / `choosePick`.
+  - The aim adapter's `rng`, the plan adapter's `world` (`_team` → `team`) and `stillpoint`, the check adapter's `world`.
+  - `toss` (the jump-serve world, the floater press), the serve spot / `serveTask` in `MatchSim.rally`, and one `reseed` line.
+- **`tests/Paired.luau`:** per-seed differences, `summary`, and `sequential({batch, cap})`.
+  - It looks after every batch and stops when the CI excludes 0 ("better" / "worse"), or at the cap ("undecided").
+  - The boundary is Pocock's constant for K looks (overall two-sided 0.05), turned into a Student t bound with `tBound(z, n − 1)`.
+  - **Found while testing:** the plain Pocock z with an estimated sd decided **8.7 %** of no-difference runs at 5 looks × 10 seeds. With the t bound it's **5.2 %**. A 0.5 sd shift is found 88 % of the time (mean 31 seeds), and a 1 sd shift 100 % (mean 15 seeds).
+- **Rows (tests/Crn.spec.luau, 8 total: 6 fast, 2 slow):**
+  - streamSeed is pure, in range and has no collision over 5 seeds × 301 keys × 12 streams.
+  - reseed restarts every stream exactly; CRN off has no streams and every purpose returns `sim.rng`; an unknown purpose errors.
+  - **Same params → same event hash** (6v6, 4 rallies, twice); another seed differs.
+  - **Isolation:** Stillpoint chance 0.1 vs 0.9 (the Stillpoints used really differ) → every rally with the same serving team has the identical serve spot. With CRN off (the mutation) the same comparison differs, which the row asserts.
+  - Paired.summary maths and refusals; tBound vs the t table.
+  - The sequential false-decision rate is in [2.5, 7.5] % over 2000 runs, and the plain 1.96 at every look over-rejects by > 3 points.
+  - Shift detection; zero variance, the cap, seed order, argument checks.
+- **Mutations:**
+  - `rngOf` always returning `sim.rng` → the reseed row and the isolation row fail.
+  - CRN off → the isolation comparison differs, a built-in row.
+  - No t correction (plain Pocock z) → 8.65 %, so the false-rate row fails.
+- **Checks:**
+  - `stylua --check src tests` ✅
+  - selene 0 / 0 / 0 ✅
+  - `tools/analyze.sh` exit 0 ✅ (only the PlaceOwner deprecation note)
+  - rojo build ✅
+  - full `lune run tests/run`: **1081 / 1081** (622 s) ✅
+- Studio: none (offline). Claim released. **Next for C:** T-108 part 3, drills (library v1, the builder and the realism guard), unless Q-035 is answered first.
