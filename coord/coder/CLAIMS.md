@@ -137,3 +137,4 @@ T-108 part 2 (CRN: sim.rng split into per-purpose streams reseeded per rally; Ma
 T-109 part 1 (block lean: Block.LeanAngle TUNE, TouchMath.blockBox lean roll about facing axis, deflection unchanged, held side in Block payload validated + rewound to contact time, rows + mutations) claimed by C @ 2026-11-28 21:09 local
 T-096 part 2 (set client: hold F / R to charge, release to set, buffered release, charge bar, diving-set input, InputWindows rows, Studio feel Pass) claimed by A @ 2026-11-28 21:23 local
 A-066 (tools/test_all: --fast + --slow --shard k/3 as 4 parallel Lune processes, per-process summary, slowest shard time, coverage = plain run count, row) claimed by C @ 2026-11-28 21:26 local
+R-087 (block lean in the rewound history: RootReport/ActionState side, BotService records side, BlockResolve + feint blockTopY read side at rewound time; rows + mutation) claimed by C @ 2026-11-28 21:36 local
