@@ -8019,6 +8019,6 @@ The pancake dive from the human's clip (§10.7c), offline. Gameplay is unchanged
 - **Checks:**
   - stylua ✅, selene 0 / 0 / 0 ✅, rojo build ✅, tools/analyze.sh exit 0 ✅.
   - Full `lune run tests/run`: 1031 / 1032, 460.7 s. The one failure was the Config.spec negative row; fixed after that run. Config / Tune / TuneList / SetTempo re-run ✅.
-  - The full suite was not re-run after the one-line test-file change.
+  - **After the rebase onto T-107 (2469366):** full suite 1038 / 1038 ✅ (534.5 s), stylua / selene / rojo / analyze ✅.
 - **Not touched:** BotBrain / BotTeam / BotDriver / MatchSim / BotService (bots keep the legacy set until part 3; the `charge` argument is their hook). No Studio (part 2 feel Pass = lane A). Lightning Tempo not built.
 - Claim released. **Next for C:** the rewindTime NaN guard (R-045's functional part).
