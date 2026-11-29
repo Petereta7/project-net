@@ -242,14 +242,14 @@ local function setBanner(on: boolean)
 		screen.ResetOnSpawn = false
 		screen.DisplayOrder = 1000
 		-- A full-screen transparent button swallows clicks on the game's GUI (they'd be gameProcessed real input).
-		local sink = Instance.new("TextButton")
-		sink.Name = "Sink"
-		sink.Size = UDim2.fromScale(1, 1)
-		sink.BackgroundTransparency = 1
-		sink.AutoButtonColor = false
-		sink.Text = ""
-		sink.Active = true
-		sink.Parent = screen
+		local clickSink = Instance.new("TextButton")
+		clickSink.Name = "Sink"
+		clickSink.Size = UDim2.fromScale(1, 1)
+		clickSink.BackgroundTransparency = 1
+		clickSink.AutoButtonColor = false
+		clickSink.Text = ""
+		clickSink.Active = true
+		clickSink.Parent = screen
 		local label = Instance.new("TextLabel")
 		label.Name = "Banner"
 		label.AnchorPoint = Vector2.new(0.5, 0)
