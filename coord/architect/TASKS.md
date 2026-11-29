@@ -3017,12 +3017,17 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   - **Remove** `setApex`, `Set.ApexQuick/Medium/High`, `Set.PitchQuick/Medium/High` and their TuneList entries, rows and pairs. No angle
     breakpoints or tempo categories anywhere.
   - Keep `setCharge` (A-071) and the legacy nil-charge path for bots until part 3.
+  - Row: **the "1"**: look (0, 1, 0) + charge 0 → apex 2–4 studs above the contact, landing within 1.5 studs of the setter
+    horizontally. Look straight up + full charge → a very high ball over the setter.
   - **No target snapping** (human 8:14 PM: "you can aim anywhere on the court with your set its all judged by camera angle and set power").
     A charged set must never be redirected toward a set target, a hitter or `Set.TargetAboveNet`. Add a row: two looks 10° apart give two
     different landing points, with no snapping.
-  - Defaults: fit `Set.MinSpeed` / `Set.MaxSpeed` (TUNE) so that a set aimed at the usual target from a standing setter reaches
-    `Set.ShortDistance` / `Set.LongDistance` at charge 0 / 1. This is only how the defaults are picked; there's no angle in the gameplay
-    code. Log the fit.
+  - Defaults (TUNE, picked by these two worked examples, never by angle bins in code):
+    - **The human's "1" (8:16 PM):** "if i want to hit a v1 (the ball is tapped right above the setter) i look up and tap F for a low
+      powered set that goes up slightly". So a **tap** (charge ≈ 0) looking **straight up** must rise only ~2–4 studs above the setter's
+      hands and come down at the setter. That makes `Set.MinSpeed` small, about √(2·g·3) with the Set ball's g; fit it with drag.
+    - **A long set:** full charge at a typical up-and-forward look reaches the far pin (`Set.LongDistance`), which sets `Set.MaxSpeed`.
+    - Log both fits. A tap must map to charge 0, not to a minimum charge.
   - Rows:
     - velocity = look × speed exactly (any look, incl. straight up / down / below horizontal);
     - R mirrors the horizontal part only;

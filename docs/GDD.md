@@ -119,6 +119,8 @@ Gamepad + mobile: Phase 6. Input must go through an action-mapping layer from da
     down. F sets along the look. R (back set) mirrors the horizontal part and keeps the same elevation.
   - **Power = the charge.** Hold the set key to charge, 0→1 over `TUNE 0.35 s`. The launch speed is lerp(`Set.MinSpeed`, `Set.MaxSpeed`,
     charge) × the power multipliers. A release before the ball is in the box arms the set for the same buffer the receive uses.
+  - **Example (human 8:16 PM), a "1" quick:** look up and **tap** F. The low-power set rises just above the setter's hands for the middle
+    to hit. A long outside set = a stronger charge with the camera up-and-out toward the pin.
   - **You can aim anywhere on the court** (human 8:14 PM): the result is judged only by the camera angle and the set power. There's no
     snapping to a set target, no aim assist, and no fixed target height (the old `Set.TargetAboveNet` aim no longer applies to a charged set).
   - **There are no set types, tempo categories, angle breakpoints or apex tables.** A quick, a medium or a high ball is just what a
