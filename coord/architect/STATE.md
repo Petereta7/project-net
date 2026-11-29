@@ -1,15 +1,16 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** f465962 (B's 2de6cac T-104 part 1 code is in, its STATUS is still pending)
+- **Last reviewed commit:** 8e0d1fc (B's 2de6cac T-104 part 1 code is reviewed, its STATUS is still pending)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-108
-- **Next review ID:** R-086
+- **Next review ID:** R-087
 - **Next answer ID:** A-072
 - **Next run-request ID:** X-010
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 8:15 PM PST Nov 28 scheduled run (reviewed 365e1c7..f465962; a live session pushed the T-096 acceptance + the human's set correction at 8:07–8:12 while this run worked, so this run's own A-071 / GDD draft was dropped, keep the live one): **CI still RED (R-085; runs 709 and 710).** Lint stops the job before the tests, so T-104 part 1 and T-096 part 1 haven't had a CI test run. B and C both reported "selene ✓" on trees that contain the warning → R-085 addendum: STATUS quotes HEAD + selene's Results line. C claimed R-085 at 8:06. **T-104 part 1 (B, 2de6cac): code OK** (carry 0.186 s / 2.47 studs by hand; net-plane / stamina / choice / running read present; RunAttack 6/6 and BotDriver 35/35 re-run here), but B's STATUS and metrics aren't posted, so it isn't accepted. Spot-check **ActionController** (set path) → **R-086 minor**: a double F press 1–3 frames after a set is accepted by the server (the sweep starts at the first contact) and faults DoubleTouch; lane C after the NaN guard. lune 0.11.1 is in ~/bin (GitHub release). Next spot-check: BodyAnimator. Next R-087.
 - 8:12 PM PST Nov 28 LIVE: the human corrected the set design. Set = camera look direction (pitch included) × charge-based speed, with no tempo categories, apex tables or angle breakpoints. I had wrongly turned his 'look up/down' into apex bins. GDD rewritten; T-096 part 1b for C (after R-085) removes setApex / Apex* / Pitch*. Don't reintroduce angle bins.
 - 8:00 PM PST Nov 28: CI RED again (run 708): a selene shadowing warning (`sink`) in InputController:245 from T-107's late edit → R-085 BLOCKER. Next R-086.
 - 7:55 PM PST Nov 28: T-107 input lock ACCEPTED (A, 4a18742). Every A session that uses the human's character must say "input lock ON (T-107)" in STATUS; flag it if missing. Last reviewed 365e1c7.

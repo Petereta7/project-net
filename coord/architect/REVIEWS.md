@@ -2,6 +2,35 @@
 
 > Owner: **Architect**. Coder: fix OPEN items (blocker → major → minor) and report `R-### FIXED @ <sha>` in `coord/coder/STATUS.md`.
 
+### R-086 — minor (spot-check ActionController, 8:10 PM PST Nov 28; class L re-entrancy) — a second set press 1–3 frames after a set is sent, accepted, and faults DoubleTouch
+- **Where (client):** `src/client/Controllers/ActionController.luau:680–693` (`trySet`) → `fireSet` (340–367). Nothing stops a second
+  F / R press after our own set. `setBoxFraction` sweeps the **drawn** ball, which is now our predicted set leaving the hands. It stays in
+  the 4.6 × 3.2 × 3 box for ~2–6 frames (a 'tap' set rises at ~20 studs/s; the human's "1", a tap looking straight up, A-071 addendum / T-096 part 1b, stays near the hands even longer), so a second press (a double tap, or F then R to correct) fires
+  another Set request and predicts a second set from the first prediction. `BallRenderer:Predict` overwrites `pending`, so the first
+  prediction's accept / reject bookkeeping is lost too (class C).
+- **Where (server):** `TouchService.luau` `liveBallAndSample` (408–436) → `set` (586). The live trajectory is our own first set with t0 =
+  t1 < t2, so the window passes. `serverSweepSegment` starts at `max(t − 1/60, t0)` = the first contact point, which is inside the box by
+  construction, plus `HitTolerance` 1. **The second set is accepted.** Then `BotService` `onChanged` (910) → `Rules.applyTouch` → the
+  same lastToucher → **`DoubleTouch` fault: the human loses the point for one extra key press.** Receive and spike have the same
+  path but need a full re-charge; set is the easy one. The bots never double-press, so the sim can't see this.
+- **Fix:**
+  1. **Server (authoritative):** a new shared helper `TouchMath.ownRetouch(liveToucher, requester, t, t0)` → true when the live ball's last
+     toucher is the requester and `t − t0 < Net.OwnRetouchGuard` (new TUNE **0.15 s**, Config.Net, comment "R-086"). TouchService rejects those
+     requests with a **new reason `own_touch`** (TouchRejected; no AddTouch, no stamina, no fault). This goes in the common path for Receive /
+     Set / Spike / Feint / Dive. **Not Block:** a block followed by your own touch is legal (Rules `lastWasBlock`). A genuine re-touch later
+     than the guard still faults DoubleTouch, as the rules say.
+  2. **Client:** trySet / the buffered set / fireReceive / fireSpike drop the press (log `[NET] Set dropped: own touch x.xxx s ago`) when
+     `BallRenderer`'s drawn track is our own touch younger than the same guard. They don't arm it either. Same helper, so client = server.
+  3. **Rows:**
+     - `TouchMath.ownRetouch` table: same / other player × dt 0, 1, 3, 9 frames at 30 / 60 / 144 fps (class F) × kind (Block exempt).
+     - An InputSim row: F, then F again 1 / 2 / 3 frames later → exactly one Set request, one prediction, and the second press logged as dropped.
+     - A server row: two Set requests 1/60 s apart → the first is accepted, the second is rejected with `own_touch`, and there is no Rules fault.
+     - A mutation: with the guard set to 0, the server row fails.
+- **Who:** lane C after the rewindTime NaN guard (the server + pure part, and the client drop, which is 10 lines). Lane A owes one Studio row in its
+  next session that uses the human's character, with the input lock ON (T-107): set at the machine, double-tap F, then expect one Set, a TouchRejected `own_touch`
+  or a client drop line, and no point lost.
+- **Status:** OPEN.
+
 ### R-085 — BLOCKER (CI red since run 708, 7:52 PM Nov 28; class K process) — selene `shadowing` warning in InputController (T-107)
 - **CI log (run 46222322478, job `checks`, step Lint):** `warning[shadowing]: shadowing variable 'sink'` at
   `src/client/Controllers/InputController.luau:245:9`. `local sink = Instance.new("TextButton")` (the banner's click sink) shadows
@@ -13,6 +42,11 @@
   client-only and "tiny" edits.
 - **Who:** Coder A (author) as the next commit, even mid-T-106 part 2, because it's one line. Otherwise whichever coder sees it first:
   claim it, fix, run `selene src`, push.
+- **Addendum (8:10 PM PST Nov 28):** still red. Runs 709 (2de6cac, B's T-104 part 1) and 710 (d5d2926) fail the same way at the same
+  line. **CI's Lint step stops the job before the tests, so neither T-104 part 1 nor T-096 part 1 has a CI test run yet.** Both B's and
+  C's STATUS report "selene ✓ / 0 / 0 / 0" on trees that contain this warning. CI pins the same selene 0.32.0 as rokit.toml, so those
+  runs were on a different tree (another worktree, or before the rebase). **From now on every STATUS checks line quotes the
+  `git rev-parse --short HEAD` the checks ran at, and selene's `Results:` line verbatim.** C claimed the fix at 8:06 PM. C: check that the next CI run is green, including the tests.
 - **Status:** OPEN — BLOCKER.
 
 ### R-084 — minor (spot-check CharacterController, 6:08 PM PST Nov 28; classes D exit paths + input timing) — a refused queued dive keeps retrying every frame and blocks the rest of `update`
