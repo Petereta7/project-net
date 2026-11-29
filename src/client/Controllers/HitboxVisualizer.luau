@@ -32,6 +32,9 @@
 --     "inside" is the same swept ball-centre test ActionController's serve press uses.
 --   * Ball collision sphere: a SphereHandleAdornment of radius Ball.Diameter / 2 (AlwaysOnTop) at the drawn ball.
 -- Parts are created once per player and reused (no per-frame Instance creation); destroyed when the player leaves.
+-- T-111 part 2a editor focus: HitboxVisualizer:SetEditorFocus(kind | nil). While a kind is focused (the hitbox editor is
+-- open) the boxes are drawn even with the HitboxVisuals setting off, only the local player's focused kind is shown (lit),
+-- every other box and every other player's boxes are hidden. nil = the normal drawing above.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -92,6 +95,7 @@ local folder: Folder
 local ballSphere: SphereHandleAdornment
 local visuals: { [Player]: { [HitboxKind]: Visual } } = {}
 local localZoneUntil: number? = nil -- R-037: judged per frame against GameClock.now()
+local editorFocus: HitboxKind? = nil -- T-111 part 2a
 
 local function makePart(name: string, shape: Enum.PartType): Part
 	local part = Instance.new("Part")
@@ -263,7 +267,8 @@ local function style(v: Visual, color: Color3, transparency: number)
 end
 
 local function render()
-	if not ClientSettings.get("HitboxVisuals") then
+	local focus = editorFocus
+	if not focus and not ClientSettings.get("HitboxVisuals") then
 		if folder.Parent ~= nil then
 			folder.Parent = nil
 		end
@@ -283,7 +288,7 @@ local function render()
 	for _, owner in Players:GetPlayers() do
 		local humanoid, root = aliveRoot(owner.Character)
 		local set = visualsFor(owner)
-		if not humanoid or not root then
+		if not humanoid or not root or (focus and owner ~= player) then
 			hideAll(set)
 			continue
 		end
@@ -303,6 +308,10 @@ local function render()
 			)
 		for _, def in KINDS do
 			local v = set[def.kind]
+			if focus and def.kind ~= focus then
+				v.part.Parent = nil
+				continue
+			end
 			local cframe, size = geometry(def.kind, root, hitboxMult, lean)
 			if v.part.Size ~= size then
 				v.part.Size = size
@@ -310,12 +319,17 @@ local function render()
 			v.part.CFrame = cframe
 			if ballPos and inside(def.kind, ballPos, root, hitboxMult, owner == player, lean) then
 				style(v, INSIDE_COLOR, INSIDE_TRANSPARENCY)
-			elseif def.kind == "Receive" and owner == player and ActionController:IsReceiveArmed() then
+			elseif
+				not focus
+				and def.kind == "Receive"
+				and owner == player
+				and ActionController:IsReceiveArmed()
+			then
 				local wave = 0.5 + 0.5 * math.sin(os.clock() * PULSE_HZ * 2 * math.pi)
 				local pulse = PULSE_MIN_TRANSPARENCY
 					+ (PULSE_MAX_TRANSPARENCY - PULSE_MIN_TRANSPARENCY) * wave
 				style(v, def.color, pulse)
-			elseif possible(def.kind, owner, humanoid, root) then
+			elseif focus or possible(def.kind, owner, humanoid, root) then
 				style(v, def.color, LIT_TRANSPARENCY)
 			else
 				style(v, def.color, DIM_TRANSPARENCY)
@@ -325,6 +339,11 @@ local function render()
 			end
 		end
 	end
+end
+
+-- T-111 part 2a: focus one kind for the hitbox editor (see the header), or nil to draw normally.
+function HitboxVisualizer:SetEditorFocus(kind: string?)
+	editorFocus = if kind == nil then nil else kind :: HitboxKind
 end
 
 function HitboxVisualizer:Init()

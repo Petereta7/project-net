@@ -23,6 +23,7 @@
 --
 -- T-087 replay: SetMenuOpen(true, "Replay") also drops every press except Menu / FreeMouse / TuneMenu / Replay (and
 -- releases what is held), because the replay player uses the gameplay keys for playback and the free camera.
+-- T-111 part 2a: SetMenuOpen(true, "HitboxEditor") does the same (kept: Menu / FreeMouse / TuneMenu / HitboxEditor).
 --
 -- T-067 Stillpoint freeze (GameClock.isFrozen): every press except Menu / FreeMouse / TuneMenu / ShiftLock is dropped;
 -- a release of something held from before the freeze is kept back and delivered at the unfreeze (GameClock.Changed).
@@ -74,6 +75,10 @@ local menuOpen = false
 -- the replay owns Space / , / . / [ / ] / arrows / WASD / E / Q / Shift / Ctrl itself. These still work:
 local REPLAY_ALLOWED: { [string]: boolean } =
 	{ Menu = true, FreeMouse = true, TuneMenu = true, Replay = true }
+-- T-111 part 2a: the hitbox editor (SetMenuOpen(true, "HitboxEditor")) owns WASD / E / Q / Shift / RMB for its free
+-- camera the same way, so every gameplay press is dropped there too, except these:
+local EDITOR_ALLOWED: { [string]: boolean } =
+	{ Menu = true, FreeMouse = true, TuneMenu = true, HitboxEditor = true }
 local menuOwners: { [string]: true } = {}
 local capture: ((Actions.Binding?) -> ())? = nil
 -- T-107: the test input lock and the owners that keep PlayerModule's controls disabled ("InputLock", "Replay").
@@ -128,6 +133,9 @@ local function setHeld(action: Action, binding: Actions.Binding, down: boolean)
 		return
 	end
 	if down and menuOwners.Replay and not REPLAY_ALLOWED[action] then
+		return
+	end
+	if down and menuOwners.HitboxEditor and not EDITOR_ALLOWED[action] then
 		return
 	end
 	local frozen = not FREEZE_ALLOWED[action] and GameClock.isFrozen()
@@ -340,10 +348,15 @@ function InputController:SetMenuOpen(open: boolean, owner: string?)
 	else
 		menuOwners[owner or "Menu"] = nil
 	end
-	if menuOwners.Replay then
-		-- T-087: release every held gameplay action (a sprint / charge held into the replay must not stay down)
+	local keep: { [string]: boolean }? = if menuOwners.Replay
+		then REPLAY_ALLOWED
+		elseif menuOwners.HitboxEditor then EDITOR_ALLOWED
+		else nil
+	if keep then
+		-- T-087: release every held gameplay action (a sprint / charge held into the replay must not stay down);
+		-- T-111 part 2a: the same for the hitbox editor.
 		for action, set in held do
-			if not REPLAY_ALLOWED[action] then
+			if not keep[action] then
 				for binding in set do
 					if binding ~= MENU_BINDING then
 						setHeld(action :: Action, binding, false)

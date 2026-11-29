@@ -1,0 +1,193 @@
+--!strict
+-- T-111 part 2a: the hitbox editor's pure model (box list, enter / exit table, per-box reset, filtered export, camera).
+
+local HitboxEditorModel = require("../src/shared/HitboxEditorModel")
+local ReplayCam = require("../src/shared/ReplayCam")
+local Tune = require("../src/shared/Tune")
+local TuneList = require("../src/shared/TuneList")
+local expect = require("./expect")
+
+local CTX_OK = { canEdit = true, alive = true, inReplay = false, locked = false }
+
+local function with(overrides: { [string]: any }): HitboxEditorModel.Context
+	local c: { [string]: any } = table.clone(CTX_OK)
+	for k, v in overrides do
+		c[k] = v
+	end
+	return c :: any
+end
+
+return function(test)
+	test(
+		"every Hitboxes TUNE belongs to exactly one editor box, and every box path is a Hitboxes TUNE",
+		function()
+			local seen: { [string]: number } = {}
+			for _, b in HitboxEditorModel.Boxes do
+				for _, path in HitboxEditorModel.paths(b.name) do
+					seen[path] = (seen[path] or 0) + 1
+					local e = HitboxEditorModel.entry(path)
+					expect.truthy(e, `{path} is listed`)
+					expect.equal((e :: TuneList.Entry).group, "Hitboxes", `{path} group`)
+					expect.equal(HitboxEditorModel.boxOf(path), b.name, `{path} box`)
+				end
+			end
+			local n = 0
+			for _, e in TuneList.Entries do
+				if e.group == "Hitboxes" then
+					n += 1
+					expect.equal(seen[e.path], 1, `{e.path} in exactly one box`)
+				end
+			end
+			local total = 0
+			for _ in seen do
+				total += 1
+			end
+			expect.equal(total, n, "no extra paths")
+		end
+	)
+
+	test(
+		"panel order and axes: Receive, Set, Block, Dive, Spike; 3 sizes + 3 offsets (spike: radius)",
+		function()
+			local names = {}
+			for _, b in HitboxEditorModel.Boxes do
+				table.insert(names, b.name)
+				if b.name == "Spike" then
+					expect.equal(#b.sizes, 1)
+					expect.equal(b.sizes[1].axis, "R")
+				else
+					expect.equal(#b.sizes, 3, b.name)
+					expect.equal(b.sizes[1].axis .. b.sizes[2].axis .. b.sizes[3].axis, "XYZ", b.name)
+				end
+				expect.equal(#b.offsets, 3, b.name)
+				expect.equal(
+					b.offsets[1].axis .. b.offsets[2].axis .. b.offsets[3].axis,
+					"ForwardUpSide",
+					b.name
+				)
+			end
+			expect.equal(table.concat(names, ","), "Receive,Set,Block,Dive,Spike")
+			local dive = HitboxEditorModel.get("Dive") :: HitboxEditorModel.Box
+			expect.equal(dive.offsets[2].path, "Dive.BoxDown")
+			expect.equal(dive.offsets[2].sign, -1, "dive's Up row is BoxDown (down = +)")
+			expect.equal(HitboxEditorModel.get("Nope"), nil)
+			expect.equal(HitboxEditorModel.get(5), nil)
+			expect.equal(HitboxEditorModel.boxOf("Spike.MaxSpeed"), nil)
+		end
+	)
+
+	test(
+		"decide: enter only on toggle with edit rights, a live character, no replay, lock off (or injected)",
+		function()
+			expect.equal(HitboxEditorModel.decide(false, "toggle", CTX_OK), "enter")
+			expect.equal(
+				HitboxEditorModel.decide(false, "toggle", with({ canEdit = false })),
+				nil,
+				"no rights"
+			)
+			expect.equal(HitboxEditorModel.decide(false, "toggle", with({ alive = false })), nil, "dead")
+			expect.equal(
+				HitboxEditorModel.decide(false, "toggle", with({ inReplay = true })),
+				nil,
+				"in replay"
+			)
+			expect.equal(
+				HitboxEditorModel.decide(false, "toggle", with({ locked = true })),
+				nil,
+				"real key under lock"
+			)
+			expect.equal(
+				HitboxEditorModel.decide(false, "toggle", with({ locked = true, injected = true })),
+				"enter",
+				"harness under lock"
+			)
+			for _, ev in { "escape", "died", "replay", "revoked" } do
+				expect.equal(HitboxEditorModel.decide(false, ev :: any, CTX_OK), nil, `closed + {ev}`)
+			end
+		end
+	)
+
+	test(
+		"decide: exit on toggle / escape (not a real key under lock), always on died / replay / revoked",
+		function()
+			expect.equal(HitboxEditorModel.decide(true, "toggle", CTX_OK), "exit")
+			expect.equal(HitboxEditorModel.decide(true, "escape", CTX_OK), "exit")
+			expect.equal(HitboxEditorModel.decide(true, "toggle", with({ locked = true })), nil)
+			expect.equal(HitboxEditorModel.decide(true, "escape", with({ locked = true })), nil)
+			expect.equal(
+				HitboxEditorModel.decide(true, "escape", with({ locked = true, injected = true })),
+				"exit"
+			)
+			for _, ev in { "died", "replay", "revoked" } do
+				for _, ctx in { CTX_OK, with({ locked = true }), with({ canEdit = false, alive = false }) } do
+					expect.equal(HitboxEditorModel.decide(true, ev :: any, ctx), "exit", ev)
+				end
+			end
+			-- open + toggle even without rights / alive still exits (never stuck in the editor)
+			expect.equal(
+				HitboxEditorModel.decide(true, "toggle", with({ canEdit = false, alive = false })),
+				"exit"
+			)
+		end
+	)
+
+	test("resetRequests: one reset per changed path of that box only", function()
+		local changed = { ["Block.Width"] = true, ["Block.BoxSide"] = true, ["Set.BoxUp"] = true }
+		local reqs = HitboxEditorModel.resetRequests("Block", function(p)
+			return changed[p] == true
+		end)
+		expect.equal(#reqs, 2)
+		expect.equal(reqs[1].reset, "Block.Width")
+		expect.equal(reqs[2].reset, "Block.BoxSide")
+		expect.equal(#HitboxEditorModel.resetRequests("Dive", function()
+			return false
+		end), 0)
+		expect.equal(#HitboxEditorModel.resetRequests("Receive", function()
+			return true
+		end), 7, "receive incl. tilt")
+	end)
+
+	test("filterExport keeps only Hitboxes lines, in order; works on the real Tune.exportLines", function()
+		local lines = {
+			"Block.Width = 6 -- was 5",
+			"Spike.MaxSpeed = 120 -- was 100",
+			"Dive.BoxDown = 1.5 -- was 1",
+			"Receive.BoxTiltFromFlat = 30 -- was 20",
+			"garbage",
+		}
+		local out = HitboxEditorModel.filterExport(lines)
+		expect.equal(
+			table.concat(out, "|"),
+			"Block.Width = 6 -- was 5|Dive.BoxDown = 1.5 -- was 1|Receive.BoxTiltFromFlat = 30 -- was 20"
+		)
+		Tune.resetAll()
+		local d = Tune.default("Set.BoxUp") :: number
+		Tune.set("Set.BoxUp", d + 0.5)
+		Tune.set("Spike.MaxSpeed", (Tune.default("Spike.MaxSpeed") :: number) + 1)
+		local real = HitboxEditorModel.filterExport(Tune.exportLines())
+		Tune.resetAll()
+		expect.equal(#real, 1)
+		expect.truthy(string.find(real[1], "^Set%.BoxUp = "), real[1])
+	end)
+
+	test("cameraStart: in front-right of the character, looking at its chest, inside the bounds", function()
+		local roots = {
+			CFrame.lookAt(Vector3.new(-10, 3, 0), Vector3.new(0, 3, 0)),
+			CFrame.new(Vector3.new(5, 3, -4)) * CFrame.Angles(0, math.rad(123), 0),
+		}
+		for _, root in roots do
+			local cam = HitboxEditorModel.cameraStart(root, 20)
+			expect.equal(cam.baseSpeed, 20)
+			local chest = root.Position + Vector3.yAxis * HitboxEditorModel.CAMERA_CHEST
+			local toChest = (chest - cam.pos).Unit
+			local look = ReplayCam.lookVector(cam.yaw, cam.pitch)
+			expect.near(look:Dot(toChest), 1, 1e-6, "looks at the chest")
+			local rel = cam.pos - chest
+			local flatRel = Vector3.new(rel.X, 0, rel.Z).Unit
+			local facing = Vector3.new(root.LookVector.X, 0, root.LookVector.Z).Unit
+			expect.truthy(flatRel:Dot(facing) > 0.5, "in front")
+			expect.truthy(flatRel:Dot(facing:Cross(Vector3.yAxis)) > 0.3, "to the right")
+			expect.truthy(cam.pos == ReplayCam.clamp(cam.pos), "inside the bounds")
+		end
+	end)
+end

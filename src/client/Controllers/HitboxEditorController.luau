@@ -1,0 +1,605 @@
+--!strict
+-- HitboxEditorController (T-111 part 2a): the dev-only hitbox editor (human 10:10 PM Nov 28). Pure side: shared/HitboxEditorModel.
+--
+-- * Access: exactly the live tune menu's rule, Tune.canEdit(IsStudio, Config.Debug.AllowLiveTuning, isCreator), decided
+--   once at Start; the server checks the same rule on every Net.TuneRequest (TuneService), so the editor is only a view.
+-- * Enter / exit: the HitboxEditor action (J; the spec's H is Replay's key, Q-041; a tune-panel button comes in
+--   part 2b). Exit with J / Esc, the character dying / being removed, or a replay opening.
+--   HitboxEditorModel.decide is the table. Enter: the root is anchored where it stands (velocity zeroed; re-anchored
+--   every frame in case a Stillpoint freeze end un-anchors it), PlayerModule's controls are disabled
+--   (InputController:BlockControls "HitboxEditor") and menu mode "HitboxEditor" drops every gameplay press (keeps Menu /
+--   FreeMouse / TuneMenu / HitboxEditor), the camera is handed to the free camera (CameraController:SetExternal) and the
+--   visualizer draws only the selected box (HitboxVisualizer:SetEditorFocus). Exit undoes each step: the root's own
+--   Anchored value comes back, the camera eases back to the live aim camera, controls and gameplay input return.
+-- * Free camera (shared/ReplayCam, the replay's): starts front-right of the character looking at its chest
+--   (HitboxEditorModel.cameraStart). Hold RMB to look, WASD fly, E / Q up / down, Shift fast, wheel = base speed. Real
+--   keys / mouse move it only while the test input lock is off (T-107) and no TextBox has focus.
+-- * Panel (right edge): one button per hitbox (Receive, Set, Block, Dive, Spike); the selected one lists its size,
+--   offset and extra TUNEs (label, -/+ one step, value box (Enter applies), default while changed). Every change is a
+--   Net.TuneRequest through the existing tune path, so the server stays the authority and every client and bot sees
+--   it live; rows refresh on Tune.Changed. "Reset box" resets that box's changed paths; Export shows / prints the
+--   Hitboxes lines of Tune.exportLines (the text for tools/tune_apply).
+-- * Not yet (part 2b, after C's pure HitboxEdit): drag handles, the per-move pose, the apex preview, Box / Sphere.
+--
+-- Debug bridge (Studio only): ReplicatedStorage.NetDebugClient.HitboxEditorDebug BindableFunction (command, a, b):
+--   ("toggle") / ("escape") -> open (as the harness: works under the input lock); ("open") -> open;
+--   ("select", name) -> selected; ("set", path, value) / ("reset", path) -> fires the TuneRequest;
+--   ("resetBox") -> number of requests sent; ("export") -> the export text; ("state") -> { open, selected, anchored,
+--   controlsBlocked = not PlayerModule enabled?, external = camera handed off, focus };
+--   ("drawn", kind) -> { cframe, size } of the local drawn part; ("box", kind) -> { cframe, size } from TouchMath.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local HitboxEditorModel = require(ReplicatedStorage.Shared.HitboxEditorModel)
+local Net = require(ReplicatedStorage.Shared.Net)
+local PlaceOwner = require(ReplicatedStorage.Shared.PlaceOwner)
+local ReplayCam = require(ReplicatedStorage.Shared.ReplayCam)
+local TouchMath = require(ReplicatedStorage.Shared.TouchMath)
+local Tune = require(ReplicatedStorage.Shared.Tune)
+local CameraController = require(script.Parent.CameraController)
+local HitboxVisualizer = require(script.Parent.HitboxVisualizer)
+local InputController = require(script.Parent.InputController)
+local ReplayController = require(script.Parent.ReplayController)
+
+local HitboxEditorController = {}
+
+-- Debug-tool look and feel (not gameplay values).
+local WIDTH = 330
+local TOP = 140
+local ROW = 22
+local FONT = Enum.Font.Code
+local BACK = Color3.fromRGB(25, 25, 30)
+local ROW_BACK = Color3.fromRGB(40, 40, 48)
+local CHANGED_BACK = Color3.fromRGB(90, 70, 25)
+local HEADER_BACK = Color3.fromRGB(60, 60, 75)
+local SELECTED_BACK = Color3.fromRGB(70, 110, 170)
+local TEXT = Color3.fromRGB(235, 235, 235)
+local DIM = Color3.fromRGB(170, 170, 170)
+local CAM_SPEED = 12 -- studs/s; slower than the replay's FreeCamSpeed, the editor works up close
+
+local player = Players.LocalPlayer
+local allowed = false
+local open = false
+local selected = "Receive"
+local cam: ReplayCam.Cam? = nil
+local saved: { root: BasePart, anchored: boolean }? = nil
+local injecting = false -- the debug bridge's toggle / escape (counts as the harness under the input lock)
+
+local gui: ScreenGui? = nil
+local selectButtons: { [string]: TextButton } = {}
+type Row = { path: string, frame: Frame, box: TextBox, default: TextLabel }
+local rows: { Row } = {}
+local rowsFrame: Frame? = nil
+local exportBox: TextBox? = nil
+
+local function fmt(v: number): string
+	return string.format("%.4g", v)
+end
+
+local function request(payload: { [string]: any })
+	Net.TuneRequest():FireServer(payload)
+end
+
+local function isChanged(path: string): boolean
+	return Tune.get(path) ~= Tune.default(path)
+end
+
+local function exportText(): string
+	local lines = HitboxEditorModel.filterExport(Tune.exportLines())
+	return if #lines > 0 then table.concat(lines, "\n") else "-- no hitbox overrides"
+end
+
+local function aliveRoot(): (Humanoid?, BasePart?)
+	local character = player.Character
+	if not character then
+		return nil, nil
+	end
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	local root = character:FindFirstChild("HumanoidRootPart")
+	if not humanoid or humanoid.Health <= 0 or not root or not root:IsA("BasePart") then
+		return nil, nil
+	end
+	return humanoid, root
+end
+
+local function make<T>(className: string, props: { [string]: any }, parent: Instance?): T
+	local inst = Instance.new(className :: any) :: any
+	for k, v in props do
+		inst[k] = v
+	end
+	inst.Parent = parent
+	return inst :: T
+end
+
+local function button(text: string, size: UDim2, parent: Instance, onClick: () -> ()): TextButton
+	local b = make("TextButton", {
+		Text = text,
+		Size = size,
+		Font = FONT,
+		TextSize = 14,
+		TextColor3 = TEXT,
+		BackgroundColor3 = HEADER_BACK,
+		BorderSizePixel = 0,
+		AutoButtonColor = true,
+	}, parent) :: TextButton
+	b.Activated:Connect(onClick)
+	return b
+end
+
+local function refresh()
+	for _, row in rows do
+		local value = Tune.get(row.path)
+		local default = Tune.default(row.path) :: number
+		local changed = value ~= default
+		if not row.box:IsFocused() then
+			row.box.Text = fmt(value)
+		end
+		row.default.Text = if changed then `({fmt(default)})` else ""
+		row.frame.BackgroundColor3 = if changed then CHANGED_BACK else ROW_BACK
+	end
+	for name, b in selectButtons do
+		b.BackgroundColor3 = if name == selected then SELECTED_BACK else HEADER_BACK
+	end
+	local box = exportBox
+	if box and box.Visible then
+		box.Text = exportText()
+	end
+end
+
+local function buildRow(path: string, parent: Instance, order: number)
+	local entry = HitboxEditorModel.entry(path)
+	if not entry then
+		return
+	end
+	local frame = make("Frame", {
+		Size = UDim2.new(1, 0, 0, ROW),
+		BackgroundColor3 = ROW_BACK,
+		BorderSizePixel = 0,
+		LayoutOrder = order,
+	}, parent) :: Frame
+	make("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal,
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		VerticalAlignment = Enum.VerticalAlignment.Center,
+		Padding = UDim.new(0, 2),
+	}, frame)
+	make("TextLabel", {
+		Text = " " .. entry.label,
+		Size = UDim2.new(1, -184, 1, 0),
+		Font = FONT,
+		TextSize = 13,
+		TextColor3 = TEXT,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		BackgroundTransparency = 1,
+		LayoutOrder = 1,
+	}, frame)
+	local function nudge(dir: number)
+		local v = Tune.get(path) + dir * entry.step
+		request({ path = path, value = math.round(v * 1e6) / 1e6 })
+	end
+	button("-", UDim2.fromOffset(22, ROW - 2), frame, function()
+		nudge(-1)
+	end).LayoutOrder = 2
+	local box = make("TextBox", {
+		Size = UDim2.fromOffset(56, ROW - 2),
+		Font = FONT,
+		TextSize = 13,
+		TextColor3 = TEXT,
+		BackgroundColor3 = BACK,
+		BorderSizePixel = 0,
+		ClearTextOnFocus = false,
+		LayoutOrder = 3,
+	}, frame) :: TextBox
+	box.FocusLost:Connect(function(enterPressed: boolean)
+		local n = tonumber(box.Text)
+		if enterPressed and n then
+			request({ path = path, value = n })
+		end
+		box.Text = fmt(Tune.get(path))
+	end)
+	button("+", UDim2.fromOffset(22, ROW - 2), frame, function()
+		nudge(1)
+	end).LayoutOrder = 4
+	local default = make("TextLabel", {
+		Text = "",
+		Size = UDim2.fromOffset(70, ROW),
+		Font = FONT,
+		TextSize = 12,
+		TextColor3 = DIM,
+		BackgroundTransparency = 1,
+		LayoutOrder = 5,
+	}, frame) :: TextLabel
+	table.insert(rows, { path = path, frame = frame, box = box, default = default })
+end
+
+local function rebuildRows()
+	local parent = rowsFrame :: Frame
+	for _, row in rows do
+		row.frame:Destroy()
+	end
+	table.clear(rows)
+	for i, path in HitboxEditorModel.paths(selected) do
+		buildRow(path, parent, i)
+	end
+	refresh()
+end
+
+local function selectBox(name: string): boolean
+	if not HitboxEditorModel.get(name) then
+		return false
+	end
+	selected = name
+	if open then
+		HitboxVisualizer:SetEditorFocus(selected)
+	end
+	if rowsFrame then
+		rebuildRows()
+	end
+	return true
+end
+
+local function resetBox(): number
+	local reqs = HitboxEditorModel.resetRequests(selected, isChanged)
+	for _, payload in reqs do
+		request(payload)
+	end
+	return #reqs
+end
+
+local function showExport(): string
+	local text = exportText()
+	print("[NET] Hitbox export:\n" .. text)
+	local box = exportBox :: TextBox
+	box.Text = text
+	box.Visible = true
+	return text
+end
+
+local function build(): ScreenGui
+	local screen = make("ScreenGui", {
+		Name = "NetHitboxEditor",
+		ResetOnSpawn = false,
+		DisplayOrder = 11,
+		Enabled = false,
+	}, player:WaitForChild("PlayerGui")) :: ScreenGui
+	local root = make("Frame", {
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -10, 0, TOP),
+		Size = UDim2.fromOffset(WIDTH, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundColor3 = BACK,
+		BackgroundTransparency = 0.1,
+		BorderSizePixel = 0,
+	}, screen) :: Frame
+	make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 3) }, root)
+	make("TextLabel", {
+		Text = " Hitbox editor (J / Esc to exit)",
+		Size = UDim2.new(1, 0, 0, 24),
+		Font = FONT,
+		TextSize = 15,
+		TextColor3 = TEXT,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		BackgroundColor3 = HEADER_BACK,
+		BorderSizePixel = 0,
+		LayoutOrder = 1,
+	}, root)
+	make("TextLabel", {
+		Text = " RMB look · WASD fly · E/Q up/down · Shift fast · wheel speed",
+		Size = UDim2.new(1, 0, 0, 16),
+		Font = FONT,
+		TextSize = 11,
+		TextColor3 = DIM,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		BackgroundTransparency = 1,
+		LayoutOrder = 2,
+	}, root)
+	for i, b in HitboxEditorModel.Boxes do
+		local name = b.name
+		selectButtons[name] = button(name, UDim2.new(1, 0, 0, ROW), root, function()
+			selectBox(name)
+		end)
+		selectButtons[name].LayoutOrder = 2 + i
+	end
+	local list = make("Frame", {
+		Size = UDim2.fromScale(1, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1,
+		LayoutOrder = 20,
+	}, root) :: Frame
+	make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 1) }, list)
+	rowsFrame = list
+	local footer = make("Frame", {
+		Size = UDim2.new(1, 0, 0, 26),
+		BackgroundTransparency = 1,
+		LayoutOrder = 30,
+	}, root) :: Frame
+	button("Reset box", UDim2.new(0.5, -2, 1, -2), footer, function()
+		resetBox()
+	end).Position =
+		UDim2.fromOffset(0, 1)
+	button("Export", UDim2.new(0.5, -2, 1, -2), footer, function()
+		showExport()
+	end).Position =
+		UDim2.new(0.5, 2, 0, 1)
+	exportBox = make("TextBox", {
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -(WIDTH + 20), 0, TOP),
+		Size = UDim2.fromOffset(420, 160),
+		Font = FONT,
+		TextSize = 13,
+		TextColor3 = TEXT,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		BackgroundColor3 = BACK,
+		BorderSizePixel = 0,
+		MultiLine = true,
+		ClearTextOnFocus = false,
+		TextEditable = false,
+		Visible = false,
+	}, screen) :: TextBox
+	rebuildRows()
+	return screen
+end
+
+local function cameraStep(camera: Camera, dt: number)
+	local c = cam
+	if not c then
+		return
+	end
+	local s = saved
+	if s and s.root.Parent and not s.root.Anchored then
+		s.root.Anchored = true -- a freeze end (FreezeController) un-anchors the root; the editor keeps it put
+	end
+	local realInput = not InputController:IsInputLocked() and UserInputService:GetFocusedTextBox() == nil
+	local looking = realInput and UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2)
+	UserInputService.MouseBehavior = if looking
+		then Enum.MouseBehavior.LockCurrentPosition
+		else Enum.MouseBehavior.Default
+	UserInputService.MouseIconEnabled = not looking
+	if realInput then
+		if looking then
+			local delta = UserInputService:GetMouseDelta()
+			ReplayCam.look(c, delta.X, delta.Y)
+		end
+		local function axis(pos: Enum.KeyCode, neg: Enum.KeyCode): number
+			return (if UserInputService:IsKeyDown(pos) then 1 else 0)
+				- (if UserInputService:IsKeyDown(neg) then 1 else 0)
+		end
+		local move = Vector3.new(
+			axis(Enum.KeyCode.D, Enum.KeyCode.A),
+			axis(Enum.KeyCode.E, Enum.KeyCode.Q),
+			axis(Enum.KeyCode.W, Enum.KeyCode.S)
+		)
+		ReplayCam.step(
+			c,
+			move,
+			dt,
+			ReplayCam.multiplier(UserInputService:IsKeyDown(Enum.KeyCode.LeftShift), false)
+		)
+	end
+	camera.CFrame = ReplayCam.cframe(c)
+	camera.Focus = CFrame.new(c.pos + camera.CFrame.LookVector * 10)
+end
+
+local function enter()
+	local _, root = aliveRoot()
+	if not root then
+		return
+	end
+	gui = gui or build()
+	saved = { root = root, anchored = root.Anchored }
+	root.AssemblyLinearVelocity = Vector3.zero
+	root.AssemblyAngularVelocity = Vector3.zero
+	root.Anchored = true
+	InputController:BlockControls("HitboxEditor", true)
+	InputController:SetMenuOpen(true, "HitboxEditor")
+	cam = HitboxEditorModel.cameraStart(root.CFrame, CAM_SPEED)
+	CameraController:SetExternal(cameraStep)
+	HitboxVisualizer:SetEditorFocus(selected)
+	open = true
+	(gui :: ScreenGui).Enabled = true
+	refresh()
+	print(`[NET] Hitbox editor open ({selected})`)
+end
+
+local function exit(why: string)
+	open = false
+	local s = saved
+	saved = nil
+	if s and s.root.Parent then
+		s.root.Anchored = s.anchored
+	end
+	CameraController:SetExternal(nil)
+	UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+	UserInputService.MouseIconEnabled = true
+	InputController:SetMenuOpen(false, "HitboxEditor")
+	InputController:BlockControls("HitboxEditor", false)
+	HitboxVisualizer:SetEditorFocus(nil)
+	cam = nil
+	if gui then
+		gui.Enabled = false
+	end
+	if exportBox then
+		exportBox.Visible = false
+	end
+	print(`[NET] Hitbox editor closed ({why})`)
+end
+
+local function handle(event: HitboxEditorModel.Event)
+	local _, root = aliveRoot()
+	local decision = HitboxEditorModel.decide(open, event, {
+		canEdit = allowed,
+		alive = root ~= nil,
+		inReplay = ReplayController:GetState() ~= "closed",
+		locked = InputController:IsInputLocked(),
+		injected = injecting,
+	})
+	if decision == "enter" then
+		enter()
+	elseif decision == "exit" then
+		exit(event)
+	end
+end
+
+local function bridge()
+	if not RunService:IsStudio() then
+		return
+	end
+	local folder = ReplicatedStorage:FindFirstChild("NetDebugClient") or Instance.new("Folder")
+	folder.Name = "NetDebugClient"
+	folder.Parent = ReplicatedStorage
+	local fn = Instance.new("BindableFunction")
+	fn.Name = "HitboxEditorDebug"
+	fn.OnInvoke = function(command: unknown, a: unknown, b: unknown): any
+		if command == "toggle" or command == "escape" then
+			injecting = true
+			local ok, err = pcall(function()
+				handle(command :: any)
+			end)
+			injecting = false
+			if not ok then
+				error(err)
+			end
+			return open
+		elseif command == "open" then
+			return open
+		elseif command == "select" and type(a) == "string" then
+			selectBox(a)
+			return selected
+		elseif command == "set" and Tune.isListed(a) and type(b) == "number" then
+			request({ path = a, value = b })
+			return true
+		elseif command == "reset" and Tune.isListed(a) then
+			request({ reset = a })
+			return true
+		elseif command == "resetBox" then
+			return resetBox()
+		elseif command == "export" then
+			return if gui then showExport() else exportText()
+		elseif command == "state" then
+			local s = saved
+			local character = player.Character
+			local root = character and character:FindFirstChild("HumanoidRootPart")
+			return {
+				open = open,
+				selected = selected,
+				anchored = if root and root:IsA("BasePart") then root.Anchored else nil,
+				savedAnchored = if s then s.anchored else nil,
+				external = cam ~= nil,
+				menuOpen = InputController:IsMenuOpen(),
+				mouseBehavior = UserInputService.MouseBehavior.Name,
+			}
+		elseif (command == "drawn" or command == "box") and type(a) == "string" then
+			local _, root = aliveRoot()
+			if not root then
+				return nil
+			end
+			if command == "drawn" then
+				local hitboxes = Workspace:FindFirstChild("NetHitboxes")
+				local part = hitboxes and hitboxes:FindFirstChild(`{player.Name}_{a}Hitbox`)
+				if part and part:IsA("BasePart") then
+					return { cframe = part.CFrame, size = part.Size }
+				end
+				return nil
+			end
+			local cf: CFrame, size: Vector3
+			if a == "Receive" then
+				cf, size = TouchMath.receiveBox(root.CFrame, 1)
+			elseif a == "Set" then
+				cf, size = TouchMath.setBox(root.CFrame, 1)
+			elseif a == "Block" then
+				cf, size = TouchMath.blockBox(root.CFrame, 1, 0)
+			elseif a == "Dive" then
+				cf, size = TouchMath.diveBox(root.CFrame, 1)
+			else
+				local centre, radius = TouchMath.spikeHand(root.CFrame, 1)
+				cf, size = CFrame.new(centre), Vector3.one * (2 * radius)
+			end
+			return { cframe = cf, size = size }
+		end
+		error(
+			'HitboxEditorDebug("toggle" | "escape" | "open" | "select", name | "set", path, v | "reset", path | "resetBox" | "export" | "state" | "drawn" | "box", kind)'
+		)
+	end
+	fn.Parent = folder
+end
+
+function HitboxEditorController:IsOpen(): boolean
+	return open
+end
+
+function HitboxEditorController:Init() end
+
+function HitboxEditorController:Start()
+	Tune.Changed:Connect(refresh)
+	InputController.Changed:Connect(function(action, isDown)
+		if action == "HitboxEditor" and isDown then
+			handle("toggle")
+		end
+	end)
+	UserInputService.InputBegan:Connect(function(input: InputObject)
+		if input.KeyCode == Enum.KeyCode.Escape and open then
+			handle("escape")
+		end
+	end)
+	UserInputService.InputChanged:Connect(function(input: InputObject, gameProcessed: boolean)
+		local c = cam
+		if
+			c
+			and not gameProcessed
+			and input.UserInputType == Enum.UserInputType.MouseWheel
+			and not InputController:IsInputLocked()
+		then
+			ReplayCam.wheel(c, input.Position.Z)
+		end
+	end)
+	player.CharacterRemoving:Connect(function()
+		if open then
+			handle("died")
+		end
+	end)
+	player.CharacterAdded:Connect(function(character: Model)
+		local humanoid = character:WaitForChild("Humanoid", 10)
+		if humanoid and humanoid:IsA("Humanoid") then
+			humanoid.Died:Connect(function()
+				if open then
+					handle("died")
+				end
+			end)
+		end
+	end)
+	local current = player.Character
+	if current then
+		local humanoid = current:FindFirstChildOfClass("Humanoid")
+		if humanoid then
+			humanoid.Died:Connect(function()
+				if open then
+					handle("died")
+				end
+			end)
+		end
+	end
+	RunService.Heartbeat:Connect(function()
+		if open and ReplayController:GetState() ~= "closed" then
+			handle("replay")
+		end
+	end)
+
+	task.spawn(function()
+		local isStudio = RunService:IsStudio()
+		local allow = Config.Debug.AllowLiveTuning
+		local isCreator = not isStudio and allow and PlaceOwner.isCreator(player)
+		allowed = Tune.canEdit(isStudio, allow, isCreator)
+		if allowed then
+			bridge()
+		end
+	end)
+end
+
+return HitboxEditorController

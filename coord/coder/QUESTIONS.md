@@ -601,3 +601,11 @@
   3. Let `Bot.ServeAimErrorMin` produce real errors: target ≤ 10 % serve errors (A-076).
   4. Flip the default only if side-out drops below the off arm.
 - Alternative: park T-102 at "built, off" and take T-113 / T-114. I'd do T-113 next either way and come back to this after the answer.
+
+### Q-041 — T-111 part 2: the editor's key H is already Replay's (Coder A)
+- T-111 part 2 step 1 says "Enter with a key (H …)". H has been the `Replay` action since T-087, and both are open-a-mode keys that
+  take the camera, so sharing it would make one of them unreachable.
+- **Proposed answer:** the editor uses **J** (a new dev action `HitboxEditor`, not in the Controls tab, rebindable through a swap like
+  TuneMenu), plus the tune-panel button from the spec in part 2b. The HUMAN.md line will say "press J". If you'd rather move Replay
+  instead, say which key and I'll swap them in one line.
+- **Meanwhile:** part 2a ships with J.
