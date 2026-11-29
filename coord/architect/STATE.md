@@ -10,6 +10,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 10:10 AM PST Nov 29 LIVE: **the human is closing the laptop** (all 3 coders stop). **The 5-min check-in chain is STOPPED**: the one already queued (~10:11) won't reschedule. Hourly reviews keep running and will find nothing new. In flight: A on T-114 part 2 (engine scenarios, claimed 9:51), B on A-091 items 1–3 (claimed 10:03) → R-106 MAJOR → A-085 step 2, C on A-090 item 2 → T-108 part 6. Uncommitted work is finished by each coder's next iteration. **Resume the chain when he's back.** Still pending from him: the 5 max-difficulty floors question; the T-112 --gha permission. Default hash c9894cf1.
 - 10:06 AM check-in: **A-088 item 2 ACCEPTED (A-093)**: random attack grid, spread 13.4 → 3.1, **default hash c9894cf1**. **R-106 MAJOR** (lane B, after A-091): the defence's contact read only hits on-grid contacts (not_assigned 2.4 → 4.4 % once the grid is random) → refine the read inside its scan step. B claimed A-091 items 1–3 at 10:03.
 - 9:52 AM check-in: **R-105 CLOSED** (A, 45a8e3b; load-robust timing rows). A's lane is empty again.
 - 9:40 AM check-in: **A-090 items 1+3 ACCEPTED** (pinCross guard PASS, pinLine REFUSE → item 2). **R-101 Studio row done** (76 % in front); closes after A-091. A claimed R-105 (test infra, lane C's; OK, A's lane is empty) at 9:37.
