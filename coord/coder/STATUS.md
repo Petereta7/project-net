@@ -9312,7 +9312,7 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
 - **Studio:** none needed (the default is off). The part 2 Studio look is still owed (lane A), and only matters once the switch is on.
 - **Next for C:** Q-043 item 2, the floater-aim diagnosis (no behaviour change), unless the Architect redirects. R-092 follows.
 
-### A-077 item 1 — DONE @ 7f72d03 (running vs standing by spike quality; default hash bb7a0293 → b91d744b; running share target not met → Q-044) (Coder B)
+### A-077 item 1 — DONE @ 03d392f (was 7f72d03 before a claim-only rebase; same tree under src / tests) (running vs standing by spike quality; default hash bb7a0293 → b91d744b; running share target not met → Q-044) (Coder B)
 - **Rule (A-077 item 1, as written):** `BotBrain.attackQuality(plan) = spikeSpeed(spikeCharge(tc − jumpAt)) / Spike.MaxSpeed`.
   `BotBrain.runBeatsStand`: running wins only when `q_run ≥ q_stand − Bot.RunSpeedTie` **and** its contact is at most `Bot.RunTie`
   below the standing one. Otherwise standing wins. `planAttackChoice` uses it.
