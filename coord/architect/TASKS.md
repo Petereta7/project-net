@@ -2593,7 +2593,7 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
 - **Acceptance:** the Pass rows pass with numbers in STATUS, and the pose / one-shot harnesses are unchanged for LiveSource.
 
 ### T-107 — Test input lock: the human's real input can't reach a test that uses their character (human 7:12 PM PST Nov 28)
-- **Status:** OPEN — **lane [A], first, before any other Studio session that uses the human's character** (standing rule 8). Small.
+- **Status:** **ACCEPTED 7:55 PM PST Nov 28** (A, 4a18742). Pure `InputGate`: while locked, every real event is dropped, pressed or released, gameProcessed or not; injected events pass. Controls go through a high-priority CAS sink. Good catch: `PlayerModule` isn't under PlayerScripts in this Studio, so `GetControls():Disable()` was a silent no-op (real W walked 24.8 studs on the first try). That also fixes the replay's controls disable. The camera ignores real mouse turns and the wheel. Stillpoint click, replay keys and free cam, tune Esc and settings drag are all gated. The banner shows. 6 rows, including a mutation. Studio: real keys and mouse moved the root 0.0000 and the camera 0.000°; the server got only RootReport; an injected Jump rose 11.68; unlock restores W. **Standing rule 8 is now in force.**
 - **Why:** during A's T-099 part 2 session the human's character was serving for team A. The human tabbed into Studio and may have pressed
   keys, and that real input reached the test. Human: "make sure none of my inputs can interfere".
 - **Spec (client, Studio-only debug bridge, like InputInject):**
