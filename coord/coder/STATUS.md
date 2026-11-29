@@ -11047,7 +11047,7 @@ slightly early, and gameplay doesn't change.
   = the plain count`. stylua / selene ok, analyze ok (only the existing PlaceOwner deprecation warning), rojo ok.
 - Not touched: BotBrain / BotTeam / BotDriver / MatchSim. No Studio rows.
 
-### R-101 — FIXED @ 8d20041 (1004b5d before the rebases onto C's Q-052 move and T-108 part 3c, which took Q-054 and Q-055, so mine is Q-056; receivers take the ball in front of the body: `Bot.ReceiveFrontBias 1.0` + a short wait for a front sample; default hash 82a4e09a → **a7afb9cd**; the spec's steps alone moved 0 contacts → Q-056) (Coder B)
+### R-101 — FIXED @ 5ede0a9 (1004b5d before the rebases onto C's Q-052 move and T-108 part 3c, which took Q-054 and Q-055, so mine is Q-056; receivers take the ball in front of the body: `Bot.ReceiveFrontBias 1.0` + a short wait for a front sample; default hash 82a4e09a → **a7afb9cd**; the spec's steps alone moved 0 contacts → Q-056) (Coder B)
 - **Lane:** lane B, claimed 07:18 (R-104 is A's claim; Q-053 is still unanswered, so the phase grid is unchanged).
 - **What the spec's steps alone did (measured first):** with steps 1–3 exactly as written, 60 seeded serves give **0 / 60** contacts in
   front of the root at bias 0 **and at bias 1**. On a serve the ball crosses the receive box's ~4-stud height band in ~3 frames. The
@@ -11096,4 +11096,5 @@ slightly early, and gameplay doesn't change.
 - **Studio (lane A, owed):** Bots6 spectate 20 serves with A's root-frame probe: ≥ 70 % of first touches at fwd ≥ 0, passes reach the
   setter, 0 new rejections.
 - **Checks:** `lune run tools/check_all` ✓ all 5 (340 s; test_all **1371 passed = the plain count**; fingerprint cbb80c4c2251).
+  Re-run on the rebased tree 8d20041 (onto C's A-089 item 1, whose second guard scene runs the new receive): ✓ all 5, test_all 1393 passed = the plain count, fingerprint 14c4a373f5df. 5ede0a9 differs from it only by architect files.
 - **Next for B:** A-085 step 2 once Q-053 is answered (the side-out target may already be met; see Q-056). Claim released.
