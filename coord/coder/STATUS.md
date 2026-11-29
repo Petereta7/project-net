@@ -10803,3 +10803,25 @@ slightly early, and gameplay doesn't change.
   trajectory) plus an A Studio row; I didn't check it, since it's outside lane C.
 - **Next for C:** the Q-052 VisibleStateGuard move (per CURRENT ORDER) → part 3c → part 5 → part 6 pilot.
 - Studio: none (offline). Claim released.
+
+### R-103 — FIXED @ 34f8e6d (Coder C)
+- **What:** the reachable-misses part of `BotTune.disqualify` (drill gate, validation gate and part 4b's full-match gate, the same function)
+  now bans only on evidence. Pure `BotTune.missesP(c, d)` = P(Binom(c + d, 1/2) ≥ c), summed in logs so n in the thousands doesn't
+  underflow; `BotTune.missesWorse(c, d, alpha)` = `missesP < alpha`. New run-file key **`missAlpha`** (default 0.05, refused outside
+  (0, 0.5]). **`missTolerance` is removed**: a run file that still has it is refused with "missTolerance was replaced by missAlpha (R-103)".
+  Invariants and rejects stay strict (`rejectTolerance` unchanged). The disqualify reason now prints the p-value.
+  - Old `.cache/tune/*` states: `fromData` fills `missAlpha` 0.05, so `--report` still works. `--resume` refuses them, because their saved
+    run still has `missTolerance` and doesn't match any valid run file. They were all smoke runs.
+- **Rows (tests/BotTune.spec):** hand p-values (c, d) = (4, 0) 1/16 not banned; (9, 1) 11/1024 banned; (8, 2) 56/1024 not banned;
+  (15, 5) 21700/2^20 banned; (0, 0) 1 not banned; (3, 3) 42/64 not banned (each to 1e-12, also checked in Python with exact binomials).
+  n = 2000: p(1000, 1000) in (0.5, 0.52), p(1100, 900) in (0, 1e-5), so there's no underflow. Disqualify: 6 vs 2 passes (p 0.145),
+  12 vs 2 is banned (p 0.0065), and 12 vs 2 at `missAlpha 0.005` passes. Run file: default 0.05; `missTolerance`, 0, 0.6 and "x" refused.
+  - **Simulation row:** 2000 equal Poisson(5) pairs from a seeded LCG. The sign test bans **2.85 %** (≤ 5 % ✓); the old `c > d` rule bans
+    43.7 % (the row also asserts > 30 %). The same draws at λ 1 / 3 / 5 / 10: sign test 0.15 / 1.75 / 2.85 / 2.85 %, old rule 33.6 / 41.8 /
+    43.7 / 45.1 %, which matches your Poisson numbers. The exact test is conservative on small counts, as expected.
+- **Mutations (fail, restored):** (1) `missesWorse` back to `c > d` → the Poisson row and the disqualify row fail; (2) the miss rule in
+  `disqualify` off → the disqualify row ("12 vs 2 banned") fails.
+- **Checks** (`lune run tools/check_all` on 34f8e6d's tree): stylua ok, selene 0 / 0 / 0, analyze ok (only the old PlaceOwner deprecation
+  note), `test_all: PASS 1364 passed = the plain count`, rojo ok, **PASS all 5**. Fingerprint f86cbc1b88aa.
+- **Next for C:** the Q-052 VisibleStateGuard move → T-108 part 3c → part 5 → part 6 pilot.
+- Studio: none (offline). Claim released.
