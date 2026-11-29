@@ -161,16 +161,36 @@ function TeamIntent.seen(board: Board, team: string, other: number, t: number): 
 	return nil
 end
 
--- Seeded tie-break between equal arrivals (deterministic per seed).
-local function tieHash(seed: number, id: number): number
-	-- murmur3's finaliser over (seed, id): no id is favoured across seeds.
-	local h = bit32.bxor((seed * 40503 + 12345) % 4294967296, (id * 2654435761) % 4294967296)
+-- Exact 32-bit multiply mod 2^32 (R-099). A plain `a * b` of two 32-bit values is up to ~2^64 and a double keeps 53 bits, so
+-- the low bits would be rounded away before the `%`. Splitting b into 16-bit halves keeps every product below 2^49.
+local function mul32(a: number, b: number): number
+	a = bit32.band(a, 0xFFFFFFFF)
+	b = bit32.band(b, 0xFFFFFFFF)
+	local bHi, bLo = bit32.rshift(b, 16), bit32.band(b, 0xFFFF)
+	return ((a * bHi % 4294967296) * 65536 + a * bLo) % 4294967296
+end
+
+-- murmur3's fmix32 finaliser.
+local function fmix32(h: number): number
+	h = bit32.band(h, 0xFFFFFFFF)
 	h = bit32.bxor(h, bit32.rshift(h, 16))
-	h = (h * 0x85EBCA6B) % 4294967296
+	h = mul32(h, 0x85EBCA6B)
 	h = bit32.bxor(h, bit32.rshift(h, 13))
-	h = (h * 0xC2B2AE35) % 4294967296
+	h = mul32(h, 0xC2B2AE35)
 	return bit32.bxor(h, bit32.rshift(h, 16))
 end
+
+-- Seeded tie-break between equal arrivals (deterministic per seed): fmix32 over (seed, id), so no id is favoured across seeds.
+-- Ids (a human's UserId can exceed 2^32) are reduced to 32 bits first.
+local function tieHash(seed: number, id: number): number
+	local s = (mul32(seed, 40503) + 12345) % 4294967296
+	return fmix32(bit32.bxor(s, mul32(id, 2654435761)))
+end
+
+-- Exposed for the spec's known-vector rows (R-099).
+TeamIntent.mul32 = mul32
+TeamIntent.fmix32 = fmix32
+TeamIntent.tieHash = tieHash
 
 local function freezeOrder(board: Board, members: { Member }, seed: number)
 	local list = table.clone(members)

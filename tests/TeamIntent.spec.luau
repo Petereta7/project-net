@@ -226,6 +226,46 @@ return function(test)
 		end
 	)
 
+	test("R-099: tie hash is real murmur3 fmix32 with exact 32-bit multiplies", function()
+		-- Reference values from an independent integer implementation (Python, & 0xFFFFFFFF after every multiply).
+		expect.equal(TeamIntent.fmix32(0), 0, "fmix32(0)")
+		expect.equal(TeamIntent.fmix32(1), 0x514E28B7, "fmix32(1)")
+		expect.equal(TeamIntent.fmix32(0xDEADBEEF), 0x0DE5C6A9, "fmix32(0xDEADBEEF)")
+		expect.equal(TeamIntent.fmix32(0xFFFFFFFF), 0x81F16F39, "fmix32(0xFFFFFFFF)")
+		expect.equal(TeamIntent.fmix32(123456789), 0xBA60D89A, "fmix32(123456789)")
+		expect.equal(TeamIntent.mul32(0xFFFFFFFF, 0xFFFFFFFF), 1, "(2^32-1)^2 mod 2^32")
+		expect.equal(TeamIntent.mul32(3000000000, 2654435761), 0x507EFE00, "big product exact")
+		-- A UserId above 2^32 is reduced to its low 32 bits before the multiply.
+		expect.equal(TeamIntent.tieHash(1, 1), 4126077581, "tieHash(1, 1)")
+		expect.equal(TeamIntent.tieHash(7, 123456789012), 3090476400, "tieHash with a > 2^32 id")
+		-- The old plain multiply rounds away the low bits; the exact one does not.
+		expect.truthy(
+			(0xFFFFFFFF * 0xFFFFFFFF) % 4294967296 ~= 1,
+			"a double multiply loses the low bits (why mul32 exists)"
+		)
+	end)
+
+	test("R-099: an equal-arrival tie goes either way over 1000 seeds, share 40-60 %", function()
+		local snap: TeamIntent.Snapshot = { cells = { { cell = Vector3.zero, p = 1 } }, contactAt = 1 }
+		local wins1 = 0
+		for seed = 1, 1000 do
+			local ball = { { key = "receive", kind = "receive" :: TeamIntent.Kind, area = { 1 } } }
+			local c =
+				TeamIntent.pass(board(snap), "A", { bot(1, 0.4, ball), bot(2, 0.4, ball) }, 0, always, seed)
+			local owner = 0
+			for id, cl in c do
+				if #cl.area > 0 then
+					owner = id
+				end
+			end
+			expect.truthy(owner == 1 or owner == 2, "one of the two owns the ball")
+			if owner == 1 then
+				wins1 += 1
+			end
+		end
+		expect.truthy(wins1 >= 400 and wins1 <= 600, `id 1 won {wins1} / 1000 ties`)
+	end)
+
 	test(
 		"CallDelay: a change of plan posted at t is not seen before t + CallDelay; the first call is heard at once",
 		function()
