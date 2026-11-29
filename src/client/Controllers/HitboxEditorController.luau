@@ -28,7 +28,14 @@
 --   Selecting a box holds the character in that move's pose (HitboxEditorModel.poseFor -> BodyAnimator:SetEditorPose);
 --   Dive also lowers the anchored root by the dive's HipHeight drop (HitboxEditorModel.rootRise). Block / Spike have
 --   "Apex preview" (root raised by the max-jump apex rise). Exit puts the root back where it stood.
--- * Not yet (after C's part 1b): the Box / Sphere toggle.
+-- * Shape (T-111 part 2b, after C's part 1b): the "Shape: Box / Sphere" button sends HitboxEdit.shapeSwitch's requests
+--   (the carried-over radius / cube sides first, `<name>.Shape` last; <= 4 requests). The handles sit on
+--   TouchMath.hitShape, so a Sphere shows its bounding cube's six handles that all drag the one radius, and the
+--   visualizer draws the ball. A shape that differs from its default shows HitboxEditorModel.botWarning ("bots still
+--   plan with the Box") until B's planner reads hitShape.
+-- * R-096: endSession() (flush(true), i.e. HitboxEdit.finish's hand-out, then drop the session) runs before a new drag,
+--   a mode switch, a box switch, a shape switch and exit, so a quick re-grab inside the FLUSH window never drops the
+--   last snapped step.
 --
 -- Debug bridge (Studio only): ReplicatedStorage.NetDebugClient.HitboxEditorDebug BindableFunction (command, a, b):
 --   ("toggle") / ("escape") -> open (as the harness: works under the input lock); ("open") -> open;
@@ -39,6 +46,8 @@
 --   Part 2b: ("mode", "Resize" | "Move") -> mode; ("apex", bool) -> apex on; ("drag", normalId, distance) -> runs the
 --   handles' own begin / drag / release path at once and sends its changes now (returns them as { path, value });
 --   ("pose") -> { pose, rise, rootY, baseY }; ("adornee") -> { cframe, size, style, visible }.
+--   ("regrab", { face, d }, { face, d }) -> two drags back to back in one frame (the R-096 row) -> { start = the
+--   second drag's start values }; ("shape", "Box" | "Sphere") -> the shapeSwitch changes sent; ("warning") -> the bot warning text or "".
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -97,6 +106,8 @@ local lastFlush = -math.huge
 local expected: { [string]: { v: number, at: number } } = {}
 local modeButton: TextButton? = nil
 local apexButton: TextButton? = nil
+local shapeButton: TextButton? = nil
+local warningLabel: TextLabel? = nil
 local injecting = false -- the debug bridge's toggle / escape (counts as the harness under the input lock)
 
 local gui: ScreenGui? = nil
@@ -186,6 +197,16 @@ local function refresh()
 		apexButton.TextColor3 = if can then TEXT else DIM
 		apexButton.BackgroundColor3 = if apex then SELECTED_BACK else HEADER_BACK
 	end
+	local def = HitboxEditorModel.get(selected)
+	local shapeValue = if def then Tune.get(def.shape.path) else 0
+	if shapeButton then
+		shapeButton.Text = `Shape: {if shapeValue >= 0.5 then "Sphere" else "Box"}`
+	end
+	if warningLabel then
+		local w = HitboxEditorModel.botWarning(selected, shapeValue)
+		warningLabel.Text = if w then "! " .. w else ""
+		warningLabel.Visible = w ~= nil
+	end
 	local box = exportBox
 	if box and box.Visible then
 		box.Text = exportText()
@@ -271,15 +292,17 @@ local function rebuildRows()
 	refresh()
 end
 
+local endSession: () -> ()
+
 local function selectBox(name: string): boolean
 	if not HitboxEditorModel.get(name) then
 		return false
 	end
+	endSession() -- R-096: the old box's last step goes out before the switch
 	selected = name
 	if not HitboxEditorModel.apexAllowed(name) then
 		apex = false
 	end
-	session = nil
 	if open then
 		HitboxVisualizer:SetEditorFocus(selected)
 		BodyAnimator:SetEditorPose(HitboxEditorModel.poseFor(selected))
@@ -326,27 +349,17 @@ local function rise(): number
 	})
 end
 
--- Where the handles sit: TouchMath's own box (Resize), or the same centre in the yaw frame (Move, so the tilted Receive
--- box's handles point along the axes moveDrag uses). The Spike sphere is oriented by the facing for the same reason.
+-- Where the handles sit: TouchMath's own hit shape (Resize; the editor edits the upright base box, lean 0), or the same
+-- centre in the yaw frame (Move, so the tilted Receive box's handles point along the axes moveDrag uses). A Sphere has
+-- no orientation, so its bounding cube is turned to the facing for the same reason.
 local function handleFrame(root: CFrame): (CFrame, Vector3)
 	local facing = TouchMath.flatUnit(root.LookVector) or Vector3.xAxis
-	local cf: CFrame, size: Vector3
-	if selected == "Receive" then
-		cf, size = TouchMath.receiveBox(root, 1)
-	elseif selected == "Set" then
-		cf, size = TouchMath.setBox(root, 1)
-	elseif selected == "Block" then
-		cf, size = TouchMath.blockBox(root, 1, 0)
-	elseif selected == "Dive" then
-		cf, size = TouchMath.diveBox(root, 1)
-	else
-		local centre, radius = TouchMath.spikeHand(root, 1)
-		cf, size = CFrame.new(centre, centre + facing), Vector3.one * (2 * radius)
+	local shape = TouchMath.hitShape(selected :: TouchMath.HitKind, root, 1, 0)
+	local cf = shape.cframe
+	if shape.sphere or mode == "Move" then
+		cf = CFrame.lookAt(shape.centre, shape.centre + facing)
 	end
-	if mode == "Move" then
-		cf = CFrame.new(cf.Position, cf.Position + facing)
-	end
-	return cf, size
+	return cf, shape.size
 end
 
 local function sendChanges(changes: { HitboxEdit.Change })
@@ -375,10 +388,20 @@ local function flush(force: boolean?)
 	end
 end
 
+-- R-096: end the current drag now. flush(true) hands out its unsent last values (HitboxEdit.take = HitboxEdit.finish)
+-- and, with `released`, drops the session. A forced flush right after a due one puts <= 2 x 3 requests within a few
+-- ms; still under TuneService's 20 / s window.
+endSession = function()
+	released = true
+	flush(true)
+	session = nil
+end
+
 local function dragBegin(normalId: string)
 	if not open then
 		return
 	end
+	endSession()
 	session = HitboxEdit.begin(mode, normalId, HitboxEdit.read(selected, startValue))
 	released = false
 end
@@ -395,14 +418,22 @@ local function dragRelease()
 end
 
 local function setMode(m: HitboxEdit.Mode)
+	endSession()
 	mode = m
-	session = nil
 	local h = handles
 	if h then
 		h.Style = if m == "Resize" then Enum.HandlesStyle.Resize else Enum.HandlesStyle.Movement
 		h.Color3 = if m == "Resize" then RESIZE_COLOR else MOVE_COLOR
 	end
 	refresh()
+end
+
+-- T-111 part 2b: switch the selected hitbox to a Sphere / Box (size carried over, centre kept; HitboxEdit.shapeSwitch).
+local function setShape(toSphere: boolean): { HitboxEdit.Change }
+	endSession()
+	local changes = HitboxEdit.shapeSwitch(selected, toSphere, HitboxEdit.read(selected, startValue).values)
+	sendChanges(changes)
+	return changes
 end
 
 local function setApex(on: boolean)
@@ -521,6 +552,31 @@ local function build(): ScreenGui
 	end)
 	ab.Position = UDim2.new(0.5, 2, 0, 1)
 	apexButton = ab
+	local shapeRow = make("Frame", {
+		Size = UDim2.new(1, 0, 0, ROW + 2),
+		BackgroundTransparency = 1,
+		LayoutOrder = 16,
+	}, root) :: Frame
+	local sb = button("Shape: Box", UDim2.new(0.5, -2, 1, -2), shapeRow, function()
+		local def = HitboxEditorModel.get(selected)
+		if def then
+			setShape(Tune.get(def.shape.path) < 0.5)
+		end
+	end)
+	sb.Position = UDim2.fromOffset(0, 1)
+	shapeButton = sb
+	warningLabel = make("TextLabel", {
+		Text = "",
+		Size = UDim2.new(0.5, -2, 1, -2),
+		Position = UDim2.new(0.5, 2, 0, 1),
+		Font = FONT,
+		TextSize = 11,
+		TextColor3 = RESIZE_COLOR,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextWrapped = true,
+		BackgroundTransparency = 1,
+		Visible = false,
+	}, shapeRow) :: TextLabel
 	local list = make("Frame", {
 		Size = UDim2.fromScale(1, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
@@ -629,8 +685,7 @@ local function exit(why: string)
 	open = false
 	local s = saved
 	saved = nil
-	flush(true) -- a drag still in flight sends its last values
-	session = nil
+	endSession() -- a drag still in flight sends its last values
 	if s and s.root.Parent then
 		s.root.CFrame = s.cframe
 		s.root.Anchored = s.anchored
@@ -725,6 +780,37 @@ local function bridge()
 		elseif command == "apex" and type(a) == "boolean" then
 			setApex(a)
 			return apex
+		elseif command == "regrab" and type(a) == "table" and type(b) == "table" then
+			-- R-096 row: drag a[1] by a[2] and release, then at once (same frame, so no due flush ran) grab b[1] and drag
+			-- it by b[2]. Returns the second drag's start values (what it read) and its changes.
+			local first, second = a :: { any }, b :: { any }
+			if type(first[1]) ~= "string" or type(first[2]) ~= "number" then
+				return nil
+			end
+			if type(second[1]) ~= "string" or type(second[2]) ~= "number" then
+				return nil
+			end
+			dragBegin(first[1])
+			if not session then
+				return nil
+			end
+			dragMove(first[2])
+			dragRelease()
+			dragBegin(second[1])
+			local s2 = session
+			if not s2 then
+				return nil
+			end
+			dragMove(second[2])
+			dragRelease()
+			local start = table.clone(s2.start.values)
+			endSession()
+			return { start = start }
+		elseif command == "shape" and (a == "Box" or a == "Sphere") then
+			return setShape(a == "Sphere")
+		elseif command == "warning" then
+			local def = HitboxEditorModel.get(selected)
+			return if def then HitboxEditorModel.botWarning(selected, Tune.get(def.shape.path)) or "" else ""
 		elseif command == "drag" and type(a) == "string" and type(b) == "number" then
 			dragBegin(a)
 			local s = session
@@ -765,23 +851,14 @@ local function bridge()
 				end
 				return nil
 			end
-			local cf: CFrame, size: Vector3
-			if a == "Receive" then
-				cf, size = TouchMath.receiveBox(root.CFrame, 1)
-			elseif a == "Set" then
-				cf, size = TouchMath.setBox(root.CFrame, 1)
-			elseif a == "Block" then
-				cf, size = TouchMath.blockBox(root.CFrame, 1, 0)
-			elseif a == "Dive" then
-				cf, size = TouchMath.diveBox(root.CFrame, 1)
-			else
-				local centre, radius = TouchMath.spikeHand(root.CFrame, 1)
-				cf, size = CFrame.new(centre), Vector3.one * (2 * radius)
+			if not HitboxEditorModel.get(a) then
+				return nil
 			end
-			return { cframe = cf, size = size }
+			local shape = TouchMath.hitShape(a :: TouchMath.HitKind, root.CFrame, 1, 0)
+			return { cframe = shape.cframe, size = shape.size, sphere = shape.sphere, radius = shape.radius }
 		end
 		error(
-			'HitboxEditorDebug("toggle" | "escape" | "open" | "select", name | "set", path, v | "reset", path | "resetBox" | "export" | "state" | "drawn" | "box", kind | "mode", m | "apex", on | "drag", face, d | "pose" | "adornee")'
+			'HitboxEditorDebug("toggle" | "escape" | "open" | "select", name | "set", path, v | "reset", path | "resetBox" | "export" | "state" | "drawn" | "box", kind | "mode", m | "apex", on | "drag", face, d | "regrab", {face, d}, {face, d} | "shape", "Box" | "Sphere" | "warning" | "pose" | "adornee")'
 		)
 	end
 	fn.Parent = folder

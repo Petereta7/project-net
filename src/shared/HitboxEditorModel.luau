@@ -18,6 +18,7 @@
 --   boxes have the "preview at jump apex" toggle, and where the anchored root sits for the preview.
 
 local ReplayCam = require("./ReplayCam")
+local Tune = require("./Tune")
 local TuneList = require("./TuneList")
 
 local HitboxEditorModel = {}
@@ -206,6 +207,22 @@ HitboxEditorModel.POSES = table.freeze({
 
 function HitboxEditorModel.poseFor(name: string): string?
 	return HitboxEditorModel.POSES[name]
+end
+
+-- T-111 part 2b: the editor's bot warning. The bot planner still plans with each hitbox's default shape (the box
+-- functions; the Spike's hand sphere) until B moves it to TouchMath.hitShape (T-111 part 1b's list), so a hitbox whose
+-- `<name>.Shape` (rounded) differs from its default gets a warning; nil otherwise. Their real touches are already
+-- shape-aware (BotService goes through the sweeps).
+function HitboxEditorModel.botWarning(name: string, shapeValue: number): string?
+	local b = HitboxEditorModel.get(name)
+	if not b then
+		return nil
+	end
+	local default = (Tune.default(b.shape.path) :: number) >= 0.5
+	if (shapeValue >= 0.5) == default then
+		return nil
+	end
+	return `bots still plan with the {if default then "Sphere" else "Box"}`
 end
 
 -- Block / Spike can be previewed at the jump apex.

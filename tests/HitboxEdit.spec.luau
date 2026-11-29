@@ -361,4 +361,114 @@ return function(test)
 			expect.equal(HitboxEdit.begin("Spin" :: any, "Top", set), nil, "unknown mode")
 		end
 	)
+	test(
+		"R-096: finish hands out the unsent last step, so the next drag starts where the user let go",
+		function()
+			Tune.resetAll()
+			local start = HitboxEdit.read("Block")
+			local h0 = start.values["Block.Height"]
+			local sent = table.clone(start.values) -- the controller's `expected`: only values that went out
+			local function send(changes: { HitboxEdit.Change })
+				for _, ch in changes do
+					sent[ch.path] = ch.value
+				end
+			end
+			local s = HitboxEdit.begin("Resize", "Top", start) :: HitboxEdit.Session
+			HitboxEdit.update(s, 0.5)
+			send(HitboxEdit.take(s)) -- a due flush
+			HitboxEdit.update(s, 1.0) -- the last step; released before the next flush is due
+			local function get(path: string): number
+				return sent[path]
+			end
+			-- the bug: a new session begun now reads one step behind
+			expect.near(
+				HitboxEdit.read("Block", get).values["Block.Height"],
+				h0 + 0.5,
+				1e-9,
+				"sent-only start"
+			)
+			local last = HitboxEdit.finish(s)
+			expect.equal(#last >= 1, true, "the pending step is handed out")
+			send(last)
+			expect.equal(#HitboxEdit.finish(s), 0, "finish empties pending")
+			local nextStart = HitboxEdit.read("Block", get)
+			expect.near(nextStart.values["Block.Height"], h0 + 1.0, 1e-9, "next drag starts at start + 1.0")
+			local s2 = HitboxEdit.begin("Resize", "Front", nextStart) :: HitboxEdit.Session
+			HitboxEdit.update(s2, 0.5)
+			local c2 = HitboxEdit.finish(s2)
+			for _, ch in c2 do
+				expect.equal(ch.path ~= "Block.Height", true, "the second drag doesn't touch the height")
+			end
+			Tune.resetAll()
+		end
+	)
+	test(
+		"shapeSwitch: size carried over, centre kept, shape sent last, no-op when already that shape",
+		function()
+			Tune.resetAll()
+			local root = CFrame.new(2, 3, -1) * CFrame.Angles(0, 0.4, 0)
+			for _, b in HitboxEditorModel.Boxes do
+				local name = b.name
+				local values = HitboxEdit.read(name).values
+				local sphereNow = values[b.shape.path] >= 0.5
+				expect.equal(
+					#HitboxEdit.shapeSwitch(name, sphereNow, values),
+					0,
+					`{name}: already that shape`
+				)
+				local before = Tune.withOverrides(values, function()
+					return TouchMath.hitShape(name :: any, root, 1, 0)
+				end)
+				local changes = HitboxEdit.shapeSwitch(name, not sphereNow, values)
+				expect.equal(changes[#changes].path, b.shape.path, `{name}: shape last`)
+				expect.equal(changes[#changes].value, if sphereNow then 0 else 1, `{name}: shape value`)
+				local after = table.clone(values)
+				for _, ch in changes do
+					local e = HitboxEditorModel.entry(ch.path) :: any
+					expect.equal(ch.value >= e.min and ch.value <= e.max, true, `{name} {ch.path} in range`)
+					after[ch.path] = ch.value
+				end
+				local shape = Tune.withOverrides(after, function()
+					return TouchMath.hitShape(name :: any, root, 1, 0)
+				end)
+				expect.equal(shape.sphere, not sphereNow, `{name}: switched`)
+				near(shape.centre, before.centre, 1e-6, `{name}: centre kept`)
+				if sphereNow then
+					local d = 2 * values[b.radius.path]
+					expect.near(shape.size.X, d, 1e-9, `{name}: cube X`)
+					expect.near(shape.size.Y, d, 1e-9, `{name}: cube Y`)
+					expect.near(shape.size.Z, d, 1e-9, `{name}: cube Z`)
+				else
+					local largest = 0
+					for _, row in b.sizes do
+						largest = math.max(largest, values[row.path])
+					end
+					expect.near(
+						shape.radius,
+						math.round(largest / 2 / HitboxEdit.STEP) * HitboxEdit.STEP,
+						1e-9,
+						`{name}: radius`
+					)
+				end
+				-- and back: the switch is reversible as a shape (sizes follow the carry-over rule, not the old box)
+				local back = HitboxEdit.shapeSwitch(name, sphereNow, after)
+				expect.equal(back[#back].path, b.shape.path, `{name}: back, shape last`)
+			end
+			-- a Box with a non-grid largest side snaps the radius onto the step grid
+			local odd = HitboxEdit.read("Set").values
+			odd["Set.BoxSize.Width"] = 3.35
+			local c = HitboxEdit.shapeSwitch("Set", true, odd)
+			expect.equal(c[1].path, "Set.Radius")
+			expect.near(c[1].value % HitboxEdit.STEP, 0, 1e-9, "on the grid")
+			expect.equal(math.abs(c[1].value - 3.35 / 2) <= HitboxEdit.STEP / 2 + 1e-9, true, "nearest step")
+			Tune.resetAll()
+		end
+	)
+	test("botWarning: only when a hitbox's shape differs from its default", function()
+		expect.equal(HitboxEditorModel.botWarning("Receive", 0), nil)
+		expect.equal(HitboxEditorModel.botWarning("Receive", 1), "bots still plan with the Box")
+		expect.equal(HitboxEditorModel.botWarning("Spike", 1), nil)
+		expect.equal(HitboxEditorModel.botWarning("Spike", 0), "bots still plan with the Sphere")
+		expect.equal(HitboxEditorModel.botWarning("Nope", 1), nil)
+	end)
 end

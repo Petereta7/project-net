@@ -18,7 +18,10 @@
 --   default and any hitbox can switch.
 -- * moveDrag(box, axis, delta): move the centre by `delta` along the yaw frame's right / up / forward (never tilted, so
 --   it changes exactly one offset key), snapped to the step and shortened to the offset's range. Sizes are unchanged.
--- * begin / update / take (T-111 part 2b): one handle drag as a session (see the comment above HitboxEdit.begin).
+-- * begin / update / take / finish (T-111 part 2b; finish = R-096): one handle drag as a session (see the comment
+--   above HitboxEdit.begin).
+-- * shapeSwitch(name, toSphere, values?) (T-111 part 2b): the requests that turn a hitbox into a Sphere or a Box with
+--   the size carried over (radius = half the box's largest side; box = a cube of the sphere's diameter).
 -- * sizeKey(name, axis) / offsetKeys(name, axis): the Config keys a box-local axis changes (with each key's
 --   studs-per-stud coefficient), the map back from the handle to the TUNE.
 --
@@ -151,7 +154,7 @@ function HitboxEdit.offsetKeys(
 	return { { path = forward.path, coef = forward.coef * c }, { path = up.path, coef = up.coef * s } }
 end
 
-local function finish(box: EditBox, newValues: { [string]: number }, d: number, residual: number): Result
+local function result(box: EditBox, newValues: { [string]: number }, d: number, residual: number): Result
 	local changes: { Change } = {}
 	for _, path in HitboxEditorModel.paths(box.name) do
 		local v = newValues[path]
@@ -182,7 +185,7 @@ function HitboxEdit.faceDrag(box: EditBox, axis: Axis, sign: number, delta: numb
 	if isSphere(b, box.values) then
 		local d = snap(delta, STEP)
 		d = truncate(math.clamp(d, math.min(sMin - size, 0), math.max(sMax - size, 0)), STEP)
-		return finish(box, { [sizePath] = canon(size + d) }, d, 0)
+		return result(box, { [sizePath] = canon(size + d) }, d, 0)
 	end
 	local q = 2 * STEP
 	local d = snap(delta, q)
@@ -220,7 +223,7 @@ function HitboxEdit.faceDrag(box: EditBox, axis: Axis, sign: number, delta: numb
 			end
 		end
 	end
-	return finish(box, newValues, d, math.sqrt(residual2))
+	return result(box, newValues, d, math.sqrt(residual2))
 end
 
 -- Move the centre by delta studs along the yaw frame's X (right) / Y (up) / Z (forward). See the header.
@@ -236,7 +239,7 @@ function HitboxEdit.moveDrag(box: EditBox, axis: Axis, delta: number): Result
 		a, z = z, a
 	end
 	d = truncate(math.clamp(d, math.min(a, 0), math.max(z, 0)), STEP)
-	return finish(box, { [comp.path] = canon(o + d * comp.coef) }, d, 0)
+	return result(box, { [comp.path] = canon(o + d * comp.coef) }, d, 0)
 end
 
 local FACES: { [string]: { axis: Axis, sign: number } } = {
@@ -316,6 +319,53 @@ function HitboxEdit.take(s: Session): { Change }
 		end
 	end
 	table.clear(s.pending)
+	return out
+end
+
+-- R-096: end a session: whatever `update` wanted but no flush has sent yet, in panel order (= take). The client calls
+-- it before a new drag, a mode switch, a box switch or exit, so a quick re-grab within the flush window never drops
+-- the last snapped step (the next session's start would otherwise read only the sent values, one step behind).
+function HitboxEdit.finish(s: Session): { Change }
+	return HitboxEdit.take(s)
+end
+
+-- T-111 part 2b: switch `name` to a Sphere (toSphere) or a Box. Returns the { path, value } requests in send order:
+-- the carried-over size first, the `<name>.Shape` change last, so the shape never goes live with a stale size. The
+-- centre stays (both shapes share the box centre, TouchMath.hitShape). Sphere radius = half the box's largest side;
+-- Box = a cube of the sphere's diameter (every side 2 x radius). Each value is snapped to the step and clamped to its
+-- TuneList range; values already equal are left out. Already that shape -> {}. `values` = path -> number (nil = Tune).
+function HitboxEdit.shapeSwitch(name: string, toSphere: boolean, values: { [string]: number }?): { Change }
+	local b = boxDef(name)
+	local function get(path: string): number
+		local v = if values then values[path] else nil
+		return v or Tune.get(path)
+	end
+	if isSphere(b, values) == toSphere then
+		return {}
+	end
+	local function fit(path: string, v: number): number
+		local lo, hi = rangeOf(path)
+		return canon(math.clamp(snap(v, HitboxEdit.STEP), lo, hi))
+	end
+	local out: { Change } = {}
+	local function add(path: string, v: number)
+		if v ~= get(path) then
+			table.insert(out, { path = path, value = v })
+		end
+	end
+	if toSphere then
+		local largest = 0
+		for _, row in b.sizes do
+			largest = math.max(largest, get(row.path))
+		end
+		add(b.radius.path, fit(b.radius.path, largest / 2))
+	else
+		local side = 2 * get(b.radius.path)
+		for _, row in b.sizes do
+			add(row.path, fit(row.path, side))
+		end
+	end
+	add(b.shape.path, if toSphere then 1 else 0)
 	return out
 end
 
