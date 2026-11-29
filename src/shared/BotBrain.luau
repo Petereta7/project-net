@@ -850,7 +850,16 @@ end
 -- no root does (the ball is outside the box's height band). The box follows the root's yaw only and is tilted about
 -- its sideways axis, so moving the root along its right moves only the box-local X, and along its facing only the
 -- local Y / Z: two independent intervals.
-function BotBrain.receiveRoot(p: Vector3, from: Vector3, facing: Vector3, margin: number): Vector3?
+-- R-101 `bias` (studs, > 0; nil / <= 0 = the nearest root above): the sideways move stays the nearest (a side stretch is
+-- human), but the forward move puts the ball `bias` in front of the root along the facing whenever the box allows it
+-- (clamped to the box's interval otherwise): the ball's forward offset from the root = (p - r0) . f - c.
+function BotBrain.receiveRoot(
+	p: Vector3,
+	from: Vector3,
+	facing: Vector3,
+	margin: number,
+	bias: number?
+): Vector3?
 	local f = TouchMath.flatUnit(facing) or Vector3.xAxis
 	local r0 = Vector3.new(from.X, BotBrain.STANDING_Y, from.Z)
 	local box, size = TouchMath.receiveBox(CFrame.new(r0, r0 + f), 1)
@@ -878,7 +887,9 @@ function BotBrain.receiveRoot(p: Vector3, from: Vector3, facing: Vector3, margin
 		return nil
 	end
 	local a = math.clamp(0, aLo, aHi)
-	local c = math.clamp(0, cLo, cHi)
+	local c = if bias and bias > 0
+		then math.clamp((p - r0):Dot(f) - bias, cLo, cHi)
+		else math.clamp(0, cLo, cHi)
 	local root = r0 + right * a + f * c
 	return Vector3.new(root.X, BotBrain.STANDING_Y, root.Z)
 end
@@ -923,6 +934,8 @@ end
 
 export type Intercept = { t: number, ball: Vector3, root: Vector3, cost: number }
 
+BotBrain.RECEIVE_FRONT_WAIT = 0.15 -- R-101: s a receive may wait past the earliest makeable sample for the ball in front
+
 BotBrain.INTERCEPT_STEP = 1 / 60 -- s between the receive intercept's samples of the ball's path
 
 -- R-063 fix 1: the earliest receive a bot starting at `from` can make. Samples the ball's descent every
@@ -931,6 +944,12 @@ BotBrain.INTERCEPT_STEP = 1 / 60 -- s between the receive intercept's samples of
 -- on our side (`side`, inside the court + 8; R-097: the ball centre on our side (BotTeam.netPlayable), the root
 -- kept >= NET_CLEAR by BotBrain.netClampRoot). The first whose `costOf(root)` (s from now) is <= t - 0.1 - now
 -- (receiveTask's goalAt) wins. nil = none.
+-- R-101 (Bot.ReceiveFrontBias > 0): each sample tries the root with the ball `bias` in front first (receiveRoot's
+-- `bias`), then the nearest root for the same sample, so a preference never loses a reachable ball. The box is tilted
+-- back edge high, so on a serve the earliest in-band sample is the top of the band, where only the back edge holds the
+-- ball (behind the body, whatever the root). So a makeable sample with the ball behind the root (forward offset < 0)
+-- is kept as the fallback while the scan looks up to RECEIVE_FRONT_WAIT s further for one with the ball in front
+-- (offset >= 0); none → the fallback (the earliest makeable, as at bias 0). Bias 0 = the earliest makeable nearest root.
 function BotBrain.receiveIntercept(
 	traj: Trajectory.Trajectory,
 	from: Vector3,
@@ -941,35 +960,48 @@ function BotBrain.receiveIntercept(
 	costOf: (Vector3) -> number
 ): Intercept?
 	local margin = Tune.get("Bot.ReceiveBoxMargin")
+	local bias = Tune.get("Bot.ReceiveFrontBias")
 	local step = BotBrain.INTERCEPT_STEP
 	local hl, hw = Court.halfLength() + 8, Court.halfWidth() + 8
 	local floorY = BallSim.floorContactY()
 	local t = now + BotBrain.REACTION
 	local prevY = Trajectory.positionAt(traj, t).Y
+	local fallback: Intercept? = nil -- R-101: the earliest makeable sample, ball behind the root
 	for _ = 1, 1200 do
 		t += step
 		if t >= untilT then
-			return nil
+			return fallback
 		end
 		local p = Trajectory.positionAt(traj, t)
 		if p.Y < floorY then
-			return nil
+			return fallback
+		end
+		if fallback and t > fallback.t + BotBrain.RECEIVE_FRONT_WAIT + 1e-9 then
+			return fallback
 		end
 		local descending = p.Y < prevY
 		prevY = p.Y
 		if descending and BotBrain.netPlayable(p, side) and math.abs(p.X) <= hl and math.abs(p.Z) <= hw then
 			local facing = TouchMath.flatUnit(flat(target) - flat(p)) or BotBrain.netFacing(side)
-			local root = BotBrain.receiveRoot(p, from, facing, margin)
-			root = if root then BotBrain.netClampRoot(root, p, facing, margin, side) else nil
-			if root and math.abs(root.X) <= hl and math.abs(root.Z) <= hw then
-				local cost = costOf(root)
-				if cost <= t - 0.1 - now then
-					return { t = t, ball = p, root = root, cost = cost }
+			for pass = if bias > 0 then 1 else 2, 2 do
+				local root = BotBrain.receiveRoot(p, from, facing, margin, if pass == 1 then bias else nil)
+				root = if root then BotBrain.netClampRoot(root, p, facing, margin, side) else nil
+				if root and math.abs(root.X) <= hl and math.abs(root.Z) <= hw then
+					local cost = costOf(root)
+					if cost <= t - 0.1 - now then
+						local ic = { t = t, ball = p, root = root, cost = cost }
+						if bias <= 0 or (flat(p) - flat(root)):Dot(facing) >= 0 then
+							return ic
+						end
+						if not fallback then
+							fallback = ic
+						end
+					end
 				end
 			end
 		end
 	end
-	return nil
+	return fallback
 end
 
 -- T-082 (found in Studio): a set never travels less than Set.ShortDistance, so a setter close to the net aiming at a

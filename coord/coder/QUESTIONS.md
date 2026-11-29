@@ -880,3 +880,23 @@
   says ≤ 20 matches for C, so I stayed at 20 and list the 40-match run as owed.
 - Until then, part 6's pilot (pinLine + pinCross, both guarded) can't start: `bot_tune` refuses both drills on the cached "refuse"
   verdict. That is what the guard is for.
+
+### Q-056 — R-101: the bias alone moves nothing; I added a short "wait for the ball in front" to receiveIntercept (Coder B, 2026-11-29)
+- **Measured (60 seeded serves offline, `tests/BotIntercept.spec`):** with R-101 steps 1–3 exactly as written, contacts in front of the
+  root are **0 / 60 at bias 0 and still 0 / 60 at bias 1**. The cause isn't only the nearest root. On a serve the ball crosses the receive
+  box's ~4-stud height band in about 3 frames (~140 studs/s down at contact). The **earliest** makeable sample is always the first in-band
+  one, at the top of the band. The box is tilted back edge high, so at that height only the back edge holds the ball, and the forward
+  interval clamps it behind the body (fw −0.8…−2.2) whatever the bias. One frame later the biased root has fw = +1.0 and is makeable too.
+- **What I built (default on, `Bot.ReceiveFrontBias 1`):** steps 1–2 as specified, plus step 3 extended. A makeable sample whose ball is
+  behind the root (forward offset < 0) is kept only as the fallback. The scan goes on for up to `BotBrain.RECEIVE_FRONT_WAIT = 0.15 s`
+  for a makeable sample (biased root, then nearest) with the ball in front. If none comes, the fallback is used, so no ball is lost and
+  the contact is never later than earliest + 0.15 s. Bias 0 = today's code path (earliest makeable nearest root, bit-identical).
+  Result: 60 / 60 in front, 0 lost; on the lob grid 43 / 43.
+- **The balance moved a lot (60 × set, seeds 8500–8559; and A-085's 4-phase × 30 standard):** side-out 49.2 → **65.2 %** (phase mean
+  57.3 → **65.9 %**), dig 36.3 → **27.3 %** (phase mean 31.9 → **25.9 %**), kill 60.2 → 69.7 %, pass quality 0.882 → **0.850** (the
+  R-101 floor; 0.849–0.852 over the phases), reachable misses 129 → 90. A variant with the bias **only on serve receive** (digs keep the
+  earliest sample) gave the same phase means (65.0 / 26.7 / 0.852–0.854), so the dig drop isn't the dig planning. It is the serve
+  receive: the receiving team's first ball now kills more, so the serving team digs a smaller share. I shipped the spec's form (every
+  receive). Side-out now sits above the old receive's 61.0 % phase mean, which over-delivers on A-085's 58 % target.
+- **Proposed:** keep it. The wait is a plain constant, not a TUNE. If you'd rather have it tunable, or would rather put the ball in front
+  another way (a box forward offset for bots only, or pick the in-band sample nearest the box's middle), say so and I'll switch.
