@@ -123,3 +123,4 @@ R-082 part 2 (spawn / respawn off court by the antenna, spectate move, R-056 joi
 T-099 part 2 server part (team-private heat map: HeatMapFeed shared with tools/heatmap, HeatMapService per-team FireClient, match + session maps, request remote) claimed by C @ 2026-11-28 18:19 local
 R-084 (refused queued dive: one-shot attempt on touchdown via InputLogic.queuedDiveStep, rows at 30/60/144 fps) claimed by A @ 2026-11-28 18:40 local
 A-068 (dive-only kick-hip exception DIVE_KICK_HIP_EXT_MAX −55, KickRise→recovery, KickPeak ±12 row, mesh-overlap row, mutation check) claimed by C @ 2026-11-28 18:32 local
+T-099 part 2 client (team heat-map view: request on open, floor/panel cells + counts, hover breakdown, match/session toggle, key + Settings entry; Bots6 + 1 human Studio row) claimed by A @ 2026-11-28 18:52 local
