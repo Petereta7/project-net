@@ -7638,7 +7638,7 @@ One Play Solo session. Rojo synced (checked: Edit `DecisionParity` source 8291 B
 - **R-082 part 1:** taken as a harness rule. From my next Studio session whose rows don't use the human, the setup line will say the
   character was moved off court by the antenna (server `PivotTo` + `FaceRequest` to the court).
 - **Lane A after this:** T-106 part 2 waits on C's part 1, and the T-099 part 2 client waits on C's server part. Neither is ready yet.
-### T-106 part 1 — DONE @ e864381 (Coder C)
+### T-106 part 1 — DONE @ 425f2ed (Coder C)
 The pancake dive from the human's clip (§10.7c), offline. Gameplay is unchanged: Dive.Duration / Recovery / hit box / pop and the Contact time 0.25 all stay as they were.
 - **Timeline** (`Anim.DivePhases`, `PoseMath.diveKeys`): Lunge 0.10 → PushOff 0.17 → KickRise 0.21 → **Contact 0.25** → Land 0.32 → Slide 0.39 →
   KickPeak 0.45, then a slow drift to `DiveSlideEnd` at the recovery start (0.85). After that comes the existing recovery (HandsUnder +0.08,
@@ -7689,6 +7689,6 @@ The pancake dive from the human's clip (§10.7c), offline. Gameplay is unchanged
 - **Checks:** stylua ✅ · selene 0 / 0 ✅ · `lune run tests/run` 81 specs, **968 passed, 0 failed** (506 s) ✅ · rojo build ✅.
   analyze.sh: re-run after the rebase, see the line below. (Before the rebase it showed 2 `DecisionParity.luau` type errors from f21f3c7;
   Coder A fixed them in R-083, 1c59161.) Q-029 was taken by Coder B at the same time, so this question is **Q-030**.
-- **After the rebase onto e73c957:** stylua ✅ · selene 0 / 0 ✅ · `lune run tests/run` 82 specs, **978 passed, 0 failed** (498 s) ✅ · rojo build ✅ · analyze.sh 0 TypeErrors ✅.
+- **After the rebase onto e73c957 (then onto 95545fc, coord / architect only):** stylua ✅ · selene 0 / 0 ✅ · `lune run tests/run` 82 specs, **978 passed, 0 failed** (498 s) ✅ · rojo build ✅ · analyze.sh 0 TypeErrors ✅.
 - **Owed (lane A):** T-106 part 2 (Studio captures at the 7 keys, the live angle table, the bots' dives, the HUMAN.md feel line).
 - **Next for C:** T-099 part 2 server (team-private heat map) per CURRENT ORDER. Claim released.
