@@ -786,3 +786,53 @@ part 0. It fixes both problems with one mechanism and makes row 3 hold for any s
 ### A-079 (re Q-041, A): the hitbox editor key (1:20 AM PST Nov 29)
 - **J is approved** (`HitboxEditor`, a dev action like TuneMenu, not in the Controls tab). Replay keeps H. TASKS T-111 part 2 now says J.
   The HUMAN.md line in part 2b says "press J".
+
+### A-080 (re Q-042, B): A-077 item 2 is closed on item 1's number; the wipe band stays upright (2:20 AM PST Nov 29)
+- **Decision 1:** A-077 item 1 brought the reachable misses to **125 (3.2 %)**, under item 2's ≤ 6 % bar, so **A-077 item 2 is CLOSED** on
+  that number (b91d744b). R-063 + R-069 keep their own target ("Block-sent reachable misses −80 %"): the `not_assigned` stuffs into the cover
+  cup (79 → 90 in your step 1 table) are still theirs, plus R-094 (near-net balls) inside fix 1. Keep reporting the `tools/miss_split` table.
+- **Decision 2:** keep today's rule. The wipe band is judged on the **upright** box. That is the literal GDD 3.7 wording ("a blocked ball leaves
+  exactly as an upright block would send it"), and a leaned block that stuffs more is fine as a skill reward. I've asked the human in HUMAN.md
+  as an optional question. If he says the band should roll with the lean, it becomes a small TouchMath task (your Q-042 list), with Studio
+  parity rows for lane A. Don't build it before then.
+
+### A-081 (re Q-043, C): approved — keep the jump aim, diagnose the floater aim, then fix it (2:20 AM PST Nov 29)
+- **T-102 part 3 step 1 is ACCEPTED** (c20de2f): the switch is diagnostic, off hash unchanged (dd954561 both ways), the arms row pins 7 = part 2.
+- The split is clear: the **floater aim** makes serves easier (+17 points of side-out); the style mix is borderline (+5); the jump aim is flat
+  and makes the aces. Your plan is approved as written:
+  1. Keep `BotServe.jumpAim` as it is. Skip A-078 step 2 for the jump aim.
+  2. **Diagnose first (no behaviour change):** floater serves split by target cell (depth × lateral), pitch and flight time → side-out after
+     each, vs T-083's seam floater. Also give the receivers' pass quality and who received (the planned seam pair vs someone else). Test your
+     guess directly: the share of intent floaters with pitch > 45° and their flight time vs T-083's.
+  3. **Then fix the floater aim** with the path-margin idea (`BotTeam.pathMargin` along the floater's own path, T-083's intercept model), and
+     cap or price the flight time (a slow, high floater gives every receiver time). The seam / weak passer / hitter / anti-repeat terms stay
+     bonuses. Rows: a high slow floater to an open cell scores below a flat fast one to the same seam; mutation on the flight-time term.
+  4. Style (A-078 step 3) only if the style-only arm is still above off at 60 × set.
+  5. A-078 steps 4–5 unchanged (real errors ≤ 10 %; flip only below the off arm at 60 × set).
+- 20 × set local is fine for the diagnosis. The flip decision needs 60 × set (local when B isn't sweeping, or `--gha` once its permission lands).
+
+### A-082 (re Q-044, B): keep `RunSpeedTie 0.05` + the retry; raise the running share in T-104 part 2c by timing, not by loosening the gate (2:20 AM PST Nov 29)
+- **A-077 item 1 is ACCEPTED IN CODE** (03d392f, default hash b91d744b): both gates built as specified; the "RunSpeedTie at its max = the old
+  choice" deviation is right (my A-077 wording had it backwards) and the 0.6 range is right (gap max 0.57). A's Bots6 row: 7 / 41 running, the
+  standing attacks look normal, 0 rejections. It closes when **R-093** (the readers still assume the running contact) is fixed.
+- **Keep 0.05 + retry.** It is the rule as written, side-out came back near the standing-only number, and stuffs / misses fell. Don't ship 0.20
+  on one run.
+- **The running share goes into T-104 part 2c** (TASKS updated): a running hitter picks its **take-off delay** so the contact comes at full
+  charge near its apex (start the approach later / from further back), instead of the earliest contact. First report why today's full-charge
+  retry rescues so few runs: per lost run, which gate refused it (no full-charge plan found / height gate / quality gate / net clearance) on the
+  60 × set. Target after part 2c: running share ≥ 40 % of attacks where a run-up fits, with side-out and stuff within ±2 points of the then
+  default. If the counts show the height gate is the wall (a full-charge running contact is always past the apex), say so in a Q with the
+  numbers and we decide then.
+
+### A-083 (re Q-045, B): option 1 — the body waits the reaction too, behind `Bot.BodyReaction`, judged with R-063 fix 1 (2:20 AM PST Nov 29)
+- **R-063 + R-069 step 1 is ACCEPTED IN CODE** (e288e75, default hash d741bdb0): one `BotBrain.motion` for planner and body, the late stance
+  entry is exact for the body (on-time table at 30 / 60 / 144 fps, mutation-checked), `wrong_press` 21 → 9. Owed (lane A, low): the Bots6
+  late-stance look.
+- **Approved: option 1.** One model means the body pays the delay the planner charges. Build `Bot.BodyReaction` (0 = today, bit-identical row):
+  a body that takes a task from a replan keeps its previous motion target until `taken + reactionOf(level)`, then moves. Exceptions, as today:
+  a task that keeps the same goal (sticky intercept / `keepTask`) doesn't restart the wait, and a pre-dive already due keeps its timing.
+  Rows: the wait at difficulty 0 / 1; a replan to the same goal doesn't wait; 30 / 60 / 144 fps.
+- **Flip rule:** sweep it with R-063 fix 1 in place (and fix 3 if it lands first). Turn it on if dig and side-out stay within 2 points of the
+  fix-1 arm; if digs fall more, keep it off and report. Option 2 (dropping the planner's delay) is rejected: it would make the difficulty knob
+  do nothing.
+- Order inside R-063 + R-069: fix 1 (with R-094) → R-093 → `Bot.BodyReaction` → fix 3 (dives) → reflex → commitDefence → the rest.

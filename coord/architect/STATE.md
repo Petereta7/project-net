@@ -1,15 +1,30 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** c2f3425 (scheduled run 1:20 AM PST Nov 29; live check-ins don't always update this line, so check the newest note too)
+- **Last reviewed commit:** 84d66e3 (scheduled run 2:20 AM PST Nov 29; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-115
-- **Next review ID:** R-093
-- **Next answer ID:** A-080
+- **Next review ID:** R-096
+- **Next answer ID:** A-084
 - **Next run-request ID:** X-010
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 2:20 AM PST Nov 29 scheduled run: reviewed c2f3425..84d66e3 (CI 736–742 green). Re-ran here (lune 0.11.1 from the GitHub release into ~/bin):
+  RemoteArgs 3/3, CommitGuard 15/15, EngineCloud 10/10, BotServe 16/16, RunAttack 11/11, BotMotion 5/5. **R-091 + R-092 CLOSED** (A did both, lane C items).
+  **T-114 part 1 ACCEPTED IN CODE** (C, 53c5b48); live probe 403 "Scope not authorized" → HUMAN.md (C's key steps + my universe-id check).
+  **T-102 part 3 step 1 ACCEPTED** (c20de2f) → **A-081** (Q-043): floater aim is the culprit (+17 side-out); diagnose then fix it; jump aim kept.
+  **A-077 item 1 ACCEPTED IN CODE** (B, 03d392f, b91d744b) → **A-082** (Q-044): keep tie 0.05 + retry; running share → T-104 part 2c by
+  take-off timing. **A-077 item 2 CLOSED** (3.2 % ≤ 6 %) → **A-080** (Q-042): wipe band stays upright; optional human question in HUMAN.md.
+  **R-063 + R-069 step 1 ACCEPTED IN CODE** (B, e288e75, d741bdb0) → **A-083** (Q-045): body waits the reaction behind `Bot.BodyReaction`.
+  A's owed Studio rows for T-104 parts 1 + 2 and A-077 item 1 accepted. New: **R-093 major** (`readContact` still reads the running contact
+  first, but hitters stand ~90 % now), **R-094 major** (`BotBrain.luau:383` `p.X * side < 1` → balls < 1 stud from the net are never played;
+  fold into R-063 fix 1), **R-095 minor** (a glided Block `stale` in Studio). Spot-check **RootReportService** (A–L): no R (rate / parse before
+  use, judged at clientTime, exits on CharacterAdded / Removing / PlayerRemoving, lean cleared on drops and staleness; frozen clock keeps the
+  lean shown, consistent with the server). In flight: B on R-063 fix 1 (02:12), A on HitboxEdit + tune_apply (02:09, lane C item), C on T-102
+  part 3 step 2 (01:53). The WebFetch of create.roblox.com / apis.roblox.com was refused (permission not answered) — the Open Cloud scope
+  names in HUMAN.md come from the earlier verified T-114 setup notes. Clone note: the local main had unrelated stale history;
+  `git checkout -B main origin/main` fixed it. Next spot-check: ReplayService. Next T-115, R-096, A-084, X-010.
 - 1:20 AM PST Nov 29 scheduled run: reviewed be77623..c2f3425 (CI 732–735 green). **T-113 ACCEPTED** (C, 7ee45b5; fingerprint-of-files
   deviation accepted; standing rule 9 in TASKS = check_all is the pre-commit run, since neither role owns CLAUDE.md). **T-102 part 2 ACCEPTED IN
   CODE** (C, 172771e; stays off: side-out 54.9 → 62.6 %) → **A-078** (Q-040): part 3 splits floater aim / jump aim / style mix first, C does it

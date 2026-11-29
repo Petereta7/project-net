@@ -2,6 +2,67 @@
 
 > Owner: **Architect**. Coder: fix OPEN items (blocker → major → minor) and report `R-### FIXED @ <sha>` in `coord/coder/STATUS.md`.
 
+### R-093 — major (review of A-077 item 1 @ 03d392f, 2:20 AM PST Nov 29 scheduled run; class "one model": the reader and the hitter disagree) — the defenders' contact read still assumes a running hitter whenever one can run in, but hitters now stand ~90 % of the time
+- **Where:** `src/shared/BotBrain.luau` `readContact` (~1270–1320 @ 84d66e3): with `Bot.ReadRun 1` the loop returns the **first** t where a
+  running take-off is possible (`runRead and ball.Y <= handR + ReadBand … reach(o, takeoff - runup, …)`), before it ever tests the standing
+  contact. The hitter's own choice is `BotBrain.planAttackChoice` → `runBeatsStand` (A-077 item 1: quality gate `Bot.RunSpeedTie` + height
+  gate `Bot.RunTie`, then the `Bot.RunRetryFull` full-charge retry).
+- **Problem:** before A-077 item 1 hitters ran 97.6 % of the time, so "read the running contact if it's possible" was right. Now they run
+  10.1 % (sim) / 17 % (A's Bots6 row). On most attacks the readers (block timing, the pre-dive / commitDefence read, R-077's read window) now
+  aim at a contact that is earlier and lower than the one that happens. That also muddies A-077 item 1's own sweep: part of the side-out
+  change (56.9 → 60.2 %) may be defenders reading the wrong contact, not better hitting.
+- **Fix:**
+  1. **Measure first** (record-only, hash unchanged): per attack, log the reader's predicted kind (run / stand) and predicted tc vs the
+     hitter's real kind and tc. Report on the d741bdb0 default, 60 × set: share of kind mismatches, |tc error| p50 / p90 by real kind.
+  2. **Then make the reader follow the hitter's rule.** Preferred: compute both candidates in `readContact` (the first running one and the
+     first standing one, as now, but don't return early), then pick with the **same** rule the hitter uses: run only if
+     `power(run) >= power(stand) − Bot.RunSpeedTie` and `yRun >= yStand − Bot.RunTie`, where `power(run)` uses the planner's running-contact
+     charge (the earliest contact's tau, `max(0.12, …)` as in `planAttack`, not the apex tauR — today's reader gives the run its apex charge, so
+     it would always pass the gate). Add the retry's full-charge running candidate if `Bot.RunRetryFull` is on. Put the shared gate in one
+     function (`BotBrain.runBeatsStandQ(qRun, qStand, yRun, yStand)`) that both `runBeatsStand` and the reader call.
+     Alternative if it fits the `ReadMatch` perf budget: the reader calls `planAttackChoice` on the hitter's view (`o`, the set's traj, no
+     phase). Both use only what the defenders can see (the hitter's position / stamina and the set), so no oracle (R-075).
+  3. **Rows:** a set where running loses the quality gate → the read returns the standing contact (tc within one READ_STEP of
+     `planAttackChoice`'s); a set where running wins → the running contact; `RunSpeedTie` at its max (0.6) → today's read exactly (bit-identical
+     row). Mutation: drop the gate in the reader → the first row fails.
+  4. **Sweep:** 60 × set before / after: mismatch share (target < 10 %), dig, stuff, block touch, side-out, reachable misses.
+- **Who:** lane B, right after R-063 fix 1 (B claimed it 02:12). No Studio row.
+- **Status:** OPEN
+
+### R-094 — major (A's T-104 part 1 owed Studio row @ 1437892, verified in the code 2:20 AM PST Nov 29) — bots never play a ball whose receive height is < 1 stud from the net, and MissTracker doesn't count it
+- **Where:** `src/shared/BotBrain.luau:383` (the receive intercept helper above `AttackPlan`): `if p.X * side < 1 or …` refuses any
+  intercept whose **ball** point is closer than 1 stud to the net plane. A's Studio batches: feints landing at X 0.5 / 0.8 / 1.0 got 0 reactions
+  in 14 tries (a bot 1.5 studs away never moved), and no `Missed reachable ball` line; at X 1.3 the bot played it. That is exactly the gate.
+- **Problem:** a tip / net-cord drop just over the net is a free point, and a human hitter can aim for it on purpose (T-101 will teach the bots
+  to do the same, so the defence has to handle it). The body may stand at `NET_CLEAR` 0.6 (the driver's hard limit is `NET_MARGIN` 0.3), and the
+  receive contact sits ~0.2 in front of the root, so a ball at X 0.8 is playable without crossing.
+- **Fix (do it inside R-063 fix 1, the box-aware intercept B is writing now):**
+  1. Gate the **root**, not the ball: accept an intercept when the ball point is on our side (`p.X * side > 0`, plus the ball radius so it
+     isn't touching the net) and the root goal that plays it (`p − facing × HandForward`, or the box-aware root from fix 1) clamps to
+     `root.X * side >= BotBrain.NET_CLEAR`; if clamping moves the root so the ball leaves the receive box, the intercept is refused. Same rule
+     for the dive options (fix 3).
+  2. MissTracker's "reachable" test must use the same rule, so a dropped near-net ball counts as reachable (today it hides the case).
+  3. **Rows:** a feint landing at X 0.8 with 0.9 s of hang and a defender 2–3 studs away → a planned touch whose root stays ≥ 0.6 from the net
+     (30 / 60 / 144 fps); X 0.3 → refused (the ball is in the net's radius); a dropped plan at X 0.8 → MissTracker "reachable". Mutation:
+     restore `< 1` → the first row fails.
+  4. Report the 60 × set with the R-063 fix 1 sweep (near-net landings: count, dug %).
+- **Who:** lane B with R-063 fix 1. Studio (lane A, later, batch with R-063's rows): A's batch 6 setup again (X 0.5 / 0.8 / 1.0) → the bot plays it.
+- **Status:** OPEN
+
+### R-095 — minor (A's T-104 part 2 owed Studio row @ e0d35e0, 2:20 AM PST Nov 29) — a glided bot block was refused `stale` in Studio (0 in the sim)
+- **Where:** BotService's block request for a gliding blocker (`detectAll` / the glide's in-air re-read → `Block` request at `t`), judged by
+  TouchService's `stale` rule (the live trajectory started at or after the request's `t`).
+- **Evidence:** `[NET] Bot Mate1 Block rejected stale (t …353.348, delivered …353.415)` on Bot2's spike, the session's biggest glide
+  (−4.98 studs along Z, lean −1). No other touch / net event between the spike and the landing. The sim reports 0 rejected touches with the glide
+  on, so it is a Studio-only path (T-094 rule: a reason only in Studio = a BotService wiring bug).
+- **Fix:** find which `t` the glided block sends. Likely candidates: the request carries the take-off-time read's `te` (before the spike's
+  `t0`) after an in-air re-read moved the box, or the re-read's contact time is computed against the pre-spike set trajectory. The request's `t`
+  must be the contact on the **live** trajectory (≥ its `t0`), as for a square block. Add a BotDriver / MatchSim row: a glided block whose re-read
+  happens after the spike → its request `t` ≥ the live `t0`; and make MatchSim apply the same `stale` check TouchService does, so the sim can't
+  miss this again. If the sim already checks it, log both `t`s on a Studio repro instead and report.
+- **Who:** lane B, small, after R-093. Studio (lane A, later): one Bots6 spectate session with `rejected_stale` = 0 over ≥ 20 glides.
+- **Status:** OPEN
+
 ### R-090 — minor (review of T-111 part 1c @ f707546, 1:20 AM PST Nov 29 scheduled run; class G one model) — the bots' block reads use the blocker's root, not the box centre, so an edited `Block.BoxSide` moves the real box but not the bots' idea of it
 - **Where:** `src/shared/BotTeam.luau:639` (`BlockView.pos` = "a blocker's root at contact"), `BotTeam.blockSpan` (674–682) and
   `BotTeam.pathBlocked` (921–935): both test `p.Z - b.pos.Z` against `half`.
@@ -36,7 +97,7 @@
 - **Rows:** a malformed-payload row: `onToss` reached through the remote path with a 3rd argument `1e9` / `{}` while airborne → no second
   waiting chain, no error, and the toss still happens once on landing within `Serve.TossLandBuffer`.
 - **Who:** lane C (server trust), 2-minute item, next time C is between parts. No Studio row.
-- **Status:** OPEN
+- **Status:** **CLOSED 2:20 AM PST Nov 29** (A, 9e658b4): the wrapper is in, `tests/RemoteArgs.spec` lints all 15 `OnServerEvent` handlers (≤ 2 params, no `...`; mutation-checked), Studio rows (a)–(c) with a forged 3rd argument behave as fixed (input lock ON). Re-ran RemoteArgs 3/3 here. Was: OPEN
 
 ### R-092 — minor (review of T-113 @ 7ee45b5, 1:20 AM PST Nov 29 scheduled run; class K process) — the `check_all && … && git commit` allowance lets an edit between the check and the commit through
 - **Where:** `tests/CommitGuard.luau` `commitInfo` (232–252): `checkChain` stays true across **every** `&&` segment after `check_all`.
@@ -53,7 +114,7 @@
   3. **Rows:** `check_all && stylua src && git commit` denied; `check_all && git add -A && git commit` allowed; `check_all && git add -A &&
      git status && git commit -m x` allowed; an `engine-test.project.json` edit with no pass → denied.
 - **Who:** lane C, small, with or right after T-114 part 1.
-- **Status:** OPEN
+- **Status:** **CLOSED 2:20 AM PST Nov 29** (A, 51ee7a3): only `git add / status / diff / log / rm --cached / echo` keep the chain; any redirect or `--output` is a writer; `check_all > file` starts no chain; root `*.project.json` guarded through `:(glob)*.project.json`. Both mutations fail the rows. Re-ran CommitGuard 15/15 here. Was: OPEN
 
 ### R-088 — minor (review of T-109 part 3 @ a724e54 + BodyAnimator spot-check, 11:10 PM PST Nov 28 scheduled run; classes D exit paths / K replication order) — a remote rig can show a stale or early 25° lean outside a block
 - **Where:** `src/client/Controllers/BodyAnimator.luau:1143–1145` (remote `leanSide` = `historyLean(NetBlockLean)` with no other gate),
@@ -540,7 +601,7 @@
 ### R-069 — major (independent game-AI review 3:45 PM, verified in the code; classes D / F) — the bot planner and the bot body use different movement models, there is no reflex press, and commitDefence drops cells
 - **8:15 AM addendum (A-062):** the reflex layer also covers a **visibly missed owner touch**. When the owner's touch hasn't happened by the owner's contact + 2 × VirtualLatency + 1 frame, the backup (or nearest cover) may start a **dive** toward where the ball will be (the R-063 dive search), not a stand-still press. Row: `ownersMiss` → backups save some balls (today 0 / 42).
 - **10:14 PM addendum (A-061):** this item now owns R-070's "Block-sent reachable misses −80 %" done-when (seeds 8500–8519: 39 Block-sent reachable misses after R-070 → ≤ 8). The ball passes inside the box, but the exact-point plan / no reflex gives zero bids.
-- **Status:** OPEN — **Coder B, together with R-063** (same files; one movement model is R-063's foundation).
+- **Status:** OPEN — **step 1 ACCEPTED IN CODE 2:20 AM PST Nov 29** (B, e288e75, d741bdb0: one `BotBrain.motion`, late stance entry; A-083 for the reaction). Next: fix 1 box-aware intercept **with R-094 inside it**, then R-093, `Bot.BodyReaction`, the rest. Was: OPEN — **Coder B, together with R-063** (same files; one movement model is R-063's foundation).
 - **Problems:**
   1. **Planner ≠ body.**
      - The body walks whenever the needed speed is ≤ 0.9 × WalkSpeed, and it aims to arrive just in time (goalAt = t − 0.1) (BotService.luau:1033–1040; copied in MatchSim.luau:1908–1912).
@@ -710,7 +771,7 @@
 ### R-063 — major (human 1:30 PM PST: "the bot waits too long to receive or dive… even a human could dive to those spots and the bots don't even try"; verified in the code by the Architect) — the receive / dive planner ignores the hitbox's reach and the stance slowdown, and tries only one dive
 - **8:55 AM Nov 28 addendum (A's R-074 Studio run):** **67 % of sets (43 / 64) were 13–24 studs off the setter target.** Most passes are out of system, with nothing between 2.2 and 13.5. That looks systematic, not noise. While rewriting the receive planner, find why: the receive aim, the setter target definition, or the box geometry. Add the metrics: pass distance from `BotTeam.setterTarget` (median, % ≤ 8 studs) before / after, in sim and Studio. Target: most passes in system (≤ 8 studs) on a normal serve.
 - **10:14 PM addendum (A-061):** this item now owns R-070's "Block-sent reachable misses −80 %" done-when (seeds 8500–8519: 39 Block-sent reachable misses after R-070 → ≤ 8). The ball passes inside the box, but the exact-point plan / no reflex gives zero bids.
-- **Status:** OPEN — **Coder B, right after T-094** (T-094 measures the before; this fixes it; T-094 measures the after). The Studio check
+- **Status:** OPEN — **step 1 ACCEPTED IN CODE 2:20 AM PST Nov 29** (B, e288e75, d741bdb0: one `BotBrain.motion`, late stance entry; A-083 for the reaction). Next: fix 1 box-aware intercept **with R-094 inside it**, then R-093, `Bot.BodyReaction`, the rest. Was: OPEN — **Coder B, right after T-094** (T-094 measures the before; this fixes it; T-094 measures the after). The Studio check
   goes in Coder A's batched session after.
 - **What the code does (BotBrain @ 5218740):**
   1. **It plans to put its root on the ball, not to get the ball into its box.**

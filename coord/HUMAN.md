@@ -263,3 +263,13 @@
      **NET Engine Tests** (the same universe 10779731252). Do the same for **luau-execution-sessions** (read + write).
   2. Save. If you created a new key instead, paste it into the GitHub secret `ROBLOX_API_KEY` again (never in chat or the repo).
   3. Tell any coder "re-run the T-114 probe" (it's `lune run tools/engine_test --gha probe`, about 1–3 min).
+
+- **Architect, 2:20 AM PST Nov 29 — two things, neither blocks the coders:**
+  1. **T-114 key (403 "Scope not authorized"), one more check on top of Coder C's steps above:** in GitHub → repo Settings → Secrets and
+     variables → Actions → **Variables**, check that `ROBLOX_UNIVERSE_ID` is the number in the Creator Dashboard address of "NET Engine Tests"
+     (create.roblox.com/dashboard/creations/experiences/**<this number>**/overview) and `ROBLOX_PLACE_ID` is the start place's id. A key limited
+     to one experience answers 403 for any other universe id, so a swapped or mistyped id gives exactly this error. Then tell any coder
+     "re-run the T-114 probe".
+  2. **Optional design question (default: no change):** when you block while leaning sideways (A / D), a ball that hits the **top** of your
+     leaned hands currently goes **down** (a stuff), because the "wipe" zone is judged as if you were blocking square. Should the top of the
+     leaned hands count as the wipe zone instead (the ball pops up off them)? Reply "lean wipe yes" or ignore this to keep it as it is.
