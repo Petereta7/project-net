@@ -10497,7 +10497,7 @@ slightly early, and gameplay doesn't change.
 - **Checks:** no `src/` change. stylua ok; selene 0 errors / 0 warnings / 0 parse errors; rojo build ok.
 - **Next for A:** R-095's ≥ 20-glide row once B lands it. Claim released.
 
-### T-108 part 3b — DONE @ b062c42 (drills: MatchSim.drill + library v1 + tools/drill; the realism guard rows wait on Q-051) (Coder C)
+### T-108 part 3b — DONE @ 554351c (b062c42 before the rebase onto A's / B's commits; check_all re-run on the rebased tree: PASS all 5, 1333 passed, fingerprint 068d820ad878) (drills: MatchSim.drill + library v1 + tools/drill; the realism guard rows wait on Q-051) (Coder C)
 - **MatchSim (the scenario entry point T-108 allows; note for B on the lines touched):**
   - `resetRally(sim, key, serving, place)` is now shared by `MatchSim.rally` and `MatchSim.drill`. This is moved code; the CRN key is
     still the rally number. Event hashes are bit-identical before / after: seed 1 CRN off `1e36c52c`, seed 2 CRN on `69bd8a67`, 2v2
