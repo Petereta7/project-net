@@ -205,6 +205,99 @@ return function(test)
 		)
 	end)
 
+	test("R-092: only staging / read-only segments may sit between check_all and the commit", function()
+		local changed = { "src/shared/Config.luau" }
+		local function allowed(c: string): boolean
+			return decide(c, changed, "new", "old").allow
+		end
+		-- the review's rows
+		expect.equal(allowed("lune run tools/check_all && stylua src && git commit -m x"), false)
+		expect.equal(allowed("lune run tools/check_all && git add -A && git commit -m x"), true)
+		expect.equal(allowed("lune run tools/check_all && git add -A && git status && git commit -m x"), true)
+		-- the other allowed segments
+		for _, c in
+			{
+				"lune run tools/check_all && git diff --stat && git log -1 --oneline && git commit -m x",
+				"lune run tools/check_all && git rm --cached build.rbxl && git commit -m x",
+				"lune run tools/check_all && echo ok && git commit -m x",
+				"lune run tools/check_all && git -C . add src && git commit -m x",
+				"lune run tools/check_all && GIT_AUTHOR_NAME=a git add -A && git commit -m x && git push",
+			}
+		do
+			if not allowed(c) then
+				error(`denied: {c}`)
+			end
+		end
+		-- anything that can write the tree ends the chain
+		for _, c in
+			{
+				"lune run tools/check_all && sed -i s/1/2/ src/shared/Config.luau && git commit -am x",
+				"lune run tools/check_all && lune run tools/tune_apply x && git commit -am x",
+				"lune run tools/check_all && stylua src && git add -A && git commit -m x",
+				"lune run tools/check_all && cd ../other && git commit -m x",
+				"lune run tools/check_all && git rm src/old.luau && git commit -m x",
+				"lune run tools/check_all && git checkout -- src && git commit -m x",
+				"lune run tools/check_all && echo x > src/a.luau && git commit -am x",
+				"lune run tools/check_all && echo x >> src/a.luau && git commit -am x",
+				"lune run tools/check_all && git diff --output=src/a.luau && git commit -am x",
+				"lune run tools/check_all > src/a.luau && git commit -am x",
+				-- a second commit after a writer, even though the first one was fine
+				"lune run tools/check_all && git commit -m a && stylua src && git commit -am b",
+			}
+		do
+			if allowed(c) then
+				error(`allowed: {c}`)
+			end
+		end
+		-- a second check_all after the writer restarts the chain
+		expect.equal(
+			allowed("lune run tools/check_all && stylua src && lune run tools/check_all && git commit -am x"),
+			true
+		)
+	end)
+
+	test(
+		"R-092: every root *.project.json is guarded (engine-test.project.json without a pass is denied)",
+		function()
+			for _, p in
+				{
+					"engine-test.project.json",
+					"default.project.json",
+					"Other.PROJECT.JSON",
+					"./x.project.json",
+				}
+			do
+				expect.equal(CommitGuard.isGuarded(p), true)
+			end
+			for _, p in { "docs/x.project.json", "sub/x.project.json", ".project.json", "x.project.json.md" } do
+				expect.equal(CommitGuard.isGuarded(p), false)
+			end
+			expect.equal(decide("git commit -am x", { "engine-test.project.json" }, "abc", nil).allow, false)
+			expect.equal(
+				decide("git commit -am x", { "engine-test.project.json" }, "abc", "old").allow,
+				false
+			)
+			expect.equal(decide("git commit -am x", { "engine-test.project.json" }, "abc", "abc").allow, true)
+			-- and the fingerprint lists them: the root pathspec is in the ls-files call
+			local seen = ""
+			local deps: CommitGuard.Deps = {
+				exec = function(_program, args)
+					seen = table.concat(args, " ")
+					return true, "engine-test.project.json\0"
+				end,
+				readFile = function()
+					return "{}"
+				end,
+				hash = h,
+			}
+			local list = CommitGuard.guardedFiles(deps)
+			assert(list)
+			expect.equal(#list, 1)
+			expect.equal(list[1].path, "engine-test.project.json")
+			assert(string.find(seen, ":(glob)*.project.json", 1, true))
+		end
+	)
+
 	test(
 		"fingerprint: order-independent; any content, path, add or delete changes it; deleted != empty",
 		function()

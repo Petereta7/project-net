@@ -4,8 +4,8 @@
 -- this module's `decide` before every Bash / PowerShell tool call and refuses a `git commit` while guarded code differs
 -- from the last fully checked tree. tests/CommitGuard.spec.luau holds the rows.
 --
--- Guarded = the files the checks read: everything under src/ tests/ tools/ .github/ plus the root tool configs, minus
--- *.md. coord/**, docs/** and any *.md never need a check, so a coord / docs-only commit is always allowed.
+-- Guarded = the files the checks read: everything under src/ tests/ tools/ .github/ plus the root tool configs and
+-- every root `*.project.json` (R-092), minus *.md. coord/**, docs/** and any *.md never need a check, so a coord / docs-only commit is always allowed.
 --
 -- The fingerprint is a hash of the guarded working-tree files' paths and exact bytes (tracked + untracked, not
 -- ignored). It doesn't depend on HEAD, so committing checked code leaves it unchanged (the STATUS commit right after
@@ -15,6 +15,10 @@ local CommitGuard = {}
 
 CommitGuard.GUARDED_DIRS = { "src", "tests", "tools", ".github" }
 CommitGuard.GUARDED_FILES = { "default.project.json", "rokit.toml", "selene.toml", "stylua.toml" }
+-- R-092: any Rojo project file at the repo root (default / engine-test / future ones); `:(glob)` keeps `*` from
+-- matching a `/`, so only the root is listed.
+CommitGuard.GUARDED_ROOT_SUFFIX = ".project.json"
+CommitGuard.GUARDED_ROOT_PATHSPEC = ":(glob)*.project.json"
 CommitGuard.PASS_FILE = ".cache/checks/pass"
 CommitGuard.DENY_MESSAGE = "code changed since the last full check: run `lune run tools/check_all`"
 
@@ -50,6 +54,14 @@ function CommitGuard.isGuarded(path: string): boolean
 		if p == f then
 			return true
 		end
+	end
+	local suffix = CommitGuard.GUARDED_ROOT_SUFFIX
+	if
+		not string.find(p, "/", 1, true)
+		and #p > #suffix
+		and string.lower(string.sub(p, -#suffix)) == suffix
+	then
+		return true
 	end
 	return false
 end
@@ -225,27 +237,79 @@ local function runsCheckAll(words: { string }): boolean
 	return false
 end
 
+-- R-092: the segments that may sit between `check_all` and the commit. The hook runs before the whole command, so
+-- it can only trust the chain's shape: anything that could write the tree after the check (a formatter, sed, a
+-- generator, `tune_apply`, `cd` into another repo, ...) ends the chain. Staging and read-only git calls stay in it.
+local CHAIN_GIT_OK = { add = true, status = true, diff = true, log = true }
+local CHAIN_PLAIN_OK = { echo = true }
+
+-- A word that redirects output (`>`, `>>`, `2>`) or a git `--output` option can write a file, even from echo / git log.
+local function writesFile(words: { string }): boolean
+	for _, w in words do
+		if string.find(w, ">", 1, true) or string.sub(w, 1, 8) == "--output" then
+			return true
+		end
+	end
+	return false
+end
+
+local function stripAssignments(words: { string }): number
+	local i = 1
+	while words[i] and string.match(words[i], "^[%a_][%w_]*=") do
+		i += 1
+	end
+	return i
+end
+
+-- May this segment run between a passed check_all and the commit without ending the chain?
+local function chainSafe(words: { string }): boolean
+	if writesFile(words) then
+		return false
+	end
+	local sub = gitSubcommand(words)
+	if sub ~= nil then
+		if CHAIN_GIT_OK[sub] then
+			return true
+		end
+		if sub == "rm" then
+			-- only `git rm --cached` (index only); a plain `git rm` deletes files
+			for _, w in words do
+				if w == "--cached" then
+					return true
+				end
+			end
+		end
+		return false
+	end
+	local first = words[stripAssignments(words)]
+	return first ~= nil and CHAIN_PLAIN_OK[string.lower(first)] == true
+end
+
 export type CommitInfo = { commits: boolean, afterCheckAll: boolean }
 
 -- Does the command run `git commit`? afterCheckAll = every commit in it comes after a `lune run tools/check_all`
--- joined by `&&` only (the commit then runs only if the full check passed and wrote the pass file for this tree).
+-- joined by `&&` only, with nothing but staging / read-only segments in between (R-092), so the commit runs only if
+-- the full check passed and wrote the pass file for this very tree.
 function CommitGuard.commitInfo(cmd: string): CommitInfo
 	local segs = segments(cmd)
 	local commits = false
 	local allAfterCheck = true
-	local checkChain = false -- a check_all earlier in an unbroken && chain
+	local checkChain = false -- a check_all earlier in an unbroken && chain of chain-safe segments
 	for _, seg in segs do
 		if seg.sepBefore ~= "&&" then
 			checkChain = false
 		end
+		local isCommit = gitSubcommand(seg.words) == "commit"
 		if runsCheckAll(seg.words) then
-			checkChain = true
-		end
-		if gitSubcommand(seg.words) == "commit" then
+			-- `check_all > src/x` would write after the check; such a segment starts no chain
+			checkChain = not writesFile(seg.words)
+		elseif isCommit then
 			commits = true
 			if not checkChain then
 				allAfterCheck = false
 			end
+		elseif not chainSafe(seg.words) then
+			checkChain = false
 		end
 	end
 	return { commits = commits, afterCheckAll = commits and allAfterCheck }
@@ -297,6 +361,7 @@ function CommitGuard.guardedFiles(deps: Deps): { File }?
 	for _, f in CommitGuard.GUARDED_FILES do
 		table.insert(spec, f)
 	end
+	table.insert(spec, CommitGuard.GUARDED_ROOT_PATHSPEC)
 	local ok, out = deps.exec("git", spec)
 	if not ok then
 		return nil
