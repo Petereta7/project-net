@@ -352,3 +352,30 @@ Notes (not bugs):
 - **Console:** no errors. The only warning, on each side, is the known `rbxassetid://203785492`. The helper ModuleScripts lived only in the
   Play DataModel, and Studio was left in Edit.
 - **Still owed from R-043** (not part of X-009): the per-frame serve hand trace and a jump-toss hit check.
+
+### X-010 — results @ 1302104 — run (Coder C; offline, a scratch lune script over today's shared modules, deleted after; nothing in `src/` changed)
+Setup: Feint feel g 92.00 / drag 0.30 (`BallSim.feelFor("Feint")`), `BallSim.solveLaunch` from (−2, 13, z) to (0.5, 0.75, z) in 1.0 s;
+`BallSim.plan` → tape; `BallSim.tapeDeflect` (TapeDamping 0.55) → post-tape path; its `BallSim.plan` → landing. Defender at (2.0, STANDING_Y, z ± 1.5),
+side B = +X, full stamina, `Bot.Difficulty` 1 → `BotBrain.reaction` 0.120 s, `Bot.ReceiveBoxMargin` 0.40, side B setter target `BotTeam.setterTarget(1)`
+= (6, 3, −4). `BotBrain.receiveIntercept(post, from, tapeTime, landTime, 1, target, cost)` with cost = reaction + `BotBrain.motion.travel` (the planner's
+`arrival` without the empty-sprint term, stamina full). "Best" = the same sampling as receiveIntercept (descending, netPlayable, in the box band,
+after netClampRoot), the max of available (t − 0.1 − now) − cost. `BotTeam.missAudit(post, landing, {that defender}, {}, {}, 1/60)`.
+
+| z | dz | tape (t, y) | land (x, s after tape) | in band until | planned? | best cost vs available | missAudit |
+|---|---|---|---|---|---|---|---|
+| −9 | −1.5 | 0.775, 11.002 | 0.568, 0.483 | landing | yes, t+0.353, root (3.33, −9.31) | 0.120 vs 0.353 (t+0.453, ball x 0.53 y 1.96, root x 2.00) | reachable, not_assigned, slack 0.363 |
+| −9 | +1.5 | 0.775, 11.002 | 0.568, 0.483 | landing | yes, t+0.353, root (2.00, −7.50) | 0.120 vs 0.320 (t+0.420) | reachable, not_assigned, slack 0.363 |
+| 0 | −1.5 | 0.775, 11.002 | 0.568, 0.483 | landing | yes, t+0.353, root (2.00, −1.50) | 0.120 vs 0.320 (t+0.420) | reachable, not_assigned, slack 0.363 |
+| 0 | +1.5 | 0.775, 11.002 | 0.568, 0.483 | landing | yes, t+0.353, root (3.26, 0.60) | 0.120 vs 0.353 (t+0.453) | reachable, not_assigned, slack 0.363 |
+| 9 | −1.5 | 0.775, 11.002 | 0.568, 0.483 | landing | yes, t+0.353, root (2.00, 7.50) | 0.134 vs 0.337 (t+0.437, root x 1.86) | reachable, not_assigned, slack 0.363 |
+| 9 | +1.5 | 0.775, 11.002 | 0.568, 0.483 | landing | yes, t+0.353, root (3.07, 8.01) | 0.120 vs 0.370 (t+0.470) | reachable, not_assigned, slack 0.363 |
+
+- It reproduces A's Studio ball exactly: it crosses at y 11.00 (tape band 10.40–11.15) and drops to x 0.57, 0.48 s later.
+- **It's reachable, and the brain plans it when it is handed the post-tape path at the tape time.** There's ~0.2 s of slack. 8 in-band descending
+  samples, 0–1 of them lost to the clamp. missAudit calls it reachable (`not_assigned` here only because I gave it no tasks).
+- So 0 / 18 in Studio isn't the intercept or the audit. My guess (not checked; it's outside lane C): nothing hands the bots the deflected path.
+  Either BotService / the board doesn't re-plan on the tape's new trajectory, or it re-plans but the earlier commitment / stale task (the
+  defender already set for the feint's original landing at x 0.5, which is **on the net side**, 0.05 < … ) never changes. Also, MissTracker
+  skips path-changed balls (`missAuditSkipped`), so the miss table can't show it. Looks like a lane B item (the planner's trajectory feed after
+  a tape), maybe with an A Studio row: log the bots' task after the tape.
+- Raw output: `tmp/x010.txt` (gitignored, local only).
