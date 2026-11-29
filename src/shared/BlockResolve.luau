@@ -226,18 +226,23 @@ end
 -- Block.MaxNetDistance, the box pushed BoxForward along the facing, its half-diagonal at the largest hitbox multiplier
 -- (Zone x Wide Guard), plus the ball radius. R-087: a leaned box (T-109, rolled LeanAngle about the facing axis
 -- through the root) reaches wider across the facing: its centre swings BoxUp sin a sideways and its own horizontal
--- half-extent there is half-width cos a + half-height sin a (the larger of that and the upright half-width).
+-- half-extent there is half-width cos a + half-height sin a (the larger of that and the upright half-width). T-111: the
+-- sizes / offsets are read through Tune.get, and a side offset (Block.BoxSide, either sign) widens `across` by its size.
 function BlockResolve.reach(): number
-	local b = Config.Block
 	local mult = math.max(1, Config.Zone.HitboxMultiplier)
 		* math.max(1, Config.Techniques.WideGuardHitboxMultiplier)
 	local a = math.rad(math.min(90, math.abs(Tune.get("Block.LeanAngle"))))
+	local width, height, depth = Tune.get("Block.Width"), Tune.get("Block.Height"), Tune.get("Block.Depth")
 	local across = math.max(
-		b.Width / 2 * mult,
-		math.abs(b.BoxUp) * math.sin(a) + (b.Width / 2 * math.cos(a) + b.Height / 2 * math.sin(a)) * mult
-	)
-	local halfDiagonal = math.sqrt(across * across + (b.Depth / 2 * mult) ^ 2)
-	return b.MaxNetDistance + math.abs(b.BoxForward) + halfDiagonal + Config.Ball.Diameter / 2
+		width / 2 * mult,
+		math.abs(Tune.get("Block.BoxUp")) * math.sin(a)
+			+ (width / 2 * math.cos(a) + height / 2 * math.sin(a)) * mult
+	) + math.abs(Tune.get("Block.BoxSide"))
+	local halfDiagonal = math.sqrt(across * across + (depth / 2 * mult) ^ 2)
+	return Config.Block.MaxNetDistance
+		+ math.abs(Tune.get("Block.BoxForward"))
+		+ halfDiagonal
+		+ Config.Ball.Diameter / 2
 end
 
 -- R-073: the first time in [t0, tEnd] (sampled every `step`) the ball is on the defending side (`defendSide`, the X

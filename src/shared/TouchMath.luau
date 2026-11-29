@@ -274,13 +274,19 @@ function TouchMath.setFlightTime(traj: Trajectory.Trajectory, legacy: boolean?):
 end
 
 -- R-007: the set hitbox as an oriented box (box CFrame, full size) for a root part CFrame `root`: yaw only, no tilt.
--- Centre = root + facing x Set.BoxForward + up x Set.BoxUp; local size = (Width, Height, Depth) x `hitboxMult` (Zone).
+-- Centre = root + facing x Set.BoxForward + up x Set.BoxUp (+ right x Set.BoxSide, T-111); local size = (Width, Height, Depth) x `hitboxMult` (Zone).
 -- Covers waist (root height) to just above the head. Shared by the hit tests and the debug visualizer.
 function TouchMath.setBox(root: CFrame, hitboxMult: number): (CFrame, Vector3)
-	local c = Config.Set
 	local facing = TouchMath.flatUnit(root.LookVector) or Vector3.xAxis
-	local centre = root.Position + facing * c.BoxForward + Vector3.yAxis * c.BoxUp
-	local size = Vector3.new(c.BoxSize.Width, c.BoxSize.Height, c.BoxSize.Depth) * hitboxMult
+	local centre = root.Position
+		+ facing * Tune.get("Set.BoxForward")
+		+ Vector3.yAxis * Tune.get("Set.BoxUp")
+		+ facing:Cross(Vector3.yAxis) * Tune.get("Set.BoxSide")
+	local size = Vector3.new(
+		Tune.get("Set.BoxSize.Width"),
+		Tune.get("Set.BoxSize.Height"),
+		Tune.get("Set.BoxSize.Depth")
+	) * hitboxMult
 	return CFrame.new(centre, centre + facing), size
 end
 
@@ -311,26 +317,29 @@ end
 
 -- T-023: the block hitbox as an oriented box (box CFrame, full size) for a root part CFrame `root`: yaw only, hands
 -- raised above the head. Centre = root + up x Block.BoxUp + horizontal facing x Block.BoxForward; local size =
--- (Width, Height, Depth) x `hitboxMult` (Zone). Shared by the hit tests and the debug visualizer.
+-- (Width, Height, Depth) x `hitboxMult` (Zone). Shared by the hit tests and the debug visualizer. T-111: every size and
+-- offset is read through Tune.get; + right x Block.BoxSide (the rolled right under a lean, so the whole box rolls).
 -- T-109 (GDD 3.7 "Block glide + lean"): `lean` = the held side (-1 = A / left, +1 = D / right, 0 / nil = upright, the
 -- T-023 box bit for bit). A lean rolls the whole box about the root's horizontal facing axis, through the root
 -- position, by lean x Block.LeanAngle: the box's up tilts toward the held side (up' = up cos a + right sin a, right' =
 -- right cos a - up sin a, right = facing x up = the player's right). The facing offset doesn't change. Instant: no
 -- in-between angles (TouchMath.blockLeanSide / blockLeanAt). The deflection never reads it (buildBlock).
 function TouchMath.blockBox(root: CFrame, hitboxMult: number, lean: number?): (CFrame, Vector3)
-	local b = Config.Block
 	local facing = TouchMath.flatUnit(root.LookVector) or Vector3.xAxis
-	local size = Vector3.new(b.Width, b.Height, b.Depth) * hitboxMult
+	local size = Vector3.new(Tune.get("Block.Width"), Tune.get("Block.Height"), Tune.get("Block.Depth"))
+		* hitboxMult
+	local boxUp, boxForward, boxSide =
+		Tune.get("Block.BoxUp"), Tune.get("Block.BoxForward"), Tune.get("Block.BoxSide")
+	local right = facing:Cross(Vector3.yAxis)
 	if lean == nil or lean == 0 then
-		local centre = root.Position + Vector3.yAxis * b.BoxUp + facing * b.BoxForward
+		local centre = root.Position + Vector3.yAxis * boxUp + facing * boxForward + right * boxSide
 		return CFrame.new(centre, centre + facing), size
 	end
 	local a = math.rad(Tune.get("Block.LeanAngle")) * lean
-	local right = facing:Cross(Vector3.yAxis)
 	local c, s = math.cos(a), math.sin(a)
 	local up = Vector3.yAxis * c + right * s
 	local rolledRight = right * c - Vector3.yAxis * s
-	local centre = root.Position + up * b.BoxUp + facing * b.BoxForward
+	local centre = root.Position + up * boxUp + facing * boxForward + rolledRight * boxSide
 	return CFrame.fromMatrix(centre, rolledRight, up), size
 end
 
@@ -564,12 +573,18 @@ end
 
 -- T-024: the dive hitbox as an oriented box (box CFrame, full size) for a root part CFrame `root`: yaw only, hugging
 -- the floor along the facing (the dive direction). Centre = root + horizontal facing x Dive.BoxForward - up x
--- Dive.BoxDown; local size = (Width, Height, Length) x `hitboxMult` (Zone). Shared by the hit tests and the visualizer.
+-- Dive.BoxDown (+ right x Dive.BoxSide, T-111); local size = (Width, Height, Length) x `hitboxMult` (Zone). Shared by the hit tests and the visualizer.
 function TouchMath.diveBox(root: CFrame, hitboxMult: number): (CFrame, Vector3)
-	local d = Config.Dive
 	local facing = TouchMath.flatUnit(root.LookVector) or Vector3.xAxis
-	local centre = root.Position + facing * d.BoxForward - Vector3.yAxis * d.BoxDown
-	local size = Vector3.new(d.BoxSize.Width, d.BoxSize.Height, d.BoxSize.Length) * hitboxMult
+	local centre = root.Position
+		+ facing * Tune.get("Dive.BoxForward")
+		- Vector3.yAxis * Tune.get("Dive.BoxDown")
+		+ facing:Cross(Vector3.yAxis) * Tune.get("Dive.BoxSide")
+	local size = Vector3.new(
+		Tune.get("Dive.BoxSize.Width"),
+		Tune.get("Dive.BoxSize.Height"),
+		Tune.get("Dive.BoxSize.Length")
+	) * hitboxMult
 	return CFrame.new(centre, centre + facing), size
 end
 
@@ -818,11 +833,13 @@ function TouchMath.buildSpikeTo(
 end
 
 -- T-019: the spike hitbox, a sphere (centre, radius) around the raised hitting hand of a root at CFrame `root`:
--- root + up x Spike.HandUp + horizontal facing x Spike.HandForward, radius Spike.HitboxRadius x `hitboxMult` (Zone).
+-- root + up x Spike.HandUp + horizontal facing x Spike.HandForward (+ right x Spike.HandSide, T-111), radius Spike.HitboxRadius x `hitboxMult` (Zone).
 function TouchMath.spikeHand(root: CFrame, hitboxMult: number): (Vector3, number)
-	local s = Config.Spike
 	local facing = TouchMath.flatUnit(root.LookVector) or Vector3.xAxis
-	return root.Position + Vector3.yAxis * s.HandUp + facing * s.HandForward,
+	return root.Position
+		+ Vector3.yAxis * Tune.get("Spike.HandUp")
+		+ facing * Tune.get("Spike.HandForward")
+		+ facing:Cross(Vector3.yAxis) * Tune.get("Spike.HandSide"),
 		Tune.get("Spike.HitboxRadius") * hitboxMult
 end
 
@@ -1047,19 +1064,22 @@ end
 
 -- T-021: the receive box tilt in degrees, signed: +BoxTiltFromFlat if BoxTiltFrontUp (front edge higher), else minus.
 function TouchMath.receiveTiltDegrees(): number
-	local r = Config.Receive
-	return if r.BoxTiltFrontUp then r.BoxTiltFromFlat else -r.BoxTiltFromFlat
+	local tilt = Tune.get("Receive.BoxTiltFromFlat") -- T-111
+	return if Config.Receive.BoxTiltFrontUp then tilt else -tilt
 end
 
 -- T-021: the receive hitbox as an oriented box (box CFrame, full size) for a root part CFrame `root`. Follows the root's
 -- yaw only: centre = root + facing x Receive.BoxForward + up x Receive.BoxUp; the box looks along the horizontal
 -- facing, then is rotated `tiltDeg` (default TouchMath.receiveTiltDegrees(); positive = front edge up) about its
 -- sideways axis. Local size = (Width, Thickness, Length) x `hitboxMult` (Zone); no latency tolerance. Shared by the hit
--- test and the debug visualizer. T-037: BoxSize is read through Tune.get (live-tunable).
+-- test and the debug visualizer. T-037: BoxSize is read through Tune.get (live-tunable). T-111: so are the offsets and the
+-- tilt, + right x Receive.BoxSide.
 function TouchMath.receiveBox(root: CFrame, hitboxMult: number, tiltDeg: number?): (CFrame, Vector3)
-	local r = Config.Receive
 	local facing = TouchMath.flatUnit(root.LookVector) or Vector3.xAxis
-	local centre = root.Position + facing * r.BoxForward + Vector3.yAxis * r.BoxUp
+	local centre = root.Position
+		+ facing * Tune.get("Receive.BoxForward")
+		+ Vector3.yAxis * Tune.get("Receive.BoxUp")
+		+ facing:Cross(Vector3.yAxis) * Tune.get("Receive.BoxSide")
 	local tilt = tiltDeg or TouchMath.receiveTiltDegrees()
 	local box = CFrame.new(centre, centre + facing) * CFrame.Angles(math.rad(tilt), 0, 0)
 	local size = Vector3.new(

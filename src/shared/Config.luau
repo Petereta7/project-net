@@ -148,6 +148,7 @@ local Config = {
 		-- human: doubled in every dimension (~9 studs across, ~4.4 tall once tilted). See TouchMath.receiveBox.
 		BoxForward = 0, -- R-006 TUNE, studs, box centre = root part + horizontal facing x this ...
 		BoxUp = 0, -- R-006 TUNE, studs, ... + up x this
+		BoxSide = 0, -- T-111 TUNE, studs, ... + the horizontal facing's right x this
 		BoxSize = { -- R-006 TUNE, studs, before the Zone hitbox multiplier
 			Width = 9.2, -- T-037 human: x2 (was 4.6); sideways (box local X)
 			Thickness = 1.6, -- T-037 human: x2 (was 0.8); perpendicular to the length axis (box local Y)
@@ -164,6 +165,7 @@ local Config = {
 		-- head. See TouchMath.setBox.
 		BoxForward = 0, -- R-007 TUNE, studs, box centre = root part + horizontal facing x this ...
 		BoxUp = 1.6, -- R-007 TUNE, studs, ... + up x this (half the height: the bottom sits at the waist)
+		BoxSide = 0, -- T-111 TUNE, studs, ... + the horizontal facing's right x this
 		BoxSize = { -- R-007 TUNE, studs, before the Zone hitbox multiplier
 			Width = 4.6, -- sideways (box local X)
 			Height = 3.2, -- vertical (box local Y)
@@ -191,6 +193,7 @@ local Config = {
 		HitboxRadius = 5, -- GDD 3.6, sphere around raised hand
 		HandUp = 3, -- T-019 TUNE, studs, hitbox centre = root part + up x this ...
 		HandForward = 1, -- T-019 TUNE, studs, ... + horizontal facing x this (the raised hitting hand)
+		HandSide = 0, -- T-111 TUNE, studs, ... + the horizontal facing's right x this
 		BufferTime = 0.1, -- T-021 TUNE, s: LMB released before the ball is in the spike hitbox stays armed this long
 		TakeoffGrace = 0.15, -- T-052, s: a charge started at take-off (LMB held from the ground) isn't cancelled by the floor this early
 		MinSpeed = 60, -- GDD 3.6, studs/s at charge 0
@@ -215,6 +218,7 @@ local Config = {
 		Depth = 1.2, -- T-023 TUNE, studs, along the facing (box local Z)
 		BoxUp = 3.2, -- T-023 TUNE, studs, box centre = root part + up x this ...
 		BoxForward = 0.6, -- T-023 TUNE, studs, ... + horizontal facing x this
+		BoxSide = 0, -- T-111 TUNE, studs, ... + the box's right x this (rolled with a lean, T-109)
 		ReflectSpeedMultiplier = 0.6, -- GDD 3.7, x incoming speed
 		MaxNetDistance = 4, -- GDD 3.7, studs from net plane (root part X)
 		DownAngle = 30, -- T-023 TUNE, degrees below horizontal the blocked ball leaves at
@@ -232,6 +236,7 @@ local Config = {
 		-- T-024 dive hitbox: yaw-only box hugging the floor along the dive direction, see TouchMath.diveBox.
 		BoxForward = 1.5, -- T-024 TUNE, studs, box centre = root part + horizontal facing x this ...
 		BoxDown = 1.5, -- T-024 TUNE (spec BoxUp -1.5; Config numbers are non-negative), studs, ... - up x this
+		BoxSide = 0, -- T-111 TUNE, studs, ... + the horizontal facing's right x this
 		BoxSize = { -- T-024 TUNE, studs, before the Zone hitbox multiplier
 			Width = 3.5, -- sideways (box local X)
 			Height = 2, -- vertical (box local Y)

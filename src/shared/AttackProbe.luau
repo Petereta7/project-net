@@ -16,6 +16,7 @@ local JumpMath = require("./JumpMath")
 local StillpointMath = require("./StillpointMath")
 local TouchMath = require("./TouchMath")
 local Trajectory = require("./Trajectory")
+local Tune = require("./Tune")
 
 local AttackProbe = {}
 
@@ -154,9 +155,11 @@ function AttackProbe.measure(
 	local floorY = Config.Ball.Diameter / 2
 	local n = math.floor(AttackProbe.HORIZON / AttackProbe.STEP)
 	-- Only opponents near the net can block (TouchMath.blockInNetRange); the box reaches BoxForward + Depth / 2 past
-	-- the root, x a Zone, + the ball radius.
+	-- the root, x a Zone, + the ball radius (T-111: read through Tune, + any side offset).
 	local reach = Config.Block.MaxNetDistance
-		+ 2 * (Config.Block.BoxForward + Config.Block.Depth)
+		+ 2 * (math.abs(Tune.get("Block.BoxForward")) + Tune.get("Block.Depth") + math.abs(
+			Tune.get("Block.BoxSide")
+		))
 		+ Config.Ball.Diameter
 	local near: { Blocker } = {}
 	for _, b in blockers do

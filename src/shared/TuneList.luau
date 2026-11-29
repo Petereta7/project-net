@@ -40,6 +40,8 @@ local function defaultOf(path: string): number?
 	return if type(node) == "number" then node else nil
 end
 
+local TuneList = {}
+
 local entries: { Entry } = {}
 
 local function add(group: string, path: string, step: number, min: number?, max: number?, label: string?)
@@ -69,9 +71,6 @@ add("Receive", "Receive.DistanceAtZeroCharge", 0.05, 0, 1) -- T-033
 add("Receive", "Receive.ChargeTime", 0.02)
 add("Receive", "Receive.MaxAngularErrorDegrees", 1)
 add("Receive", "Receive.BufferTime", 0.01)
-add("Receive", "Receive.BoxSize.Width", 0.2) -- T-037
-add("Receive", "Receive.BoxSize.Thickness", 0.1) -- T-037
-add("Receive", "Receive.BoxSize.Length", 0.2) -- T-037
 
 add("Set", "Set.TravelTime", 0.05)
 add("Set", "Set.LongDistance", 1)
@@ -88,7 +87,6 @@ add("Set", "Set.TempoHigh", 0.02, 0.5, 3) -- T-096 part 1b
 add("Spike", "Spike.MinSpeed", 3)
 add("Spike", "Spike.MaxSpeed", 5)
 add("Spike", "Spike.ChargeTime", 0.02)
-add("Spike", "Spike.HitboxRadius", 0.25)
 add("Spike", "Spike.BufferTime", 0.005)
 add("Spike", "Spike.TakeoffGrace", 0.01, nil, nil, "Take-off grace (s)") -- T-052
 
@@ -106,6 +104,64 @@ add("Dive", "Dive.Duration", 0.05) -- T-038
 add("Dive", "Dive.Recovery", 0.05) -- T-038
 add("Dive", "Dive.LandBuffer", 0.01) -- T-038
 add("Dive", "Dive.HitWindowAfter", 0.01) -- T-038
+
+-- T-111 (human 10:10 PM Nov 28): every hitbox's size and centre offset, for the hitbox editor (part 2) and
+-- tools/tune_apply. Sizes are full extents before the Zone multiplier (> 0); offsets are studs from the root part along
+-- the horizontal facing (Forward), up (Up; Dive's BoxDown is down) and the facing's right (Side), within +-10. Step 0.05
+-- everywhere (HitboxEdit snaps to it). TouchMath's box functions read every one through Tune.get.
+TuneList.HITBOX_STEP = 0.05
+TuneList.HITBOX_SIZE_MIN = 0.05
+TuneList.HITBOX_SIZE_MAX = 40
+TuneList.HITBOX_OFFSET_MAX = 10
+local function hitboxSize(path: string, label: string)
+	add("Hitboxes", path, TuneList.HITBOX_STEP, TuneList.HITBOX_SIZE_MIN, TuneList.HITBOX_SIZE_MAX, label)
+end
+local function hitboxOffset(path: string, label: string)
+	add(
+		"Hitboxes",
+		path,
+		TuneList.HITBOX_STEP,
+		-TuneList.HITBOX_OFFSET_MAX,
+		TuneList.HITBOX_OFFSET_MAX,
+		label
+	)
+end
+hitboxSize("Receive.BoxSize.Width", "Receive width (studs)") -- T-037
+hitboxSize("Receive.BoxSize.Thickness", "Receive thickness (studs)") -- T-037
+hitboxSize("Receive.BoxSize.Length", "Receive length (studs)") -- T-037
+hitboxOffset("Receive.BoxForward", "Receive forward (studs)")
+hitboxOffset("Receive.BoxUp", "Receive up (studs)")
+hitboxOffset("Receive.BoxSide", "Receive side (studs)")
+add("Hitboxes", "Receive.BoxTiltFromFlat", TuneList.HITBOX_STEP, 0, 90, "Receive tilt (deg)")
+hitboxSize("Set.BoxSize.Width", "Set width (studs)")
+hitboxSize("Set.BoxSize.Height", "Set height (studs)")
+hitboxSize("Set.BoxSize.Depth", "Set depth (studs)")
+hitboxOffset("Set.BoxForward", "Set forward (studs)")
+hitboxOffset("Set.BoxUp", "Set up (studs)")
+hitboxOffset("Set.BoxSide", "Set side (studs)")
+hitboxSize("Block.Width", "Block width (studs)")
+hitboxSize("Block.Height", "Block height (studs)")
+hitboxSize("Block.Depth", "Block depth (studs)")
+hitboxOffset("Block.BoxForward", "Block forward (studs)")
+hitboxOffset("Block.BoxUp", "Block up (studs)")
+hitboxOffset("Block.BoxSide", "Block side (studs)")
+hitboxSize("Dive.BoxSize.Width", "Dive width (studs)")
+hitboxSize("Dive.BoxSize.Height", "Dive height (studs)")
+hitboxSize("Dive.BoxSize.Length", "Dive length (studs)")
+hitboxOffset("Dive.BoxForward", "Dive forward (studs)")
+hitboxOffset("Dive.BoxDown", "Dive down (studs)")
+hitboxOffset("Dive.BoxSide", "Dive side (studs)")
+add(
+	"Hitboxes",
+	"Spike.HitboxRadius",
+	TuneList.HITBOX_STEP,
+	TuneList.HITBOX_SIZE_MIN,
+	20,
+	"Spike radius (studs)"
+)
+hitboxOffset("Spike.HandForward", "Spike forward (studs)")
+hitboxOffset("Spike.HandUp", "Spike up (studs)")
+hitboxOffset("Spike.HandSide", "Spike side (studs)")
 
 -- T-048 serve.
 add("Serve", "BallFeel.Toss.GravityScale", 0.05, 0.3, 3)
@@ -290,8 +346,6 @@ add("Replay", "Replay.MaxRoundSeconds", 5, 10, 600, "Replay max round (s)") -- T
 add("Replay", "Replay.TailSeconds", 0.1, 0, 5, "Replay tail after the point (s)") -- T-086
 add("Replay", "Replay.SendBytesPerSecond", 2000, 8000, 200000, "Replay send rate (B/s)") -- T-086
 
-local TuneList = {}
-
 TuneList.Entries = table.freeze(entries)
 
 TuneList.Groups = table.freeze({
@@ -302,6 +356,7 @@ TuneList.Groups = table.freeze({
 	"Feint",
 	"Block",
 	"Dive",
+	"Hitboxes", -- T-111
 	"Serve",
 	"Jump",
 	"Movement",
