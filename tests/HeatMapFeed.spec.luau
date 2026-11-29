@@ -1,0 +1,276 @@
+--!strict
+-- T-099 part 2 (server): HeatMapFeed — the live book reads points exactly as tools/heatmap does (parse parity, with
+-- Vector3 positions as the game emits them), match vs session scopes, off-grid counts, the team payload (only that
+-- team's points, heaviest first, breakdowns), who receives it (only that team's players; a spectator gets nothing),
+-- the payload size, and HeatMapService's source never broadcasts and never reads the request payload.
+
+local fs = require("@lune/fs")
+local HeatMap = require("../src/shared/HeatMap")
+local HeatMapFeed = require("../src/shared/HeatMapFeed")
+local HeatMapLog = require("./HeatMapLog")
+local NetNames = require("../src/shared/NetNames")
+local expect = require("./expect")
+
+local function header(): any
+	local function team(base: number): { any }
+		local roles = { "setter", "outside", "middle", "opposite", "outside", "middle" }
+		local out = {}
+		for i, r in roles do
+			out[i] = { id = base + i, role = r, slot = i }
+		end
+		return out
+	end
+	return { ev = "header", seed = 7, teams = { A = team(0), B = team(100) } }
+end
+
+local function v(t: { number }, asVector: boolean?): any
+	return if asVector then Vector3.new(t[1], t[2], t[3]) else t
+end
+
+-- One rally: `hitter` of `hitterTeam` spikes from `contact`, it lands at `land` (In) on the other side. `reason` /
+-- `side` override the landing (an out ball).
+local function rally(
+	n: number,
+	hitter: number,
+	hitterTeam: string,
+	contact: { number },
+	land: { number },
+	opts: { vec: boolean?, read: { number }?, reason: string?, side: string? }?
+): { any }
+	local o = opts or {}
+	local conceder = if hitterTeam == "A" then "B" else "A"
+	local t = n * 10
+	local ev: { any } = {
+		{ ev = "rally", n = n, t = t },
+		{
+			ev = "touch",
+			who = 1,
+			team = "A",
+			kind = "Serve",
+			serve = true,
+			accepted = true,
+			contact = v({ -63, 5, 0 }, o.vec),
+			power = 130,
+			t = t + 0.1,
+		},
+	}
+	if o.read then
+		table.insert(
+			ev,
+			{ ev = "read", team = conceder, hitter = hitter, cell = v(o.read, o.vec), t = t + 1.0 }
+		)
+	end
+	table.insert(ev, {
+		ev = "touch",
+		who = hitter,
+		team = hitterTeam,
+		kind = "Spike",
+		accepted = true,
+		contact = v(contact, o.vec),
+		power = 140,
+		t = t + 1.5,
+	})
+	table.insert(ev, {
+		ev = "attack",
+		hitter = hitter,
+		team = hitterTeam,
+		jumpers = 1,
+		defenders = { { id = 9, pos = v({ land[1] + 3, 0, land[3] + 4 }, o.vec) } },
+		t = t + 1.5,
+	})
+	local reason = o.reason or "In"
+	table.insert(
+		ev,
+		{ ev = "land", pos = v(land, o.vec), result = reason, side = o.side or conceder, t = t + 1.75 }
+	)
+	table.insert(ev, {
+		ev = "point",
+		team = if reason == "In" then hitterTeam else conceder,
+		reason = reason,
+		t = t + 1.75,
+		frame = 100 * n,
+	})
+	return ev
+end
+
+-- A's hitters score on B three times (two in one cell), B's once on A, plus one A spike out (B wins, off the grid).
+local function match(vec: boolean?): { any }
+	local out: { any } = { header() }
+	local rallies = {
+		rally(1, 2, "A", { -3, 10, -15 }, { 25, 0, 14 }, { vec = vec, read = { 24, 0, 13 } }),
+		rally(2, 2, "A", { -3, 10, -15 }, { 26, 0, 15 }, { vec = vec }),
+		rally(3, 4, "A", { -3, 10, 15 }, { 50, 0, -10 }, { vec = vec }),
+		rally(4, 103, "B", { 3, 10, 0 }, { -20, 0, 5 }, { vec = vec }),
+		rally(5, 2, "A", { -3, 10, -15 }, { 80, 0, 0 }, { vec = vec, reason = "Out", side = "B" }),
+	}
+	for _, r in rallies do
+		for _, e in r do
+			table.insert(out, e)
+		end
+	end
+	return out
+end
+
+local function feedAll(book: HeatMapFeed.Book, events: { any }): { string }
+	local changed = {}
+	for _, e in events do
+		for _, team in HeatMapFeed.feed(book, e) do
+			table.insert(changed, team)
+		end
+	end
+	return changed
+end
+
+local function gridText(map: HeatMap.Map): string
+	local rows = {}
+	for _, row in HeatMap.grid(map) do
+		table.insert(rows, table.concat(row, ","))
+	end
+	return table.concat(rows, "|")
+end
+
+return function(test)
+	test(
+		"feed = tools/heatmap's parse: the same grids, totals and breakdowns (array and Vector3 positions)",
+		function()
+			local parsed = HeatMapLog.parse(match())
+			local maps = HeatMapLog.maps(parsed)
+			for _, vec in { false, true } do
+				local book = HeatMapFeed.newBook()
+				feedAll(book, match(vec))
+				for _, team in { "A", "B" } do
+					local live = book.match.maps[team]
+					expect.equal(gridText(live), gridText(maps[team]), `grid {team} vec={vec}`)
+					expect.equal(live.total, maps[team].total, `total {team}`)
+					for _, c in HeatMap.top(maps[team], 5) do
+						local a = HeatMap.breakdown(live, c.row, c.col)
+						local b = HeatMap.breakdown(maps[team], c.row, c.col)
+						expect.equal(a.hitter, b.hitter)
+						expect.equal(a.shot, b.shot)
+						expect.equal(a.readSameShare, b.readSameShare)
+						expect.near(a.nearest :: number, b.nearest :: number, 1e-9)
+						expect.near(a.flight :: number, b.flight :: number, 1e-9)
+					end
+				end
+			end
+			expect.equal(HeatMapFeed.newBook().match.maps.B.total, 0)
+		end
+	)
+
+	test(
+		"book: B conceded 3 on the grid + A's out ball off it; A conceded 1; feed names the conceder per point",
+		function()
+			local book = HeatMapFeed.newBook()
+			local changed = feedAll(book, match())
+			expect.equal(table.concat(changed, ""), "AB" .. "BBBA" .. "A") -- header both; then each point's conceder
+			expect.equal(book.match.maps.B.total, 3)
+			expect.equal(book.match.maps.A.total, 1)
+			expect.equal(book.match.offGrid.A.error, 1) -- A's own spike out: A conceded, not on A's floor
+			expect.equal(book.match.offGrid.B.error, nil)
+			local b = HeatMap.breakdown(book.match.maps.B, HeatMap.cellOf(book.match.maps.B, 25, -14))
+			expect.equal(b.count, 2)
+			expect.equal(b.hitter, "outside left")
+			expect.equal(b.readSameShare, 1) -- the read cell (24, 13) shares the landing's cell, counted once
+		end
+	)
+
+	test("match vs session: a new header empties the match maps, the session keeps every match", function()
+		local book = HeatMapFeed.newBook()
+		feedAll(book, match())
+		feedAll(book, match())
+		expect.equal(book.match.maps.B.total, 3)
+		expect.equal(book.session.maps.B.total, 6)
+		expect.equal(book.match.offGrid.A.error, 1)
+		expect.equal(book.session.offGrid.A.error, 2)
+		-- each scope has its own copy of a point (the weights are per map)
+		HeatMap.decay(book.session.maps.B, 0.5)
+		expect.equal(book.match.maps.B.total, 3)
+		expect.near(book.session.maps.B.total, 3, 1e-9)
+		HeatMap.decay(book.match.maps.B, 1) -- re-sums from its own points' weights: untouched by the session's decay
+		expect.near(book.match.maps.B.total, 3, 1e-9)
+	end)
+
+	test(
+		"payload: only that team's points, cells heaviest first with breakdowns, both scopes, frame size",
+		function()
+			local book = HeatMapFeed.newBook()
+			feedAll(book, match())
+			local p = HeatMapFeed.payload(book, "B")
+			expect.equal(p.team, "B")
+			expect.equal(p.cell, HeatMap.DEFAULT_CELL)
+			expect.equal(p.rows, book.match.maps.B.rows)
+			expect.equal(p.cols, book.match.maps.B.cols)
+			expect.equal(p.match.total, 3)
+			expect.equal(#p.match.cells, 2)
+			expect.equal(p.match.cells[1].count, 2)
+			expect.equal(p.match.cells[1].breakdown.count, 2)
+			expect.equal(p.match.cells[2].count, 1)
+			expect.equal(p.session.total, 3)
+			local a = HeatMapFeed.payload(book, "A")
+			expect.equal(a.match.total, 1) -- none of B's three points
+			expect.equal(#a.match.cells, 1)
+			expect.equal(a.match.offGrid.error, 1)
+			expect.equal(p.match.offGrid.error, nil)
+			expect.equal(a.match.cells[1].breakdown.hitter, "middle middle") -- id 103 = B slot 3
+			expect.equal((pcall(HeatMapFeed.payload, book, "C")), false)
+		end
+	)
+
+	test(
+		"recipients: only the team's players; a spectator / Bots-off player (no team) and the other team get nothing",
+		function()
+			local teams: { [string]: string? } = { ann = "A", bea = "A", cal = "B", spec = nil }
+			local players = { "ann", "spec", "bea", "cal" }
+			local function teamOf(p: string): string?
+				return teams[p]
+			end
+			expect.equal(table.concat(HeatMapFeed.recipients(players, teamOf, "A"), ","), "ann,bea")
+			expect.equal(table.concat(HeatMapFeed.recipients(players, teamOf, "B"), ","), "cal")
+			local none = function(_p: string): string?
+				return nil
+			end
+			expect.equal(#HeatMapFeed.recipients(players, none, "A"), 0)
+			expect.equal(#HeatMapFeed.recipients({}, teamOf, "A"), 0)
+		end
+	)
+
+	test("payload size: every cell of both scopes filled stays a modest reliable message", function()
+		local book = HeatMapFeed.newBook()
+		local events: { any } = { header() }
+		local n = 0
+		for depth = 1, 60, 3 do
+			for lat = -29, 29, 3 do
+				n += 1
+				for _, e in
+					rally(n, 2, "A", { -3, 10, -15 }, { depth, 0, -lat }, { read = { depth, 0, -lat } })
+				do
+					table.insert(events, e)
+				end
+			end
+		end
+		feedAll(book, events)
+		local p = HeatMapFeed.payload(book, "B")
+		expect.equal(#p.match.cells, p.rows * p.cols)
+		local bytes = NetNames.payloadBytes(p)
+		print(`  full map payload: {p.rows} x {p.cols} cells x 2 scopes, ~{bytes} bytes`)
+		expect.truthy(bytes < 32 * 1024, `payload {bytes} bytes`)
+	end)
+
+	test(
+		"HeatMapService: FireClient per recipient only, team from BotService:TeamOfPlayer, request content unread",
+		function()
+			local src = fs.readFile("src/server/Services/HeatMapService.luau")
+			local code = string.gsub(src, "%-%-[^\n]*", "") -- comments may name FireAllClients
+			expect.equal(string.find(code, "FireAllClients", 1, true), nil)
+			expect.truthy(string.find(code, "HeatMapFeed.recipients(", 1, true) ~= nil)
+			expect.truthy(string.find(code, "BotService:TeamOfPlayer(player)", 1, true) ~= nil)
+			-- the request handler takes the payload as `_payload` and never reads it
+			expect.truthy(
+				string.find(code, "function onRequest(player: Player, _payload: unknown)", 1, true) ~= nil
+			)
+			expect.equal(select(2, string.gsub(code, "_payload", "")), 1)
+			expect.truthy(NetNames.className("HeatMap") == "RemoteEvent")
+			expect.truthy(table.find(NetNames.Names, "HeatMap") ~= nil)
+		end
+	)
+end

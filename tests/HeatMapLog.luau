@@ -1,71 +1,21 @@
 --!strict
 -- T-099 part 1: MatchLog events -> conceded points (HeatMap.Point per team), plus the tool's outputs (JSON table,
--- SVG, ASCII). Used by tools/heatmap and tests/HeatMap.spec.
---
--- A point is read at its `point` event, from the rally's events before it:
---   how   - "spike" / "tip" / "block" (a block kill) / "ace" / "free" (a set / receive / dive over that dropped in) when
---           the winner touched last and the ball landed in the conceder's half; "touched" when the conceder touched
---           last and it dropped in its own half; off the grid: "error" (the conceder's ball out / net / antenna or a
---           rules fault), "blockout" (the conceder's block sent it out), "fault" (the conceder lost it without the
---           last touch, e.g. a serve-clock or foot fault).
---   the hitter - the winner's last accepted touch (role from the header, pin = its contact in its own frame).
---   shot  - Feint -> "tip"; Spike -> "line" when the flight is within LINE_DEG of straight, else "cross"; other
---           kinds lower-case.
---   read  - the conceder's last `read` before that touch (the cell its defence read as most likely).
---   miss  - the conceder's T-094 `miss` in the rally (reachable, reason, studs short).
---   nearest - the nearest conceding defender at contact (`attack.defenders`, T-099) to the landing.
+-- SVG, ASCII). Used by tools/heatmap and tests/HeatMap.spec. Part 2: how a point is read lives in the shared
+-- HeatMapFeed (the in-game map reads it the same way); parse / maps here run a whole log through it.
 
 local Court = require("../src/shared/Court")
 local HeatMap = require("../src/shared/HeatMap")
+local HeatMapFeed = require("../src/shared/HeatMapFeed")
 
 local HeatMapLog = {}
 
-HeatMapLog.LINE_DEG = 15
-HeatMapLog.GRID_HOWS = { spike = true, tip = true, block = true, ace = true, free = true, touched = true }
+HeatMapLog.LINE_DEG = HeatMapFeed.LINE_DEG
+HeatMapLog.GRID_HOWS = HeatMapFeed.GRID_HOWS
 
-export type Point = HeatMap.Point & { team: string, seed: number?, frame: number?, hitterId: number? }
+export type Point = HeatMapFeed.Point
 
-local function xyz(v: any): (number, number, number)
-	if typeof(v) == "Vector3" then
-		return v.X, v.Y, v.Z
-	end
-	return v[1], v[2], v[3]
-end
-
-local function flatDist(a: any, b: any): number
-	local ax, _, az = xyz(a)
-	local bx, _, bz = xyz(b)
-	return math.sqrt((ax - bx) ^ 2 + (az - bz) ^ 2)
-end
-
-local function other(team: string): string
-	return if team == "A" then "B" else "A"
-end
-
--- "left" / "middle" / "right" of a contact (x, z) in the hitter team's own frame (thirds of the court width).
-function HeatMapLog.pinOf(x: number, z: number, team: string): string
-	local _, lat = HeatMap.toFrame(x, z, team)
-	local third = Court.halfWidth() / 3
-	if lat < -third then
-		return "left"
-	elseif lat > third then
-		return "right"
-	end
-	return "middle"
-end
-
-function HeatMapLog.shotOf(kind: string, contact: any, land: any): string
-	if kind == "Feint" then
-		return "tip"
-	end
-	if kind ~= "Spike" then
-		return string.lower(kind)
-	end
-	local cx, _, cz = xyz(contact)
-	local lx, _, lz = xyz(land)
-	local deg = math.deg(math.atan2(math.abs(lz - cz), math.abs(lx - cx)))
-	return if deg < HeatMapLog.LINE_DEG then "line" else "cross"
-end
+HeatMapLog.pinOf = HeatMapFeed.pinOf
+HeatMapLog.shotOf = HeatMapFeed.shotOf
 
 export type Parsed = {
 	points: { Point }, -- every conceded point, gridded or not
@@ -75,130 +25,13 @@ export type Parsed = {
 -- One match's events (decoded, header first) -> its conceded points.
 function HeatMapLog.parse(events: { any }, into: Parsed?): Parsed
 	local out: Parsed = into or { points = {}, offGrid = { A = {}, B = {} } }
-	local roles: { [number]: string } = {}
-	local seed: number? = nil
-	local touches: { any } = {}
-	local reads: { any } = {}
-	local attacks: { any } = {}
-	local misses: { any } = {}
-	local land: any = nil
+	local rally = HeatMapFeed.newRally()
 	for _, e in events do
-		local ev = e.ev
-		if ev == "header" then
-			seed = e.seed
-			for _, list in (e.teams or {}) :: { [string]: { any } } do
-				for _, b in list do
-					roles[b.id] = b.role
-				end
-			end
-		elseif ev == "rally" then
-			table.clear(touches)
-			table.clear(reads)
-			table.clear(attacks)
-			table.clear(misses)
-			land = nil
-		elseif ev == "touch" then
-			if e.accepted ~= false then
-				table.insert(touches, e)
-			end
-		elseif ev == "read" then
-			table.insert(reads, e)
-		elseif ev == "attack" then
-			table.insert(attacks, e)
-		elseif ev == "miss" then
-			table.insert(misses, e)
-		elseif ev == "land" then
-			land = e
-		elseif ev == "point" then
-			local winner: string = e.team
-			local conceder = other(winner)
-			local last = touches[#touches]
-			local hit: any = nil
-			for i = #touches, 1, -1 do
-				if touches[i].team == winner then
-					hit = touches[i]
-					break
-				end
-			end
-			local how: string
-			local inHalf = land ~= nil and e.reason == "In" and land.side == conceder
-			if inHalf and last and last.team == winner then
-				how = if last.serve
-					then "ace"
-					elseif last.kind == "Spike" then "spike"
-					elseif last.kind == "Feint" then "tip"
-					elseif last.kind == "Block" then "block"
-					else "free"
-			elseif inHalf and last then
-				how = "touched"
-			elseif inHalf then
-				how = "free"
-			elseif last and last.team == conceder then
-				how = if last.kind == "Block" then "blockout" else "error"
-			else
-				how = "fault"
-			end
-			local p: any =
-				{ team = conceder, how = how, seed = seed, frame = e.frame, depth = 0, lateral = 0 }
-			if hit then
-				p.hitterId = hit.who
-				p.role = roles[hit.who]
-				local cx, _, cz = xyz(hit.contact)
-				p.pin = HeatMapLog.pinOf(cx, cz, winner)
-				p.speed = hit.power
-				if land then
-					p.shot = if hit.serve then "serve" else HeatMapLog.shotOf(hit.kind, hit.contact, land.pos)
-					p.flight = land.t - hit.t
-				end
-				local attack: any = nil
-				for i = #attacks, 1, -1 do
-					local a = attacks[i]
-					if a.hitter == hit.who and a.t <= hit.t + 1e-6 then
-						attack = a
-						break
-					end
-				end
-				if attack and attack.t >= hit.t - 1e-6 then
-					p.blockers = attack.jumpers
-					if land and attack.defenders then
-						local best = math.huge
-						for _, d in attack.defenders :: { any } do
-							best = math.min(best, flatDist(d.pos, land.pos))
-						end
-						if best < math.huge then
-							p.nearest = best
-						end
-					end
-				end
-				local read: any = nil
-				for i = #reads, 1, -1 do
-					local r = reads[i]
-					if r.team == conceder and r.t <= hit.t + 1e-6 then
-						read = r
-						break
-					end
-				end
-				if read and read.cell and land then
-					p.readCell = read.cell
-					p.readDist = flatDist(read.cell, land.pos)
-				end
-			end
-			for i = #misses, 1, -1 do
-				local m = misses[i]
-				if m.team == conceder then
-					p.reachable = m.reachable
-					p.missReason = m.reason
-					p.studs = m.studs
-					break
-				end
-			end
-			if land then
-				local lx, _, lz = xyz(land.pos)
-				p.depth, p.lateral = HeatMap.toFrame(lx, lz, conceder)
-			end
-			p.gridded = inHalf and HeatMapLog.GRID_HOWS[how] == true
+		local p = HeatMapFeed.event(rally, e)
+		if p then
 			if not p.gridded then
-				local t = out.offGrid[conceder]
+				local t = out.offGrid[p.team]
+				local how = p.how or "?"
 				t[how] = (t[how] or 0) + 1
 			end
 			table.insert(out.points, p)
@@ -211,17 +44,7 @@ end
 function HeatMapLog.maps(parsed: Parsed, cell: number?): { [string]: HeatMap.Map }
 	local maps = { A = HeatMap.new(cell), B = HeatMap.new(cell) }
 	for _, p in parsed.points do
-		local q: any = p
-		if q.gridded then
-			local map = maps[p.team]
-			if q.readCell then
-				local rx, _, rz = xyz(q.readCell)
-				local rr, rc = HeatMap.cellOf(map, HeatMap.toFrame(rx, rz, p.team))
-				local lr, lc = HeatMap.cellOf(map, p.depth, p.lateral)
-				q.readSame = rr ~= nil and rr == lr and rc == lc
-			end
-			HeatMap.add(map, p)
-		end
+		HeatMapFeed.addTo(maps[p.team], p)
 	end
 	return maps
 end

@@ -125,6 +125,11 @@ function Net.RootReport(): UnreliableRemoteEvent
 	return getUnreliable("RootReport")
 end
 
+-- T-099 part 2: the team heat map (HeatMapService). The server sends a team's map only to that team's players.
+function Net.HeatMap(): RemoteEvent
+	return getRemote("HeatMap")
+end
+
 function Net.FaceRequest(): RemoteEvent
 	return getRemote("FaceRequest")
 end

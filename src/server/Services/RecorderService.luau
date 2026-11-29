@@ -13,6 +13,9 @@
 --   rotation {team, server}                               BotService.onLanded (side-out)
 -- Every event gets `frame` (server Heartbeat count since the header) and `t` (GameClock game time).
 -- No DataStore, no network traffic; Studio only and only with Config.Debug.RecordMatches.
+-- T-099 part 2: taps (RecorderService:Tap) get every header and event in every place, recording or not (HeatMapService
+-- builds the team heat maps from them). Wants() = someone takes events: the emitters' "only while recording" guards
+-- for events a tap needs (BotService's accepted touch) ask it instead of IsRecording.
 --
 -- Debug bridge (Studio only): ServerStorage.NetDebug.RecorderDump (BindableFunction (op?) -> any):
 --   ()  / "dump"   -> the whole log as text (MatchLog.join: one JSON line per event, header first)
@@ -37,6 +40,7 @@ local active = false
 local frame = 0
 local full = false
 local teamResolver: ((userId: number?) -> string?)? = nil
+local taps: { (fields: { [string]: any }) -> () } = {}
 
 local function enabled(): boolean
 	return Config.Debug.RecordMatches == true and RunService:IsStudio()
@@ -44,6 +48,26 @@ end
 
 function RecorderService:IsRecording(): boolean
 	return active
+end
+
+-- T-099 part 2: `fn` gets every header (Begin) and event (Emit, with ev / frame / t set) from now on, recording or
+-- not, in Studio and live. It must not change the table. An error in a tap is warned and doesn't stop the emitter.
+function RecorderService:Tap(fn: (fields: { [string]: any }) -> ())
+	table.insert(taps, fn)
+end
+
+-- Does anything take events (recording, or a tap)?
+function RecorderService:Wants(): boolean
+	return active or #taps > 0
+end
+
+local function tap(fields: { [string]: any })
+	for _, fn in taps do
+		local ok, err = pcall(fn :: any, fields) -- (any: luau-lsp reads a no-result fn as no pcall results)
+		if not ok then
+			warn(`[NET] Recorder tap failed on {tostring(fields.ev)}: {err}`)
+		end
+	end
 end
 
 -- BotService: who plays for which team (rejections and freezes only carry a UserId).
@@ -58,16 +82,18 @@ end
 
 -- A new match (Bots mode on): one header line, then events until Stop. A running match is closed first.
 function RecorderService:Begin(header: { [string]: any })
-	if not enabled() then
-		return
-	end
 	local h = table.clone(header)
 	h.ev = "header"
+	if not enabled() then
+		tap(h)
+		return
+	end
 	h.version = MatchLog.VERSION
 	h.sha = h.sha or "studio"
 	h.configHash = MatchLog.configHash(Config)
 	h.fps = 0 -- variable: Heartbeat frames
 	h.rig = h.rig or "T062"
+	tap(h)
 	frame = 0
 	active = true
 	if #lines < MAX_LINES then
@@ -81,6 +107,13 @@ end
 
 -- One event (frame + game time added). No-op unless a match is recording.
 function RecorderService:Emit(ev: string, fields: { [string]: any })
+	if not active and #taps == 0 then
+		return
+	end
+	fields.ev = ev
+	fields.frame = frame
+	fields.t = GameClock.now()
+	tap(fields)
 	if not active then
 		return
 	end
@@ -91,9 +124,6 @@ function RecorderService:Emit(ev: string, fields: { [string]: any })
 		end
 		return
 	end
-	fields.ev = ev
-	fields.frame = frame
-	fields.t = GameClock.now()
 	table.insert(lines, MatchLog.encode(fields))
 end
 

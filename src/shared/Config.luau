@@ -491,6 +491,8 @@ local Config = {
 		RootReportSpeedMargin = 1.25, -- R-064 TUNE, x the fastest move (sprint / dive lunge sideways, the highest jump's take-off speed vertically)
 		RootReportMaxFails = 6, -- R-064, trust / plausibility failures in a row before the player falls back to the server root (0.1 s at 60 Hz)
 		UnreliableMaxBytes = 900, -- R-067, bytes: Roblox drops an UnreliableRemoteEvent message over this (docs: ~900); NetNames.payloadBytes must stay under it
+		HeatMapCell = 10, -- T-099 part 2, studs: the in-game team heat map's cell (HeatMapService's book; tools/heatmap takes its own cell argument)
+		HeatMapRequestInterval = 0.5, -- T-099 part 2, s: a player's HeatMap requests closer together than this are dropped
 		MaxRootStep = 6, -- R-051 TUNE, studs: a root move larger than this inside one frame / one server sweep is a teleport, and the body-relative sweep (TouchMath.bodySegment) ignores it (jump launch at 30 fps ~ 2.4, sprint 0.8)
 	},
 

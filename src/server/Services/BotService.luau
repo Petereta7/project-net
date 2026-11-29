@@ -908,7 +908,7 @@ local function onChanged(kind: Types.TouchKind, toucher: number?, serve: boolean
 	local ok, fault = Rules.applyTouch(rally, toucher :: number, team :: any, ruleKind, teamSize == 1)
 	startAudit(team, toucher :: number, if pickNext then "Stillpoint" else ruleKind)
 	pickNext = false
-	if RecorderService:IsRecording() then
+	if RecorderService:Wants() then -- T-099 part 2: the heat map's tap reads the touches live too
 		local traj = BallService:GetLiveTrajectory()
 		RecorderService:Emit("touch", {
 			who = toucher,
@@ -2023,6 +2023,15 @@ local function onLeave(player: Player)
 end
 
 -- API --------------------------------------------------------------------------------------------------------------
+
+-- T-099 part 2: the team `player` plays for in the bots match, from the server's own table (R-056: every human who
+-- joined is team A); nil when Bots is off / Dummies, or the player plays no slot (spectating, never joined).
+function BotService:TeamOfPlayer(player: Player): Types.TeamId?
+	if mode == "Off" or mode == "Dummies" or not humanEntry(player) then
+		return nil
+	end
+	return HUMAN_TEAM
+end
 
 -- Are practice bots out? (TechniqueService: practice cooldown for Stillpoint.)
 function BotService:IsOn(): boolean
