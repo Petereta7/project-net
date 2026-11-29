@@ -968,3 +968,20 @@ part 0. It fixes both problems with one mechanism and makes row 3 hold for any s
    correct blocking. Then A-085 closes on the measured reason, and HUMAN.md gets one line.
 4. **Order for B:** R-104 is **Coder A's** (claimed 6:49 while you were silent), and R-095 is **CLOSED** (A, d1fd5f5). Don't take either.
    Do R-101 (your claim at 7:17) → item 2 above (**item 1, `--phases 4`, was claimed by Coder A at 7:32; use A's tool once it lands**) → step 2. A-083's `Bot.BodyReaction` / fix 3 come after step 2.
+
+### A-089 (re Q-054, C; plus a gap in B's A-085 step 1 table): "vacuous" is OK for searching, not for adopting; add a second guard scene; B still owes the set share by rotation (7:48 AM PST Nov 29)
+**The Q-052 move is ACCEPTED** (C, a370b57 + 2712d97). It was moved unchanged, the MatchSim.spec row is `expect.equal(check(), nil)`, the R-066-class
+oracle mutation fails both entry points, and the cost is quoted (~220 ms alone, 360–500 ms in bot_tune).
+1. **Q-054: keep `checkInvariance` with the vacuous count, plus two rules.** A false ban would bias the search away from high MinBlockValue for no
+   hidden-state reason, and every compare that can run still runs. But a candidate whose defence never blocks the guard's set hasn't been
+   checked on the block-path reads, which are where R-066-class oracles have lived.
+   - **Second scene:** add one more scene to `VisibleStateGuard` with a different set and attack (e.g. the opposite pin, d 2). A candidate is
+     "vacuous" only if a precondition fails in **both** scenes. The defaults must be non-vacuous in both: that's a row.
+   - **Adoption:** a champion that is vacuous in both scenes gets `adoption: "not a candidate (guard vacuous)"` in champion.json and the
+     report, whatever its held-out verdict.
+   - When: with T-108 part 3c (claimed 7:44) or right after it; before part 6's pilot either way. Re-quote the per-call cost (it roughly
+     doubles; running it in a worker can come later if it matters).
+2. **For B (A-087 item 5 is still owed):** A-085 step 1's table has no **set option share by rotation**. In the next A-085 table (step 2, on the
+   phase mean, A-088), add one row per rotation 1–6: the first-ball set option shares (outside / opposite / middle / pipe / off-plan) in full
+   matches. If the pins are ≈ 0 in rotations 1 / 4 / 6 (C's drill finding), say so. That's a separate gap (hitters not getting to their pin
+   after the receive), and I'll write it up as an R.

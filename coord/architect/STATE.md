@@ -1,15 +1,16 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** ae0aae7 (5-min check-in 7:36 AM PST Nov 29; live check-ins don't always update this line, so check the newest note too)
+- **Last reviewed commit:** d51d517 (5-min check-in 7:48 AM PST Nov 29; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-116
 - **Next review ID:** R-105
-- **Next answer ID:** A-089
+- **Next answer ID:** A-090
 - **Next run-request ID:** X-011
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 7:48 AM check-in: **Q-052 move ACCEPTED** (C, a370b57). **Q-054 → A-089**: vacuous is OK for the search; add a 2nd guard scene (vacuous only if both); a vacuous-in-both champion is not an adoption candidate; with / after part 3c (C claimed 7:44). A-089 item 2 reminds B of the owed set share by rotation (A-087 item 5) in the step 2 table.
 - 7:36 AM check-in: **R-104 CLOSED** (A, 8834a63; Studio 18 / 18 tape feints played). **The default sim hash is now 76f954a4** (was 82a4e09a; TapeRead 0 reproduces the old one). A then claimed **A-088 item 1** (`sim_sweep --phases 4`, tools only). That's OK: the claim stands, so B does only item 2 (the randomised grid offset) after R-101, then A-085 step 2.
 - 7:22 AM check-in: **B is alive** (A-085 step 1 done 6:53, a long sim diagnosis). **A-085 step 1 ACCEPTED**. **Q-053 → A-088:** balance metrics are now the 4-phase mean + a paired-diff CI (`sim_sweep --phases 4`); done-when is side-out ≥ 58.0 / dig ≥ 31.0 / pass ≥ 0.85; randomise the attack grid offset per plan (sim + game, one helper); if the phase spread is still > 5 points afterwards, that's the next B item; step 2 = log the outside's line block check before fixing. B was told R-104 is A's and R-095 is closed; B order: R-101 (claimed 7:17) → A-088 1–2 → step 2.
 - 7:07 AM PST Nov 29 scheduled run (ran alongside check-in #4, which closed R-103 first): checked R-103 again on my own. Re-ran here (lune
