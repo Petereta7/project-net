@@ -276,7 +276,7 @@
   4. Extend part 1c's source lint: no bot file uses `BlockView.pos` / a blocker root as a box position without `blockCentre`.
 - **Who:** lane B, small. Fold it into the part 1c shape-switch follow-up (after C's part 1b) or do it with A-077 item 2 (that item already
   re-models the post-block box). No Studio row.
-- **Status:** OPEN
+- **Status:** CLOSED (6:52 AM PST Nov 29). Fixed by Coder A @ 4c7aa8e (CI 766 green; BotHitboxReads re-run here, passes). `BotBrain.blockCentre` = blockRoot's inverse (+ right × BoxSide, right = netFacing × up, the same as TouchMath.blockBox). Every BlockView (commitDefence's at-net view, BotDriver's commit blocking, BotService's parity copy) carries the box centre, and a source lint keeps it that way. BoxSide 0 returns the root itself (bit-identical). A lean isn't in the view: that's documented, and the view is made before the in-air lean choice.
 
 ### R-091 — minor (spot-check ServeService, 1:20 AM PST Nov 29 scheduled run; class C remote arguments) — a client can fill `onToss`'s private `waitStart` parameter
 - **Where:** `src/server/Services/ServeService.luau:176` (`onToss(player, payload, waitStart: number?)`) and `:281`
