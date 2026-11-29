@@ -207,3 +207,9 @@
   body tilts 25° that way at once and comes back upright the moment you let go (or land). The glide along the net still works the same.
   The leaned block reaches ~1.8 studs further to that side at the top, and the ball still leaves the way an upright block sends it.
   Does the instant 25° lean feel right? (Other players don't see your lean drawn yet; that's a small follow-up.)
+
+- [ ] **Protect `main` (2 min, T-113, 10:45 PM Nov 28):** GitHub → your repo → Settings → Rules → Rulesets (or Branches) → New rule for `main`:
+  tick "Require a pull request before merging" and "Require status checks to pass" (CI). Leave yourself able to bypass, so the coders (which
+  push as your account) keep working. Outside helpers then have to send a pull request that you approve.
+- [ ] **If Coder C asks (T-112):** in a terminal on your laptop run `gh auth login` once (GitHub CLI), so the coders can start simulation runs
+  on GitHub's free computers.
