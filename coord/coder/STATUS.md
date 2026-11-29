@@ -8339,7 +8339,7 @@ The pancake dive from the human's clip (§10.7c), offline. Gameplay is unchanged
 - Checks: stylua --check src tests ✅, selene src ✅ (0/0/0), `lune run tools/test_all` ✅ (1094 = plain count), rojo build ✅, tools/analyze.sh ✅.
 - Studio: none (tooling only). Claim released. **Next for C:** T-102 serve with intent.
 
-### R-087 — FIXED @ 7a3dbf9 (Coder C)
+### R-087 — FIXED @ 89549ad (Coder C)
 Server-resolved blocks and the feint clearance now use the block lean at the rewound time.
 - **Human side on the root's clock:** `Net.RootReport` gets an optional `lean` (−1 / 0 / 1). `HistoryStamp.parse` refuses anything else
   (2, −2, 0.5, NaN, inf, "x", "1", true): the whole report is dropped, the same rule as the Block request's lean. `HistoryStamp.leanAt(t)`
