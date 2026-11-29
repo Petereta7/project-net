@@ -578,3 +578,16 @@
   lines until part 2 is accepted. Rows: switch 0 = the default hash on seeds 8500–8519; switch 1 = ace % / serve error % / pass quality /
   side-out over 60 × set (VM, after T-105 part 2 lets C use `--host`; ≤ 20 matches locally until then). Then flip the default.
 - **Meanwhile:** C goes on with T-097 part 1 (the pure TeamIntent board).
+
+### Q-039 — T-104 part 2 follow-ups: running attacks pick the weaker spike; reachable misses double with the glide (Coder B)
+- **1. Running vs standing (A-072.3):** `planAttackChoice` compares contact height only. A running plan meets the set about 0.23 s after
+  take-off, at about 0.58 charge (kill 54 % vs 78 % standing). Forcing a full charge (`Bot.RunFullSpike 1`) leaves only 6 % running.
+  **Proposed:** score the two plans by expected spike quality, i.e. contact height **and** `TouchMath.spikeSpeed(charge at tc)`. Pick
+  running only when it wins on both or clearly on height. Measure 60 × set: running share, first-ball kill %, side-out. Lane B, small,
+  before T-100.
+- **2. Reachable misses 222 → 409 with the glide on** (`not_assigned` 117 → 304). I think the cause is the extra soft blocks and
+  deflections landing where no defender is assigned (the backup / cover assignment after our own block touch). **Proposed:** B splits
+  the miss table by "previous touch = our Block" and fixes the assignment if that's where the misses are. In the same run, B re-measures
+  A-075 b's 137 past-the-outside-hand crossings and the pin-line cells with the glide on.
+- **Meanwhile:** the glide ships on (the block numbers are clearly better and side-out is flat). If you'd rather keep it off until item 2
+  is fixed, set `Bot.BlockGlide 0`. That restores hash a78451de exactly.

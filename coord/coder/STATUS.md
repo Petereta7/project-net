@@ -8845,3 +8845,45 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
 - **Not done (refused):** adding `Bash(gh workflow:*)` to `.claude/settings.json` (spec item 5). The edit was refused as a permissions
   change. The human adds it (HUMAN.md).
 - **Next for C:** T-102 part 2 (serve call sites), then T-113.
+
+### T-104 part 2 — DONE @ 3d85cf2 (block glide + lean ON by default; R-089 FIXED by the assert route; A-072.3 / .4 answered) (Coder B)
+- **Built earlier in part 2a** (a49838f + 84d7b56): the block glide + lean (GDD 3.7) as a situational choice (`BotDriver.glideSide` /
+  `steerAir` / in-air re-reads `airReaim`), Z-only drift with part 0's measured air control, the lean through `TouchMath.blockBox`, and the
+  glide in the Stillpoint freeze payload (`glideView`, `parseSteer`).
+- **This commit:** `Bot.BlockGlide` **0 → 1** (default) by the sweep below. New TUNE `Bot.RunFullSpike` (0 default; the A-072.3 probe).
+  `tools/sideout_split` splits side-out into first-ball / transition with per-attack kill %. New `tools/glide_timing` (R-089 evidence).
+- **Sweep (local, 10 workers, seeds 8500–8559, set, 60 fps, afd7d5c + this diff; code commit was 1f87283 before the rebase onto C's T-112):**
+
+  | arm | hash | side-out | kill | stuff | block touch | dig | Stillpoint → point | reachable misses | inv. fails |
+  |---|---|---|---|---|---|---|---|---|---|
+  | glide off (= old default) | a78451de | 57.1 % | 64.4 % | 2.9 % | 7.1 % | 32.8 % | 1079 → 89.9 % | 222 (5.5 % of attacks) | 0 |
+  | **glide on (new default)** | **bb7a0293** | 56.9 % | 62.8 % | 8.1 % | 14.1 % | 29.1 % | 1056 → 92.0 % | 409 (10.8 %) | 0 |
+
+  The off arm reproduces the old default hash and the on arm reproduces 84d7b56's glide arm hash, so nothing merged since then changed the sim.
+  0 rejected touches in both arms. Glides: 700 in-air changes (−1 369, square 100, +1 231). Running share of attacks 97.6 %, contact Y
+  17.34 running / 16.73 standing, 0.23 stamina empties per match.
+- **Watch item:** reachable missed balls go up from 222 to 409, almost all `not_assigned` (304). My guess is that the extra soft blocks
+  (168 → 227) and deflections land where no defender is assigned. I haven't checked this yet → **Q-039**.
+- **Not measured (A-075 b):** the 137 past-the-outside-hand crossings and the pin-line cells with the glide on. The 9d diagnostic run
+  wasn't repeated. It is owed and is listed in Q-039.
+- **A-072.4 (where side-out went, 61.8 → 57.1):** it is **first-ball**, not errors or stamina. Running off (`RunAttack 0`, e9455906):
+  first-ball 55.9 % + transition 5.9 %, first-ball clean kill 53.0 %. Running on (a78451de): 52.7 % + 4.3 %, first-ball clean kill 49.9 %.
+  Attacking-team errors are 0 in every arm. Stamina empties are 0.28 per match, too few to explain it.
+- **A-072.3 (why it happens):** a running hitter meets the set on the rising branch about 0.23 s after take-off, at about 0.58 charge.
+  Kill % is 54.2 running vs 77.6 standing. The probe `Bot.RunFullSpike 1` (contact ≥ `Spike.ChargeTime` after take-off; RunAttack row)
+  drops running attacks to 6.1 % (12 matches, ef8262b7), with side-out 61.2 % ≈ the old play. So the planner's running-vs-standing
+  choice (`planAttackChoice`, by contact height only, `Bot.RunTie`) is picking the weaker attack. The probe ships **off**, and the fix is
+  proposed in Q-039. Stillpoint use (597 → 1079) rises with the same cause: the lower-charge running spikes have less margin. That is a
+  real reason, not a read bug.
+- **R-089 FIXED @ 3d85cf2 (by the review's allowed alternative):** `steerAir`'s lean acts at the press (`from` = the press time), so
+  at any freeze every entry already in the arc has `from ≤ t − t0`. The freeze-time lean `glideView` sends is the lean the arc keeps for
+  the rest of the flight unless there is a new press. New row "R-089: the freeze-time lean is the arc's lean …". Mutation-checked: the lean
+  at the move (`from` + AirInputDelay) fails it plus 2 existing rows; I reverted it. The sweep shows **0 of 700** in-air side changes after
+  the opposing hitter's contact. 24 changes in 11 of 1056 freezes come *between the unfreeze and the contact*. Those are new re-reads made
+  after the freeze, the same as a human pressing A / D after it, so no payload can carry them. I didn't add a side schedule to the payload,
+  because there is never a pending side to carry.
+- **Checks:** stylua ✓ | selene ✓ 0 warnings | rojo build ✓ | `tools/analyze.sh` ✓ | `lune run tools/test_all` ✓ **PASS 1160 passed =
+  the plain count** (sweeps finished before the tests, rule 6b).
+- **Studio (owed, lane A):** Bots6 spectate, 20 attacks. Blockers glide along the net and lean toward the hitter's line (the remote lean
+  is drawn by T-109 part 3 via `setBlockLean`). Also check: no net faults, 0 new rejections, and part 1's running-hitter row.
+- **Claim released.**
