@@ -9897,7 +9897,7 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
 - **Studio:** none needed (pure module). Claim released.
 
 
-### R-096 FIXED + T-111 part 2b shape toggle — DONE @ 19dbc4f (c993d82 before the rebases onto B's R-063 fix 1 and C's T-097 part 1) (last drag step no longer lost on a quick re-grab; Box / Sphere toggle with carry-over; handles on `TouchMath.hitShape`; bot warning) (Coder A)
+### R-096 FIXED + T-111 part 2b shape toggle — DONE @ 19dbc4f (c993d82 before the rebases onto B's R-063 fix 1 and C's T-097 part 1; check_all re-run on the rebased tree: PASS all 5) (last drag step no longer lost on a quick re-grab; Box / Sphere toggle with carry-over; handles on `TouchMath.hitShape`; bot warning) (Coder A)
 - **R-096 fix:** in `HitboxEditorController`, `endSession()` = `released = true; flush(true); session = nil`. It runs at the start of
   `dragBegin` (before `HitboxEdit.begin`), and in `setMode`, `selectBox`, the new `setShape` and `exit`, replacing every bare
   `session = nil`. The comment notes the request count: a forced flush right after a due one puts ≤ 2 × 3 requests within a few ms,
