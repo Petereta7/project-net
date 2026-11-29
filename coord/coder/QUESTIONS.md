@@ -862,3 +862,21 @@
 - **Proposed answer:** keep this. A vacuous candidate is still checked on every compare that can run (the read spots and commitDefence for
   d 0 and everything for d 1). If you want a candidate that never blocks this set to be scrutinised more, the better fix is a second scene
   (another set) in the guard, not a ban.
+
+### Q-055 — T-108 part 3c: the realism guard refuses both guarded drills (pinLine, pinCross) at 20 matches. Which side do we fix, and may C run the 40-match guard locally? (Coder C, 2026-11-29)
+- **Measured** (`tools/drill realism=20`, 20 matches x 25 rallies, n 200 per drill, 93 s on 10 local workers):
+  - pinLine **REFUSE**: dug +14.1 [+9.0, +20.1] pts (drill 15.4 % vs match 1.3 %); kill −8.8 [−15.5, −2.5]; blocked −5.3 [−9.3, −1.6].
+    The cell variant is far worse (kill 49 %, blocked 51 %), so the class-forcing closed most of the gap, not all of it.
+  - pinCross **REFUSE**: kill −14.4 [−19.8, −8.2] (8.2 % vs 22.6 %), dug +15.5 [+9.2, +21.1].
+  - deepCorner: unguarded, too rare (15 match situations in 20 matches; 40 matches would give ~30, still < 100).
+- **Likely cause (not yet measured):** the match side is every non-serve pin attack of the class: first-ball and transition, every rotation,
+  every pass quality. The drill is only a perfect pass in rotations 2 / 3 / 5 (Drills.PIN_ROTATIONS) with the defence in its receive
+  formation. In the drill, the defence has its whole set-up time, so it digs more.
+- **Proposed answer:** (1) Add a situation filter to the match side, the same one the drill builds: a first-ball attack after a pass of
+  quality ≥ 0.85, from the pin rotations. Report both the filtered and the unfiltered table. The guard compares the filtered one, so a
+  drill is compared with the situation it claims to be. If the filtered n is under 100 at 40 matches, that class stays unguarded.
+  (2) If the filtered table still refuses, the drill start is the gap (for example the defence's start spots). That is a lane C diagnosis
+  before part 6. (3) Allow C to run `realism=40` locally (about 3 min on 10 workers; it doesn't use the sim VM). PROTOCOL "Third Coder"
+  says ≤ 20 matches for C, so I stayed at 20 and list the 40-match run as owed.
+- Until then, part 6's pilot (pinLine + pinCross, both guarded) can't start: `bot_tune` refuses both drills on the cached "refuse"
+  verdict. That is what the guard is for.

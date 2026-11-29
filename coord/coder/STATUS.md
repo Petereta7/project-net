@@ -10963,3 +10963,50 @@ slightly early, and gameplay doesn't change.
   note), `test_all: PASS 1370 passed = the plain count`, rojo ok, **PASS all 5**. Fingerprint 6a2ad8d21e54.
 - **Next for C:** T-108 part 3c (A-087 items 1–2: class-forced drills, Newcombe CI realism guard, cached verdicts) → part 5 → part 6 pilot.
 - Studio: none (offline). Claim released.
+
+### T-108 part 3c — DONE @ 9b12750 (A-087 items 1–2: class-forced drills + the Newcombe realism guard; both guarded drills currently REFUSE → Q-055) (Coder C)
+- **Item 1, class drills** (`tests/Drills.luau`, `tests/MatchSim.luau` serverSpike hook, allowed by T-108): pinLine / pinCross / deepCorner
+  now force the **class**, not a cell. `DrillAttack.inClass` (set by Drills.build for `Drills.GUARDED`): at the forced pin attack the sim scans
+  the hitter's own `BotBrain.targets` list (its ranking, the same `BotBrain.defenders` view; it skips covered paths like attackAim, unless
+  `aimIgnoresBlock`) and takes the first cell whose path `Drills.shotOf` calls the drill's class. No stream draws, so the bot's own aim still
+  draws as before. **No open cell of the class** → `classDenied = true`, `forced = false`, the hitter keeps its own aim, and the drill **plays on and
+  scores** (`Result.classDenied`; void only when the attack isn't the drill's situation at all, e.g. a middle attack). tools/drill prints
+  the `classDenied` count per drill. Part 3b's cell drills are kept as `pinLineCell` / `pinCrossCell` / `deepCornerCell`, appended to `LIBRARY`,
+  so the old names keep their keys / builder streams. Full matches are untouched (no `sim.drill`): the default sim hash is unchanged (the
+  MatchSim hash rows pass).
+- **Unguarded** (`Drills.UNGUARDED`, with reasons): tip (bots never feint in matches; T-101) and the three `*Cell` drills. New run-file key
+  **`"unguarded": [...]`** (BotTune.validate: a list of the run's own attack drills, no repeats; default []). `tools/bot_tune` refuses an
+  unguarded drill that isn't listed. The held-out report marks unguarded drills with `*` (and has a legend).
+- **Item 2, the guard** (new `tests/DrillRealism.luau`): `Paired.wilson` + `Paired.newcombe` (method 10). Per guarded drill:
+  forced runs only (classDenied runs reported, not compared) vs the match situations of the same class (`Drills.situations`, the same classifier).
+  For kill / blocked / dug: point difference + the 95 % CI. **refuse** if any CI lies entirely outside ±5; **unguarded: too rare** if
+  match n < 100. The *Cell variant's rate is shown as a reference column only.
+  `tools/drill realism=N [n=200] [rallies=25] [workers=K]` runs the matches + drills (+ cell variants) on local Lune workers
+  (`--realism-worker`), prints the table, and writes `.cache/drills/realism.json` = { version, fingerprint (CommitGuard.currentFingerprint,
+  the check_all key), matches, rallies, n, seed, verdicts }. If the tree changed during the run, it writes no cache. `DrillRealism.gate`, called
+  by `tools/bot_tune` before it starts (also on `--resume`), refuses a guarded drill whose verdict is missing / another cache version /
+  stale (the fingerprint differs) / "refuse", or "unguarded" without listing. receive / outOfSystem have no guard (nothing class-forced;
+  the receive drill's forced serve zone isn't in A-087, so tell me if it should be).
+- **Measured, 20 matches** (the lane C local cap; 93 s on 10 workers; seeds 1..20, n 200, on this tree, fingerprint f43a1e5e7ae9):
+  - pinLine **REFUSE**: kill match 92.3 / drill 83.5 % (−8.8 [−15.5, −2.5]), blocked 6.4 / 1.1 (−5.3 [−9.3, −1.6]), **dug 1.3 / 15.4
+    (+14.1 [+9.0, +20.1])**. classDenied 12 / 200 (6 %). The cell variant was kill 49 / blocked 51 %.
+  - pinCross **REFUSE**: **kill 22.6 / 8.2 (−14.4 [−19.8, −8.2])**, blocked 1.6 / 0.5, **dug 75.8 / 91.3 (+15.5 [+9.2, +21.1])**.
+    classDenied 0.
+  - deepCorner: unguarded, too rare (n 15).
+  - So the class forcing moved the drills a long way toward the matches, but the drill's defence still digs ~15 points more. Likely cause and
+    proposed fix in **Q-055** (filter the match side to the drill's own situation: first-ball, a good pass, the pin rotations). Ask (3) there: may C
+    run `realism=40` locally? Owed until then. **bot_tune now refuses tools/tune/smoke.json** (`pinLine: the realism guard refused it (… dug
+    +14.1 …)`), and part 6's pilot can't start. Checked by hand, along with an unlisted pinLineCell run (refused, no `.cache/tune` dir made).
+- **Rows** (tests/DrillRealism.spec, new, 6 fast + 2 slow): Newcombe vs A-087's hand values (40/100 vs 50/100 → [−23.2, +3.7]; 176/200 vs
+  184/200 → [−10.0, +2.0], ±0.05) + Wilson edges; 40 % vs 92 % → refuse (with the cell variant at 40 % too); 88 vs 92 at 200/200 → pass; n 60
+  → unguarded; only forced runs count; gate rows (missing / stale / no fingerprint / version / refuse not listable / too rare listed or not
+  / missing verdict / tip + *Cell need listing / receive no guard); BotTune.validate's `unguarded` rows; GUARDED ⊕ UNGUARDED = every attack
+  drill, inClass on class drills only. Slow: the class-shut drill (inClass → false) plays on and scores (≥ 4 / 6 classDenied, none void); the small
+  guard (4 matches × 4 rallies, 42 drill runs, 26 s): each forced drill run's own events give the same class and outcome through
+  `Drills.situations`, match n by class, cache-key round trip. Drills.spec's slow class row now allows classDenied runs.
+  - **Mutations (fail, restored):** (1) the verdict compares against the *Cell runs instead of the matches → the 92 / 40 row fails;
+    (2) classDenied scored as void → the class-shut row fails.
+- **Checks:** `lune run tools/check_all` on the committed tree: stylua ok, selene 0 / 0 / 0, analyze ok (only the old PlaceOwner deprecation note), `test_all: PASS 1388 passed = the plain count`, rojo ok, **PASS all 5** (399 s). Fingerprint f43a1e5e7ae9 (= the realism cache's).
+- **For B:** MatchSim.luau changed only inside the drill hook (`DrillAttack.inClass` / `classDenied`, the class branch in serverSpike).
+- **Next for C:** Q-055 (the match-side situation filter, then the 40-match guard if allowed) → part 5 → part 6 pilot (it needs a "pass").
+- Studio: none (offline). Claim released.
