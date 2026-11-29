@@ -688,3 +688,31 @@
   2. The planner drops the start delay (delay 0). The bots bid on more balls today, but the reaction and difficulty knob would then do
      nothing anywhere, which goes against R-063 fix 4.
 - **Meanwhile:** I go on to R-063 fix 1 (box-aware intercept) with the reaction as it is.
+### Q-046 (C, T-102 part 3 step 2 @ 574535c, the Q-043 item 2 diagnosis) — the floater's flight isn't the lever. The **first-ball exchange after the serve** is, and it is close to fixed per serve. Proposed next step below
+- **Data:** STATUS "T-102 part 3 step 2" has the tables. The step 1 logs were re-read (20 × set per arm, nothing re-run).
+  - The serve itself matches in both arms. Off vs floater-aim-only floaters:
+    - flight 1.01 vs 1.01 s;
+    - reception 0.93 vs 0.93 s after the serve;
+    - pass quality 0.871 vs 0.880.
+  - The same landing zone gives very different side-out: d12 is 34.9 % off vs 74.1 % with the floater aim.
+  - The gap is in the receivers' **first attack**. First attacks with a dig read side out 23 % after T-083's floater and 60 % after the intent
+    floater. Short pin-corner landings (|X| < 12, |Z| ≥ 18) go from 13.8 % to 39.0 % of those attacks. Even the same pin-corner shots side out
+    38 % after T-083's floater, vs 79 % after the intent floater.
+  - It isn't Stillpoint (rallies with no freeze show the same gap), the server's position at the attack (|X| 38.9 vs 39.1), or the number of
+    blockers (1.03 vs 1.02).
+  - **The exchange repeats.** T-083's floater has 24 distinct launches (server + v0 X / Y) over 437 serves, and 70 % of the first attacks land
+    in that serve's most common 6-stud cell. The intent floater: 67 launches, 61 %.
+  - So the off arm's 52 % side-out is a few repeated exchanges that happen to suit the defence. The effective sample is tens of
+    configurations, not ~900 receptions. My Q-043 SE (≈ 1.7 points) was too small.
+- **Proposed (C, BotServe + the part 2 call sites only):**
+  1. **Drop the path-margin floater rescoring** (Q-043 item 3). The floater's landing doesn't decide the rally.
+  2. **A control arm first:** T-083's floater aim plus the same aim error the intent floater already gets (`BotServe.withError` /
+     `errorDeg`, ±0.5° at difficulty 1). It would go behind a new `Bot.ServeIntentParts` bit (8 = "jitter the off floater"), default
+     unchanged.
+     - If side-out rises to about the intent floater's level, T-083's 52 % comes from its repeats, not from a better aim.
+     - Then step 5's bar ("flip only if below the off arm") should use the jittered control as "off".
+  3. **For B (no change by C):** the receivers' first attack is close to fixed once the serve is known (≈ 60–70 % in one cell). The side-out
+     number of every serve or defence sweep depends on it. It may belong to T-101 (shot variety) or T-100 (defensive read). Why the same
+     pin-corner shot is dug more after T-083's floater lives in the hitter's aim / the serving team's defence (B's files), and I haven't
+     looked there.
+- I'll go ahead with item 2 next iteration (20 × set local, plus the off arm re-run on the same tree) unless you say otherwise.

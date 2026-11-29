@@ -9474,3 +9474,56 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
   into the bump stance late, not 0.45 s early; 0 new rejections.
 - **Next for B:** R-063 fix 1 (box-aware intercept `BotBrain.receiveIntercept`), then the dive options, the reflex, commitDefence
   matching, keeping cover through the dig, and `prevOwner`. Claim released.
+### T-102 part 3 step 2 (Q-043 item 2: floater-aim diagnosis) — DONE @ 574535c; read-only tool, no behaviour change. The floater's flight doesn't explain the side-out; the first-ball exchange after it does, and it repeats → Q-046 (Coder C)
+- **New:** `tests/ServeSplit.luau` (pure, reads MatchLog events) + `tools/serve_split.luau`
+  (`lune run tools/serve_split <arm dir>... [--style floater|jump|all]`).
+  - One record per rally with a serve. The landing is the serve's own trajectory to the floor (Serve feel for a floater, Spike for a jump
+    serve).
+  - Per record:
+    - the serve: zone, launch pitch and aim pitch, flight time, height over the net;
+    - the receivers at the serve: the nearest receiver and the seam gap (both from the snap at the serve), a naive slack;
+    - the reception: the receiver (role, distance moved), its time, the pass quality (BotServe.onTouch's rule);
+    - the first-ball attack: attacker role, result (kill / error / block / dug) and landing (from its `digreach`).
+  - `ServeSplit.repeats`: how fixed the exchange is per serve.
+- **Data:** the step 1 logs (`.cache/t102p3/arm-*`, 20 × set each, seeds 1–20 @ 7847ab4's tree; not committed), read again. Floaters only
+  unless marked.
+
+  | | off | style only (1) | floater aim only (2) | jump aim only (4) | all on (7) |
+  |---|---|---|---|---|---|
+  | floater side-out | 40.3 % | — | 68.7 % | — | — |
+  | flight / reception after the serve | 1.01 / 0.93 s | | 1.01 / 0.93 s | | |
+  | pass quality | 0.871 | | 0.880 | | |
+  | first attacks with a dig read: side-out | 23.0 % | 23.0 % | 59.8 % | 23.5 % | — |
+  | … landing in the short pin corner (\|X\| < 12, \|Z\| ≥ 18) | 13.8 % | 12.4 % | 39.0 % | 15.2 % | 33.8 % |
+  | … side-out of those pin-corner shots | 37.8 % | 36.1 % | 78.8 % | 37.3 % | 72.3 % |
+  | distinct floater launches (server + v0 X / Y) | 24 | 24 | 67 | 23 | — |
+  | first attacks in their serve's most common 6-stud cell | 70 % | 69 % | 61 % | 68 % | — |
+
+  - **Zone:** d12 (mid, one side) = 34.9 % side-out off vs 74.1 % with the floater aim. Same zone, same pass quality (0.857 / 0.850).
+  - **Ruled out:**
+    - Stillpoint: freezes before the first attack occur in both arms at about the same rate, and the no-freeze rallies show the same gap
+      (23.0 vs 59.8 %).
+    - The server's position at the attack: |X| 38.9 vs 39.1.
+    - Blockers up: 1.03 vs 1.02.
+    - The attack itself: contact height 17.1 vs 17.3, power 112.9 vs 114.4, running share 0.75 vs 0.74, set height and timing equal.
+  - **Reading:** the floater aim changes which near-fixed first-ball exchange follows the serve, not how hard the serve is to pass. The off
+    arm's low side-out is a few repeated exchanges that suit the defence. The effective sample is tens of configurations, so Q-043's
+    ≈ 1.7-point SE was too small.
+  - Aside: jump-serve groups are near-singletons (each jump aim is its own launch), so `repeats` only means something for floaters.
+  - The Python probes I used along the way (server position, freeze split, attack means) aren't committed. The pin-corner split, the
+    first-ball result and the repeat measure are all in the Luau tool.
+- **Rows** (tests/ServeSplit.spec, 6, all fast):
+  - the landing / flight / zone equal `Trajectory.landing` of the logged launch;
+  - receiver, moved, nearest, seam gap;
+  - the pass is read at the next receiving touch, not at the reception;
+  - kill / dug / block, and no first attack once the serving team plays the ball;
+  - ace vs serve error;
+  - split / lines / repeats;
+  - a real 4-rally MatchSim log.
+  - **Mutations (each fails ≥ 1 row):** pass read at the reception; ace flipped; block counted as dug; no drag on the landing; the pin-corner
+    bound moved to 30; the repeat key ignores the launch.
+- **Checks (`lune run tools/check_all`):** stylua ✅ · selene 0 / 0 ✅ · analyze ✅ (only the old PlaceOwner warning) · test_all **PASS
+  1227 / 1227** (wall 216 s) · rojo ✅ · `PASS: all 5 checks`.
+- **Studio:** none (a read-only tool).
+- **Next for C:** Q-046 item 2, a control arm (T-083's floater with the intent floater's ±0.5° aim error, a new `Bot.ServeIntentParts` bit,
+  default unchanged), unless the Architect redirects. (The rest of T-111 part 1 was claimed by A at c504649.)
