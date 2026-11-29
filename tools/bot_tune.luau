@@ -8,7 +8,8 @@
 --         state.json      the whole tuner state after the last finished generation (exact; --resume continues from it)
 --         history.txt     one line per generation: best / mean fitness (paired gain vs defaults), defaults' score, out
 --         champion.json   the best qualified set so far ({ path: value }), with its fitness and generation
---         report.txt      the held-out report (champion vs defaults per drill, 95 % CI) + the run hash
+--         report.txt      the held-out report (champion vs defaults per drill, 95 % CI), the full-match checks and the
+--                         held-out full matches (when the run file has `fullMatch`, part 4b) + the run hash
 --       A finished run (generations reached) only re-writes the report. Without --resume an existing state is refused.
 --   lune run tools/bot_tune --report <name> [--workers N]
 --       the held-out report for a saved run.
@@ -164,6 +165,29 @@ local function evalMany(dir: string): BotTune.EvalMany
 	end
 end
 
+-- One line for a full-match check (part 4b) or a held-out match comparison.
+local function checkLine(c: BotTune.CheckRecord): string
+	local a, d = c.candidate, c.defaults
+	return string.format(
+		"point share %+.4f [%+.4f, %+.4f] over %d matches; side-out %.1f vs %.1f %%, kill %.1f vs %.1f %%, dig %.1f vs %.1f %%; rejects %d vs %d, reachable misses %d vs %d%s",
+		c.gain.mean,
+		c.gain.lo,
+		c.gain.hi,
+		c.gain.n,
+		a.sideOut,
+		d.sideOut,
+		a.kill,
+		d.kill,
+		a.dig,
+		d.dig,
+		c.rejects[1],
+		c.rejects[2],
+		c.misses[1],
+		c.misses[2],
+		if c.disqualify then `  BANNED: {c.disqualify}` else ""
+	)
+end
+
 -- Report -------------------------------------------------------------------------------------------------------------
 local function writeReport(dir: string, st: BotTune.State)
 	local run = st.run
@@ -191,12 +215,33 @@ local function writeReport(dir: string, st: BotTune.State)
 			)
 		)
 	end
+	local full = run.fullMatch
+	if full then
+		table.insert(lines, "")
+		table.insert(
+			lines,
+			`full-match checks (every {full.every} generations, {full.matches} matches of {full.rallies} rallies, champion's team A / B alternating; candidate's team vs the same team at the defaults):`
+		)
+		if #st.checks == 0 then
+			table.insert(lines, "  none yet")
+		end
+		for _, c in st.checks do
+			table.insert(
+				lines,
+				`  after gen {c.generation} (champion of gen {c.champion.generation}): {checkLine(c)}`
+			)
+		end
+	end
 	local champ = st.champion
 	table.insert(lines, "")
 	if not champ then
 		table.insert(lines, "no qualified candidate yet")
 	else
 		local parts = {}
+		local lastCheck = st.checks[#st.checks]
+		local checked = lastCheck ~= nil
+			and lastCheck.disqualify == nil
+			and BotParams.encode(lastCheck.champion.set) == BotParams.encode(champ.set)
 		for _, p in run.params do
 			local def = (BotParams.param(p) :: BotParams.Param).default
 			table.insert(parts, string.format("%s %.4g (default %.4g)", p, champ.set[p], def))
@@ -204,9 +249,13 @@ local function writeReport(dir: string, st: BotTune.State)
 		table.insert(
 			lines,
 			string.format(
-				"champion (gen %d, training gain %+.4f): %s",
+				"champion (gen %d, training gain %+.4f%s): %s",
 				champ.generation,
 				champ.fitness,
+				if full == nil
+					then ""
+					elseif checked then ", passed its full-match check"
+					else ", NOT full-match checked yet",
 				table.concat(parts, "; ")
 			)
 		)
@@ -259,6 +308,27 @@ local function writeReport(dir: string, st: BotTune.State)
 					base.misses
 				)
 			)
+		end
+		if full and full.heldOut > 0 then
+			local minst = BotTune.matchInstances(run, 1, true)
+			local t1 = nowMs()
+			local mev = evalMany(dir)({ champ.set, {} }, minst)
+			if mev[2].invariant then
+				table.insert(lines, `the defaults failed a held-out full match: {mev[2].invariant}`)
+			else
+				local c = BotTune.matchCompare(run, st.es.generation, champ, mev[1], mev[2], minst)
+				table.insert(
+					lines,
+					string.format(
+						"held-out full matches (seed %d, %d x %d rallies, %.1f s): %s",
+						run.seed + BotTune.MATCH_SALT + BotTune.HELD_OUT_SALT,
+						#minst,
+						full.rallies,
+						(nowMs() - t1) / 1000,
+						checkLine(c)
+					)
+				)
+			end
 		end
 	end
 	table.insert(lines, "")
@@ -334,6 +404,7 @@ print(
 )
 while st.es.generation < target do
 	local t0 = nowMs()
+	local nChecks = #st.checks
 	local rec = BotTune.step(st, evalMany(dir))
 	save(dir, st)
 	local line = string.format(
@@ -349,6 +420,11 @@ while st.es.generation < target do
 	print(line)
 	for _, r in rec.reasons do
 		print(`    out {r}`)
+	end
+	local c = st.checks[nChecks + 1]
+	if c then
+		line ..= `\n    full-match check: {checkLine(c)}`
+		print(`    full-match check: {checkLine(c)}`)
 	end
 	fs.writeFile(
 		`{dir}/history.txt`,

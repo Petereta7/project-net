@@ -13,11 +13,18 @@
 --   * resume: 3 generations, a JSON round trip of the state, 3 more = 6 uninterrupted (the run hash and the champion);
 --   * (slow) on real drills: the defaults' empty set = BotParams.defaults() on the scored team (the same scores), and a
 --     tiny real generation gives the same hash twice.
+--   * part 4b, the full-match check: the run file's fullMatch block (refusals, defaults); match instances are
+--     deterministic, alternate the candidate's team, are new per check and held out on another seed; per-team counts
+--     follow MatchRecord.summarise's kill / dig rules (a synthetic rally list, and A + B = summarise on a real match);
+--     the check bans a failing champion and goes back to the last passed one, runs every K generations, never
+--     re-crowns a banned set; resume with checks = uninterrupted. Mutations (by hand, STATUS): no ban -> the "goes
+--     back" row fails; a dig counted on the last touch -> the counts rows fail.
 
 local serde = require("@lune/serde")
 local BotParams = require("./BotParams")
 local BotTune = require("./BotTune")
 local Drills = require("./Drills")
+local MatchRecord = require("./MatchRecord")
 local expect = require("./expect")
 
 local function baseRun(extra: { [string]: any }?): { [string]: any }
@@ -313,6 +320,246 @@ return function(test)
 				return BotTune.hash(st)
 			end
 			expect.equal(once(), once(), "same run, same hash")
+		end,
+		{ slow = true }
+	)
+
+	-- T-108 part 4b: the full-match check -------------------------------------------------------------------------
+
+	test("full match: run file block validated, defaults filled", function()
+		local run = valid({ fullMatch = { every = 2, matches = 4, rallies = 10 } })
+		local f = run.fullMatch :: BotTune.FullMatch
+		expect.equal(f.every, 2)
+		expect.equal(f.matches, 4)
+		expect.equal(f.rallies, 10)
+		expect.equal(f.heldOut, 4, "heldOut defaults to matches")
+		expect.equal(valid().fullMatch, nil, "no block = no check")
+		local bad: { { [string]: any } } = {
+			{ fullMatch = 3 },
+			{ fullMatch = { every = 0, matches = 4, rallies = 10 } },
+			{ fullMatch = { every = 1, matches = 0, rallies = 10 } },
+			{ fullMatch = { every = 1, matches = 2, rallies = 0 } },
+			{ fullMatch = { every = 1, matches = 2, rallies = 201 } },
+			{ fullMatch = { every = 1, matches = 2, rallies = 10, heldOut = -1 } },
+			{ fullMatch = { every = 1.5, matches = 2, rallies = 10 } },
+			{ fullMatch = { every = 1, matches = 2, rallies = 10, sets = 3 } },
+			{ fullMatch = { matches = 2, rallies = 10 } },
+		}
+		for i, extra in bad do
+			local r, why = BotTune.validate(baseRun(extra))
+			expect.equal(r, nil, `bad fullMatch #{i} refused`)
+			expect.truthy(type(why) == "string", `bad #{i} has a reason`)
+		end
+	end)
+
+	test(
+		"full match: instances deterministic, team alternates, new per check, held-out on another seed",
+		function()
+			local run =
+				valid({ fullMatch = { every = 1, matches = 6, rallies = 7, heldOut = 3 }, fps = { 30, 60 } })
+			local a = BotTune.matchInstances(run, 1)
+			expect.equal(#a, 6)
+			expect.equal(
+				serde.encode("json", BotTune.encodeNumbers(a)),
+				serde.encode("json", BotTune.encodeNumbers(BotTune.matchInstances(run, 1))),
+				"deterministic"
+			)
+			local nA = 0
+			for k, inst in a do
+				expect.equal(inst.name, "match")
+				expect.equal(inst.rallies, 7)
+				expect.equal(inst.team, if k % 2 == 1 then "A" else "B")
+				expect.equal(inst.fps, if k % 2 == 1 then 30 else 60, "fps cycles")
+				nA += if inst.team == "A" then 1 else 0
+			end
+			expect.equal(nA, 3, "half the matches on each side")
+			local b = BotTune.matchInstances(run, 2)
+			expect.equal(b[1].index, 7, "check 2 starts after check 1's indices")
+			local h = BotTune.matchInstances(run, 1, true)
+			expect.equal(#h, 3)
+			expect.truthy(h[1].seed ~= a[1].seed, "held-out seed differs")
+			expect.truthy(
+				a[1].seed ~= BotTune.trainInstances(run, 1)[1].seed,
+				"matches don't share the drills' seed"
+			)
+		end
+	)
+
+	test("full match: team counts by the summarise rules (kill, dig, block, side-out, ace)", function()
+		local function touch(team: string, kind: string, serve: boolean?): any
+			return { ev = "touch", team = team, kind = kind, serve = serve, accepted = true }
+		end
+		local events: { any } = {
+			-- 1: A serves, B receive / set / spike, A digs, A set / spike, B blocks it back, ball down on A: point B
+			{ ev = "rally", serving = "A" },
+			touch("A", "Spike", true),
+			touch("B", "Receive"),
+			touch("B", "Set"),
+			touch("B", "Spike"),
+			touch("A", "Receive"),
+			touch("A", "Set"),
+			touch("A", "Spike"),
+			touch("B", "Block"),
+			{ ev = "touch", team = "A", kind = "Receive", accepted = false }, -- a rejected touch doesn't count
+			{ ev = "point", team = "B" },
+			-- 2: B serves, A passes, A spikes, nobody touches: A kill + A side-out
+			{ ev = "rally", serving = "B" },
+			touch("B", "Spike", true),
+			touch("A", "Receive"),
+			touch("A", "Set"),
+			touch("A", "Spike"),
+			{ ev = "point", team = "A" },
+			-- 3: A serves an ace
+			{ ev = "rally", serving = "A" },
+			touch("A", "Spike", true),
+			{ ev = "point", team = "A" },
+			-- 4: A serves, B spikes, A's Dive is the last touch (not a dig), point B
+			{ ev = "rally", serving = "A" },
+			touch("A", "Spike", true),
+			touch("B", "Receive"),
+			touch("B", "Spike"),
+			touch("A", "Dive"),
+			{ ev = "point", team = "B" },
+		}
+		local a = BotTune.teamCounts(events, "A")
+		expect.equal(a.rallies, 4)
+		expect.equal(a.points, 2)
+		expect.equal(a.receiving, 1)
+		expect.equal(a.sideOuts, 1)
+		expect.equal(a.attacks, 2, "A's non-serve spikes")
+		expect.equal(a.kills, 1, "rally 2 only (rally 1's spike was blocked back)")
+		expect.equal(a.oppAttacks, 2)
+		expect.equal(a.digs, 1, "rally 1's Receive; rally 4's last-touch Dive isn't one")
+		local b = BotTune.teamCounts(events, "B")
+		expect.equal(b.points, 2)
+		expect.equal(b.receiving, 3)
+		expect.equal(b.sideOuts, 2)
+		expect.equal(b.attacks, 2)
+		expect.equal(b.kills, 1, "rally 4 (rally 1's spike was dug)")
+		expect.equal(b.digs, 0, "a Block isn't a dig")
+	end)
+
+	-- A fake match eval for the gate rows: the score is the fake drill score; SealMargin < -2 rejects a touch.
+	local function fakeMany(sets: { BotParams.Set }, instances: { BotTune.Instance }): { BotTune.Eval }
+		return BotTune.serialEvalMany(fakeRunner)(sets, instances)
+	end
+
+	test("full match: the check bans a failing champion and goes back to the last passed one", function()
+		local run = valid({ fullMatch = { every = 2, matches = 4, rallies = 5 } })
+		local st = BotTune.new(run)
+		expect.equal(BotTune.fullCheck(st, 0, fakeMany), nil, "no champion, no check")
+		local good = {
+			set = { ["Bot.ReadTemperature"] = 0.3, ["Bot.SealMargin"] = 1.5 },
+			fitness = 0.1,
+			generation = 1,
+		}
+		st.champion = good
+		local r1 = BotTune.fullCheck(st, 2, fakeMany) :: BotTune.CheckRecord
+		expect.equal(r1.disqualify, nil)
+		expect.equal(r1.gain.n, 4, "4 paired matches")
+		expect.truthy(r1.gain.mean > 0, "the optimum beats the defaults")
+		expect.equal(st.passed, good)
+		expect.equal(BotTune.fullCheck(st, 4, fakeMany), nil, "the same champion isn't checked twice")
+		expect.equal(#st.checks, 1)
+		local bad = {
+			set = { ["Bot.ReadTemperature"] = 0.3, ["Bot.SealMargin"] = -3 },
+			fitness = 0.2,
+			generation = 3,
+		}
+		st.champion = bad
+		local r2 = BotTune.fullCheck(st, 4, fakeMany) :: BotTune.CheckRecord
+		expect.truthy(
+			r2.disqualify ~= nil and string.find(r2.disqualify, "rejected", 1, true) ~= nil,
+			r2.disqualify
+		)
+		expect.equal(r2.rejects[1], 4)
+		expect.equal(st.champion, good, "back to the last passed champion")
+		expect.truthy(BotTune.banned(st, bad.set), "banned")
+		expect.truthy(not BotTune.banned(st, good.set), "the passed one isn't")
+		expect.equal(BotTune.matchInstances(run, 2)[1].index, 5, "check 2 met new matches")
+	end)
+
+	test("full match: step runs the check every K generations; a banned set never comes back", function()
+		local run = valid({ generations = 6, fullMatch = { every = 2, matches = 2, rallies = 5 } })
+		local st = BotTune.new(run)
+		local ranAt: { number } = {}
+		for _ = 1, 6 do
+			local before = #st.checks
+			local rec = BotTune.step(st, fakeMany)
+			if #st.checks > before then
+				table.insert(ranAt, rec.generation)
+			end
+		end
+		for _, g in ranAt do
+			expect.equal(g % 2, 0, `a check ran after generation {g}`)
+		end
+		expect.truthy(#ranAt >= 1, "at least one check")
+		-- a search inside the rejecting region: every candidate rejects on drills too, so force a banned champion
+		-- through the gate and check the step loop can't re-crown it
+		local st2 =
+			BotTune.new(valid({ generations = 4, fullMatch = { every = 1, matches = 2, rallies = 5 } }))
+		local bad = { ["Bot.ReadTemperature"] = 0.2, ["Bot.SealMargin"] = -3 }
+		st2.champion = { set = bad, fitness = 1e-9, generation = 0 }
+		BotTune.fullCheck(st2, 0, fakeMany)
+		expect.truthy(BotTune.banned(st2, bad))
+		expect.equal(st2.champion, nil, "nothing passed yet")
+		for _ = 1, 4 do
+			BotTune.step(st2, fakeMany)
+			local c = st2.champion
+			if c then
+				expect.truthy(BotParams.encode(c.set) ~= BotParams.encode(bad), "the banned set is back")
+			end
+		end
+	end)
+
+	test("full match: resume with checks = uninterrupted; checks change the hash", function()
+		local run = valid({ generations = 6, fullMatch = { every = 2, matches = 2, rallies = 5 } })
+		local a = BotTune.new(run)
+		for _ = 1, 6 do
+			BotTune.step(a, fakeMany)
+		end
+		local b = BotTune.new(run)
+		for _ = 1, 3 do
+			BotTune.step(b, fakeMany)
+		end
+		local c = BotTune.fromData(serde.decode("json", serde.encode("json", BotTune.toData(b))))
+		for _ = 1, 3 do
+			BotTune.step(c, fakeMany)
+		end
+		expect.equal(BotTune.hash(c), BotTune.hash(a), "run hash")
+		expect.equal(#c.checks, #a.checks)
+		local plain = BotTune.new(valid({ generations = 6 }))
+		for _ = 1, 6 do
+			BotTune.step(plain, fakeMany)
+		end
+		expect.truthy(#a.checks > 0)
+		expect.truthy(BotTune.hash(plain) ~= BotTune.hash(a), "the checks are in the hash")
+	end)
+
+	test(
+		"real full match: empty set = defaults on the team; team counts add up to MatchRecord.summarise",
+		function()
+			local run =
+				valid({ fps = { 60 }, phases = 1, fullMatch = { every = 1, matches = 2, rallies = 3 } })
+			local inst = BotTune.matchInstances(run, 1)[2] -- team B
+			local r1, c1, events = BotTune.playMatch(inst, {})
+			local r2, c2 = BotTune.playMatch(inst, BotParams.defaults())
+			expect.equal(r2.score, r1.score)
+			expect.equal(BotParams.encode(c2 :: any), BotParams.encode(c1 :: any))
+			local sum = MatchRecord.summarise({ events }).counts
+			local a, b = BotTune.teamCounts(events, "A"), BotTune.teamCounts(events, "B")
+			expect.equal(a.rallies, sum.rallies or 0)
+			expect.equal(b.rallies, sum.rallies or 0)
+			expect.equal(a.points + b.points, sum.rallies or 0)
+			expect.equal(a.sideOuts + b.sideOuts, sum.sideOuts or 0)
+			expect.equal(a.attacks + b.attacks, sum.attacks or 0)
+			expect.equal(a.kills + b.kills, sum.kills or 0)
+			expect.equal(a.digs + b.digs, sum.digs or 0)
+			expect.equal(a.oppAttacks, b.attacks)
+			-- through evaluate (the worker path): counts land on the instance
+			local e = BotTune.evaluate({}, { inst })
+			expect.equal(BotParams.encode((e.counts :: any)[1]), BotParams.encode(c1 :: any))
+			expect.equal(e.scores[1], r1.score)
 		end,
 		{ slow = true }
 	)

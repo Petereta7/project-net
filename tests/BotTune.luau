@@ -7,7 +7,8 @@
 --     (drill name -> weight > 0), "perDrill": 6 (training drills per name per generation), "heldOut": 20 (per name, the
 --     report's seeds), "generations": 8, "lambda": nil (CMA-ES default), "sigma": 0.3, "fps": [30, 60, 144],
 --     "phases": 2 (clock phases per fps: 0, 1/(2 fps)), "latency": true (Bot.VirtualLatency on; false = 0),
---     "missTolerance": 0, "rejectTolerance": 0 }
+--     "missTolerance": 0, "rejectTolerance": 0,
+--     "fullMatch": nil | { "every": K, "matches": M, "rallies": R, "heldOut": H } }   (part 4b)
 --
 -- Who the params play for: the team a drill's score belongs to (BotTune.scoredTeam): the defence for the attack drills
 -- (their score is "the attack didn't score"), the attack for outOfSystem, the receivers for receive. The other team plays
@@ -24,10 +25,20 @@
 -- on the same instances (+ rejectTolerance; the defaults reject none in today's sim), or more reachable misses
 -- (+ missTolerance). The visible-state (anti-oracle) guard is the `guard` hook of BotTune.step (Q-052).
 --
+-- Full-match check (part 4b, run file `fullMatch`): after every K-th generation the champion (if it changed since the
+-- last check) plays M paired full 6v6 matches of R rallies (MatchSim.rally from 0-0, CRN, Stillpoint off) against the
+-- defaults: match k puts the champion on team A for odd k, B for even k (the other team at the defaults), and the
+-- defaults-vs-defaults match on the same seed / fps / clock phase / latency is its pair. The check is a gate, not a
+-- fitness term: a champion that fails BotTune.disqualify on the matches (invariant, more rejects, more reachable misses
+-- than the paired default matches) is banned and the champion goes back to the last one that passed a check (nil if
+-- none did). Each check's record (point-share gain with a 95 % CI, the candidate team's side-out / kill / dig vs the
+-- defaults' on the same team) is part of the state and the hash. Held-out matches (H, another seed) are report-only.
+--
 -- The state is plain data: the Cmaes state (Cmaes.toData), the history, the champion (best fitness so far, with its
 -- set). BotTune.toData / fromData round-trip it through JSON exactly, so a resumed run equals an uninterrupted one.
 
 local BotParams = require("./BotParams")
+local MatchSim = require("./MatchSim")
 local Cmaes = require("./Cmaes")
 local Drills = require("./Drills")
 local MatchLog = require("../src/shared/MatchLog")
@@ -38,6 +49,8 @@ local BotTune = {}
 BotTune.MAX_PARAMS = 12
 BotTune.DISQUALIFIED = 1e3
 BotTune.HELD_OUT_SALT = 1000003
+BotTune.MATCH_SALT = 2000029 -- full-match instances' seed offset (held-out matches add HELD_OUT_SALT too)
+BotTune.MATCH_STREAM = 5000 -- MatchSim.streamSeed key of a full match's sim seed (drills use 1000 + name)
 
 export type RunFile = {
 	name: string,
@@ -54,7 +67,10 @@ export type RunFile = {
 	latency: boolean,
 	missTolerance: number,
 	rejectTolerance: number,
+	fullMatch: FullMatch?,
 }
+
+export type FullMatch = { every: number, matches: number, rallies: number, heldOut: number }
 
 -- One drill to play: the spec's (name, seed, index) and its conditions.
 export type Instance = {
@@ -64,6 +80,20 @@ export type Instance = {
 	fps: number,
 	gridPhase: number,
 	latency: number?, -- nil = Tune's Bot.VirtualLatency (on), 0 = off
+	team: string?, -- full matches (name "match"): the team the set plays for
+	rallies: number?, -- full matches: rallies played
+}
+
+-- One team's counts in a full match (BotTune.teamCounts).
+export type Counts = {
+	rallies: number,
+	points: number, -- rallies the team won
+	receiving: number, -- rallies the other team served
+	sideOuts: number, -- of those, won
+	attacks: number, -- the team's (non-serve) spikes
+	kills: number, -- won off the spike, not dug, the attacker didn't touch again
+	oppAttacks: number, -- the other team's spikes
+	digs: number, -- of those, the team's Receive / Dive before the attacker touched again (not the rally's last touch)
 }
 
 -- What one param set did on a list of instances.
@@ -72,6 +102,7 @@ export type Eval = {
 	rejects: number,
 	misses: number, -- missReachable
 	invariant: string?, -- the first drill error, if any (the rest weren't played)
+	counts: { [number]: Counts }?, -- full matches: the set's team's counts per instance
 }
 
 export type GenRecord = {
@@ -84,11 +115,30 @@ export type GenRecord = {
 	sigma: number,
 }
 
+export type Champion = { set: BotParams.Set, fitness: number, generation: number }
+
+-- Rates (%) over a list of instances' Counts (BotTune.rates).
+export type Rates = { pointShare: number, sideOut: number, kill: number, dig: number, n: number }
+
+-- One full-match check (part 4b).
+export type CheckRecord = {
+	generation: number, -- the generation it ran after
+	champion: Champion, -- the set checked
+	gain: Paired.Summary, -- paired point-share gain (candidate's team - same team at the defaults), per match
+	candidate: Rates,
+	defaults: Rates,
+	rejects: { number }, -- { candidate, defaults }
+	misses: { number },
+	disqualify: string?, -- nil = passed
+}
+
 export type State = {
 	run: RunFile,
 	es: Cmaes.State,
 	history: { GenRecord },
-	champion: { set: BotParams.Set, fitness: number, generation: number }?,
+	champion: Champion?,
+	checks: { CheckRecord },
+	passed: Champion?, -- the last champion that passed a full-match check
 }
 
 local LIBRARY: { [string]: boolean } = {}
@@ -121,6 +171,7 @@ function BotTune.validate(t: unknown): (RunFile?, string?)
 		latency = true,
 		missTolerance = true,
 		rejectTolerance = true,
+		fullMatch = true,
 	}
 	for k in r do
 		if not known[k] then
@@ -189,6 +240,30 @@ function BotTune.validate(t: unknown): (RunFile?, string?)
 			return nil, `{k} must be a whole number >= 0`
 		end
 	end
+	local full: FullMatch? = nil
+	if r.fullMatch ~= nil then
+		local f = r.fullMatch
+		if type(f) ~= "table" then
+			return nil, "fullMatch must be an object"
+		end
+		for k in f do
+			if k ~= "every" and k ~= "matches" and k ~= "rallies" and k ~= "heldOut" then
+				return nil, `fullMatch: unknown key {tostring(k)}`
+			end
+		end
+		for _, k in { "every", "matches", "rallies" } do
+			if not wholeAtLeast(f[k], 1) then
+				return nil, `fullMatch.{k} must be a whole number >= 1`
+			end
+		end
+		if f.heldOut ~= nil and not wholeAtLeast(f.heldOut, 0) then
+			return nil, "fullMatch.heldOut must be a whole number >= 0"
+		end
+		if f.rallies > 200 then
+			return nil, "fullMatch.rallies must be <= 200"
+		end
+		full = { every = f.every, matches = f.matches, rallies = f.rallies, heldOut = f.heldOut or f.matches }
+	end
 	return {
 		name = r.name,
 		seed = r.seed,
@@ -204,6 +279,7 @@ function BotTune.validate(t: unknown): (RunFile?, string?)
 		latency = r.latency ~= false,
 		missTolerance = r.missTolerance or 0,
 		rejectTolerance = r.rejectTolerance or 0,
+		fullMatch = full,
 	},
 		nil
 end
@@ -264,6 +340,134 @@ function BotTune.heldOutInstances(run: RunFile): { Instance }
 	return out
 end
 
+-- Full-match check c's instances (c = 1, 2, ...): `matches` per check, new indices each check; the champion's team
+-- alternates A / B by index. heldOut = the report's matches (another seed, never a gate).
+function BotTune.matchInstances(run: RunFile, check: number, heldOut: boolean?): { Instance }
+	local f = run.fullMatch
+	assert(f, "BotTune.matchInstances: the run has no fullMatch")
+	local count = if heldOut then f.heldOut else f.matches
+	local seed = run.seed + BotTune.MATCH_SALT + (if heldOut then BotTune.HELD_OUT_SALT else 0)
+	local out = {}
+	for k = 1, count do
+		local index = (check - 1) * count + k
+		local inst = conditions(run, "match", seed, index)
+		inst.team = if index % 2 == 1 then "A" else "B"
+		inst.rallies = f.rallies
+		table.insert(out, inst)
+	end
+	return out
+end
+
+local function zeroCounts(): Counts
+	return {
+		rallies = 0,
+		points = 0,
+		receiving = 0,
+		sideOuts = 0,
+		attacks = 0,
+		kills = 0,
+		oppAttacks = 0,
+		digs = 0,
+	}
+end
+
+-- One team's counts from a decoded MatchLog event list (rally / accepted touch / point events), with
+-- MatchRecord.summarise's kill and dig rules split by team: a dig = the defence's Receive / Dive after the spike,
+-- before the attacker's team touches again, and not the rally's last touch; a kill = the attacker's team won, nobody
+-- dug and the attacker's team didn't touch again.
+function BotTune.teamCounts(events: { any }, team: string): Counts
+	local c = zeroCounts()
+	local serving: string? = nil
+	local touches: { any } = {}
+	for _, e in events do
+		if e.ev == "rally" then
+			serving = e.serving
+			touches = {}
+		elseif e.ev == "touch" and serving and e.accepted then
+			table.insert(touches, e)
+		elseif e.ev == "point" and serving then
+			local winner = e.team
+			c.rallies += 1
+			if winner == team then
+				c.points += 1
+			end
+			if serving ~= team then
+				c.receiving += 1
+				if winner == team then
+					c.sideOuts += 1
+				end
+			end
+			for i, t in touches do
+				if t.kind == "Spike" and not t.serve then
+					local attacker = t.team
+					local n = #touches - i
+					local again, dug = false, false
+					for k = 1, n do
+						local a = touches[i + k]
+						if a.team == attacker then
+							again = true
+						elseif
+							not again
+							and not dug
+							and (a.kind == "Receive" or a.kind == "Dive")
+							and k < n
+						then
+							dug = true
+						end
+					end
+					if attacker == team then
+						c.attacks += 1
+						if not again and not dug and winner == team then
+							c.kills += 1
+						end
+					else
+						c.oppAttacks += 1
+						if dug then
+							c.digs += 1
+						end
+					end
+				end
+			end
+			serving = nil
+		end
+	end
+	return c
+end
+
+-- Plays one full match: `inst.rallies` rallies from 0-0 (CRN, recording, Stillpoint off), `set` on `inst.team`.
+-- score = the team's point share; stats = the sim's (rejects / reachable misses for the disqualify rule). The third
+-- result is the decoded event list (rows).
+function BotTune.playMatch(inst: Instance, set: BotParams.Set): (Drills.Result, Counts, { any })
+	local team = inst.team
+	assert(team == "A" or team == "B", "BotTune.playMatch: the instance has no team")
+	local sim = MatchSim.new({
+		fps = inst.fps,
+		teamSize = 6,
+		seed = MatchSim.streamSeed(inst.seed, inst.index, BotTune.MATCH_STREAM),
+		record = true,
+		crn = true,
+		latency = inst.latency,
+		gridPhase = inst.gridPhase,
+		stillpointChance = 0,
+		teamParams = if next(set) == nil then nil else { [team] = set },
+	})
+	for _ = 1, inst.rallies or 1 do
+		MatchSim.rally(sim)
+	end
+	local lines = sim.events :: { string }
+	local events = table.create(#lines)
+	for i, line in lines do
+		events[i] = MatchLog.decode(line)
+	end
+	local c = BotTune.teamCounts(events, team)
+	local result = {
+		outcome = "kill", -- not used for matches (Drills.Result's field); the score is what counts
+		score = c.points / math.max(c.rallies, 1),
+		stats = sim.stats,
+	} :: any
+	return result :: Drills.Result, c, events
+end
+
 export type DrillRunner = (inst: Instance, set: BotParams.Set) -> Drills.Result
 
 -- Plays one instance with `set` on the scored team (the other team at the defaults).
@@ -278,12 +482,23 @@ function BotTune.playDrill(inst: Instance, set: BotParams.Set): Drills.Result
 	})
 end
 
--- Plays every instance with one set. An error (an invariant failure, a refused param set) stops it: `invariant`.
+-- Plays every instance with one set: drills, or full matches for instances named "match" (their counts go in
+-- e.counts). An error (an invariant failure, a refused param set) stops it: `invariant`.
 function BotTune.evaluate(set: BotParams.Set, instances: { Instance }, runner: DrillRunner?): Eval
 	local play = runner or BotTune.playDrill
 	local e: Eval = { scores = {}, rejects = 0, misses = 0, invariant = nil }
 	for i, inst in instances do
-		local ok, r = pcall(play, inst, set)
+		local ok, r, counts
+		if inst.name == "match" and runner == nil then
+			ok, r, counts = pcall(BotTune.playMatch, inst, set)
+		else
+			ok, r = pcall(play, inst, set)
+		end
+		if ok and counts then
+			local all = e.counts or {}
+			e.counts = all
+			all[i] = counts
+		end
 		if not ok then
 			e.invariant =
 				`{inst.name} seed {inst.seed} #{inst.index} fps {inst.fps}: {string.sub(tostring(r), 1, 300)}`
@@ -383,7 +598,7 @@ function BotTune.new(run: RunFile): State
 		lambda = run.lambda,
 		seed = run.seed,
 	})
-	return { run = run, es = es, history = {}, champion = nil }
+	return { run = run, es = es, history = {}, champion = nil, checks = {}, passed = nil }
 end
 
 -- Evaluates a list of sets on one instance list; the CLI's version runs them on parallel workers. Index k of the
@@ -443,6 +658,12 @@ function BotTune.merge(nSets: number, jobs: { Job }, results: { Eval }): { Eval 
 		for j = job.from, job.to do
 			local s = r.scores[j - job.from + 1]
 			e.scores[j] = if s == nil then false else s
+			local c = r.counts and r.counts[j - job.from + 1]
+			if c then
+				local all = e.counts or {}
+				e.counts = all
+				all[j] = c
+			end
 		end
 		e.rejects += r.rejects
 		e.misses += r.misses
@@ -455,6 +676,97 @@ end
 
 function BotTune.slice<T>(list: { T }, from: number, to: number): { T }
 	return table.move(list, from, to, 1, {})
+end
+
+-- Summed rates (%) over every instance's counts in `e` (instances without counts are skipped).
+function BotTune.rates(e: Eval): Rates
+	local t: { [string]: number } = zeroCounts() :: any
+	local n = 0
+	for _, c in (e.counts or {}) :: { [number]: Counts } do
+		n += 1
+		for k, v in c :: any do
+			t[k] += v
+		end
+	end
+	local function pct(a: number, b: number): number
+		return 100 * a / math.max(b, 1)
+	end
+	return {
+		pointShare = pct(t.points, t.rallies),
+		sideOut = pct(t.sideOuts, t.receiving),
+		kill = pct(t.kills, t.attacks),
+		dig = pct(t.digs, t.oppAttacks),
+		n = n,
+	}
+end
+
+-- The paired full-match comparison of a candidate's eval vs the defaults' on the same matches.
+function BotTune.matchCompare(
+	run: RunFile,
+	generation: number,
+	champion: Champion,
+	champ: Eval,
+	base: Eval,
+	instances: { Instance }
+): CheckRecord
+	local diffs = BotTune.pairedDiffs(champ, base, instances).match or {}
+	return {
+		generation = generation,
+		champion = champion,
+		gain = if #diffs > 0
+			then Paired.summary(diffs)
+			else { n = 0, mean = 0, sd = 0, se = 0, lo = 0, hi = 0 },
+		candidate = BotTune.rates(champ),
+		defaults = BotTune.rates(base),
+		rejects = { champ.rejects, base.rejects },
+		misses = { champ.misses, base.misses },
+		disqualify = BotTune.disqualify(champ, base, run),
+	}
+end
+
+local function sameChampion(a: Champion?, b: Champion?): boolean
+	return a ~= nil
+		and b ~= nil
+		and a.generation == b.generation
+		and a.fitness == b.fitness
+		and BotParams.encode(a.set) == BotParams.encode(b.set)
+end
+
+-- A set that failed a full-match check can't be champion again.
+function BotTune.banned(st: State, set: BotParams.Set): boolean
+	local key = BotParams.encode(set)
+	for _, c in st.checks do
+		if c.disqualify and BotParams.encode(c.champion.set) == key then
+			return true
+		end
+	end
+	return false
+end
+
+-- The full-match check after generation g (BotTune.step calls it when g is a multiple of fullMatch.every). Plays the
+-- champion if it changed since the last check; a failure bans it and the champion goes back to `passed`. Returns the
+-- record, or nil when nothing was checked (no fullMatch, no champion, or the champion was already checked).
+function BotTune.fullCheck(st: State, g: number, evalMany: EvalMany): CheckRecord?
+	local run = st.run
+	local champ = st.champion
+	if run.fullMatch == nil or champ == nil then
+		return nil
+	end
+	local last = st.checks[#st.checks]
+	if last and sameChampion(last.champion, champ) then
+		return nil
+	end
+	local instances = BotTune.matchInstances(run, #st.checks + 1)
+	local evals = evalMany({ champ.set, {} }, instances)
+	assert(evals[2].invariant == nil, `BotTune: the defaults failed a full match: {evals[2].invariant}`)
+	local rec = BotTune.matchCompare(run, g, champ, evals[1], evals[2], instances)
+	table.insert(st.checks, rec)
+	if rec.disqualify then
+		st.champion = st.passed
+	else
+		st.passed = champ
+	end
+	return rec
 end
 
 -- One generation: ask, evaluate (the defaults go last in the same batch), disqualify, tell, record.
@@ -492,7 +804,7 @@ function BotTune.step(st: State, evalMany: EvalMany, guard: ((BotParams.Set) -> 
 				best = f
 			end
 			local champ = st.champion
-			if champ == nil or f > champ.fitness then
+			if (champ == nil or f > champ.fitness) and not BotTune.banned(st, sets[k]) then
 				st.champion = { set = sets[k], fitness = f, generation = g }
 			end
 		end
@@ -508,6 +820,10 @@ function BotTune.step(st: State, evalMany: EvalMany, guard: ((BotParams.Set) -> 
 		sigma = st.es.sigma,
 	}
 	table.insert(st.history, rec)
+	local full = run.fullMatch
+	if full and g % full.every == 0 then
+		BotTune.fullCheck(st, g, evalMany)
+	end
 	return rec
 end
 
@@ -549,6 +865,8 @@ function BotTune.toData(st: State): { [string]: any }
 		es = Cmaes.toData(st.es),
 		history = enc(st.history),
 		champion = if st.champion then enc(st.champion) else nil,
+		checks = enc(st.checks),
+		passed = if st.passed then enc(st.passed) else nil,
 	}
 end
 
@@ -562,6 +880,8 @@ function BotTune.fromData(t: { [string]: any }): State
 		es = Cmaes.fromData(t.es),
 		history = dec(t.history or {}),
 		champion = champ,
+		checks = dec(t.checks or {}),
+		passed = if t.passed then dec(t.passed) else nil,
 	}
 end
 
@@ -579,6 +899,26 @@ function BotTune.hash(st: State): string
 				h.defaults,
 				h.disqualified,
 				h.sigma
+			)
+		)
+	end
+	for _, c in st.checks do
+		table.insert(
+			parts,
+			string.format(
+				"check %d %s %.17g %.17g %.17g %.17g %.17g %d %d %d %d %s",
+				c.generation,
+				BotParams.encode(c.champion.set),
+				c.gain.mean,
+				c.candidate.pointShare,
+				c.candidate.sideOut,
+				c.candidate.kill,
+				c.candidate.dig,
+				c.rejects[1],
+				c.rejects[2],
+				c.misses[1],
+				c.misses[2],
+				c.disqualify or "-"
 			)
 		)
 	end
