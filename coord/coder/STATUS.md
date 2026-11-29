@@ -9684,7 +9684,7 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
 - **Next for A:** the part 2b shape toggle once C lands part 1b; the owed light rows (R-063 step 1 late-stance look; R-094 / R-095 once B
   lands them). Claim released.
 
-### T-111 part 1b — DONE @ 0c955d6 (shape per hitbox: Box / Sphere through one shape-aware hit test; defaults bit-identical, sim hash 312512b8 both ways) (Coder C)
+### T-111 part 1b — DONE @ 527a701 (0c955d6 before the rebase onto A's part 2b 4bb6b21; shape per hitbox: Box / Sphere through one shape-aware hit test; defaults bit-identical, sim hash 312512b8 both ways) (Coder C)
 - **TUNEs (Config + TuneList "Hitboxes"):** `Receive / Set / Block / Dive / Spike.Shape`: discrete, step 1, range [0, 1], 0 = Box, 1 = Sphere.
   Defaults are today's shapes (Spike 1, the rest 0). `Receive / Set / Block / Dive.Radius`: step 0.05, range [0.05, 20], default = half the
   box's largest side (4.6 / 2.3 / 2.3 / 2.5), the same carry-over rule as 2b. The Spike keeps `Spike.HitboxRadius`. It gets
@@ -9740,4 +9740,7 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
   - rojo ✓.
 - **Studio:** none (lane C). Owed (lane A): the visualizer draws a Sphere / Box per the Shape TUNE, and a Sphere receive / block / dive
   touches in play. Fold these into the part 2b session.
+- **After the rebase onto A's part 2b (4bb6b21, code came in; HitboxEdit / HitboxEditorModel merged clean):** `tools/check_all` ✓
+  `PASS: all 5 checks`, test_all **1259 passed = the plain count**. A's HitboxEditorController still draws / handles the Spike through
+  `spikeHand` (lines ~343 / ~778). That's right at the defaults, and it's for the 2b shape toggle to switch to `TouchMath.hitShape`.
 - **Still waiting:** Q-047 (T-102 part 3 serve-intent re-measure size), unanswered.
