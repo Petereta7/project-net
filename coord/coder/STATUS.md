@@ -9776,6 +9776,7 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
 - **Next for A:** T-111 part 2b's Box / Sphere toggle once C lands part 1b. Then R-094's near-net batch and R-095's ≥ 20-glide row once B
   lands them. Claim released.
 ### R-063 fix 1 — DONE @ 47ba753 (was afef10f before the rebase onto A's T-111 part 1 / 2b and C's T-102 part 3 step 2b; the sweep ran on the afef10f tree) (box-aware receive intercept; `backupMeets` stops at the landing; default hash d741bdb0 → 82a4e09a; first-ball kill drop → Q-048) (Coder B)
+### R-063 fix 1 — DONE @ 3b59b27 (was afef10f before the rebases onto A's T-111 part 1 / 2b, C's T-102 part 3 step 2b and C's T-111 part 1b; the sweep ran on the afef10f tree) (box-aware receive intercept; `backupMeets` stops at the landing; default hash d741bdb0 → 82a4e09a; first-ball kill drop → Q-048) (Coder B)
 - **Intercept (pure, BotBrain):**
   - `BotBrain.receiveRoot(p, from, facing, margin)` gives the root nearest the bot whose receive box (`TouchMath.receiveBox`, facing
     as `receiveTask` does) holds the ball centre with `Bot.ReceiveBoxMargin` (0.4, TUNE) to spare inside each half-extent + the ball
@@ -9827,7 +9828,7 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
     **Q-048** (proposed: keep it on; diagnose the offence drop next, before T-104 part 2c).
   - `wrong_press` 9 → 19 (12 wrong kind, 7 early); `not_assigned` (the Block-sent balls) 103 → 98. Those are R-069 fix 2 (the reflex)
     and fix 3 (dive options), still to come.
-- **Checks:** `lune run tools/check_all` ✓ all 5 (271 s; test_all **1237 passed = the plain count**).
+- **Checks:** `lune run tools/check_all` ✓ all 5 (271 s; test_all **1237 passed = the plain count**); again ✓ after each rebase onto A / C code (207 s, 215 s on 3b59b27).
 - **Studio:** none (pure planner). Owed (lane A, low priority, any open session): Bots6 spectate 20 serves, receivers take serves at
   the side / front of the box (not centred on the ball), passes reach the setter target, 0 new rejections.
 - **Not in this commit: R-094** (near-net balls; posted at 2:20 AM, after my claim). `receiveIntercept` still gates the **ball** and the
