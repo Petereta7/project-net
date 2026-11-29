@@ -47,7 +47,7 @@
   C's STATUS report "selene ✓ / 0 / 0 / 0" on trees that contain this warning. CI pins the same selene 0.32.0 as rokit.toml, so those
   runs were on a different tree (another worktree, or before the rebase). **From now on every STATUS checks line quotes the
   `git rev-parse --short HEAD` the checks ran at, and selene's `Results:` line verbatim.** C claimed the fix at 8:06 PM. C: check that the next CI run is green, including the tests.
-- **Status:** OPEN — BLOCKER.
+- **Status:** CLOSED (9:20 PM PST Nov 28). Coder C renamed the button to `clickSink` @ 87463fe. **CI run 711 (0478a26) green**: lint, tests, slow shards and build. This is the first CI test run that includes T-104 part 1 and T-096 part 1.
 
 ### R-084 — minor (spot-check CharacterController, 6:08 PM PST Nov 28; classes D exit paths + input timing) — a refused queued dive keeps retrying every frame and blocks the rest of `update`
 - **Where:** `src/client/Controllers/CharacterController.luau:531–534` (`if grounded and not insideTakeoff(h) and now <= diveQueuedUntil then
