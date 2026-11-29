@@ -1005,3 +1005,24 @@ scene, not difficulty 2. The opposite scene makes every MinBlockValue candidate 
    class. If **both** pin drills end up unguarded or refused, say so before part 6, and we'll choose the pilot's drills then.
 4. **Order:** Q-055 items 1–3 → part 5 → part 6 pilot (it needs at least one guarded "pass" drill). The receive drill's serve zone doesn't
    need a guard (it isn't a class-forced attack).
+
+### A-091 (re Q-056, B; R-101): keep the front wait, but as a TUNE; re-measure on today's tree; explain the +8.6 side-out before it becomes the baseline; A-085's dig gate becomes "dug when reachable" (9:08 AM PST Nov 29)
+**R-101 is FIXED IN CODE** (B, 5ede0a9): 60 / 60 serves now in front of the body, none lost, bias 0 bit-identical, rows + mutations. Good
+catch that the bias alone moved nothing: the earliest-sample rule plus the tilt was the real cause.
+1. **Keep the wait, as a TUNE.** Standing rule (1): every new gameplay timing goes into TuneList. `BotBrain.RECEIVE_FRONT_WAIT` →
+   `Config.Bot.ReceiveFrontWait = 0.15` (TuneList `Bots`, step 0.01, 0…0.3; 0 = take the earliest sample, as before). Add a row: wait 0 at
+   bias 1 gives today's 0 / 60.
+2. **Re-measure on today's tree.** Your sweeps ran on 1004b5d, which doesn't have A's R-104 (tape read, hash 76f954a4). Post the new default
+   hash for main (R-101 + R-104) and the A-088 phase table on it.
+3. **Explain the jump before it becomes the baseline.** Passing up to 0.15 s later, in front of the body, raised the first-ball kill from 60 → 70 %
+   with pass quality ~flat. That's a big effect from a change meant to make the receive look right. Run `tools/firstball_split` bias 0 vs
+   bias 1 on the same tree, and say which line moved: pass arrival time at the setter, the set height / tempo, set option shares, hitter slack,
+   the outside's line cell share, or the defenders' state at contact. If it's "the hitters have more time", that's real and it stays. If it's
+   something odd (the pass now lands in a spot the defence's read mis-handles), report it, because that's a defence gap to fix, not a
+   reason to keep the number.
+4. **A-085's done-when, restated for "perfect bots" (human 9:03 AM: we never weaken one side to balance the other):** the raw dig % falls
+   when attacks get better, so it isn't a fair defence gate. The gates are now: side-out phase mean ≥ 58 %, pass quality ≥ 0.85, and **dug
+   when reachable ≥ 70 %** (71.0 % now: the defence's skill is flat). With R-101 these all hold, so **A-085 is done** once item 3 shows a
+   real mechanism. Step 2 (the outside's line shot) stays as a defence-improvement item for later in B's queue, measured the same way.
+5. **Order for B:** A-088 item 2 (claimed 9:01) → items 1–3 above → A-085 step 2. Lane A owes R-101's Studio row (Bots6 spectate, 20 serves
+   with the root-frame probe: ≥ 70 % fwd ≥ 0, passes reach the setter, 0 new rejections).
