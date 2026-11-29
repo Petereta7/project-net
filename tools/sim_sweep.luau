@@ -7,6 +7,7 @@
 --        [--difficulty <0..1>] [--team 6] [--latency <s>] [--params <tune.json>] [--arg name=value ...]
 --        [--out <dir>] [--resume] [--host[=<vm>]] [--no-stop]
 --        [--shard k/N] [--merge-only] [--gha[=<label>] [--shards 20] [--lane a|b|c]]
+--        [--phases N [--against <dir>]]
 --   --workers   local default min(10, cores - 1), never more than cores - 1; on the VM every vCPU.
 --   --arg       a match_record key=value option (phase=, aimcommit=, stillpoint=, teamparams=<file>), repeatable.
 --   --out       default .cache/sweeps/<sha>/s<seed0>-n<matches>-f<fps>-w<workers>; must be empty unless --resume.
@@ -24,6 +25,13 @@
 --               pushes the working tree (tracked files) to a scratch branch sweep/<lane>/<sha>-<n> (a plain push),
 --               dispatches the workflow, watches it, downloads the merged report + logs into
 --               .cache/sweeps/<sha>/<tag>-gha, prints the report, deletes the branch. Needs `gh` logged in.
+--   --phases    A-088 item 1: run every seed at the N hitter grid phases k / (N fps) (match_record phase=; phase 0
+--               passes none, so <out>/p0's hash = the plain sweep's). Each phase is a normal sweep in <out>/p<k> (its
+--               own report.txt; --resume works per phase); <out>/report.txt = per-phase + phase-MEAN side-out,
+--               first-ball side-out, dig, kill, pass quality and the spread. Local only. Default --out
+--               .cache/sweeps/<sha>/s<seed0>-n<matches>-f<fps>-ph<N>. The balance standard: --phases 4.
+--   --against   another --phases sweep's --out (same seeds, same N): adds the paired difference (this - that) of
+--               every phase mean with its 95 % CI (same seed x phase, clustered by seed; tests/PhaseSweep).
 -- Writes <out>/w<k>/match-<seed>-<fps>.jsonl, <out>/w<k>.log (worker output) and <out>/report.txt.
 -- Exits 1 if a seed is missing or a worker failed (the report names them), 2 on bad arguments.
 local roblox = require("@lune/roblox") :: any
@@ -38,6 +46,7 @@ end
 local MatchLog = require("../src/shared/MatchLog")
 local MatchRecord = require("../tests/MatchRecord")
 local SimSweep = require("../tests/SimSweep")
+local PhaseSweep = require("../tests/PhaseSweep")
 
 local IS_WINDOWS = process.os == "windows"
 
@@ -549,6 +558,70 @@ local function runGha(o: SimSweep.Options, sha: string): number
 	return code
 end
 
+-- A-088 item 1: the units (one per seed x phase) of a --phases sweep folder; (units, nil) or (nil, reason).
+local function phaseUnits(dir: string, o: SimSweep.Options, n: number): ({ PhaseSweep.Unit }?, string?)
+	local units: { PhaseSweep.Unit } = {}
+	for k = 0, n - 1 do
+		local sub = `{dir}/{PhaseSweep.phaseDir(k)}`
+		local found = listLogs(sub, o.fps)
+		for _, seed in seedsOf(o) do
+			local path = found[seed]
+			if not path then
+				return nil, `{sub} has no log for seed {seed}`
+			end
+			local events = MatchRecord.decodeAll(MatchLog.split(fs.readFile(path)))
+			table.insert(units, { seed = seed, phase = k, m = PhaseSweep.matchMetrics(events) })
+		end
+	end
+	return units, nil
+end
+
+local function runPhases(o: SimSweep.Options, sha: string): number
+	local n = o.phases :: number
+	local out = o.out or `.cache/sweeps/{sha}/s{o.seed0}-n{o.matches}-f{o.fps}-ph{n}`
+	if o.against then
+		for k = 0, n - 1 do
+			local sub = `{o.against}/{PhaseSweep.phaseDir(k)}`
+			if not fs.isDir(sub) then
+				print(
+					`sim_sweep: --against {o.against} has no {PhaseSweep.phaseDir(k)}/ (run it with --phases {n})`
+				)
+				return 2
+			end
+		end
+	end
+	local worst = 0
+	local hashes: { string } = {}
+	for k = 0, n - 1 do
+		local sub = PhaseSweep.phaseOptions(o, k, n, out)
+		print(`sim_sweep: phase {k} of {n} ({PhaseSweep.phaseArg(k, n, o.fps) or "no phase= (identity)"})`)
+		local code = runLocal(sub, sha, o.allCores)
+		worst = math.max(worst, code)
+		local rp = `{sub.out}/report.txt`
+		local h = if fs.isFile(rp) then string.match(fs.readFile(rp), "report hash (%w+)") else nil
+		table.insert(hashes, h or "?")
+	end
+	local units, why = phaseUnits(out, o, n)
+	if not units then
+		print(`sim_sweep: no phase summary: {why}`)
+		return math.max(worst, 1)
+	end
+	local base: { PhaseSweep.Unit }? = nil
+	if o.against then
+		local b, bwhy = phaseUnits(o.against, o, n)
+		if not b then
+			print(`sim_sweep: no paired difference: --against {bwhy}`)
+			worst = math.max(worst, 1)
+		end
+		base = b
+	end
+	local text = table.concat(PhaseSweep.report(units, n, o.fps, hashes, base, o.against), "\n") .. "\n"
+	fs.writeFile(`{out}/report.txt`, text)
+	print(text)
+	print(`(phase summary written to {out}/report.txt)`)
+	return worst
+end
+
 local o, err = SimSweep.parseArgs(process.args)
 if not o then
 	print(`sim_sweep: {err}`)
@@ -556,7 +629,9 @@ if not o then
 	return
 end
 local sha = git({ "rev-parse", "--short", "HEAD" }) or "unknown"
-if o.gha ~= nil then
+if o.phases ~= nil then
+	process.exit(runPhases(o, sha))
+elseif o.gha ~= nil then
 	process.exit(runGha(o, sha))
 elseif o.host ~= nil then
 	process.exit(runRemote(o, sha))

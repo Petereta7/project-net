@@ -35,6 +35,9 @@ export type Options = {
 	gha: string?, -- --gha[=<label>]: run the sweep on GitHub's runners ("" = the default label)
 	shards: number, -- --shards N for --gha (1..MAX_SHARDS)
 	lane: string?, -- --lane a|b|c for --gha's scratch branch (nil = from the clone folder's name)
+	-- A-088 item 1 (tests/PhaseSweep):
+	phases: number?, -- --phases N: every seed at the N grid phases k / (N fps), reported as the phase mean
+	against: string?, -- --against <dir>: another --phases sweep's --out (same seeds / phases): paired diff + 95 % CI
 }
 
 export type Slice = { worker: number, seed0: number, count: number }
@@ -54,6 +57,8 @@ local VALUE_FLAGS = {
 	["--shard"] = true,
 	["--shards"] = true,
 	["--lane"] = true,
+	["--phases"] = true,
+	["--against"] = true,
 }
 
 SimSweep.MAX_SHARDS = 20 -- GitHub runs up to 20 jobs of one workflow at once on a free account
@@ -179,6 +184,14 @@ function SimSweep.parseArgs(args: { string }): (Options?, string?)
 				return nil, `--shards must be 1..{SimSweep.MAX_SHARDS}`
 			end
 			o.shards = n
+		elseif flag == "--phases" then
+			local n = positiveInt(value)
+			if n == nil or n > 8 then
+				return nil, "--phases must be 1..8"
+			end
+			o.phases = n
+		elseif flag == "--against" then
+			o.against = value
 		elseif flag == "--lane" then
 			if not string.match(value or "", "^[abc]$") then
 				return nil, "--lane must be a, b or c"
@@ -195,6 +208,19 @@ function SimSweep.parseArgs(args: { string }): (Options?, string?)
 	end
 	if o.host ~= nil and (o.shard ~= nil or o.mergeOnly) then
 		return nil, "--shard / --merge-only are local (GitHub job) modes: not with --host"
+	end
+	if o.phases ~= nil then
+		if o.host ~= nil or o.gha ~= nil or o.shard ~= nil or o.mergeOnly then
+			return nil, "--phases runs locally: no --host / --gha / --shard / --merge-only"
+		end
+		for _, e in o.extra do
+			if string.match(e, "^phase=") then
+				return nil, "--phases sets phase= itself: drop --arg phase="
+			end
+		end
+	end
+	if o.against ~= nil and o.phases == nil then
+		return nil, "--against compares two --phases sweeps: add --phases"
 	end
 	if o.mergeOnly and (o.out == nil or o.shard ~= nil) then
 		return nil, "--merge-only needs --out (the folder with every shard's logs) and no --shard"
@@ -427,6 +453,36 @@ function SimSweep.statsLines(logs: { { seed: number, events: { any } } }): { str
 	return lines
 end
 
+-- One match's serve -> pass replay through BotServe's tracker (serveLines' per-match part; A-088 uses it per match):
+-- the pass-quality sum and count per team, and the serves by style.
+export type PassTotals =
+	{ sum: { [string]: number }, n: { [string]: number }, floaters: number, jumps: number }
+function SimSweep.passTotals(events: { any }): PassTotals
+	local out: PassTotals = { sum = {}, n = {}, floaters = 0, jumps = 0 }
+	local mem, tr = BotServe.newMemory(), BotServe.newTrack()
+	for _, e in events do
+		if e.ev == "touch" and e.accepted and e.contact and e.team and e.who then
+			local c = e.contact
+			BotServe.onTouch(mem, tr, e.team, e.who, e.serve == true, Vector3.new(c[1], c[2], c[3]))
+			if e.serve then
+				if e.kind == "Serve" then
+					out.floaters += 1
+				else
+					out.jumps += 1
+				end
+			end
+		end
+	end
+	BotServe.flush(mem, tr)
+	for team, book in mem.passes do
+		for _, entry in book do
+			out.sum[team] = (out.sum[team] or 0) + entry.sum
+			out.n[team] = (out.n[team] or 0) + entry.n
+		end
+	end
+	return out
+end
+
 -- T-102 part 2: the serve / pass lines (printed after the report, NOT in the hash, so older hashes stay comparable).
 -- Replays every match's accepted touches through BotServe's serve -> pass tracker (the same one the bots learn from):
 -- pass quality = 1 - the set contact's flat distance from the setter target / Bot.ServePassScale, 0 when the pass
@@ -439,26 +495,12 @@ function SimSweep.serveLines(logs: { { seed: number, events: { any } } }): { str
 	local sum, n = { A = 0, B = 0 }, { A = 0, B = 0 }
 	local floaters, jumps = 0, 0
 	for _, l in sorted do
-		local mem, tr = BotServe.newMemory(), BotServe.newTrack()
-		for _, e in l.events do
-			if e.ev == "touch" and e.accepted and e.contact and e.team and e.who then
-				local c = e.contact
-				BotServe.onTouch(mem, tr, e.team, e.who, e.serve == true, Vector3.new(c[1], c[2], c[3]))
-				if e.serve then
-					if e.kind == "Serve" then
-						floaters += 1
-					else
-						jumps += 1
-					end
-				end
-			end
-		end
-		BotServe.flush(mem, tr)
-		for team, book in mem.passes do
-			for _, entry in book do
-				sum[team] = (sum[team] or 0) + entry.sum
-				n[team] = (n[team] or 0) + entry.n
-			end
+		local p = SimSweep.passTotals(l.events)
+		floaters += p.floaters
+		jumps += p.jumps
+		for team, v in p.sum do
+			sum[team] = (sum[team] or 0) + v
+			n[team] = (n[team] or 0) + p.n[team]
 		end
 	end
 	local function mean(team: string?): string
