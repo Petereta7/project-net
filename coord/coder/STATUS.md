@@ -8628,3 +8628,43 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
   next for A unless the Architect says otherwise.
 - HUMAN.md: feel line added. Not touched: bot files, server touch rules (only the Studio debug op). Claim released.
 - After the final rebase onto B's a49838f (T-104 part 2a: bot files, Config / TuneList, no overlap with mine): `tests/run --fast` ✓ 1111 passed, 0 failed; selene / stylua ✓. The code commit is f1a1c8a (was c61e6c5 before the rebase).
+
+### R-087 + R-080 owed Studio rows — server-resolved leaned block ✅ (lag 0.1: D 10 / 10, A 5 / 5; controls 0 / 10), lag 0.2 ✅ (13 / 13), R-080 ✅ (0 `no_ball` / `stale`); no code change (Coder A)
+- **Setup:** one Play Solo session, which I started and stopped. Rojo was synced (Studio's TouchService / RootReportService / BotService /
+  ActionController / InputController are the same size as `src` @ 899c44a). **Input lock ON (T-107)** for the whole session; the
+  character was driven only through InputInject and server debug bridges. Lock OFF and client `IncomingReplicationLag` back to 0 before Stop.
+- **Harness (R-079's face-on shape, rebuilt in execute_luau, nothing committed):** Bots1 spectate, both bots passive, autoserve off,
+  Stillpoint never. Bot1 at (16, 3, z) with `aimat` (−30, 0.75, z); the Serve-feel debug ball goes up from (14.5, 3.5, z), vy 47.9, apex =
+  contact; Bot1 jumps at contact − 0.5 (charge 1) and its debug Spike goes at the contact (140 studs/s, pitch −10.7). I stand at
+  (−1.6, 3, 0), `Net.FaceRequest` +X before every try. The client holds `SideD` / `SideA` (or nothing) from ~1.6 s before the contact,
+  taps Jump at contact − 0.30 and holds BumpStance 0.9 s. Facing at the press and at the entry: **0.0° off +X on all 40 tries**.
+  The server reads `RootReportDebug leanAt (player, contact + 0.106)` right after the entry.
+- **Sanity, lag 0, z 0, upright:** blocked `(server-resolved, late)` at entry +0.106, contact (0.35, 12.89, 0), rewind 0.028. Same as R-079.
+- **R-087 rows (ball line at |z| 4.4 = only the leaned box reaches it, T-109 part 2's band):**
+
+  | lag | side held | ball z | blocked | contact | rewind | server leanAt (entry) |
+  |---|---|---|---|---|---|---|
+  | 0.1 | D | +4.4 | **10 / 10** | (0.35, 12.89, 4.40) | 0.126–0.144 | 1 (10 / 10) |
+  | 0.1 | A | −4.4 | **5 / 5** | (0.35, 12.89, −4.40) | 0.127–0.144 | −1 (5 / 5) |
+  | 0.1 | none (control) | +4.4 | 0 / 3 → lands side A | — | — | 0 |
+  | 0.1 | none (control) | −4.4 | 0 / 2 → lands side A | — | — | 0 |
+  | 0.1 | A (wrong side, control) | +4.4 | 0 / 3 → lands side A | — | — | −1 |
+  | 0.1 | D (wrong side, control) | −4.4 | 0 / 1 → lands side A | — | — | 1 |
+  | 0.2 | D | +4.4 | **3 / 3** | (0.35, 12.89–12.90, 4.40) | 0.226–0.245 | 1 / 0 / 1 (see note) |
+  | 0.2 | none (control) | +4.4 | 0 / 2 | — | — | 0 |
+
+  - Every leaned block is `(server-resolved, late)` at entry +0.106 s and lands in side B at (16.21, 0.75, ±4.40), v_out (69.3, −40.0, 0)
+    = the upright row's deflection. So BlockResolve uses the rewound report's side, the box rolls toward it, and the deflection ignores it.
+  - Note: on one lag 0.2 try my own `leanAt` read came back 0 although the leaned-only ball was blocked. My read runs on the first
+    server frame where `rootAt(entry)` exists, which at lag 0.2 can be before the leaned report around the entry has arrived. The
+    resolve itself ran later, with the report in hand. That's the probe's timing, not the server's.
+  - 0 rejections at lag 0.1 (no `stale`, no `no_ball`, no T-089 `already blocked` lines).
+- **R-080 row (lag 0.2, z 0, upright, 10 tries):** 10 / 10 blocked `(server-resolved, late)`, rewind 0.227–0.245 (the two report-frame
+  clusters, as in R-073 fix 4). On 5 / 10 the client still predicted its own Block after the spike arrived. Each one logged
+  `Block request by …: already blocked by the server, late (no_ball) (R-080)` + `Touch rejected Block: already_blocked` + `Prediction
+  cancelled (rejected already_blocked)`. **0 `Touch rejected Block: no_ball` and 0 `stale`** in the whole session (R-073 fix 4's run had
+  ~half `no_ball`). It's still counted as a rejection, now with the right label, as R-080 asked.
+- **Console:** no errors. One `RootReport … fell back to the server root` at the first teleport (the known harness line).
+- **Checks:** stylua ✅ · selene 0 warnings ✅ · `lune run tests/run --fast` 1111 passed, 0 failed (slow tier not re-run, since there is no
+  code change since T-109 part 2's full run) · rojo build ✅. No `src/` change.
+- **Next for A:** T-111 part 2 (hitbox editor client) once C lands part 1. Until then, any owed lane-A Studio row. Claim released.
