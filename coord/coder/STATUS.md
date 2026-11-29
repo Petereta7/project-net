@@ -8796,3 +8796,52 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
     leaning on its own (waits for B's `Bot.BlockGlide` in game).
   - Console: no errors. One `RootReport … fell back to the server root` at the teleport (the known harness line).
 - Owed: the human's 2-player view of a leaned block (fold into the existing R-056 2-client test in HUMAN.md).
+
+### T-112 — DONE (code + rows; the live dispatch Pass is OWED, see below) @ bdc086d (Coder C)
+- **`.github/workflows/sim-sweep.yml`** (`workflow_dispatch` only). Inputs: seed0 / matches / length / fps / team / difficulty, `args`
+  (match_record name=value options, e.g. `latency=0.1 stillpoint=0`), `overrides` (a JSON object of TuneList paths), `shards` (1..20) and
+  `label`. Jobs:
+  - `plan` checks shards / label and builds the matrix;
+  - `shard` × N (the same `CompeyDev/setup-rokit` cached setup as CI, 30 min timeout) runs
+    `lune run tools/sim_sweep --shard k/N --all-cores --out out` and uploads `shard-k`;
+  - `merge` downloads every shard into one folder, runs `sim_sweep --merge-only`, uploads `sweep-<label>`, and writes the report / hash
+    lines into the job summary.
+  - Concurrency group per label. `permissions: contents: read`. The workflow uses no secrets.
+- **`sim_sweep --shard k/N`** uses `SimSweep.shardSeeds`, contiguous `slices` of the seed list, so it depends only on (seed0, matches, N).
+  Worker folders are `s<k>w<j>`, so all the shards unpack into one folder.
+- **`--merge-only --out <dir>`** runs nothing and builds the report + hash from the logs in that folder. A missing seed still exits 1 and
+  is named.
+- **`--params` / `overrides`** are checked by `SimSweep.validateOverrides` against every TuneList path, locally and on `--gha`, before
+  anything runs. It refuses an unknown path, a non-number / NaN / inf value, a value outside [min, max], and a TuneList pair left out of
+  order, counting the partner's default.
+- **`sim_sweep --gha[=<label>] [--shards 20] [--lane a|b|c]`:**
+  - checks `gh auth status` first. If that fails it prints the one line "run `gh auth login` (HUMAN.md)" and exits 2, with no fallback.
+  - The working tree goes up as a commit object (`git stash create`, so nothing local changes; HEAD when the tree is clean). It warns
+    when untracked src / tests / tools files are left out.
+  - Branch `sweep/<lane>/<sha>-<n>`, where n = 1 + the highest n on origin. Plain push, never force.
+  - Then `gh workflow run` (argv from `SimSweep.ghaDispatchArgs`), polls `gh run list` for the run id (2 min), `gh run watch --exit-status`,
+    and `gh run download -n sweep-<label>` into `.cache/sweeps/<sha>/s..-n..-f..-x<N>-gha-<label>`. It prints the report and the wall time,
+    and always deletes the scratch branch, even when an error is thrown.
+  - `--gha` is refused together with --host / --shard / --merge-only / --resume / --out.
+- **ci.yml:** `push.branches-ignore: sweep/**`.
+- **Rows (tests/SimSweep.spec, +5):**
+  - shardSeeds for N = 1..20 × 8 match counts: every seed exactly once, contiguous, balanced, the same split twice; plus seedList / workerDir.
+  - Merged shards = the unsharded statsLines + hash (6 matches; 1 / 2 / 3 / 6 shards, merged in reverse order). One missing shard
+    changes the hash.
+  - parseArgs for the new flags plus 14 refused combinations.
+  - validateOverrides: 3 accepted, 10 refused.
+  - laneOf / ghaBranch (ls-remote parsing ignores other lanes and `-12x`) / ghaLabel / the full dispatch argv. Every `-f` name is an
+    input in sim-sweep.yml.
+- **Both modes, real sets (local, on 3e630d9):** `--matches 6` × set, one run with 6 workers → **report hash e2d14fc3**. The same seeds as
+  `--shard 1/3`, `2/3`, `3/3` (2 workers each; the shard hashes are 6f925063 / 43ecade5 / 34e6023f), with their `s<k>w*` folders copied into
+  one dir, then `--merge-only` → **e2d14fc3**. Identical. 0 missing seeds.
+- **Checks:** stylua ✅ · selene ✅ 0 / 0 · analyze.sh exit 0 (only the old PlaceOwner DeprecatedApi warning) · rojo build ✅ ·
+  `lune run tests/run`: 1162 passed / 1 failed (690 s, serial, the PC shared with the other loops). The fail is the ReadMatch timing-budget
+  row `perf: matchMinMax <= 0.1 ms` (the load flake A saw at T-109 part 3); alone it passes, 8 / 8. No code of mine touches it.
+- **OWED: the Pass (one real 60 × set, 20-shard dispatch):** the permission layer on this PC refused `lune run tools/sim_sweep --gha`
+  (it pushes a scratch branch and runs `gh workflow run`). `gh` itself is installed and logged in. I did not work around it. HUMAN.md has a
+  line. Once it is allowed, any coder runs `lune run tools/sim_sweep --gha --matches 60` and reports the wall time plus the hash vs a local /
+  VM run of seeds 1–60 on the same commit.
+- **Not done (refused):** adding `Bash(gh workflow:*)` to `.claude/settings.json` (spec item 5). The edit was refused as a permissions
+  change. The human adds it (HUMAN.md).
+- **Next for C:** T-102 part 2 (serve call sites), then T-113.

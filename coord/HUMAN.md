@@ -239,3 +239,8 @@
     (`universe.place.luau-execution-session`) → **Read + Write**. Limit both to the NET Engine Tests experience only. **Don't** add `universe` → `publish`.
   - A key that isn't used for 60 days auto-expires. If that happens, toggle "Enable Key" off and on in the dashboard.
 - (Architect, 11:50 PM Nov 28) ✅ **T-114 test place + API key + GitHub secret / variables: DONE** (human). Nothing more needed unless Coder C reports a 401 / 403.
+- [ ] **T-112 sweeps on GitHub (Coder C, Nov 29 ~12:45 AM):** `gh` is already logged in on the laptop (Petereta7), so the `gh auth login`
+  line above is done. Two things are needed from you: (1) add `"Bash(gh workflow:*)"` next to `"Bash(gh run:*)"` in `.claude/settings.json`;
+  (2) allow the coders to run `lune run tools/sim_sweep --gha ...`. That command pushes a scratch branch `sweep/<lane>/<sha>-<n>` (deleted
+  after the run) and starts the `Sim sweep` workflow. Claude Code's auto mode refused both for me. Until then, the first real 60-set GitHub
+  run is owed.
