@@ -258,6 +258,10 @@ end
 --   dig          the opponents play the attack on with a Receive / Dive (after a block touch or not) and touch again
 --   ace          only the serve was touched and the serving team won; serveError = the serving team lost before a return
 --   stillpoint   a freeze in the rally; stillpointPoint = the freezing team won that rally
+-- T-090 part 9b: a block-cover (tip) bot counts as there when its root is within this many flat studs of its spot at the
+-- attack's contact.
+MatchRecord.TIP_AT = 1.5
+
 function MatchRecord.summarise(logs: { { any } }): Summary
 	local c: { [string]: number } = {}
 	local rejected = {}
@@ -269,6 +273,7 @@ function MatchRecord.summarise(logs: { { any } }): Summary
 		inc(c, "matches")
 		local rally: any = nil
 		local seed = nil
+		local tips: { [number]: { number } } = {}
 		for _, e in events do
 			local ev = e.ev
 			if ev == "header" then
@@ -283,6 +288,7 @@ function MatchRecord.summarise(logs: { { any } }): Summary
 				row.seed = seed
 				table.insert(misses, row)
 			elseif ev == "rally" then
+				table.clear(tips)
 				rally = { serving = e.serving, start = e.t, touches = {}, freezes = {}, reach = {} }
 			elseif ev == "plan" then
 				-- R-074: backups per set / receive plan, their press, attackers taken, attackers free per set.
@@ -302,6 +308,9 @@ function MatchRecord.summarise(logs: { { any } }): Summary
 				inc(c, "reads")
 			elseif ev == "decision" and e.action == "dive" and e.params and e.params.predive then
 				inc(c, "preDives")
+			elseif ev == "decision" and e.params and e.params.defence == "tip" and e.params.goal then
+				-- T-090 part 9b: the block-cover (tip) spot, judged at the next attack's contact (attack.defenders).
+				tips[e.bot] = e.params.goal
 			elseif ev == "touch" and rally then
 				if e.accepted then
 					-- T-090: saves by the backup helper / a pre-dive, and our own block covered (the next touch
@@ -361,6 +370,17 @@ function MatchRecord.summarise(logs: { { any } }): Summary
 					})
 				end
 			elseif ev == "attack" then
+				for _, d in e.defenders or {} do
+					local g = tips[d.id]
+					if g then
+						inc(c, "tipCovers")
+						local dx, dz = d.pos[1] - g[1], d.pos[3] - g[3]
+						if math.sqrt(dx * dx + dz * dz) <= MatchRecord.TIP_AT then
+							inc(c, "tipArrived")
+						end
+					end
+				end
+				table.clear(tips)
 				-- R-055: per-attack block probe (AttackProbe).
 				inc(c, "probes")
 				if e.active then
@@ -608,7 +628,7 @@ function MatchRecord.report(s: Summary): { string }
 	end
 	table.insert(
 		out,
-		`defence (T-090): reads {c.reads or 0}  pre-dives {c.preDives or 0} (dug {c.preDiveDigs or 0})  backup saves {c.backupSaves or 0}  cover saves off our block {c.coverSaves or 0}`
+		`defence (T-090): reads {c.reads or 0}  pre-dives {c.preDives or 0} (dug {c.preDiveDigs or 0})  backup saves {c.backupSaves or 0}  cover saves off our block {c.coverSaves or 0}  tip cover at its spot at contact {c.tipArrived or 0} / {c.tipCovers or 0}`
 	)
 	table.insert(
 		out,

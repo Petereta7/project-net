@@ -688,14 +688,63 @@ end
 
 export type ReadMember = { id: number, pos: Vector3, speed: number }
 
+-- T-090 part 9b (A-057): the min-max-arrival assignment of rows (spots) to distinct columns (members): `cost[r][c]`,
+-- `nRows <= nCols`. Minimises the latest cost over the rows; ties (1e-9): the lower total, then the first in
+-- lexicographic order (row 1 takes the lowest column it can). Depth-first over the injective maps, pruned by the best
+-- maximum so far (5 rows x 6 columns = 720 maps at most). Returns { [row]: column }.
+function BotTeam.matchMinMax(cost: { { number } }, nRows: number, nCols: number): { number }
+	local EPS = 1e-9
+	local bestMax, bestSum = math.huge, math.huge
+	local best: { number } = {}
+	local cur: { number } = {}
+	local used: { boolean } = table.create(nCols, false)
+	local function dfs(r: number, curMax: number, curSum: number)
+		if curMax > bestMax + EPS then
+			return
+		end
+		if r > nRows then
+			if curMax < bestMax - EPS or curSum < bestSum - EPS then
+				bestMax, bestSum = curMax, curSum
+				best = table.clone(cur)
+			end
+			return
+		end
+		local row = cost[r]
+		for c = 1, nCols do
+			if not used[c] then
+				used[c] = true
+				cur[r] = c
+				local v = row[c]
+				dfs(r + 1, math.max(curMax, v), curSum + v)
+				used[c] = false
+			end
+		end
+		cur[r] = nil
+	end
+	dfs(1, -math.huge, 0)
+	return best
+end
+
+export type ReadOptions = {
+	match: boolean?, -- part 9b: the min-max-arrival match (else: each spot in order takes the earliest free arrival)
+	now: number?, -- the read's time: with it, a spot nobody reaches before contactAt is not filled
+	arrive: ((ReadMember, Vector3) -> number)?, -- seconds from now to a spot (default: flat distance / speed)
+}
+
 -- T-090 spec 1: read-based base. Spots on the defending court (side -visible.side), in this order: line (the hitter's
 -- line, just outside the block shadow's sideline edge), cross (the sharp diagonal past the block's inside edge: the
 -- cut lane), deep (the most open deep lane), tip / block cover (Read.TipDepth behind the block), mid (the most open
--- spot left at mid depth). With no block the shadow is the contact's own line. Each spot in order takes the free member
--- with the earliest arrival (distance / speed; ties by id), like receiveSpots. Returns ({ [id]: spot }, { [id]: role }).
+-- spot left at mid depth). With no block the shadow is the contact's own line. The first min(#spots, #members) spots
+-- are filled: each spot in order takes the free member with the earliest arrival (ties by id), like receiveSpots.
+-- Part 9b (A-057, Q-022; off by default, Bot.ReadMatch, Q-031): with `opts.match` they go to the members by the
+-- min-max-arrival match instead (BotTeam.matchMinMax; members in id order). With `opts.now`, a spot nobody can reach before contactAt is not filled:
+-- one member left over per such spot goes to role "open", the reachable lane cell (BotTeam.laneOdds against the filled
+-- spots and the block) with the most odds mass, reached before the ball lands there (ties: the earlier arrival, then
+-- id). Returns ({ [id]: spot }, { [id]: role }).
 function BotTeam.readDefence(
 	visible: VisibleAttack,
-	members: { ReadMember }
+	members: { ReadMember },
+	opts: ReadOptions?
 ): ({ [number]: Vector3 }, { [number]: string })
 	local R = Config.Bot.Read
 	local dside = -visible.side
@@ -756,22 +805,96 @@ function BotTeam.readDefence(
 	add("mid", open(R.MidDepth))
 	local out: { [number]: Vector3 } = {}
 	local roles: { [number]: string } = {}
-	local free = table.clone(members)
-	for _, s in spots do
-		local best: number? = nil
-		local bestT = math.huge
-		for i, m in free do
-			local dx, dz = m.pos.X - s.pos.X, m.pos.Z - s.pos.Z
-			local t = math.sqrt(dx * dx + dz * dz) / math.max(m.speed, 1e-3)
-			if t < bestT or (t == bestT and best ~= nil and m.id < free[best :: number].id) then
-				best, bestT = i, t
+	local o: ReadOptions = opts or {}
+	local function flat(m: ReadMember, p: Vector3): number
+		local dx, dz = m.pos.X - p.X, m.pos.Z - p.Z
+		return math.sqrt(dx * dx + dz * dz) / math.max(m.speed, 1e-3)
+	end
+	local arrive: (ReadMember, Vector3) -> number = o.arrive or flat
+	local left = if o.now then visible.contactAt - o.now else math.huge
+	local ms = table.clone(members)
+	table.sort(ms, function(a, b)
+		return a.id < b.id
+	end)
+	-- The spots to fill: the first min(#spots, #members); then drop those nobody reaches in time.
+	local fill: { { role: string, pos: Vector3 } } = {}
+	local cost: { { number } } = {}
+	local unreached = 0
+	for k = 1, math.min(#spots, #ms) do
+		local row: { number } = {}
+		local any = false
+		for col, m in ms do
+			row[col] = arrive(m, spots[k].pos)
+			any = any or row[col] <= left
+		end
+		if any then
+			table.insert(fill, spots[k])
+			table.insert(cost, row)
+		else
+			unreached += 1
+		end
+	end
+	local match: { number }
+	if o.match then
+		match = BotTeam.matchMinMax(cost, #fill, #ms)
+	else
+		match = {}
+		local used: { [number]: boolean } = {}
+		for r = 1, #fill do
+			local bestCol, bestT = 0, math.huge
+			for col = 1, #ms do
+				if not used[col] and cost[r][col] < bestT then
+					bestCol, bestT = col, cost[r][col]
+				end
+			end
+			match[r] = bestCol
+			used[bestCol] = true
+		end
+	end
+	local taken: { [number]: boolean } = {}
+	for r, col in match do
+		local m = ms[col]
+		out[m.id] = fill[r].pos
+		roles[m.id] = fill[r].role
+		taken[col] = true
+	end
+	-- One member per unreached spot: the most-mass lane cell it reaches before the ball lands there.
+	for _ = 1, unreached do
+		local defs: { Defender } = {}
+		for _, m in ms do
+			if out[m.id] then
+				table.insert(defs, { pos = out[m.id], speed = math.max(m.speed, 1e-3), delay = 0 })
 			end
 		end
-		if best then
-			out[free[best].id] = s.pos
-			roles[free[best].id] = s.role
-			table.remove(free, best)
+		local odds = BotTeam.laneOdds(visible, visible.blockers, defs)
+		local bestC: number? = nil
+		local bestP, bestT = -math.huge, math.huge
+		local bestPos: Vector3? = nil
+		for col, m in ms do
+			if not taken[col] then
+				for _, odd in odds do
+					if odd.p < bestP - 1e-12 then
+						break -- sorted by p: nothing later beats the best
+					end
+					local cell = Vector3.new(odd.cell.X, BotTeam.STANDING_Y, odd.cell.Z)
+					local t = arrive(m, cell)
+					local lands = odd.traj.t0 + odd.flight - (o.now or 0)
+					if t <= lands then
+						if odd.p > bestP + 1e-12 or t < bestT then
+							bestC, bestP, bestT, bestPos = col, odd.p, t, cell
+						end
+						break -- the first reachable one is this member's best
+					end
+				end
+			end
 		end
+		if not bestC then
+			break
+		end
+		local m = ms[bestC :: number]
+		out[m.id] = bestPos :: Vector3
+		roles[m.id] = "open"
+		taken[bestC :: number] = true
 	end
 	return out, roles
 end

@@ -1293,12 +1293,25 @@ local function readSpots(
 		blockers = block,
 	})
 	local members: { BotTeam.ReadMember } = {}
+	local byId: { [number]: BotView } = {}
 	for _, b in mine do
 		if tasks[b.id].kind ~= "block" and not b.airborne and not b.busy then
 			table.insert(members, { id = b.id, pos = b.pos, speed = speedOf(b) })
+			byId[b.id] = b
 		end
 	end
-	local spots, roles = BotTeam.readDefence(visible, members)
+	-- Part 9b (A-057), behind Bot.ReadMatch (off: measured worse, Q-031): spots by the min-max-arrival match on the
+	-- bot's real arrival (reaction + run + empty-sprint penalty); a spot nobody reaches before the contact is not filled.
+	local opts: BotTeam.ReadOptions? = if Tune.get("Bot.ReadMatch") > 0
+		then {
+			match = true,
+			now = w.now,
+			arrive = function(m: BotTeam.ReadMember, p: Vector3): number
+				return arrival(w, byId[m.id], p)
+			end,
+		}
+		else nil
+	local spots, roles = BotTeam.readDefence(visible, members, opts)
 	for id, spot in spots do
 		local t = baseTaskAt(spot, side, w.now)
 		t.defence = roles[id]
