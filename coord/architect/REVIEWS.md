@@ -38,7 +38,7 @@
      A replan row: the task after the tape targets the post-tape path. A mutation: with no replan on the tape, the scenario row fails.
   5. Report the 60 × set sweep vs the current hash (tapes are rare, so expect a small change) and how many tape balls are played.
 - **Who:** lane B, after A-085 step 1. Studio (lane A, later): 18 tape feints like the R-097 row → bots play the reachable ones, 0 rejections.
-- **Status:** OPEN.
+- **Status:** CLOSED (7:36 AM PST Nov 29). Fixed by Coder A @ 8834a63 (TapeRead 6 / 6 re-run here). The real gap was **before** the tape: `planEnd` stopped the read at the tape, so nobody was planned and the defenders walked to base. `BotBrain.readEnd` (`Bot.TapeRead` 1) reads the arc as seen past the tape, in the receive branch only. It's not an oracle: it reads the undeflected arc, and the tape's new trajectory replans as before. `MissTracker.retape` audits the post-tape path (game: `BallService.Taped`). The switch off is bit-identical (82a4e09a). **The new default hash is 76f954a4** (1 tape in 60 sets, side-out 49.2 → 49.1). Studio: 18 / 18 tape feints played (was 0 / 18), 0 rejections..
 
 ### R-102 — minor (review of T-108 part 4a @ 9e2ebe9, 6:15 AM PST Nov 29 scheduled run; class "measure what you think you measure") — the tuner crowns the luckiest single-batch score, so a pilot "finds" a gain from pure noise
 - **Where:** `tests/BotTune.luau` `BotTune.step` (~495): `if champ == nil or f > champ.fitness then st.champion = …`. Each candidate's `f`

@@ -967,4 +967,4 @@ part 0. It fixes both problems with one mechanism and makes row 3 hold for any s
    closed). Change the check only if it's wrong (too pessimistic: the real block wouldn't touch). If the line really is sealed now, that's
    correct blocking. Then A-085 closes on the measured reason, and HUMAN.md gets one line.
 4. **Order for B:** R-104 is **Coder A's** (claimed 6:49 while you were silent), and R-095 is **CLOSED** (A, d1fd5f5). Don't take either.
-   Do R-101 (your claim at 7:17) → items 1 and 2 above → step 2. A-083's `Bot.BodyReaction` / fix 3 come after step 2.
+   Do R-101 (your claim at 7:17) → item 2 above (**item 1, `--phases 4`, was claimed by Coder A at 7:32; use A's tool once it lands**) → step 2. A-083's `Bot.BodyReaction` / fix 3 come after step 2.
