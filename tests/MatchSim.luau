@@ -30,6 +30,7 @@ local BallSim = require("../src/shared/BallSim")
 local BlockResolve = require("../src/shared/BlockResolve")
 local BotBrain = require("../src/shared/BotBrain")
 local BotServe = require("../src/shared/BotServe")
+local BotParams = require("./BotParams")
 local BotDriver = require("../src/shared/BotDriver")
 local Config = require("../src/shared/Config")
 local Court = require("../src/shared/Court")
@@ -152,6 +153,10 @@ export type Options = {
 	-- reseeded at each rally from (seed, rally number), so a candidate and the champion meet the same serves, errors and
 	-- picks. nil / false = the one shared sim.rng, as before (every existing seed plays exactly as it did).
 	crn: boolean?,
+	-- T-108 part 3a (A-073): per-team bot params (team -> BotParams set, validated at MatchSim.new). Each team's
+	-- planning (BotDriver's scope), body steps, aim commits, touch requests, serve choice and Stillpoint start / pick
+	-- run inside Tune.withOverrides(teamParams[team], ...). nil / a missing team = no layer (the code path as before).
+	teamParams: { [string]: { [string]: number } }?,
 }
 
 export type Stats = { [string]: number }
@@ -512,6 +517,13 @@ local function check(sim: Sim, msg: string?)
 end
 
 function MatchSim.new(opts: Options): Sim
+	if opts.teamParams then
+		for team, set in opts.teamParams do
+			assert(team == "A" or team == "B", `MatchSim: teamParams team {tostring(team)} is not A / B`)
+			local ok, why = BotParams.validate(set)
+			assert(ok, `MatchSim: teamParams.{team}: {why}`)
+		end
+	end
 	local sim: Sim = {
 		opts = opts,
 		dt = 1 / opts.fps,
@@ -645,6 +657,27 @@ MatchSim.rngOf = rngOf
 
 local function level(sim: Sim): number
 	return sim.opts.difficulty or Tune.get("Bot.Difficulty")
+end
+
+-- T-108 part 3a: run fn(...) with `team`'s bot params layered (Tune.withOverrides); as is without them.
+local function inTeam<A..., R...>(sim: Sim, team: string, fn: (A...) -> R..., ...: A...): R...
+	local all = sim.opts.teamParams
+	local p = if all then all[team] else nil
+	if p then
+		return Tune.withOverrides(p, fn, ...)
+	end
+	return fn(...)
+end
+MatchSim.inTeam = inTeam
+
+-- BotDriver's per-team scope (nil without team params, so the drivers run exactly as before).
+local function scopeOf(sim: Sim): BotDriver.Scope?
+	if not sim.opts.teamParams then
+		return nil
+	end
+	return function(team: string, fn: () -> ())
+		inTeam(sim, team, fn)
+	end
 end
 
 -- A-054: how long before the planned contact a hitter commits its aim (0 = no commit).
@@ -1615,7 +1648,7 @@ local function endFreeze(sim: Sim)
 	if f.pickAt and sim.real >= f.pickAt and sim.real < f.untilT and sameBall then
 		local power = zoneMult(hitter, f.gameAt).power
 		local defs, recs = mapDefenders(sim, hitter, f.gameAt)
-		local cell, blue, reason = choosePick(sim, hitter, f.contact, power, defs)
+		local cell, blue, reason = inTeam(sim, hitter.team, choosePick, sim, hitter, f.contact, power, defs)
 		local snapped, targetReason = nil, "malformed"
 		if cell then
 			snapped, targetReason =
@@ -1832,7 +1865,7 @@ MatchSim.aimAdapter = aimAdapterOf -- tests/BotDriver.spec: the commit parity ro
 
 local function commitAims(sim: Sim)
 	for _, b in sim.bots do
-		BotDriver.commitAim(b, aimAdapterOf(sim, b), sim.game)
+		inTeam(sim, b.team, BotDriver.commitAim, b, aimAdapterOf(sim, b), sim.game)
 	end
 end
 
@@ -1978,6 +2011,7 @@ local function planAdapterOf(sim: Sim): BotDriver.PlanAdapter
 		assigned = function(id: number, task: Task)
 			emit(sim, "decision", { bot = id, action = task.kind, params = task })
 		end,
+		scope = scopeOf(sim),
 	}
 	planAdapters[sim] = a
 	return a
@@ -2060,6 +2094,7 @@ local function checkAdapterOf(sim: Sim): BotDriver.CheckAdapter
 			bump(sim, if task.kind == "predive" then "preDivePlans" else "commits")
 			emit(sim, "decision", { bot = id, action = task.kind, params = task })
 		end,
+		scope = scopeOf(sim),
 	}
 	checkAdapters[sim] = a
 	return a
@@ -2108,6 +2143,7 @@ local function reaimAdapterOf(sim: Sim): BotDriver.ReaimAdapter
 			bump(sim, "blockGlides")
 			emit(sim, "glide", { who = id, side = side })
 		end,
+		scope = scopeOf(sim),
 	}
 	reaimAdapters[sim] = a
 	return a
@@ -2293,7 +2329,7 @@ local function stepBot(sim: Sim, b: Bot, gPrev: number, g: number)
 		bump(sim, "zones")
 		emit(sim, "decision", { bot = b.id, action = "zone", params = {} })
 	end
-	BotDriver.stepBody(b, adapterOf(sim, b), gPrev, g)
+	inTeam(sim, b.team, BotDriver.stepBody, b, adapterOf(sim, b), gPrev, g)
 end
 
 -- Ball ------------------------------------------------------------------------------------------------------------
@@ -2550,7 +2586,7 @@ local function stepBall(sim: Sim, gPrev: number, g: number)
 			local outcome: { string } = {}
 			for i, c in cands do
 				local auditing = liveAudit(sim)
-				local result = request(sim, c.bot, c.kind, c.t, gPrev)
+				local result = inTeam(sim, c.bot.team, request, sim, c.bot, c.kind, c.t, gPrev)
 				outcome[i] = result
 				if result ~= "ok" and auditing == sim.audit then
 					auditPress(sim, c.bot, c.kind, c.t, result)
@@ -2663,7 +2699,7 @@ local function stepBall(sim: Sim, gPrev: number, g: number)
 						contactReason = why,
 					})
 					if reason == nil then
-						beginFreeze(sim, b)
+						inTeam(sim, b.team, beginFreeze, sim, b)
 						return
 					elseif reason ~= "out_of_range" then
 						task.stillpoint = false -- spike normally instead
@@ -2800,7 +2836,7 @@ function MatchSim.rally(sim: Sim): string
 				table.insert(mine, v)
 			end
 		end
-		for id, p in BotBrain.startSpots(mine, n, team == serving) do
+		for id, p in inTeam(sim, team, BotBrain.startSpots, mine, n, team == serving) do
 			start[id] = p
 		end
 	end
@@ -2828,18 +2864,21 @@ function MatchSim.rally(sim: Sim): string
 	)
 	s.pos, s.prevPos, s.lastGroundedX = spot, spot, spot.X
 	-- T-083: the seam serve in 6v6 only (with 1..5 receivers it aced > 50 %); smaller teams keep T-081's aim.
-	local receivers = if n == 6
-		then BotBrain.defenders(view(sim), other(serving), BotBrain.reaction(level(sim)))
-		else nil
-	s.task = BotBrain.serveTask(
-		serveRng,
-		s.side,
-		sim.game,
-		spot,
-		receivers,
-		level(sim),
-		if receivers and Tune.get("Bot.ServeIntent") ~= 0 then serveView(sim, serving, receivers) else nil
-	)
+	-- T-108 part 3a: the serving team's choice, with its params.
+	s.task = inTeam(sim, serving, function(): Task
+		local receivers = if n == 6
+			then BotBrain.defenders(view(sim), other(serving), BotBrain.reaction(level(sim)))
+			else nil
+		return BotBrain.serveTask(
+			serveRng,
+			s.side,
+			sim.game,
+			spot,
+			receivers,
+			level(sim),
+			if receivers and Tune.get("Bot.ServeIntent") ~= 0 then serveView(sim, serving, receivers) else nil
+		)
+	end)
 	s.serveHoldFrom = sim.game
 	emit(sim, "rally", { n = sim.rallyNo, serving = serving, server = s.id, spot = spot })
 	emit(sim, "decision", { bot = s.id, action = "serve", params = s.task })

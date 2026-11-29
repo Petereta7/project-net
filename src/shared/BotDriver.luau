@@ -39,6 +39,11 @@
 --   * the replan builds each team's world at that team's level (the sim built one world for both), with `prev` = every
 --     body's task just before that team plans; a team with no body doesn't plan; a passive body is never retasked;
 --     the Stillpoint draw on an attack task happens only when the body takes it (adapter.stillpoint).
+--
+-- T-108 part 3a (A-073): PlanAdapter / CheckAdapter / ReaimAdapter take an optional `scope(team, fn)`. Each team's
+-- part of a step (from the first read of that team's state or Tune to its last hook call) runs inside it when it is
+-- set: the sim sets it to Tune.withOverrides(params[team], fn), so each team plans with its own bot params. No logic
+-- change; BotService doesn't set it.
 
 local BotBrain = require("./BotBrain")
 local BotTeam = require("./BotTeam")
@@ -667,6 +672,20 @@ function BotDriver.commitAim(b: Body, a: AimAdapter, g: number): boolean
 	return true
 end
 
+-- T-108 part 3a (A-073): a driver's per-team wrapper; nil = run the body as is (the game).
+export type Scope = (team: string, fn: () -> ()) -> ()
+
+local function inScope<R>(scope: Scope?, team: string, body: () -> R): R
+	if not scope then
+		return body()
+	end
+	local out: R
+	scope(team, function()
+		out = body()
+	end)
+	return out
+end
+
 -- Step 3: the defence commit (T-090 spec 2). One per driver (the hooks close over the driver's state).
 export type CheckAdapter = {
 	-- the live ball: a key that changes on every new trajectory (ball version / trajectory identity), its touch kind
@@ -679,6 +698,7 @@ export type CheckAdapter = {
 	world: (team: string) -> BotBrain.World, -- the planner's world now (the live ball)
 	read: (team: string, hitter: BotBrain.BotView, odds: { BotTeam.LaneOdd }?) -> (), -- after the hitter is read
 	assigned: (id: number, task: Task) -> (), -- after a body took its commit task
+	scope: Scope?, -- T-108 part 3a: the defending team's part runs inside it (nil = as is)
 }
 
 -- The defence commit's memory: which ball it is waiting on, from when, and whether it already committed.
@@ -688,17 +708,16 @@ function BotDriver.newCommitState(): CommitState
 	return { key = nil, at = 0, done = false }
 end
 
--- T-090 spec 2: when an attacker (not the setter) takes off under a live set, the defending team's bodies commit once
--- per set, BotBrain.commitDelay after the take-off was first seen: the hitter read from visible state
--- (BotBrain.attackTakeoff), then commitDefence around our own block. A body in the air, diving, charging a jump or
--- passive keeps its task. Returns whether it committed.
-function BotDriver.commitCheck(a: CheckAdapter, st: CommitState, g: number): boolean
-	local key, kind, toucher = a.ball()
-	local attacking = a.possession()
-	if key == nil or kind ~= "Set" or attacking == nil then
-		return false
-	end
-	local team = if attacking == "A" then "B" else "A"
+-- commitCheck's part for the defending `team` (inside its scope).
+local function commitTeam(
+	a: CheckAdapter,
+	st: CommitState,
+	g: number,
+	key: any,
+	team: string,
+	attacking: string,
+	toucher: number?
+): boolean
 	local mine = a.team(team)
 	if next(mine) == nil or not a.attackerAirborne(attacking, toucher) then
 		return false
@@ -741,6 +760,22 @@ function BotDriver.commitCheck(a: CheckAdapter, st: CommitState, g: number): boo
 	return true
 end
 
+-- T-090 spec 2: when an attacker (not the setter) takes off under a live set, the defending team's bodies commit once
+-- per set, BotBrain.commitDelay after the take-off was first seen: the hitter read from visible state
+-- (BotBrain.attackTakeoff), then commitDefence around our own block. A body in the air, diving, charging a jump or
+-- passive keeps its task. Returns whether it committed.
+function BotDriver.commitCheck(a: CheckAdapter, st: CommitState, g: number): boolean
+	local key, kind, toucher = a.ball()
+	local attacking = a.possession()
+	if key == nil or kind ~= "Set" or attacking == nil then
+		return false
+	end
+	local team = if attacking == "A" then "B" else "A"
+	return inScope(a.scope, team, function(): boolean
+		return commitTeam(a, st, g, key, team, attacking, toucher)
+	end)
+end
+
 -- Step 4: the replan (one per driver; the hooks close over the driver's state).
 export type PlanAdapter = {
 	-- the live ball: a key that changes on every new trajectory, its touch kind and toucher; nil = no plan now (no
@@ -757,6 +792,7 @@ export type PlanAdapter = {
 	kept: (id: number) -> (), -- a pre-dive due inside the reaction stays
 	fate: (id: number, fate: string, old: Task?, new: Task) -> (), -- T-099: a commit-time pre-dive at a spike's replan
 	assigned: (id: number, task: Task) -> (), -- after a body took its new task
+	scope: Scope?, -- T-108 part 3a: each team's plan (world .. assigned) runs inside it (nil = as is)
 }
 
 -- The replan's memory: the ball key the current tasks were planned for.
@@ -764,6 +800,64 @@ export type PlanState = { key: any? }
 
 function BotDriver.newPlanState(): PlanState
 	return { key = nil }
+end
+
+-- replan's part for one `team` with a body (inside its scope).
+local function planTeam(
+	a: PlanAdapter,
+	g: number,
+	team: string,
+	mine: { [number]: Body },
+	bodies: { [string]: { [number]: Body } },
+	teams: { string },
+	kind: string?,
+	toucher: number?
+)
+	local tossing = kind == "Toss" or kind == "JumpToss"
+	local spike = kind == "Spike" or kind == "Feint"
+	local w = a.world(team)
+	-- R-070: each body's task before this plan (a live intercept that still covers the new path is sticky).
+	local prev: { [number]: Task } = {}
+	for _, t in teams do
+		for id, b in bodies[t] do
+			if b.task then
+				prev[id] = b.task
+			end
+		end
+	end
+	w.prev = prev
+	local tasks = BotBrain.assign(w, team, a.ready)
+	a.planned(team, w, tasks)
+	local lvl = a.level(team)
+	for id, task in tasks do
+		local b = mine[id] -- nil for a human (A-047: the brain may leave it the ball; never applied)
+		if not b or b.passive then
+			continue
+		end
+		local serving = tossing and toucher == id
+		local busy = b.air ~= nil or b.dive ~= nil or b.chargeFrom ~= nil
+		-- T-090: a pre-dive due inside the reaction stays.
+		local keep = BotBrain.keepTask(b.task, g, lvl)
+		if keep then
+			a.kept(id)
+		end
+		-- T-099: a commit-time pre-dive at the spike's replan: kept / retimed / replaced.
+		local fate = if spike and not busy then BotBrain.preDiveFate(b.task, task, keep) else nil
+		if fate then
+			a.fate(id, fate, b.task, task)
+		end
+		if not serving and not keep and not (busy and task.kind == "base") then
+			if task.kind == "attack" then
+				a.stillpoint(id, task)
+			end
+			if not busy then
+				b.press = nil
+				b.stance = false
+			end
+			b.task = task
+			a.assigned(id, task)
+		end
+	end
 end
 
 -- On a new ball (key), every team with a body plans on it (BotBrain.assign, in adapter.teams order). Each body the
@@ -778,8 +872,6 @@ function BotDriver.replan(a: PlanAdapter, st: PlanState, g: number): boolean
 	end
 	st.key = key
 	a.begin(kind, toucher)
-	local tossing = kind == "Toss" or kind == "JumpToss"
-	local spike = kind == "Spike" or kind == "Feint"
 	local bodies: { [string]: { [number]: Body } } = {}
 	local teams = a.teams()
 	for _, team in teams do
@@ -790,48 +882,13 @@ function BotDriver.replan(a: PlanAdapter, st: PlanState, g: number): boolean
 		if next(mine) == nil then
 			continue
 		end
-		local w = a.world(team)
-		-- R-070: each body's task before this plan (a live intercept that still covers the new path is sticky).
-		local prev: { [number]: Task } = {}
-		for _, t in teams do
-			for id, b in bodies[t] do
-				if b.task then
-					prev[id] = b.task
-				end
-			end
-		end
-		w.prev = prev
-		local tasks = BotBrain.assign(w, team, a.ready)
-		a.planned(team, w, tasks)
-		local lvl = a.level(team)
-		for id, task in tasks do
-			local b = mine[id] -- nil for a human (A-047: the brain may leave it the ball; never applied)
-			if not b or b.passive then
-				continue
-			end
-			local serving = tossing and toucher == id
-			local busy = b.air ~= nil or b.dive ~= nil or b.chargeFrom ~= nil
-			-- T-090: a pre-dive due inside the reaction stays.
-			local keep = BotBrain.keepTask(b.task, g, lvl)
-			if keep then
-				a.kept(id)
-			end
-			-- T-099: a commit-time pre-dive at the spike's replan: kept / retimed / replaced.
-			local fate = if spike and not busy then BotBrain.preDiveFate(b.task, task, keep) else nil
-			if fate then
-				a.fate(id, fate, b.task, task)
-			end
-			if not serving and not keep and not (busy and task.kind == "base") then
-				if task.kind == "attack" then
-					a.stillpoint(id, task)
-				end
-				if not busy then
-					b.press = nil
-					b.stance = false
-				end
-				b.task = task
-				a.assigned(id, task)
-			end
+		local scope = a.scope
+		if scope then
+			scope(team, function()
+				planTeam(a, g, team, mine, bodies, teams, kind, toucher)
+			end)
+		else
+			planTeam(a, g, team, mine, bodies, teams, kind, toucher)
 		end
 	end
 	return true
@@ -847,6 +904,7 @@ export type ReaimAdapter = {
 	level: (team: string) -> number, -- `team`'s difficulty
 	reaimed: (id: number, fromZ: number, toZ: number) -> (), -- after a blocker's goal moved
 	glided: ((id: number, side: number) -> ())?, -- T-104 part 2: after a blocker in the air changed its glide side
+	scope: Scope?, -- T-108 part 3a: the defending team's re-aim (from its Tune reads on) runs inside it (nil = as is)
 }
 
 -- The re-aim's memory: the ball it reads, the next read time, when each opponent was first seen in the air on it, and
@@ -1040,14 +1098,11 @@ local function airReaim(a: ReaimAdapter, st: ReaimState, g: number, team: string
 	return changed
 end
 
--- T-104 part 2: with Bot.BlockGlide on, the blockers in the air also re-read (airReaim) on any re-read interval; the
--- return value still counts only the goals moved on the ground.
-function BotDriver.blockReaim(a: ReaimAdapter, st: ReaimState, g: number): number
-	local key, kind = a.ball()
-	local attacking = a.possession()
+-- blockReaim's part for the defending `team` (inside its scope).
+local function reaimTeam(a: ReaimAdapter, st: ReaimState, g: number, key: any, team: string): number
 	local ground = Tune.get("Bot.BlockReaimEvery") > 0
 	local glide = Tune.get("Bot.BlockGlide") >= 0.5
-	if key == nil or kind ~= "Set" or attacking == nil or not (ground or glide) then
+	if not (ground or glide) then
 		st.key = nil
 		return 0
 	end
@@ -1056,7 +1111,6 @@ function BotDriver.blockReaim(a: ReaimAdapter, st: ReaimState, g: number): numbe
 		st.nextAt = -math.huge
 		st.airQueue, st.airNextAt = {}, -math.huge
 	end
-	local team = if attacking == "A" then "B" else "A"
 	if glide then
 		airReaim(a, st, g, team)
 	end
@@ -1124,6 +1178,21 @@ function BotDriver.blockReaim(a: ReaimAdapter, st: ReaimState, g: number): numbe
 		end
 	end
 	return moved
+end
+
+-- T-104 part 2: with Bot.BlockGlide on, the blockers in the air also re-read (airReaim) on any re-read interval; the
+-- return value still counts only the goals moved on the ground.
+function BotDriver.blockReaim(a: ReaimAdapter, st: ReaimState, g: number): number
+	local key, kind = a.ball()
+	local attacking = a.possession()
+	if key == nil or kind ~= "Set" or attacking == nil then
+		st.key = nil
+		return 0
+	end
+	local team = if attacking == "A" then "B" else "A"
+	return inScope(a.scope, team, function(): number
+		return reaimTeam(a, st, g, key, team)
+	end)
 end
 
 -- T-090 part 9 (A-056, class F): the game's frame span for the aim commit's contact window: the real step g - gPrev,
