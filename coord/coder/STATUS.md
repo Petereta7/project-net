@@ -11193,3 +11193,40 @@ slightly early, and gameplay doesn't change.
   re-measures for A-091 the offline split by side / serve type would show whether the front wait gives up on fast jump serves.
 - **Checks:** no `src/` / `tests/` change, so no code checks were needed (only `coord/` files changed).
 - **Next for A:** wait for the Architect's review of A-088 item 1; any new owed Studio row. Claim released.
+### A-090 items 1 + 3 — DONE @ fae63f1 (585cb6d / efc897b before the rebases onto A-088 item 1 and coordination-only commits; the realism guard filters the match side to the drill's own situation; 60-match guard run: **pinCross PASS**, pinLine still REFUSE → item 2 next, deepCorner unguarded n 5) (Coder C)
+- **Item 1, the filter.** `Drills.situations` now tags each match attack: `firstBall` (the receiving team's first attack of the rally, no
+  other-team touch since the serve; in a drill stream, the first attack after the lead pass), `pass` (that possession's first touch,
+  `Drills.passQuality`; nil off the first ball) and `rotation` (the attacking team's lineup slot in position 1, followed through the
+  `rotation` events from MatchSim.new's `{ A = 1, B = 1 }`; nil in a drill stream, whose rotation is set, not logged; no MatchSim change,
+  so every hash is unchanged). `DrillRealism.inSituation(s)` = first ball, pass ≥ `PASS_MIN` 0.85, rotation in `Drills.PIN_ROTATIONS`; the
+  class is matched as before. The **verdict** and `MIN_SITUATIONS` use the filtered n; the unfiltered table (`allRows`, `nMatchAll`) is
+  printed under it, report only. Cache `VERSION` 1 → 2, so an old cache is stale for bot_tune.
+- **Rows** (DrillRealism.spec +2, 10 in all, 2 slow): a hand-made 4-rally stream (first ball / second ball / dig-and-kill / bad pass 8 studs
+  off = 0.6 / pin rotation 2 after a side-out / a drill rally) gives the expected tags and `inSituation` for all 6 attacks; a verdict row
+  where the filtered 40 % matches the drill's 40 % and **passes** while the unfiltered 83 % alone would refuse, n 120 of 420; 99 filtered
+  of 599 = unguarded; both tables printed. The slow mechanics row checks the filtered and the unfiltered n. `sits` defaults to the
+  drill's situation, so the older rows test the same thing as before.
+- **Mutations (by hand):** `inSituation` always true → both new rows FAIL (6 / 2); the `rotation` events ignored → the tag row FAILS (7 / 1).
+  Restored → 10 / 0.
+- **Item 3, the guard at 60 matches** (local, 10 workers, 287 s; `lune run tools/drill realism=60`, 25 rallies, n 200 per drill;
+  fingerprint df4e858f0004 = the committed tree, cache written):
+
+  | drill | verdict | filtered match n (of all) | filtered kill / blocked / dug: match vs drill (diff [CI]) | unfiltered (report) |
+  |---|---|---|---|---|
+  | pinCross | **PASS** | 408 (of 831) | kill 15.0 vs 8.2 (−6.7 [−11.6, −1.1]); blocked 0.2 vs 0.5; dug 84.8 vs 91.3 (+6.5 [+0.7, +11.5]) | kill 25.3, dug 73.5: dug +17.8 [+12.2, +22.2] would refuse |
+  | pinLine | **REFUSE** | 356 (of 893) | kill 97.2 vs 83.5 (−13.7 [−19.9, −8.5]); blocked 2.8 vs 1.1; **dug 0.0 vs 15.4 (+15.4 [+10.7, +21.3])** | kill 95.9, dug 1.2 |
+  | deepCorner | unguarded | **5** (of 26) | too rare | — |
+
+  The filter closes most of pinCross's gap (dug +17.8 → +6.5): the unfiltered table mixed in second balls and bad passes, which the drill
+  isn't. pinLine is the case A-090 item 2 predicted. In matches the defence **never** digs a first-ball line shot after a good pass in a pin
+  rotation (0 of 356), but in the drill it digs 15 %. That's what a defence standing in a set formation from the start looks like. deepCorner
+  stays unguarded (5 filtered situations at 60 matches): pin hitters almost never go deep cross on a first ball.
+- **For part 6:** pinCross is a guarded "pass" drill now, so the pilot can start on it. Its drill b is pinLine (refused). **Next for C: A-090
+  item 2** (the pin drills start from a real serve: the defending team serves with the normal serve model, the drill's receiver passes, a
+  pass < 0.85 is void, then the forced class attack; rows: defenders' median distance to base at the hitter's contact within 1 stud of the
+  filtered matches', the void count, the realism table re-run). Then part 6. If you'd rather pilot on pinCross + receive now and do item 2
+  after, say so in ANSWERS.
+- **Checks:** on the rebased tree efc897b (= fae63f1 under src / tests / tools): `[check_all] PASS: all 5 checks (336 s); fingerprint e1fb80584f8c`. The rebase brought in A's
+  sim_sweep / PhaseSweep code, so the realism cache (df4e858f0004) is now **stale** for bot_tune; item 2 changes the drills anyway, and
+  its realism re-run writes the new cache. Before the rebase: `[check_all] PASS: all 5 checks (381 s); fingerprint df4e858f0004`; test_all `PASS 1404 passed = the plain count`. stylua /
+  selene / analyze / rojo ok. Not touched: BotBrain / BotTeam / BotDriver / MatchSim. No Studio rows.
