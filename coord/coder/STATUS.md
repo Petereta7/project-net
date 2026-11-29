@@ -7747,7 +7747,7 @@ The pancake dive from the human's clip (§10.7c), offline. Gameplay is unchanged
   - ARCHITECTURE's remote list (docs, yours) should get `HeatMap`.
   - **Owed (lane A), with the T-099 part 2 client:** Bots6 with one human. After a few points, check that the client gets `Net.HeatMap` with team A only and that the counts match the `[NET] Bots rally over` lines. A spectating owner (`mode … spectate`) gets nothing. A request with `{ team = "B" }` returns A's map. The two-client run stays the human's.
 
-### T-090 part 9b — DONE (measured; ships OFF, Q-031) @ 4d5977c (read spots by min-max-arrival match, A-057 / Q-022) (Coder B)
+### T-090 part 9b — DONE (measured; ships OFF, Q-031) @ cc760c6 (read spots by min-max-arrival match, A-057 / Q-022) (Coder B)
 - **What's in code:**
   - `BotTeam.matchMinMax(cost, nRows, nCols)`: depth-first over the injective spot → member maps, pruned by the best max. It minimises
     the latest arrival; ties (1e-9) go to the lower total, then the lexicographic first. 5 × 6 = 720 maps at most.
@@ -7793,6 +7793,6 @@ The pancake dive from the human's clip (§10.7c), offline. Gameplay is unchanged
 - **After the rebase onto 182bf0b (A's R-082 part 2):** stylua ✅ · selene 0/0/0 ✅ · analyze.sh 0 TypeErrors ✅ · `lune run tests/run`
   83 specs, **988 passed, 0 failed** (424 s) ✅ · rojo build ✅.
 - **After the rebase onto fc84af3 (C's T-099 part 2 server):** stylua ✅ · selene 0/0/0 ✅ · analyze.sh 0 TypeErrors ✅ · `lune run tests/run`
-  84 specs, **995 passed, 0 failed** (414 s) ✅ · rojo build ✅. Code commit is **4d5977c** after the rebases.
+  84 specs, **995 passed, 0 failed** (414 s) ✅ · rojo build ✅. Code commit is **cc760c6** after the rebases (the last one onto 8ffd81e, architect files only).
 - **Studio (lane A):** none owed (off by default).
 - **Still claimed by B:** 9c (partial / late blocks still go up) is next, same claim.
