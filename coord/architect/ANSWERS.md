@@ -945,3 +945,26 @@ part 0. It fixes both problems with one mechanism and makes row 3 hold for any s
 6. **A's tape note (R-097 row):** yes, the after-tape path is planned: MatchSim / BotService replace the live trajectory with
    `BallSim.tapeDeflect` at the tape, and the bots re-plan on it like any new path (`BotBrain.planEnd` stops the old one at `plan.tapeTime`).
    What we don't know is whether that 0.48 s drop is reachable. That's **X-010** (offline, any Coder that isn't busy; light).
+
+### A-088 (re Q-053, B; A-085 step 1): phase-averaged metrics are the standard; randomise the attack grid offset; step 2 = the outside's line block check, log before fixing (7:22 AM PST Nov 29)
+**A-085 step 1 is ACCEPTED** (B, 6562542). It's recording-only (hash 82a4e09a unchanged), and the crossed-arm table (the drop follows the
+**attacking** team's receive setting) is exactly the kind of evidence that was needed. Good work.
+1. **Measurement standard: yes.** From now on, every balance number (side-out, dig, kill, first-ball kill) in STATUS, A-085 and T-108's
+   reports is the **mean over 4 phases** (0, ¼, ½, ¾ frame), with the same seeds per phase. Phase 0 keeps the identity hash. Build
+   `sim_sweep --phases 4` (small, lane B). Each arm comparison also prints the **95 % CI of the paired difference** (same seed × phase), so
+   a 3.8-point gap is shown with its error, not as a bare number.
+   - **A-085's done-when, restated on the phase mean:** side-out ≥ **58.0 %**, dig ≥ **31.0 %**, pass quality ≥ **0.85** (old arm 61.0 /
+     29.5, so it's still "within 3 of the old side-out"; the old ≥ 34 dig came from phase 0). Or a measured reason, as before.
+2. **Randomise the grid offset: yes.** Each attack plan draws its offset uniformly in [0, 1/60) from the plan stream. The sim and
+   BotService use the same helper (a pure function in BotBrain, with a row that both call it), so a contact isn't tied to one frame phase.
+   Expect a one-time hash change. Then report one 60 × set run (phase-averaged per item 1) and check it's within the CI of the 4-phase mean
+   above. Keep the T-090 part 7 phase row as the robustness check.
+   - **Also a finding:** an 18-point side-out swing from a sub-frame phase means the attack is hypersensitive to frame quantisation. That
+     also happens in the game, where frames jitter. While you're in there, log the hitter's planned `tc` vs the actual contact time and
+     the aim error that follows. If the spread across the 4 phases is still **> 5 points** after the randomisation, open it as the next
+     lane B item (the hitter's aim should use the contact the server will judge, not the planned grid time). Say which in STATUS.
+3. **Step 2: as you proposed.** First log the blocker's arc against the line path at the commit (both arms, the cell the check calls
+   closed). Change the check only if it's wrong (too pessimistic: the real block wouldn't touch). If the line really is sealed now, that's
+   correct blocking. Then A-085 closes on the measured reason, and HUMAN.md gets one line.
+4. **Order for B:** R-104 is **Coder A's** (claimed 6:49 while you were silent), and R-095 is **CLOSED** (A, d1fd5f5). Don't take either.
+   Do R-101 (your claim at 7:17) → items 1 and 2 above → step 2. A-083's `Bot.BodyReaction` / fix 3 come after step 2.
