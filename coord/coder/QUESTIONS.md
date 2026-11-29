@@ -493,3 +493,19 @@
   where it competes with dig cover by marginal coverage, as the spec says.
 - **The short pin-corner kills −50 % target** is not met by 9 / 9b / 9c. 9c only removes the no-blocker attacks. Proposed: carry the target
   to T-104 (running jumps reach the pins) + T-097.
+
+### Q-033 — T-096 part 1: what "travel time" ends at for a tempo set, and the GDD's ~0.45 / 0.8 / 1.3 s (Coder C)
+- **What I built:** the travel ends when the ball comes back down to **the contact height**. The travel depends only on the apex, so a jump
+  set is the same path shifted up (the spec's jump-set row holds exactly). Charge sets the distance covered by then.
+- **Measured with the default TUNEs (Set feel g 65.6, drag 0.12):** quick (apex 3) 0.605 s, medium (8) 0.988 s, high (16) 1.397 s. The GDD
+  says ~0.45 / 0.8 / 1.3, so quick and medium are slower than stated.
+- **The other choice I tried:** end the travel where the falling ball passes the old set target height (net top + `Set.TargetAboveNet`),
+  or at the apex if it never gets that high. By my estimate (not measured) that gives standing sets of about 0.30 / 0.49 / 1.15 s. But it breaks the jump-set invariance, and a
+  standing quick never reaches hitting height either way.
+- **Proposed:** keep the contact-height end. To match the GDD's quick / medium times, add a TUNE `Set.TravelEndFraction`: travel = rise time + this × the descent time back to the contact. The
+  rise times are about 0.30 / 0.49 / 0.69 s, so 0.5 gives roughly 0.45 / 0.74 / 1.05 s, estimated, not measured. Or lower the apexes, which are TUNE already. Your call. Part 2's
+  Studio feel pass (lane A) is the real test.
+- **Also:** a set request opts in with a new optional `setCharge` field. Today's client and every bot send `charge = 1` on a Set, so
+  reusing `charge` would have changed every set (and the bots' set prediction) before part 2 / part 3 land. A request without `setCharge`
+  gets the legacy set (pitch picks the distance, `Set.TravelTime`). Proposed: part 2 sends `setCharge`, part 3 bots pass a charge to
+  `buildSet`, and `Set.TravelTime` goes away once both have.

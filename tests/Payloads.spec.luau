@@ -11,6 +11,7 @@
 --   TechniqueRequest slot             TechniqueMath.stillpointReason (after the handler's number / NaN check)
 --   TuneRequest      path / value     Tune.isListed / Tune.set
 --   SettingsSave     the whole table  SettingsSchema.sanitize
+--   TouchRequest     setCharge        TouchMath.parseSetCharge (T-096 part 1)
 -- Not here (the checks are inline in a service, no pure validator yet; listed in coord/coder/STATUS.md T-079):
 --   TouchRequest parse (TouchService), ServeToss kind / root (ServeService), ActionState booleans / jumpCharge /
 --   diveAt (PlayerStateService), TechniqueRequest slot type, PracticeCommand mode, PracticeDummies on.
@@ -221,4 +222,50 @@ return function(test)
 			end
 		end
 	end)
+
+	test(
+		"T-096 part 1: TouchRequest setCharge (parseSetCharge): nil = legacy, finite = clamped, else dropped",
+		function()
+			local expected: { [string]: { ok: boolean, charge: number? } } = {
+				["nil"] = { ok = true, charge = nil },
+				["wrong type (string)"] = { ok = false },
+				["wrong type (table)"] = { ok = false },
+				["wrong type (bool)"] = { ok = false },
+				["wrong type (CFrame)"] = { ok = false },
+				["NaN"] = { ok = false },
+				["+inf"] = { ok = false },
+				["-inf"] = { ok = false },
+				["huge"] = { ok = true, charge = 1 },
+				["-huge"] = { ok = true, charge = 0 },
+			}
+			local list = rows(false)
+			table.insert(list, { name = "0", value = 0 })
+			table.insert(list, { name = "0.4", value = 0.4 })
+			table.insert(list, { name = "1", value = 1 })
+			table.insert(list, { name = "1.7", value = 1.7 })
+			table.insert(list, { name = "-0.3", value = -0.3 })
+			table.insert(list, { name = "vector", value = Vector3.one })
+			expected["0"] = { ok = true, charge = 0 }
+			expected["0.4"] = { ok = true, charge = 0.4 }
+			expected["1"] = { ok = true, charge = 1 }
+			expected["1.7"] = { ok = true, charge = 1 }
+			expected["-0.3"] = { ok = true, charge = 0 }
+			expected["vector"] = { ok = false }
+			for _, row in list do
+				local ok, charge = noError(row.name, function()
+					return TouchMath.parseSetCharge(row.value)
+				end)
+				local want = expected[row.name]
+				expect.truthy(want ~= nil, row.name .. ": no expected row")
+				expect.equal(ok, want.ok, row.name .. ": ok")
+				expect.equal(charge, want.charge, row.name .. ": charge")
+				if charge ~= nil then
+					expect.truthy(
+						finite(charge) and charge >= 0 and charge <= 1,
+						row.name .. ": charge outside 0..1"
+					)
+				end
+			end
+		end
+	)
 end

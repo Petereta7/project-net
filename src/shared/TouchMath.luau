@@ -10,7 +10,9 @@
 -- Set (T-018, GDD 3.5): F sends the ball along the horizontal camera look, R the opposite way (character facing if the
 -- camera looks straight up/down). Distance = lerp(Set.ShortDistance, Set.LongDistance, 1 - |pitch| / 90) x power, to a
 -- target Set.TargetAboveNet above the net top (a hittable point, not the floor), reached in exactly Set.TravelTime
--- with the Set ball feel. Set hitbox (R-007): yaw-only box from the waist to just above the head (TouchMath.setBox).
+-- with the Set ball feel. T-096 part 1: with a set charge, distance = lerp(Short, Long, charge) x power and the camera pitch
+-- picks the apex (quick / medium / high, TouchMath.setApex); the travel time follows (TouchMath.setTempoFlight).
+-- Set hitbox (R-007): yaw-only box from the waist to just above the head (TouchMath.setBox).
 --
 -- Receive hitbox (T-021, R-006): an oriented box, a thin slab at the body centre, front edge low (TouchMath.receiveBox). The
 -- hit test sweeps the ball path between two instants (segment vs box, slab method) with the ball radius added to the
@@ -157,24 +159,104 @@ function TouchMath.setTarget(contact: Vector3, dir: Vector3, distance: number): 
 	return Vector3.new(flat.X, Court.netTopY() + Tune.get("Set.TargetAboveNet"), flat.Z)
 end
 
+-- T-096 part 1: set charge 0..1 after holding F / R for `heldSeconds` (0 -> 1 over Set.ChargeTime, clamped).
+function TouchMath.setCharge(heldSeconds: number): number
+	return math.clamp(heldSeconds / Tune.get("Set.ChargeTime"), 0, 1)
+end
+
+-- T-096 part 1: the untrusted `setCharge` field of a Set request. Returns (ok, charge): absent -> (true, nil) = the
+-- legacy set; a finite number -> (true, clamped 0..1); anything else (NaN, +-inf, a non-number) -> (false, nil) = drop.
+function TouchMath.parseSetCharge(value: unknown): (boolean, number?)
+	if value == nil then
+		return true, nil
+	end
+	if type(value) ~= "number" then
+		return false, nil
+	end
+	local x = value :: number
+	if x ~= x or math.abs(x) == math.huge then
+		return false, nil
+	end
+	return true, math.clamp(x, 0, 1)
+end
+
+-- T-096 part 1: horizontal tempo-set distance for a charge (clamped 0..1), before power: lerp(Short, Long, charge).
+function TouchMath.setChargeDistance(charge: number): number
+	local c = math.clamp(charge, 0, 1)
+	local short, long = Tune.get("Set.ShortDistance"), Tune.get("Set.LongDistance")
+	return short + (long - short) * c
+end
+
+-- T-096 part 1 (GDD 3.5): studs the tempo set rises above its contact for a camera pitch (degrees, clamped to +-90).
+-- Piecewise linear through (PitchQuick, ApexQuick), (PitchMedium, ApexMedium), (PitchHigh, ApexHigh), flat outside:
+-- look down -> a low quick, level -> medium, look up -> a high ball. Non-decreasing in the pitch.
+function TouchMath.setApex(pitchDeg: number): number
+	local p = math.clamp(pitchDeg, -90, 90)
+	local pq, pm, ph = Tune.get("Set.PitchQuick"), Tune.get("Set.PitchMedium"), Tune.get("Set.PitchHigh")
+	local aq, am, ah = Tune.get("Set.ApexQuick"), Tune.get("Set.ApexMedium"), Tune.get("Set.ApexHigh")
+	if p <= pq then
+		return aq
+	elseif p >= ph then
+		return ah
+	elseif p <= pm then
+		return if pm > pq then aq + (am - aq) * (p - pq) / (pm - pq) else am
+	end
+	return if ph > pm then am + (ah - am) * (p - pm) / (ph - pm) else ah
+end
+
+-- T-096 part 1: vertical launch speed and travel time of a tempo set that rises `apex` studs above its contact (feel
+-- g, k). The travel ends when the ball comes back down to the contact height, so it depends only on the apex (it grows
+-- with it) and a jump set is the same path from a higher contact.
+function TouchMath.setTempoFlight(apex: number, g: number, k: number): (number, number)
+	local vy = BallSim.apexLaunchSpeed(math.max(apex, 0), g, k)
+	if vy <= 0 then
+		return 0, 0
+	end
+	local vertical = Trajectory.new(Vector3.zero, Vector3.new(0, vy, 0), 0, nil, g, k)
+	return vy, Trajectory.timeAtHeight(vertical, 0) or 2 * BallSim.apexDuration(vy, g, k)
+end
+
 -- T-018: the set trajectory for a touch at time `t` on `old` (shared by the server and the predicting client; sets
 -- have no random error). Contact = positionAt(old, t), t0 = t (R-003). `look` = hitter facing (fallback direction),
 -- `aim` = camera LookVector, `back` = R, `power` = touch power multiplier (scales the distance).
+-- `charge` nil = the legacy set (pitch picks the distance, target Set.TargetAboveNet above the net top in exactly
+-- Set.TravelTime; bots and requests without `setCharge`). T-096 part 1: `charge` 0..1 = the tempo set: distance =
+-- setChargeDistance(charge) x power, apex = setApex(pitch) above the contact, horizontal speed so the ball covers the
+-- distance in setTempoFlight's travel time (drag included), landing back at the contact height there. TouchMath.setTravelTime gives that time.
 function TouchMath.buildSet(
 	old: Trajectory.Trajectory,
 	t: number,
 	look: Vector3,
 	aim: Vector3,
 	back: boolean,
-	power: number
+	power: number,
+	charge: number?
 ): Trajectory.Trajectory
 	local contact = Trajectory.positionAt(old, t)
 	local g, k = BallSim.feelFor("Set")
 	local dir = TouchMath.setDirection(aim, look, back)
-	local distance = TouchMath.setDistance(TouchMath.pitchDegrees(aim)) * power
-	local target = TouchMath.setTarget(contact, dir, distance)
-	local v0 = BallSim.solveLaunch(contact, target, Tune.get("Set.TravelTime"), g, k)
-	return Trajectory.new(contact, v0, t, nil, g, k)
+	if charge == nil then
+		local distance = TouchMath.setDistance(TouchMath.pitchDegrees(aim)) * power
+		local target = TouchMath.setTarget(contact, dir, distance)
+		local v0 = BallSim.solveLaunch(contact, target, Tune.get("Set.TravelTime"), g, k)
+		return Trajectory.new(contact, v0, t, nil, g, k)
+	end
+	local distance = TouchMath.setChargeDistance(charge) * power
+	local vy, travel = TouchMath.setTempoFlight(TouchMath.setApex(TouchMath.pitchDegrees(aim)), g, k)
+	local reach = if k < Trajectory.DRAG_EPSILON then travel else (1 - math.exp(-k * travel)) / k
+	local horizontal = if reach > 1e-9 then dir * (distance / reach) else Vector3.zero
+	return Trajectory.new(contact, Vector3.new(horizontal.X, vy, horizontal.Z), t, nil, g, k)
+end
+
+-- T-096 part 1: seconds from the contact to the end of the travel of the set buildSet makes with camera `aim` and
+-- `charge` (nil = legacy: Set.TravelTime). Used for the server log and the tests.
+function TouchMath.setTravelTime(aim: Vector3, charge: number?): number
+	if charge == nil then
+		return Tune.get("Set.TravelTime")
+	end
+	local g, k = BallSim.feelFor("Set")
+	local _, travel = TouchMath.setTempoFlight(TouchMath.setApex(TouchMath.pitchDegrees(aim)), g, k)
+	return travel
 end
 
 -- R-007: the set hitbox as an oriented box (box CFrame, full size) for a root part CFrame `root`: yaw only, no tilt.

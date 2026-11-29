@@ -38,7 +38,8 @@
 --   out_of_range   R-007: the ball centre's path over TouchMath.serverSweepSegment(traj, t) misses the set
 --                  box of the rewound root CFrame (TouchMath.setSweepHit: waist-up box x Zone hitbox mult, half-
 --                  extents + Config.Net.HitTolerance)
--- On success: power = SpendForTouch(SetCost) x Zone power, AddTouch, TouchMath.buildSet (no random error), log
+-- On success: power = SpendForTouch(SetCost) x Zone power, AddTouch, TouchMath.buildSet (no random error; T-096: the
+-- request's setCharge, clamped 0..1, picks the tempo set; none = the legacy set), log
 -- "[NET] Set by <name> ...", BallService:SetTrajectory(traj, "Set", userId).
 --
 -- Spike / Feint (T-019, GDD 3.6), in the air only: the same no_ball / stale / no_character checks, then
@@ -195,6 +196,7 @@ type Request = {
 	charge: number,
 	clientTime: number,
 	setBack: boolean,
+	setCharge: number?, -- T-096 part 1: Set only, clamped 0..1; nil = legacy set
 	root: CFrame?,
 }
 
@@ -246,6 +248,11 @@ local function parse(payload: unknown): Request?
 	if setBack ~= nil and type(setBack) ~= "boolean" then
 		return nil
 	end
+	-- T-096 part 1: like the spike's charge: a finite number, clamped 0..1; anything else drops the request
+	local setChargeOk, setCharge = TouchMath.parseSetCharge(p.setCharge)
+	if not setChargeOk then
+		return nil
+	end
 	local root = p.root
 	if root ~= nil then
 		if typeof(root) ~= "CFrame" then
@@ -263,6 +270,7 @@ local function parse(payload: unknown): Request?
 		charge = math.clamp(charge, 0, 1),
 		clientTime = clientTime,
 		setBack = setBack == true,
+		setCharge = if kind == "Set" then setCharge else nil,
 		root = root :: CFrame?,
 	}
 end
@@ -595,16 +603,18 @@ local function set(player: Actor, request: Request, t: number): string
 		* (if zone then zone.power else 1)
 	PlayerStateService:AddTouch(player)
 	local look = rootCFrame.LookVector
-	local newTraj = TouchMath.buildSet(traj, t, look, request.aim, request.setBack, power)
+	local newTraj = TouchMath.buildSet(traj, t, look, request.aim, request.setBack, power, request.setCharge)
 	local contact = newTraj.p0
-	local target = Trajectory.positionAt(newTraj, t + Tune.get("Set.TravelTime"))
+	local travel = TouchMath.setTravelTime(request.aim, request.setCharge)
+	local target = Trajectory.positionAt(newTraj, t + travel)
 	local apex = Trajectory.positionAt(newTraj, Trajectory.apexTime(newTraj))
 	print(
 		string.format(
-			"[NET] Set %s by %s power %.2f pitch %.1f %s rewind %.3f s contact (%.2f, %.2f, %.2f) -> target (%.2f, %.2f, %.2f), %.2f studs, apex y %.2f",
+			"[NET] Set %s by %s power %.2f %s pitch %.1f %s rewind %.3f s contact (%.2f, %.2f, %.2f) -> target (%.2f, %.2f, %.2f), %.2f studs, apex y %.2f, travel %.3f s",
 			if request.setBack then "back" else "forward",
 			Actors.name(player),
 			power,
+			if request.setCharge then string.format("charge %.2f", request.setCharge) else "legacy",
 			TouchMath.pitchDegrees(request.aim),
 			if airborne then "air" else "ground",
 			now() - t,
@@ -615,7 +625,8 @@ local function set(player: Actor, request: Request, t: number): string
 			target.Y,
 			target.Z,
 			Vector3.new(target.X - contact.X, 0, target.Z - contact.Z).Magnitude,
-			apex.Y
+			apex.Y,
+			travel
 		)
 	)
 	logRootOffset(player, "Set", offset)

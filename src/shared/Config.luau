@@ -170,10 +170,20 @@ local Config = {
 			Depth = 3, -- along the facing (box local Z)
 		},
 		BufferTime = 0.1, -- T-021 TUNE, s: F / R pressed before the ball is in the set hitbox stays armed this long
-		TravelTime = 1.1, -- GDD 3.5, seconds
+		TravelTime = 1.1, -- GDD 3.5, seconds; T-096: only the legacy set (a request without `setCharge`: bots, old clients)
 		ShortDistance = 12.2, -- T-063 human: SPIKED court ≈ 12 × the character height, ×61/45 (was 9); T-040 human: court 1.5x (was 6); T-018 TUNE, studs, set distance with the camera pitched fully up or down
 		LongDistance = 36.6, -- T-063 human: SPIKED court ≈ 12 × the character height, ×61/45 (was 27); T-040 human: court 1.5x (was 18); T-018 TUNE, studs, set distance with a level camera
 		TargetAboveNet = 4, -- T-018 TUNE, studs, the set target is this far above the net top (a hittable point)
+		-- T-096 part 1 (GDD 3.5 charge + tempo): a Set request with `setCharge` uses TouchMath.buildSet's tempo path: distance =
+		-- lerp(ShortDistance, LongDistance, charge) x power, apex above the contact from the camera pitch (TouchMath.setApex,
+		-- piecewise linear through the three breakpoints, clamped outside), travel time from apex + distance.
+		ChargeTime = 0.35, -- T-096 TUNE, s: hold F / R this long for a full set charge (0 -> 1)
+		ApexQuick = 3, -- T-096 TUNE, studs above the contact at pitch <= PitchQuick (a quick)
+		ApexMedium = 8, -- T-096 TUNE, studs above the contact at pitch == PitchMedium (a medium set)
+		ApexHigh = 16, -- T-096 TUNE, studs above the contact at pitch >= PitchHigh (a high ball)
+		PitchQuick = -30, -- T-096 TUNE, degrees: camera pitch at or below this sets a quick
+		PitchMedium = 0, -- T-096 TUNE, degrees: camera pitch of the medium set (level)
+		PitchHigh = 30, -- T-096 TUNE, degrees: camera pitch at or above this sets a high ball
 	},
 
 	Spike = {

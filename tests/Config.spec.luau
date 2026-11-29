@@ -75,6 +75,8 @@ return function(test)
 				or path == "Anim.IdleBreath.NeckLift"
 				-- T-083: formation spots are signed side-relative coordinates (r < 0 = the team's left)
 				or string.sub(path, 1, 15) == "Bot.Formations."
+				-- T-096: the set tempo breakpoints are signed camera pitches (below level = a quick)
+				or path == "Set.PitchQuick"
 			if type(value) == "number" and not isPoseData(path) and not signedAngle then
 				expect.truthy(value >= 0, `{path} = {value} is negative`)
 			end

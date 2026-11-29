@@ -352,8 +352,15 @@ local function fireSet(root: BasePart, back: boolean, clientTime: number, timing
 	reportRequest(payload.kind, 1, power, timing, clientTime)
 	local old = BallRenderer:GetTrajectory()
 	if old and payload.clientTime > old.t0 then
-		local predicted =
-			TouchMath.buildSet(old, payload.clientTime, root.CFrame.LookVector, payload.aim, back, power)
+		local predicted = TouchMath.buildSet(
+			old,
+			payload.clientTime,
+			root.CFrame.LookVector,
+			payload.aim,
+			back,
+			power,
+			payload.setCharge
+		)
 		BallRenderer:Predict(predicted, payload.clientTime, payload.kind)
 	end
 	ActionController.PoseEvent:Fire(if back then "BackSet" else "Set")
