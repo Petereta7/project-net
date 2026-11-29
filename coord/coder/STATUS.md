@@ -8759,7 +8759,7 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
 - **Next for C (A-076):** T-112, then T-102 part 2 (serve call sites). T-111 parts 1b–1d after that, or as the order says.
 
 ### T-109 part 3 — DONE @ a724e54 (remote / bot block lean drawn for everyone: NetBlockLean) (Coder A)
-- Checks: stylua ✓ | selene ✓ 0 / 0 / 0 | `lune run tests/run` ✓ **1141 passed, 0 failed** (100 spec files, serial 606 s) | rojo build ✓
+- Checks: stylua ✓ | selene ✓ 0 / 0 / 0 | rojo build ✓ | before the rebase `lune run tests/run` ✓ 1141 passed (serial 606 s); **after the rebase onto 1c4418c (B's T-104 part 2, C's Hitboxes): `tools/test_all` ✓ PASS 1158 = the plain count (wall 177 s)**. The first test_all run had one timing-budget miss (ReadMatch perf 0.117 vs 0.1 ms per read under the 4-process load; my change doesn't touch it); it passed alone and in the full re-run. BotService after the rebase: still only `setBlockLean` writes `.blockLean`.
 - **Attribute (pure, `TouchMath.netBlockLean(side, blockHeld?, airborne?)` + `TouchMath.LEAN_ATTRIBUTE = "NetBlockLean"`):** the value
   the server writes on the character: −1 / 1, or **nil when upright** (an upright body leaves no attribute). Junk (NaN, 2, 0.5, "x") →
   nil. A report's own `blockHeld = false` or `airborne = false` forces upright. Readers sanitize with the existing `TouchMath.historyLean`
