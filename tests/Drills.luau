@@ -78,6 +78,7 @@ export type Result = {
 	winner: string?, -- nil = stopped by the end rule before a point
 	hash: string, -- MatchLog.hash of the drill's event stream (the determinism rows)
 	events: { string },
+	stats: MatchSim.Stats, -- the sim's counters (T-108 part 4's disqualify rules read reject_* / missReachable)
 }
 
 local function other(team: string): string
@@ -576,6 +577,7 @@ export type RunOptions = {
 	stillpointChance: number?, -- default 0: no Stillpoint in drills (its pick would replace the forced attack)
 	teamParams: { [string]: { [string]: number } }?, -- MatchSim opts.teamParams
 	latency: number?,
+	gridPhase: number?, -- T-108 part 4: MatchSim opts.gridPhase (the clock-phase condition of a tuning run)
 }
 
 local function decodeFrom(sim: MatchSim.Sim, evs: { any })
@@ -596,6 +598,7 @@ function Drills.run(spec: Spec, o: RunOptions?): Result
 		crn = true,
 		teamParams = opts.teamParams,
 		latency = opts.latency,
+		gridPhase = opts.gridPhase,
 		stillpointChance = opts.stillpointChance or 0,
 	})
 	local evs: { any } = {}
@@ -682,6 +685,7 @@ function Drills.run(spec: Spec, o: RunOptions?): Result
 		winner = winner,
 		hash = MatchLog.hash(MatchLog.join(sim.events :: { string })),
 		events = sim.events :: { string },
+		stats = sim.stats,
 	}
 end
 

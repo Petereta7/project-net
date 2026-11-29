@@ -817,3 +817,13 @@
   3. Match the situations on more state (blockers up at contact, defender spots). That's harder, and it still has the bias.
 - Until this is answered, part 3c (the guard rows: ±5 points per drill type, refuse what doesn't match) waits. Everything else in part 3b
   is in.
+### Q-052 — T-108 part 4: the visible-state (anti-oracle) disqualify rule needs the R-075 row as a callable check, and that row lives in B's tests/MatchSim.spec (Coder C, 2026-11-29)
+- T-108 item 4 says a candidate is disqualified when "the anti-oracle rows must still pass with its params" fails. Today the only such row is
+  `MatchSim.spec` > "R-075: the defence's plans don't change with the hitter's hidden choices". It's inline in B's spec file: its world
+  builder, variants and the shifted-planner check are local to the test.
+- What part 4a does: `BotTune.step(st, evalMany, guard)` takes an optional `guard(set) -> reason?`, and a reason disqualifies. The CLI
+  doesn't pass one yet. Its report says "visible-state guard: NOT RUN (Q-052)", so nobody reads a champion as guard-checked.
+- **Proposed:** B (or C, if you allow C to touch the file) moves the row's body into `tests/VisibleStateGuard.luau`, as
+  `VisibleStateGuard.check(): string?`. The code moves unchanged, and the spec row calls it with `expect.equal(check(), nil)`. bot_tune then
+  runs `Tune.withOverrides(set, VisibleStateGuard.check)` once per candidate. That costs ~ms, because it's pure BotBrain with no sim. The row
+  stays B's, and the tuner reads the same code. Until then the hook stays empty.

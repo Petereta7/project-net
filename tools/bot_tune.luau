@@ -1,0 +1,358 @@
+--!strict
+-- T-108 part 4: CMA-ES bot tuning over drills (tests/BotTune.luau is the pure core; this is files + workers + report).
+-- It never edits Config: the output is a champion param file and a report. Adoption is an Architect / human decision.
+--
+-- Usage:
+--   lune run tools/bot_tune <run.json> [--workers N] [--resume] [--generations G]
+--       runs the run file's generations (or G: more generations on --resume) into .cache/tune/<name>/:
+--         state.json      the whole tuner state after the last finished generation (exact; --resume continues from it)
+--         history.txt     one line per generation: best / mean fitness (paired gain vs defaults), defaults' score, out
+--         champion.json   the best qualified set so far ({ path: value }), with its fitness and generation
+--         report.txt      the held-out report (champion vs defaults per drill, 95 % CI) + the run hash
+--       A finished run (generations reached) only re-writes the report. Without --resume an existing state is refused.
+--   lune run tools/bot_tune --report <name> [--workers N]
+--       the held-out report for a saved run.
+--   (internal) lune run tools/bot_tune --worker <job.json> <out.json>
+--
+-- Workers are local Lune processes (default min(10, cores - 1)); each plays a slice of one param set's instances. The
+-- split can't change a result (BotTune.jobs / merge; BotTune.spec row). `--host` (the shared VM) is not supported
+-- until T-105's live check (PROTOCOL "Third Coder").
+local roblox = require("@lune/roblox") :: any
+local fs = require("@lune/fs")
+local process = require("@lune/process")
+local serde = require("@lune/serde")
+local task = require("@lune/task")
+local DateTime = require("@lune/datetime")
+local globals = getfenv()
+for _, name in { "Vector3", "Vector2", "CFrame", "Color3", "Enum", "NumberRange" } do
+	globals[name] = roblox[name]
+end
+local BotParams = require("../tests/BotParams")
+local BotTune = require("../tests/BotTune")
+
+local function nowMs(): number
+	return DateTime.now().unixTimestampMillis
+end
+
+local function cores(): number
+	local n = tonumber(process.env.NUMBER_OF_PROCESSORS or "")
+	if n then
+		return n
+	end
+	local r = process.exec("nproc", {})
+	return if r.ok then tonumber((string.gsub(r.stdout, "%s+", ""))) or 2 else 2
+end
+
+local function fail(msg: string): never
+	print(`bot_tune: {msg}`)
+	process.exit(2)
+	error(msg)
+end
+
+local function readJson(path: string): any
+	local ok, v = pcall(function()
+		return serde.decode("json", fs.readFile(path))
+	end)
+	if not ok then
+		fail(`can't read {path}: {tostring(v)}`)
+	end
+	return v
+end
+
+local function writeJson(path: string, v: any)
+	fs.writeFile(path, serde.encode("json", v, true))
+end
+
+-- Worker mode --------------------------------------------------------------------------------------------------------
+local argv = process.args
+if argv[1] == "--worker" then
+	local job = BotTune.decodeNumbers(readJson(argv[2]))
+	local e = BotTune.evaluate(job.set, job.instances)
+	writeJson(argv[3], BotTune.encodeNumbers(e))
+	return
+end
+
+-- Options ------------------------------------------------------------------------------------------------------------
+local runPath: string? = nil
+local reportName: string? = nil
+local workersArg: number? = nil
+local resume = false
+local moreGens: number? = nil
+do
+	local i = 1
+	while i <= #argv do
+		local a = argv[i]
+		if a == "--workers" then
+			workersArg = tonumber(argv[i + 1])
+			if not workersArg or workersArg < 1 or workersArg % 1 ~= 0 then
+				fail("--workers needs a whole number >= 1")
+			end
+			i += 1
+		elseif a == "--generations" then
+			moreGens = tonumber(argv[i + 1])
+			if not moreGens or moreGens < 1 or moreGens % 1 ~= 0 then
+				fail("--generations needs a whole number >= 1")
+			end
+			i += 1
+		elseif a == "--resume" then
+			resume = true
+		elseif a == "--report" then
+			reportName = argv[i + 1]
+			i += 1
+		elseif a == "--host" then
+			fail("--host is not supported until T-105's live check (local workers only)")
+		elseif string.sub(a, 1, 2) == "--" then
+			fail(`unknown flag {a}`)
+		else
+			runPath = a
+		end
+		i += 1
+	end
+end
+local workers = math.max(1, math.min(workersArg or 10, cores() - 1))
+
+-- Parallel evaluation ------------------------------------------------------------------------------------------------
+local tmpCounter = 0
+local function evalMany(dir: string): BotTune.EvalMany
+	return function(sets, instances)
+		local jobs = BotTune.jobs(#sets, #instances, workers)
+		local results: { BotTune.Eval } = table.create(#jobs)
+		local scratch = `{dir}/jobs`
+		fs.writeDir(scratch)
+		-- run at most `workers` processes at a time
+		local nextJob, running = 1, 0
+		local errors: { string } = {}
+		local function launch(i: number)
+			local j = jobs[i]
+			tmpCounter += 1
+			local jobPath = `{scratch}/job-{tmpCounter}.json`
+			local outPath = `{scratch}/out-{tmpCounter}.json`
+			writeJson(
+				jobPath,
+				BotTune.encodeNumbers({
+					set = sets[j.set],
+					instances = BotTune.slice(instances, j.from, j.to),
+				})
+			)
+			running += 1
+			task.spawn(function()
+				local r = process.exec("lune", { "run", "tools/bot_tune", "--worker", jobPath, outPath })
+				if r.ok and fs.isFile(outPath) then
+					results[i] = BotTune.decodeNumbers(serde.decode("json", fs.readFile(outPath)))
+					fs.removeFile(outPath)
+				else
+					table.insert(
+						errors,
+						`job {i} (set {j.set}, instances {j.from}-{j.to}) exit {r.code}: {r.stderr}`
+					)
+				end
+				fs.removeFile(jobPath)
+				running -= 1
+			end)
+		end
+		while nextJob <= #jobs or running > 0 do
+			while running < workers and nextJob <= #jobs do
+				launch(nextJob)
+				nextJob += 1
+			end
+			task.wait(0.05)
+		end
+		if #errors > 0 then
+			fail(`worker failure (not a candidate's invariant):\n{table.concat(errors, "\n")}`)
+		end
+		return BotTune.merge(#sets, jobs, results)
+	end
+end
+
+-- Report -------------------------------------------------------------------------------------------------------------
+local function writeReport(dir: string, st: BotTune.State)
+	local run = st.run
+	local lines = {
+		`bot_tune report  run {run.name}  seed {run.seed}  generations {st.es.generation}  lambda {st.es.lambda}`,
+		`params {table.concat(run.params, ", ")}`,
+		`drills {BotParams.encode(run.drills)}  perDrill {run.perDrill}  heldOut {run.heldOut}  fps {table.concat(
+			run.fps,
+			"/"
+		)}  phases {run.phases}  latency {if run.latency then "on" else "off"}`,
+		"",
+		"gen  best gain  mean gain  defaults  out  sigma",
+	}
+	for _, h in st.history do
+		table.insert(
+			lines,
+			string.format(
+				"%3d  %+9.4f  %+9.4f  %8.4f  %3d  %.4f",
+				h.generation,
+				h.best,
+				h.mean,
+				h.defaults,
+				h.disqualified,
+				h.sigma
+			)
+		)
+	end
+	local champ = st.champion
+	table.insert(lines, "")
+	if not champ then
+		table.insert(lines, "no qualified candidate yet")
+	else
+		local parts = {}
+		for _, p in run.params do
+			local def = (BotParams.param(p) :: BotParams.Param).default
+			table.insert(parts, string.format("%s %.4g (default %.4g)", p, champ.set[p], def))
+		end
+		table.insert(
+			lines,
+			string.format(
+				"champion (gen %d, training gain %+.4f): %s",
+				champ.generation,
+				champ.fitness,
+				table.concat(parts, "; ")
+			)
+		)
+		local inst = BotTune.heldOutInstances(run)
+		local t0 = nowMs()
+		local evals = evalMany(dir)({ champ.set, {} }, inst)
+		local base = evals[2]
+		if base.invariant then
+			table.insert(lines, `the defaults failed on the held-out seeds: {base.invariant}`)
+		else
+			local h = BotTune.heldOut(run, evals[1], base, inst)
+			table.insert(
+				lines,
+				string.format(
+					"held-out (seed %d, %d instances, %.1f s): champion %.4f vs defaults %.4f, weighted gain %+.4f%s",
+					run.seed + BotTune.HELD_OUT_SALT,
+					#inst,
+					(nowMs() - t0) / 1000,
+					h.champion,
+					h.defaults,
+					h.overall,
+					if h.disqualify then `  DISQUALIFIED: {h.disqualify}` else ""
+				)
+			)
+			for _, name in BotTune.drillNames(run) do
+				local s = h.perDrill[name]
+				if s then
+					table.insert(
+						lines,
+						string.format(
+							"  %-11s n %3d  gain %+.4f  95 %% CI [%+.4f, %+.4f]",
+							name,
+							s.n,
+							s.mean,
+							s.lo,
+							s.hi
+						)
+					)
+				else
+					table.insert(lines, `  {name}: no instance valid for both`)
+				end
+			end
+			table.insert(
+				lines,
+				string.format(
+					"  rejects %d vs %d, reachable misses %d vs %d",
+					evals[1].rejects,
+					base.rejects,
+					evals[1].misses,
+					base.misses
+				)
+			)
+		end
+	end
+	table.insert(lines, "")
+	table.insert(lines, `run hash {BotTune.hash(st)}`)
+	table.insert(lines, "visible-state (anti-oracle) guard: NOT RUN (BotTune.step's guard hook; Q-052)")
+	table.insert(lines, "Config is unchanged: adoption is an Architect / human decision.")
+	local text = table.concat(lines, "\n") .. "\n"
+	fs.writeFile(`{dir}/report.txt`, text)
+	print(text)
+end
+
+-- Main ---------------------------------------------------------------------------------------------------------------
+local function dirOf(name: string): string
+	return `.cache/tune/{name}`
+end
+
+local function save(dir: string, st: BotTune.State)
+	writeJson(`{dir}/state.json.tmp`, BotTune.toData(st))
+	fs.move(`{dir}/state.json.tmp`, `{dir}/state.json`, true)
+	local champ = st.champion
+	if champ then
+		writeJson(`{dir}/champion.json`, {
+			params = BotTune.encodeNumbers(champ.set),
+			fitness = string.format("%.17g", champ.fitness),
+			generation = champ.generation,
+		})
+	end
+end
+
+if reportName then
+	local dir = dirOf(reportName)
+	if not fs.isFile(`{dir}/state.json`) then
+		fail(`no saved run at {dir}`)
+	end
+	writeReport(dir, BotTune.fromData(readJson(`{dir}/state.json`)))
+	return
+end
+
+if not runPath then
+	fail(
+		"usage: lune run tools/bot_tune <run.json> [--workers N] [--resume] [--generations G] | --report <name>"
+	)
+end
+local run, why = BotTune.validate(readJson(runPath :: string))
+if not run then
+	fail(`{runPath}: {why}`)
+end
+local runFile = run :: BotTune.RunFile
+local dir = dirOf(runFile.name)
+local st: BotTune.State
+if fs.isFile(`{dir}/state.json`) then
+	if not resume then
+		fail(`{dir} already has a run; pass --resume to continue it, or rename the run`)
+	end
+	st = BotTune.fromData(readJson(`{dir}/state.json`))
+	if
+		serde.encode("json", BotTune.encodeNumbers(st.run))
+		~= serde.encode("json", BotTune.encodeNumbers(runFile))
+	then
+		fail(`{runPath} differs from the run saved in {dir}; a resumed run must use the same run file`)
+	end
+	print(`bot_tune: resuming {runFile.name} at generation {st.es.generation}`)
+else
+	fs.writeDir(dir)
+	st = BotTune.new(runFile)
+end
+local target = if moreGens then st.es.generation + moreGens else runFile.generations
+print(
+	`bot_tune: {runFile.name}  {#runFile.params} params  lambda {st.es.lambda}  {#BotTune.trainInstances(
+		runFile,
+		1
+	)} drills / candidate / generation  {workers} workers -> {dir}`
+)
+while st.es.generation < target do
+	local t0 = nowMs()
+	local rec = BotTune.step(st, evalMany(dir))
+	save(dir, st)
+	local line = string.format(
+		"gen %3d  best %+.4f  mean %+.4f  defaults %.4f  out %d  sigma %.4f  %.1f s",
+		rec.generation,
+		rec.best,
+		rec.mean,
+		rec.defaults,
+		rec.disqualified,
+		rec.sigma,
+		(nowMs() - t0) / 1000
+	)
+	print(line)
+	for _, r in rec.reasons do
+		print(`    out {r}`)
+	end
+	fs.writeFile(
+		`{dir}/history.txt`,
+		(if fs.isFile(`{dir}/history.txt`) then fs.readFile(`{dir}/history.txt`) else "") .. line .. "\n"
+	)
+end
+writeReport(dir, st)

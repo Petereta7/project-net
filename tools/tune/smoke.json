@@ -1,0 +1,9 @@
+{
+	"name": "smoke",
+	"seed": 1,
+	"params": ["Bot.ReadTemperature", "Bot.MinBlockValue", "Bot.ReadSpreadTc"],
+	"drills": { "pinLine": 1, "pinCross": 1 },
+	"perDrill": 6,
+	"heldOut": 12,
+	"generations": 2
+}
