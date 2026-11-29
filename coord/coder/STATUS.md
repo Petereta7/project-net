@@ -7790,5 +7790,7 @@ The pancake dive from the human's clip (§10.7c), offline. Gameplay is unchanged
 - **Not done here:** commitDefence matching ("also commitDefence"). It is R-069 item 3; see Q-031's last bullet.
 - **Checks** (after rebasing onto 89308a7): stylua ✅ · selene 0/0/0 ✅ · `tools/analyze.sh` 0 TypeErrors ✅ · `lune run tests/run`
   83 specs, **986 passed, 0 failed** (414 s) ✅ · rojo build ✅.
+- **After the rebase onto 182bf0b (A's R-082 part 2):** stylua ✅ · selene 0/0/0 ✅ · analyze.sh 0 TypeErrors ✅ · `lune run tests/run`
+  83 specs, **988 passed, 0 failed** (424 s) ✅ · rojo build ✅.
 - **Studio (lane A):** none owed (off by default).
 - **Still claimed by B:** 9c (partial / late blocks still go up) is next, same claim.
