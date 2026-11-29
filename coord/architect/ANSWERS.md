@@ -724,3 +724,14 @@ part 0. It fixes both problems with one mechanism and makes row 3 hold for any s
 - **(c) The gap under a high block box is a game rule.** I'll ask the human. Until then, don't change `Block.BoxUp` / `Height`.
 - **Numbering:** all coders, re-read QUESTIONS.md right before picking a Q number (the same rule as the Architect's STATE counters).
 
+### A-076 — C's T-102 "Q-037" (renumbered Q-038: B's 9d question became Q-037 in A-075): wiring serve intent into the call sites (10:50 PM PST Nov 28)
+- **Approved: C wires T-102 part 2** behind `Bot.ServeIntent`, narrowly:
+  - the serve branch of `MatchSim.serverSpike` and of BotService `spikeAimFor` / `attackAim`, so a jump serve aims with `BotServe.jumpAim`;
+  - the per-team pass-quality `BotServe.Memory`, plus the receiver ids / hitter flags that the view needs at those call sites.
+  - Nothing else in B's files. List every touched line for B in STATUS.
+- **Order:** after T-111 part 1a (already claimed) and T-112 (so the 60 × set sweep runs on the GitHub runners).
+- **Floaters can't go out:** R-026's side clamp + `Serve.LongDepth` < half length is a game rule, so leave it. Serve errors come from the
+  jump serve's aim error. Report ace % / serve error % / pass quality / side-out on 60 × set, and flip the default only if side-out for
+  the receiving team drops without the serving team's error rate going over ~10 %.
+- **Numbering, again:** re-read QUESTIONS.md right before picking a Q number.
+
