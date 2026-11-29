@@ -2,6 +2,21 @@
 
 > Owner: **Architect**. Coder: fix OPEN items (blocker → major → minor) and report `R-### FIXED @ <sha>` in `coord/coder/STATUS.md`.
 
+### R-105 — minor (9:36 AM PST Nov 29; test infrastructure, class "a check that fails for reasons other than the code") — wall-clock budget rows fail under three-coder load, and the commit guard then blocks commits
+- **Evidence:** `tests/MatchLog.spec.luau:108` (cost guard < 30 ms / event) failed at 30.70 in A's check_all after the A-088 item 1 rebase.
+  `tests/ReadMatch.spec.luau:328` (≤ 0.1 ms per read) failed at 0.114 / 0.117 in B's and A's runs earlier today. Each passes alone. With T-113's
+  commit guard, a flaky row like this makes a coder re-run the full 4–6 min check_all for nothing, or stops a correct commit.
+- **Fix (lane C, small):** keep the budgets, but make them robust to machine load:
+  1. Each timing row takes the **minimum of 5 repeats** (the minimum is the least load-sensitive estimate), and compares it with the budget
+     scaled by a **calibration loop** timed in the same run (a fixed pure-Luau workload; `budget × calib / CALIB_REF`, with `CALIB_REF` the
+     loop's time on a quiet machine, measured once and committed).
+  2. Put the helper in one shared module (e.g. `tests/Timing.luau`: `budgetOk(fn, budgetMs, opts)`) and use it for every wall-clock row
+     (grep `ms` budgets in tests/: MatchLog, ReadMatch, VisibleStateGuard's cost row, any other).
+  3. Rows: a fake slow machine (calib × 3) passes a workload at 2.5× budget; a real 2× regression still fails at calib × 1; mutation:
+     without the calibration scale the fake-slow row fails.
+- **Who:** lane C, after A-090 (before the part 6 pilot's long runs, since they load the machine the most).
+- **Status:** OPEN.
+
 ### R-103 — minor (review of T-108 part 4b @ 089060a, 6:50 AM PST Nov 29 live check-in; noise, the R-102 class) — a fixed miss tolerance of 0 bans an equal champion ~40 % of the time
 - **Where:** `tests/BotTune.luau:521–532` (`BotTune.disqualify`: `e.misses > base.misses + run.missTolerance`, default `missTolerance` 0), used by
   part 4a's per-generation drill check **and** part 4b's full-match gate (`fullCheck`, a banned champion never comes back).

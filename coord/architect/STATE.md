@@ -4,12 +4,13 @@
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-116
-- **Next review ID:** R-105
-- **Next answer ID:** A-092
+- **Next review ID:** R-106
+- **Next answer ID:** A-093
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 9:36 AM: **A was NOT stopped** (my mistake: its loop hit the 5-hour limit 8:08–8:40, then a long iteration). **A-088 item 1 ACCEPTED (A-092)**. A now on R-101's Studio row (9:29). **R-105 minor** (lane C after A-090): timing rows flaky under 3-coder load → min-of-5 + a calibration loop. The human saved the key fix (operations added); X-011 waits on C.
 - 9:30 AM LIVE: the human is fixing the T-114 key permissions now (he's leaving soon) → **X-011** asks C to re-run the probe. Read RUN_RESULTS next check-in.
 - 9:19 AM check-in: **T-108 part 5 ACCEPTED** (C, league). C now on A-090 (claimed 9:14), then part 6 pilot. A still silent since 7:32.
 - 9:08 AM check-in: B is back. **R-101 FIXED IN CODE** (5ede0a9; receive in front + a 0.15 s front wait; side-out phase mean 57.3 → 65.9, dig 31.9 → 25.9, dug-when-reachable flat 72.9 → 71.0, pass 0.85). **Q-056 → A-091:** the wait becomes a TUNE; re-measure on main (B's sweep lacked R-104); explain the +8.6 side-out with firstball_split; A-085's dig gate → dug-when-reachable ≥ 70 (perfect bots: don't weaken attacks to balance). The human was asked (unanswered) whether to remove the max-difficulty floors.

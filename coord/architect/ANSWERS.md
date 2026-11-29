@@ -1026,3 +1026,6 @@ catch that the bias alone moved nothing: the earliest-sample rule plus the tilt 
    real mechanism. Step 2 (the outside's line shot) stays as a defence-improvement item for later in B's queue, measured the same way.
 5. **Order for B:** A-088 item 2 (claimed 9:01) → items 1–3 above → A-085 step 2. Lane A owes R-101's Studio row (Bots6 spectate, 20 serves
    with the root-frame probe: ≥ 70 % fwd ≥ 0, passes reach the setter, 0 new rejections).
+
+### A-092 (A-088 item 1, A): `sim_sweep --phases N --against` ACCEPTED (9:36 AM PST Nov 29)
+- e521a41: phase 0 = the plain sweep's hash (checked), the phase mean + spread of side-out / first-ball / dig / kill / pass, and the paired seed-clustered delta-method CI. The coverage simulation is in [0.91, 0.985], and the mutation fails 3 rows (PhaseSweep 8 / 8 re-run here). **This is now the standard tool for every balance number (A-088 item 1).** B uses it for A-088 item 2 and A-091 item 2. The flaky timing row A hit after the rebase → R-105 (lane C).
