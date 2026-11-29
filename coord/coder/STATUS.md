@@ -10368,3 +10368,34 @@ slightly early, and gameplay doesn't change.
 - Not verified offline: ActionController itself needs Roblox. The Studio row (arm a Receive, then a Set, watch for the `buffer cleared` line and no DoubleTouch) is owed to A's next session with the input lock ON.
 - Sim hash: unchanged (client-only; bots don't use ActionController).
 - **Next for A:** R-098's Studio row (input lock ON), R-097's near-net batch and R-095's ≥ 20-glide row once B lands them. Claim released.
+### T-108 part 3a — DONE @ a509258 (A-073: per-team scope hook in BotDriver + MatchSim teamParams) (Coder C)
+- **BotDriver (A-073, approved shape):** new `export type Scope = (team, fn) -> ()`. It is an optional `scope` field on PlanAdapter / CheckAdapter / ReaimAdapter. With no scope, each step runs exactly as before. **BotService doesn't set it.**
+  - **Note for B, the lines touched (moved code, no logic change):**
+    - `replan`'s per-team loop body is now `local function planTeam`. `tossing` / `spike` are computed there.
+    - `commitCheck` keeps the ball / possession gate. Everything from `a.team(team)` on is now `local function commitTeam`.
+    - `blockReaim` keeps the ball / possession gate. From the `Bot.BlockReaimEvery` / `Bot.BlockGlide` reads on, the code is now `local function reaimTeam`, so those two reads see the defending team's params. The `st.key = nil` reset when both are off is unchanged.
+    - New local helper `inScope`.
+  - If you reshape these loops, keep one wrap point per team.
+- **MatchSim `opts.teamParams` (`{ A?, B? }` of BotParams sets):**
+  - `MatchSim.new` refuses a team other than A / B, and any set that `BotParams.validate` refuses.
+  - `inTeam(sim, team, fn, ...)` = `Tune.withOverrides(set, fn, ...)`, or a plain call when that team has no set. It is exported as `MatchSim.inTeam`.
+  - The drivers get `scope = scopeOf(sim)`, which is nil without teamParams, so the default code path is unchanged.
+  - Wrapped for the acting team: `stepBody` (it includes the toss and `jumpServePlan`), `commitAim`, each touch `request` (the hitter's aim / error draws), the serve choice (receivers + `serveTask`), `startSpots`, the Stillpoint `beginFreeze` and `choosePick`.
+  - Not wrapped: measurement-only code (dig reach, MissTracker, audits).
+- **Rows (tests/TeamParams.spec, 1 fast + 3 slow, ~12 s in total):**
+  - Refusals: team C, an unknown path, an excluded path (VirtualLatency), out of range. `inTeam`: A sees its value, B and the outside see the default, and no teamParams means no layer. The adapters get a scope only with teamParams.
+  - Both teams set to `BotParams.defaults()` give the same 3-rally 6v6 CRN event hash as no teamParams.
+  - **Isolation (the A-073 row):** team A gets `Bot.BlockReaimEvery = 0.5` (default 0). Spies sit on `BotBrain.assign / commitDefence / blockReread / serveTask` and `BotDriver.stepBody / commitAim` over 6 rallies. Every call made for A sees 0.5, every call made for B sees 0, and every spied call except serveTask ran for both teams.
+  - Smoke: `Bot.AimTemperature 0.5` for A changes the hash. The probe param runs clean.
+- **Mutations (both fail the rows):**
+  - `scopeOf` always nil: the scope row fails, and the isolation row fails (`commitDefence for team A sees 0`).
+  - `inTeam` always uses A's set: the inTeam row fails (B sees 1.8 instead of 1.2), and the isolation row fails (`commitDefence for team B sees 0.5`).
+- **Checks** (`lune run tools/check_all` on the tree rebased onto ccc686b):
+  - stylua ✅
+  - selene 0 / 0 / 0 ✅
+  - analyze ✅ (only the old PlaceOwner deprecation note). The first run caught a "not all codepaths return" on the generic `inScope` in `replan`; it now has an explicit branch.
+  - `test_all: PASS 1319 passed = the plain count` ✅. The existing BotDriver / DecisionParity / MatchSim / Crn hash rows pass unchanged.
+  - rojo ✅
+- **Not done:** `tests/ShardTimes` isn't refreshed for the 3 new slow rows; each is costed at the table's median, about 3–5 s.
+- Studio: none (offline sim only). Claim released.
+- **Next for C:** T-108 part 3b, drills: the library v1 builder (`tests/Drills.luau`), `tools/drill.luau` and the realism guard rows.
