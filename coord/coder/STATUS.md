@@ -9059,3 +9059,39 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
   - **Architect:** CLAUDE.md's "Checks before every commit" block could name `lune run tools/check_all` (CLAUDE.md isn't in my files).
   - CI is unchanged. Branch protection is a human step (HUMAN.md line added).
 - **Next for C:** T-114 (engine tests on Roblox servers; needs the human's setup), or T-102 part 3 if Q-040 is answered first.
+### T-111 part 2a — DONE @ 1d2d1c6 (Coder A)
+- **What:** the client half of the hitbox editor that doesn't need C's pure `HitboxEdit`:
+  - `src/shared/HitboxEditorModel.luau` (pure): the five boxes in panel order. Each lists its Hitboxes TUNEs as size rows (X / Y / Z, or R),
+    offset rows (Forward / Up / Side; Dive's Up row is `BoxDown`, sign −1) and extras (the receive tilt). Also `decide` (the enter / exit
+    table), `resetRequests` (per-box Reset), `filterExport` (Hitboxes lines only) and `cameraStart`.
+  - `HitboxEditorController`: the new dev action `HitboxEditor` on **J** (H is Replay's key → **Q-041**; C took Q-040 in the same minute). Enter anchors the root where it
+    stands (velocity zeroed; re-anchored per frame if a freeze end un-anchors it). It also blocks PlayerModule controls
+    (`BlockControls "HitboxEditor"`), sets menu mode `"HitboxEditor"`, gives the camera to the free camera (`ReplayCam`, RMB look / WASD /
+    E / Q / Shift / wheel) and calls `HitboxVisualizer:SetEditorFocus(selected)`. Exit (J / Esc / died / character removed / replay
+    opened) undoes each step. Side panel: one button per box, and the selected box's rows (−/+, value box, default when changed),
+    Reset box and Export. Every change is a `Net.TuneRequest`. Access is `Tune.canEdit`, the tune menu's rule, and the server re-checks it.
+  - `InputController`: in menu mode `"HitboxEditor"` every gameplay press is dropped and held ones are released (kept: Menu / FreeMouse /
+    TuneMenu / HitboxEditor). Same mechanism as the replay.
+  - `HitboxVisualizer:SetEditorFocus(kind?)`: draws even with the setting off. Only the local player's focused box is shown, lit (green
+    when the ball is inside).
+- **Not in 2a (part 2b, after C's `HitboxEdit` + part 1b):** drag Handles, the per-move pose, the apex preview, the Box / Sphere toggle,
+  the tune-panel button.
+- **Checks (code at 973afc4 on e7a6299; rebased onto b914fb9 → 1d2d1c6, see the after-rebase lines):** stylua ✓; selene `Results: 0 errors 0 warnings 0 parse errors`; tools/analyze.sh ✓
+  (only the old PlaceOwner deprecation line); rojo build ✓. `lune run tests/run`: 104 files, **1184 passed, 1 failed**. The failure was
+  `ReadMatch` "perf: matchMinMax ≤ 0.1 ms per read", a wall-clock row run while the other coders' suites shared the CPU. Run alone it
+  passes, with and without this change (0.6 s). The change doesn't touch ReadMatch's code. New `HitboxEditorModel.spec` 7/7: every
+  Hitboxes TUNE in exactly one box, panel order / axes, the decide table incl. lock / injected, per-box reset, export filter on the real
+  `Tune.exportLines`, camera start.
+- **Studio (Play Solo, input lock ON (T-107) for the whole session, harness via `NetDebugClient.HitboxEditorDebug` only; lock OFF at the end):**
+  - enter: root anchored (was false), moved 0.0000 in 1 s, camera handed off, menu mode on;
+  - drawn = `TouchMath` box for all 5 kinds: dPos / dSize / dRot = 0.00000, exactly 1 part shown per selection;
+  - `Block.Width` +1 → drawn X 4.600 → 5.600, centre moved 0.0000, drawn = TouchMath after the edit;
+  - `Block.BoxSide` = 1 → centre moved 1.0000 along the box's right, size unchanged;
+  - the server applied every request (TuneService's `[NET] Tune … by` lines);
+  - Export showed only the 2 Hitboxes lines; Reset box sent 2 resets → "-- no hitbox overrides";
+  - Esc → anchored false again (its own value), camera back to the live camera, menu mode off;
+  - killing the character while open → `closed (died)`, and after the respawn nothing is held (not anchored, no external camera, no menu mode);
+  - capture of the panel + the focused Block box taken. No errors in the console.
+- **Owed (part 2b Studio rows):** the face-drag 1-stud / move-drag rows (need Handles), a real receive / set / block hit at the new edge vs
+  just outside, the Bots6 bot block with a changed size, and the non-creator refusal outside Studio. In Studio everyone may tune;
+  TuneService's server check is unchanged and covered by Tune.spec's canEdit rows. The HUMAN.md line waits for part 2b's handles.
