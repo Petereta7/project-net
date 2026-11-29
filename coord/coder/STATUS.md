@@ -10885,3 +10885,43 @@ slightly early, and gameplay doesn't change.
   60 × set on the final tree: **82a4e09a**, 0 invariant fails, 0 rejections.
 - **Studio:** none (sim diagnosis only).
 - **Next for B (until Q-053 is answered):** R-104 (tape deflection; mine per X-010), then R-095. Claim released.
+
+### R-104 — FIXED @ b16cb95 + Studio row DONE (18 / 18 tape feints played, was 0 / 18; 0 rejections) (Coder A)
+- **Lane:** a lane B item that B hadn't claimed. B has been on A-085 step 1 since 05:03, and that step only measures. A's lane is empty, and the Studio half of R-104 is lane A's anyway.
+- **What the gap was (fix item 1):** both the game and the sim already replan on a tape. The deflected path is a new trajectory table in BallService and a new `setBall` version in MatchSim, so `BotDriver.replan` sees a new ball key. They replan from the tape time with the normal reaction.
+  - The gap is **before** the tape. `BotBrain.planEnd` ends the read at `tapeTime`. Until then the ball is still on the hitter's side, so `assign`'s "ball comes to us" branch finds no sample it may play. Nobody is planned, and the defenders walk to their base spots.
+  - When the tape replan comes 0.48 s before the drop, they are too far away. In my offline repro of the R-097 Studio ball, the placed defender walked about 12 studs toward base before the tape.
+  - There was no stale task holding a receiver; there was no task at all.
+- **Fix (item 2):**
+  - New `BotBrain.readEnd(plan)`. With `Bot.TapeRead` 1 (new TUNE switch, default 1), a tape doesn't end the receiving team's read: the read goes on along the arc as seen, to its landing (or a net / antenna event).
+  - `assign`'s receive branch uses it, and only that branch. Blocks, attack reads and dives keep `planEnd`.
+  - So the defender moves toward the ball before the tape. Then the tape's new path replans the press onto the slowed drop. The pre-tape press time is always after the tape, because the arc's playable samples on our side all come after the crossing, so the replan always replaces it first.
+  - `Bot.TapeRead` 0 = `planEnd`, exactly as before.
+  - I did not use the deterministic post-tape path before the tape. That would be an oracle (R-075). The bot reads the arc it sees, and the tape replan corrects it.
+- **MissTracker (item 3):** new pure `MissTracker.retape(a, version, defenders)`. The audit moves to the post-tape path with the defenders where they stand at the tape, and their reaction counts from the tape time. `finish` judges the new path from its own t0, with seenLate 0.
+  - Game: a new `BallService.Taped(old, new)` signal → `BotService.onTaped`.
+  - Sim: `retapeAudit` in MatchSim's tape event.
+  - A net bounce is still skipped (`missAuditSkipped`). A pick flight is never audited.
+  - New stat `missAuditTape`.
+- **Rows (`tests/TapeRead.spec`, 6, all fast):**
+  1. `readEnd`: no tape = `planEnd`; a tape ball → its `landTime`; TapeRead 0 → the tape time.
+  2. Tape feint at z ∈ {−9, 0, 9} × dz ±1.5, with the side B defender at (2, z + dz): the defender plays it, 6 / 6.
+  3. Replan: after the first post-tape replan, the defender's task is a receive. Its press comes after tape + reaction, before the post-tape landing, and later than the old arc's landing.
+  4. Mutation row: TapeRead 0 → the z −9 ball isn't played.
+  5. Audit: with TapeRead 0, the unplayed tape ball is audited (`missAuditTape` 1, `missAuditSkipped` nil) and is reachable, which matches X-010.
+  6. `retape` pure rows: the version and defenders move, and a new defender gets its lists. A Stillpoint pick is left alone.
+- **Mutations:** commenting out the `readEnd` call in `assign` fails rows 2 and 3. Commenting out `retapeAudit` fails row 5. I restored the tree after each.
+- **Sweep (local, 10 workers, 60 × set, seeds 8500–8559, 60 fps):**
+  - On (default): **76f954a4**. Off arm (`--params {"Bot.TapeRead": 0}`, same tree): **82a4e09a** = the current hash, so the switch off is bit-identical.
+  - The sim has **1 tape in 60 sets** (match 8521, a deep tape ball to team A at z −18). It was received in **both** arms. With the read on, team A planned the receive 5 frames before the tape (bot 4), and the rally drifts slightly after that.
+  - Every other match log is byte-identical after the header.
+  - Side-out 49.2 → 49.1 %. Reachable misses 129 → 126. 0 invariant failures, 0 rejected touches in both arms.
+- **Studio row (lane A):**
+  - **Setup:** one Play Solo session, which I started and stopped. Studio was idle in Edit before it, and Rojo was synced to the fix (Studio's BotBrain has `readEnd`, BallService has `Taped`).
+  - My character was parked off court and anchored, then unanchored at the end. The human's character was never driven, so no input lock was needed.
+  - **Bots6 spectate**, `autoserve false`. The same harness as the R-097 row: `BotDebug "rally" "A"`, the other side B bots placed at X 20, Bot3 placed at (2.0, z ± 1.5), then a Feint-feel `BallDebugLaunch` from (−2, 13, z) solved to (0.5, 0.75, z) in 1.0 s, for z ∈ {−12, −9, −6, −3, 0, 3, 6, 9, 12}.
+  - **Results:** 18 / 18 hit the tape (`[NET] Ball tape`), and **18 / 18 were played by Bot3**: `Receive by Bot3`, contact x 0.40, y 6.00–6.14, accepted. In the R-097 row it was 0 / 18.
+  - 0 reject / refused / stale lines, and 0 errors in the 150-line console.
+  - A `BallDebugLaunch` isn't a touch, so the game's audit doesn't start here. The game's `onTaped` is covered by the same pure `retape` the sim rows check.
+- **Checks:** `lune run tools/check_all` → `PASS: all 5 checks (225 s)`. test_all `PASS 1365 passed = the plain count` (fast 1324, slow 12 + 14 + 15). rojo ok. Fingerprint 6b2d95477ee7.
+- **Next for A:** R-101's 20-serve Studio row once B lands it. Claim released.
