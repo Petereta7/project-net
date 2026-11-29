@@ -900,4 +900,59 @@ return function(test)
 			expect.equal(BotTune.guardLine(back), line)
 		end
 	)
+
+	test(
+		"A-089: a champion the guard found vacuous in every scene is not a candidate for adoption",
+		function()
+			local run = valid({ generations = 2, sigma = 0.3, validateEvery = 1 })
+			local good: BotTune.HeldOut = {
+				perDrill = {},
+				overall = 0.05,
+				lo = 0.01,
+				hi = 0.09,
+				excludes0 = true,
+				champion = 1,
+				defaults = 0.95,
+			}
+			-- every set vacuous (a guard that passes but reports vacuous): the champion carries the flag
+			local st = BotTune.new(run)
+			for _ = 1, run.generations do
+				BotTune.step(st, BotTune.serialEvalMany(fakeRunner), function()
+					return nil, true
+				end)
+			end
+			local champ = st.champion :: BotTune.Champion
+			expect.truthy(champ ~= nil, "a champion")
+			expect.equal(champ.guardVacuous, true)
+			for _, v in st.validated do
+				expect.equal(v.guardVacuous, true)
+			end
+			-- whatever its held-out verdict
+			expect.equal(BotTune.adoption(champ, good), BotTune.ADOPTION_VACUOUS)
+			expect.equal(BotTune.adoption(champ, nil), BotTune.ADOPTION_VACUOUS)
+			-- the flag survives the state round trip (a resumed run reports the same adoption)
+			local back = BotTune.fromData(serde.decode("json", serde.encode("json", BotTune.toData(st))))
+			expect.equal(BotTune.adoption(back.champion :: BotTune.Champion, good), BotTune.ADOPTION_VACUOUS)
+			-- controls: the same run with a non-vacuous guard (or none) gives a champion the held-out verdict decides
+			local notVacuous: BotTune.Guard = function()
+				return nil, false
+			end
+			for _, case in { { guard = notVacuous }, { guard = nil :: BotTune.Guard? } } do
+				local ok = BotTune.new(run)
+				for _ = 1, run.generations do
+					BotTune.step(ok, BotTune.serialEvalMany(fakeRunner), case.guard)
+				end
+				local c = ok.champion :: BotTune.Champion
+				expect.equal(c.guardVacuous, nil)
+				expect.equal(BotTune.adoption(c, good), "a candidate (an Architect / human decision)")
+				expect.equal(BotTune.adoption(c, nil), "not a candidate")
+				local zero = table.clone(good)
+				zero.excludes0, zero.lo = false, -0.01
+				expect.equal(BotTune.adoption(c, zero), "not a candidate")
+				local dq = table.clone(good)
+				dq.disqualify = "more rejects"
+				expect.equal(BotTune.adoption(c, dq), "not a candidate")
+			end
+		end
+	)
 end

@@ -212,10 +212,6 @@ local function save(dir: string, st: BotTune.State, verdict: BotTune.HeldOut?)
 	fs.move(`{dir}/state.json.tmp`, `{dir}/state.json`, true)
 	local champ = st.champion
 	if champ then
-		local adoptable = verdict ~= nil
-			and verdict.excludes0
-			and verdict.overall > 0
-			and verdict.disqualify == nil
 		writeJson(`{dir}/champion.json`, {
 			params = BotTune.encodeNumbers(champ.set),
 			fitness = string.format("%.17g", champ.fitness),
@@ -229,7 +225,10 @@ local function save(dir: string, st: BotTune.State, verdict: BotTune.HeldOut?)
 			heldOutCIExcludes0 = if verdict
 				then (if verdict.excludes0 then "yes" else "no")
 				else "not run yet (bot_tune --report)",
-			adoption = if adoptable then "a candidate (an Architect / human decision)" else "not a candidate",
+			guardVacuous = if champ.guardVacuous
+				then "yes (preconditions failed in every guard scene, A-089)"
+				else "no",
+			adoption = BotTune.adoption(champ, verdict),
 		})
 	end
 end
@@ -386,6 +385,13 @@ local function writeReport(dir: string, st: BotTune.State)
 					if h.excludes0 then "" else "  -> not a candidate for adoption"
 				)
 			)
+			if champ.guardVacuous then
+				table.insert(
+					lines,
+					"  the visible-state guard was vacuous for the champion in every scene (A-089) -> "
+						.. BotTune.ADOPTION_VACUOUS
+				)
+			end
 			verdict = h
 			table.insert(
 				lines,
@@ -494,7 +500,8 @@ print(
 )
 -- Q-052: the visible-state (anti-oracle) guard on every candidate and validation member, timed (pure BotBrain, no sim).
 -- Q-054: checkInvariance, so a candidate whose params only break the row's precondition (the defence doesn't block this
--- set) is counted vacuous, not disqualified.
+-- set) is counted vacuous, not disqualified. A-089: two scenes (VisibleStateGuard.SCENES); vacuous = a precondition
+-- failed in both, and a vacuous champion is "not a candidate (guard vacuous)".
 local guardOf = BotTune.visibleGuard(VisibleStateGuard.checkInvariance)
 local guardMs = 0
 local function guard(set: BotParams.Set): (string?, boolean?)

@@ -151,6 +151,7 @@ export type Champion = {
 	trainFitness: number?,
 	gains: { [string]: number }?,
 	trainGains: { [string]: number }?,
+	guardVacuous: boolean?, -- A-089: the visible-state guard's preconditions failed in every scene (not adoptable)
 }
 
 -- R-102: a pool member waiting for validation. kind "best" = the generation's best qualified training candidate,
@@ -174,6 +175,7 @@ export type Validated = {
 	gains: { [string]: number },
 	disqualify: string?,
 	at: number, -- the generation after which it was validated
+	guardVacuous: boolean?, -- A-089: the guard ran and its preconditions failed in every scene
 }
 
 -- Rates (%) over a list of instances' Counts (BotTune.rates).
@@ -892,12 +894,13 @@ end
 
 -- Q-052 / A-087 item 3: the visible-state (anti-oracle) guard for BotTune.step: runs `check` (bot_tune passes
 -- VisibleStateGuard.checkInvariance, the R-075 row) with the candidate's params layered over Config; an invariance
--- failure disqualifies with GUARD_PREFIX + its message; notes (vacuous preconditions) only mark the set vacuous.
+-- failure disqualifies with GUARD_PREFIX + its message; `vacuous` (A-089: a precondition failed in every scene) only marks
+-- the set vacuous (counted; a vacuous champion is not a candidate for adoption).
 BotTune.GUARD_PREFIX = "visible-state guard: "
-function BotTune.visibleGuard(check: () -> (string?, { string }?)): Guard
+function BotTune.visibleGuard(check: () -> (string?, { string }?, boolean?)): Guard
 	return function(set: BotParams.Set): (string?, boolean?)
-		local why, notes = Tune.withOverrides(set, check)
-		return if why then BotTune.GUARD_PREFIX .. why else nil, notes ~= nil and #notes > 0
+		local why, _, vacuous = Tune.withOverrides(set, check)
+		return if why then BotTune.GUARD_PREFIX .. why else nil, vacuous == true
 	end
 end
 
@@ -946,7 +949,7 @@ function BotTune.guardLine(st: State): string
 		then ` in {ran} of {ran + missing} generations (PARTIAL: {missing} ran before Q-052)`
 		else ""
 	local vac = if vacuous > 0
-		then `; {vacuous} vacuous: a precondition of the row didn't hold, compares still ran`
+		then `; {vacuous} vacuous: a precondition failed in every guard scene, compares still ran`
 		else ""
 	if failed == 0 then
 		return head .. `PASS ({n} candidates{scope}{vac})`
@@ -1031,9 +1034,11 @@ function BotTune.validatePool(st: State, g: number, evalMany: EvalMany, guard: G
 	local base = st.valBase :: Eval
 	for k, p in todo do
 		local why = BotTune.disqualify(evals[k], base, run)
+		local vacuous: boolean? = nil
 		if why == nil and guard then
-			why = guard(p.set)
+			why, vacuous = guard(p.set)
 		end
+		vacuous = if vacuous then true else nil
 		local gains = if why then {} else BotTune.gains(evals[k], base, instances)
 		local f = if why then -BotTune.DISQUALIFIED else weighted(run, gains)
 		table.insert(st.validated, {
@@ -1046,6 +1051,7 @@ function BotTune.validatePool(st: State, g: number, evalMany: EvalMany, guard: G
 			gains = gains,
 			disqualify = why,
 			at = g,
+			guardVacuous = vacuous,
 		})
 		local champ = st.champion
 		if why == nil and (champ == nil or f > champ.fitness) and not BotTune.banned(st, p.set) then
@@ -1056,6 +1062,7 @@ function BotTune.validatePool(st: State, g: number, evalMany: EvalMany, guard: G
 				trainFitness = p.trainFitness,
 				gains = gains,
 				trainGains = p.trainGains,
+				guardVacuous = vacuous,
 			}
 		end
 	end
@@ -1318,6 +1325,20 @@ function BotTune.hash(st: State): string
 		)
 	end
 	return MatchLog.hash(table.concat(parts, "\n"))
+end
+
+-- The champion file's / report's adoption line (A-089): a champion the guard found vacuous in every scene is not a
+-- candidate whatever its held-out verdict (its block-path reads weren't checked); else a candidate only when the held-out
+-- gain is positive, its CI excludes 0 and it passes its own disqualify check there. verdict nil = no report yet.
+BotTune.ADOPTION_VACUOUS = "not a candidate (guard vacuous)"
+function BotTune.adoption(champ: Champion, verdict: HeldOut?): string
+	if champ.guardVacuous then
+		return BotTune.ADOPTION_VACUOUS
+	end
+	if verdict ~= nil and verdict.excludes0 and verdict.overall > 0 and verdict.disqualify == nil then
+		return "a candidate (an Architect / human decision)"
+	end
+	return "not a candidate"
 end
 
 -- Champion vs defaults on held-out instances: per drill name and over all, the paired summary (95 % CI).

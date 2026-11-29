@@ -2,7 +2,8 @@
 -- Q-052 / A-087 item 3: VisibleStateGuard.check (the R-075 row moved out of MatchSim.spec) as bot_tune's guard.
 -- Rows: the defaults pass; a param layer of the defaults passes through Tune.withOverrides; the mutation (a defence plan
 -- that reads the hitter's hidden choice) fails; BotTune.visibleGuard prefixes the reason; the cost of one call. (The
--- shifted-planner oracle row, R-066, is inside the check itself.)
+-- shifted-planner oracle row, R-066, is inside the check itself.) A-089: two scenes (outside / opposite pin); the
+-- defaults are non-vacuous in both; vacuous = every scene's precondition failed; each scene alone catches the oracle.
 
 local BotBrain = require("../src/shared/BotBrain")
 local BotTune = require("./BotTune")
@@ -74,15 +75,55 @@ return function(test)
 				strict ~= nil and string.find(strict, "the defence blocks", 1, true) ~= nil,
 				tostring(strict)
 			)
-			local why, notes = Tune.withOverrides(set, VisibleStateGuard.checkInvariance)
+			local why, notes, both = Tune.withOverrides(set, VisibleStateGuard.checkInvariance)
 			expect.equal(why, nil)
 			expect.equal(#notes, 1)
+			expect.truthy(string.sub(notes[1], 1, 8) == "outside ", notes[1])
+			-- A-089: the opposite scene still blocks, so the set is not vacuous (vacuous = every scene failed)
+			expect.equal(both, false)
 			local g, vacuous = BotTune.visibleGuard(VisibleStateGuard.checkInvariance)(set)
 			expect.equal(g, nil)
-			expect.equal(vacuous, true)
+			expect.equal(vacuous, false)
+			-- with the outside scene alone (the pre-A-089 guard) the same set is vacuous
+			local outside = { VisibleStateGuard.SCENES[1] }
+			local g1, vacuous1 = BotTune.visibleGuard(function()
+				return VisibleStateGuard.checkInvariance(outside)
+			end)(set)
+			expect.equal(g1, nil)
+			expect.equal(vacuous1, true)
+			-- and a set fails both only when each scene's precondition fails: the outside scene twice stands in for it
+			local _, n2, both2 = Tune.withOverrides(set, function()
+				return VisibleStateGuard.checkInvariance({ outside[1], outside[1] })
+			end)
+			expect.equal(#n2, 2)
+			expect.equal(both2, true)
 			expect.equal(select(2, BotTune.visibleGuard(VisibleStateGuard.checkInvariance)({})), false)
 			-- the message carries no machine path
 			expect.truthy(string.sub(strict :: string, 1, 6) == "tests/", strict)
+		end
+	)
+
+	test(
+		"A-089: the defaults are non-vacuous in both scenes, and the scenes are a different set and attack",
+		function()
+			expect.equal(#VisibleStateGuard.SCENES, 2)
+			for _, scene in VisibleStateGuard.SCENES do
+				-- check() asserts every precondition: nil = the defence blocks and the hidden phase moves the hitter here
+				expect.equal(VisibleStateGuard.check({ scene }), nil)
+				local why, notes, vacuous = VisibleStateGuard.checkInvariance({ scene })
+				expect.equal(why, nil)
+				expect.equal(#notes, 0)
+				expect.equal(vacuous, false)
+			end
+			local why, notes, vacuous = VisibleStateGuard.checkInvariance()
+			expect.equal(why, nil)
+			expect.equal(#notes, 0)
+			expect.equal(vacuous, false)
+			local a, b = VisibleStateGuard.SCENES[1], VisibleStateGuard.SCENES[2]
+			expect.truthy(
+				a.z ~= b.z and a.setTime ~= b.setTime and a.hitterRole ~= b.hitterRole,
+				"different set + attack"
+			)
 		end
 	)
 
@@ -103,6 +144,16 @@ return function(test)
 			g ~= nil and string.sub(g, 1, #BotTune.GUARD_PREFIX) == BotTune.GUARD_PREFIX,
 			tostring(g)
 		)
+		-- A-089: each scene catches the oracle on its own
+		for _, scene in VisibleStateGuard.SCENES do
+			local one = withOracle(function()
+				return VisibleStateGuard.check({ scene })
+			end)
+			expect.truthy(
+				one ~= nil and string.find(one, scene.name .. " d ", 1, true) ~= nil,
+				`{scene.name}: {one}`
+			)
+		end
 		-- the originals are back
 		expect.equal(VisibleStateGuard.check(), nil)
 	end)
