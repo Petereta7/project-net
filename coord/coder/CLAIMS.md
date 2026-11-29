@@ -129,3 +129,4 @@ T-107 (test input lock: NetDebugClient.InputLock, InputController drops real inp
 T-104 part 1 (running attacks: planAttack running take-off, measured air profile, net/centre-line constraint, standing vs running scoring, readContact running read R-077 item 3) claimed by B @ 2026-11-28 19:29 PST
 T-096 part 1 (set charge + pitch apex: TouchMath.buildSet(charge), ApexByPitch, charge in Set payload validated, TUNEs, rows) claimed by C @ 2026-11-28 19:42 local
 T-106 part 2 (pancake dive Studio capture: 7 keys straight + each side, live-rig angle table vs §10.7c, hand/foot/pop/bot checks, HUMAN.md feel line) claimed by A @ 2026-11-28 19:54 local
+R-085 (BLOCKER: selene shadowing 'sink' in InputController; rename the banner button clickSink) claimed by C @ 2026-11-28 20:06 local
