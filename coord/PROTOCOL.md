@@ -100,6 +100,7 @@ Two Coder loops run at the same time on the human's PC, each in its **own clone*
   the player's own mechanics, test infrastructure, tools. Coder C does **not** edit `BotBrain`, `BotTeam`, `BotDriver`, `BotService`'s
   planner calls or `tests/MatchSim` unless its task says so. If a lane C task needs a change there, it asks in QUESTIONS.md, or leaves a
   hook and notes it for B.
+- **Exception (REBALANCE, human 9:00 PM Nov 28):** Coder C may build bot logic in **new modules** its task names (`BotServe.luau` for T-102, `TeamIntent.luau` for T-097 part 1). In BotBrain it may change only the call sites its task names (`serveTask` / `jumpServePlan`). B stays out of those call sites until C's task is accepted. B owns everything else in the bot files.
 - **Empty lane:** Coder C may take lane B's next item only if B hasn't claimed it and it needs no Studio. It never takes an `[A]` item.
 - **Claims and STATUS** work as for A / B, with the letter C: `T-### claimed by C @ <time>`, `### T-### — DONE @ sha (Coder C)`.
 - **The sim VM is shared** (T-105 part 2): until that part is accepted, only Coder B uses `sim_sweep --host`. Coder C runs local sweeps of ≤ 20
