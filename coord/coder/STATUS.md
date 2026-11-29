@@ -10722,7 +10722,7 @@ slightly early, and gameplay doesn't change.
 - **Checks:** `lune run tools/check_all` → `PASS: all 5 checks (333 s)`. test_all `PASS 1341 passed = the plain count` (fast 1302, slow 12 + 13 + 14). rojo ok. Fingerprint fb51c06028f9. **After the rebase onto C's T-108 part 4b:** `PASS: all 5 checks (223 s)`, test_all `PASS 1356 passed = the plain count`, fingerprint 6ee70b22bfcc.
 - **Next for A:** R-101's 20-serve Studio row once B lands it. Claim released.
 
-### R-090 — FIXED @ 2445bcb (Coder A)
+### R-090 — FIXED @ 4c7aa8e (2445bcb before a coordination-only rebase onto the Architect's 2fb9371; no code came in) (Coder A)
 - **Lane:** a lane B item that B hadn't claimed. It is small and offline, with no Studio row. A's lane is empty while R-101's Studio row waits on B's A-085. B is on A-085 step 1, which is measurement only, so no conflict is expected in the files touched here.
 - **What I found:** there are four places that build a `BotTeam.BlockView`. Two were already box-centred: `blockDefence`'s searched views (`o.spot`) and its plain views (`spot`), because part 1c made spots box centres. The other three passed a **root**:
   1. `commitDefence`'s at-net fallback (`pos = b.pos`).
