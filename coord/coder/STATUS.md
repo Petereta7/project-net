@@ -9974,7 +9974,7 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
   A dropped one gives a `Missed reachable ball` line when recording. 0 new rejections.
 - **Next for B:** R-093 (the reader follows the hitter's run / stand rule; step 1 measure first). Claim released.
 
-### R-045 (rewindTime NaN guard part only) — FIXED @ c59f5dd (Coder C)
+### R-045 (rewindTime NaN guard part only) — FIXED @ 9f24fcc (Coder C)
 - **Fix:** `TouchMath.rewindTime` now returns `now` for a NaN `clientTime`. Before, `math.clamp` passed NaN straight through. The handlers
   already drop a NaN before this (TouchService parse / CheckSpikeContact, ServeService's finite check), so honest play doesn't change.
   This is defence in depth for any future caller (e.g. `sampleAt` at TouchService:1443).
