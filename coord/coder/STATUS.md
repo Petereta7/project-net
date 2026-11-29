@@ -10926,3 +10926,40 @@ slightly early, and gameplay doesn't change.
 - **Checks:** `lune run tools/check_all` → `PASS: all 5 checks (225 s)`. test_all `PASS 1365 passed = the plain count` (fast 1324, slow 12 + 14 + 15). rojo ok. Fingerprint 6b2d95477ee7.
 - **For B:** your A-085 STATUS lists R-104 as your next item. It is done here, so please skip it. The sweep above ran on 3d90b42, before your A-085 step 1 code, so the on / off hashes are for that tree. `Bot.TapeRead` 0 gives today's behaviour back on any tree.
 - **Next for A:** R-101's 20-serve Studio row once B lands it. Claim released.
+
+### Q-052 move — DONE @ ecc4856 (A-087 item 3: VisibleStateGuard + bot_tune guard; Q-054 asks about vacuous preconditions) (Coder C)
+- **Move:** the body of `MatchSim.spec` > "R-075: the defence's plans don't change with the hitter's hidden choices" is now
+  `tests/VisibleStateGuard.luau`, moved unchanged (re-indented). `VisibleStateGuard.check(): string?` returns nil or the first failure's
+  message (the repo path stripped to `tests/…`). **For B:** in `tests/MatchSim.spec.luau` I changed only that row: its body is now
+  `expect.equal(VisibleStateGuard.check(), nil)`, plus the require. The R-075 comment stays above it. Edit the scene in VisibleStateGuard.luau from
+  now on.
+- **One deviation, asked in Q-054:** the two non-vacuity asserts ("the defence blocks", "hitter tc t0 ~= t1") go through a `pre(cond, msg)`
+  callback. `check()` asserts them as before. `checkInvariance(): (reason?, notes)` notes them and still runs every compare. Why: in the
+  first real smoke run, gen 1 #1 (MinBlockValue 0.807 / ReadSpreadTc 0.218 / ReadTemperature 0.323) failed `check()` only because the
+  d 0 defence doesn't block that set with those params. It was banned as an "oracle", and no invariance compare ever ran for it. bot_tune uses
+  `checkInvariance`, so that candidate passes as "vacuous". Flipping back is one line in tools/bot_tune.luau.
+- **bot_tune:** `BotTune.visibleGuard(check)` → `Tune.withOverrides(set, check)`. A reason disqualifies, with the `visible-state guard: `
+  prefix. It runs once per candidate (BotTune.step) and once per validation member (validatePool, R-102), which is the existing hook.
+  GenRecord gets `guarded` / `guardFailed` / `guardVacuous` (nil = no guard; old states still load). The hash format is unchanged, so old run hashes still match.
+  `BotTune.guardLine(st)` makes the report line: `PASS (n candidates[; k vacuous …])`, `FAIL (f of n …; first gen g #k: reason)`,
+  `NOT RUN` (no generation had it), or `PARTIAL` (a resumed pre-Q-052 state). The console line per generation adds
+  `guard f / n out (v vacuous), x ms / call`.
+- **Cost per call:** 220 ms alone (spec row, 3 calls). Inside bot_tune it measured 360–500 ms, because the guard runs serially in the main process after
+  the workers' batch, on a loaded machine. The smoke run (lambda 7, 12 drill instances per candidate) spent ~3 s of an 8 s generation and
+  ~5.5 s of a 23 s validating generation on it. That is fine for the pilot. If it matters later, it can run in a worker alongside the batch.
+- **Smoke run (tools/tune/smoke.json renamed, 4 workers):** gen 1 `guard 0 / 7 out (1 vacuous)`, gen 2 `0 / 11 out`, report
+  `visible-state (anti-oracle) guard: PASS (18 candidates; 1 vacuous: a precondition of the row didn't hold, compares still ran)`,
+  run hash 095d3f3e. The same run with strict `check()` banned #1 (`FAIL (1 of 18 …; first gen 1 #1: … the defence blocks …)`).
+- **Rows:** tests/VisibleStateGuard.spec (new, 5): the defaults pass; a moved layer (ReadTemperature 0.3, AimCommit 0.25) passes and the layer is
+  popped; the Q-054 candidate fails `check()` on "the defence blocks", passes `checkInvariance` with 1 note, and `visibleGuard` returns (nil,
+  true), or false for {}; **mutation** (an R-066-class oracle: team B's `assign` / `commitDefence` shift `goalAt` by the hitter's hidden
+  `prev[2].contactAt`) fails both `check` and `checkInvariance`, naming the variant, and the defaults pass again after it is restored; the cost row. BotTune.spec +1: a
+  fake guard bans ReadTemperature > 0.2 and marks SealMargin > 1.5 vacuous. Counts are per generation, a guarded-out set is never champion,
+  and the lines read FAIL / vacuous / PASS / NOT RUN / PARTIAL; the counts survive the state round trip.
+  - **Mutations (fail, restored):** (1) the guardFailed count off → the BotTune row fails; (2) the guard calls removed from step + validatePool
+    → the BotTune row fails. The R-075 mutation A-087 asked for is the oracle row above. MatchSim.spec's row runs the same `check()`, and the
+    shifted-planner oracle is still inside the check.
+- **Checks** (`lune run tools/check_all` on ecc4856's tree): stylua ok, selene 0 / 0 / 0, analyze ok (only the old PlaceOwner deprecation
+  note), `test_all: PASS 1370 passed = the plain count`, rojo ok, **PASS all 5**. Fingerprint 6a2ad8d21e54.
+- **Next for C:** T-108 part 3c (A-087 items 1–2: class-forced drills, Newcombe CI realism guard, cached verdicts) → part 5 → part 6 pilot.
+- Studio: none (offline). Claim released.
