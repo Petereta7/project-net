@@ -10216,3 +10216,50 @@ Angle-spike detector, offline, no Studio. Part A (CoM balance) is Coder A's clai
   3fdf70ea02f1. The first run failed one row, ReadMatch's perf bound (0.106 ms vs 0.1), while my own background suite was still loading the
   CPU. It passes alone, and the re-run on an idle machine passed everything.
 - **Not done here:** part A is A's. No Studio rows are owed for part B.
+
+### R-086 owed Studio row (double-tap Set at the machine, input lock ON) — DONE: one Set per ball, every extra press inside 0.15 s dropped `own touch`, 0 faults / rejections; no code change (Coder A)
+- **Setup:** one Play Solo session, which I started and stopped. Rojo running, Studio idle in Edit before it, synced at fafa9a9 (C's
+  R-086 `ownTouchDrop` in the Studio copy: its `[NET] Set dropped: own touch` lines appear). **Input lock ON (T-107)** for this row, off
+  right after it. The character was moved by the server (`PivotTo`) and walked with `Humanoid:MoveTo` under the `BallLandingMarker`; every
+  press came from `InputInject("SetForward", down / up)`. Practice machine in Set mode (`PracticeDebug`).
+- **Method:** when the machine ball was within 5 studs above the root and 3 studs flat, a tap train: press + release on consecutive frames,
+  every 2 frames, for 0.5 s (15–16 taps per ball). The first taps arm the set buffer; the ball entering the box fires it; every later tap
+  is a double press on our own set. 6 balls.
+- **Result:** 6 balls → **6 `Set forward by Peter3ta`** (one per ball, each reconciled with correction 0.000), **22 `Set dropped: own touch`**
+  lines at 0.032–0.149 s after our set (so the 0.15 s guard is the edge, as specified), then the later taps arm a buffer that expires as a
+  whiff (`Set buffer expired ... (whiff)`) because the ball has left the box. **0** TouchRejected / `own_touch` server lines (the client
+  drops the press first, as R-086 designed), **0** `DoubleTouch` / rule faults, 0 script errors. No point is lost to a double press.
+- (Before moving the character: the machine aims at the player's spot, and from the park spot (0, −34.5) every Set ball hits the tape.
+  Not a bug of R-086; noted so the next harness run moves the player on court first.)
+
+### R-063 fix 1 owed Studio look (Bots6 spectate, 22 serves) — DONE (with one note for the Architect): every serve reception reaches the setter; most receptions touch the **back-top half** of the slab, not the front; 0 rejections; no code change (Coder A)
+- **Setup:** same session, after the R-086 row. Input lock off, Practice off, my character parked off court at (0, 3, −40) (not used).
+  `BotDebug "mode", "Bots6", <UserId>, true`, autoserve on, defaults otherwise (Studio at fafa9a9, B's R-063 fix 1 / R-094 in). 22 serves
+  (score 14–8 at the stop).
+- **Method (nothing committed):** a Server Heartbeat probe polled `RecorderDump "count"` and, on the frame a new event line appeared,
+  snapshotted every `NetBots` rig's root CFrame. After the run each serve's first opposing touch (`touch` event: who / kind / `contact` =
+  the accepted trajectory's p0) was put in that receiver's root frame (side = +right, fwd = +facing, up). Next touch = the following
+  `touch` event.
+- **Result (22 serves; first touch 21 Receive + 1 Dive; 0 aces, 0 serve errors):**
+
+  | where on the receiver (root frame) | count | side | up | fwd |
+  |---|---|---|---|---|
+  | back-top half of the slab | 15 | −1.9…+2.2 | 2.6…2.8 | −1.4…−1.8 |
+  | outer side edge, back half | 3 | ±4.6…5.35 | 2.4…2.7 | −1.6…−2.3 |
+  | side + front, low (stretched) | 3 | ±4.9…5.0 | −0.6…1.4 | +0.8…+4.0 |
+  | Dive | 1 | 1.3 | 0.25 | −1.0 |
+
+  **Passes reach the setter 22 / 22:** the second touch was always a `Set` by the receiving team's setter (B: Bot1 every time; A: Mate1 /
+  Mate2 / Mate5 by rotation). 0 rejected touches (`BotDebug "stats"`: Receive 21, Set 27, Spike 27, Dive 6, Block 4, Serve 22;
+  missReachable 0, missUnreachable 17), 0 script errors (only Studio's own FLog / HTTP 403 lines). Server contact rewind 0.061–0.074 s.
+- **Note for the Architect (R-063, lane B, not my files):** the row asked "receivers take the ball at the box side / front". The side part
+  holds (6 / 22 at the box's outer edge, |side| ≥ 4.6 = half the 9.2 width), but **15 / 22 are taken on the high back half of the slab**
+  (fwd ≈ −1.5, up ≈ 2.7, i.e. the top face behind the body's centre), only 3 at the front, and those 3 are low side stretches. The slab is
+  tilted back-edge-high (`BoxTiltFrontUp = false`), so a ball dropping in from the front meets the top of the back half first; the bots
+  stand so that the earliest in-box sample is there. Gameplay is fine (every pass reached the setter), so this may be what you want;
+  if "front" was meant literally, the intercept's choice of sample (earliest makeable) is the place to change it.
+- **Caveat:** the root is the rig's root on the frame the event line appeared (≤ 1 frame after the touch) and the contact is the rewound
+  ball position (0.06–0.07 s), so a ~0.3 stud offset in fwd / up is within the method's error; the back-half vs front split is far larger.
+- **Checks:** no `src/` / `tests/` change, so no code checks are needed (only `coord/` files changed).
+- **Next for A:** R-098's Studio row once C lands it (with input lock), R-097's near-net batch and R-095's ≥ 20-glide row once B lands
+  them. Claim released.
