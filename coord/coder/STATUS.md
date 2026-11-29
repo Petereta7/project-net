@@ -9431,3 +9431,46 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
 - **Not done:** no screen capture of a running take-off (the row's "look" is read from the take-off / contact data, not from video).
 - **Checks:** no `src/` change, so no code checks were needed and none were run.
 - **Next for A:** T-111 part 2b once C lands `HitboxEdit` + part 1b. Claim released.
+
+### R-063 + R-069 step 1 — DONE @ e288e75 (was 705c10d before a rebase onto coordination-only commits; same tree under src / tests) (one movement model `BotBrain.motion`; late stance entry; default hash b91d744b → d741bdb0; reaction question → Q-045) (Coder B)
+- **Model (R-069 fix 1, pure, in BotBrain):** `BotBrain.motion.cruise / stanceSpeed / travel / reaches / speed / stanceAt`. The planner's
+  `reach` (attack plans), `reachW` and `arrival` (team plan) now call `motion.reaches` / `motion.travel`. The body's
+  `BotDriver.moveToward` takes its cap from `motion.speed`, which is bit-identical to the old rule (a row checks this). The body's stance is
+  `motion.stanceAt`.
+- **Stance (R-063 fix 2): option (b), "start the stance late".** A receive task's stance starts at its stanceFrom (contact − 0.45) only
+  once the rest of the trip fits at stance speed (9.6) by goalAt, and always from goalAt on. So a bot still sprinting in drops into the
+  stance at the last moment it can still make its spot. The planner's feasibility (`delay + d / cruise ≤ goalAt − now`) is then exact for
+  the body. goalAt stays t − 0.1, so I didn't use R-069's `t − max(0.1, stance lead)`, which would refuse more balls. The old rule capped
+  a sprinting bot for the last 0.35 s: up to ~5 studs late on a plan the planner called feasible.
+- **Not in this step:**
+  - The reaction. The body never waits it, but the planner charges it (0.12 s + difficulty). It is kept as it is (R-063 fix 4), and the
+    model takes it as `delay`. Which side moves is **Q-045** (proposed: the body waits too, behind `Bot.BodyReaction`, measured with R-063
+    fix 1).
+  - Stamina running out mid-trip isn't modelled (cruise speed is set by the stamina at the start, as before). Stamina drains 100 in 8 s,
+    so a trip of ≤ 1.5 s empties it only from < 20, and `arrival` keeps its EmptySprintPenalty.
+- **Rows (`tests/BotMotion.spec`, new, 5 tests):**
+  - **On time:** every receive plan the model calls feasible is met by the stepped `BotDriver` body within one frame of goalAt, and the
+    body is in the stance at goalAt. Table: 8 distances × 6 times × stamina 100 / 0.5 × 30 / 60 / 144 fps.
+  - **Tight:** every plan infeasible by more than two frames of travel is not met by goalAt.
+  - **The R-063 row:** 12 studs in 0.6 s is late under the old stance rule (swapped in inside the test) and on time under the new one.
+  - The `stanceAt` cases.
+  - `motion.speed` = the old moveToward rule (table).
+  - **Mutation:** the body back on `BotBrain.inStance` fails the on-time table. Reverted.
+  - The stance tolerance is 1e-3 studs because Vector3 is float32: a walk that is exactly on time at 144 fps ends ~1e-4 short.
+- **Sweep (local, 10 workers, seeds 8500–8559, set, 60 fps, 209 s, on 818eb84 + this diff = the e288e75 tree), vs b91d744b (A-077
+  item 1's default report):**
+
+  | arm | hash | side-out | kill | stuff | dig | dug when reachable at contact | reachable misses (not_assigned / wrong_press / elsewhere) | pass quality |
+  |---|---|---|---|---|---|---|---|---|
+  | before | b91d744b | 60.2 % | 67.0 % | 2.6 % | 30.4 % | 98 / 199 (49.2 %) | 125 (95 / 21 / 9) | 0.658 |
+  | **after** | **d741bdb0** | 61.1 % | 66.9 % | 2.9 % | 30.2 % | 126 / 208 (60.6 %) | 121 (103 / 9 / 9) | 0.661 |
+
+  0 invariant fails, 0 rejected touches. Side-out, kill and dig are within the ±1–2-point noise. `wrong_press` (mostly the late,
+  wrong-kind presses of a bot arriving in a capped stance) falls 21 → 9, and the dug share of reachable-at-contact balls rises 49 → 61 %.
+  `not_assigned` (the Block-sent stuffs, 79 → 90) is untouched, as expected: that is R-063 fix 1 (box-aware intercept) and R-069 fix 2
+  (reflex), the next steps.
+- **Checks:** `lune run tools/check_all` ✓ all 5 (196 s; test_all **1230 passed = the plain count**).
+- **Studio:** none (pure planner + body). Owed (lane A, low priority, any open session): Bots6 spectate, receivers sprint in and drop
+  into the bump stance late, not 0.45 s early; 0 new rejections.
+- **Next for B:** R-063 fix 1 (box-aware intercept `BotBrain.receiveIntercept`), then the dive options, the reflex, commitDefence
+  matching, keeping cover through the dig, and `prevOwner`. Claim released.
