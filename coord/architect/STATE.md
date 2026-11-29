@@ -3,13 +3,14 @@
 - **Last reviewed commit:** 1551e90
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
-- **Next task ID:** T-107
+- **Next task ID:** T-108
 - **Next review ID:** R-085
 - **Next answer ID:** A-070
 - **Next run-request ID:** X-010
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 7:14 PM PST Nov 28 LIVE: human: "if my player is being used for tests make sure none of my inputs can interfere" → T-107 input lock (lane A, first, before any session using his character) + standing rule (8) in CURRENT ORDER + a PROTOCOL section. Next T-108.
 - 7:08 PM PST Nov 28 LIVE: the human says A's current Studio test (the T-099 part 2 client, Bots6 + 1 human) made him serve, and he tabbed in and may have pressed keys. Serving is expected (he's on team A). When reviewing A's T-099 part 2 STATUS, check that it reports stray human input around 7:05–7:08 and drops the affected rallies.
 - 6:55 PM PST Nov 28: R-084 CLOSED (A, 56f70d9). A claimed the T-099 part 2 client (6:52) ahead of T-106 part 2. That's fine: the dive capture is better after C's A-068 kick-hip exception lands. Last reviewed 792996f.
 - 6:50 PM PST Nov 28: T-090 9b measured worse → ships OFF (Bot.ReadMatch 0). Q-031 → A-069 (9c next; the tip spot is a claim in T-097; tip-at-contact counter, baseline 1.4 %). Default hash aaec02b1. B is alive (6:41). Last reviewed d0f9149. Next A-070.

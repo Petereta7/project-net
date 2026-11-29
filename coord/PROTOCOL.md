@@ -104,3 +104,10 @@ Two Coder loops run at the same time on the human's PC, each in its **own clone*
 - **Claims and STATUS** work as for A / B, with the letter C: `T-### claimed by C @ <time>`, `### T-### — DONE @ sha (Coder C)`.
 - **The sim VM is shared** (T-105 part 2): until that part is accepted, only Coder B uses `sim_sweep --host`. Coder C runs local sweeps of ≤ 20
   matches and lists bigger ones as owed.
+
+## Testing with the human's character (human, 2026-11-28 7:12 PM PST)
+- The human's real input must never reach a test. Before any Studio session that uses or drives the human's character, Coder A turns on the
+  client input lock (T-107, `NetDebugClient.InputLock`). The harness drives the character only through InputInject / server debug bridges.
+  The lock goes off at the end of the session.
+- Sessions that don't need the human's character park it off court by the antenna (R-082) and use spectate / bots-only rows.
+
