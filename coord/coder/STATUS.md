@@ -9527,3 +9527,62 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
 - **Studio:** none (a read-only tool).
 - **Next for C:** Q-046 item 2, a control arm (T-083's floater with the intent floater's ±0.5° aim error, a new `Bot.ServeIntentParts` bit,
   default unchanged), unless the Architect redirects. (The rest of T-111 part 1 was claimed by A at c504649.)
+
+### T-111 part 1 items 2 + 3 (HitboxEdit + tools/tune_apply) — DONE @ a351bd3 (was 0bc83cc before the rebase); shape (item 1b) left to C (Coder A)
+- **Why A:** lane A's only item, T-111 part 2b, waits on these pieces. This is lane C's next unclaimed item (after R-091 / R-092,
+  which A also did), pure, no Studio. C is on T-102 part 3 step 2. **Item 1b (Box / Sphere shape, `hitShape` / `segmentHitsShape`) is
+  not touched and is still C's.**
+- **`src/shared/HitboxEdit.luau` (pure; built on `HitboxEditorModel.Boxes`):**
+  - Axes are box-local, as on the screen: X = right (width; `…BoxSide`), Y = up (height / thickness; `…BoxUp`, Dive `BoxDown` × −1),
+    Z = front (depth / length; `…BoxForward`). sign +1 = Right / Top / Front. `HitboxEdit.face(NormalId name)` → (axis, sign) for 2b's
+    `Handles`.
+  - `faceDrag(box, axis, sign, delta)`: the opposite face stays put, the size changes by d and the centre moves d / 2.
+    - d = delta snapped to **2 × step (0.1)**, so the centre moves on the 0.05 grid as well. With a 0.05 size snap, the centre would move
+      0.025, off the grid. 1 stud → size +1, centre +0.5, as the Studio row asks.
+    - Clamped by shortening d (toward 0, on that grid) until the size and every offset stay in their TuneList ranges. The opposite face
+      still stays put at the clamp. Example: Block top face +100 → d 13.6, `BoxUp` 10, height 16.6.
+  - **Receive is tilted 30°** (`receiveBox` rotates about box X), so its Y / Z faces move the centre along a tilted axis. That shift is
+    split into Forward + Up, and each part snaps to 0.05 on its own. The opposite face can then move by ≤ 0.035 studs (`residual`, which
+    is returned; 0 for every other face). X faces are exact.
+  - **Sphere (Spike):** any face drag grows the one radius by d (snapped to 0.05) with the centre fixed. That follows 2b's "all six
+    drag the one radius" rather than "opposite face stays".
+  - `moveDrag(box, axis, delta)`: moves the centre along the yaw frame's right / up / forward. It is never tilted, so it changes exactly
+    one offset key. Snapped to 0.05, clamped to ±10.
+  - `sizeKey` / `offsetKeys`: the box-local axis → Config key map, with the coefficient per key. `read(name, get?)` reads through
+    `Tune.get`. Values are rounded to 4 decimals, so a drag and its reverse give back the exact starting numbers. The result lists only
+    changed paths, in panel order; 2b sends one `Net.TuneRequest` each.
+- **`tools/tune_apply.luau` + pure core `tests/TuneApply.luau`** (same split as CommitGuard): `lune run tools/tune_apply <export>
+  [--check]`.
+  - Reads `Tune.exportLines` lines (`path = v -- was d`), also with the `[NET] TUNE ` prefix and a log timestamp. The export header,
+    blank lines and comments are skipped.
+  - A small tokenizer finds each `key = <number>` slot under `local Config = {`. It skips strings, long strings and comments, handles
+    inline tables (`Serve = { GravityScale = 1.05, Drag = 0.20 }`), and gives array entries no path.
+  - Only the number's characters are replaced, so comments and every other byte stay the same. It prints a `-line / +line` diff.
+  - **The whole file is refused** (nothing written, exit 1) on: an unknown path, a non-number / nan, a value outside the TuneList range,
+    trailing text, the same path twice with different values, a TuneList pair left low > high, or a Config value that isn't a plain
+    number.
+  - **3 TuneList paths have no plain Config number:** `Anim.BotRenderDelay` (`1 / 30`), `Bot.AirInputDelay` (`1 / 60`) and
+    `Anim.OneShots.ApproachTakeoff.Duration` (copied in code). tune_apply refuses them with "set it by hand". A row pins that list.
+  - Tried end to end on the real Config: `--check` printed the diff and wrote nothing. A real run changed exactly 2 numbers
+    (`Receive.BoxSize.Width` 9.2 → 10.25 and the inline `BallFeel.Serve.Drag` 0.20 → 0.3, comments kept), and I restored the file
+    afterwards. A bad export was refused with both errors listed, exit 1.
+- **Rows:** `tests/HitboxEdit.spec` (7) and `tests/TuneApply.spec` (6), all fast.
+  - Face drags are checked against **TouchMath's own boxes** (`receiveBox` / `setBox` / `blockBox` / `diveBox` under
+    `Tune.withOverrides`, upright and yawed roots). For every box × axis × both signs × 4 deltas: the opposite face centre stays put
+    (≤ 1e-6, or ≤ the residual on the tilted Receive faces), the dragged face moves d, and only that size changes.
+  - Sphere: radius + d, centre fixed (`spikeHand`).
+  - Move drags: the centre shifts along right / up / forward only, Dive's up is `BoxDown` −, sizes and rotation are unchanged.
+  - Snap table; clamps at ±100 for every face (ranges held, opposite face still fixed); the full key map + `face` names.
+  - Round trip key → box → drag → `Tune.set` → key, and a drag followed by its reverse is bit-exact.
+  - TuneApply: the real Config scan (every TuneList path has one slot = its default, except the 3); a mini source with strings, comments
+    and an inline table (exact bytes + diff); 9 refusal cases, each with a good line first, so nothing is half-applied; real
+    `Tune.exportLines` → plan → `luau.load` of the new Config holds exactly the tuned values and the defaults for everything else;
+    `formatNumber` round trip.
+  - **Mutations (all caught, reverted):**
+    - HitboxEdit: centre moved d instead of d / 2 → 3 rows fail; Dive's −1 sign dropped → 4 rows fail.
+    - TuneApply: range check off → the refusal row fails; comments not skipped → the real-Config scan and export rows fail.
+- **Checks:** `lune run tools/check_all` → `PASS: all 5 checks (283 s)`. stylua ✅ · selene ✅ · analyze ✅ · test_all **1238 passed = the
+  plain count** · rojo ✅.
+- **Studio:** none; this is pure code + a tool. The handles that use it are T-111 part 2b (A).
+- **Next for A:** T-111 part 2b once C lands item 1b (shape). Handles, pose and apex preview can start on top of this before the shape
+  toggle; the Architect decides. Claim released.
