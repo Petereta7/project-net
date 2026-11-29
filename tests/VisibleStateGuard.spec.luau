@@ -8,6 +8,7 @@
 local BotBrain = require("../src/shared/BotBrain")
 local BotTune = require("./BotTune")
 local Tune = require("../src/shared/Tune")
+local Timing = require("./Timing")
 local TuneList = require("../src/shared/TuneList")
 local VisibleStateGuard = require("./VisibleStateGuard")
 local expect = require("./expect")
@@ -160,13 +161,14 @@ return function(test)
 
 	test("Q-052: cost of one guard call (pure BotBrain, no sim) is well under a drill", function()
 		local guard = BotTune.visibleGuard(VisibleStateGuard.checkInvariance)
-		local n = 3
-		local t = os.clock()
-		for _ = 1, n do
-			expect.equal(guard({}), nil)
-		end
-		local ms = (os.clock() - t) * 1000 / n
-		print(string.format("  [VisibleStateGuard] %.1f ms / call", ms))
-		expect.truthy(ms < 2000, `{ms} ms / call`)
+		-- R-105: 3 calls per run, the 2000 ms / call budget via tests/Timing (min of runs, calibration-scaled)
+		local r = Timing.budgetOk(function(): number?
+			for _ = 1, 3 do
+				expect.equal(guard({}), nil)
+			end
+			return 3
+		end, 2000)
+		print(string.format("  [VisibleStateGuard] %.1f ms / call (%s)", r.bestMs, r.text))
+		expect.truthy(r.ok, `per call: {r.text}`)
 	end)
 end

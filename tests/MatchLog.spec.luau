@@ -3,6 +3,7 @@
 
 local MatchLog = require("../src/shared/MatchLog")
 local MatchRecord = require("./MatchRecord")
+local Timing = require("./Timing")
 local expect = require("./expect")
 local serde = (require :: any)("@lune/serde")
 
@@ -106,16 +107,21 @@ return function(test)
 	end, { slow = true })
 
 	test("CI: one 6v6 match records and replays with 0 mismatches (cost guard < 30 ms / event)", function()
-		local t0 = os.clock()
-		local rec = MatchRecord.record({ fps = 60, teamSize = 6, seed = 8402, difficulty = 1 }, 12, "ci")
-		local r = MatchRecord.replay(rec.lines)
-		local took = os.clock() - t0
+		-- R-105: timed through tests/Timing (a run = record + replay; min of up to 5 runs, stops at the first under the
+		-- limit, so a pass costs one match; the limit is the budget x the calibration scale). Every run is the same
+		-- seeded match; the assertions below check the last one.
+		local rec: MatchRecord.Recording = nil :: any
+		local r: MatchRecord.ReplayResult = nil :: any
+		local timing = Timing.budgetOk(function(): number?
+			rec = MatchRecord.record({ fps = 60, teamSize = 6, seed = 8402, difficulty = 1 }, 12, "ci")
+			r = MatchRecord.replay(rec.lines)
+			return #rec.lines
+		end, 30)
 		print(
 			string.format(
-				"    6v6 12 rallies: %d events, record + replay %.2f s (%.2f ms / event)",
+				"    6v6 12 rallies: %d events, record + replay per event: %s",
 				#rec.lines,
-				took,
-				1000 * took / #rec.lines
+				timing.text
 			)
 		)
 		expect.equal(rec.err, nil)
@@ -128,8 +134,8 @@ return function(test)
 		-- or another coder's sim loaded the PC. The row is in the slow tier now, and the bound is a generous catastrophe
 		-- guard (~3.5x the 8.5 ms / event seen in the full suite): it still catches an accidental O(n^2) or a per-frame deep
 		-- copy, not load. The 0-mismatch assertions above stay strict.
-		local perEvent = took / #rec.lines
-		expect.truthy(perEvent < 0.030, `{string.format("%.2f", perEvent * 1000)} ms / event ({took} s)`)
+		-- R-105: the same 30 ms / event, now min-of-runs vs the calibration-scaled limit (a load flake failed at 30.70).
+		expect.truthy(timing.ok, `ms / event: {timing.text}`)
 	end, { slow = true })
 
 	test("50-rally recordings replay with 0 mismatches at 30 / 60 / 144 fps", function()

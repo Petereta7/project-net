@@ -14,6 +14,7 @@ local BotBrain = require("../src/shared/BotBrain")
 local BotTeam = require("../src/shared/BotTeam")
 local Config = require("../src/shared/Config")
 local Court = require("../src/shared/Court")
+local Timing = require("./Timing")
 local expect = require("./expect")
 
 local STAND = BotBrain.STANDING_Y
@@ -334,14 +335,13 @@ return function(test)
 				cost[r][c] = BotBrain.range(rng, 0.2, 2.5)
 			end
 		end
-		local best = math.huge
-		for _ = 1, 5 do
-			local t0 = os.clock()
+		-- R-105: min of 5 runs of 200 reads, the 0.1 ms budget scaled by the calibration loop (tests/Timing)
+		local r = Timing.budgetOk(function(): number?
 			for _ = 1, 200 do
 				BotTeam.matchMinMax(cost, 5, 6)
 			end
-			best = math.min(best, (os.clock() - t0) / 200)
-		end
-		expect.truthy(best <= 1e-4, `{best * 1000} ms per match`)
+			return 200
+		end, 0.1)
+		expect.truthy(r.ok, `per match: {r.text}`)
 	end)
 end
