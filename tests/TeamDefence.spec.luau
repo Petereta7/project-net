@@ -509,7 +509,7 @@ return function(test)
 	)
 
 	test(
-		"R-074: an off-target pass gets a backup with no attack option, pressing at the visible-touch time into the ball; on target none",
+		"R-074: an off-target pass gets a backup with no attack option (no press: the ball has landed by the visible-touch time); on target none",
 		function()
 			-- touch 2: our pass from (-30, 6, 4) comes down at (-30, 4.6, -8), out of system: the outside (5) sets.
 			local rally = {
@@ -539,16 +539,16 @@ return function(test)
 			)
 			local o, h = own :: BotBrain.Task, helper :: BotBrain.Task
 			local decideAt = BotBrain.backupDecideAt(o.pressAt :: number)
-			expect.truthy(h.pressKind ~= nil, "it presses")
-			expect.near(h.pressAt :: number, decideAt, 1e-9, "never before the owner's touch could be seen")
-			local facing = if h.pressKind == "Set" then o.facing else h.facing
+			-- R-063 fix 1: this pass comes down at ~34 studs/s, so by decideAt (the owner's press + 2 x latency + a
+			-- frame) it has landed (below BallSim.floorContactY). The backup stays as cover and doesn't press (Q-025).
+			-- Before, backupMeets took the floor at the ball radius and an unclipped chord past the landing, and called
+			-- this "met": a no_ball press on the landing frame in real play (ownersMiss, seed 8502).
 			expect.truthy(
-				BotBrain.backupMeets(w.traj, h.pressKind :: string, h.goal, facing, decideAt),
-				"its box meets the ball if the owner's touch doesn't happen"
+				Trajectory.positionAt(w.traj, decideAt).Y < BallSim.floorContactY(),
+				"landed by decideAt"
 			)
-			if h.pressKind == "Receive" then
-				expect.near(h.stanceFrom :: number, decideAt - BotBrain.BACKUP_STANCE, 1e-9)
-			end
+			expect.equal(h.pressKind, nil, "no press into a ball that has landed")
+			expect.equal(h.pressAt, nil)
 			-- On the setter target, set by the setter with time to spare: no backup.
 			local target = BotTeam.setterTarget(-1)
 			local onT = Vector3.new(target.X, STAND + Config.Set.BoxUp, target.Z)

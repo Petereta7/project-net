@@ -287,7 +287,14 @@ return function(test)
 			local both = MatchRecord.summarise({ two[1].events, two[2].events })
 			local keys = 0
 			for k, v in both.counts do
-				expect.equal(v, (a.counts[k] or 0) + (b.counts[k] or 0), k)
+				local sum = (a.counts[k] or 0) + (b.counts[k] or 0)
+				if v % 1 == 0 and sum % 1 == 0 then
+					expect.equal(v, sum, k)
+				else
+					-- a float total (rallyTime) is summed in another order: equal to rounding (R-063 fix 1's rallies
+					-- came out 24.31666666666722 vs 24.316666666667217)
+					expect.near(v, sum, 1e-9 * math.max(1, math.abs(sum)), k)
+				end
 				keys += 1
 			end
 			expect.truthy(keys > 5)

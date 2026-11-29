@@ -52,11 +52,21 @@ local function takeoffSnap(): Snap
 			end
 		end
 	end
-	for _ = 1, 8 do
-		MatchSim.rally(sim)
-		if got then
-			break
+	-- R-063 fix 1: the snapshot is seed 8500's first take-off under the receive planner these rows were written on
+	-- (Bot.ReceiveIntercept 0, the old exact point); the box-aware receive moves the rally to another moment
+	local was = Tune.get("Bot.ReceiveIntercept")
+	Tune.set("Bot.ReceiveIntercept", 0)
+	local ok, err = pcall(function()
+		for _ = 1, 8 do
+			MatchSim.rally(sim)
+			if got then
+				break
+			end
 		end
+	end)
+	Tune.set("Bot.ReceiveIntercept", was)
+	if not ok then
+		error(err, 0)
 	end
 	assert(got, "no take-off under a set in 8 rallies")
 	snapCache = got

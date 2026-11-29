@@ -710,7 +710,17 @@ local function aimNoise(w: World, deg: number): number
 	return BotBrain.range(w.rng, -deg, deg) * (1 - difficulty(w))
 end
 
-local function receiveTask(w: World, b: BotView, t: number, p: Vector3, target: Vector3, kind: string): Task
+-- A receive at ball contact `p` (time `t`) passed toward `target`. `root` (R-063 fix 1) = where the root stands (the
+-- box-aware intercept's root); nil = under the ball (the old exact point).
+local function receiveTask(
+	w: World,
+	b: BotView,
+	t: number,
+	p: Vector3,
+	target: Vector3,
+	kind: string,
+	root: Vector3?
+): Task
 	local dir = TouchMath.flatUnit(flat(target) - flat(p)) or BotBrain.netFacing(b.side)
 	local d = flatDist(target, p)
 	local pitch, charge = pitchFor(
@@ -723,7 +733,7 @@ local function receiveTask(w: World, b: BotView, t: number, p: Vector3, target: 
 	local aim = TouchMath.rotateYaw(BotBrain.pitched(dir, pitch), aimNoise(w, 3))
 	return {
 		kind = kind,
-		goal = Vector3.new(p.X, BotBrain.STANDING_Y, p.Z),
+		goal = Vector3.new((root or p).X, BotBrain.STANDING_Y, (root or p).Z),
 		goalAt = t - 0.1,
 		facing = dir,
 		pressKind = "Receive",
@@ -732,6 +742,110 @@ local function receiveTask(w: World, b: BotView, t: number, p: Vector3, target: 
 		charge = charge,
 		stanceFrom = t - BotBrain.STANCE_LEAD,
 	}
+end
+
+-- R-063 fix 1: receive by the box ---------------------------------------------------------------------------------
+
+-- The values s with |c - s * u| <= h (an interval; nil = none). u ~ 0 → every s if |c| <= h.
+local function slabRange(c: number, u: number, h: number): (number?, number?)
+	if math.abs(u) < 1e-9 then
+		if math.abs(c) <= h then
+			return -math.huge, math.huge
+		end
+		return nil, nil
+	end
+	local lo, hi = (c - h) / u, (c + h) / u
+	if lo > hi then
+		lo, hi = hi, lo
+	end
+	return lo, hi
+end
+
+-- The root (at BotBrain.STANDING_Y) nearest `from` (flat) whose receive box, facing `facing` (TouchMath.receiveBox,
+-- hitbox x 1), holds the ball centre `p` with `margin` studs to spare inside each half-extent + the ball radius. nil =
+-- no root does (the ball is outside the box's height band). The box follows the root's yaw only and is tilted about
+-- its sideways axis, so moving the root along its right moves only the box-local X, and along its facing only the
+-- local Y / Z: two independent intervals.
+function BotBrain.receiveRoot(p: Vector3, from: Vector3, facing: Vector3, margin: number): Vector3?
+	local f = TouchMath.flatUnit(facing) or Vector3.xAxis
+	local r0 = Vector3.new(from.X, BotBrain.STANDING_Y, from.Z)
+	local box, size = TouchMath.receiveBox(CFrame.new(r0, r0 + f), 1)
+	local half = size / 2 + Vector3.one * (Config.Ball.Diameter / 2 - margin)
+	if half.X < 0 or half.Y < 0 or half.Z < 0 then
+		return nil
+	end
+	local right = f:Cross(Vector3.yAxis)
+	local l = box:PointToObjectSpace(p)
+	local o = box:PointToObjectSpace(r0)
+	-- moving the root by a x right + c x f moves the ball's box-local point by -(a x uR + c x uF)
+	local uR = box:PointToObjectSpace(r0 + right) - o
+	local uF = box:PointToObjectSpace(r0 + f) - o
+	local aLo, aHi = slabRange(l.X, uR.X, half.X)
+	if not aLo or not aHi then
+		return nil
+	end
+	local yLo, yHi = slabRange(l.Y, uF.Y, half.Y)
+	local zLo, zHi = slabRange(l.Z, uF.Z, half.Z)
+	if not yLo or not yHi or not zLo or not zHi then
+		return nil
+	end
+	local cLo, cHi = math.max(yLo, zLo), math.min(yHi, zHi)
+	if cLo > cHi then
+		return nil
+	end
+	local a = math.clamp(0, aLo, aHi)
+	local c = math.clamp(0, cLo, cHi)
+	local root = r0 + right * a + f * c
+	return Vector3.new(root.X, BotBrain.STANDING_Y, root.Z)
+end
+
+export type Intercept = { t: number, ball: Vector3, root: Vector3, cost: number }
+
+BotBrain.INTERCEPT_STEP = 1 / 60 -- s between the receive intercept's samples of the ball's path
+
+-- R-063 fix 1: the earliest receive a bot starting at `from` can make. Samples the ball's descent every
+-- INTERCEPT_STEP from now + REACTION (as the old exact point) to `untilT` or the floor contact; for each in-box-band sample
+-- the nearest root (BotBrain.receiveRoot, facing `target` from the ball as receiveTask does, Bot.ReceiveBoxMargin)
+-- on our side (`side`, root and ball >= 1 stud off the net, inside the court + 8). The first whose `costOf(root)`
+-- (s from now) is <= t - 0.1 - now (receiveTask's goalAt) wins. nil = none.
+function BotBrain.receiveIntercept(
+	traj: Trajectory.Trajectory,
+	from: Vector3,
+	now: number,
+	untilT: number,
+	side: number,
+	target: Vector3,
+	costOf: (Vector3) -> number
+): Intercept?
+	local margin = Tune.get("Bot.ReceiveBoxMargin")
+	local step = BotBrain.INTERCEPT_STEP
+	local hl, hw = Court.halfLength() + 8, Court.halfWidth() + 8
+	local floorY = BallSim.floorContactY()
+	local t = now + BotBrain.REACTION
+	local prevY = Trajectory.positionAt(traj, t).Y
+	for _ = 1, 1200 do
+		t += step
+		if t >= untilT then
+			return nil
+		end
+		local p = Trajectory.positionAt(traj, t)
+		if p.Y < floorY then
+			return nil
+		end
+		local descending = p.Y < prevY
+		prevY = p.Y
+		if descending and p.X * side >= 1 and math.abs(p.X) <= hl and math.abs(p.Z) <= hw then
+			local facing = TouchMath.flatUnit(flat(target) - flat(p)) or BotBrain.netFacing(side)
+			local root = BotBrain.receiveRoot(p, from, facing, margin)
+			if root and root.X * side >= 1 and math.abs(root.X) <= hl and math.abs(root.Z) <= hw then
+				local cost = costOf(root)
+				if cost <= t - 0.1 - now then
+					return { t = t, ball = p, root = root, cost = cost }
+				end
+			end
+		end
+	end
+	return nil
 end
 
 -- T-082 (found in Studio): a set never travels less than Set.ShortDistance, so a setter close to the net aiming at a
@@ -819,6 +933,16 @@ local function diveTask(w: World, b: BotView, traj: Trajectory.Trajectory, until
 	}
 end
 
+local interceptFor: (
+	w: World,
+	b: BotView,
+	traj: Trajectory.Trajectory,
+	untilT: number,
+	side: number,
+	target: Vector3,
+	tR: number?,
+	pR: Vector3?
+) -> Intercept?
 local backup: (
 	World,
 	{ BotView },
@@ -2048,16 +2172,26 @@ function BotBrain.backupMeets(
 	local f = TouchMath.flatUnit(facing) or Vector3.xAxis
 	local root = CFrame.new(spot, spot + f)
 	local step = 1 / 60
+	local floorY = BallSim.floorContactY()
 	local a = Trajectory.positionAt(traj, from)
+	if a.Y < floorY then
+		return false
+	end
 	for i = 1, math.ceil(buffer / step - 1e-9) do
 		local b = Trajectory.positionAt(traj, from + i * step)
+		-- R-063 fix 1: the ball lands at the floor contact height (not at its radius); the last piece stops there, so
+		-- a box met only after the landing doesn't count (it was a no_ball press on the landing frame)
+		local landed = b.Y < floorY
+		if landed then
+			b = a:Lerp(b, (a.Y - floorY) / (a.Y - b.Y))
+		end
 		local hit = if kind == "Set"
 			then TouchMath.setSweepHit(a, b, root, 1, 0)
 			else TouchMath.receiveSweepHit(a, b, root, 1, 0)
 		if hit then
 			return true
 		end
-		if b.Y < Config.Ball.Diameter / 2 then
+		if landed then
 			return false
 		end
 		a = b
@@ -2271,6 +2405,34 @@ function BotBrain.stickyIntercept(
 	return best
 end
 
+-- A bot's receive intercept for the team plan, cost = arrival (reaction + travel + the empty-sprint penalty).
+-- Bot.ReceiveIntercept 1 = the box-aware earliest sample (BotBrain.receiveIntercept); 0 = the old exact point: the
+-- root under the ball's descent (tR, pR) through standing height + 0.2.
+function interceptFor(
+	w: World,
+	b: BotView,
+	traj: Trajectory.Trajectory,
+	untilT: number,
+	side: number,
+	target: Vector3,
+	tR: number?,
+	pR: Vector3?
+): Intercept?
+	if Tune.get("Bot.ReceiveIntercept") >= 0.5 then
+		return BotBrain.receiveIntercept(traj, b.pos, w.now, untilT, side, target, function(root)
+			return arrival(w, b, root)
+		end)
+	end
+	if tR == nil or pR == nil then
+		return nil
+	end
+	local cost = arrival(w, b, pR)
+	if cost > tR - 0.1 - w.now then
+		return nil
+	end
+	return { t = tR, ball = pR, root = Vector3.new(pR.X, BotBrain.STANDING_Y, pR.Z), cost = cost }
+end
+
 function BotBrain.assign(w: World, team: string, stillpointReady: (number) -> boolean): { [number]: Task }
 	local tasks: { [number]: Task } = {}
 	local mine: { BotView } = {}
@@ -2395,7 +2557,18 @@ function BotBrain.assign(w: World, team: string, stillpointReady: (number) -> bo
 			return tasks
 		end
 		-- Free ball: a receive deep into the opponent's court.
-		if tR and pR then
+		if Tune.get("Bot.ReceiveIntercept") >= 0.5 then
+			-- R-063 fix 1: the pass target is drawn first (the box faces it), then the nearest bot that makes the ball
+			local probe = pR or Trajectory.positionAt(traj, untilT)
+			local deep = Vector3.new(-side * 40, 0, BotBrain.range(w.rng, -20, 20))
+			for _, b in nearestFirst(candidates, probe) do
+				local ic = interceptFor(w, b, traj, untilT, side, deep, tR, pR)
+				if ic then
+					tasks[b.id] = receiveTask(w, b, ic.t, ic.ball, deep, "free", ic.root)
+					return tasks
+				end
+			end
+		elseif tR and pR then
 			for _, b in nearestFirst(candidates, pR) do
 				if reachW(w, b, pR, tR - 0.1) then
 					local deep = Vector3.new(-side * 40, 0, BotBrain.range(w.rng, -20, 20))
@@ -2491,14 +2664,14 @@ function BotBrain.assign(w: World, team: string, stillpointReady: (number) -> bo
 		else (attackSpot(nil))
 	local bids: { BotTeam.Bid } = {}
 	local dives: { [number]: Task } = {}
+	local receives: { [number]: Intercept } = {}
 	for _, b in candidates do
 		local ok = false
-		if tR and pR then
-			local cost = arrival(w, b, pR)
-			if cost <= tR - 0.1 - w.now then
-				table.insert(bids, { id = b.id, role = b.role, cost = cost, deadline = tR - 0.1 - w.now })
-				ok = true
-			end
+		local ic = interceptFor(w, b, traj, untilT, side, target, tR, pR)
+		if ic then
+			receives[b.id] = ic
+			table.insert(bids, { id = b.id, role = b.role, cost = ic.cost, deadline = ic.t - 0.1 - w.now })
+			ok = true
 		end
 		if not ok then
 			local d = diveTask(w, b, traj, untilT)
@@ -2521,16 +2694,17 @@ function BotBrain.assign(w: World, team: string, stillpointReady: (number) -> bo
 			end
 		end
 		local dive = dives[me.id]
+		local ic = receives[me.id]
 		if dive then
 			tasks[me.id] = dive
-		elseif tR and pR then
-			local own = receiveTask(w, me, tR, pR, target, "receive")
+		elseif ic then
+			local own = receiveTask(w, me, ic.t, ic.ball, target, "receive", ic.root)
 			tasks[me.id] = own
 			local slack = owner.deadline - owner.cost
 			if six and BotBrain.backupWorth(slack, nil, me.human == true) then
 				-- R-074 item 2: a safe human owner's backup is never the setter or an attacker.
 				local humanOnly = slack >= Tune.get("Bot.BackupSlack")
-				backup(w, candidates, bids, dives, me.id, tR, own, target, tasks, false, function(x)
+				backup(w, candidates, bids, dives, me.id, ic.t, own, target, tasks, false, function(x)
 					return humanOnly
 						and (x.role == "setter" or BotTeam.attackOption(x.role, positionOf(x)) ~= nil)
 				end)

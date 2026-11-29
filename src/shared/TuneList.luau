@@ -334,6 +334,8 @@ add("Bots", "Bot.AirAccel", 8) -- T-104 part 0 (measured Humanoid air control)
 add("Bots", "Bot.AirInputDelay", 1 / 240, 0, 0.1) -- T-104 part 0
 add("Bots", "Bot.RunAttack", 1, 0, 1, "Bot running attacks (0 off)") -- T-104 part 1
 add("Bots", "Bot.RunTie", 0.05, 0, 2) -- T-104 part 1
+add("Bots", "Bot.ReceiveIntercept", 1, 0, 1, "Bot receive by the box (0 = old exact point)") -- R-063 fix 1
+add("Bots", "Bot.ReceiveBoxMargin", 0.05, 0, 2, "Bot receive box margin (studs)") -- R-063 fix 1
 add("Bots", "Bot.ReadRun", 1, 0, 1, "Bot reads running hitters (0 off)") -- T-104 part 1
 add("Bots", "Bot.RunFullSpike", 1, 0, 1, "Bot running attacks wait for a full spike (0 off)") -- T-104 part 2
 add("Bots", "Bot.RunSpeedTie", 0.01, 0, 0.6, "Bot running attack: spike quality tie") -- A-077 item 1

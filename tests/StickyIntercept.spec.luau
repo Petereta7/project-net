@@ -117,7 +117,21 @@ local function owners(tasks: { [number]: BotBrain.Task }): { number }
 	return out
 end
 
-return function(test)
+return function(test0)
+	-- R-063 fix 1: these worlds are built so the planner's exact intercept is out of reach (the case the sticky call
+	-- exists for). The box-aware receive reaches some of them, so the rows run on the old exact point
+	-- (Bot.ReceiveIntercept 0); with the box the sticky call still runs whenever no bot's box makes the ball.
+	local function test(name: string, fn: () -> (), opts: any?)
+		test0(name, function()
+			local was = Tune.get("Bot.ReceiveIntercept")
+			Tune.set("Bot.ReceiveIntercept", 0)
+			local ok, err = pcall(fn)
+			Tune.set("Bot.ReceiveIntercept", was)
+			if not ok then
+				error(err, 0)
+			end
+		end, opts)
+	end
 	test(
 		"seed 8512 frame 2435 case: the spike comes down on side A and the exact intercept is out of reach",
 		function()

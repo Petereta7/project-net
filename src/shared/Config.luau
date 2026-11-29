@@ -480,6 +480,10 @@ local Config = {
 		RunFullSpike = 0, -- T-104 part 2 (A-072.3 / .4) TUNE: 1 = a running attack's contact comes at least Spike.ChargeTime after its take-off (a full spike); 0 = the earliest contact (part 1)
 		RunSpeedTie = 0.05, -- A-077 item 1 TUNE (0..0.6; 0.6 > the widest gap 1 - MinSpeed / MaxSpeed = 0.57, so the gate never binds = the T-104 part 1 choice): the running plan wins only when its spike quality (spike speed at contact / Spike.MaxSpeed, charge held from take-off) is at most this below the standing one's (and Bot.RunTie holds)
 		RunRetryFull = 1, -- A-077 item 1 TUNE (default 1, measured: 60 x set b91d744b vs 956c1ba0 at 0, side-out 60.2 vs 60.1, running 10.1 vs 9.5 %): 1 = a running plan that loses on spike quality is searched again with a full spike charge (its later contact) before standing wins
+		-- R-063 fix 1: receive by the box, not the root. The planner samples the ball's path through the receive box's height
+		-- band and plans the nearest root that puts the ball in the box (BotBrain.receiveRoot / receiveIntercept).
+		ReceiveIntercept = 1, -- R-063 fix 1 TUNE switch: 1 = the earliest makeable in-box sample (box-aware); 0 = the root on the ball's descent through standing height + 0.2 (the old exact point)
+		ReceiveBoxMargin = 0.4, -- R-063 fix 1 TUNE, studs: the planned ball centre stays this far inside the receive box's half-extents (+ the ball radius)
 		ReadRun = 1, -- T-104 part 1 (R-077 item 3) TUNE: 1 = the reader also models a running take-off from where the hitter can run in; 0 = standing only
 		-- T-104 part 2 (GDD 3.7): the block glide + lean. A blocker in the air chooses stay square / glide + lean left /
 		-- right by how its box covers the read crossing (BotDriver.glideSide), at take-off and on its in-air re-reads

@@ -336,17 +336,17 @@ return function(test)
 			view(101, "B", "setter", 1, Vector3.new(20, STAND, 0)),
 			view(102, "B", "hitter", 2, Vector3.new(30, STAND, 0)),
 		}
-		local tR = Trajectory.timeAtHeight(traj, STAND + 0.2) :: number
 		local w1 = world(traj, "Receive", bots, 1)
 		local t1 = BotBrain.assign(w1, "A", never)[2]
 		expect.equal(t1.kind, "receive")
-		expect.near(t1.pressAt :: number, tR - 0.05, 1e-12, "no timing noise")
+		-- R-063 fix 1: the contact is the box-aware intercept's sample (goalAt = contact - 0.1, press = contact - 0.05)
+		expect.near(t1.pressAt :: number, t1.goalAt + 0.05, 1e-9, "no timing noise")
 		local spread = 0
 		for seed = 1, 20 do
 			local w0 = world(traj, "Receive", bots, 0)
 			w0.rng = BotBrain.rng(seed)
 			local t0 = BotBrain.assign(w0, "A", never)[2]
-			spread = math.max(spread, math.abs((t0.pressAt :: number) - (tR - 0.05)))
+			spread = math.max(spread, math.abs((t0.pressAt :: number) - (t0.goalAt + 0.05)))
 		end
 		expect.truthy(spread > 0.5 / 60, "difficulty 0 adds frame noise")
 		expect.near(BotBrain.reaction(1), BotBrain.REACTION, 1e-12, "no added reaction at max")

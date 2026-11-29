@@ -407,12 +407,18 @@ return function(test)
 			-- so the earlier cases are gone; each was found again with the sticky call switched off, seeds 8500-8519.)
 			-- T-090 part 9c: recorded with part 7's block (Bot.PartialBlock 0) so the rally is the one this row was found on;
 			-- T-104 part 1: and with standing attacks / reads (Bot.RunAttack 0, Bot.ReadRun 0), for the same reason.
+			-- R-063 fix 1: and with the old exact-point receive (Bot.ReceiveIntercept 0), for the same reason.
 			local rec = MatchRecord.record({
 				fps = 60,
 				teamSize = 6,
 				seed = 8507,
 				difficulty = 1,
-				tune = { ["Bot.PartialBlock"] = 0, ["Bot.RunAttack"] = 0, ["Bot.ReadRun"] = 0 },
+				tune = {
+					["Bot.PartialBlock"] = 0,
+					["Bot.RunAttack"] = 0,
+					["Bot.ReadRun"] = 0,
+					["Bot.ReceiveIntercept"] = 0,
+				},
 			}, 7, "t")
 			local r = MatchRecord.replay(rec.lines, 2499)
 			expect.truthy(r.ok and r.stopped and r.sim ~= nil, `stopped: {r.reason}`)
