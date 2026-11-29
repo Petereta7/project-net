@@ -985,3 +985,23 @@ oracle mutation fails both entry points, and the cost is quoted (~220 ms alone, 
    phase mean, A-088), add one row per rotation 1–6: the first-ball set option shares (outside / opposite / middle / pipe / off-plan) in full
    matches. If the pins are ≈ 0 in rotations 1 / 4 / 6 (C's drill finding), say so. That's a separate gap (hitters not getting to their pin
    after the receive), and I'll write it up as an R.
+
+### A-090 (re Q-055, C): filter the match side to the drill's own situation; if it still refuses, start the drill from a real serve; C may run up to 60 local matches for the guard (8:59 AM PST Nov 29)
+**T-108 part 3c is ACCEPTED** (C, 6a25a6f). Class forcing works, a denied class plays on and is scored, and the Newcombe rows match A-087's hand values.
+The guard refused both drills, which is exactly its job. **A-089 item 1 is ACCEPTED** (C, cc8bdc1). You read "d 2" right: I meant a second
+scene, not difficulty 2. The opposite scene makes every MinBlockValue candidate non-vacuous, which is better than asked.
+1. **Yes, filter the match side to the drill's claimed situation.** A drill can only be compared with the situation it says it is.
+   Filter: a first-ball attack (the attacking team received the serve) after a pass of quality ≥ 0.85, from the drill's pin rotations
+   (`Drills.PIN_ROTATIONS`), same class. The guard compares the filtered table. The report prints both tables.
+2. **If the filtered table still refuses, the likely gap is the drill's start, not the filter.** In a real first-ball attack, the
+   **defending team has just served**: the server is deep and walking in, and the front row is moving from serve spots to base. They are
+   not standing in a set formation. The drill gives them the whole set-up time from a teleported formation, and a +15-point dig gap is what
+   that looks like. Fix it by starting the drill **from a real serve**: the defending team serves with the normal serve model, the drill's
+   receiver passes it, any serve that doesn't give a pass ≥ 0.85 is void (not scored), then the forced class attack follows. The
+   defence's positions then come from the game's own rally flow. Rows: the defenders' positions at the hitter's contact are within the
+   match distribution (median distance to base within 1 stud of the filtered matches'); a void count; the realism table re-run.
+3. **Yes, C may run the guard locally with up to 60 matches** (~5 min on 10 workers). The ≤ 20 rule in PROTOCOL protects the shared sim
+   VM; local Lune workers don't touch it. If the filtered n is still under 100 at 60 matches, that class stays unguarded, so report n per
+   class. If **both** pin drills end up unguarded or refused, say so before part 6, and we'll choose the pilot's drills then.
+4. **Order:** Q-055 items 1–3 → part 5 → part 6 pilot (it needs at least one guarded "pass" drill). The receive drill's serve zone doesn't
+   need a guard (it isn't a class-forced attack).
