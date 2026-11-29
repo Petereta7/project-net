@@ -1,11 +1,13 @@
 --!strict
--- T-066 (+ R-024 fix 2): the dive one-shot sampled as BodyAnimator plays it (tests/DiveSample: PoseMath.sampleSpline
--- through the §10.7b keys with Anim.DiveLags, the T-054 leg slap on top, R15 FK at 60 fps, both reach sides):
--- the spline itself, no stagnant upper-body joint, smoothness, the two-handed platform, floor contact order, chin up,
--- arched back, and the R-021 / R-024 floor limits. Values: lune run tools/dive_fit.
+-- T-066 (+ R-024 fix 2) / T-106: the dive one-shot sampled as BodyAnimator plays it (tests/DiveSample:
+-- PoseMath.sampleSpline through the §10.7c pancake keys with Anim.DiveLags, R15 FK at 60 fps, both reach sides): the
+-- spline itself, no stagnant upper-body joint, smoothness, the §10.7c key angles on world segments (tests/DiveAngles),
+-- the reach / kick side, floor contact order, chin up, arched back, and the floor limits.
+-- Values: lune run tools/dive_fit (timeline) and lune run tools/dive_pancake_fit check (key angles).
 
 local Config = require("../src/shared/Config") :: any
 local PoseMath = require("../src/shared/PoseMath")
+local DiveAngles = require("./DiveAngles")
 local DiveSample = require("./DiveSample")
 local RigFK = require("./RigFK")
 local expect = require("./expect")
@@ -106,59 +108,127 @@ return function(test)
 		end
 	end)
 
+	-- Q-030: §8 caps hip extension at -30, so the scorpion kick at its peak reaches about -57 on world segments (waist
+	-- arch 34) instead of -79. Until that's answered the row holds the kick to the best the clamp allows.
+	local KICK_AT_CLAMP = { DiveKickPeak = -50 }
+
+	-- The angles of the dive as played (the spline with its lags) at a key's time, measured on the reach side.
+	local function keyAngles(
+		mirror: boolean,
+		pose: string,
+		overrides: { [string]: PoseMath.Pose }?
+	): DiveAngles.Angles
+		for name, p in overrides or {} do
+			DiveSample.overrides[name] = p
+		end
+		local tl = DiveSample.timeline(mirror)
+		for name in overrides or {} do
+			DiveSample.overrides[name] = nil
+		end
+		local at = 0
+		for _, k in PoseMath.diveKeys(DiveSample.TOTAL, PHASES) do
+			if k.pose == pose then
+				at = k.t
+			end
+		end
+		local _, joints = RigFK.fk(DiveSample.pose(tl, at), nil, DiveSample.RIG)
+		return DiveAngles.measure(joints, mirror)
+	end
+
+	local function missesAt(
+		mirror: boolean,
+		pose: string,
+		overrides: { [string]: PoseMath.Pose }?
+	): { string }
+		local a = keyAngles(mirror, pose, overrides)
+		local target = table.clone(DiveAngles.TARGETS[pose]) :: any
+		local clamp = KICK_AT_CLAMP[pose]
+		local out = {}
+		if clamp then
+			if a.kickHip > clamp then
+				table.insert(out, string.format("kickHip %.1f above the clamp bound %g", a.kickHip, clamp))
+			end
+			target.kickHip = a.kickHip
+		end
+		for _, m in DiveAngles.misses(a, target) do
+			table.insert(out, m)
+		end
+		return out
+	end
+
 	test(
-		"T-066 two-handed platform: hands together from just after the lunge key to the contact; one-arm reach fails",
+		"T-106 §10.7c: every key's world-segment angles within ±12 of the table, both reach sides",
 		function()
-			local from, to = PHASES.Lunge + 0.02, PHASES.Flight
-			-- returns the widest surface gap and the closest hand centres (side by side = 1.0; much less = crossed)
-			local function maxGap(start: PoseMath.Pose?): (number, number)
-				local tl = DiveSample.timeline(false, start)
-				local m, c = 0, math.huge
-				for i = math.ceil(from * 60 - 1e-9), math.floor(to * 60 + 1e-9) do
-					local rig = DiveSample.fk(DiveSample.pose(tl, i / 60))
-					m = math.max(m, DiveSample.handGap(rig))
-					c = math.min(
-						c,
-						((rig.RightHand.cf :: CFrame).Position - (rig.LeftHand.cf :: CFrame).Position).Magnitude
-					)
-				end
-				return m, c
-			end
-			-- T-066 pass 2: the spline's lunge tangent depends on the pose the dive starts from. Live, a dive from Roblox's
-			-- idle (elbows ~20 / 12, shoulders ~0) measured 0.36 at the lunge with keys that gave 0.23 from Ready, so the
-			-- check runs from both and keeps 0.15 of margin under the spec's 0.3.
-			for label, start in
-				{ ready = false, idle = { RightElbow = { pitch = 20 }, LeftElbow = { pitch = 12 } } } :: any
-			do
-				local gap, centres = maxGap(if start then start else nil)
-				expect.truthy(gap <= 0.15, `hands {gap} apart (from {label})`)
-				expect.truthy(centres >= 0.85, `hands crossed: centres {centres} apart (from {label})`)
-			end
 			for _, mirror in { false, true } do
-				local tl = DiveSample.timeline(mirror)
-				-- then they part to about shoulder width before the floor
-				local apart =
-					DiveSample.handGap((DiveSample.fk(DiveSample.pose(tl, PHASES.HandsFloor + 0.01))))
-				expect.truthy(apart > 0.8, `hands part before the floor ({apart})`)
+				for _, pose in DiveAngles.KEYS do
+					local m = missesAt(mirror, pose)
+					expect.equal(#m, 0, `{pose} (mirror {mirror}): {table.concat(m, ", ")}`)
+				end
 			end
-			-- the pre-T-066 one-arm reach (R shoulder 165 / L 155, no adduction) fails the same check
-			local oldLunge = PoseMath.expand(Config.Anim.Poses.DiveLunge)
-			oldLunge.RightShoulder, oldLunge.LeftShoulder = { pitch = 165 }, { pitch = 155 }
-			oldLunge.RightElbow, oldLunge.LeftElbow = { pitch = 10 }, { pitch = 30 }
-			local oldFlight = PoseMath.expand(Config.Anim.Poses.DiveFlight)
-			oldFlight.RightShoulder, oldFlight.LeftShoulder = { pitch = 175 }, { pitch = 150 }
-			oldFlight.RightElbow, oldFlight.LeftElbow = { pitch = 0 }, { pitch = 30 }
-			DiveSample.overrides.DiveLunge, DiveSample.overrides.DiveFlight = oldLunge, oldFlight
-			local old = maxGap(nil)
-			DiveSample.overrides.DiveLunge, DiveSample.overrides.DiveFlight = nil, nil
-			expect.truthy(old > 0.3, `old one-arm keys measure {old}`)
 		end
 	)
 
-	test("T-066 floor: hands / forearms first, then chest, stomach, hips, thighs in order", function()
+	test(
+		"T-106 mutation: the old two-hand platform at Contact and a swapped kick leg both fail the angle rows",
+		function()
+			-- the T-066 platform: both arms forward and adducted, hands together under the ball
+			local platform = PoseMath.expand(Config.Anim.Poses.DiveContact)
+			platform.RightShoulder, platform.LeftShoulder =
+				{ pitch = 150, roll = -32 }, { pitch = 150, roll = -32 }
+			platform.RightElbow, platform.LeftElbow = { pitch = 25 }, { pitch = 25 }
+			expect.truthy(#missesAt(false, "DiveContact", { DiveContact = platform }) > 0, "platform passes")
+			-- the legs swapped at every key: the step leg kicks and the kick leg steps
+			local swapped: { [string]: PoseMath.Pose } = {}
+			for _, name in DiveAngles.KEYS do
+				local p = PoseMath.expand(Config.Anim.Poses[name])
+				for _, j in { "Hip", "Knee", "Ankle" } do
+					p["Left" .. j], p["Right" .. j] = p["Right" .. j], p["Left" .. j]
+				end
+				swapped[name] = p
+			end
+			local failed = 0
+			for _, name in DiveAngles.KEYS do
+				if #missesAt(false, name, swapped) > 0 then
+					failed += 1
+				end
+			end
+			expect.truthy(failed >= 5, `swapped kick leg fails only {failed} of {#DiveAngles.KEYS} keys`)
+		end
+	)
+
+	test(
+		"T-106 sides: the reach arm and the kick leg are the ball's side, the step leg the other (both ways)",
+		function()
+			-- the ball on the right of the dive line (or straight ahead) -> the sheet as written; on the left -> mirrored
+			expect.equal(PoseMath.diveReachLeft(Vector3.new(2, 0, -4)), false)
+			expect.equal(PoseMath.diveReachLeft(Vector3.new(0, 0, -4)), false)
+			expect.equal(PoseMath.diveReachLeft(Vector3.new(-2, 0, -4)), true)
+			for _, mirror in { false, true } do
+				local reach = if mirror then "Left" else "Right"
+				local other = if mirror then "Right" else "Left"
+				local tl = DiveSample.timeline(mirror)
+				-- at Contact the reach arm is far more overhead than the support arm; at the kick peak the kick thigh is
+				-- behind the body and the step thigh isn't
+				local _, j = RigFK.fk(DiveSample.pose(tl, PHASES.Contact), nil, DiveSample.RIG)
+				local onReach = DiveAngles.measure(j, mirror)
+				local onOther = DiveAngles.measure(j, not mirror)
+				expect.truthy(
+					onReach.reachShoulder > onOther.reachShoulder + 60,
+					`{reach} arm reaches ({onReach.reachShoulder} vs {other} {onOther.reachShoulder})`
+				)
+				local _, k = RigFK.fk(DiveSample.pose(tl, PHASES.KickPeak), nil, DiveSample.RIG)
+				local peak = DiveAngles.measure(k, mirror)
+				expect.truthy(peak.kickHip < -40, `{reach} leg kicks ({peak.kickHip})`)
+				expect.truthy(peak.stepHip > -15, `{other} leg steps ({peak.stepHip})`)
+			end
+		end
+	)
+
+	-- T-106: the pancake keeps the kick leg up and the step knee bent, so the wave ends at the stomach (LowerTorso).
+	test("T-066 / T-106 floor: hands / forearms first, then chest, then stomach", function()
 		for mirror, rep in reports() do
 			local ft = rep.firstTouch
-			local order = { "hands", "chest", "stomach", "hips", "thighs" }
+			local order = { "hands", "chest", "stomach" }
 			for i, part in order do
 				expect.truthy(ft[part] ~= nil, `{part} touches the floor (mirror {mirror})`)
 				if i > 1 then
@@ -172,16 +242,17 @@ return function(test)
 	end)
 
 	test(
-		"R-021 / R-024 fix 2: hands never below -0.05; slide legs on the floor 0.00-0.05, never below -0.05",
+		"R-021 / T-106: nothing below -0.05 the whole dive; the reach hand within 0.15 of the floor from Contact on",
 		function()
 			for mirror, rep in reports() do
 				expect.truthy(
-					rep.minHand >= -0.05,
-					`lowest hand {rep.minHand} at {rep.minHandAt} (mirror {mirror})`
+					rep.minAll >= -0.05,
+					`lowest {rep.minAllPart} {rep.minAll} at {rep.minAllAt} (mirror {mirror})`
 				)
-				expect.truthy(rep.maxHandSlide <= 0.07, `hands planted in the slide ({rep.maxHandSlide})`)
-				expect.truthy(rep.minLeg >= -0.05, `slide legs {rep.minLeg} at {rep.minLegAt}`)
-				expect.truthy(rep.maxLegSlide <= 0.05, `slide legs up to {rep.maxLegSlide}`)
+				expect.truthy(
+					rep.maxReachHand <= 0.15,
+					`reach hand {rep.maxReachHand} above the floor at {rep.maxReachHandAt} (mirror {mirror})`
+				)
 			end
 		end
 	)

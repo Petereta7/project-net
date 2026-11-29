@@ -169,9 +169,6 @@ add("Animation", "Anim.Shuffle.StanceFraction", 0.01, 0.15, 0.5, "Shuffle stance
 add("Animation", "Anim.Shuffle.KneeLift", 1, nil, nil, "Shuffle knee lift")
 add("Animation", "Anim.Shuffle.SideStanceFraction", 0.01, 0.15, 0.5, "Shuffle side stance share") -- R-020
 add("Animation", "Anim.Shuffle.RootBob", 0.01, nil, nil, "Shuffle bob")
-add("Animation", "Anim.DiveLegDrop", 0.01, nil, nil, "Dive leg drop (s)") -- T-054
-add("Animation", "Anim.DiveLegBounceTime", 0.01, nil, nil, "Dive leg bounce (s)")
-add("Animation", "Anim.DiveLegBounce", 1, 0, 30, "Dive leg bounce (deg)")
 add("Animation", "Anim.Breath.Rate", 0.05, 0.2, 2, "Breath rate (Hz)") -- T-055
 add("Animation", "Anim.Breath.Inhale", 0.05, 0.1, 0.9, "Breath inhale share")
 add("Animation", "Anim.Breath.WaistLift", 0.5, 0, 15, "Breath trunk lift")

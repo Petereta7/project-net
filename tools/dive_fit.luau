@@ -1,18 +1,18 @@
 --!strict
--- T-066 offline check of the dive (lune run tools/dive_fit): samples the dive one-shot as BodyAnimator plays it
--- (tests/DiveSample: spline keys + leg slap, R15 forward kinematics) at 60 fps for both reach sides and prints the
--- stagnant-joint / smoothness report, the hands-together gap, floor contact order, chin, arch and the lowest hand / leg
--- points (R-021 / R-024). `lune run tools/dive_fit frames` also prints every frame. Not part of the game build.
+-- T-066 / T-106 offline check of the dive (lune run tools/dive_fit): samples the dive one-shot as BodyAnimator plays it
+-- (tests/DiveSample: spline keys, R15 forward kinematics) at 60 fps for both reach sides and prints the stagnant-joint /
+-- smoothness report, floor contact order, chin, arch, the reach hand on the floor from Contact and the lowest points
+-- (R-021 / R-024 / T-106). The key angles: lune run tools/dive_pancake_fit check. `lune run tools/dive_fit frames`
+-- also prints every frame. Not part of the game build.
 
 local roblox = require("@lune/roblox") :: any
 local process = require("@lune/process")
 local globals = getfenv()
-for _, name in { "Vector3", "CFrame" } do
+for _, name in { "Vector3", "Vector2", "CFrame" } do
 	globals[name] = roblox[name]
 end
 
 local DiveSample = require("../tests/DiveSample")
-local RigFK = require("../tests/RigFK")
 
 local function f(x: number?): string
 	return if x then string.format("%7.3f", x) else "    nil"
@@ -27,11 +27,11 @@ for _, mirror in { false, true } do
 			local rig = DiveSample.fk(DiveSample.pose(tl, t))
 			print(
 				string.format(
-					"%.3f gap %.2f face %+6.1f hand %+.3f fore %+.3f chest %+.3f belly %+.3f thighTop %+.3f",
+					"%.3f face %+6.1f reach %+.3f support %+.3f fore %+.3f chest %+.3f belly %+.3f thighTop %+.3f",
 					t,
-					DiveSample.handGap(rig),
 					DiveSample.facePitch(rig),
-					math.min(DiveSample.lowest(rig.RightHand), DiveSample.lowest(rig.LeftHand)),
+					DiveSample.lowest(rig.RightHand),
+					DiveSample.lowest(rig.LeftHand),
 					math.min(DiveSample.lowest(rig.RightLowerArm), DiveSample.lowest(rig.LeftLowerArm)),
 					DiveSample.lowest(rig.UpperTorso),
 					DiveSample.lowest(rig.LowerTorso),
@@ -57,19 +57,17 @@ for _, mirror in { false, true } do
 			)
 		)
 	end
-	print(`  hands gap max (0.05-0.25) {f(rep.maxGap)}   face min {f(rep.minFace)} @ {f(rep.minFaceAt)}`)
+	print(`  face min {f(rep.minFace)} @ {f(rep.minFaceAt)}   slide Waist max {f(rep.maxWaist)}`)
 	print(
-		`  slide Waist max {f(rep.maxWaist)}   lowest hand {f(rep.minHand)} @ {f(rep.minHandAt)}   hands planted max {f(
-			rep.maxHandSlide
-		)}   lowest forearm {f(rep.minForearm)} @ {f(rep.minForearmAt)}`
+		`  reach hand (Contact .. recovery) max {f(rep.maxReachHand)} @ {f(rep.maxReachHandAt)}   lowest hand {f(
+			rep.minHand
+		)} @ {f(rep.minHandAt)}   lowest forearm {f(rep.minForearm)} @ {f(rep.minForearmAt)}`
 	)
 	print(
-		`  legs: slide {f(rep.minLeg)} @ {f(rep.minLegAt)} .. {f(rep.maxLegSlide)}   whole dive min {f(
-			rep.minLegAll
-		)}`
+		`  lowest part {f(rep.minAll)} @ {f(rep.minAllAt)} ({rep.minAllPart})   lowest leg {f(rep.minLegAll)}`
 	)
 	local order = ""
-	for _, part in { "hands", "chest", "stomach", "hips", "thighs" } do
+	for _, part in { "hands", "chest", "stomach", "hips" } do
 		order ..= ` {part} {f(rep.firstTouch[part])}`
 	end
 	print(`  first floor touch:{order}`)

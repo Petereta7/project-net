@@ -12,3 +12,5 @@ coord/coder/loop-b.*
 coord/coder/loop-c.*
 logs/
 tmp/
+# T-106: the human's local reference clips (e.g. reference/pancake.mp4). Never commit them: the repo is public and the clips are not ours.
+reference/

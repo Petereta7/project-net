@@ -766,38 +766,39 @@ end
 export type PhaseKey = { t: number, pose: string }
 export type DivePhases = {
 	Lunge: number,
-	Flight: number,
-	HandsFloor: number,
+	PushOff: number,
+	KickRise: number,
+	Contact: number,
 	Land: number,
-	Wave: number,
 	Slide: number,
+	KickPeak: number,
 	RecoverTime: number,
 	HandsUnder: number,
 	Push: number,
 }
 
--- T-045 §10.7 / T-066 §10.7b: the dive timeline as one-shot keys (pose names) for a dive lasting `total` seconds
--- (Dive.Duration + Dive.Recovery). Lunge (hands together) -> flight / contact -> hands reach the floor -> chest lands ->
--- body wave -> arched slide sit at fixed times from the start (phases.Lunge, .Flight, .HandsFloor, .Land, .Wave,
--- .Land + .Slide); the slide relaxes to DiveSlideEnd at the recovery start (diveRecoverAt), then hands under the shoulders
--- (+HandsUnder) -> push-up with the knees under (+Push) -> Ready over the last phases.RecoverTime. Every consecutive pair
--- of keys is a different pose (T-066: no frozen segment). When the dive is too short for both, the recovery starts
--- right after the slide key and the timeline runs past `total`. Keys are strictly increasing.
+-- T-106 §10.7c: the pancake-dive timeline as one-shot keys (pose names) for a dive lasting `total` seconds
+-- (Dive.Duration + Dive.Recovery). The seven measured keys of the reference sit at fixed times from the start: lunge ->
+-- push-off (arms overhead) -> kick rises -> pancake contact (the hit window) -> chest lands -> slide (hips down) -> kick
+-- peak; the body drifts slowly to DiveSlideEnd at the recovery start (diveRecoverAt), then hands under the shoulders
+-- (+HandsUnder) -> push-up with the knees under (+Push) -> Ready over the last phases.RecoverTime. Every consecutive
+-- pair of keys is a different pose (no frozen segment). When the dive is too short for the drift, the recovery starts
+-- right after the kick peak and the timeline runs past `total`. Keys are strictly increasing.
 function PoseMath.diveRecoverAt(total: number, phases: DivePhases): number
-	return math.max(total - phases.RecoverTime, phases.Land + phases.Slide + 1e-3)
+	return math.max(total - phases.RecoverTime, phases.KickPeak + 1e-3)
 end
 
 function PoseMath.diveKeys(total: number, phases: DivePhases): { PhaseKey }
-	local slideAt = phases.Land + phases.Slide
 	local recoverAt = PoseMath.diveRecoverAt(total, phases)
 	return {
 		{ t = 0, pose = "@from" },
 		{ t = phases.Lunge, pose = "DiveLunge" },
-		{ t = phases.Flight, pose = "DiveFlight" },
-		{ t = phases.HandsFloor, pose = "DiveHandsFloor" },
+		{ t = phases.PushOff, pose = "DivePushOff" },
+		{ t = phases.KickRise, pose = "DiveKickRise" },
+		{ t = phases.Contact, pose = "DiveContact" },
 		{ t = phases.Land, pose = "DiveLand" },
-		{ t = phases.Wave, pose = "DiveWave" },
-		{ t = slideAt, pose = "DiveSlide" },
+		{ t = phases.Slide, pose = "DiveSlide" },
+		{ t = phases.KickPeak, pose = "DiveKickPeak" },
 		{ t = recoverAt, pose = "DiveSlideEnd" },
 		{ t = recoverAt + phases.HandsUnder, pose = "DiveHandsUnder" },
 		{ t = recoverAt + phases.Push, pose = "DivePush" },
@@ -805,83 +806,9 @@ function PoseMath.diveKeys(total: number, phases: DivePhases): { PhaseKey }
 	}
 end
 
-export type EasedKey = { t: number, pose: Pose, easing: string? }
-export type DiveLegs = { Drop: number, BounceTime: number, Bounce: number }
-
--- T-054: share of DiveLegBounceTime at which the knees reach the rebound peak (quick rebound, slower settle).
-PoseMath.DiveLegBouncePeak = 0.4
-
-local LEG_JOINTS = { "LeftHip", "RightHip", "LeftKnee", "RightKnee", "LeftAnkle", "RightAnkle" }
-
-local function legsOf(pose: Pose, bend: number?): Pose
-	local out: Pose = {}
-	for _, name in LEG_JOINTS do
-		local jp: JointPose = pose[name] or {}
-		if bend ~= nil and groupOf[name] == "Knees" then
-			jp = { pitch = (jp.pitch or 0) - bend, yaw = jp.yaw, roll = jp.roll }
-		end
-		out[name] = jp
-	end
-	return out
-end
-
--- T-054 §10.7: the trailing legs slap down after the chest lands. A leg-only track over the dive timeline (`land`,
--- `flat`: the expanded DiveLand / DiveSlide poses): from the land key's legs at phases.Land, falling (QuadIn) onto
--- the flat slide legs legs.Drop later, then one rebound — knees bend legs.Bounce degrees more at DiveLegBouncePeak of
--- legs.BounceTime (QuadOut) and back down by its end (QuadInOut). Keys past the recovery start (where diveKeys hands
--- the legs to DiveHandsUnder) are dropped, so the track never runs into the recovery. Times strictly increase.
-function PoseMath.diveLegKeys(
-	total: number,
-	phases: DivePhases,
-	legs: DiveLegs,
-	land: Pose,
-	flat: Pose
-): { EasedKey }
-	local recoverAt = PoseMath.diveRecoverAt(total, phases)
-	local downAt = phases.Land + math.max(legs.Drop, 1e-3)
-	local bounce = math.max(legs.BounceTime, 2e-3)
-	local all: { EasedKey } = {
-		{ t = phases.Land, pose = legsOf(land) },
-		{ t = downAt, pose = legsOf(flat), easing = "QuadIn" },
-		{
-			t = downAt + bounce * PoseMath.DiveLegBouncePeak,
-			pose = legsOf(flat, legs.Bounce),
-			easing = "QuadOut",
-		},
-		{ t = downAt + bounce, pose = legsOf(flat), easing = "QuadInOut" },
-	}
-	local out: { EasedKey } = {}
-	for _, k in all do
-		if k.t <= recoverAt then
-			table.insert(out, k)
-		end
-	end
-	return out
-end
-
--- T-054: sample an eased key track (each key carries the easing of the segment that ends on it) at `t`. nil outside
--- [first key, last key) or with fewer than two keys, so the caller keeps its own pose there.
-function PoseMath.sampleEased(keys: { EasedKey }, t: number): Pose?
-	if #keys < 2 or t < keys[1].t or t >= keys[#keys].t then
-		return nil
-	end
-	for i = 2, #keys do
-		local k = keys[i]
-		if t < k.t then
-			local prev = keys[i - 1]
-			local u = PoseMath.ease(k.easing or "Linear", (t - prev.t) / (k.t - prev.t))
-			local out: Pose = {}
-			for name in k.pose do
-				out[name] = PoseMath.lerpJoint(prev.pose[name], k.pose[name], u)
-			end
-			return out
-		end
-	end
-	return nil
-end
-
--- T-045 §10.7: does the dive reach with the left arm? The ball (`ballLocal`: ball - root in the character's root space,
--- X right) on the left of the dive line -> true; no ball or straight ahead -> false (the sheet's default right arm).
+-- T-045 / T-106 §10.7c: does the dive reach with the left arm? The ball (`ballLocal`: ball - root in the character's
+-- root space, X right) on the left of the dive line -> true; no ball or straight ahead -> false (the sheet's default
+-- right reach). The kick leg goes with the reach arm and the step leg is the other one, so the mirrored sheet swaps both.
 function PoseMath.diveReachLeft(ballLocal: Vector3?): boolean
 	return ballLocal ~= nil and ballLocal.X < 0
 end

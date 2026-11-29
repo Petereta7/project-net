@@ -6,7 +6,7 @@
 --   Receive (ReceiveContact): both forearms inside the receive box.
 --   Set (SetExtend): both hands inside the set box.
 --   Block (Block): both hands inside the block box.
---   Dive (DiveFlight): both hands inside the dive box.
+--   Dive (DiveContact, T-106 pancake): the reach hand inside the dive box (the support arm is coming down).
 --   Spike (SpikeAction) and Feint (Feint): right hand inside the spike sphere.
 --   Serve (ServePunch): right hand within 0.3 of the serve sphere centre (TouchMath.serveHand).
 
@@ -59,9 +59,9 @@ return function(test)
 		expectInBox("Block", "Block", box, size, { "RightHand", "LeftHand" })
 	end)
 
-	test("Dive: hands inside the dive box at DiveFlight", function()
+	test("Dive: the reach hand inside the dive box at DiveContact", function()
 		local box, size = TouchMath.diveBox(ROOT, 1)
-		expectInBox("Dive", "DiveFlight", box, size, { "RightHand", "LeftHand" })
+		expectInBox("Dive", "DiveContact", box, size, { "RightHand" })
 	end)
 
 	test("Spike and Feint: right hand inside the spike sphere", function()

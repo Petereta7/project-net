@@ -45,7 +45,7 @@ boxReport("Set", "SetExtend", sb, ss, ARMS)
 local bb, bs = TouchMath.blockBox(ROOT, 1)
 boxReport("Block", "Block", bb, bs, ARMS)
 local db, ds = TouchMath.diveBox(ROOT, 1)
-boxReport("Dive", "DiveFlight", db, ds, ARMS)
+boxReport("Dive", "DiveContact", db, ds, ARMS) -- T-106: the reach (right) hand is the one that must be inside
 
 local sc, sr = TouchMath.spikeHand(ROOT, 1)
 local sp = rig("SpikeAction", true)

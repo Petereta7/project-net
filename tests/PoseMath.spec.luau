@@ -391,95 +391,52 @@ return function(test)
 		expect.vecNear(dl, Vector3.new(-dr.X, dr.Y, dr.Z), 1e-6)
 	end)
 
-	test("T-045 diveKeys: §10.7 phase times, sorted, recovery fills the last RecoverTime", function()
-		local phases = Config.Anim.DivePhases
-		local total = 0.35 + 0.8 -- Dive.Duration + Dive.Recovery
-		local keys = PoseMath.diveKeys(total, phases)
-		local last = -1
-		for _, k in keys do
-			expect.truthy(k.t > last, `dive key {k.pose} sorted`)
-			last = k.t
-			expect.truthy(k.pose == "@from" or Config.Anim.Poses[k.pose] ~= nil, `dive key {k.pose}`)
-		end
-		expect.near(keys[2].t, 0.1, 1e-9)
-		expect.near(keys[3].t, 0.25, 1e-9) -- contact
-		expect.near(keys[4].t, 0.29, 1e-9) -- T-066 hands to the floor
-		expect.near(keys[5].t, 0.32, 1e-9) -- chest lands
-		expect.near(keys[6].t, 0.37, 1e-9) -- T-066 body wave
-		expect.near(keys[8].t, total - 0.3, 1e-9)
-		expect.near(PoseMath.diveRecoverAt(total, phases), total - 0.3, 1e-9)
-		expect.near(keys[10].t - keys[8].t, 0.18, 1e-9) -- Push at 0.18 of the recovery
-		-- T-066: no frozen segment, every consecutive pair of keys is a different pose
-		for i = 2, #keys do
-			expect.truthy(keys[i].pose ~= keys[i - 1].pose, `dive keys {i - 1} / {i} differ`)
-		end
-		expect.near(last, total, 1e-9)
-		expect.equal(keys[#keys].pose, "Ready")
-		-- a dive tuned too short for the slide still gives sorted keys (recovery right after the slide key)
-		local short = PoseMath.diveKeys(0.4, phases)
-		last = -1
-		for _, k in short do
-			expect.truthy(k.t > last, `short dive key {k.pose} sorted`)
-			last = k.t
-		end
-		expect.truthy(last > 0.4, "short dive runs past its total")
-	end)
-
-	test("T-054 dive leg slap: drop + bounce keys sorted inside the dive, flat knees at the slide", function()
-		local anim = Config.Anim
-		local phases = anim.DivePhases
-		local total = 0.35 + 0.8
-		local land = PoseMath.expand(anim.Poses.DiveLand)
-		local flat = PoseMath.expand(anim.Poses.DiveSlide)
-		local legs =
-			{ Drop = anim.DiveLegDrop, BounceTime = anim.DiveLegBounceTime, Bounce = anim.DiveLegBounce }
-		local keys = PoseMath.diveLegKeys(total, phases, legs, land, flat)
-		local recoverAt = PoseMath.diveRecoverAt(total, phases)
-		expect.equal(#keys, 4)
-		local last = -1
-		for _, k in keys do
-			expect.truthy(k.t > last, "leg keys sorted")
-			expect.truthy(k.t >= phases.Land and k.t <= recoverAt, `leg key {k.t} inside the dive slide`)
-			last = k.t
-		end
-		expect.near(keys[1].t, 0.32, 1e-9)
-		expect.near(keys[2].t, 0.39, 1e-9) -- legs on the floor 0.07 after the chest
-		expect.near(keys[4].t, 0.51, 1e-9) -- bounce settled 0.12 later
-		expect.equal(keys[2].easing, "QuadIn")
-		-- knees: -45 at land, -5 on the floor, -15 at the rebound, -5 settled; hips 0, ankles -30
-		expect.near(keys[1].pose.LeftKnee.pitch :: number, -45, 1e-9)
-		expect.near(keys[2].pose.RightKnee.pitch :: number, -5, 1e-9)
-		expect.near(keys[3].pose.LeftKnee.pitch :: number, -15, 1e-9)
-		expect.near(keys[4].pose.RightKnee.pitch :: number, -5, 1e-9)
-		expect.near(keys[2].pose.LeftHip.pitch :: number, 0, 1e-9)
-		expect.near(keys[2].pose.LeftAnkle.pitch :: number, -30, 1e-9)
-		expect.near(flat.LeftKnee.pitch :: number, -5, 1e-9)
-		expect.near(PoseMath.expand(anim.Poses.DiveHandsUnder).RightKnee.pitch :: number, -5, 1e-9)
-		-- sampling: nil outside, ease-in (less than halfway at half time), bounce peak, settled at the end
-		expect.equal(PoseMath.sampleEased(keys, 0.3), nil)
-		expect.equal(PoseMath.sampleEased(keys, 0.51), nil)
-		local mid = PoseMath.sampleEased(keys, 0.355) :: any
-		expect.near(mid.LeftKnee.pitch, -45 + 40 * 0.25, 1e-9)
-		local peak = PoseMath.sampleEased(keys, 0.39 + 0.12 * PoseMath.DiveLegBouncePeak) :: any
-		expect.near(peak.LeftKnee.pitch, -15, 1e-6)
-		-- every sample stays inside §8
-		for t = 0.32, 0.51, 0.005 do
-			local p = PoseMath.sampleEased(keys, t)
-			if p then
-				local _, clamped = PoseMath.clampPose(p)
-				expect.equal(#clamped, 0, `leg sample {t} clamped`)
+	test(
+		"T-045 / T-106 diveKeys: §10.7c phase times, sorted, recovery fills the last RecoverTime",
+		function()
+			local phases = Config.Anim.DivePhases
+			local total = 0.35 + 0.8 -- Dive.Duration + Dive.Recovery
+			local keys = PoseMath.diveKeys(total, phases)
+			local last = -1
+			for _, k in keys do
+				expect.truthy(k.t > last, `dive key {k.pose} sorted`)
+				last = k.t
+				expect.truthy(k.pose == "@from" or Config.Anim.Poses[k.pose] ~= nil, `dive key {k.pose}`)
 			end
+			-- T-106 §10.7c: the reference's seven keys (read -> chest-land mapped onto 0 -> 0.32 s)
+			local want = {
+				{ "DiveLunge", 0.1 },
+				{ "DivePushOff", 0.17 },
+				{ "DiveKickRise", 0.21 },
+				{ "DiveContact", 0.25 }, -- the hit window
+				{ "DiveLand", 0.32 },
+				{ "DiveSlide", 0.39 },
+				{ "DiveKickPeak", 0.45 },
+			}
+			for i, w in want do
+				expect.equal(keys[i + 1].pose, w[1])
+				expect.near(keys[i + 1].t, w[2], 1e-9)
+			end
+			expect.equal(keys[9].pose, "DiveSlideEnd")
+			expect.near(keys[9].t, total - 0.3, 1e-9)
+			expect.near(PoseMath.diveRecoverAt(total, phases), total - 0.3, 1e-9)
+			expect.near(keys[11].t - keys[9].t, 0.18, 1e-9) -- Push at 0.18 of the recovery
+			-- T-066: no frozen segment, every consecutive pair of keys is a different pose
+			for i = 2, #keys do
+				expect.truthy(keys[i].pose ~= keys[i - 1].pose, `dive keys {i - 1} / {i} differ`)
+			end
+			expect.near(last, total, 1e-9)
+			expect.equal(keys[#keys].pose, "Ready")
+			-- a dive tuned too short for the drift still gives sorted keys (recovery right after the kick peak)
+			local short = PoseMath.diveKeys(0.4, phases)
+			last = -1
+			for _, k in short do
+				expect.truthy(k.t > last, `short dive key {k.pose} sorted`)
+				last = k.t
+			end
+			expect.truthy(last > 0.4, "short dive runs past its total")
 		end
-		-- a dive too short for the bounce drops the keys past the recovery start
-		local short = PoseMath.diveLegKeys(0.75, phases, legs, land, flat)
-		for _, k in short do
-			expect.truthy(
-				k.t <= PoseMath.diveRecoverAt(0.75, phases),
-				"short dive leg keys before the recovery"
-			)
-		end
-		expect.truthy(#short < 4, "short dive cuts the bounce")
-	end)
+	)
 
 	test("T-045 dive reach arm, sprint weight", function()
 		expect.equal(PoseMath.diveReachLeft(nil), false)
@@ -564,11 +521,12 @@ return function(test)
 		for _, name in
 			{
 				"DiveLunge",
-				"DiveFlight",
-				"DiveHandsFloor",
+				"DivePushOff",
+				"DiveKickRise",
+				"DiveContact",
 				"DiveLand",
-				"DiveWave",
 				"DiveSlide",
+				"DiveKickPeak",
 				"DiveSlideEnd",
 				"DiveHandsUnder",
 				"DivePush",

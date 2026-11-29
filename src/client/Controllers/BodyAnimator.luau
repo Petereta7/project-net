@@ -8,8 +8,8 @@
 -- Layers, per character, every frame:
 --   1. Hold pose (continuous), from the character's net pose (PoseMath.NetPoses): the local player's comes from
 --      CharacterController:GetNetPose() at once; everyone else's from the character attributes NetPose / NetPoseCharge
---      (PlayerStateService). Dive (T-045: the §10.7 timeline PoseMath.diveKeys over Dive.Duration + Dive.Recovery,
---      lunge -> flight -> hands land -> chest wave -> slide -> push-up -> Ready, T-066: one smooth spline with
+--      (PlayerStateService). Dive (T-106: the §10.7c pancake timeline PoseMath.diveKeys over Dive.Duration + Dive.Recovery,
+--      lunge -> push-off -> kick rise -> contact -> chest lands -> slide -> kick peak -> push-up -> Ready, T-066: one smooth spline with
 --      per-joint lags (Anim.DiveLags), mirrored when the ball is left of the dive line, lifted
 --      by the Humanoid's dive HipHeight drop) > Recharge (T-055: + PoseMath.breathPose huffing, head down - no look-at) > Block > SpikeCharge (Airborne -> SpikeCocked x charge, T-058: pelvis + legs at full, PoseMath.spikeChargePose) > SetReady >
 --      Stance (+ StanceCharge x charge) > JumpCharge (Dip x DipMinScale..1, + Approach when the charge started at
@@ -46,7 +46,7 @@
 -- "NetAnimShot" = a Config.Anim.OneShots name starts that one-shot once (the attribute is cleared when it starts), played at
 -- "NetAnimShotSpeed" x (default 1; < 1 = slow motion, so the T-046 harness can sample the §9 chain finely).
 -- "NetAnimForce" = "SpikeCharge" forces the cocking blend at "NetAnimForceCharge" (0..1, default 1) - R-018 blend captures.
--- "NetAnimShot" = "Dive" / "DiveLeft" plays the §10.7 dive timeline (right / left reach) as a one-shot, without the lunge.
+-- "NetAnimShot" = "Dive" / "DiveLeft" plays the §10.7c dive timeline (right / left reach) as a one-shot, without the lunge.
 --
 -- T-087 spec 1 (AnimSource): every per-character input (root, velocity, airborne, the Net* pose attributes, the game
 -- clock, HipHeight) is read through the character's AnimSource. Live characters get a LiveSource (below: exactly the
@@ -116,7 +116,6 @@ type OneShot = {
 	mirror: boolean?,
 	fixed: boolean?,
 	speed: number?,
-	legs: { PoseMath.EasedKey }?, -- T-054: the dive's leg-slap track (PoseMath.diveLegKeys)
 	keys: { PoseMath.NamedKey }?, -- R-034: this play's keys when fitted to the air left (else def.Keys)
 	dialScale: number?, -- R-034: x the Exaggerate dials for this play (1 when nil)
 }
@@ -489,23 +488,12 @@ local function diveReady(mirror: boolean): Layer
 	return layer
 end
 
--- §10.7: a new dive timeline from the current output, reaching with the arm on the ball's side of the dive line.
+-- §10.7c: a new pancake-dive timeline from the current output, reaching (and kicking) on the ball's side of the dive line.
 local function newDiveShot(st: CharState, now: number, ballPos: Vector3?): OneShot
 	local total = Tune.get("Dive.Duration") + Tune.get("Dive.Recovery")
 	local keys = PoseMath.diveKeys(total, ANIM.DivePhases)
 	local ballLocal = if ballPos then st.source:rootCFrame():PointToObjectSpace(ballPos) else nil
 	local mirror = PoseMath.diveReachLeft(ballLocal)
-	local legs = PoseMath.diveLegKeys(
-		total,
-		ANIM.DivePhases,
-		{
-			Drop = Tune.get("Anim.DiveLegDrop"),
-			BounceTime = Tune.get("Anim.DiveLegBounceTime"),
-			Bounce = Tune.get("Anim.DiveLegBounce"),
-		},
-		(if mirror then mirrored("DiveLand") else POSES.DiveLand) :: Pose,
-		(if mirror then mirrored("DiveSlide") else POSES.DiveSlide) :: Pose
-	)
 	-- R-021: the recovery ends on the planted Ready (diveReady, passed as the shot's hold), so the soles are level as the
 	-- body comes up instead of tipping onto an edge with Ready's hip roll.
 	keys[#keys] = { t = keys[#keys].t, pose = "@hold" }
@@ -521,7 +509,6 @@ local function newDiveShot(st: CharState, now: number, ballPos: Vector3?): OneSh
 		from = st.output,
 		mirror = mirror,
 		fixed = true,
-		legs = legs,
 	}
 end
 
@@ -727,13 +714,6 @@ function sampleOneShot(shot: OneShot, hold: Layer, now: number): Layer?
 			def.Slerp,
 			fastSpeeds(def)
 		)
-	-- T-054: the dive's trailing legs slap down after the chest lands (overrides the timeline's legs over that window).
-	local legPose = if shot.legs then PoseMath.sampleEased(shot.legs, t) else nil
-	if legPose then
-		for name, jp in legPose do
-			pose[name] = jp
-		end
-	end
 	return { pose = pose, w = w }
 end
 

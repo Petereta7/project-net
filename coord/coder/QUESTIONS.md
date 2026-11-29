@@ -434,3 +434,19 @@
   - (c) Don't fix the grounded drift with a fudge. A real fix would need a hitter-approach model (velocity / run-up). T-100 ("read the
     hitter's body") is where that belongs.
 - **Also in this commit:** the game's aim-commit window uses the real frame dt clamped to [1/240, 1/30] (A-056's F-class item).
+
+### Q-030 — (T-106 part 1, Coder C) two §10.7c targets the R15 rig can't reach inside §8
+1. **Kick hip at the peak.** §8 caps hip extension at −30. Measured on world segments (thigh vs the hip → shoulder line), a −30 hip plus the
+   waist arch gives −45 at Waist +20, −53 at +30, −61 at +40 (the §8 waist max). §10.7c wants −66 at Slide and −79 at KickPeak (±12 → ≤ −67).
+   As built: hip −30, Waist +38 / +34. Slide measures −59.7 (inside ±12). KickPeak measures −56.5 (22.5 short). The row holds KickPeak's kick hip
+   to ≤ −50 with a note pointing here. Every other column of every key is inside ±12.
+   - **Proposed answer:** a dive-only §8 exception like `COCKING_SHOULDER_YAW_MAX`: the dive's kick hip may extend to −55. BodyAnimator would
+     pass a `dive` flag to `clampPose` the way it passes `cocking`. With it, KickPeak reaches about −75 at Waist +25, and the KickPeak row becomes
+     the plain ±12 one. The real pancake does go that far (−65 → −80 in the clip), but it's a §8 change, so it's your call.
+2. **Chest on the floor at Land (0.32).** R15 arms are as thick as the torso (1 stud deep). So a support arm bent under the chest at §10.7c's 42 / 70
+   (±12) sits ≥ 0.46 stud below the chest (offline scan over roll / yaw / pitch / elbow). The chest can't touch while the arm absorbs.
+   - As built, the support arm absorbs at Land with the chest about 0.55 up. It folds back along the body over the slide, and the chest is on
+     the floor from 0.45 (KickPeak). The order is still hands (0.20) → chest (0.45) → stomach (0.50).
+   - **Proposed answer:** keep it. The arm absorbing first is what the clip shows. The other way is a flatter support arm at Land (out of its
+     ±12), which loses the absorb.
+- No gameplay change either way. I'll leave both as built until answered.

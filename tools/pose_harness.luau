@@ -47,11 +47,11 @@ local TARGETS = {
 	{ "BlockReady", 8, { trunk = 10, upperArm = 70, elbow = 90, toeOut = 0 } },
 	{ "Block", 8, { trunk = 5, upperArm = 155, elbow = 175, abduction = 8, ankle = -30 } },
 	{ "BlockLanding", 8, { trunk = 15, upperArm = 60, elbow = 100 } },
-	-- A-063: arms retargeted to the accepted T-066 pass 2 platform (hands together, Shoulders roll -26 / -32, Elbows
-	-- 10 / 25): DiveLunge upperArm was 120 (measures 54), DiveFlight elbow was 175 (measures 155).
-	{ "DiveLunge", 12, { trunk = 45, ["R.upperArm"] = 55, ["R.knee"] = 90 } },
-	{ "DiveFlight", 12, { trunk = 80, ["R.elbow"] = 155, ankle = -40 } },
-	{ "DiveLand", 12, { trunk = 88, ankle = -40 } },
+	-- T-106 §10.7c pancake (one-hand reach = Right, kick leg = Right, step leg = Left; the full ±12 angle table is
+	-- tests/DiveAngles, measured offline): trunk = lean from vertical (90 = flat), R.elbow = included angle.
+	{ "DiveLunge", 12, { trunk = 70, ["R.elbow"] = 168 } },
+	{ "DiveContact", 12, { trunk = 100, ["R.elbow"] = 176, ankle = -40 } },
+	{ "DiveLand", 12, { trunk = 95, ["R.elbow"] = 177, ankle = -40 } },
 	{ "Recharge", 8, { trunk = 50, elbow = 165, knee = 150 } }, -- T-055: hands on thighs via PoseMetrics.rechargeFails
 }
 

@@ -1,7 +1,7 @@
 --!strict
--- Test / tool helper (not a spec), T-066: the dive one-shot exactly as BodyAnimator.newDiveShot / sampleOneShot build
--- it (PoseMath.diveKeys -> pose per key, last key = the planted Ready, PoseMath.sampleSpline with Anim.DiveLags, then
--- the T-054 leg-slap track on top), plus the world metrics the T-066 / R-021 / R-024 checks read from tests/RigFK.
+-- Test / tool helper (not a spec), T-066 / T-106: the dive one-shot exactly as BodyAnimator.newDiveShot /
+-- sampleOneShot build it (PoseMath.diveKeys -> pose per key, last key = the planted Ready, PoseMath.sampleSpline with
+-- Anim.DiveLags), plus the world metrics the T-066 / R-021 / R-024 / T-106 checks read from tests/RigFK.
 -- Floor = world Y 0 (RigFK stands the rig on it; the dive's HipHeight drop is cancelled by BodyAnimator's dive lift).
 -- Needs the Roblox datatypes as globals.
 
@@ -29,23 +29,18 @@ DiveSample.UPPER = {
 
 export type Timeline = {
 	keys: { PoseMath.Key },
-	legs: { PoseMath.EasedKey },
 	lags: { [string]: number },
 	finish: number,
+	mirror: boolean, -- left reach (the mirrored sheet)
 }
 
 -- Tools may swap key poses (expanded, unmirrored) to try values without editing Config.
 DiveSample.overrides = {} :: { [string]: PoseMath.Pose }
--- ... and the timeline numbers (Config is frozen): DivePhases and DiveLegDrop.
+-- ... and the timeline numbers (Config is frozen).
 DiveSample.phases = nil :: PoseMath.DivePhases?
-DiveSample.legDrop = nil :: number?
 
 local function phases(): PoseMath.DivePhases
 	return DiveSample.phases or Config.Anim.DivePhases
-end
-
-local function legDrop(): number
-	return DiveSample.legDrop or Config.Anim.DiveLegDrop
 end
 
 local function pose(name: string, mirror: boolean): PoseMath.Pose
@@ -66,25 +61,11 @@ function DiveSample.timeline(mirror: boolean, from: PoseMath.Pose?, total: numbe
 			else pose(k.pose, mirror)
 		keys[i] = { t = k.t, pose = p }
 	end
-	local legs = PoseMath.diveLegKeys(
-		t,
-		phases(),
-		{ Drop = legDrop(), BounceTime = anim.DiveLegBounceTime, Bounce = anim.DiveLegBounce },
-		pose("DiveLand", mirror),
-		pose("DiveSlide", mirror)
-	)
-	return { keys = keys, legs = legs, lags = anim.DiveLags, finish = keys[#keys].t }
+	return { keys = keys, lags = anim.DiveLags, finish = keys[#keys].t, mirror = mirror }
 end
 
 function DiveSample.pose(tl: Timeline, t: number): PoseMath.Pose
-	local p = PoseMath.sampleSpline(tl.keys, t, tl.lags)
-	local legs = PoseMath.sampleEased(tl.legs, t)
-	if legs then
-		for name, jp in legs do
-			p[name] = jp
-		end
-	end
-	return p
+	return PoseMath.sampleSpline(tl.keys, t, tl.lags)
 end
 
 -- T-066 pass 2: the dive is measured on the rig players spawn with (RigFK T062), not the classic one.
@@ -167,35 +148,51 @@ export type Report = {
 	stillRunAt: { [string]: number },
 	maxJump: { [string]: number },
 	maxJumpAt: { [string]: number },
-	maxGap: number, -- hands-together window
 	minFace: number,
 	minFaceAt: number,
-	maxWaist: number, -- in the slide window
+	maxWaist: number, -- in the slide window (Land .. recovery start)
 	minHand: number,
 	minHandAt: number,
 	minForearm: number, -- lowest forearm point, whole dive (live forearms went 0.2 into the floor in pass 1's rig)
 	minForearmAt: number,
-	maxHandSlide: number, -- highest the lower hand gets over the slide window (hands planted, pushing back)
-	minLeg: number, -- slide window (legs on the floor)
-	minLegAt: number,
+	maxReachHand: number, -- T-106: highest the reach hand's lowest point sits from Contact to the recovery start
+	maxReachHandAt: number,
+	minAll: number, -- T-106: lowest point of any part, whole dive (nothing through the floor)
+	minAllAt: number,
+	minAllPart: string,
 	minLegAll: number,
-	maxLegSlide: number,
 	firstTouch: { [string]: number }, -- part group -> first time within FLOOR_TOUCH of the floor
 }
 
 DiveSample.FPS = 60
 DiveSample.STILL_SPEED = 5 -- deg/s: a joint slower than this stands still (T-066 allows one such frame at a turnaround)
 DiveSample.FLOOR_TOUCH = 0.05
-DiveSample.TOGETHER_FROM, DiveSample.TOGETHER_TO = 0.05, 0.25
 
 local LEGS = { "LeftUpperLeg", "LeftLowerLeg", "LeftFoot", "RightUpperLeg", "RightLowerLeg", "RightFoot" }
+local PARTS = {
+	"Head",
+	"UpperTorso",
+	"LowerTorso",
+	"LeftUpperArm",
+	"LeftLowerArm",
+	"LeftHand",
+	"RightUpperArm",
+	"RightLowerArm",
+	"RightHand",
+	"LeftUpperLeg",
+	"LeftLowerLeg",
+	"LeftFoot",
+	"RightUpperLeg",
+	"RightLowerLeg",
+	"RightFoot",
+}
 
--- Sample the whole dive at FPS and measure everything T-066 asks for.
+-- Sample the whole dive at FPS and measure everything T-066 / T-106 ask for.
 function DiveSample.report(tl: Timeline): Report
 	local dt = 1 / DiveSample.FPS
 	local ph = phases()
-	local slideFrom = ph.Land + legDrop()
 	local slideTo = PoseMath.diveRecoverAt(DiveSample.TOTAL, ph)
+	local reachHand = if tl.mirror then "LeftHand" else "RightHand"
 	local rep: Report = {
 		minSpeed = {},
 		minSpeedAt = {},
@@ -203,7 +200,6 @@ function DiveSample.report(tl: Timeline): Report
 		stillRunAt = {},
 		maxJump = {},
 		maxJumpAt = {},
-		maxGap = 0,
 		minFace = math.huge,
 		minFaceAt = 0,
 		maxWaist = -math.huge,
@@ -211,11 +207,12 @@ function DiveSample.report(tl: Timeline): Report
 		minHandAt = 0,
 		minForearm = math.huge,
 		minForearmAt = 0,
-		maxHandSlide = -math.huge,
-		minLeg = math.huge,
-		minLegAt = 0,
+		maxReachHand = -math.huge,
+		maxReachHandAt = 0,
+		minAll = math.huge,
+		minAllAt = 0,
+		minAllPart = "",
 		minLegAll = math.huge,
-		maxLegSlide = -math.huge,
 		firstTouch = {},
 	}
 	local prev: PoseMath.Pose? = nil
@@ -250,9 +247,6 @@ function DiveSample.report(tl: Timeline): Report
 			end
 		end
 		prev = p
-		if t >= DiveSample.TOGETHER_FROM - 1e-9 and t <= DiveSample.TOGETHER_TO + 1e-9 then
-			rep.maxGap = math.max(rep.maxGap, DiveSample.handGap(rig))
-		end
 		local face = DiveSample.facePitch(rig)
 		if face < rep.minFace then
 			rep.minFace, rep.minFaceAt = face, t
@@ -265,17 +259,24 @@ function DiveSample.report(tl: Timeline): Report
 		if armLow < rep.minForearm then
 			rep.minForearm, rep.minForearmAt = armLow, t
 		end
+		for _, name in PARTS do
+			local y = DiveSample.lowest(rig[name])
+			if y < rep.minAll then
+				rep.minAll, rep.minAllAt, rep.minAllPart = y, t, name
+			end
+		end
 		local legLow = math.huge
 		for _, name in LEGS do
 			legLow = math.min(legLow, DiveSample.lowest(rig[name]))
 		end
 		rep.minLegAll = math.min(rep.minLegAll, legLow)
-		if t >= slideFrom - 1e-9 and t <= slideTo + 1e-9 then
-			if legLow < rep.minLeg then
-				rep.minLeg, rep.minLegAt = legLow, t
+		if t >= ph.Contact - 1e-9 and t <= slideTo + 1e-9 then
+			local y = DiveSample.lowest(rig[reachHand])
+			if y > rep.maxReachHand then
+				rep.maxReachHand, rep.maxReachHandAt = y, t
 			end
-			rep.maxLegSlide = math.max(rep.maxLegSlide, legLow)
-			rep.maxHandSlide = math.max(rep.maxHandSlide, handLow)
+		end
+		if t >= ph.Land - 1e-9 and t <= slideTo + 1e-9 then
 			rep.maxWaist = math.max(rep.maxWaist, ((p.Waist or {}).pitch or 0) :: number)
 		end
 		local touch = {
@@ -289,10 +290,6 @@ function DiveSample.report(tl: Timeline): Report
 			hips = math.min(
 				DiveSample.lowestEnd(rig.RightUpperLeg, true),
 				DiveSample.lowestEnd(rig.LeftUpperLeg, true)
-			),
-			thighs = math.min(
-				DiveSample.lowestEnd(rig.RightUpperLeg, false),
-				DiveSample.lowestEnd(rig.LeftUpperLeg, false)
 			),
 		}
 		for part, y in touch do

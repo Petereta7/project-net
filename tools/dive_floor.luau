@@ -7,7 +7,7 @@
 local RS = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
-local SLIDE_FROM, SLIDE_TO = 0.39, 0.86 -- DivePhases.Land + DiveLegDrop .. recovery start (+ one frame each side)
+local SLIDE_FROM, SLIDE_TO = 0.31, 0.86 -- T-106: DivePhases.Land .. recovery start (+ one frame each side); the pancake keeps the kick leg up, so read the leg range as "nothing below the floor", not "flat"
 local DURATION = 1.3
 
 local char = game.Players.LocalPlayer.Character
