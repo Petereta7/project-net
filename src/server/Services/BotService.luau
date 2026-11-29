@@ -1561,6 +1561,7 @@ local function commitDefenders(
 		end
 		local air = b.air
 		local pos, vel, airborne, block = b.pos, Vector3.zero, false, false
+		local lean, steer = 0, nil
 		if air then
 			local tau = tc - air.t0
 			if tau < air.landAt then
@@ -1570,6 +1571,7 @@ local function commitDefenders(
 				vel = hv + Vector3.new(0, vy, 0)
 				airborne = true
 				block = TouchMath.blockActive(air.block or PlayerStateService:IsBlocking(b.bot), true, pos)
+				lean, steer = BotDriver.glideView(air, tc) -- T-104 part 2
 			else
 				pos = BotDriver.airRoot(air, air.landAt)
 			end
@@ -1585,6 +1587,8 @@ local function commitDefenders(
 			block = block,
 			zoneUntil = if type(zoneUntil) == "number" then zoneUntil else 0,
 			standY = STAND,
+			lean = if lean ~= 0 then lean else nil,
+			steer = steer,
 		}
 		raw[tostring(b.bot.UserId)] = if air or b.dive
 			then seen
@@ -2074,7 +2078,9 @@ function BotService:GetFreezeDefenders(): { [string]: Types.FreezeDefender }
 		local air = b.air
 		local vel = Vector3.zero
 		local pos = b.pos
+		local lean, steer = 0, nil
 		if air then
+			lean, steer = BotDriver.glideView(air, g) -- T-104 part 2: the glide the map moves the root by
 			-- At the freeze instant, not the last Heartbeat step (b.pos is up to a frame old; a bot rising at 30 studs/s
 			-- would sit ~0.5 stud low on the map). Studio R-048 Pass: 5/5 red edge cells were blocked before this.
 			local tau = math.min(g - air.t0, air.landAt)
@@ -2096,6 +2102,8 @@ function BotService:GetFreezeDefenders(): { [string]: Types.FreezeDefender }
 			block = TouchMath.blockActive(held, airborne, pos),
 			zoneUntil = if type(zoneUntil) == "number" then zoneUntil else 0,
 			standY = STAND,
+			lean = if lean ~= 0 then lean else nil,
+			steer = steer,
 		}
 	end
 	return out

@@ -41,6 +41,9 @@ export type Motion = {
 	w: number, -- jump float window (JumpMath.windowFromTime)
 	c: number, -- Jump.FloatGravityCut
 	floorY: number, -- standing root height (it lands there)
+	-- T-104 part 2: a gliding bot blocker's flat steer after the unfreeze (JumpMath.steer at `accel`; nil = vel kept)
+	steer: { JumpMath.Steer }?,
+	accel: number?,
 }
 
 export type Defender = {
@@ -49,6 +52,7 @@ export type Defender = {
 	receive: boolean,
 	hitboxMult: number,
 	motion: Motion?,
+	lean: number?, -- T-104 part 2: the block box's lean side (TouchMath.blockBox; nil / 0 = upright)
 }
 
 -- R-042: a path piece near a defender is split into REFINE_LEVELS[1] sub-pieces, each of those still near into
@@ -130,7 +134,7 @@ function StillpointMath.prepare(defenders: { Defender }, blockSafety: number?): 
 	for _, d in defenders do
 		local boxes = {}
 		if d.block then
-			local cf, size = TouchMath.blockBox(d.root, d.hitboxMult)
+			local cf, size = TouchMath.blockBox(d.root, d.hitboxMult, d.lean)
 			table.insert(boxes, { kind = "block", cframe = cf, size = size + grow })
 		end
 		if d.receive then
@@ -189,7 +193,48 @@ function StillpointMath.offsetAt(d: DefenderBoxes, dt: number): Vector3
 	if not m then
 		return Vector3.zero
 	end
-	return JumpMath.rootAt(d.pos, m.vel, dt, m.g, m.w, m.c, m.floorY) - d.pos
+	local off = JumpMath.rootAt(d.pos, m.vel, dt, m.g, m.w, m.c, m.floorY) - d.pos
+	local steer = m.steer
+	if steer and m.accel then
+		local flat = JumpMath.steer(m.vel, dt, steer, m.accel)
+		return Vector3.new(flat.X, off.Y, flat.Z)
+	end
+	return off
+end
+
+-- T-104 part 2: a payload entry's steer list (untrusted): an array of at most 16 { at = finite number >= 0, target =
+-- finite flat Vector3 }, ascending in `at`; anything else -> nil (the plain motion).
+function StillpointMath.parseSteer(v: unknown): { JumpMath.Steer }?
+	if type(v) ~= "table" then
+		return nil
+	end
+	local list = v :: { [any]: unknown }
+	local n = #list
+	if n == 0 or n > 16 then
+		return nil
+	end
+	local out: { JumpMath.Steer } = {}
+	local last = -math.huge
+	for i = 1, n do
+		local e = list[i]
+		if type(e) ~= "table" then
+			return nil
+		end
+		local at, target = (e :: any).at, (e :: any).target
+		if type(at) ~= "number" or at ~= at or at < 0 or at == math.huge or at < last then
+			return nil
+		end
+		if typeof(target) ~= "Vector3" then
+			return nil
+		end
+		local tv = target :: Vector3
+		if tv.X ~= tv.X or tv.Z ~= tv.Z or math.abs(tv.X) == math.huge or math.abs(tv.Z) == math.huge then
+			return nil
+		end
+		last = at
+		table.insert(out, { at = at, target = Vector3.new(tv.X, 0, tv.Z) })
+	end
+	return out
 end
 
 -- Does the path `traj` (from its t0 to its landing) touch a prepared defender's block box (active only) or receive
@@ -291,7 +336,11 @@ function StillpointMath.pathCoveredByPrepared(
 		end
 		local dt = tb - ta
 		local motion = d.motion
-		local sag = (accel + (if motion then motion.g else 0)) * dt * dt / 8 + SAG_SLACK
+		-- T-104 part 2: a gliding defender's air control adds up to its steer accel
+		local own = if motion
+			then motion.g + (if motion.steer and motion.accel then motion.accel else 0)
+			else 0
+		local sag = (accel + own) * dt * dt / 8 + SAG_SLACK
 		if curved then
 			local mx, my, mz = sample((ta + tb) / 2)
 			local dx, dy, dz = mx - (ax + bx) / 2, my - (ay + by) / 2, mz - (az + bz) / 2
@@ -443,14 +492,26 @@ function StillpointMath.defendersFromPayload(
 		local standY = if type(t.standY) == "number" and t.standY == t.standY
 			then t.standY :: number
 			else StillpointMath.DEFAULT_STAND_Y
+		-- T-104 part 2: a gliding bot blocker's lean (exactly -1 / 1, else upright) and steer (parseSteer)
+		local lean = if t.lean == -1 or t.lean == 1 then t.lean :: number else nil
+		local steer = if airborne then StillpointMath.parseSteer(t.steer) else nil
 		table.insert(list, {
 			root = root,
 			block = t.block == true,
 			receive = not airborne,
 			hitboxMult = StillpointMath.zoneHitboxMult(t.zoneUntil, gameT),
-			motion = if airborne and vel.Magnitude > 1e-3
-				then { vel = vel, g = gravity.g, w = gravity.w, c = gravity.c, floorY = standY }
+			motion = if airborne and (vel.Magnitude > 1e-3 or steer ~= nil)
+				then {
+					vel = vel,
+					g = gravity.g,
+					w = gravity.w,
+					c = gravity.c,
+					floorY = standY,
+					steer = steer,
+					accel = if steer then Tune.get("Bot.AirAccel") else nil,
+				}
 				else nil,
+			lean = lean,
 		})
 	end
 	return list

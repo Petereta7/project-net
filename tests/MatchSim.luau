@@ -1465,11 +1465,13 @@ function mapDefenders(
 			local block = TouchMath.blockActive(b.blockHeld, airborne, pos)
 			local vel = Vector3.zero
 			local air = b.air
+			local lean, steer = 0, nil
 			if air then
 				local vy =
 					JumpMath.vyAfter(air.vy0, t - air.t0, BotBrain.G, BotBrain.window(), BotBrain.cut())
 				local _, hv = BotDriver.airCarry(air, t - air.t0)
 				vel = hv + Vector3.new(0, vy, 0)
+				lean, steer = BotDriver.glideView(air, t) -- T-104 part 2
 			end
 			payload[tostring(b.id)] = {
 				pos = pos,
@@ -1479,6 +1481,8 @@ function mapDefenders(
 				block = block,
 				zoneUntil = Zone.activeUntilAt(b.zone, t) or 0,
 				standY = STAND,
+				lean = if lean ~= 0 then lean else nil,
+				steer = steer,
 			}
 			table.insert(
 				recs,
@@ -1692,6 +1696,7 @@ local function commitDefenders(sim: Sim, hitter: Bot, now: number, tc: number): 
 		end
 		local air = b.air
 		local pos, vel, airborne, block = b.pos, Vector3.zero, false, false
+		local lean, steer = 0, nil
 		if air then
 			local tau = tc - air.t0
 			if tau < air.landAt then
@@ -1701,6 +1706,7 @@ local function commitDefenders(sim: Sim, hitter: Bot, now: number, tc: number): 
 				vel = hv + Vector3.new(0, vy, 0)
 				airborne = true
 				block = TouchMath.blockActive(b.blockHeld, true, pos)
+				lean, steer = BotDriver.glideView(air, tc) -- T-104 part 2
 			else
 				pos = BotDriver.airRoot(air, air.landAt)
 			end
@@ -1715,6 +1721,8 @@ local function commitDefenders(sim: Sim, hitter: Bot, now: number, tc: number): 
 			block = block,
 			zoneUntil = Zone.activeUntilAt(b.zone, now) or 0,
 			standY = STAND,
+			lean = if lean ~= 0 then lean else nil,
+			steer = steer,
 		}
 		-- (A bot that lands before tc can't jump again in time: it stays where it lands.)
 		payload[tostring(b.id)] = if air or b.dive then seen else BotBrain.projectGrounded(seen, b.side)
@@ -2368,7 +2376,9 @@ local function pickContacts(sim: Sim, p: Pick, ball: Ball, a: number, bt: number
 			-- The ball's move relative to the root, tested against the boxes at the root's position at tb.
 			local from = pa - ra + rb
 			local root = rootCF(rb, bot.facing)
-			if d.block and TouchMath.blockSweepFraction(from, pb, root, d.mult, 0) then
+			local air = bot.air
+			local lean = if air then BotDriver.airLean(air, tb - air.t0) else 0 -- T-104 part 2
+			if d.block and TouchMath.blockSweepFraction(from, pb, root, d.mult, 0, lean) then
 				p.touched = "block"
 				return
 			end
@@ -2381,7 +2391,7 @@ local function pickContacts(sim: Sim, p: Pick, ball: Ball, a: number, bt: number
 				if e >= (p.nearest or math.huge) then
 					break
 				end
-				local hit = (d.block and TouchMath.blockSweepFraction(from, pb, root, d.mult, e))
+				local hit = (d.block and TouchMath.blockSweepFraction(from, pb, root, d.mult, e, lean))
 					or (d.receive and TouchMath.receiveSweepFraction(from, pb, root, d.mult, e))
 				if hit then
 					p.nearest = e

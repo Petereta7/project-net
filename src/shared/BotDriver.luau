@@ -118,6 +118,31 @@ function BotDriver.airLean(air: { block: boolean, landAt: number, steer: { AirSt
 	return (BotDriver.airLeanSince(air, tau))
 end
 
+-- T-104 part 2: a block arc's glide as a freeze payload carries it (Types.FreezeDefender lean / steer) at game time
+-- `t`: the lean held at t, and the steer targets still to come relative to t (seconds after t; the target in force at
+-- t first, at 0), so the map moves the root exactly as the arc does (no new read after the contact: the steer is
+-- fixed by then). (0, nil) with no glide.
+function BotDriver.glideView(air: Air, t: number): (number, { { at: number, target: Vector3 } }?)
+	local steer = air.steer
+	if not steer then
+		return 0, nil
+	end
+	local tau = t - air.t0
+	local out: { { at: number, target: Vector3 } } = {}
+	local current: Vector3? = nil
+	for _, s in steer do
+		if s.at <= tau then
+			current = s.target
+		else
+			table.insert(out, { at = s.at - tau, target = s.target })
+		end
+	end
+	if current then
+		table.insert(out, 1, { at = 0, target = current })
+	end
+	return BotDriver.airLean(air, tau), out
+end
+
 -- T-104 part 2: the side the arc's input holds now (its last steer entry, pressed or still on its way).
 local function heldSide(air: Air): number
 	local steer = air.steer

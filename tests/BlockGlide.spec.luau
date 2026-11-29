@@ -19,6 +19,8 @@ local BotDriver = require("../src/shared/BotDriver")
 local Config = require("../src/shared/Config")
 local JumpMath = require("../src/shared/JumpMath")
 local MatchSim = require("./MatchSim")
+local StillpointMath = require("../src/shared/StillpointMath")
+local TouchMath = require("../src/shared/TouchMath")
 local Tune = require("../src/shared/Tune")
 local expect = require("./expect")
 
@@ -408,6 +410,67 @@ return function(test)
 			end)
 			expect.equal(#log3, 0, "BlockGlide 0: no world read, no glide")
 			expect.equal((off.air :: Air).steer, nil, "no steer")
+		end
+	)
+
+	test(
+		"the Stillpoint map moves a gliding bot blocker exactly as its arc (lean + steer in the payload)",
+		function()
+			for _, side in { -1, 1 } do
+				local facing = BotBrain.netFacing(side)
+				local air = blockAir(side, 4, 0)
+				BotDriver.steerAir(air, 0.05, -1, facing)
+				BotDriver.steerAir(air, 0.2, 1, facing)
+				for _, t in { 0.1, 0.2 + 1 / 120, 0.25 } do
+					local tau = t - air.t0
+					local pos = BotDriver.airRoot(air, tau)
+					local vy = JumpMath.vyAfter(air.vy0, tau, BotBrain.G, BotBrain.window(), BotBrain.cut())
+					local _, hv = BotDriver.airCarry(air, tau)
+					local lean, steer = BotDriver.glideView(air, t)
+					local payload = {
+						["7"] = {
+							pos = pos,
+							vel = hv + Vector3.new(0, vy, 0),
+							facing = facing,
+							airborne = true,
+							block = true,
+							standY = STAND,
+							lean = if lean ~= 0 then lean else nil,
+							steer = steer,
+						},
+					}
+					local defs =
+						StillpointMath.defendersFromPayload(payload, -side, t, BotBrain.gravityParams())
+					expect.equal(#defs, 1, "one defender")
+					expect.equal(defs[1].lean, BotDriver.airLean(air, tau), `lean at {t}`)
+					local prepared = StillpointMath.prepare(defs, 0)
+					local cf = TouchMath.blockBox(CFrame.lookAt(pos, pos + facing), 1, lean)
+					expect.vecNear(prepared[1].boxes[1].cframe.Position, cf.Position, 1e-6, "the leaned box")
+					for _, dt in { 0, 0.02, 0.05, 0.1, 0.2 } do
+						if tau + dt < air.landAt then
+							local want = BotDriver.airRoot(air, tau + dt) - pos
+							local got = StillpointMath.offsetAt(prepared[1], dt)
+							expect.vecNear(got, want, 1e-4, `side {side} t {t} +{dt}: map offset = arc`)
+						end
+					end
+				end
+			end
+			-- untrusted shapes: anything malformed is the plain motion
+			for _, bad in
+				{
+					{},
+					{ { at = -1, target = Vector3.zero } },
+					{ { at = 0 / 0, target = Vector3.zero } },
+					{ { at = 0.1, target = Vector3.zero }, { at = 0.05, target = Vector3.zero } },
+					{ { at = 0, target = 3 } },
+					{ { at = 0, target = Vector3.new(math.huge, 0, 0) } },
+					"x",
+				}
+			do
+				expect.equal(StillpointMath.parseSteer(bad), nil, "malformed steer dropped")
+			end
+			local ok = StillpointMath.parseSteer({ { at = 0, target = Vector3.new(0, 5, 16) } })
+			expect.vecNear((ok :: any)[1].target, Vector3.new(0, 0, 16), 1e-12, "flat target")
 		end
 	)
 
