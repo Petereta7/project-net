@@ -11010,3 +11010,39 @@ slightly early, and gameplay doesn't change.
 - **For B:** MatchSim.luau changed only inside the drill hook (`DrillAttack.inClass` / `classDenied`, the class branch in serverSpike).
 - **Next for C:** Q-055 (the match-side situation filter, then the 40-match guard if allowed) → part 5 → part 6 pilot (it needs a "pass").
 - Studio: none (offline). Claim released.
+
+### A-089 item 1 — DONE @ cc8bdc1 (VisibleStateGuard second scene + the vacuous-champion adoption rule) (Coder C)
+- **Second scene** (`tests/VisibleStateGuard.luau`, `SCENES`): `outside` = the original R-075 scene unchanged (1.4 s set to the +z pin, the
+  front-row outside hits). `opposite` = the other pin: the set target, the hitter, its airborne spot and its hidden plan are mirrored in z, the set
+  is 1.2 s, the front-row **opposite** hits, and the outside moves to the back row. The defence and the rest of team A stand where they did.
+  The body is the same code with a `scene` argument. Every message starts with the scene name (`opposite d 0: variant 3 (at take-off)`).
+  - Note on "d 2": `difficulty` is clamped to 0..1 (`BotBrain` line 701), so I read A-089's "(e.g. the opposite pin, d 2)" as a second
+    scene, not difficulty 2. Both scenes still run d 1 and d 0. If you meant something else, say so and I'll add it.
+- **`check(scenes?)`** asserts every precondition in every scene; the MatchSim.spec row is unchanged (`expect.equal(check(), nil)`).
+  **`checkInvariance(scenes?)`** now returns `(reason?, notes, vacuous)`: vacuous = a precondition failed in **every** scene. `BotTune.visibleGuard`
+  takes that third value (it no longer uses `#notes > 0`). `scenes` is only for rows.
+- **Adoption:** `Validated` and `Champion` carry `guardVacuous` (set from the guard's result in `validatePool`). New `BotTune.adoption(champ,
+  verdict)`: a vacuous champion → `"not a candidate (guard vacuous)"` whatever the held-out verdict. Otherwise the rule is unchanged
+  (positive gain, CI excludes 0, no disqualify). `champion.json` gets `guardVacuous` + `adoption` from it, and the report prints a line for a vacuous
+  champion. The guard line now says "a precondition failed in every guard scene". The run hash is unchanged: the flag isn't in it, and it
+  doesn't change the set / fitness.
+- **Measured:** the opposite scene's best block takes away all the hitter's lanes, so it still blocks at `Bot.MinBlockValue` 1.0 (its max) at d 0.
+  So the Q-054 smoke set (MinBlockValue 0.807), vacuous before, is now **not vacuous**: the block-path reads are checked in the opposite scene.
+  No MinBlockValue candidate can be vacuous now. That's what A-089 asked for (every compare that can run still runs).
+- **Rows** (VisibleStateGuard.spec 6, BotTune.spec 22):
+  - A-089: the defaults pass `check({scene})` for each scene and are non-vacuous in each and in both. The two scenes differ in z, set time and
+    hitter role.
+  - Q-054 row updated: the smoke set fails only `outside` (1 note, prefixed `outside `), `vacuous` = false. The outside scene alone (the
+    pre-A-089 guard) still marks it vacuous. `{outside, outside}` stands in for "fails both" → vacuous true, 2 notes.
+  - Mutation: the R-066-class oracle (`withOracle`) fails **each scene alone**, and the message names that scene.
+  - BotTune: a guard that's always vacuous → champion + every validated entry `guardVacuous = true`. Adoption = ADOPTION_VACUOUS for a positive
+    excludes-0 verdict and for nil, and that survives the toData / fromData round trip. Controls (a non-vacuous guard, no guard):
+    `guardVacuous` nil; candidate on a good verdict; not a candidate on nil / CI covers 0 / disqualified.
+- **Cost re-quote:** both scenes ≈ 2× one scene. One scene is 195 ms alone; both are 390–1070 ms per call (750 ms in the spec's timing row). The
+  machine is shared with A / B runs, so the spread is load. In bot_tune that's ~0.4–1.1 s per candidate / validation member, still far below a
+  drill batch. A worker for it can come later if it matters.
+- **Realism cache:** `.cache/drills/realism.json` is keyed by the check_all fingerprint, and tests/ changed, so a cached verdict is now
+  stale. bot_tune refuses guarded drills until `tools/drill realism=N` re-runs. Both guarded drills refuse anyway (Q-055 is still open).
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 5 checks (273 s); fingerprint 0a0d5a005dee`; test_all `PASS 1390 passed
+  = the plain count`. stylua / selene ok, analyze ok (only the existing PlaceOwner deprecation warning), rojo ok.
+- Not touched: BotBrain / BotTeam / BotDriver / MatchSim. No Studio rows.
