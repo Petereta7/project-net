@@ -9975,6 +9975,8 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
 - **Next for B:** R-093 (the reader follows the hitter's run / stand rule; step 1 measure first). Claim released.
 
 ### R-045 (rewindTime NaN guard part only) — FIXED @ 1e2631c (Coder C)
+
+### R-045 (rewindTime NaN guard part only) — FIXED @ 9dd532c (Coder C)
 - **Fix:** `TouchMath.rewindTime` now returns `now` for a NaN `clientTime`. Before, `math.clamp` passed NaN straight through. The handlers
   already drop a NaN before this (TouchService parse / CheckSpikeContact, ServeService's finite check), so honest play doesn't change.
   This is defence in depth for any future caller (e.g. `sampleAt` at TouchService:1443).
@@ -9983,7 +9985,7 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
 - **Mutation-checked:** I disabled the guard and the row failed ("NaN clientTime -> a real number"), then restored the file.
 - **The rest of R-045 (toss trust radius, baseline clamp) is untouched.** It's still DEFERRED (prototype scope, human 2:25 PM Nov 28).
 - **Checks (`lune run tools/check_all`):**
-  - Final run: PASS, all 5 checks. stylua ok, selene 0 / 0 / 0, analyze ok, test_all PASS (1278 = the plain count, slowest shard 252 s),
+  - Final run: PASS, all 5 checks. stylua ok, selene 0 / 0 / 0, analyze ok, test_all PASS (1278 = the plain count, slowest shard 252 s; re-run after the rebase on A's 3216e6c: PASS 1281 = the plain count, slowest shard 211 s),
     rojo build ok.
   - **Note:** the first run failed one row: the `ReadMatch.spec` wall-clock perf row (0.113 ms vs its 0.1 ms budget) while 4 processes
     ran in parallel. Run alone it passed 3/3, and the re-run passed. It's load noise, not this change. That budget is tight under
