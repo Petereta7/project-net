@@ -1,0 +1,312 @@
+--!strict
+-- T-113: the commit guard's rules (tests/CommitGuard): which paths need a check, what counts as a commit, the
+-- fingerprint, and the allow / deny decision tools/hook_commit_guard makes before every Bash / PowerShell call.
+
+local CommitGuard = require("./CommitGuard")
+local expect = require("./expect")
+
+local function h(s: string): string
+	-- a stand-in hash: exact (injective) is all the rules need
+	return "H" .. s
+end
+
+local function files(map: { [string]: string }): { CommitGuard.File }
+	local out = {}
+	for p, c in map do
+		table.insert(out, { path = p, content = c })
+	end
+	return out
+end
+
+local TREE = { ["src/shared/Config.luau"] = "return {\n\tA = 1,\n}\n", ["tests/X.spec.luau"] = "return 1\n" }
+
+local function decide(
+	command: string,
+	changed: { string },
+	current: string?,
+	pass: string?
+): CommitGuard.Decision
+	return CommitGuard.decide({ command = command, changed = changed, current = current, pass = pass })
+end
+
+return function(test)
+	test(
+		"isGuarded: src / tests / tools / .github and the root configs, never coord / docs / *.md",
+		function()
+			for _, p in
+				{
+					"src/shared/Config.luau",
+					"tests/CommitGuard.spec.luau",
+					"tools/check_all.luau",
+					".github/workflows/ci.yml",
+					"rokit.toml",
+					"default.project.json",
+					"selene.toml",
+					"stylua.toml",
+					"tools\\analyze.sh",
+					"./src/server/X.server.luau",
+				}
+			do
+				expect.equal(CommitGuard.isGuarded(p), true)
+			end
+			for _, p in
+				{
+					"coord/coder/STATUS.md",
+					"coord/coder/CLAIMS.md",
+					"coord/HUMAN.md",
+					"docs/GDD.md",
+					"docs/x.png",
+					"CLAUDE.md",
+					"README.md",
+					"src/README.MD",
+					"tools/notes.md",
+					".simhost",
+					"srcfoo/x.luau",
+					"build.rbxl",
+				}
+			do
+				expect.equal(CommitGuard.isGuarded(p), false)
+			end
+		end
+	)
+
+	test(
+		"isCommitCommand: git commit in any position / form; pull, push, rebase and look-alikes are not commits",
+		function()
+			for _, c in
+				{
+					"git commit -m 'T-113: x'",
+					'git add -A && git commit -m "x"',
+					"git add coord/coder/STATUS.md; git commit -q -m x",
+					"cd /c/repo && git -C . commit --amend --no-edit",
+					'git -c user.name="C" commit -m x',
+					"GIT_AUTHOR_NAME=x git commit -m y",
+					"git commit -m x\ngit push",
+					'git commit -m "x"; git pull --rebase; git push',
+					"(git commit -m x)",
+					'"C:/Program Files/Git/bin/git.exe" commit -m x',
+					"git pull --rebase && git commit -m x || echo no",
+				}
+			do
+				if not CommitGuard.isCommitCommand(c) then
+					error(`not seen as a commit: {c}`)
+				end
+			end
+			for _, c in
+				{
+					"git pull --rebase",
+					"git push",
+					"git pull --rebase && git push",
+					"git rebase --continue",
+					"git status",
+					"git log --grep 'git commit'",
+					'echo "git commit"',
+					"git commit-tree abc",
+					"git show HEAD:tools/commit.luau",
+					"lune run tests/run CommitGuard",
+					"",
+				}
+			do
+				if CommitGuard.isCommitCommand(c) then
+					error(`seen as a commit: {c}`)
+				end
+			end
+		end
+	)
+
+	test("coord / docs-only changes: a commit is allowed with no pass file at all", function()
+		local d = decide(
+			"git add coord && git commit -m 'T-113: STATUS'",
+			{ "coord/coder/STATUS.md", "coord/coder/CLAIMS.md", "docs/GDD.md", "CLAUDE.md", ".simhost" },
+			nil,
+			nil
+		)
+		expect.equal(d.allow, true)
+	end)
+
+	test("an edit after a pass is denied, with the check_all message", function()
+		local pass = CommitGuard.fingerprint(files(TREE), h)
+		local edited = table.clone(TREE)
+		edited["src/shared/Config.luau"] = "return {\n\tA = 2,\n}\n"
+		local d = decide(
+			"git commit -m x",
+			{ "src/shared/Config.luau" },
+			CommitGuard.fingerprint(files(edited), h),
+			pass
+		)
+		expect.equal(d.allow, false)
+		expect.equal(d.reason, CommitGuard.DENY_MESSAGE)
+		assert(string.find(d.reason, "lune run tools/check_all", 1, true))
+	end)
+
+	test(
+		"a pass then no edit: allowed (and still allowed for the STATUS commit after the code commit)",
+		function()
+			local fp = CommitGuard.fingerprint(files(TREE), h)
+			expect.equal(
+				decide("git commit -m x", { "src/shared/Config.luau", "tests/X.spec.luau" }, fp, fp).allow,
+				true
+			)
+			-- after the code commit only coord changes; the fingerprint doesn't depend on HEAD either way
+			expect.equal(decide("git commit -m s", { "coord/coder/STATUS.md" }, fp, fp).allow, true)
+		end
+	)
+
+	test("a whitespace-only change still needs a re-check", function()
+		local pass = CommitGuard.fingerprint(files(TREE), h)
+		for _, variant in
+			{
+				"return {\n\tA = 1,\n}\n\n", -- trailing newline
+				"return {\n    A = 1,\n}\n", -- tab -> spaces
+				"return {\r\n\tA = 1,\r\n}\r\n", -- CRLF
+				"return {\n\tA = 1, \n}\n", -- trailing space
+			}
+		do
+			local t = table.clone(TREE)
+			t["src/shared/Config.luau"] = variant
+			local cur = CommitGuard.fingerprint(files(t), h)
+			expect.equal(cur == pass, false)
+			expect.equal(decide("git commit -m x", { "src/shared/Config.luau" }, cur, pass).allow, false)
+		end
+	end)
+
+	test("no pass file / unknown fingerprint with code changes: denied", function()
+		expect.equal(decide("git commit -m x", { "tools/x.luau" }, "abc", nil).allow, false)
+		expect.equal(decide("git commit -m x", { "tools/x.luau" }, nil, "abc").allow, false)
+		expect.equal(decide("git commit -m x", { "tools/x.luau" }, nil, nil).allow, false)
+	end)
+
+	test("pull / push / rebase are never blocked, even with unchecked code", function()
+		for _, c in
+			{ "git pull --rebase", "git push", "git rebase --continue", "git pull --rebase && git push" }
+		do
+			expect.equal(decide(c, { "src/shared/Config.luau" }, "new", "old").allow, true)
+		end
+	end)
+
+	test("check_all && git commit is allowed; check_all ; / || git commit is not", function()
+		local changed = { "src/shared/Config.luau" }
+		expect.equal(decide("lune run tools/check_all && git commit -m x", changed, "new", "old").allow, true)
+		expect.equal(
+			decide("lune run tools/check_all && git add -A && git commit -m x && git push", changed, "n", "o").allow,
+			true
+		)
+		expect.equal(
+			decide("lune run tools/check_all.luau && git commit -m x", changed, "n", "o").allow,
+			true
+		)
+		expect.equal(decide("lune run tools/check_all; git commit -m x", changed, "n", "o").allow, false)
+		expect.equal(decide("lune run tools/check_all || git commit -m x", changed, "n", "o").allow, false)
+		expect.equal(decide("git commit -m x && lune run tools/check_all", changed, "n", "o").allow, false)
+		-- a second commit after the chain is broken
+		expect.equal(
+			decide("lune run tools/check_all && git commit -m a; git commit -m b", changed, "n", "o").allow,
+			false
+		)
+	end)
+
+	test(
+		"fingerprint: order-independent; any content, path, add or delete changes it; deleted != empty",
+		function()
+			local a = CommitGuard.fingerprint(
+				{ { path = "src/a", content = "1" }, { path = "src/b", content = "2" } },
+				h
+			)
+			local b = CommitGuard.fingerprint(
+				{ { path = "src/b", content = "2" }, { path = "src/a", content = "1" } },
+				h
+			)
+			expect.equal(a, b)
+			local function fp(list: { CommitGuard.File }): string
+				return CommitGuard.fingerprint(list, h)
+			end
+			expect.equal(
+				fp({ { path = "src/a", content = "1" }, { path = "src/b", content = "3" } }) == a,
+				false
+			)
+			expect.equal(
+				fp({ { path = "src/a", content = "1" }, { path = "src/c", content = "2" } }) == a,
+				false
+			)
+			expect.equal(fp({ { path = "src/a", content = "1" } }) == a, false)
+			expect.equal(fp({
+				{ path = "src/a", content = "1" },
+				{ path = "src/b", content = "2" },
+				{ path = "src/c", content = "" },
+			}) == a, false)
+			expect.equal(
+				fp({ { path = "src/x", content = "" } }) == fp({ { path = "src/x", content = nil } }),
+				false
+			)
+			-- content can't masquerade as a path boundary
+			expect.equal(
+				fp({ { path = "src/a", content = "12" } })
+					== fp({ { path = "src/a", content = "1" }, { path = "2", content = "" } }),
+				false
+			)
+		end
+	)
+
+	test("parseStatus: staged, unstaged, untracked and both sides of a rename", function()
+		local z = " M src/shared/Config.luau\0M  tests/A.spec.luau\0?? tools/new.luau\0R  src/new.luau\0src/old.luau\0"
+			.. "A  coord/coder/STATUS.md\0"
+		local paths = CommitGuard.parseStatus(z)
+		expect.equal(
+			table.concat(paths, ","),
+			"src/shared/Config.luau,tests/A.spec.luau,tools/new.luau,src/new.luau,src/old.luau,coord/coder/STATUS.md"
+		)
+		expect.equal(#CommitGuard.parseStatus(""), 0)
+		-- a rename out of src into docs still needs a check (the src side is guarded)
+		expect.equal(CommitGuard.needsCheck(CommitGuard.parseStatus("R  docs/x.luau\0src/x.luau\0")), true)
+	end)
+
+	test(
+		"guardedFiles via deps: lists from git, drops *.md, dedups unmerged stages, marks missing files",
+		function()
+			local calls = {}
+			local disk: { [string]: string } = { ["src/a.luau"] = "A", ["tests/b.luau"] = "B" }
+			local deps: CommitGuard.Deps = {
+				exec = function(program, args)
+					table.insert(calls, program .. " " .. table.concat(args, " "))
+					return true, "src/a.luau\0src/a.luau\0src/NOTES.md\0tests/b.luau\0tools/gone.luau\0"
+				end,
+				readFile = function(p)
+					return disk[p]
+				end,
+				hash = h,
+			}
+			local list = CommitGuard.guardedFiles(deps)
+			assert(list)
+			expect.equal(#list, 3)
+			expect.equal(list[3].path, "tools/gone.luau")
+			expect.equal(list[3].content, nil)
+			assert(
+				string.find(
+					calls[1],
+					"ls-files -z --cached --others --exclude-standard -- src tests tools .github",
+					1,
+					true
+				)
+			)
+			local fp1 = CommitGuard.currentFingerprint(deps)
+			disk["src/a.luau"] = "A "
+			expect.equal(CommitGuard.currentFingerprint(deps) == fp1, false)
+			-- git failing -> nil (the hook then refuses rather than guessing)
+			local bad: CommitGuard.Deps = {
+				exec = function()
+					return false, ""
+				end,
+				readFile = deps.readFile,
+				hash = h,
+			}
+			expect.equal(CommitGuard.currentFingerprint(bad), nil)
+			expect.equal(CommitGuard.changedPaths(bad), nil)
+		end
+	)
+
+	test("parsePass reads the first line only", function()
+		expect.equal(CommitGuard.parsePass("abc123\n# all checks passed ...\n"), "abc123")
+		expect.equal(CommitGuard.parsePass(nil), nil)
+		expect.equal(CommitGuard.parsePass(""), nil)
+	end)
+end

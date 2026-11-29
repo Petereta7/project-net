@@ -40,5 +40,19 @@
       "Read(./.env)",
       "Read(./**/*.ROBLOSECURITY*)"
     ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "lune run tools/hook_commit_guard",
+            "timeout": 60
+          }
+        ]
+      }
+    ]
   }
 }

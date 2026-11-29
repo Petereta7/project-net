@@ -1,0 +1,55 @@
+--!strict
+-- T-113: Claude Code PreToolUse hook (matcher Bash|PowerShell, .claude/settings.json). Reads the hook's JSON on stdin;
+-- if the tool call runs `git commit` while guarded code (src / tests / tools / .github / tool configs, not *.md)
+-- differs from the tree the last `lune run tools/check_all` passed, it exits 2 with the reason on stderr, which
+-- Claude Code turns into a refused tool call. Everything else (not a commit, coord / docs-only changes, a tree that
+-- matches .cache/checks/pass, `lune run tools/check_all && git commit`) exits 0 at once. The logic is
+-- tests/CommitGuard (pure); this file is only the IO.
+--
+-- Manual use (any shell, from the repo root):  echo '{"tool_input":{"command":"git commit -m x"}}' | lune run tools/hook_commit_guard
+local fs = require("@lune/fs")
+local process = require("@lune/process")
+local serde = require("@lune/serde")
+local stdio = require("@lune/stdio")
+local CommitGuard = require("../tests/CommitGuard")
+local deps = require("./GuardDeps")
+
+local raw = stdio.readToEnd()
+local okJson, payload = pcall(serde.decode, "json", raw)
+local command = ""
+if okJson and type(payload) == "table" and type(payload.tool_input) == "table" then
+	local c = payload.tool_input.command
+	if type(c) == "string" then
+		command = c
+	end
+end
+
+-- Fast path: most tool calls aren't commits; don't touch git for them.
+if not CommitGuard.isCommitCommand(command) then
+	process.exit(0)
+end
+
+local changed = CommitGuard.changedPaths(deps)
+if changed == nil then
+	stdio.ewrite(
+		"commit guard: `git status` failed, so the guard can't tell what changed; run from the repo root.\n"
+	)
+	process.exit(2)
+end
+assert(changed)
+
+local current: string? = nil
+local pass: string? = nil
+if CommitGuard.needsCheck(changed) then
+	current = CommitGuard.currentFingerprint(deps)
+	if fs.isFile(CommitGuard.PASS_FILE) then
+		pass = CommitGuard.parsePass(fs.readFile(CommitGuard.PASS_FILE))
+	end
+end
+
+local d = CommitGuard.decide({ command = command, changed = changed, current = current, pass = pass })
+if d.allow then
+	process.exit(0)
+end
+stdio.ewrite(`commit guard (T-113): {d.reason}\n`)
+process.exit(2)
