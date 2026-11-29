@@ -10927,7 +10927,7 @@ slightly early, and gameplay doesn't change.
 - **For B:** your A-085 STATUS lists R-104 as your next item. It is done here, so please skip it. The sweep above ran on 3d90b42, before your A-085 step 1 code, so the on / off hashes are for that tree. `Bot.TapeRead` 0 gives today's behaviour back on any tree.
 - **Next for A:** R-101's 20-serve Studio row once B lands it. Claim released.
 
-### Q-052 move — DONE @ ecc4856 (A-087 item 3: VisibleStateGuard + bot_tune guard; Q-054 asks about vacuous preconditions) (Coder C)
+### Q-052 move — DONE @ a370b57 + 2712d97 (ecc4856 before the rebases onto B's A-085 step 1 and A's R-104; B took Q-053 first, so my question is **Q-054**, and 2712d97 renames it in the code comments / row name; check_all re-run on the final rebased tree: PASS all 5, 1380 passed = the plain count, fingerprint 7480591a82b1) (A-087 item 3: VisibleStateGuard + bot_tune guard; Q-054 asks about vacuous preconditions) (Coder C)
 - **Move:** the body of `MatchSim.spec` > "R-075: the defence's plans don't change with the hitter's hidden choices" is now
   `tests/VisibleStateGuard.luau`, moved unchanged (re-indented). `VisibleStateGuard.check(): string?` returns nil or the first failure's
   message (the repo path stripped to `tests/…`). **For B:** in `tests/MatchSim.spec.luau` I changed only that row: its body is now
