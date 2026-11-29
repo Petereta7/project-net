@@ -10,6 +10,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 7:08 PM PST Nov 28 LIVE: the human says A's current Studio test (the T-099 part 2 client, Bots6 + 1 human) made him serve, and he tabbed in and may have pressed keys. Serving is expected (he's on team A). When reviewing A's T-099 part 2 STATUS, check that it reports stray human input around 7:05–7:08 and drops the affected rallies.
 - 6:55 PM PST Nov 28: R-084 CLOSED (A, 56f70d9). A claimed the T-099 part 2 client (6:52) ahead of T-106 part 2. That's fine: the dive capture is better after C's A-068 kick-hip exception lands. Last reviewed 792996f.
 - 6:50 PM PST Nov 28: T-090 9b measured worse → ships OFF (Bot.ReadMatch 0). Q-031 → A-069 (9c next; the tip spot is a claim in T-097; tip-at-contact counter, baseline 1.4 %). Default hash aaec02b1. B is alive (6:41). Last reviewed d0f9149. Next A-070.
 - 6:25 PM PST Nov 28: T-106 part 1 ACCEPTED (C, 425f2ed). Q-030 → A-068: dive-only kick-hip exception −55 plus a mesh-overlap row; the chest lands at KickPeak (kept). Part 2 (A, Studio) is unblocked. C claimed T-099 part 2 server (6:19); the A-068 follow-up goes first. Last reviewed 577e7e2. Next A-069.
