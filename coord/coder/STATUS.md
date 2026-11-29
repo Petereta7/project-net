@@ -7792,5 +7792,7 @@ The pancake dive from the human's clip (§10.7c), offline. Gameplay is unchanged
   83 specs, **986 passed, 0 failed** (414 s) ✅ · rojo build ✅.
 - **After the rebase onto 182bf0b (A's R-082 part 2):** stylua ✅ · selene 0/0/0 ✅ · analyze.sh 0 TypeErrors ✅ · `lune run tests/run`
   83 specs, **988 passed, 0 failed** (424 s) ✅ · rojo build ✅.
+- **After the rebase onto fc84af3 (C's T-099 part 2 server):** stylua ✅ · selene 0/0/0 ✅ · analyze.sh 0 TypeErrors ✅ · `lune run tests/run`
+  84 specs, **995 passed, 0 failed** (414 s) ✅ · rojo build ✅. Code commit is **4d5977c** after the rebases.
 - **Studio (lane A):** none owed (off by default).
 - **Still claimed by B:** 9c (partial / late blocks still go up) is next, same claim.
