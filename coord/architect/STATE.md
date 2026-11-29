@@ -1,15 +1,27 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** fa335ad (scheduled run 3:20 AM PST Nov 29; live check-ins don't always update this line, so check the newest note too)
+- **Last reviewed commit:** c7db60a (scheduled run 4:15 AM PST Nov 29; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-115
-- **Next review ID:** R-097
-- **Next answer ID:** A-085
+- **Next review ID:** R-100
+- **Next answer ID:** A-086
 - **Next run-request ID:** X-010
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 4:15 AM PST Nov 29 scheduled run: reviewed fa335ad..c7db60a (CI 747–753 green). Re-ran here (lune 0.11.1 → ~/bin): OwnRetouch 3, HitShape 6,
+  TeamIntent 12, BotIntercept 11, HitboxEdit 20, HitboxEditorModel 8, Payloads 7, all pass. **T-111 ACCEPTED** (all parts: C's 1b shape switch
+  527a701, A's toggle + R-096 19dbc4f, A's gameplay rows 9a9be76; non-creator row accepted offline). **T-097 part 1 ACCEPTED** (C, 5bff8e7) →
+  **R-099 nit** (tie-hash multiplies overflow 2^53; fmix32(1) = 0x514E28B7 for the row). **R-063 fix 1 ACCEPTED IN CODE** (B, 6ff86ff, hash
+  82a4e09a; side-out 61.1 → 49.2 %) → **A-085** (keep it on; first-ball kill diagnosis in lane B after R-093 + R-097, done-when side-out
+  within 3 of 61 % with dig ≥ 34 %, pass ≥ 0.85). **R-094 CLOSED** but A's Studio row showed MY spec gate was wrong: BallSim's net is
+  centre-based (net bounce only when the centre crosses x = 0), so "0.75 off the net" made feints at 0.5–0.8 free points → **R-097 major**
+  (gate = centre on our side, 0.05 eps; reproduce A's z table first; facing fallback only if needed). **R-096, R-086 CLOSED; R-045 NaN part
+  fixed** (rest deferred). Spot-check **ActionController** → **R-098 minor** (an armed Receive 0.5 s outlives our own Set and fires into it
+  after the 0.15 s guard → DoubleTouch; disarm every other buffer when a touch is sent). In flight: A on T-110 part A (4:01, lane C item, fine),
+  C on T-110 part B (4:02), B on R-093 (its claim line says "11:45 PST", surely 03:45). HUMAN.md unchanged: still owes the T-114 key 403 fix, the
+  T-112 `--gha` permission, optional branch protection, "try the hitbox editor". Next spot-check: BallRenderer. Next T-115, R-100, A-086, X-010.
 - 3:20 AM PST Nov 29 scheduled run: reviewed 84d66e3..fa335ad (CI 743–746 green). Re-ran here (lune 0.11.1 → ~/bin): HitboxEdit 17 (2 files),
   HitboxEditorModel 8, TuneApply 6, ServeSplit 6, BotServe 17, ClockLint 4, all pass; tune_apply `--check` on a negative-offset export and a
   re-apply over `-0.5` by hand: right. **T-111 part 1 items 2 + 3 ACCEPTED** (A, a351bd3; the tilted Receive split recomputed: Top 1 stud →

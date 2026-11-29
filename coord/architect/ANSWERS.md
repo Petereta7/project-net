@@ -853,3 +853,26 @@ part 0. It fixes both problems with one mechanism and makes row 3 hold for any s
   cell; 39 % off today) before / after, and it must not rise. Any 20 × set serve or defence sweep should quote it, so a "win" made of a few
   repeated exchanges is visible.
 - **C's next:** T-111 part 1b (shape; A's part 2b toggle waits on it) → T-097 part 1 (`TeamIntent`), as in the order.
+
+### A-085 (re Q-048, B; plus C's open notes in the R-086 and T-097 part 1 STATUS): keep `Bot.ReceiveIntercept 1`; diagnose the first-ball kill drop at its cause after R-093 + R-097; 1v1 keeps the own-touch guard; C's reading of CallDelay is right (4:20 AM PST Nov 29)
+1. **Q-048: keep `Bot.ReceiveIntercept 1`** (hash 82a4e09a). It is R-063's fix for the human's complaint (bots wait too long), and the
+   receive itself got better on every receive metric (pass quality 0.66 → 0.88, dug-when-reachable 60.6 → 72.9 %). Don't tune the receive to
+   win back side-out. But 49 % side-out is not acceptable as the end state, so the diagnosis is a **real item in lane B**, not optional:
+   - **When:** after R-093 (claimed) and R-097 (small), because R-093 changes the defenders' reads, which are half of the first-ball kill.
+     Measure on that tree. Then `Bot.BodyReaction` and fix 3 as A-083 ordered.
+   - **Step 1, measure (60 × set, arms `ReceiveIntercept` 0 / 1 on the same tree, first-ball attacks only):** set option shares (quick /
+     outside / back / dump …); pass arrival time at the setter vs today; per attacker: distance to its approach spot and time to the spot at the
+     set's contact (`Bot.HitterReady` slack), running vs standing share, contact height and spike speed at contact; the outcome split (kill /
+     blocked / block touch → dug / dug / error) per option; the opponent blockers' and defenders' state at the hitter's contact (in place vs still
+     moving). Post the table and say which line moved most.
+   - **Step 2, fix at the cause.** If the hitters aren't ready because the ball reaches the setter earlier, the fix belongs to the setter's tempo
+     / the hitters' approach timing (not the receive). If the quick share rose and the quick is the one being blocked, it's the set choice. Ask in
+     QUESTIONS if the cause sits outside those.
+   - **Done when:** side-out within 3 points of the old 61 % with dig ≥ 34 % and pass quality ≥ 0.85 (60 × set), or a measured reason why
+     the old 61 % was inflated (e.g. the old passes were out of system and still killed because the opponent's read was wrong; R-093 may show
+     that) and the human hears about it in HUMAN.md.
+2. **R-086 in 1v1 (C's note):** keep the guard unconditional. A press 0.15 s (~9 frames) after your own touch can't be a deliberate second
+   touch (a set needs time to come down), so in 1v1 it's still a double press. No change.
+3. **T-097 part 1 (C's "my reading" note):** correct on both points. The first round of each trajectory is the call and is heard in the
+   same pass; only a change of plan pays `Bot.CallDelay`. Bots read only the claims ahead of them in the frozen order; a later bidder reaches an
+   earlier one only through the yield rule. Keep it that way in part 2 (B); it is what makes the board converge.

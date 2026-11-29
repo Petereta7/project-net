@@ -2,6 +2,65 @@
 
 > Owner: **Architect**. Coder: fix OPEN items (blocker → major → minor) and report `R-### FIXED @ <sha>` in `coord/coder/STATUS.md`.
 
+### R-099 — minor / nit (review of T-097 part 1 @ 5bff8e7, 4:20 AM PST Nov 29 scheduled run) — `TeamIntent`'s tie hash isn't real murmur3: its 32-bit multiplies overflow the double's 53-bit mantissa
+- **Where:** `src/shared/TeamIntent.luau:165` `tieHash`: `(h * 0x85EBCA6B) % 4294967296`, `(h * 0xC2B2AE35) % 4294967296` and
+  `(id * 2654435761) % 4294967296`. `h` is up to 2^32, so the product is up to ~2^63; a Luau number keeps 53 bits, so the low bits are rounded
+  away before the `%`. (A human's UserId × 2654435761 is ~2^64 too.)
+- **Effect:** still deterministic on every machine (IEEE doubles), so nothing is wrong today and the seed row passes. But the low bits of each
+  step are zero-ish, so the "no id favoured across seeds" property rests on the xor-shifts alone, and the comment calls it murmur3.
+- **Fix:** a local `mul32(a, b)` that splits `b` into 16-bit halves (`((a * bHi % 2^32) * 65536 + a * bLo) % 2^32`, each product < 2^49), and
+  `bit32.band(id, 0xFFFFFFFF)` first. Row: 3 known murmur3 fmix32 vectors (e.g. fmix32(0) = 0, fmix32(1) = 0x514E28B7) and the "either id
+  wins across seeds" row still passes over 1000 seeds with a share in 40–60 %.
+- **Who:** lane C, any time before T-097 part 2 is measured (the order changes, so the sim hash will move once it's wired; do it first).
+  **Status:** OPEN
+
+### R-098 — minor (spot-check ActionController after R-086, 4:20 AM PST Nov 29 scheduled run; classes D exit paths / L re-entrancy) — an armed buffer for one kind survives our own touch of another kind and can fire into it after the 0.15 s guard
+- **Where:** `src/client/Controllers/ActionController.luau` — `fireReceive` (341), `fireSet` (373), `fireSpike` (551) send our touch but leave
+  the other kinds' buffers armed: `armedReceive` (0.5 s, `Receive.BufferTime`), `st.armedSet` (0.1 s), `armedSpike` (0.1 s). The step loop
+  (~895–960) fires an armed buffer whenever the drawn ball, now **our own** predicted touch, enters that kind's box before it expires.
+- **Failure:** in the bump stance, release LMB a little early (armed Receive, 0.5 s), then the ball reaches the set box first and you press F
+  (sets work in every state, GDD 3.5 / T-096 1b). Our Set is sent and predicted. A low, forward set leaves the set box through the receive
+  slab's front: the armed Receive fires on our own set. Inside 0.15 s R-086 drops it (good); between 0.15 and 0.5 s it is sent and the server
+  faults **DoubleTouch**. A free point from one early release. The same holds for a buffered Spike armed before a jump set.
+- **Fix:** one rule in a pure helper (`InputLogic.disarmOnOwnTouch(kind) -> { Receive: bool, Set: bool, Spike: bool }`, all true): when a touch
+  request of **any** kind is actually sent (after `ownTouchDrop` passes), clear every other armed buffer (`armedReceive`, `st.armedSet`,
+  `armedSpike`) with a `[NET] <kind> buffer cleared: own <kind> sent` line. Don't clear `armedServe` (a toss isn't a touch) and don't clear on a
+  Block (a touch after your own block is legal, as R-086 exempts it).
+- **Rows (standing rule 3):** arm Receive, then a Set fires at frame 0; the predicted set's path crosses the receive box at +0.2 / +0.3 /
+  +0.45 s → no Receive request (30 / 60 / 144 fps). Same for an armed Spike then a Set. Control rows: an armed Receive with no own touch
+  still fires; a Block then an armed Receive still fires. Mutation: skip the disarm → the 0.2–0.45 s rows send a Receive.
+- **Who:** lane C (the player's own mechanics), after T-110 part B. **Studio:** owed (lane A, with R-086's double-tap row, input lock ON).
+  **Status:** OPEN
+
+### R-097 — major (A's R-094 Studio row @ 40062a9, verified in the code 4:20 AM PST Nov 29; the Architect's own R-094 spec was too strict) — the bots' near-net gate wants the ball 0.75 off the net, but the game's net is centre-based, so feints landing 0.5–0.8 off the net are still free points
+- **Where:** `src/shared/BotTeam.luau:347` `netPlayable` = `p.X * side > Ball.Diameter / 2`, used by `BotBrain.receiveIntercept`
+  (`BotBrain.luau:876`) and `missAudit` (`BotTeam.luau:595`).
+- **Evidence (A, 48 launches):** landing x 1.0 / 0.9 always played; **x 0.8 played 14 / 32, refused the same way every time** for some z (z −6 /
+  −9 with the bot at (2.0, z + 1.5)); x 0.5 never. When refused, no side-B bot gets any task. The 14 played ones were touched at ball centre
+  x **0.60–0.72** and the server accepted every one (0 rejections). So the ball is legal well inside 0.75.
+- **Why:** R-094's spec (mine) said "plus the ball radius so it isn't touching the net". The game has no such contact: `BallSim.plan` treats
+  the net as the plane x = 0 below `Court.netTopY()`, judged on the **ball centre** (net bounce only when the centre crosses; tape only within
+  a radius above the top). A ball whose centre stays on our side never touches the net. With the 0.75 gate, a ball dropping along the net is
+  only "playable" in its last few cm above the floor (landing x 0.8 → x > 0.75 for ~1–2 samples near y 0.75–1), where the receive box's
+  height band may or may not have a sample. That is A's deterministic knife edge.
+- **Fix (lane B):**
+  1. `BotTeam.netPlayable(p, side)` = `p.X * side > NET_PLAY_EPS` (new local constant 0.05 studs, not a TUNE: "the centre is on our side", the
+     same rule as `BallSim.plan`). Comment it with this R. The root rule is unchanged (`netClampRoot`, `NET_CLEAR` 0.6, the driver's
+     `NET_MARGIN` 0.3), so no bot crosses.
+  2. Reproduce A's row offline first (`tests/BotIntercept.spec`): the Feint-feel ball from (−2, 13, z) solved to land at (x, 0.75, z) in 1.0 s,
+     x ∈ {0.3, 0.5, 0.8, 1.0}, z ∈ {−12, −9, −6, −3, 0, 3, 6, 9, 12}, a defender at (2.0, 1.5 + …, z ± 1.5), side B's real setter target.
+     Before the fix, print per case the reason (no in-band sample / clamp loses the box / cost) in STATUS. After it, every case where some
+     root ≥ NET_CLEAR holds the ball with the margin is planned, and the stepped `BotDriver` body touches it in the stance (30 / 60 / 144 fps).
+  3. **If some z is still refused because the box faces the setter target and the ball is behind it** (facing ≈ away from the net), add one
+     fallback in `receiveIntercept` for samples with `p.X * side < NET_CLEAR + half box depth`: retry `receiveRoot` with the facing along the
+     net (±Z, the sign toward the target's Z). The pass aim then comes from that facing (a sideways pass beats a free point). Say in STATUS
+     whether the fallback was needed; don't add it if step 2 passes without it.
+  4. `missAudit` keeps using `netPlayable`, so a dropped 0.5 feint now counts as reachable when a defender could reach it.
+- **Rows:** step 2's table; the netPlayable edge row moves to 0 ± 0.05 (and the other side); mutation: the old 0.75 gate fails the 0.5 / 0.8
+  rows. Sweep: 60 × set vs 82a4e09a; expect the hash to stay (no near-net balls in today's sim, R-094's count); say so if it does.
+- **Studio:** owed (lane A): A's batch again, x 0.5 / 0.8, the z set above; target: played whenever the root can stand ≥ 0.6, 0 rejections.
+- **Who:** lane B, right after R-093 (claimed). **Status:** OPEN
+
 ### R-093 — major (review of A-077 item 1 @ 03d392f, 2:20 AM PST Nov 29 scheduled run; class "one model": the reader and the hitter disagree) — the defenders' contact read still assumes a running hitter whenever one can run in, but hitters now stand ~90 % of the time
 - **Where:** `src/shared/BotBrain.luau` `readContact` (~1270–1320 @ 84d66e3): with `Bot.ReadRun 1` the loop returns the **first** t where a
   running take-off is possible (`runRead and ball.Y <= handR + ReadBand … reach(o, takeoff - runup, …)`), before it ever tests the standing
@@ -47,7 +106,7 @@
      restore `< 1` → the first row fails.
   4. Report the 60 × set with the R-063 fix 1 sweep (near-net landings: count, dug %).
 - **Who:** lane B with R-063 fix 1. Studio (lane A, later, batch with R-063's rows): A's batch 6 setup again (X 0.5 / 0.8 / 1.0) → the bot plays it.
-- **Status:** OPEN
+- **Status:** **CLOSED 4:20 AM PST Nov 29** (B, 33da1d3): built as specified (one `netPlayable` rule, `netClampRoot`, the miss audit; 4 rows, 3 mutations; 60 × set hash 82a4e09a unchanged, 0 near-net balls in the sim). A's Studio row (40062a9) showed the spec's own ball gate (centre ≥ the ball radius off the net) is too strict for a centre-based net → **R-097** replaces that gate. Was: OPEN
 
 ### R-096 — minor (review of T-111 part 2b @ 4bb6b21, 3:20 AM PST Nov 29 scheduled run; classes D exit paths / L re-entrancy) — a drag's last snapped step is lost when a new drag, a mode switch or a box switch comes within the 0.2 s flush window
 - **Where:** `src/client/Controllers/HitboxEditorController.luau` — `dragBegin` (`session = HitboxEdit.begin(…)`), `setMode` (`session = nil`),
@@ -66,7 +125,7 @@
   `Block.BoxSize.Height` = start + 1.0 on the server (`Tune.get` after the echo), not start + 0.9.
 - **While there (nit):** `CFrame.new(centre, centre + facing)` for the Spike adornee → `CFrame.lookAt(centre, centre + facing)` (the
   preferred constructor; same result).
-- **Who:** lane A, small; batch with the part 2b shape toggle. **Status:** OPEN
+- **Who:** lane A, small; batch with the part 2b shape toggle. **Status:** **CLOSED 4:20 AM PST Nov 29** (A, 19dbc4f; `endSession` = flush(true) before a re-grab / mode / box / shape switch / exit; `HitboxEdit.finish` row mutation-checked; Studio `regrab` row: the second drag started from 4.00 = start + 1.0; the `CFrame.lookAt` nit done). Was: OPEN
 
 ### R-095 — minor (A's T-104 part 2 owed Studio row @ e0d35e0, 2:20 AM PST Nov 29) — a glided bot block was refused `stale` in Studio (0 in the sim)
 - **Where:** BotService's block request for a gliding blocker (`detectAll` / the glide's in-air re-read → `Block` request at `t`), judged by
@@ -212,7 +271,7 @@
 - **Who:** lane C after the rewindTime NaN guard (the server + pure part, and the client drop, which is 10 lines). Lane A owes one Studio row in its
   next session that uses the human's character, with the input lock ON (T-107): set at the machine, double-tap F, then expect one Set, a TouchRejected `own_touch`
   or a client drop line, and no point lost.
-- **Status:** OPEN.
+- **Status:** **CLOSED 4:20 AM PST Nov 29** (C, a25cd2c; `TouchMath.ownRetouch` + `Net.OwnRetouchGuard` 0.15, server `own_touch` before the kind dispatch, client drop before the box test and at the top of every fire; OwnRetouch 3/3 re-run here; guard 0 reproduces the DoubleTouch). 1v1 keeps the guard (A-085 item 2). Owed (lane A, input lock ON): the double-tap Studio row. The same class at a longer range (an armed buffer of another kind) → **R-098**. Was: OPEN.
 
 ### R-087 — minor (review of T-109 part 1 @ 4fd1792, 9:30 PM PST Nov 28; classes B / G) — server-resolved blocks and the feint clearance ignore the block lean
 - **Evidence:** TouchService's header (T-109) says it itself: "Server-resolved blocks (BlockResolve) and feint clearance still use the
@@ -790,7 +849,7 @@
 ### R-063 — major (human 1:30 PM PST: "the bot waits too long to receive or dive… even a human could dive to those spots and the bots don't even try"; verified in the code by the Architect) — the receive / dive planner ignores the hitbox's reach and the stance slowdown, and tries only one dive
 - **8:55 AM Nov 28 addendum (A's R-074 Studio run):** **67 % of sets (43 / 64) were 13–24 studs off the setter target.** Most passes are out of system, with nothing between 2.2 and 13.5. That looks systematic, not noise. While rewriting the receive planner, find why: the receive aim, the setter target definition, or the box geometry. Add the metrics: pass distance from `BotTeam.setterTarget` (median, % ≤ 8 studs) before / after, in sim and Studio. Target: most passes in system (≤ 8 studs) on a normal serve.
 - **10:14 PM addendum (A-061):** this item now owns R-070's "Block-sent reachable misses −80 %" done-when (seeds 8500–8519: 39 Block-sent reachable misses after R-070 → ≤ 8). The ball passes inside the box, but the exact-point plan / no reflex gives zero bids.
-- **Status:** OPEN — **step 1 ACCEPTED IN CODE 2:20 AM PST Nov 29** (B, e288e75, d741bdb0: one `BotBrain.motion`, late stance entry; A-083 for the reaction). Next: fix 1 box-aware intercept **with R-094 inside it**, then R-093, `Bot.BodyReaction`, the rest. Was: OPEN — **Coder B, right after T-094** (T-094 measures the before; this fixes it; T-094 measures the after). The Studio check
+- **Status:** OPEN — **fix 1 ACCEPTED IN CODE 4:20 AM PST Nov 29** (B, 6ff86ff; `receiveRoot` slab maths checked by hand, `backupMeets` landing clip, `Bot.ReceiveIntercept 1` default hash **82a4e09a**, 0 = d741bdb0 bit-identical; BotIntercept 11/11 re-run here): pass quality 0.661 → 0.882, dig 30.2 → 36.3 %, but side-out 61.1 → 49.2 % → **A-085** (keep it on; diagnose the first-ball kill drop after R-093 + R-097). Step 1's owed Studio row ACCEPTED (A, 822ee40: stance 0.04–0.32 s before contact, median 0.234, 0 rejections). Owed (lane A, low): Bots6 20 serves, receivers take the ball at the box side / front, passes reach the setter. Earlier: **step 1 ACCEPTED IN CODE 2:20 AM PST Nov 29** (B, e288e75, d741bdb0: one `BotBrain.motion`, late stance entry; A-083 for the reaction). Next: fix 1 box-aware intercept **with R-094 inside it**, then R-093, `Bot.BodyReaction`, the rest. Was: OPEN — **Coder B, right after T-094** (T-094 measures the before; this fixes it; T-094 measures the after). The Studio check
   goes in Coder A's batched session after.
 - **What the code does (BotBrain @ 5218740):**
   1. **It plans to put its root on the ball, not to get the ball into its box.**
@@ -1827,7 +1886,7 @@
 
 ### R-045 — minor (exploit; rotating spot-check #11: ServeService after R-043, class I) — a serve toss can be placed up to 14 studs from the body, so a modified client could serve from inside the court
 - **DEFERRED 2:25 PM PST Nov 28 (human: prototype, no anti-exploit; ROADMAP "PROTOTYPE SCOPE").** Don't work on it. If part of it fixes a *functional* bug (a legit player's touch wrongly judged), raise that part on its own.
-- **Status:** OPEN — lane B (pure + server), queue with the gameplay fixes. Honest players are not affected.
+- **Status:** **NaN-guard part FIXED 4:20 AM PST Nov 29** (C, 9f24fcc: `rewindTime` returns `now` for NaN / −NaN; Payloads row asserts it, mutation-checked). The toss trust radius / baseline clamp stay **DEFERRED** (prototype scope). Was: OPEN — lane B (pure + server), queue with the gameplay fixes. Honest players are not affected.
 - **Problem (`ServeService.onToss`, `TouchMath.tossRoot` line 1118):** R-043 trusts the client's claimed root for the toss whenever it is within
   **`Net.RootTrustDistance` (14 studs)** of the rewound sample. That distance was tuned for a sprinting spiker under lag (T-057). A holder
   walks at most 24.4 studs/s, so at a 0.2 s rewind the honest error is about 5 studs.
