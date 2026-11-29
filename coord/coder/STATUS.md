@@ -10315,3 +10315,40 @@ slightly early, and gameplay doesn't change.
   covers the fallback.
 - **Checks:** no code or test change, so check_all wasn't needed. The tree is unchanged under `src/` / `tests/` / `tools/`.
 - **Not done here:** no Studio rows owed.
+### R-093 — FIXED @ 827e8dd (5422378 before a coordination-only rebase, same tree under src / tests; c91b34d before the rebases onto C's R-086, A's T-110 part A, C's angle spikes and A's R-099; the sweeps ran on c91b34d) (the reader follows the hitter's run / stand gate; default hash **82a4e09a unchanged**: on today's tree the old read already matched the hitter 99.1 %) (Coder B)
+- **Step 1, measure (record-only):** `readContact` now also returns the read's kind; the block audit / sim `blockplan` event log
+  `readKind` + `readHitter`; new `tools/read_kind <logs>` pairs each `attack` with the defending team's reads of that set (same hitter).
+  60 × set, seeds 8500–8559, 60 fps, **gate 0 (= the old reader)**: 3598 attacks (running 437 = 12.1 %), 3074 paired (341 no read, 183
+  read of another hitter only). **Kind mismatch 28 / 3074 = 0.9 %** (real running read stand 13 / 248; real standing read run 15 / 2826),
+  first read = last read. |tc error| real run p50 0.013 / p90 0.103 s; real stand p50 0.013 / p90 0.030 s.
+  **The review's premise doesn't hold on this tree:** the old reader already reads "stand" on most attacks. A standing contact is
+  usually possible earlier than a running one, and the loop takes the earliest. Instrumented 3 matches: 213 reads stand-first, 60
+  run-first; of those, the 20 that found a standing contact later had it far lower (quality ~0), so the gate passes anyway.
+- **Step 2, fix (as the review asked, preferred route):**
+  - `BotBrain.runBeatsStandQ(qRun, qStand, yRun, yStand)` is the one gate; `runBeatsStand` calls it.
+  - `attackAt`: planAttack's per-contact pick (first charge whose jump gets there ≥ minTau, legal spot, run-up stamina, reach) factored
+    out of the loop. `BotBrain.planQuality(b, ball, tc, now, facing, running)` asks it, so the read's quality is **the planner's own**.
+    An apex-only or height-only quality is wrong: on the test grid 54 / 60 running plans need charge 1's early weak contact
+    (e.g. 0.72, where the height rule says 0.84 and the apex says 1).
+  - `readContact` with new **`Bot.ReadRunGate` 1** (Config + TuneList, discrete): find the first running and the first standing contact
+    (no early return on the run), pick with `runBeatsStandQ`. If the standing contact comes first, it is read as before. Gate 0 = the old
+    earliest-of-two.
+  - **Deviation: no Bot.RunRetryFull candidate in the reader.** I built it, then removed it. It changed **0** reads on 1890 descending sets
+    (3 setter spots × 5 hitter x × 7 z × 6 depths) and on 1500 hand-made rising balls. A full-charge running contact after a weak first one
+    needs the ball higher later, and by then the standing read has returned. Unreachable code with no row, so it's out (comment in the code).
+- **Rows (`tests/RunAttack.spec`, +4, 15 total):** (1) hitter (−10, ±8), sets to 2 / 3 / 4: plan stands, running loses on quality (0.84 vs
+  1.00) → gated read "stand", tc within one READ_STEP of the plan (−0.0167); the old read said "run". (2) hitter (−14, ±8): plan runs →
+  read "run", all 4 values = the old read. (3) RunSpeedTie 0.6: 60-set grid, gate on = gate off exactly (≥ 20 running reads). (4)
+  `planQuality` at a plan's contact = that plan's `attackQuality`, all 120 plans (standing + running), ≥ 30 below 0.9.
+  **Mutations (run, reverted):** reader gate → `true`: row 1 fails; reader qRun = the apex power: row 1 fails.
+- **Sweep (local, 10 workers, 60 × set, seeds 8500–8559):** gate 0 before the refactor **82a4e09a**, gate 0 after the `attackAt` refactor
+  **82a4e09a** (bit-identical), **default gate 1 82a4e09a**; read_kind identical: mismatch 0.9 % (target < 10 % met). Report: side-out
+  49.2 %, kill 60.2 %, stuff 3.4 %, block touch 7.7 %, dig 36.3 %, running 12.1 %, reachable at contact 8.2 %, all unchanged. So A-077 item 1's
+  side-out change is not from a wrong read. The reader and the hitter now share one gate, so a later RunSpeedTie / RunTie change can't split them.
+- **Residual 0.9 %:** the reader's standing model (one Bot.ReadCharge 0.5 apex, its longer charge lead) sometimes finds no standing contact
+  where the planner stands with charge 0 (e.g. hitter (−10, 0) on the test sets: plan stand 1.120, read run 1.337). Not R-093's gate; left
+  as is. Ask if you want the standing read on planQuality too.
+- **Checks:** `lune run tools/check_all` ✓ all 5 (216 s; test_all **1289 passed = the plain count**); again ✓ on the rebased trees (208 s, **1304 passed**; after the angle spikes 1313; on 5422378 (after A's R-099) 214 s, **1315 passed = the plain count**).
+- **Studio:** none needed (the review says no Studio row).
+- Note: my claim line says "11:45 PST"; that was UTC (Git Bash has no zone data). The real time was ~03:45 PST.
+- **Next for B:** A-083's order → `Bot.BodyReaction`. Claim released.
