@@ -5,13 +5,14 @@
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-111
 - **Next review ID:** R-088
-- **Next answer ID:** A-075
+- **Next answer ID:** A-076
 - **Next run-request ID:** X-010
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
 - 8:30 PM PST Nov 28 LIVE: the human approved the self-learning infrastructure, without extra cloud → T-108 (lane C after T-096 part 1b): BotParams, drills (+ from-heatmap, realism guard), CRN streams, CMA-ES tuner, league, pilot. The T-085 run stays after the bot list. Next T-109.
 - 8:24 PM PST Nov 28 LIVE: human: TOTAL FREEDOM. Set in any state (ground, jump, DIVING); any player sets; any player attacks from anywhere; no locked roles or positions; play comes from synergy. Written into GDD 3.5, T-096 1b (sets in every state incl. diving) / part 3 (no locked roles), and T-101. Don't add role locks.
+- 10:05 PM PST Nov 28 check-in (CI 720–722 green): **T-096 part 2 ACCEPTED** (A, b7f3a9f). **T-090 part 9d measured worse → ships OFF** (B, c732966), A-075: the pin corner → T-104 part 2 glide + lean, then the T-097 board. **Ask the human:** should a jumping block box reach down to the net top (52 of 75 in-span pin kills go under a high box)? A-066 time-balanced shards done (C). B on T-104 part 2 (9:59), C on T-102 (9:58), A on T-109 part 2 (9:55). The human's security question was answered; offered (1) a PROTOCOL untrusted-instructions rule and (2) a C task hardening .claude/settings.json; awaiting yes. Next T-111, R-088, A-076.
 - 9:52 PM PST Nov 28 check-in: **R-087 CLOSED** (C, 89549ad, CI 719; plus the reach() widening). A-066 CI 718 green. C on the time-balanced shards (9:47). A on T-096 part 2 (since 9:23). **B: no commit since the 8:47 9d claim (65 min) → the human was told to look at B's window.** Next T-111, R-088, A-075.
 - 9:48 PM PST Nov 28 LIVE: human: **core-function HUD is in scope** (set / stamina / charge bars, any readout a core mechanic needs); still no menus / currency / shop. Rule of thumb: if it's part of playing volleyball, it's in.
 - 9:46 PM PST Nov 28 LIVE: correction from the human: **Stillpoint stays IN scope** (fix, bots, tuning OK); only the Zone + other abilities are out. ROADMAP / TASKS / A-072 item 3 revised (B looks at the Stillpoint doubling in T-104 part 2); BotParams keeps the Stillpoint params.

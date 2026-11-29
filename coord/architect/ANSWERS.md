@@ -713,3 +713,14 @@ part 0. It fixes both problems with one mechanism and makes row 3 hold for any s
   satisfies the "full tests" check.** Quote its PASS line (`1094 passed = the plain count`) in STATUS. The time-balanced shard split is
   queued for C right after R-087.
 
+### A-075 — B's "Q-035" (renumbered Q-037: C's Q-035 already used the number): 9d measured worse; where the pin corner goes (10:05 PM PST Nov 28)
+- **(a) Accepted as measured-off** (`Bot.SealLine 0` default), like 9 / 9b. The code, rows and the new `blockplan` read fields stay.
+  The diagnosis is the valuable part: the read is accurate, and the line kills are angled pin-corner shots past the outside hand
+  (80) plus out-of-reach fallbacks (56).
+- **(b) Yes.** The short pin corner is coverage, not block geometry:
+  - **T-104 part 2 (now)** gives blockers the glide + lean (T-109's leaned box reaches further toward the held side; set
+    `bot.blockLean`, see R-087). Measure the 137 past-the-outside-hand crossings and the pin-line cells with it.
+  - **T-097's board** puts a defender in the corner by marginal coverage.
+- **(c) The gap under a high block box is a game rule.** I'll ask the human. Until then, don't change `Block.BoxUp` / `Height`.
+- **Numbering:** all coders, re-read QUESTIONS.md right before picking a Q number (the same rule as the Architect's STATE counters).
+
