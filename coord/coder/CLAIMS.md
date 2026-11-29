@@ -138,3 +138,4 @@ T-109 part 1 (block lean: Block.LeanAngle TUNE, TouchMath.blockBox lean roll abo
 T-096 part 2 (set client: hold F / R to charge, release to set, buffered release, charge bar, diving-set input, InputWindows rows, Studio feel Pass) claimed by A @ 2026-11-28 21:23 local
 A-066 (tools/test_all: --fast + --slow --shard k/3 as 4 parallel Lune processes, per-process summary, slowest shard time, coverage = plain run count, row) claimed by C @ 2026-11-28 21:26 local
 R-087 (block lean in the rewound history: RootReport/ActionState side, BotService records side, BlockResolve + feint blockTopY read side at rewound time; rows + mutation) claimed by C @ 2026-11-28 21:36 local
+A-066 follow-up (time-balanced slow shards: greedy by the --times table, deterministic, every test in exactly one shard) claimed by C @ 2026-11-28 21:47 local
