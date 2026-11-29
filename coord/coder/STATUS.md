@@ -11345,7 +11345,7 @@ Lane C item taken while A's lane was empty (R-101's Studio row done at f2e4020) 
   add the read-vs-contact row above to it. Claim released.
 
 
-### A-090 item 2 — DONE @ 52541e1 (the guarded pin drills start from a real serve; 60-match guard: **pinLine PASS** (was REFUSE), **pinCross PASS**, deepCorner unguarded n 5; defenders-at-contact medians within 1 stud for both) (Coder C)
+### A-090 item 2 — DONE @ 9626a93 (52541e1 before the rebase onto A's R-105; check_all and the guard re-run on the rebased tree, below; the guarded pin drills start from a real serve; 60-match guard: **pinLine PASS** (was REFUSE), **pinCross PASS**, deepCorner unguarded n 5; defenders-at-contact medians within 1 stud for both) (Coder C)
 - **The start.** `MatchSim.drill` takes `start.serve = true` (no lead touches): the rally's serve code is pulled out of
   `MatchSim.rally` into `serveStart` (server = `serverIdx[serving]`, the drawn spot behind the baseline, `BotBrain.serveTask` with
   the receivers / serve view, the serve hold) and `serveClock` (the ServeClock fault), and both `rally` and a served drill call
@@ -11388,5 +11388,7 @@ Lane C item taken while A's lane was empty (R-101's Studio row done at f2e4020) 
   the served start costs the tuner no voided runs. It costs about 0.40 s per drill (was ~0.30 s for the constructed start).
 - **For part 6:** pinLine and pinCross are both guarded "pass" drills on this tree, so the pilot can use both. Any later tree change
   makes the cache stale. Run `tools/drill realism=60` before the pilot (about 3 min on 10 workers).
-- **Checks** (52541e1's tree, before the commit): `[check_all] PASS: all 5 checks (302 s); fingerprint cad108d52937`; test_all `PASS
-  1415 passed = the plain count`. stylua / selene / analyze / rojo ok. No Studio rows.
+- **Checks:** on 52541e1, `[check_all] PASS: all 5 checks (302 s); fingerprint cad108d52937`; test_all `PASS 1415 passed = the plain
+  count`. On the rebased 9626a93 (with A's R-105 Timing rows), `[check_all] PASS: all 5 checks (268 s); fingerprint dcd528d47d5c`.
+  The guard was re-run there too (161 s) and gave the same table, digit for digit. **The cache holds dcd528d47d5c.** stylua / selene /
+  analyze / rojo ok. No Studio rows.
