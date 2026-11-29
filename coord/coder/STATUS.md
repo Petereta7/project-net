@@ -8027,3 +8027,52 @@ The pancake dive from the human's clip (§10.7c), offline. Gameplay is unchanged
 - `src/client/Controllers/InputController.luau`: the input-lock banner's full-screen `TextButton` is now `clickSink` (was `sink`, which shadowed the CAS `local function sink()` at line 191). Name of the instance ("Sink") unchanged. Rename only, no behaviour change.
 - **Checks (all re-run after the final edit):** stylua ✅, selene 0 errors / 0 warnings ✅, rojo build ✅, tools/analyze.sh exit 0 ✅, full `lune run tests/run` 1045 / 1045 ✅ (625.9 s). Rebased onto 102aea4 (architect-only files) after the checks.
 - Studio: none needed (lint-only). Claim released. **Next for C:** A-066 `tools/test_all`.
+
+### T-096 part 1b — DONE @ 52bdb6d (Coder C)
+- **Set = camera look × charge speed (GDD 3.5, human 8:12 PM).** `TouchMath.buildSet` with a `charge`: v0 = `setLaunchDirection(aim, look, back)` × `setSpeed(charge)` × power.
+  - `setSpeed` = lerp(`Set.MinSpeed`, `Set.MaxSpeed`, charge), clamped. A tap is charge 0, with no minimum charge.
+  - `setLaunchDirection` = the unit camera look, pitch included. R mirrors the horizontal part and keeps the elevation. A zero / non-finite look falls back to the facing.
+  - There is no clamping, binning, target or snapping. The legacy nil-charge path (bots until part 3) is unchanged.
+- **Removed:** `setApex`, `setTempoFlight`, `setChargeDistance`, `setTravelTime`; `Set.ApexQuick/Medium/High` and `Set.PitchQuick/Medium/High` in Config, TuneList (entries + pairs), the Config.spec signed exception and the old rows.
+  - New `TouchMath.setFlightTime(traj, legacy?)` = the time back down to the contact height, or nil for a level / downward set. It's only for the server log.
+- **Fits (Set feel g 65.6, drag 0.12), TUNE:**
+  - `Set.MinSpeed = 20`: the "1", a tap straight up, rises **2.98 studs** and is back at the hands after 0.602 s, 0 studs sideways.
+  - `Set.MaxSpeed = 51`: full charge at a 45° look gives **36.41 studs** at the contact height in 1.076 s (LongDistance 36.6; exact fit 51.14).
+  - Straight up + full charge gives an apex of 18.67 studs over the setter.
+  - TuneList: MinSpeed 2–60, MaxSpeed 10–120, and the pair MinSpeed ≤ MaxSpeed.
+- **Tempo = timing:**
+  - `TouchMath.setLaunchFor(contact, target, flightTime, power?) -> (look, charge)?` solves the Set ball (drag) through the target at the flight time, as a look + charge for `buildSet`.
+  - It returns nil when the launch needs more than MaxSpeed × power. It also returns nil when the launch needs **less than MinSpeed** (even a tap is faster), and for flight ≤ 0 / NaN. The spec only named the > MaxSpeed case; I added the rest because no look + charge can reproduce those launches.
+  - `Set.TempoQuick / TempoMedium / TempoHigh = 0.45 / 0.8 / 1.3` s are in Config + TuneList. Only the tests use them; part 3 (B) is the bot user.
+- **Sets in every body state (8:24 PM):**
+  - Nothing in TouchService / TouchMath gated a Set by state before. Standing, running and airborne already went through the same path, and there is no setter-only rule anywhere.
+  - Diving, added in TouchService `set`: when `DiveMath.divingSet(t, diveAt, used)` is true (inside an unused dive's hit window), the claimed root may be trusted against the A-025 lunge path. That code is now a shared `lungeRoot` helper; the Dive kind uses it unchanged. The dive is then `MarkDiveTouched`, so its automatic pop can't follow, and the log reads `diving` / `Set dive lunge path`.
+  - The client input for a diving set is left to part 2 (A).
+- **Rows, `tests/SetTempo.spec.luau` (17):**
+  - setSpeed lerp / clamp / monotone;
+  - velocity = look × speed exactly over 7 looks (up, down, below horizontal, unnormalised) × 3 charges × 2 powers;
+  - R mirror;
+  - the "1" (incl. an 85° tap), the full-charge high ball, the 45° long-set fit;
+  - monotone in charge at 5 pitches;
+  - **no snapping**: ±10° yaw / pitch give different landings, along the look's bearing to 1e-3°;
+  - client = server to 1e-6 (raw vs parsed charge);
+  - malformed setCharge;
+  - jump set = the same v0, the path shifted;
+  - every body state (set box hit for standing / running / airborne / a 70°-tilted diving root, the `divingSet` window table, diving set = look × charge);
+  - `setLaunchFor`: round trip ≤ 0.05 studs on 105 of 135 tempo × spot cells (the rest correctly nil); same tempo far = more charge and a flatter look, reaching the far spot itself; out of range → nil (45-stud quick, slower than a tap, flight 0 / NaN, power 0.5);
+  - tempo TUNEs ordered and the old tables gone;
+  - legacy unchanged;
+  - live tuning.
+- **Mutations:**
+  - Binning the look's pitch to 30° steps in `setLaunchDirection` fails 6 rows (exact velocity, long set, monotone, no-snapping, round trip, tempo far).
+  - Clamping the pitch to ±60° also fails 6 rows (incl. the "1").
+- **Checks @ cc19c68 + this diff (= 52bdb6d's tree; the rebase only added architect files):**
+  - `stylua --check src tests` ✅
+  - selene `Results:` / `0 errors` / `0 warnings` / `0 parse errors` ✅
+  - `tools/analyze.sh` exit 0 ✅
+  - rojo build ✅
+  - Full `lune run tests/run`: **1053 / 1054** (507.5 s). The one failure was `ReadMatch.spec` "perf: matchMinMax <= 0.1 ms per read" at 0.126 ms. That is a wall-clock row in B's bot read code, which this diff doesn't touch. It passes 3/3 when re-run alone (0.4 s), so it's load from the 3 coders running at once. **Note for B:** the 0.1 ms bound is tight under parallel load.
+  - CI follow-up for R-085: run 46224202498 @ 0478a26 is green, including the 3 slow-test shards.
+- **Not touched:** BotBrain / BotTeam / BotDriver / MatchSim / BotService (the bots keep the legacy set; `setLaunchFor` + `Set.Tempo*` are part 3's hooks), and the client. `ActionController.fireSet` still sends no `setCharge`; wiring that is part 2 (A).
+- **Studio rows owed (lane A, part 2):** feel Pass (look + charge → apex / travel), standing quick hittable (A-071), a diving set in Studio (server accepts, no pop after), lag 0.1 prediction = server.
+- Claim released. **Next for C:** T-108.
