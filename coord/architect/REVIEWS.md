@@ -58,7 +58,7 @@
   3. R-056's join rule (`root.Position.X < 0` joins team A) must also require being **inside the court** (|z| ≤ halfWidth, |x| ≤
      halfLength + BaselineGap). Otherwise a player parked by the antenna on side A gets pulled into a match. Add a row.
   4. Studio (lane A, light): spawn, respawn, and Bots6 spectate. The character sits by the antenna and isn't added to a team.
-- **Status:** OPEN. Part 1 Coder A (from its next Studio session). **Part 2 claimed by Coder A at 6:05 PM** (lane A was empty while it waits on T-106 part 1; it can also run the Studio row itself). Fine.
+- **Status:** **CLOSED 6:28 PM PST Nov 28** (A, 33fb947). Spawn and respawn now put the player at (0, −34.5), off the sideline by the antenna and facing the court. A spectator on court is moved off with a report Reset and FaceRequest. The R-056 join rule now needs the player inside the play area (10 rows, mutation-checked). Studio: first spawn, 2 respawns, and spectate moved the player within 1 s, 0 humans joined, 0 rejections. Shrinking the SpawnLocation was a good catch. The 2-client join row was added to HUMAN.md. Part 1's harness rule stays as standing practice.
 
 ### R-081 — minor (T-105 part 2 review, cb7c530; class F cost / lifecycle) — a crashed sweep's lease keeps the VM running for up to 3 h
 - **What:** `leaseLive` = the PID is alive **or** the lease was written within 3 h. That's my spec's wording, followed exactly, but the
