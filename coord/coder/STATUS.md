@@ -10721,3 +10721,29 @@ slightly early, and gameplay doesn't change.
 - **Studio (owed row): one Play Solo session, which I started and stopped.** Rojo was synced (Studio's TouchMath / BotService contain `sweepStart`). **Bots6 spectate** with my character parked off court by the antenna and anchored. The human's character was never driven, so no input lock was needed. Glides were rare at the default level (3 in the first ~46 rallies, 0 in one 2-minute chunk). I first tried forcing hitters' aims to the sideline corners (`aimat`, flipped every 0.3 s). That gave 1 glide, because glides only come from in-air re-reads while the ball is still the Set, so a forced aim doesn't provoke them. I then went back to natural aims with Stillpoint auto and lowered the opponents' level (`difficulty` 0.3, then 0) for more re-read noise. Totals over the session (server `stats`): **97 rallies, 144 spikes, `blockGlides` 22, `touch_Block` 25, `blockSuperseded` 1 (R-073's normal path), no `rejected_*` counter at all** (the earlier session had `rejected_stale` 1 on 5 glides). The last 512 log lines held 0 errors, 0 `rejected` / `stale` / `refused` lines and 0 `Contested` lines. **Caveat:** most of the 22 glides came from the level 0 / 0.3 opponents (19 of 22 after I lowered it), and side A stayed at level 1. The touch path is the same at every level; only the re-read noise / delay change.
 - **Checks:** `lune run tools/check_all` → `PASS: all 5 checks (333 s)`. test_all `PASS 1341 passed = the plain count` (fast 1302, slow 12 + 13 + 14). rojo ok. Fingerprint fb51c06028f9. **After the rebase onto C's T-108 part 4b:** `PASS: all 5 checks (223 s)`, test_all `PASS 1356 passed = the plain count`, fingerprint 6ee70b22bfcc.
 - **Next for A:** R-101's 20-serve Studio row once B lands it. Claim released.
+
+### R-090 — FIXED @ 2445bcb (Coder A)
+- **Lane:** a lane B item that B hadn't claimed. It is small and offline, with no Studio row. A's lane is empty while R-101's Studio row waits on B's A-085. B is on A-085 step 1, which is measurement only, so no conflict is expected in the files touched here.
+- **What I found:** there are four places that build a `BotTeam.BlockView`. Two were already box-centred: `blockDefence`'s searched views (`o.spot`) and its plain views (`spot`), because part 1c made spots box centres. The other three passed a **root**:
+  1. `commitDefence`'s at-net fallback (`pos = b.pos`).
+  2. `BotDriver.commitTeam`'s `blocking` (`pos = task.goal`, and `task.goal = blockRoot(spot)`).
+  3. The DecisionParity copy of item 2 in BotService.
+  So the defence's `laneOdds` / `pathBlocked` at commit read the box `BoxSide` studs off. `readSpots` / `readDefence` got centres and were already correct.
+- **Fix:** I made `BlockView.pos` the box centre and documented that on the type.
+  - `BotBrain.blockCentre(root, side)` = `root + netFacing(side) × up × Block.BoxSide`, the inverse of `blockRoot`. At BoxSide 0 it returns the root itself.
+  - `BotBrain.blockView(root, side, top)` builds a view from a root.
+  - The three root producers now call `blockView`. `blockSpan` / `pathBlocked` are unchanged; they now get centres everywhere.
+- **Lean (fix item 2):** views carry no lean. A view is made before the bot picks its in-air lean (T-104 part 2), so the plan only knows the upright box. I did not add a lean field. If one is added later, `blockCentre` is the place to switch to `TouchMath.blockBox(..., lean)`.
+- **One sign differs from the spec:** the shift is **+BoxSide × right.Z**, not −. `TouchMath.blockBox` puts the centre at `root + right × BoxSide`, and the row checks that against the real box.
+- **Rows (`tests/BotHitboxReads.spec`, 3 new):**
+  1. `blockCentre` round-trips through `blockRoot` and equals `TouchMath.blockBox`'s centre Z. Checked on both sides at BoxSide −1.5 / 0.5 / 2, with X and Y kept. At BoxSide 0 it returns the root itself (`rawequal`).
+  2. At BoxSide 0.5, `blockSpan`'s lo and hi move by 0.5 × right.Z on each side. `pathBlocked` flips both ways: a path 0.4 outside the old edge on the shift side becomes blocked, and a path 0.3 inside the old edge on the far side becomes open. At BoxSide 0 the span sits on the root.
+  3. Source lint over the bot files: every `{ pos = …, top = … }` literal uses a spot (`spot` / `o.spot`), and the three root sites go through `blockView`. This lint is what found the BotService parity copy.
+- **Mutations:**
+  - `blockCentre` without the offset: rows 1 and 2 fail.
+  - BotDriver reverted to `pos = task.goal`: row 3 fails.
+  - I restored the tree after each and confirmed 9/9 pass.
+- **Sim hash:** unchanged by construction. At the default BoxSide 0, `blockCentre` returns the same Vector3 (row 1, `rawequal`) and draws no rng. So I did not run a 60 × set sweep; I didn't want to start one next to B's A-085 sweeps.
+- **Checks:** `lune run tools/check_all` → `PASS: all 5 checks (332 s)`. test_all `PASS 1359 passed = the plain count` (fast 1318, slow 12 + 14 + 15). rojo ok. Fingerprint 0e3c0a959793.
+- **Studio:** none (the spec says no Studio row).
+- **Next for A:** R-101's 20-serve Studio row once B lands it. Claim released.
