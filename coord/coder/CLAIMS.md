@@ -131,3 +131,4 @@ T-096 part 1 (set charge + pitch apex: TouchMath.buildSet(charge), ApexByPitch, 
 T-106 part 2 (pancake dive Studio capture: 7 keys straight + each side, live-rig angle table vs §10.7c, hand/foot/pop/bot checks, HUMAN.md feel line) claimed by A @ 2026-11-28 19:54 local
 R-085 (BLOCKER: selene shadowing 'sink' in InputController; rename the banner button clickSink) claimed by C @ 2026-11-28 20:06 local
 T-096 part 1b (set = camera look × charge speed; remove apex / pitch tables; setLaunchFor solver + Tempo TUNEs; sets in every state incl. diving; no snapping rows) claimed by C @ 2026-11-28 20:19 local
+T-108 part 1 (BotParams ranges + refusal, Tune.withOverrides scoped per-team override, pure CMA-ES core + convex-function rows; no bot-file logic) claimed by C @ 2026-11-28 20:36 local
