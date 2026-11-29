@@ -342,10 +342,15 @@ export type DigReach = { best: number?, slack: number, tti: number, flight: numb
 
 type Sample = { t: number, p: Vector3 }
 
--- R-094: a ball a bot may play is on our side (`side` = our court's X sign) and clear of the net plane by its radius
--- (closer, it is touching the net). BotBrain.receiveIntercept and missAudit use this one rule.
+-- R-097: a ball's centre counts as on our side once it is NET_PLAY_EPS past the net plane. Not a TUNE: BallSim.plan's
+-- net is the plane x = 0 judged on the ball centre, so a centre on our side never touches the net.
+BotTeam.NET_PLAY_EPS = 0.05
+
+-- R-094 / R-097: a ball a bot may play has its centre on our side (`side` = our court's X sign), BallSim.plan's
+-- centre-based net rule (R-094's "clear by the ball radius" refused legal feints 0.5-0.8 off the net). The root is
+-- kept off the net separately (BotBrain.netClampRoot / NET_CLEAR). BotBrain.receiveIntercept and missAudit use this rule.
 function BotTeam.netPlayable(p: Vector3, side: number): boolean
-	return p.X * side > Config.Ball.Diameter / 2
+	return p.X * side > BotTeam.NET_PLAY_EPS
 end
 
 -- The low part of a path (from its descent through INTERCEPT_Y to the landing): n + 1 samples.

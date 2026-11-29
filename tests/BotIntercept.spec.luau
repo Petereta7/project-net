@@ -14,11 +14,17 @@
 --   * Bot.ReceiveIntercept 0 ships the old exact point (a TuneList row; the sim hash is checked by the sweep).
 --   * R-094 near-net balls: a feint landing 0.8 stud off the net with 0.9 s of hang is planned for a defender 2-3
 --     studs away, its root >= NET_CLEAR, and the stepped body touches it at 30 / 60 / 144 fps; one landing at 0.3
---     (inside the ball's radius of the net) is refused; the miss audit calls the dropped 0.8 ball reachable and the
---     0.3 one not (BotTeam.netPlayable, the planner's rule); netClampRoot refuses a clamp that loses the box.
+--     is now playable (R-097); the miss audit calls the dropped 0.8 ball reachable (BotTeam.netPlayable, the
+--     planner's rule); netClampRoot refuses a clamp that loses the box.
+--   * R-097 the near-net gate is the ball centre on our side (BotTeam.NET_PLAY_EPS 0.05, BallSim.plan's centre-based
+--     net): a centre within 0.05 of the net is refused (both sides); A's Studio batch offline (x 0.3 / 0.5 / 0.8 / 1.0
+--     x 9 z x 2 defender starts, side B's setter target) is all planned with the root >= NET_CLEAR and touched by the
+--     stepped body at 30 / 60 / 144 fps (no facing-along-net fallback needed); the miss audit counts a dropped 0.5 ball.
 -- Mutation check (run once, reverted): receiveRoot returning the ball's flat point makes the side-ball row fail.
 -- R-094 mutations (run once, reverted): the old ball gate `p.X * side >= 1` in receiveIntercept fails the 0.8 row;
 -- dropping netClampRoot there fails it too (the start at x 0.3); no netPlayable in missAudit fails the audit row.
+-- R-097 mutation (run once, reverted): netPlayable back to R-094's `> Ball.Diameter / 2` fails A's batch row (x 0.5 /
+-- 0.8 refused) and the audit row (0.5 not reachable).
 
 local BallSim = require("../src/shared/BallSim")
 local BotBrain = require("../src/shared/BotBrain")
@@ -461,24 +467,88 @@ return function(test)
 		end
 	)
 
-	test("R-094 a feint 0.3 stud off the net (inside the ball's radius of it) is refused", function()
-		for _, start in { Vector3.new(3, STAND, 1.5), Vector3.new(2.5, STAND, -2) } do
-			local ic = BotBrain.receiveIntercept(
-				feint(0.3, 0, 0.9),
-				start,
-				0,
-				2,
-				SIDE,
-				SETTER,
-				costFrom(start, 100, 0.12)
+	test(
+		"R-097 a ball whose centre stays within NET_PLAY_EPS of the net is refused; the gate is 0 +- 0.05",
+		function()
+			for _, start in
+				{ Vector3.new(3, STAND, 1.5), Vector3.new(2.5, STAND, -2), Vector3.new(2, STAND, 0) }
+			do
+				-- a straight drop 0.03 off the net (the feint helper keeps drifting toward our side below standing height)
+				local drop = lob(Vector3.new(0.03, 13, 0), Vector3.new(0.03, STAND, 0), 0.9)
+				local ic =
+					BotBrain.receiveIntercept(drop, start, 0, 2, SIDE, SETTER, costFrom(start, 100, 0.12))
+				expect.truthy(ic == nil, `start {start}: planned a ball on the net plane`)
+			end
+			local eps = BotTeam.NET_PLAY_EPS
+			expect.near(eps, 0.05, 1e-9)
+			for _, side in { 1, -1 } do
+				expect.equal(BotTeam.netPlayable(Vector3.new(side * (eps + 0.01), STAND, 0), side), true)
+				expect.equal(BotTeam.netPlayable(Vector3.new(side * (eps - 0.01), STAND, 0), side), false)
+				expect.equal(BotTeam.netPlayable(Vector3.new(-side * 2, STAND, 0), side), false)
+				-- R-094's old gate (the ball radius) refused these; the net is centre-based, so they are legal
+				expect.equal(BotTeam.netPlayable(Vector3.new(side * 0.5, STAND, 0), side), true)
+				expect.equal(BotTeam.netPlayable(Vector3.new(side * R, STAND, 0), side), true)
+			end
+			expect.equal(
+				BotBrain.netPlayable(Vector3.new(0.3, STAND, 0), SIDE),
+				BotTeam.netPlayable(Vector3.new(0.3, STAND, 0), SIDE)
 			)
-			expect.truthy(ic == nil, `start {start}: planned a ball in the net`)
 		end
-		expect.equal(BotTeam.netPlayable(Vector3.new(R + 0.01, STAND, 0), SIDE), true)
-		expect.equal(BotTeam.netPlayable(Vector3.new(R, STAND, 0), SIDE), false)
-		expect.equal(BotTeam.netPlayable(Vector3.new(-2, STAND, 0), SIDE), false)
-		expect.equal(BotTeam.netPlayable(Vector3.new(-2, STAND, 0), -SIDE), true)
-	end)
+	)
+
+	-- R-097: A's Studio batch (R-094 row @ 40062a9) offline: a feint from (-2, 13, z) landing at (x, floor, z) in 1.0 s,
+	-- a defender at (2.0, z +- 1.5), passing to side B's real setter target.
+	test(
+		"R-097 A's near-net batch: x 0.3 / 0.5 / 0.8 / 1.0 x 9 z x 2 starts all planned, root >= NET_CLEAR, touched at 30 / 60 / 144 fps",
+		function()
+			local g = Config.Ball.Gravity
+			local floorY = BallSim.floorContactY()
+			local target = BotTeam.setterTarget(SIDE)
+			local planned, cases = 0, 0
+			for _, x in { 0.3, 0.5, 0.8, 1.0 } do
+				for _, z in { -12, -9, -6, -3, 0, 3, 6, 9, 12 } do
+					for _, dz in { 1.5, -1.5 } do
+						local from = Vector3.new(-2, 13, z)
+						local to = Vector3.new(x, floorY, z)
+						local traj =
+							Trajectory.new(from, (to - from) / 1.0 + Vector3.new(0, 0.5 * g, 0), 0, nil, g, 0)
+						local start = Vector3.new(2.0, STAND, z + dz)
+						cases += 1
+						local ic = BotBrain.receiveIntercept(
+							traj,
+							start,
+							0,
+							3,
+							SIDE,
+							target,
+							costFrom(start, 100, 0.12)
+						)
+						expect.truthy(ic ~= nil, `x {x} z {z} start {start}: refused`)
+						local i = ic :: BotBrain.Intercept
+						planned += 1
+						expect.truthy(
+							i.root.X * SIDE >= BotBrain.NET_CLEAR - 1e-6,
+							`x {x} z {z}: root {i.root} closer than NET_CLEAR`
+						)
+						expect.truthy(
+							BotTeam.netPlayable(i.ball, SIDE),
+							`x {x} z {z}: ball {i.ball} not on our side`
+						)
+						for _, fps in { 30, 60, 144 } do
+							local b = newBody(start)
+							b.task = taskOf(i, target)
+							expect.truthy(
+								touches(b, adapter(100), traj, 1 / fps, i.t + 0.3),
+								`fps {fps} x {x} z {z} start {start}: no touch (t {i.t}, root {i.root})`
+							)
+						end
+					end
+				end
+			end
+			expect.equal(cases, 72)
+			expect.equal(planned, 72)
+		end
+	)
 
 	test(
 		"R-094 netClampRoot: moves the root back to NET_CLEAR when the box still holds the ball, else refuses",
@@ -504,21 +574,34 @@ return function(test)
 		end
 	)
 
-	test("R-094 the miss audit: a dropped feint 0.8 off the net is reachable, one 0.3 off is not", function()
-		local function audit(landX: number): BotTeam.Miss
-			local traj = feint(landX, 0, 0.9)
-			local plan = BallSim.plan(traj)
-			local d: BotTeam.AuditDefender = {
-				id = 3,
-				pos = Vector3.new(3, STAND, 1.5),
-				speed = Config.Movement.SprintSpeed,
-				delay = BotBrain.REACTION,
-			}
-			return BotTeam.missAudit(traj, { t = plan.landTime, pos = plan.landPos }, { d }, {}, {}, 1 / 60)
+	test(
+		"R-094 / R-097 the miss audit: dropped feints 0.8 / 0.5 off the net are reachable, one 0.03 off is not",
+		function()
+			local function audit(landX: number, straight: boolean?): BotTeam.Miss
+				local traj = if straight
+					then lob(Vector3.new(landX, 13, 0), Vector3.new(landX, STAND, 0), 0.9)
+					else feint(landX, 0, 0.9)
+				local plan = BallSim.plan(traj)
+				local d: BotTeam.AuditDefender = {
+					id = 3,
+					pos = Vector3.new(3, STAND, 1.5),
+					speed = Config.Movement.SprintSpeed,
+					delay = BotBrain.REACTION,
+				}
+				return BotTeam.missAudit(
+					traj,
+					{ t = plan.landTime, pos = plan.landPos },
+					{ d },
+					{},
+					{},
+					1 / 60
+				)
+			end
+			local near = audit(0.8)
+			expect.equal(near.reachable, true)
+			expect.equal(near.reason, "not_assigned")
+			expect.equal(audit(0.5).reachable, true)
+			expect.equal(audit(0.03, true).reachable, false) -- a straight drop 0.03 off the net
 		end
-		local near = audit(0.8)
-		expect.equal(near.reachable, true)
-		expect.equal(near.reason, "not_assigned")
-		expect.equal(audit(0.3).reachable, false)
-	end)
+	)
 end

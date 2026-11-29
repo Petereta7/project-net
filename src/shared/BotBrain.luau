@@ -861,8 +861,8 @@ function BotBrain.receiveHolds(p: Vector3, root: Vector3, facing: Vector3, margi
 		and math.abs(l.Z) <= half.Z + 1e-9
 end
 
--- R-094: a ball a bot may play is on our side (`side` = our court's X sign) and clear of the net plane by its radius
--- (closer, it is touching the net). The planner's intercept and the miss audit (BotTeam.missAudit) use this one rule.
+-- R-094 / R-097: a ball a bot may play has its centre on our side (`side` = our court's X sign; BotTeam.NET_PLAY_EPS).
+-- The planner's intercept and the miss audit (BotTeam.missAudit) use this one rule.
 function BotBrain.netPlayable(p: Vector3, side: number): boolean
 	return BotTeam.netPlayable(p, side)
 end
@@ -893,7 +893,7 @@ BotBrain.INTERCEPT_STEP = 1 / 60 -- s between the receive intercept's samples of
 -- R-063 fix 1: the earliest receive a bot starting at `from` can make. Samples the ball's descent every
 -- INTERCEPT_STEP from now + REACTION (as the old exact point) to `untilT` or the floor contact; for each in-box-band sample
 -- the nearest root (BotBrain.receiveRoot, facing `target` from the ball as receiveTask does, Bot.ReceiveBoxMargin)
--- on our side (`side`, inside the court + 8; R-094: the ball only clear of the net plane by its radius, the root
+-- on our side (`side`, inside the court + 8; R-097: the ball centre on our side (BotTeam.netPlayable), the root
 -- kept >= NET_CLEAR by BotBrain.netClampRoot). The first whose `costOf(root)` (s from now) is <= t - 0.1 - now
 -- (receiveTask's goalAt) wins. nil = none.
 function BotBrain.receiveIntercept(
