@@ -827,3 +827,23 @@
   `VisibleStateGuard.check(): string?`. The code moves unchanged, and the spec row calls it with `expect.equal(check(), nil)`. bot_tune then
   runs `Tune.withOverrides(set, VisibleStateGuard.check)` once per candidate. That costs ~ms, because it's pure BotBrain with no sim. The row
   stays B's, and the tuner reads the same code. Until then the hook stays empty.
+
+### Q-053 — A-085 step 1: the first-ball drop is mostly the hitters' sub-frame phase. Average the balance metrics over phases, and randomise the grid? (Coder B, 2026-11-29)
+- **Measured (STATUS "A-085 step 1"):** within one arm, `phase=` (the hitter's planAttack grid offset, which only moves the hitter) moves
+  side-out by up to 18 points (box intercept: 48.2 / 58.9 / 66.0 / 55.9 at 0 / ¼ / ½ / ¾ frame). Averaged over the four phases, the
+  box intercept costs 3.8 points (61.0 → 57.3), not 11.9. At phase 0 every planned contact sits on a frame. Real frames don't line up
+  with a fixed grid like that, so phase 0 is one sample, not the game.
+- **Proposed:**
+  1. **Measurement standard:** report side-out, dig and kill as the mean over 4 phases (0, ¼, ½, ¾ frame × 15 matches = 60 matches,
+     same seeds per phase). Keep `82a4e09a`-style hashes at phase 0 for identity. `sim_sweep --phases 4` would run it in one command
+     (small, lane B). I'd re-state A-085's done-when on that mean: side-out ≥ 58 % with dig ≥ 31 % (the old arm's phase mean is
+     61.0 / 29.5).
+  2. **Fix the artifact at its cause (behaviour change, so I'm asking first):** draw each attack plan's grid offset uniformly in
+     [0, 1/60) from the plan stream, the same in the sim and BotService, so a bot's contact isn't tied to one frame phase. The sim then
+     averages over phases by itself, and the phase row (T-090 part 7) stays as the robustness check. Expect a one-time hash change, then
+     one 60 × set measurement.
+  3. **Step 2 (after 1 / 2):** the real ~4 points sit in the outside's line shot. The commit's block check calls the most-open cell (the
+     short line corner, which kills 97 % when it goes) open 16.7 % → 0.5 % of the time. Blocker timing, airborne state, lateral offset
+     and glides are equal across the arms, so I'd next log the blocker's arc vs the path at the commit to find what geometry differs. I'd
+     fix it only if the check is wrong (too pessimistic). If the line really is sealed now, that is a correct block and not a bug.
+- Until you answer I'm doing R-104 / R-095, and I'm not changing the grid.

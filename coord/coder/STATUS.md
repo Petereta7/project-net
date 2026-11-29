@@ -10825,3 +10825,63 @@ slightly early, and gameplay doesn't change.
   note), `test_all: PASS 1364 passed = the plain count`, rojo ok, **PASS all 5**. Fingerprint f86cbc1b88aa.
 - **Next for C:** the Q-052 VisibleStateGuard move → T-108 part 3c → part 5 → part 6 pilot.
 - Studio: none (offline). Claim released.
+
+### A-085 step 1 (first-ball kill diagnosis) — DONE @ 4c0b581 (9bed792 / da0984e before the rebases onto A's R-090, C's R-102 and coordination commits) (recording-only audits + tools/firstball_split; default hash **82a4e09a unchanged**; the 12-point side-out drop is mostly a sub-frame phase artifact, about 4 points are real → Q-053) (Coder B)
+- **What I built (recording only, no play change):** `BotBrain.chooseSet` fills an optional `w.setAudit` (option, hitter, pass error,
+  every option's HitterReady slack and distance). MatchSim records it as `setplan`. It also records a `setcontact` on every bot Set (the
+  setter's teammates, their task goals and speeds), `defMotion` on every `attack` (the defenders' flat speed, airborne flag, task and
+  read role), and the aim commit's `top` (the AimTop cells with margins and the commit's own block-check verdict; BotDriver now passes
+  `covered` + speedPower to `committed`, and BotService ignores both). New `tools/firstball_split` builds the A-085 table.
+  `tools/match_record teamparams=<file>` gives each team its own BotParams (C's T-108 3a scope). It goes into the header and replays.
+  `sim_sweep --arg` now takes a file path.
+- **Table (60 × set, seeds 8500–8559, 60 fps, local, same tree, the receivers' first-ball attacks; 0 invariant fails, 0 rejections):**
+
+  | arm | hash | side-out | first-ball (kill + tool) | kill / tool / stuff / dug | outside share → (kill + tool) | opposite share → (kill + tool) | middle / pipe / off-plan share |
+  |---|---|---|---|---|---|---|---|
+  | `ReceiveIntercept 0` | d741bdb0 | 61.1 % | 57.4 % | 54.5 / 2.9 / 2.3 / 39.6 | 56.6 % → **62.8 %** | 34.4 % → 41.2 % | 0.1 / 2.1 / 6.7 % |
+  | **1 (default)** | **82a4e09a** | 49.2 % | 44.3 % | 39.3 / 5.1 / 2.8 / 52.5 | 46.2 % → **42.1 %** | 47.3 % → 40.8 % | 0.3 / 0.8 / 5.1 % |
+
+  | arm | pass s p50 | set → hit s | pass error p50 | outside slack p50 (< 0) | outside hitter to its goal at the set p50 | running % | contact Y | speed | defenders moving > 1 / airborne at contact | serve → hit s |
+  |---|---|---|---|---|---|---|---|---|---|---|
+  | 0 | 1.25 | 1.02 | 1.20 | 0.31 (0 %) | 3.75 | 6.5 | 16.36 | 137.5 | 2.59 / 0.92 | 3.18 |
+  | 1 | 1.28 | 1.02 | 0.96 | 0.32 (0 %) | 3.88 | 5.4 | 16.37 | 138.0 | 2.70 / 0.91 | 3.18 |
+
+  - **The line that moved most: the outside's first-ball kill, 60.5 → 36.0 % (dug 34.8 → 54.2 %).** The opposite is flat (38.1 / 37.1).
+    The quick share didn't rise (4 → 8 middles in 60 sets). The share moved from outside to opposite, but both kill ~41 % on the new
+    tree, so that move costs < 0.5 point. Every hitter-side timing line is flat: pass time, set time, slack, distance to the spot,
+    running share, contact height, speed. The defenders' state at contact is flat too. So it is not A-085's tempo case or its
+    set-choice case.
+  - **Crossed arm (`teamparams` A = 0, B = 1; hash 55830291):** A's first-ball attacks (old receive) kill + tool **55.6 %**; B's (new)
+    **41.5 %**. The drop follows the **attacking** team's own receive setting, not the defender's dig.
+  - **Where inside the outside:** the short line corner (|X| 12–18 at the hitter's sideline) was 20.8 % of A's outside spikes and
+    killed 97 %. Now it is 2.4 % (kills 92 %). It is the rank-1 cell by margin in 76 % / 81 % of commits. The commit's own block check
+    calls the most-open cell open **16.7 % → 0.5 %** of the time (30 × set), and a picked open cell kills 97 %. Blocker take-off lead
+    (p50 0.11 s), blocker airborne at the commit (all), lateral block offset and glides (none) are the same in both arms. I haven't
+    found what makes the old arm's line open yet.
+- **Then the phase (the measured reason):** `phase=<s>` moves only the hitters' planAttack grid (tc = now + REACTION + 0.2 + phase,
+  step 1/30). At 0 every planned contact sits on a frame. The R-093 read tool shows it: the standing |tc error| p50 is 0.003 s on the old
+  arm vs 0.013 s on the new one. Four phases, 30 × set each (seeds 8500–8529):
+
+  | arm | phase 0 | 1/4 frame | 1/2 frame | 3/4 frame | **mean** | dig (mean) | first-ball clean kill (mean) | pass quality |
+  |---|---|---|---|---|---|---|---|---|
+  | 0 | 60.0 | 56.7 | 69.6 | 57.8 | **61.0 %** | 30.7 / 33.2 / 23.7 / 30.3 (**29.5**) | 51.7 % | 0.66–0.68 |
+  | 1 | 48.2 | 58.9 | 66.0 | 55.9 | **57.3 %** | 36.3 / 31.3 / 27.0 / 32.9 (**31.9**) | 48.2 % | 0.88 |
+
+  - Inside one arm, the hitter's sub-frame phase moves side-out by up to **18 points**, more than the arm effect. Phase 0 is the new
+    arm's **worst** phase. Averaged over the phases, the box intercept costs **3.8 points of side-out (61.0 → 57.3)**, not 11.9.
+    It gains 2.4 points of dig and 0.21 of pass quality. The dig gain is also smaller than phase 0 said (36.3 was partly the phase).
+  - Done-when check (A-085): pass quality 0.88 ✓. Side-out on the phase mean is 3.7 short of "within 3 of 61". Dig is 31.9 vs ≥ 34.
+    So neither exit holds yet. The measured reason is the other way round: phase 0 **understated** the new side-out. It didn't inflate
+    the old one; the old arm's phase 0 is close to its mean.
+- **Q-053:** (1) make the balance metrics (side-out, dig, kill) phase-averaged (4 phases × 15 matches = 60), keeping the hash at
+  phase 0; (2) randomise the planAttack grid offset per plan (sim + game) so the sim stops sitting on one phase (a behaviour change,
+  so I'm asking first); (3) step 2 = the outside's block-checked line shot. Proposals are in the question.
+- **Rows (`tests/FirstBallAudit.spec`, new, 1 fast + 3 slow):** every audit is present and well formed in a 6v6 recording (one
+  `setcontact` per bot Set, 6 `defMotion` entries, `top` with margins and verdicts). Recording on and off end with the same score,
+  rallies and frames. A `teamParams` recording keeps them in the header and replays with 0 mismatches, and a plain header has none.
+  `--arg teamparams=<path>` parses and a bare word is refused. **Mutation (run, reverted):** BotDriver passes nil for `covered`, and
+  the audit row fails.
+- **Checks:** `lune run tools/check_all` ✓ all 5 (235 s; test_all 1328 passed = the plain count) on 9bed792. Re-run on the rebased tree da0984e: ✓ all 5 (352 s); again on 4c0b581: see the commit after this one.
+  60 × set on the final tree: **82a4e09a**, 0 invariant fails, 0 rejections.
+- **Studio:** none (sim diagnosis only).
+- **Next for B (until Q-053 is answered):** R-104 (tape deflection; mine per X-010), then R-095. Claim released.
