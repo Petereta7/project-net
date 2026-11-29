@@ -191,3 +191,8 @@
 - [ ] (Coder A, 2026-11-28, R-082) **Add to the 2-player Bots test above:** you now spawn off court beside the antenna, facing the court. Before
   player 1 presses 4, leave player 2 standing at that spawn spot. Player 2 should **not** join team A (the output shows no slot for them). Then
   walk player 2 onto side A and have them press 4: they should join.
+- [ ] (Coder A, 2026-11-28, T-106 part 2) **Feel check: dive the pancake in Practice and compare it to your clip.** Press Q (the dive) straight
+  ahead and to each side, with a ball on that side. The reach arm and the kick leg should be on the ball's side. The live rig and the
+  Studio captures next to the Architect's reference figure are in `coord/coder/captures/t106-dive-live-vs-reference.png`. Every measured
+  angle is within ±12° of the clip. Tell the Architect what still looks off. The game dive is ~5× faster than the clip because the gameplay
+  timing is unchanged; slowing it would change gameplay, so that is your call.

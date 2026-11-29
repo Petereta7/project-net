@@ -1051,12 +1051,22 @@ local function stepCharacter(st: CharState, isLocal: boolean, now: number, dt: n
 	-- A-068: the dive's kick leg gets the §8 hip-extension exception from KickRise to the recovery start.
 	local kickHip: string? = nil
 	local diveShot = st.diveShot
+	-- T-106 part 2: the Studio harness dive (NetAnimShot "Dive" / "DiveLeft", maybe slowed) gets the same window on its
+	-- own shot clock, so it plays exactly what a real dive plays.
+	local harnessDive = st.oneShot
 	if name == "Dive" and diveShot then
 		kickHip = PoseMath.diveKickHip(
 			now - diveShot.start,
 			diveShot.def.Duration, -- = the total newDiveShot built the keys from
 			ANIM.DivePhases,
 			diveShot.mirror == true
+		)
+	elseif isStudio and harnessDive and (harnessDive.name == "Dive" or harnessDive.name == "DiveLeft") then
+		kickHip = PoseMath.diveKickHip(
+			(now - harnessDive.start) * (harnessDive.speed or 1),
+			harnessDive.def.Duration,
+			ANIM.DivePhases,
+			harnessDive.mirror == true
 		)
 	end
 	pose = PoseMath.clampPose(pose, cocking, kickHip)
@@ -1119,6 +1129,12 @@ local function stepCharacter(st: CharState, isLocal: boolean, now: number, dt: n
 				if st.oneShot then st.oneShot.name else "-",
 				table.concat(parts, " ")
 			)
+		)
+		-- T-106 part 2: the real dive's shot clock this frame (-1 = no dive), so a harness can line frames up with
+		-- the §10.7c key times.
+		st.character:SetAttribute(
+			"NetAnimDiveT",
+			if st.diveShot and name == "Dive" then now - st.diveShot.start else -1
 		)
 	end
 end

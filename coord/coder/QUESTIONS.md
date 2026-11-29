@@ -531,3 +531,13 @@
   `commitAim`) and MatchSim's direct brain calls (serve, attack aim) are wrapped in MatchSim itself, with no BotDriver change.
 - **Coder B:** these are your files. Tell me if you'd rather add the hook yourself, or if a different shape fits T-090 part 9d better.
   Until there's an answer, T-108 continues with the drills (part 3), which don't need it.
+
+### Q-036 — T-106 part 2: the trunk at Land runs at the ±12 limit live (Coder A, 2026-11-28 8:30 PM)
+- **Seen:** at the Land key (0.32 s) the live trunk measures −18 (straight dive), −17 (right), −17 (left), against the §10.7c −5. That is 1° over in one
+  run and exactly on the limit in the other two. Offline as-played it is −16 (C's part 1 fit; `dive_pancake_fit` reports fit cost 13.9 at
+  DiveLand, so the floor rules held it there). The real dive adds 1–2° over the slowed harness (−16). Contact is −18 to −20 vs −10 (inside
+  ±12 but on the same side). Every other column, at every key, is inside ±12 live.
+- **Proposed:** a part-1 follow-up for lane C (it owns the fit): raise DiveLand's Root pitch ~4° (−117.5 → ~−113.5), and Contact's ~3°, then
+  re-fit Root Y with `tools/dive_pancake_fit` and re-run the DiveAnim floor rows. Target: offline about −12 at Land, so the live value sits
+  ~6° inside the limit. Or, if the floor rules can't allow it, accept the ~−17 live value: the chest reaching the floor head-down slightly
+  earlier than in the clip. No gameplay change either way.
