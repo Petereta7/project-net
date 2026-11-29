@@ -8717,6 +8717,7 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
   - Perf: the floater grid is cached per spot + serve tunables and the gains are read once per choice (16 → ~4 ms per choice).
 - **Checks:** stylua ✅, selene ✅ 0/0/0, analyze ✅ (only the old PlaceOwner DeprecatedApi warning), `lune run tools/test_all` ✅ **1133
   passed = the plain count** (fast 39.8 s, slowest shard 162.2 s), rojo build ✅. ShardTimes not refreshed (the 4 new slow rows cost the
-  median until someone runs `tools/shard_times`).
+  median until someone runs `tools/shard_times`). After the rebase onto 055836c (A's T-109 part 2, B's 9d): analyze / rojo ✅,
+  test_all ✅ **1147 passed = the plain count** (slowest shard 166.8 s).
 - **Studio:** none (switch off by default). The Studio look (20 serves spectate) is owed (lane A) after part 2. Claim released.
   **Next for C:** T-102 part 2 if Q-037 is answered yes; meanwhile T-097 part 1 (the pure TeamIntent board).
