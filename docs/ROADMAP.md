@@ -6,7 +6,7 @@
    T-102 → T-085 tuning).
 2. **Lane C queue** in parallel, then the human's order continues with it: functional items only (see TASKS lane C line).
 3. **Animation** is the only presentation work (M6 = animations of the core moves; no VFX, SFX, menus, keybind remap, gamepad / mobile).
-4. **Out of scope (don't plan, don't build):** **every ability** (human 9:42 PM Nov 28: "i dont care about zone or any other abilities i just need the core functions of the game and these ai bots"). That means the Zone, Stillpoint, M5 techniques and the roll system. They stay exactly as built: no fixes, tuning, bot ability logic or tests beyond keeping today's rows green. Never block core work on them; all of M7
+4. **Out of scope (don't plan, don't build):** **every ability** (human 9:42 PM Nov 28: "i dont care about zone or any other abilities i just need the core functions of the game and these ai bots"). That means the Zone, Stillpoint, M5 techniques and the roll system. They stay exactly as built: no fixes, tuning, bot ability logic or tests beyond keeping today's rows green. Never block core work on them; **No menus, UI, currency, shop or codes either** (human 9:44 PM: "no menu no UI no yen no shop none of that"). That means no main / settings / shop menus, no currency of any name, no inventory, no new HUD panels. The existing stamina / charge bars stay as built, because play needs them, and a new charge (like the set) just feeds the existing charge bar; all of M7
    (DataStore, coins, inventory, lobby, matchmaking, ranked); every **anti-exploit / trust-tightening** item (R-045, R-058, R-068, and the
    anti-exploit half of M8); VFX / SFX / UI polish.
 5. **Hardening = "the mechanics work in real play", nothing more:**
