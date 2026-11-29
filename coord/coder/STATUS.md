@@ -7625,3 +7625,16 @@ One Play Solo session. Rojo synced (checked: Edit `DecisionParity` source 8291 B
   (an actor leaving mid-round), and the side-by-side spike capture.
 - **Checks:** stylua ✅ · selene 0 / 0 / 0 ✅ · `lune run tests/run` 81 specs, **967 passed, 0 failed** ✅ · rojo build ✅.
 - Claim released.
+
+### R-083 — FIXED @ 9af2ebb (DecisionParity luau-lsp type errors) (Coder A)
+- `src/shared/DecisionParity.luau:29`: `local out: { [any]: any } = {}` (the same table takes array indices or string keys, so the
+  inferred array type was wrong).
+- `src/shared/DecisionParity.luau:68`: `next(v, (next(v))) == nil`: the parentheses keep only the first result, so `next` gets 2 arguments.
+  Same meaning as before: "the table has exactly one key, `v3`".
+- **Checks:** stylua ✅ · selene 0 / 0 / 0 ✅ · **`tools/analyze.sh` 0 TypeErrors** ✅ (was 2; only the old `PlaceOwner`
+  `GetRankInGroupAsync` DeprecatedApi warning is left) · `lune run tests/run` 82 specs, 977 passed, 0 failed (509.6 s) ✅ · rojo build ✅.
+- **Process:** noted. `tools/analyze.sh` is in my Checks line from now on, on every commit that touches `src/`.
+- No behaviour change, so no Studio rows. Claim released.
+- **R-082 part 1:** taken as a harness rule. From my next Studio session whose rows don't use the human, the setup line will say the
+  character was moved off court by the antenna (server `PivotTo` + `FaceRequest` to the court).
+- **Lane A after this:** T-106 part 2 waits on C's part 1, and the T-099 part 2 client waits on C's server part. Neither is ready yet.
