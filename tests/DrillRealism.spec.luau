@@ -1,0 +1,304 @@
+--!strict
+-- T-108 part 3c (A-087 items 1-2): class-forced drills and the realism guard.
+--   * Paired.newcombe vs A-087's hand values (40 / 100 vs 50 / 100 -> [-23.2, +3.7]; 176 / 200 vs 184 / 200 ->
+--     [-10.0, +2.0] points) and Wilson edge rows;
+--   * DrillRealism.verdicts: a 40 % vs 92 % kill table refuses (with the *Cell variant also at 40 %: comparing the drill
+--     to its own cell variant would pass it), 88 % vs 92 % at n 200 / 200 passes, a class with n 60 is unguarded, only
+--     the forced runs count (classDenied runs are reported, not compared);
+--   * DrillRealism.gate: missing / stale / old-version cache refuses, a "refuse" verdict refuses, "pass" passes, an
+--     "unguarded" verdict / tip / a *Cell drill needs the run file's "unguarded" list; BotTune.validate's key;
+--   * the drills: GUARDED + UNGUARDED = every attack drill; class drills carry inClass, cell drills don't;
+--   * (slow) a class drill whose class is shut plays on and scores (classDenied, not void);
+--   * (slow) the guard's mechanics at a small size (4 matches x 4 rallies, n 42): a forced drill run's own events give
+--     the same class and outcome through Drills.situations as the drill's result; a verdict per guarded drill with the
+--     match n by class; the cache key round-trip.
+--   Mutation (checked by hand, STATUS): the verdict compared against the *Cell runs instead of the matches -> the 92 / 40
+--   row passes (fails here); classDenied scored as void -> the class-shut row fails.
+
+local BotTune = require("./BotTune")
+local DrillRealism = require("./DrillRealism")
+local Drills = require("./Drills")
+local MatchLog = require("../src/shared/MatchLog")
+local MatchSim = require("./MatchSim")
+local Paired = require("./Paired")
+local expect = require("./expect")
+
+local function runs(n: number, kills: number, extra: { [string]: any }?): { DrillRealism.Run }
+	local out = {}
+	for i = 1, n do
+		local r: { [string]: any } = { outcome = if i <= kills then "kill" else "dug", forced = true }
+		for k, v in extra or {} do
+			r[k] = v
+		end
+		table.insert(out, r :: any)
+	end
+	return out
+end
+
+local function sits(shot: string, n: number, kills: number): { DrillRealism.Situation }
+	local out = {}
+	for i = 1, n do
+		table.insert(out, { shot = shot, outcome = if i <= kills then "kill" else "dug", team = "A" })
+	end
+	return out
+end
+
+local function concat(...: { any }): { any }
+	local out = {}
+	for _, l in { ... } do
+		for _, v in l do
+			table.insert(out, v)
+		end
+	end
+	return out
+end
+
+local function passCache(fp: string, verdict: string?): { [string]: any }
+	local v = {}
+	for _, name in Drills.GUARDED do
+		v[name] = { verdict = verdict or "pass", reason = "row" }
+	end
+	return { version = DrillRealism.VERSION, fingerprint = fp, verdicts = v }
+end
+
+return function(test)
+	test("Paired.newcombe matches A-087's hand values; Wilson edges", function()
+		local d, lo, hi = Paired.newcombe(40, 100, 50, 100)
+		expect.near(d * 100, -10, 1e-9, "difference")
+		expect.near(lo * 100, -23.2, 0.05, "40 / 100 vs 50 / 100 lo")
+		expect.near(hi * 100, 3.7, 0.05, "40 / 100 vs 50 / 100 hi")
+		local _, lo2, hi2 = Paired.newcombe(176, 200, 184, 200)
+		expect.near(lo2 * 100, -10.0, 0.05, "176 / 200 vs 184 / 200 lo")
+		expect.near(hi2 * 100, 2.0, 0.05, "176 / 200 vs 184 / 200 hi")
+		local l0, u0 = Paired.wilson(0, 50)
+		expect.equal(l0, 0, "0 / n: lo 0")
+		expect.truthy(u0 > 0 and u0 < 0.1, "0 / 50: hi > 0")
+		local l1, u1 = Paired.wilson(50, 50)
+		expect.equal(u1, 1, "n / n: hi 1")
+		expect.near(l1, 1 - u0, 1e-12, "symmetric")
+		expect.truthy(not pcall(Paired.wilson, 3, 2), "x > n refused")
+	end)
+
+	test(
+		"verdicts: 40 % vs 92 % refuses (cell variant at 40 % too), 88 vs 92 at 200 / 200 passes, n 60 unguarded",
+		function()
+			-- refuse: the drill's kill rate is 40 %, the matches' 92 %; the *Cell variant also plays 40 %
+			local v = DrillRealism.verdicts(sits("pinLine", 200, 184), {
+				pinLine = runs(200, 80),
+				pinLineCell = runs(200, 80),
+			})
+			expect.equal(v.pinLine.verdict, "refuse", v.pinLine.reason)
+			expect.truthy(string.find(v.pinLine.reason, "kill", 1, true) ~= nil, "the kill row is named")
+			expect.near(
+				v.pinLine.rows[1].cell :: number,
+				0.4,
+				1e-12,
+				"the cell variant is shown, not compared"
+			)
+			-- pass: 176 / 200 vs 184 / 200, CI [-10.0, +2.0] reaches +-5
+			local p = DrillRealism.verdicts(sits("pinCross", 200, 184), { pinCross = runs(200, 176) })
+			expect.equal(p.pinCross.verdict, "pass", p.pinCross.reason)
+			expect.near(p.pinCross.rows[1].diff, -4, 1e-9, "point difference")
+			-- too rare
+			local u = DrillRealism.verdicts(sits("deepCorner", 60, 30), { deepCorner = runs(200, 100) })
+			expect.equal(u.deepCorner.verdict, "unguarded", "n 60")
+			expect.equal(u.deepCorner.nMatch, 60, "match n")
+			-- other classes' situations don't count; no drill runs at all = refuse (with enough situations)
+			local mixed =
+				DrillRealism.verdicts(concat(sits("pinLine", 150, 100), sits("pinCross", 30, 3)), {})
+			expect.equal(mixed.pinLine.nMatch, 150, "pinLine n")
+			expect.equal(mixed.pinLine.verdict, "refuse", "no forced runs")
+			expect.equal(mixed.pinCross.verdict, "unguarded", "pinCross n 30")
+		end
+	)
+
+	test("verdicts count only the forced runs; classDenied runs are reported", function()
+		local list = concat(
+			runs(100, 50),
+			runs(40, 40, { forced = false, classDenied = true }), -- all kills, must not count
+			runs(10, 10, { forced = false, outcome = "void" })
+		)
+		local v = DrillRealism.verdicts(sits("pinLine", 100, 50), { pinLine = list :: any })
+		expect.equal(v.pinLine.nDrill, 100, "forced runs only")
+		expect.equal(v.pinLine.denied, 40, "classDenied counted")
+		expect.equal(v.pinLine.runs, 150, "every run")
+		expect.near(v.pinLine.rows[1].drill, 0.5, 1e-12, "kill rate of the forced runs")
+		expect.equal(v.pinLine.verdict, "pass", "50 vs 50")
+		expect.truthy(#DrillRealism.lines(v) > 0, "report lines")
+	end)
+
+	test(
+		"gate: missing / stale / old cache and refuse verdicts refuse; unguarded drills need listing",
+		function()
+			local fp = "abc123"
+			local guarded = { "pinLine", "pinCross" }
+			expect.equal(DrillRealism.gate(guarded, {}, passCache(fp), fp), nil, "fresh pass")
+			expect.truthy(DrillRealism.gate(guarded, {}, nil, fp) ~= nil, "missing cache")
+			expect.truthy(DrillRealism.gate(guarded, {}, passCache("old"), fp) ~= nil, "stale fingerprint")
+			expect.truthy(
+				DrillRealism.gate(guarded, {}, passCache(fp), nil) ~= nil,
+				"no fingerprint (git failed)"
+			)
+			local old = passCache(fp)
+			old.version = DrillRealism.VERSION + 1
+			expect.truthy(DrillRealism.gate(guarded, {}, old, fp) ~= nil, "other cache version")
+			expect.truthy(
+				DrillRealism.gate(guarded, { "pinLine" }, passCache(fp, "refuse"), fp) ~= nil,
+				"refuse can't be listed away"
+			)
+			expect.truthy(
+				DrillRealism.gate(guarded, {}, passCache(fp, "unguarded"), fp) ~= nil,
+				"too rare, not listed"
+			)
+			expect.equal(
+				DrillRealism.gate(guarded, guarded, passCache(fp, "unguarded"), fp),
+				nil,
+				"too rare, listed"
+			)
+			local partial = passCache(fp)
+			partial.verdicts.pinCross = nil
+			expect.truthy(DrillRealism.gate(guarded, {}, partial, fp) ~= nil, "no verdict for a drill")
+			-- statically unguarded: tip and the *Cell drills
+			for _, name in { "tip", "pinLineCell", "pinCrossCell", "deepCornerCell" } do
+				expect.truthy(DrillRealism.gate({ name }, {}, nil, nil) ~= nil, `{name} unlisted`)
+				expect.equal(
+					DrillRealism.gate({ name }, { name }, nil, nil),
+					nil,
+					`{name} listed (no cache needed)`
+				)
+			end
+			-- non-attack drills have no guard
+			expect.equal(
+				DrillRealism.gate({ "receive", "outOfSystem" }, {}, nil, nil),
+				nil,
+				"receive / outOfSystem"
+			)
+		end
+	)
+
+	test("BotTune.validate: the unguarded list", function()
+		local function run(extra: { [string]: any }): { [string]: any }
+			local r: { [string]: any } = {
+				name = "t",
+				seed = 1,
+				params = { "Bot.AimTemperature" },
+				drills = { pinLineCell = 1, receive = 1 },
+				perDrill = 2,
+				heldOut = 2,
+				generations = 1,
+			}
+			for k, v in extra do
+				r[k] = v
+			end
+			return r
+		end
+		local ok = BotTune.validate(run({}))
+		expect.truthy(ok ~= nil and #ok.unguarded == 0, "default empty")
+		local listed = BotTune.validate(run({ unguarded = { "pinLineCell" } }))
+		expect.truthy(listed ~= nil and listed.unguarded[1] == "pinLineCell", "listed")
+		local _, a = BotTune.validate(run({ unguarded = { "pinLine" } }))
+		expect.truthy(a ~= nil, "not one of the run's drills")
+		local _, b = BotTune.validate(run({ unguarded = { "receive" } }))
+		expect.truthy(b ~= nil, "not an attack drill")
+		local _, c = BotTune.validate(run({ unguarded = { "pinLineCell", "pinLineCell" } }))
+		expect.truthy(c ~= nil, "twice")
+		local _, d = BotTune.validate(run({ unguarded = "pinLineCell" }))
+		expect.truthy(d ~= nil, "not a list")
+	end)
+
+	test(
+		"drills: GUARDED + UNGUARDED cover every attack drill; class drills carry inClass, cell drills don't",
+		function()
+			for name in Drills.ATTACK_SHOTS do
+				local g = table.find(Drills.GUARDED, name) ~= nil
+				local u = Drills.UNGUARDED[name] ~= nil
+				expect.truthy(g ~= u, `{name}: exactly one of guarded / unguarded`)
+				expect.truthy(table.find(Drills.LIBRARY, name) ~= nil, `{name} in the library`)
+				local spec = Drills.build(name, 3, 1)
+				local attack = spec.start.attack :: MatchSim.DrillAttack
+				expect.equal(attack.inClass ~= nil, g, `{name} inClass`)
+				expect.equal(spec.shot, Drills.CLASS_OF[name], `{name} class`)
+			end
+			-- the part 3b names keep their keys (the cell names come after the old library)
+			expect.equal(Drills.key("deepCorner", 1), 6 * 100000 + 1, "deepCorner key unchanged")
+		end
+	)
+
+	test("a class drill whose class is shut plays on and scores (classDenied, not void)", function()
+		local played = 0
+		for index = 1, 6 do
+			local spec = Drills.build("pinLine", 5, index)
+			local attack = spec.start.attack :: MatchSim.DrillAttack
+			attack.inClass = function(_c: Vector3, _v: Vector3): boolean
+				return false
+			end
+			local r = Drills.run(spec)
+			if r.classDenied then
+				played += 1
+				expect.equal(r.forced, false, "not forced")
+				expect.truthy(r.outcome ~= "void", `#{index} scored ({r.outcome})`)
+				expect.truthy(r.score == r.score, "a real score")
+			else
+				expect.equal(r.outcome, "void", `#{index}: no pin attack = void`)
+			end
+		end
+		expect.truthy(played >= 4, `{played} / 6 class-shut drills played on`)
+	end, { slow = true })
+
+	test("realism mechanics at a small size: same classifier both ways, verdict table, cache key", function()
+		-- drill side: a forced run's own events classify the same through Drills.situations
+		local drillRuns: { [string]: { DrillRealism.Run } } = {}
+		local checked = 0
+		for _, name in Drills.GUARDED do
+			drillRuns[name] = {}
+			for index = 1, 14 do
+				local r = Drills.run(Drills.build(name, 9, index))
+				table.insert(
+					drillRuns[name],
+					{ outcome = r.outcome, forced = r.forced, classDenied = r.classDenied }
+				)
+				if r.forced and r.outcome ~= "void" then
+					local evs = {}
+					for _, l in r.events do
+						table.insert(evs, MatchLog.decode(l))
+					end
+					for _, s in Drills.situations(evs) do
+						if s.team == "A" then
+							expect.equal(s.shot, Drills.CLASS_OF[name], `{name} #{index} class both ways`)
+							expect.equal(s.outcome, r.outcome, `{name} #{index} outcome both ways`)
+							checked += 1
+							break
+						end
+					end
+				end
+			end
+		end
+		expect.truthy(checked >= 30, `{checked} drill runs cross-checked`)
+		-- match side: 4 small matches
+		local situations: { DrillRealism.Situation } = {}
+		for m = 0, 3 do
+			for _, s in DrillRealism.matchSituations(20 + m, 4) do
+				table.insert(situations, s)
+			end
+		end
+		local v = DrillRealism.verdicts(situations, drillRuns)
+		for _, name in Drills.GUARDED do
+			local n = 0
+			for _, s in situations do
+				if s.shot == Drills.CLASS_OF[name] then
+					n += 1
+				end
+			end
+			expect.equal(v[name].nMatch, n, `{name} match n`)
+			expect.equal(v[name].verdict, "unguarded", `{name}: too few situations at this size`)
+		end
+		-- the cache key: the verdicts round-trip through the gate on the same fingerprint only
+		local cache = { version = DrillRealism.VERSION, fingerprint = "fp1", verdicts = v }
+		expect.equal(
+			DrillRealism.gate(Drills.GUARDED, Drills.GUARDED, cache, "fp1"),
+			nil,
+			"same tree, listed"
+		)
+		expect.truthy(DrillRealism.gate(Drills.GUARDED, Drills.GUARDED, cache, "fp2") ~= nil, "another tree")
+	end, { slow = true })
+end

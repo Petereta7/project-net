@@ -9,12 +9,20 @@
 --
 -- Library v1 (Drills.LIBRARY). Team A attacks by default, team B defends (Drills.build's `attacking` flips it):
 --   pinLine     a good pass to the setter in a pin rotation (Drills.PIN_ROTATIONS); the first attack, if from a pin, is
---               forced down the line (a middle / pipe attack = void)
---   pinCross    the same, forced cross-court (the angle)
---   tip         the same, a feint forced over the block toward the line side
+--               forced to the line CLASS (a middle / pipe attack = void). A-087: the hitter picks the cell itself, the
+--               first of its own BotBrain.targets ranking whose path Drills.shotOf calls pinLine (the same covered-path
+--               skip). No open line cell = classDenied: the hitter keeps its own aim and the drill plays on and scores
+--               (the defence took the line away; voiding it would drop exactly the runs it defended well).
+--   pinCross    the same, the cross-court class (the angle)
+--   tip         a feint forced over the block toward the line side (a fixed target)
 --   receive     a serve forced into one of the receiving team's 6 zones, float or jump (Spec.serve / Spec.zone)
 --   outOfSystem a pass 10-16 studs off the setter's target, nothing forced: the bots choose the set and the attack
---   deepCorner  the pin attack forced into the cross deep corner
+--   deepCorner  the pin attack forced to the cross deep corner class
+--   pinLineCell / pinCrossCell / deepCornerCell  part 3b's forced CELL drills: the attack lands at a drawn point in the
+--               class's box whatever the defence does ("the defence's worst case"), so no realism guard
+-- Realism guard (A-087, tests/DrillRealism): pinLine / pinCross / deepCorner are guarded (Drills.GUARDED): tools/bot_tune
+-- uses them only with a cached "pass" verdict. tip and the *Cell drills are unguarded (Drills.UNGUARDED, with the reason):
+-- a run file must list them in "unguarded".
 -- The blockers are whoever the defence sends up (the drill doesn't force "1 blocker"). No Stillpoint in drills
 -- (Drills.run's stillpointChance 0): its pick would replace the forced attack.
 --
@@ -44,8 +52,46 @@ local Trajectory = require("../src/shared/Trajectory")
 
 local Drills = {}
 
-Drills.LIBRARY = { "pinLine", "pinCross", "tip", "receive", "outOfSystem", "deepCorner" }
-Drills.ATTACK_SHOTS = { pinLine = true, pinCross = true, tip = true, deepCorner = true }
+-- (the *Cell names go last, so the part 3b drills keep their builder streams / CRN keys)
+Drills.LIBRARY = {
+	"pinLine",
+	"pinCross",
+	"tip",
+	"receive",
+	"outOfSystem",
+	"deepCorner",
+	"pinLineCell",
+	"pinCrossCell",
+	"deepCornerCell",
+}
+Drills.ATTACK_SHOTS = {
+	pinLine = true,
+	pinCross = true,
+	tip = true,
+	deepCorner = true,
+	pinLineCell = true,
+	pinCrossCell = true,
+	deepCornerCell = true,
+}
+-- The shot class each attack drill is built to be (Drills.shotOf's names).
+Drills.CLASS_OF = {
+	pinLine = "pinLine",
+	pinCross = "pinCross",
+	tip = "tip",
+	deepCorner = "deepCorner",
+	pinLineCell = "pinLine",
+	pinCrossCell = "pinCross",
+	deepCornerCell = "deepCorner",
+}
+-- A-087: the class-forced drills (forced = the hitter's own pick inside the class) that carry a realism guard.
+Drills.GUARDED = { "pinLine", "pinCross", "deepCorner" }
+-- Attack drills without a realism guard, and why (a run file must list them in "unguarded").
+Drills.UNGUARDED = {
+	tip = "bots never feint in full matches yet (no situations to compare; T-101's shot variety)",
+	pinLineCell = "a forced cell, not the match situation (the defence's worst case)",
+	pinCrossCell = "a forced cell, not the match situation (the defence's worst case)",
+	deepCornerCell = "a forced cell, not the match situation (the defence's worst case)",
+}
 Drills.OUTCOMES = { "kill", "blocked", "dug", "error", "free", "ace", "serve_error", "pass", "void" }
 
 local STAND = BotBrain.STANDING_Y
@@ -74,6 +120,7 @@ export type Result = {
 	score: number,
 	quality: number?, -- receive drills
 	forced: boolean?, -- attack drills with a forced attack: false = out of reach, the bot's own aim was used
+	classDenied: boolean?, -- class drills: no open cell of the class at the contact; played on with the bot's own aim
 	shot: string?, -- the attack's measured shot class (attack drills)
 	winner: string?, -- nil = stopped by the end rule before a point
 	hash: string, -- MatchLog.hash of the drill's event stream (the determinism rows)
@@ -360,10 +407,13 @@ function Drills.build(name: string, seed: number, index: number, attacking: stri
 		return outOfSystem(seed, index, r, team)
 	end
 	assert(Drills.ATTACK_SHOTS[name], `Drills: unknown drill {name}`)
+	local shot = Drills.CLASS_OF[name]
 	local ux, uz = BotBrain.next(r), BotBrain.next(r)
 	local rot = Drills.PIN_ROTATIONS[pick(r, #Drills.PIN_ROTATIONS)]
 	local defRot = pick(r, 6)
-	return Drills.attack({
+	local classForced = table.find(Drills.GUARDED, name) ~= nil
+	local side = sideOf(team)
+	local spec = Drills.attack({
 		name = name,
 		seed = seed,
 		index = index,
@@ -372,14 +422,22 @@ function Drills.build(name: string, seed: number, index: number, attacking: stri
 			if not Drills.isPin(contact) then
 				return nil
 			end
-			return Drills.shotTarget(name, team, math.sign(contact.Z), ux, uz)
+			-- (a class drill: only the situation gate; the sim picks the cell from the hitter's own list)
+			return Drills.shotTarget(shot, team, math.sign(contact.Z), ux, uz)
 		end,
 		feint = name == "tip",
-		shot = name,
+		shot = shot,
 		rotation = rot,
 		defRotation = defRot,
 		r = r,
 	})
+	if classForced then
+		local attack = spec.start.attack :: MatchSim.DrillAttack
+		attack.inClass = function(contact: Vector3, v0: Vector3): boolean
+			return Drills.shotOf(contact, v0, "Spike", side) == shot
+		end
+	end
+	return spec
 end
 
 -- Generated drills ------------------------------------------------------------------------------------------------
@@ -657,7 +715,7 @@ function Drills.run(spec: Spec, o: RunOptions?): Result
 		end
 	end
 	local result = outcome or "error"
-	if start.attack and start.attack.forced ~= true then
+	if start.attack and start.attack.forced ~= true and not start.attack.classDenied then
 		result = "void"
 	end
 	local shot: string? = nil
@@ -681,6 +739,7 @@ function Drills.run(spec: Spec, o: RunOptions?): Result
 		score = Drills.score(spec.name, result, quality),
 		quality = quality,
 		forced = if attack then attack.forced else nil,
+		classDenied = if attack then attack.classDenied else nil,
 		shot = shot,
 		winner = winner,
 		hash = MatchLog.hash(MatchLog.join(sim.events :: { string })),

@@ -110,4 +110,29 @@ function Paired.sequential(diff: (i: number) -> number, opts: SequentialOpts): R
 	}
 end
 
+-- A-087 (T-108 part 3c): the Wilson score interval of a proportion x / n at `z` (default 1.96). Returns (lo, hi).
+function Paired.wilson(x: number, n: number, z: number?): (number, number)
+	assert(n >= 1 and n % 1 == 0, "Paired.wilson: n must be a whole number >= 1")
+	assert(x >= 0 and x <= n and x % 1 == 0, "Paired.wilson: x must be a whole number in 0..n")
+	local zz = z or 1.96
+	local p = x / n
+	local z2 = zz * zz
+	local denom = 1 + z2 / n
+	local centre = (p + z2 / (2 * n)) / denom
+	local half = zz * math.sqrt(p * (1 - p) / n + z2 / (4 * n * n)) / denom
+	return math.max(0, centre - half), math.min(1, centre + half)
+end
+
+-- The 95 % CI of p1 - p2 (x1 / n1 - x2 / n2, two independent samples) by Newcombe's hybrid score method (Newcombe 1998,
+-- method 10: the Wilson limits of each proportion combined). Returns (difference, lo, hi), as proportions.
+function Paired.newcombe(x1: number, n1: number, x2: number, n2: number, z: number?): (number, number, number)
+	local p1, p2 = x1 / n1, x2 / n2
+	local l1, u1 = Paired.wilson(x1, n1, z)
+	local l2, u2 = Paired.wilson(x2, n2, z)
+	local d = p1 - p2
+	local lo = d - math.sqrt((p1 - l1) ^ 2 + (u2 - p2) ^ 2)
+	local hi = d + math.sqrt((u1 - p1) ^ 2 + (p2 - l2) ^ 2)
+	return d, lo, hi
+end
+
 return Paired

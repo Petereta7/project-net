@@ -33,6 +33,9 @@ end
 local BotParams = require("../tests/BotParams")
 local BotTune = require("../tests/BotTune")
 local VisibleStateGuard = require("../tests/VisibleStateGuard")
+local CommitGuard = require("../tests/CommitGuard")
+local DrillRealism = require("../tests/DrillRealism")
+local GuardDeps = require("./GuardDeps")
 
 local function nowMs(): number
 	return DateTime.now().unixTimestampMillis
@@ -335,17 +338,22 @@ local function writeReport(dir: string, st: BotTune.State)
 					if h.disqualify then `  DISQUALIFIED: {h.disqualify}` else ""
 				)
 			)
-			table.insert(lines, "  drill        training  validation  held-out (n, 95 % CI)")
+			table.insert(
+				lines,
+				"  drill        training  validation  held-out (n, 95 % CI)   (* = unguarded: no realism guard, A-087)"
+			)
 			for _, name in BotTune.drillNames(run) do
 				local s = h.perDrill[name]
+				local mark = if table.find(run.unguarded or {}, name) then "*" else " "
 				local tg = champ.trainGains and champ.trainGains[name]
 				local vg = champ.gains and champ.gains[name]
 				if s then
 					table.insert(
 						lines,
 						string.format(
-							"  %-11s  %s   %s     %+.4f (n %d, [%+.4f, %+.4f])",
+							"  %-11s%s %s   %s     %+.4f (n %d, [%+.4f, %+.4f])",
 							name,
+							mark,
 							signed(tg),
 							signed(vg),
 							s.mean,
@@ -358,8 +366,9 @@ local function writeReport(dir: string, st: BotTune.State)
 					table.insert(
 						lines,
 						string.format(
-							"  %-11s  %s   %s     no held-out instance valid for both",
+							"  %-11s%s %s   %s     no held-out instance valid for both",
 							name,
+							mark,
 							signed(tg),
 							signed(vg)
 						)
@@ -445,6 +454,19 @@ if not run then
 	fail(`{runPath}: {why}`)
 end
 local runFile = run :: BotTune.RunFile
+-- A-087: the drills' realism guard (a fresh "pass" for every guarded drill; tip / *Cell / too-rare listed in "unguarded")
+do
+	local cache = if fs.isFile(DrillRealism.CACHE) then readJson(DrillRealism.CACHE) else nil
+	local gateWhy = DrillRealism.gate(
+		BotTune.drillNames(runFile),
+		runFile.unguarded,
+		cache,
+		CommitGuard.currentFingerprint(GuardDeps)
+	)
+	if gateWhy then
+		fail(`{runPath}: {gateWhy}`)
+	end
+end
 local dir = dirOf(runFile.name)
 local st: BotTune.State
 if fs.isFile(`{dir}/state.json`) then

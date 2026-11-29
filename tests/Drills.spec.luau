@@ -306,9 +306,12 @@ return function(test)
 					if r.outcome ~= "void" then
 						valid += 1
 						expect.truthy(r.score >= 0 and r.score <= 1, `{name} score`)
-						if Drills.ATTACK_SHOTS[name] then
+						if Drills.ATTACK_SHOTS[name] and r.classDenied then
+							-- A-087: the class was shut, the hitter kept its own aim and the drill scored
+							expect.equal(r.forced, false, `{name} #{index} classDenied = not forced`)
+						elseif Drills.ATTACK_SHOTS[name] then
 							expect.equal(r.forced, true, `{name} #{index} forced`)
-							expect.equal(r.shot, name, `{name} #{index} lands in its class`)
+							expect.equal(r.shot, Drills.CLASS_OF[name], `{name} #{index} lands in its class`)
 						end
 					end
 					if index == 1 then

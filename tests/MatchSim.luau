@@ -175,12 +175,18 @@ export type DrillLead = {
 -- The drill's forced attack, for one team: its first attack after the start lands at targetFor(contact) (the spike's
 -- direction = TouchMath.buildSpikeTo at the real launch speed; `feint` = a TouchMath.buildFeint toward it). nil from
 -- targetFor (e.g. a middle attack in a pin drill) or an unreachable target = the bot's own aim (forced = false).
+-- A-087 (T-108 part 3c), a class drill sets `inClass` instead: targetFor's non-nil answer then only says "this is the
+-- drill's situation", and the target is the first cell of the hitter's own BotBrain.targets list (its own ranking, the
+-- same defenders view and covered-path skip as BotBrain.attackAim) whose path inClass accepts. No open cell of the
+-- class = the hitter keeps its own aim, forced = false, classDenied = true (the drill plays on and scores).
 export type DrillAttack = {
 	team: string,
 	targetFor: (contact: Vector3) -> Vector3?,
+	inClass: ((contact: Vector3, v0: Vector3) -> boolean)?,
 	feint: boolean?,
 	used: boolean?,
 	forced: boolean?, -- set when the attack happens: true = the drill's target was used
+	classDenied: boolean?, -- set when a class drill's situation came up but no open cell of the class was left
 }
 export type DrillHooks = { attack: DrillAttack? }
 export type DrillStart = {
@@ -1486,7 +1492,29 @@ local function serverSpike(sim: Sim, b: Bot, t: number, gPrev: number): string
 		end
 		traj = TouchMath.buildFeint(ball.traj, t, root.LookVector, target - contact, tops)
 	else
-		if forced and target then
+		if forced and target and forced.inClass then
+			-- A-087: the hitter's own best open cell of the drill's class (pure reads: no stream draws here)
+			local inClass = forced.inClass
+			local list = BotBrain.targets(
+				contact,
+				speedPower,
+				b.side,
+				BotBrain.defenders(view(sim), other(b.team), BotBrain.reaction(level(sim)))
+			)
+			for _, cand in list do
+				if
+					inClass(contact, cand.traj.v0)
+					and (sim.opts.aimIgnoresBlock or not covered(cand.traj, cand.flight))
+				then
+					forced.forced = true
+					aim = cand.traj.v0.Unit
+					break
+				end
+			end
+			if not forced.forced then
+				forced.classDenied = true
+			end
+		elseif forced and target then
 			local path = TouchMath.buildSpikeTo(contact, target, speedPower, b.side)
 			if path then
 				forced.forced = true

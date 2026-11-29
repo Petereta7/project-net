@@ -9,7 +9,9 @@
 --     "phases": 2 (clock phases per fps: 0, 1/(2 fps)), "latency": true (Bot.VirtualLatency on; false = 0),
 --     "missAlpha": 0.05, "rejectTolerance": 0,
 --     "fullMatch": nil | { "every": K, "matches": M, "rallies": R, "heldOut": H },   (part 4b)
---     "validate": 2 x perDrill (validation instances per drill name), "validateEvery": 2 }   (R-102)
+--     "validate": 2 x perDrill (validation instances per drill name), "validateEvery": 2,   (R-102)
+--     "unguarded": [] (A-087: attack drills used without a realism guard; tools/bot_tune refuses tip / *Cell / a
+--     too-rare class unless listed here, and a guarded drill without a fresh "pass" in tests/DrillRealism's cache) }
 --
 -- Who the params play for: the team a drill's score belongs to (BotTune.scoredTeam): the defence for the attack drills
 -- (their score is "the attack didn't score"), the attack for outOfSystem, the receivers for receive. The other team plays
@@ -83,6 +85,7 @@ export type RunFile = {
 	fullMatch: FullMatch?,
 	validate: number, -- R-102: validation instances per drill name (default 2 x perDrill)
 	validateEvery: number, -- R-102: validate the pool every this many generations (default 2) and after the last one
+	unguarded: { string }, -- A-087: the attack drills used without a realism guard (tip, *Cell, a too-rare class)
 }
 
 export type FullMatch = { every: number, matches: number, rallies: number, heldOut: number }
@@ -233,6 +236,7 @@ function BotTune.validate(t: unknown): (RunFile?, string?)
 		fullMatch = true,
 		validate = true,
 		validateEvery = true,
+		unguarded = true,
 	}
 	for k in r do
 		if k == "missTolerance" then
@@ -270,6 +274,24 @@ function BotTune.validate(t: unknown): (RunFile?, string?)
 		end
 		if type(w) ~= "number" or not (w > 0) or w == math.huge then
 			return nil, `drill {name}: the weight must be a number > 0`
+		end
+	end
+	local unguarded: { string } = {}
+	if r.unguarded ~= nil then
+		if type(r.unguarded) ~= "table" then
+			return nil, "unguarded must be a list of drill names"
+		end
+		for _, name in r.unguarded do
+			if type(name) ~= "string" or not r.drills[name] then
+				return nil, `unguarded: {tostring(name)} is not one of the run's drills`
+			end
+			if not Drills.ATTACK_SHOTS[name] then
+				return nil, `unguarded: {name} is not an attack drill (no realism guard applies)`
+			end
+			if table.find(unguarded, name) then
+				return nil, `unguarded: {name} is listed twice`
+			end
+			table.insert(unguarded, name)
 		end
 	end
 	for _, k in { "perDrill", "heldOut", "generations" } do
@@ -354,6 +376,7 @@ function BotTune.validate(t: unknown): (RunFile?, string?)
 		fullMatch = full,
 		validate = r.validate or 2 * r.perDrill,
 		validateEvery = r.validateEvery or 2,
+		unguarded = unguarded,
 	},
 		nil
 end
