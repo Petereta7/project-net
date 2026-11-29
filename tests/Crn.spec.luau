@@ -168,8 +168,9 @@ return function(test)
 		"isolation: a Stillpoint-chance change keeps every serve spot (CRN); one shared rng does not (mutation)",
 		function()
 			local RALLIES = 12
-			local lowOn, simLow = serves(opts(31, 0.1, true), RALLIES)
-			local highOn, simHigh = serves(opts(31, 0.9, true), RALLIES)
+			-- A-077 item 1: seed 33 (was 31; the new attack choice left seed 31 only 3 same-server rallies of 12)
+			local lowOn, simLow = serves(opts(33, 0.1, true), RALLIES)
+			local highOn, simHigh = serves(opts(33, 0.9, true), RALLIES)
 			-- Not vacuous: the two runs really played differently.
 			expect.truthy(
 				(simLow.stats.stillpoints or 0) ~= (simHigh.stats.stillpoints or 0),
@@ -180,8 +181,8 @@ return function(test)
 			expect.equal(differ, 0, `CRN: {differ} of {same} serve spots moved with an unrelated param`)
 
 			-- Mutation: the one shared sim.rng (CRN off). The extra Stillpoint draws shift the later serve spots.
-			local lowOff = serves(opts(31, 0.1, false), RALLIES)
-			local highOff = serves(opts(31, 0.9, false), RALLIES)
+			local lowOff = serves(opts(33, 0.1, false), RALLIES)
+			local highOff = serves(opts(33, 0.9, false), RALLIES)
 			local sameOff, differOff = spotMismatches(lowOff, highOff)
 			expect.truthy(
 				sameOff >= 3 and differOff > 0,

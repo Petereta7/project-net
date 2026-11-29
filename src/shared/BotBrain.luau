@@ -373,7 +373,8 @@ function BotBrain.planAttack(
 	running: boolean,
 	serve: boolean,
 	margin: number?, -- serve: studs the take-off stays behind the baseline (default 0.3)
-	phase: number? -- T-090 part 7: offset of the tc grid (s, MatchSim's half-step robustness row; nil = 0)
+	phase: number?, -- T-090 part 7: offset of the tc grid (s, MatchSim's half-step robustness row; nil = 0)
+	fullSpike: boolean? -- A-077 item 1: a running attack meets the ball only with a full spike charge (as Bot.RunFullSpike 1)
 ): AttackPlan?
 	local s = Config.Spike
 	local step = BotBrain.ATTACK_STEP
@@ -399,7 +400,7 @@ function BotBrain.planAttack(
 				-- the set ~0.23 s up, at ~0.58 charge (median spike 106 vs 140 standing).
 				local minTau = if running
 						and not serve
-						and Tune.get("Bot.RunFullSpike") >= 0.5
+						and (fullSpike or Tune.get("Bot.RunFullSpike") >= 0.5)
 					then math.max(0.12, Tune.get("Spike.ChargeTime"))
 					else 0.12
 				if tau and tau >= minTau then
@@ -476,9 +477,25 @@ function BotBrain.planAttack(
 	return nil
 end
 
--- T-104 part 1: a hitter's attack plan: the standing one and (Bot.RunAttack) the running one, the better by contact
--- height (higher = more open court, the attack aims' value); the running one wins unless it meets the ball more than
--- Bot.RunTie lower, as a human hitter runs in whenever there's room, time and stamina.
+-- A-077 item 1: an attack plan's spike quality: the spike speed at its contact, with the charge held from take-off
+-- (min(1, tau / Spike.ChargeTime), tau = tc - jumpAt), over Spike.MaxSpeed. 1 = a full spike.
+function BotBrain.attackQuality(p: AttackPlan): number
+	return TouchMath.spikeSpeed(TouchMath.spikeCharge(p.tc - p.jumpAt)) / Tune.get("Spike.MaxSpeed")
+end
+
+-- A-077 item 1: whether a running plan beats the standing one. It wins only when its spike quality is at most
+-- Bot.RunSpeedTie below the standing one's AND its contact is at most Bot.RunTie (studs) lower; otherwise standing wins.
+function BotBrain.runBeatsStand(traj: Trajectory.Trajectory, run: AttackPlan, stand: AttackPlan): boolean
+	local yRun = Trajectory.positionAt(traj, run.tc).Y
+	local yStand = Trajectory.positionAt(traj, stand.tc).Y
+	return BotBrain.attackQuality(run) >= BotBrain.attackQuality(stand) - Tune.get("Bot.RunSpeedTie")
+		and yRun >= yStand - Tune.get("Bot.RunTie")
+end
+
+-- T-104 part 1: a hitter's attack plan: the standing one and (Bot.RunAttack) the running one. A human hitter runs in
+-- whenever there's room, time and stamina, so the running one wins ties, but (A-077 item 1) only when it is not a
+-- weaker spike (runBeatsStand). With Bot.RunRetryFull, a running plan that loses that way is searched once more with a
+-- full spike charge (the later contact on the same set), which can still win.
 function BotBrain.planAttackChoice(
 	b: BotView,
 	traj: Trajectory.Trajectory,
@@ -497,9 +514,16 @@ function BotBrain.planAttackChoice(
 	elseif stand == nil then
 		return run
 	end
-	local yRun = Trajectory.positionAt(traj, run.tc).Y
-	local yStand = Trajectory.positionAt(traj, stand.tc).Y
-	return if yRun >= yStand - Tune.get("Bot.RunTie") then run else stand
+	if BotBrain.runBeatsStand(traj, run, stand) then
+		return run
+	end
+	if Tune.get("Bot.RunRetryFull") >= 0.5 and BotBrain.attackQuality(run) < 1 then
+		local full = BotBrain.planAttack(b, traj, now, untilT, facing, true, false, nil, phase, true)
+		if full and BotBrain.runBeatsStand(traj, full, stand) then
+			return full
+		end
+	end
+	return stand
 end
 
 -- A random spike target inside the opponent's court (X sign `targetSide`).

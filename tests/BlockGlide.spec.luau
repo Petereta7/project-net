@@ -520,7 +520,17 @@ return function(test)
 	test(
 		"A-077 item 2: a recorded Block touch carries the lean held at the contact (= the blocker's last logged glide side)",
 		function()
-			local rec = MatchRecord.record({ seed = 8500, fps = 60, difficulty = 1, teamSize = 6 } :: any, 40)
+			-- A-077 item 1: the T-104 part 1 attack choice (bb7a0293's match), so this seed keeps its leaned blocks
+			local rec
+			local savedTie, savedRetry = Tune.get("Bot.RunSpeedTie"), Tune.get("Bot.RunRetryFull")
+			Tune.set("Bot.RunSpeedTie", 0.6)
+			Tune.set("Bot.RunRetryFull", 0)
+			local ok, err = pcall(function()
+				rec = MatchRecord.record({ seed = 8500, fps = 60, difficulty = 1, teamSize = 6 } :: any, 40)
+			end)
+			Tune.set("Bot.RunSpeedTie", savedTie)
+			Tune.set("Bot.RunRetryFull", savedRetry)
+			assert(ok, err)
 			expect.equal(rec.err, nil)
 			local events = MatchRecord.decodeAll(rec.lines)
 			local side: { [number]: number } = {} -- each bot's last glide side this rally

@@ -532,8 +532,30 @@ return function(test)
 			end
 			-- The hitter's planner itself is hidden: a defence that re-runs it (the R-066 oracle) moves with it.
 			local planAttack = BotBrain.planAttack
-			BotBrain.planAttack = function(b, traj, now, untilT, facing, running, serve, margin, phase)
-				return planAttack(b, traj, now, untilT, facing, running, serve, margin, (phase or 0) + 1 / 60)
+			BotBrain.planAttack = function(
+				b,
+				traj,
+				now,
+				untilT,
+				facing,
+				running,
+				serve,
+				margin,
+				phase,
+				fullSpike
+			)
+				return planAttack(
+					b,
+					traj,
+					now,
+					untilT,
+					facing,
+					running,
+					serve,
+					margin,
+					(phase or 0) + 1 / 60,
+					fullSpike
+				)
 			end
 			local ok, got = pcall(function()
 				return dump(BotBrain.assign(world(0, { difficulty = d }), "B", function()

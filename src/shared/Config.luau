@@ -464,6 +464,8 @@ local Config = {
 		RunAttack = 1, -- T-104 part 1 TUNE: 1 = a hitter plans a running take-off too and picks the better one; 0 = standing only (the old play)
 		RunTie = 0.25, -- T-104 part 1 TUNE, studs: the running plan wins unless its contact is more than this below the standing one
 		RunFullSpike = 0, -- T-104 part 2 (A-072.3 / .4) TUNE: 1 = a running attack's contact comes at least Spike.ChargeTime after its take-off (a full spike); 0 = the earliest contact (part 1)
+		RunSpeedTie = 0.05, -- A-077 item 1 TUNE (0..0.6; 0.6 > the widest gap 1 - MinSpeed / MaxSpeed = 0.57, so the gate never binds = the T-104 part 1 choice): the running plan wins only when its spike quality (spike speed at contact / Spike.MaxSpeed, charge held from take-off) is at most this below the standing one's (and Bot.RunTie holds)
+		RunRetryFull = 1, -- A-077 item 1 TUNE (default 1, measured: 60 x set b91d744b vs 956c1ba0 at 0, side-out 60.2 vs 60.1, running 10.1 vs 9.5 %): 1 = a running plan that loses on spike quality is searched again with a full spike charge (its later contact) before standing wins
 		ReadRun = 1, -- T-104 part 1 (R-077 item 3) TUNE: 1 = the reader also models a running take-off from where the hitter can run in; 0 = standing only
 		-- T-104 part 2 (GDD 3.7): the block glide + lean. A blocker in the air chooses stay square / glide + lean left /
 		-- right by how its box covers the read crossing (BotDriver.glideSide), at take-off and on its in-air re-reads

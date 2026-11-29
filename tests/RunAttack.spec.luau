@@ -60,6 +60,14 @@ local function withTune(path: string, value: number, fn: () -> ())
 	end
 end
 
+-- A-077 item 1: Bot.RunSpeedTie at its max (0.6 > 1 - Spike.MinSpeed / Spike.MaxSpeed), so the spike-quality gate never
+-- binds, and Bot.RunRetryFull 0: the choice is T-104 part 1's (by contact height, Bot.RunTie).
+local function heightOnly(fn: () -> ())
+	withTune("Bot.RunSpeedTie", 0.6, function()
+		withTune("Bot.RunRetryFull", 0, fn)
+	end)
+end
+
 local function apexOf(charge: number, running: boolean): number
 	local vy = BotBrain.launchVy(charge, running)
 	return BotBrain.rise(vy, BotBrain.apexTime(vy))
@@ -108,25 +116,29 @@ return function(test)
 	end)
 
 	test("run-up stamina: sprint x RUNUP + jump + charge + spike; below it the hitter stands", function()
-		local st = Config.Stamina
-		expect.near(
-			BotBrain.runupStamina(1),
-			Tune.get("Stamina.SprintCostPerSecond") * BotBrain.RUNUP
-				+ st.JumpCost
-				+ st.JumpChargeCost
-				+ st.SpikeCost,
-			1e-9,
-			"full charge"
-		)
-		local traj = setTo(4, -16)
-		local pos = Vector3.new(-14, STAND, -16)
-		local run = BotBrain.planAttackChoice(hitter(pos, 100), traj, 0, 3, FACING)
-		expect.truthy(
-			run and run.running and run.airRelease == 0,
-			"full stamina: a running plan, released at take-off"
-		)
-		local low = BotBrain.planAttackChoice(hitter(pos, BotBrain.runupStamina(0) - 0.5), traj, 0, 3, FACING)
-		expect.truthy(low and not low.running and low.airRelease == nil, "below the cost: standing")
+		-- A-077 item 1: the running-plan mechanics under the T-104 part 1 (height-only) choice
+		heightOnly(function()
+			local st = Config.Stamina
+			expect.near(
+				BotBrain.runupStamina(1),
+				Tune.get("Stamina.SprintCostPerSecond") * BotBrain.RUNUP
+					+ st.JumpCost
+					+ st.JumpChargeCost
+					+ st.SpikeCost,
+				1e-9,
+				"full charge"
+			)
+			local traj = setTo(4, -16)
+			local pos = Vector3.new(-14, STAND, -16)
+			local run = BotBrain.planAttackChoice(hitter(pos, 100), traj, 0, 3, FACING)
+			expect.truthy(
+				run and run.running and run.airRelease == 0,
+				"full stamina: a running plan, released at take-off"
+			)
+			local low =
+				BotBrain.planAttackChoice(hitter(pos, BotBrain.runupStamina(0) - 0.5), traj, 0, 3, FACING)
+			expect.truthy(low and not low.running and low.airRelease == nil, "below the cost: standing")
+		end)
 	end)
 
 	test(
@@ -245,49 +257,52 @@ return function(test)
 	test(
 		"choice: running with room and time; standing with no room, late, tired or Bot.RunAttack 0",
 		function()
-			local traj = setTo(4, -16)
-			local b = hitter(Vector3.new(-14, STAND, -16), 100)
-			local run = BotBrain.planAttackChoice(b, traj, 0, 3, FACING) :: BotBrain.AttackPlan
-			local stand = BotBrain.planAttack(b, traj, 0, 3, FACING, false, false) :: BotBrain.AttackPlan
-			expect.truthy(run.running, "room and time: runs in")
-			expect.truthy(
-				Trajectory.positionAt(traj, run.tc).Y
-					>= Trajectory.positionAt(traj, stand.tc).Y - Tune.get("Bot.RunTie"),
-				"its contact is not lower than the standing one (beyond the tie)"
-			)
-			expect.truthy(
-				run.goal.X * SIDE > run.takeoff.X * SIDE + 1,
-				"the run-up starts behind the take-off"
-			)
-			expect.near(
-				run.runFrom :: number,
-				run.jumpAt - BotBrain.RUNUP,
-				1e-9,
-				"a RUNUP sprint before take-off"
-			)
-			-- no room: a hitter still at the net has to back off for a run-up; its running contact comes later and lower,
-			-- so it jumps standing, and once the set is close no running plan fits at all
-			local atNet = hitter(Vector3.new(-4, STAND, -16), 100)
-			local nr = BotBrain.planAttack(atNet, traj, 0, 3, FACING, true, false) :: BotBrain.AttackPlan
-			local ns = BotBrain.planAttack(atNet, traj, 0, 3, FACING, false, false) :: BotBrain.AttackPlan
-			expect.truthy(
-				Trajectory.positionAt(traj, nr.tc).Y
-					< Trajectory.positionAt(traj, ns.tc).Y - Tune.get("Bot.RunTie"),
-				"at the net: the running contact is lower"
-			)
-			local c0 = BotBrain.planAttackChoice(atNet, traj, 0, 3, FACING)
-			expect.truthy(c0 and not c0.running, "at the net: standing")
-			expect.equal(
-				BotBrain.planAttack(atNet, traj, 0.25, 3, FACING, true, false),
-				nil,
-				"late: no running plan"
-			)
-			local cl = BotBrain.planAttackChoice(atNet, traj, 0.25, 3, FACING)
-			expect.truthy(cl and not cl.running, "late: standing")
-			withTune("Bot.RunAttack", 0, function()
-				local off = BotBrain.planAttackChoice(b, traj, 0, 3, FACING) :: BotBrain.AttackPlan
-				expect.truthy(not off.running, "RunAttack 0: standing")
-				expect.equal(off.tc, stand.tc, "RunAttack 0 = the old standing plan")
+			-- A-077 item 1: the running-plan mechanics under the T-104 part 1 (height-only) choice
+			heightOnly(function()
+				local traj = setTo(4, -16)
+				local b = hitter(Vector3.new(-14, STAND, -16), 100)
+				local run = BotBrain.planAttackChoice(b, traj, 0, 3, FACING) :: BotBrain.AttackPlan
+				local stand = BotBrain.planAttack(b, traj, 0, 3, FACING, false, false) :: BotBrain.AttackPlan
+				expect.truthy(run.running, "room and time: runs in")
+				expect.truthy(
+					Trajectory.positionAt(traj, run.tc).Y
+						>= Trajectory.positionAt(traj, stand.tc).Y - Tune.get("Bot.RunTie"),
+					"its contact is not lower than the standing one (beyond the tie)"
+				)
+				expect.truthy(
+					run.goal.X * SIDE > run.takeoff.X * SIDE + 1,
+					"the run-up starts behind the take-off"
+				)
+				expect.near(
+					run.runFrom :: number,
+					run.jumpAt - BotBrain.RUNUP,
+					1e-9,
+					"a RUNUP sprint before take-off"
+				)
+				-- no room: a hitter still at the net has to back off for a run-up; its running contact comes later and lower,
+				-- so it jumps standing, and once the set is close no running plan fits at all
+				local atNet = hitter(Vector3.new(-4, STAND, -16), 100)
+				local nr = BotBrain.planAttack(atNet, traj, 0, 3, FACING, true, false) :: BotBrain.AttackPlan
+				local ns = BotBrain.planAttack(atNet, traj, 0, 3, FACING, false, false) :: BotBrain.AttackPlan
+				expect.truthy(
+					Trajectory.positionAt(traj, nr.tc).Y
+						< Trajectory.positionAt(traj, ns.tc).Y - Tune.get("Bot.RunTie"),
+					"at the net: the running contact is lower"
+				)
+				local c0 = BotBrain.planAttackChoice(atNet, traj, 0, 3, FACING)
+				expect.truthy(c0 and not c0.running, "at the net: standing")
+				expect.equal(
+					BotBrain.planAttack(atNet, traj, 0.25, 3, FACING, true, false),
+					nil,
+					"late: no running plan"
+				)
+				local cl = BotBrain.planAttackChoice(atNet, traj, 0.25, 3, FACING)
+				expect.truthy(cl and not cl.running, "late: standing")
+				withTune("Bot.RunAttack", 0, function()
+					local off = BotBrain.planAttackChoice(b, traj, 0, 3, FACING) :: BotBrain.AttackPlan
+					expect.truthy(not off.running, "RunAttack 0: standing")
+					expect.equal(off.tc, stand.tc, "RunAttack 0 = the old standing plan")
+				end)
 			end)
 		end
 	)
@@ -295,30 +310,33 @@ return function(test)
 	test(
 		"read (R-077 item 3): a hitter with room is read running in, earlier and closer to its real plan",
 		function()
-			local errOn, errOff, n = 0, 0, 0
-			for _, z in { -16, -8, 0, 8, 16 } do
-				for _, netX in { 3, 4, 6 } do
-					local traj = setTo(netX, z)
-					local b = hitter(Vector3.new(-14, STAND, z), 100)
-					local plan = BotBrain.planAttackChoice(b, traj, 0, 3, FACING)
-					local tOn = BotBrain.readContact(traj, b, 0, 3, FACING)
-					local tOff: number? = nil
-					withTune("Bot.ReadRun", 0, function()
-						tOff = BotBrain.readContact(traj, b, 0, 3, FACING)
-					end)
-					if plan and plan.running and tOn and tOff then
-						n += 1
-						expect.truthy(
-							tOn <= (tOff :: number) + 1e-9,
-							`z {z} netX {netX}: running read no later`
-						)
-						errOn += math.abs(tOn - plan.tc)
-						errOff += math.abs((tOff :: number) - plan.tc)
+			-- A-077 item 1: the running-plan mechanics under the T-104 part 1 (height-only) choice
+			heightOnly(function()
+				local errOn, errOff, n = 0, 0, 0
+				for _, z in { -16, -8, 0, 8, 16 } do
+					for _, netX in { 3, 4, 6 } do
+						local traj = setTo(netX, z)
+						local b = hitter(Vector3.new(-14, STAND, z), 100)
+						local plan = BotBrain.planAttackChoice(b, traj, 0, 3, FACING)
+						local tOn = BotBrain.readContact(traj, b, 0, 3, FACING)
+						local tOff: number? = nil
+						withTune("Bot.ReadRun", 0, function()
+							tOff = BotBrain.readContact(traj, b, 0, 3, FACING)
+						end)
+						if plan and plan.running and tOn and tOff then
+							n += 1
+							expect.truthy(
+								tOn <= (tOff :: number) + 1e-9,
+								`z {z} netX {netX}: running read no later`
+							)
+							errOn += math.abs(tOn - plan.tc)
+							errOff += math.abs((tOff :: number) - plan.tc)
+						end
 					end
 				end
-			end
-			expect.truthy(n >= 8, `running hitters read: {n}`)
-			expect.truthy(errOn < errOff, `mean |read - plan| on {errOn / n} vs off {errOff / n}`)
+				expect.truthy(n >= 8, `running hitters read: {n}`)
+				expect.truthy(errOn < errOff, `mean |read - plan| on {errOn / n} vs off {errOff / n}`)
+			end)
 		end
 	)
 
@@ -370,6 +388,150 @@ return function(test)
 				early > 0,
 				`off (default): some running plans meet the ball before a full charge ({early}; n on {n})`
 			)
+		end
+	)
+
+	-- A-077 item 1: running vs standing by spike quality.
+	local GRID_Z, GRID_NX, GRID_HX = { -16, -8, 0, 8, 16 }, { 2, 3, 4, 6, 8 }, { -10, -14, -18 }
+	local function eachSet(fn: (traj: Trajectory.Trajectory, b: BotBrain.BotView, tag: string) -> ())
+		for _, z in GRID_Z do
+			for _, netX in GRID_NX do
+				for _, hx in GRID_HX do
+					fn(setTo(netX, z), hitter(Vector3.new(hx, STAND, z), 100), `z {z} netX {netX} hx {hx}`)
+				end
+			end
+		end
+	end
+	local function yAt(traj: Trajectory.Trajectory, p: BotBrain.AttackPlan): number
+		return Trajectory.positionAt(traj, p.tc).Y
+	end
+
+	test("A-077 item 1: attack quality = spikeSpeed(charge held from take-off) / Spike.MaxSpeed", function()
+		local ct = Tune.get("Spike.ChargeTime")
+		local lo, hi = Tune.get("Spike.MinSpeed"), Tune.get("Spike.MaxSpeed")
+		local function q(tau: number): number
+			return BotBrain.attackQuality({ tc = 2 + tau, jumpAt = 2 } :: any)
+		end
+		expect.near(q(0), lo / hi, 1e-9, "contact at take-off: MinSpeed")
+		expect.near(q(ct / 2), (lo + hi) / 2 / hi, 1e-9, "half the charge time")
+		expect.near(q(ct), 1, 1e-9, "a full charge")
+		expect.near(q(ct + 0.3), 1, 1e-9, "capped at 1")
+	end)
+
+	test("A-077 item 1: the choice table (spike-quality gap x contact-height gap)", function()
+		local traj = setTo(4, -16)
+		local ct = Tune.get("Spike.ChargeTime")
+		local lo, hi = Tune.get("Spike.MinSpeed"), Tune.get("Spike.MaxSpeed")
+		local function plan(tc: number, q: number): BotBrain.AttackPlan
+			local tau = (q * hi - lo) / (hi - lo) * ct
+			return { tc = tc, jumpAt = tc - tau } :: any
+		end
+		local tie, hTie = Tune.get("Bot.RunSpeedTie"), Tune.get("Bot.RunTie")
+		expect.near(tie, 0.05, 1e-9, "Bot.RunSpeedTie default (A-077)")
+		expect.equal(Config.Bot.RunRetryFull, 1, "Bot.RunRetryFull ships on (measured, b91d744b)")
+		local tStand = 1.0
+		local quad = { ["run"] = 0, ["q loses"] = 0, ["h loses"] = 0, ["both lose"] = 0 }
+		for _, qGap in { -0.2, -0.0501, -0.0499, 0, 0.05 } do
+			for _, tRun in { 0.6, 0.8, 0.9, 1.0, 1.1, 1.2, 1.4 } do
+				local stand, run = plan(tStand, 0.9), plan(tRun, 0.9 + qGap)
+				local hGap = yAt(traj, run) - yAt(traj, stand)
+				local qOk, hOk = qGap >= -tie, hGap >= -hTie
+				local got = BotBrain.runBeatsStand(traj, run, stand)
+				expect.equal(got, qOk and hOk, `q gap {qGap} height gap {string.format("%.2f", hGap)}`)
+				local key = if qOk and hOk
+					then "run"
+					elseif hOk then "q loses"
+					elseif qOk then "h loses"
+					else "both lose"
+				quad[key] += 1
+			end
+		end
+		for key, n in quad do
+			expect.truthy(n >= 1, `the table covers "{key}" ({n})`)
+		end
+	end)
+
+	test(
+		"A-077 item 1: RunSpeedTie at its max = the T-104 part 1 choice; RunSpeedTie 0 + RunTie at its max = by quality",
+		function()
+			local n = 0
+			heightOnly(function()
+				eachSet(function(traj, b, tag)
+					local stand = BotBrain.planAttack(b, traj, 0, 3, FACING, false, false)
+					local run = BotBrain.planAttack(b, traj, 0, 3, FACING, true, false)
+					local old = if run == nil
+						then stand
+						elseif stand == nil then run
+						elseif yAt(traj, run) >= yAt(traj, stand) - Tune.get("Bot.RunTie") then run
+						else stand
+					local got = BotBrain.planAttackChoice(b, traj, 0, 3, FACING)
+					expect.equal(got and got.tc, old and old.tc, `{tag}: tc`)
+					expect.equal(got and got.running, old and old.running, `{tag}: running`)
+					n += 1
+				end)
+			end)
+			expect.equal(n, #GRID_Z * #GRID_NX * #GRID_HX, "every set")
+			withTune("Bot.RunSpeedTie", 0, function()
+				withTune("Bot.RunTie", 2, function()
+					withTune("Bot.RunRetryFull", 0, function()
+						eachSet(function(traj, b, tag)
+							local stand = BotBrain.planAttack(b, traj, 0, 3, FACING, false, false)
+							local run = BotBrain.planAttack(b, traj, 0, 3, FACING, true, false)
+							local got = BotBrain.planAttackChoice(b, traj, 0, 3, FACING)
+							if run and stand and yAt(traj, run) >= yAt(traj, stand) - 2 then
+								local want = BotBrain.attackQuality(run) >= BotBrain.attackQuality(stand)
+								expect.equal(got and got.running, want, `{tag}: by quality`)
+							end
+						end)
+					end)
+				end)
+			end)
+		end
+	)
+
+	test(
+		"A-077 item 1: default choice never takes a weaker spike; RunRetryFull rescues runs with a full spike",
+		function()
+			local runs, flips = 0, 0
+			eachSet(function(traj, b, tag)
+				local stand = BotBrain.planAttack(b, traj, 0, 3, FACING, false, false) :: BotBrain.AttackPlan
+				local got = BotBrain.planAttackChoice(b, traj, 0, 3, FACING) :: BotBrain.AttackPlan
+				local old: BotBrain.AttackPlan? = nil
+				heightOnly(function()
+					old = BotBrain.planAttackChoice(b, traj, 0, 3, FACING)
+				end)
+				if got.running then
+					runs += 1
+					expect.truthy(
+						BotBrain.attackQuality(got)
+							>= BotBrain.attackQuality(stand) - Tune.get("Bot.RunSpeedTie") - 1e-9,
+						`{tag}: running spike within the tie`
+					)
+				end
+				if old and old.running and not got.running then
+					flips += 1
+				end
+			end)
+			expect.truthy(
+				flips >= 10,
+				`the gate turns weaker running spikes into standing ones ({flips}; runs {runs})`
+			)
+			local rescued = 0
+			withTune("Bot.RunRetryFull", 1, function()
+				eachSet(function(traj, b, tag)
+					local stand =
+						BotBrain.planAttack(b, traj, 0, 3, FACING, false, false) :: BotBrain.AttackPlan
+					local first = BotBrain.planAttack(b, traj, 0, 3, FACING, true, false)
+					local got = BotBrain.planAttackChoice(b, traj, 0, 3, FACING) :: BotBrain.AttackPlan
+					if got.running and first and not BotBrain.runBeatsStand(traj, first, stand) then
+						rescued += 1
+						expect.near(BotBrain.attackQuality(got), 1, 1e-9, `{tag}: the retry is a full spike`)
+						expect.truthy(got.tc > first.tc, `{tag}: met later on the same set`)
+						expect.truthy(BotBrain.runBeatsStand(traj, got, stand), `{tag}: and beats standing`)
+					end
+				end)
+			end)
+			expect.truthy(rescued >= 10, `RunRetryFull 1 rescues running attacks ({rescued})`)
 		end
 	)
 end
