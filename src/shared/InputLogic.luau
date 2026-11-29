@@ -16,7 +16,10 @@
 --                                 still hold the released charge's values
 --   "SpikeCancel"                 landed during the charge (no swing)
 --   "Feint"                       RMB turned the running charge into a feint
---   "Set" | "BackSet"             set press (fire now or arm)
+--   "SetStart"                    T-096 part 2: F / R pressed, the set charge starts (drop an armed set); setBack = R
+--   "SetRelease"                  T-096 part 2: the key that started the charge was released; fire now or arm
+--                                 (setChargeStart / setBack still hold the released charge's values)
+--   "SetCancel"                   T-096 part 2: the dive's hit window closed while charging / armed (no set)
 --   "DiveResume"                  the dive ended; held RMB / LMB count again (T-072)
 --
 -- T-072 fixes (each found by the window harness, see STATUS):
@@ -36,6 +39,14 @@
 --       in the take-off frames started a second ground charge (double jump).
 --   (f) CharacterController: Dive pressed inside our own take-off frames is an air press (queued for Dive.LandBuffer)
 --       instead of a dive while the jump launches (`diveDecision`).
+--
+-- T-096 part 2 (GDD 3.5 set charge, "total freedom"): hold F / R to charge 0 -> 1 over Set.ChargeTime, release to set
+-- (a tap = charge ~0, the low "1"). A second set key while charging is ignored; only the starting key's release sets.
+-- A release outside the set box arms the set for Set.BufferTime (`bufferStep`, the receive / spike buffer rule).
+-- Sets work in every state: on the ground, in the air and **diving** — a set press is accepted while our dive's hit
+-- window is open and unused (`env.diveSetOpen`, DiveMath.divingSet), a charge started before the dive carries into it,
+-- and a running / armed set holds the dive's automatic pop back (`setHoldsDive`): the player chose to set. When the
+-- window closes (recovery) a running charge or armed set is cancelled ("SetCancel").
 
 local TouchMath = require("./TouchMath")
 
@@ -52,7 +63,12 @@ export type Env = {
 	bumpDown: boolean, -- InputController:IsDown("BumpStance")
 	grace: number, -- Spike.TakeoffGrace
 	tossLandBuffer: number, -- Serve.TossLandBuffer (R-033)
+	-- T-096 part 2: our dive's hit window is open and its touch unused (DiveMath.divingSet); nil = false
+	diveSetOpen: boolean?,
 }
+
+-- T-096 part 2: a released set waiting for the ball to enter the set box (os.clock times).
+export type ArmedSet = { expires: number, releasedAt: number, charge: number, back: boolean }
 
 export type State = {
 	spikeCharging: boolean,
@@ -74,6 +90,11 @@ export type State = {
 	wasDiving: boolean, -- T-072 (d)
 	-- R-033 Fix 1: a toss pressed in the air while holding the serve ball (last press wins), fired on touchdown.
 	pendingToss: { kind: "Floater" | "Jump", at: number }?,
+	-- T-096 part 2: the set charge (F / R held), which key started it, and the armed release.
+	setCharging: boolean,
+	setChargeStart: number,
+	setBack: boolean,
+	armedSet: ArmedSet?,
 }
 
 function InputLogic.new(): State
@@ -93,6 +114,10 @@ function InputLogic.new(): State
 		tossRmbHeld = false,
 		wasDiving = false,
 		pendingToss = nil,
+		setCharging = false,
+		setChargeStart = 0,
+		setBack = false,
+		armedSet = nil,
 	}
 end
 
@@ -104,6 +129,44 @@ function InputLogic.reset(s: State)
 	s.jumpReleasedAt = nil
 	s.spikeTakeoffAt = nil
 	s.pendingToss = nil
+	s.armedSet = nil
+end
+
+-- T-096 part 2: the running set charge at os.clock `now` (TouchMath.setCharge of the held time; 0 when none runs).
+function InputLogic.setChargeAt(s: State, now: number): number
+	return if s.setCharging then TouchMath.setCharge(now - s.setChargeStart) else 0
+end
+
+-- T-096 part 2: a set charge runs or a released set is armed. While this is true the dive's automatic pop is held
+-- back (a diving set replaces it, like the server's MarkDiveTouched).
+function InputLogic.setHoldsDive(s: State): boolean
+	return s.setCharging or s.armedSet ~= nil
+end
+
+-- T-096 part 2: arm a released set that missed the box (ActionController, after "SetRelease").
+function InputLogic.armSet(s: State, now: number, charge: number, back: boolean, bufferTime: number)
+	s.armedSet = { expires = now + bufferTime, releasedAt = now, charge = charge, back = back }
+end
+
+-- T-021 / T-096 part 2: one frame of an armed release (receive / set / spike rule). `fraction` = where along this
+-- frame's drawn-ball sweep it entered the box (nil = not in it); the entry time is interpolated over
+-- [max(frameStart, releasedAt), t]. Returns ("fire", enteredAt) when it entered by `expires`, ("expire", nil) once
+-- `t` is past `expires`, else (nil, nil) = keep waiting.
+function InputLogic.bufferStep(
+	releasedAt: number,
+	expires: number,
+	t: number,
+	frameStart: number,
+	fraction: number?
+): (string?, number?)
+	local from = math.max(frameStart, releasedAt)
+	local enteredAt = if fraction then from + (t - from) * fraction else nil
+	if enteredAt and enteredAt <= expires + 1e-9 then
+		return "fire", enteredAt
+	elseif t > expires then
+		return "expire", nil
+	end
+	return nil, nil
 end
 
 -- R-029 / T-072: on the floor but inside our own released jump (the frames between the release and the root leaving
@@ -167,7 +230,8 @@ end
 
 -- An action went down / up (InputController.Changed). Presses during a dive are ignored; releases still clear state.
 function InputLogic.onInput(s: State, action: string, isDown: boolean, env: Env): { string }
-	if isDown and env.diving then
+	local setKey = action == "SetForward" or action == "SetBackward"
+	if isDown and env.diving and not (setKey and env.diveSetOpen) then -- T-096 part 2: diving sets
 		return {}
 	end
 	-- R-033 Fix 1: while holding the serve ball there is no live ball to spike or block, so a toss press in the air
@@ -225,8 +289,19 @@ function InputLogic.onInput(s: State, action: string, isDown: boolean, env: Env)
 		end
 		s.receiveCharging = false
 		return {}
-	elseif (action == "SetForward" or action == "SetBackward") and isDown then
-		return { if action == "SetBackward" then "BackSet" else "Set" }
+	elseif setKey then
+		local back = action == "SetBackward"
+		if isDown then
+			if s.setCharging then
+				return {} -- the other set key while charging: the first key decides
+			end
+			s.setCharging, s.setChargeStart, s.setBack = true, env.now, back
+			s.armedSet = nil -- a new charge replaces an armed release
+			return { "SetStart" }
+		elseif s.setCharging and s.setBack == back then
+			s.setCharging = false
+			return { "SetRelease" }
+		end
 	elseif action == "BumpStance" and isDown and s.spikeCharging then
 		if not s.spikeFeint then
 			s.spikeFeint = true
@@ -254,7 +329,8 @@ function InputLogic.onTakeoff(s: State, at: number, env: Env): { string }
 	return { "SpikeFromTakeoff" }
 end
 
--- T-024: our dive started: every charge and held intent is dropped.
+-- T-024: our dive started: every charge and held intent is dropped, except a set charge / armed set (T-096 part 2:
+-- it carries into the dive's hit window as a diving set; `step` cancels it when the window closes).
 function InputLogic.onDiveStart(s: State)
 	s.receiveCharging = false
 	s.spikeCharging = false
@@ -280,6 +356,11 @@ function InputLogic.step(s: State, env: Env): { string }
 		table.insert(fx, "DiveResume")
 	end
 	s.wasDiving = env.diving
+	if env.diving and not env.diveSetOpen and (s.setCharging or s.armedSet) then -- T-096 part 2
+		s.setCharging = false
+		s.armedSet = nil
+		table.insert(fx, "SetCancel")
+	end
 	local pend = s.pendingToss
 	if pend and not env.holdingServe then -- R-033 Fix 1: the ball was taken away
 		s.pendingToss = nil

@@ -20,6 +20,12 @@
 -- the set box (TouchMath.setSweepHit, swept, no tolerance) fires { kind = "Set", aim, charge = 1, clientTime, setBack },
 -- predicts TouchMath.buildSet (no random error) and fires PoseEvent "Set" / "BackSet". T-021: outside the hitbox the press is armed for Config.Set.BufferTime and fires the moment
 -- the ball enters it (log "[NET] Set buffered ..."); nothing is sent if it never does.
+-- T-096 part 2 (GDD 3.5): F / R are held to charge (TouchMath.setCharge over Set.ChargeTime; GetCharge -> "Set" for the
+-- HUD bar) and the set happens on the release of the key that started it: in the box -> fire { kind = "Set", charge,
+-- setCharge = charge, ... } and predict buildSet with that charge (camera look x charge speed); outside -> armed for
+-- Set.BufferTime (InputLogic.bufferStep, the receive rule). Diving sets: a set press is accepted while our dive's hit
+-- window is open and unused, a charge from before the dive carries into it, a running / armed set holds the automatic
+-- dive pop back (InputLogic.setHoldsDive), and a fired diving set uses the dive up (the server's MarkDiveTouched).
 -- T-019 Spike (GDD 3.6): in the air (not in bump stance), pressing PrimaryHit (LMB) starts a charge 0 -> 1 over
 -- Config.Spike.ChargeTime (GetCharge; BodyAnimator shows the cocking). T-052: LMB pressed on the ground (not in bump
 -- stance, no receive charge) charges nothing and shows nothing, but if it is still held when our charged jump takes off
@@ -149,11 +155,9 @@ local stamina: number = Config.Stamina.Max
 local st = InputLogic.new()
 -- T-021 input buffer: a release / press waiting for the ball to enter the hitbox (os.clock times).
 type ArmedReceive = { expires: number, releasedAt: number, charge: number }
-type ArmedSet = { expires: number, pressedAt: number, back: boolean }
 type ArmedSpike = { expires: number, releasedAt: number, charge: number, feint: boolean }
 type ArmedServe = { expires: number, pressedAt: number, enteredAt: number? } -- A-045.1: enteredAt = sphere entry
 local armedReceive: ArmedReceive? = nil
-local armedSet: ArmedSet? = nil
 local armedSpike: ArmedSpike? = nil
 local armedServe: ArmedServe? = nil -- T-048
 local tossRemote: RemoteEvent
@@ -215,6 +219,7 @@ local function env(): InputLogic.Env
 		bumpDown = InputController:IsDown("BumpStance"),
 		grace = Tune.get("Spike.TakeoffGrace"),
 		tossLandBuffer = Tune.get("Serve.TossLandBuffer"),
+		diveSetOpen = DiveMath.divingSet(GameClock.now(), diveAt, diveFired), -- T-096 part 2
 	}
 end
 
@@ -337,19 +342,24 @@ local function fireReceive(root: BasePart, charge: number, clientTime: number, t
 end
 
 -- Send the set request (the ball is known to be in the hitbox), predict it, play the set.
-local function fireSet(root: BasePart, back: boolean, clientTime: number, timing: number?)
+local function fireSet(root: BasePart, back: boolean, charge: number, clientTime: number, timing: number?)
 	local payload: Types.TouchRequestPayload = {
 		kind = "Set",
 		aim = CameraController:GetAim(), -- T-039: cursor ray when shift lock is off
-		charge = 1,
+		charge = charge,
 		clientTime = clientTime,
 		setBack = back,
 		root = root.CFrame,
+		setCharge = charge, -- T-096 part 2: camera look x lerp(Set.MinSpeed, Set.MaxSpeed, charge)
 	}
 	requestRemote:FireServer(payload)
+	if not diveFired and DiveMath.divingSet(clientTime, diveAt, false) then
+		diveFired = true -- T-096 part 2: a diving set replaces this dive's automatic pop (server MarkDiveTouched)
+		print(string.format("[NET] Diving set %.3f s into the dive", clientTime - (diveAt :: number)))
+	end
 	noteWeakTouch(Config.Stamina.SetCost)
 	local power = TouchMath.predictTouchPower(stamina, Config.Stamina.SetCost, zoneActive())
-	reportRequest(payload.kind, 1, power, timing, clientTime)
+	reportRequest(payload.kind, charge, power, timing, clientTime)
 	local old = BallRenderer:GetTrajectory()
 	if old and payload.clientTime > old.t0 then
 		local predicted = TouchMath.buildSet(
@@ -621,6 +631,9 @@ local function stepDive()
 	if diveFired or not DiveMath.inHitWindow(GameClock.now(), diveAt) then
 		return
 	end
+	if InputLogic.setHoldsDive(st) then
+		return -- T-096 part 2: a set is charging / armed; the diving set replaces the automatic pop
+	end
 	local _, root = getHumanoid()
 	local ballPos = BallRenderer:GetBallPosition()
 	if not root or not ballPos then
@@ -676,20 +689,22 @@ local function releaseReceive()
 	armedReceive = { expires = t + Tune.get("Receive.BufferTime"), releasedAt = t, charge = charge }
 end
 
--- T-018: F / R pressed. No charge. T-021: outside the hitbox the press is armed for Set.BufferTime.
-local function trySet(back: boolean)
+-- T-096 part 2: the set key was released (InputLogic already ended the charge; setChargeStart / setBack still hold
+-- it). In the box -> fire now; otherwise arm for Set.BufferTime (T-021).
+local function releaseSet()
 	local _, root = getHumanoid()
 	if not root then
 		return
 	end
+	local t = GameClock.localNow()
+	local charge = TouchMath.setCharge(t - st.setChargeStart)
+	local back = st.setBack
 	local fraction = setBoxFraction(root)
 	if fraction then
-		armedSet = nil
-		fireSet(root, back, entryServerTime(fraction))
+		fireSet(root, back, charge, entryServerTime(fraction))
 		return
 	end
-	local t = GameClock.localNow()
-	armedSet = { expires = t + Tune.get("Set.BufferTime"), pressedAt = t, back = back }
+	InputLogic.armSet(st, t, charge, back, Tune.get("Set.BufferTime"))
 end
 
 -- T-072: carry out what InputLogic decided (sends, fires / arms, poses, logs).
@@ -729,8 +744,10 @@ local function applyEffects(fx: { string })
 			print("[NET] Spike charge cancelled: landed")
 		elseif e == "Feint" then
 			print("[NET] Spike charge -> Feint")
-		elseif e == "Set" or e == "BackSet" then
-			trySet(e == "BackSet")
+		elseif e == "SetRelease" then
+			releaseSet() -- T-096 part 2
+		elseif e == "SetCancel" then
+			print("[NET] Set cancelled: the dive's hit window closed")
 		elseif e == "DiveResume" then
 			print(
 				string.format(
@@ -853,21 +870,34 @@ local function stepBuffers()
 	stepServe(t, frameStart)
 	stepBlock()
 	stepDive()
-	local s = armedSet
+	local s = st.armedSet
 	if s then
 		local _, root = getHumanoid()
 		if not root then
-			armedSet = nil
-		elseif t > s.expires then
-			armedSet = nil
-			reportWhiff("Set", "Set", s.pressedAt)
+			st.armedSet = nil
 		else
 			local fraction = setBoxFraction(root)
-			if fraction then
-				armedSet = nil
-				local from = math.max(frameStart, s.pressedAt)
-				print(string.format("[NET] Set buffered: fired %.3f s after press", t - s.pressedAt))
-				fireSet(root, s.back, entryServerTime(fraction), from + (t - from) * fraction - s.pressedAt)
+			local verdict, enteredAt = InputLogic.bufferStep(s.releasedAt, s.expires, t, frameStart, fraction)
+			if verdict == "fire" then
+				st.armedSet = nil
+				print(
+					string.format(
+						"[NET] Set buffered: ball entered %.3f s after release (charge %.2f)",
+						(enteredAt :: number) - s.releasedAt,
+						s.charge
+					)
+				)
+				fireSet(
+					root,
+					s.back,
+					s.charge,
+					entryServerTime(fraction :: number),
+					(enteredAt :: number) - s.releasedAt
+				)
+			elseif verdict == "expire" then
+				st.armedSet = nil
+				print(string.format("[NET] Set buffer expired after %.3f s (whiff)", t - s.releasedAt))
+				reportWhiff("Set", "Set", s.releasedAt)
 			end
 		end
 	end
@@ -896,10 +926,9 @@ function ActionController:StartDive(at: number, dir: Vector3)
 	diveDir = dir
 	diveFired = false
 	armedReceive = nil
-	armedSet = nil
 	armedSpike = nil
 	armedServe = nil
-	InputLogic.onDiveStart(st)
+	InputLogic.onDiveStart(st) -- T-096 part 2: keeps a set charge / armed set (diving set)
 end
 
 -- R-040: the server refused our dive (CharacterController already ended the lunge): no dive box, no dive touch; the
@@ -926,8 +955,9 @@ function ActionController:IsDiveBoxActive(): boolean
 end
 
 -- T-044: is a set press armed right now (BodyAnimator holds the "under the ball" pose while it is)?
+-- T-096 part 2: also while the set charge runs (F / R held).
 function ActionController:IsSetArmed(): boolean
-	return armedSet ~= nil
+	return st.armedSet ~= nil or st.setCharging
 end
 
 -- T-021: is a receive release armed right now (HitboxVisualizer pulses the receive box while it is)?
@@ -944,6 +974,9 @@ function ActionController:GetCharge(): (string?, number)
 	end
 	if st.receiveCharging then
 		return "Receive", receiveCharge()
+	end
+	if st.setCharging then
+		return "Set", InputLogic.setChargeAt(st, GameClock.localNow()) -- T-096 part 2
 	end
 	return nil, 0
 end
@@ -1012,7 +1045,6 @@ function ActionController:Start()
 			wasHitter = false
 			InputLogic.reset(st)
 			armedReceive = nil
-			armedSet = nil
 			armedSpike = nil
 			armedServe = nil
 		end
@@ -1035,7 +1067,6 @@ function ActionController:Start()
 	player.CharacterAdded:Connect(function()
 		InputLogic.reset(st)
 		armedReceive = nil
-		armedSet = nil
 		armedSpike = nil
 		armedServe = nil
 		blockLatched = false

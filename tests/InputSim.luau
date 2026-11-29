@@ -21,6 +21,7 @@ Sim.DT = 1 / 60
 Sim.FLOOR_LAG = 2
 Sim.AIR_FRAMES = 55
 Sim.DIVE_FRAMES = 45
+Sim.DIVE_WINDOW_FRAMES = 33 -- T-096 part 2: Dive.Duration 0.35 + HitWindowAfter 0.2 = 0.55 s
 Sim.FREEZE_FRAMES = 120
 Sim.GRACE = 0.15 -- Spike.TakeoffGrace
 Sim.LAND_BUFFER = 0.1 -- Dive.LandBuffer
@@ -39,6 +40,7 @@ function Sim.setFps(fps: number)
 	Sim.FLOOR_LAG = math.max(1, Sim.frames60(2)) -- R-029 measured 2–3 frames at 60
 	Sim.AIR_FRAMES = Sim.frames60(55)
 	Sim.DIVE_FRAMES = Sim.frames60(45)
+	Sim.DIVE_WINDOW_FRAMES = Sim.frames60(33)
 	Sim.FREEZE_FRAMES = Sim.frames60(120) -- T-067 Stillpoint.FreezeTime 2 s
 end
 
@@ -168,6 +170,11 @@ function Sim.run(scn: Scenario): Result
 		return diveStart ~= nil and w < (diveStart :: number) + Sim.DIVE_FRAMES
 	end
 
+	-- T-096 part 2: the dive's hit window (Dive.Duration + HitWindowAfter) is open; the sim's dive touch is never used.
+	local function diveSetOpenAt(w: number): boolean
+		return diveStart ~= nil and w >= diveStart and w <= (diveStart :: number) + Sim.DIVE_WINDOW_FRAMES
+	end
+
 	for f = 0, scn.frames - 1 do
 		local t = wf * Sim.DT
 		local function env(): InputLogic.Env
@@ -181,6 +188,7 @@ function Sim.run(scn: Scenario): Result
 				bumpDown = down.BumpStance == true,
 				grace = Sim.GRACE,
 				tossLandBuffer = Sim.TOSS_LAND_BUFFER,
+				diveSetOpen = diveSetOpenAt(wf), -- T-096 part 2
 			}
 		end
 		local function inside(): boolean

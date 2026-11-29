@@ -23,14 +23,17 @@ function HUDMath.ease(shown: number, target: number, dt: number, rate: number): 
 end
 
 -- Which charge the charge bar shows. `jump` is the jump charge while the jump key is held (nil otherwise);
--- `actionKind` / `actionCharge` come from ActionController:GetCharge ("Receive" | "Spike" | "Feint" | nil).
--- Priority: Spike/Feint > Receive > Jump.
+-- `actionKind` / `actionCharge` come from ActionController:GetCharge ("Receive" | "Spike" | "Feint" | "Set" | nil).
+-- Priority: Spike/Feint > Receive > Set > Jump.
 function HUDMath.pickCharge(jump: number?, actionKind: string?, actionCharge: number): (string?, number)
 	if actionKind == "Spike" or actionKind == "Feint" then
 		return actionKind, actionCharge
 	end
 	if actionKind == "Receive" then
 		return "Receive", actionCharge
+	end
+	if actionKind == "Set" then -- T-096 part 2: F / R held
+		return "Set", actionCharge
 	end
 	if jump ~= nil then
 		return "Jump", jump

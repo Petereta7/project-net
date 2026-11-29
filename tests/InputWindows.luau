@@ -426,11 +426,41 @@ Windows.cases = {
 		judge = function(o, r)
 			local e = Sim.DIVE_FRAMES
 			if o < 0 then
-				return if #Sim.frames(r, "Set") == 0
-					then design("presses are locked during the dive (T-024)")
-					else fail("set during the dive")
+				return if #Sim.frames(r, "SetStart") == 0
+					then design(
+						"presses are locked in the dive's recovery (T-024; T-096 part 2: only its hit window sets)"
+					)
+					else fail("set charge in the dive's recovery")
 			end
-			return onceAt(Sim.frames(r, "Set"), e + o, "set")
+			return onceAt(Sim.frames(r, "SetStart"), e + o, "set charge")
+		end,
+	},
+	{
+		-- T-096 part 2: a set press inside the dive's hit window charges (a diving set); in the recovery it is locked.
+		id = "set_x_divewindow",
+		input = "SetForward press + release",
+		transition = "dive hit window end",
+		scenario = function(o)
+			local w = Sim.DIVE_WINDOW_FRAMES
+			return {
+				frames = Sim.DIVE_FRAMES + D(10),
+				inputs = { press(0, "Dive"), press(w + o, "SetForward"), release(w + o + 1, "SetForward") },
+			}
+		end,
+		judge = function(o, r)
+			local w = Sim.DIVE_WINDOW_FRAMES
+			local starts, releases = Sim.frames(r, "SetStart"), Sim.frames(r, "SetRelease")
+			if o > 0 then
+				if #starts == 0 and #releases == 0 then
+					return design("presses are locked in the dive's recovery (T-024)")
+				end
+				return fail("set charge after the dive's hit window")
+			end
+			local v = onceAt(starts, w + o, "set charge")
+			if v.status ~= "ok" then
+				return v
+			end
+			return onceAt(releases, w + o + 1, "set release")
 		end,
 	},
 	{
