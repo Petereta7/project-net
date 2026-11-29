@@ -70,15 +70,133 @@ export type Air = {
 	-- at `accel`. nil = the input is held the whole flight (hvel kept).
 	hold: number?,
 	accel: number?,
+	-- T-104 part 2: the block glide (GDD 3.7): A / D held from `from` s after take-off (the lean, instant), steering
+	-- toward `target` from `at` = from + Bot.AirInputDelay (the move). Ascending. nil = no glide (the hold / accel
+	-- model above). The first entry of a glided arc with a hold is that release (side 0, target 0).
+	steer: { AirSteer }?,
 }
+
+export type AirSteer = { from: number, at: number, side: number, target: Vector3 }
 
 -- T-104: an arc's flat offset from its take-off root and its flat velocity `tau` s after take-off (JumpMath.carry).
 -- Every reader of a bot's arc (the driver, the sim, BotService, AttackProbe) goes through this.
 function BotDriver.airCarry(
-	air: { hvel: Vector3, hold: number?, accel: number? },
+	air: { hvel: Vector3, hold: number?, accel: number?, steer: { AirSteer }? },
 	tau: number
 ): (Vector3, Vector3)
+	local steer = air.steer
+	if steer then
+		return JumpMath.steer(air.hvel, tau, steer :: any, Tune.get("Bot.AirAccel"))
+	end
 	return JumpMath.carry(air.hvel, tau, air.hold, air.accel)
+end
+
+-- T-104 part 2: the held glide side (-1 / 0 / 1) `tau` s after take-off and since when (tau of its press; nil when
+-- 0): the lean of a block arc. 0 on the ground, before the first press, after the landing, and on a non-block arc.
+function BotDriver.airLeanSince(
+	air: { block: boolean, landAt: number, steer: { AirSteer }? },
+	tau: number
+): (number, number?)
+	local steer = air.steer
+	if not steer or not air.block or tau < 0 or tau >= air.landAt then
+		return 0, nil
+	end
+	local side, since = 0, nil :: number?
+	for _, s in steer do
+		if s.from > tau then
+			break
+		end
+		side, since = s.side, s.from
+	end
+	if side == 0 then
+		return 0, nil
+	end
+	return side, since
+end
+
+function BotDriver.airLean(air: { block: boolean, landAt: number, steer: { AirSteer }? }, tau: number): number
+	return (BotDriver.airLeanSince(air, tau))
+end
+
+-- T-104 part 2: the side the arc's input holds now (its last steer entry, pressed or still on its way).
+local function heldSide(air: Air): number
+	local steer = air.steer
+	return if steer and #steer > 0 then steer[#steer].side else 0
+end
+
+-- T-104 part 2: hold glide side `side` from game time `g` on the block arc `air` of a body facing `facing`: the lean at
+-- once, the move one input frame later toward side x the player's right x Movement.WalkSpeed (the player's air
+-- speed without sprint; part 0's model, so never faster). The target is along the net (Z) only, so the root's X (its
+-- distance to the net plane) never changes. Returns false (no change) when that side is already held.
+function BotDriver.steerAir(air: Air, g: number, side: number, facing: Vector3): boolean
+	if side == heldSide(air) then
+		return false
+	end
+	local list: { AirSteer } = air.steer or {}
+	if not air.steer then
+		local hold = air.hold
+		if hold and air.accel then
+			table.insert(list, { from = hold, at = hold, side = 0, target = Vector3.zero })
+		end
+		air.steer = list
+	end
+	local from = math.max(g - air.t0, 0)
+	local right = facing:Cross(Vector3.yAxis)
+	local along = Vector3.new(0, 0, if right.Z >= 0 then 1 else -1) -- the net's direction on the player's right
+	table.insert(list, {
+		from = from,
+		at = from + Tune.get("Bot.AirInputDelay"),
+		side = side,
+		target = along * (side * Tune.get("Movement.WalkSpeed")),
+	})
+	return true
+end
+
+-- T-104 part 2: how well a block box covers the point `c` (studs; the smaller of its in-box margins across the
+-- width and the height in the box's own frame, > 0 = inside, the ball's radius not counted). `lean` = the held side.
+function BotDriver.boxMargin(root: Vector3, facing: Vector3, lean: number, c: Vector3, mult: number): number
+	local box, size = TouchMath.blockBox(CFrame.lookAt(root, root + facing), mult, lean)
+	local l = box:PointToObjectSpace(c)
+	return math.min(size.X / 2 - math.abs(l.X), size.Y / 2 - math.abs(l.Y))
+end
+
+-- T-104 part 2: the glide choice of a blocker in the air at `g` (GDD 3.7, a situational choice): for each of stay
+-- square (0), glide + lean left (-1) and right (+1), held from now to the read crossing `crossAt`, the box margin
+-- (boxMargin) of the read crossing point `cross` at that time. Square while its margin is at least Bot.GlideKeep;
+-- else the side whose margin beats square's by more than Bot.GlideGain (ties: the side held now, then -1). Returns
+-- (side, margin of square, of -1, of +1); side nil = no decision (the crossing is past or after the landing).
+function BotDriver.glideSide(
+	air: Air,
+	facing: Vector3,
+	g: number,
+	cross: Vector3,
+	crossAt: number,
+	mult: number
+): (number?, number, number, number)
+	local tau = crossAt - air.t0
+	if crossAt <= g or tau >= air.landAt then
+		return nil, 0, 0, 0
+	end
+	local margins: { [number]: number } = {}
+	for _, side in { 0, -1, 1 } do
+		local copy = table.clone(air)
+		copy.steer = if air.steer then table.clone(air.steer :: { AirSteer }) else nil
+		BotDriver.steerAir(copy, g, side, facing)
+		margins[side] = BotDriver.boxMargin(BotDriver.airRoot(copy, tau), facing, side, cross, mult)
+	end
+	local m0, mL, mR = margins[0], margins[-1], margins[1]
+	if m0 >= Tune.get("Bot.GlideKeep") then
+		return 0, m0, mL, mR
+	end
+	local gain = Tune.get("Bot.GlideGain")
+	local held = heldSide(air)
+	local best, bestM = 0, m0 + gain
+	for _, side in { held, -1, 1 } do
+		if side ~= 0 and margins[side] > bestM then
+			best, bestM = side, margins[side]
+		end
+	end
+	return best, m0, mL, mR
 end
 
 -- T-104: the root `tau` s after take-off (clamped to the flight; on the floor once landed).
@@ -90,6 +208,7 @@ function BotDriver.airRoot(
 		landAt: number,
 		hold: number?,
 		accel: number?,
+		steer: { AirSteer }?,
 	},
 	tau: number
 ): Vector3
@@ -361,6 +480,14 @@ local function stepGround(b: Body, a: Adapter, gPrev: number, g: number)
 			task.kind == "attack" or task.kind == "jumpserve",
 			task.airRelease
 		)
+		-- T-104 part 2: the plan's glide choice at take-off (its read crossing; no new read, so no delay)
+		local cross, crossAt = task.blockCross, task.crossAt
+		if air.block and cross and crossAt and Tune.get("Bot.BlockGlide") >= 0.5 then
+			local side = BotDriver.glideSide(air, b.facing, jumpAt, cross, crossAt, 1)
+			if side then
+				BotDriver.steerAir(air, jumpAt, side, b.facing)
+			end
+		end
 		stepAir(b, a, air, g) -- the rest of the frame on the arc
 	elseif diveAt then
 		task.diveAt = nil
@@ -698,19 +825,32 @@ export type ReaimAdapter = {
 	world: (team: string) -> BotBrain.World, -- the planner's world now (the live ball)
 	level: (team: string) -> number, -- `team`'s difficulty
 	reaimed: (id: number, fromZ: number, toZ: number) -> (), -- after a blocker's goal moved
+	glided: ((id: number, side: number) -> ())?, -- T-104 part 2: after a blocker in the air changed its glide side
 }
 
 -- The re-aim's memory: the ball it reads, the next read time, when each opponent was first seen in the air on it, and
 -- each blocker's re-reads still on their way to its feet ({ at, z }, in order).
+-- T-104 part 2: `airNextAt` / `airQueue` = the same for the blockers already in the air (the glide's re-reads: the
+-- read crossing and its time).
 export type ReaimState = {
 	key: any?,
 	nextAt: number,
 	seen: { [number]: number },
 	queue: { [number]: { { at: number, z: number } } },
+	airNextAt: number,
+	airQueue: { [number]: { { at: number, cross: Vector3, crossAt: number } } },
 }
 
 function BotDriver.newReaimState(): ReaimState
-	return { key = nil, nextAt = 0, seen = {}, queue = {} }
+	return { key = nil, nextAt = 0, seen = {}, queue = {}, airNextAt = 0, airQueue = {} }
+end
+
+-- T-104 part 2: the in-air read's error along the net (studs) for body `id` at game time `g`, uniform in
+-- +- Bot.GlideNoise x (2 - d): a fixed hash of (id, g), so a run is repeatable and the sim and the game draw alike.
+function BotDriver.glideNoise(id: number, g: number, d: number): number
+	local x = math.sin(id * 12.9898 + g * 78.233) * 43758.5453
+	local u = x - math.floor(x)
+	return (2 * u - 1) * Tune.get("Bot.GlideNoise") * (2 - math.clamp(d, 0, 1))
 end
 
 -- The bodies of `mine` that can still move their block spot: a live block task with its take-off still to come, on
@@ -730,6 +870,21 @@ local function reaimable(mine: { [number]: Body }): { Blocker }
 			and b.dive == nil
 			and b.chargeFrom == nil
 		then
+			table.insert(out, { id = id, b = b })
+		end
+	end
+	table.sort(out, function(x, y)
+		return x.id < y.id
+	end)
+	return out
+end
+
+-- T-104 part 2: the bodies of `mine` gliding a block: in the air on a block arc, not passive. Sorted by id.
+local function gliders(mine: { [number]: Body }): { Blocker }
+	local out: { Blocker } = {}
+	for id, b in mine do
+		local air = b.air
+		if air and air.block and not b.passive then
 			table.insert(out, { id = id, b = b })
 		end
 	end
@@ -779,18 +934,114 @@ end
 -- arrived re-read: its goal moves along the net (Z) toward it, only as far as Movement.SprintSpeed covers by its charge
 -- start, and only if it moves at least Bot.BlockReaimMin. The take-off time, charge and the goal's X stay the plan's.
 -- Returns how many goals moved.
+-- When each opponent of `team` was first seen in the air on this ball (the re-read's speed of the hitter's jump).
+local function markSeen(st: ReaimState, w: BotBrain.World, team: string, g: number)
+	for _, o in w.bots do
+		if o.team ~= team and o.airborne and st.seen[o.id] == nil then
+			st.seen[o.id] = g
+		end
+	end
+end
+
+-- T-104 part 2: the in-air half of the re-read (Bot.BlockGlide): every Bot.GlideReadEvery (x the level slow-down of
+-- BotBrain.reaimEvery) the team re-reads the visible attack (BotBrain.blockReread) and queues its crossing, +- the
+-- read error (glideNoise), for each blocker in the air; it reaches the blocker BotBrain.reaimDelay(level) later. Each
+-- blocker then makes its glide choice (glideSide) on its latest arrived read, except that it stays square while a
+-- mate's box in the air already covers that crossing (a double block keeps its two spots). Returns how many blockers
+-- changed their side.
+local function airReaim(a: ReaimAdapter, st: ReaimState, g: number, team: string): number
+	local list = gliders(a.team(team))
+	if #list == 0 then
+		return 0
+	end
+	local lvl = a.level(team)
+	if g >= st.airNextAt then
+		st.airNextAt = g
+			+ Tune.get("Bot.GlideReadEvery")
+				* (1 + (1 - math.clamp(lvl, 0, 1)) * Config.Bot.BlockReaimSlow)
+		local w = a.world(team)
+		markSeen(st, w, team, g)
+		local bp = BotBrain.blockReread(w, team, function(id: number): number
+			return st.seen[id] or g
+		end)
+		if bp then
+			local at = g + BotBrain.reaimDelay(lvl)
+			for _, k in list do
+				local c = bp.cross
+				local q = st.airQueue[k.id]
+				if not q then
+					q = {}
+					st.airQueue[k.id] = q
+				end
+				local z = c.Z + BotDriver.glideNoise(k.id, g, lvl)
+				table.insert(q, { at = at, cross = Vector3.new(c.X, c.Y, z), crossAt = bp.crossAt })
+			end
+		end
+	end
+	local changed = 0
+	for _, k in list do
+		local q = st.airQueue[k.id]
+		local read: { at: number, cross: Vector3, crossAt: number }? = nil
+		while q and #q > 0 and q[1].at <= g do
+			read = q[1]
+			table.remove(q, 1)
+		end
+		if read then
+			local covered = false
+			for _, m in list do
+				local ma = m.b.air
+				if m.id ~= k.id and ma then
+					local tau = read.crossAt - ma.t0
+					if tau >= 0 and tau < ma.landAt then
+						local root = BotDriver.airRoot(ma, tau)
+						if
+							BotDriver.boxMargin(root, m.b.facing, BotDriver.airLean(ma, tau), read.cross, 1)
+							>= 0
+						then
+							covered = true
+						end
+					end
+				end
+			end
+			local air = k.b.air :: Air
+			local side = if covered
+				then 0
+				else (BotDriver.glideSide(air, k.b.facing, g, read.cross, read.crossAt, 1))
+			if side and BotDriver.steerAir(air, g, side, k.b.facing) then
+				changed += 1
+				local hook = a.glided
+				if hook then
+					hook(k.id, side)
+				end
+			end
+		end
+	end
+	return changed
+end
+
+-- T-104 part 2: with Bot.BlockGlide on, the blockers in the air also re-read (airReaim) on any re-read interval; the
+-- return value still counts only the goals moved on the ground.
 function BotDriver.blockReaim(a: ReaimAdapter, st: ReaimState, g: number): number
 	local key, kind = a.ball()
 	local attacking = a.possession()
-	if key == nil or kind ~= "Set" or attacking == nil or Tune.get("Bot.BlockReaimEvery") <= 0 then
+	local ground = Tune.get("Bot.BlockReaimEvery") > 0
+	local glide = Tune.get("Bot.BlockGlide") >= 0.5
+	if key == nil or kind ~= "Set" or attacking == nil or not (ground or glide) then
 		st.key = nil
 		return 0
 	end
 	if st.key ~= key then
 		st.key, st.seen, st.queue = key, {}, {}
 		st.nextAt = -math.huge
+		st.airQueue, st.airNextAt = {}, -math.huge
 	end
 	local team = if attacking == "A" then "B" else "A"
+	if glide then
+		airReaim(a, st, g, team)
+	end
+	if not ground then
+		return 0
+	end
 	local blockers = reaimable(a.team(team))
 	if #blockers == 0 then
 		return 0
@@ -799,11 +1050,7 @@ function BotDriver.blockReaim(a: ReaimAdapter, st: ReaimState, g: number): numbe
 	if g >= st.nextAt then
 		st.nextAt = g + BotBrain.reaimEvery(lvl)
 		local w = a.world(team)
-		for _, o in w.bots do
-			if o.team ~= team and o.airborne and st.seen[o.id] == nil then
-				st.seen[o.id] = g
-			end
-		end
+		markSeen(st, w, team, g)
 		local bp = BotBrain.blockReread(w, team, function(id: number): number
 			return st.seen[id] or g
 		end)

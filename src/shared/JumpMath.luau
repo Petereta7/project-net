@@ -304,6 +304,50 @@ function JumpMath.carry(hvel: Vector3, tau: number, hold: number?, accel: number
 	return dir * dist, dir * now
 end
 
+-- T-104 part 2 (part 0's measured air control, steered): a flight's flat velocity starts at `hvel` and from each
+-- segment's `at` (s after take-off, ascending; the input's one-frame delay already in it) steers toward that segment's
+-- `target` at a constant `accel` (studs/s²): v <- v + clamp(target - v, accel x dt), the move along the straight line to
+-- the target in velocity space, then the target is held. Returns (flat offset from the take-off root, flat velocity)
+-- `tau` s after take-off. No segments = hvel kept (carry with no hold).
+export type Steer = { at: number, target: Vector3 }
+
+function JumpMath.steer(hvel: Vector3, tau: number, segs: { Steer }, accel: number): (Vector3, Vector3)
+	tau = math.max(tau, 0)
+	local v = Vector3.new(hvel.X, 0, hvel.Z)
+	local off = Vector3.zero
+	local t = 0
+	local target: Vector3? = nil
+	local i = 1
+	while t < tau do
+		local nextAt = if segs[i] then math.max(segs[i].at, t) else math.huge
+		local untilT = math.min(nextAt, tau)
+		local span = untilT - t
+		if span > 0 then
+			if target == nil then
+				off += v * span
+			else
+				local d = target - v
+				local gap = d.Magnitude
+				if gap <= 1e-9 or accel <= 0 then
+					off += v * span
+				else
+					local dir = d / gap
+					local t1 = math.min(span, gap / accel)
+					off += v * t1 + dir * (accel * t1 * t1 / 2)
+					v = if t1 >= gap / accel then target else v + dir * (accel * t1)
+					off += v * (span - t1)
+				end
+			end
+		end
+		t = untilT
+		if t >= nextAt and segs[i] then
+			target = Vector3.new(segs[i].target.X, 0, segs[i].target.Z)
+			i += 1
+		end
+	end
+	return off, v
+end
+
 -- T-104: the whole carry (studs) of a take-off at `speed` released `hold` s after take-off (see carry).
 function JumpMath.carryTotal(speed: number, hold: number, accel: number): number
 	speed = math.max(speed, 0)

@@ -1178,6 +1178,10 @@ local function simBlocker(sim: Sim, o: Bot, gPrev: number): BlockResolve.Blocker
 		hitboxMult = function(t: number): number
 			return zoneMult(o, t).hitbox
 		end,
+		-- T-104 part 2: the glide's lean on the arc (0 with no glide: the upright box, bit for bit)
+		leanAt = function(t: number): number
+			return if air then BotDriver.airLean(air, t - air.t0) else 0
+		end,
 	}
 end
 
@@ -1338,7 +1342,9 @@ local function serverBlock(sim: Sim, b: Bot, t: number, gPrev: number): string
 	end
 	local mult = zoneMult(b, t).hitbox
 	local from, to = bodySweep(sim, b, ball.traj, t, gPrev)
-	if not TouchMath.blockSweepHit(from, to, root, mult, Config.Net.HitTolerance) then
+	local arc = b.air or (if b.landed and b.landed.at == sim.game then b.landed.air else nil)
+	local lean = if arc then BotDriver.airLean(arc, t - arc.t0) else 0 -- T-104 part 2: the lean held at t
+	if not TouchMath.blockSweepHit(from, to, root, mult, Config.Net.HitTolerance, lean) then
 		return "out_of_range"
 	end
 	local power = spend(b, Config.Stamina.BlockCost, t)
@@ -2044,6 +2050,11 @@ local function reaimAdapterOf(sim: Sim): BotDriver.ReaimAdapter
 			bump(sim, "blockReaims")
 			bump(sim, "blockReaimStuds", math.abs(toZ - fromZ))
 		end,
+		-- T-104 part 2: only with Bot.BlockGlide on (the default stream is unchanged)
+		glided = function(id: number, side: number)
+			bump(sim, "blockGlides")
+			emit(sim, "glide", { who = id, side = side })
+		end,
 	}
 	reaimAdapters[sim] = a
 	return a
@@ -2292,8 +2303,10 @@ local function detect(
 	end
 	if frac == nil then
 		-- R-053: the client's block rule (BotBrain.blockFire): once per box entry, incoming only, never its own Block.
-		local hit = if b.blockHeld and TouchMath.blockActive(true, b.air ~= nil, b.pos)
-			then TouchMath.blockSweepFraction(from, to, root, mult, 0)
+		local air = b.air
+		local lean = if air then BotDriver.airLean(air, bt - air.t0) else 0 -- T-104 part 2
+		local hit = if b.blockHeld and TouchMath.blockActive(true, air ~= nil, b.pos)
+			then TouchMath.blockSweepFraction(from, to, root, mult, 0, lean)
 			else nil
 		local incoming = hit ~= nil
 			and TouchMath.blockIncoming(

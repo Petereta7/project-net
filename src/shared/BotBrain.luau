@@ -205,6 +205,8 @@ export type Task = {
 	defence: string?, -- T-090: the read-defence role ("line" | "cross" | "deep" | "tip" | "mid" | "commit" | "predive")
 	contactAt: number?, -- A-054 attack: the planned contact time (planAttack's tc, no press noise)
 	aimCommit: AimCommit?, -- A-054 attack: the aim the hitter committed to BotBrain.aimCommitLead before contactAt
+	blockCross: Vector3?, -- T-104 part 2 block: the read's net crossing the box is for (the glide's target; nil = none)
+	crossAt: number?, -- T-104 part 2 block: its time
 }
 
 -- A-054: a hitter's committed aim: the target cell (nil = no open cell -> spikeAim's `aim`), the yaw error drawn with
@@ -1238,7 +1240,18 @@ function BotBrain.blockTop(charge: number): number
 		+ BotBrain.rise(vy, BotBrain.apexTime(vy))
 end
 
-local function blockTask(w: World, spot: Vector3, side: number, jumpAt: number, charge: number): Task
+-- T-104 part 2: `bp` = the plan the block is for; its crossing goes in the task (the glide's target) only for the
+-- blocker whose spot covers it (`main`; a double block's second blocker keeps its own spot).
+local function blockTask(
+	w: World,
+	spot: Vector3,
+	side: number,
+	jumpAt: number,
+	charge: number,
+	bp: BlockPlan?,
+	main: boolean?
+): Task
+	local withCross = bp ~= nil and main == true
 	return {
 		kind = "block",
 		goal = spot,
@@ -1247,6 +1260,8 @@ local function blockTask(w: World, spot: Vector3, side: number, jumpAt: number, 
 		jumpAt = jumpAt + noise(w),
 		jumpCharge = charge,
 		running = false,
+		blockCross = if withCross then (bp :: BlockPlan).cross else nil,
+		crossAt = if withCross then (bp :: BlockPlan).crossAt else nil,
 	}
 end
 
@@ -1635,9 +1650,9 @@ local function assignBlock(
 	local function searched(): ({ BotTeam.BlockView }, PredictedAttack?)
 		local picks, leftValue =
 			searchBlock(w, mine, six, bp :: BlockPlan, lanes :: { BlockLane }, side, maxN, nil)
-		for _, pk in picks do
+		for k, pk in picks do
 			local o = pk.o
-			tasks[pk.b.id] = blockTask(w, o.spot, side, o.jumpAt, o.charge)
+			tasks[pk.b.id] = blockTask(w, o.spot, side, o.jumpAt, o.charge, bp, k == 1)
 			local top = BotBrain.blockTopAt(o.charge, (bp :: BlockPlan).crossAt - o.jumpAt)
 				or BotBrain.blockTop(o.charge)
 			table.insert(views, { pos = o.spot, top = top })
@@ -1688,7 +1703,7 @@ local function assignBlock(
 				and reachW(w, b, spot, jumpAt - charge * Tune.get("Jump.ChargeTime"))
 			then
 				used[b.id] = true
-				tasks[b.id] = blockTask(w, spot, side, jumpAt, charge)
+				tasks[b.id] = blockTask(w, spot, side, jumpAt, charge, bp, #views == 0)
 				table.insert(views, { pos = spot, top = BotBrain.blockTop(charge) })
 				return true
 			end

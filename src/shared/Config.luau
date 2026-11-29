@@ -440,6 +440,14 @@ local Config = {
 		RunAttack = 1, -- T-104 part 1 TUNE: 1 = a hitter plans a running take-off too and picks the better one; 0 = standing only (the old play)
 		RunTie = 0.25, -- T-104 part 1 TUNE, studs: the running plan wins unless its contact is more than this below the standing one
 		ReadRun = 1, -- T-104 part 1 (R-077 item 3) TUNE: 1 = the reader also models a running take-off from where the hitter can run in; 0 = standing only
+		-- T-104 part 2 (GDD 3.7): the block glide + lean. A blocker in the air chooses stay square / glide + lean left /
+		-- right by how its box covers the read crossing (BotDriver.glideSide), at take-off and on its in-air re-reads
+		-- (every GlideReadEvery x the re-read's level slow-down, a reaction + VirtualLatency late, +- GlideNoise studs).
+		BlockGlide = 0, -- T-104 part 2 TUNE: 1 = blockers glide + lean in the air; 0 = square, no air steering (the old play)
+		GlideKeep = 0.75, -- T-104 part 2 TUNE, studs: stay square while the square box's margin on the read crossing is at least this
+		GlideGain = 0.25, -- T-104 part 2 TUNE, studs: a side is held only if its margin beats square's by more than this
+		GlideReadEvery = 0.05, -- T-104 part 2 TUNE, s: a blocker's in-air re-read interval at difficulty 1
+		GlideNoise = 0.5, -- T-104 part 2 TUNE, studs: the in-air read's crossing error along the net at difficulty 1 (x (2 - Difficulty))
 		-- R-075 (A-059): the defence reads the hitter from visible state only (BotBrain.readContact): a standing jump of
 		-- ReadCharge met at its apex, the first time the set is at most ReadBand above that hand; its contact-time window
 		-- is +- (ReadSpreadFloor + ReadSpreadTc x (1 - Difficulty)).

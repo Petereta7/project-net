@@ -1195,6 +1195,13 @@ local function commitCheck()
 	BotDriver.commitCheck(checkAdapter, commitState, now())
 end
 
+-- T-104 part 2: the glide's lean side at `g` on the body's arc (0 / nil with no glide), for TouchService's history.
+local function syncLean(b: Body, g: number)
+	local air = b.air
+	local lean = if air then BotDriver.airLean(air, g - air.t0) else 0
+	b.bot.blockLean = if lean ~= 0 then lean else nil
+end
+
 -- T-090 part 9: the game's side of BotDriver.blockReaim (the same hooks as the defence commit's, any team size).
 local reaimAdapter: BotDriver.ReaimAdapter = {
 	ball = function(): (any?, string?)
@@ -1212,6 +1219,13 @@ local reaimAdapter: BotDriver.ReaimAdapter = {
 	reaimed = function(_id: number, fromZ: number, toZ: number)
 		bump("blockReaims")
 		bump("blockReaimStuds", math.abs(toZ - fromZ))
+	end,
+	glided = function(id: number, _side: number)
+		bump("blockGlides")
+		local b = byId(id)
+		if b then
+			syncLean(b, now())
+		end
 	end,
 }
 
@@ -1406,6 +1420,7 @@ end
 
 local function stepBody(b: Body, gPrev: number, g: number)
 	BotDriver.stepBody(b, adapterOf(b), gPrev, g)
+	syncLean(b, g)
 end
 
 -- Touch detection (like a client: current root, tolerance 0) over the ball's move [a, bt] of the frame [gPrev, g]
@@ -1453,10 +1468,11 @@ local function detect(
 		-- R-053: the client's block rule (BotBrain.blockFire): once per box entry (not once per trajectory: `sent` is
 		-- cleared when the bot's own block comes back, while the deflection is still in the box), incoming only, never
 		-- on its own live Block.
+		local lean = if air then BotDriver.airLean(air, bt - air.t0) else 0 -- T-104 part 2
 		local hit = if air
 				and air.block
 				and TouchMath.blockActive(true, true, b.pos)
-			then TouchMath.blockSweepFraction(from, to, root, mult, 0)
+			then TouchMath.blockSweepFraction(from, to, root, mult, 0, lean)
 			else nil
 		local incoming = hit ~= nil
 			and TouchMath.blockIncoming(Trajectory.velocityAt(traj, TouchMath.entryTime(a, bt, hit)), root)
@@ -1721,6 +1737,15 @@ local function requestFor(b: Body, kind: string, te: number, traj: Traj): Types.
 	elseif kind == "Block" or kind == "Dive" then
 		aim, charge = root.LookVector, 1
 	end
+	-- T-104 part 2: a Block carries the glide's lean held at the entry and since when (game time), as a client's does
+	local lean, leanAt = 0, nil :: number?
+	local air = b.air
+	if kind == "Block" and air then
+		local side, since = BotDriver.airLeanSince(air, te - air.t0)
+		if side ~= 0 and since then
+			lean, leanAt = side, air.t0 + since
+		end
+	end
 	return {
 		kind = kind :: any,
 		aim = aim,
@@ -1728,6 +1753,8 @@ local function requestFor(b: Body, kind: string, te: number, traj: Traj): Types.
 		clientTime = te,
 		setBack = false,
 		root = root,
+		lean = if kind == "Block" then lean else nil,
+		leanAt = leanAt,
 	} :: any
 end
 
