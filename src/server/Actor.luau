@@ -25,6 +25,7 @@ export type Bot = {
 	team: string, -- "A" | "B"
 	airborne: boolean, -- set by BotService's body model every Heartbeat
 	blockHeld: boolean?, -- T-089: the body's block jump is in the air (BotService); TouchService's history records it
+	blockLean: number?, -- R-087 (T-109): the block's lean side -1 / 0 / 1 (BotService; nil = upright); TouchService's history records it
 }
 
 export type Actor = Player | Bot

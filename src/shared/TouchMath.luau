@@ -384,6 +384,16 @@ function TouchMath.parseBlockLean(lean: unknown, leanAt: unknown): (boolean, num
 	return true, side, at
 end
 
+-- R-087: a lean side going into the server's history (a bot's body side, BotService): exactly -1 / 0 / 1 is kept,
+-- anything else (nil, NaN, 2, 0.5, a non-number) is upright (0). Human sides are parsed with the RootReport
+-- (HistoryStamp.parse drops a report with a bad one).
+function TouchMath.historyLean(side: unknown): number
+	if type(side) == "number" and (side == -1 or side == 0 or side == 1) then
+		return side
+	end
+	return 0
+end
+
 -- T-109: the lean the server judges a Block with, at the rewound contact time `t`: the reported side if it was already
 -- held at t (leanAt <= t), else upright (a side pressed after the contact can't reach back to it).
 function TouchMath.blockLeanAtContact(lean: number, leanAt: number?, t: number): number

@@ -141,6 +141,7 @@ export type RootReportPayload = {
 	root: CFrame,
 	airborne: boolean?, -- R-073: the Humanoid is Jumping / Freefall at clientTime (HistoryStamp.stampFlag)
 	blockHeld: boolean?, -- R-073: ActionController:IsBlockHeld() at clientTime (= Net.ActionState.blocking, stamped)
+	lean: number?, -- R-087 (T-109): the block lean side -1 / 0 / 1 held at clientTime (HistoryStamp.parse refuses others)
 }
 
 export type ActionStatePayload = {

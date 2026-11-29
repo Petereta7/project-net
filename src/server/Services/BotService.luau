@@ -715,6 +715,7 @@ local function startRally(serving: string)
 		-- refuses its toss as airborne — seen in the T-083 Pass)
 		b.bot.airborne = false
 		b.bot.blockHeld = false
+		b.bot.blockLean = nil
 		b.blockHeld = false
 		b.rig:SetAttribute("NetBotAir", false)
 		send(b, { kind = "air", airborne = false }, g)
@@ -1348,6 +1349,7 @@ local function adapterOf(b: Body): BotDriver.Adapter
 			})
 			b.bot.airborne = true
 			b.bot.blockHeld = info.block
+			b.bot.blockLean = nil -- R-087 hook: T-104 part 2 (B) sets the chosen side (-1 / 0 / 1) here / in the air
 			b.rig:SetAttribute("NetBotAir", true)
 			sendAction(b, g, { jumpCharge = info.charge })
 			send(b, { kind = "air", airborne = true }, g)
@@ -1356,6 +1358,7 @@ local function adapterOf(b: Body): BotDriver.Adapter
 		landed = function(_air: Air, _held: boolean, g: number)
 			b.bot.airborne = false
 			b.bot.blockHeld = false
+			b.bot.blockLean = nil
 			b.rig:SetAttribute("NetBotAir", false)
 			send(b, { kind = "air", airborne = false }, g)
 		end,

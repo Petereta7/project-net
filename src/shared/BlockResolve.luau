@@ -13,6 +13,8 @@
 --     ends, box built on the end root: the client's relativeSegment form; R-046, and R-051's teleport guard returns the
 --     world segment);
 --   * TouchMath.blockSweepFraction with tolerance 0 (no client claim to forgive), x the blocker's hitbox mult at the end;
+--     R-087 (T-109): the box rolled by the blocker's lean side at the end (`leanAt`, nil / 0 = upright); the
+--     deflection (applyHit -> buildBlock) ignores the lean, like a client-requested leaned block;
 --   * the block must be active at the entry time (TouchMath.blockActive(held, airborne, root)) and the ball incoming
 --     there (TouchMath.blockIncoming(velocityAt(entry), root)); a step that fails this is skipped and the walk goes on
 --     (the blocker may still take off while the ball is in the box).
@@ -52,6 +54,7 @@ local BallSim = require("./BallSim")
 local Config = require("./Config")
 local Trajectory = require("./Trajectory")
 local TouchMath = require("./TouchMath")
+local Tune = require("./Tune")
 
 export type Blocker = {
 	id: number,
@@ -59,6 +62,7 @@ export type Blocker = {
 	heldAt: (t: number) -> boolean,
 	airborneAt: (t: number) -> boolean,
 	hitboxMult: (t: number) -> number,
+	leanAt: ((t: number) -> number)?, -- R-087: the held lean side -1 / 0 / 1 at t (nil = always upright)
 }
 
 export type Hit = {
@@ -113,7 +117,19 @@ local function firstEntry(
 		if rootA and rootB then
 			local relFrom, relTo =
 				TouchMath.bodySegment(from, to, rootA.Position, rootB.Position, rootB.Position)
-			local fraction = TouchMath.blockSweepFraction(relFrom, relTo, rootB, b.hitboxMult(tb), 0)
+			local leanAt = b.leanAt
+			local lean = if leanAt then leanAt(tb) else nil
+			local fraction = TouchMath.blockSweepFraction(relFrom, relTo, rootB, b.hitboxMult(tb), 0, lean)
+			if fraction and leanAt and leanAt(TouchMath.entryTime(ta, tb, fraction)) ~= lean then
+				-- R-087: the side changed inside this step; the box is the one held at the entry (a press after the
+				-- ball got there can't reach back, a release before it can't keep the leaned box). Re-swept once
+				-- with that side; still a different side at the new entry = no entry in this step.
+				lean = leanAt(TouchMath.entryTime(ta, tb, fraction))
+				fraction = TouchMath.blockSweepFraction(relFrom, relTo, rootB, b.hitboxMult(tb), 0, lean)
+				if fraction and leanAt(TouchMath.entryTime(ta, tb, fraction)) ~= lean then
+					fraction = nil
+				end
+			end
 			if fraction then
 				local entry = TouchMath.entryTime(ta, tb, fraction)
 				local root = b.rootAt(entry) or rootB
@@ -208,12 +224,19 @@ end
 
 -- R-073: the farthest a ball centre can be from the net plane (X = 0) and still touch a block box: a root at
 -- Block.MaxNetDistance, the box pushed BoxForward along the facing, its half-diagonal at the largest hitbox multiplier
--- (Zone x Wide Guard), plus the ball radius.
+-- (Zone x Wide Guard), plus the ball radius. R-087: a leaned box (T-109, rolled LeanAngle about the facing axis
+-- through the root) reaches wider across the facing: its centre swings BoxUp sin a sideways and its own horizontal
+-- half-extent there is half-width cos a + half-height sin a (the larger of that and the upright half-width).
 function BlockResolve.reach(): number
 	local b = Config.Block
 	local mult = math.max(1, Config.Zone.HitboxMultiplier)
 		* math.max(1, Config.Techniques.WideGuardHitboxMultiplier)
-	local halfDiagonal = 0.5 * math.sqrt(b.Width * b.Width + b.Depth * b.Depth) * mult
+	local a = math.rad(math.min(90, math.abs(Tune.get("Block.LeanAngle"))))
+	local across = math.max(
+		b.Width / 2 * mult,
+		math.abs(b.BoxUp) * math.sin(a) + (b.Width / 2 * math.cos(a) + b.Height / 2 * math.sin(a)) * mult
+	)
+	local halfDiagonal = math.sqrt(across * across + (b.Depth / 2 * mult) ^ 2)
 	return b.MaxNetDistance + math.abs(b.BoxForward) + halfDiagonal + Config.Ball.Diameter / 2
 end
 

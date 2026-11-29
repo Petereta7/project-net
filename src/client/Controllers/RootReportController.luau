@@ -10,6 +10,9 @@
 -- Freefall, or no floor under it: the server's permissive rule) and `blockHeld` (ActionController:IsBlockHeld, what
 -- Net.ActionState.blocking sends), so the server's continuous block resolve reads them on the root's clock. A change
 -- of blockHeld sends an edge report too. The server only believes a true it can confirm from its own flags.
+-- R-087 (T-109): once a lean source is set (SetLeanSource, T-109 part 2's held A / D side while blocking: -1 / 0 / 1),
+-- each report also carries `lean`, and a change of side sends an edge report, so the server's server-resolved blocks
+-- and feint tops read the side on the root's clock (HistoryStamp.leanAt). No source = no field (upright).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -30,6 +33,8 @@ local nextDue: number? = nil
 local lastSentTime = -math.huge
 local stateConn: RBXScriptConnection? = nil
 local lastBlockHeld = false
+local leanSource: (() -> number)? = nil
+local lastLean = 0
 
 local function airborneState(state: Enum.HumanoidStateType): boolean
 	return state == Enum.HumanoidStateType.Jumping or state == Enum.HumanoidStateType.Freefall
@@ -58,19 +63,24 @@ local function send(): boolean
 	lastSentTime = t
 	local held = ActionController:IsBlockHeld()
 	lastBlockHeld = held
+	local source = leanSource
+	local lean = if source then source() else nil
+	lastLean = lean or 0
 	local payload: Types.RootReportPayload = {
 		clientTime = t,
 		root = root.CFrame,
 		airborne = airborneState(humanoid:GetState()) or humanoid.FloorMaterial == Enum.Material.Air,
 		blockHeld = held,
+		lean = lean,
 	}
 	remote:FireServer(payload)
 	return true
 end
 
 local function onHeartbeat()
-	if ActionController:IsBlockHeld() ~= lastBlockHeld then
-		send() -- R-073: the block press / release edge (pacing unchanged)
+	local source = leanSource
+	if ActionController:IsBlockHeld() ~= lastBlockHeld or (source ~= nil and source() ~= lastLean) then
+		send() -- R-073: the block press / release edge; R-087: the lean side change (pacing unchanged)
 	end
 	local due, newNext = HistoryStamp.nextSend(nextDue, GameClock.localNow(), Config.Net.RootReportRate)
 	if due then
@@ -96,6 +106,11 @@ local function watch(character: Model)
 			end
 		end
 	)
+end
+
+-- R-087: the held block lean side each report carries (T-109 part 2 wires ActionController / InputController's A / D).
+function RootReportController:SetLeanSource(fn: () -> number)
+	leanSource = fn
 end
 
 function RootReportController:Init()

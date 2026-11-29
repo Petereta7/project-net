@@ -6,6 +6,7 @@
 --   * BotService.commitDefenders (T-090 part 8): Latest(player, g), the newest report carried to the commit time.
 --   * TouchService's continuous block resolve (R-073): FlagsAt (the stamped airborne / blockHeld), NewestTime and
 --     SafeUntil (how far a human blocker's history is final).
+--   * TouchService.sampleAt (R-087): LeanAt, the reported block lean side at t (server-resolved blocks, feint tops).
 -- Each returns nil when the player has no fresh report, and the caller uses the server's own root. Bots never report
 -- (their roots are server truth).
 --
@@ -70,6 +71,12 @@ function RootReportService:FlagsAt(actor: any, t: number): (boolean?, boolean?)
 		return nil, nil
 	end
 	return HistoryStamp.flagsAt(state, t, limits())
+end
+
+-- R-087: the reported block lean side (-1 / 0 / 1) of `actor` at game time t (HistoryStamp.leanAt), nil = none.
+function RootReportService:LeanAt(actor: any, t: number): number?
+	local state = states[actor]
+	return if state then HistoryStamp.leanAt(state, t, limits()) else nil
 end
 
 -- R-073: the newest accepted report's clientTime of `actor`, nil = none (a bot, no reports, a fallback).

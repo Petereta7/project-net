@@ -15,6 +15,11 @@
 -- +-tolerance of that time (Config.Net.MaxRewind until R-068's per-player delay), false is taken as is (it can only
 -- cost the reporter), absent = the server's flag. While a reported true is not confirmed yet and could still be
 -- (now < time + tolerance), the history after the report before it isn't final (safeUntil): BlockResolve waits.
+-- R-087 (T-109): a report may also carry `lean`, the block lean side held at its clientTime (-1 / 0 / 1, exactly
+-- those numbers; anything else drops the whole report, the same rule as the Block request's lean). leanAt(t) = the
+-- side of the newest report at or before t (the client sends an edge report on every change, so the side holds
+-- from one report to the next); nil where rootAt has no report or that report carries no side (the caller: upright).
+-- The side only shapes the box; it never makes a block active (that stays the stamped blockHeld / airborne).
 --
 -- Trust (no looser than the touch / toss root claims, R-043): a report counts only if
 --   * it parses (a table with a finite number clientTime and a CFrame root with a finite position and look);
@@ -36,7 +41,7 @@ local Config = require("./Config")
 
 local HistoryStamp = {}
 
-export type Report = { time: number, cframe: CFrame, airborne: boolean?, blockHeld: boolean? }
+export type Report = { time: number, cframe: CFrame, airborne: boolean?, blockHeld: boolean?, lean: number? }
 
 export type Limits = {
 	maxRewind: number,
@@ -119,10 +124,11 @@ function HistoryStamp.reset(state: State)
 	state.fails = 0
 end
 
-export type Flags = { airborne: boolean?, blockHeld: boolean? }
+export type Flags = { airborne: boolean?, blockHeld: boolean?, lean: number? }
 
 -- Type-check an untrusted Net.RootReport payload. Returns (clientTime, root, flags) or nil. R-073: `airborne` /
--- `blockHeld` are optional; present but not a boolean = malformed (the whole report is dropped).
+-- `blockHeld` are optional; present but not a boolean = malformed (the whole report is dropped). R-087: `lean` is
+-- optional; present but not exactly -1 / 0 / 1 = malformed.
 function HistoryStamp.parse(payload: unknown): (number?, CFrame?, Flags?)
 	if type(payload) ~= "table" then
 		return nil, nil, nil
@@ -150,7 +156,13 @@ function HistoryStamp.parse(payload: unknown): (number?, CFrame?, Flags?)
 	if blockHeld ~= nil and type(blockHeld) ~= "boolean" then
 		return nil, nil, nil
 	end
-	return clientTime, c, { airborne = airborne :: boolean?, blockHeld = blockHeld :: boolean? }
+	local lean = p.lean
+	if lean ~= nil and (type(lean) ~= "number" or not (lean == -1 or lean == 0 or lean == 1)) then
+		return nil, nil, nil
+	end
+	return clientTime,
+		c,
+		{ airborne = airborne :: boolean?, blockHeld = blockHeld :: boolean?, lean = lean :: number? }
 end
 
 -- One report arriving at server time `now`: true if it is inside the rate budget (and counts it).
@@ -239,6 +251,7 @@ function HistoryStamp.offer(
 		cframe = root,
 		airborne = flags and flags.airborne,
 		blockHeld = flags and flags.blockHeld,
+		lean = flags and flags.lean,
 	})
 	local cutoff = now - limits.historySeconds
 	while #reports > 0 and reports[1].time < cutoff do
@@ -304,6 +317,31 @@ function HistoryStamp.flagsAt(state: State, t: number, limits: Limits): (boolean
 		end
 	end
 	return nil, nil
+end
+
+-- R-087: the reported block lean side at time t (see the header): the newest report at or before t, nil where rootAt
+-- has none (past the newest report: while it is fresh; between two reports more than `fresh` apart: none) or that
+-- report carries no side.
+function HistoryStamp.leanAt(state: State, t: number, limits: Limits): number?
+	local reports = state.reports
+	local n = #reports
+	if n == 0 then
+		return nil
+	end
+	local newest = reports[n]
+	if t >= newest.time then
+		return if t - newest.time <= limits.fresh then newest.lean else nil
+	end
+	for i = n - 1, 1, -1 do
+		local a = reports[i]
+		if a.time <= t then
+			if reports[i + 1].time - a.time > limits.fresh then
+				return nil
+			end
+			return a.lean
+		end
+	end
+	return nil
 end
 
 -- R-073: one stamped flag. `reported` = the report's flag (nil = none), `serverAt` = the server's own flag at that

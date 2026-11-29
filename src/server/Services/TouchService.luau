@@ -97,8 +97,11 @@
 --                    blockSweepHit: x Zone hitbox mult, half-extents + ball radius + Config.Net.HitTolerance)
 --                    T-109: the box rolled by the request's `lean` (-1 / 0 / 1, held since `leanAt`) if that side was
 --                    held at t (TouchMath.blockLeanAtContact), else upright; a malformed lean drops the request
---                    (TouchMath.parseBlockLean). The deflection ignores the lean. Server-resolved blocks (BlockResolve)
---                    and feint clearance still use the upright box (no lean in the history yet).
+--                    (TouchMath.parseBlockLean). The deflection ignores the lean.
+-- R-087: the lean side is in the history too (Sample.lean): a bot's from its body (bot.blockLean, set by BotService;
+-- nil = upright), a human's from its stamped RootReport at t (RootReportService:LeanAt, HistoryStamp.leanAt; no report
+-- = upright). Server-resolved blocks (BlockResolve, Blocker.leanAt) and the feint clearance (blockerTops ->
+-- TouchMath.blockTopY) use the side at the rewound time. Like the request's lean, it only shapes the box.
 -- On success: power = SpendForTouch(BlockCost) x Zone power, AddTouch (Zone points; it is not a team touch once Rules
 -- exist), TouchMath.buildBlock with the live trajectory's kind (an incoming Spike in the top Spike.WipeBandHeight is a
 -- wipe), log "[NET] Block by <name> ..." or "[NET] Wipe off <name> ...", BallService:SetTrajectory(traj, "Block", userId).
@@ -195,6 +198,7 @@ type Sample = {
 	airborne: boolean,
 	groundedX: number?, -- T-049: root X of the last non-airborne sample up to this one (TouchMath.carryGroundedX)
 	blockHeld: boolean, -- T-089: block intent at sample time (Net.ActionState.blocking; bots: their block jump too)
+	lean: number, -- R-087: the block lean side -1 / 0 / 1 at sample time (bots: bot.blockLean; humans: sampleAt's report)
 }
 
 type Request = {
@@ -315,6 +319,7 @@ local function serverSampleAt(player: Actor, t: number): Sample?
 				airborne = a.airborne or b.airborne,
 				groundedX = a.groundedX, -- the last grounded X at or before t
 				blockHeld = a.blockHeld or b.blockHeld, -- permissive, like airborne
+				lean = a.lean, -- the side held since the sample at or before t (it changes at a sample)
 			}
 		end
 	end
@@ -323,7 +328,8 @@ end
 
 -- R-064: the sample every check reads. A human's root is the client's own report at t (RootReportService, stamped
 -- with the client time it describes) when one is fresh; the flags stay the server's (~15 ms behind). Otherwise, and
--- for bots, the server's sample.
+-- for bots, the server's sample. R-087: a human's lean side is the report's at t (the server has no other source);
+-- upright without one.
 local function sampleAt(player: Actor, t: number): Sample?
 	local sample = serverSampleAt(player, t)
 	if not sample then
@@ -340,6 +346,7 @@ local function sampleAt(player: Actor, t: number): Sample?
 		airborne = sample.airborne,
 		groundedX = sample.groundedX,
 		blockHeld = sample.blockHeld,
+		lean = RootReportService:LeanAt(player, t) or 0,
 	}
 end
 
@@ -391,6 +398,7 @@ local function record()
 					airborne
 				),
 				blockHeld = (bot ~= nil and bot.blockHeld == true) or PlayerStateService:IsBlocking(player),
+				lean = TouchMath.historyLean(if bot then bot.blockLean else nil),
 			})
 		end
 		while #buffer > 0 and buffer[1].time < cutoff do
@@ -692,6 +700,7 @@ end
 
 -- T-023: block box tops (absolute Y) of every active opposing blocker at time t: other players reporting the block held
 -- whose rewound sample is airborne, within Block.MaxNetDistance of the net, and on the other side from `hitterRoot`.
+-- R-087: a leaned blocker's top is its box's highest corner (the sample's lean side at t).
 local function blockerTops(hitter: Actor, hitterRoot: CFrame, t: number): { number }
 	local tops = {}
 	local hitterSide = TouchMath.blockerSide(hitterRoot)
@@ -704,7 +713,7 @@ local function blockerTops(hitter: Actor, hitterRoot: CFrame, t: number): { numb
 				and TouchMath.blockerSide(s.cframe) ~= hitterSide
 			then
 				local zone = PlayerStateService:GetZoneMultipliers(other, t) -- R-037
-				table.insert(tops, TouchMath.blockTopY(s.cframe, if zone then zone.hitbox else 1))
+				table.insert(tops, TouchMath.blockTopY(s.cframe, if zone then zone.hitbox else 1, s.lean))
 			end
 		end
 	end
@@ -779,6 +788,10 @@ local function historyBlockers(
 				hitboxMult = function(t: number): number
 					local zone = PlayerStateService:GetZoneMultipliers(other, t)
 					return if zone then zone.hitbox else 1
+				end,
+				leanAt = function(t: number): number -- R-087
+					local s = sampleAt(other, t)
+					return if s then s.lean else 0
 				end,
 			})
 		end
