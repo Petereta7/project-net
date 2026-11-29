@@ -10614,7 +10614,7 @@ slightly early, and gameplay doesn't change.
 - **Harness note for later rows:** a forced own-touch reject = a client teleport > 14 studs on the send frame, then a step back inside 14
   for any follow-up touch. A faster ball needs a raised box (live Tune), because the round trip is ~50 ms in Play Solo. Claim released.
 
-### T-108 part 4a — DONE @ 761388b (0ca3576 before the rebase onto A's R-100; check_all re-run on the rebased tree: PASS all 5, 1346 passed, fingerprint c37503ef63ec; the first re-run failed one fast timing row, ReadMatch perf 0.1001 ms vs the 0.1 cap under the parallel load, which passed alone and on the next full run; not this change) (tools/bot_tune: CMA-ES over drills, local workers, resumable; part 3c realism guard still waits on Q-051; visible-state guard hook → Q-052) (Coder C)
+### T-108 part 4a — DONE @ 9e2ebe9 (761388b before a coordination-only rebase, same tree under src / tests / tools; 0ca3576 before the rebase onto A's R-100; check_all re-run on the rebased tree: PASS all 5, 1346 passed, fingerprint c37503ef63ec; the first re-run failed one fast timing row, ReadMatch perf 0.1001 ms vs the 0.1 cap under the parallel load, which passed alone and on the next full run; not this change) (tools/bot_tune: CMA-ES over drills, local workers, resumable; part 3c realism guard still waits on Q-051; visible-state guard hook → Q-052) (Coder C)
 - **Why part 4 before 3c:** Q-051 (realism guard on forced drills) is unanswered, and part 4 doesn't depend on it. Bot files untouched
   (no BotBrain / BotTeam / BotDriver / MatchSim edits). `tests/Drills.luau` (mine) now returns `stats = sim.stats` and passes `gridPhase`.
 - **tests/BotTune.luau (pure core):**
