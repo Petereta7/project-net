@@ -4,9 +4,11 @@
 --     params, duplicates, unknown drills, bad weights / fps / phases) and filled with its defaults;
 --   * instances are deterministic, new each generation, the same for every candidate in one, and the held-out ones are
 --     another seed; conditions cycle fps x clock phase; latency on unless the run says off;
---   * the disqualify rules: an invariant failure, more rejected touches or reachable misses than the defaults on the
---     same instances (+ tolerance); equal counts pass. Mutation (checked by hand, STATUS): disqualify returning nil for
---     the miss rule fails the "more misses" row;
+--   * the disqualify rules: an invariant failure, more rejected touches than the defaults on the same instances
+--     (+ tolerance), or more reachable misses on evidence (R-103: a one-sided exact sign test at missAlpha; the hand
+--     rows (4, 0) / (9, 1) / (8, 2) / (15, 5) / (0, 0), and 2000 equal Poisson(5) pairs ban <= 5 %). Mutations (checked
+--     by hand, STATUS): disqualify returning nil for the miss rule fails the "more misses" row; the old `c > d` rule
+--     fails the Poisson row;
 --   * fitness = the weighted mean paired gain over instances valid for both;
 --   * on a synthetic drill runner (score = a known function of the params) the tuner's champion reaches the optimum,
 --     and a disqualified region is never the champion;
@@ -85,7 +87,7 @@ return function(test)
 		expect.equal(run.phases, 2)
 		expect.equal(run.latency, true)
 		expect.equal(#run.fps, 3)
-		expect.equal(run.missTolerance, 0)
+		expect.equal(run.missAlpha, 0.05)
 		local bad: { { any } } = {
 			{ { extra = 1 }, "unknown key" },
 			{ { params = { "Bot.VirtualLatency" } }, "not a tunable" },
@@ -104,6 +106,10 @@ return function(test)
 			{ { lambda = 1 }, "lambda" },
 			{ { name = "a b" }, "name" },
 			{ { latency = 1 }, "latency" },
+			{ { missTolerance = 0 }, "replaced by missAlpha" },
+			{ { missAlpha = 0 }, "missAlpha" },
+			{ { missAlpha = 0.6 }, "missAlpha" },
+			{ { missAlpha = "x" }, "missAlpha" },
 		}
 		for _, case in bad do
 			local run2, why = BotTune.validate(baseRun(case[1]))
@@ -161,38 +167,100 @@ return function(test)
 		end
 	)
 
-	test("disqualify: invariant, more rejects / reachable misses than the defaults; equal passes", function()
-		local run = valid({ missTolerance = 1 })
-		local base: BotTune.Eval = { scores = {}, rejects = 0, misses = 2 }
-		local function e(rejects: number, misses: number, inv: string?): BotTune.Eval
-			return { scores = {}, rejects = rejects, misses = misses, invariant = inv }
+	test("R-103 misses sign test: hand rows, large n, equal Poisson(5) pairs ban <= 5 %", function()
+		-- (c, d) -> p, banned at 0.05 (checked by hand: sums of C(n, k) / 2^n)
+		local rows: { { number } } = {
+			{ 4, 0, 1 / 16, 0 },
+			{ 9, 1, 11 / 1024, 1 },
+			{ 8, 2, 56 / 1024, 0 },
+			{ 15, 5, 21700 / 1048576, 1 },
+			{ 0, 0, 1, 0 },
+			{ 3, 3, 42 / 64, 0 },
+		}
+		for _, r in rows do
+			local c, d = r[1], r[2]
+			expect.near(BotTune.missesP(c, d), r[3], 1e-12, `p({c}, {d})`)
+			expect.equal(BotTune.missesWorse(c, d, 0.05), r[4] == 1, `banned({c}, {d})`)
 		end
-		expect.equal(BotTune.disqualify(e(0, 2), base, run), nil, "equal")
-		expect.equal(BotTune.disqualify(e(0, 3), base, run), nil, "inside the tolerance")
-		expect.truthy(
-			string.find(BotTune.disqualify(e(0, 4), base, run) or "", "misses", 1, true),
-			"more misses"
-		)
-		expect.truthy(
-			string.find(BotTune.disqualify(e(1, 0), base, run) or "", "rejected", 1, true),
-			"a reject"
-		)
-		expect.truthy(string.find(BotTune.disqualify(e(0, 0, "x"), base, run) or "", "invariant", 1, true))
-		-- evaluate turns a drill error into `invariant` and stops
-		local played = 0
-		local ev = BotTune.evaluate({}, BotTune.trainInstances(run, 1), function(inst, set)
-			played += 1
-			if played == 2 then
-				error("MatchSim violation: test")
+		-- n = 2000: no underflow; 1000 vs 1000 -> just over 1/2; 1100 vs 900 -> tiny but > 0
+		local pEq = BotTune.missesP(1000, 1000)
+		expect.truthy(pEq > 0.5 and pEq < 0.52, `p(1000, 1000) = {pEq}`)
+		local pFar = BotTune.missesP(1100, 900)
+		expect.truthy(pFar > 0 and pFar < 1e-5, `p(1100, 900) = {pFar}`)
+		-- 2000 draws of equally good teams (Poisson(5) each, a seeded LCG): the ban rate stays at the level
+		local x = 12345
+		local function u(): number
+			x = (1664525 * x + 1013904223) % 4294967296
+			return (x + 0.5) / 4294967296
+		end
+		local function poisson(lambda: number): number
+			local l, k, p = math.exp(-lambda), 0, 1
+			repeat
+				k += 1
+				p *= u()
+			until p <= l
+			return k - 1
+		end
+		local bans, oldBans = 0, 0
+		for _ = 1, 2000 do
+			local c, d = poisson(5), poisson(5)
+			if BotTune.missesWorse(c, d, 0.05) then
+				bans += 1
 			end
-			return fakeRunner(inst, set)
-		end)
-		expect.truthy(ev.invariant and string.find(ev.invariant, "violation", 1, true), "invariant caught")
-		expect.equal(played, 2, "stopped at the error")
-		-- stats counted from the results
-		local ev2 = BotTune.evaluate({ ["Bot.SealMargin"] = -3 }, BotTune.trainInstances(run, 1), fakeRunner)
-		expect.equal(ev2.rejects, 8)
+			if c > d then
+				oldBans += 1
+			end
+		end
+		expect.truthy(bans / 2000 <= 0.05, `sign-test ban rate {bans / 2000}`)
+		expect.truthy(oldBans / 2000 > 0.3, `the old c > d rule bans {oldBans / 2000} (the R-103 problem)`)
 	end)
+
+	test(
+		"disqualify: invariant, more rejects / reachable misses (sign test) than the defaults; equal passes",
+		function()
+			local run = valid()
+			local base: BotTune.Eval = { scores = {}, rejects = 0, misses = 2 }
+			local function e(rejects: number, misses: number, inv: string?): BotTune.Eval
+				return { scores = {}, rejects = rejects, misses = misses, invariant = inv }
+			end
+			expect.equal(BotTune.disqualify(e(0, 2), base, run), nil, "equal")
+			expect.equal(BotTune.disqualify(e(0, 6), base, run), nil, "6 vs 2: p 0.145, no evidence")
+			expect.truthy(
+				string.find(BotTune.disqualify(e(0, 12), base, run) or "", "misses", 1, true),
+				"12 vs 2: p 0.0065, banned"
+			)
+			expect.equal(
+				BotTune.disqualify(e(0, 12), base, valid({ missAlpha = 0.005 })),
+				nil,
+				"the run's missAlpha is the level"
+			)
+			expect.truthy(
+				string.find(BotTune.disqualify(e(1, 0), base, run) or "", "rejected", 1, true),
+				"a reject"
+			)
+			expect.truthy(
+				string.find(BotTune.disqualify(e(0, 0, "x"), base, run) or "", "invariant", 1, true)
+			)
+			-- evaluate turns a drill error into `invariant` and stops
+			local played = 0
+			local ev = BotTune.evaluate({}, BotTune.trainInstances(run, 1), function(inst, set)
+				played += 1
+				if played == 2 then
+					error("MatchSim violation: test")
+				end
+				return fakeRunner(inst, set)
+			end)
+			expect.truthy(
+				ev.invariant and string.find(ev.invariant, "violation", 1, true),
+				"invariant caught"
+			)
+			expect.equal(played, 2, "stopped at the error")
+			-- stats counted from the results
+			local ev2 =
+				BotTune.evaluate({ ["Bot.SealMargin"] = -3 }, BotTune.trainInstances(run, 1), fakeRunner)
+			expect.equal(ev2.rejects, 8)
+		end
+	)
 
 	test("fitness: weighted mean paired gain over instances valid for both", function()
 		local run = valid({ drills = { pinLine = 1, pinCross = 3 } })

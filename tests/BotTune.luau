@@ -7,7 +7,7 @@
 --     (drill name -> weight > 0), "perDrill": 6 (training drills per name per generation), "heldOut": 20 (per name, the
 --     report's seeds), "generations": 8, "lambda": nil (CMA-ES default), "sigma": 0.3, "fps": [30, 60, 144],
 --     "phases": 2 (clock phases per fps: 0, 1/(2 fps)), "latency": true (Bot.VirtualLatency on; false = 0),
---     "missTolerance": 0, "rejectTolerance": 0,
+--     "missAlpha": 0.05, "rejectTolerance": 0,
 --     "fullMatch": nil | { "every": K, "matches": M, "rallies": R, "heldOut": H },   (part 4b)
 --     "validate": 2 x perDrill (validation instances per drill name), "validateEvery": 2 }   (R-102)
 --
@@ -32,8 +32,9 @@
 -- (played once, kept in the state). The same disqualify rules (+ the guard) apply there. Champion = the best validation
 -- fitness of a qualified, not banned validated set (a tie keeps the earlier one); its training fitness rides along.
 -- Disqualified (BotTune.disqualify): an invariant failure (a drill errored), more rejected touches than the defaults
--- on the same instances (+ rejectTolerance; the defaults reject none in today's sim), or more reachable misses
--- (+ missTolerance). The visible-state (anti-oracle) guard is the `guard` hook of BotTune.step (Q-052).
+-- on the same instances (+ rejectTolerance; the defaults reject none in today's sim), or more reachable misses on
+-- evidence (R-103: BotTune.missesWorse, a one-sided exact sign test on the paired counts at run.missAlpha; a fixed
+-- tolerance banned an equally good champion ~40 % of the time, because misses are noisy counts). The visible-state (anti-oracle) guard is the `guard` hook of BotTune.step (Q-052).
 --
 -- Full-match check (part 4b, run file `fullMatch`): after every K-th generation the champion (if it changed since the
 -- last check) plays M paired full 6v6 matches of R rallies (MatchSim.rally from 0-0, CRN, Stillpoint off) against the
@@ -76,7 +77,7 @@ export type RunFile = {
 	fps: { number },
 	phases: number,
 	latency: boolean,
-	missTolerance: number,
+	missAlpha: number, -- R-103: the misses sign test's level, in (0, 0.5] (default 0.05)
 	rejectTolerance: number,
 	fullMatch: FullMatch?,
 	validate: number, -- R-102: validation instances per drill name (default 2 x perDrill)
@@ -219,13 +220,16 @@ function BotTune.validate(t: unknown): (RunFile?, string?)
 		fps = true,
 		phases = true,
 		latency = true,
-		missTolerance = true,
+		missAlpha = true,
 		rejectTolerance = true,
 		fullMatch = true,
 		validate = true,
 		validateEvery = true,
 	}
 	for k in r do
+		if k == "missTolerance" then
+			return nil, "missTolerance was replaced by missAlpha (R-103: misses are judged by a sign test)"
+		end
 		if not known[k] then
 			return nil, `unknown key {tostring(k)}`
 		end
@@ -287,10 +291,13 @@ function BotTune.validate(t: unknown): (RunFile?, string?)
 	if r.latency ~= nil and type(r.latency) ~= "boolean" then
 		return nil, "latency must be true / false"
 	end
-	for _, k in { "missTolerance", "rejectTolerance" } do
-		if r[k] ~= nil and not wholeAtLeast(r[k], 0) then
-			return nil, `{k} must be a whole number >= 0`
-		end
+	if r.rejectTolerance ~= nil and not wholeAtLeast(r.rejectTolerance, 0) then
+		return nil, "rejectTolerance must be a whole number >= 0"
+	end
+	if
+		r.missAlpha ~= nil and (type(r.missAlpha) ~= "number" or not (r.missAlpha > 0 and r.missAlpha <= 0.5))
+	then
+		return nil, "missAlpha must be in (0, 0.5]"
 	end
 	for _, k in { "validate", "validateEvery" } do
 		if r[k] ~= nil and not wholeAtLeast(r[k], 1) then
@@ -334,7 +341,7 @@ function BotTune.validate(t: unknown): (RunFile?, string?)
 		fps = table.clone(fps),
 		phases = phases,
 		latency = r.latency ~= false,
-		missTolerance = r.missTolerance or 0,
+		missAlpha = r.missAlpha or 0.05,
 		rejectTolerance = r.rejectTolerance or 0,
 		fullMatch = full,
 		validate = r.validate or 2 * r.perDrill,
@@ -587,6 +594,35 @@ function BotTune.evaluate(set: BotParams.Set, instances: { Instance }, runner: D
 	return e
 end
 
+-- R-103: the one-sided exact sign-test p-value for "the candidate misses more": with c candidate misses and d default
+-- misses on the same instances (n = c + d), P(Binom(n, 1/2) >= c). The terms are summed in logs, so a long match
+-- (n in the thousands) doesn't underflow 2^-n. c = 0 -> 1.
+function BotTune.missesP(c: number, d: number): number
+	local n = c + d
+	if c <= 0 then
+		return 1
+	end
+	local half = n * math.log(0.5)
+	-- log C(n, c)
+	local logC = 0
+	for i = 1, c do
+		logC += math.log(n - c + i) - math.log(i)
+	end
+	local p = 0
+	for k = c, n do
+		p += math.exp(logC + half)
+		if k < n then
+			logC += math.log(n - k) - math.log(k + 1)
+		end
+	end
+	return math.min(p, 1)
+end
+
+-- R-103: ban on evidence only. True when P(Binom(c + d, 1/2) >= c) < alpha.
+function BotTune.missesWorse(c: number, d: number, alpha: number): boolean
+	return BotTune.missesP(c, d) < alpha
+end
+
 -- Why a candidate is out, or nil. `base` = the defaults on the same instances.
 function BotTune.disqualify(e: Eval, base: Eval, run: RunFile): string?
 	if e.invariant then
@@ -595,8 +631,14 @@ function BotTune.disqualify(e: Eval, base: Eval, run: RunFile): string?
 	if e.rejects > base.rejects + run.rejectTolerance then
 		return `rejected touches {e.rejects} > defaults {base.rejects} + {run.rejectTolerance}`
 	end
-	if e.misses > base.misses + run.missTolerance then
-		return `reachable misses {e.misses} > defaults {base.misses} + {run.missTolerance}`
+	if BotTune.missesWorse(e.misses, base.misses, run.missAlpha) then
+		return string.format(
+			"reachable misses %d vs defaults %d (sign test p %.4f < %g)",
+			e.misses,
+			base.misses,
+			BotTune.missesP(e.misses, base.misses),
+			run.missAlpha
+		)
 	end
 	return nil
 end
@@ -1064,6 +1106,9 @@ function BotTune.fromData(t: { [string]: any }): State
 	-- R-102: a state saved before validation existed gets the run file's defaults
 	run.validate = run.validate or 2 * run.perDrill
 	run.validateEvery = run.validateEvery or 2
+	-- R-103: a state saved before the sign test still reports (its run keeps missTolerance, so --resume refuses it as a
+	-- different run file)
+	run.missAlpha = run.missAlpha or 0.05
 	return {
 		run = run,
 		es = Cmaes.fromData(t.es),
