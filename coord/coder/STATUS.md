@@ -8213,3 +8213,63 @@ The pancake dive from the human's clip (§10.7c), offline. Gameplay is unchanged
   - rojo build ✅
   - full `lune run tests/run`: **1081 / 1081** (622 s) ✅
 - Studio: none (offline). Claim released. **Next for C:** T-108 part 3, drills (library v1, the builder and the realism guard), unless Q-035 is answered first.
+
+### T-106 part 2 — DONE @ c74f03d (pancake dive Studio capture vs the reference; table within ±12 except trunk at Land, 1° over in 1 of 3 runs → Q-036) (Coder A)
+- Checks: stylua ✓ (src tests tools) | selene ✓ 0 / 0 / 0 | luau-lsp analyze (tools/analyze.sh) ✓ exit 0 (only the old PlaceOwner DeprecatedApi warning) | tests ✓ 87 files, 1029 / 1029 before the rebases; after the rebase onto c794a01 (C's R-085 / T-096 part 1 + 1b, B's T-104 part 1), 89 files, 1055 / 1055; then 91 files, 1073 / 1073 on C's T-102 / T-097 part 1 pure modules; after the last rebase onto d925308 (C's T-108 part 2 MatchSim CRN) the fast tier 1055 / 1055 + analyze + rojo before the push, and the full suite right after the push (see the next line) | rojo build ✓ | Studio ✓ (below)
+- **Session:** Play Solo, Rojo synced (Edit BodyAnimator had the change below before Play), **input lock ON (T-107)** from the first client
+  call, off at the end, Play stopped. Practice machine off. The character was driven only through InputInject (Dive) + `Humanoid:Move`
+  (the dive direction), the ball through the server `BallDebugLaunch` bridge. No human input in the log.
+- **Found and fixed (harness only, Studio-only path):** the A-068 kick-hip exception was applied only to the real dive hold (`st.diveShot`),
+  not to the `NetAnimShot = "Dive" / "DiveLeft"` harness shot, so the slowed harness clamped the kick hip: KickPeak −57 vs −79 in the game.
+  BodyAnimator now gives the harness shot the same `PoseMath.diveKickHip` window on its own (slowed) shot clock. Real dives and bots are unchanged.
+  After the fix the harness = offline as-played within 1° at every key, both sides.
+- **New Studio readout:** with `NetAnimTrace` on, the character attribute `NetAnimDiveT` = the real dive's shot clock this frame (−1 = no dive),
+  so a harness can line frames up with the §10.7c key times. Each key value below is linear between the two frames around the key time
+  (60 fps; frame pairs listed in the run logs).
+- **selene:** the T-107 `shadowing` warning was also fixed by Coder C (R-085, 87463fe) in parallel. My identical rename merged into theirs on rebase, so no diff remains.
+- **Angle table (DiveAngles method: world segments projected on the root's yaw-only sagittal plane; trunk / reach sh / reach el / support sh /
+  support el / step hip / step knee / kick hip / kick knee):**
+
+  | key | §10.7c target | offline as played (`tools/dive_played`) | live real dive: straight / right / left | bots (Mate2 R, Mate4 L) |
+  |---|---|---|---|---|
+  | Lunge 0.10 | 20 125 12 110 28 85 45 40 20 | 19 119 17 104 33 86 45 52 30 | 18 121 20 107 35 85 45 51 30 (all three) | 19 119 17 104 33 86 45 52 30 |
+  | PushOff 0.17 | −8 150 6 120 25 88 30 15 18 | −8 147 6 121 23 88 30 15 18 | −10 / −9 / −9, 147 6 121 23 87 29–30 15 18 | −8 147 6 121 23 87 29 15 18 |
+  | KickRise 0.21 | −10 162 10 105 45 55 8 −14 14 | −10 160 9 110 37 55 8 −14 14 | −12, 160 9 110 37 55–56 8–9 −14/−13 14 | −10/−11 160 9 110 37 56 9 −13 14 |
+  | Contact 0.25 | −10 172 4 72 72 42 8 −22 22 | −18 164 3 80 76 42 8 −22 22 | −20 / −19 / −19, 164 3–4 80 74–75 42 8 −22 22 | −18 164 3–4 80 75–76 42 8 −22 22 |
+  | Land 0.32 | −5 176 3 42 70 10 15 −36 30 | −16 167 2 37 68 11 15 −35 30 | **−18** / −17 / −17, 167 2 37 68 12 15 −35 30 | −16 167 2 37 68 11–12 15 −35 30 |
+  | Slide 0.39 | −2 180 3 15 45 0 35 −66 18 | −1 169 5 7 42 1 35 −64 18 | −1 169 5 7 42 1 35 −64 18 | −1 169 5 7 42 1 35 −64 18 |
+  | KickPeak 0.45 | 0 180 4 8 25 0 65 −79 10 | 0 172 8 −2 17 0 65 −79 10 | 0 172 8 −2 17 0 65 −79 10 | 0 172 8 −2 17 0 65 −79 10 |
+
+  - Every column is inside ±12 except **trunk at Land in the straight run: −18 vs −5, 1° over.** The right and left runs are exactly on the limit
+    (−17). The real dive adds 1–2° of head-down over offline (−16). → **Q-036** (proposed lane C follow-up: DiveLand Root pitch +4°, re-fit).
+  - Columns within 3° of the limit: Lunge kick hip 51–52 vs 40 and kick knee 30 vs 20, Slide reach shoulder 169 vs 180. These match offline,
+    which was accepted.
+  - The side rule holds live: a ball right of the dive line → right reach + right kick leg, left → the mirror (left dive measured on the left side
+    matches). Bots: the same timeline and angles as the player, both sides.
+- **Watch-fors:**
+  - **Reach hand vs floor:** the lowest point of the reach-hand box from Contact to t 0.9 is +0.023 / +0.023 / +0.028 (straight / right / left),
+    never through the floor. At the keys it is 0.02–0.14 above, ≤ 0.15. (The live max between keys wasn't logged; the offline row covers the whole window.)
+  - **Support hand:** box corner −0.06 … −0.10 at KickRise → Land (the planted, absorbing hand). The standing feet read −0.11 with the same box
+    metric, so this is the box corner, not the mesh. Not visible in the captures.
+  - **Dive start (R-036's start half, measured):** frame 0 of the dive (root Y 2.90, HipHeight just set 2.0 → 1.2, Root joint Y −0.25 still):
+    the feet sit 0.15 lower than standing for one frame. On the next frame the Root joint jumps to +0.57 (the full constant lift), while the
+    Humanoid lowers the root over ~4 frames (2.90 → 2.75 → 2.57 → 2.40 → 2.13). **The body pops up ~0.67 stud for one frame and settles by
+    t ≈ 0.07.** That is the cause R-036 already names (the constant lift vs the gradual HipHeight change). R-036 is under the animation pause,
+    so no fix here; these numbers are for it.
+  - **Popping between keys:** the largest frame-to-frame second difference of any column is 13–16° per frame, at the support elbow at Contact
+    (the authored 37 → 75 bend in 0.04 s, the same in the offline spline). No other jump.
+  - **Kick foot through the body:** not measurable live without the mesh; the A-068 mesh row covers it offline. In the captures the kick leg
+    clears the torso at every key.
+  - **RootReport:** the first real dive of the session logged `fell back to the server root after 6 bad reports` once. The other 4 player dives
+    had none. Not chased further (it followed a timed-out MCP call; it doesn't block this task). Noting it in case it shows up again.
+- **Captures:** `coord/coder/captures/t106-dive-live-vs-reference.png`, one image, 3 rows in the same 8 columns:
+  1. the Architect's reference figure;
+  2. stick figures of the live rig from a real full-speed dive at each key time, drawn the same way (side view, moving left, red = reach / kick).
+     The data is in `t106-live-joints.txt`.
+  3. Studio side captures at the 7 keys: the harness dive at 0.005× speed (= the game within 1°), hitbox visuals hidden.
+
+  `tools/dive_sheet.py` rebuilds the sheet. The avatar's large head accessory hides the reach arm in some captures; row 2 shows it.
+- **Step 4 (clip side by side):** skipped. `reference/pancake.mp4` isn't in any of the three clones.
+- **Step 5:** HUMAN.md feel line added ("dive the pancake in Practice and compare to the clip").
+- **New tools:** `tools/dive_played.luau` (offline as-played table per key, `left` for the mirror) and `tools/dive_sheet.py` (the sheet).
+- Not touched: bot-brain files, gameplay. Claim released.
