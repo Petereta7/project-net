@@ -7602,3 +7602,26 @@ A crashed sweep's lease no longer keeps the shared VM running for 3 h.
   the sim.
 - **Note:** the code commit's subject says "Q-028"; the question is **Q-029** (Q-028 is C's T-093 question).
 - **Still claimed by B:** 9b (min-max-arrival spot match, A-057) and 9c (partial / late blocks) are next, same claim.
+
+### T-087 row 6 solo part — Pass ✅ (in_replay rejections, serve hold, lag 0.1); no code change, tested @ beb5aab (Coder A)
+One Play Solo session. Rojo synced (checked: Edit `DecisionParity` source 8291 B = `src`). Bots6, Peter3ta in team A slot 2, 5 Mates + 6 bots.
+10 rounds recorded. The client's `IncomingReplicationLag` was set back to 0 before Stop (read back 0).
+
+| Row | lag 0 | lag 0.1 |
+|---|---|---|
+| Replay opens and plays | round 1, starts 0.45 s after the click (2.35 s buffered) | round 8, starts 0.61 s after the click (2.23 s buffered) |
+| Server `NetInReplay` while watching | true | true |
+| 10 TouchRequests sent straight to the remote (Receive / Set / Spike / Block / Dive ×2, real root, `GameClock.now()`) | **10 / 10 `in_replay`** (client TouchRejected + server log) | **10 / 10 `in_replay`** |
+| Real gameplay keys (F, R, 1, V, T, 6 via `user_keyboard_input`) | 0 requests reached the server, root moved 0.000 | the same (F, R, 1, V, 6) |
+| Serve hold (the only player is in a replay) | the rally in play finished (round 6 stored), then **no serve for 30 s** (rallies 6, serves 6 at every 3 s sample) | round 9 finished, then **no serve for 30 s** (rallies 9, serves 9) |
+| Close → resume | state closed, no ReplayStage, `NetInReplay` nil; the next serve 2.02 s later | the same; next serve 2.56 s later |
+| A touch after close | not `in_replay` (rejected `toss`, the normal reason with no ball) | — |
+| Console | no errors; only the known `rbxassetid://203785492` lines | — |
+
+- Not exercised: ServeService refusing the watcher's **toss**. The human never got the serve (team B won all 10 rallies, since the human stood
+  still). The rejection path is the same flag check and is covered by the ReplayService specs.
+- Side note (not a finding for this row): with the human standing idle, the log showed 4 `Missed reachable ball: MateN not_assigned` lines.
+- **Still owed to the human (needs a 2nd real client):** a 2nd client keeps playing and sees nothing of client 1's replay, the leaver rig
+  (an actor leaving mid-round), and the side-by-side spike capture.
+- **Checks:** stylua ✅ · selene 0 / 0 / 0 ✅ · `lune run tests/run` 81 specs, **967 passed, 0 failed** ✅ · rojo build ✅.
+- Claim released.
