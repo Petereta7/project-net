@@ -3009,7 +3009,7 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   - With a human on the team: bots don't stack on the human.
 
 ### T-096 — Set charge + camera-pitch tempo (quick / medium / high), and bots that use it: tempo per play, jump sets, double blocks (human)
-- **Status:** OPEN.
+- **Status:** **PART 1 ACCEPTED 8:10 PM PST Nov 28** (C, 3783a8b): `buildSet` with charge → distance and pitch → apex, travel solved with drag; the legacy set is kept for nil charge; an optional `setCharge` field is parsed and clamped. Rows: an 11 × 5 table, client = server to 1e-6, jump set = shifted path, mutation. Q-033 → A-071 (keep the contact-height end; part 2 must check a standing quick is **hittable**). **Part 2 (A client + feel) is unblocked; part 3 (B) waits for T-104 / 9d.** OPEN.
   - **Part 1 (pure + server): lane [B]**, after R-063.
   - **Part 2 (client input + feel Pass): lane [A]**, after its owed test rows.
   - **Part 3 (bots use it): lane [B]**, after part 1.

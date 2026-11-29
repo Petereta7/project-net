@@ -1,11 +1,11 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 365e1c7
+- **Last reviewed commit:** f465962 (B's 2de6cac T-104 part 1 code is in, its STATUS is still pending)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-108
 - **Next review ID:** R-086
-- **Next answer ID:** A-071
+- **Next answer ID:** A-072
 - **Next run-request ID:** X-010
 - **Project status:** IN_PROGRESS
 

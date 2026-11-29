@@ -117,9 +117,9 @@ Gamepad + mobile: Phase 6. Input must go through an action-mapping layer from da
   - **Hold** the set key to charge, 0→1 over `TUNE 0.35 s`. The charge sets the **distance**, from `Set.ShortDistance` at 0 to
     `Set.LongDistance` at 1. A release before the ball is in the box arms the set for the same buffer the receive uses.
   - **Camera pitch sets the height / tempo: look up → the ball goes up, look down → the ball goes down.**
-    - Pitched down → a low, fast **quick** (apex `TUNE` ~3 studs above the contact, travel ~0.45 s).
-    - Level → a **medium** set (apex ~8 studs, ~0.8 s).
-    - Pitched up → a **high ball** (apex ~16 studs, ~1.3 s).
+    - Pitched down → a low, fast **quick** (apex `TUNE` ~3 studs above the contact, ~0.6 s back down to the contact height).
+    - Level → a **medium** set (apex ~8 studs, ~1.0 s).
+    - Pitched up → a **high ball** (apex ~16 studs, ~1.4 s). (Times measured by T-096 part 1; A-071.)
     - In between it blends smoothly. Every number is `TUNE`.
   - The travel time follows from the apex and the distance; it is no longer a fixed 1.1 s.
 - Set is the precise, low-randomness touch.

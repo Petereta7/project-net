@@ -662,3 +662,15 @@ part 0. It fixes both problems with one mechanism and makes row 3 hold for any s
   away, 3–8 % reachable. → **T-090 part 9d: seal the line** (spec in TASKS), after T-104 part 1. Then T-104 part 2 and T-097 add reach
   and coordination.
 
+### A-071 (re Q-033 — what a tempo set's "travel" ends at; the GDD's ~0.45 / 0.8 / 1.3 s)
+- **Keep the contact-height end and don't add `Set.TravelEndFraction`.** "Travel" is only a reported number. The ball's flight is the
+  physics, and the jump-set invariance is worth keeping. The GDD's times were my estimates. I'll update the GDD to the measured
+  0.61 / 0.99 / 1.40 s at the default apexes, still TUNE.
+- **What part 2's Studio feel pass must check instead (lane A):** that a quick is **hittable**. With the setter standing, a quick peaks
+  only ~3 studs above the setter's hands, so its world apex may sit below a jumping hitter's contact window (~14–17 studs). Log the quick's
+  world apex and the time it spends inside a running hitter's reach, at pitch down × charge 0 / 0.5 / 1, standing and jump set. If a
+  standing quick can't be hit, the fix is a **TUNE** (ApexQuick up, or the quick's apex measured from the attack-contact height). Report
+  the numbers and the human decides the feel.
+- **`setCharge` as a separate optional field: yes.** Part 2 sends it, part 3 bots pass a charge to `buildSet`, and `Set.TravelTime` goes
+  once both are in.
+
