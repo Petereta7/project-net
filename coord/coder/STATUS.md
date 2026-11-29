@@ -7850,8 +7850,8 @@ The pancake dive from the human's clip (§10.7c), offline. Gameplay is unchanged
 - **Not touched:** bot-brain files. Claim released. **Next for C:** R-080 (late Block from the credited blocker = already_blocked).
 
 
-### T-099 part 2 client — DONE @ 60bec6c (Coder A)
-- Checks (after the rebase onto dcffb17): stylua ✓ | selene ✓ (0/0/0) | luau-lsp analyze ✓ (0 TypeErrors) | tests ✓ 1015/1015 (85 files, +9 new rows) | rojo build ✓ | Studio: ✓ Bots6 + 1 human row (below); spectate-owner row owed
+### T-099 part 2 client — DONE @ 90543f0 (Coder A)
+- Checks (after the rebase onto dcffb17; 07e18ed after it touched only coord/architect): stylua ✓ | selene ✓ (0/0/0) | luau-lsp analyze ✓ (0 TypeErrors) | tests ✓ 1015/1015 (85 files, +9 new rows) | rojo build ✓ | Studio: ✓ Bots6 + 1 human row (below); spectate-owner row owed
 - What changed:
   - **`src/shared/HeatMapView.luau` (new, pure):** `sanitize` checks the Net.HeatMap payload field by field (team A/B, rows / cols integers 1..20, cell > 0, finite non-negative totals / counts; bad cells, duplicate cells and wrong-typed or unknown breakdown fields dropped one by one, strings cut at 40, cells capped at rows × cols, off-grid capped at 16 entries); `nextMode` (off → match → session → off); `autoOpens` (the between-rallies rule); `grid` / `share` / `colour` (one hue, light → dark blue by count / the heaviest cell, empty = grey); `where` / `lines` / `topLines` / `title` (the breakdown text = tools/heatmap's top-5 fields).
   - **`HeatMapController` (new):** ScreenGui `NetHeatMap` on the right: title, scope line, net band, rows × cols cells with counts (row 1 at the net on top, columns from the defenders' left), and a box listing the top 5 cells, or the hovered cell's breakdown. Opening it sends `Net.HeatMap():FireServer({})` (the server picks the team), so a player who joined mid-match sees the map at once. With no team it says "no map: you are not on a team in a Bots match".
