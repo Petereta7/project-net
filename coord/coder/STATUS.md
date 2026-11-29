@@ -8382,7 +8382,7 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
 - Studio: the server-resolved leaned block in a live session is **owed (lane A)**, folded into T-109 part 2's Studio rows once the client
   sends the side. Claim released. **Next for C:** T-102 serve with intent.
 
-### T-096 part 2 — DONE @ 5979598 (set client: hold F / R to charge, release to set, buffered release, HUD bar, diving sets; Studio feel Pass) (Coder A)
+### T-096 part 2 — DONE @ b7f3a9f (set client: hold F / R to charge, release to set, buffered release, HUD bar, diving sets; Studio feel Pass) (Coder A)
 - Checks (on the pre-rebase tree (bb36314) before the commit): stylua ✓ | selene ✓ `0 errors / 0 warnings / 0 parse errors` | luau-lsp analyze (tools/analyze.sh) ✓ exit 0
   (only the old PlaceOwner DeprecatedApi warning) | tests ✓ `[tests] 93 spec file(s), 1098 passed, 0 failed, tier all, 641.6 s` | rojo build ✓ | Studio ✓ (below)
 - After the rebase onto 4d57754 (C's R-087 / T-109 part 1 / A-066, Architect scope edits): stylua ✓ | selene ✓ 0 / 0 / 0 | analyze ✓ exit 0 | rojo build ✓ | `lune run tools/test_all` ✓ `PASS 1117 passed = the plain count` (96 spec files)
