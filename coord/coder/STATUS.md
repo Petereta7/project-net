@@ -7931,3 +7931,24 @@ The pancake dive from the human's clip (§10.7c), offline. Gameplay is unchanged
 - **Studio (lane A, light, owed):** Bots6 spectate 20 sets. Count sets where a front-row bot that can't reach the plan still jumps
   (late / partial). 0 new rejections; no `Block` refusals.
 - **Claim released** (T-090 part 9 / 9b / 9c done). Next for B: T-104 (running jumps), unless Q-032 says otherwise.
+### R-080 — FIXED @ 06a9400 (late Block from the credited blocker = already_blocked) (Coder C)
+- **Pure (`src/shared/BlockResolve.luau`):** `BlockResolve.lateBlockReason(kind, reason, credits, requester)`: a `Block` that failed
+  `no_ball` or `stale` from a player in `credits` → `already_blocked`; any other kind / reason / player keeps its reason.
+  `BlockResolve.creditsReset(toucher, serve)`: a new rally = a serve, or a launch with no toucher (serve toss, practice ball, debug launch).
+- **Server (`TouchService`):** `credits[applied.hit.id] = true` right after `SetResolvedBlock` (acceptance-time resolve) and
+  `SetLateResolvedBlock` (R-073 continuous resolve). `block()` runs the reason from `liveBallAndSample` through `lateBlockReason`
+  before rejecting. Log `[NET] Block request by <name>: already blocked by the server, late (<no_ball|stale>) (R-080)` once per blocker
+  per rally. `BallService.Changed` clears `credits` (and the log set) when `creditsReset` is true. Narrow as asked: only the credited player
+  (not teammates; T-089's live-ball teammate rule is unchanged), only Block, only until the next serve / launch.
+- **Rows (`tests/BlockResolve.spec.luau`, "R-080: …"):** `BlockResolve.apply` → credit → the Changed calls for the spike and the Block
+  don't reset → the request rewound past the block path's `BallSim.plan` landing gives `touchWindowReason` = `no_ball` → `already_blocked`
+  for the blocker; another player `no_ball`; a late Spike / Dive `no_ball`; the stale addendum (a dig after the block, the request at the entry)
+  → `already_blocked` for the blocker, `stale` for another player; `no_character` kept; serve / no-toucher launch reset → `no_ball`.
+  **Mutation:** the player match replaced by "any credit" → the row FAILS (17 passed, 1 failed); restored → 18/18.
+- **Note:** a blocker who really blocks again later in the same rally and loses that race with `stale` now reads `already_blocked`. It is
+  still a rejection with the same client cancel, only the label differs; I kept the rule as written (per rally, not per ball).
+- **Checks:** stylua ✅, selene ✅ (0 warnings), `lune run tests/run` 1007 passed 0 failed (427 s), rojo build ✅, `tools/analyze.sh` only the
+  existing `PlaceOwner` GetRankInGroupAsync deprecation line.
+- **Owed (lane A):** the Studio row: fold into the next lag 0.2 block session, 0 `no_ball` lines from the blocker (and 0 `stale` at lag 0.1);
+  expect the new R-080 log line instead.
+- **Not touched:** bot-brain files. Claim released. **Next for C:** T-096 part 1 (set charge + pitch tempo).
