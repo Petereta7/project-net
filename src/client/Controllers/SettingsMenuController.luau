@@ -87,6 +87,7 @@ local GRAPHICS_KEYS = {
 	"FpsCounter",
 	"ContactEffect",
 	"SoundVolume",
+	"HeatMapBetweenRallies",
 }
 
 local function make(className: string, props: { [string]: any }, parent: Instance?): any
@@ -553,7 +554,8 @@ local function buildGraphics(parent: Instance)
 	toggleRow(graphics, 7, "FPS counter", "FpsCounter")
 	toggleRow(graphics, 8, "Contact puff", "ContactEffect") -- T-043
 	sliderRow(graphics, 9, "Contact sound volume", "SoundVolume") -- T-043
-	note(graphics, 10, "Roblox's own Graphics Quality is in the Roblox menu (Esc -> Settings).")
+	toggleRow(graphics, 10, "Team heat map between rallies", "HeatMapBetweenRallies") -- T-099 part 2
+	note(graphics, 11, "Roblox's own Graphics Quality is in the Roblox menu (Esc -> Settings).")
 end
 
 local function build()

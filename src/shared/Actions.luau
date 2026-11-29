@@ -22,6 +22,7 @@ export type Action =
 	| "TuneMenu" -- T-031: toggle the live tuning menu (Studio / AllowLiveTuning only)
 	| "ShiftLock" -- T-039: press toggles ClientSettings ShiftLock (mouse-locked aim camera <-> free cursor)
 	| "Replay" -- T-087: open / close the replay menu
+	| "HeatMap" -- T-099: cycle the team heat-map panel: off -> this match -> session -> off
 	-- Dev bindings (T-013): practice ball machine modes. Only used while Config.Practice.Enabled.
 	| "PracticeReceive"
 	| "PracticeSet"
@@ -52,6 +53,7 @@ Actions.Labels = table.freeze({
 	FreeMouse = "Free mouse",
 	ShiftLock = "Shift lock",
 	Replay = "Replays",
+	HeatMap = "Team heat map",
 } :: { [Action]: string })
 
 Actions.List = table.freeze({
@@ -79,6 +81,7 @@ Actions.List = table.freeze({
 	"PracticeOff",
 	"PracticeDummies",
 	"Replay",
+	"HeatMap",
 } :: { Action })
 
 -- Move uses four directional keys; every other action is a single button (possibly several bindings).
@@ -106,6 +109,7 @@ Actions.DefaultBindings = table.freeze({
 	TuneMenu = { Enum.KeyCode.P },
 	ShiftLock = { Enum.KeyCode.LeftControl },
 	Replay = { Enum.KeyCode.H }, -- T-087
+	HeatMap = { Enum.KeyCode.G }, -- T-099 part 2
 	-- Dev bindings (T-013, practice mode only).
 	PracticeReceive = { Enum.KeyCode.Six },
 	PracticeSet = { Enum.KeyCode.Seven },

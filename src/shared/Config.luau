@@ -614,6 +614,7 @@ local Config = {
 			FpsCounter = false, -- T-042, small top-left FPS label
 			ContactEffect = true, -- T-043, white air puff on every touch
 			SoundVolume = 0.8, -- T-043, 0..1, multiplies every contact / bounce / net thump
+			HeatMapBetweenRallies = false, -- T-099 part 2: show the team heat map after each point we concede (hidden at the next serve); never forced on
 		},
 		-- T-041: numeric settings -> { min = , max = , step = } clamp range (SettingsSchema.sanitize); step is the slider's.
 		Ranges = {
@@ -687,6 +688,23 @@ local Config = {
 			Saturation = 0.08, -- T-042, ColorCorrection
 			FpsInterval = 0.5, -- T-042, s between FPS label updates (2 / s)
 			FpsTextSize = 13, -- T-042, px
+		},
+		-- T-099 part 2 client: the team heat-map panel (HeatMapController / HeatMapView). Px at 1080p (the Settings UIScale
+		-- rule), colours 0..255 RGB. One hue, light -> dark blue by count / the heaviest cell's count (T-099 part 1's ramp).
+		HeatMap = {
+			CellSize = 46, -- T-099, px per grid cell
+			Margin = 12, -- T-099, px panel padding
+			HeaderHeight = 44, -- T-099, px: title + scope line above the grid
+			NetHeight = 6, -- T-099, px: the net band drawn above row 1
+			InfoHeight = 150, -- T-099, px: the breakdown box under the grid
+			RightOffset = 24, -- T-099, px from the screen's right edge
+			TopOffset = 150, -- T-099, px from the top (below the touch readout's top-right corner)
+			LightColour = { R = 222, G = 235, B = 247 }, -- T-099, a cell with 1 point when the heaviest has many
+			DarkColour = { R = 8, G = 48, B = 107 }, -- T-099, the heaviest cell
+			EmptyColour = { R = 40, G = 44, B = 54 }, -- T-099, a cell nobody scored in
+			NetColour = { R = 235, G = 238, B = 245 }, -- T-099
+			DarkTextAbove = 0.55, -- T-099, ramp share above which a cell's count is drawn in light text
+			TopCells = 5, -- T-099, the panel's "top cells" list (as tools/heatmap's top 5)
 		},
 	},
 

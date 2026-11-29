@@ -67,7 +67,7 @@ local byInputType: { [Enum.UserInputType]: { Action } } = {}
 local held: { [Action]: { [Actions.Binding]: true } } = {}
 -- T-067: actions that still work during a Stillpoint freeze (UI only); every other press is dropped while frozen.
 local FREEZE_ALLOWED: { [string]: boolean } =
-	{ Menu = true, FreeMouse = true, TuneMenu = true, ShiftLock = true, Replay = true }
+	{ Menu = true, FreeMouse = true, TuneMenu = true, ShiftLock = true, Replay = true, HeatMap = true }
 local deferredRelease: { Action } = {}
 
 local function bind(action: Action, binding: Actions.Binding)
