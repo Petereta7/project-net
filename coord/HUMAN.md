@@ -59,6 +59,8 @@
   later Studio test need it.
 - [ ] (T-095 / Coder B, 2026-11-28) **Optional: OK a 400-match cloud sweep?** The parallel runner is built. The VM `net-sim` runs 100 matches in ~2 min (the laptop takes ~3.7 min at 10 workers). A 400-match run is ~8 min of VM time (~$0.05). Reply "OK 400" here and a coder runs `lune run tools/sim_sweep --host --matches 400`; it starts and stops the VM itself. The VM is stopped now.
 
+- [ ] (T-113 / Coder C, Nov 29) **Optional, 2 min: protect `main` on GitHub.** GitHub → the repo → Settings → Branches (or Rules → Rulesets) → add a rule for `main`: require a pull request + the CI check to pass before merging, and **keep "allow administrators / the owner to bypass" ON**, so the coders, who push as your account, keep working. People you add later then need a PR you approve. The commit guard itself is already on: a coder can't commit code it edited after its last full check.
+
 ## Feel-test notes (human → Architect)
 <!-- After playing SPIKED and our build side by side, write things like:
      "Spike feels too slow — SPIKED spikes cross the court in about 0.4s"

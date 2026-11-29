@@ -9000,3 +9000,62 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
   build ✅ · `tools/test_all` **PASS 1174 / 1174** (wall 236 s).
 - **Studio look (lane A), owed and only useful once the switch is on:** 20 serves in spectate, serves land in seams, one ace in a long run.
 - **Next for C:** T-113 (commit guard). The T-102 part 3 serve-aim fix goes ahead if Q-040 says so.
+
+### T-113 — DONE @ 7ee45b5 (Coder C)
+- **What:** a commit guard. A coder can no longer commit code it edited after its last full check. Nobody has to remember the rule.
+  - **`lune run tools/check_all`** runs every CLAUDE.md check in order: `stylua --check src tests`, `selene src`, `tools/analyze.sh`
+    (through Git Bash on Windows, not WSL's System32 bash), `tools/test_all` and `rojo build`. It stops at the first failure and keeps
+    each tool's log in `.cache/checks/<step>.log`. It prints one result line per tool (test_all's whole summary block), so STATUS can quote them.
+    On a full pass it writes `.cache/checks/pass` = the guarded tree's fingerprint. The fingerprint is taken before the checks and again
+    after; if a guarded file changed while the checks ran, nothing is written.
+  - **The hook:** a PreToolUse hook in `.claude/settings.json` (matcher `Bash|PowerShell`) runs `lune run tools/hook_commit_guard`. A call
+    that isn't a commit exits 0 at once (≈ 0.2 s, no git). For a `git commit` (anywhere in a `&&` / `||` / `;` / `|` / newline chain; it
+    also catches `git -C . commit` and `git -c k=v commit`), the commit is allowed if:
+    - no guarded path changed, or
+    - the fingerprint = the pass file, or
+    - every commit in the command comes after `lune run tools/check_all` joined only by `&&`.
+    Otherwise the hook exits 2 with "code changed since the last full check: run `lune run tools/check_all`". It never blocks pull / push /
+    rebase. Logic: `tests/CommitGuard.luau` (pure, with injected IO); `tools/GuardDeps.luau` holds the real git / fs / sha256 calls.
+  - **Guarded** = `src/ tests/ tools/ .github/` + `default.project.json rokit.toml selene.toml stylua.toml`, minus any `*.md`. coord / docs /
+    md commits never need a check, and neither do `.simhost` or `CLAUDE.md`.
+- **One choice beyond the spec's wording (Architect, please confirm):** the spec says to hash "`git diff HEAD` + the untracked files". I hash
+  the guarded working-tree files instead: path + exact bytes, tracked + untracked, not ignored, sha256. A diff-vs-HEAD hash changes the
+  moment you commit, so the second commit of an iteration would need a fresh 4-minute check, and that includes the STATUS commit if code is
+  still dirty. The file hash doesn't depend on HEAD. Every edit (even whitespace, even CRLF) changes it, and so does a rebase that brings in
+  others' code. Reverting an edit byte for byte gives the old fingerprint back, which is correct: that tree did pass.
+- **Rows:** `tests/CommitGuard.spec` has 13 rows:
+  - coord-only allowed with no pass file;
+  - an edit after a pass is denied, with the message;
+  - a pass then no edit is allowed, and so is the STATUS commit right after;
+  - 4 whitespace-only variants (trailing newline / tabs→spaces / CRLF / trailing space) are denied;
+  - no pass / unknown fingerprint is denied;
+  - pull / push / rebase are never blocked;
+  - `check_all && commit` is allowed; `;` / `||` / commit-before-check / a second commit after a broken chain are denied;
+  - 11 commit forms + 11 look-alikes (`echo "git commit"`, `git log --grep 'git commit'`, `git commit-tree`…);
+  - fingerprint order / content / path / add / delete, deleted ≠ empty, no content–path aliasing;
+  - porcelain `-z` parsing incl. both sides of a rename;
+  - guardedFiles with fake deps (drops *.md, dedups unmerged stages, git failure → nil);
+  - parsePass.
+  - **Mutations:** "a pass exists = allow" (drop the fingerprint compare) → 3 rows fail; "never needs a check" → 4 rows fail.
+- **Pass (this laptop, by hand + live):**
+  - piped hook JSON in bash: `git commit` with unchecked code → exit 2 + message; `git push` → 0; `check_all && git commit` → 0; `check_all; git commit` → 2;
+  - **Windows PowerShell** (`Get-Content in.json -Raw | lune run tools/hook_commit_guard`) → exit 2 with the message;
+  - after check_all's pass, `git add -A && git commit` → 0; a one-newline edit to `src/shared/Config.luau` → 2; revert → 0;
+  - **live in this Claude Code session:** after the settings edit, the same newline edit and then `git commit --dry-run` was refused by
+    Claude Code itself: "PreToolUse:Bash hook error: … commit guard (T-113): code changed since the last full check". Reverted; the real
+    commit 7ee45b5 then went through.
+- **Checks (`lune run tools/check_all`, its own lines):**
+  - `[check_all] stylua ok (0.8 s): (no output)`
+  - `[check_all] selene ok (0.4 s): 0 errors | 0 warnings | 0 parse errors`
+  - `[check_all] analyze ok (4.5 s): … src/shared/PlaceOwner.luau(14,26): DeprecatedApi …` (the old warning only)
+  - `test_all: PASS  1195 passed = the plain count` (wall 190 s)
+  - `[check_all] rojo ok (0.2 s): Built project to build.rbxl`
+  - `[check_all] PASS: all 5 checks (196 s); fingerprint 01d5f4e9b1cf written to .cache/checks/pass`
+  - Nothing came in at the rebase.
+- **Notes for the others:**
+  - **Every coder:** from your next session, use `lune run tools/check_all` as the pre-commit run (it includes test_all). A refused commit means
+    "re-run check_all", not "work around it". STATUS can quote its lines.
+  - After a rebase that brings in code, the next code commit needs check_all again. That's the existing rule; the guard just enforces it.
+  - **Architect:** CLAUDE.md's "Checks before every commit" block could name `lune run tools/check_all` (CLAUDE.md isn't in my files).
+  - CI is unchanged. Branch protection is a human step (HUMAN.md line added).
+- **Next for C:** T-114 (engine tests on Roblox servers; needs the human's setup), or T-102 part 3 if Q-040 is answered first.
