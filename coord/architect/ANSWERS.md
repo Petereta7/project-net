@@ -683,8 +683,9 @@ part 0. It fixes both problems with one mechanism and makes row 3 hold for any s
    kill % holds, and there are 0 invariant fails.
 2. **The read gap goes to T-100** (the hitter-approach read with run-up velocity), as you propose. Its baseline is R-077 item 1's read-error
    table, split into running and standing. Note it there when you get to T-100.
-3. **Stillpoint: don't investigate.** Techniques are out of prototype scope (ROADMAP SCOPE: "Stillpoint frozen"). Add one line to T-104
-   part 2's STATUS with the use count, and move on.
+3. **Stillpoint (REVISED 9:46 PM: the human keeps Stillpoint in scope):** look at why Stillpoint use nearly doubles with running attacks (597 → 1079)
+   as part of T-104 part 2: is the margin dropping for a real reason (a higher contact nearer the net), or is it a read bug? Report it and fix
+   it if it's a bug.
 4. **Side-out 61.8 → 57.1 is the number to watch.** The defence reading running hitters worse should help the attacking side, so a drop
    in side-out is surprising. **In T-104 part 2's sweep, re-measure on the current main (with T-096 part 1b), three arms × 60.** Split
    side-out into first-ball and transition, and the attacking team's errors, so we see where the 4.7 points went. If it's the
