@@ -8757,3 +8757,42 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
 - **Studio:** none for this part (no client change; the visualizer already draws `TouchMath`'s boxes). Owed in T-111 part 2 (lane A).
 - **After the rebase onto B's T-104 part 2:** full checks re-run: stylua / selene / rojo / analyze ✅, `tools/test_all` ✅ 1154 passed = the plain count. B's new lines add no direct box reads.
 - **Next for C (A-076):** T-112, then T-102 part 2 (serve call sites). T-111 parts 1b–1d after that, or as the order says.
+
+### T-109 part 3 — DONE @ a724e54 (remote / bot block lean drawn for everyone: NetBlockLean) (Coder A)
+- Checks: stylua ✓ | selene ✓ 0 / 0 / 0 | `lune run tests/run` ✓ **1141 passed, 0 failed** (100 spec files, serial 606 s) | rojo build ✓
+- **Attribute (pure, `TouchMath.netBlockLean(side, blockHeld?, airborne?)` + `TouchMath.LEAN_ATTRIBUTE = "NetBlockLean"`):** the value
+  the server writes on the character: −1 / 1, or **nil when upright** (an upright body leaves no attribute). Junk (NaN, 2, 0.5, "x") →
+  nil. A report's own `blockHeld = false` or `airborne = false` forces upright. Readers sanitize with the existing `TouchMath.historyLean`
+  (anything else = 0), so a bad attribute draws upright.
+- **Humans (RootReportService):** every **accepted** report that carries `lean` sets the character's NetBlockLean (written only on a
+  change). Rejected / dropped reports write nothing. A player in the RootReport fall-back shows upright until reports are accepted again;
+  this is the same source the server's R-087 history uses, so what others see = what the server judges.
+- **Bots (BotService, B's file, 4 mechanical lines):** a new local `setBlockLean(b, lean)` sets `bot.blockLean` **and** the rig
+  attribute. The 4 existing `b.bot.blockLean = …` writes (the rally-start landing, `syncLean`, take-off, landed) now call it, with no
+  logic change. **Note for B:** T-104 part 2 / `Bot.BlockGlide` should keep writing the side through `setBlockLean` (a row checks that
+  it is the only assignment of `.blockLean` in BotService).
+- **Drawn:** BodyAnimator's remote path (other humans, bots, and every rig in a replay) rolls the whole body by
+  `historyLean(st.source:getAttribute("NetBlockLean"))` with the same `blockLeanRootPre` as the local lean. The local player still uses
+  its own held side (no round-trip delay). The HitboxVisualizer draws other players' Block box rolled from their attribute.
+- **Replay:** `NetBlockLean` added to `AnimSource.AttrName` / `ATTRIBUTES`. ReplayService already records every Net* character
+  attribute, so recordings carry it with no recorder change. AnimSource.spec's pinned list was updated.
+- **Rows (new tests/BlockLeanRemote.spec.luau, 4):** netBlockLean values + junk + released / grounded; write → read round trip for
+  −1 / 0 / 1, and the remote roll = the local roll; a recorded track with NetBlockLean changes on a human and a bot → ReplaySource gives
+  the side frame by frame; wiring: written only after an accepted report, with the report's flags; `setBlockLean` is the only
+  `.blockLean` assignment and sets the rig attribute; `syncLean` uses it; BodyAnimator / visualizer read through `historyLean`.
+- **Mutations (both fail):** `netBlockLean` ignoring the released / grounded flags → row 1; `syncLean` assigning `bot.blockLean`
+  directly → the wiring row.
+- **Studio session (Play Solo, Rojo synced (checked the synced sources), input lock ON (T-107) from the first client call, off at the
+  end; Play started and stopped by me):** server teleport to (−1.6, 3, 0) + FaceRequest +X, then Jump / BumpStance / SideD / SideA via
+  InputInject.
+  - **Human, the replicated attribute as seen on the client (written by the server):** D pressed at 0.185 s → `NetBlockLean = 1` at
+    0.251 s; D released at 0.451 → nil at 0.518; A pressed at 0.535 → −1 at 0.602; landing at 0.801 → nil at 0.836. That is ~65 ms
+    from press to the others' view (report edge + the Solo round trip), cleared on landing.
+  - **Bot rig (Bots1), the remote draw path:** BotService's per-tick `syncLean` set the server attribute back to the bot's real side
+    (upright, the glide is off in game) right after I wrote it by hand, so the mirror works. To test the draw alone I set the attribute
+    client-locally on the bot rig. LowerTorso roll vs the HRP: 1 → **25.00°** on the first frame; −1 → **−25.00°** (within 1 frame);
+    7 → **0.00**; "1" → **0.00**; nil → **0.00**. No in-between angles.
+  - Not run live: another human's rolled visualizer box (needs 2 clients; covered by the wiring row + the shared `blockBox`), and a bot
+    leaning on its own (waits for B's `Bot.BlockGlide` in game).
+  - Console: no errors. One `RootReport … fell back to the server root` at the teleport (the known harness line).
+- Owed: the human's 2-player view of a leaned block (fold into the existing R-056 2-client test in HUMAN.md).
