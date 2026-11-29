@@ -8338,3 +8338,46 @@ The pancake dive from the human's clip (§10.7c), offline. Gameplay is unchanged
   mine to edit; per A-066 `lune run tools/test_all` now satisfies the pre-commit `lune run tests/run` for all three coders.
 - Checks: stylua --check src tests ✅, selene src ✅ (0/0/0), `lune run tools/test_all` ✅ (1094 = plain count), rojo build ✅, tools/analyze.sh ✅.
 - Studio: none (tooling only). Claim released. **Next for C:** T-102 serve with intent.
+
+### R-087 — FIXED @ 7a3dbf9 (Coder C)
+Server-resolved blocks and the feint clearance now use the block lean at the rewound time.
+- **Human side on the root's clock:** `Net.RootReport` gets an optional `lean` (−1 / 0 / 1). `HistoryStamp.parse` refuses anything else
+  (2, −2, 0.5, NaN, inf, "x", "1", true): the whole report is dropped, the same rule as the Block request's lean. `HistoryStamp.leanAt(t)`
+  returns the side of the newest report at or before t. Its freshness rules are the same as `rootAt`'s: nil past `fresh`, nil before the oldest
+  report, nil across a gap. `RootReportService:LeanAt` exposes it. The client sends an edge report when the side changes, so the side holds
+  between reports.
+- **Bot side:** new `Actor.Bot.blockLean` (nil = upright). `TouchService.record` stores `TouchMath.historyLean(bot.blockLean)`, which keeps
+  only an exact −1 / 0 / 1 and turns anything else into 0. In BotService I touched only the body adapter: blockLean is cleared at take-off
+  (a marked hook), on landing, and on the rally reset. **For B (T-104 part 2):** set `b.bot.blockLean` to the chosen side at take-off / in the air.
+  tests/MatchSim's blockers can pass `leanAt` the same way. With no `leanAt` the blocker is upright, so the sim hash doesn't change today.
+- **TouchService:** `Sample.lean` is the bot body's side (interpolation takes the side from the sample at or before t) or, for a human, the
+  report's side at t, else 0. `historyBlockers` passes `Blocker.leanAt` = the rewound sample's side. `blockerTops` uses
+  `blockTopY(…, s.lean)`, the leaned box's highest corner. The header no longer says "upright only".
+- **BlockResolve:** `firstEntry` sweeps the box rolled by `leanAt(tb)`. The side changes at discrete instants and the sweep steps are 1/60 s,
+  so if the side at the computed entry differs from that, the step is re-swept once with the side held at the entry. A press after the ball
+  left the box can't reach back, and a release before the ball got there doesn't keep the leaned box. The deflection still ignores the lean.
+- **Found while doing it:** `BlockResolve.reach()` (R-073's watched-window cap) didn't cover a leaned box. The roll swings the box centre
+  BoxUp·sin a sideways, and the rolled extent is wider. A yawed leaned box reached 9.85 vs reach 9.19, so the watch could stop before a leaned
+  box could touch the ball. The formula now includes both terms. For upright boxes this only makes the window longer, never shorter; it adds
+  no hits.
+- **Client:** `RootReportController:SetLeanSource(fn)` is a hook. Until T-109 part 2 (lane A) wires the held A / D side, no `lean` field is
+  sent (upright), exactly today's behaviour. **For A (T-109 part 2):** call `SetLeanSource` with the same side the Block request sends.
+- **Rows** (new `tests/LeanHistory.spec.luau`, 6 tests, all fast):
+  - a server-resolved block with D held since before the contact, resolved at 0.1 s lag through a real stamped HistoryStamp history, blocks
+    with the rolled box. Upright, A, no field, a press after the ball left, and a release before the entry all miss. A press while the ball
+    is still in the box blocks, with the entry no earlier than the press. A blocker with no `leanAt` is upright.
+  - leanAt edges / freshness;
+  - a feint over a leaned blocker clears the leaned top + BlockerClearance; built on the upright top it would not;
+  - the bad-value refusals (RootReport and bot side);
+  - reach covers every leaned / yawed corner at the largest hitbox (and the lean does reach farther, so the row means something);
+  - TouchService / BlockResolve source rows.
+- **Mutations:** BlockResolve sweeping with `nil` instead of the lean fails row 1 (+ the source row). TouchService's `leanAt` returning 0
+  fails the source row. The old reach formula fails the reach row (9.85 > 9.19).
+- **Trust note:** like the Block request's `lean`, the reported side is the client's claim: it only shapes the box and never makes a block
+  active (that stays the stamped blockHeld / airborne). The client-side feint prediction (`ActionController` → `blockTopY(root, 1)`) still
+  uses the upright top for other blockers, because the client doesn't know their side. That's a cosmetic prediction; the server's feint is
+  authoritative.
+- Checks: stylua --check src tests ✅, selene src ✅ (0/0/0), `lune run tools/test_all` ✅ (1100 passed = the plain count, wall 246 s),
+  rojo build ✅, tools/analyze.sh ✅ (exit 0; only the existing PlaceOwner DeprecatedApi warning).
+- Studio: the server-resolved leaned block in a live session is **owed (lane A)**, folded into T-109 part 2's Studio rows once the client
+  sends the side. Claim released. **Next for C:** T-102 serve with intent.
