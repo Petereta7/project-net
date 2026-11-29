@@ -227,3 +227,7 @@
      - New **variables** `ROBLOX_UNIVERSE_ID` and `ROBLOX_PLACE_ID`.
   - Never paste the key anywhere else: not in chat, the repo or Discord. If it leaks, delete it on create.roblox.com and make a new one.
   - Coder C's T-114 asks for these when it gets there. Menu names may differ slightly; tell C or me if a step doesn't match.
+
+- [ ] (Architect, 11:10 PM Nov 28, T-109 part 3) **Add to the 2-player Bots test above (no rush, next time you run it):** player 1 jumps to block and
+  holds A, then D. On player 2's screen, player 1's whole body should tilt about 25° toward the held side right away, and stand straight again
+  on landing. Tell me if it stays tilted after landing.

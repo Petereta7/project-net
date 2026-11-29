@@ -2,6 +2,46 @@
 
 > Owner: **Architect**. Coder: fix OPEN items (blocker → major → minor) and report `R-### FIXED @ <sha>` in `coord/coder/STATUS.md`.
 
+### R-088 — minor (review of T-109 part 3 @ a724e54 + BodyAnimator spot-check, 11:10 PM PST Nov 28 scheduled run; classes D exit paths / K replication order) — a remote rig can show a stale or early 25° lean outside a block
+- **Where:** `src/client/Controllers/BodyAnimator.luau:1143–1145` (remote `leanSide` = `historyLean(NetBlockLean)` with no other gate),
+  `src/client/Controllers/HitboxVisualizer.luau:295–297` (the same for other players' Block box), `src/server/Services/RootReportService.luau:136–143`
+  (written only on an **accepted** report).
+- **Problem 1 (D, exit paths):** NetBlockLean is cleared only by a later *accepted* report with `airborne` / `blockHeld` false. A report that is
+  dropped (rate, implausible, malformed) or a player in the RootReport fall-back leaves the last side on the character. STATUS says "a player in
+  the fall-back shows upright", but the code writes nothing on a drop, so the rig keeps leaning. The server's own judgement stops using the side
+  after `limits.fresh` (`HistoryStamp.leanAt`), so what others see and what the server judges can disagree. That breaks the point of part 3.
+- **Problem 2 (K, order across channels):** NetBlockLean (RootReport → server → attribute) and NetPose (ActionState → PlayerStateService →
+  attribute) replicate independently. If NetPose has already left `"Block"` (the landing pose) while NetBlockLean = 1 is still set (A measured
+  ~35–65 ms to clear), the landing / recovery pose is drawn rolled 25° for 2–4 frames. The reverse order can roll a non-block air pose for a frame or two.
+- **Fix:**
+  1. **Client gate (pure):** add `TouchMath.remoteLean(attr: unknown, netPose: unknown, airborne: boolean): number` = `historyLean(attr)` only when
+     `netPose == "Block"` and `airborne`, else 0. BodyAnimator's remote path uses it with `st.source:getAttribute("NetPose")` and
+     `st.source:airborne()` (also use `TouchMath.LEAN_ATTRIBUTE` instead of the string literal). The visualizer uses the same helper for other
+     players. A replay goes through the same AnimSource, so it stays consistent.
+  2. **Server exit:** RootReportService clears NetBlockLean (sets nil) when a report is dropped or falls back, and on CharacterRemoving
+     (a new character starts clean anyway). Optional: a Heartbeat check clears it once the newest accepted report is older than `limits.fresh`,
+     the same rule as `leanAt`.
+  3. **Rows:** a `remoteLean` table: attr −1 / 0 / 1 / junk × NetPose Block / Landing / nil × airborne true / false (lean only in Block + air).
+     A wiring row: a dropped report after a leaned one clears the attribute. Mutation: the gate removed → the Landing row fails.
+- **Who:** lane A (it owns T-109 part 3), small, before T-111 part 2. No Studio row is needed beyond the existing 2-player owed line.
+- **Status:** OPEN.
+
+### R-089 — minor (review of B's T-104 part 2a follow-up @ 84d7b56, 11:10 PM PST Nov 28 scheduled run; class K) — the Stillpoint map holds a gliding bot's lean fixed after the freeze
+- **Where:** `src/shared/BotDriver.luau:125–144` (`glideView` returns only `airLean(air, tau)` at the freeze, and the steer targets without their
+  `side` / `from`), `src/shared/StillpointMath.luau` `prepare` (one block box per defender, rolled by `d.lean`) and `defendersFromPayload`.
+- **Problem:** an arc's `steer` list can hold a later entry with a different side: `steerAir` runs again in the air (BotDriver 1035), and an
+  entry pressed before the contact takes effect `Bot.AirInputDelay` later (`s.from > tau`). The map then judges the whole path after the freeze
+  with the freeze-time box: upright where the bot will lean, or leaned to the wrong side. Then the map's "covered" cells and the real block
+  disagree (the R-055 class). Today this is harmless only because `Bot.BlockGlide` ships 0.
+- **Fix:** carry the side schedule in the payload: each `steer` entry gets `side` (−1 / 0 / 1) and `from` (s after the freeze, ≥ 0; parseSteer
+  validates both the same way as `at`). In `prepare`, build one block box per distinct side. In the path test, a sub-piece uses the box of the
+  side held at the piece's time (split pieces at the `from` times, the same way the refine split works). Rows: a freeze with an upright bot
+  whose steer turns to D 0.1 s later → a ball path past the leaned edge after 0.1 s is covered, and the same path before 0.1 s is not.
+  A mutation using the freeze lean only fails it. A malformed side / from → the plain motion.
+- **Who:** lane B, **before `Bot.BlockGlide` is switched on** (part of the T-104 part 2 sweep wrap-up). If B's sweep shows bots never change side
+  after the contact, B may instead assert that in BotDriver (a row) and say so in STATUS. That also closes this.
+- **Status:** OPEN.
+
 ### R-086 — minor (spot-check ActionController, 8:10 PM PST Nov 28; class L re-entrancy) — a second set press 1–3 frames after a set is sent, accepted, and faults DoubleTouch
 - **Where (client):** `src/client/Controllers/ActionController.luau:680–693` (`trySet`) → `fireSet` (340–367). Nothing stops a second
   F / R press after our own set. `setBoxFraction` sweeps the **drawn** ball, which is now our predicted set leaving the hands. It stays in

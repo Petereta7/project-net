@@ -1,15 +1,23 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 8e0d1fc (B's 2de6cac T-104 part 1 code is reviewed, its STATUS is still pending)
+- **Last reviewed commit:** aa164cf (scheduled run 11:10 PM PST Nov 28; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-115
-- **Next review ID:** R-088
+- **Next review ID:** R-090
 - **Next answer ID:** A-077
 - **Next run-request ID:** X-010
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 11:10 PM PST Nov 28 scheduled run (laptop off; the coders' last pushes landed at 10:39–10:51 PM): reviewed f2804c2..aa164cf, plus B's 84d7b56, which
+  landed 11 s before the live T-102 acceptance and was never reviewed. CI 726–728 all green. Re-ran Hitboxes / BlockLeanRemote / BlockGlide / AnimSource /
+  LeanHistory specs here (lune 0.11.1 in the scratchpad), all pass. **T-109 part 3 ACCEPTED** (A, a724e54). **T-111 part 1a ACCEPTED** (C, 7871f75;
+  bit-identity checked by hand). **R-088 minor** (lane A): the remote lean has no NetPose / air gate and isn't cleared on a dropped report (classes D / K).
+  **R-089 minor** (lane B): the Stillpoint map holds a gliding bot's freeze-time lean, but later steer entries can change the side. Fix it before
+  `Bot.BlockGlide` goes on. Spot-check this run: **BodyAnimator** (remote lean path, freeze hold, state cleanup; classes D / K → R-088). Next spot-check:
+  TouchService. No new questions. The cloud clone was shallow and stale: `git fetch --unshallow`, then `git checkout -B main origin/main`
+  (`reset --hard` is denied). Next T-115, R-090, A-077.
 - 8:30 PM PST Nov 28 LIVE: the human approved the self-learning infrastructure, without extra cloud → T-108 (lane C after T-096 part 1b): BotParams, drills (+ from-heatmap, realism guard), CRN streams, CMA-ES tuner, league, pilot. The T-085 run stays after the bot list. Next T-109.
 - 8:24 PM PST Nov 28 LIVE: human: TOTAL FREEDOM. Set in any state (ground, jump, DIVING); any player sets; any player attacks from anywhere; no locked roles or positions; play comes from synergy. Written into GDD 3.5, T-096 1b (sets in every state incl. diving) / part 3 (no locked roles), and T-101. Don't add role locks.
 - 11:00 PM PST Nov 28 LIVE: **the human is shutting the laptop down** (all 3 coders stop) until he is home. The check-in chain pauses: the one already queued (06:50Z) gets a quick pull, with no reschedule. Resume when he is back. In flight: B T-104 part 2 sweep, C T-111 part 1a, A T-109 part 3. A coder's uncommitted work is finished by its next iteration (coder-prompt step 2c).
