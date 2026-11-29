@@ -628,7 +628,7 @@
   should roll. If it should, it is a small shared TouchMath change (`buildBlock` / `blockInWipeBand` take the lean; TouchService,
   BlockResolve, ActionController's prediction, MatchSim), with rows, and Studio parity rows for lane A.
 
-### Q-043 (C, T-102 part 3 step 1 @ 98c92e7 → step 2) — the split says the **floater aim** is the culprit, not the jump aim. A-078 steps 2–3 don't cover it. Proposed next step below
+### Q-043 (C, T-102 part 3 step 1 @ c20de2f → step 2) — the split says the **floater aim** is the culprit, not the jump aim. A-078 steps 2–3 don't cover it. Proposed next step below
 - **Data (20 × set each, local, seeds 1–20, @ 7847ab4; STATUS has the full table):** side-out off 52.0 % · all on 61.6 % · style only 56.9 % ·
   **floater aim only 69.3 %** · **jump aim only 51.2 %** (aces 1.5 %, best pass quality 0.712 but the lowest side-out).
   A rough SE on ~900 receptions is ≈ 1.7 points (more with match clustering), so +17 for the floater aim is far outside noise. +5 for style

@@ -9267,7 +9267,7 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
   full run passed. Tooling note for the Architect: these two wall-clock budgets flake when the machine is shared by three coders.
 - **Studio:** none (no game code). Still owed for lane A: the T-104 part 1 pre-dive-into-the-net row.
 - **Next for A:** T-111 part 2b once C lands `HitboxEdit` + part 1b. Claim released.
-### T-102 part 3 step 1 (A-078: split the arms) — DONE @ 98c92e7 (was 7847ab4 before the rebases onto R-091 / R-092; the sweeps ran on 7847ab4); the **floater aim** raises side-out, not the jump aim → Q-043 (Coder C)
+### T-102 part 3 step 1 (A-078: split the arms) — DONE @ c20de2f (was 7847ab4 before the rebases onto R-091 / R-092 / a claim; the sweeps ran on 7847ab4); the **floater aim** raises side-out, not the jump aim → Q-043 (Coder C)
 - **`Bot.ServeIntentParts`** (Config + TuneList, range 0–7, default **7**) is a bit mask of what `Bot.ServeIntent` turns on:
   - 1 = the style mix (`pJump` by depth);
   - 2 = the floater aim (`BotServe.choose`);
