@@ -90,7 +90,8 @@ export type TouchRequestPayload = {
 -- Server -> requesting client when a touch is invalid, so it can cancel FX.
 -- Reasons (T-015): "unsupported_kind", "no_ball", "stale", "no_character", "not_grounded", "not_in_stance",
 -- "out_of_range"; T-019: "not_airborne", "root_mismatch"; T-023: "too_far_from_net", "not_blocking", "wrong_direction",
--- "already_blocked"; T-024: "not_diving", "dive_used"; T-048: "toss", "not_toss", "airborne", "foot_fault".
+-- "already_blocked"; T-024: "not_diving", "dive_used"; T-048: "toss", "not_toss", "airborne", "foot_fault";
+-- R-086: "own_touch" (a second press on our own touch within Net.OwnRetouchGuard; no fault).
 export type TouchRejectedPayload = {
 	kind: TouchKind,
 	clientTime: number,

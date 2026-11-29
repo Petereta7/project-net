@@ -15,6 +15,8 @@
 --   * optional setBack must be a boolean if present (T-018);
 --   * kinds "Receive", "Set", "Spike", "Feint", "Block" and "Dive" are handled so far (others -> "unsupported_kind").
 -- Receive checks, in order (failures -> Net.TouchRejected { kind, clientTime, reason } to that client):
+--   own_touch      R-086 (every kind but Block / Serve, before the kind checks): the live ball is this player's own
+--                  touch from less than Net.OwnRetouchGuard ago (TouchMath.ownRetouch): a double press, refused, no fault.
 --   no_ball        no ball in play (none, or its landing is final / it faulted, or t is at/after its landing).
 --                  R-003: BallService keeps the ball live for Config.Net.LandingGrace after the planned landing, so
 --                  a request with t < landTime that arrives a few ms late is still judged against it.
@@ -1315,6 +1317,22 @@ local function onTouchRequest(player: Actor, payload: unknown): string
 	local tossReason = TouchMath.tossTouchReason(liveKind, liveToucher, Actors.userId(player), request.kind)
 	if tossReason then
 		return reject(player, request, tossReason)
+	end
+	-- R-086: a second press on our own touch (double tap) within Net.OwnRetouchGuard is refused, not a DoubleTouch fault.
+	local liveTraj = BallService:GetLiveTrajectory()
+	if
+		liveTraj
+		and TouchMath.ownRetouch(liveKind, liveToucher, Actors.userId(player), request.kind, t, liveTraj.t0)
+	then
+		print(
+			string.format(
+				"[NET] %s by %s refused: own touch %.3f s ago (R-086)",
+				request.kind,
+				Actors.name(player),
+				t - liveTraj.t0
+			)
+		)
+		return reject(player, request, "own_touch")
 	end
 	if request.kind == "Serve" then
 		return serve(player, request, t)

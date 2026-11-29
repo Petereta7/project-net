@@ -315,8 +315,33 @@ local function noteWeakTouch(baseCost: number)
 	end
 end
 
+-- R-086: is the drawn ball our own touch younger than Net.OwnRetouchGuard at `clientTime`? Then a `kind` press is a
+-- double press (a double tap, F then R): drop it, logged, so nothing is sent, predicted or armed. Same rule as the
+-- server's own_touch (TouchMath.ownRetouch), which would refuse it anyway; a press after the guard is a real re-touch.
+local function ownTouchDrop(kind: string, clientTime: number): boolean
+	local traj = BallRenderer:GetTrajectory()
+	if
+		not traj
+		or not TouchMath.ownRetouch(
+			BallRenderer:GetTrajectoryKind(),
+			BallRenderer:GetToucher(),
+			player.UserId,
+			kind,
+			clientTime,
+			traj.t0
+		)
+	then
+		return false
+	end
+	print(string.format("[NET] %s dropped: own touch %.3f s ago", kind, clientTime - traj.t0))
+	return true
+end
+
 -- Send the receive request (the ball is known to be in the box), predict it, play the pass.
 local function fireReceive(root: BasePart, charge: number, clientTime: number, timing: number?)
+	if ownTouchDrop("Receive", clientTime) then
+		return
+	end
 	local payload: Types.TouchRequestPayload = {
 		kind = "Receive",
 		aim = CameraController:GetAim(), -- T-039: cursor ray when shift lock is off
@@ -346,6 +371,9 @@ end
 
 -- Send the set request (the ball is known to be in the hitbox), predict it, play the set.
 local function fireSet(root: BasePart, back: boolean, charge: number, clientTime: number, timing: number?)
+	if ownTouchDrop("Set", clientTime) then
+		return
+	end
 	local payload: Types.TouchRequestPayload = {
 		kind = "Set",
 		aim = CameraController:GetAim(), -- T-039: cursor ray when shift lock is off
@@ -521,6 +549,9 @@ end
 -- T-019: send the spike / feint request (the ball is known to be in the sphere) and predict it. The swing already
 -- started at release.
 local function fireSpike(root: BasePart, charge: number, feint: boolean, clientTime: number, timing: number?)
+	if ownTouchDrop(if feint then "Feint" else "Spike", clientTime) then
+		return
+	end
 	local payload: Types.TouchRequestPayload = {
 		kind = if feint then "Feint" else "Spike",
 		aim = CameraController:GetAim(), -- T-039: cursor ray when shift lock is off
@@ -668,6 +699,9 @@ local function releaseSpike()
 	end
 	local charge = TouchMath.spikeCharge(GameClock.localNow() - st.spikeChargeStart)
 	local feint = st.spikeFeint
+	if ownTouchDrop(if feint then "Feint" else "Spike", GameClock.now()) then
+		return -- R-086: not armed either
+	end
 	ActionController.PoseEvent:Fire(if feint then "Feint" else "Spike")
 	local fraction = spikeFraction(root)
 	if fraction then
@@ -686,6 +720,9 @@ local function releaseReceive()
 		return
 	end
 	local charge = receiveCharge()
+	if ownTouchDrop("Receive", GameClock.now()) then
+		return -- R-086: not armed either
+	end
 	local fraction = receiveBoxFraction(root)
 	if fraction then
 		fireReceive(root, charge, entryServerTime(fraction))
@@ -706,6 +743,9 @@ local function releaseSet()
 	local t = GameClock.localNow()
 	local charge = TouchMath.setCharge(t - st.setChargeStart)
 	local back = st.setBack
+	if ownTouchDrop("Set", GameClock.now()) then
+		return -- R-086: not armed either
+	end
 	local fraction = setBoxFraction(root)
 	if fraction then
 		fireSet(root, back, charge, entryServerTime(fraction))

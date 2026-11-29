@@ -1097,6 +1097,33 @@ function TouchMath.rewindTime(clientTime: number, now: number): number
 	return math.clamp(clientTime, now - Config.Net.MaxRewind, now)
 end
 
+-- R-086: is a `kind` request by `requester` at (rewound) time `t` a second press on its own touch? True when the live
+-- ball is `requester`'s own touch (`liveToucher`) that started at `t0` less than `guard` (default
+-- Config.Net.OwnRetouchGuard) ago. Exempt: a Block request, a Serve (own toss), and a live Block / Toss / JumpToss (a
+-- touch after your own block is legal; a toss isn't a touch). The server refuses it as own_touch (no AddTouch, no
+-- fault); the client drops the press. A later own re-touch still faults DoubleTouch (Rules).
+function TouchMath.ownRetouch(
+	liveKind: string?,
+	liveToucher: number?,
+	requester: number,
+	kind: string,
+	t: number,
+	t0: number,
+	guard: number?
+): boolean
+	if kind == "Block" or kind == "Serve" then
+		return false
+	end
+	if liveKind == nil or liveKind == "Block" or liveKind == "Toss" or liveKind == "JumpToss" then
+		return false
+	end
+	if liveToucher == nil or liveToucher ~= requester then
+		return false
+	end
+	local dt = t - t0
+	return dt >= 0 and dt < (guard or Config.Net.OwnRetouchGuard)
+end
+
 -- Can a touch at rewound time `t` hit the live trajectory that started at `t0`, lands at `landTime` and became
 -- authoritative at `issuedAt`? nil = yes; "no_ball" = t is at/after the landing; "stale" = the trajectory started
 -- at/after t, or (R-004) t is before the server issued it: since R-003 a touch's path starts at the rewound contact
