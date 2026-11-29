@@ -3,7 +3,7 @@
 - **Last reviewed commit:** 8e0d1fc (B's 2de6cac T-104 part 1 code is reviewed, its STATUS is still pending)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
-- **Next task ID:** T-111
+- **Next task ID:** T-112
 - **Next review ID:** R-088
 - **Next answer ID:** A-076
 - **Next run-request ID:** X-010
@@ -12,6 +12,7 @@
 ## Notes to future self
 - 8:30 PM PST Nov 28 LIVE: the human approved the self-learning infrastructure, without extra cloud → T-108 (lane C after T-096 part 1b): BotParams, drills (+ from-heatmap, realism guard), CRN streams, CMA-ES tuner, league, pilot. The T-085 run stays after the bot list. Next T-109.
 - 8:24 PM PST Nov 28 LIVE: human: TOTAL FREEDOM. Set in any state (ground, jump, DIVING); any player sets; any player attacks from anywhere; no locked roles or positions; play comes from synergy. Written into GDD 3.5, T-096 1b (sets in every state incl. diving) / part 3 (no locked roles), and T-101. Don't add role locks.
+- 10:12 PM PST Nov 28 LIVE: human asked for a **hitbox editor** (free cam, side panel, XYZ drag handles for size + location) → **dev tool only** (his answer). **T-111**: part 1 C after T-102 (all hitbox sizes + offsets tunable incl. a new side offset, pure HitboxEdit, tools/tune_apply to save into Config); part 2 A after T-109 part 2 (client mode, Handles, tune path, export). Next T-112, R-088, A-076.
 - 10:05 PM PST Nov 28 check-in (CI 720–722 green): **T-096 part 2 ACCEPTED** (A, b7f3a9f). **T-090 part 9d measured worse → ships OFF** (B, c732966), A-075: the pin corner → T-104 part 2 glide + lean, then the T-097 board. **Ask the human:** should a jumping block box reach down to the net top (52 of 75 in-span pin kills go under a high box)? A-066 time-balanced shards done (C). B on T-104 part 2 (9:59), C on T-102 (9:58), A on T-109 part 2 (9:55). The human's security question was answered; offered (1) a PROTOCOL untrusted-instructions rule and (2) a C task hardening .claude/settings.json; awaiting yes. Next T-111, R-088, A-076.
 - 9:52 PM PST Nov 28 check-in: **R-087 CLOSED** (C, 89549ad, CI 719; plus the reach() widening). A-066 CI 718 green. C on the time-balanced shards (9:47). A on T-096 part 2 (since 9:23). **B: no commit since the 8:47 9d claim (65 min) → the human was told to look at B's window.** Next T-111, R-088, A-075.
 - 9:48 PM PST Nov 28 LIVE: human: **core-function HUD is in scope** (set / stamina / charge bars, any readout a core mechanic needs); still no menus / currency / shop. Rule of thumb: if it's part of playing volleyball, it's in.
