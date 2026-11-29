@@ -8722,7 +8722,7 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
 - **Studio:** none (switch off by default). The Studio look (20 serves spectate) is owed (lane A) after part 2. Claim released.
   **Next for C:** T-102 part 2 if Q-037 is answered yes; meanwhile T-097 part 1 (the pure TeamIntent board).
 
-### T-111 part 1a — DONE @ 9fa7b0a (Coder C)
+### T-111 part 1a — DONE @ 7871f75 (Coder C)
 - **What:** spec items 1 + 4 (the tunable hitboxes). Items 1b (Box / Sphere shape + `hitShape` / `segmentHitsShape`), 2 (`HitboxEdit`)
   and 3 (`tools/tune_apply`) come next, as parts 1b / 1c-pure / 1d in that order.
 - **TuneList group "Hitboxes"** (after "Dive"), step 0.05 everywhere (`TuneList.HITBOX_STEP`):
@@ -8755,4 +8755,5 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
 - **Checks:** stylua ✅ selene ✅ (0 / 0) · `tools/test_all` ✅ 1153 passed = the plain count (wall 168 s) · rojo build ✅ ·
   analyze.sh exit 0 (only the old PlaceOwner `GetRankInGroupAsync` DeprecatedApi warning).
 - **Studio:** none for this part (no client change; the visualizer already draws `TouchMath`'s boxes). Owed in T-111 part 2 (lane A).
-- **Q-037 (T-102 part 2 call sites) still waits for an answer;** T-102 part 1 stays done with `Bot.ServeIntent` pinned at 0.
+- **After the rebase onto B's T-104 part 2:** full checks re-run: stylua / selene / rojo / analyze ✅, `tools/test_all` ✅ 1154 passed = the plain count. B's new lines add no direct box reads.
+- **Next for C (A-076):** T-112, then T-102 part 2 (serve call sites). T-111 parts 1b–1d after that, or as the order says.
