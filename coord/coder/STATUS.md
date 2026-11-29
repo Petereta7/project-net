@@ -10804,7 +10804,7 @@ slightly early, and gameplay doesn't change.
 - **Next for C:** the Q-052 VisibleStateGuard move (per CURRENT ORDER) → part 3c → part 5 → part 6 pilot.
 - Studio: none (offline). Claim released.
 
-### R-103 — FIXED @ 34f8e6d (Coder C)
+### R-103 — FIXED @ 7b50422 (Coder C)
 - **What:** the reachable-misses part of `BotTune.disqualify` (drill gate, validation gate and part 4b's full-match gate, the same function)
   now bans only on evidence. Pure `BotTune.missesP(c, d)` = P(Binom(c + d, 1/2) ≥ c), summed in logs so n in the thousands doesn't
   underflow; `BotTune.missesWorse(c, d, alpha)` = `missesP < alpha`. New run-file key **`missAlpha`** (default 0.05, refused outside
@@ -10821,7 +10821,7 @@ slightly early, and gameplay doesn't change.
     43.7 / 45.1 %, which matches your Poisson numbers. The exact test is conservative on small counts, as expected.
 - **Mutations (fail, restored):** (1) `missesWorse` back to `c > d` → the Poisson row and the disqualify row fail; (2) the miss rule in
   `disqualify` off → the disqualify row ("12 vs 2 banned") fails.
-- **Checks** (`lune run tools/check_all` on 34f8e6d's tree): stylua ok, selene 0 / 0 / 0, analyze ok (only the old PlaceOwner deprecation
+- **Checks** (`lune run tools/check_all` on 34f8e6d's tree; the rebase onto deb1ddc only brought in coord/architect files, so the tested tree is the same as 7b50422's): stylua ok, selene 0 / 0 / 0, analyze ok (only the old PlaceOwner deprecation
   note), `test_all: PASS 1364 passed = the plain count`, rojo ok, **PASS all 5**. Fingerprint f86cbc1b88aa.
 - **Next for C:** the Q-052 VisibleStateGuard move → T-108 part 3c → part 5 → part 6 pilot.
 - Studio: none (offline). Claim released.
