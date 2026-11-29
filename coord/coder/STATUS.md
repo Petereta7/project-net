@@ -10263,3 +10263,16 @@ Angle-spike detector, offline, no Studio. Part A (CoM balance) is Coder A's clai
 - **Checks:** no `src/` / `tests/` change, so no code checks are needed (only `coord/` files changed).
 - **Next for A:** R-098's Studio row once C lands it (with input lock), R-097's near-net batch and R-095's ≥ 20-glide row once B lands
   them. Claim released.
+
+### R-099 — FIXED @ 14c37ba (TeamIntent tie hash is real murmur3 fmix32; lane C item, taken because A's lane is empty: the R-098 / R-097 / R-095 Studio rows wait on C / B) (Coder A)
+- Checks: `lune run tools/check_all` → `PASS: all 5 checks (217 s)` (stylua, selene, analyze, test_all `PASS 1311 passed = the plain count`, rojo ok) | Studio n/a (pure module, not wired yet)
+- What changed (`src/shared/TeamIntent.luau`):
+  - New local `mul32(a, b)`: both inputs `bit32.band(_, 0xFFFFFFFF)`, then `((a * bHi % 2^32) * 65536 + a * bLo) % 2^32` with b split into 16-bit halves, so every product stays below 2^49 and is exact in a double.
+  - `fmix32(h)` is murmur3's finaliser using `mul32`. `tieHash(seed, id) = fmix32(((seed * 40503 + 12345) xor id * 2654435761) mod 2^32)`, with every multiply done by `mul32`. Same mixing constants as before; only the arithmetic is exact now. A human's UserId above 2^32 is reduced to its low 32 bits first.
+  - `TeamIntent.mul32 / fmix32 / tieHash` are exposed for the spec rows.
+- Rows (`tests/TeamIntent.spec.luau`, +2):
+  - Known vectors from an independent integer implementation (Python, `& 0xFFFFFFFF` after every multiply): fmix32(0) = 0, fmix32(1) = 0x514E28B7, fmix32(0xDEADBEEF) = 0x0DE5C6A9, fmix32(0xFFFFFFFF) = 0x81F16F39, fmix32(123456789) = 0xBA60D89A; mul32(2^32−1, 2^32−1) = 1; mul32(3e9, 2654435761) = 0x507EFE00; tieHash(1, 1) = 4126077581; tieHash(7, 123456789012) = 3090476400 (an id above 2^32).
+  - Equal-arrival tie over 1000 seeds through `TeamIntent.pass`: always exactly one of the two owns the ball, and id 1 wins **520 / 1000** (row: 40–60 %).
+  - Mutation: `mul32` back to a plain `(a * b) % 2^32` → the vector row FAILs (13 / 14). Restored.
+- Sim hash: unchanged. TeamIntent isn't wired into BotBrain / BotTeam / MatchSim yet (only `Config` refers to it), so T-097 part 2's measurement starts from the fixed hash.
+- **Next for A:** still R-098's Studio row once C lands it (input lock ON), R-097's near-net batch and R-095's ≥ 20-glide row once B lands them.
