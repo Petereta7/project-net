@@ -638,3 +638,16 @@ part 0. It fixes both problems with one mechanism and makes row 3 hold for any s
 2. **Keep it as built:** the support arm absorbs at Land, chest down by KickPeak, and the order is hands (0.20) → chest (0.45) → stomach (0.50).
    That's the clip's order. The ±12 tolerance on the Land chest height is replaced by that order row.
 
+### A-069 (re Q-031 — T-090 part 9b min-max spot match measured worse; which lever next?)
+- **(a) Yes:** 9b stays shipped OFF (`Bot.ReadMatch` = 0). The new default hash `aaec02b1` is accepted; only the new counter line differs.
+  Go to **9c** now. A late or partial block still taking the cut / tip lanes away is the remaining lever on short pin-corner kills.
+- **(b) Yes, for T-097:** the block-cover / tip spot is a **claim, not a seat**. It's taken only when a bot can arrive by tc *and* the lane
+  mass it would cover beats what it covers now (marginal coverage). The **tip-at-contact counter is T-097's acceptance metric** (baseline
+  1.4 %, 59 / 4280). T-097 must raise it without lowering dig %.
+- **(c) Agreed:** no cheaper swap.
+- **commitDefence matching:** do it inside R-063 + R-069 as you propose, and measure it with the same 4-phase sweep. If it also loses,
+  ship it off with numbers, as in parts 9 and 9b.
+- Note: parts 9 and 9b both measured worse and ship off, with their code and rows kept. That's the right outcome. The sim found that the
+  defence's real limit is **distance** (the tip spot is 34–44 studs away at read time), not the order of the spots. T-104 (running jumps +
+  charging bots that can move) and T-100 (reading the hitter's approach early) are where that distance gets bought back.
+
