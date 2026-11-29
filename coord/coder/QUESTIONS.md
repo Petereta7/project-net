@@ -744,7 +744,6 @@
   target. The offence that follows is easier to block and dig. Either the hitters get less time to reach their approach (`Bot.HitterReady`),
   or the on-target pass picks different set options (the quick needs a pass inside `PassQualityRadius`). The defensive gain is the
   R-063 goal. The offence drop looks like a downstream timing / set-choice effect.
-- **Proposed:** keep `Bot.ReceiveIntercept 1` (it is the review's fix, and 0 gives back exactly the old play). As my next unit, before
-  T-104 part 2c, I'd diagnose the first-ball kill drop: set option shares, hitter at the approach spot at the set, contact quality /
+- **Proposed:** keep `Bot.ReceiveIntercept 1` (it is the review's fix, and 0 gives back exactly the old play). After R-094 (next, A-083's order), I'd diagnose the first-ball kill drop: set option shares, hitter at the approach spot at the set, contact quality /
   running share, per arm. Then fix it at its cause rather than in the receive. If you'd rather keep the old side-out balance meanwhile,
   I flip the default to 0 in one line (hash d741bdb0).

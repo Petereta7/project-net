@@ -9830,5 +9830,9 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
 - **Checks:** `lune run tools/check_all` ✓ all 5 (271 s; test_all **1237 passed = the plain count**).
 - **Studio:** none (pure planner). Owed (lane A, low priority, any open session): Bots6 spectate 20 serves, receivers take serves at
   the side / front of the box (not centred on the ball), passes reach the setter target, 0 new rejections.
-- **Next for B:** Q-048's diagnosis (first-ball kill), unless the Architect says otherwise; then R-063 fix 3 (dive options) and R-069
-  fixes 2–5. Claim released.
+- **Not in this commit: R-094** (near-net balls; posted at 2:20 AM, after my claim). `receiveIntercept` still gates the **ball** and the
+  root at ≥ 1 stud from the net, as the old point did. R-094's rule (ball `p.X * side > radius`, root clamped to `>= NET_CLEAR`, refused if
+  the clamp takes the ball out of the box; MissTracker uses the same rule; rows) goes into this function as my next unit, with its own
+  sweep. A-083's order: fix 1 + R-094 → R-093 → `Bot.BodyReaction` → fix 3. Q-048's first-ball diagnosis fits after R-094, unless the
+  Architect puts it first.
+- **Next for B:** R-094 (in `receiveIntercept` + MissTracker). Claim released.
