@@ -471,7 +471,7 @@ print(
 	)} drills / candidate / generation  {workers} workers -> {dir}`
 )
 -- Q-052: the visible-state (anti-oracle) guard on every candidate and validation member, timed (pure BotBrain, no sim).
--- Q-053: checkInvariance, so a candidate whose params only break the row's precondition (the defence doesn't block this
+-- Q-054: checkInvariance, so a candidate whose params only break the row's precondition (the defence doesn't block this
 -- set) is counted vacuous, not disqualified.
 local guardOf = BotTune.visibleGuard(VisibleStateGuard.checkInvariance)
 local guardMs = 0

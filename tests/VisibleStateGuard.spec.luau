@@ -61,7 +61,7 @@ return function(test)
 	)
 
 	test(
-		"Q-053: a candidate that only breaks the precondition is vacuous for the tuner, still a failure for the row",
+		"Q-054: a candidate that only breaks the precondition is vacuous for the tuner, still a failure for the row",
 		function()
 			-- bot_tune smoke gen 1 #1 (seed 1): the defence doesn't block the row's set at difficulty 0 with these params
 			local set = {

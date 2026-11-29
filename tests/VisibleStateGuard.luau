@@ -217,7 +217,7 @@ function VisibleStateGuard.check(): string?
 	return short(err)
 end
 
--- For bot_tune (Q-052 / Q-053): the same comparisons, but a precondition that a candidate's params change (e.g. a higher
+-- For bot_tune (Q-052 / Q-054): the same comparisons, but a precondition that a candidate's params change (e.g. a higher
 -- Bot.MinBlockValue so the defence doesn't block this set) is not an oracle: it is noted and the invariance compares
 -- still run. Returns (reason?, notes): reason = the first invariance failure (disqualifies), notes = the vacuous
 -- preconditions (reported, not disqualifying).

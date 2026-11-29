@@ -121,7 +121,7 @@ export type Eval = {
 }
 
 -- Q-052: the visible-state guard: (set) -> (reason?, vacuous?). A reason disqualifies; vacuous = the check's
--- precondition didn't hold for this set (counted and reported, not disqualifying; Q-053).
+-- precondition didn't hold for this set (counted and reported, not disqualifying; Q-054).
 export type Guard = (BotParams.Set) -> (string?, boolean?)
 
 export type GenRecord = {
@@ -136,7 +136,7 @@ export type GenRecord = {
 	championValidation: number?, -- R-102: the champion's validation fitness after it (-DISQUALIFIED = no champion)
 	guarded: number?, -- Q-052: guard calls this generation (candidates + validation members); nil = no guard was passed
 	guardFailed: number?, -- Q-052: how many of them the guard disqualified
-	guardVacuous: number?, -- Q-053: how many had a precondition that didn't hold (not disqualified)
+	guardVacuous: number?, -- Q-054: how many had a precondition that didn't hold (not disqualified)
 }
 
 -- fitness = the validation fitness (R-102); trainFitness = its training fitness in its generation; gains = per drill
