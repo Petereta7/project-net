@@ -101,6 +101,7 @@ local BallSim = require(ReplicatedStorage.Shared.BallSim)
 local BotBrain = require(ReplicatedStorage.Shared.BotBrain)
 local BotDriver = require(ReplicatedStorage.Shared.BotDriver)
 local BotLatency = require(ReplicatedStorage.Shared.BotLatency)
+local BotServe = require(ReplicatedStorage.Shared.BotServe)
 local BotTeam = require(ReplicatedStorage.Shared.BotTeam)
 local DecisionParity = require(ReplicatedStorage.Shared.DecisionParity)
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -210,6 +211,9 @@ local commitState: BotDriver.CommitState = BotDriver.newCommitState()
 local reaimState: BotDriver.ReaimState = BotDriver.newReaimState()
 local rally: Rules.RallyState = Rules.newRally(OPP_TEAM)
 local score: Rules.Score = Rules.newScore()
+-- T-102 part 2: per match, the serve -> pass memory (pass quality per receiver, recent serve zones; BotServe.onTouch)
+local serveMem: BotServe.Memory = BotServe.newMemory()
+local serveTrack: BotServe.Track = BotServe.newTrack()
 local pendingFault: { team: string, fault: string }? = nil
 local nextServeAt: number? = nil
 local autoServe = true -- BotDebug "autoserve" (Studio Pass): false = no next serve starts by itself
@@ -754,7 +758,11 @@ local function startRally(serving: string)
 	local receivers = if teamSize == 6
 		then BotBrain.defenders(serveViews, other, BotBrain.reaction(level))
 		else nil
-	b.task = BotBrain.serveTask(rng, b.side, g + Tune.get("Bot.ServeDelay"), spot, receivers, level)
+	-- T-102 part 2: with Bot.ServeIntent on, the receivers' ids / hitter flags / pass memory go in as the intent view
+	local intent = if receivers and Tune.get("Bot.ServeIntent") ~= 0
+		then BotServe.view(serveMem, b.team, other, BotServe.receiversFrom(serveViews, other, receivers))
+		else nil
+	b.task = BotBrain.serveTask(rng, b.side, g + Tune.get("Bot.ServeDelay"), spot, receivers, level, intent)
 	recRally += 1
 	local roundId = ReplayService:BeginRound({ mode = mode, scoreBefore = { A = score.A, B = score.B } })
 	RecorderService:Emit(
@@ -921,6 +929,18 @@ local function onChanged(kind: Types.TouchKind, toucher: number?, serve: boolean
 	local ok, fault = Rules.applyTouch(rally, toucher :: number, team :: any, ruleKind, teamSize == 1)
 	startAudit(team, toucher :: number, if pickNext then "Stillpoint" else ruleKind)
 	pickNext = false
+	local live = BallService:GetLiveTrajectory()
+	if live then -- T-102 part 2 (humans' touches too: the serving bots read every receiver's passes)
+		BotServe.onTouch(
+			serveMem,
+			serveTrack,
+			team,
+			toucher :: number,
+			serve,
+			live.p0,
+			if serve then select(2, Trajectory.landing(live, 0)) else nil
+		)
+	end
 	if RecorderService:Wants() then -- T-099 part 2: the heat map's tap reads the touches live too
 		local traj = BallService:GetLiveTrajectory()
 		RecorderService:Emit("touch", {
@@ -1699,6 +1719,20 @@ local function spikeAimFor(b: Body, contact: Vector3, speedPower: number, look: 
 	if serve and teamSize ~= 6 then
 		return (BotBrain.spikeAim(rng, contact, speedPower, b.side, look))
 	end
+	if serve and Tune.get("Bot.ServeIntent") ~= 0 then -- T-102 part 2: BotServe.jumpAim, as MatchSim's jumpServeAim
+		local receiving = if b.team == HUMAN_TEAM then OPP_TEAM else HUMAN_TEAM
+		local lvl = levelOf(b.team)
+		local views = view()
+		local defenders = BotBrain.defenders(views, receiving, BotBrain.reaction(lvl))
+		local intent =
+			BotServe.view(serveMem, b.team, receiving, BotServe.receiversFrom(views, receiving, defenders))
+		bump("aim_serve_intent")
+		return (
+			BotServe.jumpAim(function(): number
+				return BotBrain.next(rng)
+			end, lvl, contact, speedPower, b.side, intent)
+		)
+	end
 	-- A-054: a committed attack spikes to its cell; it never re-reads the block at the contact.
 	local committed = if not serve and b.task then (b.task :: Task).aimCommit else nil
 	if committed and committed.traj == BallService:GetLiveTrajectory() then
@@ -1983,6 +2017,7 @@ local function setMode(player: Player?, newMode: PracticeMath.Opponents, spectat
 		spawnBots(n)
 		score = Rules.newScore()
 		rally = Rules.newRally(OPP_TEAM)
+		serveMem, serveTrack = BotServe.newMemory(), BotServe.newTrack()
 		recRally, recSets = 0, { A = 0, B = 0 }
 		local teams: { [string]: { any } } = { A = {}, B = {} }
 		for _, b in bodies do

@@ -5,8 +5,10 @@
 local BallSim = require("../src/shared/BallSim")
 local BotBrain = require("../src/shared/BotBrain")
 local BotServe = require("../src/shared/BotServe")
+local BotTeam = require("../src/shared/BotTeam")
 local Config = require("../src/shared/Config")
 local Court = require("../src/shared/Court")
+local MatchSim = require("./MatchSim")
 local TouchMath = require("../src/shared/TouchMath")
 local Trajectory = require("../src/shared/Trajectory")
 local Tune = require("../src/shared/Tune")
@@ -372,4 +374,129 @@ return function(test)
 		expect.equal(BotServe.zone(Vector3.new(hl - 1, 0, -(hw - 1)), SIDE), "d22")
 		expect.equal(BotServe.zone(Vector3.new(-(hl - 1), 0, hw - 1), 1), "d22")
 	end, { slow = true })
+
+	test(
+		"T-102 part 2: receiversFrom keeps the defenders' order, adds ids + hitter flags, skips the other team",
+		function()
+			local bodies: { BotServe.Body } = {
+				{ id = 11, team = "B", role = "setter", slot = 1, position = 2 }, -- front setter: no option
+				{ id = 99, team = "A", role = "outside", slot = 2, position = 2 }, -- serving team
+				{ id = 12, team = "B", role = "outside", slot = 2, position = 3 }, -- front outside
+				{ id = 13, team = "B", role = "outside", slot = 5, position = 6 }, -- back outside = pipe
+				{ id = 14, team = "B", role = "middle", slot = 3, position = 5 }, -- back middle: no option
+				{ id = 15, team = "B", role = "opposite", slot = 4, position = 4 }, -- front opposite
+				{ id = 16, team = "B", role = "hitter", slot = 2 }, -- a smaller team's hitter (position = slot)
+				{ id = 17, team = "B", role = "def", slot = 3 },
+			}
+			local defs: { BotTeam.Defender } = {}
+			for i = 1, 7 do
+				table.insert(defs, { pos = Vector3.new(10 + i, STAND, 0), speed = 20 + i, delay = 0.1 * i })
+			end
+			local rs = BotServe.receiversFrom(bodies, "B", defs)
+			expect.equal(#rs, 7)
+			local ids, hitters = {}, {}
+			for i, r in rs do
+				ids[i], hitters[i] = r.id, r.hitter
+				expect.equal(r.pos, defs[i].pos)
+				expect.equal(r.speed, defs[i].speed)
+				expect.equal(r.delay, defs[i].delay)
+			end
+			expect.equal(table.concat(ids, ","), "11,12,13,14,15,16,17")
+			local flags = {}
+			for i, h in hitters do
+				flags[i] = if h then "h" else "-"
+			end
+			expect.equal(table.concat(flags), "-hh-hh-")
+			-- Fewer defenders than bodies: stops at the last defender.
+			expect.equal(#BotServe.receiversFrom(bodies, "B", { defs[1], defs[2] }), 2)
+		end
+	)
+
+	test(
+		"T-102 part 2: the serve -> pass tracker fills the memory (set contact vs setter target; errors 0; aces nothing)",
+		function()
+			local mem, tr = BotServe.newMemory(), BotServe.newTrack()
+			local serveFrom = Vector3.new(-(Court.halfLength() + 2), 8, 0) -- A serves from -X; B receives on +X
+			local landing = Vector3.new(Court.halfLength() - 3, 0, Court.halfWidth() - 3)
+			local target = BotTeam.setterTarget(1)
+			-- 1) serve, receive by 21, set by 22 right on the setter target: quality 1; the serve zone is noted.
+			BotServe.onTouch(mem, tr, "A", 1, true, serveFrom, landing)
+			expect.equal(BotServe.recentOf(mem, "A")[1], BotServe.zone(landing, -1))
+			BotServe.onTouch(mem, tr, "B", 21, false, Vector3.new(40, 4, 10))
+			expect.equal(BotServe.passOf(mem, "B", 21), nil) -- read at the next touch
+			BotServe.onTouch(mem, tr, "B", 22, false, target)
+			expect.near(BotServe.passOf(mem, "B", 21) :: number, 1, 1e-12)
+			expect.equal(BotServe.passOf(mem, "B", 22), nil) -- the setter isn't the passer
+			-- Later touches in the rally note nothing.
+			BotServe.onTouch(mem, tr, "B", 23, false, Vector3.new(5, 10, 0))
+			BotServe.onTouch(mem, tr, "A", 2, false, Vector3.new(-5, 10, 0))
+			expect.near(BotServe.passOf(mem, "B", 21) :: number, 1, 1e-12)
+			-- 2) the set played half a scale away: quality 0.5.
+			BotServe.onTouch(mem, tr, "A", 1, true, serveFrom, landing)
+			BotServe.onTouch(mem, tr, "B", 24, false, Vector3.new(40, 4, 10))
+			BotServe.onTouch(
+				mem,
+				tr,
+				"B",
+				22,
+				false,
+				target + Vector3.new(0, 3, Tune.get("Bot.ServePassScale") / 2)
+			)
+			expect.near(BotServe.passOf(mem, "B", 24) :: number, 0.5, 1e-9)
+			-- 3) the pass goes straight back over (the serving team touches next): 0.
+			BotServe.onTouch(mem, tr, "A", 1, true, serveFrom, landing)
+			BotServe.onTouch(mem, tr, "B", 25, false, Vector3.new(40, 4, 10))
+			BotServe.onTouch(mem, tr, "A", 3, false, Vector3.new(-3, 9, 0))
+			expect.near(BotServe.passOf(mem, "B", 25) :: number, 0, 1e-12)
+			-- 4) the pass hits the floor (the next serve flushes it): 0. B serves from +X now; A receives.
+			BotServe.onTouch(mem, tr, "A", 1, true, serveFrom, landing)
+			BotServe.onTouch(mem, tr, "B", 26, false, Vector3.new(40, 4, 10))
+			BotServe.onTouch(
+				mem,
+				tr,
+				"B",
+				7,
+				true,
+				Vector3.new(Court.halfLength() + 2, 8, 0),
+				Vector3.new(-30, 0, 0)
+			)
+			expect.near(BotServe.passOf(mem, "B", 26) :: number, 0, 1e-12)
+			-- ... and A's pass is read against A's setter target (side -1).
+			BotServe.onTouch(mem, tr, "A", 31, false, Vector3.new(-40, 4, 0))
+			BotServe.onTouch(mem, tr, "A", 32, false, BotTeam.setterTarget(-1))
+			expect.near(BotServe.passOf(mem, "A", 31) :: number, 1, 1e-12)
+			-- 5) an ace (the next serve with no receiving touch) blames nobody.
+			BotServe.onTouch(mem, tr, "A", 1, true, serveFrom, landing)
+			BotServe.onTouch(mem, tr, "A", 1, true, serveFrom, landing)
+			local n = 0
+			for _ in mem.passes.B do
+				n += 1
+			end
+			expect.equal(n, 4) -- 21, 24, 25, 26
+			expect.equal(#BotServe.recentOf(mem, "A"), math.min(6, Config.Bot.ServeMemory))
+		end
+	)
+
+	test(
+		"T-102 part 2: MatchSim with Bot.ServeIntent 1 — the memory fills, jump serves aim through BotServe.jumpAim, matches run clean",
+		function()
+			local stats, sim = Tune.withOverrides({ ["Bot.ServeIntent"] = 1 }, function()
+				return MatchSim.run({ fps = 60, teamSize = 6, seed = 4242, difficulty = 0.7 }, 30)
+			end)
+			expect.truthy((stats.serves or 0) >= 30, `serves {stats.serves}`)
+			expect.truthy((stats.serveIntentJump or 0) > 0, "a jump serve aimed through BotServe.jumpAim")
+			local passes = 0
+			for _, team in { "A", "B" } do
+				for _, e in (sim.serveMem.passes[team] or {}) :: { [number]: { sum: number, n: number } } do
+					passes += e.n
+				end
+			end
+			expect.truthy(passes >= 10, `passes noted {passes}`)
+			expect.truthy(#BotServe.recentOf(sim.serveMem, "A") + #BotServe.recentOf(sim.serveMem, "B") > 0)
+			-- Off (the default): the memory still fills (it changes nothing), and the serve aims the old way.
+			local _, simOff = MatchSim.run({ fps = 60, teamSize = 6, seed = 4242, difficulty = 0.7 }, 30)
+			expect.truthy(next(simOff.serveMem.passes) ~= nil)
+		end,
+		{ slow = true }
+	)
 end

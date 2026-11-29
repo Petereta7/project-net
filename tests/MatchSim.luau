@@ -29,6 +29,7 @@ local AttackProbe = require("../src/shared/AttackProbe")
 local BallSim = require("../src/shared/BallSim")
 local BlockResolve = require("../src/shared/BlockResolve")
 local BotBrain = require("../src/shared/BotBrain")
+local BotServe = require("../src/shared/BotServe")
 local BotDriver = require("../src/shared/BotDriver")
 local Config = require("../src/shared/Config")
 local Court = require("../src/shared/Court")
@@ -403,6 +404,8 @@ export type Sim = {
 	touchesThisRally: number,
 	lastTouch: { kind: string, team: string, serve: boolean, pickBlue: boolean? }?,
 	receivedServe: boolean,
+	serveMem: BotServe.Memory, -- T-102 part 2: pass quality per receiver + recent serve zones (BotServe.onTouch)
+	serveTrack: BotServe.Track,
 	log: { string },
 	stats: Stats,
 	cellCache: { [number]: { Vector3 } },
@@ -538,6 +541,8 @@ function MatchSim.new(opts: Options): Sim
 		touchesThisRally = 0,
 		lastTouch = nil,
 		receivedServe = false,
+		serveMem = BotServe.newMemory(),
+		serveTrack = BotServe.newTrack(),
 		log = {},
 		stats = {},
 		cellCache = {},
@@ -876,6 +881,16 @@ local function commit(
 		finishPick(sim, nil, "touch")
 	end
 	setBall(sim, traj, kind, b.id, sim.game, ruleKind == "Serve")
+	-- T-102 part 2: the serve -> pass memory (no rng, no play state: the hash is unchanged with Bot.ServeIntent 0)
+	BotServe.onTouch(
+		sim.serveMem,
+		sim.serveTrack,
+		b.team,
+		b.id,
+		ruleKind == "Serve",
+		traj.p0,
+		if ruleKind == "Serve" then select(2, Trajectory.landing(traj, 0)) else nil
+	)
 	startAudit(sim, b, if pickBlue ~= nil then "Stillpoint" else kind)
 	sim.touchesThisRally += 1
 	sim.lastTouch = { kind = kind, team = b.team, serve = ruleKind == "Serve", pickBlue = pickBlue }
@@ -974,6 +989,17 @@ local mapDefenders: (Sim, Bot, number, number?) -> ({ StillpointMath.Defender },
 
 -- R-050: the block-box growth the map (and the bot's own path check) uses.
 local view: (Sim) -> { BotBrain.BotView }
+
+-- T-102 part 2: the serving team's view of the receivers (ids, hitter flags, the pass memory, its recent serve zones).
+local function serveView(sim: Sim, servingTeam: string, defenders: { BotTeam.Defender }): BotServe.View
+	local receiving = other(servingTeam)
+	return BotServe.view(
+		sim.serveMem,
+		servingTeam,
+		receiving,
+		BotServe.receiversFrom(view(sim), receiving, defenders)
+	)
+end
 
 -- R-054 step 1: can the defence reach this spike? `actual` = BotBrain.defenders from where the opponents stand at
 -- contact (the attack aim's own model: reaction + airborne / busy lateness); `ideal` = each grounded opponent from where
@@ -1237,6 +1263,17 @@ local function resolveSpike(sim: Sim, from: number, to: number, gPrev: number): 
 	return true
 end
 
+-- T-102 part 2 (Bot.ServeIntent on, 6v6): the jump serve's aim at the contact, BotServe.jumpAim on the receivers' view now.
+local function jumpServeAim(sim: Sim, b: Bot, contact: Vector3, speedPower: number): Vector3
+	local r = rngOf(sim, "serve", b.team)
+	bump(sim, "serveIntentJump")
+	local defenders = BotBrain.defenders(view(sim), other(b.team), BotBrain.reaction(level(sim)))
+	local aim = BotServe.jumpAim(function(): number
+		return BotBrain.next(r)
+	end, level(sim), contact, speedPower, b.side, serveView(sim, b.team, defenders))
+	return aim
+end
+
 local function serverSpike(sim: Sim, b: Bot, t: number, gPrev: number): string
 	local ball = sim.ball :: Ball
 	local why = spikeContactReason(sim, b, t, gPrev)
@@ -1289,6 +1326,12 @@ local function serverSpike(sim: Sim, b: Bot, t: number, gPrev: number): string
 			speedPower,
 			b.side,
 			root.LookVector
+		)
+		elseif isServe and Tune.get("Bot.ServeIntent") ~= 0 then jumpServeAim(
+			sim,
+			b,
+			contact,
+			speedPower
 		)
 		else BotBrain.attackAim(
 			rngOf(sim, if isServe then "serve" else "aim", b.team),
@@ -2782,14 +2825,18 @@ function MatchSim.rally(sim: Sim): string
 		BotBrain.range(serveRng, -20, 20)
 	)
 	s.pos, s.prevPos, s.lastGroundedX = spot, spot, spot.X
+	-- T-083: the seam serve in 6v6 only (with 1..5 receivers it aced > 50 %); smaller teams keep T-081's aim.
+	local receivers = if n == 6
+		then BotBrain.defenders(view(sim), other(serving), BotBrain.reaction(level(sim)))
+		else nil
 	s.task = BotBrain.serveTask(
 		serveRng,
 		s.side,
 		sim.game,
 		spot,
-		-- T-083: the seam serve in 6v6 only (with 1..5 receivers it aced > 50 %); smaller teams keep T-081's aim.
-		if n == 6 then BotBrain.defenders(view(sim), other(serving), BotBrain.reaction(level(sim))) else nil,
-		level(sim)
+		receivers,
+		level(sim),
+		if receivers and Tune.get("Bot.ServeIntent") ~= 0 then serveView(sim, serving, receivers) else nil
 	)
 	s.serveHoldFrom = sim.game
 	emit(sim, "rally", { n = sim.rallyNo, serving = serving, server = s.id, spot = spot })

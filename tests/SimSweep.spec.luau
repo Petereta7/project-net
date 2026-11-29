@@ -876,4 +876,39 @@ return function(test)
 			expect.truthy(string.find(yml, "\n      " .. kv[1] .. ":\n", 1, true) ~= nil, kv[1])
 		end
 	end)
+
+	test(
+		"T-102 part 2: serveLines — pass quality from the set contact, styles counted, outside the hash",
+		function()
+			local BotTeam = require("../src/shared/BotTeam")
+			local st = BotTeam.setterTarget(1)
+			local function t(who: number, team: string, kind: string, serve: boolean, c: Vector3): any
+				return {
+					ev = "touch",
+					who = who,
+					team = team,
+					kind = kind,
+					serve = serve,
+					accepted = true,
+					contact = { c.X, c.Y, c.Z },
+				}
+			end
+			local events = {
+				t(1, "A", "Serve", true, Vector3.new(-62, 8, 0)),
+				t(21, "B", "Receive", false, Vector3.new(40, 4, 0)),
+				t(22, "B", "Set", false, st), -- quality 1
+				t(1, "A", "Spike", true, Vector3.new(-62, 12, 0)), -- jump serve
+				t(23, "B", "Receive", false, Vector3.new(40, 4, 0)),
+				t(2, "A", "Receive", false, Vector3.new(-30, 4, 0)), -- back over: 0
+				{ ev = "touch", who = 5, team = "A", kind = "Set", accepted = false, contact = { 0, 0, 0 } }, -- refused: skipped
+			}
+			local lines = SimSweep.serveLines({ { seed = 1, events = events } })
+			local text = table.concat(lines, "\n")
+			expect.truthy(string.find(text, "floaters 1, jump serves 1", 1, true) ~= nil, text)
+			expect.truthy(string.find(text, "mean 0.500 over 2 passes (A -, B 0.500)", 1, true) ~= nil, text)
+			-- Not in the hash: statsLines doesn't contain it.
+			local stats = table.concat(SimSweep.statsLines({ { seed = 1, events = events } }), "\n")
+			expect.equal(string.find(stats, "pass quality", 1, true), nil)
+		end
+	)
 end

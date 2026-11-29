@@ -3,6 +3,7 @@
 -- the match_record argv per worker, the merge order / missing seeds, the remote (cloud VM) command lines and the
 -- merged report. tools/sim_sweep does the process / file / gcloud work around these; tests/SimSweep.spec covers them.
 
+local BotServe = require("../src/shared/BotServe")
 local MatchLog = require("../src/shared/MatchLog")
 local MatchRecord = require("./MatchRecord")
 local TuneList = require("../src/shared/TuneList")
@@ -424,6 +425,58 @@ function SimSweep.statsLines(logs: { { seed: number, events: { any } } }): { str
 		table.insert(lines, line)
 	end
 	return lines
+end
+
+-- T-102 part 2: the serve / pass lines (printed after the report, NOT in the hash, so older hashes stay comparable).
+-- Replays every match's accepted touches through BotServe's serve -> pass tracker (the same one the bots learn from):
+-- pass quality = 1 - the set contact's flat distance from the setter target / Bot.ServePassScale, 0 when the pass
+-- doesn't reach a second touch.
+function SimSweep.serveLines(logs: { { seed: number, events: { any } } }): { string }
+	local sorted = table.clone(logs)
+	table.sort(sorted, function(a, b)
+		return a.seed < b.seed
+	end)
+	local sum, n = { A = 0, B = 0 }, { A = 0, B = 0 }
+	local floaters, jumps = 0, 0
+	for _, l in sorted do
+		local mem, tr = BotServe.newMemory(), BotServe.newTrack()
+		for _, e in l.events do
+			if e.ev == "touch" and e.accepted and e.contact and e.team and e.who then
+				local c = e.contact
+				BotServe.onTouch(mem, tr, e.team, e.who, e.serve == true, Vector3.new(c[1], c[2], c[3]))
+				if e.serve then
+					if e.kind == "Serve" then
+						floaters += 1
+					else
+						jumps += 1
+					end
+				end
+			end
+		end
+		BotServe.flush(mem, tr)
+		for team, book in mem.passes do
+			for _, entry in book do
+				sum[team] = (sum[team] or 0) + entry.sum
+				n[team] = (n[team] or 0) + entry.n
+			end
+		end
+	end
+	local function mean(team: string?): string
+		local s0 = if team then sum[team] else sum.A + sum.B
+		local n0 = if team then n[team] else n.A + n.B
+		return if n0 > 0 then string.format("%.3f", s0 / n0) else "-"
+	end
+	return {
+		"serve / pass (T-102; not in the hash):",
+		string.format("  serves: floaters %d, jump serves %d", floaters, jumps),
+		string.format(
+			"  pass quality (set contact vs setter target): mean %s over %d passes (A %s, B %s)",
+			mean(nil),
+			n.A + n.B,
+			mean("A"),
+			mean("B")
+		),
+	}
 end
 
 -- The determinism fingerprint of a merged report: same seeds + same commit → the same hash at any worker count, on

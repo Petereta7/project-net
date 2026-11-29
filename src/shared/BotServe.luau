@@ -24,6 +24,9 @@
 --   BotServe.noteServe(mem, servingTeam, key); BotServe.recentOf(mem, servingTeam) -> { key }
 --   BotServe.passQuality(contact, setterTarget) -> 0..1      the receive's quality: 1 - flat distance / Bot.ServePassScale
 --   BotServe.receiversOf(defenders) -> { Receiver }               bare receivers (no ids / memory / hitter)
+--   BotServe.receiversFrom(bots, team, defenders) -> { Receiver }  with ids + hitter flags (T-102 part 2 call sites)
+--   BotServe.newTrack(); BotServe.onTouch(mem, tr, team, id, serve, contact, serveLanding?); BotServe.flush(mem, tr)
+--                                                             the serve -> pass tracker that fills the Memory
 --   BotServe.view(mem, servingTeam, receivingTeam, receivers) -> View    fills `pass` and `recent` from the memory
 --   BotServe.zone(target, side) -> key                        3 x 3 zone of the receiving half ("d<depth><lateral>")
 --   BotServe.parts(cell, view, side, level, margin?, flatDist?) -> Parts, score, owner
@@ -159,6 +162,91 @@ function BotServe.receiversOf(defenders: { BotTeam.Defender }): { Receiver }
 		table.insert(out, { pos = d.pos, speed = d.speed, delay = d.delay })
 	end
 	return out
+end
+
+-- T-102 part 2: what a call site knows about a body (BotBrain.BotView has all of these).
+export type Body = { id: number, team: string, role: string, slot: number, position: number? }
+
+-- Receivers with ids and hitter flags: `defenders` is BotBrain.defenders(bots, team, ...) (the same bots, in order,
+-- filtered to `team`). A hitter = a body with a set option after this reception (BotTeam.attackOption: front-row
+-- outside / opposite / middle, back-row outside = pipe). Smaller teams' roles ("hitter") count too.
+-- (Generic over the body type: a `{ BotView }` is not a `{ Body }` to the type checker, arrays are invariant.)
+function BotServe.receiversFrom<B>(bots: { B }, team: string, defenders: { BotTeam.Defender }): { Receiver }
+	local out: { Receiver } = {}
+	local i = 0
+	for _, raw in bots do
+		local b = (raw :: any) :: Body
+		if b.team ~= team then
+			continue
+		end
+		i += 1
+		local d = defenders[i]
+		if not d then
+			break
+		end
+		local option = BotTeam.attackOption(b.role, b.position or b.slot)
+		table.insert(out, {
+			pos = d.pos,
+			speed = d.speed,
+			delay = d.delay,
+			id = b.id,
+			hitter = option ~= nil or b.role == "hitter",
+		})
+	end
+	return out
+end
+
+-- The serve -> pass tracker (one per match, caller-owned next to the Memory). Fed every accepted touch in order:
+--   * a serve notes its landing zone for the serving team (noteServe, the anti-pattern list) and starts tracking;
+--   * the receiving team's first touch is the pass; its quality is read at that team's NEXT touch: passQuality of
+--     where it was played (the set contact) vs the receiving side's setter target;
+--   * anything else first (the ball back to the serving team, a new serve, the rally's end via flush) = quality 0.
+-- An ace (no receiving touch) notes nothing: there is no passer to blame.
+export type Track = { serving: string?, side: number?, receiver: number?, receivingTeam: string? }
+
+function BotServe.newTrack(): Track
+	return {}
+end
+
+function BotServe.flush(mem: Memory, tr: Track)
+	if tr.receiver and tr.receivingTeam then
+		BotServe.notePass(mem, tr.receivingTeam, tr.receiver, 0)
+	end
+	tr.serving, tr.side, tr.receiver, tr.receivingTeam = nil, nil, nil, nil
+end
+
+function BotServe.onTouch(
+	mem: Memory,
+	tr: Track,
+	team: string,
+	id: number,
+	serve: boolean,
+	contact: Vector3,
+	serveLanding: Vector3?
+)
+	if serve then
+		BotServe.flush(mem, tr)
+		local side = if contact.X < 0 then -1 else 1
+		tr.serving, tr.side = team, side
+		if serveLanding then
+			BotServe.noteServe(mem, team, BotServe.zone(serveLanding, side))
+		end
+		return
+	end
+	if not tr.serving then
+		return
+	end
+	if team == tr.serving then
+		BotServe.flush(mem, tr)
+		return
+	end
+	if not tr.receiver then
+		tr.receiver, tr.receivingTeam = id, team
+		return
+	end
+	local q = BotServe.passQuality(contact, BotTeam.setterTarget(-(tr.side :: number)))
+	BotServe.notePass(mem, team, tr.receiver :: number, q)
+	tr.serving, tr.side, tr.receiver, tr.receivingTeam = nil, nil, nil, nil
 end
 
 function BotServe.view(mem: Memory, servingTeam: string, receivingTeam: string, receivers: { Receiver }): View

@@ -230,7 +230,11 @@ local function runLocal(o: SimSweep.Options, sha: string, allCores: boolean): nu
 		`report hash {hash} (same seeds + same commit = same hash at any worker count / host)`,
 		"",
 	}
-	local text = table.concat(head, "\n") .. table.concat(stats, "\n") .. "\n"
+	local text = table.concat(head, "\n")
+		.. table.concat(stats, "\n")
+		.. "\n\n"
+		.. table.concat(SimSweep.serveLines(logs), "\n")
+		.. "\n"
 	fs.writeFile(`{out}/report.txt`, text)
 	print(text)
 	print(`(written to {out}/report.txt)`)
