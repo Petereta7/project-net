@@ -9973,3 +9973,19 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
   a bot 1.5–3 studs away): the bot plays 0.8 / 1.0; at 0.5 (ball centre within 0.75 of the net at the contact height) it may still refuse.
   A dropped one gives a `Missed reachable ball` line when recording. 0 new rejections.
 - **Next for B:** R-093 (the reader follows the hitter's run / stand rule; step 1 measure first). Claim released.
+
+### R-045 (rewindTime NaN guard part only) — FIXED @ 1e2631c (Coder C)
+- **Fix:** `TouchMath.rewindTime` now returns `now` for a NaN `clientTime`. Before, `math.clamp` passed NaN straight through. The handlers
+  already drop a NaN before this (TouchService parse / CheckSpikeContact, ServeService's finite check), so honest play doesn't change.
+  This is defence in depth for any future caller (e.g. `sampleAt` at TouchService:1443).
+- **Row:** the Payloads T-079 class I table no longer stops at "doesn't raise". It now asserts that NaN → `now` and −NaN → `now`. The
+  ±inf / huge rows are unchanged.
+- **Mutation-checked:** I disabled the guard and the row failed ("NaN clientTime -> a real number"), then restored the file.
+- **The rest of R-045 (toss trust radius, baseline clamp) is untouched.** It's still DEFERRED (prototype scope, human 2:25 PM Nov 28).
+- **Checks (`lune run tools/check_all`):**
+  - Final run: PASS, all 5 checks. stylua ok, selene 0 / 0 / 0, analyze ok, test_all PASS (1278 = the plain count, slowest shard 252 s),
+    rojo build ok.
+  - **Note:** the first run failed one row: the `ReadMatch.spec` wall-clock perf row (0.113 ms vs its 0.1 ms budget) while 4 processes
+    ran in parallel. Run alone it passed 3/3, and the re-run passed. It's load noise, not this change. That budget is tight under
+    test_all's parallel load. B's file; just flagging it.
+- **Studio:** none needed (pure). Claim released.
