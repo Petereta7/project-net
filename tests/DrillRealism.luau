@@ -3,7 +3,10 @@
 -- class in full matches, or a tuner fitting it fits a situation the game doesn't have.
 --
 --   * Match side: N full 6v6 matches (CRN, no Stillpoint, seeds seed .. seed + N - 1), every non-serve attack classified
---     by Drills.situations (the same classifier the drills use). A class needs >= MIN_SITUATIONS of them; under that it is
+--     by Drills.situations (the same classifier the drills use). A-090 item 1: the verdict compares only the drill's own
+--     situation (DrillRealism.inSituation): a first-ball attack (the attacking team received the serve) after a pass of
+--     quality >= PASS_MIN, from Drills.PIN_ROTATIONS, same class. The unfiltered table (every attack of the class) is
+--     kept beside it for the report only. A class needs >= MIN_SITUATIONS filtered situations; under that it is
 --     "unguarded" (too rare (n)).
 --   * Drill side: n runs per guarded drill; only the forced runs count (forced = the class was played; the classDenied
 --     runs score for the tuner but are not the class).
@@ -28,9 +31,19 @@ DrillRealism.MIN_SITUATIONS = 100
 DrillRealism.MARGIN = 5 -- points
 DrillRealism.OUTCOMES = { "kill", "blocked", "dug" }
 DrillRealism.CACHE = ".cache/drills/realism.json"
-DrillRealism.VERSION = 1
+DrillRealism.PASS_MIN = 0.85 -- A-090: the drill's pass is a good one (its lead pass: >= ~0.89)
+DrillRealism.VERSION = 2 -- 2: the verdicts compare the filtered situations (A-090); a version-1 cache is stale
 
-export type Situation = { shot: string, outcome: string, team: string }
+export type Situation = Drills.Situation
+
+-- Is match situation `s` the guarded drills' own situation (A-090 item 1)? The class is compared separately.
+function DrillRealism.inSituation(s: Situation): boolean
+	return s.firstBall == true
+		and s.pass ~= nil
+		and (s.pass :: number) >= DrillRealism.PASS_MIN
+		and s.rotation ~= nil
+		and table.find(Drills.PIN_ROTATIONS, s.rotation :: number) ~= nil
+end
 export type Run = { outcome: string, forced: boolean?, classDenied: boolean?, shot: string? }
 export type Row = {
 	outcome: string,
@@ -46,11 +59,13 @@ export type Verdict = {
 	class: string,
 	verdict: string, -- "pass" / "refuse" / "unguarded"
 	reason: string,
-	nMatch: number,
+	nMatch: number, -- the filtered match situations (the comparison)
+	nMatchAll: number, -- every match attack of the class (report only)
 	nDrill: number, -- forced runs
 	runs: number, -- every run (incl. classDenied / void)
 	denied: number, -- classDenied runs
-	rows: { Row },
+	rows: { Row }, -- drill vs the filtered matches (the verdict)
+	allRows: { Row }, -- drill vs every match attack of the class (report only)
 }
 
 -- One full match's situations (the match side). Plays `rallies` rallies from 0-0.
@@ -100,10 +115,13 @@ function DrillRealism.verdicts(situations: { Situation }, runs: { [string]: { Ru
 	local out: { [string]: Verdict } = {}
 	for _, name in Drills.GUARDED do
 		local class = Drills.CLASS_OF[name]
-		local match = {}
+		local match, matchAll = {}, {}
 		for _, s in situations do
 			if s.shot == class then
-				table.insert(match, s)
+				table.insert(matchAll, s)
+				if DrillRealism.inSituation(s) then
+					table.insert(match, s)
+				end
 			end
 		end
 		local all = runs[name] or {}
@@ -115,7 +133,7 @@ function DrillRealism.verdicts(situations: { Situation }, runs: { [string]: { Ru
 				denied += 1
 			end
 		end
-		local mc, mn = counts(match)
+		local mn = #match
 		local dc, dn = counts(forced)
 		local cellRuns = {}
 		for _, r in runs[name .. "Cell"] or {} do
@@ -124,22 +142,28 @@ function DrillRealism.verdicts(situations: { Situation }, runs: { [string]: { Ru
 			end
 		end
 		local cc, cn = counts(cellRuns)
-		local rows: { Row } = {}
-		local verdict, reason = "pass", ""
-		if dn > 0 and mn > 0 then
-			for _, o in DrillRealism.OUTCOMES do
-				local d, lo, hi = Paired.newcombe(dc[o] or 0, dn, mc[o] or 0, mn)
-				table.insert(rows, {
-					outcome = o,
-					match = (mc[o] or 0) / mn,
-					drill = (dc[o] or 0) / dn,
-					diff = d * 100,
-					lo = lo * 100,
-					hi = hi * 100,
-					cell = if cn > 0 then (cc[o] or 0) / cn else nil,
-				})
+		local function rowsVs(list: { Situation }): { Row }
+			local mc, n = counts(list)
+			local rows: { Row } = {}
+			if dn > 0 and n > 0 then
+				for _, o in DrillRealism.OUTCOMES do
+					local d, lo, hi = Paired.newcombe(dc[o] or 0, dn, mc[o] or 0, n)
+					table.insert(rows, {
+						outcome = o,
+						match = (mc[o] or 0) / n,
+						drill = (dc[o] or 0) / dn,
+						diff = d * 100,
+						lo = lo * 100,
+						hi = hi * 100,
+						cell = if cn > 0 then (cc[o] or 0) / cn else nil,
+					})
+				end
 			end
+			return rows
 		end
+		local rows = rowsVs(match)
+		local allRows = rowsVs(matchAll)
+		local verdict, reason = "pass", ""
 		if mn < DrillRealism.MIN_SITUATIONS then
 			verdict, reason = "unguarded", `too rare ({mn} match situations < {DrillRealism.MIN_SITUATIONS})`
 		elseif dn == 0 then
@@ -167,10 +191,12 @@ function DrillRealism.verdicts(situations: { Situation }, runs: { [string]: { Ru
 			verdict = verdict,
 			reason = reason,
 			nMatch = mn,
+			nMatchAll = #matchAll,
 			nDrill = dn,
 			runs = #all,
 			denied = denied,
 			rows = rows,
+			allRows = allRows,
 		}
 	end
 	return out
@@ -247,31 +273,36 @@ function DrillRealism.lines(verdicts: { [string]: Verdict }): { string }
 			table.insert(
 				out,
 				string.format(
-					"%-11s %s: %s  (match n %d; drill forced n %d of %d runs, classDenied %d = %.0f %%)",
+					"%-11s %s: %s  (match n %d first-ball / pass >= %.2f / pin rotations, of %d; drill forced n %d of %d runs, classDenied %d = %.0f %%)",
 					name,
 					string.upper(v.verdict),
 					v.reason,
 					v.nMatch,
+					DrillRealism.PASS_MIN,
+					v.nMatchAll or 0,
 					v.nDrill,
 					v.runs,
 					v.denied,
 					if v.runs > 0 then v.denied / v.runs * 100 else 0
 				)
 			)
-			for _, r in v.rows do
-				table.insert(
-					out,
-					string.format(
-						"    %-8s match %5.1f %%  drill %5.1f %%  diff %+5.1f [%+5.1f, %+5.1f] pts%s",
-						r.outcome,
-						r.match * 100,
-						r.drill * 100,
-						r.diff,
-						r.lo,
-						r.hi,
-						if r.cell then string.format("  (cell variant %5.1f %%)", r.cell * 100) else ""
+			for _, t in { { "filtered", v.rows }, { "all", v.allRows or {} } } do
+				for _, r in t[2] :: { Row } do
+					table.insert(
+						out,
+						string.format(
+							"    %-8s %-8s match %5.1f %%  drill %5.1f %%  diff %+5.1f [%+5.1f, %+5.1f] pts%s",
+							t[1] :: string,
+							r.outcome,
+							r.match * 100,
+							r.drill * 100,
+							r.diff,
+							r.lo,
+							r.hi,
+							if r.cell then string.format("  (cell variant %5.1f %%)", r.cell * 100) else ""
+						)
 					)
-				)
+				end
 			end
 		end
 	end

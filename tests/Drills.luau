@@ -749,16 +749,61 @@ function Drills.run(spec: Spec, o: RunOptions?): Result
 end
 
 -- Full-match situations (the realism guard's side): every non-serve attack with a shot class, and its outcome by the
--- same classifier. `evs` = one match's decoded events. Returns { { shot, outcome, team } }.
-function Drills.situations(evs: { any }): { { shot: string, outcome: string, team: string } }
-	local out = {}
+-- same classifier. `evs` = one match's decoded events. A-090 item 1: each situation also says whether it is the
+-- drill's own situation:
+--   firstBall  the receiving team's first attack of the rally (it received the serve and no other touch crossed yet;
+--              in a drill stream, the attacking team's first attack after the lead pass)
+--   pass       that possession's first touch (the pass) quality, Drills.passQuality; nil for a non-first-ball attack
+--   rotation   the attacking team's rotation (lineup slot in position 1), followed through the "rotation" events from
+--              the match start ({ A = 1, B = 1 }, MatchSim.new); nil in a drill stream (its rotation is set, not logged)
+-- Returns { Situation }.
+export type Situation = {
+	shot: string,
+	outcome: string,
+	team: string,
+	firstBall: boolean,
+	pass: number?,
+	rotation: number?,
+}
+function Drills.situations(evs: { any }): { Situation }
+	local out: { Situation } = {}
+	local serverIdx: { [string]: number } = { A = 1, B = 1 }
+	local receiving: string? = nil -- the rally's receiving team while its first ball is still open
+	local pass: number? = nil
+	local rotation: number? = nil
 	for i, e in evs do
-		if e.ev == "touch" and e.accepted and isAttack(e.kind) and not e.serve then
-			local shot = Drills.shotOf(vec(e.contact), vec(e.v0), e.kind, sideOf(e.team))
-			if shot then
-				local outcome = Drills.attackOutcome(evs, i + 1, e.team, e)
-				if outcome then
-					table.insert(out, { shot = shot, outcome = outcome, team = e.team })
+		if e.ev == "rotation" then
+			serverIdx[e.team] = e.server
+		elseif e.ev == "rally" then
+			local r = other(e.serving)
+			receiving, pass = r, nil
+			rotation = if e.drill == nil then serverIdx[r] else nil
+		elseif e.ev == "point" then
+			receiving = nil
+		elseif e.ev == "touch" and e.accepted and not e.serve then
+			local first = receiving ~= nil and e.team == receiving
+			if receiving ~= nil and e.team ~= receiving then
+				receiving = nil -- the other team touched it (a dig / block): no first ball any more
+			elseif first and pass == nil then
+				pass = Drills.passQuality(vec(e.contact), vec(e.v0), e.kind, e.team)
+			end
+			if isAttack(e.kind) then
+				local shot = Drills.shotOf(vec(e.contact), vec(e.v0), e.kind, sideOf(e.team))
+				if shot then
+					local outcome = Drills.attackOutcome(evs, i + 1, e.team, e)
+					if outcome then
+						table.insert(out, {
+							shot = shot,
+							outcome = outcome,
+							team = e.team,
+							firstBall = first,
+							pass = if first then pass else nil,
+							rotation = if first then rotation else nil,
+						})
+					end
+				end
+				if first then
+					receiving = nil
 				end
 			end
 		end

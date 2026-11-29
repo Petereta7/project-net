@@ -15,12 +15,15 @@
 --   Mutation (checked by hand, STATUS): the verdict compared against the *Cell runs instead of the matches -> the 92 / 40
 --   row passes (fails here); classDenied scored as void -> the class-shut row fails.
 
+local BallSim = require("../src/shared/BallSim")
+local BotTeam = require("../src/shared/BotTeam")
 local BotTune = require("./BotTune")
 local DrillRealism = require("./DrillRealism")
 local Drills = require("./Drills")
 local MatchLog = require("../src/shared/MatchLog")
 local MatchSim = require("./MatchSim")
 local Paired = require("./Paired")
+local TouchMath = require("../src/shared/TouchMath")
 local expect = require("./expect")
 
 local function runs(n: number, kills: number, extra: { [string]: any }?): { DrillRealism.Run }
@@ -35,10 +38,27 @@ local function runs(n: number, kills: number, extra: { [string]: any }?): { Dril
 	return out
 end
 
-local function sits(shot: string, n: number, kills: number): { DrillRealism.Situation }
+local function sits(
+	shot: string,
+	n: number,
+	kills: number,
+	extra: { [string]: any }?
+): { DrillRealism.Situation }
 	local out = {}
 	for i = 1, n do
-		table.insert(out, { shot = shot, outcome = if i <= kills then "kill" else "dug", team = "A" })
+		-- (the drill's own situation unless `extra` says otherwise: first ball, a perfect pass, pin rotation 2)
+		local sit: { [string]: any } = {
+			shot = shot,
+			outcome = if i <= kills then "kill" else "dug",
+			team = "A",
+			firstBall = true,
+			pass = 1,
+			rotation = 2,
+		}
+		for k, v in extra or {} do
+			sit[k] = v
+		end
+		table.insert(out, sit :: any)
 	end
 	return out
 end
@@ -109,6 +129,133 @@ return function(test)
 			expect.equal(mixed.pinLine.nMatch, 150, "pinLine n")
 			expect.equal(mixed.pinLine.verdict, "refuse", "no forced runs")
 			expect.equal(mixed.pinCross.verdict, "unguarded", "pinCross n 30")
+		end
+	)
+
+	test(
+		"situations: first ball / pass quality / rotation tags on a hand-made stream (A-090 item 1)",
+		function()
+			local function touch(team: string, kind: string, contact: Vector3, v0: Vector3, serve: boolean?)
+				return {
+					ev = "touch",
+					team = team,
+					kind = kind,
+					accepted = true,
+					serve = serve,
+					contact = { contact.X, contact.Y, contact.Z },
+					v0 = { v0.X, v0.Y, v0.Z },
+				}
+			end
+			local function pass(team: string, off: number): { [string]: any }
+				local side = if team == "A" then -1 else 1
+				local from = Vector3.new(side * 40, 5.6, 5)
+				local t = BotTeam.setterTarget(side)
+				local g, k = BallSim.feelFor("Receive")
+				local v0 = BallSim.solveLaunch(from, Vector3.new(t.X, 6, t.Z + off), 1.3, g, k)
+				return touch(team, "Receive", from, v0)
+			end
+			local function spike(team: string): { [string]: any }
+				local side = if team == "A" then -1 else 1
+				local contact = Vector3.new(side * 7, 16.5, 25)
+				local path =
+					TouchMath.buildSpikeTo(contact, Drills.shotTarget("pinLine", team, 1, 0.5, 0.5), 1, side)
+				return touch(team, "Spike", contact, (path :: any).v0)
+			end
+			local function serve(team: string): { [string]: any }
+				local side = if team == "A" then -1 else 1
+				return touch(
+					team,
+					"Serve",
+					Vector3.new(side * 62, 5.25, 0),
+					Vector3.new(-side * 60, 30, 0),
+					true
+				)
+			end
+			local evs: { any } = {
+				-- rally 1: B serves, A (rotation 1) passes well and attacks: first ball; B digs and attacks: not; A digs
+				-- and kills it -> side-out, A rotates to 2
+				{ ev = "rally", serving = "B" },
+				serve("B"),
+				pass("A", 0),
+				spike("A"),
+				pass("B", 0),
+				spike("B"),
+				pass("A", 0),
+				spike("A"),
+				{ ev = "point", team = "A" },
+				{ ev = "rotation", team = "A", server = 2 },
+				-- rally 2: A serves, B (rotation 1) passes 8 studs off (quality 0.6) and attacks; B wins, rotates to 2
+				{ ev = "rally", serving = "A" },
+				serve("A"),
+				pass("B", 8),
+				spike("B"),
+				{ ev = "point", team = "B" },
+				{ ev = "rotation", team = "B", server = 2 },
+				-- rally 3: B serves, A (rotation 2, a pin rotation) passes well: the drills' own situation
+				{ ev = "rally", serving = "B" },
+				serve("B"),
+				pass("A", 0.5),
+				spike("A"),
+				{ ev = "point", team = "A" },
+				-- a drill stream's rally: no rotation is logged
+				{ ev = "rally", serving = "B", drill = 7 },
+				pass("A", 0),
+				spike("A"),
+				{ ev = "point", team = "A" },
+			}
+			local got = Drills.situations(evs)
+			expect.equal(#got, 6, "six pin attacks")
+			local want = {
+				{ "A", true, 1, false },
+				{ "B", false, nil, false },
+				{ "A", false, nil, false },
+				{ "B", true, 1, false }, -- a bad pass
+				{ "A", true, 2, true },
+				{ "A", true, nil, false }, -- a drill stream: first ball, no rotation
+			}
+			for i, w in want do
+				local g = got[i]
+				expect.equal(g.shot, "pinLine", `#{i} class`)
+				expect.equal(g.team, w[1], `#{i} team`)
+				expect.equal(g.firstBall, w[2], `#{i} first ball`)
+				expect.equal(g.rotation, w[3], `#{i} rotation`)
+				expect.equal(DrillRealism.inSituation(g), w[4], `#{i} the drills' situation`)
+				expect.equal(g.pass ~= nil, w[2], `#{i} pass quality iff first ball`)
+			end
+			expect.truthy((got[1].pass :: number) > 0.95, "a pass to the setter target")
+			expect.near(got[4].pass :: number, 1 - 8 / Drills.PASS_SCALE, 0.02, "8 studs off")
+			expect.truthy((got[5].pass :: number) >= DrillRealism.PASS_MIN, "0.5 studs off is good")
+		end
+	)
+
+	test(
+		"verdicts compare the filtered situations; the unfiltered table is report only (A-090 item 1)",
+		function()
+			-- the drill plays 40 % kills; the drills' own situation in the matches plays 40 % too, but every other pin-line
+			-- attack (second balls, bad passes, other rotations) is a kill -> the unfiltered table would refuse it
+			local situations = concat(
+				sits("pinLine", 120, 48),
+				sits("pinLine", 100, 100, { firstBall = false, pass = nil, rotation = nil }),
+				sits("pinLine", 100, 100, { pass = 0.6 }),
+				sits("pinLine", 100, 100, { rotation = 1 })
+			)
+			local v = DrillRealism.verdicts(situations, { pinLine = runs(200, 80) })
+			expect.equal(v.pinLine.verdict, "pass", v.pinLine.reason)
+			expect.equal(v.pinLine.nMatch, 120, "filtered n")
+			expect.equal(v.pinLine.nMatchAll, 420, "all n")
+			expect.near(v.pinLine.rows[1].match, 0.4, 1e-12, "filtered kill rate")
+			expect.near(v.pinLine.allRows[1].match, 348 / 420, 1e-12, "unfiltered kill rate (report)")
+			expect.truthy(v.pinLine.allRows[1].hi < -5, "the unfiltered table alone would refuse")
+			-- under MIN_SITUATIONS filtered = unguarded, however many unfiltered
+			local few = DrillRealism.verdicts(
+				concat(sits("pinCross", 99, 40), sits("pinCross", 500, 200, { rotation = 4 })),
+				{ pinCross = runs(200, 80) }
+			)
+			expect.equal(few.pinCross.verdict, "unguarded", "99 filtered")
+			expect.equal(few.pinCross.nMatch, 99, "filtered n")
+			local lines = table.concat(DrillRealism.lines(v), "|")
+			expect.truthy(string.find(lines, "filtered kill", 1, true) ~= nil, "filtered table printed")
+			expect.truthy(string.find(lines, "all      kill", 1, true) ~= nil, "unfiltered table printed")
 		end
 	)
 
@@ -283,13 +430,17 @@ return function(test)
 		end
 		local v = DrillRealism.verdicts(situations, drillRuns)
 		for _, name in Drills.GUARDED do
-			local n = 0
+			local n, all = 0, 0
 			for _, s in situations do
 				if s.shot == Drills.CLASS_OF[name] then
-					n += 1
+					all += 1
+					if DrillRealism.inSituation(s) then
+						n += 1
+					end
 				end
 			end
-			expect.equal(v[name].nMatch, n, `{name} match n`)
+			expect.equal(v[name].nMatch, n, `{name} filtered match n`)
+			expect.equal(v[name].nMatchAll, all, `{name} match n`)
 			expect.equal(v[name].verdict, "unguarded", `{name}: too few situations at this size`)
 		end
 		-- the cache key: the verdicts round-trip through the gate on the same fingerprint only
