@@ -2751,6 +2751,12 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
     - releasing W at take-off stops the carry in 0.17–0.20 s (2.4 studs) and **keeps the running apex**.
   - So the bot's net-crossing guarantee is simple: drop the input ≥ 0.2 s before the root would reach the no-cross margin.
   - A Z-only block drift is a choice. Players can steer, so bots may use the same air control, never past the net plane.
+  - **Required in part 2 (human 9:05 PM Nov 28: "just holding a or d when your blocking to follow the attacker or ball"): the in-air block glide.** A blocking bot keeps steering along the net while airborne, using the same air control the player gets from holding A / D (part 0's measured `v ← v + clamp(target − v, 144·dt)`, target ≤ WalkSpeed / Sprint). It follows the hitter's visible approach, then the ball once it is spiked, until the hands meet it or the landing. Never toward or past the net plane.
+    - Re-read in the air at the bot's normal read rate, with reaction delay and read noise, visible state only, so it can't track the contact perfectly.
+    - Rows: a hitter drifting 3 studs along the net after the bot's take-off. The gliding block meets it, and a block locked at take-off misses. The glide target is never past NET_MARGIN, and the speed never goes above the player's air speed.
+    - Mutation: no air steering fails the drift row.
+    - Sweep vs the current default: block touch %, stuff %, line-shot kills (the heat map's hot cells), net faults = 0.
+    - Studio (A): spectate 20 blocks; the blockers visibly slide with the hitter.
 - **Milestone:** M7 / AI
 - **Human:** "do the bots even try to do a running jump for blocks and spikes? If not they should."
 - **Verified in the code:** they don't.
