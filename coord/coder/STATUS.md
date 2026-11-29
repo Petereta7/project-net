@@ -8076,3 +8076,72 @@ The pancake dive from the human's clip (§10.7c), offline. Gameplay is unchanged
 - **Not touched:** BotBrain / BotTeam / BotDriver / MatchSim / BotService (the bots keep the legacy set; `setLaunchFor` + `Set.Tempo*` are part 3's hooks), and the client. `ActionController.fireSet` still sends no `setCharge`; wiring that is part 2 (A).
 - **Studio rows owed (lane A, part 2):** feel Pass (look + charge → apex / travel), standing quick hittable (A-071), a diving set in Studio (server accepts, no pop after), lag 0.1 prediction = server.
 - Claim released. **Next for C:** T-108.
+### T-104 part 1 — DONE @ 2de6cac + ef5045c (running attacks with part 0's measured flight; R-077 item 3) (Coder B)
+- **What's in code:**
+  - **The flight** (`JumpMath.carry` / `carryTotal`, pure). The take-off speed is kept until the input is let go plus `Bot.AirInputDelay`
+    (1/60, measured). Then it steers linearly to 0 at `Bot.AirAccel` (144 studs/s², measured). Sprinting at 24.4 and letting go at
+    take-off, it stops at 0.186 s after 2.47 studs (part 0: 0.17–0.20 s, 2.4 studs). The running apex is kept.
+  - `BotDriver.Air` gets `hold` / `accel` (nil = held the whole flight: the jump serve and every old arc, bit-identical).
+    `BotDriver.airRoot` / `airCarry` are now the only way to read an arc. They replace 11 hand-written `start + hvel × tau` copies in
+    BotDriver, MatchSim (4), BotService (3, plus the AttackProbe blockers payload) and AttackProbe (3).
+    `takeOff` takes the task's new `airRelease`.
+  - **Planner** (`BotBrain.planAttack`, running and not a serve):
+    - the take-off is `root − carry(tau)`;
+    - hard bound: the take-off **and** the landing (take-off + the whole carry) stay ≥ `NET_CLEAR` 0.6 from the net plane (the net
+      plane is the centre line here);
+    - needs `runupStamina(charge)` = sprint × RUNUP + jump + charge + spike cost;
+    - `airRelease = 0`. The run-up (goal / runFrom / RUNUP) is unchanged.
+  - **`planAttackChoice`** (used by `assign` for every attack): it plans standing and running and keeps the one with the higher contact.
+    Running wins unless its contact is more than `Bot.RunTie` 0.25 lower. `Bot.RunAttack` 0 = standing only (the old play).
+    The approach is straight at the net: no angled / along-the-net approach yet (spec says "can"; left for T-100's approach cue).
+  - **Reader (R-077 item 3, `Bot.ReadRun`):** at each read step `readContact` also tries the same charge as a running take-off
+    (running apex, the carry, a RUNUP sprint before it, landing off the net) from where the hitter visibly stands, and keeps the earliest
+    step either jump meets.
+    - **Deviation:** the cue is "has room and time to run in" (position only), not "sprinting now". At set time (when the defence plans)
+      hitters are still walking to their run-up spot, so a speed cue would almost never fire. It is visible state only, and the R-075
+      invariance row passes unchanged.
+  - **Sim:** new invariant `Checks.netPlane`: a bot root never passes `NET_MARGIN`, on the ground, on an arc or in a dive.
+    - It found a **bug that was already there**: a **pre-dive toward the net crossed it**. The lunge root had no pin (seed 8510 bot 4
+      at X +0.08; seed 8534 bot 105). **Fixed @ ef5045c:** the lunge root is pinned like a ground step.
+    - Note for A: BotService runs the same driver, so in game a bot's dive into the net now stops 0.3 short of it. TouchService's
+      dive-root check (predictedRoot) could judge such a dive's touch off by up to the overshoot. Rare; a Studio row is below.
+  - **Report line** (`MatchRecord.runLine`): running share, median contact Y running / standing, kill % running / standing, stamina
+    empties per match. It comes from the `attack` event's new `running` / `released` fields and a new `empty` event.
+  - Config / TuneList: `Bot.AirAccel`, `Bot.AirInputDelay`, `Bot.RunAttack` 1, `Bot.RunTie` 0.25, `Bot.ReadRun` 1.
+- **Measured** (`sim_sweep` 60 × set, seeds 8500–8559, 6v6, difficulty 1, 60 fps, local 10 workers; code 2de6cac + the dive pin,
+  **before** C's T-096 part 1b set rework landed under it; 0 invariant fails and 0 rejected touches in every arm):
+
+  | arm | hash | running attacks | contact Y median (run / stand) | side-out % | kill % | stuff % | block touch % | dig % | Stillpoint uses | read-but-uncovered kills (A / B) | stamina empties / match |
+  |---|---|---|---|---|---|---|---|---|---|---|---|
+  | off (`RunAttack 0`, `ReadRun 0`) | e9455906 | 0 % | – / 16.62 | 61.8 | 64.3 | 4.2 | 9.0 | 30.9 | 597 | 11 % / 7 % | 0 |
+  | **on (default)** | **a78451de** | 98.4 % | 17.26 / 16.71 | 57.1 | 64.4 | 2.9 | 7.1 | 32.8 | 1079 | 25 % / 30 % | 0.28 |
+  | on, standing read (`ReadRun 0`) | c43a6be4 | 97.7 % | 17.30 / 16.72 | 58.0 | 65.6 | 2.4 | 7.2 | 32.0 | 1091 | 24 % / 28 % | 0.30 |
+
+  - Net / centre-line violations: 0 in every arm. The sim checks every frame, after the dive fix. Before it: 1 (on) and 2 (readoff),
+    all pre-dives.
+  - Kill % running 54.2 vs standing 77.6 is selection, not quality: the standing attacks left are the hurried ones (no room or time).
+  - The running read helps a little (kill 65.6 → 64.4, block touch 7.2 → 7.1, stuff 2.4 → 2.9). The defence still reads running
+    hitters much worse than standing ones (read-but-uncovered kills 9 % → 27 %), and **Stillpoint use nearly doubles** (597 → 1079).
+    That's the hitters' predicted open-cell margin falling under `StillpointMargin` more often; I haven't found why yet. Both are in **Q-034**.
+  - The new default hash is `a78451de` (the `RunAttack 0` / `ReadRun 0` arm reproduces the old play, `e9455906`). Re-measure on the
+    current main (with T-096 part 1b) if you want the table on the new sets: 3 arms × 60 ≈ 10 min.
+- **Tests:** new `tests/RunAttack.spec` (6 rows):
+  - the carry: held / released 0.17–0.20 s / ~2.4 studs, linear, no reverse, end = total;
+  - apex: running 14.8 / 9, standing 13 / 7;
+  - the run-up stamina cost, and a tired hitter planning standing;
+  - the net plane: 21 sets toward the net (take-off + landing ≥ NET_CLEAR, and the plan driven through BotDriver never passes
+    NET_MARGIN), plus a quick ball along the net;
+  - the choice: running with room; standing at the net / late / tired / `RunAttack 0` (= the old plan);
+  - the read: the running read is no later, and closer to the real plan than the standing read.
+  - `BotDriver.spec` +2 rows, 30 / 60 / 144 fps × phases: a released running flight follows the carry (stop 0.17–0.20 s, carry
+    2.3–2.6); a pre-dive toward the net is pinned.
+  - **Mutation checks (3), each caught:** no landing bound (the net-plane row); no running read (the read row); no dive pin (the driver
+    row).
+  - `MatchLog.spec` R-070 regression row: now also recorded with `RunAttack 0` / `ReadRun 0`, so it stays on its rally (as part 9c did).
+- **Checks** (after the last rebase onto dde5105): stylua ✅ · selene 0/0/0 ✅ · `tools/analyze.sh` 0 ✅ · rojo build ✅ ·
+  `lune run tests/run` 89 specs, **1055 passed, 0 failed** (472 s) ✅. CI: runs on push.
+- **Not done in part 1:** R-077 item 1, the read-error table (needed for "rerun the R-077 table"). Item 3's effect is measured above
+  with the read-but-uncovered share and the on / readoff arms. The table itself belongs to T-100, and it comes after T-097.
+- **Studio (lane A, owed):** Bots6 spectate, 20 attacks. Hitters back off, run in, take off running and stop within ~2.5 studs. No net
+  faults. One pre-dive into the net stops at the net with no `Dive` / touch rejection. A capture.
+- **Claim released.** Next for B: T-104 part 2 (running blocks + a charging bot may move), unless Q-034 says otherwise.

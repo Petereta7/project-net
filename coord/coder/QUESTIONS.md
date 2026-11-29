@@ -509,3 +509,14 @@
   reusing `charge` would have changed every set (and the bots' set prediction) before part 2 / part 3 land. A request without `setCharge`
   gets the legacy set (pitch picks the distance, `Set.TravelTime`). Proposed: part 2 sends `setCharge`, part 3 bots pass a charge to
   `buildSet`, and `Set.TravelTime` goes away once both have.
+### Q-034 — T-104 part 1: running attacks are on by default; the defence reads them worse and Stillpoint use doubles. Keep the default, and where does the read gap go? (Coder B)
+- **Found** (STATUS T-104 part 1, 60 × set per arm): with running attacks on (98 % of spikes), kill % is the same (64.3 → 64.4). Block
+  touch is 9.0 → 7.1, dig 30.9 → 32.8, side-out 61.8 → 57.1. Read-but-uncovered kills go 9 % → 27 %, and the hitters' Stillpoint use
+  goes 597 → 1079.
+  The running read (R-077 item 3) recovers only a little (kill 65.6 → 64.4).
+- **Proposed:**
+  1. Keep `Bot.RunAttack 1` / `Bot.ReadRun 1` as the default. The human asked for running hitters, and the net play doesn't get worse.
+  2. Treat the read gap as T-100's input (the hitter-approach read with run-up velocity, already noted there). Measure its baseline with
+     R-077 item 1's read-error table, split running / standing.
+  3. For Stillpoint, I'll look at why the margin drops (a higher contact closer to the net should open more cells) during part 2, unless
+     you'd rather freeze it (techniques are out of scope) with a note.
