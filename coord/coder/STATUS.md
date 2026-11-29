@@ -9837,7 +9837,7 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
   Architect puts it first.
 - **Next for B:** R-094 (in `receiveIntercept` + MissTracker). Claim released.
 
-### T-097 part 1 — DONE @ 7b39974 (pure `TeamIntent` board: the ordered auction, the reach gate, CallDelay on plan changes, hysteresis, lock + re-auction, humans, cross-team guard; nothing wired yet) (Coder C)
+### T-097 part 1 — DONE @ 5bff8e7 (was 7b39974 before the rebase onto B's R-063 fix 1; pure `TeamIntent` board: the ordered auction, the reach gate, CallDelay on plan changes, hysteresis, lock + re-auction, humans, cross-team guard; nothing wired yet) (Coder C)
 - **New `src/shared/TeamIntent.luau`** (pure; it requires only `Tune`, and no bot file). It is one board per team. `TeamIntent.pass(board, team, members, t, canCover, seed)`
   is one auction on one team tick (the caller's 10–15 Hz clock):
   - Members bid in arrival order. The order is frozen once per attack. Humans go first, then ties are broken by a seeded murmur3 hash, then by id.
@@ -9892,6 +9892,6 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
   A later bidder's claim reaches an earlier one only through the yield rule.
 - **Not in part 1 (part 2, lane B):** building each bot's options from R-063's reach and the block shadows, the `stacked` miss reason, the
   20-match before / after metrics, the call-outs, and wiring it into BotBrain / BotTeam in place of the four allocators. No bot file was touched.
-- **Checks (`lune run tools/check_all` @ 7b39974's tree):** stylua ok, selene 0 / 0 / 0, analyze ok, test_all PASS 1271 = the plain count
-  (slowest shard 194 s), rojo build ok.
+- **Checks (`lune run tools/check_all`):** on 7b39974: all pass (1271 tests). Re-run after the rebase on 5bff8e7 + B's R-063 fix 1: stylua ok, selene
+  0 / 0 / 0, analyze ok, test_all PASS 1278 = the plain count (slowest shard 336 s), rojo build ok.
 - **Studio:** none needed (pure module). Claim released.
