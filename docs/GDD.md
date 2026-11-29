@@ -124,6 +124,13 @@ Gamepad + mobile: Phase 6. Input must go through an action-mapping layer from da
     jump set can be any tempo. If the hitter is farther away and the call is medium, the setter doesn't set it short: it keeps the medium
     tempo and **changes the angle and the power** to reach that spot in the same time. Players do this by hand (camera + charge). Bots
     solve it (T-096 part 3). The tempo times are `TUNE` (quick ~0.45 s, medium ~0.8 s, high ~1.3 s, set release → planned attack contact).
+  - **Total freedom (human 8:24 PM):** "u can set any tempo anywhere: ground, diving sets, jumping sets, anything; it's all a matter of camera
+    angle and setting power; no setter is locked to any particular set; it's based on synergy between the players; you don't HAVE to hit
+    from those designated positions; you have total freedom over the whole court."
+    - A Set works in **every body state**: standing, running, jumping (jump set) and **diving** (a diving set).
+    - **Any player may set** and **any player may attack from anywhere**. There are no setter-only sets, no designated hitting positions
+      and no front / back-row attack rule.
+    - Roles and formations are only a starting habit for bots. Bot play has to come from who is best placed (synergy), not from slots.
   - **Example (human 8:16 PM), a "1" quick:** look up and **tap** F. The low-power set rises just above the setter's hands for the middle
     to hit. A long outside set = a stronger charge with the camera up-and-out toward the pin.
   - **You can aim anywhere on the court** (human 8:14 PM): the result is judged only by the camera angle and the set power. There's no

@@ -2801,6 +2801,7 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
 - **Studio (A):** Bots6 spectate, 20 attacks. Defenders visibly stop and settle as the hitter swings; a capture.
 
 ### T-101 — Attacking smarts: shot variety, smarter setting, passes that set up the next touch (human 8:45 PM)
+- **(8:24 PM human, GDD 3.5 "Total freedom"):** shot variety includes attacks from anywhere (pipe, slide, back-row) by any player, and second-ball attacks / dumps by whoever sets. No designated positions.
 - **Status:** OPEN — **lane [B]**, after T-096 parts 1 + 3 (tempo exists first). Studio look by **lane [A]**.
 - **Milestone:** M7 / AI
 - **Human 8:45 PM PST** approved ideas 4–6. **Spike speed stays as it is (A-052):** the bot only chooses *when* to use full power;
@@ -3036,6 +3037,11 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
       - out of range → nil.
     - TUNEs `Set.TempoQuick` / `TempoMedium` / `TempoHigh` (0.45 / 0.8 / 1.3 s, set release → contact). Only the bots and the tests use
       them; a player's set is never snapped to a tempo.
+  - **Sets in every state (human 8:24 PM, GDD 3.5 "Total freedom"):** check, and make sure, that a Set request is accepted standing,
+    running, airborne and **diving**. A diving set = a Set press whose contact falls in the dive's hit window; it replaces the dive's automatic
+    pop with the player's own look × charge set. If TouchService / the client rejects or routes any of these today, fix it here (server +
+    pure) with a row per state. Leave the client input wiring for a diving set to part 2 (A) if it's client-only. No setter-only rule
+    anywhere: any player's Set is the same function.
   - **No target snapping** (human 8:14 PM: "you can aim anywhere on the court with your set its all judged by camera angle and set power").
     A charged set must never be redirected toward a set target, a hitter or `Set.TargetAboveNet`. Add a row: two looks 10° apart give two
     different landing points, with no snapping.
@@ -3091,6 +3097,10 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   - Studio feel Pass: three sets each at pitch down / level / up × charge 0 / 0.5 / 1 → apex and travel time logged; a jump set at the net.
     Lag 0.1: prediction = server.
 - **Part 3 — bots use it (lane B):**
+  - **(8:24 PM human) No locked roles:** any bot may set (the second-touch setter is whoever is best placed by synergy, not slot 1), and any bot
+    may attack from anywhere on the court (pipes, slides, back-row swings), at any tempo, from a ground, jump or diving set. Today's slot-1 setter
+    and pin / middle hitting spots become **preferences with a cost**, not rules. BotTeam's set choice scores (setter, hitter, contact
+    point, tempo) together. Metric: the share of sets **not** made by slot 1, and of attacks from non-designated spots (both > 0 in 20 matches).
   - **(8:20 PM human) A bot sets by tempo:** pick the tempo (`Set.Tempo*`) and the hitter's contact point, then `setLaunchFor` →
     look + charge through the same `buildSet` as players. A tempo that can't reach → the next slower tempo or another hitter. Never "set it short".
   - **Tempo per play:** BotTeam's set choice picks option **and** tempo:
