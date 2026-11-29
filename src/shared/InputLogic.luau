@@ -148,6 +148,21 @@ function InputLogic.armSet(s: State, now: number, charge: number, back: boolean,
 	s.armedSet = { expires = now + bufferTime, releasedAt = now, charge = charge, back = back }
 end
 
+-- R-098: which armed buffers our own sent touch of `kind` clears. After our own Receive / Set / Spike / Feint / Dive is
+-- sent, the drawn ball is that touch: an armed release of another kind (Receive 0.5 s, Set / Spike 0.1 s) would fire
+-- into it once it crosses that box, and after Net.OwnRetouchGuard the server faults it DoubleTouch. So every armed
+-- buffer goes. A Block clears nothing (a touch after our own block is legal, R-086 exempts it), nor does a Serve (the
+-- serve hit isn't a touch on a live rally ball) or anything else; the serve toss buffer (armedServe) is never listed.
+export type Disarm = { Receive: boolean, Set: boolean, Spike: boolean }
+
+local DISARM_ALL: Disarm = table.freeze({ Receive = true, Set = true, Spike = true })
+local DISARM_NONE: Disarm = table.freeze({ Receive = false, Set = false, Spike = false })
+local DISARMING_KINDS = table.freeze({ Receive = true, Set = true, Spike = true, Feint = true, Dive = true })
+
+function InputLogic.disarmOnOwnTouch(kind: string): Disarm
+	return if DISARMING_KINDS[kind] then DISARM_ALL else DISARM_NONE
+end
+
 -- T-021 / T-096 part 2: one frame of an armed release (receive / set / spike rule). `fraction` = where along this
 -- frame's drawn-ball sweep it entered the box (nil = not in it); the entry time is interpolated over
 -- [max(frameStart, releasedAt), t]. Returns ("fire", enteredAt) when it entered by `expires`, ("expire", nil) once

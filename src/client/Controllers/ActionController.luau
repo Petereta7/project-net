@@ -337,6 +337,25 @@ local function ownTouchDrop(kind: string, clientTime: number): boolean
 	return true
 end
 
+-- R-098: our own `kind` touch was just sent (ownTouchDrop passed): clear the armed buffers InputLogic.disarmOnOwnTouch
+-- lists, so none fires into our own touch's ball after the R-086 guard (a DoubleTouch fault). Logged per cleared one.
+local function disarmOnOwnTouch(kind: string)
+	local d = InputLogic.disarmOnOwnTouch(kind)
+	if d.Receive and armedReceive then
+		armedReceive = nil
+		print(string.format("[NET] Receive buffer cleared: own %s sent", kind))
+	end
+	if d.Set and st.armedSet then
+		st.armedSet = nil
+		print(string.format("[NET] Set buffer cleared: own %s sent", kind))
+	end
+	if d.Spike and armedSpike then
+		local feint = (armedSpike :: ArmedSpike).feint
+		armedSpike = nil
+		print(string.format("[NET] %s buffer cleared: own %s sent", if feint then "Feint" else "Spike", kind))
+	end
+end
+
 -- Send the receive request (the ball is known to be in the box), predict it, play the pass.
 local function fireReceive(root: BasePart, charge: number, clientTime: number, timing: number?)
 	if ownTouchDrop("Receive", clientTime) then
@@ -350,6 +369,7 @@ local function fireReceive(root: BasePart, charge: number, clientTime: number, t
 		root = root.CFrame,
 	}
 	requestRemote:FireServer(payload)
+	disarmOnOwnTouch(payload.kind) -- R-098
 	noteWeakTouch(Config.Stamina.ReceiveCost)
 	local power = TouchMath.predictTouchPower(stamina, Config.Stamina.ReceiveCost, zoneActive())
 	reportRequest(payload.kind, charge, power, timing, clientTime)
@@ -384,6 +404,7 @@ local function fireSet(root: BasePart, back: boolean, charge: number, clientTime
 		setCharge = charge, -- T-096 part 2: camera look x lerp(Set.MinSpeed, Set.MaxSpeed, charge)
 	}
 	requestRemote:FireServer(payload)
+	disarmOnOwnTouch(payload.kind) -- R-098
 	if not diveFired and DiveMath.divingSet(clientTime, diveAt, false) then
 		diveFired = true -- T-096 part 2: a diving set replaces this dive's automatic pop (server MarkDiveTouched)
 		print(string.format("[NET] Diving set %.3f s into the dive", clientTime - (diveAt :: number)))
@@ -560,6 +581,7 @@ local function fireSpike(root: BasePart, charge: number, feint: boolean, clientT
 		root = root.CFrame,
 	}
 	requestRemote:FireServer(payload)
+	disarmOnOwnTouch(payload.kind) -- R-098
 	if not feint then
 		noteWeakTouch(Config.Stamina.SpikeCost) -- a feint's power is fixed (no exhaustion penalty)
 	end
@@ -656,6 +678,7 @@ local function fireDive(root: BasePart, clientTime: number)
 		root = root.CFrame,
 	}
 	requestRemote:FireServer(payload)
+	disarmOnOwnTouch(payload.kind) -- R-098
 	reportRequest(payload.kind, 1, 1, nil, clientTime)
 	local old = BallRenderer:GetTrajectory()
 	if old and clientTime > old.t0 then
