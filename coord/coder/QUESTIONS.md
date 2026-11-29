@@ -474,3 +474,22 @@
   - (c) Not proposed: a cheaper tip / mid swap only. The match alone, which includes that swap, already lost 11.9 side-out points.
 - **commitDefence matching** (the TASKS line's "also commitDefence") isn't in this commit. It is R-069 item 3, and its cells are already
   sorted by odds, so the result above doesn't carry over directly. I'll do it with R-063 + R-069 unless you want it measured first.
+
+### Q-032 — T-090 part 9c: the full block-spot search loses; the fallback mode wins a little. Ship it as the default, and what about the second blocker? (Coder B)
+- **What I found** (`sim_sweep` 20 × set, seeds 8500–8519, 6v6, difficulty 1; table in STATUS T-090 part 9c):
+  - The search **replacing** part 7's plan (`Bot.PartialBlock 1`) is worse in every valuation I tried. Side-out goes up +4…+24 and dig
+    drops about 15 points. With wipe lanes counted as blocked, 893 / 977 sets get 2 blockers. 242 of 267 soft blocks are wiped out off the
+    hands (the late, still-rising boxes meet the ball at the wipe band). With wipe lanes neutral or negative, too few blocks go up, and
+    attacks with no blocker kill 85–92 %.
+  - A raised block is worth more than the lanes it actually touches, because the hitter aims around it. A lane-share score counted on
+    real touches only undervalues it.
+  - **Fallback** (`Bot.PartialBlock 2`, the search only when part 7 would put nobody up; wipe lanes count as blocked,
+    `Bot.BlockWipeShare 1`): attacks with no blocker up 84 → 5 (phase 0) / 55 → 2 (phase 1/120). Side-out 61.8 → 61.3 / 68.5 → 64.6,
+    dig 30.6 → 29.5 / 24.7 → 24.8. **I made this the default.** Proposed: keep it. The 4-phase × 60-match confirmation on `--host` is the
+    next run, if you want it before accepting.
+- **The second blocker:** with the default, the audit's "no-try" is 70 % (target < 5 %). Almost all of it is a second front-row bot that
+  could add ≥ 0.1 lane share next to part 7's one blocker. Mode 1 fills that slot, and it loses (one fewer back-court defender). Proposed:
+  measure no-try only on the first blocker (attacks with 0 up: 84 → 5, already under 5 %). Leave the second blocker to T-097's board,
+  where it competes with dig cover by marginal coverage, as the spec says.
+- **The short pin-corner kills −50 % target** is not met by 9 / 9b / 9c. 9c only removes the no-blocker attacks. Proposed: carry the target
+  to T-104 (running jumps reach the pins) + T-097.

@@ -7870,3 +7870,64 @@ The pancake dive from the human's clip (§10.7c), offline. Gameplay is unchanged
   - Note: `require` from execute_luau gets its own copy of a server module (BotService mode reads "Off"), so server checks have to go through the debug bridges or the client.
 - Rule 5: lag 0.1 not run yet (owed, above). The view is a reliable once-per-point push with no prediction or timing.
 - Claim released.
+
+### T-090 part 9c — DONE @ c3d6e23 (partial / late blocks still go up; default = fallback mode, Q-032) (Coder B)
+- **What's in code** (`BotBrain`, pure):
+  - `blockLanes(traj, pa, now, untilT)`: the hitter's lanes on the read: a straight spike at the read's speed from the contact at
+    tc − spread / tc / tc + spread to every `Bot.ReadCell` cell, kept if it crosses the net plane over the net; equal shares (sum 1).
+  - `blockTopAt(charge, tau)`: the box top `tau` s after take-off (nil on the ground / landed). `blockLaneValue(...)`: the lanes inside
+    the box's Z span: +share if the whole ball is below the wipe band at the lane's crossing time; +share × `Bot.BlockWipeShare` if it only
+    meets the band or skims the top. `covered` / `mark` give the marginal value.
+  - `bestBlockOption(...)`: "plan" (the read's charge and take-off, if there by the charge start), "peak" (uncharged, peaking at the
+    crossing), "late" (uncharged, take-off on arrival, still rising at the crossing); nil after the crossing.
+  - `searchBlock` (local): greedy over the eligible front-row bots × the ideal spot + every `Bot.BlockSpotStep` 0.5 studs along the net.
+    The best marginal option goes up if it is ≥ `Bot.MinBlockValue` (0.1), up to `MaxBlockers`.
+  - `assignBlock`: **`Bot.PartialBlock`** TUNE: 0 = part 7 only, 1 = the search always, **2 = the search only when part 7 puts nobody up
+    (default)**. A late block's `BlockView.top` is its top at the crossing.
+  - Audit: `World.blockAudit` (sim only) → MatchSim `blockplan` event → MatchRecord lines: blockers per set plan, kinds, no-try; attacks
+    by blockers up at contact 0 / 1 / 2+ with kill %; soft blocks → dug.
+  - New Config / TuneList: `Bot.PartialBlock` 2, `Bot.MinBlockValue` 0.1, `Bot.BlockWipeShare` 1 (TUNE); `Bot.BlockSpotStep` 0.5.
+- **Measured** (`sim_sweep` 20 × set, seeds 8500–8519, 6v6, difficulty 1, 60 fps; 0 invariant fails, 0 rejected touches in every arm):
+
+  | arm | phase | side-out % | kill % | stuff % | block touch % | dig % | attacks 0 / 1 / 2+ up | pre-dives (dug) |
+  |---|---|---|---|---|---|---|---|---|
+  | part 7 (`PartialBlock 0`) | 0 | 61.8 | 64.4 | 4.4 | 9.5 | 30.6 | 84 / 916 / 132 | 916 (373) |
+  | search always, wipe = block | 0 | 71.4 | 71.7 | 11.7 | 35.6 | 16.4 | 16 / 143 / 757 | 1096 (57) |
+  | search always, wipe = −share | 0 | 86.2 | 84.5 | 1.8 | 3.7 | 13.7 | 811 / 128 / 0 | 1681 (149) |
+  | search always, wipe = 0 | 0 | 75.5 | 75.8 | 8.7 | 18.9 | 15.5 | 338 / 577 / 44 | 1130 (107) |
+  | fallback, wipe = 0 | 0 | 61.6 | 64.1 | 3.7 | 9.5 | 31.5 | 75 / 940 / 137 | 935 (387) |
+  | **fallback, wipe = block (default)** | 0 | **61.3** | 64.8 | 4.8 | 9.5 | 29.5 | **5** / 1002 / 124 | 844 (357) |
+  | part 7 | 1/120 | 68.5 | 69.2 | 5.6 | 14.2 | 24.7 | 55 / 900 / 95 | 753 (225) |
+  | fallback, wipe = 0 | 1/120 | 68.2 | 68.6 | 6.1 | 14.0 | 24.9 | 36 / 893 / 109 | 739 (226) |
+  | **fallback, wipe = block (default)** | 1/120 | **64.6** | 68.5 | 6.0 | 15.5 | 24.8 | **2** / 894 / 128 | 670 (209) |
+
+  - Kill % by blockers up (part 7, phase 0): 0 up 83 %, 1 up 58 %. A bot that stays down costs about 25 kill points on that attack.
+  - Why the search always loses: the wipe band. 242 of 267 soft blocks went out off the hands, with no touch after (a log scan of that
+    arm). Two blockers on most sets also take a defender out of the back court (pre-dive digs 373 → 57). Details and the second-blocker
+    question are in **Q-032**.
+  - The determinism check holds: re-running an arm on the same code gives the same hash (be0f7c72 twice; bdb71fe9 twice).
+- **New default hash `bdb71fe9`** (phase 0, seeds 8500–8519, set length; was `aaec02b1`). It changes the play (fallback blocks: 83 late
+  jumps) and adds two report lines.
+- **Targets:** "no-try < 5 %": attacks with nobody up are 0.4 % / 0.2 % of attacks. The audit's no-try (any stayed-down bot that could add
+  ≥ 0.1) is 70 %, almost all of it a possible second blocker (Q-032). "Short pin-corner kills −50 %" is **not met** (Q-032).
+- **Tests:** new `tests/PartialBlock.spec` (7 rows):
+  - lane shares, over the net, spread 0;
+  - the box-top window;
+  - lane value: best over the crossing, 0 far / not up / landed, covered / mark, a subset;
+  - plan / peak / late / too late / never before now;
+  - assign on a pin set with the pin blocker moved 0–40 studs: mode 1 blocks wherever part 7 does, and somewhere part 7 doesn't; the
+    search never leaves a worthwhile blocker down, and part 7 does; mode 2 = part 7 when part 7 blocks, = the search otherwise;
+  - mode 0 with / without the audit gives the same tasks;
+  - the wipe band at share 0 / 0.5 / 1.
+  - **Mutation checks (3), each caught:** no late option; no mode-2 fallback; no wipe-band test.
+  - `MatchLog.spec` R-070 regression row: recorded with `tune = { Bot.PartialBlock = 0 }`, so it stays on the rally it was found on (the
+    row is about the sticky intercept, not the block).
+- **Perf:** the search plus its 192 lane solves cost ~30 ms per set plan under Lune (Vector3 is emulated there). With mode 2 the game only
+  runs it when part 7 has nobody (~7 % of sets). The sim runs it on every set while recording (audit). Sweep wall time 59.6 → 56.4 s / 20 matches.
+- **Checks** (before the rebase): stylua ✅ · selene 0/0/0 ✅ · `tools/analyze.sh` 0 TypeErrors ✅ · `lune run tests/run` 85 specs,
+  **1002 passed, 0 failed** (435 s) ✅ · rojo build ✅. **After the rebase onto 576a6ac (A's T-099 part 2 client, no conflict):** stylua ✅ ·
+  selene ✅ · analyze 0 ✅ · rojo ✅ · `tests/run --fast` 86 specs, 998 passed, 0 failed ✅.
+  `tools/test_all` (A-066) isn't in main yet, so I used `lune run tests/run`.
+- **Studio (lane A, light, owed):** Bots6 spectate 20 sets. Count sets where a front-row bot that can't reach the plan still jumps
+  (late / partial). 0 new rejections; no `Block` refusals.
+- **Claim released** (T-090 part 9 / 9b / 9c done). Next for B: T-104 (running jumps), unless Q-032 says otherwise.
