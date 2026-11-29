@@ -8273,3 +8273,39 @@ The pancake dive from the human's clip (§10.7c), offline. Gameplay is unchanged
 - **Step 5:** HUMAN.md feel line added ("dive the pancake in Practice and compare to the clip").
 - **New tools:** `tools/dive_played.luau` (offline as-played table per key, `left` for the mirror) and `tools/dive_sheet.py` (the sheet).
 - Not touched: bot-brain files, gameplay. Claim released.
+### T-109 part 1 — DONE @ 4fd1792 (block lean: pure box + server) (Coder C)
+- **Config / TuneList:** `Block.LeanAngle = 25` (TUNE, degrees, range 0..45, step 1, "Lean angle (deg)"). There is no lean time: the lean is instant.
+- **`TouchMath.blockBox(root, hitboxMult, lean?)`:** `lean` −1 / 0 / 1 (−1 = A / left, +1 = D / right).
+  - 0 / nil takes the old code path, so the box is bit-identical to T-023 (the row compares all 12 CFrame components).
+  - A lean rolls the box about the root's horizontal facing axis, through the root position: `up' = up·cos a + right·sin a`, with right = facing × up = the player's right. The facing offset and the size don't change. Example, lean right: the top corner on that side reaches 4.07 studs to the right at 3.29 studs above the root.
+  - `blockSweepFraction` / `blockSweepHit` / `blockTopY` take the same optional `lean`. For a leaned box, `blockTopY` returns the highest corner.
+- **Lean side:** `TouchMath.blockLeanSide(aHeld, dHeld, airborne)`: A only → −1, D only → +1; neither, both or grounded → 0. `TouchMath.blockLeanAt(events, t, airborne)` works it out from A / D press / release times; an event exactly at t counts. Both are pure, for A's client (part 2).
+- **Deflection unchanged:** `buildBlock` / `blockVelocity` take no lean. The outgoing velocity and the wipe band are judged as for an upright block.
+- **Server (TouchService):** the Block request now carries `lean` (−1 / 0 / 1) and `leanAt` (game time the held side began). `Types.TouchRequestPayload` documents both.
+  - `TouchMath.parseBlockLean`: anything but exactly −1 / 0 / 1, a non-zero lean without a finite `leanAt`, or a `leanAt` without a lean drops a Block request. This is the same silent drop as every other malformed field. Other kinds ignore the fields.
+  - `block()` uses `TouchMath.blockLeanAtContact(lean, leanAt, t)`: the side counts only if it was held at the rewound contact time t (leanAt ≤ t); a side pressed later is judged upright. The lean is used only in the box hit test, which comes after the airborne / net-range / blocking checks. The log line gains `lean %d`.
+- **Not leaned yet (hooks; nothing breaks, these use the upright box):**
+  - **Server-resolved blocks** (`BlockResolve` over the history) and **feint clearance** (`blockerTops`) don't know about the lean, because the RootReport / history doesn't carry it.
+  - **Bots** don't lean yet either. T-104 part 2 (B) can pass `lean` to `blockBox` / `blockSweepHit`. For a bot's server-resolved lean, `BlockResolve.Blocker` would need a `lean` field. That is B's call or a small follow-up; I'd suggest RootReport gets `lean` + `leanAt` in part 2 (A) so humans' server-resolved blocks lean too.
+- **Rows (tests/BlockLean.spec.luau, 6, fast):**
+  - upright = the T-023 box bit for bit (also with Zone), and the top Y is unchanged;
+  - ±25°: angle from vertical, the facing (roll axis) is unchanged, the up vector tilts to the held side, all 8 corners = the upright corners rotated about the facing axis through the root, pinned reach numbers, the two sides mirror each other, and the leaned top Y = the highest corner;
+  - reach: a ball 4.4 to the side at 3.4 up touches only the box leaned that way (both sides); the far low edge (−2.8, 1.0) touches only the upright box; Zone ×1.15 still scales the leaned box;
+  - deflection: `buildBlock` = the upright formula. Source rows check that `buildBlock` / `blockVelocity` don't mention a lean, that TouchService's `buildBlock` call doesn't pass one, and that the `block()` hit test does;
+  - instant at 30 / 60 / 144 fps (off-grid and on-grid press / release): every frame is exactly 0° or 25°, on from the press frame, off from the release frame. Both held, landed, or nothing held → upright;
+  - payload fuzz (20 rows: NaN, 2, −2, 0.5, inf, "x", "1", true, table, vector, a bad leanAt…) with no error, plus `blockLeanAtContact` (held before t / on t / after t / no time).
+- **Mutations:** all of them fail.
+  - Rolling about the right axis (pitch) → 3 rows fail.
+  - Rolling about the vertical axis (yaw) → 3 rows fail.
+  - TouchService passing a lean-rolled root into `buildBlock` → the deflection source row fails.
+  - `blockVelocity` reading `LeanAngle` → the deflection row fails, and Block.spec's pinned (54.25, −31.32, 0) catches it in the full suite.
+- **Checks:**
+  - `stylua --check src tests` ✅
+  - selene 0 / 0 / 0 ✅
+  - `tools/analyze.sh` ✅ (only the PlaceOwner deprecation note)
+  - rojo build ✅
+  - full `lune run tests/run`: 1085 / 1087 on the first run (611 s). The 2 failures:
+    - My own BlockLean source row: stylua had reflowed the `blockSweepHit` call. Fixed the pattern; it now passes.
+    - The ReadMatch perf row (0.118 ms vs 0.1, the machine was busy). Re-run alone, it passes.
+  - Block / Tune / Config / Payloads re-run ✅.
+- Studio: none (offline). **Part 2 (A)** is unblocked: the client sends `lean` / `leanAt` from `TouchMath.blockLeanAt`, the visualizer passes the lean to `blockBox`, the whole-body roll, then the Studio rows. Claim released. **Next for C:** A-066 tools/test_all.
