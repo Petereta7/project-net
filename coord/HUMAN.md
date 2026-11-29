@@ -231,3 +231,10 @@
 - [ ] (Architect, 11:10 PM Nov 28, T-109 part 3) **Add to the 2-player Bots test above (no rush, next time you run it):** player 1 jumps to block and
   holds A, then D. On player 2's screen, player 1's whole body should tilt about 25° toward the held side right away, and stand straight again
   on landing. Tell me if it stays tilted after landing.
+
+- (Architect, 11:40 PM Nov 28) **Corrections to the T-114 test-place steps above, checked against the Roblox docs:**
+  - Step 1: publish it under **your own account**, not a group. Group-owned API keys get fewer permissions.
+  - Step 3: **don't** add `0.0.0.0/0`. Leave **"Restrict IP addresses" unchecked** instead (that already allows any IP, which GitHub needs).
+    For permissions, add **`universe-places` → Write**, which only uploads *saved* versions and can't publish, plus the **Luau execution** system
+    (`universe.place.luau-execution-session`) → **Read + Write**. Limit both to the NET Engine Tests experience only. **Don't** add `universe` → `publish`.
+  - A key that isn't used for 60 days auto-expires. If that happens, toggle "Enable Key" off and on in the dashboard.

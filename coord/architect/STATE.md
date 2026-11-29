@@ -10,6 +10,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 11:38 PM PST Nov 28 LIVE: **the human is back home on the laptop** (repo path now C:\Users\Ardao\Documents\project-net). He asked for detailed T-114 test-place steps (given in chat; HUMAN.md correction appended: user-owned experience, `universe-places:write` (saved versions only) + `universe.place.luau-execution-session` read / write, no IP restriction, 60-day auto-expiry), and showed a Rojo panic screenshot. That's the known R-028 (7.7.1 change_processor unwrap on a rename-over write, upstream #1338). The keepalive restarted it in 2 s, and the later "Snapshot error os 2 / os 5" lines are non-fatal. Told him to press Esc in the console (the title said "Select…": QuickEdit selection pauses the console and can stall the keepalive pipe) and to Rojo → Disconnect / Connect in Studio after a restart. The check-in chain is still paused until he asks.
 - 11:10 PM PST Nov 28 scheduled run (laptop off; the coders' last pushes landed at 10:39–10:51 PM): reviewed f2804c2..aa164cf, plus B's 84d7b56, which
   landed 11 s before the live T-102 acceptance and was never reviewed. CI 726–728 all green. Re-ran Hitboxes / BlockLeanRemote / BlockGlide / AnimSource /
   LeanHistory specs here (lune 0.11.1 in the scratchpad), all pass. **T-109 part 3 ACCEPTED** (A, a724e54). **T-111 part 1a ACCEPTED** (C, 7871f75;
