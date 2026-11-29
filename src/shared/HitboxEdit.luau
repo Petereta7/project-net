@@ -1,0 +1,254 @@
+--!strict
+-- HitboxEdit (T-111 part 1 item 2): the pure drag math of the hitbox editor. The client (T-111 part 2b handles) turns a
+-- handle drag into faceDrag / moveDrag and sends one Net.TuneRequest per returned change; the server stays the authority.
+--
+-- Axes are box-local, named as on the screen: X = the box's right (width; offset Side), Y = the box's up (height /
+-- thickness; offset Up, or Dive's BoxDown with sign -1), Z = the box's front (depth / length; offset Forward). sign +1 =
+-- the Right / Top / Front face, -1 = Left / Bottom / Back (HitboxEdit.face maps a Roblox NormalId name to them).
+--
+-- * faceDrag(box, axis, sign, delta): drag one face by `delta` studs along its outward normal. A Box keeps the opposite
+--   face where it is: the size on that axis changes by d and the centre moves d / 2 toward the dragged face. d = delta
+--   snapped to 2 x TuneList.HITBOX_STEP, so the centre moves on the step grid too, then shortened (toward 0, on the same
+--   grid) until the size stays in its TuneList range and every offset the move needs stays in its range. The Receive box
+--   is tilted about its X axis (TouchMath.receiveBox), so its Y / Z faces move the centre along a tilted axis: that
+--   shift is split into Forward + Up and each part snaps to the step on its own, so the opposite face can move by up to
+--   ~0.035 studs (`residual`; 0 for every other face). A Sphere (Spike) has no faces: any face drag grows the one
+--   radius by d (snapped to the step) with the centre fixed, as T-111 2b's "all six drag the one radius" asks.
+-- * moveDrag(box, axis, delta): move the centre by `delta` along the yaw frame's right / up / forward (never tilted, so
+--   it changes exactly one offset key), snapped to the step and shortened to the offset's range. Sizes are unchanged.
+-- * sizeKey(name, axis) / offsetKeys(name, axis): the Config keys a box-local axis changes (with each key's
+--   studs-per-stud coefficient), the map back from the handle to the TUNE.
+--
+-- Values are read from / returned as plain path -> number maps (`read` defaults to Tune.get), rounded to 4 decimals so a
+-- drag and its reverse give back the exact starting number. Lean (Block) and the Zone multiplier are not part of the
+-- edit: the editor edits the upright base box, which is what the TUNEs describe.
+
+local Config = require("./Config")
+local HitboxEditorModel = require("./HitboxEditorModel")
+local Tune = require("./Tune")
+local TuneList = require("./TuneList")
+
+local HitboxEdit = {}
+
+export type Axis = "X" | "Y" | "Z"
+export type EditBox = { name: string, values: { [string]: number } }
+export type Change = { path: string, value: number }
+export type Component = { path: string, coef: number }
+export type Result = {
+	box: EditBox,
+	changes: { Change }, -- the paths whose value changed, in panel order
+	delta: number, -- the applied drag (studs) after snapping and clamping
+	residual: number, -- how far the opposite face moved (studs); 0 except the tilted Receive Y / Z faces
+}
+
+HitboxEdit.STEP = TuneList.HITBOX_STEP
+
+local EXACT = 1e-12
+
+-- Round to 4 decimals (the step grid is 0.05, so this only removes float noise); never returns -0.
+local function canon(v: number): number
+	local r = tonumber(string.format("%.4f", v)) :: number
+	return if r == 0 then 0 else r
+end
+
+local function snap(x: number, q: number): number
+	return math.round(x / q) * q
+end
+
+-- Shorten d toward 0 onto the q grid (a bound that is off the grid never gets crossed).
+local function truncate(d: number, q: number): number
+	local n = math.floor(math.abs(d) / q + 1e-9)
+	return if d < 0 then -n * q else n * q
+end
+
+local function rangeOf(path: string): (number, number)
+	local e = HitboxEditorModel.entry(path)
+	assert(e, `HitboxEdit: {path} is not in TuneList`)
+	return e.min, e.max
+end
+
+local function isSphere(b: HitboxEditorModel.Box): boolean
+	return #b.sizes == 1 and b.sizes[1].axis == "R"
+end
+
+local function boxDef(name: string): HitboxEditorModel.Box
+	local b = HitboxEditorModel.get(name)
+	assert(b, `HitboxEdit: unknown hitbox {name}`)
+	return b
+end
+
+local function offsetRow(b: HitboxEditorModel.Box, offsetAxis: string): HitboxEditorModel.Row
+	for _, row in b.offsets do
+		if row.axis == offsetAxis then
+			return row
+		end
+	end
+	error(`HitboxEdit: {b.name} has no {offsetAxis} offset`)
+end
+
+local OFFSET_OF: { [string]: string } = { X = "Side", Y = "Up", Z = "Forward" }
+
+-- The Receive box's signed tilt (degrees; + = front edge up), from `values` (TouchMath.receiveTiltDegrees' rule).
+local function receiveTilt(values: { [string]: number }): number
+	local tilt = values["Receive.BoxTiltFromFlat"] or Tune.get("Receive.BoxTiltFromFlat")
+	return if Config.Receive.BoxTiltFrontUp then tilt else -tilt
+end
+
+-- Every path of the box -> its current value (get defaults to Tune.get).
+function HitboxEdit.read(name: string, get: ((string) -> number)?): EditBox
+	local g = get or Tune.get
+	local values: { [string]: number } = {}
+	for _, path in HitboxEditorModel.paths(boxDef(name).name) do
+		values[path] = g(path)
+	end
+	return { name = name, values = values }
+end
+
+-- The size key a face drag on `axis` changes (the radius for a Sphere, on every axis).
+function HitboxEdit.sizeKey(name: string, axis: Axis): string
+	local b = boxDef(name)
+	if isSphere(b) then
+		return b.sizes[1].path
+	end
+	for _, row in b.sizes do
+		if row.axis == axis then
+			return row.path
+		end
+	end
+	error(`HitboxEdit: {name} has no {axis} size`)
+end
+
+-- The offset keys that moving the centre 1 stud along the box-local +axis changes, with the change per stud. `values`
+-- gives the Receive tilt (nil = the live Tune value). `flat` = the yaw frame's axes (moveDrag), ignoring the tilt.
+function HitboxEdit.offsetKeys(
+	name: string,
+	axis: Axis,
+	values: { [string]: number }?,
+	flat: boolean?
+): { Component }
+	local b = boxDef(name)
+	local function along(a: Axis): Component
+		local row = offsetRow(b, OFFSET_OF[a])
+		return { path = row.path, coef = row.sign or 1 }
+	end
+	if axis == "X" or flat or name ~= "Receive" then
+		return { along(axis) }
+	end
+	-- TouchMath.receiveBox: CFrame.lookAt(centre, centre + facing) * Angles(tilt, 0, 0). Box up = up cos t - forward
+	-- sin t; box front = forward cos t + up sin t (front edge up for t > 0).
+	local t = math.rad(receiveTilt(values or {}))
+	local c, s = math.cos(t), math.sin(t)
+	local forward, up = along("Z"), along("Y")
+	if axis == "Y" then
+		return { { path = up.path, coef = up.coef * c }, { path = forward.path, coef = -forward.coef * s } }
+	end
+	return { { path = forward.path, coef = forward.coef * c }, { path = up.path, coef = up.coef * s } }
+end
+
+local function finish(box: EditBox, newValues: { [string]: number }, d: number, residual: number): Result
+	local changes: { Change } = {}
+	for _, path in HitboxEditorModel.paths(box.name) do
+		local v = newValues[path]
+		if v ~= nil and v ~= box.values[path] then
+			table.insert(changes, { path = path, value = v })
+		end
+	end
+	local values = table.clone(box.values)
+	for _, ch in changes do
+		values[ch.path] = ch.value
+	end
+	return {
+		box = { name = box.name, values = values },
+		changes = changes,
+		delta = canon(d),
+		residual = residual,
+	}
+end
+
+-- Drag face (axis, sign) by delta studs along its outward normal. See the header for the rules.
+function HitboxEdit.faceDrag(box: EditBox, axis: Axis, sign: number, delta: number): Result
+	assert(sign == 1 or sign == -1, "HitboxEdit.faceDrag: sign must be 1 or -1")
+	local b = boxDef(box.name)
+	local sizePath = HitboxEdit.sizeKey(box.name, axis)
+	local size = box.values[sizePath]
+	local sMin, sMax = rangeOf(sizePath)
+	local STEP = HitboxEdit.STEP
+	if isSphere(b) then
+		local d = snap(delta, STEP)
+		d = truncate(math.clamp(d, math.min(sMin - size, 0), math.max(sMax - size, 0)), STEP)
+		return finish(box, { [sizePath] = canon(size + d) }, d, 0)
+	end
+	local q = 2 * STEP
+	local d = snap(delta, q)
+	local lo, hi = math.min(sMin - size, 0), math.max(sMax - size, 0)
+	local comps = HitboxEdit.offsetKeys(box.name, axis, box.values)
+	-- An exact (|coef| = 1) offset shift = sign * d / 2 * coef must stay in that offset's range.
+	for _, comp in comps do
+		if math.abs(math.abs(comp.coef) - 1) < EXACT then
+			local o = box.values[comp.path]
+			local oMin, oMax = rangeOf(comp.path)
+			local k = sign * comp.coef / 2 -- shift = k * d
+			local a, z = (oMin - o) / k, (oMax - o) / k
+			if a > z then
+				a, z = z, a
+			end
+			lo, hi = math.max(lo, math.min(a, 0)), math.min(hi, math.max(z, 0))
+		end
+	end
+	d = truncate(math.clamp(d, lo, hi), q)
+	local newValues: { [string]: number } = { [sizePath] = canon(size + d) }
+	local residual2 = 0
+	for _, comp in comps do
+		if math.abs(comp.coef) >= EXACT then
+			local o = box.values[comp.path]
+			local ideal = sign * d / 2 * comp.coef
+			local shift = ideal
+			if math.abs(math.abs(comp.coef) - 1) >= EXACT then
+				local oMin, oMax = rangeOf(comp.path)
+				shift = math.clamp(o + snap(ideal, STEP), oMin, oMax) - o
+			end
+			local v = canon(o + shift)
+			newValues[comp.path] = v
+			if math.abs(math.abs(comp.coef) - 1) >= EXACT then
+				residual2 += (v - o - ideal) ^ 2
+			end
+		end
+	end
+	return finish(box, newValues, d, math.sqrt(residual2))
+end
+
+-- Move the centre by delta studs along the yaw frame's X (right) / Y (up) / Z (forward). See the header.
+function HitboxEdit.moveDrag(box: EditBox, axis: Axis, delta: number): Result
+	local STEP = HitboxEdit.STEP
+	local comp = HitboxEdit.offsetKeys(box.name, axis, box.values, true)[1]
+	local o = box.values[comp.path]
+	local oMin, oMax = rangeOf(comp.path)
+	local d = snap(delta, STEP)
+	-- the key moves by d * coef (coef = +-1)
+	local a, z = (oMin - o) / comp.coef, (oMax - o) / comp.coef
+	if a > z then
+		a, z = z, a
+	end
+	d = truncate(math.clamp(d, math.min(a, 0), math.max(z, 0)), STEP)
+	return finish(box, { [comp.path] = canon(o + d * comp.coef) }, d, 0)
+end
+
+local FACES: { [string]: { axis: Axis, sign: number } } = {
+	Right = { axis = "X", sign = 1 },
+	Left = { axis = "X", sign = -1 },
+	Top = { axis = "Y", sign = 1 },
+	Bottom = { axis = "Y", sign = -1 },
+	Front = { axis = "Z", sign = 1 },
+	Back = { axis = "Z", sign = -1 },
+}
+
+-- A Roblox Enum.NormalId name ("Right", "Top", "Front", ...) -> (axis, sign); nil for anything else.
+function HitboxEdit.face(normalId: string): (Axis?, number?)
+	local f = FACES[normalId]
+	if f then
+		return f.axis, f.sign
+	end
+	return nil, nil
+end
+
+return HitboxEdit
