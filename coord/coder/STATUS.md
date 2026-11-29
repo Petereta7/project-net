@@ -9239,3 +9239,31 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
   DeprecatedApi warning), test_all **1216 passed = the plain count** (slowest shard 304.6 s), rojo ok.
 - **Next for A:** T-111 part 2b once C lands `HitboxEdit` + part 1b. Still owed (lane A, batch into the next session): the T-104 part 1
   pre-dive-into-the-net row. Claim released.
+
+### R-092 — FIXED @ 51ee7a3 (commit-guard chain: only staging / read-only segments after check_all; root `*.project.json` guarded) (Coder A)
+- **Why A:** lane A is empty (T-111 part 2b waits on C's `HitboxEdit` + part 1b). R-092 is lane C's next unclaimed item and needs no Studio;
+  C is on T-102 part 3. Claimed at a8aeb4c.
+- **Fix 1 (chain shape), `tests/CommitGuard.luau` `commitInfo`:** after a `check_all` segment, the `&&` chain stays open only through
+  `git add`, `git status`, `git diff`, `git log`, `git rm --cached` and `echo` (leading `VAR=value` allowed, `git -C …` / `-c …` as before).
+  Any other segment ends the chain. So do `cd`, a plain `git rm` and `git checkout`. Two extras close the same hole:
+  - a segment with a redirect word (`>`, `>>`, `2>`) or a git `--output…` option counts as a writer, even `echo` / `git diff`;
+  - a `check_all` segment with a redirect (`check_all > src/x`) starts no chain.
+  A later `check_all` restarts the chain. Commits in the chain keep it open, as before.
+- **Fix 2 (guarded files):** `isGuarded` now covers every root `*.project.json` (case-insensitive, no `/` in the path; `docs/x.project.json`
+  stays unguarded). `guardedFiles` adds the pathspec `:(glob)*.project.json` to `ls-files`. Checked with the real git on this clone: it lists
+  `default.project.json` + `engine-test.project.json` only.
+- **Rows (`tests/CommitGuard.spec.luau`, 2 new tests):** the review's four rows: `check_all && stylua src && git commit` denied;
+  `check_all && git add -A && git commit` allowed; `… && git add -A && git status && git commit -m x` allowed; an `engine-test.project.json`
+  edit with no pass (or a stale pass) denied, and allowed when the pass matches. Also: diff / log / rm --cached / echo / `-C . add` /
+  `VAR= git add … && push` allowed. Denied: sed -i, tune_apply, stylua then add, cd, git rm, git checkout, `echo >` / `>>`, `diff --output=`,
+  `check_all > file`, and a second commit after a writer. The `ls-files` call carries the root pathspec. The existing T-113 rows are unchanged
+  and still pass.
+- **Mutations:** chain check removed (`elseif false`) → the R-092 chain test FAILS; root pathspec dropped → the project.json test FAILS.
+- **Live hook:** piping `check_all && stylua src && git commit -m x` into `tools/hook_commit_guard` gives exit 2 with the check_all message
+  (the tree was unchecked). `check_all && git add -A && git status && git commit -m x` gives exit 0.
+- **Checks:** `lune run tools/check_all` → **PASS: all 5 checks (219 s)**: stylua ok, selene ok, analyze ok, test_all **1218 passed = the
+  plain count** (slowest shard 213.7 s), rojo ok. **Two earlier runs failed only on perf budgets** while B / C had 6 Lune processes running:
+  `ReadMatch` matchMinMax 0.155 / 0.161 ms vs ≤ 0.1, and `MatchLog` 30.58 ms / event vs < 30. Both pass alone (0.5 s and 83 s), and the third
+  full run passed. Tooling note for the Architect: these two wall-clock budgets flake when the machine is shared by three coders.
+- **Studio:** none (no game code). Still owed for lane A: the T-104 part 1 pre-dive-into-the-net row.
+- **Next for A:** T-111 part 2b once C lands `HitboxEdit` + part 1b. Claim released.
