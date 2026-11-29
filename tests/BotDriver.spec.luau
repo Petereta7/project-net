@@ -37,6 +37,7 @@ local BotDriver = require("../src/shared/BotDriver")
 local DiveMath = require("../src/shared/DiveMath")
 local Config = require("../src/shared/Config")
 local MatchSim = require("./MatchSim")
+local JumpMath = require("../src/shared/JumpMath")
 local StillpointMath = require("../src/shared/StillpointMath")
 local TouchMath = require("../src/shared/TouchMath")
 local Trajectory = require("../src/shared/Trajectory")
@@ -1716,6 +1717,67 @@ return function(test)
 				)
 				expect.near(air.hvel.X, -sprint, 1e-3, `{name}: run-up speed carried`)
 				expect.near(air.vy0, BotBrain.launchVy(1, true), 1e-9, `{name}: full running charge`)
+			end
+		end
+	)
+
+	test(
+		"T-104 running attack released at take-off: the flight follows JumpMath.carry (stops in 0.17-0.20 s, ~2.4 studs)",
+		function()
+			local runFrom, jumpAt = 0.3013, 0.7029
+			local sprint = Tune.get("Movement.SprintSpeed")
+			for _, grid in GRIDS do
+				local name = `{grid.fps} fps + {grid.phase}`
+				local task: Task = {
+					kind = "attack",
+					goal = Vector3.new(30, STAND, 0),
+					goalAt = 0,
+					facing = Vector3.new(-1, 0, 0),
+					running = true,
+					runFrom = runFrom,
+					airRelease = 0,
+					jumpAt = jumpAt,
+					jumpCharge = 1,
+				}
+				local b = newBody(Vector3.new(30, STAND, 0))
+				b.task = task
+				local a = gameAdapter(b, 100, {})
+				local dt = 1 / grid.fps
+				local g, f = grid.phase, 0
+				local air: BotDriver.Air? = nil
+				local stopped: number? = nil
+				local landedAt: Vector3? = nil
+				while g < jumpAt + 1.5 and landedAt == nil do
+					f += 1
+					local gNext = grid.phase + f * dt
+					BotDriver.stepBody(b, a, g, gNext)
+					g = gNext
+					if air and b.air == nil then
+						landedAt = b.pos -- the landing frame (the task's goal steers the body after it)
+					end
+					air = air or b.air
+					local cur = b.air
+					if cur then
+						local tau = g - cur.t0
+						local off = JumpMath.carry(cur.hvel, tau, cur.hold, cur.accel)
+						expect.near(b.pos.X, cur.start.X + off.X, 1e-3, `{name}: root on the carry at {tau}`)
+						expect.near(b.pos.Y, STAND + BotBrain.rise(cur.vy0, tau), 1e-3, `{name}: height`)
+						if stopped == nil and b.vel.Magnitude < 1e-6 then
+							stopped = tau
+						end
+					end
+				end
+				local fl = air :: BotDriver.Air
+				expect.truthy(fl ~= nil, `{name}: took off`)
+				expect.near(fl.hvel.X, -sprint, 1e-3, `{name}: run-up speed at take-off`)
+				expect.near(fl.vy0, BotBrain.launchVy(1, true), 1e-9, `{name}: running full charge`)
+				local carry = fl.start.X - (landedAt :: Vector3).X
+				expect.truthy(carry > 2.3 and carry < 2.6, `{name}: carry {carry} (measured 2.4)`)
+				expect.truthy(
+					stopped ~= nil and (stopped :: number) >= 0.17 and (stopped :: number) <= 0.2 + dt,
+					`{name}: stopped at {stopped} (measured 0.17-0.20)`
+				)
+				expect.equal(b.air, nil, `{name}: landed`)
 			end
 		end
 	)

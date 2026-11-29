@@ -195,6 +195,7 @@ export type Task = {
 	jumpCharge: number?,
 	running: boolean?,
 	runFrom: number?,
+	airRelease: number?, -- T-104: s after take-off the move input is let go (JumpMath.carry); nil = held all flight
 	diveAt: number?,
 	diveDir: Vector3?,
 	style: string?, -- serve: "floater" | "jump"
@@ -315,9 +316,31 @@ export type AttackPlan = {
 	running: boolean,
 	takeoff: Vector3,
 	runFrom: number?,
+	airRelease: number?, -- T-104: a running attack lets go of the move input at take-off (0); nil = held (jump serve)
 	goal: Vector3,
 	goalAt: number,
 }
+
+-- T-104: the court bound a hitter's root keeps from the net plane (studs; the take-off, the contact and the landing).
+BotBrain.NET_CLEAR = 0.6
+
+-- T-104: the stamina a running attack with `charge` needs at the plan: the run-up's sprint, the jump and the spike.
+function BotBrain.runupStamina(charge: number): number
+	local st = Config.Stamina
+	return Tune.get("Stamina.SprintCostPerSecond") * BotBrain.RUNUP
+		+ st.JumpCost
+		+ st.JumpChargeCost * math.clamp(charge, 0, 1)
+		+ st.SpikeCost
+end
+
+-- T-104 (part 0's measured flight): a running hitter's flat carry from take-off to `tau` after it and over the whole
+-- flight, running at sprint speed along `facing` and letting go of the input at take-off.
+function BotBrain.runCarry(facing: Vector3, tau: number): (Vector3, number)
+	local speed = Tune.get("Movement.SprintSpeed")
+	local delay, accel = Tune.get("Bot.AirInputDelay"), Tune.get("Bot.AirAccel")
+	local off = JumpMath.carry(facing * speed, tau, delay, accel)
+	return off, JumpMath.carryTotal(speed, delay, accel)
+end
 
 local CHARGES = { 0, 0.5, 1 }
 BotBrain.ATTACK_STEP = 1 / 30 -- planAttack's contact-time grid (s)
@@ -354,13 +377,24 @@ function BotBrain.planAttack(
 				end
 				if tau and tau >= 0.12 then
 					local hvel = if running then facing * Tune.get("Movement.SprintSpeed") else Vector3.zero
+					-- T-104: a running attack (not the jump serve) lets go of the input at take-off: the measured carry
+					local release = running and not serve
 					local takeoff = root - hvel * tau
+					local landing = takeoff
+					if release then
+						local off, total = BotBrain.runCarry(facing, tau)
+						takeoff = root - off
+						landing = takeoff + facing * total
+					end
 					local jumpAt = tc - tau
 					local okSpot = if serve
 						then Court.behindBaseline(takeoff.X, if b.side < 0 then "A" else "B") and math.abs(
 							takeoff.X
 						) >= Court.halfLength() + (margin or 0.3)
-						else takeoff.X * b.side >= 0.6
+						else takeoff.X * b.side >= BotBrain.NET_CLEAR
+							-- T-104: never into the net plane before or after contact (the carry is monotone)
+							and landing.X * b.side >= BotBrain.NET_CLEAR
+							and (not release or b.stamina >= BotBrain.runupStamina(charge))
 					local chargeFrom = jumpAt - charge * Tune.get("Jump.ChargeTime")
 					if okSpot and serve and running then
 						-- Jump serve: sprint straight from where the server stands to the take-off point.
@@ -401,6 +435,7 @@ function BotBrain.planAttack(
 								running = running,
 								takeoff = takeoff,
 								runFrom = if running then jumpAt - BotBrain.RUNUP else nil,
+								airRelease = if release then 0 else nil,
 								goal = goal,
 								goalAt = goalAt,
 							}
@@ -412,6 +447,32 @@ function BotBrain.planAttack(
 		tc += step
 	end
 	return nil
+end
+
+-- T-104 part 1: a hitter's attack plan: the standing one and (Bot.RunAttack) the running one, the better by contact
+-- height (higher = more open court, the attack aims' value); the running one wins unless it meets the ball more than
+-- Bot.RunTie lower, as a human hitter runs in whenever there's room, time and stamina.
+function BotBrain.planAttackChoice(
+	b: BotView,
+	traj: Trajectory.Trajectory,
+	now: number,
+	untilT: number,
+	facing: Vector3,
+	phase: number?
+): AttackPlan?
+	local stand = BotBrain.planAttack(b, traj, now, untilT, facing, false, false, nil, phase)
+	if Tune.get("Bot.RunAttack") < 0.5 then
+		return stand
+	end
+	local run = BotBrain.planAttack(b, traj, now, untilT, facing, true, false, nil, phase)
+	if run == nil then
+		return stand
+	elseif stand == nil then
+		return run
+	end
+	local yRun = Trajectory.positionAt(traj, run.tc).Y
+	local yStand = Trajectory.positionAt(traj, stand.tc).Y
+	return if yRun >= yStand - Tune.get("Bot.RunTie") then run else stand
 end
 
 -- A random spike target inside the opponent's court (X sign `targetSide`).
@@ -616,6 +677,7 @@ local function attackTask(w: World, b: BotView, a: AttackPlan, facing: Vector3, 
 		jumpCharge = a.charge,
 		running = a.running,
 		runFrom = if a.runFrom then a.runFrom + n else nil,
+		airRelease = a.airRelease,
 		stillpoint = stillpoint,
 		targetSide = -b.side,
 	}
@@ -1074,6 +1136,10 @@ BotBrain.READ_STEP = 1 / 60 -- R-075: the read's own contact-time scan (from `no
 -- READ_STEP time after `now` + REACTION at which the set is at most Bot.ReadBand above that hand height, the hitter's
 -- take-off root (the ball's flat point minus facing x Spike.HandForward) is on its own side and in the court, and the
 -- hitter can walk there before the assumed charge starts. Returns (tc, contact, speedPower) or nil.
+-- T-104 part 1 (R-077 item 3, Bot.ReadRun): hitters run in whenever they have the room and the time, so at each step
+-- the reader also tries the same charge as a running take-off (the running apex, part 0's carry along `facing`, a
+-- BotBrain.RUNUP sprint before it, the landing short of the net) from where the hitter visibly is, and keeps the
+-- earliest step either jump meets. Only the hitter's position goes in (the R-075 invariance row still holds).
 function BotBrain.readContact(
 	traj: Trajectory.Trajectory,
 	o: BotView,
@@ -1083,10 +1149,20 @@ function BotBrain.readContact(
 ): (number?, Vector3?, number?)
 	local s = Config.Spike
 	local charge = Config.Bot.ReadCharge
+	local chargeLead = charge * Tune.get("Jump.ChargeTime")
 	local vy0 = BotBrain.launchVy(charge, false)
 	local tau = BotBrain.apexTime(vy0)
 	local hand = BotBrain.STANDING_Y + s.HandUp + BotBrain.rise(vy0, tau)
-	local lead = tau + charge * Tune.get("Jump.ChargeTime")
+	local lead = tau + chargeLead
+	local runRead = Tune.get("Bot.ReadRun") >= 0.5
+	local vyR = BotBrain.launchVy(charge, true)
+	local tauR = BotBrain.apexTime(vyR)
+	local handR = BotBrain.STANDING_Y + s.HandUp + BotBrain.rise(vyR, tauR)
+	local offR, totalR = BotBrain.runCarry(facing, tauR)
+	local runup = facing * Tune.get("Movement.SprintSpeed") * BotBrain.RUNUP
+	local function power(airTau: number): number
+		return TouchMath.spikeSpeed(TouchMath.spikeCharge(airTau)) / Tune.get("Spike.MaxSpeed")
+	end
 	local k = 1
 	while true do
 		local t = now + BotBrain.REACTION + k * BotBrain.READ_STEP
@@ -1095,15 +1171,28 @@ function BotBrain.readContact(
 		end
 		local ball = Trajectory.positionAt(traj, t)
 		local root = flat(ball) - facing * s.HandForward
-		if
-			ball.Y <= hand + Config.Bot.ReadBand
-			and root.X * o.side >= 0.6
+		local inCourt = root.X * o.side >= BotBrain.NET_CLEAR
 			and math.abs(root.X) <= Court.halfLength()
 			and math.abs(root.Z) <= Court.halfWidth() + 4
+		if inCourt and runRead and ball.Y <= handR + Config.Bot.ReadBand then
+			local takeoff = root - offR
+			local jumpAt = t - tauR
+			if
+				takeoff.X * o.side >= BotBrain.NET_CLEAR
+				and (takeoff + facing * totalR).X * o.side >= BotBrain.NET_CLEAR
+				and jumpAt - math.max(chargeLead, BotBrain.RUNUP) >= now + BotBrain.REACTION
+				and reach(o, takeoff - runup, now, jumpAt - BotBrain.RUNUP)
+			then
+				return t, ball, power(tauR)
+			end
+		end
+		if
+			inCourt
+			and ball.Y <= hand + Config.Bot.ReadBand
 			and t - lead >= now + BotBrain.REACTION
 			and reach(o, root, now, t - lead)
 		then
-			return t, ball, TouchMath.spikeSpeed(TouchMath.spikeCharge(tau)) / Tune.get("Spike.MaxSpeed")
+			return t, ball, power(tau)
 		end
 		k += 1
 	end
@@ -2051,7 +2140,7 @@ function BotBrain.assign(w: World, team: string, stillpointReady: (number) -> bo
 		local bestAttack: AttackPlan? = nil
 		local bestBot: BotView? = nil
 		for _, b in candidates do
-			local a = BotBrain.planAttack(b, traj, w.now, untilT, facing, false, false, nil, w.attackPhase)
+			local a = BotBrain.planAttackChoice(b, traj, w.now, untilT, facing, w.attackPhase)
 			if a and (bestAttack == nil or a.tc < (bestAttack :: AttackPlan).tc) then
 				bestAttack, bestBot = a, b
 			end

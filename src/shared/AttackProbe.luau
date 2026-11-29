@@ -22,7 +22,15 @@ local AttackProbe = {}
 AttackProbe.STEP = 1 / 2400 -- seconds between flight samples (140 studs/s -> 0.06 stud)
 AttackProbe.HORIZON = 0.6 -- seconds after contact at most
 
-export type Air = { t0: number, start: Vector3, hvel: Vector3, vy0: number, landAt: number }
+export type Air = {
+	t0: number,
+	start: Vector3,
+	hvel: Vector3,
+	vy0: number,
+	landAt: number,
+	hold: number?, -- T-104: JumpMath.carry (nil = hvel kept all flight)
+	accel: number?,
+}
 
 export type Blocker = {
 	id: number,
@@ -55,21 +63,17 @@ function AttackProbe.bodyAt(b: Blocker, t: number): (Vector3, boolean, number)
 	if air then
 		local tau = t - air.t0
 		if tau >= 0 and tau < air.landAt then
+			local off = JumpMath.carry(air.hvel, tau, air.hold, air.accel)
 			local pos = Vector3.new(
-				air.start.X + air.hvel.X * tau,
+				air.start.X + off.X,
 				BotBrain.STANDING_Y + BotBrain.rise(air.vy0, tau),
-				air.start.Z + air.hvel.Z * tau
+				air.start.Z + off.Z
 			)
 			return pos, true, JumpMath.vyAfter(air.vy0, tau, BotBrain.G, BotBrain.window(), BotBrain.cut())
 		end
 		if tau >= air.landAt then
-			return Vector3.new(
-				air.start.X + air.hvel.X * air.landAt,
-				BotBrain.STANDING_Y,
-				air.start.Z + air.hvel.Z * air.landAt
-			),
-				false,
-				0
+			local off = JumpMath.carry(air.hvel, air.landAt, air.hold, air.accel)
+			return Vector3.new(air.start.X + off.X, BotBrain.STANDING_Y, air.start.Z + off.Z), false, 0
 		end
 	end
 	return b.ground, false, 0
@@ -118,7 +122,12 @@ function AttackProbe.measure(
 	local jumpers = 0
 	for _, b in blockers do
 		local pos, airborne, vy = AttackProbe.bodyAt(b, tc)
-		local hvel = if airborne and b.air then (b.air :: Air).hvel else Vector3.zero
+		local hvel = Vector3.zero
+		if airborne and b.air then
+			local air = b.air :: Air
+			local _, hv = JumpMath.carry(air.hvel, tc - air.t0, air.hold, air.accel)
+			hvel = hv
+		end
 		local active = TouchMath.blockActive(b.held and airborne, airborne, pos)
 		if active then
 			jumpers += 1

@@ -783,6 +783,8 @@ local function emitAttack(hitter: Body, traj: Traj)
 						hvel = air.hvel,
 						vy0 = air.vy0,
 						landAt = air.landAt,
+						hold = air.hold,
+						accel = air.accel,
 					}
 					else nil,
 				held = air ~= nil and air.t0 <= tc and air.block,
@@ -1543,21 +1545,14 @@ local function commitDefenders(
 		if air then
 			local tau = tc - air.t0
 			if tau < air.landAt then
-				pos = Vector3.new(
-					air.start.X + air.hvel.X * tau,
-					STAND + BotBrain.rise(air.vy0, tau),
-					air.start.Z + air.hvel.Z * tau
-				)
+				pos = BotDriver.airRoot(air, tau)
 				local vy = JumpMath.vyAfter(air.vy0, tau, BotBrain.G, BotBrain.window(), BotBrain.cut())
-				vel = air.hvel + Vector3.new(0, vy, 0)
+				local _, hv = BotDriver.airCarry(air, tau)
+				vel = hv + Vector3.new(0, vy, 0)
 				airborne = true
 				block = TouchMath.blockActive(air.block or PlayerStateService:IsBlocking(b.bot), true, pos)
 			else
-				pos = Vector3.new(
-					air.start.X + air.hvel.X * air.landAt,
-					STAND,
-					air.start.Z + air.hvel.Z * air.landAt
-				)
+				pos = BotDriver.airRoot(air, air.landAt)
 			end
 		elseif b.dive then
 			airborne = true
@@ -2053,13 +2048,10 @@ function BotService:GetFreezeDefenders(): { [string]: Types.FreezeDefender }
 			-- At the freeze instant, not the last Heartbeat step (b.pos is up to a frame old; a bot rising at 30 studs/s
 			-- would sit ~0.5 stud low on the map). Studio R-048 Pass: 5/5 red edge cells were blocked before this.
 			local tau = math.min(g - air.t0, air.landAt)
-			pos = Vector3.new(
-				air.start.X + air.hvel.X * tau,
-				STAND + BotBrain.rise(air.vy0, tau),
-				air.start.Z + air.hvel.Z * tau
-			)
+			local off, hv = BotDriver.airCarry(air, tau)
+			pos = Vector3.new(air.start.X + off.X, STAND + BotBrain.rise(air.vy0, tau), air.start.Z + off.Z)
 			local vy = JumpMath.vyAfter(air.vy0, tau, BotBrain.G, BotBrain.window(), BotBrain.cut())
-			vel = air.hvel + Vector3.new(0, vy, 0)
+			vel = hv + Vector3.new(0, vy, 0)
 		end
 		-- T-090: a diving bot (a pre-dive can be under way at the hitter's contact) has no receive box: the map treats
 		-- it like an airborne body with no velocity (receive off, no motion), so it never shows blue for it.

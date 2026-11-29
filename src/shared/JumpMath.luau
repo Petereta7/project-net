@@ -276,4 +276,41 @@ function JumpMath.rootAt(
 	return Vector3.new(pos.X + vel.X * dt, y, pos.Z + vel.Z * dt)
 end
 
+-- T-104 (part 0, measured in Studio on the stock Humanoid): the horizontal carry of a jump. The take-off speed `hvel`
+-- is kept until `hold` s after take-off (the move input is released, plus the one frame it takes to act); from then
+-- on the velocity steers to 0 at a constant `accel` (studs/s², linear, not exponential). Released at take-off at
+-- sprint speed 24.4: stops in ~0.19 s after ~2.5 studs (measured 0.17-0.20 s, 2.4 studs). `hold` nil (or `accel`
+-- <= 0) = the input is held the whole flight: hvel is kept. Returns (flat offset from the take-off root, flat
+-- velocity) `tau` s after take-off.
+function JumpMath.carry(hvel: Vector3, tau: number, hold: number?, accel: number?): (Vector3, Vector3)
+	local h = Vector3.new(hvel.X, 0, hvel.Z)
+	tau = math.max(tau, 0)
+	if hold == nil or accel == nil or accel <= 0 then
+		return h * tau, h
+	end
+	local hold0 = math.max(hold, 0)
+	if tau <= hold0 then
+		return h * tau, h
+	end
+	local speed = h.Magnitude
+	if speed <= 1e-9 then
+		return Vector3.zero, Vector3.zero
+	end
+	local dir = h / speed
+	local stopIn = speed / accel
+	local d = math.min(tau - hold0, stopIn)
+	local dist = speed * hold0 + speed * d - accel * d * d / 2
+	local now = math.max(speed - accel * (tau - hold0), 0)
+	return dir * dist, dir * now
+end
+
+-- T-104: the whole carry (studs) of a take-off at `speed` released `hold` s after take-off (see carry).
+function JumpMath.carryTotal(speed: number, hold: number, accel: number): number
+	speed = math.max(speed, 0)
+	if accel <= 0 then
+		return math.huge
+	end
+	return speed * math.max(hold, 0) + speed * speed / (2 * accel)
+end
+
 return JumpMath

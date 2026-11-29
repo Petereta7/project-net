@@ -212,6 +212,8 @@ end
 
 export type Summary = {
 	counts: { [string]: number },
+	runY: { number }?, -- T-104: contact heights of running attacks
+	standY: { number }?, -- T-104: ... of standing ones
 	rejected: { { kind: string, reason: string, who: number, frame: number, t: number } },
 	-- R-053: one row per contested loser (MatchSim `contest` events): winner vs loser, `gap` = loser.at - winner.at
 	-- (clientTime, s; < 0 = the loser touched earlier).
@@ -269,6 +271,7 @@ function MatchRecord.summarise(logs: { { any } }): Summary
 	local reach = {}
 	local probes = {}
 	local misses = {}
+	local runY, standY = {}, {} -- T-104: attack contact heights (Y) by take-off
 	for _, events in logs do
 		inc(c, "matches")
 		local rally: any = nil
@@ -381,7 +384,16 @@ function MatchRecord.summarise(logs: { { any } }): Summary
 						gap = gap,
 					})
 				end
+			elseif ev == "empty" then
+				inc(c, "staminaEmpties") -- T-104
 			elseif ev == "attack" then
+				-- T-104: running vs standing attacks and their contact heights
+				if e.running then
+					inc(c, "attacksRunning")
+					table.insert(runY, e.contact[2])
+				else
+					table.insert(standY, e.contact[2])
+				end
 				-- T-090 part 9c: the probe of the last spike (its blockers in the air at contact).
 				local last = rally and rally.touches[#rally.touches]
 				if last and last.kind == "Spike" and last.who == e.hitter then
@@ -490,6 +502,10 @@ function MatchRecord.summarise(logs: { { any } }): Summary
 						if bucket then
 							inc(c, `attacksB{bucket}`)
 						end
+						local running = probe ~= nil and probe.running == true -- T-104
+						if probe then
+							inc(c, if running then "spikesRunning" else "spikesStanding")
+						end
 						if blockTouch and not (#after == 1 and winner == nextT.team) then
 							inc(c, "softBlocks")
 							if dug then
@@ -513,6 +529,9 @@ function MatchRecord.summarise(logs: { { any } }): Summary
 							if bucket then
 								inc(c, `killsB{bucket}`)
 							end
+							if probe then
+								inc(c, if running then "killsRunning" else "killsStanding")
+							end
 						elseif #after == 0 and winner ~= tch.team then
 							inc(c, "attackErrors")
 						end
@@ -535,6 +554,8 @@ function MatchRecord.summarise(logs: { { any } }): Summary
 		reach = reach,
 		probes = probes,
 		misses = misses,
+		runY = runY,
+		standY = standY,
 	}
 end
 
@@ -558,6 +579,36 @@ function MatchRecord.wellInside(probes: { any }): number
 		end
 	end
 	return n
+end
+
+-- T-104: the median of a list (nil if empty).
+local function median(xs: { number }?): number?
+	if not xs or #xs == 0 then
+		return nil
+	end
+	local t = table.clone(xs)
+	table.sort(t)
+	local n = #t
+	return if n % 2 == 1 then t[(n + 1) // 2] else (t[n // 2] + t[n // 2 + 1]) / 2
+end
+
+-- T-104 part 1: running vs standing attacks (share, median contact Y, kill %), stamina empties per match.
+function MatchRecord.runLine(s: Summary): string
+	local c = s.counts
+	local function y(xs: { number }?): string
+		local m = median(xs)
+		return if m then string.format("%.2f", m) else "-"
+	end
+	return `running attacks (T-104): {c.attacksRunning or 0} / {c.probes or 0} ({pct(
+		c.attacksRunning,
+		c.probes
+	)})  contact Y median running {y(s.runY)} / standing {y(s.standY)}  kill running {pct(
+		c.killsRunning,
+		c.spikesRunning
+	)} / standing {pct(c.killsStanding, c.spikesStanding)}  stamina empties {c.staminaEmpties or 0} ({string.format(
+		"%.2f",
+		(c.staminaEmpties or 0) / math.max(c.matches or 0, 1)
+	)} / match)`
 end
 
 function MatchRecord.report(s: Summary): { string }
@@ -704,6 +755,7 @@ function MatchRecord.report(s: Summary): { string }
 			pct(c.setAttacks, c.sets)
 		)
 	)
+	table.insert(out, MatchRecord.runLine(s))
 	table.insert(out, `invariant failures {c.invariantFails or 0}  rejected touches {c.rejected or 0}`)
 	local byReason = {}
 	for k, v in c do

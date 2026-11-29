@@ -246,6 +246,11 @@ add("Bots", "Bot.ReadSpreadTc", 0.01, 0, 0.5, "Bot read tc spread at difficulty 
 add("Bots", "Bot.ReadMatch", 1, 0, 1, "Bot read spots by min-max match (1 = on)") -- T-090 part 9b
 add("Bots", "Bot.BlockReaimEvery", 0.01, 0, 0.5, "Bot block re-read interval (s; 0 = off)") -- T-090 part 9
 add("Bots", "Bot.PartialBlock", 1, 0, 2, "Bot partial blocks (1 search, 2 fallback)") -- T-090 part 9c
+add("Bots", "Bot.AirAccel", 8) -- T-104 part 0 (measured Humanoid air control)
+add("Bots", "Bot.AirInputDelay", 1 / 240, 0, 0.1) -- T-104 part 0
+add("Bots", "Bot.RunAttack", 1, 0, 1, "Bot running attacks (0 off)") -- T-104 part 1
+add("Bots", "Bot.RunTie", 0.05, 0, 2) -- T-104 part 1
+add("Bots", "Bot.ReadRun", 1, 0, 1, "Bot reads running hitters (0 off)") -- T-104 part 1
 add("Bots", "Bot.MinBlockValue", 0.01, 0, 1, "Bot least lane share a block takes") -- T-090 part 9c
 add("Bots", "Bot.BlockWipeShare", 0.1, 0, 1, "Bot block wipe-band lane share (x)") -- T-090 part 9c
 add("Bots", "Bot.PreDiveMinP", 0.05, 0, 1, "Bot pre-dive min read probability") -- T-090

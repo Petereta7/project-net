@@ -405,12 +405,15 @@ return function(test)
 			-- ball comes down at frame 2524 (`not_assigned:dropped`); with it, 6's pre-dive is kept and it digs at 2521.
 			-- (R-074, R-075's visible-state read, then R-066 step 3's actions at the planned instant changed the rallies,
 			-- so the earlier cases are gone; each was found again with the sticky call switched off, seeds 8500-8519.)
-			-- T-090 part 9c: recorded with part 7's block (Bot.PartialBlock 0) so the rally is the one this row was found on.
-			local rec = MatchRecord.record(
-				{ fps = 60, teamSize = 6, seed = 8507, difficulty = 1, tune = { ["Bot.PartialBlock"] = 0 } },
-				7,
-				"t"
-			)
+			-- T-090 part 9c: recorded with part 7's block (Bot.PartialBlock 0) so the rally is the one this row was found on;
+			-- T-104 part 1: and with standing attacks / reads (Bot.RunAttack 0, Bot.ReadRun 0), for the same reason.
+			local rec = MatchRecord.record({
+				fps = 60,
+				teamSize = 6,
+				seed = 8507,
+				difficulty = 1,
+				tune = { ["Bot.PartialBlock"] = 0, ["Bot.RunAttack"] = 0, ["Bot.ReadRun"] = 0 },
+			}, 7, "t")
 			local r = MatchRecord.replay(rec.lines, 2499)
 			expect.truthy(r.ok and r.stopped and r.sim ~= nil, `stopped: {r.reason}`)
 			local sim = r.sim :: any

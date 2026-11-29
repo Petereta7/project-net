@@ -66,7 +66,38 @@ export type Air = {
 	landAt: number,
 	block: boolean,
 	spike: boolean,
+	-- T-104: the measured air control (JumpMath.carry): hvel is kept until `hold` s after take-off, then steers to 0
+	-- at `accel`. nil = the input is held the whole flight (hvel kept).
+	hold: number?,
+	accel: number?,
 }
+
+-- T-104: an arc's flat offset from its take-off root and its flat velocity `tau` s after take-off (JumpMath.carry).
+-- Every reader of a bot's arc (the driver, the sim, BotService, AttackProbe) goes through this.
+function BotDriver.airCarry(
+	air: { hvel: Vector3, hold: number?, accel: number? },
+	tau: number
+): (Vector3, Vector3)
+	return JumpMath.carry(air.hvel, tau, air.hold, air.accel)
+end
+
+-- T-104: the root `tau` s after take-off (clamped to the flight; on the floor once landed).
+function BotDriver.airRoot(
+	air: {
+		start: Vector3,
+		hvel: Vector3,
+		vy0: number,
+		landAt: number,
+		hold: number?,
+		accel: number?,
+	},
+	tau: number
+): Vector3
+	local t = math.clamp(tau, 0, air.landAt)
+	local off = BotDriver.airCarry(air, t)
+	local y = if tau >= air.landAt then STAND else STAND + BotBrain.rise(air.vy0, t)
+	return Vector3.new(air.start.X + off.X, y, air.start.Z + off.Z)
+end
 
 export type Dive = { at: number, dir: Vector3, start: Vector3, used: boolean }
 
@@ -148,6 +179,7 @@ function BotDriver.moveToward(
 end
 
 -- Take off now with `charge` (before stamina). `running` = the plan says run-up; a fast enough ground speed counts too.
+-- T-104: `release` = s after take-off the move input is let go (the task's airRelease; nil = held all flight).
 function BotDriver.takeOff(
 	b: Body,
 	a: Adapter,
@@ -155,7 +187,8 @@ function BotDriver.takeOff(
 	charge: number,
 	running: boolean,
 	block: boolean,
-	spike: boolean
+	spike: boolean,
+	release: number?
 ): Air
 	local h = Vector3.new(b.vel.X, 0, b.vel.Z)
 	local run = running or JumpMath.isRunning(h.Magnitude, Tune.get("Jump.RunSpeedThreshold"))
@@ -169,6 +202,8 @@ function BotDriver.takeOff(
 		landAt = BotBrain.airTime(vy0),
 		block = block,
 		spike = spike,
+		hold = if release then release + Tune.get("Bot.AirInputDelay") else nil,
+		accel = if release then Tune.get("Bot.AirAccel") else nil,
 	}
 	b.air = air
 	b.lastAir = air
@@ -183,8 +218,7 @@ end
 local function stepAir(b: Body, a: Adapter, air: Air, g: number)
 	local tau = g - air.t0
 	if tau >= air.landAt then
-		b.pos =
-			Vector3.new(air.start.X + air.hvel.X * air.landAt, STAND, air.start.Z + air.hvel.Z * air.landAt)
+		b.pos = BotDriver.airRoot(air, air.landAt)
 		local held = b.blockHeld
 		b.air = nil
 		b.spikeFrom = nil
@@ -194,14 +228,13 @@ local function stepAir(b: Body, a: Adapter, air: Air, g: number)
 			b.press = nil
 		end
 		a.landed(air, held, g)
-	else
-		b.pos = Vector3.new(
-			air.start.X + air.hvel.X * tau,
-			STAND + BotBrain.rise(air.vy0, tau),
-			air.start.Z + air.hvel.Z * tau
-		)
+		local _, hv = BotDriver.airCarry(air, air.landAt)
+		b.vel = hv
+		return
 	end
-	b.vel = air.hvel
+	b.pos = BotDriver.airRoot(air, tau)
+	local _, hv = BotDriver.airCarry(air, tau)
+	b.vel = hv
 end
 
 -- One ground piece [t0, t1] of a frame: the velocity the task asks for at t0 (run-up, standing charge, or toward the
@@ -318,7 +351,8 @@ local function stepGround(b: Body, a: Adapter, gPrev: number, g: number)
 			math.min(charge, held / chargeTime + 1e-9),
 			task.running == true,
 			task.kind == "block",
-			task.kind == "attack" or task.kind == "jumpserve"
+			task.kind == "attack" or task.kind == "jumpserve",
+			task.airRelease
 		)
 		stepAir(b, a, air, g) -- the rest of the frame on the arc
 	elseif diveAt then

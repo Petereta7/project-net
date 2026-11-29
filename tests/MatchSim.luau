@@ -81,6 +81,7 @@ export type Bot = {
 	press: BotDriver.Press?,
 	task: Task?,
 	lastGroundedX: number?,
+	empty: boolean?, -- T-104 metrics: stamina at 0 last frame (an "empty" event on each new empty)
 	stillpointReadyAt: number,
 	passive: boolean,
 	debugVel: { v: Vector3, untilT: number }?, -- BotDriver.Body (game-only BotDebug fields, never set here)
@@ -280,6 +281,15 @@ local function maxAir(): number
 end
 
 local bufferOf = BotDriver.bufferOf -- T-098: the press buffer the driver uses (Tune), so the check matches it
+
+-- T-104: a bot's root never reaches the net plane (GDD faults: net touch / crossing space), on the ground or on an arc
+-- (a running take-off's carry, a jump serve's run is behind its own baseline).
+function Checks.netPlane(b: Bot): string?
+	if b.pos.X * b.side < BotDriver.NET_MARGIN - 1e-6 then
+		return `bot {b.id} root at {fmtV(b.pos)} past the net margin (side {b.side})`
+	end
+	return nil
+end
 
 -- Stuck states: every timed state ends within its Config maximum + 1 frame.
 function Checks.stuck(b: Bot, t: number, dt: number): string?
@@ -594,11 +604,8 @@ local function exactRoot(sim: Sim, b: Bot, t: number, gPrev: number): Vector3
 	local air = b.air
 	if air then
 		local tau = math.clamp(t - air.t0, 0, air.landAt)
-		return Vector3.new(
-			air.start.X + air.hvel.X * tau,
-			STAND + BotBrain.rise(air.vy0, tau),
-			air.start.Z + air.hvel.Z * tau
-		)
+		local off = BotDriver.airCarry(air, tau)
+		return Vector3.new(air.start.X + off.X, STAND + BotBrain.rise(air.vy0, tau), air.start.Z + off.Z)
 	end
 	return rootAt(sim, b, t, gPrev)
 end
@@ -987,6 +994,9 @@ local function emitAttack(sim: Sim, b: Bot, traj: Trajectory, t: number)
 		team = b.team,
 		contact = traj.p0,
 		defenders = AttackProbe.defenders(blockers, t), -- T-099: the defending team's roots at contact
+		-- T-104: a running take-off (the arc carries the run-up's speed) and whether it lets go at take-off
+		running = hitterAir ~= nil and hitterAir.hvel.Magnitude > 0,
+		released = hitterAir ~= nil and hitterAir.hold ~= nil,
 	}
 	for k, v in r :: any do
 		fields[k] = v
@@ -1094,11 +1104,7 @@ local function simBlocker(sim: Sim, o: Bot, gPrev: number): BlockResolve.Blocker
 			local pos = if air
 					and t >= air.t0
 					and t - air.t0 <= air.landAt
-				then Vector3.new(
-					air.start.X + air.hvel.X * (t - air.t0),
-					STAND + BotBrain.rise(air.vy0, t - air.t0),
-					air.start.Z + air.hvel.Z * (t - air.t0)
-				)
+				then BotDriver.airRoot(air, t - air.t0)
 				else rootAt(sim, o, t, gPrev)
 			return rootCF(pos, o.facing)
 		end,
@@ -1393,7 +1399,8 @@ function mapDefenders(
 			if air then
 				local vy =
 					JumpMath.vyAfter(air.vy0, t - air.t0, BotBrain.G, BotBrain.window(), BotBrain.cut())
-				vel = air.hvel + Vector3.new(0, vy, 0)
+				local _, hv = BotDriver.airCarry(air, t - air.t0)
+				vel = hv + Vector3.new(0, vy, 0)
 			end
 			payload[tostring(b.id)] = {
 				pos = pos,
@@ -1617,21 +1624,14 @@ local function commitDefenders(sim: Sim, hitter: Bot, now: number, tc: number): 
 		if air then
 			local tau = tc - air.t0
 			if tau < air.landAt then
-				pos = Vector3.new(
-					air.start.X + air.hvel.X * tau,
-					STAND + BotBrain.rise(air.vy0, tau),
-					air.start.Z + air.hvel.Z * tau
-				)
+				pos = BotDriver.airRoot(air, tau)
 				local vy = JumpMath.vyAfter(air.vy0, tau, BotBrain.G, BotBrain.window(), BotBrain.cut())
-				vel = air.hvel + Vector3.new(0, vy, 0)
+				local _, hv = BotDriver.airCarry(air, tau)
+				vel = hv + Vector3.new(0, vy, 0)
 				airborne = true
 				block = TouchMath.blockActive(b.blockHeld, true, pos)
 			else
-				pos = Vector3.new(
-					air.start.X + air.hvel.X * air.landAt,
-					STAND,
-					air.start.Z + air.hvel.Z * air.landAt
-				)
+				pos = BotDriver.airRoot(air, air.landAt)
 			end
 		elseif b.dive then
 			airborne = true -- (as mapDefenders: a diver has no box)
@@ -2546,6 +2546,12 @@ local function checkFrame(sim: Sim)
 	for _, b in sim.bots do
 		check(sim, Checks.ranges(b))
 		check(sim, Checks.stuck(b, sim.game, sim.dt))
+		check(sim, Checks.netPlane(b))
+		local empty = b.stamina.value <= 1e-9
+		if empty and not b.empty then
+			emit(sim, "empty", { bot = b.id })
+		end
+		b.empty = empty
 	end
 	if sim.game - sim.rallyStart > MatchSim.MAX_RALLY then
 		violate(sim, `rally running {sim.game - sim.rallyStart} s`)

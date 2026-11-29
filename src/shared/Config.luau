@@ -414,6 +414,14 @@ local Config = {
 		MinBlockValue = 0.1, -- T-090 part 9c TUNE, 0..1: the least share of the hitter's lanes a block must take away
 		BlockSpotStep = 0.5, -- T-090 part 9c, studs: spacing of the candidate block spots along the net
 		BlockWipeShare = 1, -- T-090 part 9c TUNE, x: a lane only the box's wipe band (or its top) meets counts +share x this; 1 (default) = like a real block (the hitter avoids it too); 0 (neutral) measured worse
+		-- T-104 (human 8:30 AM Nov 28): bots take running jumps like players. Part 0 measured the player's flight on the stock
+		-- Humanoid: the take-off speed is kept until the move input is released (it acts one frame later), then steers to 0
+		-- at a constant rate (JumpMath.carry). A running hitter releases at take-off: ~2.5 studs of carry, running apex kept.
+		AirAccel = 144, -- T-104 part 0 measured, studs/s^2: the Humanoid's air control (2.4 studs/s per 60 Hz frame on the velocity)
+		AirInputDelay = 1 / 60, -- T-104 part 0 measured, s: a released move input acts one frame later
+		RunAttack = 1, -- T-104 part 1 TUNE: 1 = a hitter plans a running take-off too and picks the better one; 0 = standing only (the old play)
+		RunTie = 0.25, -- T-104 part 1 TUNE, studs: the running plan wins unless its contact is more than this below the standing one
+		ReadRun = 1, -- T-104 part 1 (R-077 item 3) TUNE: 1 = the reader also models a running take-off from where the hitter can run in; 0 = standing only
 		-- R-075 (A-059): the defence reads the hitter from visible state only (BotBrain.readContact): a standing jump of
 		-- ReadCharge met at its apex, the first time the set is at most ReadBand above that hand; its contact-time window
 		-- is +- (ReadSpreadFloor + ReadSpreadTc x (1 - Difficulty)).
