@@ -8022,3 +8022,8 @@ The pancake dive from the human's clip (§10.7c), offline. Gameplay is unchanged
   - **After the rebase onto T-107 (2469366; then rebased again onto B's T-104 2de6cac → 3783a8b, suite not re-run on that base):** full suite 1038 / 1038 ✅ (534.5 s), stylua / selene / rojo / analyze ✅.
 - **Not touched:** BotBrain / BotTeam / BotDriver / MatchSim / BotService (bots keep the legacy set until part 3; the `charge` argument is their hook). No Studio (part 2 feel Pass = lane A). Lightning Tempo not built.
 - Claim released. **Next for C:** the rewindTime NaN guard (R-045's functional part).
+
+### R-085 — FIXED @ 87463fe (Coder C)
+- `src/client/Controllers/InputController.luau`: the input-lock banner's full-screen `TextButton` is now `clickSink` (was `sink`, which shadowed the CAS `local function sink()` at line 191). Name of the instance ("Sink") unchanged. Rename only, no behaviour change.
+- **Checks (all re-run after the final edit):** stylua ✅, selene 0 errors / 0 warnings ✅, rojo build ✅, tools/analyze.sh exit 0 ✅, full `lune run tests/run` 1045 / 1045 ✅ (625.9 s). Rebased onto 102aea4 (architect-only files) after the checks.
+- Studio: none needed (lint-only). Claim released. **Next for C:** A-066 `tools/test_all`.
