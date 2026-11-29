@@ -9582,7 +9582,9 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
     - HitboxEdit: centre moved d instead of d / 2 → 3 rows fail; Dive's −1 sign dropped → 4 rows fail.
     - TuneApply: range check off → the refusal row fails; comments not skipped → the real-Config scan and export rows fail.
 - **Checks:** `lune run tools/check_all` → `PASS: all 5 checks (283 s)`. stylua ✅ · selene ✅ · analyze ✅ · test_all **1238 passed = the
-  plain count** · rojo ✅.
+  plain count** · rojo ✅. **After the rebase onto C's T-102 part 3 step 2 + the Architect's review (code came in):** check_all again →
+  the first run failed one timing row (`ReadMatch.spec` perf: 0.106 ms vs ≤ 0.1, not my code; the spec alone passes at once, so it
+  was load from the other coders), the re-run gave `PASS: all 5 checks (331 s)`, test_all **1249 passed = the plain count**.
 - **Studio:** none; this is pure code + a tool. The handles that use it are T-111 part 2b (A).
 - **Next for A:** T-111 part 2b once C lands item 1b (shape). Handles, pose and apex preview can start on top of this before the shape
   toggle; the Architect decides. Claim released.
