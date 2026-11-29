@@ -346,6 +346,8 @@ add("Bots", "Bot.GlideGain", 0.05, 0, 2, "Bot glide: side must beat square by (s
 add("Bots", "Bot.GlideReadEvery", 0.01, 0.01, 0.5, "Bot glide in-air re-read interval (s)") -- T-104 part 2
 add("Bots", "Bot.GlideNoise", 0.05, 0, 3, "Bot glide in-air read error (studs)") -- T-104 part 2
 add("Bots", "Bot.MinBlockValue", 0.01, 0, 1, "Bot least lane share a block takes") -- T-090 part 9c
+add("Bots", "Bot.CallDelay", 0.01, 0, 0.3, "Bot call delay: teammate plan change heard after (s)") -- T-097 part 1
+add("Bots", "Bot.IntentSwitchGain", 0.01, 0, 0.3, "Bot intent switch: least extra odds mass") -- T-097 part 1
 add("Bots", "Bot.BlockWipeShare", 0.1, 0, 1, "Bot block wipe-band lane share (x)") -- T-090 part 9c
 add("Bots", "Bot.SealLine", 1, 0, 2, "Bot line seal (1 on, 2 block only)") -- T-090 part 9d
 add("Bots", "Bot.SealMargin", 0.25, -3, 3, "Bot line seal margin (studs)") -- T-090 part 9d

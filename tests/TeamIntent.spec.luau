@@ -1,0 +1,573 @@
+--!strict
+-- TeamIntent (T-097 part 1): the team's intent board. The ordered auction, the reach gate, no double claims, yields,
+-- CallDelay on plan changes only (never 2x for a conflict), hysteresis, locking at the hitter's commit, re-auction on a
+-- new trajectory, humans as fixed claims, the cross-team guard, and 1000 random boards that settle.
+
+local Tune = require("../src/shared/Tune")
+local TeamIntent = require("../src/shared/TeamIntent")
+local expect = require("./expect")
+
+local TICK = 1 / 15
+
+-- The lane cells of one attack (names for the rows; the board itself only knows indices).
+local LINE, CROSS, CUT, TIP, DEEP, MID = 1, 2, 3, 4, 5, 6
+local NAMES = { "line", "cross", "cut", "tip", "deep", "mid" }
+local function scene(): TeamIntent.Snapshot
+	local ps = { 0.25, 0.25, 0.2, 0.1, 0.12, 0.08 }
+	local cells: { TeamIntent.Cell } = {}
+	for i, p in ps do
+		cells[i] = { cell = Vector3.new(10 + i, 0, i * 3 - 10), p = p }
+	end
+	return { cells = cells, contactAt = 1.0 }
+end
+
+local function everyCell(n: number, kind: TeamIntent.Kind?): { TeamIntent.Option }
+	local out: { TeamIntent.Option } = {}
+	for i = 1, n do
+		out[i] = { key = `cover:{i}`, kind = kind or "cover", area = { i } }
+	end
+	return out
+end
+
+local function bot(id: number, arrival: number, options: { TeamIntent.Option }): TeamIntent.Member
+	return { id = id, team = "A", arrival = arrival, options = options }
+end
+
+local function always(): boolean
+	return true
+end
+
+local function board(snap: TeamIntent.Snapshot, traj: number?): TeamIntent.Board
+	local b = TeamIntent.new("A")
+	TeamIntent.beginAttack(b, traj or 1, snap)
+	return b
+end
+
+-- Passes at TICK from t0 to t1 (inclusive); returns the claims after the last one.
+local function run(
+	b: TeamIntent.Board,
+	members: { TeamIntent.Member },
+	t0: number,
+	t1: number,
+	canCover: TeamIntent.CanCover,
+	seed: number?
+): { [number]: TeamIntent.Claim }
+	local claims = {}
+	local t = t0
+	while t <= t1 + 1e-9 do
+		claims = TeamIntent.pass(b, "A", members, t, canCover, seed)
+		t += TICK
+	end
+	return claims
+end
+
+local function cellOf(c: TeamIntent.Claim?): string
+	if c == nil or #c.area == 0 then
+		return "base"
+	end
+	local names = {}
+	for _, i in c.area do
+		table.insert(names, NAMES[i] or tostring(i))
+	end
+	return table.concat(names, "+")
+end
+
+-- Minimal seeded RNG for the random boards.
+local function lcg(seed: number): () -> number
+	local s = seed % 2147483647
+	if s <= 0 then
+		s += 2147483646
+	end
+	return function(): number
+		s = (s * 48271) % 2147483647
+		return s / 2147483647
+	end
+end
+
+return function(test)
+	test(
+		"two blockers on line + cross -> the defenders take cut / deep / tip; a block elsewhere moves them",
+		function()
+			local function defenders(): { TeamIntent.Member }
+				return { bot(3, 0.5, everyCell(6)), bot(4, 0.6, everyCell(6)), bot(5, 0.7, everyCell(6)) }
+			end
+			local function play(shadowA: number, shadowB: number): { [number]: TeamIntent.Claim }
+				local b = board(scene())
+				local ms = defenders()
+				table.insert(ms, bot(1, 0.2, { { key = "block:a", kind = "block", area = { shadowA } } }))
+				table.insert(ms, bot(2, 0.25, { { key = "block:b", kind = "block", area = { shadowB } } }))
+				return TeamIntent.pass(b, "A", ms, 0, always)
+			end
+			local c = play(LINE, CROSS)
+			expect.equal(cellOf(c[1]), "line")
+			expect.equal(cellOf(c[2]), "cross")
+			expect.equal(cellOf(c[3]), "cut", "the earliest defender takes the biggest open lane")
+			expect.equal(cellOf(c[4]), "deep")
+			expect.equal(cellOf(c[5]), "tip")
+			-- Same members, the block on cut + tip instead: the defenders move to line / cross / deep. Nothing is wired.
+			local d = play(CUT, TIP)
+			expect.equal(cellOf(d[3]), "line")
+			expect.equal(cellOf(d[4]), "cross")
+			expect.equal(cellOf(d[5]), "deep")
+			for id = 3, 5 do
+				for _, i in d[id].area do
+					expect.truthy(i ~= CUT and i ~= TIP, `defender {id} sits on a blocked lane`)
+				end
+			end
+		end
+	)
+
+	test(
+		"the block itself is decided by marginal gain: two blockers take the two biggest lanes, the rest fill",
+		function()
+			local b = board(scene())
+			local blockOpts: { TeamIntent.Option } = {}
+			for i = 1, 3 do
+				blockOpts[i] = { key = `block:{i}`, kind = "block", area = { i }, cost = 0.01 }
+			end
+			local ms = { bot(1, 0.2, blockOpts), bot(2, 0.3, blockOpts), bot(3, 0.5, everyCell(6)) }
+			local c = TeamIntent.pass(b, "A", ms, 0, always)
+			expect.equal(cellOf(c[1]), "line")
+			expect.equal(cellOf(c[2]), "cross", "the 2nd blocker fills around the 1st, not on top")
+			expect.equal(cellOf(c[3]), "cut")
+		end
+	)
+
+	test("a human on the cross lane -> no bot takes the cross; the next open mass goes to a bot", function()
+		local b = board(scene())
+		local human: TeamIntent.Member = {
+			id = 9,
+			team = "A",
+			arrival = 0.9, -- late, yet still first: a human's claim is a fact
+			human = true,
+			claim = { key = "human:cross", kind = "cover", area = { CROSS } },
+		}
+		local c = TeamIntent.pass(
+			b,
+			"A",
+			{ bot(1, 0.1, everyCell(6)), bot(2, 0.2, everyCell(6)), human },
+			0,
+			always
+		)
+		expect.equal(cellOf(c[9]), "cross")
+		expect.equal(cellOf(c[1]), "line")
+		expect.equal(cellOf(c[2]), "cut")
+		-- The human's claim is seen at once (visible state, not a call).
+		expect.equal(cellOf(TeamIntent.seen(b, "A", 9, 0)), "cross")
+	end)
+
+	test(
+		"reachability gate: a cell counts only if that bot reaches it by contact; nobody gets an unreachable spot",
+		function()
+			local b = board(scene())
+			-- Bot 1 (first) can't reach the line or the cross before contact; bot 2 reaches everything.
+			local function canCover(m: TeamIntent.Member, cell: Vector3, t: number): boolean
+				expect.near(t, 1.0, 1e-9, "the gate is asked at the hitter's contact")
+				if m.id == 1 then
+					return cell ~= scene().cells[LINE].cell and cell ~= scene().cells[CROSS].cell
+				end
+				return true
+			end
+			local c =
+				TeamIntent.pass(b, "A", { bot(1, 0.1, everyCell(6)), bot(2, 0.2, everyCell(6)) }, 0, canCover)
+			expect.equal(cellOf(c[1]), "cut", "the best spot bot 1 can reach")
+			expect.equal(cellOf(c[2]), "line")
+			-- A multi-cell option only claims the cells the bot reaches.
+			local b2 = board(scene())
+			local wide =
+				{ { key = "cover:wide", kind = "cover" :: TeamIntent.Kind, area = { LINE, CUT, DEEP } } }
+			local c2 = TeamIntent.pass(b2, "A", { bot(1, 0.1, wide) }, 0, canCover)
+			expect.equal(cellOf(c2[1]), "cut+deep")
+			-- Nothing reachable -> base, never an unreachable cell.
+			local c3 = TeamIntent.pass(board(scene()), "A", { bot(1, 0.1, everyCell(2)) }, 0, canCover)
+			expect.equal(cellOf(c3[1]), "base")
+		end
+	)
+
+	test(
+		"conflict: two equal claims on the ball -> one keeps, one re-picks; deterministic per seed",
+		function()
+			local snap: TeamIntent.Snapshot = { cells = { { cell = Vector3.zero, p = 1 } }, contactAt = 1 }
+			local function call(seed: number): number
+				local ball = { { key = "receive", kind = "receive" :: TeamIntent.Kind, area = { 1 } } }
+				local c = run(board(snap), { bot(1, 0.4, ball), bot(2, 0.4, ball) }, 0, 0.5, always, seed)
+				local owners = 0
+				local owner = 0
+				for id, cl in c do
+					if #cl.area > 0 then
+						owners += 1
+						owner = id
+					end
+				end
+				expect.equal(owners, 1, "exactly one owner of the ball")
+				return owner
+			end
+			local winners: { [number]: boolean } = {}
+			for seed = 1, 20 do
+				local w = call(seed)
+				expect.equal(call(seed), w, "same seed, same owner")
+				winners[w] = true
+			end
+			expect.truthy(winners[1] and winners[2], "the tie goes either way across seeds (no id bias)")
+			-- An earlier arrival always keeps it.
+			local ball = { { key = "receive", kind = "receive" :: TeamIntent.Kind, area = { 1 } } }
+			for seed = 1, 5 do
+				local c = TeamIntent.pass(
+					board(snap),
+					"A",
+					{ bot(2, 0.3, ball), bot(1, 0.31, ball) },
+					0,
+					always,
+					seed
+				)
+				expect.equal(cellOf(c[2]), "line", "the earlier arrival owns the ball") -- cell 1's name is "line"
+				expect.equal(cellOf(c[1]), "base")
+			end
+		end
+	)
+
+	test(
+		"CallDelay: a change of plan posted at t is not seen before t + CallDelay; the first call is heard at once",
+		function()
+			local delay = Tune.get("Bot.CallDelay")
+			expect.near(delay, 0.1, 1e-9, "default")
+			local snap = scene()
+			local b = board(snap)
+			local lineOk = true
+			local function canCover(_m: TeamIntent.Member, cell: Vector3): boolean
+				return lineOk or cell ~= snap.cells[LINE].cell
+			end
+			TeamIntent.pass(b, "A", { bot(1, 0.1, everyCell(6)) }, 0, canCover)
+			expect.equal(cellOf(TeamIntent.seen(b, "A", 1, 0)), "line", "the first call: same pass")
+			lineOk = false
+			TeamIntent.pass(b, "A", { bot(1, 0.1, everyCell(6)) }, 0.2, canCover)
+			expect.equal(cellOf(TeamIntent.claims(b)[1]), "cross", "the bot knows its own new plan")
+			expect.equal(cellOf(TeamIntent.seen(b, "A", 1, 0.2)), "line")
+			expect.equal(
+				cellOf(TeamIntent.seen(b, "A", 1, 0.2 + delay - 1e-3)),
+				"line",
+				"not before t + CallDelay"
+			)
+			expect.equal(cellOf(TeamIntent.seen(b, "A", 1, 0.2 + delay)), "cross")
+		end
+	)
+
+	test(
+		"a conflict from a late call costs one CallDelay (+ one tick), never two; only the later bidder yields",
+		function()
+			local delay = Tune.get("Bot.CallDelay")
+			local snap: TeamIntent.Snapshot = {
+				cells = {
+					{ cell = Vector3.new(1, 0, 0), p = 0.5 },
+					{ cell = Vector3.new(2, 0, 0), p = 0.3 },
+					{ cell = Vector3.new(3, 0, 0), p = 0.1 },
+				},
+				contactAt = 2,
+			}
+			local b = board(snap)
+			local t0 = 0.4
+			local now = 0
+			local function canCover(m: TeamIntent.Member, cell: Vector3): boolean
+				-- From t0 bot 1 can't make cell 1 any more (it moves to cell 2, which bot 2 holds).
+				return not (m.id == 1 and now >= t0 and cell == snap.cells[1].cell)
+			end
+			local ms = { bot(1, 0.1, everyCell(3)), bot(2, 0.2, everyCell(3)) }
+			local conflictFrom, conflictTo = nil :: number?, nil :: number?
+			local t = 0
+			while t <= 1.2 do
+				now = t
+				local c = TeamIntent.pass(b, "A", ms, t, canCover)
+				local double = #c[1].area > 0 and #c[2].area > 0 and c[1].area[1] == c[2].area[1]
+				if double and conflictFrom == nil then
+					conflictFrom = t
+				elseif not double and conflictFrom ~= nil and conflictTo == nil then
+					conflictTo = t
+				end
+				t += TICK
+			end
+			expect.truthy(
+				conflictFrom ~= nil and conflictTo ~= nil,
+				"the late call made one conflict, then it ended"
+			)
+			local cost = (conflictTo :: number) - (conflictFrom :: number)
+			expect.truthy(cost <= delay + TICK + 1e-9, `conflict lasted {cost} s > CallDelay + tick`)
+			expect.truthy(cost < 2 * delay, "never 2 x CallDelay")
+			expect.equal(#b.yields, 1, "one yield")
+			expect.equal(b.yields[1].id, 2, "the later bidder yields")
+			expect.equal(b.yields[1].by, 1)
+			local c = TeamIntent.claims(b)
+			expect.equal(c[1].area[1], 2)
+			expect.equal(c[2].area[1], 1, "bot 2 re-picked the open lane")
+		end
+	)
+
+	test("hysteresis: a gain below Bot.IntentSwitchGain -> no switch; above it -> switch", function()
+		local function trial(pNew: number): number
+			local snap: TeamIntent.Snapshot = {
+				cells = {
+					{ cell = Vector3.new(1, 0, 0), p = 0.30 },
+					{ cell = Vector3.new(2, 0, 0), p = pNew },
+				},
+				contactAt = 2,
+			}
+			local b = board(snap)
+			local open = false
+			local function canCover(_m: TeamIntent.Member, cell: Vector3): boolean
+				return open or cell == snap.cells[1].cell
+			end
+			local ms = { bot(1, 0.1, everyCell(2)) }
+			TeamIntent.pass(b, "A", ms, 0, canCover)
+			open = true
+			return TeamIntent.pass(b, "A", ms, TICK, canCover)[1].area[1]
+		end
+		expect.near(Tune.get("Bot.IntentSwitchGain"), 0.05, 1e-9, "default")
+		expect.equal(trial(0.32), 1, "+0.02 is not worth a switch")
+		expect.equal(trial(0.40), 2, "+0.10 is")
+	end)
+
+	test(
+		"claims lock at the hitter's commit; a new trajectory re-runs the auction; the snapshot is frozen per attack",
+		function()
+			local snap = scene()
+			snap.lockAt = 0.5
+			local b = board(snap, 7)
+			local lineOk = true
+			local function canCover(_m: TeamIntent.Member, cell: Vector3): boolean
+				return lineOk or cell ~= snap.cells[LINE].cell
+			end
+			local ms = { bot(1, 0.1, everyCell(6)) }
+			TeamIntent.pass(b, "A", ms, 0, canCover)
+			lineOk = false
+			local c = run(b, ms, 0.5, 0.9, canCover)
+			expect.equal(cellOf(c[1]), "line", "locked: no change after lockAt")
+			-- The same trajectory again with new odds: nothing moves (the read is frozen).
+			local moved = scene()
+			moved.cells[CUT].p = 5
+			TeamIntent.beginAttack(b, 7, moved)
+			expect.near((b.snapshot :: TeamIntent.Snapshot).cells[CUT].p, 0.2, 1e-9, "frozen odds")
+			expect.equal(cellOf(TeamIntent.claims(b)[1]), "line")
+			-- A touch: a new trajectory, a fresh auction.
+			TeamIntent.beginAttack(b, 8, moved)
+			expect.equal(next(TeamIntent.claims(b)), nil, "the board is cleared")
+			local c2 = TeamIntent.pass(b, "A", ms, 1.0, canCover)
+			expect.equal(cellOf(c2[1]), "cut")
+		end
+	)
+
+	test("a claim expires at its untilT: teammates stop seeing it and the bot re-picks", function()
+		local b = board(scene())
+		local opts = everyCell(6)
+		opts[LINE] = { key = "cover:1", kind = "cover", area = { LINE }, untilT = 0.3 }
+		local ms = { bot(1, 0.1, opts) }
+		TeamIntent.pass(b, "A", ms, 0, always)
+		expect.equal(cellOf(TeamIntent.seen(b, "A", 1, 0.29)), "line")
+		expect.equal(TeamIntent.seen(b, "A", 1, 0.31), nil, "expired")
+		-- Next pass: the line option (still untilT 0.3) is dead, so the bot calls the next lane.
+		local c = TeamIntent.pass(b, "A", ms, 0.31, always)
+		expect.equal(cellOf(c[1]), "cross")
+	end)
+
+	test("cross-team guard: one board per team; only visible fields get into the snapshot", function()
+		local b = board(scene())
+		expect.throws(function()
+			TeamIntent.pass(b, "B", { bot(1, 0.1, everyCell(6)) }, 0, always)
+		end, "team B can't run team A's auction")
+		expect.throws(function()
+			local spy = bot(1, 0.1, everyCell(6))
+			spy.team = "B"
+			TeamIntent.pass(b, "A", { spy }, 0, always)
+		end, "a member of team B can't bid on A's board")
+		TeamIntent.pass(b, "A", { bot(1, 0.1, everyCell(6)) }, 0, always)
+		expect.throws(function()
+			TeamIntent.seen(b, "B", 1, 1)
+		end, "team B can't read A's board")
+		-- The snapshot copies cell + p + contactAt + lockAt only: the hitter's aim / target never arrive.
+		local s = TeamIntent.snapshot({
+			cells = { { cell = Vector3.one, p = 1, aim = Vector3.zero, target = true } },
+			contactAt = 1,
+			aim = Vector3.zero,
+			target = Vector3.one,
+			hitterAim = 3,
+		})
+		for k in s :: any do
+			expect.truthy(k == "cells" or k == "contactAt" or k == "lockAt", `snapshot field {k}`)
+		end
+		for k in s.cells[1] :: any do
+			expect.truthy(k == "cell" or k == "p", `cell field {k}`)
+		end
+		-- beginAttack goes through the same copy.
+		local b2 = TeamIntent.new("A")
+		TeamIntent.beginAttack(
+			b2,
+			1,
+			{ cells = { { cell = Vector3.one, p = 1, aim = 1 } }, contactAt = 1 } :: any
+		)
+		expect.equal(((b2.snapshot :: any).cells[1] :: any).aim, nil)
+	end)
+
+	test(
+		"1000 random boards: settle, no double claims, reach gate holds, conflicts end within CallDelay + tick",
+		function()
+			local delay = Tune.get("Bot.CallDelay")
+			local switchGain = Tune.get("Bot.IntentSwitchGain")
+			for trial = 1, 1000 do
+				local r = lcg(trial * 7919)
+				local nCells = 6 + math.floor(r() * 15)
+				local cells: { TeamIntent.Cell } = {}
+				local sum = 0
+				for i = 1, nCells do
+					local p = r() ^ 2
+					cells[i] = { cell = Vector3.new(i, 0, 0), p = p }
+					sum += p
+				end
+				for _, c in cells do
+					c.p /= sum
+				end
+				local snap: TeamIntent.Snapshot = { cells = cells, contactAt = 3 }
+				local b = board(snap)
+				local nBots = 2 + math.floor(r() * 5)
+				local ms: { TeamIntent.Member } = {}
+				local reach: { [number]: { [number]: boolean } } = {}
+				for id = 1, nBots do
+					local opts: { TeamIntent.Option } = {}
+					for k = 1, 1 + math.floor(r() * 6) do
+						local area = {}
+						for _ = 1, 1 + math.floor(r() * 3) do
+							table.insert(area, 1 + math.floor(r() * nCells))
+						end
+						opts[k] = { key = `o{k}`, kind = "cover", area = area, cost = r() * 0.05 }
+					end
+					-- Ties in arrival on purpose (one decimal).
+					table.insert(ms, bot(id, math.floor(r() * 10) / 10, opts))
+					reach[id] = {}
+					for i = 1, nCells do
+						reach[id][i] = r() < 0.8
+					end
+				end
+				if r() < 0.3 then
+					local hc = 1 + math.floor(r() * nCells)
+					table.insert(ms, {
+						id = 99,
+						team = "A",
+						arrival = r(),
+						human = true,
+						claim = { key = "h", kind = "cover", area = { hc } },
+					})
+				end
+				local index: { [Vector3]: number } = {}
+				for i, c in cells do
+					index[c.cell] = i
+				end
+				local function canCover(m: TeamIntent.Member, cell: Vector3): boolean
+					return reach[m.id][index[cell]]
+				end
+				local flipAt = 0.5 + math.floor(r() * 8) * TICK
+				local open: { [string]: number } = {} -- "a:b:cell" -> first tick both claimed it
+				local lastPost = 0
+				local t = 0
+				local flipped = false
+				while t <= 3 do
+					if not flipped and t >= flipAt then
+						flipped = true
+						for id = 1, nBots do
+							for i = 1, nCells do
+								if r() < 0.2 then
+									reach[id][i] = not reach[id][i]
+								end
+							end
+						end
+					end
+					local before = 0
+					for _, log in (b :: any).log do
+						before += #log
+					end
+					local c = TeamIntent.pass(b, "A", ms, t, canCover, trial)
+					local after = 0
+					for _, log in (b :: any).log do
+						after += #log
+					end
+					if after ~= before then
+						lastPost = t
+					end
+					-- Double claims, by pair and cell: each must end within CallDelay + one tick.
+					local holder: { [number]: number } = {}
+					local now: { [string]: boolean } = {}
+					for _, m in ms do
+						local cl = c[m.id]
+						if cl then
+							for _, i in cl.area do
+								if not m.human then
+									expect.truthy(
+										reach[m.id][i],
+										`trial {trial}: bot {m.id} claims unreachable cell {i}`
+									)
+								end
+								local h = holder[i]
+								if h then
+									local key = `{math.min(h, m.id)}:{math.max(h, m.id)}:{i}`
+									now[key] = true
+									open[key] = open[key] or t
+								else
+									holder[i] = m.id
+								end
+							end
+						end
+					end
+					for key, since in open do
+						if not now[key] then
+							expect.truthy(
+								t - since <= delay + TICK + 1e-6,
+								`trial {trial}: conflict {key} lasted {t - since} s`
+							)
+							open[key] = nil
+						end
+					end
+					t += TICK
+				end
+				expect.equal(next(open), nil, `trial {trial}: a conflict never ended`)
+				expect.truthy(
+					lastPost <= 3 - 10 * TICK,
+					`trial {trial}: still changing plans at {lastPost} s (oscillation)`
+				)
+				local _, overlap = TeamIntent.coverage(b, 3)
+				expect.near(overlap, 0, 1e-9, `trial {trial}: overlap after settling`)
+				-- Settled = an equilibrium: no bot could gain more than IntentSwitchGain by moving, given the claims
+				-- ahead of it (and a bot on base has nothing worth > 0 open: no deadlock).
+				local claims = TeamIntent.claims(b)
+				local covered: { [number]: boolean } = {}
+				local byId: { [number]: TeamIntent.Member } = {}
+				for _, m in ms do
+					byId[m.id] = m
+				end
+				for _, id in b.order :: { number } do
+					local m = byId[id]
+					local cl = claims[id]
+					if not m.human then
+						local best = 0
+						for _, o in m.options :: { TeamIntent.Option } do
+							local mass, seenCell = 0, {}
+							for _, i in o.area do
+								if reach[id][i] and not covered[i] and not seenCell[i] then
+									seenCell[i] = true
+									mass += cells[i].p
+								end
+							end
+							if mass > 0 then
+								best = math.max(best, mass - (o.cost or 0))
+							end
+						end
+						local cur = if #cl.area > 0 then cl.gain else 0
+						local slack = if #cl.area > 0 then switchGain else 0
+						expect.truthy(
+							best <= cur + slack + 1e-9,
+							`trial {trial}: bot {id} could gain {best} > {cur} (+{slack}) by moving`
+						)
+					end
+					for _, i in cl.area do
+						covered[i] = true
+					end
+				end
+			end
+		end
+	)
+end

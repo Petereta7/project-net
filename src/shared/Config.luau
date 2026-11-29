@@ -416,6 +416,9 @@ local Config = {
 		ServePassScale = 12, -- T-102 TUNE, studs: pass quality = 1 - flat distance from the setter target / this
 		ServeMemory = 6, -- T-102: recent serve zones kept per serving team (the anti-pattern term)
 		ServeTop = 8, -- T-102: targets in the softmax draw
+		-- T-097 part 1 (shared/TeamIntent): the team's intent board (an ordered auction per team tick).
+		CallDelay = 0.1, -- T-097 TUNE, s: a teammate's CHANGE of plan reaches the others this much later (a voice call is not instant; the first call of an attack is heard in the same pass)
+		IntentSwitchGain = 0.05, -- T-097 TUNE, odds mass: a bot keeps its plan unless the best option covers this much more (no dithering)
 		Seed = 82, -- T-082, BotBrain RNG seed for each spawn
 		HumanClaimRadius = 6, -- A-047, studs: a teammate bot leaves the ball when the human holds the bump stance this close to its contact spot
 		PracticeDifficulty = 0.6, -- A-047 TUNE: 0..1, the OPPOSING bots' difficulty in practice (teammates always play at 1)
