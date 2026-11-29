@@ -11046,3 +11046,54 @@ slightly early, and gameplay doesn't change.
 - **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 5 checks (273 s); fingerprint 0a0d5a005dee`; test_all `PASS 1390 passed
   = the plain count`. stylua / selene ok, analyze ok (only the existing PlaceOwner deprecation warning), rojo ok.
 - Not touched: BotBrain / BotTeam / BotDriver / MatchSim. No Studio rows.
+
+### R-101 — FIXED @ 8d20041 (1004b5d before the rebases onto C's Q-052 move and T-108 part 3c, which took Q-054 and Q-055, so mine is Q-056; receivers take the ball in front of the body: `Bot.ReceiveFrontBias 1.0` + a short wait for a front sample; default hash 82a4e09a → **a7afb9cd**; the spec's steps alone moved 0 contacts → Q-056) (Coder B)
+- **Lane:** lane B, claimed 07:18 (R-104 is A's claim; Q-053 is still unanswered, so the phase grid is unchanged).
+- **What the spec's steps alone did (measured first):** with steps 1–3 exactly as written, 60 seeded serves give **0 / 60** contacts in
+  front of the root at bias 0 **and at bias 1**. On a serve the ball crosses the receive box's ~4-stud height band in ~3 frames. The
+  earliest makeable sample is always the top of the band, and the box is tilted back edge high, so only the back edge holds the ball
+  there: the forward interval clamps it behind the body (fw −0.8…−2.2) whatever the bias. One frame later the biased root makes fw +1.0
+  and is makeable. So the cause is the earliest-sample rule plus the tilt, not only the nearest root.
+- **Built:**
+  - `Config.Bot.ReceiveFrontBias = 1.0` + TuneList (`Bots`, step 0.05, 0…2).
+  - `BotBrain.receiveRoot(p, from, facing, margin, bias?)`: `a` unchanged; with bias > 0, `c = clamp((p − r0)·f − bias, cLo, cHi)`
+    (the ball's forward offset from the root = (p − r0)·f − c = bias unless clamped). nil / 0 = today's `clamp(0, …)`.
+  - `receiveIntercept`: per sample the biased root first, then the nearest (spec step 3). **Added (Q-056):** a makeable sample with
+    the ball behind the root (offset < 0) is kept only as the fallback, while the scan looks up to `BotBrain.RECEIVE_FRONT_WAIT = 0.15 s`
+    further for a makeable sample with the ball in front. None → the fallback. So no ball is lost and the contact is ≤ earliest + 0.15 s.
+    Bias 0 = the old code path (earliest makeable nearest root).
+  - `missAudit` / `backupMeets` don't call `receiveRoot` / `receiveIntercept`, so they keep their reachability rules unchanged (step 4).
+- **Rows (`tests/BotIntercept.spec`, 15 / 15):** (a) pure root: a ball 3 studs behind ends exactly `bias` (0.5 / 1 / 1.5) in front, no
+  side move, still in the box with the margin; the high-band ball is clamped; the low far ball's clamped root still holds it; bias 0 and
+  nil = today's root bit-identical on a 200-point grid. (b) 60 seeded serves (behind the far baseline → anywhere in our half, nearest
+  serve-receive spot, facing the setter target): played 60 / 60 in both arms, **fw ≥ 0: 0 / 60 → 60 / 60**, none lost. New: the wait row
+  (5 starts × 3 landings × 3 flights, 43 planned): every intercept is either ball-in-front or the earliest sample with no makeable front
+  sample inside the wait (43 / 43 in front). The side-ball row now checks, at bias 1, that the move is along the facing only (≤ 0.5
+  sideways) with the ball in front. The earliest-sample row and the side-ball row's original check pin bias 0 (today's rule).
+  The end-to-end stepped-body row (30 / 60 / 144 fps) passes at the new default: every planned intercept is touched.
+- **Mutations (run once, reverted):** `c` back to `clamp(0, …)` fails the pure-root row and the side-ball row's bias 1 check. The
+  60-serve row **still passes at 54 / 60** through the wait alone, so (b) isn't the row that catches this one, unlike the spec's
+  expectation. No wait (return the first makeable sample) fails the 60-serve row (0 / 60) and the wait row.
+- **Sweep (local, 10 workers, set, 60 fps; 0 invariant fails, 0 rejected touches in all arms):**
+
+  | arm | hash | side-out | kill | dig | dug when reachable at contact | reachable misses (not_assigned / wrong_press / elsewhere) | pass quality |
+  |---|---|---|---|---|---|---|---|
+  | bias 0 (`--params` ReceiveFrontBias 0), 60 × set | **82a4e09a** (= the old default) | 49.2 % | 60.2 % | 36.3 % | 202 / 277 (72.9 %) | 129 (98 / 19 / 12) | 0.882 |
+  | **bias 1 (default)**, 60 × set | **a7afb9cd** | **65.2 %** | 69.7 % | **27.3 %** | 130 / 183 (71.0 %) | **90** (79 / 8 / 3) | **0.850** |
+
+  Phase standard (Q-053 / A-085, seeds 8500–8529, 30 × set per phase 0 / ¼ / ½ / ¾ of the 1/30 grid step):
+
+  | arm | phase 0 | ¼ | ½ | ¾ | **side-out mean** | dig (mean) | pass quality |
+  |---|---|---|---|---|---|---|---|
+  | bias 0 (A-085's table, same hash) | 48.2 | 58.9 | 66.0 | 55.9 | **57.3 %** | **31.9** | 0.88 |
+  | bias 1 | 65.0 | 72.9 | 59.5 | 66.3 | **65.9 %** | 27.3 / 21.1 / 28.8 / 26.2 (**25.9**) | 0.849–0.852 |
+  | bias 1, serve receive only (experiment, not shipped) | 64.3 | 71.6 | 57.0 | 67.2 | **65.0 %** | **26.7** | 0.852–0.854 |
+
+  - R-101's gates: pass quality **0.850**, right at the 0.85 floor (one phase shows 0.849). Reachable misses 129 → 90 (down ✓).
+  - Balance moved a lot: side-out +16 (phase mean +8.6), above the old receive's 61.0 %. Dig −9 (phase mean −6). The serve-only variant
+    gives the same means, so the dig drop isn't the dig planning: the receiving team's first ball kills more (69.7 vs 60.2 %), and the
+    serving team digs a smaller share. Shipped the spec's form (every receive). It's in Q-056 for you to decide.
+- **Studio (lane A, owed):** Bots6 spectate 20 serves with A's root-frame probe: ≥ 70 % of first touches at fwd ≥ 0, passes reach the
+  setter, 0 new rejections.
+- **Checks:** `lune run tools/check_all` ✓ all 5 (340 s; test_all **1371 passed = the plain count**; fingerprint cbb80c4c2251).
+- **Next for B:** A-085 step 2 once Q-053 is answered (the side-out target may already be met; see Q-056). Claim released.
