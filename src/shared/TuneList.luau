@@ -79,12 +79,11 @@ add("Set", "Set.ShortDistance", 0.25)
 add("Set", "Set.TargetAboveNet", 0.2)
 add("Set", "Set.BufferTime", 0.005)
 add("Set", "Set.ChargeTime", 0.02) -- T-096
-add("Set", "Set.ApexQuick", 0.25, 0.5, 30) -- T-096
-add("Set", "Set.ApexMedium", 0.5, 0.5, 40) -- T-096
-add("Set", "Set.ApexHigh", 1, 0.5, 60) -- T-096
-add("Set", "Set.PitchQuick", 2, -90, 90) -- T-096
-add("Set", "Set.PitchMedium", 2, -90, 90) -- T-096
-add("Set", "Set.PitchHigh", 2, -90, 90) -- T-096
+add("Set", "Set.MinSpeed", 0.5, 2, 60) -- T-096 part 1b
+add("Set", "Set.MaxSpeed", 1, 10, 120) -- T-096 part 1b
+add("Set", "Set.TempoQuick", 0.02, 0.15, 1.5) -- T-096 part 1b (bots + tests only)
+add("Set", "Set.TempoMedium", 0.02, 0.3, 2.5) -- T-096 part 1b
+add("Set", "Set.TempoHigh", 0.02, 0.5, 3) -- T-096 part 1b
 
 add("Spike", "Spike.MinSpeed", 3)
 add("Spike", "Spike.MaxSpeed", 5)
@@ -297,10 +296,7 @@ TuneList.Pairs = table.freeze({
 	{ low = "Spike.MinSpeed", high = "Spike.MaxSpeed" },
 	{ low = "Receive.ShortDistance", high = "Receive.LongDistance" },
 	{ low = "Set.ShortDistance", high = "Set.LongDistance" },
-	{ low = "Set.ApexQuick", high = "Set.ApexMedium" }, -- T-096
-	{ low = "Set.ApexMedium", high = "Set.ApexHigh" }, -- T-096
-	{ low = "Set.PitchQuick", high = "Set.PitchMedium" }, -- T-096
-	{ low = "Set.PitchMedium", high = "Set.PitchHigh" }, -- T-096
+	{ low = "Set.MinSpeed", high = "Set.MaxSpeed" }, -- T-096 part 1b
 	{ low = "Jump.MinHeight", high = "Jump.MaxHeight" },
 	{ low = "Jump.RunMinHeight", high = "Jump.RunMaxHeight" }, -- T-061
 	{ low = "Serve.ShortDepth", high = "Serve.LongDepth" }, -- T-048

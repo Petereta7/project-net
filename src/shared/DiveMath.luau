@@ -38,6 +38,12 @@ function DiveMath.inHitWindow(t: number, diveAt: number?): boolean
 	return t >= diveAt and t <= diveAt + Tune.get("Dive.Duration") + Tune.get("Dive.HitWindowAfter")
 end
 
+-- T-096 part 1b (GDD 3.5 "total freedom"): is a Set at `t` a diving set? Inside the hit window of a dive that started
+-- at `diveAt` and hasn't touched the ball yet (`used` false). Such a set replaces the dive's automatic pop.
+function DiveMath.divingSet(t: number, diveAt: number?, used: boolean): boolean
+	return not used and DiveMath.inHitWindow(t, diveAt)
+end
+
 -- Is a dive that started at `diveAt` still running (lunge or recovery) at `t`? nil `diveAt` -> false.
 function DiveMath.busy(t: number, diveAt: number?): boolean
 	if not diveAt then

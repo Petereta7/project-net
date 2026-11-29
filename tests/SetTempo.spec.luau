@@ -1,10 +1,13 @@
 --!strict
--- T-096 part 1 (GDD 3.5): the tempo set. TouchMath.buildSet with a charge: distance = lerp(Set.ShortDistance,
--- Set.LongDistance, charge) x power, apex above the contact from the camera pitch (setApex: quick / medium / high),
--- travel = up to the apex and back down to the contact height (setTempoFlight). Real Config (Set feel g = 80 x 0.82,
--- drag 0.12; apex 3 / 8 / 16 at pitch <= -30 / 0 / >= 30; distance 12.2 .. 36.6).
+-- T-096 part 1b (GDD 3.5, human 8:12 PM correction): a charged set leaves along the full camera look (pitch included; R
+-- mirrors the horizontal part, keeps the elevation) at lerp(Set.MinSpeed, Set.MaxSpeed, charge) x power. No apex /
+-- pitch tables, no tempo categories, no snapping. Tempo = timing (human 8:20 PM): TouchMath.setLaunchFor solves the
+-- look + charge that reach a spot at a flight time (bots, part 3). Sets in every body state, diving included (8:24 PM).
+-- Real Config: Set feel g = 80 x 0.82 = 65.6, drag 0.12; MinSpeed 20, MaxSpeed 51.
 
 local BallSim = require("../src/shared/BallSim")
+local Config = require("../src/shared/Config")
+local DiveMath = require("../src/shared/DiveMath")
 local TouchMath = require("../src/shared/TouchMath")
 local Trajectory = require("../src/shared/Trajectory")
 local Tune = require("../src/shared/Tune")
@@ -12,8 +15,6 @@ local expect = require("./expect")
 
 local T0 = 1000
 local CONTACT = Vector3.new(-8, 9, 0)
-local PITCHES = { -90, -60, -30, -20, -10, 0, 10, 20, 30, 60, 90 }
-local CHARGES = { 0, 0.25, 0.5, 0.75, 1 }
 -- Lune's Vector3 is float32 (~4e-6 at 40 studs): rows measured from positions use this; same-input rows stay at 1e-6.
 local POS_EPS = 1e-4
 
@@ -29,175 +30,164 @@ local function aimAt(pitchDeg: number, yawDeg: number?): Vector3
 	return Vector3.new(math.cos(p) * math.cos(y), math.sin(p), math.cos(p) * math.sin(y))
 end
 
-type Row = { apex: number, travel: number, distance: number, endY: number }
-
-local function measure(contact: Vector3, pitch: number, charge: number, power: number?): Row
-	local t = T0 + 0.5
-	local traj = TouchMath.buildSet(oldAt(contact), t, Vector3.xAxis, aimAt(pitch), false, power or 1, charge)
-	local travel = TouchMath.setTravelTime(aimAt(pitch), charge)
-	local top = Trajectory.positionAt(traj, Trajectory.apexTime(traj))
-	local finish = Trajectory.positionAt(traj, t + travel)
-	return {
-		apex = top.Y - contact.Y,
-		travel = travel,
-		distance = Vector3.new(finish.X - contact.X, 0, finish.Z - contact.Z).Magnitude,
-		endY = finish.Y,
-	}
+local function setFrom(
+	contact: Vector3,
+	aim: Vector3,
+	charge: number?,
+	back: boolean?,
+	power: number?
+): Trajectory.Trajectory
+	return TouchMath.buildSet(oldAt(contact), T0 + 0.5, Vector3.xAxis, aim, back == true, power or 1, charge)
 end
 
-return function(test)
-	test("setApex: breakpoints, clamped outside, blends in between", function()
-		expect.near(TouchMath.setApex(-90), 3, 1e-12, "straight down = quick")
-		expect.near(TouchMath.setApex(-30), 3, 1e-12, "PitchQuick")
-		expect.near(TouchMath.setApex(-15), 5.5, 1e-12, "half way quick -> medium")
-		expect.near(TouchMath.setApex(0), 8, 1e-12, "level = medium")
-		expect.near(TouchMath.setApex(15), 12, 1e-12, "half way medium -> high")
-		expect.near(TouchMath.setApex(30), 16, 1e-12, "PitchHigh")
-		expect.near(TouchMath.setApex(90), 16, 1e-12, "straight up = high")
-		expect.near(TouchMath.setApex(-400), 3, 1e-12, "pitch clamped")
-	end)
+-- (apex above the contact, horizontal distance when back at the contact height, flight time) of a rising set.
+local function measure(traj: Trajectory.Trajectory): (number, number, number)
+	local flight = TouchMath.setFlightTime(traj) :: number
+	local top = Trajectory.positionAt(traj, Trajectory.apexTime(traj))
+	local finish = Trajectory.positionAt(traj, traj.t0 + flight)
+	local flat = Vector3.new(finish.X - traj.p0.X, 0, finish.Z - traj.p0.Z)
+	return top.Y - traj.p0.Y, flat.Magnitude, flight
+end
 
-	test("setCharge / setChargeDistance: 0 -> 1 over Set.ChargeTime, distance lerp, clamped", function()
-		expect.near(TouchMath.setCharge(0), 0, 1e-12, "no hold")
+local LOOKS: { { any } } = {
+	{ "level +X", Vector3.xAxis },
+	{ "straight up", Vector3.yAxis },
+	{ "straight down", -Vector3.yAxis },
+	{ "below horizontal", aimAt(-25, 40) },
+	{ "up and out", aimAt(45, -30) },
+	{ "steep", aimAt(80, 135) },
+	{ "unnormalised (3, 4, 0)", Vector3.new(3, 4, 0) },
+}
+
+return function(test)
+	test("setSpeed: lerp(MinSpeed, MaxSpeed, charge), a tap = MinSpeed, clamped, monotone", function()
+		expect.near(TouchMath.setSpeed(0), 20, 1e-12, "tap")
+		expect.near(TouchMath.setSpeed(0.5), 35.5, 1e-12, "half")
+		expect.near(TouchMath.setSpeed(1), 51, 1e-12, "full")
+		expect.near(TouchMath.setSpeed(-2), 20, 1e-12, "clamped low")
+		expect.near(TouchMath.setSpeed(7), 51, 1e-12, "clamped high")
+		local last = -math.huge
+		for i = 0, 20 do
+			local s = TouchMath.setSpeed(i / 20)
+			expect.truthy(s > last, `monotone at {i / 20}`)
+			last = s
+		end
+		expect.near(TouchMath.setCharge(0), 0, 1e-12, "no hold = charge 0 (a tap is charge 0, no minimum)")
 		expect.near(TouchMath.setCharge(0.175), 0.5, 1e-12, "half of 0.35 s")
-		expect.near(TouchMath.setCharge(5), 1, 1e-12, "capped")
-		expect.near(TouchMath.setCharge(-1), 0, 1e-12, "negative hold")
-		expect.near(TouchMath.setChargeDistance(0), 12.2, 1e-12, "short")
-		expect.near(TouchMath.setChargeDistance(0.5), 24.4, 1e-12, "middle")
-		expect.near(TouchMath.setChargeDistance(1), 36.6, 1e-12, "long")
-		expect.near(TouchMath.setChargeDistance(3), 36.6, 1e-12, "clamped high")
-		expect.near(TouchMath.setChargeDistance(-3), 12.2, 1e-12, "clamped low")
 	end)
 
 	test(
-		"apex / travel table over pitch x charge: monotone in both, extremes at the stated apex +-0.1",
+		"velocity = unit look x setSpeed(charge) x power exactly, any look (up / down / below horizontal)",
 		function()
-			local lines = { "pitch  charge  apex   travel  distance" }
-			local prevByCharge: { [number]: Row } = {}
-			for _, pitch in PITCHES do
-				local prevCharge: Row? = nil
-				for _, charge in CHARGES do
-					local r = measure(CONTACT, pitch, charge)
-					local where = `pitch {pitch} charge {charge}`
-					if charge == 0 or charge == 1 then
-						table.insert(
-							lines,
-							string.format(
-								"%5d  %5.2f  %6.3f  %6.3f  %7.3f",
-								pitch,
-								charge,
-								r.apex,
-								r.travel,
-								r.distance
-							)
-						)
+			for _, row in LOOKS do
+				local name, look = row[1] :: string, row[2] :: Vector3
+				for _, charge in { 0, 0.3, 1 } do
+					for _, power in { 1, 0.7 } do
+						local traj = setFrom(CONTACT, look, charge, false, power)
+						local want = look.Unit * (TouchMath.setSpeed(charge) * power)
+						expect.vecNear(traj.v0, want, 1e-5, `{name} charge {charge} power {power}`)
+						expect.vecNear(traj.p0, CONTACT, 1e-5, `{name}: contact`)
 					end
-					-- the shape: apex from the pitch, distance from the charge, back at the contact height at the end
-					expect.near(r.apex, TouchMath.setApex(pitch), POS_EPS, where .. ": apex")
-					expect.near(
-						r.distance,
-						TouchMath.setChargeDistance(charge),
-						POS_EPS,
-						where .. ": distance"
-					)
-					expect.near(r.endY, CONTACT.Y, POS_EPS, where .. ": travel ends at the contact height")
-					local before = prevByCharge[charge]
-					if before then
-						expect.truthy(r.apex >= before.apex - 1e-9, where .. ": apex fell as the pitch rose")
-						expect.truthy(
-							r.travel >= before.travel - 1e-9,
-							where .. ": travel fell as the pitch rose"
-						)
-						expect.near(
-							r.distance,
-							before.distance,
-							POS_EPS,
-							where .. ": the pitch changed the distance"
-						)
-					end
-					if prevCharge then
-						expect.truthy(
-							r.distance > prevCharge.distance,
-							where .. ": distance did not grow with the charge"
-						)
-						expect.near(
-							r.apex,
-							prevCharge.apex,
-							POS_EPS,
-							where .. ": the charge changed the apex"
-						)
-						expect.near(
-							r.travel,
-							prevCharge.travel,
-							1e-9,
-							where .. ": the charge changed the travel"
-						)
-					end
-					prevByCharge[charge] = r
-					prevCharge = r
 				end
 			end
-			print(table.concat(lines, "\n"))
-			for _, row in { { -90, 3 }, { 0, 8 }, { 90, 16 } } do
-				for _, charge in { 0, 1 } do
-					local r = measure(CONTACT, row[1], charge)
-					expect.near(r.apex, row[2], 0.1, `pitch {row[1]} charge {charge}: stated apex`)
-				end
-			end
-			-- the travel strictly grows from quick to medium to high
-			local quick, medium, high =
-				measure(CONTACT, -90, 1), measure(CONTACT, 0, 1), measure(CONTACT, 90, 1)
-			expect.truthy(
-				quick.travel < medium.travel and medium.travel < high.travel,
-				"quick < medium < high travel"
-			)
+			-- a look below horizontal goes down: no flight back to the contact height
+			local down = setFrom(CONTACT, aimAt(-25), 0.5)
+			expect.truthy(down.v0.Y < 0, "below horizontal: launched downward")
+			expect.equal(TouchMath.setFlightTime(down), nil)
+			-- a zero look falls back to the facing (horizontal)
+			local zero = setFrom(CONTACT, Vector3.zero, 1)
+			expect.vecNear(zero.v0, Vector3.xAxis * 51, 1e-5, "zero look -> facing")
 		end
 	)
 
-	test("power scales the distance only; F / R and yaw follow the camera", function()
-		local full, weak = measure(CONTACT, 0, 1, 1), measure(CONTACT, 0, 1, 0.7)
-		expect.near(weak.distance, full.distance * 0.7, POS_EPS, "power 0.7")
-		expect.near(weak.apex, full.apex, POS_EPS, "power keeps the apex")
-		local t = T0 + 0.5
-		local old = oldAt(CONTACT)
-		local back = TouchMath.buildSet(old, t, Vector3.xAxis, aimAt(0, 90), true, 1, 0.5)
-		local fwd = TouchMath.buildSet(old, t, Vector3.xAxis, aimAt(0, 90), false, 1, 0.5)
-		local travel = TouchMath.setTravelTime(aimAt(0, 90), 0.5)
-		expect.vecNear(
-			Trajectory.positionAt(fwd, t + travel),
-			CONTACT + Vector3.new(0, 0, 24.4),
-			POS_EPS,
-			"F along +Z"
-		)
-		expect.vecNear(
-			Trajectory.positionAt(back, t + travel),
-			CONTACT + Vector3.new(0, 0, -24.4),
-			POS_EPS,
-			"R along -Z"
-		)
-		-- camera straight up: the facing (+X) is the direction, apex high
-		local up = TouchMath.buildSet(old, t, Vector3.xAxis, Vector3.yAxis, false, 1, 1)
-		local upTravel = TouchMath.setTravelTime(Vector3.yAxis, 1)
-		expect.vecNear(
-			Trajectory.positionAt(up, t + upTravel),
-			CONTACT + Vector3.new(36.6, 0, 0),
-			POS_EPS,
-			"facing fallback"
-		)
+	test("R mirrors the horizontal part only (elevation kept)", function()
+		for _, row in LOOKS do
+			local name, look = row[1] :: string, row[2] :: Vector3
+			local f = setFrom(CONTACT, look, 0.6, false)
+			local b = setFrom(CONTACT, look, 0.6, true)
+			expect.vecNear(b.v0, Vector3.new(-f.v0.X, f.v0.Y, -f.v0.Z), 1e-5, name)
+		end
 	end)
 
+	test("the human's '1': look straight up + tap -> rises 2-4 studs, comes down at the setter", function()
+		local apex, dist, flight = measure(setFrom(CONTACT, Vector3.yAxis, 0))
+		print(
+			string.format(
+				"    [fit] '1' tap straight up: apex %.2f studs, back at the hands after %.3f s",
+				apex,
+				flight
+			)
+		)
+		expect.truthy(apex >= 2 and apex <= 4, `apex {apex} in 2..4`)
+		expect.truthy(dist <= 1.5, `lands {dist} studs from the setter`)
+		-- a near-vertical tap (85° up, toward the hitter) is still a '1'
+		local a2, d2 = measure(setFrom(CONTACT, aimAt(85, 30), 0))
+		expect.truthy(a2 >= 2 and a2 <= 4 and d2 <= 1.5, `85° tap: apex {a2}, {d2} studs`)
+		-- straight up + full charge: a very high ball over the setter
+		local a3, d3, f3 = measure(setFrom(CONTACT, Vector3.yAxis, 1))
+		print(string.format("    [fit] straight up full charge: apex %.2f studs, %.3f s", a3, f3))
+		expect.truthy(a3 > 12, `full charge straight up apex {a3} > 12`)
+		expect.truthy(d3 <= 1e-3, "over the setter")
+	end)
+
+	test(
+		"the long set: full charge at a 45° up-and-out look reaches Set.LongDistance at the contact height",
+		function()
+			local _, dist, flight = measure(setFrom(CONTACT, aimAt(45, 0), 1))
+			print(
+				string.format(
+					"    [fit] full charge 45°: %.2f studs (LongDistance 36.6) in %.3f s",
+					dist,
+					flight
+				)
+			)
+			expect.near(dist, Config.Set.LongDistance, 0.5, "45° full charge ~ LongDistance")
+		end
+	)
+
+	test("speed monotone in charge: the same look goes further / higher with more charge", function()
+		for _, pitch in { 10, 30, 45, 60, 89 } do
+			local lastApex, lastDist = -1, -1
+			for i = 0, 10 do
+				local apex, dist = measure(setFrom(CONTACT, aimAt(pitch), i / 10))
+				expect.truthy(apex > lastApex, `pitch {pitch} charge {i / 10}: apex grows`)
+				expect.truthy(dist >= lastDist, `pitch {pitch} charge {i / 10}: distance grows`)
+				lastApex, lastDist = apex, dist
+			end
+		end
+	end)
+
+	test(
+		"no target snapping: two looks 10° apart give two different landing points, each along its own look",
+		function()
+			for _, pitch in { 20, 45, 70 } do
+				for _, charge in { 0.3, 0.8 } do
+					local a = setFrom(CONTACT, aimAt(pitch, 0), charge)
+					local b = setFrom(CONTACT, aimAt(pitch, 10), charge)
+					local c = setFrom(CONTACT, aimAt(pitch + 10, 0), charge)
+					local _, pa = Trajectory.landing(a, BallSim.floorContactY())
+					local _, pb = Trajectory.landing(b, BallSim.floorContactY())
+					local _, pc = Trajectory.landing(c, BallSim.floorContactY())
+					local where = `pitch {pitch} charge {charge}`
+					expect.truthy((pa - pb).Magnitude > 0.5, `{where}: yaw +10° lands elsewhere`)
+					expect.truthy((pa - pc).Magnitude > 0.5, `{where}: pitch +10° lands elsewhere`)
+					local bearing = math.deg(math.atan2(pb.Z - CONTACT.Z, pb.X - CONTACT.X))
+					expect.near(bearing, 10, 1e-3, `{where}: lands along the 10° look`)
+				end
+			end
+		end
+	)
+
 	test("client prediction = server to 1e-6 (raw payload charge vs the parsed, clamped one)", function()
-		local t = T0 + 0.5
-		local old = oldAt(CONTACT)
 		for _, raw in { 0, 0.3, 1, 1.7, -0.3, 1e300 } do
 			local ok, parsed = TouchMath.parseSetCharge(raw)
 			expect.truthy(ok, `{raw}: parsed`)
-			for _, pitch in { -60, -10, 0, 25, 70 } do
+			for _, pitch in { -60, -10, 0, 25, 70, 90 } do
 				local aim = aimAt(pitch, 20)
-				local client = TouchMath.buildSet(old, t, Vector3.xAxis, aim, false, 0.85, raw)
-				local server = TouchMath.buildSet(old, t, Vector3.xAxis, aim, false, 0.85, parsed)
+				local client = setFrom(CONTACT, aim, raw, false, 0.85)
+				local server = setFrom(CONTACT, aim, parsed, false, 0.85)
 				for i = 0, 20 do
-					local at = t + i * 0.08
+					local at = T0 + 0.5 + i * 0.08
 					expect.vecNear(
 						Trajectory.positionAt(client, at),
 						Trajectory.positionAt(server, at),
@@ -209,42 +199,192 @@ return function(test)
 		end
 	end)
 
-	test("jump set: an airborne contact with the same inputs gives the same path, shifted up", function()
-		local t = T0 + 0.5
-		local high = CONTACT + Vector3.new(0, 7.5, 0)
-		for _, pitch in { -45, 0, 45 } do
-			for _, charge in { 0, 0.6, 1 } do
-				local ground =
-					TouchMath.buildSet(oldAt(CONTACT), t, Vector3.xAxis, aimAt(pitch), false, 1, charge)
-				local air = TouchMath.buildSet(oldAt(high), t, Vector3.xAxis, aimAt(pitch), false, 1, charge)
-				expect.vecNear(air.v0, ground.v0, 1e-9, `pitch {pitch} charge {charge}: same launch`)
-				for i = 0, 15 do
-					local at = t + i * 0.1
-					expect.vecNear(
-						Trajectory.positionAt(air, at) - Trajectory.positionAt(ground, at),
-						high - CONTACT,
-						POS_EPS,
-						`pitch {pitch} charge {charge} at +{i * 0.1}`
-					)
+	test("malformed setCharge: NaN / inf / non-number dropped, nil = legacy, finite clamped", function()
+		for _, bad in { 0 / 0, math.huge, -math.huge, "1", true, {} } :: { any } do
+			local ok, value = TouchMath.parseSetCharge(bad)
+			expect.equal(ok, false, `{tostring(bad)} dropped`)
+			expect.equal(value, nil)
+		end
+		local okNil, valueNil = TouchMath.parseSetCharge(nil)
+		expect.truthy(okNil and valueNil == nil, "nil = legacy")
+		local _, clamped = TouchMath.parseSetCharge(4)
+		expect.equal(clamped, 1)
+	end)
+
+	test(
+		"jump set: an airborne contact with the same inputs = the same velocity, the path shifted up",
+		function()
+			local high = CONTACT + Vector3.new(0, 7.5, 0)
+			for _, pitch in { -45, 0, 45, 90 } do
+				for _, charge in { 0, 0.6, 1 } do
+					local ground = setFrom(CONTACT, aimAt(pitch), charge)
+					local air = setFrom(high, aimAt(pitch), charge)
+					expect.vecNear(air.v0, ground.v0, 1e-9, `pitch {pitch} charge {charge}: same launch`)
+					for i = 0, 15 do
+						local at = T0 + 0.5 + i * 0.1
+						expect.vecNear(
+							Trajectory.positionAt(air, at) - Trajectory.positionAt(ground, at),
+							high - CONTACT,
+							POS_EPS,
+							`pitch {pitch} charge {charge} at +{i * 0.1}`
+						)
+					end
 				end
 			end
 		end
+	)
+
+	test(
+		"sets in every body state: no state gate; standing, running, airborne and diving roots all set",
+		function()
+			local function hitAt(root: CFrame): boolean
+				-- the ball falls through the box centre (TouchMath.setBox)
+				local centre = TouchMath.setBox(root, 1).Position
+				return TouchMath.setSweepHit(
+					centre + Vector3.new(0, 1, 0),
+					centre - Vector3.new(0, 1, 0),
+					root,
+					1,
+					Config.Net.HitTolerance
+				)
+			end
+			local states: { { any } } = {
+				{ "standing", CFrame.new(-8, 3, 0) },
+				{
+					"running (any heading; no speed / state input)",
+					CFrame.new(-8, 3, 0) * CFrame.Angles(0, 0.7, 0),
+				},
+				{ "airborne (jump set)", CFrame.new(-8, 10, 0) },
+				{
+					"diving (lunge root tilted 70° forward, low)",
+					CFrame.new(-8, 1.6, 0) * CFrame.Angles(-math.rad(70), 0, 0),
+				},
+			}
+			for _, row in states do
+				expect.truthy(hitAt(row[2] :: CFrame), `{row[1]}: set box hit`)
+			end
+			-- the diving set = a Set inside the hit window of an unused dive; it is the player's look x charge set, not the pop
+			local diveAt = T0
+			local window = Tune.get("Dive.Duration") + Tune.get("Dive.HitWindowAfter")
+			expect.equal(DiveMath.divingSet(T0 - 0.01, diveAt, false), false, "before the dive")
+			expect.equal(DiveMath.divingSet(T0 + 0.1, diveAt, false), true, "inside the window")
+			expect.equal(DiveMath.divingSet(T0 + window, diveAt, false), true, "window end")
+			expect.equal(DiveMath.divingSet(T0 + window + 0.01, diveAt, false), false, "after the window")
+			expect.equal(DiveMath.divingSet(T0 + 0.1, diveAt, true), false, "dive already touched")
+			expect.equal(DiveMath.divingSet(T0 + 0.1, nil, false), false, "no dive")
+			local diving = setFrom(Vector3.new(-8, 2.5, 0), aimAt(60, 0), 0.4)
+			expect.vecNear(
+				diving.v0,
+				aimAt(60, 0) * TouchMath.setSpeed(0.4),
+				1e-5,
+				"diving set = look x charge"
+			)
+		end
+	)
+
+	test(
+		"setLaunchFor round trip: the solved look + charge through buildSet pass the target at the flight time",
+		function()
+			local solved, tried = 0, 0
+			for _, tempo in { "Set.TempoQuick", "Set.TempoMedium", "Set.TempoHigh" } do
+				local flight = Tune.get(tempo)
+				for _, dist in { 2, 6, 12, 20, 30 } do
+					for _, rise in { -1, 2, 5 } do
+						for _, yaw in { 0, 35, 160 } do
+							tried += 1
+							local y = math.rad(yaw)
+							local target = CONTACT + Vector3.new(math.cos(y) * dist, rise, math.sin(y) * dist)
+							local look, charge = TouchMath.setLaunchFor(CONTACT, target, flight)
+							if look and charge then
+								solved += 1
+								expect.truthy(charge >= 0 and charge <= 1, "charge in 0..1")
+								local traj = setFrom(CONTACT, look, charge)
+								local off = (Trajectory.positionAt(traj, T0 + 0.5 + flight) - target).Magnitude
+								expect.truthy(
+									off <= 0.05,
+									`{tempo} dist {dist} rise {rise} yaw {yaw}: {off} studs off`
+								)
+							end
+						end
+					end
+				end
+			end
+			print(
+				string.format("    [fit] setLaunchFor: %d of %d tempo x spot cells reachable", solved, tried)
+			)
+			expect.truthy(solved >= tried / 2, `most cells reachable ({solved} / {tried})`)
+		end
+	)
+
+	test("tempo = timing: the same tempo to a far spot is flatter and faster, not a shorter set", function()
+		for _, tempo in { "Set.TempoMedium", "Set.TempoHigh" } do
+			local flight = Tune.get(tempo)
+			local nearLook, nearCharge =
+				TouchMath.setLaunchFor(CONTACT, CONTACT + Vector3.new(8, 2, 0), flight)
+			local farLook, farCharge =
+				TouchMath.setLaunchFor(CONTACT, CONTACT + Vector3.new(22, 2, 0), flight)
+			assert(nearLook and nearCharge and farLook and farCharge, `{tempo}: both reachable`)
+			expect.truthy(farCharge > nearCharge, `{tempo}: far = more charge`)
+			expect.truthy(
+				TouchMath.pitchDegrees(farLook) < TouchMath.pitchDegrees(nearLook),
+				`{tempo}: far = flatter look`
+			)
+			local reached = Trajectory.positionAt(setFrom(CONTACT, farLook, farCharge), T0 + 0.5 + flight)
+			expect.near(reached.X - CONTACT.X, 22, 0.05, `{tempo}: the far spot itself, not short of it`)
+		end
 	end)
 
-	test("legacy set (charge nil) unchanged: Set.TravelTime path, setTravelTime = Set.TravelTime", function()
-		local t = T0 + 0.5
-		local traj = TouchMath.buildSet(oldAt(CONTACT), t, Vector3.xAxis, Vector3.xAxis, false, 1)
-		expect.vecNear(Trajectory.positionAt(traj, t + 1.1), Vector3.new(28.6, 14.4, 0), 1e-4, "T-018 target")
-		expect.near(TouchMath.setTravelTime(Vector3.xAxis, nil), 1.1, 1e-12, "legacy travel")
+	test("setLaunchFor out of range -> nil (faster than MaxSpeed, slower than a tap, bad input)", function()
+		local quick = Tune.get("Set.TempoQuick")
+		local look, charge = TouchMath.setLaunchFor(CONTACT, CONTACT + Vector3.new(45, 0, 0), quick)
+		expect.equal(look, nil, "a quick 45 studs away needs > MaxSpeed")
+		expect.equal(charge, nil)
+		expect.equal(
+			TouchMath.setLaunchFor(CONTACT, CONTACT + Vector3.new(0.5, 0, 0), 0.2),
+			nil,
+			"slower than a tap"
+		)
+		expect.equal(TouchMath.setLaunchFor(CONTACT, CONTACT + Vector3.new(5, 0, 0), 0), nil, "flight 0")
+		expect.equal(
+			TouchMath.setLaunchFor(CONTACT, CONTACT + Vector3.new(5, 0, 0), 0 / 0),
+			nil,
+			"flight NaN"
+		)
+		-- weaker power: a far set that full power reaches is out of range at power 0.5
+		local target = CONTACT + Vector3.new(30, 0, 0)
+		expect.truthy(TouchMath.setLaunchFor(CONTACT, target, 1.0) ~= nil, "power 1 reaches")
+		expect.equal(TouchMath.setLaunchFor(CONTACT, target, 1.0, 0.5), nil, "power 0.5 doesn't")
 	end)
 
-	test("live tuning: the apex / pitch TUNEs are read at use time", function()
-		Tune.set("Set.ApexMedium", 10)
-		expect.near(TouchMath.setApex(0), 10, 1e-12, "ApexMedium 10")
-		expect.near(measure(CONTACT, 0, 1).apex, 10, POS_EPS, "the set follows")
-		Tune.set("Set.PitchHigh", 60)
-		expect.near(TouchMath.setApex(30), 13, 1e-12, "PitchHigh 60: half way 10 -> 16")
+	test("tempo TUNEs: quick < medium < high (bots + tests only); no apex / pitch tables left", function()
+		local set = Config.Set :: any
+		expect.near(set.TempoQuick, 0.45, 1e-12)
+		expect.near(set.TempoMedium, 0.8, 1e-12)
+		expect.near(set.TempoHigh, 1.3, 1e-12)
+		expect.truthy(set.TempoQuick < set.TempoMedium and set.TempoMedium < set.TempoHigh, "ordered")
+		for _, gone in { "ApexQuick", "ApexMedium", "ApexHigh", "PitchQuick", "PitchMedium", "PitchHigh" } do
+			expect.equal(set[gone], nil, `Set.{gone} removed`)
+		end
+		expect.equal((TouchMath :: any).setApex, nil, "setApex removed")
+	end)
+
+	test("legacy set (charge nil) unchanged: Set.TravelTime path", function()
+		local traj = setFrom(CONTACT, Vector3.xAxis, nil)
+		expect.vecNear(
+			Trajectory.positionAt(traj, T0 + 0.5 + 1.1),
+			Vector3.new(28.6, 14.4, 0),
+			1e-4,
+			"T-018 target"
+		)
+		expect.near(TouchMath.setFlightTime(traj, true) :: number, 1.1, 1e-12, "legacy travel")
+	end)
+
+	test("live tuning: MinSpeed / MaxSpeed are read at use time", function()
+		Tune.set("Set.MinSpeed", 16)
+		Tune.set("Set.MaxSpeed", 40)
+		expect.near(setFrom(CONTACT, Vector3.yAxis, 0).v0.Y, 16, 1e-5, "MinSpeed 16")
+		expect.near(setFrom(CONTACT, Vector3.yAxis, 1).v0.Y, 40, 1e-5, "MaxSpeed 40")
 		Tune.resetAll()
-		expect.near(TouchMath.setApex(0), 8, 1e-12, "reset")
+		expect.near(setFrom(CONTACT, Vector3.yAxis, 0).v0.Y, 20, 1e-5, "reset")
 	end)
 end

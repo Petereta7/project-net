@@ -34,12 +34,15 @@
 -- p0 = old trajectory at t, t0 = t; clients evaluate it at the current time, so there is no backwards jump),
 -- BallService:SetTrajectory(traj, "Receive", userId), and a "[NET] Receive by <name> charge ..." log line.
 --
--- Set (T-018, GDD 3.5), on the ground or in the air, no stance: the same no_ball / stale / no_character checks, then
+-- Set (T-018, GDD 3.5), in every body state (standing, running, airborne, diving: T-096 part 1b "total freedom"), no
+-- stance, no setter-only rule: the same no_ball / stale / no_character checks, then
 --   out_of_range   R-007: the ball centre's path over TouchMath.serverSweepSegment(traj, t) misses the set
 --                  box of the rewound root CFrame (TouchMath.setSweepHit: waist-up box x Zone hitbox mult, half-
 --                  extents + Config.Net.HitTolerance)
--- On success: power = SpendForTouch(SetCost) x Zone power, AddTouch, TouchMath.buildSet (no random error; T-096: the
--- request's setCharge, clamped 0..1, picks the tempo set; none = the legacy set), log
+--   A diving set (DiveMath.divingSet: t inside the hit window of an unused dive) may use the dive's lunge-path root
+--   (A-025, as the Dive kind does) and marks the dive touched, so the dive's automatic pop can't follow it.
+-- On success: power = SpendForTouch(SetCost) x Zone power, AddTouch, TouchMath.buildSet (no random error; T-096 part
+-- 1b: with setCharge, camera look x lerp(Set.MinSpeed, Set.MaxSpeed, charge) x power; none = the legacy set), log
 -- "[NET] Set by <name> ...", BallService:SetTrajectory(traj, "Set", userId).
 --
 -- Spike / Feint (T-019, GDD 3.6), in the air only: the same no_ball / stale / no_character checks, then
@@ -583,12 +586,46 @@ local function receive(player: Actor, request: Request, t: number): string
 	return "ok"
 end
 
+-- A-025: a diver's claimed root trusted against the deterministic lunge path from the dive's start sample (the history
+-- trails a lunging client). Returns (claimed root, offset) or nil. Used by the Dive kind and the diving set (T-096 1b).
+local function lungeRoot(
+	player: Actor,
+	request: Request,
+	t: number,
+	diveAt: number,
+	diveDir: Vector3?
+): (CFrame?, number?)
+	if not request.root or not diveDir then
+		return nil, nil
+	end
+	local start = sampleAt(player, diveAt)
+	if not start then
+		return nil, nil
+	end
+	local claimed = request.root :: CFrame
+	local lungeOffset = DiveMath.lungeRootOffset(claimed.Position, start.cframe.Position, diveDir, t - diveAt)
+	if lungeOffset > Config.Net.RootTrustDistance then
+		return nil, nil
+	end
+	return claimed, lungeOffset
+end
+
 local function set(player: Actor, request: Request, t: number): string
 	local traj, sample, reason = liveBallAndSample(player, t)
 	if not traj or not sample then
 		return reject(player, request, reason or "no_ball")
 	end
+	-- T-096 part 1b (GDD 3.5 "total freedom"): a Set works in every body state, diving included.
+	local diveAt, diveUsed, diveDir = PlayerStateService:GetDive(player)
+	local diving = DiveMath.divingSet(t, diveAt, diveUsed)
 	local rootCFrame, offset, airborne, rootReason = resolveRoot(player, request, t, sample)
+	local offsetLabel = "Set"
+	if not rootCFrame and diving and diveAt then
+		local lunge, lungeOffset = lungeRoot(player, request, t, diveAt, diveDir)
+		if lunge then
+			rootCFrame, offset, offsetLabel = lunge, lungeOffset, "Set dive lunge path"
+		end
+	end
 	if not rootCFrame then
 		return reject(player, request, rootReason or "root_mismatch")
 	end
@@ -601,13 +638,18 @@ local function set(player: Actor, request: Request, t: number): string
 
 	local power = PlayerStateService:SpendForTouch(player, Config.Stamina.SetCost, t)
 		* (if zone then zone.power else 1)
+	if diving then
+		PlayerStateService:MarkDiveTouched(player) -- the diving set replaces the dive's automatic pop
+	end
 	PlayerStateService:AddTouch(player)
 	local look = rootCFrame.LookVector
 	local newTraj = TouchMath.buildSet(traj, t, look, request.aim, request.setBack, power, request.setCharge)
 	local contact = newTraj.p0
-	local travel = TouchMath.setTravelTime(request.aim, request.setCharge)
+	-- T-096 part 1b: the travel = back down to the contact height, or to the floor for a set aimed level / down.
+	local travel = TouchMath.setFlightTime(newTraj, request.setCharge == nil)
+		or (Trajectory.landing(newTraj, BallSim.floorContactY()) - t)
 	local target = Trajectory.positionAt(newTraj, t + travel)
-	local apex = Trajectory.positionAt(newTraj, Trajectory.apexTime(newTraj))
+	local apex = Trajectory.positionAt(newTraj, math.max(Trajectory.apexTime(newTraj), t))
 	print(
 		string.format(
 			"[NET] Set %s by %s power %.2f %s pitch %.1f %s rewind %.3f s contact (%.2f, %.2f, %.2f) -> target (%.2f, %.2f, %.2f), %.2f studs, apex y %.2f, travel %.3f s",
@@ -616,7 +658,7 @@ local function set(player: Actor, request: Request, t: number): string
 			power,
 			if request.setCharge then string.format("charge %.2f", request.setCharge) else "legacy",
 			TouchMath.pitchDegrees(request.aim),
-			if airborne then "air" else "ground",
+			if diving then "diving" elseif airborne then "air" else "ground",
 			now() - t,
 			contact.X,
 			contact.Y,
@@ -629,7 +671,7 @@ local function set(player: Actor, request: Request, t: number): string
 			travel
 		)
 	)
-	logRootOffset(player, "Set", offset)
+	logRootOffset(player, offsetLabel, offset)
 	BallService:SetTrajectory(newTraj, "Set", Actors.userId(player), request.clientTime)
 	return "ok"
 end
@@ -1094,16 +1136,10 @@ local function dive(player: Actor, request: Request, t: number): string
 	end
 	local rootCFrame, offset, _, rootReason = resolveRoot(player, request, t, sample)
 	local offsetLabel = "Dive"
-	if not rootCFrame and request.root and diveDir then
-		-- A-025: the lunge path is deterministic once its start is known.
-		local start = sampleAt(player, diveAt)
-		if start then
-			local claimed = request.root :: CFrame
-			local lungeOffset =
-				DiveMath.lungeRootOffset(claimed.Position, start.cframe.Position, diveDir, t - diveAt)
-			if lungeOffset <= Config.Net.RootTrustDistance then
-				rootCFrame, offset, offsetLabel = claimed, lungeOffset, "Dive lunge path"
-			end
+	if not rootCFrame then
+		local lunge, lungeOffset = lungeRoot(player, request, t, diveAt, diveDir)
+		if lunge then
+			rootCFrame, offset, offsetLabel = lunge, lungeOffset, "Dive lunge path"
 		end
 	end
 	if not rootCFrame then

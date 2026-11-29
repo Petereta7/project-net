@@ -174,16 +174,16 @@ local Config = {
 		ShortDistance = 12.2, -- T-063 human: SPIKED court ≈ 12 × the character height, ×61/45 (was 9); T-040 human: court 1.5x (was 6); T-018 TUNE, studs, set distance with the camera pitched fully up or down
 		LongDistance = 36.6, -- T-063 human: SPIKED court ≈ 12 × the character height, ×61/45 (was 27); T-040 human: court 1.5x (was 18); T-018 TUNE, studs, set distance with a level camera
 		TargetAboveNet = 4, -- T-018 TUNE, studs, the set target is this far above the net top (a hittable point)
-		-- T-096 part 1 (GDD 3.5 charge + tempo): a Set request with `setCharge` uses TouchMath.buildSet's tempo path: distance =
-		-- lerp(ShortDistance, LongDistance, charge) x power, apex above the contact from the camera pitch (TouchMath.setApex,
-		-- piecewise linear through the three breakpoints, clamped outside), travel time from apex + distance.
+		-- T-096 part 1b (GDD 3.5, human 8:12 PM): a Set request with `setCharge` leaves along the full camera look (R mirrors
+		-- the horizontal part) at lerp(MinSpeed, MaxSpeed, charge) x power (TouchMath.buildSet). No apex / pitch tables.
 		ChargeTime = 0.35, -- T-096 TUNE, s: hold F / R this long for a full set charge (0 -> 1)
-		ApexQuick = 3, -- T-096 TUNE, studs above the contact at pitch <= PitchQuick (a quick)
-		ApexMedium = 8, -- T-096 TUNE, studs above the contact at pitch == PitchMedium (a medium set)
-		ApexHigh = 16, -- T-096 TUNE, studs above the contact at pitch >= PitchHigh (a high ball)
-		PitchQuick = -30, -- T-096 TUNE, degrees: camera pitch at or below this sets a quick
-		PitchMedium = 0, -- T-096 TUNE, degrees: camera pitch of the medium set (level)
-		PitchHigh = 30, -- T-096 TUNE, degrees: camera pitch at or above this sets a high ball
+		MinSpeed = 20, -- T-096 part 1b TUNE, studs/s at charge 0 (a tap): straight up rises 3.0 studs (the human's "1"; fit with the Set feel g 65.6, drag 0.12)
+		MaxSpeed = 51, -- T-096 part 1b TUNE, studs/s at charge 1: a 45° look lands 36.6 studs (LongDistance) away at the contact height (fit: 51.1)
+		-- T-096 part 1b (tempo = timing, human 8:20 PM): set release -> planned attack contact. Only the bots
+		-- (TouchMath.setLaunchFor, part 3) and the tests use these; a player's set is never snapped to a tempo.
+		TempoQuick = 0.45, -- T-096 TUNE, s
+		TempoMedium = 0.8, -- T-096 TUNE, s
+		TempoHigh = 1.3, -- T-096 TUNE, s
 	},
 
 	Spike = {
