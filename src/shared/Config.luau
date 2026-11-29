@@ -378,6 +378,24 @@ local Config = {
 	Bot = {
 		VirtualLatency = 0.06, -- R-044 TUNE, s one way (a 120 ms round trip)
 		ServeDelay = 1.5, -- T-082 TUNE, s from a bot getting the serve ball to its serve task starting
+		-- T-102 serve with intent (shared/BotServe). Scores are in seconds of the receivers' reach time.
+		ServeIntent = 0, -- T-102 TUNE switch: 1 = BotServe picks the style + floater target (seams, weakest passer, hitter, deep corners, line risk, mixing); 0 = T-083's seam serve (the old hash)
+		SeamTime = 0.6, -- T-102 TUNE, s: a seam = the two nearest receivers both need over this ...
+		SeamTie = 0.15, -- T-102 TUNE, s: ... and are within this of each other
+		ServeSeamGain = 0.15, -- T-102 TUNE, s added for a seam
+		ServeWeakGain = 0.6, -- T-102 TUNE, s per unit of pass quality the target's owner is below its team's mean
+		ServeHitterGain = 0.15, -- T-102 TUNE, s added when the target's owner is the hitter about to attack
+		ServeDeepGain = 0.1, -- T-102 TUNE, s at the deep corner (x depth share x width share)
+		ServeErrorCost = 2, -- T-102 TUNE, s: the score cost of a certain serve error (x the expected out share)
+		ServeAimError = 2, -- T-102 TUNE, degrees of serve aim error (yaw and pitch, uniform +-) added at difficulty 0
+		ServeAimErrorMin = 0.5, -- T-102 TUNE, degrees of serve aim error at every difficulty
+		ServeTemperature = 0.1, -- T-102 TUNE, s: softmax temperature over the best targets (-> 0 = argmax)
+		ServeRepeatPenalty = 0.1, -- T-102 TUNE, s per recent serve to the same 3 x 3 zone
+		ServeShallowGap = 14, -- T-102 TUNE, studs: the back line's gap to the baseline where a jump serve is even odds (ramp 0.5x..1.5x)
+		ServeJumpMin = 0.15, -- T-102 TUNE: the least share of either style (mixing)
+		ServePassScale = 12, -- T-102 TUNE, studs: pass quality = 1 - flat distance from the setter target / this
+		ServeMemory = 6, -- T-102: recent serve zones kept per serving team (the anti-pattern term)
+		ServeTop = 8, -- T-102: targets in the softmax draw
 		Seed = 82, -- T-082, BotBrain RNG seed for each spawn
 		HumanClaimRadius = 6, -- A-047, studs: a teammate bot leaves the ball when the human holds the bump stance this close to its contact spot
 		PracticeDifficulty = 0.6, -- A-047 TUNE: 0..1, the OPPOSING bots' difficulty in practice (teammates always play at 1)

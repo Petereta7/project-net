@@ -23,6 +23,7 @@ local TouchMath = require("./TouchMath")
 local Trajectory = require("./Trajectory")
 local Tune = require("./Tune")
 local BotTeam = require("./BotTeam")
+local BotServe = require("./BotServe")
 local StillpointMath = require("./StillpointMath")
 
 local BotBrain = {}
@@ -2638,14 +2639,36 @@ end
 -- landing (TouchMath.serveTarget, inside the lines) farthest in time from every receiver; the difficulty's aim error
 -- on top. Without receivers (BotService) the aim is T-081's random one. A jump serve's aim is chosen at the contact
 -- (MatchSim: BotBrain.attackAim against the receivers).
+-- T-102: with Bot.ServeIntent 1 and receivers, BotServe.choose picks the style and the floater aim (seams, the weakest
+-- passer and the hitter from `intent`, deep corners, mixing); `intent` = the receivers with ids / pass quality / hitter
+-- flags and the serving team's recent zones (BotServe.view), nil = the bare `receivers`. Bot.ServeIntent 0 = the code
+-- below, unchanged (same draws, same hash).
 function BotBrain.serveTask(
 	r: Rng,
 	side: number,
 	now: number,
 	spot: Vector3,
 	receivers: { BotTeam.Defender }?,
-	level: number?
+	level: number?,
+	intent: BotServe.View?
 ): Task
+	if receivers and #receivers > 0 and Tune.get("Bot.ServeIntent") ~= 0 then
+		local facing = BotBrain.netFacing(side)
+		local view: BotServe.View = intent or { receivers = BotServe.receiversOf(receivers) }
+		local choice = BotServe.choose(function(): number
+			return BotBrain.next(r)
+		end, side, spot, facing, view, level or Tune.get("Bot.Difficulty"))
+		return {
+			kind = "serve",
+			goal = spot,
+			goalAt = now,
+			facing = facing,
+			style = choice.style,
+			tossAt = now + BotBrain.range(r, 0.3, 1.2),
+			aim = choice.aim,
+			targetSide = -side,
+		}
+	end
 	local jump = BotBrain.chance(r, 0.5)
 	local facing = BotBrain.netFacing(side)
 	local aim =

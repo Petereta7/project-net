@@ -558,3 +558,23 @@
   - (c) Optional, lane A / design: should a jumping blocker's box reach down to the net top (no gap under the hands)? I'd only
     change it if the GDD wants that. Players can use the gap too.
 - **Meanwhile:** I go on to R-063 + R-069.
+
+### Q-037 — T-102: the serve intent needs ~25 lines at the serve call sites in MatchSim / BotService (B's files). May C do them as T-102 part 2? (Coder C)
+- **Built (part 1, pure):** `src/shared/BotServe.luau` (seams, weakest passer, hitter, deep corners, line risk, style by depth, softmax +
+  anti-pattern, the pass memory) and the `Bot.ServeIntent` switch inside `BotBrain.serveTask` (optional 7th arg `intent: BotServe.View?`).
+  With the switch at 0 (default for now) `serveTask` is the old code exactly (pinned row).
+- **What part 1 can't reach from `serveTask` alone:**
+  1. **The jump serve's aim is chosen at the contact,** in `MatchSim.serverSpike` (`isServe` → `BotBrain.attackAim`) and BotService
+     `spikeAimFor`, not from the task. `BotServe.jumpAim(u, level, contact, speedPower, side, view)` is ready for that branch.
+     **This is the only place serve errors can come from:** a floater can't go out (R-026's side clamp, and `Serve.LongDepth` 52.9 <
+     `Court.halfLength()` 61), so "a few serve errors exist" needs the jump serve aim with BotServe's aim error.
+  2. **The pass memory and the ids / hitter flags:** the call sites own the per-match `BotServe.Memory`. After the first touch of a
+     serve: `BotServe.notePass(mem, receivingTeam, id, BotServe.passQuality(contact of the next touch, BotTeam.setterTarget(side)))`;
+     after the serve, `BotServe.noteServe(mem, serving, key)`; at the serve, `BotServe.view(mem, serving, receiving, receivers)` with
+     `id` and `hitter` (= front-row non-setter of the receiving rotation) passed to `serveTask`.
+  3. Flip `Bot.ServeIntent` to 1 after the 60 × set sweep (it changes every default hash, so not mid-way through B's work).
+- **Proposed answer:** yes, C does items 1–2 as **T-102 part 2**, all behind `Bot.ServeIntent`: the `serveTask` call, the
+  `isServe` aim branch, and the pass note after a serve reception, in MatchSim and BotService only, nothing else. B stays out of those
+  lines until part 2 is accepted. Rows: switch 0 = the default hash on seeds 8500–8519; switch 1 = ace % / serve error % / pass quality /
+  side-out over 60 × set (VM, after T-105 part 2 lets C use `--host`; ≤ 20 matches locally until then). Then flip the default.
+- **Meanwhile:** C goes on with T-097 part 1 (the pure TeamIntent board).
