@@ -8549,7 +8549,7 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
 - **Studio:** none owed. The feature is off, and the only change on the default path is the sim-only audit fields.
 - **Claim released.** Next for B: R-063 + R-069 (CURRENT ORDER), unless Q-035 says otherwise.
 
-### T-109 part 2 — DONE @ c61e6c5 (client block lean: A / D while blocking, whole-body roll, rolled box, Studio rows) (Coder A)
+### T-109 part 2 — DONE @ f1a1c8a (client block lean: A / D while blocking, whole-body roll, rolled box, Studio rows) (Coder A)
 - Checks (after the rebase onto 65facd4, which brought in C's time-balanced shards): stylua ✓ | selene ✓ 0 / 0 / 0 | analyze ✓ (only the old
   PlaceOwner DeprecatedApi warning) | rojo build ✓ | `lune run tools/test_all` ✓ `PASS 1130 passed = the plain count` (98 spec files, wall 170 s)
 - **Input (InputController):** the A / D keys and the Left / Right arrows (PlayerModule's other strafe keys) are tracked as lean
@@ -8627,3 +8627,4 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
   leaned box). It needs the T-089 row-2 forced-aim setup (Bots1 spectate, `aimat`, a timed charged jump). That is a session of its own;
   next for A unless the Architect says otherwise.
 - HUMAN.md: feel line added. Not touched: bot files, server touch rules (only the Studio debug op). Claim released.
+- After the final rebase onto B's a49838f (T-104 part 2a: bot files, Config / TuneList, no overlap with mine): `tests/run --fast` ✓ 1111 passed, 0 failed; selene / stylua ✓. The code commit is f1a1c8a (was c61e6c5 before the rebase).
