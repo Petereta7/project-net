@@ -10029,3 +10029,35 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
 - **Console (full Studio log scanned):** 0 script errors in this session. The only rejection was my own forced `out_of_range` above. The
   usual `rbxassetid://203785492` warning appeared. No code changed, so check_all was not run (coordination-only commit).
 - **T-111 part 2b's owed Studio rows are now all run.** The HUMAN.md "press J …" line is already there (line 64).
+
+### R-094 owed Studio row (near-net feints, Bots6 spectate) — PARTIAL: x 1.0 / 0.9 always played, x 0.5 refused as expected, but **x 0.8 is refused in some spots every time** (14 played / 18 refused, same geometry gives the same answer); 0 rejections; no code change (Coder A)
+- **Setup:** one Play Solo session, which I started and stopped. Rojo running, Studio idle in Edit before it, synced to f5d569b
+  (`netPlayable` / `netClampRoot` present in the Studio copy). **Bots6 spectate**, `autoserve false`, my character parked off court at
+  (0, 3, −40): the human's character was not used, so no input lock was needed (7:12 PM rule). Each try: `BotDebug "rally" "A"`, the other
+  five side B bots placed at X 20 (or X 30, one batch), Bot3 placed 1.5–3 studs from the net, then a Feint-feel `BallDebugLaunch` from
+  (−2, 13, z) aimed with `BallSim.solveLaunch` at (x, 0.75, z), flight 0.85–1.2 s. A server Heartbeat probe (execute_luau, nothing
+  committed) read Bot3's root and every side B task. 48 launches. Opponent level 0.6 (default) for most, `difficulty 1` for 4 tries.
+- **Results by landing x:**
+
+  | landing x | tries that crossed | played by Bot3 | contact x | min root x |
+  |---|---|---|---|---|
+  | 1.0 | 9 | **9** | 0.69–0.81 | 1.50–3.00 (mostly no step needed) |
+  | 0.9 | 1 | **1** | – | 2.00 |
+  | 0.8 | 32 | **14** | 0.60–0.72 | 0.67–2.95 (≥ NET_CLEAR 0.6 every time) |
+  | 0.5 | 4 (2 more hit the net / tape) | 0 (expected: centre within 0.75 of the net) | – | – |
+
+- **The x 0.8 refusals are deterministic, not noise:** with Bot3 at (2.0, z + 1.5), flight 1.0 s: z −3 / −12 / 0 / 9 are played, z −6 / −9
+  are refused every time (4 + 4 repeats, also at `difficulty 1`, also with the other five moved to X 30, so it isn't the assignment). z −6
+  with the bot at dz −1.5 is played; z 3 at dz −1.5 is refused. When refused, **no side B bot gets any task** (all stay `base`), so the
+  planner finds no intercept for anyone; a bot standing right under it (dz 0, 1.5 back) also doesn't move. The played 0.8 balls are taken
+  at contact x 0.60–0.72, i.e. right at `netPlayable`'s 0.75 edge at stance height, so this trajectory sits on that boundary. My guess
+  (lane B to confirm, not my files): whether a sample of the in-box band lands just outside 0.75 depends on the sample times vs the ball's
+  path, and the absolute-Z dependence suggests something in the sample / box choice that isn't symmetric in Z. A ball at landing x 0.8 is
+  playable (the server accepted 14 such contacts, 0 rejections), so a refusal there is still a free point.
+- **Suggested row for B:** the feint above (p0 (−2, 13, z), Feint feel, landing (0.8, 0.75, z), 1.0 s) with a defender at (2.0, z + 1.5),
+  z = −6 and −9 → a planned touch; today it plans nothing in Studio.
+- **Miss line:** not exercised. MissTracker's audit only starts at an accepted touch while recording, and a `BallDebugLaunch` isn't a touch,
+  so a dropped debug feint can't print `Missed reachable ball`. B's offline audit row covers it.
+- **Console:** 0 touch / Block / Dive rejections, 0 script errors in the session (Studio's own HTTP 403 telemetry lines only).
+  **Checks:** no `src/` change; stylua ok, selene 0 errors / 0 warnings / 0 parse errors, rojo build ok.
+- **Next for A:** R-095's ≥ 20-glide row once B lands it; this row again after B looks at the x 0.8 case. Claim released.
