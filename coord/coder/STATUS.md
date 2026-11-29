@@ -10276,3 +10276,42 @@ Angle-spike detector, offline, no Studio. Part A (CoM balance) is Coder A's clai
   - Mutation: `mul32` back to a plain `(a * b) % 2^32` → the vector row FAILs (13 / 14). Restored.
 - Sim hash: unchanged. TeamIntent isn't wired into BotBrain / BotTeam / MatchSim yet (only `Config` refers to it), so T-097 part 2's measurement starts from the fixed hash.
 - **Next for A:** still R-098's Studio row once C lands it (input lock ON), R-097's near-net batch and R-095's ≥ 20-glide row once B lands them.
+
+### A-074 dive trunk refit — NOT POSSIBLE under today's floor rules: Config unchanged, values kept per A-074's fallback (Coder C)
+A-074 asked to raise the Root pitch at DiveLand by ~4° and at DiveContact by ~3°, re-fit Root Y, and aim for an offline Land trunk of about −12.
+**The floor rows can't allow it, so `src/` is unchanged.** As A-074 allows, I kept today's values: the chest reaches the floor head-down
+slightly early, and gameplay doesn't change.
+- **Method:** I used `DiveSample.overrides` (Config is frozen) and scored each candidate against the DiveAnim floor rows on both reach sides:
+  - nothing below −0.05 for the whole dive;
+  - the reach hand within 0.15 of the floor from Contact on;
+  - the hands → chest → stomach touch order;
+  - every key column within ±12 as played (the `tools/dive_played` measure).
+  The search varied the Contact / Land Root pitch and Root Y, the Land reach shoulder (RightShoulder), the reach elbows, the Contact reach
+  wrist and the Land support shoulder. The scratch scripts are deleted, nothing was committed under `tools/`.
+- **Today's Config is already on the edge:** minAll −0.048 (LeftLowerLeg at 0.033 s) and reach hand 0.142.
+- **What binds:**
+  - A more level trunk lifts the reach shoulder, so the reach hand rises off the floor between Contact and Land.
+    - At the asked −112.5 / −113.5, with Y re-fit to the same clearance (−0.069 / −0.244), the as-played trunk is −15 / −12 (the target).
+      But the reach hand is 0.26 at 0.317 s, and `R-021 / T-106` fails.
+    - Lowering Root Y to bring the hand back pushes the reach hand (at 0.233 s) or the support hand (at 0.300 s) below −0.05.
+  - Reach-elbow flexion raises the hand rather than lowering it. Contact's wrist doesn't help. Raising the Land support shoulder makes the
+    support-hand dip worse.
+
+  | Contact / Land pitch | best Y (C / L) | Land RightShoulder | minAll | reach hand max | trunk C / L as played | passes |
+  |---|---|---|---|---|---|---|
+  | −115.5 / −117.5 (today) | 0.04 / −0.16 | 163 | −0.048 | 0.142 | −18 / −16 | yes |
+  | −112.5 / −113.5 (asked) | −0.069 / −0.26 | 160 | −0.051 | 0.178 | −15.2 / −12.2 | no |
+  | −113.5 / −114.5 | −0.05 / −0.245 | 160 | −0.061 | 0.143 | −16.2 / −13.2 | no |
+  | −114.5 / −113.5 | 0.003 / −0.26 | 160 | −0.048 | 0.175 | −17.2 / −12.2 | no |
+  | −114.5 / −114.5 | 0.003 / −0.23 | 160 | −0.048 | 0.152 | −17.2 / −13.2 | no (by 0.002) |
+  | −114.5 / −115.5 | 0.003 / −0.20 | **160** | −0.048 | 0.145 | −17.2 / −14.2 | yes |
+  | −114.5 / −115.5 | 0.013 / −0.22 | 162 / 163 | −0.050 | 0.154 | −17.2 / −14.2 | no |
+
+- **The only passing raise isn't worth taking.** It is +1° at Contact and +2° at Land (Land −14.2 offline, so about −16 live, ~1° inside the
+  limit vs today's 0–1° over). But it needs Land's reach shoulder at 163 → 160, and that moves the reachShoulder column from 167.4 to
+  164.4 against 176. That is **11.6 off its target, at the ±12 limit**. It swaps one column on the limit for another, so I left it out.
+- **What would make room** (for the Architect, if it's wanted): loosen the reach-hand rule from 0.15 to ~0.18 between Contact and Land,
+  or let the hand land a frame later. Either is a design call on the §10.7c floor rules, not a fit change. No Q filed; A-074 already
+  covers the fallback.
+- **Checks:** no code or test change, so check_all wasn't needed. The tree is unchanged under `src/` / `tests/` / `tools/`.
+- **Not done here:** no Studio rows owed.
