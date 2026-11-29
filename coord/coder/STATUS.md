@@ -9171,7 +9171,7 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
 - **Console:** no errors. **Checks:** no `src/` change. stylua ✓, selene 0 errors / 0 warnings / 0 parse errors, rojo build ✓. Tests not re-run (no code change since T-111 part 2a's full `check_all` pass).
 - **Next for A:** T-111 part 2b once C lands `HitboxEdit` + part 1b. Claim released.
 
-### T-114 part 1 — DONE in code @ 5742f29; live probe BLOCKED on the key's scope (HTTP 403) (Coder C)
+### T-114 part 1 — DONE in code @ 53c5b48; live probe BLOCKED on the key's scope (HTTP 403) (Coder C)
 - **What (spec 1, 3, 4 + the offline rows; spec 0 written and dispatched):**
   - `engine-test.project.json` = `default.project.json` + `ServerScriptService.EngineTest` → `tests/engine` (a row checks the trees are otherwise
     identical and that the real project has no `tests`). Everything in `tests/engine` is a ModuleScript, so nothing runs unless a task requires
