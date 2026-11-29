@@ -9944,3 +9944,32 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
   - I captured the panel showing the Shape button and the warning.
 - **Still owed from part 2b (next Studio session, lane A):** the gameplay rows: a real touch at the new edge hits and just outside
   misses (Box and Sphere), a Bots6 block with a changed size, and a non-creator's request refused.
+
+### R-094 — FIXED @ a17f47a (c2b1c5d before the rebase onto A's R-096; check_all re-run on the rebased tree) (Coder B)
+- **One rule, `BotTeam.netPlayable(p, side)`:** a ball a bot may play is on our side and clear of the net plane by its radius
+  (`p.X * side > Ball.Diameter / 2` = 0.75). `BotBrain.netPlayable` forwards to it (BotTeam can't require BotBrain).
+- **Planner (`BotBrain.receiveIntercept`):** the ball gate `p.X * side >= 1` → `netPlayable`; the root gate `root.X * side >= 1` →
+  **`BotBrain.netClampRoot`**: a root closer than `NET_CLEAR` (0.6) is moved straight back to it and kept only if that box still holds
+  the ball with `Bot.ReceiveBoxMargin` (`BotBrain.receiveHolds`, receiveRoot's own test); else the sample is refused.
+- **Miss audit (`BotTeam.missAudit`):** only low samples that pass `netPlayable` (side = the landing's X sign) can make a defender
+  reachable. So a ball touching the net is never "reachable", and a dropped one just clear of it is.
+- **Not changed (on purpose):** `descendingAt` (the `Bot.ReceiveIntercept 0` exact point, the set's touch-2 point and `diveTask`) keeps
+  its `< 1` gate, so arm 0 stays bit-identical to d741bdb0. The dive gets the same rule in R-069 fix 3, as the review says.
+- **Rows (`tests/BotIntercept.spec`, +4, 11 total):**
+  - A feint from (−2, 13, z) through standing height at x 0.8 with 0.9 s of hang, for 4 starts 2–3.5 studs away **plus one at the
+    driver's NET_MARGIN (x 0.3, where the nearest box root is 0.3 and gets clamped)**, z 0 / 6, 30 / 60 / 144 fps: all 24 planned,
+    root ≥ NET_CLEAR, ball `netPlayable`. The stepped `BotDriver` body touches it in the stance inside the press window.
+  - Landing x 0.3 is refused. There are `netPlayable` edge rows (radius ± 0.01, the other side).
+  - `netClampRoot`: a clear root is unchanged; 0.2 → 0.6 when the box still holds the ball; refused when it doesn't.
+  - Audit: the dropped 0.8 feint, defender at (3, 1.5), no task → reachable, `not_assigned`; 0.3 → not reachable.
+  - **Mutations (run, reverted):** old ball gate `>= 1` → the 0.8 row fails; no `netClampRoot` → the 0.8 row fails (the x 0.3 start);
+    no `netPlayable` in missAudit → the audit row fails.
+- **Sweep (local, 10 workers, seeds 8500–8559, set, 60 fps):** HEAD 00c81d5 (clean worktree) **82a4e09a** → this change **82a4e09a**.
+  The reports are identical apart from the wall time. Near-net in the 60 matches, both arms: **0** In landings with |x| < 3 (closest
+  5.39), **0** Receive / Dive contacts with |x| < 3 (closest 3.99). So count 0 and dug % n/a. Today's bot hitters never send a ball there
+  (T-101 will), and that's why the hash doesn't move. The fix is covered by the rows, and the Studio row will exercise it.
+- **Checks:** `lune run tools/check_all` ✓ all 5 (259 s; test_all **1270 passed = the plain count**).
+- **Studio:** none run (lane B). **Owed (lane A, batch with R-063's rows):** A's batch 6 setup again (feints landing x 0.5 / 0.8 / 1.0,
+  a bot 1.5–3 studs away): the bot plays 0.8 / 1.0; at 0.5 (ball centre within 0.75 of the net at the contact height) it may still refuse.
+  A dropped one gives a `Missed reachable ball` line when recording. 0 new rejections.
+- **Next for B:** R-093 (the reader follows the hitter's run / stand rule; step 1 measure first). Claim released.
