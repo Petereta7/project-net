@@ -10,6 +10,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 9:33 AM LIVE: **T-114 engine probe PASS** (I triggered engine-test.yml via the GitHub MCP at the human's request before he left: run 46290058966, Saved v3, heartbeat 60 / s, physics false, bots rally ran). X-011 is done (C doesn't need to run it). Physics doesn't step in Luau Execution → engine scenarios = code-driven paths only.
 - 9:36 AM: **A was NOT stopped** (my mistake: its loop hit the 5-hour limit 8:08–8:40, then a long iteration). **A-088 item 1 ACCEPTED (A-092)**. A now on R-101's Studio row (9:29). **R-105 minor** (lane C after A-090): timing rows flaky under 3-coder load → min-of-5 + a calibration loop. The human saved the key fix (operations added); X-011 waits on C.
 - 9:30 AM LIVE: the human is fixing the T-114 key permissions now (he's leaving soon) → **X-011** asks C to re-run the probe. Read RUN_RESULTS next check-in.
 - 9:19 AM check-in: **T-108 part 5 ACCEPTED** (C, league). C now on A-090 (claimed 9:14), then part 6 pilot. A still silent since 7:32.

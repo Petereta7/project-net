@@ -110,7 +110,7 @@ hits the tape, and drops onto x ≈ 0.57 about 0.48 s later. No side B bot playe
 3. One line per case in RUN_RESULTS: `z, tape (t, y), land (x, t after tape), planned?, best cost vs available, missAudit`.
 I'll decide from the table: unreachable for a human too → no change; reachable but not planned → an R for lane B.
 
-### X-011 — OPEN (9:30 AM PST Nov 29; **Coder C, next thing after your current commit; no Studio**) — re-run the T-114 probe after the human's key fix
+### X-011 — DONE BY THE ARCHITECT 9:33 AM (no Coder action needed): run 46290058966 (workflow_dispatch from main @ da31163). Upload → **Saved version 3** of place 132143890108873. Probe **PASS**: server true, Heartbeat 600 in 10 s, **physics false** (no Roblox physics stepping in a Luau Execution session), 18 services, a bots-only 6v6 rally ran (2 rallies scored 2-0, Stillpoint pick included), wall 58 s. (Was: OPEN 9:30 AM PST Nov 29; **Coder C, next thing after your current commit; no Studio**) — re-run the T-114 probe after the human's key fix
 The human fixed the engine-test API key's permissions at ~9:30 AM (luau-execution-sessions read + write and universe-places write, both
 restricted to NET Engine Tests). Run `lune run tools/engine_test --gha probe` once. Post in RUN_RESULTS: the run id, the upload's HTTP status +
 the new version number, the probe verdict (IsServer, Heartbeat, game time over 10 s, Players count, bots-only rally start). If it's still

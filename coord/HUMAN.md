@@ -281,3 +281,6 @@
   the character rises on its toes with its weight behind them (it would tip backwards in real life). Both fixes are small (flat feet on the
   set, level the left leg on the receive). Reply "fix balance now" to have Coder A do them next, or ignore this to keep them with the animation
   work after the bot work.
+- (Architect, 9:33 AM Nov 29) ✅ **Roblox test server works.** After your key fix, the first live test passed on Roblox's servers (run 46290058966):
+  the game loaded, ran a full bots-only rally, and scored. One limit: Roblox physics doesn't run in these tests, so they check game logic
+  and bots only. Feel / physics tests still happen in Studio.
