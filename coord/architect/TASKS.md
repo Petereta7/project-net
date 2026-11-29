@@ -3017,6 +3017,9 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   - **Remove** `setApex`, `Set.ApexQuick/Medium/High`, `Set.PitchQuick/Medium/High` and their TuneList entries, rows and pairs. No angle
     breakpoints or tempo categories anywhere.
   - Keep `setCharge` (A-071) and the legacy nil-charge path for bots until part 3.
+  - **No target snapping** (human 8:14 PM: "you can aim anywhere on the court with your set its all judged by camera angle and set power").
+    A charged set must never be redirected toward a set target, a hitter or `Set.TargetAboveNet`. Add a row: two looks 10° apart give two
+    different landing points, with no snapping.
   - Defaults: fit `Set.MinSpeed` / `Set.MaxSpeed` (TUNE) so that a set aimed at the usual target from a standing setter reaches
     `Set.ShortDistance` / `Set.LongDistance` at charge 0 / 1. This is only how the defaults are picked; there's no angle in the gameplay
     code. Log the fit.
