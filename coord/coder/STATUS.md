@@ -8904,7 +8904,7 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
 - Mutations: removing the gate fails the remoteLean row. `leanAfterReport` always accepting fails 2 rows. `leanDropClears` always true fails 2 rows.
 - Network / edge (rule 5): no new remote and no new state. The exits are listed above (drop, fall-back, stale, CharacterRemoving; respawn = new character; leave = state dropped). The 2-player Studio look at remote leans is still owed in the existing line.
 
-### T-111 part 1c — DONE @ 8636d6d (bot reads through Tune; the shape switch waits for C's part 1b) (Coder B)
+### T-111 part 1c — DONE @ f707546 (bot reads through Tune; the shape switch waits for C's part 1b) (Coder B)
 - **What:** every bot-file box read C listed in the T-111 part 1a STATUS now goes through `Tune.get`, so an edited hitbox (the "Hitboxes"
   group) moves the bots' plans with it:
   - `BotBrain`: dive lunge start / re-plan need (`Dive.BoxForward`), the block's need / `blockTop` / `blockTopAt` (`Block.BoxUp`,
@@ -8932,10 +8932,10 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
 - **Sim hash (defaults bit-identical):** `sim_sweep --matches 20 --seed0 8500 --length set` (local, 10 workers): **3a514066** at HEAD
   aa9906e (this diff stashed) and **3a514066** with it. 0 invariant failures, 0 rejected touches. No 60 × set run, because no behaviour
   changes at the defaults.
-- **Checks (before the rebase, d61bee0):** stylua ✓ | selene ✓ `0 errors 0 warnings 0 parse errors` | rojo build ✓ | `tools/analyze.sh` exit 0 (only
+- **Checks (before the rebases, d61bee0):** stylua ✓ | selene ✓ `0 errors 0 warnings 0 parse errors` | rojo build ✓ | `tools/analyze.sh` exit 0 (only
   the old PlaceOwner DeprecatedApi warning) | `lune run tools/test_all` ✓ **PASS 1173 passed = the plain count**. I ran the sweeps after
   the tests, not at the same time (rule 6b).
-- **After the rebase onto A's R-088 (5111e25..be77623):** stylua / selene (0 / 0 / 0) / rojo / analyze ✓, `tools/test_all` ✓ PASS 1178 passed = the plain count.
+- **After the rebase onto A's R-088 (5111e25..be77623; the later rebase onto 9a55ed9 / a798f57 is coord / docs only):** stylua / selene (0 / 0 / 0) / rojo / analyze ✓, `tools/test_all` ✓ PASS 1178 passed = the plain count.
 - **Studio:** none for this part (no client change). The editor's "bots still plan with the box" warning (T-111 part 2, lane A) still
   applies only to the Sphere shape.
 - **Next for B:** R-063 + R-069 (one movement model, reflex press, commitDefence matching). Claim released.
