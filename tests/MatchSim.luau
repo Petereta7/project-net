@@ -1032,6 +1032,25 @@ local function serverSet(sim: Sim, b: Bot, t: number, gPrev: number): string
 	local task = b.task :: Task
 	local power = spend(b, Config.Stamina.SetCost, t)
 	local traj = TouchMath.buildSet(ball.traj, t, root.LookVector, task.aim or root.LookVector, false, power)
+	if sim.events then
+		-- A-085: the setter's teammates at the set contact (recording only): where each is, its task's goal and when.
+		local mates = {}
+		for _, o in sim.bots do
+			if o.team == b.team and o ~= b then
+				local ot = o.task
+				table.insert(mates, {
+					id = o.id,
+					pos = o.pos,
+					speed = Vector3.new(o.vel.X, 0, o.vel.Z).Magnitude,
+					air = o.air ~= nil,
+					task = if ot then ot.kind else nil,
+					goal = if ot then ot.goal else nil,
+					goalAt = if ot then ot.goalAt else nil,
+				})
+			end
+		end
+		emit(sim, "setcontact", { setter = b.id, team = b.team, mates = mates })
+	end
 	return commit(sim, b, traj, "Set", "Set")
 end
 
@@ -1137,6 +1156,18 @@ local function emitAttack(sim: Sim, b: Bot, traj: Trajectory, t: number)
 			})
 		end
 	end
+	local defMotion = {}
+	for _, o in sim.bots do
+		if o.team ~= b.team then
+			table.insert(defMotion, {
+				id = o.id,
+				speed = Vector3.new(o.vel.X, 0, o.vel.Z).Magnitude,
+				air = o.air ~= nil,
+				task = if o.task then o.task.kind else nil,
+				role = if o.task then o.task.defence else nil, -- T-090's read-defence role
+			})
+		end
+	end
 	local hitterAir = b.air
 	local r = AttackProbe.measure(
 		traj,
@@ -1151,6 +1182,7 @@ local function emitAttack(sim: Sim, b: Bot, traj: Trajectory, t: number)
 		team = b.team,
 		contact = traj.p0,
 		defenders = AttackProbe.defenders(blockers, t), -- T-099: the defending team's roots at contact
+		defMotion = defMotion, -- A-085: each defender's flat speed / airborne at contact (in place vs still moving)
 		-- T-104: a running take-off (the arc carries the run-up's speed) and whether it lets go at take-off
 		running = hitterAir ~= nil and hitterAir.hvel.Magnitude > 0,
 		released = hitterAir ~= nil and hitterAir.hold ~= nil,
@@ -1922,8 +1954,32 @@ local function aimAdapterOf(sim: Sim, b: Bot): BotDriver.AimAdapter
 		rng = function(): BotBrain.Rng
 			return rngOf(sim, "aim", b.team)
 		end,
-		committed = function(_commit: BotBrain.AimCommit, params: { [string]: any })
+		committed = function(
+			commit: BotBrain.AimCommit,
+			params: { [string]: any },
+			covered: ((Trajectory, number, Vector3) -> boolean)?
+		)
 			bump(sim, "aimCommits")
+			local ctraj = commit.traj
+			if sim.events and ctraj then
+				-- A-085: the cells attackAim drew from (its AimTop most open, by margin), recording only
+				local list = BotBrain.targets(
+					Trajectory.positionAt(ctraj, params.tc),
+					params.speedPower,
+					b.side,
+					BotBrain.defenders(view(sim), other(b.team), BotBrain.reaction(level(sim)))
+				)
+				local top = {}
+				for i = 1, math.min(#list, Config.Bot.AimTop) do
+					local tg = list[i]
+					table.insert(top, {
+						cell = tg.cell,
+						margin = tg.margin,
+						covered = if covered then covered(tg.traj, tg.flight, tg.cell) else nil,
+					})
+				end
+				params.top = top
+			end
 			emit(sim, "decision", { bot = b.id, action = "aim_commit", params = params })
 		end,
 	}
@@ -2030,6 +2086,7 @@ local function planAdapterOf(sim: Sim): BotDriver.PlanAdapter
 				difficulty = level(sim),
 				attackPhase = sim.opts.gridPhase,
 				blockAudit = if sim.events then {} else nil, -- T-090 part 9c
+				setAudit = if sim.events then {} else nil, -- A-085
 			}
 		end,
 		level = function(_team: string): number
@@ -2038,6 +2095,19 @@ local function planAdapterOf(sim: Sim): BotDriver.PlanAdapter
 		ready = ready,
 		planned = function(team: string, w: BotBrain.World, tasks: { [number]: Task })
 			backupPlan(sim, w, team, tasks)
+			local sa = w.setAudit
+			if sa and sa.team then
+				-- A-085: the 6v6 set choice of this plan (recording only).
+				emit(sim, "setplan", {
+					team = sa.team,
+					setter = sa.setter,
+					tS = sa.tS,
+					passError = sa.passError,
+					options = sa.options,
+					option = sa.option,
+					hitter = sa.hitter,
+				})
+			end
 			local audit = w.blockAudit
 			if audit and audit.team then
 				-- T-090 part 9c: the block search's audit of this set (recording only).

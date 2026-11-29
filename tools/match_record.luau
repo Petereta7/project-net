@@ -11,6 +11,8 @@
 -- T-095: "latency=<s>" overrides the spike path's one-way latency to the other bots (MatchSim `latency`; 0 = off);
 -- "params=<file>" applies a JSON object of Tune overrides ({"Bot.AimCommit": 0.12, ...}, TuneList paths only) for every
 -- match. Both go into the header, so match_replay reproduces them. tools/sim_sweep runs this tool in parallel workers.
+-- A-085: "teamparams=<file>" gives each team its own bot params: {"A": {"Bot.ReceiveIntercept": 0}, "B": {}} (BotParams
+-- paths only; MatchSim teamParams, T-108 part 3a). Into the header too. Pass it to tools/sim_sweep as --arg teamparams=<file>.
 -- Writes <out dir>/match-<seed>-<fps>.jsonl per match; a match that hits an invariant still writes its log (last
 -- event `invariant_fail`) and the tool exits 1 at the end.
 local roblox = require("@lune/roblox") :: any
@@ -23,6 +25,7 @@ end
 local MatchLog = require("../src/shared/MatchLog")
 local MatchRecord = require("../tests/MatchRecord")
 local Tune = require("../src/shared/Tune")
+local BotParams = require("../tests/BotParams")
 
 local args = process.args
 local dir = args[1] or ".cache/matchlogs"
@@ -40,6 +43,7 @@ local aimCommit: number? = nil
 local stillpointChance: number? = nil
 local latency: number? = nil
 local tune: { [string]: number }? = nil
+local teamParams: { [string]: { [string]: number } }? = nil
 for _, a in args do
 	local v = tonumber(string.match(a, "^phase=([%d.]+)$") or "")
 	if v then
@@ -56,6 +60,24 @@ for _, a in args do
 	local l = tonumber(string.match(a, "^latency=([%d.]+)$") or "")
 	if l then
 		latency = l
+	end
+	local tpFile = string.match(a, "^teamparams=(.+)$")
+	if tpFile then
+		local ok, decoded = pcall(MatchLog.decode, fs.readFile(tpFile))
+		if not ok or type(decoded) ~= "table" then
+			print(`teamparams={tpFile}: not a JSON object ({decoded})`)
+			process.exit(2)
+		end
+		local tp: { [string]: { [string]: number } } = {}
+		for team, set in decoded do
+			local valid, why = BotParams.validate(set)
+			if (team ~= "A" and team ~= "B") or not valid then
+				print(`teamparams={tpFile}: team {team}: {why or "not A / B"}`)
+				process.exit(2)
+			end
+			tp[team] = set
+		end
+		teamParams = tp
 	end
 	local file = string.match(a, "^params=(.+)$")
 	if file then
@@ -97,6 +119,7 @@ for i = 1, matches do
 		stillpointChance = stillpointChance,
 		latency = latency,
 		tune = tune,
+		teamParams = teamParams,
 	}, length, sha)
 	local path = `{dir}/match-{seed}-{fps}.jsonl`
 	fs.writeFile(path, MatchLog.join(rec.lines))

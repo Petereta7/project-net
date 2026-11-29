@@ -73,6 +73,7 @@ function MatchRecord.record(
 		ownersMiss = o.ownersMiss,
 		latency = o.latency,
 		tune = tuneUsed,
+		teamParams = o.teamParams, -- A-085: per-team BotParams (tools/match_record teamparams=<file>; nil = none)
 		teams = teams,
 		rig = "T062",
 		snapEvery = MatchSim.SNAP_EVERY,
@@ -130,6 +131,7 @@ function MatchRecord.optionsOf(header: any): MatchSim.Options
 		ownersMiss = header.ownersMiss,
 		latency = header.latency,
 		tune = header.tune,
+		teamParams = header.teamParams,
 	}
 end
 

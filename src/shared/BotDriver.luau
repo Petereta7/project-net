@@ -616,7 +616,12 @@ export type AimAdapter = {
 	opponents: (level: number) -> { BotTeam.Defender }, -- the opponents as attackAim's reach model
 	blockCheck: () -> boolean, -- false = aim without the block check (MatchSim's aimIgnoresBlock rows)
 	rng: () -> BotBrain.Rng, -- the driver's aim stream (read per commit: the game re-seeds it per session)
-	committed: (commit: BotBrain.AimCommit, params: { [string]: any }) -> (), -- after task.aimCommit is set
+	-- after task.aimCommit is set; `covered` (A-085, recording only) = the commit's own block check (nil = none)
+	committed: (
+		commit: BotBrain.AimCommit,
+		params: { [string]: any },
+		covered: ((Trajectory.Trajectory, number, Vector3) -> boolean)?
+	) -> (),
 }
 
 -- A-054: if `b`'s attack is due at game time g, commit its aim now: the predicted contact on the live ball at the
@@ -668,7 +673,13 @@ function BotDriver.commitAim(b: Body, a: AimAdapter, g: number): boolean
 	local commit: BotBrain.AimCommit =
 		{ at = g, version = version, traj = traj, cell = cell, aim = aim, yaw = yaw, margin = margin }
 	task.aimCommit = commit
-	a.committed(commit, { tc = tc, cell = cell, margin = margin, lead = (task.contactAt :: number) - g })
+	a.committed(commit, {
+		tc = tc,
+		cell = cell,
+		margin = margin,
+		lead = (task.contactAt :: number) - g,
+		speedPower = speedPower,
+	}, covered)
 	return true
 end
 

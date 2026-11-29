@@ -294,6 +294,7 @@ export type World = {
 	attackPhase: number?, -- T-090 part 7: our hitter's planAttack grid offset (s; MatchSim robustness row, nil = 0)
 	prev: { [number]: Task }?, -- R-070: each bot's task before this plan (nil = none: no sticky intercepts)
 	blockAudit: { [string]: any }?, -- T-090 part 9c: if given, assign writes the block search's audit here (sim log)
+	setAudit: { [string]: any }?, -- A-085: if given, the 6v6 set choice writes its options here (sim log; recording only)
 }
 
 -- R-063 + R-069 step 1: ONE movement model, used by the planner (feasibility: `travel` / `reaches`) and by the body
@@ -2237,6 +2238,15 @@ local function chooseSet(
 	local options: { BotTeam.SetOption } = {}
 	local points: { [number]: Vector3 } = {}
 	local r = reactionOf(w)
+	-- A-085: the choice's audit (recording only; nothing here feeds back into the plan)
+	local audit = w.setAudit
+	if audit then
+		audit.team = team
+		audit.setter = setter.id
+		audit.tS = t
+		audit.passError = if outOfSystem then -1 else passError
+		audit.options = {}
+	end
 	for _, h in mine do
 		local opt = if h.id ~= setter.id
 				and not h.busy
@@ -2247,7 +2257,8 @@ local function chooseSet(
 			local point = BotTeam.attackPoint(side, opt, p.Z)
 			local left = setArrival(w, t, p, point, side)
 			local approach = point + Vector3.new(side * 4, 0, 0)
-			local ready = arrival(w, h, approach) + Config.Bot.HitterReady <= left
+			local arr = arrival(w, h, approach)
+			local ready = arr + Config.Bot.HitterReady <= left
 			local blockers = 0
 			local blockSpot = Vector3.new(-side * 1.5, BotBrain.STANDING_Y, point.Z)
 			for _, o in w.bots do
@@ -2259,9 +2270,22 @@ local function chooseSet(
 			end
 			table.insert(options, { option = opt, hitter = h.id, ready = ready, blockers = blockers })
 			points[h.id] = point
+			if audit then
+				table.insert(audit.options, {
+					option = opt,
+					hitter = h.id,
+					slack = left - arr - Config.Bot.HitterReady, -- >= 0 = ready
+					blockers = blockers,
+					dist = flatDist(h.pos, approach),
+				})
+			end
 		end
 	end
 	local best = BotTeam.chooseSet(options, passError)
+	if audit then
+		audit.option = if best then best.option else nil
+		audit.hitter = if best then best.hitter else nil
+	end
 	if not best then
 		return nil, nil
 	end

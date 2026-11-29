@@ -8,7 +8,7 @@
 --        [--out <dir>] [--resume] [--host[=<vm>]] [--no-stop]
 --        [--shard k/N] [--merge-only] [--gha[=<label>] [--shards 20] [--lane a|b|c]]
 --   --workers   local default min(10, cores - 1), never more than cores - 1; on the VM every vCPU.
---   --arg       a match_record key=value option (phase=, aimcommit=, stillpoint=), repeatable.
+--   --arg       a match_record key=value option (phase=, aimcommit=, stillpoint=, teamparams=<file>), repeatable.
 --   --out       default .cache/sweeps/<sha>/s<seed0>-n<matches>-f<fps>-w<workers>; must be empty unless --resume.
 --   --resume    run only the seeds with no log in --out yet (after a crashed worker or a dropped VM).
 --   --host      run the sweep on the cloud VM in .simhost (SIM_HOST / SIM_ZONE / allow_start; git-ignored):

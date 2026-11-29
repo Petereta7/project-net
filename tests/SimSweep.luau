@@ -144,7 +144,7 @@ function SimSweep.parseArgs(args: { string }): (Options?, string?)
 		elseif flag == "--params" then
 			o.params = value
 		elseif flag == "--arg" then
-			if not string.match(value or "", "^%a+=[%w.]+$") then
+			if not string.match(value or "", "^%a+=[%w._/-]+$") then -- A-085: a file path too (teamparams=)
 				return nil, "--arg must look like name=value (a match_record option)"
 			end
 			table.insert(o.extra, value :: string)
