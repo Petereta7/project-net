@@ -9405,3 +9405,29 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
 - **Console:** no script errors (only Studio's own HTTP 403 telemetry lines). **Checks:** no `src/` change, so no code checks were needed;
   stylua / selene / rojo build re-run on the tree anyway: stylua ok, selene 0 errors / 0 warnings / 0 parse errors, rojo build ok.
 - **Next for A:** T-111 part 2b once C lands `HitboxEdit` + part 1b. Claim released.
+
+### A-077 item 1 owed Studio row (running vs standing by spike quality, Bots6 spectate) — DONE: hitters still run in sometimes (7 / 41 attacks), standing attacks normal, 0 rejections; no code change (Coder A)
+- **Setup:** one Play Solo session, which I started and stopped. Rojo running, Studio idle in Edit before it, HEAD 31bae82 (B's 03d392f
+  defaults: `Bot.RunSpeedTie 0.05`, `Bot.RunRetryFull 1`). **Bots6 spectate** (`BotDebug "mode", "Bots6", me, true`); my character was moved
+  off court by the antenna, so the human's character was not used (no input lock needed). Autoserve on, defaults otherwise. 31 rallies
+  (score 21-12 at the stop). Numbers come from the `RecorderDump` log (`decision` / `takeoff` events, `spike` = true), parsed in a Server
+  `execute_luau` probe (nothing committed).
+- **Spike take-offs:**
+
+  | kind | running | standing |
+  |---|---|---|
+  | attacks (root \|X\| < 30) | **7** (17 %) | 34 |
+  | jump serves (root X ±63.6) | 18 | 0 |
+
+  - The 7 running attacks took off at root X 5.9–13.3 (charge 1.00 at take-off in 6, 0.50 in 1). The 34 standing ones at X 6.9–15.6, all
+    with the standing take-off charge 0.50 (2 at 0.00), then a full spike: the `Spike by …` lines show charge 1.00, speed 140, contact
+    y 16.0–17.0, i.e. the normal standing-attack height. Pitches −9 … −31°, landings in court or a tape / block deflection.
+  - **Running share 17 % vs the sim's 10.1 %** (B's default arm). The sample is small (41 attacks, one session), so I read it as "the same
+    order, not 0": running attacks still happen, as the row asked. It doesn't answer Q-044's question (how common they should be).
+- **Rejections / errors:** `BotDebug "stats"` had no rejection counter at all after 31 rallies (97 jumps, 40 spikes, 40 sets, 30 dives,
+  6 blocks, 9 Stillpoint picks, all accepted); no script errors in the console. `missReachable` 3 / `missUnreachable` 20.
+- **Seen, not new:** remote Spike catch-ups of 7–15 studs "drawn 0.000 s behind" on some attacks in spectate (the known R-072 / catch-up
+  path); many kills still land at the short pin corners (±14.3, ±29), the T-090 part 9 heat-map pattern.
+- **Not done:** no screen capture of a running take-off (the row's "look" is read from the take-off / contact data, not from video).
+- **Checks:** no `src/` change, so no code checks were needed and none were run.
+- **Next for A:** T-111 part 2b once C lands `HitboxEdit` + part 1b. Claim released.
