@@ -10964,7 +10964,7 @@ slightly early, and gameplay doesn't change.
 - **Next for C:** T-108 part 3c (A-087 items 1–2: class-forced drills, Newcombe CI realism guard, cached verdicts) → part 5 → part 6 pilot.
 - Studio: none (offline). Claim released.
 
-### T-108 part 3c — DONE @ 9b12750 (A-087 items 1–2: class-forced drills + the Newcombe realism guard; both guarded drills currently REFUSE → Q-055) (Coder C)
+### T-108 part 3c — DONE @ 6a25a6f (9b12750 before a coordination-only rebase, same src / tests / tools tree; A-087 items 1–2: class-forced drills + the Newcombe realism guard; both guarded drills currently REFUSE → Q-055) (Coder C)
 - **Item 1, class drills** (`tests/Drills.luau`, `tests/MatchSim.luau` serverSpike hook, allowed by T-108): pinLine / pinCross / deepCorner
   now force the **class**, not a cell. `DrillAttack.inClass` (set by Drills.build for `Drills.GUARDED`): at the forced pin attack the sim scans
   the hitter's own `BotBrain.targets` list (its ranking, the same `BotBrain.defenders` view; it skips covered paths like attackAim, unless
