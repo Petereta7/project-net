@@ -10747,3 +10747,59 @@ slightly early, and gameplay doesn't change.
 - **Checks:** `lune run tools/check_all` → `PASS: all 5 checks (332 s)`. test_all `PASS 1359 passed = the plain count` (fast 1318, slow 12 + 14 + 15). rojo ok. Fingerprint 0e3c0a959793.
 - **Studio:** none (the spec says no Studio row).
 - **Next for A:** R-101's 20-serve Studio row once B lands it. Claim released.
+
+### R-102 FIXED @ 60cb19d (2746c5f before the rebase onto A's R-095; check_all re-run on the rebased tree; bot_tune champion on a fixed validation set; + X-010 results @ 978ca86) (Coder C)
+- **Bot files untouched.** Only `tests/BotTune.luau`, its spec and `tools/bot_tune.luau` changed. Old saved states load: a state without
+  `validate` gets the defaults.
+- **Built as specified:**
+  1. Run file `validate` (default 2 × perDrill) and `validateEvery` (default 2); bad values are refused. `BotTune.validationInstances`
+     uses seed + `VALIDATION_SALT` 2000003, with the same fps / phase cycle and the same list every time.
+  2. Pool: each generation adds its best qualified, not banned training candidate (with its per-drill training gains) **and the CMA-ES mean
+     after tell** (`BotParams.fromUnit(es.mean)`, kind "mean", no training fitness).
+  3. `BotTune.validatePool` runs at g % validateEvery == 0 and at g == generations. It plays the pool's sets that weren't validated before
+     (deduped by encoded set) on the validation set. The defaults' validation eval is played once, in the first batch, and kept
+     (`st.valBase`). It uses the same disqualify rules plus the guard, then clears the pool.
+  4. Champion = the best validation fitness of a qualified, not banned set; a tie keeps the earlier one. `trainFitness`, the per-drill
+     validation `gains` and `trainGains` ride along. The full-match gate / ban / revert to `passed` work as before. History lines add
+     `validated` / `champion validation`.
+  5. Report: per drill, training / validation / held-out (n, 95 % CI). Then `held-out gain CI excludes 0: yes / no`, where the weighted
+     gain's CI comes from the per-drill SEs, weights w / Σw, z 1.96 (`HeldOut.lo / hi / excludes0`). "no" prints "not a candidate for
+     adoption". `champion.json` now carries `fitnessIs: validation gain`, `trainFitness`, and after a report `heldOutGain`, `heldOutCI`,
+     `heldOutCIExcludes0` and `adoption`. It reads "a candidate" only for excludes 0 + gain > 0 + not disqualified.
+  6. `pool` / `validated` / `valBase` go through toData / fromData exactly and into the hash.
+- **Rows (+4 fast, BotTune 19/19):**
+  - the run-file defaults and refusals;
+  - (a) the null runner on the pilot shape (3 params, λ 7, 8 generations, 2 × 6 training, 2 × 12 validation). The old rule's max training
+    fitness is 0.333 (≥ 0.2, the documented bias row). The validated champion is +0.208, within 2 SE (0.244), and the held-out verdict is
+    "no" (−0.025 [−0.202, +0.152]). Plus a 10-seed check: mean validated < mean old − 0.1, |mean held-out| < 0.05;
+  - (c) validation instances are deterministic and on their own seed, disjoint from every training generation, held-out and match (incl.
+    held-out matches). A spy evalMany sees exactly that list at gens 2 / 4 / 6, and the defaults played it once;
+  - (d) a resume after generation 1 of a validateEvery-2 run (pool waiting, no champion yet) gives the same hash and champion as
+    uninterrupted. Validated records change the hash.
+  - (b) the synthetic-optimum row is unchanged and passes (ReadTemperature ±0.03).
+- **Mutation (fails, restored):** with the champion back to the max training fitness (validation doesn't crown), the null-runner row and
+  the resume row fail.
+- **One thing to know (30 null seeds, pilot shape, a true null):**
+
+  | measure | mean |
+  |---|---|
+  | old rule (max training fitness) | +0.369 |
+  | validated champion | +0.189 |
+  | its held-out gain | +0.008 |
+
+  The validated max of ~16 sets on one shared validation set **still leans high**, about 1.5 SE. It's within 2 SE on 20 / 30 seeds. The
+  held-out verdict is "no" on 26 / 30 seeds; the 4 "yes" are the normal-z CI on n 20 of 0 / ±1 diffs. So the validation number halves the
+  bias but isn't unbiased; **the held-out verdict is the number to adopt on.** If you want the champion's own number unbiased too, a
+  bigger `validate` shrinks it as 1/√n. Or the report could also print the validation max's expected null bias. Tell me if you want
+  either. Row (a) uses seed 3 as the spec's single-seed row; the 10-seed part makes it not rest on that seed.
+  - An aside: my first null runner had a 0.6 base rate, so the flips had a true mean of −0.06. Fixed to 0.5 before the numbers above.
+- **Cost (smoke.json, 10 workers, 2 generations):** wall 11 s → 15 s. Gen 2 went 3.8 → 8.2 s: the first validation plays 4 sets + the
+  defaults × 24 drills. Run hash 095d3f3e. A 1-generation run on 3 workers then `--resume --generations 1` on 10 gives the same 095d3f3e.
+- **Checks** (`lune run tools/check_all` at 2746c5f's tree): stylua ok, selene 0 / 0 / 0, analyze ok (only the old PlaceOwner deprecation
+  note), `test_all: PASS 1357 passed = the plain count`, rojo ok, **PASS all 5**. Fingerprint a56c23611ded.
+- **X-010** (RUN_RESULTS, offline): the feint's post-tape drop **is reachable and planned offline** in all 6 cases (z −9 / 0 / 9 × dz ±1.5).
+  `receiveIntercept` handed the deflected path at the tape time plans it with ~0.2 s slack, and missAudit calls it reachable. So A's
+  0 / 18 in Studio comes from the path feed after a tape, not the intercept. My guess is lane B (the planner re-plan on the tape's new
+  trajectory) plus an A Studio row; I didn't check it, since it's outside lane C.
+- **Next for C:** the Q-052 VisibleStateGuard move (per CURRENT ORDER) → part 3c → part 5 → part 6 pilot.
+- Studio: none (offline). Claim released.
