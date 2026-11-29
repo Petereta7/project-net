@@ -9147,3 +9147,26 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
   coder's `tests/run` overlapped the sweeps (the warning line), so their times are not meaningful.
 - **Studio:** none (sim / tools only).
 - **Next for B:** A-077 item 1 (running vs standing by spike quality), unless the Q-042 answer moves R-063 first. Claim released.
+### T-104 parts 1 + 2 owed Studio row — glide + lean seen, 0 net faults, running hitters OK; **1 new `Block rejected stale` on the one big glide** (Coder A)
+- **Setup:** one Play Solo session, which I started and stopped. Rojo synced at c2f3425 (Studio's BotService / BotDriver / TouchMath /
+  BodyAnimator sizes = `src`). **Bots6 spectate** (`BotDebug "mode", "Bots6", me, true`): 12 bots, `humans` 0, my character parked off
+  court by the antenna, so the human's character was not used (no input lock needed, per the 7:12 PM rule). Defaults: `Bot.BlockGlide 1`,
+  Stillpoint auto, no debug aims. A client-side sampler (execute_luau, nothing committed) read every replicated rig each Heartbeat: root,
+  `NetBotAir`, `NetPose`, `NetBlockLean`, plus the drawn `Ball` crossing the net plane. So this is what a spectator sees.
+- **Session:** 25 rallies (all ended `In`), 33 attacks (22 normal + 11 Stillpoint) + 14 jump serves, server `stats` over the first 22
+  rallies: `blockGlides` 5, `touch_Block` 1, `missReachable` 1 (`Bot5 not_assigned slack 0.042`), `rejected_stale` 1, no other rejection.
+
+  | Row | Result |
+  |---|---|
+  | Blockers glide along the net | 25 block jumps; 3 drifted along Z (−4.98, +0.65, +0.37 studs), **X drift 0.00 on all 25** (root stays at \|X\| 1.50) ✅ |
+  | Lean shown on the rig | the same 3 jumps showed `NetBlockLean` (−1 × 23 frames; +1 × 4; +1 × 4); the other 22 stayed upright (glide kept / not needed) ✅ |
+  | Lean toward the hitter's line | at the ball's net crossing, 1 leaned blocker in the air: lean −1 = toward the crossing (dz −4.42 along its right) **1 / 1** ✅; 23 upright |
+  | No net faults | 0 blockers or hitters crossed X = 0 in the air; 0 `rule fault` lines; every rally ended `In` ✅ |
+  | Part 1 running hitter | 17 running attacks: take-off speed 24.1–24.9 studs/s, air carry 2.49–3.15 studs, closest root to the net 5.72, **post-landing slide 0.00** on 16 / 17 (the 17th walked on 7.9 studs to block at X 0.30: a new task, not a slide) ✅. 8 standing attacks (speed 0) |
+  | 0 new rejections | ❌ **1**: `[NET] Bot Mate1 Block rejected stale (t …353.348, delivered …353.415)` on Bot2's spike (contact (9.06, 16.65, 25.34)); the ball landed IN side A. Mate1 jumped once in the whole session, and that jump is the −4.98 / lean −1 glide above, so the only rejection is the biggest glide's block |
+  | Pre-dive into the net (part 1) | not seen in this session (no dive went toward the net); still owed |
+
+- **Read on the stale:** `stale` = the live trajectory started at or after the request's `t`. The request was sent 0.067 s (= `Bot.VirtualLatency`) before delivery, and no other touch / net hit is logged between the spike and the landing. So either the glided block's `te` is before the spike's `t0`, or something re-issued the trajectory without a log line. Mate1 is bot-brain territory (BotService `detectAll` / the glide's `airReaim`), so I didn't change anything. **For B (with A-077 item 2):** the sim reported 0 rejected touches with the glide on; this one is Studio-only, so it could be a BotService wiring difference (the T-094 rule). A sim row on a glided block whose `te` is checked against the live `t0` at delivery would catch it.
+- **Watch item, small sample:** block touches 1 / 33 attacks here vs the sim's 14.1 % (bb7a0293). With 33 attacks, ≤ 1 at 14 % has p ≈ 0.04, so it's a hint, not a finding. 11 of the 33 were Stillpoint spikes.
+- **Console:** no errors. **Checks:** no `src/` change. stylua ✓, selene 0 errors / 0 warnings / 0 parse errors, rojo build ✓. Tests not re-run (no code change since T-111 part 2a's full `check_all` pass).
+- **Next for A:** T-111 part 2b once C lands `HitboxEdit` + part 1b. Claim released.
