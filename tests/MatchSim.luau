@@ -161,6 +161,38 @@ export type Options = {
 
 export type Stats = { [string]: number }
 
+-- T-108 part 3b: drills (tests/Drills.luau builds them; MatchSim.drill plays one).
+-- A lead touch: committed through the server's own `commit` at the drill's start, in order (Rules, the recount, the
+-- audit, Zone and the serve memory see it like any accepted touch). The last lead touch's path is the live ball.
+export type DrillLead = {
+	bot: number,
+	kind: string, -- the ball kind ("Receive", "Serve", "Spike" for a jump serve, ...)
+	rule: string, -- the Rules kind ("Receive", "Serve", ...)
+	contact: Vector3,
+	v0: Vector3,
+	feel: string, -- BallSim.feelFor kind of the path (the ball physics it flies with)
+}
+-- The drill's forced attack, for one team: its first attack after the start lands at targetFor(contact) (the spike's
+-- direction = TouchMath.buildSpikeTo at the real launch speed; `feint` = a TouchMath.buildFeint toward it). nil from
+-- targetFor (e.g. a middle attack in a pin drill) or an unreachable target = the bot's own aim (forced = false).
+export type DrillAttack = {
+	team: string,
+	targetFor: (contact: Vector3) -> Vector3?,
+	feint: boolean?,
+	used: boolean?,
+	forced: boolean?, -- set when the attack happens: true = the drill's target was used
+}
+export type DrillHooks = { attack: DrillAttack? }
+export type DrillStart = {
+	key: number, -- the CRN key (MatchSim.reseed): the same key = the same draws
+	serving: string, -- the team that served this rally (its rotation / formation: BotBrain.startSpots)
+	rotation: { A: number, B: number }?, -- each team's last server (lineup slot in position 1; nil = as the sim has it)
+	place: { [number]: Vector3 }?, -- bot id -> root (overrides the start spot)
+	lead: { DrillLead },
+	attack: DrillAttack?,
+	stop: ((sim: Sim) -> boolean)?, -- the end rule, read after every frame (nil = the point ends it)
+}
+
 local function other(team: string): string
 	return if team == "A" then "B" else "A"
 end
@@ -423,6 +455,7 @@ export type Sim = {
 	audit: Audit?, -- T-094: the receiving team's view of the live ball since the last accepted touch (recording only)
 	onEvent: ((line: string, index: number) -> ())?, -- T-084: called per event (the replay stops at a mismatch)
 	onFrame: ((sim: Sim) -> ())?, -- T-086: called at the end of every frame (ReplayTrack fidelity test)
+	drill: DrillHooks?, -- T-108 part 3b: the forced attack of the running drill (nil = a normal rally)
 }
 
 local function bump(sim: Sim, key: string, n: number?)
@@ -1376,9 +1409,46 @@ local function serverSpike(sim: Sim, b: Bot, t: number, gPrev: number): string
 			BotBrain.defenders(view(sim), other(b.team), BotBrain.reaction(level(sim))),
 			if sim.opts.aimIgnoresBlock then nil else covered
 		)
-	local traj = TouchMath.buildSpike(ball.traj, t, aim, charge, power)
+	-- T-108 part 3b: a drill's forced attack (this team's first attack after the start; the bot's own aim above still
+	-- draws, so every stream stays where it would be).
+	local drill = sim.drill
+	local forced = if drill
+			and not isServe
+			and drill.attack
+			and drill.attack.team == b.team
+			and not drill.attack.used
+		then drill.attack
+		else nil
+	local kind = "Spike"
+	local traj: Trajectory
+	local target = if forced then forced.targetFor(contact) else nil
+	if forced then
+		forced.used, forced.forced = true, false
+	end
+	if forced and target and forced.feint then
+		forced.forced = true
+		kind = "Feint"
+		local tops = {}
+		for _, o in sim.bots do
+			local air = o.air
+			if o.team ~= b.team and air and o.blockHeld then
+				local lean = BotDriver.airLean(air, t - air.t0)
+				table.insert(tops, TouchMath.blockTopY(rootCF(o.pos, o.facing), zoneMult(o, t).hitbox, lean))
+			end
+		end
+		traj = TouchMath.buildFeint(ball.traj, t, root.LookVector, target - contact, tops)
+	else
+		if forced and target then
+			local path = TouchMath.buildSpikeTo(contact, target, speedPower, b.side)
+			if path then
+				forced.forced = true
+				aim = path.v0.Unit
+			end
+		end
+		traj = TouchMath.buildSpike(ball.traj, t, aim, charge, power)
+	end
 	local peak = sim.peak
-	local result = commit(sim, b, traj, "Spike", if isServe then "Serve" else "Spike")
+	local result = commit(sim, b, traj, kind, if isServe then "Serve" else "Spike")
 	if result == "ok" and not isServe and sim.events then
 		emitDigReach(sim, b, traj, t, if peak and peak.version == ball.version then peak else nil)
 		emitAttack(sim, b, traj, t)
@@ -1389,7 +1459,7 @@ local function serverSpike(sim: Sim, b: Bot, t: number, gPrev: number): string
 	local l = latency(sim)
 	if result == "ok" and not isServe and live and l > 0 then
 		live.visibleAt = t + l
-		live.resolve = { hitter = b, kind = "Spike", from = t, untilT = BlockResolve.windowEnd(traj, t + l) }
+		live.resolve = { hitter = b, kind = kind, from = t, untilT = BlockResolve.windowEnd(traj, t + l) }
 		local to = math.min(sim.game, live.resolve.untilT)
 		if not resolveSpike(sim, t, to, gPrev) and sim.ball == live then
 			live.resolve.from = to
@@ -2807,10 +2877,11 @@ function MatchSim.frame(sim: Sim)
 	end
 end
 
--- Plays one rally (serve to point). Returns the winner.
-function MatchSim.rally(sim: Sim): string
+-- The rally's reset (MatchSim.rally and MatchSim.drill): CRN streams for `key`, the rally / recount state for `serving`,
+-- and every bot at its start spot, standing still, facing the net, with a base task. No draws on the shared rng.
+local function resetRally(sim: Sim, key: number, serving: string, place: { [number]: Vector3 }?)
 	sim.rallyNo += 1
-	MatchSim.reseed(sim, sim.rallyNo) -- T-108 part 2 (no-op with CRN off)
+	MatchSim.reseed(sim, key) -- T-108 part 2 (no-op with CRN off)
 	sim.ended = nil
 	sim.ball = nil
 	sim.pick = nil
@@ -2821,7 +2892,6 @@ function MatchSim.rally(sim: Sim): string
 	sim.lastTouch = nil
 	sim.lastSide = 0
 	sim.log = {}
-	local serving = sim.servingTeam
 	sim.rally = Rules.newRally(serving :: any)
 	sim.recount =
 		{ team = nil, count = 0, last = nil, lastBlock = false, serving = serving, serveLive = false }
@@ -2841,7 +2911,7 @@ function MatchSim.rally(sim: Sim): string
 		end
 	end
 	for _, b in sim.bots do
-		local pos = start[b.id]
+		local pos = if place and place[b.id] then place[b.id] else start[b.id]
 		b.pos, b.prevPos, b.vel = pos, pos, Vector3.zero
 		b.facing = BotBrain.netFacing(b.side)
 		b.air, b.dive, b.chargeFrom, b.spikeFrom, b.press = nil, nil, nil, nil, nil
@@ -2849,6 +2919,13 @@ function MatchSim.rally(sim: Sim): string
 		b.lastGroundedX = pos.X
 		b.task = { kind = "base", goal = pos, goalAt = sim.game, facing = b.facing }
 	end
+end
+
+-- Plays one rally (serve to point). Returns the winner.
+function MatchSim.rally(sim: Sim): string
+	local serving = sim.servingTeam
+	resetRally(sim, sim.rallyNo + 1, serving, nil)
+	local n = sim.opts.teamSize
 	local server: Bot? = nil
 	for _, b in sim.bots do
 		if b.team == serving and b.slot == sim.serverIdx[serving] then
@@ -2902,6 +2979,49 @@ function MatchSim.rally(sim: Sim): string
 		Stamina.tick(b.stamina, pause, sim.game, false)
 	end
 	return sim.ended :: string
+end
+
+-- T-108 part 3b: plays a drill from its constructed start (tests/Drills.luau): the rally reset for `start.serving`
+-- (bots at their start spots, `start.place` on top), the lead touches committed in order at the start time, the forced
+-- attack hook, then frames until the point ends or `start.stop` says so. No point-scored pause, no serve clock.
+-- Returns the winner (nil = stopped by the end rule before a point).
+function MatchSim.drill(sim: Sim, start: DrillStart): string?
+	assert(start.serving == "A" or start.serving == "B", "MatchSim.drill: serving must be A / B")
+	assert(#start.lead > 0, "MatchSim.drill: at least one lead touch (the live ball)")
+	sim.servingTeam = start.serving
+	local rotation = start.rotation
+	if rotation then
+		for _, team in { "A", "B" } do
+			local slot = (rotation :: any)[team]
+			assert(
+				slot >= 1 and slot <= sim.opts.teamSize and slot % 1 == 0,
+				`MatchSim.drill: rotation {team} {slot}`
+			)
+			sim.serverIdx[team] = slot
+		end
+	end
+	resetRally(sim, start.key, start.serving, start.place)
+	sim.drill = { attack = start.attack }
+	emit(sim, "rally", { n = sim.rallyNo, serving = start.serving, drill = start.key })
+	for _, lead in start.lead do
+		local b = sim.byId[lead.bot]
+		assert(b, `MatchSim.drill: no bot {lead.bot}`)
+		local g, k = BallSim.feelFor(lead.feel :: any)
+		local traj = Trajectory.new(lead.contact, lead.v0, sim.game, nil, g, k)
+		if commit(sim, b, traj, lead.kind, lead.rule) ~= "ok" then
+			break -- a lead the Rules refuse ends the drill as that fault (a bad drill; Drills' rows catch it)
+		end
+	end
+	log(sim, `drill {start.key}: {start.serving} served, {#start.lead} lead touches`)
+	local stop = start.stop
+	while not sim.ended do
+		MatchSim.frame(sim)
+		if stop and not sim.ended and stop(sim) then
+			break
+		end
+	end
+	sim.drill = nil
+	return sim.ended
 end
 
 -- Runs `rallies` rallies; returns the stats.

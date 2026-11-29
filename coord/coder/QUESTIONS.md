@@ -791,3 +791,29 @@
   one-frame shoulder out-and-back in the block flight (7° at 60 fps, 13° at 144). Matching BodyAnimator removes it. But then
   Flight.spec's "no still joint" row fails on the block flight ("Waist still 3 frames at 0.1"), which is probably what the game really
   does. I left FlightSim as it was. Proposed: a small lane A item to align the harness and look at that Waist hold in Studio.
+
+### Q-051 — T-108 part 3b: the realism guard refuses every forced-shot drill; is that right? (Coder C, 2026-11-29)
+- **Measured** at the part 3b tree with `lune run tools/drill realism=10 rallies=25 n=20` (10 full 6v6 matches, CRN, no Stillpoint, vs 20
+  drills each). Rates are kill / blocked / dug, in %:
+
+  | shot | full matches | drill (forced) |
+  |---|---|---|
+  | pinLine (n 110) | 92 / 7 / 1 | 40 / 55 / 5 |
+  | pinCross (n 195) | 22 / 2 / 76 | 0 / 0 / 100 |
+  | deepCorner (n 8) | 75 / 0 / 25 | 0 / 0 / 100 |
+  | tip | bots never feint (n 0) | 20 / 0 / 80 |
+
+- **Why (my read):** it's selection bias, not a broken drill. In a match the hitter shoots a class *because* `BotBrain.attackAim` found
+  that lane open: it skips covered paths, and its margin is the distance to the nearest defender. So "a line shot in a match" mostly
+  means "the line was open", and it kills 92 %. A drill forces the line whatever the block does, so 55 % get blocked. Matching shot
+  class alone doesn't make the two the same situation.
+- **Proposed (pick one):**
+  1. **(recommended)** Make the drill force the class, not the cell. At the contact, the attack draws from the bot's own
+     `BotBrain.targets` list, filtered to cells of the drill's class (`Drills.shotOf`), with the usual covered-path skip. If no cell of
+     that class is open, the run is void. This is a MatchSim-only change: it reads `BotBrain.targets` and doesn't edit it. The guard
+     then compares like with like, and the void share tells how often the defence takes the class away. Part 3c builds it.
+  2. Keep forced cells as "the defence's worst case" drills, with no realism guard for them. Match a guard only on `outOfSystem`,
+     which forces nothing.
+  3. Match the situations on more state (blockers up at contact, defender spots). That's harder, and it still has the bias.
+- Until this is answered, part 3c (the guard rows: ±5 points per drill type, refuse what doesn't match) waits. Everything else in part 3b
+  is in.
