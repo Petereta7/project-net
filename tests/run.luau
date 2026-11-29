@@ -5,6 +5,8 @@
 --     lune run tests/run --slow           only the tests marked slow (CI's second, parallel job)
 --     lune run tests/run --times          also print each test's time, the per-file times and the 10 slowest tests
 --     lune run tests/run --shard 2/3      only every 3rd selected test, starting with the 2nd (CI splits the slow tier)
+--     lune run tests/run --count          load every spec, print how many tests are registered, run none (A-066's
+--                                         coverage check in tools/test_all)
 --     lune run tests/run <substring>      only the spec files whose name contains it (works with every flag)
 --
 -- Discovers every `tests/*.spec.luau`, runs it, prints PASS/FAIL per test and exits 1 on any failure.
@@ -42,6 +44,7 @@ type Spec = ((name: string, fn: TestFn, opts: TestOpts?) -> ()) -> ()
 -- Flags go anywhere in the args; the first non-flag arg is the file-name substring filter.
 local tier: "all" | "fast" | "slow" = "all"
 local showTimes = false
+local countOnly = false
 local only: string? = nil
 local shardK, shardN = 1, 1
 local args = process.args
@@ -64,8 +67,10 @@ while ai <= #args do
 		tier = want
 	elseif arg == "--times" then
 		showTimes = true
+	elseif arg == "--count" then
+		countOnly = true
 	elseif string.sub(arg, 1, 2) == "--" then
-		error(`unknown flag {arg} (known: --fast, --slow, --shard k/n, --times)`)
+		error(`unknown flag {arg} (known: --fast, --slow, --shard k/n, --times, --count)`)
 	elseif only == nil then
 		only = arg
 	end
@@ -85,6 +90,7 @@ end
 table.sort(specFiles)
 
 local passed, failed, skipped = 0, 0, 0
+local registered = 0 -- every test the spec files register, in every tier (--count prints it)
 local selected = 0 -- tests in the tier so far, across files: the shard index
 local failures: { string } = {}
 -- os.clock is Luau's monotonic high-resolution timer (wall time, not CPU time), so these times move with machine load.
@@ -100,7 +106,9 @@ end
 
 for _, file in specFiles do
 	local moduleName = string.sub(file, 1, -6) -- strip ".luau"
-	print(`\n{file}`)
+	if not countOnly then
+		print(`\n{file}`)
+	end
 	local fileStart = os.clock()
 
 	local tests: { { name: string, fn: TestFn, slow: boolean } } = {}
@@ -115,6 +123,11 @@ for _, file in specFiles do
 	end)
 	if not loadOk then
 		fail(`{file}: failed to load: {loadErr}`, `  FAIL  (load) {loadErr}`)
+		continue
+	end
+
+	registered += #tests
+	if countOnly then
 		continue
 	end
 
@@ -157,6 +170,25 @@ for _, file in specFiles do
 		end
 	end
 	table.insert(fileTimes, { file = file, secs = os.clock() - fileStart, ran = ran, slow = slowCount })
+end
+
+if countOnly then
+	print(
+		string.format(
+			"\n[tests] %d spec file(s), %d registered, %d failed to load",
+			#specFiles,
+			registered,
+			failed
+		)
+	)
+	if failed > 0 then
+		print("\nFailures:")
+		for _, line in failures do
+			print(`  - {line}`)
+		end
+		process.exit(1)
+	end
+	process.exit(0)
 end
 
 local total = os.clock() - runStart
