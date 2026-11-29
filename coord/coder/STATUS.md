@@ -11166,3 +11166,30 @@ slightly early, and gameplay doesn't change.
 - **Checks:** stylua (src tests + tools/sim_sweep) ok, selene 0 / 0 / 0, `lune run tests/run` 1396 passed / 0 failed (786 s); `tools/check_all` PASS all 5 (fingerprint b56e3ba90b8e), rojo build ok.
 - **Re-run on the rebased tree:** check_all FAIL only on the MatchLog.spec cost guard (30.70 ms / event vs < 30, with 3 Coders running on the PC); `lune run tests/run MatchLog` alone passed 13 / 13. Timing load, not this change (no src touched).
 - Studio: none (offline tool). Claim released.
+
+### R-101 owed Studio row (Bots6 spectate, 25 serves, root-frame probe) — DONE: 19 / 25 first touches in front of the body (76 %, row asks >= 70 %), 25 / 25 passes reach the setter, 0 rejections; no code change (Coder A)
+- **Setup:** one Play Solo session, started and stopped by me. Studio idle in Edit before it; Rojo running and synced (Studio's Config has
+  `ReceiveFrontBias`, BotBrain has the front wait and `TapeRead`), HEAD 980da19 (B's R-101 5ede0a9 + my R-104). **Bots6 spectate**
+  (`BotDebug "mode", "Bots6", <UserId>, true`), autoserve on, defaults otherwise (header: difficulty 0.6, configHash f83047fe). My character
+  was parked off court at (0, 3, −40) and never used, so no input lock was needed. 25 rallies (17–8 at the stop).
+- **Method (nothing committed):** the same probe as the R-063 fix 1 look: a Server Heartbeat poll of `RecorderDump "count"`, and on the frame
+  a new log line appeared, a snapshot of every `NetBots` rig's root CFrame. Each serve's first opposing `touch` (contact = the accepted
+  trajectory's p0) was put in that receiver's root frame (side = +right, fwd = +facing, up). Next touch = the following `touch` event.
+- **Result (25 serves; first touch 25 Receive; 0 aces, 0 serve errors):**
+
+  | where on the receiver (root frame) | count | side | up | fwd |
+  |---|---|---|---|---|
+  | front, centre of the slab | 8 | 1.1…2.0 | 1.05…1.3 | +1.15…+1.3 |
+  | front, at the box side edge (stretched) | 11 | ±4.4…5.35 | −0.2…1.5 | +0.5…+2.2 |
+  | behind, high back half (the old R-101 picture) | 6 | −5.35…+2.2 | 2.1…2.85 | −0.6…−1.8 |
+
+  **fwd ≥ 0: 19 / 25 = 76 %** (R-063 fix 1 look was 3 / 22 = 14 %). The front contacts are also low (up ≈ 1, the platform), where the old
+  ones were at head height (2.6–2.8). **Passes reach the setter 25 / 25** (every second touch a `Set` by the receiving team's setter: Bot1 /
+  Mate1). **0 rejected touches** (log: 129 touches, all `accepted`; this session's Studio log has 0 `rejected` lines), 0 script errors or
+  warnings (only Studio's own FLog / HTTP 403 lines and the known `rbxassetid://203785492`). `BotDebug "stats"`: missReachable 1,
+  missUnreachable 20, missAuditTape 4.
+- **Note for the Architect (R-101 / A-091, lane B, not my files):** all 6 behind-body touches are side **B** receivers (6 / 17 behind), side A
+  had 0 / 8. Small n, so it may be chance (I did not split by serve type in this run), but if B
+  re-measures for A-091 the offline split by side / serve type would show whether the front wait gives up on fast jump serves.
+- **Checks:** no `src/` / `tests/` change, so no code checks were needed (only `coord/` files changed).
+- **Next for A:** wait for the Architect's review of A-088 item 1; any new owed Studio row. Claim released.
