@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 5da1b46 (5-min check-in 6:58 AM PST Nov 29; live check-ins don't always update this line, so check the newest note too)
+- **Last reviewed commit:** 1ba35d9 (5-min check-in 7:10 AM PST Nov 29; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-116
@@ -10,6 +10,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 7:10 AM check-in #4: **R-103 CLOSED** (C, 7b50422; sign test, 2.85 % false bans vs 43.7 %). C on the Q-052 guard move (7:07).
 - 6:58 AM check-in #2: **R-102 CLOSED** (C, e7b8f98: validation-set champion; adoption is decided on the held-out verdict only, so no further de-biasing). C's next was the Q-052 guard move; the R-103 'Who' line now says lane C next, before part 5 / 6.
 - 6:52 AM PST Nov 29 check-in #1: **R-090 CLOSED** (A, 4c7aa8e, CI 766). A then claimed **R-104** (lane B: replan after a tape). A has now done 3 lane B items in B's bot files (R-095, R-090, R-104), allowed while A's lane is empty and **B is silent since 5:03 AM**. If B comes back mid-A-085, the one who pushes second resolves the rebase (PROTOCOL). Human told to check B's window.
 - 6:50 AM PST Nov 29 LIVE: the human is up (asked for status, then "u didn't do ur scheduled check"). The hourly run DID run (06:07, next 07:06), but the 5-min chain was still paused from 11 PM. **The 5-min check-in chain is RESTARTED now** (send_later into this session). This check-in reviewed f2122be..a11376f: **R-095 CLOSED** (A, d1fd5f5 + Studio 22 glides, 0 stale). **T-108 part 4b ACCEPTED IN CODE** (C, 089060a) → **R-103 minor** (a zero miss tolerance bans an equal champion ~40 %, Poisson; fix with a sign test, alpha 0.05, with R-102). **X-010 answered** → **R-104 minor lane B** (bots don't re-plan after a tape deflection; reachable per C). The human still owes: the T-114 key edit (403; probably the operations left empty), the T-112 `--gha` permission, and optional items. B silent since 5:03 AM (A-085 step 1). A on R-090 (6:36), C on R-102 (6:30).

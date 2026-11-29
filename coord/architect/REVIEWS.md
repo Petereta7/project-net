@@ -18,7 +18,7 @@
   - A simulation row: 2000 draws of equal Poisson(5) pairs → ban rate ≤ 0.05.
   - A mutation: the old `>` rule fails the simulation row.
 - **Who:** lane C, **next** (R-102 closed 6:58 AM), before part 5 / part 6 (the pilot): a ban is permanent, so the gate has to be right first.
-- **Status:** OPEN.
+- **Status:** CLOSED (7:10 AM PST Nov 29). Fixed by Coder C @ 7b50422 (BotTune fast re-run here, passes). `missesP` is computed in logs, and the recurrence C(n, k+1) = C(n, k)(n − k)/(k + 1) was checked by hand. Every hand p-value matches. The simulation bans 2.85 % of equal Poisson(5) pairs, against 43.7 % under the old rule. `missTolerance` is refused with a pointer to `missAlpha`. Invariants and rejects stay strict..
 
 ### R-104 — minor (X-010 result @ 978ca86, 6:50 AM PST Nov 29; my X-010 rule: "reachable but not planned → an R for lane B") — bots don't play a ball after it deflects off the tape
 - **Evidence:**
