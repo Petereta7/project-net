@@ -97,15 +97,16 @@ local RIGS: { [string]: RigDef } = {
 RigFK.HIP_HEIGHT = RIGS.Classic.hipHeight
 
 -- The rig (part CFrames + sizes) and the world joint positions for `pose`, clamped to §8 as BodyAnimator writes it
--- (`cocking` = the spike's shoulder exception). The HumanoidRootPart stands upright at the origin facing -Z, feet on
--- Y 0. `rigName` picks the rig (default Classic).
+-- (`cocking` = the spike's shoulder exception, `kickHip` = A-068's dive kick-hip exception, PoseMath.diveKickHip). The
+-- HumanoidRootPart stands upright at the origin facing -Z, feet on Y 0. `rigName` picks the rig (default Classic).
 function RigFK.fk(
 	pose: PoseMath.Pose,
 	cocking: boolean?,
-	rigName: RigName?
+	rigName: RigName?,
+	kickHip: string?
 ): (PoseMetrics.Rig, { [string]: Vector3 })
 	local def = RIGS[rigName or "Classic"]
-	pose = PoseMath.clampPose(pose, cocking)
+	pose = PoseMath.clampPose(pose, cocking, kickHip)
 	local cfs: { [string]: CFrame } = { HumanoidRootPart = CFrame.new(0, def.hipHeight + def.rootHalf, 0) }
 	local joints: { [string]: Vector3 } = {}
 	for _, j in def.joints do

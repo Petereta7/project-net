@@ -9,6 +9,18 @@ local function dirOf(cf: CFrame, v: Vector3): Vector3
 	return cf:VectorToWorldSpace(v)
 end
 
+-- A-068: a dive key played inside the kick-hip window (KickRise .. recovery start) gets the kick-hip exception, as
+-- BodyAnimator clamps it; every other pose gets nil.
+local function diveKick(name: string, mirror: boolean): string?
+	local total = Config.Dive.Duration + Config.Dive.Recovery
+	for _, k in PoseMath.diveKeys(total, Config.Anim.DivePhases) do
+		if k.pose == name then
+			return PoseMath.diveKickHip(k.t, total, Config.Anim.DivePhases, mirror)
+		end
+	end
+	return nil
+end
+
 return function(test)
 	test("lerpPose endpoints and midpoint (missing joint = 0, offsets too)", function()
 		local a = { Waist = { pitch = -20 }, Root = { offset = Vector3.new(0, -0.4, 0) } }
@@ -216,7 +228,7 @@ return function(test)
 				expect.truthy(PoseMath.isJoint(joint), `{name}.{joint}`)
 			end
 			if not deltas[name] then
-				local _, clamped = PoseMath.clampPose(expanded, name == "SpikeCocked")
+				local _, clamped = PoseMath.clampPose(expanded, name == "SpikeCocked", diveKick(name, false))
 				expect.equal(#clamped, 0, `{name} clamped: {table.concat(clamped, ",")}`)
 			end
 			count += 1
@@ -535,8 +547,8 @@ return function(test)
 			}
 		do
 			local pose = PoseMath.expand(Config.Anim.Poses[name])
-			local _, a = PoseMath.clampPose(pose)
-			local _, b = PoseMath.clampPose(PoseMath.mirror(pose))
+			local _, a = PoseMath.clampPose(pose, false, diveKick(name, false))
+			local _, b = PoseMath.clampPose(PoseMath.mirror(pose), false, diveKick(name, true))
 			expect.equal(#a + #b, 0, `{name} clamped`)
 		end
 	end)

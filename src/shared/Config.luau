@@ -1139,7 +1139,7 @@ local Config = {
 			-- stays up through the slide. Chin up, mild arch, no frozen joint (§10.7b). Angles: tests/DiveAngles (world
 			-- segments, ±12 of §10.7c); pitches and Root Y fitted with lune run tools/dive_pancake_fit (lowest part on
 			-- the floor), then Root Y nudged a few hundredths so no frame of the spline dips below -0.05 (lune run tools/dive_fit).
-			-- Q-030: the kick hip sits on the §8 extension clamp (-30) from Land on; the waist arch carries the rest.
+			-- A-068: the kick hip may extend to PoseMath.DIVE_KICK_HIP_EXT_MAX (-55, not §8's -30) from KickRise to the recovery start.
 			DiveLunge = { -- long lunge on the step leg, both arms swing forward
 				Root = { pitch = -73, roll = 3, offset = Vector3.new(0, 0.01, 0) },
 				Waist = { pitch = 4, roll = 3, yaw = 4 },
@@ -1236,7 +1236,7 @@ local Config = {
 				LeftWrist = { pitch = 20 },
 				RightWrist = { pitch = -21 },
 				LeftHip = { pitch = 29.5 },
-				RightHip = { pitch = -30 },
+				RightHip = { pitch = -36 },
 				LeftKnee = { pitch = -35 },
 				RightKnee = { pitch = -18 },
 				LeftAnkle = { pitch = -35 },
@@ -1253,7 +1253,7 @@ local Config = {
 				LeftWrist = { pitch = 10 },
 				RightWrist = { pitch = -53 },
 				LeftHip = { pitch = 26.5 },
-				RightHip = { pitch = -30 },
+				RightHip = { pitch = -52.5 },
 				LeftKnee = { pitch = -65 },
 				RightKnee = { pitch = -10 },
 				LeftAnkle = { pitch = -30 },

@@ -7,6 +7,7 @@
 
 local Config = require("../src/shared/Config") :: any
 local PoseMath = require("../src/shared/PoseMath")
+local PoseMetrics = require("../src/shared/PoseMetrics")
 local DiveAngles = require("./DiveAngles")
 local DiveSample = require("./DiveSample")
 local RigFK = require("./RigFK")
@@ -108,10 +109,6 @@ return function(test)
 		end
 	end)
 
-	-- Q-030: §8 caps hip extension at -30, so the scorpion kick at its peak reaches about -57 on world segments (waist
-	-- arch 34) instead of -79. Until that's answered the row holds the kick to the best the clamp allows.
-	local KICK_AT_CLAMP = { DiveKickPeak = -50 }
-
 	-- The angles of the dive as played (the spline with its lags) at a key's time, measured on the reach side.
 	local function keyAngles(
 		mirror: boolean,
@@ -131,7 +128,8 @@ return function(test)
 				at = k.t
 			end
 		end
-		local _, joints = RigFK.fk(DiveSample.pose(tl, at), nil, DiveSample.RIG)
+		local pose, kickHip = DiveSample.pose(tl, at)
+		local _, joints = RigFK.fk(pose, nil, DiveSample.RIG, kickHip)
 		return DiveAngles.measure(joints, mirror)
 	end
 
@@ -140,20 +138,7 @@ return function(test)
 		pose: string,
 		overrides: { [string]: PoseMath.Pose }?
 	): { string }
-		local a = keyAngles(mirror, pose, overrides)
-		local target = table.clone(DiveAngles.TARGETS[pose]) :: any
-		local clamp = KICK_AT_CLAMP[pose]
-		local out = {}
-		if clamp then
-			if a.kickHip > clamp then
-				table.insert(out, string.format("kickHip %.1f above the clamp bound %g", a.kickHip, clamp))
-			end
-			target.kickHip = a.kickHip
-		end
-		for _, m in DiveAngles.misses(a, target) do
-			table.insert(out, m)
-		end
-		return out
+		return DiveAngles.misses(keyAngles(mirror, pose, overrides), DiveAngles.TARGETS[pose])
 	end
 
 	test(
@@ -209,14 +194,16 @@ return function(test)
 				local tl = DiveSample.timeline(mirror)
 				-- at Contact the reach arm is far more overhead than the support arm; at the kick peak the kick thigh is
 				-- behind the body and the step thigh isn't
-				local _, j = RigFK.fk(DiveSample.pose(tl, PHASES.Contact), nil, DiveSample.RIG)
+				local contact, contactKick = DiveSample.pose(tl, PHASES.Contact)
+				local _, j = RigFK.fk(contact, nil, DiveSample.RIG, contactKick)
 				local onReach = DiveAngles.measure(j, mirror)
 				local onOther = DiveAngles.measure(j, not mirror)
 				expect.truthy(
 					onReach.reachShoulder > onOther.reachShoulder + 60,
 					`{reach} arm reaches ({onReach.reachShoulder} vs {other} {onOther.reachShoulder})`
 				)
-				local _, k = RigFK.fk(DiveSample.pose(tl, PHASES.KickPeak), nil, DiveSample.RIG)
+				local kickPeak, peakKick = DiveSample.pose(tl, PHASES.KickPeak)
+				local _, k = RigFK.fk(kickPeak, nil, DiveSample.RIG, peakKick)
 				local peak = DiveAngles.measure(k, mirror)
 				expect.truthy(peak.kickHip < -40, `{reach} leg kicks ({peak.kickHip})`)
 				expect.truthy(peak.stepHip > -15, `{other} leg steps ({peak.stepHip})`)
@@ -268,6 +255,142 @@ return function(test)
 			for i = math.ceil(PHASES.Lunge * 60), math.floor(recoverAt * 60) do
 				local neck = ((DiveSample.pose(tl, i / 60).Neck or {}).pitch or 0) :: number
 				expect.truthy(neck >= 40, `Neck {neck} at {i / 60}`)
+			end
+		end
+	)
+
+	test(
+		"A-068 diveKickHip: the kick leg only, from KickRise to the recovery start; clampJoint extends that hip only",
+		function()
+			local total = DiveSample.TOTAL
+			local recoverAt = PoseMath.diveRecoverAt(total, PHASES)
+			local function at(t: number, mirror: boolean): string?
+				return PoseMath.diveKickHip(t, total, PHASES, mirror)
+			end
+			expect.equal(at(0, false), nil)
+			expect.equal(at(PHASES.KickRise - 1e-6, false), nil)
+			expect.equal(at(PHASES.KickRise, false), "RightHip")
+			expect.equal(at(PHASES.KickPeak, false), "RightHip")
+			expect.equal(at(PHASES.KickPeak, true), "LeftHip")
+			expect.equal(at(recoverAt - 1e-6, true), "LeftHip")
+			expect.equal(at(recoverAt, false), nil)
+			expect.equal(at(total, false), nil)
+			local deep = { pitch = -70 }
+			local ext = PoseMath.DIVE_KICK_HIP_EXT_MAX
+			expect.equal(PoseMath.clampJoint("RightHip", deep, nil, "RightHip").pitch, ext)
+			expect.equal(PoseMath.clampJoint("RightHip", { pitch = -50 }, nil, "RightHip").pitch, -50)
+			expect.equal(PoseMath.clampJoint("LeftHip", deep, nil, "RightHip").pitch, -30) -- the step hip keeps §8
+			expect.equal(PoseMath.clampJoint("RightHip", deep).pitch, -30) -- no exception without the flag
+			expect.equal(PoseMath.clampJoint("RightKnee", { pitch = -170 }, nil, "RightKnee").pitch, -145) -- hips only
+			expect.equal(PoseMath.clampJoint("RightHip", { pitch = 150 }, nil, "RightHip").pitch, 130) -- flexion unchanged
+			local pose, clamped = PoseMath.clampPose({ RightHip = deep, LeftHip = deep }, false, "LeftHip")
+			expect.equal((pose.LeftHip :: any).pitch, ext)
+			expect.equal((pose.RightHip :: any).pitch, -30)
+			expect.equal(table.concat(clamped, ","), "LeftHip,RightHip")
+		end
+	)
+
+	test(
+		"A-068 mutation: without the kick-hip exception KickPeak misses its kick hip (both sides)",
+		function()
+			for _, mirror in { false, true } do
+				expect.equal(
+					#missesAt(mirror, "DiveKickPeak"),
+					0,
+					`KickPeak with the exception (mirror {mirror})`
+				)
+				DiveSample.kickException = false
+				local ok, m = pcall(missesAt, mirror, "DiveKickPeak")
+				DiveSample.kickException = true
+				expect.truthy(ok, tostring(m))
+				local text = table.concat(m :: { string }, ", ")
+				expect.truthy(
+					string.find(text, "kickHip", 1, true) ~= nil,
+					`no kickHip miss without it: {text}`
+				)
+			end
+		end
+	)
+
+	-- The kick leg's parts vs the trunk and the other leg, every frame from Slide to the recovery start. Jointed pairs
+	-- (kick thigh vs either torso part, the two thighs) overlap at the hip in every pose (the R15 boxes reach past the
+	-- joint: standing 0.57 / 0.21 / 0.10, PoseMetrics.legOverlap), so they count from the standing overlap.
+	local MESH_DEPTH = 0.05
+	local function kickMeshWorst(mirror: boolean, overrides: { [string]: PoseMath.Pose }?): (number, string)
+		for name, p in overrides or {} do
+			DiveSample.overrides[name] = p
+		end
+		local tl = DiveSample.timeline(mirror)
+		for name in overrides or {} do
+			DiveSample.overrides[name] = nil
+		end
+		local K = if mirror then "Left" else "Right"
+		local O = if mirror then "Right" else "Left"
+		local others = { "UpperTorso", "LowerTorso", O .. "UpperLeg", O .. "LowerLeg", O .. "Foot" }
+		local standing = DiveSample.fk(PoseMath.footPlant(PoseMath.expand(Config.Anim.Poses.Ready)))
+		local worst, what = -math.huge, ""
+		local from, to = PHASES.Slide, PoseMath.diveRecoverAt(tl.finish, PHASES)
+		for i = math.ceil(from * 60), math.floor(to * 60) do
+			local t = i / 60
+			local rig = DiveSample.fk(DiveSample.pose(tl, t))
+			for _, a in { "UpperLeg", "LowerLeg", "Foot" } do
+				for _, b in others do
+					local jointed = a == "UpperLeg"
+						and (b == "UpperTorso" or b == "LowerTorso" or b == O .. "UpperLeg")
+					local base = if jointed
+						then math.max(PoseMetrics.boxOverlap(standing[K .. a], standing[b]), 0)
+						else 0
+					local d = PoseMetrics.boxOverlap(rig[K .. a], rig[b]) - base
+					if d > worst then
+						worst, what = d, string.format("%s%s / %s at %.3f", K, a, b, t)
+					end
+				end
+			end
+		end
+		return worst, what
+	end
+
+	test(
+		"A-068 mesh: the high kick leg never goes into the torso or the other leg, Slide to the recovery start",
+		function()
+			for _, mirror in { false, true } do
+				local worst, what = kickMeshWorst(mirror)
+				expect.truthy(
+					worst <= MESH_DEPTH,
+					`{string.format("%.3f", worst)} deep: {what} (mirror {mirror})`
+				)
+			end
+			-- mutation: a scorpion with the knee folded (heel to the back) must fail the row
+			local folded = PoseMath.expand(Config.Anim.Poses.DiveKickPeak)
+			folded.RightKnee = { pitch = -140 }
+			local worst, what = kickMeshWorst(false, { DiveKickPeak = folded })
+			expect.truthy(worst > MESH_DEPTH, `folded kick passes ({string.format("%.3f", worst)}: {what})`)
+		end
+	)
+
+	test(
+		"A-068 no pop at the window edges: outside KickRise .. recovery start the kick hip never needs the exception",
+		function()
+			-- if the spline's kick hip were past §8's -30 on a frame outside the window, the plain clamp would cut it there
+			-- and the leg would snap on the frame the window opens or closes
+			local hipMin = (PoseMath.Limits.RightHip.pitch :: any).min
+			for _, mirror in { false, true } do
+				local tl = DiveSample.timeline(mirror)
+				local hip = if mirror then "LeftHip" else "RightHip"
+				local inside = 0
+				for i = 0, math.floor(tl.finish * 60) do
+					local t = i / 60
+					local raw = ((PoseMath.sampleSpline(tl.keys, t, tl.lags)[hip] or {}) :: any).pitch or 0
+					if PoseMath.diveKickHip(t, tl.finish, PHASES, mirror) == nil then
+						expect.truthy(
+							raw >= hipMin,
+							`{hip} {string.format("%.1f", raw)} outside the window at {t} (mirror {mirror})`
+						)
+					elseif raw < hipMin then
+						inside += 1
+					end
+				end
+				expect.truthy(inside > 0, `the exception is never used (mirror {mirror})`)
 			end
 		end
 	)

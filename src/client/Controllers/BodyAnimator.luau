@@ -37,7 +37,7 @@
 --      per-character offset (PoseMath.breathPhaseOffset of the character's name).
 --   3. §11 layers: foot plant (grounded hold poses, unless the one-shot says FootPlant = false, which keeps its sheet
 --      ankle pitch and only levels the foot sideways; a one-shot blends back into the planted hold; the approach heel plant
---      wins for Anim.HeelPlantTime), §8 clamp (PoseMath.clampPose, the cocking exception for the spike), head look-at
+--      wins for Anim.HeelPlantTime), §8 clamp (PoseMath.clampPose, the cocking exception for the spike, A-068 the dive kick hip), head look-at
 --      toward the drawn ball (Anim.LookWeight, smoothed at Anim.LookRate).
 -- Writing: Transform = base:Lerp(pose, weight), base = the Animator's value this frame, or identity if the Animator
 -- did not write this joint since our last write (so partial weights never feed back into themselves), then x the
@@ -1048,7 +1048,18 @@ local function stepCharacter(st: CharState, isLocal: boolean, now: number, dt: n
 	elseif footLevel then
 		pose = PoseMath.footPlant(pose, true)
 	end
-	pose = PoseMath.clampPose(pose, cocking)
+	-- A-068: the dive's kick leg gets the §8 hip-extension exception from KickRise to the recovery start.
+	local kickHip: string? = nil
+	local diveShot = st.diveShot
+	if name == "Dive" and diveShot then
+		kickHip = PoseMath.diveKickHip(
+			now - diveShot.start,
+			diveShot.def.Duration, -- = the total newDiveShot built the keys from
+			ANIM.DivePhases,
+			diveShot.mirror == true
+		)
+	end
+	pose = PoseMath.clampPose(pose, cocking, kickHip)
 
 	-- §11 rule 5: head on the ball.
 	local neck: PoseMath.JointPose = pose.Neck or EMPTY

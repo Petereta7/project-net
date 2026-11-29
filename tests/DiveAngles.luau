@@ -183,8 +183,8 @@ function DiveAngles.measure(joints: { [string]: Vector3 }, left: boolean?): Angl
 end
 
 -- Measure a pose on a rig (default the dive's T062 rig).
-function DiveAngles.ofPose(pose: any, left: boolean?, rigName: RigFK.RigName?): Angles
-	local _, joints = RigFK.fk(pose, nil, rigName or "T062")
+function DiveAngles.ofPose(pose: any, left: boolean?, rigName: RigFK.RigName?, kickHip: string?): Angles
+	local _, joints = RigFK.fk(pose, nil, rigName or "T062", kickHip)
 	return DiveAngles.measure(joints, left)
 end
 

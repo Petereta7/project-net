@@ -64,15 +64,25 @@ function DiveSample.timeline(mirror: boolean, from: PoseMath.Pose?, total: numbe
 	return { keys = keys, lags = anim.DiveLags, finish = keys[#keys].t, mirror = mirror }
 end
 
-function DiveSample.pose(tl: Timeline, t: number): PoseMath.Pose
-	return PoseMath.sampleSpline(tl.keys, t, tl.lags)
+-- A-068: BodyAnimator clamps the dive to §8 with the kick-hip exception (PoseMath.diveKickHip). Tools / mutation rows
+-- may turn the exception off to see the plain clamp.
+DiveSample.kickException = true
+
+-- The pose on screen `t` into the dive: the spline, then BodyAnimator's §8 clamp (no cocking; the kick hip from KickRise
+-- to the recovery start). Also returns the hip with the exception at `t` (nil = none), for RigFK.fk / DiveSample.fk.
+function DiveSample.pose(tl: Timeline, t: number): (PoseMath.Pose, string?)
+	local raw = PoseMath.sampleSpline(tl.keys, t, tl.lags)
+	local kickHip = if DiveSample.kickException
+		then PoseMath.diveKickHip(t, tl.finish, phases(), tl.mirror)
+		else nil
+	return (PoseMath.clampPose(raw, false, kickHip)), kickHip
 end
 
 -- T-066 pass 2: the dive is measured on the rig players spawn with (RigFK T062), not the classic one.
 DiveSample.RIG = "T062" :: RigFK.RigName
 
-function DiveSample.fk(p: PoseMath.Pose): PoseMetrics.Rig
-	return (RigFK.fk(p, nil, DiveSample.RIG))
+function DiveSample.fk(p: PoseMath.Pose, kickHip: string?): PoseMetrics.Rig
+	return (RigFK.fk(p, nil, DiveSample.RIG, kickHip))
 end
 
 -- Lowest world Y of a part's box.
@@ -222,8 +232,8 @@ function DiveSample.report(tl: Timeline): Report
 	local stagnantTo = DiveSample.TOTAL - 0.05
 	for i = 0, n do
 		local t = i * dt
-		local p = DiveSample.pose(tl, t)
-		local rig = DiveSample.fk(p)
+		local p, kickHip = DiveSample.pose(tl, t)
+		local rig = DiveSample.fk(p, kickHip)
 		if prev then
 			for _, name in DiveSample.UPPER do
 				local speed = DiveSample.angleBetween(name, prev[name] or {}, p[name] or {}) / dt

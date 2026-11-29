@@ -109,6 +109,9 @@ local limits: { [string]: Limit } = {
 PoseMath.Limits = table.freeze(limits)
 -- §8 exception: spike / serve cocking may rotate the shoulder externally up to this (yaw).
 PoseMath.COCKING_SHOULDER_YAW_MAX = 140
+-- A-068 §8 exception: the dive's kick leg may extend the hip down to this (pitch), only from KickRise to the recovery
+-- start (PoseMath.diveKickHip), so the scorpion kick can reach the §10.7c clip. Every other hip keeps -30.
+PoseMath.DIVE_KICK_HIP_EXT_MAX = -55
 
 -- Is `name` an R15 joint (Motor6D) name this module animates?
 function PoseMath.isJoint(name: string): boolean
@@ -152,8 +155,14 @@ local function clampAxis(value: number?, range: Range?): (number?, boolean)
 end
 
 -- Clamp one joint to its §8 range. Returns the clamped joint and whether anything was clamped. `cocking` allows the
--- spike/serve external-rotation exception on the shoulders.
-function PoseMath.clampJoint(name: string, jp: JointPose, cocking: boolean?): (JointPose, boolean)
+-- spike/serve external-rotation exception on the shoulders. `kickHip` (A-068) names the one hip ("LeftHip" /
+-- "RightHip") allowed the dive's kick extension (PoseMath.diveKickHip); nil = none.
+function PoseMath.clampJoint(
+	name: string,
+	jp: JointPose,
+	cocking: boolean?,
+	kickHip: string?
+): (JointPose, boolean)
 	local limit = PoseMath.Limits[name]
 	if not limit then
 		return jp, false -- Root: no clamp
@@ -162,18 +171,22 @@ function PoseMath.clampJoint(name: string, jp: JointPose, cocking: boolean?): (J
 	if cocking and yawRange and (name == "LeftShoulder" or name == "RightShoulder") then
 		yawRange = r(yawRange.min, PoseMath.COCKING_SHOULDER_YAW_MAX)
 	end
-	local pitch, a = clampAxis(jp.pitch, limit.pitch)
+	local pitchRange = limit.pitch
+	if kickHip ~= nil and name == kickHip and pitchRange then
+		pitchRange = r(math.min(pitchRange.min, PoseMath.DIVE_KICK_HIP_EXT_MAX), pitchRange.max)
+	end
+	local pitch, a = clampAxis(jp.pitch, pitchRange)
 	local yaw, b = clampAxis(jp.yaw, yawRange)
 	local roll, c = clampAxis(jp.roll, limit.roll)
 	return { pitch = pitch, yaw = yaw, roll = roll, offset = jp.offset }, a or b or c
 end
 
 -- Clamp every joint of a pose. Returns the new pose and the list of clamped joint names (for T-046's report).
-function PoseMath.clampPose(pose: Pose, cocking: boolean?): (Pose, { string })
+function PoseMath.clampPose(pose: Pose, cocking: boolean?, kickHip: string?): (Pose, { string })
 	local out: Pose = {}
 	local clamped = {}
 	for name, jp in pose do
-		local c, hit = PoseMath.clampJoint(name, jp, cocking)
+		local c, hit = PoseMath.clampJoint(name, jp, cocking, kickHip)
 		out[name] = c
 		if hit then
 			table.insert(clamped, name)
@@ -786,6 +799,16 @@ export type DivePhases = {
 -- right after the kick peak and the timeline runs past `total`. Keys are strictly increasing.
 function PoseMath.diveRecoverAt(total: number, phases: DivePhases): number
 	return math.max(total - phases.RecoverTime, phases.KickPeak + 1e-3)
+end
+
+-- A-068: the hip that gets the dive's kick-extension exception (PoseMath.DIVE_KICK_HIP_EXT_MAX) `t` seconds into a
+-- dive lasting `total`: the kick leg (the reach side: Right, Left when `mirror`) from KickRise up to the recovery start;
+-- nil outside that window. The hips have no spline lag, so the window is on the shot clock itself.
+function PoseMath.diveKickHip(t: number, total: number, phases: DivePhases, mirror: boolean): string?
+	if t >= phases.KickRise and t < PoseMath.diveRecoverAt(total, phases) then
+		return if mirror then "LeftHip" else "RightHip"
+	end
+	return nil
 end
 
 function PoseMath.diveKeys(total: number, phases: DivePhases): { PhaseKey }

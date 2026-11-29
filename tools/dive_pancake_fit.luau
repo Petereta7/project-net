@@ -20,6 +20,16 @@ local RigFK = require("../tests/RigFK")
 
 local checkOnly = process.args[1] == "check"
 
+-- A-068: the keys inside the kick-hip exception window (KickRise .. recovery start) clamp the kick hip (RightHip, the
+-- unmirrored sheet) at PoseMath.DIVE_KICK_HIP_EXT_MAX instead of -30, as BodyAnimator plays them.
+local KICK: { [string]: string } = {}
+for _, k in PoseMath.diveKeys(DiveSample.TOTAL, Config.Anim.DivePhases) do
+	local hip = PoseMath.diveKickHip(k.t, DiveSample.TOTAL, Config.Anim.DivePhases, false)
+	if hip then
+		KICK[k.pose] = hip
+	end
+end
+
 -- column -> joint whose pitch moves it, and the sign (knees bend negative in R15).
 local DRIVE = {
 	trunk = { "Root", 1 },
@@ -59,8 +69,8 @@ local function copy(p: PoseMath.Pose): PoseMath.Pose
 	return out
 end
 
-local function lowestPart(p: PoseMath.Pose): (number, string)
-	local rig = RigFK.fk(p, nil, "T062")
+local function lowestPart(p: PoseMath.Pose, kickHip: string?): (number, string)
+	local rig = RigFK.fk(p, nil, "T062", kickHip)
 	local m, who = math.huge, ""
 	for _, name in PARTS do
 		local y = DiveSample.lowest(rig[name])
@@ -106,6 +116,7 @@ local function solve(
 	free: { number }
 ): PoseMath.Pose
 	local pins = PIN[name] or {}
+	local kick = KICK[name]
 	local p = copy(base)
 	for i, f in FREE do
 		local jp = p[f[1]] or {}
@@ -113,7 +124,7 @@ local function solve(
 		(jp :: any)[f[2]] = free[i]
 	end
 	for _ = 1, 30 do
-		local a = DiveAngles.ofPose(p)
+		local a = DiveAngles.ofPose(p, nil, nil, kick)
 		for col, drive in DRIVE do
 			local joint, sign = drive[1], drive[2]
 			if pins[joint] then
@@ -123,7 +134,7 @@ local function solve(
 			local jp = p[joint] or {}
 			p[joint] = jp
 			jp.pitch = (jp.pitch or 0) + sign * err * 0.8
-			jp.pitch = PoseMath.clampJoint(joint, jp).pitch
+			jp.pitch = PoseMath.clampJoint(joint, jp, nil, kick).pitch
 			if joint == "RightElbow" or joint == "LeftElbow" then
 				jp.pitch = math.max(jp.pitch :: number, 2) -- never parked on the clamp (a frozen elbow)
 			end
@@ -137,27 +148,29 @@ local function solve(
 	local root = p.Root
 	local off = root.offset or Vector3.zero
 	root.offset = Vector3.new(off.X, 0, off.Z)
-	local low = lowestPart(p)
+	local low = lowestPart(p, kick)
 	root.offset = Vector3.new(off.X, math.floor(-low * 1000 + 0.5) / 1000, off.Z)
 	return p
 end
 
 local function cost(name: string, p: PoseMath.Pose, delta: { [string]: number }): number
 	local target = DiveAngles.TARGETS[name] :: any
-	local a = DiveAngles.ofPose(p) :: any
+	local kick = KICK[name]
+	local a = DiveAngles.ofPose(p, nil, nil, kick) :: any
 	local c = 0
 	for _, col in DiveAngles.COLUMNS do
 		local off = a[col] - target[col]
 		c += (off / 8) ^ 2
-		-- Q-030: the kick hip at the §8 extension clamp (-30) is the best the rig can do; don't trade other columns for it
-		local clamped = col == "kickHip" and ((p.RightHip or {}).pitch or 0) <= -29.9
+		-- Q-030 / A-068: the kick hip on its extension clamp is the best the rig can do; don't trade other columns for it
+		local hipMin = if kick then PoseMath.DIVE_KICK_HIP_EXT_MAX else PoseMath.Limits.RightHip.pitch.min
+		local clamped = col == "kickHip" and ((p.RightHip or {}).pitch or 0) <= hipMin + 0.1
 		if math.abs(off) > 10 and not clamped then
 			c += 50 * (math.abs(off) - 10) ^ 2
 		end
 	end
 	local rules = FLOOR[name]
 	if rules then
-		local rig = RigFK.fk(p, nil, "T062")
+		local rig = RigFK.fk(p, nil, "T062", kick)
 		for part, top in rules do
 			local y = DiveSample.lowest(rig[part])
 			if y > top then
@@ -228,7 +241,7 @@ end
 
 for _, name in DiveAngles.KEYS do
 	local p = fit(name)
-	local a = DiveAngles.ofPose(p)
+	local a = DiveAngles.ofPose(p, nil, nil, KICK[name])
 	local t = DiveAngles.TARGETS[name]
 	print(`== {name}  Root Y {string.format("%.3f", (p.Root.offset or Vector3.zero).Y)}`)
 	local line = ""
@@ -271,7 +284,7 @@ for _, name in DiveAngles.KEYS do
 		end
 		print("EMIT " .. name .. "\n" .. table.concat(lines, "\n"))
 	end
-	local rig = RigFK.fk(p, nil, "T062")
+	local rig = RigFK.fk(p, nil, "T062", KICK[name])
 	local lows = ""
 	for _, part in PARTS do
 		lows ..= string.format(" %s %.2f", part, DiveSample.lowest(rig[part]))
