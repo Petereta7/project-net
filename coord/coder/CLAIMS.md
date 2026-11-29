@@ -127,3 +127,4 @@ T-099 part 2 client (team heat-map view: request on open, floor/panel cells + co
 R-080 (late Block from the credited blocker after the landing / stale = already_blocked; narrow: that player, that rally, Block only, until next serve; Lune rows + mutation) claimed by C @ 2026-11-28 19:02 local
 T-107 (test input lock: NetDebugClient.InputLock, InputController drops real input incl. gameProcessed, controls Disable, camera ignores real turns, banner; rows + mutation + Studio row) claimed by A @ 2026-11-28 19:21 local
 T-104 part 1 (running attacks: planAttack running take-off, measured air profile, net/centre-line constraint, standing vs running scoring, readContact running read R-077 item 3) claimed by B @ 2026-11-28 19:29 PST
+T-096 part 1 (set charge + pitch apex: TouchMath.buildSet(charge), ApexByPitch, charge in Set payload validated, TUNEs, rows) claimed by C @ 2026-11-28 19:42 local
