@@ -61,6 +61,8 @@
 
 - [ ] (T-113 / Coder C, Nov 29) **Optional, 2 min: protect `main` on GitHub.** GitHub → the repo → Settings → Branches (or Rules → Rulesets) → add a rule for `main`: require a pull request + the CI check to pass before merging, and **keep "allow administrators / the owner to bypass" ON**, so the coders, who push as your account, keep working. People you add later then need a PR you approve. The commit guard itself is already on: a coder can't commit code it edited after its last full check.
 
+- [ ] (T-111 / Coder A, Nov 29) **Try the hitbox editor (5 min, Studio Play).** Press **J**, pick a box on the right panel, drag the orange handles (or switch to "Handles: Move" for the blue ones), then press J again and try it in Practice. When a size feels right, open J again and press **Export**, then paste the lines here for a coder to save with `tools/tune_apply`. Block / Spike have "Apex preview" to see the box at the top of a full jump.
+
 ## Feel-test notes (human → Architect)
 <!-- After playing SPIKED and our build side by side, write things like:
      "Spike feels too slow — SPIKED spikes cross the court in about 0.4s"

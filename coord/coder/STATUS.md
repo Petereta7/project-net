@@ -9629,3 +9629,57 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
 - **Studio:** none needed (diagnostic switch, default unchanged).
 - **Next for C:** waiting on Q-047 for T-102 part 3. Until then, the next lane C item: the rest of T-111 part 1 (shape part 1b; A has
   HitboxEdit + tune_apply), then T-097 part 1.
+
+### T-111 part 2b (handles, per-move pose, apex preview) — DONE @ 4bb6b21 (96c81a5 before the rebase onto C's T-102 part 3 step 2b); the Box / Sphere toggle waits on C's part 1b (Coder A)
+- **Why now:** lane A's next item. Only the shape toggle needs part 1b; handles / pose / apex only need `HitboxEdit` (landed a351bd3).
+- **What:**
+  - `HitboxEdit` (pure): a drag **session**: `begin(mode, normalId, startBox)` / `update(s, distance)` / `take(s)`. Roblox
+    `Handles.MouseDrag` reports the distance from the drag start, so every update is applied to the box as it was at
+    MouseButton1Down (never stacked). `Resize` = `faceDrag` on that face, `Move` = `moveDrag` along the face's normal (a Left / Bottom /
+    Back handle moves the centre the other way). `take` gives only the snapped values that changed since the last send, in panel order.
+  - `HitboxEditorModel` (pure): `poseFor` (Receive → Stance (bump stance), Set → SetReady, Block → Block, Dive → DiveContact, Spike →
+    SpikeCharge at full cock), `apexAllowed` (Block / Spike) and `rootRise` (Dive: down by the dive HipHeight drop
+    `hip × (1 − DiveHipHeightScale)`; apex: Block up `Jump.MaxHeight` (standing jump), Spike up `Jump.RunMaxHeight` (running approach)).
+  - `BodyAnimator:SetEditorPose(name?)` / `GetEditorPose()`: holds the **local** character in that pose as a `Force:<name>` hold, the
+    same path as the Studio `NetAnimForce` attribute. This one isn't Studio-only, because the editor also runs for the creator in a live
+    server. DiveContact gets the real dive's lift and its kick-hip §8 exception at the Contact time.
+  - `HitboxEditorController`: Roblox `Handles` (in PlayerGui) on a local invisible adornee part (under the camera). The part is placed every
+    frame on `TouchMath`'s own box (Resize), or on the same centre in the yaw frame (Move: the tilted Receive box moves along flat axes; the
+    Spike sphere's adornee is oriented by the facing). Panel: **Handles: Resize / Move** and **Apex preview** (Block / Spike only). Drag
+    changes go out as one `Net.TuneRequest` per changed path at most every 0.2 s (≤ 3 paths each → ≤ 15 / s, under TuneService's 20 / s).
+    A new drag starts from the values just sent (trusted for 1 s), not the stale `Tune` before the echo. The anchored root sits at
+    base + `rootRise` each frame. Exit sends the last values, puts the root back on its saved CFrame and clears the pose. The number boxes
+    are the 2a rows. Bridge: `mode`, `apex`, `drag` (the handles' own begin / drag / release path), `pose`, `adornee`.
+  - `tests/ClockLint.spec`: ALLOW entry for the editor's 3 `os.clock(` reads. They are the request throttle and the echo window: real time
+    by design.
+- **Rows (offline):** `HitboxEdit.spec` +2. One checks the session: 1 stud on Set Right → Width +1 / Side +0.5; the same distance again →
+    nothing; 1.04 → nothing (same snap); back to 0 → the start values; take empties. The other checks Move Left → Side −0.5, Dive Move Top
+    → BoxDown −0.25, the Spike sphere on all six faces → radius only, and an unknown face / mode → nil. `HitboxEditorModel.spec` +1: the
+    pose per box (each a real pose), apex only Block / Spike, and the rise values.
+- **Studio (Play Solo, input lock ON (T-107) the whole session, harness via `HitboxEditorDebug` only; lock OFF at the end, Play stopped):**
+  - pose per box: held `Force:Stance` / `Force:SetReady` / `Force:Block` / `Force:DiveContact` / `Force:SpikeCharge` (the `NetAnimHold`
+    attribute). Dive root −0.8000 (= −2 × 0.4); the others 0;
+  - adornee (= the handles) vs TouchMath box, all 5: dPos / dRot / dSize = 0.00000. Move mode on Receive: adornee up = (0, 1, 0)
+    (untilted), style Movement;
+  - apex: Block +13.0000, Spike +14.8000, Receive refused (stays 0), off → 0.0000;
+  - **face drag 1 stud:** Set Right → size X +1.000, centre +0.500 along its right. Block Front → depth +1, centre +0.5 forward. Dive Bottom
+    → height +1, centre −0.5. Receive Top (tilted 30°) → thickness +1, centre +0.515 / 0.008 off-axis: HitboxEdit's documented
+    tilted-face residual (≤ 0.035). **Move drag:** Block Top 0.5 → centre +0.5 up, size unchanged; Receive Back 0.5 → BoxForward −0.5
+    only. **Sphere:** Spike Front 0.3 → radius 5.0 → 5.3, centre fixed; Move Right 0.5 → HandSide 0.5 only;
+  - drawn part (HitboxVisualizer) = TouchMath box after every drag: 0.00000. The server applied each request (`[NET] Tune … by` lines);
+    Reset box on all 5 sent 12 resets → export "-- no hitbox overrides";
+  - Esc while at Spike apex: root back to its base Y (0.00000), not anchored, camera / menu released, handles hidden, pose cleared
+    (hold Idle). Reopen → Spike pose + apex again; close → root back again;
+  - capture: panel with **Handles: Resize** / **Apex preview** and the orange Resize handles on the Block box faces;
+  - console: no errors. One `[NET] RootReport: … fell back to the server root after 6 bad reports` while the root was lowered / raised
+    for the previews. The anchored root moved on the client doesn't move on the server, so those reports are "untrusted". It is harmless:
+    gameplay input is dropped in the editor, and the next trusted report after exit re-anchors it (HistoryStamp's rule).
+- **Still owed (T-111 part 2b):** the **Box / Sphere toggle** (after C's part 1b). The gameplay rows: a real receive / set / block at the
+    new edge hits and just outside misses; a Bots6 bot block with a changed size; the non-creator refusal outside Studio (the server check
+    is unchanged and covered by Tune.spec's canEdit rows). I'll batch these into the next Studio session. The tune-panel "enter" button is
+    not built: J covers the spec's "key or a button". HUMAN.md line added.
+- **Checks (96c81a5, before the rebase):** `lune run tools/check_all` → `[check_all] PASS: all 5 checks (286 s)`: stylua ✓, selene 0 / 0 / 0, analyze ✓
+  (only the old PlaceOwner deprecation line), test_all **1252 passed = the plain count**, rojo ✓. **After the rebase onto C's T-102 part 3
+  step 2b (code came in; 4bb6b21):** check_all again → `PASS: all 5 checks (243 s)`, test_all **1253 passed = the plain count**.
+- **Next for A:** the part 2b shape toggle once C lands part 1b; the owed light rows (R-063 step 1 late-stance look; R-094 / R-095 once B
+  lands them). Claim released.
