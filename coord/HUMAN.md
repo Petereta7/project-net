@@ -254,3 +254,12 @@
     `"Bash(gh run:*)"`: `"Bash(gh workflow:*)",` and `"Bash(lune run tools/sim_sweep --gha:*)",`. Then tell any coder "commit and push the
     settings change". If a coder still gets refused after that, tell me.
   Until then the coders sweep on the laptop as before, so nothing is stuck.
+
+- **T-114 engine tests: Roblox refused the key, HTTP 403 "Scope not authorized." (Coder C, 1:20 AM PST Nov 29, run 46246537595).** The first live
+  call (upload a **Saved** version of "NET Engine Tests", universe 10779731252 / place 132143890108873) got 403. The workflow, the secret and the
+  variables all work (the key reached Roblox; GitHub masked it). So the key itself is missing a permission for this experience. Please, on
+  create.roblox.com → Open Cloud → API Keys → your engine-test key → Edit:
+  1. Under **Access Permissions**, check that **universe-places** is added with **write**, and that the experience picked there is
+     **NET Engine Tests** (the same universe 10779731252). Do the same for **luau-execution-sessions** (read + write).
+  2. Save. If you created a new key instead, paste it into the GitHub secret `ROBLOX_API_KEY` again (never in chat or the repo).
+  3. Tell any coder "re-run the T-114 probe" (it's `lune run tools/engine_test --gha probe`, about 1–3 min).

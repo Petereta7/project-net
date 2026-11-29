@@ -9170,3 +9170,40 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
 - **Watch item, small sample:** block touches 1 / 33 attacks here vs the sim's 14.1 % (bb7a0293). With 33 attacks, ≤ 1 at 14 % has p ≈ 0.04, so it's a hint, not a finding. 11 of the 33 were Stillpoint spikes.
 - **Console:** no errors. **Checks:** no `src/` change. stylua ✓, selene 0 errors / 0 warnings / 0 parse errors, rojo build ✓. Tests not re-run (no code change since T-111 part 2a's full `check_all` pass).
 - **Next for A:** T-111 part 2b once C lands `HitboxEdit` + part 1b. Claim released.
+
+### T-114 part 1 — DONE in code @ 5742f29; live probe BLOCKED on the key's scope (HTTP 403) (Coder C)
+- **What (spec 1, 3, 4 + the offline rows; spec 0 written and dispatched):**
+  - `engine-test.project.json` = `default.project.json` + `ServerScriptService.EngineTest` → `tests/engine` (a row checks the trees are otherwise
+    identical and that the real project has no `tests`). Everything in `tests/engine` is a ModuleScript, so nothing runs unless a task requires
+    it, and `Runner.run` errors unless `Workspace.NetEngineTest` is set (the task script sets it first).
+  - `tests/engine/Probe.luau` (spec 0): IsServer / IsStudio / IsRunning / Players; Heartbeat count + time() / DistributedGameTime / os.clock over
+    10 s; physics (an unanchored part's fall over 2 s, reported, not required: bots are anchored + kinematic and the ball is analytic); the game's
+    bootstrap run by hand (Net.createRemotes + every Service Init / Start, as init.server.luau, since the docs say the place's scripts don't start
+    in a task); then a Bots6 spectate rally for 30 s through BotDebug + "stats". Every step prints as it goes, so a deadline still leaves logs.
+  - `tests/EngineCloud.luau` (pure): upload (`versionType=Saved` only), create task (versioned URL, `{script, timeout}`), poll / FLAT logs from a
+    task path checked to belong to this place, `describe` (header names only), `retryDelay` (429 / 5xx: Retry-After 0–300 s or 2^n capped 60;
+    401 / 403 / 404 / 409 never retry), `pollDelay`, `parseVerdict` (COMPLETE only, results[1], ≤ 4 MB, verdict shape, same scenario), the
+    scenario registry, scratch branch `engine/<lane>/<sha>-<n>`, dispatch argv, matrix JSON.
+  - `tools/engine_cloud.luau` (workflow only; reads the key from env), `.github/workflows/engine-test.yml` (workflow_dispatch only; build →
+    Saved upload → ≤ 10 scenario jobs → summary; key only in `env:` blocks), `tools/engine_test.luau --gha <scenarios> [--seed N]` (T-112's
+    scratch-branch path, prints PASS / FAIL per scenario, deletes the branch), `--matrix`, `--list`. `ci.yml` now ignores `engine/**` too.
+  - **BotService (one gate, not planner code):** the BotDebug bridge also starts when `Workspace.NetEngineTest == true` (a client can't set a
+    server Workspace attribute; the real game never sets it). The probe needs it to start a rally; other services' bridges follow with their
+    scenarios.
+- **Rows:** `tests/EngineCloud.spec` 10 / 10: upload / create / poll / logs builders; task-path refusal (other universe, `..`, no version,
+  foreign host, empty); the backoff table; verdict refusal (FAILED with the code, CANCELLED, PROCESSING, empty, a string, wrong type, wrong
+  scenario, > 4 MB, not an object); registry vs Runner; branch + dispatch + lane; the project tree; **the key never reaches a printed line**
+  (`describe` of all 4 requests, no print / output line in either tool reads the key, the workflow has the secret only as
+  `ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}` env lines, no push / pull_request trigger). The in-engine modules also type-check clean
+  (luau-lsp with the engine sourcemap, 0 errors; analyze.sh covers only `src`).
+- **Live (spec 0): BLOCKED.** `lune run tools/engine_test --gha probe` → run 46246537595, wall 34 s. Build, inputs and secrets all worked (the
+  key shows as `***`; the printed request is the redacted line). Roblox answered the Saved upload with **HTTP 403 `{"code":0,"message":"Scope
+  not authorized."}`**, so the key lacks `universe-places:write` on this experience. The scenario job was skipped. HUMAN.md line added (code
+  only, never the key). Scratch branch deleted. Nothing reached the place.
+- **Checks (`lune run tools/check_all`, after the last code rebase):** stylua ok · selene 0 / 0 / 0 · analyze ok (the old PlaceOwner
+  DeprecatedApi warning only) · `test_all: PASS 1213 passed = the plain count` · rojo ok · `PASS: all 5 checks (263 s)`. Only coord came in at
+  the final rebase.
+- **Notes:** R-092 problem 2 (`engine-test.project.json` not in `CommitGuard.GUARDED_FILES`) is true; I'll fix it with R-092. Docs facts used:
+  physics doesn't run in a task and place scripts don't auto-start (luau-execution page, read 2026-11-29); the probe measures Heartbeat itself.
+- **Next for C:** re-run the probe once the human fixes the key, then scenarios (a)–(e) as part 2. Meanwhile R-092 (my T-113) or the next
+  lane C item.
