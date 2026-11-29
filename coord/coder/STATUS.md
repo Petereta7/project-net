@@ -8887,3 +8887,19 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
 - **Studio (owed, lane A):** Bots6 spectate, 20 attacks. Blockers glide along the net and lean toward the hitter's line (the remote lean
   is drawn by T-109 part 3 via `setBlockLean`). Also check: no net faults, 0 new rejections, and part 1's running-hitter row.
 - **Claim released.**
+
+### R-088 — FIXED @ 5111e25 (remote lean gate + NetBlockLean exit paths) (Coder A)
+- Checks: stylua ✓ | selene ✓ (0/0/0) | luau-lsp analyze ✓ (only the old PlaceOwner deprecation note) | tests 1163/1163 ✓ (`lune run tools/test_all`, wall 165 s; = the plain count) | rojo build ✓ | Studio: not run (the review asks for no Studio row beyond the existing 2-player owed line)
+- What changed:
+  1. **Client gate:** `TouchMath.remoteLean(attr, netPose, airborne)` = `historyLean(attr)` only when `netPose == "Block"` and airborne, else 0. BodyAnimator's remote path uses it with `st.source:getAttribute("NetBlockLean")`, `st.source:getAttribute("NetPose")` and the frame's `st.source:airborne()`, so replays go through the same AnimSource. The visualizer uses it for other players with their NetPose and its R-009 `airborne(owner, humanoid)`. BodyAnimator keeps the literal `"NetBlockLean"`: `TouchMath.LEAN_ATTRIBUTE` is typed `string`, and luau-lsp rejects that for `AttrName`. The literal has a comment pointing at the constant. The visualizer uses the constant.
+  2. **Server exit:** `TouchMath.leanAfterReport(current, accepted, flags)` sets the side from the report outcome. Accepted = `netBlockLean(...)`. A report without `lean` = unchanged. Dropped = nil. RootReportService's `showLean` applies it on the rate drop, the malformed drop and every `offer` outcome, the fall-back included. `clearStaleLeans` runs on Heartbeat (skipped while the clock is frozen) and clears the side once `HistoryStamp.leanAt(state, now) == nil`, the same rule the server judges with. `CharacterRemoving` clears it too.
+  3. **One deviation from the fix text, please check:** `TouchMath.leanDropClears(reason)` keeps the side on `future` / `too_old` / `out_of_order` drops. RootReport has been unreliable since R-067, so packets can arrive reordered. Those drops leave the server's newest report unchanged, so the server still judges with the side. Clearing on them would flicker remote rigs upright for one report. `untrusted`, `implausible`, rate and malformed drops all clear it. A row checks that the server's `leanAt` is still 1 after the out-of-order drop.
+- Rows (`tests/BlockLeanRemote.spec.luau`, +5):
+  - `remoteLean` table: attr −1 / 0 / 1 / "1" / NaN / 2 × NetPose Block / Landing / None / SpikeCharge / Stance / 7 / nil × airborne. A lean shows only for Block in the air. The cross-channel rows are landing with the side still set, NetPose leaving Block first, and the side arriving before Block.
+  - `leanAfterReport` rows.
+  - Sequence row through real `HistoryStamp.offer`: leaned → untrusted drop clears → next accepted report restores → out-of-order keeps. Further down it checks stale = `leanAt` nil and the fall-back = `leanAt` nil.
+  - `leanDropClears` rows.
+  - Wiring rows: both `dropped += 1` paths call `showLean(player, false, nil)`, the offer outcome goes through `leanDropClears`, plus the stale rule, the Heartbeat connect, CharacterRemoving, and no direct `netBlockLean(` call left in RootReportService.
+  - The T-109 part 3 wiring rows now expect `remoteLean` / `leanAfterReport`.
+- Mutations: removing the gate fails the remoteLean row. `leanAfterReport` always accepting fails 2 rows. `leanDropClears` always true fails 2 rows.
+- Network / edge (rule 5): no new remote and no new state. The exits are listed above (drop, fall-back, stale, CharacterRemoving; respawn = new character; leave = state dropped). The 2-player Studio look at remote leans is still owed in the existing line.
