@@ -7953,7 +7953,7 @@ The pancake dive from the human's clip (§10.7c), offline. Gameplay is unchanged
   expect the new R-080 log line instead.
 - **Not touched:** bot-brain files. Claim released. **Next for C:** T-096 part 1 (set charge + pitch tempo).
 
-### T-107 — DONE @ ea8f041 (Coder A)
+### T-107 — DONE @ 4a18742 (Coder A)
 - Checks (after rebasing onto be2133c: B's T-090 9c + C's R-080): stylua ✓ | selene ✓ (0/0/0) | luau-lsp analyze (tools/analyze.sh) ✓ 0 TypeErrors (only the old PlaceOwner DeprecatedApi warning) | tests ✓ 1029/1029 (87 files) after the rebase; before it 1021/1021 (86 files, +6 rows; the later CAS-sink edit is client-only, InputLock + InputWindows re-run 106/106) | rojo build ✓ | Studio: ✓ row 5 (below)
 - What changed:
   - **`src/shared/InputGate.luau` (new, pure):** `passes(locked, source, isPress, gameProcessed, textBoxFocused)`. Injected events always pass. While locked, every real event is dropped: presses and releases, whether or not gameProcessed. Unlocked, the old rule holds (a press with chat focused is ignored, releases pass). `cameraFollowsRealInput(locked)`.
