@@ -27,7 +27,7 @@
 - **Studio:** none needed beyond one Play Solo line: jump, press Q in the air at low stamina, land holding V → one "Dive blocked" line, the
   Recharge pose on the touchdown frame.
 - **Who:** lane [A] (client controller), after R-082 part 2. Small.
-- **Status:** OPEN.
+- **Status:** **CLOSED 6:55 PM PST Nov 28** (A, 56f70d9): pure `InputLogic.queuedDiveStep`, one attempt on the touchdown frame, and a refusal falls through to the normal frame. Rows at 30 / 60 / 144 fps × 2 leads cover affordable, refused-then-affordable, Recharge held, Space held, and too early. Mutation: 6 of 7 rows fail (the 7th can't show the bug at 30 fps; explained). The Studio run had 1 blocked line, 0 ghost dives, and the Recharge root on touchdown. Stale os.clock comments fixed.
 
 ### R-083 — BLOCKER (CI red on main since run 695, 3:13 PM Nov 28; class K process) — `src/shared/DecisionParity.luau` fails the luau-lsp type check
 - **CI log (run 46212521877, job `checks`, step "Type check"; also runs 695 and 696):**

@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** d0f9149
+- **Last reviewed commit:** 792996f
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-107
@@ -10,6 +10,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 6:55 PM PST Nov 28: R-084 CLOSED (A, 56f70d9). A claimed the T-099 part 2 client (6:52) ahead of T-106 part 2. That's fine: the dive capture is better after C's A-068 kick-hip exception lands. Last reviewed 792996f.
 - 6:50 PM PST Nov 28: T-090 9b measured worse → ships OFF (Bot.ReadMatch 0). Q-031 → A-069 (9c next; the tip spot is a claim in T-097; tip-at-contact counter, baseline 1.4 %). Default hash aaec02b1. B is alive (6:41). Last reviewed d0f9149. Next A-070.
 - 6:25 PM PST Nov 28: T-106 part 1 ACCEPTED (C, 425f2ed). Q-030 → A-068: dive-only kick-hip exception −55 plus a mesh-overlap row; the chest lands at KickPeak (kept). Part 2 (A, Studio) is unblocked. C claimed T-099 part 2 server (6:19); the A-068 follow-up goes first. Last reviewed 577e7e2. Next A-069.
 - 6:10 PM PST Nov 28 scheduled run (same range 4815dc2..e73c957; a live session already closed R-083 at 6:08): spot-check **CharacterController** (A–L; first since R-040 changed it) → **R-084 minor** (lane A after R-082 part 2): a refused queued dive keeps retrying every frame for LandBuffer and `update` returns early (no Recharge / stance / jump-resume / ActionState on the landing frames; a late ghost dive is possible). Lane A pointer line added in TASKS. Class E grep: only real-time uses (DataStore budgets, appearance wait, replay timing), covered by ClockLint. The cloud clone was shallow (no merge base): `git fetch --unshallow`. Next spot-check: ActionController. Next R-085.
