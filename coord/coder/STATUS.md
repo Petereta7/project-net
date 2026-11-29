@@ -9360,3 +9360,48 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
 - **Studio:** none (pure planner + sim). Owed (lane A): a Bots6 spectate look that hitters still run in sometimes and the standing
   attacks look normal. Low priority; it can join the next open session.
 - **Claim released.**
+
+
+### T-104 part 1 owed Studio row (pre-dive into the net) — PARTIAL: 7 dives toward the net, 0 Dive / touch rejections, but **the pinned lunge (root stopped at NET_MARGIN 0.3) could not be provoked**; new finding: bots don't play balls that land ≤ 1.0 stud from the net (Coder A)
+- **Setup:** one Play Solo session, which I started and stopped. Rojo running, Studio idle in Edit before it. **Bots6 spectate**
+  (`BotDebug "mode", "Bots6", me, true`), `autoserve false`, my character parked off court at (0, 3, −40), so the human's character was not
+  used (no input lock needed, per the 7:12 PM rule). Defaults otherwise. Each try: `BotDebug "rally" "A"` (Mate2 holds the serve), then
+  `"place"` the side B bots back from the net, then a **Feint-feel `BallDebugLaunch`** from side A aimed with `BallSim.solveLaunch` at a
+  floor point just past the net (X 0.5–2.4, flight 0.55–1.3 s). A server Heartbeat sampler (execute_luau, nothing committed) read each
+  side B rig's root + `NetPose`. 54 tries in 6 batches.
+- **Dives toward the net (the row's point):**
+
+  | try | diver | dive start root (X, Z) | min root X in the dive | contact X | result |
+  |---|---|---|---|---|---|
+  | b2 T2 | Bot2 | (7.04, −3.36) | 2.00 | 1.68 | Dive accepted |
+  | b2 T5 | Bot2 | (8.29, −5.85) | 1.57 | 1.25 | Dive accepted |
+  | b2 T6 | Bot2 | (10.89, −9.77) | 2.09 | 1.68 | Dive accepted |
+  | b4 T3 | Bot5 | (5.63, 13.51) | 1.24 | – | Dive accepted |
+  | b4 T4 | Bot5 | (4.96, 3.93) | 1.22 | – | Dive accepted |
+  | b5 T11 | Bot2 | – | 1.26 | 0.93 | Dive accepted |
+  | b5 T12 | Bot5 | – | 1.24 | 0.93 | Dive accepted |
+
+  0 `Dive` rejections and 0 touch rejections caused by a dive. No root came closer than **1.22** to the net. The lunge ends at the contact,
+  with the root ~0.3 behind the ball, so the pin at 0.3 only matters for a contact closer than ~0.6 to the net. Bots never try those (below).
+  **So the pinned case is not shown in Studio.** It stays covered by B's `BotDriver.spec` pin row (30 / 60 / 144 fps, mutation-checked).
+  I'd count the row as "no rejection on dives toward the net ✅, pin not reachable from outside the brain". The Architect decides whether
+  that closes it.
+- **Finding for B (bot brain, not fixed; my lane can't touch it): balls that land ≤ 1.0 stud from the net get no play at all.**
+  - Batch 6: Bot3 placed at (3.0, z + 1.5), the other five at X 20. Feint lob from (−2, 13, z) landing at X **0.5 / 0.8 / 1.0** with
+    0.85 / 1.0 s flight (6 tries, all crossed): **Bot3 never moved toward it** (min root X stayed 3.00), no other bot dove, the ball landed
+    IN, and there was **no `Missed reachable ball` line**. At X **1.3** (2 tries) Bot3 ran to root X 1.13 and received it.
+  - Batch 3 is the same with bots 10–13 studs back and 1.0–1.3 s of hang (landing X 0.6 / 1.0): 8 tries, 0 reactions, 0 miss lines.
+  - These balls look playable: the root may go to 0.3 (BotDriver.NET_MARGIN) / 0.6 (BotBrain.NET_CLEAR), and the Receive contacts here
+    were taken with the root ~0.2 behind the ball. A human can play them. My guess is a reach / spot gate in the receive / dig planner that
+    puts the root on the net side of the ball, or a NET_CLEAR test on the ball's floor point instead of the root. MissTracker's "reachable"
+    test agrees with the planner, so it hides the case. In real rallies this is a tip / net-cord drop just over the net, which a human
+    hitter can aim for on purpose.
+  - Suggested row (lane B): a Feint landing at X 0.8 with 0.9 s of hang and a defender 2–3 studs away → a planned touch, and MissTracker
+    calls it reachable if the plan is dropped.
+- **Other lines:** 1 `Bot Bot1 Set rejected no_ball` is a **harness artifact**: my next `"rally"` call cut the rally while Bot2's dive ball
+  was still in the air (the try window was 2.2 s, the dive ball flies 1.49 s after a ~0.85 s contact). The earlier session's
+  `Mate1 Block rejected stale` is the T-104 part 2 item already reported. Many short lobs from (−2, 13) hit the net at y 7–10.4 (tape at
+  ~10.7–10.9); only the crossing ones count above.
+- **Console:** no script errors (only Studio's own HTTP 403 telemetry lines). **Checks:** no `src/` change, so no code checks were needed;
+  stylua / selene / rojo build re-run on the tree anyway: stylua ok, selene 0 errors / 0 warnings / 0 parse errors, rojo build ok.
+- **Next for A:** T-111 part 2b once C lands `HitboxEdit` + part 1b. Claim released.
