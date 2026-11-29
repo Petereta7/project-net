@@ -96,7 +96,7 @@ export type Scenario = {
 	cocking: boolean?,
 }
 
-type Shot = { name: string, def: any, start: number, from: PoseMath.Pose }
+export type Shot = { name: string, def: any, start: number, from: PoseMath.Pose }
 
 local function sampleShot(shot: Shot, hold: PoseMath.Pose, t: number): PoseMath.Pose?
 	local def = shot.def
@@ -133,6 +133,9 @@ local function sampleShot(shot: Shot, hold: PoseMath.Pose, t: number): PoseMath.
 	end
 	return PoseMath.sampleKeys(keys, s, def.Delays, def.Easing, def.Ends, def.Slerp, fast)
 end
+
+-- T-110 part B: the same sampler for tests/AngleTimelines (one-shots on their own, outside a flight).
+FlightSim.sampleShot = sampleShot
 
 export type Frame = { t: number, vy: number, pose: PoseMath.Pose, hold: string, shot: string? }
 
