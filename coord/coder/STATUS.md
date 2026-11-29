@@ -8903,3 +8903,38 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
   - The T-109 part 3 wiring rows now expect `remoteLean` / `leanAfterReport`.
 - Mutations: removing the gate fails the remoteLean row. `leanAfterReport` always accepting fails 2 rows. `leanDropClears` always true fails 2 rows.
 - Network / edge (rule 5): no new remote and no new state. The exits are listed above (drop, fall-back, stale, CharacterRemoving; respawn = new character; leave = state dropped). The 2-player Studio look at remote leans is still owed in the existing line.
+
+### T-111 part 1c — DONE @ 8636d6d (bot reads through Tune; the shape switch waits for C's part 1b) (Coder B)
+- **What:** every bot-file box read C listed in the T-111 part 1a STATUS now goes through `Tune.get`, so an edited hitbox (the "Hitboxes"
+  group) moves the bots' plans with it:
+  - `BotBrain`: dive lunge start / re-plan need (`Dive.BoxForward`), the block's need / `blockTop` / `blockTopAt` (`Block.BoxUp`,
+    `Block.Height`), the double-block gap (`Block.Width`), the lane / seal / search half span (new `BotBrain.blockHalfSpan()`), the set
+    arrival height (`Spike.HandUp`), the set-touch height (`Set.BoxUp`), and `predictContact`'s hand column (`Spike.HandForward`,
+    `Spike.HitboxRadius`, plus the new `Spike.HandSide` along the facing's right).
+  - `BotTeam`: `DIVE_Y` (cached at require time) → **`BotTeam.diveY()`**, read once per call above the sample loops; `diveReach`
+    (`Dive.BoxForward`, `Dive.BoxSize.Length`); both block half spans (`Block.Width`).
+  - **Side offset (`Block.BoxSide`):** block spots are **box centres** (all the lane / seal / pair math works in box Z). New
+    `BotBrain.blockRoot(spot, side)` = spot − (net facing × up) × BoxSide is the root that centres `TouchMath.blockBox` on the spot. It's
+    used for the block task's goal, part 7's reach check, the search's arrival time and BotDriver's ground re-aim (spots → roots before
+    pairing). The in-air glide already uses the real box (`boxMargin`), so it needed no change. Receive / Set / Dive `BoxSide` have no
+    bot readers (the receive reach is the half width, and the dive / set plans are distances).
+- **Not in this part:** the Box / Sphere shape switch. `TouchMath.hitShape` / `segmentHitsShape` don't exist yet (C's part 1b). After
+  they land, B moves the same call sites (the ones listed here) onto them in a short follow-up.
+- **Rows:** new `tests/BotHitboxReads.spec` (6): at the defaults every reader = today's Config number; the block readers follow Height /
+  BoxUp / Width (top +H/2, +up; half span +W/2; double-block gap +W); `blockRoot` centres the shifted box on the spot (both sides, ±BoxSide,
+  via `TouchMath.blockBox`); the dive readers follow Height / BoxForward / Length; `predictContact` follows HandSide (a ball 8 studs right:
+  none at 0, found at HandSide 8), HitboxRadius and HandForward; a **source lint**: no bot file (BotBrain / BotTeam / BotDriver / BotServe
+  / BotService) reads a Receive / Set / Block / Dive / Spike box key straight from Config. `PartialBlock.spec` +1: with `Block.BoxSide`
+  0.5, every block goal from `assign` (modes 0 and 1, dz 0 / 6 / 14; ≥ 3 compared) = the BoxSide 0 goal − right × 0.5. `BlockReaim.spec`
+  +1: the ground re-aim's goal Z = spot − rightZ × 0.5.
+- **Mutations (each fails its row, restored):** blockTask goal = spot (PartialBlock row); predictContact without HandSide; a
+  `Config.Block.Width` read back in BotTeam (lint row); `diveY` a constant (2 rows); BotDriver pairing raw spots (BlockReaim row).
+- **Sim hash (defaults bit-identical):** `sim_sweep --matches 20 --seed0 8500 --length set` (local, 10 workers): **3a514066** at HEAD
+  aa9906e (this diff stashed) and **3a514066** with it. 0 invariant failures, 0 rejected touches. No 60 × set run, because no behaviour
+  changes at the defaults.
+- **Checks (before the rebase, d61bee0):** stylua ✓ | selene ✓ `0 errors 0 warnings 0 parse errors` | rojo build ✓ | `tools/analyze.sh` exit 0 (only
+  the old PlaceOwner DeprecatedApi warning) | `lune run tools/test_all` ✓ **PASS 1173 passed = the plain count**. I ran the sweeps after
+  the tests, not at the same time (rule 6b).
+- **Studio:** none for this part (no client change). The editor's "bots still plan with the box" warning (T-111 part 2, lane A) still
+  applies only to the Sphere shape.
+- **Next for B:** R-063 + R-069 (one movement model, reflex press, commitDefence matching). Claim released.
