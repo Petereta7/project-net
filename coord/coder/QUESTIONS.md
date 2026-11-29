@@ -627,3 +627,20 @@
   rule (it is the human's literal wording, and a leaned block that stuffs more is a skill reward) unless the human says the band
   should roll. If it should, it is a small shared TouchMath change (`buildBlock` / `blockInWipeBand` take the lean; TouchService,
   BlockResolve, ActionController's prediction, MatchSim), with rows, and Studio parity rows for lane A.
+
+### Q-043 (C, T-102 part 3 step 1 @ 98c92e7 → step 2) — the split says the **floater aim** is the culprit, not the jump aim. A-078 steps 2–3 don't cover it. Proposed next step below
+- **Data (20 × set each, local, seeds 1–20, @ 7847ab4; STATUS has the full table):** side-out off 52.0 % · all on 61.6 % · style only 56.9 % ·
+  **floater aim only 69.3 %** · **jump aim only 51.2 %** (aces 1.5 %, best pass quality 0.712 but the lowest side-out).
+  A rough SE on ~900 receptions is ≈ 1.7 points (more with match clustering), so +17 for the floater aim is far outside noise. +5 for style
+  is borderline. The jump aim is flat or slightly better than off.
+- **Proposed (C, BotServe + the part 2 call sites only, as A-078):**
+  1. **Keep `BotServe.jumpAim` as it is.** A-078 step 2's path-margin rescoring is aimed at the wrong part, so I'd skip it.
+  2. **Diagnose the floater aim first.** Split floater serves by target zone (depth × lateral), pitch and flight time, and compare side-out
+     after each against T-083's seam floater. My guess: the higher pitches (up to 70°, added for short serves) give slow, high floaters,
+     and the receivers reach them easily however slack the landing cell is.
+  3. **Then fix it** with A-078 step 2's idea, applied to the floater. Score the floater cells by `BotTeam.pathMargin` along the
+     floater's own path (T-083's intercept model), and cap or price the flight time. Keep the seam / weak passer / hitter / anti-repeat
+     terms as bonuses.
+  4. Style (step 3: the pass memory split by style) after that, only if the style arm is still above off at 60 × set.
+  5. Step 4 (`ServeAimErrorMin`, ≤ 10 % errors) and step 5 (flip only below the off arm at 60 × set) stay as written.
+- I'll go ahead with item 2 (the diagnosis, no behaviour change) next iteration unless you say otherwise.

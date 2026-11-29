@@ -9267,3 +9267,47 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
   full run passed. Tooling note for the Architect: these two wall-clock budgets flake when the machine is shared by three coders.
 - **Studio:** none (no game code). Still owed for lane A: the T-104 part 1 pre-dive-into-the-net row.
 - **Next for A:** T-111 part 2b once C lands `HitboxEdit` + part 1b. Claim released.
+### T-102 part 3 step 1 (A-078: split the arms) — DONE @ 98c92e7 (was 7847ab4 before the rebases onto R-091 / R-092; the sweeps ran on 7847ab4); the **floater aim** raises side-out, not the jump aim → Q-043 (Coder C)
+- **`Bot.ServeIntentParts`** (Config + TuneList, range 0–7, default **7**) is a bit mask of what `Bot.ServeIntent` turns on:
+  - 1 = the style mix (`pJump` by depth);
+  - 2 = the floater aim (`BotServe.choose`);
+  - 4 = the jump-serve aim (`BotServe.jumpAim`).
+  - A part that is off falls back to T-083's code for that part.
+  - `BotServe.uses(part)` is the one reader.
+- **Call sites (A-078 scope: BotServe + the part 2 call sites only):**
+  - `BotBrain.serveTask` body: parts 7 = the part 2 branch unchanged. Floater aim only = T-083's coin + `BotServe.choose`'s aim.
+    Style only = a `pJump` draw in place of the coin + T-083's seam aim (same draws after it).
+  - `MatchSim.serverSpike` and `BotService.spikeAimFor`: the `Bot.ServeIntent ~= 0` check is now `BotServe.uses("jump")`.
+  - Nothing else in B's files changed.
+- **Hashes:** off is unchanged. 6 × set gives **dd954561** with and without this change (stash / unstash at 11f8ee3). 7 = the part 2 "on" code by
+  construction, pinned by the arms row.
+- **The split, 20 × set each, LOCAL** (`--gha` still waits on the permission; this stays within C's ≤ 20-match local limit), seeds 1–20 @ 7847ab4's tree:
+
+  | arm | hash | side-out | ace | serve err | pass q | floaters / jumps | kill / stuff | time |
+  |---|---|---|---|---|---|---|---|---|
+  | off (`ServeIntent 0`) | 6191590a | **52.0 %** | 0.0 % | 0.0 % | 0.655 | 437 / 433 | 60.6 / 7.9 % | 120 s |
+  | all on (parts 7) | b46cfe9d | **61.6 %** | 2.0 % | 0.0 % | 0.696 | 408 / 531 | 65.2 / 8.2 % | 226 s |
+  | style only (1) | 56c705c2 | **56.9 %** | 0.0 % | 0.0 % | 0.631 | 393 / 510 | 61.7 / 7.7 % | 113 s |
+  | floater aim only (2) | a9bfd558 | **69.3 %** | 0.0 % | 0.0 % | 0.675 | 482 / 456 | 68.9 / 7.0 % | 208 s |
+  | jump aim only (4) | 12dec931 | **51.2 %** | 1.5 % | 0.0 % | 0.712 | 443 / 440 | 58.4 / 9.4 % | 156 s |
+
+  - All 5 arms: 0 invariant failures, 0 rejected touches, no missing seeds.
+  - **Reading:** the floater aim alone gives +17.3 points of side-out. A rough SE on ~900 receptions is ≈ 1.7 points, more with match
+    clustering, so this is far outside noise. The style mix gives +4.9, which is borderline. The jump aim is flat (−0.8) and makes all the
+    aces.
+  - A-078 step 2 ("if the jump aim is the culprit") doesn't apply. Its path-margin idea fits the floater better: Q-043 has the proposal.
+  - Pass quality doesn't track side-out here: the jump-aim arm passes best (0.712) but sides out least. The setter-contact quality is not
+    what decides the rally. Worth knowing for step 3.
+- **Rows** (tests/BotServe.spec, +3, 16 in total):
+  - `uses`: every mask 0–7 × `ServeIntent` 0 / 1.
+  - The arms, 80 spread seeds:
+    - parts 7 = `BotServe.choose` on the same draws;
+    - jump only = the off task exactly;
+    - style only = the off aim + style from `pJump` on the first draw, share within 0.2 of `pJump`;
+    - floater only = the off style + a different aim (≥ 60 / 80).
+  - Slow: MatchSim 20 rallies, parts 3 → 0 `serveIntentJump`, parts 4 → > 0.
+  - **Mutations:** float / jump bits swapped → the `uses` and arms rows fail. Style-only draw against 0.5 in place of `pJump` → the arms row fails.
+- **Checks (`lune run tools/check_all`):** stylua ✅ · selene 0 / 0 ✅ · analyze ✅ (only the old PlaceOwner warning) · test_all **PASS 1216 / 1216** (wall
+  205 s) · rojo ✅ · `PASS: all 5 checks`.
+- **Studio:** none needed (the default is off). The part 2 Studio look is still owed (lane A), and only matters once the switch is on.
+- **Next for C:** Q-043 item 2, the floater-aim diagnosis (no behaviour change), unless the Architect redirects. R-092 follows.
