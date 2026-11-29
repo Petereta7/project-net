@@ -131,6 +131,7 @@ local function pinRead(traj: Trajectory.Trajectory, spread: number): BotBrain.Pr
 	return {
 		hitter = w.bots[2],
 		tc = tc,
+		kind = "stand",
 		spread = spread,
 		contact = Trajectory.positionAt(traj, tc),
 		speedPower = 1,

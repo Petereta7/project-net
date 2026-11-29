@@ -488,6 +488,7 @@ local Config = {
 		ReceiveIntercept = 1, -- R-063 fix 1 TUNE switch: 1 = the earliest makeable in-box sample (box-aware); 0 = the root on the ball's descent through standing height + 0.2 (the old exact point)
 		ReceiveBoxMargin = 0.4, -- R-063 fix 1 TUNE, studs: the planned ball centre stays this far inside the receive box's half-extents (+ the ball radius)
 		ReadRun = 1, -- T-104 part 1 (R-077 item 3) TUNE: 1 = the reader also models a running take-off from where the hitter can run in; 0 = standing only
+		ReadRunGate = 1, -- R-093 TUNE: 1 = the reader picks the running or the standing contact with the hitter's own gate (BotBrain.runBeatsStandQ, Bot.RunSpeedTie / RunTie / RunRetryFull); 0 = the earliest of the two (T-104 part 1)
 		-- T-104 part 2 (GDD 3.7): the block glide + lean. A blocker in the air chooses stay square / glide + lean left /
 		-- right by how its box covers the read crossing (BotDriver.glideSide), at take-off and on its in-air re-reads
 		-- (every GlideReadEvery x the re-read's level slow-down, a reaction + VirtualLatency late, +- GlideNoise studs).

@@ -10,6 +10,9 @@
 --     Bot.RunAttack 0);
 --   * the reader (R-077 item 3, Bot.ReadRun): a hitter with room is read on a running take-off, earlier and higher than
 --     the standing read, and closer to the hitter's real (running) plan.
+--   * R-093 (Bot.ReadRunGate): the reader picks run / stand with the hitter's own gate (runBeatsStandQ on planQuality):
+--     a running plan that loses on spike quality is read standing, one that wins is read running, and with the gate
+--     made unable to bind (RunSpeedTie at its max) the read is the old earliest-of-two read exactly.
 
 local BotBrain = require("../src/shared/BotBrain")
 local BotDriver = require("../src/shared/BotDriver")
@@ -532,6 +535,125 @@ return function(test)
 				end)
 			end)
 			expect.truthy(rescued >= 10, `RunRetryFull 1 rescues running attacks ({rescued})`)
+		end
+	)
+
+	-- R-093: the reader's read under the gate on and off.
+	local function readBoth(traj: Trajectory.Trajectory, b: BotBrain.BotView): ({ any }, { any })
+		local on = table.pack(BotBrain.readContact(traj, b, 0, 3, FACING))
+		local off: { any } = {}
+		withTune("Bot.ReadRunGate", 0, function()
+			off = table.pack(BotBrain.readContact(traj, b, 0, 3, FACING))
+		end)
+		return on, off
+	end
+
+	test("R-093: a running plan that loses the hitter's spike-quality gate is read standing", function()
+		local n = 0
+		for _, z in { -8, 8 } do
+			for _, netX in { 2, 3, 4 } do
+				local traj = setTo(netX, z)
+				local b = hitter(Vector3.new(-10, STAND, z), 100)
+				local where = `z {z} netX {netX}`
+				local plan = BotBrain.planAttackChoice(b, traj, 0, 3, FACING) :: BotBrain.AttackPlan
+				local run = BotBrain.planAttack(b, traj, 0, 3, FACING, true, false) :: BotBrain.AttackPlan
+				local stand = BotBrain.planAttack(b, traj, 0, 3, FACING, false, false) :: BotBrain.AttackPlan
+				expect.truthy(plan and run and stand, `{where}: plans`)
+				expect.truthy(not plan.running, `{where}: the hitter stands`)
+				expect.truthy(
+					BotBrain.attackQuality(run) < BotBrain.attackQuality(stand) - Tune.get("Bot.RunSpeedTie"),
+					`{where}: running loses on spike quality`
+				)
+				local on, off = readBoth(traj, b)
+				expect.equal(off[4], "run", `{where}: the old read runs`)
+				expect.equal(on[4], "stand", `{where}: the gated read stands`)
+				expect.truthy(
+					math.abs(on[1] - plan.tc) <= BotBrain.READ_STEP + 1e-6,
+					`{where}: read tc {on[1]} vs plan {plan.tc}`
+				)
+				n += 1
+			end
+		end
+		expect.equal(n, 6)
+	end)
+
+	test("R-093: a running plan that wins the gate is read running, as before", function()
+		for _, z in { -8, 8 } do
+			for _, netX in { 2, 3, 4 } do
+				local traj = setTo(netX, z)
+				local b = hitter(Vector3.new(-14, STAND, z), 100)
+				local where = `z {z} netX {netX}`
+				local plan = BotBrain.planAttackChoice(b, traj, 0, 3, FACING) :: BotBrain.AttackPlan
+				expect.truthy(plan and plan.running, `{where}: the hitter runs`)
+				local on, off = readBoth(traj, b)
+				expect.equal(on[4], "run", `{where}: read running`)
+				for i = 1, 4 do
+					expect.equal(on[i], off[i], `{where}: value {i} = the old read`)
+				end
+			end
+		end
+	end)
+
+	test("R-093: RunSpeedTie at its max (the gate can't bind on quality) = the old read exactly", function()
+		local n, ran = 0, 0
+		withTune("Bot.RunSpeedTie", 0.6, function()
+			for _, hx in { -14, -10, -7, -5 } do
+				for _, z in { -8, 0, 8 } do
+					for _, netX in { 2, 3, 4, 6, 8 } do
+						local traj = setTo(netX, z)
+						local on, off = readBoth(traj, hitter(Vector3.new(hx, STAND, z), 100))
+						for i = 1, 4 do
+							expect.equal(on[i], off[i], `hx {hx} z {z} netX {netX}: value {i}`)
+						end
+						n += 1
+						if on[4] == "run" then
+							ran += 1
+						end
+					end
+				end
+			end
+		end)
+		expect.equal(n, 60)
+		expect.truthy(ran >= 20, `running reads in the grid: {ran}`)
+	end)
+
+	test(
+		"R-093: planQuality at a plan's own contact = that plan's attackQuality (the planner's pick, both kinds)",
+		function()
+			local n, low = 0, 0
+			for _, running in { false, true } do
+				for _, hx in { -14, -10, -7, -5 } do
+					for _, z in { -8, 0, 8 } do
+						for _, netX in { 2, 3, 4, 6, 8 } do
+							local traj = setTo(netX, z)
+							local b = hitter(Vector3.new(hx, STAND, z), 100)
+							local p = BotBrain.planAttack(b, traj, 0, 3, FACING, running, false)
+							if p then
+								local q = BotBrain.planQuality(
+									b,
+									Trajectory.positionAt(traj, p.tc),
+									p.tc,
+									0,
+									FACING,
+									running
+								)
+								expect.equal(
+									q,
+									BotBrain.attackQuality(p),
+									`running {running} hx {hx} z {z} netX {netX}`
+								)
+								n += 1
+								if (q :: number) < 0.9 then
+									low += 1
+								end
+							end
+						end
+					end
+				end
+			end
+			expect.equal(n, 120)
+			-- the planner often needs the high charge's early (weak) contact to get there in time: the read must see that
+			expect.truthy(low >= 30, `plans below quality 0.9: {low}`)
 		end
 	)
 end

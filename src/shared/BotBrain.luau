@@ -423,6 +423,122 @@ end
 local CHARGES = { 0, 0.5, 1 }
 BotBrain.ATTACK_STEP = 1 / 30 -- planAttack's contact-time grid (s)
 
+-- planAttack's air time to a contact `need` studs above the take-off root for a jump of `vy0` (apex `ta`, `apexRise`):
+-- the apex when it is within 1.2 studs of the need, else the rising branch's time (nil = the jump can't get there).
+local function contactTau(vy0: number, ta: number, apexRise: number, need: number): number?
+	if math.abs(apexRise - need) <= 1.2 then
+		return ta
+	end
+	return risingTime(vy0, need)
+end
+
+-- T-104 part 2 (A-072.3 / .4): with Bot.RunFullSpike a running attack meets the ball only once its spike has the full
+-- charge (Spike.ChargeTime after take-off); without it the running apex's rising branch met the set ~0.23 s up, at
+-- ~0.58 charge (median spike 106 vs 140 standing). planAttack's shortest air time to the contact.
+local function attackMinTau(running: boolean, serve: boolean, fullSpike: boolean?): number
+	return if running
+			and not serve
+			and (fullSpike or Tune.get("Bot.RunFullSpike") >= 0.5)
+		then math.max(0.12, Tune.get("Spike.ChargeTime"))
+		else 0.12
+end
+
+-- planAttack's pick at one contact time `tc` with the ball at `ball`: the first charge (0, 0.5, 1) whose jump meets it
+-- at least `minTau` after take-off from a legal spot the hitter can reach in time (R-093: the reader asks this too, so
+-- its spike quality is the planner's own). nil = no charge works at this tc.
+local function attackAt(
+	b: BotView,
+	ball: Vector3,
+	tc: number,
+	now: number,
+	facing: Vector3,
+	running: boolean,
+	serve: boolean,
+	margin: number?,
+	minTau: number
+): AttackPlan?
+	local s = Config.Spike
+	local root = flat(ball) - facing * s.HandForward
+	local rootOk = serve or (root.X * b.side >= 0.6 and math.abs(root.X) <= Court.halfLength())
+	if rootOk and math.abs(root.Z) <= Court.halfWidth() + 4 then
+		local need = ball.Y - s.HandUp - BotBrain.STANDING_Y
+		for _, charge in CHARGES do
+			local vy0 = BotBrain.launchVy(charge, running)
+			local ta = BotBrain.apexTime(vy0)
+			local apexRise = BotBrain.rise(vy0, ta)
+			local tau = contactTau(vy0, ta, apexRise, need)
+			if tau and tau >= minTau then
+				local hvel = if running then facing * Tune.get("Movement.SprintSpeed") else Vector3.zero
+				-- T-104: a running attack (not the jump serve) lets go of the input at take-off: the measured carry
+				local release = running and not serve
+				local takeoff = root - hvel * tau
+				local landing = takeoff
+				if release then
+					local off, total = BotBrain.runCarry(facing, tau)
+					takeoff = root - off
+					landing = takeoff + facing * total
+				end
+				local jumpAt = tc - tau
+				local okSpot = if serve
+					then Court.behindBaseline(takeoff.X, if b.side < 0 then "A" else "B") and math.abs(
+						takeoff.X
+					) >= Court.halfLength() + (margin or 0.3)
+					else takeoff.X * b.side >= BotBrain.NET_CLEAR
+						-- T-104: never into the net plane before or after contact (the carry is monotone)
+						and landing.X * b.side >= BotBrain.NET_CLEAR
+						and (not release or b.stamina >= BotBrain.runupStamina(charge))
+				local chargeFrom = jumpAt - charge * Tune.get("Jump.ChargeTime")
+				if okSpot and serve and running then
+					-- Jump serve: sprint straight from where the server stands to the take-off point.
+					local ahead = flat(takeoff) - flat(b.pos)
+					local d = ahead:Dot(facing)
+					local runFrom = jumpAt - d / Tune.get("Movement.SprintSpeed")
+					local lateral = (ahead - facing * d).Magnitude
+					if
+						d >= 1
+						and lateral <= 0.5
+						and runFrom >= now + BotBrain.REACTION
+						and chargeFrom >= now
+					then
+						return {
+							tc = tc,
+							jumpAt = jumpAt,
+							charge = charge,
+							running = true,
+							takeoff = takeoff,
+							runFrom = runFrom,
+							goal = b.pos,
+							goalAt = runFrom,
+						}
+					end
+				elseif okSpot and chargeFrom >= now + BotBrain.REACTION then
+					local goal = if running
+						then takeoff - facing * Tune.get("Movement.SprintSpeed") * BotBrain.RUNUP
+						else takeoff
+					local goalAt = if running then jumpAt - BotBrain.RUNUP else chargeFrom
+					if serve and running then
+						goalAt = math.min(goalAt, chargeFrom)
+					end
+					if reach(b, goal, now, goalAt) then
+						return {
+							tc = tc,
+							jumpAt = jumpAt,
+							charge = charge,
+							running = running,
+							takeoff = takeoff,
+							runFrom = if running then jumpAt - BotBrain.RUNUP else nil,
+							airRelease = if release then 0 else nil,
+							goal = goal,
+							goalAt = goalAt,
+						}
+					end
+				end
+			end
+		end
+	end
+	return nil
+end
+
 function BotBrain.planAttack(
 	b: BotView,
 	traj: Trajectory.Trajectory,
@@ -435,101 +551,14 @@ function BotBrain.planAttack(
 	phase: number?, -- T-090 part 7: offset of the tc grid (s, MatchSim's half-step robustness row; nil = 0)
 	fullSpike: boolean? -- A-077 item 1: a running attack meets the ball only with a full spike charge (as Bot.RunFullSpike 1)
 ): AttackPlan?
-	local s = Config.Spike
 	local step = BotBrain.ATTACK_STEP
 	local tc = now + BotBrain.REACTION + 0.2 + (phase or 0)
+	local minTau = attackMinTau(running, serve, fullSpike)
 	while tc < untilT - 0.02 do
-		local ball = Trajectory.positionAt(traj, tc)
-		local root = flat(ball) - facing * s.HandForward
-		local rootOk = serve or (root.X * b.side >= 0.6 and math.abs(root.X) <= Court.halfLength())
-		if rootOk and math.abs(root.Z) <= Court.halfWidth() + 4 then
-			local need = ball.Y - s.HandUp - BotBrain.STANDING_Y
-			for _, charge in CHARGES do
-				local vy0 = BotBrain.launchVy(charge, running)
-				local ta = BotBrain.apexTime(vy0)
-				local apexRise = BotBrain.rise(vy0, ta)
-				local tau: number? = nil
-				if math.abs(apexRise - need) <= 1.2 then
-					tau = ta
-				else
-					tau = risingTime(vy0, need)
-				end
-				-- T-104 part 2 (A-072.3 / .4): with Bot.RunFullSpike a running attack meets the ball only once its spike
-				-- has the full charge (Spike.ChargeTime after take-off); without it the running apex's rising branch met
-				-- the set ~0.23 s up, at ~0.58 charge (median spike 106 vs 140 standing).
-				local minTau = if running
-						and not serve
-						and (fullSpike or Tune.get("Bot.RunFullSpike") >= 0.5)
-					then math.max(0.12, Tune.get("Spike.ChargeTime"))
-					else 0.12
-				if tau and tau >= minTau then
-					local hvel = if running then facing * Tune.get("Movement.SprintSpeed") else Vector3.zero
-					-- T-104: a running attack (not the jump serve) lets go of the input at take-off: the measured carry
-					local release = running and not serve
-					local takeoff = root - hvel * tau
-					local landing = takeoff
-					if release then
-						local off, total = BotBrain.runCarry(facing, tau)
-						takeoff = root - off
-						landing = takeoff + facing * total
-					end
-					local jumpAt = tc - tau
-					local okSpot = if serve
-						then Court.behindBaseline(takeoff.X, if b.side < 0 then "A" else "B") and math.abs(
-							takeoff.X
-						) >= Court.halfLength() + (margin or 0.3)
-						else takeoff.X * b.side >= BotBrain.NET_CLEAR
-							-- T-104: never into the net plane before or after contact (the carry is monotone)
-							and landing.X * b.side >= BotBrain.NET_CLEAR
-							and (not release or b.stamina >= BotBrain.runupStamina(charge))
-					local chargeFrom = jumpAt - charge * Tune.get("Jump.ChargeTime")
-					if okSpot and serve and running then
-						-- Jump serve: sprint straight from where the server stands to the take-off point.
-						local ahead = flat(takeoff) - flat(b.pos)
-						local d = ahead:Dot(facing)
-						local runFrom = jumpAt - d / Tune.get("Movement.SprintSpeed")
-						local lateral = (ahead - facing * d).Magnitude
-						if
-							d >= 1
-							and lateral <= 0.5
-							and runFrom >= now + BotBrain.REACTION
-							and chargeFrom >= now
-						then
-							return {
-								tc = tc,
-								jumpAt = jumpAt,
-								charge = charge,
-								running = true,
-								takeoff = takeoff,
-								runFrom = runFrom,
-								goal = b.pos,
-								goalAt = runFrom,
-							}
-						end
-					elseif okSpot and chargeFrom >= now + BotBrain.REACTION then
-						local goal = if running
-							then takeoff - facing * Tune.get("Movement.SprintSpeed") * BotBrain.RUNUP
-							else takeoff
-						local goalAt = if running then jumpAt - BotBrain.RUNUP else chargeFrom
-						if serve and running then
-							goalAt = math.min(goalAt, chargeFrom)
-						end
-						if reach(b, goal, now, goalAt) then
-							return {
-								tc = tc,
-								jumpAt = jumpAt,
-								charge = charge,
-								running = running,
-								takeoff = takeoff,
-								runFrom = if running then jumpAt - BotBrain.RUNUP else nil,
-								airRelease = if release then 0 else nil,
-								goal = goal,
-								goalAt = goalAt,
-							}
-						end
-					end
-				end
-			end
+		local plan =
+			attackAt(b, Trajectory.positionAt(traj, tc), tc, now, facing, running, serve, margin, minTau)
+		if plan then
+			return plan
 		end
 		tc += step
 	end
@@ -547,8 +576,28 @@ end
 function BotBrain.runBeatsStand(traj: Trajectory.Trajectory, run: AttackPlan, stand: AttackPlan): boolean
 	local yRun = Trajectory.positionAt(traj, run.tc).Y
 	local yStand = Trajectory.positionAt(traj, stand.tc).Y
-	return BotBrain.attackQuality(run) >= BotBrain.attackQuality(stand) - Tune.get("Bot.RunSpeedTie")
-		and yRun >= yStand - Tune.get("Bot.RunTie")
+	return BotBrain.runBeatsStandQ(BotBrain.attackQuality(run), BotBrain.attackQuality(stand), yRun, yStand)
+end
+
+-- R-093: runBeatsStand's gate on its numbers (spike qualities and contact heights), shared by the hitter's choice and
+-- the reader (BotBrain.readContact), so the two can't disagree on the rule.
+function BotBrain.runBeatsStandQ(qRun: number, qStand: number, yRun: number, yStand: number): boolean
+	return qRun >= qStand - Tune.get("Bot.RunSpeedTie") and yRun >= yStand - Tune.get("Bot.RunTie")
+end
+
+-- R-093: the spike quality (BotBrain.attackQuality) of planAttack's plan for hitter `b` meeting the ball at `ball` at
+-- `tc` (seen at `now`), standing or `running`: the same per-contact pick (attackAt: charge, take-off spot, reach,
+-- run-up stamina) the planner makes there. nil = the planner has no plan at that contact.
+function BotBrain.planQuality(
+	b: BotView,
+	ball: Vector3,
+	tc: number,
+	now: number,
+	facing: Vector3,
+	running: boolean
+): number?
+	local plan = attackAt(b, ball, tc, now, facing, running, false, nil, attackMinTau(running, false, nil))
+	return if plan then BotBrain.attackQuality(plan) else nil
 end
 
 -- T-104 part 1: a hitter's attack plan: the standing one and (Bot.RunAttack) the running one. A human hitter runs in
@@ -1357,6 +1406,7 @@ end
 export type PredictedAttack = {
 	hitter: BotView,
 	tc: number, -- the read's contact time (the centre of its window)
+	kind: string, -- R-093: the read's take-off, "run" or "stand"
 	spread: number, -- s: the read's tc window is tc +- this (BotBrain.readSpread)
 	contact: Vector3,
 	speedPower: number,
@@ -1409,18 +1459,26 @@ BotBrain.READ_STEP = 1 / 60 -- R-075: the read's own contact-time scan (from `no
 -- standing jump of Bot.ReadCharge met at its apex (hand at Spike.HandUp above the apex root). The contact is the first
 -- READ_STEP time after `now` + REACTION at which the set is at most Bot.ReadBand above that hand height, the hitter's
 -- take-off root (the ball's flat point minus facing x Spike.HandForward) is on its own side and in the court, and the
--- hitter can walk there before the assumed charge starts. Returns (tc, contact, speedPower) or nil.
--- T-104 part 1 (R-077 item 3, Bot.ReadRun): hitters run in whenever they have the room and the time, so at each step
+-- hitter can walk there before the assumed charge starts. Returns (tc, contact, speedPower, kind) or nil; kind is
+-- "run" or "stand".
+-- T-104 part 1 (R-077 item 3, Bot.ReadRun): hitters run in when they have the room and the time, so at each step
 -- the reader also tries the same charge as a running take-off (the running apex, part 0's carry along `facing`, a
--- BotBrain.RUNUP sprint before it, the landing short of the net) from where the hitter visibly is, and keeps the
--- earliest step either jump meets. Only the hitter's position goes in (the R-075 invariance row still holds).
+-- BotBrain.RUNUP sprint before it, the landing short of the net) from where the hitter visibly is.
+-- R-093 (Bot.ReadRunGate 1): the hitter doesn't take the earliest running contact any more (A-077 item 1): it runs
+-- only when BotBrain.runBeatsStandQ passes. So the reader finds the first running and the first standing contact and
+-- picks between them with that same gate. Each side's spike quality is the one the hitter's planner gets at that
+-- contact (BotBrain.planQuality: planAttack's own pick there, not the read's apex). A standing contact
+-- that comes first is read as today (a later running one is lower). No Bot.RunRetryFull candidate: a full-charge
+-- running contact after a weak first one needs the ball higher later, and on 3390 sampled sets (descending and
+-- rising) it never changed a read. Gate 0 = the earliest of the two (T-104 part 1). Only the hitter's position goes
+-- in (the R-075 invariance row still holds).
 function BotBrain.readContact(
 	traj: Trajectory.Trajectory,
 	o: BotView,
 	now: number,
 	untilT: number,
 	facing: Vector3
-): (number?, Vector3?, number?)
+): (number?, Vector3?, number?, string?)
 	local s = Config.Spike
 	local charge = Config.Bot.ReadCharge
 	local chargeLead = charge * Tune.get("Jump.ChargeTime")
@@ -1429,6 +1487,7 @@ function BotBrain.readContact(
 	local hand = BotBrain.STANDING_Y + s.HandUp + BotBrain.rise(vy0, tau)
 	local lead = tau + chargeLead
 	local runRead = Tune.get("Bot.ReadRun") >= 0.5
+	local gate = runRead and Tune.get("Bot.ReadRunGate") >= 0.5
 	local vyR = BotBrain.launchVy(charge, true)
 	local tauR = BotBrain.apexTime(vyR)
 	local handR = BotBrain.STANDING_Y + s.HandUp + BotBrain.rise(vyR, tauR)
@@ -1437,18 +1496,21 @@ function BotBrain.readContact(
 	local function power(airTau: number): number
 		return TouchMath.spikeSpeed(TouchMath.spikeCharge(airTau)) / Tune.get("Spike.MaxSpeed")
 	end
+	-- the first running contact and the first standing one
+	local tRun: number?, pRun: Vector3? = nil, nil
+	local tStand: number?, pStand: Vector3? = nil, nil
 	local k = 1
 	while true do
 		local t = now + BotBrain.REACTION + k * BotBrain.READ_STEP
 		if t >= untilT - 0.02 then
-			return nil, nil, nil
+			break
 		end
 		local ball = Trajectory.positionAt(traj, t)
 		local root = flat(ball) - facing * s.HandForward
 		local inCourt = root.X * o.side >= BotBrain.NET_CLEAR
 			and math.abs(root.X) <= Court.halfLength()
 			and math.abs(root.Z) <= Court.halfWidth() + 4
-		if inCourt and runRead and ball.Y <= handR + Config.Bot.ReadBand then
+		if inCourt and runRead and tRun == nil and ball.Y <= handR + Config.Bot.ReadBand then
 			local takeoff = root - offR
 			local jumpAt = t - tauR
 			if
@@ -1457,31 +1519,50 @@ function BotBrain.readContact(
 				and jumpAt - math.max(chargeLead, BotBrain.RUNUP) >= now + BotBrain.REACTION
 				and reach(o, takeoff - runup, now, jumpAt - BotBrain.RUNUP)
 			then
-				return t, ball, power(tauR)
+				if not gate then
+					return t, ball, power(tauR), "run"
+				end
+				tRun, pRun = t, ball
 			end
 		end
 		if
-			inCourt
+			tStand == nil
+			and inCourt
 			and ball.Y <= hand + Config.Bot.ReadBand
 			and t - lead >= now + BotBrain.REACTION
 			and reach(o, root, now, t - lead)
 		then
-			return t, ball, power(tau)
+			if tRun == nil then
+				return t, ball, power(tau), "stand"
+			end
+			tStand, pStand = t, ball
+			break -- (only reached after the running contact)
 		end
 		k += 1
 	end
+	if tRun == nil or pRun == nil then
+		return nil, nil, nil, nil
+	elseif tStand == nil or pStand == nil then
+		return tRun, pRun, power(tauR), "run"
+	end
+	local qStand = BotBrain.planQuality(o, pStand, tStand, now, facing, false) or 0
+	local qRun = BotBrain.planQuality(o, pRun, tRun, now, facing, true) or 0
+	if BotBrain.runBeatsStandQ(qRun, qStand, pRun.Y, pStand.Y) then
+		return tRun, pRun, power(tauR), "run"
+	end
+	return tStand, pStand, power(tau), "stand"
 end
 
 local function predictedAttack(w: World, team: string, untilT: number): PredictedAttack?
 	local oppSide = -BotBrain.sideSign(team)
 	local facing = BotBrain.netFacing(oppSide)
-	local bestT, bestP, bestSp = math.huge, nil :: Vector3?, 0
+	local bestT, bestP, bestSp, bestKind = math.huge, nil :: Vector3?, 0, "stand"
 	local hitter: BotView? = nil
 	for _, o in w.bots do
 		if o.team ~= team and o.id ~= w.toucher and not o.airborne and not o.busy then
-			local t, p, sp = BotBrain.readContact(w.traj, o, w.now, untilT, facing)
-			if t and p and sp and t < bestT then
-				bestT, bestP, bestSp, hitter = t, p, sp, o
+			local t, p, sp, kind = BotBrain.readContact(w.traj, o, w.now, untilT, facing)
+			if t and p and sp and kind and t < bestT then
+				bestT, bestP, bestSp, bestKind, hitter = t, p, sp, kind, o
 			end
 		end
 	end
@@ -1495,6 +1576,7 @@ local function predictedAttack(w: World, team: string, untilT: number): Predicte
 	return {
 		hitter = hitter,
 		tc = bestT,
+		kind = bestKind,
 		spread = spread,
 		contact = contact,
 		speedPower = bestSp,
@@ -2004,6 +2086,8 @@ local function assignBlock(
 		-- Part 9d: the read's contact and the block's spot (the sim log compares them with the real contact).
 		audit.readContact = pa.contact
 		audit.readTc = pa.tc
+		audit.readKind = pa.kind -- R-093
+		audit.readHitter = pa.hitter.id
 		audit.readSpot = bp.spot
 		audit.spot = if #views > 0 then views[1].pos else nil
 	end

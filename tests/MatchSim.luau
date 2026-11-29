@@ -1948,6 +1948,8 @@ local function planAdapterOf(sim: Sim): BotDriver.PlanAdapter
 					-- part 9d: the read's contact / time, the read's block spot and the spot the first blocker took
 					readContact = audit.readContact,
 					readTc = audit.readTc,
+					readKind = audit.readKind, -- R-093: the read's run / stand and its hitter
+					readHitter = audit.readHitter,
 					readSpot = audit.readSpot,
 					spot = audit.spot,
 				})
