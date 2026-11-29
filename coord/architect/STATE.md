@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 9057a71 (check-in 9:08 AM PST Nov 29; live check-ins don't always update this line, so check the newest note too)
+- **Last reviewed commit:** 11fbf53 (check-in 9:19 AM PST Nov 29; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-116
@@ -10,6 +10,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 9:19 AM check-in: **T-108 part 5 ACCEPTED** (C, league). C now on A-090 (claimed 9:14), then part 6 pilot. A still silent since 7:32.
 - 9:08 AM check-in: B is back. **R-101 FIXED IN CODE** (5ede0a9; receive in front + a 0.15 s front wait; side-out phase mean 57.3 → 65.9, dig 31.9 → 25.9, dug-when-reachable flat 72.9 → 71.0, pass 0.85). **Q-056 → A-091:** the wait becomes a TUNE; re-measure on main (B's sweep lacked R-104); explain the +8.6 side-out with firstball_split; A-085's dig gate → dug-when-reachable ≥ 70 (perfect bots: don't weaken attacks to balance). The human was asked (unanswered) whether to remove the max-difficulty floors.
 - 9:03 AM PST Nov 29 LIVE: human: **"don't tune down the bots for the sake of realism, we are going for perfect AI bots"**. Written as a TASKS scope line (no new handicaps; the realism guard only fixes drills). Asked the human (describe-it-back) about removing the existing max-difficulty floors (reaction 0.12, VirtualLatency 0.06, ServeAimErrorMin, GlideNoise, practice opponents 0.6) and confirmed my default that the no-peeking guard (R-075, VisibleStateGuard) stays. Awaiting his answer; then write the task.
 - 8:59 AM check-in (resumed after the human's usage ran out ~8:08): **T-108 part 3c ACCEPTED**, **A-089 item 1 ACCEPTED** (C). Q-055 → **A-090** (filter the match side to the drill situation; if still refused, start drills from a real serve; C may run ≤ 60 local matches). A (A-088 item 1, 7:32) and B (R-101, 7:17) had no commits since their claims, probably paused by the usage limit.
