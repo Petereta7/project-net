@@ -11142,3 +11142,26 @@ slightly early, and gameplay doesn't change.
 - Not touched: BotBrain / BotTeam / BotDriver / MatchSim. No Studio rows. **Part 6 (pilot)** is next for lane C. It still can't start on
   pinLine + pinCross until Q-055 is answered: both refuse the realism guard, and the fingerprint changed, so the cache needs `tools/drill
   realism=N` again anyway.
+
+### A-088 item 1 — DONE @ 09ed529 (04bdd4b before the rebase onto B's R-101 and C's A-089 item 1 / T-108 part 5; `sim_sweep --phases N [--against <dir>]`, tools only, no src change, default hash unchanged) (Coder A)
+- **`lune run tools/sim_sweep --phases N`** (1..8; the standard is `--phases 4`): runs the same seeds once per grid phase k / (N fps)
+  (match_record `phase=`), each phase a normal local sweep in `<out>/p<k>` (its own report.txt + hash; `--resume` works per phase). **Phase 0
+  passes no `phase=`**, so `p0`'s hash is the plain sweep's: checked, 4 matches seed0 8500 → plain e8e09234 = p0 e8e09234. `<out>/report.txt`
+  = per-phase, phase-MEAN and spread (max − min) of side-out, first-ball side-out (tools/sideout_split's rule), dig and kill (of attacks), pass
+  quality (BotServe's tracker, via the new `SimSweep.passTotals`, which serveLines now uses too, with the same output). A phase with no
+  denominator gives no mean (a mean over fewer phases isn't the standard). Default --out `.cache/sweeps/<sha>/s<seed0>-n<m>-f<fps>-ph<N>`.
+  Local only (`--host` / `--gha` / `--shard` / `--merge-only` refused), and `--arg phase=` is refused.
+- **`--against <dir>`** = another `--phases` sweep on the same seeds × phases: for each metric, the paired difference of the phase means (this −
+  that) with its **95 % CI**. Delta-method ratio SE, clustered by seed (a seed's N phases are one cluster), Student t on seeds − 1 df, `*` when
+  the CI excludes 0. Units must pair one to one: a half-done sweep is refused with the missing seed/phase. Checked: a sweep against itself →
+  +0.0 [0.0, 0.0] on all 5.
+- **Smoke (4 seeds × 2 phases, 85 s; NOT a balance number):** side-out 47.2 / 64.1 → mean 55.7, spread 16.9. That's the same kind of phase
+  swing A-088 item 2 is about. B's item 2 report runs `--phases 4` on the 60 × set.
+- **Rows** (tests/PhaseSweep.spec, new, 8 fast, 2.4 s): phase args (1/240 → `phase=0.004167`, phase 0's argv = the plain argv, caller's options
+  untouched); parseArgs accepts / refuses; first-ball hand row (a serving-team Block isn't "playing it", a rejected touch doesn't count); a
+  real recorded match's metrics = MatchRecord.summarise's counts; phaseRow hand row + a missing phase; pairedDiff hand row (SE 0.0661438 by
+  hand, t 4.303) + self = 0 + unpaired refusals + < 2 seeds; **CI coverage simulation** (250 trials each, 30 seeds at Δ 0 and 15 seeds at
+  Δ +5 pts, with seed and phase effects shared by the arms: coverage in [0.91, 0.985]); report lines + `*`.
+  - **Mutation (fails, restored):** drop the `− R·n` centring in pairedDiff → 3 rows fail (hand SE, coverage, report).
+- **Checks:** stylua (src tests + tools/sim_sweep) ok, selene 0 / 0 / 0, `lune run tests/run` 1396 passed / 0 failed (786 s); `tools/check_all` PASS all 5 (fingerprint b56e3ba90b8e), rojo build ok.
+- Studio: none (offline tool). Claim released.
