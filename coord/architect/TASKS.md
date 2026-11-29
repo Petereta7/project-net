@@ -46,7 +46,7 @@
 > **T-068 follow-up DONE @ a16f2e2 (reviewed 11:27 PM: R-039 / R-041 / A-043 fixed, freeze rows in, real-input freeze + click verified). T-068 still needs R-042 + the human's 2-player run (HUMAN.md).**
 > **T-068 ACCEPTED 12:03 AM (R-042 fixed; 2-player run owed by the human). T-080 ACCEPTED 12:17 AM. R-043 + A-045.1 + R-033 Fix 2 FIXED 12:36 AM. Next (re-ordered 12:48 AM — Coder A rightly noted T-082 needs T-081's BotBrain, and Coder B isn't running): **X-009 ✅ DONE 1:02 AM → T-081 ✅ ACCEPTED 1:43 AM → T-082 bot players in Studio (+ R-044) — code in 389d02b / 1f973f4, CI RED → **R-047 BLOCKER first (BotService type errors)** → R-046 → ✅ R-048 → ✅ T-082 bots use Stillpoint + Pass (b, c, a, R-044 contests) → **T-083 IN-GAME ✅ wiring ACCEPTED 5:12 AM @ 75a67ed (6v6 bots-vs-bots 17 rallies 0 rejections, rotation / formation / you+5 / R-052 label OK; owed: real-input bump-stance hand-off row, lag 0.1 run) → NOW: **R-055 (steps 1–2 done; main cause = latency → T-089; next: BotService block-jump timing vs MatchSim)** → T-088 ✅ 12:15 → T-089 Studio Pass PARTIAL 12:58 + R-061 ✅ in code → owed rows batch 2:24 PM ✅ (R-059, R-040, R-053, R-061 after fix 7559294; T-089 row 2 + R-033 touchdown → after R-064) → **NOW for A (2:28 PM): R-056 + R-057 (second human in Bots mode + human view): functional and not waiting on B. Then the Studio rows as B lands part 8 / R-064 / T-094.** (**3:22 PM: R-055 ✅ CLOSED (c349878). Fold A-056's lag 0.1 row (a human who jumps after a bot's commit can block it) into the R-064 Studio Pass's lag 0.1 run: same session.** 3:12 PM order for A: R-055 re-run ✅ → the R-064 Studio Pass (B's 5 rows: T-089 row 2 at lag 0 / 0.1, the R-033 touchdown rows, the apex row, bandwidth + no fall-back lines, lag 0.1; + R-067's check once B lands it) → (8:30 AM Nov 28: after the R-070 + R-074 Studio rows, **T-104 part 0: measure the player's running-jump profile**) → (9:25 AM Nov 28) **R-075 Studio row, light, in the R-076 Studio session: Bots6 spectate 20 sets, blockers still go up on most attacks, 0 new rejections (the new read reaches BotService through `assign`)** → **T-094 Studio miss table ✅ 8:55 PM (6.0 % vs sim 6.7 %, no Studio-only reason)** → (fold R-067's Studio check (~60 reports / s on the unreliable remote) into the R-072 session) → **T-094 Studio miss table (B's step 2 landed 8:13: Bots6 spectate 30 rallies with the recorder; the `[NET] Missed reachable ball` lines + the table vs the sim; a reason only in Studio = a BotService wiring bug)** → **R-072 measure the delayed-looking ball on a spectating client (human 8:00 PM)** → R-056 + R-057 (with the `humanView` addendum) → **T-107 test input lock (human 7:12 PM; first, before any session that uses the human's character)** → **T-106 part 2 pancake dive Studio capture vs the reference (after C's part 1; human asked for it)** → **T-099 part 2 client: team-private heat-map view (after lane C's server part)**.** Rule 7: the test rows come before the features.) (**2:56 PM: the human accidentally stopped the Studio playtest during your R-055 re-run.** Nothing in `src/` is affected. Start Play again and redo the run from a fresh Bots6 start; don't merge partial rallies from the stopped session into the ±10 numbers.) (2:34 PM: A claimed the T-090 Studio look at 2:25, before this order: fine, finish it now (shift / pre-dive / cover / no new rejections; part 8 only moves the hitter's aim). Then R-056 + R-057. The R-055 Bots6-vs-sim re-run still waits for part 8.) → **(rule 7: testing first, one batched Studio session) was: owed test rows — T-089 row 2 (forced-aim human blocks, 10 at lag 0 + 10 at lag 0.1) + R-061 row (force a server-resolved block on the local player), R-059 key-4 hold row, R-040 dive-stamina lag row, R-053 no already_blocked lines, R-033 Studio rows** → **T-090 Studio look + R-055 Bots6-vs-sim re-run (after B's T-090 part 7)** → **T-092 map check (after B)** → **T-096 part 2 set charge input + feel Pass (after B's part 1)** → then features: R-056 + R-057 (2nd human) → T-087 replay client → then cosmetics: **R-062** (server-resolved block visuals) → **T-091** (smooth bot movement) → **T-087 replays part 2 (menu, rigs, free camera; after T-086)** → R-056 second human in Bots mode (+ R-057 human view / queued-touch hand-off, same file) → R-033 Studio rows → R-035 → R-038 → T-078. (old:) **NEXT after the R-046 rows (claimed 4:02): T-083 IN-GAME — wire BotService to BotTeam (6v6 formations / rotation / ball calling / set choice / block / attack in Studio) + A-047 fair teams (human gets bot teammates) + Bot.PracticeDifficulty 0.6 + practice label fix; then the 6v6 and you+5 vs 6 Studio runs** → R-037 Zone-end lag row → (old note: T-082 owed Studio Pass + bot polish, incl. BOTS USE STILLPOINT IN GAME (human 2:33 AM) (you-vs-bots InputInject rally, Stillpoint vs jumping blocker, bot reset mid-freeze, lag run, R-044 contests; fix what the rallies show) → T-083 Studio part once Coder B's brain lands relative-motion hitbox sweeps (found by the bot sim) → R-035 toss prediction** (at lag 0.1 a normally-timed serve press whiffs). X-009 includes the serve hand trace + jump-toss hit check owed from R-043.**
 > **REBALANCE (9:00 PM PST Nov 28, human: "sure whichever gets it done faster without sacrificing quality"). This overrides the lane B / C lines below where they differ.** Bot intelligence is the critical path and lane B has 9 items. The T-108 tuning tools aren't needed until T-085, the last item. So **Coder C takes the bot work that can live in its own module**, and B keeps everything in the planner core.
-> - **Lane C, new order:** finish T-108 part 2 (claimed 8:50) → **T-109 part 1 block lean (pure box + server; B's T-104 part 2 needs it)** → **A-066 tools/test_all** (parallel checks; faster for all three coders) → **R-087 lean in the rewound history (server-resolved blocks + feint)** → **A-066 follow-up: time-balanced slow shards** (greedy by the `--times` table, so the wall time drops from ~323 s to ~230 s; small; rows: every test lands in exactly one shard, and the split is deterministic) → **T-102 serve with intent [C]** → **T-111 part 1 hitbox editor: tunable sizes + offsets, HitboxEdit, tools/tune_apply (human 10:10 PM)** → **T-097 part 1: the pure `TeamIntent` board [C]** → rewindTime NaN guard → R-086 → **T-110 CoM balance + angle-spike checks (human 9:20 PM; + A-074 dive trunk refit)** → T-108 parts 3–6 → T-105 live check.
+> - **Lane C, new order:** finish T-108 part 2 (claimed 8:50) → **T-109 part 1 block lean (pure box + server; B's T-104 part 2 needs it)** → **A-066 tools/test_all** (parallel checks; faster for all three coders) → **R-087 lean in the rewound history (server-resolved blocks + feint)** → **A-066 follow-up: time-balanced slow shards** (greedy by the `--times` table, so the wall time drops from ~323 s to ~230 s; small; rows: every test lands in exactly one shard, and the split is deterministic) → **T-102 serve with intent [C]** → **T-112 sweeps on free GitHub runners (`--gha`)** → **T-113 commit guard (checks after the last edit)** → **T-111 part 1 hitbox editor: tunable sizes + offsets, HitboxEdit, tools/tune_apply (human 10:10 PM)** → **T-097 part 1: the pure `TeamIntent` board [C]** → rewindTime NaN guard → R-086 → **T-110 CoM balance + angle-spike checks (human 9:20 PM; + A-074 dive trunk refit)** → T-108 parts 3–6 → T-105 live check.
 > - **Lane B, new order:** T-090 part 9d (claimed 8:47) → T-104 part 2 (with the glide + lean choice; after T-109 part 1) → **T-111 part 1c: bot reach code uses the shape-aware hitbox helpers (small)** → R-063 + R-069 → **T-097 part 2: wire the board into BotBrain / BotTeam** → T-096 part 3 → T-100 → T-101 → T-085. T-102 is no longer in lane B.
 > - **Territory for C (PROTOCOL "Third Coder", exception):** C owns two **new** modules, `src/shared/BotServe.luau` and `src/shared/TeamIntent.luau`, with their specs. In BotBrain, C may change only the bodies of `serveTask` / `jumpServePlan` so they call BotServe. C touches nothing else in BotBrain / BotTeam / BotDriver / MatchSim. B stays out of those two functions until T-102 is accepted. If C needs anything more in B's files, it leaves a hook and a note (STATUS + QUESTIONS).
 > - **Lane A addition:** T-109 part 2 (client lean input + whole-body roll pose + Studio rows) right after T-096 part 2 → **T-109 part 3 remote / bot lean drawn (small)** → **T-111 part 2 hitbox editor client (after C's part 1)**.
@@ -2601,6 +2601,63 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   8. **Performance:** 12 replay rigs at ≥ 60 fps on the client. Report the download time of a 30 s round and the server sampler ms.
 - **Acceptance:** the Pass rows pass with numbers in STATUS, and the pose / one-shot harnesses are unchanged for LiveSource.
 
+### T-112 — Simulation sweeps on GitHub's free runners (`sim_sweep --gha`) (human 10:45 PM PST Nov 28: "yes start it")
+- **Status:** OPEN — **lane [C]**, right after T-102 (REBALANCE order). Highest speed-up per hour in the research brief.
+- **Why:** a 60-set 6v6 sweep takes ~10 min on the laptop's 10 cores, and every bot task runs several. The repo is public, so
+  GitHub-hosted standard Linux runners are free, with no minute limit, and up to 20 jobs run at once. Split across 20 runners, a sweep
+  should take ~1–2 min, and it frees the laptop.
+- **Spec:**
+  1. **`.github/workflows/sim-sweep.yml`**, `workflow_dispatch` only, never on push. Inputs:
+     - the sweep options sim_sweep already takes (seed0, matches, fps, phase, set count);
+     - an `overrides` JSON of Tune paths for an arm, validated by TuneList like T-108's BotParams;
+     - `shards` (≤ 20) and a `label`.
+     Steps:
+     - Matrix over the shards. Each job sets up rokit / Lune (the same cached setup as CI) and runs
+       `lune run tools/sim_sweep --local --shard k/N …` into `out/`. It uploads the match logs + its report as an artifact.
+     - A final `merge` job downloads them all, builds the same report / hash as a local run, and uploads `sweep-<label>`. It adds a
+       one-line summary to the job summary.
+     - Timeout 30 min. Concurrency group per label.
+  2. **`sim_sweep --shard k/N`** (local mode too): a deterministic split of the seed list. The merge of N shards gives **exactly** the
+     report and hash of the unsharded run (row).
+  3. **`sim_sweep --gha[=<label>]`** (the coder's entry):
+     - Push the working tree to a scratch branch `sweep/<lane>/<short-sha>-<n>`. That's a plain push, never force; it is the only
+       non-main branch coders push.
+     - `gh workflow run sim-sweep.yml --ref <branch> -f …`, then `gh run watch`, then `gh run download` into the usual `.cache/sweeps/...` dir.
+     - Print the report exactly like a local run, then delete the scratch branch.
+     - If `gh` isn't installed or authenticated, it fails with one clear line: "run `gh auth login` (HUMAN.md)". It never falls back
+       to something else silently.
+  4. **CI:** ignore `sweep/**` branches in ci.yml's `push` trigger, so scratch pushes don't start the full CI.
+  5. **Permissions:** add `Bash(gh workflow:*)` to `.claude/settings.json` (already: `gh run`). Add a HUMAN.md line if `gh auth login`
+     is needed on the laptop.
+- **Rows:** shard split covers every seed exactly once (N = 1…20); merged shards = the unsharded report + hash (6 sets, both modes);
+  overrides validated (an unknown / out-of-range path is refused); the branch name and dispatch args are built by a pure function (row).
+- **Pass:** one real dispatch from the laptop, 60 × set, 20 shards. Report the wall time vs the local ~10 min, and that the hash equals a
+  local run of the same seeds on the same commit. The default arm should reproduce today's default hash.
+- **After acceptance:** PROTOCOL: B uses `--gha` for every sweep ≥ 20 sets. Local runs are for quick checks.
+
+### T-113 — Commit guard: coders can't commit code edited after its last passing check (human 10:45 PM PST Nov 28)
+- **Status:** OPEN — **lane [C]**, right after T-112 (small).
+- **Why:** CI went red twice (R-083, R-085; ~7 red runs) because a coder edited after running the checks. Make it impossible, not a rule
+  to remember.
+- **Spec (Claude Code hooks, committed in `.claude/settings.json`, so all three coders get them):**
+  1. **`tools/check_all.luau`** runs every check from CLAUDE.md in order: stylua --check, selene, analyze, `tools/test_all`, rojo build.
+     On a full pass it writes `.cache/checks/pass` = the **tree fingerprint** (the hash of `git diff HEAD` + the untracked files under
+     src / tests / tools / .github / config files). It prints each tool's result line, so STATUS can quote them.
+  2. **PreToolUse hook on `Bash`** for commands matching `git commit`: `lune run tools/hook_commit_guard`.
+     - It **allows** the commit when the staged + working changes touch only `coord/**` / `docs/**` / `*.md`, or when the current
+       fingerprint equals `.cache/checks/pass`.
+     - Otherwise it **denies** with: "code changed since the last full check: run `lune run tools/check_all`".
+     - It never blocks `git pull` / `push` / `rebase`.
+     - After a rebase that brings in others' code, the fingerprint changes, so the checks run again: that's the existing rule.
+  3. The hook script is pure where possible (`tests/CommitGuard.spec`: coord-only allowed; an edit after a pass denied; a pass then no
+     edit allowed; a whitespace-only change still needs a re-check). It must work in Windows PowerShell and bash.
+- **Pass:** on the laptop, edit a src file after a pass → `git commit` refused; run check_all → allowed. Each coder's next STATUS quotes
+  check_all's lines.
+- **Branch protection (the human, 2 min, HUMAN.md):** in GitHub → Settings → Branches (or Rules → Rulesets) → protect `main`:
+  - require a pull request + passing CI before merging;
+  - **keep "allow administrators / the owner to bypass" ON**, so the coders, who push as your account, keep working;
+  - outside collaborators then need a PR you approve.
+
 ### T-111 — Hitbox editor: a dev mode to resize and move every hitbox by dragging XYZ handles (human 10:10 PM PST Nov 28)
 - **Status:** OPEN — **part 1 lane [C]** right after T-102. **Part 2 lane [A]** right after T-109 part 2.
 - **Human:** "a hitbox customization mode that basically puts my character just standing there and i enter a free cam mode and i can drag
@@ -2983,6 +3040,7 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   - Once the human restores billing.
 
 ### T-100 — Defensive instinct: settle at the hit, read the hitter's body, stand between two threats (human 8:45 PM)
+- **HUMAN ANSWER (10:45 PM PST Nov 28): "Defenders can dig spikes yes if they pre dive often in games reacting to a full powered spike is impossible unless you predict".** The spike speed stays: it's the real game. **Digs come from prediction:** reading the hitter (approach, body, arm, where they look) and committing early, with a pre-dive / early move. Getting faked out sometimes is part of it. That makes this task the main lever on defence, ahead of more blocking work. Measure the dig % of pre-dived vs reacted balls, the read-commit time before contact, and the fake-out rate. Keep the visible-state-only rule (R-075 anti-oracle).
 - **Status:** (A-067: a known gap to solve here: readContact's feasibility is measured from `now`, so as time passes the read contact drifts later, by p90 0.08 s. A hitter-approach read, using run-up velocity, fixes that without a fudge.) OPEN — **lane [B]**, after T-097 (it scores positions on the same board). Studio look by **lane [A]**.
 - **Milestone:** M7 / AI
 - **Human 8:45 PM PST** approved ideas 1–3 of the Architect's list ("everything except team play and learning").

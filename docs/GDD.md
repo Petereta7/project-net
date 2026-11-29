@@ -61,6 +61,8 @@ Gamepad + mobile: Phase 6. Input must go through an action-mapping layer from da
 
 ## 3. Mechanics — detailed spec
 
+> **Defence vs a full-power spike (human, 10:45 PM PST Nov 28):** "reacting to a full powered spike is impossible unless you predict". Digs come from **reading the hitter and committing early** (a pre-dive, an early move); the spike speed is right as it is. Bots must defend the same way, from visible cues only.
+
 ### 3.1 Ball
 - Ball is **not** a Roblox physics object during rallies. It follows an **analytic trajectory**
   `p(t) = p0 + v0·t + ½·g·t²` plus optional curve term (floater wobble, curve techniques).

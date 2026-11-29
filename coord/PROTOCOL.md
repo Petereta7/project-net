@@ -69,6 +69,13 @@ If you think one is wrong, say so in your own outbox.
 8. Update STATE.md (last reviewed sha, milestone, notes). Commit `architect: review <sha range>` and push.
 9. When the final milestone (M8) is accepted and the human has signed off in HUMAN.md, write `ALL_DONE` in STATE.md.
 
+## Describe-it-back (human, 10:45 PM PST Nov 28)
+- Before the Architect turns a new mechanic description from the human into a spec, it restates it to the human as 3–5 concrete rules
+  plus **explicit non-goals** (e.g. "no fixed angle bins", "situational, not always on"), and writes the task only after the human
+  confirms. Small clarifications of an already-confirmed rule don't need a new round.
+- Coders: a spec that seems to add structure the human's quoted words don't mention (categories, snapping, locked roles) → ask in
+  QUESTIONS before building it.
+
 ## Rules for both
 - Pull before you read, pull before you push. Never force-push. Never rewrite history.
 - Small commits. Each one should build.
