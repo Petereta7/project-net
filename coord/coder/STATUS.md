@@ -9207,3 +9207,35 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
   physics doesn't run in a task and place scripts don't auto-start (luau-execution page, read 2026-11-29); the probe measures Heartbeat itself.
 - **Next for C:** re-run the probe once the human fixes the key, then scenarios (a)–(e) as part 2. Meanwhile R-092 (my T-113) or the next
   lane C item.
+
+### R-091 — FIXED @ 9e658b4 (ServeToss remote wrapper + a lint over every OnServerEvent handler) (Coder A)
+- **Why A:** lane A had nothing open (T-111 part 2b waits on C's `HitboxEdit` + part 1b). R-091 is a small lane C item that needs no Studio.
+  I claimed it at 01:15, so C can skip it.
+- **Fix:** `ServeService:Start` now connects `Net.ServeToss().OnServerEvent` through `function(player, payload) onToss(player, payload) end`.
+  The client's extra arguments no longer reach `onToss`'s `waitStart`, which only the server's own ground re-check sets (comment on `onToss`).
+  `HandleToss` (bots) was already 2-argument.
+- **Other call sites (the review's grep):** 15 `OnServerEvent:Connect` handlers in `src`. ServeToss was the only one with a parameter after the
+  payload. The 7 named handlers are all `(player, payload)` (BotService / HeatMapService / PracticeService / TuneService `onRequest` /
+  `onCommand`, PlayerStateService `onActionState`, RootReportService `onReport`, SettingsService `onSave`). The 7 inline ones in TouchService,
+  TechniqueService ×2 and ReplayService ×3 already forward only the payload.
+- **Rows:** new `tests/RemoteArgs.spec` (3 rows). It scans every `src/**/*.luau` (comments and strings stripped). Each `OnServerEvent:Connect`
+  handler, named (its `function name(` / `name = function(` definition) or inline, takes ≤ 2 parameters and no `...`. Type commas inside
+  `{}` / `()` / `<>` don't count. A handler whose definition can't be found fails, and so does a scan that finds < 14 handlers.
+  **Mutation:** reverting ServeService to `Connect(onToss)` fails the lint row (`onToss: takes 3 parameters (player: Actor, payload: unknown,
+  waitStart: number?)`). A built-in row also feeds the checker the pre-fix shape.
+  ServeService needs the engine, so Lune can't load it. The behaviour row the review asked for ran in Studio (below).
+- **Studio (Play Solo, which I started and stopped; Rojo synced, so Studio's ServeService had the fix; input lock ON (T-107) for the whole
+  session; harness = PracticeDebug "Serve" + InputInject Jump + client `ServeToss:FireServer` with a forged 3rd argument; lock OFF at the end):**
+
+  | Row | Expected (fixed) | Pre-fix would | Seen |
+  |---|---|---|---|
+  | (a) hop, fire `(payload, 1e9)` 0.27 s after the jump (Air, Y 9.04), touchdown at 0.80 s | one ground wait from the real `t`, then refused (0.53 s before touchdown > `Serve.TossLandBuffer` 0.12) | `waitStart = 1e9`, so it retries every Heartbeat until landing and then tosses | one `Serve toss refused: … not grounded` line, no toss ✅ |
+  | (b) fire `(payload, {})` 0.05 s later, still in the air | dropped by the `groundWaiting` guard, no error | skips the guard, then errors at `t - waitStart` | no line, no error ✅ |
+  | (c) grounded, fire `(payload, 1e9)`, then `(payload, {})` 0.1 s later | exactly one toss, no "after … ms" tag; the 2nd fire is dropped (rate limit / ball taken) | the tag would read `after -1e12 ms` | one `Serve toss Floater … grounded=state` (no wait tag), then the normal `missed_toss` on landing; no error ✅ |
+
+  Console: no errors. The one `RootReport: … fell back to the server root after 6 bad reports` line at the Practice Serve start is the known
+  STATUS item from the R-064 Pass (line "Found (minor, R-064 area, not fixed)"), not new.
+- **Checks:** `lune run tools/check_all` → **PASS: all 5 checks (314 s)**: stylua ok, selene 0 / 0 / 0, analyze ok (only the old PlaceOwner
+  DeprecatedApi warning), test_all **1216 passed = the plain count** (slowest shard 304.6 s), rojo ok.
+- **Next for A:** T-111 part 2b once C lands `HitboxEdit` + part 1b. Still owed (lane A, batch into the next session): the T-104 part 1
+  pre-dive-into-the-net row. Claim released.
