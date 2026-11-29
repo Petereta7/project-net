@@ -95,6 +95,7 @@ late joiners resync.
 - No magic numbers outside `Config.luau`.
 - Pure logic in `shared/` must not touch `game`/Instances → unit-testable with Lune.
 - Every RemoteEvent handler validates argument types first (exploiters send anything).
+- **Team-private data (T-099):** `Net.HeatMap` (reliable) is sent with `FireClient` to the conceding team's players only, and its payload holds only that team's map. A client request is rate-limited, its content is ignored, and it answers with the requester's own team (or nothing). Never broadcast it with `FireAllClients`.
 - No `wait()`/`spawn()`/`delay()`; use `task.*`. No deprecated APIs.
 - StyLua formatting, selene clean (roblox std).
 - Each new pure module ships with a `tests/<Module>.spec.luau`.
