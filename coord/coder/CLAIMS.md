@@ -144,3 +144,4 @@ T-102 (serve with intent: pure BotServe — seam / weakest passer / hitter / dee
 T-090 part 9d released (DONE @ c732966, measured, ships OFF) by B
 T-104 part 2 (running blocks along Z + in-air glide / lean choice via TouchMath.blockBox, air re-read, drift rows + mutation, sweep) claimed by B @ 2026-11-28 22:01 PST
 R-087 Studio row (server-resolved leaned block: Bots1 spectate forced-aim bot spike vs my leaned box via BlockResolve; + R-080 lag 0.2 / 0.1 late-Block line rows) claimed by A @ 2026-11-28 22:20 local
+T-109 part 3 (remote / bot lean drawn: NetBlockLean attr from RootReport side / bot.blockLean, AnimSource AttrName, replay field, visualizer remote boxes rolled) claimed by A @ 2026-11-28 22:29 local
