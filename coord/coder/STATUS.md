@@ -7978,3 +7978,47 @@ The pancake dive from the human's clip (§10.7c), offline. Gameplay is unchanged
   - Console: lock ON / OFF lines and no errors from our scripts. Play was stopped afterwards.
 - **Harness rule (standing rule 8) from now on:** every session that uses the human's character starts with `NetDebugClient.InputLock:Invoke(true)` and ends with `Invoke(false)`, and its STATUS says "input lock ON (T-107)".
 - Not touched: bot-brain files. Claim released.
+
+### T-096 part 1 — DONE @ 2469366 (Coder C)
+- **What:** the tempo set, pure + server.
+  - `TouchMath.buildSet(old, t, look, aim, back, power, charge?)`:
+    - distance = `setChargeDistance(charge)` = lerp(Short, Long, charge) × power;
+    - apex above the contact = `setApex(pitch)`, piecewise linear through (PitchQuick −30, 3) / (PitchMedium 0, 8) / (PitchHigh 30, 16), flat outside;
+    - vertical launch from `BallSim.apexLaunchSpeed`, travel = up to the apex and back down to the contact height (`setTempoFlight`, drag included), horizontal speed so the distance is covered by then.
+  - `charge = nil` is the legacy set (pitch → distance, `Set.TravelTime`), unchanged.
+  - New helpers: `setCharge(held)`, `setTravelTime(aim, charge?)`, `parseSetCharge(value)`.
+- **Payload:** an optional `setCharge` on a Set request (Types). TouchService `parse` uses `TouchMath.parseSetCharge`: nil → legacy, a finite number → clamped 0..1, NaN / ±inf / a non-number → dropped, like the spike's charge. The Set log line adds `charge x.xx|legacy` and `travel`. ActionController's set prediction passes `payload.setCharge`, nil today, so prediction = server.
+  - **Why a new field instead of `charge`:** today's client and every bot send `charge = 1` on a Set. Reusing it would change every set, and BotBrain's set prediction, before part 2 / part 3 land. This is in Q-033.
+- **TUNEs** (Config + TuneList): `Set.ChargeTime` 0.35, `ApexQuick` / `ApexMedium` / `ApexHigh` 3 / 8 / 16, `PitchQuick` / `PitchMedium` / `PitchHigh` −30 / 0 / 30, with explicit ranges and low ≤ high pairs. The Config.spec non-negative row gets a `Set.PitchQuick` exception (a signed pitch).
+- **Measured (default TUNEs, charge 1):**
+
+  | pitch | apex (studs) | travel (s) | distance (studs) |
+  |---|---|---|---|
+  | −90 … −30 | 3.000 | 0.605 | 36.6 |
+  | −20 | 4.667 | 0.754 | 36.6 |
+  | −10 | 6.333 | 0.879 | 36.6 |
+  | 0 | 8.000 | 0.988 | 36.6 |
+  | 10 | 10.667 | 1.141 | 36.6 |
+  | 20 | 13.333 | 1.275 | 36.6 |
+  | 30 … 90 | 16.000 | 1.397 | 36.6 |
+
+  At charge 0 the distance is 12.2, and apex and travel are the same as above. The GDD's ~0.45 / 0.8 s for quick / medium are faster than this. **Q-033** proposes a TUNE for that.
+- **Tests:**
+  - `tests/SetTempo.spec.luau` (8 rows):
+    - setApex breakpoints / clamp / blend;
+    - setCharge / setChargeDistance;
+    - the 11-pitch × 5-charge table (apex = setApex, distance = setChargeDistance, ends at the contact height, apex and travel non-decreasing in pitch, distance strictly up with charge, charge changes neither apex nor travel, extremes 3 / 8 / 16 ± 0.1, quick < medium < high travel);
+    - power scales only the distance, F / R / yaw / facing fallback;
+    - **client = server to 1e-6** (raw vs parsed charge incl. 1.7 / −0.3 / 1e300, 5 pitches, 21 instants);
+    - **jump set** = the same launch and the path shifted up (+7.5) at 3 pitches × 3 charges;
+    - legacy unchanged;
+    - live Tune.
+  - `Payloads.spec`: a setCharge malformed table (10 shared rows + 6 more).
+  - Float32 Vector3 in Lune: rows measured from positions use 1e-4; client = server stays at 1e-6.
+  - **Mutation:** dropping the clamp in `setChargeDistance` → 2 SetTempo rows fail.
+- **Checks:**
+  - stylua ✅, selene 0 / 0 / 0 ✅, rojo build ✅, tools/analyze.sh exit 0 ✅.
+  - Full `lune run tests/run`: 1031 / 1032, 460.7 s. The one failure was the Config.spec negative row; fixed after that run. Config / Tune / TuneList / SetTempo re-run ✅.
+  - The full suite was not re-run after the one-line test-file change.
+- **Not touched:** BotBrain / BotTeam / BotDriver / MatchSim / BotService (bots keep the legacy set until part 3; the `charge` argument is their hook). No Studio (part 2 feel Pass = lane A). Lightning Tempo not built.
+- Claim released. **Next for C:** the rewindTime NaN guard (R-045's functional part).
