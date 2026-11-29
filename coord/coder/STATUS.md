@@ -8456,3 +8456,22 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
 - **Feel notes:** the camera's MaxPitch is 80°, so the human's "look straight up and tap" is an 80° look and drifts ~2 studs forward. A level
   look sets flat at contact height (into the net at full charge). That is the look × speed design, as specified.
 - HUMAN.md: feel line added. Not touched: bot files, server touch rules. Claim released.
+### A-066 follow-up (time-balanced slow shards) — DONE @ a1dfbd2 (Coder C)
+- **What:** `tests/run --shard k/n` is now time-balanced. tests/run loads every spec first (pass 1), then splits the tier's tests greedy
+  longest-first (LPT) by the checked-in table `tests/ShardTimes.luau`: longest first, ties by key; each goes to the least-loaded shard
+  (ties: the lowest shard). A test the table doesn't list (a new slow row, or any fast test) costs the table's median, so a stale table
+  still covers everything and just balances worse. Repeated test names in one file get ` #2` keys. `--times` also prints the predicted
+  shard loads. The pure half is `tests/ShardPlan.luau` (assign / defaultCost / parseTimes / render).
+- **Refresh:** `lune run tools/shard_times` runs the slow tier as 3 parallel `--slow --shard k/3 --times` processes (the same load as
+  test_all), refuses to write if any process fails or the table would miss a slow test, and writes the sorted table. Then run stylua on it.
+  Run it after adding or re-marking a slow test (all coders; Coder B's new sim rows especially).
+- **Result:** table = 26 slow tests, 460 s in all; predicted 152.8 / 153.0 / 154.0 s. Measured in test_all: slow shards **157.8 / 160.7 /
+  157.4 s, wall 160.8 s** (the same laptop's last run before this, at R-087: 245.7 / 133.9 / 103.2 s). CI's slow matrix uses the same
+  split (no workflow change needed).
+- **Rows (tests/ShardPlan.spec, all fast):** every test in exactly one shard 1..n for n = 1..5, incl. 3 unlisted keys, no shard empty;
+  deterministic (5 shuffles give identical shards + loads; equal times tie-break by key); LPT beats the old every-n-th split on a skewed
+  tier and stays within the 4/3 bound; median default cost; `--times` parser (file headers, `[slow]`, parens in names, CRLF, FAIL lines
+  counted and not stored) + render round-trip through `@lune/luau`; the checked-in table has no stale keys and balances 3 shards to
+  ≤ 1.2 × ideal. **Mutations:** everything → shard 1 fails 3 rows; no longest-first sort fails the determinism + table rows.
+- **Checks:** stylua ✅, selene ✅ (0/0/0), `lune run tools/test_all` ✅ `test_all: PASS  1106 passed = the plain count`, rojo build ✅.
+- **Studio:** none needed.
