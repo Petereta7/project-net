@@ -11343,3 +11343,50 @@ Lane C item taken while A's lane was empty (R-101's Studio row done at f2e4020) 
 - **Also seen in the rebase:** A-091 (re Q-056) asks for the R-101 front wait as a TUNE, a re-measure on main, and the side-out jump explained. I'll take that before A-085 step 2 unless the order says otherwise.
 - **Next for B:** A-085 step 2 (the outside's line block check; set option share by rotation per A-089 item 2), on this phase standard. I'll
   add the read-vs-contact row above to it. Claim released.
+
+
+### A-090 item 2 — DONE @ 52541e1 (the guarded pin drills start from a real serve; 60-match guard: **pinLine PASS** (was REFUSE), **pinCross PASS**, deepCorner unguarded n 5; defenders-at-contact medians within 1 stud for both) (Coder C)
+- **The start.** `MatchSim.drill` takes `start.serve = true` (no lead touches): the rally's serve code is pulled out of
+  `MatchSim.rally` into `serveStart` (server = `serverIdx[serving]`, the drawn spot behind the baseline, `BotBrain.serveTask` with
+  the receivers / serve view, the serve hold) and `serveClock` (the ServeClock fault), and both `rally` and a served drill call
+  them. This is pure code motion: 3 recorded 25-rally matches hash the same on HEAD and on this tree (seeds 1 / 2 / 3: 650dc580 /
+  97cf46a4 / cd5aa1da both ways), so the default sweep hash doesn't change. The task allowed touching MatchSim for this ("the
+  defending team serves with the normal serve model"); nothing in BotBrain / BotTeam / BotDriver changed.
+- **The drills.** `Drills.GUARDED` (pinLine / pinCross / deepCorner) are now `served`: no lead pass and nobody placed. The defending
+  team serves from its own rotation (`defRot`), with the attacking team in a pin rotation, and the attacking team's bots receive the
+  ball themselves. `Drills.run` voids the drill and stops at the pass when that touch is under `Drills.PASS_MIN` 0.85
+  (`voidWhy = "pass"`), or when the point ends before the attacking team touches the ball (`"no pass"`, an ace / serve error). Then
+  the forced-class attack follows as before. The `*Cell` / tip / receive / outOfSystem drills keep their constructed starts and
+  their builder streams. `Drills.locate` (pure) finds the start of play for both kinds. `DrillRealism.PASS_MIN` = `Drills.PASS_MIN`.
+- **Defenders at contact.** `Drills.watchDefence(sim)` hooks `onEvent` and keeps any earlier hook. At each accepted non-serve Spike /
+  Feint it records the flat distance from each of the other team's 6 bots to its base (`BotTeam.defenceSpot` of its court position).
+  It runs on both sides: `matchSituations` attaches it to each situation, and `Drills.run` returns it for the first attack. The
+  verdict pools the defenders of the **filtered** match situations and of the **forced** drill runs. It reports `defMatch` /
+  `defDrill` medians, `defOk` = within `DEFENCE_TOL` 1 stud, and the void counts by reason ("pass" / "no pass" / "situation").
+  These numbers are report only: they are not a refuse rule (A-090 called it a row; say if it should gate). Cache `VERSION` 2 → 3.
+- **Rows.** Drills.spec gets +2 rows. Fast: the guarded drills are served (no lead or place, the defence serves, pin rotation, both
+  teams), the other drills aren't, and `Drills.locate` on hand streams (good pass / bad pass / ace / undecided / lead drill),
+  `median`. Slow: 6 served pinLine runs, where B serves first, a played run has pass ≥ 0.85 and 6 defender samples, a void-pass run
+  is under 0.85, and the hash replays; `PASS_MIN` 1.01 voids and stops before the point. The bad-start row now also refuses
+  served-plus-a-lead and accepts served-with-no-lead. The lead-pass row reads pinLineCell. DrillRealism.spec gets +1 fast row: void
+  counts by reason, medians from the forced runs / filtered situations only (a void run's 99 and the second balls' 40 left out),
+  `defOk` true at 0.5 and false at 2 studs, the report line, and `watchDefence` on a sim (6 samples at a spike, none at a serve or
+  set, each = the B bot's distance to base, a bot moved 5 studs off reads 5).
+- **Mutations (by hand):** the sampler reads the attacking team (`o.team == e.team`) → the DrillRealism row FAILS. The pass void
+  removed → the served-drills row FAILS. Restored → all pass.
+- **Guard at 60 matches** (local, 10 workers, 163 s, `lune run tools/drill realism=60`, 25 rallies, n 200; fingerprint
+  cad108d52937 = 52541e1's tree, cache written):
+
+  | drill | verdict | filtered match n (of all) | kill / blocked / dug: match vs drill (diff [CI]) | defenders to base, median: match / drill | void |
+  |---|---|---|---|---|---|
+  | pinLine | **PASS** (was REFUSE) | 356 (of 893) | kill 97.2 vs 95.7 (−1.5 [−5.6, +1.6]); blocked 2.8 vs 0.0 (−2.8 [−5.1, −0.4]); **dug 0.0 vs 4.3 (+4.3 [+1.9, +8.3])**, was 15.4 | 9.22 / 8.30 (Δ 0.92) | 0 of 200; classDenied 14 |
+  | pinCross | **PASS** | 408 (of 831) | kill 15.0 vs 13.0 (−2.0 [−7.4, +4.3]); dug 84.8 vs 87.0 (+2.2 [−4.0, +7.7]) | 7.55 / 8.44 (Δ 0.89) | 0 of 200 |
+  | deepCorner | unguarded | **5** (of 26) | too rare | 9.22 / 9.22 | 0 |
+
+  A-090 item 2 predicted this. With a real serve before the attack, pinLine's dug gap drops from +15.4 to +4.3 (the CI still reaches
+  +5) and pinCross's from +6.5 to +2.2. **Void 0 / 200 in all three:** in a pin rotation the bots' first pass is always ≥ 0.85, so
+  the served start costs the tuner no voided runs. It costs about 0.40 s per drill (was ~0.30 s for the constructed start).
+- **For part 6:** pinLine and pinCross are both guarded "pass" drills on this tree, so the pilot can use both. Any later tree change
+  makes the cache stale. Run `tools/drill realism=60` before the pilot (about 3 min on 10 workers).
+- **Checks** (52541e1's tree, before the commit): `[check_all] PASS: all 5 checks (302 s); fingerprint cad108d52937`; test_all `PASS
+  1415 passed = the plain count`. stylua / selene / analyze / rojo ok. No Studio rows.
