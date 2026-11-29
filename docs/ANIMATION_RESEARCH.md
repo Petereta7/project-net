@@ -364,6 +364,8 @@ the trunk line: 0 along the body (down), 180 overhead. Knee / elbow = flexion (0
 | 6 | slide, hips down (1.87) | −4 | −2 / 33 | −68 / 20 | 186 / 1 | 12 / 47 |
 | 7 | slide, kick peak (2.14) | 0 | −3 / 70 | −78 / 9 | 189 / 4 | 6 / 24 |
 
+**Re-derivation note (T-110 part B, A-086, Nov 29):** `lune run tools/angle_spikes docs/analysis/dive-pancake-angles-2026-11-28.json --dive-keys` is the reference derivation from now on (nearest frame to step5's first frame + key time, ±2 frames, roles as above). With the estimator's L / R swaps relabelled, no column moves by more than 5° (row 4's step hip 38 → 43). Row 1's step leg is alignment-sensitive (the lunge moves ~15° per frame): it reads 88 / 57 at that alignment vs the 79 / 46 above, so treat that column as ±10°. The targets are unchanged.
+
 Step 4 (from a standing ready, faster) agrees within ~15° on every column. It takes 1.2 s from the lunge to the chest landing; the reach hand is on the
 floor 0.87 s after the lunge starts.
 

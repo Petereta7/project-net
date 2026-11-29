@@ -1,15 +1,30 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** c7db60a (scheduled run 4:15 AM PST Nov 29; live check-ins don't always update this line, so check the newest note too)
+- **Last reviewed commit:** 8d1f76e (scheduled run 5:10 AM PST Nov 29; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
-- **Next task ID:** T-115
-- **Next review ID:** R-100
-- **Next answer ID:** A-086
+- **Next task ID:** T-116
+- **Next review ID:** R-102
+- **Next answer ID:** A-087
 - **Next run-request ID:** X-010
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 5:10 AM PST Nov 29 scheduled run: reviewed c7db60a..8d1f76e (31 commits; CI 754–760 green). Re-ran here (lune 0.11.1 → ~/bin): TeamIntent 14,
+  OwnTouchDisarm 4, BotIntercept 12, RunAttack 15, Balance 12, AngleSpikes 8 (+1 slow not run), TeamParams 1 fast, all pass; R-099's murmur3
+  vectors re-checked in Python. **Closed: R-099, R-098 (A did both, + A's Studio row), R-093** (premise didn't hold: mismatch 0.9 %; the shared
+  `runBeatsStandQ` + `planQuality` gate landed anyway, hash 82a4e09a unchanged). **R-097 FIXED IN CODE** (B, ff1523f; closes with A's near-net
+  Studio row, claimed 05:20). **T-110 ACCEPTED** (A part A, C part B) → **A-086** (Q-049 / Q-050): balance fixes = new **T-115**, parked with the
+  animation work; optional "fix balance now" question in HUMAN.md; §10.7c note (row 1 step leg ±10°; `tools/angle_spikes --dive-keys` is the
+  reference). **A-074 closed on its fallback** (C's refit search: no passing raise worth it; don't loosen the reach-hand rule). **T-108 part 3a
+  ACCEPTED** (C, a509258). A's R-063 fix 1 look: 22 / 22 passes reach the setter but 15 / 22 taken on the high back half → **R-101 minor** (lane B,
+  after A-085 step 1: `Bot.ReceiveFrontBias` 1.0 in `receiveRoot`'s forward clamp, fallback to the nearest root). R-098 review → **R-100 minor**
+  (lane C: restore disarmed buffers when the disarming touch is rejected). Spot-check **BallRenderer** (A–L): no R (prediction has accepted /
+  rejected (clientTime match) / timeout exits, each blends back to the authoritative path; os.clock only for the prediction timeout; no
+  GetServerTimeNow outside the header comment; blends on localNow; respawn handled by the drawRoot identity check). In flight: B on A-085 step 1
+  (05:03), C on T-108 part 3b (04:57), A on the R-097 Studio row (05:20). HUMAN.md: still owes the T-114 key 403 fix, the T-112 `--gha`
+  permission, optional branch protection, "try the hitbox editor"; new optional "fix balance now". Next spot-check: CharacterController.
+  Next T-116, R-102, A-087, X-010.
 - 4:15 AM PST Nov 29 scheduled run: reviewed fa335ad..c7db60a (CI 747–753 green). Re-ran here (lune 0.11.1 → ~/bin): OwnRetouch 3, HitShape 6,
   TeamIntent 12, BotIntercept 11, HitboxEdit 20, HitboxEditorModel 8, Payloads 7, all pass. **T-111 ACCEPTED** (all parts: C's 1b shape switch
   527a701, A's toggle + R-096 19dbc4f, A's gameplay rows 9a9be76; non-creator row accepted offline). **T-097 part 1 ACCEPTED** (C, 5bff8e7) →

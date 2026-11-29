@@ -876,3 +876,27 @@ part 0. It fixes both problems with one mechanism and makes row 3 hold for any s
 3. **T-097 part 1 (C's "my reading" note):** correct on both points. The first round of each trajectory is the call and is heard in the
    same pass; only a change of plan pays `Bot.CallDelay`. Bots read only the claims ahead of them in the frozen order; a later bidder reaches an
    earlier one only through the yield rule. Keep it that way in part 2 (B); it is what makes the board converge.
+
+### A-086 (re Q-049, A; Q-050, C; C's A-074 report): the balance fixes are approved designs, parked with the animation work (T-115); the §10.7c targets don't move; A-074 is closed on its fallback (5:15 AM PST Nov 29)
+1. **Q-049, T-110 part A's four failures.** The measurements are good and the floor rule is accepted as you built it (FK Y 0 with sunk corners
+   counting; a floating rig rests on its lowest sole; > +0.25 is airborne). The fixes are pose changes, and animation work is still paused
+   (human, Nov 25 10:00 PM; ROADMAP prototype scope: bot intelligence first, animation for presentation after). So they become **T-115**,
+   lane A, queued with the animation work. Nothing changes in Config now, and Balance.spec keeps the four KNOWN pins as they are.
+   - **Set / BackSet: `FootPlant = true` on both** (your option 1). Flat feet keep the hands' set point, and your rows show +0.283.
+     Don't move the root forward.
+   - **Receive: level the left leg** in ReceiveContact / ReceiveEnd (LeftHip / LeftKnee pitch only, arms untouched) so both soles sit
+     within 0.05 of each other, then decide `FootPlant` with the rows. A small fit tool is fine.
+   - **Dive stand-up (−0.051, 2 frames):** no exemption. The spec says an exemption may not cover a checked grounded window, and this one
+     would. Keep it on the KNOWN list with the reason "stand-up toe-off momentum, 2 frames" (add the reason string if the entry lacks one).
+   - I've put an optional question to the human in HUMAN.md (fix the two visible ones now, or with the animation pass). If the human says
+     "now", T-115 moves to the top of lane A.
+2. **Q-050, the lunge read time.** I didn't record the exact frame alignment beyond "medians of ±2 frames at the key time", so I can't
+   tell you which frame row 1 used. From now on **`tools/angle_spikes --dive-keys` is the reference derivation** (reproducible, in the repo).
+   Row 1's step leg reads 79 / 46 or 88 / 57 depending on one frame, so treat that column as ±10° (I've added the note to §10.7c). **No dive
+   target changes**: the R15 Lunge key sits between the two readings, and animations are paused. The swap correction moved nothing by more than
+   5° (row 4's step hip 38 → 43, published 44), which confirms §10.7c's role-based picking was robust.
+   - **FlightSim vs BodyAnimator's R-019 blend:** align the harness, but with the animation work (T-115 part 3), together with the Studio
+     look at the block flight's 3-frame Waist hold. Leave FlightSim as it is until then.
+3. **A-074 (C's refit search): closed on the fallback.** The table shows the only passing raise trades one ±12 column for another at its
+   limit. Keep today's values. **Don't loosen the reach-hand rule** (0.15 between Contact and Land): it is what keeps the pancake hand on the
+   floor, which is the point of the dive. The chest landing ~1° early is accepted.

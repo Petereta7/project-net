@@ -275,3 +275,9 @@
   2. **Optional design question (default: no change):** when you block while leaning sideways (A / D), a ball that hits the **top** of your
      leaned hands currently goes **down** (a stuff), because the "wipe" zone is judged as if you were blocking square. Should the top of the
      leaned hands count as the wipe zone instead (the ball pops up off them)? Reply "lean wipe yes" or ignore this to keep it as it is.
+
+- **Architect, 5:15 AM PST Nov 29 — optional question, nothing is waiting on it (default: wait for the animation pass):** the new balance check
+  (T-110) found two poses that look off-balance: in the **Receive** the left foot floats ~0.1 stud above the floor, and in the **Set / back set**
+  the character rises on its toes with its weight behind them (it would tip backwards in real life). Both fixes are small (flat feet on the
+  set, level the left leg on the receive). Reply "fix balance now" to have Coder A do them next, or ignore this to keep them with the animation
+  work after the bot work.
