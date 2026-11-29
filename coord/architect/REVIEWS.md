@@ -17,7 +17,7 @@
     p 0.0207, banned; (0, 0) → not banned.
   - A simulation row: 2000 draws of equal Poisson(5) pairs → ban rate ≤ 0.05.
   - A mutation: the old `>` rule fails the simulation row.
-- **Who:** lane C, together with R-102 (claimed 6:30 AM), before part 6 (pilot).
+- **Who:** lane C, **next** (R-102 closed 6:58 AM), before part 5 / part 6 (the pilot): a ban is permanent, so the gate has to be right first.
 - **Status:** OPEN.
 
 ### R-104 — minor (X-010 result @ 978ca86, 6:50 AM PST Nov 29; my X-010 rule: "reachable but not planned → an R for lane B") — bots don't play a ball after it deflects off the tape
@@ -69,7 +69,7 @@
   max training fitness → row (a) fails.
 - **Cost:** each validation plays ≤ 2 × validateEvery sets (best + mean per generation) × validate × drills, plus the defaults once per run;
   that's ~4 × 12 × 2 = 96 drills per 2 generations on the pilot shape (~+50 % wall time). Say the smoke-run wall time before / after.
-- **Status:** OPEN
+- **Status:** CLOSED (6:58 AM PST Nov 29). Fixed by Coder C @ e7b8f98 (BotTune fast 17 / 17 re-run here). Built as specified: a fixed validation set on its own seed (disjoint, checked by a spy row), the pool = the best training candidate + the CMA-ES mean, the defaults' validation eval played once, champion = best validation fitness, the held-out "CI excludes 0" verdict in the report and champion.json, exact resume / hash, and a mutation. C's 30-seed null study: old rule +0.369, validated champion +0.189 (still ~1.5 SE high, as expected for a max over ~16 sets), held-out +0.008, verdict "no" on 26 / 30. **Decision on C's offer: no more work on this.** Adoption is decided only on the held-out verdict, which is unbiased. The validation number is just for picking.
 
 ### R-101 — minor (A's R-063 fix 1 Studio look @ 12e3ec5, verified in the code 5:15 AM PST Nov 29; class "looks human") — bot receivers take 15 / 22 serves on the high back half of the slab, behind their own body centre
 - **Evidence (A, Bots6 spectate, 22 serves):** first-touch contact in the receiver's root frame: 15 at fwd −1.4…−1.8, up 2.6…2.8 (the top of the
