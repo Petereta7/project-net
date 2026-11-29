@@ -19,12 +19,18 @@
 --     the check bans a failing champion and goes back to the last passed one, runs every K generations, never
 --     re-crowns a banned set; resume with checks = uninterrupted. Mutations (by hand, STATUS): no ban -> the "goes
 --     back" row fails; a dig counted on the last touch -> the counts rows fail.
+--   * R-102, the validation set: the run file's validate / validateEvery; on a null runner (no real gain, +-1 noise
+--     with p 0.3) on the pilot shape the old max-training champion shows >= 0.2 while the validated champion is within
+--     2 SE of 0 and the held-out verdict is "no"; validation instances are deterministic, on their own seed, the same
+--     every validation, the defaults played once; a resume mid-pool = uninterrupted. Mutation (by hand, STATUS): the
+--     champion back to the max training fitness -> the null-runner row fails.
 
 local serde = require("@lune/serde")
 local BotParams = require("./BotParams")
 local BotTune = require("./BotTune")
 local Drills = require("./Drills")
 local MatchRecord = require("./MatchRecord")
+local MatchLog = require("../src/shared/MatchLog")
 local expect = require("./expect")
 
 local function baseRun(extra: { [string]: any }?): { [string]: any }
@@ -563,4 +569,202 @@ return function(test)
 		end,
 		{ slow = true }
 	)
+
+	-- R-102: the champion on a fixed validation set ---------------------------------------------------------------
+
+	-- A null runner: every set's true score is the defaults' (0 / 1 by instance); a non-empty set's score flips with
+	-- p 0.3, seeded per (set, instance). So every paired diff is -1 / 0 / +1 with mean 0: there is no real gain.
+	local function unitHash(s: string): number
+		-- FNV-1a's high bits barely move with the last characters; its low bits do
+		return ((tonumber(MatchLog.hash(s), 16) :: number) % 10007) / 10007
+	end
+	local function nullRunner(inst: BotTune.Instance, set: BotParams.Set): Drills.Result
+		local b = if unitHash(`base {inst.name} {inst.seed} {inst.index}`) < 0.5 then 1 else 0
+		local score = b
+		if
+			next(set) ~= nil
+			and unitHash(`{BotParams.encode(set)} {inst.name} {inst.seed} {inst.index}`) < 0.3
+		then
+			score = 1 - b
+		end
+		return ({ outcome = "dug", score = score, hash = "", events = {}, stats = {} } :: any) :: Drills.Result
+	end
+	local PILOT = {
+		params = { "Bot.ReadTemperature", "Bot.MinBlockValue", "Bot.ReadSpreadTc" },
+		drills = { pinLine = 1, pinCross = 1 },
+		perDrill = 6,
+		heldOut = 20,
+		generations = 8,
+	}
+
+	test(
+		"R-102 run file: validate defaults to 2 x perDrill, validateEvery to 2; bad values refused",
+		function()
+			local run = valid()
+			expect.equal(run.validate, 8)
+			expect.equal(run.validateEvery, 2)
+			expect.equal(valid({ validate = 3, validateEvery = 1 }).validate, 3)
+			for _, extra in
+				{ { validate = 0 }, { validate = 2.5 }, { validateEvery = 0 }, { validateEvery = "2" } }
+			do
+				local r, why = BotTune.validate(baseRun(extra :: any))
+				expect.equal(r, nil, `refused {BotParams.encode(extra :: any)}`)
+				expect.truthy(type(why) == "string")
+			end
+		end
+	)
+
+	test(
+		"R-102 null runner (pilot shape): the old max-training champion shows a fake gain; the validated one doesn't",
+		function()
+			local run = valid(PILOT)
+			local st = BotTune.new(run)
+			expect.equal(st.es.lambda, 7, "the pilot's lambda")
+			local many = BotTune.serialEvalMany(nullRunner)
+			local oldRule = -math.huge -- the 4a rule: the max training fitness over every candidate of every generation
+			for _ = 1, run.generations do
+				local rec = BotTune.step(st, many)
+				oldRule = math.max(oldRule, rec.best)
+			end
+			-- documented bias row: on noise alone the old rule's champion "gains" >= 0.2 (R-102: ~+0.36 on average)
+			expect.truthy(oldRule >= 0.2, `old rule champion training fitness {oldRule}`)
+			local champ = st.champion :: BotTune.Champion
+			expect.truthy(champ ~= nil, "a champion")
+			expect.equal(#st.pool, 0, "the last generation validated the pool")
+			-- every generation added its best + the mean; all validated (distinct sets)
+			expect.equal(#st.validated, 2 * run.generations)
+			-- the champion = the best validation fitness of the validated sets
+			local bestVal = -math.huge
+			for _, v in st.validated do
+				bestVal = math.max(bestVal, v.fitness)
+			end
+			expect.equal(champ.fitness, bestVal)
+			-- its validation fitness is within 2 SE of 0 (the SE of its own validation diffs)
+			local vinst = BotTune.validationInstances(run)
+			local ev = many({ champ.set, {} }, vinst)
+			expect.near(BotTune.fitness(ev[1], ev[2], vinst, run), champ.fitness, 1e-12)
+			local v = BotTune.heldOut(run, ev[1], ev[2], vinst)
+			local se = (v.hi - v.lo) / (2 * 1.96)
+			expect.truthy(
+				math.abs(champ.fitness) <= 2 * se,
+				`validation fitness {champ.fitness} vs 2 SE {2 * se} (old rule {oldRule})`
+			)
+			expect.truthy(champ.fitness < oldRule, "below the old rule's noise winner")
+			-- and the held-out verdict is "no"
+			local hinst = BotTune.heldOutInstances(run)
+			local hev = many({ champ.set, {} }, hinst)
+			local h = BotTune.heldOut(run, hev[1], hev[2], hinst)
+			expect.equal(h.excludes0, false, `held-out {h.overall} [{h.lo}, {h.hi}]`)
+			-- not one lucky seed: over seeds 1..10 the validated champion's mean is well under the old rule's, and the
+			-- held-out gain averages ~0 (the validated max of ~16 sets on one set still leans high: STATUS R-102)
+			local sumOld, sumVal, sumHeld = 0, 0, 0
+			for seed = 1, 10 do
+				local r = valid({
+					params = PILOT.params,
+					drills = PILOT.drills,
+					perDrill = 6,
+					heldOut = 20,
+					generations = 8,
+					seed = seed,
+				})
+				local s2 = BotTune.new(r)
+				local o = -math.huge
+				for _ = 1, r.generations do
+					o = math.max(o, BotTune.step(s2, many).best)
+				end
+				local c = s2.champion :: BotTune.Champion
+				local hi = BotTune.heldOutInstances(r)
+				local e2 = many({ c.set, {} }, hi)
+				sumOld += o
+				sumVal += c.fitness
+				sumHeld += BotTune.heldOut(r, e2[1], e2[2], hi).overall
+			end
+			expect.truthy(sumVal / 10 < sumOld / 10 - 0.1, `validated {sumVal / 10} vs old {sumOld / 10}`)
+			expect.truthy(math.abs(sumHeld / 10) < 0.05, `held-out mean {sumHeld / 10}`)
+		end
+	)
+
+	test(
+		"R-102 validation instances: deterministic, disjoint from training / held-out / matches, the same every validation",
+		function()
+			local run = valid({
+				generations = 6,
+				validateEvery = 2,
+				fullMatch = { every = 3, matches = 2, rallies = 5 },
+			})
+			local v = BotTune.validationInstances(run)
+			expect.equal(#v, 2 * run.validate, "validate per drill name")
+			expect.equal(
+				serde.encode("json", BotTune.encodeNumbers(v)),
+				serde.encode("json", BotTune.encodeNumbers(BotTune.validationInstances(run))),
+				"same twice"
+			)
+			local vSeed = run.seed + BotTune.VALIDATION_SALT
+			local others: { BotTune.Instance } = {}
+			for g = 1, 6 do
+				table.move(BotTune.trainInstances(run, g), 1, 2 * run.perDrill, #others + 1, others)
+			end
+			table.move(BotTune.heldOutInstances(run), 1, 2 * run.heldOut, #others + 1, others)
+			table.move(BotTune.matchInstances(run, 1), 1, 2, #others + 1, others)
+			table.move(BotTune.matchInstances(run, 1, true), 1, 2, #others + 1, others)
+			for _, i in v do
+				expect.equal(i.seed, vSeed)
+			end
+			for _, o in others do
+				expect.truthy(o.seed ~= vSeed, `{o.name} #{o.index} shares the validation seed`)
+			end
+			-- a run: every validation call gets exactly this list; the defaults play it once
+			local calls, baseCalls = 0, 0
+			local want = serde.encode("json", BotTune.encodeNumbers(v))
+			local spy: BotTune.EvalMany = function(sets, instances)
+				if instances[1] and instances[1].seed == vSeed then
+					calls += 1
+					expect.equal(
+						serde.encode("json", BotTune.encodeNumbers(instances)),
+						want,
+						"the same instances"
+					)
+					if next(sets[#sets]) == nil then
+						baseCalls += 1
+					end
+				end
+				return BotTune.serialEvalMany(fakeRunner)(sets, instances)
+			end
+			local st = BotTune.new(run)
+			for _ = 1, 6 do
+				local rec = BotTune.step(st, spy)
+				expect.equal(
+					(rec.validated or 0) > 0,
+					rec.generation % 2 == 0,
+					`gen {rec.generation} validated`
+				)
+			end
+			expect.equal(calls, 3, "validated after gens 2, 4, 6")
+			expect.equal(baseCalls, 1, "the defaults' validation eval is played once")
+		end
+	)
+
+	test("R-102 resume mid-pool (after generation 1 of validateEvery 2) = uninterrupted", function()
+		local run = valid({ generations = 5, validateEvery = 2 })
+		local a = BotTune.new(run)
+		for _ = 1, 5 do
+			BotTune.step(a, BotTune.serialEvalMany(fakeRunner))
+		end
+		local b = BotTune.new(run)
+		BotTune.step(b, BotTune.serialEvalMany(fakeRunner))
+		expect.truthy(#b.pool >= 1, "a pool waits after generation 1")
+		expect.equal(b.champion, nil, "no champion before the first validation")
+		local c = BotTune.fromData(serde.decode("json", serde.encode("json", BotTune.toData(b))))
+		expect.equal(BotTune.hash(c), BotTune.hash(b), "the pool survives the round trip")
+		for _ = 1, 4 do
+			BotTune.step(c, BotTune.serialEvalMany(fakeRunner))
+		end
+		expect.equal(BotTune.hash(c), BotTune.hash(a), "run hash")
+		expect.equal(BotParams.encode((c.champion :: any).set), BotParams.encode((a.champion :: any).set))
+		expect.equal((c.champion :: any).fitness, (a.champion :: any).fitness)
+		-- and the validation state is in the hash
+		local d = BotTune.fromData(serde.decode("json", serde.encode("json", BotTune.toData(a))))
+		d.validated[1].fitness += 1e-9
+		expect.truthy(BotTune.hash(d) ~= BotTune.hash(a), "validated records change the hash")
+	end)
 end

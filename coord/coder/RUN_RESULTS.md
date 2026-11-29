@@ -374,8 +374,8 @@ after netClampRoot), the max of available (t − 0.1 − now) − cost. `BotTeam
 - **It's reachable, and the brain plans it when it is handed the post-tape path at the tape time.** There's ~0.2 s of slack. 8 in-band descending
   samples, 0–1 of them lost to the clamp. missAudit calls it reachable (`not_assigned` here only because I gave it no tasks).
 - So 0 / 18 in Studio isn't the intercept or the audit. My guess (not checked; it's outside lane C): nothing hands the bots the deflected path.
-  Either BotService / the board doesn't re-plan on the tape's new trajectory, or it re-plans but the earlier commitment / stale task (the
-  defender already set for the feint's original landing at x 0.5, which is **on the net side**, 0.05 < … ) never changes. Also, MissTracker
+  Either BotService / the board doesn't re-plan on the tape's new trajectory, or it re-plans but keeps the task it already had for the feint's
+  original landing (x 0.5, a playable ball on our side), and that task never changes. Also, MissTracker
   skips path-changed balls (`missAuditSkipped`), so the miss table can't show it. Looks like a lane B item (the planner's trajectory feed after
   a tape), maybe with an A Studio row: log the bots' task after the tape.
 - Raw output: `tmp/x010.txt` (gitignored, local only).

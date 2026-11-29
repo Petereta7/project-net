@@ -7,9 +7,11 @@
 --       runs the run file's generations (or G: more generations on --resume) into .cache/tune/<name>/:
 --         state.json      the whole tuner state after the last finished generation (exact; --resume continues from it)
 --         history.txt     one line per generation: best / mean fitness (paired gain vs defaults), defaults' score, out
---         champion.json   the best qualified set so far ({ path: value }), with its fitness and generation
---         report.txt      the held-out report (champion vs defaults per drill, 95 % CI), the full-match checks and the
---                         held-out full matches (when the run file has `fullMatch`, part 4b) + the run hash
+--         champion.json   the champion ({ path: value }): the best validation fitness of the validated sets (R-102),
+--                         with its training fitness, generation and (after a report) the held-out verdict
+--         report.txt      the held-out report (champion vs defaults per drill: training / validation / held-out gain,
+--                         95 % CI, the verdict "held-out gain CI excludes 0"), the full-match checks and the held-out
+--                         full matches (when the run file has `fullMatch`, part 4b) + the run hash
 --       A finished run (generations reached) only re-writes the report. Without --resume an existing state is refused.
 --   lune run tools/bot_tune --report <name> [--workers N]
 --       the held-out report for a saved run.
@@ -188,30 +190,72 @@ local function checkLine(c: BotTune.CheckRecord): string
 	)
 end
 
+-- R-102: a validation fitness, or "-" when there is no champion yet.
+local function valText(v: number?): string
+	if v == nil or v <= -BotTune.DISQUALIFIED then
+		return "-"
+	end
+	return string.format("%+.4f", v)
+end
+
+local function signed(v: number?): string
+	return if v == nil then "   -   " else string.format("%+.4f", v)
+end
+
+-- The state, and the champion file (R-102: its validation and training fitness; after a report, the held-out verdict).
+local function save(dir: string, st: BotTune.State, verdict: BotTune.HeldOut?)
+	writeJson(`{dir}/state.json.tmp`, BotTune.toData(st))
+	fs.move(`{dir}/state.json.tmp`, `{dir}/state.json`, true)
+	local champ = st.champion
+	if champ then
+		local adoptable = verdict ~= nil
+			and verdict.excludes0
+			and verdict.overall > 0
+			and verdict.disqualify == nil
+		writeJson(`{dir}/champion.json`, {
+			params = BotTune.encodeNumbers(champ.set),
+			fitness = string.format("%.17g", champ.fitness),
+			fitnessIs = "validation gain (R-102)",
+			trainFitness = if champ.trainFitness then string.format("%.17g", champ.trainFitness) else nil,
+			generation = champ.generation,
+			heldOutGain = if verdict then string.format("%.17g", verdict.overall) else nil,
+			heldOutCI = if verdict
+				then { string.format("%.17g", verdict.lo), string.format("%.17g", verdict.hi) }
+				else nil,
+			heldOutCIExcludes0 = if verdict
+				then (if verdict.excludes0 then "yes" else "no")
+				else "not run yet (bot_tune --report)",
+			adoption = if adoptable then "a candidate (an Architect / human decision)" else "not a candidate",
+		})
+	end
+end
+
 -- Report -------------------------------------------------------------------------------------------------------------
 local function writeReport(dir: string, st: BotTune.State)
 	local run = st.run
 	local lines = {
 		`bot_tune report  run {run.name}  seed {run.seed}  generations {st.es.generation}  lambda {st.es.lambda}`,
 		`params {table.concat(run.params, ", ")}`,
-		`drills {BotParams.encode(run.drills)}  perDrill {run.perDrill}  heldOut {run.heldOut}  fps {table.concat(
+		`drills {BotParams.encode(run.drills)}  perDrill {run.perDrill}  validate {run.validate} every {run.validateEvery}  heldOut {run.heldOut}  fps {table.concat(
 			run.fps,
 			"/"
 		)}  phases {run.phases}  latency {if run.latency then "on" else "off"}`,
 		"",
-		"gen  best gain  mean gain  defaults  out  sigma",
+		"gen  best gain  mean gain  defaults  out  sigma   validated  champion validation",
 	}
 	for _, h in st.history do
 		table.insert(
 			lines,
 			string.format(
-				"%3d  %+9.4f  %+9.4f  %8.4f  %3d  %.4f",
+				"%3d  %+9.4f  %+9.4f  %8.4f  %3d  %.4f  %9d  %s",
 				h.generation,
 				h.best,
 				h.mean,
 				h.defaults,
 				h.disqualified,
-				h.sigma
+				h.sigma,
+				h.validated or 0,
+				valText(h.championValidation)
 			)
 		)
 	end
@@ -233,6 +277,7 @@ local function writeReport(dir: string, st: BotTune.State)
 		end
 	end
 	local champ = st.champion
+	local verdict: BotTune.HeldOut? = nil
 	table.insert(lines, "")
 	if not champ then
 		table.insert(lines, "no qualified candidate yet")
@@ -249,9 +294,12 @@ local function writeReport(dir: string, st: BotTune.State)
 		table.insert(
 			lines,
 			string.format(
-				"champion (gen %d, training gain %+.4f%s): %s",
+				"champion (gen %d, validation gain %+.4f, training gain %s%s): %s",
 				champ.generation,
 				champ.fitness,
+				if champ.trainFitness
+					then string.format("%+.4f", champ.trainFitness)
+					else "- (the CMA-ES mean)",
 				if full == nil
 					then ""
 					elseif checked then ", passed its full-match check"
@@ -259,6 +307,12 @@ local function writeReport(dir: string, st: BotTune.State)
 				table.concat(parts, "; ")
 			)
 		)
+		if #st.pool > 0 then
+			table.insert(
+				lines,
+				`  ({#st.pool} pool sets not validated yet; the next validation is every {run.validateEvery} generations)`
+			)
+		end
 		local inst = BotTune.heldOutInstances(run)
 		local t0 = nowMs()
 		local evals = evalMany(dir)({ champ.set, {} }, inst)
@@ -280,24 +334,49 @@ local function writeReport(dir: string, st: BotTune.State)
 					if h.disqualify then `  DISQUALIFIED: {h.disqualify}` else ""
 				)
 			)
+			table.insert(lines, "  drill        training  validation  held-out (n, 95 % CI)")
 			for _, name in BotTune.drillNames(run) do
 				local s = h.perDrill[name]
+				local tg = champ.trainGains and champ.trainGains[name]
+				local vg = champ.gains and champ.gains[name]
 				if s then
 					table.insert(
 						lines,
 						string.format(
-							"  %-11s n %3d  gain %+.4f  95 %% CI [%+.4f, %+.4f]",
+							"  %-11s  %s   %s     %+.4f (n %d, [%+.4f, %+.4f])",
 							name,
-							s.n,
+							signed(tg),
+							signed(vg),
 							s.mean,
+							s.n,
 							s.lo,
 							s.hi
 						)
 					)
 				else
-					table.insert(lines, `  {name}: no instance valid for both`)
+					table.insert(
+						lines,
+						string.format(
+							"  %-11s  %s   %s     no held-out instance valid for both",
+							name,
+							signed(tg),
+							signed(vg)
+						)
+					)
 				end
 			end
+			table.insert(
+				lines,
+				string.format(
+					"  held-out gain CI excludes 0: %s (weighted %+.4f, 95 %% CI [%+.4f, %+.4f])%s",
+					if h.excludes0 then "yes" else "no",
+					h.overall,
+					h.lo,
+					h.hi,
+					if h.excludes0 then "" else "  -> not a candidate for adoption"
+				)
+			)
+			verdict = h
 			table.insert(
 				lines,
 				string.format(
@@ -337,25 +416,13 @@ local function writeReport(dir: string, st: BotTune.State)
 	table.insert(lines, "Config is unchanged: adoption is an Architect / human decision.")
 	local text = table.concat(lines, "\n") .. "\n"
 	fs.writeFile(`{dir}/report.txt`, text)
+	save(dir, st, verdict)
 	print(text)
 end
 
 -- Main ---------------------------------------------------------------------------------------------------------------
 local function dirOf(name: string): string
 	return `.cache/tune/{name}`
-end
-
-local function save(dir: string, st: BotTune.State)
-	writeJson(`{dir}/state.json.tmp`, BotTune.toData(st))
-	fs.move(`{dir}/state.json.tmp`, `{dir}/state.json`, true)
-	local champ = st.champion
-	if champ then
-		writeJson(`{dir}/champion.json`, {
-			params = BotTune.encodeNumbers(champ.set),
-			fitness = string.format("%.17g", champ.fitness),
-			generation = champ.generation,
-		})
-	end
 end
 
 if reportName then
@@ -408,13 +475,15 @@ while st.es.generation < target do
 	local rec = BotTune.step(st, evalMany(dir))
 	save(dir, st)
 	local line = string.format(
-		"gen %3d  best %+.4f  mean %+.4f  defaults %.4f  out %d  sigma %.4f  %.1f s",
+		"gen %3d  best %+.4f  mean %+.4f  defaults %.4f  out %d  sigma %.4f  validated %d  champion validation %s  %.1f s",
 		rec.generation,
 		rec.best,
 		rec.mean,
 		rec.defaults,
 		rec.disqualified,
 		rec.sigma,
+		rec.validated or 0,
+		valText(rec.championValidation),
 		(nowMs() - t0) / 1000
 	)
 	print(line)

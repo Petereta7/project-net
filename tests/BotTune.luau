@@ -8,7 +8,8 @@
 --     report's seeds), "generations": 8, "lambda": nil (CMA-ES default), "sigma": 0.3, "fps": [30, 60, 144],
 --     "phases": 2 (clock phases per fps: 0, 1/(2 fps)), "latency": true (Bot.VirtualLatency on; false = 0),
 --     "missTolerance": 0, "rejectTolerance": 0,
---     "fullMatch": nil | { "every": K, "matches": M, "rallies": R, "heldOut": H } }   (part 4b)
+--     "fullMatch": nil | { "every": K, "matches": M, "rallies": R, "heldOut": H },   (part 4b)
+--     "validate": 2 x perDrill (validation instances per drill name), "validateEvery": 2 }   (R-102)
 --
 -- Who the params play for: the team a drill's score belongs to (BotTune.scoredTeam): the defence for the attack drills
 -- (their score is "the attack didn't score"), the attack for outOfSystem, the receivers for receive. The other team plays
@@ -21,6 +22,15 @@
 --
 -- Fitness = the weighted mean over drill names of the mean paired gain (candidate - defaults, instances valid for both).
 -- CMA-ES minimises -fitness. A disqualified candidate gets BotTune.DISQUALIFIED (worse than any real one).
+--
+-- R-102, the champion is chosen on a fixed validation set, not on training scores: each generation's training batch is
+-- fresh, so the max training fitness over every candidate of every generation is the luckiest batch (on a null runner
+-- the max of 56 noisy scores is ~+0.36 with no real gain). Each generation adds its best qualified training candidate
+-- AND the CMA-ES mean (after tell) to a pool. Every `validateEvery` generations and after the run's last one, the pool's
+-- sets not validated before play the validation instances (`validate` per drill name, seed + BotTune.VALIDATION_SALT,
+-- disjoint from training and held-out; the same instances every time), paired with the defaults' validation eval
+-- (played once, kept in the state). The same disqualify rules (+ the guard) apply there. Champion = the best validation
+-- fitness of a qualified, not banned validated set (a tie keeps the earlier one); its training fitness rides along.
 -- Disqualified (BotTune.disqualify): an invariant failure (a drill errored), more rejected touches than the defaults
 -- on the same instances (+ rejectTolerance; the defaults reject none in today's sim), or more reachable misses
 -- (+ missTolerance). The visible-state (anti-oracle) guard is the `guard` hook of BotTune.step (Q-052).
@@ -49,6 +59,7 @@ local BotTune = {}
 BotTune.MAX_PARAMS = 12
 BotTune.DISQUALIFIED = 1e3
 BotTune.HELD_OUT_SALT = 1000003
+BotTune.VALIDATION_SALT = 2000003 -- R-102: validation instances' seed offset (held-out = HELD_OUT_SALT, matches = MATCH_SALT)
 BotTune.MATCH_SALT = 2000029 -- full-match instances' seed offset (held-out matches add HELD_OUT_SALT too)
 BotTune.MATCH_STREAM = 5000 -- MatchSim.streamSeed key of a full match's sim seed (drills use 1000 + name)
 
@@ -68,6 +79,8 @@ export type RunFile = {
 	missTolerance: number,
 	rejectTolerance: number,
 	fullMatch: FullMatch?,
+	validate: number, -- R-102: validation instances per drill name (default 2 x perDrill)
+	validateEvery: number, -- R-102: validate the pool every this many generations (default 2) and after the last one
 }
 
 export type FullMatch = { every: number, matches: number, rallies: number, heldOut: number }
@@ -113,9 +126,43 @@ export type GenRecord = {
 	disqualified: number,
 	reasons: { string },
 	sigma: number,
+	validated: number?, -- R-102: sets validated after this generation (0 = no validation ran)
+	championValidation: number?, -- R-102: the champion's validation fitness after it (-DISQUALIFIED = no champion)
 }
 
-export type Champion = { set: BotParams.Set, fitness: number, generation: number }
+-- fitness = the validation fitness (R-102); trainFitness = its training fitness in its generation; gains = per drill
+-- name, the validation / training mean paired gains (the report's columns).
+export type Champion = {
+	set: BotParams.Set,
+	fitness: number,
+	generation: number,
+	trainFitness: number?,
+	gains: { [string]: number }?,
+	trainGains: { [string]: number }?,
+}
+
+-- R-102: a pool member waiting for validation. kind "best" = the generation's best qualified training candidate,
+-- "mean" = the CMA-ES mean after the generation's tell (its trainFitness = nil: it wasn't played in training).
+export type PoolEntry = {
+	set: BotParams.Set,
+	generation: number,
+	kind: string,
+	trainFitness: number?,
+	trainGains: { [string]: number }?,
+}
+
+-- R-102: one validated set. fitness = -DISQUALIFIED when disqualified (reason in `disqualify`).
+export type Validated = {
+	set: BotParams.Set,
+	generation: number,
+	kind: string,
+	trainFitness: number?,
+	trainGains: { [string]: number }?,
+	fitness: number,
+	gains: { [string]: number },
+	disqualify: string?,
+	at: number, -- the generation after which it was validated
+}
 
 -- Rates (%) over a list of instances' Counts (BotTune.rates).
 export type Rates = { pointShare: number, sideOut: number, kill: number, dig: number, n: number }
@@ -139,6 +186,9 @@ export type State = {
 	champion: Champion?,
 	checks: { CheckRecord },
 	passed: Champion?, -- the last champion that passed a full-match check
+	pool: { PoolEntry }, -- R-102: waiting for validation
+	validated: { Validated }, -- R-102: every validated set, in order
+	valBase: Eval?, -- R-102: the defaults on the validation instances (played once)
 }
 
 local LIBRARY: { [string]: boolean } = {}
@@ -172,6 +222,8 @@ function BotTune.validate(t: unknown): (RunFile?, string?)
 		missTolerance = true,
 		rejectTolerance = true,
 		fullMatch = true,
+		validate = true,
+		validateEvery = true,
 	}
 	for k in r do
 		if not known[k] then
@@ -240,6 +292,11 @@ function BotTune.validate(t: unknown): (RunFile?, string?)
 			return nil, `{k} must be a whole number >= 0`
 		end
 	end
+	for _, k in { "validate", "validateEvery" } do
+		if r[k] ~= nil and not wholeAtLeast(r[k], 1) then
+			return nil, `{k} must be a whole number >= 1`
+		end
+	end
 	local full: FullMatch? = nil
 	if r.fullMatch ~= nil then
 		local f = r.fullMatch
@@ -280,6 +337,8 @@ function BotTune.validate(t: unknown): (RunFile?, string?)
 		missTolerance = r.missTolerance or 0,
 		rejectTolerance = r.rejectTolerance or 0,
 		fullMatch = full,
+		validate = r.validate or 2 * r.perDrill,
+		validateEvery = r.validateEvery or 2,
 	},
 		nil
 end
@@ -335,6 +394,17 @@ function BotTune.heldOutInstances(run: RunFile): { Instance }
 	for _, name in BotTune.drillNames(run) do
 		for k = 1, run.heldOut do
 			table.insert(out, conditions(run, name, run.seed + BotTune.HELD_OUT_SALT, k))
+		end
+	end
+	return out
+end
+
+-- R-102: the validation instances: `validate` per drill name on their own seed, the same list every validation.
+function BotTune.validationInstances(run: RunFile): { Instance }
+	local out = {}
+	for _, name in BotTune.drillNames(run) do
+		for k = 1, run.validate do
+			table.insert(out, conditions(run, name, run.seed + BotTune.VALIDATION_SALT, k))
 		end
 	end
 	return out
@@ -558,8 +628,8 @@ local function weighted(run: RunFile, means: { [string]: number }): number
 	return if wsum > 0 then sum / wsum else 0
 end
 
--- Fitness = the weighted mean paired gain over the defaults.
-function BotTune.fitness(e: Eval, base: Eval, instances: { Instance }, run: RunFile): number
+-- Per drill name: the mean paired gain over the defaults (names with no instance valid for both are absent).
+function BotTune.gains(e: Eval, base: Eval, instances: { Instance }): { [string]: number }
 	local means: { [string]: number } = {}
 	for name, diffs in BotTune.pairedDiffs(e, base, instances) do
 		local s = 0
@@ -568,7 +638,12 @@ function BotTune.fitness(e: Eval, base: Eval, instances: { Instance }, run: RunF
 		end
 		means[name] = s / #diffs
 	end
-	return weighted(run, means)
+	return means
+end
+
+-- Fitness = the weighted mean paired gain over the defaults.
+function BotTune.fitness(e: Eval, base: Eval, instances: { Instance }, run: RunFile): number
+	return weighted(run, BotTune.gains(e, base, instances))
 end
 
 -- The weighted mean score of one eval (the defaults' line in the history).
@@ -598,7 +673,17 @@ function BotTune.new(run: RunFile): State
 		lambda = run.lambda,
 		seed = run.seed,
 	})
-	return { run = run, es = es, history = {}, champion = nil, checks = {}, passed = nil }
+	return {
+		run = run,
+		es = es,
+		history = {},
+		champion = nil,
+		checks = {},
+		passed = nil,
+		pool = {},
+		validated = {},
+		valBase = nil,
+	}
 end
 
 -- Evaluates a list of sets on one instance list; the CLI's version runs them on parallel workers. Index k of the
@@ -769,8 +854,86 @@ function BotTune.fullCheck(st: State, g: number, evalMany: EvalMany): CheckRecor
 	return rec
 end
 
+-- R-102: plays the pool's sets not validated before (by encoded set) on the validation instances, paired with the
+-- defaults' validation eval (played in the same batch the first time, then kept), disqualifies by the same rules (+ the
+-- guard), records them in st.validated and crowns a qualified, not banned one whose validation fitness beats the
+-- champion's (a tie keeps the earlier one). Clears the pool. Returns how many sets it validated.
+function BotTune.validatePool(
+	st: State,
+	g: number,
+	evalMany: EvalMany,
+	guard: ((BotParams.Set) -> string?)?
+): number
+	local run = st.run
+	local done: { [string]: boolean } = {}
+	for _, v in st.validated do
+		done[BotParams.encode(v.set)] = true
+	end
+	local todo: { PoolEntry } = {}
+	for _, p in st.pool do
+		local key = BotParams.encode(p.set)
+		if not done[key] then
+			done[key] = true
+			table.insert(todo, p)
+		end
+	end
+	st.pool = {}
+	if #todo == 0 then
+		return 0
+	end
+	local instances = BotTune.validationInstances(run)
+	local sets = table.create(#todo + 1)
+	for k, p in todo do
+		sets[k] = p.set
+	end
+	local needBase = st.valBase == nil
+	if needBase then
+		sets[#todo + 1] = {}
+	end
+	local evals = evalMany(sets, instances)
+	if needBase then
+		local b = evals[#todo + 1]
+		assert(b.invariant == nil, `BotTune: the defaults failed on the validation set: {b.invariant}`)
+		st.valBase = b
+	end
+	local base = st.valBase :: Eval
+	for k, p in todo do
+		local why = BotTune.disqualify(evals[k], base, run)
+		if why == nil and guard then
+			why = guard(p.set)
+		end
+		local gains = if why then {} else BotTune.gains(evals[k], base, instances)
+		local f = if why then -BotTune.DISQUALIFIED else weighted(run, gains)
+		table.insert(st.validated, {
+			set = p.set,
+			generation = p.generation,
+			kind = p.kind,
+			trainFitness = p.trainFitness,
+			trainGains = p.trainGains,
+			fitness = f,
+			gains = gains,
+			disqualify = why,
+			at = g,
+		})
+		local champ = st.champion
+		if why == nil and (champ == nil or f > champ.fitness) and not BotTune.banned(st, p.set) then
+			st.champion = {
+				set = p.set,
+				fitness = f,
+				generation = p.generation,
+				trainFitness = p.trainFitness,
+				gains = gains,
+				trainGains = p.trainGains,
+			}
+		end
+	end
+	return #todo
+end
+
 -- One generation: ask, evaluate (the defaults go last in the same batch), disqualify, tell, record.
--- `guard(set)` (optional) = the visible-state guard: a reason string disqualifies.
+-- `guard(set)` (optional) = the visible-state guard: a reason string disqualifies. R-102: the generation's best qualified
+-- (not banned) candidate and the CMA-ES mean go to the pool; every validateEvery generations and after the run's last
+-- one, the pool is validated (BotTune.validatePool), which is where the champion changes.
 function BotTune.step(st: State, evalMany: EvalMany, guard: ((BotParams.Set) -> string?)?): GenRecord
 	local run = st.run
 	local g = st.es.generation + 1
@@ -786,6 +949,7 @@ function BotTune.step(st: State, evalMany: EvalMany, guard: ((BotParams.Set) -> 
 	assert(base.invariant == nil, `BotTune: the defaults failed: {base.invariant}`)
 	local fit = table.create(#xs)
 	local best, sum, nOk = -BotTune.DISQUALIFIED, 0, 0
+	local bestK: number?, bestF = nil, -BotTune.DISQUALIFIED
 	local reasons: { string } = {}
 	for k = 1, #xs do
 		local why = BotTune.disqualify(evals[k], base, run)
@@ -803,13 +967,30 @@ function BotTune.step(st: State, evalMany: EvalMany, guard: ((BotParams.Set) -> 
 			if f > best then
 				best = f
 			end
-			local champ = st.champion
-			if (champ == nil or f > champ.fitness) and not BotTune.banned(st, sets[k]) then
-				st.champion = { set = sets[k], fitness = f, generation = g }
+			if (bestK == nil or f > bestF) and not BotTune.banned(st, sets[k]) then
+				bestK, bestF = k, f
 			end
 		end
 	end
 	Cmaes.tell(st.es, xs, fit)
+	if bestK then
+		table.insert(st.pool, {
+			set = sets[bestK],
+			generation = g,
+			kind = "best",
+			trainFitness = bestF,
+			trainGains = BotTune.gains(evals[bestK], base, instances),
+		})
+	end
+	table.insert(st.pool, {
+		set = BotParams.fromUnit(st.es.mean, run.params),
+		generation = g,
+		kind = "mean",
+	})
+	local nValidated = 0
+	if g % run.validateEvery == 0 or g == run.generations then
+		nValidated = BotTune.validatePool(st, g, evalMany, guard)
+	end
 	local rec: GenRecord = {
 		generation = g,
 		best = best,
@@ -818,6 +999,8 @@ function BotTune.step(st: State, evalMany: EvalMany, guard: ((BotParams.Set) -> 
 		disqualified = #xs - nOk,
 		reasons = reasons,
 		sigma = st.es.sigma,
+		validated = nValidated,
+		championValidation = if st.champion then st.champion.fitness else -BotTune.DISQUALIFIED,
 	}
 	table.insert(st.history, rec)
 	local full = run.fullMatch
@@ -867,6 +1050,9 @@ function BotTune.toData(st: State): { [string]: any }
 		champion = if st.champion then enc(st.champion) else nil,
 		checks = enc(st.checks),
 		passed = if st.passed then enc(st.passed) else nil,
+		pool = enc(st.pool),
+		validated = enc(st.validated),
+		valBase = if st.valBase then enc(st.valBase) else nil,
 	}
 end
 
@@ -875,6 +1061,9 @@ function BotTune.fromData(t: { [string]: any }): State
 	-- a run name of digits must stay a string
 	run.name = t.run.name
 	local champ = if t.champion then dec(t.champion) else nil
+	-- R-102: a state saved before validation existed gets the run file's defaults
+	run.validate = run.validate or 2 * run.perDrill
+	run.validateEvery = run.validateEvery or 2
 	return {
 		run = run,
 		es = Cmaes.fromData(t.es),
@@ -882,23 +1071,68 @@ function BotTune.fromData(t: { [string]: any }): State
 		champion = champ,
 		checks = dec(t.checks or {}),
 		passed = if t.passed then dec(t.passed) else nil,
+		pool = dec(t.pool or {}),
+		validated = dec(t.validated or {}),
+		valBase = if t.valBase then dec(t.valBase) else nil,
 	}
 end
 
--- The run hash: the run file, every generation's record and the champion (a re-run = the same hash).
+-- The run hash: the run file, every generation's record, the validation state (R-102), the checks and the champion
+-- (a re-run = the same hash).
 function BotTune.hash(st: State): string
 	local parts = { BotParams.encode(st.run.drills), table.concat(st.run.params, ",") }
 	for _, h in st.history do
 		table.insert(
 			parts,
 			string.format(
-				"%d %.17g %.17g %.17g %d %.17g",
+				"%d %.17g %.17g %.17g %d %.17g %d %.17g",
 				h.generation,
 				h.best,
 				h.mean,
 				h.defaults,
 				h.disqualified,
-				h.sigma
+				h.sigma,
+				h.validated or 0,
+				h.championValidation or -BotTune.DISQUALIFIED
+			)
+		)
+	end
+	for _, p in st.pool do
+		table.insert(
+			parts,
+			string.format(
+				"pool %d %s %s %.17g",
+				p.generation,
+				p.kind,
+				BotParams.encode(p.set),
+				p.trainFitness or 0
+			)
+		)
+	end
+	for _, v in st.validated do
+		table.insert(
+			parts,
+			string.format(
+				"val %d %d %s %s %.17g %.17g %s",
+				v.at,
+				v.generation,
+				v.kind,
+				BotParams.encode(v.set),
+				v.fitness,
+				v.trainFitness or 0,
+				v.disqualify or "-"
+			)
+		)
+	end
+	local vb = st.valBase
+	if vb then
+		table.insert(
+			parts,
+			string.format(
+				"valBase %.17g %d %d",
+				BotTune.score(vb, BotTune.validationInstances(st.run), st.run),
+				vb.rejects,
+				vb.misses
 			)
 		)
 	end
@@ -933,9 +1167,14 @@ function BotTune.hash(st: State): string
 end
 
 -- Champion vs defaults on held-out instances: per drill name and over all, the paired summary (95 % CI).
+-- R-102: lo / hi = the weighted gain's 95 % CI (the per-drill summaries' SEs, weights w / sum w, independent drills);
+-- excludes0 = the CI excludes 0 (the report's verdict; "no" = not a candidate for adoption).
 export type HeldOut = {
 	perDrill: { [string]: Paired.Summary },
 	overall: number, -- the weighted mean gain
+	lo: number,
+	hi: number,
+	excludes0: boolean,
 	champion: number, -- the champion's weighted score
 	defaults: number,
 	disqualify: string?, -- the champion's own disqualify check on the held-out instances
@@ -946,9 +1185,28 @@ function BotTune.heldOut(run: RunFile, champ: Eval, base: Eval, instances: { Ins
 	for name, diffs in BotTune.pairedDiffs(champ, base, instances) do
 		per[name] = Paired.summary(diffs)
 	end
+	local overall = BotTune.fitness(champ, base, instances, run)
+	local wsum, var = 0, 0
+	for _, name in BotTune.drillNames(run) do
+		if per[name] then
+			wsum += run.drills[name]
+		end
+	end
+	for _, name in BotTune.drillNames(run) do
+		local sm = per[name]
+		if sm then
+			local w = run.drills[name] / wsum
+			var += w * w * sm.se * sm.se
+		end
+	end
+	local half = 1.96 * math.sqrt(var)
+	local lo, hi = overall - half, overall + half
 	return {
 		perDrill = per,
-		overall = BotTune.fitness(champ, base, instances, run),
+		overall = overall,
+		lo = lo,
+		hi = hi,
+		excludes0 = wsum > 0 and (lo > 0 or hi < 0),
 		champion = BotTune.score(champ, instances, run),
 		defaults = BotTune.score(base, instances, run),
 		disqualify = BotTune.disqualify(champ, base, run),
