@@ -163,3 +163,4 @@ R-092 (commit-guard chain: only read-only / staging segments between check_all a
 T-104 part 1 owed Studio row (pre-dive into the net: forced short balls behind the net, Bots6 spectate, bot dive stops at NET_MARGIN, no Dive / touch rejection) claimed by A @ 2026-11-29 01:49 local
 T-102 part 3 step 2 (Q-043 item 2: floater-aim diagnosis — floater serves split by target zone / pitch / flight time, side-out after each vs T-083's seam floater; no behaviour change) claimed by C @ 2026-11-29 01:53 local
 R-063 + R-069 step 1 (one pure movement model BotBrain.motion: reaction, walk/sprint, stance cap, arrive early; used by arrival / reachW and by BotDriver stepping; feasible-plan-on-time rows) claimed by B @ 2026-11-29 01:58 PST
+A-077 item 1 owed Studio row (Bots6 spectate: hitters still run in sometimes, standing attacks look normal, 0 new rejections) claimed by A @ 2026-11-29 01:59 local
