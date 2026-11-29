@@ -2,6 +2,33 @@
 
 > Owner: **Architect**. Coder: fix OPEN items (blocker → major → minor) and report `R-### FIXED @ <sha>` in `coord/coder/STATUS.md`.
 
+### R-084 — minor (spot-check CharacterController, 6:08 PM PST Nov 28; classes D exit paths + input timing) — a refused queued dive keeps retrying every frame and blocks the rest of `update`
+- **Where:** `src/client/Controllers/CharacterController.luau:531–534` (`if grounded and not insideTakeoff(h) and now <= diveQueuedUntil then
+  tryDive(h); return end`) with `tryDive` (351–391), which clears `diveQueuedUntil` only on success (line 368).
+- **What:** Q pressed in the air (or inside our own take-off) queues a dive for `Dive.LandBuffer` (0.1 s). On touchdown `tryDive` runs. If it
+  refuses (predicted stamina < `DiveMath.cost`, or Recharge held), the queue stays armed, and **every Heartbeat until the 0.1 s runs out**:
+  1. `tryDive` runs again and prints `[NET] Dive blocked ...` (3 lines at 30 fps, 14 at 144 fps: class F too);
+  2. `update` returns early. So on the landing frames there is no WalkSpeed / sprint / Recharge / bump-stance decision, no `jumpResumes`
+     (a Space held from the air doesn't start its charge on touchdown), and no ActionState send. Holding V while landing doesn't send
+     `recharging` until the window ends, and holding RMB (bump stance) on landing doesn't send `bumpStance`. TouchService needs that for a
+     Receive, so a receive right on landing can be refused;
+  3. if the predicted stamina crosses the cost inside the window, the dive **starts late** (up to 0.1 s after touchdown), after the player
+     already saw it refused. (Regen needs `RegenDelay` 0.3 s without a spend first, so this is rare. It's still a ghost action.)
+- **Fix:** the queued press is a **one-shot attempt on the touchdown frame**. Put the decision in a pure helper, e.g.
+  `InputLogic.queuedDiveStep(queuedUntil, now, grounded, insideTakeoff) -> ("fire" | "wait" | "expire", newQueuedUntil)`. "fire" always
+  returns `newQueuedUntil = 0`. In `update`: on "fire", clear the queue, then `tryDive(h)`, and `return` **only if `diving()`** is now true.
+  Otherwise fall through to the normal frame. One refusal log per press. Also fix the stale comments at lines 96 and 101–102 (they say
+  `os.clock`; the code uses `GameClock.localNow`).
+- **Rows (InputLogic spec, table at 30 / 60 / 144 fps):** Q queued at −3 / −1 frames before touchdown: (a) affordable → dives on the
+  touchdown frame, exactly once; (b) not affordable → refused once, queue cleared, no dive at +1 / +2 / +3 frames or later in the window,
+  even if stamina crosses the cost at +2; (c) Recharge held at touchdown → refused, `recharging` sent the same frame; (d) Space held from the
+  air plus a refused queued dive → the jump charge starts on the touchdown frame (`jumpResumes`); (e) the queue expires in the air
+  (LandBuffer passed) → nothing on landing. Mutation-check (b): with the old "clear only on success" the row must fail.
+- **Studio:** none needed beyond one Play Solo line: jump, press Q in the air at low stamina, land holding V → one "Dive blocked" line, the
+  Recharge pose on the touchdown frame.
+- **Who:** lane [A] (client controller), after R-082 part 2. Small.
+- **Status:** OPEN.
+
 ### R-083 — BLOCKER (CI red on main since run 695, 3:13 PM Nov 28; class K process) — `src/shared/DecisionParity.luau` fails the luau-lsp type check
 - **CI log (run 46212521877, job `checks`, step "Type check"; also runs 695 and 696):**
   - `DecisionParity.luau(46,8): TypeError: Expected this to be 'number', but got 'string'`. `out` is inferred as an array, then indexed
