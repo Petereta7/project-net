@@ -301,7 +301,7 @@ local function buildPanel()
 		end
 	end)
 	UserInputService.InputBegan:Connect(function(input: InputObject)
-		if input.KeyCode == Enum.KeyCode.Escape and open then
+		if input.KeyCode == Enum.KeyCode.Escape and open and not InputController:IsInputLocked() then
 			setOpen(false)
 		end
 	end)

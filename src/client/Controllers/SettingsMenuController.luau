@@ -796,7 +796,11 @@ function SettingsMenuController:Start()
 	UserInputService.InputChanged:Connect(function(input: InputObject)
 		local drag = dragging
 		local kind = input.UserInputType
-		if drag and (kind == Enum.UserInputType.MouseMovement or kind == Enum.UserInputType.Touch) then
+		if
+			drag
+			and (kind == Enum.UserInputType.MouseMovement or kind == Enum.UserInputType.Touch)
+			and not InputController:IsInputLocked()
+		then
 			drag(input.Position.X)
 		end
 	end)

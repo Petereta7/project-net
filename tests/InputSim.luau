@@ -11,6 +11,7 @@
 -- then flies AIR_FRAMES frames; a dive is busy DIVE_FRAMES frames. Scenarios can also start airborne (landing at a
 -- frame), hold the serve ball or have our own toss drawn over frame ranges.
 
+local InputGate = require("../src/shared/InputGate")
 local InputLogic = require("../src/shared/InputLogic")
 
 local Sim = {}
@@ -44,7 +45,21 @@ end
 Sim.setFps(60)
 
 export type Range = { from: number, to: number } -- frames, `to` exclusive
-export type Input = { frame: number, action: string, down: boolean }
+-- T-107: `source` "real" (default; the human) or "inject" (the harness); `gameProcessed` as UserInputService gives it.
+export type Input = {
+	frame: number,
+	action: string,
+	down: boolean,
+	source: InputGate.Source?,
+	gameProcessed: boolean?,
+}
+export type Gate = (
+	locked: boolean,
+	source: InputGate.Source,
+	isPress: boolean,
+	gameProcessed: boolean,
+	textBoxFocused: boolean
+) -> boolean
 -- T-067 freeze edges: the world (jump, dive, landing, `airborneUntil`, holdingServe / ownToss) runs on world frames,
 -- which stop while frozen; inputs and the log stay on real frames. While frozen (InputController + the controllers'
 -- GameClock.isFrozen returns): a press is dropped (logged "PressDropped"), a release is held back and delivered at
@@ -64,6 +79,10 @@ export type Scenario = {
 	-- R-084: is the dive affordable (predicted stamina >= cost) on this real frame? Default: always. A refused dive
 	-- (not affordable, or Recharge held) logs CC "DiveRefused".
 	diveAffordable: ((frame: number) -> boolean)?,
+	-- T-107: the test input lock is on over these real frames. At its first frame InputController releases every
+	-- action real input holds (logged IC "LockRelease"); a real event the gate drops is logged IC "RealDropped".
+	inputLock: Range?,
+	gate: Gate?, -- default InputGate.passes (a mutation row swaps it)
 	inputs: { Input },
 }
 export type Entry = { frame: number, src: string, e: string }
@@ -87,6 +106,8 @@ function Sim.run(scn: Scenario): Result
 	local st = InputLogic.new()
 	local log: { Entry } = {}
 	local down: { [string]: boolean } = {}
+	local downSrc: { [string]: InputGate.Source } = {} -- T-107: who pressed the held action
+	local gate: Gate = scn.gate or InputGate.passes
 	local jumps: { number } = {}
 	local dives: { number } = {}
 	local blockHeldAt, spikeAt, receiveAt, airAt, frozenAt = {}, {}, {}, {}, {}
@@ -259,10 +280,37 @@ function Sim.run(scn: Scenario): Result
 			end
 		end
 
+		-- 0b. T-107: the lock goes on -> release what real input holds (InputController.SetInputLock -> releaseAll(true))
+		local lockR = scn.inputLock
+		if lockR and f == lockR.from then
+			for action, isDown in down do
+				if isDown and downSrc[action] == "real" then
+					note(f, "IC", { "LockRelease" })
+					down[action] = false
+					if frozen then
+						if not table.find(deferred, action) then
+							table.insert(deferred, action)
+						end
+					else
+						deliver(action, false)
+					end
+				end
+			end
+		end
+		local locked = inRange(lockR, f)
+
 		-- 1. input events
 		while inputs[nextInput] and inputs[nextInput].frame == f do
 			local inp = inputs[nextInput]
 			nextInput += 1
+			local src: InputGate.Source = inp.source or "real"
+			if not gate(locked, src, inp.down, inp.gameProcessed == true, false) then
+				note(f, "IC", { "RealDropped" }) -- T-107
+				continue
+			end
+			if inp.down then
+				downSrc[inp.action] = src
+			end
 			if (down[inp.action] == true) ~= inp.down then
 				if frozen and inp.down then
 					note(f, "IC", { "PressDropped" }) -- T-067: by design

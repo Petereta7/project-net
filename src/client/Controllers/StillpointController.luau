@@ -41,6 +41,7 @@ local StillpointMath = require(ReplicatedStorage.Shared.StillpointMath)
 local Tune = require(ReplicatedStorage.Shared.Tune)
 local Types = require(ReplicatedStorage.Shared.Types)
 local CameraController = require(script.Parent.CameraController)
+local InputController = require(script.Parent.InputController)
 
 local MAP_FOLDER = "NetStillpointMap"
 local GRAY_EFFECT = "NetFreezeGray"
@@ -235,8 +236,12 @@ end
 -- within Ball.PredictionTimeout); a rejected pick allows another click.
 local function onClick(input: InputObject, _processed: boolean)
 	local state = map
-	if not state or input.UserInputType ~= Enum.UserInputType.MouseButton1 then
-		return
+	if
+		not state
+		or input.UserInputType ~= Enum.UserInputType.MouseButton1
+		or InputController:IsInputLocked()
+	then
+		return -- T-107: a real click never picks while the test lock is on
 	end
 	local now = os.clock()
 	local timeout, interval = Config.Ball.PredictionTimeout, Config.Techniques.Stillpoint.PickInterval

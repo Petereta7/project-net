@@ -31,13 +31,26 @@
 -- (action: string, isDown: boolean) that presses / releases an action as if from a real input, so MCP playtests
 -- don't depend on OS window focus. Usage from execute_luau (Client):
 --     game.ReplicatedStorage.NetDebugClient.InputInject:Fire("BumpStance", true)
+--
+-- T-107 test input lock (Studio only): ReplicatedStorage.NetDebugClient.InputLock BindableFunction
+--     InputLock:Invoke(true | false) -> boolean (the new state); InputLock:Invoke() -> the current state.
+-- While locked, every real UserInputService event is dropped (shared/InputGate: presses and releases, gameProcessed
+-- or not, keys / mouse / gamepad / touch, also the settings key capture), the actions real input held are released at
+-- the lock, a window focus loss no longer releases injected holds, PlayerModule's controls are disabled (BlockControls
+-- owner "InputLock"), and a banner "TEST RUNNING — your input is paused" covers the screen and swallows clicks. Other
+-- controllers that read UserInputService themselves (camera turns / zoom, Stillpoint click, replay keys, menus) check
+-- InputController:IsInputLocked(). InputInject still works. Unlock restores everything; the lock is module state, so
+-- a new Play always starts unlocked.
 
+local ContextActionService = game:GetService("ContextActionService")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local Actions = require(ReplicatedStorage.Shared.Actions)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
+local InputGate = require(ReplicatedStorage.Shared.InputGate)
 local SettingsSchema = require(ReplicatedStorage.Shared.SettingsSchema)
 local Signal = require(ReplicatedStorage.Shared.Signal)
 local ClientSettings = require(script.Parent.Parent.ClientSettings)
@@ -56,10 +69,17 @@ local REPLAY_ALLOWED: { [string]: boolean } =
 	{ Menu = true, FreeMouse = true, TuneMenu = true, Replay = true }
 local menuOwners: { [string]: true } = {}
 local capture: ((Actions.Binding?) -> ())? = nil
+-- T-107: the test input lock and the owners that keep PlayerModule's controls disabled ("InputLock", "Replay").
+local inputLocked = false
+local controlsBlockedBy: { [string]: true } = {}
+local lockBanner: ScreenGui? = nil
+local LOCK_TEXT = "TEST RUNNING — your input is paused"
 
 local InputController = {}
 
 InputController.Changed = Signal.new() :: Signal.Signal<Action, boolean>
+-- T-107: fires (locked) on every lock change.
+InputController.LockChanged = Signal.new() :: Signal.Signal<boolean>
 
 local byKeyCode: { [Enum.KeyCode]: { Action } } = {}
 local byInputType: { [Enum.UserInputType]: { Action } } = {}
@@ -131,14 +151,158 @@ local function flushDeferred()
 	end
 end
 
-local function releaseAll()
+-- Release what is held (not the menu's FreeMouse). T-107: `realOnly` keeps the harness's injected holds.
+local function releaseAll(realOnly: boolean?)
 	for action, set in held do
 		for binding in set do
-			if binding ~= MENU_BINDING then
+			if binding ~= MENU_BINDING and not (realOnly and (binding :: any) == DEBUG_BINDING) then
 				setHeld(action :: Action, binding, false)
 			end
 		end
 	end
+end
+
+-- T-107: the character's movement controls are enabled only while no owner blocks them. Two layers:
+--   1. a ContextActionService binding above every default priority that sinks the movement / jump keys and the
+--      PlayerActions, so the control module never sees them. This is the layer that works in Studio: there the
+--      PlayerModule isn't a child of PlayerScripts (found in the T-107 Studio row: W walked 24.8 studs with only (2)).
+--   2. PlayerModule:GetControls():Disable() when the module exists (pcall: missing / not loaded = no-op).
+-- Injected harness movement (Humanoid:Move / MoveTo from the server or execute_luau) isn't input, so it still works.
+local SINK_ACTION = "NetControlsBlocked"
+local SINK_PRIORITY = Enum.ContextActionPriority.High.Value + 100
+local SINK_INPUTS: { any } = {
+	Enum.PlayerActions.CharacterForward,
+	Enum.PlayerActions.CharacterBackward,
+	Enum.PlayerActions.CharacterLeft,
+	Enum.PlayerActions.CharacterRight,
+	Enum.PlayerActions.CharacterJump,
+	Enum.KeyCode.W,
+	Enum.KeyCode.A,
+	Enum.KeyCode.S,
+	Enum.KeyCode.D,
+	Enum.KeyCode.Up,
+	Enum.KeyCode.Down,
+	Enum.KeyCode.Left,
+	Enum.KeyCode.Right,
+	Enum.KeyCode.Space,
+	Enum.KeyCode.Thumbstick1,
+	Enum.KeyCode.ButtonA,
+}
+local function sink(): Enum.ContextActionResult
+	return Enum.ContextActionResult.Sink
+end
+local function applyControls()
+	local enabled = next(controlsBlockedBy) == nil
+	pcall(function()
+		if enabled then
+			ContextActionService:UnbindAction(SINK_ACTION)
+		else
+			ContextActionService:BindActionAtPriority(
+				SINK_ACTION,
+				sink,
+				false,
+				SINK_PRIORITY,
+				table.unpack(SINK_INPUTS)
+			)
+		end
+	end)
+	pcall(function()
+		local player = Players.LocalPlayer
+		local scripts = player and player:FindFirstChildOfClass("PlayerScripts")
+		local module = scripts and scripts:FindFirstChild("PlayerModule")
+		if module and module:IsA("ModuleScript") then
+			local controls = (require(module) :: any):GetControls()
+			if enabled then
+				controls:Enable()
+			else
+				controls:Disable()
+			end
+		end
+	end)
+end
+
+local function setBanner(on: boolean)
+	local existing = lockBanner
+	if not on then
+		lockBanner = nil
+		if existing then
+			pcall(function()
+				existing:Destroy()
+			end)
+		end
+		return
+	end
+	if existing then
+		return
+	end
+	local ok, gui = pcall(function(): ScreenGui
+		local screen = Instance.new("ScreenGui")
+		screen.Name = "NetInputLock"
+		screen.IgnoreGuiInset = true
+		screen.ResetOnSpawn = false
+		screen.DisplayOrder = 1000
+		-- A full-screen transparent button swallows clicks on the game's GUI (they'd be gameProcessed real input).
+		local sink = Instance.new("TextButton")
+		sink.Name = "Sink"
+		sink.Size = UDim2.fromScale(1, 1)
+		sink.BackgroundTransparency = 1
+		sink.AutoButtonColor = false
+		sink.Text = ""
+		sink.Active = true
+		sink.Parent = screen
+		local label = Instance.new("TextLabel")
+		label.Name = "Banner"
+		label.AnchorPoint = Vector2.new(0.5, 0)
+		label.Position = UDim2.new(0.5, 0, 0, 48)
+		label.Size = UDim2.fromOffset(520, 44)
+		label.BackgroundColor3 = Color3.fromRGB(150, 30, 30)
+		label.BackgroundTransparency = 0.15
+		label.BorderSizePixel = 0
+		label.TextColor3 = Color3.new(1, 1, 1)
+		label.Font = Enum.Font.GothamBold
+		label.TextSize = 22
+		label.Text = LOCK_TEXT
+		label.Parent = screen
+		screen.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+		return screen
+	end)
+	if ok then
+		lockBanner = gui
+	end
+end
+
+-- T-107: keep PlayerModule's controls disabled while `blocked` for `owner` (shared by the input lock and the replay).
+function InputController:BlockControls(owner: string, blocked: boolean)
+	if blocked then
+		controlsBlockedBy[owner] = true
+	else
+		controlsBlockedBy[owner] = nil
+	end
+	applyControls()
+end
+
+-- T-107: the test input lock (see the header). Returns the new state.
+function InputController:SetInputLock(on: boolean): boolean
+	if on == inputLocked then
+		return inputLocked
+	end
+	inputLocked = on
+	if on then
+		releaseAll(true)
+		local previous = capture
+		capture = nil
+		if previous then
+			pcall(previous, nil)
+		end
+	end
+	InputController:BlockControls("InputLock", on)
+	setBanner(on)
+	InputController.LockChanged:Fire(on)
+	return inputLocked
+end
+
+function InputController:IsInputLocked(): boolean
+	return inputLocked
 end
 
 function InputController:IsDown(action: Action): boolean
@@ -244,9 +408,10 @@ function InputController:Init()
 end
 
 function InputController:Start()
-	UserInputService.InputBegan:Connect(function(input: InputObject, _gameProcessed: boolean)
-		if UserInputService:GetFocusedTextBox() then
-			return
+	UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
+		local focused = UserInputService:GetFocusedTextBox() ~= nil
+		if not InputGate.passes(inputLocked, "real", true, gameProcessed, focused) then
+			return -- T-107: locked (or chat focused)
 		end
 		local callback = capture
 		if callback then
@@ -271,7 +436,10 @@ function InputController:Start()
 			end
 		end
 	end)
-	UserInputService.InputEnded:Connect(function(input: InputObject, _gameProcessed: boolean)
+	UserInputService.InputEnded:Connect(function(input: InputObject, gameProcessed: boolean)
+		if not InputGate.passes(inputLocked, "real", false, gameProcessed, false) then
+			return -- T-107: real holds were released at the lock
+		end
 		local binding, actions = inputOf(input)
 		if binding and actions then
 			for _, action: Action in actions :: { Action } do
@@ -279,7 +447,18 @@ function InputController:Start()
 			end
 		end
 	end)
-	UserInputService.WindowFocusReleased:Connect(releaseAll)
+	UserInputService.WindowFocusReleased:Connect(function()
+		releaseAll(inputLocked) -- T-107: tabbing away during a test keeps the harness's holds
+	end)
+	-- T-107: a new character gets the same controls state (the lock / replay may be on across a respawn).
+	local player = Players.LocalPlayer
+	if player then
+		player.CharacterAdded:Connect(function()
+			if next(controlsBlockedBy) ~= nil then
+				task.defer(applyControls)
+			end
+		end)
+	end
 	GameClock.Changed:Connect(function(frozen: boolean)
 		if not frozen then
 			flushDeferred()
@@ -300,6 +479,22 @@ function InputController:Start()
 			setHeld(action :: Action, DEBUG_BINDING, isDown)
 		end)
 		inject.Parent = folder
+		-- T-107: InputLock:Invoke(true | false) -> state; Invoke() -> state.
+		local lock = Instance.new("BindableFunction")
+		lock.Name = "InputLock"
+		lock.OnInvoke = function(on: unknown): boolean
+			if on == nil then
+				return inputLocked
+			end
+			if type(on) ~= "boolean" then
+				warn("InputLock(on: boolean?) -> boolean")
+				return inputLocked
+			end
+			local state = InputController:SetInputLock(on)
+			print(string.format("[NET] Input lock %s (T-107)", if state then "ON" else "OFF"))
+			return state
+		end
+		lock.Parent = folder
 	end
 end
 

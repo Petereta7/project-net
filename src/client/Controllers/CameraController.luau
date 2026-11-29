@@ -30,6 +30,10 @@
 --
 -- Debug bridge (Studio only): ReplicatedStorage.NetDebugClient.CameraLook BindableEvent (yaw, pitch) in degrees sets
 -- the angles, because MCP can't produce GetMouseDelta reliably. NetDebugClient.AimProbe BindableFunction returns GetAim().
+--
+-- T-107 test input lock (InputController:IsInputLocked): the mouse never turns the camera (shift lock or RMB drag),
+-- the wheel doesn't zoom and GetAim ignores the cursor (camera look). The mouse lock / crosshair state itself is
+-- unchanged, so facing (CharacterController) behaves exactly as in an unlocked run. CameraLook / FaceRequest still work.
 
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
@@ -40,6 +44,7 @@ local Workspace = game:GetService("Workspace")
 
 local CameraMath = require(ReplicatedStorage.Shared.CameraMath)
 local Config = require(ReplicatedStorage.Shared.Config)
+local InputGate = require(ReplicatedStorage.Shared.InputGate)
 local InputController = require(script.Parent.InputController)
 local ClientSettings = require(script.Parent.Parent.ClientSettings)
 local Toast = require(script.Parent.Parent.Toast)
@@ -100,8 +105,13 @@ local function wantsLock(): boolean
 end
 
 -- T-039: shift lock off and RMB held (not over a menu / TextBox) -> the camera turns like Roblox's default.
+local function followsRealInput(): boolean
+	return InputGate.cameraFollowsRealInput(InputController:IsInputLocked())
+end
+
 local function wantsDragTurn(): boolean
-	return not shiftLockOn()
+	return followsRealInput()
+		and not shiftLockOn()
 		and UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2)
 		and not InputController:IsMenuOpen()
 		and inputFree()
@@ -167,7 +177,9 @@ local function step(dt: number)
 	if lockActive then
 		UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
 		UserInputService.MouseIconEnabled = false
-		turnByMouse()
+		if followsRealInput() then
+			turnByMouse()
+		end
 	elseif wantsDragTurn() then
 		UserInputService.MouseBehavior = Enum.MouseBehavior.LockCurrentPosition
 		UserInputService.MouseIconEnabled = true
@@ -303,7 +315,7 @@ function CameraController:GetAim(): Vector3
 	if not camera then
 		return CameraMath.lookVector(yaw, pitch)
 	end
-	if shiftLockOn() or not CAM.LockMouse then
+	if shiftLockOn() or not CAM.LockMouse or not followsRealInput() then
 		return self:GetLook()
 	end
 	local mouse = UserInputService:GetMouseLocation()
@@ -334,7 +346,11 @@ function CameraController:Start()
 	buildCrosshair()
 
 	UserInputService.InputChanged:Connect(function(input: InputObject, gameProcessed: boolean)
-		if gameProcessed or input.UserInputType ~= Enum.UserInputType.MouseWheel then
+		if
+			gameProcessed
+			or input.UserInputType ~= Enum.UserInputType.MouseWheel
+			or not followsRealInput()
+		then
 			return
 		end
 		-- Wheel up (Position.Z > 0) zooms in.

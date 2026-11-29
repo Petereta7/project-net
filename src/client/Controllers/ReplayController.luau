@@ -189,19 +189,9 @@ local function setLiveHidden(hide: boolean)
 	ContactFeedback:SetMuted(hide)
 end
 
+-- T-107: through InputController's owner set, so closing the replay can't re-enable controls the test lock holds off.
 local function setControls(enabled: boolean)
-	pcall(function()
-		local scripts = player:FindFirstChildOfClass("PlayerScripts")
-		local module = scripts and scripts:FindFirstChild("PlayerModule")
-		if module and module:IsA("ModuleScript") then
-			local controls = (require(module) :: any):GetControls()
-			if enabled then
-				controls:Enable()
-			else
-				controls:Disable()
-			end
-		end
-	end)
+	InputController:BlockControls("Replay", not enabled)
 end
 
 -- Stage -------------------------------------------------------------------------------------------------------------
@@ -402,7 +392,8 @@ end
 
 local function cameraStep(camera: Camera, dt: number)
 	updateCursor()
-	if state == "playing" then
+	-- T-107: the free camera follows real keys / mouse only when the test input lock is off.
+	if state == "playing" and not InputController:IsInputLocked() then
 		if UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter then
 			local delta = UserInputService:GetMouseDelta()
 			ReplayCam.look(cam, delta.X, delta.Y)
@@ -1006,6 +997,9 @@ function ReplayController:Start()
 		end
 	end)
 	UserInputService.InputBegan:Connect(function(input: InputObject, _gameProcessed: boolean)
+		if InputController:IsInputLocked() then
+			return -- T-107: the harness drives the replay through ReplayDebug
+		end
 		if state == "playing" and input.UserInputType == Enum.UserInputType.MouseButton1 then
 			local p = input.Position
 			local a, s = bar.AbsolutePosition, bar.AbsoluteSize
@@ -1024,7 +1018,7 @@ function ReplayController:Start()
 		onKeyUp(input)
 	end)
 	UserInputService.InputChanged:Connect(function(input: InputObject)
-		if state ~= "playing" then
+		if state ~= "playing" or InputController:IsInputLocked() then
 			return
 		end
 		if input.UserInputType == Enum.UserInputType.MouseMovement and dragging then
