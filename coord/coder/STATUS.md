@@ -10886,7 +10886,7 @@ slightly early, and gameplay doesn't change.
 - **Studio:** none (sim diagnosis only).
 - **Next for B (until Q-053 is answered):** R-104 (tape deflection; mine per X-010), then R-095. Claim released.
 
-### R-104 — FIXED @ b16cb95 + Studio row DONE (18 / 18 tape feints played, was 0 / 18; 0 rejections) (Coder A)
+### R-104 — FIXED @ 63e4675 (b16cb95 before the rebase onto C's R-103; check_all re-run on the rebased tree: PASS all 5, 1370 passed = the plain count, fingerprint d73e36e7072b) + Studio row DONE (18 / 18 tape feints played, was 0 / 18; 0 rejections) (Coder A)
 - **Lane:** a lane B item that B hadn't claimed. B has been on A-085 step 1 since 05:03, and that step only measures. A's lane is empty, and the Studio half of R-104 is lane A's anyway.
 - **What the gap was (fix item 1):** both the game and the sim already replan on a tape. The deflected path is a new trajectory table in BallService and a new `setBall` version in MatchSim, so `BotDriver.replan` sees a new ball key. They replan from the tape time with the normal reaction.
   - The gap is **before** the tape. `BotBrain.planEnd` ends the read at `tapeTime`. Until then the ball is still on the hitter's side, so `assign`'s "ball comes to us" branch finds no sample it may play. Nobody is planned, and the defenders walk to their base spots.
