@@ -30,6 +30,12 @@
 -- BlockResolve.lateRequestBlocked(...): a client Block request on a ball the server already blocked this way is
 -- answered already_blocked when it comes from the blocker's side (the resolving blocker or a teammate at the net).
 --
+-- R-080: that rule needs the blocked ball to still be live. A late Block request that arrives after the block path
+-- has landed (no_ball, lag >= 0.2) or after the next touch (stale) is answered already_blocked too, but only for the
+-- credited blocker itself and only until the next serve: BlockResolve.lateBlockReason(kind, reason, credits, requester)
+-- with `credits` = the players whose server-resolved Block was applied this rally (TouchService keeps it; cleared when
+-- BlockResolve.creditsReset(toucher, serve) says a new rally started). Every other late request keeps its reason.
+--
 -- R-073 (A-058) continuous resolve: a path that was not blocked at acceptance stays watched. BlockResolve.newPending
 -- opens a window [from, cap] with cap = the path's first net / tape / antenna event or landing, its exit from every
 -- block box's reach on the defending side (BlockResolve.netExit), and contact + MaxRewind. BlockResolve.advance (every
@@ -353,6 +359,29 @@ function BlockResolve.lateRequestBlocked(
 		return false
 	end
 	return liveToucher == requester or resolverSide == requesterSide
+end
+
+-- R-080: the credited blockers of the rally (UserIds; bots negative) whose Block the server resolved.
+export type Credits = { [number]: boolean }
+
+-- R-080: the reason to answer for a rejected touch request before the per-kind checks. A Block from a player in
+-- `credits` that failed with no_ball or stale is already_blocked; anything else keeps `reason`.
+function BlockResolve.lateBlockReason(
+	kind: string,
+	reason: string,
+	credits: Credits,
+	requester: number
+): string
+	if kind == "Block" and (reason == "no_ball" or reason == "stale") and credits[requester] then
+		return "already_blocked"
+	end
+	return reason
+end
+
+-- R-080: does a new trajectory (BallService.Changed: toucher, serve flag) start a new rally, so the credits clear?
+-- A serve, or a launch with no toucher (the serve toss, a practice ball, a debug launch).
+function BlockResolve.creditsReset(toucher: number?, serve: boolean): boolean
+	return serve or toucher == nil
 end
 
 return BlockResolve

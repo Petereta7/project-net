@@ -308,4 +308,95 @@ return function(test)
 			expect.near(BlockResolve.windowEnd(low, T0 + 1), netT :: number, 1e-9, "clamped to the net event")
 		end
 	)
+	-- R-080: TouchService's flow for a late Block request after the server-resolved block is gone. The credit table is
+	-- driven as TouchService drives it: credit the applied blocker, clear on BallService.Changed when
+	-- BlockResolve.creditsReset says a new rally started; the window reason comes from TouchMath.touchWindowReason.
+	local function noHooks(): BlockResolve.Hooks
+		return {
+			zone = function(_id: number, _t: number)
+				return nil
+			end,
+			spend = function(_id: number, _cost: number, _t: number): number
+				return 1
+			end,
+			addTouch = function(_id: number) end,
+		}
+	end
+
+	test(
+		"R-080: late Block from the credited blocker after the landing / next touch -> already_blocked",
+		function()
+			local blockerId, otherId = -12, -14
+			local credits: BlockResolve.Credits = {}
+			local applied =
+				BlockResolve.apply(spike(), "Spike", T0, T1, { blocker({ id = blockerId }) }, STEP, noHooks())
+			expect.truthy(applied, "blocked")
+			local a = applied :: BlockResolve.Applied
+			credits[a.hit.id] = true
+			-- Changed fires the spike (hitter -3) then the Block (the blocker): neither starts a rally.
+			expect.equal(BlockResolve.creditsReset(-3, false), false, "spike Changed keeps the credits")
+			expect.equal(
+				BlockResolve.creditsReset(blockerId, false),
+				false,
+				"block Changed keeps the credits"
+			)
+
+			-- The block path lands; the request (lag 0.2) is rewound to just after its landing -> no_ball.
+			local landTime = BallSim.plan(a.traj).landTime
+			local tLate = landTime + 0.01
+			local window = TouchMath.touchWindowReason(tLate, a.traj.t0, landTime, a.traj.t0) :: string
+			expect.equal(window, "no_ball", "after the landing")
+			expect.equal(
+				BlockResolve.lateBlockReason("Block", window, credits, blockerId),
+				"already_blocked",
+				"credited blocker"
+			)
+			expect.equal(
+				BlockResolve.lateBlockReason("Block", window, credits, otherId),
+				"no_ball",
+				"another player"
+			)
+			expect.equal(
+				BlockResolve.lateBlockReason("Spike", window, credits, blockerId),
+				"no_ball",
+				"a late Spike"
+			)
+			expect.equal(
+				BlockResolve.lateBlockReason("Dive", window, credits, blockerId),
+				"no_ball",
+				"a late Dive"
+			)
+
+			-- Lag 0.1 addendum: a teammate dug the block path; the blocker's request at the entry is before it -> stale.
+			local dig = Trajectory.new(a.traj.p0, Vector3.new(0, 30, 0), a.traj.t0 + 0.4, nil, 80, 0)
+			local stale = TouchMath.touchWindowReason(a.hit.t, dig.t0, dig.t0 + 2, dig.t0) :: string
+			expect.equal(stale, "stale", "before the next touch")
+			expect.equal(
+				BlockResolve.lateBlockReason("Block", stale, credits, blockerId),
+				"already_blocked",
+				"credited blocker, stale"
+			)
+			expect.equal(
+				BlockResolve.lateBlockReason("Block", stale, credits, otherId),
+				"stale",
+				"another player, stale"
+			)
+			-- Only no_ball / stale are rewritten.
+			expect.equal(
+				BlockResolve.lateBlockReason("Block", "no_character", credits, blockerId),
+				"no_character",
+				"other reasons kept"
+			)
+
+			-- The next serve (and the serve toss / a practice launch: no toucher) starts a new rally: credits clear.
+			expect.equal(BlockResolve.creditsReset(-3, true), true, "serve")
+			expect.equal(BlockResolve.creditsReset(nil, false), true, "toss / launch")
+			table.clear(credits)
+			expect.equal(
+				BlockResolve.lateBlockReason("Block", "no_ball", credits, blockerId),
+				"no_ball",
+				"after the next serve"
+			)
+		end
+	)
 end

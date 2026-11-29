@@ -81,7 +81,9 @@
 -- the same no_ball / stale / no_character checks, then
 --   already_blocked  the live trajectory is this player's own Block (or wipe): the same hands can't block it again;
 --                    or (T-089) a server-resolved Block and this player is on the resolving blocker's side (one log
---                    line per blocker per ball)
+--                    line per blocker per ball); or (R-080) the request failed no_ball / stale but this player's
+--                    server-resolved Block was applied this rally (BlockResolve.lateBlockReason; `credits`, cleared at
+--                    the next serve / launch; one log line per blocker per rally)
 --   root_mismatch    as for the others (A-020)
 --   not_airborne     as for Spike
 --   too_far_from_net the (reported) root is farther than Block.MaxNetDistance from the net plane
@@ -325,6 +327,10 @@ type Watched = {
 	t0: number, -- the contact (or a Stillpoint pick's freeze instant)
 }
 local watched: Watched? = nil
+-- R-080: the blockers whose server-resolved Block was applied this rally (BlockResolve.Credits), and who already got
+-- the one late already_blocked log line; both cleared when a new rally starts (BlockResolve.creditsReset).
+local credits: BlockResolve.Credits = {}
+local creditsLogged: { [number]: boolean } = {}
 local lateBlocks = 0 -- R-073: blocks found after the acceptance (debug bridge "stats")
 local stepWatched: () -> ()
 
@@ -838,6 +844,7 @@ local function resolveBlock(
 		applied.hit.id,
 		requestTime
 	) -- R-062
+	credits[applied.hit.id] = true -- R-080
 	return true
 end
 
@@ -857,6 +864,7 @@ function stepWatched()
 		watched = nil
 		lateBlocks += 1
 		BallService:SetLateResolvedBlock(applied.traj, applied.hit.id)
+		credits[applied.hit.id] = true -- R-080
 	elseif w.pending.done then
 		watched = nil
 	end
@@ -969,7 +977,16 @@ end
 local function block(player: Actor, request: Request, t: number): string
 	local traj, sample, reason = liveBallAndSample(player, t)
 	if not traj or not sample then
-		return reject(player, request, reason or "no_ball")
+		-- R-080: a late request from the credited blocker after the resolved block landed / was touched again.
+		local userId = Actors.userId(player)
+		local late = BlockResolve.lateBlockReason("Block", reason or "no_ball", credits, userId)
+		if late == "already_blocked" and not creditsLogged[userId] then
+			creditsLogged[userId] = true
+			print(
+				`[NET] Block request by {Actors.name(player)}: already blocked by the server, late ({reason}) (R-080)`
+			)
+		end
+		return reject(player, request, late)
 	end
 	local incomingKind, toucher = BallService:GetLiveTouch()
 	local resolver = if toucher then Actors.byUserId(toucher) else nil
@@ -1375,6 +1392,12 @@ function TouchService:Start()
 	for _, player in Players:GetPlayers() do
 		addPlayer(player)
 	end
+	BallService.Changed:Connect(function(_kind: Types.TouchKind, toucher: number?, isServe: boolean)
+		if BlockResolve.creditsReset(toucher, isServe) then -- R-080: a new rally
+			table.clear(credits)
+			table.clear(creditsLogged)
+		end
+	end)
 	RunService.Heartbeat:Connect(record)
 
 	if RunService:IsStudio() then
