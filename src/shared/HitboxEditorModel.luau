@@ -2,8 +2,11 @@
 -- HitboxEditorModel (T-111 part 2a): the pure side of the hitbox editor (client: HitboxEditorController).
 --
 -- * Boxes: the editor's five hitboxes in panel order (Receive, Set, Block, Dive, Spike). Each lists its TuneList
---   "Hitboxes" paths as size rows (box-local axis X / Y / Z = width / height / depth, or R for the spike radius),
---   offset rows (Forward / Up / Side; Dive's Up row is BoxDown, sign -1 = down) and extra rows (the receive tilt).
+--   "Hitboxes" paths as the shape row (T-111 part 1b: `<name>.Shape`, 0 = Box, 1 = Sphere), the Box's size rows
+--   (box-local axis X / Y / Z = width / height / depth; the spike's are Spike.BoxSize), the Sphere's radius row (axis R:
+--   `<name>.Radius`, the spike's Spike.HitboxRadius), offset rows (Forward / Up / Side; Dive's Up row is BoxDown,
+--   sign -1 = down) and extra rows (the receive tilt). Which size rows a drag changes follows the live shape
+--   (HitboxEdit).
 --   HitboxEditorModel.spec checks that every Hitboxes entry belongs to exactly one box, so a new TUNE can't be missed.
 -- * decide(open, event, ctx): the enter / exit table. Enter only on "toggle" while the player may edit (Tune.canEdit),
 --   has a live character, isn't in a replay and the test input lock is off for real input; exit on "toggle",
@@ -20,16 +23,31 @@ local TuneList = require("./TuneList")
 local HitboxEditorModel = {}
 
 export type Row = { path: string, axis: string, sign: number? }
-export type Box = { name: string, kind: string, sizes: { Row }, offsets: { Row }, extras: { Row } }
+export type Box = {
+	name: string,
+	kind: string,
+	shape: Row, -- T-111 part 1b: the discrete shape TUNE (axis "Shape")
+	sizes: { Row }, -- the Box's X / Y / Z sizes
+	radius: Row, -- the Sphere's radius (axis "R")
+	offsets: { Row },
+	extras: { Row },
+}
 
-local function box(name: string, sizes: { Row }, offsets: { Row }, extras: { Row }?): Box
+local function box(name: string, sizes: { Row }, offsets: { Row }, extras: { Row }?, radiusPath: string?): Box
 	return table.freeze({
 		name = name,
 		kind = name,
+		shape = table.freeze({ path = `{name}.Shape`, axis = "Shape" }),
 		sizes = table.freeze(sizes),
+		radius = table.freeze({ path = radiusPath or `{name}.Radius`, axis = "R" }),
 		offsets = table.freeze(offsets),
 		extras = table.freeze(extras or {}),
 	})
+end
+
+-- A box's row lists in panel order: shape, sizes, radius, offsets, extras.
+local function lists(b: Box): { { Row } }
+	return { { b.shape }, b.sizes, { b.radius }, b.offsets, b.extras }
 end
 
 local function offsets(prefix: string, upKey: string?, upSign: number?): { Row }
@@ -61,18 +79,22 @@ HitboxEditorModel.Boxes = table.freeze({
 		{ path = "Dive.BoxSize.Height", axis = "Y" },
 		{ path = "Dive.BoxSize.Length", axis = "Z" },
 	}, offsets("Dive", "BoxDown", -1)),
-	box("Spike", { { path = "Spike.HitboxRadius", axis = "R" } }, {
+	box("Spike", {
+		{ path = "Spike.BoxSize.Width", axis = "X" },
+		{ path = "Spike.BoxSize.Height", axis = "Y" },
+		{ path = "Spike.BoxSize.Depth", axis = "Z" },
+	}, {
 		{ path = "Spike.HandForward", axis = "Forward" },
 		{ path = "Spike.HandUp", axis = "Up" },
 		{ path = "Spike.HandSide", axis = "Side" },
-	}),
+	}, nil, "Spike.HitboxRadius"),
 } :: { Box })
 
 local byName: { [string]: Box } = {}
 local hitboxPaths: { [string]: string } = {}
 for _, b in HitboxEditorModel.Boxes do
 	byName[b.name] = b
-	for _, list in { b.sizes, b.offsets, b.extras } do
+	for _, list in lists(b) do
 		for _, row in list do
 			hitboxPaths[row.path] = b.name
 		end
@@ -83,12 +105,12 @@ function HitboxEditorModel.get(name: unknown): Box?
 	return if type(name) == "string" then byName[name] else nil
 end
 
--- Every path of a box, in panel order (sizes, offsets, extras).
+-- Every path of a box, in panel order (shape, sizes, radius, offsets, extras).
 function HitboxEditorModel.paths(name: string): { string }
 	local b = byName[name]
 	local out: { string } = {}
 	if b then
-		for _, list in { b.sizes, b.offsets, b.extras } do
+		for _, list in lists(b) do
 			for _, row in list do
 				table.insert(out, row.path)
 			end

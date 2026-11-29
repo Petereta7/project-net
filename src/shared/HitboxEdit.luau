@@ -12,8 +12,10 @@
 --   grid) until the size stays in its TuneList range and every offset the move needs stays in its range. The Receive box
 --   is tilted about its X axis (TouchMath.receiveBox), so its Y / Z faces move the centre along a tilted axis: that
 --   shift is split into Forward + Up and each part snaps to the step on its own, so the opposite face can move by up to
---   ~0.035 studs (`residual`; 0 for every other face). A Sphere (Spike) has no faces: any face drag grows the one
---   radius by d (snapped to the step) with the centre fixed, as T-111 2b's "all six drag the one radius" asks.
+--   ~0.035 studs (`residual`; 0 for every other face). A Sphere has no faces: any face drag grows the one radius by d
+--   (snapped to the step) with the centre fixed, as T-111 2b's "all six drag the one radius" asks. Box or Sphere is
+--   the box's live `<name>.Shape` value (T-111 part 1b; in `values`, else Tune.get), so the Spike is a Sphere by
+--   default and any hitbox can switch.
 -- * moveDrag(box, axis, delta): move the centre by `delta` along the yaw frame's right / up / forward (never tilted, so
 --   it changes exactly one offset key), snapped to the step and shortened to the offset's range. Sizes are unchanged.
 -- * begin / update / take (T-111 part 2b): one handle drag as a session (see the comment above HitboxEdit.begin).
@@ -68,8 +70,10 @@ local function rangeOf(path: string): (number, number)
 	return e.min, e.max
 end
 
-local function isSphere(b: HitboxEditorModel.Box): boolean
-	return #b.sizes == 1 and b.sizes[1].axis == "R"
+-- T-111 part 1b: the shape TUNE rounded (>= 0.5 = Sphere), from `values` when it has it, else the live Tune value.
+local function isSphere(b: HitboxEditorModel.Box, values: { [string]: number }?): boolean
+	local v = if values then values[b.shape.path] else nil
+	return (v or Tune.get(b.shape.path)) >= 0.5
 end
 
 local function boxDef(name: string): HitboxEditorModel.Box
@@ -105,11 +109,12 @@ function HitboxEdit.read(name: string, get: ((string) -> number)?): EditBox
 	return { name = name, values = values }
 end
 
--- The size key a face drag on `axis` changes (the radius for a Sphere, on every axis).
-function HitboxEdit.sizeKey(name: string, axis: Axis): string
+-- The size key a face drag on `axis` changes (the radius for a Sphere, on every axis). `values` gives the shape (nil
+-- = the live Tune value).
+function HitboxEdit.sizeKey(name: string, axis: Axis, values: { [string]: number }?): string
 	local b = boxDef(name)
-	if isSphere(b) then
-		return b.sizes[1].path
+	if isSphere(b, values) then
+		return b.radius.path
 	end
 	for _, row in b.sizes do
 		if row.axis == axis then
@@ -170,11 +175,11 @@ end
 function HitboxEdit.faceDrag(box: EditBox, axis: Axis, sign: number, delta: number): Result
 	assert(sign == 1 or sign == -1, "HitboxEdit.faceDrag: sign must be 1 or -1")
 	local b = boxDef(box.name)
-	local sizePath = HitboxEdit.sizeKey(box.name, axis)
+	local sizePath = HitboxEdit.sizeKey(box.name, axis, box.values)
 	local size = box.values[sizePath]
 	local sMin, sMax = rangeOf(sizePath)
 	local STEP = HitboxEdit.STEP
-	if isSphere(b) then
+	if isSphere(b, box.values) then
 		local d = snap(delta, STEP)
 		d = truncate(math.clamp(d, math.min(sMin - size, 0), math.max(sMax - size, 0)), STEP)
 		return finish(box, { [sizePath] = canon(size + d) }, d, 0)

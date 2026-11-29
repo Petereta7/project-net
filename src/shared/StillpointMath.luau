@@ -114,10 +114,11 @@ function StillpointMath.snapToCell(pos: Vector3, side: number, cellSize: number)
 	return if Court.isIn(centre) then centre else nil
 end
 
--- A defender's boxes, built once per map (TouchMath.blockBox / receiveBox, the boxes TouchService tests) plus a
--- bounding sphere around them (ball radius included) so most path pieces skip the slab test.
+-- A defender's boxes, built once per map (TouchMath.hitShape "Block" / "Receive", the shapes TouchService tests; T-111
+-- part 1b: a Box or a Sphere) plus a bounding sphere around them (ball radius included) so most path pieces skip the
+-- slab test.
 export type DefenderBoxes = {
-	boxes: { { kind: string, cframe: CFrame, size: Vector3 } },
+	boxes: { { kind: string, shape: TouchMath.Shape, cframe: CFrame, size: Vector3 } },
 	centre: Vector3,
 	radius: number,
 	pos: Vector3, -- frozen root position
@@ -134,12 +135,16 @@ function StillpointMath.prepare(defenders: { Defender }, blockSafety: number?): 
 	for _, d in defenders do
 		local boxes = {}
 		if d.block then
-			local cf, size = TouchMath.blockBox(d.root, d.hitboxMult, d.lean)
-			table.insert(boxes, { kind = "block", cframe = cf, size = size + grow })
+			local shape = table.clone(TouchMath.hitShape("Block", d.root, d.hitboxMult, d.lean))
+			shape.size += grow
+			if shape.sphere then
+				shape.radius += math.max(blockSafety or 0, 0)
+			end
+			table.insert(boxes, { kind = "block", shape = shape, cframe = shape.cframe, size = shape.size })
 		end
 		if d.receive then
-			local cf, size = TouchMath.receiveBox(d.root, d.hitboxMult)
-			table.insert(boxes, { kind = "receive", cframe = cf, size = size })
+			local shape = TouchMath.hitShape("Receive", d.root, d.hitboxMult)
+			table.insert(boxes, { kind = "receive", shape = shape, cframe = shape.cframe, size = shape.size })
 		end
 		if #boxes == 0 then
 			continue -- airborne and not blocking: covers nothing
@@ -299,14 +304,16 @@ function StillpointMath.pathCoveredByPrepared(
 		end
 		local undecided = false
 		for _, b in d.boxes do
-			if TouchMath.segmentHitsBox(from, to, b.cframe, b.size, inflate + sag) then
+			if TouchMath.segmentHitsShape(from, to, b.shape, inflate + sag) then
 				if sag <= 0 then
 					return b.kind, true
 				end
-				local minHalf = math.min(b.size.X, b.size.Y, b.size.Z) / 2
+				local minHalf = if b.shape.sphere
+					then b.shape.radius
+					else math.min(b.size.X, b.size.Y, b.size.Z) / 2
 				if
 					inflate - sag > -minHalf
-					and TouchMath.segmentHitsBox(from, to, b.cframe, b.size, inflate - sag)
+					and TouchMath.segmentHitsShape(from, to, b.shape, inflate - sag)
 				then
 					return b.kind, true
 				end

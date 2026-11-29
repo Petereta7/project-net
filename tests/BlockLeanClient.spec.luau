@@ -232,7 +232,9 @@ return function(test)
 		expect.truthy(string.find(anim, "rootPre = leanRootPre(st, leanSide)", 1, true) ~= nil)
 
 		local vis = read("src/client/Controllers/HitboxVisualizer.luau")
-		expect.truthy(string.find(vis, "TouchMath.blockBox(root.CFrame, hitboxMult, lean)", 1, true) ~= nil)
+		-- T-111 part 1b: the drawn Block is TouchMath.hitShape's (Box or Sphere), with the lean.
+		expect.truthy(string.find(vis, "TouchMath.hitShape(", 1, true) ~= nil)
+		expect.truthy(string.find(vis, 'if kind == "Block" then lean else nil', 1, true) ~= nil)
 		expect.truthy(
 			string.find(vis, "blockSweepHit(from, ballPos, root.CFrame, hitboxMult, 0, lean)", 1, true) ~= nil
 		)

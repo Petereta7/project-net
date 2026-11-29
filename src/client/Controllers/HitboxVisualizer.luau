@@ -155,23 +155,26 @@ local function aliveRoot(character: Model?): (Humanoid?, BasePart?)
 	return humanoid, root
 end
 
--- Placement (part CFrame, part size) of `kind` for a root part, from the shared TouchMath functions.
+-- Placement (part CFrame, part size, drawn as a ball?) of `kind` for a root part, from the shared TouchMath functions.
 -- T-109 part 2: `lean` = the block lean side (-1 / 0 / 1): the Block box is drawn rolled, as the hit test uses it.
-local function geometry(kind: HitboxKind, root: BasePart, hitboxMult: number, lean: number): (CFrame, Vector3)
-	if kind == "Receive" then
-		return TouchMath.receiveBox(root.CFrame, hitboxMult)
-	elseif kind == "Spike" then
-		local centre, radius = TouchMath.spikeHand(root.CFrame, hitboxMult)
-		return CFrame.new(centre), Vector3.one * (2 * radius)
-	elseif kind == "Block" then
-		return TouchMath.blockBox(root.CFrame, hitboxMult, lean)
-	elseif kind == "Dive" then
-		return TouchMath.diveBox(root.CFrame, hitboxMult)
-	elseif kind == "Serve" then
+-- T-111 part 1b: the five hitboxes come from TouchMath.hitShape, the shape the hit test uses (Box or Sphere).
+local function geometry(
+	kind: HitboxKind,
+	root: BasePart,
+	hitboxMult: number,
+	lean: number
+): (CFrame, Vector3, boolean)
+	if kind == "Serve" then
 		local centre, radius = TouchMath.serveHand(root.CFrame, hitboxMult)
-		return CFrame.new(centre), Vector3.one * (2 * radius)
+		return CFrame.new(centre), Vector3.one * (2 * radius), true
 	end
-	return TouchMath.setBox(root.CFrame, hitboxMult)
+	local shape = TouchMath.hitShape(
+		kind :: TouchMath.HitKind,
+		root.CFrame,
+		hitboxMult,
+		if kind == "Block" then lean else nil
+	)
+	return shape.cframe, shape.size, shape.sphere
 end
 
 -- Is the drawn ball inside `kind`? The same check ActionController runs before sending a request (tolerance 0).
@@ -312,7 +315,11 @@ local function render()
 				v.part.Parent = nil
 				continue
 			end
-			local cframe, size = geometry(def.kind, root, hitboxMult, lean)
+			local cframe, size, ball = geometry(def.kind, root, hitboxMult, lean)
+			local partType = if ball then Enum.PartType.Ball else Enum.PartType.Block
+			if v.part.Shape ~= partType then
+				v.part.Shape = partType
+			end
 			if v.part.Size ~= size then
 				v.part.Size = size
 			end

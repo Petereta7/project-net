@@ -156,6 +156,8 @@ local Config = {
 		},
 		BoxTiltFromFlat = 30, -- T-021 TUNE, degrees the length axis is tilted from horizontal
 		BoxTiltFrontUp = false, -- R-006, false = front edge lower than the back edge (human feel test)
+		Shape = 0, -- T-111 part 1b TUNE (discrete): hit shape, 0 = Box (the BoxSize box), 1 = Sphere (Radius around the box centre; TouchMath.hitShape)
+		Radius = 4.6, -- T-111 part 1b TUNE, studs before the Zone multiplier: the Sphere's radius (used only when Shape = 1; default = half the box's largest side)
 		BufferTime = 0.5, -- GDD 3.4 / T-033 human: hitbox stays live 0.5 s after release (was 0.2); LMB released before
 		-- the ball is in the box arms the receive this long
 	},
@@ -171,6 +173,8 @@ local Config = {
 			Height = 3.2, -- vertical (box local Y)
 			Depth = 3, -- along the facing (box local Z)
 		},
+		Shape = 0, -- T-111 part 1b TUNE (discrete): hit shape, 0 = Box (the BoxSize box), 1 = Sphere (Radius around the box centre; TouchMath.hitShape)
+		Radius = 2.3, -- T-111 part 1b TUNE, studs before the Zone multiplier: the Sphere's radius (used only when Shape = 1; default = half the box's largest side)
 		BufferTime = 0.1, -- T-021 TUNE, s: F / R pressed before the ball is in the set hitbox stays armed this long
 		TravelTime = 1.1, -- GDD 3.5, seconds; T-096: only the legacy set (a request without `setCharge`: bots, old clients)
 		ShortDistance = 12.2, -- T-063 human: SPIKED court ≈ 12 × the character height, ×61/45 (was 9); T-040 human: court 1.5x (was 6); T-018 TUNE, studs, set distance with the camera pitched fully up or down
@@ -194,6 +198,12 @@ local Config = {
 		HandUp = 3, -- T-019 TUNE, studs, hitbox centre = root part + up x this ...
 		HandForward = 1, -- T-019 TUNE, studs, ... + horizontal facing x this (the raised hitting hand)
 		HandSide = 0, -- T-111 TUNE, studs, ... + the horizontal facing's right x this
+		Shape = 1, -- T-111 part 1b TUNE (discrete): hit shape, 1 = Sphere (HitboxRadius around the hand; the default), 0 = Box (BoxSize around the same centre, yaw-only)
+		BoxSize = { -- T-111 part 1b TUNE, studs before the Zone multiplier: the Box used only when Shape = 0 (default = a cube of the sphere's diameter)
+			Width = 10, -- sideways (box local X)
+			Height = 10, -- vertical (box local Y)
+			Depth = 10, -- along the facing (box local Z)
+		},
 		BufferTime = 0.1, -- T-021 TUNE, s: LMB released before the ball is in the spike hitbox stays armed this long
 		TakeoffGrace = 0.15, -- T-052, s: a charge started at take-off (LMB held from the ground) isn't cancelled by the floor this early
 		MinSpeed = 60, -- GDD 3.6, studs/s at charge 0
@@ -219,6 +229,8 @@ local Config = {
 		BoxUp = 3.2, -- T-023 TUNE, studs, box centre = root part + up x this ...
 		BoxForward = 0.6, -- T-023 TUNE, studs, ... + horizontal facing x this
 		BoxSide = 0, -- T-111 TUNE, studs, ... + the box's right x this (rolled with a lean, T-109)
+		Shape = 0, -- T-111 part 1b TUNE (discrete): hit shape, 0 = Box (the BoxSize box), 1 = Sphere (Radius around the box centre; TouchMath.hitShape); a lean rolls the Box, a Sphere has no orientation (its centre still follows the rolled offsets)
+		Radius = 2.3, -- T-111 part 1b TUNE, studs before the Zone multiplier: the Sphere's radius (used only when Shape = 1; default = half the box's largest side)
 		ReflectSpeedMultiplier = 0.6, -- GDD 3.7, x incoming speed
 		MaxNetDistance = 4, -- GDD 3.7, studs from net plane (root part X)
 		DownAngle = 30, -- T-023 TUNE, degrees below horizontal the blocked ball leaves at
@@ -242,6 +254,8 @@ local Config = {
 			Height = 2, -- vertical (box local Y)
 			Length = 5, -- along the dive direction (box local Z)
 		},
+		Shape = 0, -- T-111 part 1b TUNE (discrete): hit shape, 0 = Box (the BoxSize box), 1 = Sphere (Radius around the box centre; TouchMath.hitShape)
+		Radius = 2.5, -- T-111 part 1b TUNE, studs before the Zone multiplier: the Sphere's radius (used only when Shape = 1; default = half the box's largest side)
 		HitWindowAfter = 0.2, -- T-024 TUNE, s: the dive box stays active this long into the recovery
 		PopTargetX = 20.3, -- T-063 human: SPIKED court ≈ 12 × the character height, ×61/45 (was 15); T-040 human: court 1.5x (was 10); T-024 TUNE, studs from the net on the diver's own side (mid-court) the pop lands
 		PopApexY = 22, -- T-024 TUNE (GDD 3.8 note), absolute apex height of the dive pop

@@ -48,18 +48,22 @@ return function(test)
 	)
 
 	test(
-		"panel order and axes: Receive, Set, Block, Dive, Spike; 3 sizes + 3 offsets (spike: radius)",
+		"panel order and axes: Receive, Set, Block, Dive, Spike; shape + 3 box sizes + radius + 3 offsets (T-111 part 1b)",
 		function()
 			local names = {}
 			for _, b in HitboxEditorModel.Boxes do
 				table.insert(names, b.name)
-				if b.name == "Spike" then
-					expect.equal(#b.sizes, 1)
-					expect.equal(b.sizes[1].axis, "R")
-				else
-					expect.equal(#b.sizes, 3, b.name)
-					expect.equal(b.sizes[1].axis .. b.sizes[2].axis .. b.sizes[3].axis, "XYZ", b.name)
-				end
+				expect.equal(b.shape.path, `{b.name}.Shape`, b.name)
+				expect.equal(b.shape.axis, "Shape", b.name)
+				expect.equal(#b.sizes, 3, b.name)
+				expect.equal(b.sizes[1].axis .. b.sizes[2].axis .. b.sizes[3].axis, "XYZ", b.name)
+				expect.equal(b.radius.axis, "R", b.name)
+				expect.equal(
+					b.radius.path,
+					if b.name == "Spike" then "Spike.HitboxRadius" else `{b.name}.Radius`,
+					b.name
+				)
+				expect.equal(HitboxEditorModel.paths(b.name)[1], b.shape.path, `{b.name} shape row first`)
 				expect.equal(#b.offsets, 3, b.name)
 				expect.equal(
 					b.offsets[1].axis .. b.offsets[2].axis .. b.offsets[3].axis,
@@ -145,7 +149,7 @@ return function(test)
 		end), 0)
 		expect.equal(#HitboxEditorModel.resetRequests("Receive", function()
 			return true
-		end), 7, "receive incl. tilt")
+		end), 9, "receive incl. tilt + shape + radius (T-111 part 1b)")
 	end)
 
 	test("filterExport keeps only Hitboxes lines, in order; works on the real Tune.exportLines", function()

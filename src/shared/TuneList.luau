@@ -162,6 +162,27 @@ add(
 hitboxOffset("Spike.HandForward", "Spike forward (studs)")
 hitboxOffset("Spike.HandUp", "Spike up (studs)")
 hitboxOffset("Spike.HandSide", "Spike side (studs)")
+-- T-111 part 1b (human 10:14 PM Nov 28: "also add whether to choose sphere or square (i can reshape into rectangle)"):
+-- each hitbox's shape (discrete: 0 = Box, 1 = Sphere; TouchMath.hitShape), the Sphere radius of the four boxes and the
+-- Box size of the spike. A Box keeps independent width / height / depth; a Sphere has the one radius. The centre
+-- offsets above apply to both shapes.
+TuneList.HITBOX_RADIUS_MAX = 20
+for _, name in { "Receive", "Set", "Block", "Dive", "Spike" } do
+	add("Hitboxes", `{name}.Shape`, 1, 0, 1, `{name} shape (0 box, 1 sphere)`)
+end
+for _, name in { "Receive", "Set", "Block", "Dive" } do
+	add(
+		"Hitboxes",
+		`{name}.Radius`,
+		TuneList.HITBOX_STEP,
+		TuneList.HITBOX_SIZE_MIN,
+		TuneList.HITBOX_RADIUS_MAX,
+		`{name} sphere radius (studs)`
+	)
+end
+hitboxSize("Spike.BoxSize.Width", "Spike box width (studs)")
+hitboxSize("Spike.BoxSize.Height", "Spike box height (studs)")
+hitboxSize("Spike.BoxSize.Depth", "Spike box depth (studs)")
 
 -- T-048 serve.
 add("Serve", "BallFeel.Toss.GravityScale", 0.05, 0.3, 3)

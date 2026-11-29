@@ -300,8 +300,7 @@ function TouchMath.setSweepFraction(
 	hitboxMult: number,
 	tolerance: number
 ): number?
-	local box, size = TouchMath.setBox(root, hitboxMult)
-	return TouchMath.segmentHitsBox(from, to, box, size, tolerance)
+	return TouchMath.segmentHitsShape(from, to, TouchMath.hitShape("Set", root, hitboxMult), tolerance)
 end
 
 -- R-007: does the ball centre's move from `from` to `to` touch the set box? (setSweepFraction ~= nil)
@@ -509,6 +508,9 @@ end
 
 -- T-023: absolute Y of the top of the block box (feint clearance; T-109: the highest corner of a leaned box).
 function TouchMath.blockTopY(root: CFrame, hitboxMult: number, lean: number?): number
+	if TouchMath.shapeIsSphere("Block") then -- T-111 part 1b
+		return TouchMath.shapeTopY(TouchMath.hitShape("Block", root, hitboxMult, lean))
+	end
 	local box, size = TouchMath.blockBox(root, hitboxMult, lean)
 	if lean == nil or lean == 0 then
 		return box.Position.Y + size.Y / 2
@@ -553,8 +555,8 @@ function TouchMath.blockSweepFraction(
 	tolerance: number,
 	lean: number?
 ): number?
-	local box, size = TouchMath.blockBox(root, hitboxMult, lean)
-	return TouchMath.segmentHitsBox(from, to, box, size, Config.Ball.Diameter / 2 + tolerance)
+	local shape = TouchMath.hitShape("Block", root, hitboxMult, lean)
+	return TouchMath.segmentHitsShape(from, to, shape, Config.Ball.Diameter / 2 + tolerance)
 end
 
 -- T-023: does the ball's move from `from` to `to` touch the block box? (blockSweepFraction ~= nil; T-109 `lean`)
@@ -572,7 +574,11 @@ end
 -- T-023: is the ball centre `contact` in the top Spike.WipeBandHeight of the block box (or above its top, inside the
 -- hit test's inflation)?
 function TouchMath.blockInWipeBand(contact: Vector3, root: CFrame, hitboxMult: number): boolean
-	local box, size = TouchMath.blockBox(root, hitboxMult)
+	local shape = TouchMath.hitShape("Block", root, hitboxMult) -- T-111 part 1b: a Sphere's top band = centre.Y + radius
+	if shape.sphere then
+		return contact.Y - shape.centre.Y >= shape.radius - Config.Spike.WipeBandHeight
+	end
+	local box, size = shape.cframe, shape.size
 	return box:PointToObjectSpace(contact).Y >= size.Y / 2 - Config.Spike.WipeBandHeight
 end
 
@@ -648,8 +654,8 @@ function TouchMath.diveSweepFraction(
 	hitboxMult: number,
 	tolerance: number
 ): number?
-	local box, size = TouchMath.diveBox(root, hitboxMult)
-	return TouchMath.segmentHitsBox(from, to, box, size, Config.Ball.Diameter / 2 + tolerance)
+	local shape = TouchMath.hitShape("Dive", root, hitboxMult)
+	return TouchMath.segmentHitsShape(from, to, shape, Config.Ball.Diameter / 2 + tolerance)
 end
 
 -- T-024: does the ball's move from `from` to `to` touch the dive box? (diveSweepFraction ~= nil)
@@ -928,8 +934,7 @@ function TouchMath.spikeSweepFraction(
 	hitboxMult: number,
 	tolerance: number
 ): number?
-	local centre, radius = TouchMath.spikeHand(root, hitboxMult)
-	return TouchMath.segmentHitsSphere(from, to, centre, radius + tolerance)
+	return TouchMath.segmentHitsShape(from, to, TouchMath.hitShape("Spike", root, hitboxMult), tolerance)
 end
 
 -- T-019: does the ball centre's move from `from` to `to` touch the spike sphere? (spikeSweepFraction ~= nil)
@@ -1184,6 +1189,111 @@ function TouchMath.segmentHitsBox(
 	return lo
 end
 
+-- T-111 part 1b (human 10:14 PM Nov 28): one shape-aware hit test. Every hitbox (Receive / Set / Block / Dive / Spike)
+-- is a Box or a Sphere by its discrete `<kind>.Shape` TUNE (0 = Box, 1 = Sphere; defaults: Spike = Sphere, the rest
+-- Box). A Box is the kind's oriented box (receiveBox / setBox / blockBox / diveBox / spikeBox: independent width / height
+-- / depth, rotated by the receive tilt or the block lean). A Sphere is centred on the same centre (the centre offsets
+-- apply to both shapes; a leaned block's sphere follows the rolled offsets) with radius `<kind>.Radius` (the spike's
+-- `Spike.HitboxRadius`) x `hitboxMult`, and has no orientation. Every sweep (the *SweepFraction functions, so the
+-- server's TouchService / BlockResolve, the client's ActionController, the bots' BotService checks) and the visualizer
+-- go through hitShape + segmentHitsShape, so the hit test and the drawn shape can't disagree.
+export type HitKind = "Receive" | "Set" | "Block" | "Dive" | "Spike"
+export type Shape = {
+	sphere: boolean, -- true = Sphere (centre, radius), false = Box (cframe, size)
+	cframe: CFrame, -- the Box's CFrame; a Sphere's = CFrame.new(centre) (no orientation)
+	size: Vector3, -- the Box's full size; a Sphere's = its bounding cube (2 x radius on every axis)
+	centre: Vector3,
+	radius: number, -- the Sphere's radius; a Box's = half its largest side (a drawing / editor hint, not hit-tested)
+}
+
+TouchMath.HIT_KINDS = table.freeze({ "Receive", "Set", "Block", "Dive", "Spike" } :: { HitKind })
+
+-- Is `kind`'s hitbox a Sphere right now (`<kind>.Shape` rounded: >= 0.5 = Sphere)?
+function TouchMath.shapeIsSphere(kind: HitKind): boolean
+	return Tune.get(`{kind}.Shape`) >= 0.5
+end
+
+-- T-111 part 1b: the spike hitbox as a Box (Shape = 0): yaw-only, centred on spikeHand's centre, size Spike.BoxSize x
+-- `hitboxMult` (Width, Height, Depth = right, up, facing).
+function TouchMath.spikeBox(root: CFrame, hitboxMult: number): (CFrame, Vector3)
+	local facing = TouchMath.flatUnit(root.LookVector) or Vector3.xAxis
+	local centre = TouchMath.spikeHand(root, hitboxMult)
+	local size = Vector3.new(
+		Tune.get("Spike.BoxSize.Width"),
+		Tune.get("Spike.BoxSize.Height"),
+		Tune.get("Spike.BoxSize.Depth")
+	) * hitboxMult
+	return CFrame.new(centre, centre + facing), size
+end
+
+-- The Box form of `kind` (whatever its Shape): the kind's box function.
+local function boxOf(kind: HitKind, root: CFrame, hitboxMult: number, lean: number?): (CFrame, Vector3)
+	if kind == "Receive" then
+		return TouchMath.receiveBox(root, hitboxMult)
+	elseif kind == "Set" then
+		return TouchMath.setBox(root, hitboxMult)
+	elseif kind == "Block" then
+		return TouchMath.blockBox(root, hitboxMult, lean)
+	elseif kind == "Dive" then
+		return TouchMath.diveBox(root, hitboxMult)
+	end
+	return TouchMath.spikeBox(root, hitboxMult)
+end
+
+local function sphereShape(centre: Vector3, radius: number): Shape
+	return {
+		sphere = true,
+		cframe = CFrame.new(centre),
+		size = Vector3.one * (2 * radius),
+		centre = centre,
+		radius = radius,
+	}
+end
+
+-- T-111 part 1b: the hitbox of `kind` for a root at CFrame `root` (Zone multiplier `hitboxMult`; `lean` = the block
+-- lean side, Block only), as its current Shape. The Box shapes are the box functions' output bit for bit, and the
+-- default Spike sphere is spikeHand's, so the default shapes change no hit test.
+function TouchMath.hitShape(kind: HitKind, root: CFrame, hitboxMult: number, lean: number?): Shape
+	if TouchMath.shapeIsSphere(kind) then
+		if kind == "Spike" then
+			local centre, radius = TouchMath.spikeHand(root, hitboxMult)
+			return sphereShape(centre, radius)
+		end
+		local box = boxOf(kind, root, hitboxMult, lean)
+		return sphereShape(box.Position, Tune.get(`{kind}.Radius`) * hitboxMult)
+	end
+	local box, size = boxOf(kind, root, hitboxMult, lean)
+	return {
+		sphere = false,
+		cframe = box,
+		size = size,
+		centre = box.Position,
+		radius = math.max(size.X, size.Y, size.Z) / 2,
+	}
+end
+
+-- T-111 part 1b: where along the segment a -> b (fraction 0..1) it first touches `shape` grown by `inflate` studs
+-- (a Box: every half-extent, TouchMath.segmentHitsBox; a Sphere: the radius, exact, TouchMath.segmentHitsSphere), or
+-- nil. a == b is a point test.
+function TouchMath.segmentHitsShape(a: Vector3, b: Vector3, shape: Shape, inflate: number): number?
+	if shape.sphere then
+		return TouchMath.segmentHitsSphere(a, b, shape.centre, shape.radius + inflate)
+	end
+	return TouchMath.segmentHitsBox(a, b, shape.cframe, shape.size, inflate)
+end
+
+-- T-111 part 1b: the shape's top (absolute Y): a Sphere's centre + radius; a Box's highest corner.
+function TouchMath.shapeTopY(shape: Shape): number
+	if shape.sphere then
+		return shape.centre.Y + shape.radius
+	end
+	local cf, size = shape.cframe, shape.size
+	return cf.Position.Y
+		+ math.abs(cf.RightVector.Y) * size.X / 2
+		+ math.abs(cf.UpVector.Y) * size.Y / 2
+		+ math.abs(cf.LookVector.Y) * size.Z / 2
+end
+
 -- T-021: where along the ball's move from `from` to `to` (fraction 0..1) it first touches the receive box of a root at
 -- CFrame `root`, or nil if it doesn't. The ball radius (Ball.Diameter / 2) plus `tolerance` is added to each
 -- half-extent (the server passes Config.Net.HitTolerance, the client 0). `hitboxMult` = Zone hitbox multiplier.
@@ -1194,8 +1304,8 @@ function TouchMath.receiveSweepFraction(
 	hitboxMult: number,
 	tolerance: number
 ): number?
-	local box, size = TouchMath.receiveBox(root, hitboxMult)
-	return TouchMath.segmentHitsBox(from, to, box, size, Config.Ball.Diameter / 2 + tolerance)
+	local shape = TouchMath.hitShape("Receive", root, hitboxMult)
+	return TouchMath.segmentHitsShape(from, to, shape, Config.Ball.Diameter / 2 + tolerance)
 end
 
 -- T-021: does the ball's move from `from` to `to` touch the receive box? (receiveSweepFraction ~= nil)

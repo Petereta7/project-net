@@ -95,9 +95,14 @@ end
 
 -- Signed distance from a ball centre p to the block box of a root, in the hit tests' metric (TouchMath.segmentHitsBox
 -- grows every half-extent by the ball radius, so the corners stay square): the largest per-axis gap minus the ball
--- radius. <= 0 exactly when the hit test would touch.
+-- radius. <= 0 exactly when the hit test would touch. T-111 part 1b: a Sphere block shape (TouchMath.hitShape) gives the
+-- distance to the sphere minus the ball radius.
 function AttackProbe.boxDistance(p: Vector3, root: CFrame, mult: number): number
-	local box, size = TouchMath.blockBox(root, mult)
+	local shape = TouchMath.hitShape("Block", root, mult)
+	if shape.sphere then
+		return (p - shape.centre).Magnitude - shape.radius - Config.Ball.Diameter / 2
+	end
+	local box, size = shape.cframe, shape.size
 	local lp = box:PointToObjectSpace(p)
 	local qx = math.abs(lp.X) - size.X / 2
 	local qy = math.abs(lp.Y) - size.Y / 2
@@ -201,7 +206,7 @@ function AttackProbe.measure(
 	if nearest then
 		local nb = nearest :: Blocker
 		local pos, airborne = AttackProbe.bodyAt(nb, tc)
-		local box = TouchMath.blockBox(rootOf(pos, nb.facing), nb.mult)
+		local box = TouchMath.hitShape("Block", rootOf(pos, nb.facing), nb.mult).cframe
 		local cur = best[nb.id]
 		report.nearest = nb.id
 		report.lead = if nb.air and hitterTakeoff then (nb.air :: Air).t0 - hitterTakeoff else nil
