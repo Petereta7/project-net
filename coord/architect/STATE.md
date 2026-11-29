@@ -3,7 +3,7 @@
 - **Last reviewed commit:** 8e0d1fc (B's 2de6cac T-104 part 1 code is reviewed, its STATUS is still pending)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
-- **Next task ID:** T-109
+- **Next task ID:** T-110
 - **Next review ID:** R-087
 - **Next answer ID:** A-073
 - **Next run-request ID:** X-010
@@ -12,6 +12,7 @@
 ## Notes to future self
 - 8:30 PM PST Nov 28 LIVE: the human approved the self-learning infrastructure, without extra cloud → T-108 (lane C after T-096 part 1b): BotParams, drills (+ from-heatmap, realism guard), CRN streams, CMA-ES tuner, league, pilot. The T-085 run stays after the bot list. Next T-109.
 - 8:24 PM PST Nov 28 LIVE: human: TOTAL FREEDOM. Set in any state (ground, jump, DIVING); any player sets; any player attacks from anywhere; no locked roles or positions; play comes from synergy. Written into GDD 3.5, T-096 1b (sets in every state incl. diving) / part 3 (no locked roles), and T-101. Don't add role locks.
+- 9:10 PM PST Nov 28 LIVE: the human: holding A / D while blocking = glide (air control) **+ the whole character rolls 25° toward that side; the deflection is unchanged; it's situational, not always on**. GDD 3.7 "Block glide + lean" added. **T-109** block lean: part 1 C (pure box roll + server validation) right after T-108 part 2; part 2 A (client + pose + Studio) after T-096 part 2. T-104 part 2: bots choose square / lean L / lean R per block. Next T-110, R-087, A-073.
 - 9:00 PM PST Nov 28 LIVE: the human asked whether a 4th agent would help. I said no: B's bot files are the bottleneck and can't be split safely, A is bound to Studio, and it would add usage. Instead I offered a **REBALANCE**; the human said "sure whichever gets it done faster without sacrificing quality". TASKS CURRENT ORDER now has a REBALANCE block. C, after T-108 part 2: A-066 → T-102 (new BotServe module) → T-097 part 1 (pure TeamIntent board) → NaN guard → R-086 → T-108 parts 3–6 → T-105 live check. B: 9d → T-104 part 2 → R-063 + R-069 → T-097 part 2 (wiring) → T-096 part 3 → T-100 → T-101 → T-085. PROTOCOL Third Coder has the exception. Next T-109, R-087, A-073.
 - 8:55 PM PST Nov 28 LIVE: **T-104 part 1 ACCEPTED IN CODE** (B, 2de6cac + ef5045c, CI 713 / 714; the net-plane invariant caught a real pre-dive crossing, now fixed) and **T-108 part 1 ACCEPTED** (C, 7a53962). A-072 answers Q-034: keep running attacks on; the read gap → T-100; Stillpoint frozen by scope; re-measure side-out 61.8 → 57.1 in part 2. B on T-090 part 9d (8:47), C on T-108 part 2 (8:50). **A still silent since 03:54Z (T-106 part 2 claim)**. Made the human a general reusable skill, agent-team-playbook (scratchpad .skill, not in the repo). Next T-109, R-087, A-073.
 - 8:40 PM PST Nov 28 LIVE: **T-096 part 1b ACCEPTED** (52bdb6d, CI 712 green; no bins / snapping, diving set accepted). C claimed T-108 part 1 at 8:36. The human asked why memory is still being used. I explained (RAM: Studio, 3 coder sessions, rojo, test runs; Claude usage: the 5-min chain + B / C sessions) and offered to stop the chain; awaiting the answer. B silent since 04:02Z (T-104 part 1 STATUS owed); A silent since 03:54Z (T-106 part 2).
