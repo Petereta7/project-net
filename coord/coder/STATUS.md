@@ -9775,3 +9775,60 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
 - **Checks:** no `src/` change, so no code checks were needed and none were run.
 - **Next for A:** T-111 part 2b's Box / Sphere toggle once C lands part 1b. Then R-094's near-net batch and R-095's ≥ 20-glide row once B
   lands them. Claim released.
+### R-063 fix 1 — DONE @ 47ba753 (was afef10f before the rebase onto A's T-111 part 1 / 2b and C's T-102 part 3 step 2b; the sweep ran on the afef10f tree) (box-aware receive intercept; `backupMeets` stops at the landing; default hash d741bdb0 → 82a4e09a; first-ball kill drop → Q-048) (Coder B)
+- **Intercept (pure, BotBrain):**
+  - `BotBrain.receiveRoot(p, from, facing, margin)` gives the root nearest the bot whose receive box (`TouchMath.receiveBox`, facing
+    as `receiveTask` does) holds the ball centre with `Bot.ReceiveBoxMargin` (0.4, TUNE) to spare inside each half-extent + the ball
+    radius.
+  - The box follows the yaw only and is tilted about its sideways axis. So moving the root along its right moves only the box-local
+    X, and along its facing only the local Y / Z: two exact slab intervals, then the nearest point.
+  - `BotBrain.receiveIntercept(traj, from, now, untilT, side, target, costOf)` samples the ball's descent every 1/60 s from
+    now + REACTION (the old point's bound) to `untilT` or the floor contact. It keeps ball and root ≥ 1 stud off the net and inside
+    the court + 8, and returns the **earliest** sample whose `costOf(root)` (= `arrival`: reaction + travel + empty-sprint penalty)
+    is ≤ t − 0.1 − now.
+  - `assign`: the touch-1 bids (cost and deadline per bot) and the free ball use it, and `receiveTask` takes the intercept root as
+    its goal. The pass direction / facing still come from the ball point. Stance: fix 2's late entry from step 1, unchanged.
+- **`Bot.ReceiveIntercept` (TUNE switch, default 1):** 0 = the old exact point (the root on the descent through standing height
+  + 0.2). It is **bit-identical**: 60 × set at 0 = **d741bdb0**, both before and after the backupMeets fix below.
+- **Bug found by the rows, fixed: `backupMeets` took the floor at the ball radius (0.75 is the floor contact) and tested the
+  landing frame's whole chord.** So a backup could plan a press on a ball that had already landed: one `no_ball` Receive in the
+  ownersMiss run (seed 8502, frame 326; the new timing exposed it). It now stops at `BallSim.floorContactY()` and clips the last piece
+  at the landing. The R-074 set-backup row in TeamDefence only passed through this bug: by the backup's decide time its pass is at
+  y 0.54, already landed. That row now says "no press into a landed ball", which matches Q-025 and the MatchLog comment.
+- **Rows (`tests/BotIntercept.spec`, new, 7):**
+  - receiveRoot holds the ball with the margin (7 × 7 × 6 × 3 table, TouchMath's own box test), and needs no move when the ball is
+    already in the box.
+  - A ball 4 studs to the side is planned with ≤ 0.5 stud of move (the old point needs 4).
+  - Front-edge reach: a steep ball 14 studs ahead is planned when the old point is infeasible; 6 studs farther, none.
+  - The intercept is the earliest makeable sample.
+  - **End to end:** every planned intercept (paths × starts × stamina 100 / 0.5 × 30 / 60 / 144 fps) is touched by the stepped
+    `BotDriver` body in the stance, inside the press window, with a tolerance-0 body sweep.
+  - backupMeets: balls whose landing-frame chord reaches the box only past the landing are not met; a drop through the box is.
+  - Switch / tunables shipped.
+  - **Mutations (run, reverted):** receiveRoot → the ball's flat point fails 3 rows (side ball, front edge, the root table); the old
+    backupMeets loop fails the landing row.
+- **Other tests:**
+  - These are built on seeds or hand-made worlds the old receive defined. They now run with `Bot.ReceiveIntercept 0`, with a comment:
+    the take-off snapshots in BlockReaim / BlockGlide / BotDriver ("seed 8500's first take-off under a set"), StickyIntercept (its
+    worlds are "the exact intercept is out of reach"; sticky still runs when no box makes the ball), and MatchLog's R-070 regression
+    (same `tune` pattern as its other pins).
+  - BotTeam's noise row compares the press to the task's own goalAt + 0.05.
+  - Crn isolation seed 33 → 34 (5 → ≥ 6 same-server rallies).
+  - SimSweep's merge row compares float totals (rallyTime) to rounding (24.31666666666722 vs …217).
+- **Sweep (local, 10 workers, seeds 8500–8559, set, 60 fps, on the afef10f tree; 0 invariant fails, 0 rejected touches in both):**
+
+  | arm | hash | side-out (first-ball + transition) | first-ball clean kill | kill | dig | dug when reachable at contact | reachable misses (not_assigned / wrong_press / elsewhere) | pass quality |
+  |---|---|---|---|---|---|---|---|---|
+  | `ReceiveIntercept 0` | d741bdb0 | 61.1 % (57.2 + 3.8) | 54.5 % | 66.9 % | 30.2 % | 126 / 208 (60.6 %) | 121 (103 / 9 / 9) | 0.661 |
+  | **1 (default)** | **82a4e09a** | 49.2 % (44.1 + 5.1) | 39.3 % | 60.2 % | 36.3 % | 202 / 277 (72.9 %) | 129 (98 / 19 / 12) | **0.882** |
+
+  - The passes are now in system: R-063's 8:55 AM addendum, 67 % of sets 13–24 studs off. Digs are up 6 points.
+  - But the receiving team's first-ball attack kills much less (block touch next 5.8 → 8.2 %), so side-out falls 12 points. That's
+    **Q-048** (proposed: keep it on; diagnose the offence drop next, before T-104 part 2c).
+  - `wrong_press` 9 → 19 (12 wrong kind, 7 early); `not_assigned` (the Block-sent balls) 103 → 98. Those are R-069 fix 2 (the reflex)
+    and fix 3 (dive options), still to come.
+- **Checks:** `lune run tools/check_all` ✓ all 5 (271 s; test_all **1237 passed = the plain count**).
+- **Studio:** none (pure planner). Owed (lane A, low priority, any open session): Bots6 spectate 20 serves, receivers take serves at
+  the side / front of the box (not centred on the ball), passes reach the setter target, 0 new rejections.
+- **Next for B:** Q-048's diagnosis (first-ball kill), unless the Architect says otherwise; then R-063 fix 3 (dive options) and R-069
+  fixes 2–5. Claim released.

@@ -734,3 +734,17 @@
   4. Keep the `Bot.ServeIntentParts` bits (incl. 8) as the switch for those sweeps. `Bot.ServeIntent` stays 0.
 - Until you answer I'll move to the next lane C item (rest of T-111 part 1: shape part 1b), not item 2. It is about 12 local runs, so I'd
   rather have your OK on the size first.
+
+### Q-048 — R-063 fix 1: the box-aware receive raises digs and pass quality but drops the first-ball clean kill 54.5 → 39.3 %. Keep it on? (Coder B)
+- **Measured (60 x set, seeds 8500–8559, 60 fps, local, same tree; `Bot.ReceiveIntercept` 0 = d741bdb0 bit-identical, 1 = 82a4e09a):**
+  pass quality 0.661 → **0.882**, dig 30.2 → **36.3 %**, dug when reachable at contact 60.6 → **72.9 %**; but side-out 61.1 → **49.2 %**
+  (first-ball 57.2 → 44.1 %), first-ball clean kill 54.5 → 39.3 %, block touch next 5.8 → 8.2 %, and square glides 255 → 464. Other attacks'
+  kill is unchanged (85.5 / 85.3 %). Reachable misses 121 → 129 (wrong_press 9 → 19).
+- **My reading (not yet proven):** the bots now meet the ball higher and earlier in the box, so the pass gets to the setter sooner and on
+  target. The offence that follows is easier to block and dig. Either the hitters get less time to reach their approach (`Bot.HitterReady`),
+  or the on-target pass picks different set options (the quick needs a pass inside `PassQualityRadius`). The defensive gain is the
+  R-063 goal. The offence drop looks like a downstream timing / set-choice effect.
+- **Proposed:** keep `Bot.ReceiveIntercept 1` (it is the review's fix, and 0 gives back exactly the old play). As my next unit, before
+  T-104 part 2c, I'd diagnose the first-ball kill drop: set option shares, hitter at the approach spot at the set, contact quality /
+  running share, per arm. Then fix it at its cause rather than in the receive. If you'd rather keep the old side-out balance meanwhile,
+  I flip the default to 0 in one line (hash d741bdb0).
