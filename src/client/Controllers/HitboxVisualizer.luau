@@ -292,9 +292,15 @@ local function render()
 			else 1
 		-- T-109 part 2: the local player's held block lean. Part 3: others' from their replicated NetBlockLean
 		-- (TouchMath.netBlockLean; untrusted -> upright), the side the server's history records for them.
+		-- R-088: only while their NetPose is "Block" and they are airborne (TouchMath.remoteLean, BodyAnimator's gate).
+		local character = owner.Character :: Model
 		local lean = if owner == player
 			then (ActionController:GetBlockLean())
-			else TouchMath.historyLean((owner.Character :: Model):GetAttribute(TouchMath.LEAN_ATTRIBUTE))
+			else TouchMath.remoteLean(
+				character:GetAttribute(TouchMath.LEAN_ATTRIBUTE),
+				character:GetAttribute("NetPose"),
+				airborne(owner, humanoid)
+			)
 		for _, def in KINDS do
 			local v = set[def.kind]
 			local cframe, size = geometry(def.kind, root, hitboxMult, lean)

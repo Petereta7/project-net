@@ -7,6 +7,7 @@
 local fs = require("@lune/fs")
 
 local AnimSource = require("../src/shared/AnimSource")
+local HistoryStamp = require("../src/shared/HistoryStamp")
 local ReplayTrack = require("../src/shared/ReplayTrack")
 local TouchMath = require("../src/shared/TouchMath")
 local expect = require("./expect")
@@ -114,20 +115,12 @@ return function(test)
 		"wiring: server writes NetBlockLean (humans from accepted reports, bots from bot.blockLean); clients draw it",
 		function()
 			local rr = code(read("src/server/Services/RootReportService.luau"))
-			local acceptedAt = string.find(rr, "if reason == nil then", 1, true)
-			local writeAt =
-				string.find(rr, "character:SetAttribute(TouchMath.LEAN_ATTRIBUTE, shown)", 1, true)
 			expect.truthy(
-				acceptedAt ~= nil and writeAt ~= nil and writeAt > acceptedAt,
-				"written only for an accepted report"
+				string.find(rr, "character:SetAttribute(TouchMath.LEAN_ATTRIBUTE, shown)", 1, true) ~= nil
 			)
 			expect.truthy(
-				string.find(
-					rr,
-					"TouchMath.netBlockLean(flags.lean, flags.blockHeld, flags.airborne)",
-					1,
-					true
-				) ~= nil
+				string.find(rr, "TouchMath.leanAfterReport(", 1, true) ~= nil,
+				"humans: the side comes from the report outcome (netBlockLean inside leanAfterReport)"
 			)
 
 			-- bots: every write of bot.blockLean goes through setBlockLean, which also sets the rig attribute
@@ -148,16 +141,169 @@ return function(test)
 
 			-- the remote path reads it through the AnimSource (live and replay alike), sanitized
 			local anim = code(read("src/client/Controllers/BodyAnimator.luau"))
+			expect.truthy(string.find(anim, "else TouchMath.remoteLean(", 1, true) ~= nil)
+			local vis = code(read("src/client/Controllers/HitboxVisualizer.luau"))
+			expect.truthy(string.find(vis, "else TouchMath.remoteLean(", 1, true) ~= nil)
+		end
+	)
+	-- R-088 -------------------------------------------------------------------------------------------------------
+	test(
+		"R-088 remoteLean: a side is drawn only in a Block pose in the air (attr x NetPose x airborne)",
+		function()
+			local attrs: { any } = { -1, 0, 1, "1", 0 / 0, 2 }
+			local poses: { any } = { "Block", "Landing", "None", "SpikeCharge", "Stance", 7 }
+			for _, attr in attrs do
+				local want = TouchMath.historyLean(attr)
+				for _, pose in poses do
+					for _, air in { true, false } do
+						local got = TouchMath.remoteLean(attr, pose, air)
+						local expected = if pose == "Block" and air then want else 0
+						expect.equal(
+							got,
+							expected,
+							`attr {tostring(attr)} pose {tostring(pose)} air {tostring(air)}`
+						)
+					end
+				end
+				expect.equal(
+					TouchMath.remoteLean(attr, nil, true),
+					0,
+					`attr {tostring(attr)} without a NetPose`
+				)
+			end
+			-- the cross-channel cases from the review: the side outlives the block (landing), or arrives before it
+			expect.equal(TouchMath.remoteLean(1, "Landing", false), 0, "landing pose, side still set")
+			expect.equal(TouchMath.remoteLean(1, "Landing", true), 0, "NetPose left Block first")
+			expect.equal(TouchMath.remoteLean(-1, "None", true), 0, "side before NetPose reached Block")
+			expect.equal(TouchMath.remoteLean(-1, "Block", true), -1)
+			expect.equal(
+				TouchMath.remoteLean(1, "Block", false),
+				0,
+				"Block pose on the ground (touchdown frame)"
+			)
+		end
+	)
+
+	test(
+		"R-088 leanAfterReport: accepted = the report's side, no lean field = unchanged, dropped = upright",
+		function()
+			expect.equal(
+				TouchMath.leanAfterReport(nil, true, { lean = 1, blockHeld = true, airborne = true }),
+				1
+			)
+			expect.equal(
+				TouchMath.leanAfterReport(1, true, { lean = -1, blockHeld = true, airborne = true }),
+				-1
+			)
+			expect.equal(
+				TouchMath.leanAfterReport(1, true, { lean = 0, blockHeld = true, airborne = true }),
+				nil
+			)
+			expect.equal(
+				TouchMath.leanAfterReport(1, true, { lean = 1, blockHeld = false, airborne = true }),
+				nil
+			)
+			expect.equal(
+				TouchMath.leanAfterReport(1, true, { lean = 1, blockHeld = true, airborne = false }),
+				nil
+			)
+			expect.equal(
+				TouchMath.leanAfterReport(1, true, { blockHeld = true, airborne = true }),
+				1,
+				"old client"
+			)
+			expect.equal(TouchMath.leanAfterReport(-1, true, nil), -1, "no flags at all")
+			for _, cur in { -1, 1 } do
+				expect.equal(TouchMath.leanAfterReport(cur, false, nil), nil, `dropped after side {cur}`)
+				expect.equal(
+					TouchMath.leanAfterReport(cur, false, { lean = cur, blockHeld = true, airborne = true }),
+					nil,
+					"a dropped report's own side is not shown"
+				)
+			end
+		end
+	)
+
+	test(
+		"R-088 exit: a dropped report after a leaned one clears the side; stale = leanAt nil (the server's rule)",
+		function()
+			local L = HistoryStamp.limits(196.2) -- default.project.json Workspace.Gravity
+			local s = HistoryStamp.new()
+			local shown: number? = nil
+			local function offer(t: number, x: number): ()
+				local root = CFrame.new(x, 3, 0)
+				local flags = { lean = 1, blockHeld = true, airborne = true }
+				local reason = HistoryStamp.offer(s, t, root, t, { root.Position }, L, flags)
+				if reason == nil or TouchMath.leanDropClears(reason) then
+					shown = TouchMath.leanAfterReport(shown, reason == nil, flags)
+				end
+			end
+			offer(1.0, 0)
+			expect.equal(shown, 1, "accepted leaned report")
+			offer(1.0 + 1 / 60, 0.1)
+			expect.equal(shown, 1)
+			offer(1.0 + 2 / 60, 500) -- untrusted (far from the server's own root) -> dropped
+			expect.equal(shown, nil, "dropped report clears the side")
+			offer(1.0 + 3 / 60, 0.2)
+			expect.equal(shown, 1, "the next accepted report brings it back")
+			offer(1.0 + 3 / 60, 0.2) -- out_of_order (same time): a reordered unreliable packet
+			expect.equal(shown, 1, "out-of-order drop keeps it (the server's newest report is unchanged)")
+			expect.equal(HistoryStamp.leanAt(s, 1.0 + 3 / 60, L), 1, "... and the server still judges leaned")
+			-- stale: the newest accepted report is past limits.fresh -> leanAt nil -> RootReportService clears the side
+			local newest = 1.0 + 3 / 60
+			expect.equal(HistoryStamp.leanAt(s, newest + L.fresh * 0.5, L), 1, "fresh: still judged leaned")
+			expect.equal(HistoryStamp.leanAt(s, newest + L.fresh + 1 / 60, L), nil, "stale: judged upright")
+			-- the fall-back (maxFails bad reports in a row) resets the history -> leanAt nil
+			for i = 1, L.maxFails do
+				HistoryStamp.offer(
+					s,
+					newest + i / 60,
+					CFrame.new(900, 3, 0),
+					newest + i / 60,
+					{ Vector3.zero },
+					L,
+					nil
+				)
+			end
+			expect.equal(HistoryStamp.leanAt(s, newest + L.maxFails / 60, L), nil, "fallen back: upright")
+		end
+	)
+
+	test("R-088 leanDropClears: reordered packets keep the side, every trust drop clears it", function()
+		for _, r in { "future", "too_old", "out_of_order" } do
+			expect.equal(TouchMath.leanDropClears(r), false, r)
+		end
+		for _, r in { "untrusted", "implausible", "rate", "anything_new" } do
+			expect.equal(TouchMath.leanDropClears(r), true, r)
+		end
+	end)
+
+	test(
+		"R-088 wiring: every RootReport drop, the stale check and CharacterRemoving clear NetBlockLean",
+		function()
+			local rr = code(read("src/server/Services/RootReportService.luau"))
+			local _, drops = string.gsub(rr, "state%.dropped %+= 1%s+showLean%(player, false, nil%)", "")
+			expect.equal(drops, 2, "rate drop + malformed drop")
 			expect.truthy(
 				string.find(
-					anim,
-					'else TouchMath.historyLean(st.source:getAttribute("NetBlockLean"))',
-					1,
-					true
-				) ~= nil
+					rr,
+					"if reason == nil or TouchMath%.leanDropClears%(reason%) then%s+showLean%(player, reason == nil, flags%)"
+				) ~= nil,
+				"offer outcome"
 			)
-			local vis = code(read("src/client/Controllers/HitboxVisualizer.luau"))
-			expect.truthy(string.find(vis, "GetAttribute(TouchMath.LEAN_ATTRIBUTE))", 1, true) ~= nil)
+			expect.truthy(
+				string.find(rr, "HistoryStamp.leanAt(state, now, l) == nil", 1, true) ~= nil,
+				"stale rule"
+			)
+			expect.truthy(string.find(rr, "RunService.Heartbeat:Connect(clearStaleLeans)", 1, true) ~= nil)
+			expect.truthy(
+				string.find(rr, "CharacterRemoving:Connect", 1, true) ~= nil
+					and string.find(rr, "character:SetAttribute(TouchMath.LEAN_ATTRIBUTE, nil)", 1, true)
+						~= nil
+			)
+			-- no direct write of a report's side that bypasses leanAfterReport
+			local _, direct = string.gsub(rr, "TouchMath%.netBlockLean%(", "")
+			expect.equal(direct, 0)
 		end
 	)
 end

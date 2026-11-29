@@ -1140,9 +1140,15 @@ local function stepCharacter(st: CharState, isLocal: boolean, now: number, dt: n
 		else nil
 	-- T-109 part 2: the local player's held block lean rolls the whole body. Part 3: every other rig (humans, bots, and
 	-- every rig in a replay) rolls by its replicated NetBlockLean (TouchMath.netBlockLean; untrusted -> upright).
+	-- R-088: only while its NetPose is "Block" and it is airborne (TouchMath.remoteLean), so a side that outlives the
+	-- block on the other channel never rolls the landing pose.
 	local leanSide = if isLocal
 		then (ActionController:GetBlockLean())
-		else TouchMath.historyLean(st.source:getAttribute("NetBlockLean"))
+		else TouchMath.remoteLean(
+			st.source:getAttribute("NetBlockLean"), -- = TouchMath.LEAN_ATTRIBUTE (AttrName literal for the type)
+			st.source:getAttribute("NetPose"),
+			airborne
+		)
 	writeJoints(st, { pose = pose, w = out.w, add = lean, rootPre = leanRootPre(st, leanSide) }, trace)
 	if trace then
 		local parts = {}

@@ -461,6 +461,43 @@ function TouchMath.netBlockLean(side: unknown, blockHeld: boolean?, airborne: bo
 	return if s ~= 0 then s else nil
 end
 
+-- R-088 (client gate): the lean a remote rig / box is drawn with. NetBlockLean and NetPose replicate on different
+-- channels (RootReport vs ActionState), so a side may still be set while the rig is already in its landing pose (or
+-- set a frame before NetPose reaches "Block"). Lean only while the replicated pose is "Block" and the rig is airborne;
+-- anything else is upright (0). `attr` is untrusted (TouchMath.historyLean).
+function TouchMath.remoteLean(attr: unknown, netPose: unknown, airborne: boolean): number
+	if netPose ~= "Block" or not airborne then
+		return 0
+	end
+	return TouchMath.historyLean(attr)
+end
+
+-- R-088 (server exit): the NetBlockLean a RootReport leaves on the character. An accepted report = its own side
+-- (TouchMath.netBlockLean; a report without `lean` = `current`, unchanged); a dropped one (rate, malformed, any
+-- HistoryStamp.offer reason, the fall-back) = nil, so a rig never keeps a side the server no longer judges with.
+function TouchMath.leanAfterReport(
+	current: number?,
+	accepted: boolean,
+	flags: { lean: number?, blockHeld: boolean?, airborne: boolean? }?
+): number?
+	if not accepted then
+		return nil
+	end
+	if flags == nil or flags.lean == nil then
+		return current
+	end
+	return TouchMath.netBlockLean(flags.lean, flags.blockHeld, flags.airborne)
+end
+
+-- R-088: does a HistoryStamp.offer drop reason clear the shown side? A late / early / reordered packet
+-- ("future", "too_old", "out_of_order": RootReport is unreliable since R-067) leaves the server's newest report, and
+-- so its judgement, unchanged: keep the side (no one-report flicker). Every other reason ("untrusted",
+-- "implausible", which also lead to the fall-back) clears it, as do rate / malformed drops (RootReportService).
+local KEEP_ON_DROP = table.freeze({ future = true, too_old = true, out_of_order = true })
+function TouchMath.leanDropClears(reason: string): boolean
+	return KEEP_ON_DROP[reason] == nil
+end
+
 -- T-109: the lean the server judges a Block with, at the rewound contact time `t`: the reported side if it was already
 -- held at t (leanAt <= t), else upright (a side pressed after the contact can't reach back to it).
 function TouchMath.blockLeanAtContact(lean: number, leanAt: number?, t: number): number

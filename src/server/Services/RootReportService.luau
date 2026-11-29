@@ -9,6 +9,7 @@
 --   * TouchService.sampleAt (R-087): LeanAt, the reported block lean side at t (server-resolved blocks, feint tops).
 -- T-109 part 3: each accepted report that carries `lean` also sets the character attribute NetBlockLean
 -- (TouchMath.netBlockLean: -1 / 1, nil upright), which every other client draws (BodyAnimator, the visualizer, replays).
+-- R-088: a dropped report, the fall-back, a stale newest report (past limits.fresh) and CharacterRemoving clear it.
 -- Each returns nil when the player has no fresh report, and the caller uses the server's own root. Bots never report
 -- (their roots are server truth).
 --
@@ -112,6 +113,40 @@ function RootReportService:Reset(player: Player)
 	end
 end
 
+-- R-088 (exit paths): write the NetBlockLean a report outcome leaves (TouchMath.leanAfterReport). A dropped report
+-- (rate, malformed, untrusted / implausible, the fall-back; not a reordered packet, TouchMath.leanDropClears) clears the side, so other clients never draw a side the server
+-- no longer judges with.
+local function showLean(player: Player, wasAccepted: boolean, flags: HistoryStamp.Flags?)
+	local character = player.Character
+	if not character then
+		return
+	end
+	local current = TouchMath.historyLean(character:GetAttribute(TouchMath.LEAN_ATTRIBUTE))
+	local shown = TouchMath.leanAfterReport(if current ~= 0 then current else nil, wasAccepted, flags)
+	if character:GetAttribute(TouchMath.LEAN_ATTRIBUTE) ~= shown then
+		character:SetAttribute(TouchMath.LEAN_ATTRIBUTE, shown)
+	end
+end
+
+-- R-088: once the newest accepted report is past `limits.fresh` (HistoryStamp.leanAt = nil, the rule the server's
+-- own judgement uses), the shown side goes too: a player who stops reporting stands upright for everyone.
+local function clearStaleLeans()
+	if GameClock.isFrozen() then
+		return
+	end
+	local now, l = GameClock.now(), limits()
+	for player, state in states do
+		local character = player.Character
+		if
+			character
+			and character:GetAttribute(TouchMath.LEAN_ATTRIBUTE) ~= nil
+			and HistoryStamp.leanAt(state, now, l) == nil
+		then
+			character:SetAttribute(TouchMath.LEAN_ATTRIBUTE, nil)
+		end
+	end
+end
+
 local function onReport(player: Player, payload: unknown)
 	received[player] = (received[player] or 0) + 1
 	local state = states[player]
@@ -123,24 +158,22 @@ local function onReport(player: Player, payload: unknown)
 	local l = limits()
 	if not HistoryStamp.allowRate(state, now, l) then
 		state.dropped += 1
+		showLean(player, false, nil)
 		return
 	end
 	local clientTime, root, flags = HistoryStamp.parse(payload)
 	if not clientTime or not root then
 		state.dropped += 1
+		showLean(player, false, nil)
 		return
 	end
 	local positions = history(player, math.min(clientTime, now) - l.maxRewind)
 	local reason, fellBack = HistoryStamp.offer(state, clientTime, root, now, positions, l, flags)
 	if reason == nil then
 		accepted[player] = (accepted[player] or 0) + 1
-		local character = player.Character
-		if flags and flags.lean ~= nil and character then
-			local shown = TouchMath.netBlockLean(flags.lean, flags.blockHeld, flags.airborne)
-			if character:GetAttribute(TouchMath.LEAN_ATTRIBUTE) ~= shown then
-				character:SetAttribute(TouchMath.LEAN_ATTRIBUTE, shown)
-			end
-		end
+	end
+	if reason == nil or TouchMath.leanDropClears(reason) then
+		showLean(player, reason == nil, flags)
 	end
 	if fellBack and not loggedFallback[player] then
 		loggedFallback[player] = true
@@ -160,10 +193,15 @@ local function addPlayer(player: Player)
 	player.CharacterAdded:Connect(function()
 		RootReportService:Reset(player)
 	end)
+	-- R-088: a removed character keeps no side (a new one starts clean anyway).
+	player.CharacterRemoving:Connect(function(character: Model)
+		character:SetAttribute(TouchMath.LEAN_ATTRIBUTE, nil)
+	end)
 end
 
 function RootReportService:Init()
 	Net.RootReport().OnServerEvent:Connect(onReport)
+	RunService.Heartbeat:Connect(clearStaleLeans)
 end
 
 function RootReportService:Start()
