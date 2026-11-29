@@ -10137,3 +10137,82 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
 - **Not done:** the optional Hof extrapolated-CoM print for exempt frames (report only).
 - Checks: stylua ✓ | selene ✓ | luau-lsp analyze ✓ | tests 1300 / 1300 ✓ (`lune run tools/check_all`, PASS all 5, wall 337 s) | rojo
   build ✓ | Studio: none (offline task).
+### T-110 part B — DONE @ a7cbcc7 (Coder C)
+Angle-spike detector, offline, no Studio. Part A (CoM balance) is Coder A's claim (04:01).
+- **`tests/AngleSpikes.luau` (pure):** angles are unwrapped across ±180° first, then four flags per joint. ω = Δθ / Δt; Δt is the real gap
+  when the estimator dropped a frame.
+  - **spike:** |ω_i| > max(FLOOR 300, K 6 × the median |ω| of the ±5 frames around it, excluding i).
+  - **out_and_back:** both steps > FLOOR, opposite signs, and |θ_i+1 − θ_i−1| < 0.3·|θ_i − θ_i−1|.
+  - **lr_swap:** per limb pair (legs = hip + knee, arms = shoulder + elbow), the swapped-label change is < 0.5 × the unswapped change,
+    and the unswapped change is > 40°. It runs on the unwrapped columns.
+  - **low_visibility:** a `vis<Joint>` field < 0.5. An array value is { L, R }.
+  - **physiological_cap (measured input only):** knee 2500, hip 1500, elbow 3000, shoulder 2500, trunk pitch 1200 °/s. Each ceiling sits
+    above the fastest recorded human value for that sagittal angle: knee extension in an instep kick ~1700–2000 and hip flexion
+    ~800–1000 (Nunome et al. 2002, Med Sci Sports Exerc 34:2028; Lees et al. 2010, J Sports Sci 28:805); elbow extension in a pitch
+    ~2300–2500 (Fleisig et al. 1995, Am J Sports Med 23:233); shoulder elevation in overhead strikes ≲ 2000 (Escamilla & Andrews 2009,
+    Sports Med 39:569; internal rotation is faster but isn't a sagittal angle); trunk ~1000–1200 (Fleisig et al. 1996).
+  - **Helpers:** `correctSwaps` (greedy relabel against the corrected previous frame) and `keyPose` (§10.7c medians over the nearest frame ±2,
+    roles by the larger hip / higher shoulder).
+- **`tests/AngleTimelines.luau`:** the game timelines as series, at any fps.
+  - Every Config.Anim one-shot (FlightSim's sampler, now exported as `FlightSim.sampleShot`; no behaviour change), started from its in-play hold.
+  - The dive, both reach sides (DiveSample).
+  - The five §9 flights.
+  - A rotation has two Euler triples, and slerp / fromCFrame may return either. Each frame takes the triple nearest the previous frame, so
+    the series measures the rotation on screen. Without this, the Serve's slerped shoulder read a 179° "pop" in one frame at 144 fps that
+    isn't on screen.
+- **`tools/angle_spikes.luau`:**
+  - `<file.json> [--window seg:t0:t1] [--dive-keys] [--all]`
+  - `--game [--fps 30,60,144]`
+  - Exit 1 if a flag is inside a key window.
+- **First real run (reference clip, `--dive-keys`):** 91 flags (spike 43, out-and-back 23, lr_swap 7, low_visibility 0, cap 18); 24 of them
+  are inside the 8 key windows, so the tool exits 1, as expected for this clip.
+  - The prototype's swaps are reproduced exactly: step5 legs 10.367 (push-off window), 10.700 (contact), 11.733 (kick peak); step4 legs
+    4.833 / 4.867 / 5.767, arms 6.033.
+  - The relabelled leg frames are 10.367–10.433, 10.700–10.833 and 11.733–11.867. No arm frames in step5.
+  - **Swap-corrected keys vs raw:** only row 4 moves (step hip 38 → 43, published 44; kick hip −13 → −14); every other column moves ≤ 1°.
+    **All within ±5°, so this is noted, with no new values.**
+  - Separately, row 1 (lunge) re-derives at step hip 88 / knee 57 vs the published 79 / 46. No swap is involved, so it looks like a read-time
+    alignment difference. Asked in **Q-050**; the dive targets are unchanged.
+- **Game timelines (`--game`):**
+
+  | fps | flags | spike | out-and-back | swap | inside the 43 key windows |
+  |---|---|---|---|---|---|
+  | 30 | 353 | 348 | 5 | 0 | 175 |
+  | 60 | 201 | 201 | 0 | 0 | 67 |
+  | 144 | 38 | 37 | 1 | 0 | 20 |
+
+  - Almost every spike flag is the QuadOut hold-then-move design: a segment starts at full speed from rest, which a local-median rule sees
+    as a velocity step. That is also why the count falls with fps: at 30 fps a ≤ 3-frame burst out of stillness always beats 6 × a median
+    of zeros.
+  - The out-and-backs:
+    - JumpServeToss@30, 0.067: a sharp turnaround at the JumpTossRelease key, sampled at 30 fps; gone at 60 / 144.
+    - Serve@144 RightElbow, 0.035: A-044's snap-then-settle at the 0.033 contact key.
+  - **No real pop needs a one-key fix, and nothing is listed for lane A from the game timelines.**
+  - One harness finding (Q-050, for lane A / the Architect): FlightSim blends a new hold from the covered hold, not from the on-screen
+    output as BodyAnimator's R-019 does. That makes a harness-only shoulder out-and-back in the block flight. Aligning FlightSim makes
+    Flight.spec report "Waist still 3 frames at 0.1" in the block flight, which is likely real. Animations are paused, so I left FlightSim's
+    blend unchanged.
+- **Rows (`tests/AngleSpikes.spec`, 8 fast + 1 slow):**
+  - Synthetic, at 30 / 60 / 144 fps:
+    - a clean sine passes;
+    - a one-frame +40° spike is flagged (spike + out-and-back);
+    - an out-and-back on a ramp is flagged;
+    - a fast smooth swing (2 Hz ±90°, peak 1131 °/s) is not flagged;
+    - a ±180° wrap is not flagged;
+    - an injected L / R swap is flagged in and out, and `correctSwaps` restores it;
+    - a low-visibility frame is flagged on its side only.
+  - The real Spike one-shot's hitting-shoulder whip (0.04–0.15 s) is fast (> 600 °/s at 30 fps) and unflagged at all three fps. Its
+    first frame off the 0.03 hold is a real velocity step, flagged at 144; that is reported, not tested away.
+  - The reference clip's 7 prototype swaps are flagged. Corrected contact step hip ≈ 44 (raw > 4° off). The slide's reach shoulder
+    unwraps to 186.
+  - **Slow row (5 s):** game timelines have no L / R swap and no cap flag at 30 / 60 / 144 fps, and no out-and-back at 60 fps.
+- **Mutations:**
+  - In-spec: K = 1000 misses the spike, and no unwrapping flags the wrap.
+  - By hand on the module, then restored:
+    - K = 1000 fails the spike and wrap rows;
+    - a raw Δ instead of the unwrapped step fails the wrap row and the reference row (reach shoulder 12 instead of 186);
+    - turning off the swap rule fails the swap row and the reference row.
+- **Checks:** `tools/check_all` PASS, all 5 checks (stylua, selene, analyze, test_all 1297 = the plain count, rojo build); fingerprint
+  3fdf70ea02f1. The first run failed one row, ReadMatch's perf bound (0.106 ms vs 0.1), while my own background suite was still loading the
+  CPU. It passes alone, and the re-run on an idle machine passed everything.
+- **Not done here:** part A is A's. No Studio rows are owed for part B.
