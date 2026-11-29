@@ -425,6 +425,13 @@ local Config = {
 		MinBlockValue = 0.1, -- T-090 part 9c TUNE, 0..1: the least share of the hitter's lanes a block must take away
 		BlockSpotStep = 0.5, -- T-090 part 9c, studs: spacing of the candidate block spots along the net
 		BlockWipeShare = 1, -- T-090 part 9c TUNE, x: a lane only the box's wipe band (or its top) meets counts +share x this; 1 (default) = like a real block (the hitter avoids it too); 0 (neutral) measured worse
+		-- T-090 part 9d (A-070): seal the line. The pin blocker puts its outside hand on the hitter's line lane
+		-- (BotBrain.lineLane / sealSpot); the read defence then treats the line as blocked and moves the line spot to the
+		-- short cross (BotTeam.readDefence, Read.ShortCrossDepth).
+		SealLine = 0, -- T-090 part 9d TUNE: 0 (default, measured best: every arm that moves the block lost, Q-035) = part 9c's block; 1 = the pin blocker seals the line and the defence shifts to the short cross; 2 = the seal only
+		SealMargin = 1, -- T-090 part 9d TUNE, studs: the line lane's outermost crossing sits this far inside the box's outer edge
+		SealLate = 0.1, -- T-090 part 9d TUNE, s: the line lane also counts contacts this much after the read's window
+		SealPinZ = 10, -- T-090 part 9d, studs: a read contact this far from the court's centre line (|Z|) is a pin attack (a third of the half width)
 		-- T-104 (human 8:30 AM Nov 28): bots take running jumps like players. Part 0 measured the player's flight on the stock
 		-- Humanoid: the take-off speed is kept until the move input is released (it acts one frame later), then steers to 0
 		-- at a constant rate (JumpMath.carry). A running hitter releases at take-off: ~2.5 studs of carry, running apex kept.
@@ -462,6 +469,7 @@ local Config = {
 			DeepDepth = 48,
 			MidDepth = 28,
 			ShadowGap = 2,
+			ShortCrossDepth = 14, -- T-090 part 9d TUNE: with the line sealed, the line spot moves to the short cross at this depth
 		},
 		-- T-083 base spots, side-relative: x = studs from the net, r = studs to the team's right (facing the net).
 		-- Defence by court position 1..6 (1 right-back, 2 right-front, 3 middle-front, 4 left-front, 5 left-back,

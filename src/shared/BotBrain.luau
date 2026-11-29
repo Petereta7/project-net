@@ -1263,6 +1263,78 @@ function BotBrain.blockSpots(spot: Vector3, six: boolean): { Vector3 }
 	return spots
 end
 
+-- T-090 part 9d (A-070): the hitter's line lane as the block sees it: the spike to the pin's sideline (target Z = the
+-- in-court edge on the contact's side; the sim's line kills past the outside hand are these angled-out shots, a
+-- straight-ahead lane already sits inside a box centred on the contact) from every contact the read allows,
+-- tc - spread .. tc + spread + Bot.SealLate, Bot.BlockWindowStep apart inside (now, untilT), at every
+-- Bot.BlockReadDepths depth. Returns the pin side (+-1, the contact's Z sign) and the outermost net-crossing Z
+-- along it (side x Z, so larger = nearer the sideline); nil when the read's contact is not at a pin
+-- (|Z| < Bot.SealPinZ) or no lane crosses the net.
+function BotBrain.lineLane(
+	traj: Trajectory.Trajectory,
+	pa: PredictedAttack,
+	now: number,
+	untilT: number
+): (number?, number?)
+	local c = pa.contact
+	if math.abs(c.Z) < Config.Bot.SealPinZ then
+		return nil, nil
+	end
+	local pin = if c.Z > 0 then 1 else -1
+	local hw = Court.halfWidth() - 2
+	local wstep = Config.Bot.BlockWindowStep
+	local t0, t1 = pa.tc - pa.spread, pa.tc + pa.spread + Tune.get("Bot.SealLate")
+	local outer: number? = nil
+	local n = math.floor((t1 - t0) / wstep + 1e-6)
+	for i = 0, n do
+		local t = t0 + i * wstep
+		if t > now and t < untilT then
+			local p = Trajectory.positionAt(traj, t)
+			for _, depth in Config.Bot.BlockReadDepths do
+				local target = Vector3.new(-pa.hitter.side * depth, 0, pin * hw)
+				local path = TouchMath.buildSpikeTo(p, target, pa.speedPower, pa.hitter.side, t)
+				local tX = if path then Trajectory.planeCrossTime(path, "X", 0) else nil
+				if path and tX then
+					local z = pin * Trajectory.positionAt(path, tX).Z
+					outer = if outer then math.max(outer, z) else z
+				end
+			end
+		end
+	end
+	if not outer then
+		return nil, nil
+	end
+	return pin, outer
+end
+
+-- T-090 part 9d: the outside-hand rule. The pin blocker's spot moved toward the sideline (never inward) until the line
+-- lane's outermost crossing (lineLane) is Bot.SealMargin inside the box's outer edge (Block.Width / 2 + the ball's
+-- radius from the root), kept on the court (Court.halfWidth() - 1). Returns the spot unchanged when Bot.SealLine is 0
+-- or there is no pin line lane.
+function BotBrain.sealSpot(
+	spot: Vector3,
+	traj: Trajectory.Trajectory,
+	pa: PredictedAttack,
+	now: number,
+	untilT: number
+): Vector3
+	if Tune.get("Bot.SealLine") <= 0 then
+		return spot
+	end
+	local pin, outer = BotBrain.lineLane(traj, pa, now, untilT)
+	if not pin or not outer then
+		return spot
+	end
+	local half = Config.Block.Width / 2 + Config.Ball.Diameter / 2
+	local hw = Court.halfWidth() - 1
+	local want = math.min(outer + Tune.get("Bot.SealMargin") - half, hw)
+	local z = pin * spot.Z
+	if want <= z then
+		return spot
+	end
+	return Vector3.new(spot.X, spot.Y, pin * want)
+end
+
 -- T-090 part 9 (A-056): the block's re-read of the attack on the live set, from visible state only (the set's path,
 -- the opponents' roots / facing / airborne, never a task, plan or aim commit). An opponent already in the air under
 -- the set (attackTakeoff) is read from its arc: the contact where the set meets its hand column (predictContact), the
@@ -1580,10 +1652,17 @@ local function assignBlock(
 		return searched()
 	end
 	local spots: { Vector3 } = {}
+	local unsealed: { Vector3 }? = nil
 	local jumpAt, charge = 0, 0
 	if bp and bp.jumpAt - bp.charge * Tune.get("Jump.ChargeTime") > w.now then
 		jumpAt, charge = bp.jumpAt, bp.charge
-		spots = BotBrain.blockSpots(bp.spot, six)
+		-- Part 9d: the pin blocker seals the line (its outside hand on the line lane); if nobody can reach the sealed
+		-- spots in time, the read's own spots.
+		local sealed = if pa then BotBrain.sealSpot(bp.spot, w.traj, pa, w.now, untilT) else bp.spot
+		spots = BotBrain.blockSpots(sealed, six)
+		if sealed ~= bp.spot then
+			unsealed = BotBrain.blockSpots(bp.spot, six)
+		end
 	else
 		-- Read-block (no attack plan to read): T-081's tap block under the set's top.
 		local traj = w.traj
@@ -1597,7 +1676,8 @@ local function assignBlock(
 		end
 	end
 	local used: { [number]: boolean } = {}
-	for _, spot in spots do
+	-- One blocker per spot; a sealed spot nobody reaches in time falls back to the read's spot it replaced (part 9d).
+	local function goUp(spot: Vector3): boolean
 		for _, b in nearestFirst(mine, spot) do
 			local front = not six or BotTeam.isFront(positionOf(b))
 			if
@@ -1610,12 +1690,25 @@ local function assignBlock(
 				used[b.id] = true
 				tasks[b.id] = blockTask(w, spot, side, jumpAt, charge)
 				table.insert(views, { pos = spot, top = BotBrain.blockTop(charge) })
-				break
+				return true
 			end
+		end
+		return false
+	end
+	for k, spot in spots do
+		if not goUp(spot) and unsealed and unsealed[k] then
+			goUp(unsealed[k])
 		end
 	end
 	if mode == 2 and searchable and #views == 0 then
 		return searched() -- part 7 put nobody up: the search's partial / late block instead
+	end
+	if audit and pa and bp then
+		-- Part 9d: the read's contact and the block's spot (the sim log compares them with the real contact).
+		audit.readContact = pa.contact
+		audit.readTc = pa.tc
+		audit.readSpot = bp.spot
+		audit.spot = if #views > 0 then views[1].pos else nil
 	end
 	if audit and lanes and #lanes > 0 and bp then
 		-- Part 7's blocks (or the tap block), audited by the search: what a bot that stayed down could still add.

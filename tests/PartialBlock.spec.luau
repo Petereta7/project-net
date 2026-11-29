@@ -13,6 +13,15 @@
 --     while part 7 does; mode 2 (default) = part 7's tasks whenever part 7 puts someone up, else the search's;
 --     Bot.PartialBlock 0 = part 7's tasks (same goals / take-offs as before the search existed);
 --   * the wipe band: a lane only the box's top band (or its top) meets counts +share x Bot.BlockWipeShare.
+-- T-090 part 9d (A-070, seal the line; ships off, Bot.SealLine 0):
+--   * lineLane: nil for a middle contact; at the pin its side is the contact's and the outer crossing grows (never
+--     shrinks) with Bot.SealLate; sealSpot: off = unchanged, on = moved toward the pin only, to outer + SealMargin -
+--     half (court-clamped), a spot already outside left alone;
+--   * assign with Bot.SealLine 1 on the pin set: the part 7 blocker's box holds the line lane SealMargin inside its outer
+--     edge, and wherever SealLine 0 puts a block up, SealLine 1 does too (the read's spot when the sealed one is out of
+--     reach);
+--   * readDefence: a sealed pin attack moves the "line" spot to the short cross; off, a middle contact or a block that
+--     doesn't cover the contact's line keeps the line spot.
 
 local BallSim = require("../src/shared/BallSim")
 local BotBrain = require("../src/shared/BotBrain")
@@ -363,5 +372,168 @@ return function(test)
 			)
 		end
 		Tune.reset("Bot.BlockWipeShare")
+	end)
+
+	-- T-090 part 9d -------------------------------------------------------------------------------------------------
+
+	test(
+		"9d lineLane / sealSpot: pin side, SealLate grows the lane, toward the pin only, off = unchanged",
+		function()
+			local pa = pinRead(traj, 1 / 30)
+			local half = Config.Block.Width / 2 + Config.Ball.Diameter / 2
+			local hw = Court.halfWidth() - 1
+			local pin, outer = BotBrain.lineLane(traj, pa, 0, 10)
+			expect.truthy(pin ~= nil and outer ~= nil, "a pin read has a line lane")
+			expect.equal(pin, if pa.contact.Z > 0 then 1 else -1)
+			expect.truthy((outer :: number) > 0, "the lane crosses on the pin's side")
+			local last = -math.huge
+			for _, late in { 0, 0.05, 0.1, 0.2 } do
+				Tune.set("Bot.SealLate", late)
+				local _, o = BotBrain.lineLane(traj, pa, 0, 10)
+				expect.truthy((o :: number) >= last - 1e-9, `SealLate {late}: the lane never shrinks`)
+				last = o :: number
+			end
+			Tune.reset("Bot.SealLate")
+			-- A middle contact has no line lane.
+			local mid = table.clone(pa)
+			mid.contact = Vector3.new(pa.contact.X, pa.contact.Y, Config.Bot.SealPinZ - 0.5)
+			expect.equal(BotBrain.lineLane(traj, mid, 0, 10), nil)
+			-- sealSpot
+			local p = pin :: number
+			local inside = Vector3.new(1.5, STAND, p * ((outer :: number) - half - 3))
+			expect.equal(Config.Bot.SealLine, 0, "ships off (every arm that moved the block lost)")
+			expect.vecNear(BotBrain.sealSpot(inside, traj, pa, 0, 10), inside, 0, "off = unchanged")
+			Tune.set("Bot.SealLine", 1)
+			for _, m in { -1, 0, 1, 2 } do
+				Tune.set("Bot.SealMargin", m)
+				local s = BotBrain.sealSpot(inside, traj, pa, 0, 10)
+				local want = math.min((outer :: number) + m - half, hw)
+				expect.near(p * s.Z, math.max(want, p * inside.Z), 1e-4, `margin {m}`)
+				expect.truthy(p * s.Z >= p * inside.Z - 1e-9, "never inward")
+				expect.truthy(math.abs(s.Z) <= hw + 1e-9, "on the court")
+				expect.equal(s.X, inside.X)
+				-- a spot already past the seal stays
+				local outside = Vector3.new(1.5, STAND, p * math.min((outer :: number) + m - half + 1, hw))
+				expect.vecNear(
+					BotBrain.sealSpot(outside, traj, pa, 0, 10),
+					outside,
+					0,
+					`margin {m}: outside stays`
+				)
+			end
+			Tune.reset("Bot.SealMargin")
+			Tune.reset("Bot.SealLine")
+		end
+	)
+
+	test(
+		"9d assign: the sealed box holds the line lane; never fewer part-7 blocks than SealLine 0",
+		function()
+			local half = Config.Block.Width / 2 + Config.Ball.Diameter / 2
+			local margin = Config.Bot.SealMargin
+			local sealedSome, fallback = 0, 0
+			for dz = 0, 40, 1 do
+				Tune.set("Bot.PartialBlock", 0) -- part 7 only: the seal is part 7's
+				local off = blocks(BotBrain.assign(pinWorld(traj, dz, false), "B", none))
+				Tune.set("Bot.SealLine", 1)
+				local w = pinWorld(traj, dz, false)
+				local on = blocks(BotBrain.assign(w, "B", none))
+				Tune.reset("Bot.SealLine")
+				Tune.reset("Bot.PartialBlock")
+				expect.truthy(
+					count(on) >= count(off),
+					`dz {dz}: sealing never loses a block ({count(on)} vs {count(off)})`
+				)
+				if count(off) > 0 then
+					-- the pin blocker = the one nearest the pin
+					local pinOn, pinOff = nil, nil
+					for _, t in on do
+						if not pinOn or math.abs(t.goal.Z) > math.abs(pinOn.goal.Z) then
+							pinOn = t
+						end
+					end
+					for _, t in off do
+						if not pinOff or math.abs(t.goal.Z) > math.abs(pinOff.goal.Z) then
+							pinOff = t
+						end
+					end
+					local a, b = pinOn :: BotBrain.Task, pinOff :: BotBrain.Task
+					local p = if b.goal.Z > 0 then 1 else -1
+					expect.truthy(
+						p * a.goal.Z >= p * b.goal.Z - 1e-9,
+						`dz {dz}: the seal moves toward the pin only`
+					)
+					if math.abs(a.goal.Z - b.goal.Z) > 1e-9 then
+						-- moved: the sealed pin spot (its box holds the line lane), or the sealed inner spot (a box
+						-- width inside it) when only that one is reached in time
+						local hw = Court.halfWidth() - 1
+						local _, outer =
+							BotBrain.lineLane(w.traj, pinRead(traj, BotBrain.readSpread(1)), 0, 10)
+						local lane = outer :: number
+						local function holds(z: number): boolean
+							return math.abs(z) >= hw - 1e-6 or z + half - margin >= lane - 0.5
+						end
+						local pz = p * a.goal.Z
+						expect.truthy(
+							holds(pz) or holds(pz + Config.Block.Width),
+							`dz {dz}: a moved block is a sealed spot ({pz + half} vs lane {lane})`
+						)
+						if holds(pz) then
+							sealedSome += 1
+						end
+					else
+						fallback += 1
+					end
+				end
+			end
+			expect.truthy(sealedSome > 0, `the seal moves the pin blocker somewhere ({sealedSome})`)
+			expect.truthy(
+				fallback > 0,
+				`and keeps the read's spot where the sealed one is out of reach ({fallback})`
+			)
+		end
+	)
+
+	test("9d readDefence: a sealed pin attack moves the line spot to the short cross", function()
+		local R = Config.Bot.Read
+		local pinZ = Court.halfWidth() - 4
+		local function lineSpot(contactZ: number, blockZ: number, flag: number): Vector3
+			Tune.set("Bot.SealLine", flag)
+			local v = BotTeam.visible({
+				side = -1,
+				hitter = Vector3.new(-8, STAND, contactZ),
+				facing = Vector3.new(1, 0, 0),
+				contact = Vector3.new(-8, 16, contactZ),
+				contactAt = 1,
+				speedPower = 1,
+				blockers = { { pos = Vector3.new(1.5, STAND, blockZ), top = 15 } },
+			})
+			local ms: { BotTeam.ReadMember } = {}
+			for i = 1, 5 do
+				table.insert(ms, { id = i, pos = Vector3.new(30, STAND, -20 + 10 * (i - 1)), speed = 24 })
+			end
+			local spots, roles = BotTeam.readDefence(v, ms)
+			Tune.reset("Bot.SealLine")
+			for id, role in roles do
+				if role == "line" then
+					return spots[id]
+				end
+			end
+			error("no line spot")
+		end
+		for _, sgn in { 1, -1 } do
+			local c = sgn * pinZ
+			local off = lineSpot(c, c - sgn * 1, 0)
+			local on = lineSpot(c, c - sgn * 1, 1)
+			expect.near(on.X, R.ShortCrossDepth, 1e-9, "short cross depth")
+			expect.near(off.X, R.LineDepth, 1e-9, "line depth when off")
+			expect.truthy(sgn * on.Z < sgn * c, `pin {sgn}: the short cross is inside the contact`)
+			-- the block doesn't cover the contact's line: no shift
+			local open = lineSpot(c, c - sgn * 6, 1)
+			expect.near(open.X, R.LineDepth, 1e-9, `pin {sgn}: an open line keeps the line spot`)
+		end
+		-- a middle contact keeps the line spot
+		local mid = lineSpot(Config.Bot.SealPinZ - 1, Config.Bot.SealPinZ - 1, 1)
+		expect.near(mid.X, R.LineDepth, 1e-9, "middle contact")
 	end)
 end

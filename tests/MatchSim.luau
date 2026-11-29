@@ -1888,6 +1888,11 @@ local function planAdapterOf(sim: Sim): BotDriver.PlanAdapter
 					value = audit.value,
 					noTry = audit.noTry,
 					lanes = audit.lanes,
+					-- part 9d: the read's contact / time, the read's block spot and the spot the first blocker took
+					readContact = audit.readContact,
+					readTc = audit.readTc,
+					readSpot = audit.readSpot,
+					spot = audit.spot,
 				})
 			end
 		end,
