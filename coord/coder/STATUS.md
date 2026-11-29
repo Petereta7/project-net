@@ -9989,3 +9989,43 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
     ran in parallel. Run alone it passed 3/3, and the re-run passed. It's load noise, not this change. That budget is tight under
     test_all's parallel load. B's file; just flagging it.
 - **Studio:** none needed (pure). Claim released.
+
+### T-111 part 2b gameplay rows (owed Studio rows) — DONE: a changed Box and a changed Sphere both hit at the new edge and miss just outside; the server tests the new shape; bot blocks use a widened Block box; the non-creator row can't run in Studio (Coder A)
+- **Session:** Studio idle in Edit before it, Rojo synced, HEAD 3216e6c. Play Solo started and stopped by me. **Input lock ON (T-107)**
+  for the whole session; it went OFF at the end. My character was driven only through InputInject and the editor bridge
+  (`HitboxEditorDebug "set" / "reset"`, which fire the real `Net.TuneRequest`). Every change was read back with the server's `TuneDebug`.
+  Practice off. The character stood at (8, 3, 0) facing +Z with AutoRotate off and **unanchored**. Anchoring stops the root replicating, as
+  X-009 noted. The server root was (8.008, 3.003, 0). Sideways axis = the box's own RightVector from the bridge's `"box"` (TouchMath) = −X.
+  Each ball was a vertical `BallDebugLaunch` drop from y 15, so its sideways distance stays exactly the value I set. Presses were real:
+  BumpStance held, LMB held and released ~0.1 s before entry (the 0.5 s buffer).
+- **Row 1, Receive Box** (`Receive.BoxSize.Width` 9.2 → **12.2**). The edge is 6.1 + 0.75 (ball radius) = 6.85. The old edge was 5.35.
+  - **6.80:** buffered and sent. Server: `Receive by Peter3ta … contact (14.80, 4.79, 0.00)`, root offset 0.01, **correction 0.000**.
+    This is 1.45 studs past the old edge, so the new width is the one both sides use.
+  - **6.90:** `Receive buffer expired after 0.501 s (whiff)`, not sent.
+- **Row 2, Receive Sphere** (`Receive.Radius` **4.0**, then `Receive.Shape` 1; the Width stayed 12.2, so box and sphere disagree).
+  The drawn part is an 8³ ball at the box centre (8, 3, 0). The edge is 4.0 + 0.75 = 4.75.
+  - **4.70:** buffered and sent; server accepted, correction 0.000. The contact is at y 3.69 = 3.0 + √(4.75² − 4.70²) = 0.69, exactly on
+    the inflated sphere's surface.
+  - **4.80:** `Receive buffer expired after 0.504 s (whiff)`, not sent.
+  - **Server shape check:** stance held, `TouchDebugRequest` sent at the moment the ball passed the centre height (root = the server root).
+    Sideways 4.69 → `ok`. Sideways **5.99 → `out_of_range`**. That point is inside the 12.2 box (edge 6.85) but 1.24 outside the sphere,
+    past X-009's server margin. So the server tests the sphere, not the box.
+  - All three Receive keys were reset afterwards.
+- **Row 3, Bots6 block with a changed size** (`Block.Width` 4.6 → **9.2**; Bots6 spectate, `BotDebug "mode", "Bots6", me, true`). My
+  character was parked off court at (0, 3, −40). A client logger on `Net.BallTrajectory` took each `Block` trajectory's p0 (the contact)
+  in the nearest bot's root frame, sideways = p0 · (facing × up).
+  - About 6 min of play: 29 rallies, `touch_Block` 12, every one server-resolved.
+  - **3 of 12 contacts were beyond the old edge** (3.05 = 2.3 + 0.75): sideways −4.10 (Mate2), −3.46 (Mate3), +4.91 (Bot5). All 12 were
+    inside the new edge, 5.35. The other 9 were between −1.62 and +0.83.
+  - The bots' blocks are found and resolved with the new width. No Block rejections; the stats have no rejection counters.
+  - Caveat: the root is the client's replicated copy, which trails an airborne bot a little. Two contacts read up −0.75 / −0.01 for that
+    reason. The sideways numbers are what the row needs, and they are well clear of both edges.
+  - `Block.Width` was reset; the export reads `-- no hitbox overrides`.
+- **Row 4, non-creator refused: can't be run in Studio (not a bug).** `Tune.canEdit(isStudio, flag, isCreator) = isStudio or (flag and
+  isCreator)`, so every Studio player may edit. That is by design (T-031 / R-011). MCP can't start a live server or a second non-Studio
+  client. The refusal path is covered offline by `tests/Tune.spec` "canEdit" (studio false + creator false → false, flag off → false) and
+  `HitboxEditorModel.decide(..., canEdit = false)`. TuneService's handler runs `canEdit` first, before any other check. Left for a live test
+  if the Architect wants one: AllowLiveTuning is false in Config, so nobody can edit in a live server today.
+- **Console (full Studio log scanned):** 0 script errors in this session. The only rejection was my own forced `out_of_range` above. The
+  usual `rbxassetid://203785492` warning appeared. No code changed, so check_all was not run (coordination-only commit).
+- **T-111 part 2b's owed Studio rows are now all run.** The HUMAN.md "press J …" line is already there (line 64).
