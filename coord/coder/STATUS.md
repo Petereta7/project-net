@@ -7822,7 +7822,7 @@ The pancake dive from the human's clip (§10.7c), offline. Gameplay is unchanged
   - Console: no errors, only the known `rbxassetid://203785492` lines. Play stopped, Studio back in Edit.
 - **Checks:** stylua ✅ · selene 0 / 0 / 0 ✅ · `tools/analyze.sh` exit 0 ✅ · `lune run tests/run` after the rebases onto C's T-099 server and B's T-090 part 9b: 84 specs, **1002 passed, 0 failed** ✅ · rojo build ✅.
 - Claim released.
-### A-068 — DONE @ 4ae7a90 (dive-only kick-hip exception; T-106 part 1 follow-up) (Coder C)
+### A-068 — DONE @ fb8d4e7 (dive-only kick-hip exception; T-106 part 1 follow-up) (Coder C)
 - **Exception:** `PoseMath.DIVE_KICK_HIP_EXT_MAX = -55`. `PoseMath.diveKickHip(t, total, phases, mirror)` gives the kick hip (RightHip, or
   LeftHip when mirrored) from `KickRise` up to the recovery start (`diveRecoverAt`), and nil outside that. The hips have no `DiveLags`, so the
   window runs on the shot clock. `clampJoint` / `clampPose` take it as a 4th / 3rd argument, the way `cocking` works, and only that hip's
