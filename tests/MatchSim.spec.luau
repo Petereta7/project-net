@@ -359,6 +359,11 @@ return function(test)
 		wide.reason, wide.nearest = "receive", 0.02
 		expect.truthy(Checks.pick(wide, on, "In", 0.05), "receive boxes get no safety")
 		expect.truthy(Checks.pick(graze, nil, "net", 1), "a graze still has to land")
+		-- A-088 item 2 (seed 8546): a graze the real block then touches is what blue predicts; only within the safety
+		graze.nearest = 0.02
+		expect.equal(Checks.pick(graze, nil, "touch", 0.05), nil, "a graze ended by a defender's touch")
+		expect.truthy(Checks.pick(graze, nil, "touch", 0), "no safety: still a violation")
+		expect.truthy(Checks.pick(pick(true, nil), nil, "touch", 0.05), "no nearest: still a violation")
 	end)
 
 	test("BotBrain: attack plan puts the spike hand at the ball at the contact time", function()

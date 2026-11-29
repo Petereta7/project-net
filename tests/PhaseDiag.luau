@@ -6,6 +6,8 @@
 --   * the chosen jump charge (0 / 0.5 / 1) and the set -> contact time;
 --   * the spike speed (the touch's power);
 --   * execution: the jump's start - the planned jumpAt, the contact - the planned contactAt;
+--   * A-088 item 2: each plan's grid offset (its own drawn gridOffset when Bot.AttackGridRandom is on) and the aim
+--     error (the spike's unblocked landing vs its committed cell, from the `attack` event);
 -- and per dive: the start - the planned diveAt (pre-dives separately). Pure: no sim, no files.
 
 local BotBrain = require("../src/shared/BotBrain")
@@ -20,6 +22,8 @@ export type Diag = {
 	power: { number }, -- studs/s, per spike
 	jumpErr: { number }, -- s, jump start - planned jumpAt
 	contactErr: { number }, -- s, contact - planned contactAt
+	aimErr: { number }, -- A-088 item 2: studs, flat distance of the spike's unblocked landing from its committed cell
+	offsets: { number }, -- A-088 item 2: s, each matched plan's tc-grid offset (gridOffset, else the header phase)
 	diveErr: { number }, -- s, dive start - planned diveAt (non-pre-dive)
 	preDiveErr: { number }, -- s, pre-dive start - planned diveAt
 	unmatched: number, -- Spike touches with no attack decision before them in the rally
@@ -34,6 +38,8 @@ function PhaseDiag.new(): Diag
 		power = {},
 		jumpErr = {},
 		contactErr = {},
+		aimErr = {},
+		offsets = {},
 		diveErr = {},
 		preDiveErr = {},
 		unmatched = 0,
@@ -47,6 +53,16 @@ local function chargeKey(c: number): string
 		return "0.5"
 	end
 	return "1"
+end
+
+-- A logged vector (a Vector3, or MatchLog's decoded { x, y, z } array) flattened to the floor; nil stays nil.
+local function flatOf(v: any): Vector3?
+	if v == nil then
+		return nil
+	elseif typeof(v) == "Vector3" then
+		return Vector3.new(v.X, 0, v.Z)
+	end
+	return Vector3.new(v[1], 0, v[3])
 end
 
 -- Add one match's decoded events (MatchRecord.decodeAll) to `d`. `phase` = the header's gridPhase (nil = 0).
@@ -84,6 +100,11 @@ function PhaseDiag.add(d: Diag, events: { any })
 					dives[e.bot] = nil
 				end
 			end
+		elseif ev == "attack" then
+			local cell, landing = flatOf(e.cell), flatOf(e.landing)
+			if cell and landing then
+				table.insert(d.aimErr, (landing - cell).Magnitude)
+			end
 		elseif ev == "touch" and e.accepted then
 			if e.kind == "Spike" and not e.serve then
 				d.spikes += 1
@@ -91,8 +112,10 @@ function PhaseDiag.add(d: Diag, events: { any })
 				local plan = plans[e.who]
 				if plan then
 					local p = plan.params
+					local off = p.gridOffset or phase -- A-088 item 2: the plan's own drawn offset
+					table.insert(d.offsets, off)
 					local k = math.floor(
-						(p.contactAt - plan.t - BotBrain.REACTION - 0.2 - phase) / BotBrain.ATTACK_STEP + 0.5
+						(p.contactAt - plan.t - BotBrain.REACTION - 0.2 - off) / BotBrain.ATTACK_STEP + 0.5
 					)
 					d.gridK[k] = (d.gridK[k] or 0) + 1
 					local ck = chargeKey(p.jumpCharge or 0)
@@ -198,6 +221,8 @@ function PhaseDiag.report(d: Diag): { string }
 	line("spike speed", d.power, 1, "studs/s")
 	line("jump err", d.jumpErr, 1000, "ms")
 	line("contact err", d.contactErr, 1000, "ms")
+	line("aim err", d.aimErr, 1, "studs")
+	line("grid offset", d.offsets, 1000, "ms")
 	line("dive err", d.diveErr, 1000, "ms")
 	line("pre-dive err", d.preDiveErr, 1000, "ms")
 	return out

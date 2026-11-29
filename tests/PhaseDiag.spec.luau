@@ -51,6 +51,31 @@ return function(test)
 	end)
 
 	test(
+		"A-088 item 2: a plan's own gridOffset beats the header phase; aim err = landing vs committed cell",
+		function()
+			local off = 0.021
+			local plan = attackPlan(3, 10, 2, off, 1)
+			plan.params.gridOffset = off
+			local tc = plan.params.contactAt
+			local d = PhaseDiag.new()
+			PhaseDiag.add(d, {
+				{ ev = "header", gridPhase = 1 / 120 },
+				{ ev = "rally" },
+				plan,
+				touch(3, "Spike", tc, 140),
+				{ ev = "attack", hitter = 3, cell = Vector3.new(30, 0, 5), landing = Vector3.new(33, 1, 9) },
+				{ ev = "attack", hitter = 3, cell = { 30, 0, 5 }, landing = { 30, 0.75, 7 } }, -- decoded log arrays
+				{ ev = "attack", hitter = 3 }, -- no committed cell: not counted
+			})
+			expect.equal(d.gridK[2], 1, "k from the plan's own offset")
+			expect.near(d.offsets[1], off, 1e-12)
+			expect.equal(#d.aimErr, 2)
+			expect.near(d.aimErr[1], 5, 1e-9, "flat 3-4-5")
+			expect.near(d.aimErr[2], 2, 1e-9, "decoded arrays, height ignored")
+		end
+	)
+
+	test(
 		"R-066: the last plan before the touch counts; a new rally clears plans; a serve spike is skipped",
 		function()
 			local d = PhaseDiag.new()

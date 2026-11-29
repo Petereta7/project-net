@@ -337,6 +337,7 @@ add("Bots", "Bot.RunTie", 0.05, 0, 2) -- T-104 part 1
 add("Bots", "Bot.ReceiveIntercept", 1, 0, 1, "Bot receive by the box (0 = old exact point)") -- R-063 fix 1
 add("Bots", "Bot.TapeRead", 1, 0, 1, "Bot reads a tape ball past the tape (0 off)") -- R-104
 add("Bots", "Bot.ReceiveBoxMargin", 0.05, 0, 2, "Bot receive box margin (studs)") -- R-063 fix 1
+add("Bots", "Bot.AttackGridRandom", 1, 0, 1, "Bot attack plan: random tc-grid offset (0 off)") -- A-088 item 2
 add("Bots", "Bot.ReceiveFrontBias", 0.05, 0, 2, "Bot receive: ball in front of the root (studs; 0 = nearest)") -- R-101
 add("Bots", "Bot.ReadRun", 1, 0, 1, "Bot reads running hitters (0 off)") -- T-104 part 1
 add("Bots", "Bot.ReadRunGate", 1, 0, 1, "Bot read uses the hitter's run / stand gate (0 off)") -- R-093

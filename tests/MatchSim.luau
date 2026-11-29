@@ -394,6 +394,11 @@ function Checks.pick(p: Pick, landPos: Vector3?, endedBy: string, safety: number
 			else "red"})`
 	end
 	if p.touched == nil then
+		if graze and endedBy == "touch" then
+			-- A-088 item 2 (found at seed 8546, 60 fps, 6v6): the pick flight missed the block box by <= the safety, and the
+			-- real ball (the frame-stepped relative block sweep) then touched a defender: the outcome blue predicts.
+			return nil
+		end
 		if not landPos then
 			return `untouched pick {fmtV(p.cell)} ended by {endedBy}, not a landing (nearest box miss <= {p.nearest or "> 1"} studs; default-safety map: {if p.safeBlue
 				then "blue"
@@ -1147,7 +1152,9 @@ local function emitDigReach(
 end
 
 -- R-055: the per-attack block diagnostics (AttackProbe), the same event BotService records in Studio.
-local function emitAttack(sim: Sim, b: Bot, traj: Trajectory, t: number)
+-- A-088 item 2: `plan` = the hitter's attack task (its planned contactAt / gridOffset) and committed cell, when it
+-- had one; recorded as plannedTc / gridOffset / cell + the spike's unblocked floor landing (aim error = landing - cell).
+local function emitAttack(sim: Sim, b: Bot, traj: Trajectory, t: number, plan: Task?, cell: Vector3?)
 	local blockers: { AttackProbe.Blocker } = {}
 	for _, o in sim.bots do
 		if o.team ~= b.team then
@@ -1193,6 +1200,11 @@ local function emitAttack(sim: Sim, b: Bot, traj: Trajectory, t: number)
 		-- T-104: a running take-off (the arc carries the run-up's speed) and whether it lets go at take-off
 		running = hitterAir ~= nil and hitterAir.hvel.Magnitude > 0,
 		released = hitterAir ~= nil and hitterAir.hold ~= nil,
+		t = t,
+		plannedTc = if plan then plan.contactAt else nil,
+		gridOffset = if plan then plan.gridOffset else nil,
+		cell = cell,
+		landing = select(2, Trajectory.landing(traj, BallSim.floorContactY())),
 	}
 	for k, v in r :: any do
 		fields[k] = v
@@ -1527,7 +1539,8 @@ local function serverSpike(sim: Sim, b: Bot, t: number, gPrev: number): string
 	local result = commit(sim, b, traj, kind, if isServe then "Serve" else "Spike")
 	if result == "ok" and not isServe and sim.events then
 		emitDigReach(sim, b, traj, t, if peak and peak.version == ball.version then peak else nil)
-		emitAttack(sim, b, traj, t)
+		local attackPlan = if task and task.kind == "attack" then task else nil
+		emitAttack(sim, b, traj, t, attackPlan, if committed then committed.cell else nil)
 	end
 	-- T-089: the path reaches the others `latency` later; the server resolves the blocks before that (this frame's
 	-- part now, later frames at the start of stepBall).

@@ -414,6 +414,7 @@ return function(test)
 			-- T-090 part 9c: recorded with part 7's block (Bot.PartialBlock 0) so the rally is the one this row was found on;
 			-- T-104 part 1: and with standing attacks / reads (Bot.RunAttack 0, Bot.ReadRun 0), for the same reason.
 			-- R-063 fix 1: and with the old exact-point receive (Bot.ReceiveIntercept 0), for the same reason.
+			-- A-088 item 2: and with the fixed attack grid (Bot.AttackGridRandom 0), for the same reason.
 			local rec = MatchRecord.record({
 				fps = 60,
 				teamSize = 6,
@@ -424,6 +425,7 @@ return function(test)
 					["Bot.RunAttack"] = 0,
 					["Bot.ReadRun"] = 0,
 					["Bot.ReceiveIntercept"] = 0,
+					["Bot.AttackGridRandom"] = 0,
 				},
 			}, 7, "t")
 			local r = MatchRecord.replay(rec.lines, 2499)

@@ -255,6 +255,7 @@ export type Task = {
 	targetSide: number?, -- attack / free ball: the X sign of the court to hit into
 	defence: string?, -- T-090: the read-defence role ("line" | "cross" | "deep" | "tip" | "mid" | "commit" | "predive")
 	contactAt: number?, -- A-054 attack: the planned contact time (planAttack's tc, no press noise)
+	gridOffset: number?, -- A-088 item 2 attack: the plan's tc-grid offset (s; Bot.AttackGridRandom only; recording)
 	aimCommit: AimCommit?, -- A-054 attack: the aim the hitter committed to BotBrain.aimCommitLead before contactAt
 	blockCross: Vector3?, -- T-104 part 2 block: the read's net crossing the box is for (the glide's target; nil = none)
 	crossAt: number?, -- T-104 part 2 block: its time
@@ -598,6 +599,20 @@ function BotBrain.planAttack(
 		tc += step
 	end
 	return nil
+end
+
+-- A-088 item 2: the planAttack tc-grid offset of one attack plan. With Bot.AttackGridRandom, one draw from `r` (the
+-- plan stream) puts it uniformly in [0, ATTACK_STEP): `phase` (the sim's gridPhase robustness offset, nil = 0) plus
+-- the draw, wrapped to one grid step, so every phase arm sees the same uniform offset. Without it: `phase`, no draw.
+-- MatchSim and BotService both reach it through BotBrain.assign (one call site), so the game and the sim draw alike.
+function BotBrain.attackGridOffset(r: Rng, phase: number?): number
+	local p = phase or 0
+	if Tune.get("Bot.AttackGridRandom") < 0.5 then
+		return p
+	end
+	local step = BotBrain.ATTACK_STEP
+	local o = (p + BotBrain.next(r) * step) % step
+	return if o >= step then 0 else o
 end
 
 -- A-077 item 1: an attack plan's spike quality: the spike speed at its contact, with the charge held from take-off
@@ -1043,7 +1058,14 @@ local function setTask(w: World, b: BotView, t: number, p: Vector3, target: Vect
 	}
 end
 
-local function attackTask(w: World, b: BotView, a: AttackPlan, facing: Vector3, stillpoint: boolean): Task
+local function attackTask(
+	w: World,
+	b: BotView,
+	a: AttackPlan,
+	facing: Vector3,
+	stillpoint: boolean,
+	gridOffset: number?
+): Task
 	local n = noise(w)
 	return {
 		kind = "attack",
@@ -1060,6 +1082,7 @@ local function attackTask(w: World, b: BotView, a: AttackPlan, facing: Vector3, 
 		airRelease = a.airRelease,
 		stillpoint = stillpoint,
 		targetSide = -b.side,
+		gridOffset = gridOffset,
 	}
 end
 
@@ -2744,8 +2767,10 @@ function BotBrain.assign(w: World, team: string, stillpointReady: (number) -> bo
 		local facing = BotBrain.netFacing(side)
 		local bestAttack: AttackPlan? = nil
 		local bestBot: BotView? = nil
+		local random = Tune.get("Bot.AttackGridRandom") >= 0.5
+		local offset = BotBrain.attackGridOffset(w.rng, w.attackPhase) -- A-088 item 2: one draw per plan
 		for _, b in candidates do
-			local a = BotBrain.planAttackChoice(b, traj, w.now, untilT, facing, w.attackPhase)
+			local a = BotBrain.planAttackChoice(b, traj, w.now, untilT, facing, offset)
 			if a and (bestAttack == nil or a.tc < (bestAttack :: AttackPlan).tc) then
 				bestAttack, bestBot = a, b
 			end
@@ -2767,7 +2792,7 @@ function BotBrain.assign(w: World, team: string, stillpointReady: (number) -> bo
 				local margin = if list[1] then list[1].margin else -math.huge
 				sp = margin < Config.Bot.StillpointMargin
 			end
-			tasks[bestBot.id] = attackTask(w, bestBot, a, facing, sp)
+			tasks[bestBot.id] = attackTask(w, bestBot, a, facing, sp, if random then offset else nil)
 			cover(a.takeoff, bestBot.id)
 			return tasks
 		end
