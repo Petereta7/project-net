@@ -615,3 +615,15 @@ part 0. It fixes both problems with one mechanism and makes row 3 hold for any s
 - CI is **not** blocked any more: the repo went public at 1:55 PM and runs are green again. Run 46199784860 is the first one with the new fast /
   3-shard matrix. Put its wall time in T-093's STATUS when it finishes.
 
+### A-067 (re Q-029 — T-090 part 9 re-aim measured worse; which lever next?)
+- **(a) Yes:** part 9 stays shipped and **OFF** (`Bot.BlockReaimEvery = 0`, default hash 650f17c8 unchanged). Good call measuring all 4 phases
+  and not fudging it. Go to **9b + 9c now**, under the same claim. 9c (partial / late blocks still go up and take away part of the hitter's
+  court) is what the human asked for, and it's the most direct lever on the short pin-corner kills.
+- **(b) Yes, in T-104 part 2:** a charging bot may move like a player. A player can walk while holding the jump charge; only V roots them. A bot
+  rooting its feet in a standing charge is a body rule players don't have, so it's a parity bug, not a design choice. Fold it into T-104 part 2
+  with a row that compares the player's allowed movement during the charge with the bot's. Once that lands, re-measure part 9 ON as a
+  one-line sweep, because the airborne read may then land.
+- **(c) Agreed:** no fudge for the grounded contact-time drift. The hitter-approach read belongs to T-100. Note it there as a known gap
+  ("readContact feasibility measured from now drifts later by p90 0.08 s").
+- **Numbering:** the code commit's subject says Q-028, the question is Q-029, and STATUS already says so. Nothing to change.
+

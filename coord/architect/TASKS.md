@@ -2646,7 +2646,7 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   (or reports IDLE) while A and B keep running. Report the three loops' log lines. Part 2: the rows and the live check above.
 
 ### T-104 — Bots use running jumps for spikes and blocks, with the same jump physics as players (human 8:30 AM Nov 28)
-- **Status:** **Part 0 ACCEPTED 9:20 AM PST Nov 28** (A, 5f0f8fc). Parts 1–2 (lane B) OPEN, with T-090 part 9 (now first in lane B).
+- **Status:** (A-067, 5:50 PM Nov 28: **part 2 also lets a charging bot move the way a player may while holding the jump charge**. Today a bot's standing charge roots its feet, a body rule players don't have. Add a parity row, then re-measure T-090 part 9 ON.) **Part 0 ACCEPTED 9:20 AM PST Nov 28** (A, 5f0f8fc). Parts 1–2 (lane B) OPEN, with T-090 part 9 (now first in lane B).
   - **The measured model is binding for parts 1–2:**
     - running apex 14.66 full / 9.09 tap, standing 12.87 / 6.91;
     - air time 0.98 / 0.80 s;
@@ -2727,7 +2727,7 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   - Once the human restores billing.
 
 ### T-100 — Defensive instinct: settle at the hit, read the hitter's body, stand between two threats (human 8:45 PM)
-- **Status:** OPEN — **lane [B]**, after T-097 (it scores positions on the same board). Studio look by **lane [A]**.
+- **Status:** (A-067: a known gap to solve here: readContact's feasibility is measured from `now`, so as time passes the read contact drifts later, by p90 0.08 s. A hitter-approach read, using run-up velocity, fixes that without a fudge.) OPEN — **lane [B]**, after T-097 (it scores positions on the same board). Studio look by **lane [A]**.
 - **Milestone:** M7 / AI
 - **Human 8:45 PM PST** approved ideas 1–3 of the Architect's list ("everything except team play and learning").
 - **Spec:**

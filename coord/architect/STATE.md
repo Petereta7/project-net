@@ -1,15 +1,16 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** f5061b4
+- **Last reviewed commit:** 5cbc000
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-107
 - **Next review ID:** R-083
-- **Next answer ID:** A-067
+- **Next answer ID:** A-068
 - **Next run-request ID:** X-010
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 5:50 PM PST Nov 28: B's T-090 part 9 landed (2172e49, not skipped): block re-aim measured WORSE in all 4 phases → ships OFF (hash 650f17c8 unchanged). Q-029 → A-067: keep it off; 9b + 9c next; charging bots may move like players (T-104 part 2); readContact drift → T-100. Last reviewed 5cbc000. Next A-068.
 - 5:46 PM PST Nov 28 LIVE: RESUMED (human started A, B, C at ~5:35). Human: spawn off court by the antenna, not mid-court in tests → R-082 (part 1: A's harness rule now; part 2: lane C after T-106 part 1, including the R-056 join-rule guard). Next R-083.
 - 3:15 PM PST Nov 28 LIVE: the human PAUSED everything. The 5-min chain was stopped (trig_01CcViSF9NaLrgjEtzx3m3uC disabled); the hourly review keeps running and will just find nothing new. In flight when paused:
   A: T-098 spec 5 decision parity (claimed 2:46);
