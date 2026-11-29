@@ -7,7 +7,9 @@
 --   noteTask   per frame / per applied task: a new task table is copied (the runner clears diveAt / pressAt)
 --   notePress  a press (result nil = "missed" until an answer), or the answer to the last press of that kind
 --   finish     at an In landing on `side`: (fields, nil) or (nil, skip stat) — "missAuditSkipped" (the ball changed
---              path since the touch: net / tape bounce) or "missAuditPick"
+--              path since the touch: a net bounce, or a tape not handed to `retape`) or "missAuditPick"
+--   retape     R-104: at a tape deflection of the audited path: the audit follows the post-tape path (its new version),
+--              with the defenders from where they stand at the tape (their reaction counted from the tape time)
 -- `version` is anything the caller can compare by identity (MatchSim: the ball version; game: the live trajectory).
 
 local BotBrain = require("./BotBrain")
@@ -106,6 +108,23 @@ function MissTracker.start(
 		end
 	end
 	return a
+end
+
+-- R-104: the audited ball grazed the tape and goes on as a new path (`version`). The audit follows it: `defenders` =
+-- the defending team at the tape time (MissTracker.defenders from the views then; delay = their reaction from the
+-- tape), so `finish` judges the post-tape path from its own t0 (the caller passes seenLate 0: the tape is seen as it
+-- happens). Tasks and presses already noted are kept (a task handed out before the tape is early, not late).
+-- A pick flight ("Stillpoint") is left as it is (never audited).
+function MissTracker.retape(a: Audit, version: any, defenders: { BotTeam.AuditDefender })
+	if a.kind == "Stillpoint" then
+		return
+	end
+	a.version = version
+	a.defenders = defenders
+	for _, d in defenders do
+		a.tasks[d.id] = a.tasks[d.id] or {}
+		a.presses[d.id] = a.presses[d.id] or {}
+	end
 end
 
 -- A defender's task at game time `at`: recorded when it is a new table.

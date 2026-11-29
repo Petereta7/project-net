@@ -486,6 +486,7 @@ local Config = {
 		-- R-063 fix 1: receive by the box, not the root. The planner samples the ball's path through the receive box's height
 		-- band and plans the nearest root that puts the ball in the box (BotBrain.receiveRoot / receiveIntercept).
 		ReceiveIntercept = 1, -- R-063 fix 1 TUNE switch: 1 = the earliest makeable in-box sample (box-aware); 0 = the root on the ball's descent through standing height + 0.2 (the old exact point)
+		TapeRead = 1, -- R-104 TUNE switch: 1 = a ball that will graze the tape on its way to us is read along its arc past the tape (BotBrain.readEnd), so a defender moves to it before the deflection and the tape replan refines it; 0 = the read stops at the tape (nobody plans until the tape)
 		ReceiveBoxMargin = 0.4, -- R-063 fix 1 TUNE, studs: the planned ball centre stays this far inside the receive box's half-extents (+ the ball radius)
 		ReadRun = 1, -- T-104 part 1 (R-077 item 3) TUNE: 1 = the reader also models a running take-off from where the hitter can run in; 0 = standing only
 		ReadRunGate = 1, -- R-093 TUNE: 1 = the reader picks the running or the standing contact with the hitter's own gate (BotBrain.runBeatsStandQ, Bot.RunSpeedTie / RunTie / RunRetryFull); 0 = the earliest of the two (T-104 part 1)

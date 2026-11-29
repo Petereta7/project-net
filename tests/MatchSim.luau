@@ -875,6 +875,7 @@ end
 -- T-094 (defined with the digreach / attack diagnostics below).
 local startAudit: (Sim, Bot, string) -> ()
 local finishAudit: (Sim, Vector3, string) -> ()
+local retapeAudit: (Sim, number) -> ()
 
 local function landRally(sim: Sim, pos: Vector3, isIn: boolean, reason: string)
 	local side: string = Court.sideOf(pos)
@@ -1239,6 +1240,21 @@ local function auditPress(sim: Sim, b: Bot, kind: string, t: number, result: str
 	if a and b.team == a.team then
 		MissTracker.notePress(a, b.id, kind, t, result)
 	end
+end
+
+-- R-104: the audited ball (version `old`) grazed the tape: follow the post-tape path from the tape time.
+retapeAudit = function(sim: Sim, old: number)
+	local a = sim.audit
+	local ball = sim.ball
+	if not a or not ball or a.version ~= old then
+		return
+	end
+	MissTracker.retape(
+		a,
+		ball.version,
+		MissTracker.defenders(view(sim), a.team, BotBrain.reaction(level(sim)))
+	)
+	bump(sim, "missAuditTape")
 end
 
 finishAudit = function(sim: Sim, pos: Vector3, side: string)
@@ -2782,6 +2798,7 @@ local function stepBall(sim: Sim, gPrev: number, g: number)
 					finishPick(sim, nil, "tape")
 				end
 				setBall(sim, BallSim.tapeDeflect(ball.traj, evT), ball.kind, ball.toucher, evT, ball.serve)
+				retapeAudit(sim, ball.version)
 			elseif ev == "antenna" then
 				local side = if Trajectory.velocityAt(ball.traj, evT).X > 0 then "A" else "B"
 				local winner = Rules.pointWinner(sim.rally, side :: any, false, "Antenna")

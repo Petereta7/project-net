@@ -213,6 +213,23 @@ function BotBrain.planEnd(plan: BallSim.Plan): number
 	return t
 end
 
+-- R-104: the end of the receiving team's read. A tape graze doesn't stop the ball (BallSim.tapeDeflect carries it on
+-- over the net, slowed), so with Bot.TapeRead on the read runs on along the arc as seen, to its landing (or its net /
+-- antenna event), and a defender moves to the ball before the tape; the tape's new trajectory replans from the tape
+-- time (a new ball key). Bot.TapeRead 0 = planEnd (the read stops at the tape, so nobody plans it until then).
+function BotBrain.readEnd(plan: BallSim.Plan): number
+	if plan.tapeTime == nil or Tune.get("Bot.TapeRead") < 0.5 then
+		return BotBrain.planEnd(plan)
+	end
+	local t = plan.landTime
+	for _, e in { plan.netTime, plan.faultTime } do
+		if e and e < t then
+			t = e
+		end
+	end
+	return t
+end
+
 -- Bot view ---------------------------------------------------------------------------------------------------------
 
 export type Task = {
@@ -2645,6 +2662,7 @@ function BotBrain.assign(w: World, team: string, stillpointReady: (number) -> bo
 	if rally.serveLive and rally.servingTeam == team then
 		return tasks -- our own serve came back off the net: never touch it (ServeTouch)
 	end
+	untilT = BotBrain.readEnd(plan) -- R-104: a tape ball is read past the tape
 	local touchNo = if rally.possession == team then rally.touches + 1 else 1
 	if touchNo > Config.Rules.MaxTouches then
 		return tasks

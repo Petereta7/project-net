@@ -228,7 +228,7 @@ local techniqueHooks: TechniqueHooks? = nil
 local recRally = 0 -- R-055: rally number in the MatchLog (RecorderService)
 local recSets: { [string]: number } = { A = 0, B = 0 } -- sets won, for the log only (the score is not reset)
 -- T-094 spec 2: the missed-ball audit of the live ball (MissTracker, as MatchSim; only while recording). `version` =
--- the live trajectory table (a net bounce / tape replaces it: skipped). pickNext: TechniqueService's next touch is a
+-- the live trajectory table (a net bounce replaces it: skipped; R-104: a tape moves the audit onto the new path). pickNext: TechniqueService's next touch is a
 -- Stillpoint pick (MarkStillpointPick; the defenders are held, never audited).
 local audit: MissTracker.Audit? = nil
 local auditLand = 0 -- the audited path's planned landing time
@@ -892,6 +892,34 @@ local function auditPress(b: Body, kind: string, t: number, result: string?)
 	if a and b.team == a.team then
 		MissTracker.notePress(a, b.bot.UserId, kind, t, result)
 	end
+end
+
+-- R-104: the audited path grazed the tape. The audit follows the post-tape path: the defenders from where they stand at
+-- the tape, their reaction counted from the tape time (seen as it happens: seenLate 0), its own landing.
+local function onTaped(old: Traj, new: Traj)
+	local a = audit
+	if not a or a.version ~= old then
+		return
+	end
+	local _, landTime = BallService:GetLiveTrajectory()
+	if not landTime then
+		return
+	end
+	MissTracker.retape(
+		a,
+		new,
+		MissTracker.defenders(
+			view(),
+			a.team,
+			BotBrain.reaction(levelOf(a.team)),
+			function(id: number): boolean
+				return byId(id) ~= nil
+			end
+		)
+	)
+	auditLand = landTime
+	auditSeenLate = 0
+	bump("missAuditTape")
 end
 
 -- An In landing on `side`: the `miss` event, and the [NET] line for a reachable one.
@@ -2416,6 +2444,7 @@ function BotService:Start()
 		end
 	end)
 	BallService.Changed:Connect(onChanged)
+	BallService.Taped:Connect(onTaped)
 	BallService.Landed.Event:Connect(onLanded)
 	RecorderService:SetTeamResolver(function(userId: number?): string?
 		return if mode == "Off" or mode == "Dummies" then nil else teamOf(userId)

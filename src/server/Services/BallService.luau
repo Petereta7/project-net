@@ -71,6 +71,10 @@ BallService.Landed.Name = "BallLanded"
 -- (kind, toucher UserId or nil, serve flag). BotService counts the rally's touches from it (Rules.applyTouch).
 BallService.Changed = Signal.new() :: Signal.Signal<Types.TouchKind, number?, boolean>
 
+-- R-104: fired after a tape deflection replaced the live path, with (old trajectory, new trajectory). BotService's
+-- missed-ball audit follows the ball onto the post-tape path (MissTracker.retape).
+BallService.Taped = Signal.new() :: Signal.Signal<Trajectory, Trajectory>
+
 -- T-086: fired with every Net.BallTrajectory payload exactly as broadcast (nil = no ball); ReplayService records it.
 BallService.Broadcast = Signal.new() :: Signal.Signal<Types.BallTrajectoryPayload?>
 
@@ -378,6 +382,7 @@ local function step()
 				tapeTime - state.touchTime
 			)
 		)
+		local old = state.traj
 		setState(
 			BallSim.tapeDeflect(state.traj, tapeTime),
 			state.kind,
@@ -387,6 +392,10 @@ local function step()
 			nil,
 			state.serve
 		)
+		local live = current
+		if live then
+			BallService.Taped:Fire(old, live.traj)
+		end
 		return
 	end
 
