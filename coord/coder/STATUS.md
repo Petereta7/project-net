@@ -10352,3 +10352,19 @@ slightly early, and gameplay doesn't change.
 - **Studio:** none needed (the review says no Studio row).
 - Note: my claim line says "11:45 PST"; that was UTC (Git Bash has no zone data). The real time was ~03:45 PST.
 - **Next for B:** A-083's order → `Bot.BodyReaction`. Claim released.
+
+### R-098 — FIXED @ 02fa0de (8b09024 before the rebase onto B's R-093; check_all re-run on the rebased tree) (armed buffers disarm on our own touch; lane C item, taken because A's lane is empty and C is on the A-074 refit; the Studio row is A's anyway) (Coder A)
+- Checks: `lune run tools/check_all` → `PASS: all 5 checks (219 s)` (test_all `PASS 1315 passed`) on 8b09024; after the rebase onto R-093 → `PASS: all 5 checks (373 s)` (stylua, selene, analyze, test_all `PASS 1319 passed = the plain count`, rojo ok) | Studio row **owed (next A session, input lock ON)**
+- What changed:
+  - `src/shared/InputLogic.luau`: `InputLogic.disarmOnOwnTouch(kind) -> { Receive, Set, Spike }` (frozen tables). Receive / Set / Spike / Feint / Dive → all true; Block, Serve and anything else → all false. `armedServe` (the toss buffer) is never listed.
+  - `src/client/Controllers/ActionController.luau`: new local `disarmOnOwnTouch(kind)` right after `ownTouchDrop`. `fireReceive`, `fireSet`, `fireSpike` (Spike and Feint) and `fireDive` call it right after `requestRemote:FireServer`, so only after `ownTouchDrop` passed and the request was really sent. It clears `armedReceive`, `st.armedSet` and `armedSpike` as the helper says, and prints `[NET] <Receive|Set|Spike|Feint> buffer cleared: own <kind> sent` for each one that was armed. `fireBlock` / `fireServe` don't call it.
+  - Order in the render step is unchanged (armed Receive → stepSpike → … → armed Set). A buffer that fires clears itself first, then its send clears the others, so a later step in the same frame sees nil.
+- Rows (`tests/OwnTouchDisarm.spec.luau`, new, 4 tests): a mirror of ActionController's render step on the real `InputLogic.bufferStep`, the real box / sphere sweeps and `TouchMath.ownRetouch`, at 30 / 60 / 144 fps:
+  - the pure table (5 touch kinds clear all, Block / Serve / Toss / JumpToss / "" clear none, frozen);
+  - the review's case: Receive armed (default `Receive.BufferTime` 0.5, row pins it), our Set sent at frame 0, our set's ball crosses the receive box at +0.2 / +0.3 / +0.45 s → 1 Set, **0 Receive** requests, Receive buffer cleared once;
+  - armed Spike then our Set / Receive, armed Set then our Receive / Spike, armed Receive then our Dive / Feint → never fires. Today's Spike / Set buffers are 0.1 s, inside the 0.15 s guard, so R-086 alone would already drop those. These rows also run with a 0.5 s buffer, so the rule still holds if a buffer is ever tuned past the guard;
+  - controls: an armed Receive on a teammate's ball still fires; our Block at frame 0 clears nothing and the armed Receive still fires on the deflection; a Serve clears nothing.
+  - Mutation (built into the rows: the same scenarios with the disarm skipped): the +0.2 / +0.3 / +0.45 s Receive rows **send a Receive** (the DoubleTouch fault) at every fps. In the 0.5 s-buffer Spike / Set rows the buffer fires into our touch and is sent from +0.3 s. (At +0.2 the spike sphere is entered up to ~0.06 s early, so R-086 drops it.)
+- Not verified offline: ActionController itself needs Roblox. The Studio row (arm a Receive, then a Set, watch for the `buffer cleared` line and no DoubleTouch) is owed to A's next session with the input lock ON.
+- Sim hash: unchanged (client-only; bots don't use ActionController).
+- **Next for A:** R-098's Studio row (input lock ON), R-097's near-net batch and R-095's ≥ 20-glide row once B lands them. Claim released.
