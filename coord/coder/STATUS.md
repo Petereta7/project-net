@@ -10613,3 +10613,57 @@ slightly early, and gameplay doesn't change.
 - **Checks:** no `src/` / `tests/` change (only `coord/`), so no code checks are needed. `git status` clean after the debug-print revert.
 - **Harness note for later rows:** a forced own-touch reject = a client teleport > 14 studs on the send frame, then a step back inside 14
   for any follow-up touch. A faster ball needs a raised box (live Tune), because the round trip is ~50 ms in Play Solo. Claim released.
+
+### T-108 part 4a — DONE @ 0ca3576 (tools/bot_tune: CMA-ES over drills, local workers, resumable; part 3c realism guard still waits on Q-051; visible-state guard hook → Q-052) (Coder C)
+- **Why part 4 before 3c:** Q-051 (realism guard on forced drills) is unanswered, and part 4 doesn't depend on it. Bot files untouched
+  (no BotBrain / BotTeam / BotDriver / MatchSim edits). `tests/Drills.luau` (mine) now returns `stats = sim.stats` and passes `gridPhase`.
+- **tests/BotTune.luau (pure core):**
+  - **Run file** (JSON): name, seed, params (1–12 BotParams; the excluded fairness / physics numbers and every non-Bots path, e.g. `Zone.*`,
+    are refused), drills (name → weight > 0), perDrill, heldOut, generations, optional lambda / sigma / fps (default 30 / 60 / 144) /
+    phases (default 2: clock phase 0 and 1/(2 fps) via MatchSim `gridPhase`) / latency (default on) / missTolerance / rejectTolerance
+    (both default 0). Unknown keys are refused.
+  - **Who plays the params:** the team the drill's score belongs to. That's the defence for the attack drills, and the attack (outOfSystem)
+    or receivers (receive) otherwise. The other team plays the defaults.
+  - **CRN:** each generation draws new training instances (index (g − 1)·perDrill + k), the same for every candidate. **The defaults play
+    them too**, in the same batch. Held-out instances use seed + 1000003 and never train.
+  - **Fitness** = the weighted mean, over drills, of the mean paired gain (candidate − defaults) on instances valid for both. CMA-ES
+    minimises −fitness. The champion is the best qualified training gain so far.
+  - **Disqualified:** an invariant failure (a drill errors), more rejected touches (`reject_*` stats), or more reachable misses than the
+    defaults on the same instances (+ tolerance). The visible-state guard is a `guard(set)` hook on `BotTune.step`. The CLI doesn't fill
+    it yet, and the report prints "NOT RUN (Q-052)".
+  - The state is plain data. `toData` / `fromData` write every number as "%.17g", so a resume is exact. `BotTune.hash` covers the run,
+    every generation's record and the champion.
+- **tools/bot_tune.luau:** `lune run tools/bot_tune <run.json> [--workers N] [--resume] [--generations G]`, and `--report <name>`.
+  - It writes `.cache/tune/<name>/` with `state.json`, `history.txt`, `champion.json` and `report.txt`.
+  - It refuses an existing run without `--resume`, a resume with a different run file, and `--host` (until T-105's live check).
+  - Workers are local Lune processes, default min(10, cores − 1). `BotTune.jobs` cuts each set's instances into slices and `merge`
+    puts them back. **It never edits Config.**
+- **Measured:**
+  - Smoke run (`tools/tune/smoke.json`: ReadTemperature, MinBlockValue, ReadSpreadTc; pinLine + pinCross; 6 each; λ 7): **3.6 s per
+    generation on 10 workers** (96 drills), plus 1.7 s for the 24-instance held-out report.
+  - **Resume = uninterrupted, end to end:** 2 generations on 10 workers, then `--resume --generations 1`, gives hash `3b1b9fd9`. A fresh
+    3-generation run on `--workers 3` gives the same `3b1b9fd9`.
+  - Gen 3 disqualified a candidate for "reachable misses 2 > defaults 1 + 0", so the rule fires on real drills. The smoke's small steps
+    barely move the outcomes. A params-reach-the-defence check (ReadNoise / ReadTemperature 0.5, MinBlockValue 0.9 vs defaults): 0 / 20
+    drill hashes equal, and pinCross went from 9 dug to 7 kills.
+  - Note for the pilot (part 6): `missTolerance 0` is strict at small n. One extra reachable miss over 12 drills disqualifies. The run
+    file can loosen it.
+- **Rows (tests/BotTune.spec, 7 fast + 1 slow):** run-file defaults plus 17 refusals and the 13-param cap; instances are deterministic, new
+  each generation, held-out on another seed, and cover 3 fps × 2 phases; disqualify (invariant, a reject, misses past the tolerance, equal
+  counts pass; evaluate stops at a drill error); fitness weighting and the both-valid pairing; a synthetic runner where the champion
+  reaches the optimum (ReadTemperature ±0.03) and a search started inside a rejecting region never crowns a candidate from it; worker
+  jobs cover every (set, instance) exactly once and merged = serial for 1 / 2 / 3 / 7 / 40 workers; a resume after a JSON round trip
+  (3 + 3 generations) gives the same hash and champion as 6 straight, and another seed gives another hash; (slow) on real drills the empty
+  set = BotParams.defaults() on the scored team, and a tiny real generation replays its hash.
+- **Mutations (both fail, restored):** the miss rule turned off fails the disqualify row, and the reject rule turned off fails the
+  disqualify row plus the synthetic "disqualified region" row.
+- **tests/ShardTimes refreshed** (owed since parts 3a / 3b): 40 slow tests, 889.9 s in all, balanced 296.5 / 296.5 / 296.8 s.
+- **Checks** (`lune run tools/check_all` at 0ca3576's tree): stylua ok, selene 0 / 0 / 0, analyze ok (only the old PlaceOwner
+  deprecation note), `test_all: PASS 1341 passed = the plain count`, rojo ok. Fingerprint 3c3bdc668e12.
+- **Not in 4a (next):**
+  - part 4b: the full-match check every K generations, plus randomised conditions on that check;
+  - part 5: the league;
+  - part 6: the pilot (3 params on drills a + b, 8 generations);
+  - part 3c: after Q-051;
+  - the guard: after Q-052.
+- Studio: none (offline). Claim released.
