@@ -4,12 +4,13 @@
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-107
-- **Next review ID:** R-082
+- **Next review ID:** R-083
 - **Next answer ID:** A-067
 - **Next run-request ID:** X-010
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 5:46 PM PST Nov 28 LIVE: RESUMED (human started A, B, C at ~5:35). Human: spawn off court by the antenna, not mid-court in tests → R-082 (part 1: A's harness rule now; part 2: lane C after T-106 part 1, including the R-056 join-rule guard). Next R-083.
 - 3:15 PM PST Nov 28 LIVE: the human PAUSED everything. The 5-min chain was stopped (trig_01CcViSF9NaLrgjEtzx3m3uC disabled); the hourly review keeps running and will just find nothing new. In flight when paused:
   A: T-098 spec 5 decision parity (claimed 2:46);
   B: T-090 part 9 / 9b / 9c (claimed 2:40);

@@ -2,6 +2,23 @@
 
 > Owner: **Architect**. Coder: fix OPEN items (blocker → major → minor) and report `R-### FIXED @ <sha>` in `coord/coder/STATUS.md`.
 
+### R-082 — minor (human 5:45 PM PST Nov 28: "when a test is happening im spawned directly in the center of the court even if im not apart of the test i think i should spawn outside where the antenna is"; class H test validity / UX)
+- **What:** the player's character spawns at the place SpawnLocation, which is mid-court. CourtService only flattens it (R-010). In
+  Studio sessions that don't use the human (Bots6 spectate, sim-parity rows, bot rows), the human's character stands in the middle of play.
+  It's in the way visually, and it's a body on court during tests.
+- **Fix, part 1 — Coder A, now, harness rule (no code):** at the start of every Studio session whose rows don't use the human's character,
+  move it to the off-court spot below (server `PivotTo`, and `FaceRequest` toward the court). Note it in the STATUS setup line.
+- **Fix, part 2 — lane C, code (after T-106 part 1):**
+  1. Spawn and respawn off court beside the antenna: `Config.Court.SpawnOffCourt = { X = 0, SideGap = 4 }`, meaning the root at
+     (X, floor, −(Court.halfWidth() + SideGap)), level, facing the court centre. Put it in TuneList as a UX value, not gameplay. Use the
+     place SpawnLocation's CFrame (CourtService) or a CharacterAdded pivot, whichever is reliable on respawn. Row: the computed spot is
+     outside the sideline by SideGap and clear of the antenna (|z| − halfWidth ≥ 2 + the antenna thickness).
+  2. Spectate: when a bot mode starts with `spectate`, move the spectating player's character to that spot if it's inside the court.
+  3. R-056's join rule (`root.Position.X < 0` joins team A) must also require being **inside the court** (|z| ≤ halfWidth, |x| ≤
+     halfLength + BaselineGap). Otherwise a player parked by the antenna on side A gets pulled into a match. Add a row.
+  4. Studio (lane A, light): spawn, respawn, and Bots6 spectate. The character sits by the antenna and isn't added to a team.
+- **Status:** OPEN — part 1 Coder A (from its next Studio session); part 2 lane [C] after T-106 part 1.
+
 ### R-081 — minor (T-105 part 2 review, cb7c530; class F cost / lifecycle) — a crashed sweep's lease keeps the VM running for up to 3 h
 - **What:** `leaseLive` = the PID is alive **or** the lease was written within 3 h. That's my spec's wording, followed exactly, but the
   wording was wrong. Take a sweep that dies without releasing (laptop sleeps, the window closes, a hard kill, so the PID is dead). Its lease
