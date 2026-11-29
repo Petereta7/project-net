@@ -133,3 +133,4 @@ R-085 (BLOCKER: selene shadowing 'sink' in InputController; rename the banner bu
 T-096 part 1b (set = camera look × charge speed; remove apex / pitch tables; setLaunchFor solver + Tempo TUNEs; sets in every state incl. diving; no snapping rows) claimed by C @ 2026-11-28 20:19 local
 T-108 part 1 (BotParams ranges + refusal, Tune.withOverrides scoped per-team override, pure CMA-ES core + convex-function rows; no bot-file logic) claimed by C @ 2026-11-28 20:36 local
 T-090 part 9d (seal the line: pin blocker outside-hand box over the line lane, line-side back defender shifts to cross; 4-phase sweep + pin-line cells) claimed by B @ 2026-11-28 20:47 PST
+T-108 part 2 (CRN: sim.rng split into per-purpose streams reseeded per rally; MatchSim per-team Tune.withOverrides call sites; isolation + same-hash rows, shared-rng mutation) claimed by C @ 2026-11-28 20:52 local
