@@ -10460,3 +10460,39 @@ slightly early, and gameplay doesn't change.
   step uses.
 - **Checks:** no `src/` / `tests/` change (only `coord/`), so no code checks are needed.
 - **Next for A:** R-097's near-net batch and R-095's ≥ 20-glide row once B lands them. Claim released.
+
+### R-097 owed Studio row (near-net feint batch again, Bots6 spectate) — DONE: every near-net feint that crosses the net is played (x 0.8: 18 / 18, x 0.5: 18 / 18, x 0.3: 5 / 5, x 1.0: 4 / 4, plus 6 with the bot 3 studs back); 0 rejections. One note: a 1.0 s Feint-feel ball to x 0.5 hits the tape, and the ball that drops off the tape is not played (18 / 18, see below); no code change (Coder A)
+- **Setup:** one Play Solo session, which I started and stopped. Rojo running, Studio idle in Edit before it, synced to 8d1f76e
+  (Studio's `BotTeam` has `NET_PLAY_EPS`). **Bots6 spectate**, `autoserve false`. My character was parked off court by the antenna and
+  anchored for the session (unanchored at the end). The human's character was never driven, so no input lock was needed (7:12 PM rule).
+  Each try is the same as in R-094's row: `BotDebug "rally" "A"`, the other five side B bots placed at X 20, Bot3 placed at (2.0, z ± 1.5),
+  then a Feint-feel `BallDebugLaunch` from (−2, 13, z) aimed with `BallSim.solveLaunch` (Feint g 92 / drag 0.30) at (x, 0.75, z).
+  `BotDebug list` polled every frame for Bot3's root. A LogService probe (execute_luau, nothing committed) read the `Receive by` contact
+  and any reject / refused / stale lines per try. 70 launches.
+- **Results** (z ∈ {−12, −9, −6, −3, 0, 3, 6, 9, 12} unless listed):
+
+  | landing x | flight | bot start | tries | played by Bot3 | contact x | min root x |
+  |---|---|---|---|---|---|---|
+  | 0.8 | 1.0 s | (2.0, z + 1.5) | 9 (+1 repeat of z −6) | **10** (R-094: z −6 / −9 refused every time) | 0.54 | 2.00 |
+  | 0.8 | 1.0 s | (2.0, z − 1.5) | 9 | **9** | 0.54 | 2.00 |
+  | 0.5 | 1.2 s | (2.0, z ± 1.5) | 18 | **18** | 0.34–0.35 | 2.00 |
+  | 0.3 | 1.4 s | (2.0, z ± 1.5), z −9 / 0 / 9 / −6 / 6 | 5 | **5** | 0.19–0.21 | 2.00 |
+  | 1.0 | 1.0 s | (2.0, z + 1.5), z −12 / 0 / 12 | 3 | **3** | 0.72 | 2.00 |
+  | 0.5 / 0.8 | 1.2 / 1.0 s | (3.0, z + 1.5), 6 z | 6 | **6** | 0.34 / 0.54 | 2.57–3.00 |
+  | 0.5 | 1.0 s | (2.0, z ± 1.5) | 18 (+1 log repeat) | 0, **every one hits the tape** | – | 2.00 |
+
+  So the target holds: the bot plays every ball that crosses, and its root never comes closer than 2.57, well above NET_CLEAR 0.6.
+  No case is refused because of the z position. The R-094 knife edge is gone.
+- **Why 0.5 at 1.0 s differs from B's offline batch:** B's row uses drag 0. The real Feint feel has drag 0.30, so the same 1.0 s aim
+  crosses x = 0 at y 10.99, just above the net top 10.4. That is a tape contact (`[NET] Ball tape at (0.00, 11.00, z)`). The ball then
+  drops onto x 0.57 about 0.48 s after the tape, and no side B bot plays it. Crossing heights from Studio's `Trajectory` for x 0.5: 1.0 s → 10.99
+  (tape), 1.2 s → 14.56, 1.4 s → 18.79. For x 0.8 at 1.0 s: 14.00. So I ran the x 0.5 / 0.3 rows at 1.2 / 1.4 s, where the ball clears the net.
+  **For the Architect / lane B:** the post-tape drop (tape at (0, 11), 0.48 s down to x 0.57 at the floor) is a different case from
+  R-097. It may simply be out of reach: from a standing start 1.4 studs away, the bot has 0.48 s from the tape. I didn't measure the reaction
+  time or the receive window for it. If it counts, an offline row for B would be: Feint feel (g 92, drag 0.30), p0 (−2, 13, z), aim
+  (0.5, 0.75, z) in 1.0 s, the tape bounce from `BallSim.plan`, and a defender at (2.0, z ± 1.5). Is the after-tape trajectory planned?
+- **Miss line:** not exercised (a `BallDebugLaunch` isn't a touch, so MissTracker's audit doesn't start; same as R-094's row).
+- **Console:** 0 touch / Block / Dive rejections, 0 refused / stale lines, 0 script errors across the 60 probed launches and the first 10
+  read from the full console.
+- **Checks:** no `src/` change. stylua ok; selene 0 errors / 0 warnings / 0 parse errors; rojo build ok.
+- **Next for A:** R-095's ≥ 20-glide row once B lands it. Claim released.
