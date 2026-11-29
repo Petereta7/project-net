@@ -11,6 +11,8 @@
 -- * resetRequests(name, isChanged): one Net.TuneRequest {reset = path} per changed path of that box (per-box Reset).
 -- * filterExport(lines): the Tune.exportLines lines whose path is a Hitboxes path (the footer's Export).
 -- * cameraStart(root): the free camera's first view: front-right of the character, looking at its chest.
+-- * poseFor(name) / apexAllowed(name) / rootRise(name, apex, heights) (part 2b): the pose a box is shown in, which
+--   boxes have the "preview at jump apex" toggle, and where the anchored root sits for the preview.
 
 local ReplayCam = require("./ReplayCam")
 local TuneList = require("./TuneList")
@@ -167,6 +169,52 @@ function HitboxEditorModel.filterExport(lines: { string }): { string }
 		end
 	end
 	return out
+end
+
+-- T-111 part 2b: the pose the selected box is shown in (BodyAnimator:SetEditorPose; Config.Anim.Poses names, plus
+-- "SpikeCharge" = the full cocking blend): bump stance for Receive, set hands for Set, arms up for Block, the dive
+-- Contact key for Dive, the cocked arm for Spike.
+HitboxEditorModel.POSES = table.freeze({
+	Receive = "Stance",
+	Set = "SetReady",
+	Block = "Block",
+	Dive = "DiveContact",
+	Spike = "SpikeCharge",
+} :: { [string]: string })
+
+function HitboxEditorModel.poseFor(name: string): string?
+	return HitboxEditorModel.POSES[name]
+end
+
+-- Block / Spike can be previewed at the jump apex.
+function HitboxEditorModel.apexAllowed(name: string): boolean
+	return name == "Block" or name == "Spike"
+end
+
+export type Heights = {
+	standingHip: number, -- the Humanoid's standing HipHeight
+	diveScale: number, -- Config.Anim.DiveHipHeightScale
+	maxHeight: number, -- Jump.MaxHeight (standing full charge apex rise)
+	runMaxHeight: number, -- Jump.RunMaxHeight (running full charge apex rise)
+}
+
+-- How far (studs, + = up) the anchored root sits from where it stood, for box `name`:
+-- * Dive: down by the dive's HipHeight drop (standingHip x (1 - diveScale)), where the root really is while diving, so
+--   the Contact pose (lifted by the same amount in BodyAnimator) lands on the floor and the box sits where it hits.
+-- * Block / Spike with `apex`: up by the max-jump apex rise: a block is a standing jump (Jump.MaxHeight), a spike the
+--   running approach (Jump.RunMaxHeight).
+-- * Otherwise 0.
+function HitboxEditorModel.rootRise(name: string, apex: boolean, h: Heights): number
+	if name == "Dive" then
+		return -h.standingHip * (1 - h.diveScale)
+	end
+	if apex and name == "Block" then
+		return h.maxHeight
+	end
+	if apex and name == "Spike" then
+		return h.runMaxHeight
+	end
+	return 0
 end
 
 -- Free camera start: CAMERA_BACK studs out along the character's facing rotated CAMERA_YAW degrees to its right, at

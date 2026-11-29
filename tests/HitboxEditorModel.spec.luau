@@ -1,6 +1,7 @@
 --!strict
 -- T-111 part 2a: the hitbox editor's pure model (box list, enter / exit table, per-box reset, filtered export, camera).
 
+local Config = require("../src/shared/Config")
 local HitboxEditorModel = require("../src/shared/HitboxEditorModel")
 local ReplayCam = require("../src/shared/ReplayCam")
 local Tune = require("../src/shared/Tune")
@@ -189,5 +190,35 @@ return function(test)
 			expect.truthy(flatRel:Dot(facing:Cross(Vector3.yAxis)) > 0.3, "to the right")
 			expect.truthy(cam.pos == ReplayCam.clamp(cam.pos), "inside the bounds")
 		end
+	end)
+	test("part 2b: a pose per box, apex preview only for Block / Spike, the anchored root's rise", function()
+		local want = {
+			Receive = "Stance",
+			Set = "SetReady",
+			Block = "Block",
+			Dive = "DiveContact",
+			Spike = "SpikeCharge",
+		}
+		for _, b in HitboxEditorModel.Boxes do
+			expect.equal(HitboxEditorModel.poseFor(b.name), want[b.name], `{b.name} pose`)
+			local pose = want[b.name]
+			expect.truthy(
+				pose == "SpikeCharge" or (Config.Anim.Poses :: any)[pose] ~= nil,
+				`{pose} is a pose`
+			)
+			expect.equal(
+				HitboxEditorModel.apexAllowed(b.name),
+				b.name == "Block" or b.name == "Spike",
+				`{b.name} apex`
+			)
+		end
+		local h = { standingHip = 2, diveScale = 0.6, maxHeight = 13, runMaxHeight = 14.8 }
+		expect.near(HitboxEditorModel.rootRise("Dive", false, h), -0.8, 1e-9, "dive drop")
+		expect.near(HitboxEditorModel.rootRise("Dive", true, h), -0.8, 1e-9, "dive ignores apex")
+		expect.equal(HitboxEditorModel.rootRise("Block", true, h), 13, "standing apex")
+		expect.equal(HitboxEditorModel.rootRise("Spike", true, h), 14.8, "running apex")
+		expect.equal(HitboxEditorModel.rootRise("Block", false, h), 0)
+		expect.equal(HitboxEditorModel.rootRise("Receive", true, h), 0, "no apex for receive")
+		expect.equal(HitboxEditorModel.rootRise("Set", true, h), 0, "no apex for set")
 	end)
 end

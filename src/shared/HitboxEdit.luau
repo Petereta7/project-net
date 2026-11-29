@@ -16,6 +16,7 @@
 --   radius by d (snapped to the step) with the centre fixed, as T-111 2b's "all six drag the one radius" asks.
 -- * moveDrag(box, axis, delta): move the centre by `delta` along the yaw frame's right / up / forward (never tilted, so
 --   it changes exactly one offset key), snapped to the step and shortened to the offset's range. Sizes are unchanged.
+-- * begin / update / take (T-111 part 2b): one handle drag as a session (see the comment above HitboxEdit.begin).
 -- * sizeKey(name, axis) / offsetKeys(name, axis): the Config keys a box-local axis changes (with each key's
 --   studs-per-stud coefficient), the map back from the handle to the TUNE.
 --
@@ -249,6 +250,68 @@ function HitboxEdit.face(normalId: string): (Axis?, number?)
 		return f.axis, f.sign
 	end
 	return nil, nil
+end
+
+-- T-111 part 2b: one handle drag. Roblox Handles.MouseDrag gives (face, distance) with the distance measured from where
+-- the drag started, so every update is applied to the box as it was at MouseButton1Down (`start`), never stacked.
+-- mode "Resize" = faceDrag on that face; "Move" = moveDrag along that face's axis (distance along the face's outward
+-- normal, so a Left / Bottom / Back handle moves the centre the other way). `pending` = the values the latest update
+-- wants that haven't been sent yet; `take` hands them out (panel order) and marks them sent, so the client sends one
+-- Net.TuneRequest per changed path per flush, only for snapped values that actually changed.
+export type Mode = "Resize" | "Move"
+export type Session = {
+	mode: Mode,
+	axis: Axis,
+	sign: number,
+	start: EditBox,
+	last: Result?,
+	sent: { [string]: number },
+	pending: { [string]: number },
+}
+
+function HitboxEdit.begin(mode: Mode, normalId: string, start: EditBox): Session?
+	local axis, sign = HitboxEdit.face(normalId)
+	if not axis or not sign or (mode ~= "Resize" and mode ~= "Move") then
+		return nil
+	end
+	return {
+		mode = mode,
+		axis = axis :: Axis,
+		sign = sign,
+		start = start,
+		last = nil,
+		sent = table.clone(start.values),
+		pending = {},
+	}
+end
+
+-- Apply the drag `distance` (studs from the drag start) and refresh `pending`. Returns the Result.
+function HitboxEdit.update(s: Session, distance: number): Result
+	local r = if s.mode == "Resize"
+		then HitboxEdit.faceDrag(s.start, s.axis, s.sign, distance)
+		else HitboxEdit.moveDrag(s.start, s.axis, s.sign * distance)
+	s.last = r
+	table.clear(s.pending)
+	for path, v in r.box.values do
+		if s.sent[path] ~= v then
+			s.pending[path] = v
+		end
+	end
+	return r
+end
+
+-- The pending { path, value } changes in panel order; they count as sent from now on.
+function HitboxEdit.take(s: Session): { Change }
+	local out: { Change } = {}
+	for _, path in HitboxEditorModel.paths(s.start.name) do
+		local v = s.pending[path]
+		if v ~= nil then
+			table.insert(out, { path = path, value = v })
+			s.sent[path] = v
+		end
+	end
+	table.clear(s.pending)
+	return out
 end
 
 return HitboxEdit

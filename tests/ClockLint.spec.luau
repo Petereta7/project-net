@@ -31,6 +31,12 @@ local ALLOW: { Allow } = {
 		reason = "latency timers: the prediction's sentAt / timeout and the [NET] log frame clock (real time by design)",
 	},
 	{
+		file = "client/Controllers/HitboxEditorController.luau",
+		call = "os.clock(",
+		max = 3,
+		reason = "T-111 part 2b: the drag's TuneRequest flush throttle (TuneService's per-second rate limit) and how long a sent value is trusted before the server's echo: real time by design (a freeze must not stall it)",
+	},
+	{
 		file = "server/Services/ReplayService.luau",
 		call = "os.clock(",
 		max = 2,

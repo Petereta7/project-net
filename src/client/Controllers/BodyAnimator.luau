@@ -42,6 +42,8 @@
 -- Writing: Transform = base:Lerp(pose, weight), base = the Animator's value this frame, or identity if the Animator
 -- did not write this joint since our last write (so partial weights never feed back into themselves), then x the
 -- additive layer (T-045 §10.8 sprint lean x PoseMath.sprintWeight, on top of Roblox's run).
+-- T-111 part 2b: BodyAnimator:SetEditorPose(name) holds the local character in that pose for the hitbox editor (any
+-- server where the editor runs; same "Force:<name>" hold as below, DiveContact lifted like a real dive).
 -- Studio only: a character attribute "NetAnimForce" = a Config.Anim.Poses name forces that pose (captures / T-046);
 -- "NetAnimShot" = a Config.Anim.OneShots name starts that one-shot once (the attribute is cleared when it starts), played at
 -- "NetAnimShotSpeed" x (default 1; < 1 = slow motion, so the T-046 harness can sample the §9 chain finely).
@@ -215,6 +217,9 @@ local BodyAnimator = {}
 local player = Players.LocalPlayer
 local states: { [Model]: CharState } = {}
 local isStudio = RunService:IsStudio()
+-- T-111 part 2b: the hitbox editor's pose for the local character (BodyAnimator:SetEditorPose), nil = none. Not a
+-- Studio-only attribute: the editor also runs for the creator in a live server (Tune.canEdit).
+local editorPose: string? = nil
 
 local function lerpLayer(a: Layer, b: Layer, k: number): Layer
 	local pa = if a.w <= 0 then b.pose else a.pose
@@ -562,9 +567,22 @@ local function holdTarget(
 	vy: number
 ): (string, Layer, boolean)
 	local ballLive = ballPos ~= nil
-	local forced = studioAttr(st, "NetAnimForce")
+	local editor = if isLocal then editorPose else nil
+	if editor == "DiveContact" then
+		-- the root sits at the dive's lowered height (HitboxEditorController), so lift the sheet pose like a real dive
+		local pose = table.clone(POSES.DiveContact)
+		local rootJ: PoseMath.JointPose = pose.Root or EMPTY
+		pose.Root = {
+			pitch = rootJ.pitch,
+			yaw = rootJ.yaw,
+			roll = rootJ.roll,
+			offset = (rootJ.offset or Vector3.zero) + Vector3.yAxis * diveLift(st, isLocal),
+		}
+		return "Force:DiveContact", { pose = pose, w = 1 }, false
+	end
+	local forced = editor or studioAttr(st, "NetAnimForce")
 	if forced == "SpikeCharge" then
-		local c = studioAttr(st, "NetAnimForceCharge")
+		local c = if editor then nil else studioAttr(st, "NetAnimForceCharge")
 		local k = if type(c) == "number" then math.clamp(c, 0, 1) else 1
 		return "Force:SpikeCharge",
 			{ pose = PoseMath.spikeChargePose(POSES.Airborne, POSES.SpikeCocked, k, SPIKE_SLERP), w = 1 },
@@ -1085,6 +1103,14 @@ local function stepCharacter(st: CharState, isLocal: boolean, now: number, dt: n
 			diveShot.def.Duration, -- = the total newDiveShot built the keys from
 			ANIM.DivePhases,
 			diveShot.mirror == true
+		)
+	elseif name == "Force:DiveContact" and isLocal and editorPose == "DiveContact" then
+		-- T-111 part 2b: the editor's Contact key gets the kick-hip exception the real dive has at that moment
+		kickHip = PoseMath.diveKickHip(
+			ANIM.DivePhases.Contact,
+			Tune.get("Dive.Duration") + Tune.get("Dive.Recovery"),
+			ANIM.DivePhases,
+			false
 		)
 	elseif isStudio and harnessDive and (harnessDive.name == "Dive" or harnessDive.name == "DiveLeft") then
 		kickHip = PoseMath.diveKickHip(
@@ -1628,6 +1654,18 @@ function BodyAnimator:ReplayJoints(i: number): { [string]: CFrame }?
 		out[name] = joint.Transform
 	end
 	return out
+end
+
+-- T-111 part 2b: hold the local character in `name` (a Config.Anim.Poses name, or "SpikeCharge" = the full cocking
+-- blend) while the hitbox editor shows a box; nil returns to the normal hold. "DiveContact" adds the dive's HipHeight
+-- lift (the editor lowers the anchored root by the same amount). Returns the pose now held.
+function BodyAnimator:SetEditorPose(name: string?): string?
+	editorPose = if name ~= nil and (name == "SpikeCharge" or POSES[name] ~= nil) then name else nil
+	return editorPose
+end
+
+function BodyAnimator:GetEditorPose(): string?
+	return editorPose
 end
 
 function BodyAnimator:Init() end

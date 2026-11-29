@@ -19,7 +19,16 @@
 --   Net.TuneRequest through the existing tune path, so the server stays the authority and every client and bot sees
 --   it live; rows refresh on Tune.Changed. "Reset box" resets that box's changed paths; Export shows / prints the
 --   Hitboxes lines of Tune.exportLines (the text for tools/tune_apply).
--- * Not yet (part 2b, after C's pure HitboxEdit): drag handles, the per-move pose, the apex preview, Box / Sphere.
+-- * Part 2b: drag handles on the selected box (Roblox Handles on a local, invisible adornee part placed exactly on
+--   TouchMath's box). "Handles: Resize" = the six faces (HitboxEdit.faceDrag; the Spike sphere's six all drag the one
+--   radius); "Handles: Move" = the centre along X / Y / Z (HitboxEdit.moveDrag; the adornee is the yaw frame, so the
+--   tilted Receive box moves along flat axes). A drag is a HitboxEdit session from the box at MouseButton1Down; its
+--   snapped changes go out as one Net.TuneRequest per changed path at most every FLUSH s (the server allows 20 / s), and
+--   the next drag starts from the values just sent even before the server's echo. The number boxes are the rows above.
+--   Selecting a box holds the character in that move's pose (HitboxEditorModel.poseFor -> BodyAnimator:SetEditorPose);
+--   Dive also lowers the anchored root by the dive's HipHeight drop (HitboxEditorModel.rootRise). Block / Spike have
+--   "Apex preview" (root raised by the max-jump apex rise). Exit puts the root back where it stood.
+-- * Not yet (after C's part 1b): the Box / Sphere toggle.
 --
 -- Debug bridge (Studio only): ReplicatedStorage.NetDebugClient.HitboxEditorDebug BindableFunction (command, a, b):
 --   ("toggle") / ("escape") -> open (as the harness: works under the input lock); ("open") -> open;
@@ -27,6 +36,9 @@
 --   ("resetBox") -> number of requests sent; ("export") -> the export text; ("state") -> { open, selected, anchored,
 --   controlsBlocked = not PlayerModule enabled?, external = camera handed off, focus };
 --   ("drawn", kind) -> { cframe, size } of the local drawn part; ("box", kind) -> { cframe, size } from TouchMath.
+--   Part 2b: ("mode", "Resize" | "Move") -> mode; ("apex", bool) -> apex on; ("drag", normalId, distance) -> runs the
+--   handles' own begin / drag / release path at once and sends its changes now (returns them as { path, value });
+--   ("pose") -> { pose, rise, rootY, baseY }; ("adornee") -> { cframe, size, style, visible }.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -35,13 +47,16 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local HitboxEdit = require(ReplicatedStorage.Shared.HitboxEdit)
 local HitboxEditorModel = require(ReplicatedStorage.Shared.HitboxEditorModel)
 local Net = require(ReplicatedStorage.Shared.Net)
 local PlaceOwner = require(ReplicatedStorage.Shared.PlaceOwner)
 local ReplayCam = require(ReplicatedStorage.Shared.ReplayCam)
 local TouchMath = require(ReplicatedStorage.Shared.TouchMath)
 local Tune = require(ReplicatedStorage.Shared.Tune)
+local BodyAnimator = require(script.Parent.BodyAnimator)
 local CameraController = require(script.Parent.CameraController)
+local CharacterController = require(script.Parent.CharacterController)
 local HitboxVisualizer = require(script.Parent.HitboxVisualizer)
 local InputController = require(script.Parent.InputController)
 local ReplayController = require(script.Parent.ReplayController)
@@ -61,13 +76,27 @@ local SELECTED_BACK = Color3.fromRGB(70, 110, 170)
 local TEXT = Color3.fromRGB(235, 235, 235)
 local DIM = Color3.fromRGB(170, 170, 170)
 local CAM_SPEED = 12 -- studs/s; slower than the replay's FreeCamSpeed, the editor works up close
+local RESIZE_COLOR = Color3.fromRGB(255, 170, 40)
+local MOVE_COLOR = Color3.fromRGB(60, 160, 255)
+local FLUSH = 0.2 -- s between a drag's TuneRequest batches: <= 3 paths each, under TuneService's 20 / s
+local EXPECT_FOR = 1 -- s a sent value is trusted over Tune while the server's echo is on its way
 
 local player = Players.LocalPlayer
 local allowed = false
 local open = false
 local selected = "Receive"
 local cam: ReplayCam.Cam? = nil
-local saved: { root: BasePart, anchored: boolean }? = nil
+local saved: { root: BasePart, anchored: boolean, cframe: CFrame }? = nil
+local mode: HitboxEdit.Mode = "Resize"
+local apex = false
+local adornee: Part? = nil
+local handles: Handles? = nil
+local session: HitboxEdit.Session? = nil
+local released = false -- the session's mouse button is up; it ends once its last changes are sent
+local lastFlush = -math.huge
+local expected: { [string]: { v: number, at: number } } = {}
+local modeButton: TextButton? = nil
+local apexButton: TextButton? = nil
 local injecting = false -- the debug bridge's toggle / escape (counts as the harness under the input lock)
 
 local gui: ScreenGui? = nil
@@ -144,6 +173,18 @@ local function refresh()
 	end
 	for name, b in selectButtons do
 		b.BackgroundColor3 = if name == selected then SELECTED_BACK else HEADER_BACK
+	end
+	if modeButton then
+		modeButton.Text = `Handles: {mode}`
+		modeButton.BackgroundColor3 = if mode == "Resize"
+			then RESIZE_COLOR:Lerp(BACK, 0.5)
+			else MOVE_COLOR:Lerp(BACK, 0.5)
+	end
+	if apexButton then
+		local can = HitboxEditorModel.apexAllowed(selected)
+		apexButton.Text = if can then `Apex preview: {if apex then "on" else "off"}` else "Apex preview: -"
+		apexButton.TextColor3 = if can then TEXT else DIM
+		apexButton.BackgroundColor3 = if apex then SELECTED_BACK else HEADER_BACK
 	end
 	local box = exportBox
 	if box and box.Visible then
@@ -235,8 +276,13 @@ local function selectBox(name: string): boolean
 		return false
 	end
 	selected = name
+	if not HitboxEditorModel.apexAllowed(name) then
+		apex = false
+	end
+	session = nil
 	if open then
 		HitboxVisualizer:SetEditorFocus(selected)
+		BodyAnimator:SetEditorPose(HitboxEditorModel.poseFor(selected))
 	end
 	if rowsFrame then
 		rebuildRows()
@@ -259,6 +305,160 @@ local function showExport(): string
 	box.Text = text
 	box.Visible = true
 	return text
+end
+
+-- The value the next drag starts from: what we just sent, until the server's echo has had time to land.
+local function startValue(path: string): number
+	local e = expected[path]
+	if e and os.clock() - e.at < EXPECT_FOR then
+		return e.v
+	end
+	return Tune.get(path)
+end
+
+local function rise(): number
+	local standing = CharacterController:GetStandingHipHeight() or 0
+	return HitboxEditorModel.rootRise(selected, apex, {
+		standingHip = standing,
+		diveScale = Config.Anim.DiveHipHeightScale,
+		maxHeight = Tune.get("Jump.MaxHeight"),
+		runMaxHeight = Tune.get("Jump.RunMaxHeight"),
+	})
+end
+
+-- Where the handles sit: TouchMath's own box (Resize), or the same centre in the yaw frame (Move, so the tilted Receive
+-- box's handles point along the axes moveDrag uses). The Spike sphere is oriented by the facing for the same reason.
+local function handleFrame(root: CFrame): (CFrame, Vector3)
+	local facing = TouchMath.flatUnit(root.LookVector) or Vector3.xAxis
+	local cf: CFrame, size: Vector3
+	if selected == "Receive" then
+		cf, size = TouchMath.receiveBox(root, 1)
+	elseif selected == "Set" then
+		cf, size = TouchMath.setBox(root, 1)
+	elseif selected == "Block" then
+		cf, size = TouchMath.blockBox(root, 1, 0)
+	elseif selected == "Dive" then
+		cf, size = TouchMath.diveBox(root, 1)
+	else
+		local centre, radius = TouchMath.spikeHand(root, 1)
+		cf, size = CFrame.new(centre, centre + facing), Vector3.one * (2 * radius)
+	end
+	if mode == "Move" then
+		cf = CFrame.new(cf.Position, cf.Position + facing)
+	end
+	return cf, size
+end
+
+local function sendChanges(changes: { HitboxEdit.Change })
+	local now = os.clock()
+	for _, ch in changes do
+		expected[ch.path] = { v = ch.value, at = now }
+		request({ path = ch.path, value = ch.value })
+	end
+end
+
+local function flush(force: boolean?)
+	local s = session
+	if not s then
+		return
+	end
+	local now = os.clock()
+	if force or now - lastFlush >= FLUSH then
+		local changes = HitboxEdit.take(s)
+		if #changes > 0 then
+			sendChanges(changes)
+			lastFlush = now
+		end
+		if released then
+			session = nil
+		end
+	end
+end
+
+local function dragBegin(normalId: string)
+	if not open then
+		return
+	end
+	session = HitboxEdit.begin(mode, normalId, HitboxEdit.read(selected, startValue))
+	released = false
+end
+
+local function dragMove(distance: number)
+	local s = session
+	if s and not released then
+		HitboxEdit.update(s, distance)
+	end
+end
+
+local function dragRelease()
+	released = true -- the next flush sends what's left and ends the session
+end
+
+local function setMode(m: HitboxEdit.Mode)
+	mode = m
+	session = nil
+	local h = handles
+	if h then
+		h.Style = if m == "Resize" then Enum.HandlesStyle.Resize else Enum.HandlesStyle.Movement
+		h.Color3 = if m == "Resize" then RESIZE_COLOR else MOVE_COLOR
+	end
+	refresh()
+end
+
+local function setApex(on: boolean)
+	apex = on and HitboxEditorModel.apexAllowed(selected)
+	refresh()
+end
+
+-- Every frame while open: keep the root anchored at its preview height and the handles on the box; send due changes.
+local function editorStep()
+	local s = saved
+	if s and s.root.Parent then
+		if not s.root.Anchored then
+			s.root.Anchored = true -- a freeze end (FreezeController) un-anchors the root; the editor keeps it put
+		end
+		local want = s.cframe + Vector3.yAxis * rise()
+		if s.root.CFrame ~= want then
+			s.root.CFrame = want
+		end
+		local a = adornee
+		if a then
+			local cf, size = handleFrame(want)
+			a.CFrame = cf
+			a.Size = size
+		end
+	end
+	flush()
+end
+
+local function buildHandles(screen: ScreenGui)
+	local a = Instance.new("Part")
+	a.Name = "NetHitboxEditorAdornee"
+	a.Anchored = true
+	a.CanCollide = false
+	a.CanQuery = false
+	a.CanTouch = false
+	a.CastShadow = false
+	a.Transparency = 1
+	a.Size = Vector3.one
+	a.Parent = Workspace.CurrentCamera -- local only, out of the world tree
+	adornee = a
+	local h = Instance.new("Handles")
+	h.Name = "NetHitboxEditorHandles"
+	h.Adornee = a
+	h.Visible = false
+	h.MouseButton1Down:Connect(function(face: Enum.NormalId)
+		dragBegin(face.Name)
+	end)
+	h.MouseDrag:Connect(function(_face: Enum.NormalId, distance: number)
+		dragMove(distance)
+	end)
+	h.MouseButton1Up:Connect(function()
+		dragRelease()
+	end)
+	h.Parent = screen.Parent -- PlayerGui: a 3D handle adornment, shown while the editor is open
+	handles = h
+	setMode(mode)
 end
 
 local function build(): ScreenGui
@@ -306,6 +506,21 @@ local function build(): ScreenGui
 		end)
 		selectButtons[name].LayoutOrder = 2 + i
 	end
+	local tools = make("Frame", {
+		Size = UDim2.new(1, 0, 0, ROW + 2),
+		BackgroundTransparency = 1,
+		LayoutOrder = 15,
+	}, root) :: Frame
+	local mb = button("Handles: Resize", UDim2.new(0.5, -2, 1, -2), tools, function()
+		setMode(if mode == "Resize" then "Move" else "Resize")
+	end)
+	mb.Position = UDim2.fromOffset(0, 1)
+	modeButton = mb
+	local ab = button("Apex preview: off", UDim2.new(0.5, -2, 1, -2), tools, function()
+		setApex(not apex)
+	end)
+	ab.Position = UDim2.new(0.5, 2, 0, 1)
+	apexButton = ab
 	local list = make("Frame", {
 		Size = UDim2.fromScale(1, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
@@ -344,6 +559,7 @@ local function build(): ScreenGui
 		Visible = false,
 	}, screen) :: TextBox
 	rebuildRows()
+	buildHandles(screen)
 	return screen
 end
 
@@ -352,10 +568,7 @@ local function cameraStep(camera: Camera, dt: number)
 	if not c then
 		return
 	end
-	local s = saved
-	if s and s.root.Parent and not s.root.Anchored then
-		s.root.Anchored = true -- a freeze end (FreezeController) un-anchors the root; the editor keeps it put
-	end
+	editorStep()
 	local realInput = not InputController:IsInputLocked() and UserInputService:GetFocusedTextBox() == nil
 	local looking = realInput and UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2)
 	UserInputService.MouseBehavior = if looking
@@ -393,7 +606,7 @@ local function enter()
 		return
 	end
 	gui = gui or build()
-	saved = { root = root, anchored = root.Anchored }
+	saved = { root = root, anchored = root.Anchored, cframe = root.CFrame }
 	root.AssemblyLinearVelocity = Vector3.zero
 	root.AssemblyAngularVelocity = Vector3.zero
 	root.Anchored = true
@@ -402,8 +615,12 @@ local function enter()
 	cam = HitboxEditorModel.cameraStart(root.CFrame, CAM_SPEED)
 	CameraController:SetExternal(cameraStep)
 	HitboxVisualizer:SetEditorFocus(selected)
+	BodyAnimator:SetEditorPose(HitboxEditorModel.poseFor(selected))
 	open = true
 	(gui :: ScreenGui).Enabled = true
+	if handles then
+		(handles :: Handles).Visible = true
+	end
 	refresh()
 	print(`[NET] Hitbox editor open ({selected})`)
 end
@@ -412,8 +629,15 @@ local function exit(why: string)
 	open = false
 	local s = saved
 	saved = nil
+	flush(true) -- a drag still in flight sends its last values
+	session = nil
 	if s and s.root.Parent then
+		s.root.CFrame = s.cframe
 		s.root.Anchored = s.anchored
+	end
+	BodyAnimator:SetEditorPose(nil)
+	if handles then
+		(handles :: Handles).Visible = false
 	end
 	CameraController:SetExternal(nil)
 	UserInputService.MouseBehavior = Enum.MouseBehavior.Default
@@ -495,6 +719,39 @@ local function bridge()
 				menuOpen = InputController:IsMenuOpen(),
 				mouseBehavior = UserInputService.MouseBehavior.Name,
 			}
+		elseif command == "mode" and (a == "Resize" or a == "Move") then
+			setMode(a :: HitboxEdit.Mode)
+			return mode
+		elseif command == "apex" and type(a) == "boolean" then
+			setApex(a)
+			return apex
+		elseif command == "drag" and type(a) == "string" and type(b) == "number" then
+			dragBegin(a)
+			local s = session
+			if not s then
+				return nil
+			end
+			dragMove(b)
+			dragRelease()
+			local changes = HitboxEdit.take(s)
+			sendChanges(changes)
+			session = nil
+			return changes
+		elseif command == "pose" then
+			local sv = saved
+			return {
+				pose = HitboxEditorModel.poseFor(selected),
+				held = BodyAnimator:GetEditorPose(),
+				rise = rise(),
+				rootY = if sv and sv.root.Parent then sv.root.Position.Y else nil,
+				baseY = if sv then sv.cframe.Position.Y else nil,
+			}
+		elseif command == "adornee" then
+			local ad, h = adornee, handles
+			if not ad or not h then
+				return nil
+			end
+			return { cframe = ad.CFrame, size = ad.Size, style = h.Style.Name, visible = h.Visible }
 		elseif (command == "drawn" or command == "box") and type(a) == "string" then
 			local _, root = aliveRoot()
 			if not root then
@@ -524,7 +781,7 @@ local function bridge()
 			return { cframe = cf, size = size }
 		end
 		error(
-			'HitboxEditorDebug("toggle" | "escape" | "open" | "select", name | "set", path, v | "reset", path | "resetBox" | "export" | "state" | "drawn" | "box", kind)'
+			'HitboxEditorDebug("toggle" | "escape" | "open" | "select", name | "set", path, v | "reset", path | "resetBox" | "export" | "state" | "drawn" | "box", kind | "mode", m | "apex", on | "drag", face, d | "pose" | "adornee")'
 		)
 	end
 	fn.Parent = folder

@@ -296,4 +296,69 @@ return function(test)
 			Tune.resetAll()
 		end
 	)
+	test(
+		"drag session: absolute-from-start updates, only changed snapped values pending, take marks them sent",
+		function()
+			Tune.resetAll()
+			local start = HitboxEdit.read("Set")
+			local s = HitboxEdit.begin("Resize", "Right", start) :: HitboxEdit.Session
+			expect.truthy(s, "session")
+			HitboxEdit.update(s, 1)
+			local first = HitboxEdit.take(s)
+			expect.equal(#first, 2, "width + side")
+			expect.equal(first[1].path, "Set.BoxSize.Width")
+			expect.near(first[1].value, start.values["Set.BoxSize.Width"] + 1, 1e-9, "width +1")
+			expect.equal(first[2].path, "Set.BoxSide")
+			expect.near(first[2].value, start.values["Set.BoxSide"] + 0.5, 1e-9, "centre +0.5")
+			-- the same distance again (Handles report from the drag start): nothing new, never stacked
+			HitboxEdit.update(s, 1)
+			expect.equal(#HitboxEdit.take(s), 0, "no repeat")
+			-- a sub-step wiggle snaps to the same value: nothing to send
+			HitboxEdit.update(s, 1.04)
+			expect.equal(#HitboxEdit.take(s), 0, "same snapped value")
+			-- back to 0: the start values go out again
+			HitboxEdit.update(s, 0)
+			local back = HitboxEdit.take(s)
+			expect.equal(#back, 2, "both back")
+			expect.equal(back[1].value, start.values["Set.BoxSize.Width"])
+			expect.equal(back[2].value, start.values["Set.BoxSide"])
+			expect.equal(#HitboxEdit.take(s), 0, "take empties pending")
+		end
+	)
+
+	test(
+		"drag session: Move along a face normal (Left / Bottom = the other way), Dive's BoxDown sign, sphere resize",
+		function()
+			Tune.resetAll()
+			local set = HitboxEdit.read("Set")
+			local m = HitboxEdit.begin("Move", "Left", set) :: HitboxEdit.Session
+			HitboxEdit.update(m, 0.5)
+			local mc = HitboxEdit.take(m)
+			expect.equal(#mc, 1, "move changes one key")
+			expect.equal(mc[1].path, "Set.BoxSide")
+			expect.near(
+				mc[1].value,
+				set.values["Set.BoxSide"] - 0.5,
+				1e-9,
+				"Left handle moves the centre left"
+			)
+			local dive = HitboxEdit.read("Dive")
+			local d = HitboxEdit.begin("Move", "Top", dive) :: HitboxEdit.Session
+			HitboxEdit.update(d, 0.25)
+			local dc = HitboxEdit.take(d)
+			expect.equal(dc[1].path, "Dive.BoxDown")
+			expect.near(dc[1].value, dive.values["Dive.BoxDown"] - 0.25, 1e-9, "up = less BoxDown")
+			local spike = HitboxEdit.read("Spike")
+			for _, f in { "Right", "Left", "Top", "Bottom", "Front", "Back" } do
+				local sp = HitboxEdit.begin("Resize", f, spike) :: HitboxEdit.Session
+				HitboxEdit.update(sp, 0.3)
+				local sc = HitboxEdit.take(sp)
+				expect.equal(#sc, 1, `{f}: radius only`)
+				expect.equal(sc[1].path, "Spike.HitboxRadius")
+				expect.near(sc[1].value, spike.values["Spike.HitboxRadius"] + 0.3, 1e-9, `{f}: radius +0.3`)
+			end
+			expect.equal(HitboxEdit.begin("Resize", "Nope", set), nil, "unknown face")
+			expect.equal(HitboxEdit.begin("Spin" :: any, "Top", set), nil, "unknown mode")
+		end
+	)
 end
