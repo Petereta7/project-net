@@ -8145,3 +8145,36 @@ The pancake dive from the human's clip (§10.7c), offline. Gameplay is unchanged
 - **Studio (lane A, owed):** Bots6 spectate, 20 attacks. Hitters back off, run in, take off running and stop within ~2.5 studs. No net
   faults. One pre-dive into the net stops at the net with no `Dive` / touch rejection. A capture.
 - **Claim released.** Next for B: T-104 part 2 (running blocks + a charging bot may move), unless Q-034 says otherwise.
+
+### T-108 part 1 — DONE @ 1d4119b (Coder C)
+- **Scope of this part:** the pure pieces the rest of T-108 builds on. Drills (2), CRN streams (3), `tools/bot_tune.luau` (4), the league (5) and the pilot Pass (6) come in later parts. Nothing in BotBrain / BotTeam / BotDriver / MatchSim / BotService changed.
+- **`Tune.withOverrides(map, fn, ...)`** (src/shared/Tune.luau) is the scoped per-team hook:
+  - Inside fn, `Tune.get` returns the layer's value first, then the live overrides, then Config. Nested calls stack (inner wins). The layer is popped even if fn errors, and the error is re-raised. It returns fn's results.
+  - The map is **validated, not clamped**. An unlisted path, a non-finite or non-number value, a value outside the TuneList range, or a TuneList pair out of order all error.
+  - It doesn't fire Changed, and snapshot / export never see it. The layer is module-wide, so fn must not yield (MatchSim's per-frame team calls don't).
+  - Cost outside a call: one nil check per `Tune.get`.
+  - **Note for B:** the next part wraps MatchSim's per-team planner / driver calls in it. Only the call sites change, not their logic. I'll list the touched lines then.
+- **`tests/BotParams.luau`:** the tunable list = TuneList's "Bots" group, with each TuneList range and the Config default.
+  - **Excluded as not brain skill:** VirtualLatency (R-044 fairness), Difficulty / PracticeDifficulty (the level knob), AirAccel / AirInputDelay (measured player physics, T-104 part 0), ServeDelay (match pace). **Architect:** say if any of these should be tunable.
+  - The step-1 integer switches (ReadMatch, PartialBlock, RunAttack, ReadRun) are `discrete`.
+  - `validate` refuses an unknown or excluded path, non-finite values, out of range, a fractional switch, and pairs out of order (TuneList.Pairs + StillpointThinkMin ≤ Max).
+  - `toUnit` / `fromUnit` map to and from [0, 1]^n for the optimiser. `fromUnit` clamps, rounds the switches and re-orders pairs, so it always returns a valid set.
+  - `encode` gives an exact sorted `%.17g` string, the run hash's input.
+- **`tests/Cmaes.luau`:** a pure, seeded CMA-ES (Hansen's tutorial (μ/μ_w, λ), full covariance, Jacobi eigen) over the unit box.
+  - Samples outside the box are mirrored back in, and the update uses the mirrored point. σ is capped at 1. The rng is one Park–Miller integer, and ties sort in ask order.
+  - `toData` / `fromData` save every number as an exact `%.17g` string. A plain JSON round-trip drifted in the last bit (the first resume row failed that way), so a resumed run now equals the uninterrupted run bit for bit.
+- **Rows:**
+  - Cmaes.spec (8): the 5-D sphere reaches 1e-4 per coordinate; the rotated 4-D ellipsoid with condition 1e4 reaches 1e-3; the optimum on the box wall (1, 0, 0.5); every asked point stays in the box; same seed = same state, another seed differs; resume from JSON at gen 17 of 40 = uninterrupted; tell refuses a wrong count and NaN; mirror plus the eigen rebuild.
+  - BotParams.spec (6): the list / defaults / exclusions, discrete flags, accept, refusal (10 cases), unit round-trip / clamp / round / pair, exact encode.
+  - Tune.spec +4: layer over the live override and fn results; nesting; popped on error; refusals and no Changed.
+- **Mutations:**
+  - No range check in `BotParams.validate` → the refusal row fails.
+  - No range check in `withOverrides` → its refusal row fails.
+  - Not popping the layer → 3 withOverrides rows fail.
+- **Checks @ 1d4119b:**
+  - `stylua --check src tests` ✅
+  - selene `0 errors / 0 warnings / 0 parse errors` ✅
+  - `tools/analyze.sh` exit 0 ✅ (only the existing PlaceOwner deprecation note)
+  - rojo build ✅
+  - Full `lune run tests/run`: **1072 / 1072** (479.5 s) ✅
+- Studio: none (offline). Claim released. **Next for C:** T-108 part 2 (CRN streams in MatchSim + the per-team `withOverrides` call sites; I'll ask B first if a planner line needs more than a wrapper), then drills.
