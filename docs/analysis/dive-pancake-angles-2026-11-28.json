@@ -1,0 +1,2298 @@
+{
+"what": "Per-frame joint angles (degrees) measured from the human's pancake-dive clip with MediaPipe Pose (model_complexity 1), side view, 30 fps. Derived numbers only; the clip itself is not in the repo. Conventions: docs/ANIMATION_RESEARCH.md \u00a710.7c (pitch = trunk image pitch, uncorrected for the -18.5\u00b0 perspective offset; hip / shoulder = signed angle from the trunk-down line, + = front; knee / elbow = flexion). L / R are the estimator's labels and may swap for single frames.",
+"fps": 30,
+"segments": {
+"step4": [
+{
+"t": 4.433,
+"pitch": 15,
+"hipL": -13,
+"kneeL": 32,
+"hipR": -16,
+"kneeR": 15,
+"shoL": 6,
+"elbL": 68,
+"shoR": 126,
+"elbR": 9,
+"visKnee": [
+0.98,
+0.72
+]
+},
+{
+"t": 4.467,
+"pitch": 13,
+"hipL": -16,
+"kneeL": 32,
+"hipR": -20,
+"kneeR": 10,
+"shoL": -1,
+"elbL": 73,
+"shoR": 131,
+"elbR": 8,
+"visKnee": [
+0.98,
+0.72
+]
+},
+{
+"t": 4.5,
+"pitch": 10,
+"hipL": -13,
+"kneeL": 42,
+"hipR": -20,
+"kneeR": 19,
+"shoL": -7,
+"elbL": 71,
+"shoR": 139,
+"elbR": 8,
+"visKnee": [
+0.98,
+0.74
+]
+},
+{
+"t": 4.533,
+"pitch": 6,
+"hipL": -10,
+"kneeL": 49,
+"hipR": -16,
+"kneeR": 30,
+"shoL": -11,
+"elbL": 66,
+"shoR": 146,
+"elbR": 8,
+"visKnee": [
+0.98,
+0.75
+]
+},
+{
+"t": 4.567,
+"pitch": 3,
+"hipL": -10,
+"kneeL": 55,
+"hipR": -15,
+"kneeR": 34,
+"shoL": -16,
+"elbL": 64,
+"shoR": 152,
+"elbR": 4,
+"visKnee": [
+0.98,
+0.74
+]
+},
+{
+"t": 4.633,
+"pitch": 33,
+"hipL": 50,
+"kneeL": 58,
+"hipR": 79,
+"kneeR": 66,
+"shoL": 19,
+"elbL": 42,
+"shoR": 75,
+"elbR": 19,
+"visKnee": [
+0.98,
+0.76
+]
+},
+{
+"t": 4.667,
+"pitch": 32,
+"hipL": 60,
+"kneeL": 68,
+"hipR": 69,
+"kneeR": 63,
+"shoL": 3,
+"elbL": 35,
+"shoR": 75,
+"elbR": 20,
+"visKnee": [
+0.99,
+0.77
+]
+},
+{
+"t": 4.7,
+"pitch": 31,
+"hipL": 76,
+"kneeL": 82,
+"hipR": 64,
+"kneeR": 61,
+"shoL": -11,
+"elbL": 39,
+"shoR": 75,
+"elbR": 18,
+"visKnee": [
+0.99,
+0.78
+]
+},
+{
+"t": 4.733,
+"pitch": 28,
+"hipL": 83,
+"kneeL": 77,
+"hipR": 71,
+"kneeR": 67,
+"shoL": -16,
+"elbL": 31,
+"shoR": 81,
+"elbR": 15,
+"visKnee": [
+0.98,
+0.79
+]
+},
+{
+"t": 4.767,
+"pitch": 21,
+"hipL": 110,
+"kneeL": 88,
+"hipR": 62,
+"kneeR": 54,
+"shoL": -23,
+"elbL": 38,
+"shoR": 87,
+"elbR": 12,
+"visKnee": [
+0.99,
+0.8
+]
+},
+{
+"t": 4.8,
+"pitch": 19,
+"hipL": 120,
+"kneeL": 68,
+"hipR": 42,
+"kneeR": 19,
+"shoL": -23,
+"elbL": 50,
+"shoR": 90,
+"elbR": 4,
+"visKnee": [
+0.98,
+0.81
+]
+},
+{
+"t": 4.833,
+"pitch": 13,
+"hipL": 57,
+"kneeL": 21,
+"hipR": 98,
+"kneeR": 33,
+"shoL": 0,
+"elbL": 39,
+"shoR": 94,
+"elbR": 2,
+"visKnee": [
+0.99,
+0.82
+]
+},
+{
+"t": 4.867,
+"pitch": 7,
+"hipL": 91,
+"kneeL": 21,
+"hipR": 54,
+"kneeR": 21,
+"shoL": 49,
+"elbL": 16,
+"shoR": 105,
+"elbR": 3,
+"visKnee": [
+0.98,
+0.83
+]
+},
+{
+"t": 4.9,
+"pitch": 2,
+"hipL": 70,
+"kneeL": 29,
+"hipR": 84,
+"kneeR": 41,
+"shoL": 70,
+"elbL": 5,
+"shoR": 109,
+"elbR": 2,
+"visKnee": [
+0.98,
+0.84
+]
+},
+{
+"t": 4.933,
+"pitch": -1,
+"hipL": 121,
+"kneeL": 77,
+"hipR": 16,
+"kneeR": 12,
+"shoL": 88,
+"elbL": 31,
+"shoR": 127,
+"elbR": 8,
+"visKnee": [
+0.98,
+0.85
+]
+},
+{
+"t": 4.967,
+"pitch": -6,
+"hipL": 112,
+"kneeL": 66,
+"hipR": 22,
+"kneeR": 31,
+"shoL": 106,
+"elbL": 31,
+"shoR": 114,
+"elbR": 7,
+"visKnee": [
+0.98,
+0.84
+]
+},
+{
+"t": 5.0,
+"pitch": -13,
+"hipL": 100,
+"kneeL": 47,
+"hipR": 0,
+"kneeR": 15,
+"shoL": 120,
+"elbL": 27,
+"shoR": 119,
+"elbR": 17,
+"visKnee": [
+0.98,
+0.84
+]
+},
+{
+"t": 5.033,
+"pitch": -17,
+"hipL": 85,
+"kneeL": 28,
+"hipR": 24,
+"kneeR": 26,
+"shoL": 127,
+"elbL": 19,
+"shoR": 126,
+"elbR": 14,
+"visKnee": [
+0.98,
+0.82
+]
+},
+{
+"t": 5.067,
+"pitch": -22,
+"hipL": 75,
+"kneeL": 11,
+"hipR": -8,
+"kneeR": 20,
+"shoL": 132,
+"elbL": 20,
+"shoR": 148,
+"elbR": 4,
+"visKnee": [
+0.98,
+0.83
+]
+},
+{
+"t": 5.1,
+"pitch": -24,
+"hipL": 74,
+"kneeL": 10,
+"hipR": -7,
+"kneeR": 19,
+"shoL": 132,
+"elbL": 23,
+"shoR": 123,
+"elbR": 37,
+"visKnee": [
+0.98,
+0.84
+]
+},
+{
+"t": 5.133,
+"pitch": -26,
+"hipL": 75,
+"kneeL": 9,
+"hipR": -5,
+"kneeR": 21,
+"shoL": 140,
+"elbL": 16,
+"shoR": 161,
+"elbR": 15,
+"visKnee": [
+0.99,
+0.86
+]
+},
+{
+"t": 5.167,
+"pitch": -27,
+"hipL": 73,
+"kneeL": 15,
+"hipR": -8,
+"kneeR": 16,
+"shoL": 139,
+"elbL": 19,
+"shoR": 160,
+"elbR": 14,
+"visKnee": [
+0.99,
+0.87
+]
+},
+{
+"t": 5.2,
+"pitch": -25,
+"hipL": 71,
+"kneeL": 19,
+"hipR": -12,
+"kneeR": 16,
+"shoL": 139,
+"elbL": 18,
+"shoR": 160,
+"elbR": 37,
+"visKnee": [
+0.99,
+0.88
+]
+},
+{
+"t": 5.233,
+"pitch": -27,
+"hipL": 70,
+"kneeL": 22,
+"hipR": -9,
+"kneeR": 20,
+"shoL": 137,
+"elbL": 19,
+"shoR": 139,
+"elbR": 51,
+"visKnee": [
+0.99,
+0.89
+]
+},
+{
+"t": 5.267,
+"pitch": -28,
+"hipL": 70,
+"kneeL": 26,
+"hipR": -11,
+"kneeR": 21,
+"shoL": 136,
+"elbL": 21,
+"shoR": 132,
+"elbR": 59,
+"visKnee": [
+0.99,
+0.9
+]
+},
+{
+"t": 5.3,
+"pitch": -27,
+"hipL": 68,
+"kneeL": 28,
+"hipR": -13,
+"kneeR": 21,
+"shoL": 133,
+"elbL": 23,
+"shoR": 157,
+"elbR": 27,
+"visKnee": [
+0.99,
+0.9
+]
+},
+{
+"t": 5.333,
+"pitch": -28,
+"hipL": 59,
+"kneeL": 16,
+"hipR": -16,
+"kneeR": 20,
+"shoL": 132,
+"elbL": 23,
+"shoR": 164,
+"elbR": 20,
+"visKnee": [
+0.99,
+0.9
+]
+},
+{
+"t": 5.367,
+"pitch": -29,
+"hipL": 59,
+"kneeL": 19,
+"hipR": -18,
+"kneeR": 16,
+"shoL": 131,
+"elbL": 21,
+"shoR": -180,
+"elbR": 3,
+"visKnee": [
+0.99,
+0.91
+]
+},
+{
+"t": 5.4,
+"pitch": -29,
+"hipL": 61,
+"kneeL": 26,
+"hipR": -19,
+"kneeR": 18,
+"shoL": 132,
+"elbL": 21,
+"shoR": 177,
+"elbR": 4,
+"visKnee": [
+0.99,
+0.91
+]
+},
+{
+"t": 5.433,
+"pitch": -30,
+"hipL": 61,
+"kneeL": 26,
+"hipR": -18,
+"kneeR": 20,
+"shoL": 137,
+"elbL": 17,
+"shoR": 174,
+"elbR": 9,
+"visKnee": [
+0.99,
+0.92
+]
+},
+{
+"t": 5.467,
+"pitch": -30,
+"hipL": 55,
+"kneeL": 23,
+"hipR": -22,
+"kneeR": 15,
+"shoL": 130,
+"elbL": 25,
+"shoR": 162,
+"elbR": 27,
+"visKnee": [
+0.99,
+0.92
+]
+},
+{
+"t": 5.5,
+"pitch": -31,
+"hipL": 53,
+"kneeL": 22,
+"hipR": -22,
+"kneeR": 15,
+"shoL": 127,
+"elbL": 29,
+"shoR": 167,
+"elbR": 21,
+"visKnee": [
+0.99,
+0.92
+]
+},
+{
+"t": 5.533,
+"pitch": -30,
+"hipL": 50,
+"kneeL": 23,
+"hipR": -26,
+"kneeR": 8,
+"shoL": 121,
+"elbL": 34,
+"shoR": 153,
+"elbR": 20,
+"visKnee": [
+0.99,
+0.92
+]
+},
+{
+"t": 5.567,
+"pitch": -30,
+"hipL": 42,
+"kneeL": 20,
+"hipR": -27,
+"kneeR": 6,
+"shoL": 116,
+"elbL": 39,
+"shoR": 160,
+"elbR": 15,
+"visKnee": [
+0.99,
+0.92
+]
+},
+{
+"t": 5.6,
+"pitch": -29,
+"hipL": 37,
+"kneeL": 18,
+"hipR": -32,
+"kneeR": 2,
+"shoL": 108,
+"elbL": 46,
+"shoR": 179,
+"elbR": 0,
+"visKnee": [
+0.99,
+0.91
+]
+},
+{
+"t": 5.633,
+"pitch": -28,
+"hipL": 33,
+"kneeL": 18,
+"hipR": -33,
+"kneeR": 3,
+"shoL": 100,
+"elbL": 53,
+"shoR": -177,
+"elbR": 9,
+"visKnee": [
+0.99,
+0.91
+]
+},
+{
+"t": 5.667,
+"pitch": -28,
+"hipL": 28,
+"kneeL": 15,
+"hipR": -34,
+"kneeR": 13,
+"shoL": 91,
+"elbL": 61,
+"shoR": -180,
+"elbR": 2,
+"visKnee": [
+0.99,
+0.91
+]
+},
+{
+"t": 5.7,
+"pitch": -28,
+"hipL": 28,
+"kneeL": 15,
+"hipR": -32,
+"kneeR": 11,
+"shoL": 87,
+"elbL": 64,
+"shoR": 176,
+"elbR": 7,
+"visKnee": [
+0.99,
+0.91
+]
+},
+{
+"t": 5.733,
+"pitch": -28,
+"hipL": 17,
+"kneeL": 2,
+"hipR": -34,
+"kneeR": 0,
+"shoL": 89,
+"elbL": 62,
+"shoR": 177,
+"elbR": 5,
+"visKnee": [
+0.99,
+0.91
+]
+},
+{
+"t": 5.767,
+"pitch": -26,
+"hipL": -41,
+"kneeL": 7,
+"hipR": 16,
+"kneeR": 7,
+"shoL": 74,
+"elbL": 73,
+"shoR": 174,
+"elbR": 12,
+"visKnee": [
+0.99,
+0.91
+]
+},
+{
+"t": 5.8,
+"pitch": -26,
+"hipL": 7,
+"kneeL": 55,
+"hipR": -22,
+"kneeR": 24,
+"shoL": 71,
+"elbL": 69,
+"shoR": -178,
+"elbR": 5,
+"visKnee": [
+0.99,
+0.9
+]
+},
+{
+"t": 5.833,
+"pitch": -25,
+"hipL": 16,
+"kneeL": 50,
+"hipR": -38,
+"kneeR": 22,
+"shoL": 72,
+"elbL": 67,
+"shoR": -176,
+"elbR": 11,
+"visKnee": [
+0.99,
+0.9
+]
+},
+{
+"t": 5.867,
+"pitch": -24,
+"hipL": 16,
+"kneeL": 46,
+"hipR": -41,
+"kneeR": 12,
+"shoL": 64,
+"elbL": 69,
+"shoR": -179,
+"elbR": 11,
+"visKnee": [
+1.0,
+0.9
+]
+},
+{
+"t": 5.9,
+"pitch": -25,
+"hipL": 15,
+"kneeL": 38,
+"hipR": -38,
+"kneeR": 13,
+"shoL": 59,
+"elbL": 73,
+"shoR": 179,
+"elbR": 10,
+"visKnee": [
+1.0,
+0.9
+]
+},
+{
+"t": 5.933,
+"pitch": -25,
+"hipL": 13,
+"kneeL": 36,
+"hipR": -40,
+"kneeR": 11,
+"shoL": 52,
+"elbL": 82,
+"shoR": 179,
+"elbR": 9,
+"visKnee": [
+1.0,
+0.9
+]
+},
+{
+"t": 5.967,
+"pitch": -22,
+"hipL": 8,
+"kneeL": 30,
+"hipR": -45,
+"kneeR": 9,
+"shoL": 45,
+"elbL": 79,
+"shoR": 163,
+"elbR": 17,
+"visKnee": [
+1.0,
+0.9
+]
+},
+{
+"t": 6.0,
+"pitch": -21,
+"hipL": 5,
+"kneeL": 23,
+"hipR": -48,
+"kneeR": 9,
+"shoL": 39,
+"elbL": 78,
+"shoR": 171,
+"elbR": 2,
+"visKnee": [
+1.0,
+0.89
+]
+},
+{
+"t": 6.033,
+"pitch": -20,
+"hipL": 3,
+"kneeL": 15,
+"hipR": -52,
+"kneeR": 8,
+"shoL": 164,
+"elbL": 14,
+"shoR": 51,
+"elbR": 68,
+"visKnee": [
+1.0,
+0.89
+]
+},
+{
+"t": 6.067,
+"pitch": -21,
+"hipL": 5,
+"kneeL": 20,
+"hipR": -56,
+"kneeR": 11,
+"shoL": 161,
+"elbL": 24,
+"shoR": 46,
+"elbR": 67,
+"visKnee": [
+1.0,
+0.89
+]
+},
+{
+"t": 6.1,
+"pitch": -20,
+"hipL": 2,
+"kneeL": 24,
+"hipR": -64,
+"kneeR": 5,
+"shoL": 108,
+"elbL": 66,
+"shoR": 34,
+"elbR": 152,
+"visKnee": [
+1.0,
+0.88
+]
+},
+{
+"t": 6.133,
+"pitch": -20,
+"hipL": 1,
+"kneeL": 25,
+"hipR": -74,
+"kneeR": 20,
+"shoL": 84,
+"elbL": 42,
+"shoR": 155,
+"elbR": 28,
+"visKnee": [
+1.0,
+0.88
+]
+},
+{
+"t": 6.167,
+"pitch": -21,
+"hipL": 4,
+"kneeL": 30,
+"hipR": -66,
+"kneeR": 6,
+"shoL": 43,
+"elbL": 7,
+"shoR": 158,
+"elbR": 29,
+"visKnee": [
+1.0,
+0.87
+]
+},
+{
+"t": 6.2,
+"pitch": -20,
+"hipL": 2,
+"kneeL": 28,
+"hipR": -74,
+"kneeR": 19,
+"shoL": 34,
+"elbL": 28,
+"shoR": 156,
+"elbR": 26,
+"visKnee": [
+1.0,
+0.88
+]
+},
+{
+"t": 6.233,
+"pitch": -19,
+"hipL": 1,
+"kneeL": 32,
+"hipR": -60,
+"kneeR": 5,
+"shoL": 25,
+"elbL": 43,
+"shoR": 163,
+"elbR": 13,
+"visKnee": [
+1.0,
+0.88
+]
+},
+{
+"t": 6.267,
+"pitch": -19,
+"hipL": -2,
+"kneeL": 30,
+"hipR": -58,
+"kneeR": 10,
+"shoL": 25,
+"elbL": 46,
+"shoR": 162,
+"elbR": 16,
+"visKnee": [
+1.0,
+0.88
+]
+},
+{
+"t": 6.3,
+"pitch": -18,
+"hipL": -5,
+"kneeL": 35,
+"hipR": -61,
+"kneeR": 16,
+"shoL": 12,
+"elbL": 61,
+"shoR": 161,
+"elbR": 17,
+"visKnee": [
+1.0,
+0.86
+]
+},
+{
+"t": 6.333,
+"pitch": -19,
+"hipL": -3,
+"kneeL": 39,
+"hipR": -58,
+"kneeR": 19,
+"shoL": 15,
+"elbL": 58,
+"shoR": 165,
+"elbR": 15,
+"visKnee": [
+1.0,
+0.86
+]
+},
+{
+"t": 6.367,
+"pitch": -19,
+"hipL": -5,
+"kneeL": 38,
+"hipR": -60,
+"kneeR": 21,
+"shoL": 6,
+"elbL": 64,
+"shoR": 172,
+"elbR": 6,
+"visKnee": [
+1.0,
+0.84
+]
+},
+{
+"t": 6.4,
+"pitch": -19,
+"hipL": -6,
+"kneeL": 44,
+"hipR": -56,
+"kneeR": 23,
+"shoL": 1,
+"elbL": 60,
+"shoR": 174,
+"elbR": 4,
+"visKnee": [
+1.0,
+0.82
+]
+},
+{
+"t": 6.433,
+"pitch": -19,
+"hipL": -6,
+"kneeL": 52,
+"hipR": -54,
+"kneeR": 30,
+"shoL": -3,
+"elbL": 58,
+"shoR": 175,
+"elbR": 4,
+"visKnee": [
+1.0,
+0.79
+]
+},
+{
+"t": 6.467,
+"pitch": -19,
+"hipL": -6,
+"kneeL": 52,
+"hipR": -60,
+"kneeR": 30,
+"shoL": -2,
+"elbL": 55,
+"shoR": 176,
+"elbR": 1,
+"visKnee": [
+1.0,
+0.76
+]
+},
+{
+"t": 6.5,
+"pitch": -19,
+"hipL": -3,
+"kneeL": 64,
+"hipR": -42,
+"kneeR": 39,
+"shoL": -4,
+"elbL": 41,
+"shoR": 166,
+"elbR": 92,
+"visKnee": [
+1.0,
+0.73
+]
+},
+{
+"t": 6.533,
+"pitch": -20,
+"hipL": -1,
+"kneeL": 65,
+"hipR": -56,
+"kneeR": 23,
+"shoL": 1,
+"elbL": 36,
+"shoR": 156,
+"elbR": 7,
+"visKnee": [
+1.0,
+0.7
+]
+},
+{
+"t": 6.567,
+"pitch": -20,
+"hipL": -6,
+"kneeL": 64,
+"hipR": -57,
+"kneeR": 25,
+"shoL": 2,
+"elbL": 28,
+"shoR": 177,
+"elbR": 47,
+"visKnee": [
+1.0,
+0.66
+]
+},
+{
+"t": 6.633,
+"pitch": 68,
+"hipL": 0,
+"kneeL": 10,
+"hipR": 47,
+"kneeR": 36,
+"shoL": -25,
+"elbL": 46,
+"shoR": 39,
+"elbR": 14,
+"visKnee": [
+1.0,
+0.7
+]
+},
+{
+"t": 6.667,
+"pitch": 68,
+"hipL": 0,
+"kneeL": 10,
+"hipR": 48,
+"kneeR": 37,
+"shoL": -24,
+"elbL": 45,
+"shoR": 39,
+"elbR": 14,
+"visKnee": [
+1.0,
+0.73
+]
+},
+{
+"t": 6.7,
+"pitch": 68,
+"hipL": 0,
+"kneeL": 9,
+"hipR": 49,
+"kneeR": 37,
+"shoL": -24,
+"elbL": 44,
+"shoR": 39,
+"elbR": 14,
+"visKnee": [
+0.99,
+0.75
+]
+},
+{
+"t": 6.733,
+"pitch": 68,
+"hipL": 1,
+"kneeL": 9,
+"hipR": 50,
+"kneeR": 37,
+"shoL": -24,
+"elbL": 44,
+"shoR": 39,
+"elbR": 14,
+"visKnee": [
+0.99,
+0.78
+]
+},
+{
+"t": 6.767,
+"pitch": 68,
+"hipL": 1,
+"kneeL": 9,
+"hipR": 50,
+"kneeR": 38,
+"shoL": -22,
+"elbL": 40,
+"shoR": 38,
+"elbR": 15,
+"visKnee": [
+0.99,
+0.8
+]
+},
+{
+"t": 6.8,
+"pitch": 68,
+"hipL": 1,
+"kneeL": 9,
+"hipR": 50,
+"kneeR": 38,
+"shoL": -21,
+"elbL": 38,
+"shoR": 37,
+"elbR": 15,
+"visKnee": [
+0.99,
+0.82
+]
+},
+{
+"t": 6.833,
+"pitch": 69,
+"hipL": -2,
+"kneeL": 10,
+"hipR": 47,
+"kneeR": 39,
+"shoL": -20,
+"elbL": 36,
+"shoR": 35,
+"elbR": 15,
+"visKnee": [
+0.99,
+0.84
+]
+},
+{
+"t": 6.867,
+"pitch": 70,
+"hipL": -3,
+"kneeL": 10,
+"hipR": 45,
+"kneeR": 41,
+"shoL": -19,
+"elbL": 35,
+"shoR": 33,
+"elbR": 15,
+"visKnee": [
+0.99,
+0.85
+]
+}
+],
+"step5": [
+{
+"t": 9.533,
+"pitch": 12,
+"hipL": 59,
+"kneeL": 31,
+"hipR": 81,
+"kneeR": 44,
+"shoL": 64,
+"elbL": 27,
+"shoR": 87,
+"elbR": 7,
+"visKnee": [
+1.0,
+0.78
+]
+},
+{
+"t": 9.567,
+"pitch": 10,
+"hipL": 65,
+"kneeL": 37,
+"hipR": 87,
+"kneeR": 44,
+"shoL": 67,
+"elbL": 27,
+"shoR": 91,
+"elbR": 6,
+"visKnee": [
+1.0,
+0.79
+]
+},
+{
+"t": 9.6,
+"pitch": 4,
+"hipL": 74,
+"kneeL": 44,
+"hipR": 81,
+"kneeR": 24,
+"shoL": 80,
+"elbL": 25,
+"shoR": 104,
+"elbR": 0,
+"visKnee": [
+1.0,
+0.79
+]
+},
+{
+"t": 9.633,
+"pitch": 3,
+"hipL": 76,
+"kneeL": 48,
+"hipR": 92,
+"kneeR": 38,
+"shoL": 80,
+"elbL": 28,
+"shoR": 105,
+"elbR": 3,
+"visKnee": [
+1.0,
+0.8
+]
+},
+{
+"t": 9.667,
+"pitch": 3,
+"hipL": 87,
+"kneeL": 52,
+"hipR": 93,
+"kneeR": 40,
+"shoL": 83,
+"elbL": 27,
+"shoR": 106,
+"elbR": 3,
+"visKnee": [
+1.0,
+0.81
+]
+},
+{
+"t": 9.7,
+"pitch": -3,
+"hipL": 103,
+"kneeL": 62,
+"hipR": 77,
+"kneeR": 4,
+"shoL": 92,
+"elbL": 24,
+"shoR": 110,
+"elbR": 8,
+"visKnee": [
+1.0,
+0.81
+]
+},
+{
+"t": 9.733,
+"pitch": -6,
+"hipL": 82,
+"kneeL": 44,
+"hipR": 87,
+"kneeR": 17,
+"shoL": 96,
+"elbL": 29,
+"shoR": 113,
+"elbR": 10,
+"visKnee": [
+1.0,
+0.8
+]
+},
+{
+"t": 9.767,
+"pitch": -8,
+"hipL": 81,
+"kneeL": 44,
+"hipR": 95,
+"kneeR": 31,
+"shoL": 100,
+"elbL": 26,
+"shoR": 115,
+"elbR": 10,
+"visKnee": [
+1.0,
+0.81
+]
+},
+{
+"t": 9.8,
+"pitch": -8,
+"hipL": 109,
+"kneeL": 81,
+"hipR": 71,
+"kneeR": 24,
+"shoL": 104,
+"elbL": 22,
+"shoR": 114,
+"elbR": 13,
+"visKnee": [
+1.0,
+0.81
+]
+},
+{
+"t": 9.833,
+"pitch": -12,
+"hipL": 116,
+"kneeL": 57,
+"hipR": 52,
+"kneeR": 14,
+"shoL": 109,
+"elbL": 21,
+"shoR": 121,
+"elbR": 10,
+"visKnee": [
+1.0,
+0.81
+]
+},
+{
+"t": 9.867,
+"pitch": -14,
+"hipL": 110,
+"kneeL": 36,
+"hipR": 40,
+"kneeR": 1,
+"shoL": 109,
+"elbL": 28,
+"shoR": 125,
+"elbR": 10,
+"visKnee": [
+0.99,
+0.81
+]
+},
+{
+"t": 9.9,
+"pitch": -15,
+"hipL": 115,
+"kneeL": 54,
+"hipR": 37,
+"kneeR": 1,
+"shoL": 110,
+"elbL": 30,
+"shoR": 124,
+"elbR": 12,
+"visKnee": [
+0.99,
+0.8
+]
+},
+{
+"t": 9.933,
+"pitch": -16,
+"hipL": 88,
+"kneeL": 59,
+"hipR": 45,
+"kneeR": 15,
+"shoL": 110,
+"elbL": 28,
+"shoR": 125,
+"elbR": 16,
+"visKnee": [
+0.99,
+0.81
+]
+},
+{
+"t": 9.967,
+"pitch": -17,
+"hipL": 79,
+"kneeL": 20,
+"hipR": 48,
+"kneeR": 8,
+"shoL": 110,
+"elbL": 31,
+"shoR": 127,
+"elbR": 16,
+"visKnee": [
+0.99,
+0.8
+]
+},
+{
+"t": 10.0,
+"pitch": -19,
+"hipL": 107,
+"kneeL": 46,
+"hipR": 45,
+"kneeR": 28,
+"shoL": 113,
+"elbL": 29,
+"shoR": 129,
+"elbR": 17,
+"visKnee": [
+0.99,
+0.8
+]
+},
+{
+"t": 10.033,
+"pitch": -20,
+"hipL": 74,
+"kneeL": 75,
+"hipR": 65,
+"kneeR": 19,
+"shoL": 117,
+"elbL": 26,
+"shoR": 132,
+"elbR": 16,
+"visKnee": [
+0.99,
+0.79
+]
+},
+{
+"t": 10.067,
+"pitch": -21,
+"hipL": 108,
+"kneeL": 57,
+"hipR": 51,
+"kneeR": 36,
+"shoL": 119,
+"elbL": 27,
+"shoR": 132,
+"elbR": 16,
+"visKnee": [
+0.98,
+0.79
+]
+},
+{
+"t": 10.1,
+"pitch": -23,
+"hipL": 110,
+"kneeL": 57,
+"hipR": 43,
+"kneeR": 33,
+"shoL": 125,
+"elbL": 21,
+"shoR": 135,
+"elbR": 14,
+"visKnee": [
+0.98,
+0.8
+]
+},
+{
+"t": 10.133,
+"pitch": -24,
+"hipL": 97,
+"kneeL": 21,
+"hipR": 41,
+"kneeR": 34,
+"shoL": 125,
+"elbL": 21,
+"shoR": 139,
+"elbR": 15,
+"visKnee": [
+0.97,
+0.8
+]
+},
+{
+"t": 10.167,
+"pitch": -26,
+"hipL": 94,
+"kneeL": 15,
+"hipR": 36,
+"kneeR": 30,
+"shoL": 126,
+"elbL": 21,
+"shoR": 142,
+"elbR": 14,
+"visKnee": [
+0.97,
+0.8
+]
+},
+{
+"t": 10.2,
+"pitch": -26,
+"hipL": 103,
+"kneeL": 40,
+"hipR": 24,
+"kneeR": 13,
+"shoL": 124,
+"elbL": 24,
+"shoR": 144,
+"elbR": 11,
+"visKnee": [
+0.97,
+0.82
+]
+},
+{
+"t": 10.233,
+"pitch": -26,
+"hipL": 101,
+"kneeL": 40,
+"hipR": 22,
+"kneeR": 15,
+"shoL": 120,
+"elbL": 29,
+"shoR": 147,
+"elbR": 8,
+"visKnee": [
+0.97,
+0.83
+]
+},
+{
+"t": 10.267,
+"pitch": -26,
+"hipL": 99,
+"kneeL": 41,
+"hipR": 17,
+"kneeR": 14,
+"shoL": 120,
+"elbL": 25,
+"shoR": 146,
+"elbR": 7,
+"visKnee": [
+0.97,
+0.84
+]
+},
+{
+"t": 10.3,
+"pitch": -27,
+"hipL": 93,
+"kneeL": 35,
+"hipR": 17,
+"kneeR": 21,
+"shoL": 124,
+"elbL": 19,
+"shoR": 146,
+"elbR": 9,
+"visKnee": [
+0.97,
+0.85
+]
+},
+{
+"t": 10.333,
+"pitch": -26,
+"hipL": 88,
+"kneeL": 26,
+"hipR": 16,
+"kneeR": 23,
+"shoL": 121,
+"elbL": 23,
+"shoR": 148,
+"elbR": 6,
+"visKnee": [
+0.97,
+0.86
+]
+},
+{
+"t": 10.367,
+"pitch": -27,
+"hipL": -2,
+"kneeL": 10,
+"hipR": 69,
+"kneeR": 8,
+"shoL": 120,
+"elbL": 25,
+"shoR": 151,
+"elbR": 7,
+"visKnee": [
+0.97,
+0.86
+]
+},
+{
+"t": 10.4,
+"pitch": -28,
+"hipL": -12,
+"kneeL": 5,
+"hipR": 72,
+"kneeR": 15,
+"shoL": 123,
+"elbL": 16,
+"shoR": 158,
+"elbR": 2,
+"visKnee": [
+0.97,
+0.87
+]
+},
+{
+"t": 10.433,
+"pitch": -28,
+"hipL": -11,
+"kneeL": 3,
+"hipR": 63,
+"kneeR": 1,
+"shoL": 112,
+"elbL": 31,
+"shoR": 160,
+"elbR": 1,
+"visKnee": [
+0.98,
+0.88
+]
+},
+{
+"t": 10.467,
+"pitch": -28,
+"hipL": 3,
+"kneeL": 14,
+"hipR": 10,
+"kneeR": 34,
+"shoL": 108,
+"elbL": 38,
+"shoR": 156,
+"elbR": 11,
+"visKnee": [
+0.98,
+0.88
+]
+},
+{
+"t": 10.5,
+"pitch": -29,
+"hipL": -12,
+"kneeL": 8,
+"hipR": 55,
+"kneeR": 1,
+"shoL": 102,
+"elbL": 44,
+"shoR": 157,
+"elbR": 13,
+"visKnee": [
+0.98,
+0.89
+]
+},
+{
+"t": 10.533,
+"pitch": -29,
+"hipL": -11,
+"kneeL": 15,
+"hipR": 48,
+"kneeR": 8,
+"shoL": 102,
+"elbL": 46,
+"shoR": 159,
+"elbR": 4,
+"visKnee": [
+0.98,
+0.9
+]
+},
+{
+"t": 10.567,
+"pitch": -30,
+"hipL": -19,
+"kneeL": 0,
+"hipR": 54,
+"kneeR": 0,
+"shoL": 93,
+"elbL": 55,
+"shoR": 160,
+"elbR": 13,
+"visKnee": [
+0.98,
+0.91
+]
+},
+{
+"t": 10.6,
+"pitch": -30,
+"hipL": -19,
+"kneeL": 5,
+"hipR": 52,
+"kneeR": 2,
+"shoL": 92,
+"elbL": 55,
+"shoR": 162,
+"elbR": 7,
+"visKnee": [
+0.98,
+0.91
+]
+},
+{
+"t": 10.633,
+"pitch": -30,
+"hipL": -25,
+"kneeL": 2,
+"hipR": 50,
+"kneeR": 10,
+"shoL": 87,
+"elbL": 60,
+"shoR": 165,
+"elbR": 5,
+"visKnee": [
+0.99,
+0.92
+]
+},
+{
+"t": 10.667,
+"pitch": -30,
+"hipL": -26,
+"kneeL": 9,
+"hipR": 46,
+"kneeR": 8,
+"shoL": 81,
+"elbL": 65,
+"shoR": 167,
+"elbR": 5,
+"visKnee": [
+0.99,
+0.93
+]
+},
+{
+"t": 10.7,
+"pitch": -29,
+"hipL": 48,
+"kneeL": 7,
+"hipR": -13,
+"kneeR": 29,
+"shoL": 73,
+"elbL": 71,
+"shoR": 169,
+"elbR": 3,
+"visKnee": [
+0.99,
+0.93
+]
+},
+{
+"t": 10.733,
+"pitch": -29,
+"hipL": 43,
+"kneeL": 4,
+"hipR": -18,
+"kneeR": 26,
+"shoL": 68,
+"elbL": 77,
+"shoR": 167,
+"elbR": 4,
+"visKnee": [
+0.99,
+0.93
+]
+},
+{
+"t": 10.767,
+"pitch": -29,
+"hipL": 38,
+"kneeL": 7,
+"hipR": -14,
+"kneeR": 31,
+"shoL": 63,
+"elbL": 81,
+"shoR": 168,
+"elbR": 8,
+"visKnee": [
+0.99,
+0.94
+]
+},
+{
+"t": 10.8,
+"pitch": -29,
+"hipL": 34,
+"kneeL": 6,
+"hipR": -13,
+"kneeR": 36,
+"shoL": 60,
+"elbL": 80,
+"shoR": 169,
+"elbR": 6,
+"visKnee": [
+0.99,
+0.94
+]
+},
+{
+"t": 10.833,
+"pitch": -29,
+"hipL": 36,
+"kneeL": 12,
+"hipR": -16,
+"kneeR": 33,
+"shoL": 56,
+"elbL": 81,
+"shoR": 170,
+"elbR": 4,
+"visKnee": [
+0.99,
+0.94
+]
+},
+{
+"t": 10.867,
+"pitch": -28,
+"hipL": -4,
+"kneeL": 22,
+"hipR": -9,
+"kneeR": 25,
+"shoL": 51,
+"elbL": 84,
+"shoR": 170,
+"elbR": 5,
+"visKnee": [
+0.99,
+0.94
+]
+},
+{
+"t": 10.9,
+"pitch": -28,
+"hipL": 18,
+"kneeL": 15,
+"hipR": -15,
+"kneeR": 45,
+"shoL": 47,
+"elbL": 84,
+"shoR": 173,
+"elbR": 2,
+"visKnee": [
+0.99,
+0.94
+]
+},
+{
+"t": 10.933,
+"pitch": -27,
+"hipL": 17,
+"kneeL": 11,
+"hipR": -21,
+"kneeR": 40,
+"shoL": 43,
+"elbL": 83,
+"shoR": 174,
+"elbR": 1,
+"visKnee": [
+0.99,
+0.95
+]
+},
+{
+"t": 10.967,
+"pitch": -26,
+"hipL": 15,
+"kneeL": 10,
+"hipR": -24,
+"kneeR": 42,
+"shoL": 41,
+"elbL": 79,
+"shoR": 173,
+"elbR": 0,
+"visKnee": [
+0.99,
+0.94
+]
+},
+{
+"t": 11.0,
+"pitch": -25,
+"hipL": 12,
+"kneeL": 10,
+"hipR": -29,
+"kneeR": 37,
+"shoL": 38,
+"elbL": 75,
+"shoR": 172,
+"elbR": 2,
+"visKnee": [
+0.99,
+0.94
+]
+},
+{
+"t": 11.033,
+"pitch": -24,
+"hipL": 12,
+"kneeL": 11,
+"hipR": -29,
+"kneeR": 37,
+"shoL": 44,
+"elbL": 72,
+"shoR": 171,
+"elbR": 1,
+"visKnee": [
+0.99,
+0.93
+]
+},
+{
+"t": 11.067,
+"pitch": -24,
+"hipL": 11,
+"kneeL": 10,
+"hipR": -34,
+"kneeR": 34,
+"shoL": 38,
+"elbL": 72,
+"shoR": 174,
+"elbR": 1,
+"visKnee": [
+1.0,
+0.93
+]
+},
+{
+"t": 11.1,
+"pitch": -23,
+"hipL": 7,
+"kneeL": 7,
+"hipR": -36,
+"kneeR": 35,
+"shoL": 33,
+"elbL": 67,
+"shoR": 174,
+"elbR": 0,
+"visKnee": [
+1.0,
+0.93
+]
+},
+{
+"t": 11.133,
+"pitch": -23,
+"hipL": 2,
+"kneeL": 6,
+"hipR": -43,
+"kneeR": 36,
+"shoL": 30,
+"elbL": 66,
+"shoR": 177,
+"elbR": 0,
+"visKnee": [
+1.0,
+0.93
+]
+},
+{
+"t": 11.167,
+"pitch": -23,
+"hipL": 0,
+"kneeL": 7,
+"hipR": -44,
+"kneeR": 38,
+"shoL": 27,
+"elbL": 66,
+"shoR": 177,
+"elbR": 0,
+"visKnee": [
+1.0,
+0.93
+]
+},
+{
+"t": 11.2,
+"pitch": -23,
+"hipL": 0,
+"kneeL": 11,
+"hipR": -47,
+"kneeR": 38,
+"shoL": 23,
+"elbL": 69,
+"shoR": 177,
+"elbR": 2,
+"visKnee": [
+1.0,
+0.94
+]
+},
+{
+"t": 11.233,
+"pitch": -23,
+"hipL": -1,
+"kneeL": 13,
+"hipR": -49,
+"kneeR": 35,
+"shoL": 18,
+"elbL": 78,
+"shoR": 177,
+"elbR": 5,
+"visKnee": [
+1.0,
+0.94
+]
+},
+{
+"t": 11.267,
+"pitch": -23,
+"hipL": -2,
+"kneeL": 15,
+"hipR": -48,
+"kneeR": 39,
+"shoL": 15,
+"elbL": 74,
+"shoR": 176,
+"elbR": 5,
+"visKnee": [
+1.0,
+0.94
+]
+},
+{
+"t": 11.3,
+"pitch": -22,
+"hipL": -2,
+"kneeL": 18,
+"hipR": -52,
+"kneeR": 38,
+"shoL": 13,
+"elbL": 69,
+"shoR": 176,
+"elbR": 4,
+"visKnee": [
+1.0,
+0.95
+]
+},
+{
+"t": 11.333,
+"pitch": -22,
+"hipL": -2,
+"kneeL": 26,
+"hipR": -57,
+"kneeR": 31,
+"shoL": 10,
+"elbL": 67,
+"shoR": -179,
+"elbR": 1,
+"visKnee": [
+1.0,
+0.94
+]
+},
+{
+"t": 11.367,
+"pitch": -22,
+"hipL": -2,
+"kneeL": 27,
+"hipR": -65,
+"kneeR": 18,
+"shoL": 12,
+"elbL": 60,
+"shoR": -179,
+"elbR": 3,
+"visKnee": [
+1.0,
+0.92
+]
+},
+{
+"t": 11.4,
+"pitch": -22,
+"hipL": -1,
+"kneeL": 33,
+"hipR": -68,
+"kneeR": 20,
+"shoL": 13,
+"elbL": 47,
+"shoR": -174,
+"elbR": 1,
+"visKnee": [
+1.0,
+0.9
+]
+},
+{
+"t": 11.433,
+"pitch": -23,
+"hipL": -3,
+"kneeL": 34,
+"hipR": -69,
+"kneeR": 20,
+"shoL": 10,
+"elbL": 46,
+"shoR": -173,
+"elbR": 0,
+"visKnee": [
+1.0,
+0.9
+]
+},
+{
+"t": 11.467,
+"pitch": -22,
+"hipL": -3,
+"kneeL": 40,
+"hipR": -73,
+"kneeR": 16,
+"shoL": 13,
+"elbL": 39,
+"shoR": -172,
+"elbR": 3,
+"visKnee": [
+1.0,
+0.87
+]
+},
+{
+"t": 11.5,
+"pitch": -20,
+"hipL": -2,
+"kneeL": 46,
+"hipR": -67,
+"kneeR": 31,
+"shoL": 14,
+"elbL": 37,
+"shoR": -172,
+"elbR": 4,
+"visKnee": [
+1.0,
+0.84
+]
+},
+{
+"t": 11.533,
+"pitch": -20,
+"hipL": -2,
+"kneeL": 54,
+"hipR": -78,
+"kneeR": 20,
+"shoL": 14,
+"elbL": 24,
+"shoR": -170,
+"elbR": 6,
+"visKnee": [
+1.0,
+0.81
+]
+},
+{
+"t": 11.567,
+"pitch": -20,
+"hipL": -1,
+"kneeL": 62,
+"hipR": -82,
+"kneeR": 16,
+"shoL": 13,
+"elbL": 20,
+"shoR": -169,
+"elbR": 7,
+"visKnee": [
+0.99,
+0.77
+]
+},
+{
+"t": 11.6,
+"pitch": -19,
+"hipL": -1,
+"kneeL": 63,
+"hipR": -80,
+"kneeR": 8,
+"shoL": 11,
+"elbL": 24,
+"shoR": -170,
+"elbR": 6,
+"visKnee": [
+0.99,
+0.74
+]
+},
+{
+"t": 11.633,
+"pitch": -19,
+"hipL": -3,
+"kneeL": 69,
+"hipR": -88,
+"kneeR": 4,
+"shoL": 6,
+"elbL": 28,
+"shoR": -170,
+"elbR": 6,
+"visKnee": [
+0.99,
+0.7
+]
+},
+{
+"t": 11.667,
+"pitch": -19,
+"hipL": -3,
+"kneeL": 68,
+"hipR": -96,
+"kneeR": 14,
+"shoL": 6,
+"elbL": 23,
+"shoR": -171,
+"elbR": 4,
+"visKnee": [
+0.99,
+0.67
+]
+},
+{
+"t": 11.7,
+"pitch": -19,
+"hipL": -6,
+"kneeL": 70,
+"hipR": -68,
+"kneeR": 1,
+"shoL": 6,
+"elbL": 24,
+"shoR": -171,
+"elbR": 4,
+"visKnee": [
+0.99,
+0.68
+]
+},
+{
+"t": 11.733,
+"pitch": -18,
+"hipL": -68,
+"kneeL": 50,
+"hipR": -3,
+"kneeR": 71,
+"shoL": 7,
+"elbL": 16,
+"shoR": -173,
+"elbR": 3,
+"visKnee": [
+0.99,
+0.71
+]
+},
+{
+"t": 11.767,
+"pitch": -18,
+"hipL": -53,
+"kneeL": 2,
+"hipR": -2,
+"kneeR": 74,
+"shoL": 8,
+"elbL": 14,
+"shoR": -173,
+"elbR": 3,
+"visKnee": [
+0.99,
+0.73
+]
+},
+{
+"t": 11.8,
+"pitch": -18,
+"hipL": -39,
+"kneeL": 44,
+"hipR": 11,
+"kneeR": 88,
+"shoL": 11,
+"elbL": 11,
+"shoR": -172,
+"elbR": 4,
+"visKnee": [
+0.99,
+0.76
+]
+},
+{
+"t": 11.833,
+"pitch": -18,
+"hipL": -45,
+"kneeL": 26,
+"hipR": 8,
+"kneeR": 87,
+"shoL": 13,
+"elbL": 7,
+"shoR": -172,
+"elbR": 5,
+"visKnee": [
+0.99,
+0.77
+]
+},
+{
+"t": 11.867,
+"pitch": -17,
+"hipL": -81,
+"kneeL": 60,
+"hipR": -3,
+"kneeR": 77,
+"shoL": 12,
+"elbL": 5,
+"shoR": -173,
+"elbR": 5,
+"visKnee": [
+0.99,
+0.78
+]
+}
+]
+}
+}
