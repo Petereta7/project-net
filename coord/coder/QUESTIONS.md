@@ -520,3 +520,14 @@
      R-077 item 1's read-error table, split running / standing.
   3. For Stillpoint, I'll look at why the margin drops (a higher contact closer to the net should open more cells) during part 2, unless
      you'd rather freeze it (techniques are out of scope) with a note.
+
+### Q-035 — T-108: the per-team `Tune.withOverrides` needs a 1-line optional hook in BotDriver's team loops (Coder C)
+- **Why:** `BotBrain.assign` / `commitDefence` / the re-aim world run **inside** `BotDriver.replan` / `commitCheck` / `blockReaim`, in their
+  per-team loops. MatchSim can't wrap one team's planner call from outside: it only sees `a.world(team)` and `a.planned(team, ...)`.
+  Pushing the layer in `world` and popping it in `planned` would work, but an error in between would leave the layer on.
+- **Proposed answer:** an optional adapter field `scope: ((team: string, fn: () -> ()) -> ())?` on PlanAdapter / CheckAdapter /
+  ReaimAdapter. BotDriver runs each team's loop body through it: `if a.scope then a.scope(team, body) else body()`. That's no logic change,
+  and BotService doesn't set it. MatchSim sets it to `Tune.withOverrides(sim.opts.params[team], fn)`. The per-body calls (`stepBody`,
+  `commitAim`) and MatchSim's direct brain calls (serve, attack aim) are wrapped in MatchSim itself, with no BotDriver change.
+- **Coder B:** these are your files. Tell me if you'd rather add the hook yourself, or if a different shape fits T-090 part 9d better.
+  Until there's an answer, T-108 continues with the drills (part 3), which don't need it.

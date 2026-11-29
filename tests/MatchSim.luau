@@ -147,6 +147,10 @@ export type Options = {
 	aimCommit: number?, -- A-054: Bot.AimCommit override (s; the 0.10 / 0.15 / 0.20 rows; 0 = aim at the contact as before; nil = Tune)
 	ownersMiss: boolean?, -- R-074 / R-065 (tests): the owner of a set / receive never presses, so only a backup can play it
 	tune: { [string]: number }?, -- T-095: Tune overrides for the match (MatchRecord applies them around the run; MatchSim reads Tune.get)
+	-- T-108 part 2: common random numbers. Every draw comes from its own stream (purpose x team, MatchSim.STREAMS),
+	-- reseeded at each rally from (seed, rally number), so a candidate and the champion meet the same serves, errors and
+	-- picks. nil / false = the one shared sim.rng, as before (every existing seed plays exactly as it did).
+	crn: boolean?,
 }
 
 export type Stats = { [string]: number }
@@ -365,6 +369,7 @@ export type Sim = {
 	opts: Options,
 	dt: number,
 	rng: BotBrain.Rng,
+	streams: { [string]: BotBrain.Rng }?, -- T-108 part 2: the CRN streams by purpose .. team (nil = CRN off)
 	real: number,
 	game: number,
 	frame: number,
@@ -538,6 +543,7 @@ function MatchSim.new(opts: Options): Sim
 		cellCache = {},
 		lastSide = 0,
 		events = if opts.record then {} else nil,
+		streams = if opts.crn then {} else nil,
 	}
 	for _, team in { "A", "B" } do
 		local side = BotBrain.sideSign(team)
@@ -575,6 +581,62 @@ function MatchSim.new(opts: Options): Sim
 	end
 	return sim
 end
+
+-- T-108 part 2: common random numbers ---------------------------------------------------------------------------------
+-- One stream per purpose and team, so a change that adds or removes draws on one (a param that changes how often a
+-- team's planner draws, say) leaves every other stream's draws where they were:
+--   serve       the serve spot, serveTask's aim, the floater press, the jump-serve plan (the serving team)
+--   touch       a receive's execution error (the receiver's team)
+--   aim         attack aims: the commit-time aim and the contact-time aim (the hitter's team)
+--   stillpoint  the Stillpoint choice, the freeze's pick time and the pick's cell (the hitter's team)
+--   plan        the team planner's world (BotBrain.assign through BotDriver.replan)
+--   check       the defence's take-off commit and the block re-aim world (BotDriver.commitCheck / blockReaim)
+MatchSim.STREAMS = { "serve", "touch", "aim", "stillpoint", "plan", "check" }
+
+local STREAM_M = 2147483647
+
+-- One mixing step of the stream seed (every product < 2^31 * 69621 < 2^53: exact in a double).
+local function mixSeed(h: number, v: number): number
+	h = (h * 48271 + math.floor(math.abs(v)) % STREAM_M) % STREAM_M
+	return (h * 69621 + 1) % STREAM_M
+end
+
+-- The seed of stream `index` (1-based: MatchSim.STREAMS order, team A then B per purpose) for rally / drill `key` of a
+-- run seeded `seed`. Pure: the same three numbers always give the same stream.
+function MatchSim.streamSeed(seed: number, key: number, index: number): number
+	return mixSeed(mixSeed(mixSeed(mixSeed(20261128, seed), key), index), #MatchSim.STREAMS)
+end
+
+-- Restarts every CRN stream for rally / drill `key` (MatchSim.rally calls it with the rally number). No-op with CRN off.
+function MatchSim.reseed(sim: Sim, key: number)
+	local streams = sim.streams
+	if not streams then
+		return
+	end
+	local index = 0
+	for _, purpose in MatchSim.STREAMS do
+		for _, team in { "A", "B" } do
+			index += 1
+			streams[purpose .. team] = BotBrain.rng(MatchSim.streamSeed(sim.opts.seed, key, index))
+		end
+	end
+end
+
+-- The rng a draw for `purpose` by `team` uses: its CRN stream, or the shared sim.rng with CRN off.
+local function rngOf(sim: Sim, purpose: string, team: string): BotBrain.Rng
+	local streams = sim.streams
+	if not streams then
+		return sim.rng
+	end
+	if next(streams) == nil then
+		-- A draw before the first rally (a test frame stepped by hand): the streams of key 0.
+		MatchSim.reseed(sim, 0)
+	end
+	local r = streams[purpose .. team]
+	assert(r, `MatchSim: no CRN stream {purpose}{team}`)
+	return r
+end
+MatchSim.rngOf = rngOf
 
 local function level(sim: Sim): number
 	return sim.opts.difficulty or Tune.get("Bot.Difficulty")
@@ -862,7 +924,8 @@ local function serverReceive(sim: Sim, b: Bot, t: number, gPrev: number): string
 	local task = b.task :: Task
 	local power = spend(b, Config.Stamina.ReceiveCost, t)
 	local charge = task.charge or 1
-	local errorDeg = (BotBrain.next(sim.rng) * 2 - 1) * TouchMath.receiveMaxErrorDegrees(charge)
+	local errorDeg = (BotBrain.next(rngOf(sim, "touch", b.team)) * 2 - 1)
+		* TouchMath.receiveMaxErrorDegrees(charge)
 	local traj = TouchMath.buildReceive(
 		ball.traj,
 		t,
@@ -1217,14 +1280,14 @@ local function serverSpike(sim: Sim, b: Bot, t: number, gPrev: number): string
 	local aim = if committed
 		then BotBrain.committedAim(committed, contact, speedPower, b.side)
 		elseif isServe and sim.opts.teamSize ~= 6 then BotBrain.spikeAim(
-			sim.rng,
+			rngOf(sim, "serve", b.team),
 			contact,
 			speedPower,
 			b.side,
 			root.LookVector
 		)
 		else BotBrain.attackAim(
-			sim.rng,
+			rngOf(sim, if isServe then "serve" else "aim", b.team),
 			level(sim),
 			contact,
 			speedPower,
@@ -1431,7 +1494,8 @@ local function beginFreeze(sim: Sim, b: Bot)
 	if not ok then
 		return
 	end
-	local noPick = BotBrain.chance(sim.rng, 0.05)
+	local spRng = rngOf(sim, "stillpoint", b.team)
+	local noPick = BotBrain.chance(spRng, 0.05)
 	sim.freeze = {
 		start = sim.real,
 		untilT = sim.real + sp.FreezeTime,
@@ -1439,7 +1503,7 @@ local function beginFreeze(sim: Sim, b: Bot)
 		gameAt = sim.game,
 		contact = Trajectory.positionAt(ball.traj, sim.game),
 		version = ball.version,
-		pickAt = if noPick then nil else sim.real + BotBrain.range(sim.rng, 0.1, sp.FreezeTime - 0.1),
+		pickAt = if noPick then nil else sim.real + BotBrain.range(spRng, 0.1, sp.FreezeTime - 0.1),
 	}
 	b.stillpointReadyAt = sim.game
 		+ TechniqueMath.cooldownFor(sim.opts.practice == true, sp.Cooldown, sp.PracticeCooldown)
@@ -1458,11 +1522,12 @@ local function choosePick(
 	defs: { StillpointMath.Defender }
 ): (Vector3?, boolean, string?)
 	local prepared = StillpointMath.prepare(defs, mapSafety(sim))
-	local wantRed = BotBrain.chance(sim.rng, 0.7)
+	local spRng = rngOf(sim, "stillpoint", hitter.team)
+	local wantRed = BotBrain.chance(spRng, 0.7)
 	local list = cells(sim, hitter.side)
 	local fallback: Vector3?, fallbackReason: string? = nil, nil
 	for _ = 1, 80 do
-		local cell = list[math.floor(BotBrain.next(sim.rng) * #list) + 1]
+		local cell = list[math.floor(BotBrain.next(spRng) * #list) + 1]
 		local traj, _, flight = TouchMath.buildSpikeTo(contact, cell, power, hitter.side)
 		if traj then
 			local reason = StillpointMath.pathCoveredByPrepared(
@@ -1695,7 +1760,7 @@ local function aimAdapterOf(sim: Sim, b: Bot): BotDriver.AimAdapter
 			return not sim.opts.aimIgnoresBlock
 		end,
 		rng = function(): BotBrain.Rng
-			return sim.rng
+			return rngOf(sim, "aim", b.team)
 		end,
 		committed = function(_commit: BotBrain.AimCommit, params: { [string]: any })
 			bump(sim, "aimCommits")
@@ -1789,7 +1854,7 @@ local function planAdapterOf(sim: Sim): BotDriver.PlanAdapter
 			end
 			return out
 		end,
-		world = function(_team: string): BotBrain.World
+		world = function(team: string): BotBrain.World
 			local ball = sim.ball :: Ball
 			return {
 				now = sim.game,
@@ -1801,7 +1866,7 @@ local function planAdapterOf(sim: Sim): BotDriver.PlanAdapter
 				rally = sim.rally :: any,
 				bots = view(sim),
 				oneVsOne = oneVsOne(sim),
-				rng = sim.rng,
+				rng = rngOf(sim, "plan", team),
 				difficulty = level(sim),
 				attackPhase = sim.opts.gridPhase,
 				blockAudit = if sim.events then {} else nil, -- T-090 part 9c
@@ -1830,7 +1895,9 @@ local function planAdapterOf(sim: Sim): BotDriver.PlanAdapter
 			local chance = sim.opts.stillpointChance
 			if chance then
 				-- T-094: chance 0 (`match_record stillpoint=0`, Studio parity) = never, without an rng draw.
-				task.stillpoint = chance > 0 and ready(id) and BotBrain.chance(sim.rng, chance)
+				task.stillpoint = chance > 0
+					and ready(id)
+					and BotBrain.chance(rngOf(sim, "stillpoint", sim.byId[id].team), chance)
 			end
 		end,
 		kept = function(_id: number)
@@ -1898,7 +1965,7 @@ local function checkAdapterOf(sim: Sim): BotDriver.CheckAdapter
 		delay = function(_team: string): number
 			return BotBrain.commitDelay(level(sim))
 		end,
-		world = function(_team: string): BotBrain.World
+		world = function(team: string): BotBrain.World
 			local ball = sim.ball :: Ball
 			return {
 				now = sim.game,
@@ -1910,7 +1977,7 @@ local function checkAdapterOf(sim: Sim): BotDriver.CheckAdapter
 				rally = sim.rally :: any,
 				bots = view(sim),
 				oneVsOne = oneVsOne(sim),
-				rng = sim.rng,
+				rng = rngOf(sim, "check", team),
 				difficulty = level(sim),
 			}
 		end,
@@ -2012,7 +2079,7 @@ local function toss(sim: Sim, b: Bot, task: Task)
 			rally = sim.rally :: any,
 			bots = view(sim),
 			oneVsOne = oneVsOne(sim),
-			rng = sim.rng,
+			rng = rngOf(sim, "serve", b.team),
 			difficulty = level(sim),
 		}
 		local me: BotBrain.BotView? = nil
@@ -2041,7 +2108,7 @@ local function toss(sim: Sim, b: Bot, task: Task)
 			k
 		)
 		setBall(sim, traj, "Toss", b.id, sim.game, false)
-		local w = { dt = sim.dt, rng = sim.rng, difficulty = level(sim) } :: any
+		local w = { dt = sim.dt, rng = rngOf(sim, "serve", b.team), difficulty = level(sim) } :: any
 		task.pressKind = "Serve"
 		task.pressAt = BotBrain.floaterPress(w, traj, root)
 		task.tossAt = nil
@@ -2634,6 +2701,7 @@ end
 -- Plays one rally (serve to point). Returns the winner.
 function MatchSim.rally(sim: Sim): string
 	sim.rallyNo += 1
+	MatchSim.reseed(sim, sim.rallyNo) -- T-108 part 2 (no-op with CRN off)
 	sim.ended = nil
 	sim.ball = nil
 	sim.pick = nil
@@ -2679,14 +2747,15 @@ function MatchSim.rally(sim: Sim): string
 		end
 	end
 	local s = server :: Bot
+	local serveRng = rngOf(sim, "serve", serving)
 	local spot = Vector3.new(
 		s.side * (Court.halfLength() + Config.Serve.BaselineGap),
 		STAND,
-		BotBrain.range(sim.rng, -20, 20)
+		BotBrain.range(serveRng, -20, 20)
 	)
 	s.pos, s.prevPos, s.lastGroundedX = spot, spot, spot.X
 	s.task = BotBrain.serveTask(
-		sim.rng,
+		serveRng,
 		s.side,
 		sim.game,
 		spot,
