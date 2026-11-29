@@ -8668,3 +8668,55 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
 - **Checks:** stylua ✅ · selene 0 warnings ✅ · `lune run tests/run --fast` 1111 passed, 0 failed (slow tier not re-run, since there is no
   code change since T-109 part 2's full run) · rojo build ✅. No `src/` change.
 - **Next for A:** T-111 part 2 (hitbox editor client) once C lands part 1. Until then, any owed lane-A Studio row. Claim released.
+### T-102 part 1 (serve with intent: pure BotServe + the serveTask switch) — DONE @ 90ded2b (Coder C)
+- **What:** new pure `src/shared/BotServe.luau`. It scores serve targets on the receivers' visible positions:
+  - **slack:** the fastest receiver's reach time minus the ball's flight;
+  - **seams:** the two nearest receivers both need over `Bot.SeamTime` and are within `Bot.SeamTie` of each other;
+  - **weakest passer:** the target's owner passed worse than its team's mean, from a caller-owned `BotServe.Memory` per receiving team;
+  - **the hitter about to attack**, and **deep corners**;
+  - **honest line risk:** the expected out share of a uniform ± aim error (`Bot.ServeAimErrorMin` + `Bot.ServeAimError` × (1 − difficulty)
+    degrees, on yaw and pitch) × `Bot.ServeErrorCost`.
+  - **Style by depth:** a jump serve when the back line is shallow, a float when it is deep (ramp on `Bot.ServeShallowGap`), never under
+    `Bot.ServeJumpMin` of either.
+  - **Mixing:** softmax (`Bot.ServeTemperature`) over the `Bot.ServeTop` best, minus `Bot.ServeRepeatPenalty` per recent serve to the same
+    3 × 3 zone.
+  - The floater uses the player's floater physics exactly (`TouchMath.serveTarget` / `serveFlightTime`). Its grid now reaches pitch 70,
+    so short serves exist. `BotServe.jumpAim` scores the reachable spike cells (`buildSpikeTo`) with the line risk and adds the aim error.
+  - `BotBrain.serveTask` gets an optional 7th arg `intent: BotServe.View?`. With `Bot.ServeIntent` ≠ 0 and receivers, it calls
+    `BotServe.choose`. **Default 0**, which runs the old code untouched. BotBrain otherwise gains only the `require`. `jumpServePlan` is
+    unchanged. 15 TuneList entries (Bots group, so T-108's BotParams picks them up; `Bot.ServeIntent` is discrete). No Zone param.
+- **Not wired (B's files) → Q-037:**
+  - The jump serve's aim is chosen at the contact (`MatchSim.serverSpike` / BotService `spikeAimFor` → `attackAim`).
+  - The pass memory and the ids / hitter flags live at the call sites.
+  - **Floaters can't go out** (R-026's side clamp; `Serve.LongDepth` 52.9 < half length 61), so serve errors can only come from
+    `BotServe.jumpAim` at that contact.
+  - I propose C wires these as part 2, behind the switch, and then flips the default.
+- **Local sweep (20 × set, seeds 1–20, 4 workers, sha 3c47aac + working tree; ≤ 20 per the shared-VM rule):**
+  - off (= default) **1b6cd153**: side-out 55.9 %, kill 65.5 %, dig 31.8 %, ace 0 %, serve error 0 %.
+  - on, first cut (raw reach time, no flight): side-out **75.8 %**, kill 74.6 %. **Worse for the server.** The style mix was unchanged
+    (431 / 471 vs 428 / 505 floater / jump). Cause: a high, slow serve to an empty spot scored as open. Fixed by scoring slack = reach − flight.
+  - on, slack (**cccc1c78**, this commit): side-out 59.9 %, kill 66.1 %, dig 30.8 %, ace 0 %, error 0 %. Same run with the pitch capped
+    at 35: side-out 62.2 %.
+  - **Reading:** all on / off arms are within 20-match noise. Receivers reach every floater (0 aces in every arm), so the floater target
+    alone doesn't move the result. The levers are part 2's jump-serve aim with its error, plus the pass memory. The 60 × set sweep (ace /
+    error / pass quality / side-out / quick-set %) is **owed**: part 2, on the VM after T-105 part 2 or by B.
+- **Rows (tests/BotServe.spec, 10; 4 slow):**
+  - `Bot.ServeIntent 0` = the pre-T-102 serveTask exactly: 6 pinned draws (style, aim xyz, tossAt) at 2 levels, with and without an
+    intent view.
+  - Switch 1: deterministic per seed, floaters land in, both styles appear.
+  - Seam: the midpoint of two receivers is a seam; on a receiver / an owned corner is not. The seam share falls with gain 0.
+  - Weakest passer: its zone vs its mirror twin, > +0.2, and even with gain 0. One pass seen = no weak term.
+  - Hitter: its zone vs its twin.
+  - Line risk with real spike physics: out rate tight > mid ≥ wide (wide = 0); difficulty 0 > max > 0. The risk part falls with the
+    margin; floater = no risk. `jumpAim`'s mean margin is wider with the error cost than without.
+  - Style: pJump at the shallow / deep bounds; the draw share follows.
+  - Anti-pattern: 3 repeats move the argmax off its zone; penalty 0 keeps it. Several zones over 100 serves.
+  - Memory: means, clamp, the 6-entry cap, the view fills `pass`, `passQuality`. Zones 3 × 3 on both sides.
+  - **Mutations:** risk → 0 fails the line-risk row; pJump → 0.5 fails the style row; repeat penalty → 0 fails the anti-pattern row; the
+    gain-0 arms inside the seam / weak rows are mutation checks too.
+  - Perf: the floater grid is cached per spot + serve tunables and the gains are read once per choice (16 → ~4 ms per choice).
+- **Checks:** stylua ✅, selene ✅ 0/0/0, analyze ✅ (only the old PlaceOwner DeprecatedApi warning), `lune run tools/test_all` ✅ **1133
+  passed = the plain count** (fast 39.8 s, slowest shard 162.2 s), rojo build ✅. ShardTimes not refreshed (the 4 new slow rows cost the
+  median until someone runs `tools/shard_times`).
+- **Studio:** none (switch off by default). The Studio look (20 serves spectate) is owed (lane A) after part 2. Claim released.
+  **Next for C:** T-102 part 2 if Q-037 is answered yes; meanwhile T-097 part 1 (the pure TeamIntent board).
