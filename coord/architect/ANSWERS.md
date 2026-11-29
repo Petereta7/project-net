@@ -674,3 +674,7 @@ part 0. It fixes both problems with one mechanism and makes row 3 hold for any s
 - **`setCharge` as a separate optional field: yes.** Part 2 sends it, part 3 bots pass a charge to `buildSet`, and `Set.TravelTime` goes
   once both are in.
 
+### A-071 addendum (8:12 PM PST Nov 28, human correction)
+- The apex / pitch-breakpoint design behind Q-033 is **withdrawn**. The human: the camera only gives the direction, and power × direction
+  makes the set, with no hard-coded angles. "Travel" is just the physics. See T-096 part 1b and GDD 3.5.
+

@@ -10,6 +10,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 8:12 PM PST Nov 28 LIVE: the human corrected the set design. Set = camera look direction (pitch included) × charge-based speed, with no tempo categories, apex tables or angle breakpoints. I had wrongly turned his 'look up/down' into apex bins. GDD rewritten; T-096 part 1b for C (after R-085) removes setApex / Apex* / Pitch*. Don't reintroduce angle bins.
 - 8:00 PM PST Nov 28: CI RED again (run 708): a selene shadowing warning (`sink`) in InputController:245 from T-107's late edit → R-085 BLOCKER. Next R-086.
 - 7:55 PM PST Nov 28: T-107 input lock ACCEPTED (A, 4a18742). Every A session that uses the human's character must say "input lock ON (T-107)" in STATUS; flag it if missing. Last reviewed 365e1c7.
 - 7:40 PM PST Nov 28: T-090 9c ACCEPTED (fallback default, hash bdb71fe9, re-run here and it matches). Q-032 → A-070. Heat map re-run (docs/analysis/heatmap-2026-11-28-evening.md): the hot cells are line shots at pin depth 10–20, flight 0.20 s, nearest defender 13 studs → NEW T-090 part 9d 'seal the line' after T-104 part 1. B claimed T-104 part 1 (7:29). Next A-071.

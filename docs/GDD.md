@@ -113,15 +113,14 @@ Gamepad + mobile: Phase 6. Input must go through an action-mapping layer from da
 - Available when the ball is within the set hitbox: a **box covering the upper half of the character, waist up** (human; `TUNE`
   ≈ 4.6 wide × 3.2 tall × 3 deep, bottom at the waist, top just above the head). Works on ground or mid-air (jump set).
 - Direction: horizontal component of camera look (F) or its opposite (R).
-- **Charge and tempo (human 2026-11-26 1:36 PM).** The set button can be charged, and the camera's pitch shapes the ball's flight:
-  - **Hold** the set key to charge, 0→1 over `TUNE 0.35 s`. The charge sets the **distance**, from `Set.ShortDistance` at 0 to
-    `Set.LongDistance` at 1. A release before the ball is in the box arms the set for the same buffer the receive uses.
-  - **Camera pitch sets the height / tempo: look up → the ball goes up, look down → the ball goes down.**
-    - Pitched down → a low, fast **quick** (apex `TUNE` ~3 studs above the contact, ~0.6 s back down to the contact height).
-    - Level → a **medium** set (apex ~8 studs, ~1.0 s).
-    - Pitched up → a **high ball** (apex ~16 studs, ~1.4 s). (Times measured by T-096 part 1; A-071.)
-    - In between it blends smoothly. Every number is `TUNE`.
-  - The travel time follows from the apex and the distance; it is no longer a fixed 1.1 s.
+- **Charge and direction (human 2026-11-26 1:36 PM; clarified 2026-11-28 8:12 PM: "the camera level doesnt affect what kind of set it
+  is it only affects direction; power combined with camera angle will create a set, there is no hard coded angles").**
+  - **Direction = the camera's look direction, pitch included.** The ball leaves along it: look up, the ball goes up; look down, it goes
+    down. F sets along the look. R (back set) mirrors the horizontal part and keeps the same elevation.
+  - **Power = the charge.** Hold the set key to charge, 0→1 over `TUNE 0.35 s`. The launch speed is lerp(`Set.MinSpeed`, `Set.MaxSpeed`,
+    charge) × the power multipliers. A release before the ball is in the box arms the set for the same buffer the receive uses.
+  - **There are no set types, tempo categories, angle breakpoints or apex tables.** A quick, a medium or a high ball is just what a
+    given direction and power produce under the Set ball physics (gravity / drag). The flight time follows from the physics.
 - Set is the precise, low-randomness touch.
 - The Lightning Tempo technique makes the next set faster than the lowest normal quick.
 
