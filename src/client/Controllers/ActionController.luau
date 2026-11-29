@@ -337,22 +337,70 @@ local function ownTouchDrop(kind: string, clientTime: number): boolean
 	return true
 end
 
+-- R-100: the buffers the last disarming own touch cleared, kept until that touch's verdict: a TouchRejected for its
+-- clientTime puts the live ones back (InputLogic.restoreOnReject); its answer (BallTrajectory requestTime) drops them.
+type Disarmed = { clientTime: number, receive: ArmedReceive?, set: InputLogic.ArmedSet?, spike: ArmedSpike? }
+local disarmed: Disarmed? = nil
+
 -- R-098: our own `kind` touch was just sent (ownTouchDrop passed): clear the armed buffers InputLogic.disarmOnOwnTouch
 -- lists, so none fires into our own touch's ball after the R-086 guard (a DoubleTouch fault). Logged per cleared one.
-local function disarmOnOwnTouch(kind: string)
+-- R-100: what it cleared is kept in `disarmed` under the sent touch's clientTime (a later disarming touch replaces it).
+local function disarmOnOwnTouch(kind: string, clientTime: number)
 	local d = InputLogic.disarmOnOwnTouch(kind)
+	if not (d.Receive or d.Set or d.Spike) then
+		return -- Block / Serve: clears nothing, and the saved buffers stay with the touch that cleared them
+	end
+	local saved: Disarmed = { clientTime = clientTime }
 	if d.Receive and armedReceive then
+		saved.receive = armedReceive
 		armedReceive = nil
 		print(string.format("[NET] Receive buffer cleared: own %s sent", kind))
 	end
 	if d.Set and st.armedSet then
+		saved.set = st.armedSet
 		st.armedSet = nil
 		print(string.format("[NET] Set buffer cleared: own %s sent", kind))
 	end
 	if d.Spike and armedSpike then
 		local feint = (armedSpike :: ArmedSpike).feint
+		saved.spike = armedSpike
 		armedSpike = nil
 		print(string.format("[NET] %s buffer cleared: own %s sent", if feint then "Feint" else "Spike", kind))
+	end
+	disarmed = saved
+end
+
+-- R-100: our own touch sent at `clientTime` was rejected: the ball was never touched, so put back the buffers its
+-- disarm cleared that are still live and whose slot is still empty. Logged per restored one.
+local function restoreDisarmed(clientTime: number, rejectedKind: string)
+	local d = disarmed
+	if not d or d.clientTime ~= clientTime then
+		return
+	end
+	disarmed = nil
+	local back = InputLogic.restoreOnReject(
+		{ Receive = d.receive, Set = d.set, Spike = d.spike },
+		{ Receive = armedReceive, Set = st.armedSet, Spike = armedSpike },
+		GameClock.localNow()
+	)
+	if back.Receive then
+		armedReceive = d.receive
+		print(string.format("[NET] Receive buffer restored: own %s rejected", rejectedKind))
+	end
+	if back.Set then
+		st.armedSet = d.set
+		print(string.format("[NET] Set buffer restored: own %s rejected", rejectedKind))
+	end
+	if back.Spike then
+		armedSpike = d.spike
+		local feint = (d.spike :: ArmedSpike).feint
+		print(
+			string.format(
+				"[NET] %s buffer restored: own %s rejected",
+				if feint then "Feint" else "Spike",
+				rejectedKind
+			)
+		)
 	end
 end
 
@@ -369,7 +417,7 @@ local function fireReceive(root: BasePart, charge: number, clientTime: number, t
 		root = root.CFrame,
 	}
 	requestRemote:FireServer(payload)
-	disarmOnOwnTouch(payload.kind) -- R-098
+	disarmOnOwnTouch(payload.kind, payload.clientTime) -- R-098 / R-100
 	noteWeakTouch(Config.Stamina.ReceiveCost)
 	local power = TouchMath.predictTouchPower(stamina, Config.Stamina.ReceiveCost, zoneActive())
 	reportRequest(payload.kind, charge, power, timing, clientTime)
@@ -404,7 +452,7 @@ local function fireSet(root: BasePart, back: boolean, charge: number, clientTime
 		setCharge = charge, -- T-096 part 2: camera look x lerp(Set.MinSpeed, Set.MaxSpeed, charge)
 	}
 	requestRemote:FireServer(payload)
-	disarmOnOwnTouch(payload.kind) -- R-098
+	disarmOnOwnTouch(payload.kind, payload.clientTime) -- R-098 / R-100
 	if not diveFired and DiveMath.divingSet(clientTime, diveAt, false) then
 		diveFired = true -- T-096 part 2: a diving set replaces this dive's automatic pop (server MarkDiveTouched)
 		print(string.format("[NET] Diving set %.3f s into the dive", clientTime - (diveAt :: number)))
@@ -581,7 +629,7 @@ local function fireSpike(root: BasePart, charge: number, feint: boolean, clientT
 		root = root.CFrame,
 	}
 	requestRemote:FireServer(payload)
-	disarmOnOwnTouch(payload.kind) -- R-098
+	disarmOnOwnTouch(payload.kind, payload.clientTime) -- R-098 / R-100
 	if not feint then
 		noteWeakTouch(Config.Stamina.SpikeCost) -- a feint's power is fixed (no exhaustion penalty)
 	end
@@ -678,7 +726,7 @@ local function fireDive(root: BasePart, clientTime: number)
 		root = root.CFrame,
 	}
 	requestRemote:FireServer(payload)
-	disarmOnOwnTouch(payload.kind) -- R-098
+	disarmOnOwnTouch(payload.kind, payload.clientTime) -- R-098 / R-100
 	reportRequest(payload.kind, 1, 1, nil, clientTime)
 	local old = BallRenderer:GetTrajectory()
 	if old and clientTime > old.t0 then
@@ -1015,6 +1063,7 @@ function ActionController:StartDive(at: number, dir: Vector3)
 	armedReceive = nil
 	armedSpike = nil
 	armedServe = nil
+	disarmed = nil -- R-100: a reject after the dive start restores nothing
 	InputLogic.onDiveStart(st) -- T-096 part 2: keeps a set charge / armed set (diving set)
 end
 
@@ -1081,6 +1130,23 @@ end
 
 local function onRejected(payload: Types.TouchRejectedPayload)
 	print(`[NET] Touch rejected {payload.kind}: {payload.reason}`)
+	if type(payload) == "table" and type(payload.clientTime) == "number" then
+		restoreDisarmed(payload.clientTime, tostring(payload.kind)) -- R-100
+	end
+end
+
+-- R-100: the server's answer to the disarming touch (our UserId, requestTime = its clientTime) means it was accepted:
+-- the cleared buffers stay cleared.
+local function onTrajectory(payload: Types.BallTrajectoryPayload)
+	local d = disarmed
+	if
+		d
+		and type(payload) == "table"
+		and payload.requestTime == d.clientTime
+		and payload.toucher == player.UserId
+	then
+		disarmed = nil
+	end
 end
 
 function ActionController:Init()
@@ -1106,6 +1172,7 @@ end
 
 function ActionController:Start()
 	Net.TouchRejected().OnClientEvent:Connect(onRejected)
+	Net.BallTrajectory().OnClientEvent:Connect(onTrajectory) -- R-100
 	Net.PlayerState().OnClientEvent:Connect(function(payload: Types.PlayerStatePayload)
 		zoneUntil = if type(payload.zoneUntil) == "number" then payload.zoneUntil else nil
 		stamina = payload.stamina
@@ -1134,6 +1201,7 @@ function ActionController:Start()
 			armedReceive = nil
 			armedSpike = nil
 			armedServe = nil
+			disarmed = nil
 		end
 	end)
 	-- T-067: the server's verdict on every technique press (readout line in the client console too).
@@ -1156,6 +1224,7 @@ function ActionController:Start()
 		armedReceive = nil
 		armedSpike = nil
 		armedServe = nil
+		disarmed = nil
 		blockLatched = false
 		blockLean = { side = 0 }
 		diveAt = nil

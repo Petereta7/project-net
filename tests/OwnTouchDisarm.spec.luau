@@ -14,6 +14,16 @@
 --     Receive request. The same for an armed Spike / armed Set and our own touch of another kind;
 --   * controls: an armed Receive with no own touch still fires; our Block, then an armed Receive, still fires;
 --   * the mutation: skip the disarm -> the +0.2 … +0.45 s Receive rows send a Receive (the DoubleTouch fault).
+--
+-- R-100 (class C prediction exits): if the server rejects the own touch that disarmed the buffers, the ball was never
+-- touched, so ActionController puts back the cleared buffers that are still live and whose slot is empty
+-- (InputLogic.restoreOnReject; keyed by the sent touch's clientTime; the touch's answer drops them). Rows:
+--   * the pure table: live + empty slot -> restored; expired / exactly at expiry / slot taken / nothing saved -> not;
+--   * the review's case at 30 / 60 / 144: Receive armed, our Set at frame 0, rejected at +0.1, the server path crosses
+--     the receive box at +0.2 / +0.3 -> 1 Receive sent; the reject after the Receive's expiry -> nothing restored; a new
+--     Receive press between the disarm and the reject -> the newer one is kept; an accepted Set (its answer arrives)
+--     -> nothing restored and 0 Receive; a reject for another clientTime -> nothing restored;
+--   * the mutation: skip the restore -> the review's case sends 0 Receives.
 
 local Config = require("../src/shared/Config")
 local InputLogic = require("../src/shared/InputLogic")
@@ -157,6 +167,118 @@ local function count(list: { string }, kind: string): number
 	return n
 end
 
+-- R-100 mirror: ActionController's disarm keeps what it cleared under the sent touch's clientTime; TouchRejected for
+-- that clientTime -> InputLogic.restoreOnReject; the touch's answer (BallTrajectory requestTime) drops the record.
+type Saved = { clientTime: number, buffers: InputLogic.Buffers }
+type RejectRun = {
+	drawn: Drawn,
+	armed: { [string]: Armed? },
+	sent: { string },
+	restored: { string },
+	saved: Saved?,
+	newer: Armed?,
+	fired: Armed?, -- the buffer record that sent the Receive
+}
+
+type RejectOpts = {
+	ballAt: number, -- the ball crosses the receive box at T1 + ballAt
+	rejectAt: number?, -- TouchRejected arrives at T1 + rejectAt (nil = never)
+	rejectClientTime: number?, -- the rejected request's clientTime (default: our Set's, T1)
+	answerAt: number?, -- our Set's answer arrives at T1 + answerAt (accepted; nil = never)
+	pressAt: number?, -- a new Receive press (armed) at T1 + pressAt
+	restore: boolean, -- false = the mutation (no restore on a reject)
+}
+
+local function rejectScenario(fps: number, o: RejectOpts): RejectRun
+	local dt = 1 / fps
+	local buffer = Tune.get("Receive.BufferTime")
+	local released = T1 - 0.1 -- expires T1 + 0.4
+	local run: RejectRun = {
+		drawn = {
+			traj = Trajectory.new(Vector3.new(30, 20, 0), Vector3.zero, T1 - 1),
+			kind = "Receive",
+			toucher = MATE,
+		},
+		armed = { Receive = { releasedAt = released, expires = released + buffer } },
+		sent = {},
+		restored = {},
+	}
+	-- frame 0: our Set is sent (ownTouchDrop passes: the drawn ball is a teammate's) -> disarm, saving what it cleared
+	table.insert(run.sent, "Set")
+	local cleared: InputLogic.Buffers = {}
+	local flags = InputLogic.disarmOnOwnTouch("Set") :: any
+	for _, k in { "Receive", "Set", "Spike" } do
+		if flags[k] and run.armed[k] then
+			(cleared :: any)[k] = run.armed[k]
+			run.armed[k] = nil
+		end
+	end
+	run.saved = { clientTime = T1, buffers = cleared }
+	-- our predicted set: drawn far from every box until its verdict
+	run.drawn =
+		{ traj = Trajectory.new(Vector3.new(-40, 30, 0), Vector3.zero, T1), kind = "Set", toucher = ME }
+	local pressed, rejected, answered = false, false, false
+	for f = 1, math.ceil(0.8 * fps) do
+		local t = T1 + f * dt
+		if o.pressAt and not pressed and t >= T1 + o.pressAt then
+			pressed = true
+			local rec = { releasedAt = t, expires = t + buffer }
+			run.armed.Receive = rec
+			run.newer = rec
+		end
+		if o.answerAt and not answered and t >= T1 + o.answerAt then
+			answered = true -- accepted: the drawn ball is our set, and the record is dropped
+			run.saved = nil
+			run.drawn = { traj = ballThrough(receiveCentre(), o.ballAt), kind = "Set", toucher = ME }
+		end
+		if o.rejectAt and not rejected and t >= T1 + o.rejectAt then
+			rejected = true
+			if not answered then -- the prediction is cancelled: the drawn ball is the server's (the teammate's pass)
+				run.drawn =
+					{ traj = ballThrough(receiveCentre(), o.ballAt), kind = "Receive", toucher = MATE }
+			end
+			local sv = run.saved
+			if sv and sv.clientTime == (o.rejectClientTime or T1) then
+				run.saved = nil
+				if o.restore then
+					local back = InputLogic.restoreOnReject(
+						sv.buffers,
+						{ Receive = run.armed.Receive, Set = run.armed.Set, Spike = run.armed.Spike },
+						t
+					)
+					for _, k in { "Receive", "Set", "Spike" } do
+						if (back :: any)[k] then
+							run.armed[k] = (sv.buffers :: any)[k]
+							table.insert(run.restored, k)
+						end
+					end
+				end
+			end
+		end
+		-- the armed Receive step (the only armed kind here), then ownTouchDrop before the send
+		local arm = run.armed.Receive
+		if arm then
+			local a = Trajectory.positionAt(run.drawn.traj, math.max(t - dt, run.drawn.traj.t0))
+			local b = Trajectory.positionAt(run.drawn.traj, t)
+			local verdict, enteredAt =
+				InputLogic.bufferStep(arm.releasedAt, arm.expires, t, t - dt, FRACTION.Receive(a, b))
+			if verdict == "fire" then
+				run.armed.Receive = nil
+				local d = run.drawn
+				if
+					not TouchMath.ownRetouch(d.kind, d.toucher, ME, "Receive", enteredAt :: number, d.traj.t0)
+				then
+					table.insert(run.sent, "Receive")
+					run.fired = arm
+				end
+			elseif verdict == "expire" then
+				run.armed.Receive = nil
+			end
+		end
+	end
+	return run
+end
+
 return function(test)
 	test(
 		"disarmOnOwnTouch table: touches clear every armed buffer, Block / Serve / other clear none",
@@ -265,6 +387,91 @@ return function(test)
 				local serve =
 					scenario(fps, "Receive", buffer, "Serve", ballThrough(receiveCentre(), 0.3), true)
 				expect.equal(count(serve.cleared, "Receive"), 0, `Serve clears nothing @ {fps} fps`)
+			end
+		end
+	)
+
+	test(
+		"restoreOnReject table: live + empty slot -> back; expired / at expiry / taken / not saved -> not",
+		function()
+			local rec = { expires = 10 }
+			local newer = { expires = 11 }
+			local back = InputLogic.restoreOnReject({ Receive = rec, Set = rec, Spike = rec }, {}, 9.9)
+			expect.truthy(
+				back.Receive == rec and back.Set == rec and back.Spike == rec,
+				"all three live, empty -> all back"
+			)
+			back = InputLogic.restoreOnReject({ Receive = rec }, {}, 10.1)
+			expect.truthy(back.Receive == nil, "expired -> not restored")
+			back = InputLogic.restoreOnReject({ Receive = rec }, {}, 10)
+			expect.truthy(back.Receive == nil, "exactly at expires -> not restored (must be after now)")
+			back = InputLogic.restoreOnReject({ Receive = rec }, { Receive = newer }, 9)
+			expect.truthy(back.Receive == nil, "slot taken by a newer press -> kept, not overwritten")
+			back = InputLogic.restoreOnReject({ Set = rec }, { Receive = newer }, 9)
+			expect.truthy(back.Set == rec and back.Receive == nil, "per kind: Set back, Receive untouched")
+			back = InputLogic.restoreOnReject({}, {}, 0)
+			expect.truthy(next(back) == nil, "nothing saved -> nothing back")
+		end
+	)
+
+	test(
+		"R-100: Receive armed, our Set rejected at +0.1, ball at +0.2 / +0.3 -> 1 Receive (30 / 60 / 144)",
+		function()
+			for _, fps in { 30, 60, 144 } do
+				for _, d in { 0.2, 0.3 } do
+					local tag = `+{d} s @ {fps} fps`
+					local run = rejectScenario(fps, { ballAt = d, rejectAt = 0.1, restore = true })
+					expect.equal(count(run.restored, "Receive"), 1, `Receive restored ({tag})`)
+					expect.equal(count(run.sent, "Receive"), 1, `1 Receive sent after the reject ({tag})`)
+					-- the mutation: no restore -> the ball drops
+					local mut = rejectScenario(fps, { ballAt = d, rejectAt = 0.1, restore = false })
+					expect.equal(count(mut.sent, "Receive"), 0, `mutation: 0 Receives ({tag})`)
+				end
+			end
+		end
+	)
+
+	test("R-100: reject after the Receive's expiry -> nothing restored (30 / 60 / 144)", function()
+		for _, fps in { 30, 60, 144 } do
+			local run = rejectScenario(fps, { ballAt = 0.55, rejectAt = 0.45, restore = true })
+			expect.equal(#run.restored, 0, `nothing restored @ {fps} fps`)
+			expect.equal(count(run.sent, "Receive"), 0, `0 Receive @ {fps} fps`)
+		end
+	end)
+
+	test("R-100: a new Receive press between the disarm and the reject -> the newer one is kept", function()
+		for _, fps in { 30, 60, 144 } do
+			for _, d in { 0.3, 0.5 } do
+				local tag = `+{d} s @ {fps} fps`
+				-- the old buffer expires at +0.4, the newer press (+0.05) at ~+0.55: a +0.5 ball only the newer can play
+				local run =
+					rejectScenario(fps, { ballAt = d, rejectAt = 0.1, pressAt = 0.05, restore = true })
+				expect.equal(#run.restored, 0, `nothing restored over the newer press ({tag})`)
+				expect.equal(count(run.sent, "Receive"), 1, `1 Receive ({tag})`)
+				expect.truthy(run.fired ~= nil and run.fired == run.newer, `the newer press fired ({tag})`)
+			end
+		end
+	end)
+
+	test(
+		"R-100: accepted Set -> nothing restored, 0 Receive; a reject for another clientTime -> nothing",
+		function()
+			for _, fps in { 30, 60, 144 } do
+				for _, d in { 0.2, 0.3 } do
+					local tag = `+{d} s @ {fps} fps`
+					-- accepted: the answer drops the record; a stray reject with the same clientTime afterwards restores nothing
+					local ok =
+						rejectScenario(fps, { ballAt = d, answerAt = 0.1, rejectAt = 0.15, restore = true })
+					expect.equal(#ok.restored, 0, `accepted: nothing restored ({tag})`)
+					expect.equal(count(ok.sent, "Receive"), 0, `accepted: 0 Receive into our own set ({tag})`)
+					-- another request's reject (clientTime 0.5 s earlier): not ours to restore
+					local other = rejectScenario(
+						fps,
+						{ ballAt = d, rejectAt = 0.1, rejectClientTime = T1 - 0.5, restore = true }
+					)
+					expect.equal(#other.restored, 0, `other clientTime: nothing restored ({tag})`)
+					expect.equal(count(other.sent, "Receive"), 0, `other clientTime: 0 Receive ({tag})`)
+				end
 			end
 		end
 	)

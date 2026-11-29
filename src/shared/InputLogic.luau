@@ -163,6 +163,27 @@ function InputLogic.disarmOnOwnTouch(kind: string): Disarm
 	return if DISARMING_KINDS[kind] then DISARM_ALL else DISARM_NONE
 end
 
+-- R-100: the armed buffers, by kind (ActionController's armedReceive / st.armedSet / armedSpike records; only
+-- `expires` is read here). `saved` = what our own touch's disarm cleared, `current` = what is armed now.
+export type Buffers =
+	{ Receive: { expires: number }?, Set: { expires: number }?, Spike: { expires: number }? }
+
+local BUFFER_KINDS = table.freeze({ "Receive", "Set", "Spike" })
+
+-- R-100: the server rejected the own touch whose send disarmed `saved`. The ball was never touched, so each saved
+-- buffer comes back if it is still live (`expires` after `now`, same clock as the buffers) and its slot is empty
+-- (a newer press since the disarm is kept, never overwritten). Returns the records to put back, by kind.
+function InputLogic.restoreOnReject(saved: Buffers, current: Buffers, now: number): Buffers
+	local out: Buffers = {}
+	for _, kind in BUFFER_KINDS do
+		local rec = (saved :: any)[kind]
+		if rec and (current :: any)[kind] == nil and rec.expires > now then
+			(out :: any)[kind] = rec
+		end
+	end
+	return out
+end
+
 -- T-021 / T-096 part 2: one frame of an armed release (receive / set / spike rule). `fraction` = where along this
 -- frame's drawn-ball sweep it entered the box (nil = not in it); the entry time is interpolated over
 -- [max(frameStart, releasedAt), t]. Returns ("fire", enteredAt) when it entered by `expires`, ("expire", nil) once
