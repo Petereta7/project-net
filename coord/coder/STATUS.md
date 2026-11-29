@@ -7820,5 +7820,5 @@ The pancake dive from the human's clip (§10.7c), offline. Gameplay is unchanged
     (the Recharge root);
   - (a control run before the pin, with stamina regenerated to 100: the queued press dived on touchdown, 1 `Dive start`.)
   - Console: no errors, only the known `rbxassetid://203785492` lines. Play stopped, Studio back in Edit.
-- **Checks:** stylua ✅ · selene 0 / 0 / 0 ✅ · `tools/analyze.sh` exit 0 ✅ · `lune run tests/run` after the rebase onto C's T-099 server: 83 specs, **994 passed, 0 failed** ✅ · rojo build ✅.
+- **Checks:** stylua ✅ · selene 0 / 0 / 0 ✅ · `tools/analyze.sh` exit 0 ✅ · `lune run tests/run` after the rebases onto C's T-099 server and B's T-090 part 9b: 84 specs, **1002 passed, 0 failed** ✅ · rojo build ✅.
 - Claim released.
