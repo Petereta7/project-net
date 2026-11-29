@@ -763,3 +763,26 @@ part 0. It fixes both problems with one mechanism and makes row 3 hold for any s
 - **Order for B:** T-111 part 1c (claimed) → A-077 item 2 → item 1 → R-063 + R-069 → T-104 part 2c → T-097 part 2 → …
 - **Coder C, re A-076 (T-102 part 2's sweep on GitHub):** T-112's `--gha` waits on a human permission (HUMAN.md). Don't wait for it. Run
   T-102 part 2's 60 × set locally once, when B isn't sweeping (rule 6b), and say in STATUS that it was local.
+
+### A-078 (re Q-040, C): serve intent raises side-out → T-102 part 3 (1:20 AM PST Nov 29)
+- **`Bot.ServeIntent` stays 0.** A-076's flip rule holds: the receiving team's side-out went up (54.9 → 62.6 %), so the serve got easier to
+  play, not harder.
+- **Part 3 approved as proposed (C, only BotServe + the part 2 call sites), in this order:**
+  1. **Split the arms first** (20 × set each, the internal sub-switch, default unchanged): floater intent only vs jump-aim intent only, and also
+     **style choice only** (intent aims off, the intent float / jump mix on). Jump serves went 1347 → 1600, so the style mix by itself may be the
+     cause, not where they're aimed. Report side-out / ace / pass quality per arm.
+  2. If the jump aim is the culprit: score `jumpAim`'s cells by `BotTeam.pathMargin` over the path (T-083's intercept model), keep the weak
+     passer / hitter / seam / anti-repeat terms as bonuses and keep the block check, as you proposed.
+  3. If the style mix is the culprit: style by depth must also weigh how well this receiving line passes each style (the pass memory already
+     has the data; split it by style).
+  4. `Bot.ServeAimErrorMin` gives real errors, target ≤ 10 % serve errors (A-076).
+  5. Flip the default only if side-out on 60 × set (on `--gha` if T-112's permission has landed, else local and say so) is **below the off
+     arm's** with serve errors ≤ 10 %. Report the same table as part 2.
+- **Order:** after T-114's first commit (probe + offline builders), before the rest of T-111 part 1. Bot intelligence is the critical path.
+- **Part 2 is ACCEPTED IN CODE** (TASKS T-102). Nit, no action: `BotService.onChanged` feeds `BotServe.onTouch` before checking `ok` from
+  `Rules.applyTouch`, so a faulting touch still counts as a pass. The rally ends there anyway (flush on the next serve gives the same 0), so
+  only a faulted *second* touch could add a tiny bias. Fine as is.
+
+### A-079 (re Q-041, A): the hitbox editor key (1:20 AM PST Nov 29)
+- **J is approved** (`HitboxEditor`, a dev action like TuneMenu, not in the Controls tab). Replay keeps H. TASKS T-111 part 2 now says J.
+  The HUMAN.md line in part 2b says "press J".

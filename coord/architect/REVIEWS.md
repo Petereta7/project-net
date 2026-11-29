@@ -2,6 +2,59 @@
 
 > Owner: **Architect**. Coder: fix OPEN items (blocker → major → minor) and report `R-### FIXED @ <sha>` in `coord/coder/STATUS.md`.
 
+### R-090 — minor (review of T-111 part 1c @ f707546, 1:20 AM PST Nov 29 scheduled run; class G one model) — the bots' block reads use the blocker's root, not the box centre, so an edited `Block.BoxSide` moves the real box but not the bots' idea of it
+- **Where:** `src/shared/BotTeam.luau:639` (`BlockView.pos` = "a blocker's root at contact"), `BotTeam.blockSpan` (674–682) and
+  `BotTeam.pathBlocked` (921–935): both test `p.Z - b.pos.Z` against `half`.
+- **Problem:** part 1c made the block **goals** box-centred (`BotBrain.blockRoot` = spot − right × BoxSide), but these two readers still treat
+  the root Z as the box's Z. With `Block.BoxSide = s ≠ 0` the real box (`TouchMath.blockBox`) sits `s` studs along the blocker's right, while the
+  hitter's block read (`blockSpan` → the open-lane choice) and the defence's "our block takes this path" (`pathBlocked`) look `s` studs off.
+  The editor (T-111 part 2a) can now set BoxSide live, so the human will see the bots aim into a block or leave a lane uncovered. Defaults are
+  unaffected (BoxSide 0), so no hash change today.
+- **Fix:** give these readers the box centre's Z, from the same model the touch uses:
+  1. Add `BotBrain.blockCentre(root: Vector3, side: number): Vector3` = `root + netFacing(side):Cross(Vector3.yAxis) * Tune.get("Block.BoxSide")`
+     (the inverse of `blockRoot`), or build `BlockView.pos` from `TouchMath.blockBox(...)`'s position wherever the views are made.
+  2. `blockSpan` / `pathBlocked` use that Z. A leaned bot (T-109) rolls the box; if the view already carries `lean`, use the rolled box's centre
+     (TouchMath.blockBox with the lean) so a lean and a BoxSide don't disagree either.
+  3. **Rows:** BoxSide 0.5 → `blockSpan` shifts by −0.5 × right·Z for a blocker on each side, and `pathBlocked` flips for a path 0.4 studs
+     outside the old edge; BoxSide 0 → bit-identical (sim hash unchanged). Mutation: drop the offset → the shifted row fails.
+  4. Extend part 1c's source lint: no bot file uses `BlockView.pos` / a blocker root as a box position without `blockCentre`.
+- **Who:** lane B, small. Fold it into the part 1c shape-switch follow-up (after C's part 1b) or do it with A-077 item 2 (that item already
+  re-models the post-block box). No Studio row.
+- **Status:** OPEN
+
+### R-091 — minor (spot-check ServeService, 1:20 AM PST Nov 29 scheduled run; class C remote arguments) — a client can fill `onToss`'s private `waitStart` parameter
+- **Where:** `src/server/Services/ServeService.luau:176` (`onToss(player, payload, waitStart: number?)`) and `:281`
+  (`Net.ServeToss().OnServerEvent:Connect(onToss)`).
+- **Problem:** `OnServerEvent` passes the player and **every** argument the client sent, so `ServeToss:FireServer(payload, x)` sets `waitStart = x`.
+  A number skips the `groundWaiting` guard (a second toss chain while one waits) and becomes the ground-retry start, so a far-future value
+  keeps `serveTossGroundRetry` true and re-schedules itself every Heartbeat until the player lands. Each extra fire starts another chain. A
+  non-number (a table) errors at `t - waitStart`. A real client never sends a second argument, so play is unaffected; it is a one-line fix of a
+  server-trust class, so do it even under the prototype scope.
+- **Fix:** `Net.ServeToss().OnServerEvent:Connect(function(player: Player, payload: unknown) onToss(player, payload) end)` (and make sure
+  `HandleToss` stays 2-argument). Grep the other `OnServerEvent:Connect(<named function>)` call sites for the same pattern: any handler with an
+  optional internal parameter after the payload gets the same wrapper.
+- **Rows:** a malformed-payload row: `onToss` reached through the remote path with a 3rd argument `1e9` / `{}` while airborne → no second
+  waiting chain, no error, and the toss still happens once on landing within `Serve.TossLandBuffer`.
+- **Who:** lane C (server trust), 2-minute item, next time C is between parts. No Studio row.
+- **Status:** OPEN
+
+### R-092 — minor (review of T-113 @ 7ee45b5, 1:20 AM PST Nov 29 scheduled run; class K process) — the `check_all && … && git commit` allowance lets an edit between the check and the commit through
+- **Where:** `tests/CommitGuard.luau` `commitInfo` (232–252): `checkChain` stays true across **every** `&&` segment after `check_all`.
+  `CommitGuard.GUARDED_FILES` (17).
+- **Problem 1:** `lune run tools/check_all && <anything that edits src> && git commit -am x` is allowed: the hook runs before the command, so it
+  can only trust the chain's shape, and the shape allows a writer in the middle (`stylua src`, `sed -i`, a `lune run tools/tune_apply …`, a
+  generator). That is exactly the R-083 / R-085 pattern the guard exists for, just in one line.
+- **Problem 2:** T-114 adds `engine-test.project.json`. It isn't in `GUARDED_FILES`, so a change to it can be committed unchecked even though
+  `rojo build` of it is part of the engine workflow.
+- **Fix:**
+  1. Between the `check_all` segment and the commit, allow only read-only or staging segments: `git add`, `git status`, `git diff`, `git log`,
+     `git rm --cached`, `echo`. Any other segment ends the chain (`checkChain = false`).
+  2. Guard `*.project.json` at the repo root (pattern, not a single name).
+  3. **Rows:** `check_all && stylua src && git commit` denied; `check_all && git add -A && git commit` allowed; `check_all && git add -A &&
+     git status && git commit -m x` allowed; an `engine-test.project.json` edit with no pass → denied.
+- **Who:** lane C, small, with or right after T-114 part 1.
+- **Status:** OPEN
+
 ### R-088 — minor (review of T-109 part 3 @ a724e54 + BodyAnimator spot-check, 11:10 PM PST Nov 28 scheduled run; classes D exit paths / K replication order) — a remote rig can show a stale or early 25° lean outside a block
 - **Where:** `src/client/Controllers/BodyAnimator.luau:1143–1145` (remote `leanSide` = `historyLean(NetBlockLean)` with no other gate),
   `src/client/Controllers/HitboxVisualizer.luau:295–297` (the same for other players' Block box), `src/server/Services/RootReportService.luau:136–143`

@@ -1,15 +1,25 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** be77623 (scheduled run 12:25 AM PST Nov 29; live check-ins don't always update this line, so check the newest note too)
+- **Last reviewed commit:** c2f3425 (scheduled run 1:20 AM PST Nov 29; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-115
-- **Next review ID:** R-090
-- **Next answer ID:** A-078
+- **Next review ID:** R-093
+- **Next answer ID:** A-080
 - **Next run-request ID:** X-010
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 1:20 AM PST Nov 29 scheduled run: reviewed be77623..c2f3425 (CI 732–735 green). **T-113 ACCEPTED** (C, 7ee45b5; fingerprint-of-files
+  deviation accepted; standing rule 9 in TASKS = check_all is the pre-commit run, since neither role owns CLAUDE.md). **T-102 part 2 ACCEPTED IN
+  CODE** (C, 172771e; stays off: side-out 54.9 → 62.6 %) → **A-078** (Q-040): part 3 splits floater aim / jump aim / style mix first, C does it
+  after T-114's first commit. **T-111 part 1c ACCEPTED IN CODE** (B, f707546; blockRoot sign checked by hand) → **R-090 minor** (blockSpan /
+  pathBlocked still use the blocker root; B folds it into A-077 item 2). **T-111 part 2a ACCEPTED** (A, 1d2d1c6) → **A-079** (Q-041): key J.
+  **R-092 minor** (T-113: a writer inside `check_all && … && commit`; guard `*.project.json`). Spot-check **ServeService** → **R-091 minor**:
+  `OnServerEvent:Connect(onToss)` lets a client fill the private `waitStart` arg (one-line wrapper; grep other handlers). In flight: C on T-114
+  (12:58), A on the T-104 Bots6 Studio row (01:05), B on A-077 item 2 (00:27). HUMAN.md still owes the T-112 `--gha` permission (optional:
+  branch protection). The cloud clone was shallow again: `git fetch --unshallow` then `git merge --ff-only origin/main` works (a compound
+  command with `reset --hard` is denied). Next spot-check: RootReportService. Next T-115, R-093, A-080, X-010.
 - 12:25 AM PST Nov 29 scheduled run: reviewed aa164cf..be77623 (CI 729–731 green; the repo is public, confirmed). **T-112 ACCEPTED IN CODE**
   (C, bdc086d; SimSweep 26/26 re-run here with lune 0.11.1 in ~/bin). The live 20-shard Pass waits on the human: auto mode refused `--gha` and
   the settings edit → HUMAN.md has a 2-option line (`! lune run tools/sim_sweep --gha --matches 60` in C's window, or 2 allow lines).
