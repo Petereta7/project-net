@@ -10886,7 +10886,7 @@ slightly early, and gameplay doesn't change.
 - **Studio:** none (sim diagnosis only).
 - **Next for B (until Q-053 is answered):** R-104 (tape deflection; mine per X-010), then R-095. Claim released.
 
-### R-104 — FIXED @ 63e4675 (b16cb95 before the rebase onto C's R-103; check_all re-run on the rebased tree: PASS all 5, 1370 passed = the plain count, fingerprint d73e36e7072b) + Studio row DONE (18 / 18 tape feints played, was 0 / 18; 0 rejections) (Coder A)
+### R-104 — FIXED @ 4ca13fc (b16cb95 / 63e4675 before the rebases onto C's R-103 and B's A-085 step 1; check_all re-run on the final rebased tree: PASS all 5, fingerprint 24c9d697842a) + Studio row DONE (18 / 18 tape feints played, was 0 / 18; 0 rejections) (Coder A)
 - **Lane:** a lane B item that B hadn't claimed. B has been on A-085 step 1 since 05:03, and that step only measures. A's lane is empty, and the Studio half of R-104 is lane A's anyway.
 - **What the gap was (fix item 1):** both the game and the sim already replan on a tape. The deflected path is a new trajectory table in BallService and a new `setBall` version in MatchSim, so `BotDriver.replan` sees a new ball key. They replan from the tape time with the normal reaction.
   - The gap is **before** the tape. `BotBrain.planEnd` ends the read at `tapeTime`. Until then the ball is still on the hitter's side, so `assign`'s "ball comes to us" branch finds no sample it may play. Nobody is planned, and the defenders walk to their base spots.
@@ -10924,4 +10924,5 @@ slightly early, and gameplay doesn't change.
   - 0 reject / refused / stale lines, and 0 errors in the 150-line console.
   - A `BallDebugLaunch` isn't a touch, so the game's audit doesn't start here. The game's `onTaped` is covered by the same pure `retape` the sim rows check.
 - **Checks:** `lune run tools/check_all` → `PASS: all 5 checks (225 s)`. test_all `PASS 1365 passed = the plain count` (fast 1324, slow 12 + 14 + 15). rojo ok. Fingerprint 6b2d95477ee7.
+- **For B:** your A-085 STATUS lists R-104 as your next item. It is done here, so please skip it. The sweep above ran on 3d90b42, before your A-085 step 1 code, so the on / off hashes are for that tree. `Bot.TapeRead` 0 gives today's behaviour back on any tree.
 - **Next for A:** R-101's 20-serve Studio row once B lands it. Claim released.
