@@ -385,7 +385,7 @@ local Config = {
 		ServeDelay = 1.5, -- T-082 TUNE, s from a bot getting the serve ball to its serve task starting
 		-- T-102 serve with intent (shared/BotServe). Scores are in seconds of the receivers' reach time.
 		ServeIntent = 0, -- T-102 TUNE switch: 1 = BotServe picks the style + floater target (seams, weakest passer, hitter, deep corners, line risk, mixing); 0 = T-083's seam serve (the old hash)
-		ServeIntentParts = 7, -- T-102 part 3 (A-078) diagnostic TUNE, bit mask of what Bot.ServeIntent turns on: 1 = the style mix (pJump by depth), 2 = the floater aim (BotServe.choose), 4 = the jump-serve aim (BotServe.jumpAim); a part off = T-083's code for it. 7 = all (the part 2 "on" hash)
+		ServeIntentParts = 7, -- T-102 part 3 (A-078) diagnostic TUNE, bit mask of what Bot.ServeIntent turns on: 1 = the style mix (pJump by depth), 2 = the floater aim (BotServe.choose), 4 = the jump-serve aim (BotServe.jumpAim); a part off = T-083's code for it. 7 = all (the part 2 "on" hash). 8 = control arm (Q-046): T-083's floater aim + the intent floater's yaw error, only when bit 2 is off
 		SeamTime = 0.6, -- T-102 TUNE, s: a seam = the two nearest receivers both need over this ...
 		SeamTie = 0.15, -- T-102 TUNE, s: ... and are within this of each other
 		ServeSeamGain = 0.15, -- T-102 TUNE, s added for a seam

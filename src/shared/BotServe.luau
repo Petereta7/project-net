@@ -34,6 +34,7 @@
 --   BotServe.choose(u, side, spot, facing, view, level) -> Choice       the serve task's style + floater aim
 --   BotServe.jumpAim(u, level, contact, speedPower, side, view) -> (aim, cell?, key?)   at the jump serve's contact
 --   BotServe.withError(u, aim, level) -> aim                  the aim error (yaw and pitch)
+--   BotServe.yawError(u, aim, level) -> aim                   the floater's aim error (yaw only)
 --   BotServe.uses(part) -> boolean                          T-102 part 3: Bot.ServeIntent on and that Bot.ServeIntentParts bit set
 -- `u` is a uniform 0..1 sampler (the caller's seeded rng), so this module never needs BotBrain.
 
@@ -395,8 +396,10 @@ end
 -- T-102 part 3 (A-078, the split arms): which part of the serve intent is on. "style" = the float / jump mix by depth
 -- (bit 1), "float" = the floater aim (bit 2), "jump" = the jump-serve aim at the contact (bit 4). Bot.ServeIntent 0 =
 -- none; Bot.ServeIntentParts 7 (the default) = all, the part 2 behaviour.
-local PART_BIT = { style = 1, float = 2, jump = 4 }
-function BotServe.uses(part: "style" | "float" | "jump"): boolean
+-- Bit 8, "jitter" (T-102 part 3 step 2b, Q-046 item 2: a control arm): with the floater aim off, T-083's seam aim gets
+-- the intent floater's own yaw error (BotServe.yawError) on top. With the floater aim on it changes nothing.
+local PART_BIT = { style = 1, float = 2, jump = 4, jitter = 8 }
+function BotServe.uses(part: "style" | "float" | "jump" | "jitter"): boolean
 	if Tune.get("Bot.ServeIntent") == 0 then
 		return false
 	end
@@ -526,11 +529,16 @@ function BotServe.choose(
 		else { reach = 0, seam = 0, weak = 0, hitter = 0, deep = 0, risk = 0, repeats = 0 }
 	return {
 		style = if jump then "jump" else "floater",
-		aim = TouchMath.rotateYaw(aim, uniform(u, -1, 1) * errorDeg(level)),
+		aim = BotServe.yawError(u, aim, level),
 		target = target,
 		key = BotServe.zone(target, side),
 		parts = parts,
 	}
+end
+
+-- The floater's aim error: yaw only, uniform in +- errorDeg(level) (BotServe.choose; the bit 8 control arm).
+function BotServe.yawError(u: Sampler, aim: Vector3, level: number): Vector3
+	return TouchMath.rotateYaw(aim, uniform(u, -1, 1) * errorDeg(level))
 end
 
 -- The aim error: yaw and pitch each uniform in +- errorDeg(level).

@@ -155,7 +155,7 @@ return function(test)
 		"T-102 part 3: BotServe.uses reads Bot.ServeIntentParts' bits, only with Bot.ServeIntent on",
 		function()
 			expect.equal(Tune.get("Bot.ServeIntentParts"), 7, "the default = all parts (the part 2 on hash)")
-			for mask = 0, 7 do
+			for mask = 0, 15 do
 				for _, on in { 0, 1 } do
 					Tune.withOverrides(
 						{ ["Bot.ServeIntent"] = on, ["Bot.ServeIntentParts"] = mask },
@@ -170,6 +170,11 @@ return function(test)
 							expect.equal(
 								BotServe.uses("jump"),
 								on == 1 and math.floor(mask / 4) % 2 == 1,
+								tag
+							)
+							expect.equal(
+								BotServe.uses("jitter"),
+								on == 1 and math.floor(mask / 8) % 2 == 1,
 								tag
 							)
 						end
@@ -231,6 +236,65 @@ return function(test)
 			end
 			expect.truthy(math.abs(jumps / 80 - pj) < 0.2, `style-only jump share {jumps / 80} vs pJump {pj}`)
 			expect.truthy(floatDiffers >= 60, `float-only aims differ from T-083's: {floatDiffers} / 80`)
+		end
+	)
+
+	test(
+		"T-102 part 3 step 2b (Q-046): bit 8 = T-083's aim + the intent floater's yaw error; with the floater aim on it changes nothing",
+		function()
+			local defs = {}
+			for _, r in formation() do
+				table.insert(defs, { pos = r.pos, speed = r.speed, delay = r.delay })
+			end
+			local view = { receivers = formation() }
+			local function task(intent: number, parts: number, seed: number, level: number)
+				return Tune.withOverrides(
+					{ ["Bot.ServeIntent"] = intent, ["Bot.ServeIntentParts"] = parts },
+					function()
+						return BotBrain.serveTask(BotBrain.rng(seed), SIDE, 2, SPOT, defs, level, view)
+					end
+				)
+			end
+			local function yawOf(v: Vector3): number
+				return math.deg(math.atan2(v.Z, v.X))
+			end
+			for _, level in { 0.3, 0.8, 1 } do
+				local e = Tune.get("Bot.ServeAimErrorMin") + Tune.get("Bot.ServeAimError") * (1 - level)
+				local moved, maxDev = 0, 0
+				for i = 1, 80 do
+					local seed = i * 7919
+					local off = task(0, 7, seed, level)
+					local ctrl = task(1, 8, seed, level)
+					local tag = `level {level} seed {seed}`
+					-- the control arm is T-083's serve on the same draws; only the aim's yaw moves, within +- e.
+					expect.equal(ctrl.style, off.style, `style {tag}`)
+					expect.equal(ctrl.tossAt, off.tossAt, `tossAt {tag}`)
+					expect.near(ctrl.aim.Magnitude, off.aim.Magnitude, 1e-5, `aim length {tag}`)
+					expect.near(ctrl.aim.Y, off.aim.Y, 1e-5, `pitch kept {tag}`)
+					local dev = math.abs((yawOf(ctrl.aim) - yawOf(off.aim) + 180) % 360 - 180)
+					expect.truthy(dev <= e + 1e-3, `yaw error {dev} <= {e} ({tag})`)
+					maxDev = math.max(maxDev, dev)
+					if dev > 1e-6 then
+						moved += 1
+					end
+					-- with the floater aim on, bit 8 is a no-op (the BotServe.choose path already has its error).
+					expect.equal(
+						task(1, 10, seed, level).aim,
+						task(1, 2, seed, level).aim,
+						`parts 10 = 2 {tag}`
+					)
+					expect.equal(
+						task(1, 15, seed, level).aim,
+						task(1, 7, seed, level).aim,
+						`parts 15 = 7 {tag}`
+					)
+				end
+				expect.truthy(moved >= 76, `the yaw error moves the aim: {moved} / 80 at level {level}`)
+				expect.truthy(
+					maxDev >= 0.6 * e,
+					`the error spans its range: max {maxDev} vs {e} at level {level}`
+				)
+			end
 		end
 	)
 

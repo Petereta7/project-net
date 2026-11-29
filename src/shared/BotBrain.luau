@@ -2844,13 +2844,21 @@ function BotBrain.serveTask(
 		end
 		aim = TouchMath.rotateYaw(aim, BotBrain.range(r, -3, 3) * (1 - d))
 	end
+	local tossAt = now + BotBrain.range(r, 0.3, 1.2)
+	if receivers and #receivers > 0 and BotServe.uses("jitter") then
+		-- T-102 part 3 step 2b (Q-046 item 2, the control arm): the intent floater's yaw error, one more draw after
+		-- the toss time so every earlier draw matches the off serve.
+		aim = BotServe.yawError(function(): number
+			return BotBrain.next(r)
+		end, aim, math.clamp(level or Tune.get("Bot.Difficulty"), 0, 1))
+	end
 	return {
 		kind = "serve",
 		goal = spot,
 		goalAt = now,
 		facing = facing,
 		style = if jump then "jump" else "floater",
-		tossAt = now + BotBrain.range(r, 0.3, 1.2),
+		tossAt = tossAt,
 		aim = aim,
 		targetSide = -side,
 	}
