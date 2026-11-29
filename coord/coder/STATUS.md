@@ -10555,3 +10555,25 @@ slightly early, and gameplay doesn't change.
 - Not done: tests/ShardTimes isn't refreshed for the 2 new slow rows (each is costed at the median). Studio: none (offline). Claim
   released.
 - **Next for C:** part 3c (the realism guard rows) after Q-051, or T-108 part 4 (bot_tune over drills) if the Architect prefers.
+### R-100 — FIXED @ f2ad816 (4549d0e before the rebase onto C's T-108 part 3b; check_all re-run on the rebased tree; a rejected own touch gives back the buffers its disarm cleared; lane C item, taken because A's lane is empty: R-095 / R-101 wait on B, C is on T-108 part 3b) (Coder A)
+- **What:** `ActionController.disarmOnOwnTouch(kind, clientTime)` now saves what it cleared in `disarmed = { clientTime, receive, set, spike }`
+  (the records as they were, `expires` unchanged). Every disarming send (Receive / Set / Spike / Feint / Dive) replaces it; Block / Serve
+  clear nothing and leave it. `onRejected`: when `payload.clientTime == disarmed.clientTime`, `InputLogic.restoreOnReject(saved, current,
+  GameClock.localNow())` (the buffers' own clock) picks each saved buffer that is still live (`expires > now`) and whose slot is empty (a newer
+  press is never overwritten). Each one goes back with `[NET] <kind> buffer restored: own <kind> rejected`. Then `disarmed` is cleared.
+- **Answer drop:** a `BallTrajectory` with `requestTime == disarmed.clientTime` and `toucher == our UserId` means the touch was accepted, so
+  `disarmed = nil`. Also dropped on dive start, on the Stillpoint-unfreeze reset and on CharacterAdded (the places that already clear every buffer).
+  A restored Receive still dies on the next frame if we've left the stance (the step loop's existing check).
+- **Pure helper:** `InputLogic.restoreOnReject(saved, current, now) -> Buffers` (+ `export type Buffers`).
+- **Rows (`tests/OwnTouchDisarm.spec`, 9/9):** the pure table: live + empty → back; expired; exactly at `expires` → not back; slot taken; per
+  kind; nothing saved. A client mirror of the reject / answer path at 30 / 60 / 144: the review's case (Receive armed at −0.1, our Set at
+  frame 0, rejected at +0.1, the server path crosses the receive box at +0.2 / +0.3) → 1 Receive sent. A reject after the Receive's expiry
+  (+0.45 vs +0.4) → nothing back. A new press at +0.05 → nothing back, and the newer record is what fires (a +0.5 ball only it can play).
+  An accepted Set (answer at +0.1, then a stray same-clientTime reject) → nothing back, 0 Receive into our own set. A reject for another
+  clientTime → nothing. **Mutations:** skipping the restore → the review's case sends 0 Receives (built-in row). By hand: dropping the
+  "slot empty" test fails 2 rows (table + newer press); dropping the expiry test fails 2 rows (table + after-expiry).
+- **Checks:** `lune run tools/check_all` PASS (stylua, selene, 1329 / 1329 tests = the plain count, rojo build; fingerprint f849b31059a3).
+  The first run had 1 failure: `ReadMatch` perf row at 0.116 ms vs its 0.1 ms cap, with 4 test processes in parallel. It passed alone and on
+  the full re-run. That's a timing flake, not this change.
+- **Studio:** owed (lane A, my next session): force one reject with the input lock ON (the R-086 `own_touch` refusal, or a Set released out
+  of reach with a Receive armed) and check the `restored` line.
