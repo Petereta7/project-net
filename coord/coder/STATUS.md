@@ -9836,3 +9836,62 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
   sweep. A-083's order: fix 1 + R-094 → R-093 → `Bot.BodyReaction` → fix 3. Q-048's first-ball diagnosis fits after R-094, unless the
   Architect puts it first.
 - **Next for B:** R-094 (in `receiveIntercept` + MissTracker). Claim released.
+
+### T-097 part 1 — DONE @ 7b39974 (pure `TeamIntent` board: the ordered auction, the reach gate, CallDelay on plan changes, hysteresis, lock + re-auction, humans, cross-team guard; nothing wired yet) (Coder C)
+- **New `src/shared/TeamIntent.luau`** (pure; it requires only `Tune`, and no bot file). It is one board per team. `TeamIntent.pass(board, team, members, t, canCover, seed)`
+  is one auction on one team tick (the caller's 10–15 Hz clock):
+  - Members bid in arrival order. The order is frozen once per attack. Humans go first, then ties are broken by a seeded murmur3 hash, then by id.
+  - Each bot reads the claims **ahead of it**, as it can see them. It posts the option with the largest **marginal** gain:
+    the odds mass of the cells it can reach that nobody ahead covers, minus `cost`. A claim's `area` is the cells it actually took, so on a settled
+    board no cell is in two claims.
+  - One board for every kind (`block | cover | receive | dive | backup | set | attack | base`). An area is a set of indices into the attack's
+    frozen lane snapshot: a block's shadow, a defender's cells, or the ball as one cell. Ball calling is the same mechanism.
+  - The **reach gate** is the injected `canCover(member, cell, contactAt, kind) -> bool`, asked at the hitter's contact. A cell counts only if
+    it says yes. Part 2 passes R-063's real reach.
+  - **CallDelay** (`Bot.CallDelay` 0.1 s, new TUNE): only a **change of plan** (a new option key) reaches teammates late. The first round of an
+    attack, a same-key area update, and a human's claim (visible state) are seen at once. The bot always knows its own plan.
+  - **Yield:** a bot whose own claim shares a cell with a claim ahead of it yields (no hysteresis) and re-picks. Only the later bidder ever
+    yields, so a conflict lasts at most one CallDelay + one tick. Yields are logged in `board.yields`.
+  - **Hysteresis:** `Bot.IntentSwitchGain` 0.05 odds mass (new TUNE) keeps a plan unless the best option beats it by that much.
+  - **Lock / re-auction / frozen read:** from `snapshot.lockAt` (the hitter's visible commit) on, claims don't change.
+    `beginAttack(board, traj, snap)` with the same `traj` keeps the frozen snapshot. A new `traj` (a touch or a block) clears the board.
+  - Claims and options expire at `untilT`. `TeamIntent.coverage(board, t)` returns (covered share of the odds mass, overlap share): these are
+    part 2's metrics.
+  - **Cross-team guard:** `pass` / `seen` refuse another team, as does a member of another team. `snapshot` copies only `cells[i].cell / .p`,
+    `contactAt` and `lockAt`, so an aim / target never gets in.
+- **Config / TuneList:** `Bot.CallDelay` 0.1 (0–0.3) and `Bot.IntentSwitchGain` 0.05 (0–0.3). Nothing reads them outside TeamIntent, so the sim
+  hash is unchanged (MatchSim rows green).
+- **Rows (`tests/TeamIntent.spec.luau`, 12, all fast, 1.7 s):**
+  - Blockers on line + cross → defenders take cut / deep / tip. The same members with the block on cut + tip → line / cross / deep, so nothing is
+    wired.
+  - Blockers with free choice take the two biggest lanes, the 2nd around the 1st.
+  - A human on the cross → no bot takes the cross; the next mass goes to a bot.
+  - Reach gate: asked at contact. The best reachable spot is picked, a multi-cell option takes only its reachable cells, and with nothing
+    reachable the bot goes to base.
+  - Equal ball claims → exactly one owner. The result is the same for the same seed, either id wins across seeds, and an earlier arrival always keeps it.
+  - CallDelay: a change is not seen before t + CallDelay; the first call is seen in the same pass.
+  - Late-call conflict: it ends within CallDelay + tick (< 2×), and only the later bidder yields.
+  - Hysteresis: +0.02 keeps the plan, +0.10 switches.
+  - Lock, frozen snapshot, re-auction on a new trajectory, and untilT expiry.
+  - Cross-team guard.
+  - **1000 random boards:** 2–6 bots plus an optional human, 6–20 cells, ties in arrival, and a mid-run reach flip. Every pass passes the reach
+    gate. Every double claim ends within CallDelay + tick. Plans stop changing ≥ 10 ticks before the end (no oscillation), and overlap is 0.
+    The settled board is an equilibrium: no bot can gain more than IntentSwitchGain by moving, and a bot on base has nothing > 0 open (no deadlock).
+- **Mutation-checked (8):** each change made rows fail, and the file was restored:
+  - CallDelay off → 2 rows fail
+  - no yield → the conflict row fails
+  - no hysteresis → the hysteresis row fails
+  - no reach gate → 4 rows fail
+  - no lock → fails
+  - never re-auction → fails
+  - snapshot leaks fields → the guard row fails
+  - ignoring the claims ahead → 4 rows fail
+- **My reading of the addendum (tell me if it's wrong):** "CallDelay applies to a change of plan, not to every round" → I made the first
+  round of each trajectory (the call) heard within the same pass. A re-auction after a new trajectory is a first round again.
+  Bots read only the claims **ahead** of them in the frozen order, not later bidders'. That is what makes it converge (a DAG, no chasing).
+  A later bidder's claim reaches an earlier one only through the yield rule.
+- **Not in part 1 (part 2, lane B):** building each bot's options from R-063's reach and the block shadows, the `stacked` miss reason, the
+  20-match before / after metrics, the call-outs, and wiring it into BotBrain / BotTeam in place of the four allocators. No bot file was touched.
+- **Checks (`lune run tools/check_all` @ 7b39974's tree):** stylua ok, selene 0 / 0 / 0, analyze ok, test_all PASS 1271 = the plain count
+  (slowest shard 194 s), rojo build ok.
+- **Studio:** none needed (pure module). Claim released.
