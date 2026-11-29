@@ -7626,7 +7626,7 @@ One Play Solo session. Rojo synced (checked: Edit `DecisionParity` source 8291 B
 - **Checks:** stylua ✅ · selene 0 / 0 / 0 ✅ · `lune run tests/run` 81 specs, **967 passed, 0 failed** ✅ · rojo build ✅.
 - Claim released.
 
-### R-083 — FIXED @ 9af2ebb (DecisionParity luau-lsp type errors) (Coder A)
+### R-083 — FIXED @ 1c59161 (DecisionParity luau-lsp type errors) (Coder A)
 - `src/shared/DecisionParity.luau:29`: `local out: { [any]: any } = {}` (the same table takes array indices or string keys, so the
   inferred array type was wrong).
 - `src/shared/DecisionParity.luau:68`: `next(v, (next(v))) == nil`: the parentheses keep only the first result, so `next` gets 2 arguments.
