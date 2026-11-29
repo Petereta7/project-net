@@ -151,6 +151,10 @@ add("HUD", "HUD.GhostTime", 0.05)
 add("HUD", "HUD.ChargeLinger", 0.01)
 add("HUD", "HUD.WeakFlashTime", 0.05)
 
+-- R-082: the off-court spawn spot (UX, not gameplay; CourtService moves the SpawnLocation on Tune.Changed).
+add("Spawn (UX)", "Court.SpawnOffCourt.X", 1, -61, 61, "Spawn spot X (studs, 0 = net line)")
+add("Spawn (UX)", "Court.SpawnOffCourt.SideGap", 0.5, 2.5, 15, "Spawn gap outside the sideline (studs)")
+
 -- T-044 animation timings (Anim.NetSendInterval is replication, like Net.*, and stays unlisted).
 add("Animation", "Anim.BlendIn", 0.01)
 add("Animation", "Anim.BlendOut", 0.01)
@@ -266,6 +270,7 @@ TuneList.Groups = table.freeze({
 	"Practice balls",
 	"Zone",
 	"HUD",
+	"Spawn (UX)", -- R-082
 	"Animation",
 	"Techniques",
 	"Bots",

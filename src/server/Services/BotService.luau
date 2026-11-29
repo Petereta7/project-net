@@ -1885,6 +1885,27 @@ local function joinHuman(player: Player)
 	print(`[NET] Bots: {player.Name} joins team A (slot at the next rally start)`)
 end
 
+-- R-082 part 2: a spectating player standing in the play area is moved to the off-court spawn spot beside the
+-- antenna (the same spot as the spawn), level, facing the court centre, so its body is not in the middle of play.
+local function moveOffCourt(player: Player)
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local root = rootOf(player)
+	if not character or not humanoid or not root or not Court.inPlayArea(root.Position) then
+		return
+	end
+	local floor =
+		Court.offCourtSpawn(Tune.get("Court.SpawnOffCourt.X"), Tune.get("Court.SpawnOffCourt.SideGap"))
+	local pos = floor + Vector3.new(0, humanoid.HipHeight + root.Size.Y / 2, 0)
+	local look = Court.lookToCentre(floor)
+	character:PivotTo(CFrame.lookAt(pos, pos + look))
+	root.AssemblyLinearVelocity = Vector3.zero
+	RootReportService:Reset(player) -- R-064: the reports from before the move would hold the old spot
+	local face: Types.FaceRequestPayload = { look = look } -- R-043: the client owns its root's facing
+	Net.FaceRequest():FireClient(player, face)
+	print(`[NET] Bots: spectator {player.Name} moved off court by the antenna`)
+end
+
 local function setMode(player: Player?, newMode: PracticeMath.Opponents, spectate: boolean?)
 	if not Config.Practice.Enabled then
 		return
@@ -1911,10 +1932,14 @@ local function setMode(player: Player?, newMode: PracticeMath.Opponents, spectat
 			table.insert(humans, { player = player, slot = 0 })
 			for _, other in Players:GetPlayers() do
 				local root = rootOf(other)
-				if other ~= player and root and root.Position.X < 0 then
+				-- R-082: only from inside the play area; a player parked by the antenna or off court stays out
+				if other ~= player and root and Court.joinsSideA(root.Position) then
 					table.insert(humans, { player = other, slot = 0 })
 				end
 			end
+		end
+		if player and spectate then
+			moveOffCourt(player)
 		end
 		spawnBots(n)
 		score = Rules.newScore()

@@ -9,7 +9,8 @@
 -- Init also removes the place's default Workspace.Baseplate (R-001): its top is coplanar with the court floor
 -- (z-fighting) and the court provides its own floor. R-010: every SpawnLocation is kept (players still spawn on it)
 -- but made non-collidable, non-queryable and invisible, and sunk so its top is flush with the floor (Y = 0); the place's
--- default one is a 12x1x12 slab under the net that players otherwise stand on, 1 stud above the court.
+-- default one is a 12x1x12 slab under the net that players otherwise stand on, 1 stud above the court. R-082: every
+-- SpawnLocation is moved off court beside the -Z antenna (Config.Court.SpawnOffCourt), facing the court centre.
 --   Lines       baseline/sideline/centre-line parts, painted inside the court edge
 --   Net         net mesh (CanCollide false: players and the ball never physically hit it; BallService handles the net)
 --   NetBand     band along the top of the net
@@ -20,6 +21,7 @@ local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Court = require(ReplicatedStorage.Shared.Court)
+local Tune = require(ReplicatedStorage.Shared.Tune)
 
 -- Placeholder look (not gameplay values).
 local FLOOR_COLOR = Color3.fromRGB(214, 160, 96)
@@ -142,10 +144,21 @@ local function buildNet(folder: Folder)
 	end
 end
 
--- R-010: neutralise place SpawnLocations (see header).
-local function flattenSpawns()
+-- R-010: neutralise place SpawnLocations (see header). R-082: and move them off court beside the -Z antenna, facing
+-- the court centre (Court.offCourtSpawn), so a player who is not part of a test never stands in the middle of play.
+-- Each spawn shrinks to SPAWN_SIZE: Roblox may place a character anywhere on its top, and a 12-stud slab centred
+-- 4 studs outside the sideline would reach back into the court. Re-run on Tune.Changed (the spot is in TuneList).
+local SPAWN_SIZE = Vector3.new(2, 1, 2) -- studs (placement only; the spawn is invisible and non-collidable)
+local lastSpawnSpot: Vector3? = nil -- logged only when the spot changes (Tune.Changed fires for every tuned value)
+
+local function placeSpawns()
+	local floor =
+		Court.offCourtSpawn(Tune.get("Court.SpawnOffCourt.X"), Tune.get("Court.SpawnOffCourt.SideGap"))
+	local look = Court.lookToCentre(floor)
+	local found = false
 	for _, d in Workspace:GetDescendants() do
 		if d:IsA("SpawnLocation") then
+			found = true
 			d.CanCollide = false
 			d.CanQuery = false
 			d.Transparency = 1
@@ -153,13 +166,31 @@ local function flattenSpawns()
 			if decal then
 				decal:Destroy()
 			end
-			d.Position = Vector3.new(d.Position.X, -d.Size.Y / 2, d.Position.Z)
+			d.Size = SPAWN_SIZE
+			local centre = floor - Vector3.new(0, SPAWN_SIZE.Y / 2, 0) -- top flush with the floor
+			d.CFrame = CFrame.lookAt(centre, centre + look)
 		end
+	end
+	if not found then
+		-- No place spawn: Roblox would drop the character near the origin, mid-court. Make one.
+		local spawn = Instance.new("SpawnLocation")
+		spawn.Name = "NetSpawn"
+		spawn.Anchored = true
+		spawn.Neutral = true
+		spawn.Duration = 0 -- no force field
+		spawn.Parent = Workspace
+		placeSpawns()
+		return
+	end
+	if floor ~= lastSpawnSpot then
+		lastSpawnSpot = floor
+		print(string.format("[NET] Spawn off court at (%.1f, %.1f), facing the centre", floor.X, floor.Z))
 	end
 end
 
 function CourtService:Init()
-	flattenSpawns()
+	placeSpawns()
+	Tune.Changed:Connect(placeSpawns)
 	local baseplate = Workspace:FindFirstChild("Baseplate")
 	if baseplate then
 		baseplate:Destroy()

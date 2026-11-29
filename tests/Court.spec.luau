@@ -106,4 +106,58 @@ return function(test)
 		expect.truthy(Court.isOutOfBounds(v(HL + m + JUST, 0)), "+X past margin")
 		expect.truthy(Court.isOutOfBounds(v(0, -HW - m - JUST)), "-Z past margin")
 	end)
+
+	test(
+		"R-082: the off-court spawn spot is outside the sideline by SideGap, clear of the antenna, facing the centre",
+		function()
+			local sp = Config.Court.SpawnOffCourt
+			expect.equal(sp.X, 0, "default X = the net line")
+			expect.equal(sp.SideGap, 4, "default SideGap")
+			local pos = Court.offCourtSpawn(sp.X, sp.SideGap)
+			expect.equal(pos.Y, Court.FLOOR_Y, "floor height")
+			expect.equal(pos.X, sp.X, "X")
+			expect.near(math.abs(pos.Z) - HW, sp.SideGap, 1e-9, "outside the sideline by SideGap")
+			expect.truthy(pos.Z < 0, "the -Z side")
+			-- clear of the antenna (a thin pole at z = -HW, x = 0): the root's ~2-stud body plus the antenna thickness
+			expect.truthy(math.abs(pos.Z) - HW >= 2 + Config.Court.AntennaThickness, "clear of the antenna")
+			expect.equal(Court.isIn(pos), false, "not on the court")
+			expect.equal(Court.inPlayArea(pos), false, "not in the play area")
+			expect.equal(Court.isOutOfBounds(pos), false, "inside the run-off (stands on the out floor)")
+			local look = Court.lookToCentre(pos)
+			expect.near(look.Magnitude, 1, 1e-9, "unit")
+			expect.equal(look.Y, 0, "level")
+			expect.near(look.Z, 1, 1e-9, "faces +Z, the court centre")
+			-- a tuned X still looks at the centre
+			local off = Court.lookToCentre(Court.offCourtSpawn(-20, 4))
+			expect.truthy(off.X > 0 and off.Z > 0, "from (-20, -34.5): toward +X / +Z")
+			expect.near(Court.lookToCentre(v(0, 0)).Z, 1, 1e-9, "at the centre: +Z fallback")
+		end
+	)
+
+	test("R-082 / R-056: a Bots match pulls in only side-A players inside the play area", function()
+		local gap = Config.Serve.BaselineGap
+		local sp = Config.Court.SpawnOffCourt
+		local rows: { { any } } = {
+			{ v(-30, 0), true, "side A mid-court" },
+			{ v(-HL - gap, 0), true, "side A serve spot" },
+			{ v(-HL - gap - JUST, 0), false, "behind the serve spot" },
+			{ v(-30, -HW), true, "on the -Z sideline" },
+			{ v(-30, -HW - JUST), false, "just outside the -Z sideline" },
+			{ v(-30, HW + JUST), false, "just outside the +Z sideline" },
+			{ v(30, 0), false, "side B" },
+			{ v(0, 0), false, "the net line (side B by Court.sideOf)" },
+			{ Court.offCourtSpawn(sp.X, sp.SideGap), false, "the spawn spot by the antenna" },
+			{ Court.offCourtSpawn(-20, sp.SideGap), false, "a tuned spawn spot on side A, still off court" },
+		}
+		for _, r in rows do
+			expect.equal(Court.joinsSideA(r[1]), r[2], r[3])
+		end
+		expect.truthy(Court.inPlayArea(v(30, 0)), "side B is in the play area")
+		-- mutation check: the pre-R-082 rule (x < 0 only) pulls in a side-A player parked off court
+		local function oldRule(p: Vector3): boolean
+			return p.X < 0
+		end
+		local parked = Court.offCourtSpawn(-20, sp.SideGap)
+		expect.truthy(oldRule(parked) ~= Court.joinsSideA(parked), "the old rule fails the parked row")
+	end)
 end

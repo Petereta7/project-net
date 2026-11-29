@@ -1667,6 +1667,12 @@ local Config = {
 		NetOverhang = 1, -- T-005, studs the net extends past each sideline
 		AntennaHeight = 2.5, -- T-005, studs an antenna rises above the net top
 		AntennaThickness = 0.2, -- T-005, studs
+		-- R-082 human: spawn / respawn off court beside the antenna, not mid-court (UX, not gameplay). The root stands at
+		-- (X, floor, -(halfWidth + SideGap)), level, facing the court centre.
+		SpawnOffCourt = {
+			X = 0, -- R-082, studs along X (0 = the net line, beside the -Z antenna)
+			SideGap = 4, -- R-082, studs outside the -Z sideline
+		},
 	},
 
 	-- T-062 human: same body size for everyone. The server sets these HumanoidDescription scales on every spawn

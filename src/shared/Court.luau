@@ -40,6 +40,34 @@ function Court.behindBaseline(x: number, side: Side): boolean
 	return own and math.abs(x) >= Court.halfLength()
 end
 
+-- R-082: the off-court spawn spot beside the -Z antenna, at floor height: (x, FLOOR_Y, -(halfWidth + sideGap)).
+-- Callers pass Tune.get("Court.SpawnOffCourt.X") / ("Court.SpawnOffCourt.SideGap") and add the root height.
+function Court.offCourtSpawn(x: number, sideGap: number): Vector3
+	return Vector3.new(x, Court.FLOOR_Y, -(Court.halfWidth() + sideGap))
+end
+
+-- R-082: the level look direction from `pos` toward the court centre (unit, Y = 0). +Z when pos is on the centre line.
+function Court.lookToCentre(pos: Vector3): Vector3
+	local flat = Vector3.new(-pos.X, 0, -pos.Z)
+	if flat.Magnitude < 1e-6 then
+		return Vector3.zAxis
+	end
+	return flat.Unit
+end
+
+-- R-082 / R-056: is a root at `pos` standing in the play area a Bots match pulls players from? Inside the sidelines
+-- (|z| <= halfWidth) and no further back than the serve spot (|x| <= halfLength + Serve.BaselineGap). Y is ignored.
+function Court.inPlayArea(pos: Vector3): boolean
+	return math.abs(pos.Z) <= Court.halfWidth()
+		and math.abs(pos.X) <= Court.halfLength() + Config.Serve.BaselineGap
+end
+
+-- R-056 + R-082: does a player standing at `pos` join team A when a Bots mode starts? On side A (x < 0) and in the play
+-- area, so a player parked by the antenna or off court is not pulled into a match.
+function Court.joinsSideA(pos: Vector3): boolean
+	return pos.X < 0 and Court.inPlayArea(pos)
+end
+
 -- Height of the top of the net (studs above the floor).
 function Court.netTopY(): number
 	return Config.Court.NetHeight
