@@ -19,10 +19,13 @@ local ReplayTrack = require("./ReplayTrack")
 
 local AnimSource = {}
 
-export type AttrName = "NetPose" | "NetPoseCharge" | "NetServeHold"
+export type AttrName = "NetPose" | "NetPoseCharge" | "NetServeHold" | "NetBlockLean"
 
 -- The attributes the remote-character path reads (AttrName as a list; the spec test compares the two).
-AnimSource.ATTRIBUTES = table.freeze({ "NetPose", "NetPoseCharge", "NetServeHold" }) :: { string }
+-- T-109 part 3: NetBlockLean = the block lean side (-1 / 1, nil upright; TouchMath.netBlockLean), drawn as the whole-body
+-- roll; ReplayService records every Net* character attribute, so a replay rolls the same body.
+AnimSource.ATTRIBUTES =
+	table.freeze({ "NetPose", "NetPoseCharge", "NetServeHold", "NetBlockLean" }) :: { string }
 
 -- Every input of the interface (the spec test lists them; a new one needs a ReplaySource answer first).
 AnimSource.INPUTS = table.freeze({

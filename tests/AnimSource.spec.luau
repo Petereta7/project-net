@@ -65,7 +65,10 @@ return function(test)
 			table.insert(names, n)
 		end
 		expect.equal(table.concat(names, ","), table.concat(AnimSource.ATTRIBUTES, ","))
-		expect.equal(table.concat(AnimSource.ATTRIBUTES, ","), "NetPose,NetPoseCharge,NetServeHold")
+		expect.equal(
+			table.concat(AnimSource.ATTRIBUTES, ","),
+			"NetPose,NetPoseCharge,NetServeHold,NetBlockLean"
+		)
 	end)
 
 	test("BodyAnimator reads only the source outside its LiveSource blocks", function()

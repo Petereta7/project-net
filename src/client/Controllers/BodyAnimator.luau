@@ -1138,8 +1138,11 @@ local function stepCharacter(st: CharState, isLocal: boolean, now: number, dt: n
 	local trace: { [string]: string }? = if isStudio and studioAttr(st, "NetAnimTrace") == true
 		then {}
 		else nil
-	-- T-109 part 2: the local player's held block lean rolls the whole body (remote leans aren't replicated yet).
-	local leanSide = if isLocal then (ActionController:GetBlockLean()) else 0
+	-- T-109 part 2: the local player's held block lean rolls the whole body. Part 3: every other rig (humans, bots, and
+	-- every rig in a replay) rolls by its replicated NetBlockLean (TouchMath.netBlockLean; untrusted -> upright).
+	local leanSide = if isLocal
+		then (ActionController:GetBlockLean())
+		else TouchMath.historyLean(st.source:getAttribute("NetBlockLean"))
 	writeJoints(st, { pose = pose, w = out.w, add = lean, rootPre = leanRootPre(st, leanSide) }, trace)
 	if trace then
 		local parts = {}

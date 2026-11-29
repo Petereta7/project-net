@@ -447,6 +447,20 @@ function TouchMath.historyLean(side: unknown): number
 	return 0
 end
 
+-- T-109 part 3: the lean everyone else sees. The server writes the character attribute `NetBlockLean` (a human's
+-- from each accepted RootReport, a bot's from bot.blockLean); every client's remote path (BodyAnimator's whole-body
+-- roll, the visualizer's box) and a replay read it back. Value = -1 / 1, or nil when upright, so an upright body
+-- leaves no attribute. `blockHeld` / `airborne` false (a report's own flags) force upright: a lean only exists in an
+-- air block. Reading an untrusted attribute = TouchMath.historyLean (anything else = upright).
+TouchMath.LEAN_ATTRIBUTE = "NetBlockLean"
+function TouchMath.netBlockLean(side: unknown, blockHeld: boolean?, airborne: boolean?): number?
+	if blockHeld == false or airborne == false then
+		return nil
+	end
+	local s = TouchMath.historyLean(side)
+	return if s ~= 0 then s else nil
+end
+
 -- T-109: the lean the server judges a Block with, at the rewound contact time `t`: the reported side if it was already
 -- held at t (leanAt <= t), else upright (a side pressed after the contact can't reach back to it).
 function TouchMath.blockLeanAtContact(lean: number, leanAt: number?, t: number): number

@@ -251,6 +251,16 @@ local function rootCF(pos: Vector3, facing: Vector3): CFrame
 	)
 end
 
+-- T-109 part 3: the bot's block lean side (-1 / 0 / 1; nil = upright) for TouchService's history (bot.blockLean) and
+-- for everyone's view (the rig's NetBlockLean, TouchMath.netBlockLean). Every write of bot.blockLean goes through here.
+local function setBlockLean(b: Body, lean: number?)
+	local shown = TouchMath.netBlockLean(lean)
+	b.bot.blockLean = shown
+	if b.rig:GetAttribute(TouchMath.LEAN_ATTRIBUTE) ~= shown then
+		b.rig:SetAttribute(TouchMath.LEAN_ATTRIBUTE, shown)
+	end
+end
+
 local function send(b: Body, msg: Msg, decidedAt: number): number
 	return BotLatency.queue(b.out, decidedAt, Tune.get("Bot.VirtualLatency"), msg)
 end
@@ -715,7 +725,7 @@ local function startRally(serving: string)
 		-- refuses its toss as airborne — seen in the T-083 Pass)
 		b.bot.airborne = false
 		b.bot.blockHeld = false
-		b.bot.blockLean = nil
+		setBlockLean(b, nil)
 		b.blockHeld = false
 		b.rig:SetAttribute("NetBotAir", false)
 		send(b, { kind = "air", airborne = false }, g)
@@ -1199,7 +1209,7 @@ end
 local function syncLean(b: Body, g: number)
 	local air = b.air
 	local lean = if air then BotDriver.airLean(air, g - air.t0) else 0
-	b.bot.blockLean = if lean ~= 0 then lean else nil
+	setBlockLean(b, lean)
 end
 
 -- T-090 part 9: the game's side of BotDriver.blockReaim (the same hooks as the defence commit's, any team size).
@@ -1363,7 +1373,7 @@ local function adapterOf(b: Body): BotDriver.Adapter
 			})
 			b.bot.airborne = true
 			b.bot.blockHeld = info.block
-			b.bot.blockLean = nil -- R-087 hook: T-104 part 2 (B) sets the chosen side (-1 / 0 / 1) here / in the air
+			setBlockLean(b, nil) -- R-087 hook: T-104 part 2 (B) sets the chosen side (-1 / 0 / 1) here / in the air
 			b.rig:SetAttribute("NetBotAir", true)
 			sendAction(b, g, { jumpCharge = info.charge })
 			send(b, { kind = "air", airborne = true }, g)
@@ -1372,7 +1382,7 @@ local function adapterOf(b: Body): BotDriver.Adapter
 		landed = function(_air: Air, _held: boolean, g: number)
 			b.bot.airborne = false
 			b.bot.blockHeld = false
-			b.bot.blockLean = nil
+			setBlockLean(b, nil)
 			b.rig:SetAttribute("NetBotAir", false)
 			send(b, { kind = "air", airborne = false }, g)
 		end,

@@ -290,8 +290,11 @@ local function render()
 		local hitboxMult = if owner == player and Zone.activeAt(localZoneUntil, GameClock.now())
 			then Config.Zone.HitboxMultiplier
 			else 1
-		-- T-109 part 2: the local player's held block lean (others' lean isn't replicated to this client yet: upright).
-		local lean = if owner == player then (ActionController:GetBlockLean()) else 0
+		-- T-109 part 2: the local player's held block lean. Part 3: others' from their replicated NetBlockLean
+		-- (TouchMath.netBlockLean; untrusted -> upright), the side the server's history records for them.
+		local lean = if owner == player
+			then (ActionController:GetBlockLean())
+			else TouchMath.historyLean((owner.Character :: Model):GetAttribute(TouchMath.LEAN_ATTRIBUTE))
 		for _, def in KINDS do
 			local v = set[def.kind]
 			local cframe, size = geometry(def.kind, root, hitboxMult, lean)

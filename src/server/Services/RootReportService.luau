@@ -7,6 +7,8 @@
 --   * TouchService's continuous block resolve (R-073): FlagsAt (the stamped airborne / blockHeld), NewestTime and
 --     SafeUntil (how far a human blocker's history is final).
 --   * TouchService.sampleAt (R-087): LeanAt, the reported block lean side at t (server-resolved blocks, feint tops).
+-- T-109 part 3: each accepted report that carries `lean` also sets the character attribute NetBlockLean
+-- (TouchMath.netBlockLean: -1 / 1, nil upright), which every other client draws (BodyAnimator, the visualizer, replays).
 -- Each returns nil when the player has no fresh report, and the caller uses the server's own root. Bots never report
 -- (their roots are server truth).
 --
@@ -29,6 +31,7 @@ local Workspace = game:GetService("Workspace")
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local HistoryStamp = require(ReplicatedStorage.Shared.HistoryStamp)
 local Net = require(ReplicatedStorage.Shared.Net)
+local TouchMath = require(ReplicatedStorage.Shared.TouchMath)
 
 local RootReportService = {}
 
@@ -131,6 +134,13 @@ local function onReport(player: Player, payload: unknown)
 	local reason, fellBack = HistoryStamp.offer(state, clientTime, root, now, positions, l, flags)
 	if reason == nil then
 		accepted[player] = (accepted[player] or 0) + 1
+		local character = player.Character
+		if flags and flags.lean ~= nil and character then
+			local shown = TouchMath.netBlockLean(flags.lean, flags.blockHeld, flags.airborne)
+			if character:GetAttribute(TouchMath.LEAN_ATTRIBUTE) ~= shown then
+				character:SetAttribute(TouchMath.LEAN_ATTRIBUTE, shown)
+			end
+		end
 	end
 	if fellBack and not loggedFallback[player] then
 		loggedFallback[player] = true
