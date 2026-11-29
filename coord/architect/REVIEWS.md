@@ -46,7 +46,7 @@
   - the history side is refused on a bad value;
   - mutation: dropping the history lean fails the first row.
 - **Who:** Coder C, right after A-066 and before T-102 (B's T-104 part 2 needs it for leaning bots).
-- **Status:** OPEN.
+- **Status:** CLOSED (9:52 PM PST Nov 28). Fixed by Coder C @ 89549ad; CI 719 green. The human's lean rides `RootReport` (validated in HistoryStamp.parse, `leanAt(t)` with rootAt's freshness rules). Bots use `Actor.Bot.blockLean`, which B sets in T-104 part 2. BlockResolve sweeps the box rolled at the rewound side and re-sweeps a step whose side changed. The feint aims over the leaned top. Bonus catch: `BlockResolve.reach()` didn't cover a leaned box (9.85 vs 9.19); it's widened, and that only lengthens the watch window. Hooks left for A (`SetLeanSource`) and for B (`blockLean`).
 
 ### R-085 — BLOCKER (CI red since run 708, 7:52 PM Nov 28; class K process) — selene `shadowing` warning in InputController (T-107)
 - **CI log (run 46222322478, job `checks`, step Lint):** `warning[shadowing]: shadowing variable 'sink'` at
