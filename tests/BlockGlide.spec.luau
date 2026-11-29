@@ -18,6 +18,7 @@ local BotBrain = require("../src/shared/BotBrain")
 local BotDriver = require("../src/shared/BotDriver")
 local Config = require("../src/shared/Config")
 local JumpMath = require("../src/shared/JumpMath")
+local MatchRecord = require("./MatchRecord")
 local MatchSim = require("./MatchSim")
 local StillpointMath = require("../src/shared/StillpointMath")
 local TouchMath = require("../src/shared/TouchMath")
@@ -514,6 +515,41 @@ return function(test)
 				end
 			end
 		end
+	)
+
+	test(
+		"A-077 item 2: a recorded Block touch carries the lean held at the contact (= the blocker's last logged glide side)",
+		function()
+			local rec = MatchRecord.record({ seed = 8500, fps = 60, difficulty = 1, teamSize = 6 } :: any, 40)
+			expect.equal(rec.err, nil)
+			local events = MatchRecord.decodeAll(rec.lines)
+			local side: { [number]: number } = {} -- each bot's last glide side this rally
+			local blocks, leaned = 0, 0
+			for _, e in events do
+				if e.ev == "rally" then
+					side = {}
+				elseif e.ev == "glide" then
+					side[e.who] = e.side
+				elseif e.ev == "touch" and e.accepted then
+					if e.kind == "Block" then
+						blocks += 1
+						expect.truthy(e.lean == -1 or e.lean == 0 or e.lean == 1, `lean {e.lean}`)
+						-- an in-air change is logged (`glide`); the take-off choice is not, so only a logged side is compared
+						if side[e.who] ~= nil then
+							expect.equal(e.lean, side[e.who], `block by {e.who} at frame {e.frame}`)
+						end
+						if e.lean ~= 0 then
+							leaned += 1
+						end
+					else
+						expect.equal(e.lean, nil, `{e.kind} carries no lean`)
+					end
+				end
+			end
+			expect.truthy(blocks >= 3, `block touches {blocks}`)
+			expect.truthy(leaned >= 1, `leaned block touches {leaned}`)
+		end,
+		{ slow = true }
 	)
 
 	test("default: Bot.BlockGlide 1 (measured at 60 x set); Bot.RunFullSpike 0", function()

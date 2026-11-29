@@ -840,7 +840,8 @@ local function commit(
 	traj: Trajectory,
 	kind: string,
 	ruleKind: string,
-	pickBlue: boolean?
+	pickBlue: boolean?,
+	lean: number? -- A-077 item 2: a Block's held lean side at the contact (-1 / 0 / 1; recorded only)
 ): string
 	local predicted = Checks.predictFault(sim.recount, ruleKind, b.id, b.team, oneVsOne(sim))
 	local ok, fault = Rules.applyTouch(sim.rally, b.id, b.team :: any, ruleKind :: any, oneVsOne(sim))
@@ -873,6 +874,7 @@ local function commit(
 		accepted = true,
 		pickBlue = pickBlue,
 		task = if b.task then b.task.kind else nil, -- T-090: the toucher's task (backup / predive saves)
+		lean = lean,
 	})
 	Checks.applyRecount(sim.recount, ruleKind, b.id, b.team)
 	check(sim, Checks.touches(sim.rally, sim.recount))
@@ -1255,7 +1257,10 @@ local function resolveSpike(sim: Sim, from: number, to: number, gPrev: number): 
 		sim,
 		`server-resolved block by {blocker.id} at +{string.format("%.3f", applied.hit.t - spikeTraj.t0)} s`
 	)
-	local result = commit(sim, blocker, applied.traj, "Block", "Block")
+	local hitLanded = blocker.landed
+	local hitArc = blocker.air or (if hitLanded and hitLanded.at == sim.game then hitLanded.air else nil)
+	local hitLean = if hitArc then BotDriver.airLean(hitArc, applied.hit.t - hitArc.t0) else 0
+	local result = commit(sim, blocker, applied.traj, "Block", "Block", nil, hitLean)
 	local now = sim.ball
 	if result == "ok" and now then
 		now.spikePath = spikeTraj
@@ -1398,7 +1403,7 @@ local function serverBlock(sim: Sim, b: Bot, t: number, gPrev: number): string
 	if ball.kind == "Spike" then
 		bump(sim, "blockedSpikes")
 	end
-	return commit(sim, b, traj, "Block", "Block")
+	return commit(sim, b, traj, "Block", "Block", nil, lean)
 end
 
 local function serverDive(sim: Sim, b: Bot, t: number, gPrev: number): string
