@@ -9895,3 +9895,52 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
 - **Checks (`lune run tools/check_all`):** on 7b39974: all pass (1271 tests). Re-run after the rebase on 5bff8e7 + B's R-063 fix 1: stylua ok, selene
   0 / 0 / 0, analyze ok, test_all PASS 1278 = the plain count (slowest shard 336 s), rojo build ok.
 - **Studio:** none needed (pure module). Claim released.
+
+
+### R-096 FIXED + T-111 part 2b shape toggle — DONE @ 19dbc4f (c993d82 before the rebases onto B's R-063 fix 1 and C's T-097 part 1) (last drag step no longer lost on a quick re-grab; Box / Sphere toggle with carry-over; handles on `TouchMath.hitShape`; bot warning) (Coder A)
+- **R-096 fix:** in `HitboxEditorController`, `endSession()` = `released = true; flush(true); session = nil`. It runs at the start of
+  `dragBegin` (before `HitboxEdit.begin`), and in `setMode`, `selectBox`, the new `setShape` and `exit`, replacing every bare
+  `session = nil`. The comment notes the request count: a forced flush right after a due one puts ≤ 2 × 3 requests within a few ms,
+  which is under TuneService's 20 / s. Pure rule: new `HitboxEdit.finish(s)` (= `take`). The bridge's `"box"` / `"drawn"` and
+  `handleFrame` now use `TouchMath.hitShape`, and the review's nit is done: `CFrame.lookAt` replaces `CFrame.new(centre, centre + facing)`.
+- **Shape toggle (2b):** pure `HitboxEdit.shapeSwitch(name, toSphere, values?) -> { Change }`. Sphere radius = half the box's largest
+  side; Box = a cube of the sphere's diameter. Each value is snapped to the step and clamped to its range. Unchanged values are left
+  out, and `<name>.Shape` is sent **last**, so the shape never goes live with a stale size. Already that shape → `{}`. The panel has a
+  "Shape: Box / Sphere" button. `HitboxEditorModel.botWarning(name, shapeValue)` shows "bots still plan with the Box" (or "the
+  Sphere" for the Spike) when the shape differs from its default; it stays until B's planner reads `hitShape` (C's part 1b list).
+  A Sphere's handles sit on its bounding cube, turned to the facing, and all six drag the one radius (C's HitboxEdit rule).
+  New bridge commands: `regrab`, `shape`, `warning`.
+- **Rows (tests/HitboxEdit.spec, +3):**
+  1. R-096: update → take → update (no take) → `finish` hands out the last step. A session begun from the sent values starts at
+     start + 1.0, not + 0.5, and a sent-only read shows the old bug.
+  2. shapeSwitch for all 5 boxes, both directions, checked through `TouchMath.hitShape`: the centre is kept (1e-6), the cube or
+     radius follows the rule, every value is in range, the shape comes last, a second switch is a no-op, and a 3.35 side
+     snaps to the grid.
+  3. botWarning (Receive / Spike / unknown).
+- **Mutations (each fails its row, restored):**
+  - `finish` returns `{}`;
+  - the shape is sent first;
+  - radius = the largest side (not half).
+  The controller's own `endSession` calls aren't Lune-testable; the Studio row below covers them.
+- **Checks:** `lune run tools/check_all` ✓ all 5 checks:
+  - stylua;
+  - selene;
+  - analyze;
+  - test_all **1262 passed = the plain count**;
+  - rojo.
+- **Studio (input lock ON (T-107); Rojo synced, Play Solo started and stopped by me):**
+  - **R-096 row:** I ran `regrab {Top, 1.0} {Front, 0.5}` in one frame, so no due flush could run between them. The second drag
+    started from Block.Height **4.00** (start 3.00 + 1.0). The server log reads `Tune Block.Height = 4 (was 3)`, and the export reads
+    Height 4 / Depth 1.7 / BoxUp 3.7 / BoxForward 0.85, all as expected. The drawn box = the `TouchMath` box.
+  - **Block → Sphere:** only `Block.Shape=1` was sent, because the default radius 2.3 is already 4.6 / 2. The centre moved 0.0000.
+    The drawn part is a Ball of 4.6, and the adornee is 4.6³. The warning reads "bots still plan with the Box". A Left-handle drag
+    of +0.5 gives `Block.Radius=2.8`.
+  - **Block → Box:** Width / Height / Depth = 5.6 then `Shape=0`. The centre moved 0.0000, the drawn part is a Block, and the warning
+    is cleared. Reset box sent 6 requests and the box is back to 4.6 × 3 × 1.2.
+  - **Spike (Sphere by default) → Box:** 10 × 10 × 10 (the BoxSize defaults already equal the diameter, so only `Shape=0` was sent).
+    The centre moved 0.0000, and the warning reads "bots still plan with the Sphere". After reset the export reads
+    "-- no hitbox overrides".
+  - Exit was clean: the root was un-anchored, then the input lock went OFF. The console shows 0 errors.
+  - I captured the panel showing the Shape button and the warning.
+- **Still owed from part 2b (next Studio session, lane A):** the gameplay rows: a real touch at the new edge hits and just outside
+  misses (Box and Sphere), a Bots6 block with a changed size, and a non-creator's request refused.
