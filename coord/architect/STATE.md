@@ -3,7 +3,7 @@
 - **Last reviewed commit:** 8e0d1fc (B's 2de6cac T-104 part 1 code is reviewed, its STATUS is still pending)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
-- **Next task ID:** T-114
+- **Next task ID:** T-115
 - **Next review ID:** R-088
 - **Next answer ID:** A-077
 - **Next run-request ID:** X-010
@@ -12,6 +12,7 @@
 ## Notes to future self
 - 8:30 PM PST Nov 28 LIVE: the human approved the self-learning infrastructure, without extra cloud → T-108 (lane C after T-096 part 1b): BotParams, drills (+ from-heatmap, realism guard), CRN streams, CMA-ES tuner, league, pilot. The T-085 run stays after the bot list. Next T-109.
 - 8:24 PM PST Nov 28 LIVE: human: TOTAL FREEDOM. Set in any state (ground, jump, DIVING); any player sets; any player attacks from anywhere; no locked roles or positions; play comes from synergy. Written into GDD 3.5, T-096 1b (sets in every state incl. diving) / part 3 (no locked roles), and T-101. Don't add role locks.
+- 10:58 PM PST Nov 28 LIVE: human approved **T-114** engine tests on Roblox servers (private test place, Open Cloud Luau Execution: free, ≤ 5 min / task, 10 at once, 5 creates / min; Saved versions only; the key only in GitHub secrets). C after T-113. HUMAN.md has the setup steps. Next T-115, R-088, A-077.
 - 10:50 PM PST Nov 28 check-in: **T-102 part 1 ACCEPTED IN CODE** (C, 90ded2b). A-076: C wires the part 2 call sites (narrow) after T-112. C claimed T-111 part 1a at 10:31, before my T-112 order landed: fine, T-112 comes next. A finished the R-087 / R-080 Studio rows (76e17e5, no code) and claimed T-109 part 3. B still sweeping T-104 part 2. **Q-number collisions twice**: answers renumber them (B → Q-037, C → Q-038). Next T-114, R-088, A-077.
 - 10:45 PM PST Nov 28 LIVE: research brief (Claude Doc) → the human brought back another AI's findings; I filtered them. Approved: **T-112** sweeps on free GitHub runners (`sim_sweep --gha`, 20 shards), **T-113** commit guard hook + `tools/check_all` + branch protection with owner bypass (HUMAN.md), and **describe-it-back** (PROTOCOL section; I restate mechanics as rules + non-goals before writing tasks). Rejected: the big bot-brain refactor, worktrees (we already have clones), VIPER / EnvPool, the third-party Studio MCP, a paid Windows host. **Human: digs come from prediction / pre-dives; spike speed stays** → GDD §3 note + T-100 is the main defence lever. The human offered to make a **private Roblox test place** for Open Cloud Luau Execution; I explained it complements Studio (headless server tests while the laptop is off), not replaces it. Awaiting his go. Next T-114, R-088, A-076.
 - 10:28 PM PST Nov 28 check-in: **T-109 part 2 ACCEPTED** (A, CI 724). T-109 part 3 (remote / bot lean visuals) queued for A after its R-087 / R-080 rows. B pushed **T-104 part 2a** (glide + lean bots; ships OFF `Bot.BlockGlide 0` until the 60 × set sweep; hash unchanged f6282bbc; CI 723 green) and is sweeping. C on T-102. The human asked about a local 35B LLM: told him no (the bots aren't LLMs, and a weaker coder model costs more than it saves).

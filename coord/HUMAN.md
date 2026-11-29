@@ -213,3 +213,17 @@
   push as your account) keep working. Outside helpers then have to send a pull request that you approve.
 - [ ] **If Coder C asks (T-112):** in a terminal on your laptop run `gh auth login` once (GitHub CLI), so the coders can start simulation runs
   on GitHub's free computers.
+
+- [ ] **Private test place for engine tests (T-114, ~10 min, 10:58 PM Nov 28).** Nothing here publishes your real game.
+  1. In Roblox Studio open a blank **Baseplate** → File → **Publish to Roblox** → **new experience**, named e.g. "NET Engine Tests".
+     Leave it **private**. It's only an empty test place.
+  2. On create.roblox.com → Creations → that experience: copy its **Universe ID** (experience ID) and its **Start Place ID**.
+  3. create.roblox.com → **Open Cloud → API Keys → Create API Key**, name "net-engine-tests":
+     - add the **Luau execution** permission (read + write) and **place / universe-places** write, both limited to that one experience only;
+     - set IP access to `0.0.0.0/0`, because GitHub's machines change IPs.
+     - Copy the key once.
+  4. GitHub → your repo → Settings → **Secrets and variables → Actions**:
+     - New **secret** `ROBLOX_API_KEY` = the key;
+     - New **variables** `ROBLOX_UNIVERSE_ID` and `ROBLOX_PLACE_ID`.
+  - Never paste the key anywhere else: not in chat, the repo or Discord. If it leaks, delete it on create.roblox.com and make a new one.
+  - Coder C's T-114 asks for these when it gets there. Menu names may differ slightly; tell C or me if a step doesn't match.
