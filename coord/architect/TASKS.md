@@ -2594,7 +2594,7 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
 - **Acceptance:** the Pass rows pass with numbers in STATUS, and the pose / one-shot harnesses are unchanged for LiveSource.
 
 ### T-108 — Self-learning infrastructure, built now: drills, CMA-ES tuner, fair comparisons, a league of past champions (human 8:30 PM PST Nov 28: "build all that except the google cloud thing")
-- **Status:** OPEN — **lane [C]**, right after T-096 part 1b. This builds T-085 stage 1's machinery now, so tuning can start the moment
+- **Status:** **PART 1 ACCEPTED 8:55 PM PST Nov 28** (C, 7a53962; CI 714 green). `Tune.withOverrides` is scoped: it is validated, not clamped, nests, pops on error and never fires Changed. BotParams covers the "Bots" group with range refusal and the unit-box encoding. A pure seeded CMA-ES resumes exactly. **C's exclusions are right; keep them out of the tuner:** VirtualLatency (fairness), Difficulty / PracticeDifficulty (the level knob), AirAccel / AirInputDelay (measured player physics: bots must keep the player's physics), ServeDelay (pace). **Next: part 2 (drills + CRN), claimed by C at 8:50.** Was: OPEN — **lane [C]**, right after T-096 part 1b. This builds T-085 stage 1's machinery now, so tuning can start the moment
   the bot features land. **The tuning run itself stays in T-085, after the bot list.** T-085's 3:45 PM guardrails are binding here.
 - **Why:** a 6v6 set costs ~1–2 VM-minutes per 100 matches, so "millions of matches" is out of reach. Make each simulated second count instead:
   targeted drills, a sample-efficient optimiser, and noise-free comparisons. No new cloud resources (human: stay within the current quota).
@@ -2732,7 +2732,7 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   (or reports IDLE) while A and B keep running. Report the three loops' log lines. Part 2: the rows and the live check above.
 
 ### T-104 — Bots use running jumps for spikes and blocks, with the same jump physics as players (human 8:30 AM Nov 28)
-- **Status:** (**8:10 PM PST Nov 28: part 1 code reviewed (B, 2de6cac): looks right.** The Architect re-checked the carry math by hand:
+- **Status:** **PART 1 ACCEPTED IN CODE 8:55 PM PST Nov 28** (B, 2de6cac + ef5045c; CI runs 713 / 714 green). Running attacks use the measured carry (0.186 s / 2.47 studs). Take-off and landing stay ≥ 0.6 from the net. The run-up costs stamina. The new sim net-plane invariant caught a real pre-dive net crossing, now pinned and mutation-checked. Measured at 60 × set: 0 invariant fails and 0 rejected touches in every arm. Kill % holds (64.3 → 64.4); side-out drops 61.8 → 57.1. The new default hash is a78451de; `RunAttack 0` / `ReadRun 0` reproduces e9455906. Owed (lane A): the Bots6 spectate row. Q-034 → A-072. Before: (**8:10 PM PST Nov 28: part 1 code reviewed (B, 2de6cac): looks right.** The Architect re-checked the carry math by hand:
   released at take-off at 24.4 → stops in 0.186 s after 2.47 studs (measured 0.17–0.20 s, 2.4). The take-off and landing net-plane checks,
   the run-up stamina, the choice and the running read are all there. RunAttack 6/6 and BotDriver 35/35 re-run here. **Not ACCEPTED yet:**
   B's STATUS hasn't been posted, and neither has the metrics block: running share, median contact height, kill / block / dig %, net /
