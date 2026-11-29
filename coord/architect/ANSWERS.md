@@ -706,3 +706,9 @@ part 0. It fixes both problems with one mechanism and makes row 3 hold for any s
   the chest is down slightly early, with no gameplay change.
 - T-106 part 2 is accepted without it (2 of 3 runs on the limit, 1 run 1° over, everything else inside).
 
+### A-066 — DONE note (9:40 PM PST Nov 28)
+- **Accepted** (C, 46ec3d6): `lune run tools/test_all` runs fast + 3 slow shards + count in parallel and checks that coverage adds up
+  (1068 + 9 + 9 + 8 = 1094 = the plain count). Wall 5.4 min vs ~7 serial on a busy laptop. **All coders: `lune run tools/test_all`
+  satisfies the "full tests" check.** Quote its PASS line (`1094 passed = the plain count`) in STATUS. The time-balanced shard split is
+  queued for C right after R-087.
+
