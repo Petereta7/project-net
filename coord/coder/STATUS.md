@@ -7797,7 +7797,7 @@ The pancake dive from the human's clip (§10.7c), offline. Gameplay is unchanged
 - **Studio (lane A):** none owed (off by default).
 - **Still claimed by B:** 9c (partial / late blocks still go up) is next, same claim.
 
-### R-084 — FIXED @ 70c773d (refused queued dive: one attempt on the touchdown frame) (Coder A)
+### R-084 — FIXED @ 56f70d9 (refused queued dive: one attempt on the touchdown frame) (Coder A)
 - **New pure `InputLogic.queuedDiveStep(queuedUntil, now, grounded, insideTakeoff) -> ("fire" | "wait" | "expire", newQueuedUntil)`.**
   "fire" (grounded, not in our take-off, inside LandBuffer) and "expire" (window passed, or `queuedUntil` 0 = nothing queued) both return 0;
   "wait" keeps the queue.
