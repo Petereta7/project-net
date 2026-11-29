@@ -7822,3 +7822,29 @@ The pancake dive from the human's clip (§10.7c), offline. Gameplay is unchanged
   - Console: no errors, only the known `rbxassetid://203785492` lines. Play stopped, Studio back in Edit.
 - **Checks:** stylua ✅ · selene 0 / 0 / 0 ✅ · `tools/analyze.sh` exit 0 ✅ · `lune run tests/run` after the rebases onto C's T-099 server and B's T-090 part 9b: 84 specs, **1002 passed, 0 failed** ✅ · rojo build ✅.
 - Claim released.
+### A-068 — DONE @ 4ae7a90 (dive-only kick-hip exception; T-106 part 1 follow-up) (Coder C)
+- **Exception:** `PoseMath.DIVE_KICK_HIP_EXT_MAX = -55`. `PoseMath.diveKickHip(t, total, phases, mirror)` gives the kick hip (RightHip, or
+  LeftHip when mirrored) from `KickRise` up to the recovery start (`diveRecoverAt`), and nil outside that. The hips have no `DiveLags`, so the
+  window runs on the shot clock. `clampJoint` / `clampPose` take it as a 4th / 3rd argument, the way `cocking` works, and only that hip's
+  extension bound moves. BodyAnimator passes it when the hold is `Dive` (shot clock `now - start`, total `= def.Duration`). Every other
+  joint and pose keeps §8.
+- **Sheet:** KickPeak kick hip −30 → **−52.5**, which measures **−79.0 vs −79**. Slide −30 → −36, which measures −65.7 vs −66. The other keys
+  are unchanged, and so is the floor (lowest −0.048, reach hand ≤ 0.142, touch order hands 0.20 → chest 0.45 → stomach 0.50).
+- **Tests follow the game:** `DiveSample.pose` now clamps like BodyAnimator (the exception included) and returns the kick hip.
+  `RigFK.fk` / `DiveSample.fk` / `DiveAngles.ofPose` accept it. `tools/dive_pancake_fit` uses it per key.
+- **Rows (DiveAnim.spec +4, PoseMath.spec updated):**
+  - KickPeak is back on the plain ±12 row. The `KICK_AT_CLAMP` −50 bound is gone.
+  - Window and clamp table: nil before KickRise and at / after the recovery start; Right / Left by side; only that hip extends (step hip
+    stays at −30, knee unaffected, flexion unchanged).
+  - **Mutation:** with `DiveSample.kickException = false`, KickPeak fails on kickHip, both sides.
+  - **Mesh:** the kick thigh / shin / foot vs UpperTorso / LowerTorso / the other leg's 3 parts, every 60 fps frame Slide → recovery start,
+    both sides, at most 0.05 deep. Jointed pairs (kick thigh vs the torso parts, and vs the other thigh) overlap at the hip in every pose
+    because of the R15 boxes (standing 0.57 / 0.21 / 0.10), so they count from the standing overlap. Worst now +0.009 (thigh / UpperTorso at
+    0.417). **Mutation:** KickPeak with the kick knee folded to −140 fails the row.
+  - **No pop at the edges:** outside the window the spline's kick hip is never past −30, so the plain clamp never cuts it on the frame the
+    window opens or closes. The exception is used inside the window.
+  - PoseMath.spec's "every pose stays inside §8" rows give the in-window dive keys the same exception, mirrored too.
+- **Checks:** stylua ✅ · selene 0 / 0 ✅ · analyze.sh 0 TypeErrors ✅ (only the old PlaceOwner DeprecatedApi warning) · `lune run tests/run`
+  83 specs, **991 passed, 0 failed** (460 s) ✅ · rojo build ✅. **After rebasing onto e4c3c6a (A R-084, B T-090 part 9b):** stylua ✅ · selene ✅ · analyze.sh 0 TypeErrors ✅ · 84 specs, **1006 passed, 0 failed** (507 s) ✅ · rojo build ✅.
+- **Owed (lane A):** this goes into T-106 part 2's Studio capture (KickPeak live angle; the kick leg clear of the torso on screen).
+- **Not touched:** bot-brain files. Claim released. **Next for C:** R-080 (late Block from the credited blocker = already_blocked).
