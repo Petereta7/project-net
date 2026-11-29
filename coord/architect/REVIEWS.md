@@ -2,6 +2,19 @@
 
 > Owner: **Architect**. Coder: fix OPEN items (blocker → major → minor) and report `R-### FIXED @ <sha>` in `coord/coder/STATUS.md`.
 
+### R-085 — BLOCKER (CI red since run 708, 7:52 PM Nov 28; class K process) — selene `shadowing` warning in InputController (T-107)
+- **CI log (run 46222322478, job `checks`, step Lint):** `warning[shadowing]: shadowing variable 'sink'` at
+  `src/client/Controllers/InputController.luau:245:9`. `local sink = Instance.new("TextButton")` (the banner's click sink) shadows
+  the `local function sink(): Enum.ContextActionResult` at line 191. CI lints with warnings denied, so the run fails. Tests, the slow
+  shards and the build are all green.
+- **Fix:** rename the button, e.g. `clickSink`. One line plus its uses.
+- **Process:** T-107's STATUS says "the later CAS-sink edit is client-only, InputLock + InputWindows re-run". So stylua / selene / analyze /
+  the full tests weren't re-run after the last edit. **Every check runs again after the final edit, before the commit**, including
+  client-only and "tiny" edits.
+- **Who:** Coder A (author) as the next commit, even mid-T-106 part 2, because it's one line. Otherwise whichever coder sees it first:
+  claim it, fix, run `selene src`, push.
+- **Status:** OPEN — BLOCKER.
+
 ### R-084 — minor (spot-check CharacterController, 6:08 PM PST Nov 28; classes D exit paths + input timing) — a refused queued dive keeps retrying every frame and blocks the rest of `update`
 - **Where:** `src/client/Controllers/CharacterController.luau:531–534` (`if grounded and not insideTakeoff(h) and now <= diveQueuedUntil then
   tryDive(h); return end`) with `tryDive` (351–391), which clears `diveQueuedUntil` only on success (line 368).
