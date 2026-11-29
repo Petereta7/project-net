@@ -10422,7 +10422,7 @@ slightly early, and gameplay doesn't change.
   row (0.5 / R refused), the batch row (0.3 / 0.5 / 0.8 refused) and the audit row (0.5 not reachable).
 - **Sweep (local, 10 workers, 60 × set, seeds 8500–8559, 60 fps, 361 s):** **82a4e09a**, the same as before. This was expected: the sim
   has no near-net balls (R-094's count). Side-out 49.2 %, 0 invariant failures, 0 rejected touches, reachable misses 129 (3.1 %), unchanged.
-- **Checks:** `lune run tools/check_all` ✓ all 5 (218 s; test_all **1316 passed = the plain count**).
+- **Checks:** `lune run tools/check_all` ✓ all 5 (218 s; test_all **1316 passed = the plain count**); again ✓ on the rebased tree (228 s, **1324 passed = the plain count**).
 - **Studio:** owed (lane A): A's near-net batch again, x 0.5 / 0.8, z −12…12, Bots6 spectate. Target: the bot plays it whenever the root
   can stand ≥ 0.6, 0 rejections.
 - Note: the claim line's "12:44 PST" is UTC (Git Bash has no zone data); the real time was ~04:44 PST.
