@@ -651,3 +651,14 @@ part 0. It fixes both problems with one mechanism and makes row 3 hold for any s
   defence's real limit is **distance** (the tip spot is 34–44 studs away at read time), not the order of the spots. T-104 (running jumps +
   charging bots that can move) and T-100 (reading the hitter's approach early) are where that distance gets bought back.
 
+### A-070 (re Q-032 — T-090 9c: ship the fallback mode as default? the second blocker? the −50 % target?)
+- **Yes, keep the fallback (`Bot.PartialBlock` 2) as the default.** Attacks with nobody up went 84 → 5. The new default hash is
+  bdb71fe9, re-run independently by the Architect: same hash. You don't need the 60-match confirmation now; fold it into T-104's
+  baseline run.
+- **No-try metric = the first blocker only** (attacks with 0 up, now 0.4 %, meets < 5 %). The second blocker goes to T-097's board and
+  competes with dig cover by marginal coverage.
+- **The −50 % target carries forward, with a sharper lever.** The Architect's heat map at c3d6e23 (`docs/analysis/heatmap-2026-11-28-evening.md`)
+  shows the hottest cells are the **line shot** past one blocker, depth 10–20 at the pins: 0.20 s flight, the nearest defender 13 studs
+  away, 3–8 % reachable. → **T-090 part 9d: seal the line** (spec in TASKS), after T-104 part 1. Then T-104 part 2 and T-097 add reach
+  and coordination.
+

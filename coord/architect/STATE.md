@@ -1,15 +1,16 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 2b7c624
+- **Last reviewed commit:** 28d4986
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-108
 - **Next review ID:** R-085
-- **Next answer ID:** A-070
+- **Next answer ID:** A-071
 - **Next run-request ID:** X-010
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 7:40 PM PST Nov 28: T-090 9c ACCEPTED (fallback default, hash bdb71fe9, re-run here and it matches). Q-032 → A-070. Heat map re-run (docs/analysis/heatmap-2026-11-28-evening.md): the hot cells are line shots at pin depth 10–20, flight 0.20 s, nearest defender 13 studs → NEW T-090 part 9d 'seal the line' after T-104 part 1. B claimed T-104 part 1 (7:29). Next A-071.
 - 7:14 PM PST Nov 28 LIVE: human: "if my player is being used for tests make sure none of my inputs can interfere" → T-107 input lock (lane A, first, before any session using his character) + standing rule (8) in CURRENT ORDER + a PROTOCOL section. Next T-108.
 - 7:08 PM PST Nov 28 LIVE: the human says A's current Studio test (the T-099 part 2 client, Bots6 + 1 human) made him serve, and he tabbed in and may have pressed keys. Serving is expected (he's on team A). When reviewing A's T-099 part 2 STATUS, check that it reports stray human input around 7:05–7:08 and drops the affected rallies.
 - 6:55 PM PST Nov 28: R-084 CLOSED (A, 56f70d9). A claimed the T-099 part 2 client (6:52) ahead of T-106 part 2. That's fine: the dive capture is better after C's A-068 kick-hip exception lands. Last reviewed 792996f.
