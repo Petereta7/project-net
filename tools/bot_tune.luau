@@ -13,6 +13,10 @@
 --                         95 % CI, the verdict "held-out gain CI excludes 0"), the full-match checks and the held-out
 --                         full matches (when the run file has `fullMatch`, part 4b) + the run hash
 --       A finished run (generations reached) only re-writes the report. Without --resume an existing state is refused.
+--       League (part 5, run file `league`): a new run snapshots .cache/tune/league/*.json into its state (a bad file is
+--       refused); the full-match checks then play the league too (the report lists the win rate vs each opponent and,
+--       on held-out matches, vs each archived champion). After the loop, a champion that passed its last full-match
+--       check is archived as .cache/tune/league/<name>.json (its id = the run name).
 --   lune run tools/bot_tune --report <name> [--workers N]
 --       the held-out report for a saved run.
 --   (internal) lune run tools/bot_tune --worker <job.json> <out.json>
@@ -36,6 +40,9 @@ local VisibleStateGuard = require("../tests/VisibleStateGuard")
 local CommitGuard = require("../tests/CommitGuard")
 local DrillRealism = require("../tests/DrillRealism")
 local GuardDeps = require("./GuardDeps")
+local Paired = require("../tests/Paired")
+
+local LEAGUE_DIR = ".cache/tune/league"
 
 local function nowMs(): number
 	return DateTime.now().unixTimestampMillis
@@ -194,6 +201,51 @@ local function checkLine(c: BotTune.CheckRecord): string
 	)
 end
 
+-- Part 5: one line per league opponent of a check (or a held-out league comparison).
+local function leagueLines(
+	records: { BotTune.LeagueRecord },
+	pooled: Paired.Summary?,
+	indent: string
+): { string }
+	local out = {}
+	if #records == 0 then
+		table.insert(out, `{indent}league: no opponent (empty archive, no passed champion yet)`)
+		return out
+	end
+	for _, r in records do
+		table.insert(
+			out,
+			string.format(
+				"%sleague vs %s: win rate %.1f %% (defaults %.1f %%), point share %.1f vs %.1f %%, gain %+.4f [%+.4f, %+.4f] over %d matches",
+				indent,
+				r.id,
+				r.winRate,
+				r.baseWinRate,
+				r.candidate.pointShare,
+				r.defaults.pointShare,
+				r.gain.mean,
+				r.gain.lo,
+				r.gain.hi,
+				r.n
+			)
+		)
+	end
+	if pooled then
+		table.insert(
+			out,
+			string.format(
+				"%sleague pooled: gain %+.4f [%+.4f, %+.4f] over %d matches",
+				indent,
+				pooled.mean,
+				pooled.lo,
+				pooled.hi,
+				pooled.n
+			)
+		)
+	end
+	return out
+end
+
 -- R-102: a validation fitness, or "-" when there is no champion yet.
 local function valText(v: number?): string
 	if v == nil or v <= -BotTune.DISQUALIFIED then
@@ -276,6 +328,25 @@ local function writeReport(dir: string, st: BotTune.State)
 			table.insert(
 				lines,
 				`  after gen {c.generation} (champion of gen {c.champion.generation}): {checkLine(c)}`
+			)
+			if c.league then
+				for _, l in leagueLines(c.league, c.leagueGain, "    ") do
+					table.insert(lines, l)
+				end
+			end
+		end
+		local league = run.league
+		if league then
+			local ids = {}
+			for _, e in st.league do
+				table.insert(ids, e.id)
+			end
+			table.insert(
+				lines,
+				`  league: current champion + {league.sample} sampled of {#st.league} archived ({if #ids
+						> 0
+					then table.concat(ids, ", ")
+					else "none"}), {league.matches} matches each`
 			)
 		end
 	end
@@ -425,6 +496,41 @@ local function writeReport(dir: string, st: BotTune.State)
 				)
 			end
 		end
+		-- part 5: the champion vs each archived champion of the snapshot, on held-out league matches (report only)
+		if full and run.league and full.heldOut > 0 then
+			local opponents: { BotTune.LeagueEntry } = {}
+			for _, e in st.league do
+				if BotParams.encode(e.set) ~= BotParams.encode(champ.set) then
+					table.insert(opponents, e)
+				end
+			end
+			if #opponents == 0 then
+				table.insert(lines, "held-out league: no archived champion to play")
+			else
+				local linst = BotTune.leagueInstances(run, 1, opponents, true)
+				local t2 = nowMs()
+				local lev = evalMany(dir)({ champ.set, {} }, linst)
+				if lev[2].invariant then
+					table.insert(lines, `the defaults failed a held-out league match: {lev[2].invariant}`)
+				else
+					local records, pooled = BotTune.leagueCompare(lev[1], lev[2], linst)
+					table.insert(
+						lines,
+						string.format(
+							"held-out league (seed %d, %d archived x %d matches, %.1f s)%s:",
+							run.seed + BotTune.LEAGUE_SALT + BotTune.HELD_OUT_SALT,
+							#opponents,
+							full.heldOut,
+							(nowMs() - t2) / 1000,
+							if lev[1].invariant then `  champion INVARIANT: {lev[1].invariant}` else ""
+						)
+					)
+					for _, l in leagueLines(records, pooled, "  ") do
+						table.insert(lines, l)
+					end
+				end
+			end
+		end
 	end
 	table.insert(lines, "")
 	table.insert(lines, `run hash {BotTune.hash(st)}`)
@@ -488,8 +594,35 @@ if fs.isFile(`{dir}/state.json`) then
 	end
 	print(`bot_tune: resuming {runFile.name} at generation {st.es.generation}`)
 else
+	-- part 5: the league snapshot (every archived champion; a bad archive file is refused, not skipped)
+	local entries: { BotTune.LeagueEntry } = {}
+	if runFile.league and fs.isDir(LEAGUE_DIR) then
+		local names = fs.readDir(LEAGUE_DIR)
+		table.sort(names)
+		for _, f in names do
+			if string.sub(f, -5) == ".json" then
+				local raw = readJson(`{LEAGUE_DIR}/{f}`)
+				local t = BotTune.decodeNumbers(raw)
+				if type(t) == "table" and type(raw) == "table" then
+					t.id = raw.id -- an id of digits stays a string
+				end
+				local e, why = BotTune.leagueEntry(t)
+				if not e then
+					fail(`{LEAGUE_DIR}/{f}: {why}`)
+				end
+				local entry = e :: BotTune.LeagueEntry
+				if `{entry.id}.json` ~= f then
+					fail(`{LEAGUE_DIR}/{f}: its id {entry.id} doesn't match the file name`)
+				end
+				table.insert(entries, entry)
+			end
+		end
+	end
 	fs.writeDir(dir)
-	st = BotTune.new(runFile)
+	st = BotTune.new(runFile, entries)
+	if runFile.league then
+		print(`bot_tune: league snapshot {#st.league} archived champions from {LEAGUE_DIR}`)
+	end
 end
 local target = if moreGens then st.es.generation + moreGens else runFile.generations
 print(
@@ -542,6 +675,12 @@ while st.es.generation < target do
 	if c then
 		line ..= `\n    full-match check: {checkLine(c)}`
 		print(`    full-match check: {checkLine(c)}`)
+		if c.league then
+			for _, l in leagueLines(c.league, c.leagueGain, "    ") do
+				line ..= `\n{l}`
+				print(l)
+			end
+		end
 	end
 	fs.writeFile(
 		`{dir}/history.txt`,
@@ -549,3 +688,27 @@ while st.es.generation < target do
 	)
 end
 writeReport(dir, st)
+-- part 5: archive the champion into the league when it passed its last full-match check
+do
+	local champ = st.champion
+	local last = st.checks[#st.checks]
+	if
+		runFile.fullMatch
+		and champ
+		and last
+		and last.disqualify == nil
+		and BotParams.encode(last.champion.set) == BotParams.encode(champ.set)
+	then
+		fs.writeDir(LEAGUE_DIR)
+		writeJson(`{LEAGUE_DIR}/{runFile.name}.json`, {
+			id = runFile.name,
+			params = BotTune.encodeNumbers(champ.set),
+			generation = champ.generation,
+			fitness = string.format("%.17g", champ.fitness),
+			runHash = BotTune.hash(st),
+		})
+		print(`bot_tune: archived the champion as {LEAGUE_DIR}/{runFile.name}.json`)
+	elseif runFile.fullMatch then
+		print("bot_tune: champion not archived (it hasn't passed a full-match check)")
+	end
+end

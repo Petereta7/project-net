@@ -9,6 +9,7 @@
 --     "phases": 2 (clock phases per fps: 0, 1/(2 fps)), "latency": true (Bot.VirtualLatency on; false = 0),
 --     "missAlpha": 0.05, "rejectTolerance": 0,
 --     "fullMatch": nil | { "every": K, "matches": M, "rallies": R, "heldOut": H },   (part 4b)
+--     "league": nil | { "sample": S, "matches": L },   (part 5; needs fullMatch)
 --     "validate": 2 x perDrill (validation instances per drill name), "validateEvery": 2,   (R-102)
 --     "unguarded": [] (A-087: attack drills used without a realism guard; tools/bot_tune refuses tip / *Cell / a
 --     too-rare class unless listed here, and a guarded drill without a fresh "pass" in tests/DrillRealism's cache) }
@@ -47,6 +48,18 @@
 -- none did). Each check's record (point-share gain with a 95 % CI, the candidate team's side-out / kill / dig vs the
 -- defaults' on the same team) is part of the state and the hash. Held-out matches (H, another seed) are report-only.
 --
+-- League (part 5, run file `league`): an archive of past champions (.cache/tune/league/<run>.json, one per finished run
+-- whose champion passed its full-match check; tools/bot_tune writes and reads it). A new run takes a snapshot of the
+-- archive into its state (BotTune.new), so a resume or a re-run meets the same league whatever was archived since. A
+-- champion that passed the vs-defaults check then plays L matches against each league opponent: the current champion
+-- (st.passed, the last one that passed a check) and S past champions sampled from the snapshot (seeded by run seed and
+-- check number, without replacement; a set equal to the candidate's is skipped). Each league match has a pair: the
+-- defaults against the same opponent on the same seed / fps / clock phase / latency / team. Per opponent the record has
+-- the candidate's and the defaults' win rate (a match won = more than half its rallies, a tie = 1/2) and point share,
+-- and the paired point-share gain. The league is a gate too: BotTune.disqualify on all league matches, and a pooled
+-- paired gain whose 95 % CI lies entirely below 0 (n >= 2: the candidate does worse than the defaults against past
+-- champions, on evidence; a trick that only beats the defaults) bans the champion like a failed check.
+--
 -- The state is plain data: the Cmaes state (Cmaes.toData), the history, the champion (best fitness so far, with its
 -- set). BotTune.toData / fromData round-trip it through JSON exactly, so a resumed run equals an uninterrupted one.
 
@@ -65,6 +78,9 @@ BotTune.DISQUALIFIED = 1e3
 BotTune.HELD_OUT_SALT = 1000003
 BotTune.VALIDATION_SALT = 2000003 -- R-102: validation instances' seed offset (held-out = HELD_OUT_SALT, matches = MATCH_SALT)
 BotTune.MATCH_SALT = 2000029 -- full-match instances' seed offset (held-out matches add HELD_OUT_SALT too)
+BotTune.LEAGUE_SALT = 3000017 -- part 5: league matches' seed offset (held-out league matches add HELD_OUT_SALT too)
+BotTune.LEAGUE_MAX_SAMPLE = 16
+BotTune.LEAGUE_PREFIX = "league: "
 BotTune.MATCH_STREAM = 5000 -- MatchSim.streamSeed key of a full match's sim seed (drills use 1000 + name)
 
 export type RunFile = {
@@ -86,9 +102,27 @@ export type RunFile = {
 	validate: number, -- R-102: validation instances per drill name (default 2 x perDrill)
 	validateEvery: number, -- R-102: validate the pool every this many generations (default 2) and after the last one
 	unguarded: { string }, -- A-087: the attack drills used without a realism guard (tip, *Cell, a too-rare class)
+	league: League?, -- part 5
 }
 
 export type FullMatch = { every: number, matches: number, rallies: number, heldOut: number }
+
+-- Part 5: sample = past champions drawn per check (besides the current one), matches = matches per opponent.
+export type League = { sample: number, matches: number }
+
+-- Part 5: one archived champion (id = the run name that produced it).
+export type LeagueEntry = { id: string, set: BotParams.Set }
+
+-- Part 5: the candidate vs one league opponent (and the defaults vs the same opponent on the same matches).
+export type LeagueRecord = {
+	id: string, -- "current (<generation>)" for st.passed, else the archive id
+	n: number, -- paired matches
+	winRate: number, -- % of matches the candidate's team won (a tie = 1/2)
+	baseWinRate: number, -- the defaults' on the same matches
+	candidate: Rates,
+	defaults: Rates,
+	gain: Paired.Summary, -- paired point-share gain (candidate - defaults) per match
+}
 
 -- One drill to play: the spec's (name, seed, index) and its conditions.
 export type Instance = {
@@ -100,6 +134,8 @@ export type Instance = {
 	latency: number?, -- nil = Tune's Bot.VirtualLatency (on), 0 = off
 	team: string?, -- full matches (name "match"): the team the set plays for
 	rallies: number?, -- full matches: rallies played
+	opponent: BotParams.Set?, -- part 5, league matches: the other team's set (nil = the defaults)
+	opponentId: string?, -- part 5: the opponent's league id (report / grouping)
 }
 
 -- One team's counts in a full match (BotTune.teamCounts).
@@ -191,6 +227,8 @@ export type CheckRecord = {
 	rejects: { number }, -- { candidate, defaults }
 	misses: { number },
 	disqualify: string?, -- nil = passed
+	league: { LeagueRecord }?, -- part 5: per opponent (nil = no league ran: no league in the run, or the check failed first)
+	leagueGain: Paired.Summary?, -- part 5: the pooled paired point-share gain over every league match
 }
 
 export type State = {
@@ -203,6 +241,7 @@ export type State = {
 	pool: { PoolEntry }, -- R-102: waiting for validation
 	validated: { Validated }, -- R-102: every validated set, in order
 	valBase: Eval?, -- R-102: the defaults on the validation instances (played once)
+	league: { LeagueEntry }, -- part 5: the archive snapshot taken at the run's start (sorted by id)
 }
 
 local LIBRARY: { [string]: boolean } = {}
@@ -239,6 +278,7 @@ function BotTune.validate(t: unknown): (RunFile?, string?)
 		validate = true,
 		validateEvery = true,
 		unguarded = true,
+		league = true,
 	}
 	for k in r do
 		if k == "missTolerance" then
@@ -360,6 +400,29 @@ function BotTune.validate(t: unknown): (RunFile?, string?)
 		end
 		full = { every = f.every, matches = f.matches, rallies = f.rallies, heldOut = f.heldOut or f.matches }
 	end
+	local league: League? = nil
+	if r.league ~= nil then
+		local l = r.league
+		if type(l) ~= "table" then
+			return nil, "league must be an object"
+		end
+		if full == nil then
+			return nil, "league needs fullMatch (the league plays at the full-match checks)"
+		end
+		for k in l do
+			if k ~= "sample" and k ~= "matches" then
+				return nil, `league: unknown key {tostring(k)}`
+			end
+		end
+		local sample = if l.sample == nil then 3 else l.sample
+		if not wholeAtLeast(sample, 0) or sample > BotTune.LEAGUE_MAX_SAMPLE then
+			return nil, `league.sample must be a whole number in 0..{BotTune.LEAGUE_MAX_SAMPLE}`
+		end
+		if l.matches ~= nil and not wholeAtLeast(l.matches, 1) then
+			return nil, "league.matches must be a whole number >= 1"
+		end
+		league = { sample = sample, matches = l.matches or (full :: FullMatch).matches }
+	end
 	return {
 		name = r.name,
 		seed = r.seed,
@@ -379,6 +442,7 @@ function BotTune.validate(t: unknown): (RunFile?, string?)
 		validate = r.validate or 2 * r.perDrill,
 		validateEvery = r.validateEvery or 2,
 		unguarded = unguarded,
+		league = league,
 	},
 		nil
 end
@@ -544,6 +608,23 @@ function BotTune.teamCounts(events: { any }, team: string): Counts
 	return c
 end
 
+-- MatchSim's teamParams for a full match: `set` on `team`, `opponent` (part 5's league) on the other team; an empty
+-- set = no layer (the defaults' code path), so a defaults-vs-defaults match stays bit-identical to before.
+function BotTune.matchTeamParams(
+	team: string,
+	set: BotParams.Set,
+	opponent: BotParams.Set?
+): { [string]: BotParams.Set }?
+	local out: { [string]: BotParams.Set } = {}
+	if next(set) ~= nil then
+		out[team] = set
+	end
+	if opponent and next(opponent) ~= nil then
+		out[if team == "A" then "B" else "A"] = opponent
+	end
+	return if next(out) == nil then nil else out
+end
+
 -- Plays one full match: `inst.rallies` rallies from 0-0 (CRN, recording, Stillpoint off), `set` on `inst.team`.
 -- score = the team's point share; stats = the sim's (rejects / reachable misses for the disqualify rule). The third
 -- result is the decoded event list (rows).
@@ -559,7 +640,7 @@ function BotTune.playMatch(inst: Instance, set: BotParams.Set): (Drills.Result, 
 		latency = inst.latency,
 		gridPhase = inst.gridPhase,
 		stillpointChance = 0,
-		teamParams = if next(set) == nil then nil else { [team] = set },
+		teamParams = BotTune.matchTeamParams(team, set, inst.opponent),
 	})
 	for _ = 1, inst.rallies or 1 do
 		MatchSim.rally(sim)
@@ -740,7 +821,7 @@ function BotTune.score(e: Eval, instances: { Instance }, run: RunFile): number
 	return weighted(run, means)
 end
 
-function BotTune.new(run: RunFile): State
+function BotTune.new(run: RunFile, league: { LeagueEntry }?): State
 	local es = Cmaes.new({
 		n = #run.params,
 		mean = BotParams.toUnit(BotParams.defaults(), run.params),
@@ -758,6 +839,7 @@ function BotTune.new(run: RunFile): State
 		pool = {},
 		validated = {},
 		valBase = nil,
+		league = if run.league then BotTune.leagueSnapshot(league or {}, run.name) else {},
 	}
 end
 
@@ -968,6 +1050,210 @@ function BotTune.banned(st: State, set: BotParams.Set): boolean
 	return false
 end
 
+-- League (part 5) -------------------------------------------------------------------------------------------------
+
+-- An archive file's entry (tools/bot_tune writes { id, params, ... }), validated: id = letters, digits, _ or -;
+-- params = a valid BotParams set (ranges, pairs). Returns (entry, nil) or (nil, reason).
+function BotTune.leagueEntry(t: unknown): (LeagueEntry?, string?)
+	if type(t) ~= "table" then
+		return nil, "not an object"
+	end
+	local r = t :: { [string]: any }
+	if type(r.id) ~= "string" or not string.match(r.id, "^[%w_%-]+$") then
+		return nil, "id must be letters, digits, _ or -"
+	end
+	local ok, why = BotParams.validate(r.params)
+	if not ok then
+		return nil, `params: {why}`
+	end
+	return { id = r.id, set = table.clone(r.params) }, nil
+end
+
+-- The run's league snapshot: the archive sorted by id, without the run's own entry (a re-run of the same name), each
+-- id once (a duplicate is an error: the archive is one file per id).
+function BotTune.leagueSnapshot(entries: { LeagueEntry }, runName: string): { LeagueEntry }
+	local out: { LeagueEntry } = {}
+	local seen: { [string]: boolean } = {}
+	for _, e in entries do
+		assert(not seen[e.id], `BotTune: league id {e.id} is listed twice`)
+		seen[e.id] = true
+		if e.id ~= runName then
+			table.insert(out, { id = e.id, set = table.clone(e.set) })
+		end
+	end
+	table.sort(out, function(a, b)
+		return a.id < b.id
+	end)
+	return out
+end
+
+-- Check `check`'s sample of past champions: up to run.league.sample entries of the snapshot, drawn without replacement
+-- (a partial Fisher-Yates driven by MatchLog.hash of the run seed, the check number and the draw), skipping sets whose
+-- encoding is in `exclude`. Deterministic: the same state and check = the same sample.
+function BotTune.leagueSample(st: State, check: number, exclude: { string }): { LeagueEntry }
+	local l = st.run.league
+	if l == nil then
+		return {}
+	end
+	local pool: { LeagueEntry } = {}
+	for _, e in st.league do
+		if not table.find(exclude, BotParams.encode(e.set)) then
+			table.insert(pool, e)
+		end
+	end
+	local out: { LeagueEntry } = {}
+	for i = 1, math.min(l.sample, #pool) do
+		local h = tonumber(MatchLog.hash(`league {st.run.seed} {check} {i}`), 16) :: number
+		local j = i + h % (#pool - i + 1)
+		pool[i], pool[j] = pool[j], pool[i]
+		table.insert(out, pool[i])
+	end
+	return out
+end
+
+-- Check `check`'s league opponents for `champ`: the current champion (st.passed, unless it is the candidate's set),
+-- then the sample of past champions.
+function BotTune.leagueOpponents(st: State, check: number, champ: Champion): { LeagueEntry }
+	local out: { LeagueEntry } = {}
+	local exclude = { BotParams.encode(champ.set) }
+	local cur = st.passed
+	if cur and BotParams.encode(cur.set) ~= exclude[1] then
+		table.insert(out, { id = `current (gen {cur.generation})`, set = cur.set })
+		table.insert(exclude, BotParams.encode(cur.set))
+	end
+	for _, e in BotTune.leagueSample(st, check, exclude) do
+		table.insert(out, e)
+	end
+	return out
+end
+
+-- The league matches of check `check` (heldOut = the report's: fullMatch.heldOut per opponent on another seed): per
+-- opponent, the same indices (so every opponent meets the same seeds / conditions), the candidate's team alternating.
+function BotTune.leagueInstances(
+	run: RunFile,
+	check: number,
+	opponents: { LeagueEntry },
+	heldOut: boolean?
+): { Instance }
+	local l, f = run.league, run.fullMatch
+	assert(l and f, "BotTune.leagueInstances: the run has no league")
+	local count = if heldOut then f.heldOut else l.matches
+	local seed = run.seed + BotTune.LEAGUE_SALT + (if heldOut then BotTune.HELD_OUT_SALT else 0)
+	local out = {}
+	for _, opp in opponents do
+		for k = 1, count do
+			local index = (check - 1) * count + k
+			local inst = conditions(run, "match", seed, index)
+			inst.team = if index % 2 == 1 then "A" else "B"
+			inst.rallies = f.rallies
+			inst.opponent = opp.set
+			inst.opponentId = opp.id
+			table.insert(out, inst)
+		end
+	end
+	return out
+end
+
+-- A match's result from its score (the team's point share): won = 1, tie = 1/2, lost = 0.
+local function winOf(score: number): number
+	return if score > 0.5 then 1 elseif score == 0.5 then 0.5 else 0
+end
+
+-- The candidate's and the defaults' evals on league instances -> one record per opponent (in the instances' order)
+-- and the pooled paired point-share gain over every match valid for both (nil when none is).
+function BotTune.leagueCompare(
+	champ: Eval,
+	base: Eval,
+	instances: { Instance }
+): ({ LeagueRecord }, Paired.Summary?)
+	local order: { string } = {}
+	local groups: { [string]: { number } } = {}
+	for i, inst in instances do
+		local id = inst.opponentId or "defaults"
+		if not groups[id] then
+			groups[id] = {}
+			table.insert(order, id)
+		end
+		table.insert(groups[id], i)
+	end
+	local function sub(e: Eval, idx: { number }): Eval
+		local counts: { [number]: Counts } = {}
+		for k, i in idx do
+			local c = e.counts and e.counts[i]
+			if c then
+				counts[k] = c
+			end
+		end
+		return { scores = {}, rejects = 0, misses = 0, counts = counts }
+	end
+	local records: { LeagueRecord } = {}
+	local all: { number } = {}
+	for _, id in order do
+		local idx = groups[id]
+		local diffs: { number } = {}
+		local wins, baseWins = 0, 0
+		for _, i in idx do
+			local a, b = champ.scores[i], base.scores[i]
+			if a ~= false and b ~= false and a ~= nil and b ~= nil then
+				table.insert(diffs, (a :: number) - (b :: number))
+				table.insert(all, (a :: number) - (b :: number))
+				wins += winOf(a :: number)
+				baseWins += winOf(b :: number)
+			end
+		end
+		local n = #diffs
+		table.insert(records, {
+			id = id,
+			n = n,
+			winRate = 100 * wins / math.max(n, 1),
+			baseWinRate = 100 * baseWins / math.max(n, 1),
+			candidate = BotTune.rates(sub(champ, idx)),
+			defaults = BotTune.rates(sub(base, idx)),
+			gain = if n > 0
+				then Paired.summary(diffs)
+				else { n = 0, mean = 0, sd = 0, se = 0, lo = 0, hi = 0 },
+		})
+	end
+	return records, if #all > 0 then Paired.summary(all) else nil
+end
+
+-- The league gate: the disqualify rules on every league match (vs the defaults against the same opponents), then the
+-- pooled paired gain: banned when its 95 % CI lies entirely below 0 (n >= 2). nil = passed.
+function BotTune.leagueDisqualify(champ: Eval, base: Eval, run: RunFile, pooled: Paired.Summary?): string?
+	local why = BotTune.disqualify(champ, base, run)
+	if why then
+		return BotTune.LEAGUE_PREFIX .. why
+	end
+	if pooled and pooled.n >= 2 and pooled.hi < 0 then
+		return BotTune.LEAGUE_PREFIX
+			.. string.format(
+				"point share %+.4f [%+.4f, %+.4f] vs the defaults against the same opponents over %d matches: worse on evidence",
+				pooled.mean,
+				pooled.lo,
+				pooled.hi,
+				pooled.n
+			)
+	end
+	return nil
+end
+
+-- Plays `champ` and the defaults against the league opponents of check `check` and fills rec.league / leagueGain /
+-- disqualify. No opponent (an empty archive and no passed champion yet) = an empty league record, passed.
+function BotTune.leagueCheck(st: State, check: number, champ: Champion, rec: CheckRecord, evalMany: EvalMany)
+	local opponents = BotTune.leagueOpponents(st, check, champ)
+	if #opponents == 0 then
+		rec.league = {}
+		return
+	end
+	local instances = BotTune.leagueInstances(st.run, check, opponents)
+	local evals = evalMany({ champ.set, {} }, instances)
+	assert(evals[2].invariant == nil, `BotTune: the defaults failed a league match: {evals[2].invariant}`)
+	local records, pooled = BotTune.leagueCompare(evals[1], evals[2], instances)
+	rec.league = records
+	rec.leagueGain = pooled
+	rec.disqualify = BotTune.leagueDisqualify(evals[1], evals[2], st.run, pooled)
+end
+
 -- The full-match check after generation g (BotTune.step calls it when g is a multiple of fullMatch.every). Plays the
 -- champion if it changed since the last check; a failure bans it and the champion goes back to `passed`. Returns the
 -- record, or nil when nothing was checked (no fullMatch, no champion, or the champion was already checked).
@@ -981,10 +1267,16 @@ function BotTune.fullCheck(st: State, g: number, evalMany: EvalMany): CheckRecor
 	if last and sameChampion(last.champion, champ) then
 		return nil
 	end
-	local instances = BotTune.matchInstances(run, #st.checks + 1)
+	local check = #st.checks + 1
+	local instances = BotTune.matchInstances(run, check)
 	local evals = evalMany({ champ.set, {} }, instances)
 	assert(evals[2].invariant == nil, `BotTune: the defaults failed a full match: {evals[2].invariant}`)
 	local rec = BotTune.matchCompare(run, g, champ, evals[1], evals[2], instances)
+	-- part 5: a champion that passed the defaults plays the league (the current champion + past ones) before st.passed
+	-- moves to it
+	if rec.disqualify == nil and run.league then
+		BotTune.leagueCheck(st, check, champ, rec, evalMany)
+	end
 	table.insert(st.checks, rec)
 	if rec.disqualify then
 		st.champion = st.passed
@@ -1211,6 +1503,7 @@ function BotTune.toData(st: State): { [string]: any }
 		pool = enc(st.pool),
 		validated = enc(st.validated),
 		valBase = if st.valBase then enc(st.valBase) else nil,
+		league = enc(st.league),
 	}
 end
 
@@ -1225,16 +1518,28 @@ function BotTune.fromData(t: { [string]: any }): State
 	-- R-103: a state saved before the sign test still reports (its run keeps missTolerance, so --resume refuses it as a
 	-- different run file)
 	run.missAlpha = run.missAlpha or 0.05
+	-- part 5: league ids are strings even when they look like numbers (dec would turn "7" into 7)
+	local league = dec(t.league or {})
+	for i, e in league do
+		e.id = t.league[i].id
+	end
+	local checks = dec(t.checks or {})
+	for i, c in checks do
+		for k, r in c.league or {} do
+			r.id = t.checks[i].league[k].id
+		end
+	end
 	return {
 		run = run,
 		es = Cmaes.fromData(t.es),
 		history = dec(t.history or {}),
 		champion = champ,
-		checks = dec(t.checks or {}),
+		checks = checks,
 		passed = if t.passed then dec(t.passed) else nil,
 		pool = dec(t.pool or {}),
 		validated = dec(t.validated or {}),
 		valBase = if t.valBase then dec(t.valBase) else nil,
+		league = league,
 	}
 end
 
@@ -1316,6 +1621,22 @@ function BotTune.hash(st: State): string
 				c.disqualify or "-"
 			)
 		)
+		for _, r in (c.league or {}) :: { LeagueRecord } do
+			table.insert(
+				parts,
+				string.format(
+					"league %s %d %.17g %.17g %.17g",
+					r.id,
+					r.n,
+					r.winRate,
+					r.baseWinRate,
+					r.gain.mean
+				)
+			)
+		end
+	end
+	for _, e in st.league do
+		table.insert(parts, `leagueEntry {e.id} {BotParams.encode(e.set)}`)
 	end
 	local champ = st.champion
 	if champ then

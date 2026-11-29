@@ -26,6 +26,14 @@
 --     2 SE of 0 and the held-out verdict is "no"; validation instances are deterministic, on their own seed, the same
 --     every validation, the defaults played once; a resume mid-pool = uninterrupted. Mutation (by hand, STATUS): the
 --     champion back to the max training fitness -> the null-runner row fails.
+--   * part 5, the league: the run file's league block (needs fullMatch; refusals, defaults); archive entries validated,
+--     the snapshot sorted / own id dropped / a duplicate refused; the sample is deterministic, without replacement and
+--     skips excluded sets; opponents = the current champion + the sample, every opponent meets the same seeds; the
+--     opponent's params go on the other team (empty = no layer); a trick that only beats the defaults passes without
+--     the league and is banned with it, a real gain passes with per-opponent win rates; resume = uninterrupted, the
+--     league in the hash; (slow) a real match vs an empty opponent = the plain match, an archived opponent changes it.
+--     Mutations (by hand, STATUS): the pooled-CI rule removed -> the trick row fails; the opponent dropped from
+--     matchTeamParams -> the team-params row and the slow row fail.
 
 local serde = require("@lune/serde")
 local BotParams = require("./BotParams")
@@ -954,5 +962,371 @@ return function(test)
 				expect.equal(BotTune.adoption(c, dq), "not a candidate")
 			end
 		end
+	)
+
+	-- Part 5: the league -------------------------------------------------------------------------------------------
+
+	local function leagueRun(extra: { [string]: any }?): BotTune.RunFile
+		local r: { [string]: any } = {
+			generations = 4,
+			fullMatch = { every = 1, matches = 4, rallies = 5 },
+			league = { sample = 2, matches = 3 },
+		}
+		for k, v in extra or {} do
+			r[k] = v
+		end
+		return valid(r)
+	end
+	local GOOD = { ["Bot.ReadTemperature"] = 0.3, ["Bot.SealMargin"] = 1.5 }
+	local TRICK = { ["Bot.ReadTemperature"] = 0.3, ["Bot.SealMargin"] = 2.8 }
+	local ARCHIVE: { BotTune.LeagueEntry } = {
+		{ id = "zeta", set = { ["Bot.ReadTemperature"] = 0.2, ["Bot.SealMargin"] = 0.5 } },
+		{ id = "alpha", set = { ["Bot.ReadTemperature"] = 0.25, ["Bot.SealMargin"] = 1.2 } },
+		{ id = "mid", set = { ["Bot.ReadTemperature"] = 0.1, ["Bot.SealMargin"] = 2 } },
+	}
+	-- A league-aware fake match: the fake drill score, plus a "trick" (SealMargin > 2.5) that gains 0.3 against the
+	-- defaults but loses 0.6 against any non-empty opponent: it only beats the defaults.
+	local function leagueRunner(inst: BotTune.Instance, set: BotParams.Set): Drills.Result
+		local r = fakeRunner(inst, set) :: any
+		local m = set["Bot.SealMargin"] or 1
+		if m > 2.5 and r.outcome ~= "void" then
+			local vsLeague = inst.opponent ~= nil and next(inst.opponent) ~= nil
+			r.score += if vsLeague then -0.6 else 0.3
+		end
+		return r :: Drills.Result
+	end
+	local leagueMany = BotTune.serialEvalMany(leagueRunner)
+
+	test("league: run file refusals and defaults", function()
+		local run = leagueRun({ league = {} })
+		local l = run.league :: BotTune.League
+		expect.equal(l.sample, 3, "default sample")
+		expect.equal(l.matches, 4, "default matches = fullMatch.matches")
+		expect.equal(valid().league, nil, "no league by default")
+		local bad: { { any } } = {
+			{ { league = { sample = 1 } }, "needs fullMatch" },
+			{
+				{ fullMatch = { every = 1, matches = 2, rallies = 3 }, league = { sample = -1 } },
+				"league.sample",
+			},
+			{
+				{ fullMatch = { every = 1, matches = 2, rallies = 3 }, league = { sample = 17 } },
+				"league.sample",
+			},
+			{
+				{ fullMatch = { every = 1, matches = 2, rallies = 3 }, league = { matches = 0 } },
+				"league.matches",
+			},
+			{ { fullMatch = { every = 1, matches = 2, rallies = 3 }, league = { x = 1 } }, "unknown key" },
+			{ { fullMatch = { every = 1, matches = 2, rallies = 3 }, league = 3 }, "must be an object" },
+		}
+		for _, case in bad do
+			local run2, why = BotTune.validate(baseRun(case[1]))
+			expect.equal(run2, nil, case[2])
+			expect.truthy(string.find(why or "", case[2], 1, true) ~= nil, `{case[2]}: got {tostring(why)}`)
+		end
+	end)
+
+	test(
+		"league: archive entries validated; the snapshot is sorted, drops the run's own id, refuses a duplicate",
+		function()
+			local e, why = BotTune.leagueEntry({ id = "pilot-1", params = GOOD })
+			expect.equal(why, nil)
+			expect.equal((e :: BotTune.LeagueEntry).id, "pilot-1")
+			expect.equal(BotParams.encode((e :: BotTune.LeagueEntry).set), BotParams.encode(GOOD))
+			for _, case in
+				{
+					{ { id = "a b", params = GOOD }, "id" },
+					{ { id = 7, params = GOOD }, "id" },
+					{ { id = "x", params = { ["Bot.SealMargin"] = 9 } }, "outside" },
+					{ { id = "x", params = { ["Zone.Duration"] = 1 } }, "not a bot param" },
+					{ 3, "not an object" },
+				}
+			do
+				local e2, why2 = BotTune.leagueEntry(case[1])
+				expect.equal(e2, nil, case[2])
+				expect.truthy(
+					string.find(why2 or "", case[2], 1, true) ~= nil,
+					`{case[2]}: got {tostring(why2)}`
+				)
+			end
+			local snap = BotTune.leagueSnapshot(ARCHIVE, "mid")
+			expect.equal(#snap, 2)
+			expect.equal(snap[1].id, "alpha")
+			expect.equal(snap[2].id, "zeta")
+			expect.truthy(
+				not pcall(BotTune.leagueSnapshot, { ARCHIVE[1], ARCHIVE[1] }, "t"),
+				"a duplicate id"
+			)
+			local st = BotTune.new(leagueRun(), ARCHIVE)
+			expect.equal(#st.league, 3, "the snapshot is in the state")
+			expect.equal(#BotTune.new(valid(), ARCHIVE).league, 0, "no league in the run, no snapshot")
+		end
+	)
+
+	test(
+		"league: the sample is deterministic, without replacement, skips excluded sets, changes by check",
+		function()
+			local archive: { BotTune.LeagueEntry } = {}
+			for i = 1, 8 do
+				table.insert(archive, {
+					id = `c{i}`,
+					set = { ["Bot.ReadTemperature"] = i / 20, ["Bot.SealMargin"] = 0 },
+				})
+			end
+			local st = BotTune.new(leagueRun({ league = { sample = 3, matches = 2 } }), archive)
+			local seen: { [string]: boolean } = {}
+			local differs = false
+			local first = BotTune.leagueSample(st, 1, {})
+			for check = 1, 10 do
+				local a = BotTune.leagueSample(st, check, {})
+				local b = BotTune.leagueSample(st, check, {})
+				expect.equal(#a, 3)
+				local ids: { [string]: boolean } = {}
+				for k, e in a do
+					expect.equal(e.id, b[k].id, "deterministic")
+					expect.truthy(not ids[e.id], "without replacement")
+					ids[e.id] = true
+					seen[e.id] = true
+					if e.id ~= first[k].id then
+						differs = true
+					end
+				end
+			end
+			expect.truthy(differs, "the sample changes between checks")
+			local n = 0
+			for _ in seen do
+				n += 1
+			end
+			expect.truthy(n >= 6, `10 checks reach most of the archive ({n} of 8)`)
+			local skip = BotParams.encode(archive[2].set)
+			for check = 1, 10 do
+				for _, e in BotTune.leagueSample(st, check, { skip }) do
+					expect.truthy(e.id ~= "c2", "an excluded set is never drawn")
+				end
+			end
+			local small =
+				BotTune.new(leagueRun({ league = { sample = 5, matches = 2 } }), { archive[1], archive[2] })
+			expect.equal(#BotTune.leagueSample(small, 1, {}), 2, "at most the archive")
+		end
+	)
+
+	test(
+		"league: opponents = the current champion + the sample; instances share seeds across opponents",
+		function()
+			local run = leagueRun()
+			local st = BotTune.new(run, ARCHIVE)
+			local champ = { set = GOOD, fitness = 0.1, generation = 2 }
+			local opp = BotTune.leagueOpponents(st, 1, champ)
+			expect.equal(#opp, 2, "no passed champion yet: the sample only")
+			st.passed = { set = ARCHIVE[1].set, fitness = 0.05, generation = 1 }
+			opp = BotTune.leagueOpponents(st, 1, champ)
+			expect.equal(opp[1].id, "current (gen 1)")
+			for k = 2, #opp do
+				expect.truthy(opp[k].id ~= "zeta", "the current champion's set isn't drawn again")
+			end
+			st.passed = champ
+			expect.truthy(
+				BotTune.leagueOpponents(st, 1, champ)[1].id ~= "current (gen 2)",
+				"a champion never plays itself"
+			)
+			local inst = BotTune.leagueInstances(run, 2, { ARCHIVE[1], ARCHIVE[2] })
+			expect.equal(#inst, 6, "3 matches per opponent")
+			for k = 1, 3 do
+				local a, b = inst[k], inst[k + 3]
+				expect.equal(a.index, b.index, "the same seeds per opponent")
+				expect.equal(a.index, 3 + k, "check 2 meets new matches")
+				expect.equal(a.fps, b.fps)
+				expect.equal(a.team, if a.index % 2 == 1 then "A" else "B")
+				expect.equal(a.opponentId, "zeta")
+				expect.equal(b.opponentId, "alpha")
+				expect.equal(BotParams.encode(a.opponent :: any), BotParams.encode(ARCHIVE[1].set))
+				expect.equal(a.rallies, 5)
+			end
+			local held = BotTune.leagueInstances(run, 1, { ARCHIVE[1] }, true)
+			expect.equal(#held, 4, "fullMatch.heldOut (= matches) per opponent")
+			expect.truthy(held[1].seed ~= inst[1].seed, "held-out league matches use another seed")
+			expect.truthy(
+				inst[1].seed ~= BotTune.matchInstances(run, 1)[1].seed,
+				"league seeds != check seeds"
+			)
+		end
+	)
+
+	test("league: opponent params go on the other team; an empty opponent = no layer", function()
+		expect.equal(BotTune.matchTeamParams("A", {}, nil), nil)
+		expect.equal(
+			BotTune.matchTeamParams("B", {}, {}),
+			nil,
+			"defaults vs defaults: no layer (bit-identical)"
+		)
+		local tp = BotTune.matchTeamParams("A", GOOD, TRICK) :: any
+		expect.equal(BotParams.encode(tp.A), BotParams.encode(GOOD))
+		expect.equal(BotParams.encode(tp.B), BotParams.encode(TRICK))
+		local tp2 = BotTune.matchTeamParams("B", {}, TRICK) :: any
+		expect.equal(tp2.B, nil)
+		expect.equal(BotParams.encode(tp2.A), BotParams.encode(TRICK))
+	end)
+
+	test(
+		"league: a trick that only beats the defaults is banned; a real gain passes with win rates per opponent",
+		function()
+			local run = leagueRun()
+			-- control: without the league the trick passes the vs-defaults check
+			local plain = BotTune.new(valid({ fullMatch = { every = 1, matches = 4, rallies = 5 } }))
+			plain.champion = { set = TRICK, fitness = 0.3, generation = 1 }
+			local r0 = BotTune.fullCheck(plain, 1, leagueMany) :: BotTune.CheckRecord
+			expect.equal(r0.disqualify, nil, "the defaults alone can't see the trick")
+			expect.truthy(r0.gain.mean > 0)
+			-- with the league: banned on the pooled paired gain, back to nothing
+			local st = BotTune.new(run, ARCHIVE)
+			st.champion = { set = TRICK, fitness = 0.3, generation = 1 }
+			local r1 = BotTune.fullCheck(st, 1, leagueMany) :: BotTune.CheckRecord
+			expect.truthy(
+				r1.disqualify ~= nil
+					and string.sub(r1.disqualify, 1, #BotTune.LEAGUE_PREFIX) == BotTune.LEAGUE_PREFIX,
+				r1.disqualify
+			)
+			expect.truthy(
+				string.find(r1.disqualify or "", "worse on evidence", 1, true) ~= nil,
+				r1.disqualify
+			)
+			expect.equal(st.champion, nil)
+			expect.truthy(BotTune.banned(st, TRICK))
+			local league = r1.league :: { BotTune.LeagueRecord }
+			expect.equal(#league, 2)
+			for _, rec in league do
+				expect.equal(rec.n, 3)
+				expect.truthy(rec.gain.hi < 0, `vs {rec.id}`)
+			end
+			-- a real gain: passes, records win rates, then plays as the current champion
+			local good = { set = GOOD, fitness = 0.2, generation = 2 }
+			st.champion = good
+			local r2 = BotTune.fullCheck(st, 2, leagueMany) :: BotTune.CheckRecord
+			expect.equal(r2.disqualify, nil)
+			expect.equal(st.passed, good)
+			local total = 0
+			for _, rec in r2.league :: { BotTune.LeagueRecord } do
+				total += rec.n
+				expect.truthy(rec.gain.mean > 0, `vs {rec.id}`)
+				expect.truthy(rec.winRate >= 0 and rec.winRate <= 100)
+				expect.truthy(rec.baseWinRate >= 0 and rec.baseWinRate <= 100)
+			end
+			expect.truthy(total >= 4, "the void matches aren't samples, the rest are")
+			expect.equal((r2.leagueGain :: any).n, total, "pooled over every league match")
+			local next = {
+				set = { ["Bot.ReadTemperature"] = 0.29, ["Bot.SealMargin"] = 1.5 },
+				fitness = 0.25,
+				generation = 3,
+			}
+			st.champion = next
+			local r3 = BotTune.fullCheck(st, 3, leagueMany) :: BotTune.CheckRecord
+			expect.equal((r3.league :: any)[1].id, "current (gen 2)", "the current champion is an opponent")
+			-- a trick that also rejects: the plain disqualify rules run on league matches too (prefixed)
+			local rej = BotTune.leagueDisqualify(
+				{ scores = { 0.5 }, rejects = 2, misses = 0 },
+				{ scores = { 0.5 }, rejects = 0, misses = 0 },
+				run,
+				nil
+			)
+			expect.truthy(rej ~= nil and string.find(rej, "league: rejected", 1, true) ~= nil, rej)
+			-- n = 1 never bans on the CI (no spread to judge)
+			expect.equal(
+				BotTune.leagueDisqualify(
+					{ scores = { 0.1 }, rejects = 0, misses = 0 },
+					{ scores = { 0.5 }, rejects = 0, misses = 0 },
+					run,
+					{ n = 1, mean = -0.4, sd = 0, se = 0, lo = -0.4, hi = -0.4 }
+				),
+				nil
+			)
+		end
+	)
+
+	test("league: win rate = matches won (tie = 1/2), per opponent", function()
+		local inst: { BotTune.Instance } = {}
+		for k = 1, 4 do
+			table.insert(
+				inst,
+				{ name = "match", seed = 1, index = k, fps = 60, gridPhase = 0, opponentId = "x" }
+			)
+		end
+		local recs, pooled = BotTune.leagueCompare(
+			{ scores = { 0.6, 0.5, 0.4, false }, rejects = 0, misses = 0 },
+			{ scores = { 0.4, 0.4, 0.6, 0.6 }, rejects = 0, misses = 0 },
+			inst
+		)
+		expect.equal(#recs, 1)
+		expect.equal(recs[1].n, 3, "a void match isn't a sample")
+		expect.equal(recs[1].winRate, 100 * 1.5 / 3)
+		expect.equal(recs[1].baseWinRate, 100 / 3)
+		expect.truthy(math.abs((pooled :: any).mean - (0.2 + 0.1 - 0.2) / 3) < 1e-12)
+	end)
+
+	test(
+		"league: resume = uninterrupted; the league is in the hash; numeric ids survive the round trip",
+		function()
+			local run = leagueRun({ generations = 6, fullMatch = { every = 2, matches = 2, rallies = 5 } })
+			local archive = table.clone(ARCHIVE)
+			table.insert(
+				archive,
+				{ id = "42", set = { ["Bot.ReadTemperature"] = 0.15, ["Bot.SealMargin"] = 1 } }
+			)
+			local a = BotTune.new(run, archive)
+			for _ = 1, 6 do
+				BotTune.step(a, leagueMany)
+			end
+			local b = BotTune.new(run, archive)
+			for _ = 1, 3 do
+				BotTune.step(b, leagueMany)
+			end
+			local c = BotTune.fromData(serde.decode("json", serde.encode("json", BotTune.toData(b))))
+			expect.equal(c.league[1].id, "42", "a digits id stays a string")
+			for _ = 1, 3 do
+				BotTune.step(c, leagueMany)
+			end
+			expect.equal(BotTune.hash(c), BotTune.hash(a), "run hash")
+			local ran = 0
+			for _, chk in a.checks do
+				if chk.league and #chk.league > 0 then
+					ran += 1
+				end
+			end
+			expect.truthy(ran >= 1, "a league ran")
+			local none = BotTune.new(run, {})
+			for _ = 1, 6 do
+				BotTune.step(none, leagueMany)
+			end
+			expect.truthy(BotTune.hash(none) ~= BotTune.hash(a), "the league is in the hash")
+		end
+	)
+
+	test(
+		"real league match: an empty opponent = the plain match; an archived opponent changes the match",
+		function()
+			local run =
+				leagueRun({ fps = { 60 }, phases = 1, fullMatch = { every = 1, matches = 2, rallies = 3 } })
+			local plain = BotTune.matchInstances(run, 1)[1]
+			local vsEmpty = BotTune.leagueInstances(run, 1, { { id = "d", set = {} } })[1]
+			vsEmpty.seed, vsEmpty.index = plain.seed, plain.index
+			local _, c1, e1 = BotTune.playMatch(plain, {})
+			local _, c2, e2 = BotTune.playMatch(vsEmpty, {})
+			expect.equal(BotParams.encode(c2 :: any), BotParams.encode(c1 :: any))
+			expect.equal(#e2, #e1)
+			local vsOpp = table.clone(vsEmpty)
+			vsOpp.opponent = { ["Bot.ReadTemperature"] = 0.5, ["Bot.SealMargin"] = -3 }
+			local _, _, e3 = BotTune.playMatch(vsOpp, {})
+			local same = #e3 == #e1
+			if same then
+				for i, ev in e3 do
+					if serde.encode("json", ev) ~= serde.encode("json", e1[i]) then
+						same = false
+						break
+					end
+				end
+			end
+			expect.truthy(not same, "the opponent's params reach the other team")
+		end,
+		{ slow = true }
 	)
 end
