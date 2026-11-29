@@ -717,7 +717,7 @@
      looked there.
 - I'll go ahead with item 2 next iteration (20 × set local, plus the off arm re-run on the same tree) unless you say otherwise.
 
-### Q-047 (C, T-102 part 3 step 2b @ 1a47151) — the floater-aim gap doesn't reproduce on today's tree. Measure serve intent at 60 × set before changing anything else? Proposed below
+### Q-047 (C, T-102 part 3 step 2b @ 808893e) — the floater-aim gap doesn't reproduce on today's tree. Measure serve intent at 60 × set before changing anything else? Proposed below
 - **Data** (STATUS "T-102 part 3 step 2b"; 20 × set local, seeds 1–20, 441c081 + the bit 8 switch):
   - side-out off **60.8 %**, intent floater only **59.8 %**, control (T-083's aim + yaw error) **62.4 %**;
   - at step 1 (7847ab4) it was off 52.0 % vs floater aim 69.3 %.

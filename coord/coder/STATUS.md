@@ -9589,7 +9589,7 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
 - **Next for A:** T-111 part 2b once C lands item 1b (shape). Handles, pose and apex preview can start on top of this before the shape
   toggle; the Architect decides. Claim released.
 
-### T-102 part 3 step 2b (Q-046 item 2: the control arm) — DONE @ 1a47151; on today's tree the step 1 floater-aim gap **is gone** (off 60.8 / intent floater 59.8 / control 62.4 %) → Q-047 (Coder C)
+### T-102 part 3 step 2b (Q-046 item 2: the control arm) — DONE @ 808893e (was 1a47151 before the rebase onto A's T-111 HitboxEdit + tune_apply); on today's tree the step 1 floater-aim gap **is gone** (off 60.8 / intent floater 59.8 / control 62.4 %) → Q-047 (Coder C)
 - **Code (BotServe + the serveTask call site only, default unchanged):**
   - `Bot.ServeIntentParts` bit **8 = "jitter"** (range 0–7 → 0–15). With `Bot.ServeIntent` 1 and bit 2 (floater aim) **off**, T-083's seam aim
     gets the intent floater's own yaw error (±`errorDeg(level)`). With bit 2 on, it is a no-op.
@@ -9625,7 +9625,7 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
     came from a few repeated exchanges on that tree, not from where the floater was aimed. **Serve-intent sweeps at 20 × set measure the
     defence's current quirks more than the serve.** The proposal is in Q-047.
 - **Checks (`lune run tools/check_all`):** stylua ✅ · selene ✅ · analyze ✅ · test_all **PASS 1237 = the plain count** (wall 189 s) · rojo ✅ ·
-  `PASS: all 5 checks`.
+  `PASS: all 5 checks`. **After the rebase onto A's a351bd3 (code came in):** check_all again, `PASS: all 5 checks`, test_all **1250 = the plain count**.
 - **Studio:** none needed (diagnostic switch, default unchanged).
 - **Next for C:** waiting on Q-047 for T-102 part 3. Until then, the next lane C item: the rest of T-111 part 1 (shape part 1b; A has
   HitboxEdit + tune_apply), then T-097 part 1.
