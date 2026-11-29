@@ -10427,3 +10427,36 @@ slightly early, and gameplay doesn't change.
   can stand ≥ 0.6, 0 rejections.
 - Note: the claim line's "12:44 PST" is UTC (Git Bash has no zone data); the real time was ~04:44 PST.
 - **Next for B:** A-085 first-ball kill diagnosis (per the lane B order). Claim released.
+
+
+### R-098 owed Studio row (armed Receive, then our own Set; input lock ON) — DONE: when our own set crosses the receive box 0.20–0.235 s after the release, the buffer is already cleared and no Receive is sent; 0 DoubleTouch / rejections / errors; controls fire; no code change (Coder A)
+- **Setup:** one Play Solo session, started and stopped by me. Rojo running, Studio idle in Edit before it, synced at 415cf56 (the Studio copy
+  has `InputLogic.disarmOnOwnTouch` and the `buffer cleared` print). **Input lock ON (T-107)** for the whole session, off before Stop. The
+  character was moved by the server (`PivotTo`) and walked with `Humanoid:MoveTo` under the `BallLandingMarker`. Every press came from
+  `InputInject` (BumpStance held; PrimaryHit down / up on consecutive frames = a Receive release; SetForward tap train every 2 frames for
+  0.6 s). Camera pitch through `CameraLook`. Practice machine in Set mode (`PracticeDebug`).
+- **Method:** on the frame the descending machine ball is 3.5–7 studs above the root and < 3 studs flat, release a Receive. The ball is above
+  the receive slab, so the Receive arms (0.5 s). Then the set tap train: the ball enters the set box, our Set is sent, and later taps are
+  R-086 double presses. A Client probe ran the real `TouchMath.receiveSweepFraction` on the drawn ball, frame to frame, with the live root
+  CFrame. It recorded every time **our set's** path crossed the receive box, in s after the release. Balls the walker reached late (ball
+  < 3.5 studs above the root) were skipped untouched: no press, no request.
+- **Results (25 balls):**
+
+  | batch | balls | camera pitch | our set crosses the receive box | `Receive buffer cleared: own Set sent` | Receive sent on our set |
+  |---|---|---|---|---|---|
+  | A test (Set first) | 3 | 0 | not probed | 3 / 3 | 0 |
+  | B | 6 | 0 | none (the set leaves forward, above the slab) | 6 / 6 | 0 |
+  | C | 3 | −20 | none | 3 / 3 | 0 |
+  | C + D | 6 | −35 | **4 / 6, at 0.200 / 0.216, 0.200 / 0.217, 0.217, 0.217 / 0.235 s** | 6 / 6 | **0** |
+  | A control (Receive only) | 3 | 0 | – | – | the armed Receive fires on the machine ball 3 / 3 (`Receive buffered … fired at 0.017–0.083 s`) |
+  | A test, walker late | 3 | 0 | – | – | the machine ball hit the receive box first: a legal Receive, then the set taps `Set dropped: own touch` |
+
+  The four −35 crossings are the review's exact failure case: a low forward set going out through the slab's front, **after** the 0.15 s
+  guard and inside the 0.5 s buffer. Without R-098 the armed Receive fires there and the server faults DoubleTouch. With it, the buffer was
+  gone before the set even left. The −50 balls were all skipped as late arrivals, so that pitch has no data; −35 already covers the case.
+- **Server (whole session):** 18 `Set forward by`, 6 `Receive by` (all on machine balls: the 3 controls and the 3 late-walker balls), **0**
+  TouchRejected, **0** DoubleTouch / rule faults, **0** script errors. Every Set reconciled with correction 0.000.
+- **Caveat:** the probe used hitbox multiplier 1 (no Zone in practice). Its crossings come from the drawn ball, the same input ActionController's
+  step uses.
+- **Checks:** no `src/` / `tests/` change (only `coord/`), so no code checks are needed.
+- **Next for A:** R-097's near-net batch and R-095's ≥ 20-glide row once B lands them. Claim released.
