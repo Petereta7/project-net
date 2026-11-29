@@ -9308,6 +9308,6 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
   - Slow: MatchSim 20 rallies, parts 3 → 0 `serveIntentJump`, parts 4 → > 0.
   - **Mutations:** float / jump bits swapped → the `uses` and arms rows fail. Style-only draw against 0.5 in place of `pJump` → the arms row fails.
 - **Checks (`lune run tools/check_all`):** stylua ✅ · selene 0 / 0 ✅ · analyze ✅ (only the old PlaceOwner warning) · test_all **PASS 1216 / 1216** (wall
-  205 s) · rojo ✅ · `PASS: all 5 checks`.
+  205 s) · rojo ✅ · `PASS: all 5 checks`. **After the rebase onto R-091 (A's code):** check_all again, `PASS: all 5 checks`, test_all **1219 / 1219**.
 - **Studio:** none needed (the default is off). The part 2 Studio look is still owed (lane A), and only matters once the switch is on.
 - **Next for C:** Q-043 item 2, the floater-aim diagnosis (no behaviour change), unless the Architect redirects. R-092 follows.
