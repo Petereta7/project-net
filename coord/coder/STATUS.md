@@ -8883,7 +8883,7 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
   after the freeze, the same as a human pressing A / D after it, so no payload can carry them. I didn't add a side schedule to the payload,
   because there is never a pending side to carry.
 - **Checks:** stylua ✓ | selene ✓ 0 warnings | rojo build ✓ | `tools/analyze.sh` ✓ | `lune run tools/test_all` ✓ **PASS 1160 passed =
-  the plain count** (sweeps finished before the tests, rule 6b).
+  the plain count** before the rebase; after the rebase onto C's T-112: stylua / selene / rojo ✓, `tools/test_all` ✓ PASS 1165 = the plain count (sweeps finished before the tests, rule 6b).
 - **Studio (owed, lane A):** Bots6 spectate, 20 attacks. Blockers glide along the net and lean toward the hitter's line (the remote lean
   is drawn by T-109 part 3 via `setBlockLean`). Also check: no net faults, 0 new rejections, and part 1's running-hitter row.
 - **Claim released.**
