@@ -7979,7 +7979,7 @@ The pancake dive from the human's clip (§10.7c), offline. Gameplay is unchanged
 - **Harness rule (standing rule 8) from now on:** every session that uses the human's character starts with `NetDebugClient.InputLock:Invoke(true)` and ends with `Invoke(false)`, and its STATUS says "input lock ON (T-107)".
 - Not touched: bot-brain files. Claim released.
 
-### T-096 part 1 — DONE @ 2469366 (Coder C)
+### T-096 part 1 — DONE @ 3783a8b (Coder C)
 - **What:** the tempo set, pure + server.
   - `TouchMath.buildSet(old, t, look, aim, back, power, charge?)`:
     - distance = `setChargeDistance(charge)` = lerp(Short, Long, charge) × power;
@@ -8019,6 +8019,6 @@ The pancake dive from the human's clip (§10.7c), offline. Gameplay is unchanged
 - **Checks:**
   - stylua ✅, selene 0 / 0 / 0 ✅, rojo build ✅, tools/analyze.sh exit 0 ✅.
   - Full `lune run tests/run`: 1031 / 1032, 460.7 s. The one failure was the Config.spec negative row; fixed after that run. Config / Tune / TuneList / SetTempo re-run ✅.
-  - **After the rebase onto T-107 (2469366):** full suite 1038 / 1038 ✅ (534.5 s), stylua / selene / rojo / analyze ✅.
+  - **After the rebase onto T-107 (2469366; then rebased again onto B's T-104 2de6cac → 3783a8b, suite not re-run on that base):** full suite 1038 / 1038 ✅ (534.5 s), stylua / selene / rojo / analyze ✅.
 - **Not touched:** BotBrain / BotTeam / BotDriver / MatchSim / BotService (bots keep the legacy set until part 3; the `charge` argument is their hook). No Studio (part 2 feel Pass = lane A). Lightning Tempo not built.
 - Claim released. **Next for C:** the rewindTime NaN guard (R-045's functional part).
