@@ -9744,3 +9744,34 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
   `PASS: all 5 checks`, test_all **1259 passed = the plain count**. A's HitboxEditorController still draws / handles the Spike through
   `spikeHand` (lines ~343 / ~778). That's right at the defaults, and it's for the 2b shape toggle to switch to `TouchMath.hitShape`.
 - **Still waiting:** Q-047 (T-102 part 3 serve-intent re-measure size), unanswered.
+
+### R-063 step 1 owed Studio row (late stance entry, Bots6 spectate) — DONE: receivers sprint in and drop into the bump stance 0.04–0.32 s before contact (median 0.234 s), never at the old 0.45 s; 0 rejections; no code change (Coder A)
+- **Setup:** one Play Solo session, which I started and stopped. Rojo running and synced (Studio's `BotDriver` has the "late stance entry"
+  line), Studio idle in Edit before it, HEAD fa335ad (B's e288e75 defaults, hash d741bdb0). **Bots6 spectate** (`BotDebug "mode", "Bots6",
+  <UserId>, true`), autoserve on, defaults otherwise. My character stayed parked off court at (0, 3, −34.5), so the human's character was not
+  used and no input lock was needed. 53 rallies (score 30-23 at the stop).
+- **Method (nothing committed):** a Server `execute_luau` Heartbeat sampler read each `NetBots` rig's replicated `NetPose` (`"Stance"` =
+  BotService's `b.stance`), and stamped the stance onset / end in game time (`NetFreezeClock` decoded, so Stillpoint freezes are taken out).
+  It also kept the rig's flat speed over the 0.25 s before the onset. Each accepted `Receive` touch in the `RecorderDump` log was matched to
+  its bot's last onset ≤ 1.5 s before contact. lead = contact `t` − onset.
+- **Result (21 Receive touches, all 21 matched to an onset):**
+
+  | lead before contact (s) | count |
+  |---|---|
+  | < 0.10 | 1 (0.035) |
+  | 0.18–0.22 | 6 |
+  | 0.23–0.26 | 12 |
+  | 0.28–0.32 | 2 (0.285, 0.318) |
+
+  Median 0.234 s, max 0.318 s. **None** is at the old rule's 0.45 s (stanceFrom = contact − 0.45). The stance then holds ~0.1 s past
+  contact (hold 0.13–0.42 s). The speed sample was added partway through, so it covers 9 of the 21. In those 9, the peak flat speed in the
+  0.25 s before the onset was 18.0–19.4 studs/s: above walk (16), so the bot was sprinting or still slowing from a sprint (24.4). The
+  stance speed is 9.6 studs/s. So the bots do what the row asked for: they sprint in, then drop into the stance at the last moment.
+- **Rejections / errors:** 0 rejected touches in the log (Receive 21, Set 70, Dive 49, Block 6, Spike 96, Serve 27). `BotDebug "stats"`
+  has no rejection counters, and the console has 0 errors, 0 warnings and 0 `rejected` lines. `missReachable` 4 / `missUnreachable` 41.
+  7 stance onsets didn't end in a Receive (the ball went to a teammate, a dive, or out). That's expected.
+- **Caveat:** the onset is read from the replicated `NetPose`, which is set when the bot's action reaches PlayerStateService. Any bot action
+  latency is inside the lead, so the body's own stance switch is at most that much earlier. It is still well short of 0.45 s.
+- **Checks:** no `src/` change, so no code checks were needed and none were run.
+- **Next for A:** T-111 part 2b's Box / Sphere toggle once C lands part 1b. Then R-094's near-net batch and R-095's ≥ 20-glide row once B
+  lands them. Claim released.
