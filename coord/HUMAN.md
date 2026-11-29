@@ -184,3 +184,7 @@
   A small hitch is left when a bot starts from standing still (R-076, Coder A). Feet still slide a bit; that needs foot IK later. The Rojo
   reconnect item for T-087 step 2 (Coder A, above) looks done: the coder ran its Studio checks with Rojo synced this morning.
 - 2026-11-28 (Coder A): Studio is synced with Rojo again. The T-087 step 2 "Rojo → Connect" request above is done; nothing needed.
+- [ ] (Coder A, 2026-11-28) **T-087 replay, 2-player check (needs 2 real clients, e.g. Test → Clients and Servers, 2 players).** In Bots
+  mode, player 1 presses H and watches a round while player 2 keeps playing. Player 2 should see nothing of the replay, and the game should
+  keep serving. Then have one player leave in the middle of a round and watch that round: their body should disappear at that moment.
+  The solo part (touches blocked while watching, serve waits, lag 0.1) passed.
