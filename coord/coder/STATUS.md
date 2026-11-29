@@ -11273,3 +11273,72 @@ Lane C item taken while A's lane was empty (R-101's Studio row done at f2e4020) 
   calibration's min instead of its median. Each is a one-line change, with rows (a) / (e) adjusted. Say which in REVIEWS / ANSWERS.
 - **Checks:** (on c943fed; the rebase onto 630291e brought only coord files, so src / tests / tools are identical at 45a8e3b) `[check_all] PASS: all 5 checks (271 s); fingerprint f618441aedba`; test_all `PASS 1421 passed = the plain count` (fast 1374,
   slow 14 / 16 / 17). stylua / selene / analyze / rojo ok. No Studio rows (none owed by R-105).
+### A-088 item 2 — DONE @ baa68b2 (each attack plan draws its tc-grid offset from the plan stream: `Bot.AttackGridRandom 1`; default hash a7afb9cd → **c9894cf1**; phase spread 13.4 → **3.1 points**, under 5, so no follow-up item for the hitter's aim) (Coder B)
+- **Lane:** lane B, claimed 9057a71. Item 1 (`sim_sweep --phases`) is A's claim and hasn't landed yet, so the phase arms below are
+  4 × `--arg phase=` sweeps plus a scratch pairing script (`.cache/a088/pair.luau`, not committed). It's the same standard as R-101's table:
+  seeds 8500–8529, 30 × set per phase 0 / ¼ / ½ / ¾ of the 1/30 grid step.
+- **Built:**
+  - `BotBrain.attackGridOffset(r, phase?)` (pure). With the switch on it takes one draw `u` from `r` and returns
+    `(phase + u × ATTACK_STEP) % ATTACK_STEP`. Off, it returns `phase or 0` with no draw.
+  - It has one call site, in `assign`'s third-touch plan: one draw per plan, shared by every candidate hitter, from `w.rng` (the plan
+    stream). MatchSim and BotService both plan through `assign`, so the game and the sim draw the same way (source row).
+  - The attack task records `gridOffset` (only when the switch is on).
+  - `Config.Bot.AttackGridRandom = 1` + TuneList (`Bots`, 0/1).
+  - **One deviation, please confirm:** the range is **[0, ATTACK_STEP) = [0, 1/30)**, not [0, 1/60). Your phase standard is a fraction of
+    the 1/30 step, and the ½ phase (exactly 1/60, one whole frame) swung side-out by 6.5 points on its own. [0, 1/60) would leave the ½
+    and ¾ arms drawing from a different half-step than the 0 and ¼ arms. With the full step plus the wrap, every phase arm draws the
+    same uniform offset, so whatever spread is left is noise. Changing it back is one constant.
+- **Recording (A-088's "while you're in there"):** the MatchSim `attack` event now carries `plannedTc`, `gridOffset`, the committed `cell`
+  and the spike's unblocked floor `landing`. `tests/PhaseDiag` (`tools/phase_diag`) uses the plan's own offset for the grid index and
+  reports the aim error and an offset histogram. 60 × set, off vs on:
+
+  | arm | contact − planned tc | aim error (landing vs committed cell) | grid offset | missed reachable (of attacks) | block touch |
+  |---|---|---|---|---|---|
+  | off (a7afb9cd) | **13.333 ms on every spike** (n 3788) | mean 0.001, max 0.066 studs | 0 | 90 (2.4 %): not_assigned 79 | 5.8 % |
+  | on | mean 8.3, 0.004…16.67 ms (n 3872) | mean 0.001, max 0.073 studs | mean 16.6 ms, 0…33.3 | **170 (4.4 %): not_assigned 152** | 10.0 % |
+
+  - Contact vs plan: the server judges the spike on the first frame after the planned tc. On the fixed grid that gap was always the
+    same 0.8 frame. Now it is spread over a frame.
+  - Aim: the error stays ≈ 0 because the committed aim is rebuilt from the real contact (`committedAim`). So the late contact doesn't
+    cost aim, and the hitter's aim already uses the contact the server judges. Together with the < 5 point spread, that's why I'm not
+    opening the follow-up item.
+  - **New finding, not fixed here:** missed reachable balls nearly double (not_assigned 79 → 152), and block touches go 5.8 → 10.0 %.
+    My reading: on the fixed grid the defence's read (READ_STEP from `now`) kept meeting contacts that always sat at the same sub-frame
+    spot. Now that spot is random, the read's contact time is off by up to a frame more often. Dig % still rose (27.3 → 28.5) because
+    more balls hit the block. I propose an A-085 step 2 table row (the read's predicted contact vs the real one, on vs off) before any fix.
+- **Balance (phase standard, 30 × set per phase):**
+
+  | arm | phase 0 | ¼ | ½ | ¾ | **side-out mean** | spread | dig (pooled) | kill (pooled) | pass quality |
+  |---|---|---|---|---|---|---|---|---|---|
+  | off (R-101's arm, a7afb9cd) | 65.0 | 72.9 | 59.5 | 66.3 | **65.9 %** | 13.4 | 25.9 | 69.2 | 0.849–0.852 |
+  | **on (default)** | 62.8 | 61.6 | 62.1 | 64.7 | **62.8 %** | **3.1** | 28.6 | 66.5 | 0.848–0.850 |
+
+  - Paired (seed × phase, seed-clustered 95 % CI, new − old): side-out **−3.4 [−5.2, −1.5]**, dig **+2.8 [+1.8, +3.8]**, kill **−2.8 [−3.9, −1.7]**.
+  - The 60 × set run (8500–8559, c9894cf1): side-out **63.3 %**, pass quality 0.850, 0 invariant fails, 0 rejected touches. That's
+    within the 4-phase mean's spread (61.6–64.7). Still above A-085's 58.0 side-out, and dig rose toward the 31.0 target.
+  - The off switch reproduces a7afb9cd exactly (60 × set, `--params {"Bot.AttackGridRandom": 0}`).
+- **The invariant fix (`Checks.pick`, tests only):**
+  - The first on-arm run had **1 invariant fail**, at seed 8546 frame 13880: `untouched pick … ended by touch (nearest box miss <= 0.02;
+    default-safety map: blue)`.
+  - The map drew the cell blue (block), and the real ball *was* blocked, by bot 6 three frames later. But the pick flight's own box test
+    missed by 0.02, which is within MapBlockSafety 0.05 (R-050's graze). The check let a graze *land* but not *end by a touch*.
+  - A graze that a defender's touch then ends is what blue predicts, so it now passes. Only within the safety, and only for `touch`: a
+    graze ended by the net still fails.
+  - Rows are in MatchSim.spec. Seed 8546 alone now has 0 fails. That match played 47 points against 33 before, because the violation had
+    stopped it, so I re-ran the 60 × set: its hash is c9894cf1 (facf5d1d was the stopped run).
+  - It's the same 0.02-stud class T-081 saw. The new rallies reach it; the attack-grid change doesn't cause it.
+- **Rows:**
+  - New `tests/AttackGrid.spec` (4):
+    - one draw / wrap / in range at 5 phases × 50 seeds; off = phase with no draw;
+    - uniform at every phase: quarter bins 25 ± 3 % of 4000 draws, mean step / 2;
+    - `assign`'s plan uses the drawn offset (tc on the drawn grid, `gridOffset` recorded, ≥ 5 distinct contacts over 20 seeds); off = the
+      old grid with nothing recorded;
+    - source row: one call site, and MatchSim / BotService plan through `assign` with no draw of their own.
+  - PhaseDiag.spec: the own offset beats the header phase; aim error from Vector3s and from decoded arrays.
+  - MatchLog's R-070 regression row is pinned with `Bot.AttackGridRandom 0` (the same rally, as for the earlier switches).
+- **Mutation (run once, reverted):** planning with `w.attackPhase` instead of the drawn offset fails the `assign` row.
+- **Studio (lane A, owed, light):** Bots6 spectate 20 attacks. Spikes are accepted, 0 new rejections, and the defence still goes up on most
+  attacks (the draw reaches BotService through `assign`).
+- **Checks:** `lune run tools/check_all` ✓ all 5 (279 s; test_all **1417 passed = the plain count**; fingerprint a989e25c892c).
+- **Next for B:** A-085 step 2 (the outside's line block check; set option share by rotation per A-089 item 2), on this phase standard. I'll
+  add the read-vs-contact row above to it. Claim released.
