@@ -152,6 +152,103 @@ return function(test)
 	end)
 
 	test(
+		"T-102 part 3: BotServe.uses reads Bot.ServeIntentParts' bits, only with Bot.ServeIntent on",
+		function()
+			expect.equal(Tune.get("Bot.ServeIntentParts"), 7, "the default = all parts (the part 2 on hash)")
+			for mask = 0, 7 do
+				for _, on in { 0, 1 } do
+					Tune.withOverrides(
+						{ ["Bot.ServeIntent"] = on, ["Bot.ServeIntentParts"] = mask },
+						function()
+							local tag = `intent {on} parts {mask}`
+							expect.equal(BotServe.uses("style"), on == 1 and mask % 2 == 1, tag)
+							expect.equal(
+								BotServe.uses("float"),
+								on == 1 and math.floor(mask / 2) % 2 == 1,
+								tag
+							)
+							expect.equal(
+								BotServe.uses("jump"),
+								on == 1 and math.floor(mask / 4) % 2 == 1,
+								tag
+							)
+						end
+					)
+				end
+			end
+		end
+	)
+
+	test(
+		"T-102 part 3 arms: parts 7 = the full intent, style only = T-083's aim + pJump, floater aim only = T-083's coin + BotServe's aim, jump only = the old serveTask",
+		function()
+			local defs = {}
+			for _, r in formation() do
+				table.insert(defs, { pos = r.pos, speed = r.speed, delay = r.delay })
+			end
+			local view = { receivers = formation() }
+			local pj = BotServe.pJump(view, SIDE)
+			local function task(intent: number, parts: number, seed: number)
+				return Tune.withOverrides(
+					{ ["Bot.ServeIntent"] = intent, ["Bot.ServeIntentParts"] = parts },
+					function()
+						return BotBrain.serveTask(BotBrain.rng(seed), SIDE, 2, SPOT, defs, 0.8, view)
+					end
+				)
+			end
+			local jumps, floatDiffers = 0, 0
+			for i = 1, 80 do
+				local seed = i * 7919 -- spread seeds: small seeds' first draws sit near 0
+				local off = task(0, 7, seed)
+				local full = task(1, 7, seed)
+				-- parts 7 is the part 2 code: the same task as BotServe.choose on the same draws.
+				local choice = BotServe.choose(sampler(seed), SIDE, SPOT, BotBrain.netFacing(SIDE), view, 0.8)
+				expect.equal(full.style, choice.style, `full style {seed}`)
+				expect.equal(full.aim, choice.aim, `full aim {seed}`)
+				-- the jump aim alone changes nothing in the serve task.
+				local jumpOnly = task(1, 4, seed)
+				expect.equal(jumpOnly.style, off.style, `jump-only style {seed}`)
+				expect.equal(jumpOnly.aim, off.aim, `jump-only aim {seed}`)
+				expect.equal(jumpOnly.tossAt, off.tossAt)
+				-- the style alone: T-083's seam aim (same draws), the style from pJump on the first draw.
+				local styleOnly = task(1, 1, seed)
+				expect.equal(styleOnly.aim, off.aim, `style-only aim {seed}`)
+				local first = BotBrain.next(BotBrain.rng(seed))
+				expect.equal(
+					styleOnly.style,
+					if first < pj then "jump" else "floater",
+					`style-only style {seed}`
+				)
+				if styleOnly.style == "jump" then
+					jumps += 1
+				end
+				-- the floater aim alone: T-083's coin (same first draw as off), BotServe's aim.
+				local floatOnly = task(1, 2, seed)
+				expect.equal(floatOnly.style, off.style, `float-only style {seed}`)
+				if floatOnly.aim ~= off.aim then
+					floatDiffers += 1
+				end
+			end
+			expect.truthy(math.abs(jumps / 80 - pj) < 0.2, `style-only jump share {jumps / 80} vs pJump {pj}`)
+			expect.truthy(floatDiffers >= 60, `float-only aims differ from T-083's: {floatDiffers} / 80`)
+		end
+	)
+
+	test("T-102 part 3: MatchSim's jump-serve aim follows the jump bit only", function()
+		local function jumpAims(parts: number): number
+			local stats = Tune.withOverrides(
+				{ ["Bot.ServeIntent"] = 1, ["Bot.ServeIntentParts"] = parts },
+				function()
+					return MatchSim.run({ fps = 60, teamSize = 6, seed = 4242, difficulty = 0.7 }, 20)
+				end
+			)
+			return stats.serveIntentJump or 0
+		end
+		expect.equal(jumpAims(3), 0, "style + floater aim, no jump bit: no BotServe.jumpAim")
+		expect.truthy(jumpAims(4) > 0, "the jump bit alone: jump serves aim through BotServe.jumpAim")
+	end, { slow = true })
+
+	test(
 		"seams: both nearest receivers over SeamTime and within SeamTie; on a receiver or an empty corner is no seam",
 		function()
 			local rs = { recv(30, 15), recv(30, -15) }

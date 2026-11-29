@@ -34,6 +34,7 @@
 --   BotServe.choose(u, side, spot, facing, view, level) -> Choice       the serve task's style + floater aim
 --   BotServe.jumpAim(u, level, contact, speedPower, side, view) -> (aim, cell?, key?)   at the jump serve's contact
 --   BotServe.withError(u, aim, level) -> aim                  the aim error (yaw and pitch)
+--   BotServe.uses(part) -> boolean                          T-102 part 3: Bot.ServeIntent on and that Bot.ServeIntentParts bit set
 -- `u` is a uniform 0..1 sampler (the caller's seeded rng), so this module never needs BotBrain.
 
 local BallSim = require("./BallSim")
@@ -389,6 +390,18 @@ function BotServe.parts(
 	flight: number?
 ): (Parts, number, Receiver?)
 	return score(cell, view, side, gainsAt(level), margin, flatDist, flight)
+end
+
+-- T-102 part 3 (A-078, the split arms): which part of the serve intent is on. "style" = the float / jump mix by depth
+-- (bit 1), "float" = the floater aim (bit 2), "jump" = the jump-serve aim at the contact (bit 4). Bot.ServeIntent 0 =
+-- none; Bot.ServeIntentParts 7 (the default) = all, the part 2 behaviour.
+local PART_BIT = { style = 1, float = 2, jump = 4 }
+function BotServe.uses(part: "style" | "float" | "jump"): boolean
+	if Tune.get("Bot.ServeIntent") == 0 then
+		return false
+	end
+	local mask = math.floor(Tune.get("Bot.ServeIntentParts") + 0.5)
+	return bit32.band(mask, PART_BIT[part]) ~= 0
 end
 
 -- The jump serve's share: a ramp on the back line's gap to the baseline, 0 at half Bot.ServeShallowGap, 1 at 1.5x;

@@ -1332,12 +1332,7 @@ local function serverSpike(sim: Sim, b: Bot, t: number, gPrev: number): string
 			b.side,
 			root.LookVector
 		)
-		elseif isServe and Tune.get("Bot.ServeIntent") ~= 0 then jumpServeAim(
-			sim,
-			b,
-			contact,
-			speedPower
-		)
+		elseif isServe and BotServe.uses("jump") then jumpServeAim(sim, b, contact, speedPower)
 		else BotBrain.attackAim(
 			rngOf(sim, if isServe then "serve" else "aim", b.team),
 			level(sim),

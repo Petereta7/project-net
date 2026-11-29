@@ -329,6 +329,7 @@ add("Bots", "Bot.PreDiveMinP", 0.05, 0, 1, "Bot pre-dive min read probability") 
 add("Bots", "Bot.BackupSlack", 0.01, 0, 1, "Bot backup when owner slack under (s)") -- R-074
 add("Bots", "Bot.BackupOffTarget", 0.5, 0, 40, "Bot backup when set this far off target (studs)") -- R-074
 add("Bots", "Bot.ServeIntent", 1, 0, 1, "Bot serve with intent (1 on)") -- T-102
+add("Bots", "Bot.ServeIntentParts", 1, 0, 7, "Bot serve intent parts (1 style, 2 float aim, 4 jump aim)") -- T-102 part 3
 add("Bots", "Bot.SeamTime", 0.05, 0, 2) -- T-102
 add("Bots", "Bot.SeamTie", 0.01, 0, 1) -- T-102
 add("Bots", "Bot.ServeSeamGain", 0.01, 0, 1) -- T-102

@@ -2690,7 +2690,9 @@ function BotBrain.serveTask(
 	level: number?,
 	intent: BotServe.View?
 ): Task
-	if receivers and #receivers > 0 and Tune.get("Bot.ServeIntent") ~= 0 then
+	-- T-102 part 3 (A-078): Bot.ServeIntentParts splits the intent; a part off falls back to the T-083 code for it.
+	local useStyle, useFloat = BotServe.uses("style"), BotServe.uses("float")
+	if receivers and #receivers > 0 and useStyle and useFloat then
 		local facing = BotBrain.netFacing(side)
 		local view: BotServe.View = intent or { receivers = BotServe.receiversOf(receivers) }
 		local choice = BotServe.choose(function(): number
@@ -2707,7 +2709,33 @@ function BotBrain.serveTask(
 			targetSide = -side,
 		}
 	end
-	local jump = BotBrain.chance(r, 0.5)
+	if receivers and #receivers > 0 and useFloat then -- the floater aim only: BotServe's aim, T-083's coin for the style
+		local facing = BotBrain.netFacing(side)
+		local view: BotServe.View = intent or { receivers = BotServe.receiversOf(receivers) }
+		local jump = BotBrain.chance(r, 0.5)
+		local choice = BotServe.choose(function(): number
+			return BotBrain.next(r)
+		end, side, spot, facing, view, level or Tune.get("Bot.Difficulty"))
+		return {
+			kind = "serve",
+			goal = spot,
+			goalAt = now,
+			facing = facing,
+			style = if jump then "jump" else "floater",
+			tossAt = now + BotBrain.range(r, 0.3, 1.2),
+			aim = choice.aim,
+			targetSide = -side,
+		}
+	end
+	-- The style only: BotServe.pJump by depth instead of the coin; the aim below is T-083's seam serve.
+	local jump = if receivers
+			and #receivers > 0
+			and useStyle
+		then BotBrain.next(r) < BotServe.pJump(
+			intent or { receivers = BotServe.receiversOf(receivers) },
+			side
+		)
+		else BotBrain.chance(r, 0.5)
 	local facing = BotBrain.netFacing(side)
 	local aim =
 		TouchMath.rotateYaw(BotBrain.pitched(facing, BotBrain.range(r, 0, 35)), BotBrain.range(r, -25, 25))

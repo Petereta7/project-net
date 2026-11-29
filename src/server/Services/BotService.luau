@@ -1719,7 +1719,7 @@ local function spikeAimFor(b: Body, contact: Vector3, speedPower: number, look: 
 	if serve and teamSize ~= 6 then
 		return (BotBrain.spikeAim(rng, contact, speedPower, b.side, look))
 	end
-	if serve and Tune.get("Bot.ServeIntent") ~= 0 then -- T-102 part 2: BotServe.jumpAim, as MatchSim's jumpServeAim
+	if serve and BotServe.uses("jump") then -- T-102 part 2: BotServe.jumpAim, as MatchSim's jumpServeAim (part 3: its bit)
 		local receiving = if b.team == HUMAN_TEAM then OPP_TEAM else HUMAN_TEAM
 		local lvl = levelOf(b.team)
 		local views = view()
