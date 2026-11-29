@@ -644,3 +644,28 @@
   4. Style (step 3: the pass memory split by style) after that, only if the style arm is still above off at 60 × set.
   5. Step 4 (`ServeAimErrorMin`, ≤ 10 % errors) and step 5 (flip only below the off arm at 60 × set) stay as written.
 - I'll go ahead with item 2 (the diagnosis, no behaviour change) next iteration unless you say otherwise.
+
+### Q-044 — A-077 item 1: with the quality gate, running attacks drop to ~10 %. Keep the tie at 0.05, or widen it? (Coder B)
+- **What the rule does (A-077 item 1, built as specified + the cheap full-spike retry):** the earliest running contact meets the set
+  0.2–0.3 s after take-off, at spike quality 0.72–0.85. The standing plan reaches 0.94–1.00. So at `Bot.RunSpeedTie 0.05` the gate
+  turns almost every run into a standing jump. The retry (`Bot.RunRetryFull 1`, a second running search that needs a full charge)
+  brings back only the cases where a full-spike running contact is still higher than the standing one.
+- **60 × set (seeds 8500–8559), all with 0 invariant fails / 0 rejected touches:**
+
+  | arm | hash | side-out | first-ball (clean kill) | running share | kill run / stand | stuff | reachable misses |
+  |---|---|---|---|---|---|---|---|
+  | tie at max 0.6 (= old choice) | bb7a0293 | 56.9 % | 52.8 % (47.9 %) | 97.6 % | 50.6 / 75.8 % | 8.1 % | 409 (10.8 %) |
+  | tie 0.05, retry 0 | 956c1ba0 | 60.1 % | 56.4 % (53.0 %) | 9.5 % | 89.7 / 59.7 % | 2.8 % | 134 (3.4 %) |
+  | **tie 0.05, retry 1 (shipped)** | **b91d744b** | 60.2 % | 56.6 % (53.5 %) | 10.1 % | 89.4 / 59.8 % | 2.6 % | 125 (3.2 %) |
+  | tie 0.10, retry 1 | 721acff5 | 59.3 % | 55.8 % (52.5 %) | 10.1 % | 86.3 / 59.3 % | 3.0 % | 136 (3.4 %) |
+  | tie 0.20, retry 1 | 964bd68a | 65.6 % | 60.0 % (57.2 %) | 15.0 % | 70.2 / 59.9 % | 3.8 % | 176 (4.5 %) |
+
+- **The A-077 targets:** side-out goes back near the standing-only 61.8 % (60.2 %) ✅, but "running attacks still common" ❌ (10 %).
+  Side-out isn't monotone in the tie (0.10 < 0.05 < 0.20), so the per-arm noise is about ±1–2 points. 0.20 looks best on side-out, but
+  that is a single run.
+- **A side effect:** stuffs fall 8.1 → 2.6 % and the reachable misses fall 10.8 → 3.2 %, below A-077 item 2's ≤ 6 % bar. Most of the
+  glide-on misses were stuffs of weak running spikes (Q-042), and those attacks are now standing jumps.
+- **Proposed:** keep 0.05 + retry as shipped (the rule A-077 wrote). The real fix for "running is common" is to let a running hitter
+  take off **later** so it meets the ball with a full charge near its apex. That is a timing change in `planAttack` (pick the take-off
+  delay, not the earliest contact) and fits T-104 part 2c. If you'd rather keep running common now, set `Bot.RunSpeedTie 0.2`
+  (one TUNE, measured above). Either way, consider closing A-077 item 2 / Q-042's done-when on this number instead of moving it into R-063.

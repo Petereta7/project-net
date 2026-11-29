@@ -9311,3 +9311,52 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
   205 s) · rojo ✅ · `PASS: all 5 checks`. **After the rebases onto R-091 and R-092 (A's code):** check_all again each time, `PASS: all 5 checks`, test_all **1219 / 1219** then **1221 / 1221**.
 - **Studio:** none needed (the default is off). The part 2 Studio look is still owed (lane A), and only matters once the switch is on.
 - **Next for C:** Q-043 item 2, the floater-aim diagnosis (no behaviour change), unless the Architect redirects. R-092 follows.
+
+### A-077 item 1 — DONE @ 7f72d03 (running vs standing by spike quality; default hash bb7a0293 → b91d744b; running share target not met → Q-044) (Coder B)
+- **Rule (A-077 item 1, as written):** `BotBrain.attackQuality(plan) = spikeSpeed(spikeCharge(tc − jumpAt)) / Spike.MaxSpeed`.
+  `BotBrain.runBeatsStand`: running wins only when `q_run ≥ q_stand − Bot.RunSpeedTie` **and** its contact is at most `Bot.RunTie`
+  below the standing one. Otherwise standing wins. `planAttackChoice` uses it.
+- **New TUNEs:** `Bot.RunSpeedTie` 0.05, range 0–**0.6**. That is wider than the spec's 0.5 on purpose: the widest possible gap is
+  1 − MinSpeed / MaxSpeed = 0.57, so at 0.6 the gate never binds and you get the old choice. At 0.5 a run with a 0.875 charge deficit
+  would still be filtered. `Bot.RunRetryFull` 1 is the "best take-off delay inside the existing search, if cheap" item. When the
+  earliest running plan loses, one more `planAttack` with a new `fullSpike` argument (contact ≥ Spike.ChargeTime after take-off, the
+  same path as the `RunFullSpike` probe) is tried against the same gates. That is one extra search per lost run.
+  `Bot.RunFullSpike` stays 0 (probe).
+- **Spec deviation:** A-077 says "`RunSpeedTie 0` + `RunTie` huge reproduces today's choice". It is the other way round. Today's
+  choice is height-only, which is **RunSpeedTie at its max** (+ retry 0). RunSpeedTie 0 + RunTie at its max is a choice by quality
+  only. There is a row for each.
+- **Rows (`RunAttack.spec` +4):** attackQuality (tau 0 / half / full / capped). The **choice table**: q gap {−0.2, −0.0501, −0.0499,
+  0, +0.05} × 7 contact-time pairs on a real set, `runBeatsStand` = both gates, every quadrant (run / q loses / height loses / both
+  lose) covered. **RunSpeedTie at its max + retry 0 = the T-104 part 1 choice** on all 75 grid sets (z × netX × hitter X), with tc and
+  running identical. RunSpeedTie 0 + RunTie at its max = running iff q_run ≥ q_stand. **Default:** a running choice is never more than
+  the tie below standing, and ≥ 10 grid sets flip running → standing. With retry, every rescued run is q = 1, met later on the same set,
+  and beats standing; ≥ 10 are rescued. The three older choice / stamina / read rows now run under the height-only setting, because
+  they test the running plan's mechanics. `MatchSim.spec`'s shifted-planner wrapper passes the new argument through.
+  **Mutations:** gate → `true` fails 3 rows; retry removed fails the rescue row. Both reverted.
+- **Two seed-bound rows moved with the new sim:** `BlockGlide.spec` A-077 item 2 row: its seed-8500 match now has 0 leaned blocks,
+  so the row records under the old choice (RunSpeedTie 0.6 + retry 0, the bb7a0293 match), because it tests the record field, not the
+  choice. `Crn.spec` isolation row: seed 31 → 33. Seed 31 had only 3 same-server rallies of 12; on 33 the CRN half and the shared-rng
+  mutation half both pass.
+- **Sweeps (local, 10 workers, seeds 8500–8559, set, 60 fps, on 9147b60 + this diff, ~4.5–7 min each, nothing else running):**
+
+  | arm | hash | side-out | first-ball (clean kill) | running share | kill run / stand | stuff | block touch | reachable misses |
+  |---|---|---|---|---|---|---|---|---|
+  | tie 0.6 + retry 0 (= old) | **bb7a0293** ✓ | 56.9 % | 52.8 % (47.9 %) | 97.6 % | 50.6 / 75.8 % | 8.1 % | 14.1 % | 409 (10.8 %) |
+  | tie 0.05, retry 0 | 956c1ba0 | 60.1 % | 56.4 % (53.0 %) | 9.5 % | 89.7 / 59.7 % | 2.8 % | 6.6 % | 134 (3.4 %) |
+  | **tie 0.05, retry 1 (default)** | **b91d744b** | 60.2 % | 56.6 % (53.5 %) | 10.1 % | 89.4 / 59.8 % | 2.6 % | 6.4 % | 125 (3.2 %) |
+  | tie 0.10, retry 1 | 721acff5 | 59.3 % | 55.8 % (52.5 %) | 10.1 % | 86.3 / 59.3 % | 3.0 % | 6.9 % | 136 (3.4 %) |
+  | tie 0.20, retry 1 | 964bd68a | 65.6 % | 60.0 % (57.2 %) | 15.0 % | 70.2 / 59.9 % | 3.8 % | 7.7 % | 176 (4.5 %) |
+
+  0 invariant fails and 0 rejected touches in every arm. The old-choice arm reproduces bb7a0293, so the gate at its max is
+  bit-identical to before. The default arm ran with `--params {"Bot.RunRetryFull":1}` on the Config default 0.05. Config now ships the
+  same values, so the default hash is b91d744b. I didn't re-run it (rule 6d).
+- **Targets:** side-out 56.9 → 60.2 % (target: near 61.8 %) ✅. First-ball clean kill 47.9 → 53.5 % ✅. Running attacks "still
+  common" ❌: 10 %. The earliest running contact is a 0.72–0.85 spike against 0.94–1.00 standing, so the 0.05 tie rejects nearly
+  all of them → **Q-044** (proposed: keep it as shipped; a later full-charge running take-off belongs in T-104 part 2c; or
+  `RunSpeedTie 0.2` now). Side effect: stuffs 8.1 → 2.6 % and reachable misses 10.8 → 3.2 % (A-077 item 2's ≤ 6 % bar is met by
+  this; noted in Q-044 against Q-042).
+- **Checks:** before the rebase, `lune run tools/check_all` ✓ all 5 (190 s; test_all **1207 passed = the plain count**).
+  After the rebase onto C's T-102 part 3 step 1 / A's R-091 / R-092 (code came in, so the checks ran again): `lune run tools/check_all` ✓ all 5 (190 s; test_all **1225 passed = the plain count**). C's new serve-intent parts switch ships off, so the sweep numbers stand.
+- **Studio:** none (pure planner + sim). Owed (lane A): a Bots6 spectate look that hitters still run in sometimes and the standing
+  attacks look normal. Low priority; it can join the next open session.
+- **Claim released.**
