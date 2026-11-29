@@ -7952,3 +7952,29 @@ The pancake dive from the human's clip (§10.7c), offline. Gameplay is unchanged
 - **Owed (lane A):** the Studio row: fold into the next lag 0.2 block session, 0 `no_ball` lines from the blocker (and 0 `stale` at lag 0.1);
   expect the new R-080 log line instead.
 - **Not touched:** bot-brain files. Claim released. **Next for C:** T-096 part 1 (set charge + pitch tempo).
+
+### T-107 — DONE @ 7339560 (Coder A)
+- Checks: stylua ✓ | selene ✓ (0/0/0) | luau-lsp analyze (tools/analyze.sh) ✓ 0 TypeErrors (only the old PlaceOwner DeprecatedApi warning) | tests ✓ 1021/1021 (86 files, +6 rows; the later CAS-sink edit is client-only, InputLock + InputWindows re-run 106/106) | rojo build ✓ | Studio: ✓ row 5 (below)
+- What changed:
+  - **`src/shared/InputGate.luau` (new, pure):** `passes(locked, source, isPress, gameProcessed, textBoxFocused)`. Injected events always pass. While locked, every real event is dropped: presses and releases, whether or not gameProcessed. Unlocked, the old rule holds (a press with chat focused is ignored, releases pass). `cameraFollowsRealInput(locked)`.
+  - **InputController:** `NetDebugClient.InputLock` BindableFunction (Studio only): `Invoke(true|false)` returns the state, `Invoke()` reads it, and each change prints `[NET] Input lock ON/OFF (T-107)`. `SetInputLock` / `IsInputLocked` / `LockChanged`. InputBegan / InputEnded go through the gate, including the settings key capture (a pending capture is cancelled at the lock). At the lock, every action real input holds is released and injected holds are kept. While locked, a window focus loss no longer releases injected holds, so the human tabbing in can't drop a harness hold. The banner `NetInputLock` (DisplayOrder 1000) reads "TEST RUNNING — your input is paused" and has a full-screen transparent button that swallows GUI clicks. All of it is pcall-safe. The lock is module state, so a new Play always starts unlocked.
+  - **Controls (found by the Studio row):** in this Studio, `PlayerModule` is **not a child of PlayerScripts**: there are only `RbxCharacterSounds` and `Client`. So `GetControls():Disable()` was a silent no-op, and on the first try real W walked 24.8 studs while locked. Now `InputController:BlockControls(owner, blocked)` keeps an owner set ("InputLock", "Replay"). While any owner blocks, a ContextActionService binding at priority High + 100 sinks the CharacterForward/Backward/Left/Right/Jump PlayerActions plus W A S D, the arrows, Space, Thumbstick1 and ButtonA. `PlayerModule:Disable()` is still tried when the module exists. **This also fixes a pre-existing bug:** ReplayController's own `setControls` used the same no-op path, so WASD could move the character during a replay. It now calls `BlockControls("Replay", …)`, so closing a replay can't re-enable controls the test lock holds off. Harness movement (Humanoid:Move / MoveTo, InputInject) isn't input, so it still works. On-screen touch-thumbstick movement isn't sunk; the Studio harness doesn't use touch.
+  - **Camera:** while locked, the mouse never turns the camera (shift-lock delta or RMB drag), the wheel doesn't zoom, and `GetAim` uses the camera look instead of the cursor. The mouse-lock / crosshair state is unchanged, so CharacterController's facing behaves exactly as in an unlocked run (R-079). CameraLook, FaceRequest and SetFlatLook still work.
+  - **Other raw-input readers gated by `IsInputLocked()`:** the Stillpoint map click, the replay's keys / scrub / wheel and its free camera (IsKeyDown / GetMouseDelta polling), the tune menu's Esc, and the settings slider drag.
+  - **tests/InputSim:** each input has a `source` ("real" by default, or "inject") and `gameProcessed`, the scenario takes an `inputLock` range, and a `gate` can be swapped in for mutations. At the lock edge, real-held actions are released (IC `LockRelease`), and dropped events are logged (IC `RealDropped`).
+- **Rows (`tests/InputLock.spec`, 6):**
+  - the gate table (locked / inject / unlocked × press / release × gameProcessed × focused, plus the camera rule);
+  - real Space / Q / F / LMB / RMB / 1, plain and gameProcessed, while locked and holding the serve ball: **0 actions, 0 sends, 0 jumps, 0 dives**. The unlocked control run of the same inputs gives 8 actions, 2 jumps and a dive;
+  - an injected Jump and Dive while locked still happen on the injected frames, and the human's stray Space release and Q around them are dropped;
+  - after the unlock, real Space jumps again;
+  - lock edge: a real RMB hold is released at the lock and its later release is dropped, while an injected hold survives the lock;
+  - a built-in mutation row: a gate that drops only non-gameProcessed input leaks actions.
+  - **Source mutation:** with `if locked and not gameProcessed` in InputGate, 3 rows fail. Reverted.
+- **Studio row 5 (Play Solo, Rojo synced, input lock ON (T-107) from the first call):** a server-side counter was on every remote.
+  - Real `user_keyboard_input`: W held 1.5 s, Space held 0.6 s, Q, F. Real `user_mouse_input`: an LMB click, an RMB drag 400 px, a wheel notch.
+  - Result: the root moved **0.0000** studs, camera look and aim changed **0.000°**, and the server got **only RootReport** (the periodic root stream): 0 TouchRequest, 0 ActionState, 0 ServeToss, 0 TechniqueRequest.
+  - An injected Jump while locked rose **11.68 studs**.
+  - After `InputLock(false)`: the banner is gone, the sink is unbound, and real W walked **13.20 studs** in 0.8 s.
+  - Console: lock ON / OFF lines and no errors from our scripts. Play was stopped afterwards.
+- **Harness rule (standing rule 8) from now on:** every session that uses the human's character starts with `NetDebugClient.InputLock:Invoke(true)` and ends with `Invoke(false)`, and its STATUS says "input lock ON (T-107)".
+- Not touched: bot-brain files. Claim released.
