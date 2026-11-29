@@ -95,6 +95,83 @@ return function(test)
 		expect.equal(InputLogic.diveDecision(true, false, true), "none")
 	end)
 
+	test("R-084: queuedDiveStep", function()
+		expect.equal(InputLogic.queuedDiveStep(0, 5, true, false), "expire", "nothing queued")
+		expect.equal(select(1, InputLogic.queuedDiveStep(5.1, 5, false, false)), "wait", "air")
+		expect.equal(select(2, InputLogic.queuedDiveStep(5.1, 5, false, false)), 5.1, "air keeps the queue")
+		expect.equal(select(1, InputLogic.queuedDiveStep(5.1, 5, true, true)), "wait", "take-off frames")
+		expect.equal(select(1, InputLogic.queuedDiveStep(5.1, 5, true, false)), "fire", "touchdown")
+		expect.equal(select(2, InputLogic.queuedDiveStep(5.1, 5, true, false)), 0, "fire always clears")
+		expect.equal(
+			select(1, InputLogic.queuedDiveStep(5.1, 5.2, true, false)),
+			"expire",
+			"LandBuffer passed"
+		)
+	end)
+
+	-- R-084 rows: Q queued in the air at -3 / -1 frames before touchdown (world frame T), at 30 / 60 / 144 fps.
+	for _, fps in Windows.RATES do
+		for _, lead in { 3, 1 } do
+			test(string.format("R-084 queued dive @%d fps, Q at -%d frames", fps, lead), function()
+				Sim.setFps(fps)
+				local T = Sim.frames60(30)
+				local q = { frame = T - lead, action = "Dive", down = true }
+				local where = string.format("%d fps -%d", fps, lead)
+				-- (a) affordable: dives on the touchdown frame, exactly once
+				local r = Sim.run({ frames = T + Sim.frames60(20), airborneUntil = T, inputs = { q } })
+				expect.equal(#r.dives, 1, "(a) one dive " .. where)
+				expect.equal(r.dives[1], T, "(a) on the touchdown frame " .. where)
+				-- (b) not affordable at touchdown, affordable from +2: refused once, no dive later in the window
+				r = Sim.run({
+					frames = T + Sim.frames60(20),
+					airborneUntil = T,
+					diveAffordable = function(f)
+						return f >= T + 2
+					end,
+					inputs = { q },
+				})
+				expect.equal(#r.dives, 0, "(b) no late dive " .. where)
+				local refused = Sim.frames(r, "DiveRefused")
+				expect.equal(#refused, 1, "(b) refused once " .. where)
+				expect.equal(refused[1], T, "(b) refused on the touchdown frame " .. where)
+				-- (c) Recharge held at touchdown: refused, `recharging` sent the same frame
+				r = Sim.run({
+					frames = T + Sim.frames60(20),
+					airborneUntil = T,
+					inputs = { { frame = 0, action = "Recharge", down = true }, q },
+				})
+				expect.equal(#r.dives, 0, "(c) no dive " .. where)
+				expect.equal(Sim.frames(r, "DiveRefused")[1], T, "(c) refused at touchdown " .. where)
+				expect.equal(
+					Sim.frames(r, "SendRecharging")[1],
+					T,
+					"(c) recharging sent at touchdown " .. where
+				)
+				-- (d) Space held from the air plus a refused queued dive: the jump charge starts on the touchdown frame
+				r = Sim.run({
+					frames = T + Sim.frames60(20),
+					airborneUntil = T,
+					diveAffordable = function()
+						return false
+					end,
+					inputs = { { frame = T - 5, action = "Jump", down = true }, q },
+				})
+				expect.equal(#r.dives, 0, "(d) no dive " .. where)
+				expect.equal(Sim.frames(r, "JumpCharge")[1], T, "(d) jumpResumes at touchdown " .. where)
+				-- (e) the queue expires in the air (LandBuffer passed): nothing on landing
+				local early = T - math.ceil(Sim.LAND_BUFFER * fps) - 2
+				r = Sim.run({
+					frames = T + Sim.frames60(20),
+					airborneUntil = T,
+					inputs = { { frame = early, action = "Dive", down = true } },
+				})
+				expect.equal(#r.dives, 0, "(e) no dive " .. where)
+				expect.equal(#Sim.frames(r, "DiveRefused"), 0, "(e) no attempt " .. where)
+			end)
+		end
+	end
+	Sim.setFps(60)
+
 	test("R-033 Fix 1: pending serve toss edge cases", function()
 		Sim.setFps(60)
 		local T = 30

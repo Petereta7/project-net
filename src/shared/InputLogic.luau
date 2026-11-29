@@ -359,4 +359,22 @@ function InputLogic.diveDecision(
 	return "queue"
 end
 
+-- R-084: the queued air press (diveDecision "queue") on a Heartbeat. "fire" = the touchdown frame: one attempt, the
+-- queue is cleared whether the dive starts or is refused (no retry every frame, no late ghost dive). "expire" = the
+-- LandBuffer ran out, or nothing is queued (`queuedUntil` 0). "wait" = still in the air / in our take-off frames.
+function InputLogic.queuedDiveStep(
+	queuedUntil: number,
+	now: number,
+	grounded: boolean,
+	insideTakeoff: boolean
+): ("fire" | "wait" | "expire", number)
+	if queuedUntil == 0 or now > queuedUntil then
+		return "expire", 0
+	end
+	if grounded and not insideTakeoff then
+		return "fire", 0
+	end
+	return "wait", queuedUntil
+end
+
 return InputLogic

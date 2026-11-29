@@ -61,6 +61,9 @@ export type Scenario = {
 	ownToss: Range?,
 	freeze: Range?, -- another player's freeze over these real frames (we are not the hitter)
 	techniqueAccept: ((airborne: boolean, spiked: boolean) -> boolean)?,
+	-- R-084: is the dive affordable (predicted stamina >= cost) on this real frame? Default: always. A refused dive
+	-- (not affordable, or Recharge held) logs CC "DiveRefused".
+	diveAffordable: ((frame: number) -> boolean)?,
 	inputs: { Input },
 }
 export type Entry = { frame: number, src: string, e: string }
@@ -108,7 +111,8 @@ function Sim.run(scn: Scenario): Result
 	local pending = false
 	local releasedAt: number? = nil
 	local beenAir = false
-	local diveQueuedUntil = -1
+	local diveQueuedUntil = 0
+	local sentRecharging = false
 
 	local inputs = table.clone(scn.inputs)
 	for i, inp in inputs do
@@ -162,13 +166,23 @@ function Sim.run(scn: Scenario): Result
 			return InputLogic.insideOwnTakeoff(releasedAt, beenAir, airborneAt(wf), t, Sim.GRACE)
 		end
 		local function startDive()
-			diveQueuedUntil = -1
+			diveQueuedUntil = 0
 			charging = false
 			pending = down.Jump == true
 			diveStart = wf
 			InputLogic.onDiveStart(st)
 			table.insert(dives, f)
 			note(f, "CC", { "Dive" })
+		end
+		-- CharacterController.tryDive: refused while Recharge is held or the dive isn't affordable.
+		local function tryDive(): boolean
+			local afford = scn.diveAffordable
+			if down.Recharge or (afford and not afford(f)) then
+				note(f, "CC", { "DiveRefused" })
+				return false
+			end
+			startDive()
+			return true
 		end
 		local function releaseJump()
 			if not charging then
@@ -220,7 +234,7 @@ function Sim.run(scn: Scenario): Result
 			elseif action == "Dive" and isDown then
 				local d = InputLogic.diveDecision(not airborneAt(wf), inside(), divingAt(wf))
 				if d == "now" then
-					startDive()
+					tryDive()
 				elseif d == "queue" then
 					diveQueuedUntil = t + Sim.LAND_BUFFER
 				end
@@ -287,10 +301,15 @@ function Sim.run(scn: Scenario): Result
 						releasedAt = nil
 					end
 				end
-				if grounded and not inside() and t <= diveQueuedUntil then
-					startDive()
-				else
+				-- R-084: one attempt on the touchdown frame; a refusal falls through to the normal frame
+				local queued, queuedUntil = InputLogic.queuedDiveStep(diveQueuedUntil, t, grounded, inside())
+				diveQueuedUntil = queuedUntil
+				if not (queued == "fire" and tryDive()) then
 					local recharging = down.Recharge == true and grounded
+					if recharging ~= sentRecharging then
+						sentRecharging = recharging
+						note(f, "CC", { if recharging then "SendRecharging" else "SendNotRecharging" })
+					end
 					if recharging then
 						if charging then
 							pending = down.Jump == true

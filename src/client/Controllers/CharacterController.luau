@@ -93,13 +93,13 @@ local chargeStart = 0
 -- T-072 (e): Jump went down when no charge could start (air, dive, Recharge, our take-off frames) and is still held:
 -- the charge starts the first frame one may (InputLogic.jumpResumes).
 local jumpPending = false
--- T-072 (f): os.clock of our last jump release and whether the character has been airborne since (the take-off frames
+-- T-072 (f): GameClock.localNow of our last jump release and whether the character has been airborne since (the take-off frames
 -- are InputLogic.insideOwnTakeoff: no second ground charge, a Dive press there is an air press).
 local jumpReleasedAt: number? = nil
 local jumpBeenAirborne = false
 
-local diveQueuedUntil = 0 -- os.clock: Q pressed in the air dives on touchdown until then
-local diveStartClock: number? = nil -- os.clock of the running dive's start
+local diveQueuedUntil = 0 -- GameClock.localNow: Q pressed in the air dives on touchdown until then
+local diveStartClock: number? = nil -- GameClock.localNow of the running dive's start
 local diveDir = Vector3.xAxis
 local diveSavedHipHeight = 0
 local diveLungeEnded = false
@@ -528,9 +528,16 @@ local function update()
 			jumpReleasedAt = nil
 		end
 	end
-	if grounded and not insideTakeoff(h) and GameClock.localNow() <= diveQueuedUntil then
+	-- R-084: the queued air press is one attempt on the touchdown frame. A refusal (stamina / Recharge) clears the
+	-- queue and falls through, so this frame still does Recharge / stance / jumpResumes / the ActionState send.
+	local queued, queuedUntil =
+		InputLogic.queuedDiveStep(diveQueuedUntil, GameClock.localNow(), grounded, insideTakeoff(h))
+	diveQueuedUntil = queuedUntil
+	if queued == "fire" then
 		tryDive(h)
-		return
+		if diving() then
+			return
+		end
 	end
 	local recharging = InputController:IsDown("Recharge") and grounded
 	local stance = InputController:IsDown("BumpStance") and grounded and not ActionController:IsTossRmbHeld() -- T-049
