@@ -8146,7 +8146,7 @@ The pancake dive from the human's clip (§10.7c), offline. Gameplay is unchanged
   faults. One pre-dive into the net stops at the net with no `Dive` / touch rejection. A capture.
 - **Claim released.** Next for B: T-104 part 2 (running blocks + a charging bot may move), unless Q-034 says otherwise.
 
-### T-108 part 1 — DONE @ 1d4119b (Coder C)
+### T-108 part 1 — DONE @ 7a53962 (Coder C)
 - **Scope of this part:** the pure pieces the rest of T-108 builds on. Drills (2), CRN streams (3), `tools/bot_tune.luau` (4), the league (5) and the pilot Pass (6) come in later parts. Nothing in BotBrain / BotTeam / BotDriver / MatchSim / BotService changed.
 - **`Tune.withOverrides(map, fn, ...)`** (src/shared/Tune.luau) is the scoped per-team hook:
   - Inside fn, `Tune.get` returns the layer's value first, then the live overrides, then Config. Nested calls stack (inner wins). The layer is popped even if fn errors, and the error is re-raised. It returns fn's results.
@@ -8171,7 +8171,7 @@ The pancake dive from the human's clip (§10.7c), offline. Gameplay is unchanged
   - No range check in `BotParams.validate` → the refusal row fails.
   - No range check in `withOverrides` → its refusal row fails.
   - Not popping the layer → 3 withOverrides rows fail.
-- **Checks @ 1d4119b:**
+- **Checks @ 1d4119b (= 7a53962 before the rebase onto B's T-104 part 1 commits; BotParams / Tune / Cmaes specs + stylua / selene re-run on the rebased tree ✅):**
   - `stylua --check src tests` ✅
   - selene `0 errors / 0 warnings / 0 parse errors` ✅
   - `tools/analyze.sh` exit 0 ✅ (only the existing PlaceOwner deprecation note)
