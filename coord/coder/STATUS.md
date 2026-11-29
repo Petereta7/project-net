@@ -8475,3 +8475,76 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
   ≤ 1.2 × ideal. **Mutations:** everything → shard 1 fails 3 rows; no longest-first sort fails the determinism + table rows.
 - **Checks:** stylua ✅, selene ✅ (0/0/0), `lune run tools/test_all` ✅ `test_all: PASS  1106 passed = the plain count`, rojo build ✅.
 - **Studio:** none needed.
+### T-090 part 9d — DONE (measured; ships OFF, Q-035) @ a94fa91 (seal the line, A-070) (Coder B)
+- **First, a diagnosis** (20 × set, seeds 8500–8519, phase 0, main @ c794a01, hash 4286fcb5). I logged each spike's net-crossing Z
+  against the nearest blocker's box at contact. Of 801 pin attacks:
+  - 555 crossed inside the box (cross side): 33 % kills;
+  - 109 crossed inside its Z span: 69 % kills. 52 of those kills went **under** a high box (between the net top and the box
+    bottom), and about 20 went over it;
+  - **137 went past the outside hand: 99 % kills.**
+  - The read is accurate. Real contact Z minus read contact Z has a median of −0.5 studs (p10 −2.1, p90 +0.15). The part 7
+    blocker stands exactly on its spot, which is the contact's Z.
+  - So the line kills are **not** straight-ahead line shots past a misplaced box. 56 come from late fallback blocks (out of reach).
+    80 are shots **angled out to the pin corner** from a contact inside the pin, and they cross 2–6 studs past the box edge.
+- **What's in code** (pure, shared by MatchSim and BotService):
+  - `BotBrain.lineLane(traj, pa, now, untilT)` → (pin side, outermost crossing). It takes the spikes to the pin's in-court
+    sideline from every read contact, tc − spread … tc + spread + `Bot.SealLate`, at each `BlockReadDepths` depth. It returns nil
+    when the contact is at a middle position (|Z| < `Bot.SealPinZ` 10).
+  - `BotBrain.sealSpot(spot, …)` moves the spot only toward the pin, until the lane sits `Bot.SealMargin` inside the box's outer
+    edge. It stays on the court, and nothing changes when `Bot.SealLine` is 0.
+  - `assignBlock` (the part 7 path) blocks at the sealed spots. A sealed spot that no bot can reach in time falls back to the read
+    spot it replaced, checked per spot. A mutation check showed why: without the fallback, the pin block was lost at dz 12.
+  - `BotTeam.readDefence` with `Bot.SealLine` 1: if the block covers a pin contact's own Z, the "line" spot moves to the short
+    cross (`Read.ShortCrossDepth` 14, past the block's inside edge). `Bot.SealLine` 2 = the seal with no defence shift.
+  - The sim's `blockplan` event now also logs `readContact` / `readTc` / `readSpot` / `spot`. The diagnosis above used them.
+  - Config / TuneList: `Bot.SealLine` **0**, `SealMargin` 1, `SealLate` 0.1, `SealPinZ` 10, `Read.ShortCrossDepth` 14.
+- **Measured, 4 phases** (20 × set, seeds 8500–8519, 6v6, difficulty 1, 60 fps; 0 invariant fails and 0 rejected touches in every
+  arm). Side-out % / kill % / block touch % / dig %:
+
+  | phase | off (default, = main) | seal + defence shift (`SealLine 1`) | seal only (`SealLine 2`) |
+  |---|---|---|---|
+  | 0 | 58.6 / 65.7 / 7.8 / 31.9 (4286fcb5) | 73.1 / 72.4 / 5.8 / 26.1 | 73.5 / 74.4 / 6.8 / 23.9 |
+  | 1/240 | 58.3 / 65.4 / 9.0 / 31.6 (eb4a9c22) | 66.4 / 67.5 / 5.9 / 29.8 | 71.6 / 70.2 / 8.1 / 27.0 |
+  | 1/120 | 59.3 / 66.0 / 6.8 / 31.8 (a5334820) | 73.6 / 72.9 / 6.0 / 25.2 | 75.3 / 73.6 / 6.0 / 24.3 |
+  | 1/60 | 59.8 / 66.4 / 6.0 / 31.1 (3d133428) | 71.7 / 71.2 / 6.9 / 26.6 | see note |
+  | **mean** | **59.0 / 65.9** | **71.2 / 71.0** | ≈ 73.5 / 72.7 (3 phases) |
+
+  - **Note:** the 1/60 seal-only arm didn't finish inside the batch. I left it out rather than re-run it, because the other three
+    phases all lose by 4–7 kill points.
+  - These columns were run with the first fallback (whole list). On the final code (per-spot fallback), `SealLine 1` at phase 0
+    gives 69.7 / 70.9 / 6.2 / 27.2 (3590e4ee). That's the same picture.
+  - **Heat map at phase 0, final code:**
+    - pin-line cells (depth 10–20 at the pins, A + B): **349 → 278 (−20 %)**;
+    - deep kills (row 50): **85 → 146 (+72 %)**;
+    - tip cover at its spot at contact: 9 / 961 → 0 / 861.
+    - Target was pin-line −50 % with deep kills +25 % at most: **not met.**
+  - **Phase-0 probes:**
+
+    | variant | kill % |
+    |---|---|
+    | straight-ahead lane, margin 1 | 70.9 |
+    | margin 0 | 76.3 |
+    | margin 2 | 74.8 |
+    | margin 3 | 76.3 |
+    | margin 2, seal only | 70.1 |
+    | pin-corner lane, margin −1, seal only (barely moves the box) | 66.0 |
+    | **defence shift alone** (box never moves) | **75.8** |
+
+    - Every arm that moves the box loses, and so does the short-cross shift on its own. The line defender at depth 32 is worth
+      ~10 kill points where it stands.
+  - **Why it loses:** the box covers a fixed width. Moving it outward only moves the open lanes. The hitter takes the cross and the
+    seam (cross kills 181 → 261), and goes over or under the box (in-span kills 75 → 121). At 0.28 s of flight, no defender can
+    reach a lane it isn't already standing in. This is the same distance limit parts 9 / 9b found. Details and the next lever are
+    in **Q-035**.
+- **Default unchanged:** with `SealLine 0` the report hash is **4286fcb5**, re-run on the final code (before the rebase).
+- **Tests** (`tests/PartialBlock.spec`, +3 rows):
+  - `lineLane` / `sealSpot`: pin side; `SealLate` only grows the lane; a middle contact gives nil; off = unchanged; margins −1…2;
+    never inward; a spot already outside stays; the court clamp.
+  - assign on the pin set, the blocker moved dz 0–40: sealing never loses a part 7 block. A moved block is the sealed pin spot (its
+    box holds the lane) or the sealed inner spot. Both the sealed and the fallback cases occur.
+  - `readDefence`: the short cross when sealed (both pins); line depth when off, when the line is open, or for a middle contact.
+  - **Mutation checks (3), each caught:** no per-spot fallback; inward moves allowed; no defence shift.
+- **Checks** after the rebase onto 4d57754: stylua ✅ · selene 0/0/0 ✅ · `tools/analyze.sh` 0 TypeErrors ✅ · rojo build ✅ ·
+  `lune run tests/run` 95 specs, **1103 passed, 0 failed** (509 s) ✅. Before the rebase: 89 specs, 1058 / 0.
+- **Studio:** none owed. The feature is off, and the only change on the default path is the sim-only audit fields.
+- **Claim released.** Next for B: R-063 + R-069 (CURRENT ORDER), unless Q-035 says otherwise.

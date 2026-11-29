@@ -541,3 +541,20 @@
   re-fit Root Y with `tools/dive_pancake_fit` and re-run the DiveAnim floor rows. Target: offline about −12 at Land, so the live value sits
   ~6° inside the limit. Or, if the floor rules can't allow it, accept the ~−17 live value: the chest reaching the floor head-down slightly
   earlier than in the clip. No gameplay change either way.
+
+### Q-035 — T-090 part 9d (seal the line) measured worse; it ships off. Is the pin-corner short lane a job for T-097 / T-104 part 2?
+- **Context:** STATUS "T-090 part 9d". The part 7 block already stands on the read contact's Z, and the read is accurate (median
+  −0.5 studs). The line kills are mostly shots angled out to the pin corner, past the outside hand (80), plus late fallback blocks
+  that can't reach (56).
+- **Measured:** every arm that moves the box outward, and the short-cross shift on its own, loses 4–10 kill points over 4 phases.
+  The box covers a fixed width, so the open lanes just move: cross / seam kills go up, and so do over / under-the-box kills. Pin-line
+  cells −20 %, deep kills +72 %.
+- **Also found:** 52 of the 75 in-span pin kills at phase 0 cross **under** a high box (between the net top and the box bottom).
+  That's the block hitbox geometry (`Block.BoxUp` / `Height`, a game rule), not the bots.
+- **Proposal:**
+  - (a) Accept 9d as measured-off. The code and rows stay, as with parts 9 / 9b.
+  - (b) Treat the short pin corner as a **coverage** problem for T-097's board: a defender standing in the corner (depth ~15 at the
+    sideline) before contact, chosen by marginal coverage against the block, instead of a geometric block shift.
+  - (c) Optional, lane A / design: should a jumping blocker's box reach down to the net top (no gap under the hands)? I'd only
+    change it if the GDD wants that. Players can use the gap too.
+- **Meanwhile:** I go on to R-063 + R-069.
