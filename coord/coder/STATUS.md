@@ -9683,3 +9683,61 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
   step 2b (code came in; 4bb6b21):** check_all again → `PASS: all 5 checks (243 s)`, test_all **1253 passed = the plain count**.
 - **Next for A:** the part 2b shape toggle once C lands part 1b; the owed light rows (R-063 step 1 late-stance look; R-094 / R-095 once B
   lands them). Claim released.
+
+### T-111 part 1b — DONE @ 0c955d6 (shape per hitbox: Box / Sphere through one shape-aware hit test; defaults bit-identical, sim hash 312512b8 both ways) (Coder C)
+- **TUNEs (Config + TuneList "Hitboxes"):** `Receive / Set / Block / Dive / Spike.Shape`: discrete, step 1, range [0, 1], 0 = Box, 1 = Sphere.
+  Defaults are today's shapes (Spike 1, the rest 0). `Receive / Set / Block / Dive.Radius`: step 0.05, range [0.05, 20], default = half the
+  box's largest side (4.6 / 2.3 / 2.3 / 2.5), the same carry-over rule as 2b. The Spike keeps `Spike.HitboxRadius`. It gets
+  `Spike.BoxSize.Width / Height / Depth` (default 10 = a cube of the sphere's diameter) for its Box form.
+- **One hit test:** `TouchMath.hitShape(kind, root, mult, lean?) -> Shape` ({ sphere, cframe, size, centre, radius }) and
+  `TouchMath.segmentHitsShape(a, b, shape, inflate)`. A Box goes to `segmentHitsBox`. A Sphere goes to `segmentHitsSphere`: the exact first
+  entry within radius + inflate. A Box is the kind's own box function, so the receive tilt and the block lean still rotate it. A
+  Sphere sits on that box's centre, so the offsets apply to both shapes, and a leaned block's sphere follows the rolled offsets. It has no
+  orientation. New `TouchMath.spikeBox` and `shapeTopY`.
+- **Every sweep goes through it:** the five `*SweepFraction` / `*SweepHit` functions now call hitShape + segmentHitsShape. That covers
+  TouchService, BlockResolve (incl. the R-046 relative sweeps), DummyService, ActionController and BotService's touch checks, with no edit
+  in those files. `blockTopY` and `blockInWipeBand` are shape-aware: a Sphere's top is centre + radius, and its band is the top
+  `WipeBandHeight` of it. StillpointMath's defender boxes, `AttackProbe.boxDistance` / `report.box` and HitboxVisualizer draw / test
+  `hitShape`. The visualizer switches the part between Ball and Block, so the drawn shape is the tested one. The visualizer is
+  client code, so its Studio look is **owed (lane A)**; fold it into part 2b's shape-toggle rows.
+- **Editor model:** each `HitboxEditorModel` box now has a `shape` row and a `radius` row (axis R), and Spike's `sizes` are its
+  BoxSize rows. Panel order is shape, sizes, radius, offsets, extras. The "every Hitboxes TUNE in exactly one box" row still holds.
+  `HitboxEdit`'s sphere test reads the live `<name>.Shape` (from `values`, else Tune). A Sphere's face drag changes the radius, and a Box's
+  changes its own size. `sizeKey(name, axis, values?)` takes the values as an optional third argument. **For A (part 2b):** the shape
+  toggle is just a `TuneRequest` on `<name>.Shape`. The 2b carry-over (radius = half the largest side / cube = diameter) is still yours to send
+  as the toggle's extra requests. Rows that don't apply to the current shape (the radius for a Box, the sizes for a Sphere) still show as
+  numbers in the panel.
+- **For B (bot planner, part 1c follow-up; I didn't touch these):** these still read box dimensions or box functions directly. They
+  plan with the Box form even when the shape is a Sphere. Their real touches are already shape-aware, because BotService uses the sweeps.
+  - BotBrain: `assign`, `blockHalfSpan`, `blockPlanWindow`, `blockRoot`, `blockSpots`, `blockTop`, `blockTopAt`, `predictContact`,
+    `retimeDive`, `attackTask`, `descendingAt`, `diveTask`, `setArrival`.
+  - BotTeam: `blockSpan`, `diveReach`, `diveY`, `pathBlocked`, `reach`.
+  - BotDriver: `boxMargin`.
+  - The editor's "bots still plan with the box" warning (part 2, A) stays valid until B switches them to `TouchMath.hitShape`.
+- **Rows (tests/HitShape.spec, 6):**
+  1. Listing and defaults.
+  2. Defaults bit-identical: hitShape vs the box functions (12 CFrame components, 3 roots × Zone, block lean nil / 0 / ±1), the spike vs
+     spikeHand, and 400 × 3 random segments × 5 kinds × 2 tolerances giving the old fraction exactly (a mix of hits and misses).
+     blockTopY at the default Box equals the T-109 formula.
+  3. Box ↔ sphere per kind: a point just above a thin box but inside a big sphere hits only as a Sphere, and a corner point outside a small
+     sphere hits only as a Box. The sphere keeps the box centre and scales with Zone.
+  4. Sphere tangent ± 1e-4 at tol 0 / 0.3 for Set (centre-only) and Block / Receive (+ ball radius). A crossing with both ends outside hits
+     at the exact entry fraction, and a graze just past the reach misses.
+  5. Block Sphere: the lean moves only the centre, top = centre + radius, and the wipe band edges.
+  6. HitboxEdit follows the shape: Set Sphere → `Set.Radius`, Spike Box → `Spike.BoxSize.Height` + HandUp by half.
+  - Updated rows: `HitboxEditorModel.spec` (layout, Receive reset count 7 → 9) and `BlockLeanClient.spec`'s visualizer source row
+    (hitShape with the lean).
+- **Mutations (each fails its row, restored):**
+  - a centre-only point test in segmentHitsShape's sphere branch (end point only) fails the crossing row and the bit-identical row;
+  - hitShape ignoring `Shape` fails the switch, tangent and Block-sphere rows.
+- **Sim hash:** `sim_sweep --matches 20 --seed0 8500 --length set` (local) gives **312512b8** at HEAD e5fb340 (a clean worktree) and
+  **312512b8** with this change. 0 invariant failures, 0 rejected touches. No 60 × set run, because no behaviour changes at the defaults.
+- **Checks:** `lune run tools/check_all` ✓ all 5 checks:
+  - stylua ✓;
+  - selene 0 errors / 0 warnings / 0 parse errors;
+  - analyze ✓ (only the old PlaceOwner DeprecatedApi warning);
+  - test_all ✓ PASS 1256 passed = the plain count;
+  - rojo ✓.
+- **Studio:** none (lane C). Owed (lane A): the visualizer draws a Sphere / Box per the Shape TUNE, and a Sphere receive / block / dive
+  touches in play. Fold these into the part 2b session.
+- **Still waiting:** Q-047 (T-102 part 3 serve-intent re-measure size), unanswered.
