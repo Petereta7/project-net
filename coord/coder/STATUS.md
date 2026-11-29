@@ -8721,3 +8721,38 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
   test_all ✅ **1147 passed = the plain count** (slowest shard 166.8 s).
 - **Studio:** none (switch off by default). The Studio look (20 serves spectate) is owed (lane A) after part 2. Claim released.
   **Next for C:** T-102 part 2 if Q-037 is answered yes; meanwhile T-097 part 1 (the pure TeamIntent board).
+
+### T-111 part 1a — DONE @ 9fa7b0a (Coder C)
+- **What:** spec items 1 + 4 (the tunable hitboxes). Items 1b (Box / Sphere shape + `hitShape` / `segmentHitsShape`), 2 (`HitboxEdit`)
+  and 3 (`tools/tune_apply`) come next, as parts 1b / 1c-pure / 1d in that order.
+- **TuneList group "Hitboxes"** (after "Dive"), step 0.05 everywhere (`TuneList.HITBOX_STEP`):
+  - sizes, range [0.05, 40]: `Receive.BoxSize.Width / Thickness / Length` (moved from "Receive", not duplicated), `Set.BoxSize.Width /
+    Height / Depth`, `Block.Width / Height / Depth`, `Dive.BoxSize.Width / Height / Length`; `Spike.HitboxRadius` [0.05, 20] (moved
+    from "Spike");
+  - offsets, range ±10: `*.BoxForward`, `*.BoxUp` (Dive: `BoxDown`), and the new `Receive / Set / Block / Dive.BoxSide` = 0;
+    Spike: `HandForward`, `HandUp` and a new `Spike.HandSide` = 0 (so the spike sphere moves on all three axes like the boxes);
+  - `Receive.BoxTiltFromFlat` [0, 90] (the sign stays `Receive.BoxTiltFrontUp`, a boolean in Config).
+- **Readers:** `receiveBox` / `receiveTiltDegrees` / `setBox` / `blockBox` / `diveBox` / `spikeHand` read every size and offset through
+  `Tune.get`; the side offset is along the horizontal facing's right (`facing × up`, the T-109 convention). A leaned block adds it along
+  the **rolled** right, so the whole box rolls. `BlockResolve.reach` and `AttackProbe`'s blocker reach read Tune too and widen by
+  `|Block.BoxSide|` (AttackProbe also takes `|BoxForward|`, since an offset may now be negative). Each is the same number at the defaults.
+- **Rows (new tests/Hitboxes.spec, 6):** the group lists every key once with its step / ranges / side defaults 0. Every box at the defaults
+  is the pre-T-111 formula **bit for bit**: 3 roots × Zone 1 / 1.15 × block lean nil / 0 / ±1, all 12 CFrame components. Each size key
+  changes only its own extent and keeps the centre. Each offset key moves its centre by exactly delta along forward / up / down / right
+  (3 roots). The block side offset follows the rolled right under a lean. The receive tilt is a TUNE. `BlockResolve.reach` covers a
+  side-shifted box's far corner + ball at lean 0 / ±1.
+- **Mutations (each fails its row, restored):** setBox without the side term; blockBox reading `Config.Block.Width`; the leaned side
+  offset along the unrolled right; `BlockResolve.reach` without `|BoxSide|`.
+- **Sim hash unchanged (item 4):** `sim_sweep` 20 × set, seeds 8500–8519, 6v6, local 10 workers: **4286fcb5** before (main @ 786399d)
+  and after. 0 invariant failures, 0 rejected touches. The 60 × set VM run isn't needed: the defaults are bit-identical.
+- **For Coder B (T-111 part 1c, after T-104 part 2):** bot-file reads of box dimensions straight from Config. They are still correct at the
+  defaults, but they won't follow an edited hitbox:
+  - `BotBrain`: 700 / 2079–2093 `Dive.BoxForward`; 1051, 1239–1240, 1451 `Block.BoxUp` / `Block.Height`; 1276, 1344, 1468, 1564
+    `Block.Width`; 1836 `Spike.HandUp`; 2291 `Set.BoxUp`; 2452 / 2462 `Spike.HandForward` / `Spike.HitboxRadius`;
+  - `BotTeam`: 288 `DIVE_Y` = `Dive.BoxSize.Height` (**cached at require time**: it must become a function); 298–299 `Dive.BoxForward` /
+    `BoxSize.Length`; 672, 926 `Block.Width`. (291 already reads `Receive.BoxSize.Width` through Tune.)
+  - None of them knows the new side offsets yet (all 0 by default).
+- **Checks:** stylua ✅ selene ✅ (0 / 0) · `tools/test_all` ✅ 1153 passed = the plain count (wall 168 s) · rojo build ✅ ·
+  analyze.sh exit 0 (only the old PlaceOwner `GetRankInGroupAsync` DeprecatedApi warning).
+- **Studio:** none for this part (no client change; the visualizer already draws `TouchMath`'s boxes). Owed in T-111 part 2 (lane A).
+- **Q-037 (T-102 part 2 call sites) still waits for an answer;** T-102 part 1 stays done with `Bot.ServeIntent` pinned at 0.
