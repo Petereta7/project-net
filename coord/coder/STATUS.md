@@ -7693,7 +7693,7 @@ The pancake dive from the human's clip (§10.7c), offline. Gameplay is unchanged
 - **Owed (lane A):** T-106 part 2 (Studio captures at the 7 keys, the live angle table, the bots' dives, the HUMAN.md feel line).
 - **Next for C:** T-099 part 2 server (team-private heat map) per CURRENT ORDER. Claim released.
 
-### R-082 part 2 — FIXED @ 2abbc8b (spawn off court by the antenna; spectator moved off; join rule inside the play area) (Coder A)
+### R-082 part 2 — FIXED @ 33fb947 (spawn off court by the antenna; spectator moved off; join rule inside the play area) (Coder A)
 - **Lane note:** R-082 part 2 is tagged lane [C], after T-106 part 1. Lane A was empty (T-106 part 2 and T-099 part 2 both wait on C), C is busy
   with T-106 part 1, and row 4 is Studio, so A claimed it (CLAIMS.md 18:07). No bot-brain file was touched; the BotService edits are in
   `setMode` only, the R-056 code A wrote.
