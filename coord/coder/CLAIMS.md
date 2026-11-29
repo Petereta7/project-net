@@ -142,3 +142,4 @@ A-066 follow-up (time-balanced slow shards: greedy by the --times table, determi
 T-109 part 2 (client block lean: A / D held while blocking -> lean side in Block request + RootReport SetLeanSource, whole-body roll about facing axis, visualizer rolled box, glide kept, Studio rows + HUMAN.md feel line) claimed by A @ 2026-11-28 21:55 local
 T-102 (serve with intent: pure BotServe — seam / weakest passer / hitter / deep corner scoring, float vs jump by depth, honest margin risk, softmax + anti-pattern; BotBrain serveTask / jumpServePlan call sites only; Bot.ServeIntent 0 = default hash; rows + mutation + sweep) claimed by C @ 2026-11-28 21:58 local
 T-090 part 9d released (DONE @ c732966, measured, ships OFF) by B
+T-104 part 2 (running blocks along Z + in-air glide / lean choice via TouchMath.blockBox, air re-read, drift rows + mutation, sweep) claimed by B @ 2026-11-28 22:01 PST
