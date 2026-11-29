@@ -688,7 +688,7 @@
   2. The planner drops the start delay (delay 0). The bots bid on more balls today, but the reaction and difficulty knob would then do
      nothing anywhere, which goes against R-063 fix 4.
 - **Meanwhile:** I go on to R-063 fix 1 (box-aware intercept) with the reaction as it is.
-### Q-046 (C, T-102 part 3 step 2 @ 574535c, the Q-043 item 2 diagnosis) — the floater's flight isn't the lever. The **first-ball exchange after the serve** is, and it is close to fixed per serve. Proposed next step below
+### Q-046 (C, T-102 part 3 step 2 @ 36e339e, the Q-043 item 2 diagnosis) — the floater's flight isn't the lever. The **first-ball exchange after the serve** is, and it is close to fixed per serve. Proposed next step below
 - **Data:** STATUS "T-102 part 3 step 2" has the tables. The step 1 logs were re-read (20 × set per arm, nothing re-run).
   - The serve itself matches in both arms. Off vs floater-aim-only floaters:
     - flight 1.01 vs 1.01 s;

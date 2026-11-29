@@ -9474,7 +9474,7 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
   into the bump stance late, not 0.45 s early; 0 new rejections.
 - **Next for B:** R-063 fix 1 (box-aware intercept `BotBrain.receiveIntercept`), then the dive options, the reflex, commitDefence
   matching, keeping cover through the dig, and `prevOwner`. Claim released.
-### T-102 part 3 step 2 (Q-043 item 2: floater-aim diagnosis) — DONE @ 574535c; read-only tool, no behaviour change. The floater's flight doesn't explain the side-out; the first-ball exchange after it does, and it repeats → Q-046 (Coder C)
+### T-102 part 3 step 2 (Q-043 item 2: floater-aim diagnosis) — DONE @ 36e339e (574535c before the rebase onto B's R-063 + R-069 step 1); read-only tool, no behaviour change. The floater's flight doesn't explain the side-out; the first-ball exchange after it does, and it repeats → Q-046 (Coder C)
 - **New:** `tests/ServeSplit.luau` (pure, reads MatchLog events) + `tools/serve_split.luau`
   (`lune run tools/serve_split <arm dir>... [--style floater|jump|all]`).
   - One record per rally with a serve. The landing is the serve's own trajectory to the floor (Serve feel for a floater, Spike for a jump
@@ -9523,7 +9523,7 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
   - **Mutations (each fails ≥ 1 row):** pass read at the reception; ace flipped; block counted as dug; no drag on the landing; the pin-corner
     bound moved to 30; the repeat key ignores the launch.
 - **Checks (`lune run tools/check_all`):** stylua ✅ · selene 0 / 0 ✅ · analyze ✅ (only the old PlaceOwner warning) · test_all **PASS
-  1227 / 1227** (wall 216 s) · rojo ✅ · `PASS: all 5 checks`.
+  1227 / 1227** (wall 216 s) · rojo ✅ · `PASS: all 5 checks`. After the rebase onto B's R-063 + R-069 step 1 (code): check_all again, test_all **1236 / 1236**, `PASS: all 5 checks`.
 - **Studio:** none (a read-only tool).
 - **Next for C:** Q-046 item 2, a control arm (T-083's floater with the intent floater's ±0.5° aim error, a new `Bot.ServeIntentParts` bit,
   default unchanged), unless the Architect redirects. (The rest of T-111 part 1 was claimed by A at c504649.)
