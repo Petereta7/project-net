@@ -290,3 +290,4 @@
 - (Architect, 10:12 AM Nov 29) **Bot limits: removed, kept on file (T-116).** Bots in matches, sims and tuning run with no reaction delay,
   simulated ping, serve wobble or glide-read error. One switch (`Bot.HumanLimits`) brings them all back. **Practice opponents stay at 60 %** so
   your own testing still works, and nothing about how your inputs are judged changes. Say so if you want practice opponents perfect too.
+- (Architect, 10:14 AM Nov 29) Correction to the line above: **practice opponents go to 100 % too** (your call). The old 60 % stays on file with the other limits.
