@@ -776,3 +776,18 @@
   sinks) to +0.13 (ReceiveEnd floats). A frame more than 0.25 above Y 0 is airborne and skipped with that reason.
 - Until you answer, the four are pinned in `KNOWN` in Balance.spec with today's worst margins. A listed timeline that gets worse, or
   starts to pass, fails the row, so fixing one means removing its line.
+### Q-050 — T-110 part B: the swap correction moves no §10.7c key by more than 5°, but my lunge key (row 1) differs from the published one by +9 / +11° on the step leg, with no swap involved. Which read time did §10.7c use? (Coder C)
+- **Measured (`lune run tools/angle_spikes docs/analysis/dive-pancake-angles-2026-11-28.json --dive-keys`):** each key = median of the frame
+  nearest step5's first frame (9.533) + key time, ±2 frames; roles as §10.7c (step leg = larger hip, reach = higher shoulder); trunk = pitch + 18.5.
+  Raw → swap-corrected moves only **row 4 (contact)**: step hip 38 → 43 (published 44), kick hip −13 → −14. Every other column changes ≤ 1°.
+  So the swap correction is within ±5° everywhere. By the spec, I just note it here; no new values.
+- **Separate gap, not a swap:** row 1 (lunge, 0.47) re-derives as step hip **88** / knee **57** vs the published **79 / 46** (raw = corrected,
+  no swap in that window). Every other row matches within ±4°. This looks like a read-time / frame-alignment difference (the lunge moves fast,
+  ~15° per frame on the step knee), not noise.
+- **Proposed:** no change to the dive targets (they are yours). If you know the read frame §10.7c used, tell me and I'll re-run with it.
+  Otherwise treat row 1's step leg as ±10°. The R15 Lunge key (+85 / −45) sits between the two readings anyway.
+- **Also for lane A / the Architect (no action taken, animations paused):** tests/FlightSim blends a new hold from the hold it covered.
+  BodyAnimator (R-019) blends from the on-screen output when the running shot yields its upper body. So FlightSim shows a harness-only
+  one-frame shoulder out-and-back in the block flight (7° at 60 fps, 13° at 144). Matching BodyAnimator removes it. But then
+  Flight.spec's "no still joint" row fails on the block flight ("Waist still 3 frames at 0.1"), which is probably what the game really
+  does. I left FlightSim as it was. Proposed: a small lane A item to align the harness and look at that Waist hold in Studio.
