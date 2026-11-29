@@ -1782,6 +1782,35 @@ return function(test)
 		end
 	)
 
+	test("T-104: a pre-dive toward the net is pinned at the net margin (never crosses; seed 8510)", function()
+		for _, grid in GRIDS do
+			local task: Task = {
+				kind = "predive",
+				goal = Vector3.new(2, STAND, 0),
+				goalAt = 0,
+				facing = Vector3.new(-1, 0, 0),
+				diveAt = 0.1,
+				diveDir = Vector3.new(-1, 0, 0),
+			}
+			local b = newBody(Vector3.new(2, STAND, 0))
+			b.task = task
+			local a = gameAdapter(b, 100, {})
+			local g, f, dove = grid.phase, 0, false
+			while g < 1.5 do
+				f += 1
+				local gNext = grid.phase + f / grid.fps
+				BotDriver.stepBody(b, a, g, gNext)
+				g = gNext
+				dove = dove or b.dive ~= nil
+				expect.truthy(
+					b.pos.X * SIDE >= BotDriver.NET_MARGIN - 1e-6,
+					`{grid.fps} fps + {grid.phase}: root {b.pos} at {g}`
+				)
+			end
+			expect.truthy(dove, "it dove")
+		end
+	end)
+
 	test("dive: the lunge starts at diveAt from the goal; the same root later, any fps / phase", function()
 		local diveAt, sample = 0.3017, 0.45
 		local dir = Vector3.new(0, 0, 1)

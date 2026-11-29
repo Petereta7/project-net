@@ -267,6 +267,13 @@ local function groundPiece(b: Body, a: Adapter, task: Task?, dv: boolean, t0: nu
 	return v.Magnitude
 end
 
+-- T-104 (found by the sim's new net-plane invariant): a dive's lunge root is pinned at the net margin like a ground
+-- step, so a pre-dive toward the net never carries the body across it (it had no pin; seed 8510 crossed to X +0.08).
+local function lungeRoot(b: Body, p: Vector3): Vector3
+	local x = if p.X * b.side < BotDriver.NET_MARGIN then b.side * BotDriver.NET_MARGIN else p.X
+	return Vector3.new(x, STAND, p.Z)
+end
+
 -- R-066 step 3: the instant inside the frame (gPrev, g] at which a planned action happens: its planned time, or the
 -- frame's start when that time has already passed (a late task acts as early as this frame allows). nil = not in this
 -- frame yet.
@@ -364,7 +371,7 @@ local function stepGround(b: Body, a: Adapter, gPrev: number, g: number)
 			b.facing = dir
 			a.dove(diveAt, task.kind == "predive")
 			local p = DiveMath.predictedRoot(start, dir, g - diveAt) -- the rest of the frame on the lunge
-			b.pos = Vector3.new(p.X, STAND, p.Z)
+			b.pos = lungeRoot(b, p)
 			b.vel = Vector3.zero
 		else
 			groundPiece(b, a, plan, useDv, diveAt, g) -- no stamina for it: the rest of the frame on the ground
@@ -416,7 +423,7 @@ function BotDriver.stepBody(b: Body, a: Adapter, gPrev: number, g: number)
 		a.stamina(dt, g, false)
 	elseif dive then
 		local p = DiveMath.predictedRoot(dive.start, dive.dir, g - dive.at)
-		b.pos = Vector3.new(p.X, STAND, p.Z)
+		b.pos = lungeRoot(b, p)
 		if not DiveMath.busy(g, dive.at) then
 			b.dive = nil
 		end
