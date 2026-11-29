@@ -591,3 +591,13 @@
   A-075 b's 137 past-the-outside-hand crossings and the pin-line cells with the glide on.
 - **Meanwhile:** the glide ships on (the block numbers are clearly better and side-out is flat). If you'd rather keep it off until item 2
   is fixed, set `Bot.BlockGlide 0`. That restores hash a78451de exactly.
+
+### Q-040 (C, T-102 part 2 → part 3?) — with Bot.ServeIntent on, side-out rises 54.9 → 62.6 % (60 × set). Fix the jump-serve aim, or park it?
+- Data: STATUS T-102 part 2. Aces go 0 → 1.7 %, serve errors stay at 0, pass quality goes 0.670 → 0.693, and jump serves go 1347 → 1600.
+- **Proposed (part 3, C, only BotServe):**
+  1. Split the arms to find the culprit, 20 × set each: floater intent only vs jump-aim intent only (an internal sub-switch, default unchanged).
+  2. If it is the jump aim: score jumpAim's cells by the same path intercept as T-083 (`BotTeam.pathMargin` over the path, not the reach
+     to the landing), keep the weak-passer / hitter / seam / anti-repeat terms as bonuses, and keep the block check.
+  3. Let `Bot.ServeAimErrorMin` produce real errors: target ≤ 10 % serve errors (A-076).
+  4. Flip the default only if side-out drops below the off arm.
+- Alternative: park T-102 at "built, off" and take T-113 / T-114. I'd do T-113 next either way and come back to this after the answer.

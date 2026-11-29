@@ -8939,3 +8939,64 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
 - **Studio:** none for this part (no client change). The editor's "bots still plan with the box" warning (T-111 part 2, lane A) still
   applies only to the Sphere shape.
 - **Next for B:** R-063 + R-069 (one movement model, reflex press, commitDefence matching). Claim released.
+
+### T-102 part 2 (serve-intent wiring, A-076) — DONE @ e47cd40 (Coder C); default stays OFF (the sweep says no)
+- **BotServe (pure, C's module):**
+  - `receiversFrom(bots, team, defenders)` adds ids and hitter flags to the defenders list, in the same order. A hitter is a body with a set
+    option after this reception (`BotTeam.attackOption`), or a smaller team's "hitter". It is generic over the body type: a `{ BotView }`
+    is not a `{ Body }` to luau-lsp.
+  - The serve → pass tracker (`newTrack` / `onTouch` / `flush`):
+    - a serve notes its landing zone (the anti-pattern list);
+    - the receiving team's first touch is the pass. Its quality is `passQuality` of the receiving team's **next** touch (where the setter
+      actually played it) vs that side's setter target;
+    - the ball back to the serving team, or the next serve with the pass unplayed, counts as 0;
+    - an ace notes nothing (no passer).
+- **B's files, every touched line (behind `Bot.ServeIntent`, except the memory feed, which uses no rng and changes no play state):**
+  - `tests/MatchSim.luau`:
+    - require (32);
+    - `Sim.serveMem` / `serveTrack` (407–408) and their init (544–545);
+    - `BotServe.onTouch` in `commit` after `setBall` (884–893);
+    - `serveView` helper after the `view` forward declaration (993–1003);
+    - `jumpServeAim` helper (1266–1276; bumps `serveIntentJump`) and its branch in `serverSpike` (one `elseif` line ~1330: serve + 6v6 + switch on);
+    - `MatchSim.rally`: the `receivers` local hoisted out of the `serveTask` call, plus the 7th arg (2828–2840).
+  - `src/server/Services/BotService.luau`:
+    - require (104);
+    - `serveMem` / `serveTrack` state (214–216), reset with the score in `setMode` (2020);
+    - the `startRally` `serveTask` call gets the intent view from `serveViews` (761–765);
+    - `onChanged` feeds `BotServe.onTouch` with the live trajectory, so humans' passes count too (932–943);
+    - `spikeAimFor`'s serve branch calls `BotServe.jumpAim` when the switch is on (1722–1735, bump `aim_serve_intent`).
+  - BotBrain: untouched in this part.
+- **SimSweep.serveLines** prints floater / jump-serve counts and the mean pass quality after the report. It is **not in the hash**, so every
+  older hash stays comparable.
+- **Off = default, hash unchanged:** 6 × set at 9a55ed9, with and without this change, gives **dd954561** both ways. Before the rebase, at
+  f245914: 6 × set e2d14fc3 and 20 × set 1b6cd153, both equal to T-112's and part 1's off hashes.
+- **60 × set, LOCAL (A-077: `--gha` still waits on the permission; B wasn't sweeping), seeds 1–60, sha e47cd40, 8 workers:**
+
+  | | off (c88a9ef7, 314 s) | on `Bot.ServeIntent 1` (44cdd950, 487 s) |
+  |---|---|---|
+  | side-out | **54.9 %** | **62.6 %** |
+  | ace | 0.0 % | **1.7 %** (the first aces in the sim) |
+  | serve error | 0.0 % | 0.0 % |
+  | pass quality (mean, 0..1) | 0.670 | 0.693 |
+  | floaters / jump serves | 1372 / 1347 | 1187 / 1600 |
+  | kill / dig / stuff | 61.2 / 29.6 / 9.2 % | 65.8 / 26.9 / 7.3 % |
+  | invariant fails / rejected | 0 / 0 | 0 / 0 |
+
+  - **Reading:** A-076's rule is that the default flips only if the receiving team's side-out drops. Here it **rises** by 7.7 points, so
+    **`Bot.ServeIntent` stays 0**.
+  - The first aces exist, but the receivers pass *better*. With the switch on there are more jump serves (style by depth), and
+    `BotServe.jumpAim` aims them at reach-slack cells. T-083's `attackAim` aims by intercept margin along the path plus the block check, and
+    looks harder to pass.
+  - There are still 0 serve errors: the line-risk term keeps the jump aims inside the aim error.
+  - Quick-set % is not measured: the logs have no set-option field. Q-040 has the proposal for part 3.
+- **Rows:**
+  - tests/BotServe.spec +3, 13 in total:
+    - `receiversFrom`: order, ids, the hitter pattern `-hh-hh-`, other team skipped, short defender list;
+    - the tracker: quality 1 / 0.5 / back-over 0 / floor 0 / A's side read against A's setter target / ace = none;
+    - MatchSim 30 rallies with the switch on: passes noted, `serveIntentJump` > 0 (slow).
+  - tests/SimSweep.spec +1: the `serveLines` text, and it is absent from `statsLines`.
+  - **Mutations:** setter target on the wrong side → the tracker row fails; hitter flag without the "hitter" role → the `receiversFrom` row fails.
+- **Checks (after the rebase on 9a55ed9):** stylua ✅ · selene 0 / 0 ✅ · analyze.sh 0 TypeErrors (only the old PlaceOwner warning) · rojo
+  build ✅ · `tools/test_all` **PASS 1174 / 1174** (wall 236 s).
+- **Studio look (lane A), owed and only useful once the switch is on:** 20 serves in spectate, serves land in seams, one ace in a long run.
+- **Next for C:** T-113 (commit guard). The T-102 part 3 serve-aim fix goes ahead if Q-040 says so.
