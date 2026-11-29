@@ -7796,3 +7796,29 @@ The pancake dive from the human's clip (§10.7c), offline. Gameplay is unchanged
   84 specs, **995 passed, 0 failed** (414 s) ✅ · rojo build ✅. Code commit is **cc760c6** after the rebases (the last one onto 8ffd81e, architect files only).
 - **Studio (lane A):** none owed (off by default).
 - **Still claimed by B:** 9c (partial / late blocks still go up) is next, same claim.
+
+### R-084 — FIXED @ 70c773d (refused queued dive: one attempt on the touchdown frame) (Coder A)
+- **New pure `InputLogic.queuedDiveStep(queuedUntil, now, grounded, insideTakeoff) -> ("fire" | "wait" | "expire", newQueuedUntil)`.**
+  "fire" (grounded, not in our take-off, inside LandBuffer) and "expire" (window passed, or `queuedUntil` 0 = nothing queued) both return 0;
+  "wait" keeps the queue.
+- **CharacterController `update`:** the queue is stepped every Heartbeat. On "fire" it calls `tryDive(h)` and returns **only if `diving()`**.
+  A refusal (stamina or Recharge held) clears the queue and falls through, so the touchdown frame still runs WalkSpeed / Recharge / stance /
+  `jumpResumes` / the ActionState send. One "Dive blocked" line per press, no late ghost dive. The stale `os.clock` comments (jump release,
+  `diveQueuedUntil`, `diveStartClock`) now say `GameClock.localNow`.
+- **tests/InputSim mirror:** the CharacterController mirror uses `queuedDiveStep` and a `tryDive` that refuses when Recharge is held or the new
+  scenario hook `diveAffordable(frame)` says no (logs CC `DiveRefused`). It also logs `SendRecharging` / `SendNotRecharging` on the recharging edge.
+- **Rows (tests/InputWindows.spec, 30 / 60 / 144 fps × Q at −3 / −1 frames before touchdown):** (a) affordable → one dive on the touchdown frame;
+  (b) not affordable at touchdown, affordable from +2 → refused once at touchdown, no dive later; (c) Recharge held → refused at touchdown,
+  `SendRecharging` the same frame; (d) Space held from the air + refused dive → `JumpCharge` on the touchdown frame; (e) Q 0.1 s + 2 frames
+  early → no attempt on landing. Plus a `queuedDiveStep` unit row.
+- **Mutation check:** "fire" returning `queuedUntil` (the old clear-only-on-success) → **6 of 7 R-084 tests fail**. The one that still passes,
+  30 fps −3, can't show the bug: at 30 fps 3 frames = the whole 0.1 s LandBuffer, so the window ends on the touchdown frame. Restored.
+- **Studio (Play Solo, Rojo synced: Edit `InputLogic` has `queuedDiveStep`):** InputInject jump, server stamina held at 3–8 via the
+  `PlayerStateDebug` bridge, Q 0.034 s before touchdown:
+  - no V: **1** `[NET] Dive blocked` line (stamina 3.5 < 15), **0** `Dive start`;
+  - V held from the air: refused without a line (Recharge), **0** dive starts, WalkSpeed 0 on the first frame my sampler read after touchdown
+    (the Recharge root);
+  - (a control run before the pin, with stamina regenerated to 100: the queued press dived on touchdown, 1 `Dive start`.)
+  - Console: no errors, only the known `rbxassetid://203785492` lines. Play stopped, Studio back in Edit.
+- **Checks:** stylua ✅ · selene 0 / 0 / 0 ✅ · `tools/analyze.sh` exit 0 ✅ · `lune run tests/run` 82 specs, **987 passed, 0 failed** ✅ · rojo build ✅.
+- Claim released.
