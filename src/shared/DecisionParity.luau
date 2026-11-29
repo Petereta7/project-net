@@ -26,7 +26,7 @@ local function plainValue(v: any, depth: number): any
 	if kind == "Vector3" then
 		return { v3 = { v.X, v.Y, v.Z } }
 	elseif kind == "table" then
-		local out = {}
+		local out: { [any]: any } = {}
 		local n = 0
 		for k in v do
 			n = if type(k) == "number" then n + 1 else -math.huge
@@ -65,7 +65,7 @@ local function reviveValue(v: any): any
 		return v
 	end
 	local v3 = v.v3
-	if type(v3) == "table" and #v3 == 3 and next(v, next(v)) == nil then
+	if type(v3) == "table" and #v3 == 3 and next(v, (next(v))) == nil then
 		return Vector3.new(v3[1], v3[2], v3[3])
 	end
 	local out = {}
