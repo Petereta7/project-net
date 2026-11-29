@@ -8935,6 +8935,7 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
 - **Checks (before the rebase, d61bee0):** stylua ✓ | selene ✓ `0 errors 0 warnings 0 parse errors` | rojo build ✓ | `tools/analyze.sh` exit 0 (only
   the old PlaceOwner DeprecatedApi warning) | `lune run tools/test_all` ✓ **PASS 1173 passed = the plain count**. I ran the sweeps after
   the tests, not at the same time (rule 6b).
+- **After the rebase onto A's R-088 (5111e25..be77623):** stylua / selene (0 / 0 / 0) / rojo / analyze ✓, `tools/test_all` ✓ PASS 1178 passed = the plain count.
 - **Studio:** none for this part (no client change). The editor's "bots still plan with the box" warning (T-111 part 2, lane A) still
   applies only to the Sphere shape.
 - **Next for B:** R-063 + R-069 (one movement model, reflex press, commitDefence matching). Claim released.
