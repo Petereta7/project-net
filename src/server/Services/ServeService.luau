@@ -173,7 +173,8 @@ end
 -- R-064 Pass: players whose toss is waiting for the ground check (TouchMath.serveTossGroundRetry).
 local groundWaiting: { [Actor]: boolean } = {}
 
--- `waitStart`: set on a re-check (the time of the first, failed ground check).
+-- `waitStart`: set on a re-check (the time of the first, failed ground check). Server-only: never reachable from the
+-- remote (R-091), so the remote and HandleToss go through 2-argument calls.
 local function onToss(player: Actor, payload: unknown, waitStart: number?)
 	if type(payload) ~= "table" then
 		return
@@ -278,7 +279,11 @@ end
 function ServeService:Init() end
 
 function ServeService:Start()
-	Net.ServeToss().OnServerEvent:Connect(onToss)
+	-- R-091: OnServerEvent passes every argument the client sent; only (player, payload) may reach onToss, whose
+	-- `waitStart` is the server's own ground re-check.
+	Net.ServeToss().OnServerEvent:Connect(function(player: Player, payload: unknown)
+		onToss(player, payload)
+	end)
 	BallService.Landed.Event:Connect(function()
 		local l = state.live
 		state.live = nil
