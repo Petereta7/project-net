@@ -99,11 +99,13 @@ RigFK.HIP_HEIGHT = RIGS.Classic.hipHeight
 -- The rig (part CFrames + sizes) and the world joint positions for `pose`, clamped to §8 as BodyAnimator writes it
 -- (`cocking` = the spike's shoulder exception, `kickHip` = A-068's dive kick-hip exception, PoseMath.diveKickHip). The
 -- HumanoidRootPart stands upright at the origin facing -Z, feet on Y 0. `rigName` picks the rig (default Classic).
+-- `rootPre` (T-109 part 2) pre-multiplies the Root joint's Transform, as BodyAnimator's layer.rootPre does.
 function RigFK.fk(
 	pose: PoseMath.Pose,
 	cocking: boolean?,
 	rigName: RigName?,
-	kickHip: string?
+	kickHip: string?,
+	rootPre: CFrame?
 ): (PoseMetrics.Rig, { [string]: Vector3 })
 	local def = RIGS[rigName or "Classic"]
 	pose = PoseMath.clampPose(pose, cocking, kickHip)
@@ -113,6 +115,9 @@ function RigFK.fk(
 		local name, p0, p1, a0, a1 = j[1], j[2], j[3], j[4], j[5]
 		local parent = cfs[p0]
 		local t = PoseMath.toCFrame(name, pose[name] or {})
+		if rootPre and name == "Root" then
+			t = rootPre * t
+		end
 		cfs[p1] = parent * CFrame.new(a0) * t * CFrame.new(-a1)
 		joints[name] = parent * a0
 	end
@@ -121,6 +126,11 @@ function RigFK.fk(
 		rig[name] = { cf = cf, size = def.sizes[name] }
 	end
 	return rig, joints
+end
+
+-- T-109 part 2: the Root joint's C0 (the HumanoidRootPart's rig attachment) on `rigName` (default Classic).
+function RigFK.rootC0(rigName: RigName?): CFrame
+	return CFrame.new(RIGS[rigName or "Classic"].joints[1][4])
 end
 
 return RigFK

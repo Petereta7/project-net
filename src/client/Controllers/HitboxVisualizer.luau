@@ -152,14 +152,15 @@ local function aliveRoot(character: Model?): (Humanoid?, BasePart?)
 end
 
 -- Placement (part CFrame, part size) of `kind` for a root part, from the shared TouchMath functions.
-local function geometry(kind: HitboxKind, root: BasePart, hitboxMult: number): (CFrame, Vector3)
+-- T-109 part 2: `lean` = the block lean side (-1 / 0 / 1): the Block box is drawn rolled, as the hit test uses it.
+local function geometry(kind: HitboxKind, root: BasePart, hitboxMult: number, lean: number): (CFrame, Vector3)
 	if kind == "Receive" then
 		return TouchMath.receiveBox(root.CFrame, hitboxMult)
 	elseif kind == "Spike" then
 		local centre, radius = TouchMath.spikeHand(root.CFrame, hitboxMult)
 		return CFrame.new(centre), Vector3.one * (2 * radius)
 	elseif kind == "Block" then
-		return TouchMath.blockBox(root.CFrame, hitboxMult)
+		return TouchMath.blockBox(root.CFrame, hitboxMult, lean)
 	elseif kind == "Dive" then
 		return TouchMath.diveBox(root.CFrame, hitboxMult)
 	elseif kind == "Serve" then
@@ -177,7 +178,8 @@ local function inside(
 	ballPos: Vector3,
 	root: BasePart,
 	hitboxMult: number,
-	isLocal: boolean
+	isLocal: boolean,
+	lean: number
 ): boolean
 	local from = (if isLocal then BallRenderer:GetRelativeMoveStart(root.Position) else nil)
 		or BallRenderer:GetPreviousBallPosition()
@@ -187,7 +189,7 @@ local function inside(
 	elseif kind == "Spike" then
 		return TouchMath.spikeSweepHit(from, ballPos, root.CFrame, hitboxMult, 0)
 	elseif kind == "Block" then
-		return TouchMath.blockSweepHit(from, ballPos, root.CFrame, hitboxMult, 0)
+		return TouchMath.blockSweepHit(from, ballPos, root.CFrame, hitboxMult, 0, lean)
 	elseif kind == "Dive" then
 		return TouchMath.diveSweepHit(from, ballPos, root.CFrame, hitboxMult, 0)
 	elseif kind == "Serve" then
@@ -288,14 +290,16 @@ local function render()
 		local hitboxMult = if owner == player and Zone.activeAt(localZoneUntil, GameClock.now())
 			then Config.Zone.HitboxMultiplier
 			else 1
+		-- T-109 part 2: the local player's held block lean (others' lean isn't replicated to this client yet: upright).
+		local lean = if owner == player then (ActionController:GetBlockLean()) else 0
 		for _, def in KINDS do
 			local v = set[def.kind]
-			local cframe, size = geometry(def.kind, root, hitboxMult)
+			local cframe, size = geometry(def.kind, root, hitboxMult, lean)
 			if v.part.Size ~= size then
 				v.part.Size = size
 			end
 			v.part.CFrame = cframe
-			if ballPos and inside(def.kind, ballPos, root, hitboxMult, owner == player) then
+			if ballPos and inside(def.kind, ballPos, root, hitboxMult, owner == player, lean) then
 				style(v, INSIDE_COLOR, INSIDE_TRANSPARENCY)
 			elseif def.kind == "Receive" and owner == player and ActionController:IsReceiveArmed() then
 				local wave = 0.5 + 0.5 * math.sin(os.clock() * PULSE_HZ * 2 * math.pi)

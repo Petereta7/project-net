@@ -41,6 +41,13 @@
 -- controllers that read UserInputService themselves (camera turns / zoom, Stillpoint click, replay keys, menus) check
 -- InputController:IsInputLocked(). InputInject still works. Unlock restores everything; the lock is module state, so
 -- a new Play always starts unlocked.
+--
+-- T-109 part 2 block lean: the A / D keys (and the Left / Right arrows, PlayerModule's other strafe keys) are also tracked
+-- as "side" holds, no new binding: InputController:IsSideHeld("A" | "D"). ActionController leans the block toward the
+-- held side (TouchMath.blockLeanTrack). Movement itself stays with PlayerModule (the glide = the normal air control).
+-- Same gates as the actions (InputGate: the lock, chat focus); released with everything else (focus loss, the lock).
+-- Harness (Studio, with the lock on): InputInject:Fire("SideA" | "SideD", isDown) holds a side as if A / D were held
+-- (the glide still comes from Humanoid:Move, as for every injected movement).
 
 local ContextActionService = game:GetService("ContextActionService")
 local Players = game:GetService("Players")
@@ -89,6 +96,15 @@ local held: { [Action]: { [Actions.Binding]: true } } = {}
 local FREEZE_ALLOWED: { [string]: boolean } =
 	{ Menu = true, FreeMouse = true, TuneMenu = true, ShiftLock = true, Replay = true, HeatMap = true }
 local deferredRelease: { Action } = {}
+-- T-109 part 2: the strafe keys as lean sides, and the inputs holding each side (a KeyCode, or DEBUG_BINDING = injected).
+local SIDE_KEYS: { [Enum.KeyCode]: "A" | "D" } = {
+	[Enum.KeyCode.A] = "A",
+	[Enum.KeyCode.Left] = "A",
+	[Enum.KeyCode.D] = "D",
+	[Enum.KeyCode.Right] = "D",
+}
+local INJECT_SIDES: { [string]: "A" | "D" } = { SideA = "A", SideD = "D" }
+local sideHeld: { [string]: { [Actions.Binding]: true } } = { A = {}, D = {} }
 
 local function bind(action: Action, binding: Actions.Binding)
 	local map: { [any]: { Action } } = if typeof(binding) == "EnumItem"
@@ -157,6 +173,13 @@ local function releaseAll(realOnly: boolean?)
 		for binding in set do
 			if binding ~= MENU_BINDING and not (realOnly and (binding :: any) == DEBUG_BINDING) then
 				setHeld(action :: Action, binding, false)
+			end
+		end
+	end
+	for _, set in sideHeld do -- T-109 part 2: the lean sides too
+		for binding in set do
+			if not (realOnly and (binding :: any) == DEBUG_BINDING) then
+				set[binding] = nil
 			end
 		end
 	end
@@ -346,6 +369,11 @@ function InputController:SetMenuOpen(open: boolean, owner: string?)
 	setHeld("FreeMouse", MENU_BINDING, open)
 end
 
+-- T-109 part 2: is the lean side "A" (A / Left) or "D" (D / Right) held (real key or injected)?
+function InputController:IsSideHeld(side: "A" | "D"): boolean
+	return next(sideHeld[side]) ~= nil
+end
+
 function InputController:IsMenuOpen(): boolean
 	return menuOpen
 end
@@ -429,6 +457,12 @@ function InputController:Start()
 			end
 			return
 		end
+		local side = if input.UserInputType == Enum.UserInputType.Keyboard
+			then SIDE_KEYS[input.KeyCode]
+			else nil
+		if side then
+			sideHeld[side][input.KeyCode] = true -- T-109 part 2
+		end
 		local binding, actions = inputOf(input)
 		if binding and actions then
 			for _, action: Action in actions :: { Action } do
@@ -439,6 +473,12 @@ function InputController:Start()
 	UserInputService.InputEnded:Connect(function(input: InputObject, gameProcessed: boolean)
 		if not InputGate.passes(inputLocked, "real", false, gameProcessed, false) then
 			return -- T-107: real holds were released at the lock
+		end
+		local side = if input.UserInputType == Enum.UserInputType.Keyboard
+			then SIDE_KEYS[input.KeyCode]
+			else nil
+		if side then
+			sideHeld[side][input.KeyCode] = nil -- T-109 part 2
 		end
 		local binding, actions = inputOf(input)
 		if binding and actions then
@@ -472,6 +512,15 @@ function InputController:Start()
 		local inject = Instance.new("BindableEvent")
 		inject.Name = "InputInject"
 		inject.Event:Connect(function(action: unknown, isDown: unknown)
+			local side = if type(action) == "string" then INJECT_SIDES[action] else nil
+			if side and type(isDown) == "boolean" then
+				if isDown then -- T-109 part 2: a held A / D
+					sideHeld[side][DEBUG_BINDING] = true
+				else
+					sideHeld[side][DEBUG_BINDING] = nil
+				end
+				return
+			end
 			if type(action) ~= "string" or held[action :: Action] == nil or type(isDown) ~= "boolean" then
 				warn("InputInject(action: Action, isDown: boolean)")
 				return

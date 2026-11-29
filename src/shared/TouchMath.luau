@@ -359,6 +359,50 @@ function TouchMath.blockLeanAt(events: { LeanKeyEvent }, t: number, airborne: bo
 	return TouchMath.blockLeanSide(held.A, held.D, airborne)
 end
 
+-- T-109 part 2: the client's lean state: `side` (-1 / 0 / 1) and `at` = the game time the side began (nil while upright).
+export type LeanState = { side: number, at: number? }
+
+-- T-109 part 2: one frame of the client's lean tracking (ActionController, polled every frame, so the side switches on
+-- the press / release frame). `blocking` = block held and airborne. A new non-zero side starts at `frameStart` (the
+-- game time of the previous frame = the start of this frame's hit sweep), so a ball that enters the leaned box anywhere
+-- in the press frame has a contact time >= `at` and the server (blockLeanAtContact) judges it leaned too. Unchanged
+-- side -> the same table back.
+function TouchMath.blockLeanTrack(
+	state: LeanState,
+	aHeld: boolean,
+	dHeld: boolean,
+	blocking: boolean,
+	frameStart: number
+): LeanState
+	local side = TouchMath.blockLeanSide(aHeld, dHeld, blocking)
+	if side == state.side then
+		return state
+	end
+	return { side = side, at = if side ~= 0 then frameStart else nil }
+end
+
+-- T-109 part 2: the whole-body lean as a rotation in the root's own frame (root.CFrame * this = the leaned root): a roll
+-- about the root's facing axis (-Z) by lean x Block.LeanAngle, toward the held side, so the leaned root's up vector is
+-- exactly the leaned block box's up (blockBox). Upright (0 / nil) = identity. BodyAnimator applies it on the Root joint
+-- (pivot = the root position), so the arms stay where they are relative to the torso.
+function TouchMath.blockLeanRoll(lean: number?): CFrame
+	if lean == nil or lean == 0 then
+		return CFrame.identity
+	end
+	return CFrame.Angles(0, 0, -math.rad(Tune.get("Block.LeanAngle")) * lean)
+end
+
+-- T-109 part 2: the lean as a pre-multiplier of the Root joint's Transform, for a joint whose C0 (the root part's rig
+-- attachment) is `c0`. Part1 = Part0 x C0 x Transform x C1^-1, so Part0 x R x C0 x T x C1^-1 = Part0 x C0 x
+-- (C0^-1 x R x C0) x T x C1^-1: the whole body rolls about the facing axis through the root position, every other joint
+-- untouched. Nil when upright. BodyAnimator writes Transform' = this x Transform; tests/RigFK does the same.
+function TouchMath.blockLeanRootPre(c0: CFrame, lean: number?): CFrame?
+	if lean == nil or lean == 0 then
+		return nil
+	end
+	return c0:Inverse() * TouchMath.blockLeanRoll(lean) * c0
+end
+
 -- T-109: the untrusted `lean` / `leanAt` fields of a Block request. Returns (ok, lean, leanAt): `lean` absent -> (true,
 -- 0, nil) = upright (bots, old clients); -1 / 0 / 1 exactly -> that side; anything else (NaN, 2, 0.5, "x") -> (false)
 -- = drop. `leanAt` (game time the held side began, from the press / release times): absent or finite; a non-zero

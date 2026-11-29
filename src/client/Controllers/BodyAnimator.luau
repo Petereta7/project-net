@@ -88,7 +88,9 @@ local WRITE_EPSILON = 1e-3 -- CFrame.FuzzyEq tolerance: "the joint still holds w
 local SERVE_HOLD_ATTRIBUTE: AnimSource.AttrName = "NetServeHold" -- T-070: set by ServeService while the character holds the serve ball
 
 type Pose = PoseMath.Pose
-type Layer = { pose: Pose, w: number, add: Pose? } -- add: applied on top of the result (Transform x add), e.g. sprint lean
+-- add: applied on top of the result (Transform x add), e.g. sprint lean. rootPre (T-109 part 2): the Root joint's
+-- Transform is pre-multiplied by it (the whole-body block lean, leanRootPre), after every other layer.
+type Layer = { pose: Pose, w: number, add: Pose?, rootPre: CFrame? }
 type OneShotDef = {
 	Duration: number,
 	Easing: string?,
@@ -717,6 +719,25 @@ function sampleOneShot(shot: OneShot, hold: Layer, now: number): Layer?
 	return { pose = pose, w = w }
 end
 
+-- T-109 part 2: the whole-body block lean on the Root joint (TouchMath.blockLeanRootPre: a roll about the facing axis,
+-- pivot = the root position; the arms, legs and spine keep their poses relative to the torso). Nil when upright.
+-- The joint's parent-side frame: a Motor6D's C0, or an AnimationConstraint's Attachment0 (the HumanoidRootPart's
+-- RootRigAttachment; the normalized avatar's joints are AnimationConstraints: Attachment1 = Attachment0 x Transform).
+local function leanRootPre(st: CharState, side: number): CFrame?
+	local joint = st.joints.Root
+	if side == 0 or typeof(joint) ~= "Instance" then
+		return nil
+	end
+	local c0: CFrame? = nil
+	if joint:IsA("Motor6D") then
+		c0 = joint.C0
+	elseif joint:IsA("AnimationConstraint") then
+		local att = joint.Attachment0
+		c0 = if att then att.CFrame else nil
+	end
+	return if c0 then TouchMath.blockLeanRootPre(c0, side) else nil
+end
+
 -- R-024 Studio trace: when `trace` is given, each joint's PoseMath.transformBase mode is stored in it.
 local function writeJoints(st: CharState, layer: Layer, trace: { [string]: string }?)
 	for _, name in PoseMath.Joints do
@@ -735,7 +756,8 @@ local function writeJoints(st: CharState, layer: Layer, trace: { [string]: strin
 			trace[name] = mode
 		end
 		local addJ = if layer.add then layer.add[name] else nil
-		if layer.w <= 0 and not addJ then
+		local preJ = if name == "Root" then layer.rootPre else nil
+		if layer.w <= 0 and not addJ and not preJ then
 			if written then
 				if mode == "identity" then
 					joint.Transform = CFrame.identity
@@ -750,6 +772,9 @@ local function writeJoints(st: CharState, layer: Layer, trace: { [string]: strin
 			else base
 		if addJ then
 			final *= PoseMath.toCFrame(name, addJ)
+		end
+		if preJ then
+			final = preJ * final
 		end
 		joint.Transform = final
 		st.written[name] = final
@@ -1113,7 +1138,9 @@ local function stepCharacter(st: CharState, isLocal: boolean, now: number, dt: n
 	local trace: { [string]: string }? = if isStudio and studioAttr(st, "NetAnimTrace") == true
 		then {}
 		else nil
-	writeJoints(st, { pose = pose, w = out.w, add = lean }, trace)
+	-- T-109 part 2: the local player's held block lean rolls the whole body (remote leans aren't replicated yet).
+	local leanSide = if isLocal then (ActionController:GetBlockLean()) else 0
+	writeJoints(st, { pose = pose, w = out.w, add = lean, rootPre = leanRootPre(st, leanSide) }, trace)
 	if trace then
 		local parts = {}
 		for _, joint in LEG_JOINTS do

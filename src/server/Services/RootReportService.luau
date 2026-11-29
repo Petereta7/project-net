@@ -178,6 +178,8 @@ function RootReportService:Start()
 			local state = states[player]
 			if op == "rootAt" then
 				return RootReportService:RootAt(player, t or GameClock.now())
+			elseif op == "leanAt" then -- T-109 part 2: the reported block lean side at t (nil = none / stale)
+				return RootReportService:LeanAt(player, t or GameClock.now())
 			elseif op == "stats" then
 				return {
 					received = received[player] or 0,

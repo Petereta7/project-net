@@ -118,6 +118,10 @@ function RootReportController:Init()
 end
 
 function RootReportController:Start()
+	-- T-109 part 2: the held block lean side (the same side the Block request sends).
+	RootReportController:SetLeanSource(function(): number
+		return (ActionController:GetBlockLean())
+	end)
 	player.CharacterAdded:Connect(watch)
 	if player.Character then
 		task.spawn(watch, player.Character)

@@ -165,6 +165,9 @@ local techniqueRemote: RemoteEvent -- T-067
 local wasHitter = false -- T-067: we started the running Stillpoint freeze
 -- T-023 block: the ball is inside the box since the last entry (fire once per entry).
 local blockLatched = false
+-- T-109 part 2: the held block lean (TouchMath.blockLeanTrack, every frame) and the previous frame's game time.
+local blockLean: TouchMath.LeanState = { side = 0 }
+local lastGameNow: number? = nil
 -- T-024 dive: server-time start of the local dive (nil = none yet), its direction, and whether it already fired.
 local diveAt: number? = nil
 local diveDir = Vector3.xAxis
@@ -554,6 +557,10 @@ local function fireBlock(root: BasePart, clientTime: number)
 		charge = 1,
 		clientTime = clientTime,
 		root = root.CFrame,
+		-- T-109 part 2: the held side and when it began (never after the contact: a side pressed on this frame covers
+		-- this frame's whole sweep, see blockLeanTrack). Upright = lean 0, no leanAt.
+		lean = blockLean.side,
+		leanAt = if blockLean.at then math.min(blockLean.at, clientTime) else nil,
 	}
 	requestRemote:FireServer(payload)
 	ActionController.PoseEvent:Fire("BlockPress") -- T-045 §10.6 contact press
@@ -589,7 +596,7 @@ local function stepBlock()
 		return
 	end
 	local from = BallRenderer:GetRelativeMoveStart(root.Position) or ballPos -- R-046: body-relative
-	local fraction = TouchMath.blockSweepFraction(from, ballPos, root.CFrame, hitboxMult(), 0)
+	local fraction = TouchMath.blockSweepFraction(from, ballPos, root.CFrame, hitboxMult(), 0, blockLean.side)
 	if not fraction then
 		blockLatched = false
 		return
@@ -831,11 +838,22 @@ local function stepBuffers()
 	local t = GameClock.localNow()
 	local frameStart = lastStepClock
 	lastStepClock = t
+	local gameNow = GameClock.now()
+	local gameFrameStart = lastGameNow or gameNow
+	lastGameNow = gameNow
 	if GameClock.isFrozen() then
 		return -- T-067: nothing is armed / fired / auto-sent during a Stillpoint freeze (the clock stands still too)
 	end
 	-- T-072: landing bookkeeping (R-029), landing cancel, dive-end resume, held-LMB receive charge.
 	applyEffects(InputLogic.step(st, env()))
+	-- T-109 part 2: the lean side this frame (A / D held while the block is held in the air), before the block sweep.
+	blockLean = TouchMath.blockLeanTrack(
+		blockLean,
+		InputController:IsSideHeld("A"),
+		InputController:IsSideHeld("D"),
+		st.blockHeld and airborne(),
+		gameFrameStart
+	)
 	trackInside(t)
 	local r = armedReceive
 	if r then
@@ -917,6 +935,12 @@ end
 function ActionController:IsBlockActive(): boolean
 	local _, root = getHumanoid()
 	return blockActiveNow(root)
+end
+
+-- T-109 part 2: the held block lean side (-1 = A, 0 = upright, +1 = D), as the Block request and RootReport send it,
+-- and the game time it began (nil while upright). BodyAnimator rolls the body by it; the visualizer rolls the box.
+function ActionController:GetBlockLean(): (number, number?)
+	return blockLean.side, blockLean.at
 end
 
 -- T-024: CharacterController started a dive at server time `at` along horizontal `dir`: drop every charge / armed
@@ -1070,6 +1094,7 @@ function ActionController:Start()
 		armedSpike = nil
 		armedServe = nil
 		blockLatched = false
+		blockLean = { side = 0 }
 		diveAt = nil
 	end)
 end
