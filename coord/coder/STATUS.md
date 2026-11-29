@@ -10399,7 +10399,7 @@ slightly early, and gameplay doesn't change.
 - **Not done:** `tests/ShardTimes` isn't refreshed for the 3 new slow rows; each is costed at the table's median, about 3–5 s.
 - Studio: none (offline sim only). Claim released.
 - **Next for C:** T-108 part 3b, drills: the library v1 builder (`tests/Drills.luau`), `tools/drill.luau` and the realism guard rows.
-### R-097 — FIXED @ d79bb75 (f9ac626 before the rebase onto C's T-108 part 3a and A's R-098; check_all re-run on the rebased tree; the near-net gate is the ball centre on our side; default hash **82a4e09a unchanged**) (Coder B)
+### R-097 — FIXED @ ff1523f (d79bb75 before a coordination-only rebase, same tree under src / tests; f9ac626 before the rebase onto C's T-108 part 3a and A's R-098; check_all re-run on the rebased tree; the near-net gate is the ball centre on our side; default hash **82a4e09a unchanged**) (Coder B)
 - **Fix 1:** `BotTeam.netPlayable(p, side)` = `p.X * side > BotTeam.NET_PLAY_EPS` (new constant 0.05, not a TUNE; comment cites
   R-097 and BallSim.plan's centre-based net). `BotBrain.netPlayable` still forwards to it, so `receiveIntercept` and `missAudit` share one
   rule. The root rule is unchanged (`netClampRoot` / `NET_CLEAR` 0.6 / the driver's `NET_MARGIN` 0.3).
