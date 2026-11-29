@@ -9945,7 +9945,7 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
 - **Still owed from part 2b (next Studio session, lane A):** the gameplay rows: a real touch at the new edge hits and just outside
   misses (Box and Sphere), a Bots6 block with a changed size, and a non-creator's request refused.
 
-### R-094 — FIXED @ a17f47a (c2b1c5d before the rebase onto A's R-096; check_all re-run on the rebased tree) (Coder B)
+### R-094 — FIXED @ 33da1d3 (c2b1c5d before the rebases onto A's R-096 + a claim line; check_all re-run on the rebased tree) (Coder B)
 - **One rule, `BotTeam.netPlayable(p, side)`:** a ball a bot may play is on our side and clear of the net plane by its radius
   (`p.X * side > Ball.Diameter / 2` = 0.75). `BotBrain.netPlayable` forwards to it (BotTeam can't require BotBrain).
 - **Planner (`BotBrain.receiveIntercept`):** the ball gate `p.X * side >= 1` → `netPlayable`; the root gate `root.X * side >= 1` →
