@@ -91,7 +91,8 @@ return function(test)
 		"lead touches: the pass reaches the setter's target at set height; pin drills use the pin rotations",
 		function()
 			for index = 1, 12 do
-				local spec = Drills.build("pinLine", 3, index)
+				-- (the *Cell drills keep the constructed lead pass; the guarded drills are served, the row below)
+				local spec = Drills.build("pinLineCell", 3, index)
 				local lead = spec.start.lead[1]
 				expect.equal(lead.kind, "Receive", "a pass")
 				expect.truthy(
@@ -273,7 +274,7 @@ return function(test)
 	)
 
 	test("MatchSim.drill refuses a bad start", function()
-		local spec = Drills.build("pinLine", 1, 1)
+		local spec = Drills.build("pinLineCell", 1, 1)
 		local function try(mod: (s: MatchSim.DrillStart) -> ()): boolean
 			local sim = MatchSim.new({ fps = 60, teamSize = 6, seed = 1, crn = true })
 			local s = table.clone(spec.start)
@@ -289,7 +290,116 @@ return function(test)
 		expect.truthy(not try(function(s)
 			s.rotation = { A = 7, B = 1 }
 		end), "rotation 7")
+		expect.truthy(not try(function(s)
+			s.serve = true -- a served start with a lead touch
+		end), "served + a lead")
+		expect.truthy(
+			try(function(s)
+				s.serve, s.lead = true, {}
+			end),
+			"served, no lead: fine"
+		)
 	end)
+
+	test(
+		"A-090 item 2: the guarded drills start from a real serve by the defending team; the pass decides void",
+		function()
+			for _, name in Drills.GUARDED do
+				for _, team in { "A", "B" } do
+					local spec = Drills.build(name, 4, 1, team)
+					expect.truthy(spec.served, `{name} served`)
+					expect.truthy(spec.start.serve, `{name} start.serve`)
+					expect.equal(#spec.start.lead, 0, `{name} no lead`)
+					expect.equal(spec.start.place, nil, `{name} nobody placed`)
+					expect.equal(spec.start.serving, if team == "A" then "B" else "A", "the defence serves")
+					local rot = (spec.start.rotation :: any)[team]
+					expect.truthy(table.find(Drills.PIN_ROTATIONS, rot) ~= nil, `{name} pin rotation {rot}`)
+				end
+			end
+			for _, name in Drills.LIBRARY do
+				if not table.find(Drills.GUARDED, name) then
+					expect.truthy(not Drills.build(name, 4, 1).served, `{name} not served`)
+				end
+			end
+			-- Drills.locate (pure): a served stream's play starts after the attacking team's first touch, with its quality
+			local s = BotTeam.setterTarget(-1)
+			local g, k = BallSim.feelFor("Receive")
+			local from = Vector3.new(-40, 5.6, 10)
+			local good = BallSim.solveLaunch(from, Vector3.new(s.X, 6, s.Z), 1.3, g, k)
+			local bad = BallSim.solveLaunch(from, Vector3.new(s.X - 10, 6, s.Z), 1.3, g, k)
+			local serve = touch("B", "Serve", { serve = true })
+			local function pass(v0: Vector3)
+				return touch(
+					"A",
+					"Receive",
+					{ contact = { from.X, from.Y, from.Z }, v0 = { v0.X, v0.Y, v0.Z } }
+				)
+			end
+			local rally = { ev = "rally", serving = "B" }
+			local f, q, why = Drills.locate({ rally, serve, pass(good), touch("A", "Set") }, "A", 0, true)
+			expect.equal(f, 4, "from after the pass")
+			expect.truthy(q and q >= Drills.PASS_MIN, "a good pass")
+			expect.equal(why, nil, "not void")
+			f, q = Drills.locate({ rally, serve, pass(bad) }, "A", 0, true)
+			expect.truthy(f == 4 and q and q < Drills.PASS_MIN, "a bad pass is located (Drills.run voids it)")
+			f, q, why = Drills.locate({ rally, serve, point("B") }, "A", 0, true)
+			expect.equal(why, "no pass", "an ace")
+			f, q, why = Drills.locate({ rally, serve }, "A", 0, true)
+			expect.truthy(f == nil and why == nil, "undecided")
+			-- a lead drill: after the last lead touch
+			f = Drills.locate({ rally, touch("A", "Receive"), touch("A", "Set") }, "A", 1, false)
+			expect.equal(f, 3, "lead drill from")
+			expect.equal(Drills.median({ 3, 1, 2 }), 2, "median odd")
+			expect.equal(Drills.median({ 4, 1, 3, 2 }), 2.5, "median even")
+			expect.equal(Drills.median({}), nil, "median empty")
+		end
+	)
+
+	test(
+		"A-090 item 2: served drills play the serve, void a pass under PASS_MIN, sample the defence at contact",
+		function()
+			local played, voidPass = 0, 0
+			for index = 1, 6 do
+				local spec = Drills.build("pinLine", 9, index)
+				local r = Drills.run(spec)
+				local MatchLog = require("../src/shared/MatchLog")
+				local firstTouch: any = nil
+				for _, l in r.events do
+					local e = MatchLog.decode(l)
+					if e.ev == "touch" then
+						firstTouch = e
+						break
+					end
+				end
+				expect.truthy(firstTouch and firstTouch.serve and firstTouch.team == "B", "B served first")
+				if r.voidWhy == "pass" then
+					voidPass += 1
+					expect.truthy((r.pass :: number) < Drills.PASS_MIN, "void pass under PASS_MIN")
+					expect.equal(r.outcome, "void", "void")
+				elseif r.outcome ~= "void" then
+					played += 1
+					expect.truthy((r.pass :: number) >= Drills.PASS_MIN, "a played drill had a good pass")
+					local d = r.defence :: { number }
+					expect.equal(#d, 6, "six defenders sampled at the contact")
+					for _, x in d do
+						expect.truthy(x >= 0 and x < 80, `distance {x}`)
+					end
+				end
+				if index == 1 then
+					expect.equal(Drills.run(spec).hash, r.hash, "a served drill replays its hash")
+				end
+			end
+			expect.truthy(played >= 4, `{played} / 6 played`)
+			-- forcing a bad pass: PASS_MIN above every pass voids them all, and stops at the pass
+			local keep = Drills.PASS_MIN;
+			(Drills :: any).PASS_MIN = 1.01
+			local r = Drills.run(Drills.build("pinLine", 9, 1));
+			(Drills :: any).PASS_MIN = keep
+			expect.equal(r.voidWhy, "pass", "PASS_MIN 1.01 voids")
+			expect.equal(r.winner, nil, "stopped at the pass, before the point")
+		end,
+		{ slow = true }
+	)
 
 	test(
 		"every library drill plays clean; a forced attack lands in its class; a run replays its hash",

@@ -13,6 +13,11 @@
 --               first of its own BotBrain.targets ranking whose path Drills.shotOf calls pinLine (the same covered-path
 --               skip). No open line cell = classDenied: the hitter keeps its own aim and the drill plays on and scores
 --               (the defence took the line away; voiding it would drop exactly the runs it defended well).
+--               A-090 item 2: the guarded drills (pinLine / pinCross / deepCorner) start from a REAL SERVE: no lead
+--               pass; the defending team serves with the normal serve model (MatchSim.drill's start.serve) and the
+--               attacking team's bots receive it themselves, so the defence's positions at the attack come from the
+--               game's own rally flow (server deep and walking in, front row leaving its serve spots). A pass under
+--               PASS_MIN (or an ace / serve error) = void, stopped there.
 --   pinCross    the same, the cross-court class (the angle)
 --   tip         a feint forced over the block toward the line side (a fixed target)
 --   receive     a serve forced into one of the receiving team's 6 zones, float or jump (Spec.serve / Spec.zone)
@@ -103,6 +108,7 @@ local JUMP_CONTACT_Y = 16
 local JUMP_INSIDE = 8 -- studs inside the baseline at a jump serve's contact
 local JUMP_POWERS = { 1, 0.85, 0.7, 0.55, 0.45 }
 Drills.PASS_SCALE = 20 -- studs off the setter's target at which a pass's quality reaches 0
+Drills.PASS_MIN = 0.85 -- A-090: a good pass (the realism filter's, and a served drill's void line)
 
 export type Spec = {
 	name: string,
@@ -113,6 +119,7 @@ export type Spec = {
 	shot: string?, -- attack drills: the shot class the forced attack is built to be (Drills.shotOf)
 	serve: string?, -- receive drills: "float" / "jump"
 	zone: number?, -- receive drills: 1..6
+	served: boolean?, -- A-090 item 2: the start is a real serve by the defending team (start.serve), not a lead pass
 }
 
 export type Result = {
@@ -126,6 +133,9 @@ export type Result = {
 	hash: string, -- MatchLog.hash of the drill's event stream (the determinism rows)
 	events: { string },
 	stats: MatchSim.Stats, -- the sim's counters (T-108 part 4's disqualify rules read reject_* / missReachable)
+	pass: number?, -- served drills: the attacking team's first touch (the pass) quality, Drills.passQuality
+	voidWhy: string?, -- served drills: "pass" (< PASS_MIN), "no pass" (ace / serve error / no receive); nil otherwise
+	defence: { number }?, -- the defenders' flat studs to their base at the attack's contact (Drills.watchDefence)
 }
 
 local function other(team: string): string
@@ -265,14 +275,34 @@ export type AttackParams = {
 	shot: string?,
 	rotation: number?, -- the attacking team's (lineup slot in position 1; default 1)
 	defRotation: number?, -- the defending team's (default 1)
+	served: boolean?, -- A-090 item 2: the defending team serves (the normal serve model) instead of a lead pass
 	r: BotBrain.Rng,
 }
 
 -- An attack drill: a pass to the setter (the bots set it themselves), the team's first attack forced at
--- targetFor(contact).
+-- targetFor(contact). `served`: no constructed pass; the defending team serves and the attacking team's bots receive
+-- it themselves (Drills.run voids a pass under PASS_MIN).
 function Drills.attack(p: AttackParams): Spec
 	local team = p.attacking
 	local rot = p.rotation or 1
+	if p.served then
+		return {
+			name = p.name,
+			seed = p.seed,
+			index = p.index,
+			attacking = team,
+			shot = p.shot,
+			served = true,
+			start = {
+				key = Drills.key(p.name, p.index),
+				serving = other(team),
+				rotation = rotations(team, rot, p.defRotation or 1),
+				lead = {},
+				serve = true,
+				attack = { team = team, targetFor = p.targetFor, feint = p.feint },
+			},
+		}
+	end
 	local place, lead = passLead(p.r, team, rot, setterBall(p.r, team, 1.5))
 	return {
 		name = p.name,
@@ -429,6 +459,7 @@ function Drills.build(name: string, seed: number, index: number, attacking: stri
 		shot = shot,
 		rotation = rot,
 		defRotation = defRot,
+		served = classForced, -- A-090 item 2: the guarded drills start from a real serve
 		r = r,
 	})
 	if classForced then
@@ -645,7 +676,82 @@ local function decodeFrom(sim: MatchSim.Sim, evs: { any })
 	end
 end
 
--- Plays `spec` on a fresh 6v6 sim (CRN on, recording) and classifies it.
+-- A-090 item 2: the defenders' positions at an attack's contact. Hooks sim.onEvent (keeping any earlier hook): at
+-- every accepted non-serve Spike / Feint, the flat studs from each bot of the other team to its base (the perimeter
+-- defence spot of its court position, BotTeam.defenceSpot) at that instant. Returns event index -> distances (filled as
+-- the sim plays). The same reader on both sides of the realism guard: full matches and drills.
+function Drills.watchDefence(sim: MatchSim.Sim): { [number]: { number } }
+	local samples: { [number]: { number } } = {}
+	local s = sim :: any
+	local prev = s.onEvent
+	s.onEvent = function(line: string, index: number)
+		if prev then
+			prev(line, index)
+		end
+		if not string.find(line, "touch", 1, true) then
+			return
+		end
+		local e = MatchLog.decode(line)
+		if e.ev ~= "touch" or not e.accepted or e.serve or not isAttack(e.kind) then
+			return
+		end
+		local out = {}
+		for _, o in s.bots do
+			if o.team ~= e.team then
+				local base = BotTeam.defenceSpot(
+					o.side,
+					BotTeam.courtPosition(o.slot, s.serverIdx[o.team], s.opts.teamSize)
+				)
+				table.insert(out, Vector3.new(o.pos.X - base.X, 0, o.pos.Z - base.Z).Magnitude)
+			end
+		end
+		samples[index] = out
+	end
+	return samples
+end
+
+-- The median of a list (nil when empty).
+function Drills.median(list: { number }): number?
+	if #list == 0 then
+		return nil
+	end
+	local c = table.clone(list)
+	table.sort(c)
+	local m = (#c + 1) / 2
+	return (c[math.floor(m)] + c[math.ceil(m)]) / 2
+end
+
+-- Where a drill's play starts and how far it is (pure, on decoded events `evs` so far):
+--   a lead drill: the first event after the last lead touch (nil while the leads aren't all in);
+--   a served drill: the first event after the attacking team's first accepted touch (the pass), with its quality;
+--   voidWhy "no pass" = the point ended before the attacking team touched the ball (an ace / a serve error).
+-- Returns (from?, pass?, voidWhy?).
+function Drills.locate(
+	evs: { any },
+	attacking: string,
+	leads: number,
+	served: boolean
+): (number?, number?, string?)
+	local n = 0
+	for i, e in evs do
+		if served then
+			if e.ev == "point" then
+				return nil, nil, "no pass"
+			elseif e.ev == "touch" and e.accepted and e.team == attacking then
+				return i + 1, Drills.passQuality(vec(e.contact), vec(e.v0), e.kind, attacking), nil
+			end
+		elseif e.ev == "touch" then
+			n += 1
+			if n == leads then
+				return i + 1, nil, nil
+			end
+		end
+	end
+	return nil, nil, nil
+end
+
+-- Plays `spec` on a fresh 6v6 sim (CRN on, recording) and classifies it. A served drill (spec.served) is void when
+-- its pass is under PASS_MIN (stopped there: the tuner doesn't pay for the rest) or the serve never gets a pass.
 function Drills.run(spec: Spec, o: RunOptions?): Result
 	local opts = o or {}
 	local sim = MatchSim.new({
@@ -659,68 +765,61 @@ function Drills.run(spec: Spec, o: RunOptions?): Result
 		gridPhase = opts.gridPhase,
 		stillpointChance = opts.stillpointChance or 0,
 	})
+	local defence = Drills.watchDefence(sim)
 	local evs: { any } = {}
-	local from = 0
+	local from: number? = nil
+	local pass: number? = nil
+	local voidWhy: string? = nil
 	local attacking = spec.attacking
 	local isReceive = spec.name == "receive"
+	local served = spec.served == true
 	local outcome: string? = nil
 	local quality: number? = nil
+	-- the outcome so far (nil = undecided); true when the drill is decided (incl. a void)
+	local function classify(): boolean
+		if from == nil then
+			from, pass, voidWhy = Drills.locate(evs, attacking, #spec.start.lead, served)
+			if voidWhy then
+				return true
+			end
+			if from == nil then
+				return false
+			end
+			if served and (pass :: number) < Drills.PASS_MIN then
+				voidWhy = "pass"
+				return true
+			end
+		end
+		if isReceive then
+			outcome, quality = Drills.receiveOutcome(evs, from :: number, attacking)
+		else
+			outcome = Drills.attackOutcome(evs, from :: number, attacking, nil)
+		end
+		return outcome ~= nil
+	end
 	-- a copy: the sim marks the forced set / attack used (a spec can be run again)
 	local start: MatchSim.DrillStart = table.clone(spec.start)
 	start.set = if spec.start.set then table.clone(spec.start.set) else nil
 	start.attack = if spec.start.attack then table.clone(spec.start.attack) else nil
 	start.stop = function(s: MatchSim.Sim): boolean
 		decodeFrom(s, evs)
-		if from == 0 then
-			-- the first event after the lead touches (the rally event and the leads come first)
-			local n = 0
-			for i, e in evs do
-				if e.ev == "touch" then
-					n += 1
-					if n == #spec.start.lead then
-						from = i + 1
-						break
-					end
-				end
-			end
-			if from == 0 then
-				return false
-			end
-		end
-		if isReceive then
-			outcome, quality = Drills.receiveOutcome(evs, from, attacking)
-		else
-			outcome = Drills.attackOutcome(evs, from, attacking, nil)
-		end
-		return outcome ~= nil
+		return classify()
 	end
 	local winner = MatchSim.drill(sim, start)
 	decodeFrom(sim, evs)
-	if outcome == nil then
-		-- the point ended inside the frame: classify the whole stream after the leads
-		local n, f = 0, #evs + 1
-		for i, e in evs do
-			if e.ev == "touch" then
-				n += 1
-				if n == #spec.start.lead then
-					f = i + 1
-					break
-				end
-			end
-		end
-		if isReceive then
-			outcome, quality = Drills.receiveOutcome(evs, f, attacking)
-		else
-			outcome = Drills.attackOutcome(evs, f, attacking, nil)
-		end
+	if outcome == nil and voidWhy == nil then
+		classify() -- the point ended inside the frame: classify the whole stream
 	end
 	local result = outcome or "error"
-	if start.attack and start.attack.forced ~= true and not start.attack.classDenied then
+	if voidWhy then
+		result = "void"
+	elseif start.attack and start.attack.forced ~= true and not start.attack.classDenied then
 		result = "void"
 	end
 	local shot: string? = nil
+	local atContact: { number }? = nil
 	if not isReceive then
-		for _, e in evs do
+		for i, e in evs do
 			if
 				e.ev == "touch"
 				and e.accepted
@@ -729,6 +828,7 @@ function Drills.run(spec: Spec, o: RunOptions?): Result
 				and not e.serve
 			then
 				shot = Drills.shotOf(vec(e.contact), vec(e.v0), e.kind, sideOf(attacking))
+				atContact = defence[i]
 				break
 			end
 		end
@@ -745,6 +845,9 @@ function Drills.run(spec: Spec, o: RunOptions?): Result
 		hash = MatchLog.hash(MatchLog.join(sim.events :: { string })),
 		events = sim.events :: { string },
 		stats = sim.stats,
+		pass = pass,
+		voidWhy = voidWhy,
+		defence = atContact,
 	}
 end
 
@@ -764,8 +867,9 @@ export type Situation = {
 	firstBall: boolean,
 	pass: number?,
 	rotation: number?,
+	defence: { number }?, -- A-090 item 2: Drills.watchDefence's distances at the contact (when sampled)
 }
-function Drills.situations(evs: { any }): { Situation }
+function Drills.situations(evs: { any }, defence: { [number]: { number } }?): { Situation }
 	local out: { Situation } = {}
 	local serverIdx: { [string]: number } = { A = 1, B = 1 }
 	local receiving: string? = nil -- the rally's receiving team while its first ball is still open
@@ -799,6 +903,7 @@ function Drills.situations(evs: { any }): { Situation }
 							firstBall = first,
 							pass = if first then pass else nil,
 							rotation = if first then rotation else nil,
+							defence = if defence then defence[i] else nil,
 						})
 					end
 				end

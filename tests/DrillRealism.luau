@@ -31,8 +31,11 @@ DrillRealism.MIN_SITUATIONS = 100
 DrillRealism.MARGIN = 5 -- points
 DrillRealism.OUTCOMES = { "kill", "blocked", "dug" }
 DrillRealism.CACHE = ".cache/drills/realism.json"
-DrillRealism.PASS_MIN = 0.85 -- A-090: the drill's pass is a good one (its lead pass: >= ~0.89)
-DrillRealism.VERSION = 2 -- 2: the verdicts compare the filtered situations (A-090); a version-1 cache is stale
+DrillRealism.PASS_MIN = Drills.PASS_MIN -- A-090: the drill's pass is a good one (a served drill voids the rest)
+DrillRealism.DEFENCE_TOL = 1 -- studs: A-090 item 2's defenders-at-contact row (drill median vs the filtered matches')
+-- 2: the verdicts compare the filtered situations (A-090 item 1); 3: the guarded drills start from a real serve and the
+-- table carries the defenders-at-contact medians (A-090 item 2). An older cache is stale.
+DrillRealism.VERSION = 3
 
 export type Situation = Drills.Situation
 
@@ -44,7 +47,14 @@ function DrillRealism.inSituation(s: Situation): boolean
 		and s.rotation ~= nil
 		and table.find(Drills.PIN_ROTATIONS, s.rotation :: number) ~= nil
 end
-export type Run = { outcome: string, forced: boolean?, classDenied: boolean?, shot: string? }
+export type Run = {
+	outcome: string,
+	forced: boolean?,
+	classDenied: boolean?,
+	shot: string?,
+	voidWhy: string?, -- served drills: "pass" / "no pass"
+	defence: { number }?, -- the defenders' studs to base at the attack's contact
+}
 export type Row = {
 	outcome: string,
 	match: number, -- proportions 0..1
@@ -66,6 +76,12 @@ export type Verdict = {
 	denied: number, -- classDenied runs
 	rows: { Row }, -- drill vs the filtered matches (the verdict)
 	allRows: { Row }, -- drill vs every match attack of the class (report only)
+	voids: { [string]: number }, -- void runs by reason ("pass", "no pass", "situation" = not the class's attack)
+	-- A-090 item 2: the median studs from a defender to its base at the hitter's contact, pooled over the defenders of
+	-- the filtered match situations / the forced drill runs (nil = no samples), and |drill - match| <= DEFENCE_TOL
+	defMatch: number?,
+	defDrill: number?,
+	defOk: boolean?,
 }
 
 -- One full match's situations (the match side). Plays `rallies` rallies from 0-0.
@@ -78,6 +94,7 @@ function DrillRealism.matchSituations(seed: number, rallies: number, fps: number
 		crn = true,
 		stillpointChance = 0,
 	})
+	local defence = Drills.watchDefence(sim)
 	for _ = 1, rallies do
 		MatchSim.rally(sim)
 	end
@@ -85,7 +102,7 @@ function DrillRealism.matchSituations(seed: number, rallies: number, fps: number
 	for _, l in sim.events :: { string } do
 		table.insert(evs, MatchLog.decode(l))
 	end
-	return Drills.situations(evs)
+	return Drills.situations(evs, defence)
 end
 
 -- Runs `from` .. `to` of drill `name` (run seed `seed`), as the guard reads them.
@@ -93,10 +110,14 @@ function DrillRealism.drillRuns(name: string, seed: number, from: number, to: nu
 	local out = {}
 	for index = from, to do
 		local r = Drills.run(Drills.build(name, seed, index), { fps = fps or 60 })
-		table.insert(
-			out,
-			{ outcome = r.outcome, forced = r.forced, classDenied = r.classDenied, shot = r.shot }
-		)
+		table.insert(out, {
+			outcome = r.outcome,
+			forced = r.forced,
+			classDenied = r.classDenied,
+			shot = r.shot,
+			voidWhy = r.voidWhy,
+			defence = r.defence,
+		})
 	end
 	return out
 end
@@ -126,13 +147,28 @@ function DrillRealism.verdicts(situations: { Situation }, runs: { [string]: { Ru
 		end
 		local all = runs[name] or {}
 		local forced, denied = {}, 0
+		local voids: { [string]: number } = {}
+		local defDrill = {}
 		for _, r in all do
-			if r.forced == true then
+			if r.outcome == "void" then
+				local why = r.voidWhy or "situation"
+				voids[why] = (voids[why] or 0) + 1
+			elseif r.forced == true then
 				table.insert(forced, r)
+				for _, d in r.defence or {} do
+					table.insert(defDrill, d)
+				end
 			elseif r.classDenied then
 				denied += 1
 			end
 		end
+		local defMatchList = {}
+		for _, s in match do
+			for _, d in s.defence or {} do
+				table.insert(defMatchList, d)
+			end
+		end
+		local defM, defD = Drills.median(defMatchList), Drills.median(defDrill)
 		local mn = #match
 		local dc, dn = counts(forced)
 		local cellRuns = {}
@@ -197,6 +233,10 @@ function DrillRealism.verdicts(situations: { Situation }, runs: { [string]: { Ru
 			denied = denied,
 			rows = rows,
 			allRows = allRows,
+			voids = voids,
+			defMatch = defM,
+			defDrill = defD,
+			defOk = if defM and defD then math.abs(defD - defM) <= DrillRealism.DEFENCE_TOL else nil,
 		}
 	end
 	return out
@@ -284,6 +324,26 @@ function DrillRealism.lines(verdicts: { [string]: Verdict }): { string }
 					v.runs,
 					v.denied,
 					if v.runs > 0 then v.denied / v.runs * 100 else 0
+				)
+			)
+			local voids = {}
+			for _, why in { "pass", "no pass", "situation" } do
+				local c = (v.voids or {})[why]
+				if c then
+					table.insert(voids, `{why} {c}`)
+				end
+			end
+			table.insert(
+				out,
+				string.format(
+					"    void %s;  defenders to base at contact: match median %s, drill %s studs%s",
+					if #voids > 0 then table.concat(voids, ", ") else "0",
+					if v.defMatch then string.format("%.2f", v.defMatch) else "-",
+					if v.defDrill then string.format("%.2f", v.defDrill) else "-",
+					if v.defOk == nil
+						then ""
+						elseif v.defOk then ` (within {DrillRealism.DEFENCE_TOL} stud)`
+						else ` (NOT within {DrillRealism.DEFENCE_TOL} stud)`
 				)
 			)
 			for _, t in { { "filtered", v.rows }, { "all", v.allRows or {} } } do

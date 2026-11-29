@@ -392,6 +392,88 @@ return function(test)
 		expect.truthy(played >= 4, `{played} / 6 class-shut drills played on`)
 	end, { slow = true })
 
+	test(
+		"A-090 item 2: void counts by reason; defenders-at-contact medians, filtered matches only",
+		function()
+			local list = concat(
+				runs(100, 50, { defence = { 1, 2, 3 } }),
+				runs(7, 0, { forced = false, outcome = "void", voidWhy = "pass", defence = { 99 } }),
+				runs(2, 0, { forced = false, outcome = "void", voidWhy = "no pass" }),
+				runs(3, 0, { forced = false, outcome = "void" })
+			)
+			local match = concat(
+				sits("pinLine", 100, 50, { defence = { 2, 2.5, 3 } }),
+				sits("pinLine", 50, 50, { firstBall = false, defence = { 40 } }) -- not the situation: no sample counts
+			)
+			local v = DrillRealism.verdicts(match, { pinLine = list :: any }).pinLine
+			expect.equal(v.voids.pass, 7, "pass voids")
+			expect.equal(v.voids["no pass"], 2, "no-pass voids")
+			expect.equal(v.voids.situation, 3, "situation voids")
+			expect.equal(
+				v.defDrill,
+				2,
+				"drill median over the forced runs' defenders (the void run's 99 left out)"
+			)
+			expect.equal(
+				v.defMatch,
+				2.5,
+				"match median over the filtered situations (the second balls' 40 left out)"
+			)
+			expect.equal(v.defOk, true, "0.5 studs apart")
+			local far = DrillRealism.verdicts(
+				sits("pinLine", 100, 50, { defence = { 4, 4, 4 } }),
+				{ pinLine = runs(100, 50, { defence = { 2 } }) :: any }
+			).pinLine
+			expect.equal(far.defOk, false, "2 studs apart")
+			expect.equal(
+				DrillRealism.verdicts(sits("pinLine", 100, 50), { pinLine = runs(100, 50) :: any }).pinLine.defOk,
+				nil,
+				"no samples"
+			)
+			local text = table.concat(DrillRealism.lines({ pinLine = v }), " | ")
+			expect.truthy(
+				string.find(text, "void pass 7, no pass 2, situation 3", 1, true) ~= nil,
+				"void line"
+			)
+			expect.truthy(string.find(text, "match median 2.50, drill 2.00", 1, true) ~= nil, "defence line")
+			-- Drills.watchDefence: the other team's six bots at the contact, distance to their court position's base
+			local sim = MatchSim.new({ fps = 60, teamSize = 6, seed = 1, record = true })
+			local samples = Drills.watchDefence(sim)
+			local sm = sim :: any
+			local moved = nil
+			for _, b in sm.bots do
+				if b.team == "B" and moved == nil then
+					local base = BotTeam.defenceSpot(b.side, BotTeam.courtPosition(b.slot, sm.serverIdx.B, 6))
+					b.pos = base + Vector3.new(3, 0, 4) -- 5 studs off its base
+					moved = b
+				end
+			end
+			MatchSim.emit(sim, "touch", { team = "A", kind = "Spike", accepted = true, serve = false })
+			MatchSim.emit(sim, "touch", { team = "A", kind = "Serve", accepted = true, serve = true })
+			MatchSim.emit(sim, "touch", { team = "A", kind = "Set", accepted = true })
+			local idx = #sm.events - 2
+			local d = samples[idx]
+			expect.truthy(d ~= nil and #d == 6, "six defenders at the spike")
+			expect.equal(samples[idx + 1], nil, "no sample at a serve")
+			expect.equal(samples[idx + 2], nil, "no sample at a set")
+			local want = {}
+			for _, b in sm.bots do
+				if b.team == "B" then
+					local base = BotTeam.defenceSpot(b.side, BotTeam.courtPosition(b.slot, sm.serverIdx.B, 6))
+					table.insert(want, Vector3.new(b.pos.X - base.X, 0, b.pos.Z - base.Z).Magnitude)
+				end
+			end
+			for i, x in want do
+				expect.near((d :: { number })[i], x, 1e-9, `defender {i}`)
+			end
+			local five = false
+			for _, x in d :: { number } do
+				five = five or math.abs(x - 5) < 1e-9
+			end
+			expect.truthy(five, "the moved defender reads 5 studs")
+		end
+	)
+
 	test("realism mechanics at a small size: same classifier both ways, verdict table, cache key", function()
 		-- drill side: a forced run's own events classify the same through Drills.situations
 		local drillRuns: { [string]: { DrillRealism.Run } } = {}

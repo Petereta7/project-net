@@ -195,6 +195,10 @@ export type DrillStart = {
 	rotation: { A: number, B: number }?, -- each team's last server (lineup slot in position 1; nil = as the sim has it)
 	place: { [number]: Vector3 }?, -- bot id -> root (overrides the start spot)
 	lead: { DrillLead },
+	-- A-090 item 2: true = no lead touches; `serving` serves with the normal serve model (MatchSim.rally's server, spot,
+	-- serve task and serve clock), so the other team's first ball comes out of a real serve and the serving team's
+	-- positions out of the game's own rally flow.
+	serve: boolean?,
 	attack: DrillAttack?,
 	stop: ((sim: Sim) -> boolean)?, -- the end rule, read after every frame (nil = the point ends it)
 }
@@ -3049,10 +3053,10 @@ local function resetRally(sim: Sim, key: number, serving: string, place: { [numb
 	end
 end
 
--- Plays one rally (serve to point). Returns the winner.
-function MatchSim.rally(sim: Sim): string
-	local serving = sim.servingTeam
-	resetRally(sim, sim.rallyNo + 1, serving, nil)
+-- The rally's serve (MatchSim.rally, and MatchSim.drill's served start): `serving`'s server (lineup slot
+-- sim.serverIdx[serving]) at a drawn spot behind its baseline with its serve task (the normal serve model). Returns
+-- (the server, its spot). Draws on the serving team's "serve" stream only.
+local function serveStart(sim: Sim, serving: string): (Bot, Vector3)
 	local n = sim.opts.teamSize
 	local server: Bot? = nil
 	for _, b in sim.bots do
@@ -3085,19 +3089,32 @@ function MatchSim.rally(sim: Sim): string
 		)
 	end)
 	s.serveHoldFrom = sim.game
+	return s, spot
+end
+
+-- The serve clock of a served rally / drill: no serve within Serve.Clock = the serving team's fault.
+local function serveClock(sim: Sim, serving: string, s: Bot)
+	if
+		not sim.ball
+		and not sim.ended
+		and s.serveHoldFrom
+		and sim.game - s.serveHoldFrom > Config.Serve.Clock
+	then
+		faultRally(sim, serving, "ServeClock")
+	end
+end
+
+-- Plays one rally (serve to point). Returns the winner.
+function MatchSim.rally(sim: Sim): string
+	local serving = sim.servingTeam
+	resetRally(sim, sim.rallyNo + 1, serving, nil)
+	local s, spot = serveStart(sim, serving)
 	emit(sim, "rally", { n = sim.rallyNo, serving = serving, server = s.id, spot = spot })
 	emit(sim, "decision", { bot = s.id, action = "serve", params = s.task })
 	log(sim, `rally {sim.rallyNo}: {serving} serves ({s.id}), score {sim.score.A}-{sim.score.B}`)
 	while not sim.ended do
 		MatchSim.frame(sim)
-		if
-			not sim.ball
-			and not sim.ended
-			and s.serveHoldFrom
-			and sim.game - s.serveHoldFrom > Config.Serve.Clock
-		then
-			faultRally(sim, serving, "ServeClock")
-		end
+		serveClock(sim, serving, s)
 	end
 	-- Point-scored pause: stamina / Zone timers run on.
 	local pause = Config.Rules.PointScoredDuration
@@ -3111,11 +3128,16 @@ end
 
 -- T-108 part 3b: plays a drill from its constructed start (tests/Drills.luau): the rally reset for `start.serving`
 -- (bots at their start spots, `start.place` on top), the lead touches committed in order at the start time, the forced
--- attack hook, then frames until the point ends or `start.stop` says so. No point-scored pause, no serve clock.
+-- attack hook, then frames until the point ends or `start.stop` says so. No point-scored pause; the serve clock only
+-- for a served start (A-090 item 2: `start.serve`, the normal serve instead of lead touches).
 -- Returns the winner (nil = stopped by the end rule before a point).
 function MatchSim.drill(sim: Sim, start: DrillStart): string?
 	assert(start.serving == "A" or start.serving == "B", "MatchSim.drill: serving must be A / B")
-	assert(#start.lead > 0, "MatchSim.drill: at least one lead touch (the live ball)")
+	if start.serve then
+		assert(#start.lead == 0, "MatchSim.drill: a served drill has no lead touches")
+	else
+		assert(#start.lead > 0, "MatchSim.drill: at least one lead touch (the live ball)")
+	end
 	sim.servingTeam = start.serving
 	local rotation = start.rotation
 	if rotation then
@@ -3130,7 +3152,18 @@ function MatchSim.drill(sim: Sim, start: DrillStart): string?
 	end
 	resetRally(sim, start.key, start.serving, start.place)
 	sim.drill = { attack = start.attack }
-	emit(sim, "rally", { n = sim.rallyNo, serving = start.serving, drill = start.key })
+	local server: Bot? = nil
+	if start.serve then
+		local s, spot = serveStart(sim, start.serving)
+		server = s
+		emit(
+			sim,
+			"rally",
+			{ n = sim.rallyNo, serving = start.serving, drill = start.key, server = s.id, spot = spot }
+		)
+	else
+		emit(sim, "rally", { n = sim.rallyNo, serving = start.serving, drill = start.key })
+	end
 	for _, lead in start.lead do
 		local b = sim.byId[lead.bot]
 		assert(b, `MatchSim.drill: no bot {lead.bot}`)
@@ -3144,6 +3177,9 @@ function MatchSim.drill(sim: Sim, start: DrillStart): string?
 	local stop = start.stop
 	while not sim.ended do
 		MatchSim.frame(sim)
+		if server then
+			serveClock(sim, start.serving, server)
+		end
 		if stop and not sim.ended and stop(sim) then
 			break
 		end
