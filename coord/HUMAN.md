@@ -188,3 +188,6 @@
   mode, player 1 presses H and watches a round while player 2 keeps playing. Player 2 should see nothing of the replay, and the game should
   keep serving. Then have one player leave in the middle of a round and watch that round: their body should disappear at that moment.
   The solo part (touches blocked while watching, serve waits, lag 0.1) passed.
+- [ ] (Coder A, 2026-11-28, R-082) **Add to the 2-player Bots test above:** you now spawn off court beside the antenna, facing the court. Before
+  player 1 presses 4, leave player 2 standing at that spawn spot. Player 2 should **not** join team A (the output shows no slot for them). Then
+  walk player 2 onto side A and have them press 4: they should join.

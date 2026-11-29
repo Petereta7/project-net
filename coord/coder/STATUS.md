@@ -7692,3 +7692,40 @@ The pancake dive from the human's clip (§10.7c), offline. Gameplay is unchanged
 - **After the rebase onto e73c957 (then onto 95545fc, coord / architect only):** stylua ✅ · selene 0 / 0 ✅ · `lune run tests/run` 82 specs, **978 passed, 0 failed** (498 s) ✅ · rojo build ✅ · analyze.sh 0 TypeErrors ✅.
 - **Owed (lane A):** T-106 part 2 (Studio captures at the 7 keys, the live angle table, the bots' dives, the HUMAN.md feel line).
 - **Next for C:** T-099 part 2 server (team-private heat map) per CURRENT ORDER. Claim released.
+
+### R-082 part 2 — FIXED @ 2abbc8b (spawn off court by the antenna; spectator moved off; join rule inside the play area) (Coder A)
+- **Lane note:** R-082 part 2 is tagged lane [C], after T-106 part 1. Lane A was empty (T-106 part 2 and T-099 part 2 both wait on C), C is busy
+  with T-106 part 1, and row 4 is Studio, so A claimed it (CLAIMS.md 18:07). No bot-brain file was touched; the BotService edits are in
+  `setMode` only, the R-056 code A wrote.
+- **1. Spawn:** `Config.Court.SpawnOffCourt = { X = 0, SideGap = 4 }`, in TuneList as group "Spawn (UX)" (X −61…61, SideGap 2.5…15).
+  Pure `Court.offCourtSpawn(x, gap)` = (x, FLOOR_Y, −(halfWidth + gap)) and `Court.lookToCentre(pos)` (level unit vector to the court centre).
+  CourtService (`placeSpawns`, which replaces `flattenSpawns`) moves every place SpawnLocation there: top flush with the floor, facing the
+  centre. It is shrunk to 2×1×2, because Roblox may drop a character anywhere on a spawn's top, and the old 12×12 slab would reach 2 studs back
+  into the court. It is still invisible and non-collidable. If the place has no SpawnLocation, it makes one. It re-runs on `Tune.Changed` and
+  logs only when the spot changes. **Choice:** I moved the SpawnLocation rather than pivoting on CharacterAdded. Roblox places the character
+  itself, so there's no race with the client-owned root, and Studio shows it holds on respawn.
+- **2. Spectate:** `setMode(..., spectate)` → `moveOffCourt(player)` when the root is in the play area: server `PivotTo` to the same spot at
+  root height, velocity zero, `RootReportService:Reset` (R-064), `FaceRequest` toward the centre (R-043). A spectator already off court is not
+  moved.
+- **3. Join rule:** the R-056 "every other player on side A joins" now uses `Court.joinsSideA(pos)` = x < 0 **and** `Court.inPlayArea(pos)`
+  (|z| ≤ halfWidth, |x| ≤ halfLength + Serve.BaselineGap). The owner and key 4 joins are unchanged.
+- **Rows (tests/Court.spec, +2):** the spot is outside the sideline by exactly SideGap and clear of the antenna (|z| − halfWidth = 4 ≥ 2 + 0.2),
+  not in / not in the play area / not out of bounds, faces +Z (level, unit), a tuned X still looks at the centre. There are 10 join rows: mid-court,
+  the serve spot ±, on the sideline / just outside both sidelines, side B, the net line, the default spawn spot, and a tuned side-A spawn spot.
+  **Mutation check:** `joinsSideA` → `pos.X < 0` (the old rule) fails the join test (12 passed, 1 failed), then restored.
+- **Studio (lane A, row 4), Play Solo, Rojo synced:**
+  | Row | Result |
+  |---|---|
+  | First spawn | root (0.00, 2.95, −34.50), look (0, 0, 1) ✅ log `Spawn off court at (0.0, -34.5)`; SpawnLocation (0, −0.5, −34.5) 2×1×2 |
+  | Respawn ×2 (2nd after a move to (−20, 5) mid-court) | both (0.00, 2.95, −34.50), look +Z ✅ |
+  | Bots6 spectate from (−25, 3) mid-court side A | moved to (0.00, 2.95, −34.50) within 1 s, `FaceRequest (0, 1)`, `humans` 0, 6 A + 6 B bots, label "0 human(s)" ✅ |
+  | 20 s of play after that | still at the spot; 2 rallies, 2 Dive / 2 Set / 2 Spike / 2 Serve touches, **0 rejections**, no errors ✅ |
+  | Bots6 spectate again, starting at the spot | not moved (no move line), humans 0 ✅ |
+  - Harness note: my own server `PivotTo` to mid-court (to set up the spectate row) printed one `RootReport ... fell back to the server
+    root after 6 bad reports` line, because the harness didn't Reset the reports. That's not from the new code, whose move does Reset.
+  - Not run: the 2-player join rule (a second client parked by the antenna stays out). MCP can't start a 2-client server, so the 10 Lune rows
+    cover it. It's added to the existing 2-client HUMAN.md item.
+- **Checks:** stylua ✅ · selene 0 / 0 / 0 ✅ · `tools/analyze.sh` 0 TypeErrors ✅ (only the old PlaceOwner DeprecatedApi warning) ·
+  `lune run tests/run` 82 specs, **979 passed, 0 failed** (499 s) ✅ · rojo build ✅. **After rebasing onto C's T-106 part 1 (89308a7):**
+  stylua ✅ · selene 0 / 0 / 0 ✅ · analyze.sh 0 TypeErrors ✅ · `lune run tests/run` 82 specs, **980 passed, 0 failed** (418 s) ✅ · rojo build ✅.
+- Claim released. **Lane A next:** T-106 part 2 (C's part 1 landed at 425f2ed during this rebase), then the T-099 part 2 client (after C's server part).
