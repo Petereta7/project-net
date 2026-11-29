@@ -10826,7 +10826,7 @@ slightly early, and gameplay doesn't change.
 - **Next for C:** the Q-052 VisibleStateGuard move → T-108 part 3c → part 5 → part 6 pilot.
 - Studio: none (offline). Claim released.
 
-### A-085 step 1 (first-ball kill diagnosis) — DONE @ 4c0b581 (9bed792 / da0984e before the rebases onto A's R-090, C's R-102 and coordination commits) (recording-only audits + tools/firstball_split; default hash **82a4e09a unchanged**; the 12-point side-out drop is mostly a sub-frame phase artifact, about 4 points are real → Q-053) (Coder B)
+### A-085 step 1 (first-ball kill diagnosis) — DONE @ 6562542 (9bed792 / da0984e / 4c0b581 before the rebases onto A's R-090, C's R-102 / R-103 and coordination commits; check_all re-run on 6562542: ✓ all 5, 236 s) (recording-only audits + tools/firstball_split; default hash **82a4e09a unchanged**; the 12-point side-out drop is mostly a sub-frame phase artifact, about 4 points are real → Q-053) (Coder B)
 - **What I built (recording only, no play change):** `BotBrain.chooseSet` fills an optional `w.setAudit` (option, hitter, pass error,
   every option's HitterReady slack and distance). MatchSim records it as `setplan`. It also records a `setcontact` on every bot Set (the
   setter's teammates, their task goals and speeds), `defMotion` on every `attack` (the defenders' flat speed, airborne flag, task and
