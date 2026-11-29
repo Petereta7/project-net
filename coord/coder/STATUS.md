@@ -10399,3 +10399,31 @@ slightly early, and gameplay doesn't change.
 - **Not done:** `tests/ShardTimes` isn't refreshed for the 3 new slow rows; each is costed at the table's median, about 3–5 s.
 - Studio: none (offline sim only). Claim released.
 - **Next for C:** T-108 part 3b, drills: the library v1 builder (`tests/Drills.luau`), `tools/drill.luau` and the realism guard rows.
+### R-097 — FIXED @ d79bb75 (f9ac626 before the rebase onto C's T-108 part 3a and A's R-098; check_all re-run on the rebased tree; the near-net gate is the ball centre on our side; default hash **82a4e09a unchanged**) (Coder B)
+- **Fix 1:** `BotTeam.netPlayable(p, side)` = `p.X * side > BotTeam.NET_PLAY_EPS` (new constant 0.05, not a TUNE; comment cites
+  R-097 and BallSim.plan's centre-based net). `BotBrain.netPlayable` still forwards to it, so `receiveIntercept` and `missAudit` share one
+  rule. The root rule is unchanged (`netClampRoot` / `NET_CLEAR` 0.6 / the driver's `NET_MARGIN` 0.3).
+- **Step 2, A's batch offline first** (feint from (−2, 13, z) landing at (x, floor 0.75, z) in 1.0 s, defender at (2.0, z ± 1.5), side B's
+  setter target (6, 3, −4)). Reason per case **before** the fix:
+  | x | refused | reason |
+  |---|---|---|
+  | 0.3 | 18 / 18 | ball gate (centre never > 0.75 while descending) |
+  | 0.5 | 18 / 18 | ball gate |
+  | 0.8 | 6 / 18 (z −9+, −6+, −3−, 0−, 3−) | the clamp loses the box: the only samples past the 0.75 gate are the last few near the floor; there the nearest root clamped back to NET_CLEAR no longer holds the ball. That is A's z-dependent knife edge (played 14 / 32 in Studio) |
+  | 1.0 | 0 / 18 | — |
+  **After the fix, 72 / 72 planned**, the root ≥ NET_CLEAR in every case, and the stepped `BotDriver` body touches each one in the stance at
+  30, 60 and 144 fps (216 touches).
+- **Step 3 fallback (facing along the net): not needed.** Every case passed without it, so I didn't add it.
+- **Step 4:** `missAudit` uses the same `netPlayable`. A dropped 0.5 feint now counts as reachable; a straight drop 0.03 off the net does not.
+- **Rows (`tests/BotIntercept.spec`, 12 total):** the old "0.3 refused" row is replaced by "a centre within NET_PLAY_EPS is refused". That
+  row uses a straight drop at x 0.03, three starts, plus the edge at 0.05 ± 0.01 on both sides. 0.5 and the ball radius are now playable.
+  A new row runs A's batch: 4 x × 9 z × 2 starts, all planned, root ≥ NET_CLEAR, touched at 30 / 60 / 144. The audit row now checks 0.8 and 0.5
+  reachable and the 0.03 drop not. **Mutation (run, reverted):** netPlayable back to `> Ball.Diameter / 2` fails all 3 R-097 rows: the gate
+  row (0.5 / R refused), the batch row (0.3 / 0.5 / 0.8 refused) and the audit row (0.5 not reachable).
+- **Sweep (local, 10 workers, 60 × set, seeds 8500–8559, 60 fps, 361 s):** **82a4e09a**, the same as before. This was expected: the sim
+  has no near-net balls (R-094's count). Side-out 49.2 %, 0 invariant failures, 0 rejected touches, reachable misses 129 (3.1 %), unchanged.
+- **Checks:** `lune run tools/check_all` ✓ all 5 (218 s; test_all **1316 passed = the plain count**).
+- **Studio:** owed (lane A): A's near-net batch again, x 0.5 / 0.8, z −12…12, Bots6 spectate. Target: the bot plays it whenever the root
+  can stand ≥ 0.6, 0 rejections.
+- Note: the claim line's "12:44 PST" is UTC (Git Bash has no zone data); the real time was ~04:44 PST.
+- **Next for B:** A-085 first-ball kill diagnosis (per the lane B order). Claim released.
