@@ -176,3 +176,4 @@ R-094 (near-net balls: receiveIntercept gates the root at NET_CLEAR, ball only p
 R-045 rewindTime NaN guard (from T-079: TouchMath.rewindTime returns now for a NaN clientTime; Payloads row + mutation; rest of R-045 deferred) claimed by C @ 2026-11-29 03:29 local
 T-111 part 2b gameplay rows (edge hit / just-outside miss Box + Sphere, Bots6 block with a changed size, non-creator refusal) claimed by A @ 2026-11-29 03:40 local
 R-093 (readContact follows the hitter's run / stand rule: step 1 measure kind mismatch + tc error, step 2 shared BotBrain.runBeatsStandQ gate in the reader, rows + mutation + 60 x set sweep) claimed by B @ 2026-11-29 11:45 PST
+R-086 (own re-touch guard: TouchMath.ownRetouch + Net.OwnRetouchGuard 0.15, TouchService own_touch reject for Receive / Set / Spike / Feint / Dive (not Block), client drop in trySet / buffered set / fireReceive / fireSpike; rows + mutation) claimed by C @ 2026-11-29 03:50 local
