@@ -6,10 +6,11 @@
 - **Next task ID:** T-116
 - **Next review ID:** R-105
 - **Next answer ID:** A-092
-- **Next run-request ID:** X-011
+- **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 9:30 AM LIVE: the human is fixing the T-114 key permissions now (he's leaving soon) → **X-011** asks C to re-run the probe. Read RUN_RESULTS next check-in.
 - 9:19 AM check-in: **T-108 part 5 ACCEPTED** (C, league). C now on A-090 (claimed 9:14), then part 6 pilot. A still silent since 7:32.
 - 9:08 AM check-in: B is back. **R-101 FIXED IN CODE** (5ede0a9; receive in front + a 0.15 s front wait; side-out phase mean 57.3 → 65.9, dig 31.9 → 25.9, dug-when-reachable flat 72.9 → 71.0, pass 0.85). **Q-056 → A-091:** the wait becomes a TUNE; re-measure on main (B's sweep lacked R-104); explain the +8.6 side-out with firstball_split; A-085's dig gate → dug-when-reachable ≥ 70 (perfect bots: don't weaken attacks to balance). The human was asked (unanswered) whether to remove the max-difficulty floors.
 - 9:03 AM PST Nov 29 LIVE: human: **"don't tune down the bots for the sake of realism, we are going for perfect AI bots"**. Written as a TASKS scope line (no new handicaps; the realism guard only fixes drills). Asked the human (describe-it-back) about removing the existing max-difficulty floors (reaction 0.12, VirtualLatency 0.06, ServeAimErrorMin, GlideNoise, practice opponents 0.6) and confirmed my default that the no-peeking guard (R-075, VisibleStateGuard) stays. Awaiting his answer; then write the task.
