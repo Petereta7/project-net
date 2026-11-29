@@ -1,0 +1,166 @@
+name: Sim sweep
+# T-112: a headless sim sweep on GitHub's free runners (public repo: standard Linux runners cost nothing, up to 20 jobs
+# at once). Started only by hand / `lune run tools/sim_sweep --gha` (workflow_dispatch), never on push. Each shard job
+# runs `tools/sim_sweep --shard k/N` (a deterministic slice of the seed list) and uploads its logs; the merge job
+# builds the report with `--merge-only`: the same report + hash as one local run of the same seeds on the same commit.
+on:
+  workflow_dispatch:
+    inputs:
+      seed0:
+        description: "First seed"
+        default: "1"
+        required: true
+      matches:
+        description: "Matches (seeds seed0 .. seed0 + matches - 1)"
+        default: "60"
+        required: true
+      length:
+        description: "'set' or a rally count"
+        default: "set"
+        required: true
+      fps:
+        description: "Sim fps"
+        default: "60"
+        required: true
+      team:
+        description: "Team size 1..6"
+        default: "6"
+        required: true
+      difficulty:
+        description: "Bot difficulty 0..1 (empty = 1)"
+        default: ""
+        required: false
+      args:
+        description: "match_record name=value options, space-separated (latency=0.1 phase=0.0167 stillpoint=0 ...)"
+        default: ""
+        required: false
+      overrides:
+        description: "Tune overrides for the arm, a JSON object of TuneList path -> number (validated against TuneList)"
+        default: "{}"
+        required: false
+      shards:
+        description: "Parallel shard jobs 1..20"
+        default: "20"
+        required: true
+      label:
+        description: "Name of this sweep (artifact sweep-<label>; letters, digits, . _ -)"
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: sim-sweep-${{ inputs.label }}
+  cancel-in-progress: false
+env:
+  SEED0: ${{ inputs.seed0 }}
+  MATCHES: ${{ inputs.matches }}
+  LENGTH: ${{ inputs.length }}
+  FPS: ${{ inputs.fps }}
+  TEAM: ${{ inputs.team }}
+  DIFFICULTY: ${{ inputs.difficulty }}
+  ARGS: ${{ inputs.args }}
+  OVERRIDES: ${{ inputs.overrides }}
+  SHARDS: ${{ inputs.shards }}
+  LABEL: ${{ inputs.label }}
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - id: plan
+        name: Check inputs, build the shard list
+        run: |
+          set -eu
+          if ! [[ "$SHARDS" =~ ^[0-9]+$ ]] || [ "$SHARDS" -lt 1 ] || [ "$SHARDS" -gt 20 ]; then
+            echo "::error::shards must be 1..20 (got $SHARDS)"; exit 1
+          fi
+          if ! [[ "$LABEL" =~ ^[A-Za-z0-9._-]+$ ]]; then
+            echo "::error::label: letters, digits, . _ - only"; exit 1
+          fi
+          echo "matrix=[$(seq -s, 1 "$SHARDS")]" >> "$GITHUB_OUTPUT"
+  shard:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rokit + tools
+        uses: CompeyDev/setup-rokit@v0.2.1
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          cache: true
+      - name: Sweep shard ${{ matrix.shard }}
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          set -u -f
+          set -- --seed0 "$SEED0" --matches "$MATCHES" --length "$LENGTH" --fps "$FPS" --team "$TEAM" --all-cores --out out
+          if [ -n "$DIFFICULTY" ]; then set -- "$@" --difficulty "$DIFFICULTY"; fi
+          for a in $ARGS; do set -- "$@" --arg "$a"; done
+          if [ -n "$OVERRIDES" ] && [ "$OVERRIDES" != "{}" ]; then
+            printf '%s' "$OVERRIDES" > "$RUNNER_TEMP/overrides.json"
+            set -- "$@" --params "$RUNNER_TEMP/overrides.json"
+          fi
+          code=0
+          lune run tools/sim_sweep "$@" --shard "$SHARD/$SHARDS" || code=$?
+          if [ -f out/report.txt ]; then mv out/report.txt "out/report-shard-$SHARD.txt"; fi
+          exit $code
+      - name: Upload shard logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shard-${{ matrix.shard }}
+          path: out/
+          if-no-files-found: ignore
+          retention-days: 3
+  merge:
+    needs: shard
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rokit + tools
+        uses: CompeyDev/setup-rokit@v0.2.1
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          cache: true
+      - name: Download every shard
+        uses: actions/download-artifact@v4
+        with:
+          pattern: shard-*
+          merge-multiple: true
+          path: out
+      - name: Merge (same report + hash as one local run)
+        run: |
+          set -u -f
+          set -- --seed0 "$SEED0" --matches "$MATCHES" --length "$LENGTH" --fps "$FPS" --team "$TEAM" --merge-only --out out
+          if [ -n "$DIFFICULTY" ]; then set -- "$@" --difficulty "$DIFFICULTY"; fi
+          for a in $ARGS; do set -- "$@" --arg "$a"; done
+          if [ -n "$OVERRIDES" ] && [ "$OVERRIDES" != "{}" ]; then
+            printf '%s' "$OVERRIDES" > "$RUNNER_TEMP/overrides.json"
+            set -- "$@" --params "$RUNNER_TEMP/overrides.json"
+          fi
+          code=0
+          lune run tools/sim_sweep "$@" || code=$?
+          {
+            echo "### sim sweep \`$LABEL\` @ $(git rev-parse --short HEAD)"
+            echo
+            echo '```'
+            grep -E "^(sim_sweep report|missing seeds|invariant fails|report hash|matches )" out/report.txt || echo "no report"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit $code
+      - name: Upload the merged sweep
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sweep-${{ inputs.label }}
+          path: out/
+          if-no-files-found: ignore
+          retention-days: 14

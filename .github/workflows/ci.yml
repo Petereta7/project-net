@@ -3,6 +3,9 @@ name: CI
 # runs only the newest; the rokit tool binaries are cached by rokit.toml. Every check below still runs for code.
 on:
   push:
+    # T-112: `sim_sweep --gha` pushes scratch branches sweep/<lane>/<sha>-<n>; they run only sim-sweep.yml.
+    branches-ignore:
+      - "sweep/**"
     paths-ignore:
       - "coord/**"
       - "docs/**"

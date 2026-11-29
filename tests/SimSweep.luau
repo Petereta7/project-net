@@ -5,6 +5,7 @@
 
 local MatchLog = require("../src/shared/MatchLog")
 local MatchRecord = require("./MatchRecord")
+local TuneList = require("../src/shared/TuneList")
 
 local SimSweep = {}
 
@@ -27,6 +28,12 @@ export type Options = {
 	resume: boolean, -- only run the seeds that have no log in `out` yet
 	noStop: boolean, -- remote: leave a VM this run started running afterwards
 	allCores: boolean, -- the VM side of --host: every core is a worker (the VM does nothing else)
+	-- T-112:
+	shard: { k: number, n: number }?, -- --shard k/N: run only the k-th of N deterministic parts of the seed list
+	mergeOnly: boolean, -- --merge-only: run nothing; build the report from the logs already in --out
+	gha: string?, -- --gha[=<label>]: run the sweep on GitHub's runners ("" = the default label)
+	shards: number, -- --shards N for --gha (1..MAX_SHARDS)
+	lane: string?, -- --lane a|b|c for --gha's scratch branch (nil = from the clone folder's name)
 }
 
 export type Slice = { worker: number, seed0: number, count: number }
@@ -43,7 +50,13 @@ local VALUE_FLAGS = {
 	["--params"] = true,
 	["--arg"] = true,
 	["--out"] = true,
+	["--shard"] = true,
+	["--shards"] = true,
+	["--lane"] = true,
 }
+
+SimSweep.MAX_SHARDS = 20 -- GitHub runs up to 20 jobs of one workflow at once on a free account
+SimSweep.DEFAULT_SHARDS = 20
 
 local function positiveInt(v: string?): number?
 	local n = tonumber(v or "")
@@ -65,6 +78,8 @@ function SimSweep.parseArgs(args: { string }): (Options?, string?)
 		resume = false,
 		noStop = false,
 		allCores = false,
+		mergeOnly = false,
+		shards = SimSweep.DEFAULT_SHARDS,
 	}
 	local i = 1
 	while i <= #args do
@@ -143,12 +158,114 @@ function SimSweep.parseArgs(args: { string }): (Options?, string?)
 			o.noStop = true
 		elseif flag == "--all-cores" then
 			o.allCores = true
+		elseif flag == "--shard" then
+			local k, n = string.match(value or "", "^(%d+)/(%d+)$")
+			local kn, nn = tonumber(k or ""), tonumber(n or "")
+			if kn == nil or nn == nil or nn < 1 or kn < 1 or kn > nn then
+				return nil, "--shard must look like k/N with 1 <= k <= N"
+			end
+			o.shard = { k = kn, n = nn }
+		elseif flag == "--merge-only" then
+			o.mergeOnly = true
+		elseif flag == "--gha" then
+			o.gha = value or ""
+			if o.gha ~= "" and not string.match(o.gha :: string, "^[%w%._%-]+$") then
+				return nil, "--gha=<label>: letters, digits, '.', '_' and '-' only"
+			end
+		elseif flag == "--shards" then
+			local n = positiveInt(value)
+			if n == nil or n > SimSweep.MAX_SHARDS then
+				return nil, `--shards must be 1..{SimSweep.MAX_SHARDS}`
+			end
+			o.shards = n
+		elseif flag == "--lane" then
+			if not string.match(value or "", "^[abc]$") then
+				return nil, "--lane must be a, b or c"
+			end
+			o.lane = value
 		else
 			return nil, `unknown option {a}`
 		end
 		i += 1
 	end
+	if o.gha ~= nil and (o.host ~= nil or o.shard ~= nil or o.mergeOnly or o.resume or o.out ~= nil) then
+		return nil,
+			"--gha runs the whole sweep on GitHub: no --host / --shard / --merge-only / --resume / --out"
+	end
+	if o.host ~= nil and (o.shard ~= nil or o.mergeOnly) then
+		return nil, "--shard / --merge-only are local (GitHub job) modes: not with --host"
+	end
+	if o.mergeOnly and (o.out == nil or o.shard ~= nil) then
+		return nil, "--merge-only needs --out (the folder with every shard's logs) and no --shard"
+	end
 	return o, nil
+end
+
+-- T-112: the seeds of shard k of n: contiguous slices of the seed list (SimSweep.slices), so the n shards cover every
+-- seed exactly once and the split depends only on (seed0, matches, n). A shard past the seed count is empty.
+function SimSweep.shardSeeds(seed0: number, matches: number, k: number, n: number): { number }
+	assert(n >= 1 and k >= 1 and k <= n, "SimSweep.shardSeeds: need 1 <= k <= n")
+	local seeds: { number } = {}
+	for _, s in SimSweep.slices(seed0, matches, n) do
+		if s.worker == k then
+			for j = 0, s.count - 1 do
+				table.insert(seeds, s.seed0 + j)
+			end
+		end
+	end
+	return seeds
+end
+
+-- The seeds this run covers: its shard's, or the whole range.
+function SimSweep.seedList(o: Options): { number }
+	if o.shard then
+		return SimSweep.shardSeeds(o.seed0, o.matches, o.shard.k, o.shard.n)
+	end
+	local t = {}
+	for s = o.seed0, o.seed0 + o.matches - 1 do
+		table.insert(t, s)
+	end
+	return t
+end
+
+-- A worker's log folder name: w<k>, or s<shard>w<k> when sharded, so every shard's folders can be unpacked into one
+-- merge folder without clashing.
+function SimSweep.workerDir(o: Options, w: number): string
+	return if o.shard then `s{o.shard.k}w{w}` else `w{w}`
+end
+
+-- T-112: an arm's Tune overrides (the `overrides` JSON of the GitHub sweep, or a --params file), checked like
+-- T-108's BotParams but over every TuneList path: an unknown path, a non-finite / non-number value, a value outside
+-- its TuneList range, or a TuneList pair left out of order is refused. (true, nil) or (false, reason).
+local entryOf: { [string]: TuneList.Entry } = {}
+for _, e in TuneList.Entries do
+	entryOf[e.path] = e
+end
+function SimSweep.validateOverrides(t: unknown): (boolean, string?)
+	if type(t) ~= "table" then
+		return false, "overrides must be a JSON object of Tune path -> number"
+	end
+	for path, v in t :: { [any]: any } do
+		local e = if type(path) == "string" then entryOf[path] else nil
+		if not e then
+			return false, `{tostring(path)} is not a TuneList path`
+		end
+		if type(v) ~= "number" or v ~= v or v == math.huge or v == -math.huge then
+			return false, `{path} = {tostring(v)} is not a finite number`
+		end
+		if v < e.min or v > e.max then
+			return false, `{path} = {v} is outside [{e.min}, {e.max}]`
+		end
+	end
+	local full = t :: { [string]: number }
+	for _, pair in TuneList.Pairs do
+		local lo = full[pair.low] or TuneList.defaultOf(pair.low)
+		local hi = full[pair.high] or TuneList.defaultOf(pair.high)
+		if (full[pair.low] or full[pair.high]) and lo and hi and lo > hi then
+			return false, `{pair.low} = {lo} > {pair.high} = {hi}`
+		end
+	end
+	return true, nil
 end
 
 -- Local workers: the default is min(10, cores - 1) and an explicit --workers is still capped at cores - 1 (the PC must
@@ -633,6 +750,74 @@ function SimSweep.withVm<T>(
 		error(result, 0)
 	end
 	return result :: T
+end
+
+-- T-112 (--gha): the coder's lane from the clone folder (project-net = a, project-net-b = b, project-net-c = c).
+function SimSweep.laneOf(cwd: string): string
+	local tail = string.match(string.gsub(cwd, "[/\\]+$", ""), "([^/\\]+)$") or ""
+	local l = string.match(string.lower(tail), "%-([abc])$")
+	return l or "a"
+end
+
+-- The scratch branch sweep/<lane>/<short-sha>-<n>: n = one more than the highest n already on origin for this lane +
+-- sha (`lsRemote` = `git ls-remote origin refs/heads/sweep/<lane>/<sha>-*` output), so two sweeps never share one.
+function SimSweep.ghaBranch(lane: string, sha: string, lsRemote: string): string
+	assert(string.match(lane, "^[abc]$") and string.match(sha, "^%x+$"), "SimSweep.ghaBranch: bad lane / sha")
+	local top = 0
+	local pattern = "refs/heads/sweep/" .. lane .. "/" .. sha .. "%-(%d+)%f[%s%z]"
+	for n in string.gmatch(lsRemote, pattern) do
+		top = math.max(top, tonumber(n) :: number)
+	end
+	return `sweep/{lane}/{sha}-{top + 1}`
+end
+
+-- The default label of a --gha run: the branch's tail with the lane (c-<sha>-<n>).
+function SimSweep.ghaLabel(branch: string): string
+	local lane, rest = string.match(branch, "^sweep/([abc])/(.+)$")
+	assert(lane and rest, "SimSweep.ghaLabel: not a sweep branch")
+	return `{lane}-{rest}`
+end
+
+-- The workflow's inputs (.github/workflows/sim-sweep.yml) as `gh workflow run` -f pairs. `overridesJson` = the arm's
+-- Tune overrides as compact JSON ("{}" = none). --latency travels as the match_record option latency=<s> in `args`
+-- (the report hash covers only the stats lines, so the result is the same as a local --latency run).
+function SimSweep.ghaInputs(o: Options, label: string, overridesJson: string): { { string } }
+	local args: { string } = {}
+	if o.latency then
+		table.insert(args, `latency={o.latency}`)
+	end
+	for _, e in o.extra do
+		table.insert(args, e)
+	end
+	return {
+		{ "seed0", tostring(o.seed0) },
+		{ "matches", tostring(o.matches) },
+		{ "length", o.length },
+		{ "fps", tostring(o.fps) },
+		{ "team", tostring(o.team) },
+		{ "difficulty", if o.difficulty then tostring(o.difficulty) else "" },
+		{ "args", table.concat(args, " ") },
+		{ "overrides", overridesJson },
+		{ "shards", tostring(o.shards) },
+		{ "label", label },
+	}
+end
+
+SimSweep.WORKFLOW = "sim-sweep.yml"
+
+-- The full `gh workflow run` argv for one dispatch.
+function SimSweep.ghaDispatchArgs(
+	o: Options,
+	branch: string,
+	label: string,
+	overridesJson: string
+): { string }
+	local a = { "workflow", "run", SimSweep.WORKFLOW, "--ref", branch }
+	for _, kv in SimSweep.ghaInputs(o, label, overridesJson) do
+		table.insert(a, "-f")
+		table.insert(a, `{kv[1]}={kv[2]}`)
+	end
+	return a
 end
 
 return SimSweep

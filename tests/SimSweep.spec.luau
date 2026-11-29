@@ -689,4 +689,191 @@ return function(test)
 			expect.equal(count(rec2.calls, "instances stop"), 0)
 		end
 	)
+	-- T-112 (sim_sweep --shard / --merge-only / --gha).
+	test(
+		"T-112 shardSeeds: N = 1..20 shards cover every seed exactly once, contiguous, deterministic",
+		function()
+			for _, matches in { 1, 6, 7, 19, 20, 21, 60, 100 } do
+				for n = 1, 20 do
+					local seen: { [number]: number } = {}
+					local prev = 0
+					for k = 1, n do
+						local mine = SimSweep.shardSeeds(3, matches, k, n)
+						expect.equal(
+							table.concat(mine, ","),
+							table.concat(SimSweep.shardSeeds(3, matches, k, n), ","),
+							"same split twice"
+						)
+						for _, s in mine do
+							expect.equal(
+								s,
+								prev == 0 and 3 or prev + 1,
+								`{matches}/{n} contiguous in shard order`
+							)
+							prev = s
+							seen[s] = (seen[s] or 0) + 1
+						end
+						expect.truthy(#mine <= math.ceil(matches / n), `{matches}/{n} balanced`)
+					end
+					for s = 3, 3 + matches - 1 do
+						expect.equal(seen[s], 1, `{matches}/{n}: seed {s} exactly once`)
+					end
+					local count = 0
+					for _ in seen do
+						count += 1
+					end
+					expect.equal(count, matches, `{matches}/{n}: no extra seeds`)
+				end
+			end
+			local o = opts({ "--seed0", "5", "--matches", "10", "--shard", "2/3" })
+			expect.equal(table.concat(SimSweep.seedList(o), ","), "9,10,11")
+			expect.equal(SimSweep.workerDir(o, 4), "s2w4")
+			expect.equal(SimSweep.workerDir(opts({}), 4), "w4")
+		end
+	)
+
+	test("T-112 merged shards = the unsharded report + hash (6 matches; 1, 2, 3 and 6 shards)", function()
+		local logs: { { seed: number, events: { any } } } = {}
+		for _, m in twoMatches() do
+			table.insert(logs, m)
+		end
+		for seed = 3, 6 do
+			local rec = MatchRecord.record({ fps = 60, teamSize = 6, seed = seed }, 2, "test")
+			assert(rec.err == nil, rec.err)
+			table.insert(logs, { seed = seed, events = MatchRecord.decodeAll(rec.lines) })
+		end
+		local bySeed: { [number]: { seed: number, events: { any } } } = {}
+		for _, l in logs do
+			bySeed[l.seed] = l
+		end
+		local whole = SimSweep.statsLines(logs)
+		local wholeHash = SimSweep.reportHash(whole)
+		for _, n in { 1, 2, 3, 6 } do
+			-- Shards finish in any order; the merge job reads them back in folder order.
+			local merged: { { seed: number, events: { any } } } = {}
+			for k = n, 1, -1 do
+				for _, s in SimSweep.shardSeeds(1, 6, k, n) do
+					table.insert(merged, bySeed[s])
+				end
+			end
+			expect.equal(#merged, 6, `{n} shards`)
+			expect.equal(
+				table.concat(SimSweep.statsLines(merged), "\n"),
+				table.concat(whole, "\n"),
+				`{n} shards`
+			)
+			expect.equal(SimSweep.reportHash(SimSweep.statsLines(merged)), wholeHash, `{n} shards hash`)
+		end
+		-- A missing shard changes the hash (the merge can't silently pass with a shard lost).
+		local partial = {}
+		for _, s in SimSweep.shardSeeds(1, 6, 1, 3) do
+			table.insert(partial, bySeed[s])
+		end
+		expect.truthy(SimSweep.reportHash(SimSweep.statsLines(partial)) ~= wholeHash)
+	end)
+
+	test("T-112 parseArgs: --shard / --merge-only / --gha / --shards / --lane and their conflicts", function()
+		local o = opts({ "--shard", "3/20", "--out", "x" })
+		expect.equal(o.shard and o.shard.k, 3)
+		expect.equal(o.shard and o.shard.n, 20)
+		expect.equal(opts({ "--merge-only", "--out", "x" }).mergeOnly, true)
+		local g = opts({ "--gha=probe-1", "--shards", "5", "--lane", "c" })
+		expect.equal(g.gha, "probe-1")
+		expect.equal(g.shards, 5)
+		expect.equal(g.lane, "c")
+		expect.equal(opts({ "--gha" }).gha, "")
+		expect.equal(opts({ "--gha" }).shards, 20)
+		for _, bad in
+			{
+				{ "--shard", "0/3" },
+				{ "--shard", "4/3" },
+				{ "--shard", "3" },
+				{ "--shards", "21" },
+				{ "--shards", "0" },
+				{ "--lane", "d" },
+				{ "--gha=bad label" },
+				{ "--gha", "--host" },
+				{ "--gha", "--shard", "1/2" },
+				{ "--gha", "--out", "x" },
+				{ "--gha", "--resume" },
+				{ "--host", "--shard", "1/2" },
+				{ "--merge-only" },
+				{ "--merge-only", "--out", "x", "--shard", "1/2" },
+			}
+		do
+			local r, err = SimSweep.parseArgs(bad)
+			expect.equal(r, nil, table.concat(bad, " "))
+			expect.truthy(type(err) == "string" and #err > 0, table.concat(bad, " "))
+		end
+	end)
+
+	test(
+		"T-112 validateOverrides: TuneList paths in range pass; unknown / out-of-range / non-number / pair order refused",
+		function()
+			expect.equal((SimSweep.validateOverrides({})), true)
+			expect.equal((SimSweep.validateOverrides({ ["Spike.MinSpeed"] = 100 })), true)
+			expect.equal(
+				(SimSweep.validateOverrides({ ["Spike.MinSpeed"] = 100, ["Spike.MaxSpeed"] = 150 })),
+				true
+			)
+			for _, bad in
+				{
+					{ ["Spike.NotAThing"] = 1 },
+					{ ["Spike.MinSpeed"] = 1000 },
+					{ ["Spike.MinSpeed"] = 1 },
+					{ ["Spike.MinSpeed"] = "100" },
+					{ ["Spike.MinSpeed"] = 0 / 0 },
+					{ ["Spike.MinSpeed"] = math.huge },
+					{ ["Spike.MinSpeed"] = 150 }, -- above MaxSpeed's default 140
+					{ ["Spike.MinSpeed"] = 120, ["Spike.MaxSpeed"] = 110 },
+				} :: { any }
+			do
+				local ok, why = SimSweep.validateOverrides(bad)
+				expect.equal(ok, false)
+				expect.truthy(type(why) == "string" and #why > 0)
+			end
+			expect.equal((SimSweep.validateOverrides("{}")), false)
+			expect.equal((SimSweep.validateOverrides({ 5 })), false)
+		end
+	)
+
+	test("T-112 the scratch branch, label and gh dispatch argv are built by pure functions", function()
+		expect.equal(SimSweep.laneOf("C:\\Users\\x\\Documents\\project-net-c"), "c")
+		expect.equal(SimSweep.laneOf("C:/Users/x/Documents/project-net-b/"), "b")
+		expect.equal(SimSweep.laneOf("C:\\Users\\x\\Documents\\project-net"), "a")
+		expect.equal(SimSweep.ghaBranch("c", "abc1234", ""), "sweep/c/abc1234-1")
+		local ls = "1111\trefs/heads/sweep/c/abc1234-1\n2222\trefs/heads/sweep/c/abc1234-3\n"
+			.. "3333\trefs/heads/sweep/c/abc1234-12x\n4444\trefs/heads/sweep/b/abc1234-9\n"
+		expect.equal(SimSweep.ghaBranch("c", "abc1234", ls), "sweep/c/abc1234-4")
+		expect.equal(SimSweep.ghaLabel("sweep/c/abc1234-4"), "c-abc1234-4")
+		local o = opts({
+			"--gha",
+			"--matches",
+			"60",
+			"--seed0",
+			"7",
+			"--fps",
+			"30",
+			"--latency",
+			"0.1",
+			"--arg",
+			"stillpoint=0",
+			"--shards",
+			"12",
+		})
+		expect.equal(
+			table.concat(
+				SimSweep.ghaDispatchArgs(o, "sweep/c/abc1234-4", "c-abc1234-4", '{"Spike.MinSpeed":100}'),
+				" "
+			),
+			"workflow run sim-sweep.yml --ref sweep/c/abc1234-4 -f seed0=7 -f matches=60 -f length=set -f fps=30 "
+				.. "-f team=6 -f difficulty= -f args=latency=0.1 stillpoint=0 "
+				.. '-f overrides={"Spike.MinSpeed":100} -f shards=12 -f label=c-abc1234-4'
+		)
+		-- Every -f name is a workflow input.
+		local yml = require("@lune/fs").readFile(".github/workflows/sim-sweep.yml")
+		for _, kv in SimSweep.ghaInputs(o, "l", "{}") do
+			expect.truthy(string.find(yml, "\n      " .. kv[1] .. ":\n", 1, true) ~= nil, kv[1])
+		end
+	end)
 end
