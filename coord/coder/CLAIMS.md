@@ -143,3 +143,4 @@ T-109 part 2 (client block lean: A / D held while blocking -> lean side in Block
 T-102 (serve with intent: pure BotServe — seam / weakest passer / hitter / deep corner scoring, float vs jump by depth, honest margin risk, softmax + anti-pattern; BotBrain serveTask / jumpServePlan call sites only; Bot.ServeIntent 0 = default hash; rows + mutation + sweep) claimed by C @ 2026-11-28 21:58 local
 T-090 part 9d released (DONE @ c732966, measured, ships OFF) by B
 T-104 part 2 (running blocks along Z + in-air glide / lean choice via TouchMath.blockBox, air re-read, drift rows + mutation, sweep) claimed by B @ 2026-11-28 22:01 PST
+R-087 Studio row (server-resolved leaned block: Bots1 spectate forced-aim bot spike vs my leaned box via BlockResolve; + R-080 lag 0.2 / 0.1 late-Block line rows) claimed by A @ 2026-11-28 22:20 local
