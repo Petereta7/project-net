@@ -2636,7 +2636,7 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
 - **After acceptance:** PROTOCOL: B uses `--gha` for every sweep ≥ 20 sets. Local runs are for quick checks.
 
 ### T-114 — Engine tests on Roblox's servers (private test place + Open Cloud Luau Execution), so B and C run live server checks without Studio (human 10:58 PM PST Nov 28: "yes let's get that server compatibility set up if it'll help with test multitasking")
-- **Status:** OPEN — **lane [C]**, after T-113. **Blocked on the human's setup** (HUMAN.md: a private place, an API key, GitHub secrets). Until those exist, build and unit-test everything except the live call.
+- **Status:** OPEN — **lane [C]**, after T-113. **UNBLOCKED 11:50 PM PST Nov 28:** the human made the private place "NET Engine Tests" (his own account, Team Create off) and the key (`luau-execution-sessions` read + write, `universe-places` write, both restricted to that experience; no IP restriction; no publish permission). He stored secret `ROBLOX_API_KEY` and variables `ROBLOX_UNIVERSE_ID` / `ROBLOX_PLACE_ID`. The workflow must read the IDs from `vars.*` and the key from `secrets.*`. The probe (spec 0) is the first live call. If it gets 401 / 403, write it in HUMAN.md with the HTTP code (never the key). Was: blocked on the human's setup.
 - **Why:** B's and C's live server rows are "owed (lane A)" and wait for the one Studio session. Roblox can run server-side Luau against a
   saved version of a private place, up to 10 tasks at once, with no laptop. That's parallel live checks for bots, rules and sim-vs-engine
   parity. Limits ([Luau Execution docs](https://create.roblox.com/docs/cloud/reference/features/luau-execution.md)): ≤ 5 min per task,

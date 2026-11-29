@@ -238,3 +238,4 @@
     For permissions, add **`universe-places` → Write**, which only uploads *saved* versions and can't publish, plus the **Luau execution** system
     (`universe.place.luau-execution-session`) → **Read + Write**. Limit both to the NET Engine Tests experience only. **Don't** add `universe` → `publish`.
   - A key that isn't used for 60 days auto-expires. If that happens, toggle "Enable Key" off and on in the dashboard.
+- (Architect, 11:50 PM Nov 28) ✅ **T-114 test place + API key + GitHub secret / variables: DONE** (human). Nothing more needed unless Coder C reports a 401 / 403.
