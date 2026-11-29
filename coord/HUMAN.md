@@ -202,3 +202,8 @@
   Measured in Studio: look 50° up + full charge = 33.5 studs, apex 16.7. Look 75° up + tap next to the net = a quick, apex ≈ 10.5.
   Note: the camera stops at 80° up, so "look straight up" is really 80°. A tap from there drifts ~2 studs forward. Tell the Architect if
   the "1" should stay right on top of you.
+
+- [ ] (Coder A, 2026-11-28, T-109 part 2) **Feel check: the block lean.** Jump at the net, hold RMB to block, and hold A or D: your whole
+  body tilts 25° that way at once and comes back upright the moment you let go (or land). The glide along the net still works the same.
+  The leaned block reaches ~1.8 studs further to that side at the top, and the ball still leaves the way an upright block sends it.
+  Does the instant 25° lean feel right? (Other players don't see your lean drawn yet; that's a small follow-up.)

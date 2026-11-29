@@ -8548,3 +8548,82 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
   `lune run tests/run` 95 specs, **1103 passed, 0 failed** (509 s) ✅. Before the rebase: 89 specs, 1058 / 0.
 - **Studio:** none owed. The feature is off, and the only change on the default path is the sim-only audit fields.
 - **Claim released.** Next for B: R-063 + R-069 (CURRENT ORDER), unless Q-035 says otherwise.
+
+### T-109 part 2 — DONE @ c61e6c5 (client block lean: A / D while blocking, whole-body roll, rolled box, Studio rows) (Coder A)
+- Checks (after the rebase onto 65facd4, which brought in C's time-balanced shards): stylua ✓ | selene ✓ 0 / 0 / 0 | analyze ✓ (only the old
+  PlaceOwner DeprecatedApi warning) | rojo build ✓ | `lune run tools/test_all` ✓ `PASS 1130 passed = the plain count` (98 spec files, wall 170 s)
+- **Input (InputController):** the A / D keys and the Left / Right arrows (PlayerModule's other strafe keys) are tracked as lean
+  "sides", with no new binding: `InputController:IsSideHeld("A" | "D")`. They pass the same gates as the actions (the T-107 lock, chat
+  focus) and are released with everything else (focus loss, the lock). Movement still comes from PlayerModule, so the glide is the
+  normal air control. **Why the keys and not the move direction:** with shift lock off, AutoRotate turns you toward D, so a sideways move
+  measured against the facing would fade out while D is held. Harness: `InputInject:Fire("SideA" | "SideD", isDown)`.
+- **Lean state (pure, `TouchMath.blockLeanTrack`):** polled every frame in ActionController, after `InputLogic.step` and before the block
+  sweep. Side = `blockLeanSide(A, D, blockHeld and airborne)`. A new side starts at the previous frame's game time (the start of this
+  frame's sweep), so a ball that enters the leaned box anywhere in the press frame gets a contact time ≥ `leanAt`, and the server's
+  `blockLeanAtContact` judges it leaned too. The payload sends `leanAt = min(at, clientTime)`. `ActionController:GetBlockLean()`.
+- **Hit test / request:** `stepBlock` sweeps the leaned box. The Block request carries `lean` / `leanAt` (upright = `lean 0`, no
+  `leanAt`). The prediction still calls `buildBlock` with no lean, so the deflection is unchanged.
+- **RootReport:** the R-087 hook is wired: `SetLeanSource(GetBlockLean)`, the same side the Block request sends.
+- **Whole-body roll (BodyAnimator):** `TouchMath.blockLeanRoll(side)` is the roll in the root's own frame. `TouchMath.blockLeanRootPre(c0, side)`
+  = C0⁻¹ · R · C0 pre-multiplies the Root joint's Transform. The pivot is the root position, and every other joint is untouched, so the
+  arms keep their pose relative to the torso. `layer.rootPre` is applied after every other layer and stored as written, so the R-024
+  base detection still works.
+  - **Found in Studio:** the normalized avatar's joints are **AnimationConstraints**, not Motor6Ds. My first version only handled Motor6D
+    and the body didn't roll. It now uses `Attachment0.CFrame` (RootRigAttachment) for an AnimationConstraint, and C0 for a Motor6D.
+    The source row checks both.
+  - Local player only. **Remote players' lean isn't drawn yet:** BodyAnimator's remote path may only read `AnimSource.AttrName`
+    attributes, and replays would need the field too. The server already has the side (RootReport), so a `NetBlockLean` attribute
+    + AttrName + replay field is a small follow-up. Proposing it; not done here. Others' visualizer boxes are drawn upright for the same reason.
+- **Visualizer:** the local Block box is drawn with `blockBox(…, lean)`, and the green "inside" check uses the leaned sweep.
+- **Debug:** `RootReportDebug("leanAt", player, t)` (Studio only) for the server-side check.
+- **Rows (new tests/BlockLeanClient.spec.luau, 4, fast):**
+  - the body roll's up = the leaned box's up at 5 yaws × both sides; facing and pivot unchanged; exactly 25°; toward the held side;
+    upright = identity / nil;
+  - **FK on both rigs (Classic, T062) with the Block pose:** every body part = the world roll about the root applied to the upright part
+    (position + orientation); the HRP stays; hands / arms unchanged relative to the UpperTorso; the head tips toward the held side;
+  - tracking at 30 / 60 / 144 fps: on at the press frame with `at` = the sweep start (a contact at u 0 / 0.5 / 1 in the press frame is
+    judged leaned by `blockLeanAtContact`), the same state while held, off at the release frame, only 0° / 25° frames; both held, not
+    blocking, landing, and D → A directly;
+  - wiring (source): the side keys + inject names, the release on releaseAll, the Block payload fields, no lean in the predicted
+    `buildBlock`, the leaned sweep, tracking before `stepBlock`, RootReport, BodyAnimator (both joint kinds, pre-multiplied), visualizer.
+  - `tests/RigFK.luau` gained an optional `rootPre` (applied like BodyAnimator's) and `RigFK.rootC0`.
+  - `AnimSource.spec`'s pinned count of isLocal-guarded controller reads is now 5 (+ `GetBlockLean`, behind `isLocal`).
+- **Mutations (all fail):** C0 · R · C0⁻¹ (wrong pivot) → the FK row; the roll sign flipped → 2 rows; `blocking` ignored → the tracking
+  row; `at` = sweep start + 1 ms → the tracking row; BodyAnimator post-multiplying (`final * preJ`) → the wiring row.
+- **Studio session (Play Solo, Rojo synced, input lock ON (T-107) from the first client call, off at the end; Play started and stopped by me):**
+  the server teleported me to (−1.6, 3, 0) and sent FaceRequest +X (R-079 harness). Jump / RMB / sides went through InputInject, and the
+  glide through `Humanoid:Move` re-applied each render step. Facing was (1.00, 0.00) at every take-off.
+  - **Roll (LowerTorso relative to the HRP, per Heartbeat):** D press → **25.04°** in one frame about the HRP's facing axis (0, 0, −1);
+    release → **24.85°** back in one frame; A press → **24.88°** the other way; landing → **24.77°** back on the first grounded frame.
+    The ~0.2° over 25 is the Block hold's own motion per frame (0.15–0.3° on the frames between). The LowerTorso moved (0, −0.80) →
+    (∓0.34, −0.72) = exactly a 25° turn about the root. No in-between frames.
+  - **Box:** the drawn Block part's up = (0.000, 0.906, 0.423) = `TouchMath.blockBox(root, 1, +1)`'s up (25° toward +Z = the player's right).
+  - **Server side:** `leanAt` read live during each hold = **1 / 0 / 1 / 0 / −1 / −1**, the same as the client on all 6 jumps.
+  - **Balls** (`BallDebugLaunch` (3, root + 3.0, z), v (−40, 0, 0), launched at the apex of the reported root; the offline band where
+    only the leaned box touches at |z| 4.4 is 2.4–3.8 above the root):
+
+    | side held | ball z | result | lean in the server line | contact | v_out |
+    |---|---|---|---|---|---|
+    | D | +4.4 (leaned edge) | **blocked** | 1 | (0.35, 13.31, 4.40) | (20.7, −12.0, 0) |
+    | none | +4.4 | passes (lands in side A) | — | — | — |
+    | D | 0 | blocked | 1 | (−0.32, 13.21, 0) | (20.8, −12.0, 0) |
+    | none | 0 | blocked | 0 | (0.35, 13.32, 0) | (20.7, −12.0, 0) |
+    | A | −4.4 (leaned edge) | **blocked** | −1 | (0.35, 13.33, −4.40) | (20.7, −12.0, 0) |
+    | A | +4.4 (wrong side) | passes | — | — | — |
+
+    v_out = the upright formula (|v_in| × 0.6 at 30° down, toward +X) whatever the lean. The (20.8) row has v_in (−39.3, −7.0) vs
+    (−39.5, −5.6). **`Reconcile Block: correction 0.000`** on all 4. 0 rejections.
+    - The D / z 0 contact at x −0.32 instead of 0.35 is one frame of ball travel (0.67 studs at 40 / s). The client first drew the ball
+      past the front face, and R-008's clamp put the entry at the first drawn frame. It isn't lean-related: the box front face doesn't move with the roll.
+  - **Glide** (`Humanoid:Move` ±Z from take-off): plain jump vs block + the same side held: the same 144 studs/s² ramp to the same
+    16.00 studs/s, **9.54 vs 9.54** studs (+Z), 9.07 vs 9.00 (−Z). The block doesn't cancel the air control, and the facing stays +X.
+  - **Capture:** the root anchored at the apex with block + D held (LowerTorso roll 26.5° = 25 + the pose's own ~1.5°), the player's camera
+    behind looking at the net. The whole body and the purple block box tilt together to the right. The other hitboxes stay upright.
+    The image is in the session only; not committed.
+  - Harness notes: the first ball run launched from the server's replicated root (lags ~0.1 s), so the ball passed over the falling
+    box 6 / 6. The re-run times from the reported root (`rootAt`), as above. One `RootReport … fell back to the server root` at the
+    teleport (the R-064 note's known harness case).
+- **Still owed (lane A): the R-087 server-resolved leaned block in a live session** (a bot spike resolved by BlockResolve against my
+  leaned box). It needs the T-089 row-2 forced-aim setup (Bots1 spectate, `aimat`, a timed charged jump). That is a session of its own;
+  next for A unless the Architect says otherwise.
+- HUMAN.md: feel line added. Not touched: bot files, server touch rules (only the Studio debug op). Claim released.
