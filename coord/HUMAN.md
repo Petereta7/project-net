@@ -196,3 +196,9 @@
   Studio captures next to the Architect's reference figure are in `coord/coder/captures/t106-dive-live-vs-reference.png`. Every measured
   angle is within ±12° of the clip. Tell the Architect what still looks off. The game dive is ~5× faster than the clip because the gameplay
   timing is unchanged; slowing it would change gameplay, so that is your call.
+- [ ] (Coder A, 2026-11-28, T-096 part 2) **Feel check: the charged set.** F / R now charge while held, and the set happens when you
+  **release** (the HUD bar says "Set"). Tap = the low "1" (look up), hold ≈ 0.35 s = full power. Where it goes is your camera look × the
+  charge. A release up to 0.1 s before the ball arrives still sets. You can also set while diving: hold F, press Q, release F on the ball.
+  Measured in Studio: look 50° up + full charge = 33.5 studs, apex 16.7. Look 75° up + tap next to the net = a quick, apex ≈ 10.5.
+  Note: the camera stops at 80° up, so "look straight up" is really 80°. A tap from there drifts ~2 studs forward. Tell the Architect if
+  the "1" should stay right on top of you.

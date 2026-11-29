@@ -8381,3 +8381,78 @@ Server-resolved blocks and the feint clearance now use the block lean at the rew
   rojo build ✅, tools/analyze.sh ✅ (exit 0; only the existing PlaceOwner DeprecatedApi warning).
 - Studio: the server-resolved leaned block in a live session is **owed (lane A)**, folded into T-109 part 2's Studio rows once the client
   sends the side. Claim released. **Next for C:** T-102 serve with intent.
+
+### T-096 part 2 — DONE @ 5979598 (set client: hold F / R to charge, release to set, buffered release, HUD bar, diving sets; Studio feel Pass) (Coder A)
+- Checks (on the pre-rebase tree (bb36314) before the commit): stylua ✓ | selene ✓ `0 errors / 0 warnings / 0 parse errors` | luau-lsp analyze (tools/analyze.sh) ✓ exit 0
+  (only the old PlaceOwner DeprecatedApi warning) | tests ✓ `[tests] 93 spec file(s), 1098 passed, 0 failed, tier all, 641.6 s` | rojo build ✓ | Studio ✓ (below)
+- After the rebase onto 4d57754 (C's R-087 / T-109 part 1 / A-066, Architect scope edits): stylua ✓ | selene ✓ 0 / 0 / 0 | analyze ✓ exit 0 | rojo build ✓ | `lune run tools/test_all` ✓ `PASS 1117 passed = the plain count` (96 spec files)
+- **Input (InputLogic, pure):**
+  - An F / R press starts the set charge (`SetStart`; `setChargeStart`, `setBack`). Releasing the key that started it gives `SetRelease`.
+    The other set key's press / release is ignored while charging.
+  - Charge = `TouchMath.setCharge(held)` over `Set.ChargeTime` 0.35. A tap is one frame of charge: 0.048 at 60 fps, 0.095 at 30. The Studio
+    rows' "tap" read 0.05–0.19 because the harness released a few frames late.
+  - In the box at the release → fire. Outside → `InputLogic.armSet` for `Set.BufferTime` 0.1. I used the existing Set TUNE, not
+    Receive.BufferTime (0.5), which the spec text names. The rule is the same as the receive's (`InputLogic.bufferStep`, shared interpolated entry).
+    Say if you want 0.5.
+  - **Diving sets:** a set press is accepted while our dive's hit window is open and unused (`env.diveSetOpen` = `DiveMath.divingSet`). A
+    charge started before the dive carries into it (`onDiveStart` keeps it). While a set charges or is armed, the automatic dive pop is held
+    back (`setHoldsDive`). A fired diving set marks the dive used on the client (`diveFired`, the server's `MarkDiveTouched`). In the recovery,
+    a running charge or armed set is cancelled (`SetCancel`, log line).
+- **ActionController:** sends `charge = setCharge = <charge>` and predicts `buildSet` with it (camera look × charge speed). `GetCharge` →
+  ("Set", charge) for the HUD. `IsSetArmed` is also true while charging, so the SetReady pose shows. **HUDMath.pickCharge:** Spike/Feint > Receive > **Set** > Jump.
+  BodyAnimator set holds are unchanged.
+- **Rows (tests/SetInput.spec.luau, new, 13 tests):**
+  - At 30 / 60 / 144: a 1-frame tap × ball entry −3…+3 sets once, within a frame of max(release, entry). It is buffered only when released
+    before the entry, and the buffered entry time = the ball's entry (1e-9).
+  - A held charge released −3…+3: charge = held / ChargeTime, R = back.
+  - No set while held, and the charge caps at 1. Released > BufferTime early → one whiff. Released after the ball left → one whiff.
+  - The first key decides. A new press replaces an armed release.
+  - Diving-set state table, and `bufferStep` interpolation / expiry.
+- **Window cases:** `set_x_diveend` now reads `SetStart`. New `set_x_divewindow`: a press in the hit window charges and releases, a press in
+  the recovery is design-locked. `tests/InputSim` has `DIVE_WINDOW_FRAMES` (0.55 s).
+- **Mutations (each reverted):**
+  - the buffer sweep from the frame start instead of the release → 1 row fails;
+  - the dive start dropping the set charge → 1 row fails;
+  - no set press during the dive → 3 window rows fail.
+- **Studio session:**
+  - Play Solo, Rojo synced (checked with script_grep). **Input lock ON (T-107)** from the first client call, off at the end. Play stopped.
+  - The character was teleported by the server, the ball dropped with `BallDebugLaunch` ("Set" kind, from 12 studs above). F / Jump / Dive
+    went through InputInject only, the camera through `CameraLook`, the dive direction through `Humanoid:Move`. No real input; 0 touch
+    rejections except the one below.
+  - **Feel table** (standing at x −15 facing the net, 3 sets per cell, contact y ≈ 6.2):
+
+    | look | charge | apex y | travel back to contact height (or to the floor) | lands |
+    |---|---|---|---|---|
+    | 30° down | 0.05 | 6.20 | 0.278 s (floor) | 5.1 studs ahead |
+    | 30° down | 0.47–0.48 | 6.20 | 0.223 s | 6.6 ahead |
+    | 30° down | 0.95–1.00 | 6.20 | 0.176–0.181 s | 7.7 ahead |
+    | level | 0.19–0.20 | contact | 0.35–0.41 s | 8.8–10.5 ahead |
+    | level | 0.38–0.57 | contact | 0.41 s | 12.7–15.1 (one into the net) |
+    | level | 0.95 | contact | 0.41 s | net at y 3.28 ×3 |
+    | 50° up | 0.19 | 8.2–8.8 | 0.60 s | x ≈ −2 (own side, near the net) |
+    | 50° up | 0.57 | 12.4 | 0.87 s | tape ×3 |
+    | 50° up | 0.95–0.96 | 16.7 | 1.13 s | 22.5–22.8 into side B |
+
+  - Harness lag (the camera change and the press loop) shifted the level / up "0" and "0.5" cells to 0.19 / 0.38–0.57. Every cell logs the
+    charge it actually sent, and the server's charge = the client's.
+  - **Quick (A-071 "which look + charge give a hittable quick"):** setter at x −4, look 75° up, tap (0.19) → apex 10.5–10.9, comes down at
+    x −0.65 after 0.92 s, 0.65 from the net on our side. That is in reach of a standing tap spike (jump apex 7). → **look ~75° up + a tap is
+    the standing quick.**
+  - **Jump set at the net:** x −3, a tap jump, then a 60° up tap set. 2 of 3 were accepted as `air` (contact y 9.79 / 10.56 → apex 13.5 / 14.3,
+    8.3–8.4 studs). The 3rd released too early and whiffed: `Set buffer expired after 0.135 s`, nothing sent. That is the expiry path working.
+  - **Lag 0.1:** 4 sets (50° up × 0.19 / 0.38 / 0.96, 20° up × 0.95), all accepted, rewind 0.14–0.20 s. **`Reconcile Set: correction 0.000`
+    on all 4**, and on every one of the 31 lag-0 standing / quick / jump sets.
+  - **Diving sets** (hold F, Q along +X, release near the ball): **6 accepted as `diving`**, 0.020–0.079 s into the dive, root offset 4.7–5.1.
+    Each replaced the dive's pop: no `Dive touch` was sent. 2 more released too late and expired (whiff, nothing sent).
+  - **1 diving set was rejected `out_of_range`.** The client's box hit it 0.079 s into the dive, the ball was dropped 5 studs ahead, and the
+    prediction was cancelled cleanly. The 2 later identical-offset runs were accepted.
+    - My guess: the server sweeps with its own lagging root history during the 38 studs/s lunge, while the client root is ~5 studs ahead.
+      The server only falls back to the lunge path when `resolveRoot` fails.
+    - That is TouchService's diving-set path (part 1b), not this client change. Noting it for lane C / the Architect, not chased here.
+    - 1 of 7 fired diving sets, harness-timed.
+  - Three earlier "never close" diving runs were the harness timing the dive too early (the lunge covers 5 studs in 0.13 s). They logged
+    `Set cancelled: the dive's hit window closed` and no auto pop, which is the cancel path working.
+- **Not measured live:** a screenshot of the HUD "Set" bar (covered by the HUDMath row only).
+- **Feel notes:** the camera's MaxPitch is 80°, so the human's "look straight up and tap" is an 80° look and drifts ~2 studs forward. A level
+  look sets flat at contact height (into the net at full charge). That is the look × speed design, as specified.
+- HUMAN.md: feel line added. Not touched: bot files, server touch rules. Claim released.
