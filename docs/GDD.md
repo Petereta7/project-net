@@ -119,6 +119,11 @@ Gamepad + mobile: Phase 6. Input must go through an action-mapping layer from da
     down. F sets along the look. R (back set) mirrors the horizontal part and keeps the same elevation.
   - **Power = the charge.** Hold the set key to charge, 0→1 over `TUNE 0.35 s`. The launch speed is lerp(`Set.MinSpeed`, `Set.MaxSpeed`,
     charge) × the power multipliers. A release before the ball is in the box arms the set for the same buffer the receive uses.
+  - **Sets are named by tempo, not by distance or speed (human 8:20 PM).** A tempo is *timing*: how long from the set to the hitter's
+    contact. A quick is a quick wherever the hitter is, and a medium is a medium. A "ground quick" is just a quick set from the ground; a
+    jump set can be any tempo. If the hitter is farther away and the call is medium, the setter doesn't set it short: it keeps the medium
+    tempo and **changes the angle and the power** to reach that spot in the same time. Players do this by hand (camera + charge). Bots
+    solve it (T-096 part 3). The tempo times are `TUNE` (quick ~0.45 s, medium ~0.8 s, high ~1.3 s, set release → planned attack contact).
   - **Example (human 8:16 PM), a "1" quick:** look up and **tap** F. The low-power set rises just above the setter's hands for the middle
     to hit. A long outside set = a stronger charge with the camera up-and-out toward the pin.
   - **You can aim anywhere on the court** (human 8:14 PM): the result is judged only by the camera angle and the set power. There's no

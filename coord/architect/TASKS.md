@@ -3019,6 +3019,18 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   - Keep `setCharge` (A-071) and the legacy nil-charge path for bots until part 3.
   - Row: **the "1"**: look (0, 1, 0) + charge 0 → apex 2–4 studs above the contact, landing within 1.5 studs of the setter
     horizontally. Look straight up + full charge → a very high ball over the setter.
+  - **Tempo = timing (human 8:20 PM):** "sets are based on tempo not distance or speed; if the ball is farther from a player and the call
+    is medium you dont set the ball short you set it at the same tempo and adjust speed and angle of the set to reach the position."
+    Add a pure solver for part 3 and the tests: `TouchMath.setLaunchFor(contact, target, flightTime) -> (look, charge)?`. It solves the
+    direction and speed so that the Set ball (gravity + drag) passes `target` at `flightTime`, then expresses it as the same look × charge a
+    player would input, or returns nil if the speed it needs is above `Set.MaxSpeed` (that tempo can't reach that spot).
+    - Rows:
+      - round trip: `buildSet` with the solved look / charge passes the target at the flight time within 0.05 studs, over a grid of
+        distances × tempos;
+      - the same tempo to a far spot gives a flatter / faster launch, not a shorter set;
+      - out of range → nil.
+    - TUNEs `Set.TempoQuick` / `TempoMedium` / `TempoHigh` (0.45 / 0.8 / 1.3 s, set release → contact). Only the bots and the tests use
+      them; a player's set is never snapped to a tempo.
   - **No target snapping** (human 8:14 PM: "you can aim anywhere on the court with your set its all judged by camera angle and set power").
     A charged set must never be redirected toward a set target, a hitter or `Set.TargetAboveNet`. Add a row: two looks 10° apart give two
     different landing points, with no snapping.
@@ -3074,6 +3086,8 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   - Studio feel Pass: three sets each at pitch down / level / up × charge 0 / 0.5 / 1 → apex and travel time logged; a jump set at the net.
     Lag 0.1: prediction = server.
 - **Part 3 — bots use it (lane B):**
+  - **(8:20 PM human) A bot sets by tempo:** pick the tempo (`Set.Tempo*`) and the hitter's contact point, then `setLaunchFor` →
+    look + charge through the same `buildSet` as players. A tempo that can't reach → the next slower tempo or another hitter. Never "set it short".
   - **Tempo per play:** BotTeam's set choice picks option **and** tempo:
     - middle → quick (the middle attacker starts its approach before the set, from the visible pass);
     - outside / opposite → high or medium by pass quality and the blockers;
