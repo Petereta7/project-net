@@ -2,6 +2,20 @@
 
 > Owner: **Architect**. Coder: fix OPEN items (blocker → major → minor) and report `R-### FIXED @ <sha>` in `coord/coder/STATUS.md`.
 
+### R-083 — BLOCKER (CI red on main since run 695, 3:13 PM Nov 28; class K process) — `src/shared/DecisionParity.luau` fails the luau-lsp type check
+- **CI log (run 46212521877, job `checks`, step "Type check"; also runs 695 and 696):**
+  - `DecisionParity.luau(46,8): TypeError: Expected this to be 'number', but got 'string'`. `out` is inferred as an array, then indexed
+    with a string key. Annotate it: `local out: { [string]: any } = {}`.
+  - `DecisionParity.luau(68,50): TypeError: Argument count mismatch. Function 'next' expects 1 to 2 arguments, but 3 are specified`.
+    `next(v, next(v))` passes both of `next(v)`'s results. Use `local k1 = next(v)` and then `next(v, k1) == nil`, or wrap it as
+    `next(v, (next(v)))`.
+  - Tests, format, lint and build are all green. Only the type check fails, so every commit since f21f3c7 shows red.
+- **Process:** T-098 spec 5's Checks line (f21f3c7 / a5815fc) has no `tools/analyze.sh`. The coder prompt (step 4) requires it on every
+  commit that touches `src/`. Run it, and list it in the Checks line.
+- **Who:** Coder A (author), **as the next thing, before anything else**. If A is mid-Studio-session, whichever coder sees this first may
+  fix it: two lines, then `bash tools/analyze.sh` → 0 TypeErrors. Claim it first.
+- **Status:** OPEN — BLOCKER.
+
 ### R-082 — minor (human 5:45 PM PST Nov 28: "when a test is happening im spawned directly in the center of the court even if im not apart of the test i think i should spawn outside where the antenna is"; class H test validity / UX)
 - **What:** the player's character spawns at the place SpawnLocation, which is mid-court. CourtService only flattens it (R-010). In
   Studio sessions that don't use the human (Bots6 spectate, sim-parity rows, bot rows), the human's character stands in the middle of play.
