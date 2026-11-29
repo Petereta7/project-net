@@ -2603,24 +2603,24 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
 - **Status:** OPEN — **part 1 lane [C]** right after T-108 part 2. B's T-104 part 2 uses its box. **Part 2 lane [A]** right after T-096 part 2.
 - **Human:** "holding a or d to glide also tilts your block in that direction by 25 degrees"; "imagine ur character just rotates against an axis that way your arms arent moving your whole character moves and the ball is still deflected the same way". Spec: GDD 3.7 "Block glide + lean".
 - **Part 1 (C, pure + server):**
-  1. Config `Block.LeanAngle = 25` (TUNE, degrees), `Block.LeanTime = 0.08` (TUNE, s), with TuneList entries and ranges.
-  2. `TouchMath.blockBox(root, hitboxMult, lean?)`, where `lean` is −1..1 (the current lean fraction: −1 = full left, +1 = full right, 0 / nil = upright, bit-identical to today). It rolls the box about the root's facing axis through the root position by `lean × LeanAngle`, and the box rotates with it. `blockTopY` and the visualizer use the same function.
+  1. Config `Block.LeanAngle = 25` (TUNE, degrees) with a TuneList entry and range. **No lean time: the lean is instant** (human 9:15 PM: "the rotate is instantaneous it has no travel time").
+  2. `TouchMath.blockBox(root, hitboxMult, lean?)`, where `lean` is −1 / 0 / 1 (the held side: −1 = left, +1 = right, 0 / nil = upright, bit-identical to today). It rolls the box about the root's facing axis through the root position by `lean × LeanAngle`, and the box rotates with it. `blockTopY` and the visualizer use the same function.
   3. **The deflection is unchanged:** the block's outgoing direction / speed code ignores the lean. Add a row for that.
-  4. Lean state: the lean fraction moves toward the held side at 1 / LeanTime per second and back to 0 on release / both / landing (pure `TouchMath.leanStep(cur, held, dt)`). The client sends the held side (−1 / 0 / 1) in the block touch request. The server validates it (integer −1..1, otherwise refused; only while airborne in a block) and **recomputes the lean fraction on the rewound timeline** from the reported press times. It never trusts a client fraction.
+  4. Lean state = the held side, instantly: A only → −1, D only → +1, neither, both or grounded → 0. The client sends the held side (−1 / 0 / 1) in the block touch request. The server validates it (integer −1..1, otherwise refused; only while airborne in a block). It uses the side held **at the rewound contact time**, from the reported press / release times.
   5. Rows:
      - upright = today's box exactly;
      - ±25° box corners;
      - a ball at the top-side reach that only the leaned box touches, and one at the far low edge that only the upright box touches;
      - deflection identical with and without the lean;
-     - leanStep timing at 30 / 60 / 144 fps;
+     - the lean switches on the press frame and off on the release frame, at 30 / 60 / 144 fps (no in-between angles);
      - payload fuzz (NaN, 2, "x" refused).
      - Mutations: a lean that also turns the deflection fails; a box that rolls about the wrong axis fails.
 - **Part 2 (A, client + Studio):** InputController maps A / D held during a block to the lean side, with no new key. The air-control glide already comes from movement input, so verify it isn't cancelled while blocking. BodyAnimator / RigFK roll the **whole character** about the root's facing axis by the lean fraction, with the arms unchanged relative to the torso. The hit-box visualizer shows the rolled box. Studio rows, **input lock ON (T-107)** if the human's character is used:
   - hold D while blocking: root roll 25 ± 1°, box corners match part 1, glide speed matches the air control;
-  - release: upright within LeanTime;
+  - release: upright on the next frame (no travel);
   - a ball at the leaned top edge is blocked, and its deflection matches the upright block's;
   - a side-view capture.
-  - HUMAN.md feel line: "block and hold A / D: does the 25° lean and its speed feel right?"
+  - HUMAN.md feel line: "block and hold A / D: does the instant 25° lean feel right?"
 - **Bots:** T-104 part 2 chooses square / lean left / lean right per block (situational) using this box.
 
 ### T-108 — Self-learning infrastructure, built now: drills, CMA-ES tuner, fair comparisons, a league of past champions (human 8:30 PM PST Nov 28: "build all that except the google cloud thing")

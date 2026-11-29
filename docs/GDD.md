@@ -158,7 +158,7 @@ Gamepad + mobile: Phase 6. Input must go through an action-mapping layer from da
   - **Glide:** the normal air control steers you along the net. It's the same air control as any jump: `v ← v + clamp(target − v, 144 studs/s² × dt)`, never past the net plane.
   - **Lean:** your **whole character rolls `TUNE 25°`** toward the held side, around its facing axis (pivot = the root). The arms don't move relative to the body; the whole body rotates. The block box rolls with the body, so its top reaches further to that side and its far edge drops.
   - **The deflection is unchanged:** a blocked ball leaves exactly as an upright block would send it. The lean changes **where** you can touch the ball, not where it goes.
-  - Let go of A / D (or hold both) → back upright. Lean in / out time `TUNE 0.08 s` (a placeholder until the human's feel check).
+  - **The lean is instant (human 9:15 PM):** with no travel time, the body is at 25° on the frame A / D is pressed and upright on the frame it is let go (or both are held, or you land).
   - Gliding is a **situational choice**, not automatic: use it when the hitter or ball moves along the net, stay square when it doesn't. Bots choose the same way (T-104 part 2).
 - Ball touching active block → reflected back to attacker side, speed `TUNE 0.6x` incoming, angled down.
 - Block touch does **not** count toward the team's 3 touches (real volleyball rule).
