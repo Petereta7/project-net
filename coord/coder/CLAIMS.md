@@ -121,3 +121,4 @@ T-087 row 6 solo part (in_replay touch rejections while watching + replay at Inc
 R-083 (BLOCKER: DecisionParity luau-lsp type errors, lines 46 / 68; tools/analyze.sh in Checks) claimed by A @ 2026-11-28 17:54 local
 R-082 part 2 (spawn / respawn off court by the antenna, spectate move, R-056 join rule inside the court, Studio rows; lane A empty, C is on T-106 part 1) claimed by A @ 2026-11-28 18:07 local
 T-099 part 2 server part (team-private heat map: HeatMapFeed shared with tools/heatmap, HeatMapService per-team FireClient, match + session maps, request remote) claimed by C @ 2026-11-28 18:19 local
+R-084 (refused queued dive: one-shot attempt on touchdown via InputLogic.queuedDiveStep, rows at 30/60/144 fps) claimed by A @ 2026-11-28 18:40 local
