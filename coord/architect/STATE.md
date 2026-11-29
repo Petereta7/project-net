@@ -5,13 +5,14 @@
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-111
 - **Next review ID:** R-087
-- **Next answer ID:** A-073
+- **Next answer ID:** A-075
 - **Next run-request ID:** X-010
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
 - 8:30 PM PST Nov 28 LIVE: the human approved the self-learning infrastructure, without extra cloud → T-108 (lane C after T-096 part 1b): BotParams, drills (+ from-heatmap, realism guard), CRN streams, CMA-ES tuner, league, pilot. The T-085 run stays after the bot list. Next T-109.
 - 8:24 PM PST Nov 28 LIVE: human: TOTAL FREEDOM. Set in any state (ground, jump, DIVING); any player sets; any player attacks from anywhere; no locked roles or positions; play comes from synergy. Written into GDD 3.5, T-096 1b (sets in every state incl. diving) / part 3 (no locked roles), and T-101. Don't add role locks.
+- 9:22 PM PST Nov 28 check-in: **T-106 part 2 ACCEPTED** (A, CI 716; trunk at Land on the limit → A-074 refit inside T-110). **T-108 part 2 ACCEPTED** (C, CI 715; CRN opt-in, isolation mutation-checked). A-073: the BotDriver `scope` hook is approved; C adds it on return to T-108 parts 3–6. A next: T-096 part 2 (set client). B on 9d, C on T-109 part 1. Next T-111, R-087, A-075.
 - 9:20 PM PST Nov 28 LIVE: block lean is **instant** (GDD + T-109 fixed). **T-110** (C, after R-086): a CoM balance test (de Leva masses, foot support hull, explicit momentum exemptions) + an angular-velocity spike / out-and-back / L-R swap detector. My prototype found leg L/R swap frames in 3 of the 8 §10.7c key windows; the keys used pose-picked legs + medians, so they should be robust, and C verifies. Derived angles committed: docs/analysis/dive-pancake-angles-2026-11-28.json (numbers only, no clip). Next T-111, R-087, A-073.
 - 9:10 PM PST Nov 28 LIVE: the human: holding A / D while blocking = glide (air control) **+ the whole character rolls 25° toward that side; the deflection is unchanged; it's situational, not always on**. GDD 3.7 "Block glide + lean" added. **T-109** block lean: part 1 C (pure box roll + server validation) right after T-108 part 2; part 2 A (client + pose + Studio) after T-096 part 2. T-104 part 2: bots choose square / lean L / lean R per block. Next T-110, R-087, A-073.
 - 9:00 PM PST Nov 28 LIVE: the human asked whether a 4th agent would help. I said no: B's bot files are the bottleneck and can't be split safely, A is bound to Studio, and it would add usage. Instead I offered a **REBALANCE**; the human said "sure whichever gets it done faster without sacrificing quality". TASKS CURRENT ORDER now has a REBALANCE block. C, after T-108 part 2: A-066 → T-102 (new BotServe module) → T-097 part 1 (pure TeamIntent board) → NaN guard → R-086 → T-108 parts 3–6 → T-105 live check. B: 9d → T-104 part 2 → R-063 + R-069 → T-097 part 2 (wiring) → T-096 part 3 → T-100 → T-101 → T-085. PROTOCOL Third Coder has the exception. Next T-109, R-087, A-073.

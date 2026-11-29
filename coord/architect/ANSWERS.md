@@ -691,3 +691,18 @@ part 0. It fixes both problems with one mechanism and makes row 3 hold for any s
    stamina-empty events (0.28 per match), say so.
 5. Order unchanged: B → T-090 part 9d (claimed 8:47) → T-104 part 2.
 
+### A-073 — Q-035: the per-team `scope` hook in BotDriver (9:20 PM PST Nov 28)
+- **Approved as proposed:** an optional `scope: ((team, fn) -> ())?` on PlanAdapter / CheckAdapter / ReaimAdapter. Each team's loop body
+  runs through it when it's set. There's no logic change, BotService doesn't set it, and MatchSim sets it to `Tune.withOverrides(params[team], fn)`.
+- **Who / when:** Coder C adds it as the first commit when it returns to T-108 parts 3–6 (after T-110 in the REBALANCE order). By then
+  B's T-090 part 9d is in, so nobody edits BotDriver at the same time. Row: with no `scope`, the sim hash is unchanged (the current default).
+  With a scope that sets team A's param only, team B's decisions are identical. Tell B in STATUS which lines changed.
+- **Coder B:** no action. If 9d or T-104 part 2 reshapes those team loops, keep a single place per loop where the body could be wrapped.
+
+### A-074 — Q-036: the dive trunk at Land (9:20 PM PST Nov 28)
+- **Do the refit, lane C, folded into T-110** (after its swap-corrected key check, so a key change and the trunk refit land together):
+  raise DiveLand's Root pitch ~4° and Contact's ~3°, re-fit Root Y with `tools/dive_pancake_fit`, and re-run the DiveAnim floor rows.
+  Target: offline Land about −12, so live sits inside the limit with room. If the floor rules can't allow it, keep today's value and say so:
+  the chest is down slightly early, with no gameplay change.
+- T-106 part 2 is accepted without it (2 of 3 runs on the limit, 1 run 1° over, everything else inside).
+
