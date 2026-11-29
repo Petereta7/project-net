@@ -314,6 +314,7 @@ add("Bots", "Bot.AirInputDelay", 1 / 240, 0, 0.1) -- T-104 part 0
 add("Bots", "Bot.RunAttack", 1, 0, 1, "Bot running attacks (0 off)") -- T-104 part 1
 add("Bots", "Bot.RunTie", 0.05, 0, 2) -- T-104 part 1
 add("Bots", "Bot.ReadRun", 1, 0, 1, "Bot reads running hitters (0 off)") -- T-104 part 1
+add("Bots", "Bot.RunFullSpike", 1, 0, 1, "Bot running attacks wait for a full spike (0 off)") -- T-104 part 2
 add("Bots", "Bot.BlockGlide", 1, 0, 1, "Bot block glide + lean (0 off)") -- T-104 part 2
 add("Bots", "Bot.GlideKeep", 0.05, -2, 3, "Bot glide: square while margin >= (studs)") -- T-104 part 2
 add("Bots", "Bot.GlideGain", 0.05, 0, 2, "Bot glide: side must beat square by (studs)") -- T-104 part 2

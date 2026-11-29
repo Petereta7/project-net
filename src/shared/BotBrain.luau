@@ -378,7 +378,15 @@ function BotBrain.planAttack(
 				else
 					tau = risingTime(vy0, need)
 				end
-				if tau and tau >= 0.12 then
+				-- T-104 part 2 (A-072.3 / .4): with Bot.RunFullSpike a running attack meets the ball only once its spike
+				-- has the full charge (Spike.ChargeTime after take-off); without it the running apex's rising branch met
+				-- the set ~0.23 s up, at ~0.58 charge (median spike 106 vs 140 standing).
+				local minTau = if running
+						and not serve
+						and Tune.get("Bot.RunFullSpike") >= 0.5
+					then math.max(0.12, Tune.get("Spike.ChargeTime"))
+					else 0.12
+				if tau and tau >= minTau then
 					local hvel = if running then facing * Tune.get("Movement.SprintSpeed") else Vector3.zero
 					-- T-104: a running attack (not the jump serve) lets go of the input at take-off: the measured carry
 					local release = running and not serve

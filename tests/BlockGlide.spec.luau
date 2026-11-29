@@ -474,7 +474,50 @@ return function(test)
 		end
 	)
 
-	test("default: Bot.BlockGlide 0", function()
-		expect.equal(Config.Bot.BlockGlide, 0, "ships off until the sweep says otherwise")
+	-- R-089: the map judges the whole path after the freeze with the freeze-time lean. That is exact when no pressed
+	-- input changes the lean later: steerAir's lean acts at the press (from = the press time, never ahead), so at
+	-- any game time t every entry already in the arc has from <= t - t0 and the lean glideView reports at t is the
+	-- lean the arc holds for the rest of the flight unless a new press comes. (A new press after the freeze is a new
+	-- read, like a human pressing A / D after it; the sweep measured 0 of them after the hitter's contact,
+	-- tools/glide_timing.) Mutation: the lean at the move (`from` = press + AirInputDelay) fails the row.
+	test(
+		"R-089: the freeze-time lean is the arc's lean for the rest of the flight (no pending side)",
+		function()
+			for _, side in { -1, 1 } do
+				local facing = BotBrain.netFacing(side)
+				local air = blockAir(side, 0, 3)
+				local presses = { { 3.0, 1 }, { 3.12, -1 }, { 3.2 + 1 / 120, 0 }, { 3.31, 1 } }
+				for _, p in presses do
+					local g, s = p[1], p[2]
+					BotDriver.steerAir(air, g, s, facing)
+					for _, e in air.steer :: { BotDriver.AirSteer } do
+						expect.truthy(
+							e.from <= g - air.t0 + 1e-12,
+							`side {side}: entry from {e.from} pressed by {g}`
+						)
+					end
+					local lean = BotDriver.glideView(air, g)
+					expect.equal(lean, s, `side {side}: the lean at the press {g}`)
+					-- until the next press, every later instant holds the freeze-time lean
+					local nextG = air.t0 + air.landAt
+					for _, q in presses do
+						if q[1] > g then
+							nextG = math.min(nextG, q[1])
+						end
+					end
+					for k = 0, 10 do
+						local t = g + (nextG - g) * k / 10 - 1e-9
+						if t >= g and t - air.t0 < air.landAt then
+							expect.equal(BotDriver.airLean(air, t - air.t0), lean, `side {side}: held at {t}`)
+						end
+					end
+				end
+			end
+		end
+	)
+
+	test("default: Bot.BlockGlide 1 (measured at 60 x set); Bot.RunFullSpike 0", function()
+		expect.equal(Config.Bot.BlockGlide, 1, "ships on")
+		expect.equal(Config.Bot.RunFullSpike, 0, "the full-spike probe ships off (A-072 note)")
 	end)
 end

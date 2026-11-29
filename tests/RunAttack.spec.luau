@@ -321,4 +321,55 @@ return function(test)
 			expect.truthy(errOn < errOff, `mean |read - plan| on {errOn / n} vs off {errOff / n}`)
 		end
 	)
+
+	test(
+		"RunFullSpike 1 (A-072 probe): a running plan meets the ball only with a full spike charge",
+		function()
+			local n = 0
+			withTune("Bot.RunFullSpike", 1, function()
+				for _, z in { -16, -8, 0, 8, 16 } do
+					for _, netX in { 3, 4, 6 } do
+						local traj = setTo(netX, z)
+						local a = BotBrain.planAttack(
+							hitter(Vector3.new(-14, STAND, z), 100),
+							traj,
+							0,
+							3,
+							FACING,
+							true,
+							false
+						)
+						if a then
+							n += 1
+							expect.truthy(
+								a.tc - a.jumpAt >= Tune.get("Spike.ChargeTime") - 1e-9,
+								`z {z} netX {netX}`
+							)
+						end
+					end
+				end
+			end)
+			local early = 0
+			for _, z in { -16, -8, 0, 8, 16 } do
+				for _, netX in { 3, 4, 6 } do
+					local a = BotBrain.planAttack(
+						hitter(Vector3.new(-14, STAND, z), 100),
+						setTo(netX, z),
+						0,
+						3,
+						FACING,
+						true,
+						false
+					)
+					if a and a.tc - a.jumpAt < Tune.get("Spike.ChargeTime") then
+						early += 1
+					end
+				end
+			end
+			expect.truthy(
+				early > 0,
+				`off (default): some running plans meet the ball before a full charge ({early}; n on {n})`
+			)
+		end
+	)
 end

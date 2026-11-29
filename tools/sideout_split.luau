@@ -49,6 +49,12 @@ local c = {
 	firstBallChances = 0, -- rallies with a receiving-team first attack
 	attackErrors = 0,
 	attacks = 0,
+	fbAttacks = 0, -- the receivers' first attack of a rally (first-ball)
+	fbKills = 0, -- ... that won the point before the serving team played it again
+	fbBlocked = 0, -- ... whose next touch was a serving-team Block
+	fbNoAttack = 0, -- rallies the receivers never attacked before the serving team played it
+	trAttacks = 0, -- every other attack
+	trKills = 0,
 	glides = 0,
 	glideSides = { [-1] = 0, [0] = 0, [1] = 0 },
 }
@@ -84,6 +90,50 @@ for _, path in paths do
 			end
 			if firstAttack then
 				c.firstBallChances += 1
+			else
+				c.fbNoAttack += 1
+			end
+			-- per attack: first-ball (the receivers' first, before the serving team played it) or not; a kill = the
+			-- attacking team won and nobody but a blocker touched it after
+			local seenFirst = false
+			for i, t in touches do
+				if (t.kind == "Spike" or t.kind == "Feint") and not t.serve then
+					local kill = e.team == t.team
+					local blocked = false
+					for j = i + 1, #touches do
+						if touches[j].kind ~= "Block" then
+							kill = false
+							break
+						end
+						blocked = true
+					end
+					local fb = not seenFirst and t.team ~= serving
+					local before = true
+					for j = 2, i - 1 do
+						if touches[j].team == serving and touches[j].kind ~= "Block" then
+							before = false
+						end
+					end
+					fb = fb and before
+					if t.team ~= serving then
+						seenFirst = true
+					end
+					if fb then
+						c.fbAttacks += 1
+						if kill and not blocked then
+							c.fbKills += 1
+						end
+						local nx = touches[i + 1]
+						if nx and nx.kind == "Block" then
+							c.fbBlocked += 1
+						end
+					else
+						c.trAttacks += 1
+						if kill and not blocked then
+							c.trKills += 1
+						end
+					end
+				end
 			end
 			if e.team ~= serving then
 				c.sideOuts += 1
@@ -121,5 +171,14 @@ print(
 )
 print(
 	`attacking-team errors {c.attackErrors} ({pct(c.attackErrors, c.rallies)} of rallies)  attacks {c.attacks}`
+)
+print(
+	`first-ball attacks {c.fbAttacks}: clean kill {pct(c.fbKills, c.fbAttacks)}, block touch next {pct(
+		c.fbBlocked,
+		c.fbAttacks
+	)}; rallies with no first-ball attack {pct(c.fbNoAttack, c.rallies)}  |  other attacks {c.trAttacks}: clean kill {pct(
+		c.trKills,
+		c.trAttacks
+	)}`
 )
 print(`glides {c.glides}  (side -1 {c.glideSides[-1]}, square {c.glideSides[0]}, +1 {c.glideSides[1]})`)
