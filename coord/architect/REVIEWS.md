@@ -111,7 +111,7 @@
 - **Sweep:** 60 × set vs the hash A-085 leaves; report pass quality (must stay ≥ 0.85), dig %, side-out, reachable misses (must not rise).
 - **Studio (lane A, light, batch it):** Bots6 spectate 20 serves with A's root-frame probe: ≥ 70 % of first touches at fwd ≥ 0, passes reach
   the setter, 0 new rejections.
-- **Status:** FIXED IN CODE (9:08 AM PST Nov 29; B, 5ede0a9: `Bot.ReceiveFrontBias 1` + a ≤ 0.15 s wait for a front sample, 60 / 60 in front). It closes after A-091 items 1–3 (the wait becomes a TUNE, a re-measure on main, the mechanism behind side-out 57 → 66) **and** A's Studio row.
+- **Status:** FIXED IN CODE + STUDIO ROW DONE (9:40 AM PST Nov 29; A, f2e4020: Bots6 spectate 25 serves, 19 / 25 in front = 76 %, 25 / 25 to the setter, 0 rejections). Closes after A-091 items 1–3 (B). **Add to A-091 item 3:** A saw all 6 behind-body touches on side B (6 / 17 vs 0 / 8), so split the front share by side and serve type (jump / floater) offline. If fast jump serves fall back to the earliest sample, report the share.
 
 ### R-100 — minor (review of R-098 @ 02fa0de, 5:15 AM PST Nov 29; classes C prediction exits / D exit paths) — a disarmed buffer isn't given back when the touch that disarmed it is rejected
 - **Where:** `src/client/Controllers/ActionController.luau` `disarmOnOwnTouch` (~341) and `onRejected` (~1082). Our Set / Spike / Receive / Dive
