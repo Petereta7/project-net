@@ -12496,3 +12496,73 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   frame, moves through Humanoid:Move, and sets the harness look for the aim (set / spike / receive direction). Then the Studio session:
   Bots6 + human on autopilot 20 rallies, one parked session, a free-camera capture (input lock ON).
 - **Studio:** skipped (Studio not connected, no Studio MCP in this session).
+
+### R-117 — FIXED @ 331ce86 (twitching / stuck bot: detector first, then the cause it found) (Coder B)
+- **Detector (step 1):** `src/shared/StuckDetect.luau` is pure and shared, so T-120's live report can feed it recorded tracks. Each actor gets one
+  sample per frame: game time, root, task goal, live flag. Dead ball, a Stillpoint freeze (game time stands still), air, dive, jump charge,
+  serve hold and passive all clear the window. The spec's rule over a fully covered 1 s window, with the goal > 1 stud away at every sample:
+  **stuck** = motion sum < 0.2. **twitch** = net < 0.5 and motion sum > 2, **plus ≥ 4 heading reversals** (> 90° between frame moves).
+  - **Why the extra condition (design note for the Architect):** with only the spec's thresholds, the first run flagged ~2200 events per
+    60 sets. All of them were one or two legit re-plans inside 1 s, e.g. a cover run on the set, then back to defence on the spike, at
+    sprint speed (net 0, path 16). Those are now counted as `turnaround` (normal play, not a failure). A frame-rate oscillation has ≥ 50
+    reversals per second, so it's still caught.
+  - `tests/StuckSim` hooks it onto MatchSim's `onFrame`. `tools/stuck_detect` runs local workers; it has `--roles` and `--turnarounds`
+    (lists the turnarounds too).
+- **Role-switch sims:** `tests/RoleSwitch` puts 1–2 humans on team A of a Bots6 MatchSim, going Player → Spectator → Player mid-match. It
+  uses the services' own pure rules: `PracticeMath.nextHumanSlot`, `RoleRules.handoff` at rally start, and a fresh mate with the slot's
+  own id (like spawnOne). A Spectator's input goes off at once (idle), but it keeps its slot until the next rally start. A human's body is
+  played by the brain, and its view says `human`.
+  - MatchSim changes: `MatchSim.newBot` (factored out of `new`), `sim.onRallyStart`, and a `human` field in the view. All bit-identical:
+    the switch-0 arm below reproduces R-109's four phase hashes exactly.
+- **Found + fixed (step 2):** seeds 8513 / 8515 had one **stuck** event each: an attacker standing at the net (x ±0.3) for > 1 s, with its
+  attack goal 18 studs behind it.
+  - **Cause:** the next ball (a dig) was planned while the hitter was still in the air. `planTeam` lets a busy body keep its task when it's
+    only offered a base, so the hitter kept its spent running attack task. On landing, `groundPiece` still applied the run-up (`running`,
+    `runFrom` passed), so it sprinted along its facing into the net and stood pinned there until the next ball.
+  - The same `BotDriver` runs live, so a bot standing frozen at the net through a whole dig is a credible match for "wouldn't move".
+  - **Fix:** the run-up only drives the body while its take-off is still ahead (`task.jumpAt` set). After landing it walks toward the
+    plan's goal (its run-up start) until the next ball. Behind the TUNE switch `Bot.RunUpEndsAtTakeoff` 1 (Config + TuneList Bots,
+    0..1); 0 = the old behaviour.
+  - **Row** (BotDriver.spec): a landed side-B hitter with a spent running task, stepped for 60 frames:
+    - switch 1: pinned 0 frames, and it walks back.
+    - switch 0: pinned ≥ 30 frames at NET_MARGIN (reproduces the bug).
+    - the run-up before take-off is unchanged (sprint speed).
+  - **Mutation:** with the `jumpAt` condition forced true, the row fails. Restored.
+  - **Not found by the sims:** no oscillation (twitch) in any arm. No sim-side sign of cause (3): a hand-off mate is a fresh body with no
+    old task.
+- **Counts (step 3)**, 60 × set, seeds 8500–8559, HumanLimits 0 (the default):
+
+  | arm | twitch | stuck | turnarounds (normal) | hand-offs | invariant fails |
+  |---|---|---|---|---|---|
+  | bots, before the fix | 0 | **2** | 2229 | — | 0 |
+  | bots, fix | **0** | **0** | 2264 | — | 0 |
+  | 2 humans, each toggles every 4 rallies mid-rally | **0** | **0** | 1740 | 735 leave / 662 join | 0 |
+  | 1 human, toggles every 3 rallies | **0** | **0** | 1589 | 484 leave / 449 join | 0 |
+
+  - **The 1-human arm's first run hit 6 MatchSim invariants**, all "bot 201 charging a jump for 0.53 s": a human set to Spectator
+    mid-charge stayed "charging" for good. That was my model's bug (`goIdle` cleared the task but not the charge), now fixed (the charge
+    is let go without a jump). The live counterpart is R-115's forced-release path (lane A/C), so it's worth a look there. The table row
+    is the re-run.
+- **Phase standard** (`sim_sweep --matches 60 --seed0 8500 --length set --phases 4`, local, 12 workers):
+  - **Switch 0** gives 9b1de33b / 8dc29af2 / 770b1ffd / 8e60f6f7, identical to R-109's default on main. This doubles as the MatchSim
+    refactor check. The spec says to compare against 32f2b2e4, but that is the pre-R-109 (RunKindVisible 0) hash; main's default since
+    R-109 is 9b1de33b, so the paired 0 arm is the clean comparison.
+  - **Switch 1 (new default):** **35da05bb** / e05e61dc / 67a03ac8 / 9c4449a0, 0 invariant failures, 0 rejected touches.
+
+    | metric (phase mean) | switch 0 | **1 (default)** | diff (0 − 1), 95 % CI by seed |
+    |---|---|---|---|
+    | side-out % | 73.2 | **72.5** | +0.7 [−0.6, 2.0] |
+    | first-ball side-out % | 68.5 | 67.7 | +0.8 [−0.6, 2.2] |
+    | dig % | 25.4 | 25.8 | −0.4 [−1.3, 0.6] |
+    | kill % | 68.1 | 67.7 | +0.5 [−0.5, 1.4] |
+    | pass quality | 0.838 | 0.837 | +0.000 [−0.001, 0.002] |
+
+  - No CI excludes 0: the fix doesn't move balance.
+- **MatchLog.spec R-070 regression row:** its recorded rally changed, so it now also pins `Bot.RunUpEndsAtTakeoff = 0`. That's the row's
+  established pattern (one override per later change, "for the same reason").
+- **Checks:** `[check_all] PASS: all 5 checks (267 s); fingerprint d8185988184a`. stylua ✓, selene 0/0/0 ✓, test_all PASS 1569 = the plain
+  count, rojo build ✓. New specs: StuckDetect (8 fast rows + 1 slow: a 24-rally match with and without 2 switching humans, roster
+  invariant, 0 twitch / stuck, hand-offs happened).
+- **Studio (step 4):** owed (lane A), in the deferred T-118 session: Bots6 with a human going Spectator / Player mid-rally, watch for a bot
+  frozen at the net after its own spike. T-120's live report can call `StuckDetect.push` per recorded frame.
+- Claim released. **Next for B:** R-110.
