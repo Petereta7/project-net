@@ -12926,3 +12926,35 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
 - **Checks:** `lune run tools/check_all` → `PASS: all 5 checks (244 s)`; test_all `PASS 1661 passed = the plain count`; rojo ok. (analyze
   prints the two existing GetRankInGroupAsync deprecation notes, not from this change.)
 - **Studio:** none needed for the pure rows; no Studio MCP this iteration (the T-117 part 2 session stays owed).
+
+### R-127 — FIXED @ ebbbad1 (d728530 before the rebase onto A's R-129 + R-130 claim and B's A-096 claim; serve-toss echo latch; a lane C major after T-097 part 2 slice 2a, as the 3:10 AM order says; the T-097 part 2 claim stays open for slices 2b–3; R-127 claim released) (Coder C)
+- **Fix 1 (pure, `InputLogic`):** `State.tossSentAt` / `tossSentKind`, set whenever `onInput` or `step` (the R-033 touchdown toss) emits
+  `TossFloater` / `TossJump`. `InputLogic.holdsServe(s, env) = env.holdingServe and not tossLatched` (`now - tossSentAt < Serve.TossEchoTimeout`),
+  used for every hold read in `onInput` (air pending toss, ground RMB toss, ground LMB toss) and `step` (the pending toss's "ball taken away").
+  The latch clears when the attribute is seen false (the echo), on the timeout, and in `reset`. An air LMB inside the latch is now a spike
+  press, not a pending toss.
+- **Fix 2:** `Config.Serve.TossEchoTimeout = 0.5` (≥ 2 × Net.MaxRewind 0.25, = ServeService's TOSS_MIN_INTERVAL; config row). Not in TuneList
+  (a correctness latch, not a feel value). `env.tossEchoTimeout` optional (nil = Config), so every existing Env literal still type-checks.
+- **Fix 3:** inside a **Floater** toss's latch a ground LMB press → `TryServe`. ActionController.`tryServe` with our toss not drawn yet arms
+  `{ awaitingToss = true }` and never fires on the drawn (held) ball; `stepServe` asks the pure `InputLogic.serveAwait(awaiting, drawn, now,
+  pressedAt, timeout)`: `wait` until the toss is drawn (at most TossEchoTimeout after the press), `drawn` → the Serve.BufferTime window starts on
+  that frame (so a press at +1 frame at lag 0.1 isn't whiffed by a 0.1 s buffer that ran out before the toss could exist), `whiff` if it never
+  comes (a silent refusal), `drop` = the old quiet drop for an arm without a toss. Inside a **Jump** toss's latch → the normal ground LMB
+  (`lmbHeldFromGround = true`, `SpikeFromTakeoff` at take-off).
+- **Rows (`tests/ServeTossLatch.spec.luau`, 7 tests; InputSim now mirrors the armed serve with a `serveAt` range):**
+  (a) floater toss, 2nd LMB at +1/+2/+3 frames and +0.15 s × 30/60/144 fps × lag 0/0.1 (hold ends 2 × lag after the toss frame): 1 `TossFloater`,
+  1 `TryServe`, `ServeFire` on the hand frame, 0 whiff / drop. (b) RMB jump toss, LMB down at the same offsets held through a charged jump: 1
+  `TossJump`, 0 `TossFloater`, 1 `SpikeFromTakeoff`. (c) hold never clears: presses at +1 f, +0.25 s, edge − 1 f → no 2nd toss (the press arms,
+  then whiffs at +0.5 s); edge + 1 f → the 2nd toss goes out; the RMB jump toss latched the same way. Latch clear (echo / timeout / reset) +
+  air-press row, `serveAwait` table. **Mutation** (`holdsServe` = the attribute): every lag 0.1 cell of (a) and (b) fails (asserted), the real
+  hold passes them all.
+- **InputWindows `lmb_x_tosslive`:** the −3…−1 cells were `q` ("2nd press before the toss arrives re-sends the toss (Q-014)"); now judged
+  one toss + `TryServe` at the press → `ok` at 30 / 60 / 144.
+- **Known edge, not changed:** the echo attribute and the toss trajectory are separate replications. A press in a frame where the attribute is
+  already false but the toss isn't drawn yet is the pre-R-127 ground-LMB path (as before the fix); the latch is cleared by the echo as the
+  spec says. Not seen offline; say if you want the floater-await kept until the trajectory arrives.
+- **Not done here (as the review says):** the R-035 addendum (refused toss answered with a reason) stays with R-035.
+- **Checks:** `lune run tools/check_all` PASS (stylua, selene, 1667 tests = the plain count, rojo build; fingerprint 6ac1639fc002),
+  `tools/analyze.sh` clean apart from the 2 pre-existing `GetRankInGroupAsync` deprecation warnings.
+- **Studio:** owed (lane A): live floater double-tap at lag 0.1 (one `Serve toss sent`, the 2nd tap fires the hit) and a jump serve with LMB
+  pressed right after RMB, held into the jump (spike charge at take-off).
