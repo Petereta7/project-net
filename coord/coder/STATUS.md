@@ -12307,7 +12307,7 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   permission + `ROBLOX_LIVE_UNIVERSE_ID`, HUMAN.md). No Studio row: Studio never records live by design.
 - **Next for C:** slice 3 = `tools/live_fetch` + `tools/live_report` + `live-report.yml` (claim stays open), then T-097 part 2, then T-119.
 
-### R-116 — FIXED @ 43845c6 (Coder A)
+### R-116 — FIXED @ a59de55 (Coder A)
 - **New pure `src/shared/AnimStateBook.luau`:** `sweep(states, keys, make, alive, drop)` = BodyAnimator's per-frame state bookkeeping. A
   character with a state is marked seen **before** the alive check, so a dead player's state is kept (not stepped) until `Player.Character`
   moves to the respawned model; a state whose character left the list is removed and `drop`ped exactly once.
