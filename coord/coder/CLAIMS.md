@@ -290,3 +290,4 @@ R-139 (refused serve toss pose: pure decision helper ends a ServeToss / JumpServ
 A-102 seam measurement claim released by B (MEASURED @ 8fc4344) @ 2026-11-30 07:13 PST
 R-137 (steerAir: a new press removes every entry with from >= its from before the insert, list stays ascending; BotDriver rows running block take-off glide airLean(air,0)==1 + ascending + airCarry == hold-nil arc at 0.1/0.3/landAt, mid-air glide after release keeps both, mutation; default hash unchanged) claimed by B @ 2026-11-30 07:15 local
 R-139 claim released by A (FIXED @ b68bc9d) @ 2026-11-30 07:38 local
+R-140 (CharacterController flushFlags via ActionController:SetFlagFlush, called before every requestRemote:FireServer; ordered-queue rows block/stance -1/0/+1 x 30/60/144 + mutation + wiring row; Studio row if MCP connected) claimed by A @ 2026-11-30 07:45 local
