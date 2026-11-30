@@ -12418,3 +12418,53 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   forced foot fault on a low hit → landed Y = floor contact height ± 0.05.
 - **R-035 addendum** (silent toss refusals must send a reason) noted for when R-035's toss prediction is built; nothing to change now.
 - **Next for A:** the deferred T-118 2-client Studio session (+ owed T-120 / R-116 / R-115 / R-122 rows) once Studio MCP is connected.
+
+### R-123 FIXED + R-124 FIXED @ 7a7060f (25cd5cc before the rebases onto A's R-115 + R-122; live recording day byte cap; index bytes / dropped / capped / stopped; claim released) (Coder C)
+- **Storage allowance, quoted** (create.roblox.com/docs/cloud-services/data-stores/error-codes-and-limits, page updated 2026-11-24, read this run):
+  "Total latest version storage limit = 500 MB + 1 MB × lifetime user count". "Storage usage is measured using the **compressed size** of the
+  latest version of each key", and "Only the latest version of each key counts toward your storage usage". The page names no storage-specific
+  error. Its general Limits text says that past a limit the service "automatically throttles the experience's data store usage". The base went
+  up from the 100 MB in the 2025 DevForum post; the base allowance is what counts on a test game with a handful of users.
+- **`Config.Recording.MaxBytesPerDay = 16000000`**: KeepDays 7 × 16 MB = 112 MB ≤ 25 % of 500 MB (125 MB). We count **uncompressed** JSON-string bytes,
+  so the real usage is lower. That is about 2.7 played server-hours a day at R-123's 5.9 MB/h. Also `EventsStopFactor = 1.25` and `MarkTrackSeconds = 10`.
+- **How the cap works (LiveWriter):**
+  - The index's UpdateAsync transform sums `bytes` over the merged day index (`LiveRecording.dayBytes`). The value from the transform's last
+    run is kept in a local and stored per day after a successful update (`w.dayBytes[day]`). No extra requests.
+  - **`begin` now queues the match's index write at once.** Without that, a server starting on a capped day would write a minute of track before
+    its first index write told it the total. That makes row (b) honest, and running matches show in the index sooner. It costs one UpdateAsync
+    per match.
+  - `flush` takes the day estimate as the last seen total + what this match has queued since its last index write, plus this flush.
+    Reaching the cap → `capped`: track lines are held, not written, and events are kept. It logs `[NET] recording: day cap reached (<bytes>) -
+    track off (match n)` once per match. Events alone reaching 1.25 × → `stopped`: no chunks except `keep` lines (the mark event). It logs
+    `... chunks off` once. Index writes go on with `capped` / `stopped`.
+  - **Bug! mark:** `LiveWriter.mark(w, t)` (RecorderService passes the mark event's game time). The held track keeps the lines that reach into
+    the last 10 s. Lines overlapping [t − 10, t + 10] are written now (held) or as they come (later), whole lines, so at most ~4 × 10 s lines ≈ 70 KB.
+    The mark event line is `keep` (RecorderService:Emit passes `ev == "mark"`).
+- **IndexEntry** adds `bytes` (stored bytes of this match's chunks, merged max), `dropped` (R-124: write give-ups + MaxPendingChunks drops +
+  too-big lines + key-too-long; merged max; cap skips are **not** drops), `capped`, `stopped` (merged or). A drop queues a fresh index write, so
+  a give-up after the index was already written still reaches it.
+- **Fixed along the way (found by the rows):**
+  - `pump` picked the first ready write and asked only that kind's budget. An index waiting on UpdateAsync budget held back every chunk that
+    had write budget (the begin index write made it show). It now takes the first ready write whose own kind has budget, in queue order per kind.
+  - A queued index write is no longer coalesced into while its UpdateAsync is running (`w.inflight`). Before, the newer entry was thrown away
+    when the running write finished.
+- **R-124 fetch side:** slice 3 already lists the match's keys and never trusts `chunks` (`LiveCloud.group` / `missing`). This commit adds the
+  report lines `server dropped N chunk(s) / line(s)` and `day cap reached: track off` / `day cap x1.25: chunks stopped`, plus the JSON fields,
+  from live_fetch's meta `entry`.
+- **Rows** (`tests/LiveWriter.spec`, 16 PASS, 6 new):
+  - (a) synthetic 10 min (12 bots, 70 % moving, the ball, 10 Hz, 100-sample lines) = **1.064 MB** raw, inside ±20 % of 0.98 MB; index `bytes` =
+    Σ storedBytes of the stored chunks; this is more than the raw sum.
+  - (b) index at cap − 1 KB → no track lines over 2 flushes, every event kept, logged once, `capped = true`, `stopped = false`, `dropped = 0`.
+  - The 1.25 × row: only the mark event is stored; `stopped` / `ended` set; logged once.
+  - (c) a mark at 35.05 s over the cap → every 0.1 s sample in ±10 s is stored, nothing older than one line before or newer than one line after,
+    ≤ 400 samples.
+  - (d) the next UTC day's total starts at 0, its track is written, and it is not capped.
+  - R-124: chunk 2 fails 6 times → `chunks = 3, dropped = 1`; `LiveCloud.group` / `assemble` decode 1 + 3 = the exact log without event 2;
+    `missing` = `2`; the report prints the gap once and the server's count.
+  - The existing pending-cap row now also checks `dropped = 3`.
+  - **Mutations (3, all caught, restored):** cap check removed → (b), the 1.25 × row, (c), (d) fail; bytes counted as `#text` (no escaping) → (a)
+    fails; a give-up not counted → the R-124 row fails.
+- **Checks:** `lune run tools/check_all` → `PASS: all 5 checks (313 s); fingerprint 7be102b2d55e` (stylua ok, selene 0 / 0 / 0, analyze ok (the
+  known GetRankInGroupAsync notes), test_all PASS **1588 passed = the plain count**, rojo ok). No sim file touched.
+- **Owed:** nothing in Studio (live-only path). The first real fetch is still owed as in T-120 part C.
+- **Next for C:** T-097 part 2, then T-119, R-121 with C's minors (Q-061 open).
