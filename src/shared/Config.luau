@@ -483,6 +483,7 @@ local Config = {
 		CallDelay = 0.1, -- T-097 TUNE, s: a teammate's CHANGE of plan reaches the others this much later (a voice call is not instant; the first call of an attack is heard in the same pass)
 		IntentSwitchGain = 0.05, -- T-097 TUNE, odds mass: a bot keeps its plan unless the best option covers this much more (no dithering)
 		IntentBoard = 0, -- T-097 part 2 TUNE: 1 = the defence (read spots + the take-off commit) comes from the TeamIntent auction on the lane read (0 = T-090's fixed spot order + nearest-owner commit; off until measured)
+		IntentKeep = 0, -- A-107 TUNE (board 1 only): 1 = slice 2c's kept board (the set read frozen for the plan points and the intent ticks, the take-off's own read, locked); 0 = every plan / commit call reads the defenders now on a fresh board (slice 2b) and there are no intent ticks
 		IntentTickHz = 12, -- T-097 part 2 slice 2c (A-100): the team's intent tick (BotDriver.intentTick): one auction pass on the frozen read per 1 / this s, from the opponents' set until the claims lock at the hitter's take-off (board 1 only)
 		Seed = 82, -- T-082, BotBrain RNG seed for each spawn
 		HumanClaimRadius = 6, -- A-047, studs: a teammate bot leaves the ball when the human holds the bump stance this close to its contact spot

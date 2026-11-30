@@ -321,7 +321,8 @@ export type World = {
 	setAudit: { [string]: any }?, -- A-085: if given, the 6v6 set choice writes its options here (sim log; recording only)
 	intentAudit: { [string]: any }?, -- T-097 part 2: if given, commitDefence writes the defence's coverage here (sim log)
 	-- T-097 part 2 slice 2c (A-100): each team's intent board kept across plan points (BotBrain.newIntent, the driver's;
-	-- nil = a fresh board per call, the slice 2b behaviour). Read only with Bot.IntentBoard 1.
+	-- nil = a fresh board per call, the slice 2b behaviour). Read only with Bot.IntentBoard 1; with Bot.IntentKeep 0
+	-- (A-107) it holds only R-144's base tasks and every call reads on a fresh board.
 	intent: { [string]: IntentMemo }?,
 }
 
@@ -3076,6 +3077,35 @@ local function takeoffRead(
 	return memo.odds :: { BotTeam.LaneOdd }, memo
 end
 
+-- A-107: Bot.IntentKeep 1 = slice 2c's kept board (the set read frozen for the plan points and ticks, the take-off's
+-- own read on it, locked); 0 = every readSpots / commitDefence call reads the defenders now on a fresh board (slice 2b's
+-- path) and BotBrain.intentTick does nothing. Board 1 only.
+local function keepsBoard(): boolean
+	return Tune.get("Bot.IntentKeep") >= 0.5
+end
+
+-- A-107 + R-144 with Bot.IntentKeep 0: `team`'s memo on w's set that holds the planner's base tasks only (no read, no
+-- board, so memoOf finds nothing for a tick). A new set clears the base. nil with no World.intent.
+local function baseMemo(w: World, team: string, contactAt: number): IntentMemo?
+	local all = w.intent
+	if not all then
+		return nil
+	end
+	local m = all[team]
+	if m == nil then
+		m = { key = nil, id = 0, board = nil, odds = nil, defs = nil, hitter = nil, contactAt = contactAt }
+		all[team] = m
+	end
+	local memo = m :: IntentMemo
+	if not sameKey(memo.key, w.traj) then
+		memo.key = { t0 = w.traj.t0, p0 = w.traj.p0, v0 = w.traj.v0 }
+		memo.base = nil
+	end
+	memo.board, memo.odds, memo.defs, memo.hitter = nil, nil, nil, nil
+	memo.contactAt = contactAt
+	return memo
+end
+
 -- R-144: the planner's base task for a read member that lost its claim (no pick) while its current task `cur` is an
 -- intent run: that task re-stamped at `now` (nil = keep the current task: not an intent one, or no base kept).
 local function lostClaimTask(memo: IntentMemo, id: number, cur: Task?, side: number, now: number): Task?
@@ -3120,9 +3150,18 @@ local function readSpots(
 				table.insert(defs, { pos = b.pos, speed = speedOf(b), delay = reaction })
 			end
 		end
-		local odds, memo = frozenRead(w, team, pa.hitter.id, pa.tc, defs, function(d)
+		local keep = keepsBoard()
+		local function build(d: { BotTeam.Defender }): { BotTeam.LaneOdd }
 			return BotTeam.laneOdds(visible, visible.blockers, d)
-		end)
+		end
+		local odds: { BotTeam.LaneOdd }
+		local memo: IntentMemo?
+		if keep then
+			odds, memo = frozenRead(w, team, pa.hitter.id, pa.tc, defs, build)
+		else
+			-- A-107: the defenders now, a fresh board; the memo keeps only R-144's base tasks
+			odds, memo = build(defs), baseMemo(w, team, pa.tc)
+		end
 		if memo then
 			-- R-144: the planner's task for each member at this plan point, before the picks overwrite it
 			local base: { [number]: Task } = {}
@@ -3131,7 +3170,7 @@ local function readSpots(
 			end
 			memo.base = base
 		end
-		local picks = if memo
+		local picks = if memo and keep
 			then BotBrain.intentDefence(
 				w,
 				team,
@@ -4136,7 +4175,7 @@ end
 -- claim whose current task is an intent run gets the planner's task from the last plan point back (memo.base).
 function BotBrain.intentTick(w: World, team: string): { [number]: Task }
 	local tasks: { [number]: Task } = {}
-	if Tune.get("Bot.IntentBoard") < 0.5 then
+	if Tune.get("Bot.IntentBoard") < 0.5 or not keepsBoard() then -- A-107: no ticks without the kept board
 		return tasks
 	end
 	local m = memoOf(w, team)
@@ -4242,14 +4281,19 @@ function BotBrain.commitDefence(
 		end
 		else nil
 	local board = Tune.get("Bot.IntentBoard") >= 0.5
+	local keep = board and keepsBoard()
 	local odds: { BotTeam.LaneOdd }
 	local memo: IntentMemo? = nil
-	if board then
+	if keep then
 		-- slice 2c (A-106): one read from the defenders where they stand at the take-off, a new read id on the kept
 		-- board, locked below (the set read's frozen odds are for the ticks only).
 		odds, memo = takeoffRead(w, team, hitter.id, tc, defs, function(now)
 			return BotTeam.laneOdds(visible, visible.blockers, now, nil, readNoise)
 		end)
+	elseif board then
+		-- A-107 (Bot.IntentKeep 0): the defenders now, a fresh board; the memo keeps only R-144's base tasks
+		odds = BotTeam.laneOdds(visible, visible.blockers, defs, nil, readNoise)
+		memo = baseMemo(w, team, tc)
 	else
 		odds = BotTeam.laneOdds(visible, visible.blockers, defs, nil, readNoise)
 	end
@@ -4260,7 +4304,7 @@ function BotBrain.commitDefence(
 	-- this read: the hitter's visible take-off is the moment the claims lock (slice 2c: TeamIntent.lock on the kept
 	-- board, so the intent tick stops here).
 	if board then
-		local picks = if memo
+		local picks = if memo and keep
 			then BotBrain.intentDefence(
 				w,
 				team,
@@ -4272,7 +4316,7 @@ function BotBrain.commitDefence(
 				memo.id
 			)
 			else BotBrain.intentDefence(w, team, members, odds, tc, Config.Bot.CommitMinP)
-		if memo and memo.board then
+		if keep and memo and memo.board then
 			TeamIntent.lock(memo.board :: TeamIntent.Board, w.now)
 		end
 		for id, i in picks do

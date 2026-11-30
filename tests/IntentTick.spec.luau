@@ -12,7 +12,11 @@
 --     the last plan point back (memo.base), re-stamped; a member with no pick on a non-intent task keeps it;
 --   * BotDriver.intentTick: board 0 returns before building a world; only the opponents' set; one pass per
 --     1 / IntentTickHz; passive / busy bodies keep their task;
---   * no World.intent = the slice 2b behaviour (assign's picks identical).
+--   * no World.intent = the slice 2b behaviour (assign's picks identical);
+--   * A-107 Bot.IntentKeep: the rows above are the kept board (1); with 0 every plan point and the take-off commit read
+--     the defenders now on a fresh board (= the plain slice 2b call on the same world, and the take-off read moved with
+--     the defenders), no read / board is kept, no tick runs (the driver builds no world); R-144's commit row runs for
+--     both values; with 1 a later plan point keeps the set's read (the "IntentKeep ignored" mutation's teeth).
 
 local BallSim = require("../src/shared/BallSim")
 local BotBrain = require("../src/shared/BotBrain")
@@ -139,6 +143,26 @@ local function moveTo(w: BotBrain.World, tasks: { [number]: BotBrain.Task })
 	end
 end
 
+-- Tune overrides: the intent board on, Bot.IntentKeep = `v` (A-107).
+local function kept(v: number): { [string]: number }
+	return { ["Bot.IntentBoard"] = 1, ["Bot.IntentKeep"] = v }
+end
+
+local function sameTasks(a: { [number]: BotBrain.Task }, b: { [number]: BotBrain.Task }): boolean
+	for id, t in a do
+		local u = b[id]
+		if u == nil or t.kind ~= u.kind or t.defence ~= u.defence or (t.goal - u.goal).Magnitude > 1e-12 then
+			return false
+		end
+	end
+	for id in b do
+		if a[id] == nil then
+			return false
+		end
+	end
+	return true
+end
+
 local function count(t: { [any]: any }): number
 	local n = 0
 	for _ in t do
@@ -151,7 +175,7 @@ return function(test)
 	test(
 		"A-106: the take-off commit reads the defenders where they stand, under a new read id, and locks",
 		function()
-			Tune.withOverrides({ ["Bot.IntentBoard"] = 1 }, function()
+			Tune.withOverrides(kept(1), function()
 				local traj = pinSet()
 				local intent = BotBrain.newIntent()
 				local tasks = BotBrain.assign(pinWorld(traj, 0.05, intent), "B", never)
@@ -214,7 +238,7 @@ return function(test)
 	test(
 		"A-106: another hitter at the take-off just reads now (new id, the defenders where they stand)",
 		function()
-			Tune.withOverrides({ ["Bot.IntentBoard"] = 1 }, function()
+			Tune.withOverrides(kept(1), function()
 				local traj = pinSet()
 				local intent = BotBrain.newIntent()
 				local tasks = BotBrain.assign(pinWorld(traj, 0.05, intent), "B", never)
@@ -241,7 +265,7 @@ return function(test)
 	)
 
 	test("the take-off commit locks the kept board; the tick gives nothing after it", function()
-		Tune.withOverrides({ ["Bot.IntentBoard"] = 1 }, function()
+		Tune.withOverrides(kept(1), function()
 			local traj = pinSet()
 			local intent = BotBrain.newIntent()
 			local tasks = BotBrain.assign(pinWorld(traj, 0.05, intent), "B", never)
@@ -268,7 +292,7 @@ return function(test)
 	test(
 		"ticks between the set and the take-off: no dithering, a bot off its claim goes back, blockers stay out",
 		function()
-			Tune.withOverrides({ ["Bot.IntentBoard"] = 1 }, function()
+			Tune.withOverrides(kept(1), function()
 				local traj = pinSet()
 				local intent = BotBrain.newIntent()
 				local tasks = BotBrain.assign(pinWorld(traj, 0.05, intent), "B", never)
@@ -320,7 +344,7 @@ return function(test)
 	test(
 		"R-144: a bot that loses its claim in a tick gets its planner task back, not its old intent spot",
 		function()
-			Tune.withOverrides({ ["Bot.IntentBoard"] = 1 }, function()
+			Tune.withOverrides(kept(1), function()
 				local traj = pinSet()
 				local intent = BotBrain.newIntent()
 				local tasks = BotBrain.assign(pinWorld(traj, 0.05, intent), "B", never)
@@ -371,42 +395,155 @@ return function(test)
 		end
 	)
 
+	for _, keep in { 1, 0 } do
+		test(
+			`R-144 (IntentKeep {keep}): at the take-off commit a member with no pick leaves its intent spot for its planner task`,
+			function()
+				Tune.withOverrides(kept(keep), function()
+					local traj = pinSet()
+					local intent = BotBrain.newIntent()
+					local tasks = BotBrain.assign(pinWorld(traj, 0.05, intent), "B", never)
+					local memo = intent.B :: BotBrain.IntentMemo
+					local lost: number? = nil
+					for bid, t in tasks do
+						if
+							bid >= 11
+							and t.defence == "intent"
+							and (lost == nil or bid < (lost :: number))
+						then
+							lost = bid
+						end
+					end
+					expect.truthy(lost ~= nil, "some bot claimed a cell at the set")
+					local base = (memo.base :: { [number]: BotBrain.Task })[lost :: number]
+					local now = takeoffAt(traj)
+					local w = pinWorld(traj, now, intent)
+					moveTo(w, tasks)
+					takeoff(traj, w)
+					for _, b in w.bots do
+						if b.id == lost then
+							b.pos = Vector3.new(400, STAND, 0)
+						end
+					end
+					w.prev = tasks
+					local out = BotBrain.commitDefence(w, "B", w.bots[2], nil)
+					local t = out[lost :: number]
+					expect.truthy(t ~= nil, "the member with no pick is retasked")
+					expect.equal(t.kind, "base")
+					expect.truthy(t.defence ~= "intent", "not its old intent spot")
+					expect.near(t.goal.X, base.goal.X, 1e-9)
+					expect.near(t.goal.Z, base.goal.Z, 1e-9)
+				end)
+			end
+		)
+	end
+
 	test(
-		"R-144: at the take-off commit a member with no pick leaves its intent spot for its planner task",
+		"A-107 IntentKeep 0: the take-off commit reads the defenders now on a fresh board; no read kept, no tick",
 		function()
-			Tune.withOverrides({ ["Bot.IntentBoard"] = 1 }, function()
+			Tune.withOverrides(kept(0), function()
 				local traj = pinSet()
 				local intent = BotBrain.newIntent()
 				local tasks = BotBrain.assign(pinWorld(traj, 0.05, intent), "B", never)
 				local memo = intent.B :: BotBrain.IntentMemo
-				local lost: number? = nil
-				for bid, t in tasks do
-					if bid >= 11 and t.defence == "intent" and (lost == nil or bid < (lost :: number)) then
-						lost = bid
-					end
-				end
-				expect.truthy(lost ~= nil, "some bot claimed a cell at the set")
-				local base = (memo.base :: { [number]: BotBrain.Task })[lost :: number]
+				expect.truthy(memo ~= nil and memo.base ~= nil, "R-144's base tasks are kept")
+				expect.equal(memo.board, nil, "no kept board")
+				expect.equal(memo.odds, nil, "no kept read")
 				local now = takeoffAt(traj)
+				-- no tick: every bot off its claim, still nothing
+				local wt = pinWorld(traj, now - 0.1, intent)
+				local off: { [number]: BotBrain.Task } = {}
+				for id in tasks do
+					off[id] = { kind = "base", goal = Vector3.new(30, STAND, 0), defence = "intent" }
+				end
+				wt.prev = off
+				expect.equal(count(BotBrain.intentTick(wt, "B")), 0, "no intent tick with IntentKeep 0")
+				-- the take-off commit after the defenders moved
 				local w = pinWorld(traj, now, intent)
 				moveTo(w, tasks)
 				takeoff(traj, w)
-				for _, b in w.bots do
-					if b.id == lost then
-						b.pos = Vector3.new(400, STAND, 0)
-					end
-				end
-				w.prev = tasks
-				local out = BotBrain.commitDefence(w, "B", w.bots[2], nil)
-				local t = out[lost :: number]
-				expect.truthy(t ~= nil, "the member with no pick is retasked")
-				expect.equal(t.kind, "base")
-				expect.truthy(t.defence ~= "intent", "not its old intent spot")
-				expect.near(t.goal.X, base.goal.X, 1e-9)
-				expect.near(t.goal.Z, base.goal.Z, 1e-9)
+				local c, odds = BotBrain.commitDefence(w, "B", w.bots[2], nil)
+				-- teeth: the read is live (the defenders where they stood at the set give another read)
+				local ws = pinWorld(traj, now)
+				takeoff(traj, ws)
+				local _, atSet = BotBrain.commitDefence(ws, "B", ws.bots[2], nil)
+				expect.truthy(
+					not sameOdds(odds :: any, atSet :: any),
+					"the take-off read moved with the defenders"
+				)
+				-- and it is the plain slice 2b commit on the same world (read, picks)
+				local w2 = pinWorld(traj, now)
+				moveTo(w2, tasks)
+				takeoff(traj, w2)
+				local c2, live = BotBrain.commitDefence(w2, "B", w2.bots[2], nil)
+				expect.truthy(sameOdds(odds :: any, live :: any), "the read from the defenders now")
+				expect.truthy(sameTasks(c, c2), "the fresh board's picks")
+				expect.equal(memo.board, nil, "still no kept board after the commit")
 			end)
 		end
 	)
+
+	test(
+		"A-107 IntentKeep 0: a later plan point reads the defenders now on a fresh board (1 keeps the set's)",
+		function()
+			local function second(v: number): ({ [number]: BotBrain.Task }, { [number]: BotBrain.Task })
+				local got, plain
+				Tune.withOverrides(kept(v), function()
+					local traj = pinSet()
+					local intent = BotBrain.newIntent()
+					BotBrain.assign(pinWorld(traj, 0.05, intent), "B", never)
+					-- B's back row drifts 10 studs toward the line side: a fresh read scores other cells open
+					local function drift(w: BotBrain.World)
+						for _, b in w.bots do
+							if b.team == "B" and b.pos.X > 10 then
+								b.pos += Vector3.new(0, 0, 10)
+							end
+						end
+					end
+					local w = pinWorld(traj, 0.2, intent)
+					drift(w)
+					got = BotBrain.assign(w, "B", never)
+					local w2 = pinWorld(traj, 0.2)
+					drift(w2)
+					plain = BotBrain.assign(w2, "B", never)
+				end)
+				return got :: any, plain :: any
+			end
+			local got0, plain0 = second(0)
+			expect.truthy(
+				sameTasks(got0, plain0),
+				"IntentKeep 0: the second plan point = a fresh read + board"
+			)
+			-- teeth (the mutation "IntentKeep ignored, always the kept board"): with 1 the frozen read gives other tasks
+			local got1, plain1 = second(1)
+			expect.truthy(
+				not sameTasks(got1, plain1),
+				"IntentKeep 1: the kept read differs on the same world"
+			)
+		end
+	)
+
+	test("A-107 IntentKeep 0: BotDriver.intentTick builds no world", function()
+		Tune.withOverrides(kept(0), function()
+			local traj = pinSet()
+			local a: BotDriver.IntentAdapter = {
+				ball = function(): (any?, string?)
+					return traj, "Set"
+				end,
+				possession = function(): string?
+					return "A"
+				end,
+				team = function(_team: string): { [number]: BotDriver.Body }
+					error("IntentKeep 0 must not read the bodies")
+				end,
+				world = function(_team: string): BotBrain.World
+					error("IntentKeep 0 must not build a world")
+				end,
+				assigned = function() end,
+			}
+			expect.equal(BotDriver.intentTick(a, BotDriver.newIntentState(BotBrain.newIntent()), 1), 0)
+		end)
+	end)
 
 	test("board 0: intentTick gives nothing and the driver builds no world", function()
 		local traj = pinSet()
@@ -437,7 +574,7 @@ return function(test)
 	test(
 		"BotDriver.intentTick: the opponents' set only, one pass per 1 / IntentTickHz, passive / busy keep their task",
 		function()
-			Tune.withOverrides({ ["Bot.IntentBoard"] = 1 }, function()
+			Tune.withOverrides(kept(1), function()
 				local traj = pinSet()
 				local intent = BotBrain.newIntent()
 				local tasks = BotBrain.assign(pinWorld(traj, 0.05, intent), "B", never)
@@ -510,7 +647,7 @@ return function(test)
 	)
 
 	test("no World.intent: assign and commitDefence are the slice 2b ones (same picks)", function()
-		Tune.withOverrides({ ["Bot.IntentBoard"] = 1 }, function()
+		Tune.withOverrides(kept(1), function()
 			local traj = pinSet()
 			local plain = BotBrain.assign(pinWorld(traj, 0.05), "B", never)
 			local kept = BotBrain.assign(pinWorld(traj, 0.05, BotBrain.newIntent()), "B", never)

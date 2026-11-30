@@ -362,6 +362,7 @@ add("Bots", "Bot.MinBlockValue", 0.01, 0, 1, "Bot least lane share a block takes
 add("Bots", "Bot.CallDelay", 0.01, 0, 0.3, "Bot call delay: teammate plan change heard after (s)") -- T-097 part 1
 add("Bots", "Bot.IntentSwitchGain", 0.01, 0, 0.3, "Bot intent switch: least extra odds mass") -- T-097 part 1
 add("Bots", "Bot.IntentBoard", 1, 0, 1, "Bot defence from the intent board (1 = on)") -- T-097 part 2
+add("Bots", "Bot.IntentKeep", 1, 0, 1, "Bot intent board kept across plan points (1 = on)") -- A-107
 add("Bots", "Bot.SetByTempo", 1, 0, 1, "Bot sets by tempo (1 = on)") -- T-096 part 3
 add("Bots", "Bot.BlockWipeShare", 0.1, 0, 1, "Bot block wipe-band lane share (x)") -- T-090 part 9c
 add("Bots", "Bot.SealLine", 1, 0, 2, "Bot line seal (1 on, 2 block only)") -- T-090 part 9d

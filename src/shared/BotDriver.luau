@@ -1009,10 +1009,10 @@ end
 -- T-097 part 2 slice 2c (A-100): with Bot.IntentBoard 1, every 1 / Config.Bot.IntentTickHz s while the opponents'
 -- set is live, the defending team runs one auction pass on the read frozen at the set (BotBrain.intentTick), until
 -- the take-off commit locks the claims. A body whose claimed cell changed takes the new spot, unless it is passive,
--- busy (in the air, diving, charging) or blocking. Board 0 returns before building a world (the default stream is
--- unchanged). Returns the number of bodies retasked.
+-- busy (in the air, diving, charging) or blocking. Board 0, or Bot.IntentKeep 0 (A-107: no kept board, no ticks),
+-- returns before building a world (the default stream is unchanged). Returns the number of bodies retasked.
 function BotDriver.intentTick(a: IntentAdapter, st: IntentState, g: number): number
-	if Tune.get("Bot.IntentBoard") < 0.5 or g < st.nextAt then
+	if Tune.get("Bot.IntentBoard") < 0.5 or Tune.get("Bot.IntentKeep") < 0.5 or g < st.nextAt then
 		return 0
 	end
 	local key, kind = a.ball()
