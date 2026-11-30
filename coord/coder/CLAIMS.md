@@ -279,3 +279,4 @@ R-135 (InputGate: drop a pointer press with gameProcessed, any press while GuiSe
 R-133 (forced Jump release cancels the charge: CharacterController Changed handler reads the 'forced' tag, pure InputLogic.jumpRelease(isForced, charging) -> jump | cancel | none; rows per forced source + freeze-delivered forced release + 30/60/144 x -3..+3 frames + mutation; T-097 part 2 slice 3 waits on Q-064) claimed by C @ 2026-11-30 06:02 local
 R-131 claim released by B (FIXED @ 40b8289) @ 2026-11-30 06:04 PST
 A-102 seam measurement (deep hitter-side seam Z +12..+24 depth >= 48 on Bot.IntentBoard 0 and 1: block span/top, margin over block, in-shadow, graze depth d = hb*dc/(hc-hb), nearest defender at contact/landing, outcome; probe fields + tools/line_defence only, no allocator change; 60 x set phases 4 seed0 8500) claimed by B @ 2026-11-30 06:05 PST
+R-133 claim released by C (FIXED @ 767613a) @ 2026-11-30 06:25 local

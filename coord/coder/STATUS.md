@@ -13171,3 +13171,18 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
 - **Studio:** none needed (pure driver change). The live BotService uses the same `takeOff` / `airCarry`.
 - **OneDrive:** the B clone still can't check out (HUMAN.md item), so B worked in the worktrees `Documents\project-net-b-wt` / `-wt2`.
 - Claim released.
+### R-133 — FIXED @ 767613a (Coder C)
+- **Fix:** `CharacterController`'s `InputController.Changed` handler now takes `(action, isDown, tag)`. On a Jump release it clears
+  `jumpPending` and calls `releaseJump()` only when the new pure `InputLogic.jumpRelease(tag == "forced", charging)` returns `"jump"`;
+  otherwise `charging = false`. So a forced release (menu / Spectator / focus loss / input lock / SetBindings, also one held back by a
+  freeze and delivered forced at the unfreeze) never takes off, never sends a jumpCharge and never predicts the stamina spend. A real
+  release, or a real one delivered at the unfreeze, still jumps. Table: forced+charging → cancel, real+charging → jump, no charge → none.
+- **Rows** (new `tests/JumpForcedRelease.spec`, 9): the helper's table. For each of the 5 forced sources: forced and forced-during-freeze ×
+  release −3…+3 frames around the charge start × 30 / 60 / 144 fps → 0 take-offs, 0 sent, stamina untouched, no charge or pending left.
+  Real + real-deferred rows jump exactly when the charge has started. Mutation (ignore the tag) → the charged forced rows jump. Wiring:
+  the handler reads the tag, `releaseJump()` is called only from the `"jump"` branch, Jump is in MENU_BLOCKED, and there are 4 forced `setHeld` sites.
+  The source rows share one harness: the sources differ only in the InputController call site, which the wiring rows (and
+  ForcedRelease.spec) pin.
+- **Checks:** `lune run tools/check_all` → PASS all 5 checks (390 s, fingerprint ebddb768db4e, **1758 passed**, 0 failed).
+- **Owed (lane A, Studio):** charge Space, then open the menu / alt-tab / turn on the input lock / get moved to Spectator → no jump.
+- **Next for C:** T-097 part 2 slice 2c (A-100 re-auction tick behind `Bot.IntentBoard`), and Q-064 is waiting for an answer.
