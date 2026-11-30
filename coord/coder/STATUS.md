@@ -14162,3 +14162,47 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   rojo ✅; 418 s, fingerprint 7fb75a3c5544).
 - **Studio:** skipped (Studio MCP not connected). R-038's Pass is now owed with the whole fix in code.
 - Claim released. **Next for A:** the owed R-038 Studio Pass when MCP is connected. Until then, the next lane A item.
+### R-038 slice 4 — IN CODE @ 1ac6d4d (Coder A)
+- **What:** slice 3 left one item: a remote client's drawDelay after the unfreeze. It is fixed here, offline.
+- **The bug:** a client draws the ball `drawDelay` behind real time after another actor's touch (R-072 follow-up, up to 0.25 s).
+  It sees the freeze one way late, and the hold draws the contact point. On the unfreeze, though, its drawn clock is drawDelay
+  **before** the frozen instant. The shifted path there is drawDelay × speed back from the contact. So the old release blended the
+  ball backward 0.3–4.1 studs, and the ball flew through the contact point a second time. At drawDelay ≥ 0.1 that shows as a
+  backward glide of up to 0.9 studs per frame. The hitter (drawDelay 0) never had it.
+- **Fix:**
+  - Pure `FreezePredict.holdShown(frozen, sawFrozen, ended, drawClock, holdAt)`:
+    - frozen → held;
+    - Net.Freeze arrived before the clock shows the freeze → held until Net.Freeze inactive (as before);
+    - after the unfreeze → held while the drawn clock is still before `holdAt`, the frozen game instant (GameClock.now() on the
+      last frozen frame, which is the server's instant after the hand-off).
+  - Then the shifted path is at contactPos on the drawn clock. Nothing to blend.
+  - Pure `FreezePredict.releaseRef(clock, holdAt, natural)`: the release blend measures from the path at max(holdAt, clock − one
+    frame's drawn-clock step). The path's own motion over the release frame isn't blended, so a render-time release adds no hitch.
+    A clock that jumped is still blended as before (a cancelled prediction, a pick whose end lands late).
+  - BallRenderer: one `updateHold(clock, natural)` per render, before the blend is applied, so a release's offset is drawn on the
+    same frame. The Changed / Net.Freeze handlers call it with `sinceRender()`. Net.Freeze inactive no longer cuts a post-freeze
+    hold short. No track → the hold clears.
+- **Rows (`tests/FreezeRemoteBall.spec`, 5):**
+  - holdShown table (9 rows) and releaseRef table (7 rows, incl. NaN / inf / nil).
+  - **End to end on a remote client** at 30/60/144 fps × drawDelay 0 / 0.05 / 0.1 / 0.2 × 3 arrival orders of attr / shifted
+    path / Net.Freeze and of end attr / inactive / drop, lag 0.1. After the unfreeze:
+    - no backward step along the drawn path;
+    - release blend ≤ 1e-3;
+    - no step bigger than the path's own;
+    - the frozen ball is on the contact point once the retarget blend ends;
+    - the post-freeze hold lasts drawDelay × fps ± 1 frames, and 0 at drawDelay 0.
+  - In-test mutation (the old rule): release blends 0.31–4.12 studs at every delay > 0, and a backward step of 0.04–0.09 (0.1)
+    and 0.26–0.90 (0.2). At drawDelay 0 nothing changes.
+  - Source row: the holdShown / updateHold wiring runs before `local b = blend`. FreezePredict.spec's source row now pins the
+    holdShown line instead of the removed `if not frozen and holdSawFrozen`.
+- **Hand mutations (restored):** holdShown's post-freeze branch → `false`: 2 rows red. releaseRef → `clock`: 3 rows red.
+- **Found, not fixed (pre-existing, R-072 class; say if you want an R):** the timeout's drop (`BallSim.dropAt` at the instant, no
+  requestTime) arrives one way after the unfreeze. A client whose drawn clock is already past the drop's t0 switches at once. That
+  is every client at drawDelay 0, the hitter's own included, so the ball snaps back 0.5–1.1 studs to the drop. At 0.05 it is ≤ 0.25
+  studs; at ≥ 0.1 it is seamless (it waits behind). The rows measure up to that switch. A fix would treat the drop like a remote
+  touch (blend from the drawn ball) or predict it at untilT.
+- **Checks:** `lune run tools/check_all`: **PASS all 5** (stylua ✅, selene 0/0 ✅, analyze ✅, test_all **1947 passed = the plain
+  count** ✅, rojo ✅; 241 s, fingerprint 01838380e5c2).
+- **Studio:** skipped (Studio MCP not connected). R-038's Pass at lag 0.1 plus the 2-client look stays owed. It now also covers
+  a second client 0.1–0.2 s behind: the ball rests on the contact until it leaves once.
+- Claim released. **Next for A:** the owed Studio session when MCP is connected.
