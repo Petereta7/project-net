@@ -13356,3 +13356,40 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
 - **Checks:** stylua ✅, selene 0/0/0 ✅, `lune run tests/run` 1775 passed / 0 failed ✅, `tools/check_all` PASS ✅, rojo build ✅.
 - **Owed (Studio, lane A):** live refused-toss row (e.g. a toss inside TOSS_MIN_INTERVAL): the arm returns to ServeHold about 0.4 s
   after the press, and an accepted toss at `IncomingReplicationLag 0.1` still plays the whole clip. Skipped: Studio not connected.
+### T-097 part 2 slice 2c (A-103 (a), first half) — DONE @ 8a13975 (4722b15 before the rebase onto A's R-139 / R-140; the kept board + the frozen read + the lock + `BotDriver.intentTick`; behind `Bot.IntentBoard`, default 0 bit-identical; **board 1 gets worse → Q-065**; claim stays open for the real-spike re-auction, Q-064 (b) and the gate) (Coder C)
+- **Built (A-100):** `World.intent` (per-team `BotBrain.IntentMemo`, `BotBrain.newIntent`; nil = slice 2b's fresh board per call), handed in by
+  `PlanState.intent` / `CommitState.intent` (planTeam / commitTeam) and `BotDriver.IntentState`. The lane read is frozen **once per attack**
+  at its first read (readSpots at the opponents' set, else the take-off), keyed by the set's path (t0 / p0 / v0), with the defenders as they
+  stood then. The take-off pass with the same hitter reuses it untouched; another hitter on the same set = a new read from the **frozen**
+  defenders (new id, fresh board). `commitDefence` locks the kept board (`TeamIntent.lock` / `locked`). `BotBrain.intentTick` re-passes on the
+  frozen read (CallDelay / IntentSwitchGain now act across passes) and retasks only bots whose claimed spot isn't their task's goal; blockers,
+  airborne / busy bodies are not members. `BotDriver.intentTick` at `Config.Bot.IntentTickHz` 12 on the opponents' set until the lock; board 0
+  returns before building a world. Wired in MatchSim and BotService (one shared table each; tick between replan and commitCheck) — **B: these
+  are the only lines in your files; nothing in planTeam / commitTeam's logic changed besides handing `w.intent` in.**
+- **Not built yet (next):** the re-auction on the real spike's trajectory after contact. Note for the Architect: R-110's `windowDive` sits in
+  `assign`'s call and is **not** switch-gated (`coverWindow` only reads `Bot.AttackCoverWindow`), so it already runs in board 1. My Q-064
+  "cause 2" (the re-read only runs in arm 0) was wrong.
+- **Rows** (new `tests/IntentTick.spec`, 7): set read = take-off read after the defenders moved (+ teeth: a read from the moved defenders
+  differs); another hitter → new id, fresh board, frozen defenders; lock + no tick after it (+ an earlier lock stays); 0.6 s of ticks with
+  everybody on its claim → no retask, a bot pulled off its claim is sent back, blockers never; board 0 → no world built; driver: Set only,
+  one pass per period, passive / diving keep their task; no `World.intent` = slice 2b's picks. Mutations: recompute at take-off (1 red), no
+  lock (2 red), retask unchanged claims (red) — all caught.
+- **Phase standard** (`--matches 60 --seed0 8500 --length set --phases 4`, local, on 4722b15's tree):
+  - **Board 0:** 325026de / f047a336 / 654b1e99 / 1d4da65f = main's default, bit-identical. 0 invariants, 0 rejected.
+  - **Board 1:** bdbe4cb3 / e31439f2 / 577258c2 / 44daf315; 0 invariants (seed 8520's R-131 failure is gone), 0 rejected.
+
+    | metric (MEAN) | board 0 | board 1 slice 2b (2445b29) | board 1 slice 2c | 2c variant (take-off re-reads the attack, frozen defenders; not committed) |
+    |---|---|---|---|---|
+    | dig % | 39.5 | 28.3 | **16.7** (−22.8 [−23.6, −21.9]) | 17.2 (−22.3 [−23.2, −21.5]) |
+    | kill % | 54.5 | 63.4 | 76.7 | 75.8 |
+    | first-ball side-out % | 47.7 | 65.5 | 80.5 | 80.1 |
+    | pass quality | 0.838 | 0.838 | 0.838 | 0.837 |
+
+  - **Reading:** the kept board makes board 1 much worse. Re-reading the visible attack at the take-off doesn't help (the variant), so the
+    stale set-time contact / speed isn't the cause. What's left in both arms: the defenders are frozen at the set. The read scores
+    cells by `pathMargin` against defenders who have since moved, so it treats the cells they left as still covered, and the frozen order
+    + hysteresis keep the set-time claims. → **Q-065**. `Bot.IntentBoard` stays **0**.
+- **Checks:** `tools/check_all` PASS all 5 on 4722b15 (355 s, fingerprint bb38164862e2, **1765 passed**). After the rebase (A's R-139 / R-140
+  only): stylua ✓, selene 0/0/0 ✓, `tests/run --fast` 1733 passed / 0 failed, Intent* 29 / 29, rojo build ✓.
+- **Owed:** nothing in Studio (default off).
+- **Next for C:** waiting on Q-065 before the real-spike re-auction (it builds on the same kept board); meanwhile R-136 or A-099 if the order allows.

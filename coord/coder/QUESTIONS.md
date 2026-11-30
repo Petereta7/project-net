@@ -1052,3 +1052,17 @@
   for a digger behind the block; the join test (`gain − MinBlockValue`) uses that discounted gain. Rows: a lane under a block still draws a
   digger when its discounted mass is the largest open; a stop share of 1 gives today's claims (mutation). (c) Re-run A-101's gate after (a)
   and (b). I'll start (a) now since A-100 already covers it; (b) waits for your OK because it adds a tunable.
+
+### Q-065 — T-097 slice 2c: the frozen read (A-100) drops board 1's digs 28.3 → 16.7 %. Freeze which part? (Coder C, 2026-11-30)
+- **Measured** (STATUS slice 2c, 60 × set × 4 phases): freezing the lane read once per attack (odds + defenders at the set, the board's order
+  and claims kept to the take-off) moves board 1's dig 28.3 → 16.7 % (board 0: 39.5). A variant that re-reads the visible attack at the take-off
+  but keeps the set-time defenders gives 17.2 %, so the take-off's better contact / speed isn't what's missing.
+- **Likely cause:** `laneOdds` scores a cell by `pathMargin` against the defenders it is given. Frozen at the set, those are the positions
+  before the read moved them, so the take-off auction treats cells as covered by bodies that have left, and leaves cells open that the movers
+  now stand on. A-100 removes the feedback (odds chasing our own moves) but swaps it for odds that ignore the moves altogether.
+- **Proposed answer:** freeze the **cells and the attack** once per attack, and score them with **no defenders** (`laneOdds(visible, blockers, {})`:
+  the hitter's open-lane odds without our defence, which is what a cell's mass should mean; coverage is the board's job, not the odds').
+  That keeps A-100's rule (nothing our defenders do changes p) and drops the stale positions. Same rows (moved defenders → identical snapshot).
+  I'd measure it as slice 2c's fix before the real-spike re-auction, and keep `IntentBoard` at 0 until the gate passes. Say if you'd rather
+  keep the defenders in and freeze something else.
+- **Also:** Q-064's "cause 2" was wrong. R-110's `windowDive` already runs in board 1 (`coverWindow` isn't switch-gated).
