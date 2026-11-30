@@ -1792,6 +1792,135 @@ return function(test)
 		end
 	)
 
+	-- R-131: seed 8510 phase 1 (b6ce7c1) took a standing attack off at 22.8 studs/s; isRunning made it a running jump
+	-- with the input held all flight (~1 s of carry) and the root crossed the net.
+	test(
+		"R-131: airReleaseAt: given release kept; running non-serve -> 0; standing / jump serve -> nil",
+		function()
+			for _, row in
+				{
+					{ release = 0.2, run = true, serve = false, want = 0.2 },
+					{ release = 0.2, run = false, serve = true, want = 0.2 },
+					{ release = nil, run = true, serve = false, want = 0 },
+					{ release = nil, run = true, serve = true, want = nil },
+					{ release = nil, run = false, serve = false, want = nil },
+					{ release = nil, run = false, serve = true, want = nil },
+				}
+			do
+				expect.equal(
+					BotDriver.airReleaseAt(row.release, row.run, row.serve),
+					row.want,
+					`{row.release} {row.run} {row.serve}`
+				)
+			end
+		end
+	)
+
+	test(
+		"R-131: a running-by-speed attack take-off lets go at take-off (carry <= carryTotal); a jump serve holds",
+		function()
+			local delay, accel = Tune.get("Bot.AirInputDelay"), Tune.get("Bot.AirAccel")
+			local vel = Vector3.new(-18.80, 0, 12.93) -- the logged b.vel at seed 8510's take-off
+			local speed = vel.Magnitude
+			local bound = JumpMath.carryTotal(speed, delay, accel)
+			expect.truthy(bound <= 2.19 + 1e-6, `carryTotal at {speed} = {bound}`)
+			expect.truthy(
+				JumpMath.carryTotal(Tune.get("Movement.SprintSpeed"), delay, accel) <= 2.48 + 1e-6,
+				"sprint-speed bound"
+			)
+			-- attack (spike arc), plan says standing, no release
+			local b = newBody(Vector3.new(8.39, STAND, 24.89))
+			b.vel = vel
+			local air = BotDriver.takeOff(b, gameAdapter(b, 100, {}), 0, 0, false, false, true, nil, false)
+			expect.truthy(air.vy0 == BotBrain.launchVy(0, true), "running by speed (launch table)")
+			expect.near(air.hold :: number, delay, 1e-12, "let go at take-off: hold = AirInputDelay")
+			expect.equal(air.accel, accel, "air accel")
+			local far = 0
+			for i = 0, 240 do
+				local off = BotDriver.airCarry(air, air.landAt * i / 240)
+				far = math.max(far, off.Magnitude)
+			end
+			expect.truthy(far <= bound + 1e-6, `whole-flight carry {far} <= {bound}`)
+			-- the same with a block arc and a debug-style running jump (any running jump but the serve)
+			local bb = newBody(Vector3.new(8.39, STAND, 24.89))
+			bb.vel = vel
+			local blockAir = BotDriver.takeOff(bb, gameAdapter(bb, 100, {}), 0, 0, true, true, false)
+			expect.near(blockAir.hold :: number, delay, 1e-12, "block: hold = AirInputDelay")
+			-- the jump serve with the same speed: held all flight (unchanged)
+			local s = newBody(Vector3.new(30, STAND, 0))
+			s.vel = vel
+			local serveAir = BotDriver.takeOff(s, gameAdapter(s, 100, {}), 0, 0, true, false, true, nil, true)
+			expect.equal(serveAir.hold, nil, "jump serve: hold nil")
+			expect.equal(serveAir.accel, nil, "jump serve: accel nil")
+			-- a planned release is kept as it is
+			local r = newBody(Vector3.new(30, STAND, 0))
+			r.vel = vel
+			local relAir = BotDriver.takeOff(r, gameAdapter(r, 100, {}), 0, 0, true, false, true, 0.25, false)
+			expect.near(relAir.hold :: number, 0.25 + delay, 1e-12, "planned release kept")
+		end
+	)
+
+	test(
+		"R-131: a standing charge-0 attack reached at sprint speed is braked at take-off (straight up, never into the net)",
+		function()
+			local takeoff = Vector3.new(1.5, STAND, 0) -- the planned spot; a running carry (<= 2.48 studs) from 1 stud behind it
+			-- crosses NET_CLEAR, the old held carry (~24 studs) crosses the net
+			local jumpAt = 0.6
+			for _, grid in GRIDS do
+				local name = `{grid.fps} fps + {grid.phase}`
+				local task: Task = {
+					kind = "attack",
+					goal = takeoff,
+					goalAt = jumpAt, -- planAttack's standing goalAt = chargeFrom = jumpAt with charge 0
+					facing = Vector3.new(-1, 0, 0),
+					pressKind = "Spike",
+					pressAt = jumpAt + 0.4,
+					contactAt = jumpAt + 0.4,
+					jumpAt = jumpAt,
+					jumpCharge = 0,
+					running = false,
+				}
+				-- 1 stud further back than a sprint covers by jumpAt: still running in at the take-off (seed 8510's case: the
+				-- body hadn't made its goal when jumpAt came, so it took off at speed short of the planned spot)
+				local start = takeoff + Vector3.new(jumpAt * Tune.get("Movement.SprintSpeed") + 1, 0, 0)
+				local b = newBody(start)
+				b.task = task
+				local log = {}
+				local a = gameAdapter(b, 100, log)
+				local g, f, fastest = grid.phase, 0, 0
+				local air: BotDriver.Air? = nil
+				while g < 2.5 do
+					f += 1
+					local gNext = grid.phase + f / grid.fps
+					local wasGround = b.air == nil and air == nil
+					local before = b.vel.Magnitude
+					BotDriver.stepBody(b, a, g, gNext)
+					if wasGround then
+						fastest = math.max(fastest, before)
+					end
+					air = air or b.air
+					g = gNext
+					expect.truthy(
+						b.pos.X * SIDE >= BotBrain.NET_CLEAR - 1e-6,
+						`{name}: root {b.pos} at {g} crossed NET_CLEAR`
+					)
+				end
+				expect.truthy(
+					fastest >= Tune.get("Jump.RunSpeedThreshold"),
+					`{name}: the approach ran at {fastest} (>= the running threshold)`
+				)
+				local arc = air :: BotDriver.Air
+				expect.truthy(arc ~= nil, `{name}: it took off`)
+				expect.vecNear(arc.hvel, Vector3.zero, 0, `{name}: straight-up arc`)
+				expect.equal(arc.vy0, BotBrain.launchVy(0, false), `{name}: standing launch`)
+				expect.truthy(
+					string.find(log[1] or "", "takeoff 0.000 false false true", 1, true) ~= nil,
+					`{name}: {log[1]}`
+				)
+			end
+		end
+	)
+
 	test("T-104: a pre-dive toward the net is pinned at the net margin (never crosses; seed 8510)", function()
 		for _, grid in GRIDS do
 			local task: Task = {

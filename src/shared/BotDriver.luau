@@ -324,8 +324,20 @@ function BotDriver.moveToward(
 	return to.Unit * math.min(dist / dt, BotBrain.motion.speed(need, stamina, stance)) -- R-063 + R-069: one model
 end
 
+-- R-131: the release a take-off uses: the given one, else 0 (let go at take-off) for a running jump that isn't the jump
+-- serve, else nil (held all flight: a standing jump has no carry to hold, the jump serve plans its held run).
+function BotDriver.airReleaseAt(release: number?, run: boolean, jumpServe: boolean): number?
+	if release ~= nil then
+		return release
+	end
+	return if run and not jumpServe then 0 else nil
+end
+
 -- Take off now with `charge` (before stamina). `running` = the plan says run-up; a fast enough ground speed counts too.
 -- T-104: `release` = s after take-off the move input is let go (the task's airRelease; nil = held all flight).
+-- R-131: every running jump (by plan or by speed) except the jump serve lets go at take-off when no release is given,
+-- so its carry is at most JumpMath.carryTotal(speed, AirInputDelay, AirAccel) (~2.2 studs at sprint speed), never the
+-- whole-flight carry that took a hitter into the net. The jump serve (`jumpServe`) keeps its input held all flight.
 function BotDriver.takeOff(
 	b: Body,
 	a: Adapter,
@@ -334,10 +346,12 @@ function BotDriver.takeOff(
 	running: boolean,
 	block: boolean,
 	spike: boolean,
-	release: number?
+	release: number?,
+	jumpServe: boolean?
 ): Air
 	local h = Vector3.new(b.vel.X, 0, b.vel.Z)
 	local run = running or JumpMath.isRunning(h.Magnitude, Tune.get("Jump.RunSpeedThreshold"))
+	release = BotDriver.airReleaseAt(release, run, jumpServe == true)
 	local used = a.jumpCharge(charge, g)
 	local vy0 = BotBrain.launchVy(used, run)
 	local air: Air = {
@@ -504,6 +518,13 @@ local function stepGround(b: Body, a: Adapter, gPrev: number, g: number)
 		local charge = task.jumpCharge or 0
 		local held = jumpAt - (b.chargeFrom or jumpAt)
 		task.jumpAt = nil
+		-- R-131 fix 2 (b): a standing attack is braked at its take-off. planAttack's standing plan meets the ball and
+		-- lands at the take-off point (no carry), and its body is driven there "due at goalAt" = chargeFrom; with a
+		-- charge of 0 that is the take-off itself, so it could arrive at full speed and turn into a running jump by
+		-- speed. A charged one is already stopped from chargeFrom (standingCharge).
+		if task.kind == "attack" and not task.running then
+			b.vel = Vector3.zero
+		end
 		local air = BotDriver.takeOff(
 			b,
 			a,
@@ -512,7 +533,8 @@ local function stepGround(b: Body, a: Adapter, gPrev: number, g: number)
 			task.running == true,
 			task.kind == "block",
 			task.kind == "attack" or task.kind == "jumpserve",
-			task.airRelease
+			task.airRelease,
+			task.kind == "jumpserve"
 		)
 		-- T-104 part 2: the plan's glide choice at take-off (its read crossing; no new read, so no delay)
 		local cross, crossAt = task.blockCross, task.crossAt
