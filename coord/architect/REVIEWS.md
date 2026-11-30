@@ -9,47 +9,6 @@
 > under lag; plus R-038's Pass (lag 0.1 + 2 clients), T-117 part 2's 20 rallies, T-122's owner rows + window captures. Live confirmation still
 > owed by the first live recording: R-117 / R-125 / R-131 (no twitching bot).
 
-### R-151 — minor (R-038 slice 3 review, scheduled run 2:10 PM PST Nov 30; classes D / K) — FreezeBodies blends every anchored player root, not only a freeze's: a spectator parked by RoleService glides across the court on everyone else's screen
-- **Where:** `FreezeController` Heartbeat calls `blendBodies()` every frame, freeze or not (:276); `FreezeBodies` header: "characters are only
-  ever anchored by a freeze". Not true: `RoleService.place` (:82–83) sets `root.Anchored = true` and `PivotTo`s the body to the antenna spot
-  when a player becomes a spectator, and re-runs on Tune.Changed.
-- **What happens:** on every other client the anchored edge arrives with the parked CFrame, so `step` blends from the last drawn court spot to
-  the park spot over `BodyBlendTime`: a 0.1 s glide through the court / net (up to ~35 studs). Each re-place on Tune.Changed is a "server
-  moved the anchor" retarget: another glide. Before slice 3 the body popped there, which is right for a teleport.
-- **Fix (FreezeBodies, pure):** `step(..., freezeSeen: boolean)`; FreezeController passes `GameClock.isFrozen()` or "a Net.Freeze active payload
-  arrived and its inactive one hasn't". On the anchored edge with `freezeSeen` false the body is **pending**: `step` returns `last` (still drawn
-  where it was) for up to `Net.MaxRewind` real seconds, because the attribute / Net.Freeze can land a frame after the Anchored property
-  (class K). A freeze seen inside that window → blend from `last` starting then (slice 3's rule). None → drop the state and write nothing
-  (the replicated spot shows at once). A body already anchored when a freeze starts (a parked spectator) has no edge: nothing written, as now.
-  Fix the header line.
-- **Rows:** park (anchored, never a freeze) → drawn at `last` for ≤ MaxRewind, then exactly at `read`, never in between; a later re-place → no
-  write; the anchor 1–3 frames before the freeze signal at 30 / 60 / 144 fps → no snap and on the anchor by BodyBlendTime + the wait + 1
-  frame; the anchor after the signal → slice 3's rows unchanged. Mutation (`freezeSeen` ignored) → the park row red.
-- **Status:** OPEN — minor, lane A, offline (with R-150).
-
-### R-150 — minor (R-038 slice 3 review, scheduled run 2:10 PM PST Nov 30; classes A / K) — the hitter's held velocity is measured over a window whose second half hasn't arrived yet, so online it reads about half (or zero)
-- **Where:** `TouchService:CheckSpikeContact`'s new tail: `before, after = sampleAt(player, t − half), sampleAt(player, t + half)`,
-  `span = after.time − before.time`; `TechniqueMath.hitterAnchor` divides by that span.
-- **Problem:** `sampleAt` mixes two clocks. `.time` is the server history's: past `t` it interpolates, so `after.time` is exactly `t + half`
-  whenever the request arrives more than 1/60 s after the press (every online press). `.cframe` is `RootReportService:RootAt(t + half)` →
-  `HistoryStamp.rootAt`, which past the newest report returns the newest report (fresh ≤ 0.25 s). The report stamped `t + 1/60` is sent one
-  frame **after** the press request, so it hasn't arrived when the request is handled. So `after` is the report at `r_n ∈ [t − 1/60, t]`
-  while `span` says 1/30: velocity = (p(r_n) − p(t − 1/60)) / (1/30) ≈ **0.5 v** (r_n = t) or **≈ 0** (r_n = t − 1/60). The reading it
-  replaces (`holdRoots`: `AssemblyLinearVelocity` at receipt, the owner's replicated velocity from about the press) was closer. The rows feed
-  an ideal `hitterAt(t + w/2)`, so they can't see it.
-- **Why minor:** the hitter's own client restores its own `lastFree` velocity and gets ownership back at the unfreeze, so the server value
-  shows only if its write wins that race (class K) and in the server's own view until then. Still wrong as written, and it is the velocity
-  A-110 asked for.
-- **Fix:** measure backward from `t` with the times the positions really stand for. Pure `HistoryStamp.velocityAt(state, t, limits)`: b = the
-  newest report with time ≤ t, a = the newest report with `b.time − a.time ≥ Stillpoint.AnchorVelocityWindow` (both within `limits.fresh`
-  of t); returns `(b.pos − a.pos) / (b.time − a.time)`, nil without such a pair. `RootReportService:VelocityAt(player, t)`. CheckSpikeContact
-  passes it as the velocity; nil (no reports: a bot, a stale client) → `hitterAnchor`'s nil path keeps the receipt reading. Remove the
-  `sampleAt(t ± half)` pair. (`hitterAnchor` can then take the velocity directly, or keep its finite check on it.)
-- **Rows:** a parabola history with reports **only up to t** (the online case) at d 0.05 / 0.1 / 0.25 → horizontal velocity within 1e-3 of
-  v(t), vertical within g × window / 2 + 1e-3 (a backward difference is centred half a window early); reports past t present → the same
-  result (they're not used); a gap > fresh → nil. Mutation (the old `t + half` pair) → red (it reads 0.5×). Update the source row.
-- **Status:** OPEN — minor, lane A, offline (with R-151).
-
 ### R-077 — minor (R-075 @ 5eb4d71, Coder B) — the visible-state read is late on hurried (tap-jump) hitters, and the readers don't use the window yet
 - **Status:** OPEN — **Coder B, with T-100** (read quality is T-100's job; no churn before the T-099 part 1 baseline). Item 3 goes with
   T-104 part 1.
