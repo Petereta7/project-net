@@ -13,6 +13,14 @@ local Trajectory = require("../src/shared/Trajectory")
 local Tune = require("../src/shared/Tune")
 local expect = require("./expect")
 
+-- T-116: rows whose scenarios were built for the old human-like limits run with them on file (Bot.HumanLimits 1;
+-- perfect bots have more time, so these hand-made situations no longer arise at the defaults).
+local function humanLimits(fn: () -> ()): () -> ()
+	return function()
+		Tune.withOverrides({ ["Bot.HumanLimits"] = 1 }, fn)
+	end
+end
+
 local STAND = BotBrain.STANDING_Y
 
 -- Seed 8512's spike by 104 (side B) into side A, seen at now = t0 + 2 frames.
@@ -134,7 +142,7 @@ return function(test0)
 	end
 	test(
 		"seed 8512 frame 2435 case: the spike comes down on side A and the exact intercept is out of reach",
-		function()
+		humanLimits(function()
 			local traj = spike()
 			local p = BallSim.plan(traj)
 			expect.truthy(p.landPos.X < 0 and p.faultTime == nil, "lands In on side A")
@@ -147,12 +155,12 @@ return function(test0)
 			-- Without the bots' previous tasks (the old behaviour): nobody plays it.
 			local tasks = plan(world(traj, "Spike", SPIKED, bots(), nil))
 			expect.equal(#owners(tasks), 0, "no owner without prev")
-		end
+		end)
 	)
 
 	test(
 		"sticky: the covering pre-dive is kept, retimed to the real path, when the call finds no owner",
-		function()
+		humanLimits(function()
 			local traj = spike()
 			local pd = predive()
 			local base: BotBrain.Task =
@@ -184,7 +192,7 @@ return function(test0)
 			)
 			-- The real spike comes later than the read assumed: the old timing dives early (the 35 wrong_press:early).
 			expect.truthy((t.diveAt :: number) > (pd.diveAt :: number), "later than the read's dive")
-		end
+		end)
 	)
 
 	test("retimeDive: nil once the ball's low point or the dive start has passed", function()
@@ -225,7 +233,7 @@ return function(test0)
 
 	test(
 		"not sticky: an intercept that doesn't cover the new path, a dive already pressed, a non-playing task",
-		function()
+		humanLimits(function()
 			local traj = spike()
 			local far = predive()
 			far.goal = Vector3.new(-37.02, STAND, -10)
@@ -253,7 +261,7 @@ return function(test0)
 				0,
 				"a read spot only"
 			)
-		end
+		end)
 	)
 
 	test("hand-off: when the call has an owner, the old intercept is not kept", function()

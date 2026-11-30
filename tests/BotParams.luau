@@ -2,7 +2,8 @@
 -- BotParams (T-108 part 1): the bot numbers a tuner may change, and param sets over them. Pure (tools / tests only).
 --
 -- The list = TuneList's "Bots" group minus the numbers that are not brain skill:
---   Bot.VirtualLatency (R-044 fairness vs humans), Bot.Difficulty / Bot.PracticeDifficulty (the level knob itself),
+--   Bot.VirtualLatency (R-044 fairness vs humans), the T-116 limits (Bot.HumanLimits, Bot.Reaction, Bot.ServeAimErrorMin,
+--   Bot.GlideNoise), Bot.Difficulty / Bot.PracticeDifficulty (the level knob itself),
 --   Bot.AirAccel / Bot.AirInputDelay (measured player physics, T-104 part 0: same physics as players),
 --   Bot.ServeDelay (match pace, not play).
 -- Each param keeps its TuneList range. A param whose TuneList step is 1 over an integer range is a switch / mode
@@ -36,6 +37,11 @@ export type Set = { [string]: number }
 
 local EXCLUDED = table.freeze({
 	["Bot.VirtualLatency"] = true,
+	-- T-116: the human-like limits (BotLimits) and their switch are not brain skill either
+	["Bot.HumanLimits"] = true,
+	["Bot.Reaction"] = true,
+	["Bot.ServeAimErrorMin"] = true,
+	["Bot.GlideNoise"] = true,
 	["Bot.Difficulty"] = true,
 	["Bot.PracticeDifficulty"] = true,
 	["Bot.AirAccel"] = true,

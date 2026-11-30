@@ -102,6 +102,7 @@ local BallSim = require(ReplicatedStorage.Shared.BallSim)
 local BotBrain = require(ReplicatedStorage.Shared.BotBrain)
 local BotDriver = require(ReplicatedStorage.Shared.BotDriver)
 local BotLatency = require(ReplicatedStorage.Shared.BotLatency)
+local BotLimits = require(ReplicatedStorage.Shared.BotLimits)
 local BotServe = require(ReplicatedStorage.Shared.BotServe)
 local BotTeam = require(ReplicatedStorage.Shared.BotTeam)
 local DecisionParity = require(ReplicatedStorage.Shared.DecisionParity)
@@ -268,12 +269,12 @@ local function setBlockLean(b: Body, lean: number?)
 end
 
 local function send(b: Body, msg: Msg, decidedAt: number): number
-	return BotLatency.queue(b.out, decidedAt, Tune.get("Bot.VirtualLatency"), msg)
+	return BotLatency.queue(b.out, decidedAt, BotLimits.get("VirtualLatency"), msg)
 end
 
 -- T-082: a message decided while game time stands still (the Stillpoint pick): queued and delivered by real time.
 local function sendReal(b: Body, msg: Msg)
-	BotLatency.queue(b.realOut, GameClock.realNow(), Tune.get("Bot.VirtualLatency"), msg)
+	BotLatency.queue(b.realOut, GameClock.realNow(), BotLimits.get("VirtualLatency"), msg)
 end
 
 -- T-082: may bot `id` try Stillpoint (TechniqueService's cooldown for it is over)?
@@ -447,7 +448,7 @@ local function levelOf(team: string): number
 	if team == HUMAN_TEAM then
 		return 1
 	end
-	return math.clamp(difficultyOverride or Tune.get("Bot.PracticeDifficulty"), 0, 1)
+	return math.clamp(difficultyOverride or BotLimits.get("PracticeDifficulty"), 0, 1)
 end
 
 local function world(traj: Traj, kind: string, toucher: number?, team: string?): BotBrain.World
@@ -2066,7 +2067,7 @@ local function setMode(player: Player?, newMode: PracticeMath.Opponents, spectat
 			teamSize = n,
 			length = "session",
 			practice = true,
-			difficulty = difficultyOverride or Tune.get("Bot.PracticeDifficulty"),
+			difficulty = difficultyOverride or BotLimits.get("PracticeDifficulty"),
 			mapBlockSafety = Tune.get("Techniques.Stillpoint.MapBlockSafety"),
 			teams = teams,
 			mode = newMode,

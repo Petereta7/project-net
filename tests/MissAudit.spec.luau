@@ -10,7 +10,7 @@ local expect = require("./expect")
 
 local STAND = BotBrain.STANDING_Y
 local SPEED = Config.Movement.SprintSpeed
-local DELAY = BotBrain.REACTION
+local DELAY = Config.Bot.HumanLimitValues.Reaction -- T-116: the audit takes the delay as input; these tasks are timed for 0.12
 local FRAME = 1 / 60
 
 -- A soft ball from side B landing at (-30, 0, 0) on side A (~1.6 s up).

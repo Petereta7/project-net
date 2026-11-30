@@ -11,6 +11,7 @@
 -- and per dive: the start - the planned diveAt (pre-dives separately). Pure: no sim, no files.
 
 local BotBrain = require("../src/shared/BotBrain")
+local BotLimits = require("../src/shared/BotLimits")
 
 local PhaseDiag = {}
 
@@ -115,7 +116,7 @@ function PhaseDiag.add(d: Diag, events: { any })
 					local off = p.gridOffset or phase -- A-088 item 2: the plan's own drawn offset
 					table.insert(d.offsets, off)
 					local k = math.floor(
-						(p.contactAt - plan.t - BotBrain.REACTION - 0.2 - off) / BotBrain.ATTACK_STEP + 0.5
+						(p.contactAt - plan.t - BotLimits.reaction() - 0.2 - off) / BotBrain.ATTACK_STEP + 0.5
 					)
 					d.gridK[k] = (d.gridK[k] or 0) + 1
 					local ck = chargeKey(p.jumpCharge or 0)

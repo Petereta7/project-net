@@ -46,6 +46,7 @@
 -- change; BotService doesn't set it.
 
 local BotBrain = require("./BotBrain")
+local BotLimits = require("./BotLimits")
 local BotTeam = require("./BotTeam")
 local Config = require("./Config")
 local Court = require("./Court")
@@ -945,7 +946,7 @@ end
 function BotDriver.glideNoise(id: number, g: number, d: number): number
 	local x = math.sin(id * 12.9898 + g * 78.233) * 43758.5453
 	local u = x - math.floor(x)
-	return (2 * u - 1) * Tune.get("Bot.GlideNoise") * (2 - math.clamp(d, 0, 1))
+	return (2 * u - 1) * BotLimits.get("GlideNoise") * (2 - math.clamp(d, 0, 1))
 end
 
 -- The bodies of `mine` that can still move their block spot: a live block task with its take-off still to come, on

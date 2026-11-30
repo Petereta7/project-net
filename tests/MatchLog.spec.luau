@@ -43,7 +43,15 @@ local cached: MatchRecord.Recording? = nil
 local function match6(): MatchRecord.Recording
 	if not cached then
 		cached = MatchRecord.record(
-			{ fps = 60, teamSize = 6, seed = 8401, practice = true, difficulty = 1 },
+			-- T-116: recorded with the old human-like limits (the miss rows need balls that come down untouched)
+			{
+				fps = 60,
+				teamSize = 6,
+				seed = 8401,
+				practice = true,
+				difficulty = 1,
+				tune = { ["Bot.HumanLimits"] = 1 },
+			},
 			12,
 			"test"
 		)
@@ -426,6 +434,7 @@ return function(test)
 					["Bot.ReadRun"] = 0,
 					["Bot.ReceiveIntercept"] = 0,
 					["Bot.AttackGridRandom"] = 0,
+					["Bot.HumanLimits"] = 1, -- T-116: and with the old human-like limits, for the same reason
 				},
 			}, 7, "t")
 			local r = MatchRecord.replay(rec.lines, 2499)

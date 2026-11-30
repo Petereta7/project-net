@@ -2,11 +2,12 @@
 -- R-066 step 1: PhaseDiag pairs each Spike with its hitter's last attack plan, and each dive with its planned diveAt.
 
 local BotBrain = require("../src/shared/BotBrain")
+local BotLimits = require("../src/shared/BotLimits")
 local PhaseDiag = require("./PhaseDiag")
 local expect = require("./expect")
 
 local STEP = BotBrain.ATTACK_STEP
-local LEAD = BotBrain.REACTION + 0.2
+local LEAD = BotLimits.reaction() + 0.2
 
 local function attackPlan(bot: number, t: number, k: number, phase: number, charge: number): any
 	return {

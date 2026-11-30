@@ -197,6 +197,12 @@ return function(test)
 	local function testOn(name: string, fn: () -> ())
 		test(name, on(fn))
 	end
+	-- T-116: the delay rows run at the old reaction + latency (live TUNEs; the default is 0 + 0, perfect bots)
+	local function testDelayed(name: string, fn: () -> ())
+		testOn(name, function()
+			Tune.withOverrides({ ["Bot.Reaction"] = 0.12, ["Bot.VirtualLatency"] = 0.06 }, fn)
+		end)
+	end
 
 	test("blockReread: visible state only (the opponents' tasks / aim commits don't change it)", function()
 		local snap = takeoffSnap()
@@ -271,6 +277,21 @@ return function(test)
 	)
 
 	testOn(
+		"T-116: limits off, the re-read reaches the goal on the read's own frame (reaimDelay 0)",
+		function()
+			local snap = takeoffSnap()
+			local g0 = snap.w.now
+			local want = expectedZ(snap, 0)
+			local b = newBody(snap.side, want - 3)
+			b.task = blockTask(snap.side, want - 3, g0 + 2, 0.5)
+			local r = rig(snap, { [7] = b })
+			expect.equal(BotBrain.reaimDelay(1), 0)
+			expect.equal(step(r, g0), 1, "read and applied on the same frame")
+			expect.near((b.task :: Task).goal.Z, want, 1e-9, "goal Z = the re-read")
+		end
+	)
+
+	testDelayed(
 		"blockReaim: the re-read reaches the goal reaimDelay later; only Z moves; take-off / charge stay",
 		function()
 			local snap = takeoffSnap()
@@ -294,7 +315,7 @@ return function(test)
 	)
 
 	-- T-111 part 1c: the re-read's spots are box centres; the goal (a root) is blockRoot of the spot.
-	testOn("blockReaim: with Block.BoxSide the goal Z is the spot minus right x BoxSide", function()
+	testDelayed("blockReaim: with Block.BoxSide the goal Z is the spot minus right x BoxSide", function()
 		local snap = takeoffSnap()
 		local g0 = snap.w.now
 		local want = expectedZ(snap, 0)

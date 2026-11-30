@@ -24,6 +24,14 @@ local Trajectory = require("../src/shared/Trajectory")
 local Tune = require("../src/shared/Tune")
 local expect = require("./expect")
 
+-- T-116: rows whose scenarios were built for the old human-like limits run with them on file (Bot.HumanLimits 1;
+-- perfect bots have more time, so these hand-made situations no longer arise at the defaults).
+local function humanLimits(fn: () -> ()): () -> ()
+	return function()
+		Tune.withOverrides({ ["Bot.HumanLimits"] = 1 }, fn)
+	end
+end
+
 local STAND = BotBrain.STANDING_Y
 local SIDE = -1 -- side A attacks toward +X
 local FACING = BotBrain.netFacing(SIDE)
@@ -259,7 +267,7 @@ return function(test)
 
 	test(
 		"choice: running with room and time; standing with no room, late, tired or Bot.RunAttack 0",
-		function()
+		humanLimits(function()
 			-- A-077 item 1: the running-plan mechanics under the T-104 part 1 (height-only) choice
 			heightOnly(function()
 				local traj = setTo(4, -16)
@@ -307,7 +315,7 @@ return function(test)
 					expect.equal(off.tc, stand.tc, "RunAttack 0 = the old standing plan")
 				end)
 			end)
-		end
+		end)
 	)
 
 	test(
@@ -548,34 +556,39 @@ return function(test)
 		return on, off
 	end
 
-	test("R-093: a running plan that loses the hitter's spike-quality gate is read standing", function()
-		local n = 0
-		for _, z in { -8, 8 } do
-			for _, netX in { 2, 3, 4 } do
-				local traj = setTo(netX, z)
-				local b = hitter(Vector3.new(-10, STAND, z), 100)
-				local where = `z {z} netX {netX}`
-				local plan = BotBrain.planAttackChoice(b, traj, 0, 3, FACING) :: BotBrain.AttackPlan
-				local run = BotBrain.planAttack(b, traj, 0, 3, FACING, true, false) :: BotBrain.AttackPlan
-				local stand = BotBrain.planAttack(b, traj, 0, 3, FACING, false, false) :: BotBrain.AttackPlan
-				expect.truthy(plan and run and stand, `{where}: plans`)
-				expect.truthy(not plan.running, `{where}: the hitter stands`)
-				expect.truthy(
-					BotBrain.attackQuality(run) < BotBrain.attackQuality(stand) - Tune.get("Bot.RunSpeedTie"),
-					`{where}: running loses on spike quality`
-				)
-				local on, off = readBoth(traj, b)
-				expect.equal(off[4], "run", `{where}: the old read runs`)
-				expect.equal(on[4], "stand", `{where}: the gated read stands`)
-				expect.truthy(
-					math.abs(on[1] - plan.tc) <= BotBrain.READ_STEP + 1e-6,
-					`{where}: read tc {on[1]} vs plan {plan.tc}`
-				)
-				n += 1
+	test(
+		"R-093: a running plan that loses the hitter's spike-quality gate is read standing",
+		humanLimits(function()
+			local n = 0
+			for _, z in { -8, 8 } do
+				for _, netX in { 2, 3, 4 } do
+					local traj = setTo(netX, z)
+					local b = hitter(Vector3.new(-10, STAND, z), 100)
+					local where = `z {z} netX {netX}`
+					local plan = BotBrain.planAttackChoice(b, traj, 0, 3, FACING) :: BotBrain.AttackPlan
+					local run = BotBrain.planAttack(b, traj, 0, 3, FACING, true, false) :: BotBrain.AttackPlan
+					local stand =
+						BotBrain.planAttack(b, traj, 0, 3, FACING, false, false) :: BotBrain.AttackPlan
+					expect.truthy(plan and run and stand, `{where}: plans`)
+					expect.truthy(not plan.running, `{where}: the hitter stands`)
+					expect.truthy(
+						BotBrain.attackQuality(run)
+							< BotBrain.attackQuality(stand) - Tune.get("Bot.RunSpeedTie"),
+						`{where}: running loses on spike quality`
+					)
+					local on, off = readBoth(traj, b)
+					expect.equal(off[4], "run", `{where}: the old read runs`)
+					expect.equal(on[4], "stand", `{where}: the gated read stands`)
+					expect.truthy(
+						math.abs(on[1] - plan.tc) <= BotBrain.READ_STEP + 1e-6,
+						`{where}: read tc {on[1]} vs plan {plan.tc}`
+					)
+					n += 1
+				end
 			end
-		end
-		expect.equal(n, 6)
-	end)
+			expect.equal(n, 6)
+		end)
+	)
 
 	test("R-093: a running plan that wins the gate is read running, as before", function()
 		for _, z in { -8, 8 } do

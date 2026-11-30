@@ -314,7 +314,9 @@ add("Techniques", "Techniques.Stillpoint.FreezeTime", 0.1, 0.5, 6, "Stillpoint f
 add("Techniques", "Techniques.Stillpoint.MapTween", 0.05, 0.05, 0.75, "Stillpoint map camera tween (s)") -- T-068
 add("Techniques", "Techniques.Stillpoint.CellSize", 0.5, 0.5, 3, "Stillpoint map cell (studs)") -- T-068
 add("Techniques", "Techniques.Stillpoint.MapBlockSafety", 0.01, 0, 0.5, "Stillpoint map block margin (studs)") -- R-050
-add("Bots", "Bot.VirtualLatency", 0.01, 0, 0.25, "Bot one-way latency (s)") -- R-044
+add("Bots", "Bot.HumanLimits", 1, 0, 1, "Bot human-like limits (1 = old values on file)") -- T-116
+add("Bots", "Bot.Reaction", 0.01, 0, 0.3, "Bot reaction at max (s; limits off)") -- T-116
+add("Bots", "Bot.VirtualLatency", 0.01, 0, 0.25, "Bot one-way latency (s; limits off)") -- R-044
 add("Bots", "Bot.ServeDelay", 0.1, 0.3, 5, "Bot serve delay (s)") -- T-082
 add("Bots", "Bot.StillpointThinkMin", 0.1, 0, 1.5, "Bot Stillpoint think min (s)") -- T-082
 add("Bots", "Bot.StillpointThinkMax", 0.1, 0, 1.8, "Bot Stillpoint think max (s)") -- T-082

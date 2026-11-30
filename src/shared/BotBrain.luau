@@ -15,6 +15,7 @@
 -- Noise: every timed decision gets a seeded error of -3..+3 frames and aims get a small yaw / pitch error.
 
 local BallSim = require("./BallSim")
+local BotLimits = require("./BotLimits")
 local Config = require("./Config")
 local Court = require("./Court")
 local DiveMath = require("./DiveMath")
@@ -50,7 +51,6 @@ function BotBrain.jumpHeights(): any
 	}
 end
 BotBrain.STANDING_Y = 3 -- T062 rig standing root height (tests/StillpointAccuracy)
-BotBrain.REACTION = 0.12 -- s before a bot starts moving for a new ball
 BotBrain.RUNUP = 0.3 -- s of straight sprint before a running take-off
 BotBrain.STANCE_LEAD = 0.45 -- s before the receive contact the bot drops into the bump stance
 BotBrain.BACKUP_STANCE = 0.15 -- T-090: s before its contact the backup helper drops into the stance
@@ -319,7 +319,7 @@ export type World = {
 -- (BotDriver.moveToward's speed: `speed`; the bump stance: `stanceAt`), so a plan judged feasible is met on time.
 --   * cruise: sprint while stamina > 1, else walk (the body's rule; a trip whose needed speed is <= 0.9 x walk walks,
 --     and walk speed > that need, so it still arrives early);
---   * the reaction is a start delay the caller adds (`delay`): BotBrain.REACTION for attack plans, reactionOf(w) for
+--   * the reaction is a start delay the caller adds (`delay`): BotLimits.reaction() for attack plans, reactionOf(w) for
 --     the team plan. The body itself does not wait it (Q-045);
 --   * the stance (R-063 fix 2, option b): a receive task's stance starts at its stanceFrom only once the rest of the
 --     trip fits at stance speed by goalAt (or at goalAt), so a bot still sprinting in drops into the stance at the
@@ -379,7 +379,7 @@ local function speedOf(b: BotView): number
 end
 
 local function reach(b: BotView, goal: Vector3, now: number, at: number): boolean
-	return BotBrain.motion.reaches(b.pos, goal, b.stamina, BotBrain.REACTION, now, at)
+	return BotBrain.motion.reaches(b.pos, goal, b.stamina, BotLimits.reaction(), now, at)
 end
 
 -- Base spots by slot (distance from the net, Z), side-relative.
@@ -412,7 +412,7 @@ local function descendingAt(
 	side: number
 ): (number?, Vector3?)
 	local t = Trajectory.timeAtHeight(traj, y)
-	if not t or t <= from + BotBrain.REACTION or t >= untilT then
+	if not t or t <= from + BotLimits.reaction() or t >= untilT then
 		return nil, nil
 	end
 	local p = Trajectory.positionAt(traj, t)
@@ -533,7 +533,7 @@ local function attackAt(
 					if
 						d >= 1
 						and lateral <= 0.5
-						and runFrom >= now + BotBrain.REACTION
+						and runFrom >= now + BotLimits.reaction()
 						and chargeFrom >= now
 					then
 						return {
@@ -547,7 +547,7 @@ local function attackAt(
 							goalAt = runFrom,
 						}
 					end
-				elseif okSpot and chargeFrom >= now + BotBrain.REACTION then
+				elseif okSpot and chargeFrom >= now + BotLimits.reaction() then
 					local goal = if running
 						then takeoff - facing * Tune.get("Movement.SprintSpeed") * BotBrain.RUNUP
 						else takeoff
@@ -588,7 +588,7 @@ function BotBrain.planAttack(
 	fullSpike: boolean? -- A-077 item 1: a running attack meets the ball only with a full spike charge (as Bot.RunFullSpike 1)
 ): AttackPlan?
 	local step = BotBrain.ATTACK_STEP
-	local tc = now + BotBrain.REACTION + 0.2 + (phase or 0)
+	local tc = now + BotLimits.reaction() + 0.2 + (phase or 0)
 	local minTau = attackMinTau(running, serve, fullSpike)
 	while tc < untilT - 0.02 do
 		local plan =
@@ -718,7 +718,7 @@ end
 
 -- Seconds a bot needs before it can move for a new ball (the base reaction + the difficulty's added delay).
 function BotBrain.reaction(d: number): number
-	return BotBrain.REACTION + (1 - d) * Config.Bot.ExtraReaction
+	return BotLimits.reaction() + (1 - d) * Config.Bot.ExtraReaction
 end
 
 local function reactionOf(w: World): number
@@ -954,7 +954,7 @@ BotBrain.RECEIVE_FRONT_WAIT = 0.15 -- R-101: s a receive may wait past the earli
 BotBrain.INTERCEPT_STEP = 1 / 60 -- s between the receive intercept's samples of the ball's path
 
 -- R-063 fix 1: the earliest receive a bot starting at `from` can make. Samples the ball's descent every
--- INTERCEPT_STEP from now + REACTION (as the old exact point) to `untilT` or the floor contact; for each in-box-band sample
+-- INTERCEPT_STEP from now + the reaction (as the old exact point) to `untilT` or the floor contact; for each in-box-band sample
 -- the nearest root (BotBrain.receiveRoot, facing `target` from the ball as receiveTask does, Bot.ReceiveBoxMargin)
 -- on our side (`side`, inside the court + 8; R-097: the ball centre on our side (BotTeam.netPlayable), the root
 -- kept >= NET_CLEAR by BotBrain.netClampRoot). The first whose `costOf(root)` (s from now) is <= t - 0.1 - now
@@ -979,7 +979,7 @@ function BotBrain.receiveIntercept(
 	local step = BotBrain.INTERCEPT_STEP
 	local hl, hw = Court.halfLength() + 8, Court.halfWidth() + 8
 	local floorY = BallSim.floorContactY()
-	local t = now + BotBrain.REACTION
+	local t = now + BotLimits.reaction()
 	local prevY = Trajectory.positionAt(traj, t).Y
 	local fallback: Intercept? = nil -- R-101: the earliest makeable sample, ball behind the root
 	for _ = 1, 1200 do
@@ -1547,7 +1547,7 @@ BotBrain.READ_STEP = 1 / 60 -- R-075: the read's own contact-time scan (from `no
 
 -- R-075: where and when a grounded opponent `o` would meet the set `traj`, as a reader sees it: the reader assumes a
 -- standing jump of Bot.ReadCharge met at its apex (hand at Spike.HandUp above the apex root). The contact is the first
--- READ_STEP time after `now` + REACTION at which the set is at most Bot.ReadBand above that hand height, the hitter's
+-- READ_STEP time after `now` + the reaction at which the set is at most Bot.ReadBand above that hand height, the hitter's
 -- take-off root (the ball's flat point minus facing x Spike.HandForward) is on its own side and in the court, and the
 -- hitter can walk there before the assumed charge starts. Returns (tc, contact, speedPower, kind) or nil; kind is
 -- "run" or "stand".
@@ -1591,7 +1591,7 @@ function BotBrain.readContact(
 	local tStand: number?, pStand: Vector3? = nil, nil
 	local k = 1
 	while true do
-		local t = now + BotBrain.REACTION + k * BotBrain.READ_STEP
+		local t = now + BotLimits.reaction() + k * BotBrain.READ_STEP
 		if t >= untilT - 0.02 then
 			break
 		end
@@ -1606,7 +1606,7 @@ function BotBrain.readContact(
 			if
 				takeoff.X * o.side >= BotBrain.NET_CLEAR
 				and (takeoff + facing * totalR).X * o.side >= BotBrain.NET_CLEAR
-				and jumpAt - math.max(chargeLead, BotBrain.RUNUP) >= now + BotBrain.REACTION
+				and jumpAt - math.max(chargeLead, BotBrain.RUNUP) >= now + BotLimits.reaction()
 				and reach(o, takeoff - runup, now, jumpAt - BotBrain.RUNUP)
 			then
 				if not gate then
@@ -1619,7 +1619,7 @@ function BotBrain.readContact(
 			tStand == nil
 			and inCourt
 			and ball.Y <= hand + Config.Bot.ReadBand
-			and t - lead >= now + BotBrain.REACTION
+			and t - lead >= now + BotLimits.reaction()
 			and reach(o, root, now, t - lead)
 		then
 			if tRun == nil then
@@ -1834,7 +1834,7 @@ end
 
 -- T-090 part 9: how late a re-read reaches the blocker's feet: its reaction at `d` + Bot.VirtualLatency.
 function BotBrain.reaimDelay(d: number): number
-	return BotBrain.reaction(d) + Tune.get("Bot.VirtualLatency")
+	return BotBrain.reaction(d) + BotLimits.get("VirtualLatency")
 end
 
 -- T-090 part 9c ------------------------------------------------------------------------------------------------------
@@ -2384,7 +2384,7 @@ function BotBrain.backupWorth(slack: number, offTarget: number?, ownerHuman: boo
 end
 
 function BotBrain.backupDecideAt(ownerPress: number): number
-	return ownerPress + 2 * Tune.get("Bot.VirtualLatency") + 1 / 60
+	return ownerPress + 2 * BotLimits.get("VirtualLatency") + 1 / 60
 end
 
 -- Bot.BackupSide beside the ball's flat position `ball` across `facing` (the owner's), on the side of `from`.
@@ -3293,7 +3293,7 @@ function BotBrain.jumpServePlan(w: World, b: BotView, toss: Trajectory.Trajector
 	local untilT = BotBrain.planEnd(BallSim.plan(toss))
 	-- The take-off noise (up to 3 frames late at sprint speed) must not carry the last grounded X over the baseline.
 	local margin = 0.3 + 3 * w.dt * Tune.get("Movement.SprintSpeed")
-	local a = BotBrain.planAttack(b, toss, w.now - BotBrain.REACTION, untilT, facing, true, true, margin)
+	local a = BotBrain.planAttack(b, toss, w.now - BotLimits.reaction(), untilT, facing, true, true, margin)
 	if not a then
 		return nil
 	end

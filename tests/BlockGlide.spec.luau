@@ -354,61 +354,65 @@ return function(test)
 				return g0
 			end)
 			assert(bp, "a read")
-			withTunes(
-				{ ["Bot.BlockGlide"] = 1, ["Bot.BlockReaimEvery"] = 0, ["Bot.GlideNoise"] = 0 },
-				function()
-					-- one blocker 4 studs off the read's crossing, its box would peak there
-					local side = snap.side
-					-- each arc peaks at the read's crossing at the read's charge
-					local vy0 = BotBrain.launchVy(bp.charge, false)
-					local t0 = bp.crossAt - BotBrain.apexTime(vy0)
-					local function lone(z: number): Air
-						return blockAir(side, z, t0, bp.charge)
-					end
-					local far = body(side, lone(bp.cross.Z + 4))
-					local log: { string } = {}
-					local a = reaimRig(snap, { [7] = far }, log)
-					local st = BotDriver.newReaimState()
-					BotDriver.blockReaim(a, st, g0)
-					expect.equal(
-						BotDriver.airLean(far.air :: Air, g0 - (far.air :: Air).t0),
-						0,
-						"nothing before the delay"
-					)
-					local delay = BotBrain.reaimDelay(1)
-					local g = g0
-					local changedAt: number? = nil
-					while g < g0 + delay + 0.1 and g < bp.crossAt do
-						g += 1 / 60
-						BotDriver.blockReaim(a, st, g)
-						if not changedAt and #log > 0 and string.match(log[#log], "^7 ") then
-							changedAt = g
-						end
-					end
-					expect.truthy(changedAt ~= nil, "it glides")
-					expect.truthy((changedAt :: number) >= g0 + delay - 1e-9, "not before reaimDelay")
-					local held = (far.air :: Air).steer :: { BotDriver.AirSteer }
-					expect.truthy(held[#held].target.Z < 0, "toward the crossing (-Z)")
-
-					-- two blockers: one under the crossing, one 4 studs off; the off one stays square
-					local under = body(side, lone(bp.cross.Z))
-					local beside = body(side, lone(bp.cross.Z + 4))
-					local log2: { string } = {}
-					local a2 = reaimRig(snap, { [1] = under, [2] = beside }, log2)
-					local st2 = BotDriver.newReaimState()
-					g = g0
-					while g < g0 + delay + 0.1 and g < bp.crossAt do
-						BotDriver.blockReaim(a2, st2, g)
-						g += 1 / 60
-					end
-					for _, line in log2 do
-						expect.truthy(
-							not (string.match(line, "^2 [-]?1$")),
-							`the beside blocker stays square ({line})`
-						)
+			withTunes({
+				["Bot.BlockGlide"] = 1,
+				["Bot.BlockReaimEvery"] = 0,
+				["Bot.GlideNoise"] = 0,
+				-- T-116: the delay row runs at the old reaction + latency (the default is 0 + 0)
+				["Bot.Reaction"] = 0.12,
+				["Bot.VirtualLatency"] = 0.06,
+			}, function()
+				-- one blocker 4 studs off the read's crossing, its box would peak there
+				local side = snap.side
+				-- each arc peaks at the read's crossing at the read's charge
+				local vy0 = BotBrain.launchVy(bp.charge, false)
+				local t0 = bp.crossAt - BotBrain.apexTime(vy0)
+				local function lone(z: number): Air
+					return blockAir(side, z, t0, bp.charge)
+				end
+				local far = body(side, lone(bp.cross.Z + 4))
+				local log: { string } = {}
+				local a = reaimRig(snap, { [7] = far }, log)
+				local st = BotDriver.newReaimState()
+				BotDriver.blockReaim(a, st, g0)
+				expect.equal(
+					BotDriver.airLean(far.air :: Air, g0 - (far.air :: Air).t0),
+					0,
+					"nothing before the delay"
+				)
+				local delay = BotBrain.reaimDelay(1)
+				local g = g0
+				local changedAt: number? = nil
+				while g < g0 + delay + 0.1 and g < bp.crossAt do
+					g += 1 / 60
+					BotDriver.blockReaim(a, st, g)
+					if not changedAt and #log > 0 and string.match(log[#log], "^7 ") then
+						changedAt = g
 					end
 				end
-			)
+				expect.truthy(changedAt ~= nil, "it glides")
+				expect.truthy((changedAt :: number) >= g0 + delay - 1e-9, "not before reaimDelay")
+				local held = (far.air :: Air).steer :: { BotDriver.AirSteer }
+				expect.truthy(held[#held].target.Z < 0, "toward the crossing (-Z)")
+
+				-- two blockers: one under the crossing, one 4 studs off; the off one stays square
+				local under = body(side, lone(bp.cross.Z))
+				local beside = body(side, lone(bp.cross.Z + 4))
+				local log2: { string } = {}
+				local a2 = reaimRig(snap, { [1] = under, [2] = beside }, log2)
+				local st2 = BotDriver.newReaimState()
+				g = g0
+				while g < g0 + delay + 0.1 and g < bp.crossAt do
+					BotDriver.blockReaim(a2, st2, g)
+					g += 1 / 60
+				end
+				for _, line in log2 do
+					expect.truthy(
+						not (string.match(line, "^2 [-]?1$")),
+						`the beside blocker stays square ({line})`
+					)
+				end
+			end)
 			-- off (the default): no read, no steer
 			local off = body(snap.side, blockAir(snap.side, bp.cross.Z + 4, g0))
 			local log3: { string } = {}

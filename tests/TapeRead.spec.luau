@@ -12,6 +12,14 @@ local Tune = require("../src/shared/Tune")
 local MatchSim = require("./MatchSim")
 local expect = require("./expect")
 
+-- T-116: rows whose scenarios were built for the old human-like limits run with them on file (Bot.HumanLimits 1;
+-- perfect bots have more time, so these hand-made situations no longer arise at the defaults).
+local function humanLimits(fn: () -> ()): () -> ()
+	return function()
+		Tune.withOverrides({ ["Bot.HumanLimits"] = 1 }, fn)
+	end
+end
+
 local DEFENDER = 102 -- a side B bot (B = +X), placed at (2, z + dz)
 
 local function feint(z: number): (Vector3, Vector3)
@@ -137,24 +145,30 @@ return function(test)
 		)
 	end)
 
-	test("mutation: TapeRead 0 (the read stops at the tape) and the z -9 ball isn't played", function()
-		withTapeRead(0, function()
-			local r = run(-9, 1.5)
-			expect.equal(r.received, nil)
-			return nil
+	test(
+		"mutation: TapeRead 0 (the read stops at the tape) and the z -9 ball isn't played",
+		humanLimits(function()
+			withTapeRead(0, function()
+				local r = run(-9, 1.5)
+				expect.equal(r.received, nil)
+				return nil
+			end)
 		end)
-	end)
+	)
 
-	test("audit: an unplayed tape ball is audited on the post-tape path (not skipped)", function()
-		withTapeRead(0, function()
-			local r = run(-9, 1.5, true)
-			expect.equal(r.stats.missAuditTape, 1)
-			expect.equal(r.stats.missAuditSkipped, nil)
-			-- X-010: the post-tape drop is reachable from (2, z +- 1.5)
-			expect.equal(r.stats.missReachable, 1)
-			return nil
+	test(
+		"audit: an unplayed tape ball is audited on the post-tape path (not skipped)",
+		humanLimits(function()
+			withTapeRead(0, function()
+				local r = run(-9, 1.5, true)
+				expect.equal(r.stats.missAuditTape, 1)
+				expect.equal(r.stats.missAuditSkipped, nil)
+				-- X-010: the post-tape drop is reachable from (2, z +- 1.5)
+				expect.equal(r.stats.missReachable, 1)
+				return nil
+			end)
 		end)
-	end)
+	)
 
 	test("retape: version and defenders move to the post-tape path; a pick flight is left alone", function()
 		local defs = { { id = 1, pos = Vector3.new(2, 3, 0), speed = 20, delay = 0.12 } }

@@ -39,6 +39,7 @@
 -- `u` is a uniform 0..1 sampler (the caller's seeded rng), so this module never needs BotBrain.
 
 local BallSim = require("./BallSim")
+local BotLimits = require("./BotLimits")
 local BotTeam = require("./BotTeam")
 local Config = require("./Config")
 local Court = require("./Court")
@@ -279,7 +280,7 @@ end
 
 -- The aim error in degrees at `level`.
 local function errorDeg(level: number): number
-	return Tune.get("Bot.ServeAimErrorMin") + Tune.get("Bot.ServeAimError") * (1 - math.clamp(level, 0, 1))
+	return BotLimits.get("ServeAimErrorMin") + Tune.get("Bot.ServeAimError") * (1 - math.clamp(level, 0, 1))
 end
 
 -- The share of uniform +-e landings past a line `margin` away: max(0, e - margin) / (2e).

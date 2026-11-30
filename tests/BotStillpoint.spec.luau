@@ -180,9 +180,9 @@ return function(test)
 	)
 
 	test(
-		"T-083: intercept runners: sprint after READ_DELAY (= BotBrain.REACTION); airborne ones land first",
+		"T-083: intercept runners: sprint after READ_DELAY (= the on-file human reaction, T-116); airborne ones land first",
 		function()
-			expect.equal(StillpointMath.READ_DELAY, BotBrain.REACTION)
+			expect.equal(StillpointMath.READ_DELAY, Config.Bot.HumanLimitValues.Reaction)
 			local g = BotBrain.gravityParams()
 			local pos = Vector3.new(20, 8, 0)
 			local air: StillpointMath.Defender = {
@@ -213,19 +213,22 @@ return function(test)
 
 	test("the pick goes through the latency queue and arrives inside the freeze", function()
 		local bot = Config.Bot
+		-- T-116: the slower of the two HumanLimits values
+		local lat = math.max(bot.VirtualLatency, bot.HumanLimitValues.VirtualLatency)
+		expect.truthy(lat > 0, "the guard runs at the on-file latency")
 		expect.truthy(
 			bot.StillpointThinkMin >= 0.4 - 1e-9 and bot.StillpointThinkMax <= 1.2 + 1e-9,
 			"think 0.4..1.2"
 		)
 		expect.truthy(
-			bot.StillpointThinkMax + bot.VirtualLatency < Config.Techniques.Stillpoint.FreezeTime,
+			bot.StillpointThinkMax + lat < Config.Techniques.Stillpoint.FreezeTime,
 			"the slowest pick still arrives before the freeze times out"
 		)
 		local q = BotLatency.new()
 		local start, think = 100, bot.StillpointThinkMax
-		BotLatency.queue(q, start + think, bot.VirtualLatency, "pick")
-		expect.equal(#BotLatency.drain(q, start + think + bot.VirtualLatency - 1e-6), 0)
-		local out = BotLatency.drain(q, start + think + bot.VirtualLatency)
+		BotLatency.queue(q, start + think, lat, "pick")
+		expect.equal(#BotLatency.drain(q, start + think + lat - 1e-6), 0)
+		local out = BotLatency.drain(q, start + think + lat)
 		expect.equal(#out, 1)
 		expect.equal(out[1], "pick")
 	end)

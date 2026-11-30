@@ -21,6 +21,11 @@ return function(test)
 					or e.path == "Bot.AirAccel"
 					or e.path == "Bot.AirInputDelay"
 					or e.path == "Bot.ServeDelay"
+					-- T-116: the human-like limits and their switch
+					or e.path == "Bot.HumanLimits"
+					or e.path == "Bot.Reaction"
+					or e.path == "Bot.ServeAimErrorMin"
+					or e.path == "Bot.GlideNoise"
 				expect.equal(seen[e.path] == true, not excluded, e.path)
 			else
 				expect.equal(seen[e.path], nil, `{e.path} is not a Bots entry`)

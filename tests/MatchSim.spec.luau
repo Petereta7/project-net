@@ -4,6 +4,7 @@
 
 local BallSim = require("../src/shared/BallSim")
 local BotBrain = require("../src/shared/BotBrain")
+local BotLimits = require("../src/shared/BotLimits")
 local Config = require("../src/shared/Config")
 local Court = require("../src/shared/Court")
 local MatchRecord = require("./MatchRecord")
@@ -107,36 +108,39 @@ return function(test)
 	test(
 		"R-053 / T-089: 6v6 max difficulty, latency on: blocks happen (some server-resolved), no rejected touch",
 		function()
-			-- T-090 part 7: hitters that see the rising block exactly (mapDefenders at the contact time) aim around it
-			-- almost always (~1 % of attacks blocked), so this row turns their block check off to exercise the blocks.
-			local stats = MatchSim.run(
-				{ fps = 60, teamSize = 6, seed = 8519, difficulty = 1, aimIgnoresBlock = true },
-				40
-			)
-			expect.truthy((stats.touch_Block or 0) > 5, "blocks happen")
-			local touches = 0
-			for k, v in stats do
-				if string.sub(k, 1, 6) == "touch_" then
-					touches += v
-				end
-			end
-			print(
-				string.format(
-					"    T-089 6v6 latency %.3f s: block touch %.1f %% (%d of %d touches), %d of %d spikes blocked, %d server-resolved",
-					Tune.get("Bot.VirtualLatency"),
-					100 * (stats.touch_Block or 0) / math.max(touches, 1),
-					stats.touch_Block or 0,
-					touches,
-					stats.blockedSpikes or 0,
-					stats.touch_Spike or 0,
-					stats.serverResolvedBlocks or 0
+			-- T-116: "latency on" = the on-file human limits (the default latency is 0: no server-resolved blocks)
+			Tune.withOverrides({ ["Bot.HumanLimits"] = 1 }, function()
+				-- T-090 part 7: hitters that see the rising block exactly (mapDefenders at the contact time) aim around it
+				-- almost always (~1 % of attacks blocked), so this row turns their block check off to exercise the blocks.
+				local stats = MatchSim.run(
+					{ fps = 60, teamSize = 6, seed = 8519, difficulty = 1, aimIgnoresBlock = true },
+					40
 				)
-			)
-			-- The first ~0.06 s of a spike path is in the past when it reaches the blockers: only the server can block there.
-			expect.truthy((stats.serverResolvedBlocks or 0) > 0, "server-resolved blocks happen")
-			for k, v in stats do
-				expect.truthy(string.sub(k, 1, 7) ~= "reject_", `{k} = {v}`)
-			end
+				expect.truthy((stats.touch_Block or 0) > 5, "blocks happen")
+				local touches = 0
+				for k, v in stats do
+					if string.sub(k, 1, 6) == "touch_" then
+						touches += v
+					end
+				end
+				print(
+					string.format(
+						"    T-089 6v6 latency %.3f s: block touch %.1f %% (%d of %d touches), %d of %d spikes blocked, %d server-resolved",
+						BotLimits.get("VirtualLatency"),
+						100 * (stats.touch_Block or 0) / math.max(touches, 1),
+						stats.touch_Block or 0,
+						touches,
+						stats.blockedSpikes or 0,
+						stats.touch_Spike or 0,
+						stats.serverResolvedBlocks or 0
+					)
+				)
+				-- The first ~0.06 s of a spike path is in the past when it reaches the blockers: only the server can block there.
+				expect.truthy((stats.serverResolvedBlocks or 0) > 0, "server-resolved blocks happen")
+				for k, v in stats do
+					expect.truthy(string.sub(k, 1, 7) ~= "reject_", `{k} = {v}`)
+				end
+			end)
 		end,
 		{ slow = true }
 	)

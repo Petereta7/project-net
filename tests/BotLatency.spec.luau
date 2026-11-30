@@ -111,7 +111,7 @@ return function(test)
 	test(
 		"R-057: a bot's touch vs the human's bump stance, -3 .. +3 frames around decide and delivery",
 		function()
-			local lat = Config.Bot.VirtualLatency -- 0.06 s = 3.6 frames: decided at frame 60, drained at frame 64
+			local lat = Config.Bot.HumanLimitValues.VirtualLatency -- T-116: the on-file 0.06 s = 3.6 frames: decided at frame 60, drained at frame 64
 			local D = 60
 			local deliverFrame = D + math.ceil(lat * 60 - 1e-9)
 			expect.equal(deliverFrame, 64)
@@ -146,9 +146,13 @@ return function(test)
 		end
 	)
 
-	test("default latency is 0.06 s one way (a 120 ms round trip)", function()
-		expect.near(Config.Bot.VirtualLatency, 0.06, 1e-9)
-	end)
+	test(
+		"T-116: default latency is 0 (limits off); the on-file value is 0.06 s one way (a 120 ms round trip)",
+		function()
+			expect.near(Config.Bot.VirtualLatency, 0, 1e-9)
+			expect.near(Config.Bot.HumanLimitValues.VirtualLatency, 0.06, 1e-9)
+		end
+	)
 
 	test("each item is delivered at decision + latency, never early", function()
 		local q = BotLatency.new()
@@ -208,11 +212,11 @@ return function(test)
 		local humanT, botT = 1.00, 1.05
 		expect.equal(contest(humanT, 0.06, botT, nil), "bot", "without R-044 the zero-latency bot wins")
 		expect.equal(
-			contest(humanT, 0.06, botT, Config.Bot.VirtualLatency),
+			contest(humanT, 0.06, botT, Config.Bot.HumanLimitValues.VirtualLatency),
 			"human",
 			"with R-044 the earlier touch wins"
 		)
 		-- Equal ping: arrival order = touch order both ways.
-		expect.equal(contest(1.05, 0.06, 1.00, Config.Bot.VirtualLatency), "bot")
+		expect.equal(contest(1.05, 0.06, 1.00, Config.Bot.HumanLimitValues.VirtualLatency), "bot")
 	end)
 end

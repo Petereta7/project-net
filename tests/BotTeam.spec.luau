@@ -3,6 +3,7 @@
 
 local BallSim = require("../src/shared/BallSim")
 local BotBrain = require("../src/shared/BotBrain")
+local BotLimits = require("../src/shared/BotLimits")
 local BotTeam = require("../src/shared/BotTeam")
 local Config = require("../src/shared/Config")
 local Court = require("../src/shared/Court")
@@ -304,7 +305,7 @@ return function(test)
 			do
 				table.insert(
 					defs,
-					{ pos = p, speed = Config.Movement.SprintSpeed, delay = BotBrain.REACTION }
+					{ pos = p, speed = Config.Movement.SprintSpeed, delay = BotLimits.reaction() }
 				)
 			end
 			local list = BotBrain.targets(contact, 1, -1, defs)
@@ -349,8 +350,8 @@ return function(test)
 			spread = math.max(spread, math.abs((t0.pressAt :: number) - (t0.goalAt + 0.05)))
 		end
 		expect.truthy(spread > 0.5 / 60, "difficulty 0 adds frame noise")
-		expect.near(BotBrain.reaction(1), BotBrain.REACTION, 1e-12, "no added reaction at max")
-		expect.near(BotBrain.reaction(0), BotBrain.REACTION + Config.Bot.ExtraReaction, 1e-12)
+		expect.near(BotBrain.reaction(1), BotLimits.reaction(), 1e-12, "no added reaction at max")
+		expect.near(BotBrain.reaction(0), BotLimits.reaction() + Config.Bot.ExtraReaction, 1e-12)
 	end)
 
 	test("serve: with receivers the floater aims at the seam (farthest from every receiver)", function()
@@ -358,7 +359,7 @@ return function(test)
 		local spot = Vector3.new(-(Court.halfLength() + Config.Serve.BaselineGap), STAND, 0)
 		local recv: { BotTeam.Defender } = {}
 		for _, p in { Vector3.new(30, STAND, 15), Vector3.new(30, STAND, -15), Vector3.new(50, STAND, 0) } do
-			table.insert(recv, { pos = p, speed = Config.Movement.SprintSpeed, delay = BotBrain.REACTION })
+			table.insert(recv, { pos = p, speed = Config.Movement.SprintSpeed, delay = BotLimits.reaction() })
 		end
 		local task = BotBrain.serveTask(BotBrain.rng(4), side, 0, spot, recv, 1)
 		local facing = BotBrain.netFacing(side)
@@ -381,8 +382,8 @@ return function(test)
 			local flight = BallSim.plan(spike).landTime - spike.t0
 			local speed = Config.Movement.SprintSpeed
 			local defs: { BotTeam.Defender } = {
-				{ pos = Vector3.new(50, STAND, -25), speed = speed, delay = BotBrain.REACTION },
-				{ pos = Vector3.new(20, STAND, 25), speed = speed, delay = BotBrain.REACTION },
+				{ pos = Vector3.new(50, STAND, -25), speed = speed, delay = BotLimits.reaction() },
+				{ pos = Vector3.new(20, STAND, 25), speed = speed, delay = BotLimits.reaction() },
 			}
 			local r = BotTeam.digReach(spike, flight, defs)
 			expect.near(r.slack, -BotTeam.pathMargin(spike, flight, defs), 1e-12)
@@ -390,13 +391,13 @@ return function(test)
 			expect.truthy(r.slack < 0, `nobody gets there from these spots ({r.slack})`)
 			-- Defender 1 already ran 40 studs toward the ball (ideal base spot): reachable, and it is the best.
 			local ideal = {
-				{ pos = defs[1].pos, speed = speed, delay = BotBrain.REACTION, pre = 40 },
-				{ pos = defs[2].pos, speed = speed, delay = BotBrain.REACTION },
+				{ pos = defs[1].pos, speed = speed, delay = BotLimits.reaction(), pre = 40 },
+				{ pos = defs[2].pos, speed = speed, delay = BotLimits.reaction() },
 			}
 			local r2 = BotTeam.digReach(spike, flight, ideal)
 			expect.equal(r2.best, 1)
 			expect.truthy(r2.slack >= 0 and r2.tti <= flight, `reachable with the head start ({r2.slack})`)
-			expect.truthy(r2.slack <= flight - BotBrain.REACTION + 1e-9, "the reaction still applies")
+			expect.truthy(r2.slack <= flight - BotLimits.reaction() + 1e-9, "the reaction still applies")
 			expect.equal(BotTeam.digReach(spike, flight, {}).best, nil)
 		end
 	)

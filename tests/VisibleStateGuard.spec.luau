@@ -13,6 +13,14 @@ local TuneList = require("../src/shared/TuneList")
 local VisibleStateGuard = require("./VisibleStateGuard")
 local expect = require("./expect")
 
+-- T-116: rows whose scenarios were built for the old human-like limits run with them on file (Bot.HumanLimits 1;
+-- perfect bots have more time, so these hand-made situations no longer arise at the defaults).
+local function humanLimits(fn: () -> ()): () -> ()
+	return function()
+		Tune.withOverrides({ ["Bot.HumanLimits"] = 1 }, fn)
+	end
+end
+
 -- Runs fn with BotBrain.assign / commitDefence wrapped so team B's plans read the hitter's (id 2) hidden planned
 -- contact time from w.prev: the R-066-class oracle the guard exists to catch. Restores the originals.
 local function withOracle<R>(fn: () -> R): R
@@ -64,7 +72,7 @@ return function(test)
 
 	test(
 		"Q-054: a candidate that only breaks the precondition is vacuous for the tuner, still a failure for the row",
-		function()
+		humanLimits(function()
 			-- bot_tune smoke gen 1 #1 (seed 1): the defence doesn't block the row's set at difficulty 0 with these params
 			local set = {
 				["Bot.MinBlockValue"] = 0.80679153801888548,
@@ -101,7 +109,7 @@ return function(test)
 			expect.equal(select(2, BotTune.visibleGuard(VisibleStateGuard.checkInvariance)({})), false)
 			-- the message carries no machine path
 			expect.truthy(string.sub(strict :: string, 1, 6) == "tests/", strict)
-		end
+		end)
 	)
 
 	test(

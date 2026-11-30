@@ -242,10 +242,14 @@ return function(test)
 	test(
 		"sim: every attack commits, no knife-edge blocks, aimCommit 0 = no commits, replay matches",
 		function()
-			local rec = MatchRecord.record(
-				{ fps = 60, teamSize = 6, seed = 8500, difficulty = 1, aimCommit = 0.15 },
-				24
-			)
+			local rec = MatchRecord.record({
+				fps = 60,
+				teamSize = 6,
+				seed = 8500,
+				difficulty = 1,
+				aimCommit = 0.15,
+				tune = { ["Bot.HumanLimits"] = 1 }, -- T-116: the > 20 commits were counted with the old limits
+			}, 24)
 			expect.equal(rec.err, nil)
 			local st = rec.sim.stats
 			expect.truthy((st.aimCommits or 0) > 20, `commits {st.aimCommits}`)

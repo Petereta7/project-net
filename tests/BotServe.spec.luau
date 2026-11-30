@@ -4,6 +4,7 @@
 
 local BallSim = require("../src/shared/BallSim")
 local BotBrain = require("../src/shared/BotBrain")
+local BotLimits = require("../src/shared/BotLimits")
 local BotServe = require("../src/shared/BotServe")
 local BotTeam = require("../src/shared/BotTeam")
 local Config = require("../src/shared/Config")
@@ -20,7 +21,7 @@ local SPOT = Vector3.new(-(Court.halfLength() + Config.Serve.BaselineGap), STAND
 
 local function recv(x: number, z: number, extra: { [string]: any }?): BotServe.Receiver
 	local r: BotServe.Receiver =
-		{ pos = Vector3.new(x, STAND, z), speed = Config.Movement.SprintSpeed, delay = BotBrain.REACTION }
+		{ pos = Vector3.new(x, STAND, z), speed = Config.Movement.SprintSpeed, delay = BotLimits.reaction() }
 	if extra then
 		for k, v in extra do
 			(r :: any)[k] = v
@@ -93,7 +94,7 @@ return function(test)
 				table.insert(defs, {
 					pos = Vector3.new(p[1], STAND, p[2]),
 					speed = Config.Movement.SprintSpeed,
-					delay = BotBrain.REACTION,
+					delay = BotLimits.reaction(),
 				})
 			end
 			expect.equal(
@@ -259,7 +260,7 @@ return function(test)
 				return math.deg(math.atan2(v.Z, v.X))
 			end
 			for _, level in { 0.3, 0.8, 1 } do
-				local e = Tune.get("Bot.ServeAimErrorMin") + Tune.get("Bot.ServeAimError") * (1 - level)
+				local e = BotLimits.get("ServeAimErrorMin") + Tune.get("Bot.ServeAimError") * (1 - level)
 				local moved, maxDev = 0, 0
 				for i = 1, 80 do
 					local seed = i * 7919
@@ -289,11 +290,16 @@ return function(test)
 						`parts 15 = 7 {tag}`
 					)
 				end
-				expect.truthy(moved >= 76, `the yaw error moves the aim: {moved} / 80 at level {level}`)
-				expect.truthy(
-					maxDev >= 0.6 * e,
-					`the error spans its range: max {maxDev} vs {e} at level {level}`
-				)
+				if e <= 0 then
+					-- T-116: limits off, level 1 has no aim error, so the control arm's aim is T-083's exactly
+					expect.equal(moved, 0, `no yaw error at level {level}`)
+				else
+					expect.truthy(moved >= 76, `the yaw error moves the aim: {moved} / 80 at level {level}`)
+					expect.truthy(
+						maxDev >= 0.6 * e,
+						`the error spans its range: max {maxDev} vs {e} at level {level}`
+					)
+				end
 			end
 		end
 	)
@@ -318,7 +324,7 @@ return function(test)
 			local rs = { recv(30, 15), recv(30, -15) }
 			local view = { receivers = rs }
 			local mid = BotServe.parts(Vector3.new(30, 0, 0), view, SIDE, 1)
-			local t = BotBrain.REACTION + 15 / Config.Movement.SprintSpeed
+			local t = BotLimits.reaction() + 15 / Config.Movement.SprintSpeed
 			expect.truthy(t > Tune.get("Bot.SeamTime"), `the test layout needs t {t} > SeamTime`)
 			expect.equal(mid.seam, Tune.get("Bot.ServeSeamGain"), "the midpoint is a seam")
 			expect.near(mid.reach, t, 1e-9)
@@ -405,7 +411,15 @@ return function(test)
 			local t0, t1, m0, w0 = outRate(tight, 0), outRate(tight, 1), outRate(mid, 0), outRate(wide, 0)
 			expect.truthy(t0 > m0 and m0 >= w0, `out: tight {t0} > mid {m0} >= wide {w0}`)
 			expect.truthy(t0 > t1, `difficulty 0 {t0} > max {t1}`)
-			expect.truthy(t1 > 0, `a few errors exist even at max difficulty ({t1})`)
+			-- T-116: limits off, max difficulty has no aim error and never goes out; the on-file floor gives a few
+			expect.equal(t1, 0, "no errors at max difficulty with the limits off")
+			local t1On = Tune.withOverrides({ ["Bot.HumanLimits"] = 1 }, function()
+				return outRate(tight, 1)
+			end)
+			expect.truthy(
+				t1On > 0 and t0 > t1On,
+				`a few errors at max difficulty with the limits on ({t1On})`
+			)
 			expect.equal(w0, 0, "a wide margin never goes out")
 			-- the score prices it: risk falls with the margin; no margin = no risk (a floater)
 			local view = { receivers = formation() }

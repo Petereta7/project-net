@@ -5,6 +5,7 @@
 local AttackProbe = require("../src/shared/AttackProbe")
 local BallSim = require("../src/shared/BallSim")
 local BotBrain = require("../src/shared/BotBrain")
+local BotLimits = require("../src/shared/BotLimits")
 local BotTeam = require("../src/shared/BotTeam")
 local Config = require("../src/shared/Config")
 local Court = require("../src/shared/Court")
@@ -13,6 +14,14 @@ local TouchMath = require("../src/shared/TouchMath")
 local Trajectory = require("../src/shared/Trajectory")
 local Tune = require("../src/shared/Tune")
 local expect = require("./expect")
+
+-- T-116: rows whose scenarios were built for the old human-like limits run with them on file (Bot.HumanLimits 1;
+-- perfect bots have more time, so these hand-made situations no longer arise at the defaults).
+local function humanLimits(fn: () -> ()): () -> ()
+	return function()
+		Tune.withOverrides({ ["Bot.HumanLimits"] = 1 }, fn)
+	end
+end
 
 local STAND = BotBrain.STANDING_Y
 local R = Config.Bot.Read
@@ -202,10 +211,10 @@ return function(test)
 				blockers = block(-20, 2),
 			})
 			local defs: { BotTeam.Defender } = {
-				{ pos = Vector3.new(20, STAND, -20), speed = SPEED, delay = BotBrain.REACTION },
-				{ pos = Vector3.new(40, STAND, 15), speed = SPEED, delay = BotBrain.REACTION },
-				{ pos = Vector3.new(10, STAND, 10), speed = SPEED, delay = BotBrain.REACTION },
-				{ pos = Vector3.new(50, STAND, -10), speed = SPEED, delay = BotBrain.REACTION },
+				{ pos = Vector3.new(20, STAND, -20), speed = SPEED, delay = BotLimits.reaction() },
+				{ pos = Vector3.new(40, STAND, 15), speed = SPEED, delay = BotLimits.reaction() },
+				{ pos = Vector3.new(10, STAND, 10), speed = SPEED, delay = BotLimits.reaction() },
+				{ pos = Vector3.new(50, STAND, -10), speed = SPEED, delay = BotLimits.reaction() },
 			}
 			local lastTop = 0
 			for _, temp in { 0.3, 0.1, 0.03, 0.01 } do
@@ -318,7 +327,7 @@ return function(test)
 					local pR = Trajectory.positionAt(traj, tR)
 					local b = bot(d)
 					local dist = Vector3.new(pR.X - b.pos.X, 0, pR.Z - b.pos.Z).Magnitude
-					if BotBrain.REACTION + dist / SPEED <= tR - 0.1 - now then
+					if BotLimits.reaction() + dist / SPEED <= tR - 0.1 - now then
 						seen.run += 1
 					else
 						seen.none += 1
@@ -455,7 +464,7 @@ return function(test)
 		expect.equal(BotBrain.backupWorth(1, nil, true), true, "human owner")
 		expect.near(
 			BotBrain.backupDecideAt(2),
-			2 + 2 * Tune.get("Bot.VirtualLatency") + 1 / 60,
+			2 + 2 * BotLimits.get("VirtualLatency") + 1 / 60,
 			1e-9,
 			"R-065: the owner's press + 2 x latency + one frame"
 		)
@@ -470,7 +479,7 @@ return function(test)
 
 	test(
 		"R-074: behind a human owner the backup is no setter / attacker; a steep serve is past its box by the visible-touch time: cover",
-		function()
+		humanLimits(function()
 			local ownerId = byKind(
 				BotBrain.assign(backupWorld(SERVE_FROM, SERVE_TO, 1.6, serveRally), "A", none),
 				"receive"
@@ -505,12 +514,12 @@ return function(test)
 			expect.equal(h.pressKind, nil, "no press")
 			expect.equal(h.pressAt, nil)
 			expect.equal(BotBrain.inStance(h, decideAt), false)
-		end
+		end)
 	)
 
 	test(
 		"R-074: an off-target pass gets a backup with no attack option (no press: the ball has landed by the visible-touch time); on target none",
-		function()
+		humanLimits(function()
 			-- touch 2: our pass from (-30, 6, 4) comes down at (-30, 4.6, -8), out of system: the outside (5) sets.
 			local rally = {
 				possession = "A",
@@ -555,7 +564,7 @@ return function(test)
 			local tasks2 = BotBrain.assign(backupWorld(Vector3.new(-30, 6, 4), onT, 1.8, rally), "A", none)
 			expect.equal(byKind(tasks2, "set"), 1, "the setter sets")
 			expect.equal(byKind(tasks2, "backup"), nil, "an on-target set by a safe setter")
-		end
+		end)
 	)
 
 	test(
@@ -587,9 +596,9 @@ return function(test)
 		function()
 			local contact = Vector3.new(-2, 12, 6)
 			local defs: { BotTeam.Defender } = {
-				{ pos = Vector3.new(20, STAND, -20), speed = SPEED, delay = BotBrain.REACTION },
-				{ pos = Vector3.new(40, STAND, 15), speed = SPEED, delay = BotBrain.REACTION },
-				{ pos = Vector3.new(50, STAND, -10), speed = SPEED, delay = BotBrain.REACTION },
+				{ pos = Vector3.new(20, STAND, -20), speed = SPEED, delay = BotLimits.reaction() },
+				{ pos = Vector3.new(40, STAND, 15), speed = SPEED, delay = BotLimits.reaction() },
+				{ pos = Vector3.new(50, STAND, -10), speed = SPEED, delay = BotLimits.reaction() },
 			}
 			local prev = Tune.get("Bot.AimTemperature")
 			Tune.set("Bot.AimTemperature", 0)

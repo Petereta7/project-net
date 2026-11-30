@@ -670,7 +670,8 @@ end
 -- `rand()` returns [0, 1). nil when the map is empty.
 export type BotPick = { pos: Vector3, covered: boolean, margin: number, byTime: boolean? }
 
--- = BotBrain.REACTION at max difficulty (a test keeps them equal; BotBrain isn't required here).
+-- The defenders' read delay: the on-file human reaction (the Reaction in Config.Bot.HumanLimitValues; a test keeps them equal).
+-- T-116 left it at 0.12: the map's defenders may be humans, so the pick keeps a human's reaction for them.
 StillpointMath.READ_DELAY = 0.12
 
 local function flatDist2(a: Vector3, b: Vector3): number

@@ -37,6 +37,7 @@
 
 local BallSim = require("../src/shared/BallSim")
 local BotBrain = require("../src/shared/BotBrain")
+local BotLimits = require("../src/shared/BotLimits")
 local BotDriver = require("../src/shared/BotDriver")
 local BotTeam = require("../src/shared/BotTeam")
 local Config = require("../src/shared/Config")
@@ -302,7 +303,7 @@ return function(test)
 				if ic then
 					checked += 1
 					local tp = ic.t - step
-					if tp > BotBrain.REACTION + 1e-9 then
+					if tp > BotLimits.reaction() + 1e-9 then
 						local p = Trajectory.positionAt(traj, tp)
 						local root = BotBrain.receiveRoot(p, from, facingFor(p, SETTER), margin)
 						expect.truthy(
@@ -609,7 +610,7 @@ return function(test)
 					id = 3,
 					pos = Vector3.new(3, STAND, 1.5),
 					speed = Config.Movement.SprintSpeed,
-					delay = BotBrain.REACTION,
+					delay = BotLimits.reaction(),
 				}
 				return BotTeam.missAudit(
 					traj,
@@ -773,7 +774,7 @@ return function(test)
 						local ic = BotBrain.receiveIntercept(traj, from, 0, flight + 1, SIDE, SETTER, cost)
 						-- today's earliest makeable nearest root (the fallback)
 						local earliest: number? = nil
-						local t = BotBrain.REACTION
+						local t = BotLimits.reaction()
 						while t < flight + 1 do
 							t += step
 							local p = Trajectory.positionAt(traj, t)

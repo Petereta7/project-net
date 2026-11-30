@@ -29,6 +29,7 @@ local AttackProbe = require("../src/shared/AttackProbe")
 local BallSim = require("../src/shared/BallSim")
 local BlockResolve = require("../src/shared/BlockResolve")
 local BotBrain = require("../src/shared/BotBrain")
+local BotLimits = require("../src/shared/BotLimits")
 local BotServe = require("../src/shared/BotServe")
 local BotParams = require("./BotParams")
 local BotDriver = require("../src/shared/BotDriver")
@@ -1310,7 +1311,7 @@ end
 -- T-089 -------------------------------------------------------------------------------------------------------------
 
 local function latency(sim: Sim): number
-	return sim.opts.latency or Tune.get("Bot.VirtualLatency")
+	return sim.opts.latency or BotLimits.get("VirtualLatency")
 end
 
 -- A bot as a BlockResolve blocker over this frame [gPrev, sim.game]: on its jump arc (exact) while airborne, also for
@@ -2541,7 +2542,7 @@ end
 -- arrive later and be `stale`), the ones before it were rejected for their own reason. `at` = clientTime.
 local function contest(sim: Sim, cands: { any }, outcome: { string }, wi: number)
 	local w = cands[wi]
-	local window = 2 * Tune.get("Bot.VirtualLatency")
+	local window = 2 * BotLimits.get("VirtualLatency")
 	local losers = {}
 	for i, c in cands do
 		if i ~= wi and c.bot.id ~= w.bot.id and math.abs(c.t - w.t) <= window then

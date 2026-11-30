@@ -5,6 +5,7 @@
 local fs = require("@lune/fs")
 local BallSim = require("../src/shared/BallSim")
 local BotBrain = require("../src/shared/BotBrain")
+local BotLimits = require("../src/shared/BotLimits")
 local Trajectory = require("../src/shared/Trajectory")
 local Tune = require("../src/shared/Tune")
 local expect = require("./expect")
@@ -171,7 +172,7 @@ return function(test)
 						1e-12,
 						"the plan's offset = the first plan-stream draw"
 					)
-					local k = ((task.contactAt :: number) - BotBrain.REACTION - 0.2 - expected) / STEP
+					local k = ((task.contactAt :: number) - BotLimits.reaction() - 0.2 - expected) / STEP
 					expect.near(k, math.floor(k + 0.5), 1e-6, "tc on the drawn grid")
 					distinct[string.format("%.4f", task.contactAt :: number)] = true
 				end
@@ -184,7 +185,7 @@ return function(test)
 			withFlag(0, function()
 				local a = attackOf(BotBrain.assign(world(1, nil), "A", noStillpoint)) :: BotBrain.Task
 				expect.equal(a.gridOffset, nil, "off: nothing recorded")
-				local k = ((a.contactAt :: number) - BotBrain.REACTION - 0.2) / STEP
+				local k = ((a.contactAt :: number) - BotLimits.reaction() - 0.2) / STEP
 				expect.near(k, math.floor(k + 0.5), 1e-6, "off: the old phase-0 grid")
 			end)
 		end

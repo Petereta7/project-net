@@ -395,7 +395,19 @@ local Config = {
 	-- T-082 practice bots (server-driven characters, BotService). R-044: everything a bot sends goes through a server
 	-- queue with this one-way delay, so a bot is judged exactly like a human with that ping (no zero-latency advantage).
 	Bot = {
-		VirtualLatency = 0.06, -- R-044 TUNE, s one way (a 120 ms round trip)
+		-- T-116 perfect bots (human 10:12 AM PST Nov 29): the human-like limits are off by default and kept on file.
+		-- shared/BotLimits is their one reader: HumanLimits 0 = each live TUNE below (default = the perfect value),
+		-- HumanLimits 1 = HumanLimitValues (the play before T-116, bit for bit). The player side is untouched.
+		HumanLimits = 0, -- T-116 TUNE switch: 0 = perfect bots (limits off), 1 = the old human-like limits from HumanLimitValues
+		HumanLimitValues = {
+			Reaction = 0.12, -- s, the old constant reaction in BotBrain
+			VirtualLatency = 0.06, -- s one way (a 120 ms round trip), R-044
+			ServeAimErrorMin = 0.5, -- degrees, T-102
+			GlideNoise = 0.5, -- studs, T-104 part 2
+			PracticeDifficulty = 0.6, -- A-047
+		},
+		Reaction = 0, -- T-116 TUNE (BotLimits), s before a bot starts moving for a new ball at max difficulty; 0 = the first frame it sees after the event (was a constant 0.12 in BotBrain)
+		VirtualLatency = 0, -- R-044 TUNE (BotLimits), s one way; T-116: 0 = no added latency (bot requests arrive with no rewind; was 0.06)
 		ServeDelay = 1.5, -- T-082 TUNE, s from a bot getting the serve ball to its serve task starting
 		-- T-102 serve with intent (shared/BotServe). Scores are in seconds of the receivers' reach time.
 		ServeIntent = 0, -- T-102 TUNE switch: 1 = BotServe picks the style + floater target (seams, weakest passer, hitter, deep corners, line risk, mixing); 0 = T-083's seam serve (the old hash)
@@ -408,7 +420,7 @@ local Config = {
 		ServeDeepGain = 0.1, -- T-102 TUNE, s at the deep corner (x depth share x width share)
 		ServeErrorCost = 2, -- T-102 TUNE, s: the score cost of a certain serve error (x the expected out share)
 		ServeAimError = 2, -- T-102 TUNE, degrees of serve aim error (yaw and pitch, uniform +-) added at difficulty 0
-		ServeAimErrorMin = 0.5, -- T-102 TUNE, degrees of serve aim error at every difficulty
+		ServeAimErrorMin = 0, -- T-102 TUNE (BotLimits), degrees of serve aim error at every difficulty (T-116: was 0.5)
 		ServeTemperature = 0.1, -- T-102 TUNE, s: softmax temperature over the best targets (-> 0 = argmax)
 		ServeRepeatPenalty = 0.1, -- T-102 TUNE, s per recent serve to the same 3 x 3 zone
 		ServeShallowGap = 14, -- T-102 TUNE, studs: the back line's gap to the baseline where a jump serve is even odds (ramp 0.5x..1.5x)
@@ -421,10 +433,10 @@ local Config = {
 		IntentSwitchGain = 0.05, -- T-097 TUNE, odds mass: a bot keeps its plan unless the best option covers this much more (no dithering)
 		Seed = 82, -- T-082, BotBrain RNG seed for each spawn
 		HumanClaimRadius = 6, -- A-047, studs: a teammate bot leaves the ball when the human holds the bump stance this close to its contact spot
-		PracticeDifficulty = 0.6, -- A-047 TUNE: 0..1, the OPPOSING bots' difficulty in practice (teammates always play at 1)
+		PracticeDifficulty = 1, -- A-047 TUNE (BotLimits): 0..1, the OPPOSING bots' difficulty in practice (teammates always play at 1); T-116 (human 10:14 AM): 1 (was 0.6)
 		Difficulty = 1, -- T-082 / T-083 TUNE: 0..1; 1 = max (no added error: no timing / aim noise, no added reaction; Stillpoint pick = the max-margin open cell)
 		StillpointThinkMin = 0.4, -- T-082 TUNE, s real time from a bot's freeze to its pick going out (random in min..max)
-		StillpointThinkMax = 1.2, -- T-082 TUNE, s (must stay < Techniques.Stillpoint.FreezeTime - Bot.VirtualLatency)
+		StillpointThinkMax = 1.2, -- T-082 TUNE, s (must stay < Techniques.Stillpoint.FreezeTime - Bot.VirtualLatency, either HumanLimits value)
 		StillpointPickTie = 0.05, -- T-083 TUNE, s: at max difficulty the Stillpoint pick is drawn (seeded) among the open cells within this of the best intercept margin
 		StillpointRedChance = 0.7, -- T-082 TUNE: below max difficulty, a random open cell this often, else a covered one
 		-- T-083 team AI. Difficulty 1 = max: no added reaction delay, no timing / aim noise (never bigger hitboxes or
@@ -499,7 +511,7 @@ local Config = {
 		GlideKeep = 0.75, -- T-104 part 2 TUNE, studs: stay square while the square box's margin on the read crossing is at least this
 		GlideGain = 0.25, -- T-104 part 2 TUNE, studs: a side is held only if its margin beats square's by more than this
 		GlideReadEvery = 0.05, -- T-104 part 2 TUNE, s: a blocker's in-air re-read interval at difficulty 1
-		GlideNoise = 0.5, -- T-104 part 2 TUNE, studs: the in-air read's crossing error along the net at difficulty 1 (x (2 - Difficulty))
+		GlideNoise = 0, -- T-104 part 2 TUNE (BotLimits), studs: the in-air read's crossing error along the net at difficulty 1 (x (2 - Difficulty)); T-116: 0 (was 0.5)
 		-- R-075 (A-059): the defence reads the hitter from visible state only (BotBrain.readContact): a standing jump of
 		-- ReadCharge met at its apex, the first time the set is at most ReadBand above that hand; its contact-time window
 		-- is +- (ReadSpreadFloor + ReadSpreadTc x (1 - Difficulty)).

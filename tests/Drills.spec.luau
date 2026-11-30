@@ -18,6 +18,7 @@ local Court = require("../src/shared/Court")
 local Drills = require("./Drills")
 local MatchSim = require("./MatchSim")
 local TouchMath = require("../src/shared/TouchMath")
+local Tune = require("../src/shared/Tune")
 local expect = require("./expect")
 
 local function touch(team: string, kind: string, extra: { [string]: any }?): { [string]: any }
@@ -404,32 +405,39 @@ return function(test)
 	test(
 		"every library drill plays clean; a forced attack lands in its class; a run replays its hash",
 		function()
-			for _, name in Drills.LIBRARY do
-				local valid = 0
-				for index = 1, 4 do
-					local spec = Drills.build(name, 11, index)
-					local r = Drills.run(spec)
-					expect.truthy(
-						table.find(Drills.OUTCOMES, r.outcome) ~= nil,
-						`{name} #{index} outcome {r.outcome}`
-					)
-					if r.outcome ~= "void" then
-						valid += 1
-						expect.truthy(r.score >= 0 and r.score <= 1, `{name} score`)
-						if Drills.ATTACK_SHOTS[name] and r.classDenied then
-							-- A-087: the class was shut, the hitter kept its own aim and the drill scored
-							expect.equal(r.forced, false, `{name} #{index} classDenied = not forced`)
-						elseif Drills.ATTACK_SHOTS[name] then
-							expect.equal(r.forced, true, `{name} #{index} forced`)
-							expect.equal(r.shot, Drills.CLASS_OF[name], `{name} #{index} lands in its class`)
+			-- T-116: the >= 3 / 4 valid count was set for the old human-like limits (perfect bots void more tips)
+			Tune.withOverrides({ ["Bot.HumanLimits"] = 1 }, function()
+				for _, name in Drills.LIBRARY do
+					local valid = 0
+					for index = 1, 4 do
+						local spec = Drills.build(name, 11, index)
+						local r = Drills.run(spec)
+						expect.truthy(
+							table.find(Drills.OUTCOMES, r.outcome) ~= nil,
+							`{name} #{index} outcome {r.outcome}`
+						)
+						if r.outcome ~= "void" then
+							valid += 1
+							expect.truthy(r.score >= 0 and r.score <= 1, `{name} score`)
+							if Drills.ATTACK_SHOTS[name] and r.classDenied then
+								-- A-087: the class was shut, the hitter kept its own aim and the drill scored
+								expect.equal(r.forced, false, `{name} #{index} classDenied = not forced`)
+							elseif Drills.ATTACK_SHOTS[name] then
+								expect.equal(r.forced, true, `{name} #{index} forced`)
+								expect.equal(
+									r.shot,
+									Drills.CLASS_OF[name],
+									`{name} #{index} lands in its class`
+								)
+							end
+						end
+						if index == 1 then
+							expect.equal(Drills.run(spec).hash, r.hash, `{name} replays the same hash`)
 						end
 					end
-					if index == 1 then
-						expect.equal(Drills.run(spec).hash, r.hash, `{name} replays the same hash`)
-					end
+					expect.truthy(valid >= 3, `{name}: {valid} / 4 valid drills`)
 				end
-				expect.truthy(valid >= 3, `{name}: {valid} / 4 valid drills`)
-			end
+			end)
 		end,
 		{ slow = true }
 	)
