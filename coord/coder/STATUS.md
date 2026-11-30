@@ -13058,3 +13058,20 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
     always refused there. I used the sanctioned `lune run tools/check_all && git commit` chain every time.
 - Claim released. **Next for B:** R-131 (4:20 AM order). Q-063 step 1 after it, if the Architect agrees, and re-measured once C flips
   `Bot.IntentBoard` to 1 (A-101): the board replaces the reads this cell depends on.
+### R-132 — FIXED @ 0340ef1 (677cb88 before a coordination-only rebase onto B's A-096 / R-131 claim) (Coder A)
+- **Took it because:** the 4:20 AM order for A: after R-113, the T-117 part 2 Studio session if Studio is up, else the next unclaimed lane C
+  minor (R-132 / R-134). Studio MCP is not connected; C is on T-097 part 2 slice 2b, then R-133.
+- **Fix (the review's "equivalently" form):** `InputLogic.State.tossSentKind` is replaced by `floaterSentAt`. It is set by a floater toss and
+  cleared by a jump toss. It is **not** cleared on the echo, only when our toss is drawn (`env.ownTossLive`), on `Serve.TossEchoTimeout`, or on
+  `reset`. `tossSentAt` (the R-127 hold latch) still clears on the echo. The ground-LMB TryServe branch reads the pure
+  `InputLogic.floaterPending(s, env)` = floaterSentAt set, toss not drawn, inside the timeout. `stepServe`'s `awaitingToss` path is unchanged.
+  Nothing outside InputLogic read `tossSentKind`.
+- **Rows (`tests/ServeTossLatch.spec.luau`, +4 → 11):**
+  - Gap: echo 1 / 2 / 3 frames and 0.2 s before the toss is drawn. The press is on the first, middle and last frame of the gap, at 30 / 60 / 144 fps
+    and lag 0 / 0.1. Every cell gives TryServe, exactly one TossFloater (the first press), ServeFire on the hand frame, no whiff / drop, no spike charge.
+  - Reverse order (toss drawn 0 / 1 / 3 frames before the echo, never before the press): passes, and gives the same result under the old kind.
+  - Kind lifetime: survives the echo, ends on the drawn toss, on the timeout (±0.01 s), and when a jump toss replaces it.
+  - Mutation (`floaterPending` = the old echo-cleared kind): every gap row red, while the R-127 rows and the reverse rows still pass. A source mutation
+    (clear `floaterSentAt` in `refreshLatch` on the echo) also turns the gap rows red. Restored → green.
+- **Checks:** `lune run tools/check_all` → `PASS: all 5 checks (372 s)`; test_all `PASS 1728 passed = the plain count`; rojo ok.
+- **Studio:** none needed (pure rows). Studio MCP not connected; T-117 part 2 session still owed.
