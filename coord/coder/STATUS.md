@@ -12977,7 +12977,7 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
 - **Checks:** after the rebase onto C's R-127 (one conflict in `tryServe`: the R-127 echo-latch arm kept first, then the R-130 immediate fire) `lune run tools/check_all` → `PASS: all 5 checks (325 s)`; test_all `PASS 1715 passed = the plain count`; rojo ok (analyze
   prints the two existing GetRankInGroupAsync deprecation notes).
 - **Studio:** none needed for the pure rows; Studio MCP not connected this iteration (T-117 part 2 session still owed).
-### R-113 — FIXED @ 5f542d2 (Coder A)
+### R-113 — FIXED @ 8a48fbd (5f542d2 before a coordination-only rebase onto the Architect b7cd2fd) (Coder A)
 - **Took it because:** lane C minor, unclaimed since C's T-118 interrupt; lane A's only item is the Studio-owed T-117 part 2 session and
   Studio MCP is not connected; C is on T-097 part 2.
 - **Built from** C's `coord/coder/wip/c-R-112.patch` (applied clean on main, renumbered R-112 → R-113 in the new comments; the patch file is

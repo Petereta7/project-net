@@ -268,4 +268,4 @@ cross-dig re-measure (A-096: tools/line_defence after R-109 + R-110 on the phase
 R-127 claim released by C (FIXED @ f05b154) @ 2026-11-30 03:58 local
 R-130 claim released by A (FIXED @ 0f3ace8) @ 2026-11-30 04:10 local
 R-113 (SettingsService save during an in-flight write: end-of-write re-check -> write now if left / closing else scheduleWrite; failed write re-scheduled after WriteInterval; BindToClose waits in-flight writes then writes dirty entries; stubbed DataStore rows + mutation; starts from coord/coder/wip/c-R-112.patch; lane C minor taken by A: lane A's only item is the Studio-owed T-117 session, Studio MCP not connected, C is on T-097 part 2) claimed by A @ 2026-11-30 04:17 local
-R-113 claim released by A (FIXED @ 5f542d2) @ 2026-11-30 04:25 local
+R-113 claim released by A (FIXED @ 8a48fbd) @ 2026-11-30 04:25 local
