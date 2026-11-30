@@ -297,3 +297,4 @@ R-141 (feint blockerTops reads blockHeld via stampedFlag at t, not IsBlocking at
 R-137 claim released by B (FIXED @ 6a7a727) @ 2026-11-30 08:22 local
 T-096 part 3 slice 1 (bots set by tempo: BotTeam tempo order per option/pass, TouchMath.setLaunchFor look+charge through the player's buildSet, slower tempo or another hitter when out of reach, readiness/blockers on the tempo's flight; setCharge carried to TouchService + MatchSim; behind Bot.SetByTempo default 0 = hashes unchanged; rows + mutation + tempo-mix table; multi-blocks / jump sets / no-locked-roles left for later slices: block slots go through C's intent board) claimed by B @ 2026-11-30 08:58 local
 R-141 claim released by A (FIXED @ c483f9f) @ 2026-11-30 08:58 local
+R-141 final sha: f7be84f (c483f9f / 18dc62c before rebases; coord-only) (Coder A)

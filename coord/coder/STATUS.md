@@ -13441,7 +13441,7 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   Checkout in the OneDrive clone worked this time.
 - Claim released.
 
-### R-141 — FIXED @ c483f9f (18dc62c before the rebase onto B's R-137 / T-096 claim) (Coder A)
+### R-141 — FIXED @ f7be84f (18dc62c / c483f9f before the rebases onto B's R-137 + T-096 claim and the Architect's coord-only 471cb74) (Coder A)
 - **Took it:** lane A minor, next after R-140. Studio MCP is not connected in this run (no Studio row is asked for this one).
 - **TouchService.blockerTops:** for each other actor in the history, `local s = sampleAt(other, t)` first; the candidate gets
   `heldAtT = stampedFlag(other, t, "blockHeld", s.blockHeld)` (the same read as historyBlockers' `heldAt`; bots get the server's
