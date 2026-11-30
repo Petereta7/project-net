@@ -11392,3 +11392,43 @@ Lane C item taken while A's lane was empty (R-101's Studio row done at f2e4020) 
   count`. On the rebased 9626a93 (with A's R-105 Timing rows), `[check_all] PASS: all 5 checks (268 s); fingerprint dcd528d47d5c`.
   The guard was re-run there too (161 s) and gave the same table, digit for digit. **The cache holds dcd528d47d5c.** stylua / selene /
   analyze / rojo ok. No Studio rows.
+
+### T-114 part 2 — DONE in code @ 7db93d1; live run owed (Architect triggers engine-test.yml) (Coder A)
+- **(a) `parity`** (`tests/engine/Parity.luau`, 290 s task): boots the services (`tests/engine/Boot`, shared with Probe now), Bots6 spectate
+  bots-only, both teams difficulty 1, Stillpoint never, `Config.Bot.Seed` = the seed arg before the spawn; plays 230 s live and returns the
+  game's own RecorderService MatchLog (header / rally / touch / point / land / miss / rotation / attack / freeze lines only) + BotDebug stats.
+  **Lune side** (`tools/engine_post`, a new workflow step after each task, no key in env): checks the live header's config hash against the
+  checkout (with the header's seed), plays MatchSim 3 × 60 rallies on the header's settings (`EngineParity.simOptions`: 60 fps, seed + k), and
+  `tests/EngineParity.compare` gives the verdict. Per completed rally: touches, non-serve kinds, attacks, blocks after an attack, side-out,
+  aces, reachable misses, rule faults (the sim's `accepted=false reason=<fault>` and the game's `accepted=true fault=<fault>` both count
+  as faults, not touches). Each metric is a ratio of per-rally sums with a rally-clustered delta-method variance. The live variance is
+  floored at the sim spread scaled to the live n, and a metric passes at |z| ≤ 3. Gates: ≥ 10 live rallies, same config hash, no rejected live
+  touch except `already_blocked` (R-080, reported as benign). Scenario timeout 290 s; workflow scenario job timeout 15 → 25 min.
+- **(b) `leanblock`** (`tests/engine/LeanBlock.luau`, pure half `tests/engine/LeanPlan.luau`, 240 s task): a bot hitter's Serve-feel spike
+  at a passive bot blocker square to the net, hitter latency injected through `Bot.VirtualLatency` (TuneDebug). The table (3 tries each):
+  sanity lag 0 z 0 upright → blocked; lag 0.1 lean ±1 at z ±4.4 → blocked; lag 0.1 upright ±4.4 and wrong-side leans → not blocked, land
+  on side −X; lag 0.2 lean +1 → blocked, upright → not. A blocked try needs a server-resolved Block; `already_blocked` is tolerated. The
+  verdict comes from the server's own MatchLog events per try.
+- **src (bridges only, no gameplay change):** new `src/server/DebugGate.luau` (`allowed(isStudio, attr)` = Studio, or the
+  `NetEngineTest` attribute exactly `true`). BallService / BotService / RecorderService / TuneService debug bridges and recording use it
+  instead of `IsStudio()`. BotDebug `list` adds `facing` + `lean`, `place` takes an optional facing, and the new `glide, id, side` op uses
+  `BotDriver.steerAir`. TuneDebug takes `(path, value?)` to set (clamped, like a TuneRequest) or `(path, nil, true)` to reset.
+  The live game never sets the attribute, and a client can't set a server attribute.
+- **Rows:** `DebugGate.spec` (the rule; every NetDebug bridge sits behind a gate, the 4 engine-gated services go through `DebugGate.on()`, only DebugGate reads the attribute, nothing in src sets it), `EngineParity.spec` (rally parse incl.
+  both fault forms / unfinished rally, ratio hand values, z floor, gates, mutations: no live blocks / no side-outs fail their metric,
+  **false FAIL rate on 200 equal seeded pairs ≤ 8 %**, simOptions), `LeanPlan.spec` (table, setup timing, upright-vs-leaned band at |z|
+  4.4, outcome parse, verdict incl. controls), and `EngineCloud.spec` registry rows (Runner ↔ SCENARIOS agree, each module file exists,
+  the post-check is known to engine_post and run by the workflow, engine_post never reads the key).
+- **Studio check (bridges after the DebugGate swap), Play Solo, the human's character parked off court, not driven (no input lock
+  needed):** NetDebug BotDebug / BallDebugLaunch / RecorderDump / TuneDebug all present. TuneDebug Bot.VirtualLatency 0.06 → set 0.1 →
+  reset 0.06. Bots6 spectate 12 bots, `list` reports facing + lean. `place` with facing (1, 0, 0) → facing (1, 0, 0.0001). `glide` on the
+  ground → false. Jump with block → airborne, `glide +1` → true, lean 1. Play stopped. **The scenarios themselves weren't dry-run in Studio**
+  (tests/engine isn't in default.project.json, and I'm not putting scripts into Studio by hand).
+- **Pass owed:** `--gha probe,parity,leanblock` (3 tasks in parallel): wall time + the parity table + the leanblock rows. The `gh workflow`
+  allow line has just been committed (cf8dcf2), so from the next session a coder can also start it with `lune run tools/engine_test --gha`
+  if you say so.
+- **Also this iteration:** **Lane A FIRST, `.claude/settings.json`** → cf8dcf2 `human: allow gh workflow + sim_sweep --gha (T-112)`,
+  committed exactly as the human wrote it (2 allow lines, JSON parses, nothing else touched). The commit guard allowed it on the same
+  pass fingerprint (no check reads that file).
+- **Checks:** `[check_all] PASS: all 5 checks (513 s); fingerprint e12c4bf21097`; test_all `PASS 1444 passed = the plain count`; stylua /
+  selene (0 / 0 / 0) / analyze / rojo ok.
