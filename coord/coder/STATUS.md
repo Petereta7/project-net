@@ -12321,7 +12321,7 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   once; wiring lint (step uses the book with dropState, dropState disconnects, the ready hook is stored, the old `seen` table is gone).
 - **Mutations (each red, then restored):** the pre-R-116 order (seen after the alive check) as a sweep → 59 rebuilds + 60 drops over 60 dead
   frames (row asserts it); the same move inside AnimStateBook → rows 1 + 2 red; the old BodyAnimator step → wiring row red.
-- **Checks:** `[check_all] PASS: all 5 checks (245 s); fingerprint 4ea3a1d614fb` (stylua ✓, selene 0/0/0 ✓, analyze ✓, test_all PASS 1561 = the
+- **Checks:** `[check_all] PASS: all 5 checks (245 s); fingerprint 4ea3a1d614fb`; after the rebase onto C's T-120 part C slice 2: PASS all 5 checks (271 s), fingerprint 8c428547fc19 (stylua ✓, selene 0/0/0 ✓, analyze ✓, test_all PASS 1561 = the
   plain count, rojo build ✓).
 - **Studio:** skipped (Studio not connected, no Studio MCP in this session). The review's Studio counter row is covered offline by the
   pure rows; a live look (Health 0 on the local character → no animator hitch, respawn animates) can fold into the deferred T-118 session.
