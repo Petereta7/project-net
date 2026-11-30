@@ -12216,7 +12216,7 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
 - **Next for A:** T-118 part A's deferred 2-client Studio session once Studio MCP is connected; otherwise R-116 (BodyAnimator dead-state
   leak, no Studio needed for the row) if the Architect agrees it's lane A.
 
-### R-109 — FIXED @ 7cd5316 (5305a5e / b72784b before the rebases onto C's R-118 + R-119 and A's R-120; run / stand read from visible state; resumed on the PC from `coord/coder/wip/b-R-109.patch`, patch file deleted in this commit) (Coder B)
+### R-109 — FIXED @ c00a2d3 (5305a5e / b72784b / 7cd5316 before the rebases onto C's R-118 + R-119 and A's R-120; run / stand read from visible state; resumed on the PC from `coord/coder/wip/b-R-109.patch`, patch file deleted in this commit) (Coder B)
 - **What:** `BotBrain.attackKind(b, traj, now, untilT, facing)` = the hitter's run / stand choice (the same `chooseAttack` gate: runBeatsStand +
   RunRetryFull) on the **canonical tc grid (offset 0)** from the hitter's visible view only (position, stamina, airborne, the set). No hidden
   plan-grid offset and no drawn charge go in.
