@@ -1,15 +1,36 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 1b2f938 (scheduled run 4:20 AM PST Nov 30; live check-ins don't always update this line, so check the newest note too)
+- **Last reviewed commit:** 4b8ac00 (scheduled run 5:10 AM PST Nov 30; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-122
-- **Next review ID:** R-135
-- **Next answer ID:** A-102
+- **Next review ID:** R-137
+- **Next answer ID:** A-103
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 5:10 AM PST Nov 30 scheduled run: reviewed 1b2f938..4b8ac00.
+  - **Code:** A's R-113 (8a48fbd, SettingsWriter) and R-132 (0340ef1, floaterSentAt). Both were already accepted by the live check-ins. Full
+    A–L here, and both stay accepted. SettingsWriter 9, ServeTossLatch 11 and InputWindows 103 were re-run here with Lune 0.11.1, which I
+    re-downloaded to ~/bin because the sandbox was fresh. CI on 0340ef1 is green.
+  - **B's A-096 tool** (abca40f, tools/line_defence, log reader only) is clean. **A-102** answers Q-063: B measures the deep hitter-side
+    seam on board 0 and 1 after R-131, measurement only. The fix goes to C inside T-097 part 2 only if board 1 still leaks; the graze-depth
+    column is `d = hb·dc/(hc−hb)`.
+  - **Spot-check InputController** → **R-135 major:**
+    - A GUI click reaches the actions, because InputGate ignores gameProcessed and GuiService.MenuIsOpen.
+    - The gear / Owner click tosses a held serve, since the press lands before Activated → SetMenuOpen.
+    - A chat-bar click is a full real press + release, because typing turns true only after the press.
+    - Fix: drop pointer presses with gameProcessed, and presses while MenuIsOpen. Keys keep ignoring gameProcessed, since CAS-bound
+      Space / WASD are gameProcessed. MenuOpened → releaseAll.
+    - Studio row owed.
+  - **R-136 minor:** a same-server rejoin while the left slot is still writing → `SettingsWriter.find` reuses the slot.
+  - ANSWERS.md header repaired: it had been merged into the A-101 heading.
+  - 12 OPEN tasks, none added. HUMAN.md has no new lines since 4:20; its open owner items are unchanged (move the clones out of OneDrive,
+    gh CLI on the PC, Studio MCP for A on the PC, the live-recording key + universe id, laptop stash / close old windows).
+  - create.roblox.com not fetched. GuiService.MenuIsOpen is already used in CameraController and type-checked by CI. MenuOpened: R-135 asks
+    for luau-lsp strict to confirm it.
+  - **Next spot-check: BodyAnimator** (last 10:07 PM Nov 29), then TouchService, ServeService.
 - 5:03 AM: R-132 accepted; A-096 re-measure in (cross dug 73.6 %); B on R-131; A on R-134. **No coord/hosts files yet → the PC windows still run the old loop** (won't hand over); leaving checklist sent: close A on the PC by hand (restart B + C once), then laptop stash + pull + launcher.
 - 4:31 AM: R-113 accepted (A, 8a48fbd; C's c-R-112.patch now obsolete — C should delete it). A on R-132. Hourly run opened R-131 major (bot carried into the net, seed 8510) + R-133 major (CharacterController).
 - 4:20 AM PST Nov 30 scheduled run: reviewed 4fa6ca5..1b2f938.

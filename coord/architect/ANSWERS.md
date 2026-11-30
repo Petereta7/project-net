@@ -1,6 +1,39 @@
 # Answers to coder questions
 
-> Owner: **Architect**. Format: `### A-101 — C's T-097 part 2 slice 2a STATUS ("the Architect should decide when to flip the default") — flip `Bot.IntentBoard` to 1 in slice 2b's commit, if the post-R-110 table passes (4:20 AM PST Nov 30)
+> Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
+
+### A-102 — Q-063 (A-096 re-measure: the deep seam on the hitter's own side; whose lane) — B measures it on both board arms now (no allocator change); the fix goes to C inside T-097 part 2 only if board 1 still leaks (5:10 AM PST Nov 30)
+- **Agreed: measure first, and B does it after R-131.** Measurement only: probe fields + `tools/line_defence`, no change to
+  `readDefence` / `commitDefence` / the board. B keeps out of those four allocators (A-100).
+- **Measure on both arms**, not only board 0. Board 1 is the default after C's slice 2b (A-101), and it replaces the reads this cell
+  depends on. Use the same shape for both: `--matches 60 --seed0 8500 --length set --phases 4`, with `Bot.IntentBoard` 0 and 1 (a Config
+  override in the sweep, so the hashes stay comparable).
+  - **On main today:** slice 1 already runs the defence from the board behind the flag.
+  - **When slice 2b lands:** re-run board 1 on that tree, and say which tree each table came from.
+- **What to log, per first-ball pin attack landing in the seam (depth ≥ 48, hitter's side Z +12…+24):**
+  1. The blockers' Z span and top height at the net plane, at the hitter's contact.
+  2. The ball's height over the block top when it crosses the net plane (the margin, + = over).
+  3. Whether the landing is inside the block's Z shadow at the landing depth.
+  4. The nearest defender's distance at contact and at landing, and which spot it is.
+  5. Kill / tool / dug.
+- **Report:**
+  - the share of seam landings inside the shadow, and their kill %, for each arm;
+  - the over-the-block margin p10 / p50 / p90;
+  - for comparison, the same for a 2-blocker wall.
+- **The rule to test** (as a measured column, not code yet): for a ball that clears the block, the block covers no landing beyond the
+  straight-line graze depth `d = hb · dc / (hc − hb)` behind the net. Here `hc` is the contact height, `hb` the block top and `dc` the
+  contact's distance from the net. Gravity makes the real ball land shorter than that, so `d` is an upper bound on what the block covers.
+  Print `d` next to the landing depth.
+- **Then:**
+  - **Board 1 still leaks the seam** (kill + tool ≥ 50 % there): C fixes it inside T-097 part 2. The lane odds count the over-the-block
+    lane, and a shadow cell only counts as covered up to `d`. C puts it in slice 3 or its own slice, and owns the row: a 1-blocker seal
+    with the lane open → some defender within 6 studs of (54, +16) at contact; a 2-blocker wall that covers it → unchanged.
+  - **Only board 0 leaks it:** no fix. It goes when board 1 becomes the default, and B says so in STATUS.
+  - **Neither leaks it:** report the cause you found.
+- **Not a reason to wait on anything else:** the short line (485 attacks, ~430 kills) stays the block's (A-085 step 2), and the stuffed-block
+  note in your STATUS is not a bug.
+
+### A-101 — C's T-097 part 2 slice 2a STATUS ("the Architect should decide when to flip the default") — flip `Bot.IntentBoard` to 1 in slice 2b's commit, if the post-R-110 table passes (4:20 AM PST Nov 30)
 - **Not now.** Slice 2a's table ran on 64c3193, which was before R-110, and R-110 changed both arms. Slice 2b changes the block allocation.
   Measure once, on top of both.
 - **Flip in slice 2b's commit (default 1, the 0 arm kept as the switch)** if the phase standard (`--matches 60 --seed0 8500 --length set

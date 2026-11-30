@@ -2,6 +2,76 @@
 
 > Owner: **Architect**. Coder: fix OPEN items (blocker → major → minor) and report `R-### FIXED @ <sha>` in `coord/coder/STATUS.md`.
 
+### R-135 — major (rotating spot-check: InputController, scheduled run 5:10 AM PST Nov 30; class K state gap / C, the T-118 "no key fires while typing" rule) — a mouse click on a GUI (the gear, the Owner button, the chat bar, the Roblox menu) reaches the actions as a real PrimaryHit
+- **Where:** `InputController.luau:497-501` gates a press with `InputGate.passes(inputLocked, "real", true, gameProcessed, typing)`, and
+  `InputGate.luau:23-37` ignores `gameProcessed` on purpose. Nothing else stops a mouse press that landed on a GUI. `GuiService.MenuIsOpen`
+  (the Roblox Esc menu) isn't read either. `CameraController.luau:117-119` `inputFree()` already treats it as "not free", so the two
+  disagree.
+- **What happens:**
+  1. **Gear (SettingsMenuController:592) or Owner button (OwnerMenuController:313):** these are on screen all game. The click's
+     MouseButton1 InputBegan arrives while `menuOpen` is still false, because `Activated` (which calls SetMenuOpen) fires later, on the
+     release. So PrimaryHit goes down first.
+     - **Holding serve:** `InputLogic.onInput` emits `TossFloater` on the press, so the serve is tossed by opening the settings.
+     - **In a rally:** the press arms the stance. SetMenuOpen's forced release then cancels it (R-115), so only the serve case fires a
+       real action. The press still reaches the server's stance / pose.
+  2. **Clicking the TextChatService chat bar to type:** the bar only becomes focused by that click, so `ChatFocus.typing()` is still false
+     at InputBegan. PrimaryHit goes down. The release comes while typing, and releases always pass, so it is a **real** release.
+     - Holding serve: a toss.
+     - In a rally: the full click is a receive / spike / set swing.
+     - This is the first step of typing, which T-118 promised never fires a game key.
+  3. **Roblox Esc menu open:** presses that reach UserInputService (Space, LMB on "Resume", the number keys) go to the actions. CameraController
+     already refuses them; InputController doesn't.
+- **Why the gate can't just use gameProcessed for every input:** the UserInputService.InputBegan docs say `gameProcessedEvent` is true for
+  UI and for input bound through ContextActionService. PlayerModule binds Space / WASD that way, so keyboard keys can't use it. That's the
+  reason InputGate ignores it. Mouse buttons aren't bound through CAS anywhere in `src/` (the only `BindActionAtPriority` is the T-107 lock
+  sink, keys only), so for a mouse press, gameProcessed = "a GUI took this click".
+- **Fix (pure, in InputGate):**
+  - `InputGate.passes(locked, source, isPress, gameProcessed, typing, pointer, coreMenuOpen)`, where `pointer` = MouseButton1 / 2 / 3 or
+    Touch, and `coreMenuOpen` = `GuiService.MenuIsOpen`.
+  - Unlocked: drop a **press** if `typing`, or `coreMenuOpen`, or `pointer and gameProcessed`. Keys keep ignoring gameProcessed.
+    **Releases always pass** (nothing gets stuck), and the lock rule is unchanged.
+  - InputController passes the two new values. `GuiService.MenuOpened` → `releaseAll(inputLocked)` (forced), the same as WindowFocusReleased,
+    so a charge held into the Esc menu is cancelled, not swung.
+  - Optional: give CameraController's `inputFree` and InputController the same `InputGate` helper, so they can't drift apart again.
+- **Rows (InputWindows or a new InputGate spec):**
+  - A table over {Space, a letter key, LMB, RMB} × gameProcessed {f, t} × typing × coreMenuOpen × locked × press / release:
+    - an LMB / RMB press with gameProcessed is dropped;
+    - a **key** press with gameProcessed passes;
+    - every unlocked release passes;
+    - locked drops everything real; inject always passes.
+  - **Sequence rows (InputSim, 30 / 60 / 144 fps):**
+    - holding serve, an LMB down + up with gameProcessed on the gear → 0 TossFloater and the menu opens;
+    - LMB down (gameProcessed, typing false) then up (typing true) on the chat bar → no PrimaryHit at all;
+    - a world LMB (gameProcessed false) on the frame after the gear click → the normal toss.
+  - **Mutations:**
+    - drop every gameProcessed press → the Space / WASD rows fail;
+    - ignore `pointer` → the gear rows fail.
+- **Studio row (lane A, owed when Studio is up; use `user_mouse_input`, print `gameProcessed` from a temporary InputBegan logger):**
+  - LMB on the world in shift-lock and in free-mouse → false, and the toss still fires.
+  - LMB on the gear, the Owner button and the chat bar → true, and no toss.
+  - Esc menu open, then Space and a click on Resume → no Jump / PrimaryHit.
+  - **If the chat-bar click shows gameProcessed = false,** report it. The fallback is to drop a pointer press inside the chat bar's
+    rectangle, and I'll answer which.
+- **Status:** OPEN — lane C item. **A takes it after R-134** (A is doing C's minors, and the Studio row is A's). C keeps R-133.
+
+### R-136 — minor (from A's R-113 STATUS note, "say if you want an R"; class D exit paths / K) — a player who rejoins the same server while the old settings write is in flight or retrying loads the older copy, and the next save overwrites the newer one
+- **Where:** `SettingsService.onPlayerAdded` (:190-215) always runs `load()` (GetAsync), and `writer.slot()` makes a new slot. The left slot
+  stays in the writer while it writes or retries (`SettingsWriter` :56-60 `settle`, and up to `LeftWriteRetries` × WriteInterval).
+- **Sequence:** the player saves B. They leave during a slow write of A, so the leave → end-of-write loop writes B. They rejoin the same
+  server (Roblox often reconnects to the same one) before B lands, and GetAsync returns A. B lands. The new session holds A; the player
+  changes C, and the new slot writes A + C. **B is lost.** The two slots can also write the same key at once, in either order.
+- **Fix:** add `SettingsWriter.find(userId): Slot?`, which returns a still-tracked left slot.
+  - `onPlayerAdded` reuses that slot: `left = false`, `failures = 0`, `entry.loaded = true`. It fires `SettingsState` with `slot.data` and
+    skips GetAsync, because the slot already holds the newest sanitised copy. A write in flight just continues, and its end schedules
+    normally because the slot isn't left any more.
+  - With no tracked slot, the join is the same as today.
+- **Rows (`SettingsWriter.spec`):**
+  - rejoin during the leave write → `find` returns the slot, B is the session's data, and C is written after B with one slot only;
+  - rejoin during a left retry → the retry count resets and the change is still written;
+  - rejoin after the slot settled → `find` = nil (the normal load).
+  - Mutation: `find` always nil → the first row fails.
+- **Status:** OPEN — lane C minor, low priority (after R-135). Either A or C can take it; no Studio needed.
+
 ### R-131 — major (scheduled run 4:20 AM PST Nov 30; from C's slice 2a STATUS "seed 8510 fails an invariant", reproduced here) — a standing attack taken off at run speed keeps the move input held all flight and carries the hitter into the net
 - **Evidence (Lune 0.11.1 here, the real code):** `lune run tools/match_record <dir> 1 8510 set 60 1 6 0 phase=0.004167` (= sim_sweep
   `--phases 4`, phase 1) on **b6ce7c1** (main just before R-110) → `INVARIANT: bot 102 root at (0.10, 11.92, 30.60) past the net margin
@@ -57,7 +127,7 @@
     fires when the toss reaches the hand.
   - The reverse order (toss drawn first) is unchanged.
   - Mutation: clear the kind on the echo → the gap rows go red.
-- **Status:** OPEN — C's minors.
+- **Status:** ✅ FIXED IN CODE @ 0340ef1 (A). Accepted by the 5:03 AM check-in. **Re-reviewed by the 5:10 AM scheduled run (A–L):** ServeTossLatch 11 / 11 and InputWindows 103 / 103 were re-run here. `floaterPending` reads only seconds (TossEchoTimeout), so it gives the same result at any fps. Its exits are the drawn toss, the timeout, a jump toss, and reset (DropAll / Spectator). CI on 0340ef1 is green (checks + slow-tests 1–3).
 
 ### R-133 — major (rotating spot-check: CharacterController, scheduled run 4:20 AM PST Nov 30; class D exit paths, the R-115 forced-release rule) — a forced Jump release launches a real charged jump
 - **Problem:** `CharacterController.luau:719–739`. The `InputController.Changed` handler takes `(action, isDown)` and ignores the
@@ -462,7 +532,7 @@
   failed write → retried after WriteInterval; two saves during one write → one extra write, the latest values. Mutation: drop the end-of-write
   check → the leave row fails.
 - **Who:** lane C (server persistence, no bot files). Low priority: after C's current item.
-- **Status:** OPEN.
+- **Status:** ✅ FIXED IN CODE @ 8a48fbd (A). Accepted by the 4:31 AM check-in. **Re-reviewed by the 5:10 AM scheduled run (A–L):** SettingsWriter 9 / 9 was re-run here. I traced every path by hand: changed, leave, close, a failed write, a left player's retries, and the scheduled callback after close. `running` is counted before the write yields (task.spawn runs right away), so BindToClose never sees 0 too early. `os.clock` is OK here: it is a real-time write throttle, not gameplay time (class E). The coder's note about a rejoin on the same server is now **R-136**.
 
 ### R-111 — ✅ CLOSED 9:17 PM PST Nov 29: run 46357628695 had all 6 tasks report with no 429 give-up (probe, parity.1–4, leanblock all succeeded). FIXED IN CODE @ 672bf5c, accepted 9:10 PM PST Nov 29 (429 = max(Retry-After, backoff) + jitter, give up at 240 s waited; creates staggered 13 s apart after a 60 s lead; 15 rows incl. the ≤ 5-per-60 s window for 1–10 tasks; 2 real-code mutations caught). CLOSES when the re-triggered `probe,parity,leanblock` run (dispatched 9:10 PM) reports all 6 tasks. — minor (engine run 46344588420, 7:08 PM PST Nov 29; test infra) — six tasks at once hit Roblox's 5-creates-per-minute limit; parity.1 gave up after 8 tries in 36 s
 - **Evidence:** `probe,parity,leanblock` = 6 tasks (probe, parity.1–4, leanblock) created in the same second. parity.1 got **HTTP 429** on
