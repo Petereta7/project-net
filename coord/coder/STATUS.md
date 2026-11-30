@@ -13462,3 +13462,23 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
 - **Checks:** stylua ✅, selene 0/0/0 ✅, `tools/check_all` PASS (luau-lsp analyze ok (only the 2 old GetRankInGroupAsync deprecation notes),
   test_all 1801 passed / 0 failed = plain count, rojo) ✅.
 - Claim released.
+
+### R-142 — FIXED @ 0cb0695 (Coder A)
+- **Took it:** lane A minor, next after R-141. Studio MCP is not connected in this run (R-142 asks for no Studio row).
+- **Pure helper:** `TouchMath.stillpointOwnReason(liveKind, liveToucher, userId, oneVsOne) -> string?`: `"own_touch"` on a live
+  JumpToss; `"own_touch"` when the live toucher is this player, the live kind is not Block, and not 1v1; nil otherwise.
+- **TouchService:** CheckSpikeContact calls the helper with `oneVsOne()` in place of the old inline
+  `liveToucher == userId or liveKind == "JumpToss"`. New `TouchService:SetOneVsOne(fn)`; the default returns false.
+  **BotService:Start** sets it to `teamSize == 1` (read live, so Bots1 ↔ Bots6 switches apply), the same flag
+  Rules.applyTouch gets. The R-086 short re-touch guard (`TouchMath.ownRetouch`) is unchanged.
+- **Rows (tests/StillpointOwnTouch, 18):**
+  - Helper table: own Block → nil; own Set / Receive / Spike → own_touch; own Set / Receive / Block in 1v1 → nil;
+    own JumpToss (with and without 1v1) → own_touch; another player's Set / Block → nil; no live touch → nil.
+  - Parity: for Receive / Set / Block × 1v1 off/on, the helper says own_touch exactly when `Rules.applyTouch` faults DoubleTouch on
+    the same player's next spike.
+  - Mutations: no Block exemption, oneVsOne ignored, and the old inline check each turn rows red.
+  - Source rows: CheckSpikeContact calls the helper with `oneVsOne()` and the old inline check is gone. The setter defaults to false,
+    and BotService:Start sets it from `teamSize == 1`.
+- **Checks:** stylua ✅, selene 0/0/0 ✅, `tools/check_all` PASS (luau-lsp analyze ok, test_all 1821 passed / 0 failed = plain count,
+  rojo) ✅.
+- Claim released.
