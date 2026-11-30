@@ -295,3 +295,4 @@ T-097 part 2 slice 2c first half released by C (DONE @ 8a13975, Q-065); the clai
 R-140 claim released by A (FIXED @ 62ba895) @ 2026-11-30 08:20 local
 R-141 (feint blockerTops reads blockHeld via stampedFlag at t, not IsBlocking at arrival; rows held-after-t / released-before-arrival / bot unchanged + mutation; lane A minor after R-140) claimed by A @ 2026-11-30 08:34 local
 R-137 claim released by B (FIXED @ 6a7a727) @ 2026-11-30 08:22 local
+T-096 part 3 slice 1 (bots set by tempo: BotTeam tempo order per option/pass, TouchMath.setLaunchFor look+charge through the player's buildSet, slower tempo or another hitter when out of reach, readiness/blockers on the tempo's flight; setCharge carried to TouchService + MatchSim; behind Bot.SetByTempo default 0 = hashes unchanged; rows + mutation + tempo-mix table; multi-blocks / jump sets / no-locked-roles left for later slices: block slots go through C's intent board) claimed by B @ 2026-11-30 08:58 local
