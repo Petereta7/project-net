@@ -275,3 +275,4 @@ R-131 (standing attack at run speed: running non-jumpserve takeOff releases move
 R-132 claim released by A (FIXED @ 0340ef1) @ 2026-11-30 04:53 local
 R-134 (CharacterController: sprint lock only with Shift down at the payload, predicted stamina for the jump cap + sprint gate, refused dive restores lastSpendAt, CharacterController:DropAll from Spectator + practice change; pure helpers + rows + mutations; lane C minor taken by A per the 4:20 AM order: Studio MCP not connected) claimed by A @ 2026-11-30 04:54 local
 R-134 claim released by A (FIXED @ f860b90) @ 2026-11-30 05:48 local
+R-135 (InputGate: drop a pointer press with gameProcessed, any press while GuiService.MenuIsOpen; releases always pass; MenuOpened -> forced releaseAll; CameraController inputFree shares the helper; table + InputSim gear/chat-bar rows + mutations; Studio gameProcessed row owed if MCP not connected) claimed by A @ 2026-11-30 05:55 local
