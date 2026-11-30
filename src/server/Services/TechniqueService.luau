@@ -66,6 +66,7 @@ local Actors = require(script.Parent.Parent.Actor)
 local BallSim = require(ReplicatedStorage.Shared.BallSim)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Court = require(ReplicatedStorage.Shared.Court)
+local DiveMath = require(ReplicatedStorage.Shared.DiveMath)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local Net = require(ReplicatedStorage.Shared.Net)
 local TechniqueMath = require(ReplicatedStorage.Shared.TechniqueMath)
@@ -197,7 +198,29 @@ end
 -- height, block = TouchMath.blockActive of the reported block flag), bots (BotService's body model) and the practice
 -- dummies ("dummy:<name>", velocity 0, block = NetDummyBlock). The map and a bot's pick read only this
 -- (StillpointMath.defendersFromPayload), so they see exactly the actors the server judges.
-local function freezeDefenders(hitter: Actor, held: { HeldRoot }): { [string]: Types.FreezeDefender }
+-- T-092: a player whose dive is under way at the freeze (`gameT`, DiveMath.busy) and hasn't touched yet carries `dive`
+-- (the server's diveAt / diveDir, the root at diveAt: TouchService:DiveStart, the root the lunge check uses); any diver
+-- has no receive box and no block box (airborne = true, block = false).
+local function playerDive(
+	player: Player,
+	gameT: number
+): (boolean, { at: number, dir: Vector3, start: Vector3 }?)
+	local diveAt, used, dir = PlayerStateService:GetDive(player)
+	if not diveAt or not DiveMath.busy(gameT, diveAt) then
+		return false, nil
+	end
+	if used or not dir then
+		return true, nil
+	end
+	local start = TouchService:DiveStart(player, diveAt, dir, gameT)
+	return true, if start then { at = diveAt, dir = dir, start = start } else nil
+end
+
+local function freezeDefenders(
+	hitter: Actor,
+	held: { HeldRoot },
+	gameT: number
+): { [string]: Types.FreezeDefender }
 	local out: { [string]: Types.FreezeDefender } = {}
 	for _, h in held do
 		local character = h.player.Character
@@ -207,14 +230,17 @@ local function freezeDefenders(hitter: Actor, held: { HeldRoot }): { [string]: T
 		local pos = h.root.Position
 		local standY = standingY(character, h.root)
 		local airborne = StillpointMath.rootAirborne(pos.Y, standY, Config.Net.AirborneHeightMargin)
+		local diving, dive = playerDive(h.player, gameT)
 		out[tostring(h.player.UserId)] = {
 			pos = pos,
 			vel = if h.wasAnchored then Vector3.zero else h.velocity,
 			facing = h.root.CFrame.LookVector,
-			airborne = airborne,
-			block = TouchMath.blockActive(PlayerStateService:IsBlocking(h.player), airborne, pos),
+			airborne = airborne or diving,
+			block = not diving
+				and TouchMath.blockActive(PlayerStateService:IsBlocking(h.player), airborne, pos),
 			zoneUntil = zoneUntilOf(character),
 			standY = standY,
+			dive = dive,
 		}
 	end
 	local hitterKey = tostring(Actors.userId(hitter))
@@ -435,7 +461,7 @@ local function startFreeze(player: Actor, pressT: number, anchor: CFrame?, ancho
 		side = state.side,
 		power = state.power,
 		gameT = gameT,
-		defenders = freezeDefenders(player, state.held),
+		defenders = freezeDefenders(player, state.held, gameT),
 		pressT = pressT,
 		shift = shift,
 		hitterRoot = hitterAnchor,

@@ -1,0 +1,241 @@
+--!strict
+-- T-092 slice 1: the Stillpoint map models a defender who is mid-dive at the freeze. A diver has only its dive box
+-- (TouchMath.diveBox at DiveMath.predictedRoot, facing the dive direction), and only while DiveMath.inHitWindow holds at
+-- the ball's time on the pick flight's clock (0 = the unfreeze). Rows: the coverage table against a fine brute-force
+-- sweep, the window edges, a diver keeps no receive / block box, and the payload validation table (parseDive /
+-- defendersFromPayload).
+
+local BallSim = require("../src/shared/BallSim")
+local Config = require("../src/shared/Config")
+local DiveMath = require("../src/shared/DiveMath")
+local StillpointMath = require("../src/shared/StillpointMath")
+local Trajectory = require("../src/shared/Trajectory")
+local TouchMath = require("../src/shared/TouchMath")
+local Tune = require("../src/shared/Tune")
+local expect = require("./expect")
+
+local SIDE_A = -1
+local CONTACT = Vector3.new(-3, 13, 0)
+local STAND_Y = 3
+local GRAVITY = { g = 196.2, w = 0.3, c = 0.5 }
+
+local function window(): number
+	return Tune.get("Dive.Duration") + Tune.get("Dive.HitWindowAfter")
+end
+
+-- A defender on side B, diving along +Z from `start`, `from` s from the unfreeze (negative = under way).
+local function diver(
+	start: Vector3,
+	from: number,
+	extra: { block: boolean?, receive: boolean? }?
+): StillpointMath.Defender
+	local e = extra or {}
+	return {
+		root = CFrame.lookAt(start, start - Vector3.xAxis),
+		block = e.block == true,
+		receive = e.receive == true,
+		hitboxMult = 1,
+		dive = { from = from, dir = Vector3.zAxis, start = start },
+	}
+end
+
+-- Brute force: does the path to the cell, swept in `n` steps, touch the dive box (grown by `grow`) at a step whose
+-- time is inside the hit window?
+local function bruteHits(
+	traj: Trajectory.Trajectory,
+	flight: number,
+	d: StillpointMath.Defender,
+	grow: number,
+	n: number
+): boolean
+	local v = d.dive :: StillpointMath.DiveView
+	local prev = Trajectory.positionAt(traj, traj.t0)
+	for i = 1, n do
+		local ta, tb = flight * (i - 1) / n, flight * i / n
+		local p = Trajectory.positionAt(traj, traj.t0 + tb)
+		local tm = (ta + tb) / 2
+		if DiveMath.inHitWindow(tm, v.from) then
+			local root = DiveMath.predictedRoot(v.start, v.dir, tm - v.from)
+			local shape = TouchMath.hitShape("Dive", CFrame.lookAt(root, root + v.dir), 1)
+			if TouchMath.segmentHitsShape(prev, p, shape, BallSim.radius() + grow) then
+				return true
+			end
+		end
+		prev = p
+	end
+	return false
+end
+
+local CELL = Config.Techniques.Stillpoint.CellSize
+
+local function coverageOf(defs: { StillpointMath.Defender }): { StillpointMath.Cell }
+	return StillpointMath.coverage(CONTACT, SIDE_A, 1, defs, CELL)
+end
+
+return function(test)
+	test(
+		"T-092: a diver mid-lunge covers exactly the cells its moving dive box meets in its hit window",
+		function()
+			local start = Vector3.new(12, STAND_Y, -4)
+			for _, from in { -0.1, -0.25, 0 } do
+				local d = diver(start, from)
+				local cells = coverageOf({ d })
+				local blue, red, mismatch = 0, 0, 0
+				for _, c in cells do
+					if c.covered then
+						blue += 1
+						expect.equal(c.reason, "dive", "the only box is the dive box")
+						-- blue: the real path meets the box grown by a hair (sag slack)
+						if
+							not bruteHits(c.traj :: Trajectory.Trajectory, c.flight :: number, d, 0.06, 600)
+						then
+							mismatch += 1
+						end
+					else
+						red += 1
+						-- red: the real path misses the box shrunk by a hair
+						if bruteHits(c.traj :: Trajectory.Trajectory, c.flight :: number, d, -0.06, 600) then
+							mismatch += 1
+						end
+					end
+				end
+				print(`  from {from}: {blue} dive cells, {red} red, {mismatch} mismatches vs brute force`)
+				expect.truthy(blue > 0, `from {from}: some dive cells`)
+				expect.truthy(red > 0, `from {from}: some red cells`)
+				expect.equal(mismatch, 0, `from {from}: map = brute force`)
+			end
+		end,
+		{ slow = true }
+	)
+
+	test(
+		"T-092: the lunge moves the box: a mid-lunge diver covers cells its standing box would not",
+		function()
+			local start = Vector3.new(12, STAND_Y, -4)
+			local moving = coverageOf({ diver(start, -0.1) })
+			local endRoot = DiveMath.predictedRoot(start, Vector3.zAxis, 10)
+			local far = 0
+			for _, c in moving do
+				if c.covered and c.pos.Z > start.Z + 4 then
+					far += 1
+				end
+			end
+			print(`  dive cells past z {start.Z + 4}: {far} (lunge end z {endRoot.Z})`)
+			expect.truthy(far > 0, "cells along the lunge, away from the start")
+		end
+	)
+
+	test("T-092: cells reached after the window closes are red; a passed window covers nothing", function()
+		local start = Vector3.new(12, STAND_Y, -4)
+		-- window ends 0.05 s after the unfreeze: no spike reaches side B that soon
+		for _, from in { 0.05 - window(), -1, -5 } do
+			local cells = coverageOf({ diver(start, from) })
+			local blue = 0
+			for _, c in cells do
+				if c.covered then
+					blue += 1
+				end
+			end
+			expect.truthy(#cells > 0, "cells drawn")
+			expect.equal(blue, 0, `from {from}: no cell covered`)
+		end
+	end)
+
+	test("T-092: a dive starting after the ball has passed covers nothing", function()
+		local cells = coverageOf({ diver(Vector3.new(12, STAND_Y, -4), 3) })
+		for _, c in cells do
+			expect.equal(c.covered, false, "covered before the dive starts")
+		end
+	end)
+
+	test("T-092: a diver has no receive box and no block box", function()
+		local d = diver(Vector3.new(12, STAND_Y, -4), -0.1, { block = true, receive = true })
+		local prepared = StillpointMath.prepare({ d })
+		expect.equal(#prepared, 1, "one defender")
+		expect.equal(#prepared[1].boxes, 1, "one box")
+		expect.equal(prepared[1].boxes[1].kind, "dive", "the dive box")
+		-- the same defender without the dive keeps both
+		local plain = table.clone(d)
+		plain.dive = nil
+		local kinds = {}
+		for _, b in StillpointMath.prepare({ plain })[1].boxes do
+			table.insert(kinds, b.kind)
+		end
+		expect.equal(table.concat(kinds, ","), "block,receive", "non-diver boxes")
+	end)
+
+	test("T-092: offsetAt follows the lunge (0 before the start, Distance after the end)", function()
+		local start = Vector3.new(12, STAND_Y, -4)
+		local p = StillpointMath.prepare({ diver(start, -0.1) })[1]
+		local atZero = DiveMath.predictedRoot(start, Vector3.zAxis, 0.1)
+		expect.truthy((p.pos - atZero).Magnitude < 1e-9, "box built at the lunge root at the unfreeze")
+		for _, dt in { -0.5, -0.1, 0, 0.05, 0.2, 0.25, 1 } do
+			local want = DiveMath.predictedRoot(start, Vector3.zAxis, dt + 0.1)
+			local got = p.pos + StillpointMath.offsetAt(p, dt)
+			expect.truthy((got - want).Magnitude < 1e-9, `dt {dt}`)
+		end
+	end)
+
+	test("T-092: parseDive validation table", function()
+		local good = { at = 10, dir = Vector3.new(0, 0, 1), start = Vector3.new(5, 3, 2) }
+		local v = StillpointMath.parseDive(good, 10.25)
+		expect.truthy(v, "good")
+		local dv = v :: StillpointMath.DiveView
+		expect.truthy(math.abs(dv.from + 0.25) < 1e-12, "from = at - gameT")
+		expect.equal(dv.start, good.start, "start")
+		local nan = 0 / 0
+		local bad: { [string]: any } = {
+			["not a table"] = 5,
+			["at missing"] = { dir = good.dir, start = good.start },
+			["at string"] = { at = "1", dir = good.dir, start = good.start },
+			["at NaN"] = { at = nan, dir = good.dir, start = good.start },
+			["at inf"] = { at = math.huge, dir = good.dir, start = good.start },
+			["dir missing"] = { at = 10, start = good.start },
+			["dir table"] = { at = 10, dir = { X = 1 }, start = good.start },
+			["dir zero"] = { at = 10, dir = Vector3.zero, start = good.start },
+			["dir long"] = { at = 10, dir = Vector3.new(0, 0, 2), start = good.start },
+			["dir vertical"] = { at = 10, dir = Vector3.new(0, 1, 0), start = good.start },
+			["dir tilted"] = { at = 10, dir = Vector3.new(0.6, 0.1, 0.79), start = good.start },
+			["dir NaN"] = { at = 10, dir = Vector3.new(nan, 0, 1), start = good.start },
+			["start missing"] = { at = 10, dir = good.dir },
+			["start NaN"] = { at = 10, dir = good.dir, start = Vector3.new(1, nan, 0) },
+			["start inf"] = { at = 10, dir = good.dir, start = Vector3.new(math.huge, 3, 0) },
+		}
+		for name, payload in bad do
+			expect.equal(StillpointMath.parseDive(payload, 10), nil, name)
+		end
+		local slightly =
+			StillpointMath.parseDive({ at = 1, dir = Vector3.new(0.6, 0, 0.8005), start = good.start }, 1)
+		expect.truthy(slightly, "unit within 1e-3")
+		expect.truthy(
+			math.abs((slightly :: StillpointMath.DiveView).dir.Magnitude - 1) < 1e-6,
+			"re-normalised"
+		)
+	end)
+
+	test("T-092: defendersFromPayload carries a valid dive and drops a bad one (entry kept)", function()
+		local base = {
+			pos = Vector3.new(12, STAND_Y, -4),
+			vel = Vector3.zero,
+			airborne = true,
+			block = false,
+			standY = STAND_Y,
+		}
+		local withDive = table.clone(base) :: any
+		withDive.dive = { at = 4.9, dir = Vector3.zAxis, start = Vector3.new(12, STAND_Y, -5) }
+		local badDive = table.clone(base) :: any
+		badDive.dive = { at = 4.9, dir = Vector3.new(0, 0, 3), start = Vector3.new(12, STAND_Y, -5) }
+		local list = StillpointMath.defendersFromPayload({ a = withDive, b = badDive }, SIDE_A, 5, GRAVITY)
+		expect.equal(#list, 2, "both entries kept")
+		local a, b = list[1], list[2]
+		expect.truthy(a.dive, "valid dive carried")
+		expect.truthy(
+			math.abs((a.dive :: StillpointMath.DiveView).from + 0.1) < 1e-9,
+			"from on the pick clock"
+		)
+		expect.equal(a.receive, false, "diver: no receive")
+		expect.equal(b.dive, nil, "bad dive dropped")
+		expect.equal(b.receive, false, "still airborne: no receive")
+		expect.equal(#StillpointMath.prepare({ b }), 0, "bad-dive entry covers nothing")
+	end)
+end

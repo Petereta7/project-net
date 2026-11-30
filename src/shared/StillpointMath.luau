@@ -10,6 +10,8 @@
 --   (b) the receive box (TouchMath.receiveSweepFraction) of a grounded defender (`receive` = true; A-043: "a receiver
 --       standing still" is on the floor, an airborne defender counts only through an active block box) at its frozen
 --       root and facing,
+--   (c) T-092: the dive box (TouchMath.diveBox) of a defender mid-dive at the freeze, moved along its lunge
+--       (DiveMath.predictedRoot) and only while its hit window holds at the ball's time (a diver has no other box),
 -- each with the defender's Zone hitbox multiplier (R-041: StillpointMath.zoneHitboxMult of its NetZoneUntil), the same swept-box tests TouchService uses (ball radius added, no latency tolerance). Otherwise open (red).
 --
 -- R-042: a path piece whose chord passes within the piece's sag bound of a box edge is re-tested in
@@ -27,6 +29,7 @@ local Trajectory = require("./Trajectory")
 local BallSim = require("./BallSim")
 local Zone = require("./Zone")
 local JumpMath = require("./JumpMath")
+local DiveMath = require("./DiveMath")
 local BotTeam = require("./BotTeam")
 local Tune = require("./Tune")
 
@@ -53,6 +56,17 @@ export type Defender = {
 	hitboxMult: number,
 	motion: Motion?,
 	lean: number?, -- T-104 part 2: the block box's lean side (TouchMath.blockBox; nil / 0 = upright)
+	dive: DiveView?, -- T-092: mid-dive at the freeze (no block / receive box; the dive box while its hit window holds)
+}
+
+-- T-092: a diver as the map sees it, on the pick flight's own clock (0 = the unfreeze; game time stands still in the
+-- freeze): the dive started `from` seconds from there (<= 0 for a dive under way), along the flat unit `dir`, its root at
+-- `start` then. Its dive box (TouchMath.diveBox at DiveMath.predictedRoot(start, dir, dt - from), facing `dir`) exists
+-- while DiveMath.inHitWindow(dt, from) holds and nowhere else.
+export type DiveView = {
+	from: number,
+	dir: Vector3,
+	start: Vector3,
 }
 
 -- R-042: a path piece near a defender is split into REFINE_LEVELS[1] sub-pieces, each of those still near into
@@ -65,7 +79,7 @@ local SAG_SLACK = 0.05
 export type Cell = {
 	pos: Vector3, -- cell centre on the floor (Y = 0)
 	covered: boolean,
-	reason: string?, -- "block" | "receive" when covered
+	reason: string?, -- "block" | "receive" | "dive" (T-092) when covered
 	traj: Trajectory.Trajectory?, -- T-083: the cell's spike path (StillpointMath.coverage sets it; botPick scores it)
 	flight: number?, -- T-083: its flight time to the landing
 }
@@ -123,7 +137,18 @@ export type DefenderBoxes = {
 	radius: number,
 	pos: Vector3, -- frozen root position
 	motion: Motion?,
+	dive: DiveView?, -- T-092: the boxes are the dive box at `pos` (the lunge root at 0), moved by the lunge, window-clipped
 }
+
+-- T-092: the lunge root of a diver `dt` seconds after the unfreeze.
+local function diveRoot(v: DiveView, dt: number): Vector3
+	return DiveMath.predictedRoot(v.start, v.dir, dt - v.from)
+end
+
+-- T-092: the hit window [w0, w1] on the pick flight's clock (DiveMath.inHitWindow's edges).
+function StillpointMath.diveWindow(v: DiveView): (number, number)
+	return v.from, v.from + Tune.get("Dive.Duration") + Tune.get("Dive.HitWindowAfter")
+end
 
 -- R-050: `blockSafety` (studs, default 0) grows every block box on each side, so the map rounds a near graze of a
 -- moving blocker toward blue (covered). The map passes Techniques.Stillpoint.MapBlockSafety; receive boxes and the
@@ -134,7 +159,14 @@ function StillpointMath.prepare(defenders: { Defender }, blockSafety: number?): 
 	local grow = Vector3.one * 2 * math.max(blockSafety or 0, 0)
 	for _, d in defenders do
 		local boxes = {}
-		if d.block then
+		local dive = d.dive
+		local pos = d.root.Position
+		if dive then
+			-- T-092: a diver has only its dive box (no block, no receive), built at its lunge root at the unfreeze
+			pos = diveRoot(dive, 0)
+			local shape = TouchMath.hitShape("Dive", CFrame.lookAt(pos, pos + dive.dir), d.hitboxMult)
+			table.insert(boxes, { kind = "dive", shape = shape, cframe = shape.cframe, size = shape.size })
+		elseif d.block then
 			local shape = table.clone(TouchMath.hitShape("Block", d.root, d.hitboxMult, d.lean))
 			shape.size += grow
 			if shape.sphere then
@@ -142,7 +174,7 @@ function StillpointMath.prepare(defenders: { Defender }, blockSafety: number?): 
 			end
 			table.insert(boxes, { kind = "block", shape = shape, cframe = shape.cframe, size = shape.size })
 		end
-		if d.receive then
+		if d.receive and not dive then
 			local shape = TouchMath.hitShape("Receive", d.root, d.hitboxMult)
 			table.insert(boxes, { kind = "receive", shape = shape, cframe = shape.cframe, size = shape.size })
 		end
@@ -167,8 +199,9 @@ function StillpointMath.prepare(defenders: { Defender }, blockSafety: number?): 
 			boxes = boxes,
 			centre = centre,
 			radius = (hi - centre).Magnitude,
-			pos = d.root.Position,
-			motion = d.motion,
+			pos = pos,
+			motion = if dive then nil else d.motion,
+			dive = dive,
 		})
 	end
 	return out
@@ -194,6 +227,10 @@ end
 
 -- R-042: how far a prepared defender's root has moved `dt` seconds after the unfreeze (zero when it doesn't move).
 function StillpointMath.offsetAt(d: DefenderBoxes, dt: number): Vector3
+	local dive = d.dive
+	if dive then
+		return diveRoot(dive, dt) - d.pos -- T-092: the lunge (flat; 0 before the dive starts, Distance after its end)
+	end
 	local m = d.motion
 	if not m then
 		return Vector3.zero
@@ -244,7 +281,7 @@ end
 
 -- Does the path `traj` (from its t0 to its landing) touch a prepared defender's block box (active only) or receive
 -- box? The swept test is TouchMath.segmentHitsBox with the ball radius added, as in TouchMath.blockSweepFraction /
--- receiveSweepFraction (no latency tolerance). Returns "block", "receive" or nil.
+-- receiveSweepFraction (no latency tolerance). Returns "block", "receive", "dive" (T-092) or nil.
 -- R-042: `segments` coarse pieces, each with a sag bound s (how far the real path can be from its chord): a chord
 -- that touches a box shrunk by s is covered, one that misses the box grown by s is not, and only the pieces in
 -- between are split by StillpointMath.REFINE_LEVELS (the finest pieces: the plain chord test). A moving defender:
@@ -294,7 +331,25 @@ function StillpointMath.pathCoveredByPrepared(
 		sag: number
 	): (string?, boolean)
 		local from, to = Vector3.new(ax, ay, az), Vector3.new(bx, by, bz)
-		if d.motion then
+		local dive = d.dive
+		if dive then
+			-- T-092: only the part of the piece inside the dive's hit window counts (the chord clipped at the
+			-- window's edges; the sag bound covers the chord vs the path there as anywhere else)
+			local w0, w1 = StillpointMath.diveWindow(dive)
+			if tb < w0 or ta > w1 then
+				return nil, false
+			end
+			local piece = tb - ta
+			if piece > 0 and (ta < w0 or tb > w1) then
+				local s0 = math.max((w0 - ta) / piece, 0)
+				local s1 = math.min((w1 - ta) / piece, 1)
+				local a, b = from, to
+				from, to = a:Lerp(b, s0), a:Lerp(b, s1)
+				ta, tb = ta + piece * s0, ta + piece * s1
+			end
+			from -= StillpointMath.offsetAt(d, ta)
+			to -= StillpointMath.offsetAt(d, tb)
+		elseif d.motion then
 			from -= StillpointMath.offsetAt(d, ta)
 			to -= StillpointMath.offsetAt(d, tb)
 		end
@@ -346,6 +401,9 @@ function StillpointMath.pathCoveredByPrepared(
 		-- T-104 part 2: a gliding defender's air control adds up to its steer accel
 		local own = if motion
 			then motion.g + (if motion.steer and motion.accel then motion.accel else 0)
+			elseif d.dive then 2
+				* Tune.get("Dive.Distance")
+				/ Tune.get("Dive.Duration") ^ 2 -- T-092: the lunge's braking
 			else 0
 		local sag = (accel + own) * dt * dt / 8 + SAG_SLACK
 		if curved then
@@ -450,6 +508,39 @@ end
 -- R-048: the floated jump's gravity a defender's motion uses (Workspace.Gravity, JumpMath.windowFromTime, the cut).
 export type Gravity = { g: number, w: number, c: number }
 
+-- T-092: a payload entry's `dive` (untrusted): { at = finite game time, dir = finite flat unit Vector3, start = finite
+-- Vector3 } -> the map's DiveView on the pick flight's clock (from = at - gameT); anything else -> nil (the field is
+-- dropped, the entry stays).
+local DIR_SLACK = 1e-3
+local function finite3(v: Vector3): boolean
+	return v.X == v.X
+		and v.Y == v.Y
+		and v.Z == v.Z
+		and math.abs(v.X) ~= math.huge
+		and math.abs(v.Y) ~= math.huge
+		and math.abs(v.Z) ~= math.huge
+end
+function StillpointMath.parseDive(v: unknown, gameT: number): DiveView?
+	if type(v) ~= "table" then
+		return nil
+	end
+	local at, dir, start = (v :: any).at, (v :: any).dir, (v :: any).start
+	if type(at) ~= "number" or at ~= at or math.abs(at) == math.huge then
+		return nil
+	end
+	if typeof(dir) ~= "Vector3" or typeof(start) ~= "Vector3" then
+		return nil
+	end
+	local d, s = dir :: Vector3, start :: Vector3
+	if not finite3(d) or not finite3(s) then
+		return nil
+	end
+	if math.abs(d.Y) > DIR_SLACK or math.abs(d.Magnitude - 1) > DIR_SLACK then
+		return nil
+	end
+	return { from = (at :: number) - gameT, dir = Vector3.new(d.X, 0, d.Z).Unit, start = s }
+end
+
 -- R-048 default standing root height when a payload entry has none (T-062 rig: hip 2 + half of a 2-stud root).
 StillpointMath.DEFAULT_STAND_Y = 3
 
@@ -459,7 +550,8 @@ StillpointMath.DEFAULT_STAND_Y = 3
 -- other side of `side` count (TouchMath.blockerSide of their root). Root = pos facing `facing` (flat; default toward the
 -- hitter's court); block box = the server's `block` (already TouchMath.blockActive there); receive box only when
 -- grounded (A-043); hitbox x Zone at `gameT` (R-041); an airborne one with a non-zero velocity moves after the unfreeze
--- (R-042 Motion, landing at standY). Sorted by key so the list order doesn't depend on table iteration.
+-- (R-042 Motion, landing at standY). T-092: a valid `dive` makes it a diver (StillpointMath.parseDive; the dive box
+-- only). Sorted by key so the list order doesn't depend on table iteration.
 function StillpointMath.defendersFromPayload(
 	defs: unknown,
 	side: number,
@@ -502,6 +594,7 @@ function StillpointMath.defendersFromPayload(
 		-- T-104 part 2: a gliding bot blocker's lean (exactly -1 / 1, else upright) and steer (parseSteer)
 		local lean = if t.lean == -1 or t.lean == 1 then t.lean :: number else nil
 		local steer = if airborne then StillpointMath.parseSteer(t.steer) else nil
+		local dive = StillpointMath.parseDive(t.dive, gameT) -- T-092
 		table.insert(list, {
 			root = root,
 			block = t.block == true,
@@ -519,6 +612,7 @@ function StillpointMath.defendersFromPayload(
 				}
 				else nil,
 			lean = lean,
+			dive = dive,
 		})
 	end
 	return list

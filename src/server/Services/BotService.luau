@@ -2371,10 +2371,11 @@ function BotService:GetFreezeDefenders(): { [string]: Types.FreezeDefender }
 			local vy = JumpMath.vyAfter(air.vy0, tau, BotBrain.G, BotBrain.window(), BotBrain.cut())
 			vel = hv + Vector3.new(0, vy, 0)
 		end
-		-- T-090: a diving bot (a pre-dive can be under way at the hitter's contact) has no receive box: the map treats
-		-- it like an airborne body with no velocity (receive off, no motion), so it never shows blue for it.
-		local airborne = air ~= nil or b.dive ~= nil
-		local held = (air ~= nil and air.block) or PlayerStateService:IsBlocking(b.bot)
+		-- T-090 / T-092: a diving bot (a pre-dive can be under way at the hitter's contact) has no receive box and no
+		-- block box (airborne, no motion); while its dive hasn't touched, `dive` gives the map its dive box.
+		local dive = b.dive
+		local airborne = air ~= nil or dive ~= nil
+		local held = dive == nil and ((air ~= nil and air.block) or PlayerStateService:IsBlocking(b.bot))
 		local zoneUntil = b.rig:GetAttribute("NetZoneUntil")
 		out[tostring(b.bot.UserId)] = {
 			pos = pos,
@@ -2386,6 +2387,9 @@ function BotService:GetFreezeDefenders(): { [string]: Types.FreezeDefender }
 			standY = STAND,
 			lean = if lean ~= 0 then lean else nil,
 			steer = steer,
+			dive = if dive and not dive.used
+				then { at = dive.at, dir = dive.dir, start = dive.start }
+				else nil,
 		}
 	end
 	return out

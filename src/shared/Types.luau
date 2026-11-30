@@ -216,6 +216,9 @@ export type FreezeDefender = {
 	-- T-104 part 2: a bot's block glide after the freeze: the flat velocity steers toward each target from `at` s after
 	-- the freeze (JumpMath.steer, Bot.AirAccel); nil = vel kept (BotDriver.glideView)
 	steer: { { at: number, target: Vector3 } }?,
+	-- T-092: mid-dive at the freeze: the dive's game-time start, its flat unit direction, the root at the start
+	-- (StillpointMath.parseDive validates it; the map draws the dive box while DiveMath.inHitWindow holds)
+	dive: { at: number, dir: Vector3, start: Vector3 }?,
 }
 
 -- Server -> all (T-067 Stillpoint). active = true at the freeze (hitter, ball position held, real server untilT);
