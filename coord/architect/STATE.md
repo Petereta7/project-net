@@ -10,6 +10,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 12:14 PM: **T-122 done** (part 1 de0ea00: owner = Peter3ta UserId 4668090481; part 2 f5f2605) — hourly accepted part 1; human told to re-publish. A took T-119; B on R-148; C next per queue.
 - 12:15 PM PST Nov 30 scheduled run: reviewed bea486b..fe45eb3 (C: slice 2c A-106 + R-144 956536e, R-149 2e458a1, T-122 part 1 de0ea00;
   A: R-035 4c7b23d, Q-067 aa0194c; B: T-096 part 3 slice 2a 6baf6b5). CI green through 9d5b2fb. No local Lune (not re-downloaded, per
   the 11:20 note); relied on CI + reading.
