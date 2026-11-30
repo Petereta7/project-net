@@ -12468,3 +12468,31 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   known GetRankInGroupAsync notes), test_all PASS **1588 passed = the plain count**, rojo ok). No sim file touched.
 - **Owed:** nothing in Studio (live-only path). The first real fetch is still owed as in T-120 part C.
 - **Next for C:** T-097 part 2, then T-119, R-121 with C's minors (Q-061 open).
+### T-117 part 2 slice 1 — IN PROGRESS @ 9433fda (82c9cfb before the rebase onto C's R-123 + R-124) (Coder A)
+- **Redone from main** (the 20:19 WIP stash was on the laptop, unreachable). **Parked mode is already built by T-118:** `BotDebug "mode", name,
+  userId, true` sets that player to Spectator, RoleService parks the character by the antenna (R-082 spot) and BotService fills team A with
+  bots (no human slot; `formation.humanSlot` = 0). So part 2's remaining work is the autopilot; the parked session itself is a Studio row.
+- **New pure `shared/Autopilot`:** a bot `Task` -> the keys a person presses for it (`presses`), at human timing: a charge = a held key, down
+  `charge × ChargeTime` before the plan's release (≥ one 60 fps tap, `Autopilot.TAP`), up at the plan's pressAt / jumpAt; `due` fires a press
+  on the first frame at / after its instant, never before (late on arrival, never dropped); a block's RMB release waits for the landing
+  (`untilLanded`); `problems` lists non-human schedules (double press, sub-tap hold, unreleased). Kinds: receive (stance + LMB charge),
+  set (F / R by aim vs facing), attack (Sprint for a running take-off, Jump charge, LMB from the take-off = the T-052 take-off press),
+  block (Jump + RMB held all flight), dive (Q + move along diveDir via `move`), floater serve (toss tap + hit tap), jump serve (RMB toss,
+  jump, air spike). `move` = BotDriver.moveToward's direction + "sprint when faster than walk".
+- **Rows (tests/Autopilot.spec, 8):** every kind × charge {0, 0.5, 1} has 0 problems; problems() catches the 4 bad cases; due() at −3…+3
+  frames × 30 / 60 / 144 fps fires only at k ≥ 0, late arrival fires once, untilLanded waits for grounded-after-air. **Through
+  tests/InputSim (the real InputLogic / CharacterController decisions, source "inject") at 30 / 60 / 144:** receive = 1 ReceiveStart +
+  ReceiveRelease on the plan's frame, hold = the charge ± 1 frame; set fwd / back = 1 SetStart + SetRelease on the plan's frame; attack
+  (standing + running) take-off on jumpAt's frame, 1 spike start, SpikeRelease on pressAt's frame, 0 SpikeCancel, 0 receives; block held
+  every airborne frame, dropped on the landing frame, no touch press; dive on its frame; floater TossFloater + TryServe on their frames; jump
+  serve TossJump + take-off + SpikeRelease on their frames.
+- **Mutations (each red, then restored):** block release without untilLanded → 4 rows red; holdFor without the tap floor → schedule row +
+  input-path rows red; due() firing one frame early → due row + 60 / 144 rows red (plus the in-spec early-due mutation row).
+- **Checks:** `[check_all] PASS: all 5 checks (223 s); fingerprint 117ab127c4ed` (stylua ✓, selene 0/0/0 ✓, analyze ✓ (known
+  GetRankInGroupAsync note), test_all PASS 1606 = the plain count, rojo build ✓).
+- **Known gap, by design for this slice:** a jump-charge "0" becomes a 1-frame tap (charge 0.033), as a person's shortest press.
+- **Next slice (A):** the wiring: BotService plans the human's slot like a bot's (`BotDebug "autopilot", userId, bool`) and sends the task to
+  that client (Studio-only debug remote, validated); a client `AutopilotController` plays `Autopilot.presses` through InputInject each
+  frame, moves through Humanoid:Move, and sets the harness look for the aim (set / spike / receive direction). Then the Studio session:
+  Bots6 + human on autopilot 20 rallies, one parked session, a free-camera capture (input lock ON).
+- **Studio:** skipped (Studio not connected, no Studio MCP in this session).
