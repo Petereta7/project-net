@@ -72,7 +72,7 @@
   - Mutation: `find` always nil → the first row fails.
 - **Status:** OPEN — lane C minor, low priority (after R-135). Either A or C can take it; no Studio needed.
 
-### R-131 — major (scheduled run 4:20 AM PST Nov 30; from C's slice 2a STATUS "seed 8510 fails an invariant", reproduced here) — a standing attack taken off at run speed keeps the move input held all flight and carries the hitter into the net
+### R-131 — FIX IN CODE @ 40b8289 (5:22 AM: running non-jumpserve take-off lets go at take-off, BotDriver.airReleaseAt; standing attack braked at take-off; BotDriver rows) — accept when B's STATUS + phase standard vs 325026de + seed 8510 invariant clean land. — major (scheduled run 4:20 AM PST Nov 30; from C's slice 2a STATUS "seed 8510 fails an invariant", reproduced here) — a standing attack taken off at run speed keeps the move input held all flight and carries the hitter into the net
 - **Evidence (Lune 0.11.1 here, the real code):** `lune run tools/match_record <dir> 1 8510 set 60 1 6 0 phase=0.004167` (= sim_sweep
   `--phases 4`, phase 1) on **b6ce7c1** (main just before R-110) → `INVARIANT: bot 102 root at (0.10, 11.92, 30.60) past the net margin
   (side 1)`, rally 21, frame 8088. A probe in `BotDriver.takeOff` at that take-off prints: `g 163.559, pos (8.39, 3, 24.89), b.vel

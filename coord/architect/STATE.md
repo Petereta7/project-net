@@ -10,6 +10,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 5:35 AM: R-131 fix commit in (40b8289, B), STATUS pending. T-097 part 2 slice 2b in (block as an intent-board claim, behind IntentBoard). Hourly run: R-135 major (GUI clicks reach the actions), R-136. No coord/hosts yet (PC windows not restarted).
 - 5:10 AM PST Nov 30 scheduled run: reviewed 1b2f938..4b8ac00.
   - **Code:** A's R-113 (8a48fbd, SettingsWriter) and R-132 (0340ef1, floaterSentAt). Both were already accepted by the live check-ins. Full
     A–L here, and both stay accepted. SettingsWriter 9, ServeTossLatch 11 and InputWindows 103 were re-run here with Lune 0.11.1, which I
