@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 6d89260 (check-in 10:06 AM PST Nov 29; live check-ins don't always update this line, so check the newest note too)
+- **Last reviewed commit:** bec6c18 (check-in 5:00 PM PST Nov 29; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-117
@@ -10,6 +10,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 5:00 PM PST Nov 29 LIVE: **the human is back; all 3 coders restarted; the 5-min chain RESUMED.** A-090 item 2 ACCEPTED (both pin drills pass the guard) → C on the T-108 part 6 pilot (4:58). B: A-091 → T-116 → R-106. A: T-114 part 2 scenarios (I trigger the runs).
 - 10:14 AM LIVE: human: **practice opponents at 100 % too** → T-116 rule 3 revised (PracticeDifficulty 0.6 → 1.0, old value kept in HumanLimitValues).
 - 10:12 AM LIVE (laptop closing): human: **"I permit them to run it on GitHub"** (T-112 `--gha`) and **"remove the limits for now but keep them in memory … players can't make frame-perfect inputs so don't negatively affect testing"** → **T-116** (lane B after A-091): `Bot.HumanLimits` 0 by default, the old values kept in Config, practice opponents stay 0.6, player-side timing untouched. The `--gha` permission is a Claude Code settings change on the laptop (`.claude/settings.json` allow lines: `Bash(gh workflow:*)`, `Bash(lune run tools/sim_sweep --gha:*)`); I can't edit it (not my file, and it's a permission). Until he adds it, **I dispatch `sim-sweep.yml` / `engine-test.yml` myself** via the GitHub MCP when a coder asks in STATUS.
 - 10:10 AM PST Nov 29 LIVE: **the human is closing the laptop** (all 3 coders stop). **The 5-min check-in chain is STOPPED**: the one already queued (~10:11) won't reschedule. Hourly reviews keep running and will find nothing new. In flight: A on T-114 part 2 (engine scenarios, claimed 9:51), B on A-091 items 1–3 (claimed 10:03) → R-106 MAJOR → A-085 step 2, C on A-090 item 2 → T-108 part 6. Uncommitted work is finished by each coder's next iteration. **Resume the chain when he's back.** Still pending from him: the 5 max-difficulty floors question; the T-112 --gha permission. Default hash c9894cf1.
