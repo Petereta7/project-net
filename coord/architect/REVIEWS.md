@@ -2,6 +2,24 @@
 
 > Owner: **Architect**. Coder: fix OPEN items (blocker → major → minor) and report `R-### FIXED @ <sha>` in `coord/coder/STATUS.md`.
 
+### R-112 — minor (spot-check SettingsService, 7:15 PM PST Nov 29; class D exit paths / L re-entrancy) — a save made while a write is in flight is lost if the player leaves before the next save
+- **Where:** `src/server/Services/SettingsService.luau` `write()` (sets `dirty = false`, then yields in `SetAsync`), `scheduleWrite()` (returns
+  early while `entry.writing`), `onPlayerRemoving()` (skips the final write when `entry.writing`), and BindToClose (same skip).
+- **Failure:** player changes setting A → the write starts and yields in SetAsync. 0.1 s later they change B → `dirty = true`, but
+  `scheduleWrite` returns because `writing` is true, and nothing re-schedules when the write ends. If they leave (or the server closes) while
+  that SetAsync is still in flight, `onPlayerRemoving` / BindToClose skip the entry because `writing` is true. **B is never stored.** If they
+  stay, B is only written on the next save or on leave. A failed write (`dirty = true` again) has the same "nothing re-schedules" gap.
+- **Fix:** at the end of `write()`, if `entry.dirty` is still true: write again right away when the player has left (`entry.left`, set in
+  `onPlayerRemoving`) or the server is closing, else `scheduleWrite` (needs the Player or a re-schedule callback on the entry). The failed-write
+  path goes through the same re-schedule (it waits the normal WriteInterval, so no retry storm). BindToClose waits for in-flight writes too
+  (count them in `pending`) and then writes any entry still dirty.
+- **Rows:** a pure / stubbed-DataStore table (a fake `SetAsync` that yields until released) over: save during write then stay → written once
+  the interval ends; save during write then leave → the last write holds B; save during write then BindToClose → B written before close; a
+  failed write → retried after WriteInterval; two saves during one write → one extra write, the latest values. Mutation: drop the end-of-write
+  check → the leave row fails.
+- **Who:** lane C (server persistence, no bot files). Low priority: after C's current item.
+- **Status:** OPEN.
+
 ### R-111 — minor (engine run 46344588420, 7:08 PM PST Nov 29; test infra) — six tasks at once hit Roblox's 5-creates-per-minute limit; parity.1 gave up after 8 tries in 36 s
 - **Evidence:** `probe,parity,leanblock` = 6 tasks (probe, parity.1–4, leanblock) created in the same second. parity.1 got **HTTP 429** on
   all 8 tries (03:03:18 → 03:03:54) and exited, so the merged parity verdict was "3 / 4 parts ok, no verdict from part 1". Luau Execution
@@ -15,6 +33,14 @@
   2. The workflow staggers creates: `max-parallel: 5` on the scenario matrix, or a per-task start delay `index × 13 s`.
   3. Rows: the backoff plan for a run of 429s reaches past 60 s; with 6 tasks, the stagger never puts more than 5 creates in a 60 s window.
      Pass: the Architect re-triggers `probe,parity,leanblock` and all 6 tasks report.
+- **Addendum (scheduled run, 7:15 PM PST):** Roblox **did** send `Retry-After` on those 429s: parity.1's log says "retrying in 5 s" on every
+  try, which is `EngineCloud.retryDelay` returning `max(ra, 1)` = 5. So "honour Retry-After" alone is exactly what failed (7 waits × 5 s = 35 s,
+  inside one 60 s window). The rule must be **`max(Retry-After, backoff)`** for 429, where backoff is the exponential 2, 4, 8 … 60 s, and the
+  give-up test is total waited time (≥ 240 s), not the try count. Row: Retry-After "5" on every 429 → the waits sum past 61 s by try 5 and the
+  give-up comes after ≥ 240 s. Keep the 5xx path as it is.
+- **Evidence it's only the rate:** I re-triggered `parity` alone (4 creates < 5 / min): run **46345229283** → **parity PASS 4 / 4 parts, 20 live
+  vs 180 sim rallies**, every |z| ≤ 1.61, each part 72–74 s wall. Watch item (no R yet): `blockPerAttack` live is ~2× sim in both runs
+  (0.300 vs 0.149, z 1.45; 0.276 vs 0.147, z 1.55). If the next full run shows it again with z > 1, raise it.
 - **Status:** OPEN.
 
 ### R-108 — major (from C's R-106 step 1 @ 927345a, 6:38 PM PST Nov 29; perfect bots) — the attacking team leaves its own block rebound unassigned (32 % of blocked attacks, was 15 %)

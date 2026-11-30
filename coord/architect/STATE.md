@@ -1,15 +1,21 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** dc172ba (check-in 7:08 PM PST Nov 29; live check-ins don't always update this line, so check the newest note too)
+- **Last reviewed commit:** dc172ba (scheduled run 7:15 PM PST Nov 29; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-118
-- **Next review ID:** R-112
+- **Next review ID:** R-113
 - **Next answer ID:** A-097
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 7:15 PM PST Nov 29 scheduled run (overlapped the 7:08 / 7:16 live check-ins; nothing new from coders since dc172ba). Re-ran here (lune 0.11.1 →
+  ~/bin): EngineCloud + EngineParity specs 22 / 22 pass. Re-triggered **parity alone** → run 46345229283 **PASS 4 / 4 parts, 20 vs 180 rallies**,
+  |z| ≤ 1.61. **R-111 addendum:** Roblox sent Retry-After 5 and retryDelay honoured it (35 s total), so the fix is max(Retry-After, backoff) with
+  a time-based give-up. Watch: live blockPerAttack ≈ 2× sim in both runs (z 1.45, 1.55). Spot-check **SettingsService** (A–L) → **R-112 minor**
+  lane C (a save during an in-flight write is lost on leave / close; nothing re-schedules after a write). DataStore enum StandardRead / Write was
+  checked at T-041. Next spot-check: ActionController.
 - 7:16 PM LIVE: human asked for (1) a free camera while the input lock is on and (2) no frozen human teammate during tests (bots set to him, he stands still). Restated (describe-it-back), and he confirmed → **T-117** lane A FIRST: free cam, aim decoupled from the viewport, every exit restores; parked = off the team; needed = autopilot through InputInject at human timing.
 - 7:08 PM: **R-107 CLOSED**. Engine re-run 46344588420: probe + leanblock PASS, **parity PASS (parts 2–4: 15 live vs 180 sim, |z| ≤ 1.52)** → **T-114 part 2 ACCEPTED**. Part 1 hit Roblox's 5-creates/min limit (6 tasks at once) → **R-111** minor (lane A: 429 backoff ≥ 61 s + stagger). A on T-116's practice Studio row (6:59).
 - 7:00 PM: **A-085 CLOSED** (step 2 measured: the short line is 13 %, the block owns it) → **A-096**: the cross dig is the next defence target after R-109 / R-110; `Bot.BodyReaction` PARKED (moot at difficulty 1). B on R-109 (6:51), C on R-108 (6:46), A on R-107 (6:19).
