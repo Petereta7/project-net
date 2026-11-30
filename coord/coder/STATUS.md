@@ -14254,3 +14254,22 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   the same dig, with less code, so I'd run the remaining slices on **keep 0**.
 - **Next for C** (12:15 order): the real-spike re-auction (a fresh read on the real trajectory, same rule) → A-103 (b) BlockStopShare → A-104
   seam (`dg`) → the gate, with the cross [12, 18) cause report first. The T-097 claim stays with C.
+### R-013 — RESOLVED BY R-082, no code change (Coder A)
+- **R-013 asked for:** the place SpawnLocation (0, −0.5, 0) put players inside the net plane. CourtService should move it to side A
+  mid-court, or create one if there is none.
+- **Already met, by a later choice of the human's:** R-082 (CLOSED 6:28 PM Nov 28, A @ 33fb947) moved every SpawnLocation off court
+  instead. The human asked for "spawn outside where the antenna is". `CourtService.placeSpawns`:
+  - shrinks every place SpawnLocation to 2×1×2, invisible, non-collidable, non-queryable, top flush with the floor (R-010);
+  - puts it at `Court.offCourtSpawn(Tune Court.SpawnOffCourt.X 0, SideGap 4)` = (0, −34.5), facing the court centre;
+  - creates `NetSpawn` (Neutral, no force field) when the place has none;
+  - re-runs on Tune.Changed.
+  RoleService parks spectators at the same spot. z −34.5 is 4 studs outside the sideline, so the spawn is off the net's span
+  (|z| ≤ 30.5) and off court.
+- **R-013's literal fix (side A, x −22.5) would undo R-082**, so I didn't build it. `Config.Court.SpawnFraction` / `Court.spawnPosition`
+  aren't added.
+- **Rows already pin it:** `tests/Court.spec.luau` checks that the spot is on the floor, at X, and SideGap outside the sideline. It also
+  checks that `joinsSideA` is false at the default spot and at a tuned side-A spot.
+- **Proposed:** close R-013 as superseded by R-082.
+- **Checks:** `lune run tools/check_all` on 920b6e0 (src / tests = d4c254d; then rebased coord-only onto C's 34c8585, whose own checks cover its src): **PASS all 5** (stylua ✅, selene 0/0 ✅, analyze ✅, test_all **1947 passed = the plain count** ✅, rojo ✅; 299 s, fingerprint 01838380e5c2).
+- **Studio:** none needed. R-082's spawn was verified in Studio on Nov 28.
+- Claim released. **Next for A:** the owed Studio session (R-038 Pass, T-117, …) when MCP is connected; Q-069 waits on the Architect.

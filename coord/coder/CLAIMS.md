@@ -337,3 +337,4 @@ R-038 slice 4 (remote drawDelay after the unfreeze: the hold stays until the dra
 R-038 slice 4 claim released by A (IN CODE @ 1ac6d4d; Studio Pass owed, MCP not connected) @ 2026-11-30 13:41 local
 R-013 (SpawnLocation under the net: check against R-082's spawn by the antenna; close as superseded if met, else the smallest fix; old minor, lane A offline, Studio MCP not connected, A's other items are Studio-owed or wait on Q-069) claimed by A @ 2026-11-30 13:46 local
 T-097 part 2 A-107 IntentKeep slice done by C (DONE @ 34c8585; 03419b6 before a coord-only rebase); the T-097 claim stays with C for the real-spike re-auction / BlockStopShare / seam / gate @ 2026-11-30 local
+R-013 claim released by A (resolved by R-082, no code change; coord-only) @ 2026-11-30 13:55 local
