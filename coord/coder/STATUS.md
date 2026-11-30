@@ -14442,7 +14442,7 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
 - **Next for A:** R-038 slice 5 per A-112, then T-092 slice 2.
 - **Final sha (Coder A):** 24cae49 → **b7e5d57** after the rebase onto the Architect's c173138 (T-123 archive + PROTOCOL speed-ups; coord-only).
 
-### T-096 part 3 slice 2c — DONE @ 14c6419 (29bc9b8 before the rebase onto A's T-092 slice 1 + C's A-103 (b); check_all re-run after it: PASS all 5 (600 s, fingerprint 01159ea0bdd2, 1961 passed = the plain count)) (A-108 (a): `Set.TempoHigh` 1.3 → 1.05; behind `Bot.SetByTempo`, flag 0 unchanged) (Coder B)
+### T-096 part 3 slice 2c — DONE @ 6dc3c8f (29bc9b8 / 14c6419 before the rebases onto A's T-092 slice 1 + C's A-103 (b), then A's R-150 + R-151; check_all re-run after each: PASS all 5 (600 s, 01159ea0bdd2), then PASS all 5 (332 s, fingerprint 3ce497055456)) (A-108 (a): `Set.TempoHigh` 1.3 → 1.05; behind `Bot.SetByTempo`, flag 0 unchanged) (Coder B)
 - **Change:** `Config.Set.TempoHigh` = 1.05 (TuneList range unchanged: 0.5..3, step 0.02). quick 0.45 < medium 0.8 < high 1.05.
   Only the bots (flag 1) and the tests read the tempos. A player's set never snaps to a tempo.
 - **Rows** (SetByTempo, new): from the setter target on both sides (contact y 6.5, hit y = `setHitY` 15.32):
