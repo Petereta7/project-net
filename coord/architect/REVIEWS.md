@@ -39,7 +39,7 @@
   `limitFor` reads `track.traj` past an un-advanced net hit as if the ball flew through the net: conservative (shorter delay), fine.
   **Next spot-check: ActionController**, then CharacterController (new flush path).
 
-### R-145 — ✅ FIXED IN CODE @ 58c820a, accepted 10:07 AM PST Nov 30 (feint blockerTops reads airborne through stampedFlag; +8 rows). — minor (R-141 follow-up, scheduled run 9:20 AM PST Nov 30; class A time base, same instant read two ways) — the feint's blocker clearance still reads `airborne` from the server sample, while BlockResolve reads the stamped flag
+### R-145 — ✅ CLOSED 10:10 AM PST Nov 30 (scheduled run; A, 58c820a: `blockerTops` passes `airborne = stampedFlag(other, t, "airborne", s.airborne)`, the same read as `historyBlockers.airborneAt`. FeintBlockerTime 15 + LeanHistory 6 re-run here. Hand mutation of the source back to `s.airborne` turns only the source row red: the edge rows drive the model, not `blockerTops` itself (same shape as R-141; acceptable because the source row pins the call). CI green on 5311b87; fast tier 1777 / 0 on ed0764b). Was: minor (R-141 follow-up, scheduled run 9:20 AM PST Nov 30; class A time base, same instant read two ways) — the feint's blocker clearance still reads `airborne` from the server sample, while BlockResolve reads the stamped flag
 - **Where:** `TouchService.blockerTops` (f7be84f, :757–775) passes `airborne = s.airborne` (the server's history sample at `t`).
   `historyBlockers.airborneAt` (:801–804) reads `stampedFlag(other, t, "airborne", s.airborne)`. For a human, `stampedFlag` takes the
   RootReport's flag at `t` (false → false; true → the server's flag within ± Net.MaxRewind). The server's sample lags take-off and
@@ -55,7 +55,7 @@
   grounded at T but airborne at T + 0.1 (≤ MaxRewind 0.25) → in tops; reported grounded at T, server sample still airborne → not in tops;
   bot unchanged. Source row: the body has `stampedFlag(other, t, "airborne", s.airborne)` and no `airborne = s.airborne`.
   Mutation (back to `s.airborne`) → the first two rows red.
-- **Status:** OPEN — lane A minor, after R-142 (TouchService; take it in the same batch).
+- **Status:** CLOSED (see title).
 
 ### R-144 — minor (review of T-097 part 2 slice 2c @ 8a13975, behind `Bot.IntentBoard`; class D exit paths) — a bot that loses its claim in an intent tick keeps running to its old intent spot
 - **Where:** `BotBrain.intentTick` (BotBrain.luau:3948–3990). A member with no pick (`picks[b.id] == nil`) gets no task, so it keeps
@@ -70,7 +70,7 @@
   not an intent one keeps it. Do the same in commitDefence's board path if it has the gap.
 - **Rows (tests/IntentTick):** two bots, one cell above CommitMinP: bot 2 takes it in a tick → bot 1 gets its base goal back, not the
   cell. Mutation (keep the old task) → red. A member on a non-intent task with no pick → unchanged. Board 0 hashes unchanged.
-- **Status:** OPEN — **lane C, inside slice 2c's fix (A-106)**. Report the stale-task count per attack before the fix in A-106's table.
+- **Status:** OPEN — **lane C, in A-107's IntentKeep slice.** It applies to **both** board-1 arms: with IntentKeep 0 the take-off commit is a fresh auction, and a member it doesn't pick still keeps its set-time intent task. An unpicked member gets its board-0 task back in both arms. Report the stale-task count per attack before the fix.
 
 ### R-143 — minor (rotating spot-check: ServeService, scheduled run 8:20 AM PST Nov 30; class H other actors' visible state) — a bot holding the serve ball shows an empty palm: BallRenderer draws held balls for Players only
 - **Where:** `BotService.luau:864` → `ServeService:GiveBall(b.bot)` → `setAttribute` (ServeService.luau:68–73) sets `NetServeHold = true`
@@ -156,7 +156,7 @@
   - Mutation (back to `IsBlocking`): the first two rows go red.
 - **Status:** CLOSED (see title).
 
-### R-142 — ✅ FIXED IN CODE @ c745438, accepted 9:35 AM PST Nov 30 (Stillpoint own_touch follows the rules: TouchMath.stillpointOwnReason). — minor (same spot-check; rules / class C) — Stillpoint is refused `own_touch` on a ball the rules let you play: after your own block, and in 1v1
+### R-142 — ✅ CLOSED 10:10 AM PST Nov 30 (scheduled run; A, c745438: pure `TouchMath.stillpointOwnReason`; CheckSpikeContact passes `oneVsOne()`, which BotService:Start sets to `teamSize == 1`, the same flag `Rules.applyTouch` gets at BotService :1082, and `teamSize = 0` on stop → false. StillpointOwnTouch 18 re-run here, incl. the Rules parity row; hand mutation (no Block / 1v1 exemption) → 5 rows red. JumpToss stays own_touch in 1v1. A–L: the mode is read at receipt, which is right for a court setting, not an action time). Was: minor (same spot-check; rules / class C) — Stillpoint is refused `own_touch` on a ball the rules let you play: after your own block, and in 1v1
 - **Where:** `TouchService.luau:1404`, in CheckSpikeContact: `if liveToucher == Actors.userId(player) or liveKind == "JumpToss" then return
   false, "own_touch"`. This line predates R-086.
 - **The rule:** GDD §3.13 lets the same player touch twice "after a block, and in 1v1". `Rules.applyTouch` (:103–105) only faults
@@ -179,7 +179,7 @@
     another player's touch → nil.
   - Wiring row: CheckSpikeContact calls the helper.
   - Mutations: no Block exemption → red; `oneVsOne` ignored → red.
-- **Status:** OPEN. Lane A minor, with R-141, or C's minors.
+- **Status:** CLOSED (see title).
 
 ### R-137 — ✅ CLOSED 9:20 AM PST Nov 30 (scheduled run; B, 6a7a727, accepted in code 9:04: steerAir removes entries with `from >= from` before the insert. Checked the edges: `heldSide` is read before the release entry is added, so a side-0 press at take-off is still a no-op; presses are monotonic in `g`, so only the future release entry can be superseded; two presses in one frame → the later wins. Both new BotDriver rows pass; hand mutation (no removal) → the first row red. Full suite 1795 / 0 (default hashes unchanged)). Was: minor (R-131 follow-up, scheduled run 6:15 AM PST Nov 30; class F/K ordering inside one arc) — a running block that glides at take-off now leans one frame late, and its steer list is out of order
 - **Where:** `BotDriver.takeOff` (:354, :365) now gives every running non-jumpserve jump `hold = 0 + AirInputDelay`. `stepGround`

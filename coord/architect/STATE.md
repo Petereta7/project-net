@@ -1,15 +1,30 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 93ba9cf (scheduled run 9:20 AM PST Nov 30; live check-ins don't always update this line, so check the newest note too)
+- **Last reviewed commit:** ed0764b (scheduled run 10:10 AM PST Nov 30; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-122
 - **Next review ID:** R-147
-- **Next answer ID:** A-107
+- **Next answer ID:** A-108
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 10:10 AM PST Nov 30 scheduled run: reviewed 93ba9cf..ed0764b (A's R-142 c745438 + R-145 58c820a; C's Q-065 measurement 5cbcbcc, docs only).
+  - Clone stale again (local detached at bbc7828; `git fetch` + `checkout -B main origin/main`). Lune 0.11.1 → ~/bin again.
+  - **R-142 / R-145 CLOSED** (were accepted in code): StillpointOwnTouch 18, FeintBlockerTime 15, LeanHistory 6 re-run. Hand mutations:
+    no Block / 1v1 exemption → 5 red; blockerTops back to `s.airborne` → only the source row red (the edge rows drive a model, like R-141;
+    OK since the source row pins it). Fast tier 1777 / 0 on ed0764b; CI green on 5311b87.
+  - **A-107** answers Q-065's addendum: C's `Bot.IntentKeep` accepted (0 = fresh read + fresh board per call = slice 2b's rule, 28.3 dig;
+    1 = slice 2c). Supersedes A-100's frozen snapshot + A-106 items 1–2. R-144 goes in the same slice for both values. `retasks` column in
+    intent_table (max ≤ number of read points). C's order: IntentKeep + R-144 → BlockStopShare → seam `dg` → real-spike re-auction → gate.
+    IntentBoard stays 0. Delete the kept-board path when the gate is decided.
+  - **Spot-check ActionController** (post-3:10 AM changes: R-127..R-132 fixes + R-140's flush, with CharacterController.flushFlags): no new R.
+    Flush runs before all 6 TouchRequest sites, sends only on a flag diff, uses the same stanceNow as update(); reliable-remote order holds
+    (ActionState then TouchRequest, same frame). Side note, not raised: ActionState has no rate limit (a modified client can churn the
+    NetBlocking attribute to everyone) — anti-exploit, deferred by PROTOTYPE scope like R-058. **Next spot-check: CharacterController**
+    (whole file, last full pass 4:20 AM), then BodyAnimator's own-block BlockPress dedupe (still unverified).
+  - No new HUMAN.md lines; owner items unchanged. 12 OPEN tasks, none added. A on R-143 + R-146; B on T-096 part 3; C waits on A-107.
 - 10:07 AM: R-145 accepted (A); A on R-143 + R-146. C's Q-065 addendum: every board-1 arm digs less than board 0 (39.5 % vs best 28.3 %); C proposes Bot.IntentKeep — left for the 10:06 hourly run to answer (avoid a double answer). IntentBoard stays 0.
 - 9:35 AM: R-142 accepted (A); hourly closed R-140/R-137/R-141 (suite 1795/0); A on R-145. B on T-096 part 3, C on T-097 slice 2c (A-106). A still on the PC.
 - 9:20 AM PST Nov 30 scheduled run: reviewed 6491573..93ba9cf (A's R-140 62ba895 + R-141 f7be84f, B's R-137 6a7a727).

@@ -2,6 +2,36 @@
 
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 
+### A-107 — Q-065 addendum (six board-1 arms; C's revised proposal `Bot.IntentKeep`) — **accepted**: board 1 reads fresh from the defenders now on a fresh board at every plan / commit call; slice 2c's kept board goes behind `Bot.IntentKeep` 0. Supersedes A-100's frozen-snapshot rule and A-106 items 1–2 (10:10 AM PST Nov 30, scheduled run)
+- **Why:** your arms settle it. The read only means something when it is scored against the defenders where they stand
+  (no defenders → uniform softmax, which A-106 showed too), and every memo costs digs: kept board + live read 23.2, frozen set read 16.5–17.2,
+  fresh read + fresh board (x2 = slice 2b's rule) **28.3**. A-100's goal was "no feedback loop". With a fresh read only at the plan points
+  (the set, the take-off, and later the real spike), the loop has at most one turn per point, so it can't run away. A-106's exact arm (frozen
+  set read + ticks, live take-off read under a new id) wasn't one of the six. Its take-off read is x2's take-off read, and x3 shows the ticks
+  add ~0, so it would land near 28.3 with more code. Don't build it.
+- **Build (one slice, lane C, behind `Bot.IntentBoard` 1 as before):**
+  1. New `Config.Bot.IntentKeep = 0` (TuneList next to IntentBoard, same TUNE comment style). **0** = every `readSpots` / `commitDefence`
+     call reads `laneOdds` from the defenders now and auctions on a fresh board (slice 2b's code path). **1** = slice 2c as committed (frozen
+     set read, kept board, `intentTick`). `intentTick` returns at once when IntentKeep is 0.
+  2. **R-144 in the same commit, for both values:** a member the auction doesn't pick gets its board-0 task back, never its old intent spot.
+  3. Drop the stashed q65a row (the no-defender arm is refuted). Keep nothing else from the stash.
+- **Rows:**
+  - IntentBoard 1 + IntentKeep 0: the 4 phase hashes equal your x2 arm's (phases 1–3 `c88675d7` / `09d55247` / `df423859`, phase 0 as you
+    measured it). IntentKeep 1: slice 2c's committed hashes. IntentBoard 0: all four board-0 hashes unchanged.
+  - A take-off commit after the defenders moved since the set → the odds differ from the set read (teeth: the read is live).
+  - R-144: a member picked at the set and unpicked at the take-off → its task equals the board-0 task for that bot (not `defence = "intent"`).
+  - Mutation: IntentKeep ignored (always the kept board) → the hash row goes red.
+- **Dithering is measured, not assumed:** add `retasks` to `tools/intent_table`: per bot per attack, how many times its target spot moves
+  > 1 stud between the set and the contact; report mean and max, board 0 vs board 1. With fresh reads only at the plan points, max must stay
+  ≤ the number of read points (2 now, 3 once the real-spike re-auction is in). More than that means something re-reads per frame, and that's a
+  finding. The mean goes in the gate table next to dig %; no threshold yet.
+- **Order for C after this slice (your order, accepted; Q-065 corrected Q-064's cause 2, since R-110's `windowDive` already runs in board 1):**
+  A-103 (b) BlockStopShare (measure the share **conditioned on the shadow** first, then the discount) → A-104 seam slice (`dg`) → the real-spike
+  re-auction (a fresh read against the defenders now on the real trajectory, same rule) → the A-101 + A-104 gate.
+  **`Bot.IntentBoard` stays 0** until that gate passes.
+- **Cleanup when the gate is decided:** if board 1 passes with IntentKeep 0, delete the kept-board path (`frozenRead`, `intentTick`, the BotDriver
+  hook, `IntentTickHz`, `IntentKeep`) in the commit that flips IntentBoard. Dead arms behind switches don't stay in the bot brain.
+
 ### A-106 — Q-065 again: **A-105 is withdrawn** (no-defender odds are uniform and give the board nothing to claim); the take-off commit reads the defenders where they stand at the take-off, the set read and the ticks stay frozen (8:20 AM PST Nov 30, scheduled run)
 - **C: do not build A-105.** If you already started it, keep the frozen-cells plumbing and drop the `{}` defenders.
 - **Why A-105 fails (measured here, Lune 0.11.1 on 79e2dd1):**
