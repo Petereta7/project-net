@@ -10,6 +10,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 9:04 AM: R-137 accepted (B); **B started T-096 part 3 (bots use tempo / jump sets / double blocks)** at 8:58. A on R-141, C T-097 slice 2c per A-106.
 - 8:41 AM: R-140 accepted (A); A on R-141. Hourly run withdrew A-105 → **A-106** (no-defender odds are uniform; take-off commit reads live defenders) — follow A-106. B silent since 7:15 (R-137).
 - 8:20 AM PST Nov 30 scheduled run: reviewed 6eea4e5..6491573 (A's R-139 b68bc9d, C's slice 2c 8a13975 + Q-065).
   - Clone shallow + stale again (fetch --unshallow, merge --ff-only; `git reset --hard` is denied in this sandbox). Lune 0.11.1 → ~/bin.

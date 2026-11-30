@@ -126,7 +126,7 @@
   - Mutations: no Block exemption → red; `oneVsOne` ignored → red.
 - **Status:** OPEN. Lane A minor, with R-141, or C's minors.
 
-### R-137 — minor (R-131 follow-up, scheduled run 6:15 AM PST Nov 30; class F/K ordering inside one arc) — a running block that glides at take-off now leans one frame late, and its steer list is out of order
+### R-137 — ✅ FIXED IN CODE @ 6a7a727, accepted 9:04 AM PST Nov 30 (steerAir drops superseded entries; running block's take-off glide leans from 0). — minor (R-131 follow-up, scheduled run 6:15 AM PST Nov 30; class F/K ordering inside one arc) — a running block that glides at take-off now leans one frame late, and its steer list is out of order
 - **Where:** `BotDriver.takeOff` (:354, :365) now gives every running non-jumpserve jump `hold = 0 + AirInputDelay`. `stepGround`
   (:539–546) then calls `steerAir(air, jumpAt, side, …)` for the take-off glide. `steerAir` (:162–182) sees no `air.steer`, inserts the
   release entry `{from = hold (1/60), at = hold, side = 0}` **first**, then appends the glide `{from = 0, at = 1/60, side = ±1}`.
