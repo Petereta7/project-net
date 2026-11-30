@@ -93,6 +93,9 @@
 --   "parity", "start" | "stop" | "count" | "dump" | "clear"   T-098 spec 5: capture each planner decision (assign /
 --                                commitDefence: exact inputs + rng state + the choice) as DecisionParity lines;
 --                                "dump" -> the lines as text for tools/decision_parity (off by default; capped)
+--   "autopilot", userId, on?     T-117 part 2: the brain's task for that player's slot goes to its client
+--                                (ReplicatedStorage.NetDebugRemote.AutopilotTask), which presses the keys through
+--                                InputInject at human timing (AutopilotController); on = nil -> the current state
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -101,6 +104,7 @@ local ServerStorage = game:GetService("ServerStorage")
 local Workspace = game:GetService("Workspace")
 
 local AttackProbe = require(ReplicatedStorage.Shared.AttackProbe)
+local Autopilot = require(ReplicatedStorage.Shared.Autopilot)
 local Avatar = require(ReplicatedStorage.Shared.Avatar)
 local BallSim = require(ReplicatedStorage.Shared.BallSim)
 local BotBrain = require(ReplicatedStorage.Shared.BotBrain)
@@ -708,6 +712,48 @@ local function teamViews(views: { BotBrain.BotView }, team: string): { BotBrain.
 	return mine
 end
 
+-- T-117 part 2 slice 2: the autopilot (debug bridges only: BotDebug "autopilot", userId, on). The brain already plans
+-- every human's slot like a bot's (A-047; the task was never applied). With the autopilot on for a player, that task
+-- goes to the player's client on the debug remote ReplicatedStorage.NetDebugRemote.AutopilotTask (server -> client;
+-- the payload is Autopilot.encode's wire task, or `false` = off), and AutopilotController presses its keys through
+-- InputInject at human timing: the same request path, windows and server validation as real input. When the human
+-- serves, the task is a floater serve (BotBrain.serveTask on the autopilot's own RNG, so the bots' stream is
+-- unchanged); after the human's toss lands on the live ball, its hit stage (BotBrain.floaterPress on the human's
+-- root) replaces it, and that replan's assigned task for the server is held back (the serve hit comes first).
+local autopilot: { [number]: boolean } = {}
+local autopilotRng: BotBrain.Rng = BotBrain.rng(Config.Bot.Seed + 117)
+local autopilotRemote: RemoteEvent? = nil
+local autopilotServe: { [number]: BotBrain.Task } = {} -- a human's serve task until its toss
+local autopilotHold: number? = nil -- the human whose toss is the live ball (its serve hit stage is out)
+
+local function sendAutopilot(id: number, task: BotBrain.Task)
+	local remote = autopilotRemote
+	if not remote or not autopilot[id] then
+		return
+	end
+	local player = Players:GetPlayerByUserId(id)
+	if not player then
+		autopilot[id] = nil
+		return
+	end
+	bump("autopilot_" .. task.kind)
+	remote:FireClient(player, Autopilot.encode(task))
+end
+
+-- The human `player`'s serve under the autopilot (startRally, after GiveServe).
+local function autopilotServeTask(player: Player, g: number, views: { BotBrain.BotView })
+	local root = rootOf(player)
+	if not root or not autopilot[player.UserId] then
+		return
+	end
+	local spot = Vector3.new(root.Position.X, STAND, root.Position.Z)
+	local receivers = if teamSize == 6 then BotBrain.defenders(views, OPP_TEAM, BotBrain.reaction(1)) else nil
+	local task = BotBrain.serveTask(autopilotRng, -1, g + Tune.get("Bot.ServeDelay"), spot, receivers, 1, nil)
+	task.style = "floater" -- the hit stage below plans the floater hit (a jump serve needs a body plan, not here)
+	autopilotServe[player.UserId] = task
+	sendAutopilot(player.UserId, task)
+end
+
 -- T-083: the rally starts. The serving team's slot in position 1 serves (the human when it is the human's slot);
 -- every other bot walks to its start spot (BotBrain.startSpots: serve-receive W / serving formation in 6v6).
 local function startRally(serving: string)
@@ -759,6 +805,7 @@ local function startRally(serving: string)
 			{ n = recRally, serving = serving, server = h.UserId, roundId = roundId }
 		)
 		print(string.format("[NET] Bots: %s serves (slot %d)", h.Name, slot))
+		autopilotServeTask(h, g, views) -- T-117: no-op unless the autopilot is on for h
 		return
 	end
 	local b = server
@@ -1135,6 +1182,30 @@ local function afterToss(b: Body, traj: Traj, kind: string)
 	end
 end
 
+-- The hit stage after an autopilot human's toss is the live ball.
+local function autopilotAfterToss(id: number, traj: Traj, kind: string)
+	local serve = autopilotServe[id]
+	autopilotServe[id] = nil
+	local player = Players:GetPlayerByUserId(id)
+	local root = rootOf(player)
+	if not serve or kind ~= "Toss" or not player or not root or not autopilot[id] then
+		return
+	end
+	autopilotHold = id
+	local g = now()
+	local rootAt = RootReportService:RootAt(player, g) or root.CFrame
+	local w = world(traj, kind, id, HUMAN_TEAM)
+	sendAutopilot(id, {
+		kind = "serve",
+		goal = serve.goal,
+		goalAt = g,
+		facing = serve.facing,
+		aim = serve.aim,
+		pressKind = "Serve",
+		pressAt = BotBrain.floaterPress(w, traj, rootAt),
+	})
+end
+
 -- T-098 step 4: the game's side of BotDriver.replan. The ball key is the live trajectory; a new one clears every bot's
 -- pending sends and gives a bot's toss its serve follow-up (afterToss) before the teams plan.
 local function teamBodies(team: string): { [number]: BotDriver.Body }
@@ -1166,6 +1237,10 @@ local planAdapter: BotDriver.PlanAdapter = {
 				afterToss(b, BallService:GetLiveTrajectory() :: Traj, kind :: string)
 			end
 		end
+		autopilotHold = nil -- T-117: a new ball ends the serve hit stage's hold
+		if (kind == "Toss" or kind == "JumpToss") and toucher and toucher > 0 then
+			autopilotAfterToss(toucher, BallService:GetLiveTrajectory() :: Traj, kind :: string)
+		end
 	end,
 	teams = function(): { string }
 		return { OPP_TEAM, HUMAN_TEAM }
@@ -1195,6 +1270,13 @@ local planAdapter: BotDriver.PlanAdapter = {
 	end,
 	planned = function(team: string, _w: BotBrain.World, tasks: { [number]: BotBrain.Task })
 		DecisionParity.planned(parity, team, tasks, rng.state)
+		if team == HUMAN_TEAM and next(autopilot) ~= nil then
+			for id, task in tasks do -- T-117: the human's slot's task (a bot's own id has no autopilot entry)
+				if autopilot[id] and id ~= autopilotHold then
+					sendAutopilot(id, task)
+				end
+			end
+		end
 	end,
 	stillpoint = function(id: number, task: BotBrain.Task)
 		if stillpointMode == "always" then
@@ -2159,6 +2241,8 @@ end
 -- keep playing while anyone is still in the server (every human spectating = bots-vs-bots); the mode ends when the
 -- last player leaves.
 local function onLeave(player: Player)
+	autopilot[player.UserId] = nil -- T-117
+	autopilotServe[player.UserId] = nil
 	local wasOwner = player == owner
 	local e = humanEntry(player)
 	if e then
@@ -2350,6 +2434,16 @@ local function debugBridge()
 	local debugFolder = ServerStorage:FindFirstChild("NetDebug") or Instance.new("Folder")
 	debugFolder.Name = "NetDebug"
 	debugFolder.Parent = ServerStorage
+	-- T-117: the autopilot's server -> client remote (only with the debug bridges; a live game never has it). The
+	-- server never reads it: a client's message is dropped at once (a handler, so nothing queues).
+	local remoteFolder = ReplicatedStorage:FindFirstChild("NetDebugRemote") or Instance.new("Folder")
+	remoteFolder.Name = "NetDebugRemote"
+	remoteFolder.Parent = ReplicatedStorage
+	local apRemote = Instance.new("RemoteEvent")
+	apRemote.Name = "AutopilotTask"
+	apRemote.OnServerEvent:Connect(function() end)
+	apRemote.Parent = remoteFolder
+	autopilotRemote = apRemote
 	local fn = Instance.new("BindableFunction")
 	fn.Name = "BotDebug"
 	fn.OnInvoke = function(op: string, a: any, b: any, c: any): any
@@ -2450,6 +2544,32 @@ local function debugBridge()
 				assert(a == "count", `BotDebug parity: {a}`)
 			end
 			return #parity.records
+		elseif op == "autopilot" then
+			-- T-117 part 2: the brain's task for this player's slot drives its character through its own client's
+			-- InputInject (AutopilotController). Returns the new state.
+			assert(
+				type(a) == "number" and (b == nil or type(b) == "boolean"),
+				"BotDebug autopilot: userId, boolean?"
+			)
+			local player = Players:GetPlayerByUserId(a)
+			assert(player, `BotDebug autopilot: no player {a}`)
+			if b == nil then
+				return autopilot[a] == true
+			end
+			if b then
+				autopilot[a] = true
+			else
+				autopilot[a] = nil
+			end
+			if not b then
+				autopilotServe[a] = nil
+				local remote = autopilotRemote
+				if remote then
+					remote:FireClient(player, false) -- the client lets go of every key and stops moving
+				end
+			end
+			print(string.format("[NET] Autopilot %s for %s (T-117)", if b then "ON" else "OFF", player.Name))
+			return b
 		elseif op == "stats" then
 			local out = table.clone(stats)
 			out.scoreA, out.scoreB = score.A, score.B

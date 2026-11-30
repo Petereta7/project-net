@@ -118,8 +118,8 @@ return function(test)
 			local t = tm()
 			local kinds = {
 				task({ kind = "receive", pressAt = T0 + 0.5, stanceFrom = T0 }),
-				task({ kind = "set", pressAt = T0 + 0.5, aim = Vector3.new(-10, 0, 0) }),
-				task({ kind = "set", pressAt = T0 + 0.5, aim = Vector3.new(-30, 0, 0) }),
+				task({ kind = "set", pressAt = T0 + 0.5, aim = Vector3.new(0.8, 0.6, 0) }),
+				task({ kind = "set", pressAt = T0 + 0.5, aim = Vector3.new(-0.8, 0.6, 0) }),
 				task({ kind = "attack", jumpAt = T0 + 0.6, pressAt = T0 + 1.0 }),
 				task({ kind = "attack", jumpAt = T0 + 0.6, pressAt = T0 + 1.0, running = true, runFrom = T0 }),
 				task({ kind = "block", jumpAt = T0 + 0.6 }),
@@ -225,7 +225,7 @@ return function(test)
 							kind = "set",
 							pressAt = T0 + 0.6,
 							charge = charge,
-							aim = Vector3.new(if back then -30 else -10, 0, 0),
+							aim = Vector3.new(if back then -0.8 else 0.8, 0.6, 0),
 						})
 						local sr, sins = run(Autopilot.presses(sk, t))
 						expect.equal(count(sr, "SetStart"), 1, `set start {tag} back {back}`)
@@ -355,8 +355,8 @@ return function(test)
 			expect.near(Autopilot.holdFor(0, 0.4), Autopilot.TAP)
 			expect.near(Autopilot.holdFor(1, 0.4), 0.4)
 			expect.near(Autopilot.holdFor(2, 0.4), 0.4, 1e-9, "charge clamps to 1")
-			expect.equal(Autopilot.setBack(task({ kind = "set", aim = Vector3.new(-30, 0, 0) })), true)
-			expect.equal(Autopilot.setBack(task({ kind = "set", aim = Vector3.new(-5, 0, 0) })), false)
+			expect.equal(Autopilot.setBack(task({ kind = "set", aim = Vector3.new(-0.8, 0.6, 0) })), true)
+			expect.equal(Autopilot.setBack(task({ kind = "set", aim = Vector3.new(0.8, 0.6, 0.1) })), false)
 			expect.equal(Autopilot.setBack(task({ kind = "set" })), false)
 			local d, sprint = Autopilot.move(
 				task({ kind = "dive", diveAt = T0, diveDir = Vector3.new(0, 0, 2) }),
@@ -396,6 +396,291 @@ return function(test)
 			)
 			expect.equal(m3, Vector3.zero)
 			expect.truthy(walk > 0)
+		end
+	)
+
+	test(
+		"T-117 slice 2: the harness look (set aim, mirrored back set, facing) and its camera angles",
+		function()
+			local CameraMath = require("../src/shared/CameraMath")
+			local fwd = task({ kind = "set", aim = Vector3.new(0.8, 0.6, 0) })
+			expect.vecNear(Autopilot.look(fwd), Vector3.new(0.8, 0.6, 0))
+			-- a back set presses R (the look's horizontal part mirrored), so the look is the mirrored aim
+			local back = task({ kind = "set", aim = Vector3.new(-0.8, 0.6, 0) })
+			local lb = Autopilot.look(back)
+			expect.vecNear(lb, Vector3.new(0.8, 0.6, 0))
+			expect.vecNear(
+				Vector3.new(-lb.X, lb.Y, -lb.Z),
+				Vector3.new(-0.8, 0.6, 0),
+				1e-9,
+				"R undoes the mirror"
+			)
+			expect.vecNear(
+				Autopilot.look(task({ kind = "receive", aim = Vector3.new(0, 0, 3) })),
+				Vector3.new(0, 0, 1)
+			)
+			expect.vecNear(Autopilot.look(task({ kind = "base" })), Vector3.new(1, 0, 0))
+			-- angles = CameraMath.lookVector's inverse over a yaw x pitch sweep inside the clamp
+			for yaw = -170, 180, 10 do
+				for pitch = -80, 80, 20 do
+					local y, p = Autopilot.angles(CameraMath.lookVector(yaw, pitch), 80)
+					expect.vecNear(
+						CameraMath.lookVector(y, p),
+						CameraMath.lookVector(yaw, pitch),
+						1e-5,
+						`{yaw} {pitch}`
+					)
+				end
+			end
+			local _, steep = Autopilot.angles(Vector3.new(0, 1, 0.01), 80)
+			expect.near(steep, 80, 1e-9, "pitch clamps to MaxPitch")
+		end
+	)
+
+	test(
+		"T-117 slice 2: the wire task (encode keeps only the schedule's fields; decode refuses every malformed field)",
+		function()
+			local full = task({
+				kind = "attack",
+				jumpAt = T0 + 0.6,
+				pressAt = T0 + 1,
+				charge = 0.7,
+				jumpCharge = 1,
+				running = true,
+				runFrom = T0,
+				aim = Vector3.new(1, -0.2, 0),
+				aimCommit = { at = 1, version = 1, aim = Vector3.zero, yaw = 0 },
+				defence = "line",
+			})
+			local wire = Autopilot.encode(full)
+			expect.equal(wire.aimCommit, nil, "server-only field stripped")
+			expect.equal(wire.defence, nil, "server-only field stripped")
+			local back, why = Autopilot.decode(wire)
+			expect.truthy(back ~= nil, `round trip: {why}`)
+			local b = back :: any
+			for _, k in
+				{
+					"kind",
+					"goal",
+					"goalAt",
+					"facing",
+					"jumpAt",
+					"pressAt",
+					"charge",
+					"jumpCharge",
+					"running",
+					"runFrom",
+					"aim",
+				}
+			do
+				expect.equal(b[k], (full :: any)[k], k)
+			end
+			-- the schedule from the decoded task = the schedule from the plan
+			local p1, p2 = Autopilot.presses(b, tm()), Autopilot.presses(full, tm())
+			expect.equal(#p1, #p2)
+			for i, p in p1 do
+				expect.equal(p.action, p2[i].action)
+				expect.equal(p.at, p2[i].at)
+			end
+			local function bad(change: { [string]: any }, reason: string)
+				local w = table.clone(wire)
+				for k, v in change do
+					w[k] = v
+				end
+				local t, r = Autopilot.decode(w)
+				expect.equal(t, nil, reason)
+				expect.truthy(r ~= nil, reason)
+			end
+			expect.equal((Autopilot.decode(nil)), nil)
+			expect.equal((Autopilot.decode("attack")), nil)
+			bad({ kind = "teleport" }, "unknown kind")
+			bad({ kind = 3 }, "kind type")
+			bad({ pressAt = 0 / 0 }, "NaN time")
+			bad({ goalAt = math.huge }, "inf time")
+			bad({ jumpAt = "soon" }, "string time")
+			bad({ goal = { X = 1, Y = 0, Z = 0 } }, "goal not a Vector3")
+			bad({ aim = Vector3.new(0 / 0, 0, 0) }, "NaN vector")
+			bad({ facing = false }, "facing type")
+			bad({ running = "yes" }, "running type")
+			bad({ style = "spin" }, "style")
+			local w = table.clone(wire)
+			w.facing = nil
+			expect.equal((Autopilot.decode(w)), nil, "missing facing")
+			local c = table.clone(wire)
+			c.charge, c.jumpCharge = 3, -1
+			local clamped = Autopilot.decode(c) :: any
+			expect.equal(clamped.charge, 1)
+			expect.equal(clamped.jumpCharge, 0)
+		end
+	)
+
+	test(
+		"T-117 slice 2: switch (a replan mid-schedule): held keys keep their release, past pairs skipped, late pairs start now",
+		function()
+			local t = tm()
+			local kinds = {
+				task({ kind = "receive", pressAt = T0 + 0.5, stanceFrom = T0 }),
+				task({ kind = "set", pressAt = T0 + 0.5, aim = Vector3.new(0.8, 0.6, 0) }),
+				task({ kind = "set", pressAt = T0 + 0.7, charge = 1, aim = Vector3.new(-0.8, 0.6, 0) }),
+				task({ kind = "attack", jumpAt = T0 + 0.6, pressAt = T0 + 1.0, charge = 1 }),
+				task({ kind = "attack", jumpAt = T0 + 0.6, pressAt = T0 + 1.0, running = true, runFrom = T0 }),
+				task({ kind = "block", jumpAt = T0 + 0.6 }),
+				task({ kind = "dive", diveAt = T0 + 0.3, diveDir = Vector3.new(0, 0, 1) }),
+				task({ kind = "serve", style = "floater", tossAt = T0 + 0.2, pressAt = T0 + 0.8 }),
+				task({ kind = "serve", pressAt = T0 + 0.9 }),
+				task({ kind = "base" }),
+			}
+			-- property: for every old x new task and every switch instant, the fired prefix + the merged schedule is human
+			local cases = 0
+			for _, old in kinds do
+				local op = Autopilot.presses(old, t)
+				for _, new in kinds do
+					local np = Autopilot.presses(new, t)
+					for k = 0, 30 do
+						local now = T0 - 0.2 + k * 0.05
+						for _, landed in { false, true } do
+							local c = Autopilot.cursor()
+							Autopilot.due(op, c, now, landed, landed)
+							local merged = Autopilot.switch(op, c, np, now)
+							local seq: { Autopilot.Press } = {}
+							for i = 1, c.next - 1 do
+								table.insert(seq, op[i])
+							end
+							for _, p in merged do
+								expect.truthy(
+									p.at >= now - 1e-9,
+									"nothing in the merged schedule is before the switch"
+								)
+								table.insert(seq, p)
+							end
+							local probs = Autopilot.problems(seq)
+							expect.equal(
+								#probs,
+								0,
+								`{old.kind} -> {new.kind} at {now}: {table.concat(probs, "; ")}`
+							)
+							cases += 1
+						end
+					end
+				end
+			end
+			expect.equal(cases, 10 * 10 * 31 * 2)
+			-- a block in the air: the RMB release stays untilLanded; a new block's RMB pair is skipped (still held)
+			local blk = Autopilot.presses(task({ kind = "block", jumpAt = T0 + 0.6 }), t)
+			local c = Autopilot.cursor()
+			Autopilot.due(blk, c, T0 + 0.8, false, true)
+			local merged, skipped = Autopilot.switch(blk, c, {}, T0 + 0.8)
+			expect.equal(#merged, 1)
+			expect.equal(merged[1].action, "BumpStance")
+			expect.equal(merged[1].untilLanded, true)
+			expect.equal(skipped, 0)
+			local m2, s2 = Autopilot.switch(
+				blk,
+				c,
+				Autopilot.presses(task({ kind = "block", jumpAt = T0 + 1.0 }), t),
+				T0 + 0.8
+			)
+			expect.equal(s2, 1, "the new block's RMB pair is skipped while the old one is held")
+			local rmbDowns = 0
+			for _, p in m2 do
+				if p.action == "BumpStance" and p.isDown then
+					rmbDowns += 1
+				end
+			end
+			expect.equal(rmbDowns, 0)
+			-- a receive planned with its charge already started: the LMB goes down now, still released at pressAt
+			local rc = Autopilot.presses(
+				task({ kind = "receive", pressAt = T0 + 0.5, charge = 1, stanceFrom = T0 }),
+				t
+			)
+			local late = Autopilot.switch({}, Autopilot.cursor(), rc, T0 + 0.3)
+			local lmbDown, lmbUp = -1, -1
+			for _, p in late do
+				if p.action == "PrimaryHit" then
+					if p.isDown then
+						lmbDown = p.at
+					else
+						lmbUp = p.at
+					end
+				end
+			end
+			expect.near(lmbDown, T0 + 0.3)
+			expect.near(lmbUp, T0 + 0.5)
+			-- a pair whose release is already past is skipped, never made up late
+			local dv = Autopilot.presses(task({ kind = "dive", diveAt = T0 }), t)
+			local _, sk = Autopilot.switch({}, Autopilot.cursor(), dv, T0 + 0.5)
+			expect.equal(sk, 1)
+			-- the old schedule's downs not yet fired are dropped (no stray press after the switch)
+			local c2 = Autopilot.cursor()
+			Autopilot.due(rc, c2, T0 - 0.5, true, false)
+			local m3 = Autopilot.switch(rc, c2, {}, T0 - 0.5)
+			expect.equal(#m3, 0)
+		end
+	)
+
+	test(
+		"T-117 slice 2: the serve's hit stage (after the toss) is one LMB tap on pressAt through the real input path",
+		function()
+			local hit = Autopilot.presses(task({ kind = "serve", pressAt = T0 + 0.8 }), tm())
+			expect.equal(#hit, 2)
+			expect.equal(#Autopilot.problems(hit), 0)
+			for _, fps in RATES do
+				Sim.setFps(fps)
+				local fr = run(hit, { ownToss = { from = 0, to = frameOf(T0 + 0.8) + fps } })
+				expect.equal(count(fr, "TossFloater"), 0, `no second toss {fps}`)
+				expect.equal(Sim.frames(fr, "TryServe")[1], frameOf(T0 + 0.8), `hit frame {fps}`)
+			end
+			Sim.setFps(60)
+		end
+	)
+
+	test(
+		"T-117 slice 2: lookAt (a receive faces the ball until one tap before its release) + airSince for untilLanded",
+		function()
+			local rk = task({ kind = "receive", pressAt = T0 + 0.5, aim = Vector3.new(0, 0.6, 0.8) })
+			for k = -3, 3 do
+				local now = T0 + 0.5 - Autopilot.TAP + k / 60
+				local want = if k >= 0 then Vector3.new(0, 0.6, 0.8) else Vector3.new(1, 0, 0)
+				expect.vecNear(Autopilot.lookAt(rk, now), want, 1e-6, `receive look at frame {k}`)
+			end
+			local sk = task({ kind = "set", pressAt = T0 + 0.5, aim = Vector3.new(0.8, 0.6, 0) })
+			expect.vecNear(
+				Autopilot.lookAt(sk, T0),
+				Vector3.new(0.8, 0.6, 0),
+				1e-6,
+				"a set looks along its aim all along"
+			)
+			-- airSince: a block's RMB release (untilLanded at jumpAt)
+			local rel: Autopilot.Press =
+				{ at = T0 + 0.6, action = "BumpStance", isDown = false, untilLanded = true }
+			expect.equal(
+				Autopilot.airSince(true, false, rel, T0),
+				false,
+				"an older jump doesn't count before the take-off"
+			)
+			expect.equal(Autopilot.airSince(false, true, rel, T0 + 0.7), true, "airborne")
+			expect.equal(Autopilot.airSince(true, false, rel, T0 + 1.2), true, "kept until the release fires")
+			expect.equal(Autopilot.airSince(false, false, rel, T0 + 0.7), false, "no take-off yet: waits")
+			expect.equal(
+				Autopilot.airSince(false, false, rel, T0 + 0.6 + Autopilot.LAND_TIMEOUT + 0.01),
+				true,
+				"a take-off that never came releases after LAND_TIMEOUT"
+			)
+			expect.equal(Autopilot.airSince(true, false, nil, T0), true, "no untilLanded pending: unchanged")
+			-- the client loop: a block whose jump is refused still lets go of RMB (no key stays down)
+			local blk = Autopilot.presses(task({ kind = "block", jumpAt = T0 + 0.6 }), tm())
+			local c = Autopilot.cursor()
+			local air, released = false, false
+			for f = 0, math.ceil((T0 + 0.6 + Autopilot.LAND_TIMEOUT + 0.5) * 60) do
+				local now = f / 60
+				air = Autopilot.airSince(air, false, blk[c.next], now)
+				for _, p in Autopilot.due(blk, c, now, true, air) do
+					if p.action == "BumpStance" and not p.isDown then
+						released = true
+					end
+				end
+			end
+			expect.equal(released, true)
 		end
 	)
 end

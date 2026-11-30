@@ -24,7 +24,9 @@
 --   serve    floater: PrimaryHit tap at tossAt (the toss), PrimaryHit tap at pressAt (the hit). jump: BumpStance tap at
 --            tossAt (the jump toss), Jump held for jumpCharge to jumpAt, PrimaryHit held for the charge to pressAt
 --   base / free / other: no keys, only the move toward the goal
--- Not here (later slices, they need the client): the harness look (aim / set direction), Stillpoint, the feint.
+--   serve (hit stage: no tossAt, a pressAt) PrimaryHit tap at pressAt (the floater hit on the tossed ball)
+-- The look (aim / set direction) is Autopilot.look; the client sets it as the harness look (CameraLook) each frame.
+-- Not here: Stillpoint, the feint.
 
 local BotDriver = require("./BotDriver")
 local BotBrain = require("./BotBrain")
@@ -66,7 +68,7 @@ function Autopilot.holdFor(charge: number?, chargeTime: number): number
 	return math.max(math.clamp(charge or 0, 0, 1) * chargeTime, Autopilot.TAP)
 end
 
-type Task = BotBrain.Task
+export type Task = BotBrain.Task
 
 local function add(out: { Press }, at: number, action: string, isDown: boolean, untilLanded: boolean?)
 	table.insert(out, { at = at, action = action, isDown = isDown, untilLanded = untilLanded })
@@ -122,6 +124,10 @@ function Autopilot.presses(task: Task, tm: Timing): { Press }
 	elseif kind == "dive" and task.diveAt then
 		add(out, task.diveAt, "Dive", true)
 		add(out, task.diveAt + Autopilot.TAP, "Dive", false)
+	elseif kind == "serve" and not task.tossAt and pressAt then
+		-- the serve's second stage (T-117 slice 2): the toss is done, the hit is planned on the tossed ball (floater)
+		add(out, pressAt, "PrimaryHit", true)
+		add(out, pressAt + Autopilot.TAP, "PrimaryHit", false)
 	elseif kind == "serve" and task.tossAt then
 		if task.style == "jump" then
 			add(out, task.tossAt, "BumpStance", true)
@@ -163,9 +169,236 @@ function Autopilot.setBack(task: Task): boolean
 	if not aim then
 		return false
 	end
-	local to = Vector3.new(aim.X - task.goal.X, 0, aim.Z - task.goal.Z)
 	local f = Vector3.new(task.facing.X, 0, task.facing.Z)
-	return to:Dot(f) < 0
+	return Vector3.new(aim.X, 0, aim.Z):Dot(f) < 0
+end
+
+-- The harness look for the task (the look the game reads for the character's aim / facing while locked, T-117 item 2):
+-- a set aims along `aim`, and a back set presses R, which mirrors the look's horizontal part, so its look is the
+-- mirrored aim; a receive / attack / serve aims along `aim` when it has one; everything else looks along the facing.
+function Autopilot.look(task: Task): Vector3
+	local aim = task.aim
+	if aim and aim.Magnitude > 1e-6 then
+		local a = aim.Unit
+		if task.kind == "set" and Autopilot.setBack(task) then
+			return Vector3.new(-a.X, a.Y, -a.Z)
+		end
+		return a
+	end
+	local f = Vector3.new(task.facing.X, 0, task.facing.Z)
+	return if f.Magnitude > 1e-6 then f.Unit else Vector3.new(0, 0, -1)
+end
+
+-- The harness look at game time `now`: a receive faces along `facing` (its box is in front of the body) and turns to
+-- the aim one tap before the release (the release reads the look); every other kind looks along Autopilot.look.
+function Autopilot.lookAt(task: Task, now: number): Vector3
+	if task.kind == "receive" and task.pressAt and now < task.pressAt - Autopilot.TAP - 1e-9 then
+		local f = Vector3.new(task.facing.X, 0, task.facing.Z)
+		if f.Magnitude > 1e-6 then
+			return f.Unit
+		end
+	end
+	return Autopilot.look(task)
+end
+
+-- How long a release flagged untilLanded waits for a take-off that never came (a refused or missed jump) before it
+-- counts as landed: a harness bound (no key stays down forever), not a gameplay number.
+Autopilot.LAND_TIMEOUT = 2
+
+-- The `airSince` flag for Autopilot.due, updated on each client frame: true once the body is airborne; back to false
+-- while grounded before the next untilLanded release's instant (an older jump doesn't count for this block); true
+-- LAND_TIMEOUT after that instant even if the body never left the ground.
+function Autopilot.airSince(prev: boolean, airborne: boolean, nextPress: Press?, now: number): boolean
+	if airborne then
+		return true
+	end
+	if nextPress and nextPress.untilLanded then
+		if now < nextPress.at - 1e-9 then
+			return false
+		end
+		if now > nextPress.at + Autopilot.LAND_TIMEOUT then
+			return true
+		end
+	end
+	return prev
+end
+
+-- A look as the camera's (yaw, pitch) in degrees (CameraMath.lookVector's inverse), pitch clamped to +-maxPitch.
+function Autopilot.angles(look: Vector3, maxPitch: number): (number, number)
+	local u = if look.Magnitude > 1e-6 then look.Unit else Vector3.new(0, 0, -1)
+	local yaw = math.deg(math.atan2(-u.X, -u.Z))
+	local pitch = math.deg(math.asin(math.clamp(u.Y, -1, 1)))
+	return yaw, math.clamp(pitch, -maxPitch, maxPitch)
+end
+
+-- The task fields the client's schedule reads (the wire form; aimCommit / blockCross / ... stay on the server).
+local WIRE_VECTORS = { "goal", "facing", "aim", "diveDir" }
+local WIRE_NUMBERS =
+	{ "goalAt", "pressAt", "charge", "stanceFrom", "jumpAt", "jumpCharge", "runFrom", "diveAt", "tossAt" }
+local WIRE_KINDS: { [string]: boolean } = {
+	base = true,
+	receive = true,
+	set = true,
+	attack = true,
+	block = true,
+	dive = true,
+	serve = true,
+	free = true,
+	backup = true,
+	predive = true,
+}
+
+-- The task as the debug remote sends it (only the wire fields).
+function Autopilot.encode(task: Task): { [string]: any }
+	local out: { [string]: any } = { kind = task.kind }
+	for _, k in WIRE_VECTORS do
+		out[k] = (task :: any)[k]
+	end
+	for _, k in WIRE_NUMBERS do
+		out[k] = (task :: any)[k]
+	end
+	out.running = task.running
+	out.style = task.style
+	return out
+end
+
+local function finite(x: unknown): boolean
+	return type(x) == "number" and x == x and x ~= math.huge and x ~= -math.huge
+end
+
+local function finiteVector(v: unknown): boolean
+	if typeof(v) ~= "Vector3" then
+		return false
+	end
+	local u = v :: Vector3
+	return finite(u.X) and finite(u.Y) and finite(u.Z)
+end
+
+-- The client's check of a wire task (the remote is server -> client and Studio-only, but a payload is still never
+-- trusted): kind known, goal / facing / goalAt present, every field of the right type and finite, charges in 0..1.
+-- Returns the task, or nil and the reason.
+function Autopilot.decode(payload: unknown): (Task?, string?)
+	if type(payload) ~= "table" then
+		return nil, "not a table"
+	end
+	local p = payload :: { [string]: unknown }
+	local kind = p.kind
+	if type(kind) ~= "string" or not WIRE_KINDS[kind] then
+		return nil, "kind"
+	end
+	local out: { [string]: any } = { kind = kind }
+	for _, k in WIRE_VECTORS do
+		local v = p[k]
+		if v ~= nil and not finiteVector(v) then
+			return nil, k
+		end
+		out[k] = v
+	end
+	for _, k in WIRE_NUMBERS do
+		local v = p[k]
+		if v ~= nil and not finite(v) then
+			return nil, k
+		end
+		out[k] = v
+	end
+	if out.goal == nil or out.facing == nil or out.goalAt == nil then
+		return nil, "missing goal / facing / goalAt"
+	end
+	for _, k in { "charge", "jumpCharge" } do
+		if out[k] ~= nil then
+			out[k] = math.clamp(out[k], 0, 1)
+		end
+	end
+	if p.running ~= nil and type(p.running) ~= "boolean" then
+		return nil, "running"
+	end
+	out.running = p.running
+	if p.style ~= nil and p.style ~= "floater" and p.style ~= "jump" then
+		return nil, "style"
+	end
+	out.style = p.style
+	return out :: any, nil
+end
+
+local function sortStable(out: { Press })
+	for i, p in out do
+		(p :: any)._i = i
+	end
+	table.sort(out, function(a, b)
+		if a.at ~= b.at then
+			return a.at < b.at
+		end
+		return (a :: any)._i < (b :: any)._i
+	end)
+	for _, p in out do
+		(p :: any)._i = nil
+	end
+end
+
+-- A new task replaces the schedule (T-117 part 2 slice 2: the server sends the human's task on every replan). The new
+-- schedule starts at `now` with a fresh cursor; the old one leaves only what a person would still be doing:
+--   * every key the old schedule pressed (cursor `c`) and hasn't released keeps its release (same instant, same
+--     untilLanded): nobody lets go of a key mid-move because the plan changed;
+--   * a new down + up pair whose release is already past is skipped (a missed press is not made up late); one whose
+--     down is past but release isn't starts now (a later start = a shorter charge, at least a tap);
+--   * a new pair on a key still held from the old schedule (released after the new down, or untilLanded) is skipped:
+--     the person is still busy with that key.
+-- Returns the merged schedule (sorted, fresh press tables) and how many new pairs were skipped.
+function Autopilot.switch(old: { Press }, c: Cursor, new: { Press }, now: number): ({ Press }, number)
+	local held: { [string]: boolean } = {}
+	for i = 1, math.min(c.next - 1, #old) do
+		local p = old[i]
+		held[p.action] = p.isDown
+	end
+	local out: { Press } = {}
+	local carried: { [string]: Press } = {}
+	for i = c.next, #old do
+		local p = old[i]
+		if not p.isDown and held[p.action] then
+			local q = table.clone(p)
+			q.at = math.max(q.at, now) -- an untilLanded release still waiting may be past its instant
+			table.insert(out, q)
+			carried[p.action] = q
+			held[p.action] = false
+		end
+	end
+	-- pair each new down with the next up of the same action (presses() writes them in pairs)
+	local skipped = 0
+	local openDown: { [string]: Press } = {}
+	local pairs_: { { down: Press, up: Press } } = {}
+	for _, p in new do
+		if p.isDown then
+			openDown[p.action] = p
+		else
+			local d = openDown[p.action]
+			if d then
+				table.insert(pairs_, { down = d, up = p })
+				openDown[p.action] = nil
+			end
+		end
+	end
+	for _, pr in pairs_ do
+		local down, up = table.clone(pr.down), table.clone(pr.up)
+		local busy = carried[down.action]
+		local missed = if up.untilLanded
+			then down.at < now - 1e-9 -- a block's hold whose take-off is gone: never pressed on the ground
+			else up.at < now - 1e-9
+		local stillHeld = busy ~= nil and (busy.untilLanded or busy.at >= math.max(down.at, now) - 1e-9)
+		if missed or stillHeld then
+			skipped += 1
+		else
+			if down.at < now then
+				down.at = now
+				if not up.untilLanded then
+					up.at = math.max(up.at, now + Autopilot.TAP)
+				end
+			end
+			table.insert(out, down)
+			table.insert(out, up)
+		end
+	end
+	sortStable(out)
+	return out, skipped
 end
 
 -- The schedule's human-timing problems (empty = fine): a press before its own down, a hold shorter than a tap, an
