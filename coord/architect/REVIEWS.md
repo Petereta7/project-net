@@ -39,7 +39,7 @@
   `limitFor` reads `track.traj` past an un-advanced net hit as if the ball flew through the net: conservative (shorter delay), fine.
   **Next spot-check: ActionController**, then CharacterController (new flush path).
 
-### R-145 — minor (R-141 follow-up, scheduled run 9:20 AM PST Nov 30; class A time base, same instant read two ways) — the feint's blocker clearance still reads `airborne` from the server sample, while BlockResolve reads the stamped flag
+### R-145 — ✅ FIXED IN CODE @ 58c820a, accepted 10:07 AM PST Nov 30 (feint blockerTops reads airborne through stampedFlag; +8 rows). — minor (R-141 follow-up, scheduled run 9:20 AM PST Nov 30; class A time base, same instant read two ways) — the feint's blocker clearance still reads `airborne` from the server sample, while BlockResolve reads the stamped flag
 - **Where:** `TouchService.blockerTops` (f7be84f, :757–775) passes `airborne = s.airborne` (the server's history sample at `t`).
   `historyBlockers.airborneAt` (:801–804) reads `stampedFlag(other, t, "airborne", s.airborne)`. For a human, `stampedFlag` takes the
   RootReport's flag at `t` (false → false; true → the server's flag within ± Net.MaxRewind). The server's sample lags take-off and
