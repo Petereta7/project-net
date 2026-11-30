@@ -26,6 +26,7 @@ If you think one is wrong, say so in your own outbox.
 | `coord/coder/RUN_RESULTS.md` | Coder | Output of those commands |
 | `coord/HUMAN.md` | anyone (append only) | Things only the human can do; human feel-test notes |
 | `coord/STOP` | Human | If this file exists, both loops exit immediately |
+| `coord/hosts/<lane>` (`A`, `B`, `C`) | Human (written for him by the launcher, or by the Architect when he asks in chat) | Which computer runs that lane (its `COMPUTERNAME`). A loop on any other computer saves its WIP to `wip/<lane>-<computer>` and exits (T-121) |
 
 ## IDs and formats
 

@@ -45,8 +45,8 @@
 > **🔴 ALL THREE CODERS NOW (8:35 PM PST Nov 29, human: "put every agent on this now i want this done asap"): T-118 owner menu + spectators + chat-safe keys (GDD §2b).** **The human is restarting all three windows now to start T-118 immediately.** On restart, if your clone has uncommitted work from the item you were on, run `git stash push -u -m "<item> WIP (T-118 interrupt)"` first (never mix it into T-118), release that claim in CLAIMS.md, and note the stash name in STATUS; `git stash pop` it when you resume that item. Then claim your T-118 part: **C → part C (OwnerGate + server gating + ChatGate, FIRST: the others build on it), B → part B (Spectator role on the server), A → part A (the Owner menu + key removal + chat-safe input + spectator camera).** The contract below lets all three start at once. Resume R-108 (C), R-109 (B) and T-117 part 2's autopilot (A) after T-118 is accepted. T-117 part 2's **parked mode is replaced by T-118's Spectator role** (B builds it). This overrides the 9:44 PM Nov 28 "no menus" rule for this one menu only.
 > **Coder A, on your next start (9:45 PM PST Nov 29):** the human may have closed your window and run `git stash push -m "R-114 WIP (publish)"` + `git pull` in your clone to get T-118 into Studio. If `git stash list` shows that entry, `git stash pop` it first (resolve any conflict in favour of main's T-118 code plus your R-114 change), then continue R-114.
 > **MOVING B AND C TO THE HUMAN'S PC (9:08 PM PST Nov 29):** the human is setting up his desktop PC (on 24/7) to run Coders B and C, so the laptop keeps only A + Studio. **B and C: as soon as your T-118 part is committed, before anything else,** turn your interrupted stash into a patch file so either machine can resume it: `git stash show -p --include-untracked "stash^{/T-118 interrupt}" > coord/coder/wip/<lane>-<item>.patch` (e.g. `b-R-109.patch`, `c-R-113.patch`), commit it (`wip: <item> patch for the move (Coder <lane>)`), push, then `git stash drop` that entry. To resume an item: `git apply --3way coord/coder/wip/<file>`, then delete the patch file in your first commit of that item. Never run the same lane on both machines at once (the human closes the laptop window first).
-> **🔴 NEW FIRST (11:35 PM PST Nov 29, human-confirmed): R-117 (B) twitching bot from the live game, then T-120 (C server + tools, A button) live-match recording + frame-by-frame analysis.** B: R-117 right after the R-109 unit you're in. C: T-120 part C before T-119. A: T-120 part A (small) before R-114's re-run; finish R-114 first if it's nearly done.
-> **MOVE (11:35 PM): the human is moving B and C to his desktop PC now.** If you start on the PC and `git branch -r` shows `origin/wip/b-laptop` (B) or `origin/wip/c-laptop` (C): `git diff main...origin/wip/<lane>-laptop | git apply --3way`, continue your item, and say so in STATUS (the human pushed your laptop WIP there). Never push to those branches; leave deleting them to the human.
+> **🔴 NEW FIRST (11:35 PM PST Nov 29, human-confirmed): R-117 (B) twitching bot from the live game, then T-120 (C server + tools, A button) live-match recording + frame-by-frame analysis.** B: R-117 right after the R-109 unit you're in. **C: T-121 (move a lane between computers, small, the human needs it tomorrow) FIRST, then T-120 part C, then T-119.** A: T-120 part A (small) before R-114's re-run; finish R-114 first if it's nearly done.
+> **MOVE (11:40 PM): the human is moving all three coders to his desktop PC now** (A too while he's home). If you start on the PC and `git branch -r` shows `origin/wip/a-laptop` (A), `origin/wip/b-laptop` (B) or `origin/wip/c-laptop` (C): `git diff main...origin/wip/<lane>-laptop | git apply --3way`, continue your item, and say so in STATUS (the human pushed your laptop WIP there). Never push to those branches; leave deleting them to the human.
 > **CURRENT ORDER (overrides file order, updated 2026-11-25 10:00 PM PST — human: "leave the animations for later, next I want you to work on the ability"):**
 > **T-077 DONE + ACCEPTED (10:10 PM).** **Both coders, Stillpoint:** **T-067 ✅ ACCEPTED → T-068 Stillpoint map + click (incl. dummies)** — Coder A builds both (Coder B
 > isn't running); if Coder B starts, B takes T-068's pure parts (`TouchMath.buildSpikeTo`, `StillpointMath` coverage grid + tests) while A does
@@ -4355,4 +4355,25 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   {by, t, frame, note} and flags the index. A toast "Marked — the next report starts here". Rows + the payload table.
 - **Human action (HUMAN.md):** add DataStore read permission for the **test spike** universe to the existing API key, and add the repo
   variable `ROBLOX_LIVE_UNIVERSE_ID`.
+
+### T-121 — Switch a coder between the PC and the laptop remotely (human 11:38 PM PST Nov 29)
+- **Status:** OPEN — lane [C], FIRST for C (small; the human needs it when he leaves tomorrow).
+- **Human:** "when im only on my computer i want to run all three but when i leave and take my laptop ill only run b and c then use my laptop
+  for A when im at my location we need to find a way to remote cancel the A bot so i can run it on my laptop too". The PC stays on 24/7.
+- **Rule (PROTOCOL, file `coord/hosts/<lane>`):** one line, the `COMPUTERNAME` that runs that lane (+ a time). Missing file = any computer.
+- **What:**
+  1. **Launchers** (`tools/start.ps1` for A, `tools/start-b.ps1` / C): on start, write `coord/hosts/<lane>` = this `$env:COMPUTERNAME`, commit
+     `human: Coder <lane> now runs on <name>` and push (pull --rebase + retry; commit-guard exempt: coord only). Then, if
+     `origin/wip/<lane>-*` from another computer exists and the clone is clean, apply it (`git diff main...origin/wip/<lane>-<other> | git
+     apply --3way`), print what it applied, and leave the branch for the human to delete. Then start the loop as today.
+  2. **Loop** (`tools/coder-loop.ps1`): a watcher every 60 s (also at each iteration start) runs `git fetch` and reads
+     `origin/main:coord/hosts/<lane>`. If it names **another** computer: stop the running claude process, commit everything uncommitted
+     (code + coord) to branch `wip/<lane>-<this computer>` (force-free: a new branch each time, `-<yyyymmdd-hhmm>` suffix if one exists),
+     push it, switch back to a clean main, release the lane's claim in CLAIMS.md with a line "(moved to <other>; WIP on wip/…)", push, print
+     "Coder <lane> moved to <other>. This window can be closed." and exit. Rojo / Studio are left alone.
+  3. **Remote switch without a launcher:** the human can tell the Architect in chat ("move A to the laptop") and the Architect writes the host
+     file; or from a phone, edit `coord/hosts/A` on github.com. Both work because the loop reads origin, not the local file.
+  4. **Rows (Lune, pure parts):** host parse (missing / same / other / garbage → treated as "any"), the wip branch name picker, the claim-release
+     line, the apply-only-when-clean rule. **Live check (on the human's machines, owed):** start A on the PC, then on the laptop: the PC's A
+     exits within 2 min with its WIP on a branch, the laptop's A applies it. Report in STATUS + HUMAN.md how to use it.
 

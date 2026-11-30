@@ -3,13 +3,14 @@
 - **Last reviewed commit:** 96800ed (scheduled run 10:07 PM PST Nov 29; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
-- **Next task ID:** T-121
+- **Next task ID:** T-122
 - **Next review ID:** R-118
 - **Next answer ID:** A-099
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 11:40 PM LIVE: human runs all three on the PC while home; when away, PC runs B + C and the laptop runs A → **T-121 (C, first)** host files `coord/hosts/<lane>` + launcher/loop handover via wip branches (PROTOCOL row added). He can ask me in chat to switch A: I write `coord/hosts/A` = the target COMPUTERNAME (ask him for the names once).
 - 11:35 PM LIVE: human played live with a friend: a bot twitched in place → **R-117 major (B, after R-109)**. Asked to record every live match + frame-by-frame analysis → confirmed **T-120** (C server/tools/workflow, A Bug! button; HUMAN.md: key DataStore read perm + ROBLOX_LIVE_UNIVERSE_ID). He's moving **B and C to his desktop PC now** (laptop WIP pushed to wip/b-laptop, wip/c-laptop; TASKS tells them to apply). Coders silent since 9:42 PM (likely usage limit).
 - 10:07 PM PST Nov 29 scheduled run: reviewed 0db003c..96800ed. Coordination only, no `src/` / `tests/` change: B turned its R-109 stash into
   `coord/coder/wip/b-R-109.patch` (572 lines; `git apply --check --3way` on 96800ed applies cleanly here), cleaned STATUS conflict markers
