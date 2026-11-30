@@ -575,7 +575,9 @@ local function attackAt(
 	return nil
 end
 
-function BotBrain.planAttack(
+-- planAttack's scan (local, so BotBrain.attackKind's canonical grid is this code, not whatever BotBrain.planAttack is:
+-- the R-075 guard shifts the hitter's planner through that entry, and the visible kind must not move with it).
+local function scanAttack(
 	b: BotView,
 	traj: Trajectory.Trajectory,
 	now: number,
@@ -599,6 +601,21 @@ function BotBrain.planAttack(
 		tc += step
 	end
 	return nil
+end
+
+function BotBrain.planAttack(
+	b: BotView,
+	traj: Trajectory.Trajectory,
+	now: number,
+	untilT: number,
+	facing: Vector3,
+	running: boolean,
+	serve: boolean,
+	margin: number?, -- serve: studs the take-off stays behind the baseline (default 0.3)
+	phase: number?, -- T-090 part 7: offset of the tc grid (s, MatchSim's half-step robustness row; nil = 0)
+	fullSpike: boolean? -- A-077 item 1: a running attack meets the ball only with a full spike charge (as Bot.RunFullSpike 1)
+): AttackPlan?
+	return scanAttack(b, traj, now, untilT, facing, running, serve, margin, phase, fullSpike)
 end
 
 -- A-088 item 2: the planAttack tc-grid offset of one attack plan. With Bot.AttackGridRandom, one draw from `r` (the
@@ -653,7 +670,74 @@ end
 -- T-104 part 1: a hitter's attack plan: the standing one and (Bot.RunAttack) the running one. A human hitter runs in
 -- whenever there's room, time and stamina, so the running one wins ties, but (A-077 item 1) only when it is not a
 -- weaker spike (runBeatsStand). With Bot.RunRetryFull, a running plan that loses that way is searched once more with a
--- full spike charge (the later contact on the same set), which can still win.
+-- full spike charge (the later contact on the same set), which can still win. Returns the plan and whether it is the
+-- full-charge retry.
+-- `scan` = the scan it plans with (BotBrain.planAttack for the hitter's own grid, scanAttack for the canonical one).
+type Scan = (
+	BotView,
+	Trajectory.Trajectory,
+	number,
+	number,
+	Vector3,
+	boolean,
+	boolean,
+	number?,
+	number?,
+	boolean?
+) -> AttackPlan?
+local function chooseAttack(
+	scan: Scan,
+	b: BotView,
+	traj: Trajectory.Trajectory,
+	now: number,
+	untilT: number,
+	facing: Vector3,
+	phase: number?
+): (AttackPlan?, boolean)
+	local stand = scan(b, traj, now, untilT, facing, false, false, nil, phase)
+	if Tune.get("Bot.RunAttack") < 0.5 then
+		return stand, false
+	end
+	local run = scan(b, traj, now, untilT, facing, true, false, nil, phase)
+	if run == nil then
+		return stand, false
+	elseif stand == nil then
+		return run, false
+	end
+	if BotBrain.runBeatsStand(traj, run, stand) then
+		return run, false
+	end
+	if Tune.get("Bot.RunRetryFull") >= 0.5 and BotBrain.attackQuality(run) < 1 then
+		local full = scan(b, traj, now, untilT, facing, true, false, nil, phase, true)
+		if full and BotBrain.runBeatsStand(traj, full, stand) then
+			return full, true
+		end
+	end
+	return stand, false
+end
+
+-- R-109: the hitter's run / stand choice as the defence can see it: chooseAttack on the canonical tc grid (offset 0)
+-- from the hitter's visible view (position, stamina, airborne) and the set. Nothing hidden goes in (no plan-grid offset,
+-- no drawn charge), so the hitter (planAttackChoice) and the reader (readContact) get the same answer from the same
+-- inputs. Returns ("run" | "stand" | nil = no plan on the canonical grid, the full-charge retry flag, that plan).
+function BotBrain.attackKind(
+	b: BotView,
+	traj: Trajectory.Trajectory,
+	now: number,
+	untilT: number,
+	facing: Vector3
+): (string?, boolean, AttackPlan?)
+	local plan, full = chooseAttack(scanAttack, b, traj, now, untilT, facing, nil)
+	if plan == nil then
+		return nil, false, nil
+	end
+	return if plan.running then "run" else "stand", full, plan
+end
+
+-- The hitter's attack plan at its own tc-grid offset `phase`. R-109 (Bot.RunKindVisible 1): the kind comes from
+-- BotBrain.attackKind (the canonical grid), and only the contact time within that kind follows the offset, so a hidden
+-- offset never flips run / stand (it did in 52 of 150 hand-made sets). A kind with no plan at this offset (or no plan on
+-- the canonical grid) falls back to the choice at the offset. RunKindVisible 0 = the choice at the offset (as before).
 function BotBrain.planAttackChoice(
 	b: BotView,
 	traj: Trajectory.Trajectory,
@@ -662,26 +746,28 @@ function BotBrain.planAttackChoice(
 	facing: Vector3,
 	phase: number?
 ): AttackPlan?
-	local stand = BotBrain.planAttack(b, traj, now, untilT, facing, false, false, nil, phase)
-	if Tune.get("Bot.RunAttack") < 0.5 then
-		return stand
+	if Tune.get("Bot.RunKindVisible") < 0.5 or Tune.get("Bot.RunAttack") < 0.5 then
+		return (chooseAttack(BotBrain.planAttack, b, traj, now, untilT, facing, phase))
 	end
-	local run = BotBrain.planAttack(b, traj, now, untilT, facing, true, false, nil, phase)
-	if run == nil then
-		return stand
-	elseif stand == nil then
-		return run
-	end
-	if BotBrain.runBeatsStand(traj, run, stand) then
-		return run
-	end
-	if Tune.get("Bot.RunRetryFull") >= 0.5 and BotBrain.attackQuality(run) < 1 then
-		local full = BotBrain.planAttack(b, traj, now, untilT, facing, true, false, nil, phase, true)
-		if full and BotBrain.runBeatsStand(traj, full, stand) then
-			return full
+	local kind, full = BotBrain.attackKind(b, traj, now, untilT, facing)
+	if kind ~= nil then
+		local plan = BotBrain.planAttack(
+			b,
+			traj,
+			now,
+			untilT,
+			facing,
+			kind == "run",
+			false,
+			nil,
+			phase,
+			if full then true else nil
+		)
+		if plan then
+			return plan
 		end
 	end
-	return stand
+	return (chooseAttack(BotBrain.planAttack, b, traj, now, untilT, facing, phase))
 end
 
 -- A random spike target inside the opponent's court (X sign `targetSide`).
@@ -1629,13 +1715,37 @@ BotBrain.READ_STEP = 1 / 60 -- R-075: the read's own contact-time scan (from `no
 -- running contact after a weak first one needs the ball higher later, and on 3390 sampled sets (descending and
 -- rising) it never changed a read. Gate 0 = the earliest of the two (T-104 part 1). Only the hitter's position goes
 -- in (the R-075 invariance row still holds).
-function BotBrain.readContact(
+-- R-109 (Bot.RunKindVisible 1): the run / stand pick is the hitter's own (BotBrain.attackKind: its choice on the
+-- canonical grid from its visible view), not the gate on the read's two contacts. The read's contact of that kind is
+-- used; when its scan found only the other kind, the canonical plan's contact. No contact in the scan = no read (as
+-- before). The scan is split from the pick (readScan / readPick) so predictedAttack can skip attackKind for an
+-- opponent whose earliest possible read can't beat the best read so far.
+type ReadScan = {
+	tRun: number?,
+	pRun: Vector3?,
+	tStand: number?,
+	pStand: Vector3?,
+	powRun: number,
+	powStand: number,
+}
+
+local function kindVisible(): boolean
+	return Tune.get("Bot.ReadRun") >= 0.5
+		and Tune.get("Bot.ReadRunGate") >= 0.5
+		and Tune.get("Bot.RunKindVisible") >= 0.5
+		and Tune.get("Bot.RunAttack") >= 0.5
+end
+
+-- The read's scan: the first running and the first standing contact. `both` = scan on until both are found (R-109);
+-- otherwise stop as R-093 does (the first contact without the gate; the first standing one with it).
+local function readScan(
 	traj: Trajectory.Trajectory,
 	o: BotView,
 	now: number,
 	untilT: number,
-	facing: Vector3
-): (number?, Vector3?, number?, string?)
+	facing: Vector3,
+	both: boolean
+): ReadScan
 	local s = Config.Spike
 	local charge = Config.Bot.ReadCharge
 	local chargeLead = charge * Tune.get("Jump.ChargeTime")
@@ -1653,9 +1763,7 @@ function BotBrain.readContact(
 	local function power(airTau: number): number
 		return TouchMath.spikeSpeed(TouchMath.spikeCharge(airTau)) / Tune.get("Spike.MaxSpeed")
 	end
-	-- the first running contact and the first standing one
-	local tRun: number?, pRun: Vector3? = nil, nil
-	local tStand: number?, pStand: Vector3? = nil, nil
+	local r: ReadScan = { powRun = power(tauR), powStand = power(tau) }
 	local k = 1
 	while true do
 		local t = now + BotLimits.reaction() + k * BotBrain.READ_STEP
@@ -1667,7 +1775,7 @@ function BotBrain.readContact(
 		local inCourt = root.X * o.side >= BotBrain.NET_CLEAR
 			and math.abs(root.X) <= Court.halfLength()
 			and math.abs(root.Z) <= Court.halfWidth() + 4
-		if inCourt and runRead and tRun == nil and ball.Y <= handR + Config.Bot.ReadBand then
+		if inCourt and runRead and r.tRun == nil and ball.Y <= handR + Config.Bot.ReadBand then
 			local takeoff = root - offR
 			local jumpAt = t - tauR
 			if
@@ -1676,38 +1784,92 @@ function BotBrain.readContact(
 				and jumpAt - math.max(chargeLead, BotBrain.RUNUP) >= now + BotLimits.reaction()
 				and reach(o, takeoff - runup, now, jumpAt - BotBrain.RUNUP)
 			then
-				if not gate then
-					return t, ball, power(tauR), "run"
+				r.tRun, r.pRun = t, ball
+				if not gate and not both then
+					break -- T-104 part 1: the earliest of the two
 				end
-				tRun, pRun = t, ball
 			end
 		end
 		if
-			tStand == nil
+			r.tStand == nil
 			and inCourt
 			and ball.Y <= hand + Config.Bot.ReadBand
 			and t - lead >= now + BotLimits.reaction()
 			and reach(o, root, now, t - lead)
 		then
-			if tRun == nil then
-				return t, ball, power(tau), "stand"
+			r.tStand, r.pStand = t, ball
+			if not both then
+				break -- R-093: a standing contact first is read standing; after the running one, the gate decides
 			end
-			tStand, pStand = t, ball
-			break -- (only reached after the running contact)
+		end
+		if both and r.tRun ~= nil and r.tStand ~= nil then
+			break
 		end
 		k += 1
 	end
-	if tRun == nil or pRun == nil then
+	return r
+end
+
+-- The earliest tc readPick can return for scan `r` under R-109's pick: nil = no read; -inf = maybe the canonical
+-- plan's contact (only one kind in the scan), so it has no bound.
+local function readBound(r: ReadScan): number?
+	if r.tRun and r.tStand then
+		return math.min(r.tRun, r.tStand)
+	elseif r.tRun or r.tStand then
+		return -math.huge
+	end
+	return nil
+end
+
+-- The read from scan `r`: (tc, contact, speedPower, kind) or nil. `visible` = R-109's pick (Bot.RunKindVisible).
+local function readPick(
+	r: ReadScan,
+	traj: Trajectory.Trajectory,
+	o: BotView,
+	now: number,
+	untilT: number,
+	facing: Vector3,
+	visible: boolean
+): (number?, Vector3?, number?, string?)
+	local tRun, pRun, tStand, pStand = r.tRun, r.pRun, r.tStand, r.pStand
+	if visible and (tRun or tStand) then
+		local seen, _, canon = BotBrain.attackKind(o, traj, now, untilT, facing)
+		if seen == "run" and tRun and pRun then
+			return tRun, pRun, r.powRun, "run"
+		elseif seen == "stand" and tStand and pStand then
+			return tStand, pStand, r.powStand, "stand"
+		elseif seen and canon then
+			-- the scan has only the other kind's contact: the canonical plan's (visible inputs only)
+			return canon.tc, Trajectory.positionAt(traj, canon.tc), BotBrain.attackQuality(canon), seen
+		end
+		-- (no canonical plan: R-093's pick below)
+	end
+	if tStand and pStand and (tRun == nil or tStand < tRun) then
+		return tStand, pStand, r.powStand, "stand"
+	elseif tRun == nil or pRun == nil then
 		return nil, nil, nil, nil
 	elseif tStand == nil or pStand == nil then
-		return tRun, pRun, power(tauR), "run"
+		return tRun, pRun, r.powRun, "run"
+	elseif Tune.get("Bot.ReadRunGate") < 0.5 then
+		return tRun, pRun, r.powRun, "run" -- (unreachable: without the gate the scan stops at the first contact)
 	end
 	local qStand = BotBrain.planQuality(o, pStand, tStand, now, facing, false) or 0
 	local qRun = BotBrain.planQuality(o, pRun, tRun, now, facing, true) or 0
 	if BotBrain.runBeatsStandQ(qRun, qStand, pRun.Y, pStand.Y) then
-		return tRun, pRun, power(tauR), "run"
+		return tRun, pRun, r.powRun, "run"
 	end
-	return tStand, pStand, power(tau), "stand"
+	return tStand, pStand, r.powStand, "stand"
+end
+
+function BotBrain.readContact(
+	traj: Trajectory.Trajectory,
+	o: BotView,
+	now: number,
+	untilT: number,
+	facing: Vector3
+): (number?, Vector3?, number?, string?)
+	local visible = kindVisible()
+	return readPick(readScan(traj, o, now, untilT, facing, visible), traj, o, now, untilT, facing, visible)
 end
 
 local function predictedAttack(w: World, team: string, untilT: number): PredictedAttack?
@@ -1715,12 +1877,35 @@ local function predictedAttack(w: World, team: string, untilT: number): Predicte
 	local facing = BotBrain.netFacing(oppSide)
 	local bestT, bestP, bestSp, bestKind = math.huge, nil :: Vector3?, 0, "stand"
 	local hitter: BotView? = nil
-	for _, o in w.bots do
+	local visible = kindVisible()
+	-- R-109: every opponent's scan first, then the picks (attackKind) in order of the earliest read each can give,
+	-- stopping once none can beat the best: the same read as picking every one (a tie keeps the first in w.bots).
+	local cands: { { o: BotView, r: ReadScan, bound: number, i: number } } = {}
+	for i, o in w.bots do
 		if o.team ~= team and o.id ~= w.toucher and not o.airborne and not o.busy then
-			local t, p, sp, kind = BotBrain.readContact(w.traj, o, w.now, untilT, facing)
-			if t and p and sp and kind and t < bestT then
-				bestT, bestP, bestSp, bestKind, hitter = t, p, sp, kind, o
+			local r = readScan(w.traj, o, w.now, untilT, facing, visible)
+			local bound = if visible then readBound(r) else -math.huge
+			if bound then
+				table.insert(cands, { o = o, r = r, bound = bound, i = i })
 			end
+		end
+	end
+	if visible then
+		table.sort(cands, function(a, b)
+			if a.bound ~= b.bound then
+				return a.bound < b.bound
+			end
+			return a.i < b.i
+		end)
+	end
+	local bestI = math.huge
+	for _, c in cands do
+		if visible and c.bound > bestT then
+			break
+		end
+		local t, p, sp, kind = readPick(c.r, w.traj, c.o, w.now, untilT, facing, visible)
+		if t and p and sp and kind and (t < bestT or (t == bestT and c.i < bestI)) then
+			bestT, bestP, bestSp, bestKind, hitter, bestI = t, p, sp, kind, c.o, c.i
 		end
 	end
 	if not bestP or not hitter then

@@ -535,6 +535,7 @@ local Config = {
 		ReceiveFrontWait = 0.15, -- A-091 TUNE, s (0..0.3): with ReceiveFrontBias > 0, how long past the earliest makeable sample (ball behind the root) a receive may wait for one with the ball in front; none in time → the earliest. 0 = take the earliest makeable sample (as before R-101)
 		ReadRun = 1, -- T-104 part 1 (R-077 item 3) TUNE: 1 = the reader also models a running take-off from where the hitter can run in; 0 = standing only
 		ReadRunGate = 1, -- R-093 TUNE: 1 = the reader picks the running or the standing contact with the hitter's own gate (BotBrain.runBeatsStandQ, Bot.RunSpeedTie / RunTie / RunRetryFull); 0 = the earliest of the two (T-104 part 1)
+		RunKindVisible = 1, -- R-109 TUNE switch: 1 = the hitter picks run / stand on the canonical tc grid (offset 0: BotBrain.attackKind, a function of what the defence can see) and plans that kind at its own grid offset, and the reader (BotBrain.readContact) reads that same kind; 0 = the kind is decided at the hitter's own (hidden) grid offset and the reader uses the R-093 gate on its own scan
 		-- T-104 part 2 (GDD 3.7): the block glide + lean. A blocker in the air chooses stay square / glide + lean left /
 		-- right by how its box covers the read crossing (BotDriver.glideSide), at take-off and on its in-air re-reads
 		-- (every GlideReadEvery x the re-read's level slow-down, a reaction + VirtualLatency late, +- GlideNoise studs).

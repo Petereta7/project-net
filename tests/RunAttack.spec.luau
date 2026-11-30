@@ -13,6 +13,10 @@
 --   * R-093 (Bot.ReadRunGate): the reader picks run / stand with the hitter's own gate (runBeatsStandQ on planQuality):
 --     a running plan that loses on spike quality is read standing, one that wins is read running, and with the gate
 --     made unable to bind (RunSpeedTie at its max) the read is the old earliest-of-two read exactly.
+--   * R-109 (Bot.RunKindVisible): the hitter's run / stand is BotBrain.attackKind's (its choice on the canonical grid,
+--     visible inputs only) at every hidden plan offset, and the read's kind is the same: 0 mismatches on 4000
+--     (set, offset) plans, both kinds and plan charges 0.5 / 1 present; RunKindVisible 0 is the control (the kind
+--     moves with the offset). Only the contact time follows the offset.
 
 local BotBrain = require("../src/shared/BotBrain")
 local BotDriver = require("../src/shared/BotDriver")
@@ -607,24 +611,27 @@ return function(test)
 		end
 	end)
 
+	-- (R-109: the reader's own run / stand pick, so with Bot.RunKindVisible 0)
 	test("R-093: RunSpeedTie at its max (the gate can't bind on quality) = the old read exactly", function()
 		local n, ran = 0, 0
-		withTune("Bot.RunSpeedTie", 0.6, function()
-			for _, hx in { -14, -10, -7, -5 } do
-				for _, z in { -8, 0, 8 } do
-					for _, netX in { 2, 3, 4, 6, 8 } do
-						local traj = setTo(netX, z)
-						local on, off = readBoth(traj, hitter(Vector3.new(hx, STAND, z), 100))
-						for i = 1, 4 do
-							expect.equal(on[i], off[i], `hx {hx} z {z} netX {netX}: value {i}`)
-						end
-						n += 1
-						if on[4] == "run" then
-							ran += 1
+		withTune("Bot.RunKindVisible", 0, function()
+			withTune("Bot.RunSpeedTie", 0.6, function()
+				for _, hx in { -14, -10, -7, -5 } do
+					for _, z in { -8, 0, 8 } do
+						for _, netX in { 2, 3, 4, 6, 8 } do
+							local traj = setTo(netX, z)
+							local on, off = readBoth(traj, hitter(Vector3.new(hx, STAND, z), 100))
+							for i = 1, 4 do
+								expect.equal(on[i], off[i], `hx {hx} z {z} netX {netX}: value {i}`)
+							end
+							n += 1
+							if on[4] == "run" then
+								ran += 1
+							end
 						end
 					end
 				end
-			end
+			end)
 		end)
 		expect.equal(n, 60)
 		expect.truthy(ran >= 20, `running reads in the grid: {ran}`)
@@ -669,4 +676,131 @@ return function(test)
 			expect.truthy(low >= 30, `plans below quality 0.9: {low}`)
 		end
 	)
+	-- R-109: the hitter's run / stand kind vs the read's, over the hitter's hidden tc-grid offset (16 per step), on 125
+	-- sets x 2 hitter placements. Returns plans, kind mismatches, running plans, the sets whose hitter kind changes with
+	-- the offset, and plans / mismatches by the plan's jump charge (0 / 0.5 / 1).
+	local function kindGrid(): (number, number, number, number, { [number]: { n: number, mis: number } })
+		local n, mis, ran, varies = 0, 0, 0, 0
+		local byCharge: { [number]: { n: number, mis: number } } = {}
+		for _, zf in { 0.7, 1 } do
+			for _, hx in { -16, -12, -10, -8, -6 } do
+				for _, z in { -20, -8, 0, 8, 20 } do
+					for _, netX in { 2, 3, 4, 6, 8 } do
+						local traj = setTo(netX, z)
+						local b = hitter(Vector3.new(hx, STAND, z * zf), 100)
+						local kind = select(4, BotBrain.readContact(traj, b, 0, 3, FACING))
+						local seen: { [boolean]: boolean } = {}
+						for k = 0, 15 do
+							local offset = k / 16 * BotBrain.ATTACK_STEP
+							local plan = BotBrain.planAttackChoice(b, traj, 0, 3, FACING, offset)
+							if plan then
+								n += 1
+								seen[plan.running] = true
+								local row = byCharge[plan.charge] or { n = 0, mis = 0 }
+								byCharge[plan.charge] = row
+								row.n += 1
+								if plan.running then
+									ran += 1
+								end
+								if kind ~= (if plan.running then "run" else "stand") then
+									mis += 1
+									row.mis += 1
+								end
+							end
+						end
+						if seen[true] and seen[false] then
+							varies += 1
+						end
+					end
+				end
+			end
+		end
+		return n, mis, ran, varies, byCharge
+	end
+
+	test(
+		"R-109: the read's run / stand = the hitter's at every plan offset (16 offsets, plan charge 0.5 / 1)",
+		function()
+			local n, mis, ran, varies, byCharge = kindGrid()
+			expect.equal(n, 4000, "every (set, offset) has a plan")
+			expect.equal(mis, 0, `kind mismatches {mis} / {n}`)
+			for _, charge in { 0.5, 1 } do
+				local row = byCharge[charge] or { n = 0, mis = 0 }
+				expect.truthy(row.n >= 200, `charge {charge}: {row.n} plans`)
+				expect.equal(row.mis, 0, `charge {charge}: mismatches`)
+			end
+			expect.equal(varies, 0, "the hitter's kind never moves with its hidden offset")
+			expect.truthy(ran >= 1000 and ran <= n - 1000, `both kinds in the grid: {ran} running of {n}`)
+			-- the same grid with RunKindVisible 0 (the kind at the hidden offset, R-093's read): the row's control
+			withTune("Bot.RunKindVisible", 0, function()
+				local n0, mis0, _, varies0 = kindGrid()
+				expect.equal(n0, n)
+				expect.truthy(varies0 >= 60, `RunKindVisible 0: kind moves with the offset in {varies0} sets`)
+				expect.truthy(mis0 >= 400, `RunKindVisible 0: kind mismatches {mis0} / {n0}`)
+			end)
+		end,
+		{ slow = true }
+	)
+
+	test(
+		"R-109: the hitter plans attackKind's kind at its own offset (only the contact time follows the offset)",
+		function()
+			local n, moved = 0, 0
+			for _, hx in { -14, -10, -6 } do
+				for _, z in { -8, 8 } do
+					for _, netX in { 2, 4, 8 } do
+						local traj = setTo(netX, z)
+						local b = hitter(Vector3.new(hx, STAND, z), 100)
+						local kind, full, canon = BotBrain.attackKind(b, traj, 0, 3, FACING)
+						expect.truthy(kind and canon, `hx {hx} z {z} netX {netX}: a canonical plan`)
+						local c0 = BotBrain.planAttackChoice(b, traj, 0, 3, FACING, 0) :: BotBrain.AttackPlan
+						expect.equal(
+							c0.tc,
+							(canon :: BotBrain.AttackPlan).tc,
+							"offset 0 = the canonical plan"
+						)
+						for k = 1, 15 do
+							local offset = k / 16 * BotBrain.ATTACK_STEP
+							local plan =
+								BotBrain.planAttackChoice(b, traj, 0, 3, FACING, offset) :: BotBrain.AttackPlan
+							local want = BotBrain.planAttack(
+								b,
+								traj,
+								0,
+								3,
+								FACING,
+								kind == "run",
+								false,
+								nil,
+								offset,
+								if full then true else nil
+							) :: BotBrain.AttackPlan
+							expect.equal(plan.running, kind == "run", "kind kept")
+							expect.equal(plan.tc, want.tc, "the kind's plan at the offset")
+							n += 1
+							if plan.tc ~= c0.tc then
+								moved += 1
+							end
+						end
+					end
+				end
+			end
+			expect.equal(n, 270)
+			expect.truthy(moved >= 200, `the contact follows the offset: {moved} / {n}`)
+		end
+	)
+
+	test("R-109: RunAttack 0 = standing plans and standing reads, whatever RunKindVisible", function()
+		withTune("Bot.RunAttack", 0, function()
+			for _, vis in { 0, 1 } do
+				withTune("Bot.RunKindVisible", vis, function()
+					local traj = setTo(4, 8)
+					local b = hitter(Vector3.new(-14, STAND, 8), 100)
+					local plan =
+						BotBrain.planAttackChoice(b, traj, 0, 3, FACING, 1 / 90) :: BotBrain.AttackPlan
+					expect.truthy(plan and not plan.running, `vis {vis}: standing plan`)
+				end)
+			end
+		end)
+	end)
 end
