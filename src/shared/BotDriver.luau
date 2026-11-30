@@ -172,6 +172,14 @@ function BotDriver.steerAir(air: Air, g: number, side: number, facing: Vector3):
 		air.steer = list
 	end
 	local from = math.max(g - air.t0, 0)
+	-- R-137: a new press supersedes every entry that hasn't started before it (e.g. the take-off release at
+	-- hold = AirInputDelay under a take-off glide from 0), so the list stays ascending by `from`: airLeanSince and
+	-- JumpMath.steer read it in order.
+	for i = #list, 1, -1 do
+		if list[i].from >= from then
+			table.remove(list, i)
+		end
+	end
 	local right = facing:Cross(Vector3.yAxis)
 	local along = Vector3.new(0, 0, if right.Z >= 0 then 1 else -1) -- the net's direction on the player's right
 	table.insert(list, {

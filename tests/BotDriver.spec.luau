@@ -2136,4 +2136,57 @@ return function(test)
 			end)
 		end
 	)
+
+	-- R-137: after R-131 a running block takes off with hold = AirInputDelay; the take-off glide (from 0) used to land
+	-- behind the release entry (from 1/60), so the list wasn't ascending and the lean started a frame late.
+	test(
+		"R-137: a running block's take-off glide leans from 0, the steer list ascends, the arc = the hold-nil arc",
+		function()
+			local facing = Vector3.new(-1, 0, 0)
+			local vel = Vector3.new(-18.80, 0, 12.93)
+			vel = vel.Unit * 22.8
+			local b = newBody(Vector3.new(4, STAND, 3))
+			b.vel = vel
+			local air = BotDriver.takeOff(b, gameAdapter(b, 100, {}), 0, 0, false, true, false)
+			expect.near(
+				air.hold :: number,
+				Tune.get("Bot.AirInputDelay"),
+				1e-12,
+				"running block: hold = AirInputDelay"
+			)
+			expect.truthy(BotDriver.steerAir(air, 0, 1, facing), "take-off glide side 1 taken")
+			expect.equal(BotDriver.airLean(air, 0), 1, "lean from tau = 0")
+			expect.equal(BotDriver.airLean(air, 0.5 / 60), 1, "lean inside the first frame")
+			local steer = air.steer :: { BotDriver.AirSteer }
+			for i = 2, #steer do
+				expect.truthy(steer[i - 1].from <= steer[i].from, `steer ascending at {i}`)
+			end
+			expect.equal(steer[#steer].side, 1, "the glide is the last entry")
+			-- the same take-off before R-131: hold nil, one-entry list
+			local ref = table.clone(air)
+			ref.hold, ref.accel, ref.steer = nil, nil, nil
+			expect.truthy(BotDriver.steerAir(ref, 0, 1, facing), "reference glide")
+			expect.equal(#(ref.steer :: { any }), 1, "reference: one entry")
+			for _, tau in { 0.1, 0.3, air.landAt } do
+				local got, want = BotDriver.airCarry(air, tau), BotDriver.airCarry(ref, tau)
+				expect.near((got - want).Magnitude, 0, 1e-9, `airCarry at {tau}`)
+			end
+		end
+	)
+
+	test("R-137: a glide pressed mid-air after the release keeps both entries", function()
+		local facing = Vector3.new(-1, 0, 0)
+		local b = newBody(Vector3.new(4, STAND, 3))
+		b.vel = Vector3.new(0, 0, 22.8)
+		local air = BotDriver.takeOff(b, gameAdapter(b, 100, {}), 0, 0, false, true, false)
+		local hold = air.hold :: number
+		expect.truthy(BotDriver.steerAir(air, 0.2, -1, facing), "glide at 0.2")
+		local steer = air.steer :: { BotDriver.AirSteer }
+		expect.equal(#steer, 2, "release + glide")
+		expect.near(steer[1].from, hold, 1e-12, "release kept first")
+		expect.equal(steer[1].side, 0, "release side 0")
+		expect.near(steer[2].from, 0.2, 1e-12, "glide second")
+		expect.equal(BotDriver.airLean(air, 0.1), 0, "square before the glide")
+		expect.equal(BotDriver.airLean(air, 0.2), -1, "lean from the press")
+	end)
 end
