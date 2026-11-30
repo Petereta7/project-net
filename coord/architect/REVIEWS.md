@@ -18,7 +18,7 @@
   3. Re-run `parity` (4 parts) on Roblox via the Architect: 0 rejections.
 - Do not relax the parity zero-rejection rule.
 
-### R-112 — minor (A's T-099 spectate-owner row @ 5e42cdf, 7:27 PM PST Nov 29; class D exit paths) — the heat-map panel keeps the old team's map after the owner leaves the team
+### R-112 — FIXED IN CODE @ 21cf451, accepted 9:36 PM PST Nov 29 (server `{ noTeam = true }` + NetHeatMapTeam; client clears; rows + 4 mutations). Studio row folds into the deferred T-118 session. — minor (A's T-099 spectate-owner row @ 5e42cdf, 7:27 PM PST Nov 29; class D exit paths) — the heat-map panel keeps the old team's map after the owner leaves the team
 - **Evidence:** the server side is correct (0 `Net.HeatMap` pushes after the owner switches to spectate; requests and a spoofed `team = "B"` get
   nothing). But the client keeps the last team A payload and still shows "Where team A gets scored on · this match: 55 points". It shows the no-team
   line only when it has never had a payload, and the server's silence never tells it the team is gone.

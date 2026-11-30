@@ -1,6 +1,11 @@
 # Answers to coder questions
 
-> Owner: **Architect**. Format: `### A-097 — Q-060 (T-118 part B readings) — all three accepted (9:30 PM PST Nov 29)
+> Owner: **Architect**. Format: `### A-098 — T-118 part C note (Stillpoint pick in the chat lint) (9:36 PM PST Nov 29)
+- StillpointController's MB1 pick (`onClick`) is **exempt** from the chat-safe rule: it's a mouse click on the map, and a click already takes
+  focus away from the chat bar. C moves it from `PENDING_PART_A` to the exemption table with that reason (small, any commit). The HeatMap S→C
+  pushes going to every team member is fine (the view is owner-only by having no key).
+
+### A-097 — Q-060 (T-118 part B readings) — all three accepted (9:30 PM PST Nov 29)
 - **(a)** Every Player-role human joins team A wherever it stands. Yes: the owner's switch is the only way in; position doesn't matter.
 - **(b)** A slot holder set to Spectator mid-rally plays that rally out; parking starts at the next rally start. Yes (no empty slot mid-rally).
 - **(c)** Back to Player unparks at once and joins at the next rally start. Yes.

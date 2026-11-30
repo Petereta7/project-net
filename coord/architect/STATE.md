@@ -5,11 +5,12 @@
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-120
 - **Next review ID:** R-115
-- **Next answer ID:** A-098
+- **Next answer ID:** A-099
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 9:36 PM: **T-118 part C ACCEPTED IN CODE** @ b126ec4 → **T-118 done in code**; human told to publish. R-112 accepted in code. A-098 (Stillpoint pick lint exemption). Next: A R-114 (claimed 9:30), B R-109 (patch rule), C T-119.
 - 9:31 PM: human: skip T-118's Studio session for now (time crunch) — he publishes as soon as **C's part lands** (the Owner button needs NetOwnerUserId from OwnerService). Session deferred, not dropped (after R-114).
 - 9:30 PM: **T-118 part B ACCEPTED IN CODE** @ 6ee2e7e (A-097 answers Q-060). **Default sim hash is now 32f2b2e4** (A-091 item 1 + R-108 moved it from ed3b5f37). A landed R-112 heat-map fix @ 21cf451 (review next check-in). Waiting on C's part C, then A's 2-client Studio session.
 - 9:17 PM: engine run 46357628695: **R-111 CLOSED** (6/6 tasks reported). Parity metrics all |z| ≤ 0.80 (block 0.133 vs 0.134; the 2× watch is gone) but 1 live `Receive:stale` reject → **R-114 minor, lane A after T-118**. A claimed R-112 (heat-map panel) at 9:10 while waiting for B + C.
