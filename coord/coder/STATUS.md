@@ -13893,7 +13893,8 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   anchored at its judged root, prediction and blend as written), are in **Q-067**.
 - Nothing in `src/` changed. I'll build R-038 as soon as Q-067 is answered, in whichever form you choose.
 - Checks: stylua ✅, selene 0/0 ✅, `lune run tools/test_all` PASS 1889 ✅, rojo build ✅. Studio MCP not connected, so there's no Studio row.
-### T-096 part 3 slice 2a — DONE @ 70bc588 (a bot's jump charge is released when its take-off is gone; fixes slice 1's flag-1 invariant) (Coder B)
+
+### T-096 part 3 slice 2a — DONE @ 6baf6b5 (70bc588 / d366d17 before the rebases onto C's T-122 part 1 + A's R-035, then A's coord-only aa0194c; check_all re-run after it: PASS all 5 (221 s, fingerprint 0efe97035a3f, 1892 passed = the plain count)) (a bot's jump charge is released when its take-off is gone; fixes slice 1's flag-1 invariant) (Coder B)
 - **Scope:** the latent driver bug from slice 1's STATUS (seed 8538 phase 3, `Bot.SetByTempo 1`: "bot 1 charging a jump for 0.528 s").
   Jump sets / no-locked-roles / tempo misreads come in slice 2b. Multi-blockers still wait for C's intent board. Q-066 is still open.
 - **Cause:** MatchSim's Stillpoint pick sets the defenders `passive` and clears their `task`, but leaves `chargeFrom` set. Nothing ever
