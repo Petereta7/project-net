@@ -379,6 +379,10 @@ local watched: Watched? = nil
 local credits: BlockResolve.Credits = {}
 local creditsLogged: { [number]: boolean } = {}
 local lateBlocks = 0 -- R-073: blocks found after the acceptance (debug bridge "stats")
+-- R-142: 1v1 court (own re-touch allowed); BotService sets it through SetOneVsOne.
+local oneVsOne: () -> boolean = function()
+	return false
+end
 local stepWatched: () -> ()
 
 local function record()
@@ -1404,8 +1408,9 @@ function TouchService:CheckSpikeContact(player: Actor, payload: unknown): (boole
 	if tossReason then
 		return false, tossReason
 	end
-	if liveToucher == Actors.userId(player) or liveKind == "JumpToss" then
-		return false, "own_touch"
+	local ownReason = TouchMath.stillpointOwnReason(liveKind, liveToucher, Actors.userId(player), oneVsOne()) -- R-142
+	if ownReason then
+		return false, ownReason
 	end
 	local contact, reason = spikeContact(player, request, t)
 	if not contact then
@@ -1488,6 +1493,11 @@ local function tossRoot(player: Actor, claimed: CFrame?, clientTime: number?): (
 		Config.Net.RootTrustDistance,
 		Tune.get("Serve.TossFacingTrust")
 	)
+end
+
+-- R-142: is the court in 1v1 (the same player may touch twice)? BotService sets it (teamSize == 1); default false.
+function TouchService:SetOneVsOne(fn: () -> boolean)
+	oneVsOne = fn
 end
 
 function TouchService:Init()

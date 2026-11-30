@@ -1151,6 +1151,24 @@ function TouchMath.ownRetouch(
 	return dt >= 0 and dt < (guard or Config.Net.OwnRetouchGuard)
 end
 
+-- R-142: may `userId` activate Stillpoint on the live ball (CheckSpikeContact)? "own_touch" = no; nil = the rules allow
+-- it. A JumpToss is never a Stillpoint ball (own jump-serve toss). Otherwise the same player may play the ball again
+-- after his own Block, and in 1v1 (GDD 3.13; Rules.applyTouch faults DoubleTouch only outside those cases).
+function TouchMath.stillpointOwnReason(
+	liveKind: string?,
+	liveToucher: number?,
+	userId: number,
+	oneVsOne: boolean
+): string?
+	if liveKind == "JumpToss" then
+		return "own_touch"
+	end
+	if liveToucher ~= nil and liveToucher == userId and liveKind ~= "Block" and not oneVsOne then
+		return "own_touch"
+	end
+	return nil
+end
+
 -- Can a touch at rewound time `t` hit the live trajectory that started at `t0`, lands at `landTime` and became
 -- authoritative at `issuedAt`? nil = yes; "no_ball" = t is at/after the landing; "stale" = the trajectory started
 -- at/after t, or (R-004) t is before the server issued it: since R-003 a touch's path starts at the rewound contact

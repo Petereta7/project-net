@@ -2706,6 +2706,9 @@ function BotService:Start()
 			sendAutopilotOff(player, "role " .. role) -- R-126
 		end
 	end)
+	TouchService:SetOneVsOne(function(): boolean
+		return teamSize == 1 -- R-142: Bots1, the same rule as Rules.applyTouch's oneVsOne
+	end)
 	BallService.Changed:Connect(onChanged)
 	BallService.Taped:Connect(onTaped)
 	BallService.Landed.Event:Connect(onLanded)
