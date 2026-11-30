@@ -7,7 +7,9 @@
 local Config = require("../src/shared/Config")
 local DiveMath = require("../src/shared/DiveMath")
 local Stamina = require("../src/shared/Stamina")
+local Tune = require("../src/shared/Tune")
 local expect = require("./expect")
+local fs = require("@lune/fs")
 
 local SPRINT = Config.Stamina.SprintCostPerSecond
 local COST = Config.Stamina.DiveCost
@@ -24,6 +26,87 @@ local function serverAccepts(value: number, sprinting: boolean, at: number, now:
 		now
 	)
 	return ok, s.value
+end
+
+-- R-060 model: the server spends `touch` at t = 0 (idle otherwise, ticked at 60 Hz), sends one payload at `sendAt`
+-- (value, at, lastSpendAt); the client re-bases on it like CharacterController.onPlayerState (`rebase` = false models
+-- the old code, which kept its own lastSpendAt) and predicts like predictStamina. Returns (client, server) at each `ts`.
+local function rebaseModel(
+	touch: number,
+	sendAt: number,
+	ts: { number },
+	rebase: boolean
+): ({ number }, { number })
+	local cfg = Stamina.tunedConfig()
+	local s = Stamina.new(-10, cfg)
+	s.value = 50
+	Stamina.spendForTouch(s, touch, 0)
+	local dt = 1 / 600
+	local t = 0
+	local server: { number } = {}
+	local payload: { value: number, at: number, lastSpendAt: number }? = nil
+	local client: { number } = {}
+	local function advanceTo(target: number)
+		while t + dt <= target + 1e-12 do
+			t += dt
+			Stamina.tick(s, dt, t, false)
+		end
+	end
+	advanceTo(sendAt)
+	payload = { value = s.value, at = t, lastSpendAt = s.lastSpendTime }
+	for i, target in ts do
+		advanceTo(target)
+		server[i] = s.value
+		local p = payload :: any
+		local localLast = -math.huge -- the client spent nothing itself
+		local last = if rebase then Stamina.rebaseLastSpend(localLast, p.lastSpendAt) else localLast
+		client[i] = Stamina.predict(p.value, "idle", p.at, t, last + cfg.RegenDelay, SPRINT, cfg)
+	end
+	return client, server
+end
+
+local function between(src: string, startMarker: string, endMarker: string): string
+	local a = string.find(src, startMarker, 1, true)
+	assert(a, `{startMarker} not found`)
+	local b = string.find(src, endMarker, a, true)
+	assert(b, `{endMarker} not found after {startMarker}`)
+	return string.sub(src, a, b)
+end
+
+-- R-060 wiring: the server payload carries lastSpendAt and samePayload goes through Stamina.lastSpendSends; the client
+-- re-bases in onPlayerState and predicts with the tuned config.
+local END = "\nend\n"
+local function wiringOk(server: string, client: string): (boolean, string)
+	local toPayload = between(server, "local function toPayload", END)
+	if not string.find(toPayload, "lastSpendAt = state.stamina.lastSpendTime", 1, true) then
+		return false, "toPayload has no lastSpendAt"
+	end
+	local same = between(server, "local function samePayload", END)
+	if not string.find(same, "Stamina.lastSpendSends(a.lastSpendAt, b.lastSpendAt, continuous)", 1, true) then
+		return false, "samePayload ignores lastSpendAt"
+	end
+	local onState = between(client, "local function onPlayerState", END)
+	if
+		not string.find(
+			onState,
+			"lastSpendAt = Stamina.rebaseLastSpend(lastSpendAt, payload.lastSpendAt)",
+			1,
+			true
+		)
+	then
+		return false, "onPlayerState doesn't re-base lastSpendAt"
+	end
+	local predict = between(client, "predictStamina = function", END)
+	if
+		not string.find(predict, "Stamina.tunedConfig()", 1, true)
+		or not string.find(predict, "\t\tcfg\n\t)", 1, true)
+	then
+		return false, "predictStamina doesn't pass the tuned config"
+	end
+	if not string.find(predict, "lastSpendAt + cfg.RegenDelay", 1, true) then
+		return false, "regenFrom not from the tuned config"
+	end
+	return true, "ok"
 end
 
 return function(test)
@@ -203,4 +286,109 @@ return function(test)
 			expect.equal(e.diving, false, "not diving (WalkSpeed is re-applied by update)")
 		end
 	end)
+
+	test(
+		"R-060 re-base row: a server touch spend at t = 0 -> client = server at 0.05 / 0.2 / 0.3 / 0.4",
+		function()
+			local ts = { 0.05, 0.2, 0.3, 0.4 }
+			local client, server = rebaseModel(3, 0.05, ts, true)
+			for i, t in ts do
+				expect.near(client[i], server[i], 1e-6, `t = {t}`)
+			end
+			expect.near(server[3], 47, 1e-6, "no server regen before RegenDelay 0.3")
+			expect.near(server[4], 47 + Config.Stamina.RegenPerSecond * 0.1, 1e-6, "0.1 s of regen at 0.4")
+		end
+	)
+
+	test("R-060 mutation: without the re-base the t = 0.2 cell is high by RegenPerSecond x 0.15", function()
+		local ts = { 0.2 }
+		local client, server = rebaseModel(3, 0.05, ts, false)
+		expect.near(
+			client[1] - server[1],
+			Config.Stamina.RegenPerSecond * 0.15,
+			1e-6,
+			"old client regenerates early"
+		)
+		expect.truthy(math.abs(client[1] - server[1]) > 1e-3, "the re-base row would fail")
+	end)
+
+	test(
+		"R-060 Stamina.rebaseLastSpend: max of local / payload, bad payload values change nothing",
+		function()
+			local rows: { { any } } = {
+				{ "local dive newer (dive 1.0, payload 0.5 at 1.05)", 1.0, 0.5, 1.0 },
+				{ "server touch newer", 0.5, 1.0, 1.0 },
+				{ "equal", 2, 2, 2 },
+				{ "no local spend yet", -math.huge, 3, 3 },
+				{ "field missing", 1.0, nil, 1.0 },
+				{ "NaN", 1.0, 0 / 0, 1.0 },
+				{ "+inf", 1.0, math.huge, 1.0 },
+				{ "-inf", 1.0, -math.huge, 1.0 },
+				{ "string", 1.0, "5", 1.0 },
+			}
+			for _, r in rows do
+				expect.equal(Stamina.rebaseLastSpend(r[2], r[3]), r[4], r[1])
+			end
+		end
+	)
+
+	test("R-060 Stamina.lastSpendSends: discrete spends send, continuous drains don't", function()
+		local rows: { { any } } = {
+			{ "idle, unchanged", 1, 1, false, false },
+			{ "idle, a touch spend (also at 0 stamina)", 1, 2, false, true },
+			{ "first payload field", nil, 2, false, true },
+			{ "sprinting / draining: moves every tick", 1, 1.0167, true, false },
+		}
+		for _, r in rows do
+			expect.equal(Stamina.lastSpendSends(r[2], r[3], r[4]), r[5], r[1])
+		end
+	end)
+
+	test(
+		"R-060 tuned row: Tune Stamina.RegenPerSecond 12 -> idle 1 s after the delay predicts +12",
+		function()
+			Tune.withOverrides({ ["Stamina.RegenPerSecond"] = 12 }, function()
+				local cfg = Stamina.tunedConfig()
+				local got = Stamina.predict(50, "idle", 0, cfg.RegenDelay + 1, cfg.RegenDelay, SPRINT, cfg)
+				expect.near(got, 62, 1e-9, "tuned regen")
+				local untuned = Stamina.predict(50, "idle", 0, cfg.RegenDelay + 1, cfg.RegenDelay, SPRINT)
+				expect.near(
+					untuned,
+					50 + Config.Stamina.RegenPerSecond,
+					1e-9,
+					"mutation: no cfg = Config's rate"
+				)
+				expect.truthy(math.abs(untuned - got) > 1e-3, "the tuned row tells them apart")
+			end)
+		end
+	)
+
+	test(
+		"R-060 wiring (source): payload lastSpendAt, samePayload, onPlayerState re-base, tuned predict",
+		function()
+			local server = fs.readFile("src/server/Services/PlayerStateService.luau")
+			local client = fs.readFile("src/client/Controllers/CharacterController.luau")
+			local ok, why = wiringOk(server, client)
+			expect.equal(ok, true, why)
+			local mutants: { { string } } = {
+				{ "server", "lastSpendAt = state.stamina.lastSpendTime", "lastSpendAt = nil" },
+				{ "server", "Stamina.lastSpendSends(a.lastSpendAt, b.lastSpendAt, continuous)", "false" },
+				{ "client", "lastSpendAt = Stamina.rebaseLastSpend(lastSpendAt, payload.lastSpendAt)", "" },
+				{
+					"client",
+					"lastSpendAt + cfg.RegenDelay",
+					'lastSpendAt + Tune.get("Stamina.RegenDelay")',
+				},
+			}
+			for _, m in mutants do
+				local sv, cl = server, client
+				if m[1] == "server" then
+					sv = (string.gsub(sv, string.gsub(m[2], "%p", "%%%0"), (string.gsub(m[3], "%%", "%%%%"))))
+				else
+					cl = (string.gsub(cl, string.gsub(m[2], "%p", "%%%0"), (string.gsub(m[3], "%%", "%%%%"))))
+				end
+				expect.equal((wiringOk(sv, cl)), false, `mutant caught: {m[2]}`)
+			end
+		end
+	)
 end

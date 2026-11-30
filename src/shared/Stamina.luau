@@ -175,6 +175,23 @@ function Stamina.predict(
 	return math.clamp(v, 0, c.Max)
 end
 
+-- R-060 (client): our last known spend after a PlayerState payload. Touch spends (and the jump's take-off spend) happen
+-- only on the server, so the payload's `lastSpendAt` (game time) moves the regen start; max() keeps a local dive / jump
+-- spend the server hasn't seen yet. A missing / non-finite field changes nothing.
+function Stamina.rebaseLastSpend(localAt: number, payloadAt: any): number
+	if type(payloadAt) == "number" and payloadAt == payloadAt and math.abs(payloadAt) < math.huge then
+		return math.max(localAt, payloadAt)
+	end
+	return localAt
+end
+
+-- R-060 (server): does `lastSpendAt` alone make a payload worth sending? While stamina drains continuously (sprint,
+-- SetDraining) lastSpendTime moves every tick and the stamina change already sends, so it is ignored then; otherwise
+-- every discrete spend (a touch, even one at 0 stamina that leaves the value unchanged) sends one payload.
+function Stamina.lastSpendSends(prevAt: number?, nextAt: number?, continuous: boolean): boolean
+	return not continuous and prevAt ~= nextAt
+end
+
 -- R-134 (client): the sprint lock after a stamina reading (a PlayerState payload, or the predicted value each frame).
 -- It is set only while Shift (Sprint) is held at that reading: a 0 reached by a dive or a jump with Shift up must not
 -- block the next Shift press. `sprintingThere` = the reading says we were still sprinting (a payload's `sprinting`)

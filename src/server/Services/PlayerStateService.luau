@@ -326,22 +326,30 @@ local function toPayload(state: PlayerState, t: number): Types.PlayerStatePayloa
 		zoneUntil = Zone.activeUntilAt(state.zone, t), -- R-037: the client judges the expiry edge per use
 		sprinting = state.sprinting,
 		at = t, -- R-040: not compared by samePayload (a payload is still only sent when a value changed)
+		lastSpendAt = state.stamina.lastSpendTime, -- R-060: the client's regen waits RegenDelay after server-only spends
 	}
 end
 
-local function samePayload(a: Types.PlayerStatePayload, b: Types.PlayerStatePayload): boolean
+-- R-060: `continuous` = stamina is draining every tick (lastSpendAt moves every tick; see Stamina.lastSpendSends).
+local function samePayload(
+	a: Types.PlayerStatePayload,
+	b: Types.PlayerStatePayload,
+	continuous: boolean
+): boolean
 	return a.stamina == b.stamina
 		and a.zonePoints == b.zonePoints
 		and a.zoneActive == b.zoneActive
 		and a.zoneUntil == b.zoneUntil
 		and a.sprinting == b.sprinting
+		and not Stamina.lastSpendSends(a.lastSpendAt, b.lastSpendAt, continuous)
 end
 
 local function sendChanged(t: number)
 	for player, state in states do
 		local payload = toPayload(state, t)
 		local last = state.lastSent
-		if not last or not samePayload(last, payload) then
+		local continuous = state.sprinting or state.drainPerSecond > 0
+		if not last or not samePayload(last, payload, continuous) then
 			state.lastSent = payload
 			Actors.fireClient(player, remote, payload)
 		end

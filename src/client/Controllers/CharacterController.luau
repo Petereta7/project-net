@@ -335,13 +335,15 @@ predictStamina = function(): number
 		elseif sentRecharging then "recharge"
 		else "idle"
 	local mult = if serverZoneActive() then Config.Zone.StaminaCostMultiplier else 1
+	local cfg = Stamina.tunedConfig() -- R-060: the server's live-tuned regen / recharge rates and RegenDelay (one source)
 	predictedStamina = Stamina.predict(
 		predictedStamina,
 		mode,
 		predictedAt,
 		t,
-		lastSpendAt + Tune.get("Stamina.RegenDelay"),
-		Tune.get("Stamina.SprintCostPerSecond") * mult
+		lastSpendAt + cfg.RegenDelay,
+		Tune.get("Stamina.SprintCostPerSecond") * mult,
+		cfg
 	)
 	predictedAt = t
 	if sentSprinting then
@@ -683,6 +685,8 @@ local function onPlayerState(payload: Types.PlayerStatePayload)
 	predictedAt = if type(payload.at) == "number" and payload.at == payload.at
 		then payload.at
 		else GameClock.now()
+	-- R-060: server-only spends (touches, the jump's take-off) delay regen too; max keeps a local spend it hasn't seen
+	lastSpendAt = Stamina.rebaseLastSpend(lastSpendAt, payload.lastSpendAt)
 	serverZoneUntil = if type(payload.zoneUntil) == "number" then payload.zoneUntil else nil
 	-- R-134: locks only with Shift held at this payload (a 0 from a dive / jump with Shift up doesn't)
 	sprintLocked = Stamina.sprintLocks(

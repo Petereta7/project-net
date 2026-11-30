@@ -117,6 +117,7 @@ export type PlayerStatePayload = {
 	zoneUntil: number?, -- R-037: Zone end (game time) while active; clients judge Zone.activeAt(zoneUntil, GameClock.now())
 	sprinting: boolean, -- server's view; forced false when stamina hits 0 (T-009)
 	at: number?, -- R-040: game time of `stamina` (the send tick); the client predicts from here (Stamina.predict)
+	lastSpendAt: number?, -- R-060: game time of the server's last spend; client regen starts RegenDelay after it
 }
 
 -- Client -> server, sent only when a field changes (T-009). Untrusted: the server type-checks every field.
