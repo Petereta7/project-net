@@ -345,3 +345,4 @@ T-092 slice 1 (Stillpoint map models a mid-dive defender: Types.FreezeDefender.d
 T-092 slice 1 claim released by A (DONE @ 84c1d20, faff385 before the rebase; slice 2 = MatchSim fill + stop-gap removal next) @ 2026-11-30 14:32 local
 R-150 + R-151 (R-150: pure HistoryStamp.velocityAt backward from t, RootReportService:VelocityAt, CheckSpikeContact drops the sampleAt(t +- half) pair; R-151: FreezeBodies.step freezeSeen, park pending <= MaxRewind then exact; rows + mutations; offline, Studio MCP not connected) claimed by A @ 2026-11-30 14:34 local
 R-150 + R-151 claim released by A (FIXED @ 24cae49) @ 2026-11-30 14:47 local
+T-123 part 1 (per-lane STATUS / CLAIMS files + archive of STATUS / CLAIMS / RUN_RESULTS / answered Qs, coder-prompt reading diet, STATUS in the code commit, CommitGuard + CoordFiles rows; offline, Studio MCP not connected) claimed by A @ 2026-11-30 14:49 local
