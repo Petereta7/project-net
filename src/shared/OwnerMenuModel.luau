@@ -15,11 +15,13 @@ export type Role = "Player" | "Spectator"
 
 export type Choice = { value: string, label: string }
 
-export type PersonIn = { userId: number, name: string, role: unknown }
+-- `username` (T-122): the Roblox account name, shown as "@username" and searched; nil = the display name only.
+export type PersonIn = { userId: number, name: string, username: string?, role: unknown }
 
 export type PersonRow = {
 	userId: number,
 	name: string,
+	username: string?,
 	role: Role,
 	isOwner: boolean,
 	-- the text on the row's switch: the role it has now
@@ -117,6 +119,7 @@ function OwnerMenuModel.people(list: { PersonIn }, ownerAttribute: unknown): { P
 		local row: PersonRow = {
 			userId = p.userId,
 			name = p.name,
+			username = p.username,
 			role = role,
 			isOwner = OwnerMenuModel.isOwner(p.userId, ownerAttribute),
 			label = role,
@@ -187,6 +190,236 @@ function OwnerMenuModel.markReplyText(reply: unknown): (string?, boolean)
 		return OwnerMenuModel.MARK_TOO_SOON, true
 	end
 	return if r.recorded then OwnerMenuModel.MARK_TOAST else OwnerMenuModel.MARK_NOT_RECORDED, false
+end
+
+-- T-122 part 2 (GDD 2b): the tabbed owner window -------------------------------------------------------------------------
+-- The window's state for the session (last tab, search text, dragged position), the People search and count line, the
+-- Match status line, the segmented rows' highlight, Esc, and the toast every click answers with. The layout rectangles
+-- are in shared/OwnerWindowLayout.
+
+export type Tab = "People" | "Match" | "Tools" | "Report"
+
+export type TabInfo = { value: Tab, label: string, glyph: string }
+
+-- The sidebar / tab row, top to bottom. The glyphs are plain text characters (no imported icons).
+OwnerMenuModel.TABS = table.freeze({
+	{ value = "People", label = "People", glyph = "@" },
+	{ value = "Match", label = "Match", glyph = ">" },
+	{ value = "Tools", label = "Tools", glyph = "+" },
+	{ value = "Report", label = "Report", glyph = "!" },
+} :: { TabInfo })
+
+OwnerMenuModel.DEFAULT_TAB = "People" :: Tab
+OwnerMenuModel.TITLE = "Owner"
+
+-- One line under each Tools tile.
+OwnerMenuModel.TOOL_INFO = table.freeze({
+	Tuning = "Live gameplay numbers",
+	HitboxEditor = "Edit hitboxes in place (takes the camera)",
+	HeatMap = "Where balls landed: off / match / session",
+	Replay = "Watch a recorded round (takes the camera)",
+} :: { [string]: string })
+
+-- The tools that take the camera and the mouse: the window closes when one opens.
+OwnerMenuModel.CAMERA_TOOLS = table.freeze({ HitboxEditor = true, Replay = true } :: { [string]: boolean })
+
+export type Point = { x: number, y: number }
+
+export type Session = {
+	tab: Tab,
+	search: string,
+	-- the window's top-left in screen pixels after a drag; nil = centred
+	position: Point?,
+}
+
+function OwnerMenuModel.session(): Session
+	local tab: Tab = "People" -- DEFAULT_TAB
+	local s: Session = { tab = tab, search = "", position = nil }
+	return s
+end
+
+function OwnerMenuModel.isTab(value: unknown): boolean
+	for _, t in OwnerMenuModel.TABS do
+		if t.value == value then
+			return true
+		end
+	end
+	return false
+end
+
+-- Switch the session's tab. A bad name changes nothing (false).
+function OwnerMenuModel.selectTab(session: Session, tab: unknown): boolean
+	if not OwnerMenuModel.isTab(tab) then
+		return false
+	end
+	session.tab = tab :: Tab
+	return true
+end
+
+-- Esc closes the open window, unless the test input lock is on or the player is typing (ChatFocus).
+function OwnerMenuModel.escCloses(isOpen: boolean, inputLocked: boolean, typing: boolean): boolean
+	return isOpen and not inputLocked and not typing
+end
+
+-- The People search: case-insensitive, plain text (no patterns), on the display name or the @username; a leading "@"
+-- and the ends' spaces are ignored. An empty query keeps every row. The order is kept.
+function OwnerMenuModel.filterPeople(rows: { PersonRow }, query: unknown): { PersonRow }
+	local q = if type(query) == "string" then string.lower(query) else ""
+	q = (q:match("^%s*@?(.-)%s*$") :: string?) or ""
+	local out: { PersonRow } = {}
+	for _, row in rows do
+		local username = row.username
+		if
+			q == ""
+			or string.find(string.lower(row.name), q, 1, true) ~= nil
+			or (username ~= nil and string.find(string.lower(username), q, 1, true) ~= nil)
+		then
+			table.insert(out, row)
+		end
+	end
+	return out
+end
+
+local function plural(n: number, one: string, many: string): string
+	return `{n} {if n == 1 then one else many}`
+end
+
+-- "3 players · 1 spectating" over everyone in the server; "· 2 shown" while the search hides some rows.
+function OwnerMenuModel.countLine(all: { PersonRow }, shown: number?): string
+	local players, spectators = 0, 0
+	for _, row in all do
+		if row.role == "Spectator" then
+			spectators += 1
+		else
+			players += 1
+		end
+	end
+	local line = `{plural(players, "player", "players")} · {spectators} spectating`
+	if shown ~= nil and shown ~= #all then
+		line ..= ` · {shown} shown`
+	end
+	return line
+end
+
+export type Segment = { value: string, label: string, active: boolean }
+
+-- A segmented row: every choice, the server's current value highlighted (at most one).
+function OwnerMenuModel.segments(list: { Choice }, current: unknown): { Segment }
+	local out: { Segment } = {}
+	for _, c in list do
+		table.insert(out, { value = c.value, label = c.label, active = c.value == current })
+	end
+	return out
+end
+
+local OPPONENT_TEXT: { [string]: string } =
+	{ Off = "no bots", Dummies = "dummies", Bots1 = "1 bot", Bots3 = "3 bots", Bots6 = "6 bots" }
+
+local function drillText(mode: unknown): string
+	if mode == "Off" or not OwnerMenuModel.isChoice(OwnerMenuModel.DRILLS, mode) then
+		return "no drill"
+	end
+	return `{string.lower(mode :: string)} drill`
+end
+
+local function opponentText(value: unknown): string
+	return OPPONENT_TEXT[if type(value) == "string" then value else "Off"] or OPPONENT_TEXT.Off
+end
+
+-- The Match tab's status line from the server's attributes: "6 bots · no drill", "dummies · serve drill".
+function OwnerMenuModel.matchStatus(opponents: unknown, drill: unknown): string
+	return `{opponentText(opponents)} · {drillText(drill)}`
+end
+
+export type ActionKind = "role" | "opponents" | "drill"
+
+-- What a click sets, in words: "Ana: Spectator", "6 bots", "serve drill".
+function OwnerMenuModel.choiceText(kind: ActionKind, value: unknown, name: string?): string
+	if kind == "role" then
+		return `{name or "?"}: {OwnerMenuModel.role(value)}`
+	elseif kind == "opponents" then
+		return opponentText(value)
+	end
+	return drillText(value)
+end
+
+-- Every click answers with a toast (no silent clicks):
+--   sent     the request left; done / refused follow from what the server's attribute does
+--   done     the server's attribute now holds the value asked for
+--   refused  refused on this client (a reason), or the server kept another value past the answer timeout
+-- A click on the value already set is still sent (as before T-122) and settles at once: "done".
+export type Pending = { kind: ActionKind, want: string, name: string?, sentAt: number }
+
+OwnerMenuModel.REFUSE_TEXT = table.freeze({
+	not_owner = "you're not the owner",
+	no_remote = "the server isn't ready",
+	bad_choice = "not a valid choice",
+	no_player = "that player left",
+	unavailable = "not available to you here",
+} :: { [string]: string })
+
+function OwnerMenuModel.sentText(kind: ActionKind, value: unknown, name: string?): string
+	return `Sent — {OwnerMenuModel.choiceText(kind, value, name)}`
+end
+
+function OwnerMenuModel.doneText(kind: ActionKind, value: unknown, name: string?): string
+	return `Done — {OwnerMenuModel.choiceText(kind, value, name)}`
+end
+
+function OwnerMenuModel.refusedText(reason: string): string
+	return `Refused — {OwnerMenuModel.REFUSE_TEXT[reason] or reason}`
+end
+
+-- The server kept another value: "Refused — the server kept 3 bots".
+function OwnerMenuModel.keptText(kind: ActionKind, observed: unknown, name: string?): string
+	return `Refused — the server kept {OwnerMenuModel.choiceText(kind, observed, name)}`
+end
+
+function OwnerMenuModel.pending(kind: ActionKind, want: string, now: number, name: string?): Pending
+	return { kind = kind, want = want, name = name, sentAt = now }
+end
+
+-- Settle a sent click against the server's value now: ("done", text) once it holds the value asked for, ("refused",
+-- text) once `timeout` real seconds passed without it, nil while still waiting. A role's missing attribute reads Player.
+function OwnerMenuModel.settle(
+	p: Pending,
+	observed: unknown,
+	now: number,
+	timeout: number
+): (string?, string?)
+	local value: unknown = if p.kind == "role" then OwnerMenuModel.role(observed) else observed
+	if value == p.want then
+		return "done", OwnerMenuModel.doneText(p.kind, p.want, p.name)
+	end
+	if now - p.sentAt >= timeout then
+		return "refused", OwnerMenuModel.keptText(p.kind, value, p.name)
+	end
+	return nil, nil
+end
+
+-- A Tools tile's toast after its handler ran: ok = the tool answered; after = open (boolean) or the heat-map mode.
+function OwnerMenuModel.toolText(name: unknown, ok: boolean, after: unknown): string
+	local label: string? = nil
+	for _, c in OwnerMenuModel.TOOLS do
+		if c.value == name then
+			label = c.label
+		end
+	end
+	if not label then
+		return OwnerMenuModel.refusedText("bad_choice")
+	end
+	if not ok then
+		return `Refused — {label} is {OwnerMenuModel.REFUSE_TEXT.unavailable}`
+	end
+	if name == "HeatMap" then
+		if after == "match" then
+			return "Heat map: this match"
+		elseif after == "session" then
+			return "Heat map: this session"
+		end
+		return "Heat map off"
+	end
+	return `{label} {if after then "opened" else "closed"}`
 end
 
 table.freeze(OwnerMenuModel)

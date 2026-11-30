@@ -1,43 +1,53 @@
 --!strict
--- OwnerMenuController (T-118 part A, GDD 2b): the owner's button and menu. Pure side: shared/OwnerMenuModel.
+-- OwnerMenuController (T-118 part A, T-122 part 2, GDD 2b): the owner's button and the tabbed owner window. Pure side:
+-- shared/OwnerMenuModel (state, search, status lines, toasts) and shared/OwnerWindowLayout (every rectangle).
 --
 -- * Who sees it: only the owner, i.e. while LocalPlayer.UserId == Workspace.NetOwnerUserId (the server decides and sets
---   it: OwnerService; it can change when the Studio owner leaves). No key opens it. Everyone else has no button, and the
---   server refuses their owner requests anyway (owner_only).
--- * One small ScreenGui, top-left under the Roblox buttons: the "Owner" button toggles one panel with three sections:
---   1. People: every player, a Player / Spectator switch each -> OwnerCommand { kind = "role", userId, role }. The list
---      refreshes on join / leave and on every NetRole change.
---   2. Bots and drills: the 5 opponent choices (Net.PracticeDummies) and the 6 drills (Net.PracticeCommand), each an
---      explicit value; the server's current values (Workspace NetPracticeOpponents / NetPracticeMode) are highlighted.
---   3. Tools: Tuning, Hitbox editor, Heat map, Replay: their existing panels (TuneMenuController:Toggle, ...).
---   4. Report (T-120 part A): an optional note box (<= 80 characters) and the "Bug!" button -> OwnerCommand
---      { kind = "mark", note? }: the server writes a `mark` event into the match recording. At most one press per
---      Roles.MarkInterval (the server refuses a closer one too). The server's { kind = "marked", recorded } reply shows
---      the toast "Marked — the next report starts here" (or that the match isn't being recorded); the note box clears.
---      R-120: a press inside the cooldown sends nothing and toasts "Not marked — too soon after the last mark"; the
---      server's refusal ({ recorded = false, reason = "rate_limited" }) toasts the same, keeps the note and clears the
---      client cooldown (nothing was marked, so the next press is sent and the server decides).
--- * While the panel is open the cursor is free and the touch actions are off (InputController menu mode "Owner"). Esc
---   (not while typing, ChatFocus) or the button closes it; it also closes when this player stops being the owner.
+--   it: OwnerService). No key opens it. Everyone else has no button, and the server refuses their owner requests anyway
+--   (owner_only).
+-- * The "Owner" button (top-left, under the Roblox buttons) toggles one draggable window: a title bar "Owner" with a
+--   close button (drag by the title; the window stays on screen), dark translucent, one accent colour, rounded corners,
+--   an 8 px grid, one UIScale by viewport (OwnerWindowLayout.scale), a short open / close tween. A sidebar (or a tab
+--   row on a narrow screen) with 4 tabs, one tab's content at a time:
+--   1. People: a search box (display name or @username), one row per player (display name + @username, the owner
+--      marked) with a Player / Spectator toggle -> OwnerCommand { kind = "role", userId, role }; a count line
+--      ("3 players · 1 spectating"). Live on join / leave / NetRole.
+--   2. Match: Bots (Off / Dummies / 1 / 3 / 6: Net.PracticeDummies) and Drills (Net.PracticeCommand) as segmented rows,
+--      the server's values (Workspace NetPracticeOpponents / NetPracticeMode) highlighted; a status line.
+--   3. Tools: Tuning, Hitbox editor, Heat map, Replay tiles; the camera tools close the window.
+--   4. Report (T-120 part A, unchanged): an optional note box (<= 80 characters) and the "Bug!" button -> OwnerCommand
+--      { kind = "mark", note? }. At most one press per Roles.MarkInterval (the server refuses a closer one too). The
+--      server's { kind = "marked", recorded } reply toasts "Marked — the next report starts here" (or that the match
+--      isn't recorded) and the note box clears. R-120: a press inside the cooldown sends nothing and toasts "Not marked —
+--      too soon after the last mark"; the server's refusal ({ recorded = false, reason = "rate_limited" }) toasts the
+--      same, keeps the note and clears the client cooldown. The last mark's text is also shown under the button.
+-- * Every click answers with a toast: "Sent — …", then "Done — …" when the server's attribute holds the value, or
+--   "Refused — the server kept …" after Roles.MenuAnswerTimeout; a client-side refusal says why (OwnerMenuModel).
+-- * The window remembers its last tab, search text and dragged position for the session. While it is open the cursor is
+--   free and the touch actions are off (InputController menu mode "Owner"). Esc (not while typing, ChatFocus; not under
+--   the test input lock) or the close / Owner button closes it; it also closes when this player stops being the owner.
 --
 -- Debug bridge (Studio only): ReplicatedStorage.NetDebugClient.OwnerMenuDebug BindableFunction (command, a, b):
---   ("state") -> { visible, open, people = { { userId, name, role, isOwner } }, opponents, drill, remote }
+--   ("state") -> { visible, open, people = { { userId, name, role, isOwner } }, opponents, drill, remote, lastToast,
+--                  tab, search, shown, count, status, form, scale, position = { x, y }, size = { x, y }, lastMark }
 --   ("open") / ("close") -> open
---   ("role", userId, role) -> sent (the People switch's handler)
+--   ("tab", name) -> selected (bad name: false) ; ("search", text) -> rows shown
+--   ("role", userId, role) -> sent (the People toggle's handler)
 --   ("opponents", mode) / ("drill", mode) / ("tool", name) -> sent / done (the buttons' handlers)
---   ("mark", note?) -> sent (the Bug! button's handler; false while the cooldown runs); ("state").lastToast = the last
---   mark toast text
+--   ("mark", note?) -> sent (the Bug! button's handler; false while the cooldown runs)
 -- The harness drives the menu only through this bridge while the test input lock is on (the lock banner swallows clicks).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local OwnerMenuModel = require(ReplicatedStorage.Shared.OwnerMenuModel)
+local OwnerWindowLayout = require(ReplicatedStorage.Shared.OwnerWindowLayout)
 local PracticeMath = require(ReplicatedStorage.Shared.PracticeMath)
 local ChatFocus = require(script.Parent.Parent.ChatFocus)
 local Toast = require(script.Parent.Parent.Toast)
@@ -48,29 +58,41 @@ local PracticeController = require(script.Parent.PracticeController)
 local ReplayController = require(script.Parent.ReplayController)
 local TuneMenuController = require(script.Parent.TuneMenuController)
 
+type Item = OwnerWindowLayout.Item
+type Rect = OwnerWindowLayout.Rect
+
 local MENU_OWNER = "Owner"
 
--- Layout (px). Top-left, under the Roblox buttons (the ScreenGui keeps the top-bar inset).
+-- Look (px / colours). The rectangles are OwnerWindowLayout's.
 local BUTTON_POS = UDim2.fromOffset(8, 8)
-local BUTTON_SIZE = UDim2.fromOffset(84, 28)
-local PANEL_POS = UDim2.fromOffset(8, 42)
-local PANEL_WIDTH = 320
-local ROW_HEIGHT = 26
-local CHOICE_HEIGHT = 24
-local PAD = 6
-local COLOR_PANEL = Color3.fromRGB(24, 26, 32)
-local COLOR_BUTTON = Color3.fromRGB(52, 56, 66)
-local COLOR_ON = Color3.fromRGB(46, 120, 210)
-local COLOR_SPECTATOR = Color3.fromRGB(150, 110, 40)
+local BUTTON_SIZE = UDim2.fromOffset(84, 32)
+local RADIUS = 8
+local TWEEN_TIME = 0.12 -- s, open / close
+local TWEEN_FROM = 0.94 -- the window grows from this fraction of its scale
+local COLOR_WINDOW = Color3.fromRGB(20, 22, 28)
+local COLOR_BAR = Color3.fromRGB(28, 31, 39)
+local COLOR_BUTTON = Color3.fromRGB(44, 48, 58)
+local COLOR_ACCENT = Color3.fromRGB(64, 140, 255)
+local COLOR_SPECTATOR = Color3.fromRGB(196, 140, 48)
+local COLOR_DANGER = Color3.fromRGB(176, 52, 52)
 local COLOR_TEXT = Color3.new(1, 1, 1)
-local COLOR_DIM = Color3.fromRGB(170, 175, 185)
+local COLOR_DIM = Color3.fromRGB(160, 166, 178)
 
 local OwnerMenuController = {}
 
 local player = Players.LocalPlayer
+local session = OwnerMenuModel.session()
+local screen: ScreenGui? = nil
 local ownerButton: TextButton? = nil
-local panel: Frame? = nil
-local peopleList: Frame? = nil
+local window: Frame? = nil
+local windowScale: UIScale? = nil
+local layout: OwnerWindowLayout.Layout? = nil
+local pages: { [string]: Frame } = {}
+local tabButtons: { [string]: TextButton } = {}
+local peopleList: ScrollingFrame? = nil
+local countLabel: TextLabel? = nil
+local statusLabel: TextLabel? = nil
+local markLabel: TextLabel? = nil
 local opponentButtons: { [string]: TextButton } = {}
 local drillButtons: { [string]: TextButton } = {}
 local open = false
@@ -78,6 +100,12 @@ local roleConnections: { [Player]: RBXScriptConnection } = {}
 local noteBox: TextBox? = nil
 local lastMark: number? = nil -- real time of the last Bug! press that was sent
 local lastToast: string? = nil
+local lastMarkText: string? = nil
+local tween: Tween? = nil
+local drag: { mouse: Vector2, x: number, y: number }? = nil
+
+type Waiting = { pending: OwnerMenuModel.Pending, read: () -> unknown }
+local waiting: { [string]: Waiting } = {}
 
 local function isOwner(): boolean
 	return OwnerMenuModel.isOwner(player.UserId, Workspace:GetAttribute(OwnerMenuModel.OWNER_ATTRIBUTE))
@@ -92,10 +120,25 @@ local function make<T>(className: string, props: { [string]: any }, parent: Inst
 	return inst :: any
 end
 
-local function corner(parent: Instance)
-	make("UICorner", { CornerRadius = UDim.new(0, 4) }, parent)
+local function corner(parent: Instance, radius: number?)
+	make("UICorner", { CornerRadius = UDim.new(0, radius or 6) }, parent)
 end
 
+local function place(inst: GuiObject, r: Rect)
+	inst.Position = UDim2.fromOffset(r.x, r.y)
+	inst.Size = UDim2.fromOffset(r.w, r.h)
+end
+
+local function itemRect(items: { Item }, name: string): Rect
+	for _, item in items do
+		if item.name == name then
+			return item.rect
+		end
+	end
+	error(`OwnerWindowLayout has no item {name}`)
+end
+
+-- Every button: a hover outline (on top of AutoButtonColor's press shade).
 local function button(text: string, size: UDim2, parent: Instance, onClick: () -> ()): TextButton
 	local b: TextButton = make("TextButton", {
 		Text = text,
@@ -108,37 +151,78 @@ local function button(text: string, size: UDim2, parent: Instance, onClick: () -
 		AutoButtonColor = true,
 	}, parent)
 	corner(b)
+	local stroke: UIStroke = make("UIStroke", {
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+		Color = COLOR_ACCENT,
+		Thickness = 1,
+		Transparency = 1,
+	}, b)
+	b.MouseEnter:Connect(function()
+		stroke.Transparency = 0.2
+	end)
+	b.MouseLeave:Connect(function()
+		stroke.Transparency = 1
+	end)
 	b.Activated:Connect(onClick)
 	return b
 end
 
-local function header(text: string, order: number, parent: Instance)
-	make("TextLabel", {
+local function label(text: string, parent: Instance, props: { [string]: any }?): TextLabel
+	local l: TextLabel = make("TextLabel", {
 		Text = text,
-		Size = UDim2.new(1, 0, 0, 20),
 		BackgroundTransparency = 1,
 		TextColor3 = COLOR_DIM,
-		Font = Enum.Font.GothamBold,
-		TextSize = 13,
+		Font = Enum.Font.Gotham,
+		TextSize = 14,
 		TextXAlignment = Enum.TextXAlignment.Left,
-		LayoutOrder = order,
+		TextTruncate = Enum.TextTruncate.AtEnd,
 	}, parent)
+	local extra: { [string]: any } = props or {}
+	for k, v in extra do
+		(l :: any)[k] = v
+	end
+	return l
 end
 
--- A wrapping row of equal choice buttons.
-local function choiceGrid(order: number, parent: Instance, cellWidth: number): Frame
-	local frame: Frame = make("Frame", {
-		Size = UDim2.fromScale(1, 0),
-		AutomaticSize = Enum.AutomaticSize.Y,
-		BackgroundTransparency = 1,
-		LayoutOrder = order,
-	}, parent)
-	make("UIGridLayout", {
-		CellSize = UDim2.fromOffset(cellWidth, CHOICE_HEIGHT),
-		CellPadding = UDim2.fromOffset(4, 4),
-		SortOrder = Enum.SortOrder.LayoutOrder,
-	}, frame)
-	return frame
+-- Feedback ----------------------------------------------------------------------------------------------------------
+
+local function showToast(text: string)
+	lastToast = text
+	Toast.show(text)
+end
+
+local function setMarkLine(text: string)
+	lastMarkText = text
+	local l = markLabel
+	if l then
+		l.Text = text
+	end
+end
+
+-- Settle one sent click: "Done — …" once the server's value holds it, "Refused — the server kept …" at the timeout.
+local function check(key: string, entry: Waiting?)
+	local w = waiting[key]
+	if not w or (entry and w ~= entry) then
+		return
+	end
+	local verdict, text =
+		OwnerMenuModel.settle(w.pending, w.read(), GameClock.realNow(), Config.Roles.MenuAnswerTimeout)
+	if verdict and text then
+		waiting[key] = nil
+		showToast(text)
+	end
+end
+
+local function track(key: string, pending: OwnerMenuModel.Pending, read: () -> unknown)
+	local entry: Waiting = { pending = pending, read = read }
+	waiting[key] = entry
+	local verdict = OwnerMenuModel.settle(pending, read(), pending.sentAt, Config.Roles.MenuAnswerTimeout)
+	if verdict then
+		check(key, entry) -- already the server's value: "Done" at once
+		return
+	end
+	showToast(OwnerMenuModel.sentText(pending.kind, pending.want, pending.name))
+	task.delay(Config.Roles.MenuAnswerTimeout, check, key, entry)
 end
 
 -- Handlers (the buttons and the debug bridge share them) -------------------------------------------------------------
@@ -149,19 +233,59 @@ local function commandRemote(): RemoteEvent?
 	return if remote and remote:IsA("RemoteEvent") then remote else nil
 end
 
+-- A People toggle: OwnerCommand { kind = "role", userId, role }, then the toast follows the target's NetRole.
 local function sendRole(userId: unknown, role: unknown): boolean
+	if not isOwner() then
+		showToast(OwnerMenuModel.refusedText("not_owner"))
+		return false
+	end
 	local payload = OwnerMenuModel.roleCommand(userId, role)
+	if not payload then
+		showToast(OwnerMenuModel.refusedText("bad_choice"))
+		return false
+	end
+	local target = Players:GetPlayerByUserId(payload.userId)
+	if not target then
+		showToast(OwnerMenuModel.refusedText("no_player"))
+		return false
+	end
 	local remote = commandRemote()
-	if not payload or not remote then
+	if not remote then
+		showToast(OwnerMenuModel.refusedText("no_remote"))
 		return false
 	end
 	remote:FireServer(payload)
+	local pending = OwnerMenuModel.pending("role", payload.role, GameClock.realNow(), target.DisplayName)
+	track(`role:{payload.userId}`, pending, function(): unknown
+		return target:GetAttribute(OwnerMenuModel.ROLE_ATTRIBUTE)
+	end)
 	return true
 end
 
-local function showToast(text: string)
-	lastToast = text
-	Toast.show(text)
+-- A Match segment: the explicit value to PracticeController, then the toast follows the server's attribute.
+local function sendPractice(kind: "opponents" | "drill", value: unknown): boolean
+	if not isOwner() then
+		showToast(OwnerMenuModel.refusedText("not_owner"))
+		return false
+	end
+	local list = if kind == "opponents" then OwnerMenuModel.OPPONENTS else OwnerMenuModel.DRILLS
+	if not OwnerMenuModel.isChoice(list, value) then
+		showToast(OwnerMenuModel.refusedText("bad_choice"))
+		return false
+	end
+	local ok = if kind == "opponents"
+		then PracticeController:SetOpponents(value)
+		else PracticeController:SetDrill(value)
+	if not ok then
+		showToast(OwnerMenuModel.refusedText("unavailable"))
+		return false
+	end
+	track(kind, OwnerMenuModel.pending(kind, value :: string, GameClock.realNow()), function(): unknown
+		return if kind == "opponents"
+			then PracticeController:ServerOpponents()
+			else PracticeController:ServerMode()
+	end)
+	return true
 end
 
 -- T-120 part A: the Bug! button. Sends { kind = "mark", note? } unless the cooldown runs or the remote is missing.
@@ -170,14 +294,17 @@ local function sendMark(text: unknown): boolean
 	local now = GameClock.realNow()
 	local remote = commandRemote()
 	if not remote or not isOwner() then
+		showToast(OwnerMenuModel.refusedText(if remote then "not_owner" else "no_remote"))
 		return false
 	end
 	if not OwnerMenuModel.markReady(lastMark, now, Config.Roles.MarkInterval) then
+		setMarkLine(OwnerMenuModel.MARK_TOO_SOON)
 		showToast(OwnerMenuModel.MARK_TOO_SOON)
 		return false
 	end
 	lastMark = now
 	remote:FireServer(OwnerMenuModel.markCommand(text))
+	showToast("Sent — Bug! mark")
 	return true
 end
 
@@ -186,6 +313,7 @@ local function onReply(reply: unknown)
 	if not text then
 		return
 	end
+	setMarkLine(text)
 	showToast(text)
 	if keepNote then
 		lastMark = nil -- R-120: the server refused it, so nothing was marked: the next press goes to the server
@@ -196,34 +324,112 @@ local function onReply(reply: unknown)
 	end
 end
 
+-- Window ------------------------------------------------------------------------------------------------------------
+
+local function viewport(): Vector2
+	local s = screen
+	local size = if s then s.AbsoluteSize else Vector2.zero
+	if size.X <= 0 or size.Y <= 0 then
+		local camera = Workspace.CurrentCamera
+		size = if camera then camera.ViewportSize else Vector2.new(1280, 720)
+	end
+	return size
+end
+
+-- Put the window at the session's position (centred when never dragged), kept on screen.
+local function placeWindow()
+	local w, l = window, layout
+	if not w or not l then
+		return
+	end
+	local vp = viewport()
+	local ww, wh = l.width * l.scale, l.height * l.scale
+	local x, y = OwnerWindowLayout.place(session.position, ww, wh, vp.X, vp.Y)
+	w.Position = UDim2.fromOffset(x + ww / 2, y + wh / 2) -- AnchorPoint 0.5: the open tween grows from the centre
+end
+
+local function windowTopLeft(): (number, number)
+	local w, l = window, layout
+	if not w or not l then
+		return 0, 0
+	end
+	return w.Position.X.Offset - l.width * l.scale / 2, w.Position.Y.Offset - l.height * l.scale / 2
+end
+
+local function playTween(to: number, after: (() -> ())?)
+	local s = windowScale
+	if not s then
+		return
+	end
+	local old = tween
+	if old then
+		old:Cancel()
+	end
+	local t =
+		TweenService:Create(s, TweenInfo.new(TWEEN_TIME, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			Scale = to,
+		})
+	tween = t
+	if after then
+		t.Completed:Connect(function(state: Enum.PlaybackState)
+			if state == Enum.PlaybackState.Completed then
+				after()
+			end
+		end)
+	end
+	t:Play()
+end
+
 local function setOpen(value: boolean)
 	value = value and isOwner()
 	if value == open then
 		return
 	end
 	open = value
-	local p = panel
-	if p then
-		p.Visible = value
+	local w, s, l = window, windowScale, layout
+	if w and s and l then
+		if value then
+			placeWindow()
+			w.Visible = true
+			s.Scale = l.scale * TWEEN_FROM
+			playTween(l.scale, nil)
+		else
+			drag = nil
+			playTween(l.scale * TWEEN_FROM, function()
+				if not open then
+					w.Visible = false
+				end
+			end)
+		end
 	end
 	InputController:SetMenuOpen(value, MENU_OWNER)
 end
 
 local function useTool(name: unknown): boolean
-	if name == "Tuning" then
-		return TuneMenuController:Toggle()
-	elseif name == "HitboxEditor" then
-		setOpen(false) -- the editor takes the camera and the mouse
-		return HitboxEditorController:Toggle()
-	elseif name == "HeatMap" then
-		HeatMapController:Cycle()
-		return true
-	elseif name == "Replay" then
-		setOpen(false) -- the replay takes the camera and the mouse
-		ReplayController:Toggle()
-		return true
+	if not OwnerMenuModel.isChoice(OwnerMenuModel.TOOLS, name) then
+		showToast(OwnerMenuModel.toolText(name, false, nil))
+		return false
 	end
-	return false
+	if OwnerMenuModel.CAMERA_TOOLS[name :: string] then
+		setOpen(false) -- the editor / the replay take the camera and the mouse
+	end
+	local ok: boolean, after: unknown = false, nil
+	if name == "Tuning" then
+		ok = TuneMenuController:Toggle()
+		after = TuneMenuController:IsOpen()
+	elseif name == "HitboxEditor" then
+		ok = HitboxEditorController:Toggle()
+		after = HitboxEditorController:IsOpen()
+	elseif name == "HeatMap" then
+		after = HeatMapController:Cycle()
+		ok = true
+	elseif name == "Replay" then
+		ReplayController:Toggle()
+		ok = true
+		after = ReplayController:GetState() ~= "closed"
+	end
+	showToast(OwnerMenuModel.toolText(name, ok, after))
+	return ok
 end
 
 -- Rendering ----------------------------------------------------------------------------------------------------------
@@ -234,6 +440,7 @@ local function peopleRows(): { OwnerMenuModel.PersonRow }
 		table.insert(list, {
 			userId = p.UserId,
 			name = p.DisplayName,
+			username = p.Name,
 			role = p:GetAttribute(OwnerMenuModel.ROLE_ATTRIBUTE),
 		})
 	end
@@ -250,46 +457,102 @@ local function renderPeople()
 			child:Destroy()
 		end
 	end
+	local all = peopleRows()
+	local shown = OwnerMenuModel.filterPeople(all, session.search)
+	local count = countLabel
+	if count then
+		count.Text = OwnerMenuModel.countLine(all, #shown)
+	end
 	local hasRemote = commandRemote() ~= nil
-	for i, row in peopleRows() do
+	local l = layout
+	local items = OwnerWindowLayout.personRow(if l then l.content.w else list.Size.X.Offset)
+	for i, row in shown do
 		local line: Frame = make("Frame", {
 			Name = tostring(row.userId),
-			Size = UDim2.new(1, 0, 0, ROW_HEIGHT),
-			BackgroundTransparency = 1,
+			Size = UDim2.new(1, 0, 0, OwnerWindowLayout.ROW_HEIGHT),
+			BackgroundColor3 = COLOR_BAR,
+			BackgroundTransparency = 0.3,
+			BorderSizePixel = 0,
 			LayoutOrder = i,
 		}, list)
+		corner(line)
 		local you = if row.userId == player.UserId then " (you)" else ""
-		make("TextLabel", {
-			Text = row.name .. you,
-			Size = UDim2.new(1, -110, 1, 0),
-			BackgroundTransparency = 1,
-			TextColor3 = COLOR_TEXT,
-			Font = Enum.Font.Gotham,
-			TextSize = 14,
-			TextXAlignment = Enum.TextXAlignment.Left,
-			TextTruncate = Enum.TextTruncate.AtEnd,
-		}, line)
-		local switch = button(row.label, UDim2.fromOffset(104, ROW_HEIGHT - 4), line, function()
-			sendRole(row.userId, row.next)
-		end)
-		switch.Name = "Role"
-		switch.AnchorPoint = Vector2.new(1, 0.5)
-		switch.Position = UDim2.fromScale(1, 0.5)
-		switch.BackgroundColor3 = if row.role == "Spectator" then COLOR_SPECTATOR else COLOR_ON
-		switch.Active = hasRemote
-		switch.AutoButtonColor = hasRemote
+		place(
+			label(row.name .. you, line, {
+				Name = "DisplayName",
+				TextColor3 = COLOR_TEXT,
+				Font = Enum.Font.GothamMedium,
+				RichText = false,
+			}),
+			itemRect(items, "Name")
+		)
+		local handle = if row.username then `@{row.username}` else ""
+		place(
+			label(if row.isOwner then `{handle}  ·  OWNER` else handle, line, {
+				Name = "Username",
+				TextSize = 12,
+				TextColor3 = if row.isOwner then COLOR_ACCENT else COLOR_DIM,
+			}),
+			itemRect(items, "Username")
+		)
+		for _, role in { "Player", "Spectator" } do
+			local active = row.role == role
+			local half = button(role, UDim2.fromOffset(0, 0), line, function()
+				sendRole(row.userId, role)
+			end)
+			half.Name = role
+			place(half, itemRect(items, role))
+			half.TextSize = 13
+			half.BackgroundColor3 = if not active
+				then COLOR_BUTTON
+				elseif role == "Spectator" then COLOR_SPECTATOR
+				else COLOR_ACCENT
+			half.Active = hasRemote
+			half.AutoButtonColor = hasRemote
+		end
 	end
 end
 
 local function renderPractice()
 	local opponents = PracticeController:ServerOpponents()
-	for value, b in opponentButtons do
-		b.BackgroundColor3 = if value == opponents then COLOR_ON else COLOR_BUTTON
+	for _, seg in OwnerMenuModel.segments(OwnerMenuModel.OPPONENTS, opponents) do
+		local b = opponentButtons[seg.value]
+		if b then
+			b.BackgroundColor3 = if seg.active then COLOR_ACCENT else COLOR_BUTTON
+		end
 	end
 	local mode = PracticeController:ServerMode()
-	for value, b in drillButtons do
-		b.BackgroundColor3 = if value == mode then COLOR_ON else COLOR_BUTTON
+	for _, seg in OwnerMenuModel.segments(OwnerMenuModel.DRILLS, mode) do
+		local b = drillButtons[seg.value]
+		if b then
+			b.BackgroundColor3 = if seg.active then COLOR_ACCENT else COLOR_BUTTON
+		end
 	end
+	local status = statusLabel
+	if status then
+		status.Text = OwnerMenuModel.matchStatus(opponents, mode)
+	end
+	check("opponents", nil)
+	check("drill", nil)
+end
+
+local function renderTabs()
+	for name, page in pages do
+		page.Visible = name == session.tab
+	end
+	for name, b in tabButtons do
+		local active = name == session.tab
+		b.BackgroundColor3 = if active then COLOR_ACCENT else COLOR_BUTTON
+		b.BackgroundTransparency = if active then 0 else 0.4
+	end
+end
+
+local function selectTab(tab: unknown): boolean
+	if not OwnerMenuModel.selectTab(session, tab) then
+		return false
+	end
+	renderTabs()
+	return true
 end
 
 local function applyOwner()
@@ -304,114 +567,132 @@ local function applyOwner()
 	renderPeople()
 end
 
-local function build()
-	local screen: ScreenGui = make("ScreenGui", {
-		Name = "NetOwnerMenu",
-		ResetOnSpawn = false,
-		DisplayOrder = 60,
-	}, nil)
-	local b = button("Owner", BUTTON_SIZE, screen, function()
-		setOpen(not open)
-	end)
-	b.Name = "OwnerButton"
-	b.Position = BUTTON_POS
-	b.Visible = false
-	ownerButton = b
-
-	local p: Frame = make("Frame", {
-		Name = "Panel",
-		Position = PANEL_POS,
-		Size = UDim2.fromOffset(PANEL_WIDTH, 0),
-		AutomaticSize = Enum.AutomaticSize.Y,
-		BackgroundColor3 = COLOR_PANEL,
-		BackgroundTransparency = 0.08,
+local function buildPeople(page: Frame, items: { Item })
+	local search: TextBox = make("TextBox", {
+		Name = "Search",
+		BackgroundColor3 = COLOR_BUTTON,
 		BorderSizePixel = 0,
-		Visible = false,
-	}, screen)
-	corner(p)
-	make("UIPadding", {
-		PaddingTop = UDim.new(0, PAD),
-		PaddingBottom = UDim.new(0, PAD),
-		PaddingLeft = UDim.new(0, PAD + 2),
-		PaddingRight = UDim.new(0, PAD + 2),
-	}, p)
-	make("UIListLayout", {
-		Padding = UDim.new(0, 4),
-		SortOrder = Enum.SortOrder.LayoutOrder,
-	}, p)
-	panel = p
-
-	header("People", 1, p)
-	local people: Frame = make("Frame", {
+		ClearTextOnFocus = false,
+		PlaceholderText = "Search name or @username",
+		PlaceholderColor3 = COLOR_DIM,
+		Text = session.search,
+		TextColor3 = COLOR_TEXT,
+		Font = Enum.Font.Gotham,
+		TextSize = 14,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+	}, page)
+	place(search, itemRect(items, "Search"))
+	corner(search)
+	make("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10) }, search)
+	search:GetPropertyChangedSignal("Text"):Connect(function()
+		session.search = search.Text
+		renderPeople()
+	end)
+	local count = label("", page, { Name = "Count", TextSize = 13 })
+	place(count, itemRect(items, "Count"))
+	countLabel = count
+	local list: ScrollingFrame = make("ScrollingFrame", {
 		Name = "People",
-		Size = UDim2.fromScale(1, 0),
-		AutomaticSize = Enum.AutomaticSize.Y,
 		BackgroundTransparency = 1,
-		LayoutOrder = 2,
-	}, p)
-	make("UIListLayout", { Padding = UDim.new(0, 2), SortOrder = Enum.SortOrder.LayoutOrder }, people)
-	peopleList = people
+		BorderSizePixel = 0,
+		ScrollBarThickness = OwnerWindowLayout.SCROLLBAR,
+		ScrollBarImageColor3 = COLOR_DIM,
+		CanvasSize = UDim2.new(),
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		ScrollingDirection = Enum.ScrollingDirection.Y,
+	}, page)
+	place(list, itemRect(items, "List"))
+	make("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }, list)
+	peopleList = list
+end
 
-	if Config.Practice.Enabled then
-		header("Bots and drills", 3, p)
-		local opp = choiceGrid(4, p, 58)
-		opp.Name = "Opponents"
-		for i, c in OwnerMenuModel.OPPONENTS do
-			local cb = button(c.label, UDim2.fromOffset(58, CHOICE_HEIGHT), opp, function()
-				PracticeController:SetOpponents(c.value)
-			end)
-			cb.Name = c.value
-			cb.LayoutOrder = i
-			opponentButtons[c.value] = cb
-		end
-		local drills = choiceGrid(5, p, 48)
-		drills.Name = "Drills"
-		for i, c in OwnerMenuModel.DRILLS do
-			local cb = button(c.label, UDim2.fromOffset(48, CHOICE_HEIGHT), drills, function()
-				PracticeController:SetDrill(c.value)
-			end)
-			cb.Name = c.value
-			cb.LayoutOrder = i
-			drillButtons[c.value] = cb
-		end
+local function segmentRow(
+	page: Frame,
+	items: { Item },
+	prefix: string,
+	list: { OwnerMenuModel.Choice },
+	into: { [string]: TextButton },
+	onClick: (string) -> ()
+)
+	for i, c in list do
+		local b = button(c.label, UDim2.fromOffset(0, 0), page, function()
+			onClick(c.value)
+		end)
+		b.Name = c.value
+		b.TextSize = 13
+		place(b, itemRect(items, `{prefix}{i}`))
+		into[c.value] = b
 	end
+end
 
-	header("Tools", 6, p)
-	local tools = choiceGrid(7, p, 74)
-	tools.Name = "Tools"
+local function buildMatch(page: Frame, items: { Item })
+	place(label("BOTS", page, { Font = Enum.Font.GothamBold, TextSize = 12 }), itemRect(items, "BotsLabel"))
+	place(
+		label("DRILLS", page, { Font = Enum.Font.GothamBold, TextSize = 12 }),
+		itemRect(items, "DrillsLabel")
+	)
+	table.clear(opponentButtons)
+	table.clear(drillButtons)
+	if Config.Practice.Enabled then
+		segmentRow(page, items, "Bots", OwnerMenuModel.OPPONENTS, opponentButtons, function(value: string)
+			sendPractice("opponents", value)
+		end)
+		segmentRow(page, items, "Drills", OwnerMenuModel.DRILLS, drillButtons, function(value: string)
+			sendPractice("drill", value)
+		end)
+	end
+	local status = label("", page, { Name = "Status", TextColor3 = COLOR_TEXT })
+	place(status, itemRect(items, "Status"))
+	statusLabel = status
+end
+
+local function buildTools(page: Frame, items: { Item })
 	for i, c in OwnerMenuModel.TOOLS do
-		local tb = button(c.label, UDim2.fromOffset(74, CHOICE_HEIGHT), tools, function()
+		local tile = button("", UDim2.fromOffset(0, 0), page, function()
 			useTool(c.value)
 		end)
-		tb.Name = c.value
-		tb.LayoutOrder = i
-		tb.TextSize = 12
+		tile.Name = c.value
+		place(tile, itemRect(items, `Tool{i}`))
+		local w = tile.Size.X.Offset
+		place(
+			label(c.label, tile, { TextColor3 = COLOR_TEXT, Font = Enum.Font.GothamBold, TextSize = 16 }),
+			{ x = 12, y = 12, w = w - 24, h = 24 }
+		)
+		place(
+			label(OwnerMenuModel.TOOL_INFO[c.value] or "", tile, {
+				TextSize = 12,
+				TextWrapped = true,
+				TextTruncate = Enum.TextTruncate.None,
+				TextYAlignment = Enum.TextYAlignment.Top,
+			}),
+			{ x = 12, y = 44, w = w - 24, h = 40 }
+		)
 	end
+end
 
-	header("Report", 8, p)
-	local report: Frame = make("Frame", {
-		Name = "Report",
-		Size = UDim2.new(1, 0, 0, CHOICE_HEIGHT),
-		BackgroundTransparency = 1,
-		LayoutOrder = 9,
-	}, p)
+local function buildReport(page: Frame, items: { Item })
+	place(
+		label("NOTE (optional, up to 80 characters)", page, { Font = Enum.Font.GothamBold, TextSize = 12 }),
+		itemRect(items, "NoteLabel")
+	)
 	local box: TextBox = make("TextBox", {
 		Name = "Note",
-		Size = UDim2.new(1, -78, 1, 0),
 		BackgroundColor3 = COLOR_BUTTON,
 		BorderSizePixel = 0,
 		ClearTextOnFocus = false,
 		PlaceholderText = "What went wrong? (optional)",
 		PlaceholderColor3 = COLOR_DIM,
-		Text = "",
+		Text = if noteBox then (noteBox :: TextBox).Text else "",
 		TextColor3 = COLOR_TEXT,
 		Font = Enum.Font.Gotham,
-		TextSize = 12,
+		TextSize = 14,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextTruncate = Enum.TextTruncate.AtEnd,
-	}, report)
+	}, page)
+	place(box, itemRect(items, "Note"))
 	corner(box)
-	make("UIPadding", { PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 6) }, box)
+	make("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10) }, box)
 	box:GetPropertyChangedSignal("Text"):Connect(function()
 		local cut = OwnerMenuModel.markCommand(box.Text).note -- keep the box within what the server takes
 		if utf8.len(box.Text) ~= nil and (utf8.len(box.Text) :: number) > OwnerMenuModel.MARK_NOTE_MAX then
@@ -419,21 +700,195 @@ local function build()
 		end
 	end)
 	noteBox = box
-	local bug = button("Bug!", UDim2.new(0, 72, 1, 0), report, function()
+	local bug = button("Bug!", UDim2.fromOffset(0, 0), page, function()
 		sendMark(box.Text)
 	end)
 	bug.Name = "BugButton"
-	bug.Position = UDim2.new(1, -72, 0, 0)
-	bug.BackgroundColor3 = Color3.fromRGB(170, 50, 50)
+	place(bug, itemRect(items, "Bug"))
+	bug.BackgroundColor3 = COLOR_DANGER
+	local line = label(lastMarkText or "No mark yet this session", page, {
+		Name = "LastMark",
+		TextWrapped = true,
+		TextTruncate = Enum.TextTruncate.None,
+		TextYAlignment = Enum.TextYAlignment.Top,
+	})
+	place(line, itemRect(items, "LastMark"))
+	markLabel = line
+end
 
-	screen.Parent = player:WaitForChild("PlayerGui")
+-- (Re)build the window for this viewport. Kept across a rebuild: tab, search, position, note text, open.
+local function buildWindow()
+	local s = screen
+	if not s then
+		return
+	end
+	local old = window
+	local vp = viewport()
+	local l = OwnerWindowLayout.compute(vp.X, vp.Y)
+	layout = l
+	local w: Frame = make("Frame", {
+		Name = "Window",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Size = UDim2.fromOffset(l.width, l.height),
+		BackgroundColor3 = COLOR_WINDOW,
+		BackgroundTransparency = 0.08,
+		BorderSizePixel = 0,
+		Active = true, -- clicks on the window's background don't fall through to the game
+		Visible = open,
+	}, s)
+	corner(w, RADIUS)
+	make("UIStroke", { Color = COLOR_BUTTON, Thickness = 1, Transparency = 0.2 }, w)
+	local sc: UIScale = make("UIScale", { Scale = l.scale }, w)
+	windowScale = sc
+
+	local bar: Frame = make("Frame", {
+		Name = "TitleBar",
+		Size = UDim2.new(1, 0, 0, OwnerWindowLayout.TITLE_HEIGHT),
+		BackgroundColor3 = COLOR_BAR,
+		BorderSizePixel = 0,
+		Active = true,
+	}, w)
+	corner(bar, RADIUS)
+	place(
+		label(OwnerMenuModel.TITLE, bar, {
+			Name = "Title",
+			TextColor3 = COLOR_TEXT,
+			Font = Enum.Font.GothamBold,
+			TextSize = 16,
+		}),
+		itemRect(l.frame, "Title")
+	)
+	local close = button("✕", UDim2.fromOffset(0, 0), bar, function()
+		setOpen(false)
+	end)
+	close.Name = "Close"
+	close.BackgroundTransparency = 1
+	place(close, itemRect(l.frame, "Close"))
+	bar.InputBegan:Connect(function(input: InputObject)
+		if
+			input.UserInputType == Enum.UserInputType.MouseButton1
+			or input.UserInputType == Enum.UserInputType.Touch
+		then
+			local x, y = windowTopLeft()
+			drag = { mouse = Vector2.new(input.Position.X, input.Position.Y), x = x, y = y }
+		end
+	end)
+
+	table.clear(tabButtons)
+	for _, info in OwnerMenuModel.TABS do
+		local b = button(`{info.glyph}   {info.label}`, UDim2.fromOffset(0, 0), w, function()
+			selectTab(info.value)
+		end)
+		b.Name = `Tab{info.value}`
+		b.TextXAlignment = if l.form == "wide" then Enum.TextXAlignment.Left else Enum.TextXAlignment.Center
+		if l.form == "wide" then
+			make("UIPadding", { PaddingLeft = UDim.new(0, 12) }, b)
+		end
+		place(b, itemRect(l.frame, `Tab{info.value}`))
+		tabButtons[info.value] = b
+	end
+
+	table.clear(pages)
+	for _, info in OwnerMenuModel.TABS do
+		local page: Frame = make("Frame", {
+			Name = info.value,
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+		}, w)
+		pages[info.value] = page
+		local items = l.tabs[info.value]
+		if info.value == "People" then
+			buildPeople(page, items)
+		elseif info.value == "Match" then
+			buildMatch(page, items)
+		elseif info.value == "Tools" then
+			buildTools(page, items)
+		else
+			buildReport(page, items)
+		end
+	end
+
+	if old then
+		old:Destroy()
+	end
+	window = w
+	placeWindow()
+	renderTabs()
+	renderPeople()
+	renderPractice()
+end
+
+-- A viewport change: a new form rebuilds the window, otherwise only its scale and place follow.
+local function onViewport()
+	local l = layout
+	local vp = viewport()
+	if not l or OwnerWindowLayout.form(vp.X) ~= l.form then
+		buildWindow()
+		return
+	end
+	l.scale = OwnerWindowLayout.scale(vp.X, vp.Y, l.form)
+	local sc = windowScale
+	if sc then
+		local t = tween
+		if t then
+			t:Cancel()
+		end
+		sc.Scale = l.scale
+	end
+	placeWindow()
+end
+
+local function build()
+	local s: ScreenGui = make("ScreenGui", {
+		Name = "NetOwnerMenu",
+		ResetOnSpawn = false,
+		DisplayOrder = 60,
+	}, nil)
+	screen = s
+	local b = button("Owner", BUTTON_SIZE, s, function()
+		setOpen(not open)
+	end)
+	b.Name = "OwnerButton"
+	b.Position = BUTTON_POS
+	b.BackgroundColor3 = COLOR_WINDOW
+	b.Visible = false
+	ownerButton = b
+	s.Parent = player:WaitForChild("PlayerGui")
+	buildWindow()
+	s:GetPropertyChangedSignal("AbsoluteSize"):Connect(onViewport)
+end
+
+local function onDragMove(input: InputObject)
+	local d, l = drag, layout
+	if not d or not l or not open then
+		return
+	end
+	if
+		input.UserInputType ~= Enum.UserInputType.MouseMovement
+		and input.UserInputType ~= Enum.UserInputType.Touch
+	then
+		return
+	end
+	local vp = viewport()
+	local x, y = OwnerWindowLayout.place(
+		{ x = d.x + input.Position.X - d.mouse.X, y = d.y + input.Position.Y - d.mouse.Y },
+		l.width * l.scale,
+		l.height * l.scale,
+		vp.X,
+		vp.Y
+	)
+	session.position = { x = x, y = y }
+	placeWindow()
 end
 
 local function watchRole(p: Player)
 	if roleConnections[p] then
 		return
 	end
-	roleConnections[p] = p:GetAttributeChangedSignal(OwnerMenuModel.ROLE_ATTRIBUTE):Connect(renderPeople)
+	roleConnections[p] = p:GetAttributeChangedSignal(OwnerMenuModel.ROLE_ATTRIBUTE):Connect(function()
+		renderPeople()
+		check(`role:{p.UserId}`, nil)
+	end)
 end
 
 local function bridge()
@@ -449,39 +904,64 @@ local function bridge()
 		elseif command == "close" then
 			setOpen(false)
 			return open
+		elseif command == "tab" then
+			return selectTab(a)
+		elseif command == "search" then
+			session.search = if type(a) == "string" then a else ""
+			local box = (pages.People and pages.People:FindFirstChild("Search")) :: TextBox?
+			if box then
+				box.Text = session.search
+			end
+			renderPeople()
+			return #OwnerMenuModel.filterPeople(peopleRows(), session.search)
 		elseif command == "role" then
 			return sendRole(a, b)
 		elseif command == "opponents" then
-			return PracticeController:SetOpponents(a)
+			return sendPractice("opponents", a)
 		elseif command == "drill" then
-			return PracticeController:SetDrill(a)
+			return sendPractice("drill", a)
 		elseif command == "tool" then
 			return useTool(a)
 		elseif command == "mark" then
 			return sendMark(a)
 		elseif command == "state" then
+			local all = peopleRows()
 			local people = {}
-			for _, row in peopleRows() do
+			for _, row in all do
 				table.insert(
 					people,
 					{ userId = row.userId, name = row.name, role = row.role, isOwner = row.isOwner }
 				)
 			end
+			local shown = OwnerMenuModel.filterPeople(all, session.search)
 			local ob = ownerButton
+			local l = layout
+			local x, y = windowTopLeft()
+			local opponents =
+				PracticeMath.asOpponents(Workspace:GetAttribute(PracticeMath.OPPONENTS_ATTRIBUTE))
+			local drill = PracticeMath.asMode(Workspace:GetAttribute(PracticeMath.MODE_ATTRIBUTE))
 			return {
 				visible = ob ~= nil and ob.Visible,
 				open = open,
 				people = people,
-				opponents = PracticeMath.asOpponents(
-					Workspace:GetAttribute(PracticeMath.OPPONENTS_ATTRIBUTE)
-				),
-				drill = PracticeMath.asMode(Workspace:GetAttribute(PracticeMath.MODE_ATTRIBUTE)),
+				opponents = opponents,
+				drill = drill,
 				remote = commandRemote() ~= nil,
 				lastToast = lastToast,
+				lastMark = lastMarkText,
+				tab = session.tab,
+				search = session.search,
+				shown = #shown,
+				count = OwnerMenuModel.countLine(all, #shown),
+				status = OwnerMenuModel.matchStatus(opponents, drill),
+				form = l and l.form,
+				scale = l and l.scale,
+				position = { x = x, y = y },
+				size = l and { x = l.width * l.scale, y = l.height * l.scale },
 			}
 		end
 		error(
-			'OwnerMenuDebug("state" | "open" | "close" | "role", userId, role | "opponents", m | "drill", m | "tool", name | "mark", note?)'
+			'OwnerMenuDebug("state" | "open" | "close" | "tab", name | "search", text | "role", userId, role | "opponents", m | "drill", m | "tool", name | "mark", note?)'
 		)
 	end
 	fn.Parent = folder
@@ -532,11 +1012,18 @@ function OwnerMenuController:Start()
 	UserInputService.InputBegan:Connect(function(input: InputObject)
 		if
 			input.KeyCode == Enum.KeyCode.Escape
-			and open
-			and not InputController:IsInputLocked()
-			and not ChatFocus.typing()
+			and OwnerMenuModel.escCloses(open, InputController:IsInputLocked(), ChatFocus.typing())
 		then
 			setOpen(false)
+		end
+	end)
+	UserInputService.InputChanged:Connect(onDragMove)
+	UserInputService.InputEnded:Connect(function(input: InputObject)
+		if
+			input.UserInputType == Enum.UserInputType.MouseButton1
+			or input.UserInputType == Enum.UserInputType.Touch
+		then
+			drag = nil
 		end
 	end)
 	applyOwner()
