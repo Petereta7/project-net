@@ -3,6 +3,8 @@
 -- TechniqueService gathers the facts (cooldown, freeze state, TouchService's spike checks) and asks here for the verdict,
 -- so the order of the checks and the readout text are testable offline.
 
+local Trajectory = require("./Trajectory")
+
 local TechniqueMath = {}
 
 export type StillpointFacts = {
@@ -31,6 +33,33 @@ function TechniqueMath.stillpointReason(f: StillpointFacts): string?
 		return "cooldown"
 	end
 	return f.contactReason
+end
+
+-- R-038 (A-110 §1): an accepted Stillpoint judged at game time `t` (the clamped press time) and received at game time
+-- `gR`, real time `realNow`. Returns (d, untilReal): d = gR - t clamped to [0, maxRewind] (the lead the freeze starts
+-- late by), untilReal = realNow - d + freezeTime (the freeze ends freezeTime after the press, not after the receipt).
+function TechniqueMath.freezeShift(
+	t: number,
+	gR: number,
+	realNow: number,
+	freezeTime: number,
+	maxRewind: number
+): (number, number)
+	local d = gR - t
+	if d ~= d then
+		d = 0
+	end
+	d = math.clamp(d, 0, maxRewind)
+	return d, realNow - d + freezeTime
+end
+
+-- R-038: the live path re-issued `d` game seconds later (same p0, v0, curves, gravity, drag; t0 + d), so the ball
+-- that was at positionAt(traj, t) at the press is there at the freeze's instant t + d. d <= 0 -> the same table.
+function TechniqueMath.shiftTrajectory(traj: Trajectory.Trajectory, d: number): Trajectory.Trajectory
+	if not (d > 0) then
+		return traj
+	end
+	return Trajectory.new(traj.p0, traj.v0, traj.t0 + d, traj.curves, traj.gravity, traj.drag)
 end
 
 -- Cooldown to apply after an activation: the practice cooldown while any practice mode is on.

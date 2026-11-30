@@ -113,9 +113,10 @@ function GameClock.insideFreeze(g: number): boolean
 end
 
 -- Server: start a freeze now, lasting until real time untilReal at the latest. (ok, reason) as FreezeClock.begin.
-function GameClock.freeze(untilReal: number): (boolean, string?)
+-- R-038: `lead` = game seconds from the hitter's press to now (FreezeClock Freeze.lead; insideFreeze covers it).
+function GameClock.freeze(untilReal: number, lead: number?): (boolean, string?)
 	assert(isServer, "GameClock.freeze is server-only")
-	local ok, reason = FreezeClock.begin(clock, realNow(), untilReal)
+	local ok, reason = FreezeClock.begin(clock, realNow(), untilReal, lead)
 	if ok then
 		publish()
 		GameClock.Changed:Fire(true)

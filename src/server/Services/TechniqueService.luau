@@ -13,10 +13,14 @@
 -- Every request gets Net.TechniqueResult { technique = "Stillpoint", result, cooldownLeft } and a server line
 -- `[NET] Stillpoint <accepted|rejected reason> (cooldown left x.x s)`.
 --
--- Accepted -> freeze (GameClock.freeze, real untilT = now + Stillpoint.FreezeTime): the ball holds at contactPos (its
+-- Accepted -> freeze (GameClock.freeze): R-038 (A-110 §1) the press was judged at game time t (CheckSpikeContact's
+-- clamped clientTime) and arrives at game time gR; d = gR - t (TechniqueMath.freezeShift). The freeze starts now and
+-- ends FreezeTime after the press (real untilT = now - d + Stillpoint.FreezeTime), contactPos = the ball at t, and the
+-- live path is re-issued d later (BallService:Retime, before Net.Freeze) so the held ball is where the hitter pressed;
+-- the freeze records the lead d, so a touch read in [t, gR] answers `frozen`. The ball holds at contactPos (its
 -- game time stands still), the cooldown is spent (Stillpoint.Cooldown, or PracticeCooldown while a practice mode is
 -- on or the T-068 practice dummies are out), every character root is anchored with its velocities stored, Net.Freeze { active = true, hitterId, contactPos,
--- untilT } goes to everyone, `[NET] Stillpoint freeze by <name> at (x, y, z)`.
+-- untilT, pressT = t, shift = d } goes to everyone, `[NET] Stillpoint freeze by <name> at (x, y, z)`.
 --
 -- Unfreeze (endFreeze): at untilT ("timeout") or when the hitter leaves / dies / respawns ("left"): GameClock.unfreeze,
 -- every root unanchored with its velocities restored (and network ownership handed back), then the spike is lost: the
@@ -325,18 +329,26 @@ local function endFreeze(reason: string, target: Vector3?)
 	ReplayService:Freeze(payload)
 end
 
-local function startFreeze(player: Actor): string?
-	local traj = BallService:GetLiveTrajectory()
-	if not traj then
+local function startFreeze(player: Actor, pressT: number): string?
+	local live = BallService:GetLiveTrajectory()
+	if not live then
 		return "no_ball"
 	end
-	local untilT = GameClock.realNow() + Tune.get("Techniques.Stillpoint.FreezeTime")
-	local ok, why = GameClock.freeze(untilT)
+	-- R-038: the freeze ends FreezeTime after the press; the ball holds where it was at the press.
+	local shift, untilT = TechniqueMath.freezeShift(
+		pressT,
+		GameClock.now(),
+		GameClock.realNow(),
+		Tune.get("Techniques.Stillpoint.FreezeTime"),
+		Config.Net.MaxRewind
+	)
+	local ok, why = GameClock.freeze(untilT, shift)
 	if not ok then
 		return why or "frozen"
 	end
 	local gameT = GameClock.now()
-	local contactPos = Trajectory.positionAt(traj, gameT)
+	local contactPos = Trajectory.positionAt(live, pressT)
+	local traj = BallService:Retime(math.max(0, gameT - pressT)) or live
 	local practiceOn = PracticeService:GetMode() ~= "Off" or DummyService:IsOn() or BotService:IsOn()
 	local hitterRoot = rootOf(player)
 	local side = if hitterRoot
@@ -384,12 +396,13 @@ local function startFreeze(player: Actor): string?
 	end
 	print(
 		string.format(
-			"[NET] Stillpoint freeze by %s at (%.2f, %.2f, %.2f) until +%.2f s",
+			"[NET] Stillpoint freeze by %s at (%.2f, %.2f, %.2f) until +%.2f s (press %.3f s before)",
 			Actors.name(player),
 			contactPos.X,
 			contactPos.Y,
 			contactPos.Z,
-			untilT - GameClock.realNow()
+			untilT - GameClock.realNow(),
+			shift
 		)
 	)
 	local payload: Types.FreezePayload = {
@@ -401,6 +414,8 @@ local function startFreeze(player: Actor): string?
 		power = state.power,
 		gameT = gameT,
 		defenders = freezeDefenders(player, state.held),
+		pressT = pressT,
+		shift = shift,
 	}
 	freezeRemote:FireAllClients(payload)
 	ReplayService:Freeze(payload)
@@ -478,15 +493,17 @@ local function onRequest(player: Actor, payload: unknown): string
 		frozen = GameClock.isFrozen(),
 		contactReason = nil,
 	}
+	local pressT: number? = nil
 	if TechniqueMath.stillpointReason(facts) == nil then
-		local ok, reason = TouchService:CheckSpikeContact(player, payload)
+		local ok, reason, t = TouchService:CheckSpikeContact(player, payload)
 		facts.contactReason = if ok then nil else (reason or "out_of_range")
+		pressT = t
 	end
 	local result = TechniqueMath.stillpointReason(facts)
 	if result then
 		return respond(player, result, left)
 	end
-	local freezeReason = startFreeze(player)
+	local freezeReason = startFreeze(player, pressT or GameClock.now())
 	if freezeReason then
 		return respond(player, freezeReason, left)
 	end

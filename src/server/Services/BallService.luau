@@ -38,6 +38,7 @@ local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local Court = require(ReplicatedStorage.Shared.Court)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Signal = require(ReplicatedStorage.Shared.Signal)
+local TechniqueMath = require(ReplicatedStorage.Shared.TechniqueMath)
 local Trajectory = require(ReplicatedStorage.Shared.Trajectory)
 local Types = require(ReplicatedStorage.Shared.Types)
 
@@ -256,6 +257,36 @@ end
 function BallService:SetLateResolvedBlock(blockTraj: Trajectory, blocker: number)
 	setState(blockTraj, "Block", blocker, blockTraj.t0, GameClock.now(), blockTraj.t0, nil, true, nil)
 	BallService.Changed:Fire("Block", blocker, false)
+end
+
+-- R-038 (A-110 §1): a Stillpoint freeze that started `d` game seconds after the hitter's press re-issues the live path
+-- `d` later (TechniqueMath.shiftTrajectory), so the held ball is where the hitter pressed. Same kind, toucher and serve
+-- flag; no touch counted (Changed doesn't fire), no requestTime (clients take it like a bounce / drop, no contact
+-- effects), not a server-resolved block event; touchTime and issuedAt move with it. Broadcast. Returns the live
+-- trajectory afterwards (the same one when d <= 0), nil without a live ball.
+function BallService:Retime(d: number): Trajectory?
+	local state = current
+	if not state or state.landed then
+		return nil
+	end
+	local shifted = TechniqueMath.shiftTrajectory(state.traj, d)
+	if shifted == state.traj then
+		return shifted
+	end
+	current = {
+		traj = shifted,
+		plan = BallSim.plan(shifted),
+		kind = state.kind,
+		toucher = state.toucher,
+		landed = false,
+		touchTime = state.touchTime + d,
+		issuedAt = state.issuedAt + d,
+		requestTime = nil,
+		serve = state.serve,
+		spikeLostBy = state.spikeLostBy,
+	}
+	broadcast()
+	return shifted
 end
 
 -- Remove the ball (clients hide it).

@@ -22,6 +22,10 @@ export type Freeze = {
 	start: number, -- real time the freeze began
 	untilT: number, -- real time it ends at the latest
 	stop: number?, -- real time it ended (nil while running)
+	-- R-038 (A-110 §4): game seconds between the press that started it and its game instant (0 = none). Game times in
+	-- [instant - lead, instant] count as inside the freeze (insideFreeze): a request read after the press but before
+	-- the freeze reached its client was judged against a path the freeze re-issued.
+	lead: number,
 }
 
 export type Clock = {
@@ -63,7 +67,8 @@ end
 
 -- Start a freeze at real time t lasting until untilT at the latest. Returns (true) or (false, reason):
 -- "frozen" (one is running), "overlap" (t at or before the previous freeze's end), "bad_until" (untilT <= t or not finite).
-function FreezeClock.begin(c: Clock, t: number, untilT: number): (boolean, string?)
+-- R-038: `lead` (default 0, clamped >= 0) = game seconds from the press to the freeze's instant (see Freeze.lead).
+function FreezeClock.begin(c: Clock, t: number, untilT: number, lead: number?): (boolean, string?)
 	if FreezeClock.active(c) then
 		return false, "frozen"
 	end
@@ -74,7 +79,8 @@ function FreezeClock.begin(c: Clock, t: number, untilT: number): (boolean, strin
 	if last and t <= endAt(last, t) then
 		return false, "overlap"
 	end
-	table.insert(c.freezes, { start = t, untilT = untilT })
+	local l = lead or 0
+	table.insert(c.freezes, { start = t, untilT = untilT, lead = if l == l and l > 0 then l else 0 })
 	return true, nil
 end
 
@@ -156,10 +162,12 @@ function FreezeClock.instants(c: Clock): { number }
 end
 
 -- T-067: is game time g inside a freeze? A frozen clock reads exactly the freeze's instant, so a touch time equal to
--- one (within Epsilon) was taken while frozen and is rejected.
+-- one (within Epsilon) was taken while frozen and is rejected. R-038: so is a time in [instant - lead, instant] (read
+-- between the hitter's press and the freeze's start; the live path was re-issued shifted by the lead).
 function FreezeClock.insideFreeze(c: Clock, g: number): boolean
-	for _, instant in FreezeClock.instants(c) do
-		if math.abs(g - instant) < FreezeClock.Epsilon then
+	local instants = FreezeClock.instants(c)
+	for i, instant in instants do
+		if g < instant + FreezeClock.Epsilon and g > instant - c.freezes[i].lead - FreezeClock.Epsilon then
 			return true
 		end
 	end
