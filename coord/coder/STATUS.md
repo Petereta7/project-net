@@ -11864,3 +11864,31 @@ Lane C item taken while A's lane was empty (R-101's Studio row done at f2e4020) 
 - **Checks:** `[check_all] PASS: all 5 checks (474 s); fingerprint 5a82d7738479`; test_all **PASS 1480 passed = the plain count**.
 - **Studio:** **owed**, not run. The spec runs the 2-client session after B and C land: until then nothing sets `NetOwnerUserId` and no
   `OwnerCommand` exists, so the button can't show. Next for A: that session (5 rows + captures) as soon as parts B and C are pushed.
+
+### R-111 — FIXED @ 89ae7ac (Coder A)
+- **Why now:** T-118 part A's code is in (2b1ad42), and its Studio session can't run until B and C push parts B and C (nothing sets
+  `NetOwnerUserId` yet, and `OwnerCommand` doesn't exist). R-111 is next in lane A, touches no T-118 file, and needs no Studio.
+- **1. The 429 rule** (`tests/EngineCloud.luau` `retryDelay`): a 429 waits **max(Retry-After, backoff)** (backoff 2, 4, 8 … capped
+  at 60 s) plus a jitter of up to `RATE_JITTER_S` 2 s, and gives up once **`RATE_GIVE_UP_S` 240 s has been waited in total**. The try
+  count no longer ends a 429 run. The 5xx path is unchanged (Retry-After when sane, else backoff, at most 8 tries).
+  `tools/engine_cloud` `call()` sums its waits and passes them in, with `math.random()` as the jitter. Its retry line now prints the
+  Retry-After and the time waited so far. With Retry-After "5" on every 429, the waits are 5, 5, 8, 16, 32, 60, 60, 60: that's 66 s by
+  try 5 and a give-up after 246 s on try 9. The old rule waited 7 × 5 = 35 s.
+- **2. The stagger** (`engine-test.yml` + `EngineCloud.createAt` / `taskIndex`): the build job stamps its end time (`stagger_at`).
+  Task *i* in matrix order waits until stamp + 60 s + (i − 1) × 13 s before its create. 6 × 13 = 78 > 60, so no 60 s window holds more
+  than 5 creates, up to the 10-task cap. The 60 s lead covers a matrix job's checkout and tool install. Scenario `timeout-minutes` goes
+  12 → 15 (≤ 177 s slot + ≤ 240 s of 429 waits + a ≤ 300 s task). Without the stamp (an older dispatch), there's no wait.
+- **Rows (`tests/EngineCloud.spec`, 15 pass):**
+  - The retry table is updated. A 429 with Retry-After "0" now waits 2 s (the backoff floor), and "5" on try 4 waits 16 s. The 5xx
+    rows are unchanged. A 429 isn't ended by the try count, it ends at 240 s waited, and the jitter is clamped.
+  - **The 429 plan**, for Retry-After "5" / "1" / "0" / none: 5 waits sum past 61 s, the total is ≥ 240 s and < 301 s, and there are
+    more than 8 tries. Mutations in the row: the old Retry-After-alone rule and a try-count cap are both caught.
+  - **The stagger:** for 5 scenario combos (including probe,parity,leanblock = 6 tasks) and every length from 1 to 10, there are ≤ 5
+    creates in any 60 s window. `taskIndex` follows matrix order and refuses unknown names. The window counter catches a burst and a
+    12 s gap. A source check confirms the workflow passes the stamp + SCENARIOS and the tool waits for its slot and passes the time waited.
+  - **Real-code mutations, run once and reverted:** `CREATE_GAP_S` 11 → the stagger row fails; a 429 going back to Retry-After alone →
+    2 rows fail.
+- **Checks:** `[check_all] PASS: all 5 checks (447 s); fingerprint c29b14d3d2f3`; test_all **PASS 1482 passed = the plain count**.
+- **Pass (owed, Architect):** I can't start the workflow from here. Re-trigger `probe,parity,leanblock`; all 6 tasks should report,
+  with creates at slots 1–6 ("create slot i: waiting … s" in each task's log).
+- **Next for A:** T-118 part A's 2-client Studio session, as soon as parts B and C are on main.
