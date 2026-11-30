@@ -14441,3 +14441,39 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   glide. A Stillpoint at lag 0.1 with 2 clients still blends the bodies. Both join the R-038 Pass session.
 - **Next for A:** R-038 slice 5 per A-112, then T-092 slice 2.
 - **Final sha (Coder A):** 24cae49 → **b7e5d57** after the rebase onto the Architect's c173138 (T-123 archive + PROTOCOL speed-ups; coord-only).
+
+### T-096 part 3 slice 2c — DONE @ 14c6419 (29bc9b8 before the rebase onto A's T-092 slice 1 + C's A-103 (b); check_all re-run after it: PASS all 5 (600 s, fingerprint 01159ea0bdd2, 1961 passed = the plain count)) (A-108 (a): `Set.TempoHigh` 1.3 → 1.05; behind `Bot.SetByTempo`, flag 0 unchanged) (Coder B)
+- **Change:** `Config.Set.TempoHigh` = 1.05 (TuneList range unchanged: 0.5..3, step 0.02). quick 0.45 < medium 0.8 < high 1.05.
+  Only the bots (flag 1) and the tests read the tempos. A player's set never snaps to a tempo.
+- **Rows** (SetByTempo, new): from the setter target on both sides (contact y 6.5, hit y = `setHitY` 15.32):
+  - every tempo the opposite may use (`tempoOrder`, good pass and bad pass) is reachable at power 1 and passes the target within 0.05;
+  - at High the opposite needs **50.14 of MaxSpeed 51** (A-109's 50.1, confirmed), and the old 1.3 s can't reach it at all
+    (`setLaunchFor` → nil);
+  - the outside pin (31.5 studs) is reached by no tempo with no slide. That is the job of the next step, `Bot.PinSlideMax` 8.
+  - SetTempo's Config row: 1.05.
+- **Mutation:** TempoHigh back to 1.3 turns the new row red (1 failed).
+- **Phase standard** (`sim_sweep --matches 60 --seed0 8500 --length set --phases 4 --workers 14 --params .cache/tempo_on.json`
+  `--against .cache/sweeps/t096p3/off`, local):
+  - **Flag 1: 44aa5c77 / 0f8fa4a7 / 8682ed9a / 8fb87296** (before, R-147: 09c15517 / f4d0f9c4 / 5f1984a0 / f65e225c). Invariant failures 0
+    and rejected touches 0 in all 4 phases.
+  - vs flag 0: side-out 58.5 → 68.9 (+10.5 [9.2, 11.8]); first-ball +1.1 [−0.4, 2.7]; dig 39.5 → 37.8 (−1.7 [−2.5, −1.0]);
+    kill 54.5 → 49.3 (−5.1 [−6.1, −4.2]); pass quality unchanged.
+    Before (R-147), against the same flag-0 run: +10.1 / +0.8 / −1.5 / −5.1.
+  - **Tempo mix** (`tools/tempo_table`, 240 logs, 25,315 sets): High **8.0 %** (was 0), Medium 57.5 %, Quick 28.9 %, legacy fall-back
+    **5.6 %** (was 8.2 %). By option: opposite 18.7 % (was 13.6), **outside 1.8 %** (was 0; all High, from passes that leave the setter
+    closer to the left pin), pipe 27.0 %, middle 46.8 %.
+  - Flag 0 was not re-swept: with the flag off, nothing reads `Set.Tempo*`. The suite's default-hash rows pass, so it stays
+    325026de / f047a336 / 654b1e99 / 1d4da65f.
+  - Note: the first sweep run hit the 10-minute tool limit after phase 3's report; `--resume` (every seed already logged) produced the
+    `--against` summary. The hashes are the ones the workers wrote.
+- **Checks:** `lune run tools/check_all` → PASS all 5 (407 s, fingerprint fbfefbc82add, 1953 passed = the plain count). rojo build ✓.
+- **Studio:** none. BotService reads the same Tune value.
+- **Next (A-109 order):** pin slide ≤ 8 (`Bot.PinSlideMax`, 0.5-stud steps) → the capped "Max" fall-back → re-measure. Seen and not acted on
+  in this unit: the human's 1:25 PM rule (the setter calls the set before the touch) is part 3's binding addition. I'll take it after the
+  A-109 steps unless the order changes.
+- **⚠ Order changed while this unit ran (2:10 PM review, seen at the rebase):** the human's `Set.MaxSpeed` 51 → 56 goes first. Then
+  re-measure whether TempoHigh 1.05 and the pin slide are still needed, and don't pin rows to 51. This unit was already committed and green
+  at MaxSpeed 51, so I pushed it as-is. Its new SetByTempo row ("1.3 s can't reach the opposite", "the outside is reached by no tempo with
+  no slide", the 50.14 print) describes the 51 feel. **My next unit is MaxSpeed 56** (A-108 (c) / the HUMAN 2:05 PM note). In it I'll
+  re-pin that row to whatever 56 gives, re-fit the part 1b LongDistance row (~44), and re-measure TempoHigh 1.3 vs 1.05 at 56. I'll keep
+  1.05 only if the measurement still needs it. That unit also runs the flag-0 + flag-1 phase standard vs 325026de and adds the HUMAN.md line.
