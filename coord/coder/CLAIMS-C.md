@@ -8,3 +8,4 @@
 > Format: `T-### claimed by C @ YYYY-MM-DD HH:MM PST`. History: `coord/coder/archive/CLAIMS-to-2026-11-30.md` (grep only).
 
 T-097 part 2 real-spike re-auction (a fresh read against the defenders now on the real spike's trajectory, same rule, the third plan point; behind Bot.IntentBoard 1, default 0 bit-identical; rows + mutation; retasks max <= 3) claimed by C @ 2026-11-30 13:53 local
+T-123 part 2 (affected tests pre-commit: tests/TestImpact require graph + smoke set + full-run fallbacks, check_all affected / --full, CI full suite + failing-spec summary, CLAUDE.md block; no Studio) claimed by C @ 2026-11-30 15:14 local
