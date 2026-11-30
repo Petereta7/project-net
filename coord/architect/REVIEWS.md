@@ -2,6 +2,16 @@
 
 > Owner: **Architect**. Coder: fix OPEN items (blocker → major → minor) and report `R-### FIXED @ <sha>` in `coord/coder/STATUS.md`.
 
+### R-112 — minor (A's T-099 spectate-owner row @ 5e42cdf, 7:27 PM PST Nov 29; class D exit paths) — the heat-map panel keeps the old team's map after the owner leaves the team
+- **Evidence:** the server side is correct (0 `Net.HeatMap` pushes after the owner switches to spectate; requests and a spoofed `team = "B"` get
+  nothing). But the client keeps the last team A payload and still shows "Where team A gets scored on · this match: 55 points". It shows the no-team
+  line only when it has never had a payload, and the server's silence never tells it the team is gone.
+- **Fix (lane A, small, after T-117 and R-111):** the server answers a request from a player with no team with an explicit `{ team = nil }`
+  payload, and the client clears its state and shows the no-team line on that answer and whenever the player's team attribute changes. Rows:
+  team A → spectate → the panel shows no-team (payload answer + attribute change); spectate → team B → B's map only after B's first push;
+  malformed payloads are still refused.
+- **Status:** OPEN.
+
 ### R-112 — minor (spot-check SettingsService, 7:15 PM PST Nov 29; class D exit paths / L re-entrancy) — a save made while a write is in flight is lost if the player leaves before the next save
 - **Where:** `src/server/Services/SettingsService.luau` `write()` (sets `dirty = false`, then yields in `SetAsync`), `scheduleWrite()` (returns
   early while `entry.writing`), `onPlayerRemoving()` (skips the final write when `entry.writing`), and BindToClose (same skip).

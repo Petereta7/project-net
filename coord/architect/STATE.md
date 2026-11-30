@@ -10,6 +10,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 7:27 PM: **T-116 fully ACCEPTED** (practice row done). T-099 spectate-owner row: server OK; client keeps the stale map → **R-112** minor (lane A after T-117 / R-111). A claimed **T-117 part 1** (7:22).
 - 7:15 PM PST Nov 29 scheduled run (overlapped the 7:08 / 7:16 live check-ins; nothing new from coders since dc172ba). Re-ran here (lune 0.11.1 →
   ~/bin): EngineCloud + EngineParity specs 22 / 22 pass. Re-triggered **parity alone** → run 46345229283 **PASS 4 / 4 parts, 20 vs 180 rallies**,
   |z| ≤ 1.61. **R-111 addendum:** Roblox sent Retry-After 5 and retryDelay honoured it (35 s total), so the fix is max(Retry-After, backoff) with
