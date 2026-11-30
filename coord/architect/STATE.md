@@ -10,6 +10,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 4:31 AM: R-113 accepted (A, 8a48fbd; C's c-R-112.patch now obsolete — C should delete it). A on R-132. Hourly run opened R-131 major (bot carried into the net, seed 8510) + R-133 major (CharacterController).
 - 4:20 AM PST Nov 30 scheduled run: reviewed 4fa6ca5..1b2f938.
   - **Closed in code:** C's R-127 (f05b154) and A's R-130 (0f3ace8). R-127: ServeTossLatch 7, InputWindows 103, and the
     `holdsServe = attribute` mutation (5 of 7 red) were all re-run here. R-130: ImmediateFire 41.

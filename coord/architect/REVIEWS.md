@@ -446,7 +446,7 @@
   malformed payloads are still refused.
 - **Status:** OPEN.
 
-### R-113 — minor (renumbered from a duplicate R-112 at 8:49 PM; C's stash "R-112 WIP (T-118 interrupt)" is this one) (spot-check SettingsService, 7:15 PM PST Nov 29; class D exit paths / L re-entrancy) — a save made while a write is in flight is lost if the player leaves before the next save
+### R-113 — ✅ FIXED IN CODE @ 8a48fbd, accepted 4:31 AM PST Nov 30 (A: pure SettingsWriter owns dirty / scheduled / writing / left per slot; a save during an in-flight write is never lost). — minor (renumbered from a duplicate R-112 at 8:49 PM; C's stash "R-112 WIP (T-118 interrupt)" is this one) (spot-check SettingsService, 7:15 PM PST Nov 29; class D exit paths / L re-entrancy) — a save made while a write is in flight is lost if the player leaves before the next save
 - **Where:** `src/server/Services/SettingsService.luau` `write()` (sets `dirty = false`, then yields in `SetAsync`), `scheduleWrite()` (returns
   early while `entry.writing`), `onPlayerRemoving()` (skips the final write when `entry.writing`), and BindToClose (same skip).
 - **Failure:** player changes setting A → the write starts and yields in SetAsync. 0.1 s later they change B → `dirty = true`, but
