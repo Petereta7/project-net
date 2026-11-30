@@ -13075,3 +13075,24 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
     (clear `floaterSentAt` in `refreshLatch` on the echo) also turns the gap rows red. Restored → green.
 - **Checks:** `lune run tools/check_all` → `PASS: all 5 checks (372 s)`; test_all `PASS 1728 passed = the plain count`; rojo ok.
 - **Studio:** none needed (pure rows). Studio MCP not connected; T-117 part 2 session still owed.
+
+### R-134 — FIXED @ 105c1de (Coder A)
+- **Took it because:** the 4:20 AM order for A: next unclaimed lane C minor after R-132; Studio MCP not connected (T-117 part 2 session still owed).
+- **Fix, item by item:**
+  1. Sprint lock: pure `Stamina.sprintLocks(locked, stamina, sprintingThere, sprintHeld)` = `locked or (stamina <= 0 and sprintHeld and not sprintingThere)`.
+     Called from `onPlayerState` (payload stamina + `payload.sprinting`) and every frame in `update` from the predicted stamina. With Shift up, a 0
+     never locks. Only the Sprint release clears the lock (unchanged).
+  2. Stale stamina: `currentCharge` caps with `affordableJumpCharge(predictStamina() / mult)`. The sprint gate reads the frame's predicted `stamina > 0`.
+  3. Refused dive: `tryDive` keeps `diveSpendBefore = lastSpendAt`. On a matched refusal, `onActionRejected` sets
+     `lastSpendAt = DiveMath.spendAfterRefusal(lastSpendAt, diveClaimedAt, diveSpendBefore)`. That gives back the old value, unless a later spend replaced it.
+  4. `CharacterController:DropAll()` drops the charge, the held jump, a queued air dive and the float. If a dive is running, it calls endLunge + endDive.
+     SpectatorController calls it right after `ActionController:DropAll()`, and `NetPracticeMode` attribute changes call it too.
+- **Rows (`tests/SprintLock.spec.luau`, new, 9):** sprintLocks table; frame model: dive to 0 with Shift up, regen, Shift down → sprints; Shift held to 0 →
+  locked through regen while held, released + pressed → sprints; payload 10 + 0.3 s sprint → the predicted jump cap is lower than the payload's cap, and the
+  server can pay for it; predicted sprint gate stops where the stale payload would keep going; spendAfterRefusal table; after a refusal the predicted regen
+  equals the server's (the stale spend drifts by more than 1); source wiring (prediction reads, two sprintLocks calls, no unconditional lock, DropAll body,
+  practice hook, Spectator order).
+- **Mutations (each one run, then restored):** the lock ignores Shift → 2 red; the refusal keeps the dive's spend → 2 red; the jump cap reads serverStamina →
+  wiring red; no DropAll from Spectator → wiring red.
+- **Checks:** stylua / selene clean; `lune run tools/check_all` → `PASS: all 5 checks (567 s)`; test_all `PASS 1737 passed = the plain count`; rojo ok.
+- **Studio:** a mid-dive Spectator row in Studio is owed (Studio MCP not connected). The T-117 part 2 session is still owed.
