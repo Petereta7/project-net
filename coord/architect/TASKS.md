@@ -2610,7 +2610,7 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
 - **Acceptance:** the Pass rows pass with numbers in STATUS, and the pose / one-shot harnesses are unchanged for LiveSource.
 
 ### T-117 — Test sessions: a free camera for the human while locked, and no frozen human teammate (human 7:12 PM PST Nov 29, confirmed 7:15)
-- **Status:** OPEN — **lane [A], FIRST** (ahead of R-111 and the T-116 practice row). The human watches these sessions.
+- **Status:** **Part 1 (items 1–3: free camera, harness look, exits) ACCEPTED 8:17 PM PST Nov 29 @ 3657927** (4 rows incl. the 8-case mode table, the yaw × pitch sweep = 1 distinct output, real keys moved the root 0.000; CI 46351767362 green). Owed: the human's own RMB-look check (HUMAN.md line; MCP can't fake a mouse drag). **Part 2 OPEN** (item 4: parked / autopilot + the 20-rally Studio session), lane [A], then R-111. The human watches these sessions.
 - **Human:** "during these test runs when my input controls are locked … i want to be in freecam mode so i can spectate without interrupting the
   game and … when the ball is set to me i dont jump or spike i just stand still". Restated and confirmed (describe-it-back):
   1. **Free camera while locked.** While the T-107 input lock is on, the human's WASD / Q / E + mouse move **only his camera**: the replay /
