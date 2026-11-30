@@ -751,7 +751,7 @@ function CharacterController:Start()
 		CharacterController:DropAll()
 	end)
 
-	InputController.Changed:Connect(function(action, isDown)
+	InputController.Changed:Connect(function(action, isDown, tag)
 		if action == "Jump" then
 			local h = humanoid
 			if isDown then
@@ -770,8 +770,13 @@ function CharacterController:Start()
 					jumpPending = true -- T-072 (e): charges the first frame it may, while still held
 				end
 			else
+				-- R-133: a forced release (R-115 tag) drops the charge: no take-off, no jumpCharge, no stamina
 				jumpPending = false
-				releaseJump()
+				if InputLogic.jumpRelease(tag == "forced", charging) == "jump" then
+					releaseJump()
+				else
+					charging = false
+				end
 			end
 		elseif action == "Sprint" and not isDown then
 			sprintLocked = false

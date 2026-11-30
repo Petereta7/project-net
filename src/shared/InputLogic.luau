@@ -547,6 +547,17 @@ function InputLogic.jumpResumes(
 		and InputLogic.jumpMayCharge(grounded, insideTakeoff, recharging, diving)
 end
 
+-- R-133: a Jump release. A forced one (R-115: menu / Spectator / focus loss / input lock / rebind, also when a freeze
+-- held it back to the unfreeze) is not the player letting go: a running charge is dropped, nothing is sent ("cancel").
+-- A real release (or a real one delivered at the unfreeze) launches the charge ("jump"). No charge -> "none".
+-- CharacterController clears jumpPending on every release.
+function InputLogic.jumpRelease(isForced: boolean, charging: boolean): "jump" | "cancel" | "none"
+	if not charging then
+		return "none"
+	end
+	return if isForced then "cancel" else "jump"
+end
+
 -- T-024 / T-072 (f): Dive pressed: "now" (on the floor, not in our take-off), "queue" (air: dives on touchdown within
 -- Dive.LandBuffer) or "none" (already diving).
 function InputLogic.diveDecision(
