@@ -252,3 +252,4 @@ R-117 (twitching bot: pure StuckDetect + tools/stuck_detect on 60 x set HumanLim
 R-117 claim released by B (FIXED @ 331ce86) @ 2026-11-30 01:53 PST
 R-110 (committed_elsewhere with limits off: measure by task kind x commit lead x read wrong / ball changed, then grounded / cancellable defenders re-read when the ball leaves the commit window by more than the box margin; scenario row + mutation + phase standard; B works in a worktree outside OneDrive) claimed by B @ 2026-11-30 02:06 PST
 R-121 (Stillpoint activation pre-checks: shared preReason(player, request) for onTouchRequest + CheckSpikeContact (in_replay, frozen / insideFreeze); TechniqueMath + client text for in_replay; source-order row + FreezeClock -3..+3 frame table + mutation; lane C minor taken by A because lane A's only item is Studio-owed and Studio MCP is not connected) claimed by A @ 2026-11-30 02:15 local
+R-121 claim released by A (FIXED @ 85b418a) @ 2026-11-30 02:36 local

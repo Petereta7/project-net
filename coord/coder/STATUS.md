@@ -12666,3 +12666,32 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
 - **Known limits of this slice:** the human's serve under the autopilot is always a floater (a jump serve needs a body plan for the
   human). There is no Stillpoint and no feint. A spike aims along the task's `aim` (else the facing), not the hitter's committed cell.
 - **Next (A):** the T-117 Studio session above when Studio is connected, then R-111 / T-116 leftovers per the order.
+
+### R-121 — FIXED @ 85b418a (Coder A; a lane C minor taken because lane A's only open item, T-117 part 2's Studio session, needs Studio and this PC's Claude Code has no Studio MCP; claim released)
+- **Fix:** a pure `TouchMath.preReason({ inReplay, frozen, insideFreeze })` is the shared pre-check. Its order is `in_replay`, then `frozen`
+  (frozen now, or `GameClock.insideFreeze(request.clientTime)`). A local `preReason(player, clientTime)` in TouchService gathers the facts.
+  `onTouchRequest` and `CheckSpikeContact` both call it before the rewind. So the Stillpoint activation now refuses:
+  - a press whose time was read inside a freeze that has ended by the time it arrives (it was judged against the pick's new spike before);
+  - a player with the replay menu open.
+- **Spectator check stays at each handler's top**, not in the shared helper. T-118's Roles.spec source row requires `onTouchRequest` to call
+  `RoleService:Refuse(…, "TouchRequest")` itself (my first version moved it into the helper, and that row went red). `TechniqueService.onRequest`
+  already refuses spectators before it calls CheckSpikeContact. One small order change in `onTouchRequest`: spectator is now checked before
+  in_replay (was replay → spectator → frozen). It only changes the reason text for a spectator who also has the replay menu open; both refuse.
+- **TechniqueMath:** the `stillpointReason` comment lists the new `contactReason` values. The client readout prints any reason
+  (`[NET] Stillpoint rejected in_replay …`), so no client change was needed.
+- **Rows (new `tests/PreReason.spec`, 4):**
+  - the order table over all 8 fact combinations;
+  - a FreezeClock table: two finished freezes, clientTime at each instant −3…+3 frames (60 fps), refused (`frozen`) only at k = 0, plus half-Epsilon still inside;
+  - the Stillpoint verdict passes `in_replay` / `frozen` through, plus the readout text;
+  - a TouchService source row: `preReason` reads the replay attribute, isFrozen and `insideFreeze(clientTime)`, and both handlers call
+    `preReason(player, request.clientTime)` before `TouchMath.rewindTime` with no copy of those checks of their own.
+- **Mutations (4, each red, then restored):**
+  - TouchMath drops insideFreeze → order + frame tables fail;
+  - CheckSpikeContact back to its own isFrozen → source row fails;
+  - server preReason passes insideFreeze = false → source row fails;
+  - frozen before replay → order table fails.
+- **Checks:** `[check_all] PASS: all 5 checks (316 s); fingerprint 9a04284af54d`. stylua ✓, selene 0/0/0 ✓, analyze ✓ (the known
+  GetRankInGroupAsync notes), test_all PASS 1637 = the plain count, rojo build ✓. Stillpoint specs 40 / 40, Roles 27 / 27. No sim file was touched.
+- **Network Pass (rule 5):** no new remote or state. The activation answer uses the existing TechniqueResult path with a reason the client already prints.
+  - Lag 0.1 and 2-player Studio rows: **owed (lane A), skipped (Studio not connected)**. With the next session: a Stillpoint press during a
+    freeze and right after it at lag 0.1 → `rejected frozen`, no second freeze; and a press with the replay menu open → `rejected in_replay`.
