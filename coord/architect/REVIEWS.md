@@ -156,7 +156,7 @@
   - Mutation (back to `IsBlocking`): the first two rows go red.
 - **Status:** CLOSED (see title).
 
-### R-142 — minor (same spot-check; rules / class C) — Stillpoint is refused `own_touch` on a ball the rules let you play: after your own block, and in 1v1
+### R-142 — ✅ FIXED IN CODE @ c745438, accepted 9:35 AM PST Nov 30 (Stillpoint own_touch follows the rules: TouchMath.stillpointOwnReason). — minor (same spot-check; rules / class C) — Stillpoint is refused `own_touch` on a ball the rules let you play: after your own block, and in 1v1
 - **Where:** `TouchService.luau:1404`, in CheckSpikeContact: `if liveToucher == Actors.userId(player) or liveKind == "JumpToss" then return
   false, "own_touch"`. This line predates R-086.
 - **The rule:** GDD §3.13 lets the same player touch twice "after a block, and in 1v1". `Rules.applyTouch` (:103–105) only faults

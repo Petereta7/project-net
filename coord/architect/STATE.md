@@ -10,6 +10,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 9:35 AM: R-142 accepted (A); hourly closed R-140/R-137/R-141 (suite 1795/0); A on R-145. B on T-096 part 3, C on T-097 slice 2c (A-106). A still on the PC.
 - 9:20 AM PST Nov 30 scheduled run: reviewed 6491573..93ba9cf (A's R-140 62ba895 + R-141 f7be84f, B's R-137 6a7a727).
   - Clone shallow + stale again (local main = bbc7828; `git fetch --deepen=300` + `checkout -B main origin/main`). Lune 0.11.1 → ~/bin.
     `rm -rf` in a compound bash command is denied: copy src/tests to the scratchpad and mutate with a python script file.
