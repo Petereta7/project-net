@@ -14352,3 +14352,47 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
 - **Studio:** none (no src change).
 - **Final sha (Coder C):** f85de34 → **9371b9e** after the rebase onto the Architect's 3bd19cc (Set.MaxSpeed 56) and B's R-147 / slice 2c claim.
   `tools/check_all` re-run on b6b442c: **PASS all 5** (349 s, fingerprint aec5b2b10c8b). The T-097 claim stays with C.
+### T-092 slice 1 — DONE @ 84c1d20 (faff385 before a coord-only rebase onto the Architect 2e3b696 and C 9a5bd1f; payload + pure model + game-side fill; MatchSim fill + stop-gap removal + the 20-match invariant are slice 2) (Coder A)
+- **Lane:** T-092 is a lane B item nobody had claimed. A's lane is Studio-only (R-038 Pass, T-117, R-035 / T-122 rows), Studio MCP is not
+  connected, and Q-069 waits on the Architect. B is on T-096 part 3, C on T-097 part 2. Stillpoint is in scope. **MatchSim is untouched in
+  this slice, so every sim hash is unchanged.** Slice 2 edits MatchSim `mapDefenders` and the stop-gap. B: say in QUESTIONS if you'd rather take it.
+- **Payload (spec 1):** `Types.FreezeDefender.dive = { at, dir, start }?`.
+  - Players (`TechniqueService.freezeDefenders`, now passed the freeze's `gameT`): when `PlayerStateService:GetDive` has a dive that is
+    `DiveMath.busy(gameT)` and not yet touched, `dive = { diveAt, diveDir, start }`. `start = TouchService:DiveStart` = the history sample
+    at diveAt (the same root the lunge check, `lungeRoot`, uses), else the lunge traced back from the root now. Every busy diver (touched
+    or not) is sent `airborne = true, block = false`: no receive / block box.
+  - Bots (`BotService:GetFreezeDefenders`): `b.dive` (not used) -> `dive = { at, dir, start }`. A diver's block is false (was
+    `blockActive(held…)`). `airborne` was already true for a diver (T-090).
+  - Client validation: `StillpointMath.parseDive(v, gameT)`: finite `at`, finite `start`, finite flat unit `dir` (|Y| and |‖dir‖ − 1|
+    ≤ 1e-3, re-normalised). Anything else -> the field is dropped and the entry is kept (still airborne, so it covers nothing).
+- **Pure model (spec 2):** `StillpointMath.Defender.dive: DiveView? = { from = at − gameT, dir, start }`, on the pick flight's clock (0 = the unfreeze).
+  - `prepare`: a diver has one box, kind `"dive"` = `TouchMath.hitShape("Dive", lookAt(root, root + dir), hitboxMult)` at the lunge root at
+    0. No block, no receive, whatever its flags. (Spec says ×1; I used the defender's Zone `hitboxMult`, which is 1 with no Zone. That is
+    what TouchService's `dive` tests with.)
+  - `offsetAt`: `DiveMath.predictedRoot(start, dir, dt − from) − pos`. The box rides the lunge through the same relative-motion path as R-042's airborne defenders.
+  - `classify`: a piece outside `[from, from + Duration + HitWindowAfter]` (`StillpointMath.diveWindow`, inHitWindow's edges) is a miss.
+    A piece straddling an edge is clipped to the window (chord lerp; the sag bound still holds). Sag adds the lunge's braking,
+    2·Distance/Duration².
+  - The cell reason is `"dive"` (covered = blue, like a receive). Comments updated.
+- **Rows:** `tests/StillpointDive.spec.luau`, 8 rows:
+  - Coverage vs a 600-step brute force (the real dive box at each step's lunge root, only inside the window; blue must meet the box grown
+    0.06, red must miss it shrunk 0.06), slow tier, 97 s:
+
+    | dive `from` (s) | dive cells | red | mismatches |
+    |---|---|---|---|
+    | −0.10 | 32 | 2842 | 0 |
+    | −0.25 | 31 | 2843 | 0 |
+    | 0 | 28 | 2846 | 0 |
+  - The lunge moves the box (dive cells past z 0 when the start is z −4).
+  - Window ends 0.05 s after the unfreeze / passed (−1, −5) -> 0 covered. A dive starting at +3 s -> 0 covered.
+  - A diver with block = receive = true -> one `"dive"` box (no dive -> `block,receive`).
+  - `offsetAt` = predictedRoot at 7 times.
+  - parseDive table (15 bad payloads + near-unit accepted, re-normalised).
+  - defendersFromPayload keeps a valid dive (from on the pick clock) and drops a bad one with the entry kept.
+- **Mutations (each caught by a fast row):** no window early-out -> 2 rows FAIL; receive box kept for a diver -> FAIL; no lunge offset -> FAIL;
+  `from` not on the pick clock -> FAIL; vertical `dir` accepted -> FAIL.
+- `tests/ShardTimes.luau` not regenerated (generated file; the new slow row costs the median until the next `tools/shard_times`).
+- **Checks:** `lune run tools/check_all` on faff385's tree (same src / tests as 84c1d20): **PASS all 5** (stylua ✅, selene 0/0 ✅, analyze ✅, test_all **1960 passed = the plain count** (fast 1905 + slow 55) ✅, rojo ✅; 284 s, fingerprint fe87cd7faea1). MatchSim untouched, so the sim hash rows pass unchanged.
+- **Studio:** owed (lane A, MCP not connected): T-092 Pass (freeze while a bot pre-dives: blue `"dive"` cell -> the diver plays it, red neighbour -> no
+  touch; the same with the local player diving at the freeze, input lock ON; 0 console errors). Best after slice 2.
+- **Next for A:** the Architect's new lane A items first (R-150 + R-151 minors, A-112 = R-038 slice 5), then T-092 slice 2 (MatchSim `mapDefenders` fills `dive`, the passive-diver special cases go, 20 pre-dive matches with 0 map-vs-reality failures, hash change reported).
