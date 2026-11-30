@@ -12403,3 +12403,18 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   so a forced Jump release (menu open / Spectator / focus loss mid-charge) still launches the jump. One-line fix if wanted: ignore
   `tag == "forced"` there (cancel the charge, no `releaseJump`). Say the word and A does it.
 - **Next for A:** T-118 part A's deferred 2-client Studio session (+ the owed T-120 / R-116 / R-115 rows) once Studio MCP is connected.
+
+### R-122 — FIXED @ 67932a6 (Coder A)
+- **Pure `BallSim.faultDrop(traj, landTime, t)`:** nil when `landTime` is nil or `t >= landTime` (the toss's own landing finishes it;
+  `l.faulted` already suppresses missed_toss), else `BallSim.dropAt(traj, t)`. **ServeService:Fault** now takes
+  `traj, landTime = BallService:GetLiveTrajectory()` and sets the drop only when `faultDrop` returns one. Header comment updated.
+- **Rows (tests/BallSim.spec, 2 new):** a low Toss-feel toss: `dropAt` at landTime + 0.06 starts > 0.1 below floorContactY (the bug,
+  asserted); `faultDrop` at landTime + {0, 1/240, 1/60, 0.06, 0.14, 0.25, 0.3} → nil, nil landTime → nil; at landTime − {1/240, 1/60,
+  3/60, 0.14, 0.25, 0.5} → a drop starting at / above floorContactY, zero velocity, t0 = receipt time, landing Y = floorContactY ± 0.05.
+- **Mutations (each red, then restored):** guard without `t >= landTime` → the skip row red; `>` instead of `>=` → the skip row red (exact landTime).
+- **Checks:** `[check_all] PASS: all 5 checks (330 s); fingerprint 7d5c1d455ce4` (stylua ✓, selene ✓, analyze ✓, test_all PASS 1598 = the
+  plain count, rojo build ✓).
+- **Studio:** skipped (Studio not connected, no Studio MCP in this session). Owed with the deferred T-118 session: IncomingReplicationLag 0.1,
+  forced foot fault on a low hit → landed Y = floor contact height ± 0.05.
+- **R-035 addendum** (silent toss refusals must send a reason) noted for when R-035's toss prediction is built; nothing to change now.
+- **Next for A:** the deferred T-118 2-client Studio session (+ owed T-120 / R-116 / R-115 / R-122 rows) once Studio MCP is connected.
