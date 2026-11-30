@@ -100,13 +100,172 @@ type Row = {
 }
 local rows: { Row } = {}
 
+-- A rally ends at the next `rally` line (or the end of the file), not at its `point`: the A-102 `attackland` snapshot
+-- of a kill is written after the point.
+local function finish(serving: string, seq: { any }, e: any)
+	local touches: { any } = {}
+	for _, x in seq do
+		if x.ev == "touch" then
+			table.insert(touches, x)
+		end
+	end
+	local fb: number? = nil
+	for i = 2, #touches do
+		local t = touches[i]
+		if t.team == serving and t.kind ~= "Block" then
+			break
+		end
+		if t.team ~= serving and (t.kind == "Spike" or t.kind == "Feint") and not t.serve then
+			fb = i
+			break
+		end
+	end
+	local atk = if fb then touches[fb] else nil
+	local cz = if atk then vec(atk.contact).Z else 0
+	if fb and atk and math.abs(cz) >= Config.Bot.SealPinZ then
+		local team = atk.team
+		local won = e.team == team
+		local nx = touches[fb + 1]
+		local outcome: string
+		if not nx then
+			outcome = if won then "kill" else "error"
+		elseif nx.kind == "Block" then
+			local more = false
+			for j = fb + 2, #touches do
+				if touches[j].kind ~= "Block" then
+					more = true
+				end
+			end
+			outcome = if more then "blockPlayed" elseif won then "tool" else "stuff"
+		else
+			outcome = "dug"
+		end
+		local probe, reach, read = nil, nil, nil
+		for _, x in seq do
+			if x == atk then
+				break
+			end
+			if x.ev == "read" and x.team ~= team then
+				read = x
+			end
+		end
+		local after = false
+		local landEv = nil
+		for _, x in seq do
+			if x.ev == "attackland" and probe and x.hitter == atk.who and not landEv then
+				landEv = x
+			end
+			if x == atk then
+				after = true
+			elseif
+				x.ev == "attack"
+				and x.hitter == atk.who
+				and (x.frame == atk.frame or after)
+				and not probe
+			then
+				probe = x
+			elseif x.ev == "digreach" and x.who == atk.who and x.frame == atk.frame then
+				reach = x
+			end
+		end
+		if probe and probe.landing then
+			local land = flat(probe.landing)
+			local class = if math.sign(land.Z) == math.sign(cz) and math.abs(land.Z) >= LINE_Z
+				then "line"
+				else "cross"
+			local r: Row = {
+				class = class,
+				outcome = outcome,
+				depth = math.abs(land.X),
+				landZ = land.Z,
+				sideZ = land.Z * math.sign(cz),
+				flight = if reach then reach.flight else nil,
+				jumpers = probe.jumpers or 0,
+				closest = probe.closest,
+				active = probe.active,
+				tti = if reach then reach.tti else nil,
+			}
+			if read and read.cell then
+				local c = vec(read.cell)
+				r.readLine = math.sign(c.Z) == math.sign(cz) and math.abs(c.Z) >= LINE_Z
+				r.readDist = (flat(c) - land).Magnitude
+			end
+			local pos: { [number]: Vector3 } = {}
+			for _, d in probe.defenders or {} do
+				pos[d.id] = flat(d.pos)
+			end
+			local best = math.huge
+			for _, d in probe.defMotion or {} do
+				local p = pos[d.id]
+				if p then
+					local dist = (p - land).Magnitude
+					if d.role == "line" then
+						r.lineDist, r.lineDepth, r.lineZ = dist, math.abs(p.X), p.Z
+						r.lineMoving = d.air or d.speed > 1
+					end
+					if dist < best then
+						best = dist
+						r.nearDist, r.nearRole = dist, d.role or d.task or "none"
+					end
+				end
+			end
+			-- A-102: the wall, the margin, the shadow, the graze depth.
+			local c = vec(probe.contact or atk.contact)
+			local w = probe.wallNet or probe.wall
+			if probe.wall then
+				r.cWallN = probe.wall.n
+				r.cSpan = probe.wall.zmax - probe.wall.zmin
+				r.cTop = probe.wall.top
+			end
+			r.wallN = if w then w.n else 0
+			if w then
+				if probe.netY then
+					r.margin = probe.netY - w.top - Config.Ball.Diameter / 2
+				end
+				local k = (land.X - c.X) / (0 - c.X)
+				local za = c.Z + (w.zmin - c.Z) * k
+				local zb = c.Z + (w.zmax - c.Z) * k
+				r.shadow = land.Z >= math.min(za, zb) and land.Z <= math.max(za, zb)
+				local hc, hb, dc = c.Y, w.top, math.abs(c.X)
+				r.graze = if hc > hb then hb * dc / (hc - hb) else math.huge
+			end
+			if landEv then
+				local bestL = math.huge
+				for _, d in landEv.defenders or {} do
+					local dist = (flat(d.pos) - land).Magnitude
+					if dist < bestL then
+						bestL = dist
+						r.nearLandDist = dist
+						local role = "none"
+						for _, m in probe.defMotion or {} do
+							if m.id == d.id then
+								role = m.role or m.task or "none"
+							end
+						end
+						r.nearLandRole = role
+					end
+				end
+			end
+			table.insert(rows, r)
+		end
+	end
+end
+
 for _, path in paths do
 	local serving: string? = nil
 	local seq: { any } = {}
+	local point: any = nil
+	local function flush()
+		if point and serving then
+			finish(serving, seq, point)
+		end
+		point, serving = nil, nil
+	end
 	for line in string.gmatch(fs.readFile(path), "[^\n]+") do
 		local e = MatchLog.decode(line) :: any
 		local ev = e.ev
 		if ev == "rally" then
+			flush()
 			serving = e.serving
 			seq = {}
 		elseif
@@ -117,157 +276,11 @@ for _, path in paths do
 			or ev == "attackland"
 		then
 			table.insert(seq, e)
-		elseif ev == "point" and serving then
-			local touches: { any } = {}
-			for _, x in seq do
-				if x.ev == "touch" then
-					table.insert(touches, x)
-				end
-			end
-			local fb: number? = nil
-			for i = 2, #touches do
-				local t = touches[i]
-				if t.team == serving and t.kind ~= "Block" then
-					break
-				end
-				if t.team ~= serving and (t.kind == "Spike" or t.kind == "Feint") and not t.serve then
-					fb = i
-					break
-				end
-			end
-			local atk = if fb then touches[fb] else nil
-			local cz = if atk then vec(atk.contact).Z else 0
-			if fb and atk and math.abs(cz) >= Config.Bot.SealPinZ then
-				local team = atk.team
-				local won = e.team == team
-				local nx = touches[fb + 1]
-				local outcome: string
-				if not nx then
-					outcome = if won then "kill" else "error"
-				elseif nx.kind == "Block" then
-					local more = false
-					for j = fb + 2, #touches do
-						if touches[j].kind ~= "Block" then
-							more = true
-						end
-					end
-					outcome = if more then "blockPlayed" elseif won then "tool" else "stuff"
-				else
-					outcome = "dug"
-				end
-				local probe, reach, read = nil, nil, nil
-				for _, x in seq do
-					if x == atk then
-						break
-					end
-					if x.ev == "read" and x.team ~= team then
-						read = x
-					end
-				end
-				local after = false
-				local landEv = nil
-				for _, x in seq do
-					if x.ev == "attackland" and probe and x.hitter == atk.who and not landEv then
-						landEv = x
-					end
-					if x == atk then
-						after = true
-					elseif
-						x.ev == "attack"
-						and x.hitter == atk.who
-						and (x.frame == atk.frame or after)
-						and not probe
-					then
-						probe = x
-					elseif x.ev == "digreach" and x.who == atk.who and x.frame == atk.frame then
-						reach = x
-					end
-				end
-				if probe and probe.landing then
-					local land = flat(probe.landing)
-					local class = if math.sign(land.Z) == math.sign(cz)
-							and math.abs(land.Z) >= LINE_Z
-						then "line"
-						else "cross"
-					local r: Row = {
-						class = class,
-						outcome = outcome,
-						depth = math.abs(land.X),
-						landZ = land.Z,
-						sideZ = land.Z * math.sign(cz),
-						flight = if reach then reach.flight else nil,
-						jumpers = probe.jumpers or 0,
-						closest = probe.closest,
-						active = probe.active,
-						tti = if reach then reach.tti else nil,
-					}
-					if read and read.cell then
-						local c = vec(read.cell)
-						r.readLine = math.sign(c.Z) == math.sign(cz) and math.abs(c.Z) >= LINE_Z
-						r.readDist = (flat(c) - land).Magnitude
-					end
-					local pos: { [number]: Vector3 } = {}
-					for _, d in probe.defenders or {} do
-						pos[d.id] = flat(d.pos)
-					end
-					local best = math.huge
-					for _, d in probe.defMotion or {} do
-						local p = pos[d.id]
-						if p then
-							local dist = (p - land).Magnitude
-							if d.role == "line" then
-								r.lineDist, r.lineDepth, r.lineZ = dist, math.abs(p.X), p.Z
-								r.lineMoving = d.air or d.speed > 1
-							end
-							if dist < best then
-								best = dist
-								r.nearDist, r.nearRole = dist, d.role or d.task or "none"
-							end
-						end
-					end
-					-- A-102: the wall, the margin, the shadow, the graze depth.
-					local c = vec(probe.contact or atk.contact)
-					local w = probe.wallNet or probe.wall
-					if probe.wall then
-						r.cWallN = probe.wall.n
-						r.cSpan = probe.wall.zmax - probe.wall.zmin
-						r.cTop = probe.wall.top
-					end
-					r.wallN = if w then w.n else 0
-					if w then
-						if probe.netY then
-							r.margin = probe.netY - w.top - Config.Ball.Diameter / 2
-						end
-						local k = (land.X - c.X) / (0 - c.X)
-						local za = c.Z + (w.zmin - c.Z) * k
-						local zb = c.Z + (w.zmax - c.Z) * k
-						r.shadow = land.Z >= math.min(za, zb) and land.Z <= math.max(za, zb)
-						local hc, hb, dc = c.Y, w.top, math.abs(c.X)
-						r.graze = if hc > hb then hb * dc / (hc - hb) else math.huge
-					end
-					if landEv then
-						local bestL = math.huge
-						for _, d in landEv.defenders or {} do
-							local dist = (flat(d.pos) - land).Magnitude
-							if dist < bestL then
-								bestL = dist
-								r.nearLandDist = dist
-								local role = "none"
-								for _, m in probe.defMotion or {} do
-									if m.id == d.id then
-										role = m.role or m.task or "none"
-									end
-								end
-								r.nearLandRole = role
-							end
-						end
-					end
-					table.insert(rows, r)
-				end
-			end
-			serving = nil
+		elseif ev == "point" and serving and not point then
+			point = e
 		end
 	end
+	flush()
 end
 
 local function pct(a: number, b: number): string
