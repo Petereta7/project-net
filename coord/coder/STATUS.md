@@ -11809,3 +11809,58 @@ Lane C item taken while A's lane was empty (R-101's Studio row done at f2e4020) 
 - **Not in this part (T-117 item 4, part 2):** the parked mode (the character taken off the team, 12 bots) and the `autopilot` BotDebug op
   (the bot brain drives the human's character through InputInject at human timing), with the 20-rally Studio session. Next for A: part 2,
   then R-111.
+
+
+### T-118 part A — DONE (code + offline rows) @ 2b1ad42; Studio session owed after parts B + C (Coder A)
+- **T-118 interrupt:** my T-117 part 2 WIP (autopilot: `AutopilotController`, `AutopilotPlan`, `tests/Autopilot.spec`, a BotService
+  hunk) is in stash **`T-117 part 2 WIP (T-118 interrupt)`**; claim released in CLAIMS.md. I `git stash pop` it when T-118 is accepted.
+- **1. Owner button + menu** (`src/client/Controllers/OwnerMenuController.luau`, pure side `src/shared/OwnerMenuModel.luau`): one ScreenGui
+  `NetOwnerMenu`, an **Owner** button top-left under the Roblox buttons, shown only while `LocalPlayer.UserId == Workspace.NetOwnerUserId`
+  (it re-checks on every attribute change, and the panel closes if this player stops being the owner). One panel:
+  - **People:** every player (owner first, then by name) with a Player / Spectator switch → `OwnerCommand { kind = "role", userId, role }`.
+    It refreshes on join / leave and on every `NetRole` change. The remote is looked up by name, because part B adds it. Until it exists the
+    switches are inactive and nothing is sent.
+  - **Bots and drills:** Off / Dummies / 1 / 3 / 6 bots → `PracticeDummies { mode }`; Serve / Receive / Set / Spike / Block / Off →
+    `PracticeCommand { mode }`. Always an **explicit** value (no `nextOpponents`). The server's current values (`NetPracticeOpponents` /
+    `NetPracticeMode`) are highlighted.
+  - **Tools:** Tuning (`TuneMenuController:Toggle`), Hitbox editor (`HitboxEditorController:Toggle`), Heat map
+    (`HeatMapController:Cycle`), Replay (`ReplayController:Toggle`). Hitbox editor and Replay close the owner panel because they take the
+    camera. While the panel is open: menu mode `Owner` (cursor free, touch actions off). Esc closes it (not while typing).
+  - Studio bridge `NetDebugClient.OwnerMenuDebug` (`state` / `open` / `close` / `role` / `opponents` / `drill` / `tool`), so the
+    harness can drive the menu under the input lock.
+- **2. Keys removed:** the actions TuneMenu (P), HitboxEditor (J), HeatMap (G), Replay (H), PracticeDummies (4) and Practice* (5–9, 0) are
+  gone from `Actions` (List, DefaultBindings, Labels) and from the Settings Controls rows (`SettingsSchema.ControlsRows`). A saved binding
+  for one of them is dropped by `SettingsSchema` (no longer bindable), so P can't come back from the DataStore. InputController's
+  replay / editor / freeze keep-sets lose those names. The practice label loses its key hint. The heat map's "next view" hint now reads
+  "Owner menu > Heat map".
+- **3. Chat-safe input** (`src/client/ChatFocus.luau`): `ChatFocus.typing()` = a focused TextBox **or**
+  `TextChatService.ChatInputBarConfiguration.IsFocused` (the CoreGui chat bar that `GetFocusedTextBox` can't see). Every key listener
+  uses it: InputController's action gate (so **M**, Settings and every game key), the replay keys, the Tune / Hitbox / Owner Esc, the hitbox
+  editor's free camera, and CameraController's fly keys / RMB look / wheel. **For Coder C (part C):** `combine(focusedTextBox,
+  chatBarFocused)` inside ChatFocus is your `ChatGate.typing` rule. Once ChatGate lands, that one line becomes `ChatGate.typing(...)`
+  (you or I can make the swap; nothing else has to change). Your lint can take `ChatFocus` as the client's route to ChatGate.
+  Stillpoint's map has only a mouse-click listener, no key listener, so it is not gated (gating it would drop a pick click that also
+  unfocuses chat).
+- **4. Spectator camera** (`SpectatorController` + CameraController): while `NetRole == "Spectator"`, the controls are off
+  (`BlockControls "Spectator"`) and every gameplay press is dropped (menu mode `Spectator`, keeps Menu / FreeMouse only). The banner reads
+  "SPECTATING — WASD / Q / E, hold right mouse to look". `CameraMath.cameraMode(ext, locked, map, spectating?)` gains `"spectate"`
+  (order: external > test lock > spectate > map > aim), which runs the T-117 free camera. Back to Player: the free camera is dropped and
+  the view eases to the aim camera (the T-117 unlock path). Bridge `NetDebugClient.SpectatorDebug`.
+- **Rows (`tests/OwnerMenu.spec.luau`, 9):**
+  - the model (role / isOwner from the attributes only, negative Studio ids);
+  - People order and switch labels;
+  - the OwnerCommand payload: exactly 3 fields, and 7 malformed cases send nothing;
+  - the removed keys are bound to nothing, the 11 actions are not bindable, and a saved TuneMenu / Replay / HeatMap binding is dropped
+    while Jump's is kept;
+  - the Bots / drills choices are exactly PracticeMath's values;
+  - the cameraMode table, all 16 cases;
+  - the chat-safe source lint over `src/client`: only ChatFocus reads `GetFocusedTextBox`, every InputBegan key listener requires
+    ChatFocus, and no file listens for a removed action;
+  - **3 lint mutations, all caught:** the ChatFocus require dropped from TuneMenu, Replay back on `GetFocusedTextBox`, and a
+    `"HeatMap"` listener re-added;
+  - wiring (owner-only panel, spectator menu mode + controls).
+  - Updated rows: HeatMapView "no key, no Controls row"; SettingsSchema rebind (P is free now, the swap is shown with M);
+    ClockLint CameraController `os.clock(` 6 → 7 (the spectator ease back).
+- **Checks:** `[check_all] PASS: all 5 checks (474 s); fingerprint 5a82d7738479`; test_all **PASS 1480 passed = the plain count**.
+- **Studio:** **owed**, not run. The spec runs the 2-client session after B and C land: until then nothing sets `NetOwnerUserId` and no
+  `OwnerCommand` exists, so the button can't show. Next for A: that session (5 rows + captures) as soon as parts B and C are pushed.
