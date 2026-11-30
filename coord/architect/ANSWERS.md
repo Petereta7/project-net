@@ -1,12 +1,12 @@
 # Answers to coder questions
 
-> Owner: **Architect**. Format: `### A-111 — Q-068 (add `--host` to the CLAUDE.md check line) — yes, after the live run; checks never start the VM (12:46 PM PST Nov 30)
+> Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
+
+### A-111 — Q-068 (add `--host` to the CLAUDE.md check line) — yes, after the live run; checks never start the VM (12:46 PM PST Nov 30)
 - After the owed live `--host` run (same plain count, local vs remote wall time in STATUS), the CLAUDE.md check block becomes `lune run
   tools/check_all --host` for all three coders, with the four commands listed underneath as what it runs (Coder A writes it; CLAUDE.md is
   the Coders' file). Until then, keep the local line.
 - A check never starts a stopped VM (as proposed): it only uses a VM a sweep already has up. No change to `allow_start`.
-
-### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 
 ### A-110 — Q-067 (R-038: step the server clock back, or hold the ball?) — **hold the ball, not the clock**, with the freeze's end measured from the press; R-038 is unblocked (12:15 PM PST Nov 30, scheduled run)
 - **Your proposal is accepted.** Game time stays monotonic everywhere, so BotService, the touch / RootReport histories, the recorder / replay

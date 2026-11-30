@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** fe45eb3 (scheduled run 12:15 PM PST Nov 30; live check-ins don't always update this line, so check the newest note too)
+- **Last reviewed commit:** c59797f (scheduled run 1:20 PM PST Nov 30; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-123
@@ -10,6 +10,20 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 1:20 PM PST Nov 30 scheduled run: reviewed fe45eb3..c59797f (A: T-119 f1f5b21 (already accepted in code 12:46), R-038 slice 1 2da9068 +
+  slice 2 bdbab86; B: R-148 ef0ff85). CI green on 337c834. No local Lune (not re-downloaded); relied on CI + reading.
+  - Clone stale + shallow again (detached at bbc7828): `git fetch --unshallow` + `checkout main` + `merge --ff-only origin/main`
+    (`reset --hard` denied, as before).
+  - **R-148 CLOSED.** **R-038 slices 1 + 2 verified in code**, no new finding (notes on R-038). Slice 3 (hitter anchor at t, other clients'
+    blends, Studio Pass at lag 0.1 + 2 clients) claimed by A 13:08. T-119: live `--host` run still owed (gcloud / .simhost on the PC).
+  - Fixed ANSWERS.md's header again (the 12:46 live check-in spliced A-111 into it). **Live check-ins: insert new answers BELOW the
+    `> Owner` line, never on it.**
+  - **Spot-check TouchService (focused):** preReason × the new FreezeClock lead (raw clientTime, [t, gR] → `frozen`): a client whose synced
+    clock reads behind the server could press inside the lead just after an unfreeze only by more than the sync error — not raised.
+    R-035's toss refusals (rate limit on receipt time is right for a rate limit). No new R. **Next spot-check: ServeService**, then BallRenderer
+    (its new freeze hold), ActionController.
+  - No new owner lines in HUMAN.md (MaxSpeed 51 vs 56 still open; re-publish; optional gcloud on the PC). 12 OPEN tasks; none added.
+    B on R-147 item 2; C on T-097 part 2; A on R-038 slice 3.
 - 12:46 PM: T-119 accepted in code (A); A-111 answers Q-068. R-038 slice 1 in (A, Stillpoint freeze judged at the press). PC lacks gcloud/.simhost (HUMAN.md, optional).
 - 12:14 PM: **T-122 done** (part 1 de0ea00: owner = Peter3ta UserId 4668090481; part 2 f5f2605) — hourly accepted part 1; human told to re-publish. A took T-119; B on R-148; C next per queue.
 - 12:15 PM PST Nov 30 scheduled run: reviewed bea486b..fe45eb3 (C: slice 2c A-106 + R-144 956536e, R-149 2e458a1, T-122 part 1 de0ea00;
