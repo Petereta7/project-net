@@ -13440,3 +13440,25 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
 - **Repo note:** the B clone had 2 stale local R-117 commits already on main (via the worktrees); the rebase dropped them as duplicates.
   Checkout in the OneDrive clone worked this time.
 - Claim released.
+
+### R-141 — FIXED @ c483f9f (18dc62c before the rebase onto B's R-137 / T-096 claim) (Coder A)
+- **Took it:** lane A minor, next after R-140. Studio MCP is not connected in this run (no Studio row is asked for this one).
+- **TouchService.blockerTops:** for each other actor in the history, `local s = sampleAt(other, t)` first; the candidate gets
+  `heldAtT = stampedFlag(other, t, "blockHeld", s.blockHeld)` (the same read as historyBlockers' `heldAt`; bots get the server's
+  exact flag at t), root / airborne / lean from the sample at t, the Zone hitbox at t. The `PlayerStateService:IsBlocking(other)`
+  call is gone. The function moved below `stampedFlag` so it can call it. The header comment says the same.
+- **Pure helper:** `TouchMath.feintBlockerTops(candidates, hitterSide)` + `export type FeintBlocker`: keeps a candidate when
+  `blockActive(heldAtT, airborne, root.Position)` and its side differs from the hitter's, then returns `blockTopY(root, hitbox, lean)`.
+  Same filters and same top as before; only the time of the held read changed.
+- **Rows (tests/FeintBlockerTime, 8):** a timeline model with client-stamped reports and a server flag that changes 0.05 s later,
+  contact at T, request at T + 0.15, read through `HistoryStamp.stampFlag` the way `stampedFlag` does. Held 0.05 s after T → not in tops.
+  Held at T, released before the arrival → in tops (the box top at T). Held throughout / never → 1 / 0. Bot: held at t → in, not → out.
+  Filters: grounded, out of net range, the hitter's side, no sample → out; Zone hitbox 1.5 and lean 1 pass through to `blockTopY`.
+  Mutation (the flag at the arrival): both timing rows go red, and the two steady rows agree. Source row: blockerTops has
+  `stampedFlag(other, t, "blockHeld", s.blockHeld)`, no `IsBlocking`, and goes through the helper. Hand mutation (put `IsBlocking(other)`
+  back into TouchService) → the source row goes red.
+- **tests/LeanHistory:** the R-087 source row that looked for the old inline `blockTopY(s.cframe, …, s.lean)` now checks that `lean = s.lean`
+  is passed into `feintBlockerTops` and that the helper calls `blockTopY(root, c.hitbox, c.lean)`.
+- **Checks:** stylua ✅, selene 0/0/0 ✅, `tools/check_all` PASS (luau-lsp analyze ok (only the 2 old GetRankInGroupAsync deprecation notes),
+  test_all 1801 passed / 0 failed = plain count, rojo) ✅.
+- Claim released.
