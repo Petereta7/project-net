@@ -14022,6 +14022,7 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   rojo ✅; 400 s, fingerprint 4f82ccd2cf0a). Studio: skipped (Studio MCP not connected). R-038's Pass at lag 0.1 + the 2-client look are owed
   after slice 2.
 - Claim released. **Next for A:** R-038 slice 2 (client prediction + drawing contactPos while frozen + hand-off / exit rows).
+
 ### R-148 — FIXED @ ef0ff85 (6c74eb2 before the rebase onto A's R-038 slice 1 + C's T-119; check_all re-run after it: PASS all 5 (392 s, fingerprint be7047cb6592, 1910 passed = the plain count)) (a bot plans its tempo set at the setter's real touch power; T-096 part 3 slice 2b, behind `Bot.SetByTempo`) (Coder B)
 - **Fix:** new `BotBrain.setPower(setter, tc)` = `TouchMath.predictTouchPower(setter.stamina, Config.Stamina.SetCost, Zone.activeAt(setter.zoneUntil, tc))`.
   This is the same guess the client makes. `tc` is the set's real contact time from `setContact`, so a Zone that ends before the contact
@@ -14055,3 +14056,64 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
 - **Studio:** none (behind flag 0, no behaviour change at the defaults).
 - **Next (slice 2, A-109 order):** (a) `Set.TempoHigh` 1.05 → (b) pin slide ≤ 8 (`Bot.PinSlideMax`) → the capped `"Max"` fall-back → re-measure.
 - Claim released.
+
+### R-038 slice 2 — IN CODE @ bdbab86 (22632c0 before the rebase onto B's R-148) (Coder A)
+- **What:** A-110 §2 + §3, the client side. The Stillpoint hitter's freeze now starts at the press on their own screen. The ball is
+  drawn at the freeze's contact point while frozen.
+- **`FreezeMirror` (new, pure): the client game clock.** GameClock's client side now delegates to it (`predictFreeze`,
+  `cancelPrediction`, `isPredicted` are new).
+  - A prediction holds game time at the press's clientTime until `pressReal + FreezeTime`. That is the server's untilReal
+    (`realNow - d + FreezeTime`).
+  - When the server's attribute lands, it takes over: game time moves from t to gR, and Changed doesn't fire.
+  - localNow stands still from the press until the freeze's until. It resumes with no step: the release adds the stall it
+    actually stood still for.
+  - Before this, a mirror-only freeze capped the stall at `untilT - start` and added the server's span. Now localNow stalls
+    exactly while `isFrozen()` is true, so R-138's one-way stall past untilT is gone. animTick keeps its guard.
+- **`FreezePredict` (new, pure): the state table and the ball hold.** Phases: idle / predicted / waiting / confirmed.
+  - "accepted" or our own Net.Freeze → keep.
+  - Another player's Net.Freeze, or our answer `frozen` → waiting. The screen stays gray until their attribute takes over: no
+    flicker.
+  - Any other rejection, PredictionTimeout (predicted / waiting), the prediction's until, or CharacterRemoving → cancel. Cancel
+    means ungray, unanchor and velocities back, through the existing `Changed(false)` path.
+  - The hold is drawn where the ball was when the freeze showed. When Net.Freeze arrives it blends to the server's contactPos
+    over ReconcileTime (no blend within 1e-3).
+- **Wiring:**
+  - `ActionController.requestTechnique` predicts through `FreezeController:Predict` when the character is airborne, the drawn
+    ball is inside the spike sphere × Zone now, and the clock isn't frozen. The cooldown mirror is FreezeController's: every
+    activation answer sets `readyAt = now + cooldownLeft`.
+  - BallRenderer draws the hold while frozen. It also holds when Net.Freeze arrives before the clock shows the freeze. It
+    stops at untilT, and after a cancel it blends back to the path (R-072 offset).
+  - `TechniqueResult` now echoes the request's clientTime, so an answer is matched to its press.
+- **Rows (`tests/FreezePredict.spec`, 12):**
+  - Mirror tables: predict, refusals, cancel with no step, lost race with no Changed, mirror-only stall = isFrozen at
+    30/60/144.
+  - **Hand-off end to end** at 30/60/144 fps, lag 0.1, in all 6 arrival orders of attribute / shifted path / Net.Freeze:
+    - drawn ball moved ≤ 1e-6 studs from the press frame to the until, and no snap on the first frame after;
+    - mirror held on every frame (no flicker);
+    - localNow didn't move on any frozen frame, and |ΔlocalNow| ≤ the frame's dt everywhere;
+    - animTick held every frozen frame, the hand-off included;
+    - game time = gR after the hand-off.
+  - State table: every exit; an older press's answer is ignored; timeout fires on the first frame past PredictionTimeout at
+    30/60/144; a confirmed prediction waits past the timeout but not past its until.
+  - Hold rows: no snap at the retarget, ends on the target, smooth, and a retarget mid-blend doesn't snap.
+  - Source row: the GameClock delegation, the controller calls, and every `respond(` passes `echo`.
+- **InputWindows with prediction on:** InputSim has a new `predictFreeze` option (the freeze starts on the press frame).
+  `tech_x_spike_charge` / `_lmb_release` / `_landing` are repeated as `*_predicted`.
+  - At 30/60/144 every cell matches the old rows, except landing −1: before, "freeze 1 frame after the press: held on the
+    floor"; now ✓, held in the air, landing shifted by exactly the freeze.
+- **Mutations (all restored):**
+  - No hold → the hand-off moves the ball 0.25 studs (red at all fps).
+  - The old localNow release → localNow steps at the unfreeze (red).
+  - The sim ignores `predictFreeze` → the predicted landing row is red at 30/60/144.
+- AnimClockStall's source row now pins the FreezeMirror delegation. Its stalling-clock model stays as animTick's guard test.
+- **Not in this slice (slice 3, next for A):**
+  - (a) The server anchors the hitter at the root resolved at t (A-110 §1, last bullet; held back from slice 1).
+  - (b) Other clients (fix 3): the other characters blend into place over 0.1 s. A remote drawDelay can make the ball resume
+    off the shifted path after the unfreeze.
+  - (c) R-038's Studio Pass at lag 0.1 plus the 2-client look.
+- **Edge (by design, noted):** a press between a freeze's untilT and the arrival of its end attribute goes unpredicted
+  (`FreezeMirror.predict` refuses while the attribute still shows a freeze). It is judged as before.
+- **Checks:** `lune run tools/check_all` after the rebase onto R-148: **PASS all 5** (227 s, fingerprint 241ef9e1ad9d, **1931 passed = the plain count**). Before the rebase: PASS all 5 (stylua ✅, selene 0/0 ✅, analyze ✅, test_all **1928 passed = the plain
+  count** ✅, rojo ✅; 253 s, fingerprint ea23d9a05f73).
+- **Studio:** skipped (Studio MCP not connected). R-038's Pass is owed after slice 3.
+- Claim released. **Next for A:** R-038 slice 3, then the owed Studio session when MCP is connected.
