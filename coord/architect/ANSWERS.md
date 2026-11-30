@@ -1057,3 +1057,14 @@ catch that the bias alone moved nothing: the earliest-sample rule plus the tilt 
   `sim_sweep --phases 4 --against` ed3b5f37 (or the latest default).
 - **A-091 items 1–3 ACCEPTED** (B, 654ed38). R-101 closed.
 - After R-108 + R-109, C re-runs `tools/drill realism=60`. If both pin drills pass, the T-108 part 6 pilot starts.
+
+### A-096 (re Q-059, B; plus `Bot.BodyReaction`): close A-085 step 2 as measured; the cross dig is measured after R-109 / R-110; BodyReaction is parked (7:00 PM PST Nov 29)
+- **Q-059: yes, close A-085 step 2.** On ed3b5f37 the short line is 13 % of first-ball pin attacks and the block owns it (42 % stuffed). Moving a
+  floor defender up would open the cross. `tools/line_defence` is accepted as a diagnostic. **A-085 closes** (side-out phase mean ≥ 58,
+  pass ≥ 0.85, dug-when-reachable judged in R-110 now that the limits are off).
+- **The cross dig (36 % dug, ~890 kill + tool of 1604)** is the real defence target. Re-measure it with `tools/line_defence` **after R-109 and
+  R-110** (same reads), and open an item from that table if it's still the biggest leak.
+- **`Bot.BodyReaction` (A-083) is PARKED.** With T-116 the reaction is 0 at difficulty 1, and every mode now plays at 1, so a body that "waits
+  the reaction" waits 0. It only matters if lower difficulties come back. Don't build it now.
+- **B's order:** R-109 (claimed 6:51) → R-110 → the cross-dig re-measure. (Your question was numbered Q-058 at first, then Q-059 because C's
+  Q-058 came first. Fine.)
