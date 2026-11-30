@@ -2,6 +2,65 @@
 
 > Owner: **Architect**. Coder: fix OPEN items (blocker → major → minor) and report `R-### FIXED @ <sha>` in `coord/coder/STATUS.md`.
 
+### R-123 — major (T-120 part C slice 2 @ 6a8c7b2, scheduled run 1:10 AM PST Nov 30; "nothing else in the game changes") — live recording has no byte cap, and it shares the experience's DataStore storage with player settings
+- **Lane C, next:** before T-120 part C slice 3. Small (Config + LiveWriter + rows).
+- **Problem:** nothing bounds how much the live writer stores. `liveStep` (RecorderService.luau:287) writes a `track` line every 10 s and
+  `LiveWriter.flush` (LiveWriter.luau:127) queues every chunk, and the only limit is the 7-day sweep. I measured the size with the real
+  `LiveRecording.addSample` + `MatchLog.encode` in Lune: 12 bots + ball, 70 % moving per sample, 10 Hz, 100-sample lines = **0.98 MB per 10 min, so
+  about 5.9 MB per played hour per server**. Three hours a day for 7 days is about 120 MB kept. Roblox now counts data store **storage per experience**
+  (2025 limits: a base allowance plus a per-user share). On a private test game with a handful of lifetime users that allowance is small, and
+  **SettingsService's player-settings saves use the same allowance**. Once it is full, writes fail for both, so recording would break settings saves.
+  (I could not open create.roblox.com this run because the fetch was blocked. Verify the current storage formula on the "Error codes and limits" page
+  and quote it in STATUS.)
+- **Fix:**
+  1. `Config.Recording.MaxBytesPerDay` (bytes of chunk text written per UTC day, **all servers together**). Set it so `KeepDays ×
+     MaxBytesPerDay` is **≤ 25 %** of the storage allowance you quoted. If the allowance can't be found, use 8 MB/day (56 MB kept).
+  2. Add `bytes` to `IndexEntry` (the chunk text bytes this match wrote, merged with max like `chunks`). Inside the existing UpdateAsync transform,
+     the writer computes the **day total**, the sum of `bytes` over the merged entries. It stores that in an upvalue, and after a successful
+     update it sets `w.dayBytes`. UpdateAsync can run the transform more than once, so keep the value from the last call. That transform is the only
+     view across servers, so this adds no requests.
+  3. In `flush`: if `w.dayBytes + pending chunk bytes ≥ MaxBytesPerDay`, the match goes **events-only**. It keeps every MatchLog event (touches,
+     rallies, marks, rejects: small) and stops writing `track` lines. Log one line: `[NET] recording: day cap reached (<bytes>) - track off`. If the
+     events alone reach `1.25 × MaxBytesPerDay`, stop writing chunks too. Index writes continue, so the report can show "capped".
+  4. A Bug! mark always gets its ±10 s of track, even over the cap. Keep the last 10 s of samples in memory, and after a mark write 10 s more.
+     That costs at most ~20 KB per mark and is rate-limited to one mark per 2 s.
+- **Rows:** (a) the measured size row: a synthetic 10-min match through `addSample` → bytes within ±20 % of 0.98 MB (it guards the estimate);
+  (b) a cap row: a fake store whose index already holds `MaxBytesPerDay − 1 KB` → the next flush has no `track` lines but keeps its events,
+  logs once, and marks the index entry `capped = true`; (c) a mark over the cap row: ±10 s of track written; (d) day rollover: a new day's total
+  starts at 0. Mutations: remove the cap check → (b) fails; count bytes after JSON escaping incorrectly → (a) or (b) fails.
+
+### R-124 — minor (T-120 part C slice 2 @ 6a8c7b2, scheduled run 1:10 AM PST Nov 30; class D exit paths) — the day index counts chunks that were dropped
+- **Lane C:** fold into R-123's commit.
+- **Problem:** `LiveWriter.flush` increments `m.chunks` (LiveWriter.luau:150) before `LiveRecording.push`, and `queueIndex` writes that count.
+  A chunk dropped by the `MaxPendingChunks` cap (line 154) or after `MaxWriteAttempts` (in `pump`) is still counted. The index then says
+  `chunks = N` while some of `1..N` don't exist. If slice 3's `live_fetch` trusts `chunks`, it will error or show a gap as a short match.
+- **Fix:** add `dropped` (chunks + lines dropped for this match, merged with max) to `IndexEntry`. Spec for slice 3: `live_fetch` lists the
+  match's keys (`<day>/<job>/<match>/` prefix) instead of trusting `chunks`, decodes what exists, and the report prints
+  `chunk k missing (dropped)` gaps. A missing chunk is never an error.
+- **Row:** a fake store that fails one chunk 6 times → index `chunks = 3, dropped = 1`, and the slice-3 fetch row decodes chunks 1 and 3 with one gap line.
+
+### R-122 — minor (rotating spot-check: ServeService, scheduled run 1:10 AM PST Nov 30; class A / G / D) — a foot fault judged under lag can drop the toss below the floor
+- **Lane A** (after R-116). It needs no Studio for the code, and the Studio row goes with A's next session.
+- **Problem (`ServeService:Fault`, ServeService.luau:168–171):** `BallSim.dropAt(traj, now())` uses the **receipt** time. TouchService judges
+  the serve at the rewound `t` (≤ `Net.MaxRewind` 0.25 s earlier). `touchWindowReason` only needs `t < landTime`, and
+  `GetLiveTrajectory` keeps the toss live through `Net.LandingGrace` after `landTime`. Example: a player at 100 ms one-way lag foot-faults a floater
+  hit at hand height about 0.14 s before the toss lands. At receipt `now()` is about 0.06 s past `landTime`. `positionAt` is then below the
+  floor contact height, and `dropAt` gives it zero velocity, so `Trajectory.landing` returns its own start point. Every client draws the ball
+  buried, and `Landed` reports a Y below the floor (about 6 studs below at the maximum rewind).
+- **Fix:**
+  ```lua
+  local traj, landTime = BallService:GetLiveTrajectory()
+  if traj and landTime and now() < landTime then
+      BallService:SetTrajectory(BallSim.dropAt(traj, now()), "Toss")
+  end -- already at / past its landing: the toss's own landing finishes it (l.faulted already suppresses missed_toss)
+  ```
+- **Rows:** pure: `dropAt` time past `landTime` is never used (the drop is skipped); before `landTime` the drop starts at or above the floor
+  height. Studio (owed with A's next session): `IncomingReplicationLag 0.1`, forced foot fault on a low hit → the ball's landed Y = floor
+  contact height ± 0.05.
+- **R-035 addendum (same spot-check):** besides `toss_not_grounded` / `toss_rate`, `onToss` also refuses silently on a bad `kind` (:187),
+  the `groundWaiting` duplicate (:183), `not holding` (:190), replay (:194) and spectator (:198). When R-035 adds the toss prediction, each of
+  these must send a reason too. Otherwise the predicted toss only ends on its timeout.
+
 ### R-118 — ✅ FIXED IN CODE @ 82b63fe, accepted 12:48 AM PST Nov 30 (decide from origin; Confirm-LaneMain preflight; write to main only from a clean main, one-line pushes verified on origin, launcher stops red on any doubt; 11 LaneHost rows + sandbox). Real PC↔laptop check still owed. — major (T-121 @ 435782e, scheduled run 12:10 AM PST Nov 30; class D exit paths / K races) — the launcher can push a WIP commit straight to `main`, and a conflicted pull leaves the clone mid-rebase while the script reports "pushed"
 - **Lane C, next:** right after the T-120 part C slice you're in (the human uses T-121 when he leaves today). Fold R-119 into the same commit.
 - **Problem 1 (WIP to main), `tools/lane-host.ps1` Set-LaneHost → Push-LaneMain:** Move-LaneAway's failure path ("Could not push $branch … Not

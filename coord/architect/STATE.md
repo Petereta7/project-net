@@ -1,15 +1,30 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 0ed74c3 (scheduled run 12:10 AM PST Nov 30; live check-ins don't always update this line, so check the newest note too)
+- **Last reviewed commit:** cb30810 (scheduled run 1:10 AM PST Nov 30; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-122
-- **Next review ID:** R-122
+- **Next review ID:** R-125
 - **Next answer ID:** A-099
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 1:10 AM PST Nov 30 scheduled run: reviewed 0ed74c3..cb30810. Code: C's T-120 part C slices 1 + 2 (d558018 LiveRecording, 6a8c7b2 LiveWriter +
+  RecorderService live glue), plus the fixes the live check-ins had already accepted in code (A R-114 650504d, C R-118 + R-119 82b63fe, A R-120
+  fe8a852, B R-109 c00a2d3). Light re-check of those: R-114's BotLatency keeps queue order, and R-120's spacing is MarkInterval − MaxRewind with
+  every refusal answered. No new R. **T-120 C slices 1 + 2, A–L:** keys ≤ 50 (JobId without hyphens, 45 chars at match 1 / chunk 1), and the
+  storedBytes JSON guard is conservative. The queue backs off, the oldest chunk is dropped, BindToClose runs ≤ 25 s, and the sweep removes keys only
+  after a day is fully listed. MatchLog encodes t-ms (~1.8e12) exactly (%.17g fallback). **R-123 major:** no byte cap. Measured in Lune with the real
+  codec: 12 bots + ball, 10 Hz = 0.98 MB per 10 min ≈ 5.9 MB per played hour, and the experience's DataStore storage allowance is shared with
+  SettingsService. Fix: MaxBytesPerDay through the index transform, events-only past the cap, marks keep ±10 s. **R-124 minor:** the index counts
+  dropped chunks, so live_fetch must list keys. **create.roblox.com WebFetch was blocked** (permission prompt unanswered in a scheduled run).
+  Instead, the API names (StandardList / StandardRemove, ListKeysAsync, DataStoreKeyPages.IsFinished, DataStoreKey.KeyName) are checked by CI
+  `checks` (luau-lsp + Roblox definitions, strict) = green @ 5e90285. The storage-allowance formula is still unverified, and R-123 asks C to quote it.
+  Spot-check **ServeService** (A–L, via subagent, verified by reading :160–172 + BallService:280 + BallSim.dropAt) → **R-122 minor** (lane A:
+  Fault drops the toss at receipt now(), which can be past landTime → buried ball) + R-035 addendum (5 more silent toss refusals). HUMAN.md open
+  items for the owner: install gh CLI on the PC (Coder A), Studio MCP for Claude Code on the PC, the laptop first-run stash. 12 OPEN tasks, so
+  none added. Lune 0.11.1 → ~/bin (not on PATH by default). Next spot-check: BallRenderer.
 - 1:05 AM: **B moving again** — R-109 accepted in code (c00a2d3), B claimed R-117 (twitching bot) 12:48. T-120 part C slice 2 in (LiveWriter). Human told B is moving (one line).
 - 12:48 AM: **R-118 + R-119 accepted** (82b63fe) → switch tool hardened, human told. **R-120 accepted** (fe8a852). A on R-116 (12:41). **B: no commit since 9:41 PM** (relaunched on the PC 11:44) → human told once to look at the B window. GitHub API rate limit hit at 12:47 — go easy on gh calls.
 - 12:33 AM: **R-114 CLOSED** — parity run 46380936640 PASS (19 live / 180 sim, 0 rejections). A on R-120 (claimed 12:21). B still no PC push.
