@@ -13186,3 +13186,31 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
 - **Checks:** `lune run tools/check_all` → PASS all 5 checks (390 s, fingerprint ebddb768db4e, **1758 passed**, 0 failed).
 - **Owed (lane A, Studio):** charge Space, then open the menu / alt-tab / turn on the input lock / get moved to Spectator → no jump.
 - **Next for C:** T-097 part 2 slice 2c (A-100 re-auction tick behind `Bot.IntentBoard`), and Q-064 is waiting for an answer.
+
+### R-135 — FIXED @ 8cee905 (51af161 before a coordination rebase) (Coder A)
+- **Took it because:** REVIEWS says "A takes it after R-134" (R-134 FIXED @ f860b90). Studio MCP is not connected this run.
+- **Fix:**
+  - `InputGate.passes(locked, source, isPress, gameProcessed, typing, pointer?, coreMenuOpen?)`. Unlocked: a real **press** is dropped when
+    `typing`, when `coreMenuOpen`, or when `pointer and gameProcessed`. Keys still ignore gameProcessed. Every unlocked release passes. The lock /
+    inject rules are unchanged. The two new arguments default to false.
+  - `InputController` InputBegan: the old gate (lock / typing) still runs first. Then comes the settings key capture, then the full gate with
+    `pointer` (MouseButton1 / 2 / 3, Touch) and `GuiService.MenuIsOpen`. **Choice to check:** the capture sits before the pointer rule, so a
+    player can still bind a mouse button by clicking inside the settings menu (that click is gameProcessed).
+  - `GuiService.MenuOpened` → `releaseAll(inputLocked)` (forced), the same as WindowFocusReleased.
+  - `InputGate.inputFree(typing, coreMenuOpen)` is shared with CameraController's `inputFree`.
+- **Rows (`tests/GuiClickGate.spec.luau`, new, 4 tests):**
+  - a 128-cell table: {Space, Q, LMB, RMB} × gp × typing × Esc menu × lock × press / release, real + inject;
+  - sequences at 30 / 60 / 144 through InputSim (Input now carries `pointer` / `typing` / `coreMenuOpen`):
+    - gear click while holding serve → 0 TossFloater and 0 actions;
+    - chat-bar down (gp) / up (gp, typing) → 0 actions, on serve and in a rally;
+    - a world LMB on the 3rd frame after the gear click → the toss on that frame;
+    - Esc menu: Space + a Resume click → no jump, 0 actions;
+    - a gp Space still jumps;
+  - the mutations "drop every gp press" (gp Space row red) and "ignore pointer" (gear row red), run as gate swaps in the spec;
+  - wiring: the full gate is after the capture, the POINTER table, MenuOpened → releaseAll, CameraController uses inputFree.
+  - A real-code mutation was run by hand and restored: deleting the pointer clause in InputGate turned 3 of 4 tests red.
+- **Also:** `OwnerLint`'s T-118 mutation now cuts both InputBegan gates. It used to cut one, and the second gate kept the handler "gated".
+- **Checks:** stylua / selene clean; `lune run tools/check_all` → `PASS: all 5 checks (399 s)`; test_all `PASS 1753 passed = the plain count`;
+  rojo ok.
+- **Studio row: owed (Studio MCP not connected).** The plan: a temporary InputBegan logger, `user_mouse_input` on the world (shift-lock + free mouse),
+  the gear, the Owner button and the chat bar, then Esc menu + Space / Resume. If the chat-bar click shows gameProcessed = false, it will be reported.
