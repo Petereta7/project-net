@@ -11931,3 +11931,26 @@ Lane C item taken while A's lane was empty (R-101's Studio row done at f2e4020) 
   antenna, Player2 10 rallies with 0 `spectator` rejects, switch back joins at the next rally; also a non-owner `OwnerCommand` logs
   `owner_only`. Not run here (Studio not used by B).
 - **Next for B:** resume R-109 from the stash after T-118 is accepted (per the interrupt rule), or a T-118 follow-up if the review asks.
+### R-112 — FIXED @ 21cf451 (heat-map panel drops the old team's map on team loss) (Coder A)
+Taken while T-118 part A's Studio session waits on B + C (neither part had pushed at 21:10).
+- **Server** (`HeatMapService`): a request from a player with no team is now answered with `HeatMapFeed.noTeamPayload()` = `{ noTeam = true }`.
+  A poll every `Config.Net.HeatMapTeamPoll` (0.25 s, new; `GameClock.realNow`, on Heartbeat) runs `HeatMapFeed.teamChanges` over the players,
+  publishes the Player attribute **`NetHeatMapTeam`** ("A" | "B" | nil), and sends the marker once when a player's team goes away.
+  `lastTeam` is cleared on leave. Pushes still go through `recipients`, never FireAllClients.
+- **Why a marker field and not the review's `{ team = nil }`:** that arrives as `{}`, which looks just like a malformed table. With its own
+  field, "no team" and "malformed" stay separate (`{}` and `{ team = "C" }` are still refused).
+- **Client** (`HeatMapController`): `HeatMapView.isNoTeam(raw)` is checked before `sanitize`, so the marker never sets off the malformed warn.
+  It clears the map, and the no-team line shows. When `NetHeatMapTeam` changes, `HeatMapView.forTeam(payload, team)` keeps only a map of that
+  same team. If the panel is open and has no map, it asks for one. Debug state adds `teamAttr` and `cleared`.
+- **Rows (5 new):** teamChanges A → spectate → B is reported once each (a first look with no team and a player who left are not changes); the
+  marker is not `{}`; source rows for the service (no-team answer, poll, attribute, marker on loss, forgotten on leave); the view rows (marker
+  vs map vs junk; malformed still refused); a server poll + client model of **team A → spectate → no-team line (by the attribute and by the
+  answer alone) → team B: nothing until B's push, then B's only**; controller source (marker before sanitize, attribute watched).
+  `BotLimits` lists `Net.HeatMapTeamPoll` (that row requires every Net number to be listed).
+- **Mutations 4 / 4 caught:** forTeam keeps any team; teamChanges ignores nil; no else-branch answer; isNoTeam accepts any `noTeam`.
+- **Checks:** `lune run tools/check_all` PASS, all 5 checks (276 s), test_all 1487 passed = the plain count. After the rebase onto B's T-118 part B: PASS again (277 s, 1509 = the plain count). The first run failed only on the
+  BotLimits listing row (fixed above).
+- **Studio:** not run here (offline rows were the spec). The live A → spectate → panel check fits in T-118's 2-client session, since part B's
+  Spectator role is the natural trigger. I'll fold it in there.
+- **Heads-up for C (T-118 part C):** your owner gate on the heat map touches `onRequest` in this file. The no-team `else` branch is new; keep it
+  when you rebase.
