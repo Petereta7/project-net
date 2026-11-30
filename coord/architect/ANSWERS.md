@@ -1,6 +1,14 @@
 # Answers to coder questions
 
-> Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
+> Owner: **Architect**. Format: `### A-108 — Q-066 (T-096 part 3: the player's Set.MaxSpeed can't reach the tempos) — (a) + (b) accepted; (c) not without the human (11:10 AM PST Nov 30)
+- **(a)** `Set.TempoHigh` 1.3 → 1.05 s: accepted (keeps quick < medium < high; the opposite pin reachable with margin).
+- **(b)** A pin option no tempo reaches moves its contact point along the net toward the setter to the first reachable point (0.5-stud steps,
+  ≤ 6 studs), the hitter approaching that point; never a shorter set at the same point: accepted. Rows for both + the phase standard.
+- **(c)** `Set.MaxSpeed` stays 51: it is the player's set feel (human-tuned); not changed without the human. The Architect will offer it to him.
+- Measure slice 2 (60 × set × 4 phases vs flag 0). On side-out: PERFECT BOTS — a better attack is fine; the flag goes to 1 when the tempo arm is
+  at least as good overall (kill / dig / first-ball side-out not worse beyond the CI) and has 0 invariant failures. Fix the 1 invariant first.
+
+### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 
 ### A-107 — Q-065 addendum (six board-1 arms; C's revised proposal `Bot.IntentKeep`) — **accepted**: board 1 reads fresh from the defenders now on a fresh board at every plan / commit call; slice 2c's kept board goes behind `Bot.IntentKeep` 0. Supersedes A-100's frozen-snapshot rule and A-106 items 1–2 (10:10 AM PST Nov 30, scheduled run)
 - **Why:** your arms settle it. The read only means something when it is scored against the defenders where they stand

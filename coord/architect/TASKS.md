@@ -4387,7 +4387,7 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
      exits within 2 min with its WIP on a branch, the laptop's A applies it. Report in STATUS + HUMAN.md how to use it.
 
 ### T-122 — Owner is always Peter3ta; a cleaner, tabbed owner window in the style of admin / mod panels (human 10:33 AM PST Nov 30, confirmed 10:36)
-- **Status:** OPEN — part 1 [lane C], part 2 [lane A]. Spec: GDD §2b (owner rule rewritten).
+- **Status:** **Part 2 ACCEPTED IN CODE 11:10 AM PST Nov 30 @ f5f2605** (A: tabbed draggable window, sidebar / narrow tab row, search, segmented rows, tiles, Report, every click toasts; Studio captures owed). Part 1 [lane C] OPEN. Spec: GDD §2b (owner rule rewritten).
 - **Human:** "make the owner menu a lot neater and cleaner and separate its functions so it's easier to navigate also the owner shouldn't be
   whoever joins first it should always be me Peter3ta" + "take inspiration from mod menus or admin menus online". Restated (tabs People / Match /
   Tools / Report, title bar with ✕, reopens on the last tab, Esc closes, Peter3ta always the owner) and confirmed.

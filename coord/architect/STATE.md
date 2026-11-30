@@ -5,11 +5,12 @@
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-123
 - **Next review ID:** R-147
-- **Next answer ID:** A-108
+- **Next answer ID:** A-109
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 11:10 AM: **T-122 part 2 accepted in code** (owner window); part 1 (Peter3ta only, C) pending → then tell the human to re-publish. B: T-096 part 3 slice 1 in (SetByTempo 0) + Q-066 → **A-108** ((a)+(b) yes, MaxSpeed stays — offer (c) to the human). R-032 done by A.
 - 10:40 AM LIVE: human asked for a neater tabbed owner menu (admin / mod panel style) and owner = always **Peter3ta** (by UserId) → confirmed → **T-122** (C part 1 owner identity, A part 2 window). GDD §2b owner rule rewritten. Roblox API is blocked from the Architect's sandbox; C resolves the UserId on the PC.
 - 10:10 AM PST Nov 30 scheduled run: reviewed 93ba9cf..ed0764b (A's R-142 c745438 + R-145 58c820a; C's Q-065 measurement 5cbcbcc, docs only).
   - Clone stale again (local detached at bbc7828; `git fetch` + `checkout -B main origin/main`). Lune 0.11.1 → ~/bin again.
