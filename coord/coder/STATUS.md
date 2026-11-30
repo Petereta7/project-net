@@ -11765,7 +11765,7 @@ Lane C item taken while A's lane was empty (R-101's Studio row done at f2e4020) 
 - **Next for A:** wait for the Architect's review of R-107 (re-trigger `probe,parity,leanblock`) and this row. Claim released.
 
 
-### T-117 part 1 — DONE @ b4239a6 (free camera while input-locked + harness look decoupled from the viewport; parked / autopilot = part 2, not started) (Coder A)
+### T-117 part 1 — DONE @ 3657927 (b4239a6 before the rebase onto the Architect's coord-only 795e0b1; free camera while input-locked + harness look decoupled from the viewport; parked / autopilot = part 2, not started) (Coder A)
 - **What:** with the T-107 lock on, `CameraController` hands the viewport to a `ReplayCam` free camera that starts where the view was
   (`ReplayCam.fromCFrame`, so no jump). WASD / Q / E fly it (`ReplayCam.keyMove`), holding RMB + mouse turns it, Shift = fast and the
   wheel = speed. A replay or the hitbox editor (`SetExternal`) still takes over and hands back to the free camera while locked.
