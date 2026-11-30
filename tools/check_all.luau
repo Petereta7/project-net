@@ -8,17 +8,26 @@
 -- changes again (any edit, or a rebase that brings in other code). Each check's result line is printed so STATUS can
 -- quote them; full logs go to .cache/checks/<step>.log.
 --
--- Usage (repo root): lune run tools/check_all
+-- Usage (repo root): lune run tools/check_all [--host[=<vm>]]
+--   --host  T-119: step 4 (test_all) runs on the sim VM in .simhost (tests/CheckHost) while steps 1-3 and 5 run here;
+--           the pass needs the VM's fingerprint = this one. No .simhost / VM not running / lock busy > 60 s / cut off
+--           -> step 4 runs here instead (said in the output). It never starts a stopped VM.
 local fs = require("@lune/fs")
 local process = require("@lune/process")
+local task = require("@lune/task")
 local DateTime = require("@lune/datetime")
+local CheckHost = require("../tests/CheckHost")
 local CommitGuard = require("../tests/CommitGuard")
+local SimVm = require("../tests/SimVm")
 local deps = require("./GuardDeps")
 
-if #process.args > 0 then
-	print("usage: lune run tools/check_all   (no arguments: it always runs every check)")
+local opts, argErr = CheckHost.parseArgs(process.args)
+if opts == nil then
+	print(`check_all: {argErr}`)
+	print("usage: lune run tools/check_all [--host[=<vm>]]   (it always runs every check)")
 	process.exit(2)
 end
+assert(opts)
 
 local LOG_DIR = ".cache/checks"
 fs.writeDir(LOG_DIR)
@@ -65,14 +74,186 @@ local STEPS: { Step } = {
 	},
 }
 
-local before = CommitGuard.currentFingerprint(deps)
-if before == nil then
+local files = CommitGuard.guardedFiles(deps)
+if files == nil then
 	print("check_all: `git ls-files` failed; run from the repo root")
 	process.exit(1)
 end
+assert(files)
+-- the same files the tar carries (--host), so the fingerprint is exactly the tree step 4 tests
+local before = CommitGuard.fingerprint(files, deps.hash)
+
+local function git(args: { string }): string?
+	local ok, res = pcall(process.exec, "git", args)
+	if not ok or not res.ok then
+		return nil
+	end
+	return (string.gsub(res.stdout, "%s+$", ""))
+end
+
+-- gcloud on Windows is a .cmd shim; a missing gcloud is a failed call, not an error.
+local GCLOUD = if process.os == "windows" then "gcloud.cmd" else "gcloud"
+local function gcloud(args: { string }): (boolean, string)
+	local ok, res = pcall(process.exec, GCLOUD, args)
+	if not ok then
+		return false, tostring(res)
+	end
+	return res.ok, res.stdout .. res.stderr
+end
+
+type HostResult = { verdict: CheckHost.Verdict, out: string, secs: number }
+
+-- T-119: step 4 on the VM. Always returns (a fallback verdict on any trouble before the remote run reports).
+local function remoteStep4(fileList: { CommitGuard.File }, localFp: string): HostResult
+	local t0 = nowSecs()
+	local function fallback(reason: string): HostResult
+		return {
+			verdict = { kind = "fallback", reason = reason, failing = {} },
+			out = "",
+			secs = nowSecs() - t0,
+		}
+	end
+	if not fs.isFile(".simhost") then
+		return fallback("no .simhost file (SIM_HOST=, SIM_ZONE=)")
+	end
+	local cfg = SimVm.parseSimhost(fs.readFile(".simhost"))
+	local host = opts.vm or cfg.SIM_HOST
+	local zone = cfg.SIM_ZONE
+	if not host or not zone then
+		return fallback(".simhost needs SIM_HOST and SIM_ZONE")
+	end
+	local list, why = CheckHost.tarList(fileList)
+	if list == nil then
+		return fallback(why or "the tree can't be sent")
+	end
+	git({ "fetch", "-q", "origin" })
+	local base = git({ "merge-base", "HEAD", "origin/main" })
+	if base == nil or not string.match(base, "^%x+$") then
+		return fallback("no merge-base with origin/main")
+	end
+	local runId = `check-{string.sub(base, 1, 9)}-{math.floor(nowSecs() * 1000)}-{math.random(1000, 9999)}`
+	local dir = `{LOG_DIR}/host`
+	fs.writeDir(dir)
+	local listPath = `{dir}/{runId}.list`
+	local tar = `sweep-{runId}.tgz` -- the ctl `release` also cleans /tmp/sweep-*<runId>*
+	local tarPath = `{dir}/{tar}`
+	local scriptName = `sweep-{runId}.sh`
+	local scriptPath = `{dir}/{scriptName}`
+	fs.writeFile(listPath, list)
+	local okTar, tarRes = pcall(process.exec, "tar", { "-czf", tarPath, "-T", listPath })
+	if not okTar or not tarRes.ok then
+		return fallback(`tar failed: {if okTar then tarRes.stderr else tostring(tarRes)}`)
+	end
+	fs.writeFile(scriptPath, CheckHost.remoteScript(base, runId, tar))
+	local ctlPath = `{dir}/ctl-{runId}.sh`
+	fs.writeFile(ctlPath, SimVm.ctlScript(runId))
+	local runner: SimVm.Runner = {
+		gcloud = gcloud,
+		wait = function(s: number)
+			task.wait(s)
+		end,
+		now = function(): number
+			return nowSecs() * 1000
+		end,
+		log = function(line: string)
+			print(`[check_all] {line}`)
+		end,
+		ctl = function(action: string): (boolean, string)
+			local remote = `/tmp/sweep-ctl-{runId}.sh`
+			local up, upMsg =
+				gcloud({ "compute", "scp", ctlPath, `{host}:{remote}`, "--zone", zone, "--quiet" })
+			if not up then
+				return false, upMsg
+			end
+			return gcloud({
+				"compute",
+				"ssh",
+				host,
+				"--zone",
+				zone,
+				"--quiet",
+				"--command",
+				`sudo -iu sim bash {remote} {action}`,
+			})
+		end,
+	}
+	local okRun, res = pcall(function(): HostResult
+		-- allowStart false: a boot is slower than the local suite, so a stopped VM means the local step 4
+		return SimVm.withVm(runner, host, zone, false, false, function(_ctx): HostResult
+			for _, f in { tarPath, scriptPath } do
+				local name = string.match(f, "[^/]+$") :: string
+				local up, upMsg =
+					gcloud({ "compute", "scp", f, `{host}:/tmp/{name}`, "--zone", zone, "--quiet" })
+				if not up then
+					return fallback(`upload failed: {lastLines(upMsg, 2)}`)
+				end
+			end
+			local _, out = gcloud({
+				"compute",
+				"ssh",
+				host,
+				"--zone",
+				zone,
+				"--quiet",
+				"--command",
+				`sudo -iu sim bash /tmp/{scriptName}; rc=$?; rm -f /tmp/{tar} /tmp/{scriptName}; exit $rc`,
+			})
+			return { verdict = CheckHost.verdict(out, localFp), out = out, secs = nowSecs() - t0 }
+		end, function(reason: string): HostResult
+			return fallback(reason)
+		end)
+	end)
+	if not okRun then
+		return fallback(`remote error: {res}`)
+	end
+	return res :: HostResult
+end
+
+-- the test_all block of the remote output (between the two fingerprint lines)
+local function remoteTestAllBlock(out: string): string
+	local lines = {}
+	local inside = false
+	for line in string.gmatch(out, "[^\r\n]+") do
+		if string.match(line, `^{CheckHost.MARK} fingerprint%-after`) then
+			inside = false
+		elseif string.match(line, `^{CheckHost.MARK} fingerprint `) then
+			inside = true
+		elseif inside then
+			table.insert(lines, line)
+		end
+	end
+	return table.concat(lines, "\n")
+end
 
 local t0 = nowSecs()
-for _, s in STEPS do
+local host: HostResult? = nil
+local hostRunning = false
+if opts.host then
+	hostRunning = true
+	print("[check_all] --host: step 4 (test_all) starts on the sim VM while steps 1-3 and 5 run here")
+	task.spawn(function()
+		host = remoteStep4(files, before)
+		hostRunning = false
+	end)
+end
+
+local function waitHost()
+	while hostRunning do
+		task.wait(0.5)
+	end
+end
+
+local function fail(name: string, code: number)
+	print(`[check_all] FAIL at {name} (exit {code}); log {LOG_DIR}/{name}.log. No pass written.`)
+	if hostRunning then
+		-- let the remote run finish so it releases its VM lease (and the last one out stops the VM)
+		print("[check_all] waiting for the remote step 4 to release the VM")
+		waitHost()
+	end
+	process.exit(1)
+end
+
+local function runStep(s: Step)
 	local start = nowSecs()
 	local ok, res = pcall(process.exec, s.program, s.args)
 	local secs = nowSecs() - start
@@ -94,13 +275,50 @@ for _, s in STEPS do
 		)
 	end
 	if not passed then
-		print(`[check_all] FAIL at {s.name} (exit {code}); log {LOG_DIR}/{s.name}.log. No pass written.`)
-		process.exit(1)
+		fail(s.name, code)
+	end
+end
+
+local testAll: Step? = nil
+for _, s in STEPS do
+	if opts.host and s.name == "test_all" then
+		testAll = s -- after the local steps, once the VM answers
+	else
+		runStep(s)
+	end
+end
+
+local remoteFp: string? = nil
+local stepFour = "local"
+if testAll then
+	waitHost()
+	local h = host :: HostResult
+	local v = h.verdict
+	if v.kind == "fallback" then
+		print(`[check_all] --host fell back to the local step 4: {v.reason}`)
+		runStep(testAll)
+		stepFour = `local (fallback: {v.reason})`
+	else
+		print(
+			`[check_all] test_all on the VM ({string.format("%.0f", h.secs)} s, from the start of the check):`
+		)
+		print(remoteTestAllBlock(h.out))
+		if v.kind == "fail" then
+			fs.writeFile(`{LOG_DIR}/test_all.log`, h.out)
+			print(`[check_all] FAIL at test_all (remote): {v.reason}`)
+			for _, name in v.failing do
+				print(`  - {name}`)
+			end
+			print(`[check_all] remote output in {LOG_DIR}/test_all.log. No pass written.`)
+			process.exit(1)
+		end
+		remoteFp = CheckHost.parseRemote(h.out).fp
+		stepFour = `VM ({string.format("%.0f", h.secs)} s)`
 	end
 end
 
 local after = CommitGuard.currentFingerprint(deps)
-if after ~= before then
+if not CheckHost.mayWritePass(before, after, remoteFp) then
 	print("[check_all] guarded files changed while the checks ran: no pass written; run it again")
 	process.exit(1)
 end
@@ -111,10 +329,10 @@ fs.writeFile(
 	`{after}\n# all checks passed {DateTime.now():toIsoDate()} on HEAD {(string.gsub(head, "%s+", ""))} ({string.format(
 		"%.0f",
 		nowSecs() - t0
-	)} s)\n`
+	)} s; step 4 {stepFour})\n`
 )
 print(
-	`[check_all] PASS: all 5 checks ({string.format("%.0f", nowSecs() - t0)} s); fingerprint {string.sub(
+	`[check_all] PASS: all 5 checks ({string.format("%.0f", nowSecs() - t0)} s; step 4 {stepFour}); fingerprint {string.sub(
 		after,
 		1,
 		12
