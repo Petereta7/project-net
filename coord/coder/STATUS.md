@@ -12739,3 +12739,45 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
     `active` false. Do the same for the mode going Off and for a Bots3 → Bots6 change.
 - **Next (A):** the owed Studio session: T-117 part 2 autopilot + parked, the T-118 / T-120 rows, the R-121 / R-122 lag rows and this
   R-126 row, once Studio MCP is connected on this PC.
+
+### R-125 — FIXED @ c827bbd (StuckDetect sees a pinned root that only jitters; items 1–4, item 5 stays C's) (Coder A)
+- **Why A:** lane A's only item is the Studio-owed T-117 session and Studio MCP is not connected. R-125 was lane B's next item after R-110 (B is on
+  R-110) and unclaimed, with no Studio, so A took it (PROTOCOL "Two Coders": the other lane's next B-compatible item).
+- **Rule (item 1)**, over a fully covered 1 s window with the goal > GOAL_FAR at every sample and net < NET_MAX:
+  - **goal stable** (moved < GOAL_FAR from the window's first goal) **and the goal distance shrank < NET_MAX** → **failure, whatever the path sum**.
+    Kind = `twitch` if path > `TWITCH_PATH × hz / 60` (hz = the window's own sample rate) or reversals ≥ `MIN_REVERSALS`, else `stuck`.
+    `STUCK_PATH` is gone (no path band left).
+  - **goal moved** (a re-plan): `turnaround` if path > `TWITCH_PATH × hz / 60`; never a failure.
+  - **Deviation (for the Architect):** inside the goal-moved branch, a goal that itself *jumps* > GOAL_FAR between samples ≥ `MIN_REVERSALS` times
+    in the window is still `twitch` (a flapping plan). Without it, R-117's planted-twitch sim row (goal flips ±8 studs every frame) would read as a
+    re-plan and pass silently. Two or three re-plans per window stay fine (row below).
+  - **Episodes:** a failure episode stays one event while the window keeps failing, even if the kind flips stuck ↔ twitch (a stuck episode that
+    starts twitching is upgraded to `twitch`). That's what makes "exactly one failure event" hold at 10 Hz, where aliasing flips the kind.
+- **On schedule (item 2):** `push(..., info, goalAt?)`: the last sample's `(goalDist − GOAL_FAR) / max(goalAt − t, ε) < NET_MAX / WINDOW` → no
+  failure. No `goalAt` → no exemption. `tests/StuckSim` passes `task.goalAt`.
+- **Rows (item 3)**, `tests/StuckDetect.spec.luau`:
+  - the 12 cases (±0.03 / 0.08 / 0.15 / 0.30 stud, 7 Hz push-pull, goal 10 studs away, 3 s at 10 / 30 / 60 Hz) → exactly 1 event each, a failure,
+    lasting to the end;
+  - the same 12 with the goal switching between two far spots every 0.4 s (2–3 re-plans per window) → 0 failures;
+  - slow approach 0.2 studs/s to a goal 10 away: goalAt 60 s → no event; no goalAt → 1 failure; goalAt 10 s (needs ~1 stud/s) → 1 failure;
+    the 0.03 jitter at 10 Hz with goalAt 60 s → 0; `twitchPath(60)` = 2, `twitchPath(10)` = 2 / 6;
+  - all 9 existing R-117 rows unchanged and passing (incl. the planted sim twitch and the slow 24-rally role-switch match).
+  - **Mutations:** goal-stable condition dropped (`if true or goalMove < GOAL_FAR`) → the re-plan row and R-117's turnaround row fail;
+    the `onSchedule` exemption dropped → the on-schedule row fails. Both restored.
+- **Re-run (item 4)**, `tools/stuck_detect --matches 60 --seed0 8500 --length set`, HumanLimits 0 (default), local 12 workers:
+
+  | arm | twitch | stuck | turnaround (normal) | hand-offs | invariant fails |
+  |---|---|---|---|---|---|
+  | control: `--set Bot.RunUpEndsAtTakeoff=0` (pre-R-117 run-up) | 0 | **2** (seeds 8513 r31 bot 102, 8515 r5 bot 4: attackers at the net, attack goal ~18 studs behind = R-117's two) | 2229 | — | 0 |
+  | bots (default) | **0** | **0** | 2264 | — | 0 |
+  | 2 humans, each toggles every 4 rallies | **0** | **0** | 1740 | 735 leave / 662 join | 0 |
+  | 1 human, toggles every 3 rallies | **0** | **0** | 1589 | 484 leave / 449 join | 0 |
+
+  Same counts as B's R-117 table in every arm: the wider failure rule found **no new failures** in the sim, and it still catches the known bug.
+  New: `tools/stuck_detect --set <Path=value,...>` (TuneList-checked overrides, applied per match in every worker) for the control arm.
+- **Item 5 (C, A-099):** not done here. `goalAt` is now the 8th `push` argument, ready for LiveReport's 10 Hz track; the 10 Hz rows above are the
+  rate it will see.
+- **Checks:** `[check_all] PASS: all 5 checks (292 s); fingerprint 9b2da9736a08`. stylua ✓, selene 0/0/0 ✓, analyze ✓, test_all PASS 1650 = the plain
+  count, rojo build ✓.
+- **Studio:** none needed. Still owed (lane A, Studio MCP not connected): the T-117 session (Bots6 + autopilot 20 rallies, one parked, free-camera
+  capture) and the R-117 Studio look.
