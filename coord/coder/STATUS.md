@@ -11892,3 +11892,42 @@ Lane C item taken while A's lane was empty (R-101's Studio row done at f2e4020) 
 - **Pass (owed, Architect):** I can't start the workflow from here. Re-trigger `probe,parity,leanblock`; all 6 tasks should report,
   with creates at slots 1–6 ("create slot i: waiting … s" in each task's log).
 - **Next for A:** T-118 part A's 2-client Studio session, as soon as parts B and C are on main.
+
+### T-118 part B — DONE @ 5657254 (5427c74 before the rebase onto A's R-111) (the Spectator role on the server; R-109 WIP stashed as "R-109 WIP (T-118 interrupt)", claim released) (Coder B)
+- **Contract as fixed:** `Net.OwnerCommand` (NetNames, reliable) + `Types.OwnerCommandPayload`; Player attribute `NetRole` ("Player" on join,
+  server-set only, a Player attribute so it survives respawns). New `src/server/Services/RoleService.luau` + pure `src/shared/RoleRules.luau`.
+- **Item 1, OwnerCommand:** the handler rate-limits (`Config.Roles.CommandInterval` 0.2 s), checks the owner **first**
+  (`[NET] owner_only OwnerCommand from <name>`), then `RoleRules.parseCommand` (exactly kind / userId / role; extra keys, metatable, NaN / inf /
+  fractional id, bad role → `[NET] bad_payload OwnerCommand from <name> (<why>)`), then sets the role. **Owner hook for C:** `isOwner` in
+  RoleService calls `OwnerService:IsOwner` when `Services/OwnerService` exists, else the interim rule (Studio: earliest player; live:
+  PlaceOwner.isCreator). C can swap it for a direct call.
+- **Item 2, hand-off:** BotService `startRally` → `handoffRoles` (RoleRules.handoff): Spectators leave team A (a Mate fills the slot through
+  the R-056 reconcile), Players not on it yet join. A Bots start takes every Player (`RoleRules.startRoster`). With every human spectating the
+  match is N bots v N bots and stays on; Bots ends only when the last player leaves the server. The key-4 `joinHuman` path is gone;
+  BotDebug `join` / `mode … spectate` now set the role. Readings in **Q-060** (all Players join wherever they stand; a slot holder plays the
+  rally out; back-to-Player unparks at once and joins at the next rally start).
+- **Item 3, parking + refusals:** spectating = parked: the root anchored at the R-082 off-court spot, the k-th spectator
+  `Config.Roles.ParkSpacing` (3) along X (0, +3, −3, +6 …), facing the court (FaceRequest, RootReport reset). Respawn re-parks at the same
+  spot; unpark un-anchors and hands network ownership back. `RoleService:Refuse(player, remote)` is called by TouchService
+  (`reject … "spectator"`), PlayerStateService (an ActionState asking for an action goes idle), ServeService (toss), TechniqueService
+  (request → result `spectator`, pick → `spectator`), log `[NET] spectator <remote> from <name>` (≤ 1 / s per remote). The ball machine aims
+  via `RoleRules.machineTarget` (the chooser while it plays, else the earliest Player, nobody = retry after Practice.Interval); a serve-holder
+  who starts spectating gives the ball back. Bots' attack aim / block-box reads skip parked spectators.
+- **Item 4, rows (`tests/Roles.spec.luau`, 22, + `tests/RoleWorld.luau`, the same rules in the services' order):** parse table, settle
+  table, handoff / startRoster, machine target, parking spots; **exit table:** mid-rally, between rallies / Bots off, during a freeze /
+  replay, respawn, spectator leaves, owner leaves, Bots off + on, all spectating (6 v 6 bots, 5 more rallies, fresh start too), back to
+  Player + new arrival, 1v1 with two humans; 200 × 40 random event sequences with every invariant after every step; **30 / 60 / 144 fps:**
+  the hand-off lands on frame ⌈serveAt·fps⌉, the same lineup at every fps, a role set after the rally started waits for the next one, a role
+  set in the rally-start frame counts; source rows (every handler calls `RoleService:Refuse` with its remote name, owner gate before parse,
+  joinHuman gone, startRally hands off, machine picks by role).
+- **Mutations (each caught):** settle parks a slot holder at once (5 fails), handoff keeps Spectators (8), machine aims at a spectating
+  chooser (1), ServeService gate dropped (1), owner gate dropped (1), parking spots collide (1).
+- **Phase standard / hash:** no bot logic changed. `sim_sweep --matches 60 --seed0 8500 --length set`: this tree **32f2b2e4** = HEAD fd96cec
+  without the change **32f2b2e4** (clean worktree, same command). ed3b5f37 is no longer main's hash: A-091 item 1 (654ed38) and R-108 (19a93a6)
+  landed since, so the baseline was re-run on HEAD.
+- **Checks:** stylua / selene clean; `lune run tests/run` 1493 passed 0 failed; rojo build OK; `[check_all] PASS: all 5 checks;
+  fingerprint 0835c27a35ae`. luau-lsp analyze: only the old PlaceOwner deprecation warning.
+- **Owed (lane A, Studio):** T-118 part A item 5 covers it: a bot takes the owner's slot at the next rally after Spectator, parked by the
+  antenna, Player2 10 rallies with 0 `spectator` rejects, switch back joins at the next rally; also a non-owner `OwnerCommand` logs
+  `owner_only`. Not run here (Studio not used by B).
+- **Next for B:** resume R-109 from the stash after T-118 is accepted (per the interrupt rule), or a T-118 follow-up if the review asks.
