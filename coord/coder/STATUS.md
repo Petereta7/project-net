@@ -13517,3 +13517,42 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
 - **Checks:** stylua ✅, selene 0/0/0 ✅, `tools/check_all` PASS (luau-lsp analyze ok, test_all 1828 passed / 0 failed = plain count,
   rojo) ✅.
 - Claim released.
+
+### R-143 + R-146 — FIXED @ 1bece5b (Coder A)
+- **Took them:** lane A minors, both in BallRenderer (R-146 says do them together). Studio MCP is not connected in this run, so both Studio
+  rows are **owed (lane A)**: R-143's bot-serve capture during ServeDelay, and R-146's optional spike-into-the-net at IncomingReplicationLag 0.1.
+- **R-143 fix:** new pure `src/shared/HeldBalls.luau`: `HeldBalls.holders(characters, rootOf, isHolding)` returns the characters that have
+  a root and `NetServeHold == true`. `renderHeldBalls` now feeds it `holdCandidates()`, which is the Players' characters plus every Model child of
+  `Workspace.NetBots`. The palm point, the pooling (one part per Model) and the "not seen → destroy" sweep are unchanged, so a removed rig
+  drops its ball the same way.
+- **R-146 fix:**
+  - `FeedbackMath.sameEvent(last, at, pos, maxDt, maxDist)` is the review's helper.
+  - `FeedbackMath.playOnce(memo, at, pos)` wraps it with `Feedback.SameEventTime` (0.05 s) and `SameEventDistance` (1 stud). Both are new
+    Config values, not TuneList. A played event becomes `memo.last`; a repeat leaves it as it was.
+  - In `advance`, both `NetHit`s (net and tape) play only if `playOnce(netThump, netTime | tapeTime, t.p0)`.
+  - When a new DeadBall is built, `deadLandingRepeat = not playOnce(landingThump, landTime, landPos)`. Only that dead ball's **first** contact
+    is silenced. A frame that reaches later bounces still plays the latest one.
+- **Rows (new tests/HeldBallsNetThump, 8):**
+  - Holders table: a player holder, a bot holder, a bot without the attribute, a bot with `false`, a rig without a root, and an empty list.
+  - R-143 source row: the candidates include `Players:GetPlayers()` and `FindFirstChild("NetBots")`, and `renderHeldBalls` goes through
+    `HeldBalls.holders` with no Players loop of its own. In-test mutation (NetBots dropped, i.e. Players only) → the check fails.
+  - sameEvent table:
+    - nil last → false
+    - same time and position → true
+    - dt 0.04 → true
+    - dt ±0.06 → false
+    - distance 1.5 → false
+    - distance 1 → true
+    - Config values
+  - playOnce memo row.
+  - **Model row:** a prediction into the net at 10.000 and an answer with t0 10.004 (via `BallSim.plan` / `netBounce`). The netTimes are 4 ms
+    apart and the hit points are the same → **one thump**. Mutation (`sameEvent` always false) → two thumps.
+  - Two touches into the net 0.2 s apart → two thumps. A tape hit 0.2 s after a net hit → two. A hit 2 studs away and 20 ms later → plays.
+  - Dead ball: the answer's new DeadBall doesn't replay the landing (one thump), and a later rally's landing does (two). Mutation → two.
+  - R-146 source row: `advance` has exactly 2 `NetHit`s, both behind `playOnce(netThump, …)`, and `render` gates `Bounce` on `repeatOnly`.
+    In-test mutation (the net thump without the dedupe) → the check fails.
+- **Checks:** `tools/check_all` PASS (stylua ok, selene 0 errors / 0 warnings, analyze ok, test_all 1836 passed / 0 failed = the plain count,
+  rojo ok).
+- **Owed (lane A, Studio):** R-143 capture (Bots mode, a bot in ServeDelay → ball on its left palm, gone when the toss starts), R-146 net-knock
+  log row, plus the earlier owed rows (R-140 etc.) and T-117 part 2's 20-rally session, all for one session once Studio is connected.
+- Claim released.
