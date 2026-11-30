@@ -1270,7 +1270,7 @@
 ---
 
 ### T-123 — Faster loops without losing checks: smaller reads, no bookkeeping commits, affected-tests pre-commit, early-stop sweeps (human 2:40 PM PST Nov 30)
-- **Status:** OPEN — **part 1 lane [A]** (offline; A's Studio work waits on MCP anyway), right after R-150 + R-151. **Parts 2 + 3 lane [C]**, right
+- **Status:** **PART 1 ACCEPTED IN CODE 3:06 PM PST Nov 30** (A, da156a0; CI was queued at review — re-check): per-lane STATUS-A/B/C (seeded with each lane's open-item entries) + CLAIMS-A/B/C, STATUS / CLAIMS / RUN_RESULTS / answered Qs archived verbatim in `coord/coder/archive/`, coder-prompt reading diet + "STATUS in the code commit, no sha follow-ups", coder-loop.ps1 headers and lane_host / lane-host.ps1 moved to CLAIMS-<lane>, CoordFiles lint + CommitGuard rows. Coder-side coordination went 16,334 → 1,827 lines. Owed: the 24 h commit count vs 305 (Architect measures ~3 PM Dec 1). Was: OPEN — **part 1 lane [A]** (offline; A's Studio work waits on MCP anyway), right after R-150 + R-151. **Parts 2 + 3 lane [C]**, right
   after the T-097 part 2 slice C is in. The human chose all four speed-ups (AskUserQuestion, 2:40 PM: "Shrink reading, No bookkeeping commits,
   Affected tests only, Early-stop simulations"). The Architect side of part 1 is done (2:45 PM): TASKS / REVIEWS / ANSWERS / STATE history moved
   verbatim to `coord/architect/archive/` (TASKS 4434 → ~1300 lines, REVIEWS 3292 → ~380, ANSWERS 1403 → ~790).
