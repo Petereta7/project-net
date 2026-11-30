@@ -65,6 +65,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local AnimCheckpoint = require(ReplicatedStorage.Shared.AnimCheckpoint)
+local AnimStateBook = require(ReplicatedStorage.Shared.AnimStateBook)
 local AnimSource = require(ReplicatedStorage.Shared.AnimSource)
 local Avatar = require(ReplicatedStorage.Shared.Avatar)
 local BlockReveal = require(ReplicatedStorage.Shared.BlockReveal)
@@ -165,6 +166,7 @@ type CharState = {
 	takeoffY: number, -- R-034: root Y at the last take-off edge (groundY then)
 	lastBlockPressAt: number?, -- R-061: source:now() of the last BlockPress started on this character
 	lastSpikeAt: number?, -- R-062: source:now() of the last Spike / Feint one-shot started on this character
+	readyConn: RBXScriptConnection?, -- R-116: the live state's NetAvatarReady hook, disconnected when the state is dropped
 }
 
 local NONE: Layer = table.freeze({ pose = table.freeze({}) :: Pose, w = 0 })
@@ -373,20 +375,16 @@ local function newState(
 	}
 end
 
-local function getState(character: Model): CharState?
-	local existing = states[character]
-	if existing then
-		return existing
-	end
+-- Builds (does not store) a live character's state; nil while the rig has no Humanoid / root yet.
+local function makeState(character: Model): CharState?
 	local humanoid, root = rigOf(character)
 	if not humanoid or not root then
 		return nil
 	end
 	local st = newState(character, humanoid, root, liveSource(character, humanoid, root))
-	states[character] = st
 	-- T-062: the server normalizes the avatar's scales after spawn (AvatarService, ApplyDescriptionAsync) and then sets
 	-- NetAvatarReady. Re-read the rig then: legIK needs the normalized leg lengths, and the joints may be new objects.
-	character:GetAttributeChangedSignal(Avatar.ReadyAttribute):Connect(function()
+	st.readyConn = character:GetAttributeChangedSignal(Avatar.ReadyAttribute):Connect(function()
 		if states[character] ~= st then
 			return
 		end
@@ -396,6 +394,26 @@ local function getState(character: Model): CharState?
 		st.thigh = legLength(character, "UpperLeg", "HipRigAttachment", "KneeRigAttachment", DEFAULT_THIGH)
 		st.shin = legLength(character, "LowerLeg", "KneeRigAttachment", "AnkleRigAttachment", DEFAULT_SHIN)
 	end)
+	return st
+end
+
+-- R-116: called once on every live state removed (its character left the world / respawned).
+local function dropState(st: CharState)
+	if st.readyConn then
+		st.readyConn:Disconnect()
+		st.readyConn = nil
+	end
+end
+
+local function getState(character: Model): CharState?
+	local existing = states[character]
+	if existing then
+		return existing
+	end
+	local st = makeState(character)
+	if st then
+		states[character] = st
+	end
 	return st
 end
 
@@ -1305,36 +1323,39 @@ local function step(dt: number)
 	end
 	local now = GameClock.localNow()
 	local ballPos = BallRenderer:GetBallPosition()
-	local seen: { [Model]: boolean } = {}
+	-- R-116: AnimStateBook keeps a character's one state while the character exists, dead or alive (a dead player's
+	-- state is kept, not stepped, until Player.Character moves to the respawned model); gone states are dropped once.
+	local present: { Model } = {}
+	local listed: { [Model]: boolean } = {}
+	local localCharacter = player.Character
 	for _, p in Players:GetPlayers() do
 		local character = p.Character
-		if not character then
-			continue
+		if character and not listed[character] then
+			listed[character] = true
+			table.insert(present, character)
 		end
-		local st = getState(character)
-		if not st or not liveAlive(st) then
-			continue
-		end
-		seen[character] = true
-		stepCharacter(st, p == player, now, dt, ballPos)
 	end
 	-- T-082: practice bots (Workspace.NetBots) animate like remote players, from the same attributes.
+	local isBot: { [Model]: boolean } = {}
 	local bots = Workspace:FindFirstChild("NetBots")
 	if bots then
 		for _, character in bots:GetChildren() do
-			if character:IsA("Model") then
-				local st = getState(character)
-				if st and st.root.Parent then
-					seen[character] = true
-					stepCharacter(st, false, now, dt, ballPos)
-				end
+			if character:IsA("Model") and not listed[character] then
+				listed[character] = true
+				isBot[character] = true
+				table.insert(present, character)
 			end
 		end
 	end
-	for character in states do
-		if not seen[character] then
-			states[character] = nil
+	local function animated(character: Model, st: CharState): boolean
+		if isBot[character] then
+			return st.root.Parent ~= nil
 		end
+		return liveAlive(st)
+	end
+	local live = AnimStateBook.sweep(states, present, makeState, animated, dropState)
+	for _, character in live do
+		stepCharacter(states[character], character == localCharacter, now, dt, ballPos)
 	end
 end
 
@@ -1388,7 +1409,7 @@ type ReplayRig = {
 -- T-087 step 3 (A-063): the CharState fields a replay checkpoint copies (AnimCheckpoint). Every CharState field is in
 -- one of the two lists (tests/AnimCheckpoint.spec.luau lints it against the type).
 -- AnimCheckpoint:fields-begin
--- shared (instance refs / the source, never copied): character humanoid root source joints
+-- shared (instance refs / the source, never copied): character humanoid root source joints readyConn
 local CHECKPOINT_FIELDS = {
 	"written",
 	"animBase",
