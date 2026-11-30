@@ -12464,7 +12464,7 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   - The existing pending-cap row now also checks `dropped = 3`.
   - **Mutations (3, all caught, restored):** cap check removed → (b), the 1.25 × row, (c), (d) fail; bytes counted as `#text` (no escaping) → (a)
     fails; a give-up not counted → the R-124 row fails.
-- **Checks:** `lune run tools/check_all` → `PASS: all 5 checks (313 s); fingerprint 7be102b2d55e` (stylua ok, selene 0 / 0 / 0, analyze ok (the
+- **Checks:** `lune run tools/check_all` → `PASS: all 5 checks (313 s); fingerprint 7be102b2d55e`; after the rebase onto A's R-115: PASS all 5 checks (301 s), fingerprint 91abdeb53fe6 (stylua ok, selene 0 / 0 / 0, analyze ok (the
   known GetRankInGroupAsync notes), test_all PASS **1588 passed = the plain count**, rojo ok). No sim file touched.
 - **Owed:** nothing in Studio (live-only path). The first real fetch is still owed as in T-120 part C.
 - **Next for C:** T-097 part 2, then T-119, R-121 with C's minors (Q-061 open).
