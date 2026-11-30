@@ -13586,7 +13586,7 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   the owed lane A session list (T-117 part 2 20 rallies, R-140 / R-143 / R-146 rows), for when Studio MCP is connected.
 - Claim released.
 
-### R-032 — FIXED @ 7eaed2f (Coder A)
+### R-032 — FIXED @ 6e6c114 (7eaed2f before the rebase onto the Architect's fe99077, coord / docs only) (Coder A)
 - **Why A:** lane A's only item is still the Studio-owed T-117 part 2 session, and Studio MCP isn't connected (no Studio tools this run).
   B is on T-096 part 3, C on T-097 part 2. R-032 was an open lane B minor (pure InputLogic, no Studio) with no claim.
 - **Adapted to T-096 part 2:** the review was written for the old press-only set (`trySet`). Sets are now hold-to-charge
