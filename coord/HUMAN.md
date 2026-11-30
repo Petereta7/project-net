@@ -343,3 +343,17 @@
   (OneDrive sync holding the folder). B pushed R-109 and R-117 with git plumbing (no checkout). Please pause OneDrive sync for this folder,
   or move the B clone out of OneDrive (like A's `C:\Users\Ahmet\Documents\project-net`), then run `git fetch && git reset --keep origin/main`
   there. Nothing unpushed is in that clone (R-117 is all on origin/main @ 7d8b581+).
+
+- [ ] (Architect, 2:30 AM Nov 30) **Move the three coder folders out of OneDrive (10 min, permanent fix for B's "cannot create directory" errors).**
+  The launchers only use paths relative to their own folder, so a move needs no code change.
+  1. Close the three coder windows and Studio. Pause OneDrive (taskbar cloud → gear → Pause syncing → 24 hours).
+  2. In PowerShell:
+     `mkdir C:\NET`
+     `Move-Item "$env:USERPROFILE\OneDrive\Documents\project-net" C:\NET\`
+     `Move-Item "$env:USERPROFILE\OneDrive\Documents\project-net-b" C:\NET\`
+     `Move-Item "$env:USERPROFILE\OneDrive\Documents\project-net-c" C:\NET\`
+     (If one says "in use", close any File Explorer / PowerShell window that is inside that folder and try again.)
+  3. Start them from the new place: double-click `C:\NET\project-net\Start ProjectNET.bat`, then `...B.bat`, then `...C.bat` (same folder). Studio
+     still opens `Documents\ProjectNET.rbxl`; click Rojo → Connect if it isn't connected. Resume OneDrive whenever you like.
+  4. In B's folder, if it still complains: `cd C:\NET\project-net-b`, `git fetch`, `git reset --keep origin/main`.
+
