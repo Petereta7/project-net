@@ -12065,3 +12065,43 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
 - **Checks:** `lune run tools/check_all` → `PASS: all 5 checks (219 s); fingerprint 51467499bf24` (stylua ok, selene 0 / 0 / 0, analyze ok (the two known
   GetRankInGroupAsync deprecation notes), test_all PASS 1534 passed = the plain count, rojo ok). PowerShell parse check on all four .ps1 files: ok.
 - **Next for C** (CURRENT ORDER): T-120 part C, then T-119; `coord/coder/wip/c-R-112.patch` waits.
+
+### T-120 part C slice 1 — DONE @ 3e58cfc (LiveRecording pure core + `Config.Recording`; no service wiring yet, so nothing records live after this commit) (Coder C)
+- **What:** `src/shared/LiveRecording.luau` (pure, no `game`), the core RecorderService's live writer and `tools/live_fetch` / `live_report` will share:
+  - **Keys:** store `NetMatchRecordings` v1; chunk `<yyyymmdd>/<job>/<matchN>/<chunk>`, index `<yyyymmdd>/index` (UTC). **Deviation from the spec text:**
+    DataStore keys are capped at **50 characters**, and a real JobId (36 chars with hyphens) makes `20261130/<jobId>/9999/999` 52. So `<job>` is the JobId
+    **without hyphens** (32 hex chars; Studio "" → `studio`), and `chunkKey` returns nil for anything still over 50 (the writer will log and skip). That
+    fits match ≤ 9999 / chunk ≤ 999 (a 60 s flush gives ~60 chunks per hour-long match). `parseKey` reads them back; keys it didn't write → nil.
+  - **Track** (`track` lines in the MatchLog stream): every actor's root at cm ints, facing in whole degrees, a state index into the line's own `states`
+    table, t in ms; one line per `TrackBlockSamples` (100 = 10 s at 10 Hz), delta-coded within the line so **each line decodes alone**. An actor that is
+    present and unchanged is left out (run length); a leave is one int (`-slot`). A synthetic 6v6 + ball minute = 6 lines, well under ¼ MB.
+  - **Chunks:** `pack(lines)` → texts ≤ `ChunkBytes` (1 MB) whose stored JSON-string size (`storedBytes`, conservative: 2 bytes per `" \ / \n \r \t`,
+    6 per other control byte, DEL and non-ASCII byte) is ≤ `ValueLimitBytes / ValueMargin` (4 MB / 2). A single line too big for any chunk is dropped
+    and counted (the writer logs `[NET] recording dropped`). Chunks concatenate back to the exact log.
+  - **Day index:** `indexUpdate(old, entry, IndexMaxEntries)` is the UpdateAsync transform: merge per (job, match), counts only grow (a late retry of an
+    older chunk never shrinks an entry), garbage old values are replaced, oldest by start drop past 2000.
+  - **Retention:** `isExpired(key, today, 7)` = the key's day ≤ today − 7 (today and the 6 days before are kept); unreadable keys and future days are
+    never expired. `sweepDays(today, 7, SweepLookbackDays 30)` = the day prefixes the server-start sweep lists and deletes. (Standard DataStores have
+    no per-entry TTL, so the sweep is the path, as the spec's fallback says.)
+  - **Write queue:** writes go only with budget ≥ 1, one waiting on backoff doesn't hold the others, backoff 1, 2, 4, 8, 16 … capped at 60 s, dropped
+    after 6 tries; past `MaxPendingChunks` (32) the **oldest chunk** is dropped (index writes are never dropped by the cap); `closing` (BindToClose)
+    ignores the backoff.
+- **`Config.Recording`** (new section, not in TuneList: tooling): Live true, TrackHz 10, TrackBlockSamples 100, FlushSeconds 60, ChunkBytes 1 000 000,
+  ValueLimitBytes 4 194 304, ValueMargin 2, KeepDays 7, SweepLookbackDays 30, CloseBudgetSeconds 25, MaxPendingChunks 32, RetryMin / Max 1 / 60 s,
+  MaxWriteAttempts 6, IndexMaxEntries 2000.
+- **Rows** (`lune run tests/run LiveRecording`, 12 PASS): day keys (epoch, 2000-02-29, 2026-11-30, bad dates, 54 round trips); keys (≤ 50 with a real
+  JobId, 51 refused, Studio job, parse round trip, 6 garbage keys); retention (6 days kept, 7 expire, index too, future / foreign / bad-today never,
+  sweep days); track round trip through the real MatchLog line, exact to the cm / degree / ms, with a player leaving and coming back and states; the
+  still actor + leave row; a 6v6 minute in blocks (each block decodes alone); malformed track lines refused; `storedBytes` ≥ MatchLog's real JSON
+  string length for escapes / control / DEL / UTF-8; pack (order kept, one oversized line dropped, both the byte and the stored guard close chunks);
+  the Config guard (1 MB line fits, 1 MB + newline dropped, close budget < 30 s); the index merge / cap; the queue (budget, backoff sequence,
+  give-up, cap drops the oldest chunks, index kept, 60 s cap, closing).
+  **Mutations (7, all caught, all restored):** no leave marker (3 rows FAIL), `storedBytes` without escapes, without the 6-byte class, retention
+  `<` instead of `<=`, no key-length guard, the cap drops the newest chunk, index chunks may shrink. The `storedBytes` row also caught two real gaps
+  while writing it (DEL, and `\b` / `\f`, which MatchLog writes as 6-byte `\u00XX`), both fixed before the commit.
+- **Checks:** `lune run tools/check_all` → `PASS: all 5 checks (201 s); fingerprint 9a4ba335a026` (stylua ok, selene 0 / 0 / 0, analyze ok (the two known
+  GetRankInGroupAsync deprecation notes), test_all PASS **1546 passed = the plain count**, rojo ok).
+- **Next (T-120 part C, my claim stays open):** slice 2 = the live writer in RecorderService (record outside Studio when `Config.Recording.Live`, the
+  10 Hz track sampler, a writer coroutine over the queue with `GetRequestBudgetForRequestType`, flush every 60 s / match end / BindToClose ≤ 25 s,
+  the index UpdateAsync with A's `Marked` signal, the server-start sweep) + rows with a fake DataStore; slice 3 = `tools/live_fetch` +
+  `tools/live_report` + `live-report.yml`. Then T-119.
