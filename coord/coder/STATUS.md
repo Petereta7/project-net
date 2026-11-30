@@ -12306,3 +12306,24 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   Bots match should show day keys in `NetMatchRecordings` (slice 3's `live_fetch` reads them; the human still owes the DataStore read
   permission + `ROBLOX_LIVE_UNIVERSE_ID`, HUMAN.md). No Studio row: Studio never records live by design.
 - **Next for C:** slice 3 = `tools/live_fetch` + `tools/live_report` + `live-report.yml` (claim stays open), then T-097 part 2, then T-119.
+
+### R-116 — FIXED @ 43845c6 (Coder A)
+- **New pure `src/shared/AnimStateBook.luau`:** `sweep(states, keys, make, alive, drop)` = BodyAnimator's per-frame state bookkeeping. A
+  character with a state is marked seen **before** the alive check, so a dead player's state is kept (not stepped) until `Player.Character`
+  moves to the respawned model; a state whose character left the list is removed and `drop`ped exactly once.
+- **BodyAnimator:** `getState` split into `makeState` (builds, stores the NetAvatarReady connection on `st.readyConn`) + `getState` (cache);
+  new `dropState` disconnects `readyConn`. `step` builds the present list (players' characters, then NetBots rigs, deduped) and calls
+  `AnimStateBook.sweep(states, present, makeState, animated, dropState)`; `animated` = `liveAlive` for players, `root.Parent ~= nil` for bots
+  (both as before). Step order unchanged (players first, then bots). Replay rigs never connect, so `ResetReplayRigs` needs nothing.
+  `readyConn` is added to the checkpoint lint's "shared (never copied)" list (AnimCheckpoint.spec).
+- **Rows (tests/AnimStateBook.spec, 5):** 60 dead frames → 0 creates, 0 drops, only the other player stepped; respawn → exactly 1 create,
+  the old state dropped once and disconnected, the other player's state kept; no rig yet → no state, retried next frame, a leaver dropped
+  once; wiring lint (step uses the book with dropState, dropState disconnects, the ready hook is stored, the old `seen` table is gone).
+- **Mutations (each red, then restored):** the pre-R-116 order (seen after the alive check) as a sweep → 59 rebuilds + 60 drops over 60 dead
+  frames (row asserts it); the same move inside AnimStateBook → rows 1 + 2 red; the old BodyAnimator step → wiring row red.
+- **Checks:** `[check_all] PASS: all 5 checks (245 s); fingerprint 4ea3a1d614fb` (stylua ✓, selene 0/0/0 ✓, analyze ✓, test_all PASS 1561 = the
+  plain count, rojo build ✓).
+- **Studio:** skipped (Studio not connected, no Studio MCP in this session). The review's Studio counter row is covered offline by the
+  pure rows; a live look (Health 0 on the local character → no animator hitch, respawn animates) can fold into the deferred T-118 session.
+- **Next for A:** T-118 part A's deferred 2-client Studio session once Studio MCP is connected; otherwise R-115 (forced release cancels
+  charges; its rows are offline) if the Architect is fine with it before that session.
