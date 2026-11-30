@@ -12186,7 +12186,7 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
     `Move-LaneAway = True` but no release line on origin, clone mid-rebase (`UU CLAIMS.md`, HEAD detached). (3) no drop of our commit on a rejected push →
     (b) **FAIL** (line missing, ahead 1).
 - **Checks:** `lune run tools/check_all` → `PASS: all 5 checks (194 s); fingerprint 827ac732ac44` (stylua, selene, analyze, test_all PASS 1549 passed = the
-  plain count, rojo ok). PowerShell parse check on lane-host.ps1 / start.ps1 / start-b.ps1: 0 errors.
+  plain count, rojo ok); after the rebase onto A's R-114 code: `PASS: all 5 checks (172 s); fingerprint a75b56c705da`. PowerShell parse check on lane-host.ps1 / start.ps1 / start-b.ps1: 0 errors.
 - **For the human:** the running windows use the old script until restarted. After a restart, a launcher that can't safely write the move now **stops with
   a red line instead of starting the loop**: read the line, fix (usually: get online, or let it push the stranded wip branch), double-click again.
 - **Next for C** (CURRENT ORDER 12:10 AM): back to T-120 part C (slice 2), then T-097 part 2, then T-119; R-121 with C's minors.
