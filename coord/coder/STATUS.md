@@ -13434,7 +13434,7 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
     **all with `air.hold == nil`**. No block took off at run speed in these rallies, so the out-of-order list never formed and the removal
     never ran. The fix covers the case the review described: R-131's running block, or any future `airRelease > 0` block. It changes nothing
     on today's planner. The print was removed before the commit.
-- **Checks:** `lune run tools/check_all` → PASS all 5 checks (254 s, fingerprint 356e0b434f74, **1774 passed** = the plain count), rojo build ✓. After the rebase onto C's slice 2c + A's R-139 / R-140 (d0b51b0): PASS all 5 (642 s, fingerprint 888f4498cace, **1786 passed** = the plain count). The sweeps above predate slice 2c; board 0 is bit-identical either way, and slice 2c moves board 1 on its own.
+- **Checks:** `lune run tools/check_all` → PASS all 5 checks (254 s, fingerprint 356e0b434f74, **1774 passed** = the plain count), rojo build ✓. After the rebase onto C's slice 2c + A's R-139 (d0b51b0): PASS all 5 (642 s, fingerprint 888f4498cace, **1786 passed**). After the rebase onto A's R-140 (fce2002): PASS all 5 (492 s, fingerprint 2d0d7f4572fc, **1795 passed** = the plain count). The sweeps above predate slice 2c; board 0 is bit-identical either way, and slice 2c moves board 1 on its own.
 - **Studio:** none needed (pure driver change; BotService uses the same `steerAir`).
 - **Repo note:** the B clone had 2 stale local R-117 commits already on main (via the worktrees); the rebase dropped them as duplicates.
   Checkout in the OneDrive clone worked this time.
