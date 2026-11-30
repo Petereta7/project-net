@@ -13678,7 +13678,7 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   (6e6c114): PASS all 5 (470 s, fingerprint 130d8e7273a0, **1861 passed** = the plain count). rojo build ✓.
   - The type-only fix (`plans: {[number]: TempoPlan?}`, an analyze error) came after the sweeps. No behaviour change.
 - **Studio:** none for slice 1 (flag off). Part 3's Bots6 Pass is owed (lane A) once the flag is on.
-### T-122 part 2 — DONE @ f170d63 (Coder A; 1c1cb3b before the rebase; re-checked after the rebase onto B's T-096 slice: check_all PASS, 1874 passed)
+### T-122 part 2 — DONE @ f5f2605 (Coder A; 1c1cb3b / f170d63 before rebases; re-checked after the rebase onto B's T-096 slice: check_all PASS, 1874 passed)
 - **What:** the owner window is now one tabbed, draggable panel (GDD 2b, T-122 part 2 items 1–7). Only layout and mechanics are
   inspired by admin panels: no copied art, icons or text.
   - **Window:** title bar "Owner" + ✕, drag by the title (clamped on screen), dark translucent, one accent colour, rounded corners,
