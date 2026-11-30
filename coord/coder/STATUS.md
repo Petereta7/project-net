@@ -12327,3 +12327,52 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   pure rows; a live look (Health 0 on the local character → no animator hitch, respawn animates) can fold into the deferred T-118 session.
 - **Next for A:** T-118 part A's deferred 2-client Studio session once Studio MCP is connected; otherwise R-115 (forced release cancels
   charges; its rows are offline) if the Architect is fine with it before that session.
+### T-120 part C — DONE @ e3dfa08 (slice 3: `tools/live_fetch` + `tools/live_report` + `live-report.yml`; slices 1 d558018 / 2 6a8c7b2; claim released) (Coder C)
+- **What (slice 3):**
+  - **`tests/LiveCloud.luau`** (pure): Open Cloud **data stores v2** request builders (read 2026-11-30 from the storage reference; v1 is
+    marked "not recommended"): list `GET /cloud/v2/universes/{u}/data-stores/NetMatchRecordings/entries?maxPageSize=256&filter=id.startsWith("<day>/")[&pageToken=…]`,
+    get `…/entries/{id}` with the id %-encoded (`/` → `%2F`). Only the `x-api-key` header; printed requests go through `EngineCloud.describe`
+    (header names only); universe must be digits. `parseList` (ids, or the id from `path` when only that is given, next token), `entryValue`
+    (the value as itself or as its JSON text: chunk text / index table), `days(now, hours)` (UTC day prefixes of the window), `inWindow` (index
+    entries with finish ≥ window start), `group` (a day's keys → matches, chunks in number order, index / foreign keys left out), `missing`
+    (chunk numbers up to max(index count, highest listed) not listed), `assemble` (chunks are whole lines, so concatenation = the log; a value
+    not ending in "\n" is refused).
+  - **`tools/live_fetch`** (`ROBLOX_API_KEY` + `ROBLOX_LIVE_UNIVERSE_ID` from env; `hours=24` (≤ 168) `out=.cache/live`): per day reads the index,
+    lists the day's keys page by page, gets each in-window match's chunks, writes `.cache/live/<day>/<job>-<match>.jsonl` + `.meta.json` (index
+    entry, chunks, missing, ended); a match already fetched whole and ended is skipped. Retries = `EngineCloud.retryDelay` (429 / 5xx). GET only.
+  - **`tests/LiveReport.luau`** (pure) + **`tools/live_report`** (`[dirs / files] md= json=`, default `.cache/live` → `report.md` / `report.json`):
+    per match: header (job, placeVersion, sha), lines / unreadable, track samples, rallies, missing chunks; **Bug! marks first** (all matches),
+    each with every event and **every track sample within ±10 s** (every actor's position / facing / state and the bot's last `decision`
+    action as its task); then per match the **twitch events**, every **rejected touch** (all `touch accepted=false`, not only inside rallies),
+    the T-094 miss report and the match_stats report (`MatchRecord.summarise`). JSON report: counts, marks with their windows, twitches,
+    rejects, reachable misses.
+  - **Twitch on the track** = R-117's rule: flat net displacement over 1 s < 0.5 stud while the summed flat path > 2 studs, inside live-ball time
+    (`rally` → `point`), no sample gap > 1.5 periods, ball excluded; overlapping windows merge into one event. **Not R-117's "stuck" half:** the
+    track has no task goals, so "goal > 1 stud away, no motion" can't be judged from it. B's `StuckDetect` (R-117, not landed) can replace
+    `LiveReport.twitches` (same input: samples per actor); proposal in Q below. At TrackHz 10 a jitter faster than 10 Hz only shows as far as
+    the samples catch it.
+  - **`.github/workflows/live-report.yml`**: workflow_dispatch (`hours`, via env only) + schedule `17 */6 * * *`; `contents: read`; the key goes
+    to the fetch step only; while `ROBLOX_LIVE_UNIVERSE_ID` is unset the run ends with a notice (no red runs every 6 h before the human's setup);
+    the report runs after a partial fetch too; job summary = the markdown (≤ 900 kB), artifact `live-report` = report + raw `.cache/live`, 7 days.
+- **Rows** (`lune run tests/run Live`, 30 PASS: LiveCloud 5, LiveReport 3 + slices 1 / 2): exact request URLs + only x-api-key + key never in
+  `describe` + bad universe / no key refused + urlEncode; list / entry answer forms incl. garbage; window days (24 h over midnight, 72 h) + index
+  overlap; assembly from reversed key order = the exact `MatchLog.join` of 2 matches, a dropped chunk + an index count above the listing →
+  missing `2,<top+1>`, every remaining line decodes, a half line refused; the workflow / tool source row (dispatch + schedule only, no push /
+  pull_request, one key site inside the fetch step, inputs via env, no POST / DELETE / PATCH / PUT / SetAsync / RemoveAsync, one request site,
+  redacted prints, GET builders); spans; twitch: one event for the jittering bot, none for a walker / a still blocker / the ball / jitter in
+  dead-ball time / an absent-actor hole / **a 0.3 s whole-sample gap**, path exactly 2.0 no, 2.1 yes; **the report on a recorded match**
+  (MatchSim seed 4242 through `MatchRecord.record`, 3 rallies, the same MatchLog v1 the live recorder writes — no Studio log is in the repo, so a
+  sim log stands in; a real live log is owed below) + a synthetic track + a Bug! mark + a rejected Set + an unreadable line: marks section
+  first, the mark's window = every sample within ±10 s with tasks, twitch / rejected / missing-chunk sections, JSON round trip.
+  Tool smoke: `tools/live_report` on a 42-rally `match_record` log → "1 match(es); Bug! marks 0; twitch events 0; rejected touches 0; reachable
+  misses 8"; `tools/live_fetch` without env → the "not set" line, exit 2.
+  **Mutations (11, all caught, all restored):** twitch ignores live-ball spans, ball counted, `>=` path boundary, gaps don't break windows
+  (survived at first: the gap case only had the actor absent, which already splits runs; added the whole-sample-gap case, then caught), no tasks
+  in windows, rejected touches missed, chunks unsorted, `/` not encoded, window by start instead of finish, index chunk count ignored, a partial
+  chunk accepted.
+- **Checks:** `lune run tools/check_all` → `PASS: all 5 checks (318 s); fingerprint 4030934b9545` (stylua ok, selene 0 / 0 / 0, analyze ok (the
+  known GetRankInGroupAsync notes), test_all PASS **1577 passed = the plain count**, rojo ok).
+- **Owed (not verifiable offline):** the first real fetch. Needs the human's HUMAN.md step (DataStore list + read on the key for test spike,
+  repo variable `ROBLOX_LIVE_UNIVERSE_ID`) and a published build with slice 2. Then Actions → Live report → Run workflow. The one thing a live
+  answer can change: whether v2 gives `value` as the stored value or its JSON text (`entryValue` takes both).
+- **Next for C:** T-097 part 2, then T-119, R-121 with C's minors. Question: Q-061 (bot goal in the track for the stuck half).

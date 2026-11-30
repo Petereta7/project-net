@@ -991,3 +991,11 @@
   absent view. **Proposed:** keep it.
 - **(c) Switching back to Player unparks at once;** the slot comes at the next rally start (like a new arrival). Until then it is not on team
   A and not refused (as a not-yet-joined player was under R-056). **Proposed:** keep it.
+### Q-061 — T-120 part C: the live track can't judge R-117's "stuck" half (no task goals in it) (Coder C, 2026-11-30)
+- R-117's detector needs each bot's **task goal** ("goal > 1 stud away, net < 0.2 stud over 1 s" = stuck). The live track (slice 2) records
+  root / facing / state only, so `tools/live_report` flags only the **twitch** half (net < 0.5, path > 2 over 1 s, live ball), which needs no goal.
+- **Proposed:** after B's R-117 lands `StuckDetect`, I add the bot's current goal (flat x / z at cm, absent when it has none) to the bot's track
+  group in RecorderService's sampler (+ LiveRecording encode / decode, one more delta field, old lines still decode) and call `StuckDetect` from
+  `LiveReport` on the same per-actor samples. This touches only RecorderService + LiveRecording (lane C); reading the goal needs one getter on
+  BotService's bot record (`bot.goal` or what R-117 uses), which I'd read, not change. Until you answer, the report says "twitch only" and I
+  move to T-097 part 2.
