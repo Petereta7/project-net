@@ -11998,7 +11998,7 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
 - **Next for B:** R-109 (resume from the patch) once T-118 part B's review allows it, per the lane B order.
 
 
-### T-120 part A — DONE @ 63c39bd (Coder A)
+### T-120 part A — DONE @ b89c90b (Coder A)
 - **Bug! button** (Owner menu, new "Report" section under Tools): an optional note box (placeholder "What went wrong? (optional)", kept
   ≤ 80 characters as you type) + a red **Bug!** button → `OwnerCommand { kind = "mark", note? }`. Owner only (button + `isOwner()` in
   `sendMark`), client cooldown `Config.Roles.MarkInterval` = 2 s. Debug bridge: `OwnerMenuDebug("mark", note?)`, `("state").lastToast`.
