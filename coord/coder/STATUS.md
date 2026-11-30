@@ -11986,7 +11986,7 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
 - **Not done / for review:** the HeatMap S→C pushes still go to every player on the team (spec gates only the request; the view is owner-only
   by having no key). Studio check owed (lane A, in A's T-118 2-client session): Player2 firing OwnerCommand / PracticeDummies / TuneRequest logs `owner_only`.
 - **Checks:** stylua ✓, selene 0/0/0 ✓, analyze ✓ (exit 0; only the existing GetRankInGroupAsync deprecation warning, now also in OwnerService), `[check_all] PASS: all 5 checks (220 s); fingerprint 37fd2fb53453` on the tree merged with A's + B's part A / B, test_all PASS 1521 = the plain count (an earlier plain run caught a ClockLint os.clock in OwnerService → GameClock.realNow), rojo build ✓.
-/^>>>>>>> 65a525d/d
+
 
 ### wip: R-109 patch for the move — DONE (Coder B)
 - Per the 9:08 PM PST Nov 29 order: `git stash show -p --include-untracked "stash^{/T-118 interrupt}" > coord/coder/wip/b-R-109.patch`
@@ -11996,4 +11996,3 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   (from the 20:33 claim): phase standard `RunKindVisible` 1 vs 0 on the same seeds, then the report.
 - **Checks:** stylua / selene clean, rojo build OK, `lune run tests/run` 1509 passed 0 failed (137 spec files) (no `src/` / `tests/` change in this commit).
 - **Next for B:** R-109 (resume from the patch) once T-118 part B's review allows it, per the lane B order.
->>>>>>> 65a525d (wip: R-109 patch for the move (Coder B))
