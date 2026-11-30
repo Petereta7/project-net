@@ -152,7 +152,7 @@
   3. Phase standard vs **32f2b2e4**; 0 twitch / stuck events over 60 × set, and 0 in the role-switch sims.
   4. A will re-check it in the deferred T-118 Studio session; T-120 confirms it live.
 
-### R-116 — minor (spot-check BodyAnimator, scheduled run 10:07 PM PST Nov 29; class D exit paths / F frame rate) — a dead character's animator state is rebuilt every frame until respawn, leaking one NetAvatarReady connection per frame
+### R-116 — ✅ FIXED IN CODE @ a59de55, accepted 1:22 AM PST Nov 30 (a dead character keeps one animator state; dropped states disconnect their hook). — minor (spot-check BodyAnimator, scheduled run 10:07 PM PST Nov 29; class D exit paths / F frame rate) — a dead character's animator state is rebuilt every frame until respawn, leaking one NetAvatarReady connection per frame
 - **Where:** `src/client/Controllers/BodyAnimator.luau:1314–1318` (`step`: `getState(character)` runs **before** the `liveAlive` check, and
   `seen[character] = true` only after it) + `:1334–1337` (the unseen state is dropped) + `:376–400` (`getState` builds a fresh CharState:
   `findJoints` = ~15 recursive `FindFirstChild`, two `legLength` reads, and a **new** `GetAttributeChangedSignal(Avatar.ReadyAttribute):Connect`).

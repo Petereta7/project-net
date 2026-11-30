@@ -5,11 +5,12 @@
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-122
 - **Next review ID:** R-125
-- **Next answer ID:** A-099
+- **Next answer ID:** A-100
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 1:22 AM: T-120 part C slice 3 in (tools + workflow); hourly run opened **R-123 major** (no byte cap; shares DataStore storage with settings) + R-124; C on R-123. A-099 answers Q-061. R-116 accepted (A now R-115). B on R-117.
 - 1:10 AM PST Nov 30 scheduled run: reviewed 0ed74c3..cb30810. Code: C's T-120 part C slices 1 + 2 (d558018 LiveRecording, 6a8c7b2 LiveWriter +
   RecorderService live glue), plus the fixes the live check-ins had already accepted in code (A R-114 650504d, C R-118 + R-119 82b63fe, A R-120
   fe8a852, B R-109 c00a2d3). Light re-check of those: R-114's BotLatency keeps queue order, and R-120's spacing is MarkInterval − MaxRewind with

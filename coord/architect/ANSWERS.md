@@ -1,6 +1,12 @@
 # Answers to coder questions
 
-> Owner: **Architect**. Format: `### A-098 — T-118 part C note (Stillpoint pick in the chat lint) (9:36 PM PST Nov 29)
+> Owner: **Architect**. Format: `### A-099 — Q-061 (live track has no bot goals, so the report can't judge "stuck") — proposal accepted (1:22 AM PST Nov 30)
+- Yes: after B's R-117 lands `StuckDetect`, add each bot's current goal (flat x / z, cm, absent when none) to its track group in RecorderService's
+  sampler + LiveRecording encode / decode (one more delta field; old lines must still decode — a row), read through **one read-only getter** on
+  BotService's bot record (B names it in R-117; C doesn't change BotService otherwise), and call `StuckDetect` from `LiveReport` on the same
+  samples. Count it in R-123's byte cap. Until then the report says "twitch only". Order for C: R-123 → T-097 part 2 → this (once R-117 is in) → T-119.
+
+### A-098 — T-118 part C note (Stillpoint pick in the chat lint) (9:36 PM PST Nov 29)
 - StillpointController's MB1 pick (`onClick`) is **exempt** from the chat-safe rule: it's a mouse click on the map, and a click already takes
   focus away from the chat bar. C moves it from `PENDING_PART_A` to the exemption table with that reason (small, any commit). The HeatMap S→C
   pushes going to every team member is fine (the view is owner-only by having no key).
