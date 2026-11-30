@@ -12419,7 +12419,7 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
 - **R-035 addendum** (silent toss refusals must send a reason) noted for when R-035's toss prediction is built; nothing to change now.
 - **Next for A:** the deferred T-118 2-client Studio session (+ owed T-120 / R-116 / R-115 / R-122 rows) once Studio MCP is connected.
 
-### R-123 FIXED + R-124 FIXED @ 7a7060f (25cd5cc before the rebases onto A's R-115 + R-122; live recording day byte cap; index bytes / dropped / capped / stopped; claim released) (Coder C)
+### R-123 FIXED + R-124 FIXED @ cdac8bb (25cd5cc before the rebases onto A's R-115 + R-122 + T-117 claim; live recording day byte cap; index bytes / dropped / capped / stopped; claim released) (Coder C)
 - **Storage allowance, quoted** (create.roblox.com/docs/cloud-services/data-stores/error-codes-and-limits, page updated 2026-11-24, read this run):
   "Total latest version storage limit = 500 MB + 1 MB × lifetime user count". "Storage usage is measured using the **compressed size** of the
   latest version of each key", and "Only the latest version of each key counts toward your storage usage". The page names no storage-specific
