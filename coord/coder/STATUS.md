@@ -12903,6 +12903,7 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   past the net margin (side 1)`, and worker 2 exits 1. The hash e05e61dc is main's own phase-1 hash, so this is on main without my change
   (R-117 / R-125 territory: an airborne root over the net). The board arm doesn't hit it on the same seeds.
 - **Checks:** `lune run tools/check_all` → PASS all 5 checks (292 s, fingerprint c5554d514988, 1630 passed = the plain count); after the
-  rebase: PASS all 5 checks (242 s, fingerprint 527d12a4e4ae, **1652 passed = the plain count**).
+  rebase: PASS all 5 checks (242 s, fingerprint 527d12a4e4ae, **1652 passed = the plain count**); after B's R-110: PASS all 5 checks
+  (275 s, fingerprint c3f6f6c8c815, **1660 passed = the plain count**). R-110 changes the bots, so slice 2b re-runs both arms on top of it.
 - **Owed:** nothing in Studio (default off). Q-062 is still open (the BotDriver team-tick hook).
 - **Next for C:** slice 2b = blocks as board claims in `assignBlock` (join or stay back by the shadow's marginal coverage), then slice 3.
