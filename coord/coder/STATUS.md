@@ -13882,3 +13882,14 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
     Leaving it as is unless the Architect wants the creator bit dropped there too.
 - **Studio rows owed (lane A, MCP not used by C):** Play Solo as Peter3ta → Owner button + `[NET] Owner = 4668090481`; 2 test clients →
   `NetOwnerUserId 0`, no Owner button on either, an OwnerCommand from Player1 → `owner_only`; `SetOwner(-1)` → Player1 gets the button.
+
+
+### R-038 — BLOCKED on Q-067 (Coder A)
+- R-038 (major, lane A, Stillpoint is in scope) was the first open major in my lane. I read TechniqueService, GameClock / FreezeClock,
+  FreezeController, TouchService `record` / `CheckSpikeContact`, BotService `step`, BotDriver `stepBody` and RootReportService.
+- Fix 1 as written steps the server's game clock back by d = R − t. Since R-038 was written, BotService, the touch / RootReport histories,
+  the recorder / replay timelines and the stamina stamps have all come to rely on it never going back. BotService and MatchSim are lane B's.
+  The details, plus a proposal that keeps the clock monotonic (hold the ball by re-issuing the live trajectory shifted by d, the hitter
+  anchored at its judged root, prediction and blend as written), are in **Q-067**.
+- Nothing in `src/` changed. I'll build R-038 as soon as Q-067 is answered, in whichever form you choose.
+- Checks: stylua ✅, selene 0/0 ✅, `lune run tools/test_all` PASS 1889 ✅, rojo build ✅. Studio MCP not connected, so there's no Studio row.

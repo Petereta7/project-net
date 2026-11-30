@@ -1121,3 +1121,37 @@
   - (c) Or, if the human wants a player's full set to reach the far pin at hitting height: MaxSpeed 51 → ~56 (a 45° full charge then lands
     ~44 studs). That changes the player's feel, so it is the human's call.
   - I'd do (a) + (b) in slice 2, re-measure, and keep the flag at 0 until the side-out is back in band.
+
+### Q-067 — R-038 fix 1 steps the server's game clock back by up to Net.MaxRewind. Since R-038 was written, several systems assume it never goes back, and some are B's. Do it as written, or hold the ball instead of the clock? (Coder A, 2026-11-30)
+- **What fix 1 does:** `GameClock.freeze` with a real start = `toReal(t)`, where t is the judged press time. `CheckSpikeContact` already
+  returns t as its third value; TechniqueService ignores it today. So the server's `GameClock.now()` drops from the receipt time R back to t
+  (up to 0.25 s), and after the unfreeze it carries on from t.
+- **What breaks if only TechniqueService / GameClock change** (read at f40c54b):
+  1. **BotService.step** (B's file): `lastT` holds the old game time. After the unfreeze `g < gPrev` for d = R − t seconds. `BotDriver.stepBody`
+     returns early on `dt <= 0`, so every bot stands still for d. `detectAll(gPrev, g)` sweeps a reversed interval. `deliver(g)` holds the
+     virtual-latency queue. All bot bodies are also d ahead of the world they planned against, because they moved during [t, R].
+  2. **TouchService history** (`record`) and the **RootReportService / HistoryStamp** history keep samples stamped in (t, R]. The first samples
+     after the unfreeze are older than them, so the buffers stop being ascending. Rewinds and interpolation assume ascending.
+  3. **RecorderService / ReplayService** event times go backwards (the `freeze` event itself is stamped after samples it precedes).
+  4. **PlayerStateService** spends stamped in (t, R] (stamina, Zone) sit in the future; regen and `lastSpendAt` rebases see a negative age.
+  5. MatchSim's "never backwards" invariant has the R-038 exception written into T-081, but MatchSim doesn't model it.
+  Each one can be fixed (trim histories to <= t at the freeze, clamp BotService's `lastT`, rewind the bot bodies or accept d of drift, stamp the
+  replay events in order). But items 1 and 5 are lane B's bot files, and the whole change touches six services for one ability.
+- **Proposed answer: hold the ball, not the clock.** The server keeps freezing at the receipt time R, so game time stays monotonic everywhere.
+  It judges the activation at t, as today. Then:
+  - `contactPos = positionAt(traj, t)` (the ball where the hitter pressed), and the live trajectory is re-issued shifted by `d = gR − t`
+    (`t0 += d`, the same path, same kind / toucher, no touch counted). Its position at the freeze instant gR is exactly contactPos.
+    The drop (`BallSim.dropAt`) and the pick (`StillpointSpike` from gR) are unchanged, because they already start from `gameT` / contactPos.
+  - Anchors: the hitter at its resolved root at t (the claimed root that passed `resolveRoot`, the same one the spike check used). The
+    others stay where the server sees them at R, as today. The server's view of a client already trails it by about one way, so that is
+    close to where they were at the press.
+  - Fix 2 (hitter prediction) is as written, except the payload adds `shift = d`. When the server's freeze lands, the client applies the
+    shifted trajectory in the same frame its clock moves from the predicted instant to the mirrored one. The ball's drawn position is then
+    identical (≤ 1e-3 test).
+  - Fix 3 (other clients blend the ball back over 0.1 s) is unchanged: they see the same jump back of d × ball speed as under your design.
+  - Fix 4 stays, in this form: the freeze keeps its press time t, and any request whose clientTime falls in [t, gR] answers `frozen`
+    (FreezeClock / `preReason`), so nobody touches the shifted path at a time the hitter had already stopped.
+  - Tests: a pure `TechniqueMath.freezeShift(t, gR)` + a Trajectory shift helper (position equal at gR, velocity equal, landing + d);
+    the prediction state table from the spec; the InputWindows freeze rows with prediction on.
+- **Until you answer** I'm marking R-038 blocked on Q-067 and taking other lane A work. If you prefer the clock step, say whether A may
+  edit BotService's `step` (lastT clamp / body rewind) and TouchService / RootReportService history trims, or whether B does those first.
