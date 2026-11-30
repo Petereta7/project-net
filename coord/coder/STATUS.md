@@ -14022,3 +14022,36 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   rojo ✅; 400 s, fingerprint 4f82ccd2cf0a). Studio: skipped (Studio MCP not connected). R-038's Pass at lag 0.1 + the 2-client look are owed
   after slice 2.
 - Claim released. **Next for A:** R-038 slice 2 (client prediction + drawing contactPos while frozen + hand-off / exit rows).
+### R-148 — FIXED @ 6c74eb2 (a bot plans its tempo set at the setter's real touch power; T-096 part 3 slice 2b, behind `Bot.SetByTempo`) (Coder B)
+- **Fix:** new `BotBrain.setPower(setter, tc)` = `TouchMath.predictTouchPower(setter.stamina, Config.Stamina.SetCost, Zone.activeAt(setter.zoneUntil, tc))`.
+  This is the same guess the client makes. `tc` is the set's real contact time from `setContact`, so a Zone that ends before the contact
+  counts as no Zone. `chooseSet` passes it to `tempoLaunch(contact, target, tempo, power)`. New `BotView.zoneUntil`: MatchSim fills it from
+  `Zone.activeUntilAt(b.zone, sim.game)`, BotService from the rig's `NetZoneUntil` (`zoneUntilOf`). Human views leave it nil (they never plan
+  a bot set). Flag 0 never calls it.
+- **Seen:** an exhausted setter (power 0.7) now reaches **no** tempo. At 0.7 × 51 = 35.7, even the middle's quick / medium needs more
+  climb than that. So it falls back to the next option, which today is the legacy set (slice 2's capped `"Max"` fall-back replaces that,
+  A-109). A Zone setter plans the same look at a lower charge.
+- **Rows (`tests/SetByTempo`, +3, 1 changed):**
+  - setPower table: fresh / exactly SetCost / short → 0.7 / Zone at the contact → 1.15 / Zone over at the contact / zoneUntil 0 / the
+    Zone's cost cut. Every value equals `predictTouchPower`'s.
+  - tempoLaunch at 0.7 and 1.15: round trip through `buildSet` at that power passes the target at the tempo's time (< 0.05). It keeps the
+    full-power look and `setSpeed(charge) × power` = the full-power speed. Targets reachable at 1 but not at 0.7 → nil, and the full-power
+    plan built at 0.7 misses by > 1 stud.
+  - MatchSim flag 1 (seed 8402): slice 1's full-power filter is dropped. Every tempo set is checked at its real power (ratio ≤ Zone power).
+  - **New:** MatchSim flag 1, seed 8403, 12 rallies, with `MatchRecord`'s `mutate` hook. Team A starts at stamina 0 with no regen;
+    team B's Zone fills in 2 touches. Result: 8 tempo sets, 4 of them in the Zone, all on target; 8 tired team-A sets had no reachable tempo.
+  - **Mutation** (`power` dropped in `chooseSet`): the new row goes red. The scratch probe over seeds 8402 + 8403 gave 24 missed tempo sets
+    (exhausted ones short, Zone ones long), against 0 with the fix.
+- **Phase standard** (`sim_sweep --matches 60 --seed0 8500 --length set --phases 4 --workers 14 --params {"Bot.SetByTempo":1} --against`
+  slice 2a's flag-0 `off`, local):
+  - **Flag 1: 09c15517 / f4d0f9c4 / 5f1984a0 / f65e225c, bit-identical to slice 2a.** In the standard sweep no tempo set is planned by an
+    exhausted or Zone setter. Probe: 5 seeds × 30 rallies gave 0 of 312 tempo sets at power ≠ 1, because the Zone needs 100 touches and
+    regen keeps setters above SetCost 4. So R-148 only changes the stressed rows above.
+  - 0 invariant failures. Side-out +10.1 [8.7, 11.5], first-ball +0.8 [−0.7, 2.3], dig −1.5 [−2.3, −0.6], kill −5.1 [−6.0, −4.2]
+    (unchanged).
+  - **Flag 0:** not re-swept. The new code is reachable only under `byTempo`, and even flag 1 is bit-identical, so flag 0 stays
+    325026de / f047a336 / 654b1e99 / 1d4da65f. The suite's default-hash rows pass.
+- **Checks:** `lune run tools/check_all` → PASS all 5 checks (379 s, fingerprint 5d6143615b56, 1895 passed = the plain count). rojo build ✓.
+- **Studio:** none (behind flag 0, no behaviour change at the defaults).
+- **Next (slice 2, A-109 order):** (a) `Set.TempoHigh` 1.05 → (b) pin slide ≤ 8 (`Bot.PinSlideMax`) → the capped `"Max"` fall-back → re-measure.
+- Claim released.
