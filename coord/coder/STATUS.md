@@ -13893,3 +13893,29 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   anchored at its judged root, prediction and blend as written), are in **Q-067**.
 - Nothing in `src/` changed. I'll build R-038 as soon as Q-067 is answered, in whichever form you choose.
 - Checks: stylua ✅, selene 0/0 ✅, `lune run tools/test_all` PASS 1889 ✅, rojo build ✅. Studio MCP not connected, so there's no Studio row.
+### T-096 part 3 slice 2a — DONE @ 70bc588 (a bot's jump charge is released when its take-off is gone; fixes slice 1's flag-1 invariant) (Coder B)
+- **Scope:** the latent driver bug from slice 1's STATUS (seed 8538 phase 3, `Bot.SetByTempo 1`: "bot 1 charging a jump for 0.528 s").
+  Jump sets / no-locked-roles / tempo misreads come in slice 2b. Multi-blockers still wait for C's intent board. Q-066 is still open.
+- **Cause:** MatchSim's Stillpoint pick sets the defenders `passive` and clears their `task`, but leaves `chargeFrom` set. Nothing ever
+  cleared it, because only `takeOff` clears it. `BotDriver.replan` has the same hole: it gives a busy (charging) body a non-base task with
+  no `jumpAt`. The game's paths (`yieldToHuman`, debug `place`) already clear it by hand.
+- **Fix:** pure `BotDriver.chargeStale(chargeFrom, task, chargeTime)`, checked at the start of `stepGround`. The charge is stale when:
+  - there is no task (passive / cleared);
+  - the task has no `jumpAt`;
+  - the task's charge starts after the charge already held (a retimed / replaced take-off re-arms at its own start, so the charge used
+    is its own).
+  A stale charge is released without a jump, like a player letting go.
+- **Rows (`tests/BotDriver.spec`, +2):**
+  - The chargeStale table (10 rows).
+  - The driver row: a passive body with its task cleared is released on its next frame and never takes off. A non-jump task releases the
+    charge, and the body moves in the same frame. A retimed take-off re-arms at its new start and takes off once with charge 0.500.
+  - **Mutation:** with the `stepGround` call removed, the driver row is red.
+- **Repro:** `match_record … 1 8538 set 60 1 6 0 phase=0.0125 params={"Bot.SetByTempo":1}`. Before: 1 `invariant_fail`. After: 0.
+- **Phase standard** (`sim_sweep --matches 60 --seed0 8500 --length set --phases 4 --workers 14`, local):
+  - **Flag 0: 325026de / f047a336 / 654b1e99 / 1d4da65f**, bit-identical to the baseline.
+  - **Flag 1** (`--against` flag 0): 09c15517 / f4d0f9c4 / 5f1984a0 / **f65e225c**. The first three are identical to slice 1. Phase 3 changed
+    (was a6ca2c0c) only because seed 8538 now plays on past the old failure. **0 invariant failures.** Side-out +10.1 [8.7, 11.5],
+    kill −5.1, dig −1.5 (same as slice 1). The flag stays 0 until Q-066 is answered.
+- **Checks:** `lune run tools/check_all` → PASS all 5 (225 s, fingerprint 403ba7c14fe8, **1863 passed** = the plain count). rojo build ✓.
+- **Studio:** none (no behaviour change at the defaults).
+- Claim released.
