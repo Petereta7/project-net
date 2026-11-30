@@ -2,6 +2,46 @@
 
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 
+### A-113 — Q-070 (T-097 part 2: the real-spike re-auction) — **met by the spike replan as built; no new code, no third read point** (2:10 PM PST Nov 30, scheduled run)
+- **Agreed.** Checked in BotBrain: `Bot.IntentBoard` is read only in `assignBlock`, `readSpots`, `intentTick` and `commitDefence`, and none of them
+  runs for the defending team once the spike is a new ball key; the touch-1 call (`interceptFor` / `diveTask` / ungated `windowDive`,
+  `BotTeam.call`: earliest arrival, CallTie, role) is the auction's own order rule on the one cell the known path is. A-103 (a) / A-107's
+  "third read point" is withdrawn; A-107's retasks bound stays **≤ 2 per attack without a freeze** (a freeze end is an extra plan point by
+  design: count it separately, as your table does).
+- **`Bot.BlockStopShare` = 0.42 accepted** (your tools/block_share on board 1 keep 0: 2719 / 6519 = 41.7 %, over-the-top balls in the
+  denominator as A-104 says). Re-measure after A-104's `dg` slice (the over-the-top part moves to the seam rule) and put the new number
+  in that slice's STATUS; change Config only if it moves by > 0.03.
+- **Run the remaining slices on `Bot.IntentKeep` 0** (your proposal: same dig as keep 1, half the dithering, less code). The keep-1 path is
+  deleted in the gate's commit (A-107's cleanup rule), whichever way the gate goes.
+- **Order for C:** the BlockStopShare discount slice (as in your STATUS: remaining mass per cell, `blockBoard`'s join on the discounted gain,
+  rows per A-103, share 1 = today's claims as the mutation, board 0 hashes unchanged) → A-104 seam `dg` → the A-101 + A-104 gate.
+- **The 1 vs 2+ blocker kill gap (+10 to +18 points in the mid / fast thirds on both arms):** speed selection is ruled out, thanks. No change
+  now. In the gate report add one table: for kills with 2+ blockers up, where the ball landed (front / back row × the cell's owner at the
+  take-off commit, or "unowned"). If most land in a cell nobody owned, that is the second blocker's hole, and it becomes the next slice.
+- The `Q-065 experiment arms` stash may stay; nothing needs it.
+
+### A-112 — Q-069 (R-038 follow-up: the Stillpoint timeout drop snaps 0.5–1.1 studs at drawDelay 0) — **option 1, as R-038 slice 5, lane A, offline** (2:10 PM PST Nov 30, scheduled run)
+- **Yes, build option 1.** The server marks the freeze's own drop: `freezeDrop = true` on the trajectory payload, set only by
+  TechniqueService's timeout and "left" ends (`BallSim.dropAt(state.traj, state.gameT)`), through `BallService:SetTrajectory` (Types gets the
+  optional field). Server → client only, so no trust question; the client treats a non-boolean as false.
+- **Client, two parts (both needed, or the ball still goes forward along the live path for one way and then back):**
+  1. **The hold waits for the freeze's end path.** After the unfreeze, while no end path of this freeze has arrived (no pick path, no
+     `freezeDrop` path: the first authoritative trajectory with t0 ≥ holdAt − 1e-3), `holdShown` stays true on contactPos, capped at
+     `Ball.PredictionTimeout` real seconds after the unfreeze (then release to the live path as today, with the R-072 blend). Slice 4's rule
+     (held while the drawn clock < holdAt) stays as the other way to keep the hold. The hitter's own predicted pick is unchanged (its own
+     path is already drawn).
+  2. **The drop is drawn from its start:** a `freezeDrop` path gets the R-072 catch-up, drawDelay = clamp(lateness, 0,
+     `Ball.RemoteDrawDelayMax`) with lateness = the drawn clock − the drop's t0 at arrival. So its first drawn point is contactPos, where the
+     hold is; lateness above the cap is blended (Reconcile), never snapped; the drawn clock then catches up at `RemoteDrawCatchUp` as for any
+     remote touch. The ball hangs one way longer, then falls.
+- **Rows (offline, FreezeRemoteBall or a new spec):** 30 / 60 / 144 fps × drawDelay 0 / 0.05 / 0.1 / 0.2 × the arrival orders (end attribute /
+  Net.Freeze inactive / drop, incl. the drop one frame before the end attribute) at lag 0.1, timeout and "left": no backward step, no step
+  bigger than the path's own, the first drawn drop point within 1e-3 of contactPos when lateness ≤ the cap, the hitter's own client
+  (drawDelay 0) included; a drop that never comes → the hold ends at PredictionTimeout and the live path is blended in (no snap); a pick
+  still goes through its own requestTime path (one row); `freezeDrop = "x"` behaves as a plain drop. In-test mutation (no wait / no
+  catch-up) → the measured 0.5–1.1 stud snap returns. The Studio row joins the owed R-038 Pass.
+- Option 2 (predict the drop at untilT) is not taken: more states for the same result.
+
 ### A-111 — Q-068 (add `--host` to the CLAUDE.md check line) — yes, after the live run; checks never start the VM (12:46 PM PST Nov 30)
 - After the owed live `--host` run (same plain count, local vs remote wall time in STATUS), the CLAUDE.md check block becomes `lune run
   tools/check_all --host` for all three coders, with the four commands listed underneath as what it runs (Coder A writes it; CLAUDE.md is

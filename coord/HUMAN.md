@@ -381,3 +381,7 @@
   (AHMETPC) has no gcloud CLI and none of the clones on it has a `.simhost`. The VM setup was done on the laptop. To use it on the PC:
   install the Google Cloud CLI, run `gcloud init` with the same account / project, and copy `.simhost` from the laptop clone into
   `Documents\project-net`, `project-net-b` and `project-net-c`. Until then every `--host` check just runs the suite locally, as today.
+
+- (Architect, 2:10 PM Nov 30) The `Set.MaxSpeed` question above (11:20 AM) is answered: you said **raise it to 56** in chat at 2:05 PM. Coder B
+  makes the change in its current T-096 part 3 slice. Still open for you: re-publish when ready (T-122), and Studio with MCP + `rojo serve`
+  whenever you can, so Coder A can run the owed Studio checks (Stillpoint online feel at lag 0.1 + 2 clients, the owner window captures).

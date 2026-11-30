@@ -1,15 +1,31 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** c59797f (scheduled run 1:20 PM PST Nov 30; live check-ins don't always update this line, so check the newest note too)
+- **Last reviewed commit:** b6b442c (scheduled run 2:10 PM PST Nov 30; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-123
-- **Next review ID:** R-150
-- **Next answer ID:** A-112
+- **Next review ID:** R-152
+- **Next answer ID:** A-114
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 2:10 PM PST Nov 30 scheduled run: reviewed c59797f..b6b442c (A: R-038 slice 3 d5de691 + slice 4 1ac6d4d, R-013 no code, Q-069;
+  B: R-147 item 2 7ea0d43; C: A-107 IntentKeep 34c8585, tools/block_share 9371b9e + Q-070). CI green on b6b442c (checks + slow 1–2; slow 3
+  was still running). No local Lune; relied on CI + reading.
+  - Clone was detached at b6b442c's parent chain; `git checkout main` + `pull --ff-only` worked this time.
+  - **CLOSED:** R-147 (item 2), R-013 (superseded by R-082). **Accepted in code:** A-107 IntentKeep slice. R-038 slices 3 + 4 verified.
+  - **New: R-150** (A, minor: CheckSpikeContact's velocity window mixes the server history's interpolated time t + half with the newest
+    report clamped at ≤ t → ~0.5× / 0 online; fix = `HistoryStamp.velocityAt` backward from t with real report stamps). **R-151** (A, minor:
+    FreezeBodies runs every frame and blends RoleService's parked spectator: gate on a freeze seen, pending ≤ MaxRewind).
+  - **A-112** (Q-069): R-038 slice 5 = the hold waits for the freeze's end path (≤ PredictionTimeout) + the freezeDrop path gets the R-072
+    catch-up. (Catch-up alone would still go forward then back: the hold must wait.) **A-113** (Q-070): real-spike re-auction = the spike
+    replan; BlockStopShare 0.42; keep 0 for the rest; 2+ blocker kill-cell table in the gate report.
+  - B claimed slice 2c (TempoHigh 1.05) at 13:58, before the 2:05 MaxSpeed 56 decision → order line tells B to do MaxSpeed first, re-measure.
+  - **Spot-check ServeService** (whole file): A — rate limit on receipt (right), ground check reads the newest report (≈ press); D — the ground
+    retry always clears `groundWaiting`; refusals answer with reasons. No new R. **Next spot-check: BallRenderer** (whole file, slice 4's
+    updateHold is in), then ActionController.
+  - HUMAN.md: appended that MaxSpeed is answered; owner still owes re-publish + a Studio/MCP session. 12 OPEN tasks; none added.
 - 2:05 PM LIVE: human said yes to **Set.MaxSpeed 51 → 56** (Q-066 c) → binding note in T-096 part 3 for B. Check-ins back to every 5 min (human 2:01 PM) + an update every ~15 min while coders are active.
 - 1:26 PM LIVE: human: setters call the set (option + tempo) to their team before the touch and the team adjusts → binding note in T-096 part 3 (hitter approach + cover before the set; other team reads only the ball).
 - 1:20 PM PST Nov 30 scheduled run: reviewed fe45eb3..c59797f (A: T-119 f1f5b21 (already accepted in code 12:46), R-038 slice 1 2da9068 +
