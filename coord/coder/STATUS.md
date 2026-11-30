@@ -13797,3 +13797,59 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
 - **Checks:** `tools/check_all` PASS all 5 (349 s, fingerprint e2cbc9564fb3, **1879 passed** = the plain count).
 - **Owed:** nothing in Studio (client-only prediction; no Studio row asked).
 - **Next for C:** back to T-097 part 2 (claim kept): the real-spike re-auction (A-103 a) → A-103 (b) → A-104 seam → the gate.
+
+### R-035 — FIXED @ 4c7b23d (Coder A)
+- **Why A:** lane A's only item is the Studio-owed session (MCP not connected this run, no Studio tools). R-149 went to C.
+  R-035 was an open, unclaimed old minor on the toss path A owns (R-139's pose side is A's), offline-buildable.
+- **Server (ServeService):**
+  - One builder, `TouchMath.buildToss(based, standY, kind, t0)`, used by the server and the client.
+    The old inline construction is gone; the spec pins equality field by field.
+  - A **Player's** toss starts at `TouchMath.tossStart(clientTime, now, Net.MaxRewind)`: the clamped press time, like a touch's rewind.
+    It echoes `requestTime = clientTime`.
+  - It is **issued at t0** (new optional `issuedAt` on `BallService:SetTrajectory`). Only the tosser may hit a toss, and the tosser
+    drew it from t0. With "issued now", a serve hit pressed within one trip of the toss would be `stale` (row + mutation).
+  - **Bots are unchanged:** t0 = receipt, no requestTime, so their serve timing and the sim hashes don't move.
+  - **Every refusal of a Player's toss** with a finite clientTime answers `TouchRejected { kind = Toss | JumpToss, clientTime, reason }`.
+    Reasons: `toss_waiting`, `toss_kind`, `toss_not_holding`, `toss_replay`, `toss_spectator`, `toss_rate`, `toss_not_grounded`.
+    This covers R-035 item 4 and the addendum.
+  - Log: `[NET] Serve toss … t0=now-<s>`.
+- **Client:**
+  - ActionController builds the toss on the press frame from its root. `standY` comes from the server's ray (`TouchMath.tossStandY`).
+    It then calls `BallRenderer:PredictToss`, which works with no server path underneath (`authoritative == nil`).
+  - Our own held ball hides at once. `HeldBalls.ownTossOverride` keeps it hidden only while NetServeHold is still true.
+  - The answer takes the existing "our answer" path: `[NET] Reconcile Toss: correction …`.
+  - When a cancel finds no server path (`Reconcile.tossCancelTarget` → `hide`), the prediction is **hidden** and the held ball comes
+    back. Log: `[NET] Prediction cancelled (rejected toss_not_grounded): hiding the predicted toss`. This is item 5 (the ghost toss).
+  - On a toss refusal, ActionController fires `TossRefused`. BodyAnimator then ends the toss pose on the next step through R-139's
+    `refused` argument. The grace (0.3 s) stays as the fallback and was not grown.
+  - `FeedbackMath.shouldPlayTouch` skips a toss echo, because a toss now carries requestTime but is not a contact (no thump / puff).
+  - Other clients are unchanged in practice. They had no drawn ball (cleared while held), so a toss still switches at once.
+- **Rows (tests/ServeTossPredict, 10):**
+  - buildToss = the old server construction: level and 30° yaw, Floater and Jump, standY set and nil.
+  - tossStart table: nil, NaN, ±inf, inside the window, exactly MaxRewind, older, future.
+  - Lag table: correction **0.000** at one-way 0 / 0.05 / 0.13 / 0.25 s for both kinds.
+    Past MaxRewind (0.4 s) the clamp shows: 4.9 / 3.1 studs.
+    The old t0 = receipt was off by 0.98 / 1.31 / 1.37 studs (Floater) and 2.0 / 4.1 / 5.0 studs (Jump).
+  - Hit window: issued at t0 → live; mutation issuedAt = receipt → stale.
+  - tossStandY, tossCancelTarget and the ownTossOverride sequence (press, hold clears, next GiveBall, cancel).
+  - FeedbackMath toss echo.
+  - Source rows:
+    - Server: 7 reasons; onToss has no silent bare return besides the type check and the ground wait; rewind, echo and issuedAt.
+    - Client: predict, cancel hides, BodyAnimator hook.
+  - Hand mutations, each reverted: tossCancelTarget always `server` → 1 red; override ignores the hold → 1 red; tossStart = now → 3 red.
+  - Touched: ClockLint BallRenderer `os.clock(` allowance 4 → 5 (PredictToss's sentAt, same latency-timer reason).
+    The HeldBallsNetThump source row now expects `drawsHeld` (isHolding minus our own toss override).
+- **Edges:**
+  - A refusal that arrives for an older toss after a new toss started (round trip > 0.5 s) is cleared by the new toss's PoseEvent.
+    The ball side matches by clientTime.
+  - The ground re-check wait still rewinds: the clamp bounds it to MaxRewind.
+- **Checks:** `tools/check_all` PASS after the rebase onto C's R-149 + T-122 part 1 claim: stylua ok, selene 0 / 0, analyze ok
+  (only the known GetRankInGroupAsync deprecations), test_all 1889 passed / 0 failed = the plain count, rojo ok.
+- **Studio: owed (MCP not connected),** added to A's owed session (R-035's Pass):
+  - `IncomingReplicationLag` 0.1 (restore 0). Floater and jump toss: the ball leaves the palm on the press frame, and
+    `[NET] Reconcile Toss` correction ≤ 0.05.
+  - A refused toss: force the ground check false via execute_luau. Expect the held ball back, no ghost ball,
+    `Prediction cancelled (rejected toss_not_grounded)`, and the pose ends at once.
+  - A 2-client look: another player sees the toss leave the hand, with no thump.
+  - Before / after captures at 0.1 lag.
+- Claim released.

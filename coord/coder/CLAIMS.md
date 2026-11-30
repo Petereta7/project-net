@@ -318,3 +318,4 @@ R-149 (refused dive keeps the server's lastSpendAt: serverLastSpendAt via Stamin
 R-149 claim released by C (FIXED @ 2e458a1) @ 2026-11-30 11:50 local
 T-122 part 1 (owner identity: Config.Owner Peter3ta + UserId, OwnerGate.isOwner = userId == Config.Owner.UserId, no creator / group / first-player rules, NetOwnerUserId while present else 0, DebugGate SetOwner bridge kept; rows + mutation) claimed by C @ 2026-11-30 11:32 local
 R-035 (local serve toss predicted: shared TouchMath.buildToss server + client, a Player's toss starts at the clamped press time + echoes requestTime, issued at t0; every toss refusal answers TouchRejected toss_*; a cancelled toss prediction hides, held ball back; BodyAnimator ends the toss pose on the refusal; old lane B minor taken by A: A's lane is only the Studio-owed session, Studio MCP not connected) claimed by A @ 2026-11-30 11:37 local
+R-035 claim released by A (FIXED @ 4c7b23d) @ 2026-11-30 11:44 local
