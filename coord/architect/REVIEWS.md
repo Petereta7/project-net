@@ -31,7 +31,7 @@
   not here.
 - **Status:** OPEN.
 
-### R-128 — minor (ActionController spot-check, scheduled run 3:10 AM PST Nov 30; class C restore on reject) — a rejected diving set kills the dive's own pop for the rest of the dive
+### R-128 — ✅ FIXED IN CODE @ 1a721aa, accepted 3:43 AM PST Nov 30 (a rejected diving set gives the dive's pop back; DiveMath.afterSetAnswer table + frame rows, mutation). — minor (ActionController spot-check, scheduled run 3:10 AM PST Nov 30; class C restore on reject) — a rejected diving set kills the dive's own pop for the rest of the dive
 - **Problem:** `fireSet` (`ActionController.luau:456-459`) sets `diveFired = true` as soon as a diving set is sent. `onRejected` (`:1137-1142`)
   never undoes it, but the server marks the dive touched only on an accepted set (`TouchService.luau:678` `MarkDiveTouched`). After a rejected
   diving set (stale / root_mismatch / out_of_range under lag), `stepDive:740` returns early for the rest of the window, and `diveSetOpen`
@@ -429,7 +429,7 @@
 - **Who:** **Coder B** (planner core), first.
 - **Status:** OPEN.
 
-### R-110 — major (from A's T-116 measurement, 6:38 PM PST Nov 29) — with the limits off, defenders commit early and stay committed while the ball goes elsewhere
+### R-110 — ✅ FIXED IN CODE @ 46f6c0c, accepted 3:43 AM PST Nov 30 (cause: no owner at the spike's replan → spike dive window `Bot.AttackCoverWindow`; reachable misses 668 → 159, committed_elsewhere 531 → 58; kill % 67.7 → 54.5 [−14.2, −12.2]; new default hash **325026de**; the side-out drop is the defence getting better — fine under PERFECT BOTS). — major (from A's T-116 measurement, 6:38 PM PST Nov 29) — with the limits off, defenders commit early and stay committed while the ball goes elsewhere
 - **Evidence:** T-116, 60 × set: reachable misses with reason **committed_elsewhere 13 → 499** (60 % of misses); dug-when-reachable 80.9 → 50.1 %.
   Part of the rise is accounting (the audit now judges reach with a 0 delay), but `committed_elsewhere` itself is real: block jumps /
   pre-dives are committed earlier and never re-read.
