@@ -177,6 +177,7 @@ local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local Court = require(ReplicatedStorage.Shared.Court)
 local DiveMath = require(ReplicatedStorage.Shared.DiveMath)
 local Net = require(ReplicatedStorage.Shared.Net)
+local TechniqueMath = require(ReplicatedStorage.Shared.TechniqueMath)
 local TouchMath = require(ReplicatedStorage.Shared.TouchMath)
 local ReplayStore = require(ReplicatedStorage.Shared.ReplayStore)
 local Trajectory = require(ReplicatedStorage.Shared.Trajectory)
@@ -1379,8 +1380,13 @@ end
 -- T-067 (Stillpoint activation): is a spike by this player legal right now? `payload` = { clientTime: number,
 -- root: CFrame? } (untrusted; same rules as a TouchRequest). Runs the spike checks without hitting: the toss rule,
 -- live ball, root_mismatch, not_airborne, out_of_range, plus own_touch (the live ball's last toucher is this player).
--- Returns (true, nil, rewound time t) or (false, reason). No TouchRejected is sent.
-function TouchService:CheckSpikeContact(player: Actor, payload: unknown): (boolean, string?, number?)
+-- Returns (true, nil, rewound time t, anchor, velocity) or (false, reason). No TouchRejected is sent.
+-- R-038 slice 3: anchor / velocity = TechniqueMath.hitterAnchor of the root the check resolved at t and the history
+-- root motion over Stillpoint.AnchorVelocityWindow around t (where the server holds the hitter).
+function TouchService:CheckSpikeContact(
+	player: Actor,
+	payload: unknown
+): (boolean, string?, number?, CFrame?, Vector3?)
 	if type(payload) ~= "table" then
 		return false, "malformed"
 	end
@@ -1416,7 +1422,17 @@ function TouchService:CheckSpikeContact(player: Actor, payload: unknown): (boole
 	if not contact then
 		return false, reason
 	end
-	return true, nil, t
+	local half = Config.Techniques.Stillpoint.AnchorVelocityWindow / 2
+	local before, after = sampleAt(player, t - half), sampleAt(player, t + half)
+	-- the span the two samples really cover (sampleAt returns the newest sample for a time past it)
+	local span = if before and after then after.time - before.time else 0
+	local anchor, velocity = TechniqueMath.hitterAnchor(
+		contact.root,
+		before and before.cframe.Position,
+		after and after.cframe.Position,
+		span
+	)
+	return true, nil, t, anchor, velocity
 end
 
 -- T-068 (Stillpoint pick): the hitter's full-power spike from the frozen `contact` to `target`, starting at game time

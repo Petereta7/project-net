@@ -349,6 +349,8 @@ local Config = {
 			PracticeCooldown = 3, -- T-067 TUNE, s: the cooldown while any practice mode is on (repeat testing)
 			FreezeTime = 2, -- T-067 TUNE GDD 3.12b, s of real time the world stays frozen without a pick
 			RequestInterval = 0.2, -- T-067, s: activation requests closer than this per player are dropped (rate limit)
+			AnchorVelocityWindow = 1 / 30, -- R-038, s: the hitter's held velocity = history root motion over this window around the press
+			BodyBlendTime = 0.1, -- R-038 TUNE, s (real time): other clients blend each held character into its frozen place over this
 			-- T-068 part 2: coverage map + pick.
 			CellSize = 1, -- T-068 TUNE, studs: coverage map cell size over the opponent's half
 			MapCellsPerFrame = 900, -- T-068: the client computes the map over a few frames, this many cells per frame (~10 ms)

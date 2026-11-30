@@ -19,6 +19,10 @@
 -- no answer within Ball.PredictionTimeout, the prediction's until passing, or a reset of our character ->
 -- GameClock.cancelPrediction (Changed(false): ungray, unanchor, velocities back). Every activation answer also sets
 -- the client's cooldown mirror (readyAt = now + cooldownLeft) for the next press's check.
+--
+-- R-038 slice 3 (fix 3): every other player's character blends into the place the server holds it at (FreezeBodies)
+-- over Stillpoint.BodyBlendTime instead of snapping when the server's anchor replicates (the hitter's anchor is his
+-- root at the press, about d x his speed behind where this client drew him). Bots aren't anchored: they stop with game time.
 
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
@@ -28,6 +32,7 @@ local Workspace = game:GetService("Workspace")
 
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local Config = require(ReplicatedStorage.Shared.Config)
+local FreezeBodies = require(ReplicatedStorage.Shared.FreezeBodies)
 local FreezePredict = require(ReplicatedStorage.Shared.FreezePredict)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Types = require(ReplicatedStorage.Shared.Types)
@@ -159,6 +164,36 @@ local function onFreezeEvent(payload: Types.FreezePayload)
 	)
 end
 
+-- R-038 slice 3: other players' roots, blended into their held place (FreezeBodies.step, once per frame each).
+local bodies = FreezeBodies.new()
+
+local function blendBodies()
+	local at = GameClock.realNow()
+	local blendTime = Config.Techniques.Stillpoint.BodyBlendTime
+	local seen: { [BasePart]: boolean } = {}
+	for _, p in Players:GetPlayers() do
+		local character = p.Character
+		local root = if p ~= player and character then character:FindFirstChild("HumanoidRootPart") else nil
+		if root and root:IsA("BasePart") then
+			seen[root] = true
+			local cf = FreezeBodies.step(bodies, root, root.CFrame, root.Anchored, at, blendTime)
+			if cf then
+				root.CFrame = cf -- local only: the server owns the anchored root until the unfreeze
+			end
+		end
+	end
+	for key in bodies.last do
+		if not seen[key] then
+			FreezeBodies.forget(bodies, key)
+		end
+	end
+	for key in bodies.blends do
+		if not seen[key] then
+			FreezeBodies.forget(bodies, key)
+		end
+	end
+end
+
 -- R-038: the hitter's prediction (FreezePredict) and the cooldown mirror (game time the next press may predict).
 local predict = FreezePredict.new()
 local readyAt = 0
@@ -238,6 +273,7 @@ function FreezeController:Start()
 			),
 			"timeout"
 		)
+		blendBodies()
 		local root = ownRoot()
 		if root and not root.Anchored then
 			lastFree.root = root

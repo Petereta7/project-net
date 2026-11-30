@@ -165,6 +165,22 @@ local function holdRoots(): { HeldRoot }
 	return held
 end
 
+-- R-038 slice 3 (A-110 §1): the human hitter is held at the root the spike check resolved at the press (where his own
+-- client anchored it), with the velocity measured there, not where the server saw him a trip later. Returns the anchor
+-- CFrame (Net.Freeze.hitterRoot, other clients blend his body to it), or nil when he isn't held (a bot hitter).
+local function anchorHitter(held: { HeldRoot }, hitter: Actor, anchor: CFrame, velocity: Vector3?): CFrame?
+	for _, h in held do
+		if h.player == hitter then
+			h.root.CFrame = anchor
+			if velocity then
+				h.velocity = velocity
+			end
+			return anchor
+		end
+	end
+	return nil
+end
+
 local function standingY(model: Model, root: BasePart): number
 	local humanoid = model:FindFirstChildOfClass("Humanoid")
 	local hip = if humanoid then humanoid.HipHeight else 2
@@ -331,7 +347,9 @@ local function endFreeze(reason: string, target: Vector3?)
 	ReplayService:Freeze(payload)
 end
 
-local function startFreeze(player: Actor, pressT: number): string?
+-- R-038 slice 3: the hitter's held root goes to `anchor` (the root resolved at the press) with `anchorVel` stored as
+-- the velocity it gets back at the unfreeze; nil = held where it is now (a bot hitter: BotService holds its body).
+local function startFreeze(player: Actor, pressT: number, anchor: CFrame?, anchorVel: Vector3?): string?
 	local live = BallService:GetLiveTrajectory()
 	if not live then
 		return "no_ball"
@@ -353,8 +371,9 @@ local function startFreeze(player: Actor, pressT: number): string?
 	local traj = BallService:Retime(math.max(0, gameT - pressT)) or live
 	local practiceOn = PracticeService:GetMode() ~= "Off" or DummyService:IsOn() or BotService:IsOn()
 	local hitterRoot = rootOf(player)
-	local side = if hitterRoot
-		then TouchMath.blockerSide(hitterRoot.CFrame)
+	local hitterCFrame = anchor or (if hitterRoot then hitterRoot.CFrame else nil)
+	local side = if hitterCFrame
+		then TouchMath.blockerSide(hitterCFrame)
 		else (if contactPos.X < 0 then -1 else 1)
 	readyAt[player] = gameT
 		+ TechniqueMath.cooldownForActor(
@@ -376,6 +395,7 @@ local function startFreeze(player: Actor, pressT: number): string?
 		connections = {},
 	}
 	freeze = state
+	local hitterAnchor = if anchor then anchorHitter(state.held, player, anchor, anchorVel) else nil
 	-- Hitter gone / dead / respawned mid-freeze: unfreeze cleanly (timeout path). A bot hitter: Actors.BotRemoving.
 	local hitterPlayer = Actors.asPlayer(player)
 	if hitterPlayer then
@@ -418,6 +438,7 @@ local function startFreeze(player: Actor, pressT: number): string?
 		defenders = freezeDefenders(player, state.held),
 		pressT = pressT,
 		shift = shift,
+		hitterRoot = hitterAnchor,
 	}
 	freezeRemote:FireAllClients(payload)
 	ReplayService:Freeze(payload)
@@ -504,16 +525,17 @@ local function onRequest(player: Actor, payload: unknown): string
 		contactReason = nil,
 	}
 	local pressT: number? = nil
+	local anchor: CFrame?, anchorVel: Vector3? = nil, nil
 	if TechniqueMath.stillpointReason(facts) == nil then
-		local ok, reason, t = TouchService:CheckSpikeContact(player, payload)
+		local ok, reason, t, root, vel = TouchService:CheckSpikeContact(player, payload)
 		facts.contactReason = if ok then nil else (reason or "out_of_range")
-		pressT = t
+		pressT, anchor, anchorVel = t, root, vel
 	end
 	local result = TechniqueMath.stillpointReason(facts)
 	if result then
 		return respond(player, result, left, echo)
 	end
-	local freezeReason = startFreeze(player, pressT or GameClock.now())
+	local freezeReason = startFreeze(player, pressT or GameClock.now(), anchor, anchorVel)
 	if freezeReason then
 		return respond(player, freezeReason, left, echo)
 	end

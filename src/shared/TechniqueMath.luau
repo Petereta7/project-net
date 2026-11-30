@@ -62,6 +62,34 @@ function TechniqueMath.shiftTrajectory(traj: Trajectory.Trajectory, d: number): 
 	return Trajectory.new(traj.p0, traj.v0, traj.t0 + d, traj.curves, traj.gravity, traj.drag)
 end
 
+-- Finite in every component (x - x is NaN for NaN and for +-inf).
+local function finiteVec(v: Vector3?): boolean
+	return v ~= nil and v.X - v.X == 0 and v.Y - v.Y == 0 and v.Z - v.Z == 0
+end
+
+-- R-038 slice 3 (A-110 §1, last bullet): where the server anchors the hitter. `resolved` = the root the spike check
+-- resolved at the press time t (the trusted claimed root, or the history sample), `before` / `after` = the history
+-- root positions around t, `window` seconds apart (the span the two samples really cover; <= 0 = no velocity).
+-- Returns (anchor CFrame, velocity): nil anchor (not finite, or no resolved root) = anchor where the root is now;
+-- nil velocity = keep the reading at the anchoring.
+function TechniqueMath.hitterAnchor(
+	resolved: CFrame?,
+	before: Vector3?,
+	after: Vector3?,
+	window: number
+): (CFrame?, Vector3?)
+	local anchor: CFrame? = nil
+	if resolved and finiteVec(resolved.Position) and finiteVec(resolved.LookVector) then
+		anchor = resolved
+	end
+	local velocity: Vector3? = nil
+	if anchor and window > 0 and finiteVec(before) and finiteVec(after) then
+		local v = ((after :: Vector3) - (before :: Vector3)) / window
+		velocity = if finiteVec(v) then v else nil
+	end
+	return anchor, velocity
+end
+
 -- Cooldown to apply after an activation: the practice cooldown while any practice mode is on.
 function TechniqueMath.cooldownFor(practiceOn: boolean, cooldown: number, practiceCooldown: number): number
 	return if practiceOn then practiceCooldown else cooldown

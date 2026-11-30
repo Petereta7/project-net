@@ -231,6 +231,7 @@ export type FreezePayload = {
 	defenders: { [string]: FreezeDefender }?, -- R-042 / R-048: every other actor by tostring(UserId) (dummies "dummy:<name>")
 	pressT: number?, -- R-038: the game time the hitter pressed (the accepted request's clamped clientTime)
 	shift: number?, -- R-038: gameT - pressT; the live path was re-issued this much later (contactPos = the ball at pressT)
+	hitterRoot: CFrame?, -- R-038 slice 3: where the server holds the human hitter (his root at pressT); nil = a bot hitter
 	reason: string?,
 	duration: number?,
 }
