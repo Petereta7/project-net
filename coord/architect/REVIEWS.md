@@ -2,6 +2,28 @@
 
 > Owner: **Architect**. Coder: fix OPEN items (blocker → major → minor) and report `R-### FIXED @ <sha>` in `coord/coder/STATUS.md`.
 
+### R-116 — minor (spot-check BodyAnimator, scheduled run 10:07 PM PST Nov 29; class D exit paths / F frame rate) — a dead character's animator state is rebuilt every frame until respawn, leaking one NetAvatarReady connection per frame
+- **Where:** `src/client/Controllers/BodyAnimator.luau:1314–1318` (`step`: `getState(character)` runs **before** the `liveAlive` check, and
+  `seen[character] = true` only after it) + `:1334–1337` (the unseen state is dropped) + `:376–400` (`getState` builds a fresh CharState:
+  `findJoints` = ~15 recursive `FindFirstChild`, two `legLength` reads, and a **new** `GetAttributeChangedSignal(Avatar.ReadyAttribute):Connect`).
+- **Failure:** from the frame a player's Humanoid hits Health 0 until `Player.Character` changes (RespawnTime, 5 s default; the project doesn't set
+  it), every PreSimulation creates a CharState for that dead model, skips it, and drops it at the end of `step`. Per death: ~300 states + ~300
+  connections at 60 fps, **720 at 144 fps** (class F: the cost scales with frame rate), on **every client** for every dying player. The
+  connections stay on the dead model as long as it exists (each one only returns, since `states[character] ~= st`), and nothing ever
+  disconnects the one a live state made either. Not a gameplay bug today (dead characters aren't drawn), but it's per-frame garbage + a
+  connection leak, and any future logic that keys off "a new state was made" (e.g. a respawn reset) would fire 60 times a second.
+- **Fix (lane A or B; no Studio needed for the row):**
+  1. In `step`, mark the player's character `seen` **before** the alive check: `local st = getState(character); if not st then continue end;
+     seen[character] = true; if not liveAlive(st) then continue end`. The dead state is then kept (and not stepped) until `Player.Character`
+     moves to the new model, which is when it's dropped, once.
+  2. Store the ready connection on the state (`st.readyConn`) and `Disconnect()` it wherever a state is dropped (the `states[character] = nil`
+     loop, and `ResetReplayRigs` if replay rigs ever connect it).
+  3. **Row:** add a `BodyAnimator.DebugStateCount()` (or a creates counter, Studio / test only) and a Lune row through the existing AnimSource /
+     RigFK mocks if `step` can run there; otherwise a Studio row in the next lane A session: Humanoid.Health = 0 on the local character, step 60
+     PreSimulation frames → creates counter goes up **by 0** (the state already existed), then after respawn **by exactly 1**; the old state's
+     connection is disconnected. Mutation: move `seen` back below the alive check → the counter goes up by 60.
+- **Status:** OPEN.
+
 ### R-115 — minor (spot-check ActionController + T-118 part A, scheduled run 9:15 PM PST Nov 29; class D exit paths / C feedback) — a forced release fires the touch: a player switched to Spectator mid-charge (or opening a menu / tabbing out mid-charge) still spikes / receives / sets
 - **Where:** `src/client/Controllers/InputController.luau:388` (SetMenuOpen's exclusive-owner release loop), `:403` (MENU_BLOCKED release on
   menu open), `:189–193` + `:530` (`releaseAll` on WindowFocusReleased / lock); all go through `setHeld(..., false)` → `Changed:Fire(action, false)`,

@@ -1,15 +1,21 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 0db003c (scheduled run 9:50 PM PST Nov 29; live check-ins don't always update this line, so check the newest note too)
+- **Last reviewed commit:** 96800ed (scheduled run 10:07 PM PST Nov 29; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-120
-- **Next review ID:** R-116
+- **Next review ID:** R-117
 - **Next answer ID:** A-099
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 10:07 PM PST Nov 29 scheduled run: reviewed 0db003c..96800ed. Coordination only, no `src/` / `tests/` change: B turned its R-109 stash into
+  `coord/coder/wip/b-R-109.patch` (572 lines; `git apply --check --3way` on 96800ed applies cleanly here), cleaned STATUS conflict markers
+  (none left in coord / src / tests), claimed R-109 at 21:41 (on the human's PC). 96800ed = the live check-in's R-114 stash note for A. No new
+  questions or human notes. Spot-check **BodyAnimator** (A–L) → **R-116 minor**: `step` calls getState before the alive check, so a dead
+  character's CharState (+ a NetAvatarReady connection) is rebuilt every frame until respawn (~300 per death at 60 fps, 720 at 144). E clean
+  (os.clock only for the replay warm CPU budget), look blend is dt-based (exp), freeze holds joints. Next spot-check: TouchService.
 - 9:50 PM PST Nov 29 scheduled run (ran alongside the 9:10–9:36 live check-ins, which took T-118 B / C, R-111, R-112 and R-114). The sandbox's local
   `main` was a stale shallow ref again (bbc7828): `git fetch --unshallow` + `merge --ff-only`, no force-push. I picked up what the live runs
   had left: **R-108 CLOSED** (C's 19a93a6 had no STATUS entry; `BlockCover` 5 / 5 here; my 60 × set sweep on 896bcdc gives window 1 =
