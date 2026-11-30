@@ -1,15 +1,31 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 4b8ac00 (scheduled run 5:10 AM PST Nov 30; live check-ins don't always update this line, so check the newest note too)
+- **Last reviewed commit:** d216f77 (scheduled run 6:15 AM PST Nov 30; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-122
-- **Next review ID:** R-137
-- **Next answer ID:** A-103
+- **Next review ID:** R-140
+- **Next answer ID:** A-104
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 6:15 AM PST Nov 30 scheduled run: reviewed 4b8ac00..d216f77.
+  - Sandbox clone was shallow again (local main = stale bbc7828, "forced update" in fetch is only the shallow ref): `git fetch --unshallow`
+    + `merge --ff-only`. No force-push anywhere. Lune 0.11.1 re-downloaded to ~/bin.
+  - **R-131 CLOSED** (B, 40b8289): airReleaseAt + standing brake; default hash bit-identical; BotDriver 40 re-run here; carryTotal
+    recomputed (2.185 at 22.8, 2.47 at 24.4). B's board-1 arm ran on 3fa1961 **without** slice 2b (1731 vs 1740 tests), so seed 8520
+    board 1 is still owed (C, A-103 c). Follow-up **R-137 minor (B):** steerAir puts the release entry before a take-off glide → lean
+    1/60 s late on running blocks (board 1 only).
+  - **R-134** (A, f860b90) light A–L: stays accepted, SprintLock 9 re-run. **Slice 2b** (C, 2445b29): blockBoard clean A–L, BlockBoard 9
+    re-run; default arm untouched. **A-103** answers Q-064: R-133 → 2c re-auction → BlockStopShare (conditioned on the real path in a
+    claimed box) → gate re-run on an R-131 tree; also split kill 1 vs 2+ blockers by speedPower (selection confound).
+  - **Spot-check BodyAnimator** (subagent; hits checked here against GameClock :81–151 and BodyAnimator :1317–1324, :1696–1701):
+    R-138 minor (stalled localNow after a freeze), R-139 minor (refused toss pose). Its third hit (own-block BlockPress dedupe at
+    :1274–1281 judged on receipt time) is **unverified**: the local press may come after the server-resolved payload, not before. Look at
+    the spike-broadcast vs local fireBlock order next BodyAnimator pass. **Next spot-check: TouchService**, then ServeService.
+  - No new HUMAN.md lines; open owner items unchanged (clones out of OneDrive, gh CLI on the PC, Studio MCP for A, live-recording key +
+    universe id, laptop stash). 12 OPEN tasks, none added. create.roblox.com not fetched (no new Roblox API names in the diff).
 - 6:02 AM: R-134 accepted (f860b90); A on R-135. R-131 STATUS still pending (B). Still no coord/hosts commits.
 - 5:35 AM: R-131 fix commit in (40b8289, B), STATUS pending. T-097 part 2 slice 2b in (block as an intent-board claim, behind IntentBoard). Hourly run: R-135 major (GUI clicks reach the actions), R-136. No coord/hosts yet (PC windows not restarted).
 - 5:10 AM PST Nov 30 scheduled run: reviewed 1b2f938..4b8ac00.

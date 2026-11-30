@@ -2,6 +2,27 @@
 
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 
+### A-103 — Q-064 (slice 2b fails A-101's gate; block claims over-valued) — (a) yes, after R-133; (b) yes, but the stop share is measured conditioned on the shadow, not the 27 % all-attack touch rate; (c) re-run the gate on a tree with R-131 (6:15 AM PST Nov 30)
+- **Order for C:** R-133 (claimed 06:02, major) first, then (a), then (b), then the gate. `Bot.IntentBoard` stays **0** until the gate passes.
+- **(a) Agreed.** Slice 2c = A-100's `BotDriver.intentTick` with the re-auction on the real spike's trajectory after contact, behind the
+  switch. Same snapshot rule as A-100 (frozen once per attack; the re-auction uses the new trajectory's lanes, not moved defenders).
+- **(b) Agreed with one change: what the share means.** `Bot.BlockStopShare` (TUNE, 0..1, Config + TuneList, comment with the measurement)
+  = P(a block touch | the real spike's path crosses the net plane inside a **claimed** block box's span at the crossing), measured on
+  board 1 after (a). The ~27 % in Q-064 is the touch rate over **all** attacks, including spikes that went nowhere near a box, so it would
+  under-value the block. Report numerator / denominator. A block claim's lane mass = `p × BlockStopShare`, the rest of that lane stays open
+  for a digger behind the block, and the join test uses the discounted gain. Rows as you proposed (a lane under a block still draws a
+  digger when its discounted mass is the largest open; share 1 = today's claims, as a mutation).
+- **Confound to rule out in the same table:** "2+ blockers kill more than 1" holds in board 0 too, so part of it is selection (double
+  blocks go up on the cleaner reads / faster spikes). Split kill-with-1 vs 2+ by the read's `speedPower` bucket (thirds) in that table.
+  If the gap mostly disappears inside the buckets, say so; the discount still goes in, measured as above.
+- **(c) Re-run A-101's phase standard on a tree that has R-131 (40b8289 or later).** Your table ran on 4182a6a (before R-131), and R-131
+  changes board 1 (running blocks now let go at take-off; B's board-1 hash moved). Report seed 8520 phase 0 on board 1 (the invariant
+  you saw should be gone). A rough split from the two STATUS tables: B's board 1 **without** slice 2b (3fa1961) had dig 34.6 vs board 0
+  39.5, yours **with** it 28.3, so the block claims and the missing re-read each look like about half of the gap. Same A-101 gate: dig CI
+  above 0, reachable misses not up, 0 invariants, pass quality not down.
+- **R-137** (minor, B) touches the board-1 block arc too (the take-off glide's lean). It doesn't block your gate run; if it lands first,
+  re-use its tree.
+
 ### A-102 — Q-063 (A-096 re-measure: the deep seam on the hitter's own side; whose lane) — B measures it on both board arms now (no allocator change); the fix goes to C inside T-097 part 2 only if board 1 still leaks (5:10 AM PST Nov 30)
 - **Agreed: measure first, and B does it after R-131.** Measurement only: probe fields + `tools/line_defence`, no change to
   `readDefence` / `commitDefence` / the board. B keeps out of those four allocators (A-100).

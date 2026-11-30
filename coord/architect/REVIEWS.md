@@ -2,6 +2,58 @@
 
 > Owner: **Architect**. Coder: fix OPEN items (blocker → major → minor) and report `R-### FIXED @ <sha>` in `coord/coder/STATUS.md`.
 
+### R-137 — minor (R-131 follow-up, scheduled run 6:15 AM PST Nov 30; class F/K ordering inside one arc) — a running block that glides at take-off now leans one frame late, and its steer list is out of order
+- **Where:** `BotDriver.takeOff` (:354, :365) now gives every running non-jumpserve jump `hold = 0 + AirInputDelay`. `stepGround`
+  (:539–546) then calls `steerAir(air, jumpAt, side, …)` for the take-off glide. `steerAir` (:162–182) sees no `air.steer`, inserts the
+  release entry `{from = hold (1/60), at = hold, side = 0}` **first**, then appends the glide `{from = 0, at = 1/60, side = ±1}`.
+- **What happens:** the list is `[from 1/60 side 0, from 0 side ±1]`, not ascending. `airLeanSince` (:101–121) breaks on the first entry
+  for every `tau < 1/60`, so the lean (the box shift, and the freeze payload's lean via `glideView` → `airLean`) starts at `tau = 1/60`
+  instead of 0. Before R-131 the same block had `hold = nil` and a one-entry list, lean from 0. The move itself is unchanged
+  (`JumpMath.steer` takes both entries at `at = 1/60`, the later one wins). The default arm has no running blocks (hash unchanged), so
+  this only shows in board 1, where blockers do take off at speed. Any future `airRelease > 0` on a block would be worse: the glide's
+  move would wait for the release (`JumpMath.steer` processes `segs[i]` in list order).
+- **Fix (`steerAir`):** a new press supersedes every entry that hasn't started before it: before `table.insert(list, …)`, remove each
+  entry with `s.from >= from` (iterate backwards). Then the list stays ascending by `from`, `heldSide` is right, and for the take-off
+  glide the arc equals the pre-R-131 one-entry arc.
+- **Rows (BotDriver.spec):** a running block take-off (`b.vel` 22.8 studs/s, no release) + take-off glide side 1 → `airLean(air, 0) == 1`,
+  the steer list ascending by `from`, and `airCarry` at τ = 0.1 / 0.3 / landAt equal to the arc built with `hold = nil` (1e-9). A glide
+  pressed mid-air after the release (from 0.2) keeps both entries. Mutation (no removal) → the first row red.
+- **Status:** OPEN — lane B minor (BotDriver is B's), after A-102. Board-1 hash moves; the default hash must not.
+
+### R-138 — minor (rotating spot-check: BodyAnimator, scheduled run 6:15 AM PST Nov 30; class B/K, two clocks for one freeze) — after a freeze ends, every body animates on a stalled clock for one one-way latency
+- **Where:** `BodyAnimator.step` (:1317–1324) holds joints while `GameClock.isFrozen()`, then animates with `now = GameClock.localNow()`.
+  On the client, `isFrozen()` (GameClock :93–99) turns false when server time passes `mirrorUntil`. `localNow()` (:81–91) stops at
+  `localFreezeAt = os.clock()`, set when the `NetFreezeClock` attribute **arrives** (:145–147), and stays stopped for
+  `mirrorUntil − mirrorStart`, so it resumes one one-way latency after `isFrozen()` is false.
+- **What happens:** a Stillpoint freeze that times out with 80 ms one-way lag: for ~80 ms `step` runs with `now` stuck. Everything timed on
+  `now` (one-shots, hold blends :1037, the dive timeline, flight drift, the Recharge breath) stands still while the `dt`-driven layers
+  (shuffle, idle breath, look-at, flightAmp) move: half-frozen bodies while the ball already flies. The R-019 clamp at :1018 mixes the two
+  clocks too.
+- **Fix (this file, no GameClock change):** keep `lastNow` in the module. In `step`, right after `now`: `if now <= lastNow then` hold
+  joints for every state and `return end; lastNow = now`. Then derive the animation `dt` from `now − lastNow` (one time base) instead of
+  PreSimulation's `dt`. Put the decision in a pure helper (`PoseMath.animTick(frozen, now, lastNow) -> "hold" | dt`).
+  Grep the other `GameClock.isFrozen()` + `localNow()` pairs on the client and list them in STATUS; same rule if any exists.
+- **Rows:** the helper table: frozen → hold; not frozen and `now == lastNow` → hold; `now > lastNow` → `dt = now − lastNow`. A GameClock
+  model row: attribute arrives 0.08 s after the server start, freeze 1.0 s → `isFrozen` false at server untilT, `localNow` still stalled
+  for 0.08 s, and the helper holds for exactly those frames at 30 / 60 / 144 fps. Mutation (no stall check) → red.
+- **Status:** OPEN — lane A minor, after R-135 / R-136. Studio row with the next session at `IncomingReplicationLag 0.1`: no body moves
+  during the stall window (print the held-frame count).
+
+### R-139 — minor (same spot-check, BodyAnimator; class C, prediction exits; the pose side of R-035) — a refused serve toss plays the full 1.4 s toss pose while the ball stays in the palm
+- **Where:** `ActionController` :898 fires `PoseEvent "ServeToss"` / `"JumpServeToss"` when the toss is sent. `BodyAnimator:Start`
+  (:1696–1701) starts the one-shot. ServeService refuses a toss silently (not grounded past `TossLandBuffer`, `TOSS_MIN_INTERVAL`, replay,
+  Spectator, a bad kind: R-035's addendum), and nothing ends the one-shot early.
+- **What happens:** on a refusal the local body throws the toss arm through the whole clip while BallRenderer keeps the ball on the palm
+  (`NetServeHold` still true). No accepted / rejected / timeout exit for this prediction.
+- **Fix:** in `stepCharacter` for the local state: if the one-shot is ServeToss / JumpServeToss, `now − shot.start > release key +
+  Anim.ServeTossRefuseGrace` (new TUNE, 0.3 s: one round trip at 150 ms each way), and `NetServeHold` is still true, blend back to ServeHold
+  from `st.output` (`holdFrom = st.output`, `holdSwitch = now`, `oneShot = nil`), no pop. When R-035's toss-refusal reason lands, end it on
+  that message at once and keep the timeout as the fallback. Pure decision helper.
+- **Rows:** helper table: accepted (hold attribute false before the grace) → keeps playing; refused (still true at grace − 1 / + 1 frame at
+  30 / 60 / 144) → plays / ends; a refusal reason → ends at once. Mutation (no exit) → red.
+- **Status:** OPEN — lane A minor, with R-035 (same toss path). An own-block BlockPress dedupe judged on receipt time (:1274–1281) was also
+  raised by the spot-check; I couldn't pin the order of the spike broadcast vs the local press, so it is **not** a finding yet (STATE note).
+
 ### R-135 — major (rotating spot-check: InputController, scheduled run 5:10 AM PST Nov 30; class K state gap / C, the T-118 "no key fires while typing" rule) — a mouse click on a GUI (the gear, the Owner button, the chat bar, the Roblox menu) reaches the actions as a real PrimaryHit
 - **Where:** `InputController.luau:497-501` gates a press with `InputGate.passes(inputLocked, "real", true, gameProcessed, typing)`, and
   `InputGate.luau:23-37` ignores `gameProcessed` on purpose. Nothing else stops a mouse press that landed on a GUI. `GuiService.MenuIsOpen`
@@ -72,7 +124,7 @@
   - Mutation: `find` always nil → the first row fails.
 - **Status:** OPEN — lane C minor, low priority (after R-135). Either A or C can take it; no Studio needed.
 
-### R-131 — FIX IN CODE @ 40b8289 (5:22 AM: running non-jumpserve take-off lets go at take-off, BotDriver.airReleaseAt; standing attack braked at take-off; BotDriver rows) — accept when B's STATUS + phase standard vs 325026de + seed 8510 invariant clean land. — major (scheduled run 4:20 AM PST Nov 30; from C's slice 2a STATUS "seed 8510 fails an invariant", reproduced here) — a standing attack taken off at run speed keeps the move input held all flight and carries the hitter into the net
+### R-131 — ✅ FIXED IN CODE @ 40b8289, accepted 6:15 AM PST Nov 30 (scheduled run: STATUS c06fafc; default 325026de / f047a336 / 654b1e99 / 1d4da65f bit-identical; seed 8510 on b6ce7c1's world 0 invariants; BotDriver 40 re-run here; carryTotal 2.185 / 2.47 recomputed). Follow-up R-137 (minor). — major (scheduled run 4:20 AM PST Nov 30; from C's slice 2a STATUS "seed 8510 fails an invariant", reproduced here) — a standing attack taken off at run speed keeps the move input held all flight and carries the hitter into the net
 - **Evidence (Lune 0.11.1 here, the real code):** `lune run tools/match_record <dir> 1 8510 set 60 1 6 0 phase=0.004167` (= sim_sweep
   `--phases 4`, phase 1) on **b6ce7c1** (main just before R-110) → `INVARIANT: bot 102 root at (0.10, 11.92, 30.60) past the net margin
   (side 1)`, rally 21, frame 8088. A probe in `BotDriver.takeOff` at that take-off prints: `g 163.559, pos (8.39, 3, 24.89), b.vel
@@ -105,7 +157,10 @@
     phase on the fixed code and show 0 invariants.
   - Phase standard (`--matches 60 --seed0 8500 --length set --phases 4`): 0 invariant failures in both IntentBoard arms. Report the new
     default hash.
-- **Status:** OPEN — **B, after the A-096 re-measure unit it is in.**
+- **Status:** ✅ CLOSED (6:15 AM PST Nov 30). B chose fix 2 (b), the driver brakes a standing attack on its take-off frame, so the planAttack
+  row became the driver row (standing charge-0 attack at sprint speed, all GRIDS fps / phases, root never past NET_CLEAR). The board-1 arm
+  in B's STATUS (f2423d2c…, 0 invariants) ran on 3fa1961, **before** slice 2b was in (1731 tests vs 1740 with BlockBoard), so the
+  board-1 + slice 2b + R-131 tree still has to show seed 8520 phase 0 clean: C reports it in the A-103 gate re-run.
 
 ### R-132 — ✅ FIXED IN CODE @ 0340ef1, accepted 5:03 AM PST Nov 30 (floater press between the toss echo and the drawn toss arms the hit). — minor (R-127 follow-up, class K replication order) — a floater press between the echo and the drawn toss is neither a toss nor a hit
 - **Problem:**
