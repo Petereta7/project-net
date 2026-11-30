@@ -1,0 +1,82 @@
+name: Live report
+# T-120 part C: every 6 h (and by hand), pull the last 24 h of live match recordings (DataStore NetMatchRecordings in
+# the live game's universe, written by RecorderService's live writer) and run tools/live_report on them: Bug! marks
+# first (frame by frame ±10 s), twitch events, rejected touches, reachable misses, match_stats. The report is the
+# job summary + an artifact; the Architect reads it and turns findings into R-### items.
+# Read-only: tools/live_fetch only lists and gets entries. The key is the secret ROBLOX_API_KEY (it needs the
+# DataStore list + read permission for the live universe, HUMAN.md); the universe is the repo variable
+# ROBLOX_LIVE_UNIVERSE_ID. While the variable isn't set the run ends with a notice instead of failing.
+on:
+  workflow_dispatch:
+    inputs:
+      hours:
+        description: "How many hours back (1..168)"
+        default: "24"
+        required: true
+  schedule:
+    - cron: "17 */6 * * *"
+permissions:
+  contents: read
+concurrency:
+  group: live-report
+  cancel-in-progress: false
+env:
+  HOURS: ${{ inputs.hours || '24' }}
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - id: cfg
+        name: Check the live universe is configured
+        env:
+          ROBLOX_LIVE_UNIVERSE_ID: ${{ vars.ROBLOX_LIVE_UNIVERSE_ID }}
+        run: |
+          set -eu
+          if ! [[ "$HOURS" =~ ^[0-9]+$ ]] || [ "$HOURS" -lt 1 ] || [ "$HOURS" -gt 168 ]; then
+            echo "::error::hours must be a whole number in 1..168"; exit 1
+          fi
+          if [ -z "${ROBLOX_LIVE_UNIVERSE_ID}" ]; then
+            echo "::notice::ROBLOX_LIVE_UNIVERSE_ID is not set (repo variable, HUMAN.md): nothing to fetch"
+            echo "skip=1" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=0" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.cfg.outputs.skip == '0'
+        uses: actions/checkout@v4
+      - if: steps.cfg.outputs.skip == '0'
+        name: Install Rokit + tools
+        uses: CompeyDev/setup-rokit@v0.2.1
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          cache: true
+      - id: fetch
+        if: steps.cfg.outputs.skip == '0'
+        name: Fetch the recordings
+        env:
+          ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
+          ROBLOX_LIVE_UNIVERSE_ID: ${{ vars.ROBLOX_LIVE_UNIVERSE_ID }}
+        run: lune run tools/live_fetch "hours=$HOURS" out=.cache/live
+      - id: report
+        # also after a partial fetch: report what did arrive
+        if: always() && steps.cfg.outputs.skip == '0'
+        name: Build the report
+        run: |
+          set -eu
+          mkdir -p .cache/live report
+          lune run tools/live_report .cache/live md=report/live-report.md json=report/live-report.json
+          {
+            echo "## Live report (last $HOURS h, fetch: ${{ steps.fetch.outcome }})"
+            echo
+            # the step summary is capped at 1 MiB; the artifact has the whole report
+            head -c 900000 report/live-report.md
+          } >> "$GITHUB_STEP_SUMMARY"
+      - if: always() && steps.cfg.outputs.skip == '0'
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-report
+          path: |
+            report/
+            .cache/live/
+          if-no-files-found: ignore
+          retention-days: 7
