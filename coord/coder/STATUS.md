@@ -12696,3 +12696,46 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   - Lag 0.1 and 2-player Studio rows: **owed (lane A), skipped (Studio not connected)**. With the next session: a Stillpoint press during a
     freeze and right after it at lag 0.1 → `rejected frozen`, no second freeze; and a press with the replay menu open → `rejected in_replay`.
 - **Next (A):** R-126 (minor, autopilot exit, from the Architect's 1bfc8f9 review), then the owed Studio session (T-117 part 2 autopilot + parked, T-118 / T-120 rows, R-121 / R-122 lag rows) once Studio MCP is connected on this PC.
+
+### R-126 — FIXED @ 7eb5bb8 (Coder A; claim released)
+- **Fix (server, BotService):** the autopilot's two tables now live in a pure `Autopilot.switches()` (`on`, `serve`), with
+  `off` / `offAll` / `onRole` / `sends`. The exits are:
+  - **The role leaves Player:** `RoleService.RoleChanged` → `Autopilot.onRole`. Any role but Player turns it off, clears
+    `autopilotServe[id]` and sends that client `false` (`[NET] Autopilot OFF for <name> (role Spectator)`).
+  - **The Bots mode stops or changes** (including a resize), in `setMode`, and **the practice mode changes**
+    (`PracticeService.ModeChanged`): `autopilotOffAll`. It turns the autopilot off for everyone it was on for, sends each one `false`, and
+    clears `autopilotHold`.
+  - **Leaving** keeps its existing exit, now through `Autopilot.off`.
+  - **No task to a slot held until the hand-off:** `sendAutopilot` asks `Autopilot.sends(switches, id, role)`, which is true only for the
+    role Player. A Spectator that still holds its slot until the hand-off gets nothing. The same gate covers the serve task and the serve hit stage.
+- **An exit turns the autopilot off, it doesn't pause it.** A player who becomes a Player again, or a new Bots mode, needs
+  `BotDebug "autopilot", id, true` again. The T-117 20-rally harness has to switch it on **after** `BotDebug "mode"`.
+- **Fix (client, AutopilotController):** the pure `Autopilot.clientStop(locked, role, alive)` is checked on every task and every frame.
+  - A task that arrives while the local `NetRole` isn't Player is refused (`refused task (role Spectator) (R-126)`).
+  - The role leaving Player stops the autopilot on the frame the role arrives, even if the server's `false` is late or lost.
+  - `stop` releases the held keys through `Autopilot.releases`, in name order.
+- **Rows (new `tests/AutopilotExit.spec`, 10).** The harness is BotService's bookkeeping plus AutopilotController's loop, both built from
+  the real helpers. The server sends to the client with a `lag`-frame delay, and the brain keeps replanning the slot after the exit (the
+  worst case).
+  - **Each of the 3 exits:** exit frame −3 … +3 around 0.5 s × {30, 60, 144} fps × lag {0, 6}. Keys are held going into the exit (the
+    precondition). Result: exactly 1 `false`, 0 tasks at or after the exit, the client stopped by the delivery frame, held keys empty,
+    0 InputInject calls after the stop or after the delivery frame.
+  - **The `false` is lost:** the role alone stops the client on its arrival frame, and nothing is injected after that.
+  - **A Spectator holding its slot:** with the autopilot on, it gets 0 tasks and presses nothing.
+  - A pure table for every helper, and a source row for each wiring point: the `sends` gate, `RoleChanged` → `onRole`, `setMode`,
+    `ModeChanged`, `onLeave`, `clientStop` ×2, and `releases`.
+- **Mutations:**
+  - In the spec: `onRole` without the role check → no `false`. `onRole` + `sends` without the role check → tasks keep coming to the
+    Spectator. `clientStop` without the role check → keys still injected after the role arrives.
+  - **Real source:** `Autopilot.onRole` and `sends` with the role check stripped turned the role-exit row, the held-slot row and the pure
+    row red. Restored afterwards.
+- **Checks:** `[check_all] PASS: all 5 checks (410 s); fingerprint a65ae75448ed`. stylua ✓, selene 0/0/0 ✓, analyze ✓ (only the known
+  GetRankInGroupAsync notes), test_all PASS with 1647 tests = the plain count, rojo build ✓. No sim file and no gameplay number changed,
+  so nothing new for TuneList.
+- **Network Pass (rule 5):** no new remote. The existing debug remote `AutopilotTask` (server → client, Studio and debug bridges only) now
+  also carries `false` on these exits; the client already handled it. Exits are listed above.
+  - **Studio row: owed (lane A), skipped (Studio not connected; no Studio MCP in this session).** With the T-117 session: switch the
+    autopilot on, set the role to Spectator mid-rally → one `[NET] Autopilot OFF … (role Spectator)` line, `AutopilotDebug.held` empty,
+    `active` false. Do the same for the mode going Off and for a Bots3 → Bots6 change.
+- **Next (A):** the owed Studio session: T-117 part 2 autopilot + parked, the T-118 / T-120 rows, the R-121 / R-122 lag rows and this
+  R-126 row, once Studio MCP is connected on this PC.
