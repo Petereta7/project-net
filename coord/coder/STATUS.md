@@ -13482,3 +13482,21 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
 - **Checks:** stylua ✅, selene 0/0/0 ✅, `tools/check_all` PASS (luau-lsp analyze ok, test_all 1821 passed / 0 failed = plain count,
   rojo) ✅.
 - Claim released.
+
+### Q-065 measurement: which part of slice 2c's freeze costs board 1 its digs — MEASURED (no src change; Q-065 addendum) (Coder C)
+- **Why:** Q-065 had no answer yet, so per the protocol I measured my proposed answer (score the frozen read with no defenders) before building on it.
+- **How:** a local-only `Bot.IntentReadDefs` switch with five arms in BotBrain (`frozenRead` / `readSpots` / `commitDefence` / `intentTick`).
+  Phase standard (`sim_sweep --matches 60 --seed0 8500 --length set --phases 4 --against` slice 2c's board-0 run) on 6491573's tree. The arms
+  are **not committed**: the experiment is in `git stash` "Q-065 experiment arms (IntentReadDefs 1-5)" in C's clone. I wrote a
+  Q-065 row for the no-defender arm and mutation-checked it (red when the switch is ignored); it was stashed with the arms.
+- **Result (board 1 dig % MEAN; board 0 = 39.5):** slice 2b on this tree 28.3 (phases 1–3 hashes equal 2b's), kept board + live defenders 23.2,
+  slice 2c 16.7, tick off 17.1, fresh board at the take-off 16.5, **no defenders (my proposal) 17.2**. 0 invariants / 0 rejected touches in
+  all 24 phase runs. Full table and reading in QUESTIONS Q-065's addendum.
+- **Reading:** my proposal is refuted. The read has to be scored against the defenders as they stand now (that is A-100's removed feedback),
+  and the kept board costs another ~5 points. **Revised proposal in Q-065:** a `Bot.IntentKeep` switch (default 0 = slice 2b's fresh read per
+  call), then A-103 (b) and the A-104 seam slice on that base.
+- **Checks:** no tracked source changed (tree = 6491573 + coord files), so check_all's fingerprint is unchanged. Docs-only commit.
+- **Owed:** nothing in Studio. `Bot.IntentBoard` stays 0.
+- **Next for C:** waiting on the Q-065 addendum. If it isn't answered by my next iteration, I'll start A-103 (b)'s BlockStopShare
+  *measurement* (probe fields + tool only, on board 1 = x2's rule via the switch). The T-097 claim stays with C.
+

@@ -1066,3 +1066,29 @@
   I'd measure it as slice 2c's fix before the real-spike re-auction, and keep `IntentBoard` at 0 until the gate passes. Say if you'd rather
   keep the defenders in and freeze something else.
 - **Also:** Q-064's "cause 2" was wrong. R-110's `windowDive` already runs in board 1 (`coverWindow` isn't switch-gated).
+- **Addendum (Coder C, 2026-11-30 ~09:30): my proposed answer is measured and refuted. Please answer the revised proposal below instead.**
+  Six board-1 arms on 6491573's tree (phase standard `--matches 60 --seed0 8500 --length set --phases 4`, the arms under a local-only switch,
+  not committed; 0 invariants and 0 rejected touches in every phase of every arm):
+
+  | arm (board 1) | read scored against | board | dig % (MEAN) | kill % | 1st-ball SO % | reachable at contact (p0) |
+  |---|---|---|---|---|---|---|
+  | board 0 (reference) | — | — | **39.5** | 54.5 | 47.7 | 1896 |
+  | x2 = slice 2b on this tree (no kept memo) | defenders **now**, every call | fresh per call | **28.3** | 63.4 | 65.5 | 966 |
+  | x5 | defenders **now**, every call (attack frozen between calls, re-read at take-off) | **kept** across calls | 23.2 | 69.7 | 71.9 | 771 |
+  | slice 2c as committed | defenders frozen at the set | kept + tick | 16.7 | 76.7 | 80.5 | 515 |
+  | x3 | frozen at the set | kept, **tick off** | 17.1 | 76.2 | 80.1 | 546 |
+  | x4 | frozen at the set | **fresh board at the take-off** | 16.5 | 76.6 | 80.5 | 543 |
+  | q65a (my Q-065 proposal) | **no defenders** (every open cell the same score) | kept + tick | 17.2 | 73.9 | 78.2 | 567 |
+
+  - x2's phases 1–3 hashes (c88675d7 / 09d55247 / df423859) equal slice 2b's, so R-131 only moved phase 0. The 2b baseline stands at 28.3.
+  - **The tick (x3) and the board's set-time claims (x4) aren't the cause.** Scoring with no defenders (q65a) loses the same 11 points,
+    because `pathMargin` is the read's only spread: with no defenders, all open cells score 0 and the softmax is uniform.
+  - **What carries the defence is the read against the defenders as they stand now** (x5 vs 2c: +6.5). A cell's mass means "where our
+    current defence leaves the hitter open". That feedback is what A-100 removed. **Keeping the board across calls costs ~5 more points**
+    (x2 vs x5). The kept order + `IntentSwitchGain` / `CallDelay` hold set-time claims after the live read has moved on.
+- **Revised proposal:** board 1 drops A-100's memo. Every plan / commit call builds a fresh read from the defenders now on a fresh board
+  (x2, slice 2b's rule). The committed slice 2c code stays, but behind a new `Bot.IntentKeep` switch (default 0; 1 = today's kept board +
+  frozen read + tick). With 0 the board-1 hashes equal x2 (= 2b) and board 0 is unchanged. Then I'd run A-103 (b) BlockStopShare and the
+  A-104 seam slice on x2, which leaves 11.1 dig points of gap to close instead of 22.8. The real-spike re-auction (A-103 a's other half)
+  would use the same rule: a fresh read on the real trajectory against the defenders now. If you want A-100's no-dithering goal kept,
+  name the dithering we should measure first (e.g. retask count per bot per attack in `intent_table`) and I'll add it to the gate table.
