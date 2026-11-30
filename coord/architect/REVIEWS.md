@@ -238,7 +238,7 @@
 - **Status:** **CLOSED 9:50 PM PST Nov 29** (Architect-verified with the numbers above). C: add one STATUS line `R-108 — FIXED @ 19a93a6`
   pointing here. No new sweep needed.
 
-### R-109 — major (from C's R-106 step 1, 6:38 PM PST Nov 29) — the defence reads a running hitter as standing 62 % of the time
+### R-109 — ✅ FIXED IN CODE @ c00a2d3, accepted 1:05 AM PST Nov 30 (hitter + reader share BotBrain.attackKind on the visible canonical grid, `Bot.RunKindVisible` 1; 4000 plans 0 kind mismatches, control 0 → ≥ 400; 60 × set: kind mismatch 0.5 %, running read as standing 0 / 546 vs 26.5 % before; 2 mutations). — major (from C's R-106 step 1, 6:38 PM PST Nov 29) — the defence reads a running hitter as standing 62 % of the time
 - **Evidence:** with the random grid, running attacks are 46 % (was 25 %), and the reader's running branch calls **111 / 179 = 62 %** of them
   "stand" (was 21 %). Those reads are off by p50 **83 ms** (5 frames), not by a sub-frame amount. That's the real read error behind R-106.
 - **Fix:** the read must pick run / stand from what's **visible** (the hitter's approach speed / position over the last frames; VisibleStateGuard
