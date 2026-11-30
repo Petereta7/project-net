@@ -162,7 +162,8 @@ local armedSpike: ArmedSpike? = nil
 local armedServe: ArmedServe? = nil -- T-048
 local tossRemote: RemoteEvent
 local techniqueRemote: RemoteEvent -- T-067
-local wasHitter = false -- T-067: we started the running Stillpoint freeze
+-- T-067: we started the running Stillpoint freeze; R-129: its untilT + whether it was seen running (TechniqueMath)
+local hitter: TechniqueMath.HitterReset = TechniqueMath.hitterIdle()
 -- T-023 block: the ball is inside the box since the last entry (fire once per entry).
 local blockLatched = false
 -- T-109 part 2: the held block lean (TouchMath.blockLeanTrack, every frame) and the previous frame's game time.
@@ -951,10 +952,32 @@ local function trackInside(t: number)
 	end
 end
 
+-- T-067: the hitter's spike is used up by their Stillpoint (picked, or lost at the timeout): forget the running
+-- charge / buffers. R-129: due at untilT (when InputController stops deferring), not when the attribute arrives.
+local function resetHitter()
+	hitter = TechniqueMath.hitterIdle()
+	InputLogic.reset(st)
+	armedReceive = nil
+	armedSpike = nil
+	armedServe = nil
+	disarmed = nil
+end
+
+local function resetHitterIfDue()
+	local frozen = GameClock.isFrozen()
+	if frozen and hitter.wasHitter then
+		hitter.sawFrozen = true
+	end
+	if TechniqueMath.hitterResetDue(hitter, frozen, GameClock.realNow()) then
+		resetHitter()
+	end
+end
+
 -- T-021: every frame, fire an armed receive / set the moment the ball enters its hitbox, or let it expire.
 -- The receive entry time is interpolated inside the frame (previous step -> now, by the swept-hit fraction), so a ball
 -- that entered before the arm expired still counts when the frame that shows it comes later (low frame rates).
 local function stepBuffers()
+	resetHitterIfDue() -- R-129
 	local t = GameClock.localNow()
 	local frameStart = lastStepClock
 	lastStepClock = t
@@ -1088,6 +1111,7 @@ end
 -- T-052: CharacterController released our charged jump at os.clock `at` (the take-off frame). LMB held since the ground
 -- and not used by a ground action -> the spike charge starts now.
 function ActionController:OnTakeoff(at: number)
+	resetHitterIfDue() -- R-129
 	applyEffects(InputLogic.onTakeoff(st, at, env()))
 end
 
@@ -1208,6 +1232,7 @@ function ActionController:Start()
 	end)
 
 	InputController.Changed:Connect(function(action, isDown, tag)
+		resetHitterIfDue() -- R-129: before a release that InputController no longer defers (past untilT)
 		if action == "Technique1" then
 			if isDown then
 				requestTechnique(1)
@@ -1217,21 +1242,22 @@ function ActionController:Start()
 		-- T-072: decisions in InputLogic; R-115: a "forced" release cancels the charges instead of touching
 		applyEffects(InputLogic.onEvent(st, action, isDown, tag, env()))
 	end)
-	-- T-067: the hitter's spike is used up by their Stillpoint (picked, or lost at the timeout): forget the running
-	-- charge / buffers at the unfreeze, before InputController delivers the LMB release held back during the freeze.
+	-- T-067 / R-129: remember our freeze (resetHitterIfDue runs the reset at untilT); the Changed(false) reset covers
+	-- the pick (an early unfreeze), before InputController delivers the LMB release held back during the freeze.
 	Net.Freeze().OnClientEvent:Connect(function(payload: Types.FreezePayload)
 		if type(payload) == "table" and payload.active == true then
-			wasHitter = payload.hitterId == player.UserId
+			hitter = {
+				wasHitter = payload.hitterId == player.UserId,
+				untilT = if type(payload.untilT) == "number" then payload.untilT else nil,
+				sawFrozen = GameClock.isFrozen(),
+			}
 		end
 	end)
 	GameClock.Changed:Connect(function(frozen: boolean)
-		if not frozen and wasHitter then
-			wasHitter = false
-			InputLogic.reset(st)
-			armedReceive = nil
-			armedSpike = nil
-			armedServe = nil
-			disarmed = nil
+		if frozen then
+			hitter.sawFrozen = true
+		elseif hitter.wasHitter then
+			resetHitter() -- the pick case (an early unfreeze before untilT)
 		end
 	end)
 	-- T-067: the server's verdict on every technique press (readout line in the client console too).

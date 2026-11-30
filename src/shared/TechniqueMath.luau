@@ -89,4 +89,30 @@ function TechniqueMath.freezeExit(event: string, sameBall: boolean): FreezeExit
 	return { unfreeze = true, anchorNew = false, drop = lost, spikeLost = lost }
 end
 
+-- R-129: the Stillpoint hitter's reset (forget the spike charge / buffers: the spike is used up by the freeze). The
+-- client's input is live again as soon as GameClock.isFrozen() turns false, which on a timeout is at untilT (the
+-- mirror judges `t < untilT` per use), a one-way latency plus a server frame before the freeze attribute arrives and
+-- GameClock.Changed(false) fires. So the reset is due at the first of: real time reached untilT, or the freeze was seen
+-- running and is not running now. `sawFrozen` keeps a Net.Freeze that arrives before the attribute (not frozen yet,
+-- before untilT) from resetting at the freeze's start.
+export type HitterReset = {
+	wasHitter: boolean, -- we started the running freeze (Net.Freeze hitterId)
+	untilT: number?, -- that freeze's untilT (real server time)
+	sawFrozen: boolean, -- GameClock.isFrozen() was seen true since
+}
+
+function TechniqueMath.hitterIdle(): HitterReset
+	return { wasHitter = false, untilT = nil, sawFrozen = false }
+end
+
+function TechniqueMath.hitterResetDue(h: HitterReset, frozen: boolean, realNow: number): boolean
+	if not h.wasHitter then
+		return false
+	end
+	if h.untilT ~= nil and realNow >= h.untilT then
+		return true
+	end
+	return h.sawFrozen and not frozen
+end
+
 return TechniqueMath
