@@ -1111,6 +1111,74 @@ local function diveTask(w: World, b: BotView, traj: Trajectory.Trajectory, until
 	}
 end
 
+-- R-108: the dive window on a fast low ball (a stuffed block rebound reaches the floor ~0.25 s after the block).
+-- diveTask aims one dive only: 70 % of the lunge at the descent through 1.6. On a 70 studs/s rebound that dive has to
+-- start before `now`, so nobody covers a ball a short lunge would play. This searches the whole low window instead:
+-- ball samples every WINDOW_STEP until the floor / `untilT`, on our side and net-playable (BotBrain.netPlayable), with
+-- the centre inside the dive box's height band (box centre STANDING_Y - Dive.BoxDown +- half its height, ball radius
+-- added, WINDOW_MARGIN off). For each sample, the shortest lunge straight at the ball whose box (Dive.BoxForward ahead
+-- of the root, half its length - WINDOW_MARGIN deep) holds the ball, from where the bot stands; a ball beyond the full
+-- lunge needs a run to the full-lunge start first. The dive must start after now + reaction (reachW). The earliest
+-- sample that works wins. nil = no dive makes it.
+BotBrain.WINDOW_STEP = 1 / 240
+BotBrain.WINDOW_MARGIN = 0.25
+function BotBrain.windowDive(w: World, b: BotView, traj: Trajectory.Trajectory, untilT: number): Task?
+	local margin = BotBrain.WINDOW_MARGIN
+	local sphere = Tune.get("Dive.Shape") >= 0.5
+	local radius = Tune.get("Dive.Radius")
+	local halfL = (if sphere then radius else Tune.get("Dive.BoxSize.Length") / 2) - margin
+	local halfH = if sphere then radius else Tune.get("Dive.BoxSize.Height") / 2
+	local ballR = Config.Ball.Diameter / 2
+	local boxY = BotBrain.STANDING_Y - Tune.get("Dive.BoxDown")
+	local top, bottom = boxY + halfH + ballR - margin, boxY - halfH - ballR + margin
+	local fwd, dist0, dur = Tune.get("Dive.BoxForward"), Tune.get("Dive.Distance"), Tune.get("Dive.Duration")
+	local floorY = BallSim.floorContactY()
+	local hl, hw = Court.halfLength() + 8, Court.halfWidth() + 8
+	local t = w.now
+	for _ = 1, 2400 do
+		t += BotBrain.WINDOW_STEP
+		if t >= untilT then
+			return nil
+		end
+		local p = Trajectory.positionAt(traj, t)
+		if p.Y < floorY then
+			return nil
+		end
+		if
+			p.Y <= top
+			and p.Y >= bottom
+			and BotBrain.netPlayable(p, b.side)
+			and math.abs(p.X) <= hl
+			and math.abs(p.Z) <= hw
+		then
+			local dir = TouchMath.flatUnit(flat(p) - flat(b.pos))
+			if dir then
+				local d = flatDist(b.pos, p)
+				local need = math.max(d - halfL - fwd, 0)
+				local start, into = flat(b.pos), 0
+				if need <= dist0 then
+					into = dur * (1 - math.sqrt(math.max(1 - need / dist0, 0)))
+				else
+					start = flat(p) - dir * (dist0 + fwd)
+					into = dur
+				end
+				local diveAt = t - into
+				if diveAt > w.now and reachW(w, b, start, diveAt) then
+					return {
+						kind = "dive",
+						goal = Vector3.new(start.X, BotBrain.STANDING_Y, start.Z),
+						goalAt = diveAt,
+						facing = dir,
+						diveAt = diveAt + noise(w),
+						diveDir = dir,
+					}
+				end
+			end
+		end
+	end
+	return nil
+end
+
 local interceptFor: (
 	w: World,
 	b: BotView,
@@ -2914,6 +2982,9 @@ function BotBrain.assign(w: World, team: string, stillpointReady: (number) -> bo
 		end
 		if not ok then
 			local d = diveTask(w, b, traj, untilT)
+			if not d and w.kind == "Block" and Tune.get("Bot.BlockCoverWindow") >= 0.5 then
+				d = BotBrain.windowDive(w, b, traj, untilT) -- R-108: the block rebound's short window
+			end
 			if d then
 				local cost = d.goalAt - w.now + Config.Bot.DivePenalty
 				dives[b.id] = d
