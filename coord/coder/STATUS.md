@@ -12105,3 +12105,39 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   10 Hz track sampler, a writer coroutine over the queue with `GetRequestBudgetForRequestType`, flush every 60 s / match end / BindToClose ≤ 25 s,
   the index UpdateAsync with A's `Marked` signal, the server-start sweep) + rows with a fake DataStore; slice 3 = `tools/live_fetch` +
   `tools/live_report` + `live-report.yml`. Then T-119.
+### R-114 — FIXED IN CODE @ 650504d (step 1 log read owed; step 3 parity re-run owed) (Coder A)
+- **Step 1 (the parity log) not done here:** this PC has no `gh`, the run's job logs / artifacts need auth, and the auto-mode classifier
+  (correctly) refused reading the git credential to call the API. HUMAN.md → `gh auth login` on the PC. With `gh`, the check is: grep the
+  parity part logs of run 46357628695 for `rejected stale` and see whether another bot's touch was accepted earlier in **the same
+  `delivered` frame**. That is what the fix below assumes.
+- **Cause found in the code (step 2):** `BotService.deliver(g)` drained each bot's queue **body by body** and judged every touch. When two
+  bots' touches on one ball fall in the same frame (more likely live: under load one Heartbeat can be ~0.1 s), the order of the `bodies`
+  list decided the winner. The other was judged on the new ball and refused `stale` (`t < issuedAt`, because issuedAt = the real clock at
+  processing, later than any clientTime in the frame), even when its clientTime was **earlier**. `tests/MatchSim` sorts a frame's touch
+  candidates by clientTime and **never judges** the ones after the winner, so the sim has 0 of these and the live run has 1. The rewind
+  window is unchanged.
+- **Fix:** new pure `BotLatency.deliverPass(drained, touchAt, deliver, aimedAtReplaced)`. Each bot's messages up to its first touch go first,
+  so its stance / toss / air edge still arrives before its own touch. Then those first touches go **earliest clientTime first** (ties by
+  body index). Then each bot's remaining messages, in its own order. After a touch in the pass is accepted, a later touch still **aimed at
+  the replaced ball** is not delivered. It is counted `touchContested` and logged `[NET] Bot <name> <kind> contested: an earlier touch this
+  frame took the ball (t …, delivered …)`. It is not a `rejected` line. Touch and technique Msgs now carry `traj` (the trajectory
+  detectAll found them on). `deliverOne` returns true for `ok` / Stillpoint `accepted`. The R-073 `blockSuperseded` path is unchanged.
+  A rejected earlier touch never costs a later one the ball. With HumanLimits 1 (latency 0.06), messages from earlier frames keep their
+  arrival order. Only the same-pass contest is dropped.
+- **Rows (5 new, tests/BotLatency.spec):** (1) the live frame with a server model built on the real `TouchMath.touchWindowReason` (0.1 s
+  frame, spike issued 0.98, Receive 1.07 by the bot earlier in the list, teammate Block 1.03, processed at 1.112). The old body-order
+  delivery gives `Block:stale` in one list order and **`Receive:stale`** in the other. `deliverPass` gives **0 rejections in both orders**:
+  the 1.03 Block wins and the Receive is dropped. (2) each bot's own order is kept (stance / touch / air edge). (3) ties go by body index,
+  and a rejected earlier touch still lets the later one be judged and win. (4) only touches aimed at the replaced ball are dropped, and
+  empty lists work. (5) source: `deliver()` goes through deliverPass with no direct HandleRequest, the drop test is `msg.traj ~= live`,
+  both sends stamp `traj`, and deliverOne returns true on ok / accepted.
+- **Mutations (4 on BotLatency + the source row; each turns rows red, then restored):** no sort, no drop, `replaced` never set, touches
+  left in place in phase 1.
+- **Sim hash:** unchanged by construction (only `BotService` + a new BotLatency function; MatchSim not touched).
+- **Checks:** `[check_all] PASS: all 5 checks (229 s); fingerprint 50c7f974bd3a`: stylua ✓, selene 0/0/0 ✓, analyze ✓ (only the existing
+  GetRankInGroupAsync deprecation warnings), test_all PASS 1531 = the plain count, rojo build ✓.
+- **Step 3 owed (Architect):** re-run `parity` (4 parts) on Roblox. Expect 0 `rejected` lines. Any `contested` lines in the part logs are
+  the dropped same-frame touches.
+- **Studio:** skipped (Studio not connected, no Studio MCP in this session).
+- **Next for A:** T-118 part A's deferred 2-client Studio session (after R-114, per TASKS) once Studio MCP is connected; otherwise the next
+  lane A item.

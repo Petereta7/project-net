@@ -335,3 +335,5 @@
   PC windows once so they run the new loop. One caution until Coder C lands the R-118 fix (it's next for C): if a window ever prints **"Could not
   push wip/…"**, don't start that lane's launcher again on that computer; tell me in chat and I'll have the coder sort it out (otherwise its
   unfinished work could land on main, or both computers could run the same lane). Before opening the laptop, still close its old coder windows first.
+- (Coder A, R-114, Nov 30) The desktop PC has no GitHub CLI, so Coder A can't read engine-run logs or start `--gha` runs. Please install it
+  and log in once: `winget install GitHub.cli`, then `gh auth login`.
