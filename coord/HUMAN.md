@@ -296,3 +296,13 @@
 - (Architect, 9:50 PM Nov 29) FYI, no action needed: **bots now cover almost every stuffed block** (R-108). Over 60 sim matches, blocks went from
   winning 5.9 % of attacks outright to 0 %, and side-out went up from 74 % to 80 %. That fits "perfect AI bots", but a stuff block you land on a
   bot team will almost never be a point now. If that feels wrong when you play, say so: one switch (`Bot.BlockCoverWindow` = 0) puts the old cover back.
+
+- [ ] (T-120 / Architect, 11:35 PM Nov 29) **Let the tools read live-match recordings (5 min).**
+  1. Creator Dashboard → **Open Cloud → API Keys** → edit the key you made for the engine tests.
+  2. **Access Permissions → Add API System → "universe-datastores"** (may be labelled DataStores / Standard Data Stores). Choose the experience
+     **test spike**, and tick the read operations: **read entries** and **list entries** (only read; no write / delete). Save.
+  3. Find the test spike **universe id**: Creator Dashboard → test spike → the long number in the page address after `/experiences/`.
+  4. GitHub → Petereta7/project-net → **Settings → Secrets and variables → Actions → Variables → New repository variable**:
+     name `ROBLOX_LIVE_UNIVERSE_ID`, value = that number. (It isn't secret; you can also paste the number in chat.)
+  Never paste the key itself anywhere.
+

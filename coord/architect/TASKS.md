@@ -45,6 +45,8 @@
 > **🔴 ALL THREE CODERS NOW (8:35 PM PST Nov 29, human: "put every agent on this now i want this done asap"): T-118 owner menu + spectators + chat-safe keys (GDD §2b).** **The human is restarting all three windows now to start T-118 immediately.** On restart, if your clone has uncommitted work from the item you were on, run `git stash push -u -m "<item> WIP (T-118 interrupt)"` first (never mix it into T-118), release that claim in CLAIMS.md, and note the stash name in STATUS; `git stash pop` it when you resume that item. Then claim your T-118 part: **C → part C (OwnerGate + server gating + ChatGate, FIRST: the others build on it), B → part B (Spectator role on the server), A → part A (the Owner menu + key removal + chat-safe input + spectator camera).** The contract below lets all three start at once. Resume R-108 (C), R-109 (B) and T-117 part 2's autopilot (A) after T-118 is accepted. T-117 part 2's **parked mode is replaced by T-118's Spectator role** (B builds it). This overrides the 9:44 PM Nov 28 "no menus" rule for this one menu only.
 > **Coder A, on your next start (9:45 PM PST Nov 29):** the human may have closed your window and run `git stash push -m "R-114 WIP (publish)"` + `git pull` in your clone to get T-118 into Studio. If `git stash list` shows that entry, `git stash pop` it first (resolve any conflict in favour of main's T-118 code plus your R-114 change), then continue R-114.
 > **MOVING B AND C TO THE HUMAN'S PC (9:08 PM PST Nov 29):** the human is setting up his desktop PC (on 24/7) to run Coders B and C, so the laptop keeps only A + Studio. **B and C: as soon as your T-118 part is committed, before anything else,** turn your interrupted stash into a patch file so either machine can resume it: `git stash show -p --include-untracked "stash^{/T-118 interrupt}" > coord/coder/wip/<lane>-<item>.patch` (e.g. `b-R-109.patch`, `c-R-113.patch`), commit it (`wip: <item> patch for the move (Coder <lane>)`), push, then `git stash drop` that entry. To resume an item: `git apply --3way coord/coder/wip/<file>`, then delete the patch file in your first commit of that item. Never run the same lane on both machines at once (the human closes the laptop window first).
+> **🔴 NEW FIRST (11:35 PM PST Nov 29, human-confirmed): R-117 (B) twitching bot from the live game, then T-120 (C server + tools, A button) live-match recording + frame-by-frame analysis.** B: R-117 right after the R-109 unit you're in. C: T-120 part C before T-119. A: T-120 part A (small) before R-114's re-run; finish R-114 first if it's nearly done.
+> **MOVE (11:35 PM): the human is moving B and C to his desktop PC now.** If you start on the PC and `git branch -r` shows `origin/wip/b-laptop` (B) or `origin/wip/c-laptop` (C): `git diff main...origin/wip/<lane>-laptop | git apply --3way`, continue your item, and say so in STATUS (the human pushed your laptop WIP there). Never push to those branches; leave deleting them to the human.
 > **CURRENT ORDER (overrides file order, updated 2026-11-25 10:00 PM PST — human: "leave the animations for later, next I want you to work on the ability"):**
 > **T-077 DONE + ACCEPTED (10:10 PM).** **Both coders, Stillpoint:** **T-067 ✅ ACCEPTED → T-068 Stillpoint map + click (incl. dummies)** — Coder A builds both (Coder B
 > isn't running); if Coder B starts, B takes T-068's pure parts (`TouchMath.buildSpikeTo`, `StillpointMath` coverage grid + tests) while A does
@@ -4320,4 +4322,37 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   skip the fingerprint compare → the mismatch row fails.
 - **Live check:** one `--host` run on the current tree; report local vs remote wall time and the plain count. Then add `--host` to the
   CLAUDE.md check line via a QUESTIONS.md proposal (CLAUDE.md is the Coders' file; the Architect approves).
+
+### T-120 — Record every live match and analyze it frame by frame (human 11:30 PM PST Nov 29, confirmed 11:35)
+- **Status:** OPEN — parts C [lane C, FIRST] and A [lane A, small]. B's R-117 adds the twitch detector.
+- **Human:** "make sure u record all games that are played outside the studio test aswell and analyze them frame by frame". Restated + confirmed:
+  every match on the published game is saved (events + everyone's position several times a second) to the game's DataStore, last 7 days,
+  nothing else in the game changes; a tool pulls them and checks them frame by frame (stuck / twitching bots, reachable misses, rejected
+  touches) and problems become tasks; an owner-only **Bug!** button in the Owner menu marks the moment.
+- **Part C [lane C] — server + tools:**
+  1. **Live recording:** RecorderService records in live servers too (today Studio / engine only): the MatchLog v1 events **plus a position
+     track** (every player + bot root position, facing, state, at `Config.Recording.TrackHz` 10 Hz, quantised: cm ints, delta-coded) and the
+     ball. Write in **chunks** (≤ 1 MB after JSON + compression `HttpService:JSONEncode` + a simple RLE/delta; check the 4 MB DataStore value
+     limit with a 2× margin) to DataStore `NetMatchRecordings` v1: key `<yyyymmdd>/<jobId>/<matchN>/<chunk>`; an index key per day
+     `<yyyymmdd>/index` (UpdateAsync append: jobId, match, chunks, start / end time, players count, bug marks). Flush every 60 s and on
+     match end + `game:BindToClose` (≤ 25 s budget). **Retention 7 days:** set the DataStore entry `expiration`/TTL if available, else a
+     server-start sweep that removes day keys older than 7 days (one per server start, budget-safe).
+  2. **Budgets / safety:** never exceed the DataStore request budget (`DataStoreService:GetRequestBudgetForRequestType` before each write; queue
+     and retry with backoff; drop the oldest chunk with a `[NET] recording dropped` log rather than block gameplay). Recording never yields the
+     game loop (task.spawn / a writer coroutine). Studio keeps today's NetDebug dump unchanged. `Config.Recording.Live` true.
+  3. **`tools/live_fetch.luau`** (Open Cloud DataStore API: list keys by day prefix, get entries; key from env `ROBLOX_API_KEY`, universe from env
+     **`ROBLOX_LIVE_UNIVERSE_ID`**) → `.cache/live/<day>/<jobId>-<match>.jsonl` (MatchLog v1 + `track` lines). **`tools/live_report.luau`**: runs
+     `tools/match_stats` + the T-094 missed-reachable detector + R-117's stuck / twitch detector + every rejected touch, per match, with the
+     **Bug! marks listed first** (±10 s around each mark, frame by frame: every actor's position / state / task). Output markdown +
+     JSON.
+  4. **Workflow `live-report.yml`** (workflow_dispatch + a schedule every 6 h): fetch the last 24 h, run the report, upload it as an artifact
+     and write the summary. The Architect reads it and turns findings into R-### items.
+  5. **Rows:** chunking round-trip (track encode/decode exact to the cm), the 1 MB / 4 MB guards, budget queue (writes wait, never block,
+     oldest dropped with the log), BindToClose flush, retention sweep picks only > 7-day keys, the Open Cloud request builders (no network in
+     rows), the report on a recorded Studio match + a synthetic twitch. Mutations as usual.
+- **Part A [lane A] — the Bug! button:** in the Owner menu (owner only), one press → `OwnerCommand { kind = "mark", note = <optional ≤ 80
+  chars> }` (extend `RoleRules.parseCommand` / OwnerService gate: owner only, rate limit 1 / 2 s) → RecorderService writes a `mark` event
+  {by, t, frame, note} and flags the index. A toast "Marked — the next report starts here". Rows + the payload table.
+- **Human action (HUMAN.md):** add DataStore read permission for the **test spike** universe to the existing API key, and add the repo
+  variable `ROBLOX_LIVE_UNIVERSE_ID`.
 

@@ -2,6 +2,24 @@
 
 > Owner: **Architect**. Coder: fix OPEN items (blocker → major → minor) and report `R-### FIXED @ <sha>` in `coord/coder/STATUS.md`.
 
+### R-117 — major (human, live game 'test spike', ~10:00 PM PST Nov 29; class E live-only) — a bot twitched in place and wouldn't move
+- **Evidence:** the human, playing with a friend on the published game: "one of the bots glitched out and just twitched in place and wouldnt
+  move". No recording exists for that match (live recording is T-120). New since the last live play: T-118 (role hand-off at rally start,
+  parked spectators, bots' aim / block reads skip parked spectators, R-056 joinHuman removed) and T-116 perfect bots (0 reaction / latency /
+  glide noise).
+- **Likely causes to check first:** (1) the bot's task flips between two goals every frame (oscillation: BotBrain.assign / BotTeam re-plan
+  each Heartbeat with no hysteresis, made visible now that reaction delay and glide noise are 0); (2) a goal it can't reach (inside the parked
+  spectator's spot / an anchored part, or across the net line BotService clamps) so BotLocomotion steps toward it and is pushed back;
+  (3) a Mate that filled a Spectator's slot mid-match keeps the human's old lineup slot or task (T-118 hand-off).
+- **Fix (lane B, right after the R-109 unit you're in):**
+  1. **Detector first (shared with T-120's report):** `tools/stuck_detect` / a pure `StuckDetect` module: an actor whose task goal is > 1
+     stud away but whose net displacement over 1 s is < 0.5 stud while its frame-to-frame motion sum is > 2 studs (twitch), or < 0.2 (stuck),
+     outside dead-ball time. Run it on 60 × set sims at HumanLimits 0 **and** on Bots6 sims with 1–2 humans going Player → Spectator → Player
+     mid-match (RoleWorld). Report counts per arm.
+  2. Fix the cause(s) it finds (hysteresis on goal changes, unreachable-goal clamp, hand-off task reset), with rows that reproduce each.
+  3. Phase standard vs **32f2b2e4**; 0 twitch / stuck events over 60 × set, and 0 in the role-switch sims.
+  4. A will re-check it in the deferred T-118 Studio session; T-120 confirms it live.
+
 ### R-116 — minor (spot-check BodyAnimator, scheduled run 10:07 PM PST Nov 29; class D exit paths / F frame rate) — a dead character's animator state is rebuilt every frame until respawn, leaking one NetAvatarReady connection per frame
 - **Where:** `src/client/Controllers/BodyAnimator.luau:1314–1318` (`step`: `getState(character)` runs **before** the `liveAlive` check, and
   `seen[character] = true` only after it) + `:1334–1337` (the unseen state is dropped) + `:376–400` (`getState` builds a fresh CharState:
