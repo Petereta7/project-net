@@ -128,6 +128,21 @@ function TeamIntent.beginAttack(board: Board, traj: number, snap: Snapshot)
 	board.yields = {}
 end
 
+-- T-097 part 2 slice 2c: lock the claims at `t` (the hitter's visible commit, seen after the snapshot was frozen). An
+-- earlier lock stays; with no snapshot yet this does nothing.
+function TeamIntent.lock(board: Board, t: number)
+	local snap = board.snapshot
+	if snap and (snap.lockAt == nil or t < (snap.lockAt :: number)) then
+		snap.lockAt = t
+	end
+end
+
+-- Whether the claims are locked at `t`.
+function TeamIntent.locked(board: Board, t: number): boolean
+	local snap = board.snapshot
+	return snap ~= nil and snap.lockAt ~= nil and t >= (snap.lockAt :: number)
+end
+
 local function checkTeam(board: Board, team: string)
 	if team ~= board.team then
 		error(`TeamIntent: team {team} may not read or post on team {board.team}'s board`, 3)

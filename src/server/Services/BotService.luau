@@ -219,9 +219,13 @@ local folder: Folder? = nil
 local bodies: { Body } = {}
 local rng: BotBrain.Rng = BotBrain.rng(Config.Bot.Seed)
 local lastT: number? = nil
-local planState: BotDriver.PlanState = BotDriver.newPlanState() -- the trajectory the tasks were planned for (T-098)
+-- T-097 part 2 slice 2c (A-100): the teams' intent boards, shared by the plan, the commit and the intent tick
+local intentBoards = BotBrain.newIntent()
+local planState: BotDriver.PlanState = BotDriver.newPlanState(intentBoards) -- the trajectory the tasks were planned for (T-098)
 -- T-090: the defence's take-off commit on the live set (once per trajectory, BotBrain.commitDelay after the take-off)
-local commitState: BotDriver.CommitState = BotDriver.newCommitState()
+local commitState: BotDriver.CommitState = BotDriver.newCommitState(intentBoards)
+-- T-097 part 2 slice 2c: the team's intent tick on the live set (Bot.IntentBoard 1 only)
+local intentState: BotDriver.IntentState = BotDriver.newIntentState(intentBoards)
 -- T-090 part 9: the blockers' re-read of the visible attack on the live set (BotDriver.blockReaim)
 local reaimState: BotDriver.ReaimState = BotDriver.newReaimState()
 local rally: Rules.RallyState = Rules.newRally(OPP_TEAM)
@@ -1413,6 +1417,28 @@ local function commitCheck()
 	BotDriver.commitCheck(checkAdapter, commitState, now())
 end
 
+-- T-097 part 2 slice 2c: the game's side of BotDriver.intentTick (the commit adapter's hooks; board 0 does nothing).
+local intentAdapter: BotDriver.IntentAdapter = {
+	ball = function(): (any?, string?)
+		local key, kind = checkAdapter.ball()
+		return key, kind
+	end,
+	possession = checkAdapter.possession,
+	team = teamBodies,
+	world = function(team: string): BotBrain.World
+		local kind, toucher = BallService:GetLiveTouch()
+		return world(BallService:GetLiveTrajectory() :: Traj, kind :: string, toucher, team)
+	end,
+	assigned = function(id: number, task: BotBrain.Task)
+		bump("intentTicks")
+		RecorderService:Emit("decision", { bot = id, action = task.kind, params = task })
+	end,
+}
+
+local function intentTick()
+	BotDriver.intentTick(intentAdapter, intentState, now())
+end
+
 -- T-104 part 2: the glide's lean side at `g` on the body's arc (0 / nil with no glide), for TouchService's history.
 local function syncLean(b: Body, g: number)
 	local air = b.air
@@ -2160,6 +2186,7 @@ local function step()
 	frameDt = if g > gPrev then g - gPrev else frameDt
 	aimFrameDt = BotDriver.frameDt(gPrev, g, aimFrameDt)
 	replan()
+	intentTick()
 	commitCheck()
 	blockReaim()
 	yieldToHuman()

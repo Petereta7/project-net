@@ -743,10 +743,12 @@ export type CheckAdapter = {
 }
 
 -- The defence commit's memory: which ball it is waiting on, from when, and whether it already committed.
-export type CommitState = { key: any?, at: number, done: boolean }
+-- T-097 part 2 slice 2c (A-100): `intent` = the driver's per-team intent boards (BotBrain.newIntent), shared with its
+-- PlanState and IntentState and handed to the world (World.intent); nil = a fresh board per call.
+export type CommitState = { key: any?, at: number, done: boolean, intent: { [string]: BotBrain.IntentMemo }? }
 
-function BotDriver.newCommitState(): CommitState
-	return { key = nil, at = 0, done = false }
+function BotDriver.newCommitState(intent: { [string]: BotBrain.IntentMemo }?): CommitState
+	return { key = nil, at = 0, done = false, intent = intent }
 end
 
 -- commitCheck's part for the defending `team` (inside its scope).
@@ -775,6 +777,9 @@ local function commitTeam(
 		end
 	end
 	local w = a.world(team)
+	if st.intent then
+		w.intent = st.intent
+	end
 	local hitter = BotBrain.attackTakeoff(w, team)
 	if not hitter then
 		return false
@@ -842,10 +847,10 @@ export type PlanAdapter = {
 }
 
 -- The replan's memory: the ball key the current tasks were planned for.
-export type PlanState = { key: any? }
+export type PlanState = { key: any?, intent: { [string]: BotBrain.IntentMemo }? } -- intent: as CommitState's
 
-function BotDriver.newPlanState(): PlanState
-	return { key = nil }
+function BotDriver.newPlanState(intent: { [string]: BotBrain.IntentMemo }?): PlanState
+	return { key = nil, intent = intent }
 end
 
 -- replan's part for one `team` with a body (inside its scope).
@@ -857,11 +862,15 @@ local function planTeam(
 	bodies: { [string]: { [number]: Body } },
 	teams: { string },
 	kind: string?,
-	toucher: number?
+	toucher: number?,
+	intent: { [string]: BotBrain.IntentMemo }?
 )
 	local tossing = kind == "Toss" or kind == "JumpToss"
 	local spike = kind == "Spike" or kind == "Feint"
 	local w = a.world(team)
+	if intent then
+		w.intent = intent
+	end
 	-- R-070: each body's task before this plan (a live intercept that still covers the new path is sticky).
 	local prev: { [number]: Task } = {}
 	for _, t in teams do
@@ -931,13 +940,78 @@ function BotDriver.replan(a: PlanAdapter, st: PlanState, g: number): boolean
 		local scope = a.scope
 		if scope then
 			scope(team, function()
-				planTeam(a, g, team, mine, bodies, teams, kind, toucher)
+				planTeam(a, g, team, mine, bodies, teams, kind, toucher, st.intent)
 			end)
 		else
-			planTeam(a, g, team, mine, bodies, teams, kind, toucher)
+			planTeam(a, g, team, mine, bodies, teams, kind, toucher, st.intent)
 		end
 	end
 	return true
+end
+
+-- The team's intent tick (T-097 part 2 slice 2c, A-100). One per driver (the hooks close over its state).
+export type IntentAdapter = {
+	-- the live ball: a key that changes on every new trajectory, its touch kind; nil = no tick now (no ball, a pick,
+	-- not 6v6)
+	ball: () -> (any?, string?),
+	possession: () -> string?, -- the attacking team (rally possession)
+	team: (team: string) -> { [number]: Body }, -- the driver's bodies on `team` by id
+	world: (team: string) -> BotBrain.World, -- the planner's world now (the live ball)
+	assigned: (id: number, task: Task) -> (), -- after a body took its new task
+	scope: Scope?, -- T-108 part 3a: the defending team's tick runs inside it (nil = as is)
+}
+
+-- The tick's memory: the next tick time and the boards (the same table as the driver's PlanState / CommitState
+-- `intent`).
+export type IntentState = { nextAt: number, intent: { [string]: BotBrain.IntentMemo } }
+
+function BotDriver.newIntentState(intent: { [string]: BotBrain.IntentMemo }): IntentState
+	return { nextAt = -math.huge, intent = intent }
+end
+
+-- T-097 part 2 slice 2c (A-100): with Bot.IntentBoard 1, every 1 / Config.Bot.IntentTickHz s while the opponents'
+-- set is live, the defending team runs one auction pass on the read frozen at the set (BotBrain.intentTick), until
+-- the take-off commit locks the claims. A body whose claimed cell changed takes the new spot, unless it is passive,
+-- busy (in the air, diving, charging) or blocking. Board 0 returns before building a world (the default stream is
+-- unchanged). Returns the number of bodies retasked.
+function BotDriver.intentTick(a: IntentAdapter, st: IntentState, g: number): number
+	if Tune.get("Bot.IntentBoard") < 0.5 or g < st.nextAt then
+		return 0
+	end
+	local key, kind = a.ball()
+	local attacking = a.possession()
+	if key == nil or kind ~= "Set" or attacking == nil then
+		return 0
+	end
+	st.nextAt = g + 1 / Config.Bot.IntentTickHz
+	local team = if attacking == "A" then "B" else "A"
+	return inScope(a.scope, team, function(): number
+		local mine = a.team(team)
+		if next(mine) == nil then
+			return 0
+		end
+		local w = a.world(team)
+		w.intent = st.intent
+		local prev: { [number]: Task } = {}
+		for id, b in mine do
+			if b.task then
+				prev[id] = b.task
+			end
+		end
+		w.prev = prev
+		local n = 0
+		for id, task in BotBrain.intentTick(w, team) do
+			local b = mine[id]
+			if b and not b.passive and not (b.air or b.dive or b.chargeFrom) then
+				b.press = nil
+				b.stance = false
+				b.task = task
+				a.assigned(id, task)
+				n += 1
+			end
+		end
+		return n
+	end)
 end
 
 -- Step 6: the block re-aim (T-090 part 9, A-056). One per driver (the hooks close over the driver's state).
