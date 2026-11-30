@@ -265,4 +265,4 @@ R-127 (serve-toss echo latch: pure InputLogic tossSentAt + holdsServe with Serve
 R-129 claim released by A (FIXED @ a3780dd) @ 2026-11-30 03:48 local
 R-130 (immediate releases fire only if the ball is inside at the last drawn point: pure TouchMath.immediateFire(insideNow, fraction, fromT, toT) used by releaseReceive / releaseSet / releaseSpike / tryServe, clientTime = max(entry, R(N)); InputSim rows leaving 1 frame / 20 ms before release -> whiff, inside -> fires same game time, crossing after release -> armed path, at 30/60/144 + mutation; lane C minor taken by A: lane A's only item is the Studio-owed T-117 session, Studio MCP not connected, C is on R-127 / T-097 part 2) claimed by A @ 2026-11-30 03:49 local
 cross-dig re-measure (A-096: tools/line_defence after R-109 + R-110 on the phase standard, 60 x set; open an item from the table if the cross is still the biggest leak; B works in a worktree outside OneDrive) claimed by B @ 2026-11-30 03:47 PST
-R-127 claim released by C (FIXED @ ebbbad1) @ 2026-11-30 03:58 local
+R-127 claim released by C (FIXED @ f05b154) @ 2026-11-30 03:58 local

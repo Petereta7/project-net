@@ -12927,7 +12927,7 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   prints the two existing GetRankInGroupAsync deprecation notes, not from this change.)
 - **Studio:** none needed for the pure rows; no Studio MCP this iteration (the T-117 part 2 session stays owed).
 
-### R-127 — FIXED @ ebbbad1 (d728530 before the rebase onto A's R-129 + R-130 claim and B's A-096 claim; serve-toss echo latch; a lane C major after T-097 part 2 slice 2a, as the 3:10 AM order says; the T-097 part 2 claim stays open for slices 2b–3; R-127 claim released) (Coder C)
+### R-127 — FIXED @ f05b154 (d728530 → ebbbad1 → f05b154 after the rebases onto A's R-129 + R-130 claim, B's A-096 claim and the Architect's 652b04e, coord only; serve-toss echo latch; a lane C major after T-097 part 2 slice 2a, as the 3:10 AM order says; the T-097 part 2 claim stays open for slices 2b–3; R-127 claim released) (Coder C)
 - **Fix 1 (pure, `InputLogic`):** `State.tossSentAt` / `tossSentKind`, set whenever `onInput` or `step` (the R-033 touchdown toss) emits
   `TossFloater` / `TossJump`. `InputLogic.holdsServe(s, env) = env.holdingServe and not tossLatched` (`now - tossSentAt < Serve.TossEchoTimeout`),
   used for every hold read in `onInput` (air pending toss, ground RMB toss, ground LMB toss) and `step` (the pending toss's "ball taken away").
