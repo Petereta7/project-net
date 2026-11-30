@@ -12,7 +12,10 @@
 --   dropped entries change nothing; an unchanged copy is not written). Writes (SetAsync) are at most one
 --   per player per Config.Settings.WriteInterval s: a save inside the interval is kept and written when it ends (only
 --   the latest). Writes wait for StandardWrite budget. PlayerRemoving writes a pending change; BindToClose writes every
---   pending change in parallel and waits at most CloseWaitTime s.
+--   pending change in parallel and waits at most CloseWaitTime s. R-113: when to write is shared/SettingsWriter (pure,
+--   table-tested): a save made while a write is in flight is written when that write ends (right away if the player
+--   has left or the server is closing, else after the interval); a failed write is retried after WriteInterval
+--   (LeftWriteRetries times once the player has left); BindToClose also waits for writes already in flight.
 -- * DataStores unavailable (unpublished place, Studio API access off: GetDataStore or a GetAsync fails in Studio /
 --   with a 403): logs "[NET] Settings: DataStore unavailable - session only" once and keeps the settings in memory.
 -- APIs checked on create.roblox.com (2026-11-25): GlobalDataStore:GetAsync(key, options?) / SetAsync(key, value,
@@ -33,18 +36,15 @@ local ServerStorage = game:GetService("ServerStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Net = require(ReplicatedStorage.Shared.Net)
 local SettingsSchema = require(ReplicatedStorage.Shared.SettingsSchema)
+local SettingsWriter = require(ReplicatedStorage.Shared.SettingsWriter)
 
 local STORE_NAME = "PlayerSettings_v1"
 local S = Config.Settings
 
 type Entry = {
-	data: { [string]: any },
+	slot: SettingsWriter.Slot, -- slot.data = the player's settings; dirty / in-flight state is the writer's (R-113)
 	loaded: boolean, -- R-014: false until the join load returns; no write is scheduled before that
 	pending: { [string]: any }?, -- clean edits received while loading (win per key over the loaded copy)
-	dirty: boolean,
-	lastWrite: number,
-	scheduled: boolean,
-	writing: boolean,
 	windowStart: number,
 	windowCount: number,
 }
@@ -84,44 +84,40 @@ local function waitForBudget(requestType: Enum.DataStoreRequestType, deadline: n
 	return true
 end
 
--- Writes entry.data now (yields). Callers make sure only one write per player runs at a time.
-local function write(userId: number, entry: Entry)
+-- The writer's store write (yields): a copy of the data, after waiting for StandardWrite budget. Session-only mode
+-- counts as written (the settings stay in memory).
+local function save(userId: number, data: { [string]: any }): (boolean, string?)
 	local ds = store
 	if not available or not ds then
-		entry.dirty = false
-		return
+		return true
 	end
-	entry.writing = true
-	entry.dirty = false
-	entry.lastWrite = os.clock()
-	local data = table.clone(entry.data)
-	if waitForBudget(Enum.DataStoreRequestType.StandardWrite, os.clock() + S.CloseWaitTime) then
-		local ok, err = pcall(function()
-			ds:SetAsync(key(userId), data, { userId })
-		end)
-		if not ok then
-			entry.dirty = true -- try again on the next save / leave
-			warn(`[NET] Settings: save failed for {userId}: {err}`)
-		end
-	else
-		entry.dirty = true
+	if not waitForBudget(Enum.DataStoreRequestType.StandardWrite, os.clock() + S.CloseWaitTime) then
+		return false, "no StandardWrite budget"
 	end
-	entry.writing = false
+	local ok, err = pcall(function()
+		ds:SetAsync(key(userId), data, { userId })
+	end)
+	if ok then
+		return true
+	end
+	return false, tostring(err)
 end
 
-local function scheduleWrite(player: Player, entry: Entry)
-	if entry.scheduled or entry.writing then
-		return
-	end
-	local wait = math.max(0, entry.lastWrite + S.WriteInterval - os.clock())
-	entry.scheduled = true
-	task.delay(wait, function()
-		entry.scheduled = false
-		if entry.dirty and entries[player] == entry then
-			write(player.UserId, entry)
-		end
-	end)
-end
+local writer = SettingsWriter.new({
+	now = os.clock,
+	delay = function(seconds: number, fn: () -> ())
+		task.delay(seconds, fn)
+	end,
+	spawn = function(fn: () -> ())
+		task.spawn(fn)
+	end,
+	save = save,
+	warn = function(message: string)
+		warn(message)
+	end,
+	interval = S.WriteInterval,
+	leftRetries = S.LeftWriteRetries,
+})
 
 local function allowRate(entry: Entry): boolean
 	local t = os.clock()
@@ -146,13 +142,12 @@ local function onSave(player: Player, payload: unknown)
 		entry.pending = SettingsSchema.merge(entry.pending or {}, clean)
 		return
 	end
-	local merged = SettingsSchema.merge(entry.data, clean)
-	if encode(merged) == encode(entry.data) then
+	local merged = SettingsSchema.merge(entry.slot.data, clean)
+	if encode(merged) == encode(entry.slot.data) then
 		return -- nothing valid in it (or no change): nothing to write
 	end
-	entry.data = merged
-	entry.dirty = true
-	scheduleWrite(player, entry)
+	entry.slot.data = merged
+	writer.changed(entry.slot)
 end
 
 local function load(userId: number): { [string]: any }
@@ -194,13 +189,9 @@ end
 
 local function onPlayerAdded(player: Player)
 	local entry: Entry = {
-		data = {},
+		slot = writer.slot(player.UserId),
 		loaded = false,
 		pending = nil,
-		dirty = false,
-		lastWrite = -math.huge,
-		scheduled = false,
-		writing = false,
 		windowStart = 0,
 		windowCount = 0,
 	}
@@ -215,13 +206,12 @@ local function onPlayerAdded(player: Player)
 			return -- left while loading: the stored copy stays as it was (pending edits are dropped, never written over it)
 		end
 		local data, changed = SettingsSchema.joinMerge(loaded, entry.pending, encode)
-		entry.data = data
+		entry.slot.data = data
 		entry.pending = nil
 		entry.loaded = true
-		Net.SettingsState():FireClient(player, entry.data)
+		Net.SettingsState():FireClient(player, data)
 		if changed then
-			entry.dirty = true
-			scheduleWrite(player, entry)
+			writer.changed(entry.slot)
 		end
 	end)
 end
@@ -229,8 +219,8 @@ end
 local function onPlayerRemoving(player: Player)
 	local entry = entries[player]
 	entries[player] = nil
-	if entry and entry.dirty and not entry.writing then
-		task.spawn(write, player.UserId, entry)
+	if entry then
+		writer.leave(entry.slot) -- writes a pending change now, or when the write in flight ends (R-113)
 	end
 end
 
@@ -257,18 +247,11 @@ function SettingsService:Start()
 		if not available then
 			return
 		end
-		local pending = 0
-		for player, entry in entries do
-			if entry.dirty and not entry.writing then
-				pending += 1
-				task.spawn(function()
-					write(player.UserId, entry)
-					pending -= 1
-				end)
-			end
-		end
+		-- every dirty slot (left players' pending retries too) is written; writes already in flight finish and then
+		-- write the latest copy if it changed meanwhile (R-113). Wait for all of them, at most CloseWaitTime s.
+		writer.close()
 		local deadline = os.clock() + S.CloseWaitTime
-		while pending > 0 and os.clock() < deadline do
+		while writer.inFlight() > 0 and os.clock() < deadline do
 			task.wait()
 		end
 	end)
@@ -282,7 +265,7 @@ function SettingsService:Start()
 		debug.OnInvoke = function(userId: unknown): any
 			for player, entry in entries do
 				if player.UserId == userId then
-					return entry.data
+					return entry.slot.data
 				end
 			end
 			return nil

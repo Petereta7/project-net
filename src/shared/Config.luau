@@ -786,6 +786,7 @@ local Config = {
 		LoadRetries = 2, -- T-041, extra GetAsync attempts after a failure on join
 		RetryDelay = 1, -- T-041, s between GetAsync attempts / while waiting for DataStore budget
 		CloseWaitTime = 20, -- T-041, s BindToClose waits at most for the last writes
+		LeftWriteRetries = 2, -- R-113, failed writes retried (each WriteInterval s later) for a player who has left, then dropped
 	},
 
 	-- T-041 settings menu look (our own style). Sizes in px at 1080p (UIScale = clamp(viewport height / 1080, min, max)),
