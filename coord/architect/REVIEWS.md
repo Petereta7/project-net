@@ -165,7 +165,7 @@
   (3) a client press during the cooldown shows that toast too (no send). Rows: markAllowed at interval − tol −1 frame / exact / +1 frame;
   the reply table incl. the new reason; the source-order row still holds. **Lane A**, after R-114.
 
-### R-121 — minor (spot-check TouchService, scheduled run 12:10 AM PST Nov 30; class A time base / L re-entrancy) — the Stillpoint activation check misses the "taken inside a freeze" and "replay open" refusals that every TouchRequest gets
+### R-121 — ✅ FIXED IN CODE @ cf312b6, accepted 2:46 AM PST Nov 30 (shared TouchMath.preReason for TouchRequest + Stillpoint activation; order + freeze-instant tables; 4 mutations). — minor (spot-check TouchService, scheduled run 12:10 AM PST Nov 30; class A time base / L re-entrancy) — the Stillpoint activation check misses the "taken inside a freeze" and "replay open" refusals that every TouchRequest gets
 - **Problem:** `TouchService:CheckSpikeContact` (TouchService.luau ~1368, used by TechniqueService.onRequest) checks only
   `GameClock.isFrozen()`. `onTouchRequest` also refuses `GameClock.insideFreeze(request.clientTime)` (T-067) and `in_replay` (T-086). A
   Stillpoint press read on a client while the world is frozen (or 1–3 frames before its mirror unfreezes) arrives after the server unfreezes,
