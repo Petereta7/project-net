@@ -6,6 +6,7 @@
 --     local played = FeedbackMath.newPlayed()
 --     FeedbackMath.remember(played, clientTime)        -- the hitter played its predicted touch
 --     FeedbackMath.shouldPlayTouch(payload, localUserId, played) -- false for that touch's server echo
+--     FeedbackMath.playOnce(netMemo, netTime, hitPos)  -- R-146: false for the same net hit drawn again
 --
 -- Touch broadcasts: a BallTrajectory is a player touch when it carries a toucher and the echoed requestTime (the server
 -- sets requestTime only for accepted TouchRequests; net bounces, tape deflections, antenna drops, practice / debug
@@ -81,6 +82,37 @@ function FeedbackMath.shouldPlayTouch(
 		return false
 	end
 	return true -- our touch that wasn't predicted (no local prediction ran): play it now
+end
+
+-- R-146: one sound per physical event. The hitter's predicted path and the server's answer are the same path (shared
+-- builder, error 0; the answer's t0 differs by the clamp's skew), so both reach the net / the floor at the same point a
+-- few ms apart. `last` is the last such event that played.
+export type Event = { at: number, pos: Vector3 }
+export type EventMemo = { last: Event? }
+
+-- True when `last` exists and (at, pos) is within maxDt s and maxDist studs of it (the same event drawn twice).
+function FeedbackMath.sameEvent(
+	last: Event?,
+	at: number,
+	pos: Vector3,
+	maxDt: number,
+	maxDist: number
+): boolean
+	if last == nil then
+		return false
+	end
+	return math.abs(at - last.at) <= maxDt and (pos - last.pos).Magnitude <= maxDist
+end
+
+-- Should the event at (at, pos) play? False when it repeats memo.last (Feedback.SameEventTime / SameEventDistance).
+-- A played event becomes memo.last; a repeat leaves it as is.
+function FeedbackMath.playOnce(memo: EventMemo, at: number, pos: Vector3): boolean
+	local f = Config.Feedback
+	if FeedbackMath.sameEvent(memo.last, at, pos, f.SameEventTime, f.SameEventDistance) then
+		return false
+	end
+	memo.last = { at = at, pos = pos }
+	return true
 end
 
 return FeedbackMath

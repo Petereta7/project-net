@@ -29,7 +29,7 @@
 -- drawn track (next touch, practice launch, prediction) cancels it at once. The dead ball is never "in flight", so
 -- it is not touchable and the landing marker stays hidden.
 
--- T-048 held serve ball: every character with the attribute NetServeHold = true gets a cosmetic ball drawn at its
+-- T-048 held serve ball (R-143: Players' characters and the bots' rigs in Workspace.NetBots): every character with the attribute NetServeHold = true gets a cosmetic ball drawn at its
 -- TouchMath.serveCarryPoint (T-070: on the ServeHold pose's left palm), one pooled part per holder, removed when the
 -- attribute goes false. The real ball is cleared by the server while someone holds. GetToucher tells ActionController
 -- whose toss is in the air.
@@ -50,7 +50,9 @@
 -- keeps drawing the path before it (`before`) until the drawn clock reaches its t0.
 
 -- T-043: the drawn path's local net / tape hits and the dead ball's floor bounces play ContactFeedback thumps; Predict
--- plays the hitter's own touch at once.
+-- plays the hitter's own touch at once. R-146: a net / tape hit or a dead ball's landing that repeats the last one
+-- played (FeedbackMath.playOnce: within Feedback.SameEventTime s and SameEventDistance studs) stays silent, so the
+-- server's answer drawn after the prediction already hit the net / landed doesn't thump again.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -64,6 +66,8 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local Court = require(ReplicatedStorage.Shared.Court)
 local DeadBall = require(ReplicatedStorage.Shared.DeadBall)
+local FeedbackMath = require(ReplicatedStorage.Shared.FeedbackMath)
+local HeldBalls = require(ReplicatedStorage.Shared.HeldBalls)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Reconcile = require(ReplicatedStorage.Shared.Reconcile)
 local TouchMath = require(ReplicatedStorage.Shared.TouchMath)
@@ -177,24 +181,51 @@ end
 local HOLD_ATTRIBUTE = "NetServeHold"
 local heldBalls: { [Model]: Part } = {}
 
-local function renderHeldBalls()
-	local seen: { [Model]: boolean } = {}
+-- R-143: every character that can hold the serve: the Players' characters and the bots' rigs (Workspace.NetBots;
+-- ServeService:GiveBall sets NetServeHold on a bot's rig for its Bot.ServeDelay before the toss).
+local function holdCandidates(): { Model }
+	local list: { Model } = {}
 	for _, p in Players:GetPlayers() do
 		local character = p.Character
-		local root = character and character:FindFirstChild("HumanoidRootPart")
-		if character and root and root:IsA("BasePart") and character:GetAttribute(HOLD_ATTRIBUTE) == true then
-			seen[character] = true
-			local part = heldBalls[character]
-			if not part then
-				local newPart = ball:Clone()
-				newPart.Name = "HeldBall"
-				heldBalls[character] = newPart
-				part = newPart
-			end
-			local held = part :: Part
-			held.CFrame = CFrame.new(TouchMath.serveCarryPoint(root.CFrame)) -- T-070: on the left palm
-			held.Parent = Workspace
+		if character then
+			table.insert(list, character)
 		end
+	end
+	local bots = Workspace:FindFirstChild("NetBots")
+	if bots then
+		for _, rig in bots:GetChildren() do
+			if rig:IsA("Model") then
+				table.insert(list, rig)
+			end
+		end
+	end
+	return list
+end
+
+local function holdRoot(character: Model): BasePart?
+	local root = character:FindFirstChild("HumanoidRootPart")
+	return if root and root:IsA("BasePart") then root else nil
+end
+
+local function isHolding(character: Model): boolean
+	return character:GetAttribute(HOLD_ATTRIBUTE) == true
+end
+
+local function renderHeldBalls()
+	local seen: { [Model]: boolean } = {}
+	for _, h in HeldBalls.holders(holdCandidates(), holdRoot, isHolding) do
+		local character = h.character
+		seen[character] = true
+		local part = heldBalls[character]
+		if not part then
+			local newPart = ball:Clone()
+			newPart.Name = "HeldBall"
+			heldBalls[character] = newPart
+			part = newPart
+		end
+		local held = part :: Part
+		held.CFrame = CFrame.new(TouchMath.serveCarryPoint(h.root.CFrame)) -- T-070: on the left palm
+		held.Parent = Workspace
 	end
 	for character, part in heldBalls do
 		if not seen[character] then
@@ -203,6 +234,14 @@ local function renderHeldBalls()
 		end
 	end
 end
+
+-- R-146: the last net / tape thump and the last dead-ball landing that played. The hitter's prediction and the
+-- server's answer are one path (a few ms apart), so the answer drawn after the prediction's net hit (or landing) would
+-- play the same hit again one round trip later.
+local netThump: FeedbackMath.EventMemo = { last = nil }
+local landingThump: FeedbackMath.EventMemo = { last = nil }
+-- R-146: the current dead ball's first floor contact repeats a landing that already played (stay silent on it).
+local deadLandingRepeat = false
 
 -- Predict net bounces / tape deflections / antenna drops locally (same deterministic BallSim as the server) so the
 -- ball never visibly passes through the net while the server's broadcast is in transit; the broadcast replaces it
@@ -214,7 +253,7 @@ local function advance(track: Track, now: number, audible: boolean?): (Vector3, 
 	if netTime and now >= netTime then
 		t = BallSim.netBounce(t, netTime)
 		p = BallSim.plan(t)
-		if audible then
+		if audible and FeedbackMath.playOnce(netThump, netTime, t.p0) then -- R-146: once per hit
 			ContactFeedback:NetHit(t.p0)
 		end
 	end
@@ -222,7 +261,7 @@ local function advance(track: Track, now: number, audible: boolean?): (Vector3, 
 	if tapeTime and now >= tapeTime then
 		t = BallSim.tapeDeflect(t, tapeTime)
 		p = BallSim.plan(t)
-		if audible then
+		if audible and FeedbackMath.playOnce(netThump, tapeTime, t.p0) then -- R-146
 			ContactFeedback:NetHit(t.p0)
 		end
 	end
@@ -532,11 +571,14 @@ local function render()
 			local landTime = track.plan.landTime
 			d = DeadBall.new(track.plan.landPos, Trajectory.velocityAt(track.traj, landTime), landTime)
 			dead, deadFor = d, track
+			-- R-146: a new dead ball for the answer to a path whose landing already played
+			deadLandingRepeat = not FeedbackMath.playOnce(landingThump, landTime, track.plan.landPos)
 		end
 		local impacts = d.impacts
 		DeadBall.advanceTo(d, clock)
 		pos, rotation = d.pos, d.rotation
-		if d.impacts > impacts then
+		local repeatOnly = deadLandingRepeat and impacts == 0 and d.impacts == 1 -- R-146: only that first contact
+		if d.impacts > impacts and not repeatOnly then
 			ContactFeedback:Bounce(d.pos, d.lastImpactSpeed) -- T-043 (several in one frame -> the latest)
 		end
 	end
