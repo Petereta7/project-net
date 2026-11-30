@@ -13556,3 +13556,32 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
 - **Owed (lane A, Studio):** R-143 capture (Bots mode, a bot in ServeDelay → ball on its left palm, gone when the toss starts), R-146 net-knock
   log row, plus the earlier owed rows (R-140 etc.) and T-117 part 2's 20-rally session, all for one session once Studio is connected.
 - Claim released.
+
+### R-060 — FIXED @ 7dfd18e (Coder A)
+- **Why A:** lane A's only item is the Studio-owed T-117 part 2 session, and Studio MCP isn't connected (no `mcp__Roblox_Studio` tools
+  this run). B is on T-096 part 3, C on T-097 part 2 (+ R-144). R-060 was the oldest open non-deferred minor with no Studio need.
+- **Problem 1 (regen starts early after a server-only spend):**
+  - Server `toPayload` now sends `lastSpendAt = state.stamina.lastSpendTime` (game time). It is the new optional field
+    `Types.PlayerStatePayload.lastSpendAt`.
+  - `samePayload(a, b, continuous)` uses the pure `Stamina.lastSpendSends(prev, next, continuous)`. While the stamina drains every tick
+    (sprinting or `SetDraining`), lastSpendTime moves every tick, so it is ignored, and the drain already sends. Otherwise a changed
+    lastSpendAt sends one payload. So a touch at 0 stamina (the value doesn't change) still reaches the client. Idle sends nothing new.
+  - Client `onPlayerState`: `lastSpendAt = Stamina.rebaseLastSpend(lastSpendAt, payload.lastSpendAt)`. It takes the max, so a local
+    dive / jump spend the server hasn't seen yet stays. A missing, NaN, ±inf or non-number field changes nothing.
+- **Problem 2 (untuned rates):** `predictStamina` builds `Stamina.tunedConfig()` and passes it as `cfg`. `regenFrom = lastSpendAt +
+  cfg.RegenDelay`, so there is one source.
+- **Rows (tests/DiveStamina, +6):**
+  - Re-base row: a 60 Hz server model spends 3 at t = 0, the payload goes out at 0.05, and client = server (±1e-6) at 0.05 / 0.2 / 0.3 / 0.4.
+    The server value has no regen before 0.3 and +0.61 at 0.4.
+  - Mutation row: without the re-base the 0.2 cell is high by exactly 6.1 × 0.15 = 0.915.
+  - `rebaseLastSpend` table: the review's max-rule (dive 1.0, payload 0.5 → 1.0), server-newer, equal, no local spend, nil / NaN / ±inf /
+    string.
+  - `lastSpendSends` table.
+  - Tuned row: with `Stamina.RegenPerSecond` 12, idle 1 s after the delay → +12. With no cfg → +6.1 (the old code).
+  - Source wiring row: toPayload field, samePayload call, onPlayerState re-base, tuned predict + `cfg.RegenDelay`. 4 in-test mutants are
+    each caught.
+  - Hand mutation: `rebaseLastSpend` returns `localAt` → 2 rows red (re-base row + table). Reverted.
+- **Checks:** `tools/check_all` PASS (stylua ok, selene 0 / 0, analyze ok, test_all 1842 passed / 0 failed = the plain count, rojo ok).
+- **Studio:** none needed beyond R-040's owed HUD look (the bar no longer ticks up then snaps back after a receive / spike). It is added to
+  the owed lane A session list (T-117 part 2 20 rallies, R-140 / R-143 / R-146 rows), for when Studio MCP is connected.
+- Claim released.
