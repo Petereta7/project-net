@@ -13001,7 +13001,7 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   the older stored copy before that write lands. Rare; say if you want an R for it.
 - **Studio:** none needed (pure rows; DataStore is session-only in Studio). Studio MCP not connected; T-117 part 2 session still owed.
 
-### A-096 cross-dig re-measure — MEASURED @ SHA_PENDING: the cross is dug now (46.8 → 73.6 %); the leak left is the deep ball to the hitter's own side → Q-063 (Coder B)
+### A-096 cross-dig re-measure — MEASURED @ abca40f: the cross is dug now (46.8 → 73.6 %); the leak left is the deep ball to the hitter's own side → Q-063 (Coder B)
 - **Order:** A-096 (B: R-109 → R-110 → the cross-dig re-measure with `tools/line_defence`, same reads). Both are in, so this is the re-measure.
   Measurement only: no `src/` or `tests/` change, default hash unchanged.
 - **Tool (`tools/line_defence`, lane B):**
@@ -13049,7 +13049,9 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   - Phase 0 has 619 block touches. 305 go back toward the attacker, and **every one is covered and played** (R-108 + R-110's cover window).
   - The 314 that go into the blocker's own side are the only rally-ending blocks (281, all Out → the attacker's point).
   - So the attackers cover every rebound; the block itself still works.
-- **Checks:** `[check_all] PASS: all 5 checks` (quoted in the commit run below).
+- **Checks:** `[check_all] PASS: all 5 checks (361 s); fingerprint db3214247c0d`, test_all 1715 = the plain count. After the rebase onto A's
+  R-113 code: `[check_all] PASS: all 5 checks (383 s); fingerprint 975feff53ed2`, **test_all PASS 1724 = the plain count**, stylua / selene
+  0 / 0 / 0 / analyze (the two GetRankInGroupAsync deprecation notes) / rojo ok.
 - **Studio:** none (offline diagnostic).
 - **Clone note:** still working in the worktree `C:\Users\Ahmet\Documents\project-net-b-wt2` (the OneDrive clone can't check out). Pushed with `git push origin HEAD:main`; no history rewritten.
   - The T-113 commit hook runs in the OneDrive clone, which has a stray untracked `.github/workflows/live-report.yml`, so a plain commit is
