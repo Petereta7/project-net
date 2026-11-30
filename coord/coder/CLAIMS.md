@@ -314,3 +314,4 @@ T-096 part 3 slice 2a (the flag-1 invariant from slice 1: a bot's jump charge st
 T-122 part 2 claim released by A (DONE @ 1c1cb3b) @ 2026-11-30 11:00 local
 T-122 part 2 claim released by A (DONE @ f5f2605) @ 2026-11-30 11:00 local
 T-097 part 2 slice 2c A-106 + R-144 done by C (DONE @ 956536e; R-144 FIXED); the T-097 claim stays with C for the real-spike re-auction / A-103 (b) / A-104 seam / the gate @ 2026-11-30 11:23 local
+R-149 (refused dive keeps the server's lastSpendAt: serverLastSpendAt via Stamina.rebaseLastSpend, onActionRejected takes max(spendAfterRefusal, serverLastSpendAt); DiveStamina rows + mutation; no Studio) claimed by C @ 2026-11-30 11:35 local
