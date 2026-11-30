@@ -2,15 +2,18 @@
 -- T-097 part 2 slice 2b: the block is a claim on the team's intent board (BotBrain.blockBoard, behind Bot.IntentBoard).
 --   * wiring: assign (6v6, the opponents' pin set) with Bot.IntentBoard 1 puts up exactly the board's block claims
 --     (goal, charge), the audit says so (board, went, stayBack); Bot.IntentBoard 0 never calls the board;
---   * one board: no lane is claimed twice (blocks and digs), every block takes >= Bot.MinBlockValue of the lanes nobody
---     ahead of it took, and a front-row bot left down could add less than that (no noTry);
+--   * one board: no lane is claimed by two blocks or by two digs (A-103 b: one digger may stand behind a block, it takes
+--     the lane's rest), every block takes >= Bot.MinBlockValue of the lanes nobody ahead of it took, and a front-row bot
+--     left down could add less than that (no noTry);
+--   * A-103 (b): with Bot.BlockStopShare < 1 some lane under a block draws a digger; share 1 = slice 2b's claims (none);
 --   * join or stay back by marginal coverage, not by role: with MinBlockValue raised so the second shadow isn't worth
 --     the jump, that bot stays back and digs; take the first blocker away and another bot goes up;
 --   * the rules cap: a cap of 1 -> one block, and the bot past the cap re-bids a dig (not a dead block claim);
 --   * reach: a "front-row" bot that can't reach the net in time gets no block option;
 --   * mirror: the other pin gives the same blockers, kinds and shares with the spots mirrored (nothing hard-wired);
 --   * a human front-row player: never given a block, and no bot claims a lane the human covers;
---   * costs and gates: a block claim's gain = its lanes - Bot.MinBlockValue (the jump's cost), a dig's = its lanes; every
+--   * costs and gates: a block claim's gain = its lanes x Bot.BlockStopShare - Bot.MinBlockValue (the jump's cost), a
+--     dig's = its lanes (a lane under a block: its rest); every
 --     lane a bot digs passes BotBrain.canDig, and a bot out of reach of every lane claims none;
 --   * deterministic: the same scene twice = the same claims.
 
@@ -186,18 +189,21 @@ local function upIds(s: Scene): { [number]: BotBrain.BlockOption }
 	return out
 end
 
--- No lane in two claims (blocks and digs on one board); returns each lane's claim owner.
-local function disjoint(s: Scene, what: string): { [number]: number }
+-- No lane in two block claims or two non-block claims (A-103 b: one digger may stand behind a block); returns each
+-- lane's non-block owner, and each lane's block owner.
+local function disjoint(s: Scene, what: string): ({ [number]: number }, { [number]: number })
 	local owner: { [number]: number } = {}
+	local blockOwner: { [number]: number } = {}
 	for id, c in TeamIntent.claims(s.board) do
+		local into = if c.kind == "block" then blockOwner else owner
 		for _, i in c.area do
-			expect.truthy(owner[i] == nil, `{what}: lane {i} claimed by {owner[i]} and {id}`)
-			owner[i] = id
+			expect.truthy(into[i] == nil, `{what}: lane {i} claimed by {into[i]} and {id} ({c.kind})`)
+			into[i] = id
 		end
 	end
 	local _, overlap = TeamIntent.coverage(s.board, s.w.now)
 	expect.equal(overlap, 0, `{what}: overlap`)
-	return owner
+	return owner, blockOwner
 end
 
 return function(test)
@@ -292,9 +298,10 @@ return function(test)
 
 	test("the rules cap: a cap of 1 -> one block, the bot past the cap re-bids a dig", function()
 		local fz = { 0, 8, 12 }
-		local two = scene(world(1, fz), 2)
+		-- At share 1 both shadows here are worth the jump (at 0.42 only one is), so the cap is what decides.
+		local two = Tune.withOverrides({ ["Bot.BlockStopShare"] = 1 }, scene, world(1, fz), 2)
 		expect.equal(#two.picks, 2, "two go up under the cap of 2")
-		local one = scene(world(1, fz), 1)
+		local one = Tune.withOverrides({ ["Bot.BlockStopShare"] = 1 }, scene, world(1, fz), 1)
 		expect.equal(#one.picks, 1)
 		local claims = TeamIntent.claims(one.board)
 		local nBlock = 0
@@ -362,6 +369,7 @@ return function(test)
 		"costs and gates: a block claim pays MinBlockValue; every dug lane passes the dig reach gate",
 		function()
 			local minV = Tune.get("Bot.MinBlockValue")
+			local share = Tune.get("Bot.BlockStopShare")
 			local blocksSeen, digsSeen, gated = 0, 0, 0
 			for k, fz in { { 5, 10, 15 }, { -10, 0, 10 }, { 0, 8, 12 }, { 5, 10, 15 } } do
 				local wk = world(1, fz)
@@ -381,22 +389,30 @@ return function(test)
 				for _, b in s.w.bots do
 					byId[b.id] = b
 				end
+				local _, blockOwner = disjoint(s, `costs {k}`)
 				for id, c in TeamIntent.claims(s.board) do
-					local mass = 0
+					local mass, digMass = 0, 0
 					for _, i in c.area do
-						mass += s.lanes[i].p
+						local p = s.lanes[i].p
+						mass += p
+						digMass += if blockOwner[i] then p * (1 - share) else p
 					end
 					if c.kind == "block" then
 						blocksSeen += 1
 						expect.near(
 							c.gain,
-							mass - minV,
+							mass * share - minV,
 							1e-9,
-							`block claim {id}: gain = its lanes - the jump's cost`
+							`block claim {id}: gain = its lanes x the stop share - the jump's cost`
 						)
 					elseif c.kind == "cover" and not c.human then
 						digsSeen += 1
-						expect.near(c.gain, mass, 1e-9)
+						expect.near(
+							c.gain,
+							digMass,
+							1e-9,
+							`dig claim {id}: its lanes, the rest under a block`
+						)
 						for _, i in c.area do
 							expect.truthy(
 								BotBrain.canDig(s.w, byId[id], s.paths[i]),
@@ -421,6 +437,91 @@ return function(test)
 				`{blocksSeen} block / {digsSeen} dig claims checked`
 			)
 			expect.truthy(gated > 0, "the gate refuses far lanes")
+		end
+	)
+
+	test(
+		"A-103 (b): a lane under a block draws a digger when its rest is the largest open; share 1 = slice 2b's claims",
+		function()
+			-- The read's lanes are equal shares, so with many open lanes nobody digs under the block (its rest, 0.58 p, is
+			-- less than an open lane's p). Weight the main block's lanes x 4 (rest 2.32 p) and re-run, a few rounds (the
+			-- spot moves with the weights; lanes a dig ahead of the block took stay out of its area, so this needn't close).
+			-- In the 0 / 8 / 12 front row the shadow's lanes then draw diggers; at share 1 no scene has one.
+			local function behind(share: number, flip: number, fz: { number }): (number, number)
+				return Tune.withOverrides({ ["Bot.BlockStopShare"] = share }, function()
+					local s = scene(world(flip, fz))
+					assert(#s.picks >= 1, "someone blocks")
+					local t = s
+					local heavy: { [number]: boolean } = {}
+					for _ = 1, 4 do
+						local main = TeamIntent.claims(t.board)[t.picks[1].b.id]
+						local same = true
+						local nextHeavy: { [number]: boolean } = {}
+						for _, i in main.area do
+							nextHeavy[i] = true
+							same = same and heavy[i] == true
+						end
+						for i in heavy do
+							same = same and nextHeavy[i] == true
+						end
+						if same then
+							break
+						end
+						heavy = nextHeavy
+						local lanes = table.clone(s.lanes)
+						local total = 0
+						for i, l in lanes do
+							local q = table.clone(l)
+							q.p = if heavy[i] then l.p * 4 else l.p
+							total += q.p
+							lanes[i] = q
+						end
+						for _, l in lanes do
+							l.p /= total
+						end
+						local picks, left, board, stayBack = BotBrain.blockBoard(
+							s.w,
+							"B",
+							mineOf(s.w),
+							s.bp,
+							lanes,
+							s.paths,
+							1,
+							Config.Bot.MaxBlockers
+						)
+						assert(#picks >= 1, "someone blocks")
+						t = {
+							w = s.w,
+							bp = s.bp,
+							lanes = lanes,
+							paths = s.paths,
+							picks = picks,
+							left = left,
+							board = board,
+							stayBack = stayBack,
+						}
+					end
+					local owner, blockOwner = disjoint(t, `share {share}`)
+					local n = 0
+					for i in blockOwner do
+						if owner[i] then
+							n += 1
+						end
+					end
+					return n, #t.picks
+				end)
+			end
+			for _, flip in { 1, -1 } do
+				for _, fz in { { -10, 0, 10 }, { 0, 8, 12 } } do
+					local n, ups = behind(Config.Bot.BlockStopShare, flip, fz)
+					expect.truthy(ups >= 1, "a block goes up")
+					if fz[1] == 0 then
+						expect.truthy(n >= 3, `flip {flip}: lanes under the block draw diggers ({n})`)
+					end
+					local n1 = behind(1, flip, fz)
+					expect.equal(n1, 0, `flip {flip} fz {fz[1]}: share 1, nobody digs behind a block`)
+				end
+			end
 		end
 	)
 

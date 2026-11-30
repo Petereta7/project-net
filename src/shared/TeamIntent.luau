@@ -19,8 +19,12 @@
 --     until then they see the claim before it. The bot itself always knows its own plan;
 --   * a human's claim is read from visible state, so it is seen at once; bots fill around humans, never the reverse;
 --   * a claim past its `untilT` is gone.
--- Conflicts: a bot whose own claim shares a cell with a claim ahead of it yields (no hysteresis) and re-picks. Only
--- the later one in the order yields, so a conflict costs at most one CallDelay (+ one tick), never two.
+-- A block doesn't stop every ball in its shadow (A-103 b): a "block" claim takes only `Bot.BlockStopShare` of a cell's
+-- mass, and the rest stays open for one non-block claim behind it (a digger behind the block). Per cell: a non-block
+-- claim takes all that is left; a block takes share x p, and only of a cell nobody has claimed yet. Share 1 = a block
+-- takes the whole cell (slice 2b's claims).
+-- Conflicts: a bot whose own claim can no longer take a cell (a claim ahead of it took it) yields (no hysteresis) and
+-- re-picks. Only the later one in the order yields, so a conflict costs at most one CallDelay (+ one tick), never two.
 -- Hysteresis: a bot keeps its plan unless the best option beats it by `Bot.IntentSwitchGain` (odds mass).
 -- Locking: from the snapshot's `lockAt` (the hitter's visible commit) on, claims don't change. A new trajectory (a
 -- touch or a block: a new `traj` id in `beginAttack`) re-runs the auction from a fresh snapshot.
@@ -258,12 +262,32 @@ local function post(board: Board, id: number, claim: Claim, t: number, firstRoun
 	table.insert(log, { claim = claim, postedAt = t, instant = instant })
 end
 
--- An option's cells after the reach gate, minus `covered`; and their odds mass.
+-- What the claims ahead hold on each cell (A-103 b): `dug` = a non-block claim took what was left; `blocked` = a block
+-- took its share. `by` = the first claim ahead on the cell (whom a conflicting bot yields to).
+type Taken = { dug: { [number]: boolean }, blocked: { [number]: boolean }, by: { [number]: number } }
+
+local function noneTaken(): Taken
+	return { dug = {}, blocked = {}, by = {} }
+end
+
+-- The mass an option of `kind` takes of cell `i` (odds mass `p`) after `taken` (0 = nothing left for it).
+local function take(taken: Taken, i: number, p: number, kind: Kind, share: number): number
+	if taken.dug[i] then
+		return 0
+	end
+	if kind == "block" then
+		return if taken.blocked[i] then 0 else p * share
+	end
+	return if taken.blocked[i] then p * (1 - share) else p
+end
+
+-- An option's cells after the reach gate that it can still take after `taken`; and the odds mass it takes.
 local function marginal(
 	snap: Snapshot,
 	m: Member,
 	o: Option,
-	covered: { [number]: boolean },
+	taken: Taken,
+	share: number,
 	canCover: CanCover
 ): ({ number }, number)
 	local cells: { number } = {}
@@ -271,10 +295,13 @@ local function marginal(
 	local seenCell: { [number]: boolean } = {}
 	for _, i in o.area do
 		local c = snap.cells[i]
-		if c and not seenCell[i] and not covered[i] and canCover(m, c.cell, snap.contactAt, o.kind) then
-			seenCell[i] = true
-			table.insert(cells, i)
-			mass += c.p
+		if c and not seenCell[i] then
+			local got = take(taken, i, c.p, o.kind, share)
+			if got > EPS and canCover(m, c.cell, snap.contactAt, o.kind) then
+				seenCell[i] = true
+				table.insert(cells, i)
+				mass += got
+			end
 		end
 	end
 	table.sort(cells)
@@ -343,6 +370,7 @@ function TeamIntent.pass(
 	local firstRound = board.round == 0
 	board.round += 1
 	local switchGain = Tune.get("Bot.IntentSwitchGain")
+	local share = math.clamp(Tune.get("Bot.BlockStopShare"), 0, 1)
 	local ahead: { number } = {}
 	for _, id in board.order :: { number } do
 		local m = byId[id]
@@ -350,19 +378,19 @@ function TeamIntent.pass(
 			local from = board.from[id]
 			if m.human then
 				local o = m.claim or BASE
-				local area, mass = marginal(snap, m, o, {}, function()
+				local area, mass = marginal(snap, m, o, noneTaken(), share, function()
 					return true -- a human covers what it covers: not ours to gate
 				end)
 				post(board, id, makeClaim(m, o, area, mass - (o.cost or 0), from), t, firstRound)
 			else
-				local covered: { [number]: boolean } = {}
-				local coveredBy: { [number]: number } = {}
+				local taken = noneTaken()
 				for _, other in ahead do
 					local c = TeamIntent.seen(board, team, other, t)
 					if c then
+						local into = if c.kind == "block" then taken.blocked else taken.dug
 						for _, i in c.area do
-							covered[i] = true
-							coveredBy[i] = coveredBy[i] or other
+							into[i] = true
+							taken.by[i] = taken.by[i] or other
 						end
 					end
 				end
@@ -373,8 +401,9 @@ function TeamIntent.pass(
 				local yieldTo: number? = nil
 				if cur then
 					for _, i in cur.area do
-						if covered[i] then
-							yieldTo = coveredBy[i]
+						local c = snap.cells[i]
+						if c and take(taken, i, c.p, cur.kind, share) <= EPS then
+							yieldTo = taken.by[i]
 							break
 						end
 					end
@@ -386,7 +415,7 @@ function TeamIntent.pass(
 					if o.untilT ~= nil and t >= o.untilT then
 						continue -- a plan that has already run out
 					end
-					local area, mass = marginal(snap, m, o, covered, canCover)
+					local area, mass = marginal(snap, m, o, taken, share, canCover)
 					local gain = mass - (o.cost or 0)
 					if #area > 0 and gain > bestGain + EPS then
 						best, bestArea, bestGain = o, area, gain
@@ -425,16 +454,21 @@ function TeamIntent.claims(board: Board): { [number]: Claim }
 end
 
 -- The share of the snapshot's odds mass covered by the members' own claims at `t` (the T-097 coverage metric), and
--- the share of the covered mass claimed by two or more members (overlap; 0 once the board has settled).
+-- the share of the covered mass claimed twice (overlap; 0 once the board has settled). A cell under a block alone
+-- counts `Bot.BlockStopShare` of its mass (A-103 b); a block and one non-block claim on a cell is no overlap (the
+-- digger behind the block), two of either kind is.
 function TeamIntent.coverage(board: Board, t: number): (number, number)
 	local snap = board.snapshot
 	if snap == nil then
 		return 0, 0
 	end
-	local count: { [number]: number } = {}
+	local share = math.clamp(Tune.get("Bot.BlockStopShare"), 0, 1)
+	local digs: { [number]: number } = {}
+	local blocks: { [number]: number } = {}
 	for id in board.log do
 		local c = own(board, id)
 		if c and alive(c, t) then
+			local count = if c.kind == "block" then blocks else digs
 			for _, i in c.area do
 				count[i] = (count[i] or 0) + 1
 			end
@@ -443,12 +477,11 @@ function TeamIntent.coverage(board: Board, t: number): (number, number)
 	local total, cov, over = 0, 0, 0
 	for i, c in snap.cells do
 		total += c.p
-		local n = count[i] or 0
-		if n >= 1 then
-			cov += c.p
-		end
-		if n >= 2 then
-			over += c.p
+		local nd, nb = digs[i] or 0, blocks[i] or 0
+		local got = if nd >= 1 then c.p elseif nb >= 1 then c.p * share else 0
+		cov += got
+		if nd >= 2 or nb >= 2 then
+			over += got
 		end
 	end
 	if total <= 0 then

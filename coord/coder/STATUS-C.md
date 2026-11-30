@@ -455,3 +455,50 @@
   `tools/check_all` re-run on b6b442c: **PASS all 5** (349 s, fingerprint aec5b2b10c8b). The T-097 claim stays with C.
 
 ## Entries
+
+### T-097 part 2 A-103 (b) / A-113 BlockStopShare discount — DONE (Coder C)
+- Behind `Bot.IntentBoard`, default 0 bit-identical. The T-097 claim stays with C (seam `dg` + the gate next).
+- Rebase note: T-123's STATUS split landed under my push; this entry moved from STATUS.md to here, and the code + report are one commit.
+- **Built (A-113 order, item 1):**
+  - `Config.Bot.BlockStopShare = 0.42` (+ TuneList, 0..1), with the measurement in the comment (board 1 keep 0: 2719 / 6519 = 41.7 %).
+  - `TeamIntent.pass`: a remaining mass per cell, not a covered flag. A block claim takes `p × share` of a cell nobody has claimed yet; a
+    non-block claim takes what is left (`p`, or `p × (1 − share)` under a block). So one digger can stand behind a block. A second block
+    on the same cell gets nothing, and a block behind a dig gets nothing. A bot yields only when its claim can no longer take a cell.
+    Share 1 = slice 2b's claims exactly.
+  - `TeamIntent.coverage`: a cell under a block alone counts `share × p`. A block plus one digger is not overlap; two of the same kind is.
+  - `BotBrain.blockBoard`: the join test is the board's gain, now `share × lanes − MinBlockValue`. The audit's `leftValue` (noTry) uses
+    the same discount. No other change in BotBrain.
+- **Rows:**
+  - TeamIntent: line + cross blocked at 0.42 → defenders take cut, then the **line's rest** (0.145 > deep 0.12), then the cross's rest.
+    Gains are `p × share` / `p × (1 − share)`. Coverage = the full lanes, overlap 0. In-test mutation: share 1 → cut / deep / tip (part 1's
+    row). Also: no second block on a lane, a dig ahead leaves the block nothing, a digger behind a block never yields over 1 s of ticks.
+    Part 1's first row now pins share 1.
+  - BlockBoard: the costs row checks block gain = `lanes × share − MinBlockValue` and dig gain = lanes with the rest under a block.
+    `disjoint` = no lane in two blocks or two digs. The cap row pins share 1 (at 0.42 only one shadow in that scene is worth the jump, so
+    the cap doesn't decide). New row: with the main shadow's lanes weighted ×4, its lanes draw diggers (≥ 3 lanes, both pins); at share 1
+    no scene has a digger behind a block. On the real read's equal-share lanes nobody digs under a block (0.58 p < an open lane's p), which
+    is the rule working.
+  - **Source mutation** (a block takes the full cell): 2 TeamIntent rows + 2 BlockBoard rows go red.
+- **Phase standard on board 1, keep 0** (`sim_sweep --matches 60 --seed0 8500 --length set --phases 4 --workers 14`, local, on 5162d87,
+  `--against .cache/a107/b0`). 0 invariant failures and 0 rejected touches in every phase.
+
+  | arm | hashes (p0 / p1 / p2 / p3) | dig % (vs board 0, 95 % CI) | kill % | 1st-ball SO % | SO % | first-ball cross [12, 18) (kill + tool) % |
+  |---|---|---|---|---|---|---|
+  | board 0 (`.cache/a107/b0`) | 325026de / f047a336 / 654b1e99 / 1d4da65f (unchanged) | 39.5 | 54.5 | 47.7 | 58.5 | 2.7 |
+  | board 1 keep 0, share 1 (A-107 arm, 14bb3d7) | 65c07d02 / 48c98342 / 1d846a4b / 049e10db | 29.2 (−10.2) | 62.3 | 63.2 | 70.8 | 58.8 |
+  | **board 1 keep 0, share 0.42** | 0970ca60 / 059f9ce7 / 95b9d20f / dc087f9a | **39.3 (−0.2 [−0.9, 0.5])** | 53.8 (−0.7 [−1.5, 0.1]) | 52.0 (+4.3 [3.0, 5.7]) | 65.6 (+7.1 [5.9, 8.3]) | **7.0** (n 1384) |
+
+  - **The dig gap is closed** (−10.2 → −0.2, CI across 0), and the short cross drops from 58.8 % to 7.0 %, inside A-104's +10-point line.
+  - **But the block changed shape:** phase 0 plans 0 / 1 / 2+ blockers = 536 / 4453 / **10** (board 0: 3 / 4297 / 563; share 1: 14 / 2128 /
+    2206). At contact 0 / 1 / 2+ up = 410 / 3194 / 4. A second blocker's discounted gain (0.42 × the lanes left) almost never beats a dig,
+    so board 1 now goes up with one blocker. Block touch 17.9 %. Side-out is **+7.1** over board 0 (first-ball +4.3) with kill about the
+    same, so the opponents' rallies end differently, not in more kills. I haven't traced why. The gate (A-101's dig CI above 0) isn't
+    met yet either: −0.2 is a tie, not a gain.
+  - tools/block_share on these logs: share **42.6 %** (2191 / 5146), so 0.42 holds at the operating point (< 0.03 move). The 1 vs 2+
+    kill split has only 30 double-block attacks, too few to read.
+  - Not a gate run: A-113's order is the seam `dg` slice next, then the gate on the full tree. The single-blocker shift and the side-out
+    rise go into that report. If you'd rather look at them before `dg`, say so in ANSWERS.
+- **Checks:** `lune run tools/check_all` on the code tree (pre-rebase 5162d87): **PASS all 5** (240 s, 274918a3afb9, 1955 passed); after the rebase onto T-123 (da156a0): **PASS all 5** (421 s, fingerprint ee8f5b730f2c, **1986 passed** = the plain
+  count). Board 0 hashes unchanged (the suite's default-hash rows pass; TeamIntent only runs with `Bot.IntentBoard` 1).
+- **Studio:** none (bot planner, offline; behind a default-off flag).
+- **Next (this claim):** A-104 seam `dg`, then the A-101 + A-104 gate (with A-113's 2+ blocker kill-cell table).

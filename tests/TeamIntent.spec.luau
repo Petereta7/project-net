@@ -1,7 +1,8 @@
 --!strict
 -- TeamIntent (T-097 part 1): the team's intent board. The ordered auction, the reach gate, no double claims, yields,
 -- CallDelay on plan changes only (never 2x for a conflict), hysteresis, locking at the hitter's commit, re-auction on a
--- new trajectory, humans as fixed claims, the cross-team guard, and 1000 random boards that settle.
+-- new trajectory, humans as fixed claims, the cross-team guard, and 1000 random boards that settle. A-103 (b): a block
+-- claim takes Bot.BlockStopShare of a cell, the rest stays open for one digger behind it (share 1 = slice 2b's claims).
 
 local Tune = require("../src/shared/Tune")
 local TeamIntent = require("../src/shared/TeamIntent")
@@ -98,14 +99,15 @@ return function(test)
 				table.insert(ms, bot(2, 0.25, { { key = "block:b", kind = "block", area = { shadowB } } }))
 				return TeamIntent.pass(b, "A", ms, 0, always)
 			end
-			local c = play(LINE, CROSS)
+			-- Share 1: a block takes its whole lane (the part 1 / slice 2b claims; A-103 (b)'s rows below).
+			local c = Tune.withOverrides({ ["Bot.BlockStopShare"] = 1 }, play, LINE, CROSS)
 			expect.equal(cellOf(c[1]), "line")
 			expect.equal(cellOf(c[2]), "cross")
 			expect.equal(cellOf(c[3]), "cut", "the earliest defender takes the biggest open lane")
 			expect.equal(cellOf(c[4]), "deep")
 			expect.equal(cellOf(c[5]), "tip")
 			-- Same members, the block on cut + tip instead: the defenders move to line / cross / deep. Nothing is wired.
-			local d = play(CUT, TIP)
+			local d = Tune.withOverrides({ ["Bot.BlockStopShare"] = 1 }, play, CUT, TIP)
 			expect.equal(cellOf(d[3]), "line")
 			expect.equal(cellOf(d[4]), "cross")
 			expect.equal(cellOf(d[5]), "deep")
@@ -114,6 +116,80 @@ return function(test)
 					expect.truthy(i ~= CUT and i ~= TIP, `defender {id} sits on a blocked lane`)
 				end
 			end
+		end
+	)
+
+	test(
+		"A-103 (b): a lane under a block still draws a digger when its rest is the largest open; share 1 = today's claims",
+		function()
+			local function play(share: number): ({ [number]: TeamIntent.Claim }, TeamIntent.Board)
+				return Tune.withOverrides({ ["Bot.BlockStopShare"] = share }, function()
+					local b = board(scene())
+					local ms =
+						{ bot(3, 0.5, everyCell(6)), bot(4, 0.6, everyCell(6)), bot(5, 0.7, everyCell(6)) }
+					table.insert(ms, bot(1, 0.2, { { key = "block:a", kind = "block", area = { LINE } } }))
+					table.insert(ms, bot(2, 0.25, { { key = "block:b", kind = "block", area = { CROSS } } }))
+					return TeamIntent.pass(b, "A", ms, 0, always), b
+				end)
+			end
+			local share = 0.42
+			local c, b = play(share)
+			-- line / cross keep 0.25 x 0.58 = 0.145 each under the blocks; cut 0.2 is the largest open lane, then the
+			-- line's rest beats deep 0.12, then the cross's rest (ties keep the option order).
+			expect.equal(cellOf(c[1]), "line")
+			expect.equal(cellOf(c[2]), "cross")
+			expect.near(c[1].gain, 0.25 * share, 1e-9, "a block takes p x share")
+			expect.equal(cellOf(c[3]), "cut")
+			expect.equal(cellOf(c[4]), "line", "a digger behind the line block")
+			expect.near(c[4].gain, 0.25 * (1 - share), 1e-9, "the digger takes the rest")
+			expect.equal(cellOf(c[5]), "cross")
+			local cov, over =
+				Tune.withOverrides({ ["Bot.BlockStopShare"] = share }, TeamIntent.coverage, b, 0)
+			expect.near(cov, 0.25 + 0.25 + 0.2, 1e-9, "block + digger = the whole lane")
+			expect.equal(over, 0, "a block and one digger on a lane is no overlap")
+			-- The mutation: share 1 gives slice 2b's claims (nobody digs behind a block).
+			local d = play(1)
+			expect.equal(cellOf(d[3]), "cut")
+			expect.equal(cellOf(d[4]), "deep")
+			expect.equal(cellOf(d[5]), "tip")
+			expect.near(d[1].gain, 0.25, 1e-9)
+		end
+	)
+
+	test(
+		"A-103 (b): no second block on a lane, a dig ahead leaves no block share, a digger behind a block never yields",
+		function()
+			Tune.withOverrides({ ["Bot.BlockStopShare"] = 0.42 }, function()
+				-- Two blockers on one lane: the second takes nothing there and falls to its other option.
+				local b = board(scene())
+				local ms = {
+					bot(1, 0.2, { { key = "block:a", kind = "block", area = { LINE } } }),
+					bot(2, 0.3, {
+						{ key = "block:a", kind = "block", area = { LINE } },
+						{ key = "block:c", kind = "block", area = { TIP } },
+					}),
+				}
+				local c = TeamIntent.pass(b, "A", ms, 0, always)
+				expect.equal(cellOf(c[2]), "tip")
+				expect.near(c[2].gain, 0.1 * 0.42, 1e-9)
+				-- A dig ahead takes the whole lane: a block behind it gets nothing of it.
+				local b2 = board(scene())
+				local c2 = TeamIntent.pass(b2, "A", {
+					bot(3, 0.1, { { key = "cover:1", kind = "cover", area = { LINE } } }),
+					bot(1, 0.2, { { key = "block:a", kind = "block", area = { LINE } } }),
+				}, 0, always)
+				expect.equal(cellOf(c2[1]), "base")
+				-- A digger behind a block across many ticks: no yield, the claims stay.
+				local b3 = board(scene())
+				local ms3 = {
+					bot(1, 0.2, { { key = "block:a", kind = "block", area = { LINE, CROSS } } }),
+					bot(3, 0.5, { { key = "cover:1", kind = "cover", area = { LINE } } }),
+				}
+				local c3 = run(b3, ms3, 0, 1.0, always)
+				expect.equal(cellOf(c3[1]), "line+cross")
+				expect.equal(cellOf(c3[3]), "line")
+				expect.equal(#b3.yields, 0)
+			end)
 		end
 	)
 

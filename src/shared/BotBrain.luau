@@ -2500,10 +2500,12 @@ end
 --   * a grounded human covers the lanes within reach of where it stands (visible state; TeamIntent puts it first);
 --   * the order: each bot's arrival at its nearest option point; ties by a seed from the crossing time.
 -- So joining the block or staying back is decided by the marginal lane mass the shadow takes versus a dig, after the
--- claims ahead of the bot: nothing says how many go up or who. The rules cap (`maxN`): the first maxN block claims in
+-- claims ahead of the bot: nothing says how many go up or who. A-103 (b): a block claim takes only Bot.BlockStopShare
+-- of its lanes' mass (TeamIntent), so the join test runs on the discounted gain and a lane under the block keeps the
+-- rest open for a digger behind it. The rules cap (`maxN`): the first maxN block claims in
 -- the board's order go up, and a bot past them bids again without its block options. Returns the blocks (main first:
 -- the largest gain), `leftValue` per front-row bot left down (its best block's share of the lanes no other claim
--- takes, minus its own claim's gain; the audit's noTry), the board, and how many front-row bots had a block worth
+-- takes, discounted by Bot.BlockStopShare as on the board, minus its own claim's gain; the audit's noTry), the board, and how many front-row bots had a block worth
 -- >= Bot.MinBlockValue but claimed something else (stayed back).
 function BotBrain.blockBoard(
 	w: World,
@@ -2786,7 +2788,8 @@ function BotBrain.blockBoard(
 				end
 			end
 			local own = final[b.id]
-			leftValue[b.id] = math.max(0, bestV - (if own then math.max(own.gain, 0) else 0))
+			local share = math.clamp(Tune.get("Bot.BlockStopShare"), 0, 1)
+			leftValue[b.id] = math.max(0, bestV * share - (if own then math.max(own.gain, 0) else 0))
 		end
 	end
 	return picks, leftValue, board, stayBack
