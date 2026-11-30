@@ -12066,7 +12066,7 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   GetRankInGroupAsync deprecation notes), test_all PASS 1534 passed = the plain count, rojo ok). PowerShell parse check on all four .ps1 files: ok.
 - **Next for C** (CURRENT ORDER): T-120 part C, then T-119; `coord/coder/wip/c-R-112.patch` waits.
 
-### T-120 part C slice 1 — DONE @ 3e58cfc (LiveRecording pure core + `Config.Recording`; no service wiring yet, so nothing records live after this commit) (Coder C)
+### T-120 part C slice 1 — DONE @ d558018 (3e58cfc before the rebase onto the Architect's 9cf1194; LiveRecording pure core + `Config.Recording`; no service wiring yet, so nothing records live after this commit) (Coder C)
 - **What:** `src/shared/LiveRecording.luau` (pure, no `game`), the core RecorderService's live writer and `tools/live_fetch` / `live_report` will share:
   - **Keys:** store `NetMatchRecordings` v1; chunk `<yyyymmdd>/<job>/<matchN>/<chunk>`, index `<yyyymmdd>/index` (UTC). **Deviation from the spec text:**
     DataStore keys are capped at **50 characters**, and a real JobId (36 chars with hyphens) makes `20261130/<jobId>/9999/999` 52. So `<job>` is the JobId
