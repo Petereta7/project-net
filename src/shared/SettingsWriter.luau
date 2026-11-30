@@ -13,6 +13,10 @@
 -- * leave(slot): marks it left and writes a pending change now unless a write is in flight (that write's end does it).
 -- * close(): marks closing and writes every dirty slot that isn't writing, left players' pending retries included;
 --   in-flight writes finish and then write again if dirty. `inFlight()` counts running writes (left players' included) so BindToClose can wait for all of them.
+-- * R-136: find(userId) returns a left slot that is still tracked (its write is in flight, scheduled or being retried).
+--   A player who rejoins the same server before it settles takes that slot back with rejoin(slot) instead of loading:
+--   the slot already holds the newest copy, the store may still hold an older one, and two slots would race on one key.
+--   rejoin clears `left` and `failures`; a write in flight just ends normally (a change made meanwhile is scheduled).
 
 local SettingsWriter = {}
 
@@ -40,6 +44,8 @@ export type Deps = {
 
 export type Writer = {
 	slot: (userId: number) -> Slot,
+	find: (userId: number) -> Slot?,
+	rejoin: (slot: Slot) -> (),
 	changed: (slot: Slot) -> (),
 	leave: (slot: Slot) -> (),
 	close: () -> (),
@@ -126,6 +132,23 @@ function SettingsWriter.new(deps: Deps): Writer
 		}
 		known[slot] = true
 		return slot
+	end
+
+	-- R-136: a left slot for this user that still has a write pending (in flight / scheduled / retrying), else nil
+	function writer.find(userId: number): Slot?
+		for slot in known do
+			if slot.left and slot.userId == userId then
+				return slot
+			end
+		end
+		return nil
+	end
+
+	-- R-136: the player is back on this server; the slot is theirs again (a present player's rules from now on)
+	function writer.rejoin(slot: Slot)
+		slot.left = false
+		slot.failures = 0
+		known[slot] = true
 	end
 
 	-- slot.data was replaced with a changed copy

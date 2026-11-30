@@ -16,6 +16,9 @@
 --   table-tested): a save made while a write is in flight is written when that write ends (right away if the player
 --   has left or the server is closing, else after the interval); a failed write is retried after WriteInterval
 --   (LeftWriteRetries times once the player has left); BindToClose also waits for writes already in flight.
+-- * R-136: a player who rejoins this server while their left slot still has a write in flight / scheduled / retrying
+--   takes that slot back (SettingsWriter.find + rejoin) and gets its data on SettingsState with no GetAsync: the
+--   store may still hold an older copy, and a second slot would write over the newer one.
 -- * DataStores unavailable (unpublished place, Studio API access off: GetDataStore or a GetAsync fails in Studio /
 --   with a 403): logs "[NET] Settings: DataStore unavailable - session only" once and keeps the settings in memory.
 -- APIs checked on create.roblox.com (2026-11-25): GlobalDataStore:GetAsync(key, options?) / SetAsync(key, value,
@@ -188,6 +191,19 @@ local function debugLoadDelay(): number
 end
 
 local function onPlayerAdded(player: Player)
+	local kept = writer.find(player.UserId)
+	if kept then
+		writer.rejoin(kept)
+		entries[player] = {
+			slot = kept,
+			loaded = true,
+			pending = nil,
+			windowStart = 0,
+			windowCount = 0,
+		}
+		Net.SettingsState():FireClient(player, kept.data)
+		return
+	end
 	local entry: Entry = {
 		slot = writer.slot(player.UserId),
 		loaded = false,
