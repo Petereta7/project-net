@@ -347,3 +347,4 @@ R-150 + R-151 (R-150: pure HistoryStamp.velocityAt backward from t, RootReportSe
 R-150 + R-151 claim released by A (FIXED @ 24cae49) @ 2026-11-30 14:47 local
 T-123 part 1 (per-lane STATUS / CLAIMS files + archive of STATUS / CLAIMS / RUN_RESULTS / answered Qs, coder-prompt reading diet, STATUS in the code commit, CommitGuard + CoordFiles rows; offline, Studio MCP not connected) claimed by A @ 2026-11-30 14:49 local
 T-096 part 3 slice 2c claim released by B (DONE @ 6dc3c8f; 29bc9b8 / 14c6419 before the rebases) @ 2026-11-30 14:41 local
+T-096 part 3 MaxSpeed 56 (human Q-066 (c): Set.MaxSpeed 51 -> 56; re-pin every row pinning the old set feel, re-measure TempoHigh 1.3 vs 1.05 and the pin need at 56, flag-0 + flag-1 phase standard vs 325026de, new default hash, HUMAN.md line; no Studio) claimed by B @ 2026-11-30 14:59 local
