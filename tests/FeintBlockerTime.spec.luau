@@ -8,6 +8,7 @@
 -- at T + 0.15. Rows: held 0.05 s after T -> not in tops; held at T, released before the arrival -> in tops; a bot (the
 -- server's exact flag) unchanged; filters. Mutation (the flag at the arrival) -> the first two rows go red. Source rows:
 -- blockerTops reads stampedFlag(other, t, "blockHeld", ...) and no IsBlocking.
+-- R-145: the airborne flag is stamped too (rows + mutation below).
 
 local fs = require("@lune/fs")
 
@@ -73,6 +74,51 @@ local ROWS: { { name: string, tl: Timeline, want: number } } = {
 	},
 	{ name = "held throughout", tl = { on = T - 0.3, off = math.huge }, want = 1 },
 	{ name = "never held", tl = { on = math.huge, off = math.huge }, want = 0 },
+}
+
+-- R-145: the airborne flag the same way. A human's reported (stamped) airborne flag vs the server sample's, which lags
+-- each take-off / landing by AIR_LAG (<= MaxRewind). The held flag is true throughout.
+local AIR_LAG = 0.1
+
+local function serverAirAt(tl: Timeline, t: number): boolean
+	return t >= tl.on + AIR_LAG and t < tl.off + AIR_LAG
+end
+
+local function stampedAirAt(tl: Timeline, t: number): boolean
+	return HistoryStamp.stampFlag(reportedAt(tl, t), serverAirAt(tl, t), function()
+		local s = t - TOL
+		while s <= t + TOL + 1e-9 do
+			if serverAirAt(tl, s) then
+				return true
+			end
+			s += 1 / 60
+		end
+		return false
+	end)
+end
+
+-- "stamped" = the fix (stampedFlag at t); "sample" = the old read (s.airborne, the server sample at t): the mutation.
+local function airTops(tl: Timeline, read: "stamped" | "sample"): { number }
+	local air = if read == "stamped" then stampedAirAt(tl, T) else serverAirAt(tl, T)
+	return TouchMath.feintBlockerTops(
+		{ { root = ROOT, airborne = air, heldAtT = true, hitbox = 1, lean = 0 } },
+		HITTER_SIDE
+	)
+end
+
+local AIR_ROWS: { { name: string, tl: Timeline, want: number } } = {
+	{
+		name = "reported airborne at the contact, server sample still grounded (airborne at T + 0.08)",
+		tl = { on = T - 0.02, off = math.huge },
+		want = 1,
+	},
+	{
+		name = "reported landed before the contact, server sample still airborne",
+		tl = { on = T - 0.6, off = T - 0.02 },
+		want = 0,
+	},
+	{ name = "airborne throughout", tl = { on = T - 0.6, off = math.huge }, want = 1 },
+	{ name = "grounded throughout", tl = { on = math.huge, off = math.huge }, want = 0 },
 }
 
 local function blockerTopsSource(): string
@@ -152,6 +198,51 @@ return function(test)
 			HITTER_SIDE
 		)
 		expect.near(leaned[1], TouchMath.blockTopY(ROOT, 1, 1), 1e-9, "lean passed through (R-087)")
+	end)
+
+	for _, row in AIR_ROWS do
+		test(`R-145 feint tops read the stamped airborne flag at t: {row.name}`, function()
+			expect.truthy(TOL >= AIR_LAG, "the server's lag is inside the stamp tolerance")
+			local tops = airTops(row.tl, "stamped")
+			expect.equal(#tops, row.want, row.name)
+			if row.want == 1 then
+				expect.near(tops[1], TouchMath.blockTopY(ROOT, 1, 0), 1e-9, "the box top at t")
+			end
+		end)
+	end
+
+	test("R-145 mutation: the server sample's airborne turns the two edge rows red", function()
+		local red = 0
+		for i = 1, 2 do
+			if #airTops(AIR_ROWS[i].tl, "sample") ~= AIR_ROWS[i].want then
+				red += 1
+			end
+		end
+		expect.equal(red, 2, "both edge rows disagree under the sample read")
+		for i = 3, 4 do
+			expect.equal(#airTops(AIR_ROWS[i].tl, "sample"), AIR_ROWS[i].want, AIR_ROWS[i].name)
+		end
+	end)
+
+	test("R-145 bot blocker unchanged: stampedFlag returns the server's exact airborne", function()
+		-- stampedFlag's bot path returns serverAt as is
+		local function bot(air: boolean): number
+			return #TouchMath.feintBlockerTops(
+				{ { root = ROOT, airborne = air, heldAtT = true, hitbox = 1, lean = 0 } },
+				HITTER_SIDE
+			)
+		end
+		expect.equal(bot(true), 1, "bot airborne at t")
+		expect.equal(bot(false), 0, "bot grounded at t")
+	end)
+
+	test("R-145 source: blockerTops reads airborne through stampedFlag, not the raw sample", function()
+		local body = blockerTopsSource()
+		expect.truthy(
+			string.find(body, 'stampedFlag(other, t, "airborne", s.airborne)', 1, true),
+			"airborne stamped at t"
+		)
+		expect.equal(string.find(body, "airborne = s.airborne", 1, true), nil, "no raw sample airborne")
 	end)
 
 	test("R-141 source: blockerTops reads stampedFlag at t, never IsBlocking", function()

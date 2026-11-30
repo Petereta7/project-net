@@ -755,8 +755,8 @@ local function stampedFlag(
 end
 
 -- T-023: block box tops (absolute Y) of every active opposing blocker at time t: other actors whose block was held at t
--- (R-141: stampedFlag at t, the same read as historyBlockers' heldAt, never the flag at the request's arrival), whose
--- rewound sample is airborne, within Block.MaxNetDistance of the net, and on the other side from `hitterRoot`.
+-- (R-141: stampedFlag at t, the same read as historyBlockers' heldAt, never the flag at the request's arrival), airborne
+-- at t (R-145: stampedFlag too, as historyBlockers' airborneAt, not the server sample's lagging flag), within Block.MaxNetDistance of the net, and on the other side from `hitterRoot`.
 -- R-087: a leaned blocker's top is its box's highest corner (the sample's lean side at t).
 local function blockerTops(hitter: Actor, hitterRoot: CFrame, t: number): { number }
 	local candidates: { TouchMath.FeintBlocker } = {}
@@ -767,7 +767,7 @@ local function blockerTops(hitter: Actor, hitterRoot: CFrame, t: number): { numb
 				local zone = PlayerStateService:GetZoneMultipliers(other, t) -- R-037
 				table.insert(candidates, {
 					root = s.cframe,
-					airborne = s.airborne,
+					airborne = stampedFlag(other, t, "airborne", s.airborne), -- R-145: BlockResolve's airborneAt read
 					heldAtT = stampedFlag(other, t, "blockHeld", s.blockHeld),
 					hitbox = if zone then zone.hitbox else 1,
 					lean = s.lean,
