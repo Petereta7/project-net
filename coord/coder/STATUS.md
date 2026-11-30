@@ -13920,3 +13920,54 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
 - **Checks:** `lune run tools/check_all` → PASS all 5 (225 s, fingerprint 403ba7c14fe8, **1863 passed** = the plain count). rojo build ✓.
 - **Studio:** none (no behaviour change at the defaults).
 - Claim released.
+
+### T-119 — DONE @ 20dfbc7 (`check_all --host`: step 4 on the sim VM, on the exact checked tree) (Coder A)
+- **Why A:** lane A is empty. R-038 is blocked on Q-067, and Studio MCP isn't connected, so the owed Studio session can't run. T-119 is lane C
+  tooling, no Studio, outside the bot files. C's 21:36 Nov 29 claim had gone stale: its laptop WIP was lost (STATE 11:45 PM) and C has been on
+  T-097 part 2 since. I claimed it in CLAIMS (fe45eb3).
+- **How it works** (`lune run tools/check_all --host[=<vm>]`):
+  - **The tree.** The guarded files (CommitGuard's list, the same files the fingerprint hashes) go to the VM as a tar of their exact bytes,
+    laid over a detached worktree at `merge-base(HEAD, origin/main)`, a commit the VM can always fetch. The base's guarded files (not `*.md`)
+    are removed first, then `git add -A`, so local deletions, additions and unpushed commits all arrive. If a tracked guarded file was deleted
+    with plain `rm` (not staged), the tar can't carry it: the check says so and falls back.
+  - **The fingerprint.** The VM runs the new `tools/guard_fingerprint` before and after `test_all`. A pass needs both to equal the local
+    fingerprint (`CheckHost.verdict`). The local tree must also be unchanged at the end (`CheckHost.mayWritePass`, the existing rule plus the
+    remote fp). Any mismatch fails and writes no pass.
+  - **The lock.** The remote check takes the T-105 VM-wide `.sweep.lock` **shared**, so two coders' checks run side by side, each with its own
+    worktree and lease. A sweep takes it **exclusively**. A check that has to wait writes `leases/.check-wait-<id>` (its PID). A queued sweep
+    now polls (`checkWaiting || ! flock -n 9`) and lets a live waiting check go first; a dead check's flag is cleared. The check waits at most
+    60 s (`flock -s -w 60`), then exits 75 → local step 4. The wait flag is a dot file, so ctl `release` never counts it as a lease.
+    The last user out stops a sweep-started VM through the unchanged `withVm` / `stopDecision`.
+  - **Fallback to the local step 4**, and the output says why: no `.simhost`; gcloud missing / unreachable; VM not RUNNING (a check never
+    starts the VM, since a boot is slower than the local suite; see Q-068); lock busy > 60 s; output cut off before the exit line.
+    A remote test failure fails check_all and lists the failing tests (`<spec> > <test>` and load failures).
+  - **Timing.** Step 4 starts on the VM first, and steps 1–3 and 5 run locally meanwhile. If a local step fails, check_all waits for the remote
+    run, so it releases its lease, then fails.
+  - **`tests/SimVm`.** The VM lease / lifecycle half (parseSimhost, ctlScript, parseRelease, leaseLive, stopDecision, vmStatus, startVm, withVm,
+    constants) moved out of `tests/SimSweep`, which re-exports every name unchanged. That way check_all doesn't load Config / BotServe /
+    MatchRecord. SimSweep 27/27 unchanged.
+- **Rows (`tests/CheckHost.spec`, 10):**
+  - parseArgs.
+  - tarList: sorted; a deletion is refused; an unsafe name is refused.
+  - remoteScript: worktree at the base; rm → tar → add order; fingerprints around test_all; unsafe words throw.
+  - Lock: lease → flag → shared lock → 60 s timed lock → unflag → fetch; no exclusive form; cleanup drops the flag; two run ids give separate
+    worktrees / leases; the flag is a dot file in LEASE_DIR.
+  - Sweep side: exclusive, yields to a live flag, clears a dead one, before the fetch.
+  - parseRemote: ssh noise; busy; a mid-line look-alike is ignored.
+  - verdict: pass; mismatch → fail; after-mismatch → fail; no fp → fail; remote failure → 3 deduplicated names.
+  - verdict fallbacks: busy, cut off, unreachable.
+  - mayWritePass: an edit during the run → no pass, and CommitGuard.decide refuses the commit.
+  - A check never sends `instances start` / `stop` for a TERMINATED VM.
+- **Mutations:**
+  - verdict without the fingerprint compare → the verdict row FAILS.
+  - mayWritePass ignoring the remote fp → the mayWritePass row FAILS. Restored → 10/10.
+- **Live here:**
+  - `lune run tools/check_all --host` on this tree → steps 1–3 and 5 ok, then `--host fell back to the local step 4: no .simhost file`,
+    then `PASS: all 5 checks (389 s; step 4 local (fallback: ...))`, fingerprint 9b68c40a19be, **1902 passed = the plain count**.
+  - Tar round trip of the real guarded tree with Windows tar + `-T` list: 434/434 files byte-identical, 1.5 MB.
+- **Owed:** the live `--host` run (local vs remote wall time, plain count). This PC (AHMETPC) has no gcloud and no `.simhost`; the VM was set
+  up from the laptop → HUMAN.md line. Whoever has both can run it: `lune run tools/check_all --host` while the VM is up.
+  **Q-068** proposes the CLAUDE.md check-line change after that run.
+- **Checks:** stylua ✅, selene 0/0 ✅, analyze ✅, test_all PASS 1902 = plain count ✅, rojo build ✅ (`check_all --host`, fallback, 389 s).
+  Studio: none (tooling only).
+- Claim released. **Next for A:** R-038 as soon as Q-067 is answered; the owed Studio session when MCP is connected.

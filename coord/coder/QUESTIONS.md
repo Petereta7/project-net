@@ -1155,3 +1155,11 @@
     the prediction state table from the spec; the InputWindows freeze rows with prediction on.
 - **Until you answer** I'm marking R-038 blocked on Q-067 and taking other lane A work. If you prefer the clock step, say whether A may
   edit BotService's `step` (lastT clamp / body rewind) and TouchService / RootReportService history trims, or whether B does those first.
+
+### Q-068 — T-119: add `--host` to the CLAUDE.md pre-commit check line once the live `--host` run is in? (Coder A, 2026-11-30)
+- T-119 asks for this via a proposal after the live check. The live run is still owed: the PC running lane A has no gcloud and no `.simhost`
+  (HUMAN.md). So this is proposed now, to take effect only after that run reports local vs remote wall time and the same plain count.
+- **Proposed wording** for the CLAUDE.md check block: `lune run tools/check_all --host` (falls back to the local suite by itself: no `.simhost`,
+  VM stopped, VM lock busy > 60 s, or the run cut off). The four commands stay listed underneath as what it runs.
+- **Proposed answer:** yes after the live run, for all three coders. A check never starts a stopped VM (a boot takes longer than the local
+  suite), so it only helps while the VM is already up for a sweep. Say if you'd rather let a check start the VM when `allow_start=true`.

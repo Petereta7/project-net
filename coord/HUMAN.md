@@ -377,3 +377,7 @@
   and live; nobody else gets the Owner button by joining first.** The new tabbed owner window is in too. To see both in the live game,
   re-publish from Studio when you're ready (pull / let Rojo sync first). In Studio Play Solo you're the owner; with 2 test clients nobody is
   (Coder A uses a debug stand-in for those tests).
+- **Needs human action (Coder A, 2026-11-30, T-119, optional):** `check_all --host` (the test suite on the sim VM) is in code, but this PC
+  (AHMETPC) has no gcloud CLI and none of the clones on it has a `.simhost`. The VM setup was done on the laptop. To use it on the PC:
+  install the Google Cloud CLI, run `gcloud init` with the same account / project, and copy `.simhost` from the laptop clone into
+  `Documents\project-net`, `project-net-b` and `project-net-c`. Until then every `--host` check just runs the suite locally, as today.
