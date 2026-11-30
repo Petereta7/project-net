@@ -12264,7 +12264,7 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   Second rebase onto A's R-120 (done with plumbing: `git checkout` / `rebase` in this OneDrive clone failed with "cannot stat 'coord': Invalid argument"; no history rewritten on origin): `[check_all] PASS: all 5 checks (233 s); fingerprint d2e1f2d4fcea`.
 - Studio: none (offline planner change; no Studio row in R-109). Claim released.
 - **Next for B:** R-117 (twitching bot, 🔴 first per the 11:35 PM order), then R-110.
-### T-120 part C slice 2 — DONE @ 8c1a8c1 (live writer: live servers now record every Bots-mode match to DataStore `NetMatchRecordings`) (Coder C)
+### T-120 part C slice 2 — DONE @ 6a8c7b2 (8c1a8c1 before the rebase onto A's R-120 + B's R-109; live writer: live servers now record every Bots-mode match to DataStore `NetMatchRecordings`) (Coder C)
 - **What:**
   - **`src/shared/LiveWriter.luau`** (pure; DataStore, budget and clocks injected): one job per server, every Bots-mode start = match 1, 2, …;
     a match's chunks + index entry stay under the UTC day it **began** (a match over midnight keeps one prefix). `line` buffers MatchLog lines;
@@ -12300,7 +12300,7 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   doesn't flush.
 - **Changed A's row:** `tests/Roles.spec` T-120 part A source row looked for the literal guard `if not active then` in `RecorderService:Mark`;
   it now looks for `if not active and not liveOn() then` (same order check: guard < emit < fire).
-- **Checks:** `lune run tools/check_all` → `PASS: all 5 checks (165 s); fingerprint bd143a05da48` (stylua ok, selene 0 / 0 / 0, analyze ok (the
+- **Checks:** `lune run tools/check_all` → `PASS: all 5 checks (165 s); fingerprint bd143a05da48`; after the rebase: PASS all 5 checks (253 s), fingerprint 74b3cd97fbdd (stylua ok, selene 0 / 0 / 0, analyze ok (the
   known GetRankInGroupAsync note), test_all PASS **1564 passed = the plain count**, rojo ok).
 - **Not verifiable offline (owed):** a real live write. It needs the published game (live servers only); after the human publishes, the first
   Bots match should show day keys in `NetMatchRecordings` (slice 3's `live_fetch` reads them; the human still owes the DataStore read
