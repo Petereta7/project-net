@@ -313,3 +313,4 @@ T-096 part 3 slice 1 claim released by B (DONE @ 5e12058, Q-066) @ 2026-11-30 10
 T-096 part 3 slice 2a (the flag-1 invariant from slice 1: a bot's jump charge stays armed after a freeze + replan drops its task -> BotDriver disarms chargeFrom when the task that armed it is gone; row + mutation; default hashes unchanged; then jump sets in slice 2b) claimed by B @ 2026-11-30 11:00 local
 T-122 part 2 claim released by A (DONE @ 1c1cb3b) @ 2026-11-30 11:00 local
 T-122 part 2 claim released by A (DONE @ f5f2605) @ 2026-11-30 11:00 local
+T-097 part 2 slice 2c A-106 + R-144 done by C (DONE @ 956536e; R-144 FIXED); the T-097 claim stays with C for the real-spike re-auction / A-103 (b) / A-104 seam / the gate @ 2026-11-30 11:23 local

@@ -13732,3 +13732,54 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   narrow form). Drag to each edge. Esc while typing in the search box (stays open) and outside it (closes). One People toggle →
   Sent then Done. One Bots click → Done + highlight. T-118 / T-120 Studio rows unchanged. Added to HUMAN.md.
 - Claim released.
+
+### T-097 part 2 slice 2c (A-106) + R-144 — DONE @ 956536e / R-144 FIXED @ 956536e (1a0d040 before the rebase onto the Architect's 5fc1590 and B / A's T-096 / T-122 commits) (the take-off commit's own live read + lock; a bot that loses its claim goes back to its planner task; behind `Bot.IntentBoard`, default 0 bit-identical) (Coder C)
+- **Note on order:** A-106 (8:20 AM) was in before my Q-065 addendum (9:53) but I hadn't seen it. A-106's arm beats every arm in the addendum,
+  so **the `Bot.IntentKeep` proposal is withdrawn**. Q-065 is answered by A-106.
+- **Built (A-106 decision 1–3):**
+  - The set read and the intent ticks stay frozen, as built (`frozenRead`, called only by `readSpots` now).
+  - New `takeoffRead` in `commitDefence`'s board path reads once from the defenders where they stand at the take-off (`defs` as built, the
+    real visible attack, `readNoise` as before). It uses a new read id on the kept board (`beginAttack` clears it), and `TeamIntent.lock`
+    runs right after. Another hitter at the take-off is the same: it just reads now.
+  - **R-144:** `IntentMemo.base` holds each read member's planner task at the last plan point (`readSpots`, before the picks overwrite it;
+    cleared on a new set). In `intentTick`, and in `commitDefence`'s board path, a bot with no pick whose current task is an intent run gets
+    `baseTaskAt(base.goal, side, now)`. A bot on a non-intent task keeps it. The commit's board path had the same gap, so `BotDriver.commitTeam`
+    now hands `w.prev` (each body's task) to the commit world, only with `Bot.IntentBoard` 1. **B: that is the only new line in your files.**
+- **Rows (tests/IntentTick, 9 now):**
+  - The take-off commit after the defenders moved: its odds differ from the frozen set read (teeth) and equal a commit with no kept board on
+    the same world (the live read). Read id +1, locked, no tick changes anything after. A tick before the take-off keeps the frozen read.
+  - Another hitter at the take-off: new id, the take-off's defenders, = the live read.
+  - R-144 tick: a claimed bot carried out of reach loses its claim and gets its set-time planner goal back (goalAt = now + 3), not an intent
+    spot. A no-pick bot on a non-intent task keeps it. R-144 commit: the same at the take-off.
+  - Mutations: take-off reuses the frozen read → both A-106 rows red; `lostClaimTask` returns nil → both R-144 rows red; no commit restore →
+    the commit row red.
+- **Phase standard** (`--matches 60 --seed0 8500 --length set --phases 4 --workers 14`, local, on 1a0d040's tree; the counts come from
+  temporary prints, removed before the commit; `--against` slice 2c's board 0):
+  - **Board 0: 325026de / f047a336 / 654b1e99 / 1d4da65f**, bit-identical. 0 invariants, 0 rejected.
+  - **Board 1, this arm: 647614e9 / 01626a84 / 82cac28d / a589e8d0**; 0 invariants, 0 rejected in all 4 phases.
+
+    | metric (MEAN) | board 0 | slice 2b (2445b29) | slice 2c (8a13975) | A-106 before R-144 | **A-106 + R-144 (this commit)** |
+    |---|---|---|---|---|---|
+    | dig % (diff vs board 0, 95 % CI) | 39.5 | 28.3 (−11.1 [−12.1, −10.2]) | 16.7 | 28.6 (−10.9 [−11.7, −10.1]) | **30.0 (−9.5 [−10.4, −8.6])** |
+    | kill % | 54.5 | 63.4 | 76.7 | 63.0 | 61.5 |
+    | first-ball side-out % | 47.7 | 65.5 | 80.5 | 65.4 | 62.7 |
+    | side-out % | 58.5 | 72.8 | — | 72.9 | 70.7 |
+    | pass quality | 0.838 | 0.838 | 0.838 | 0.837 | 0.838 |
+    | reachable misses (T-094, sum of 4 phases) | 672 | — | — | 390 | 371 |
+    | first-ball cross [12, 18) (kill + tool) % (A-104, tools/line_defence) | 2.7 (n 1143) | ~58 (A-104) | — | 58.5 (n 1779) | 58.8 (n 1855) |
+    | claims per take-off commit (of members) | — | — | — | 2.54 of 4.50 | 2.55 of 4.50 |
+    | stale intent tasks (R-144: no pick + intent run, distinct set × bot) | — | — | — | 3,794 / phase (0.83 per commit) | 3,668 / phase restored |
+
+  - **Reading:** the take-off read from the defenders where they stand is what slice 2c was missing. With it, the frozen set read plus the
+    ticks are as good as 2b's fresh read per call (28.6 vs 28.3), and R-144 adds another +1.4. This is the best board-1 arm so far, so I
+    didn't need a no-tick arm (A-106's condition was "if still below 2b"). Board 1 also misses fewer reachable balls than board 0.
+  - **The gap left (−9.5) is still the short first-ball cross:** [12, 18) at 58.8 % vs board 0's 2.7, about 1,100 kills per 4 phases.
+    R-144 doesn't touch it. A-104's gate condition (≤ board 0 + 10) **fails**. As A-104 says, I'll report the cause before fixing it, in
+    the slices after the re-auction (read cell p50 14.9 studs from the landing on board 1; board 0's nearest defender is at 9.8 vs 13.0).
+    `Bot.IntentBoard` stays **0**.
+- **Checks:** `tools/check_all` PASS all 5 on 1a0d040 (329 s, fingerprint 62460451764a, **1823 passed** = the plain count). After the
+  rebase onto 5fc1590 (956536e): PASS all 5 (350 s, fingerprint 0471d3946d24, **1876 passed** = the plain count). The sweeps ran on 1a0d040; B's T-096 slice is flag 0, so I did not re-sweep.
+- **Owed:** nothing in Studio (default off).
+- **Next for C:** per A-106: the real-spike re-auction (A-103 a, same rule: a fresh read on the real trajectory from the defenders now,
+  locked) → A-103 (b) BlockStopShare → A-104 seam (`dg`) → the gate, with the cross [12, 18) cause report. R-149 (C) is also queued for me.
+  The T-097 claim stays with C.
