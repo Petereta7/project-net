@@ -2,6 +2,79 @@
 
 > Owner: **Architect**. Coder: fix OPEN items (blocker → major → minor) and report `R-### FIXED @ <sha>` in `coord/coder/STATUS.md`.
 
+### R-118 — major (T-121 @ 435782e, scheduled run 12:10 AM PST Nov 30; class D exit paths / K races) — the launcher can push a WIP commit straight to `main`, and a conflicted pull leaves the clone mid-rebase while the script reports "pushed"
+- **Lane C, next:** right after the T-120 part C slice you're in (the human uses T-121 when he leaves today). Fold R-119 into the same commit.
+- **Problem 1 (WIP to main), `tools/lane-host.ps1` Set-LaneHost → Push-LaneMain:** Move-LaneAway's failure path ("Could not push $branch … Not
+  resetting main") leaves the clone **checked out on `wip/<lane>-<me>`** with the unchecked WIP commit. The next launcher start on that computer:
+  `git pull --rebase --autostash` fails (no upstream; ignored) → `Set-LaneHost` commits `coord/hosts/<lane>` **on the wip branch** →
+  `Push-LaneMain` runs `git pull --rebase origin main` (rebases WIP + host commit onto main) and `git push origin HEAD:main` → fast-forward → the
+  "wip: Coder X moved …" commit (never through check_all) is on `main`. The trigger is ordinary: the laptop lid closes / Wi-Fi drops during the
+  hand-over push. Same hole, smaller: any unpushed local commit on `main` in the launcher's clone goes out with the host commit.
+  **And the other branch of the same path:** Set-LaneHost decides with `lane_host local`, which reads the **working-tree** file. On that stale
+  wip branch it usually still names this computer → "SAME" → nothing is written, so the computer that took the lane is never told and **both
+  run the lane at once**. (Also any launcher whose first `git pull` failed.)
+- **Problem 2 (silent conflict), Push-LaneMain:** the exit code of `git pull --rebase` is ignored. On a conflict (CLAIMS.md is appended by three
+  coders, so Move-LaneAway's claim line can hit one; two launchers writing `coord/hosts/<lane>` at once), the clone stops mid-rebase with HEAD =
+  origin/main, and `git push origin HEAD:main` answers "Everything up-to-date" with **exit 0** → `$true`. The script prints "pushed" / exits 0,
+  the line never reached origin (the other computer never sees the move), and the next start finds a half-done rebase.
+- **Fix:**
+  0. **Decide from origin:** Set-LaneHost uses `origin/main:coord/hosts/<lane>` after `git fetch` (the `check` command's source), never the
+     working-tree file; a failed fetch = stop with a message (don't guess).
+  1. **Precondition before any write to main (Set-LaneHost and the claim step):** current branch must be `main` and `git rev-list
+     origin/main..HEAD` must be empty after `git fetch`. If the clone is on `wip/*` (or main has unpushed commits): push that branch first (same
+     3 tries; for main's unpushed commits, the branch picker's next free `wip/<lane>-<me>-<stamp>`), and only after that push succeeds `checkout
+     main` + `reset --hard origin/main`. If that push fails: print it in red, write nothing to main, and stop the launcher (don't start the loop
+     on top of it).
+  2. **Push-LaneMain for generated one-line commits:** check `$LASTEXITCODE` of the pull; on failure `git rebase --abort`, `git reset --hard
+     origin/main` (safe: step 1 guarantees nothing else is local), re-write the line (host file / claim append) through a script block the caller
+     passes in, commit, retry. Count success only when, after the push, `git fetch` + `git rev-list origin/main..HEAD` is 0 **and**
+     `git show origin/main:<path>` contains the line.
+  3. **Rows (LaneHost.luau, pure):** a `preflight(branch, ahead, dirty)` decision table → `ok` / `push_wip_first` / `stop` (main + 0 ahead + clean
+     = ok; wip/* = push_wip_first; main + ahead > 0 = push_wip_first; detached / mid-rebase = stop), and a `pushVerified(aheadAfter, lineOnOrigin)`
+     row (0 + true only). **Sandbox (your %TEMP% bare-remote rig):** (a) make the WIP push fail (remote URL pointed at a missing path), then run
+     the launcher: main on the bare remote must not change and the launcher stops; (b) append a conflicting CLAIMS line on the remote between the
+     loop's pull and push: the claim line still lands, the clone ends on clean main. Mutations: drop the branch check → (a) fails; ignore the pull
+     exit code → (b) fails.
+- **Pass:** rows + both sandbox runs in STATUS; check_all PASS.
+
+### R-119 — minor (T-121 @ 435782e, scheduled run 12:10 AM PST Nov 30; class I untrusted input / CLAUDE.md "never commit secrets") — the move's `git add -A` would push any untracked secret file to a public branch
+- **Problem:** Move-LaneAway commits **everything untracked and not ignored** to `wip/<lane>-<me>` and pushes it. The repo is public
+  (.gitignore says so) and `.gitignore` has no `.env` / key patterns, while `.claude/settings.json` already denies `Read(./.env)` and
+  `Read(./**/*.ROBLOSECURITY*)`, i.e. such files are expected to exist in a clone. T-120 part C's `live_fetch` reads `ROBLOX_API_KEY` from the
+  environment, so a local `.env` holding it is a natural next step for the human.
+- **Fix (with R-118):** add to `.gitignore`: `.env`, `.env.*`, `*.ROBLOSECURITY*`, `*.pem`, `*.key`, `*api*key*`, `secrets/`. In Move-LaneAway, after
+  `git add -A`, run `git diff --cached --name-only` through a pure `LaneHost.secretPaths(list)` (same patterns, case-insensitive) and `git reset
+  -q -- <path>` each hit, printing "not moved (looks like a secret): <path>". Row: the pattern table (10 names: 5 hits incl. `config/.ENV.local`,
+  5 misses incl. `src/shared/KeyRules.luau`).
+
+### R-120 — minor (T-120 part A @ b89c90b, scheduled run 12:10 AM PST Nov 30; class C feedback / G latency) — a Bug! press at the cooldown edge is dropped by the server with no reply; the owner sees nothing
+- **Problem:** the client cooldown (`OwnerMenuModel.markReady`) and the server's (`RoleRules.markAllowed`) are both exactly
+  `Roles.MarkInterval` = 2 s, each on its own real clock. A press 2.00 s after the last one on the client can arrive 1.95 s after the last one on
+  the server (any jitter) → `[NET] rate_limited OwnerCommand mark … ` and **no reply**, so no toast; the client already set `lastMark`. The
+  same silence happens when the press lands < `CommandInterval` 0.2 s after a role switch (dropped before any log). A mark is exactly the
+  moment the owner wants saved, so a silent loss is the worst outcome. The `mark` event's `t` is the server receipt time (≈ press + one-way
+  latency); fine for the ±10 s report window, just say so in RecorderService's header.
+- **Fix:** (1) server tolerance: `RoleRules.markAllowed(last, now, interval - Config.Net.MaxRewind)` (the client keeps the full 2 s, so a
+  real double press is still caught by the client); (2) a refused mark replies `{ kind = "marked", recorded = false, reason = "rate_limited" }`
+  and `markReplyText` maps it to "Not marked — too soon after the last mark"; the CommandInterval drop answers a `mark` the same way;
+  (3) a client press during the cooldown shows that toast too (no send). Rows: markAllowed at interval − tol −1 frame / exact / +1 frame;
+  the reply table incl. the new reason; the source-order row still holds. **Lane A**, after R-114.
+
+### R-121 — minor (spot-check TouchService, scheduled run 12:10 AM PST Nov 30; class A time base / L re-entrancy) — the Stillpoint activation check misses the "taken inside a freeze" and "replay open" refusals that every TouchRequest gets
+- **Problem:** `TouchService:CheckSpikeContact` (TouchService.luau ~1368, used by TechniqueService.onRequest) checks only
+  `GameClock.isFrozen()`. `onTouchRequest` also refuses `GameClock.insideFreeze(request.clientTime)` (T-067) and `in_replay` (T-086). A
+  Stillpoint press read on a client while the world is frozen (or 1–3 frames before its mirror unfreezes) arrives after the server unfreezes,
+  is rewound to the freeze instant, and is judged against the **pick's new spike**, which starts at that instant at the hitter's contact
+  point: a blocker in spike range of that point (across the net, 1–3 studs) passes `spikeContact` and starts a second freeze on the ball the
+  first one just hit. A player with the replay menu open can activate Stillpoint although he can't touch the ball.
+- **Fix:** in CheckSpikeContact, after `parse`: `if asPlayer and asPlayer:GetAttribute(ReplayStore.ATTRIBUTE) == true then return false,
+  "in_replay" end` and `if GameClock.isFrozen() or GameClock.insideFreeze(request.clientTime) then return false, "frozen" end` (same order as
+  onTouchRequest). Better: move the shared pre-checks (replay, frozen / insideFreeze) into one local `preReason(player, request)` both call, so
+  they can't drift again. TechniqueMath already maps `frozen`; add `in_replay` to its reason list + the client's result text.
+- **Rows:** a TechniqueService / TouchService source-order row (CheckSpikeContact calls the same pre-check as onTouchRequest); a FreezeClock
+  table at clientTime = freeze instant −3…+3 frames (60 fps; Epsilon) → frozen only at the instant; one mutation (drop insideFreeze → red).
+  **Lane C** (server touch rules), with minors; Stillpoint is in scope.
+
 ### R-117 — major (human, live game 'test spike', ~10:00 PM PST Nov 29; class E live-only) — a bot twitched in place and wouldn't move
 - **Evidence:** the human, playing with a friend on the published game: "one of the bots glitched out and just twitched in place and wouldnt
   move". No recording exists for that match (live recording is T-120). New since the last live play: T-118 (role hand-off at rally start,

@@ -1,15 +1,16 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 96800ed (scheduled run 10:07 PM PST Nov 29; live check-ins don't always update this line, so check the newest note too)
+- **Last reviewed commit:** 0ed74c3 (scheduled run 12:10 AM PST Nov 30; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-122
-- **Next review ID:** R-118
+- **Next review ID:** R-122
 - **Next answer ID:** A-099
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 12:10 AM PST Nov 30 scheduled run: reviewed 96800ed..0ed74c3 (code: A's T-120 part A b89c90b, C's T-121 435782e). **T-120 part A ACCEPTED IN CODE** (A–L clean except R-120; Studio row owed). **T-121 DONE IN CODE, not accepted (the 12:12 AM live check-in's acceptance, b0abf2d, is withdrawn in TASKS):** **R-118 major** — Move-LaneAway's failed WIP push leaves the clone on `wip/*`; the next launcher's Set-LaneHost reads the *working-tree* host file (`lane_host local`) → either SAME (no write → both computers run the lane) or OTHER (host commit on the wip branch, Push-LaneMain rebases + pushes HEAD:main → WIP on main); Push-LaneMain ignores the pull's exit code, and a conflicted rebase's `push HEAD:main` is "up-to-date" exit 0. **R-119 minor** secrets in `git add -A` (.gitignore has no .env). The commit guard is a Claude Code PreToolUse hook, not a git hook, so the scripts' own commits aren't blocked (checked). Spot-check **TouchService** (A–L) → **R-121 minor**: CheckSpikeContact (Stillpoint activation) lacks onTouchRequest's insideFreeze(clientTime) + in_replay pre-checks. Rest clean: every touch judged at rewound t; now() only for rewind clamp / logs / coverage; history cleared on leave / bot removal. HUMAN.md: T-121 landed → restart the PC windows; caution until R-118. Next spot-check: ServeService.
 - 12:12 AM Nov 30: **T-121 ACCEPTED IN CODE** (435782e) and **T-120 part A ACCEPTED IN CODE** (b89c90b); A + C pushing from the PC (computer name AHMETPC). Human told: restart the 3 PC windows once (new loop); first laptop run needs stash + pull (HUMAN.md); A's Claude Code on the PC lacks the Studio MCP (HUMAN.md). In flight: A R-114, B R-109, C T-120 part C (12:05).
 - 12:00 AM Nov 30: human asked if bot communication / heat-map learning / tempos were dropped — no: T-097 part 2, T-099 part 3, T-096 part 3 still queued (lane B). **T-097 part 2 moved to C** after T-120 part C (C owns call / readDefence / commitDefence / assignBlock for that part). Audit of open tasks: nothing missing; parked by the human: animations (T-046, T-059, T-078, T-115), abilities other than Stillpoint.
 - 11:45 PM: laptop closed for the night; laptop WIP (A R-114, B R-109 since 9:39, C T-119) unreachable. All three start fresh on the PC (TASKS MOVE line). When the laptop reopens: close its coder windows first (HUMAN.md).

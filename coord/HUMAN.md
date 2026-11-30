@@ -330,3 +330,8 @@
   connected to it (it was set up on the laptop only). Connect it the same way you did on the laptop: in Studio, **Assistant → Manage MCP
   Servers**, and use its option / instructions for **Claude Code** (it adds a Studio entry to Claude Code on this PC). Then restart Coder A.
 
+
+- [ ] (T-121 / Architect, 12:10 AM PST Nov 30) **T-121 has landed, so the PC ↔ laptop switch works** (Coder C's how-to above). Restart the three
+  PC windows once so they run the new loop. One caution until Coder C lands the R-118 fix (it's next for C): if a window ever prints **"Could not
+  push wip/…"**, don't start that lane's launcher again on that computer; tell me in chat and I'll have the coder sort it out (otherwise its
+  unfinished work could land on main, or both computers could run the same lane). Before opening the laptop, still close its old coder windows first.
