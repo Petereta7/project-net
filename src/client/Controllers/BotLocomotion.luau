@@ -237,11 +237,19 @@ local function render()
 	end
 end
 
-local function step(dt: number)
+local lastStepNow: number? = nil -- R-138: localNow of the last stepped frame
+
+local function step(frameDt: number)
 	render() -- T-091: again here (idempotent within a frame) for frames without a PreRender (a client not drawing)
-	if GameClock.isFrozen() then
-		return -- FreezeController paused the tracks; positions don't move, so the observed velocity is kept as is
+	-- T-067: FreezeController paused the tracks; positions don't move, so the observed velocity is kept as is.
+	-- R-138: the same while localNow (the interpolation clock) is still stopped after the freeze ends (one one-way
+	-- latency): the drawn roots don't move then either, and the velocity is observed over localNow's own dt.
+	local now = GameClock.localNow()
+	local dt = PoseMath.animTick(GameClock.isFrozen(), now, lastStepNow, frameDt)
+	if dt == nil then
+		return
 	end
+	lastStepNow = now
 	local bots = Workspace:FindFirstChild("NetBots")
 	local seen: { [Model]: boolean } = {}
 	if bots then

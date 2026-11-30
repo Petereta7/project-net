@@ -1314,14 +1314,20 @@ local function playTouch(
 end
 
 -- AnimSource:live-begin (the live world: which rigs exist, the local player's own hooks)
-local function step(dt: number)
-	if GameClock.isFrozen() then
+local lastAnimNow: number? = nil -- R-138: localNow of the last animated frame
+
+local function step(frameDt: number)
+	-- R-138: one time base. After a freeze, isFrozen() is false at the server's untilT while localNow() stays stopped
+	-- for one one-way latency; hold every body until the clock moves, and animate on localNow's own dt.
+	local now = GameClock.localNow()
+	local dt = PoseMath.animTick(GameClock.isFrozen(), now, lastAnimNow, frameDt)
+	if dt == nil then
 		for _, st in states do
 			holdJoints(st)
 		end
 		return
 	end
-	local now = GameClock.localNow()
+	lastAnimNow = now
 	local ballPos = BallRenderer:GetBallPosition()
 	-- R-116: AnimStateBook keeps a character's one state while the character exists, dead or alive (a dead player's
 	-- state is kept, not stepped, until Player.Character moves to the respawned model); gone states are dropped once.

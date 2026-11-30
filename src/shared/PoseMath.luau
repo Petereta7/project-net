@@ -1688,4 +1688,22 @@ function PoseMath.transformBase(
 	return "identity", CFrame.identity, nil -- the Animator isn't writing this joint: forget its stale value
 end
 
+-- R-138: one time base for the procedural animation. The client's GameClock.isFrozen() turns false at the freeze's
+-- server untilT, but GameClock.localNow() (the animation clock) stays stopped for one one-way latency longer (it
+-- stopped when the freeze attribute arrived). Returns nil = hold every joint this frame (frozen, or the clock has not
+-- moved since the last animated frame), else the animation dt = now - lastNow (frameDt on the very first frame), so
+-- every layer (one-shots, holds, shuffle, breath, look-at, flight) advances on the same clock.
+function PoseMath.animTick(frozen: boolean, now: number, lastNow: number?, frameDt: number): number?
+	if frozen then
+		return nil
+	end
+	if lastNow == nil then
+		return frameDt
+	end
+	if now <= lastNow then
+		return nil
+	end
+	return now - lastNow
+end
+
 return PoseMath
