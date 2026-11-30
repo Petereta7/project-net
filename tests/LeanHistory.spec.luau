@@ -261,9 +261,14 @@ return function(test)
 			"historyBlockers: Blocker.leanAt from the rewound sample"
 		)
 		expect.truthy(
-			string.find(ts, "TouchMath%.blockTopY%(s%.cframe, if zone then zone%.hitbox else 1, s%.lean%)")
-				~= nil,
-			"blockerTops: the leaned top"
+			string.find(ts, "lean = s%.lean,") ~= nil
+				and string.find(ts, "return TouchMath%.feintBlockerTops%(candidates,") ~= nil,
+			"blockerTops: the leaned top (R-141: the sample's lean through TouchMath.feintBlockerTops)"
+		)
+		local tm = string.gsub(fs.readFile("src/shared/TouchMath.luau"), string.char(13), "")
+		expect.truthy(
+			string.find(tm, "table%.insert%(tops, TouchMath%.blockTopY%(root, c%.hitbox, c%.lean%)%)") ~= nil,
+			"feintBlockerTops: the leaned top"
 		)
 		local br = string.gsub(fs.readFile("src/shared/BlockResolve.luau"), string.char(13), "")
 		expect.truthy(

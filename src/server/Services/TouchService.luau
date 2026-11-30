@@ -60,9 +60,10 @@
 -- (aim x lerp(MinSpeed, MaxSpeed, charge) x power) or TouchMath.buildFeint (placement, no power), log
 -- "[NET] Spike|Feint by <name> ...", BallService:SetTrajectory(traj, kind, userId).
 --
--- T-023 Feint: TouchMath.buildFeint gets the block box tops of every active opposing blocker (blockerTops: other players
--- with the IsBlocking flag whose rewound sample at t is airborne, in net range and on the other side of the net from the
--- hitter), so the feint clears their hands by Feint.BlockerClearance.
+-- T-023 Feint: TouchMath.buildFeint gets the block box tops of every active opposing blocker (blockerTops: other actors
+-- whose block was held at t (R-141: the stamped flag at t, not IsBlocking at arrival) and whose rewound sample at t is
+-- airborne, in net range and on the other side of the net from the hitter), so the feint clears their hands by
+-- Feint.BlockerClearance.
 --
 -- T-089 (A-049) server-resolved block: an accepted Spike / Feint (not a jump serve) starts a path whose first
 -- now - t seconds are already in the past, before any blocker could see it. BlockResolve walks that part [t, now]
@@ -712,28 +713,6 @@ local function set(player: Actor, request: Request, t: number): string
 	return "ok"
 end
 
--- T-023: block box tops (absolute Y) of every active opposing blocker at time t: other players reporting the block held
--- whose rewound sample is airborne, within Block.MaxNetDistance of the net, and on the other side from `hitterRoot`.
--- R-087: a leaned blocker's top is its box's highest corner (the sample's lean side at t).
-local function blockerTops(hitter: Actor, hitterRoot: CFrame, t: number): { number }
-	local tops = {}
-	local hitterSide = TouchMath.blockerSide(hitterRoot)
-	for other in history do
-		if other ~= hitter and PlayerStateService:IsBlocking(other) then
-			local s = sampleAt(other, t)
-			if
-				s
-				and TouchMath.blockActive(true, s.airborne, s.cframe.Position)
-				and TouchMath.blockerSide(s.cframe) ~= hitterSide
-			then
-				local zone = PlayerStateService:GetZoneMultipliers(other, t) -- R-037
-				table.insert(tops, TouchMath.blockTopY(s.cframe, if zone then zone.hitbox else 1, s.lean))
-			end
-		end
-	end
-	return tops
-end
-
 -- R-073: was the server's own flag (`field`) of `player` true at any history sample within [lo, hi]?
 local function serverFlagWithin(
 	player: Actor,
@@ -769,6 +748,30 @@ local function stampedFlag(
 	return HistoryStamp.stampFlag(if field == "blockHeld" then blockHeld else airborne, serverAt, function()
 		return serverFlagWithin(player, t - tol, t + tol, field)
 	end)
+end
+
+-- T-023: block box tops (absolute Y) of every active opposing blocker at time t: other actors whose block was held at t
+-- (R-141: stampedFlag at t, the same read as historyBlockers' heldAt, never the flag at the request's arrival), whose
+-- rewound sample is airborne, within Block.MaxNetDistance of the net, and on the other side from `hitterRoot`.
+-- R-087: a leaned blocker's top is its box's highest corner (the sample's lean side at t).
+local function blockerTops(hitter: Actor, hitterRoot: CFrame, t: number): { number }
+	local candidates: { TouchMath.FeintBlocker } = {}
+	for other in history do
+		if other ~= hitter then
+			local s = sampleAt(other, t)
+			if s then
+				local zone = PlayerStateService:GetZoneMultipliers(other, t) -- R-037
+				table.insert(candidates, {
+					root = s.cframe,
+					airborne = s.airborne,
+					heldAtT = stampedFlag(other, t, "blockHeld", s.blockHeld),
+					hitbox = if zone then zone.hitbox else 1,
+					lean = s.lean,
+				})
+			end
+		end
+	end
+	return TouchMath.feintBlockerTops(candidates, TouchMath.blockerSide(hitterRoot))
 end
 
 -- T-089 (A-049): the opposing blockers of a spike by `hitter` (`hitterSide` = its court's X sign) as BlockResolve

@@ -528,6 +528,33 @@ function TouchMath.blockActive(held: boolean, isAirborne: boolean, rootPos: Vect
 	return held and isAirborne and TouchMath.blockInNetRange(rootPos)
 end
 
+-- T-023 / R-141: one candidate for the feint's blocker clearance, every field read at the contact time t (the rewound
+-- root, airborne, the block-held flag stamped at t, the Zone hitbox multiplier, the lean side). nil root = no sample.
+export type FeintBlocker = {
+	root: CFrame?,
+	airborne: boolean,
+	heldAtT: boolean,
+	hitbox: number,
+	lean: number,
+}
+
+-- T-023 / R-141: block box tops (absolute Y) of the candidates whose block is active at t (held at t, airborne, in net
+-- range) and who stand on the other side from `hitterSide`. Nothing here reads a flag at the request's arrival.
+function TouchMath.feintBlockerTops(candidates: { FeintBlocker }, hitterSide: number): { number }
+	local tops = {}
+	for _, c in candidates do
+		local root = c.root
+		if
+			root
+			and TouchMath.blockActive(c.heldAtT, c.airborne, root.Position)
+			and TouchMath.blockerSide(root) ~= hitterSide
+		then
+			table.insert(tops, TouchMath.blockTopY(root, c.hitbox, c.lean))
+		end
+	end
+	return tops
+end
+
 -- T-023: the X sign of the blocker's own court (-1 = side A, +1 = side B) for a root CFrame. A root exactly on the net
 -- plane belongs to the side its facing points away from.
 function TouchMath.blockerSide(root: CFrame): number
