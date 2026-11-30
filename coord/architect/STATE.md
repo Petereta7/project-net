@@ -3,13 +3,14 @@
 - **Last reviewed commit:** ac5b622 (check-in 8:17 PM PST Nov 29; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
-- **Next task ID:** T-119
+- **Next task ID:** T-120
 - **Next review ID:** R-114
 - **Next answer ID:** A-097
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 9:02 PM: human asked why T-118 is slow and about his cloud server. Told him: ~40–60 min per part is normal (onboarding + tests first + mutations + check_all 4.5–12 min on a shared laptop). Speed-ups: T-118 slices + no sweep; queued **T-119 `check_all --host`** (Lune suite on the sim VM) for C after T-118 part C.
 - 8:49 PM: all three on **T-118** (B 8:37, A 8:38, C 8:44 after the human relaunched C). Stashes: A "T-117 part 2 WIP", B "R-109 WIP", C "R-112 WIP" (= SettingsService, now **R-113**; R-112 stays the heat-map panel). Duplicate ID fixed.
 - 8:35 PM LIVE: human playing with friends (published as 'test spike'). Asked for an owner menu: owner picks Player / Spectator per person, dev tools + practice keys owner-only and off keybinds, keys never fire while typing (M included; friends keep only M). Restated + confirmed → **T-118, all three coders FIRST** (C OwnerGate + gating + ChatGate, B Spectator role, A menu + key removal + spectator cam). GDD §2b added. Likely cause of keys firing while typing: InputGate uses GetFocusedTextBox, which can't see the TextChatService chat bar (CoreGui) → ChatInputBarConfiguration.IsFocused.
 - 8:17 PM: **T-117 part 1 ACCEPTED** @ 3657927 (free cam while locked, harness look via CameraMath.gameplayLook / gameplayAim, unlock eases back; CI green). Part 2 (parked / autopilot) next for A, then R-111. Human asked how to invite friends + summon bots: answered (publish ProjectNET as its own private experience, collaborators; key 4 cycles Off → Dummies → Bots1 → Bots3 → Bots6; friends on side A press 4 to join, R-056).

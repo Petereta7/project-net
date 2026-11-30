@@ -4304,3 +4304,18 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
 - **Order inside T-118:** C's part goes first (rows in ~1 iteration). B and A build against the contract at once; A's Studio session runs after B
   and C land. The Architect re-runs the rows and the lint at review.
 
+### T-119 — Run the slow pre-commit check on the cloud VM (`check_all --host`) (Architect 9:02 PM PST Nov 29, after the human asked about his cloud server)
+- **Status:** OPEN — lane [C], **right after T-118 part C** (before R-113). Not human-gated: tooling only, the same VM `sim_sweep --host` uses.
+- **Why:** check_all took 4.5–12 min per commit tonight (743 s for A), with three coders, Studio and a live Roblox session on one laptop. Step 4
+  (`tools/test_all`, the whole Lune suite) is most of it, and the VM has many more cores. The VM sits idle unless a sweep runs.
+- **What:** `lune run tools/check_all --host` runs steps 1–3 and 5 locally, as now, and step 4 on the VM in .simhost: push the exact tree
+  (a temp ref or `git bundle` of HEAD + the uncommitted guarded files as a patch), run `tools/test_all` in its own worktree under the T-105
+  VM-wide lock (sweeps and checks queue fairly; a check jumps ahead of a queued sweep), and bring back the result lines. The pass file is written
+  only if the remote run tested **the same fingerprint** the local steps saw (compute it on both sides; mismatch = fail, nothing written).
+  The last user out stops a VM it started (T-105 rule). If the VM is unreachable or busy for > 60 s, fall back to the local step 4 and say so.
+- **Rows:** fingerprint mismatch writes no pass; a remote failure fails check_all with the failing test names; the fallback path; two coders'
+  checks at once give both correct results (worktrees); the guard still refuses a commit after an edit made during the remote run. Mutation:
+  skip the fingerprint compare → the mismatch row fails.
+- **Live check:** one `--host` run on the current tree; report local vs remote wall time and the plain count. Then add `--host` to the
+  CLAUDE.md check line via a QUESTIONS.md proposal (CLAUDE.md is the Coders' file; the Architect approves).
+
