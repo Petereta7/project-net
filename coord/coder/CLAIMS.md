@@ -273,3 +273,4 @@ R-132 (floater press between the toss echo and the drawn toss: tossSentKind surv
 cross-dig re-measure claim released by B (MEASURED, Q-063) @ 2026-11-30 04:22 PST
 R-131 (standing attack at run speed: running non-jumpserve takeOff releases move input at take-off, planAttack standing-branch net check; rows + seed 8510 + phase standard) claimed by B @ 2026-11-30 04:52 PST
 R-132 claim released by A (FIXED @ 0340ef1) @ 2026-11-30 04:53 local
+R-134 (CharacterController: sprint lock only with Shift down at the payload, predicted stamina for the jump cap + sprint gate, refused dive restores lastSpendAt, CharacterController:DropAll from Spectator + practice change; pure helpers + rows + mutations; lane C minor taken by A per the 4:20 AM order: Studio MCP not connected) claimed by A @ 2026-11-30 04:54 local
