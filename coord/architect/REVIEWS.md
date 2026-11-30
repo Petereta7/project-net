@@ -2,7 +2,7 @@
 
 > Owner: **Architect**. Coder: fix OPEN items (blocker → major → minor) and report `R-### FIXED @ <sha>` in `coord/coder/STATUS.md`.
 
-### R-123 — major (T-120 part C slice 2 @ 6a8c7b2, scheduled run 1:10 AM PST Nov 30; "nothing else in the game changes") — live recording has no byte cap, and it shares the experience's DataStore storage with player settings
+### R-123 — ✅ FIXED IN CODE @ cdac8bb, accepted 1:55 AM PST Nov 30 (MaxBytesPerDay 16 MB × 7 days = 112 MB ≤ 25 % of the 500 MB base allowance, uncompressed count; events-only past the cap, chunks off at 1.25×, Bug! keeps ±10 s of track; rows). — major (T-120 part C slice 2 @ 6a8c7b2, scheduled run 1:10 AM PST Nov 30; "nothing else in the game changes") — live recording has no byte cap, and it shares the experience's DataStore storage with player settings
 - **Lane C, next:** before T-120 part C slice 3. Small (Config + LiveWriter + rows).
 - **Problem:** nothing bounds how much the live writer stores. `liveStep` (RecorderService.luau:287) writes a `track` line every 10 s and
   `LiveWriter.flush` (LiveWriter.luau:127) queues every chunk, and the only limit is the 7-day sweep. I measured the size with the real
@@ -29,7 +29,7 @@
   logs once, and marks the index entry `capped = true`; (c) a mark over the cap row: ±10 s of track written; (d) day rollover: a new day's total
   starts at 0. Mutations: remove the cap check → (b) fails; count bytes after JSON escaping incorrectly → (a) or (b) fails.
 
-### R-124 — minor (T-120 part C slice 2 @ 6a8c7b2, scheduled run 1:10 AM PST Nov 30; class D exit paths) — the day index counts chunks that were dropped
+### R-124 — ✅ FIXED IN CODE @ cdac8bb, accepted 1:55 AM PST Nov 30 (index counts bytes / dropped / capped / stopped; decode rows). — minor (T-120 part C slice 2 @ 6a8c7b2, scheduled run 1:10 AM PST Nov 30; class D exit paths) — the day index counts chunks that were dropped
 - **Lane C:** fold into R-123's commit.
 - **Problem:** `LiveWriter.flush` increments `m.chunks` (LiveWriter.luau:150) before `LiveRecording.push`, and `queueIndex` writes that count.
   A chunk dropped by the `MaxPendingChunks` cap (line 154) or after `MaxWriteAttempts` (in `pump`) is still counted. The index then says
@@ -39,7 +39,7 @@
   `chunk k missing (dropped)` gaps. A missing chunk is never an error.
 - **Row:** a fake store that fails one chunk 6 times → index `chunks = 3, dropped = 1`, and the slice-3 fetch row decodes chunks 1 and 3 with one gap line.
 
-### R-122 — minor (rotating spot-check: ServeService, scheduled run 1:10 AM PST Nov 30; class A / G / D) — a foot fault judged under lag can drop the toss below the floor
+### R-122 — ✅ FIXED IN CODE @ c027f18, accepted 1:55 AM PST Nov 30 (a serve fault at / past landTime skips the drop; pure BallSim.faultDrop). — minor (rotating spot-check: ServeService, scheduled run 1:10 AM PST Nov 30; class A / G / D) — a foot fault judged under lag can drop the toss below the floor
 - **Lane A** (after R-116). It needs no Studio for the code, and the Studio row goes with A's next session.
 - **Problem (`ServeService:Fault`, ServeService.luau:168–171):** `BallSim.dropAt(traj, now())` uses the **receipt** time. TouchService judges
   the serve at the rewound `t` (≤ `Net.MaxRewind` 0.25 s earlier). `touchWindowReason` only needs `t < landTime`, and

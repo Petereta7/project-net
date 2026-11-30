@@ -10,6 +10,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 1:55 AM: **R-123 + R-124 accepted** → T-120 part C done in code; human told the live recording is ready (needs his API-key steps + ROBLOX_LIVE_UNIVERSE_ID + re-publish). R-122 accepted. A on T-117 part 2 (slice 1 autopilot pure in). C on T-097 part 2 (1:44). B on R-117.
 - 1:38 AM: R-115 accepted in code (63b3cd2); A on R-122. B (R-117) and C (R-123) still working.
 - 1:22 AM: T-120 part C slice 3 in (tools + workflow); hourly run opened **R-123 major** (no byte cap; shares DataStore storage with settings) + R-124; C on R-123. A-099 answers Q-061. R-116 accepted (A now R-115). B on R-117.
 - 1:10 AM PST Nov 30 scheduled run: reviewed 0ed74c3..cb30810. Code: C's T-120 part C slices 1 + 2 (d558018 LiveRecording, 6a8c7b2 LiveWriter +
