@@ -12,6 +12,9 @@
 --   A Spectator who still holds a slot plays it until BotService's next rally start (the hand-off): BotService drops
 --     it from team A there and calls SettleAll, which parks it. Setting a Player unparks at once; BotService gives it
 --     a slot at the next rally start.
+--   Net.OwnerCommand { kind = "mark", note? } (T-120 part A, the Bug! button): owner only, one per Roles.MarkInterval
+--     per sender (a closer one: `[NET] rate_limited OwnerCommand mark from <name>`, no reply). RecorderService:Mark
+--     writes the `mark` event; the owner gets OwnerCommand:FireClient { kind = "marked", recorded } for the toast.
 --   Exits: respawn (CharacterAdded) re-parks a parked player's new character; leaving forgets it.
 --
 -- Owner: OwnerService:IsOwner (T-118 part C; Studio: the earliest player / the SetOwner override, live: the creator).
@@ -35,6 +38,7 @@ local Tune = require(ReplicatedStorage.Shared.Tune)
 local Types = require(ReplicatedStorage.Shared.Types)
 local DebugGate = require(script.Parent.Parent.DebugGate)
 local OwnerService = require(script.Parent.OwnerService)
+local RecorderService = require(script.Parent.RecorderService)
 local RootReportService = require(script.Parent.RootReportService)
 
 local RoleService = {}
@@ -45,6 +49,7 @@ RoleService.RoleChanged = Signal.new() :: Signal.Signal<Player, RoleRules.Role>
 local parked: { [Player]: number } = {} -- parked player -> its parking index k
 local joinOrder: { Player } = {}
 local lastCommand: { [Player]: number } = {}
+local lastMark: { [Player]: number } = {} -- T-120 part A: the sender's last accepted Bug! mark (real time)
 local slotHolder: (Player) -> boolean = function(_player: Player): boolean
 	return false
 end
@@ -192,6 +197,20 @@ local function onCommand(player: Player, payload: unknown)
 		print(`[NET] bad_payload OwnerCommand from {player.Name} ({why})`)
 		return
 	end
+	if command.kind == "mark" then
+		if not RoleRules.markAllowed(lastMark[player], real, Config.Roles.MarkInterval) then
+			print(`[NET] rate_limited OwnerCommand mark from {player.Name}`)
+			return
+		end
+		lastMark[player] = real
+		local recorded = RecorderService:Mark(player.UserId, command.note)
+		print(
+			`[NET] Mark by {player.Name} (recorded {recorded}){if command.note then `: {command.note}` else ""}`
+		)
+		local reply: Types.OwnerMarkReply = { kind = "marked", recorded = recorded }
+		Net.OwnerCommand():FireClient(player, reply)
+		return
+	end
 	local target = Players:GetPlayerByUserId(command.userId)
 	if not target then
 		print(`[NET] bad_payload OwnerCommand from {player.Name} (no_player {command.userId})`)
@@ -264,6 +283,7 @@ function RoleService:Start()
 	Players.PlayerRemoving:Connect(function(player: Player)
 		parked[player] = nil
 		lastCommand[player] = nil
+		lastMark[player] = nil
 		refuseLogged[player] = nil
 		local i = table.find(joinOrder, player)
 		if i then

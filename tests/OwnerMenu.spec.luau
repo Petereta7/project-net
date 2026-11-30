@@ -3,8 +3,10 @@
 local fs = require("@lune/fs")
 local Actions = require("../src/shared/Actions")
 local CameraMath = require("../src/shared/CameraMath")
+local Config = require("../src/shared/Config")
 local OwnerMenuModel = require("../src/shared/OwnerMenuModel")
 local PracticeMath = require("../src/shared/PracticeMath")
+local RoleRules = require("../src/shared/RoleRules")
 local SettingsSchema = require("../src/shared/SettingsSchema")
 local expect = require("./expect")
 
@@ -317,6 +319,78 @@ return function(test)
 			local bad = chatLint(mutated(c[1], c[2], c[3]))
 			expect.truthy(#bad > 0, `mutation in {c[1]} not caught`)
 		end
+	end)
+
+	test("T-120 part A Bug! payload: markCommand always gives a payload the server accepts", function()
+		expect.equal(OwnerMenuModel.MARK_NOTE_MAX, RoleRules.MARK_NOTE_MAX, "client and server agree")
+		local cases: { { any } } = {
+			{ "", nil },
+			{ "   ", nil },
+			{ nil, nil },
+			{ 5, nil },
+			{ "  bot froze  ", "bot froze" },
+			{ "two\nlines", "two lines" },
+			{ "tab\tin", "tab in" },
+			{ string.rep("b", 81), string.rep("b", 80) },
+			{ string.rep("é", 90), string.rep("é", 80) },
+			{ string.rep("c", 79) .. "   x", string.rep("c", 79) },
+			{ "\xff\xfe", nil },
+		}
+		for i, case in cases do
+			local p = OwnerMenuModel.markCommand(case[1]) :: any
+			expect.equal(p.kind, "mark", `case {i}`)
+			expect.equal(p.note, case[2], `case {i}`)
+			for k in p do
+				expect.truthy(k == "kind" or k == "note", `case {i} key {k}`)
+			end
+			local cmd: any, why = RoleRules.parseCommand(p)
+			expect.equal(why, nil, `case {i}: the server accepts it`)
+			expect.equal(cmd and cmd.note, case[2], `case {i}`)
+		end
+	end)
+
+	test("T-120 part A Bug! cooldown + reply toast + wiring", function()
+		local iv = Config.Roles.MarkInterval
+		expect.equal(OwnerMenuModel.markReady(nil, 0, iv), true)
+		expect.equal(OwnerMenuModel.markReady(5, 5 + iv - 0.001, iv), false)
+		expect.equal(OwnerMenuModel.markReady(5, 5 + iv, iv), true)
+		expect.equal(
+			OwnerMenuModel.markReplyText({ kind = "marked", recorded = true }),
+			"Marked — the next report starts here"
+		)
+		expect.equal(
+			OwnerMenuModel.markReplyText({ kind = "marked", recorded = false }),
+			OwnerMenuModel.MARK_NOT_RECORDED
+		)
+		local bads: { any } = {
+			"marked",
+			{ kind = "marked" },
+			{ kind = "mark", recorded = true },
+			{ kind = "marked", recorded = 1 },
+		}
+		expect.equal(OwnerMenuModel.markReplyText(nil), nil, "nil")
+		for i, bad in bads do
+			expect.equal(OwnerMenuModel.markReplyText(bad), nil, `bad {i}`)
+		end
+		local menu = stripComments(fs.readFile("src/client/Controllers/OwnerMenuController.luau"))
+		local from = string.find(menu, "local function sendMark(", 1, true)
+		expect.truthy(from, "sendMark exists")
+		local send = string.sub(menu, from :: number)
+		send = string.sub(send, 1, string.find(send, "\nend\n", 1, true) :: number)
+		expect.truthy(string.find(send, "isOwner()", 1, true), "owner only")
+		expect.truthy(
+			string.find(send, "OwnerMenuModel.markReady(lastMark, now, Config.Roles.MarkInterval)", 1, true),
+			"cooldown"
+		)
+		expect.truthy(
+			string.find(send, "remote:FireServer(OwnerMenuModel.markCommand(text))", 1, true),
+			"the model's payload"
+		)
+		expect.truthy(
+			string.find(menu, "remote.OnClientEvent:Connect(onReply)", 1, true),
+			"the reply shows the toast"
+		)
+		expect.truthy(string.find(menu, 'button("Bug!"', 1, true), "the button")
 	end)
 
 	test("T-118 wiring: owner-only button, spectator drops gameplay presses and the controls", function()

@@ -10,6 +10,10 @@
 --   2. Bots and drills: the 5 opponent choices (Net.PracticeDummies) and the 6 drills (Net.PracticeCommand), each an
 --      explicit value; the server's current values (Workspace NetPracticeOpponents / NetPracticeMode) are highlighted.
 --   3. Tools: Tuning, Hitbox editor, Heat map, Replay: their existing panels (TuneMenuController:Toggle, ...).
+--   4. Report (T-120 part A): an optional note box (<= 80 characters) and the "Bug!" button -> OwnerCommand
+--      { kind = "mark", note? }: the server writes a `mark` event into the match recording. At most one press per
+--      Roles.MarkInterval (the server drops a closer one too). The server's { kind = "marked", recorded } reply shows
+--      the toast "Marked — the next report starts here" (or that the match isn't being recorded); the note box clears.
 -- * While the panel is open the cursor is free and the touch actions are off (InputController menu mode "Owner"). Esc
 --   (not while typing, ChatFocus) or the button closes it; it also closes when this player stops being the owner.
 --
@@ -18,6 +22,8 @@
 --   ("open") / ("close") -> open
 --   ("role", userId, role) -> sent (the People switch's handler)
 --   ("opponents", mode) / ("drill", mode) / ("tool", name) -> sent / done (the buttons' handlers)
+--   ("mark", note?) -> sent (the Bug! button's handler; false while the cooldown runs); ("state").lastToast = the last
+--   mark toast text
 -- The harness drives the menu only through this bridge while the test input lock is on (the lock banner swallows clicks).
 
 local Players = game:GetService("Players")
@@ -27,9 +33,11 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local OwnerMenuModel = require(ReplicatedStorage.Shared.OwnerMenuModel)
 local PracticeMath = require(ReplicatedStorage.Shared.PracticeMath)
 local ChatFocus = require(script.Parent.Parent.ChatFocus)
+local Toast = require(script.Parent.Parent.Toast)
 local HeatMapController = require(script.Parent.HeatMapController)
 local HitboxEditorController = require(script.Parent.HitboxEditorController)
 local InputController = require(script.Parent.InputController)
@@ -64,6 +72,9 @@ local opponentButtons: { [string]: TextButton } = {}
 local drillButtons: { [string]: TextButton } = {}
 local open = false
 local roleConnections: { [Player]: RBXScriptConnection } = {}
+local noteBox: TextBox? = nil
+local lastMark: number? = nil -- real time of the last Bug! press that was sent
+local lastToast: string? = nil
 
 local function isOwner(): boolean
 	return OwnerMenuModel.isOwner(player.UserId, Workspace:GetAttribute(OwnerMenuModel.OWNER_ATTRIBUTE))
@@ -143,6 +154,35 @@ local function sendRole(userId: unknown, role: unknown): boolean
 	end
 	remote:FireServer(payload)
 	return true
+end
+
+-- T-120 part A: the Bug! button. Sends { kind = "mark", note? } unless the cooldown runs or the remote is missing.
+local function sendMark(text: unknown): boolean
+	local now = GameClock.realNow()
+	local remote = commandRemote()
+	if
+		not remote
+		or not isOwner()
+		or not OwnerMenuModel.markReady(lastMark, now, Config.Roles.MarkInterval)
+	then
+		return false
+	end
+	lastMark = now
+	remote:FireServer(OwnerMenuModel.markCommand(text))
+	return true
+end
+
+local function onReply(reply: unknown)
+	local text = OwnerMenuModel.markReplyText(reply)
+	if not text then
+		return
+	end
+	lastToast = text
+	Toast.show(text)
+	local box = noteBox
+	if box then
+		box.Text = ""
+	end
 end
 
 local function setOpen(value: boolean)
@@ -337,6 +377,44 @@ local function build()
 		tb.TextSize = 12
 	end
 
+	header("Report", 8, p)
+	local report: Frame = make("Frame", {
+		Name = "Report",
+		Size = UDim2.new(1, 0, 0, CHOICE_HEIGHT),
+		BackgroundTransparency = 1,
+		LayoutOrder = 9,
+	}, p)
+	local box: TextBox = make("TextBox", {
+		Name = "Note",
+		Size = UDim2.new(1, -78, 1, 0),
+		BackgroundColor3 = COLOR_BUTTON,
+		BorderSizePixel = 0,
+		ClearTextOnFocus = false,
+		PlaceholderText = "What went wrong? (optional)",
+		PlaceholderColor3 = COLOR_DIM,
+		Text = "",
+		TextColor3 = COLOR_TEXT,
+		Font = Enum.Font.Gotham,
+		TextSize = 12,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+	}, report)
+	corner(box)
+	make("UIPadding", { PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 6) }, box)
+	box:GetPropertyChangedSignal("Text"):Connect(function()
+		local cut = OwnerMenuModel.markCommand(box.Text).note -- keep the box within what the server takes
+		if utf8.len(box.Text) ~= nil and (utf8.len(box.Text) :: number) > OwnerMenuModel.MARK_NOTE_MAX then
+			box.Text = cut or ""
+		end
+	end)
+	noteBox = box
+	local bug = button("Bug!", UDim2.new(0, 72, 1, 0), report, function()
+		sendMark(box.Text)
+	end)
+	bug.Name = "BugButton"
+	bug.Position = UDim2.new(1, -72, 0, 0)
+	bug.BackgroundColor3 = Color3.fromRGB(170, 50, 50)
+
 	screen.Parent = player:WaitForChild("PlayerGui")
 end
 
@@ -368,6 +446,8 @@ local function bridge()
 			return PracticeController:SetDrill(a)
 		elseif command == "tool" then
 			return useTool(a)
+		elseif command == "mark" then
+			return sendMark(a)
 		elseif command == "state" then
 			local people = {}
 			for _, row in peopleRows() do
@@ -386,10 +466,11 @@ local function bridge()
 				),
 				drill = PracticeMath.asMode(Workspace:GetAttribute(PracticeMath.MODE_ATTRIBUTE)),
 				remote = commandRemote() ~= nil,
+				lastToast = lastToast,
 			}
 		end
 		error(
-			'OwnerMenuDebug("state" | "open" | "close" | "role", userId, role | "opponents", m | "drill", m | "tool", name)'
+			'OwnerMenuDebug("state" | "open" | "close" | "role", userId, role | "opponents", m | "drill", m | "tool", name | "mark", note?)'
 		)
 	end
 	fn.Parent = folder
@@ -430,6 +511,11 @@ function OwnerMenuController:Start()
 					renderPeople()
 				end
 			end)
+			-- T-120 part A: the server's answer to a Bug! mark
+			local remote = folder:WaitForChild(OwnerMenuModel.COMMAND_REMOTE, 30)
+			if remote and remote:IsA("RemoteEvent") then
+				remote.OnClientEvent:Connect(onReply)
+			end
 		end
 	end)
 	UserInputService.InputBegan:Connect(function(input: InputObject)

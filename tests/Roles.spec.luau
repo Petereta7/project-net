@@ -42,7 +42,7 @@ return function(test)
 	end)
 
 	test("T-118: parseCommand accepts exactly { kind = 'role', userId, role }", function()
-		local c, why = RoleRules.parseCommand({ kind = "role", userId = 7, role = "Spectator" })
+		local c: any, why = RoleRules.parseCommand({ kind = "role", userId = 7, role = "Spectator" })
 		expect.equal(why, nil)
 		expect.equal(c and c.userId, 7)
 		expect.equal(c and c.role, "Spectator")
@@ -71,6 +71,111 @@ return function(test)
 			expect.equal(reason, case[2], `case {i}`)
 		end
 	end)
+
+	test("T-120 part A: parseCommand mark payload table: exactly { kind = 'mark', note? }", function()
+		local eighty = string.rep("a", 80)
+		local eightyWide = string.rep("é", 80) -- 160 bytes, 80 characters
+		local good: { { any } } = {
+			{ { kind = "mark" }, nil },
+			{ { kind = "mark", note = "" }, nil },
+			{ { kind = "mark", note = "ball went through the block" }, "ball went through the block" },
+			{ { kind = "mark", note = eighty }, eighty },
+			{ { kind = "mark", note = eightyWide }, eightyWide },
+			{ { kind = "mark", note = "bot twitch — z 3" }, "bot twitch — z 3" },
+		}
+		for i, case in good do
+			local c: any, why = RoleRules.parseCommand(case[1])
+			expect.equal(why, nil, `good {i}`)
+			expect.equal(c and c.kind, "mark", `good {i}`)
+			expect.equal(c and c.note, case[2], `good {i}`)
+		end
+		local bad: { { any } } = {
+			{ { kind = "mark", note = eighty .. "a" }, "note" },
+			{ { kind = "mark", note = eightyWide .. "é" }, "note" },
+			{ { kind = "mark", note = "\xff\xfe" }, "note" },
+			{ { kind = "mark", note = "line\nbreak" }, "note" },
+			{ { kind = "mark", note = "tab\there" }, "note" },
+			{ { kind = "mark", note = "nul\0" }, "note" },
+			{ { kind = "mark", note = 5 }, "note" },
+			{ { kind = "mark", note = { "x" } }, "note" },
+			{ { kind = "mark", note = true }, "note" },
+			{ { kind = "mark", userId = 1 }, "extra_key" },
+			{ { kind = "mark", role = "Player" }, "extra_key" },
+			{ { kind = "mark", note = "x", extra = 1 }, "extra_key" },
+			{ { kind = "mark", [1] = "x" }, "extra_key" },
+			{ { kind = "role", userId = 1, role = "Player", note = "x" }, "extra_key" },
+			{ { kind = "Mark" }, "kind" },
+			{ { kind = "marked", recorded = true }, "extra_key" },
+			{ { kind = "marked" }, "kind" },
+			{ { note = "x" }, "kind" },
+			{ setmetatable({ kind = "mark" }, {}), "metatable" },
+			{ "mark", "not_table" },
+		}
+		for i, case in bad do
+			local cmd, reason = RoleRules.parseCommand(case[1])
+			expect.equal(cmd, nil, `bad {i}`)
+			expect.equal(reason, case[2], `bad {i}`)
+		end
+		expect.equal(RoleRules.MARK_NOTE_MAX, 80)
+	end)
+
+	test("T-120 part A: markAllowed = one mark per Roles.MarkInterval, the boundary allowed", function()
+		local iv = Config.Roles.MarkInterval
+		expect.equal(iv, 2)
+		expect.equal(RoleRules.markAllowed(nil, 0, iv), true, "first mark")
+		expect.equal(RoleRules.markAllowed(10, 10, iv), false, "same instant")
+		expect.equal(RoleRules.markAllowed(10, 10 + iv - 1 / 60, iv), false, "one frame early")
+		expect.equal(RoleRules.markAllowed(10, 10 + iv, iv), true, "exactly the interval")
+		expect.equal(RoleRules.markAllowed(10, 10 + iv + 1 / 60, iv), true, "one frame late")
+		-- a press every frame for 10 s at 60 fps: the accepted ones are 2 s apart, 5 of them
+		local last: number? = nil
+		local accepted = 0
+		for f = 0, 599 do
+			local now = f / 60
+			if RoleRules.markAllowed(last, now, iv) then
+				if last then
+					expect.near(now - last, iv, 1e-9, "spacing")
+				end
+				last = now
+				accepted += 1
+			end
+		end
+		expect.equal(accepted, 5)
+	end)
+
+	test(
+		"T-120 part A source: a mark is owner-gated, parsed, rate-limited, then recorded + answered",
+		function()
+			local body = functionBody(source("src/server/Services/RoleService.luau"), "onCommand")
+			local gate = body:find("OwnerService:IsOwner(player)", 1, true)
+			local parse = body:find("RoleRules.parseCommand", 1, true)
+			local limit =
+				body:find("RoleRules.markAllowed(lastMark[player], real, Config.Roles.MarkInterval)", 1, true)
+			local mark = body:find("RecorderService:Mark(player.UserId, command.note)", 1, true)
+			local reply = body:find("Net.OwnerCommand():FireClient(player, reply)", 1, true)
+			expect.truthy(gate and parse and limit and mark and reply, "all present")
+			expect.truthy(
+				(gate :: number) < (parse :: number)
+					and (parse :: number) < (limit :: number)
+					and (limit :: number) < (mark :: number)
+					and (mark :: number) < (reply :: number),
+				"in that order"
+			)
+			local recorder = source("src/server/Services/RecorderService.luau")
+			local from = recorder:find("function RecorderService:Mark(", 1, true)
+			expect.truthy(from, "RecorderService:Mark exists")
+			local markFn = recorder:sub(from :: number)
+			markFn = markFn:sub(1, markFn:find("\nend\n", 1, true) :: number)
+			local guard = markFn:find("if not active then", 1, true)
+			local emit = markFn:find('RecorderService:Emit("mark", fields)', 1, true)
+			local fire = markFn:find("RecorderService.Marked:Fire(fields)", 1, true)
+			expect.truthy(guard and emit and fire, "guard, emit, fire")
+			expect.truthy(
+				(guard :: number) < (emit :: number) and (emit :: number) < (fire :: number),
+				"not recording -> nothing written"
+			)
+		end
+	)
 
 	test("T-118: roleOf defaults to Player; only 'Spectator' spectates", function()
 		expect.equal(RoleRules.roleOf(nil), "Player")

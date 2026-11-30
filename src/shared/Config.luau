@@ -372,6 +372,7 @@ local Config = {
 	Roles = {
 		ParkSpacing = 3, -- T-118, studs between two parked spectators along X
 		CommandInterval = 0.2, -- T-118, seconds: an OwnerCommand closer than this to the sender's last one is dropped
+		MarkInterval = 2, -- T-120 part A, seconds: one Bug! mark per sender per this long (a closer one is dropped)
 	},
 
 	-- Practice ball machine (T-013, ROADMAP Tier 1 practice mode). Side A = -X, the machine stands on side B (+X).

@@ -4,6 +4,8 @@
 --
 -- Contract (T-118): Player attribute NetRole = "Player" | "Spectator", server-set only, default "Player", kept across
 -- respawns. Net.OwnerCommand { kind = "role", userId, role } from the owner sets it.
+-- T-120 part A: Net.OwnerCommand { kind = "mark", note? } from the owner marks the moment in the match recording
+-- (the Bug! button); at most one mark per Config.Roles.MarkInterval per sender (markAllowed).
 --
 -- The role is what the owner chose. Whether the player is *spectating now* (parked beside the court, every touch /
 -- action / serve / technique refused with `spectator`) also depends on the Bots match:
@@ -22,7 +24,12 @@ RoleRules.SPECTATOR = "Spectator"
 
 export type Role = "Player" | "Spectator"
 
-export type Command = { kind: "role", userId: number, role: Role }
+export type RoleCommand = { kind: "role", userId: number, role: Role }
+export type MarkCommand = { kind: "mark", note: string? }
+export type Command = RoleCommand | MarkCommand
+
+-- The longest Bug! note, in UTF-8 characters (T-120 part A).
+RoleRules.MARK_NOTE_MAX = 80
 
 function RoleRules.isRole(value: unknown): boolean
 	return value == RoleRules.PLAYER or value == RoleRules.SPECTATOR
@@ -33,10 +40,30 @@ function RoleRules.roleOf(value: unknown): Role
 	return if value == RoleRules.SPECTATOR then "Spectator" else "Player"
 end
 
-local ALLOWED_KEYS = { kind = true, userId = true, role = true }
+local KEYS: { [string]: { [string]: boolean } } = {
+	role = { kind = true, userId = true, role = true },
+	mark = { kind = true, note = true },
+}
+local ANY_KEY = { kind = true, userId = true, role = true, note = true }
 
--- An OwnerCommand payload: the command, or nil and why it was dropped. Exactly kind / userId / role; userId a finite
--- integer; role "Player" | "Spectator". Anything else (extra keys, other kinds, a metatable) is refused.
+-- A Bug! note: nil (or "") = no note; else valid UTF-8, 1..MARK_NOTE_MAX characters, no control characters.
+function RoleRules.parseNote(note: unknown): (boolean, string?)
+	if note == nil or note == "" then
+		return true, nil
+	end
+	if type(note) ~= "string" then
+		return false, nil
+	end
+	local n = utf8.len(note)
+	if n == nil or n > RoleRules.MARK_NOTE_MAX or note:find("[%c]") then
+		return false, nil
+	end
+	return true, note
+end
+
+-- An OwnerCommand payload: the command, or nil and why it was dropped. Exactly { kind = "role", userId, role } (userId
+-- a finite integer, role "Player" | "Spectator") or { kind = "mark", note? } (note: parseNote). Anything else (extra
+-- keys, other kinds, a metatable) is refused.
 function RoleRules.parseCommand(payload: unknown): (Command?, string?)
 	if type(payload) ~= "table" then
 		return nil, "not_table"
@@ -46,12 +73,26 @@ function RoleRules.parseCommand(payload: unknown): (Command?, string?)
 	end
 	local p = payload :: { [any]: unknown }
 	for k in p do
-		if type(k) ~= "string" or not ALLOWED_KEYS[k] then
+		if type(k) ~= "string" or not ANY_KEY[k] then
 			return nil, "extra_key"
 		end
 	end
-	if p.kind ~= "role" then
+	local kind = p.kind
+	local allowed = if type(kind) == "string" then KEYS[kind] else nil
+	if not allowed then
 		return nil, "kind"
+	end
+	for k in p do
+		if not allowed[k :: string] then
+			return nil, "extra_key"
+		end
+	end
+	if kind == "mark" then
+		local good, note = RoleRules.parseNote(p.note)
+		if not good then
+			return nil, "note"
+		end
+		return { kind = "mark", note = note } :: MarkCommand, nil
 	end
 	local id = p.userId
 	if type(id) ~= "number" or id ~= id or math.abs(id) == math.huge or id ~= math.floor(id) then
@@ -60,7 +101,13 @@ function RoleRules.parseCommand(payload: unknown): (Command?, string?)
 	if not RoleRules.isRole(p.role) then
 		return nil, "role"
 	end
-	return { kind = "role", userId = id, role = p.role :: Role }, nil
+	return { kind = "role", userId = id, role = p.role :: Role } :: RoleCommand, nil
+end
+
+-- T-120 part A: may a sender whose last accepted mark was at `last` (nil = never) mark again at `now`? One per
+-- `interval` seconds: exactly `interval` later is allowed.
+function RoleRules.markAllowed(last: number?, now: number, interval: number): boolean
+	return last == nil or now - last >= interval
 end
 
 export type Settle = "park" | "unpark" | "none"

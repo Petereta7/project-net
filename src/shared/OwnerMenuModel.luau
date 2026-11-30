@@ -7,6 +7,7 @@
 --   Workspace attribute NetOwnerUserId: number.
 --   Player attribute NetRole: "Player" | "Spectator" (missing / anything else = "Player").
 --   RemoteEvent OwnerCommand (client -> server): { kind = "role", userId = number, role = "Player" | "Spectator" }.
+--   T-120 part A, the Bug! button: { kind = "mark", note = string? } (server -> owner: { kind = "marked", recorded }).
 
 local OwnerMenuModel = {}
 
@@ -28,6 +29,13 @@ export type PersonRow = {
 }
 
 export type RoleCommand = { kind: "role", userId: number, role: Role }
+
+export type MarkCommand = { kind: "mark", note: string? }
+
+-- T-120 part A: the longest Bug! note the server takes (RoleRules.MARK_NOTE_MAX), in UTF-8 characters.
+OwnerMenuModel.MARK_NOTE_MAX = 80
+OwnerMenuModel.MARK_TOAST = "Marked — the next report starts here"
+OwnerMenuModel.MARK_NOT_RECORDED = "Not marked — this match isn't being recorded"
 
 OwnerMenuModel.OWNER_ATTRIBUTE = "NetOwnerUserId"
 OwnerMenuModel.ROLE_ATTRIBUTE = "NetRole"
@@ -136,6 +144,38 @@ function OwnerMenuModel.roleCommand(userId: unknown, role: unknown): RoleCommand
 		return nil
 	end
 	return { kind = "role", userId = userId, role = role :: Role }
+end
+
+-- T-120 part A: the Bug! button's payload from the note box's text. Control characters become spaces, the ends are
+-- trimmed, and the note is cut to MARK_NOTE_MAX characters (invalid UTF-8 is dropped), so whatever the owner typed the
+-- server accepts it. An empty note is sent as no note.
+function OwnerMenuModel.markCommand(text: unknown): MarkCommand
+	if type(text) ~= "string" or utf8.len(text) == nil then
+		return { kind = "mark", note = nil }
+	end
+	local note = text:gsub("%c", " "):match("^%s*(.-)%s*$") :: string
+	if utf8.len(note) :: number > OwnerMenuModel.MARK_NOTE_MAX then
+		local cut = utf8.offset(note, OwnerMenuModel.MARK_NOTE_MAX + 1) :: number
+		note = note:sub(1, cut - 1):match("^(.-)%s*$") :: string
+	end
+	return { kind = "mark", note = if note == "" then nil else note }
+end
+
+-- T-120 part A: may the button send again (one mark per `interval` s, the server's Roles.MarkInterval)?
+function OwnerMenuModel.markReady(last: number?, now: number, interval: number): boolean
+	return last == nil or now - last >= interval
+end
+
+-- T-120 part A: the toast for the server's reply to a mark, nil for anything that isn't { kind = "marked", recorded }.
+function OwnerMenuModel.markReplyText(reply: unknown): string?
+	if type(reply) ~= "table" then
+		return nil
+	end
+	local r = reply :: { [any]: unknown }
+	if r.kind ~= "marked" or type(r.recorded) ~= "boolean" then
+		return nil
+	end
+	return if r.recorded then OwnerMenuModel.MARK_TOAST else OwnerMenuModel.MARK_NOT_RECORDED
 end
 
 table.freeze(OwnerMenuModel)
