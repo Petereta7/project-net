@@ -2,6 +2,22 @@
 
 > Owner: **Architect**. Coder: fix OPEN items (blocker → major → minor) and report `R-### FIXED @ <sha>` in `coord/coder/STATUS.md`.
 
+### R-107 — minor (T-114 part 2 live run 46333440559, 5:27 PM PST Nov 29; test infra) — the `parity` engine task timed out on Roblox with an empty log
+- **Evidence:** job 141568331451: the task stayed PROCESSING for 600 s, then `FAILED (INTERNAL_ERROR: Task timed out due to an internal error)`.
+  The task log was **empty**. probe (59 s) and leanblock (105 s) passed in the same run. parity is built to play 230 s live (290 s task), and
+  Luau Execution allows **≤ 5 min per task**, so it had almost no margin. With nothing printed, we can't tell how far it got.
+- **Fix (lane A, it built the scenario):**
+  1. **Split it:** `parity` runs as N short tasks (default 4 × ~60 s of live play, seeds `seed + k`), each ≤ 120 s wall. The workflow matrix
+     already runs tasks in parallel (10 per place). `tools/engine_post` merges the N MatchLogs before `EngineParity.compare`, and the gates
+     apply to the merged log (≥ 10 rallies in total).
+  2. **Leave a trail:** print a progress line every 15 s of game time (rallies so far, game time, heartbeat count), so a timeout still shows
+     how far the task got. Check in the Open Cloud docs whether a timed-out task's log is kept, and whether the create-task request takes an
+     explicit `timeout`. If it does, set it to the scenario's budget + 30 s.
+  3. **Rows:** the split plan (N parts, seeds, durations ≤ budget), merging N logs = one log's metrics on hand data, and a registry row that
+     every scenario's planned wall time is ≤ 240 s.
+  4. **Pass:** the Architect re-triggers `probe,parity,leanblock`, and parity returns a verdict (PASS, or a FAIL with per-metric z).
+- **Status:** OPEN.
+
 ### R-106 — major (review of A-088 item 2 @ 5ee3065, 10:06 AM PST Nov 29; "perfect bots" + class F frame quantisation) — the defence's contact read only works when the hitter's contact sits on its 1/60 scan grid
 - **Evidence (B's own table):** with the attack grid randomised (the honest setting), **reachable balls the defence didn't even assign double:
   not_assigned 79 → 152 (2.4 → 4.4 % of attacks)**, and block touches go 5.8 → 10.0 %. With the fixed grid, every spike's contact sat at the same

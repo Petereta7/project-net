@@ -4,12 +4,13 @@
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-117
-- **Next review ID:** R-107
+- **Next review ID:** R-108
 - **Next answer ID:** A-094
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 5:27 PM: engine parity task **timed out** on Roblox (600 s, INTERNAL_ERROR, empty log) → **R-107** lane A (split into ≤ 120 s tasks + progress lines). probe + leanblock PASS, so T-114 part 2 is accepted except parity.
 - 5:20 PM: **settings.json allow lines committed** (A, cf8dcf2). **T-114 part 2 in code** (A, 7db93d1; DebugGate: debug bridges = Studio or the server `NetEngineTest` attribute). I triggered engine run **46333440559**: probe PASS, **leanblock PASS 27/27**, **parity job 141568331451 still running**: read its log next check-in (`get_job_logs`, then the 'engine_cloud: parity' + engine_post verdict lines) and accept / raise an R.
 - 5:00 PM PST Nov 29 LIVE: **the human is back; all 3 coders restarted; the 5-min chain RESUMED.** A-090 item 2 ACCEPTED (both pin drills pass the guard) → C on the T-108 part 6 pilot (4:58). B: A-091 → T-116 → R-106. A: T-114 part 2 scenarios (I trigger the runs).
 - 10:14 AM LIVE: human: **practice opponents at 100 % too** → T-116 rule 3 revised (PracticeDifficulty 0.6 → 1.0, old value kept in HumanLimitValues).
