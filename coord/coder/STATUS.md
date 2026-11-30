@@ -14022,7 +14022,7 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   rojo ✅; 400 s, fingerprint 4f82ccd2cf0a). Studio: skipped (Studio MCP not connected). R-038's Pass at lag 0.1 + the 2-client look are owed
   after slice 2.
 - Claim released. **Next for A:** R-038 slice 2 (client prediction + drawing contactPos while frozen + hand-off / exit rows).
-### R-148 — FIXED @ 6c74eb2 (a bot plans its tempo set at the setter's real touch power; T-096 part 3 slice 2b, behind `Bot.SetByTempo`) (Coder B)
+### R-148 — FIXED @ ef0ff85 (6c74eb2 before the rebase onto A's R-038 slice 1 + C's T-119; check_all re-run after it: PASS all 5 (392 s, fingerprint be7047cb6592, 1910 passed = the plain count)) (a bot plans its tempo set at the setter's real touch power; T-096 part 3 slice 2b, behind `Bot.SetByTempo`) (Coder B)
 - **Fix:** new `BotBrain.setPower(setter, tc)` = `TouchMath.predictTouchPower(setter.stamina, Config.Stamina.SetCost, Zone.activeAt(setter.zoneUntil, tc))`.
   This is the same guess the client makes. `tc` is the set's real contact time from `setContact`, so a Zone that ends before the contact
   counts as no Zone. `chooseSet` passes it to `tempoLaunch(contact, target, tempo, power)`. New `BotView.zoneUntil`: MatchSim fills it from
