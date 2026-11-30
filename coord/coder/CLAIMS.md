@@ -287,3 +287,4 @@ R-136 claim released by A (FIXED @ 238d81e) @ 2026-11-30 06:49 local
 R-138 (BodyAnimator one time base after a freeze: pure PoseMath.animTick(frozen, now, lastNow) -> hold | dt; step holds while frozen or localNow stalled, animation dt = now - lastNow; GameClock model row attribute 0.08 s late x freeze 1.0 s at 30/60/144 + mutation; list other isFrozen+localNow pairs; Studio row owed, MCP not connected) claimed by A @ 2026-11-30 06:50 local
 R-138 claim released by A (FIXED @ 35d6974) @ 2026-11-30 07:05 local
 R-139 (refused serve toss pose: pure decision helper ends a ServeToss / JumpServeToss one-shot past release key + Anim.ServeTossRefuseGrace 0.3 while NetServeHold is still true, blend back to ServeHold from st.output, no pop; rows accepted / refused grace -1/+1 frame at 30/60/144 + mutation; Studio not connected) claimed by A @ 2026-11-30 07:06 local
+A-102 seam measurement claim released by B (MEASURED @ 8fc4344) @ 2026-11-30 07:13 PST

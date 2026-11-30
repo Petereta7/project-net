@@ -13268,3 +13268,71 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
 - **Studio row: owed (Studio MCP not connected).** With the next session at `IncomingReplicationLag 0.1`, print the held-frame count across
   a Stillpoint timeout and check that no body moves in the stall window.
 - **Next for A:** R-139, then T-117 part 2's Studio session when Studio is up.
+### A-102 seam measurement — MEASURED @ 8fc4344 (probe 05a8e84; a57891e + the tool fix before the rebase onto A's R-138 / R-139 claim): board 1 cuts the deep hitter-side seam from 970 attacks / 94 % killed to 203 / 54 %, which is still over A-102's 50 % line → C's fix inside T-097 part 2; the graze depth d doesn't separate these balls (Coder B)
+- **Order:** A-102 (answers Q-063): B measures the deep seam on the hitter's own side on both board arms, after R-131. Measurement only. No change to
+  `readDefence` / `commitDefence` / the board / the allocators.
+- **Probe fields (recording only; board 0 hashes unchanged, see below):**
+  - `AttackProbe.wall(blockers, t)`: the active block boxes near the net at one instant (the same `blockActive` + `MaxNetDistance + 2` rule
+    as `measure`). Gives the count, one Z span and the highest top (`TouchMath.shapeTopY`).
+  - `AttackProbe.netCross(traj, tc)`: when and where the ball centre crosses X = 0 (1/240 s steps, then bisection).
+  - `measure` adds `wall` (at contact), `netT` / `netY` / `netZ` and `wallNet` (the wall at the crossing). BotService gets these fields too,
+    since it goes through `measure`.
+  - MatchSim `attackland` (sim only): the defending team's roots on the first frame at or after the attack's unblocked landing time.
+  - Rows in `tests/AttackProbe.spec` (+2 → 5): the wall's extent / top / union, and grounded / unheld / deep / pre-take-off bodies left out.
+    netCross time / point / never, and `measure` carrying both. 3 mutations, each run and then restored: no blockActive gate, zero Z
+    half-extent, absolute time from netCross. 1 row red each.
+- **Tool (`tools/line_defence`):** new A-102 seam table. The cell is depth ≥ 48 and landing Z +12…+24 on the hitter's side. Columns:
+  - (kill + tool) % and dug %;
+  - the margin = ball centre over the wall top at the net plane, minus the ball radius (+ = clears), p10 / p50 / p90, and clears %;
+  - in shadow % = the landing Z falls between the contact → wall-edge lines, carried to the landing depth;
+  - depth > d %, with `d = hb·dc/(hc−hb)` (∞ when hc ≤ hb);
+  - the nearest defender at contact and at landing, and its role at landing.
+  Rows are split in shadow / outside, and by 1-blocker vs 2+-blocker wall.
+  - A rally now closes at the next `rally` line, not at its `point`, because a kill's `attackland` is written after the point. The older
+    tables are unchanged: line 778 / cross 7030 on board 0, the same as A-096.
+- **Runs:** `sim_sweep --matches 60 --seed0 8500 --length set --phases 4 --workers 7 --params {"Bot.IntentBoard": 0|1}`. Both ran on the
+  same tree: main d216f77 (after R-131 40b8289 and C's slice 2b) plus the probe.
+  - **Board 0: 325026de / f047a336 / 654b1e99 / 1d4da65f.** Those are the accepted defaults, so the probe changes nothing. The phase-mean
+    table is identical to A-096 / slice 2b.
+  - **Board 1: db433a9b / c88675d7 / 09d55247 / df423859.** Phase 0 differs from C's 183f58c2 because R-131's fix landed in between. Phases 1–3
+    are unchanged.
+  - Both arms: 0 invariant failures (C's seed-8520 failure on board 1 is gone with R-131), 0 rejected touches, 0 missing seeds.
+  - Phase means, board 1 vs board 0 (as in slice 2b): side-out 72.8 / 58.5, first-ball 65.5 / 47.7, dig 28.3 / 39.5, kill 63.4 / 54.5, pass 0.838 / 0.838.
+- **The seam (first-ball pin attacks, 4 phases pooled):**
+
+  | arm / group | n | (kill + tool) % | dug % | margin p10 / p50 / p90 | clears % | in shadow % | depth > d % | d p50 | nearest @contact p50 | nearest @landing p50 (role) |
+  |---|---|---|---|---|---|---|---|---|---|---|
+  | **board 0, all** (always 1 blocker) | 970 | **93.9** | 6.1 | 0.08 / 0.59 / 3.97 | 95.9 | 76.6 | 33.2 | 79.4 | 29.5 | 20.8 (line 47 %, mid 38 %) |
+  | board 0, in shadow | 743 | 95.7 | 4.3 | 0.07 / 0.42 / 2.19 | 94.6 | 100 | 17.2 | 89.6 | 29.3 | 21.1 |
+  | board 0, outside shadow | 227 | 88.1 | 11.9 | 0.85 / 3.70 / 4.20 | 100 | 0 | 85.5 | 30.1 | 30.2 | 20.3 |
+  | **board 1, all** | 203 | **54.2** | 45.3 | −0.37 / 0.22 / 1.89 | 65.0 | 99.5 | 11.3 | 81.0 | 12.6 | 11.3 (predive 56 %, base 39 %) |
+  | board 1, 1-blocker wall | 94 | 67.0 | 33.0 | −0.34 / 0.05 / 1.40 | 56.4 | 98.9 | 11.7 | 83.7 | 11.4 | 11.9 |
+  | board 1, 2+-blocker wall | 109 | 43.1 | 56.0 | −0.39 / 0.34 / 1.97 | 72.5 | 100 | 11.0 | 79.9 | 13.6 | 9.6 |
+
+  The wall at the hitter's contact: board 0 has 1 blocker, Z span p50 4.6, top p50 15.4. Board 1 has 2 blockers (p50), span 10.6, top 15.3.
+- **Reading:**
+  1. **The hypothesis from A-096 holds on board 0.** 77 % of the seam landings are inside the single blocker's Z shadow, and 96 % of the
+     balls clear it, by only 0.6 stud at p50. Nobody covers the cell: the nearest defender is 29 studs away at contact and still 21 at
+     landing (the `line` / `mid` spots). That is 911 of the ~1970 first-ball pin kills.
+  2. **Board 1 cuts the leak by about 8×:** 203 attacks instead of 970, and ~110 kills instead of ~911. Its defenders are about 12 studs
+     from the landing at contact. But the share is 54.2 %, **over A-102's 50 % line**, so by the rule this goes to C inside T-097 part 2. The
+     extra kills come from the 1-blocker walls (94 at 67 %). A 2+-blocker wall is already under the line (43 %), which matches A-102's
+     "2-blocker wall → unchanged" row.
+  3. **The graze-depth rule does not separate these balls.** The contact is only ~1–3 studs above the block top, so the straight line
+     `d = hb·dc/(hc−hb)` reaches past the end line (d p50 79–81, against landing depth p50 54–60). On board 0 only 17 % of the in-shadow seam
+     landings are beyond d, yet 95.7 % are killed. "A shadow cell counts as covered up to d" would still mark most of this cell covered.
+     **Proposal for C's fix (Architect's call):** cap the shadow at the depth where a ball that just clears the top lands **with gravity**
+     (the spike path through the wall top, not the straight line). These landings sit ~20 studs short of d, so that is the depth that matters.
+     The other option is to discount a shadow lane by the measured clear share (≈ 96 % clears on 1-blocker walls in this cell). That fits
+     Q-064's "discount by the stop share".
+  4. **Not asked, but it matters for the flip (Q-064 / A-101):** on board 1 the biggest first-ball leak is no longer this cell. It is the
+     **cross at depth [12, 18): 1854 attacks at 58 % killed** (board 0: 1143 at 2.7 %), with the line defender gone and the read cell 15 studs
+     off. Cross first-ball (kill + tool) is 38.3 % on board 1 against 19.5 % on board 0.
+- **Checks:** `lune run tools/check_all` → PASS all 5 checks (488 s, 1751 passed = the plain count) on the probe commit; after the tool fix PASS (419 s, 1751); after the rebase onto A's R-138 PASS (355 s, fingerprint fe7cfffedaaf, **test_all 1772 passed = the plain count**); stylua / selene clean. rojo ok.
+- **Studio:** none (offline diagnostic). The `attackland` snapshot is sim only. The new `attack` fields also appear in Studio logs, through
+  `measure`.
+- **Clone note:** still in the worktree `C:\Users\Ahmet\Documents\project-net-b-wt2`. The OneDrive clone can't check out (HUMAN.md: move the
+  clones out of OneDrive). That clone also had 2 stale local R-117 commits, already on origin. A `git reset` there was refused by the
+  permission prompt, so they are still there, unpushed and harmless.
+- Claim released. **Next for B:** A-085 step 2 / the lane B order (R-101 …). If the Architect takes proposal 3, the seam fix stays with C
+  (A-102), and B re-runs this table on C's tree.
