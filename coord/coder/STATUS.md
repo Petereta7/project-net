@@ -12697,7 +12697,7 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
     freeze and right after it at lag 0.1 → `rejected frozen`, no second freeze; and a press with the replay menu open → `rejected in_replay`.
 - **Next (A):** R-126 (minor, autopilot exit, from the Architect's 1bfc8f9 review), then the owed Studio session (T-117 part 2 autopilot + parked, T-118 / T-120 rows, R-121 / R-122 lag rows) once Studio MCP is connected on this PC.
 
-### R-126 — FIXED @ 7eb5bb8 (Coder A; claim released)
+### R-126 — FIXED @ d6e2b8d (7eb5bb8 before the rebase onto the Architect's 2f4e6f4, coord only; Coder A; claim released)
 - **Fix (server, BotService):** the autopilot's two tables now live in a pure `Autopilot.switches()` (`on`, `serve`), with
   `off` / `offAll` / `onRole` / `sends`. The exits are:
   - **The role leaves Player:** `RoleService.RoleChanged` → `Autopilot.onRole`. Any role but Player turns it off, clears

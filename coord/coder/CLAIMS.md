@@ -254,4 +254,4 @@ R-110 (committed_elsewhere with limits off: measure by task kind x commit lead x
 R-121 (Stillpoint activation pre-checks: shared preReason(player, request) for onTouchRequest + CheckSpikeContact (in_replay, frozen / insideFreeze); TechniqueMath + client text for in_replay; source-order row + FreezeClock -3..+3 frame table + mutation; lane C minor taken by A because lane A's only item is Studio-owed and Studio MCP is not connected) claimed by A @ 2026-11-30 02:15 local
 R-121 claim released by A (FIXED @ cf312b6) @ 2026-11-30 02:36 local
 R-126 (autopilot exit: server sends false + clears autopilotServe when the player's role leaves Player (RoleService settled), the bot mode stops, or the practice mode changes; nothing while the slot is only held to the hand-off; client stops when the local role isn't Player; rows for the three exits + mutation) claimed by A @ 2026-11-30 02:37 local
-R-126 claim released by A (FIXED @ 7eb5bb8) @ 2026-11-30 02:50 local
+R-126 claim released by A (FIXED @ d6e2b8d) @ 2026-11-30 02:50 local
