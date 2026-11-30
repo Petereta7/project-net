@@ -13585,3 +13585,39 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
 - **Studio:** none needed beyond R-040's owed HUD look (the bar no longer ticks up then snaps back after a receive / spike). It is added to
   the owed lane A session list (T-117 part 2 20 rallies, R-140 / R-143 / R-146 rows), for when Studio MCP is connected.
 - Claim released.
+
+### R-032 — FIXED @ 7eaed2f (Coder A)
+- **Why A:** lane A's only item is still the Studio-owed T-117 part 2 session, and Studio MCP isn't connected (no Studio tools this run).
+  B is on T-096 part 3, C on T-097 part 2. R-032 was an open lane B minor (pure InputLogic, no Studio) with no claim.
+- **Adapted to T-096 part 2:** the review was written for the old press-only set (`trySet`). Sets are now hold-to-charge
+  (SetStart / SetRelease), so the carried press **starts the charge** on the DiveResume frame, counted from that frame. If the key
+  went up before the end, `SetRelease` follows in the same frame. That is a tap, charge ~0, the same as a tap after the dive.
+- **Fix (InputLogic):**
+  - `Dive.PressCarry` 0.1 s TUNE (Config + TuneList, step 0.01).
+  - `env.diveRemaining` = new pure `DiveMath.remaining(GameClock.now(), diveAt)`, with the same edges as `busy`. `env.pressCarry` = Tune.
+  - A F / R press while diving (outside the hit window) with remaining in (0, PressCarry] is stored as `s.carrySet = { back, released }`.
+    The last press wins. The carried key's release marks `released`. The other key's release is ignored.
+  - On the DiveResume frame `step` emits `SetStart` (+ `SetRelease` if released).
+  - Earlier presses in the recovery stay dropped (T-024). Other keys don't carry.
+  - Cleared on reset, onDiveStart and a forced release (`cancelCharges`).
+  - A fresh set press on the dive-end frame (input before the render step) replaces the carry, so there is never a double SetStart.
+- **Rows:**
+  - InputWindows `set_x_diveend` −3…−1 changed from "design" (dropped) to ok: one SetStart at the dive-end frame, at 30 / 60 / 144 fps.
+  - New `settap_x_diveend` (press + release a frame later): one SetStart and one SetRelease at −3…+3 at every rate.
+  - `set_x_divewindow` 30 fps +3: the sim's short recovery puts w + 3 at exactly 0.1 s before the end, so it now carries to the end
+    frame. The judge accepts that only inside PressCarry. It is listed in SECONDS_CELLS with its reason.
+  - New tests/SetPressCarry (10):
+    - DiveMath.remaining edges; setPressCarries table (0 / 1e-6 / PressCarry / PressCarry + 1e-6 / 0.2 / nil fields).
+    - Held carry, tap carry, early press stays locked, last-press-wins + other-key release.
+    - A new press on the end frame (no double), carried-key release on the end frame.
+    - Forced / reset / new dive clear it; Q / LMB / RMB don't carry.
+  - Hand mutations, each reverted:
+    - no emission → 4 rows red + every −3 InputWindows cell.
+    - boundary `<=` → `<` → 1 red.
+    - no replace on a new press → 1 red.
+    - release ignored → 3 red.
+    - forced keeps the carry → 1 red.
+- **Checks:** `tools/check_all` PASS (stylua ok, selene 0 / 0, analyze ok, test_all 1855 passed / 0 failed = the plain count, rojo ok).
+- **Studio:** none required (pure input path). Added to the owed lane A session list as an optional row: dive, F pressed ~3 frames
+  before the recovery ends → `[NET]` set fires at the dive end.
+- Claim released.
