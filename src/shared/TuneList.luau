@@ -82,7 +82,7 @@ add("Set", "Set.MinSpeed", 0.5, 2, 60) -- T-096 part 1b
 add("Set", "Set.MaxSpeed", 1, 10, 120) -- T-096 part 1b
 add("Set", "Set.TempoQuick", 0.02, 0.15, 1.5) -- T-096 part 1b (bots + tests only)
 add("Set", "Set.TempoMedium", 0.02, 0.3, 2.5) -- T-096 part 1b
-add("Set", "Set.TempoHigh", 0.02, 0.5, 3) -- T-096 part 1b
+add("Set", "Set.TempoHigh", 0.02, 0.5, 3) -- T-096 part 1b; 1.05 since A-108 (a)
 
 add("Spike", "Spike.MinSpeed", 3)
 add("Spike", "Spike.MaxSpeed", 5)

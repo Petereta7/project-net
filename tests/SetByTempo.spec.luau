@@ -140,6 +140,64 @@ return function(test)
 	)
 
 	test(
+		"A-108 (a) TempoHigh 1.05: from the setter target the opposite pin is reachable at every tempo of its order; the outside is not (A-109's slide)",
+		function()
+			local hitY = BotBrain.setHitY()
+			expect.truthy(
+				Tune.get("Set.TempoMedium") < Tune.get("Set.TempoHigh"),
+				"medium < high (a high is the slower set)"
+			)
+			for _, side in { 1, -1 } do
+				local s = BotTeam.setterTarget(side)
+				local contact = Vector3.new(s.X, 6.5, s.Z)
+				local opp = BotTeam.attackPoint(side, "opposite", s.Z)
+				local oppTarget = Vector3.new(opp.X, hitY, opp.Z)
+				-- every tempo the opposite may use, after a good pass and after a bad one (High only)
+				for _, passError in { 0, math.huge } do
+					for _, tempo in BotTeam.tempoOrder("opposite", passError) do
+						local plan = BotBrain.tempoLaunch(contact, oppTarget, tempo)
+						expect.truthy(plan ~= nil, `side {side} opposite {tempo}: reachable at power 1`)
+						if plan then
+							local at = Trajectory.positionAt(setWith(contact, plan), T0 + 0.5 + plan.flight)
+							expect.truthy(
+								(at - oppTarget).Magnitude < POS_EPS,
+								`side {side} {tempo}: on target`
+							)
+						end
+					end
+				end
+				local high = BotBrain.tempoLaunch(contact, oppTarget, "High") :: BotBrain.TempoPlan
+				local speed = TouchMath.setSpeed(high.charge)
+				print(
+					string.format(
+						"    [fit] side %d opposite at High %.2f s: %.2f of MaxSpeed %.0f",
+						side,
+						high.flight,
+						speed,
+						Config.Set.MaxSpeed
+					)
+				)
+				-- teeth: the old 1.3 s high couldn't reach the opposite at all (the reason for A-108 (a))
+				expect.equal(
+					TouchMath.setLaunchFor(contact, oppTarget, 1.3),
+					nil,
+					`side {side}: 1.3 s can't reach the opposite`
+				)
+				-- the outside pin is out of every tempo's reach with no slide (A-109: Bot.PinSlideMax 8 is next)
+				local out = BotTeam.attackPoint(side, "outside", s.Z)
+				local outTarget = Vector3.new(out.X, hitY, out.Z)
+				for _, tempo in { "Quick", "Medium", "High" } do
+					expect.equal(
+						BotBrain.tempoLaunch(contact, outTarget, tempo),
+						nil,
+						`side {side} outside {tempo}: no slide, no set`
+					)
+				end
+			end
+		end
+	)
+
+	test(
 		"R-148 setPower: the setter's real touch power (exhausted, Zone, a Zone that ends before the contact)",
 		function()
 			local cost = Config.Stamina.SetCost

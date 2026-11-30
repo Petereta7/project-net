@@ -218,7 +218,7 @@ local Config = {
 		-- (TouchMath.setLaunchFor, part 3) and the tests use these; a player's set is never snapped to a tempo.
 		TempoQuick = 0.45, -- T-096 TUNE, s
 		TempoMedium = 0.8, -- T-096 TUNE, s
-		TempoHigh = 1.3, -- T-096 TUNE, s
+		TempoHigh = 1.05, -- T-096 TUNE, s (A-108 (a): 1.3 -> 1.05; at 1.3 even the opposite pin needs > MaxSpeed, at 1.05 it needs 50.1 of 51)
 	},
 
 	Spike = {

@@ -360,7 +360,7 @@ return function(test)
 		local set = Config.Set :: any
 		expect.near(set.TempoQuick, 0.45, 1e-12)
 		expect.near(set.TempoMedium, 0.8, 1e-12)
-		expect.near(set.TempoHigh, 1.3, 1e-12)
+		expect.near(set.TempoHigh, 1.05, 1e-12) -- A-108 (a)
 		expect.truthy(set.TempoQuick < set.TempoMedium and set.TempoMedium < set.TempoHigh, "ordered")
 		for _, gone in { "ApexQuick", "ApexMedium", "ApexHigh", "PitchQuick", "PitchMedium", "PitchHigh" } do
 			expect.equal(set[gone], nil, `Set.{gone} removed`)
