@@ -36,6 +36,8 @@ export type MarkCommand = { kind: "mark", note: string? }
 OwnerMenuModel.MARK_NOTE_MAX = 80
 OwnerMenuModel.MARK_TOAST = "Marked — the next report starts here"
 OwnerMenuModel.MARK_NOT_RECORDED = "Not marked — this match isn't being recorded"
+-- R-120: a press inside the client cooldown (nothing sent), or the server's `rate_limited` refusal.
+OwnerMenuModel.MARK_TOO_SOON = "Not marked — too soon after the last mark"
 
 OwnerMenuModel.OWNER_ATTRIBUTE = "NetOwnerUserId"
 OwnerMenuModel.ROLE_ATTRIBUTE = "NetRole"
@@ -166,16 +168,25 @@ function OwnerMenuModel.markReady(last: number?, now: number, interval: number):
 	return last == nil or now - last >= interval
 end
 
--- T-120 part A: the toast for the server's reply to a mark, nil for anything that isn't { kind = "marked", recorded }.
-function OwnerMenuModel.markReplyText(reply: unknown): string?
+-- T-120 part A: the toast for the server's reply to a mark, nil for anything that isn't { kind = "marked", recorded,
+-- reason? }. R-120: `reason = "rate_limited"` (only with recorded = false) = the server refused it as too close to the
+-- last one; any other reason is a bad reply. The second value says whether the note box keeps its text so the owner
+-- can press again (true only for a refusal: nothing was marked).
+function OwnerMenuModel.markReplyText(reply: unknown): (string?, boolean)
 	if type(reply) ~= "table" then
-		return nil
+		return nil, false
 	end
 	local r = reply :: { [any]: unknown }
 	if r.kind ~= "marked" or type(r.recorded) ~= "boolean" then
-		return nil
+		return nil, false
 	end
-	return if r.recorded then OwnerMenuModel.MARK_TOAST else OwnerMenuModel.MARK_NOT_RECORDED
+	if r.reason ~= nil then
+		if r.reason ~= "rate_limited" or r.recorded then
+			return nil, false
+		end
+		return OwnerMenuModel.MARK_TOO_SOON, true
+	end
+	return if r.recorded then OwnerMenuModel.MARK_TOAST else OwnerMenuModel.MARK_NOT_RECORDED, false
 end
 
 table.freeze(OwnerMenuModel)

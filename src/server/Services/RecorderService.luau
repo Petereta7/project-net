@@ -11,7 +11,9 @@
 --   land     {pos, result, side}                          BallService.Landed
 --   point    {team, reason, serving, score, sets}         BotService.onLanded
 --   rotation {team, server}                               BotService.onLanded (side-out)
---   mark     {by, note?}                                  RoleService (T-120 part A: the owner's Bug! button)
+--   mark     {by, note?}                                  RoleService (T-120 part A: the owner's Bug! button; t is the
+--                                                          server's receipt time = the press + one-way latency, fine for
+--                                                          the +-10 s report window, R-120)
 -- Every event gets `frame` (server Heartbeat count since the header) and `t` (GameClock game time).
 -- No DataStore, no network traffic; Studio (or an engine-test task, DebugGate) and only with Config.Debug.RecordMatches.
 -- T-099 part 2: taps (RecorderService:Tap) get every header and event in every place, recording or not (HeatMapService

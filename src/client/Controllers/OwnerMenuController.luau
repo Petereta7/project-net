@@ -12,8 +12,11 @@
 --   3. Tools: Tuning, Hitbox editor, Heat map, Replay: their existing panels (TuneMenuController:Toggle, ...).
 --   4. Report (T-120 part A): an optional note box (<= 80 characters) and the "Bug!" button -> OwnerCommand
 --      { kind = "mark", note? }: the server writes a `mark` event into the match recording. At most one press per
---      Roles.MarkInterval (the server drops a closer one too). The server's { kind = "marked", recorded } reply shows
+--      Roles.MarkInterval (the server refuses a closer one too). The server's { kind = "marked", recorded } reply shows
 --      the toast "Marked — the next report starts here" (or that the match isn't being recorded); the note box clears.
+--      R-120: a press inside the cooldown sends nothing and toasts "Not marked — too soon after the last mark"; the
+--      server's refusal ({ recorded = false, reason = "rate_limited" }) toasts the same, keeps the note and clears the
+--      client cooldown (nothing was marked, so the next press is sent and the server decides).
 -- * While the panel is open the cursor is free and the touch actions are off (InputController menu mode "Owner"). Esc
 --   (not while typing, ChatFocus) or the button closes it; it also closes when this player stops being the owner.
 --
@@ -156,15 +159,21 @@ local function sendRole(userId: unknown, role: unknown): boolean
 	return true
 end
 
+local function showToast(text: string)
+	lastToast = text
+	Toast.show(text)
+end
+
 -- T-120 part A: the Bug! button. Sends { kind = "mark", note? } unless the cooldown runs or the remote is missing.
+-- R-120: a press inside the cooldown sends nothing but says so (the note stays for the next press).
 local function sendMark(text: unknown): boolean
 	local now = GameClock.realNow()
 	local remote = commandRemote()
-	if
-		not remote
-		or not isOwner()
-		or not OwnerMenuModel.markReady(lastMark, now, Config.Roles.MarkInterval)
-	then
+	if not remote or not isOwner() then
+		return false
+	end
+	if not OwnerMenuModel.markReady(lastMark, now, Config.Roles.MarkInterval) then
+		showToast(OwnerMenuModel.MARK_TOO_SOON)
 		return false
 	end
 	lastMark = now
@@ -173,14 +182,16 @@ local function sendMark(text: unknown): boolean
 end
 
 local function onReply(reply: unknown)
-	local text = OwnerMenuModel.markReplyText(reply)
+	local text, keepNote = OwnerMenuModel.markReplyText(reply)
 	if not text then
 		return
 	end
-	lastToast = text
-	Toast.show(text)
+	showToast(text)
+	if keepNote then
+		lastMark = nil -- R-120: the server refused it, so nothing was marked: the next press goes to the server
+	end
 	local box = noteBox
-	if box then
+	if box and not keepNote then
 		box.Text = ""
 	end
 end

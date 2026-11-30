@@ -149,8 +149,10 @@ return function(test)
 			local body = functionBody(source("src/server/Services/RoleService.luau"), "onCommand")
 			local gate = body:find("OwnerService:IsOwner(player)", 1, true)
 			local parse = body:find("RoleRules.parseCommand", 1, true)
-			local limit =
-				body:find("RoleRules.markAllowed(lastMark[player], real, Config.Roles.MarkInterval)", 1, true)
+			local spacing =
+				body:find("local spacing = Config.Roles.MarkInterval - Config.Net.MaxRewind", 1, true)
+			local limit = body:find("RoleRules.markAllowed(lastMark[player], real, spacing)", 1, true)
+			expect.truthy(spacing and limit and (spacing :: number) < (limit :: number), "R-120 spacing")
 			local mark = body:find("RecorderService:Mark(player.UserId, command.note)", 1, true)
 			local reply = body:find("Net.OwnerCommand():FireClient(player, reply)", 1, true)
 			expect.truthy(gate and parse and limit and mark and reply, "all present")
@@ -174,6 +176,75 @@ return function(test)
 				(guard :: number) < (emit :: number) and (emit :: number) < (fire :: number),
 				"not recording -> nothing written"
 			)
+		end
+	)
+
+	test(
+		"R-120: the server's mark spacing = MarkInterval - MaxRewind; -1 frame refused, exact + 1 frame allowed",
+		function()
+			local iv = Config.Roles.MarkInterval
+			local tol = Config.Net.MaxRewind
+			local server = iv - tol
+			expect.truthy(
+				tol > 0 and server > Config.Roles.CommandInterval,
+				"a real window that still outlasts a double press"
+			)
+			local f = 1 / 60
+			expect.equal(
+				RoleRules.markAllowed(10, 10 + server - f, server),
+				false,
+				"server interval - 1 frame"
+			)
+			expect.equal(RoleRules.markAllowed(10, 10 + server, server), true, "server interval exactly")
+			expect.equal(
+				RoleRules.markAllowed(10, 10 + server + f, server),
+				true,
+				"server interval + 1 frame"
+			)
+			-- the client's full-interval press arriving up to MaxRewind earlier (jitter) than its last one is still accepted
+			for _, jitter in { 0, 0.05, 0.1, 0.2, tol } do
+				expect.equal(
+					RoleRules.markAllowed(10, 10 + iv - jitter, server),
+					true,
+					`client press at iv, jitter {jitter}`
+				)
+			end
+			-- the old exact-interval server rule dropped the same press (the R-120 bug)
+			expect.equal(
+				RoleRules.markAllowed(10, 10 + iv - 0.05, iv),
+				false,
+				"old rule: 50 ms jitter lost the mark"
+			)
+		end
+	)
+
+	test(
+		"R-120 source: every refused mark is answered rate_limited (spacing and the CommandInterval drop)",
+		function()
+			local svc = source("src/server/Services/RoleService.luau")
+			local refuse = functionBody(svc, "refuseMark")
+			expect.truthy(
+				refuse:find('{ kind = "marked", recorded = false, reason = "rate_limited" }', 1, true)
+					and refuse:find("Net.OwnerCommand():FireClient(player, reply)", 1, true),
+				"refuseMark answers the owner"
+			)
+			local body = functionBody(svc, "onCommand")
+			local drop = body:find("real - last < Config.Roles.CommandInterval", 1, true)
+			local limit = body:find("RoleRules.markAllowed(", 1, true)
+			expect.truthy(drop and limit, "both refusals present")
+			local dropBlock =
+				body:sub(drop :: number, body:find("lastCommand[player] = real", 1, true) :: number)
+			expect.truthy(
+				dropBlock:find("OwnerService:IsOwner(player)", 1, true),
+				"only the owner is answered"
+			)
+			expect.truthy(
+				dropBlock:find("refuseMark(player)", 1, true),
+				"the CommandInterval drop answers a mark"
+			)
+			local limitBlock =
+				body:sub(limit :: number, body:find("lastMark[player] = real", 1, true) :: number)
+			expect.truthy(limitBlock:find("refuseMark(player)", 1, true), "the spacing refusal answers")
 		end
 	)
 

@@ -15,6 +15,8 @@
 --   Net.OwnerCommand { kind = "mark", note? } (T-120 part A, the Bug! button): owner only, one per Roles.MarkInterval
 --     per sender (a closer one: `[NET] rate_limited OwnerCommand mark from <name>`, no reply). RecorderService:Mark
 --     writes the `mark` event; the owner gets OwnerCommand:FireClient { kind = "marked", recorded } for the toast.
+--     R-120: the server's spacing is MarkInterval - Net.MaxRewind (jitter between the two real clocks), and a refused
+--     mark (that spacing, or the CommandInterval drop) is answered { kind = "marked", recorded = false, reason = "rate_limited" }.
 --   Exits: respawn (CharacterAdded) re-parks a parked player's new character; leaving forgets it.
 --
 -- Owner: OwnerService:IsOwner (T-118 part C; Studio: the earliest player / the SetOwner override, live: the creator).
@@ -181,10 +183,20 @@ function RoleService:SetRole(player: Player, role: RoleRules.Role, by: string)
 	end
 end
 
+-- R-120: a refused mark is answered, so the owner's toast says it wasn't saved.
+local function refuseMark(player: Player)
+	local reply: Types.OwnerMarkReply = { kind = "marked", recorded = false, reason = "rate_limited" }
+	Net.OwnerCommand():FireClient(player, reply)
+end
+
 local function onCommand(player: Player, payload: unknown)
 	local real = GameClock.realNow()
 	local last = lastCommand[player]
 	if last and real - last < Config.Roles.CommandInterval then
+		if type(payload) == "table" and (payload :: any).kind == "mark" and OwnerService:IsOwner(player) then
+			print(`[NET] rate_limited OwnerCommand mark from {player.Name} (CommandInterval)`)
+			refuseMark(player)
+		end
 		return
 	end
 	lastCommand[player] = real
@@ -198,8 +210,10 @@ local function onCommand(player: Player, payload: unknown)
 		return
 	end
 	if command.kind == "mark" then
-		if not RoleRules.markAllowed(lastMark[player], real, Config.Roles.MarkInterval) then
+		local spacing = Config.Roles.MarkInterval - Config.Net.MaxRewind -- R-120: jitter between the two real clocks
+		if not RoleRules.markAllowed(lastMark[player], real, spacing) then
 			print(`[NET] rate_limited OwnerCommand mark from {player.Name}`)
+			refuseMark(player)
 			return
 		end
 		lastMark[player] = real

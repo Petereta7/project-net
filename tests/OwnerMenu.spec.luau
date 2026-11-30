@@ -367,10 +367,28 @@ return function(test)
 			{ kind = "marked" },
 			{ kind = "mark", recorded = true },
 			{ kind = "marked", recorded = 1 },
+			{ kind = "marked", recorded = true, reason = "rate_limited" },
+			{ kind = "marked", recorded = false, reason = "other" },
+			{ kind = "marked", recorded = false, reason = 1 },
 		}
 		expect.equal(OwnerMenuModel.markReplyText(nil), nil, "nil")
 		for i, bad in bads do
 			expect.equal(OwnerMenuModel.markReplyText(bad), nil, `bad {i}`)
+		end
+		-- R-120 reply table: text + keep the note?
+		local replies: { { any } } = {
+			{ { kind = "marked", recorded = true }, OwnerMenuModel.MARK_TOAST, false },
+			{ { kind = "marked", recorded = false }, OwnerMenuModel.MARK_NOT_RECORDED, false },
+			{
+				{ kind = "marked", recorded = false, reason = "rate_limited" },
+				"Not marked — too soon after the last mark",
+				true,
+			},
+		}
+		for i, case in replies do
+			local text, keep = OwnerMenuModel.markReplyText(case[1])
+			expect.equal(text, case[2], `reply {i} text`)
+			expect.equal(keep, case[3], `reply {i} keeps the note`)
 		end
 		local menu = stripComments(fs.readFile("src/client/Controllers/OwnerMenuController.luau"))
 		local from = string.find(menu, "local function sendMark(", 1, true)
@@ -378,9 +396,36 @@ return function(test)
 		local send = string.sub(menu, from :: number)
 		send = string.sub(send, 1, string.find(send, "\nend\n", 1, true) :: number)
 		expect.truthy(string.find(send, "isOwner()", 1, true), "owner only")
+		local cooldown = string.find(
+			send,
+			"if not OwnerMenuModel.markReady(lastMark, now, Config.Roles.MarkInterval) then",
+			1,
+			true
+		)
+		expect.truthy(cooldown, "cooldown")
+		local tooSoon = string.find(send, "showToast(OwnerMenuModel.MARK_TOO_SOON)", 1, true)
+		local fire = string.find(send, "remote:FireServer(", 1, true)
 		expect.truthy(
-			string.find(send, "OwnerMenuModel.markReady(lastMark, now, Config.Roles.MarkInterval)", 1, true),
-			"cooldown"
+			tooSoon
+				and fire
+				and (cooldown :: number) < (tooSoon :: number)
+				and (tooSoon :: number) < (fire :: number),
+			"R-120: a press in the cooldown toasts, and sends nothing"
+		)
+		local rfrom = string.find(menu, "local function onReply(", 1, true)
+		expect.truthy(rfrom, "onReply exists")
+		local reply = string.sub(menu, rfrom :: number)
+		reply = string.sub(reply, 1, string.find(reply, "\nend\n", 1, true) :: number)
+		expect.truthy(
+			string.find(reply, "local text, keepNote = OwnerMenuModel.markReplyText(reply)", 1, true)
+		)
+		expect.truthy(
+			string.find(reply, "lastMark = nil", 1, true),
+			"R-120: a refusal clears the client cooldown"
+		)
+		expect.truthy(
+			string.find(reply, "if box and not keepNote then", 1, true),
+			"R-120: a refusal keeps the note"
 		)
 		expect.truthy(
 			string.find(send, "remote:FireServer(OwnerMenuModel.markCommand(text))", 1, true),

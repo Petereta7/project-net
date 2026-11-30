@@ -105,7 +105,8 @@ function RoleRules.parseCommand(payload: unknown): (Command?, string?)
 end
 
 -- T-120 part A: may a sender whose last accepted mark was at `last` (nil = never) mark again at `now`? One per
--- `interval` seconds: exactly `interval` later is allowed.
+-- `interval` seconds: exactly `interval` later is allowed. R-120: the server passes MarkInterval - Net.MaxRewind, so
+-- a client press a full MarkInterval after its last one still lands when the two arrive with different latency.
 function RoleRules.markAllowed(last: number?, now: number, interval: number): boolean
 	return last == nil or now - last >= interval
 end

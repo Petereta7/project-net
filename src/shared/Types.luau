@@ -246,7 +246,8 @@ export type PracticeDummiesPayload = {
 -- exactly these three keys, kind "role", an integer userId and role "Player" | "Spectator"; anything else is logged
 -- and dropped, and a non-owner's message is refused (`owner_only`).
 -- T-120 part A: or the owner's Bug! button, exactly { kind = "mark", note? } (note <= 80 UTF-8 characters, no control
--- characters); one mark per Config.Roles.MarkInterval per sender. Server -> owner: { kind = "marked", recorded }.
+-- characters); one mark per Config.Roles.MarkInterval per sender (the server allows Net.MaxRewind of clock jitter, R-120).
+-- Server -> owner: { kind = "marked", recorded, reason? }; every mark is answered, a refusal too (R-120).
 export type OwnerCommandPayload =
 	{
 		kind: "role",
@@ -261,6 +262,7 @@ export type OwnerCommandPayload =
 export type OwnerMarkReply = {
 	kind: "marked",
 	recorded: boolean,
+	reason: "rate_limited"?, -- R-120: set (with recorded = false) when the server refused the mark as too soon
 }
 
 -- Client -> server (T-013): choose the practice ball machine mode. Untrusted: the server checks `mode` is one of
