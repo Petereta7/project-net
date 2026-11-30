@@ -306,3 +306,4 @@ R-143 + R-146 (BallRenderer: renderHeldBalls also draws NetBots rigs with NetSer
 R-143 + R-146 claim released by A (FIXED @ 0757367) @ 2026-11-30 10:12 local
 R-060 (client stamina prediction: server payload carries lastSpendAt, client keeps max(local, payload), predictStamina uses Stamina.tunedConfig() incl. RegenDelay; DiveStamina rows re-base / mutation / max-rule / tuned; old lane B minor taken by A: lane A's only item is the Studio-owed T-117 session, Studio MCP not connected, B on T-096 part 3, C on T-097 part 2) claimed by A @ 2026-11-30 10:15 local
 R-060 claim released by A (FIXED @ 7dfd18e) @ 2026-11-30 10:27 local
+R-032 (Set / BackSet pressed within Dive.PressCarry of the dive end carries to the DiveResume frame: s.carrySet, env.diveRemaining, TuneList; InputWindows rows -3..+3 + end-0.2 dropped + mutation; old lane B minor taken by A: lane A's only item is the Studio-owed T-117 session, Studio MCP not connected) claimed by A @ 2026-11-30 10:29 local
