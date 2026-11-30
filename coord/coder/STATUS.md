@@ -13783,3 +13783,17 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
 - **Next for C:** per A-106: the real-spike re-auction (A-103 a, same rule: a fresh read on the real trajectory from the defenders now,
   locked) → A-103 (b) BlockStopShare → A-104 seam (`dg`) → the gate, with the cross [12, 18) cause report. R-149 (C) is also queued for me.
   The T-097 claim stays with C.
+
+### R-149 — FIXED @ 2e458a1 (Coder C)
+- **Fix:** `CharacterController` keeps `serverLastSpendAt` (initial `-math.huge`, re-based in `onPlayerState` with
+  `Stamina.rebaseLastSpend(serverLastSpendAt, payload.lastSpendAt)`, so only a finite payload value moves it).
+  `DiveMath.spendAfterRefusal(lastSpendAt, diveAt, before, serverAt)` now returns `max(<R-134 give-back>, serverAt)`;
+  `onActionRejected` passes `serverLastSpendAt`. Nothing else changes (a later local spend > diveAt still stays).
+- **Rows (tests/DiveStamina, 3 new):** a model of the controller's events: before 1.0, server spend 1.2 (payload), dive 1.3, refusal → **1.2**;
+  no server spend in between → before (1.0); nothing at all → −inf; server spend after the dive (1.5) → 1.5; local jump spend after the
+  dive (1.45) → 1.45; NaN payload → 1.0. In-test mutation (no server floor) → 1.0 on row 1. Floor table for the pure helper. Source
+  wiring row + 2 mutants (re-base line removed / `-math.huge` passed). Hand mutation (`return back` in DiveMath) → 2 rows red.
+  SprintLock rows pass `-math.huge` (unchanged results); its wiring string now matches the new one-line call.
+- **Checks:** `tools/check_all` PASS all 5 (349 s, fingerprint e2cbc9564fb3, **1879 passed** = the plain count).
+- **Owed:** nothing in Studio (client-only prediction; no Studio row asked).
+- **Next for C:** back to T-097 part 2 (claim kept): the real-spike re-auction (A-103 a) → A-103 (b) → A-104 seam → the gate.
