@@ -13232,3 +13232,39 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
 - **Checks:** `lune run tools/check_all` → `PASS: all 5 checks (349 s)`. test_all reported `PASS  1765 passed = the plain count`, and rojo
   built OK.
 - **Next for A:** R-138, then R-139, then T-117 part 2's Studio session when Studio is up. Studio MCP is not connected in this run.
+
+### R-138 — FIXED @ cf1f35b (Coder A)
+- **Took it:** next in A's 6:15 AM order after R-136. Studio MCP is not connected in this run.
+- **Helper (`PoseMath.animTick(frozen, now, lastNow, frameDt) -> number?`):** returns nil (hold) while frozen, or while `now <= lastNow`
+  (localNow hasn't moved since the last animated frame). Otherwise it returns `dt = now - lastNow`, and `frameDt` on the very first frame.
+  I used nil for "hold" instead of a `"hold"` string, so the result is just `number?`.
+- **BodyAnimator.step:** reads `now = GameClock.localNow()` first, then `PoseMath.animTick(GameClock.isFrozen(), now, lastAnimNow, frameDt)`.
+  On nil it holds every body (holdJoints). Otherwise it sets `lastAnimNow = now` and animates every layer on that one dt: one-shots, holds,
+  shuffle, breath, look-at, flightAmp and the R-019 clamp. PreSimulation's dt is no longer used there.
+- **Other client `isFrozen()` + `localNow()` pairs (grep):**
+  - **BotLocomotion.step: same rule applied.** Its render interpolation runs on localNow, so the drawn bot roots stand still during the
+    stall. `stepRig`'s observed velocity (PreSimulation dt) pulled the bots toward Idle for that window. It now goes through `animTick`
+    (holds on the stall and observes velocity over localNow's dt).
+  - **ActionController.stepBuffers: no change.** Its local timers (charges, buffers, `lastStepClock`) all read localNow, so the stall is a
+    zero-length local frame on a consistent clock. The sweep uses `GameClock.now()`, which is the server-based clock. Nothing there mixes
+    the two clocks for one decision.
+  - **CharacterController** (:511 / :608) **and RootReportController** (:55): the freeze gate only, with localNow-consistent timers. No
+    animation dt is involved.
+  - **FreezeController and InputController:** isFrozen only.
+- **Rows (`tests/AnimClockStall.spec`, 5/5):**
+  - **Helper table:** frozen → hold; `now == lastNow` and now behind → hold; `now > lastNow` → `dt = now - lastNow`; the first frame →
+    frameDt.
+  - **GameClock client-mirror model:** a timeout freeze of 1.0 s with both attributes 0.08 s late, and os.clock offset from server time.
+    The helper holds exactly the frames in [untilT, untilT + 0.08]: **3 / 5 / 12 at 30 / 60 / 144 fps** (frozen holds 27 / 55 / 132).
+    No frame animates on a stalled clock, the animated dts equal the first frameDt plus localNow's travel, and the dt after the freeze is
+    never bigger than one frame (no catch-up jump).
+  - **Pick (server unfreezes at +0.5 s):** no stall holds at any fps (the mirror stays frozen until the attribute arrives, and localNow is
+    continuous after it).
+  - **Mutation (the old step, frameDt when not frozen):** every stall frame animates on a stalled clock at every fps → red.
+  - **Source rows:** they pin GameClock's mirror formulas (localNow cap, isFrozen window, `localFreezeAt` on arrival, frozen-total skip) so
+    the model can't drift. They also check that both call sites use `animTick`, with no bare `if GameClock.isFrozen()` gate in either step.
+- **Checks:** `lune run tools/check_all` → `PASS: all 5 checks (388 s)`. test_all reported `PASS  1770 passed = the plain count`, and rojo
+  built OK.
+- **Studio row: owed (Studio MCP not connected).** With the next session at `IncomingReplicationLag 0.1`, print the held-frame count across
+  a Stillpoint timeout and check that no body moves in the stall window.
+- **Next for A:** R-139, then T-117 part 2's Studio session when Studio is up.
