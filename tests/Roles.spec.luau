@@ -168,7 +168,7 @@ return function(test)
 			expect.truthy(from, "RecorderService:Mark exists")
 			local markFn = recorder:sub(from :: number)
 			markFn = markFn:sub(1, markFn:find("\nend\n", 1, true) :: number)
-			local guard = markFn:find("if not active then", 1, true)
+			local guard = markFn:find("if not active and not liveOn() then", 1, true) -- T-120 part C: live recording counts
 			local emit = markFn:find('RecorderService:Emit("mark", fields)', 1, true)
 			local fire = markFn:find("RecorderService.Marked:Fire(fields)", 1, true)
 			expect.truthy(guard and emit and fire, "guard, emit, fire")
