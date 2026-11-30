@@ -101,7 +101,10 @@ export type State = {
 	-- R-127: os.clock of the toss we sent and its kind, until the server's echo (NetServeHold false) is seen or
 	-- Serve.TossEchoTimeout passes. Inside that latch we no longer hold the ball, whatever the attribute says.
 	tossSentAt: number?,
-	tossSentKind: ("Floater" | "Jump")?,
+	-- R-132: os.clock of the floater toss we sent, kept past the echo until our toss is drawn (env.ownTossLive) or
+	-- Serve.TossEchoTimeout passes. The server's TakeBall (attribute) and SetTrajectory (remote) can reach us on different
+	-- frames (class K), so a press between the echo and the drawn toss must still arm the hit.
+	floaterSentAt: number?,
 }
 
 function InputLogic.new(): State
@@ -138,7 +141,7 @@ function InputLogic.reset(s: State)
 	s.pendingToss = nil
 	s.armedSet = nil
 	s.tossSentAt = nil
-	s.tossSentKind = nil
+	s.floaterSentAt = nil
 end
 
 -- R-127: the toss echo latch. NetServeHold only turns false when the server takes the ball (one round trip after the
@@ -158,17 +161,28 @@ function InputLogic.holdsServe(s: State, env: Env): boolean
 	return env.holdingServe and not InputLogic.tossLatched(s, env)
 end
 
--- R-127: the latch clears once the echo is seen (the attribute false) or on the timeout.
+-- R-132: a floater toss we sent that isn't drawn yet: a ground LMB press now arms the hit (TryServe), whatever order
+-- the echo and the drawn toss arrive in. Survives the echo; ends when the toss is drawn or on the timeout.
+function InputLogic.floaterPending(s: State, env: Env): boolean
+	local at = s.floaterSentAt
+	return at ~= nil and not env.ownTossLive and env.now - at < echoTimeout(env)
+end
+
+-- R-127: the hold latch clears once the echo is seen (the attribute false) or on the timeout.
+-- R-132: the floater kind clears only when our toss is drawn or on the timeout (or reset), not on the echo.
 local function refreshLatch(s: State, env: Env)
 	if s.tossSentAt and (not env.holdingServe or not InputLogic.tossLatched(s, env)) then
 		s.tossSentAt = nil
-		s.tossSentKind = nil
+	end
+	local at = s.floaterSentAt
+	if at and (env.ownTossLive or env.now - at >= echoTimeout(env)) then
+		s.floaterSentAt = nil
 	end
 end
 
 local function sentToss(s: State, kind: "Floater" | "Jump", now: number)
 	s.tossSentAt = now
-	s.tossSentKind = kind
+	s.floaterSentAt = if kind == "Floater" then now else nil
 end
 
 -- T-096 part 2: the running set charge at os.clock `now` (TouchMath.setCharge of the held time; 0 when none runs).
@@ -333,12 +347,9 @@ function InputLogic.onInput(s: State, action: string, isDown: boolean, env: Env)
 			s.lmbHeldFromGround = false
 			sentToss(s, "Floater", env.now)
 			return { "TossFloater" }
-		elseif
-			isDown
-			and not env.airborne
-			and (env.ownTossLive or (s.tossSentKind == "Floater" and InputLogic.tossLatched(s, env)))
-		then
-			-- R-127 (A-042.2): a second press inside the floater toss's echo latch arms the hit, never a second toss
+		elseif isDown and not env.airborne and (env.ownTossLive or InputLogic.floaterPending(s, env)) then
+			-- R-127 (A-042.2): a second press inside the floater toss's echo latch arms the hit, never a second toss;
+			-- R-132: also after the echo, until the toss is drawn
 			s.lmbHeldFromGround = false
 			return { "TryServe" }
 		end

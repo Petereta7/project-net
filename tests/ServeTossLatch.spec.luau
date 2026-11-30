@@ -5,6 +5,7 @@
 -- the server refused silently gives the hold back after Serve.TossEchoTimeout.
 -- Rows at 30 / 60 / 144 fps and lag 0 / 0.1 s (the hold ends 2 x lag after the toss frame), presses at +1..+3 frames
 -- and at +0.15 s. Mutation: InputLogic.holdsServe reading env.holdingServe directly -> the lag 0.1 rows fail.
+-- R-132: the echo can arrive 1..3 frames or 0.2 s before the toss is drawn; a press in that gap still arms the hit.
 
 local Config = require("../src/shared/Config")
 local InputLogic = require("../src/shared/InputLogic")
@@ -92,6 +93,67 @@ local function withDirectHold(fn: () -> ())
 	if not ok then
 		error(err, 0)
 	end
+end
+
+-- R-132 mutation: the pre-R-132 kind, cleared on the echo with the hold latch.
+local function withKindClearedOnEcho(fn: () -> ())
+	local real = InputLogic.floaterPending
+	local mod = InputLogic :: any
+	mod.floaterPending = function(s: InputLogic.State, env: InputLogic.Env): boolean
+		return s.floaterSentAt ~= nil and InputLogic.tossLatched(s, env)
+	end
+	local ok, err = pcall(fn)
+	mod.floaterPending = real
+	if not ok then
+		error(err, 0)
+	end
+end
+
+-- R-132: the echo (attribute false) arrives `gap` frames before our toss is drawn (class K: TakeBall's attribute and
+-- SetTrajectory's remote on different frames). The second press lands at `press` frames into the gap (0 = the echo
+-- frame). gap 0 = the R-127 world (drawn on the echo frame); gap < 0 = the toss drawn -gap frames before the echo
+-- (but never before T + 1).
+local function gapRun(lag: number, gap: number, press: number): (Sim.Result, number)
+	local echo = T + 1 + math.round(2 * lag * Sim.FPS)
+	local drawn = math.max(T + 1, echo + gap) -- never before the toss press is sent
+	local hitAt = drawn + math.round(0.6 * Sim.FPS)
+	local at = if gap > 0 then echo + press else drawn + press
+	return Sim.run({
+		frames = hitAt + Sim.frames60(40),
+		holdingServe = { from = 0, to = echo },
+		ownToss = { from = drawn, to = hitAt + Sim.frames60(20) },
+		serveAt = { from = hitAt, to = hitAt + 2 },
+		inputs = {
+			{ frame = T, action = "PrimaryHit", down = true },
+			{ frame = T, action = "PrimaryHit", down = false },
+			{ frame = at, action = "PrimaryHit", down = true },
+			{ frame = at + 1, action = "PrimaryHit", down = false },
+		},
+	}),
+		hitAt
+end
+
+-- gaps: 1, 2, 3 frames and 0.2 s
+local function gaps(): { number }
+	return { 1, 2, 3, math.round(0.2 * Sim.FPS) }
+end
+
+local function forEachGap(fn: (cell: string, lag: number, gap: number, press: number) -> ())
+	for _, fps in FPS do
+		Sim.setFps(fps)
+		for _, lag in LAGS do
+			for _, gap in gaps() do
+				local presses = { 0, gap - 1 }
+				if gap > 2 then
+					table.insert(presses, gap // 2)
+				end
+				for _, press in presses do
+					fn(`fps={fps} lag={lag} gap={gap}f press=+{press}f`, lag, gap, press)
+				end
+			end
+		end
+	end
+	Sim.setFps(60)
 end
 
 local function floaterOk(r: Sim.Result, hitAt: number): boolean
@@ -206,7 +268,11 @@ return function(test)
 			env.holdingServe = false -- the echo
 			InputLogic.step(s, env)
 			expect.equal(s.tossSentAt, nil)
-			expect.equal(s.tossSentKind, nil)
+			expect.equal(s.floaterSentAt, 1) -- R-132: the floater kind survives the echo
+			env.ownTossLive = true -- our toss is drawn
+			InputLogic.step(s, env)
+			expect.equal(s.floaterSentAt, nil)
+			env.ownTossLive = false
 			-- timeout
 			env.holdingServe = true
 			env.now = 2
@@ -220,7 +286,7 @@ return function(test)
 			InputLogic.onInput(s, "PrimaryHit", true, env)
 			InputLogic.reset(s)
 			expect.equal(s.tossSentAt, nil)
-			expect.equal(s.tossSentKind, nil)
+			expect.equal(s.floaterSentAt, nil)
 			-- an air LMB inside the latch is a spike press, not a pending toss
 			env.now = 4
 			InputLogic.onInput(s, "BumpStance", true, env)
@@ -231,6 +297,93 @@ return function(test)
 			expect.equal(s.pendingToss, nil)
 		end
 	)
+
+	test("R-132: a floater press between the echo and the drawn toss arms the hit, no second toss", function()
+		forEachGap(function(cell, lag, gap, press)
+			local r, hitAt = gapRun(lag, gap, press)
+			expect.equal(#Sim.frames(r, "TossFloater"), 1, cell .. ": one toss")
+			expect.equal(#Sim.frames(r, "TryServe"), 1, cell .. ": the press arms TryServe")
+			expect.equal(
+				table.concat(Sim.frames(r, "ServeFire"), ","),
+				tostring(hitAt),
+				cell .. ": fires at the hand"
+			)
+			expect.equal(#Sim.framesAny(r, { "ServeWhiff", "ServeDrop" }), 0, cell .. ": no whiff / drop")
+			expect.equal(#Sim.frames(r, "SpikeFromTakeoff"), 0, cell .. ": no spike charge")
+		end)
+	end)
+
+	local function forEachReverse(fn: (cell: string, r: Sim.Result, hitAt: number) -> ())
+		for _, fps in FPS do
+			Sim.setFps(fps)
+			for _, lag in LAGS do
+				for _, early in { 0, 1, 3 } do
+					for _, press in { 0, 1 } do
+						local r, hitAt = gapRun(lag, -early, press)
+						fn(`fps={fps} lag={lag} drawn {early}f before the echo, press +{press}f`, r, hitAt)
+					end
+				end
+			end
+		end
+		Sim.setFps(60)
+	end
+
+	test("R-132: the reverse order (toss drawn first, then the echo) is unchanged", function()
+		forEachReverse(function(cell, r, hitAt)
+			expect.truthy(floaterOk(r, hitAt), cell)
+		end)
+	end)
+
+	test("R-132: the kind ends on the drawn toss and on the timeout", function()
+		local env: InputLogic.Env = {
+			now = 1,
+			airborne = false,
+			holdingServe = true,
+			ownTossLive = false,
+			diving = false,
+			primaryDown = false,
+			bumpDown = false,
+			grace = 0.15,
+			tossLandBuffer = 0.12,
+		}
+		local s = InputLogic.new()
+		InputLogic.onInput(s, "PrimaryHit", true, env)
+		env.holdingServe = false -- echo, toss not drawn
+		env.now = 1 + Config.Serve.TossEchoTimeout - 0.01
+		expect.equal(InputLogic.floaterPending(s, env), true)
+		env.now = 1 + Config.Serve.TossEchoTimeout + 0.01
+		expect.equal(InputLogic.floaterPending(s, env), false)
+		InputLogic.step(s, env)
+		expect.equal(s.floaterSentAt, nil)
+		-- a jump toss replaces a pending floater
+		env.holdingServe, env.now = true, 3
+		InputLogic.onInput(s, "PrimaryHit", true, env)
+		InputLogic.onInput(s, "PrimaryHit", false, env)
+		expect.truthy(s.floaterSentAt ~= nil)
+		env.now = 4
+		InputLogic.onInput(s, "BumpStance", true, env)
+		expect.equal(s.floaterSentAt, nil)
+	end)
+
+	test("R-132 mutation: the kind cleared on the echo -> the gap rows fail", function()
+		withKindClearedOnEcho(function()
+			forEachGap(function(cell, lag, gap, press)
+				local r, hitAt = gapRun(lag, gap, press)
+				expect.equal(floaterOk(r, hitAt), false, cell .. " fails")
+			end)
+			-- the R-127 rows (drawn on the echo frame) and the reverse order give the same result under the old kind:
+			-- only the gap changed
+			forEachReverse(function(cell, r, hitAt)
+				expect.truthy(floaterOk(r, hitAt), cell .. " (old kind)")
+			end)
+			forEachCell(function(fps, lag, k)
+				expect.truthy(
+					floaterOk(floaterRun(lag, k), world(lag).hitAt),
+					`fps={fps} lag={lag} +{k}f (a)`
+				)
+			end)
+		end)
+	end)
 
 	test("R-127: serveAwait table", function()
 		local E = 0.5
