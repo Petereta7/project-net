@@ -4280,7 +4280,7 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
      / PlayerStateService / ServeService / TechniqueService reject a spectator (`spectator`). The ball machine never targets a spectator.
   4. **Exit table (rows):** role set mid-rally / between rallies / during a freeze / during a replay; spectator respawns; spectator leaves the game;
      owner leaves; Bots turned off and on; all humans spectating; switch back to Player. Plus 30 / 60 / 144 fps rows for the rally-start hand-off.
-     Phase standard: the default sim hash **ed3b5f37 must not change** (no bot logic change).
+     **Speed (8:58 PM): no phase-standard sweep for T-118.** One `MatchSim` default-hash run is enough: **ed3b5f37 must not change** (no bot logic change).
 - **Part A [lane A] — the menu and the client:**
   1. **Owner button + menu** (one ScreenGui, small, top-left, under the Roblox buttons). It shows only while `LocalPlayer.UserId ==
      NetOwnerUserId`. Three sections: **People** (every player, a Player / Spectator switch → `OwnerCommand`; refreshes on `NetRole` / join /
@@ -4296,6 +4296,11 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
      his slot at the next rally, he flies the camera, Player2 plays 10 rallies with 0 `spectator` rejects for Player2. Typing
      `jghp4567890m wasd` in chat on both clients opens nothing and moves nothing. Owner switches back: joins at the next rally. Captures of the menu
      and of spectating.
+- **SPEED (8:58 PM, the human is waiting): commit in slices, each with its checks, as soon as it passes.** C: slice 1 = `ChatGate` + `InputGate`
+  change + `OwnerGate` pure + rows (A needs these first), slice 2 = `OwnerService` + server gating, slice 3 = the lint row. B: slice 1 = the
+  `OwnerCommand` remote + `NetRole`, slice 2 = lineup / parking / rejects, slice 3 = the exit table. A: slice 1 = key removal + chat-safe input
+  (that alone fixes the typing bug), slice 2 = the menu, slice 3 = the spectator camera, then the Studio session. Rows and mutation checks stay
+  (quality bar unchanged); only the sweeps are skipped. If two of you need the same file, the later one rebases; don't wait for each other.
 - **Order inside T-118:** C's part goes first (rows in ~1 iteration). B and A build against the contract at once; A's Studio session runs after B
   and C land. The Architect re-runs the rows and the lint at review.
 
