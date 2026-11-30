@@ -516,33 +516,40 @@ end
 -- prediction: at the press; others: at the attribute or Net.Freeze, whichever arrives first) and blends to the
 -- server's contactPos over Ball.ReconcileTime (FreezePredict.retarget) when Net.Freeze brings it. So the hand-off (the
 -- clock moving from the press to the server's instant) and the shifted path arriving in any order draw nothing new.
--- Drawn while GameClock.isFrozen(), or before the clock shows the freeze when Net.Freeze came first; cleared on the
--- unfreeze (Changed(false) or Net.Freeze inactive). After it the shifted path is at contactPos at the instant.
+-- Drawn while GameClock.isFrozen(), or before the clock shows the freeze when Net.Freeze came first (until Net.Freeze
+-- inactive). After the unfreeze it stays until the drawn clock (now - drawDelay) reaches `holdAt`, the frozen game
+-- instant: a client drawing the ball behind real time (a remote touch's drawDelay) would otherwise draw the shifted
+-- path drawDelay before the contact and fly the ball through it twice (FreezePredict.holdShown). Then the shifted path
+-- is at contactPos at the drawn clock: nothing to blend.
 local freezeHold: FreezePredict.Hold? = nil
 local holdSawFrozen = false
+local holdEnded = false -- Net.Freeze inactive arrived for this hold
+local holdAt: number? = nil -- the frozen game instant (GameClock.now() on the last frozen frame)
+local holdShown = false -- the hold draws the ball this frame (updateHold)
 local heldLastFrame: Vector3? = nil -- where the hold drew the ball on the last frame (nil = it didn't)
 
 local function startHold(): FreezePredict.Hold?
 	if not freezeHold and drawn and ball.Parent ~= nil then
 		freezeHold = FreezePredict.hold(ball.Position)
-		holdSawFrozen = false
+		holdSawFrozen, holdEnded, holdAt = false, false, nil
 	end
 	return freezeHold
 end
 
--- On the unfreeze while the hold still drew the ball (a cancelled prediction: the clock jumps from the press to now; a
--- pick), the drawn ball carries the offset to its path and lets it decay over Ball.ReconcileTime (R-072 blend) instead
--- of snapping. An accepted freeze's shifted path is at the held point: offset ~0, nothing to blend.
-local function onFreezeChanged(frozen: boolean)
-	if frozen then
-		startHold()
-		return
-	end
-	freezeHold = nil
+-- Ends the hold at drawn clock `clock`; `natural` = how far the drawn clock may move in one frame. If the hold drew the
+-- ball last frame and the clock jumped past the held instant (a cancelled prediction: from the press to now; a pick
+-- whose end lands one way late), the drawn ball carries the offset to its path and lets it decay over
+-- Ball.ReconcileTime (R-072 blend) instead of snapping. The path's own motion since the instant (at most one frame) is
+-- not blended: an accepted freeze's shifted path is at the held point there, offset ~0, nothing to blend (and a blend a
+-- remote touch set while the hold drew the ball is dropped: the hold owned the drawn position).
+local function releaseHold(clock: number, natural: number)
+	local at = holdAt
+	freezeHold, holdAt, holdShown = nil, nil, false
 	local from, track = heldLastFrame, drawn
 	heldLastFrame = nil
 	if from and track and ball.Parent ~= nil then
-		local offset = Reconcile.offsetFrom(from, (drawAt(track, drawClock(GameClock.now()))))
+		local ref = FreezePredict.releaseRef(clock, at, natural)
+		local offset = Reconcile.offsetFrom(from, (drawAt(track, ref)))
 		if offset.Magnitude > FreezePredict.HoldEpsilon then
 			blend = { offset = offset, start = GameClock.localNow() }
 			print(
@@ -551,8 +558,44 @@ local function onFreezeChanged(frozen: boolean)
 					offset.Magnitude
 				)
 			)
+		else
+			blend = nil
 		end
 	end
+end
+
+-- This frame's hold decision at drawn clock `clock`; releases the hold once it stops drawing the ball after the freeze.
+-- `natural`: the drawn clock's largest step since the last render (the drawn clock runs at <= 1 + RemoteDrawCatchUp,
+-- BallTimebase).
+local function updateHold(clock: number, natural: number)
+	if not freezeHold then
+		holdShown = false
+		return
+	end
+	local frozen = GameClock.isFrozen()
+	holdSawFrozen = holdSawFrozen or frozen
+	if frozen then
+		holdAt = GameClock.now()
+	end
+	holdShown = FreezePredict.holdShown(frozen, holdSawFrozen, holdEnded, clock, holdAt)
+	if not holdShown and (holdSawFrozen or holdEnded) then
+		releaseHold(clock, natural)
+	end
+end
+
+-- The drawn clock's largest step since the last render, for the event handlers (they run between frames).
+local function sinceRender(): number
+	local at = delayStepAt
+	return if at then math.max(0, GameClock.localNow() - at) * (1 + Config.Ball.RemoteDrawCatchUp) else 0
+end
+
+local function onFreezeChanged(frozen: boolean)
+	if frozen then
+		holdEnded = false
+		startHold()
+		return
+	end
+	updateHold(drawClock(GameClock.now()), sinceRender())
 end
 
 local function onFreezeEvent(payload: Types.FreezePayload)
@@ -560,7 +603,8 @@ local function onFreezeEvent(payload: Types.FreezePayload)
 		return
 	end
 	if payload.active ~= true then
-		freezeHold = nil
+		holdEnded = true
+		updateHold(drawClock(GameClock.now()), sinceRender())
 		return
 	end
 	local target = payload.contactPos
@@ -570,16 +614,11 @@ local function onFreezeEvent(payload: Types.FreezePayload)
 	end
 end
 
--- The held ball's position this frame, or nil when not holding.
+-- The held ball's position this frame (after updateHold), or nil when not holding.
 local function heldPos(): Vector3?
 	local h = freezeHold
-	if not h then
+	if not h or not holdShown then
 		return nil
-	end
-	local frozen = GameClock.isFrozen()
-	holdSawFrozen = holdSawFrozen or frozen
-	if not frozen and holdSawFrozen then
-		return nil -- the freeze is over in time (untilT); its end hasn't arrived yet: draw the path again
 	end
 	return FreezePredict.holdSample(h, GameClock.realNow(), Config.Ball.ReconcileTime)
 end
@@ -596,6 +635,7 @@ local function render()
 		inFlight = false
 		previousPos = nil
 		delayStepAt = nil -- R-072 follow-up: no regrowth across a hidden stretch
+		freezeHold, holdShown, heldLastFrame = nil, false, nil -- R-038: no ball, nothing to hold
 		shadow.Transparency = 1
 		return
 	end
@@ -625,6 +665,7 @@ local function render()
 		)
 	end
 	local now = drawClock(realNow)
+	updateHold(now, stepDt * (1 + Config.Ball.RemoteDrawCatchUp)) -- R-038: before the blend, so a release's offset shows now
 	local auth = authoritative
 	if auth and auth ~= track then
 		drawAt(auth, now) -- keep the fallback path current while a prediction is drawn

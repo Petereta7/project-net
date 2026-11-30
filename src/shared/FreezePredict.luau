@@ -146,6 +146,40 @@ function FreezePredict.holdSample(h: Hold, at: number, blendTime: number): Vecto
 	return Reconcile.blend(from, h.pos, elapsed, blendTime)
 end
 
+-- R-038 (remote drawDelay): whether the hold draws the ball this frame.
+--   frozen         the clock shows the freeze -> held;
+--   not sawFrozen  Net.Freeze came before the clock shows it -> held until the freeze ends (`ended`: Net.Freeze inactive);
+--   after it       held while the drawn clock (now - drawDelay) is still before `holdAt`, the frozen game instant the hold
+--                  stands for. A client drawing the ball drawDelay behind (a remote touch) would otherwise draw the
+--                  shifted path at holdAt - drawDelay on the unfreeze: the ball jumps back by drawDelay x speed and
+--                  flies through the contact point a second time. With drawDelay 0 (the hitter) nothing changes.
+function FreezePredict.holdShown(
+	frozen: boolean,
+	sawFrozen: boolean,
+	ended: boolean,
+	drawClock: number,
+	holdAt: number?
+): boolean
+	if frozen then
+		return true
+	end
+	if sawFrozen then
+		return holdAt ~= nil and drawClock < holdAt
+	end
+	return not ended
+end
+
+-- R-038: the drawn-clock time the hold's release measures its offset against. The path's own motion since the held
+-- instant `holdAt` over one frame (`natural` = the drawn clock's largest step this frame) is not a jump: the offset is
+-- taken at max(holdAt, clock - natural), so an accepted freeze releases with no blend and a clock that jumped (a
+-- cancelled prediction, a late pick end) blends all but one frame of it. No instant, or a non-finite step -> clock.
+function FreezePredict.releaseRef(clock: number, holdAt: number?, natural: number): number
+	if holdAt == nil or not (natural >= 0 and natural < math.huge) then
+		return clock
+	end
+	return math.min(clock, math.max(holdAt, clock - natural))
+end
+
 -- The server's contactPos arrived (Net.Freeze): blend from where the ball is drawn now to it, unless it is the same
 -- point. Returns the new Hold.
 function FreezePredict.retarget(h: Hold, target: Vector3, at: number, blendTime: number): Hold

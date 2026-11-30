@@ -542,7 +542,7 @@ return function(test)
 				{
 					"FreezePredict.retarget(h, target, GameClock.realNow(), Config.Ball.ReconcileTime)",
 					"FreezePredict.holdSample(h, GameClock.realNow(), Config.Ball.ReconcileTime)",
-					"if not frozen and holdSawFrozen then",
+					"holdShown = FreezePredict.holdShown(frozen, holdSawFrozen, holdEnded, clock, holdAt)",
 					"GameClock.Changed:Connect(onFreezeChanged)",
 				}
 			do
