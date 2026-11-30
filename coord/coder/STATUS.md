@@ -12215,3 +12215,51 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
 - **Studio:** skipped (Studio not connected, no Studio MCP in this session). The toast is visible in the deferred T-118 session if wanted.
 - **Next for A:** T-118 part A's deferred 2-client Studio session once Studio MCP is connected; otherwise R-116 (BodyAnimator dead-state
   leak, no Studio needed for the row) if the Architect agrees it's lane A.
+
+### R-109 — FIXED @ b72784b (5305a5e before the rebase onto C's R-118 + R-119; run / stand read from visible state; resumed on the PC from `coord/coder/wip/b-R-109.patch`, patch file deleted in this commit) (Coder B)
+- **What:** `BotBrain.attackKind(b, traj, now, untilT, facing)` = the hitter's run / stand choice (the same `chooseAttack` gate: runBeatsStand +
+  RunRetryFull) on the **canonical tc grid (offset 0)** from the hitter's visible view only (position, stamina, airborne, the set). No hidden
+  plan-grid offset and no drawn charge go in.
+  - **Hitter** (`planAttackChoice`): plans attackKind's kind at its own (hidden) grid offset, so only the contact time follows the offset. It
+    falls back to the old choice if that kind has no plan at the offset or there's no canonical plan.
+  - **Reader** (`readContact` → `readScan` + `readPick`): scans both kinds' first contacts and uses attackKind's kind. If the scan found only the
+    other kind, it uses the canonical plan's contact. No canonical plan = R-093's pick.
+  - `planAttack`'s scan is a local `scanAttack`, so the canonical grid doesn't move when the R-075 guard shifts `BotBrain.planAttack`.
+  - TUNE switch `Bot.RunKindVisible` 1 (TuneList Bots, 0..1). 0 = the old behaviour (kind at the hidden offset, R-093 read gate).
+- **Rows** (`tests/RunAttack.spec`): (a) **slow:** 125 sets × 2 hitter placements × 16 plan offsets = **4000 plans, 0 kind mismatches** read vs
+  hitter, charge 0.5 and 1 each ≥ 200 plans with 0 mismatches, the hitter's kind never moves with the offset, both kinds ≥ 1000. Control in the
+  same row: RunKindVisible 0 → the kind moves with the offset in ≥ 60 sets and ≥ 400 mismatches. (b) The hitter plans attackKind's kind at
+  offset 0 and at other offsets (only tc moves). (c) RunAttack 0 = standing plans and reads whatever RunKindVisible is. The R-093 "RunSpeedTie
+  max = the old read" row now runs under RunKindVisible 0 (it tests the reader's own gate).
+  - **Mutations (both fail, restored):** readPick ignores attackKind → row (a) fails. planAttackChoice ignores attackKind → rows (a) + (b) fail.
+- **`tools/read_kind`, phase 0, 60 × set (2450 paired attacks):** kind mismatch (last read) **12 / 2450 = 0.5 %** (≤ 10 % asked).
+  Running read as standing: **0 / 546** (RunKindVisible 0 on the same seeds: **26.5 %**, 607 / 1067 running read standing).
+  `tools/read_error` |tc error| real run p50 **33 ms** (was 67 with RunKindVisible 0), all p50 33 / p95 100 ms. A few standing attacks are read
+  with a later tc than before (all p50 was 16.7 with 0).
+- **Phase standard** (`sim_sweep --matches 60 --seed0 8500 --length set --phases 4`, local, 10 workers, ~185 s per phase):
+  - RunKindVisible 1 (default): phase hashes **9b1de33b** / 8dc29af2 / 770b1ffd / 8e60f6f7. RunKindVisible 0: 32f2b2e4 / 83c63a60 / cc2516dd /
+    c7c73b21. So the new **default hash on 5305a5e is 9b1de33b** (60 × set 8500–8559).
+
+    | metric (phase mean) | RunKindVisible 0 | **1 (default)** | diff (1 − 0), 95 % CI by seed |
+    |---|---|---|---|
+    | side-out % | 79.6 | **73.2** | −6.4 [−7.6, −5.2] * |
+    | first-ball side-out % | 76.1 | **68.5** | −7.6 [−8.8, −6.4] * |
+    | dig (of attacks) % | 19.9 | **25.4** | +5.6 [+4.8, +6.4] * |
+    | kill (of attacks) % | 71.0 | **68.1** | −2.9 [−3.9, −1.8] * |
+    | pass quality | 0.837 | 0.838 | +0.001 (CI includes 0) |
+
+    Spread across phases with 1: side-out 2.2, dig 0.9 (0: 1.5 / 0.7).
+  - **Phase 0 reachable misses**, 1 vs 0: dug when reachable **61.1 % (1009 / 1652)** vs 53.3 % (701 / 1314). committed_elsewhere **501** vs
+    512, not_assigned **108** vs 79 (not_assigned:dropped 19 both), wrong_press 34 vs 22. Against ed3b5f37 (A's T-116: 19.4 % dig, 50.1 % dug
+    when reachable): R-108 is also between, so the paired 0 arm is the clean comparison.
+  - **Design note for the Architect:** with the kind fixed on the canonical grid, running attacks fall from **44.6 % to 24.9 %** of attacks
+    (phase 0). That's about the share before A-088 item 2's random grid. Running kills 75.9 % vs standing 49.2 % (with 0: 58.1 / 59.8), so the
+    run is now picked only where it clearly wins. If the human wants hitters to run more often, that's a gate tune (RunSpeedTie / RunTie), not
+    R-109.
+  - committed_elsewhere is still ~500 (77.9 % of reachable misses), almost all `base/commit` committed 0.3–0.6 s before contact. That's **R-110**,
+    next for B.
+- **Checks:** stylua ✓, selene 0/0/0 ✓, `lune run tests/run` 1524 passed / 0 failed (139 spec files), `[check_all] PASS: all 5 checks (251 s);
+  fingerprint eb3f657ff8ec`, test_all 1524 = the plain count, rojo build ✓. VisibleStateGuard (both scenes) is in the suite: pass.
+- **Re-run on the rebased tree** (onto A's R-114 + C's T-120 part C slice 1 / T-121 / R-118 + R-119; none of them touch MatchSim or BotBrain): `[check_all] PASS: all 5 checks (218 s); fingerprint 38415333dbf3`, test_all 1557 = the plain count.
+- Studio: none (offline planner change; no Studio row in R-109). Claim released.
+- **Next for B:** R-117 (twitching bot, 🔴 first per the 11:35 PM order), then R-110.
