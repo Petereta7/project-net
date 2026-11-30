@@ -12377,7 +12377,7 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   answer can change: whether v2 gives `value` as the stored value or its JSON text (`entryValue` takes both).
 - **Next for C:** T-097 part 2, then T-119, R-121 with C's minors. Question: Q-061 (bot goal in the track for the stuck half).
 
-### R-115 — FIXED @ 6f99216 (Coder A)
+### R-115 — FIXED @ 63b3cd2 (Coder A)
 - **InputController:** every release it makes itself fires `Changed(action, false, "forced")`: SetMenuOpen's exclusive-owner loop
   (Replay / HitboxEditor / **Spectator**) and MENU_BLOCKED loop, `releaseAll` (window focus loss, the T-107 lock), SetBindings. Real
   InputEnded and InputInject releases carry no tag. A release held back by a freeze keeps its kind (`deferredForced`): a real key-up during
