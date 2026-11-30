@@ -284,3 +284,4 @@ T-097 part 2 slice 2c (A-103 (a): BotDriver.intentTick at Bot.IntentTickHz with 
 R-135 claim released by A (FIXED @ 8cee905) @ 2026-11-30 06:50 local
 R-136 (SettingsWriter.find(userId) returns a still-tracked left slot; onPlayerAdded reuses it: left=false, failures=0, loaded, fires SettingsState with slot.data, skips GetAsync; rows rejoin during leave write / during left retry / after settle + mutation find=nil) claimed by A @ 2026-11-30 06:42 local
 R-136 claim released by A (FIXED @ 238d81e) @ 2026-11-30 06:49 local
+R-138 (BodyAnimator one time base after a freeze: pure PoseMath.animTick(frozen, now, lastNow) -> hold | dt; step holds while frozen or localNow stalled, animation dt = now - lastNow; GameClock model row attribute 0.08 s late x freeze 1.0 s at 30/60/144 + mutation; list other isFrozen+localNow pairs; Studio row owed, MCP not connected) claimed by A @ 2026-11-30 06:50 local
