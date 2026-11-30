@@ -3429,6 +3429,13 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   - With a human on the team: bots don't stack on the human.
 
 ### T-096 — Set charge + camera-pitch tempo (quick / medium / high), and bots that use it: tempo per play, jump sets, double blocks (human)
+- **HUMAN 1:25 PM PST Nov 30 (binding for part 3):** "the setter communicates with their team what sets they're going to do and the team adjusts."
+  So the set call (option + tempo) is made **before the setter's touch** and shared with the setter's own team (BotTeam plan / intent board):
+  the called hitter starts its approach timed to the called tempo and the rest of the team covers for that play (cover / base shifts) **before
+  the ball is set**. The other team learns nothing early: it reads the set only from the ball after the touch (VisibleStateGuard). If the call
+  changes (bad pass), it changes for the whole team at once and the hitter re-times. Rows: the hitter's run starts before the set contact at
+  every tempo; a re-call after a bad pass re-times the hitter within one plan step; the other team's read doesn't change before the touch
+  (source + sim rows). R-148 (the setter's own touch power) stays as is: it makes the set the setter can actually produce match the call.
 - **⚠ HUMAN CORRECTION 8:12 PM PST Nov 28 (supersedes part 1's apex / pitch-breakpoint design, GDD 3.5 rewritten).** "the camera level doesnt
   affect what kind of set it is it only affects direction; power combined with camera angle will create a set, there is no hard coded angles."
   **→ Part 1b (lane C, next, before part 2):**

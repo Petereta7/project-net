@@ -10,6 +10,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 1:26 PM LIVE: human: setters call the set (option + tempo) to their team before the touch and the team adjusts → binding note in T-096 part 3 (hitter approach + cover before the set; other team reads only the ball).
 - 1:20 PM PST Nov 30 scheduled run: reviewed fe45eb3..c59797f (A: T-119 f1f5b21 (already accepted in code 12:46), R-038 slice 1 2da9068 +
   slice 2 bdbab86; B: R-148 ef0ff85). CI green on 337c834. No local Lune (not re-downloaded); relied on CI + reading.
   - Clone stale + shallow again (detached at bbc7828): `git fetch --unshallow` + `checkout main` + `merge --ff-only origin/main`
