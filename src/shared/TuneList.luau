@@ -342,6 +342,7 @@ add("Bots", "Bot.ReceiveBoxMargin", 0.05, 0, 2, "Bot receive box margin (studs)"
 add("Bots", "Bot.AttackGridRandom", 1, 0, 1, "Bot attack plan: random tc-grid offset (0 off)") -- A-088 item 2
 add("Bots", "Bot.ReceiveFrontBias", 0.05, 0, 2, "Bot receive: ball in front of the root (studs; 0 = nearest)") -- R-101
 add("Bots", "Bot.BlockCoverWindow", 1, 0, 1, "Bot cover: dive window on a block rebound (0 off)") -- R-108
+add("Bots", "Bot.AttackCoverWindow", 1, 0, 1, "Bot defence: dive window on a spike / feint (0 off)") -- R-110
 add("Bots", "Bot.ReceiveFrontWait", 0.01, 0, 0.3, "Bot receive: front-sample wait (s; 0 = earliest)") -- A-091
 add("Bots", "Bot.ReadRun", 1, 0, 1, "Bot reads running hitters (0 off)") -- T-104 part 1
 add("Bots", "Bot.ReadRunGate", 1, 0, 1, "Bot read uses the hitter's run / stand gate (0 off)") -- R-093

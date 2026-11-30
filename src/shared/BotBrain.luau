@@ -1222,6 +1222,17 @@ end
 -- of the root, half its length - WINDOW_MARGIN deep) holds the ball, from where the bot stands; a ball beyond the full
 -- lunge needs a run to the full-lunge start first. The dive must start after now + reaction (reachW). The earliest
 -- sample that works wins. nil = no dive makes it.
+-- R-108 / R-110: the touch kinds whose ball the dive window is searched on (when a bot has no receive and no
+-- diveTask dive): a block rebound (Bot.BlockCoverWindow) and an attack, Spike / Feint (Bot.AttackCoverWindow).
+function BotBrain.coverWindow(kind: string?): boolean
+	if kind == "Block" then
+		return Tune.get("Bot.BlockCoverWindow") >= 0.5
+	end
+	if kind == "Spike" or kind == "Feint" then
+		return Tune.get("Bot.AttackCoverWindow") >= 0.5
+	end
+	return false
+end
 BotBrain.WINDOW_STEP = 1 / 240
 BotBrain.WINDOW_MARGIN = 0.25
 function BotBrain.windowDive(w: World, b: BotView, traj: Trajectory.Trajectory, untilT: number): Task?
@@ -3209,8 +3220,8 @@ function BotBrain.assign(w: World, team: string, stillpointReady: (number) -> bo
 		end
 		if not ok then
 			local d = diveTask(w, b, traj, untilT)
-			if not d and w.kind == "Block" and Tune.get("Bot.BlockCoverWindow") >= 0.5 then
-				d = BotBrain.windowDive(w, b, traj, untilT) -- R-108: the block rebound's short window
+			if not d and BotBrain.coverWindow(w.kind) then
+				d = BotBrain.windowDive(w, b, traj, untilT) -- R-108 / R-110: the short low window of a rebound / spike
 			end
 			if d then
 				local cost = d.goalAt - w.now + Config.Bot.DivePenalty

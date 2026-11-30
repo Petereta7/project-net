@@ -129,12 +129,16 @@ return function(test0)
 	-- R-063 fix 1: these worlds are built so the planner's exact intercept is out of reach (the case the sticky call
 	-- exists for). The box-aware receive reaches some of them, so the rows run on the old exact point
 	-- (Bot.ReceiveIntercept 0); with the box the sticky call still runs whenever no bot's box makes the ball.
+	-- R-110: the same for the spike's dive window (Bot.AttackCoverWindow 0): it finds a short lunge in some of them.
 	local function test(name: string, fn: () -> (), opts: any?)
 		test0(name, function()
 			local was = Tune.get("Bot.ReceiveIntercept")
+			local wasWindow = Tune.get("Bot.AttackCoverWindow")
 			Tune.set("Bot.ReceiveIntercept", 0)
+			Tune.set("Bot.AttackCoverWindow", 0)
 			local ok, err = pcall(fn)
 			Tune.set("Bot.ReceiveIntercept", was)
+			Tune.set("Bot.AttackCoverWindow", wasWindow)
 			if not ok then
 				error(err, 0)
 			end
