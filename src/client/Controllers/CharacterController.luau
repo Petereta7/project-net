@@ -506,6 +506,29 @@ local function sendPoseIfChanged()
 	end
 end
 
+-- R-140: the stance update() would send this frame (InputLogic.stanceNow; no humanoid / dead -> false).
+local function stanceNow(h: Humanoid?): boolean
+	if not h or h.Health <= 0 then
+		return false
+	end
+	return InputLogic.stanceNow(
+		InputController:IsDown("BumpStance"),
+		isGrounded(h),
+		ActionController:IsTossRmbHeld(),
+		diving()
+	)
+end
+
+-- R-140: called by ActionController right before every TouchRequest. A Block / stance press on the frame its box
+-- fires sends the request from RenderStep, before this Heartbeat's ActionState; without the flush the server read the
+-- old flag (not_blocking / not_in_stance). Sends only when a flag differs, so no extra traffic otherwise.
+local function flushFlags()
+	local stance = stanceNow(humanoid)
+	if InputLogic.flagsStale(ActionController:IsBlockHeld(), sentBlocking, stance, sentStance) then
+		send(sentSprinting and not stance, sentRecharging, stance, nil)
+	end
+end
+
 local function update()
 	local h = humanoid
 	if not h or h.Health <= 0 or GameClock.isFrozen() then
@@ -547,7 +570,7 @@ local function update()
 		end
 	end
 	local recharging = InputController:IsDown("Recharge") and grounded
-	local stance = InputController:IsDown("BumpStance") and grounded and not ActionController:IsTossRmbHeld() -- T-049
+	local stance = stanceNow(h) -- T-049 (R-140: shared with flushFlags; not diving here)
 	local moving = h.MoveDirection.Magnitude > 0
 	local sprinting = InputController:IsDown("Sprint")
 		and moving
@@ -739,6 +762,7 @@ end
 function CharacterController:Start()
 	Net.PlayerState().OnClientEvent:Connect(onPlayerState)
 	Net.ActionRejected().OnClientEvent:Connect(onActionRejected)
+	ActionController:SetFlagFlush(flushFlags) -- R-140
 	-- T-031: re-apply tuned values held on the Humanoid (WalkSpeed is re-applied every frame anyway).
 	Tune.Changed:Connect(function()
 		if humanoid and not charging and not floatArmed then

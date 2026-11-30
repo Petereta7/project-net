@@ -144,6 +144,8 @@ end
 
 local player = Players.LocalPlayer
 local requestRemote: RemoteEvent
+-- R-140: CharacterController (which requires us) registers its ActionState flush here; called before every TouchRequest
+local flagFlush: () -> () = function() end
 
 -- R-037: the server's Zone end (game time, nil = inactive) from PlayerState; judged per use against GameClock.now() so
 -- the expiry edge matches the server's check at the judged time instead of lagging a one-way trip.
@@ -439,6 +441,7 @@ local function fireReceive(root: BasePart, charge: number, clientTime: number, t
 		clientTime = clientTime,
 		root = root.CFrame,
 	}
+	flagFlush() -- R-140: a changed blocking / stance flag reaches the server first
 	requestRemote:FireServer(payload)
 	disarmOnOwnTouch(payload.kind, payload.clientTime) -- R-098 / R-100
 	noteWeakTouch(Config.Stamina.ReceiveCost)
@@ -474,6 +477,7 @@ local function fireSet(root: BasePart, back: boolean, charge: number, clientTime
 		root = root.CFrame,
 		setCharge = charge, -- T-096 part 2: camera look x lerp(Set.MinSpeed, Set.MaxSpeed, charge)
 	}
+	flagFlush() -- R-140: a changed blocking / stance flag reaches the server first
 	requestRemote:FireServer(payload)
 	disarmOnOwnTouch(payload.kind, payload.clientTime) -- R-098 / R-100
 	if not diveFired and DiveMath.divingSet(clientTime, diveAt, false) then
@@ -509,6 +513,7 @@ local function fireServe(root: BasePart, clientTime: number, timing: number?)
 		clientTime = clientTime,
 		root = root.CFrame,
 	}
+	flagFlush() -- R-140: a changed blocking / stance flag reaches the server first
 	requestRemote:FireServer(payload)
 	ActionController.PoseEvent:Fire("Serve") -- T-070: the floater punch
 	local power = if zoneActive() then Config.Zone.PowerMultiplier else 1
@@ -682,6 +687,7 @@ local function fireSpike(root: BasePart, charge: number, feint: boolean, clientT
 		clientTime = clientTime,
 		root = root.CFrame,
 	}
+	flagFlush() -- R-140: a changed blocking / stance flag reaches the server first
 	requestRemote:FireServer(payload)
 	disarmOnOwnTouch(payload.kind, payload.clientTime) -- R-098 / R-100
 	if not feint then
@@ -717,6 +723,7 @@ local function fireBlock(root: BasePart, clientTime: number)
 		lean = blockLean.side,
 		leanAt = if blockLean.at then math.min(blockLean.at, clientTime) else nil,
 	}
+	flagFlush() -- R-140: a changed blocking / stance flag reaches the server first
 	requestRemote:FireServer(payload)
 	ActionController.PoseEvent:Fire("BlockPress") -- T-045 §10.6 contact press
 	noteWeakTouch(Config.Stamina.BlockCost)
@@ -779,6 +786,7 @@ local function fireDive(root: BasePart, clientTime: number)
 		clientTime = clientTime,
 		root = root.CFrame,
 	}
+	flagFlush() -- R-140: a changed blocking / stance flag reaches the server first
 	requestRemote:FireServer(payload)
 	disarmOnOwnTouch(payload.kind, payload.clientTime) -- R-098 / R-100
 	reportRequest(payload.kind, 1, 1, nil, clientTime)
@@ -1121,6 +1129,11 @@ function ActionController:IsTossRmbHeld(): boolean
 end
 
 -- T-023: RMB held with block intent (pressed while no spike charge ran). Sent as Net.ActionState.blocking.
+-- R-140: CharacterController:Start hands its flushFlags here (it requires us, so we can't require it back).
+function ActionController:SetFlagFlush(fn: () -> ())
+	flagFlush = fn
+end
+
 function ActionController:IsBlockHeld(): boolean
 	return st.blockHeld
 end

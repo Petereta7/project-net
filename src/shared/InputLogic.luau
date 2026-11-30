@@ -558,6 +558,29 @@ function InputLogic.jumpRelease(isForced: boolean, charging: boolean): "jump" | 
 	return if isForced then "cancel" else "jump"
 end
 
+-- R-140: the bump stance CharacterController reports (T-049: Bump held, on the floor, the toss RMB not held). A dive
+-- reports no stance (its path sends false), so a flush mid-dive doesn't flicker the flag.
+function InputLogic.stanceNow(
+	bumpDown: boolean,
+	grounded: boolean,
+	tossRmbHeld: boolean,
+	diving: boolean
+): boolean
+	return bumpDown and grounded and not tossRmbHeld and not diving
+end
+
+-- R-140: does a flag the server reads at a TouchRequest's arrival (blocking, bump stance) differ from the last
+-- ActionState sent? Then the ActionState goes first: both remotes are reliable and kept in order, so the server sets
+-- the flag before it reads it.
+function InputLogic.flagsStale(
+	blockHeld: boolean,
+	sentBlocking: boolean,
+	stance: boolean,
+	sentStance: boolean
+): boolean
+	return blockHeld ~= sentBlocking or stance ~= sentStance
+end
+
 -- T-024 / T-072 (f): Dive pressed: "now" (on the floor, not in our take-off), "queue" (air: dives on touchdown within
 -- Dive.LandBuffer) or "none" (already diving).
 function InputLogic.diveDecision(
