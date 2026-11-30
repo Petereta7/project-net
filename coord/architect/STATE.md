@@ -1,15 +1,30 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 6eea4e5 (scheduled run 7:20 AM PST Nov 30; live check-ins don't always update this line, so check the newest note too)
+- **Last reviewed commit:** 6491573 (scheduled run 8:20 AM PST Nov 30; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-122
-- **Next review ID:** R-143
-- **Next answer ID:** A-106
+- **Next review ID:** R-145
+- **Next answer ID:** A-107
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 8:20 AM PST Nov 30 scheduled run: reviewed 6eea4e5..6491573 (A's R-139 b68bc9d, C's slice 2c 8a13975 + Q-065).
+  - Clone shallow + stale again (fetch --unshallow, merge --ff-only; `git reset --hard` is denied in this sandbox). Lune 0.11.1 → ~/bin.
+  - **R-139** (closed by the 8:10 check-in): re-ran ServeTossRefuse 5/5 + boundary mutation (`>=`) → 1 red. Fast tier 1733/0 here; CI green on 6491573.
+  - **Slice 2c** clean behind the switch (board 0 early return; C's 4 hashes = main). **R-144 minor (C):** an unpicked member in
+    `intentTick` keeps its stale intent task (two bodies → one cell).
+  - **A-105 WITHDRAWN → A-106.** The 8:10 check-in accepted C's `laneOdds(visible, blockers, {})`; probed here: pathMargin({}) = math.huge →
+    softmax clamps → uniform p 0.020–0.036 over 28–50 lanes, **0 lanes ≥ CommitMinP 0.05** → the board claims nothing. A-106: set read +
+    ticks stay frozen; the take-off commit reads the defenders at the take-off (new id, lock) — 2b 28.3 vs 2c 16.7 / 17.2 says that read is
+    the one that matters. Also fixed the ANSWERS.md header the check-in had spliced A-105 into.
+  - **Lesson:** before accepting a change to lane odds, run `laneOdds` on a test scene and check p against CommitMinP / IntentSwitchGain.
+    Probe scripts live in the scratchpad (copy `src`, inject Vector3 like tests/run); writing into tests/ is denied (Coder-owned anyway).
+  - **Spot-check ServeService** → **R-143 minor (A):** bots' held serve ball is never drawn (BallRenderer loops Players only; NetBots
+    rigs get NetServeHold). Rest of ServeService clean (notes under R-143). **Next spot-check: BallRenderer**, then ActionController.
+  - Still unverified: own-block BlockPress dedupe on receipt time (BodyAnimator :1274–1281). R-140 claimed by A 07:45, no code yet.
+  - No new HUMAN.md lines; owner items unchanged. 12 OPEN tasks, none added.
 - 8:10 AM: A-105 answers Q-065 (freeze cells + attack, score with no defenders); R-139 accepted; A on R-140. Still no coord/hosts (A on the PC).
 - 7:20 AM PST Nov 30 scheduled run: reviewed d216f77..6eea4e5 (+ B's R-137 claim 9f8fb94).
   - Clone was shallow + stale again: `git fetch --unshallow`, `checkout -B main origin/main` (the "forced update" is only the shallow ref).

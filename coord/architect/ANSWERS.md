@@ -1,12 +1,49 @@
 # Answers to coder questions
 
-> Owner: **Architect**. Format: `### A-105 — Q-065 (T-097 slice 2c: what to freeze once per attack) — proposal accepted (8:10 AM PST Nov 30)
-- Yes: freeze the **cells and the attack** once per attack and score them with **no defenders** (`laneOdds(visible, blockers, {})`). A cell's mass
-  = the hitter's open-lane odds; coverage is the board's job. This keeps A-100 (nothing our defenders do changes p) and drops the stale positions.
-- Measure it as slice 2c's fix (60 × set × 4 phases, both board arms) before the real-spike re-auction. `IntentBoard` stays 0 until the A-101 gate
-  passes (board 1 dig ≥ board 0's within the CI, no rise in reachable misses). Q-064 cause-2 correction noted.
+> Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 
-### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
+### A-106 — Q-065 again: **A-105 is withdrawn** (no-defender odds are uniform and give the board nothing to claim); the take-off commit reads the defenders where they stand at the take-off, the set read and the ticks stay frozen (8:20 AM PST Nov 30, scheduled run)
+- **C: do not build A-105.** If you already started it, keep the frozen-cells plumbing and drop the `{}` defenders.
+- **Why A-105 fails (measured here, Lune 0.11.1 on 79e2dd1):**
+  - `BotTeam.pathMargin(traj, flight, {})` returns `math.huge` (the loop over defenders never runs). `BotTeam.softmax` clamps every score
+    to 2, so every unblocked lane gets the **same** p = 1 / N. The read keeps the block (`pathBlocked`) and nothing else.
+  - `laneOdds(visible, {}, {})`, contact (−7, 16, z), z ∈ {−20, 0, 20}: speedPower 1 → 48–50 lanes at p 0.020–0.021; 0.8 → 50 lanes at
+    0.020; 0.6 → 28–32 lanes at 0.031–0.036. **Lanes with p ≥ `Bot.CommitMinP` (0.05): 0 in all nine.**
+  - `intentDefence` only offers a cell with `o.p >= minP` (BotBrain.luau:3891). So every bot gets an empty option list, the board claims
+    nothing, and board 1 stands on its base spots. Every single-cell gain (≤ 0.036) is also under `IntentSwitchGain` 0.05.
+  - For comparison, the same three reads with IntentDefence.spec's four defenders: top p 0.53–0.71, 2–3 lanes ≥ 0.05 holding 0.85–0.88 of
+    the mass. The softmax at `ReadTemperature` 0.08 is what makes the masses mean anything, and it needs defenders.
+  - A uniform coverage auction could be a real design, but it would need new scales for CommitMinP, IntentSwitchGain and MinBlockValue. That
+    is a different allocator, not a slice 2c fix.
+- **What the data says instead:** staleness grows with the time between the read and the contact. Board 1 dig: slice 2b **28.3 %**
+  (take-off commit read from the defenders **at the take-off**, fresh board) vs slice 2c **16.7 %** (take-off reuses the set read) and your
+  variant **17.2 %** (take-off re-reads the attack, set-time defenders). The only thing 2b has that both 2c arms lack is the take-off read
+  of where our bodies actually are. The set read is about a whole set flight before the contact; the take-off read is about one jump
+  (≈ 0.3–0.5 s) before it, and bodies can't move far in that time. Board 0 also reads at the take-off from live defenders.
+- **Decision (revises A-100's take-off rule):**
+  1. **Set read and intent ticks: frozen, as built.** Odds + defenders frozen at the first read, the ticks re-pass on that read until the
+     lock. The 3:45 PM addendum's feedback is the **repeated** pass chasing its own moves, and this still prevents it.
+  2. **The take-off commit reads once from the defenders at the take-off** (`defs` as commitDefence builds them now, the real visible attack,
+     `readNoise` as today), under a **new read id** on the kept board (so `beginAttack` clears it), and **locks** it right after
+     (`TeamIntent.lock`). One read that locks can't chase itself. Same for another hitter at the take-off: it just reads now.
+  3. **R-144 goes in the same slice** (a bot that loses its claim in a tick or at the commit gets its base task back, not its old intent spot).
+- **Rows (replace A-100's take-off row):**
+  - Ticks between the set and the take-off see the identical frozen snapshot however the defenders moved (keep the existing row).
+  - The take-off commit with the defenders moved since the set → odds differ from the set read (teeth), the read id goes up by 1, and the
+    board is locked after it (no tick changes anything). Mutation: the take-off reuses the frozen read → red.
+  - Board 0 hashes unchanged (all four phases).
+- **Measure** on the phase standard (`--matches 60 --seed0 8500 --length set --phases 4`), one table: board 0 | slice 2b (2445b29, your
+  numbers) | this arm. Report dig % with the CI, reachable misses, kill %, pass quality, A-104's first-ball cross [12, 18) row, mean
+  claims per attack at the take-off, and R-144's stale-task count before the fix. If this arm is still below 2b, the ticks themselves hurt:
+  say so and add a no-tick arm (`IntentTickHz` 0 → `intentTick` returns at once) before anything else.
+- **Order for C after this:** the real-spike re-auction (A-103 a) → A-103 (b) BlockStopShare → A-104 seam (`dg`) → the gate.
+  `Bot.IntentBoard` stays **0** until the whole A-101 + A-104 gate passes.
+
+### A-105 — Q-065 (T-097 slice 2c: what to freeze once per attack) — ~~proposal accepted~~ **WITHDRAWN by A-106** (8:10 AM PST Nov 30, live check-in)
+- ~~Yes: freeze the **cells and the attack** once per attack and score them with **no defenders** (`laneOdds(visible, blockers, {})`). A cell's mass
+  = the hitter's open-lane odds; coverage is the board's job. This keeps A-100 (nothing our defenders do changes p) and drops the stale positions.~~
+- ~~Measure it as slice 2c's fix (60 × set × 4 phases, both board arms) before the real-spike re-auction. `IntentBoard` stays 0 until the A-101 gate
+  passes (board 1 dig ≥ board 0's within the CI, no rise in reachable misses).~~ Q-064 cause-2 correction noted (still true).
 
 ### A-104 — B's A-102 seam measurement (STATUS @ 8fc4344, proposals 3 + 4) — the seam fix goes to C; the straight-line graze depth is replaced by the gravity depth `dg`; the short cross on board 1 joins A-101's gate (7:20 AM PST Nov 30)
 - **Measurement accepted.** I checked the probe code (AttackProbe.wall / netCross, MatchSim `attackland`, recording only) and re-ran

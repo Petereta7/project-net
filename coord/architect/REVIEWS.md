@@ -2,6 +2,44 @@
 
 > Owner: **Architect**. Coder: fix OPEN items (blocker → major → minor) and report `R-### FIXED @ <sha>` in `coord/coder/STATUS.md`.
 
+### R-144 — minor (review of T-097 part 2 slice 2c @ 8a13975, behind `Bot.IntentBoard`; class D exit paths) — a bot that loses its claim in an intent tick keeps running to its old intent spot
+- **Where:** `BotBrain.intentTick` (BotBrain.luau:3948–3990). A member with no pick (`picks[b.id] == nil`) gets no task, so it keeps
+  `w.prev[b.id]`. After `readSpots` (:2990–3010) or an earlier tick that task is a `defence = "intent"` run to a claimed cell.
+  `readSpots` itself is fine: an unpicked member there keeps the planner's base task, because the picks overwrite `tasks[id]` only.
+- **What happens:** a tick where bot 2 takes bot 1's cell (bot 2's gain beats bot 1's by more than `IntentSwitchGain`), and bot 1 has
+  no other option ≥ `CommitMinP`. Bot 2 gets a task to the cell; bot 1 keeps its task to the **same** cell. Two bodies run to one spot,
+  and bot 1's base area is left open. Check the take-off commit's board path for the same gap (members without a pick keep their task).
+- **Fix:** in `frozenRead` / `readSpots`, when the read is frozen, store each member's task before the picks overwrite it:
+  `memo.base[b.id] = tasks[b.id]` (the planner's base task for this plan point). In `intentTick`, a member with no pick whose current
+  task has `defence == "intent"` gets `memo.base[b.id]` back (re-stamped with `baseTaskAt(goal, side, w.now)`). A member whose task is
+  not an intent one keeps it. Do the same in commitDefence's board path if it has the gap.
+- **Rows (tests/IntentTick):** two bots, one cell above CommitMinP: bot 2 takes it in a tick → bot 1 gets its base goal back, not the
+  cell. Mutation (keep the old task) → red. A member on a non-intent task with no pick → unchanged. Board 0 hashes unchanged.
+- **Status:** OPEN — **lane C, inside slice 2c's fix (A-106)**. Report the stale-task count per attack before the fix in A-106's table.
+
+### R-143 — minor (rotating spot-check: ServeService, scheduled run 8:20 AM PST Nov 30; class H other actors' visible state) — a bot holding the serve ball shows an empty palm: BallRenderer draws held balls for Players only
+- **Where:** `BotService.luau:864` → `ServeService:GiveBall(b.bot)` → `setAttribute` (ServeService.luau:68–73) sets `NetServeHold = true`
+  on the bot's rig (`Actor.character` = `bot.Character`, a model in `Workspace.NetBots`). The bot stands with the ball for
+  `Bot.ServeDelay` (1.5 s) before its serve task starts.
+  `BallRenderer.renderHeldBalls` (BallRenderer.luau:180–206) loops `Players:GetPlayers()` only, so the rig's attribute is never read.
+  BodyAnimator does read `Workspace.NetBots` (:1368–1378), so the bot plays the ServeHold pose with nothing on its palm.
+- **What happens:** every bot serve in Bots mode (about half of all rallies): the server has cleared the ball (`BallService:Clear`), so
+  there is **no** ball on screen for ≥ 1.5 s, until the toss trajectory arrives and the ball appears in the air. Every client sees it.
+- **Fix:** in `renderHeldBalls`, after the Players loop, also loop `Workspace:FindFirstChild("NetBots")`'s Model children with a
+  `HumanoidRootPart` BasePart and `GetAttribute("NetServeHold") == true`, the same way (one pooled part per character, keyed by the
+  Model, removed when not seen). Same `TouchMath.serveCarryPoint(root.CFrame)`. A bot rig that is removed drops its part through the
+  existing "not seen" sweep.
+- **Rows:** a source row (renderHeldBalls reads `NetBots`, mutation: Players only → red). If you factor the holder list into a small pure
+  helper (characters + attribute reader → holders), test it with a player holder, a bot holder, a bot without the attribute.
+- **Studio row (lane A):** Bots mode, a bot serve: a capture during `ServeDelay` shows the ball on the bot's left palm; the palm ball goes
+  when the toss starts (no frame with two balls longer than one frame; say what you see).
+- **Status:** OPEN — lane A minor (any coder may write the code; the Studio row is A's).
+- **Spot-check notes (ServeService, no other hit):** A: the toss's `t0 = now()` at receipt is R-035's (open). D: a toss waiting on the
+  ground re-check exits on leave (holding cleared), reset (refused after TossLandBuffer) and ClearAll (holding false). I: kind, root
+  (finite), clientTime (finite; the resolver clamps), holding, replay, role, 2 / s. L: two tosses in one frame → the first takes the ball,
+  the second fails `holding`; during a ground wait the second is dropped by `groundWaiting`. E/J: GameClock only, no float32 times.
+  K: GiveBall's `Clear` (remote) vs `NetServeHold` (attribute) can show one frame with two balls or none; cosmetic, not a finding.
+
 ### R-140 — major (rotating spot-check: TouchService, scheduled run 7:20 AM PST Nov 30; class K replication order / input-timing audit) — a Block pressed on the frame the ball enters the box is refused `not_blocking`, because the Block request leaves before the "blocking" flag
 - **Where:**
   - Server: `TouchService.luau:1115–1117` reads `PlayerStateService:IsBlocking(player)` when the request **arrives**. That flag
@@ -125,7 +163,7 @@
 - **Status:** OPEN — lane A minor, after R-135 / R-136. Studio row with the next session at `IncomingReplicationLag 0.1`: no body moves
   during the stall window (print the held-frame count).
 
-### R-139 — ✅ FIXED IN CODE @ b68bc9d, accepted 8:10 AM PST Nov 30 (a refused serve toss ends its pose: PoseMath.tossRefusedExit). — minor (same spot-check, BodyAnimator; class C, prediction exits; the pose side of R-035) — a refused serve toss plays the full 1.4 s toss pose while the ball stays in the palm
+### R-139 — ✅ FIXED IN CODE @ b68bc9d, accepted 8:10 AM PST Nov 30 (a refused serve toss ends its pose: PoseMath.tossRefusedExit; 8:20 AM scheduled run re-ran ServeTossRefuse 5/5 + a boundary mutation `>` → `>=` → 1 red; CI green on 6491573). Note for R-035: at a round trip above ~0.4 s (release key + grace) an accepted toss is also cut; when R-035's refusal reason lands, the grace can grow. — minor (same spot-check, BodyAnimator; class C, prediction exits; the pose side of R-035) — a refused serve toss plays the full 1.4 s toss pose while the ball stays in the palm
 - **Where:** `ActionController` :898 fires `PoseEvent "ServeToss"` / `"JumpServeToss"` when the toss is sent. `BodyAnimator:Start`
   (:1696–1701) starts the one-shot. ServeService refuses a toss silently (not grounded past `TossLandBuffer`, `TOSS_MIN_INTERVAL`, replay,
   Spectator, a bad kind: R-035's addendum), and nothing ends the one-shot early.
