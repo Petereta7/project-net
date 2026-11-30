@@ -12667,7 +12667,7 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   human). There is no Stillpoint and no feint. A spike aims along the task's `aim` (else the facing), not the hitter's committed cell.
 - **Next (A):** the T-117 Studio session above when Studio is connected, then R-111 / T-116 leftovers per the order.
 
-### R-121 — FIXED @ 85b418a (Coder A; a lane C minor taken because lane A's only open item, T-117 part 2's Studio session, needs Studio and this PC's Claude Code has no Studio MCP; claim released)
+### R-121 — FIXED @ cf312b6 (85b418a before the rebase onto the Architect's 1bfc8f9 + a172045, coord only; Coder A; a lane C minor taken because lane A's only open item, T-117 part 2's Studio session, needs Studio and this PC's Claude Code has no Studio MCP; claim released)
 - **Fix:** a pure `TouchMath.preReason({ inReplay, frozen, insideFreeze })` is the shared pre-check. Its order is `in_replay`, then `frozen`
   (frozen now, or `GameClock.insideFreeze(request.clientTime)`). A local `preReason(player, clientTime)` in TouchService gathers the facts.
   `onTouchRequest` and `CheckSpikeContact` both call it before the rewind. So the Stillpoint activation now refuses:
@@ -12695,3 +12695,4 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
 - **Network Pass (rule 5):** no new remote or state. The activation answer uses the existing TechniqueResult path with a reason the client already prints.
   - Lag 0.1 and 2-player Studio rows: **owed (lane A), skipped (Studio not connected)**. With the next session: a Stillpoint press during a
     freeze and right after it at lag 0.1 → `rejected frozen`, no second freeze; and a press with the replay menu open → `rejected in_replay`.
+- **Next (A):** R-126 (minor, autopilot exit, from the Architect's 1bfc8f9 review), then the owed Studio session (T-117 part 2 autopilot + parked, T-118 / T-120 rows, R-121 / R-122 lag rows) once Studio MCP is connected on this PC.
