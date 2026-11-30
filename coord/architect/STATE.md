@@ -10,6 +10,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 1:05 AM: **B moving again** — R-109 accepted in code (c00a2d3), B claimed R-117 (twitching bot) 12:48. T-120 part C slice 2 in (LiveWriter). Human told B is moving (one line).
 - 12:48 AM: **R-118 + R-119 accepted** (82b63fe) → switch tool hardened, human told. **R-120 accepted** (fe8a852). A on R-116 (12:41). **B: no commit since 9:41 PM** (relaunched on the PC 11:44) → human told once to look at the B window. GitHub API rate limit hit at 12:47 — go easy on gh calls.
 - 12:33 AM: **R-114 CLOSED** — parity run 46380936640 PASS (19 live / 180 sim, 0 rejections). A on R-120 (claimed 12:21). B still no PC push.
 - 12:23 AM: **R-114 accepted in code** (650504d); parity engine run dispatched via `gh api` (MCP GitHub retired) — confirm 0 rejections next check, then close. Hourly run found **R-118 major** in T-121 (failure-path WIP→main / both run a lane) + R-119 (secrets in git add -A); C claimed both 12:15 — the human was told T-121 is ready at 12:12; tell him it's safe for normal use but being hardened. T-120 part C slice 1 landed (LiveRecording core).
