@@ -60,6 +60,7 @@
 -- (the glide still comes from Humanoid:Move, as for every injected movement).
 
 local ContextActionService = game:GetService("ContextActionService")
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -493,6 +494,14 @@ function InputController:Init()
 	end)
 end
 
+-- R-135: a pointer press (mouse button / touch); for these gameProcessed = a GUI took the click.
+local POINTER: { [Enum.UserInputType]: boolean } = {
+	[Enum.UserInputType.MouseButton1] = true,
+	[Enum.UserInputType.MouseButton2] = true,
+	[Enum.UserInputType.MouseButton3] = true,
+	[Enum.UserInputType.Touch] = true,
+}
+
 function InputController:Start()
 	UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
 		local typing = ChatFocus.typing() -- T-118: a TextBox or the TextChatService chat bar
@@ -514,6 +523,13 @@ function InputController:Start()
 				callback(t)
 			end
 			return
+		end
+		-- R-135: after the key capture (a mouse button can still be bound by clicking in the settings menu): a pointer
+		-- press a GUI took (the gear, the Owner button, the chat bar) or any press under the Roblox Esc menu.
+		local pointer = POINTER[input.UserInputType] == true
+		local coreMenu = GuiService.MenuIsOpen
+		if not InputGate.passes(inputLocked, "real", true, gameProcessed, typing, pointer, coreMenu) then
+			return -- R-135: a GUI took the click, or the Esc menu is open
 		end
 		local side = if input.UserInputType == Enum.UserInputType.Keyboard
 			then SIDE_KEYS[input.KeyCode]
@@ -547,6 +563,9 @@ function InputController:Start()
 	end)
 	UserInputService.WindowFocusReleased:Connect(function()
 		releaseAll(inputLocked) -- T-107: tabbing away during a test keeps the harness's holds
+	end)
+	GuiService.MenuOpened:Connect(function()
+		releaseAll(inputLocked) -- R-135: a charge held into the Roblox Esc menu is cancelled (forced), not swung
 	end)
 	-- T-107: a new character gets the same controls state (the lock / replay may be on across a respawn).
 	local player = Players.LocalPlayer

@@ -74,7 +74,9 @@ local function nonProcessedOnlyGate(
 	source: InputGate.Source,
 	isPress: boolean,
 	gameProcessed: boolean,
-	textBoxFocused: boolean
+	textBoxFocused: boolean,
+	_pointer: boolean?,
+	_coreMenuOpen: boolean?
 ): boolean
 	if source == "real" and locked and not gameProcessed then
 		return false

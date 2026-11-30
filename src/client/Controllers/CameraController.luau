@@ -115,7 +115,7 @@ local function shiftLockOn(): boolean
 end
 
 local function inputFree(): boolean
-	return not ChatFocus.typing() and not GuiService.MenuIsOpen
+	return InputGate.inputFree(ChatFocus.typing(), GuiService.MenuIsOpen) -- R-135: InputController's press rule
 end
 
 -- T-118: the server's role for the local player.

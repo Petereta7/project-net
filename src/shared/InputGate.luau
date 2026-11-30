@@ -14,7 +14,15 @@
 -- Unlocked, the pre-T-107 rule holds: a real press is ignored while the player is typing; releases always pass.
 -- T-118: `typing` = ChatGate.typing (any TextBox or the TextChatService chat bar, which GetFocusedTextBox can't see);
 -- the client reads it through client/ChatFocus.typing().
--- gameProcessed is deliberately not consulted either way (InputController never did).
+-- R-135: two more unlocked press rules (releases still always pass, so nothing gets stuck down):
+--   * `coreMenuOpen` (GuiService.MenuIsOpen, the Roblox Esc menu): every real press is dropped, as CameraController's
+--     inputFree already did. InputController also force-releases everything on GuiService.MenuOpened.
+--   * `pointer` (MouseButton1 / 2 / 3 or Touch) with `gameProcessed`: a GUI took the click (the gear, the Owner button,
+--     the chat bar, a menu), so the press is dropped. Keys keep ignoring gameProcessed: PlayerModule binds Space / WASD
+--     through ContextActionService, which marks them gameProcessed too. No mouse button is bound through CAS in src/
+--     (the T-107 lock sink binds keys only), so for a pointer press gameProcessed means "a GUI took this click".
+-- `pointer` / `coreMenuOpen` default to false (the settings key capture passes only the lock / typing rule, so a
+-- mouse button can still be bound by clicking).
 
 local InputGate = {}
 
@@ -24,8 +32,10 @@ function InputGate.passes(
 	locked: boolean,
 	source: Source,
 	isPress: boolean,
-	_gameProcessed: boolean,
-	typing: boolean
+	gameProcessed: boolean,
+	typing: boolean,
+	pointer: boolean?,
+	coreMenuOpen: boolean?
 ): boolean
 	if source == "inject" then
 		return true
@@ -33,7 +43,16 @@ function InputGate.passes(
 	if locked then
 		return false
 	end
-	return not (isPress and typing)
+	if not isPress then
+		return true
+	end
+	return not typing and not coreMenuOpen and not (pointer and gameProcessed)
+end
+
+-- R-135: is the human free to play (not typing, no Roblox Esc menu)? CameraController's inputFree uses the same rule as
+-- the press gate above, so the two can't drift apart.
+function InputGate.inputFree(typing: boolean, coreMenuOpen: boolean): boolean
+	return not typing and not coreMenuOpen
 end
 
 -- The camera's real-input turns (mouse delta, RMB drag), the wheel zoom and the cursor aim: off while locked. The

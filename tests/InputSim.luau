@@ -56,13 +56,20 @@ export type Input = {
 	down: boolean,
 	source: InputGate.Source?,
 	gameProcessed: boolean?,
+	-- R-135: a mouse button / touch (a GUI can take it), the player typing (ChatFocus.typing) and the Roblox Esc menu
+	-- open (GuiService.MenuIsOpen) at this event. All default false.
+	pointer: boolean?,
+	typing: boolean?,
+	coreMenuOpen: boolean?,
 }
 export type Gate = (
 	locked: boolean,
 	source: InputGate.Source,
 	isPress: boolean,
 	gameProcessed: boolean,
-	textBoxFocused: boolean
+	textBoxFocused: boolean,
+	pointer: boolean?,
+	coreMenuOpen: boolean?
 ) -> boolean
 -- T-067 freeze edges: the world (jump, dive, landing, `airborneUntil`, holdingServe / ownToss) runs on world frames,
 -- which stop while frozen; inputs and the log stay on real frames. While frozen (InputController + the controllers'
@@ -376,7 +383,19 @@ function Sim.run(scn: Scenario): Result
 			local inp = inputs[nextInput]
 			nextInput += 1
 			local src: InputGate.Source = inp.source or "real"
-			if not gate(locked, src, inp.down, inp.gameProcessed == true, false) then
+			-- R-135: InputController gates a press twice (lock / typing, then the key capture, then pointer / Esc menu);
+			-- with no capture in the sim that is one call with every argument. A release gets typing false (InputEnded).
+			if
+				not gate(
+					locked,
+					src,
+					inp.down,
+					inp.gameProcessed == true,
+					inp.down and inp.typing == true,
+					inp.pointer == true,
+					inp.down and inp.coreMenuOpen == true
+				)
+			then
 				note(f, "IC", { "RealDropped" }) -- T-107
 				continue
 			end

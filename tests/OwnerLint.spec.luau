@@ -301,12 +301,14 @@ return function(test)
 			end
 		end
 		expect.equal(began, 1, "InputController has one InputBegan")
-		local cut = string.gsub(
+		-- R-135: InputBegan has two press gates (lock / typing before the key capture, pointer / Esc menu after it): drop both
+		local cut, cuts = string.gsub(
 			src,
-			'if not InputGate%.passes%(inputLocked, "", true, gameProcessed, typing%) then',
+			'if not InputGate%.passes%(inputLocked, "", true, gameProcessed, typing[^)]*%) then',
 			"if false then",
-			1
+			2
 		)
+		expect.equal(cuts, 2, "both InputBegan gates cut")
 		cut = string.gsub(cut, "local typing = ChatFocus%.typing%(%)", "local typing = false", 1)
 		expect.truthy(cut ~= src, "mutation applied")
 		local flagged = false
