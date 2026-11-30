@@ -60,9 +60,10 @@ the ball; abilities ("Techniques", our name for SPIKED's "weapons") on cooldowns
 Gamepad + mobile: Phase 6. Input must go through an action-mapping layer from day one so remapping is trivial.
 
 ### 2b. Owner menu, players and spectators (T-118, human 8:30 PM PST Nov 29, confirmed 8:35)
-- **Owner** = the game's owner (the user in `game.CreatorId`; a group game: rank 255). In Studio: the first player in the server
-  (Play Solo = you; with several test clients, Player1), unless a NetDebug bridge picks another. The server decides; a client never does.
-- **Only the owner** sees a small **Owner** button (no key opens it). It opens one menu with:
+- **Owner** = always the Roblox account **Peter3ta** (human, 10:35 AM PST Nov 30), by its fixed **UserId** (`Config.Owner.UserId`; usernames can
+  change, ids can't), in Studio and in the live game. Nobody else is ever the owner: no "first player" or "game creator" fallback. If Peter3ta
+  isn't in the server, there is no owner. (Studio multi-client test harnesses may still set a stand-in owner through the DebugGate-only bridge.)
+- **Only the owner** sees a small **Owner** button (no key opens it). It opens a tabbed owner window (layout: T-122) with:
   1. **People:** everyone in the server, each switchable between **Player** and **Spectator**. New arrivals start as Player.
   2. **Bots and drills:** Off / Dummies / 1 / 3 / 6 bots, and the ball-machine drills (Serve, Receive, Set, Spike, Block, Off).
   3. **Tools:** Tuning, Hitbox editor, Heat map, Replay.

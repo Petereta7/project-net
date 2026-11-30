@@ -3,13 +3,14 @@
 - **Last reviewed commit:** ed0764b (scheduled run 10:10 AM PST Nov 30; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
-- **Next task ID:** T-122
+- **Next task ID:** T-123
 - **Next review ID:** R-147
 - **Next answer ID:** A-108
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 10:40 AM LIVE: human asked for a neater tabbed owner menu (admin / mod panel style) and owner = always **Peter3ta** (by UserId) → confirmed → **T-122** (C part 1 owner identity, A part 2 window). GDD §2b owner rule rewritten. Roblox API is blocked from the Architect's sandbox; C resolves the UserId on the PC.
 - 10:10 AM PST Nov 30 scheduled run: reviewed 93ba9cf..ed0764b (A's R-142 c745438 + R-145 58c820a; C's Q-065 measurement 5cbcbcc, docs only).
   - Clone stale again (local detached at bbc7828; `git fetch` + `checkout -B main origin/main`). Lune 0.11.1 → ~/bin again.
   - **R-142 / R-145 CLOSED** (were accepted in code): StillpointOwnTouch 18, FeintBlockerTime 15, LeanHistory 6 re-run. Hand mutations:
