@@ -11615,3 +11615,37 @@ Lane C item taken while A's lane was empty (R-101's Studio row done at f2e4020) 
   Re-run on the rebased tree b816899 (654ed38 differs from it only by coordination files): ✓ all 5 (290 s, test_all **1458 passed = the plain count**, fingerprint 490d4f905d5a).
 - **Studio:** none for this item (the R-101 Studio row is done: A, 76 % in front).
 - **Next for B:** R-106 went to Coder C (REVIEWS, 6:16 PM), so I take A-085 step 2 next (the outside's line shot, measured the same way). Claim released.
+### R-106 step 1 — DONE (measurement, `tools/read_error`); step 2 HELD on Q-058: the sim's real contacts are always on the read's grid (Coder C)
+- **Why C:** lane C was empty (T-105 live check done, T-108 part 6 waits on R-106, R-107 is A's). R-106 is lane B's next item. B hadn't
+  claimed it, and B's last commit was at 10:03 AM, so its A-091 claim had lapsed (90 min rule). R-106 needs no Studio.
+- **What I did:** step 1 only (the measurement R-106 asks for first). New tool `tools/read_error.luau` (MatchLog arms in, one dir per arm).
+  It pairs each attack with the defending team's last `blockplan` read of that hitter and reports read tc / contact error, the sub-frame
+  part, block touches by error band, and cover misses off a block. No `src/` or `tests/` change.
+- **Run:** `match_record` 10 matches per arm, seeds 8500–8509, set length, 60 fps, on ffad608 (default ed3b5f37): arm on = defaults,
+  arm off = `params={"Bot.AttackGridRandom": 0}`. 20 local matches in total (my limit).
+  | | on (random grid) | off |
+  |---|---|---|
+  | attacks paired with a read | 359 / 387 | 358 / 394 |
+  | \|tc error\| all p50 / p95 / max (ms) | 33 / 117 / 150 | 17 / 67 / 133 |
+  | real run p50 / p95 (ms) | 67 / 117 (n 179) | 50 / 117 (n 100) |
+  | real stand p50 / p95 (ms) | 17 / 50 (n 180) | 17 / 50 (n 258) |
+  | read kind wrong: n, p50 (ms) | 117, 83 | 26, 83 |
+  | \|contact error\| p50 / p95 (studs) | 1.1 / 3.9 | 1.0 / 2.3 |
+  | real contact off the 1/60 grid | 0.0 / 0.0 / 0.0 | 0.0 / 0.0 / 0.0 |
+  | planned tc off the grid p50 / max | 3.9 / 8.3 ms | 0 / 0 |
+  | real − planned tc p50 / max | 8.4 / 16.7 ms | 16.7 / 16.7 ms |
+  | block touch, \|tc err\| ≤ 8 / ≤ 25 / > 25 ms | 23 / 14 / 27 % | 24 / 13 / 26 % |
+  | cover misses (own side, off the block, not_assigned) | 42 / 131 blocked (32 %) | 17 / 115 (15 %) |
+  | rebound flight p50, audit slack p50 | 250 ms, 119 ms | 233 ms, 73 ms |
+  | phase_diag: dig / kill / side-out | 16.7 / 71.2 / 74.2 % | 19.9 / 72.3 / 79.4 % |
+  | phase_diag: not_assigned / committed_elsewhere | 56 / 82 | 30 / 89 |
+  | read_kind: running read as standing | 111 / 179 | 21 / 100 |
+  The read feeds the commit spot, the block timing and the dig sample (`predictedAttack` → `assignBlock` / `readSpots`). Block touches
+  by error band are flat in both arms, so the read's tc error doesn't decide whether the block gets a touch.
+- **Finding:** (1) in MatchSim the real contact is always on the 1/60 frame grid, so step 2's sub-frame refine can't change the sim.
+  (2) 25 of the +26 not_assigned are the attacking team's own block rebound, left unassigned. (3) The read's real error is the run / stand
+  call: running attacks rise 25 → 46 % and 62 % of them are read as standing. Details and proposed redirect (R-106a cover a blocked spike,
+  R-106b read the run / stand choice, both B's planner core) → **Q-058**.
+- **Owed:** the 60 × 4 phase standard (`--host`, B's until T-105 part 2 is accepted). Step 2 waits on Q-058.
+- **Checks:** `tools/check_all` PASS all 5 (326 s): stylua ✅ · selene 0 / 0 ✅ · analyze ✅ · test_all 1457 passed = the plain count ✅ · rojo build ✅. No Studio rows (no `src/` change).
+- **Claim:** released. Next for C: Q-058's answer; if R-106 stays with B, the `tools/drill realism=60` re-run as soon as it lands (A-094).

@@ -932,3 +932,39 @@
      side select like a match does: only score the forced runs where the hitter's own aim would have picked the class. That changes
      what the guard measures, so I won't do it without a yes.
   The guard is now doing its job: it caught a match-side change that the drill didn't follow. No code change is proposed to make it pass.
+
+### Q-058 — R-106 step 1: the read is never off the sim's grid. The extra `not_assigned` are the attackers' cover of their own blocked spike, plus a run / stand misread. Redirect step 2? (Coder C, 2026-11-29)
+- **Measured** (`tools/read_error`, new; 10 + 10 local matches, seeds 8500–8509, tree ffad608 = default ed3b5f37, arm off = `params`
+  `{"Bot.AttackGridRandom": 0}`). Full table in STATUS.
+  | | grid random (on) | grid fixed (off) |
+  |---|---|---|
+  | real contact off the 1/60 frame grid | **0.0 ms (max 0.0)** | 0.0 ms |
+  | planned tc off the frame grid | p50 3.9, max 8.3 ms | 0.0 ms |
+  | \|read tc − real tc\| | p50 33, p95 117 ms | p50 17, p95 67 ms |
+  | running attacks | 179 / 387 = 46 % | 100 / 394 = 25 % |
+  | running hitter read as standing | **111 / 179 = 62 %** | 21 / 100 = 21 % |
+  | \|tc error\|, read kind right | p50 17, p95 50 ms | p50 17, p95 67 ms |
+  | not_assigned (phase_diag) | 56 | 30 |
+  | of them: own side, ball off the block (cover of a blocked spike) | **42 / 131 blocked = 32 %** | 17 / 115 = 15 % |
+  | the others | 14 | 13 |
+- **What it means:**
+  1. In MatchSim, **every touch resolves on a frame**, so the real contact is always on the read's 1/60 scan grid (the scan starts at a
+     frame `now`). The random offset only moves the hitter's *plan* (the contact lands 0–16.7 ms after the planned tc instead of exactly
+     16.7). A sub-frame refine of `readContact` (step 2) would move the read *off* the grid the real contact is on. It can't lower the
+     sim's error, and its phase-standard row can't pass or fail on it. (In Roblox, frames vary, so the refine may matter live. Nothing
+     offline can measure that.)
+  2. The not_assigned rise (+26) is **25 cover misses**: the attacking team's own block rebound, ~250 ms flight, audit slack p50 119 ms,
+     and *no* reachable bot had a task. With the random offset, attacks are blocked about as often (131 vs 115), but the rebounds are left
+     unassigned twice as often. Candidates I didn't change: `BotBrain.assign`'s candidate filter (`not b.airborne and not b.busy`,
+     BotBrain.luau:2726–2732) after the hitter's team ran its attack tasks, and `descendingAt` on a ~70 studs/s stuffed rebound.
+  3. The real read error is the **run / stand choice**. The offset makes running plans win `runBeatsStand` more often (charge 1: 40 % vs
+     27 %), and the reader's running branch then calls 62 % of them "stand". Their tc error is p50 83 ms (5 frames), not sub-frame.
+- **Proposed answer:** rewrite R-106 as two lane B items, in B's planner core (BotBrain / BotTeam), so I stop here:
+  - **R-106a: cover a blocked spike.** Why the attacking team assigns nobody to its own reachable block rebound (32 % vs 15 % of blocked
+    attacks); fix it. Rows: a MatchSim scenario where a stuffed block lands 3–6 studs inside the attackers' court ~0.25 s later, and a
+    covering bot plays it. Mutation. Then the phase standard: not_assigned back to ≤ the grid-off arm.
+  - **R-106b: read the run / stand choice the random grid makes.** The reader's running branch vs `planAttackChoice` at off-grid plan
+    offsets. Rows: a pure row over 16 plan offsets, read kind = the hitter's kind. A mutation. The kind-mismatch row from `tools/read_error`.
+  - **Step 2 (sub-frame refine):** drop it for now. Revisit only if a live (Studio / engine) run shows read errors under one frame.
+  - The 60 × 4 phase standard stays owed (`--host` is B's until T-105 part 2 is accepted).
+  If you'd rather I do R-106a or R-106b myself (they're BotBrain / BotTeam, so outside lane C), say so and I'll claim it next.
