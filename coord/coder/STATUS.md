@@ -13393,3 +13393,25 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   only): stylua ✓, selene 0/0/0 ✓, `tests/run --fast` 1733 passed / 0 failed, Intent* 29 / 29, rojo build ✓.
 - **Owed:** nothing in Studio (default off).
 - **Next for C:** waiting on Q-065 before the real-spike re-auction (it builds on the same kept board); meanwhile R-136 or A-099 if the order allows.
+
+### R-140 — FIXED @ 62ba895 (00572d9 before a coordination rebase) (Coder A)
+- **Took it:** lane A major, next after R-139. Studio MCP is not connected in this run.
+- **Helpers (InputLogic, pure):** `stanceNow(bumpDown, grounded, tossRmbHeld, diving)` = the T-049 stance expression, false while diving
+  (the dive path already sends stance false, so a flush mid-dive can't flicker it). `flagsStale(blockHeld, sentBlocking, stance, sentStance)`.
+- **CharacterController:** local `stanceNow(h)` (false with no humanoid / dead) is now used by `update()` too. `flushFlags()`: if
+  `flagsStale(IsBlockHeld(), sentBlocking, stanceNow(humanoid), sentStance)` → `send(sentSprinting and not stance, sentRecharging, stance, nil)`
+  (`send` reads IsBlockHeld itself). Otherwise it does nothing, so there's no extra traffic. It's registered in `Start` with
+  `ActionController:SetFlagFlush(flushFlags)`.
+- **ActionController:** `flagFlush` is a no-op by default, and `SetFlagFlush(fn)` sets it. `flagFlush()` runs right before all 6
+  `requestRemote:FireServer` sites (Receive, Set, Serve, Spike/Feint, Block, Dive). The toss and technique remotes are untouched: the server
+  doesn't read these flags there. No server change.
+- **Rows (tests/FlagFlush, 9):** helper tables for both helpers. An ordered-queue model of the two remotes (RenderStep fires the request
+  when the press is held and the box is live, Heartbeat sends the ActionState when stale, and the server pops in order). For Block
+  (blocking) and an armed Receive (stance), the press at −1 / 0 / +1 frames from the entry at 30/60/144 accepts in all 9 cells each.
+  Mutation (no flush): −1 accepted, while 0 and +1 are refused `not_blocking` / `not_in_stance`. +1 fails too because the box fires
+  on the press frame there. Wiring rows: every `requestRemote:FireServer` has `flagFlush()` on the line before it (≥ 6 sites), and
+  CharacterController registers the flush and shares stanceNow. Mutation run by hand: deleting one `flagFlush()` turns the wiring row red.
+- **Checks:** stylua ✅, selene 0/0/0 ✅, `tools/check_all` PASS (luau-lsp analyze, test_all 1786 passed / 0 failed = plain count, rojo) ✅.
+- **Owed (Studio, lane A):** the R-140 Studio row (debug bridge, input lock ON, practice ball through the box, RMB on the logged entry
+  frame, at IncomingReplicationLag 0 and 0.1 → the server logs no `not_blocking`). Skipped: Studio not connected.
+- Claim released.

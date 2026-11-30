@@ -292,3 +292,4 @@ R-137 (steerAir: a new press removes every entry with from >= its from before th
 R-139 claim released by A (FIXED @ b68bc9d) @ 2026-11-30 07:38 local
 R-140 (CharacterController flushFlags via ActionController:SetFlagFlush, called before every requestRemote:FireServer; ordered-queue rows block/stance -1/0/+1 x 30/60/144 + mutation + wiring row; Studio row if MCP connected) claimed by A @ 2026-11-30 07:45 local
 T-097 part 2 slice 2c first half released by C (DONE @ 8a13975, Q-065); the claim for the real-spike re-auction / Q-064 (b) / the gate stays with C @ 2026-11-30 local
+R-140 claim released by A (FIXED @ 62ba895) @ 2026-11-30 08:20 local
