@@ -14273,3 +14273,33 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
 - **Checks:** `lune run tools/check_all` on 920b6e0 (src / tests = d4c254d; then rebased coord-only onto C's 34c8585, whose own checks cover its src): **PASS all 5** (stylua ✅, selene 0/0 ✅, analyze ✅, test_all **1947 passed = the plain count** ✅, rojo ✅; 299 s, fingerprint 01838380e5c2).
 - **Studio:** none needed. R-082's spawn was verified in Studio on Nov 28.
 - Claim released. **Next for A:** the owed Studio session (R-038 Pass, T-117, …) when MCP is connected; Q-069 waits on the Architect.
+### R-147 — FIXED @ 7ea0d43 (5427dca / 2880bf0 / 63f7668 before the rebases onto A's R-038 slices 2–4 and C's T-097 A-107; item 2; items 1 + 3 were in T-096 part 3 slice 2a @ 6baf6b5) (a bot's jump charge, once started, ends in a take-off) (Coder B)
+- **Fix (a):** `BotDriver.replan` guard is now `not (busy and (task.kind == "base" or (b.chargeFrom ~= nil and task.jumpAt == nil)))`. A charging
+  body keeps its jump task unless the new task also takes off.
+- **Fix (b):** `BotDriver.chargeStale` no longer releases a charge whose new take-off starts its charge later. A retimed or replaced take-off
+  carries the held charge (no re-arm). At take-off the charge is `min(task charge, held / ChargeTime)`, as before.
+- **Fix (c):** `chargeStale` is now only the safety net: no task (passive / cleared) or a task with no take-off.
+- **Fix (d):** MatchSim `stepBot` adds the counter `chargeReleasedNoJump` and a `charge_released` decision event. Both count a non-passive
+  body that was charging before the step and is grounded and not charging after it. `Checks.stuck` lets a charge run past ChargeTime while a
+  take-off is still ahead (a player holding Space; the charge is capped at 1). With no take-off left, or when passive, it is still stuck.
+- **Rows:**
+  - New replan row: every body is charging toward an old jump task. On a Set, the bodies offered a take-off take it. On a Receive, the
+    setter's set task is refused and the old task kept, with no `assigned`. Every charge is held at `g − 0.1`.
+  - The old "busy + real task: taken" row now uses a diving body.
+  - chargeStale table: the retimed row and the charge-0 row are now not stale.
+  - Carry row: retimed +0.4 → takes off at 0.500; retimed +ChargeTime+0.3 → takes off at 1.000. The charge is held the whole time.
+  - The non-jump-task row stays as the safety net.
+  - MatchSim.spec stuck rows: a charge carried to a take-off ahead is OK; passive and a dig task are still stuck.
+- **Mutations:** the guard without `charging` turns the replan row red. The old chargeStale (`chargeFrom < cs`) turns the table and the
+  carry row red.
+- **Phase standard** (`sim_sweep --matches 60 --seed0 8500 --length set --phases 4 --workers 14 --params {"Bot.SetByTempo":1} --against`
+  slice 2a's `off`, local):
+  - **Flag 1: 09c15517 / f4d0f9c4 / 5f1984a0 / f65e225c, bit-identical to R-148 / slice 2a (before = after).** Invariant failures 0.
+  - `chargeReleasedNoJump` is 0: no `charge_released` event in any of the 240 logs. In the standard sweep, no charging body was ever offered
+    a non-jump task or a later take-off.
+  - Metrics unchanged: side-out +10.1 [8.7, 11.5], kill −5.1 [−6.0, −4.2].
+  - Flag 0 was not re-swept. The suite's default-hash rows pass, so it stays 325026de / f047a336 / 654b1e99 / 1d4da65f.
+- **Repro:** `match_record … 1 8538 set 60 1 phase=0.0125 params={"Bot.SetByTempo":1}` → exit 0, 0 `invariant_fail`, 0 `charge_released`.
+- **Checks:** `lune run tools/check_all` → PASS all 5 (263 s, fingerprint 133aa996f840, 1911 passed = the plain count). rojo build ✓.
+- **Studio:** none. BotService uses the same BotDriver, so the game gets the same behaviour. The rally-end / yield paths already clear
+  `chargeFrom` explicitly.

@@ -339,3 +339,4 @@ R-013 (SpawnLocation under the net: check against R-082's spawn by the antenna; 
 T-097 part 2 A-107 IntentKeep slice done by C (DONE @ 34c8585; 03419b6 before a coord-only rebase); the T-097 claim stays with C for the real-spike re-auction / BlockStopShare / seam / gate @ 2026-11-30 local
 R-013 claim released by A (resolved by R-082, no code change; coord-only) @ 2026-11-30 13:55 local
 T-097 part 2 real-spike re-auction (a fresh read against the defenders now on the real spike's trajectory, same rule, the third plan point; behind Bot.IntentBoard 1, default 0 bit-identical; rows + mutation; retasks max <= 3) claimed by C @ 2026-11-30 13:53 local
+R-147 item 2 claim released by B (FIXED @ 7ea0d43; 5427dca / 2880bf0 / 63f7668 before the rebases) @ 2026-11-30 13:46 local
