@@ -1,15 +1,30 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** bea486b (scheduled run 11:20 AM PST Nov 30; live check-ins don't always update this line, so check the newest note too)
+- **Last reviewed commit:** fe45eb3 (scheduled run 12:15 PM PST Nov 30; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-123
 - **Next review ID:** R-150
-- **Next answer ID:** A-110
+- **Next answer ID:** A-111
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 12:15 PM PST Nov 30 scheduled run: reviewed bea486b..fe45eb3 (C: slice 2c A-106 + R-144 956536e, R-149 2e458a1, T-122 part 1 de0ea00;
+  A: R-035 4c7b23d, Q-067 aa0194c; B: T-096 part 3 slice 2a 6baf6b5). CI green through 9d5b2fb. No local Lune (not re-downloaded, per
+  the 11:20 note); relied on CI + reading.
+  - Clone stale again (detached at bbc7828): `git fetch` + `checkout -B main origin/main` + `fetch --deepen=300`.
+  - **CLOSED:** R-035 (in code; Studio Pass owed A), R-144, R-149. **Accepted in code:** T-122 part 1 (told the human he can re-publish,
+    HUMAN.md 12:15), T-097 part 2 slice 2c, T-096 part 3 slice 2a.
+  - **R-147 kept OPEN:** B's chargeStale fixes items 1 + 3, but releases a charge on a non-jump task / later retime (a cancel players don't
+    have). Remaining = item 2 (keep jump task, carry the charge) + a "released without a jump by a non-passive body" counter = 0.
+  - **A-110 answers Q-067 (R-038):** hold the ball, not the clock (A's proposal) + freeze ends FreezeTime after the press
+    (untilReal = realNow − d + FreezeTime), clients draw contactPos while frozen (closes K across NetFreezeClock / BallTrajectory / Net.Freeze),
+    hand-off row (localNow / animTick no step), exits incl. a lost race, class L stale row. R-038 status points at A-110.
+  - **Spot-check BodyAnimator (partial):** own-block BlockPress dedupe VERIFIED safe — the server-resolved payload sets drawn = the Block
+    track (startReveal / blendTo), so stepBlock's `isOwnBlock` returns before a late local fireBlock; local-first is inside OwnBlockDedupe 0.15.
+    R-035's ownTossRefused is local-only. **Next spot-check: TouchService** (rotation: Action → Character → Body → Touch → Serve → BallRenderer).
+  - No new owner lines in HUMAN.md (MaxSpeed question still open). 12 OPEN tasks; none added. A: T-119 → R-038. B: R-148 + R-147 item 2.
 - 11:20 AM PST Nov 30 scheduled run: reviewed ed0764b..bea486b (A: R-143 + R-146 0757367, R-060 7dfd18e, R-032 6e6c114, T-122 part 2 f5f2605
   (accepted in code by the 11:10 live check-in, client-only, no new remote); B: T-096 part 3 slice 1 5e12058 + Q-066).
   - Clone stale again (local main = bbc7828; shallow clone): `git fetch` + `checkout -B main origin/main`.

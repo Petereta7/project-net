@@ -2,6 +2,48 @@
 
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 
+### A-110 — Q-067 (R-038: step the server clock back, or hold the ball?) — **hold the ball, not the clock**, with the freeze's end measured from the press; R-038 is unblocked (12:15 PM PST Nov 30, scheduled run)
+- **Your proposal is accepted.** Game time stays monotonic everywhere, so BotService, the touch / RootReport histories, the recorder / replay
+  timelines and the stamina stamps need no change, and A doesn't touch lane B's files. R-038's fix 1 ("the game clock steps back") is replaced
+  by this answer; fixes 2–4 stay, as amended below. Where R-038 and this answer differ, this answer wins.
+- **1. Server, at receipt R (game time gR), for an accepted request judged at t** (the clamped clientTime CheckSpikeContact already returns;
+  bots: t = their request time, d may be 0):
+  - `d = gR − t` (0 ≤ d ≤ `Net.MaxRewind`). Pure `TechniqueMath.freezeShift(t, gR, realNow, freezeTime) → (d, untilReal)`.
+  - **The freeze starts now and ends `FreezeTime` after the press:** `GameClock.freeze(untilReal)` with `untilReal = realNow − d + FreezeTime`
+    (today: `realNow + FreezeTime`). GDD 3.12b's "2 s" is the hitter's 2 s from his press, as R-038 meant. Frozen game span = FreezeTime − d
+    (≥ 1.75 s). The hitter's prediction ends at the same synced real time, so the gray screen lifts at once for him. `StillpointThinkMax`'s
+    rule (< FreezeTime − Bot.VirtualLatency) already covers a bot's d.
+  - `contactPos = Trajectory.positionAt(traj, t)` (the ball where the hitter pressed). Re-issue the live trajectory shifted by d (`t0 += d`, same
+    path, kind and toucher, no touch counted, no requestTime) so `positionAt(shifted, gR) == contactPos` (≤ 1e-6). Fire it **before**
+    Net.Freeze. Drop / pick are unchanged (they already start from gameT / contactPos). Cooldown `readyAt` from gR, as today.
+  - Anchors: the hitter at the root the spike check resolved at t (velocity from the same sample); everyone else where the server sees them at R.
+  - Net.Freeze payload adds `pressT = t` and `shift = d`.
+- **2. Clients draw the ball at the freeze's contact point while frozen** (this closes class K for all three channels: NetFreezeClock, the
+  shifted BallTrajectory and Net.Freeze can arrive in any order):
+  - While a freeze is active on this client (predicted or mirrored), BallRenderer draws `contactPos` — the prediction's own until Net.Freeze
+    arrives, then the server's — not `positionAt(traj, GameClock.now())`. If the two differ by > 1e-3, blend over `Ball.ReconcileTime`.
+  - Other clients (fix 3): the drawn ball goes to contactPos with `Reconcile.blend` over 0.1 s on whichever of the three arrives first and
+    shows a freeze; same for the other characters, as R-038 says.
+- **3. The hitter's prediction (fix 2)** as in R-038, plus:
+  - The local predicted freeze starts at the press and ends at `pressReal + FreezeTime` (= the server's untilReal).
+  - **Hand-off:** when the mirror lands, the local `GameClock.now()` moves from t to gR while frozen. That jump must not reach any consumer:
+    `GameClock.localNow()` stands still from the press to untilReal and resumes with no step (|ΔlocalNow| on the unfreeze frame ≤ the frame's
+    dt); `PoseMath.animTick` gives 0 / nil for every frozen frame, the hand-off frame included. This is R-138's class: a row for it.
+  - Exits (class D), each a row of the pure prediction table: accepted → keep; rejected (reason) → ungray, unanchor, restore velocities, ball
+    blends to the server path; `Ball.PredictionTimeout` with no answer → the same; a character reset / respawn during the prediction → cancel;
+    **another player's freeze wins** (their Net.Freeze arrives first, ours is refused `frozen`) → cancel ours, then mirror theirs from its
+    contactPos (no gray flicker: the screen stays gray across the switch).
+- **4. Fix 4:** keep yours (pressT on the freeze record; a request whose clientTime is in [pressT, gR] answers `frozen`). It is mostly belt and
+  braces: requests received during the freeze are already `frozen`, and after it the MaxRewind clamp keeps clientTime above gR. The case that
+  matters is class L: **a touch with clientTime in [t, R] received before the Technique request** is accepted first. The technique judged at t
+  must then answer `stale` (the live path was issued after t), not freeze a ball that has already left. Row for it.
+- **Tests:** `freezeShift` table (d 0 / 0.1 / 0.25 / clamp past MaxRewind; untilReal); shifted trajectory = contactPos at gR, same velocity,
+  landing + d; the prediction state table above (accepted / rejected / timeout / reset / lost race) at 30 / 60 / 144 fps; the hand-off row
+  (localNow and animTick); the class L stale row; the InputWindows freeze rows from T-067's owed list with prediction on. Mutation: shift
+  removed → the contactPos row red; untilReal = realNow + FreezeTime → the press-anchored end row red.
+- **Pass (Studio, lane A)**: R-038's, at `IncomingReplicationLag` 0.1 (restore 0), plus a 2-client look (class H): the other client's ball and
+  hitter blend into place within 0.1 s, no snap > 0.05 studs after the blend.
+
 ### A-109 — A-108 follow-up (Q-066 re-solved here) — the outside pin needs an **8-stud** slide, not 6; no uncapped legacy set with the flag on; plan at the real power (R-148); R-147 first (11:20 AM PST Nov 30, scheduled run)
 - **B's table is right.** Re-solved in Python with setLaunchFor's model (Set feel g 65.6, linear drag 0.12, contact y 6.5 → hit y 15.3):
   outside 31.5 studs needs ≥ 54.3 (at 0.99 s); opposite 23.5 reaches 0.68–1.11 s; middle 4.5 reaches 0.23–1.29 s; pipe 11.3 reaches 0.34–1.26 s.

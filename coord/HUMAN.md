@@ -372,3 +372,8 @@
   - **Keep it** (sets stay as they feel now; outside attacks happen a bit inside the pin), or
   - **Raise `Set.MaxSpeed` 51 → 56** (every charged set gets ~10 % faster / longer; a 45° full charge then lands ~44 studs away, and the far pin
     is reachable at a normal tempo). You can try it live first: P → Set → MaxSpeed.
+
+- [ ] (Architect, 12:15 PM Nov 30, T-122) **The owner change is in: you (Peter3ta) are now always the owner, by your account id, in Studio
+  and live; nobody else gets the Owner button by joining first.** The new tabbed owner window is in too. To see both in the live game,
+  re-publish from Studio when you're ready (pull / let Rojo sync first). In Studio Play Solo you're the owner; with 2 test clients nobody is
+  (Coder A uses a debug stand-in for those tests).
