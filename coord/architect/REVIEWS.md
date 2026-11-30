@@ -2,6 +2,75 @@
 
 > Owner: **Architect**. Coder: fix OPEN items (blocker → major → minor) and report `R-### FIXED @ <sha>` in `coord/coder/STATUS.md`.
 
+### R-127 — major (rotating spot-check: ActionController, scheduled run 3:10 AM PST Nov 30; class B mirrored state / L re-entrancy / input timing; A-042.2 never built) — a press within one round trip of the serve toss sends a second toss and kills a held LMB on a jump serve
+- **Problem:** `ActionController.luau:196-199` `holdingServe()` reads the character attribute `NetServeHold`, which turns false only when the
+  server's `ServeService.onToss` runs `TakeBall` — one round trip after the toss press. `InputLogic.onInput:295-297` checks `env.holdingServe`
+  before `env.ownTossLive`. So any ground LMB press inside that round trip emits `TossFloater` again: a second `ServeToss` goes out, the
+  ServeToss pose plays over the first, and `lmbHeldFromGround` is cleared.
+  - **Floater:** a quick double tap (toss, then a nervous second tap inside 100–250 ms on the live game) sends a second toss, which the server
+    refuses silently (`ServeService.luau:193-195` `not state.holding`, `206-208` rate limit). The tap never arms the hit, though A-042.2 (binding)
+    says it must arm `TryServe` for Serve.BufferTime "and never send a second toss until NetServeHold has cleared and come back".
+  - **Jump serve:** RMB tosses (`TossJump`). An LMB pressed on the ground inside the round trip, meant to be held into the take-off (T-052),
+    becomes a `TossFloater` with `lmbHeldFromGround = false`. At take-off `onTakeoff` finds nothing held, so no spike charge starts and the
+    LMB is dead until it is pressed again.
+  - The InputSim harness never saw it because its `holdingServe` range ends on the toss frame (0 lag).
+- **Fix (lane C, the player's own mechanics):**
+  1. Pure, in `InputLogic`: `State.tossSentAt: number?`. Set it when `onInput` or `step` emits `TossFloater` / `TossJump`. The effective hold is
+     `InputLogic.holdsServe(s, env) = env.holdingServe and not (s.tossSentAt and env.now - s.tossSentAt < Serve.TossEchoTimeout)`. Use it in every
+     `env.holdingServe` read in onInput and step. Clear `tossSentAt` when `env.holdingServe` is seen false (the echo came), on the timeout, and in
+     `reset`.
+  2. New Config key `Serve.TossEchoTimeout = 0.5` s (≥ 2 × Net.MaxRewind, = ServeService's TOSS_MIN_INTERVAL). A toss the server refused
+     silently gives the hold back after that time, so the player can toss again.
+  3. Inside the latch, a ground LMB press while the last toss was a Floater → `TryServe` (arms `armedServe` for Serve.BufferTime; stepServe
+     fires once the toss is drawn). While it was a Jump → the normal ground-LMB path (`lmbHeldFromGround = true`, charges at take-off).
+- **Rows (InputSim, 30 / 60 / 144 fps, lag 0 and 0.1 s = the hold ends 0.2 s after the toss frame):** (a) Floater toss, 2nd LMB press at
+  +1…+3 frames and at +0.15 s → 0 extra `TossFloater`, the press arms `TryServe`, and it fires when the toss enters the sphere. (b) RMB jump
+  toss, LMB down at +1…+3 frames and at +0.15 s, held to take-off → `SpikeFromTakeoff`, 0 `TossFloater`. (c) The hold never clears (a silent
+  refusal) → the latch lets a new toss out at +0.5 s, not before. Mutation: read `env.holdingServe` directly → (a) and (b) fail.
+- **Also (the R-035 addendum, still owed):** ServeService answers a refused toss with a reason so the client can log it. Do it with R-035,
+  not here.
+- **Status:** OPEN.
+
+### R-128 — minor (ActionController spot-check, scheduled run 3:10 AM PST Nov 30; class C restore on reject) — a rejected diving set kills the dive's own pop for the rest of the dive
+- **Problem:** `fireSet` (`ActionController.luau:456-459`) sets `diveFired = true` as soon as a diving set is sent. `onRejected` (`:1137-1142`)
+  never undoes it, but the server marks the dive touched only on an accepted set (`TouchService.luau:678` `MarkDiveTouched`). After a rejected
+  diving set (stale / root_mismatch / out_of_range under lag), `stepDive:740` returns early for the rest of the window, and `diveSetOpen`
+  (`:225`) is false, so a second set press is ignored too. The server would still accept the dive's automatic pop.
+- **Fix (lane C):** keep `diveSetClientTime` when a diving set sets `diveFired`. In `onRejected`, `payload.kind == "Set"` and
+  `payload.clientTime == diveSetClientTime` → `diveFired = false`, `diveSetClientTime = nil`. Clear it on the accepting `onTrajectory`
+  (`requestTime` match), `StartDive`, `CancelDive` and `DropAll`. Put the decision in a pure helper (`DiveMath.afterSetAnswer(state, answer)`)
+  with rows: rejected → pop allowed again inside the window; accepted → still fired; a rejection for an older clientTime → no change.
+- **Status:** OPEN.
+
+### R-129 — minor (ActionController spot-check, scheduled run 3:10 AM PST Nov 30; class B / D, freeze timeout edge) — the Stillpoint hitter's reset waits for the attribute, but its input is live again at untilT
+- **Problem:** `ActionController.luau:1199-1213` forgets the hitter's spike charge and buffers on `GameClock.Changed(false)`. On the client
+  that fires only when the freeze attribute arrives (`GameClock.onAttribute`). But `GameClock.isFrozen()` is per-use (`t < mirrorUntil`), so on
+  a **timeout** unfreeze InputController stops deferring at `untilT`, a one-way latency plus a server frame before the attribute. An LMB
+  release in that gap reaches `releaseSpike` with the stale charge. The client plays the Spike pose and predicts a spike, then the server answers
+  `spike_lost` and the ball snaps back (a ghost, about one round trip long).
+- **Fix (lane C):** keep `hitterUntil = payload.untilT` from `Net.Freeze`. Add one local `resetHitterIfDue()` that runs the reset once when
+  `wasHitter and (not GameClock.isFrozen() or GameClock.realNow() >= hitterUntil)`. Call it at the top of the `InputController.Changed`
+  handler, in `OnTakeoff`, and in `stepBuffers`. Keep the `Changed(false)` connection for the pick case. Row (pure, with the decision in a
+  helper): timeout unfreeze, release at untilT −3…+3 frames with the attribute 0.1 s late → no SpikeRelease before the reset at any offset
+  (30 / 60 / 144). Mutation: reset only on Changed → red.
+- **Status:** OPEN.
+
+### R-130 — minor (ActionController spot-check, scheduled run 3:10 AM PST Nov 30; class F frame rate / A time base) — a release fires on a ball that left the box before the release, with a late window one frame long
+- **Problem:** InputController's releases come from `UserInputService.InputEnded`, which runs before this frame's RenderStepped. At that moment
+  `BallRenderer:GetBallPosition()` is the last drawn frame R(N), and `GetRelativeMoveStart` is R(N−1). The immediate paths (`releaseReceive:797`,
+  `releaseSet:820`, `releaseSpike:777`, `tryServe:537`) sweep R(N−1) → R(N), which lies wholly **before** the release. A ball that was inside
+  at R(N−1) and out by R(N) gives fraction 0, fires, and sends `clientTime` = R(N−1)'s time, which is before the button went up. The server
+  accepts it at that rewound time. The late grace is one frame: 33 ms at 30 fps and 7 ms at 144. It also breaks T-021's own rule ("a ball that
+  has already passed never enters again, so that is still a whiff").
+- **Fix (lane C):** on the immediate path, fire only if the ball is inside the box at the last drawn point (`XSweepFraction(ballPos, ballPos,
+  …) ~= nil`, i.e. a zero-length sweep at R(N)). Then send `clientTime = max(entry time, R(N) time)`. Otherwise arm as now. The armed path's
+  sweep from `max(frameStart, releasedAt)` already catches a ball that enters (or crosses) after the release. One pure helper
+  `TouchMath.immediateFire(insideNow, fraction, fromT, toT)` used by all four.
+- **Rows (InputSim, 30 / 60 / 144):** a ball leaving the receive / set / spike box 1 frame and 20 ms before the release → whiff at every fps.
+  A ball inside at the release → fires at the same game time at every fps. A ball crossing the box between the release and the next frame →
+  the armed path fires. Mutation: the old previous-frame sweep → the 30 fps row fires.
+- **Status:** OPEN.
+
 ### R-125 — major (R-117 review, scheduled run 2:20 AM PST Nov 30; class F sample rate / the live symptom) — StuckDetect can't see a bot pinned in place with a small jitter, which is the human's "twitched in place and wouldn't move"
 - **Evidence (measured here, Lune, the real `src/shared/StuckDetect.luau`):** an actor whose goal stays 10 studs away and whose root only jitters
   ±a stud around one spot (7 Hz push-pull, net 0), fed 3 s at a sample rate of 10 / 30 / 60 Hz:
@@ -46,7 +115,10 @@
   held keys' releases and never makes up a missed press (`Autopilot.switch`). The remote exists only with the debug bridges, the server ignores
   it, the client runs only in Studio and only while locked, and `decode` checks every field (finite, known kind, charges clamped). Respawn,
   death and lock off all release every key. Presses go through InputInject at human timing (rows at 30 / 60 / 144).
-- **Status:** OPEN.
+- **Status:** CLOSED IN CODE (full A–L review, scheduled run 3:10 AM PST Nov 30: the server's three exits + `sends` gate, the client's per-frame
+  `clientStop`, the releases in name order; AutopilotExit 10 / 10 and Autopilot 23 re-run here). A role change only touches that id; a stale
+  `autopilotHold` for a player turned off is harmless (only that id is skipped, and the next ball clears it). `setMode` turns it off on any
+  Bots mode request, the same mode included, which is fine for a debug tool. Studio row with T-117 part 2's session.
 
 ### R-123 — ✅ FIXED IN CODE @ cdac8bb, accepted 1:55 AM PST Nov 30 (MaxBytesPerDay 16 MB × 7 days = 112 MB ≤ 25 % of the 500 MB base allowance, uncompressed count; events-only past the cap, chunks off at 1.25×, Bug! keeps ±10 s of track; rows). — major (T-120 part C slice 2 @ 6a8c7b2, scheduled run 1:10 AM PST Nov 30; "nothing else in the game changes") — live recording has no byte cap, and it shares the experience's DataStore storage with player settings
 - **Lane C, next:** before T-120 part C slice 3. Small (Config + LiveWriter + rows).
@@ -178,6 +250,10 @@
   they can't drift again. TechniqueMath already maps `frozen`; add `in_replay` to its reason list + the client's result text.
 - **Rows:** a TechniqueService / TouchService source-order row (CheckSpikeContact calls the same pre-check as onTouchRequest); a FreezeClock
   table at clientTime = freeze instant −3…+3 frames (60 fps; Epsilon) → frozen only at the instant; one mutation (drop insideFreeze → red).
+- **Closed (scheduled run 3:10 AM PST Nov 30, full A–L review of cf312b6):** CLOSED. Both handlers call one `preReason`. The client's
+  readout prints any result string, so `in_replay` shows without a table change. PreReason 4 / 4 was re-run here. One side effect is fine:
+  onTouchRequest now refuses `spectator` before `in_replay`, where it used to be the other way round. Both are refusals, and RoleService logs
+  the spectator one under the handler's own remote.
   **Lane C** (server touch rules), with minors; Stillpoint is in scope.
 
 ### R-117 — ✅ FIXED IN CODE @ ef6b2e2, accepted 2:13 AM PST Nov 30 (StuckDetect shared detector + tools/stuck_detect + RoleSwitch sims; found a landed hitter pinned at the net by its spent run-up (2 stuck / 60 sets) → `Bot.RunUpEndsAtTakeoff` 1; twitch not reproduced in any arm (turnaround class added for legit re-plans, ≥ 4 reversals/s needed for twitch). Live confirmation owed through T-120's report (A-099 adds goals to the track). — major (human, live game 'test spike', ~10:00 PM PST Nov 29; class E live-only) — a bot twitched in place and wouldn't move

@@ -1,15 +1,25 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** e3d8658 (scheduled run 2:20 AM PST Nov 30; live check-ins don't always update this line, so check the newest note too)
+- **Last reviewed commit:** 4fa6ca5 (scheduled run 3:10 AM PST Nov 30; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-122
-- **Next review ID:** R-127
+- **Next review ID:** R-131
 - **Next answer ID:** A-101
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 3:10 AM PST Nov 30 scheduled run: reviewed e3d8658..4fa6ca5. Code: A's R-121 (cf312b6) and R-126 (d6e2b8d), both already accepted by the live
+  check-ins. Full A–L review → both **CLOSED in code** (PreReason 4, AutopilotExit 10, Autopilot 23, StuckDetect 9 re-run here with Lune 0.11.1
+  in ~/bin; no new GetServerTimeNow / os.clock / wait in the diff). Spot-check **ActionController** (subagent, each hit verified here by
+  reading the lines) → **R-127 major**: `holdingServe` is the NetServeHold attribute, so it lags a round trip after the toss. A ground LMB
+  in that window sends a 2nd toss and, on a jump serve, kills the held LMB. A-042.2 (binding) was never built, and InputSim missed it because
+  its hold ends on the toss frame. Also **R-128** (a rejected diving set leaves `diveFired`), **R-129** (the hitter reset waits for the freeze
+  attribute, but the input is live at untilT on a timeout), and **R-130** (immediate releases sweep the previous frame's segment, so there's
+  a one-frame late grace that depends on fps), all minor. All four are lane C; R-127 comes after C's current slice. 12 OPEN tasks, none added.
+  No new questions or human notes since 2:30. create.roblox.com not fetched this run (no new API names in the diff). **Next spot-check:
+  CharacterController.**
 - 3:04 AM: R-126 accepted (d6e2b8d). **A took R-125** (lane B item, B busy/silent since 2:06 — fine). B + C silent since ~2:05.
 - 2:46 AM: R-121 accepted in code (cf312b6); A on R-126. B (R-110) and C (T-097 part 2) quiet since ~2:06.
 - 2:30 AM: OneDrive permanent fix = move the 3 clones to C:\NET (launchers are path-relative, no code change) — HUMAN.md steps; human told. Hourly run opened R-125 major (StuckDetect blind to a pinned jittering bot) + R-126 + A-100. A on R-121; T-117 part 2 slice 2 in.
