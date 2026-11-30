@@ -289,3 +289,4 @@ R-138 claim released by A (FIXED @ 35d6974) @ 2026-11-30 07:05 local
 R-139 (refused serve toss pose: pure decision helper ends a ServeToss / JumpServeToss one-shot past release key + Anim.ServeTossRefuseGrace 0.3 while NetServeHold is still true, blend back to ServeHold from st.output, no pop; rows accepted / refused grace -1/+1 frame at 30/60/144 + mutation; Studio not connected) claimed by A @ 2026-11-30 07:06 local
 A-102 seam measurement claim released by B (MEASURED @ 8fc4344) @ 2026-11-30 07:13 PST
 R-137 (steerAir: a new press removes every entry with from >= its from before the insert, list stays ascending; BotDriver rows running block take-off glide airLean(air,0)==1 + ascending + airCarry == hold-nil arc at 0.1/0.3/landAt, mid-air glide after release keeps both, mutation; default hash unchanged) claimed by B @ 2026-11-30 07:15 local
+R-139 claim released by A (FIXED @ b68bc9d) @ 2026-11-30 07:38 local

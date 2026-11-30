@@ -13336,3 +13336,23 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   permission prompt, so they are still there, unpushed and harmless.
 - Claim released. **Next for B:** A-085 step 2 / the lane B order (R-101 …). If the Architect takes proposal 3, the seam fix stays with C
   (A-102), and B re-runs this table on C's tree.
+
+### R-139 — FIXED @ b68bc9d (dfa9cbf before a coordination rebase) (Coder A)
+- **Took it:** lane A minor, next open A item after R-138. Studio MCP is not connected in this run.
+- **Helper (`PoseMath.tossRefusedExit(elapsed, releaseAt, grace, stillHolding, refused?) -> boolean`):** true when a refusal reason is
+  given (ends at once; no such message exists yet: R-035), otherwise `stillHolding and elapsed > releaseAt + grace`. A frame exactly on
+  release + grace still plays.
+- **BodyAnimator.stepCharacter (local only):** for a running `ServeToss` / `JumpServeToss` one-shot, `releaseAt` = the release key on the
+  tuned clock (`PoseMath.shotOffset`, the same as the remote start offset), `elapsed = (now - shot.start) * speed`, `stillHolding` =
+  `NetServeHold == true` from the source. On exit: `oneShot = nil`, `holdFrom = st.output`, `holdSwitch = now`, `holdBlend = Anim.BlendIn`.
+  The check runs before this frame's hold blend, so the first frame equals the last shown output (no pop). The hold is ServeHold
+  because the attribute is still true.
+- **Config / Tune:** `Anim.ServeTossRefuseGrace = 0.3` (TuneList, Animation group, 0.1..1). Refused tosses end at 0.40 s (floater) and
+  0.38 s (jump toss; the clip is 0.45 s, so the cut is small there).
+- **Rows (tests/ServeTossRefuse, 5):** a helper table. Frame rows for both tosses at 30/60/144: accepted at grace − 1 frame and at 0.2 s →
+  the whole clip plays. Refused → ends on the first frame past release + grace (grace − 1 frame plays, + 1 frame has ended). Reason at
+  0.155 s → ends on that frame. Release + grace < Duration. Mutation (no exit) → red. A source row checks the BodyAnimator wiring.
+  Mutation check run by hand: helper `return false` → 3 of 5 red.
+- **Checks:** stylua ✅, selene 0/0/0 ✅, `lune run tests/run` 1775 passed / 0 failed ✅, `tools/check_all` PASS ✅, rojo build ✅.
+- **Owed (Studio, lane A):** live refused-toss row (e.g. a toss inside TOSS_MIN_INTERVAL): the arm returns to ServeHold about 0.4 s
+  after the press, and an accepted toss at `IncomingReplicationLag 0.1` still plays the whole clip. Skipped: Studio not connected.
