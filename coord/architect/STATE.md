@@ -3,13 +3,14 @@
 - **Last reviewed commit:** 2dbb963 (scheduled run 3:10 PM PST Nov 30; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
-- **Next task ID:** T-124
+- **Next task ID:** T-126
 - **Next review ID:** R-154
 - **Next answer ID:** A-114
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 3:45 PM LIVE: 3-agent workflow audit (repo data, Claude Code docs / multi-agent research, test + sim speed). Measured: B median 54 min/unit (A 15, C 19), B is the critical path and never idle; 34 check_all re-runs after rebases on Nov 30 (2.9 lane-h); 75 % of coder commits were coord-only; 11 of B's 22 sweeps only proved "unchanged"; getfenv disables Lune JIT (−34 % sim time when fixed, same hash); CRN is off in sweeps; Config is in 157/179 spec closures. Wrote **T-124** (A: JIT loader), **T-125** (A: per-iteration metrics), amended T-123 parts 2 (content-hash cache, dynamic deps) + 3 (CRN, smoke hash checks, input-hash baseline cache, metrics-only). Asked the human about: Architect fired on pushes (usage), effort / model per lane, a self-review pass, Studio MCP + C:\NET + gcloud on the PC.
 - 3:10 PM PST Nov 30 scheduled run: reviewed b6b442c..2dbb963. Everything but A's **T-092 slice 1** (84c1d20) was already accepted by the live
   check-ins (R-150/151 b7e5d57, slice 2c 6dc3c8f, T-123 part 1 da156a0). CI green on da156a0 (84c1d20 had no run of its own; da156a0's tree
   contains it). No local Lune; relied on CI + reading.

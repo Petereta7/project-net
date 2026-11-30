@@ -45,6 +45,7 @@
 > **ARCHIVE (2:45 PM PST Nov 30, human-approved speed-up, T-123):** finished tasks (ACCEPTED / CANCELLED, nothing owed) and the old dated
 > order lines moved **verbatim** to `coord/architect/archive/TASKS-done.md`. Don't read the archive whole: `grep -n "### T-0xx"` it when a task
 > or review cites one that isn't here.
+> **🔴 WORKFLOW AUDIT (3:45 PM PST Nov 30, human asked for a 3-agent review):** **A:** R-152 + T-092 slice 2 (claimed) → **T-124 JIT loader** (tests + sims ~30 % faster) → T-125 loop metrics → R-038 Pass etc. when Studio is up. While Studio MCP is down, A takes **pure bot-module slices** the order lines give it (lane B's queue is the critical path: B median 54 min / unit vs A 15, C 19). **C:** T-123 part 2 is **amended** (content-hash result cache shared across clones, dynamic deps; read the ⚠ block) → part 3 **amended** (CRN on, smoke-run hash checks, baseline cache by input hash, metrics-only, then the stopping rule) → T-097 part 2. **B:** unchanged; for "nothing changed" claims use an 8-seed × 4-phase smoke run, not 60 × 4 (until 0b lands, say so in STATUS). **Architect:** changes order lines between a lane's units unless urgent.
 > **🔴 SPEED-UP (2:45 PM PST Nov 30, human-chosen): T-123.** **A:** after R-150 + R-151, **T-123 part 1** (per-lane STATUS / CLAIMS files, prompt reading diet, STATUS in the code commit) **before** R-038 slice 5. **C:** after the T-097 part 2 slice you are in, **T-123 part 2** (affected tests pre-commit; CI keeps the full suite) → **part 3** (early-stop sweeps) → back to T-097 part 2. **B:** unchanged (T-096 part 3 slice 2c, MaxSpeed 56 first). **All three, starting now:** no bookkeeping-only commits (no "STATUS sha after rebase" / "final sha" commits): put STATUS in the code commit, refer to your own commit by its ID, re-run checks after a rebase and note it in your next entry. Read the archive files in `coord/architect/archive/` only by grep. When part 1 lands and a rebase says STATUS.md / CLAIMS.md was deleted: move your new lines into your lane's `STATUS-<lane>.md` / `CLAIMS-<lane>.md` and `git rm` the old file.
 > **3:10 PM PST Nov 30 (scheduled review):** reviewed b6b442c..2dbb963. The only code not already accepted by a live check-in was A's **T-092 slice 1** (84c1d20) → **accepted in code**, plus two minors: **R-152 (A)** (a player diver's map box is drawn at the standing root, 0.8 studs above the real lowered one) and **R-153 (B)** (a bot's dive root is standing too: parity with the human's lowered root). **A:** R-038 slice 5 per A-112 → R-152 + T-092 slice 2 (one hash change) → the owed Studio session when MCP is connected. **B:** MaxSpeed 56 (claimed 14:59; STATUS in the code commit) → R-153 → T-096 part 3 per A-108. **C:** unchanged (T-123 part 2 → part 3 → T-097 part 2 per A-113). BallRenderer spot-check (the R-038 hold): no new R.
 > **2:10 PM PST Nov 30 (scheduled review):** **A (offline, Studio MCP still not connected):** **R-150** (minor: the hitter's held velocity reads a report that hasn't arrived, ~0.5× online; `HistoryStamp.velocityAt` backward from t) + **R-151** (minor: FreezeBodies glides a parked spectator; gate the blend on a freeze seen) in one commit → **R-038 slice 5 per A-112** (Q-069: the timeout / left drop waits in the hold and is drawn from its start) → the owed Studio session when MCP is connected (R-038 Pass at lag 0.1 + 2 clients, R-035, T-122, T-117). **B:** T-096 part 3 slice 2c (claimed 13:58) — **do the human's `Set.MaxSpeed` 51 → 56 first** (binding note at the top of T-096), then re-measure whether TempoHigh 1.05 and the pin slide are still needed before building them; don't pin rows to 51 ("needs 50.1 of 51"). Flag `Bot.SetByTempo` stays 0 until A-108's rule passes. **C:** T-097 part 2 per **A-113**: the BlockStopShare discount (0.42) → A-104 seam `dg` → the gate, all on `Bot.IntentKeep` 0; `Bot.IntentBoard` stays 0. Reviewed c59797f..b6b442c: **R-147 CLOSED** (7ea0d43), **R-013 CLOSED** (superseded by R-082); R-038 slices 3 + 4 verified in code; A-107 IntentKeep slice accepted in code. ServeService spot-check: no new R.
@@ -1302,6 +1303,21 @@
     a lint row in the existing coord-format spec (if any; else a tiny `tests/CoordFiles.spec`) that STATUS-<lane> headings end with their own lane.
   - **Measure and report:** lines read by step 3 for a typical item (before / after), and the commit count of the next 24 h vs 305.
 - **Part 2 — affected tests before a commit, the full suite on every push (lane C):**
+  **⚠ AMENDED 3:45 PM (C claimed part 2 at ~3:1x; read this before building): content-hash result cache instead of diff-only selection.**
+  An audit found (a) `Config.luau` is in 157 of 179 spec closures, so a diff-based selection runs nearly everything for any Config edit;
+  (b) some specs read files with `fs.readFile` / `process.exec` (EngineCloud, OwnerMenu, the lint specs) that a require graph can't see.
+  Build it this way instead:
+  - **Dynamic dependencies (Ekstazi-style):** tests/run wraps `require`, `fs.readFile` / `fs.readDir` and `process.exec` while a spec runs and
+    records the exact files it touched (plus the runner / Lune version). Key = hash of (spec file + every touched file's bytes + the runner).
+  - **Result cache** `.cache/testcache/<key>` = pass + duration. Before running a spec, recompute its key from the recorded dependency list:
+    unchanged and passed → skip ("cached"). Changed, new, or never recorded → run (and re-record). A spec that fails is never cached.
+  - **Shared between the three clones** on the PC: a cache dir outside the clones (`%LOCALAPPDATA%\ProjectNET\testcache`, override with an env
+    var), written atomically (temp + rename, never under src/). Keys are content hashes, so sharing is safe.
+  - **After a rebase** only specs whose inputs the rebase changed re-run — this is where most of today's 34 re-runs/day go.
+  - The require-graph selector from items 1–2 is then only the fallback for specs with no recorded list yet; the full-run fallbacks in item 2
+    still apply. `--full` ignores the cache. CI ignores the cache (full suite, always).
+  - **Extra rows:** a spec that reads a fixture file re-runs when only that fixture changes; a flaky / wall-clock-budget row is marked
+    `nocache` and always runs; a mutated module two requires down → the dependent spec re-runs and fails.
   1. Pure `tests/TestImpact.luau` (+ spec): the require graph of `src/**`, `tests/**` and `tools/**` (parse every `require(...)` the way the test
      runner resolves it, Rojo paths included). Input: changed files (`git diff --name-only $(git merge-base HEAD origin/main)` + staged + untracked
      under the guarded roots). Output: every spec that reaches a changed file through any number of requires, every changed spec, and a fixed
@@ -1323,6 +1339,20 @@
   - **Measure and report:** check_all wall time on the PC for (a) a one-file tools change, (b) a BotBrain change, (c) a Config change, before /
     after, and the specs selected. (b) still pulls in MatchSim's slow specs; that's expected; say the number.
 - **Part 3 — early-stop phase-standard comparisons (lane C, tools/sim_sweep + a pure tests/SeqTest module):**
+  **⚠ AMENDED 3:45 PM (sim audit, 20-seed test + simulation of the stopping rules):** do these first, they are cheaper than the stopping rule:
+  - **(0a) Turn CRN on in sweeps.** match_record / sim_sweep never set `crn` (T-108's streams exist). With CRN off the two arms' side-out was
+    uncorrelated (r −0.15, SD of the difference 11.0 over 20 seeds); with CRN on r +0.38, SD 8.3 → ~40 % fewer seeds for the same CI.
+    Confirm on 60 seeds × 4 phases (report r and the paired SD both ways); if confirmed, CRN on is the default for every comparison. It
+    changes hashes: new default hashes reported once, old hashes kept as `--crn 0`.
+  - **(0b) Hash checks with a smoke run:** a "flag 0 / refactor, nothing changed" claim = 8 seeds × 4 phases bit-identical to the cached
+    baseline, plus CI's own default-hash rows. 11 of B's 22 sweeps in 48 h only proved "unchanged".
+  - **(0c) Baseline cache by input hash, not sha:** key = hash of the sim's inputs (src/shared bot / sim modules, Config, params file, seeds,
+    phases, length, fps). An unrelated commit on main no longer forces a baseline re-run (6 re-runs in 48 h). Verify a cache hit by re-running
+    one seed.
+  - **(0d) `--metrics-only`:** compute the metrics while the match runs and skip writing the full log (−18 % per set); re-record only the
+    seeds a report needs (deterministic).
+  - Then the stopping rule below, **with** an equivalence / futility stop (with no real effect, efficacy-only stopping saves nothing) and a
+    correction for the number of metrics declared. Looks every 5 seeds are fine (simulated mean seeds at a 5-point effect: 23 vs 29 with 4 looks).
   1. `--phases 4 --against <dir> --early-stop <metric>:<margin>[,...]` (declared up front on the command line, never chosen after a look). The
      sweep runs seeds in **looks of 10 sets** (all 4 phases each), in the same seed order as a full run, so a stopped run is exactly the prefix
      of the full one (row). Max 6 looks = the current 60 × set.
@@ -1343,3 +1373,30 @@
 - **Acceptance:** [ ] part 1: per-lane files, prompt diet, STATUS in the code commit, rows; measured lines read and commit count [ ] part 2:
   TestImpact + rows + mutation; check_all affected / --full; CI full suite intact; CLAUDE.md block; measured times [ ] part 3: SeqTest + rows;
   replay check on 5 real comparisons; sim_sweep `--early-stop` documented in its header.
+
+
+### T-124 — Tests and sims ~30 % faster: keep Lune's JIT on (no `getfenv`) (sim audit 3:45 PM PST Nov 30)
+- **Status:** OPEN — **lane [A]**, right after R-152 + T-092 slice 2 (claimed 3:3x). No Studio. Small.
+- **Why (measured on a copy of main, Lune 0.11.1):** Lune JIT-compiles required modules, but any `getfenv()` call disables codegen and the
+  fast builtins for the whole process. tests/run and the sim tools call `getfenv()` to inject Vector3 / CFrame / the Roblox stand-ins.
+  Prototype loader (`luau.load(source, { codegenEnabled = true, ... })`, the Roblox types + `require` passed in as chunk locals / the
+  environment table instead of `getfenv` writes): one recorded 6v6 set 17.7 s → 11.7 s (−34 %) with an **identical event-log hash**;
+  fast tier 75 s → 53 s; slow MatchLog rows 30.0 → 20.1 s. Expected: check_all's slow shard ~300 s → ~200 s, every sweep about a third faster.
+- **Spec:** one shared loader module used by tests/run and every tool that runs src code under Lune (match_record, sim_sweep workers,
+  test_all workers…). Same module resolution and require cache semantics as now (one instance per module path per process; errors name the
+  file and line). `TuneApply` builds Config's environment itself: pass the types in the same way. Then remove every `getfenv` / `setfenv`
+  from tests/** and tools/**.
+- **Rows:** a lint row that fails on `getfenv` / `setfenv` anywhere in tests/ tools/ src/; the default sim hash 325026de unchanged (60 × set
+  × 4 phases, or the CI hash rows); a loader row: a module required twice is one instance; a runtime error reports the right file:line;
+  `debug.info` / codegen reports JIT on for a required module (whatever Lune exposes; else a timing row with a wide margin).
+- **Measure and report:** fast tier, slow tier and one 6v6 set before / after on the PC.
+- **Acceptance:** [ ] loader + no getfenv + lint [ ] identical hashes [ ] timings before / after.
+
+### T-125 — Per-iteration metrics for the coder loops (workflow audit 3:45 PM PST Nov 30)
+- **Status:** OPEN — **lane [A]**, after T-124. Tiny. tools/coder-loop.ps1 / .sh only.
+- **Why:** nobody can see where an iteration's time goes, so every speed-up is a guess. Claude Code's headless mode reports it.
+- **Spec:** run each iteration with `--output-format json`; parse `LOOP_RESULT` from `.result` (same behaviour as now); append one line per
+  iteration to `logs/iterations-<lane>.jsonl` (gitignored): start, end, `duration_ms`, `num_turns`, token / cache-read counts and cost if
+  present, LOOP_RESULT, HEAD before / after. A tiny `tools/iter_report.luau` prints per lane per day: iterations, median duration, turns,
+  WORKED / IDLE counts. The loop must keep working if a field is missing.
+- **Acceptance:** [ ] json mode with the same LOOP_RESULT handling [ ] jsonl log [ ] iter_report output pasted in STATUS after a few hours.
