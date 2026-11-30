@@ -12958,3 +12958,22 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   `tools/analyze.sh` clean apart from the 2 pre-existing `GetRankInGroupAsync` deprecation warnings.
 - **Studio:** owed (lane A): live floater double-tap at lag 0.1 (one `Serve toss sent`, the 2nd tap fires the hit) and a jump serve with LMB
   pressed right after RMB, held into the jump (spike charge at take-off).
+### R-130 — FIXED @ 0f3ace8 (Coder A)
+- **Took it because:** lane C minor; lane A's only item is the Studio-owed T-117 part 2 session and Studio MCP is not connected; C is on R-127 /
+  T-097 part 2.
+- **Fix:** pure `TouchMath.immediateFire(insideNow, fraction, fromT, toT)` → nil unless the ball is inside at the last drawn point, else
+  `max(entryTime, toT)` (= R(N)'s time). ActionController `immediateServerTime(insideNow, fraction)` wraps it (no ball times → `GameClock.now()`
+  when inside; result clamped to the drawn start like `entryServerTime`). `receiveBoxFraction` / `setBoxFraction` / `spikeFraction` /
+  `serveFireFraction` / `serveFraction` take `atNow` (zero-length sweep at R(N); serve uses `toTime` for both ends so the falling check is at
+  R(N)). `releaseReceive` / `releaseSet` / `releaseSpike` / `tryServe` fire through it, otherwise arm as before. Also: `tryServe`'s
+  `enteredAt` ("in the sphere at the press") is now the same point test, not the move before the press. Armed paths unchanged.
+- **Rows (`tests/ImmediateFire.spec.luau`, 41 tests; real TouchMath shapes, ball on a line through the shape, frames at k / fps, release
+  mid-frame, immediate path + a mirror of the armed step):** receive / set / spike × 30 / 60 / 144: leaving 1 frame and 20 ms before the
+  release → whiff; inside at the release → immediate fire at exactly t = 1 (a frame at every rate) and ≤ the release; crossing the whole box
+  between the release and R(N+1) → armed fire with a time in (release, R(N+1)). Harness mutation (old `fraction ~= nil` rule) → the 30 fps
+  leaving rows fire with a clientTime before the release (row asserts it). Helper table (6). Source row: all four paths use
+  `immediateServerTime` + the `atNow` point test and no `entryServerTime`. **Real-code mutation** (`immediateFire` → old rule) → 27 rows red;
+  restored → green.
+- **Checks:** after the rebase onto C's R-127 (one conflict in `tryServe`: the R-127 echo-latch arm kept first, then the R-130 immediate fire) `lune run tools/check_all` → `PASS: all 5 checks (325 s)`; test_all `PASS 1715 passed = the plain count`; rojo ok (analyze
+  prints the two existing GetRankInGroupAsync deprecation notes).
+- **Studio:** none needed for the pure rows; Studio MCP not connected this iteration (T-117 part 2 session still owed).
