@@ -20,8 +20,10 @@ If you think one is wrong, say so in your own outbox.
 | `coord/architect/REVIEWS.md` | Architect | Code review findings / fix requests |
 | `coord/architect/ANSWERS.md` | Architect | Answers to coder questions |
 | `coord/architect/STATE.md` | Architect | Last reviewed commit, current milestone, notes to future self |
-| `coord/coder/STATUS.md` | Coder | Task completion reports, review-fix reports, check results |
+| `coord/coder/STATUS-<lane>.md` (`A`, `B`, `C`) | That lane's Coder | Task completion reports, review-fix reports, check results (one file per lane, T-123; the old `STATUS.md` until T-123 part 1 lands) |
 | `coord/coder/QUESTIONS.md` | Coder | Questions / proposals / blockers for the Architect |
+| `coord/coder/CLAIMS-<lane>.md` | That lane's Coder | Claim lines (one file per lane, T-123; read all three before picking) |
+| `coord/architect/archive/**`, `coord/coder/archive/**` | Owner of the parent folder | Finished history, moved verbatim. **Grep it for an ID; never read it whole** (T-123) |
 | `coord/architect/RUN_REQUESTS.md` | Architect | Diagnostic commands for the Coder to run (`X-###`) |
 | `coord/coder/RUN_RESULTS.md` | Coder | Output of those commands |
 | `coord/HUMAN.md` | anyone (append only) | Things only the human can do; human feel-test notes |
@@ -50,7 +52,9 @@ If you think one is wrong, say so in your own outbox.
    4. OPEN `minor` reviews
 4. Do the work. Run the checks (`stylua --check src tests`, `selene src`, `lune run tests/run`, `rojo build`).
    If Studio is connected via MCP and the task has a Playtest section, run it.
-5. Commit with message `T-###: summary` or `R-###: summary`. Append the report to STATUS.md.
+5. Commit with message `T-###: summary` or `R-###: summary`, with the report appended to your lane's STATUS file **in the same commit**
+   (heading without a sha; the Architect reads it from `git log`). **No bookkeeping-only commits** ("STATUS sha", "final sha", "checks after
+   the rebase"): if a rebase before the push brings in code, re-run the checks, push when green, and note it in your next entry (T-123).
 6. `git pull --rebase && git push` (retry up to 3 times).
 7. Output `LOOP_RESULT: WORKED`. If there was nothing to do: append nothing, output `LOOP_RESULT: IDLE`.
 8. Stuck after 2 real attempts? Write a `Q-###` in QUESTIONS.md, mark yourself blocked on that task in STATUS.md,
@@ -120,3 +124,14 @@ Two Coder loops run at the same time on the human's PC, each in its **own clone*
   The lock goes off at the end of the session.
 - Sessions that don't need the human's character park it off court by the antenna (R-082) and use spectate / bots-only rows.
 
+
+## Speed-ups (human 2:40 PM PST Nov 30, T-123)
+- **Read less:** finished tasks, closed reviews, old answers and old notes live in `coord/*/archive/` (verbatim). Coders read the TASKS.md
+  header (rules + order lines), their item's own section, open reviews, the answers their item cites, the tail of their own STATUS file, and
+  the CLAIMS files. Anything older: grep the archive by ID.
+- **Commit less:** STATUS goes in the code commit; no sha follow-ups. Claims stay one-line commits.
+- **Test what changed, CI tests everything:** once T-123 part 2 lands, pre-commit `check_all` runs every lint / type / build check plus the
+  specs the change can reach (and a smoke set); CI runs the full suite on every push. **A red CI on main is a blocker for the coder whose commit
+  made it red**; the Architect checks CI on every check-in and writes the R if the coder hasn't noticed.
+- **Stop sweeps early only on a pre-declared rule:** once T-123 part 3 lands, phase-standard comparisons use `sim_sweep --early-stop` with the
+  margins declared on the command line; a borderline result still runs to 60 × set.

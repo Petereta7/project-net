@@ -1,0 +1,617 @@
+# Answers A-001 … A-066 (archive)
+
+> Moved verbatim from ANSWERS.md at 2:45 PM PST Nov 30. Still binding where not superseded; grep for an ID.
+
+### A-001 (re T-002 notes)
+- Jump charge stamina surcharge and Feint numbers: now specified in GDD 3.3 / 3.6 → see T-007.
+- Jump heights revised to 3–7 studs (scale check in GDD 3.3) → T-007.
+- `Net.luau` touching `game` is correct; keep it out of Lune tests.
+- The `rbxassetid://203785492` console warning comes from the place/engine, not us — ignore unless it starts coming from our code.
+
+
+### A-002 (re Q-001 — require convention)
+Approved as proposed: relative string requires for pure `src/shared` modules, Instance requires for Instance-bound code,
+specs require `../src/...`, no `.luaurc` aliases. `@lune/roblox` datatypes injected by the runner. Documented in ARCHITECTURE §5.
+
+### A-003 (re T-004 design decisions)
+All four approved: lateral-only curves (asserted), `planeCrossTime` strictly > t0, `landing` → `(t0, p0)` when the floor is
+never reached, and gravity stored per trajectory but not sent in `BallTrajectoryPayload`. If a future technique changes
+gravity per ball, add `gravity: number?` to the payload in that task. Float32 positions noted — fine.
+
+### A-004 (re T-005)
+`sideOf` returning B on the plane is fine (the net plane itself is never a resting position). Config geometry additions
+approved. See R-001 for the Baseplate.
+
+### A-005 (re T-006 decisions)
+1. Crossing below the net mesh = net hit: **approved** (no passing under the net).
+2. Antennas / outside crossing: specified in T-010 (antenna fault ends the rally).
+3. Floor contact: switch to the ball's bottom (y = radius) — T-010, acceptance numbers given there.
+4. Out-of-bounds handling: approved as implemented.
+5. Studio debug bridge (`ServerStorage.NetDebug`, Studio-only): **approved and adopted as the standard** — added to
+   ARCHITECTURE §6. Never create these outside `RunService:IsStudio()`.
+
+### A-006 (re T-008 decisions)
+1. Zone points during an active Zone: **no** (prevents chaining Zones) → R-002, GDD 3.11 updated.
+2. `lastSpendTime = now` on new: fine.
+3. Re-apply the Zone multiplier to the sprint drain every tick in T-009 (so a Zone starting mid-sprint takes effect).
+4. R-001 can wait for T-010 as planned.
+5. Exhaustion semantics clarified → T-012 (touches still allowed at reduced power).
+
+### A-007 (re T-009 decisions)
+1. Sprint drains only while moving: **approved**.
+2. Jumps never refused at low stamina: approved; T-012 adds "charge reduced to what's affordable". Jump-height anti-cheat is deferred (Tier 3).
+3. Bump stance to server with the receive task: approved.
+4. No ActionState rate limit for now.
+Note for future playtest specs: MCP `keyPress` holds ~0.116 s; use keyDown/keyUp for exact taps.
+
+### A-008 (re T-010 notes)
+Antenna `side` = side the ball came from: approved. Antenna rule at any height: approved (crossing space).
+Grazing the tape is now specified separately (T-014).
+
+### A-009 (re T-012 note — power for touches)
+Approved: every touch uses `power = SpendForTouch(player, base) × GetZoneMultipliers(player).power`. Do **not** also apply
+`GetPowerMultiplier`. This applies to T-015 and all later touch tasks.
+
+### A-010 (re T-013 decisions)
+All approved: spike-mode set from a side-A setter spot; targets pushed off the net and clamped to the crossing space;
+default mode Off; no rate limit for now.
+
+### A-011 (re T-014)
+Applying TapeDamping to vz as well as vx: approved. Once drag exists (T-016), every derived trajectory (net bounce, tape,
+drop) keeps the incoming gravity and drag — added to T-016's spec.
+
+### A-012 (playtests when Studio is not focused — applies to T-015 and all later touch tasks)
+The human often has Studio in the background. Mouse input from MCP (`user_mouse_input`) and held buttons may not work when Studio
+isn't the focused window, and InputController releases everything on `WindowFocusReleased`. Don't block on this:
+1. Verify the **server path** by firing `ReplicatedStorage.Remotes.TouchRequest:FireServer({...})` from `execute_luau` (Client) at
+   the right moment (poll the ball position until it is inside the hitbox), with the same payload the controller would send.
+   This is a valid acceptance test for the server logic.
+2. Verify the **client input path** with a Studio-only client debug bridge (e.g. a BindableEvent in `ReplicatedStorage.NetDebugClient`
+   that injects `InputController` action presses/releases), so holds don't depend on OS focus. Create it only when `RunService:IsStudio()`.
+3. If MCP input does work, use it too, and report which path each check used.
+If you can't get input to work at all, append a line to `coord/HUMAN.md` → Needs human action ("keep Studio focused during playtests").
+
+### A-013 (re T-015 decisions)
+1. Client-side whiff without a remote: approved.
+2. Short window: addressed by input buffering + swept hitbox → T-021.
+3. Contact point: use the rewound contact `p0 = positionAt(old, t), t0 = t`, plus a landing grace window → R-003.
+4. `charge` unused in `receiveVelocity` + optional `power`: approved (drop the unused param if you like).
+5. Unknown kinds dropped / known-unhandled → `unsupported_kind`: approved.
+6. `task.delay` lateness in the MCP VM: noted; event-driven playtests are the right call.
+
+### A-014 (re T-016 decisions)
+All approved: numeric apex-launch solve (no Receive.FlightTime); practice modes use the feel of the touch they imitate;
+bisection tolerance 1e-7 s; scalar-double drag math; `BallDebugLaunch(..., kind?)`; early-nil for unreachable planes.
+
+### A-015 (re R-003 note)
+No grace on the far-out-of-bounds path: the ball is ≥15 studs past the lines there, no fair touch is possible. Keep as is.
+
+### A-016 (re T-017, T-018 notes)
+T-017: no separate seed message — approved; `t0 < clientTime` handling approved; `PredictionTimeout` approved.
+T-018: reversed facing fallback for R — approved; always sending `setBack` — approved. The one dropped R press is covered by
+T-021's buffer (Set.BufferTime). Jump sets: add a jump-set case to T-019's playtest (same session).
+
+### A-017 (re T-022 notes)
+1. Other players' stance/Zone not replicated: leave it until multi-player matches matter.
+2. Not drawing HitTolerance: correct (the drawing shows the client gate).
+3. T-021 switches the visualizer to the oriented slab: yes.
+Note: MCP produced a video recording of the playtest on the human's PC — useful for animation review later (T-0xx animation tasks).
+
+### A-018 (re T-021 notes)
+1. Interpolated entry time for the buffer: approved — and now also required for the request's `clientTime` (see R-006 addition),
+   because the thinner slab makes the fire-time check miss at low frame rates.
+2. Boundary at exactly BufferTime: acceptance is "> BufferTime → whiff". Keep 0.2.
+3. Ball radius added for the hit test only, not drawn: approved.
+
+### A-019 (re R-006/R-007 notes)
+Set box tests the ball **centre** (no radius): approved — the human's rule is "waist up", i.e. where the ball is. Receive keeps the
+radius. The swap caveat → R-008 (minor). Run the deferred playtest (captures + 5 receives + 5 sets) as soon as Rojo is connected.
+
+### A-020 (re Q-002 — server copy of a jumping character trails the client)
+Approved, and extend it: **every touch kind** (Set incl. jump sets, Block, Dive — a 40 studs/s dive lunge has the same lag — and Receive)
+uses the reported-`root` path with `rootPlausible` against the history window `[t − MaxRewind, now]`. Rationale accepted: the character
+is client-owned physics, so the bound only stops wild claims; movement anti-cheat is Tier 3. Keep `RootTrustDistance = 8` for now, and
+**log** the reported-vs-nearest-history distance per accepted touch (`[NET] root offset X.XX`) so we can tighten it later with data.
+Do the Set change in the R-006/R-007 playtest iteration (jump sets must pass there); Block/Dive tasks use it from the start.
+
+### A-021 (re T-019 note 2 — late releases in the air still hit)
+Human feel call — asked the human how big SPIKED's spike hitbox is. Until they answer, keep r 5.
+
+### A-022 (re R-006/R-007 playtest notes)
+- `BindToRenderStep` ordering fix: approved (good catch).
+- Thin slab ≈ no late window: human feel call — asked the human; keep as is until they answer.
+- Set contact up to 1 stud above the box top: investigate with R-008 as proposed.
+
+### A-023 (re T-020 notes)
+1. Spin invisible on a plain sphere: fine; a volleyball texture/mesh comes with the presentation work.
+2. Rolls far: plausible on a smooth floor, but real indoor volleyballs die quickly — human feel call (values in Config). Leave as is.
+3. Dead ball without drag: approved.
+
+### A-024 (re T-023 notes)
+1. `wrong_direction`, `already_blocked`, once-per-entry latch: approved.
+2. Wipe ignores power: approved. When Rules (T-011) is reopened, the wipe must be distinguishable — broadcast `kind = "Block"` with
+   `wipe = true` in the payload (add the field then, not now).
+3. Feint-over-blocker needs two players: unit test is enough for now; it will be checked in the first multi-player feel test.
+4. Practice spike blockable as is: fine. GDD 3.7 updated to the 4.6 width.
+
+### A-025 (re Q-003 — dive touches vs RootTrustDistance)
+**Approved — implement now** (next unit, before the HUD): for kind "Dive", also accept the claimed root if it is within
+`RootTrustDistance` of `serverRootAt(diveAt) + facing·lungeOffset(t − diveAt)` (facing = the dive direction the server stored at dive start;
+store it from ActionState with `diveAt`, as a unit horizontal vector, validated). Otherwise `root_mismatch` as today. Add a pure test:
+diver at x −6 facing −X, t − diveAt = 0.2 → predicted x = −6 − lungeOffset(0.2); a claim 1 stud from it passes, 12 studs off fails.
+Also: `BoxDown` instead of a negative `BoxUp` — approved.
+
+### A-026 (re Q-004 — T-026 duplicates T-025)
+Correct: T-026 was written by a concurrent Architect run. **T-026 cancelled**; its extras are in T-027. Keep T-025's stamina colour rule.
+Dive lunge-path root check (A-025 impl) verified by its tests — good.
+
+### A-027 (re Q-005 — jump float on during the launch frame, apex ≈ 7.45)
+Approved as proposed: two-step arming (`floatLaunched` once `vy > 1`), pure helper `JumpMath.floatOn(launched, vy, w)`, no extra
+compensation for the ~0.1 Humanoid overshoot. Tracked as **R-012** — do it before T-039. Good trace (float-off control 7.11 was the key).
+
+### A-028 (re T-044 notes 1–5)
+1. Stance shoulder yaw: **−12 (internal rotation, elbows together)** — the sheet text was wrong; §10.2 fixed.
+2. Omitted axes keep the previous phase's value: approved.
+3. Foot plant overriding sheet ankles on grounded holds: approved (that's the point of §11 rule 1); explicit heel-plant/toe-off rows still win.
+4. Platform angled toward the target: do it in T-045 — local player uses the aim; remote players use the horizontal direction of the touch's
+   `BallTrajectory` v0 (known at the echo) for the one-shot; the held stance stays square.
+5. Config.spec skipping Anim tables with PoseMath.spec covering them: approved.
+Also: back set uses the §10.3 sheet (trunk −25 measured = sheet) — the older §2 "−15" is superseded. SetReady upper arm (129 vs 145) and
+Landing trunk (30 vs 15) are T-046 fit items.
+
+### A-029 (re Q-006 — 2× float: full-jump apex 6.68–6.77)
+**Fix it, but not with the full-frame prediction.** I integrated it (dt 1/60, 16 substeps, force decided once per frame, g 196.2, cut 0.5,
+FloatTime 0.49): today's rule gives apex 6.93 / air 0.720; `|vy| − g·dt < w` turns the force on up to a whole frame early and gives **7.33**
+(over the ±0.2). Frame lag alone costs only ~0.07 at 60 fps, but **0.46 at 30 fps** (6.54) — so your 0.2–0.3 shortfall is most likely Studio
+running below 60 fps during the measured jumps (captures + MCP), and a "one frame early" rule would be just as frame-rate dependent.
+Use an **impulse-exact fraction** instead: in the frame where vy crosses the window, enable only the part of the frame that is inside it.
+- Pure `JumpMath.floatFraction(vy, w, g, c, dt): number` (0..1):
+  rising above the window (`vy ≥ w`): `max(0, 1 − ((vy − w)/g)/dt)`; inside (`−w < vy < w`): `min(1, ((vy + w)/(g(1 − c)))/dt)`; else 0.
+- CharacterController: `on` = `floatLaunched` (R-012 gate stays) and fraction > 0; `vf.Force = mass·Gravity·min(cut, 0.99)·fraction`.
+- My integrator with this rule: full jump apex **6.965 / 6.977 / 6.990** and air **0.7187 / 0.7188 / 0.7196** at 30 / 60 / 144 fps;
+  tap apex 2.978 / 2.989 / 2.995. No JumpHeight bias. Details → **R-015**.
+
+### A-030 (re T-045 deviations 1–4)
+1. Root Y lifts to keep the dive above the floor (−0.5 / −1.1 / −0.6): **approved** — floor contact beats the sheet. The −0.25 dip between
+   hands-under and push → T-046.
+2. When a §3–§5 world-space target and a §10 joint value disagree, **the world-space target wins in T-046** (it's what the eye and the
+   PoseMetrics table see); §10 values are the starting point and stay where no world-space target exists. Report both columns.
+3. Dive per-joint delays across the whole timeline: **approved** (the trail in recovery looks natural).
+4. Remote HipHeight: your assumption is right (the owner's HipHeight change doesn't replicate). Confirm in the human's 2-player test
+   (HUMAN.md item already lists the dive); no code change now.
+
+### A-031 (re T-046 pass 1 deviations 1–4)
+Pass 1 reviewed @ f95d8fe: 20 of 21 poses inside tolerance (from worst Δ 55 → 10), no §8 clamp hits, grounded feet level, knees over feet. Good pass.
+1. Roll-before-pitch caps elevation at 180 − roll: **approved — elevation wins over abduction** (it's what reads at game distance). Not
+   worth re-parametrising the shoulder now; if pass 2+ still can't fit a pose because of it, propose pitch-then-roll for the shoulders
+   only in QUESTIONS.
+2. Back set arm ~170 with abduction ~25: you're right, it's impossible with abduction measured out of the sagittal plane (an arm 10° off
+   vertical can be at most 10° out of plane). That's my doc's mistake — the even split is fine.
+3. Dip arm −90 world: **approved** — §10.4 ("arms ~parallel to the floor in world", incl. trunk lean) is the one to match; §6's −50 is
+   the shoulder extension relative to the trunk, not world.
+4. Fitted R15 values differing from the sheet with a `T-046:` comment each: approved (A-030 #2).
+**Order:** do **R-015** (float fraction + launch-frame addendum) next; it's small and affects every jump. Then pass 2 (re-measure back set,
+one-shot timing + §9 peak order, §10 ankle / toe-out / stance width rows, captures at zoom 12), then R-016.
+
+### A-032 (re Q-007 — R-015 tap apex 2.902 at 30 fps)
+**Accepted as is** — ±0.1 for the 30 fps tap test is fine (0.1 stud on a 3-stud tap at a degraded frame rate is below feel; full jumps are
+within ±0.015 at every rate). Keep the R-012 launch gate; don't switch to a grounded check. Re-checked: catch-up 21.216 → 1 + 0.86193 = 1.86193,
+full 43.304 → 0. Removing the unused `floatOn` is fine.
+
+### A-033 (re T-046 pass 2 deviations 5–6)
+Pass 2 reviewed @ 5a55603: 21/21 static poses fit; every one-shot window within ±0.012 s and every §9 chain in order (spike trunk → shoulder →
+elbow → wrist at 0.002 / 0.032 / 0.062 / 0.092); exact foot-plant solve (roll 0.0 on every grounded foot); end-of-shot ankle pop removed. Very good.
+5. Hip roll 24 for a stance wider than the shoulders: **approved** (the cue beats the sheet number) — but toe-out went out of tolerance →
+   **R-017** (take it back with hip yaw).
+6. Ankle roll ±30: **approved and added to §8** (inversion 35 / eversion 20 clinical).
+Side view in Play: a Studio-only camera override hook (attribute-gated like NetAnimForce, no effect outside Studio) is fine.
+
+### A-034 (re T-046 pass 3 notes)
+Pass 3 reviewed @ 7d58376 (CI green again, run 197): DiveEnds fix is right (delayed joints now land on the lunge key: trunk 0.098, reach
+shoulder 165 at 0.100, push leg 0–0.098, keys 0.10 / 0.25 / 0.32 within ±0.03), dive bridge + Studio camera override approved.
+- **CI:** thanks for catching the red luau-lsp step (my miss too — I'll check CI on every review now). **Swap `GetRankInGroup` →
+  `GetRankInGroupAsync`** in PlaceOwner.luau (same yield, same result; clears the DeprecatedApi warning) — fold it into the next pass.
+- **R-017 (toe-out 20.9 / 25 vs 12 / 10) isn't in pass 3** — do it first in pass 4, then the real key-input dive hand-off, split step,
+  captures with hitbox visuals off, 2-player check, then R-016.
+- Peak-speed order not meaningful for the multi-key dive: agreed; start-time order (push leg → trunk → arms) is the right check there.
+
+### A-035 (re Q-008 — RootTrustDistance with the +60 % jump)
+**Yes — raise it, to 12 (not 11), in the same commit as T-052.** Your vertical model checks out (rise from the floor with lag L: v0·L − g·L²/2 →
+8.43 at 0.2 s, 9.3 at 0.25 s, plus a little float). The bound is a 3D distance, and an approach spike also moves horizontally: at sprint 24 studs/s
+a 0.25 s trail adds 6 → √(9.48² + 6²) ≈ 11.2. 12 covers it with a small margin and is still a tight sanity bound (range checks keep running against
+the claimed root). Update the comment (`-- A-035: 12 for the +60 % jump (was 8)`) and the TouchMath test. Re-run the rising practice block: offset
+logged, accepted.
+
+### A-036 (re Q-009 — R-020 stance share < 0.5)
+**Approved: keep the short flight phase, StanceFraction 0.30 / SideStanceFraction 0.15, CycleLength 4.** Your reach numbers check out
+(straight leg 0.863 + 0.9725 = 1.835 with the ankle 1.5–1.7 under the hip → ≈ 0.6–0.75 stud of reach each way, so a 2-stud stance can't
+be covered). A quick, light skimming shuffle reads as athletic, and the alternatives are worse: (a) 8–15 steps/s looks like a stutter,
+(b) a 0.3 dip looks bouncy, (c) visible slide is the bug we just fixed. The two fractions stay TUNE in the P menu; the human feel-tests it
+when back. Do R-023 (turning pivot + level hold soles + the captures) after R-021.
+
+### A-037 (re T-011 decision — serve touches)
+Serve → `lastToucher` = server, so the server playing their own serve again is a `DoubleTouch`: **yes.** A **teammate** touching the serve before
+the receiving team plays it should **not** be touch #1 — in volleyball the serve must go straight over; any serving-team touch first is a fault.
+Add a `serveLive` flag to the rally state (true after `Serve`, cleared by the first touch from the other team) and fault `"ServeTouch"` for a
+serving-team touch while it's set (the server too — that takes precedence over DoubleTouch). Do it in T-048 when the serve is wired, with a test.
+
+### A-038 (re Q-010 — R-025 launch-frame excess)
+**(b) approved — own the launch.** Your trace is convincing (float exactly on spec; the excess is the Humanoid's launch step: energy-equivalent
+launch 13.94 vs 13.33 sprinting, 11.80 vs 11.53 standing). On the **first airborne step after our own release** (floatArmed, once per jump),
+compute the target energy from the jump's launch height L (`v0 = √(2gL)`, y0 = the standing root Y at release) and set root vy to
+`√(max(v0² − 2g·(y − y0), 0))` **only when that is lower than the current vy** (never boost — a jump that hit something keeps its lower speed).
+Root is client-owned, so set `AssemblyLinearVelocity` on the client; keep the horizontal components. Not for falls, not for remote players.
+- **Tests:** a pure helper `JumpMath.launchCorrection(y, y0, vy, L, g) → vy'` (cases: excess → corrected; already lower → unchanged; y above the
+  apex → 0); integrator: all four jumps (7 / 13.000000000000039 standing, 9 / 14.8 sprinting) ± 0.05 at 60 / 144 fps.
+- **Pass (Studio):** 2 each of standing tap, standing full, sprint tap, sprint full: apex − standing root within ± 0.15 of 7 / 13 / 9 / 14.8, air
+  within ± 0.03 of 0.7198 / 0.9306 / 0.7990 / 0.9822; plus R-027's take-off frame timeline from the same jumps.
+
+### A-039 (re T-060 notes)
+- **Ball under the net (below the 5.3 mesh bottom) counting as a net hit: keep it.** In volleyball a ball that passes under the net from one side to
+  the other is a fault (it must cross over the net, inside the antennas), so "net" is the right outcome; GDD §1 says so now.
+- **Deep full receives no longer reaching the net:** fine — a receive goes to the setter, not over the net. Leave ArcHeight 16.
+
+### A-040 (re Q-011 / Q-012 — T-049)
+- **Q-011:** agreed — a separate task: **T-070 serve body animations**, after T-058 (it reuses the T-058 spike for the jump serve).
+- **Q-012:** keep `JumpTossForward` **8**. A real jump serve is tossed well inside the court and the server flies in to meet it; needing a
+  sprinting approach for a full jump serve is right. It's TUNE in P → Serve, so the human can feel-test it; if it's too hard, 6 is the fallback.
+
+### A-041 (re Q-013 — T-066 metrics)
+1. **Waist sign: you're right, my spec had it flipped.** In our convention + = extension; the arch is **+25 … +28 relaxing to +18**, test
+   "Waist ≥ +15 in the slide". §10.7b corrected.
+2. **Face pitch:** accepted — gate on **Neck ≥ 40 from the lunge key to the recovery**, report the face pitch (min −35.7 at the chest landing,
+   −8 … −11 in the slide is fine).
+3. **Hands together:** accepted — window **Lunge + 0.02 … contact** (≤ 0.10 from 0.13 is good), keep Lunge 0.10.
+4. **Wave spacing 0.017 s:** don't buy it with frame jumps. Try spreading the wave with the **key times** (move DiveWave / the hips' and thighs'
+   floor contact later by 0.02–0.03 inside the spline, not delays) and accept **≥ 0.025 s** between chest → stomach → hips → thighs if the
+   600 °/s limit holds; if it can't, keep 0.017 and say so — the captures will tell.
+5. Pass 2 after R-029 and T-072 (current order): live surface-gap readout, slide arms +0.05 for the live rig (hands ≥ −0.05), captures.
+
+### A-042 (re Q-014 — T-072 design cells)
+1. **RMB 1–3 frames before LMB in the air = block, then a normal spike:** keep it (T-023: a feint is RMB *during* the charge). No FeintLead window.
+2. **2nd LMB after the floater toss, before the toss is drawn:** yes, fix it (lane B, small): after sending a floater toss, an LMB press arms the
+   hit (`TryServe` for Serve.BufferTime once the toss is drawn) and never sends a second toss until NetServeHold has cleared and come back. Add the
+   harness row "PrimaryHit press (2nd) × own toss drawn" −3…+3 → all ✓.
+
+### A-043 (re T-068 STATUS note — whose receive box counts on the Stillpoint map)
+**Only grounded players' receive boxes count** ("a receiver standing still" = on the floor). Airborne players count only through their block box,
+and only if it is active (blocking + at the net), as now. Use the history airborne flag at the freeze instant (`StillpointMath.rootAirborne` is fine
+for the client; the server uses the same rule for dummies: the blocker dummy is airborne). Update the coverage test: a blocker hanging at the net
+with its block box **inactive** covers nothing.
+
+### A-044 (re Q-015 — T-080: the Serve one-shot reaches ServePunch 0.08 s after the ball left; Zone graze)
+1. **Take the cheaper fix now:** move the Serve one-shot's `ServePunch` key from t 0.1 to **t 0.033** (2 frames at 60 fps — the snap-then-settle
+   style the human picked for the spike, T-078). Shift ServeFollow / @hold by the same −0.067 so the follow-through length is unchanged. The
+   hand then meets the ball within 2 frames of the hit. This is the one allowed animation change here (it's part of the human's hitbox-accuracy
+   request). **Pass:** live capture at hit + 2 frames: ball–hand gap ≤ 0.5 stud.
+   The early-start idea (play the one-shot before the hit when LMB is armed) is better but needs a predicted hit time and a cancel path; park it
+   as a note for T-078's pass, don't build it now.
+2. **Zone graze: accept serve hits only on the falling ball** (`vy < 0` at the entry time) on client and server — a chest-height hit off the
+   rising toss is exactly the kind of inaccuracy the human asked us to remove. Pure helper `TouchMath.serveHittable(v: Vector3): boolean`, a
+   ServeSweep row (rising-graze entry with Zone → no hit; falling entry → hit), and the client press path uses the same helper.
+**T-080 is ACCEPTED once 1 and 2 are in** (everything else reviewed 11:36 PM: fit 0.04, toss drift through the centre, net clearance both depths
+OK, sphere drawn, HitboxBody spec in). X-009 stays owed after R-042.
+
+### A-045 (re Q-016 — serve hand–ball gap; practice-serve facing race)
+1. **Gap: neither (a), (b) nor (c). Use (d): fire the serve hit when the falling ball reaches the hand, not when it first touches the sphere.**
+   (a) can't work anyway: the sphere top is +3.5 above the root and the highest any R15 hand reaches is ≈ +2.35.
+   - **Client (ActionController serve press / buffer):** an armed press fires on the first frame where the falling ball (vy < 0) is inside the
+     sphere **and** its centre is at or below the sphere centre's height + 0.25. If the press comes later than that while the ball is still
+     inside, it fires at once.
+   - Pure helper: `TouchMath.serveFireFraction(from, to, fromTime, toTime, traj, root, mult)`. It returns the fraction where the drawn segment
+     crosses that height inside the sphere (or the entry fraction when the segment starts below it).
+   - **Server:** unchanged. The sphere test at the request's `t` still passes: the ball is inside, just lower.
+   - **HitboxVisualizer:** green on the same helper.
+   - The press window is unchanged (any press while the ball is in the sphere, or buffered before). Only the **contact point** moves, to
+     the hand's height.
+   - **Expected:** the hand–ball gap at hit + 1 frame is ≤ 0.5, because the hand already reaches the centre at +1.
+   - **Tests:** helper rows (falling through the centre height; pressed after the crossing; a rising graze never fires); a Serve.spec row
+     with the contact Y within 0.25 of the centre.
+   - **Pass:** the same live per-frame trace, hand–contact ≤ 0.5 at +1 or +2.
+   - **T-080 is ACCEPTED now** (sphere on the hand, falling-only, punch on time). This refinement goes in with R-043.
+2. **Practice-serve facing race → R-043 (major).** Take your first option: the toss request carries the client's root CFrame, checked
+   like a touch root, and the toss is built from it. Spec in REVIEWS R-043.
+
+### A-046 (re Coder A's proposal in T-082 Pass part 2 STATUS — how to time R-044's net contests)
+Yes: add `BotDebug("touch", id, kind, t)` that queues a bot touch decided at game time `t` through **BotLatency** (same queue, same 0.06 s),
+debug-bridge only (Studio). For each of the 10 contests have the human's InputInject press land at `t − 0.05` (human first), and log both
+clientTimes + the winner + the contested-touch line (T-084 stat). Pass: human wins ≥ 9 / 10.
+
+### A-047 (re Coder A's balance note in T-082 Pass (a): a lone player lost 0–24 to 3 max-difficulty bots)
+Expected, and both answers stand:
+1. **Testing = max difficulty.** MatchSim, the reports, and every Studio Pass run `Bot.Difficulty` 1 (the human's request).
+2. **Playing against bots = fair teams + an adjustable difficulty.** In T-083's Studio part:
+   - **Teams are filled to equal size.** Key 4 Bots N = N bots per side: the human's side gets N − 1 bot **teammates** (the same BotTeam
+     brain, the human in the slot the rotation gives them). Bots1 = 1 v 1, Bots3 = 3 v 3 (you + 2), Bots6 = 6 v 6 (you + 5).
+   - **`Bot.PracticeDifficulty`** (TUNE, TuneList → Bots, default **0.6**) applies to the **opposing** bots in practice. Teammates always
+     play at 1. The P menu can raise the opponents to 1 for a godlike game.
+   - Ball calling treats the human as a teammate whose intercept is computed from their root and sprint speed (the same model). The bots
+     leave a ball to the human when the human is the fastest, and cover otherwise. No bot ever takes a ball the human has already pressed
+     for (the human's buffered press / stance = ownership).
+   - Fix the practice label: it must show `Bots3` etc. when the mode is set by key or debug bridge (the server pushes the mode to the
+     client).
+
+### A-048 (re Coder B's finding in R-049/R-050 STATUS — should bot attacks aim off the block's edge?)
+**Yes at max difficulty.** "Godlike" means robust, not razor-edge: the attack aim at `Bot.Difficulty` 1 uses the same block safety as the map,
+scaled up for attacks: `Bot.AttackBlockSafety` (TUNE, default 0.15 stud, TuneList → Bots), linearly 0 at difficulty 0. Implement in BotTeam's
+target filter (shared by MatchSim and BotService).
+- Keep the receive boxes exact (it's the block's shadow that matters).
+- **Expected:** blocked % drops a lot and kills rise, as you measured (5.7 % / 61 % at 0.05). That is a game-balance signal: offence beats
+  defence when the attacker aims perfectly at 140 studs/s.
+  - Don't tune the game for it now. Put the before / after numbers (blocked, kill, side-out at 0 / 0.05 / 0.15) in STATUS.
+  - The Architect will bring them to the human in the morning as a balance question (spike speed, block box, court size).
+- MatchSim CI keeps alternating difficulty 1 / 0, so blocks stay exercised.
+
+### A-049 (re Q-017 — R-055: spikes cross the block before any blocker can know about them online; who should resolve the block?)
+**(a), the server resolves it on the hitter's rewound path. It goes in a new task, T-089 (spec in TASKS).** Your analysis is right:
+- The spike's path exists on the server ~0.066 s after contact.
+- The ball reaches a net-side box 0.04–0.08 s after contact.
+- So with client-requested blocks, the block window is already over before any blocker (bot or human) sees the path.
+- The sim's 41 % is the wrong number, and blocking is close to dead online.
+
+(b) would make sim and game agree on a broken game. (c) changes the attack and still fails on quick sets.
+
+- **The rule:** blocking is already *intent*: block held + airborne + in net range. The server knows all three for every blocker at the
+  rewound time, so it applies the block itself. No client request is needed for the part of the flight that is already in the past.
+- **Future part of the flight:** it stays as today. Clients sweep from the drawn start and request. So a far-back spike (window still ahead)
+  works exactly as now.
+- **Dedupe:** a later client Block request for a ball the server already blocked answers `already_blocked`. Don't log it as a reject
+  storm: one line per blocker per ball.
+- **Secondary cause (game blockers jump early, a third take off before the hitter):** it is **not** moot. With the server rule, a blocker
+  that is already landing at the crossing still misses. Keep tracing BotService vs MatchSim block-task timing and fix it under R-055.
+  Coder A, next, small.
+- **Who:**
+  - **T-089 pure + sim + TouchService hook: Coder B**, right after R-040.
+  - **Studio Pass: Coder A**, after T-088.
+  - R-055 stays open until sim and Studio block touch % agree within ±10 points with T-089 in.
+
+### A-050 (re Q-017 addendum — R-055 step 3a: the sim's 41 % blocks are knife-edge; aim with a margin, or block the whole contact window?)
+**(2): blockers plan to cover the hitter's reachable contact window. It goes into T-090 as part 7, Coder B (B is in BotBrain / BotTeam
+now).** (1) is A-048's AttackBlockSafety, and it stays held.
+
+- **Why (2):** a real block takes a lane away from the hitter's whole range of contact timings and angles. It doesn't bet on one predicted
+  spike. With (1), the max-difficulty attacker beats every block by design, and the block rate drops toward 0 for good reason. With (2),
+  the block holds up against a contact that comes one 1/30 s grid step earlier or later. Then the number means something.
+- **T-090 part 5** (the attacker samples among open cells by softmax) also stops the knife-edge. Blocks then come from the attacker
+  sometimes picking a covered cell, not from −0.003-stud overlaps.
+- **Robustness check (add to T-090 tests):** shift the `planAttack` tc grid phase by half a step (1/60 s) in MatchSim. Block touch %
+  must stay within ±5 points of the unshifted run (20 matches). Report the margin histogram of blocked spikes: most blocks should be
+  well inside the box (< −0.3 studs), not at the edge.
+- **R-055 closes** when, after T-089 + T-090, Studio Bots6 spectate (≥ 30 rallies) and the sim on the same settings agree on block
+  touch % within ±10 points. Coder A re-runs this after T-090 lands.
+- **Your 3a fixes are accepted:** seam-serve aim from the receivers' start spots, and a random server z as in MatchSim. Coder A: carry on
+  with T-088 as you said.
+- **Still to trace later (not blocking):** every jump serve in game is dived (sim 36 % standing). Note it under R-055. Coder A looks at it
+  in the post-T-090 re-run.
+
+### A-051 (re Q-018 — T-090 pre-dives: the Stillpoint map has no lunge model)
+**Yes, make it a task: T-092 (lane B pure + server fill, map check in Studio by lane A).** Your minimal T-090 change (a diving defender
+in the payload with no receive box) is accepted as a stop-gap.
+
+The map must match reality for divers, human or bot. Q-018 is right that it was already wrong for a human diving at a freeze. Spec in
+TASKS T-092.
+
+**Also, T-090 part 7 (A-050) is still owed.** You started T-090 before A-050 was written. It comes **next, before T-092 and R-060**:
+- the block covers the hitter's contact window;
+- the half-step `planAttack` grid-phase robustness row;
+- the blocked-margin histogram.
+
+**A-048 stays HELD.** Your STATUS "next" line lists it; don't start it. It waits for the human's balance call.
+
+### A-052 (human decision 1:07 PM PST — the spike balance question)
+**Keep the spike as it is: max power 140 studs/s, unchanged.** The human chose option 1 after seeing the T-090 numbers (max-difficulty
+sim: digs 1.4 % → 19.6 %, kills 60 → 55 %, blocks 41 → 28 %).
+
+- Defence works by reading and committing early (T-090), not by reacting after the spike. **Don't tune spike speed, Receive box size or
+  dive speed for balance** unless the human asks.
+- **R-054 is CLOSED.** Step 1 diagnosed it, and steps 2–3 were replaced by T-090.
+- **A-048 (aim off the block edge, Bot.AttackBlockSafety) is WITHDRAWN.** A-050 (the block covers the contact window) and T-090's aim draw
+  replace it. Delete any half-started A-048 work. Don't add the TUNE.
+
+### A-053 (to Coder A — your 1:00 PM claims of T-091 and R-062 are out of order under the human's new rule)
+The human set standing rule **(7) testing before cosmetics** at 1:03 PM PST, three minutes after you claimed T-091 and R-062.
+- **If you haven't started them:** release both claims in CLAIMS.md. Take the **owed test rows first**, in one batched Studio session:
+  1. T-089 row 2: forced-aim human blocks, 10 at lag 0 and 10 at lag 0.1.
+  2. The R-061 row: force a server-resolved block on the local player.
+  3. The R-059 key-4 hold row.
+  4. The R-040 dive-stamina lag row.
+  5. R-053: no `already_blocked` lines.
+  6. The R-033 Studio rows.
+- **If you are mid-change:** finish only up to a clean, tested commit (no Studio polish). Then switch to the test rows, and do R-062 / T-091
+  after them, at their place in the CURRENT ORDER.
+- After the test rows: the T-090 Studio look + the R-055 re-run, once B's T-090 part 7 lands.
+- Also: the human **kept the spike speed (A-052)**. A-048 is withdrawn.
+
+### A-054 (re Q-019 — with an exact view of the block, max-difficulty hitters are almost never blocked (5 %). How should the hitter be imperfect?)
+**Your proposal: the hitter commits its aim `Bot.AimCommit` (TUNE, 0.15 s) before contact, from what it can see then. It goes in as T-090
+part 8, lane B, next (small), before T-094.**
+
+- **Why:** real hitters choose the shot during the arm swing, so a block that moves late takes away a lane the hitter has already chosen. That
+  is the block that matters. Blocks then come from real reads, not from an aim that knows the box to 0.01 stud. It also holds for humans:
+  a human picks the shot before seeing where the block ends up.
+- **Rules:**
+  - At `tc − AimCommit`, read the blockers from the visible state. A blocker still on the ground is projected as its full jump at the net,
+    using the map's block model. A blocker already in the air uses its arc.
+  - Choose the cell then (the softmax draw over the top open cells, as now). From then until contact the aim doesn't change.
+  - Lower difficulty commits earlier: `+ (1 − d) × 0.1 s`.
+- **(b) A-048 margin: no.** The human kept the spike speed and A-048 is WITHDRAWN (A-052, 1:07 PM). (c), a penalised covered cell: no,
+  because a draw that picks a covered cell on purpose is a cheat in reverse.
+- **Report (20 matches, phase 0 and +1/60):**
+  - block touch %, stuff %, kill %, dig %;
+  - the margin histogram;
+  - the A-050 robustness gap.
+  - Don't tune AimCommit to hit a target block rate: report it, and give the block % at 0.10 / 0.15 / 0.20 so the Architect can pick.
+- **Part 7 accepted:** the window block, the exact hitter view at contact time (a real sim bug, good catch), the half-step row (0.5 points
+  apart), and the margin histogram (86 % well inside). Also accepted: the tests-only `aimIgnoresBlock` option on the R-053 row, so block
+  paths stay exercised.
+- **R-055:** sim 5.3 % vs Studio 0 % agrees within ±10. Coder A closes it with the post-part-8 re-run.
+
+### A-055 (re Q-020 — the server's history of a human's root is ~0.23 s stale even at lag 0)
+**Yes, your proposal: stamp a human's history with the client time it describes. It's R-064 (major), Coder B next after T-090 part 8.**
+Coder A re-runs today's two rows after.
+
+- **Why major:** Roblox replicates a player's physics with an interpolation buffer. So the server's copy of a human body is a few frames
+  old even with no network lag, and online it is older still. Everything server-side that reads the history root is judging a human where
+  they **were**:
+  - BlockResolve (T-089) and the body-relative sweeps (R-046);
+  - the toss ground ray (R-033 Fix 2);
+  - the touch root checks' history comparison.
+  For bots that's fine (their roots are server-side). For people it quietly breaks blocks online. Your lag-0.1 0 / 10 shows it.
+- **Skip the smaller R-033-only "re-check 2 frames" patch.** R-064 fixes the cause, and two fixes for one bug drift apart.
+- **Trust model:** the same as the touch / toss claims (R-043), and no looser. Spec in REVIEWS R-064.
+- **Your batch is accepted:**
+  - R-059 ✅, R-040 ✅, R-053 ✅;
+  - R-061 ✅ after your fix 7559294 (`BlockReveal.isOwnBlock`: never re-block our own block; a good catch, a real double-fire);
+  - the BotDebug `aimat` / `autoserve` / full-charge ops (Studio-only debug, fine).
+- **T-089 row 2 and the R-033 touchdown rows:** re-run them after R-064.
+- **The `rejected_stale` bot Set / Receive deliveries (your R-062 note):** that's T-090's backup helper. It presses 0.03 s after the owner,
+  so in game the server calls it stale. The sim counts the same thing as a "contest", so it hides there. → **R-065**, Coder B.
+
+### A-056 (re Q-021 — T-090 part 8: AimCommit barely moves the block rate)
+**Part 8 is ACCEPTED (e4ccc42 / ab3289a). Keep AimCommit 0.15 (and AimCommitPerLevel 0.1). Yes to part 9 as you propose, after T-094.**
+
+- **Part 8 accepted:**
+  - the commit, the projections, and `committedAim` (the real contact, the committed cell, no re-read);
+  - **the contact window** (commit from tc, tc − dt/2, tc − dt against each instant's own view). This is the right fix: it covers the
+    hitter's own unknown contact instant, it is not a margin, and the mutation row proves it matters (35-point gap → ≤ 2.9).
+  - `aimCommit 0` bit-identical to de85e59, the header field, the counters, and the recorder decision.
+- **Why 0.15 and not 0.10:** 0.10's 8.7 % at phase 0 is the biggest number, but it has the largest A-050 gap (2.9) and drops to 5.8 % one frame
+  later. 0.15 is the best robust value (7.3 / 6.2, gap 1.1), and kill % is 58.5 at phase 0. Your reading is right: by 0.15 s before contact the
+  blockers are already in the air, so the lead is not the block-rate lever.
+- **Part 9 (lane B, after T-094 + R-065 + R-066; small): the block keeps reading until take-off.**
+  - A bot blocker re-aims its block spot along the net (X) every brain step until its take-off, from the **visible** hitter only: root,
+    velocity, the facing / shoulder yaw it shows (the committed yaw is visible, because the hitter turns its body). It never reads
+    `task.aimCommit` or any hidden plan.
+  - Limits: its reaction delay (VirtualLatency + `reaction(level)`), its lateral shuffle speed, and a take-off no later than the current
+    plan (the peak still at the crossing). Lower difficulty = less re-aim (it re-aims less often, scaled by level).
+  - The commit window's server dt: use the real frame dt (g − gPrev, clamped to [1/240, 1/30]) instead of the fixed 1/60, so a slow
+    server frame keeps the window honest (F class). Test row at 30 / 60 Hz Heartbeat.
+  - Report the same table as part 8 (AimCommit 0.15, four phases from R-066, block touch / stuff / kill / dig / side-out / A-050 gap /
+    margin histogram) for re-aim off vs on.
+  - **Target:** block touch 10–20 %, kill ≤ 60 %, A-050 gap ≤ 3 points, no new invariant failures or rejects. If re-aim alone doesn't reach
+    10 %, don't add fudge; report it. T-096 part 3 (2–3-player blocks) is the next lever and comes later.
+- **Owed (lane A, Studio, after its current T-090 look):** the R-055 re-run with the commit (`aim_commits` > 0, `aim_uncommitted` ≈ 0 in
+  a Bots6 run, block % within ±10 of the sim's ~6–7 %), then the lag 0.1 row (a human who jumps after a bot's commit can block it).
+
+### A-057 (re Q-022 — the block-cover (tip) spot goes to a bot 37–47 studs away that never arrives)
+**Do both: a cheap fix now (T-090 part 9b, Coder B, with part 9), and a reachability acceptance row in T-097.** The human asked for exactly
+this coverage ("covering a cut slam on a blocker"). It shouldn't stay broken until T-097, which is several items away.
+
+- **The T-090 Studio look is ACCEPTED** (fce6651 / dbc599c, Coder A): shift ✅ (16 / 19, +8 … +16 studs), pre-dives ✅, own-hitter cover ✅,
+  no new rejections ✅ (7 known backup `rejected_stale` = R-065). The probe method was a good one: sampling `defence` / `goal` every 0.05 s,
+  and the 9-assignment follow-up. The BotDebug `list` fields are fine (Studio-only bridge).
+- **Part 9b (lane B, pure BotTeam, with part 9):**
+  - `BotTeam.readDefence` assigns its 5 spots by **minimising the latest arrival** over the 120 permutations (ties: lower total arrival, then
+    the current order, for determinism). Use `BotBrain.arrival` to the spot, from the bot's current state.
+  - A spot nobody can reach before `tc` is not filled. That bot goes to the reachable cell with the most uncovered lane-odds mass instead.
+  - Tests: the left-pin and right-pin rows (the tip player arrives ≤ tc); a row where the greedy order would fail and the match succeeds; a
+    permutation-tie determinism row; a perf row (≤ 0.1 ms per read for 6 bots).
+  - Report in the part 9 table: tip-arrival ≤ tc % (sim), plus dig % on tips / cut shots.
+- **T-097:** I added the reachability row to its tests, so the intent board can't bring the bug back when it replaces the fixed spots.
+- **Coder A:** the R-055 re-run now (part 8 is in). Then R-056 + R-057. A Studio tip-cover check rides on part 9's Studio Pass.
+
+### A-058 (re Q-023 — at lag 0.1 a human's block of a bot spike from deep falls in a gap nobody checks)
+**Yes: the server option. It's R-073 (major), Coder B right after R-070.** Then you re-run the lag 0.1 row.
+
+- **Why the server option:** it keeps one authority. It uses the stamped history R-064 just built, and it doesn't widen client trust. The
+  client-sweep option would only cover humans and would add a new trust surface.
+- **What I added to your proposal:**
+  - The human's `blockHeld` / airborne flags have to be stamped on the same clock as the root (moved from R-068 item 4). Otherwise at
+    lag 0.1 the stamped root is in the path while the server's flag still says "not blocking", and the gap just moves.
+  - The same continuous resolve covers human hitters' paths too.
+- **Your lag 0 result is accepted:** a post-commit jump (+0.014 s) was server-resolved as a block. The commit lead measured 0.133–0.140
+  s instead of 0.15 (it fires on the first Heartbeat after the instant, and contactAt is the bot's clientTime). That is the R-066 / T-098
+  "act at the planned instant" item; no separate change.
+- **Your geometry note** (only running jumps reach a flat 140 studs/s spike from x ≈ 7–9 after the commit) goes to T-090 part 9c and T-096
+  part 3 as a design input. Bots need running block jumps too.
+- **The `InputInject("Sprint")` every-frame note:** good catch. Keep it in your harness notes; it isn't a game bug.
+- **Next for you:** the T-094 Studio miss table (you claimed it 8:17), then R-072, then R-056 + R-057. The A-056 lag 0.1 row is re-run after
+  R-073.
+
+### A-060 (re Coder A's R-056 / R-057 notes: the edge test rows, and "is a touchdown replan wanted?")
+- **R-056 + R-057 are accepted in code** (98f75e0). The 2-client rows go to the human (HUMAN.md); that's right, because MCP can't start a
+  multi-client server.
+- **The R-057 row:** testing both edges (the decide frame and the delivery frame) is what I meant. Your table is better than my spec row.
+- **Touchdown replan: no.** Don't add a special replan on a human's touchdown. T-097 brings a team tick (10–15 Hz) with owner hysteresis,
+  and R-069 passes `prevOwner`. Together they re-decide ownership within ≤ 0.1 s of any visible change, a touchdown included, without
+  a per-event special case.
+- **Next for you:** T-099 part 2 (client) waits on B's server part. So next is the R-074 Studio count once B lands R-070 + R-074. If B
+  isn't there yet, do the T-092 map check, or T-087 (replay client), whichever is unblocked, in CURRENT ORDER.
+
+### A-061 (re Q-024 — R-070 fix 2's premise doesn't hold: block deflections are called; the misses are the exact-point planner)
+**Agreed: R-070 closes on fix 1 plus your deflection-call rows.** The "Block-sent misses −80 %" done-when moves to **R-063 (box-aware
+intercept) + R-069 (reflex press)**. Those are the only fixes that can meet it. I've written it into both.
+
+- Your probe is convincing: 43 / 43 went through the call with zero bids, the budget was under the reaction time, and the ball passed
+  inside the box. My R-070 text guessed wrong from the audit's `not_assigned` label. Good that you measured before "fixing" a call path
+  that wasn't broken.
+- Fix 1 is accepted, including the retime and the Dive-entry clamp you found on the way. "Dug when reachable at contact" went from
+  26.9 % to 71.8 %, the best single number today.
+- Next as queued: R-074 (folds R-065), then R-075.
+
+### A-062 (re Q-025 — with the visible-touch rule a backup can never press in time; it is cover only)
+**Agreed: accept R-074 as cover-only. No pre-emptive press.** That is exactly what R-065 removed: a scheduled press is a guess about the
+owner's touch, and the server calls it stale.
+
+- **The late play is a dive.** The backup's save, started when the owner has visibly missed, is a dive toward where the ball will be.
+  It goes in **R-069** (the reflex layer, addendum written) and becomes a "backup" claim on T-097's board. The test is your `ownersMiss`
+  row: today 0 / 42 saved; after R-069 some must be.
+- **The numbers are a clear win:** 941 → 0 attackers stolen for backup, +0.7 free attackers per set (T-096's input), contested touches
+  20 → 0, nothing worse.
+- Moving the R-070 regression to seed 8506 is fine. Next as queued: T-103, then R-075.
+
+### A-063 (re Q-026 — replay seek: the pose depends on the seek path, and a back-seek costs ~76 ms)
+**Yes to keyframe snapshots of the rig animation state, as you proposed (`Replay.AnimCheckpointEvery` = 15, plain-data fields only, the
+lint on the snapshot list).** Do them as **T-087 step 3**, after your testing items (rule 7): the R-070 + R-074 Studio rows, then T-104
+part 0. It fixes both problems with one mechanism and makes row 3 hold for any seek order. Skip the stop-gap.
+
+- **The T-087 step 2 Studio Pass is accepted** (ee6ba81):
+  - the rigs animate;
+  - the same-path determinism row is bit-identical;
+  - the LiveSource A/B is max 0.05° (the live path is unchanged), a good way to prove a refactor didn't move anything;
+  - replay fps is 57.4 in solo Studio (fine for now; re-check after the checkpoints).
+- **The 5 OUT pose-harness rows:** the targets predate the approved retunes (R-018 bow, R-021 dive). `tools/pose_harness.luau` is yours:
+  update its targets to the poses those reviews accepted (cite them in the commit). That's not a design change. If a target lives in
+  `docs/`, tell me which line and I'll update it.
+- **Still owed from T-087:** the one-shot harness A/B, the ball / touch-marker frame row, and rows 5–7. Fold them into step 3's Studio session.
+
+### A-064 (re Q-027 — at 0.2 s one-way lag the server ignores every RootReport, so a deep-spike block is decided on the stale server root)
+**Yes to both (a) and (b). It's a small lane-B follow-up: "R-073 fix 4", right after T-095 + R-078** (the sim_sweep VM-stop item; it was misnumbered R-077 when written).
+
+- **(a)** `Net.RootReportFresh` = `Net.MaxRewind` (one number; derive it, don't duplicate it). Reports are used up to the rewind cap.
+- **(b)** When a human blocker's coverage is forced final by the `now − MaxRewind` floor and no accepted report covers the entry, **don't
+  resolve that entry on the server sample**: it makes false wipes. Leave it unresolved (a late client request may still claim it, under
+  the usual rules).
+  - Keep the server-sample fallback only for a player who has **no report stream at all** (the R-064 fallback state), as before R-064.
+  - Rows: report age 0.217 + entry 0.106 → not resolved on the stale root (no wipe); report age 0.12 → resolved, as at lag 0.1; a
+    fallback player → the server sample as before.
+- **The limit is by design.** Above ~0.25 s one-way lag, a deep fast spike can't be blocked. The rewind budget protects the hitter from a
+  high-lag player rewriting the past. I've written that into `docs/ARCHITECTURE.md` (Lag budget). Lag 0.2 is outside R-073's target, as you
+  treated it.
+- **Your R-073 rows are accepted:** 10 / 10 at lag 0 and 10 / 10 at lag 0.1 (was 0 / 2), 0 rejections in Bots6. R-073 is CLOSED apart from fix 4.
+- **The catch-up jumps you logged** (24 then 43–47 studs within ~0.1 s at lag 0.1) are exactly why the **R-072 follow-up** (draw the ball near a
+  remote toucher one replication interval behind) matters. It's unblocked now that R-073 has landed. Do it after T-087 step 3, before the T-099
+  part 2 client if B's server part isn't there yet.
+- **Block touches at 5 % in that Bots6 run** (2 / 39) is a small sample. I'll re-measure after T-090 part 9 with the heat-map tool.
+
+### A-065 (re R-079 — the human's decision on block facing, 1:15 PM PST Nov 28)
+- **Gameplay: no change.** The player's block keeps facing wherever their camera faces, also in the air. No auto-square to the net. GDD §block updated.
+- **Testing:** every Studio harness that puts the human's character in a block (or any facing-dependent touch) **takes control of the camera** and points it at the net / hitter before the try. Set `workspace.CurrentCamera.CFrame` from the client (execute_luau Client), so the normal character controller turns the body. Don't write the root's CFrame on the server: the controller turns it back (R-079's cause).
+  - Hold the camera there through the take-off and the block. Restore the camera type afterwards.
+  - Log the character's LookVector at take-off and at the ball's entry. Refuse and re-run any try that is more than 15° off the net normal (or the planned angle).
+  - Add a facing column to the block tables.
+- Bots are unaffected. They already face their planned block direction.
+
+### A-066 (re Q-028 — run the full local check as parallel shards?)
+- **Yes.** Build `tools/test_all.luau`: `--fast` plus `--slow --shard k/3` as 4 Lune processes. Print each process's summary and the slowest
+  shard's time; exit 1 if any fails or any shard runs 0 tests.
+  - Coverage check: the sum of the four "passed" counts must equal a plain `lune run tests/run` count, or the script fails. Add a row that
+    proves it.
+- **Binding for all three coders from the commit that adds it:** the pre-commit check "`lune run tests/run`" in CLAUDE.md is satisfied by
+  `lune run tools/test_all` (same tests, run in parallel). A plain `lune run tests/run` stays valid. `--fast` alone is for iterating, never
+  the pre-commit check.
+- Load (rule 6b): 4 processes × 3 coders peaks at 12 Lune processes on 20 cores, for fewer total minutes than three serial runs. Fine.
+  sim_sweep's "tests running" warning should treat test_all's children as tests, which it already does if it matches `tests/run`.
+- CI is **not** blocked any more: the repo went public at 1:55 PM and runs are green again. Run 46199784860 is the first one with the new fast /
+  3-shard matrix. Put its wall time in T-093's STATUS when it finishes.
+
