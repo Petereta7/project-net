@@ -174,7 +174,7 @@
      connection is disconnected. Mutation: move `seen` back below the alive check → the counter goes up by 60.
 - **Status:** OPEN.
 
-### R-115 — minor (spot-check ActionController + T-118 part A, scheduled run 9:15 PM PST Nov 29; class D exit paths / C feedback) — a forced release fires the touch: a player switched to Spectator mid-charge (or opening a menu / tabbing out mid-charge) still spikes / receives / sets
+### R-115 — ✅ FIXED IN CODE @ 63b3cd2, accepted 1:38 AM PST Nov 30 (forced releases — menu / Spectator / focus loss / lock / rebind — cancel charges instead of touching). — minor (spot-check ActionController + T-118 part A, scheduled run 9:15 PM PST Nov 29; class D exit paths / C feedback) — a forced release fires the touch: a player switched to Spectator mid-charge (or opening a menu / tabbing out mid-charge) still spikes / receives / sets
 - **Where:** `src/client/Controllers/InputController.luau:388` (SetMenuOpen's exclusive-owner release loop), `:403` (MENU_BLOCKED release on
   menu open), `:189–193` + `:530` (`releaseAll` on WindowFocusReleased / lock); all go through `setHeld(..., false)` → `Changed:Fire(action, false)`,
   the same signal as a real key-up. `src/shared/InputLogic.luau:317–339` then returns `SpikeRelease` / `ReceiveRelease` / `SetRelease`, and

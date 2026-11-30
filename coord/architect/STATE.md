@@ -10,6 +10,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 1:38 AM: R-115 accepted in code (63b3cd2); A on R-122. B (R-117) and C (R-123) still working.
 - 1:22 AM: T-120 part C slice 3 in (tools + workflow); hourly run opened **R-123 major** (no byte cap; shares DataStore storage with settings) + R-124; C on R-123. A-099 answers Q-061. R-116 accepted (A now R-115). B on R-117.
 - 1:10 AM PST Nov 30 scheduled run: reviewed 0ed74c3..cb30810. Code: C's T-120 part C slices 1 + 2 (d558018 LiveRecording, 6a8c7b2 LiveWriter +
   RecorderService live glue), plus the fixes the live check-ins had already accepted in code (A R-114 650504d, C R-118 + R-119 82b63fe, A R-120
