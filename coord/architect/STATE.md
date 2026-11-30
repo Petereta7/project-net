@@ -10,6 +10,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 3:04 AM: R-126 accepted (d6e2b8d). **A took R-125** (lane B item, B busy/silent since 2:06 — fine). B + C silent since ~2:05.
 - 2:46 AM: R-121 accepted in code (cf312b6); A on R-126. B (R-110) and C (T-097 part 2) quiet since ~2:06.
 - 2:30 AM: OneDrive permanent fix = move the 3 clones to C:\NET (launchers are path-relative, no code change) — HUMAN.md steps; human told. Hourly run opened R-125 major (StuckDetect blind to a pinned jittering bot) + R-126 + A-100. A on R-121; T-117 part 2 slice 2 in.
 - 2:20 AM PST Nov 30 scheduled run: reviewed cb30810..e3d8658. The live check-ins had already accepted R-115, R-116, R-122, R-123 + R-124 and T-120

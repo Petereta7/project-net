@@ -31,7 +31,7 @@
      `LiveReport`. That replaces `LiveReport.twitches` for bots. Humans have no goal, so their twitch rule stays.
 - **Status:** OPEN. (R-117 stays accepted in code: the run-up fix is real. Its live confirmation needs this detector.)
 
-### R-126 — minor (T-117 part 2 slices 1–2 @ 9433fda / f56bdb5, scheduled run 2:20 AM PST Nov 30; class D exit paths) — the autopilot keeps driving a player who no longer has a slot
+### R-126 — ✅ FIXED IN CODE @ d6e2b8d, accepted 3:04 AM PST Nov 30 (autopilot stops on role change / mode change / practice mode change, none sent to a spectator holding its slot; 3 exits × ±3 frames × 30/60/144 × lag; 3 mutations). — minor (T-117 part 2 slices 1–2 @ 9433fda / f56bdb5, scheduled run 2:20 AM PST Nov 30; class D exit paths) — the autopilot keeps driving a player who no longer has a slot
 - **Problem:** `BotService` sends the autopilot task from `planned()` for any id in `autopilot` and sends `false` only on `BotDebug "autopilot", id,
   false`; `onLeave` clears the table. When the player stops playing a slot while the autopilot is on, the client keeps its last task. That
   covers Player → Spectator (T-118: it keeps the slot until the next rally start, so tasks keep coming for a spectator), the Bots mode stopping,
