@@ -13138,3 +13138,36 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
 - **Owed:** nothing in Studio (default off).
 - **Next for C:** slice 2c = A-100's `BotDriver.intentTick` + the re-auction on the real spike (behind the switch), then Q-064 (b) if
   OK'd, then re-run the gate. R-133 (lane C major) is still waiting. If the Architect wants it first, the 3:10 / 4:20 order should say so.
+
+### R-131 — FIXED @ 40b8289 (3fa1961 before the rebase onto 71ab6ea; standing attack at run speed carried into the net) (Coder B)
+- **Fix 1 (`BotDriver.takeOff`):** new pure `BotDriver.airReleaseAt(release, run, jumpServe)`: a given release is kept; else every running jump
+  (by plan or by speed) that is **not the jump serve** lets go at take-off (`release = 0` → `hold = AirInputDelay`, `accel = AirAccel`); a
+  standing jump and the jump serve stay `nil` (held). `stepGround` passes `task.kind == "jumpserve"`. Whole-flight carry is now
+  ≤ `JumpMath.carryTotal(v, AirInputDelay, AirAccel)` (2.19 studs at 22.8 studs/s, ≤ 2.48 at SprintSpeed). The block glide's `steer` path is
+  unchanged; `stepAir` stays unpinned so the invariant still catches a planner error.
+- **Fix 2: chose (b), the driver brakes a standing plan.** In `stepGround`, an `attack` task with `running` false has `b.vel` zeroed on its
+  take-off frame, so it launches straight up from where it is (standing launch table, no carry). planAttack's standing plan already meets the
+  ball and lands at the take-off point, so its NET_CLEAR check is then exact. A charged standing attack was already stopped from `chargeFrom`
+  (standingCharge); this covers charge 0, where `goalAt = chargeFrom = jumpAt` let the body arrive at full speed. I didn't do (a) (adding the
+  worst carry to the net check), so no attacks near the net are dropped.
+- **Rows (BotDriver.spec, +3):**
+  - `airReleaseAt` table (6 rows: given release kept, running non-serve → 0, standing / jump serve → nil).
+  - takeOff with the logged seed-8510 `b.vel = (-18.80, 0, 12.93)`, running false, spike → running-by-speed launch, `hold = AirInputDelay`,
+    `accel = AirAccel`, whole-flight carry (241 samples) ≤ carryTotal (2.19); a running block also lets go; the jump serve with the same speed →
+    `hold = nil`, `accel = nil` (unchanged); a planned release 0.25 is kept.
+  - A standing charge-0 attack 1.5 studs off the net, started a sprint + 1 stud back (still running at take-off, approach ≥ RunSpeedThreshold),
+    stepped through `stepBody` at every GRIDS fps / phase: root never crosses NET_CLEAR, arc `hvel = 0`, standing `vy0`.
+- **Seed-8510 repro on b6ce7c1's world** (worktree at b6ce7c1, `match_record <dir> 1 8510 set 60 1 6 0 phase=0.004167`):
+  - without the fix: `INVARIANT: bot 102 root at (0.10, 11.92, 30.60) past the net margin (side 1)` at rally 21, exit 1 (reproduces the review);
+  - with the fix: 44 rallies, full set (A 1 B 0), 0 invariants.
+- **Phase standard** (`sim_sweep --matches 60 --seed0 8500 --length set --phases 4`, local, 7 workers each, on 3fa1961):
+  - **Default (IntentBoard 0):** 325026de / f047a336 / 654b1e99 / 1d4da65f, **bit-identical to main's default since R-110**. 0 invariant failures.
+    No running-without-release jump or fast standing attack happens in these 240 runs on the current rallies, so the fix changes nothing there.
+    It only fires in states like b6ce7c1's seed 8510.
+  - **IntentBoard 1:** f2423d2c / 09c95374 / b7d4983d / 70fe08a1. 0 invariant failures. MEAN side-out 66.5, first-ball side-out 57.1, dig 34.6,
+    kill 58.4, pass quality 0.838.
+- **Checks:** stylua ✓, selene 0/0/0 ✓, `tools/check_all` PASS all 5 on 3fa1961 (1731 tests) and on the pushed 40b8289, which has main's
+  BotBrain / BlockBoard change in it (1740 = the plain count, fingerprint 48f6b1772bb2), rojo build ✓.
+- **Studio:** none needed (pure driver change). The live BotService uses the same `takeOff` / `airCarry`.
+- **OneDrive:** the B clone still can't check out (HUMAN.md item), so B worked in the worktrees `Documents\project-net-b-wt` / `-wt2`.
+- Claim released.

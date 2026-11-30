@@ -277,3 +277,4 @@ R-134 (CharacterController: sprint lock only with Shift down at the payload, pre
 R-134 claim released by A (FIXED @ f860b90) @ 2026-11-30 05:48 local
 R-135 (InputGate: drop a pointer press with gameProcessed, any press while GuiService.MenuIsOpen; releases always pass; MenuOpened -> forced releaseAll; CameraController inputFree shares the helper; table + InputSim gear/chat-bar rows + mutations; Studio gameProcessed row owed if MCP not connected) claimed by A @ 2026-11-30 05:55 local
 R-133 (forced Jump release cancels the charge: CharacterController Changed handler reads the 'forced' tag, pure InputLogic.jumpRelease(isForced, charging) -> jump | cancel | none; rows per forced source + freeze-delivered forced release + 30/60/144 x -3..+3 frames + mutation; T-097 part 2 slice 3 waits on Q-064) claimed by C @ 2026-11-30 06:02 local
+R-131 claim released by B (FIXED @ 40b8289) @ 2026-11-30 06:04 PST
