@@ -11865,7 +11865,7 @@ Lane C item taken while A's lane was empty (R-101's Studio row done at f2e4020) 
 - **Studio:** **owed**, not run. The spec runs the 2-client session after B and C land: until then nothing sets `NetOwnerUserId` and no
   `OwnerCommand` exists, so the button can't show. Next for A: that session (5 rows + captures) as soon as parts B and C are pushed.
 
-### R-111 — FIXED @ 89ae7ac (Coder A)
+### R-111 — FIXED @ 672bf5c (Coder A)
 - **Why now:** T-118 part A's code is in (2b1ad42), and its Studio session can't run until B and C push parts B and C (nothing sets
   `NetOwnerUserId` yet, and `OwnerCommand` doesn't exist). R-111 is next in lane A, touches no T-118 file, and needs no Studio.
 - **1. The 429 rule** (`tests/EngineCloud.luau` `retryDelay`): a 429 waits **max(Retry-After, backoff)** (backoff 2, 4, 8 … capped
