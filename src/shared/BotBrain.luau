@@ -314,6 +314,7 @@ export type World = {
 	prev: { [number]: Task }?, -- R-070: each bot's task before this plan (nil = none: no sticky intercepts)
 	blockAudit: { [string]: any }?, -- T-090 part 9c: if given, assign writes the block search's audit here (sim log)
 	setAudit: { [string]: any }?, -- A-085: if given, the 6v6 set choice writes its options here (sim log; recording only)
+	intentAudit: { [string]: any }?, -- T-097 part 2: if given, commitDefence writes the defence's coverage here (sim log)
 }
 
 -- R-063 + R-069 step 1: ONE movement model, used by the planner (feasibility: `travel` / `reaches`) and by the body
@@ -3594,7 +3595,71 @@ function BotBrain.commitDefence(
 			end
 		end
 	end
+	local audit = w.intentAudit
+	if audit then
+		-- T-097 part 2 metrics (recording only, no rng): the same rule for the board and for T-090's commit.
+		local spots: { [number]: Vector3 } = {}
+		for _, b in members do
+			local t = tasks[b.id]
+			spots[b.id] = if t then t.goal else b.pos
+		end
+		local coverage, overlap = BotBrain.defenceCoverage(w, members, odds, spots)
+		audit.team = team
+		audit.hitter = hitter.id
+		audit.board = board
+		audit.coverage = coverage
+		audit.overlap = overlap
+		audit.blockers = #blockers
+		audit.defenders = #members
+	end
 	return tasks, odds
+end
+
+-- T-097 part 2: the defence's coverage of a lane read (the acceptance metric, one rule for every arm). A member covers
+-- a cell when the cell's receive point (its spike path through standing height + 0.2) is within BotTeam.reach() of the
+-- member's spot (`spots[id]`: a bot's committed goal or where it stands) AND, for a bot, the reach gate holds: it runs
+-- to that receive point by the ball's time there - 0.1 (reachW) or a dive on the cell's path makes it (diveStart; no rng).
+-- A human covers what is within reach of its spot (visible state). Returns (coverage, overlap): the share of the read's
+-- odds mass covered by at least one member, and the share of the covered mass covered by two or more.
+function BotBrain.defenceCoverage(
+	w: World,
+	members: { BotView },
+	odds: { BotTeam.LaneOdd },
+	spots: { [number]: Vector3 }
+): (number, number)
+	local yR = BotBrain.STANDING_Y + 0.2
+	local radius = BotTeam.reach()
+	local total, cov, over = 0, 0, 0
+	for _, o in odds do
+		local tR = Trajectory.timeAtHeight(o.traj, yR) or (o.traj.t0 + o.flight)
+		local pR = Trajectory.positionAt(o.traj, tR)
+		local ground = Vector3.new(pR.X, BotBrain.STANDING_Y, pR.Z)
+		local n = 0
+		for _, b in members do
+			local spot = spots[b.id] or b.pos
+			if
+				flatDist(spot, pR) <= radius
+				and (
+					b.human
+					or reachW(w, b, ground, tR - 0.1)
+					or diveStart(w, b, o.traj, o.traj.t0 + o.flight) ~= nil
+				)
+			then
+				n += 1
+			end
+		end
+		total += o.p
+		if n >= 1 then
+			cov += o.p
+		end
+		if n >= 2 then
+			over += o.p
+		end
+	end
+	if total <= 0 then
+		return 0, 0
+	end
+	return cov / total, if cov > 0 then over / cov else 0
 end
 
 -- The serve task: floater or jump serve, tossed 0.3..1.2 s after the rally starts.

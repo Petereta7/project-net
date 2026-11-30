@@ -2244,6 +2244,7 @@ local function checkAdapterOf(sim: Sim): BotDriver.CheckAdapter
 	if cached then
 		return cached
 	end
+	local intentAudit: { [string]: any }? = nil -- T-097 part 2: the last commit world's audit (recording only)
 	local a: BotDriver.CheckAdapter = {
 		ball = function(): (any?, string?, number?)
 			local ball = sim.ball
@@ -2277,6 +2278,7 @@ local function checkAdapterOf(sim: Sim): BotDriver.CheckAdapter
 		end,
 		world = function(team: string): BotBrain.World
 			local ball = sim.ball :: Ball
+			intentAudit = if sim.events then {} else nil
 			return {
 				now = sim.game,
 				dt = sim.dt,
@@ -2289,17 +2291,25 @@ local function checkAdapterOf(sim: Sim): BotDriver.CheckAdapter
 				oneVsOne = oneVsOne(sim),
 				rng = rngOf(sim, "check", team),
 				difficulty = level(sim),
+				intentAudit = intentAudit,
 			}
 		end,
 		read = function(team: string, hitter: BotBrain.BotView, odds: { BotTeam.LaneOdd }?)
 			bump(sim, "reads")
 			local top = if odds and odds[1] then odds[1] else nil
+			local ia = intentAudit
+			local mine = ia ~= nil and ia.team == team and ia.hitter == hitter.id
 			emit(sim, "read", {
 				team = team,
 				hitter = hitter.id,
 				cell = if top then top.cell else nil,
 				p = if top then top.p else nil,
 				lanes = if odds then #odds else 0,
+				-- T-097 part 2: the defence's coverage / overlap of this read, the block's size and the arm (board or not)
+				coverage = if mine and ia then ia.coverage else nil,
+				overlap = if mine and ia then ia.overlap else nil,
+				blockers = if mine and ia then ia.blockers else nil,
+				board = if mine and ia then ia.board else nil,
 			})
 		end,
 		assigned = function(id: number, task: Task)

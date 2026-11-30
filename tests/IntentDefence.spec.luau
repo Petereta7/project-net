@@ -484,4 +484,106 @@ return function(test)
 			end
 		end)
 	end)
+
+	test(
+		"defenceCoverage: one rule for every arm (spot within reach + the reach gate; humans by position)",
+		function()
+			local sc = scene(8, 0)
+			local top = sc.odds[1]
+			local _, p = receivePoint(top)
+			local at = Vector3.new(p.X, STAND, p.Z)
+			local total = 0
+			for _, o in sc.odds do
+				total += o.p
+			end
+			local a = bot(21, "B", at, 6)
+			local b = bot(22, "B", at, 1)
+			local one, over1 = BotBrain.defenceCoverage(sc.w, { a }, sc.odds, {})
+			expect.truthy(one >= top.p / total - 1e-9, "a bot on the top cell's receive point covers it")
+			expect.equal(over1, 0)
+			local two, over2 = BotBrain.defenceCoverage(sc.w, { a, b }, sc.odds, {})
+			expect.near(two, one, 1e-9)
+			expect.near(over2, 1, 1e-9) -- two bodies on one spot: everything they cover, they cover twice
+			-- a spot named in `spots` the bot can't reach in time covers nothing; a human there covers it (visible state)
+			local far = bot(23, "B", Vector3.new(80, STAND, 60), 5)
+			local none = BotBrain.defenceCoverage(sc.w, { far }, sc.odds, { [23] = at })
+			expect.equal(none, 0)
+			local h = bot(24, "B", Vector3.new(80, STAND, 60), 5, true)
+			local hc = BotBrain.defenceCoverage(sc.w, { h }, sc.odds, { [24] = at })
+			expect.near(hc, one, 1e-9)
+			-- the empty read
+			local z0, o0 = BotBrain.defenceCoverage(sc.w, { a }, {}, {})
+			expect.equal(z0, 0)
+			expect.equal(o0, 0)
+		end
+	)
+
+	test(
+		"commitDefence's intentAudit: recording only (same tasks, same rng), both arms, = defenceCoverage",
+		function()
+			local traj = pinSet()
+			local tc = Trajectory.timeAtHeight(traj, 14) :: number
+			local contact = Trajectory.positionAt(traj, tc)
+			local facing = Vector3.xAxis
+			local right = facing:Cross(Vector3.yAxis)
+			local hand = Vector3.new(contact.X, STAND, contact.Z)
+				- facing * Tune.get("Spike.HandForward")
+				- right * Tune.get("Spike.HandSide")
+			local now = tc - 0.5
+			local function w(audit: { [string]: any }?): BotBrain.World
+				local x = pinWorld(traj, now)
+				x.bots[2].pos = hand
+				x.bots[2].facing = facing
+				x.bots[2].airborne = true
+				x.intentAudit = audit
+				return x
+			end
+			for _, arm in { 0, 1 } do
+				Tune.withOverrides({ ["Bot.IntentBoard"] = arm }, function()
+					local plain = w(nil)
+					local t0 = BotBrain.commitDefence(plain, "B", plain.bots[2], nil)
+					local audit: { [string]: any } = {}
+					local wa = w(audit)
+					local t1, odds = BotBrain.commitDefence(wa, "B", wa.bots[2], nil)
+					expect.equal(count(t1), count(t0), `arm {arm}: the audit changes no task`)
+					for id, t in t0 do
+						expect.truthy(t1[id] ~= nil, `arm {arm}: bot {id} lost its task`)
+						expect.equal(t1[id].kind, t.kind)
+						expect.near((t1[id].goal - t.goal).Magnitude, 0, 1e-9)
+					end
+					expect.equal(
+						BotBrain.next(wa.rng),
+						BotBrain.next(plain.rng),
+						`arm {arm}: the audit draws no rng`
+					)
+					expect.equal(audit.team, "B")
+					expect.equal(audit.hitter, wa.bots[2].id)
+					expect.equal(audit.board, arm == 1)
+					local members: { BotBrain.BotView } = {}
+					local spots: { [number]: Vector3 } = {}
+					local nB = 0
+					for _, b in wa.bots do
+						if b.team == "B" then
+							nB += 1
+							if
+								not (
+									math.abs(b.pos.X) <= Config.Block.MaxNetDistance
+									and BotTeam.isFront(b.position :: number)
+								)
+							then
+								table.insert(members, b)
+								spots[b.id] = if t1[b.id] then t1[b.id].goal else b.pos
+							end
+						end
+					end
+					expect.equal(audit.blockers, nB - #members)
+					expect.equal(audit.defenders, #members)
+					local cov, over = BotBrain.defenceCoverage(w(nil), members, odds :: any, spots)
+					expect.near(audit.coverage, cov, 1e-9)
+					expect.near(audit.overlap, over, 1e-9)
+					expect.truthy(cov > 0 and cov <= 1 + 1e-9, `arm {arm}: coverage in (0, 1], got {cov}`)
+				end)
+			end
+		end
+	)
 end
