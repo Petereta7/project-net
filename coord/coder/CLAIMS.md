@@ -271,3 +271,4 @@ R-113 (SettingsService save during an in-flight write: end-of-write re-check -> 
 R-113 claim released by A (FIXED @ 8a48fbd) @ 2026-11-30 04:25 local
 R-132 (floater press between the toss echo and the drawn toss: tossSentKind survives the echo, cleared only on ownTossLive / TossEchoTimeout / reset; ServeTossLatch gap rows echo 1/2/3 frames + 0.2 s before the drawn toss at 30/60/144 -> TryServe, 0 TossFloater, fires at the hand; reverse order unchanged; mutation; lane C minor taken by A per the 4:20 AM order: Studio MCP not connected) claimed by A @ 2026-11-30 04:26 local
 cross-dig re-measure claim released by B (MEASURED, Q-063) @ 2026-11-30 04:22 PST
+R-131 (standing attack at run speed: running non-jumpserve takeOff releases move input at take-off, planAttack standing-branch net check; rows + seed 8510 + phase standard) claimed by B @ 2026-11-30 04:52 PST
