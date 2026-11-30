@@ -12404,7 +12404,7 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   `tag == "forced"` there (cancel the charge, no `releaseJump`). Say the word and A does it.
 - **Next for A:** T-118 part A's deferred 2-client Studio session (+ the owed T-120 / R-116 / R-115 rows) once Studio MCP is connected.
 
-### R-122 — FIXED @ 67932a6 (Coder A)
+### R-122 — FIXED @ c027f18 (67932a6 before the rebase onto the Architect's 0dcac0b, docs only) (Coder A)
 - **Pure `BallSim.faultDrop(traj, landTime, t)`:** nil when `landTime` is nil or `t >= landTime` (the toss's own landing finishes it;
   `l.faulted` already suppresses missed_toss), else `BallSim.dropAt(traj, t)`. **ServeService:Fault** now takes
   `traj, landTime = BallService:GetLiveTrajectory()` and sets the drop only when `faultDrop` returns one. Header comment updated.
