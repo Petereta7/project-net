@@ -1,14 +1,15 @@
 --!strict
--- T-097 part 2 slice 2c (A-100): the team's intent board kept across plan points (World.intent), the lane read frozen
--- once per attack, the claims locked at the take-off commit, and BotDriver.intentTick at Config.Bot.IntentTickHz.
---   * frozen snapshot: the read made at the opponents' set (assign -> readSpots) is the one the take-off pass uses,
---     however far the defenders moved in between (same cells, same p); a read rebuilt from the moved defenders
---     differs, so the row has teeth (the "recompute at take-off" mutation fails it);
---   * another hitter on the same set: a new read id and a fresh board, built from the defenders as they stood at the
---     first read (not from where they moved);
+-- T-097 part 2 slice 2c (A-100, A-106, R-144): the team's intent board kept across plan points (World.intent), the set
+-- read frozen once per attack for the plan points and ticks, the take-off commit's own live read, and
+-- BotDriver.intentTick at Config.Bot.IntentTickHz.
+--   * A-106 take-off: the commit reads the defenders where they stand at the take-off (= a commit with no kept board on
+--     the same world; differs from the frozen set read after the defenders moved, so the row has teeth), under a new
+--     read id, and locks the board right after (no tick changes anything); another hitter at the take-off reads now too;
 --   * the take-off commit locks the kept board: BotBrain.intentTick gives nothing after it;
 --   * the tick between the set and the take-off: bots standing on their claims get no new task over 0.6 s of ticks
 --     (no dithering); a bot whose current task is not its claimed spot is sent back to it; a blocker is never a member;
+--   * R-144: a bot that loses its claim (in a tick or at the commit) while on an intent run gets the planner's task from
+--     the last plan point back (memo.base), re-stamped; a member with no pick on a non-intent task keeps it;
 --   * BotDriver.intentTick: board 0 returns before building a world; only the opponents' set; one pass per
 --     1 / IntentTickHz; passive / busy bodies keep their task;
 --   * no World.intent = the slice 2b behaviour (assign's picks identical).
@@ -148,7 +149,7 @@ end
 
 return function(test)
 	test(
-		"the read frozen at the set is the one the take-off pass uses, however the defenders moved",
+		"A-106: the take-off commit reads the defenders where they stand, under a new read id, and locks",
 		function()
 			Tune.withOverrides({ ["Bot.IntentBoard"] = 1 }, function()
 				local traj = pinSet()
@@ -158,65 +159,83 @@ return function(test)
 				expect.truthy(memo ~= nil and memo.odds ~= nil, "the set's read is kept")
 				local frozen = (memo :: BotBrain.IntentMemo).odds :: { BotTeam.LaneOdd }
 				local id0 = (memo :: BotBrain.IntentMemo).id
-				local hitter0 = (memo :: BotBrain.IntentMemo).hitter
+				expect.equal(
+					(memo :: BotBrain.IntentMemo).hitter,
+					2,
+					"the set's read predicts A's pin hitter"
+				)
 				expect.truthy(#frozen > 0, "a read at the set")
 				local now = takeoffAt(traj)
+				-- ticks before the take-off still see the frozen read
+				local wt = pinWorld(traj, now - 0.1, intent)
+				moveTo(wt, tasks)
+				wt.prev = tasks
+				BotBrain.intentTick(wt, "B")
+				expect.truthy((memo :: BotBrain.IntentMemo).odds == frozen, "the ticks keep the frozen read")
 				local w = pinWorld(traj, now, intent)
 				moveTo(w, tasks)
 				takeoff(traj, w)
-				expect.equal(hitter0, 2, "the set's read predicts A's pin hitter (the one who takes off)")
 				local _, odds = BotBrain.commitDefence(w, "B", w.bots[2], nil)
 				expect.truthy(odds ~= nil, "a read at the take-off")
-				expect.truthy(sameOdds(odds :: any, frozen), "the take-off pass reads the frozen snapshot")
-				expect.equal(
-					(memo :: BotBrain.IntentMemo).id,
-					id0,
-					"same read id: the board keeps its claims"
+				-- teeth: the defenders moved since the set, so the live read differs from the frozen one
+				expect.truthy(
+					not sameOdds(odds :: any, frozen),
+					"the take-off reads the moved defenders, not the set read"
 				)
-				-- teeth: the take-off read rebuilt from the moved defenders is a different read
+				-- and it IS the live read: the same as a commit with no kept board on the same world
 				local w2 = pinWorld(traj, now)
 				moveTo(w2, tasks)
 				takeoff(traj, w2)
-				local _, freshOdds = BotBrain.commitDefence(w2, "B", w2.bots[2], nil)
+				local _, live = BotBrain.commitDefence(w2, "B", w2.bots[2], nil)
 				expect.truthy(
-					not sameOdds(freshOdds :: any, frozen),
-					"a read from the moved defenders differs (row has teeth)"
+					sameOdds(odds :: any, live :: any),
+					"the take-off read = the read from the defenders now"
+				)
+				expect.equal((memo :: BotBrain.IntentMemo).id, id0 + 1, "a new read id")
+				expect.truthy(
+					TeamIntent.locked((memo :: BotBrain.IntentMemo).board :: TeamIntent.Board, now),
+					"locked right after the read"
+				)
+				local after = pinWorld(traj, now + 0.1, intent)
+				local off: { [number]: BotBrain.Task } = {}
+				for id in tasks do
+					off[id] = { kind = "base", goal = Vector3.new(30, STAND, 0), defence = "intent" }
+				end
+				after.prev = off
+				expect.equal(
+					count(BotBrain.intentTick(after, "B")),
+					0,
+					"no tick changes anything after the lock"
 				)
 			end)
 		end
 	)
 
 	test(
-		"another hitter on the same set: a new read from the defenders as they stood at the first read",
+		"A-106: another hitter at the take-off just reads now (new id, the defenders where they stand)",
 		function()
 			Tune.withOverrides({ ["Bot.IntentBoard"] = 1 }, function()
 				local traj = pinSet()
 				local intent = BotBrain.newIntent()
 				local tasks = BotBrain.assign(pinWorld(traj, 0.05, intent), "B", never)
 				local memo = intent.B :: BotBrain.IntentMemo
-				local id0, board0 = memo.id, memo.board
-				local defs0 = memo.defs :: { BotTeam.Defender }
+				local id0 = memo.id
+				local defs0 = memo.defs
 				local now = takeoffAt(traj)
 				local w = pinWorld(traj, now, intent)
 				moveTo(w, tasks)
 				takeoff(traj, w)
-				-- the same body under another id: the read's hitter changed
 				w.bots[2].id = 7
 				local _, odds = BotBrain.commitDefence(w, "B", w.bots[2], nil)
 				expect.equal(memo.id, id0 + 1, "a new read id")
-				expect.truthy(memo.board ~= board0, "a fresh board")
 				expect.equal(memo.hitter, 7)
-				expect.truthy(memo.defs == defs0, "the defenders stay the first read's")
-				-- the frozen defenders, not the moved ones: rebuilt by hand from defs0 at the same visible attack
+				expect.truthy(memo.defs ~= defs0, "the defenders are the take-off's, not the set's")
 				local w2 = pinWorld(traj, now)
 				moveTo(w2, tasks)
 				takeoff(traj, w2)
 				w2.bots[2].id = 7
-				local _, moved = BotBrain.commitDefence(w2, "B", w2.bots[2], nil)
-				expect.truthy(
-					not sameOdds(odds :: any, moved :: any),
-					"not the read from the moved defenders"
-				)
+				local _, live = BotBrain.commitDefence(w2, "B", w2.bots[2], nil)
+				expect.truthy(sameOdds(odds :: any, live :: any), "the read from the defenders now")
 			end)
 		end
 	)
@@ -294,6 +313,97 @@ return function(test)
 						expect.equal(out[bid], nil, `blocker {bid} retasked`)
 					end
 				end
+			end)
+		end
+	)
+
+	test(
+		"R-144: a bot that loses its claim in a tick gets its planner task back, not its old intent spot",
+		function()
+			Tune.withOverrides({ ["Bot.IntentBoard"] = 1 }, function()
+				local traj = pinSet()
+				local intent = BotBrain.newIntent()
+				local tasks = BotBrain.assign(pinWorld(traj, 0.05, intent), "B", never)
+				local memo = intent.B :: BotBrain.IntentMemo
+				local id: number? = nil
+				for bid, t in tasks do
+					if bid >= 11 and t.defence == "intent" and (id == nil or bid < (id :: number)) then
+						id = bid
+					end
+				end
+				expect.truthy(id ~= nil, "some bot claimed a cell at the set")
+				local lost = id :: number
+				local base = (memo.base :: { [number]: BotBrain.Task })[lost]
+				expect.truthy(
+					base ~= nil and base.defence ~= "intent",
+					"the planner's task at the set is kept"
+				)
+				-- the claimed bot is carried out of reach of every cell: its claim goes, its task is still the intent run
+				local g = 0.05 + 1 / Config.Bot.IntentTickHz
+				local w = pinWorld(traj, g, intent)
+				moveTo(w, tasks)
+				for _, b in w.bots do
+					if b.id == lost then
+						b.pos = Vector3.new(400, STAND, 0)
+					end
+				end
+				w.prev = tasks
+				local out = BotBrain.intentTick(w, "B")
+				local t = out[lost]
+				expect.truthy(t ~= nil, "the bot that lost its claim is retasked")
+				expect.truthy(t.defence ~= "intent", "not to an intent spot")
+				expect.near(t.goal.X, base.goal.X, 1e-9)
+				expect.near(t.goal.Z, base.goal.Z, 1e-9)
+				expect.near(t.goalAt, g + 3, 1e-9)
+				-- a member with no pick whose task is not an intent run keeps it
+				local w2 = pinWorld(traj, g + 1 / Config.Bot.IntentTickHz, intent)
+				moveTo(w2, tasks)
+				for _, b in w2.bots do
+					if b.id == lost then
+						b.pos = Vector3.new(400, STAND, 0)
+					end
+				end
+				local prev = table.clone(tasks)
+				prev[lost] = t
+				w2.prev = prev
+				expect.equal(BotBrain.intentTick(w2, "B")[lost], nil, "a non-intent task stays")
+			end)
+		end
+	)
+
+	test(
+		"R-144: at the take-off commit a member with no pick leaves its intent spot for its planner task",
+		function()
+			Tune.withOverrides({ ["Bot.IntentBoard"] = 1 }, function()
+				local traj = pinSet()
+				local intent = BotBrain.newIntent()
+				local tasks = BotBrain.assign(pinWorld(traj, 0.05, intent), "B", never)
+				local memo = intent.B :: BotBrain.IntentMemo
+				local lost: number? = nil
+				for bid, t in tasks do
+					if bid >= 11 and t.defence == "intent" and (lost == nil or bid < (lost :: number)) then
+						lost = bid
+					end
+				end
+				expect.truthy(lost ~= nil, "some bot claimed a cell at the set")
+				local base = (memo.base :: { [number]: BotBrain.Task })[lost :: number]
+				local now = takeoffAt(traj)
+				local w = pinWorld(traj, now, intent)
+				moveTo(w, tasks)
+				takeoff(traj, w)
+				for _, b in w.bots do
+					if b.id == lost then
+						b.pos = Vector3.new(400, STAND, 0)
+					end
+				end
+				w.prev = tasks
+				local out = BotBrain.commitDefence(w, "B", w.bots[2], nil)
+				local t = out[lost :: number]
+				expect.truthy(t ~= nil, "the member with no pick is retasked")
+				expect.equal(t.kind, "base")
+				expect.truthy(t.defence ~= "intent", "not its old intent spot")
+				expect.near(t.goal.X, base.goal.X, 1e-9)
+				expect.near(t.goal.Z, base.goal.Z, 1e-9)
 			end)
 		end
 	)

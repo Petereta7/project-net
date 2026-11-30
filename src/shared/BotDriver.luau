@@ -787,6 +787,16 @@ local function commitTeam(
 	local w = a.world(team)
 	if st.intent then
 		w.intent = st.intent
+		if Tune.get("Bot.IntentBoard") >= 0.5 then
+			-- R-144: commitDefence's board path reads each body's current task (an unpicked intent run goes back to base)
+			local prev: { [number]: BotBrain.Task } = {}
+			for id, b in mine do
+				if b.task then
+					prev[id] = b.task
+				end
+			end
+			w.prev = prev
+		end
 	end
 	local hitter = BotBrain.attackTakeoff(w, team)
 	if not hitter then
