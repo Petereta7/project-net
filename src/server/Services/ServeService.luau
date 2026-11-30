@@ -46,6 +46,7 @@ local Trajectory = require(ReplicatedStorage.Shared.Trajectory)
 local Tune = require(ReplicatedStorage.Shared.Tune)
 local BallService = require(script.Parent.BallService)
 local PlayerStateService = require(script.Parent.PlayerStateService)
+local RoleService = require(script.Parent.RoleService)
 local RootReportService = require(script.Parent.RootReportService)
 local Actors = require(script.Parent.Parent.Actor)
 
@@ -193,6 +194,9 @@ local function onToss(player: Actor, payload: unknown, waitStart: number?)
 	if asPlayer and asPlayer:GetAttribute(ReplayStore.ATTRIBUTE) == true then
 		print(`[NET] Serve toss refused: {Actors.name(player)} in a replay`) -- T-086
 		return
+	end
+	if RoleService:Refuse(asPlayer, "ServeToss") then
+		return -- T-118: a spectator serves nothing
 	end
 	local t = now()
 	local last = state.lastToss[player]

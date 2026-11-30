@@ -184,6 +184,7 @@ local Types = require(ReplicatedStorage.Shared.Types)
 local BallService = require(script.Parent.BallService)
 local PlayerStateService = require(script.Parent.PlayerStateService)
 local RecorderService = require(script.Parent.RecorderService)
+local RoleService = require(script.Parent.RoleService)
 local RootReportService = require(script.Parent.RootReportService)
 local ServeService = require(script.Parent.ServeService)
 local Actors = require(script.Parent.Parent.Actor)
@@ -1306,6 +1307,10 @@ local function onTouchRequest(player: Actor, payload: unknown): string
 	local asPlayer = Actors.asPlayer(player)
 	if asPlayer and asPlayer:GetAttribute(ReplayStore.ATTRIBUTE) == true then
 		return reject(player, request, "in_replay")
+	end
+	-- T-118: a spectator (parked beside the court) touches nothing.
+	if RoleService:Refuse(asPlayer, "TouchRequest") then
+		return reject(player, request, "spectator")
 	end
 	-- T-067: nothing is touched while the world is frozen, nor at a time taken inside a freeze (a frozen clock's
 	-- reading). Requests from before a freeze that arrive after it are judged at their own game time as usual.

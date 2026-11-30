@@ -55,6 +55,7 @@ local Stamina = require(ReplicatedStorage.Shared.Stamina)
 local Tune = require(ReplicatedStorage.Shared.Tune)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Zone = require(ReplicatedStorage.Shared.Zone)
+local RoleService = require(script.Parent.RoleService)
 local Actors = require(script.Parent.Parent.Actor)
 
 type Actor = Actors.Actor
@@ -268,6 +269,12 @@ local function onActionState(player: Actor, payload: unknown)
 	local diveDir = if diveAt ~= nil then DiveMath.validDirection(p.diveDir) else nil
 	if diveAt ~= nil and not diveDir then
 		return -- A-025: a dive start needs a valid direction
+	end
+	-- T-118: a spectator acts on nothing. Any action it asks for is refused (`spectator`) and the state goes idle.
+	local acting = sprinting or recharging or bumpStance or blocking or jumpCharge ~= nil or diveAt ~= nil
+	if acting and RoleService:Refuse(Actors.asPlayer(player), "ActionState") then
+		sprinting, recharging, bumpStance, blocking, jumpCharge, diveAt, diveDir =
+			false, false, false, false, nil, nil, nil
 	end
 	state.recharging = recharging
 	state.bumpStance = bumpStance

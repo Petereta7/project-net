@@ -16,10 +16,12 @@
 -- winner (serverIdx); the slot in position 1 serves (the human when it is its slot). Spike aim = BotBrain.attackAim
 -- against the opponents (incl. the players), skipping paths their block boxes touch (as MatchSim).
 -- R-052: Workspace attribute NetPracticeOpponents (PracticeService: NetPracticeMode) is the label's only source.
--- R-056 more humans: every player standing on side A when Bots mode starts joins team A, and key 4 from another
--- player while Bots is on joins (no respawn). Lineup slots PracticeMath.lineup / nextHumanSlot (2, 3, ..., then 1);
--- joins and leaves apply at the next rally start (a mate leaves a human's slot / fills a freed one); the last human
--- leaving turns Bots off. Each human is a team-A view (humanViewOf: position from its root reports, R-057).
+-- R-056 more humans, T-118 roles: team A's humans are the players whose NetRole is Player (RoleService); joining is
+-- the role (no key). When Bots starts every Player joins; after that the hand-off at each rally start
+-- (RoleRules.handoff) drops the Spectators (a Mate fills the slot, RoleService parks them) and adds the Players not
+-- on the team yet (no respawn). Lineup slots PracticeMath.lineup / nextHumanSlot (2, 3, ..., then 1). Every human
+-- spectating = N bots on team A too (bots-vs-bots); Bots only ends when the last player leaves the server. Each human
+-- is a team-A view (humanViewOf: position from its root reports, R-057); a parked spectator is nobody's view.
 -- Workspace attribute NetPracticeHumans = the humans on team A (the label's "you + friend").
 --
 -- Bots are Actors (server/Actor.luau): TouchService, PlayerStateService and ServeService judge them with exactly the
@@ -63,8 +65,8 @@
 -- Workspace.NetBots, attribute NetBotId = the bot's (negative) UserId.
 --
 -- Debug bridge (Studio only): ServerStorage.NetDebug.BotDebug (BindableFunction (op, a?, b?, c?) -> any):
---   "mode", name [, userId [, spectate]]  set the opponents (as key 4 for that player; default the first player);
---                                spectate = true (T-083 Pass): N bots on team A too, the player plays no slot
+--   "mode", name [, userId [, spectate]]  set the opponents (as the owner menu for that player; default the first
+--                                player); spectate = true (T-083 Pass): that player's role is set to Spectator first
 --   "list"                       { { id, name, pos, airborne, task, defence, goal, team, facing, lean } }
 --   "place", id, Vector3, facing? put a bot there (X / Z; standing), clears its task; facing (T-114 part 2) optional
 --   "velocity", id, Vector3, s   walk with that flat velocity for s seconds (no task)
@@ -78,7 +80,7 @@
 --                                Config is frozen, so the engine parity scenario sets its part's seed here)
 --   "formation"                  T-083: every bot's team / slot / role / court position / pos / goal + serverIdx
 --                                (+ R-056 `humans` { { name, slot } }; humanSlot = the first human's slot, 0 = none)
---   "join", userId               R-056 Pass: that player joins team A (as its key 4 while Bots is on)
+--   "join", userId               R-056 Pass / T-118: that player's role is set to Player (joins at the next rally start)
 --   "stillpoint", mode [, reset] T-082: "auto" | "always" (every attack when off cooldown) | "never"; reset = true
 --                                clears every bot's Stillpoint cooldown (so a Pass doesn't wait 90 s per freeze)
 --   "aimat", id, Vector3 | nil   owed T-089 row 2 / R-061 Pass: this bot's spikes aim at that floor point (no open-cell
@@ -117,6 +119,7 @@ local MissTracker = require(ReplicatedStorage.Shared.MissTracker)
 local Net = require(ReplicatedStorage.Shared.Net)
 local StillpointMath = require(ReplicatedStorage.Shared.StillpointMath)
 local PracticeMath = require(ReplicatedStorage.Shared.PracticeMath)
+local RoleRules = require(ReplicatedStorage.Shared.RoleRules)
 local Rules = require(ReplicatedStorage.Shared.Rules)
 local TouchMath = require(ReplicatedStorage.Shared.TouchMath)
 local Trajectory = require(ReplicatedStorage.Shared.Trajectory)
@@ -129,6 +132,7 @@ local DummyService = require(script.Parent.DummyService)
 local PlayerStateService = require(script.Parent.PlayerStateService)
 local PracticeService = require(script.Parent.PracticeService)
 local RecorderService = require(script.Parent.RecorderService)
+local RoleService = require(script.Parent.RoleService)
 local RootReportService = require(script.Parent.RootReportService)
 local ReplayService = require(script.Parent.ReplayService)
 local ServeService = require(script.Parent.ServeService)
@@ -601,6 +605,36 @@ local function reconcileRoster(): boolean
 	return changed
 end
 
+-- T-118 part B: the rally-start hand-off (RoleRules.handoff): Spectators leave team A (their slot is freed for a
+-- mate), Players not on it yet join with slot 0 (reconcileRoster gives the slot). Returns whether it changed.
+local function handoffRoles(): boolean
+	if PracticeMath.botCount(mode) == 0 then
+		return false
+	end
+	local roster: { number } = {}
+	for _, e in humans do
+		table.insert(roster, e.player.UserId)
+	end
+	local leave, join = RoleRules.handoff(roster, RoleService:People())
+	for _, id in leave do
+		for i, e in humans do
+			if e.player.UserId == id then
+				table.remove(humans, i)
+				print(`[NET] Bots: {e.player.Name} leaves team A slot {e.slot} (spectating); a mate takes it`)
+				break
+			end
+		end
+	end
+	for _, id in join do
+		local player = Players:GetPlayerByUserId(id)
+		if player then
+			table.insert(humans, { player = player, slot = 0 })
+			print(`[NET] Bots: {player.Name} joins team A`)
+		end
+	end
+	return #leave > 0 or #join > 0
+end
+
 -- A-047 fair teams + R-056: N opponents (team B); team A = the humans (PracticeMath.lineup: slot 2 first, so a bot
 -- sets; 1 in 1v1) + N - #humans teammates. No human (spectate) = N teammates.
 local function spawnBots(n: number)
@@ -681,9 +715,11 @@ local function startRally(serving: string)
 	if #bodies == 0 and teamSize == 0 then
 		return
 	end
-	if reconcileRoster() then
+	local handedOff = handoffRoles()
+	if reconcileRoster() or handedOff then
 		publishHumans()
 	end
+	RoleService:SettleAll() -- T-118: a Spectator that just left its slot is parked now
 	ServeService:ClearAll() -- R-059: one serve ball; whoever still holds one (e.g. BotDebug "rally") drops it
 	local g = now()
 	local views = view()
@@ -1593,7 +1629,7 @@ local function opponentBoxes(team: Types.TeamId, gameT: number, side: number): {
 	end
 	for _, player in Players:GetPlayers() do
 		local root = rootOf(player)
-		if root and teamOf(player.UserId) ~= team then
+		if root and teamOf(player.UserId) ~= team and not RoleService:IsSpectating(player) then
 			local character = root.Parent :: Model
 			local airborne, standY = playerAirborne(root)
 			local zoneUntil = character:GetAttribute("NetZoneUntil")
@@ -1671,7 +1707,7 @@ local function commitDefenders(
 	-- R-056 addendum: every player not on the hitter's team (teamOf: humans are team A).
 	for _, player in Players:GetPlayers() do
 		local root = rootOf(player)
-		if root and teamOf(player.UserId) ~= team then
+		if root and teamOf(player.UserId) ~= team and not RoleService:IsSpectating(player) then
 			local character = root.Parent :: Model
 			-- R-064: the player as its client last reported it, carried to g (the server's copy is ~0.23 s old);
 			-- the server root without a fresh report.
@@ -1990,37 +2026,6 @@ end
 
 -- Modes ------------------------------------------------------------------------------------------------------------
 
--- R-056: `player` joins team A while Bots is on; it takes a slot (and a mate leaves it) at the next rally start.
-local function joinHuman(player: Player)
-	if PracticeMath.botCount(mode) == 0 or humanEntry(player) then
-		return
-	end
-	table.insert(humans, { player = player, slot = 0 })
-	publishHumans()
-	print(`[NET] Bots: {player.Name} joins team A (slot at the next rally start)`)
-end
-
--- R-082 part 2: a spectating player standing in the play area is moved to the off-court spawn spot beside the
--- antenna (the same spot as the spawn), level, facing the court centre, so its body is not in the middle of play.
-local function moveOffCourt(player: Player)
-	local character = player.Character
-	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	local root = rootOf(player)
-	if not character or not humanoid or not root or not Court.inPlayArea(root.Position) then
-		return
-	end
-	local floor =
-		Court.offCourtSpawn(Tune.get("Court.SpawnOffCourt.X"), Tune.get("Court.SpawnOffCourt.SideGap"))
-	local pos = floor + Vector3.new(0, humanoid.HipHeight + root.Size.Y / 2, 0)
-	local look = Court.lookToCentre(floor)
-	character:PivotTo(CFrame.lookAt(pos, pos + look))
-	root.AssemblyLinearVelocity = Vector3.zero
-	RootReportService:Reset(player) -- R-064: the reports from before the move would hold the old spot
-	local face: Types.FaceRequestPayload = { look = look } -- R-043: the client owns its root's facing
-	Net.FaceRequest():FireClient(player, face)
-	print(`[NET] Bots: spectator {player.Name} moved off court by the antenna`)
-end
-
 local function setMode(player: Player?, newMode: PracticeMath.Opponents, spectate: boolean?)
 	if not Config.Practice.Enabled then
 		return
@@ -2042,19 +2047,16 @@ local function setMode(player: Player?, newMode: PracticeMath.Opponents, spectat
 			PracticeService:SetMode(player, "Off")
 		end
 		mode = newMode -- (the ModeChanged handler below runs on that SetMode)
-		-- R-056: the player who chose it (unless spectating) and every other player standing on side A join team A.
-		if player and not spectate then
-			table.insert(humans, { player = player, slot = 0 })
-			for _, other in Players:GetPlayers() do
-				local root = rootOf(other)
-				-- R-082: only from inside the play area; a player parked by the antenna or off court stays out
-				if other ~= player and root and Court.joinsSideA(root.Position) then
-					table.insert(humans, { player = other, slot = 0 })
-				end
-			end
-		end
+		-- T-118: every Player joins team A (RoleRules.startRoster); Spectators stay parked. spectate (BotDebug) sets
+		-- the chooser's role to Spectator first (with humans cleared it holds no slot, so it is parked at once).
 		if player and spectate then
-			moveOffCourt(player)
+			RoleService:SetRole(player, "Spectator", "BotDebug mode spectate")
+		end
+		for _, id in RoleRules.startRoster(RoleService:People()) do
+			local joiner = Players:GetPlayerByUserId(id)
+			if joiner then
+				table.insert(humans, { player = joiner, slot = 0 })
+			end
 		end
 		spawnBots(n)
 		score = Rules.newScore()
@@ -2089,6 +2091,7 @@ local function setMode(player: Player?, newMode: PracticeMath.Opponents, spectat
 	-- R-052: the server owns the opponents value; every path (key 4, BotDebug, machine start, leaving) lands here.
 	Workspace:SetAttribute(PracticeMath.OPPONENTS_ATTRIBUTE, newMode)
 	publishHumans()
+	RoleService:SettleAll() -- T-118: with the old roster gone, a Spectator that held a slot is parked now
 	print(string.format("[NET] Practice opponents %s (%s)", newMode, if player then player.Name else "?"))
 end
 
@@ -2104,33 +2107,35 @@ local function onRequest(player: Player, payload: unknown)
 	end
 	local m = (payload :: { [any]: unknown }).mode
 	if PracticeMath.isOpponents(m) then
-		-- R-056: key 4 from another player while Bots is on joins team A (no respawn); the owner and the humans
-		-- already playing cycle the mode as before.
-		if PracticeMath.botCount(mode) > 0 and player ~= owner and not humanEntry(player) then
-			joinHuman(player)
-			return
-		end
+		-- T-118: an explicit mode from the owner menu (the R-056 "key 4 joins" path is gone: joining is the role)
 		setMode(player, m :: PracticeMath.Opponents)
 	end
 end
 
--- R-056: a player leaves the server: its slot is freed (a mate takes it at the next rally start); the mode ends when
--- the last human (or, spectating, the owner) leaves.
+-- R-056: a player leaves the server: its slot is freed (a mate takes it at the next rally start). T-118: the bots
+-- keep playing while anyone is still in the server (every human spectating = bots-vs-bots); the mode ends when the
+-- last player leaves.
 local function onLeave(player: Player)
 	local wasOwner = player == owner
 	local e = humanEntry(player)
 	if e then
 		table.remove(humans, table.find(humans, e) :: number)
 	end
-	if not wasOwner and not e then
-		return
+	local others: { Player } = {}
+	for _, p in Players:GetPlayers() do
+		if p ~= player then
+			table.insert(others, p)
+		end
 	end
-	if #humans == 0 then
+	if mode ~= "Off" and #others == 0 then
 		setMode(nil, "Off")
 		return
 	end
+	if not wasOwner and not e then
+		return
+	end
 	if wasOwner then
-		owner = humans[1].player
+		owner = if humans[1] then humans[1].player else others[1]
 	end
 	publishHumans()
 	print(
@@ -2291,7 +2296,12 @@ function BotService:BodySnapshot(): { [number]: Vector3 }
 	return out
 end
 
-function BotService:Init() end
+function BotService:Init()
+	-- T-118: a human holds its team A slot (and keeps playing it) until the next rally start's hand-off.
+	RoleService:SetSlotHolder(function(player: Player): boolean
+		return PracticeMath.botCount(mode) > 0 and humanEntry(player) ~= nil
+	end)
+end
 
 local function debugBridge()
 	local debugFolder = ServerStorage:FindFirstChild("NetDebug") or Instance.new("Folder")
@@ -2374,7 +2384,7 @@ local function debugBridge()
 		elseif op == "join" then
 			local player = Players:GetPlayerByUserId(a)
 			assert(player, `BotDebug join: no player {a}`)
-			joinHuman(player)
+			RoleService:SetRole(player, "Player", "BotDebug join") -- T-118: joins at the next rally start
 			return #humans
 		elseif op == "autoserve" then
 			assert(type(a) == "boolean", "BotDebug autoserve: boolean")

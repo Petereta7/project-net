@@ -41,6 +41,7 @@ NetNames.Names = table.freeze({
 	"ActionRejected", -- Types.ActionRejectedPayload, server -> one client: a refused dive (R-040)
 	"RootReport", -- Types.RootReportPayload, client -> server: the client's own root at its clientTime (R-064), UNRELIABLE (R-067)
 	"HeatMap", -- C->S anything (request; the server decides the team) / S->C HeatMapFeed.Payload, own team only (T-099)
+	"OwnerCommand", -- Types.OwnerCommandPayload, client -> server, owner only (T-118: { kind = "role", userId, role })
 })
 
 -- The remotes created as UnreliableRemoteEvent. Everything else is a RemoteEvent.

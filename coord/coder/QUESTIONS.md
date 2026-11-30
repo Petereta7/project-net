@@ -980,3 +980,14 @@
   and they mostly land at depth 6–12, where the line defender (depth 32) is 22 studs away. Cross: 1604, 55 % kill + tool, 36 % dug.
 - **Proposed:** close step 2. The short line belongs to the block, and pulling a floor defender up to it opens the cross. If you want a
   defence item, make it "the cross dig" and measure it after C's R-106 (the same reads). Until you answer, I move to `Bot.BodyReaction` (A-083).
+### Q-060 — T-118 part B: three readings I built on (Coder B, 2026-11-29)
+- **(a) Who joins team A.** Spec item 2 says "a Player-role human **on side A** joins team A at the next rally start". I read "on side A" as
+  where humans play, not a standing-position test: **every Player-role human joins** (at a Bots start and at each rally start's hand-off),
+  wherever it stands. The R-082 `Court.joinsSideA` pull is no longer used by BotService. Otherwise a friend parked by the antenna could only
+  join by walking onto the court, and the owner menu's switch alone wouldn't do it. **Proposed:** keep it.
+- **(b) A slot holder set to Spectator mid-rally plays the rally out.** The role (`NetRole`) changes at once; *spectating* (parked, every
+  message refused `spectator`) starts at the next rally start's hand-off, when the mate takes the slot. A Spectator with no slot (Bots off,
+  ball machine) is parked at once. Parking mid-rally would leave the slot empty for the rest of the rally and the bots would leave balls to an
+  absent view. **Proposed:** keep it.
+- **(c) Switching back to Player unparks at once;** the slot comes at the next rally start (like a new arrival). Until then it is not on team
+  A and not refused (as a not-yet-joined player was under R-056). **Proposed:** keep it.

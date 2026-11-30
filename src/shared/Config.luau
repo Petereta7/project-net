@@ -366,6 +366,14 @@ local Config = {
 		MatchEndDuration = 10, -- ARCHITECTURE 4, seconds
 	},
 
+	-- T-118 (GDD 2b): players / spectators. A spectator is parked beside the court at the R-082 off-court spawn spot
+	-- (Court.SpawnOffCourt), the k-th one ParkSpacing further along X (alternating sides of the spot), so two never
+	-- stand inside each other. UX, not gameplay.
+	Roles = {
+		ParkSpacing = 3, -- T-118, studs between two parked spectators along X
+		CommandInterval = 0.2, -- T-118, seconds: an OwnerCommand closer than this to the sender's last one is dropped
+	},
+
 	-- Practice ball machine (T-013, ROADMAP Tier 1 practice mode). Side A = -X, the machine stands on side B (+X).
 	-- Positions are distances from the net plane (X = 0) so every value stays non-negative.
 	Practice = {

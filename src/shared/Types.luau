@@ -242,6 +242,15 @@ export type PracticeDummiesPayload = {
 	mode: string,
 }
 
+-- Client -> server (T-118, GDD 2b): the owner sets a player's role. Untrusted: RoleRules.parseCommand accepts only
+-- exactly these three keys, kind "role", an integer userId and role "Player" | "Spectator"; anything else is logged
+-- and dropped, and a non-owner's message is refused (`owner_only`).
+export type OwnerCommandPayload = {
+	kind: "role",
+	userId: number,
+	role: "Player" | "Spectator",
+}
+
 -- Client -> server (T-013): choose the practice ball machine mode. Untrusted: the server checks `mode` is one of
 -- PracticeMath.Modes ("Off" | "Receive" | "Set" | "Spike" | "Block" | "Serve").
 export type PracticeCommandPayload = {

@@ -130,6 +130,11 @@ function Net.HeatMap(): RemoteEvent
 	return getRemote("HeatMap")
 end
 
+-- T-118: the owner menu's People switch (client -> server; RoleService, owner-gated).
+function Net.OwnerCommand(): RemoteEvent
+	return getRemote("OwnerCommand")
+end
+
 function Net.FaceRequest(): RemoteEvent
 	return getRemote("FaceRequest")
 end

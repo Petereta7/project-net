@@ -76,6 +76,7 @@ local PlayerStateService = require(script.Parent.PlayerStateService)
 local PracticeService = require(script.Parent.PracticeService)
 local RecorderService = require(script.Parent.RecorderService)
 local ReplayService = require(script.Parent.ReplayService)
+local RoleService = require(script.Parent.RoleService)
 local TouchService = require(script.Parent.TouchService)
 
 type HeldRoot = {
@@ -466,6 +467,9 @@ local function onRequest(player: Actor, payload: unknown): string
 	if type(slot) ~= "number" or slot ~= slot then
 		return "ignored"
 	end
+	if RoleService:Refuse(Actors.asPlayer(player), "TechniqueRequest") then
+		return respond(player, "spectator", TechniqueMath.cooldownLeft(readyAt[player], GameClock.now())) -- T-118
+	end
 	local left = TechniqueMath.cooldownLeft(readyAt[player], GameClock.now())
 	local facts: TechniqueMath.StillpointFacts = {
 		enabled = Config.Techniques.StillpointEnabled,
@@ -498,6 +502,9 @@ local function onPick(player: Actor, payload: unknown): string
 	lastPick[player] = real
 	if type(payload) ~= "table" then
 		return "ignored"
+	end
+	if RoleService:Refuse(Actors.asPlayer(player), "StillpointPick") then
+		return answerPick(player, "spectator") -- T-118
 	end
 	local target = (payload :: { [any]: unknown }).target
 	local state = freeze

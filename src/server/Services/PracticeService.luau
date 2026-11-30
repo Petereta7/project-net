@@ -14,6 +14,9 @@
 -- with its BallFeel gravity + drag, T-016) and logged:
 --     [NET] Practice launch Receive p0=(...) v0=(...) target=(...) T=1.20 s
 -- The machine itself is a visual-only Part on side B that slides to each launch's Z.
+-- T-118: the machine never aims at a spectator (RoleRules.machineTarget: the chooser while it plays, else the
+-- earliest-joined Player; nobody = it looks again Practice.Interval later). A serve-holder who starts spectating gives
+-- the ball back and the machine picks again.
 --
 -- Debug bridge (Studio only, see BallService): ServerStorage.NetDebug.PracticeDebug is a BindableFunction
 -- (userId: number, mode: string) -> boolean, same effect as that player sending PracticeCommand.
@@ -29,12 +32,14 @@ local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local Court = require(ReplicatedStorage.Shared.Court)
 local Net = require(ReplicatedStorage.Shared.Net)
 local PracticeMath = require(ReplicatedStorage.Shared.PracticeMath)
+local RoleRules = require(ReplicatedStorage.Shared.RoleRules)
 local Signal = require(ReplicatedStorage.Shared.Signal)
 local Trajectory = require(ReplicatedStorage.Shared.Trajectory)
 local Tune = require(ReplicatedStorage.Shared.Tune)
 local Types = require(ReplicatedStorage.Shared.Types)
 local BallService = require(script.Parent.BallService)
 local ReplayService = require(script.Parent.ReplayService)
+local RoleService = require(script.Parent.RoleService)
 local RootReportService = require(script.Parent.RootReportService)
 local ServeService = require(script.Parent.ServeService)
 
@@ -52,7 +57,8 @@ local PracticeService = {}
 PracticeService.ModeChanged = Signal.new() :: Signal.Signal<string>
 
 local mode: Mode = "Off"
-local target: Player? = nil
+local target: Player? = nil -- the player who chose the mode
+local aimed: Player? = nil -- T-118: who the last launch / serve went to (never a spectator)
 local nextLaunchAt: number? = nil
 local rng = Random.new()
 local machine: Part? = nil
@@ -98,12 +104,24 @@ local function giveServe(player: Player, root: BasePart)
 	)
 end
 
+-- T-118: the machine never aims at a spectator: the chooser while it plays, else the earliest-joined Player.
+local function aimTarget(): Player?
+	local id = RoleRules.machineTarget(if target then target.UserId else nil, RoleService:People())
+	return if id then Players:GetPlayerByUserId(id) else nil
+end
+
 local function launch()
-	local player = target
-	local root = player and rootOf(player)
-	if mode == "Off" or not player or not root then
+	if mode == "Off" then
 		return
 	end
+	local player = aimTarget()
+	local root = player and rootOf(player)
+	if not player or not root then
+		-- T-118: nobody to aim at (everyone spectating, or no character yet): look again after the interval
+		nextLaunchAt = now() + Tune.get("Practice.Interval")
+		return
+	end
+	aimed = player
 	ReplayService:BeginRound({ mode = mode }) -- T-086: a machine launch / practice serve starts a replay round
 	if mode == "Serve" then
 		giveServe(player, root)
@@ -140,10 +158,13 @@ local function setMode(player: Player, newMode: unknown): boolean
 	if not Config.Practice.Enabled or not PracticeMath.isMode(newMode) then
 		return false
 	end
-	local previous = target
-	if previous then
-		ServeService:TakeBall(previous) -- T-048: a mode change ends any held serve
+	if target then
+		ServeService:TakeBall(target) -- T-048: a mode change ends any held serve
 	end
+	if aimed and aimed ~= target then
+		ServeService:TakeBall(aimed) -- T-118: the serve may have gone to another player
+	end
+	aimed = nil
 	mode = newMode :: Mode
 	target = player
 	ReplayService:Cut() -- T-086: a mode change ends the round being recorded and closes every replay menu
@@ -225,7 +246,18 @@ function PracticeService:Start()
 			nextLaunchAt = now() + Tune.get("Practice.Interval")
 		end
 	end)
+	-- T-118: the player the machine serves to became a spectator: its ball goes back and the next launch picks again.
+	RoleService.RoleChanged:Connect(function(player: Player)
+		if mode ~= "Off" and player == aimed and RoleService:IsSpectating(player) then
+			ServeService:TakeBall(player)
+			aimed = nil
+			nextLaunchAt = now() + Tune.get("Practice.StartDelay")
+		end
+	end)
 	Players.PlayerRemoving:Connect(function(player: Player)
+		if player == aimed then
+			aimed = nil
+		end
 		if player == target then
 			mode = "Off"
 			target = nil
