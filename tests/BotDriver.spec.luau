@@ -2189,4 +2189,107 @@ return function(test)
 		expect.equal(BotDriver.airLean(air, 0.1), 0, "square before the glide")
 		expect.equal(BotDriver.airLean(air, 0.2), -1, "lean from the press")
 	end)
+
+	test(
+		"T-096 part 3 slice 2a: chargeStale table (no task / no take-off / a later charge start = stale)",
+		function()
+			local ct = Tune.get("Jump.ChargeTime")
+			local function jt(jumpAt: number?, charge: number?): Task
+				return {
+					kind = "block",
+					goal = Vector3.new(4, STAND, 0),
+					goalAt = 1,
+					facing = Vector3.new(-1, 0, 0),
+					jumpAt = jumpAt,
+					jumpCharge = charge,
+				}
+			end
+			local cs = 1 - 0.5 * ct
+			local rows: { { any } } = {
+				{ "not charging", nil, nil, false },
+				{ "not charging, jump task", nil, jt(1, 0.5), false },
+				{ "no task (passive / cleared)", cs, nil, true },
+				{ "task without a take-off", cs, jt(nil, nil), true },
+				{ "own take-off, armed at its start", cs, jt(1, 0.5), false },
+				{ "own take-off, armed late (frame start)", cs + 0.01, jt(1, 0.5), false },
+				{ "a take-off whose charge starts earlier", cs, jt(1, 1), false },
+				{ "retimed later: its charge starts after", cs, jt(1.2, 0.5), true },
+				{ "charge 0 task, armed before its take-off", cs, jt(1, 0), true },
+				{ "charge 0 task, armed at its take-off", 1, jt(1, 0), false },
+			}
+			for _, r in rows do
+				expect.equal(BotDriver.chargeStale(r[2], r[3], ct), r[4], r[1])
+			end
+		end
+	)
+
+	test(
+		"T-096 part 3 slice 2a: a charge whose take-off is gone is released (seed 8538's passive blocker)",
+		function()
+			local ct = Tune.get("Jump.ChargeTime")
+			local function charging(): (Body, BotDriver.Adapter, Log, number)
+				local log: Log = {}
+				local b = newBody(Vector3.new(4, STAND, 0))
+				local a = gameAdapter(b, 100, log)
+				local jumpAt = 1
+				b.task = {
+					kind = "block",
+					goal = b.pos,
+					goalAt = 0,
+					facing = Vector3.new(-1, 0, 0),
+					jumpAt = jumpAt,
+					jumpCharge = 0.5,
+				}
+				local g = 0
+				while g < jumpAt - 0.5 * ct + 2 * DT do
+					BotDriver.stepBody(b, a, g, g + DT)
+					g += DT
+				end
+				expect.truthy(b.chargeFrom ~= nil, "charging before the drop")
+				return b, a, log, g
+			end
+			-- a Stillpoint pick: passive, task cleared (MatchSim's pick)
+			local b, a, log, g = charging()
+			b.passive, b.task = true, nil
+			for _ = 1, math.ceil((ct + 0.2) / DT) do
+				BotDriver.stepBody(b, a, g, g + DT)
+				g += DT
+				expect.equal(b.chargeFrom, nil, "passive: released on its next frame")
+			end
+			expect.equal(#log, 0, "no take-off")
+			-- a replan gives the busy body a non-jump task (BotDriver.replan: busy + a real task takes it)
+			b, a, log, g = charging()
+			b.task = {
+				kind = "dig",
+				goal = Vector3.new(6, STAND, 2),
+				goalAt = g + 1,
+				facing = Vector3.new(-1, 0, 0),
+			}
+			BotDriver.stepBody(b, a, g, g + DT)
+			expect.equal(b.chargeFrom, nil, "non-jump task: released")
+			expect.truthy(b.pos.Z > 0, "and the body moves to its new goal in the same frame")
+			expect.equal(#log, 0, "no take-off")
+			-- a retimed take-off re-arms at its own charge start, and the charge used is its own
+			b, a, log, g = charging()
+			local task = b.task :: Task
+			local newAt = g + 0.4
+			task.jumpAt = newAt
+			local cs = newAt - 0.5 * ct
+			BotDriver.stepBody(b, a, g, g + DT)
+			g += DT
+			expect.equal(b.chargeFrom, nil, "retimed: released until its own start")
+			while g < newAt + DT do
+				BotDriver.stepBody(b, a, g, g + DT)
+				g += DT
+				if b.chargeFrom then
+					expect.truthy(b.chargeFrom >= cs - 1e-9, "re-armed at the new start, not before")
+				end
+			end
+			expect.equal(#log, 1, "one take-off")
+			expect.truthy(
+				string.find(log[1], "takeoff 0.500", 1, true) ~= nil,
+				`charge used = its own: {log[1]}`
+			)
+		end
+	)
 end

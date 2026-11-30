@@ -459,6 +459,22 @@ function BotDriver.instant(planned: number?, gPrev: number, g: number): number?
 	return math.max(planned, gPrev)
 end
 
+-- T-096 part 3 slice 2a (the flag-1 invariant from slice 1, seed 8538): a jump charge belongs to the take-off that
+-- armed it. It is stale (released without a jump, like a player who lets go) when the body has no task (a Stillpoint
+-- pick makes the defenders passive and clears their tasks), its task has no take-off (a replan gave a busy body a
+-- non-jump task), or its task's charge starts later than the charge already held (a retimed / replaced take-off: it
+-- re-arms at its own start). Before, chargeFrom stayed set: the body stood "charging" with no take-off to end it.
+function BotDriver.chargeStale(chargeFrom: number?, task: Task?, chargeTime: number): boolean
+	if chargeFrom == nil then
+		return false
+	end
+	if task == nil or task.jumpAt == nil then
+		return true
+	end
+	local cs = task.jumpAt - (task.jumpCharge or 0) * chargeTime
+	return chargeFrom < cs - 1e-9
+end
+
 -- The ground frame [gPrev, g]. R-066 step 3: the frame is cut at every planned instant inside it (run-up start,
 -- standing-charge start, take-off, dive), so each action starts at its planned instant, not at the first frame end
 -- at / after it: the move before it runs at the old velocity, a take-off flies the rest of the frame on its arc from the
@@ -477,6 +493,9 @@ local function stepGround(b: Body, a: Adapter, gPrev: number, g: number)
 		b.facing = TouchMath.flatUnit(plan.facing) or b.facing
 	end
 	local chargeTime = Tune.get("Jump.ChargeTime")
+	if BotDriver.chargeStale(b.chargeFrom, task, chargeTime) then
+		b.chargeFrom = nil
+	end
 	local jumpAt, diveAt = nil :: number?, nil :: number?
 	if task then
 		jumpAt = BotDriver.instant(task.jumpAt, gPrev, g)
