@@ -32,6 +32,7 @@ local ServerStorage = game:GetService("ServerStorage")
 local DebugGate = require(script.Parent.Parent.DebugGate)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Net = require(ReplicatedStorage.Shared.Net)
+local OwnerService = require(script.Parent.OwnerService)
 local PlaceOwner = require(ReplicatedStorage.Shared.PlaceOwner)
 local Tune = require(ReplicatedStorage.Shared.Tune)
 
@@ -44,7 +45,12 @@ local windows: { [Player]: Window } = {}
 local creators: { [Player]: boolean } = {}
 
 local function canEdit(player: Player): boolean
-	return Tune.canEdit(RunService:IsStudio(), Config.Debug.AllowLiveTuning, creators[player] == true)
+	return Tune.canEdit(
+		RunService:IsStudio(),
+		Config.Debug.AllowLiveTuning,
+		creators[player] == true,
+		OwnerService:IsOwner(player)
+	)
 end
 
 local function cacheCreator(player: Player)
@@ -78,6 +84,10 @@ local function isFiniteNumber(v: unknown): boolean
 end
 
 local function onRequest(player: Player, payload: unknown)
+	if not OwnerService:IsOwner(player) then
+		OwnerService:Reject(player, "TuneRequest") -- T-118: owner only
+		return
+	end
 	if not canEdit(player) or not allowRate(player) or type(payload) ~= "table" then
 		return
 	end

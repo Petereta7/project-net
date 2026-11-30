@@ -129,6 +129,7 @@ local Actors = require(script.Parent.Parent.Actor)
 local DebugGate = require(script.Parent.Parent.DebugGate)
 local BallService = require(script.Parent.BallService)
 local DummyService = require(script.Parent.DummyService)
+local OwnerService = require(script.Parent.OwnerService)
 local PlayerStateService = require(script.Parent.PlayerStateService)
 local PracticeService = require(script.Parent.PracticeService)
 local RecorderService = require(script.Parent.RecorderService)
@@ -2096,6 +2097,10 @@ local function setMode(player: Player?, newMode: PracticeMath.Opponents, spectat
 end
 
 local function onRequest(player: Player, payload: unknown)
+	if not OwnerService:IsOwner(player) then
+		OwnerService:Reject(player, "PracticeDummies") -- T-118: owner only
+		return
+	end
 	local real = GameClock.realNow()
 	local last = lastRequest[player]
 	if last and real - last < REQUEST_INTERVAL then

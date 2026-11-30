@@ -8,18 +8,15 @@
 --     menu) or of a legacy chat.
 --   * TextChatService.ChatInputBarConfiguration.IsFocused: the TextChatService chat bar, a CoreGui box that
 --     GetFocusedTextBox can't see. This is why keys fired while typing in the live game before T-118.
--- The combination is part C's pure ChatGate.typing(focusedTextBox, chatBarFocused) (lane C, T-118 part C); until it
--- lands, `combine` below is that rule (either one = typing), and the swap is this one line.
+-- The combination is part C's pure shared/ChatGate.typing(focusedTextBox, chatBarFocused) (either one = typing).
 -- tests/OwnerMenu.spec has the source lint: no file under src/client reads GetFocusedTextBox except this one.
 
 local TextChatService = game:GetService("TextChatService")
 local UserInputService = game:GetService("UserInputService")
 
-local ChatFocus = {}
+local ChatGate = require(game:GetService("ReplicatedStorage").Shared.ChatGate)
 
-local function combine(focusedTextBox: boolean, chatBarFocused: boolean): boolean
-	return focusedTextBox or chatBarFocused
-end
+local ChatFocus = {}
 
 -- The chat bar's focus (false when TextChatService has no input bar, or the property is missing in this engine).
 function ChatFocus.chatBarFocused(): boolean
@@ -36,7 +33,7 @@ end
 
 -- True while a TextBox or the chat bar has focus: no key press may reach the game.
 function ChatFocus.typing(): boolean
-	return combine(ChatFocus.textBoxFocused(), ChatFocus.chatBarFocused())
+	return ChatGate.typing(ChatFocus.textBoxFocused(), ChatFocus.chatBarFocused())
 end
 
 return ChatFocus

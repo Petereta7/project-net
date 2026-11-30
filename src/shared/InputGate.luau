@@ -11,7 +11,9 @@
 -- input). Real actions held when the lock goes on are released at that moment by InputController, so dropping their
 -- later releases can't leave anything stuck down. Injected events always pass.
 --
--- Unlocked, the pre-T-107 rule holds: a real press is ignored while a TextBox (chat) has focus; releases always pass.
+-- Unlocked, the pre-T-107 rule holds: a real press is ignored while the player is typing; releases always pass.
+-- T-118: `typing` = ChatGate.typing (any TextBox or the TextChatService chat bar, which GetFocusedTextBox can't see);
+-- the client reads it through client/ChatFocus.typing().
 -- gameProcessed is deliberately not consulted either way (InputController never did).
 
 local InputGate = {}
@@ -23,7 +25,7 @@ function InputGate.passes(
 	source: Source,
 	isPress: boolean,
 	_gameProcessed: boolean,
-	textBoxFocused: boolean
+	typing: boolean
 ): boolean
 	if source == "inject" then
 		return true
@@ -31,7 +33,7 @@ function InputGate.passes(
 	if locked then
 		return false
 	end
-	return not (isPress and textBoxFocused)
+	return not (isPress and typing)
 end
 
 -- The camera's real-input turns (mouse delta, RMB drag), the wheel zoom and the cursor aim: off while locked. The

@@ -51,6 +51,7 @@ local ReplayTrack = require(ReplicatedStorage.Shared.ReplayTrack)
 local Tune = require(ReplicatedStorage.Shared.Tune)
 local Types = require(ReplicatedStorage.Shared.Types)
 local BallService = require(script.Parent.BallService)
+local OwnerService = require(script.Parent.OwnerService)
 local Actors = require(script.Parent.Parent.Actor)
 
 type Actor = Actors.Actor
@@ -571,9 +572,17 @@ function ReplayService:Start()
 	fetchRemote = Net.ReplayFetch()
 	local stateRemote = Net.ReplayState()
 	listRemote.OnServerEvent:Connect(function(player: Player, payload: unknown)
+		if not OwnerService:IsOwner(player) then
+			OwnerService:Reject(player, "ReplayList") -- T-118: owner only
+			return
+		end
 		onList(player, payload)
 	end)
 	fetchRemote.OnServerEvent:Connect(function(player: Player, payload: unknown)
+		if not OwnerService:IsOwner(player) then
+			OwnerService:Reject(player, "ReplayFetch") -- T-118: owner only
+			return
+		end
 		onFetch(player, payload)
 	end)
 	stateRemote.OnServerEvent:Connect(function(player: Player, payload: unknown)

@@ -38,6 +38,7 @@ local Trajectory = require(ReplicatedStorage.Shared.Trajectory)
 local Tune = require(ReplicatedStorage.Shared.Tune)
 local Types = require(ReplicatedStorage.Shared.Types)
 local BallService = require(script.Parent.BallService)
+local OwnerService = require(script.Parent.OwnerService)
 local ReplayService = require(script.Parent.ReplayService)
 local RoleService = require(script.Parent.RoleService)
 local RootReportService = require(script.Parent.RootReportService)
@@ -183,6 +184,10 @@ local function setMode(player: Player, newMode: unknown): boolean
 end
 
 local function onCommand(player: Player, payload: unknown)
+	if not OwnerService:IsOwner(player) then
+		OwnerService:Reject(player, "PracticeCommand") -- T-118: owner only
+		return
+	end
 	if type(payload) ~= "table" then
 		return
 	end

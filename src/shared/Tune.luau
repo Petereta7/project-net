@@ -23,8 +23,11 @@
 --                             The layer is module-wide, so fn must not yield (MatchSim calls it around each team's
 --                             planner / driver calls in one frame). It doesn't touch the live overrides or fire Changed;
 --                             snapshot / export never see it.
---   Tune.canEdit(isStudio, allowFlag, isCreator)  = isStudio or (allowFlag and isCreator). isCreator comes from
---                             shared/PlaceOwner (R-011: user- or group-owned place); pure so it can be tested.
+--   Tune.canEdit(isStudio, allowFlag, isCreator, isOwner?) = isStudio or (allowFlag and isCreator), and, when isOwner is
+--                             given (the server's TuneRequest check, T-118), also isOwner (OwnerService:IsOwner: in
+--                             Studio the first player / the SetOwner override; live, the creator). isCreator comes from
+--                             shared/PlaceOwner (R-011: user- or group-owned place); pure so it can be tested. Clients
+--                             still pass three arguments (their panel's visibility; the server is the gate).
 --
 -- Who may change values (server TuneService) and replication (server -> all, clients only applySnapshot) live outside.
 -- Readers call Tune.get at use time; never cache a listed value at require time.
@@ -252,7 +255,10 @@ function Tune.withOverrides<A..., R...>(map: { [string]: number }, fn: (A...) ->
 	return (table.unpack :: any)(results, 2, results.n)
 end
 
-function Tune.canEdit(isStudio: boolean, allowFlag: boolean, isCreator: boolean): boolean
+function Tune.canEdit(isStudio: boolean, allowFlag: boolean, isCreator: boolean, isOwner: boolean?): boolean
+	if isOwner == false then
+		return false
+	end
 	return isStudio or (allowFlag and isCreator)
 end
 

@@ -14,8 +14,8 @@
 --     a slot at the next rally start.
 --   Exits: respawn (CharacterAdded) re-parks a parked player's new character; leaving forgets it.
 --
--- Owner: until T-118 part C's OwnerService lands, RoleService asks it when it exists (IsOwner) and otherwise uses the
--- interim rule below (Studio: the earliest player in the server; live: PlaceOwner.isCreator). Part C swaps the call.
+-- Owner: OwnerService:IsOwner (T-118 part C; Studio: the earliest player / the SetOwner override, live: the creator).
+-- A refusal logs through OwnerService:Reject (`[NET] owner_only OwnerCommand from <name>`, at most 1 / s per sender).
 --
 -- Debug bridge (DebugGate): ServerStorage.NetDebug.RoleDebug (BindableFunction (op, a?, b?) -> any):
 --   "set", userId, role     set the role as the owner's menu would (no owner check)
@@ -23,19 +23,18 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
 local ServerStorage = game:GetService("ServerStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Court = require(ReplicatedStorage.Shared.Court)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local Net = require(ReplicatedStorage.Shared.Net)
-local PlaceOwner = require(ReplicatedStorage.Shared.PlaceOwner)
 local RoleRules = require(ReplicatedStorage.Shared.RoleRules)
 local Signal = require(ReplicatedStorage.Shared.Signal)
 local Tune = require(ReplicatedStorage.Shared.Tune)
 local Types = require(ReplicatedStorage.Shared.Types)
 local DebugGate = require(script.Parent.Parent.DebugGate)
+local OwnerService = require(script.Parent.OwnerService)
 local RootReportService = require(script.Parent.RootReportService)
 
 local RoleService = {}
@@ -58,21 +57,6 @@ end
 
 local function roleOf(player: Player): RoleRules.Role
 	return RoleRules.roleOf(player:GetAttribute(RoleRules.ATTRIBUTE))
-end
-
--- Interim owner rule (T-118 part C replaces it with OwnerService:IsOwner).
-local function isOwner(player: Player): boolean
-	local ownerService = script.Parent:FindFirstChild("OwnerService")
-	if ownerService and ownerService:IsA("ModuleScript") then
-		local service = (require(ownerService) :: any) :: { IsOwner: (any, Player) -> boolean }
-		if type(service.IsOwner) == "function" then
-			return service:IsOwner(player)
-		end
-	end
-	if RunService:IsStudio() then
-		return joinOrder[1] == player
-	end
-	return PlaceOwner.isCreator(player)
 end
 
 -- Stand `player`'s character at its parking spot, anchored, facing the court.
@@ -199,8 +183,8 @@ local function onCommand(player: Player, payload: unknown)
 		return
 	end
 	lastCommand[player] = real
-	if not isOwner(player) then
-		print(`[NET] owner_only OwnerCommand from {player.Name}`)
+	if not OwnerService:IsOwner(player) then
+		OwnerService:Reject(player, "OwnerCommand") -- [NET] owner_only OwnerCommand from <name>
 		return
 	end
 	local command, why = RoleRules.parseCommand(payload)

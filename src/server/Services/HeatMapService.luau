@@ -28,6 +28,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local HeatMapFeed = require(ReplicatedStorage.Shared.HeatMapFeed)
 local Net = require(ReplicatedStorage.Shared.Net)
+local OwnerService = require(script.Parent.OwnerService)
 local RecorderService = require(script.Parent.RecorderService)
 
 local HeatMapService = {}
@@ -54,6 +55,10 @@ local function push(team: string)
 end
 
 local function onRequest(player: Player, _payload: unknown)
+	if not OwnerService:IsOwner(player) then
+		OwnerService:Reject(player, "HeatMap") -- T-118: owner only
+		return
+	end
 	local real = GameClock.realNow()
 	local last = lastRequest[player]
 	if last and real - last < Config.Net.HeatMapRequestInterval then
