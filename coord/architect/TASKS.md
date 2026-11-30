@@ -4245,7 +4245,7 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   in STATUS (describe the match per phase).
 
 ### T-118 — Owner menu, players / spectators, and keys that never fire while typing (human 8:30 PM PST Nov 29, confirmed 8:35)
-- **Status:** OPEN — **all three lanes, FIRST** (see the 🔴 line at the top). Spec: **GDD §2b**.
+- **Status:** **Part A ACCEPTED IN CODE 9:03 PM PST Nov 29 @ 2b1ad42** (menu + key removal + ChatFocus chat-safe input incl. M + spectator camera; 9 rows incl. a chat-safe source lint with 3 caught mutations; check_all 474 s; CI 46356332157 green). A's Studio 2-client session is owed after B + C land; when C's ChatGate lands, `ChatFocus.combine` becomes `ChatGate.typing` (one line, either coder). Parts B and C OPEN. Spec: **GDD §2b**.
 - **Human:** "i want it so that i can choose when i want to be a player or not in a menu and with all these keybinds … only me the owner should do
   it, making it a key bind normally makes it pop up while im typing, there should be a little menu that can let me choose between people who are
   players and not cuz i want to spectate while my friend plays". Restated and confirmed (describe-it-back). Friends keep only the Settings menu (M),
