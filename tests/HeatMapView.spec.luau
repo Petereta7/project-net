@@ -327,4 +327,114 @@ return function(test)
 			expect.truthy(string.find(settings, '"HeatMapBetweenRallies")', 1, true), "Graphics toggle row")
 		end
 	)
+	test(
+		"R-112 view: the no-team marker is told apart from a map and from junk; malformed payloads are still refused",
+		function()
+			expect.truthy(HeatMapView.isNoTeam(HeatMapFeed.noTeamPayload()), "the server's marker")
+			expect.equal(HeatMapView.sanitize(HeatMapFeed.noTeamPayload()), nil, "the marker is not a map")
+			for name, raw in
+				{
+					empty = {} :: any,
+					number = 5 :: any,
+					truthyNotTrue = { noTeam = 1 } :: any,
+					withTeam = { noTeam = true, team = "A" } :: any,
+					map = serverPayload(),
+				} :: { [string]: any }
+			do
+				expect.equal(HeatMapView.isNoTeam(raw), false, name)
+			end
+			expect.equal(HeatMapView.isNoTeam(nil), false, "nil")
+			expect.equal(HeatMapView.sanitize({}), nil, "{} is still malformed")
+			expect.equal(HeatMapView.sanitize({ team = "C" }), nil, "a bad team is still refused")
+		end
+	)
+
+	test(
+		"R-112 view: team A -> spectate -> team B (server poll + client) shows no-team, then only B's map after B's push",
+		function()
+			-- The server half (HeatMapFeed.teamChanges -> attribute + no-team answer) feeding the client half (isNoTeam /
+			-- sanitize / forTeam), the way HeatMapService and HeatMapController wire them.
+			local team: string? = "A"
+			local function teamOf(_p: string): string?
+				return team
+			end
+			local last: { [string]: string } = {}
+			local attr: string? = nil
+			local shown: HeatMapView.Payload? = nil
+			local function clientPayload(raw: any)
+				if HeatMapView.isNoTeam(raw) then
+					shown = nil
+					return
+				end
+				local p = HeatMapView.sanitize(raw)
+				if p then
+					shown = p
+				end
+			end
+			local function serverPoll()
+				for _, c in HeatMapFeed.teamChanges({ "me" }, teamOf, last) do
+					attr = c.team -- attribute replicates
+					shown = HeatMapView.forTeam(shown, attr) -- client's attribute handler
+					if c.team == nil then
+						clientPayload(HeatMapFeed.noTeamPayload())
+					end
+				end
+			end
+			local function line(): string
+				local _, scopeLine = HeatMapView.title(shown, "match", "k")
+				return scopeLine
+			end
+			serverPoll()
+			clientPayload(serverPayload()) -- team A's push (55 points in the live run; 4 here)
+			expect.equal((shown :: HeatMapView.Payload).team, "A")
+			team = nil -- the owner turns spectator
+			serverPoll()
+			expect.equal(shown, nil, "map dropped")
+			expect.equal(line(), "no map: you are not on a team in a Bots match")
+			-- the no-team answer alone (attribute missed) also clears
+			shown = HeatMapView.sanitize(serverPayload())
+			clientPayload(HeatMapFeed.noTeamPayload())
+			expect.equal(shown, nil, "the answer clears on its own")
+			-- spectate -> team B: nothing shown until B's first push, then only B's
+			team = "B"
+			serverPoll()
+			expect.equal(attr, "B")
+			expect.equal(shown, nil, "no map before B's push")
+			clientPayload(HeatMapFeed.payload(HeatMapFeed.newBook(10), "B"))
+			expect.equal((shown :: HeatMapView.Payload).team, "B", "B's map after B's push")
+			clientPayload({ team = "B", rows = "x" })
+			expect.equal((shown :: HeatMapView.Payload).team, "B", "a malformed payload changes nothing")
+			-- the attribute moving to the other team drops a map of the old one; the same team keeps it
+			expect.equal(HeatMapView.forTeam(shown, "B"), shown, "same team keeps")
+			expect.equal(HeatMapView.forTeam(shown, "A"), nil, "other team drops")
+			expect.equal(HeatMapView.forTeam(nil, "A"), nil)
+		end
+	)
+
+	test("R-112 view: the controller clears on the no-team answer and on a NetHeatMapTeam change", function()
+		local src = fs.readFile("src/client/Controllers/HeatMapController.luau")
+		local onPayload = string.match(src, "local function onPayload%(raw: unknown%)(.-)\nend") :: string
+		local a = string.find(onPayload, "if HeatMapView.isNoTeam(raw) then", 1, true) :: number
+		local s = string.find(onPayload, "HeatMapView.sanitize", 1, true) :: number
+		expect.truthy(a and s and a < s, "the marker is checked before sanitize (which would warn on it)")
+		expect.truthy(string.find(onPayload, "clearMap()", 1, true), "and clears")
+		local clear = string.match(src, "local function clearMap%(%)(.-)\nend") :: string
+		expect.truthy(
+			string.find(clear, "payload = nil", 1, true) and string.find(clear, "render()", 1, true)
+		)
+		expect.truthy(
+			string.find(
+				src,
+				'Players.LocalPlayer:GetAttributeChangedSignal("NetHeatMapTeam"):Connect(onTeamChanged)',
+				1,
+				true
+			),
+			"attribute watched"
+		)
+		local changed = string.match(src, "local function onTeamChanged%(%)(.-)\nend") :: string
+		expect.truthy(
+			string.find(changed, "HeatMapView.forTeam(payload, team) == nil", 1, true),
+			"drops another team's map"
+		)
+	end)
 end

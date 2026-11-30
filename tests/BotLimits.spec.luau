@@ -35,6 +35,7 @@ local PLAYER_KEYS: { [string]: number } = {
 	["Net.AirborneHeightMargin"] = 0.5,
 	["Net.HeatMapCell"] = 10,
 	["Net.HeatMapRequestInterval"] = 0.5,
+	["Net.HeatMapTeamPoll"] = 0.25,
 	["Net.HistorySeconds"] = 1,
 	["Net.HitSweepTime"] = 1 / 60,
 	["Net.HitTolerance"] = 1,

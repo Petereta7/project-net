@@ -183,6 +183,25 @@ function HeatMapView.sanitize(raw: unknown): Payload?
 	return { team = t.team :: string, cell = cell, rows = rows, cols = cols, match = match, session = session }
 end
 
+-- R-112: the server's explicit "you have no team" answer (HeatMapFeed.noTeamPayload: { noTeam = true }, no team field).
+-- The panel drops its map on it. Anything else that isn't a map is still a malformed payload.
+function HeatMapView.isNoTeam(raw: unknown): boolean
+	if type(raw) ~= "table" then
+		return false
+	end
+	local t = raw :: { [any]: any }
+	return t.noTeam == true and t.team == nil
+end
+
+-- R-112: the map to keep when the player's team (the NetHeatMapTeam attribute) changes: only a map of that same team.
+-- Leaving the team (nil) or switching to the other one drops it; the new team's map comes with its next push.
+function HeatMapView.forTeam(payload: Payload?, team: unknown): Payload?
+	if payload and payload.team == team then
+		return payload
+	end
+	return nil
+end
+
 function HeatMapView.nextMode(mode: Mode): Mode
 	if mode == "off" then
 		return "match"

@@ -353,4 +353,41 @@ function HeatMapFeed.recipients<P>(players: { P }, teamOf: (P) -> string?, team:
 	return out
 end
 
+-- R-112: the explicit "you have no team" answer (S -> C). A request from a player with no team gets this, and so does
+-- a player whose team goes away (leaves the match, turns spectator, Bots off), so the client drops the old map.
+-- `{ team = nil }` would arrive as `{}` (indistinguishable from a malformed table), so the marker is a field of its own.
+export type NoTeamPayload = { noTeam: true }
+
+function HeatMapFeed.noTeamPayload(): NoTeamPayload
+	return { noTeam = true }
+end
+
+export type TeamChange<P> = { player: P, team: string? }
+
+-- R-112: who changed team since the last look. `last` (player -> team) is updated in place; a player not in `players`
+-- any more is forgotten (no change reported: it left). A player seen for the first time with no team is not a change
+-- (it never had a map); first time with a team is one (the attribute goes up).
+function HeatMapFeed.teamChanges<P>(
+	players: { P },
+	teamOf: (P) -> string?,
+	last: { [P]: string }
+): { TeamChange<P> }
+	local out: { TeamChange<P> } = {}
+	local seen: { [P]: boolean } = {}
+	for _, p in players do
+		seen[p] = true
+		local team = teamOf(p)
+		if team ~= last[p] then
+			table.insert(out, { player = p, team = team })
+			last[p] = team :: any
+		end
+	end
+	for p in last do
+		if not seen[p] then
+			last[p] = nil
+		end
+	end
+	return out
+end
+
 return HeatMapFeed

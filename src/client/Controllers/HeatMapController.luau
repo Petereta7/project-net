@@ -6,6 +6,9 @@
 -- * The owner menu's Tools > Heat map (HeatMapController:Cycle; T-118: no key) cycles off -> this match -> session -> off. Opening
 --   it sends a request (C -> S, empty table: the server picks the team) so a player who joined mid-match, or never got a
 --   push, sees the current map. With no team (Bots off, spectating, not joined) the panel says so.
+-- * R-112: the map is dropped (the no-team line shows) on the server's no-team answer ({ noTeam = true }) and whenever
+--   the NetHeatMapTeam attribute (server-set) moves away from the map's team; a new team's map arrives with its next
+--   push (an open panel asks for it at once).
 -- * Setting HeatMapBetweenRallies (Graphics tab, default off): a push after a point we conceded opens the panel in
 --   "match" mode while it is off; the next serve closes it. A panel the player opened is never closed by a serve.
 -- * The panel never takes the mouse or blocks input (it is not a menu): hover a cell for its breakdown while the
@@ -13,7 +16,8 @@
 -- * ScreenGui "NetHeatMap" on the right, sized by Config.UI.HeatMap at 1080p (UIScale like the settings menu).
 --
 -- Debug bridge (Studio only): ReplicatedStorage.NetDebugClient.HeatMapDebug BindableFunction (command, arg):
---   ("state") -> { mode, auto, team, received, matchTotal, sessionTotal, cells, shownCells, title, scopeLine, info }
+--   ("state") -> { mode, auto, team, teamAttr, received, cleared, matchTotal, sessionTotal, cells, shownCells, title,
+--                 scopeLine, info }
 --   ("cycle") -> presses the action once (as the key would) and returns the new mode
 --   ("hover", { row, col }) -> the info lines a hover on that cell shows (nil cell = clear)
 
@@ -37,6 +41,7 @@ local mode: HeatMapView.Mode = "off"
 local auto = false -- opened by the between-rallies setting (a serve closes it)
 local payload: HeatMapView.Payload? = nil
 local received = 0
+local cleared = 0 -- R-112: maps dropped (no-team answer or a team change)
 local warned = false
 local hovered: HeatMapView.Cell? = nil
 
@@ -272,7 +277,34 @@ local function cycle(): HeatMapView.Mode
 	return mode
 end
 
+local function teamAttr(): unknown
+	return Players.LocalPlayer:GetAttribute("NetHeatMapTeam")
+end
+
+-- R-112: drop the map (the panel shows the no-team line, or stays off).
+local function clearMap()
+	if payload then
+		cleared += 1
+	end
+	payload = nil
+	render()
+end
+
+local function onTeamChanged()
+	local team = teamAttr()
+	if HeatMapView.forTeam(payload, team) == nil then
+		clearMap()
+	end
+	if team ~= nil and payload == nil and mode ~= "off" then
+		request()
+	end
+end
+
 local function onPayload(raw: unknown)
+	if HeatMapView.isNoTeam(raw) then
+		clearMap()
+		return
+	end
 	local p = HeatMapView.sanitize(raw)
 	if p == nil then
 		if not warned then
@@ -312,6 +344,7 @@ function HeatMapController:Start()
 		camera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale)
 	end
 	Net.HeatMap().OnClientEvent:Connect(onPayload)
+	Players.LocalPlayer:GetAttributeChangedSignal("NetHeatMapTeam"):Connect(onTeamChanged)
 	Net.BallTrajectory().OnClientEvent:Connect(onTrajectory)
 	ClientSettings.Changed:Connect(function(key: string)
 		if key == "HeatMapBetweenRallies" and ClientSettings.get(key) ~= true and auto then
@@ -347,7 +380,9 @@ function HeatMapController:Start()
 				mode = mode,
 				auto = auto,
 				team = if p then p.team else nil,
+				teamAttr = teamAttr(),
 				received = received,
+				cleared = cleared,
 				matchTotal = if p then p.match.total else nil,
 				sessionTotal = if p then p.session.total else nil,
 				cells = if p and mode ~= "off"

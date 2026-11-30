@@ -273,4 +273,73 @@ return function(test)
 			expect.truthy(table.find(NetNames.Names, "HeatMap") ~= nil)
 		end
 	)
+	test(
+		"R-112 teamChanges: A -> spectate -> B is reported once each; a first look with no team and a left player are not",
+		function()
+			local teams: { [string]: string? } = { ann = "A", spec = nil }
+			local function teamOf(p: string): string?
+				return teams[p]
+			end
+			local last: { [string]: string } = {}
+			local function look(players: { string }): string
+				local out = {}
+				for _, c in HeatMapFeed.teamChanges(players, teamOf, last) do
+					table.insert(out, `{c.player}={c.team or "nil"}`)
+				end
+				return table.concat(out, ",")
+			end
+			expect.equal(look({ "ann", "spec" }), "ann=A", "first look: only a real team is a change")
+			expect.equal(look({ "ann", "spec" }), "", "nothing changed")
+			teams.ann = nil -- ann turns spectator
+			expect.equal(look({ "ann", "spec" }), "ann=nil", "team gone")
+			expect.equal(last.ann, nil)
+			expect.equal(look({ "ann", "spec" }), "", "reported once")
+			teams.ann = "B"
+			expect.equal(look({ "ann", "spec" }), "ann=B", "joins B")
+			teams.ann = "A"
+			expect.equal(look({ "ann", "spec" }), "ann=A", "switches A")
+			expect.equal(look({ "spec" }), "", "a player who left is not a change")
+			expect.equal(last.ann, nil, "and is forgotten")
+			expect.equal(look({ "ann" }), "ann=A", "rejoining with a team is seen again")
+		end
+	)
+
+	test(
+		"R-112 no-team answer: a marker of its own (not {}), and the service sends it on a no-team request and on a team loss",
+		function()
+			local p = HeatMapFeed.noTeamPayload() :: any
+			expect.equal(p.noTeam, true)
+			expect.equal(p.team, nil)
+			local src = fs.readFile("src/server/Services/HeatMapService.luau")
+			local code = string.gsub(src, "%-%-[^\n]*", "")
+			local onRequest = string.match(code, "local function onRequest%(.-\nend") :: string
+			expect.truthy(onRequest, "onRequest found")
+			expect.truthy(
+				string.find(
+					onRequest,
+					"else%s+Net%.HeatMap%(%):FireClient%(player, HeatMapFeed%.noTeamPayload%(%)%)"
+				),
+				"a request with no team is answered with the no-team marker"
+			)
+			local poll = string.match(code, "local function pollTeams%(.-\nend") :: string
+			expect.truthy(poll, "pollTeams found")
+			expect.truthy(
+				string.find(poll, "HeatMapFeed.teamChanges(Players:GetPlayers(), teamOf, lastTeam)", 1, true)
+			)
+			expect.truthy(
+				string.find(poll, 'SetAttribute("NetHeatMapTeam", change.team)', 1, true),
+				"attribute published"
+			)
+			expect.truthy(
+				string.find(
+					poll,
+					"if change.team == nil then%s+Net%.HeatMap%(%):FireClient%(change%.player, HeatMapFeed%.noTeamPayload%(%)%)"
+				),
+				"team loss is told"
+			)
+			expect.truthy(string.find(code, "RunService.Heartbeat:Connect(pollTeams)", 1, true), "polled")
+			expect.truthy(string.find(code, "lastTeam[player] = nil", 1, true), "forgotten on leave")
+			expect.equal(string.find(code, "FireAllClients", 1, true), nil)
+		end
+	)
 end

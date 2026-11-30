@@ -12,10 +12,16 @@
 --           one. The team comes from BotService:TeamOfPlayer (the server's table), so a spoofed `team` field can't
 --           read the other team's map, and a spectator / a player outside the match gets nothing. Requests closer
 --           than Config.Net.HeatMapRequestInterval are dropped.
+--   S -> C  R-112: HeatMapFeed.noTeamPayload() ({ noTeam = true }) answers a request from a player with no team, and
+--           is sent once when a player's team goes away (checked every Config.Net.HeatMapTeamPoll), so the client
+--           drops the old team's map instead of showing it forever.
+-- Player attribute NetHeatMapTeam ("A" | "B" | nil): the team this service last saw for the player (same poll). The
+-- client clears its map when it changes away from the map's team (a team B map only arrives with B's next push).
 -- Bots are never recipients (they are not Players). The client view is lane A's half (T-099 part 2 client).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local BotService = require(script.Parent.BotService)
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -28,6 +34,8 @@ local HeatMapService = {}
 
 local book = HeatMapFeed.newBook(Config.Net.HeatMapCell)
 local lastRequest: { [Player]: number } = {}
+local lastTeam: { [Player]: string } = {}
+local nextPoll = 0
 
 local function teamOf(player: Player): string?
 	return BotService:TeamOfPlayer(player)
@@ -55,6 +63,23 @@ local function onRequest(player: Player, _payload: unknown)
 	local team = teamOf(player)
 	if team then
 		Net.HeatMap():FireClient(player, HeatMapFeed.payload(book, team))
+	else
+		Net.HeatMap():FireClient(player, HeatMapFeed.noTeamPayload())
+	end
+end
+
+-- R-112: publish each player's team and tell a player whose team went away.
+local function pollTeams()
+	local real = GameClock.realNow()
+	if real < nextPoll then
+		return
+	end
+	nextPoll = real + Config.Net.HeatMapTeamPoll
+	for _, change in HeatMapFeed.teamChanges(Players:GetPlayers(), teamOf, lastTeam) do
+		change.player:SetAttribute("NetHeatMapTeam", change.team)
+		if change.team == nil then
+			Net.HeatMap():FireClient(change.player, HeatMapFeed.noTeamPayload())
+		end
 	end
 end
 
@@ -72,8 +97,10 @@ function HeatMapService:Start()
 		end
 	end)
 	Net.HeatMap().OnServerEvent:Connect(onRequest)
+	RunService.Heartbeat:Connect(pollTeams)
 	Players.PlayerRemoving:Connect(function(player: Player)
 		lastRequest[player] = nil
+		lastTeam[player] = nil
 	end)
 end
 
