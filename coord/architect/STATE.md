@@ -1,15 +1,26 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** ac5b622 (check-in 8:17 PM PST Nov 29; live check-ins don't always update this line, so check the newest note too)
+- **Last reviewed commit:** 0db003c (scheduled run 9:50 PM PST Nov 29; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-120
-- **Next review ID:** R-115
+- **Next review ID:** R-116
 - **Next answer ID:** A-099
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 9:50 PM PST Nov 29 scheduled run (ran alongside the 9:10–9:36 live check-ins, which took T-118 B / C, R-111, R-112 and R-114). The sandbox's local
+  `main` was a stale shallow ref again (bbc7828): `git fetch --unshallow` + `merge --ff-only`, no force-push. I picked up what the live runs
+  had left: **R-108 CLOSED** (C's 19a93a6 had no STATUS entry; `BlockCover` 5 / 5 here; my 60 × set sweep on 896bcdc gives window 1 =
+  2ad6a315, window 0 = da629f7d = the pre-R-108 tree bit for bit; block-sent reachable misses 204 → 0, stuff-blocked 5.9 → 0 %, side-out
+  74.1 → 79.6). Note the sweep shape: seeds 1–60 here, and B's 32f2b2e4 used `--seed0 8500`. Always say the shape with a hash. HUMAN.md has an
+  FYI that stuffs vs bots are now almost never points. Spot-check **ActionController** (A–L) → **R-115 minor** (lane A, after the deferred
+  T-118 Studio session): InputController's synthetic releases (SetMenuOpen exclusive / menu, releaseAll on focus loss / lock) fire
+  SpikeRelease / ReceiveRelease / SetRelease like real key-ups, and armed buffers survive a switch to Spectator. Fix = a `"forced"` tag +
+  `InputLogic.cancelCharges` + `ActionController:DropAll`. T-118 part A checked (A–L): no other R; ChatInputBarConfiguration.IsFocused checked on
+  create.roblox.com (boolean, read-only, a child of TextChatService). Lune 0.11.1 → ~/bin; sim_sweep needs `lune` on PATH. Next spot-check:
+  BodyAnimator.
 - 9:36 PM: **T-118 part C ACCEPTED IN CODE** @ b126ec4 → **T-118 done in code**; human told to publish. R-112 accepted in code. A-098 (Stillpoint pick lint exemption). Next: A R-114 (claimed 9:30), B R-109 (patch rule), C T-119.
 - 9:31 PM: human: skip T-118's Studio session for now (time crunch) — he publishes as soon as **C's part lands** (the Owner button needs NetOwnerUserId from OwnerService). Session deferred, not dropped (after R-114).
 - 9:30 PM: **T-118 part B ACCEPTED IN CODE** @ 6ee2e7e (A-097 answers Q-060). **Default sim hash is now 32f2b2e4** (A-091 item 1 + R-108 moved it from ed3b5f37). A landed R-112 heat-map fix @ 21cf451 (review next check-in). Waiting on C's part C, then A's 2-client Studio session.

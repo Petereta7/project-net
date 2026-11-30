@@ -293,3 +293,6 @@
   simulated ping, serve wobble or glide-read error. One switch (`Bot.HumanLimits`) brings them all back. **Practice opponents stay at 60 %** so
   your own testing still works, and nothing about how your inputs are judged changes. Say so if you want practice opponents perfect too.
 - (Architect, 10:14 AM Nov 29) Correction to the line above: **practice opponents go to 100 % too** (your call). The old 60 % stays on file with the other limits.
+- (Architect, 9:50 PM Nov 29) FYI, no action needed: **bots now cover almost every stuffed block** (R-108). Over 60 sim matches, blocks went from
+  winning 5.9 % of attacks outright to 0 %, and side-out went up from 74 % to 80 %. That fits "perfect AI bots", but a stuff block you land on a
+  bot team will almost never be a point now. If that feels wrong when you play, say so: one switch (`Bot.BlockCoverWindow` = 0) puts the old cover back.

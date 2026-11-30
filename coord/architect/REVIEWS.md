@@ -2,6 +2,33 @@
 
 > Owner: **Architect**. Coder: fix OPEN items (blocker → major → minor) and report `R-### FIXED @ <sha>` in `coord/coder/STATUS.md`.
 
+### R-115 — minor (spot-check ActionController + T-118 part A, scheduled run 9:15 PM PST Nov 29; class D exit paths / C feedback) — a forced release fires the touch: a player switched to Spectator mid-charge (or opening a menu / tabbing out mid-charge) still spikes / receives / sets
+- **Where:** `src/client/Controllers/InputController.luau:388` (SetMenuOpen's exclusive-owner release loop), `:403` (MENU_BLOCKED release on
+  menu open), `:189–193` + `:530` (`releaseAll` on WindowFocusReleased / lock); all go through `setHeld(..., false)` → `Changed:Fire(action, false)`,
+  the same signal as a real key-up. `src/shared/InputLogic.luau:317–339` then returns `SpikeRelease` / `ReceiveRelease` / `SetRelease`, and
+  ActionController fires the request at once or **arms** the buffer (Spike / Receive / Set BufferTime). Nothing clears `armedReceive` /
+  `armedSpike` / `armedServe` / `st.armedSet` on a role change: only CharacterAdded (ActionController.luau:1222) and the hitter's unfreeze do.
+- **Failure (T-118 makes it reachable from someone else's click):** the owner sets a friend to Spectator while the friend is in the air charging
+  LMB → `SpectatorController.apply` → `SetMenuOpen(true, "Spectator")` → synthetic LMB-up → `SpikeRelease` → the spike fires (ball in the
+  sphere) or arms for BufferTime and fires when the ball arrives. Part B's TouchService rejects it `spectator`, so the friend sees a predicted
+  ghost ball snap back. Same path: a receive armed 0.4 s before the switch fires into the next ball. The owner opening the Owner menu
+  mid-charge (MENU_BLOCKED) or anyone alt-tabbing mid-charge also turns the charge into a touch the player never released.
+- **Fix (lane A, after T-118's Studio session):**
+  1. InputController marks synthetic releases: `Changed:Fire(action, false, "forced")` from SetMenuOpen, `releaseAll` and the lock path
+     (real key-ups keep firing with no third arg; update the Signal type). The T-067 deferred release at the unfreeze stays a **real** release
+     (it was a real key-up during the freeze).
+  2. Pure `InputLogic.cancelCharges(s)` (no effects returned; clears spike / receive / set charging, `lmbHeldFromGround`, `armedSet`).
+     ActionController on a `"forced"` release calls it instead of `onInput`.
+  3. `ActionController:DropAll()` = the CharacterAdded reset block (InputLogic.reset, every armed buffer nil, `disarmed` nil, `blockLatched`
+     false); SpectatorController.apply calls it on entering Spectator.
+  4. **Rows (table, InputLogic + a wiring lint):** {spike charging in air, receive charging in stance, set charging, receive armed, set armed}
+     × {forced release (menu, Spectator, focus loss, lock), real release, deferred-at-unfreeze release} → forced = no request and no arm; real
+     and deferred = today's effects. Frame offsets: the forced release 1–3 frames before / at / after the ball enters the box (30 / 60 / 144 fps):
+     never a request. Mutation: drop the `"forced"` check → the forced rows fail.
+- **Studio (fold into the next lane A session, input lock ON):** Bots6, InputInject holds LMB in the air with the practice set coming, the
+  harness sets the character Spectator by OwnerCommand: 0 TouchRequests from it, 0 `spectator` rejects in the server log, no prediction drawn.
+- **Status:** OPEN.
+
 ### R-114 — minor (engine run 46357628695, 9:17 PM PST Nov 29; class E live-only) — one live bot Receive rejected `stale` fails parity
 - **Evidence:** `probe,parity,leanblock` seed 1 @ 974a415 (R-111 fix). All 6 tasks reported. Parity post-check: 4 / 4 parts ok, 18 live vs 180
   sim rallies, **every metric within |z| ≤ 0.80** (touches 6.22 vs 6.21, sideOut 0.667 vs 0.761, blockPerAttack 0.133 vs 0.134; the earlier
@@ -80,7 +107,23 @@
   court ~0.25 s later, at z ∈ {−6, 0, 6} → a covering bot plays it (or the audit says unreachable with a reason). Mutation: the busy filter
   back → the row fails. Phase standard (`--phases 4 --against`): the cover-miss share back to ≤ 15 % of blocked attacks.
 - **Who:** **Coder C, by exception** (A-095): `BotBrain.assign`'s candidate filter + `descendingAt` + the matching MatchSim cover path only.
-- **Status:** OPEN.
+- **Review (scheduled run 9:15–9:50 PM PST Nov 29) of 19a93a6 (C, pushed ~8:30 PM with no STATUS entry):** C fixed it another way: when
+  `diveTask` finds nothing on a ball off the block, `BotBrain.windowDive` searches the whole low window (1/240 s samples, our side,
+  net-playable, the dive box's height band) for the shortest lunge that meets the ball, behind `Bot.BlockCoverWindow` (TUNE, default 1).
+  The math is right: the lunge time inverts `DiveMath` (x = D·(1 − (1 − s)²) ⇒ s = 1 − √(1 − x / D)), and the full-lunge branch puts the box
+  centre on the ball. `BlockCover.spec` 5 / 5 pass here (30 / 60 / 144 fps rows, the stub mutation, and the switch-0 row).
+  **Phase standard (my run, the missing report):** `sim_sweep --matches 60 --length set` (seeds 1–60) on 896bcdc, with the window at 1 and at 0
+  (`--params`). Window 0 = **da629f7d**, the same as the pre-R-108 tree e2dc7dd, so "0 = the old behaviour" holds. Window 1 = **2ad6a315**.
+  Misses sent by a block: reachable **204 → 0**, unreachable 12 → 1. Stuff-blocked **5.9 → 0.0 %** of attacks. Side-out 74.1 → 79.6 %,
+  touches / rally 5.19 → 5.53, not_assigned 263 → 78, committed_elsewhere 499 → 561 (all after spikes: R-110's item). That's well past the
+  ≤ 15 % target. The 9:17 PM engine parity run (974a415, which includes R-108) matched the sim on blocks (0.133 vs 0.134), and its only reject
+  was R-114's stale Receive, so the game accepts these dives too.
+  **Nit (no task; do it the next time C is in BotBrain):** the lunge inverse is now written out twice (`windowDive` and BotBrain.luau:2651).
+  Move it into `DiveMath.timeForDistance(x)` and add a round-trip row.
+  **Design note → HUMAN.md (FYI):** perfect bots now cover almost every stuffed block, so a stuff block against bots, the human's included,
+  is almost never a point. That's what "perfect AI bots" means, but he may feel it. `Bot.BlockCoverWindow 0` turns it off.
+- **Status:** **CLOSED 9:50 PM PST Nov 29** (Architect-verified with the numbers above). C: add one STATUS line `R-108 — FIXED @ 19a93a6`
+  pointing here. No new sweep needed.
 
 ### R-109 — major (from C's R-106 step 1, 6:38 PM PST Nov 29) — the defence reads a running hitter as standing 62 % of the time
 - **Evidence:** with the random grid, running attacks are 46 % (was 25 %), and the reader's running branch calls **111 / 179 = 62 %** of them
