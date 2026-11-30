@@ -866,6 +866,12 @@ local function applyEffects(fx: { string })
 			releaseSet() -- T-096 part 2
 		elseif e == "SetCancel" then
 			print("[NET] Set cancelled: the dive's hit window closed")
+		elseif e == "DropArmed" then
+			-- R-115: a forced release (menu / Spectator / focus loss / lock / rebind): no armed touch survives it
+			armedReceive = nil
+			armedSpike = nil
+			armedServe = nil
+			disarmed = nil
 		elseif e == "DiveResume" then
 			print(
 				string.format(
@@ -1178,14 +1184,15 @@ function ActionController:Start()
 		stamina = payload.stamina
 	end)
 
-	InputController.Changed:Connect(function(action, isDown)
+	InputController.Changed:Connect(function(action, isDown, tag)
 		if action == "Technique1" then
 			if isDown then
 				requestTechnique(1)
 			end
 			return
 		end
-		applyEffects(InputLogic.onInput(st, action, isDown, env())) -- T-072: decisions in InputLogic
+		-- T-072: decisions in InputLogic; R-115: a "forced" release cancels the charges instead of touching
+		applyEffects(InputLogic.onEvent(st, action, isDown, tag, env()))
 	end)
 	-- T-067: the hitter's spike is used up by their Stillpoint (picked, or lost at the timeout): forget the running
 	-- charge / buffers at the unfreeze, before InputController delivers the LMB release held back during the freeze.
@@ -1220,15 +1227,21 @@ function ActionController:Start()
 	RunService:BindToRenderStep("NetActionBuffers", BallRenderer.RenderPriority + 1, stepBuffers)
 
 	player.CharacterAdded:Connect(function()
-		InputLogic.reset(st)
-		armedReceive = nil
-		armedSpike = nil
-		armedServe = nil
-		disarmed = nil
-		blockLatched = false
-		blockLean = { side = 0 }
-		diveAt = nil
+		ActionController:DropAll()
 	end)
+end
+
+-- R-115: everything back to idle with no touch sent (every charge, every armed buffer, the block latch): a new
+-- character, and SpectatorController on entering the Spectator role.
+function ActionController:DropAll()
+	InputLogic.reset(st)
+	armedReceive = nil
+	armedSpike = nil
+	armedServe = nil
+	disarmed = nil
+	blockLatched = false
+	blockLean = { side = 0 }
+	diveAt = nil
 end
 
 return ActionController

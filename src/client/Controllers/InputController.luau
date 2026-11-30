@@ -30,6 +30,12 @@
 -- T-067 Stillpoint freeze (GameClock.isFrozen): every press except Menu / FreeMouse / ShiftLock is dropped;
 -- a release of something held from before the freeze is kept back and delivered at the unfreeze (GameClock.Changed).
 --
+-- R-115 forced releases: a release InputController makes itself (SetMenuOpen's exclusive-owner / MENU_BLOCKED release,
+-- releaseAll on a window focus loss or the input lock, SetBindings) fires Changed with a third argument "forced"; a
+-- real key-up fires none. ActionController then cancels the charges instead of swinging / receiving / setting
+-- (InputLogic.onEvent). A release held back by a freeze keeps its kind: a real key-up during the freeze is delivered
+-- as a real release at the unfreeze (T-067), a forced one as forced.
+--
 -- Debug bridge (Studio only, A-012): ReplicatedStorage.NetDebugClient.InputInject is a client-local BindableEvent
 -- (action: string, isDown: boolean) that presses / releases an action as if from a real input, so MCP playtests
 -- don't depend on OS window focus. Usage from execute_luau (Client):
@@ -68,6 +74,8 @@ local ChatFocus = require(script.Parent.Parent.ChatFocus)
 local ClientSettings = require(script.Parent.Parent.ClientSettings)
 
 type Action = Actions.Action
+-- R-115: the kind of a release InputController made itself (Changed's third argument).
+export type ReleaseTag = "forced"
 
 -- Binding recorded for debug-injected presses (no real input uses it).
 local DEBUG_BINDING: Actions.Binding = Enum.UserInputType.None
@@ -99,7 +107,8 @@ local LOCK_HINT =
 
 local InputController = {}
 
-InputController.Changed = Signal.new() :: Signal.Signal<Action, boolean>
+-- R-115: the third argument is "forced" for a synthetic release (see the header), nil for real input.
+InputController.Changed = Signal.new() :: Signal.Signal<Action, boolean, ReleaseTag?>
 -- T-107: fires (locked) on every lock change.
 InputController.LockChanged = Signal.new() :: Signal.Signal<boolean>
 
@@ -110,6 +119,8 @@ local held: { [Action]: { [Actions.Binding]: true } } = {}
 -- T-067: actions that still work during a Stillpoint freeze (UI only); every other press is dropped while frozen.
 local FREEZE_ALLOWED: { [string]: boolean } = { Menu = true, FreeMouse = true, ShiftLock = true }
 local deferredRelease: { Action } = {}
+-- R-115: the deferred releases that were forced (delivered forced at the unfreeze).
+local deferredForced: { [Action]: true } = {}
 -- T-109 part 2: the strafe keys as lean sides, and the inputs holding each side (a KeyCode, or DEBUG_BINDING = injected).
 local SIDE_KEYS: { [Enum.KeyCode]: "A" | "D" } = {
 	[Enum.KeyCode.A] = "A",
@@ -137,7 +148,8 @@ local function inputOf(input: InputObject): (Actions.Binding?, { Action }?)
 	return input.UserInputType, byInputType[input.UserInputType]
 end
 
-local function setHeld(action: Action, binding: Actions.Binding, down: boolean)
+-- R-115: `forced` = a release InputController makes itself (not a real key-up); Changed carries "forced".
+local function setHeld(action: Action, binding: Actions.Binding, down: boolean, forced: boolean?)
 	if down and menuOpen and table.find(MENU_BLOCKED, action) then
 		return
 	end
@@ -166,8 +178,13 @@ local function setHeld(action: Action, binding: Actions.Binding, down: boolean)
 				-- T-067: delivered at the unfreeze (no lost release, no touch while frozen)
 				table.insert(deferredRelease, action)
 			end
+			if forced then
+				deferredForced[action] = true -- R-115
+			else
+				deferredForced[action] = nil
+			end
 		else
-			InputController.Changed:Fire(action, isDown)
+			InputController.Changed:Fire(action, isDown, if forced and not isDown then "forced" else nil)
 		end
 	end
 end
@@ -176,11 +193,13 @@ end
 -- is still up).
 local function flushDeferred()
 	local actions = deferredRelease
+	local forced = deferredForced
 	deferredRelease = {}
+	deferredForced = {}
 	for _, action: Action in actions :: { Action } do
 		local set = held[action]
 		if set and next(set) == nil then
-			InputController.Changed:Fire(action, false)
+			InputController.Changed:Fire(action, false, if forced[action] then "forced" else nil) -- R-115
 		end
 	end
 end
@@ -190,7 +209,7 @@ local function releaseAll(realOnly: boolean?)
 	for action, set in held do
 		for binding in set do
 			if binding ~= MENU_BINDING and not (realOnly and (binding :: any) == DEBUG_BINDING) then
-				setHeld(action :: Action, binding, false)
+				setHeld(action :: Action, binding, false, true) -- R-115: forced
 			end
 		end
 	end
@@ -385,7 +404,7 @@ function InputController:SetMenuOpen(open: boolean, owner: string?)
 			if not keep[action] then
 				for binding in set do
 					if binding ~= MENU_BINDING then
-						setHeld(action :: Action, binding, false)
+						setHeld(action :: Action, binding, false, true) -- R-115: forced
 					end
 				end
 			end
@@ -400,7 +419,7 @@ function InputController:SetMenuOpen(open: boolean, owner: string?)
 		for action, set in held do
 			if table.find(MENU_BLOCKED, action) then
 				for binding in set do
-					setHeld(action :: Action, binding, false)
+					setHeld(action :: Action, binding, false, true) -- R-115: forced
 				end
 			end
 		end
@@ -422,7 +441,7 @@ function InputController:SetBindings(bindings: SettingsSchema.Bindings)
 	for action, set in held do
 		for binding in set do
 			if binding ~= MENU_BINDING and (binding :: any) ~= DEBUG_BINDING then
-				setHeld(action :: Action, binding, false)
+				setHeld(action :: Action, binding, false, true) -- R-115: forced
 			end
 		end
 	end

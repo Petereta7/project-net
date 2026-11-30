@@ -353,6 +353,36 @@ function InputLogic.onInput(s: State, action: string, isDown: boolean, env: Env)
 	return {}
 end
 
+-- R-115: a forced release (InputController made it: a menu / the Spectator role opened, the window lost focus, the
+-- input lock, a rebind) is not the player letting go. Every touch charge is dropped without a touch: no spike / receive /
+-- set request and nothing armed; the armed set goes too (ActionController drops its other armed buffers on "DropArmed").
+function InputLogic.cancelCharges(s: State)
+	s.spikeCharging = false
+	s.spikeFeint = false
+	s.spikeTakeoffAt = nil
+	s.spikeBeenAirborne = true
+	s.receiveCharging = false
+	s.setCharging = false
+	s.armedSet = nil
+	s.lmbHeldFromGround = false
+	s.lmbConsumed = false
+end
+
+-- R-115: one InputController.Changed event. `tag` "forced" on a release -> cancelCharges (the held RMB's block / toss
+-- intent is dropped with it, as a real RMB release would) and "DropArmed"; anything else -> onInput. Never a
+-- "*Release" effect for a forced release.
+function InputLogic.onEvent(s: State, action: string, isDown: boolean, tag: string?, env: Env): { string }
+	if tag == "forced" and not isDown then
+		InputLogic.cancelCharges(s)
+		if action == "BumpStance" then
+			s.blockHeld = false
+			s.tossRmbHeld = false
+		end
+		return { "DropArmed" }
+	end
+	return InputLogic.onInput(s, action, isDown, env)
+end
+
 -- T-052: CharacterController released our charged jump at os.clock `at` (the take-off frame).
 function InputLogic.onTakeoff(s: State, at: number, env: Env): { string }
 	s.jumpReleasedAt, s.jumpBeenAirborne = at, false -- R-029

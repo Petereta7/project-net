@@ -19,6 +19,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local OwnerMenuModel = require(ReplicatedStorage.Shared.OwnerMenuModel)
+local ActionController = require(script.Parent.ActionController)
 local InputController = require(script.Parent.InputController)
 
 local OWNER = "Spectator"
@@ -68,7 +69,10 @@ local function apply()
 		return
 	end
 	active = now
-	InputController:SetMenuOpen(now, OWNER)
+	InputController:SetMenuOpen(now, OWNER) -- R-115: its releases are "forced" (no touch)
+	if now then
+		ActionController:DropAll() -- R-115: no charge or armed touch survives into Spectator
+	end
 	InputController:BlockControls(OWNER, now)
 	setBanner(now)
 	print(string.format("[NET] Role %s (T-118)", if now then "Spectator" else "Player"))
