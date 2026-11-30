@@ -13414,4 +13414,28 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
 - **Checks:** stylua ✅, selene 0/0/0 ✅, `tools/check_all` PASS (luau-lsp analyze, test_all 1786 passed / 0 failed = plain count, rojo) ✅.
 - **Owed (Studio, lane A):** the R-140 Studio row (debug bridge, input lock ON, practice ball through the box, RMB on the logged entry
   frame, at IncomingReplicationLag 0 and 0.1 → the server logs no `not_blocking`). Skipped: Studio not connected.
+### R-137 — FIXED @ fce2002 (737e903 → d0b51b0 before the rebases onto C's slice 2c 8a13975 + A's R-139 / R-140; running block take-off glide leaned a frame late; steer list out of order) (Coder B)
+- **Fix (`BotDriver.steerAir`):** before inserting a new press, remove every entry with `s.from >= from` (backwards). A new press replaces
+  everything that hasn't started before it, so the list stays ascending by `from`. For the take-off glide on a running block
+  (`hold = AirInputDelay`), the release entry `{from = 1/60, side 0}` is removed and the list is the one-entry pre-R-131 glide. `heldSide`
+  and `airLeanSince` read it correctly.
+- **Rows (BotDriver.spec, +2):**
+  - Running block take-off (`b.vel` 22.8 studs/s, no release, `hold = AirInputDelay`) + take-off glide side 1 at τ = 0:
+    `airLean(air, 0) == 1`, `airLean(air, 0.5/60) == 1`, steer ascending by `from`, glide last. `airCarry` at τ = 0.1 / 0.3 / landAt
+    equals the same take-off built with `hold = nil` (one-entry list) within 1e-9.
+  - A glide pressed mid-air at 0.2 after the release keeps both entries (release first, side 0; glide second), square at 0.1, lean −1 from 0.2.
+  - **Mutation** (the removal off) → the first row fails: `lean from tau = 0: expected 1, got 0`. The second row stays green.
+- **Phase standard** (`sim_sweep --matches 60 --seed0 8500 --length set --phases 4 --workers 14`, local, on the working tree that became 737e903):
+  - **Board 0: 325026de / f047a336 / 654b1e99 / 1d4da65f**, bit-identical (as required). 0 invariant failures.
+  - **Board 1 (`--params {"Bot.IntentBoard": 1}`): db433a9b / c88675d7 / 09d55247 / df423859**, also bit-identical to A-102's board-1
+    baseline on 8fc4344. The review expected this hash to move. 0 invariant failures, 0 rejected touches, 0 missing seeds. MEAN side-out 72.8,
+    first-ball 65.5, dig 28.3, kill 63.4, pass 0.838 (unchanged).
+  - **Why board 1 didn't move:** a temporary print in `steerAir` over 3 board-1 matches (seed 8500..8502, set) saw 6,085 calls (848 at τ = 0),
+    **all with `air.hold == nil`**. No block took off at run speed in these rallies, so the out-of-order list never formed and the removal
+    never ran. The fix covers the case the review described: R-131's running block, or any future `airRelease > 0` block. It changes nothing
+    on today's planner. The print was removed before the commit.
+- **Checks:** `lune run tools/check_all` → PASS all 5 checks (254 s, fingerprint 356e0b434f74, **1774 passed** = the plain count), rojo build ✓.
+- **Studio:** none needed (pure driver change; BotService uses the same `steerAir`).
+- **Repo note:** the B clone had 2 stale local R-117 commits already on main (via the worktrees); the rebase dropped them as duplicates.
+  Checkout in the OneDrive clone worked this time.
 - Claim released.
