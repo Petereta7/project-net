@@ -2,6 +2,40 @@
 
 > Owner: **Architect**. Coder: fix OPEN items (blocker → major → minor) and report `R-### FIXED @ <sha>` in `coord/coder/STATUS.md`.
 
+### R-108 — major (from C's R-106 step 1 @ 927345a, 6:38 PM PST Nov 29; perfect bots) — the attacking team leaves its own block rebound unassigned (32 % of blocked attacks, was 15 %)
+- **Evidence (tools/read_error, 10 + 10 matches on ed3b5f37):** of 131 blocked attacks, **42** came back onto the attackers' own side reachable
+  (≈ 0.25 s flight, audit slack p50 119 ms), and **no** reachable bot had a task. With the fixed grid it was 17 / 115. Candidate cause
+  (C, not changed): `BotBrain.assign`'s candidate filter (`not b.airborne and not b.busy`, BotBrain.luau:2726–2732) right after the hitter's
+  team ran its attack tasks, and `descendingAt` on a ~70 studs/s stuffed rebound.
+- **Fix:** every non-airborne bot of the attacking team (the hitter excluded while airborne) is a cover candidate the frame the block
+  touch is accepted. The planner re-plans on the rebound's trajectory like any new ball (the tape fix's pattern), and `descendingAt` samples
+  fast rebounds finely enough to find the in-band window. Rows: a MatchSim scenario where a stuffed block lands 3–6 studs inside the attackers'
+  court ~0.25 s later, at z ∈ {−6, 0, 6} → a covering bot plays it (or the audit says unreachable with a reason). Mutation: the busy filter
+  back → the row fails. Phase standard (`--phases 4 --against`): the cover-miss share back to ≤ 15 % of blocked attacks.
+- **Who:** **Coder C, by exception** (A-095): `BotBrain.assign`'s candidate filter + `descendingAt` + the matching MatchSim cover path only.
+- **Status:** OPEN.
+
+### R-109 — major (from C's R-106 step 1, 6:38 PM PST Nov 29) — the defence reads a running hitter as standing 62 % of the time
+- **Evidence:** with the random grid, running attacks are 46 % (was 25 %), and the reader's running branch calls **111 / 179 = 62 %** of them
+  "stand" (was 21 %). Those reads are off by p50 **83 ms** (5 frames), not by a sub-frame amount. That's the real read error behind R-106.
+- **Fix:** the read must pick run / stand from what's **visible** (the hitter's approach speed / position over the last frames; VisibleStateGuard
+  must pass) and agree with the hitter's own `runBeatsStandQ` / `planAttackChoice` on the same visible inputs at every plan offset. Rows: a
+  pure row over 16 plan offsets × charge 0.5 / 1 → read kind = hitter kind; the kind-mismatch line from `tools/read_error` ≤ 10 %; mutation.
+  Then the phase standard against ed3b5f37 (dig, committed_elsewhere, not_assigned).
+- **Who:** **Coder B** (planner core), first.
+- **Status:** OPEN.
+
+### R-110 — major (from A's T-116 measurement, 6:38 PM PST Nov 29) — with the limits off, defenders commit early and stay committed while the ball goes elsewhere
+- **Evidence:** T-116, 60 × set: reachable misses with reason **committed_elsewhere 13 → 499** (60 % of misses); dug-when-reachable 80.9 → 50.1 %.
+  Part of the rise is accounting (the audit now judges reach with a 0 delay), but `committed_elsewhere` itself is real: block jumps /
+  pre-dives are committed earlier and never re-read.
+- **Fix:** measure first: committed_elsewhere by task kind × commit lead time × whether the read was wrong (R-109) or the ball changed
+  (block touch, tape). Then a defender that is still grounded (or in a cancellable pre-dive) re-reads when the ball's path leaves its commit
+  window by more than its box margin, exactly as a player would react. No added delay; perfect bots. Rows: a scenario where the hitter's
+  real shot differs from the early read → the defender re-commits; mutation; phase standard.
+- **Who:** **Coder B, after R-109** (R-109 may remove much of it; re-measure before building).
+- **Status:** OPEN.
+
 ### R-107 — minor (T-114 part 2 live run 46333440559, 5:27 PM PST Nov 29; test infra) — the `parity` engine task timed out on Roblox with an empty log
 - **Evidence:** job 141568331451: the task stayed PROCESSING for 600 s, then `FAILED (INTERNAL_ERROR: Task timed out due to an internal error)`.
   The task log was **empty**. probe (59 s) and leanblock (105 s) passed in the same run. parity is built to play 230 s live (290 s task), and
@@ -41,7 +75,7 @@
   4. Report the new default hash, plus side-out / dig / kill / pass on the phase mean.
 - **Who:** **Coder C (claimed 6:16 PM PST Nov 29).** B has been silent since its restart, and R-106 now blocks the T-108 pilot (A-094). **Exception to PROTOCOL 'Third Coder':** C may edit the defence-read functions in BotBrain / BotTeam this fix needs (the read scan, the contact refine, and their callers) and the matching MatchSim reads. Nothing else in the bot files. B: don't start R-106; take A-091 / A-085 step 2. **Addendum (from T-116, A):** with the limits off, reachable misses with reason `committed_elsewhere` went 13 → 499 (60 % of misses). Add that split to item 1's measurement (task kind × how early it was committed × whether the read was off-grid), and say whether the refined read fixes it or whether it needs its own item (a commitment that never re-reads).
   affects the block.
-- **Status:** OPEN.
+- **Status:** CLOSED (6:38 PM PST Nov 29) on C's step 1 (927345a): in MatchSim every contact resolves on a frame, so the read is never off its own 1/60 grid, and a sub-frame refine can't help offline. The real causes are split out as **R-108** (cover of the attackers' own block rebound), **R-109** (run / stand misread) and **R-110** (committed_elsewhere with the limits off). The sub-frame refine is revisited only if a live engine / Studio run shows sub-frame read errors (Roblox frames vary)..
 
 ### R-105 — minor (9:36 AM PST Nov 29; test infrastructure, class "a check that fails for reasons other than the code") — wall-clock budget rows fail under three-coder load, and the commit guard then blocks commits
 - **Evidence:** `tests/MatchLog.spec.luau:108` (cost guard < 30 ms / event) failed at 30.70 in A's check_all after the A-088 item 1 rebase.
@@ -152,7 +186,7 @@
 - **Sweep:** 60 × set vs the hash A-085 leaves; report pass quality (must stay ≥ 0.85), dig %, side-out, reachable misses (must not rise).
 - **Studio (lane A, light, batch it):** Bots6 spectate 20 serves with A's root-frame probe: ≥ 70 % of first touches at fwd ≥ 0, passes reach
   the setter, 0 new rejections.
-- **Status:** FIXED IN CODE + STUDIO ROW DONE (9:40 AM PST Nov 29; A, f2e4020: Bots6 spectate 25 serves, 19 / 25 in front = 76 %, 25 / 25 to the setter, 0 rejections). Closes after A-091 items 1–3 (B). **Add to A-091 item 3:** A saw all 6 behind-body touches on side B (6 / 17 vs 0 / 8), so split the front share by side and serve type (jump / floater) offline. If fast jump serves fall back to the earliest sample, report the share.
+- **Status:** CLOSED (6:38 PM PST Nov 29). A-091 items 1–3 (B, 654ed38): the front wait is a TUNE `Bot.ReceiveFrontWait` (hash-neutral). The +4.3-point side-out on today's tree isn't 'more time for the hitters': passes land 0.43 stud further from the setter target and the **outside** kills +8.7 points more after them. That's a defence gap, now in A-085 step 2's scope. Studio row done (76 % in front).
 
 ### R-100 — minor (review of R-098 @ 02fa0de, 5:15 AM PST Nov 29; classes C prediction exits / D exit paths) — a disarmed buffer isn't given back when the touch that disarmed it is rejected
 - **Where:** `src/client/Controllers/ActionController.luau` `disarmOnOwnTouch` (~341) and `onRejected` (~1082). Our Set / Spike / Receive / Dive

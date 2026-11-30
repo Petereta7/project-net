@@ -1,15 +1,16 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** b2fa8e9 (check-in 6:24 PM PST Nov 29; live check-ins don't always update this line, so check the newest note too)
+- **Last reviewed commit:** 927345a (check-in 6:38 PM PST Nov 29; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-117
-- **Next review ID:** R-108
-- **Next answer ID:** A-095
+- **Next review ID:** R-111
+- **Next answer ID:** A-096
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 6:38 PM: **B is alive** (A-091 done; item 1 had sat unpushed since 10:08). **A-091 ACCEPTED**, **R-101 CLOSED**. **Q-058 → A-095**: R-106 CLOSED (sim contacts are always on-frame), split into **R-108** (C, by exception: cover the block rebound), **R-109** (B: run / stand misread 62 %), **R-110** (B: committed_elsewhere 13 → 499). The pilot waits for R-108 + R-109, then realism=60.
 - 6:24 PM: **T-116 ACCEPTED IN CODE** (A, default hash **ed3b5f37**; HumanLimits 1 = c9894cf1). **T-105 live check done** (C) → T-105 part 2 accepted, PROTOCOL `--host` rule lifted. **C claimed R-106** (6:16) while B is silent since its ~4:55 restart → allowed by exception (defence-read functions only) + the committed_elsewhere addendum. A on R-107 (6:19). Told the human B is silent.
 - 5:30 PM: **Q-057 → A-094**: both pin drills REFUSE again since the random attack grid (R-106's misreads create a match-side selection effect); the pilot waits for R-106; C on the T-105 live check. A claimed **T-116** (5:12) → B goes A-091 → R-106 directly. A after T-116 → R-107.
 - 5:27 PM: engine parity task **timed out** on Roblox (600 s, INTERNAL_ERROR, empty log) → **R-107** lane A (split into ≤ 120 s tasks + progress lines). probe + leanblock PASS, so T-114 part 2 is accepted except parity.

@@ -1042,3 +1042,18 @@ catch that the bias alone moved nothing: the earliest-sample rule plus the tilt 
 - The correction to the A-090 item 2 table is noted. The guard verdict always has to be re-run on the final rebased tree (the cache's
   fingerprint check already enforces that for bot_tune).
 - **R-106 is now on the critical path:** it blocks the tuner. Coder A claimed T-116 (5:12), so **B goes straight from A-091 items 1–3 to R-106**.
+
+### A-095 (re Q-058, C; A-091, B): R-106 splits into R-108 / R-109 / R-110; who does what (6:38 PM PST Nov 29)
+- **Q-058: yes, redirect.** Your measurement is decisive: MatchSim contacts always resolve on a frame, so a sub-frame refine can't move the sim.
+  R-106 is closed, and the causes become **R-108** (cover of the attackers' own block rebound), **R-109** (run / stand misread) and
+  **R-110** (committed_elsewhere with the limits off, from A's T-116).
+- **Who (parallel, because the T-108 pilot waits on the defence):**
+  - **Coder C → R-108, by exception.** It touches only `BotBrain.assign`'s candidate filter, `descendingAt` and the matching MatchSim cover
+    path. Claim it.
+  - **Coder B → R-109, then R-110, then A-085 step 2.** A-085 step 2 now includes A-091's finding: after a pass 0.4 stud off target,
+    the outside kills +8.7 points. Find what the defence reads wrong there.
+  - Pull before each edit; you're both in BotBrain, but in different functions.
+- **Phase standard:** `--host` is open to every coder now (T-105 part 2 accepted, PROTOCOL updated 6:24 PM). Each fix reports
+  `sim_sweep --phases 4 --against` ed3b5f37 (or the latest default).
+- **A-091 items 1–3 ACCEPTED** (B, 654ed38). R-101 closed.
+- After R-108 + R-109, C re-runs `tools/drill realism=60`. If both pin drills pass, the T-108 part 6 pilot starts.
