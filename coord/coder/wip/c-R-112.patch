@@ -1,0 +1,677 @@
+diff --git a/src/server/Services/SettingsService.luau b/src/server/Services/SettingsService.luau
+index dc790a6..76e6578 100644
+--- a/src/server/Services/SettingsService.luau
++++ b/src/server/Services/SettingsService.luau
+@@ -12,7 +12,10 @@
+ --   dropped entries change nothing; an unchanged copy is not written). Writes (SetAsync) are at most one
+ --   per player per Config.Settings.WriteInterval s: a save inside the interval is kept and written when it ends (only
+ --   the latest). Writes wait for StandardWrite budget. PlayerRemoving writes a pending change; BindToClose writes every
+---   pending change in parallel and waits at most CloseWaitTime s.
++--   pending change in parallel and waits at most CloseWaitTime s. R-112: when to write is shared/SettingsWriter (pure,
++--   table-tested): a save made while a write is in flight is written when that write ends (right away if the player
++--   has left or the server is closing, else after the interval); a failed write is retried after WriteInterval
++--   (LeftWriteRetries times once the player has left); BindToClose also waits for writes already in flight.
+ -- * DataStores unavailable (unpublished place, Studio API access off: GetDataStore or a GetAsync fails in Studio /
+ --   with a 403): logs "[NET] Settings: DataStore unavailable - session only" once and keeps the settings in memory.
+ -- APIs checked on create.roblox.com (2026-11-25): GlobalDataStore:GetAsync(key, options?) / SetAsync(key, value,
+@@ -33,18 +36,15 @@ local ServerStorage = game:GetService("ServerStorage")
+ local Config = require(ReplicatedStorage.Shared.Config)
+ local Net = require(ReplicatedStorage.Shared.Net)
+ local SettingsSchema = require(ReplicatedStorage.Shared.SettingsSchema)
++local SettingsWriter = require(ReplicatedStorage.Shared.SettingsWriter)
+ 
+ local STORE_NAME = "PlayerSettings_v1"
+ local S = Config.Settings
+ 
+ type Entry = {
+-	data: { [string]: any },
++	slot: SettingsWriter.Slot, -- slot.data = the player's settings; dirty / in-flight state is the writer's (R-112)
+ 	loaded: boolean, -- R-014: false until the join load returns; no write is scheduled before that
+ 	pending: { [string]: any }?, -- clean edits received while loading (win per key over the loaded copy)
+-	dirty: boolean,
+-	lastWrite: number,
+-	scheduled: boolean,
+-	writing: boolean,
+ 	windowStart: number,
+ 	windowCount: number,
+ }
+@@ -84,45 +84,41 @@ local function waitForBudget(requestType: Enum.DataStoreRequestType, deadline: n
+ 	return true
+ end
+ 
+--- Writes entry.data now (yields). Callers make sure only one write per player runs at a time.
+-local function write(userId: number, entry: Entry)
++-- The writer's store write (yields): a copy of the data, after waiting for StandardWrite budget. Session-only mode
++-- counts as written (the settings stay in memory).
++local function save(userId: number, data: { [string]: any }): (boolean, string?)
+ 	local ds = store
+ 	if not available or not ds then
+-		entry.dirty = false
+-		return
++		return true
+ 	end
+-	entry.writing = true
+-	entry.dirty = false
+-	entry.lastWrite = os.clock()
+-	local data = table.clone(entry.data)
+-	if waitForBudget(Enum.DataStoreRequestType.StandardWrite, os.clock() + S.CloseWaitTime) then
+-		local ok, err = pcall(function()
+-			ds:SetAsync(key(userId), data, { userId })
+-		end)
+-		if not ok then
+-			entry.dirty = true -- try again on the next save / leave
+-			warn(`[NET] Settings: save failed for {userId}: {err}`)
+-		end
+-	else
+-		entry.dirty = true
+-	end
+-	entry.writing = false
+-end
+-
+-local function scheduleWrite(player: Player, entry: Entry)
+-	if entry.scheduled or entry.writing then
+-		return
++	if not waitForBudget(Enum.DataStoreRequestType.StandardWrite, os.clock() + S.CloseWaitTime) then
++		return false, "no StandardWrite budget"
+ 	end
+-	local wait = math.max(0, entry.lastWrite + S.WriteInterval - os.clock())
+-	entry.scheduled = true
+-	task.delay(wait, function()
+-		entry.scheduled = false
+-		if entry.dirty and entries[player] == entry then
+-			write(player.UserId, entry)
+-		end
++	local ok, err = pcall(function()
++		ds:SetAsync(key(userId), data, { userId })
+ 	end)
++	if ok then
++		return true
++	end
++	return false, tostring(err)
+ end
+ 
++local writer = SettingsWriter.new({
++	now = os.clock,
++	delay = function(seconds: number, fn: () -> ())
++		task.delay(seconds, fn)
++	end,
++	spawn = function(fn: () -> ())
++		task.spawn(fn)
++	end,
++	save = save,
++	warn = function(message: string)
++		warn(message)
++	end,
++	interval = S.WriteInterval,
++	leftRetries = S.LeftWriteRetries,
++})
++
+ local function allowRate(entry: Entry): boolean
+ 	local t = os.clock()
+ 	if t - entry.windowStart >= 1 then
+@@ -146,13 +142,12 @@ local function onSave(player: Player, payload: unknown)
+ 		entry.pending = SettingsSchema.merge(entry.pending or {}, clean)
+ 		return
+ 	end
+-	local merged = SettingsSchema.merge(entry.data, clean)
+-	if encode(merged) == encode(entry.data) then
++	local merged = SettingsSchema.merge(entry.slot.data, clean)
++	if encode(merged) == encode(entry.slot.data) then
+ 		return -- nothing valid in it (or no change): nothing to write
+ 	end
+-	entry.data = merged
+-	entry.dirty = true
+-	scheduleWrite(player, entry)
++	entry.slot.data = merged
++	writer.changed(entry.slot)
+ end
+ 
+ local function load(userId: number): { [string]: any }
+@@ -194,13 +189,9 @@ end
+ 
+ local function onPlayerAdded(player: Player)
+ 	local entry: Entry = {
+-		data = {},
++		slot = writer.slot(player.UserId),
+ 		loaded = false,
+ 		pending = nil,
+-		dirty = false,
+-		lastWrite = -math.huge,
+-		scheduled = false,
+-		writing = false,
+ 		windowStart = 0,
+ 		windowCount = 0,
+ 	}
+@@ -215,13 +206,12 @@ local function onPlayerAdded(player: Player)
+ 			return -- left while loading: the stored copy stays as it was (pending edits are dropped, never written over it)
+ 		end
+ 		local data, changed = SettingsSchema.joinMerge(loaded, entry.pending, encode)
+-		entry.data = data
++		entry.slot.data = data
+ 		entry.pending = nil
+ 		entry.loaded = true
+-		Net.SettingsState():FireClient(player, entry.data)
++		Net.SettingsState():FireClient(player, data)
+ 		if changed then
+-			entry.dirty = true
+-			scheduleWrite(player, entry)
++			writer.changed(entry.slot)
+ 		end
+ 	end)
+ end
+@@ -229,8 +219,8 @@ end
+ local function onPlayerRemoving(player: Player)
+ 	local entry = entries[player]
+ 	entries[player] = nil
+-	if entry and entry.dirty and not entry.writing then
+-		task.spawn(write, player.UserId, entry)
++	if entry then
++		writer.leave(entry.slot) -- writes a pending change now, or when the write in flight ends (R-112)
+ 	end
+ end
+ 
+@@ -257,18 +247,11 @@ function SettingsService:Start()
+ 		if not available then
+ 			return
+ 		end
+-		local pending = 0
+-		for player, entry in entries do
+-			if entry.dirty and not entry.writing then
+-				pending += 1
+-				task.spawn(function()
+-					write(player.UserId, entry)
+-					pending -= 1
+-				end)
+-			end
+-		end
++		-- every dirty slot (left players' pending retries too) is written; writes already in flight finish and then
++		-- write the latest copy if it changed meanwhile (R-112). Wait for all of them, at most CloseWaitTime s.
++		writer.close()
+ 		local deadline = os.clock() + S.CloseWaitTime
+-		while pending > 0 and os.clock() < deadline do
++		while writer.inFlight() > 0 and os.clock() < deadline do
+ 			task.wait()
+ 		end
+ 	end)
+@@ -282,7 +265,7 @@ function SettingsService:Start()
+ 		debug.OnInvoke = function(userId: unknown): any
+ 			for player, entry in entries do
+ 				if player.UserId == userId then
+-					return entry.data
++					return entry.slot.data
+ 				end
+ 			end
+ 			return nil
+diff --git a/src/shared/Config.luau b/src/shared/Config.luau
+index 0280b88..2442cc7 100644
+--- a/src/shared/Config.luau
++++ b/src/shared/Config.luau
+@@ -742,6 +742,7 @@ local Config = {
+ 		LoadRetries = 2, -- T-041, extra GetAsync attempts after a failure on join
+ 		RetryDelay = 1, -- T-041, s between GetAsync attempts / while waiting for DataStore budget
+ 		CloseWaitTime = 20, -- T-041, s BindToClose waits at most for the last writes
++		LeftWriteRetries = 2, -- R-112, failed writes retried (each WriteInterval s later) for a player who has left, then dropped
+ 	},
+ 
+ 	-- T-041 settings menu look (our own style). Sizes in px at 1080p (UIScale = clamp(viewport height / 1080, min, max)),
+diff --git a/src/shared/SettingsWriter.luau b/src/shared/SettingsWriter.luau
+new file mode 100644
+index 0000000..ef19fda
+--- /dev/null
++++ b/src/shared/SettingsWriter.luau
+@@ -0,0 +1,186 @@
++--!strict
++-- SettingsWriter (R-112): when each player's saved settings are written. Pure: the clock, the timer, the spawner and the
++-- (yielding) store write are injected, so tests/SettingsWriter.spec can drive a write that is still in flight.
++--
++-- Rules:
++-- * At most one write per slot at a time, and at most one per `interval` s while the player is in the game: a change
++--   inside the interval (or during a write) is written when the interval ends, only the latest copy.
++-- * End of every write: if the slot changed again meanwhile (or the write failed), it is not dropped:
++--     - the write succeeded and the player has left or the server is closing -> write again right away;
++--     - otherwise -> schedule (waits the normal interval after the last write, so a failing store gets no retry storm).
++--   A player who has left gets `leftRetries` failed-write retries, then the change is dropped with a warning.
++--   During close a failed write is not retried (the close deadline is short and the store is failing).
++-- * leave(slot): marks it left and writes a pending change now unless a write is in flight (that write's end does it).
++-- * close(): marks closing and writes every dirty slot that isn't writing, left players' pending retries included;
++--   in-flight writes finish and then write again if dirty. `inFlight()` counts running writes (left players' included) so BindToClose can wait for all of them.
++
++local SettingsWriter = {}
++
++export type Slot = {
++	userId: number,
++	data: { [string]: any },
++	dirty: boolean,
++	lastWrite: number,
++	scheduled: boolean,
++	writing: boolean,
++	left: boolean,
++	failures: number, -- failed writes since the player left
++}
++
++export type Deps = {
++	now: () -> number,
++	delay: (seconds: number, fn: () -> ()) -> (),
++	spawn: (fn: () -> ()) -> (),
++	-- writes a copy of the data (may yield); false + reason on failure (also: no request budget)
++	save: (userId: number, data: { [string]: any }) -> (boolean, string?),
++	warn: (message: string) -> (),
++	interval: number,
++	leftRetries: number,
++}
++
++export type Writer = {
++	slot: (userId: number) -> Slot,
++	changed: (slot: Slot) -> (),
++	leave: (slot: Slot) -> (),
++	close: () -> (),
++	tracked: () -> number,
++	inFlight: () -> number,
++	closing: () -> boolean,
++}
++
++function SettingsWriter.new(deps: Deps): Writer
++	local running = 0
++	local isClosing = false
++	local known: { [Slot]: true } = {} -- every slot that may still need a write (a left one is dropped once it's settled)
++
++	local function settle(slot: Slot)
++		if slot.left and not slot.dirty and not slot.writing and not slot.scheduled then
++			known[slot] = nil
++		end
++	end
++	local schedule: (slot: Slot) -> ()
++
++	local function write(slot: Slot)
++		slot.writing = true
++		running += 1
++		while true do
++			slot.dirty = false
++			slot.lastWrite = deps.now()
++			local ok, err = deps.save(slot.userId, table.clone(slot.data))
++			if not ok then
++				slot.dirty = true
++				deps.warn(`[NET] Settings: save failed for {slot.userId}: {err}`)
++				if slot.left then
++					slot.failures += 1
++				end
++				break
++			end
++			if not (slot.dirty and (slot.left or isClosing)) then
++				break
++			end
++			-- changed during the write and nobody is left to schedule it: write the latest copy now
++		end
++		running -= 1
++		slot.writing = false
++		if slot.dirty and not isClosing then
++			if slot.left and slot.failures > deps.leftRetries then
++				slot.dirty = false
++				deps.warn(
++					`[NET] Settings: gave up saving for {slot.userId} after {slot.failures} failed writes`
++				)
++			else
++				schedule(slot)
++			end
++		end
++		settle(slot)
++	end
++
++	schedule = function(slot: Slot)
++		if slot.scheduled or slot.writing then
++			return -- a scheduled write takes the latest copy; a running write re-schedules at its end
++		end
++		local wait = math.max(0, slot.lastWrite + deps.interval - deps.now())
++		slot.scheduled = true
++		deps.delay(wait, function()
++			slot.scheduled = false
++			if slot.dirty and not slot.writing and not isClosing then -- close() already wrote every dirty slot
++				write(slot)
++			else
++				settle(slot)
++			end
++		end)
++	end
++
++	local writer = {}
++
++	function writer.slot(userId: number): Slot
++		local slot: Slot = {
++			userId = userId,
++			data = {},
++			dirty = false,
++			lastWrite = -math.huge,
++			scheduled = false,
++			writing = false,
++			left = false,
++			failures = 0,
++		}
++		known[slot] = true
++		return slot
++	end
++
++	-- slot.data was replaced with a changed copy
++	function writer.changed(slot: Slot)
++		slot.dirty = true
++		if isClosing then
++			if not slot.writing then
++				deps.spawn(function()
++					write(slot)
++				end)
++			end
++			return
++		end
++		schedule(slot)
++	end
++
++	function writer.leave(slot: Slot)
++		slot.left = true
++		if slot.dirty and not slot.writing then
++			deps.spawn(function()
++				write(slot)
++			end)
++		end
++		settle(slot)
++	end
++
++	function writer.close()
++		isClosing = true
++		for slot in known do
++			if slot.dirty and not slot.writing then
++				deps.spawn(function()
++					write(slot)
++				end)
++			end
++		end
++	end
++
++	function writer.inFlight(): number
++		return running
++	end
++
++	-- slots still tracked (present players + left players with a write pending)
++	function writer.tracked(): number
++		local n = 0
++		for _ in known do
++			n += 1
++		end
++		return n
++	end
++
++	function writer.closing(): boolean
++		return isClosing
++	end
++
++	return writer :: Writer
++end
++
++return SettingsWriter
+diff --git a/tests/SettingsWriter.spec.luau b/tests/SettingsWriter.spec.luau
+new file mode 100644
+index 0000000..f249de6
+--- /dev/null
++++ b/tests/SettingsWriter.spec.luau
+@@ -0,0 +1,263 @@
++--!strict
++-- R-112: SettingsWriter — a save made while a write is in flight is never lost (stay / leave / close / failed write).
++-- A fake store: every save() yields its coroutine until the test releases it (ok or fail), so a write stays in flight
++-- for as long as a row needs. A fake clock + timer queue stand in for os.clock / task.delay.
++
++local Config = require("../src/shared/Config")
++local SettingsWriter = require("../src/shared/SettingsWriter")
++local expect = require("./expect")
++
++type Call = { userId: number, data: { [string]: any }, thread: thread, done: boolean }
++
++local function harness(): any
++	local h: any = {
++		t = 0,
++		timers = {} :: { { at: number, fn: () -> () } },
++		calls = {} :: { Call },
++		stored = {} :: { [number]: { [string]: any } }, -- what the store holds after each successful write
++		warnings = {} :: { string },
++	}
++	local function run(fn: () -> ())
++		local co = coroutine.create(fn)
++		local ok, err = coroutine.resume(co)
++		assert(ok, err)
++	end
++	local deps: SettingsWriter.Deps = {
++		now = function()
++			return h.t
++		end,
++		delay = function(seconds: number, fn: () -> ())
++			table.insert(h.timers, { at = h.t + seconds, fn = fn })
++		end,
++		spawn = run,
++		save = function(userId: number, data: { [string]: any }): (boolean, string?)
++			local call: Call = { userId = userId, data = data, thread = coroutine.running(), done = false }
++			table.insert(h.calls, call)
++			local ok, err = coroutine.yield()
++			if ok then
++				h.stored[userId] = data
++			end
++			return ok, err
++		end,
++		warn = function(message: string)
++			table.insert(h.warnings, message)
++		end,
++		interval = Config.Settings.WriteInterval,
++		leftRetries = Config.Settings.LeftWriteRetries,
++	}
++	local writer = SettingsWriter.new(deps)
++	h.writer = writer
++
++	-- moves the clock and runs every timer that is due (in order)
++	function h.advance(seconds: number)
++		h.t += seconds
++		while true do
++			local best, index = nil, nil
++			for i, timer in h.timers do
++				if timer.at <= h.t and (best == nil or timer.at < best.at) then
++					best, index = timer, i
++				end
++			end
++			if not best then
++				return
++			end
++			table.remove(h.timers, index)
++			run(best.fn)
++		end
++	end
++	-- the oldest write still in flight
++	function h.open(): Call?
++		for _, call in h.calls do
++			if not call.done then
++				return call
++			end
++		end
++		return nil
++	end
++	function h.finish(ok: boolean, err: string?)
++		local call = h.open()
++		assert(call, "no write in flight")
++		call.done = true
++		local okResume, e = coroutine.resume(call.thread, ok, err)
++		assert(okResume, e)
++	end
++	function h.change(slot: SettingsWriter.Slot, k: string, v: any)
++		local data = table.clone(slot.data)
++		data[k] = v
++		slot.data = data
++		writer.changed(slot)
++		h.advance(0) -- one frame: a write with no interval left starts on the next step (task.delay(0))
++	end
++	return h
++end
++
++local W = Config.Settings.WriteInterval
++
++return function(test)
++	test(
++		"a first change writes at once; a second inside the interval waits for it (only the latest)",
++		function()
++			local h = harness()
++			local s = h.writer.slot(7)
++			h.change(s, "A", 1)
++			expect.equal(#h.calls, 1)
++			h.finish(true)
++			h.change(s, "B", 1)
++			h.change(s, "C", 1)
++			expect.equal(#h.calls, 1, "inside the interval")
++			h.advance(W)
++			expect.equal(#h.calls, 2)
++			h.finish(true)
++			expect.equal(h.stored[7].B, 1)
++			expect.equal(h.stored[7].C, 1)
++			expect.equal(h.writer.inFlight(), 0)
++		end
++	)
++
++	test("save during a write, player stays -> written when the interval ends", function()
++		local h = harness()
++		local s = h.writer.slot(1)
++		h.change(s, "A", 1)
++		h.advance(0.1)
++		h.change(s, "B", 2) -- write A still in flight
++		h.finish(true)
++		expect.equal(h.stored[1].B, nil, "B not stored yet")
++		expect.truthy(s.dirty and s.scheduled, "B scheduled at the end of the write")
++		h.advance(W - 0.2) -- t = 5.9
++		expect.equal(#h.calls, 1, "waits the interval after the last write")
++		h.advance(0.15) -- t = 6.05: past lastWrite (0) + WriteInterval
++		expect.equal(#h.calls, 2)
++		h.finish(true)
++		expect.equal(h.stored[1].B, 2)
++		expect.equal(s.dirty, false)
++	end)
++
++	test("save during a write, then leave -> the last write holds B", function()
++		local h = harness()
++		local s = h.writer.slot(2)
++		h.change(s, "A", 1)
++		h.advance(0.1)
++		h.change(s, "B", 2)
++		h.writer.leave(s) -- the write is still in flight: leave doesn't start a second one
++		expect.equal(#h.calls, 1)
++		h.finish(true)
++		expect.equal(#h.calls, 2, "re-written right away, no interval wait")
++		h.finish(true)
++		expect.equal(h.stored[2].A, 1)
++		expect.equal(h.stored[2].B, 2)
++		expect.equal(h.writer.inFlight(), 0)
++		expect.equal(h.writer.tracked(), 0, "a settled left slot is dropped")
++	end)
++
++	test("save during a write, then BindToClose -> B written before close; close waits for it", function()
++		local h = harness()
++		local s = h.writer.slot(3)
++		local other = h.writer.slot(4)
++		h.change(s, "A", 1)
++		h.advance(0.1)
++		h.change(s, "B", 2)
++		h.change(other, "X", 1) -- other's first write starts right away too
++		h.finish(true) -- s: A done -> B scheduled (interval)
++		h.finish(true) -- other done
++		h.change(other, "Y", 1) -- other: dirty + scheduled, not writing
++		h.change(s, "C", 3) -- s already scheduled
++		-- start a third case: in flight at close
++		local third = h.writer.slot(5)
++		h.change(third, "A", 1)
++		h.change(third, "B", 2) -- during third's write
++		h.writer.close()
++		expect.equal(h.writer.inFlight(), 3, "s + other spawned by close, third still in flight")
++		h.finish(true) -- third: first write ends -> writes B right away (closing)
++		expect.equal(h.writer.inFlight(), 3)
++		h.finish(true) -- s
++		h.finish(true) -- other
++		h.finish(true) -- third's second write
++		expect.equal(h.writer.inFlight(), 0)
++		expect.equal(h.stored[3].B, 2)
++		expect.equal(h.stored[3].C, 3)
++		expect.equal(h.stored[4].Y, 1)
++		expect.equal(h.stored[5].B, 2)
++	end)
++
++	test("a failed write is retried after WriteInterval, not at once", function()
++		local h = harness()
++		local s = h.writer.slot(6)
++		h.change(s, "A", 1)
++		h.finish(false, "503")
++		expect.equal(#h.warnings, 1)
++		expect.truthy(s.dirty and s.scheduled)
++		h.advance(W - 0.01)
++		expect.equal(#h.calls, 1, "no retry storm")
++		h.advance(0.01)
++		expect.equal(#h.calls, 2)
++		h.finish(true)
++		expect.equal(h.stored[6].A, 1)
++		expect.equal(s.dirty, false)
++	end)
++
++	test("two saves during one write -> exactly one extra write, the latest values", function()
++		local h = harness()
++		local s = h.writer.slot(8)
++		h.change(s, "A", 1)
++		h.change(s, "B", 1)
++		h.change(s, "B", 2)
++		h.finish(true)
++		h.advance(W)
++		expect.equal(#h.calls, 2)
++		h.finish(true)
++		h.advance(10 * W)
++		expect.equal(#h.calls, 2, "no further write")
++		expect.equal(h.stored[8].B, 2)
++	end)
++
++	test("a left player's failing store gets LeftWriteRetries retries, then the change is dropped", function()
++		local h = harness()
++		local s = h.writer.slot(9)
++		h.change(s, "A", 1)
++		h.writer.leave(s)
++		for _ = 1, 1 + Config.Settings.LeftWriteRetries do
++			h.finish(false, "503")
++			h.advance(W)
++		end
++		expect.equal(#h.calls, 1 + Config.Settings.LeftWriteRetries)
++		h.advance(10 * W)
++		expect.equal(#h.calls, 1 + Config.Settings.LeftWriteRetries, "dropped")
++		expect.equal(s.dirty, false)
++		expect.equal(h.writer.tracked(), 0)
++	end)
++
++	test(
++		"close also writes a left player's pending retry; a failed write during close isn't retried",
++		function()
++			local h = harness()
++			local s = h.writer.slot(10)
++			h.change(s, "A", 1)
++			h.writer.leave(s)
++			h.finish(false, "503") -- retry scheduled after the interval
++			h.writer.close()
++			expect.equal(#h.calls, 2, "written by close without waiting for the interval")
++			h.finish(false, "503")
++			h.advance(10 * W)
++			expect.equal(#h.calls, 2)
++			expect.equal(h.writer.inFlight(), 0)
++		end
++	)
++
++	test("leave with nothing pending writes nothing; leave with a pending change writes it now", function()
++		local h = harness()
++		local idle = h.writer.slot(11)
++		h.writer.leave(idle)
++		expect.equal(#h.calls, 0)
++		local s = h.writer.slot(12)
++		h.change(s, "A", 1)
++		h.finish(true)
++		h.change(s, "B", 1) -- inside the interval: scheduled
++		h.writer.leave(s)
++		expect.equal(#h.calls, 2, "written on leave, not at the interval")
++		h.finish(true)
++		h.advance(W)
++		expect.equal(#h.calls, 2, "the scheduled timer finds nothing to write")
++		expect.equal(h.stored[12].B, 1)
++		expect.equal(h.writer.tracked(), 0)
++	end)
++end
