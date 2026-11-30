@@ -349,7 +349,11 @@ end
 -- Stuck states: every timed state ends within its Config maximum + 1 frame.
 function Checks.stuck(b: Bot, t: number, dt: number): string?
 	local eps = dt + 1e-9
-	if b.chargeFrom and t - b.chargeFrom > Config.Jump.ChargeTime + eps then
+	-- R-147 item 2: a charge carries to a retimed take-off (held past ChargeTime, like a player holding Space, the
+	-- charge capped at 1), so it is stuck only when no take-off is left to end it
+	local task = b.task
+	local takeoffAhead = task ~= nil and task.jumpAt ~= nil and not b.passive
+	if b.chargeFrom and not takeoffAhead and t - b.chargeFrom > Config.Jump.ChargeTime + eps then
 		return `bot {b.id} charging a jump for {t - b.chargeFrom} s`
 	end
 	local air = b.air
@@ -2618,7 +2622,13 @@ local function stepBot(sim: Sim, b: Bot, gPrev: number, g: number)
 		bump(sim, "zones")
 		emit(sim, "decision", { bot = b.id, action = "zone", params = {} })
 	end
+	local wasCharging = b.chargeFrom ~= nil and not b.passive
 	inTeam(sim, b.team, BotDriver.stepBody, b, adapterOf(sim, b), gPrev, g)
+	-- R-147 item 2 (d): a charge, once started, ends in a take-off; only a passive body (a Stillpoint pick) lets go
+	if wasCharging and b.chargeFrom == nil and b.air == nil and not b.passive then
+		bump(sim, "chargeReleasedNoJump")
+		emit(sim, "decision", { bot = b.id, action = "charge_released", params = {} })
+	end
 end
 
 -- Ball ------------------------------------------------------------------------------------------------------------

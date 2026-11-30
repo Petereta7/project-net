@@ -459,20 +459,17 @@ function BotDriver.instant(planned: number?, gPrev: number, g: number): number?
 	return math.max(planned, gPrev)
 end
 
--- T-096 part 3 slice 2a (the flag-1 invariant from slice 1, seed 8538): a jump charge belongs to the take-off that
--- armed it. It is stale (released without a jump, like a player who lets go) when the body has no task (a Stillpoint
--- pick makes the defenders passive and clears their tasks), its task has no take-off (a replan gave a busy body a
--- non-jump task), or its task's charge starts later than the charge already held (a retimed / replaced take-off: it
--- re-arms at its own start). Before, chargeFrom stayed set: the body stood "charging" with no take-off to end it.
-function BotDriver.chargeStale(chargeFrom: number?, task: Task?, chargeTime: number): boolean
+-- T-096 part 3 slice 2a (the flag-1 invariant from slice 1, seed 8538) + R-147 item 2: a jump charge, once started,
+-- ends in a take-off, as a player's Space does (GDD 3.3 has no cancel). It is stale (released without a jump) only
+-- when the body has no take-off left to carry it to: no task (a Stillpoint pick makes the defenders passive and clears
+-- their tasks; a passive body's task reads as nil) or a task with no take-off (a safety net: BotDriver.replan no
+-- longer gives a charging body a non-jump task). A retimed / replaced take-off keeps the charge already held (no
+-- re-arm); at take-off the charge used is min(task charge, held / ChargeTime), as before.
+function BotDriver.chargeStale(chargeFrom: number?, task: Task?, _chargeTime: number): boolean
 	if chargeFrom == nil then
 		return false
 	end
-	if task == nil or task.jumpAt == nil then
-		return true
-	end
-	local cs = task.jumpAt - (task.jumpCharge or 0) * chargeTime
-	return chargeFrom < cs - 1e-9
+	return task == nil or task.jumpAt == nil
 end
 
 -- The ground frame [gPrev, g]. R-066 step 3: the frame is cut at every planned instant inside it (run-up start,
@@ -938,7 +935,10 @@ local function planTeam(
 		if fate then
 			a.fate(id, fate, b.task, task)
 		end
-		if not serving and not keep and not (busy and task.kind == "base") then
+		-- R-147 item 2: a charging body keeps its jump task unless the new task also takes off (the held charge
+		-- carries to that take-off; BotDriver.chargeStale); a charge, once started, ends in a take-off.
+		local charging = b.chargeFrom ~= nil and task.jumpAt == nil
+		if not serving and not keep and not (busy and (task.kind == "base" or charging)) then
 			if task.kind == "attack" then
 				a.stillpoint(id, task)
 			end
@@ -954,8 +954,8 @@ end
 
 -- On a new ball (key), every team with a body plans on it (BotBrain.assign, in adapter.teams order). Each body the
 -- plan names takes its task unless: it is passive; it is the server of this toss (the serve follow-up is the
--- driver's); its pre-dive is due inside the reaction (BotBrain.keepTask); or it is busy (in the air, diving,
--- charging) and the plan is only a base. A body that takes a task while not busy drops its press and stance.
+-- driver's); its pre-dive is due inside the reaction (BotBrain.keepTask); it is busy (in the air, diving,
+-- charging) and the plan is only a base; or it is charging a jump and the plan has no take-off (R-147 item 2). A body that takes a task while not busy drops its press and stance.
 -- Returns whether it planned.
 function BotDriver.replan(a: PlanAdapter, st: PlanState, g: number): boolean
 	local key, kind, toucher = a.ball()

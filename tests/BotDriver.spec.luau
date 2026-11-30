@@ -1477,10 +1477,11 @@ return function(test)
 				end
 				expect.equal(table.find(log.calls, "assigned " .. setter), nil, name .. ": never applied")
 			end
-			-- busy (charging a jump) + a real task: taken, press / stance kept
+			-- busy (diving) + a real task: taken, press / stance kept (R-147 item 2: a charging body keeps its jump task
+			-- unless the new one takes off; its own row below)
 			local a, teams, log = planRig(snap, { key = 1, kind = "Receive" })
 			local s = teams[team][setter]
-			s.chargeFrom = g - 0.1
+			s.dive = { at = g - 0.1, dir = s.facing, start = s.pos, used = false }
 			s.press = { kind = "Receive", from = 0, untilT = 99 }
 			s.stance = true
 			-- busy + base: kept
@@ -1498,6 +1499,75 @@ return function(test)
 			local old2 = teams2[team][other].task
 			BotDriver.replan(a2, BotDriver.newPlanState(), g)
 			expect.truthy(teams2[team][other].task ~= old2, "control: not busy, the base is taken")
+		end
+	)
+
+	test(
+		"replan: R-147 item 2: a charging body keeps its jump task unless the new task also takes off; the charge carries",
+		function()
+			-- every body is charging toward an old jump task when the ball's replan runs
+			local function run(kind: string): (number, number)
+				local snap = planSnap(kind)
+				local g = snap.w.now
+				local a, teams, log = planRig(snap, { key = 1, kind = kind })
+				local old: { [number]: Task } = {}
+				for _, mine in teams do
+					for id, b in mine do
+						b.chargeFrom = g - 0.1
+						local t: Task = {
+							kind = "block",
+							goal = b.pos,
+							goalAt = g,
+							facing = b.facing,
+							jumpAt = g + 0.3,
+							jumpCharge = 1,
+						}
+						b.task, old[id] = t, t
+					end
+				end
+				local want: { [number]: Task } = {}
+				for _, team in { "A", "B" } do
+					for id, t in expectedTasks(snap, team, basePrev(teams)) do
+						want[id] = t
+					end
+				end
+				BotDriver.replan(a, BotDriver.newPlanState(), g)
+				local took, kept = 0, 0
+				for _, mine in teams do
+					for id, b in mine do
+						local w = want[id]
+						expect.near(
+							b.chargeFrom :: number,
+							g - 0.1,
+							1e-12,
+							`{id}: the charge is held, not re-armed`
+						)
+						if w and w.jumpAt ~= nil then
+							took += 1
+							expect.equal(taskLine(b.task), taskLine(w), `{id}: a new take-off is taken`)
+							expect.truthy(table.find(log.calls, "assigned " .. id) ~= nil, `{id}: assigned`)
+						else
+							if w and w.kind ~= "base" then
+								kept += 1
+							end
+							expect.truthy(
+								b.task == old[id],
+								`{id}: no take-off in the new task -> keeps its jump task`
+							)
+							expect.equal(table.find(log.calls, "assigned " .. id), nil, `{id}: never applied`)
+						end
+					end
+				end
+				return took, kept
+			end
+			-- on a Set the hitter plans its attack and the other team a block (take-offs); on a Receive the setter a set
+			local tookSet = run("Set")
+			local _, keptReceive = run("Receive")
+			expect.truthy(tookSet >= 1, `setup: a charging body offered a take-off ({tookSet})`)
+			expect.truthy(
+				keptReceive >= 1,
+				`setup: a charging body offered a real task without one ({keptReceive})`
+			)
 		end
 	)
 
@@ -2191,7 +2261,7 @@ return function(test)
 	end)
 
 	test(
-		"T-096 part 3 slice 2a: chargeStale table (no task / no take-off / a later charge start = stale)",
+		"T-096 part 3 slice 2a + R-147 item 2: chargeStale table (no task / no take-off = stale; a retimed take-off carries)",
 		function()
 			local ct = Tune.get("Jump.ChargeTime")
 			local function jt(jumpAt: number?, charge: number?): Task
@@ -2213,8 +2283,8 @@ return function(test)
 				{ "own take-off, armed at its start", cs, jt(1, 0.5), false },
 				{ "own take-off, armed late (frame start)", cs + 0.01, jt(1, 0.5), false },
 				{ "a take-off whose charge starts earlier", cs, jt(1, 1), false },
-				{ "retimed later: its charge starts after", cs, jt(1.2, 0.5), true },
-				{ "charge 0 task, armed before its take-off", cs, jt(1, 0), true },
+				{ "retimed later: the held charge carries", cs, jt(1.2, 0.5), false },
+				{ "charge 0 task, armed before its take-off: carries", cs, jt(1, 0), false },
 				{ "charge 0 task, armed at its take-off", 1, jt(1, 0), false },
 			}
 			for _, r in rows do
@@ -2257,7 +2327,7 @@ return function(test)
 				expect.equal(b.chargeFrom, nil, "passive: released on its next frame")
 			end
 			expect.equal(#log, 0, "no take-off")
-			-- a replan gives the busy body a non-jump task (BotDriver.replan: busy + a real task takes it)
+			-- a non-jump task (the safety net: BotDriver.replan no longer gives one to a charging body, R-147 item 2)
 			b, a, log, g = charging()
 			b.task = {
 				kind = "dig",
@@ -2269,27 +2339,32 @@ return function(test)
 			expect.equal(b.chargeFrom, nil, "non-jump task: released")
 			expect.truthy(b.pos.Z > 0, "and the body moves to its new goal in the same frame")
 			expect.equal(#log, 0, "no take-off")
-			-- a retimed take-off re-arms at its own charge start, and the charge used is its own
-			b, a, log, g = charging()
-			local task = b.task :: Task
-			local newAt = g + 0.4
-			task.jumpAt = newAt
-			local cs = newAt - 0.5 * ct
-			BotDriver.stepBody(b, a, g, g + DT)
-			g += DT
-			expect.equal(b.chargeFrom, nil, "retimed: released until its own start")
-			while g < newAt + DT do
-				BotDriver.stepBody(b, a, g, g + DT)
-				g += DT
-				if b.chargeFrom then
-					expect.truthy(b.chargeFrom >= cs - 1e-9, "re-armed at the new start, not before")
+			-- R-147 item 2: a retimed take-off keeps the charge already held (no re-arm, no release) and takes off at its
+			-- new time with min(its charge, held / ChargeTime), even when held past ChargeTime (a player holding Space)
+			for _, case in { { 0.4, 0.5, "0.500" }, { ct + 0.3, 1, "1.000" } } do
+				b, a, log, g = charging()
+				local task = b.task :: Task
+				local armed = b.chargeFrom :: number
+				local newAt = g + case[1]
+				task.jumpAt, task.jumpCharge = newAt, case[2]
+				while g < newAt + DT do
+					if b.air == nil then
+						expect.near(
+							b.chargeFrom :: number,
+							armed,
+							1e-12,
+							`retimed +{case[1]}: the charge is held`
+						)
+					end
+					BotDriver.stepBody(b, a, g, g + DT)
+					g += DT
 				end
+				expect.equal(#log, 1, "one take-off")
+				expect.truthy(
+					string.find(log[1], "takeoff " .. case[3], 1, true) ~= nil,
+					`retimed +{case[1]}: charge {case[3]}: {log[1]}`
+				)
 			end
-			expect.equal(#log, 1, "one take-off")
-			expect.truthy(
-				string.find(log[1], "takeoff 0.500", 1, true) ~= nil,
-				`charge used = its own: {log[1]}`
-			)
 		end
 	)
 end

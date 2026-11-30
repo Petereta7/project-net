@@ -274,6 +274,23 @@ return function(test)
 		b.chargeFrom = 0
 		expect.truthy(Checks.stuck(b, Config.Jump.ChargeTime + 2 * dt, dt), "charge")
 		expect.equal(Checks.stuck(b, Config.Jump.ChargeTime + dt * 0.5, dt), nil)
+		-- R-147 item 2: a charge carried to a retimed take-off may be held past ChargeTime; with no take-off left it is stuck
+		local late = Config.Jump.ChargeTime + 2 * dt
+		b.task = {
+			kind = "block",
+			goal = b.pos,
+			goalAt = 0,
+			facing = b.facing,
+			jumpAt = late + 0.1,
+			jumpCharge = 1,
+		}
+		expect.equal(Checks.stuck(b, late, dt), nil, "charge carried to a take-off ahead")
+		b.passive = true
+		expect.truthy(Checks.stuck(b, late, dt), "passive: no take-off left")
+		b.passive = false
+		b.task = { kind = "dig", goal = b.pos, goalAt = 0, facing = b.facing }
+		expect.truthy(Checks.stuck(b, late, dt), "a task without a take-off")
+		b.task = nil
 		b.chargeFrom = nil
 		b.serveHoldFrom = 0
 		expect.truthy(Checks.stuck(b, Config.Serve.Clock + 2 * dt, dt), "serve hold")
