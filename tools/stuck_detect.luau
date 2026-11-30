@@ -1,7 +1,9 @@
 --!strict
 -- R-117: twitch / stuck events (src/shared/StuckDetect) over headless matches (tests/MatchSim + tests/StuckSim).
 -- Usage: lune run tools/stuck_detect [--matches 60] [--seed0 8500] [--length set|<rallies>] [--workers 10]
---                                   [--roles <spec>] [--show 20]
+--                                   [--roles <spec>] [--show 20] [--set <Path=value,...>]
+--   --set <list>    TuneList overrides for every match (Tune.set, checked), e.g. "Bot.RunUpEndsAtTakeoff=0" (R-125's
+--                   control arm: the pre-R-117 run-up).
 --   --roles <spec>  humans on team A going Player -> Spectator -> Player mid-match (tests/RoleSwitch): "humans=2,every=4"
 --                   (each human toggles its role every 4 rallies, mid-rally) or "<rally>:<human>:<Spectator|Player>[@<frac>],..."
 --                   e.g. "3:1:Spectator@0.5,6:1:Player,4:2:Spectator@0.9" (frac = when in the rally's first 4 s).
@@ -19,6 +21,7 @@ local MatchSim = require("../tests/MatchSim")
 local RoleSwitch = require("../tests/RoleSwitch")
 local StuckDetect = require("../src/shared/StuckDetect")
 local StuckSim = require("../tests/StuckSim")
+local Tune = require("../src/shared/Tune")
 
 local SET_CAP = 400
 
@@ -48,7 +51,22 @@ if opt.roles and not roles then
 	process.exit(2)
 end
 
+local overrides: { { path: string, value: number } } = {}
+for item in string.gmatch(opt.set or "", "[^,]+") do
+	local path, v = string.match(item, "^%s*([%w%.]+)%s*=%s*([^%s]+)%s*$")
+	local value = if v then tonumber(v) else nil
+	if not path or value == nil or not Tune.isListed(path) then
+		print(`stuck_detect: bad --set item {item} (Path=value of a TuneList entry)`)
+		process.exit(2)
+	end
+	table.insert(overrides, { path = path :: string, value = value :: number })
+end
+
 local function runOne(seed: number): { [string]: any }
+	Tune.resetAll()
+	for _, o in overrides do
+		Tune.set(o.path, o.value)
+	end
 	local sim = MatchSim.new({ fps = 60, teamSize = 6, seed = seed, practice = false, difficulty = 1 })
 	local d = StuckDetect.new()
 	if roles then
@@ -125,6 +143,10 @@ for w = 1, workers do
 			table.insert(a, "--roles")
 			table.insert(a, opt.roles)
 		end
+		if opt.set then
+			table.insert(a, "--set")
+			table.insert(a, opt.set)
+		end
 		local r = process.exec("lune", a)
 		if not r.ok then
 			table.insert(failures, `worker {w} exit {r.code}: {string.sub(r.stderr, 1, 400)}`)
@@ -174,7 +196,7 @@ print(
 		seed0,
 		seed0 + matches - 1,
 		tostring(length),
-		if opt.roles then `, roles {opt.roles}` else "",
+		(if opt.roles then `, roles {opt.roles}` else "") .. (if opt.set then `, set {opt.set}` else ""),
 		rallies,
 		invariant,
 		os.clock() - t0

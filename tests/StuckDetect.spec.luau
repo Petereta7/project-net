@@ -140,6 +140,84 @@ return function(test)
 		expect.equal(StuckDetect.counts(d3).stuck, 2, "two episodes")
 	end)
 
+	-- R-125: a root pinned at one spot that only jitters (7 Hz push-pull, net 0) with its goal 10 studs away, fed 3 s at
+	-- the live track's 10 Hz and at 30 / 60 Hz. `replan` = the goal switches between two far spots every 0.4 s (2-3
+	-- re-plans in every 1 s window); `goalAt` = the plan's arrival time (nil = none).
+	local function jitter(amp: number, hz: number, replan: boolean, goalAt: number?): StuckDetect.Detector
+		local d = StuckDetect.new()
+		for k = 0, 3 * hz do
+			local t = k / hz
+			local pos = Vector3.new(amp * math.sin(2 * math.pi * 7 * t), 0, 0)
+			local g = if replan and math.floor(t / 0.4) % 2 == 1
+				then Vector3.new(0, 0, 10)
+				else Vector3.new(10, 0, 0)
+			StuckDetect.push(d, 1, t, pos, g, true, nil, goalAt)
+		end
+		return d
+	end
+	local function failures(d: StuckDetect.Detector): number
+		local n = 0
+		for _, e in d.events do
+			n += if StuckDetect.FAILURES[e.kind] then 1 else 0
+		end
+		return n
+	end
+
+	test("R-125: a pinned root jittering 0.03-0.30 stud is exactly one failure at 10 / 30 / 60 Hz", function()
+		for _, amp in { 0.03, 0.08, 0.15, 0.30 } do
+			for _, hz in { 10, 30, 60 } do
+				local d = jitter(amp, hz, false, nil)
+				expect.equal(failures(d), 1, `amp {amp} @ {hz} Hz: failure events`)
+				expect.equal(#d.events, 1, `amp {amp} @ {hz} Hz: events`)
+				local e = d.events[1]
+				expect.truthy(e.untilT > 3 - 1.5 / hz, `amp {amp} @ {hz} Hz: lasts to the end ({e.untilT})`)
+			end
+		end
+	end)
+
+	test("R-125: the same jitter with the goal re-planning twice per window is no failure", function()
+		for _, amp in { 0.03, 0.08, 0.15, 0.30 } do
+			for _, hz in { 10, 30, 60 } do
+				expect.equal(failures(jitter(amp, hz, true, nil)), 0, `amp {amp} @ {hz} Hz`)
+			end
+		end
+	end)
+
+	test(
+		"R-125: on-schedule exemption: a slow approach with time to spare is fine; late or no goalAt fails",
+		function()
+			-- 0.2 studs/s toward a goal 10 studs away (net and shrink 0.2 < NET_MAX per window), 3 s at 60 Hz
+			local function approach(goalAt: number?): StuckDetect.Detector
+				local d = StuckDetect.new()
+				for f = 0, 180 do
+					local t = f / 60
+					StuckDetect.push(
+						d,
+						1,
+						t,
+						Vector3.new(0.2 * t, 0, 0),
+						Vector3.new(10, 0, 0),
+						true,
+						nil,
+						goalAt
+					)
+				end
+				return d
+			end
+			expect.equal(#approach(60).events, 0, "goalAt 60 s: needs 0.15 studs/s < 0.5")
+			expect.equal(failures(approach(nil)), 1, "no goalAt: no exemption")
+			expect.equal(failures(approach(10)), 1, "goalAt 10 s: needs ~1 stud/s, late")
+			-- the exemption is judged at the window's last sample: a 0.03 jitter with goalAt 60 s is fine too
+			expect.equal(failures(jitter(0.03, 10, false, 60)), 0, "pinned jitter on schedule")
+			-- the rate-scaled path threshold
+			expect.equal(StuckDetect.twitchPath(60), StuckDetect.TWITCH_PATH, "60 Hz = the R-117 threshold")
+			expect.truthy(
+				math.abs(StuckDetect.twitchPath(10) - StuckDetect.TWITCH_PATH / 6) < 1e-9,
+				"10 Hz = 1/6"
+			)
+		end
+	)
+
 	test("R-117: the sim hook finds a twitch planted in a real match (goal flips every frame)", function()
 		local sim = MatchSim.new({ fps = 60, teamSize = 6, seed = 8500, practice = false, difficulty = 1 })
 		local d = StuckDetect.new()

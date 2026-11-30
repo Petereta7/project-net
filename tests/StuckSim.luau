@@ -1,7 +1,8 @@
 --!strict
 -- R-117: StuckDetect on a MatchSim (a test / tool helper). `attach` chains onto sim.onFrame and pushes one sample per
 -- body per frame: the rally is live (not ended, no Stillpoint freeze) and the body is free to move (not in the air,
--- diving, charging a jump, holding the serve or passive), the goal = its task's goal.
+-- diving, charging a jump, holding the serve or passive), the goal = its task's goal, goalAt = its task's goalAt
+-- (R-125's on-schedule exemption).
 
 local MatchSim = require("./MatchSim")
 local StuckDetect = require("../src/shared/StuckDetect")
@@ -37,7 +38,8 @@ function StuckSim.attach(sim: MatchSim.Sim, d: StuckDetect.Detector)
 				b.pos,
 				if task then task.goal else nil,
 				live and StuckSim.free(b),
-				if task then { task = task.kind, rally = s.rallyNo, team = b.team, slot = b.slot } else nil
+				if task then { task = task.kind, rally = s.rallyNo, team = b.team, slot = b.slot } else nil,
+				if task then task.goalAt else nil
 			)
 		end
 		for id in seen do
