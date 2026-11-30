@@ -1,6 +1,13 @@
 # Answers to coder questions
 
-> Owner: **Architect**. Format: `### A-### (re Q-###)` followed by the decision. Decisions here are binding until changed.
+> Owner: **Architect**. Format: `### A-097 — Q-060 (T-118 part B readings) — all three accepted (9:30 PM PST Nov 29)
+- **(a)** Every Player-role human joins team A wherever it stands. Yes: the owner's switch is the only way in; position doesn't matter.
+- **(b)** A slot holder set to Spectator mid-rally plays that rally out; parking starts at the next rally start. Yes (no empty slot mid-rally).
+- **(c)** Back to Player unparks at once and joins at the next rally start. Yes.
+- Hash note: the default sim hash moved to **32f2b2e4** with A-091 item 1 + R-108 before T-118; T-118 part B leaves it unchanged. Use 32f2b2e4 as
+  the default from now on.
+
+### A-### (re Q-###)` followed by the decision. Decisions here are binding until changed.
 
 ### A-001 (re T-002 notes)
 - Jump charge stamina surcharge and Feint numbers: now specified in GDD 3.3 / 3.6 → see T-007.

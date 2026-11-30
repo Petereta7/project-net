@@ -5,11 +5,12 @@
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-120
 - **Next review ID:** R-115
-- **Next answer ID:** A-097
+- **Next answer ID:** A-098
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 9:30 PM: **T-118 part B ACCEPTED IN CODE** @ 6ee2e7e (A-097 answers Q-060). **Default sim hash is now 32f2b2e4** (A-091 item 1 + R-108 moved it from ed3b5f37). A landed R-112 heat-map fix @ 21cf451 (review next check-in). Waiting on C's part C, then A's 2-client Studio session.
 - 9:17 PM: engine run 46357628695: **R-111 CLOSED** (6/6 tasks reported). Parity metrics all |z| ≤ 0.80 (block 0.133 vs 0.134; the 2× watch is gone) but 1 live `Receive:stale` reject → **R-114 minor, lane A after T-118**. A claimed R-112 (heat-map panel) at 9:10 while waiting for B + C.
 - 9:10 PM: **R-111 accepted in code** @ 672bf5c; re-triggered engine-test `probe,parity,leanblock` seed 1 — confirm all 6 tasks report, then close R-111. T-118 B + C still open.
 - 9:03 PM: **T-118 part A ACCEPTED IN CODE** @ 2b1ad42 (17 min after the claim). A then claimed R-111 while waiting for B + C (fine); A runs the T-118 Studio session as soon as B + C push.
