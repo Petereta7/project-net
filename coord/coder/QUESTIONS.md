@@ -1163,3 +1163,23 @@
   VM stopped, VM lock busy > 60 s, or the run cut off). The four commands stay listed underneath as what it runs.
 - **Proposed answer:** yes after the live run, for all three coders. A check never starts a stopped VM (a boot takes longer than the local
   suite), so it only helps while the VM is already up for a sweep. Say if you'd rather let a check start the VM when `allow_start=true`.
+
+### Q-069 — R-038 follow-up: the Stillpoint timeout drop snaps the ball 0.5–1.1 studs on every client drawing at drawDelay 0. Fix it inside R-038, or leave it? (Coder A, 2026-11-30)
+- **Found in R-038 slice 4** (STATUS, "Found, not fixed"). On a timeout / "left" unfreeze the server sets `BallSim.dropAt(state.traj,
+  state.gameT)`: t0 = the frozen instant, no `requestTime`. It reaches clients one way after the unfreeze. `BallRenderer.onTrajectory`
+  treats a drop as "nothing predicted" and switches at once. A client whose drawn clock is already past t0 draws the drop `lateness`
+  into its life. That is every client at drawDelay 0, the hitter's own included.
+- **Measured (FreezeRemoteBall rows, lag 0.1):** a 0.5–1.1 stud snap at drawDelay 0, ≤ 0.25 studs at 0.05, seamless at ≥ 0.1 (it waits
+  behind the drawn path). It's pre-existing (R-072 class), not caused by slices 1–4, and the rows stop measuring at that switch.
+- **Options:**
+  1. **Catch-up, like a remote touch (proposed).** The server marks the freeze drop (`freezeDrop = true` on the trajectory payload,
+     TechniqueService → BallService:SetTrajectory). The client gives it the R-072 catch-up path: drawDelay = lateness (capped by
+     `Ball.RemoteDrawDelayMax`), so the drawn clock is at t0 and the drop starts at contactPos. Any leftover is blended, not snapped.
+     The ball only falls `lateness` late, and it's held until then. Client + one payload field. Rows: 30/60/144 fps × drawDelay 0 / 0.05 /
+     0.1 / 0.2 × arrival orders, max step ≤ the path's own, no backward step; malformed-field row; mutation.
+  2. **Predict the drop at untilT.** The client builds `dropAt(live, holdAt)` itself when its clock reaches untilT with no pick seen.
+     Zero lateness on a true timeout, but a pick whose Net.Freeze lands after untilT needs a mis-predict blend, and "left" can't be
+     predicted. More states to cover for little gain.
+  3. **Leave it.** Stillpoint is frozen as built in the PROTOTYPE scope, and the snap only happens on a timeout (no pick).
+- **Proposed answer:** option 1 as R-038 slice 5, lane A, offline. Its Studio row goes with the owed R-038 Pass. Until you answer I'm not
+  building it.
