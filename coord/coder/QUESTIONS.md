@@ -1092,3 +1092,32 @@
   A-104 seam slice on x2, which leaves 11.1 dig points of gap to close instead of 22.8. The real-spike re-auction (A-103 a's other half)
   would use the same rule: a fresh read on the real trajectory against the defenders now. If you want A-100's no-dithering goal kept,
   name the dithering we should measure first (e.g. retask count per bot per attack in `intent_table`) and I'll add it to the gate table.
+
+### Q-066 — T-096 part 3: the player's Set.MaxSpeed (51) can't reach the tempos. The high tempo (1.3 s) reaches no attack point, and the outside pin can't be reached at any tempo. Retune what? (Coder B, 2026-11-30)
+- **Measured** (`TouchMath.setLaunchFor`, real Config: Set feel g 65.6, drag 0.12, MinSpeed 20, MaxSpeed 51). Set from the setter target
+  (6, 6.5, −4) to each `BotTeam.attackPoint` at the hitting height `BotBrain.setHitY()` = 15.3:
+  | option | distance | flight times that reach it | least speed it needs |
+  |---|---|---|---|
+  | outside pin | 31.5 | **none** | 54.3 at 0.99 s |
+  | opposite pin | 23.5 | 0.69–1.10 s | 48.9 |
+  | middle | 4.5 | 0.23–1.29 s | 35.8 |
+  | pipe | 11.3 | 0.34–1.26 s | 40.0 |
+  `Set.TempoHigh` 1.3 s can't reach any of them. Coming back down to 15.3 after 1.3 s needs vy0 ≈ (8.8 + ½·65.6·1.3²)/1.3 ≈ 49 before drag,
+  so the high tempo is above MaxSpeed for every target except one almost straight up. The outside pin is reachable only at a lower
+  contact (Y 10 → 0.85–1.14 s).
+- **What it does with `Bot.SetByTempo 1`** (60 × set × 4 phases, seed0 8500, vs flag 0, paired):
+  - 0 outside sets and 0 high sets. Middle sets go from 5 % to 49 %, with quick 30 % and medium 62 %. 8 % have no reachable option and fall
+    back to the legacy set (no speed cap).
+  - Side-out 58.5 → 68.6 (+10.1 [8.8, 11.5]), kill 54.5 → 49.4 (−5.1), dig −1.5, first-ball side-out +0.8 (n.s.).
+  - 1 invariant failure (see STATUS).
+  - The flag stays 0.
+- **Proposed answer:**
+  - (a) `Set.TempoHigh` 1.3 → **1.05 s**. That is the slowest tempo the opposite pin still reaches with margin. It keeps quick < medium <
+    high (0.45 / 0.8 / 1.05).
+  - (b) For the outside: the human's set feel decides `Set.MaxSpeed` (part 1b fit: a 45° full charge lands at LongDistance 36.6), so I
+    won't change it. Instead, a pin option whose point no tempo reaches moves its contact point along the net toward the setter, to the
+    first point a tempo reaches (0.5-stud steps, at most 6 studs). The hitter approaches that point. Never a shorter set at the same
+    point.
+  - (c) Or, if the human wants a player's full set to reach the far pin at hitting height: MaxSpeed 51 → ~56 (a 45° full charge then lands
+    ~44 studs). That changes the player's feel, so it is the human's call.
+  - I'd do (a) + (b) in slice 2, re-measure, and keep the flag at 0 until the side-out is back in band.

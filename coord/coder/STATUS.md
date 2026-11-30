@@ -13621,3 +13621,61 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
 - **Studio:** none required (pure input path). Added to the owed lane A session list as an optional row: dive, F pressed ~3 frames
   before the recovery ends → `[NET]` set fires at the dive end.
 - Claim released.
+
+### T-096 part 3 slice 1 — DONE @ 5e12058 (bots set by tempo, behind `Bot.SetByTempo`, default 0; flag stays off: Q-066) (Coder B)
+- **Scope:** only the tempo part of part 3. These wait for later slices:
+  - **Multi-blockers** (`Bot.MaxBlockers` 3, the closing middle, blockers per attack). Block slots go through C's intent board
+    (T-097 part 2, C owns `assignBlock`).
+  - Jump sets, no-locked-roles setter / attacker choice, and tempo misreads at difficulty < 1.
+- **Code:**
+  - `BotTeam.tempoOrder(option, passError)`: middle `{Quick, Medium}`; pins `{Medium, High}`, only `{High}` after a pass farther than
+    `PassQualityRadius`; pipe `{Medium, High}`. `SetOption.tempo`.
+  - `BotBrain.tempoLaunch(contact, target, tempo)` → `{tempo, look, charge, flight, target}` from `TouchMath.setLaunchFor`. Nil = that
+    tempo can't reach (the set is never made shorter).
+  - `BotBrain.setContact`: the set fires when the falling ball first enters the setter's set box, or at the press. Planning from the
+    intercept point `pS` left every tempo set **1.37 studs high** at the hitter's point (measured on 16 / 16 sets). Planning from the
+    entry point gives a miss of 0.000.
+  - `BotBrain.setHitY()` is shared with `setArrival`.
+  - `chooseSet` with the flag on: each (hitter, reachable tempo) is its own option. HitterReady slack and the blocker count are taken over
+    that tempo's flight, then the existing `BotTeam.chooseSet` / `setValue` picks.
+  - `setTask` with a plan: aim = the solved look ± the legacy pitch 3° / yaw 2° aim noise (0 at difficulty 1), `setCharge`, `tempo`,
+    `setTarget`.
+  - The hitter's approach is due by `min(tS + 0.3, tS + flight − HitterReady)`.
+  - `BotService.requestFor` sends `setCharge` on a Set, and `MatchSim.serverSet` passes `task.setCharge` to `buildSet`. A set by tempo is
+    the player's own charged set, through the same TouchService path.
+  - `setplan` / `setcontact` record tempo / setCharge / setTarget. New tool: `tools/tempo_table`.
+  - Config `Bot.SetByTempo = 0` + TuneList entry.
+- **Rows (`tests/SetByTempo`, 6):**
+  - tempoOrder table.
+  - tempoLaunch round trip through `buildSet` passes the target at the tempo's time to 0.05 (12 dz × dx × tempo grid points, nil exactly
+    when `setLaunchFor` is nil).
+  - Out of reach → nil; a far spot gets more charge and a flatter look at the same flight time.
+  - chooseSet over (hitter, tempo): fewer blockers win; the slower tempo when the faster isn't ready; a bad pass still forbids the middle.
+  - (slow) MatchSim flag 1: every tempo set is sent charged (speed = setSpeed(charge) × power), and at full power it passes its `setTarget`
+    at the tempo's time (< 0.05).
+  - (slow) Flag 0: no set carries a tempo or a charge.
+  - **Mutations:** `setContact` off → red ("Medium set misses its target by 1.553"). MatchSim drops `setCharge` → red ("charged speed
+    ratio 1.007").
+- **Phase standard** (`sim_sweep --matches 60 --seed0 8500 --length set --phases 4 --workers 14`, local):
+  - **Flag 0: 325026de / f047a336 / 654b1e99 / 1d4da65f**, bit-identical to R-137's baseline. 0 invariant failures.
+  - **Flag 1** (`--params {"Bot.SetByTempo": 1}`, `--against` flag 0): 09c15517 / f4d0f9c4 / 5f1984a0 / a6ca2c0c. Side-out 58.5 → 68.6
+    (+10.1 [8.8, 11.5]), first-ball +0.8 [−0.7, 2.3], dig 39.5 → 38.0 (−1.5), kill 54.5 → 49.4 (−5.1), pass unchanged. 0 rejected touches.
+  - **Tempo mix** (flag 1, 240 logs, 25,211 sets): Medium 61.8 %, Quick 30.0 %, **High 0**, legacy fall-back 8.2 % (no option
+    reachable). By option: middle 49.3 % (flag 0: 5.0 %), pipe 28.9 %, opposite 13.6 %, **outside 0** (flag 0: 46.7 %).
+  - **Why → Q-066:** `Set.MaxSpeed` 51 can't reach the outside pin at hitting height at any tempo (it needs 54.3), and the 1.3 s high
+    tempo reaches no attack point. Proposal: TempoHigh 1.05, and the pin contact point slides toward the setter until a tempo reaches it.
+    The MaxSpeed change is the human's call.
+  - An earlier flag-1 run, before `setContact` (every set 1.37 studs high), gave side-out +20.4 / kill +12.2. Superseded.
+- **Invariant failure, flag 1 only (seed 8538, phase 3):**
+  - "bot 1 charging a jump for 0.528 s". Blocker bot 1 had a block task with jumpAt 308.4668 and a jumpCharge of 0.022, so its charge
+    started about 308.458.
+  - The hitter's Stillpoint freeze started at 308.4667. After the pick / spike, the replan cleared bot 1's task (dump: `task -`), but its
+    `chargeFrom` stayed set.
+  - This looks like a latent driver bug: a block charge stays armed when a freeze plus a replan drops its task. The new set timing exposed
+    it. It doesn't happen with flag 0 (0 failures over 240 matches). It isn't fixed in this unit. Say if you want an R, lane B.
+  - Repro: `lune run tools/match_record <dir> 1 8538 set 60` with phase 3/4 (`phase=0.0125`) and `Bot.SetByTempo 1`.
+- **Checks:** `lune run tools/check_all` → PASS all 5 (227 s, fingerprint 649beba04449, 1801 passed). After the rebase onto A's R-032
+  (6e6c114): PASS all 5 (470 s, fingerprint 130d8e7273a0, **1861 passed** = the plain count). rojo build ✓.
+  - The type-only fix (`plans: {[number]: TempoPlan?}`, an analyze error) came after the sweeps. No behaviour change.
+- **Studio:** none for slice 1 (flag off). Part 3's Bots6 Pass is owed (lane A) once the flag is on.
+- Claim released.

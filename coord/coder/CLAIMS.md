@@ -309,3 +309,4 @@ R-060 claim released by A (FIXED @ 7dfd18e) @ 2026-11-30 10:27 local
 R-032 (Set / BackSet pressed within Dive.PressCarry of the dive end carries to the DiveResume frame: s.carrySet, env.diveRemaining, TuneList; InputWindows rows -3..+3 + end-0.2 dropped + mutation; old lane B minor taken by A: lane A's only item is the Studio-owed T-117 session, Studio MCP not connected) claimed by A @ 2026-11-30 10:29 local
 R-032 claim released by A (FIXED @ 6e6c114) @ 2026-11-30 10:42 local
 T-122 part 2 (tabbed owner window: draggable panel, sidebar People / Match / Tools / Report, search, segmented toggles, status lines, toasts, Esc / ChatFocus, last tab + position; pure model + layout rows; Studio captures owed if MCP not connected) claimed by A @ 2026-11-30 10:43 local
+T-096 part 3 slice 1 claim released by B (DONE @ 5e12058, Q-066) @ 2026-11-30 10:58 local
