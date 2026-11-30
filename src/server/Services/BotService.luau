@@ -440,6 +440,12 @@ local function publishHumans()
 	Workspace:SetAttribute(PracticeMath.HUMANS_ATTRIBUTE, #humans)
 end
 
+-- R-148: a rig's replicated Zone end (NetZoneUntil), nil when it has none.
+local function zoneUntilOf(rig: Instance?): number?
+	local z = if rig then rig:GetAttribute("NetZoneUntil") else nil
+	return if type(z) == "number" then z else nil
+end
+
 local function view(): { BotBrain.BotView }
 	local out: { BotBrain.BotView } = {}
 	for _, b in bodies do
@@ -455,6 +461,7 @@ local function view(): { BotBrain.BotView }
 			role = b.role,
 			slot = b.slot,
 			position = BotTeam.courtPosition(b.slot, serverIdx[b.team], teamSize),
+			zoneUntil = zoneUntilOf(b.rig), -- R-148: the set is planned at the power it is built at
 		})
 	end
 	for _, hv in humanViews() do

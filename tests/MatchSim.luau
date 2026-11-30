@@ -1956,6 +1956,7 @@ function view(sim: Sim): { BotBrain.BotView }
 			slot = b.slot,
 			position = BotTeam.courtPosition(b.slot, sim.serverIdx[b.team], sim.opts.teamSize),
 			human = b.human, -- R-117: nil for every bot
+			zoneUntil = Zone.activeUntilAt(b.zone, sim.game), -- R-148 (as NetZoneUntil)
 		})
 	end
 	return out

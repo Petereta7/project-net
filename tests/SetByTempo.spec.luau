@@ -7,7 +7,8 @@
 --   * BotBrain.tempoLaunch: a round trip through buildSet passes the target at the flight time; out of reach -> nil;
 --   * BotTeam.chooseSet over (hitter, tempo) options: fewer blockers win, a slower tempo when the faster one isn't
 --     ready, a bad pass still forbids the middle;
---   * MatchSim (flag 1): every tempo set is sent charged and its ball passes its planned target at the tempo's time;
+--   * MatchSim (flag 1): every tempo set is sent charged and its ball passes its planned target at the tempo's time,
+--     at its real touch power (R-148: BotBrain.setPower; a tired team and a fast-Zone team too);
 --     flag 0 sends no tempo set (the legacy path, default hashes unchanged).
 
 local BallSim = require("../src/shared/BallSim")
@@ -18,6 +19,7 @@ local MatchLog = require("../src/shared/MatchLog")
 local TouchMath = require("../src/shared/TouchMath")
 local Trajectory = require("../src/shared/Trajectory")
 local Tune = require("../src/shared/Tune")
+local Zone = require("../src/shared/Zone")
 local MatchRecord = require("./MatchRecord")
 local expect = require("./expect")
 
@@ -138,6 +140,110 @@ return function(test)
 	)
 
 	test(
+		"R-148 setPower: the setter's real touch power (exhausted, Zone, a Zone that ends before the contact)",
+		function()
+			local cost = Config.Stamina.SetCost
+			local function v(stamina: number, zoneUntil: number?): BotBrain.BotView
+				return {
+					id = 1,
+					team = "A",
+					side = -1,
+					pos = Vector3.zero,
+					facing = Vector3.xAxis,
+					airborne = false,
+					busy = false,
+					stamina = stamina,
+					role = "setter",
+					slot = 1,
+					zoneUntil = zoneUntil,
+				}
+			end
+			local ex = Config.Stamina.ExhaustedPowerMultiplier
+			local zp = Config.Zone.PowerMultiplier
+			expect.equal(BotBrain.setPower(v(100), T0), 1, "fresh")
+			expect.equal(BotBrain.setPower(v(cost), T0), 1, "exactly enough")
+			expect.equal(BotBrain.setPower(v(cost - 0.01), T0), ex, "short -> exhausted")
+			expect.near(BotBrain.setPower(v(100, T0 + 2), T0 + 1), zp, 1e-12, "Zone at the contact")
+			expect.equal(BotBrain.setPower(v(100, T0 + 1), T0 + 1), 1, "Zone over at the contact (t < until)")
+			expect.equal(BotBrain.setPower(v(100, 0), T0), 1, "zoneUntil 0 = none")
+			-- the Zone's cost cut: stamina between the Zone cost and the full cost is still full power in the Zone
+			local zoneCost = cost * Config.Zone.StaminaCostMultiplier
+			if zoneCost < cost then
+				expect.near(BotBrain.setPower(v(zoneCost, T0 + 2), T0), zp, 1e-12, "Zone cost covered")
+				expect.equal(BotBrain.setPower(v(zoneCost, nil), T0), ex, "same stamina, no Zone")
+			end
+			-- every value is TouchMath.predictTouchPower's (the guess a client makes)
+			for _, st in { 0, cost - 1, cost, 50 } do
+				for _, zu in { nil, T0 + 5 } do
+					expect.equal(
+						BotBrain.setPower(v(st, zu), T0),
+						TouchMath.predictTouchPower(st, cost, zu ~= nil),
+						`stamina {st} zone {zu}`
+					)
+				end
+			end
+		end
+	)
+
+	test(
+		"R-148 tempoLaunch at the real power: an exhausted setter's plan round-trips at 0.7; reachable at 1 not at 0.7 -> nil",
+		function()
+			local contact = Vector3.new(6, 6.5, -4)
+			local hitY = BotBrain.setHitY()
+			local ex = Config.Stamina.ExhaustedPowerMultiplier
+			local zp = Config.Zone.PowerMultiplier
+			local rows, lost = 0, 0
+			for _, dz in { 2, 4.5, 8, 12, 18, 24 } do
+				for _, tempo in { "Quick", "Medium", "High" } do
+					local target = Vector3.new(contact.X + 4, hitY, contact.Z + dz)
+					local full = BotBrain.tempoLaunch(contact, target, tempo)
+					for _, power in { ex, zp } do
+						local plan = BotBrain.tempoLaunch(contact, target, tempo, power)
+						local look =
+							TouchMath.setLaunchFor(contact, target, Tune.get("Set.Tempo" .. tempo), power)
+						expect.equal(
+							plan ~= nil,
+							look ~= nil,
+							`{tempo} dz {dz} p {power}: nil exactly when setLaunchFor is`
+						)
+						if plan then
+							rows += 1
+							-- built at that power, it passes the target at the tempo's time
+							local at =
+								Trajectory.positionAt(setWith(contact, plan, power), T0 + 0.5 + plan.flight)
+							expect.truthy(
+								(at - target).Magnitude < POS_EPS,
+								`{tempo} dz {dz} p {power}: off by {(at - target).Magnitude}`
+							)
+							if full then
+								-- same look, the charge scaled so charge speed x power is the same launch speed
+								expect.truthy((plan.look - full.look).Magnitude < 1e-4, "same look")
+								expect.near(
+									TouchMath.setSpeed(plan.charge) * power,
+									TouchMath.setSpeed(full.charge),
+									1e-3,
+									"same launch speed"
+								)
+								if power > 1 then
+									expect.truthy(plan.charge <= full.charge, "a Zone setter charges less")
+								end
+							end
+						elseif full and power < 1 then
+							lost += 1
+							-- the full-power plan built at 0.7 falls short of the hitter's point (the bug R-148 fixes)
+							local at =
+								Trajectory.positionAt(setWith(contact, full, power), T0 + 0.5 + full.flight)
+							expect.truthy((at - target).Magnitude > 1, "the full-power plan at 0.7 misses")
+						end
+					end
+				end
+			end
+			expect.truthy(rows >= 12, `enough reachable rows ({rows})`)
+			expect.truthy(lost >= 1, `some targets reachable at 1 but not at {ex} ({lost})`)
+		end
+	)
+
+	test(
 		"chooseSet over (hitter, tempo): fewer blockers win, the slower tempo when the faster isn't ready",
 		function()
 			local good = 0
@@ -170,7 +276,7 @@ return function(test)
 	)
 
 	test(
-		"MatchSim, Bot.SetByTempo 1: tempo sets are sent charged and pass their target at the tempo's time",
+		"MatchSim, Bot.SetByTempo 1: tempo sets are sent charged and pass their target at the tempo's time at their real power",
 		function()
 			local rec
 			Tune.withOverrides({ ["Bot.SetByTempo"] = 1 }, function()
@@ -179,7 +285,7 @@ return function(test)
 			expect.equal(rec.err, nil)
 			local g, k = BallSim.feelFor("Set")
 			local pending: any = nil
-			local tempoSets, checked = 0, 0
+			local tempoSets, checked, weak, strong = 0, 0, 0, 0
 			local byTempo: { [string]: number } = {}
 			for _, e in events(rec.lines) do
 				if e.ev == "setcontact" then
@@ -196,22 +302,101 @@ return function(test)
 						local v0 = vec(e.v0)
 						-- sent charged: the speed is setSpeed(charge) x power, power <= 1
 						local ratio = v0.Magnitude / TouchMath.setSpeed(c.setCharge)
-						expect.truthy(ratio <= 1 + 1e-4 and ratio > 0.3, `charged speed ratio {ratio}`)
-						if ratio > 0.999 then
-							-- full power: the ball passes the planned contact point at the tempo's time (BotBrain.setContact plans
-							-- the set from where it really fires: the box entry, or the press)
-							checked += 1
-							local traj = Trajectory.new(vec(e.contact), v0, 0, nil, g, k)
-							local miss = (Trajectory.positionAt(traj, flight) - vec(c.setTarget)).Magnitude
-							expect.truthy(miss < POS_EPS, `{c.tempo} set misses its target by {miss}`)
+						expect.truthy(
+							ratio <= Config.Zone.PowerMultiplier + 1e-4 and ratio > 0.3,
+							`charged speed ratio {ratio}`
+						)
+						-- R-148: at its real power (exhausted / Zone included), the ball passes the planned contact point at the
+						-- tempo's time (BotBrain.setContact plans the set from where it really fires: the box entry, or the press)
+						checked += 1
+						if ratio < 0.999 then
+							weak += 1
+						elseif ratio > 1.001 then
+							strong += 1
 						end
+						local traj = Trajectory.new(vec(e.contact), v0, 0, nil, g, k)
+						local miss = (Trajectory.positionAt(traj, flight) - vec(c.setTarget)).Magnitude
+						expect.truthy(
+							miss < POS_EPS,
+							`{c.tempo} set at power {ratio} misses its target by {miss}`
+						)
 					end
 				end
 			end
 			expect.truthy(tempoSets > 0, "tempo sets happen")
-			expect.truthy(checked > 0, "some at full power")
+			expect.equal(checked, tempoSets, "every tempo set checked at its real power")
 			print(
-				`    tempo sets {tempoSets} (quick {byTempo.Quick or 0}, medium {byTempo.Medium or 0}, high {byTempo.High or 0}), {checked} at full power`
+				`    tempo sets {tempoSets} (quick {byTempo.Quick or 0}, medium {byTempo.Medium or 0}, high {byTempo.High or 0}), {weak} exhausted, {strong} in the Zone`
+			)
+		end,
+		{ slow = true }
+	)
+
+	test(
+		"R-148 MatchSim, Bot.SetByTempo 1, tired team A (stamina 0, no regen) vs a fast Zone team B: every tempo set passes its target at its real power",
+		function()
+			-- Team A's setters are always exhausted (power 0.7) unless they start a set with SetCost left; team B's Zone fills in
+			-- two touches (power 1.15). Planned at 1 (R-148's bug), the Zone sets go long and the tired ones short.
+			local function mutate(sim: any)
+				for _, b in sim.bots do
+					if b.team == "A" then
+						local c = table.clone(b.stamina.config)
+						c.RegenPerSecond = 0
+						c.RechargePerSecond = 0
+						b.stamina.config = c
+						b.stamina.value = 0
+					else
+						local z = table.clone(Config.Zone)
+						z.PointsPerTouch = 50
+						b.zone = Zone.new(z)
+					end
+				end
+			end
+			local rec
+			Tune.withOverrides({ ["Bot.SetByTempo"] = 1 }, function()
+				rec = MatchRecord.record(
+					{ fps = 60, teamSize = 6, seed = 8403, difficulty = 1 },
+					12,
+					"t",
+					mutate
+				)
+			end)
+			expect.equal(rec.err, nil)
+			local g, k = BallSim.feelFor("Set")
+			local pending: any = nil
+			local tempoSets, strong, tiredLegacy = 0, 0, 0
+			for _, e in events(rec.lines) do
+				if e.ev == "setcontact" then
+					pending = e
+				elseif e.ev == "touch" and e.kind == "Set" and e.accepted then
+					local c = pending
+					pending = nil
+					if c and c.tempo then
+						tempoSets += 1
+						local v0 = vec(e.v0)
+						local ratio = v0.Magnitude / TouchMath.setSpeed(c.setCharge)
+						if ratio > 1.001 then
+							strong += 1
+						end
+						local traj = Trajectory.new(vec(e.contact), v0, 0, nil, g, k)
+						local flight = Tune.get("Set.Tempo" .. c.tempo)
+						local miss = (Trajectory.positionAt(traj, flight) - vec(c.setTarget)).Magnitude
+						expect.truthy(
+							miss < POS_EPS,
+							`team {c.team} {c.tempo} set at power {ratio} misses its target by {miss}`
+						)
+					elseif c and c.team == "A" then
+						tiredLegacy += 1
+					end
+				end
+			end
+			expect.truthy(strong >= 1, `Zone tempo sets happen ({strong})`)
+			expect.truthy(
+				tiredLegacy >= 1,
+				`a tired setter with no reachable tempo falls back ({tiredLegacy})`
+			)
+			print(
+				`    tempo sets {tempoSets}, {strong} in the Zone, {tiredLegacy} tired team-A sets with no reachable tempo`
 			)
 		end,
 		{ slow = true }

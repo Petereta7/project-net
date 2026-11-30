@@ -27,6 +27,7 @@ local BotTeam = require("./BotTeam")
 local BotServe = require("./BotServe")
 local StillpointMath = require("./StillpointMath")
 local TeamIntent = require("./TeamIntent")
+local Zone = require("./Zone")
 
 local BotBrain = {}
 
@@ -290,6 +291,7 @@ export type BotView = {
 	slot: number,
 	position: number?, -- T-083: court position 1..6 (rotation); nil = the slot
 	human: boolean?, -- R-074: a human's view (BotService humanViewOf): its task is never applied
+	zoneUntil: number?, -- R-148: the replicated Zone end (NetZoneUntil, game time); nil / 0 = no Zone
 }
 
 export type Rally = {
@@ -1166,6 +1168,18 @@ function BotBrain.tempoLaunch(contact: Vector3, target: Vector3, tempo: string, 
 		return nil
 	end
 	return { tempo = tempo, look = look, charge = charge, flight = flight, target = target }
+end
+
+-- R-148: the touch power the server will build `setter`'s Set at, contact at game time `tc`: the client's guess
+-- (TouchMath.predictTouchPower, SpendForTouch x Zone power) from the bot's visible stamina and replicated Zone end.
+-- An exhausted setter plans at Stamina.ExhaustedPowerMultiplier (fewer reachable tempos, never a short set), a
+-- Zone setter at Zone.PowerMultiplier (a lower charge).
+function BotBrain.setPower(setter: BotView, tc: number): number
+	return TouchMath.predictTouchPower(
+		setter.stamina,
+		Config.Stamina.SetCost,
+		Zone.activeAt(setter.zoneUntil, tc)
+	)
 end
 
 -- T-096 part 3: where a set planned at `tS` really leaves from. The setter stands at its goal under `p` facing `facing`;
@@ -3230,8 +3244,9 @@ local function chooseSet(
 			if byTempo then
 				local target = Vector3.new(point.X, hitY, point.Z)
 				local tc, contact = BotBrain.setContact(w.traj, w.now, t, p, flat(target) - flat(p))
+				local power = BotBrain.setPower(setter, tc) -- R-148: planned at the power the server builds it at
 				for _, tempo in BotTeam.tempoOrder(opt, passError) do
-					local plan = BotBrain.tempoLaunch(contact, target, tempo)
+					local plan = BotBrain.tempoLaunch(contact, target, tempo, power)
 					if plan then
 						table.insert(candidates, { left = tc + plan.flight - w.now, plan = plan })
 					end
