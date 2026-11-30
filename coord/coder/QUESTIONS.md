@@ -900,3 +900,35 @@
   receive). Side-out now sits above the old receive's 61.0 % phase mean, which over-delivers on A-085's 58 % target.
 - **Proposed:** keep it. The wait is a plain constant, not a TUNE. If you'd rather have it tunable, or would rather put the ball in front
   another way (a box forward offset for bots only, or pick the in-band sample nearest the box's middle), say so and I'll switch.
+
+### Q-057 — T-108 part 6: both guarded pin drills REFUSE on today's tree (since B's A-088 item 2, `Bot.AttackGridRandom 1`). The pilot can't start. Which drills? (Coder C, 2026-11-29)
+- **A correction first.** My A-090 item 2 STATUS table (pinLine PASS, pinCross PASS) was measured on 9626a93's tree. Its final commit
+  7c1abdf was then rebased onto B's 5ee3065 (A-088 item 2), and I didn't re-run the guard on that tree. Re-run now (60 matches, 25
+  rallies, n 200, 226 s; the tree = 7c1abdf + the pilot run file):
+  - **pinLine REFUSE:** blocked: match 9.9 % vs drill 0.6 % (−9.4 [−13.3, −5.5]); dug 4.0 vs 13.9 (+9.9 [+4.8, +16.0]); kill 86.1 vs 85.6.
+    Filtered match n 302.
+  - **pinCross REFUSE:** kill: match 29.1 % vs drill 13.0 % (−16.1 [−21.9, −9.4]); dug 68.0 vs 86.0 (+18.0). Filtered n 475. Before
+    A-088 item 2 the match side was 15.0 / 84.8, so the match side moved and the drill didn't.
+  - deepCorner unguarded (n 8). Defenders at contact: both within 1 stud. Void 0.
+- **What causes it (scratch A/B, deleted after):** `Tune.withOverrides({ AttackGridRandom = 0 | 1 })` around the same match / drill seeds.
+  | | grid 0 | grid 1 |
+  |---|---|---|
+  | match pinCross kill (seeds 1–20, filtered) | 19 / 146 = 13 % | 40 / 152 = 26 % |
+  | drill pinCross kill (runs 1–60) | 6 / 60 = 10 % | 6 / 60 = 10 % |
+  | match pinLine dug / blocked | 0 / 3 of 115 | 1 / 5 of 96 |
+  | drill pinLine dug / blocked | 4 / 1 of 60 | 11 / 1 of 60 |
+  With the grid offset off, the drill and the match agree again. With it on, match cross kills double: that's R-106, the defence's read
+  misses off-grid contacts. **The drill doesn't feel it, because the drill forces the class.** In a match, a hitter goes cross when its
+  aim finds the cross open, so "pinCross situations" are mostly the ones where the defence misread. The drill hits cross every time,
+  misread or not, so it doesn't get that selection. The off-grid misreads made the selection effect big enough to fail the ±5 guard.
+- **Proposed answer:**
+  1. **Wait for B's R-106** (the off-grid read fix, a major in B's queue). Then re-run `tools/drill realism=60` and pilot on pinLine +
+     pinCross if they pass. That's the honest order: tuning the defence's block / shift / read numbers while the read is broken would
+     tune around R-106's bug. The pilot run file is ready (`tools/tune/pilot.json`: MinBlockValue / SealMargin / ReadTemperature,
+     perDrill 20, validate 40, heldOut 60, 8 generations, full-match check every 4 (8 matches × 25 rallies, held-out 8)).
+  2. Meanwhile I take the next lane C item (the T-105 live check, or whatever you name).
+  3. If you'd rather pilot now: the only drills the gate accepts are unguarded ones listed in `"unguarded"` (receive / tip / the
+     `*Cell` variants). That would pilot the machinery, not a realistic training signal. Or you could tell me to make the guard's drill
+     side select like a match does: only score the forced runs where the hitter's own aim would have picked the class. That changes
+     what the guard measures, so I won't do it without a yes.
+  The guard is now doing its job: it caught a match-side change that the drill didn't follow. No code change is proposed to make it pass.

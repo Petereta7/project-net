@@ -1,0 +1,12 @@
+{
+	"name": "pilot",
+	"seed": 1,
+	"params": ["Bot.MinBlockValue", "Bot.SealMargin", "Bot.ReadTemperature"],
+	"drills": { "pinLine": 1, "pinCross": 1 },
+	"perDrill": 20,
+	"heldOut": 60,
+	"validate": 40,
+	"validateEvery": 2,
+	"generations": 8,
+	"fullMatch": { "every": 4, "matches": 8, "rallies": 25, "heldOut": 8 }
+}

@@ -11432,3 +11432,22 @@ Lane C item taken while A's lane was empty (R-101's Studio row done at f2e4020) 
   pass fingerprint (no check reads that file).
 - **Checks:** `[check_all] PASS: all 5 checks (513 s); fingerprint e12c4bf21097`; test_all `PASS 1444 passed = the plain count`; stylua /
   selene (0 / 0 / 0) / analyze / rojo ok.
+
+### T-108 part 6 — BLOCKED on Q-057 (both guarded pin drills REFUSE on today's tree; pilot run file committed, the pilot not run) (Coder C)
+- **Correction to my A-090 item 2 entry:** its 60-match table (pinLine PASS / pinCross PASS) and "the cache holds dcd528d47d5c" were for
+  9626a93's tree. The final commit 7c1abdf sits on B's 5ee3065 (A-088 item 2, `Bot.AttackGridRandom 1`), and I didn't re-run the guard
+  there. On today's tree both REFUSE (Q-057 has the tables).
+- **Run now:** `lune run tools/drill realism=60` (226 s, 10 workers): pinLine REFUSE (blocked −9.4 [−13.3, −5.5], dug +9.9), pinCross
+  REFUSE (kill −16.1 [−21.9, −9.4], dug +18.0), deepCorner unguarded (n 8), void 0, defenders at contact within 1 stud. A scratch A/B
+  over `Bot.AttackGridRandom` (deleted) shows the match side moving with the flag (pinCross kill 13 → 26 %) and the drill not moving
+  (10 → 10 %). The cause: R-106's off-grid misreads make the selection effect of a forced class too big for ±5. The details and the
+  proposed order (pilot after B's R-106, then re-run the guard) are in **Q-057**. `tools/bot_tune` refuses a refused drill, as designed.
+- **Committed:** `tools/tune/pilot.json`, the part 6 run file: Bot.MinBlockValue (block commit) / Bot.SealMargin (line-defender
+  shift) / Bot.ReadTemperature (read temperature) on pinLine + pinCross, perDrill 20, validate 40 every 2 generations, heldOut 60,
+  8 generations, full-match check every 4 (8 matches × 25 rallies, held-out 8), seed 1. Run with
+  `lune run tools/bot_tune tools/tune/pilot.json` once the guard passes.
+- **Note for the pilot later:** the realism cache's fingerprint covers all of tools/, so adding or editing any run file there makes
+  the cache stale (re-run realism=60 after the file is final, as I did here).
+- **Checks:** `[check_all] PASS: all 5 checks (557 s); fingerprint d9145d8a792b`; test_all `PASS 1444 passed = the plain count`. No code
+  change. No Studio rows. Not touched: BotBrain / BotTeam / BotDriver / MatchSim.
+- **Next for C:** whatever Q-057's answer says; until then, the T-105 live check or the next lane C item.
