@@ -720,10 +720,14 @@ end
 -- serves, the task is a floater serve (BotBrain.serveTask on the autopilot's own RNG, so the bots' stream is
 -- unchanged); after the human's toss lands on the live ball, its hit stage (BotBrain.floaterPress on the human's
 -- root) replaces it, and that replan's assigned task for the server is held back (the serve hit comes first).
-local autopilot: { [number]: boolean } = {}
+-- R-126: it drives only a player whose role is Player in a running Bots match. Every exit (the role leaves Player,
+-- the Bots mode stops / changes, the practice mode changes, the player leaves) turns it off and sends that client
+-- `false`; a Spectator that still holds its slot until the hand-off gets no task (Autopilot.sends).
+local switches = Autopilot.switches()
+local autopilot = switches.on
 local autopilotRng: BotBrain.Rng = BotBrain.rng(Config.Bot.Seed + 117)
 local autopilotRemote: RemoteEvent? = nil
-local autopilotServe: { [number]: BotBrain.Task } = {} -- a human's serve task until its toss
+local autopilotServe = switches.serve -- a human's serve task until its toss
 local autopilotHold: number? = nil -- the human whose toss is the live ball (its serve hit stage is out)
 
 local function sendAutopilot(id: number, task: BotBrain.Task)
@@ -733,11 +737,34 @@ local function sendAutopilot(id: number, task: BotBrain.Task)
 	end
 	local player = Players:GetPlayerByUserId(id)
 	if not player then
-		autopilot[id] = nil
+		Autopilot.off(switches, id)
 		return
+	end
+	if not Autopilot.sends(switches, id, RoleService:GetRole(player)) then
+		return -- R-126: a Spectator holding its slot until the hand-off gets nothing
 	end
 	bump("autopilot_" .. task.kind)
 	remote:FireClient(player, Autopilot.encode(task))
+end
+
+-- R-126: tell `player`'s client the autopilot is off (it lets go of every key and stops moving).
+local function sendAutopilotOff(player: Player, reason: string)
+	local remote = autopilotRemote
+	if remote then
+		remote:FireClient(player, false)
+	end
+	print(string.format("[NET] Autopilot OFF for %s (%s) (T-117)", player.Name, reason))
+end
+
+-- R-126: the Bots mode stopped / changed or the practice mode changed: off for everyone it was on for.
+local function autopilotOffAll(reason: string)
+	for _, id in Autopilot.offAll(switches) do
+		local player = Players:GetPlayerByUserId(id)
+		if player then
+			sendAutopilotOff(player, reason)
+		end
+	end
+	autopilotHold = nil
 end
 
 -- The human `player`'s serve under the autopilot (startRally, after GiveServe).
@@ -2151,6 +2178,7 @@ local function setMode(player: Player?, newMode: PracticeMath.Opponents, spectat
 	if not Config.Practice.Enabled then
 		return
 	end
+	autopilotOffAll("bots mode " .. newMode) -- R-126
 	mode = newMode
 	owner = player
 	table.clear(humans)
@@ -2241,8 +2269,7 @@ end
 -- keep playing while anyone is still in the server (every human spectating = bots-vs-bots); the mode ends when the
 -- last player leaves.
 local function onLeave(player: Player)
-	autopilot[player.UserId] = nil -- T-117
-	autopilotServe[player.UserId] = nil
+	Autopilot.off(switches, player.UserId) -- T-117 / R-126
 	local wasOwner = player == owner
 	local e = humanEntry(player)
 	if e then
@@ -2559,10 +2586,7 @@ local function debugBridge()
 			if b then
 				autopilot[a] = true
 			else
-				autopilot[a] = nil
-			end
-			if not b then
-				autopilotServe[a] = nil
+				Autopilot.off(switches, a)
 				local remote = autopilotRemote
 				if remote then
 					remote:FireClient(player, false) -- the client lets go of every key and stops moving
@@ -2645,8 +2669,14 @@ function BotService:Start()
 		onLeave(player)
 	end)
 	PracticeService.ModeChanged:Connect(function(m: string)
+		autopilotOffAll("practice mode " .. m) -- R-126
 		if m ~= "Off" and #bodies > 0 then
 			setMode(owner, "Off") -- the ball machine and the bots don't share the court
+		end
+	end)
+	RoleService.RoleChanged:Connect(function(player: Player, role: RoleRules.Role)
+		if Autopilot.onRole(switches, player.UserId, role) then
+			sendAutopilotOff(player, "role " .. role) -- R-126
 		end
 	end)
 	BallService.Changed:Connect(onChanged)

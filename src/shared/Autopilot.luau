@@ -487,4 +487,78 @@ function Autopilot.move(
 	return v.Unit, speed > Tune.get("Movement.WalkSpeed") + 1e-6
 end
 
+-- R-126: who the autopilot is on for (server, BotService). `on` = the players it drives; `serve` = a human's serve task
+-- until its toss. The autopilot drives only a player who plays a slot: the role "Player" (RoleRules) in a running Bots
+-- match. Every exit turns it off; the caller sends `false` to each client `off` / `offAll` names (the client lets go of
+-- every key and stops moving).
+export type Switches = { on: { [number]: boolean }, serve: { [number]: Task } }
+
+function Autopilot.switches(): Switches
+	return { on = {}, serve = {} }
+end
+
+-- Turn it off for `id`. True when it was on (send that client `false`).
+function Autopilot.off(s: Switches, id: number): boolean
+	local was = s.on[id] == true
+	s.on[id] = nil
+	s.serve[id] = nil
+	return was
+end
+
+-- Turn it off for everyone (the Bots mode stopped / changed, the practice mode changed). The ids it was on for, sorted.
+function Autopilot.offAll(s: Switches): { number }
+	local ids: { number } = {}
+	for id in s.on do
+		table.insert(ids, id)
+	end
+	table.sort(ids)
+	table.clear(s.on)
+	table.clear(s.serve)
+	return ids
+end
+
+-- `id`'s role changed (RoleService.RoleChanged): any role but "Player" turns it off. True = send that client `false`.
+function Autopilot.onRole(s: Switches, id: number, role: string): boolean
+	if role == "Player" then
+		return false
+	end
+	return Autopilot.off(s, id)
+end
+
+-- May the server send `id` a task now? Only while it is on and the player's role is "Player": a Spectator that still
+-- holds its slot until the hand-off (T-118) gets nothing.
+function Autopilot.sends(s: Switches, id: number, role: string): boolean
+	return s.on[id] == true and role == "Player"
+end
+
+-- R-126 (client): why the client's autopilot must stop now (nil = it keeps playing). Checked every frame and on every
+-- task: the input lock off (standing rule 8), the local role not "Player" (even if the server's `false` is late), no
+-- living character.
+function Autopilot.clientStop(locked: boolean, role: string, alive: boolean): string?
+	if not locked then
+		return "input lock off"
+	end
+	if role ~= "Player" then
+		return "role " .. role
+	end
+	if not alive then
+		return "no character"
+	end
+	return nil
+end
+
+-- The releases a stop injects: every held key up, in name order.
+function Autopilot.releases(held: { [string]: boolean }, now: number): { Press }
+	local names: { string } = {}
+	for action in held do
+		table.insert(names, action)
+	end
+	table.sort(names)
+	local out: { Press } = {}
+	for _, action in names do
+		table.insert(out, { at = now, action = action, isDown = false })
+	end
+	return out
+end
+
 return Autopilot

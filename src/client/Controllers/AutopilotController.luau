@@ -15,6 +15,9 @@
 -- It runs only while the T-107 input lock is on (standing rule 8: the human's real input never reaches a test). A task
 -- that arrives unlocked is refused with a warning; the lock going off, `false` on the remote, a respawn or the
 -- character going away stops it: every injected key it holds is released and the move input set to zero.
+-- R-126: it also plays only while the local role (RoleRules, the NetRole attribute) is Player: a task that arrives for a
+-- Spectator is refused, and the role leaving Player stops it on the next frame even before the server's `false`
+-- (Autopilot.clientStop).
 --
 -- Debug bridge (Studio only): ReplicatedStorage.NetDebugClient.AutopilotDebug BindableFunction () -> { active, kind,
 -- tasks, refused, skipped, pending, held: { string } }.
@@ -26,6 +29,7 @@ local RunService = game:GetService("RunService")
 local Autopilot = require(ReplicatedStorage.Shared.Autopilot)
 local Config = require(ReplicatedStorage.Shared.Config)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
+local RoleRules = require(ReplicatedStorage.Shared.RoleRules)
 local CharacterController = require(script.Parent.CharacterController)
 local InputController = require(script.Parent.InputController)
 
@@ -56,6 +60,10 @@ local function inject(action: string, isDown: boolean)
 	end
 end
 
+local function localRole(): string
+	return RoleRules.roleOf(player:GetAttribute(RoleRules.ATTRIBUTE))
+end
+
 local function humanoidOf(): (Humanoid?, BasePart?)
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
@@ -68,8 +76,8 @@ local function stop(reason: string)
 	if current == nil and next(held) == nil then
 		return
 	end
-	for action in table.clone(held) do
-		inject(action, false)
+	for _, p in Autopilot.releases(held, GameClock.now()) do
+		inject(p.action, false)
 	end
 	moveSprint = false
 	current, presses, cursor, airSince = nil, {}, Autopilot.cursor(), false
@@ -104,9 +112,14 @@ local function onTask(payload: unknown)
 		warn(`[NET] Autopilot: refused task ({why})`)
 		return
 	end
-	if not InputController:IsInputLocked() then
+	local blocked = Autopilot.clientStop(InputController:IsInputLocked(), localRole(), true)
+	if blocked == "input lock off" then
 		counts.refused += 1
 		warn("[NET] Autopilot: the input lock is off; turn it on first (T-107, standing rule 8)")
+		return
+	elseif blocked then
+		counts.refused += 1
+		warn(`[NET] Autopilot: refused task ({blocked}) (R-126)`)
 		return
 	end
 	if moveSprint then -- the walk's Sprint goes back to the walk rule on the next frame
@@ -126,13 +139,14 @@ local function step(dt: number)
 	if task == nil then
 		return
 	end
-	if not InputController:IsInputLocked() then
-		stop("input lock off")
-		return
-	end
 	local humanoid, root = humanoidOf()
-	if not humanoid or not root or humanoid.Health <= 0 then
-		stop("no character")
+	local why = Autopilot.clientStop(
+		InputController:IsInputLocked(),
+		localRole(),
+		humanoid ~= nil and root ~= nil and humanoid.Health > 0
+	)
+	if why or not humanoid or not root then
+		stop(why or "no character")
 		return
 	end
 	local now = GameClock.now()
