@@ -12611,3 +12611,58 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   claim in slice 3.
 - **Next for C:** slice 2 = blocks as board claims in `assignBlock` + the metrics through a `w.intentAudit` hook + the 20-match before / after
   table and the phase standard vs 32f2b2e4. Then slice 3 (call / backup on the board, tip cover, `stacked` reason). Then T-119, and R-121 with C's minors.
+### T-117 part 2 slice 2 — IN PROGRESS @ aa37824 (Coder A)
+- **Wiring (code done; Studio session owed):**
+  - **Server (BotService).** `BotDebug "autopilot", userId, on?` (nil = read the state). The brain already plans the human's slot like a bot's
+    (A-047; the task was never applied). With the autopilot on, `planAdapter.planned` sends team A's task for that player on a new
+    debug-only remote `ReplicatedStorage.NetDebugRemote.AutopilotTask`. It is server -> client only and created in `debugBridge()`, so a live game
+    never has it; a client message is dropped by a no-op handler, so nothing queues. The payload is `Autopilot.encode`, or `false` = off.
+  - **Serving.** When the human serves, the task is a floater `BotBrain.serveTask` on the autopilot's **own RNG**, so the bots' stream is
+    unchanged. After the human's toss is the live ball, the hit stage (`BotBrain.floaterPress` on the human's RootAt) replaces it, and that
+    replan's assigned task is held back for the server. Leaving clears the player's entries.
+  - **Client (new `AutopilotController`, Studio only).** It decodes the task and merges it into the schedule being played (`Autopilot.switch`).
+    Every frame at input priority it does three things:
+    - fires the due presses through `NetDebugClient.InputInject`;
+    - walks with `Humanoid:Move` at the bot's pace (`Autopilot.move`; Sprint is injected unless the schedule owns Sprint);
+    - sets the harness look through `NetDebugClient.CameraLook` (`Autopilot.lookAt` -> `angles`).
+  - **When it runs.** Only while the T-107 lock is ON: a task that arrives unlocked is refused with a warning (standing rule 8). The lock
+    going off, `false`, a respawn or no character stops it: every injected key is released and the move is zeroed.
+  - **Debug bridge.** `NetDebugClient.AutopilotDebug` returns active / kind / tasks / refused / skipped / pending / held.
+- **Pure additions (`shared/Autopilot`):**
+  - `encode` / `decode`: the wire task. Only the schedule's fields are sent. Every malformed field is refused: kind, NaN / inf / string
+    times, a non-Vector3 or NaN vector, the running / style types, a missing goal / facing / goalAt. Charges are clamped.
+  - `switch`: keys held from the old schedule keep their release, a pair whose release is past is skipped, and a pair whose down is past
+    starts now. A block hold whose take-off is gone is skipped. A new pair on a key that is still held is skipped.
+  - `look` / `lookAt` / `angles`: the set aim; a back set mirrors the look (R); a receive faces along `facing` until one tap before its
+    release.
+  - `airSince` with `LAND_TIMEOUT` 2 s, a harness bound so a refused jump never leaves RMB down.
+  - The serve hit stage: `kind = serve`, no `tossAt` -> one LMB tap at pressAt.
+- **Slice 1 fix:** `Autopilot.setBack` read the set's `aim` as a point. `BotBrain`'s set `aim` is a unit direction. It now reads
+  the direction's dot with the facing, and the spec's set aims are now directions.
+- **Rows (tests/Autopilot.spec, 13; 5 new):**
+  - look / angles: a yaw -170…180 × pitch ±80 round trip through `CameraMath.lookVector`, plus the pitch clamp.
+  - Wire: a round trip gives the same schedule, plus the 12 malformed cases.
+  - **switch property:** 10 old × 10 new kinds × 31 switch instants × landed / not = 6200 cases. The fired prefix + the merged schedule
+    has 0 `problems()` every time, and nothing is merged before the switch. Plus fixed cases: a carried untilLanded RMB, a second block
+    skipped, a late receive LMB down at `now` and up at pressAt, a past dive skipped, unfired old downs dropped.
+  - The serve hit stage through `tests/InputSim` at 30 / 60 / 144: TryServe on pressAt's frame and no second toss.
+  - lookAt at −3…+3 frames around the receive flick; airSince cases, plus a refused-jump block that still releases RMB.
+- **Mutations (5, each red, then restored):**
+  - carried release dropped -> the switch property fails;
+  - decode without the finite check -> the wire row fails;
+  - no back-set mirror -> the look row fails;
+  - no LAND_TIMEOUT -> the airSince row fails;
+  - a late pair not moved to now -> the switch row fails.
+- **Checks:** `[check_all] PASS: all 5 checks (228 s); fingerprint 7d6be85082b4` (stylua ✓, selene 0/0/0 ✓, analyze ✓ (the known
+  GetRankInGroupAsync notes), test_all PASS 1617 = the plain count, rojo build ✓). No sim file touched (BotBrain / BotDriver / MatchSim
+  unchanged; the autopilot RNG is separate), so no sweep.
+- **Network Pass (rule 5):** the new remote is debug-only and server -> client. The client validates every payload (decode rows); the
+  server ignores client sends. The exits are listed above (off / lock off / respawn / leave).
+- **Studio:** skipped (Studio not connected, no Studio MCP in this session). **Owed (A), one session, input lock ON:**
+  - Bots6 + the human on autopilot, 20 rallies. Every set to him is played (jump + spike or a legal alternative), 0 rejections. The
+    `AutopilotDebug` counts and the `[NET] Autopilot` lines go in STATUS.
+  - One parked session: `BotDebug "mode", name, userId, true` -> 12 bots, humanSlot 0.
+  - A free-camera capture.
+- **Known limits of this slice:** the human's serve under the autopilot is always a floater (a jump serve needs a body plan for the
+  human). There is no Stillpoint and no feint. A spike aims along the task's `aim` (else the facing), not the hitter's committed cell.
+- **Next (A):** the T-117 Studio session above when Studio is connected, then R-111 / T-116 leftovers per the order.
