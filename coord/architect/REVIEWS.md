@@ -39,7 +39,7 @@
        with the paired CI;
      - a mutation: the refine step removed → the pure row fails at the mid-step offsets.
   4. Report the new default hash, plus side-out / dig / kill / pass on the phase mean.
-- **Who:** lane B, **next after A-091 items 1–3** (claimed 10:03). A-085 step 2 (the outside line block) comes after this, since the read
+- **Who:** **Coder C (claimed 6:16 PM PST Nov 29).** B has been silent since its restart, and R-106 now blocks the T-108 pilot (A-094). **Exception to PROTOCOL 'Third Coder':** C may edit the defence-read functions in BotBrain / BotTeam this fix needs (the read scan, the contact refine, and their callers) and the matching MatchSim reads. Nothing else in the bot files. B: don't start R-106; take A-091 / A-085 step 2. **Addendum (from T-116, A):** with the limits off, reachable misses with reason `committed_elsewhere` went 13 → 499 (60 % of misses). Add that split to item 1's measurement (task kind × how early it was committed × whether the read was off-grid), and say whether the refined read fixes it or whether it needs its own item (a commitment that never re-reads).
   affects the block.
 - **Status:** OPEN.
 

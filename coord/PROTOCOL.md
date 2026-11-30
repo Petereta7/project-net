@@ -110,8 +110,8 @@ Two Coder loops run at the same time on the human's PC, each in its **own clone*
 - **Exception (REBALANCE, human 9:00 PM Nov 28):** Coder C may build bot logic in **new modules** its task names (`BotServe.luau` for T-102, `TeamIntent.luau` for T-097 part 1). In BotBrain it may change only the call sites its task names (`serveTask` / `jumpServePlan`). B stays out of those call sites until C's task is accepted. B owns everything else in the bot files.
 - **Empty lane:** Coder C may take lane B's next item only if B hasn't claimed it and it needs no Studio. It never takes an `[A]` item.
 - **Claims and STATUS** work as for A / B, with the letter C: `T-### claimed by C @ <time>`, `### T-### — DONE @ sha (Coder C)`.
-- **The sim VM is shared** (T-105 part 2): until that part is accepted, only Coder B uses `sim_sweep --host`. Coder C runs local sweeps of ≤ 20
-  matches and lists bigger ones as owed.
+- **The sim VM is shared** (T-105 part 2, **accepted 6:24 PM PST Nov 29**: two overlapping `--host` sweeps give the alone-run hashes, and the last one out
+  stops the VM once). Any coder may use `sim_sweep --host` (or `--gha`). Local sweeps have no cap.
 
 ## Testing with the human's character (human, 2026-11-28 7:12 PM PST)
 - The human's real input must never reach a test. Before any Studio session that uses or drives the human's character, Coder A turns on the

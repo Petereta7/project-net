@@ -2609,7 +2609,7 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
 - **Acceptance:** the Pass rows pass with numbers in STATUS, and the pose / one-shot harnesses are unchanged for LiveSource.
 
 ### T-116 — Perfect bots: switch off the built-in human-like limits, keep them on file (human 10:12 AM PST Nov 29)
-- **Status:** OPEN — **lane [B]**, right after A-091 items 1–3 (before R-106, so R-106 measures on the new baseline).
+- **Status:** **ACCEPTED IN CODE 6:24 PM PST Nov 29** (A, 1f622fb; BotLimits spec 12 / 12 re-run here). One reader (`BotLimits`), `HumanLimits 1` = c9894cf1 bit for bit, **new default hash ed3b5f37** (side-out phase mean 63.2 → 73.1, dig 28.6 → 19.7, block touch 10 → 18 %), player-side keys pinned, a source lint, mutations, Studio Bots6 22 rallies with 0 rejections. Kept as A chose: `StillpointMath.READ_DELAY` 0.12 (the map models defenders who may be human). **Owed (A):** the practice Studio row (input lock ON). **Finding → R-106 addendum:** `committed_elsewhere` misses 13 → 499. Was: OPEN — **lane [B]**, right after A-091 items 1–3 (before R-106, so R-106 measures on the new baseline).
 - **Human:** "remove the limits for now but keep them in memory and dont let the limit removal stop the testing for actual players because players
   cant make frame perfect inputs so dont negatively affect testing". Restated to him as the rules below (describe-it-back). He may still correct
   them; until he does, build exactly this.
