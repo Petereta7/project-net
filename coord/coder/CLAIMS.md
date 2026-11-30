@@ -340,3 +340,4 @@ T-097 part 2 A-107 IntentKeep slice done by C (DONE @ 34c8585; 03419b6 before a 
 R-013 claim released by A (resolved by R-082, no code change; coord-only) @ 2026-11-30 13:55 local
 T-097 part 2 real-spike re-auction (a fresh read against the defenders now on the real spike's trajectory, same rule, the third plan point; behind Bot.IntentBoard 1, default 0 bit-identical; rows + mutation; retasks max <= 3) claimed by C @ 2026-11-30 13:53 local
 R-147 item 2 claim released by B (FIXED @ 7ea0d43; 5427dca / 2880bf0 / 63f7668 before the rebases) @ 2026-11-30 13:46 local
+T-096 part 3 slice 2c (A-108 (a) + A-109: Set.TempoHigh 1.3 -> 1.05; rows: quick < medium < high, the opposite pin reachable at high at power 1 (needs 50.1 of 51), the outside's 0-slide speed above MaxSpeed; flag-0 hashes unchanged; then the pin slide <= 8 in the next unit; no Studio) claimed by B @ 2026-11-30 13:58 local
