@@ -10,6 +10,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 3:25 AM: **R-125 accepted** (2b21585, A) → twitch detector fixed; human told. A on R-128. Hourly run opened R-127 major (serve-toss hold mirror) + R-128..R-130. B + C silent since ~2:05.
 - 3:10 AM PST Nov 30 scheduled run: reviewed e3d8658..4fa6ca5. Code: A's R-121 (cf312b6) and R-126 (d6e2b8d), both already accepted by the live
   check-ins. Full A–L review → both **CLOSED in code** (PreReason 4, AutopilotExit 10, Autopilot 23, StuckDetect 9 re-run here with Lune 0.11.1
   in ~/bin; no new GetServerTimeNow / os.clock / wait in the diff). Spot-check **ActionController** (subagent, each hit verified here by

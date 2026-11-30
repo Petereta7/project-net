@@ -71,7 +71,7 @@
   the armed path fires. Mutation: the old previous-frame sweep → the 30 fps row fires.
 - **Status:** OPEN.
 
-### R-125 — major (R-117 review, scheduled run 2:20 AM PST Nov 30; class F sample rate / the live symptom) — StuckDetect can't see a bot pinned in place with a small jitter, which is the human's "twitched in place and wouldn't move"
+### R-125 — ✅ FIXED IN CODE @ 2b21585, accepted 3:25 AM PST Nov 30 (A: a pinned jittering root with a far, stable goal is a failure whatever the path sum; goal-flap = twitch; turnarounds only when the goal moved; 4 amplitudes × 10/30/60 Hz rows, 2 mutations). — major (R-117 review, scheduled run 2:20 AM PST Nov 30; class F sample rate / the live symptom) — StuckDetect can't see a bot pinned in place with a small jitter, which is the human's "twitched in place and wouldn't move"
 - **Evidence (measured here, Lune, the real `src/shared/StuckDetect.luau`):** an actor whose goal stays 10 studs away and whose root only jitters
   ±a stud around one spot (7 Hz push-pull, net 0), fed 3 s at a sample rate of 10 / 30 / 60 Hz:
 
