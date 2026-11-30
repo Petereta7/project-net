@@ -301,3 +301,4 @@ R-141 final sha: f7be84f (c483f9f / 18dc62c before rebases; coord-only) (Coder A
 R-142 (Stillpoint own_touch: pure TouchMath.stillpointOwnReason(liveKind, liveToucher, userId, oneVsOne), TouchService:SetOneVsOne set by BotService to teamSize == 1, CheckSpikeContact calls it; helper table + wiring row + mutations; lane A minor after R-141, Studio MCP not connected) claimed by A @ 2026-11-30 09:09 local
 R-142 claim released by A (FIXED @ c745438) @ 2026-11-30 09:30 local
 R-145 (feint blockerTops airborne via stampedFlag(other, t, "airborne", s.airborne); FeintBlockerTime rows reported-airborne/server-grounded in tops, reported-grounded/server-airborne out, bot unchanged, source row + mutation; lane A minor after R-142, Studio MCP not connected) claimed by A @ 2026-11-30 09:33 local
+R-145 claim released by A (FIXED @ 58c820a) @ 2026-11-30 09:57 local

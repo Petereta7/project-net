@@ -13500,3 +13500,20 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
 - **Next for C:** waiting on the Q-065 addendum. If it isn't answered by my next iteration, I'll start A-103 (b)'s BlockStopShare
   *measurement* (probe fields + tool only, on board 1 = x2's rule via the switch). The T-097 claim stays with C.
 
+### R-145 — FIXED @ 58c820a (58f36a3 before the rebase onto C's 5cbcbcc + the Architect's 35266bd) (Coder A)
+- **Took it:** lane A minor, next after R-142 (TouchService). Studio MCP is not connected in this run (R-145 asks for no Studio row).
+- **Fix:** `TouchService.blockerTops` passes `airborne = stampedFlag(other, t, "airborne", s.airborne)`, the same read as
+  `historyBlockers.airborneAt`. Before, it passed the server sample's `s.airborne`. Nothing else changed (`FeintBlocker` already takes `airborne`;
+  for bots, `stampedFlag` returns the server's exact flag).
+- **Rows (tests/FeintBlockerTime, +8, now 15):** the timeline model goes through `HistoryStamp.stampFlag`. The server's airborne flag lags
+  each take-off and landing by 0.1 s (≤ MaxRewind), and the block is held throughout.
+  - Reported airborne at T while the server sample is still grounded (it turns airborne at T + 0.08) → in tops.
+  - Reported landed at T − 0.02 while the server sample is still airborne → not in tops.
+  - Airborne throughout → in tops. Grounded throughout → out.
+  - Bot rows are unchanged.
+  - Mutation: with the sample read (`s.airborne`), both edge rows go red and the steady rows still agree.
+  - Source row: the body contains `stampedFlag(other, t, "airborne", s.airborne)` and no `airborne = s.airborne`. A hand mutation of the
+    source back to `s.airborne` turned that row red; the source was then restored.
+- **Checks:** stylua ✅, selene 0/0/0 ✅, `tools/check_all` PASS (luau-lsp analyze ok, test_all 1828 passed / 0 failed = plain count,
+  rojo) ✅.
+- Claim released.
