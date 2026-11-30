@@ -12572,3 +12572,42 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   temporary worktree outside OneDrive: `[check_all] PASS: all 5 checks (238 s); fingerprint c64f34d7d4f8`, test_all 1622 = the plain
   count. Only Architect docs landed after that check. The local `main` / working tree of this clone is still at the pre-rebase commits
   (HUMAN.md has the line).
+
+### T-097 part 2 slice 1 — DONE @ 5c3c030 (defence from the TeamIntent board, behind `Bot.IntentBoard`, default 0; claim stays open for slices 2–3) (Coder C)
+- **`Bot.IntentBoard`** (Config.Bot 0 + TuneList Bots 0..1 step 1). 0 = T-090's code path exactly. `diveTask`'s geometry moved into an
+  rng-free `diveStart`, and the noise is still drawn only on success, so the **default sim hash doesn't change** (check_all's sim rows pass).
+- **`BotBrain.intentDefence(w, team, members, odds, contactAt, minP)`**: one `TeamIntent.pass` on a fresh board over the frozen lane read.
+  - Options: one per cell with p ≥ `Bot.CommitMinP` (`cell:<i>`, kind cover) = stand at that cell's receive point (descent through standing + 0.2).
+  - Area: every read cell whose receive point is within `BotTeam.reach()` of it.
+  - Reach gate (`canCover`, cached per bot × cell): run there by the ball's `tR - 0.1` (`reachW`), or a dive on that path (`diveStart`).
+  - Humans post `{ key = "human", area = cells within reach() of where they stand }` from visible state. They bid first and get no task.
+  - Order: each bot's arrival at its nearest option. Tie seed = floor(contactAt × 60).
+  - Returns `{ [bot id] = odds index }` + the board, so `TeamIntent.coverage` gives coverage / overlap.
+- **Wiring (only the allocators the order names):**
+  - `readSpots` (the opponents' set in the air): with the switch on, no line / cross / deep / tip / mid. Each non-blocker goes to its claimed
+    cell's receive point (`defence = "intent"`); a bot with no reachable uncovered cell keeps its phase spot.
+  - `commitDefence` (the hitter's visible take-off, where claims lock): the commit cells are the board's picks (same run / pre-dive tasks as
+    before), not T-090's nearest-owner-per-cell loop.
+  - `assignBlock` and `BotTeam.call` are untouched in this slice.
+- **Rows** (`tests/IntentDefence.spec`, 6 PASS):
+  - Two blockers on a pin's line + cross: no claimed cell's path is blocked, no cell is claimed twice, and the same block at the other pin
+    mirrors the claims (coverage equal within 0.02, mean claimed Z flips sign).
+  - A human on the read's top lane: the human's claim covers it, no bot's area touches the human's cells, a bot takes the next mass, overlap 0.
+  - 5 contact Z × 0..2 blockers: overlap 0; every claimed cell is run-reachable or dive-reachable (checked against `preDive`); a bot left on
+    base has no uncovered run-reachable cell with p ≥ CommitMinP; the same scene twice gives the same picks.
+  - A bot 40+ studs off court claims nothing.
+  - `assign` on the opponents' pin set: 0 → T-090 roles; 1 → the block still goes up, the others get `intent` only, and no two share a goal.
+  - `commitDefence` at the take-off with 1: tasks = `intentDefence`'s picks (goal = receive point, goalAt = tR − 0.1 or a pre-dive); a human
+    back-row teammate on the top lane gets no commit, and no bot commits onto its spot.
+  - **Mutations (4, all caught, restored):** reach gate always true → the reach row; human claim area empty → the human row; the old
+    nearest-owner loop left running after the board → the commit row (the human gets a task); readSpots branch off → the assign row.
+- **Smoke:** `sim_sweep --matches 4 --params {Bot.IntentBoard:1}`: 191 rallies, no errors, hash eebb7b58. That is a 4-match smoke only; the
+  20-match before / after table (coverage, overlap, dig / kill / block %, blockers per attack, `stacked`) is slice 2.
+- **Checks:** `lune run tools/check_all` → `PASS: all 5 checks (225 s); fingerprint 4e7c378073cf` (stylua ok, selene ok, analyze ok,
+  test_all PASS **1610 passed = the plain count**, rojo ok).
+- **Owed:** nothing in Studio for this slice (default off). The Studio look (Bots6 30 rallies) is lane A's, after the switch flips.
+- **Question Q-062:** (a) the 10–15 Hz team tick needs ~25 lines in BotDriver (planTeam / commitTeam + a `World.intent` board). May C make them?
+  (b) The reach deadline for receive cells is the ball's `tR - 0.1`, not the hitter's contact. The contact deadline applies to the tip-cover
+  claim in slice 3.
+- **Next for C:** slice 2 = blocks as board claims in `assignBlock` + the metrics through a `w.intentAudit` hook + the 20-match before / after
+  table and the phase standard vs 32f2b2e4. Then slice 3 (call / backup on the board, tip cover, `stacked` reason). Then T-119, and R-121 with C's minors.
