@@ -12264,3 +12264,45 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   Second rebase onto A's R-120 (done with plumbing: `git checkout` / `rebase` in this OneDrive clone failed with "cannot stat 'coord': Invalid argument"; no history rewritten on origin): `[check_all] PASS: all 5 checks (233 s); fingerprint d2e1f2d4fcea`.
 - Studio: none (offline planner change; no Studio row in R-109). Claim released.
 - **Next for B:** R-117 (twitching bot, 🔴 first per the 11:35 PM order), then R-110.
+### T-120 part C slice 2 — DONE @ 8c1a8c1 (live writer: live servers now record every Bots-mode match to DataStore `NetMatchRecordings`) (Coder C)
+- **What:**
+  - **`src/shared/LiveWriter.luau`** (pure; DataStore, budget and clocks injected): one job per server, every Bots-mode start = match 1, 2, …;
+    a match's chunks + index entry stay under the UTC day it **began** (a match over midnight keeps one prefix). `line` buffers MatchLog lines;
+    `flush` packs them (LiveRecording.pack) into chunk writes + one index write (UpdateAsync with `LiveRecording.indexUpdate`); a queued
+    index write for the same match is **replaced** by the newer entry (the merge keeps maxima). `pump` = at most one request: the next write
+    the queue allows, asked with **its own request type's budget**; else one retention-sweep step, only while nothing waits to be written.
+    Drops (cap, 6 failed tries, a line too big, a key > 50 chars) log `[NET] recording dropped …`. `mark` counts the mark and flushes at once.
+  - **Sweep** (once per server start): for each `sweepDays` day, list the day's keys page by page, and only after the **whole day** is listed
+    remove the expired ones (a removal between pages could move an offset-style cursor: the first row run caught exactly that with the
+    fake's offset pages, so the order is now list-all-then-remove). A remove needs StandardRemove budget ≥ 2 (one left for the game). A
+    failed list logs and skips that day.
+  - **RecorderService** (live only: `Config.Recording.Live` and not `DebugGate.on()`, so Studio / engine tasks keep today's NetDebug dump
+    unchanged): `startLive` opens the store (failure → one `[NET] recording: DataStore unavailable` line, nothing recorded live), wires
+    SetAsync / UpdateAsync / ListKeysAsync + AdvanceToNextPageAsync / RemoveAsync behind pcall, budgets = the modern types (write StandardWrite,
+    update min(StandardRead, StandardWrite), list StandardList, remove StandardRemove; checked in the luau-lsp 1.70.1 Roblox defs). **One
+    `task.spawn` writer loop** makes every request; the game loop never yields on it. Begin: header `sha "live"` + `job` + `placeVersion`.
+    Emit also feeds the live match; `IsRecording` / `Wants` / `Mark` count a live match (so the miss audit, rejected touches and Bug! marks
+    record live). Heartbeat: the **track sampler** at TrackHz real time (every Player + `Actor.bots()` root at cm, facing = atan2(-look.X,
+    -look.Z) in degrees, state dive / block / air / none, the ball; actor id = UserId text, bots negative, as the events' `who`), a line per
+    100 samples, the 60 s flush (track first). Stop / the next Begin end the match; BindToClose ends it and waits ≤ CloseBudgetSeconds (25)
+    with `closing` (backoff ignored, no sweep), logging what's left.
+- **Rows** (`lune run tests/run LiveWriter`, 10 PASS, fake DataStore with offset-cursor pages): round trip (stored chunks concatenate to the
+  exact `MatchLog.join` of header + 400 events + a track line; ≥ 3 chunks at 4000 B; every key ≤ 50; the track decodes cm-exact with
+  states; index chunks = stored, ended, players = max, start); no budget = no request + nothing blocks, index waits for update budget;
+  backoff 1 / 2 / 4 s to the frame, then success, 6 failures drop + one log line; cap 4 → the 3 oldest chunks drop, index kept and counts
+  7; 5 flushes → 1 UpdateAsync with the newest entry + players max; mark stored at once + marks 1, Begin without Stop ends match 1 with its
+  last line; midnight match under its start day + a too-big line dropped and logged; BindToClose drains through a backoff without moving
+  the clock and never lists; sweep over 13 days + tomorrow + a day past the lookback + a failed day: exactly the 35 expired keys go, pages
+  of 3, no sweep while a write waits, no remove at budget 1; source row: every `*Async(` in RecorderService is inside `startLive`, one
+  `LiveWriter.pump(` call, inside the writer `task.spawn`.
+  **Mutations (9, all caught, all restored):** no index coalescing (2 rows), sweep while writes wait, remove budget < 1, remove between pages,
+  closing honours the backoff, Begin doesn't end the running match, players = last instead of max (caught after I added the row), mark
+  doesn't flush.
+- **Changed A's row:** `tests/Roles.spec` T-120 part A source row looked for the literal guard `if not active then` in `RecorderService:Mark`;
+  it now looks for `if not active and not liveOn() then` (same order check: guard < emit < fire).
+- **Checks:** `lune run tools/check_all` → `PASS: all 5 checks (165 s); fingerprint bd143a05da48` (stylua ok, selene 0 / 0 / 0, analyze ok (the
+  known GetRankInGroupAsync note), test_all PASS **1564 passed = the plain count**, rojo ok).
+- **Not verifiable offline (owed):** a real live write. It needs the published game (live servers only); after the human publishes, the first
+  Bots match should show day keys in `NetMatchRecordings` (slice 3's `live_fetch` reads them; the human still owes the DataStore read
+  permission + `ROBLOX_LIVE_UNIVERSE_ID`, HUMAN.md). No Studio row: Studio never records live by design.
+- **Next for C:** slice 3 = `tools/live_fetch` + `tools/live_report` + `live-report.yml` (claim stays open), then T-097 part 2, then T-119.
