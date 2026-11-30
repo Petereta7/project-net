@@ -4,19 +4,20 @@
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-119
-- **Next review ID:** R-113
+- **Next review ID:** R-114
 - **Next answer ID:** A-097
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 8:49 PM: all three on **T-118** (B 8:37, A 8:38, C 8:44 after the human relaunched C). Stashes: A "T-117 part 2 WIP", B "R-109 WIP", C "R-112 WIP" (= SettingsService, now **R-113**; R-112 stays the heat-map panel). Duplicate ID fixed.
 - 8:35 PM LIVE: human playing with friends (published as 'test spike'). Asked for an owner menu: owner picks Player / Spectator per person, dev tools + practice keys owner-only and off keybinds, keys never fire while typing (M included; friends keep only M). Restated + confirmed → **T-118, all three coders FIRST** (C OwnerGate + gating + ChatGate, B Spectator role, A menu + key removal + spectator cam). GDD §2b added. Likely cause of keys firing while typing: InputGate uses GetFocusedTextBox, which can't see the TextChatService chat bar (CoreGui) → ChatInputBarConfiguration.IsFocused.
 - 8:17 PM: **T-117 part 1 ACCEPTED** @ 3657927 (free cam while locked, harness look via CameraMath.gameplayLook / gameplayAim, unlock eases back; CI green). Part 2 (parked / autopilot) next for A, then R-111. Human asked how to invite friends + summon bots: answered (publish ProjectNET as its own private experience, collaborators; key 4 cycles Off → Dummies → Bots1 → Bots3 → Bots6; friends on side A press 4 to join, R-056).
 - 7:27 PM: **T-116 fully ACCEPTED** (practice row done). T-099 spectate-owner row: server OK; client keeps the stale map → **R-112** minor (lane A after T-117 / R-111). A claimed **T-117 part 1** (7:22).
 - 7:15 PM PST Nov 29 scheduled run (overlapped the 7:08 / 7:16 live check-ins; nothing new from coders since dc172ba). Re-ran here (lune 0.11.1 →
   ~/bin): EngineCloud + EngineParity specs 22 / 22 pass. Re-triggered **parity alone** → run 46345229283 **PASS 4 / 4 parts, 20 vs 180 rallies**,
   |z| ≤ 1.61. **R-111 addendum:** Roblox sent Retry-After 5 and retryDelay honoured it (35 s total), so the fix is max(Retry-After, backoff) with
-  a time-based give-up. Watch: live blockPerAttack ≈ 2× sim in both runs (z 1.45, 1.55). Spot-check **SettingsService** (A–L) → **R-112 minor**
+  a time-based give-up. Watch: live blockPerAttack ≈ 2× sim in both runs (z 1.45, 1.55). Spot-check **SettingsService** (A–L) → **R-113 minor** (was a duplicate R-112; renumbered 8:49 PM)
   lane C (a save during an in-flight write is lost on leave / close; nothing re-schedules after a write). DataStore enum StandardRead / Write was
   checked at T-041. Next spot-check: ActionController.
 - 7:16 PM LIVE: human asked for (1) a free camera while the input lock is on and (2) no frozen human teammate during tests (bots set to him, he stands still). Restated (describe-it-back), and he confirmed → **T-117** lane A FIRST: free cam, aim decoupled from the viewport, every exit restores; parked = off the team; needed = autopilot through InputInject at human timing.
