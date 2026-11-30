@@ -58,6 +58,168 @@ return function(test)
 		end)
 	end)
 
+	test("R-107 registry: every task's planned wall <= 240 s, deadline = planned + 30 s <= 300 s", function()
+		for _, sc in EngineCloud.SCENARIOS do
+			expect.truthy(
+				sc.plannedS > 0 and sc.plannedS <= EngineCloud.MAX_PLANNED_S,
+				`{sc.name} planned {sc.plannedS}`
+			)
+			expect.equal(sc.timeoutS, sc.plannedS + EngineCloud.TIMEOUT_MARGIN_S, sc.name)
+			expect.truthy(sc.timeoutS <= EngineCloud.MAX_TASK_S, sc.name)
+			if sc.seconds then
+				-- live play + 30 s for boot, spawn and the recorder dump fits the plan
+				expect.truthy(
+					sc.seconds + 30 <= sc.plannedS,
+					`{sc.name} {sc.seconds} s live in {sc.plannedS} s`
+				)
+			end
+		end
+		expect.equal(EngineCloud.MAX_PLANNED_S, 240)
+		expect.equal(EngineCloud.TIMEOUT_MARGIN_S, 30)
+		-- the scenario's own clamp: no task asks for more live time than the scenario accepts (Parity clamps 20..200)
+		local src = fs.readFile("tests/engine/Parity.luau")
+		expect.truthy(
+			string.find(src, "math.clamp(args.seconds, 20, 200) else 60", 1, true),
+			"Parity default 60 s"
+		)
+		expect.truthy(string.find(src, "PROGRESS_S = 15", 1, true), "trail every 15 s of game time")
+		-- Config is deep-frozen (a write throws on Roblox too): the part's seed goes through BotDebug "seed", which
+		-- seeds the spawn's RNG and the recorder header; no engine scenario writes to Config
+		expect.truthy(
+			string.find(src, 'bot:Invoke("seed", ', 1, true),
+			"Parity sets its seed through BotDebug"
+		)
+		for _, f in fs.readDir("tests/engine") do
+			local text = fs.readFile(`tests/engine/{f}`)
+			expect.equal(string.find(text, "Config%.[%w_.]+%s*=[^=]"), nil, `{f} writes to Config`)
+		end
+		local bs = fs.readFile("src/server/Services/BotService.luau")
+		expect.truthy(
+			string.find(bs, "rng = BotBrain.rng(botSeed())", 1, true),
+			"spawn RNG from the seed override"
+		)
+		expect.truthy(string.find(bs, "seed = botSeed(),", 1, true), "header seed from the seed override")
+		expect.truthy(string.find(bs, 'elseif op == "seed" then', 1, true), "BotDebug seed")
+	end)
+
+	test(
+		"R-107 split plan: parity = 4 tasks x 60 s, seeds seed .. seed + 3, ids parity.1 .. parity.4",
+		function()
+			local par = EngineCloud.scenario("parity") :: EngineCloud.Scenario
+			expect.equal(par.parts, 4)
+			expect.equal(par.seconds, 60)
+			local ts = EngineCloud.tasksOf(par, 7)
+			expect.equal(#ts, 4)
+			for k, t in ts do
+				expect.equal(t.id, `parity.{k}`)
+				expect.equal(t.scenario, "parity")
+				expect.equal(t.part, k)
+				expect.equal(t.seed, 7 + k - 1)
+				expect.equal(t.seconds, 60)
+				expect.equal(EngineCloud.task(t.id, 7) and (EngineCloud.task(t.id, 7) :: any).seed, t.seed)
+				expect.truthy(
+					string.find(
+						EngineCloud.taskScript(t.id, 7),
+						`Runner.run("parity", \{ seed = {6 + k}, part = {k}, seconds = 60 \})`,
+						1,
+						true
+					),
+					t.id
+				)
+				local b = serde.decode(
+					"json",
+					EngineCloud.createTaskRequest(U, P, "42", KEY, t.id, 7, encode).body :: string
+				)
+				expect.equal(b.timeout, "120s")
+			end
+			-- one-task scenarios keep their name and the base seed; a part number must match the scenario's shape
+			local probe = EngineCloud.tasksOf(EngineCloud.scenario("probe") :: EngineCloud.Scenario, 7)
+			expect.equal(#probe, 1)
+			expect.equal(probe[1].id, "probe")
+			expect.equal(probe[1].seed, 7)
+			expect.equal(EngineCloud.task("parity", 7), nil, "a split scenario runs only as parts")
+			expect.equal(EngineCloud.task("parity.0", 7), nil)
+			expect.equal(EngineCloud.task("parity.5", 7), nil)
+			expect.equal(EngineCloud.task("probe.1", 7), nil)
+			expect.equal(EngineCloud.task("nope.1", 7), nil)
+			expect.throws(function()
+				EngineCloud.taskScript("parity", 7)
+			end)
+			-- the 10-incomplete-tasks limit counts tasks: parity is 4 of them
+			local l = EngineCloud.parseScenarios("probe,parity,leanblock")
+			expect.equal(l and #l, 3)
+			local saved = EngineCloud.SCENARIOS
+			local many = table.clone(saved)
+			table.insert(
+				many,
+				{ name = "big", plannedS = 60, timeoutS = 90, about = "", parts = 7, seconds = 20 }
+			)
+			EngineCloud.SCENARIOS = many
+			local ok, why = pcall(function()
+				return select(2, EngineCloud.parseScenarios("parity,big"))
+			end)
+			EngineCloud.SCENARIOS = saved
+			expect.equal(ok, true)
+			expect.equal(why, "at most 10 tasks (10 incomplete tasks per place); these are 11")
+		end
+	)
+
+	test("R-107 merge parts: ok only if every part is present and ok; logs + per-part seeds kept", function()
+		local par = EngineCloud.scenario("parity") :: EngineCloud.Scenario
+		local function part(ok: boolean, lines: { string }?, wall: number): any
+			return {
+				scenario = "parity",
+				ok = ok,
+				summary = if ok then "fine" else "bad",
+				wallS = wall,
+				data = { lines = lines },
+			}
+		end
+		local m = EngineCloud.mergeParts(par, 5, {
+			part(true, { "h1", "x" }, 80),
+			part(true, { "h2" }, 95),
+			part(true, { "h3" }, 70),
+			part(true, { "h4" }, 88),
+		})
+		expect.equal(m.scenario, "parity")
+		expect.equal(m.ok, true)
+		expect.equal(m.summary, "4/4 parts ok")
+		expect.equal(m.wallS, 95)
+		expect.equal(#m.data.logs, 4)
+		expect.equal(m.data.logs[1][2], "x")
+		for k, p in m.data.parts do
+			expect.equal(p.seed, 5 + k - 1)
+		end
+		-- a missing part (the task left no verdict) and a failed one: not ok, said which; the others' logs still merge
+		local m2 = EngineCloud.mergeParts(
+			par,
+			5,
+			{ [1] = part(true, { "h1" }, 80), [3] = part(false, nil, 120), [4] = part(true, { "h4" }, 60) }
+		)
+		expect.equal(m2.ok, false)
+		expect.equal(m2.summary, "2/4 parts ok, no verdict from part 2")
+		expect.equal(#m2.data.logs, 2)
+		expect.equal(m2.data.parts[2].summary, "no verdict")
+		expect.equal(m2.data.parts[3].ok, false)
+		-- a missing part alone (the other three passed) is still not ok: the run didn't do what it planned
+		local m3 = EngineCloud.mergeParts(
+			par,
+			5,
+			{ [1] = part(true, { "h1" }, 80), [2] = part(true, { "h2" }, 80), [4] = part(true, { "h4" }, 80) }
+		)
+		expect.equal(m3.ok, false)
+		expect.equal(m3.summary, "3/4 parts ok, no verdict from part 3")
+		expect.throws(function()
+			EngineCloud.mergeParts(EngineCloud.scenario("probe") :: EngineCloud.Scenario, 5, {})
+		end)
+		-- engine_post merges before its check and reads every part's file by task id
+		local post = fs.readFile("tools/engine_post.luau")
+		local mergeAt = string.find(post, "EngineCloud.mergeParts(s, seed, parts)", 1, true) :: number
+		local checkAt = string.find(post, "local ok, summary, data = parity(v)", 1, true) :: number
+		expect.truthy(mergeAt and checkAt and mergeAt < checkAt, "merge, then parity")
+		expect.truthy(string.find(post, "EngineParity.merge(lives)", 1, true), "parity on the merged log")
+	end)
+
 	test("task script: sets NetEngineTest before requiring the runner, seed is a whole number", function()
 		local s = EngineCloud.taskScript("probe", 12)
 		local set = string.find(s, 'SetAttribute("NetEngineTest", true)', 1, true)
@@ -171,14 +333,20 @@ return function(test)
 				)
 			end
 		end
+		local wf = fs.readFile(".github/workflows/engine-test.yml")
 		expect.truthy(
-			string.find(
-				fs.readFile(".github/workflows/engine-test.yml"),
-				'lune run tools/engine_post "$SCENARIO" "$SEED" out',
-				1,
-				true
-			),
+			string.find(wf, 'lune run tools/engine_post "$SCENARIO" "$SEED" out', 1, true),
 			"the workflow runs the post-check"
+		)
+		-- R-107: the matrix is task ids, one task per entry; the post-check runs once per scenario after every task
+		expect.truthy(
+			string.find(wf, 'lune run tools/engine_cloud run "$VERSION" "$TASK" "$SEED" out', 1, true)
+		)
+		expect.truthy(string.find(wf, "needs: [build, scenario]", 1, true), "post waits for every task")
+		local postAt = string.find(wf, "\n  post:\n", 1, true) :: number
+		expect.truthy(
+			postAt and (string.find(wf, "engine_post", 1, true) :: number) > postAt,
+			"post-check in the post job"
 		)
 		expect.equal(
 			EngineCloud.scenario("parity") and (EngineCloud.scenario("parity") :: any).post,
@@ -194,6 +362,10 @@ return function(test)
 		expect.equal(select(2, EngineCloud.parseScenarios("probe,probe")), "scenario 'probe' listed twice")
 		expect.equal(select(2, EngineCloud.parseScenarios(" , ")), "no scenarios")
 		expect.equal(EngineCloud.matrixJson("probe"), '["probe"]')
+		expect.equal(
+			EngineCloud.matrixJson("probe,parity,leanblock"),
+			'["probe","parity.1","parity.2","parity.3","parity.4","leanblock"]'
+		)
 		expect.equal(EngineCloud.matrixJson("x"), nil)
 	end)
 

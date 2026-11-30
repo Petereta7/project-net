@@ -5,8 +5,10 @@
 -- EngineCloud.describe (header names only). Coders don't run this; they run `lune run tools/engine_test --gha`.
 --
 --   lune run tools/engine_cloud upload <place.rbxlx>                   -> a Saved version; prints + outputs version=<n>
---   lune run tools/engine_cloud run <version> <scenario> <seed> <dir>  -> one task; <dir>/<scenario>.verdict.json,
---                                                                         .task.json, .log.txt; exit 0 = PASS
+--   lune run tools/engine_cloud run <version> <task> <seed> <dir>  -> one task; <dir>/<task>.verdict.json,
+--                                                                     .task.json, .log.txt; exit 0 = PASS
+-- <task> = a task id from EngineCloud.matrixJson: a scenario name, or <name>.<k> for part k of a split scenario
+-- (R-107; that part runs seed + k - 1, and tools/engine_post merges the parts).
 
 local fs = require("@lune/fs")
 local net = require("@lune/net")
@@ -15,7 +17,9 @@ local serde = require("@lune/serde")
 local task = require("@lune/task")
 local EngineCloud = require("../tests/EngineCloud")
 
-local MAX_ATTEMPTS = 6
+-- R-107: 8 tries (2 + 4 + 8 + 16 + 32 + 60 + 60 s of waits) so a 6th task created in the same minute gets past the
+-- 5 creates / min / key owner limit (a split parity is 4 tasks; probe + parity + leanblock = 6).
+local MAX_ATTEMPTS = 8
 
 local function env(name: string): string
 	local v = process.env[name]
@@ -89,10 +93,13 @@ end
 local function run(version: string, scenario: string, seedText: string, dir: string): number
 	local universe, place, key = env("ROBLOX_UNIVERSE_ID"), env("ROBLOX_PLACE_ID"), env("ROBLOX_API_KEY")
 	local seed = tonumber(seedText)
-	if not EngineCloud.scenario(scenario) or not seed or not string.match(version, "^%d+$") then
-		print("engine_cloud: run <version> <known scenario> <seed> <dir>")
+	local t = if seed then EngineCloud.task(scenario, seed) else nil
+	if not t or not string.match(version, "^%d+$") then
+		print("engine_cloud: run <version> <known task id> <seed> <dir>")
 		return 2
 	end
+	local live = if t.seconds then string.format(", %d s live", t.seconds) else ""
+	print(`engine_cloud: task {t.id} = {t.scenario}, seed {t.seed}{live}`)
 	fs.writeDir(dir)
 	local t0 = os.time()
 	local status, body =
@@ -137,20 +144,29 @@ local function run(version: string, scenario: string, seedText: string, dir: str
 	end
 	fs.writeFile(`{dir}/{scenario}.log.txt`, logText)
 	print(`--- task log ({scenario}) ---\n{logText}\n--- end log ---`)
-	local verdict, why = EngineCloud.parseVerdict(last, #raw, scenario)
+	local verdict, why = EngineCloud.parseVerdict(last, #raw, t.scenario)
 	local wall = os.time() - t0
 	if not verdict then
 		print(`engine_cloud: {scenario} FAIL: {why} (wall {string.format("%.0f", wall)} s)`)
 		fs.writeFile(
 			`{dir}/{scenario}.verdict.json`,
-			encode({ scenario = scenario, ok = false, summary = why, wallS = wall })
+			encode({
+				scenario = t.scenario,
+				task = t.id,
+				part = t.part,
+				ok = false,
+				summary = why,
+				wallS = wall,
+			})
 		)
 		return 1
 	end
 	fs.writeFile(
 		`{dir}/{scenario}.verdict.json`,
 		serde.encode("json", {
-			scenario = scenario,
+			scenario = t.scenario,
+			task = t.id,
+			part = t.part,
 			ok = verdict.ok,
 			summary = verdict.summary,
 			data = verdict.data,
@@ -172,6 +188,6 @@ if a[1] == "upload" and a[2] then
 elseif a[1] == "run" and a[5] then
 	process.exit(run(a[2], a[3], a[4], a[5]))
 else
-	print("usage: engine_cloud upload <place.rbxlx> | run <version> <scenario> <seed> <dir>")
+	print("usage: engine_cloud upload <place.rbxlx> | run <version> <task> <seed> <dir>")
 	process.exit(2)
 end

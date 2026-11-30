@@ -55,14 +55,16 @@ jobs:
           ROBLOX_PLACE_ID: ${{ vars.ROBLOX_PLACE_ID }}
         run: lune run tools/engine_cloud upload engine.rbxlx
   scenario:
+    # One Open Cloud task per matrix entry. A split scenario (R-107: parity) is several entries <name>.1 .. <name>.N,
+    # each a short task (<= 120 s wall); the post job merges them.
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 25 # T-114 part 2: a 290 s task + the parity post-check (3 x 60 sim rallies)
+    timeout-minutes: 12
     strategy:
       fail-fast: false
       max-parallel: 10
       matrix:
-        scenario: ${{ fromJSON(needs.build.outputs.matrix) }}
+        task: ${{ fromJSON(needs.build.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v4
       - name: Install Rokit + tools
@@ -70,50 +72,66 @@ jobs:
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           cache: true
-      - name: Run ${{ matrix.scenario }}
+      - name: Run ${{ matrix.task }}
         env:
           ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
           ROBLOX_UNIVERSE_ID: ${{ vars.ROBLOX_UNIVERSE_ID }}
           ROBLOX_PLACE_ID: ${{ vars.ROBLOX_PLACE_ID }}
           VERSION: ${{ needs.build.outputs.version }}
-          SCENARIO: ${{ matrix.scenario }}
-        run: lune run tools/engine_cloud run "$VERSION" "$SCENARIO" "$SEED" out
-      - name: Post-check ${{ matrix.scenario }} (Lune, no key)
-        # T-114 part 2: scenarios with a Lune-side check (EngineCloud.SCENARIOS post, e.g. parity vs MatchSim) rewrite
-        # their verdict here; the others pass through unchanged.
-        env:
-          SCENARIO: ${{ matrix.scenario }}
-        run: lune run tools/engine_post "$SCENARIO" "$SEED" out
-      - name: Upload the verdict + log
+          TASK: ${{ matrix.task }}
+        run: lune run tools/engine_cloud run "$VERSION" "$TASK" "$SEED" out
+      - name: Upload the task verdict + log
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: engine-${{ matrix.scenario }}
+          name: engine-task-${{ matrix.task }}
           path: out/
           if-no-files-found: ignore
           retention-days: 14
-  summary:
+  post:
+    # After every task: per scenario, tools/engine_post merges a split scenario's parts and runs its Lune-side check
+    # (parity vs MatchSim, no key); the others pass through unchanged. Then the summary + engine-verdicts.
     needs: [build, scenario]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 25 # the parity post-check plays 3 x 60 sim rallies
     steps:
-      - name: Download every verdict
+      - uses: actions/checkout@v4
+      - name: Install Rokit + tools
+        uses: CompeyDev/setup-rokit@v0.2.1
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          cache: true
+      - name: Download every task verdict
         uses: actions/download-artifact@v4
         with:
-          pattern: engine-*
+          pattern: engine-task-*
           merge-multiple: true
           path: out
+      - name: Post-check every scenario (Lune, no key)
+        run: |
+          set -u
+          mkdir -p out
+          fail=0
+          for SCENARIO in $(echo "$SCENARIOS" | tr ',' ' '); do
+            lune run tools/engine_post "$SCENARIO" "$SEED" out || fail=1
+          done
+          exit $fail
       - name: Summary
+        if: always()
         run: |
           set -u
           {
             echo "### engine test @ ${GITHUB_SHA::7}, Saved version ${{ needs.build.outputs.version }}"
             echo
             echo '```'
-            for f in out/*.verdict.json; do
-              [ -f "$f" ] || { echo "no verdicts"; break; }
-              jq -r '"\(.scenario): \(if .ok then "PASS" else "FAIL" end): \(.summary) (\(.wallS) s)"' "$f"
+            for SCENARIO in $(echo "$SCENARIOS" | tr ',' ' '); do
+              f="out/$SCENARIO.verdict.json"
+              if [ -f "$f" ]; then
+                jq -r '"\(.scenario): \(if .ok then "PASS" else "FAIL" end): \(.summary) (\(.wallS) s)"' "$f"
+              else
+                echo "$SCENARIO: FAIL: no verdict"
+              fi
             done
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"

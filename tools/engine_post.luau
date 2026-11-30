@@ -4,7 +4,9 @@
 --
 --   lune run tools/engine_post <scenario> <seed> <dir>
 --
--- A scenario without `post` (tests/EngineCloud.SCENARIOS) passes through unchanged (exit 0). post = "parity":
+-- Runs once per scenario after all its tasks (R-107: a split scenario's <name>.<k> verdicts are merged into
+-- <name>.verdict.json first, EngineCloud.mergeParts). A scenario without `post` (tests/EngineCloud.SCENARIOS) passes
+-- through unchanged (exit 0). post = "parity":
 -- the live MatchLog lines in the verdict's data are decoded, the config hash is checked against this checkout's Config
 -- (with the header's seed), MatchSim plays EngineParity.SIM_MATCHES x SIM_RALLIES on the header's settings
 -- (EngineParity.simOptions), and tests/EngineParity compares the two; the verdict becomes ok = live ok and parity ok,
@@ -23,25 +25,46 @@ local EngineCloud = require("../tests/EngineCloud")
 local EngineParity = require("../tests/EngineParity")
 local MatchRecord = require("../tests/MatchRecord")
 
+-- The live header's configHash is RecorderService's hash of the game's (frozen) Config; the seed isn't part of it
+-- changing (R-107: a part's seed goes through BotDebug "seed", not Config), so it compares with this checkout's.
+local function configOkFor(header: any): boolean
+	local hash = MatchLog.configHash(Config)
+	if hash ~= header.configHash then
+		print(
+			`engine_post: seed {tostring(header.seed)}: config hash live {tostring(header.configHash)} vs this checkout {hash}`
+		)
+	end
+	return hash == header.configHash
+end
+
+-- v.data.logs = one MatchLog line list per live part (R-107, EngineCloud.mergeParts); v.data.lines = a one-task run.
 local function parity(v: any): (boolean, string, any)
-	local lines = if type(v.data) == "table" then v.data.lines else nil
-	if type(lines) ~= "table" or #lines == 0 then
+	local data = if type(v.data) == "table" then v.data else {}
+	local logs = if type(data.logs) == "table"
+		then data.logs
+		elseif type(data.lines) == "table" then { data.lines }
+		else {}
+	local lives: { { any } } = {}
+	for _, lines in logs do
+		if type(lines) == "table" and #lines > 0 then
+			table.insert(lives, MatchRecord.decodeAll(lines))
+		end
+	end
+	if #lives == 0 then
 		return false, "parity FAIL: the verdict has no MatchLog lines", nil
 	end
-	local live = MatchRecord.decodeAll(lines)
-	local header = live[1]
-	if type(header) ~= "table" or header.ev ~= "header" then
-		return false, "parity FAIL: the live log has no header", nil
+	local configOk = true
+	local liveSeeds: { number } = {}
+	for k, events in lives do
+		local h = events[1]
+		if type(h) ~= "table" or h.ev ~= "header" then
+			return false, `parity FAIL: live log {k} has no header`, nil
+		end
+		configOk = configOkFor(h) and configOk
+		table.insert(liveSeeds, h.seed)
 	end
-	local cfg = Config :: any
-	local seedBefore = cfg.Bot.Seed
-	cfg.Bot.Seed = header.seed -- the scenario set Config.Bot.Seed live before the header was hashed
-	local hash = MatchLog.configHash(Config)
-	cfg.Bot.Seed = seedBefore
-	local configOk = hash == header.configHash
-	if not configOk then
-		print(`engine_post: config hash live {tostring(header.configHash)} vs this checkout {hash}`)
-	end
+	local header = lives[1][1]
+	local live = EngineParity.merge(lives)
 	local sims: { { any } } = {}
 	local seeds: { number } = {}
 	local simErr: string? = nil
@@ -78,6 +101,7 @@ local function parity(v: any): (boolean, string, any)
 			liveRallies = res.liveRallies,
 			simRallies = res.simRallies,
 			simSeeds = seeds,
+			liveSeeds = liveSeeds,
 			z = EngineParity.Z,
 			configOk = configOk,
 		}
@@ -97,12 +121,31 @@ if not s.post then
 	return
 end
 local path = `{dir}/{name}.verdict.json`
-if not fs.isFile(path) then
-	print(`engine_post: no verdict at {path}`)
-	process.exit(1)
-	return
+local v: any
+if s.parts then
+	-- R-107: a split scenario's tasks each left <name>.<k>.verdict.json; merge them into <name>.verdict.json
+	local seed = tonumber(a[2]) or 0
+	local parts: { [number]: any } = {}
+	for _, t in EngineCloud.tasksOf(s, seed) do
+		local f = `{dir}/{t.id}.verdict.json`
+		if fs.isFile(f) then
+			parts[t.part :: number] = serde.decode("json", fs.readFile(f))
+		else
+			print(`engine_post: no verdict at {f}`)
+		end
+	end
+	v = EngineCloud.mergeParts(s, seed, parts)
+	for k, p in v.data.parts do
+		print(`engine_post: {name}.{k} seed {p.seed}: {if p.ok then "PASS" else "FAIL"}: {p.summary}`)
+	end
+else
+	if not fs.isFile(path) then
+		print(`engine_post: no verdict at {path}`)
+		process.exit(1)
+		return
+	end
+	v = serde.decode("json", fs.readFile(path))
 end
-local v = serde.decode("json", fs.readFile(path))
 if s.post ~= "parity" then
 	print(`engine_post: unknown post-check '{s.post}'`)
 	process.exit(2)

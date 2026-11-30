@@ -74,6 +74,8 @@
 --   "rally", "A" | "B"           start a rally now with that team serving
 --   "stats"                      counters (touches by kind, rejections by reason, rallies, score)
 --   "difficulty", x | nil        T-083: the opponents' level (nil = Tune Bot.PracticeDifficulty); teammates stay at 1
+--   "seed", n | nil              R-107: the RNG seed of the next spawn + its recorder header (nil = Config.Bot.Seed;
+--                                Config is frozen, so the engine parity scenario sets its part's seed here)
 --   "formation"                  T-083: every bot's team / slot / role / court position / pos / goal + serverIdx
 --                                (+ R-056 `humans` { { name, slot } }; humanSlot = the first human's slot, 0 = none)
 --   "join", userId               R-056 Pass: that player joins team A (as its key 4 while Bots is on)
@@ -225,6 +227,10 @@ local autoServe = true -- BotDebug "autoserve" (Studio Pass): false = no next se
 local teamSize = 0
 local serverIdx: { [string]: number } = { A = 1, B = 1 }
 local difficultyOverride: number? = nil -- BotDebug "difficulty" (Studio Pass: opponents at max)
+local seedOverride: number? = nil -- BotDebug "seed" (R-107 engine parity parts); nil = Config.Bot.Seed
+local function botSeed(): number
+	return seedOverride or Config.Bot.Seed
+end
 local lastRequest: { [Player]: number } = {}
 local stats: { [string]: number } = {}
 local techniqueHooks: TechniqueHooks? = nil
@@ -603,7 +609,7 @@ local function spawnBots(n: number)
 	f.Name = FOLDER_NAME
 	f.Parent = Workspace
 	folder = f
-	rng = BotBrain.rng(Config.Bot.Seed)
+	rng = BotBrain.rng(botSeed())
 	teamSize = n
 	serverIdx = { A = 1, B = 1 }
 	for slot = 1, n do
@@ -2063,7 +2069,7 @@ local function setMode(player: Player?, newMode: PracticeMath.Opponents, spectat
 			table.insert(teams[HUMAN_TEAM], { id = e.player.UserId, slot = e.slot, human = true })
 		end
 		RecorderService:Begin({
-			seed = Config.Bot.Seed,
+			seed = botSeed(),
 			teamSize = n,
 			length = "session",
 			practice = true,
@@ -2330,6 +2336,13 @@ local function debugBridge()
 				end
 			end
 			return stillpointMode
+		elseif op == "seed" then
+			assert(
+				a == nil or (type(a) == "number" and a >= 1 and a < 2 ^ 31 and a == math.floor(a)),
+				`BotDebug seed: {a}`
+			)
+			seedOverride = a
+			return botSeed()
 		elseif op == "difficulty" then
 			assert(a == nil or (type(a) == "number" and a >= 0 and a <= 1), `BotDebug difficulty: {a}`)
 			difficultyOverride = a -- the opponents' level (nil = Tune Bot.PracticeDifficulty); teammates stay at 1

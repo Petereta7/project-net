@@ -132,7 +132,10 @@ function EngineParity.rallies(events: { any }): ({ Rally }, { Rejection })
 	local last: any = nil -- the previous accepted touch in this rally
 	for _, e in events do
 		local ev = e.ev
-		if ev == "rally" then
+		if ev == "header" then
+			-- R-107: a new log (the next part of a merged live run) starts; the open rally of the one before is dropped
+			cur, last = nil, nil
+		elseif ev == "rally" then
 			cur = {
 				serving = e.serving,
 				touches = 0,
@@ -192,6 +195,20 @@ function EngineParity.rallies(events: { any }): ({ Rally }, { Rejection })
 		end
 	end
 	return out, rejected
+end
+
+-- R-107: the live parity scenario runs as several short tasks; their decoded logs become one event list here, one
+-- after the other. Nothing is cut: a log's unfinished last rally is dropped by rallies() itself (the next log's
+-- `header` resets it), while its rejected
+-- touches still count for the gate. So rallies(merge({a, b})) = rallies(a) followed by rallies(b), same rejections.
+function EngineParity.merge(logs: { { any } }): { any }
+	local out: { any } = {}
+	for _, events in logs do
+		for _, e in events do
+			table.insert(out, e)
+		end
+	end
+	return out
 end
 
 export type Ratio = { r: number?, var: number, n: number, sumX: number }

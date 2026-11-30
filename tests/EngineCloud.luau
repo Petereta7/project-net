@@ -34,27 +34,40 @@ export type Request = {
 
 export type Scenario = {
 	name: string,
-	timeoutS: number, -- the task's own deadline (≤ MAX_TASK_S)
+	plannedS: number, -- R-107: the planned wall time of one task's script (boot + play + dump), ≤ MAX_PLANNED_S
+	timeoutS: number, -- the task's own deadline = plannedS + TIMEOUT_MARGIN_S (≤ MAX_TASK_S)
 	about: string,
 	post: string?, -- T-114 part 2: a Lune check run on the verdict after the task (tools/engine_post), nil = none
+	parts: number?, -- R-107: run as this many tasks <name>.1 .. <name>.N (seeds seed + k - 1), merged by engine_post
+	seconds: number?, -- R-107: live play time per task, passed to the scenario as args.seconds
 }
+
+-- R-107: a scenario's tasks must fit well inside the 5 min task limit (the first 230 s parity run timed out with an
+-- empty log). Every task's planned wall time ≤ 240 s, and its deadline is that plus 30 s.
+EngineCloud.MAX_PLANNED_S = 240
+EngineCloud.TIMEOUT_MARGIN_S = 30
 
 -- The scenario registry: the names tests/engine/Runner knows, in run order. A scenario that isn't here can't be
 -- dispatched (the tool and the workflow both check).
 EngineCloud.SCENARIOS = {
 	{
 		name = "probe",
+		plannedS = 90, -- 10 + 2 + 30 s of waits + boot
 		timeoutS = 120,
 		about = "spec 0: IsServer, Heartbeat + game time over 10 s, physics, Players, the game's services start",
 	},
 	{
 		name = "parity",
-		timeoutS = 290,
-		about = "(a) Bots6 bots-only, 230 s live, the server's MatchLog vs MatchSim on the same seed (tools/engine_post)",
+		plannedS = 90, -- 60 s live + boot + spawn + the recorder dump
+		timeoutS = 120,
+		about = "(a) Bots6 bots-only, 4 tasks x 60 s live (seeds seed .. seed + 3), the merged MatchLog vs MatchSim (tools/engine_post)",
 		post = "parity",
+		parts = 4,
+		seconds = 60,
 	},
 	{
 		name = "leanblock",
+		plannedS = 210,
 		timeoutS = 240,
 		about = "(b) R-087 server-resolved leaned bot block at injected lag 0 / 0.1 / 0.2, controls (tests/engine/LeanPlan)",
 	},
@@ -91,10 +104,52 @@ function EngineCloud.parseScenarios(text: string): ({ Scenario }?, string?)
 	if #out == 0 then
 		return nil, "no scenarios"
 	end
-	if #out > EngineCloud.MAX_PARALLEL then
-		return nil, `at most {EngineCloud.MAX_PARALLEL} scenarios (10 incomplete tasks per place)`
+	local n = 0
+	for _, sc in out do
+		n += sc.parts or 1
+	end
+	if n > EngineCloud.MAX_PARALLEL then
+		return nil, `at most {EngineCloud.MAX_PARALLEL} tasks (10 incomplete tasks per place); these are {n}`
 	end
 	return out, nil
+end
+
+export type Task = {
+	id: string, -- the matrix entry + verdict file name: <name> or <name>.<k>
+	scenario: string,
+	part: number?, -- 1 .. parts, nil for a one-task scenario
+	seed: number, -- the seed this task runs (part k: base seed + k - 1)
+	seconds: number?,
+}
+
+-- R-107: the tasks of one scenario for a base seed, in order.
+function EngineCloud.tasksOf(s: Scenario, seed: number): { Task }
+	if not s.parts then
+		return { { id = s.name, scenario = s.name, seed = seed, seconds = s.seconds } }
+	end
+	local out: { Task } = {}
+	for k = 1, s.parts do
+		table.insert(
+			out,
+			{ id = `{s.name}.{k}`, scenario = s.name, part = k, seed = seed + k - 1, seconds = s.seconds }
+		)
+	end
+	return out
+end
+
+-- A task id ("probe", "parity.3") for a base seed -> its task, or nil (unknown scenario, a part out of range, a part
+-- number on a one-task scenario or none on a split one).
+function EngineCloud.task(id: string, seed: number): Task?
+	local name, k = string.match(id, "^([%w_]+)%.(%d+)$")
+	local s = EngineCloud.scenario(name or id)
+	if not s then
+		return nil
+	end
+	local list = EngineCloud.tasksOf(s, seed)
+	if k == nil then
+		return if s.parts then nil else list[1]
+	end
+	return if s.parts then list[tonumber(k) :: number] else nil
 end
 
 function EngineCloud.uploadRequest(universe: string, place: string, key: string, rbxlx: string): Request
@@ -110,13 +165,22 @@ function EngineCloud.uploadRequest(universe: string, place: string, key: string,
 end
 
 -- The Luau the task runs: switch the engine-test folder on, run one scenario, return its verdict (results[1]).
-function EngineCloud.taskScript(scenario: string, seed: number): string
-	assert(EngineCloud.scenario(scenario) ~= nil, "EngineCloud.taskScript: unknown scenario")
+-- `id` = a task id (EngineCloud.task); `seed` = the base seed (a part runs seed + k - 1).
+function EngineCloud.taskScript(id: string, seed: number): string
 	assert(seed == math.floor(seed) and seed >= 0 and seed < 2 ^ 31, "EngineCloud.taskScript: seed")
+	local t = EngineCloud.task(id, seed)
+	assert(t ~= nil, "EngineCloud.taskScript: unknown scenario / task")
+	local args = { `seed = {string.format("%d", t.seed)}` }
+	if t.part then
+		table.insert(args, `part = {string.format("%d", t.part)}`)
+	end
+	if t.seconds then
+		table.insert(args, `seconds = {string.format("%d", t.seconds)}`)
+	end
 	return table.concat({
 		'workspace:SetAttribute("NetEngineTest", true)',
 		'local Runner = require(game:GetService("ServerScriptService"):WaitForChild("EngineTest"):WaitForChild("Runner"))',
-		`return Runner.run("{scenario}", \{ seed = {string.format("%d", seed)} \})`,
+		`return Runner.run("{t.scenario}", \{ {table.concat(args, ", ")} \})`,
 	}, "\n")
 end
 
@@ -134,8 +198,9 @@ function EngineCloud.createTaskRequest(
 		idOk(universe) and idOk(place) and idOk(version),
 		"EngineCloud.createTaskRequest: ids must be numeric"
 	)
-	local s = EngineCloud.scenario(scenario)
-	assert(s, "EngineCloud.createTaskRequest: unknown scenario")
+	local t = EngineCloud.task(scenario, seed)
+	assert(t, "EngineCloud.createTaskRequest: unknown scenario / task")
+	local s = EngineCloud.scenario(t.scenario) :: Scenario
 	return {
 		url = `{EngineCloud.API}/cloud/v2/universes/{universe}/places/{place}/versions/{version}/luau-execution-session-tasks`,
 		method = "POST",
@@ -248,6 +313,51 @@ function EngineCloud.parseVerdict(task: any, rawBytes: number, scenario: string)
 	return { scenario = v.scenario, ok = v.ok, summary = v.summary, data = v.data }, nil
 end
 
+-- R-107: one verdict for a split scenario from its parts' verdicts (parts[k] = the decoded <name>.<k>.verdict.json,
+-- nil when that task left none). ok = every part present and ok; data.logs[k] = part k's MatchLog lines (a missing
+-- or empty part gives none), data.parts[k] = { seed, ok, summary, wallS }; wallS = the slowest part. The post-check
+-- (tools/engine_post) then runs on the merged verdict, so its gates see all parts together.
+function EngineCloud.mergeParts(s: Scenario, seed: number, parts: { [number]: any }): { [string]: any }
+	assert(s.parts, "EngineCloud.mergeParts: not a split scenario")
+	local n = s.parts :: number
+	local logs: { { string } } = {}
+	local info: { any } = {}
+	local ok, okCount, wall = true, 0, 0
+	local missing: { string } = {}
+	for k = 1, n do
+		local v = parts[k]
+		if type(v) ~= "table" then
+			ok = false
+			table.insert(missing, tostring(k))
+			table.insert(info, { seed = seed + k - 1, ok = false, summary = "no verdict" })
+		else
+			local partOk = v.ok == true
+			ok = ok and partOk
+			if partOk then
+				okCount += 1
+			end
+			local w = if type(v.wallS) == "number" then v.wallS else 0
+			wall = math.max(wall, w)
+			table.insert(info, { seed = seed + k - 1, ok = partOk, summary = tostring(v.summary), wallS = w })
+			local lines = if type(v.data) == "table" then v.data.lines else nil
+			if type(lines) == "table" and #lines > 0 then
+				table.insert(logs, lines)
+			end
+		end
+	end
+	local summary = `{okCount}/{n} parts ok`
+	if #missing > 0 then
+		summary ..= `, no verdict from part {table.concat(missing, ", ")}`
+	end
+	return {
+		scenario = s.name,
+		ok = ok,
+		summary = summary,
+		data = { logs = logs, parts = info },
+		wallS = wall,
+	}
+end
+
 -- The coder's lane from the clone folder (project-net = a, project-net-b = b, project-net-c = c), as SimSweep.laneOf
 -- (not required from there: SimSweep loads the sim, which needs Roblox datatypes).
 function EngineCloud.laneOf(cwd: string): string
@@ -286,7 +396,8 @@ function EngineCloud.ghaDispatchArgs(branch: string, scenarios: { Scenario }, se
 	}
 end
 
--- The workflow's matrix for `scenarios` (a JSON array of names), or nil + why.
+-- The workflow's matrix for `scenarios` (a JSON array of task ids: a split scenario gives <name>.1 .. <name>.N),
+-- or nil + why.
 function EngineCloud.matrixJson(text: string): (string?, string?)
 	local list, err = EngineCloud.parseScenarios(text)
 	if not list then
@@ -294,7 +405,9 @@ function EngineCloud.matrixJson(text: string): (string?, string?)
 	end
 	local q: { string } = {}
 	for _, s in list do
-		table.insert(q, `"{s.name}"`)
+		for _, t in EngineCloud.tasksOf(s, 0) do
+			table.insert(q, `"{t.id}"`)
+		end
 	end
 	return `[{table.concat(q, ",")}]`, nil
 end

@@ -294,4 +294,65 @@ return function(test)
 		end,
 		{ slow = true }
 	)
+
+	test(
+		"R-107 merge: N part logs = one log's rallies + rejections; an unfinished tail never closes in the next part",
+		function()
+			local a, b, c = game(11, 6), game(12, 7), game(13, 5)
+			-- part a ends mid-rally (a rally + serve + a rejected touch, no point); part b starts with a point-less header
+			table.insert(a, { ev = "rally", serving = "A" })
+			table.insert(a, touch("Serve", "A", { serve = true }))
+			table.insert(a, touch("Spike", "B", { accepted = false, reason = "too_far" }))
+			-- the hand-made single log: the same rallies one after the other, the tail rally removed, the rejection kept
+			local one: { any } = { { ev = "header", seed = 11 } }
+			for _, log in { a, b, c } do
+				for i = 2, #log do
+					local e = log[i]
+					if not (log == a and i > #a - 3) then
+						table.insert(one, e)
+					end
+				end
+			end
+			table.insert(one, touch("Spike", "B", { accepted = false, reason = "too_far" }))
+			local merged = EngineParity.merge({ a, b, c })
+			expect.equal(#merged, #a + #b + #c, "nothing cut")
+			local mr, mrej = EngineParity.rallies(merged)
+			local or1, orej = EngineParity.rallies(one)
+			expect.equal(#mr, 18)
+			expect.equal(#mr, #or1)
+			expect.equal(#mrej, 1)
+			expect.equal(#orej, 1)
+			for i, r in mr do
+				for k, v in r :: any do
+					if type(v) ~= "table" then
+						expect.equal(v, (or1[i] :: any)[k], `rally {i} {k}`)
+					end
+				end
+			end
+			-- the same metrics through compare (vs the same sims): every row equal
+			local sims = { game(21, 40), game(22, 40) }
+			local r1 = EngineParity.compare(merged, sims, true)
+			local r2 = EngineParity.compare(one, sims, true)
+			for i, row in r1.rows do
+				expect.equal(row.live, r2.rows[i].live, row.name)
+				expect.equal(row.z, r2.rows[i].z, row.name)
+			end
+			expect.equal(r1.liveRallies, 18)
+			expect.equal(r1.summary, r2.summary)
+			-- the boundary: a part that ends mid-rally, then a part whose first scored event comes before any `rally`
+			-- (no such log in practice; the header resets the open rally so it can't be credited to the old one)
+			local tail = {
+				{ ev = "header", seed = 1 },
+				{ ev = "rally", serving = "A" },
+				touch("Serve", "A", { serve = true }),
+			}
+			local next = { { ev = "header", seed = 2 }, { ev = "point", team = "A" } }
+			expect.equal(#EngineParity.rallies(EngineParity.merge({ tail, next })), 0)
+			-- one part alone (6 rallies) is under the MIN_RALLIES gate; the merged three pass it
+			expect.equal(
+				EngineParity.compare(a, sims, true).gates[1],
+				`6 live rallies < {EngineParity.MIN_RALLIES}`
+			)
+		end
+	)
 end
