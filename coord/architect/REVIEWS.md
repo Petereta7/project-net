@@ -142,7 +142,7 @@
   harness sets the character Spectator by OwnerCommand: 0 TouchRequests from it, 0 `spectator` rejects in the server log, no prediction drawn.
 - **Status:** OPEN.
 
-### R-114 — minor (engine run 46357628695, 9:17 PM PST Nov 29; class E live-only) — one live bot Receive rejected `stale` fails parity
+### R-114 — FIXED IN CODE @ 650504d, accepted 12:23 AM PST Nov 30 (BotLatency.deliverPass: a frame's first touches go earliest clientTime first, later touches on the replaced ball are dropped as `contested` like MatchSim; 5 rows + 4 mutations). Architect dispatched `parity` seed 1 at 12:22 AM; CLOSES on 0 rejections (step 1 log read done by that run instead). — minor (engine run 46357628695, 9:17 PM PST Nov 29; class E live-only) — one live bot Receive rejected `stale` fails parity
 - **Evidence:** `probe,parity,leanblock` seed 1 @ 974a415 (R-111 fix). All 6 tasks reported. Parity post-check: 4 / 4 parts ok, 18 live vs 180
   sim rallies, **every metric within |z| ≤ 0.80** (touches 6.22 vs 6.21, sideOut 0.667 vs 0.761, blockPerAttack 0.133 vs 0.134; the earlier
   "live block ≈ 2× sim" watch item is gone). It FAILs only on the zero-rejection rule: `rejected Receive:stale: 1`.
