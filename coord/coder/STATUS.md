@@ -12857,3 +12857,52 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   worktrees outside OneDrive (`C:\Users\Ahmet\Documents\project-net-b-wt` / `-wt2`, same repo, detached HEAD, pushed with `git push origin HEAD:main`).
   No history was rewritten.
 - Claim released. **Next for B:** A-085 step 2 (per the 10:12 AM lane B order), unless the Architect reorders after this balance change.
+
+### T-097 part 2 slice 2a — DONE @ 05a1525 (43cacfc → 64c3193 → 9ef2b9f → 05a1525 after the rebases onto A's R-125 / R-126 / R-128, the Architect's reviews and B's R-110; the sweeps below ran on 64c3193, before R-110; the coverage / overlap metrics + the before / after tables; `Bot.IntentBoard` stays 0; claim stays open for slices 2b–3) (Coder C)
+- **Scope of this slice:** the metrics and the measurement. Blocks as board claims in `assignBlock` move to **slice 2b** (next), then slice 3
+  (call / backup on the board, tip cover, `stacked`).
+- **`BotBrain.defenceCoverage(w, members, odds, spots)`**: one rule for both arms. A member covers a read cell when the cell's receive point
+  is within `BotTeam.reach()` of the member's spot (a bot's committed goal, or where it stands) AND the bot passes the same reach gate as the
+  board (`reachW` by the ball's time − 0.1, or a `diveStart` dive; no rng). A human covers by position (visible state). Returns
+  (coverage = covered odds mass / total, overlap = mass covered by 2+ / covered mass).
+- **`World.intentAudit`** (recording only): `commitDefence` fills team / hitter / board / coverage / overlap / blockers / defenders.
+  MatchSim's commit adapter makes one per world and its `read` event carries coverage / overlap / blockers / board. **Note for B:** that is
+  a 10-line, recording-only edit in `tests/MatchSim.luau`'s `checkAdapterOf`; the report hash is unchanged (below).
+- **`tools/intent_table <dir>`**: per arm, the commits, mean coverage / overlap, the share of commits with any overlap, and blockers per attack.
+- **Rows** (`tests/IntentDefence.spec`, now 8): defenceCoverage (a bot on the top cell's receive point covers it, two on one spot gives
+  overlap 1, an unreachable spot covers nothing, a human there covers it, an empty read gives 0 / 0); the commit audit in both arms (same
+  tasks and same rng as without the audit, the fields match, and it equals defenceCoverage over the committed goals). **Mutations (3, all
+  caught, restored):** reach gate always true; `audit.board = true`; an extra rng draw in the audit.
+- **Phase standard** (`sim_sweep --matches 60 --seed0 8500 --length set --phases 4`, local, 10 workers):
+  - **Default (IntentBoard 0):** 35da05bb / e05e61dc / 67a03ac8 / 9c4449a0. That is **identical to main's default** (B's R-109 /
+    R-117 tables), so the audit changes nothing.
+  - **IntentBoard 1:** 4ca9d1f5 / b5928c6a / 18a4133f / 588b04c7. 0 invariant failures, 0 rejected touches.
+
+    | metric | board 0 | board 1 | diff (1 − 0), 95 % CI by seed |
+    |---|---|---|---|
+    | side-out % | 72.5 | 67.0 | −5.5 [−6.8, −4.2] |
+    | first-ball side-out % | 67.7 | 60.4 | −7.3 [−8.8, −5.9] |
+    | dig % | 25.8 | **30.5** | **+4.7 [3.8, 5.5]** |
+    | kill % | 67.7 | 62.4 | −5.2 [−6.2, −4.3] |
+    | pass quality | 0.837 | 0.838 | +0.000 [−0.002, 0.002] |
+    | coverage (intent_table, all 4 phases) | 0.101 | **0.129** | |
+    | overlap | 0.004 | 0.005 | |
+    | commits with any overlap | 1.2 % | 1.3 % | |
+    | blockers at the commit 0 / 1 / 2 / 3 | 0.1 / 91.6 / 8.3 / 0.0 % | 0.1 / 91.7 / 8.2 / 0.0 % | |
+    | reachable misses (per phase, % of attacks) | 15.0–16.1 % | **6.1–6.9 %** | |
+
+  - **Reading:** the board is the better defence. Coverage is up 28 %, digs are up 4.7 pts with a CI clear of 0, and reachable misses are cut
+    by more than half. Overlap was already near 0 under T-090's nearest-owner rule and stays there; it counts bots left on their spot too.
+    Side-out drops 5.5 pts because the defence is better. That is **not** a regression under PERFECT BOTS, but the Architect should
+    decide when to flip the default. Blockers per attack doesn't move, since `assignBlock` isn't on the board yet (slice 2b).
+  - The 20-match default-length table (seeds 1–20) agrees: dig 26.3 → 31.9 %, kill 66.9 → 61.8 %, reachable misses 206 → 94, coverage
+    0.101 → 0.128. With the board on, reachable misses split committed_elsewhere 53 % / not_assigned 43 % (`not_assigned:dropped` 22).
+  - **A-069 metric:** the "tip cover at its spot at contact" counter goes from 7 / 945 to 0 / 0 with the board, because no bot gets the
+    `tip` role any more. The tip-cover claim is slice 3's job. Until then this counter can't measure the board arm.
+- **Found (pre-existing, for B):** in the default arm, phase 1, **seed 8510** fails an invariant: `bot 102 root at (0.10, 11.92, 30.60)
+  past the net margin (side 1)`, and worker 2 exits 1. The hash e05e61dc is main's own phase-1 hash, so this is on main without my change
+  (R-117 / R-125 territory: an airborne root over the net). The board arm doesn't hit it on the same seeds.
+- **Checks:** `lune run tools/check_all` → PASS all 5 checks (292 s, fingerprint c5554d514988, 1630 passed = the plain count); after the
+  rebase: PASS all 5 checks (242 s, fingerprint 527d12a4e4ae, **1652 passed = the plain count**).
+- **Owed:** nothing in Studio (default off). Q-062 is still open (the BotDriver team-tick hook).
+- **Next for C:** slice 2b = blocks as board claims in `assignBlock` (join or stay back by the shadow's marginal coverage), then slice 3.
