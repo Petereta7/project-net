@@ -12977,3 +12977,26 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
 - **Checks:** after the rebase onto C's R-127 (one conflict in `tryServe`: the R-127 echo-latch arm kept first, then the R-130 immediate fire) `lune run tools/check_all` → `PASS: all 5 checks (325 s)`; test_all `PASS 1715 passed = the plain count`; rojo ok (analyze
   prints the two existing GetRankInGroupAsync deprecation notes).
 - **Studio:** none needed for the pure rows; Studio MCP not connected this iteration (T-117 part 2 session still owed).
+### R-113 — FIXED @ 5f542d2 (Coder A)
+- **Took it because:** lane C minor, unclaimed since C's T-118 interrupt; lane A's only item is the Studio-owed T-117 part 2 session and
+  Studio MCP is not connected; C is on T-097 part 2.
+- **Built from** C's `coord/coder/wip/c-R-112.patch` (applied clean on main, renumbered R-112 → R-113 in the new comments; the patch file is
+  removed in the same commit, so C has nothing to resume).
+- **Fix:** pure `src/shared/SettingsWriter.luau` (clock / timer / spawn / yielding store write injected) owns each player's slot state
+  (dirty / scheduled / writing / left / failures). At the end of every write: still dirty after a success and the player has left or the server
+  is closing → write the latest copy right away (loop); otherwise dirty → `schedule` (waits WriteInterval after the last write, so a failing store
+  gets no retry storm). A left player gets `Config.Settings.LeftWriteRetries` (2) failed-write retries, then the change is dropped with a warning.
+  `leave` writes a pending change now unless a write is in flight (its end does it). `close` writes every dirty slot that isn't writing (left
+  players' pending retries included); BindToClose waits on `inFlight()` (in-flight writes included) up to CloseWaitTime. A write failing during
+  close is not retried. `SettingsService` keeps load / rate / sanitize / budget and calls the writer (`changed` / `leave` / `close`).
+- **Rows (`tests/SettingsWriter.spec.luau`, 9, fake yielding store + fake clock/timers):** save during write then stay → written when the
+  interval ends (not before); save during write then leave → the last write holds B, slot dropped; save during write then BindToClose → B (and
+  a later C) written, close waits for 3 in-flight writes; failed write → retried at exactly WriteInterval, not before; two saves during one
+  write → exactly one extra write with the latest values; left player's failing store → 1 + LeftWriteRetries writes then dropped; close writes a
+  left player's pending retry and doesn't retry a failure; leave idle / leave with a scheduled change.
+- **Mutations:** drop the end-of-write re-check → 6 rows red; drop only the `left` case → the leave row red. Restored → green.
+- **Checks:** `lune run tools/check_all` → `PASS: all 5 checks (392 s)`; test_all `PASS 1724 passed = the plain count`; rojo ok (analyze prints
+  the two existing GetRankInGroupAsync deprecation notes).
+- **Note (pre-existing, not fixed):** a player who leaves and rejoins the same server while the old slot's write is still in flight can load
+  the older stored copy before that write lands. Rare; say if you want an R for it.
+- **Studio:** none needed (pure rows; DataStore is session-only in Studio). Studio MCP not connected; T-117 part 2 session still owed.
