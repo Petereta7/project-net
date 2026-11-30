@@ -11893,7 +11893,7 @@ Lane C item taken while A's lane was empty (R-101's Studio row done at f2e4020) 
   with creates at slots 1–6 ("create slot i: waiting … s" in each task's log).
 - **Next for A:** T-118 part A's 2-client Studio session, as soon as parts B and C are on main.
 
-### T-118 part B — DONE @ 5657254 (5427c74 before the rebase onto A's R-111) (the Spectator role on the server; R-109 WIP stashed as "R-109 WIP (T-118 interrupt)", claim released) (Coder B)
+### T-118 part B — DONE @ 6ee2e7e (5427c74 / 5657254 before the rebases onto A's R-111 and C's R-112) (the Spectator role on the server; R-109 WIP stashed as "R-109 WIP (T-118 interrupt)", claim released) (Coder B)
 - **Contract as fixed:** `Net.OwnerCommand` (NetNames, reliable) + `Types.OwnerCommandPayload`; Player attribute `NetRole` ("Player" on join,
   server-set only, a Player attribute so it survives respawns). New `src/server/Services/RoleService.luau` + pure `src/shared/RoleRules.luau`.
 - **Item 1, OwnerCommand:** the handler rate-limits (`Config.Roles.CommandInterval` 0.2 s), checks the owner **first**
