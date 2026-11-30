@@ -469,6 +469,7 @@ local Config = {
 		-- T-097 part 1 (shared/TeamIntent): the team's intent board (an ordered auction per team tick).
 		CallDelay = 0.1, -- T-097 TUNE, s: a teammate's CHANGE of plan reaches the others this much later (a voice call is not instant; the first call of an attack is heard in the same pass)
 		IntentSwitchGain = 0.05, -- T-097 TUNE, odds mass: a bot keeps its plan unless the best option covers this much more (no dithering)
+		IntentBoard = 0, -- T-097 part 2 TUNE: 1 = the defence (read spots + the take-off commit) comes from the TeamIntent auction on the lane read (0 = T-090's fixed spot order + nearest-owner commit; off until measured)
 		Seed = 82, -- T-082, BotBrain RNG seed for each spawn
 		HumanClaimRadius = 6, -- A-047, studs: a teammate bot leaves the ball when the human holds the bump stance this close to its contact spot
 		PracticeDifficulty = 1, -- A-047 TUNE (BotLimits): 0..1, the OPPOSING bots' difficulty in practice (teammates always play at 1); T-116 (human 10:14 AM): 1 (was 0.6)

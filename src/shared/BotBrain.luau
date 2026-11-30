@@ -26,6 +26,7 @@ local Tune = require("./Tune")
 local BotTeam = require("./BotTeam")
 local BotServe = require("./BotServe")
 local StillpointMath = require("./StillpointMath")
+local TeamIntent = require("./TeamIntent")
 
 local BotBrain = {}
 
@@ -1172,19 +1173,34 @@ local function attackTask(
 end
 
 -- A dive at the ball's low point: the lunge's box (TouchMath.diveBox) meets the ball at ~70 % of the lunge.
-local function diveTask(w: World, b: BotView, traj: Trajectory.Trajectory, untilT: number): Task?
+-- diveTask's geometry without the press noise (no rng draw): the dive's start, press time and direction, or nil when
+-- the bot can't make the start in time. T-097 part 2's reach gate asks this many times per read.
+local function diveStart(
+	w: World,
+	b: BotView,
+	traj: Trajectory.Trajectory,
+	untilT: number
+): (Vector3?, number?, Vector3?)
 	local t, p = descendingAt(traj, 1.6, w.now, untilT, b.side)
 	if not t or not p then
-		return nil
+		return nil, nil, nil
 	end
 	local dir = TouchMath.flatUnit(flat(p) - flat(b.pos))
 	if not dir then
-		return nil
+		return nil, nil, nil
 	end
 	local into = Tune.get("Dive.Duration") * 0.7
 	local start = flat(p) - dir * (DiveMath.lungeOffset(into) + Tune.get("Dive.BoxForward"))
 	local diveAt = t - into
 	if not reachW(w, b, start, diveAt) then
+		return nil, nil, nil
+	end
+	return start, diveAt, dir
+end
+
+local function diveTask(w: World, b: BotView, traj: Trajectory.Trajectory, untilT: number): Task?
+	local start, diveAt, dir = diveStart(w, b, traj, untilT)
+	if not start or not diveAt or not dir then
 		return nil
 	end
 	return {
@@ -2506,6 +2522,32 @@ local function readSpots(
 		speedPower = pa.speedPower,
 		blockers = block,
 	})
+	if Tune.get("Bot.IntentBoard") >= 0.5 then
+		-- T-097 part 2: no fixed line / cross / deep / tip / mid order. The team's auction on the lane read (our block,
+		-- the defenders where they stand) sends each bot to the receive point of the cell it claimed; a bot with no
+		-- reachable uncovered cell keeps its phase spot.
+		local list: { BotView } = {}
+		local defs: { BotTeam.Defender } = {}
+		local reaction = reactionOf(w)
+		for _, b in mine do
+			if tasks[b.id].kind ~= "block" and not b.airborne and not b.busy then
+				table.insert(list, b)
+				table.insert(defs, { pos = b.pos, speed = speedOf(b), delay = reaction })
+			end
+		end
+		local odds = BotTeam.laneOdds(visible, visible.blockers, defs)
+		local picks = BotBrain.intentDefence(w, team, list, odds, pa.tc, Config.Bot.CommitMinP)
+		local yR = BotBrain.STANDING_Y + 0.2
+		for id, i in picks do
+			local o = odds[i]
+			local tR = Trajectory.timeAtHeight(o.traj, yR) or (o.traj.t0 + o.flight)
+			local p = Trajectory.positionAt(o.traj, tR)
+			local t = baseTaskAt(Vector3.new(p.X, BotBrain.STANDING_Y, p.Z), side, w.now)
+			t.defence = "intent"
+			tasks[id] = t
+		end
+		return
+	end
 	local members: { BotTeam.ReadMember } = {}
 	local byId: { [number]: BotView } = {}
 	for _, b in mine do
@@ -3320,6 +3362,114 @@ function BotBrain.preDive(w: World, b: BotView, o: BotTeam.LaneOdd): Task?
 	return dive
 end
 
+-- T-097 part 2 (slice 1, behind Bot.IntentBoard): the defence from the team's intent board, not fixed spots.
+-- `odds` = the lane read, frozen for this call (BotTeam.laneOdds, sorted by p); `members` = the team's bodies that may
+-- move (no blockers, nobody airborne / busy), humans included. One TeamIntent auction pass at w.now:
+--   * a cell's receive point = where its spike path comes down through standing height + 0.2 (as commitDefence);
+--   * a bot's options: one per cell with p >= `minP` ("cell:<i>", kind cover) = stand at that cell's receive point;
+--     its area = every read cell whose receive point is within BotTeam.reach() of it (the receive slab's half width);
+--   * the reach gate (TeamIntent's canCover): the bot runs to the cell's receive point by its time - 0.1 (reachW), or a
+--     dive on the cell's path makes it (diveStart: no rng draw);
+--   * a human posts what it covers from where it stands (cells within BotTeam.reach() of its position, visible state):
+--     a fact the bots fill around (TeamIntent puts humans first);
+--   * the order: each bot's arrival at its nearest option point (TeamIntent freezes it); ties by a seed from contactAt.
+-- Returns { [bot id] = odds index } for the bots whose claim is a cell (a bot left on "base" has no reachable cell
+-- nobody ahead of it covers, and keeps its spot), and the board (TeamIntent.coverage: coverage / overlap).
+function BotBrain.intentDefence(
+	w: World,
+	team: string,
+	members: { BotView },
+	odds: { BotTeam.LaneOdd },
+	contactAt: number,
+	minP: number
+): ({ [number]: number }, TeamIntent.Board)
+	local yR = BotBrain.STANDING_Y + 0.2
+	local cells: { TeamIntent.Cell } = {}
+	local tRs: { number } = {}
+	local pRs: { Vector3 } = {}
+	local index: { [Vector3]: number } = {}
+	for i, o in odds do
+		local tR = Trajectory.timeAtHeight(o.traj, yR) or (o.traj.t0 + o.flight)
+		cells[i] = { cell = o.cell, p = o.p }
+		tRs[i] = tR
+		pRs[i] = Trajectory.positionAt(o.traj, tR)
+		index[o.cell] = i
+	end
+	local function ground(p: Vector3): Vector3
+		return Vector3.new(p.X, BotBrain.STANDING_Y, p.Z)
+	end
+	local radius = BotTeam.reach()
+	local function near(at: Vector3): { number }
+		local out: { number } = {}
+		for j, p in pRs do
+			if flatDist(p, at) <= radius then
+				table.insert(out, j)
+			end
+		end
+		return out
+	end
+	local byId: { [number]: BotView } = {}
+	local list: { TeamIntent.Member } = {}
+	for _, b in members do
+		byId[b.id] = b
+		if b.human then
+			table.insert(list, {
+				id = b.id,
+				team = team,
+				arrival = 0,
+				human = true,
+				claim = { key = "human", kind = "cover", area = near(b.pos) },
+			})
+		else
+			local options: { TeamIntent.Option } = {}
+			local first = math.huge
+			for i, o in odds do
+				if o.p >= minP then
+					table.insert(options, { key = `cell:{i}`, kind = "cover", area = near(pRs[i]) })
+					first = math.min(first, arrival(w, b, ground(pRs[i])))
+				end
+			end
+			table.insert(list, { id = b.id, team = team, arrival = first, options = options })
+		end
+	end
+	local reached: { [number]: { [number]: boolean } } = {}
+	local function canCover(m: TeamIntent.Member, cell: Vector3, _t: number, _kind: TeamIntent.Kind): boolean
+		local i = index[cell]
+		local b = byId[m.id]
+		if i == nil or b == nil then
+			return false
+		end
+		local mine = reached[m.id]
+		if not mine then
+			mine = {}
+			reached[m.id] = mine
+		end
+		local hit = mine[i]
+		if hit == nil then
+			local o = odds[i]
+			hit = reachW(w, b, ground(pRs[i]), tRs[i] - 0.1)
+				or diveStart(w, b, o.traj, o.traj.t0 + o.flight) ~= nil
+			mine[i] = hit
+		end
+		return hit :: boolean
+	end
+	local board = TeamIntent.new(team)
+	TeamIntent.beginAttack(board, 1, TeamIntent.snapshot({ cells = cells, contactAt = contactAt }))
+	local seed = math.floor(contactAt * 60) % 4294967296
+	local claims = TeamIntent.pass(board, team, list, w.now, canCover, seed)
+	local picks: { [number]: number } = {}
+	for id, c in claims do
+		local b = byId[id]
+		if b and not b.human then
+			local i = tonumber(string.match(c.key, "^cell:(%d+)$"))
+			if i then
+				picks[id] = i
+			end
+		end
+	end
+	return picks, board
+end
+
 -- T-090 spec 2: at the hitter's take-off each of `team`'s non-blockers reads the open lanes (BotTeam.laneOdds on the
 -- VisibleAttack: the predicted contact, the speed the visible jump timing gives, our block) and commits toward the most
 -- likely cell of its own area (the cells it reaches first): it runs to the cell's receive point if it gets there in
@@ -3385,7 +3535,19 @@ function BotBrain.commitDefence(
 	local yR = BotBrain.STANDING_Y + 0.2
 	local chosen: { [number]: BotTeam.LaneOdd } = {}
 	local points: { [BotTeam.LaneOdd]: { t: number, p: Vector3 } } = {}
-	for _, o in odds do
+	-- T-097 part 2: with Bot.IntentBoard 1 the commit cells come from the team's auction (BotBrain.intentDefence) on
+	-- this read, frozen here: the hitter's visible take-off is the moment the claims lock.
+	local board = Tune.get("Bot.IntentBoard") >= 0.5
+	if board then
+		local picks = BotBrain.intentDefence(w, team, members, odds, tc, Config.Bot.CommitMinP)
+		for id, i in picks do
+			local o = odds[i]
+			local tR = Trajectory.timeAtHeight(o.traj, yR) or (o.traj.t0 + o.flight)
+			points[o] = { t = tR, p = Trajectory.positionAt(o.traj, tR) }
+			chosen[id] = o
+		end
+	end
+	for _, o in (if board then {} else odds) :: { BotTeam.LaneOdd } do
 		if o.p < Config.Bot.CommitMinP then
 			break
 		end

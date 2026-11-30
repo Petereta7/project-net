@@ -999,3 +999,20 @@
   `LiveReport` on the same per-actor samples. This touches only RecorderService + LiveRecording (lane C); reading the goal needs one getter on
   BotService's bot record (`bot.goal` or what R-117 uses), which I'd read, not change. Until you answer, the report says "twitch only" and I
   move to T-097 part 2.
+
+### Q-062 — T-097 part 2: the per-tick auction needs one hook in BotDriver (B's file); the reach deadline for defence cells (Coder C, 2026-11-30)
+- **Slice 1 (this commit, behind `Bot.IntentBoard`, default 0, hash unchanged)** runs ONE auction pass at each existing plan point: the
+  opponents' set (assign → readSpots) and the hitter's visible take-off (commitDefence: the claims lock there). Each pass starts a fresh board,
+  so the first round is the call (heard in the same pass, A-085 item 3) and greedy-in-order gives the result. `CallDelay` and
+  `IntentSwitchGain` only matter across passes, so they do nothing yet.
+- **(a) The 10–15 Hz team tick:** BotDriver is the only per-frame caller (planTeam / commitTeam / reaimTeam), and the CURRENT ORDER lets me edit
+  only the four allocators. **Proposed:** a `World.intent: { [team]: TeamIntent.Board }?` field (nil = today's fresh board per call), and in
+  BotDriver one `PlanState.intent` table handed to `w.intent` in planTeam / commitTeam, plus a `BotDriver.intentTick` at `Config.Bot.IntentTickHz`
+  (12) that re-runs `BotBrain.intentDefence` on the frozen snapshot between the set and the take-off (traj id = the plan's trajectory, so
+  `beginAttack` keeps the frozen read). That is ~25 lines in BotDriver. May I make them (B stays out of planTeam / commitTeam until T-097 is
+  accepted), or should B? Until you answer I build slice 2 (blocks as board claims inside assignBlock + the coverage / overlap / blockers-per-
+  attack metrics from the commit's board, recorded through a `w.intentAudit` field like `blockAudit`) without the tick.
+- **(b) Reach deadline:** the spec's reachability row says a cell counts only if the bot arrives "≤ the hitter's contact". For a **receive
+  cell** I gate on the ball's own time there (its receive point by `tR - 0.1`, or a dive on that path), which is what commitDefence already
+  uses: the ball, not the spot, is what has to be met. **Proposed:** keep `tR - 0.1` for spike-lane cells; use the contact deadline for the
+  block-cover (tip) claim, which slice 3 adds (laneOdds has no tip cells today). Say if you want the contact deadline everywhere.
