@@ -53,6 +53,7 @@ local DiveMath = require(ReplicatedStorage.Shared.DiveMath)
 local InputLogic = require(ReplicatedStorage.Shared.InputLogic)
 local JumpMath = require(ReplicatedStorage.Shared.JumpMath)
 local Net = require(ReplicatedStorage.Shared.Net)
+local PracticeMath = require(ReplicatedStorage.Shared.PracticeMath)
 local Stamina = require(ReplicatedStorage.Shared.Stamina)
 local Tune = require(ReplicatedStorage.Shared.Tune)
 local Types = require(ReplicatedStorage.Shared.Types)
@@ -105,6 +106,7 @@ local diveSavedHipHeight = 0
 local diveLungeEnded = false
 local diveVelocity: LinearVelocity? = nil
 local diveClaimedAt: number? = nil -- R-040: the diveAt we sent for the running dive (matched by Net.ActionRejected)
+local diveSpendBefore = -math.huge -- R-134: lastSpendAt before the running dive (a refusal gives it back)
 
 -- T-036 jump float
 local floatArmed = false -- airborne from our own charged jump
@@ -173,7 +175,8 @@ local function currentCharge(): number
 	-- T-012: the charge is capped at what the last reported stamina affords (0 at 0 stamina, GDD 3.2); the server
 	-- applies the same cap when it charges the jump.
 	local mult = if serverZoneActive() then Config.Zone.StaminaCostMultiplier else 1
-	local affordable = Stamina.affordableJumpCharge(serverStamina / mult)
+	-- R-134: from the predicted stamina (the last payload stepped to now), not the stale payload
+	local affordable = Stamina.affordableJumpCharge(predictStamina() / mult)
 	return math.min(
 		math.clamp((GameClock.localNow() - chargeStart) / Tune.get("Jump.ChargeTime"), 0, 1),
 		affordable
@@ -386,6 +389,7 @@ local function tryDive(h: Humanoid)
 	send(false, false, false, nil, diveAt, diveDir)
 	ActionController:StartDive(diveAt, diveDir)
 	predictedStamina = math.max(0, stamina - DiveMath.cost(serverZoneActive()))
+	diveSpendBefore = lastSpendAt
 	lastSpendAt = diveAt
 	print(string.format("[NET] Dive start dir (%.2f, %.2f) stamina %.1f", diveDir.X, diveDir.Z, stamina))
 end
@@ -425,6 +429,7 @@ local function onActionRejected(payload: unknown)
 		return
 	end
 	local reason = (payload :: { [any]: unknown }).reason
+	lastSpendAt = DiveMath.spendAfterRefusal(lastSpendAt, diveClaimedAt :: number, diveSpendBefore) -- R-134
 	if not diveLungeEnded then
 		endLunge(h)
 	end
@@ -506,7 +511,9 @@ local function update()
 	if not h or h.Health <= 0 or GameClock.isFrozen() then
 		return -- T-067: nothing moves during a Stillpoint freeze (FreezeController anchors the root)
 	end
-	predictStamina() -- R-040: every frame, so a sprint's drain is counted per frame
+	local stamina = predictStamina() -- R-040: every frame, so a sprint's drain is counted per frame
+	-- R-134: our own prediction reaching 0 with Shift held locks the sprint like a payload does
+	sprintLocked = Stamina.sprintLocks(sprintLocked, stamina, false, InputController:IsDown("Sprint"))
 	if stepDive(h) then
 		charging = false
 		if
@@ -545,7 +552,7 @@ local function update()
 	local sprinting = InputController:IsDown("Sprint")
 		and moving
 		and not sprintLocked
-		and serverStamina > 0
+		and stamina > 0 -- R-134: predicted, not the last payload
 		and not recharging
 		and not stance
 
@@ -654,9 +661,13 @@ local function onPlayerState(payload: Types.PlayerStatePayload)
 		then payload.at
 		else GameClock.now()
 	serverZoneUntil = if type(payload.zoneUntil) == "number" then payload.zoneUntil else nil
-	if serverStamina <= 0 and not payload.sprinting then
-		sprintLocked = true
-	end
+	-- R-134: locks only with Shift held at this payload (a 0 from a dive / jump with Shift up doesn't)
+	sprintLocked = Stamina.sprintLocks(
+		sprintLocked,
+		serverStamina,
+		payload.sprinting == true,
+		InputController:IsDown("Sprint")
+	)
 end
 
 -- T-025: the (stamina-capped) jump charge while the jump key is held, else nil (HUD charge bar).
@@ -702,6 +713,25 @@ function CharacterController:GetPredictedStamina(): number
 	return predictStamina()
 end
 
+-- R-134: everything the character runs back to idle (the lunge, the dive, a jump charge or a held Space, a queued
+-- air dive, the float): SpectatorController on entering the Spectator role, and a practice-mode change. No jump is
+-- sent; a dive already claimed stays the server's (its refusal / end is judged there).
+function CharacterController:DropAll()
+	charging = false
+	jumpPending = false
+	diveQueuedUntil = 0
+	floatArmed = false
+	local h = humanoid
+	if h and diving() then
+		if not diveLungeEnded then
+			endLunge(h)
+		end
+		endDive(h)
+	end
+	diveStartClock = nil
+	diveClaimedAt = nil
+end
+
 function CharacterController:Init()
 	actionRemote = Net.ActionState()
 end
@@ -714,6 +744,11 @@ function CharacterController:Start()
 		if humanoid and not charging and not floatArmed then
 			humanoid.JumpHeight = Tune.get("Jump.MinHeight")
 		end
+	end)
+
+	-- R-134: a practice-mode change starts a new drill: no lunge, dive or charge of the old one survives it
+	Workspace:GetAttributeChangedSignal(PracticeMath.MODE_ATTRIBUTE):Connect(function()
+		CharacterController:DropAll()
 	end)
 
 	InputController.Changed:Connect(function(action, isDown)

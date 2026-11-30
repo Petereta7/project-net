@@ -116,6 +116,13 @@ function DiveMath.isRefusalOf(payload: unknown, diveAt: number?): boolean
 	return math.abs((at :: number) - diveAt) <= 1e-6
 end
 
+-- R-134: the client's last-spend time after the server refused the dive claimed at `diveAt`. The dive set it to
+-- diveAt; the refusal gives back `before` (the value before the dive) so the regen delay isn't predicted from a spend
+-- the server never made. A later spend (lastSpendAt > diveAt) stays.
+function DiveMath.spendAfterRefusal(lastSpendAt: number, diveAt: number, before: number): number
+	return if lastSpendAt <= diveAt then before else lastSpendAt
+end
+
 export type DiveEndState = { HipHeight: number, AutoRotate: boolean, lungeEnabled: boolean, diving: boolean }
 
 -- T-024 / R-040: what a dive end puts back - the normal end after the recovery and a refused dive's cancel take the

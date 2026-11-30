@@ -175,4 +175,17 @@ function Stamina.predict(
 	return math.clamp(v, 0, c.Max)
 end
 
+-- R-134 (client): the sprint lock after a stamina reading (a PlayerState payload, or the predicted value each frame).
+-- It is set only while Shift (Sprint) is held at that reading: a 0 reached by a dive or a jump with Shift up must not
+-- block the next Shift press. `sprintingThere` = the reading says we were still sprinting (a payload's `sprinting`)
+-- -> no new lock. The lock is sticky: only a Sprint release clears it (CharacterController).
+function Stamina.sprintLocks(
+	locked: boolean,
+	stamina: number,
+	sprintingThere: boolean,
+	sprintHeld: boolean
+): boolean
+	return locked or (stamina <= 0 and sprintHeld and not sprintingThere)
+end
+
 return Stamina

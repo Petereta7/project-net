@@ -20,6 +20,7 @@ local RunService = game:GetService("RunService")
 
 local OwnerMenuModel = require(ReplicatedStorage.Shared.OwnerMenuModel)
 local ActionController = require(script.Parent.ActionController)
+local CharacterController = require(script.Parent.CharacterController)
 local InputController = require(script.Parent.InputController)
 
 local OWNER = "Spectator"
@@ -72,6 +73,7 @@ local function apply()
 	InputController:SetMenuOpen(now, OWNER) -- R-115: its releases are "forced" (no touch)
 	if now then
 		ActionController:DropAll() -- R-115: no charge or armed touch survives into Spectator
+		CharacterController:DropAll() -- R-134: nor the dive's lunge or a jump charge
 	end
 	InputController:BlockControls(OWNER, now)
 	setBanner(now)
