@@ -1943,4 +1943,68 @@ return function(test)
 		local _, t2 = MatchSim.detect(sim, b, ball :: any, g0, g0 + DT, g0, p0, p1)
 		expect.near(t2 :: number, g0, 1e-9, "a press from an earlier frame: the entry is the frame start")
 	end)
+
+	-- R-117 (found by tools/stuck_detect, 60 x set: seeds 8513 / 8515): a hitter whose next ball was planned while it
+	-- was in the air keeps its spent running attack task (a busy body keeps its task for a base). On landing the old
+	-- run-up (running, runFrom passed) sprinted it on into the net, where it stood pinned until the next ball.
+	test(
+		"R-117: a landed hitter's spent run-up doesn't drive it into the net (Bot.RunUpEndsAtTakeoff)",
+		function()
+			local function run(switch: number): (Vector3, number)
+				return Tune.withOverrides({ ["Bot.RunUpEndsAtTakeoff"] = switch }, function()
+					-- side B hitter just landed 8 studs off the net, facing the net (-X), its attack task spent
+					local b = newBody(Vector3.new(8, BotBrain.STANDING_Y, 25))
+					b.facing = Vector3.new(-1, 0, 0)
+					local g0 = 35.1
+					b.task = {
+						kind = "attack",
+						goal = Vector3.new(18, BotBrain.STANDING_Y, 25), -- the run-up start
+						goalAt = 33.9,
+						facing = Vector3.new(-1, 0, 0),
+						running = true,
+						runFrom = 33.9,
+						jumpAt = nil, -- taken off already
+					}
+					local a = gameAdapter(b, 100, {})
+					local g = g0
+					local pinned = 0
+					for _ = 1, 60 do
+						BotDriver.stepBody(b, a, g, g + DT)
+						g += DT
+						if math.abs(b.pos.X - SIDE * BotDriver.NET_MARGIN) < 1e-6 then
+							pinned += 1
+						end
+					end
+					return b.pos, pinned
+				end)
+			end
+			local pos1, pinned1 = run(1)
+			expect.equal(pinned1, 0, "switch 1: never pinned at the net")
+			expect.truthy(pos1.X > 8 + 1, `switch 1: walks back toward the run-up start (x {pos1.X})`)
+			local pos0, pinned0 = run(0)
+			expect.truthy(pinned0 >= 30, `switch 0 (before): pinned at the net {pinned0} of 60 frames`)
+			expect.near(pos0.X, SIDE * BotDriver.NET_MARGIN, 1e-6, "switch 0: stands at the net margin")
+			-- the run-up before the take-off is unchanged: jumpAt ahead -> sprints along its facing
+			Tune.withOverrides({ ["Bot.RunUpEndsAtTakeoff"] = 1 }, function()
+				local b = newBody(Vector3.new(18, BotBrain.STANDING_Y, 25))
+				b.facing = Vector3.new(-1, 0, 0)
+				b.task = {
+					kind = "attack",
+					goal = Vector3.new(18, BotBrain.STANDING_Y, 25),
+					goalAt = 10,
+					facing = Vector3.new(-1, 0, 0),
+					running = true,
+					runFrom = 10,
+					jumpAt = 10.5,
+				}
+				BotDriver.stepBody(b, gameAdapter(b, 100, {}), 10, 10 + DT)
+				expect.near(
+					b.vel.Magnitude,
+					Tune.get("Movement.SprintSpeed"),
+					1e-6,
+					"run-up before the take-off"
+				)
+			end)
+		end
+	)
 end

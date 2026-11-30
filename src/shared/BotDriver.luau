@@ -395,7 +395,14 @@ local function groundPiece(b: Body, a: Adapter, task: Task?, dv: boolean, t0: nu
 		v = (b.debugVel :: { v: Vector3, untilT: number }).v
 	elseif task then
 		local standingCharge = task.jumpAt ~= nil and b.chargeFrom ~= nil and not task.running
-		if task.running and task.runFrom and t0 >= task.runFrom then
+		-- R-117: the run-up is the approach to a take-off still ahead. A body that landed with its spent attack task (the
+		-- next ball was planned while it was in the air; a busy body keeps its task for a base) walks to the plan's goal
+		-- (its run-up start) instead of sprinting on into the net and standing pinned there until the next ball.
+		local runUp = task.running
+			and task.runFrom
+			and t0 >= task.runFrom
+			and (task.jumpAt ~= nil or Tune.get("Bot.RunUpEndsAtTakeoff") < 0.5)
+		if runUp then
 			v = b.facing * Tune.get("Movement.SprintSpeed")
 		elseif not standingCharge then
 			v = BotDriver.moveToward(b.pos, task.goal, task.goalAt, t1, dt, a.staminaValue(), b.stance)

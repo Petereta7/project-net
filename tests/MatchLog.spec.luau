@@ -436,6 +436,7 @@ return function(test)
 					["Bot.AttackGridRandom"] = 0,
 					["Bot.HumanLimits"] = 1, -- T-116: and with the old human-like limits, for the same reason
 					["Bot.BlockCoverWindow"] = 0, -- R-108: and without the block-rebound dive window, for the same reason
+					["Bot.RunUpEndsAtTakeoff"] = 0, -- R-117: and with the run-up on after landing, for the same reason
 				},
 			}, 7, "t")
 			local r = MatchRecord.replay(rec.lines, 2499)

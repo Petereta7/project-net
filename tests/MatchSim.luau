@@ -90,6 +90,8 @@ export type Bot = {
 	debugVel: { v: Vector3, untilT: number }?, -- BotDriver.Body (game-only BotDebug fields, never set here)
 	debugJump: { at: number, charge: number, block: boolean, running: boolean }?,
 	landed: { air: Air, held: boolean, at: number }?, -- T-089: the arc that ended on frame `at` (BlockResolve's view of it)
+	human: boolean?, -- R-117 (tests/RoleSwitch): a human's slot; its view says human (BotService humanViewOf)
+	idle: boolean?, -- R-117 (tests/RoleSwitch): a Spectator still holding its slot until the next rally start (no input)
 }
 
 type Air = BotDriver.Air
@@ -471,6 +473,7 @@ export type Sim = {
 	audit: Audit?, -- T-094: the receiving team's view of the live ball since the last accepted touch (recording only)
 	onEvent: ((line: string, index: number) -> ())?, -- T-084: called per event (the replay stops at a mismatch)
 	onFrame: ((sim: Sim) -> ())?, -- T-086: called at the end of every frame (ReplayTrack fidelity test)
+	onRallyStart: ((sim: Sim) -> ())?, -- R-117: called by MatchSim.rally before the rally reset (tests/RoleSwitch's hand-off)
 	drill: DrillHooks?, -- T-108 part 3b: the forced attack of the running drill (nil = a normal rally)
 }
 
@@ -565,6 +568,39 @@ local function check(sim: Sim, msg: string?)
 	end
 end
 
+-- A fresh body for `team`'s lineup slot at its base spot (MatchSim.new; R-117: tests/RoleSwitch's mate / human
+-- spawns, as BotService spawnOne). Not added to the sim.
+function MatchSim.newBot(sim: Sim, team: string, slot: number, id: number): Bot
+	local side = BotBrain.sideSign(team)
+	local pos = BotBrain.baseSpot(side, slot, sim.opts.teamSize)
+	return {
+		id = id,
+		team = team,
+		side = side,
+		slot = slot,
+		role = BotTeam.roleFor(slot, sim.opts.teamSize), -- T-083: the 5-1 lineup in 6v6
+		pos = pos,
+		prevPos = pos,
+		vel = Vector3.zero,
+		facing = BotBrain.netFacing(side),
+		stamina = Stamina.new(0),
+		zone = Zone.new(),
+		air = nil,
+		chargeFrom = nil,
+		spikeFrom = nil,
+		blockHeld = false,
+		blockLatched = false,
+		stance = false,
+		dive = nil,
+		serveHoldFrom = nil,
+		press = nil,
+		task = nil,
+		lastGroundedX = pos.X,
+		stillpointReadyAt = 0,
+		passive = false,
+	}
+end
+
 function MatchSim.new(opts: Options): Sim
 	if opts.teamParams then
 		for team, set in opts.teamParams do
@@ -612,35 +648,8 @@ function MatchSim.new(opts: Options): Sim
 		streams = if opts.crn then {} else nil,
 	}
 	for _, team in { "A", "B" } do
-		local side = BotBrain.sideSign(team)
 		for slot = 1, opts.teamSize do
-			local pos = BotBrain.baseSpot(side, slot, opts.teamSize)
-			local b: Bot = {
-				id = (if team == "A" then 0 else 100) + slot,
-				team = team,
-				side = side,
-				slot = slot,
-				role = BotTeam.roleFor(slot, opts.teamSize), -- T-083: the 5-1 lineup in 6v6
-				pos = pos,
-				prevPos = pos,
-				vel = Vector3.zero,
-				facing = BotBrain.netFacing(side),
-				stamina = Stamina.new(0),
-				zone = Zone.new(),
-				air = nil,
-				chargeFrom = nil,
-				spikeFrom = nil,
-				blockHeld = false,
-				blockLatched = false,
-				stance = false,
-				dive = nil,
-				serveHoldFrom = nil,
-				press = nil,
-				task = nil,
-				lastGroundedX = pos.X,
-				stillpointReadyAt = 0,
-				passive = false,
-			}
+			local b = MatchSim.newBot(sim, team, slot, (if team == "A" then 0 else 100) + slot)
 			table.insert(sim.bots, b)
 			sim.byId[b.id] = b
 		end
@@ -1919,6 +1928,7 @@ function view(sim: Sim): { BotBrain.BotView }
 			role = b.role,
 			slot = b.slot,
 			position = BotTeam.courtPosition(b.slot, sim.serverIdx[b.team], sim.opts.teamSize),
+			human = b.human, -- R-117: nil for every bot
 		})
 	end
 	return out
@@ -3107,6 +3117,10 @@ end
 
 -- Plays one rally (serve to point). Returns the winner.
 function MatchSim.rally(sim: Sim): string
+	local onRallyStart = sim.onRallyStart
+	if onRallyStart then
+		onRallyStart(sim)
+	end
 	local serving = sim.servingTeam
 	resetRally(sim, sim.rallyNo + 1, serving, nil)
 	local s, spot = serveStart(sim, serving)
