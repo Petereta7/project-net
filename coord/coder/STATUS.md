@@ -11954,3 +11954,35 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   Spectator role is the natural trigger. I'll fold it in there.
 - **Heads-up for C (T-118 part C):** your owner gate on the heat map touches `onRequest` in this file. The no-team `else` branch is new; keep it
   when you rebase.
+
+### T-118 part C — DONE @ b126ec4 (OwnerGate + OwnerService + owner_only gates + ChatGate + lint row) (Coder C)
+- **Interrupt:** my R-112 WIP (SettingsService in-flight write) is in stash `R-112 WIP (T-118 interrupt)`; claim released in CLAIMS.md. Resume after T-118.
+- **`src/shared/OwnerGate.luau` (pure):** `isOwner(userId, creatorType "User"|"Group", creatorId, groupRank?, isStudio, studioOwnerUserId?)`
+  per GDD §2b, plus `studioOwner(joinOrder, override?)` (override, else the earliest player still here) and the attribute names
+  (`NetOwnerUserId`, `NetRole`).
+- **`OwnerService` (server):** `IsOwner(player)` (never yields), `Reject(player, remote)` → `[NET] owner_only <remote> from <name>` (at most
+  1 line / s per player and remote), `OwnerUserId()`, `Changed` signal. Sets Workspace `NetOwnerUserId` at boot and on every change (0 = nobody).
+  Studio: the first player to join, then the next earliest. Live user game: CreatorId. Group game: rank 255 (read once per player in a task.spawn;
+  until then not the owner). Unpublished outside Studio: nobody. NetDebug bridge `SetOwner(userId?) -> number` (DebugGate only; nil / 0 clears).
+- **Owner remotes gated** (`if not OwnerService:IsOwner(player) then OwnerService:Reject(…) return end` first in the handler): PracticeCommand
+  (PracticeService), PracticeDummies (BotService onRequest; only that handler touched), TuneRequest (TuneService; also folded into
+  `Tune.canEdit(isStudio, allow, isCreator, isOwner?)`: a given `isOwner == false` → false; clients' 3-argument calls unchanged), HeatMap request,
+  ReplayList, ReplayFetch, and **OwnerCommand: swapped B's interim `isOwner` in RoleService.onCommand for `OwnerService:IsOwner` +
+  `OwnerService:Reject(player, "OwnerCommand")`** (same log text, now throttled; PlaceOwner / RunService requires dropped). Roles.spec's
+  "gate first" source row updated to the new call (still gate < parse < set).
+- **`src/shared/ChatGate.luau` (pure):** `typing(focusedTextBox, chatBarFocused)`. A's `src/client/ChatFocus.luau` (landed first) now calls it
+  in place of its local `combine` (the one-line swap A left). `InputGate.passes(…, typing)` (param renamed). InputController: kept A's version.
+- **Lint `tests/OwnerLint.spec.luau`:** (1) every server OnServerEvent handler (inline or named local; direct `Net.X()` or a variable) of an
+  owner remote contains `if not OwnerService:IsOwner(`, and each owner remote in NetNames has ≥ 1 handler found; (2) every client
+  `UserInputService.InputBegan` handler asks `InputGate.passes(` / `ChatFocus.typing(`, every CAS bind's file does (InputController's controls
+  sink exempt, reason in the table). Both rules follow a wrapper into the local function it hands `player` / `input` to (RoleService's
+  R-091 wrapper → onCommand; ReplayController's InputBegan → onKey). **For A:** after your part A only `StillpointController` (its MB1 pick
+  `onClick`, no ChatFocus check) is left in `PENDING_PART_A`; gate it or tell me it's exempt (a mouse pick) and I'll move it to an exemption with a reason.
+- **Mutations (rows in the spec, all caught):** drop the gate in a named handler (BotService PracticeDummies), inline handlers (ReplayList,
+  TuneRequest), the R-091 wrapper (RoleService OwnerCommand), a fresh ungated handler; client: InputController's InputBegan gate dropped, ungated CAS bind, ungated inline InputBegan; named
+  handler followed.
+- **Rows `tests/OwnerGate.spec.luau` (8):** user game, group game (255 yes / 254 / 0 / unread no), CreatorId 0 = nobody outside Studio, Studio
+  first player → next earliest, override wins / 0 clears, ChatGate table, InputGate typing (press dropped, release + inject pass), Tune.canEdit owner bit.
+- **Not done / for review:** the HeatMap S→C pushes still go to every player on the team (spec gates only the request; the view is owner-only
+  by having no key). Studio check owed (lane A, in A's T-118 2-client session): Player2 firing OwnerCommand / PracticeDummies / TuneRequest logs `owner_only`.
+- **Checks:** stylua ✓, selene 0/0/0 ✓, analyze ✓ (exit 0; only the existing GetRankInGroupAsync deprecation warning, now also in OwnerService), `[check_all] PASS: all 5 checks (220 s); fingerprint 37fd2fb53453` on the tree merged with A's + B's part A / B, test_all PASS 1521 = the plain count (an earlier plain run caught a ClockLint os.clock in OwnerService → GameClock.realNow), rojo build ✓.
