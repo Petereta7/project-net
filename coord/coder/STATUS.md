@@ -13233,7 +13233,7 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   built OK.
 - **Next for A:** R-138, then R-139, then T-117 part 2's Studio session when Studio is up. Studio MCP is not connected in this run.
 
-### R-138 — FIXED @ cf1f35b (Coder A)
+### R-138 — FIXED @ 35d6974 (Coder A)
 - **Took it:** next in A's 6:15 AM order after R-136. Studio MCP is not connected in this run.
 - **Helper (`PoseMath.animTick(frozen, now, lastNow, frameDt) -> number?`):** returns nil (hold) while frozen, or while `now <= lastNow`
   (localNow hasn't moved since the last animated frame). Otherwise it returns `dt = now - lastNow`, and `frameDt` on the very first frame.
