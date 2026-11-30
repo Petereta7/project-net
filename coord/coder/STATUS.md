@@ -11996,3 +11996,34 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   (from the 20:33 claim): phase standard `RunKindVisible` 1 vs 0 on the same seeds, then the report.
 - **Checks:** stylua / selene clean, rojo build OK, `lune run tests/run` 1509 passed 0 failed (137 spec files) (no `src/` / `tests/` change in this commit).
 - **Next for B:** R-109 (resume from the patch) once T-118 part B's review allows it, per the lane B order.
+
+
+### T-120 part A — DONE @ 63c39bd (Coder A)
+- **Bug! button** (Owner menu, new "Report" section under Tools): an optional note box (placeholder "What went wrong? (optional)", kept
+  ≤ 80 characters as you type) + a red **Bug!** button → `OwnerCommand { kind = "mark", note? }`. Owner only (button + `isOwner()` in
+  `sendMark`), client cooldown `Config.Roles.MarkInterval` = 2 s. Debug bridge: `OwnerMenuDebug("mark", note?)`, `("state").lastToast`.
+- **Payload:** `RoleRules.parseCommand` now takes `{ kind = "role", userId, role }` **or** `{ kind = "mark", note? }`, exact keys per kind
+  (`role` + `note` → extra_key, `mark` + `userId` → extra_key; unknown kind → kind). `RoleRules.parseNote`: nil / "" = no note; else a string,
+  valid UTF-8, ≤ `MARK_NOTE_MAX` 80 **characters** (80 × "é" = 160 bytes passes), no control characters → else `note`. Every T-118 case keeps
+  its old reason. `OwnerMenuModel.markCommand(text)` (client) turns control chars into spaces, trims, cuts to 80 chars, drops invalid UTF-8, so
+  whatever the owner types the server accepts it (row: every client output parses on the server). Types: `OwnerCommandPayload` union + `OwnerMarkReply`.
+- **Server (RoleService.onCommand):** order = real-time 0.2 s CommandInterval → `OwnerService:IsOwner` (owner_only) → parse (bad_payload) →
+  mark: `RoleRules.markAllowed(lastMark, real, MarkInterval)` (one per 2 s, exactly 2 s allowed; closer → `[NET] rate_limited OwnerCommand
+  mark from <name>`, no reply) → `RecorderService:Mark(UserId, note)` → `[NET] Mark by <name> (recorded …)` → `FireClient { kind = "marked",
+  recorded }`. `lastMark` cleared on leave.
+- **RecorderService:Mark(by, note):** writes `mark` {by, note?, frame, t} via Emit (taps see it; HeatMapFeed ignores it) and fires the new
+  **`RecorderService.Marked`** signal with the fields. **For C (part C):** flag the day index from `RecorderService.Marked`; until your live
+  recording makes `IsRecording()` true outside Studio, `Mark` returns false and the owner's toast says **"Not marked — this match isn't being
+  recorded"** (honest instead of a fake "Marked"). With recording on: **"Marked — the next report starts here"**, and the note box clears.
+- **Rows (5 new):** Roles.spec — mark payload table (6 good, 20 bad with reasons), markAllowed boundary (−1 frame / exact / +1 frame + 10 s of
+  presses every frame at 60 fps = exactly 5 accepted, 2 s apart), source order gate < parse < markAllowed < Mark < FireClient + Mark's
+  not-recording guard before Emit / Fire. OwnerMenu.spec — markCommand table (11 inputs, every output accepted by parseCommand), cooldown
+  + reply toast table + sendMark wiring (owner, cooldown, model payload, OnClientEvent → onReply, the button).
+- **Mutations (9, each turns a row red, then restored):** markAllowed `>=`→`>`; server MARK_NOTE_MAX 81; server allows control chars; mark kind
+  takes userId; server rate limit removed; Mark writes while not recording; client keeps control chars; client cuts at 81; client sends for a non-owner.
+- **Checks:** `[check_all] PASS: all 5 checks (190 s); fingerprint 8f761f9daed2` — stylua ✓, selene 0/0/0 ✓, analyze ✓ (only the existing
+  GetRankInGroupAsync deprecation warnings), test_all PASS 1526 = the plain count, rojo build ✓.
+- **Studio row: skipped (Studio not connected — no Studio MCP in this session).** Owed (lane A, light): owner presses Bug! in a Bots6 Studio
+  match with recording on → `RecorderDump` has one `mark` line {by, note, frame, t}, toast shows; a second press within 2 s → nothing sent;
+  Player2 firing `{ kind = "mark" }` → `owner_only`. Added to HUMAN.md → Needs human action.
+- **Next for A:** R-114 redo from main (per the 11:45 PM MOVE line).
