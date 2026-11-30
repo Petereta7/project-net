@@ -11693,3 +11693,54 @@ Lane C item taken while A's lane was empty (R-101's Studio row done at f2e4020) 
 - **Checks:** `lune run tools/check_all` ✓ all 5 (293 s; test_all 1458 passed = the plain count; fingerprint 88138e179e16).
 - **Studio:** none (offline diagnostic).
 - **Next for B:** waiting on Q-059. Meanwhile, the lane B order after A-085: `Bot.BodyReaction` (A-083), unless the Architect says otherwise.
+
+### R-107 — FIXED @ 7332dab (engine `parity` split into 4 short tasks + merged post-check; progress trail; the frozen-Config seed bug) (Coder A)
+- **Split (tests/EngineCloud):** a scenario can now declare `parts` + `seconds`. `parity` = **4 tasks × 60 s live**, ids `parity.1` .. `parity.4`,
+  seeds `seed` .. `seed + 3` (`EngineCloud.tasksOf` / `EngineCloud.task(id, seed)`). Every scenario has a `plannedS` (one task's planned wall:
+  boot + play + dump), and `timeoutS = plannedS + 30`: probe 90 / 120, parity 90 / 120 per part, leanblock 210 / 240. The matrix is task ids
+  (`probe,parity,leanblock` → `["probe","parity.1",…,"parity.4","leanblock"]`). The 10-incomplete-tasks limit now counts tasks, not scenario names.
+- **Workflow (engine-test.yml):** the `scenario` job runs one task per matrix entry (`engine_cloud run "$VERSION" "$TASK" "$SEED" out`) and uploads
+  `engine-task-<id>`. The new `post` job waits for every task (`needs: [build, scenario]`, runs unless cancelled). For each requested scenario it runs
+  `engine_post`, then writes the step summary per scenario and uploads `engine-verdicts`, so `tools/engine_test --gha` reads the same files as before.
+  `engine_cloud`: `MAX_ATTEMPTS` 6 → 8. probe + 4 parity parts + leanblock = 6 creates, and the limit is 5 / min per key owner. The 6th create waits
+  out the 429 (2 + 4 + 8 + 16 + 32 + 60 s).
+- **Merge:** `EngineCloud.mergeParts` turns the parts' verdicts into one `parity.verdict.json`. It is ok only if every part is there and ok, and it
+  says which part left no verdict. It keeps each part's log (`data.logs`) plus per-part seed / ok / summary / wall. `engine_post` merges first, then
+  parity runs on `EngineParity.merge(lives)`, which is a plain concatenation. Nothing is cut, so a part's rejected touches still reach the gate.
+  `EngineParity.rallies` now also resets on a `header` event, so a part's unfinished last rally can never be closed by the next part's events. The
+  gates (≥ 10 rallies, no hard rejections, config) apply to the merged log. The sims still run off part 1's header (seed + 0..2, 3 × 60 rallies).
+- **Bug found on the way (would have failed every parity run, before and after the split):** `Config` is deep-frozen, so `Parity.luau`'s
+  `Config.Bot.Seed = args.seed` throws on Roblox for any seed ≥ 1, and so does `engine_post`'s `cfg.Bot.Seed = header.seed` (I hit "attempt to modify
+  a readonly table" in the local dry run). Fix: a debug-only **BotDebug `"seed", n | nil`** in BotService. It feeds the spawn RNG and the recorder
+  header through a local `botSeed()` (= the override or `Config.Bot.Seed`), and is reset to nil at the end of the scenario. No planner code changed.
+  **B:** three lines in BotService (the op, `botSeed()`, its 2 call sites); MatchSim is untouched, so no hash moves. The header's configHash is the
+  recorder's hash of the frozen Config, so the seed never entered it: `engine_post` now compares it with this checkout's `MatchLog.configHash(Config)`
+  for each part's header.
+  This does **not** explain the empty 600 s timeout: that error would have come back as a quick `error:` verdict. The trail below should show where the
+  next run stops if it hangs again.
+- **Trail (tests/engine/Parity):** `[ENGINE] parity booted = <n> services in <s> s, part <k>` right after Boot, the seed line after the spawn, then
+  `progress = game <g> s, wall <w> s, points <p> (score a-b), heartbeats <h>` every 15 s of game time. If game time stalls, a line still prints
+  after 20 s of wall time. Heartbeats + part go into the verdict data. Default live time 60 s, clamped 20..200.
+- **Open Cloud docs (create.roblox.com/docs/cloud/reference/features/luau-execution.md, updated 2026-11-24):** the create body takes
+  `timeout` ("Limit for how long the script can run … Defaults to 5 minutes"). We already send it, now as `plannedS + 30`. Logs are "retrieved …
+  after the task completes", and up to 450 KB are kept. **The docs don't say whether a FAILED / timed-out task keeps its logs.** `engine_cloud`
+  asks for the log whatever the end state, so the next timeout tells us. Error codes: SCRIPT_ERROR, DEADLINE_EXCEEDED,
+  OUTPUT_SIZE_LIMIT_EXCEEDED, INTERNAL_ERROR. Our 600 s INTERNAL_ERROR was not a DEADLINE_EXCEEDED, which fits a stuck session more than our own
+  deadline.
+- **Rows:**
+  - EngineCloud.spec, 3 new rows. Registry: each task's planned wall is ≤ 240 s, its deadline = planned + 30 ≤ 300, and live + 30 ≤ planned;
+    Parity's default and clamp; trail every 15 s; no engine scenario writes to Config; BotService's seed hooks. Split plan: 4 ids / seeds /
+    60 s / script args / 120 s timeouts; bad ids refused (`parity`, `parity.0`, `parity.5`, `probe.1`, `nope.1`); the 10-task limit counts parts.
+    Merge parts: all ok; a missing + a failed part; a missing part alone; probe refused; `engine_post` merges before parity, and parity runs on the
+    merged log. The matrix and workflow rows were updated (post job, task matrix).
+  - EngineParity.spec, 1 new row. Merging 3 seeded logs (one ends mid-rally with a rejected touch) gives the same rallies field by field, the same
+    rejections, and the same compare rows / z / summary as a hand-built single log. A header resets an open rally. One part alone (6 rallies) is
+    under the gate.
+- **Mutations (each fails its row, then restored):** the task count ignores parts → split plan row. A missing part counted as ok → merge-parts row.
+  At first this one **passed**, because the failed part 3 masked it, so I added the missing-alone case. No header reset → merge row. A
+  `Config.Bot.Seed =` write in Parity → registry row. The id bug `probe.1` accepted was found by the split-plan row on its first run and fixed.
+- **Local dry run of engine_post:** 4 fake part verdicts built from MatchSim logs (seeds 40–43, 4 rallies each) → `parity.1..4 PASS`, merged
+  **16 live vs 180 sim rallies, parity PASS**, every |z| ≤ 1.54. Sim time 34–45 s per 60-rally match.
+- **Pass (4):** owed. The Architect re-triggers `probe,parity,leanblock` (A-094 / T-112: `gh workflow` is the Architect's call).
+- **Checks:** `[check_all] PASS: all 5 checks (308 s); fingerprint 2ee0c93d96d0` on the tree rebased onto d59478c (BotBrain / Config / tools/read_error / tools/line_defence came in); test_all **PASS 1462 passed = the plain count**; stylua / selene 0 / 0 / 0 / analyze / rojo ok.
+- **Next for A:** the owed T-116 practice row (input lock ON) in the next Studio session. Claim released.
