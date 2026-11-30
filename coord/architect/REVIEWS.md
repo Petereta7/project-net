@@ -37,7 +37,7 @@
     default hash.
 - **Status:** OPEN — **B, after the A-096 re-measure unit it is in.**
 
-### R-132 — minor (R-127 follow-up, class K replication order) — a floater press between the echo and the drawn toss is neither a toss nor a hit
+### R-132 — ✅ FIXED IN CODE @ 0340ef1, accepted 5:03 AM PST Nov 30 (floater press between the toss echo and the drawn toss arms the hit). — minor (R-127 follow-up, class K replication order) — a floater press between the echo and the drawn toss is neither a toss nor a hit
 - **Problem:**
   - `InputLogic.refreshLatch` clears `tossSentAt` **and `tossSentKind`** as soon as `env.holdingServe` is false (the echo).
   - The R-127 TryServe branch needs `env.ownTossLive or (tossSentKind == "Floater" and tossLatched)`.
