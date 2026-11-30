@@ -4292,7 +4292,7 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
      Practice, Input) asks ChatGate. Typing in chat moves nothing and opens nothing, **M included**.
   4. **Spectator camera:** while `NetRole == "Spectator"`, the T-117 free camera (add a `spectate` input to `CameraMath.cameraMode`) and a small
      banner "SPECTATING — WASD / Q / E, hold right mouse to look". Switching back eases to the aim camera (the T-117 unlock path).
-  5. **Studio session (2 clients, Rojo synced):** Player1 (owner) sees the button; Player2 doesn't, and Player2 firing `OwnerCommand` /
+  5. **(DEFERRED 9:31 PM, human: "no need to test it i can just run it for now im on a time crunch we can test later") — NOT blocking T-118; the human publishes as soon as part C lands and plays it himself. Run this session later, after R-114, and fix what it finds.** **Studio session (2 clients, Rojo synced):** Player1 (owner) sees the button; Player2 doesn't, and Player2 firing `OwnerCommand` /
      `PracticeDummies` / `TuneRequest` by script logs `owner_only` and changes nothing. Owner sets Bots6, then sets himself Spectator: a bot takes
      his slot at the next rally, he flies the camera, Player2 plays 10 rallies with 0 `spectator` rejects for Player2. Typing
      `jghp4567890m wasd` in chat on both clients opens nothing and moves nothing. Owner switches back: joins at the next rally. Captures of the menu

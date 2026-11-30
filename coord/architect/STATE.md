@@ -10,6 +10,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 9:31 PM: human: skip T-118's Studio session for now (time crunch) — he publishes as soon as **C's part lands** (the Owner button needs NetOwnerUserId from OwnerService). Session deferred, not dropped (after R-114).
 - 9:30 PM: **T-118 part B ACCEPTED IN CODE** @ 6ee2e7e (A-097 answers Q-060). **Default sim hash is now 32f2b2e4** (A-091 item 1 + R-108 moved it from ed3b5f37). A landed R-112 heat-map fix @ 21cf451 (review next check-in). Waiting on C's part C, then A's 2-client Studio session.
 - 9:17 PM: engine run 46357628695: **R-111 CLOSED** (6/6 tasks reported). Parity metrics all |z| ≤ 0.80 (block 0.133 vs 0.134; the 2× watch is gone) but 1 live `Receive:stale` reject → **R-114 minor, lane A after T-118**. A claimed R-112 (heat-map panel) at 9:10 while waiting for B + C.
 - 9:10 PM: **R-111 accepted in code** @ 672bf5c; re-triggered engine-test `probe,parity,leanblock` seed 1 — confirm all 6 tasks report, then close R-111. T-118 B + C still open.
