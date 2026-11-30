@@ -2,6 +2,92 @@
 
 > Owner: **Architect**. Coder: fix OPEN items (blocker → major → minor) and report `R-### FIXED @ <sha>` in `coord/coder/STATUS.md`.
 
+### R-140 — major (rotating spot-check: TouchService, scheduled run 7:20 AM PST Nov 30; class K replication order / input-timing audit) — a Block pressed on the frame the ball enters the box is refused `not_blocking`, because the Block request leaves before the "blocking" flag
+- **Where:**
+  - Server: `TouchService.luau:1115–1117` reads `PlayerStateService:IsBlocking(player)` when the request **arrives**. That flag
+    (`PlayerStateService.luau:281–282`) is set only by an `ActionState` payload.
+  - Client, the press frame: the RMB press sets `blockHeld` in the input handler. `stepBuffers` is bound to RenderStep
+    (`ActionController.luau:1327`), so `stepBlock` (:745–771) sees the active box on that same frame and `fireBlock` sends the
+    TouchRequest (:720).
+  - The `ActionState { blocking = true }` goes out later in that frame. `CharacterController.update` runs on Heartbeat (:808), and
+    `send` happens at :597 when `IsBlockHeld() ~= sentBlocking`. RootReport's `blockHeld` is sent on Heartbeat too
+    (`RootReportController.luau:80`).
+  - RenderStep runs before Heartbeat. Reliable RemoteEvents from one client are processed in the order they were fired, so the server
+    handles the Block **before** it learns the block is held. If that order were not kept, the result would be a race instead of a sure
+    loss, which is no better.
+- **What happens:** a player in the air at the net presses RMB late, and the ball enters the box on that same frame. A spike at
+  140 studs/s crosses the box in under one frame, so this happens on any well-timed late press. The client predicts the block, the server
+  rejects it with `not_blocking`, and the ball snaps back. A press one frame earlier works. This is the input-timing audit's "press at the
+  transition" window.
+  - On a spike, R-073's continuous resolve may still apply the block from the stamped history. That is not verified, and the client still
+    sees a rejection first.
+  - On a free ball, or a set or receive that comes over the net, the block is simply lost.
+  - `IsInBumpStance` (`TouchService:572`) has the same order problem. It fires when a stance press lands on the frame an armed receive fires.
+- **Fix (client, no server change):**
+  1. In CharacterController, factor the stance expression at :550 into `stanceNow(h)`.
+  2. Add `flushFlags()`. If `ActionController:IsBlockHeld() ~= sentBlocking`, or `stanceNow(h) ~= sentStance`, it calls
+     `send(sentSprinting, sentRecharging, stanceNow(h), nil)`. Otherwise it does nothing. `send` reads `IsBlockHeld` itself.
+  3. CharacterController depends on ActionController, so ActionController can't require it back. Register the function from
+     `CharacterController:Start` through a new `ActionController:SetFlagFlush(fn)`. The default is a no-op.
+  4. Call the flush right before **every** `requestRemote:FireServer` in ActionController (6 sites today).
+  - Result: whenever a flag differs from the one sent, the ActionState is fired first, so the server sets the flag before it reads it.
+  - When nothing differs, nothing is sent, so there is no extra traffic.
+- **Rows** (new spec): use a single ordered queue model of the two remotes.
+  - RMB press at frame offsets −1 / 0 / +1 from the frame the ball enters the box, at 30 / 60 / 144 fps. Expected: `IsBlocking` is true when
+    the Block arrives in all 9 cells.
+  - The same rows for a stance press on the frame an armed receive fires.
+  - Mutation (no flush): the offset-0 cells are rejected with `not_blocking` / `not_in_stance`, so the spec goes red.
+  - Wiring row: every `requestRemote:FireServer` in ActionController has the flush call right before it.
+- **Status:** OPEN. Lane A, **after R-139 and before T-117 part 2's Studio session**. It is client-only and A is the free lane. If C finishes
+  slice 2c first and A hasn't claimed it, C may take it.
+- **Studio row (A):** debug bridge, input lock ON. Put a practice ball through the box, and press RMB on the entry frame
+  (`user_mouse_input` timed to the logged entry). Run it at `IncomingReplicationLag` 0 and 0.1. Expected: the server logs no
+  `not_blocking`.
+
+### R-141 — minor (same spot-check; class A time base) — the feint's blocker clearance reads each blocker's held flag at arrival, not at the contact time `t`
+- **Where:** `TouchService.luau:722`, in `blockerTops`, uses `PlayerStateService:IsBlocking(other)`, the flag at receipt. The position and
+  airborne come from `sampleAt(other, t)`. `historyBlockers` (:794–797) reads the same flag at `t` with
+  `stampedFlag(other, t, "blockHeld", s.blockHeld)`.
+- **What happens:**
+  - A blocker raises their hands 0.05 s after the feint contact, and the request arrives 0.15 s after the contact. The server lifts the
+    feint over hands that weren't up at contact.
+  - A blocker who was up at `t` lets go before the request arrives. The server builds a lower feint than the hitter predicted.
+  - Either way the hitter's ball gets corrected, and the feint and BlockResolve disagree about the same blocker at the same instant.
+- **Fix:** in `blockerTops`, get `local s = sampleAt(other, t)` first, then gate on
+  `s and stampedFlag(other, t, "blockHeld", s.blockHeld) and TouchMath.blockActive(true, s.airborne, s.cframe.Position) and …`.
+  Drop the `IsBlocking(other)` call.
+- **Rows:**
+  - A feint with a blocker whose held flag turns on 0.05 s after `t` (request at `t` + 0.15): not in `tops`.
+  - A blocker held at `t` who releases before the arrival: in `tops`.
+  - A bot blocker: unchanged.
+  - Mutation (back to `IsBlocking`): the first two rows go red.
+- **Status:** OPEN. Lane A minor, after R-140, or C's minors if C is free first.
+
+### R-142 — minor (same spot-check; rules / class C) — Stillpoint is refused `own_touch` on a ball the rules let you play: after your own block, and in 1v1
+- **Where:** `TouchService.luau:1404`, in CheckSpikeContact: `if liveToucher == Actors.userId(player) or liveKind == "JumpToss" then return
+  false, "own_touch"`. This line predates R-086.
+- **The rule:** GDD §3.13 lets the same player touch twice "after a block, and in 1v1". `Rules.applyTouch` (:103–105) only faults
+  DoubleTouch when the mode is not 1v1 and the last touch was not a block. `TouchMath.ownRetouch` (:1117) exempts a live Block. BotService
+  passes `teamSize == 1` (:1078). Bots1 = 1v1 is a practice mode the player can select.
+- **What happens:**
+  - The blocker gets a soft block or wipe back on their own side, jumps again and presses Technique1. LMB would be accepted, but
+    Stillpoint is refused.
+  - In Bots1 (1v1), you pass to yourself, then a Stillpoint on your own set is **always** refused. The ability can't be used on your own
+    attack in that mode.
+- **Fix:** add a pure `TouchMath.stillpointOwnReason(liveKind, liveToucher, userId, oneVsOne) -> string?`:
+  - `"own_touch"` when `liveKind == "JumpToss"`;
+  - `"own_touch"` when `liveToucher == userId` and `liveKind ~= "Block"` and not `oneVsOne`;
+  - nil otherwise.
+  - TouchService doesn't require BotService, so add `TouchService:SetOneVsOne(fn: () -> boolean)`. BotService sets it to
+    `teamSize == 1` at Start, and the default is `false`.
+  - The short re-touch guard (R-086 / A-085 item 2) stays separate and unchanged.
+- **Rows:**
+  - Helper table: own Block → nil; own Set / Receive / Spike → `own_touch`; own Set with `oneVsOne` → nil; JumpToss → `own_touch`;
+    another player's touch → nil.
+  - Wiring row: CheckSpikeContact calls the helper.
+  - Mutations: no Block exemption → red; `oneVsOne` ignored → red.
+- **Status:** OPEN. Lane A minor, with R-141, or C's minors.
+
 ### R-137 — minor (R-131 follow-up, scheduled run 6:15 AM PST Nov 30; class F/K ordering inside one arc) — a running block that glides at take-off now leans one frame late, and its steer list is out of order
 - **Where:** `BotDriver.takeOff` (:354, :365) now gives every running non-jumpserve jump `hold = 0 + AirInputDelay`. `stepGround`
   (:539–546) then calls `steerAir(air, jumpAt, side, …)` for the take-off glide. `steerAir` (:162–182) sees no `air.steer`, inserts the
@@ -20,7 +106,7 @@
   pressed mid-air after the release (from 0.2) keeps both entries. Mutation (no removal) → the first row red.
 - **Status:** OPEN — lane B minor (BotDriver is B's), after A-102. Board-1 hash moves; the default hash must not.
 
-### R-138 — minor (rotating spot-check: BodyAnimator, scheduled run 6:15 AM PST Nov 30; class B/K, two clocks for one freeze) — after a freeze ends, every body animates on a stalled clock for one one-way latency
+### R-138 — ✅ CLOSED 7:20 AM PST Nov 30 (scheduled run; A, 35d6974: `PoseMath.animTick` holds every body while frozen or while localNow hasn't moved, then animates every layer on localNow's dt; BotLocomotion uses the same rule. AnimClockStall 5/5 re-run here, and a hand mutation (no stall check) turned 2 of 5 red. Held-frame counts recomputed: stall 0.08 s → 3 / 5 / 12 frames at 30 / 60 / 144, the frozen window 0.92 s → 27 / 55 / 132. A late unfreeze attribute that moves localNow backwards also holds, with no negative dt. CI green on 5bcafd6. Studio row still owed, lane A, at IncomingReplicationLag 0.1). Was: minor (rotating spot-check: BodyAnimator, scheduled run 6:15 AM PST Nov 30; class B/K, two clocks for one freeze) — after a freeze ends, every body animates on a stalled clock for one one-way latency
 - **Where:** `BodyAnimator.step` (:1317–1324) holds joints while `GameClock.isFrozen()`, then animates with `now = GameClock.localNow()`.
   On the client, `isFrozen()` (GameClock :93–99) turns false when server time passes `mirrorUntil`. `localNow()` (:81–91) stops at
   `localFreezeAt = os.clock()`, set when the `NetFreezeClock` attribute **arrives** (:145–147), and stays stopped for

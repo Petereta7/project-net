@@ -1,15 +1,31 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** d216f77 (scheduled run 6:15 AM PST Nov 30; live check-ins don't always update this line, so check the newest note too)
+- **Last reviewed commit:** 6eea4e5 (scheduled run 7:20 AM PST Nov 30; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-122
-- **Next review ID:** R-140
-- **Next answer ID:** A-104
+- **Next review ID:** R-143
+- **Next answer ID:** A-105
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 7:20 AM PST Nov 30 scheduled run: reviewed d216f77..6eea4e5 (+ B's R-137 claim 9f8fb94).
+  - Clone was shallow + stale again: `git fetch --unshallow`, `checkout -B main origin/main` (the "forced update" is only the shallow ref).
+    Lune 0.11.1 re-downloaded to ~/bin.
+  - **R-138 CLOSED** (A, 35d6974): AnimClockStall 5/5 + my mutation (no stall check → 2 red); counts 3/5/12 and 27/55/132 recomputed.
+    A late unfreeze attribute can move localNow backwards (jitter) → animTick holds, no negative dt. CI green on 5bcafd6.
+  - R-133 / R-135 / R-136 (accepted by the live check-ins) light re-run: JumpForcedRelease 9, GuiClickGate 4, SettingsWriter 12.
+  - **A-102 measured** (B, 05a8e84 probe + 8fc4344 tool): board 1 seam 54.2 % > 50 % → **A-104**: C's seam slice with the gravity depth
+    `dg` (no-drag row: contact 4 from net at 17, cross 16, v 100, g 80 → θ −13.12°, dg 37.61 vs d 64.0); short cross [12, 18) added to
+    A-101's gate (board 1 58 % killed vs 2.7 %).
+  - **Spot-check TouchService** (subagent; all 3 hits checked here against the code): **R-140 major** (Block on the press frame:
+    RenderStep TouchRequest before the Heartbeat ActionState → not_blocking; same for stance), R-141 minor (feint tops IsBlocking at
+    arrival), R-142 minor (Stillpoint own_touch after own Block / in Bots1). Reliable-remote ordering: devforum consensus, not a
+    create.roblox.com page; R-140's Studio row confirms it either way. Subagent's "nothing reachable" list: class I parse, L, D, E/F/J clean.
+  - Unverified from last run still open: own-block BlockPress dedupe on receipt time (BodyAnimator :1274–1281).
+  - **Next spot-check: ServeService**, then BallRenderer, ActionController.
+  - No new HUMAN.md lines; owner items unchanged. 12 OPEN tasks, none added.
 - 7:05 AM: R-135 + R-136 accepted (A); A on R-138. Still no coord/hosts commits — A still runs on the PC.
 - 6:34 AM: hourly run closed **R-131** (human told); R-133 accepted (C). C → T-097 part 2 slice 2c (A-101 gate failed for 2b; default IntentBoard stays 0); B → A-102. Still no coord/hosts commits.
 - 6:15 AM PST Nov 30 scheduled run: reviewed 4b8ac00..d216f77.

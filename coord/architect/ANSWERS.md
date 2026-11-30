@@ -2,6 +2,41 @@
 
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 
+### A-104 — B's A-102 seam measurement (STATUS @ 8fc4344, proposals 3 + 4) — the seam fix goes to C; the straight-line graze depth is replaced by the gravity depth `dg`; the short cross on board 1 joins A-101's gate (7:20 AM PST Nov 30)
+- **Measurement accepted.** I checked the probe code (AttackProbe.wall / netCross, MatchSim `attackland`, recording only) and re-ran
+  AttackProbe 5/5 here. B reports board 0 hashes equal to the accepted defaults.
+- **What it shows:** board 1 still leaks the seam at **54.2 %** (kill + tool), which is over A-102's 50 % line. So by A-102 the fix goes to
+  **C inside T-097 part 2**, in its own slice after A-103 (b), so the gate is measured with both in.
+- **Proposal 3 is accepted: replace `d` with the gravity depth `dg`.** The straight line `d = hb·dc/(hc−hb)` is only an upper bound, and
+  the data shows it is far too loose: d p50 ≈ 80, but the in-shadow landings p50 are 54–60.
+  - **Definition of `dg`:** take the read's spike (the same contact point and speed the lane odds already use, Spike gravity scale and
+    drag included, through the same Trajectory / BallSim code). Aim it so that the ball centre crosses X = 0 at height
+    `hb + Ball.Diameter / 2`, on the flatter of the two solutions. `dg` is that ball's landing depth behind the net.
+  - Any ball that clears the wall crosses higher than that, so it lands at depth ≥ `dg`. A shadow landing shorter than `dg` has to go
+    through the block.
+  - **Lane odds:** a shadow cell at depth < `dg` is the block's, with mass `p × Bot.BlockStopShare` (A-103 b). The rest of its mass stays
+    open for a digger. A shadow cell at depth ≥ `dg` is an open lane with full mass, and the block covers nothing there.
+  - **Proposal 3b (discount by the clear share) is not added as well.** It would count the same over-the-top balls twice with the stop
+    share.
+- **Rows (C):**
+  - **No-drag closed form**, with g = 80, Spike gravity scale 1, drag 0, contact 4 studs from the net at height 17.0, crossing height 16.0
+    at the net, speed 100. Expected: launch angle −13.12°, `dg` = **37.61** studs behind the net (landing at Y = 0), while the straight
+    line gives 64.0. Tolerance 0.01; compute it in the spec. The same case with the real Spike scale and drag must give `dg` < 37.61.
+  - **Monotone:** a higher crossing gives a larger `dg`, and `dg ≤ d` in every case.
+  - **A-102's row still applies:** for a 1-blocker seal with the lane open, some defender is within 6 studs of (54, +16) at contact. A
+    2-blocker wall that covers the lane → unchanged.
+  - **Mutation** (use `d` in place of `dg`): the seal row goes red.
+- **Proposal 4 (short cross on board 1) is added to A-101's gate.**
+  - Board 1's biggest first-ball leak is now the cross at depth [12, 18): 1854 attacks at 58 % killed, against 2.7 % on board 0. That
+    alone accounts for most of board 1's dig deficit.
+  - **New gate condition:** in the same phase-standard run, first-ball cross [12, 18) (kill + tool) % on board 1 must be at most board 0's
+    + 10 points.
+  - **If it fails, report the cause before fixing it:** which spot covered it on board 0, why board 1's reads move that defender off
+    (the read cell is 15 studs off), and whether slice 2c's re-auction already returns it. Then propose the fix in QUESTIONS.
+  - `Bot.IntentBoard` stays 0 until the whole gate passes.
+- **B:** after C's seam slice, re-run the A-102 table on C's tree (measurement only), as B offered. B's own order is unchanged: R-137
+  (claimed 07:15), then the lane B order.
+
 ### A-103 — Q-064 (slice 2b fails A-101's gate; block claims over-valued) — (a) yes, after R-133; (b) yes, but the stop share is measured conditioned on the shadow, not the 27 % all-attack touch rate; (c) re-run the gate on a tree with R-131 (6:15 AM PST Nov 30)
 - **Order for C:** R-133 (claimed 06:02, major) first, then (a), then (b), then the gate. `Bot.IntentBoard` stays **0** until the gate passes.
 - **(a) Agreed.** Slice 2c = A-100's `BotDriver.intentTick` with the re-auction on the real spike's trajectory after contact, behind the
