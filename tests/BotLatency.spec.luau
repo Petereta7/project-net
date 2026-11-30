@@ -3,6 +3,8 @@
 
 local BotLatency = require("../src/shared/BotLatency")
 local Config = require("../src/shared/Config")
+local TouchMath = require("../src/shared/TouchMath")
+local fs = require("@lune/fs")
 local expect = require("./expect")
 
 -- Steps 60 Hz frames from `from` to `to`, draining `q`; returns { { payload, deliveredAt } } in delivery order.
@@ -219,4 +221,207 @@ return function(test)
 		-- Equal ping: arrival order = touch order both ways.
 		expect.equal(contest(1.05, 0.06, 1.00, Config.Bot.HumanLimitValues.VirtualLatency), "bot")
 	end)
+	-- R-114: one frame's delivery pass. The server model judges touches with the real TouchService window
+	-- (TouchMath.touchWindowReason) and, like BallService, an accepted touch starts a new ball at its clientTime,
+	-- issued at the real clock when it's processed (Workspace:GetServerTimeNow moves on inside the frame).
+	type M = { who: string, kind: string, t: number?, ball: number }
+	local function server(t0: number, issuedAt: number)
+		return {
+			t0 = t0,
+			issuedAt = issuedAt,
+			landTime = 99,
+			ball = 1,
+			clock = 0,
+			rejects = {},
+			accepted = {},
+			log = {},
+		}
+	end
+	local function judge(srv, m: M): boolean
+		table.insert(srv.log, m.who .. ":" .. m.kind)
+		if m.t == nil then
+			return false
+		end
+		local reason = TouchMath.touchWindowReason(m.t :: number, srv.t0, srv.landTime, srv.issuedAt)
+		if reason then
+			table.insert(srv.rejects, m.kind .. ":" .. reason)
+			return false
+		end
+		table.insert(srv.accepted, m.who)
+		srv.t0, srv.issuedAt, srv.ball = m.t :: number, srv.clock, srv.ball + 1
+		return true
+	end
+	local function touchAt(m: M): number?
+		return m.t
+	end
+	local function newPass(srv, drained: { { M } })
+		return BotLatency.deliverPass(drained, touchAt, function(_, m)
+			return judge(srv, m)
+		end, function(m)
+			return m.ball ~= srv.ball
+		end)
+	end
+
+	-- The live case: a 0.1 s frame under load (gPrev 1.00, g 1.10) on a spike issued at 0.98. Bot 1 (earlier in the
+	-- bodies list) finds its Receive at 1.07; bot 2 (its teammate at the net) its Block at 1.03. Both are due this frame
+	-- (VirtualLatency 0), processed at real time 1.112.
+	local function liveFrame(): { { M } }
+		return {
+			{
+				{ who = "r", kind = "action", t = nil, ball = 1 },
+				{ who = "r", kind = "Receive", t = 1.07, ball = 1 },
+			},
+			{ { who = "b", kind = "Block", t = 1.03, ball = 1 } },
+		}
+	end
+
+	test(
+		"R-114: the live frame: body order gave Receive:stale; the pass gives the earlier Block, 0 rejections",
+		function()
+			local old = server(0.95, 0.98)
+			old.clock = 1.112
+			for _, msgs in liveFrame() do -- the old deliver(): body by body, every message judged
+				for _, m in msgs do
+					judge(old, m)
+				end
+			end
+			expect.equal(
+				table.concat(old.rejects, ","),
+				"Block:stale",
+				"old order: the later Receive won, the Block was stale"
+			)
+			expect.equal(table.concat(old.accepted, ","), "r")
+
+			-- And the reverse list order (the case run 46357628695 logged): the Block first, then the Receive is stale.
+			local rev = server(0.95, 0.98)
+			rev.clock = 1.112
+			local f = liveFrame()
+			for _, msgs in { f[2], f[1] } do
+				for _, m in msgs do
+					judge(rev, m)
+				end
+			end
+			expect.equal(
+				table.concat(rev.rejects, ","),
+				"Receive:stale",
+				"old order, other list order: Receive:stale"
+			)
+
+			for _, order in { { 1, 2 }, { 2, 1 } } do
+				local srv = server(0.95, 0.98)
+				srv.clock = 1.112
+				local fr = liveFrame()
+				local dropped = newPass(srv, { fr[order[1]], fr[order[2]] })
+				expect.equal(#srv.rejects, 0, "no rejection in either list order")
+				expect.equal(
+					table.concat(srv.accepted, ","),
+					"b",
+					"the earliest clientTime (the Block at 1.03) wins"
+				)
+				expect.equal(#dropped, 1)
+				expect.equal(
+					dropped[1].msg.kind,
+					"Receive",
+					"the Receive on the blocked ball is dropped, not judged"
+				)
+			end
+		end
+	)
+
+	test("R-114: each bot's own order is kept (messages before its touch first, after it last)", function()
+		local srv = server(0, 0)
+		srv.clock = 2
+		newPass(srv, {
+			{
+				{ who = "a", kind = "stance", t = nil, ball = 1 },
+				{ who = "a", kind = "Receive", t = 1.5, ball = 1 },
+				{ who = "a", kind = "air", t = nil, ball = 1 },
+			},
+			{
+				{ who = "b", kind = "stance", t = nil, ball = 1 },
+				{ who = "b", kind = "Set", t = 1.2, ball = 1 },
+			},
+		})
+		expect.equal(
+			table.concat(srv.log, " "),
+			"a:stance b:stance b:Set a:air",
+			"a's Receive dropped, its air edge kept"
+		)
+	end)
+
+	test(
+		"R-114: ties go by body index; a rejected earlier touch doesn't cost the later one the ball",
+		function()
+			local srv = server(0, 0)
+			srv.clock = 2
+			newPass(srv, {
+				{ { who = "x", kind = "Receive", t = 1.4, ball = 1 } },
+				{ { who = "y", kind = "Receive", t = 1.4, ball = 1 } },
+			})
+			expect.equal(table.concat(srv.accepted, ","), "x", "equal clientTime: the lower body index")
+
+			local srv2 = server(1.45, 1.45) -- x's touch is before this ball started: rejected for its own reason
+			srv2.clock = 2
+			local dropped = newPass(srv2, {
+				{ { who = "y", kind = "Receive", t = 1.6, ball = 1 } },
+				{ { who = "x", kind = "Receive", t = 1.4, ball = 1 } },
+			})
+			expect.equal(table.concat(srv2.rejects, ","), "Receive:stale", "x judged first and refused")
+			expect.equal(table.concat(srv2.accepted, ","), "y", "y still judged and wins")
+			expect.equal(#dropped, 0)
+		end
+	)
+
+	test(
+		"R-114: only touches aimed at the replaced ball are dropped; nothing is dropped before a touch is accepted",
+		function()
+			local srv = server(0, 0)
+			srv.clock = 2
+			srv.ball = 2 -- the bots' ball 2 is live
+			local dropped = newPass(srv, {
+				{ { who = "a", kind = "Receive", t = 1.1, ball = 2 } },
+				{ { who = "b", kind = "Receive", t = 1.2, ball = 3 } }, -- aimed at the ball a's touch makes (ids match)
+				{ { who = "c", kind = "Receive", t = 1.3, ball = 2 } },
+			})
+			expect.equal(
+				table.concat(srv.log, " "),
+				"a:Receive b:Receive",
+				"b judged (its ball is live), c dropped"
+			)
+			expect.equal(#dropped, 1)
+			expect.equal(dropped[1].body, 3)
+			local none = BotLatency.deliverPass({ {}, {} }, touchAt, function()
+				return true
+			end, function()
+				return true
+			end)
+			expect.equal(#none, 0, "empty lists")
+		end
+	)
+
+	test(
+		"R-114: BotService delivers through deliverPass and stamps each touch with its trajectory",
+		function()
+			local src = fs.readFile("src/server/Services/BotService.luau")
+			local deliver = assert(src:match("\nlocal function deliver%(g: number%)(.-)\nend\n"), "deliver()")
+			expect.truthy(deliver:find("BotLatency.deliverPass(", 1, true), "deliver() uses deliverPass")
+			expect.equal(
+				deliver:find("HandleRequest", 1, true),
+				nil,
+				"no direct judge in the pass (deliverOne does it)"
+			)
+			expect.truthy(deliver:find("msg.traj ~= live", 1, true), "drop test = aimed at a replaced ball")
+			expect.truthy(
+				src:find('{ kind = "touch", payload = requestFor(b, kind, te, traj), traj = traj }', 1, true),
+				"detectAll's touch keeps its trajectory"
+			)
+			expect.truthy(
+				src:find('{ kind = "technique", payload = payload, traj = traj }', 1, true),
+				"the Stillpoint request too"
+			)
+			local one = assert(src:match("\nlocal function deliverOne%(.-\nend\n"), "deliverOne()")
+			expect.truthy(one:find('return result == "ok"', 1, true), "an accepted touch replaced the ball")
+			expect.truthy(one:find('return result == "accepted"', 1, true), "an accepted Stillpoint too")
+		end
+	)
 end

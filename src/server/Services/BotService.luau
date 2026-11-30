@@ -151,13 +151,14 @@ local MATE_COLOR = Color3.fromRGB(95, 140, 215)
 local STAND = BotBrain.STANDING_Y
 local FRAME = 1 / 60 -- the brain's timing-noise frame
 
--- What a bot "sends" (R-044): delivered in order after the virtual latency.
+-- What a bot "sends" (R-044): delivered in order after the virtual latency. R-114: a touch / technique request keeps
+-- the trajectory the bot found it on (`traj`), so a delivery pass can tell it was aimed at a ball replaced since.
 type Msg =
-	{ kind: "touch", payload: Types.TouchRequestPayload }
+	{ kind: "touch", payload: Types.TouchRequestPayload, traj: Traj? }
 	| { kind: "action", payload: { [string]: any } }
 	| { kind: "toss", payload: { [string]: any } }
 	| { kind: "air", airborne: boolean }
-	| { kind: "technique", payload: Types.TechniqueRequestPayload }
+	| { kind: "technique", payload: Types.TechniqueRequestPayload, traj: Traj? }
 	| { kind: "pick", target: Vector3 }
 
 -- T-082: TechniqueService's handlers (it requires this module, so it registers them; see TechniqueService:Init).
@@ -1913,9 +1914,9 @@ local function detectAll(gPrev: number, g: number)
 					bump("stillpointRequests")
 					local payload: Types.TechniqueRequestPayload =
 						{ slot = 1, clientTime = te, root = rootCF(b.pos, b.facing) }
-					send(b, { kind = "technique", payload = payload }, te)
+					send(b, { kind = "technique", payload = payload, traj = traj }, te)
 				else
-					send(b, { kind = "touch", payload = requestFor(b, kind, te, traj) }, te)
+					send(b, { kind = "touch", payload = requestFor(b, kind, te, traj), traj = traj }, te)
 				end
 			end
 		end
@@ -1931,52 +1932,89 @@ local function superseded(b: Body, payload: Types.TouchRequestPayload): boolean
 	return liveKind == "Block" and liveToucher ~= nil and teamOf(liveToucher) == b.team
 end
 
--- Deliveries (R-044): each message reaches the same handler a client's does.
-local function deliver(g: number)
-	for _, b in bodies do
-		for _, msg in BotLatency.drain(b.out, g) do
-			if msg.kind == "touch" and superseded(b, msg.payload) then
-				-- R-073: the server's continuous resolve already blocked this ball for the bot's side while the request
-				-- was in flight (it reads the bot's exact body every Heartbeat): the request would only be answered
-				-- already_blocked, a rejection that isn't one.
-				bump("blockSuperseded")
-			elseif msg.kind == "touch" then
-				local p = msg.payload
-				local result = TouchService:HandleRequest(b.bot, p)
-				if result ~= "ok" then
-					bump("rejected_" .. result)
-					auditPress(b, tostring(p.kind), p.clientTime, result) -- T-094: a refused Receive / Dive
-					print(
-						string.format(
-							"[NET] Bot %s %s rejected %s (t %.3f, delivered %.3f)",
-							b.bot.Name,
-							tostring(p.kind),
-							result,
-							p.clientTime,
-							g
-						)
-					)
-				end
-			elseif msg.kind == "action" then
-				PlayerStateService:HandleActionState(b.bot, msg.payload)
-			elseif msg.kind == "toss" then
-				ServeService:HandleToss(b.bot, msg.payload)
-			elseif msg.kind == "air" then
-				PlayerStateService:OnBotAirborne(b.bot, msg.airborne)
-			elseif msg.kind == "technique" then
-				local hooks = techniqueHooks
-				local result = if hooks then hooks.request(b.bot, msg.payload) else "no_hooks"
-				bump("stillpoint_" .. result)
-				print(
-					string.format(
-						"[NET] Bot %s Stillpoint request %s (t %.3f, delivered %.3f)",
-						b.bot.Name,
-						result,
-						msg.payload.clientTime,
-						g
-					)
+-- Deliveries (R-044): each message reaches the same handler a client's does. Returns true when it replaced the live
+-- ball (an accepted touch / technique).
+local function deliverOne(b: Body, msg: Msg, g: number): boolean
+	if msg.kind == "touch" and superseded(b, msg.payload) then
+		-- R-073: the server's continuous resolve already blocked this ball for the bot's side while the request
+		-- was in flight (it reads the bot's exact body every Heartbeat): the request would only be answered
+		-- already_blocked, a rejection that isn't one.
+		bump("blockSuperseded")
+	elseif msg.kind == "touch" then
+		local p = msg.payload
+		local result = TouchService:HandleRequest(b.bot, p)
+		if result ~= "ok" then
+			bump("rejected_" .. result)
+			auditPress(b, tostring(p.kind), p.clientTime, result) -- T-094: a refused Receive / Dive
+			print(
+				string.format(
+					"[NET] Bot %s %s rejected %s (t %.3f, delivered %.3f)",
+					b.bot.Name,
+					tostring(p.kind),
+					result,
+					p.clientTime,
+					g
 				)
-			end
+			)
+		end
+		return result == "ok"
+	elseif msg.kind == "action" then
+		PlayerStateService:HandleActionState(b.bot, msg.payload)
+	elseif msg.kind == "toss" then
+		ServeService:HandleToss(b.bot, msg.payload)
+	elseif msg.kind == "air" then
+		PlayerStateService:OnBotAirborne(b.bot, msg.airborne)
+	elseif msg.kind == "technique" then
+		local hooks = techniqueHooks
+		local result = if hooks then hooks.request(b.bot, msg.payload) else "no_hooks"
+		bump("stillpoint_" .. result)
+		print(
+			string.format(
+				"[NET] Bot %s Stillpoint request %s (t %.3f, delivered %.3f)",
+				b.bot.Name,
+				result,
+				msg.payload.clientTime,
+				g
+			)
+		)
+		return result == "accepted"
+	end
+	return false
+end
+
+-- R-114: one pass per frame over every bot's due messages (BotLatency.deliverPass): a frame's touches go earliest
+-- clientTime first, and one still aimed at the ball an earlier one replaced this pass is dropped (`touchContested`),
+-- like tests/MatchSim never judges a frame's candidates after the winner. Before: body order picked the winner and
+-- the loser came back `stale` (one live Receive:stale in engine run 46357628695).
+local function deliver(g: number)
+	local drained: { { Msg } } = {}
+	for i, b in bodies do
+		drained[i] = BotLatency.drain(b.out, g)
+	end
+	local dropped = BotLatency.deliverPass(drained, function(msg: Msg): number?
+		if msg.kind == "touch" or msg.kind == "technique" then
+			return msg.payload.clientTime
+		end
+		return nil
+	end, function(i: number, msg: Msg): boolean
+		return deliverOne(bodies[i], msg, g)
+	end, function(msg: Msg): boolean
+		local live = BallService:GetLiveTrajectory()
+		return (msg.kind == "touch" or msg.kind == "technique") and msg.traj ~= nil and msg.traj ~= live
+	end)
+	for _, d in dropped do
+		local msg = d.msg
+		if msg.kind == "touch" or msg.kind == "technique" then
+			bump("touchContested")
+			print(
+				string.format(
+					"[NET] Bot %s %s contested: an earlier touch this frame took the ball (t %.3f, delivered %.3f)",
+					bodies[d.body].bot.Name,
+					if msg.kind == "touch" then tostring(msg.payload.kind) else "Stillpoint",
+					msg.payload.clientTime,
+					g
+				)
+			)
 		end
 	end
 end

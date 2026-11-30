@@ -76,6 +76,62 @@ function BotLatency.dropWhere<T>(q: Queue<T>, pred: (T) -> boolean): number
 	return dropped
 end
 
+-- R-114: one frame's delivery over every bot's drained messages (`drained[i]` = bot i's, in its queue order), in the
+-- order tests/MatchSim judges a frame's touches: each bot's messages up to its first touch go first (a bot's stance /
+-- toss / air edge still reaches the server before its own touch), then those first touches earliest clientTime first
+-- (`touchAt(msg)`, nil = not a touch; ties by bot index), then each bot's remaining messages in its own order. Once a
+-- touch in this pass replaced the live ball (`deliver` returned true), a later touch still aimed at the ball it
+-- replaced (`aimedAtReplaced(msg)`) is never delivered: the sim never judges the rest of a frame's candidates after
+-- the winner, and on the server they could only be answered `stale` for a ball no bot can see any more. Earlier, the
+-- bots' order in the list decided who got the ball, and the loser was rejected `stale` (R-114, live only: long frames
+-- under load put two bots' touches on one ball in the same frame). Returns the dropped touches.
+function BotLatency.deliverPass<T>(
+	drained: { { T } },
+	touchAt: (T) -> number?,
+	deliver: (body: number, msg: T) -> boolean,
+	aimedAtReplaced: (T) -> boolean
+): { { body: number, msg: T } }
+	local dropped: { { body: number, msg: T } } = {}
+	local replaced = false
+	local function one(i: number, msg: T)
+		if replaced and touchAt(msg) ~= nil and aimedAtReplaced(msg) then
+			table.insert(dropped, { body = i, msg = msg })
+		elseif deliver(i, msg) then
+			replaced = true
+		end
+	end
+	local firsts: { { body: number, at: number, k: number } } = {}
+	local rest: { number } = {}
+	for i, msgs in drained do
+		local k = #msgs + 1
+		for j, msg in msgs do
+			local at = touchAt(msg)
+			if at ~= nil then
+				k = j
+				table.insert(firsts, { body = i, at = at, k = j })
+				break
+			end
+			one(i, msg)
+		end
+		rest[i] = k
+	end
+	table.sort(firsts, function(x, y)
+		if x.at ~= y.at then
+			return x.at < y.at
+		end
+		return x.body < y.body
+	end)
+	for _, f in firsts do
+		one(f.body, drained[f.body][f.k])
+	end
+	for i, msgs in drained do
+		for j = rest[i] + 1, #msgs do
+			one(i, msgs[j])
+		end
+	end
+	return dropped
+end
+
 -- Drop everything in flight (bot removed / mode change).
 function BotLatency.clear<T>(q: Queue<T>)
 	table.clear(q.items)
