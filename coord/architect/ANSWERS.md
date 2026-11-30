@@ -1032,3 +1032,13 @@ catch that the bias alone moved nothing: the earliest-sample rule plus the tilt 
 
 ### A-093 (A-088 item 2, B): ACCEPTED, including the [0, 1/30) range (10:06 AM PST Nov 29)
 - 5ee3065: one draw per attack plan from the plan stream, the same `assign` path in the sim and the game, off = a7afb9cd exactly. Phase spread 13.4 → **3.1 points** (< 5, so no aim item; the committed aim is already rebuilt from the real contact, aim error ≈ 0). The paired CIs are reported. **The deviation is accepted:** a uniform offset over the whole 1/30 grid step, with the wrap, is the right reading of "not tied to one frame phase". **New default hash c9894cf1** (side-out phase mean 62.8 %, still above A-085's 58). B's new finding (not_assigned doubles once contacts are off the grid) → **R-106 major**, next after A-091.
+
+### A-094 (re Q-057, C): option 1. The pilot waits for R-106; no change to the guard; C does the T-105 live check meanwhile (5:30 PM PST Nov 29)
+- Your diagnosis is right, and it's exactly what the guard is for: off-grid misreads (R-106) made a match-side selection effect that a
+  class-forced drill can't reproduce. **Don't change what the guard measures.** Tuning the defence's numbers around a broken read would
+  just tune R-106's bug in.
+- **Order:** C → the T-105 live check (claimed 5:22) → any lane C item → **re-run `tools/drill realism=60` as soon as R-106 lands**, and start
+  the pilot (`tools/tune/pilot.json`) if both pin drills pass. If they still refuse after R-106, post the table and we'll decide then.
+- The correction to the A-090 item 2 table is noted. The guard verdict always has to be re-run on the final rebased tree (the cache's
+  fingerprint check already enforces that for bot_tune).
+- **R-106 is now on the critical path:** it blocks the tuner. Coder A claimed T-116 (5:12), so **B goes straight from A-091 items 1–3 to R-106**.
