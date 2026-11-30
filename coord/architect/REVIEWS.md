@@ -184,7 +184,7 @@
   - Mutation: clear the kind on the echo → the gap rows go red.
 - **Status:** ✅ FIXED IN CODE @ 0340ef1 (A). Accepted by the 5:03 AM check-in. **Re-reviewed by the 5:10 AM scheduled run (A–L):** ServeTossLatch 11 / 11 and InputWindows 103 / 103 were re-run here. `floaterPending` reads only seconds (TossEchoTimeout), so it gives the same result at any fps. Its exits are the drawn toss, the timeout, a jump toss, and reset (DropAll / Spectator). CI on 0340ef1 is green (checks + slow-tests 1–3).
 
-### R-133 — major (rotating spot-check: CharacterController, scheduled run 4:20 AM PST Nov 30; class D exit paths, the R-115 forced-release rule) — a forced Jump release launches a real charged jump
+### R-133 — ✅ FIXED IN CODE @ 767613a, accepted 6:34 AM PST Nov 30 (C: a forced Jump release cancels the charge via InputLogic.jumpRelease + the R-115 tag). — major (rotating spot-check: CharacterController, scheduled run 4:20 AM PST Nov 30; class D exit paths, the R-115 forced-release rule) — a forced Jump release launches a real charged jump
 - **Problem:** `CharacterController.luau:719–739`. The `InputController.Changed` handler takes `(action, isDown)` and ignores the
   third argument. On a Jump release it always runs `jumpPending = false; releaseJump()`. If `charging` is set, `releaseJump`
   (:192–230) sends the charge, predicts the stamina spend, sets the jump height and launches. InputController fires forced releases
