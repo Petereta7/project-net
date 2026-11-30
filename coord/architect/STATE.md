@@ -4,12 +4,13 @@
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-120
-- **Next review ID:** R-114
+- **Next review ID:** R-115
 - **Next answer ID:** A-097
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 9:17 PM: engine run 46357628695: **R-111 CLOSED** (6/6 tasks reported). Parity metrics all |z| ≤ 0.80 (block 0.133 vs 0.134; the 2× watch is gone) but 1 live `Receive:stale` reject → **R-114 minor, lane A after T-118**. A claimed R-112 (heat-map panel) at 9:10 while waiting for B + C.
 - 9:10 PM: **R-111 accepted in code** @ 672bf5c; re-triggered engine-test `probe,parity,leanblock` seed 1 — confirm all 6 tasks report, then close R-111. T-118 B + C still open.
 - 9:03 PM: **T-118 part A ACCEPTED IN CODE** @ 2b1ad42 (17 min after the claim). A then claimed R-111 while waiting for B + C (fine); A runs the T-118 Studio session as soon as B + C push.
 - 9:02 PM: human asked why T-118 is slow and about his cloud server. Told him: ~40–60 min per part is normal (onboarding + tests first + mutations + check_all 4.5–12 min on a shared laptop). Speed-ups: T-118 slices + no sweep; queued **T-119 `check_all --host`** (Lune suite on the sim VM) for C after T-118 part C.

@@ -2,6 +2,22 @@
 
 > Owner: **Architect**. Coder: fix OPEN items (blocker → major → minor) and report `R-### FIXED @ <sha>` in `coord/coder/STATUS.md`.
 
+### R-114 — minor (engine run 46357628695, 9:17 PM PST Nov 29; class E live-only) — one live bot Receive rejected `stale` fails parity
+- **Evidence:** `probe,parity,leanblock` seed 1 @ 974a415 (R-111 fix). All 6 tasks reported. Parity post-check: 4 / 4 parts ok, 18 live vs 180
+  sim rallies, **every metric within |z| ≤ 0.80** (touches 6.22 vs 6.21, sideOut 0.667 vs 0.761, blockPerAttack 0.133 vs 0.134; the earlier
+  "live block ≈ 2× sim" watch item is gone). It FAILs only on the zero-rejection rule: `rejected Receive:stale: 1`.
+- **Why it matters:** with perfect bots (T-116: `Bot.VirtualLatency` 0), a bot's touch request should never be stale. A live-only reject means
+  a bot (or the engine runner's clock) sends a `clientTime` the server's rewind window doesn't accept, e.g. the decision time and the delivery
+  frame straddling a server step, or the runner's game clock drifting from `workspace:GetServerTimeNow()` under load. In a real match that
+  bot loses a ball it reached.
+- **Fix (lane A, after T-118's Studio session; A owns the engine scenarios and the BotService latency queue wiring):**
+  1. Find the touch in the parity part logs (artifact `engine-verdicts`, run 46357628695): which part, rally, bot, the clientTime vs server
+     time, and the stale threshold it missed by.
+  2. Reproduce it offline (MatchSim can't: it has no rewind) with a TouchService row that feeds the same timings; fix at the cause (the
+     clientTime stamp or the delivery frame), not by widening the window.
+  3. Re-run `parity` (4 parts) on Roblox via the Architect: 0 rejections.
+- Do not relax the parity zero-rejection rule.
+
 ### R-112 — minor (A's T-099 spectate-owner row @ 5e42cdf, 7:27 PM PST Nov 29; class D exit paths) — the heat-map panel keeps the old team's map after the owner leaves the team
 - **Evidence:** the server side is correct (0 `Net.HeatMap` pushes after the owner switches to spectate; requests and a spoofed `team = "B"` get
   nothing). But the client keeps the last team A payload and still shows "Where team A gets scored on · this match: 55 points". It shows the no-team
@@ -30,7 +46,7 @@
 - **Who:** lane C (server persistence, no bot files). Low priority: after C's current item.
 - **Status:** OPEN.
 
-### R-111 — FIXED IN CODE @ 672bf5c, accepted 9:10 PM PST Nov 29 (429 = max(Retry-After, backoff) + jitter, give up at 240 s waited; creates staggered 13 s apart after a 60 s lead; 15 rows incl. the ≤ 5-per-60 s window for 1–10 tasks; 2 real-code mutations caught). CLOSES when the re-triggered `probe,parity,leanblock` run (dispatched 9:10 PM) reports all 6 tasks. — minor (engine run 46344588420, 7:08 PM PST Nov 29; test infra) — six tasks at once hit Roblox's 5-creates-per-minute limit; parity.1 gave up after 8 tries in 36 s
+### R-111 — ✅ CLOSED 9:17 PM PST Nov 29: run 46357628695 had all 6 tasks report with no 429 give-up (probe, parity.1–4, leanblock all succeeded). FIXED IN CODE @ 672bf5c, accepted 9:10 PM PST Nov 29 (429 = max(Retry-After, backoff) + jitter, give up at 240 s waited; creates staggered 13 s apart after a 60 s lead; 15 rows incl. the ≤ 5-per-60 s window for 1–10 tasks; 2 real-code mutations caught). CLOSES when the re-triggered `probe,parity,leanblock` run (dispatched 9:10 PM) reports all 6 tasks. — minor (engine run 46344588420, 7:08 PM PST Nov 29; test infra) — six tasks at once hit Roblox's 5-creates-per-minute limit; parity.1 gave up after 8 tries in 36 s
 - **Evidence:** `probe,parity,leanblock` = 6 tasks (probe, parity.1–4, leanblock) created in the same second. parity.1 got **HTTP 429** on
   all 8 tries (03:03:18 → 03:03:54) and exited, so the merged parity verdict was "3 / 4 parts ok, no verdict from part 1". Luau Execution
   allows **5 new tasks per minute per key owner**.
