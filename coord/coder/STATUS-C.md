@@ -502,3 +502,62 @@
   count). Board 0 hashes unchanged (the suite's default-hash rows pass; TeamIntent only runs with `Bot.IntentBoard` 1).
 - **Studio:** none (bot planner, offline; behind a default-off flag).
 - **Next (this claim):** A-104 seam `dg`, then the A-101 + A-104 gate (with A-113's 2+ blocker kill-cell table).
+
+### T-123 part 2 — DONE (Coder C)
+- Affected tests before a commit; CI keeps the full suite. The T-097 part 2 claim stays with C (back to it after part 3).
+  Out of scope per the 2:45 PM order: none skipped.
+- **Built:**
+  - `tests/TestImpact.luau` (pure) + `tests/TestImpact.spec.luau` (11 rows). The require graph of every .luau under src/ tests/ tools/
+    (424 modules, 1821 edges on today's tree), from a light Luau lexer (comments, strings, long strings and interpolation holes skipped,
+    so a fixture's `require` inside a string is no edge). Edges: string requires (`./`, `../`, `(require :: any)(...)`, `@lune/` =
+    external); Rojo paths (`script`, `script.Parent`, `game:GetService`, service names, `local` aliases, `.Name` / `:WaitForChild` /
+    `:FindFirstChild`, init folders; the mounts read from default.project.json); **path literals** (a spec that lints
+    `"src/server/Services/BotService.luau"` as text, reads `"src/client"` as a folder, or builds `` `tests/engine/{mod}.luau` `` is
+    reached when that file / folder changes; a literal naming a tests/ or tools/ .luau, e.g. `"tools/thing"` for `lune run`, counts
+    as a require). Every require on today's tree resolves except 6 known run-time loaders, listed with their reason in
+    `DYNAMIC_OK` (init.client / init.server, InputController's PlayerModule, tests/engine Boot / Runner, tests/run).
+  - Selection = changed specs + specs whose closure reaches a changed file (deleted files included) + specs whose closure holds an
+    unlisted dynamic require + **smoke** (CommitGuard.spec, Config.spec, MatchSim's "same seed -> same match (reproducible)" row;
+    ~1.3 s). **Full run instead**, with the reason printed, when: a changed guarded file is outside src/ tests/ tools/ (tool configs,
+    `*.project.json`, `.github/**`); a changed file has a require the graph can't place; a FULL_FILES file changed (tests/run,
+    ShardPlan, ShardTimes, TestAll, TestImpact, CommitGuard, CheckHost, tools/test_all, check_all, GuardDeps, hook_commit_guard);
+    \> 60 % of the specs reached; git can't give a merge-base. coord / docs / *.md changes add nothing on their own (only a spec that
+    reads them, e.g. CoordFiles).
+  - `tests/run --select <file>` (`X.spec.luau` or `X.spec.luau > test name` per line; unlisted tests aren't counted; an unknown file
+    or test fails the run; the "every test slow" tier rule still looks at the whole file). `tools/test_all --select <file>`: the same 4
+    processes + count, coverage rule over the selection; a process may run 0 selected tests, the run may not (`TestAll.judge`'s
+    `selected`).
+  - `tools/check_all`: affected by default, `--full` = today's run. Prints `[check_all] affected: <k> of <n> specs (<reason>)` or
+    `[check_all] full: ...`; the pass file gets `# mode:` and `# specs:` lines (the guard reads only line 1, so either pass is
+    accepted for the same fingerprint: CommitGuard row). `--host` sends the selection to the VM in a quoted heredoc
+    (`CheckHost.remoteScript(..., select)`; a line that would end the heredoc or holds a newline is refused).
+  - `tools/ImpactIO.luau` (git: `diff --name-only <merge-base HEAD origin/main>` + untracked; the graph of the working tree) and
+    `tools/test_impact [paths...]` (prints the selection and why each spec is in it).
+  - **CI:** ci.yml still runs the whole suite (fast tier + 3 slow shards, unchanged commands, now `tee`d); a failing test step adds a
+    "Failing tests" block with the spec / test names to the job summary (`tools/ci_failures`, on `CheckHost.failingTests`). Row:
+    ci.yml keeps `--fast` + `--slow --shard k/3` for shards 1..3 and never `--select` / a spec filter.
+  - **CLAUDE.md** check block → `lune run tools/check_all` (affected by default, `--full` before a release / when asked) + "CI runs
+    the full suite on every push; a red main is your blocker" (human-approved 2:40 PM). Same text in tools/coder-prompt.md step 4.
+    PROTOCOL's red-CI rule is the Architect's to add.
+- **Rows:** fixture A → B → C (change C → A, B, C specs; D → D's spec + smoke); Rojo paths + script.Parent + init folders + aliases;
+  a changed tests/ helper selects its dependents, a deleted module its requirers; path literals (lint file, folder, interpolated
+  folder, run tool; a fixture path naming nothing is no edge); dynamic requires (always run / full when changed / DYNAMIC_OK); each
+  full fallback (6 configs, all 11 FULL_FILES, 3 of 4 > 60 %); the real repo (no unlisted unresolved require, every DYNAMIC_OK entry
+  really is dynamic, BotBrain reaches MatchSim, Config → full, the smoke entries load through `tests/run --select --count`);
+  `tests/run --select` (one test / unknown test / unknown file); CI keeps the full suite; TestAll `--select` plan + judge; CheckHost
+  `--full` + heredoc; CommitGuard affected / full pass.
+  - **Mutation check (in a row, real Lune processes):** a fixture spec → B → C; flipping C's sign → the selection is exactly that spec,
+    it fails, the unselected spec still passes. **And on the module:** dropping the transitive step in `TestImpact.closure` turns 7
+    of the 9 rows of that time red.
+- **Measured** (this PC, `test_all` step 4 wall; steps 1-3 + 5 add ~7 s; the selection takes ~2 s):
+
+  | change | selected | step 4 before (full) | step 4 after |
+  |---|---|---|---|
+  | (a) one tools file (`tools/sim_sweep.luau`) | 6 of 180 specs + 1 smoke test, 79 tests | 350 s | **4.5 s** |
+  | (b) `src/shared/BotBrain.luau` | 61 of 180 specs, 637 tests (52 of the 55 slow ones: MatchSim etc., as expected) | 350 s | **216 s** |
+  | (c) `src/shared/Config.luau` | full (164 of 180 reached > 60 %) | 350 s | 350 s (full) |
+- **Checks:** `lune run tools/check_all` picked **full** itself (`.github/workflows/ci.yml is outside src/ tests/ tools/`):
+  stylua ok, selene 0 errors / 0 warnings, analyze ok (only the known GetRankInGroupAsync warning), test_all **PASS 2000 passed = the
+  plain count** (350 s), rojo ok; **PASS all 5 checks (357 s; full suite)**, fingerprint cb52875efbe9.
+- **Studio:** none (tooling only).
+- **Next (C):** T-123 part 3 (early-stop sweeps), then back to T-097 part 2 (A-104 seam `dg`, then the gate).

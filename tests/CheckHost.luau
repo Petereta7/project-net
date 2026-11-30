@@ -19,13 +19,15 @@ CheckHost.LOCK_WAIT_S = 60
 CheckHost.BUSY_EXIT = 75 -- the remote script's "lock busy > LOCK_WAIT_S" exit code
 CheckHost.MARK = "CHECKHOST" -- prefix of the remote script's result lines
 
-export type Options = { host: boolean, vm: string? }
+export type Options = { host: boolean, vm: string?, full: boolean }
 
--- `check_all` takes no arguments, or `--host` / `--host=<vm>`.
+-- `check_all` takes `--full` (T-123 part 2: the whole suite, not the affected specs) and / or `--host` / `--host=<vm>`.
 function CheckHost.parseArgs(args: { string }): (Options?, string?)
-	local o: Options = { host = false }
+	local o: Options = { host = false, full = false }
 	for _, a in args do
-		if a == "--host" then
+		if a == "--full" then
+			o.full = true
+		elseif a == "--host" then
 			o.host = true
 		elseif string.sub(a, 1, 7) == "--host=" then
 			o.host = true
@@ -80,8 +82,30 @@ end
 -- The remote step 4 as a bash script, run as `sim` (like SimSweep.remoteScript). `tar` sits in /tmp (uploaded by
 -- the ssh user). Prints `CHECKHOST fingerprint <fp>`, test_all's own output, `CHECKHOST fingerprint-after <fp>` and
 -- `CHECKHOST exit <code>`; `CHECKHOST busy` + exit BUSY_EXIT when the lock stays taken for LOCK_WAIT_S.
-function CheckHost.remoteScript(base: string, runId: string, tar: string): string
+-- `select` (T-123 part 2): the `tests/run --select` lines of an affected run, written into the worktree through a
+-- quoted heredoc (no expansion) and passed to test_all; nil = the whole suite.
+CheckHost.SELECT_EOF = "CHECKHOST_SELECT_EOF"
+function CheckHost.remoteScript(base: string, runId: string, tar: string, select: { string }?): string
 	assert(string.match(base, "^%x+$"), "CheckHost.remoteScript: base must be a hex sha")
+	local selectLines: { string } = {}
+	if select then
+		table.insert(selectLines, "mkdir -p .cache || exit 3")
+		table.insert(selectLines, `cat > .cache/select.txt <<'{CheckHost.SELECT_EOF}'`)
+		for _, line in select do
+			assert(
+				not string.find(line, "[\r\n]") and line ~= CheckHost.SELECT_EOF,
+				`CheckHost.remoteScript: a selection line can't be sent: {line}`
+			)
+			table.insert(selectLines, line)
+		end
+		table.insert(selectLines, CheckHost.SELECT_EOF)
+	end
+	local testAll = if select
+		then "lune run tools/test_all --select .cache/select.txt"
+		else "lune run tools/test_all"
+	if #selectLines > 0 then
+		testAll = table.concat(selectLines, "\n") .. "\n" .. testAll
+	end
 	local dir = SimVm.LEASE_DIR
 	local main = SimVm.REMOTE_DIR
 	local m = CheckHost.MARK
@@ -122,7 +146,7 @@ function CheckHost.remoteScript(base: string, runId: string, tar: string): strin
 		"git add -A >/dev/null 2>&1 || exit 8",
 		"rokit install --no-trust-check >/dev/null || exit 6",
 		`echo "{m} fingerprint $(lune run tools/guard_fingerprint)"`,
-		"lune run tools/test_all",
+		testAll,
 		"code=$?",
 		`echo "{m} fingerprint-after $(lune run tools/guard_fingerprint)"`,
 		`echo "{m} exit $code"`,

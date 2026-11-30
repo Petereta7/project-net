@@ -135,4 +135,44 @@ return function(test)
 		expect.equal(ok, false)
 		expect.truthy(hasReason(why, "failed to load"))
 	end)
+
+	test(
+		"T-123 part 2: --select goes to every process; a process may run 0 selected tests, the run may not",
+		function()
+			for _, p in TestAll.plan(nil, ".cache/checks/select.txt") do
+				local n = #p.args
+				expect.equal(`{p.args[n - 1]} {p.args[n]}`, "--select .cache/checks/select.txt", p.name)
+			end
+			expect.equal(
+				table.concat(TestAll.countArgs(".cache/checks/select.txt"), " "),
+				"run tests/run --count --select .cache/checks/select.txt"
+			)
+			-- 17 selected, all fast: the slow shards run nothing
+			local results: { TestAll.Result } = {
+				{ name = "fast", code = 0, summary = sum(17, 0, 0), secs = 3 },
+				{ name = "slow 1/3", code = 0, summary = sum(0, 0, 17), secs = 1 },
+				{ name = "slow 2/3", code = 0, summary = sum(0, 0, 17), secs = 1 },
+				{ name = "slow 3/3", code = 0, summary = sum(0, 0, 17), secs = 1 },
+			}
+			local count: TestAll.Count = { files = 2, registered = 17, failedToLoad = 0 }
+			local ok, why = TestAll.judge(results, count, 0, true)
+			expect.equal(ok, true, table.concat(why, "; "))
+			-- without the selection flag the same run is refused (the old rule stands for the full suite)
+			local okFull, whyFull = TestAll.judge(results, count, 0)
+			expect.equal(okFull, false)
+			expect.truthy(hasReason(whyFull, "ran 0 tests"))
+			-- coverage still holds over the selection, and an empty selection is refused
+			results[1] = { name = "fast", code = 0, summary = sum(16, 0, 1), secs = 3 }
+			local okShort, whyShort = TestAll.judge(results, count, 0, true)
+			expect.equal(okShort, false)
+			expect.truthy(hasReason(whyShort, "coverage"))
+			local empty: { TestAll.Result } = {
+				{ name = "fast", code = 0, summary = sum(0, 0, 0), secs = 1 },
+			}
+			local okEmpty, whyEmpty =
+				TestAll.judge(empty, { files = 0, registered = 0, failedToLoad = 0 }, 0, true)
+			expect.equal(okEmpty, false)
+			expect.truthy(hasReason(whyEmpty, "0 tests selected"))
+		end
+	)
 end

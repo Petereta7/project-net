@@ -26,8 +26,11 @@ Steps, in short:
    another Coder claimed it first (re-read the three CLAIMS files), pick again. Claims are for tasks and reviews alike.
    All Coders push to `main`; if your rebase conflicts (Config.luau, TuneList.luau…), keep both sides' additions, re-run
    the full checks, then push. Never force-push. Each Coder writes only its own STATUS-X.md / CLAIMS-X.md.
-4. Implement it. Run `lune run tools/check_all` (stylua, selene, luau-lsp analyze, the tests, rojo build; only the known
-   GetRankInGroupAsync DeprecatedApi warning is allowed, R-022) and quote its result lines in the STATUS "Checks" line.
+4. Implement it. Run `lune run tools/check_all` (stylua, selene, luau-lsp analyze, rojo build, and the tests the change
+   can reach + a smoke set; `--full` runs the whole suite, before a release or when asked; only the known
+   GetRankInGroupAsync DeprecatedApi warning is allowed, R-022) and quote its result lines, including the
+   `[check_all] affected: ...` line, in the STATUS "Checks" line. CI runs the full suite on every push: a red main
+   caused by your commit is your blocker, before anything else.
    If the task has a Playtest section and Roblox Studio MCP tools are available, run the playtest; otherwise mark it
    skipped with the reason.
 5. **One commit for the work and its report:** append your entry to the `## Entries` section of coord/coder/STATUS-X.md

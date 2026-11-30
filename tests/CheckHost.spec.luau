@@ -271,4 +271,40 @@ return function(test)
 			expect.truthy(c ~= "instances start" and c ~= "instances stop")
 		end
 	end)
+
+	test(
+		"T-123 part 2: --full parses; an affected run sends its selection by quoted heredoc to test_all --select",
+		function()
+			local f = CheckHost.parseArgs({ "--full" })
+			assert(f)
+			expect.equal(f.full, true)
+			expect.equal(f.host, false)
+			local fh = CheckHost.parseArgs({ "--host", "--full" })
+			assert(fh)
+			expect.equal(fh.full and fh.host, true)
+			expect.equal((CheckHost.parseArgs({}) :: CheckHost.Options).full, false)
+			local id = "check-abc123def-1700000000000-4242"
+			local lines =
+				{ "CheckHost.spec.luau", "MatchSim.spec.luau > same seed -> same match (reproducible)" }
+			local s = CheckHost.remoteScript("abc123def", id, `sweep-{id}.tgz`, lines)
+			local heredocAt = at(
+				s,
+				`cat > .cache/select.txt <<'{CheckHost.SELECT_EOF}'\n{table.concat(lines, "\n")}\n{CheckHost.SELECT_EOF}\n`
+			)
+			local fpAt = at(s, 'echo "CHECKHOST fingerprint $(lune run tools/guard_fingerprint)"')
+			local testAt = at(s, "\nlune run tools/test_all --select .cache/select.txt\n")
+			local afterAt = at(s, 'echo "CHECKHOST fingerprint-after')
+			expect.truthy(fpAt < heredocAt and heredocAt < testAt and testAt < afterAt)
+			-- no selection = the whole suite, as before
+			local full = CheckHost.remoteScript("abc123def", id, `sweep-{id}.tgz`)
+			expect.truthy(not has(full, "--select") and not has(full, CheckHost.SELECT_EOF))
+			-- a line that would end the heredoc early, or carry a newline, is refused
+			expect.throws(function()
+				CheckHost.remoteScript("abc123def", id, "t.tgz", { CheckHost.SELECT_EOF })
+			end)
+			expect.throws(function()
+				CheckHost.remoteScript("abc123def", id, "t.tgz", { "A.spec.luau\nrm -rf ~" })
+			end)
+		end
+	)
 end

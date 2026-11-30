@@ -7,6 +7,10 @@
 -- registered tests without running them (the plain `lune run tests/run` count). The run passes only if every process
 -- exits 0, every test process runs at least one test, every test process sees the same suite, and the four "passed"
 -- counts add up to the plain count (so no test is skipped or run twice by the tier / shard split).
+--
+-- T-123 part 2: with a selection file (tools/check_all's affected mode) every process gets `--select <file>`, so the
+-- count is the selected tests' count and the same coverage rule holds over them. A tier / shard may then hold none of
+-- the selected tests, so "ran 0 tests" is allowed per process (judge's `selected`), but not for the run as a whole.
 
 local TestAll = {}
 
@@ -18,7 +22,8 @@ export type Result = { name: string, code: number, summary: Summary?, secs: numb
 TestAll.SLOW_SHARDS = 3
 
 -- The test processes (the count process is separate: see countArgs).
-function TestAll.plan(shards: number?): { Proc }
+-- `select`: a `tests/run --select` file (nil = the whole suite).
+function TestAll.plan(shards: number?, select: string?): { Proc }
 	local n = shards or TestAll.SLOW_SHARDS
 	local procs: { Proc } = { { name = "fast", args = { "run", "tests/run", "--fast" } } }
 	for k = 1, n do
@@ -27,10 +32,19 @@ function TestAll.plan(shards: number?): { Proc }
 			{ name = `slow {k}/{n}`, args = { "run", "tests/run", "--slow", "--shard", `{k}/{n}` } }
 		)
 	end
+	if select then
+		for _, p in procs do
+			table.insert(p.args, "--select")
+			table.insert(p.args, select)
+		end
+	end
 	return procs
 end
 
-function TestAll.countArgs(): { string }
+function TestAll.countArgs(select: string?): { string }
+	if select then
+		return { "run", "tests/run", "--count", "--select", select }
+	end
 	return { "run", "tests/run", "--count" }
 end
 
@@ -68,7 +82,13 @@ end
 
 -- The verdict. `count` is the parsed count process (nil = it crashed), `countCode` its exit code.
 -- Returns ok and the reasons it isn't (empty when ok).
-function TestAll.judge(results: { Result }, count: Count?, countCode: number): (boolean, { string })
+-- `selected`: the run used a selection file (a process may then run 0 tests; the run as a whole may not).
+function TestAll.judge(
+	results: { Result },
+	count: Count?,
+	countCode: number,
+	selected: boolean?
+): (boolean, { string })
 	local why: { string } = {}
 	if count == nil then
 		table.insert(why, `count: no "[tests] ... registered" line (exit {countCode})`)
@@ -86,7 +106,7 @@ function TestAll.judge(results: { Result }, count: Count?, countCode: number): (
 		if r.code ~= 0 or s.failed > 0 then
 			table.insert(why, `{r.name}: {s.failed} failed (exit {r.code})`)
 		end
-		if s.passed + s.failed == 0 then
+		if s.passed + s.failed == 0 and not selected then
 			table.insert(why, `{r.name}: ran 0 tests`)
 		end
 		if count ~= nil and s.passed + s.failed + s.notRun ~= count.registered then
@@ -95,6 +115,9 @@ function TestAll.judge(results: { Result }, count: Count?, countCode: number): (
 				`{r.name}: sees {s.passed + s.failed + s.notRun} tests, the plain count is {count.registered}`
 			)
 		end
+	end
+	if selected and count ~= nil and count.registered == 0 then
+		table.insert(why, "selection: 0 tests selected")
 	end
 	if count ~= nil and sumPassed ~= count.registered then
 		table.insert(

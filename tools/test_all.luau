@@ -5,7 +5,9 @@
 -- plain `lune run tests/run` count (the --count process). Same tests as a plain run, in parallel; it satisfies
 -- CLAUDE.md's pre-commit `lune run tests/run` (A-066). `--fast` alone is for the edit loop, never the pre-commit check.
 --
--- Usage: lune run tools/test_all
+-- Usage: lune run tools/test_all [--select <file>]
+--   --select  T-123 part 2: only the tests a `tests/run --select` file lists (tools/check_all's affected mode); the
+--             same parallel processes and the same coverage rule, over the selected tests.
 -- Each process's full output goes to .cache/test_all/<name>.log; a failing process's failure list is printed here.
 local fs = require("@lune/fs")
 local process = require("@lune/process")
@@ -13,8 +15,11 @@ local task = require("@lune/task")
 local DateTime = require("@lune/datetime")
 local TestAll = require("../tests/TestAll")
 
-if #process.args > 0 then
-	print("usage: lune run tools/test_all   (no arguments: it always runs the whole suite)")
+local select: string? = nil
+if #process.args == 2 and process.args[1] == "--select" and process.args[2] ~= "" then
+	select = process.args[2]
+elseif #process.args > 0 then
+	print("usage: lune run tools/test_all [--select <file>]   (no arguments: the whole suite)")
 	process.exit(2)
 end
 
@@ -55,15 +60,19 @@ local function spawnProc(
 	end)
 end
 
-local procs = TestAll.plan()
-print(`test_all: {#procs} test processes + 1 count process, logs in {LOG_DIR}/`)
+local procs = TestAll.plan(nil, select)
+print(
+	`test_all: {#procs} test processes + 1 count process, logs in {LOG_DIR}/{if select
+		then ` (selection {select})`
+		else ""}`
+)
 for i, p in procs do
 	spawnProc(p.name, p.args, function(code, out, secs)
 		results[i] = { name = p.name, code = code, summary = TestAll.parseSummary(out), secs = secs }
 		outputs[p.name] = out
 	end)
 end
-spawnProc("count", TestAll.countArgs(), function(code, out)
+spawnProc("count", TestAll.countArgs(select), function(code, out)
 	count = TestAll.parseCount(out)
 	countCode = code
 	outputs.count = out
@@ -97,13 +106,13 @@ if slow then
 	print(string.format("test_all: slowest process %s %.1f s, wall %.1f s", slow.name, slow.secs, wall))
 end
 
-local ok, why = TestAll.judge(results, count, countCode)
+local ok, why = TestAll.judge(results, count, countCode, select ~= nil)
 if ok then
 	local passed = 0
 	for _, r in results do
 		passed += (r.summary :: TestAll.Summary).passed
 	end
-	print(`test_all: PASS  {passed} passed = the plain count`)
+	print(`test_all: PASS  {passed} passed = the {if select then "selected" else "plain"} count`)
 	process.exit(0)
 end
 print("test_all: FAIL")

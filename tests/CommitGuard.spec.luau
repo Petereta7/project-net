@@ -456,4 +456,25 @@ return function(test)
 		expect.equal(CommitGuard.parsePass(nil), nil)
 		expect.equal(CommitGuard.parsePass(""), nil)
 	end)
+
+	test(
+		"T-123 part 2: an affected-mode pass and a --full pass for the same tree both allow the commit",
+		function()
+			local fp = "0123456789abcdef"
+			local affected = `{fp}\n# all checks passed 2026-11-30 on HEAD abc1234 (60 s; step 4 local)\n`
+				.. "# mode: affected 5 of 179 specs\n"
+				.. "# specs: CheckHost.spec.luau | MatchSim.spec.luau > same seed -> same match (reproducible)\n"
+			local full =
+				`{fp}\n# all checks passed 2026-11-30 on HEAD abc1234 (320 s; step 4 local)\n# mode: full suite\n`
+			for _, text in { affected, full } do
+				local pass = CommitGuard.parsePass(text)
+				expect.equal(pass, fp)
+				expect.equal(decide("git commit -m 'T-123: x'", { "tools/x.luau" }, fp, pass).allow, true)
+				expect.equal(
+					decide("git commit -m 'T-123: x'", { "tools/x.luau" }, "fedcba9876543210", pass).allow,
+					false
+				)
+			end
+		end
+	)
 end

@@ -25,12 +25,13 @@ Another Claude, the **Architect**, designs and reviews. You coordinate only thro
 
 ## Checks before every commit
 ```
-stylua --check src tests
-selene src
-lune run tests/run
-rojo build default.project.json -o build.rbxl
+lune run tools/check_all
 ```
-All must pass. Fix, don't skip. If a check is broken by tooling (not your code), report it in STATUS.md.
+It runs stylua, selene, luau-lsp analyze and rojo build over everything, plus the tests the change can reach and a smoke
+set (`[check_all] affected: <k> of <n> specs (<reason>)`). Use `lune run tools/check_all --full` (the whole suite)
+before a release or when asked. All must pass. Fix, don't skip. **CI runs the full suite on every push; a red main is
+your blocker** if your commit turned it red: fix it before anything else. If a check is broken by tooling (not your
+code), report it in your STATUS file.
 
 ## One iteration = one unit of work
 Do one task (or one batch of related review fixes), commit, report in `coord/coder/STATUS.md`, push, and end your

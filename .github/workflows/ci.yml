@@ -20,6 +20,9 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  # T-123 part 2: the FULL suite runs here on every push (the local pre-commit check_all runs only the affected specs).
+  # A red main is a blocker for the coder whose commit turned it red. A failing test step writes the failing spec
+  # names to the job summary (tools/ci_failures).
   # T-093: parallel jobs that together run the whole suite: the fast tier here (with format / lint / build / type
   # checks), the slow tier in slow-tests split into 3 shards. `--fast` + the `--slow` shards cover every test exactly
   # once (tests/run.luau). Each job pays ~30 s of setup in minutes; the wall time is the slowest job.
@@ -45,7 +48,14 @@ jobs:
       - name: Lint
         run: selene src
       - name: Unit tests (fast tier)
-        run: lune run tests/run --fast --times
+        shell: bash
+        run: |
+          mkdir -p .cache
+          lune run tests/run --fast --times 2>&1 | tee .cache/ci-tests.log
+      - name: Failing specs to the job summary
+        if: failure()
+        shell: bash
+        run: lune run tools/ci_failures .cache/ci-tests.log "fast tier" >> "$GITHUB_STEP_SUMMARY" || true
       - name: Rojo build
         run: rojo build default.project.json -o build.rbxl
       - name: Type check (luau-lsp)
@@ -71,7 +81,14 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
           cache: true
       - name: Unit tests (slow tier, shard ${{ matrix.shard }}/3)
-        run: lune run tests/run --slow --shard ${{ matrix.shard }}/3 --times
+        shell: bash
+        run: |
+          mkdir -p .cache
+          lune run tests/run --slow --shard ${{ matrix.shard }}/3 --times 2>&1 | tee .cache/ci-tests.log
+      - name: Failing specs to the job summary
+        if: failure()
+        shell: bash
+        run: lune run tools/ci_failures .cache/ci-tests.log "slow tier shard ${{ matrix.shard }}/3" >> "$GITHUB_STEP_SUMMARY" || true
       - name: Upload failing match logs (T-084)
         if: failure()
         uses: actions/upload-artifact@v4

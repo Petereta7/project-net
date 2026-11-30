@@ -1,14 +1,20 @@
 --!strict
 -- T-113: every pre-commit check from CLAUDE.md, in order, then the commit guard's pass file.
 --   1. stylua --check src tests   2. selene src   3. tools/analyze.sh (luau-lsp, as CI)
---   4. lune run tools/test_all (the whole suite in parallel; = a plain tests/run)   5. rojo build
+--   4. lune run tools/test_all: the specs the change can reach + the smoke set (T-123 part 2, tests/TestImpact), or
+--      the whole suite in parallel (= a plain tests/run) with --full / when TestImpact says so   5. rojo build
+-- Steps 1-3 and 5 always read every file. CI runs the whole suite on every push; a red main is the blocker of the
+-- coder whose commit turned it red.
 -- It stops at the first failing check. On a full pass it writes .cache/checks/pass = the guarded tree's fingerprint
 -- (tests/CommitGuard), taken before the checks and re-taken after: if a guarded file changed while the checks ran,
 -- nothing is written. The PreToolUse hook (tools/hook_commit_guard) then allows `git commit` until guarded code
 -- changes again (any edit, or a rebase that brings in other code). Each check's result line is printed so STATUS can
 -- quote them; full logs go to .cache/checks/<step>.log.
 --
--- Usage (repo root): lune run tools/check_all [--host[=<vm>]]
+-- Usage (repo root): lune run tools/check_all [--full] [--host[=<vm>]]
+--   --full  T-123 part 2: step 4 runs the whole suite (before a release, after a big rebase, or when asked). Without
+--           it step 4 runs the affected specs and prints `[check_all] affected: <k> of <n> specs (<reason>)`; the
+--           pass file records the mode and the specs. The commit guard accepts either pass for the same fingerprint.
 --   --host  T-119: step 4 (test_all) runs on the sim VM in .simhost (tests/CheckHost) while steps 1-3 and 5 run here;
 --           the pass needs the VM's fingerprint = this one. No .simhost / VM not running / lock busy > 60 s / cut off
 --           -> step 4 runs here instead (said in the output). It never starts a stopped VM.
@@ -20,11 +26,13 @@ local CheckHost = require("../tests/CheckHost")
 local CommitGuard = require("../tests/CommitGuard")
 local SimVm = require("../tests/SimVm")
 local deps = require("./GuardDeps")
+local ImpactIO = require("./ImpactIO")
+local TestImpact = require("../tests/TestImpact")
 
 local opts, argErr = CheckHost.parseArgs(process.args)
 if opts == nil then
 	print(`check_all: {argErr}`)
-	print("usage: lune run tools/check_all [--host[=<vm>]]   (it always runs every check)")
+	print("usage: lune run tools/check_all [--full] [--host[=<vm>]]   (it always runs every check)")
 	process.exit(2)
 end
 assert(opts)
@@ -73,6 +81,30 @@ local STEPS: { Step } = {
 		lines = 1,
 	},
 }
+
+-- T-123 part 2: step 4's selection (nil lines = the whole suite)
+local SELECT_FILE = `{LOG_DIR}/select.txt`
+local selection: TestImpact.Selection? = nil
+local selectLines: { string }? = nil
+if opts.full then
+	print("[check_all] full: --full (the whole suite)")
+else
+	local sel = ImpactIO.select()
+	selection = sel
+	print(TestImpact.summary(sel))
+	if not sel.full then
+		selectLines = sel.lines
+		fs.writeFile(SELECT_FILE, table.concat(sel.lines, "\n") .. "\n")
+		for _, step in STEPS do
+			if step.name == "test_all" then
+				step.args = { "run", "tools/test_all", "--select", SELECT_FILE }
+			end
+		end
+	end
+end
+local modeNote = if selectLines and selection
+	then `affected {#selection.specs} of {selection.total} specs`
+	else "full suite"
 
 local files = CommitGuard.guardedFiles(deps)
 if files == nil then
@@ -144,7 +176,7 @@ local function remoteStep4(fileList: { CommitGuard.File }, localFp: string): Hos
 	if not okTar or not tarRes.ok then
 		return fallback(`tar failed: {if okTar then tarRes.stderr else tostring(tarRes)}`)
 	end
-	fs.writeFile(scriptPath, CheckHost.remoteScript(base, runId, tar))
+	fs.writeFile(scriptPath, CheckHost.remoteScript(base, runId, tar, selectLines))
 	local ctlPath = `{dir}/ctl-{runId}.sh`
 	fs.writeFile(ctlPath, SimVm.ctlScript(runId))
 	local runner: SimVm.Runner = {
@@ -329,10 +361,12 @@ fs.writeFile(
 	`{after}\n# all checks passed {DateTime.now():toIsoDate()} on HEAD {(string.gsub(head, "%s+", ""))} ({string.format(
 		"%.0f",
 		nowSecs() - t0
-	)} s; step 4 {stepFour})\n`
+	)} s; step 4 {stepFour})\n# mode: {modeNote}\n{if selectLines
+		then "# specs: " .. table.concat(selectLines, " | ") .. "\n"
+		else ""}`
 )
 print(
-	`[check_all] PASS: all 5 checks ({string.format("%.0f", nowSecs() - t0)} s; step 4 {stepFour}); fingerprint {string.sub(
+	`[check_all] PASS: all 5 checks ({string.format("%.0f", nowSecs() - t0)} s; step 4 {stepFour}; {modeNote}); fingerprint {string.sub(
 		after,
 		1,
 		12
