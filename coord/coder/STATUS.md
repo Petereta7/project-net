@@ -12376,3 +12376,30 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   repo variable `ROBLOX_LIVE_UNIVERSE_ID`) and a published build with slice 2. Then Actions → Live report → Run workflow. The one thing a live
   answer can change: whether v2 gives `value` as the stored value or its JSON text (`entryValue` takes both).
 - **Next for C:** T-097 part 2, then T-119, R-121 with C's minors. Question: Q-061 (bot goal in the track for the stuck half).
+
+### R-115 — FIXED @ 6f99216 (Coder A)
+- **InputController:** every release it makes itself fires `Changed(action, false, "forced")`: SetMenuOpen's exclusive-owner loop
+  (Replay / HitboxEditor / **Spectator**) and MENU_BLOCKED loop, `releaseAll` (window focus loss, the T-107 lock), SetBindings. Real
+  InputEnded and InputInject releases carry no tag. A release held back by a freeze keeps its kind (`deferredForced`): a real key-up during
+  the freeze is still delivered as a **real** release at the unfreeze (T-067), a forced one as forced. `Changed` type gains `ReleaseTag?`.
+- **InputLogic (pure):** `cancelCharges(s)` (spike / feint / receive / set charging, armedSet, lmbHeldFromGround off; no effects) and
+  `onEvent(s, action, isDown, tag, env)`: a forced release → cancelCharges (+ blockHeld / tossRmbHeld off for RMB, as a real RMB-up does)
+  and `{ "DropArmed" }`; everything else → `onInput`.
+- **ActionController:** the Changed handler routes through `onEvent` with the tag; `DropArmed` clears armedReceive / armedSpike / armedServe /
+  disarmed. New `ActionController:DropAll()` = the old CharacterAdded reset block (CharacterAdded now calls it); **SpectatorController.apply**
+  calls it right after SetMenuOpen when entering Spectator.
+- **Rows (tests/ForcedRelease.spec, 14):** {spike charging in air, receive charging in stance, set charging, receive armed, set armed} ×
+  {forced, forced during a freeze, real, real deferred to the unfreeze} × release −3…+3 frames around the ball entering the box × 30 / 60 /
+  144 fps: forced = 0 requests, nothing armed, no charge left (an armed buffer the ball entered before the forced release, k > 0, already
+  touched: 1, the real release's); real / deferred = exactly 1. Forced RMB release drops the block intent. Wiring rows (4 tagged setHeld
+  sites, no untagged release fire left, onEvent routing, DropArmed / DropAll contents, Spectator calls DropAll after SetMenuOpen).
+- **Mutations (each red, then restored):** onEvent without the forced check → 6 rows red; one untagged releaseAll setHeld → wiring row red;
+  the in-spec mutation row (onInput for everything) → every forced row sends 1 request (asserted).
+- **Checks:** `[check_all] PASS: all 5 checks (327 s); fingerprint b39625160e86`; after the rebase onto C's T-120 part C slice 3: PASS all 5 checks (257 s), fingerprint 159af218c450 (stylua ✓, selene 0/0/0 ✓, analyze ✓ (known
+  GetRankInGroupAsync note), test_all PASS 1588 = the plain count, rojo build ✓).
+- **Studio:** skipped (Studio not connected, no Studio MCP in this session). Live row owed for the deferred T-118 session: a friend set to
+  Spectator mid-LMB-charge in the air → no `[NET]` spike request / no ghost ball.
+- **Noticed, not changed (same class, outside R-115's scope):** CharacterController's Jump handler releases the charged jump on any release,
+  so a forced Jump release (menu open / Spectator / focus loss mid-charge) still launches the jump. One-line fix if wanted: ignore
+  `tag == "forced"` there (cancel the charge, no `releaseJump`). Say the word and A does it.
+- **Next for A:** T-118 part A's deferred 2-client Studio session (+ the owed T-120 / R-116 / R-115 rows) once Studio MCP is connected.
