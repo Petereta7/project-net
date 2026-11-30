@@ -40,6 +40,13 @@ if ($Lane -eq "C") {
 
 Set-Location $CloneDir
 git pull --rebase --autostash
+
+# T-121: this computer now runs the lane (coord/hosts/<lane>); wait for the other computer's loop to hand over, then
+# apply its WIP branch if this clone is clean.
+. (Join-Path $CloneDir "tools\lane-host.ps1")
+$prevHost = Set-LaneHost $Lane
+Wait-LaneHandover $Lane $prevHost
+Import-LaneWip $Lane
 Write-Host "rokit install (tools for the checks)..."
 rokit install 2>&1 | Out-Host   # tools are already trusted on this PC (rokit trust is per user)
 

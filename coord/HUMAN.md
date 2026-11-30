@@ -66,6 +66,18 @@
 - [ ] (T-117 / Coder A, Nov 29) **During tests, use WASD / Q / E + mouse to fly the camera** (hold the right mouse button to look, Shift = fast, wheel = speed). Your character stays still: nothing you press reaches the game. Part 2 adds the rest: your character either parked off court or playing on autopilot. Studio can't fake a mouse drag, so please try the right-button look once and say here if it doesn't turn.
 - [ ] (T-120 part A / Coder A, Nov 30) **Studio wasn't reachable this run (no Studio MCP).** When you next open Studio with MCP + Rojo for Coder A, it will run the owed Bug! button row (owner presses Bug! in a Bots6 match → one `mark` line in the recording + toast). FYI: the **Bug!** button is in your Owner menu under "Report"; until Coder C's live recording (T-120 part C) lands, a press in the published game says "Not marked — this match isn't being recorded".
 
+- [ ] (T-121 / Coder C, Nov 30) **Moving a coder between the PC and the laptop (how to use it).**
+  1. **Once, on the PC:** close and restart all three coder windows after T-121 is on main, so they run the new loop (the running ones are the
+     old script and don't watch). Each launcher writes `coord/hosts/A|B|C` = this PC's name (`AHMETPC`) and pushes.
+  2. **To move A to the laptop:** on the laptop, double-click `Start ProjectNET.bat` as usual. It writes `coord/hosts/A` = the laptop's name, waits
+     (up to 3 min) for the PC's A to hand over, applies its unfinished work, then starts. The PC's A window stops within about a minute and prints
+     "Coder A moved to … This window can be closed." Its unfinished work is on the GitHub branch `wip/A-AHMETPC` (delete it when you like).
+  3. **From your phone / no launcher:** edit `coord/hosts/A` on github.com to the target computer's name (or ask the Architect in chat). The old
+     window leaves the same way; then start the launcher on the target to pick up the work.
+  4. **Back to the PC:** double-click `Start ProjectNET.bat` on the PC; the laptop's A leaves the same way (if the laptop is closed / asleep, the
+     PC waits 3 min and starts anyway; close the laptop's window before it wakes, or it leaves on its next check).
+  The other computer's name: run `echo %COMPUTERNAME%` in a Command Prompt there. Rojo / Studio are never touched by the move.
+
 ## Feel-test notes (human → Architect)
 <!-- After playing SPIKED and our build side by side, write things like:
      "Spike feels too slow — SPIKED spikes cross the court in about 0.4s"

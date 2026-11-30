@@ -12,6 +12,13 @@ Write-Host "== Project NET launcher ==" -ForegroundColor Cyan
 # 1. Latest code + scripts
 git pull --rebase --autostash
 
+# 1b. T-121: this computer now runs lane A (coord/hosts/A); wait for the other computer's A loop to hand over, then
+#     apply its WIP branch if this clone is clean.
+. (Join-Path $PSScriptRoot "lane-host.ps1")
+$prevHost = Set-LaneHost "A"
+Wait-LaneHandover "A" $prevHost
+Import-LaneWip "A"
+
 # 2. Rojo server (port 34872) in its own minimized window.
 #    A Rojo that answers is kept: restarting it drops Studio's connection and the plugin does not reconnect by itself.
 function Test-Rojo {
