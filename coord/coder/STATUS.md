@@ -12611,7 +12611,7 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   claim in slice 3.
 - **Next for C:** slice 2 = blocks as board claims in `assignBlock` + the metrics through a `w.intentAudit` hook + the 20-match before / after
   table and the phase standard vs 32f2b2e4. Then slice 3 (call / backup on the board, tip cover, `stacked` reason). Then T-119, and R-121 with C's minors.
-### T-117 part 2 slice 2 — IN PROGRESS @ 1c29522 (aa37824 before the rebase) (Coder A)
+### T-117 part 2 slice 2 — IN PROGRESS @ f56bdb5 (aa37824 / 1c29522 before the rebases; the last one brought only coord/architect) (Coder A)
 - **Wiring (code done; Studio session owed):**
   - **Server (BotService).** `BotDebug "autopilot", userId, on?` (nil = read the state). The brain already plans the human's slot like a bot's
     (A-047; the task was never applied). With the autopilot on, `planAdapter.planned` sends team A's task for that player on a new
