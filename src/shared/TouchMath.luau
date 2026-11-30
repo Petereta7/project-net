@@ -1452,6 +1452,20 @@ function TouchMath.clampEntryTime(entryTime: number, drawnStartTime: number?): n
 	return math.max(entryTime, drawnStartTime)
 end
 
+-- R-130: the entry time an immediate fire (on the press / release itself: releaseReceive / releaseSet / releaseSpike /
+-- tryServe) sends, or nil to arm instead. The release comes from InputEnded, before this frame's render step, so the
+-- last drawn move `fromT` -> `toT` (sweep `fraction`, nil = no touch) lies wholly before the release: a ball that left
+-- the box on it would fire with a time before the button went up (a one-frame late window that depends on fps).
+-- Fire only when the ball is inside at the last drawn point (`insideNow`, a zero-length sweep at `toT`), never earlier
+-- than that point: max(entry time, toT). A ball that enters (or crosses) after the release is the armed path's.
+function TouchMath.immediateFire(insideNow: boolean, fraction: number?, fromT: number, toT: number): number?
+	if not insideNow then
+		return nil
+	end
+	local entry = if fraction then TouchMath.entryTime(fromT, toT, fraction) else toT
+	return math.max(entry, toT)
+end
+
 -- T-048 serve (GDD 3.10) --------------------------------------------------------------------------------------------
 -- The held ball is cosmetic until the toss, which starts at serveHoldPoint. The floater toss goes straight up
 -- Serve.FloaterTossHeight with the Toss ball feel; the floater is hit inside a sphere on the punching hand (serveHand, T-080) and

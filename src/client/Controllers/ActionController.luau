@@ -76,6 +76,8 @@
 -- local character at once ("Receive", "Set", "BackSet", "Spike", "Feint"; T-070 "ServeToss" / "JumpServeToss" when a
 -- toss is sent, "Serve" when the floater hit is fired); holds are read through GetCharge,
 -- IsSetArmed, IsBlockActive and IsDiving (CharacterController:GetNetPose).
+-- R-130: "in the box" on a press / release means inside at the last drawn point (a zero-length sweep at R(N)); the
+-- immediate fire sends max(entry, R(N) time) (TouchMath.immediateFire), never a time before the button changed.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -245,44 +247,48 @@ local function hitboxMult(): number
 end
 
 -- T-021: where along the drawn ball's move from the previous frame to this one (fraction 0..1) it first touched the
--- receive box, or nil if it didn't.
-local function receiveBoxFraction(root: BasePart): number?
+-- receive box, or nil if it didn't. R-130: `atNow` = a point test at the last drawn position (is it inside now?); the
+-- same flag on setBoxFraction / spikeFraction / serveFireFraction.
+local function receiveBoxFraction(root: BasePart, atNow: boolean?): number?
 	local ballPos = BallRenderer:GetBallPosition()
 	if not ballPos then
 		return nil
 	end
-	local from = BallRenderer:GetRelativeMoveStart(root.Position) or ballPos -- R-046: body-relative
+	local from = if atNow then ballPos else BallRenderer:GetRelativeMoveStart(root.Position) or ballPos -- R-046: body-relative
 	return TouchMath.receiveSweepFraction(from, ballPos, root.CFrame, hitboxMult(), 0)
 end
 
 -- R-007: where along the drawn ball's move from the previous frame to this one it first touched the waist-up set box.
-local function setBoxFraction(root: BasePart): number?
+local function setBoxFraction(root: BasePart, atNow: boolean?): number?
 	local ballPos = BallRenderer:GetBallPosition()
 	if not ballPos then
 		return nil
 	end
-	local from = BallRenderer:GetRelativeMoveStart(root.Position) or ballPos -- R-046: body-relative
+	local from = if atNow then ballPos else BallRenderer:GetRelativeMoveStart(root.Position) or ballPos -- R-046: body-relative
 	return TouchMath.setSweepFraction(from, ballPos, root.CFrame, hitboxMult(), 0)
 end
 
 -- T-019: where along the drawn ball's move from the previous frame to this one it first entered the spike sphere.
-local function spikeFraction(root: BasePart): number?
+local function spikeFraction(root: BasePart, atNow: boolean?): number?
 	local ballPos = BallRenderer:GetBallPosition()
 	if not ballPos then
 		return nil
 	end
-	local from = BallRenderer:GetRelativeMoveStart(root.Position) or ballPos -- R-046: body-relative
+	local from = if atNow then ballPos else BallRenderer:GetRelativeMoveStart(root.Position) or ballPos -- R-046: body-relative
 	return TouchMath.spikeSweepFraction(from, ballPos, root.CFrame, hitboxMult(), 0)
 end
 
 -- T-048: where along the drawn ball's move from the previous frame to this one it first entered the serve sphere.
-local function serveFraction(root: BasePart): number?
+local function serveFraction(root: BasePart, atNow: boolean?): number?
 	local ballPos = BallRenderer:GetBallPosition()
 	if not ballPos then
 		return nil
 	end
-	local from = BallRenderer:GetRelativeMoveStart(root.Position) or ballPos -- R-046: body-relative
+	local from = if atNow then ballPos else BallRenderer:GetRelativeMoveStart(root.Position) or ballPos -- R-046: body-relative
 	local fromTime, toTime = BallRenderer:GetBallTimes()
+	if atNow then
+		fromTime = toTime
+	end
 	-- A-044: falling ball only (TouchMath.serveDrawnFraction), the same test the server runs.
 	return TouchMath.serveDrawnFraction(
 		from,
@@ -308,6 +314,18 @@ local function entryServerTime(fraction: number): number
 		TouchMath.entryTime(fromTime, toTime, fraction),
 		BallRenderer:GetDrawnStartTime()
 	)
+end
+
+-- R-130: the clientTime of an immediate fire (on the press / release itself), or nil to arm. `fraction` = the last drawn
+-- move's sweep, `insideNow` = the point test at its end (TouchMath.immediateFire): a ball that left the box on the move
+-- before the release is not fired at a time before the release; one inside now fires at the last drawn point.
+local function immediateServerTime(insideNow: boolean, fraction: number?): number?
+	local fromTime, toTime = BallRenderer:GetBallTimes()
+	if not fromTime or not toTime then
+		return if insideNow then GameClock.now() else nil
+	end
+	local t = TouchMath.immediateFire(insideNow, fraction, fromTime, toTime)
+	return if t then TouchMath.clampEntryTime(t, BallRenderer:GetDrawnStartTime()) else nil
 end
 
 -- T-027: os.clock of the last touch this client sent while exhausted (HUD flash), nil = none yet.
@@ -506,13 +524,16 @@ end
 
 -- A-045.1: where on the drawn ball's move this frame an armed floater hit fires (TouchMath.serveFireFraction: in the
 -- sphere, falling, at most Serve.FireAboveCentre above its centre, i.e. at the punching hand's height).
-local function serveFireFraction(root: BasePart): number?
+local function serveFireFraction(root: BasePart, atNow: boolean?): number?
 	local ballPos = BallRenderer:GetBallPosition()
 	if not ballPos then
 		return nil
 	end
-	local from = BallRenderer:GetRelativeMoveStart(root.Position) or ballPos -- R-046: body-relative
+	local from = if atNow then ballPos else BallRenderer:GetRelativeMoveStart(root.Position) or ballPos -- R-046: body-relative
 	local fromTime, toTime = BallRenderer:GetBallTimes()
+	if atNow then
+		fromTime = toTime
+	end
 	return TouchMath.serveFireFraction(
 		from,
 		ballPos,
@@ -547,17 +568,18 @@ local function tryServe()
 		armedServe = { expires = now + Tune.get("Serve.BufferTime"), pressedAt = now, awaitingToss = true }
 		return
 	end
-	local fire = serveFireFraction(root)
-	if fire then
+	local fireAt = immediateServerTime(serveFireFraction(root, true) ~= nil, serveFireFraction(root)) -- R-130
+	if fireAt then
 		armedServe = nil
-		fireServe(root, entryServerTime(fire))
+		fireServe(root, fireAt)
 		return
 	end
 	local t = GameClock.localNow()
 	armedServe = {
 		expires = t + Tune.get("Serve.BufferTime"),
 		pressedAt = t,
-		enteredAt = if serveFraction(root) then t else nil,
+		-- R-130: "in the sphere at the press" = a point test at the last drawn position, not the move before it.
+		enteredAt = if serveFraction(root, true) then t else nil,
 	}
 end
 
@@ -806,9 +828,9 @@ local function releaseSpike()
 		return -- R-086: not armed either
 	end
 	ActionController.PoseEvent:Fire(if feint then "Feint" else "Spike")
-	local fraction = spikeFraction(root)
-	if fraction then
-		fireSpike(root, charge, feint, entryServerTime(fraction))
+	local fireAt = immediateServerTime(spikeFraction(root, true) ~= nil, spikeFraction(root)) -- R-130
+	if fireAt then
+		fireSpike(root, charge, feint, fireAt)
 		return
 	end
 	local t = GameClock.localNow()
@@ -826,12 +848,13 @@ local function releaseReceive()
 	if ownTouchDrop("Receive", GameClock.now()) then
 		return -- R-086: not armed either
 	end
-	local fraction = receiveBoxFraction(root)
-	if fraction then
-		fireReceive(root, charge, entryServerTime(fraction))
+	local fireAt = immediateServerTime(receiveBoxFraction(root, true) ~= nil, receiveBoxFraction(root)) -- R-130
+	if fireAt then
+		fireReceive(root, charge, fireAt)
 		return
 	end
-	-- T-021: not in the box yet -> arm. A ball that has already passed never enters again, so that is still a whiff.
+	-- T-021: not in the box yet -> arm. A ball that has already passed never enters again, so that is still a whiff
+	-- (R-130: also one that left the box on the last drawn move, before the release).
 	local t = GameClock.localNow()
 	armedReceive = { expires = t + Tune.get("Receive.BufferTime"), releasedAt = t, charge = charge }
 end
@@ -849,9 +872,9 @@ local function releaseSet()
 	if ownTouchDrop("Set", GameClock.now()) then
 		return -- R-086: not armed either
 	end
-	local fraction = setBoxFraction(root)
-	if fraction then
-		fireSet(root, back, charge, entryServerTime(fraction))
+	local fireAt = immediateServerTime(setBoxFraction(root, true) ~= nil, setBoxFraction(root)) -- R-130
+	if fireAt then
+		fireSet(root, back, charge, fireAt)
 		return
 	end
 	InputLogic.armSet(st, t, charge, back, Tune.get("Set.BufferTime"))
