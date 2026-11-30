@@ -11694,7 +11694,7 @@ Lane C item taken while A's lane was empty (R-101's Studio row done at f2e4020) 
 - **Studio:** none (offline diagnostic).
 - **Next for B:** waiting on Q-059. Meanwhile, the lane B order after A-085: `Bot.BodyReaction` (A-083), unless the Architect says otherwise.
 
-### R-107 — FIXED @ 7332dab (engine `parity` split into 4 short tasks + merged post-check; progress trail; the frozen-Config seed bug) (Coder A)
+### R-107 — FIXED @ d3b75b7 (engine `parity` split into 4 short tasks + merged post-check; progress trail; the frozen-Config seed bug) (Coder A)
 - **Split (tests/EngineCloud):** a scenario can now declare `parts` + `seconds`. `parity` = **4 tasks × 60 s live**, ids `parity.1` .. `parity.4`,
   seeds `seed` .. `seed + 3` (`EngineCloud.tasksOf` / `EngineCloud.task(id, seed)`). Every scenario has a `plannedS` (one task's planned wall:
   boot + play + dump), and `timeoutS = plannedS + 30`: probe 90 / 120, parity 90 / 120 per part, leanblock 210 / 240. The matrix is task ids
