@@ -12782,7 +12782,7 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
 - **Studio:** none needed. Still owed (lane A, Studio MCP not connected): the T-117 session (Bots6 + autopilot 20 rallies, one parked, free-camera
   capture) and the R-117 Studio look.
 
-### R-128 — FIXED @ d034663 (a rejected diving set gives the dive's pop back) (Coder A)
+### R-128 — FIXED @ 1a721aa (d034663 before the rebase onto 9b1ac19; a rejected diving set gives the dive's pop back) (Coder A)
 - **Why A:** lane A's only item is the Studio-owed T-117 part 2 session and Studio MCP is not connected. R-128 is a lane C minor; C is on
   T-097 part 2, then R-127 (left to C as the 3:10 AM order says), so A took the first unclaimed C minor.
 - **Change:** `ActionController` keeps `diveSetClientTime` when `fireSet` marks a diving set (`diveFired = true`). Pure
