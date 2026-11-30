@@ -12573,7 +12573,7 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   count. Only Architect docs landed after that check. The local `main` / working tree of this clone is still at the pre-rebase commits
   (HUMAN.md has the line).
 
-### T-097 part 2 slice 1 — DONE @ 5e5bd1d (5c3c030 before the rebase onto A's T-117 part 2 slice 1 + the Architect's 8194d36; defence from the TeamIntent board, behind `Bot.IntentBoard`, default 0; claim stays open for slices 2–3) (Coder C)
+### T-097 part 2 slice 1 — DONE @ 444891b (5c3c030 before the rebases onto A's T-117 part 2 slice 1, the Architect's 8194d36 and B's R-117; defence from the TeamIntent board, behind `Bot.IntentBoard`, default 0; claim stays open for slices 2–3) (Coder C)
 - **`Bot.IntentBoard`** (Config.Bot 0 + TuneList Bots 0..1 step 1). 0 = T-090's code path exactly. `diveTask`'s geometry moved into an
   rng-free `diveStart`, and the noise is still drawn only on success, so the **default sim hash doesn't change** (check_all's sim rows pass).
 - **`BotBrain.intentDefence(w, team, members, odds, contactAt, minP)`**: one `TeamIntent.pass` on a fresh board over the frozen lane read.
@@ -12604,7 +12604,7 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
 - **Smoke:** `sim_sweep --matches 4 --params {Bot.IntentBoard:1}`: 191 rallies, no errors, hash eebb7b58. That is a 4-match smoke only; the
   20-match before / after table (coverage, overlap, dig / kill / block %, blockers per attack, `stacked`) is slice 2.
 - **Checks:** `lune run tools/check_all` → `PASS: all 5 checks (225 s); fingerprint 4e7c378073cf` (stylua ok, selene ok, analyze ok,
-  test_all PASS **1610 passed = the plain count**, rojo ok); after the rebase: PASS all 5 checks (224 s, fingerprint b01972f2c3af, **1618 passed = the plain count**).
+  test_all PASS **1610 passed = the plain count**, rojo ok); after the rebase: PASS all 5 checks (224 s, fingerprint b01972f2c3af, **1618 passed = the plain count**); after B's R-117: PASS all 5 checks (249 s, fingerprint 0c2256892047).
 - **Owed:** nothing in Studio for this slice (default off). The Studio look (Bots6 30 rallies) is lane A's, after the switch flips.
 - **Question Q-062:** (a) the 10–15 Hz team tick needs ~25 lines in BotDriver (planTeam / commitTeam + a `World.intent` board). May C make them?
   (b) The reach deadline for receive cells is the ball's `tR - 0.1`, not the hitter's contact. The contact deadline applies to the tip-cover
