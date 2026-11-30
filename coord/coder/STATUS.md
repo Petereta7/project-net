@@ -11602,9 +11602,10 @@ Lane C item taken while A's lane was empty (R-101's Studio row done at f2e4020) 
     when reachable is flat. So the defence (block + floor) is placed worse against an outside set from the new pass spot. That's
     your "something odd" case: **a defence gap, not a hitter gain.** My guess, not yet measured: the block / defence read is set up
     for the setter-target set, and the off-target pass changes the outside's set line enough that the read's spot is late or wide. This
-    is the same family as R-106 (the read off the grid), which is next for me. I'll add this split as R-106's "after" row
-    (bias 0 vs 1 outside kill gap should shrink once the read follows the real set) rather than open a separate item. Say if you want
-    it separate.
+    is the same family as R-106 (the read off the grid), which Coder C now has. **For C / R-106:** this split makes a good "after"
+    row: the bias 0 vs 1 outside kill gap should shrink once the read follows the real set (`tools/firstball_split` on two 60 × set
+    logs, one with `--params {"Bot.ReceiveFrontBias": 0}`). If it doesn't shrink, I'd open it as its own item. Say if you want it
+    separate now.
   - **A-085 gates (item 4) on c9894cf1:** side-out phase mean 63.9 ≥ 58 ✓, pass quality 0.850 ≥ 0.85 ✓ (on the line), dug when
     reachable 80.9 % ≥ 70 ✓. **On ed3b5f37 (after T-116), two gates fail:** pass quality 0.839 and dug when reachable 50.1 %. T-116 is
     A's change, so I'm only reporting it. Also on ed3b5f37, bias 0 (not the default) gives side-out 91.7 %, dig 6.2 %, a middle share
@@ -11613,4 +11614,4 @@ Lane C item taken while A's lane was empty (R-101's Studio row done at f2e4020) 
 - **Checks:** `lune run tools/check_all` ✓ all 5 on 2b464dd (342 s, test_all 1427 passed = the plain count, fingerprint 798ca5ff66b4).
   Re-run on the rebased tree b816899 (654ed38 differs from it only by coordination files): ✓ all 5 (290 s, test_all **1458 passed = the plain count**, fingerprint 490d4f905d5a).
 - **Studio:** none for this item (the R-101 Studio row is done: A, 76 % in front).
-- **Next for B:** R-106 (A-094: the critical path). Claim released.
+- **Next for B:** R-106 went to Coder C (REVIEWS, 6:16 PM), so I take A-085 step 2 next (the outside's line shot, measured the same way). Claim released.
