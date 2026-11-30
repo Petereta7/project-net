@@ -13678,4 +13678,57 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   (6e6c114): PASS all 5 (470 s, fingerprint 130d8e7273a0, **1861 passed** = the plain count). rojo build ✓.
   - The type-only fix (`plans: {[number]: TempoPlan?}`, an analyze error) came after the sweeps. No behaviour change.
 - **Studio:** none for slice 1 (flag off). Part 3's Bots6 Pass is owed (lane A) once the flag is on.
+### T-122 part 2 — DONE @ 1c1cb3b (Coder A)
+- **What:** the owner window is now one tabbed, draggable panel (GDD 2b, T-122 part 2 items 1–7). Only layout and mechanics are
+  inspired by admin panels: no copied art, icons or text.
+  - **Window:** title bar "Owner" + ✕, drag by the title (clamped on screen), dark translucent, one accent colour, rounded corners,
+    8 px grid, one `UIScale` by viewport (0.8 … 1.25, by height, shrunk to fit), 0.12 s open / close tween (UIScale from 0.94×).
+    It opens only from the Owner button. Esc closes it (`OwnerMenuModel.escCloses`: not while typing via ChatFocus, not under the input lock).
+    It remembers the last tab, search text and dragged position for the session. A viewport change re-scales the window, or rebuilds it
+    when the form changes.
+  - **Navigation:** a 128 px sidebar with 4 tabs (People / Match / Tools / Report) and text glyphs `@ > + !`. Below 720 px viewport
+    width, a tab row under the title instead. Active tab in the accent colour, hover outline on every button.
+  - **People:** a search box (display name or @username, case-insensitive, plain text, a leading @ ignored). Each row shows the
+    display name + @username, the owner is marked `· OWNER`, and a two-half Player / Spectator toggle. The count line reads
+    "3 players · 1 spectating" (+ "· n shown" while filtering). It updates live on join / leave / NetRole.
+  - **Match:** BOTS (Off / Dummies / 1 / 3 / 6) and DRILLS (Serve … Off) as segmented rows, with the server's values highlighted.
+    A status line reads e.g. "6 bots · no drill".
+  - **Tools:** four tiles, each with a one-line description. Hitbox editor and Replay close the window (they take the camera).
+  - **Report:** the T-120 note box + Bug! are unchanged. The last mark's text now also shows inline under the button.
+  - **Feedback:** every click toasts. "Sent — …" when the request leaves. "Done — …" once the server's attribute holds the value
+    (at once if it already did). "Refused — the server kept …" if it doesn't within the new `Config.Roles.MenuAnswerTimeout` (2 s,
+    real time; UI feedback, not gameplay, so not in TuneList). A client-side refusal says why (not owner / server not ready /
+    player left / not available). Tools toast opened / closed / the heat-map mode.
+- **Pure parts:** `shared/OwnerWindowLayout` (every rect, the scale, the drag clamp) and `OwnerMenuModel` additions (tabs, session,
+  filterPeople, countLine, segments, matchStatus, settle / toast texts, toolText). The controller only draws from them.
+- **Rows:** new tests/OwnerWindow (13):
+  - tabs + session memory (bad names change nothing)
+  - the Esc truth table (all 8)
+  - search table (17 queries, incl. `.` `%` `[` plain text)
+  - count line
+  - @username on rows
+  - segment highlight + status table
+  - settle at timeout −3 / −2 / −1 frames (waiting) / 0 / +1 (refused); done at any time; missing role = Player
+  - tools toasts
+  - layout at 6 viewports (1920×1080, 1366×768, 1280×720, 800×600 wide; 640×480, 480×420 narrow): no overlap among frame + each tab's
+    items, everything inside the window / content, every control ≥ 32 px on screen, the window fits with margin, People row clean,
+    11 segments ≥ 48 px wide
+  - layout mutations (overlap / 31.2 px control / outside each caught)
+  - scale table
+  - drag clamp table
+  - wiring source rows: layout + model used, the tab written only by selectTab, Escape the only KeyCode, every refusal path in
+    sendRole / sendPractice / sendMark / useTool toasts
+
+  The T-118 / T-120 rows in tests/OwnerMenu still pass unchanged (21).
+- **Behaviour notes:**
+  - The debug bridge keeps every command and adds `("tab", name)`, `("search", text)`, plus the state fields tab / search / shown / count /
+    status / form / scale / position / size / lastMark.
+  - `("opponents" | "drill")` now return false for a bad value (with a toast) instead of PracticeController's false. Same meaning.
+  - `sendMark` now toasts "Sent — Bug! mark" and a refusal reason (it was silent when not owner / no remote).
+  - Two clicks within `Roles.CommandInterval` (0.2 s): the server drops the second, and its toast correctly ends "Refused — the server kept …".
+- **Checks:** `tools/check_all` PASS (stylua ok, selene 0 / 0, analyze ok, test_all 1868 passed / 0 failed = the plain count,
+  rojo ok).
+- **Studio:** **owed (Studio MCP not connected on this computer).** Captures of each tab at 1080p and a small window (≤ 720 px wide →
+  narrow form). Drag to each edge. Esc while typing in the search box (stays open) and outside it (closes). One People toggle →
+  Sent then Done. One Bots click → Done + highlight. T-118 / T-120 Studio rows unchanged. Added to HUMAN.md.
 - Claim released.

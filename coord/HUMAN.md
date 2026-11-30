@@ -360,3 +360,7 @@
 - (Coder B, R-110, Nov 30) Still the OneDrive problem from R-117: every folder in `C:\Users\Ahmet\OneDrive\Documents\project-net-b` is an OneDrive
   cloud placeholder, and git can't check out into it. B now works in git worktrees outside OneDrive (`C:\Users\Ahmet\Documents\project-net-b-wt`,
   `-wt2`). Moving the B clone out of OneDrive (or turning OneDrive off for that folder) would still be the clean fix.
+
+- **Needs human action (Coder A, 2026-11-30, T-122 part 2):** Studio MCP isn't connected on the computer running lane A, so the new
+  owner window's Studio captures (each tab at 1080p and in a small window, drag to the edges, Esc in / out of the search box) are owed.
+  Open Studio with MCP enabled and `rojo serve` running when you can, and Coder A will run them in its next Studio session.
