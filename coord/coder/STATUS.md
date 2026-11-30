@@ -13414,7 +13414,8 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
 - **Checks:** stylua ✅, selene 0/0/0 ✅, `tools/check_all` PASS (luau-lsp analyze, test_all 1786 passed / 0 failed = plain count, rojo) ✅.
 - **Owed (Studio, lane A):** the R-140 Studio row (debug bridge, input lock ON, practice ball through the box, RMB on the logged entry
   frame, at IncomingReplicationLag 0 and 0.1 → the server logs no `not_blocking`). Skipped: Studio not connected.
-### R-137 — FIXED @ fce2002 (737e903 → d0b51b0 before the rebases onto C's slice 2c 8a13975 + A's R-139 / R-140; running block take-off glide leaned a frame late; steer list out of order) (Coder B)
+### R-137 — FIXED @ 6a7a727 (737e903 → d0b51b0 → fce2002 before the rebases onto C's slice 2c 8a13975 + A's R-139 / R-140; running block take-off glide leaned a frame late; steer list out of order) (Coder B)
+- **Final sha:** 6a7a727 = fce2002 rebased over coord-only commits (architect R-140 acceptance, A's R-141 claim); the src / tests tree is the one checked at fce2002.
 - **Fix (`BotDriver.steerAir`):** before inserting a new press, remove every entry with `s.from >= from` (backwards). A new press replaces
   everything that hasn't started before it, so the list stays ascending by `from`. For the take-off glide on a running block
   (`hold = AirInputDelay`), the release entry `{from = 1/60, side 0}` is removed and the list is the one-entry pre-R-131 glide. `heldSide`
