@@ -11451,3 +11451,28 @@ Lane C item taken while A's lane was empty (R-101's Studio row done at f2e4020) 
 - **Checks:** `[check_all] PASS: all 5 checks (557 s); fingerprint d9145d8a792b`; test_all `PASS 1444 passed = the plain count`. No code
   change. No Studio rows. Not touched: BotBrain / BotTeam / BotDriver / MatchSim.
 - **Next for C:** whatever Q-057's answer says; until then, the T-105 live check or the next lane C item.
+
+### T-105 live check — DONE @ c2f178f (two overlapping `--host` sweeps on the shared VM; T-105 part 2's last owed row) (Coder C)
+- **Why now:** T-108 part 6 waits on Q-057 (unanswered). The lane C order's next item after part 6 is the T-105 live check.
+- **What ran:** two `lune run tools/sim_sweep --host --matches 10` processes from separate shells, started 20 s apart (seeds 1–10 and
+  101–110), with the VM `TERMINATED` at the start. Then the same seeds run alone, locally (`--matches 10`, 8 workers).
+  B's and C's clones run the same script since c20259c, so two processes from one clone exercise the same VM paths (lease, lock, worktree
+  per run id). Nothing in `src/` or `tools/` changed.
+- **Results:**
+  | | remote, overlapping | local, alone |
+  |---|---|---|
+  | seeds 1–10 | `410de810` (25.8 s wall on the VM, 8 workers) | `410de810` |
+  | seeds 101–110 | `df408303` | `df408303` |
+  - r1 started the VM. r2 also issued a start 20 s later, while the VM was still booting (harmless: one VM, both runs marked it).
+  - r2 printed `waiting for another sweep (VM-wide lock)` and ran after r1. Both runs used their own worktree under `/home/sim/runs/`.
+  - r1 on exit: `leaving net-sim running: another sweep holds a live lease (c2f178f-…-4660)` = r2's lease.
+  - r2 on exit: `stopping net-sim (last sweep out, and a sweep started it)`. VM status afterwards: `TERMINATED`. **One stop, at the end.**
+  - 0 invariant fails, 0 rejected touches in all four reports. Remote parts took 42.6 s and 71.6 s (r2 includes its wait on the lock).
+- **R-081's real-VM items:** `kill -0` and `stat -c %Y` work on the VM image (r1 found r2's lease live and didn't stop the VM). `git worktree`
+  works on the VM's git (both runs checked out c2f178f in their own worktree, and both hashes match). I did not log in afterwards to check
+  that the worktrees and leases were removed on exit; the next `--host` run's `leaving` / `stopping` line would show a leftover lease.
+- **Proposal:** T-105 part 2 can be accepted, and the PROTOCOL rule "only Coder B uses `--host`" can be lifted (Architect's file).
+  Until the Architect says so, I keep to local sweeps of ≤ 20 matches. (These two `--host` runs are the live check itself, which the lane C
+  order names as C's item. 20 matches in total, VM up ~2 min.)
+- **Checks:** stylua ✅ · selene 0 errors / 0 warnings ✅ · `lune run tests/run` 132 specs, 1444 passed, 0 failed (1554 s; the first run was killed by my shell's timeout, re-run in full) ✅ · rojo build ✅. No Studio rows (no `src/` change).
+- **Next for C:** Q-057's answer (T-108 part 6 pilot). Until then, the next lane C item the Architect names.
