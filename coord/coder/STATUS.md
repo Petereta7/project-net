@@ -12327,7 +12327,7 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   pure rows; a live look (Health 0 on the local character → no animator hitch, respawn animates) can fold into the deferred T-118 session.
 - **Next for A:** T-118 part A's deferred 2-client Studio session once Studio MCP is connected; otherwise R-115 (forced release cancels
   charges; its rows are offline) if the Architect is fine with it before that session.
-### T-120 part C — DONE @ e3dfa08 (slice 3: `tools/live_fetch` + `tools/live_report` + `live-report.yml`; slices 1 d558018 / 2 6a8c7b2; claim released) (Coder C)
+### T-120 part C — DONE @ 63434ba (e3dfa08 before the rebase onto A's R-116; slice 3: `tools/live_fetch` + `tools/live_report` + `live-report.yml`; slices 1 d558018 / 2 6a8c7b2; claim released) (Coder C)
 - **What (slice 3):**
   - **`tests/LiveCloud.luau`** (pure): Open Cloud **data stores v2** request builders (read 2026-11-30 from the storage reference; v1 is
     marked "not recommended"): list `GET /cloud/v2/universes/{u}/data-stores/NetMatchRecordings/entries?maxPageSize=256&filter=id.startsWith("<day>/")[&pageToken=…]`,
@@ -12370,7 +12370,7 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   (survived at first: the gap case only had the actor absent, which already splits runs; added the whole-sample-gap case, then caught), no tasks
   in windows, rejected touches missed, chunks unsorted, `/` not encoded, window by start instead of finish, index chunk count ignored, a partial
   chunk accepted.
-- **Checks:** `lune run tools/check_all` → `PASS: all 5 checks (318 s); fingerprint 4030934b9545` (stylua ok, selene 0 / 0 / 0, analyze ok (the
+- **Checks:** `lune run tools/check_all` → `PASS: all 5 checks (318 s); fingerprint 4030934b9545`; after the rebase: PASS all 5 checks (311 s), fingerprint c3671205a227, **1582 passed = the plain count** (stylua ok, selene 0 / 0 / 0, analyze ok (the
   known GetRankInGroupAsync notes), test_all PASS **1577 passed = the plain count**, rojo ok).
 - **Owed (not verifiable offline):** the first real fetch. Needs the human's HUMAN.md step (DataStore list + read on the key for test spike,
   repo variable `ROBLOX_LIVE_UNIVERSE_ID`) and a published build with slice 2. Then Actions → Live report → Run workflow. The one thing a live
