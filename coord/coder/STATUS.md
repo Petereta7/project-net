@@ -12141,3 +12141,52 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
 - **Studio:** skipped (Studio not connected, no Studio MCP in this session).
 - **Next for A:** T-118 part A's deferred 2-client Studio session (after R-114, per TASKS) once Studio MCP is connected; otherwise the next
   lane A item.
+
+
+### R-118 FIXED @ 8bb639d + R-119 FIXED @ 8bb639d (dd6b4e0 before the rebase onto A's R-114; lane moves: decide from origin, write to main only from a clean main, verified one-line pushes; secret-looking files never moved) (Coder C)
+- **Fix 0 (decide from origin):** `Set-LaneHost` now asks `lune run tools/lane_host origin-host <lane> <me>` (reads `origin/main:coord/hosts/<lane>` after a
+  fetch). The old `local` command (working-tree file) is gone. A failed fetch or a failed tool run stops the launcher with a red line.
+- **Fix 1 (precondition):** new `Confirm-LaneMain` (fetch, then `lane_host preflight` → `LaneHost.preflight(branch, ahead, dirty)`) runs before the host write
+  and before Move-LaneAway's claim release. `PUSH_WIP_FIRST` (a clean `wip/*` branch, or main with unpushed commits) pushes that work first (wip branch → its own
+  name; main → the picker's next free `wip/<lane>-<me>[-stamp]`), 3 tries, and only then `checkout main` + `reset --hard origin/main`, printing the
+  `git diff main...origin/<branch> | git apply --3way` line to get it back. A failed push, `STOP` (detached / mid-rebase / merge / cherry-pick / another
+  branch / unpushed + uncommitted) = red line, nothing written to main, and the launchers (`start.ps1`, `start-b.ps1`) **exit 1 before starting the loop**
+  (`$script:LaneStop`; the .bat's `pause` keeps the window open). If the host line can't be pushed, the launcher also stops (otherwise the other computer
+  keeps the lane and both run it).
+  - **Deviation:** `main + 0 ahead + dirty` = **ok** (not stop). A dirty launcher clone is normal (the loop resumes its uncommitted WIP; the launchers already
+    pull with `--autostash`). It's safe because the one-line commit names only its path and a failed try is undone with `reset --keep` (keeps uncommitted
+    files), not `reset --hard`. Unpushed commits **and** uncommitted files = stop.
+- **Fix 2 (Push-LaneMain):** now `Push-LaneMain <path> <write block> <line> <message>`. Each try: `pull --rebase --autostash` (a fast-forward: nothing is
+  unpushed); a failed pull → `rebase --abort` if half done, next try; origin already has the line → done; else write the line (the caller's block: host file
+  overwrite / CLAIMS append), commit only that path, push, fetch. Success only when `lane_host verify-line` = `LaneHost.pushVerified(ahead, hasLine)`
+  (0 unpushed **and** `origin/main:<path>` holds the line; the line goes in `$env:NET_LANE_LINE`, so quotes in claim text survive Windows PowerShell's arg
+  passing). A failed try drops our own commit (`reset --keep HEAD~1`, only if HEAD is still ours). Our line is never rebased, so it can't conflict.
+  **Small deviation:** `reset --keep` / drop-our-commit instead of `reset --hard origin/main` (same effect on history, keeps the human's uncommitted files).
+- **R-119:** `.gitignore` gets `.env`, `.env.*`, `*.ROBLOSECURITY*`, `*.pem`, `*.key`, `*api*key*`, `secrets/` (no tracked file matches:
+  `git ls-files -ci --exclude-standard` empty). Move-LaneAway after `git add -A`: `lane_host secret-paths` (staged names via `diff --cached --name-only -z`,
+  `core.quotepath=off`) → `git reset -q -- <path>` + "not moved (looks like a secret): <path>" each. If the tool fails: unstage everything, `git add -u`
+  (tracked changes only).
+- **Rows** (`lune run tests/run LaneHost`, 11 PASS, 3 new): preflight table (12 rows: main 0 clean / dirty = ok; main ahead clean, wip ahead, wip 0 ahead =
+  push_wip_first; main ahead + dirty, wip + dirty, `HEAD`, mid-rebase `""`, other branch, nil branch, nil ahead = stop); pushVerified (0+true only; 0+false
+  = the "Everything up-to-date" case) + `hasLine` (CRLF, prefix ≠ line, missing file, empty line); secretPaths (10 names: hits `.env`,
+  `config/.ENV.local`, `tools/roblox.ROBLOSECURITY.txt`, `keys/server.pem`, `secrets/roblox.txt`; misses `src/shared/KeyRules.luau`, `.envrc`,
+  `docs/environment.md`, `tests/Keyboard.spec.luau`, `coord/coder/CLAIMS.md`; + `C:\x\ROBLOX_API_KEY.txt`, `deploy.key`, a file named `secrets`).
+- **Sandbox** (`tmp/r118_sandbox.ps1`, gitignored: bare remote + clones in %TEMP%, `COMPUTERNAME=PCTEST`, the real lane-host.ps1 dot-sourced):
+  - **(a)** origin `hosts/C = LAPTOPTEST`; the PC clone sits on `wip/C-PCTEST` with an unchecked `wip:` commit and a stale working-tree host file naming
+    PCTEST; the remote refuses `wip/*` pushes (a pre-receive hook. **Deviation:** not a missing remote URL, since that fails the fetch too and stops
+    before the branch check is reached, so the mutation couldn't show anything). `Set-LaneHost C` → 3 refused pushes, red line, **LaneStop = True, remote
+    main unchanged, no `wip:` commit on main**, clone still on its wip branch → **PASS**. Then the hook removed and the launcher re-run: wip branch pushed,
+    clone on main ahead 0, `hosts/C = PCTEST` on origin, `prev = LAPTOPTEST` (so it waits for the hand-over), no `wip:` on main → **PASS**.
+  - **(b)** clean main, open claim T-900; a `git` wrapper makes "Coder B" push a CLAIMS line just before our first `push HEAD:main`. Our push is rejected →
+    our commit dropped → next try pulls + rewrites → **both lines on origin** (`R-999 … claimed by B`, then `T-900 claim released by C (Coder C moved to
+    LAPTOPTEST; no WIP)`), clone on main, ahead 0, clean, not mid-rebase → **PASS**.
+  - **Mutations (run, then deleted):** (1) Confirm-LaneMain keeps the fetch but skips preflight → (a) **FAIL**: origin main got
+    `wip: Coder C moved from PCTEST to LAPTOPTEST` + `human: Coder C now runs on PCTEST` (the R-118 bug exactly). (Skipping the fetch too → (a) FAIL by the
+    other R-118 branch: stale "SAME", nothing written, the launcher starts anyway.) (2) the old T-121 Push-LaneMain (pull exit ignored) → (b) **FAIL**:
+    `Move-LaneAway = True` but no release line on origin, clone mid-rebase (`UU CLAIMS.md`, HEAD detached). (3) no drop of our commit on a rejected push →
+    (b) **FAIL** (line missing, ahead 1).
+- **Checks:** `lune run tools/check_all` → `PASS: all 5 checks (194 s); fingerprint 827ac732ac44` (stylua, selene, analyze, test_all PASS 1549 passed = the
+  plain count, rojo ok). PowerShell parse check on lane-host.ps1 / start.ps1 / start-b.ps1: 0 errors.
+- **For the human:** the running windows use the old script until restarted. After a restart, a launcher that can't safely write the move now **stops with
+  a red line instead of starting the loop**: read the line, fix (usually: get online, or let it push the stranded wip branch), double-click again.
+- **Next for C** (CURRENT ORDER 12:10 AM): back to T-120 part C (slice 2), then T-097 part 2, then T-119; R-121 with C's minors.
