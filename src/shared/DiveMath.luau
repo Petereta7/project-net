@@ -128,8 +128,16 @@ end
 -- R-134: the client's last-spend time after the server refused the dive claimed at `diveAt`. The dive set it to
 -- diveAt; the refusal gives back `before` (the value before the dive) so the regen delay isn't predicted from a spend
 -- the server never made. A later spend (lastSpendAt > diveAt) stays.
-function DiveMath.spendAfterRefusal(lastSpendAt: number, diveAt: number, before: number): number
-	return if lastSpendAt <= diveAt then before else lastSpendAt
+-- R-149: `serverAt` = the last finite `lastSpendAt` the server's payloads reported (-math.huge = none). A server spend
+-- between `before` and the dive was absorbed by the dive's max (Stamina.rebaseLastSpend); the refusal must not lose it.
+function DiveMath.spendAfterRefusal(
+	lastSpendAt: number,
+	diveAt: number,
+	before: number,
+	serverAt: number
+): number
+	local back = if lastSpendAt <= diveAt then before else lastSpendAt
+	return math.max(back, serverAt)
 end
 
 export type DiveEndState = { HipHeight: number, AutoRotate: boolean, lungeEnabled: boolean, diving: boolean }

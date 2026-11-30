@@ -65,6 +65,33 @@ local function rebaseModel(
 	return client, server
 end
 
+-- R-149 model: CharacterController's lastSpendAt / serverLastSpendAt through one event list, in order:
+-- { "spend", t } (a local spend), { "dive", t } (claimed dive), { "payload", lastSpendAt } (onPlayerState),
+-- { "refuse" } (onActionRejected for the running dive). `keepServer` = false models the R-134 code (no server floor).
+local function refusalModel(events: { { any } }, keepServer: boolean): number
+	local last, serverLast = -math.huge, -math.huge
+	local diveAt, before = nil :: number?, -math.huge
+	for _, e in events do
+		if e[1] == "spend" then
+			last = e[2]
+		elseif e[1] == "dive" then
+			diveAt, before, last = e[2], last, e[2]
+		elseif e[1] == "payload" then
+			last = Stamina.rebaseLastSpend(last, e[2])
+			serverLast = Stamina.rebaseLastSpend(serverLast, e[2])
+		elseif e[1] == "refuse" then
+			last = DiveMath.spendAfterRefusal(
+				last,
+				diveAt :: number,
+				before,
+				if keepServer then serverLast else -math.huge
+			)
+			diveAt = nil
+		end
+	end
+	return last
+end
+
 local function between(src: string, startMarker: string, endMarker: string): string
 	local a = string.find(src, startMarker, 1, true)
 	assert(a, `{startMarker} not found`)
@@ -388,6 +415,90 @@ return function(test)
 					cl = (string.gsub(cl, string.gsub(m[2], "%p", "%%%0"), (string.gsub(m[3], "%%", "%%%%"))))
 				end
 				expect.equal((wiringOk(sv, cl)), false, `mutant caught: {m[2]}`)
+			end
+		end
+	)
+
+	test("R-149 refused dive keeps a server spend the payload already reported", function()
+		local rows: { { any } } = {
+			-- name, events, expected
+			{
+				"before 1.0, server spend 1.2 (payload at 1.35), dive at 1.3, refusal at 1.4 -> 1.2",
+				{ { "spend", 1.0 }, { "dive", 1.3 }, { "payload", 1.2 }, { "refuse" } },
+				1.2,
+			},
+			{
+				"no server spend in between -> before, as R-134",
+				{ { "spend", 1.0 }, { "payload", 1.0 }, { "dive", 1.3 }, { "refuse" } },
+				1.0,
+			},
+			{
+				"no spend at all, no payload -> -inf",
+				{ { "dive", 1.3 }, { "refuse" } },
+				-math.huge,
+			},
+			{
+				"a server spend after the dive (1.5) stays 1.5",
+				{ { "spend", 1.0 }, { "dive", 1.3 }, { "payload", 1.5 }, { "refuse" } },
+				1.5,
+			},
+			{
+				"a local jump spend after the dive (1.45) stays",
+				{ { "spend", 1.0 }, { "dive", 1.3 }, { "payload", 1.2 }, { "spend", 1.45 }, { "refuse" } },
+				1.45,
+			},
+			{
+				"a bad payload field changes nothing",
+				{ { "spend", 1.0 }, { "dive", 1.3 }, { "payload", 0 / 0 }, { "refuse" } },
+				1.0,
+			},
+		}
+		for _, r in rows do
+			expect.equal(refusalModel(r[2], true), r[3], r[1])
+		end
+		-- mutation: the R-134 code (no server floor) loses the 1.2 spend
+		local old = refusalModel(rows[1][2], false)
+		expect.equal(old, 1.0, "mutation: without the max the refusal goes back to 1.0")
+		expect.truthy(old ~= rows[1][3], "the first row tells them apart")
+	end)
+
+	test("R-149 DiveMath.spendAfterRefusal: server floor table", function()
+		local rows: { { any } } = {
+			-- name, lastSpendAt, diveAt, before, serverAt, expected
+			{ "server spend between before and the dive", 1.3, 1.3, 1.0, 1.2, 1.2 },
+			{ "server spend older than before", 1.3, 1.3, 1.0, 0.8, 1.0 },
+			{ "no server spend", 1.3, 1.3, 1.0, -math.huge, 1.0 },
+			{ "later local spend wins", 1.45, 1.3, 1.0, 1.2, 1.45 },
+		}
+		for _, r in rows do
+			expect.equal(DiveMath.spendAfterRefusal(r[2], r[3], r[4], r[5]), r[6], r[1])
+		end
+	end)
+
+	test(
+		"R-149 wiring (source): serverLastSpendAt re-based in onPlayerState and passed to the refusal",
+		function()
+			local client = fs.readFile("src/client/Controllers/CharacterController.luau")
+			local function ok(cl: string): boolean
+				local onState = between(cl, "local function onPlayerState", END)
+				local onRej = between(cl, "local function onActionRejected", END)
+				return string.find(
+					onState,
+					"serverLastSpendAt = Stamina.rebaseLastSpend(serverLastSpendAt, payload.lastSpendAt)",
+					1,
+					true
+				) ~= nil and string.find(onRej, "diveSpendBefore, serverLastSpendAt)", 1, true) ~= nil
+			end
+			expect.equal(ok(client), true, "wired")
+			local mutants: { { string } } = {
+				{ "serverLastSpendAt = Stamina.rebaseLastSpend(serverLastSpendAt, payload.lastSpendAt)", "" },
+				{ "diveSpendBefore, serverLastSpendAt)", "diveSpendBefore, -math.huge)" },
+			}
+			for _, m in mutants do
+				local cl = (
+					string.gsub(client, string.gsub(m[1], "%p", "%%%0"), (string.gsub(m[2], "%%", "%%%%")))
+				)
+				expect.equal(ok(cl), false, `mutant caught: {m[1]}`)
 			end
 		end
 	)

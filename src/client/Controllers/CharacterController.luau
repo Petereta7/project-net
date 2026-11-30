@@ -75,6 +75,8 @@ local serverStamina = Config.Stamina.Max
 local predictedStamina = Config.Stamina.Max
 local predictedAt = 0 -- game time (GameClock.now) of predictedStamina; a payload re-bases it to the payload's `at`
 local lastSpendAt = -math.huge -- game time of our last known spend (sprint frame, dive, jump release)
+-- R-149: the last finite lastSpendAt a PlayerState payload reported (a refused dive never drops below it)
+local serverLastSpendAt = -math.huge
 -- R-037: the server's Zone end (game time, nil = inactive), judged per use (Zone.activeAt at GameClock.now()).
 local serverZoneUntil: number? = nil
 local function serverZoneActive(): boolean
@@ -431,7 +433,9 @@ local function onActionRejected(payload: unknown)
 		return
 	end
 	local reason = (payload :: { [any]: unknown }).reason
-	lastSpendAt = DiveMath.spendAfterRefusal(lastSpendAt, diveClaimedAt :: number, diveSpendBefore) -- R-134
+	-- R-134 / R-149: give the dive's spend back, but keep any server spend a payload already reported
+	local diveAt = diveClaimedAt :: number
+	lastSpendAt = DiveMath.spendAfterRefusal(lastSpendAt, diveAt, diveSpendBefore, serverLastSpendAt)
 	if not diveLungeEnded then
 		endLunge(h)
 	end
@@ -687,6 +691,7 @@ local function onPlayerState(payload: Types.PlayerStatePayload)
 		else GameClock.now()
 	-- R-060: server-only spends (touches, the jump's take-off) delay regen too; max keeps a local spend it hasn't seen
 	lastSpendAt = Stamina.rebaseLastSpend(lastSpendAt, payload.lastSpendAt)
+	serverLastSpendAt = Stamina.rebaseLastSpend(serverLastSpendAt, payload.lastSpendAt) -- R-149
 	serverZoneUntil = if type(payload.zoneUntil) == "number" then payload.zoneUntil else nil
 	-- R-134: locks only with Shift held at this payload (a 0 from a dive / jump with Shift up doesn't)
 	sprintLocked = Stamina.sprintLocks(

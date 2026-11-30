@@ -146,7 +146,7 @@ return function(test)
 			{ "a later spend (jump after the dive) stays", 50.2, 50, 40, 50.2 },
 		}
 		for _, r in rows do
-			expect.equal(DiveMath.spendAfterRefusal(r[2], r[3], r[4]), r[5], r[1])
+			expect.equal(DiveMath.spendAfterRefusal(r[2], r[3], r[4], -math.huge), r[5], r[1])
 		end
 	end)
 
@@ -154,7 +154,7 @@ return function(test)
 		-- a spend at 40, stamina 30; dive claimed at 50 (stamina 30 -> 15 predicted), refused; the payload re-syncs 30 at 50.1
 		local before = 40
 		local diveAt = 50
-		local regenFrom = DiveMath.spendAfterRefusal(diveAt, diveAt, before) + C.RegenDelay
+		local regenFrom = DiveMath.spendAfterRefusal(diveAt, diveAt, before, -math.huge) + C.RegenDelay
 		local client = Stamina.predict(30, "idle", 50.1, 50.4, regenFrom, SPRINT)
 		local server = Stamina.predict(30, "idle", 50.1, 50.4, before + C.RegenDelay, SPRINT)
 		expect.near(client, server, 1e-9)
@@ -186,7 +186,7 @@ return function(test)
 			expect.truthy(
 				string.find(
 					cc,
-					"lastSpendAt = DiveMath.spendAfterRefusal(lastSpendAt, diveClaimedAt",
+					"lastSpendAt = DiveMath.spendAfterRefusal(lastSpendAt, diveAt, diveSpendBefore",
 					1,
 					true
 				) ~= nil,
