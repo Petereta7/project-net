@@ -14206,3 +14206,51 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
 - **Studio:** skipped (Studio MCP not connected). R-038's Pass at lag 0.1 plus the 2-client look stays owed. It now also covers
   a second client 0.1–0.2 s behind: the ball rests on the contact until it leaves once.
 - Claim released. **Next for A:** the owed Studio session when MCP is connected.
+
+### T-097 part 2 A-107 (`Bot.IntentKeep` + R-144 for both values + `retasks`) — DONE @ 03419b6 (14bb3d7 before the rebase onto A's R-038 / T-119 and B's R-148 / slice 2a commits) (behind `Bot.IntentBoard`, default 0 bit-identical) (Coder C)
+- **Order note:** A-107 (10:10) answered my Q-065 addendum, but my 956536e (11:23) had built A-106 without seeing it. The 11:20 order listed A-107,
+  so this commit builds it. The 12:15 order skips it, but nothing withdraws A-107, and the switch makes A-106 vs A-107 a measured choice, not a guess.
+- **Built (A-107 items 1–2):**
+  - `Config.Bot.IntentKeep = 0` (TuneList next to IntentBoard). **1** = slice 2c as committed (frozen set read, kept board, ticks, A-106's
+    take-off read, lock). **0** = every `readSpots` / `commitDefence` call reads `laneOdds` from the defenders now and auctions on a fresh
+    board (slice 2b's path). `BotBrain.intentTick` returns at once, and `BotDriver.intentTick` returns before building a world.
+  - **R-144 for both values:** with 0, `World.intent` keeps only R-144's base tasks per set (`baseMemo`: no read, no board, so `memoOf` finds
+    nothing). An unpicked member on an intent run gets its planner task back at the take-off commit.
+  - Item 3 (drop the q65a stash): the stash `Q-065 experiment arms` is **still there**. My `git stash drop` was refused by the permission
+    layer on this PC. Nothing from it is in this commit. The human may drop it (`git stash drop` in project-net-c), or it can stay.
+- **Rows (tests/IntentTick, 13 now):** the kept-board rows pin IntentKeep 1; R-144's commit row runs for **1 and 0**. New: keep 0's take-off
+  commit after the defenders moved differs from the set-time defenders' read (teeth: live), equals the plain slice 2b commit (read + picks),
+  no board / read kept, no tick; keep 0's later plan point = a fresh read + board, while keep 1 on the same world gives other tasks (the
+  "IntentKeep ignored" teeth); keep 0's driver tick builds no world. **Mutations:** `keepsBoard` → true: 2 rows red; the BotDriver guard
+  removed: 1 row red.
+- **Phase standard** (`sim_sweep --matches 60 --seed0 8500 --length set --phases 4 --workers 14`, local, on 14bb3d7's tree before the rebase;
+  `--against` the board-0 run; 0 invariants and 0 rejected touches in every phase of every arm):
+
+  | arm | hashes (p0 / p1 / p2 / p3) | dig % (diff vs board 0, 95 % CI) | kill % | 1st-ball SO % | SO % | retasks mean / max / > 2 |
+  |---|---|---|---|---|---|---|
+  | board 0 | 325026de / f047a336 / 654b1e99 / 1d4da65f (**unchanged**) | 39.5 | 54.5 | 47.7 | 58.5 | 1.427 / 6 / 0.67 % |
+  | board 1, keep 1 | 647614e9 / 01626a84 / 82cac28d / a589e8d0 (**= 956536e**) | 30.0 (−9.5 [−10.4, −8.6]) | 61.5 | 62.7 | 70.7 | 1.276 / 6 / **5.31 %** |
+  | board 1, keep 0 + R-144 (**the default arm with the board on**) | 65c07d02 / 48c98342 / 1d846a4b / 049e10db | 29.2 (−10.2 [−11.1, −9.4]) | 62.3 | 63.2 | 70.8 | 1.224 / 5 / 0.46 % |
+  | board 1, keep 0, R-144's commit restore off (temporary edit, not committed) | db433a9b / c88675d7 / 09d55247 / df423859 (**= x2 = slice 2b**) | 28.3 | 63.4 | 65.5 | 72.8 | — |
+
+  - Hash rows: board 0 unchanged, keep 1 = slice 2c as committed, keep 0 = x2 exactly once R-144 is off. With R-144 on (A-107 asks for it in
+    both values), keep 0 is a new stream, +0.9 dig over x2.
+  - **keep 1 vs keep 0 + R-144: 30.0 vs 29.2.** That's within noise of each other (each CI vs board 0 is about ±0.9). Neither closes the gap:
+    both are ~10 points under board 0, and the short first-ball cross is still the cause (A-104).
+- **`retasks` (A-107's dithering metric, new in `tools/intent_table`):** per attack (an accepted Set touch to the next touch) and per bot of
+  the other team, the number of times its task goal moves > 1 stud. Mean / max / share > 2 are in the table above.
+  - **Finding:** every > 2 case in board 0 and keep 0 has a **hitter freeze** in the window (806 / 806 and 493 / 493). On a freeze timeout
+    (`unfreeze timeout`) the planner replans everyone and the commit reads again, so the freeze end is a third and fourth plan point.
+    **Without a freeze, max = 2 in both** (= the read points), so keep 0 re-reads at no other moment.
+  - **keep 1 dithers:** 5,784 cases > 2, and only 2,180 of them have a freeze. Without a freeze the max is **5**: the intent ticks move bodies
+    between the set and the take-off. That's the ticks (A-100's CallDelay / SwitchGain across passes) reaching what the fresh read does
+    in one step.
+  - (scratch scripts, not committed: `.cache/a107/frz.py`)
+- **Checks:** `tools/check_all` PASS all 5 on 14bb3d7 (264 s, fingerprint 1b3c97920832, **1894 passed** = the plain count). After the rebase
+  (03419b6): PASS all 5 (315 s, fingerprint 339ef20765d5, **1951 passed** = the plain count). I did not re-sweep after the rebase: the rebase
+  brought B's flag-gated R-148 / slice 2a and A's R-038 Stillpoint hold, so the hashes above are 14bb3d7's tree.
+- **Owed:** nothing in Studio (default off).
+- **Proposal for the gate:** keep both arms until the gate is decided (A-107's cleanup rule). Keep 0 has half the dithering of keep 1 and
+  the same dig, with less code, so I'd run the remaining slices on **keep 0**.
+- **Next for C** (12:15 order): the real-spike re-auction (a fresh read on the real trajectory, same rule) → A-103 (b) BlockStopShare → A-104
+  seam (`dg`) → the gate, with the cross [12, 18) cause report first. The T-097 claim stays with C.
