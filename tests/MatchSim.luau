@@ -475,6 +475,9 @@ export type Sim = {
 	onFrame: ((sim: Sim) -> ())?, -- T-086: called at the end of every frame (ReplayTrack fidelity test)
 	onRallyStart: ((sim: Sim) -> ())?, -- R-117: called by MatchSim.rally before the rally reset (tests/RoleSwitch's hand-off)
 	drill: DrillHooks?, -- T-108 part 3b: the forced attack of the running drill (nil = a normal rally)
+	-- A-102: the last recorded attack's unblocked landing time; the first frame at / past it records the defenders'
+	-- roots (`attackland`, recording only; nil = nothing pending).
+	attackWatch: { at: number, hitter: number, team: string }?,
 }
 
 local function bump(sim: Sim, key: string, n: number?)
@@ -1224,6 +1227,8 @@ local function emitAttack(sim: Sim, b: Bot, traj: Trajectory, t: number, plan: T
 		fields[k] = v
 	end
 	emit(sim, "attack", fields)
+	sim.attackWatch =
+		{ at = (Trajectory.landing(traj, BallSim.floorContactY())), hitter = b.id, team = other(b.team) }
 end
 
 -- T-094 missed-ball audit (recording only; never changes the match) ------------------------------------------------
@@ -3012,6 +3017,18 @@ end
 function MatchSim.frame(sim: Sim)
 	sim.frame += 1
 	frameBody(sim)
+	local watch = sim.attackWatch
+	if watch and sim.events and sim.game >= watch.at then
+		-- A-102: the defending team's roots at the attack's unblocked landing time (the first frame at / past it).
+		sim.attackWatch = nil
+		local roots = {}
+		for _, o in sim.bots do
+			if o.team == watch.team then
+				table.insert(roots, { id = o.id, pos = o.pos })
+			end
+		end
+		emit(sim, "attackland", { hitter = watch.hitter, at = watch.at, defenders = roots })
+	end
 	if sim.events and sim.frame % MatchSim.SNAP_EVERY == 0 then
 		local roots = {}
 		for _, b in sim.bots do
@@ -3041,6 +3058,7 @@ local function resetRally(sim: Sim, key: number, serving: string, place: { [numb
 	sim.freeze = nil
 	sim.lostSpike = {}
 	sim.audit = nil
+	sim.attackWatch = nil
 	sim.touchesThisRally = 0
 	sim.lastTouch = nil
 	sim.lastSide = 0

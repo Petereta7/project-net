@@ -103,4 +103,79 @@ return function(test)
 			expect.truthy((wide.real :: number) > 0, `real {wide.real}`)
 		end
 	)
+	-- A-102: the wall (active boxes near the net, one Z span + the top) and the net-plane crossing.
+	local function jumper(id: number, z: number, x: number?, held: boolean?): AttackProbe.Blocker
+		local vy0 = BotBrain.launchVy(1, false)
+		local start = Vector3.new(x or 1.5, BotBrain.STANDING_Y, z)
+		return {
+			id = id,
+			ground = start,
+			facing = FACE,
+			air = { t0 = 9.8, start = start, hvel = Vector3.zero, vy0 = vy0, landAt = BotBrain.airTime(vy0) },
+			held = if held == nil then true else held,
+			mult = 1,
+			zoneUntil = 0,
+		}
+	end
+
+	test(
+		"wall: one box = its own Z extent and top; two = the union; grounded / unheld / far bodies don't count",
+		function()
+			local tc = 10
+			local one = AttackProbe.wall({ jumper(1, 4) }, tc) :: AttackProbe.Wall
+			expect.truthy(one ~= nil, "a held jumper at the net is a wall")
+			local pos = AttackProbe.bodyAt(jumper(1, 4), tc)
+			local shape = TouchMath.hitShape("Block", CFrame.lookAt(pos, pos + FACE), 1)
+			expect.equal(one.n, 1)
+			expect.near(one.top, TouchMath.shapeTopY(shape), 1e-4)
+			expect.near((one.zmin + one.zmax) / 2, shape.centre.Z, 1e-4)
+			expect.truthy(one.zmax - one.zmin > 0, "a width")
+			local two = AttackProbe.wall({ jumper(1, 4), jumper(2, -3) }, tc) :: AttackProbe.Wall
+			expect.equal(two.n, 2)
+			expect.near(two.zmax, one.zmax, 1e-4)
+			expect.near(two.zmin, one.zmin - 7, 1e-4)
+			expect.equal(
+				AttackProbe.wall({ jumper(1, 4, nil, false) }, tc),
+				nil,
+				"jump without the block held"
+			)
+			expect.equal(AttackProbe.wall({ jumper(1, 4, 20) }, tc), nil, "deep in the court")
+			expect.equal(AttackProbe.wall({ jumper(1, 4) }, 9), nil, "before the take-off")
+		end
+	)
+
+	test(
+		"netCross: the time and point the ball centre crosses X = 0; nil when it never does within HORIZON",
+		function()
+			local tc = 10
+			local traj = {
+				t0 = tc,
+				p0 = Vector3.new(-7, 12, 2),
+				v0 = Vector3.new(70, -10, 7),
+				gravity = 60,
+				drag = 0,
+			} :: any
+			local dt, p = AttackProbe.netCross(traj, tc)
+			expect.near(dt :: number, 0.1, 1e-4)
+			local pv = p :: Vector3
+			expect.near(pv.X, 0, 1e-2)
+			expect.near(pv.Z, 2.7, 1e-3)
+			expect.near(pv.Y, 12 - 1 - 30 * 0.01, 1e-3)
+			local back = {
+				t0 = tc,
+				p0 = Vector3.new(-7, 12, 0),
+				v0 = Vector3.new(-30, 0, 0),
+				gravity = 60,
+				drag = 0,
+			} :: any
+			expect.equal((AttackProbe.netCross(back, tc)), nil)
+			-- measure carries both into the report: the margin reads the wall at the crossing.
+			local r = AttackProbe.measure(traj, tc, tc - 0.3, -1, { jumper(1, 4) }, BotBrain.gravityParams())
+			expect.near(r.netT :: number, 0.1, 1e-4)
+			expect.near(r.netY :: number, pv.Y, 1e-3)
+			expect.truthy(r.wall ~= nil and r.wallNet ~= nil, "wall at contact and at the crossing")
+			local wn = AttackProbe.wall({ jumper(1, 4) }, tc + (r.netT :: number)) :: AttackProbe.Wall
+			expect.near((r.wallNet :: AttackProbe.Wall).top, wn.top, 1e-6)
+		end
+	)
 end

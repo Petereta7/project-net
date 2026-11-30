@@ -15,6 +15,10 @@
 --     whether its box was active at contact.
 -- A-096: the depth bins and the defence table print for the cross too, split killed / dug / other, with the nearest
 -- defender's and the read cell's distance to the landing.
+-- A-102: the deep seam on the hitter's own side (depth >= 48, landing Z +12..+24 on the hitter's side): the wall at the
+-- hitter's contact and when the ball crosses the net plane (AttackProbe.wall), the ball's margin over the wall top there,
+-- whether the landing is inside the wall's Z shadow (the contact -> wall edges lines, extended to the landing depth), the
+-- straight-line graze depth d = hb * dc / (hc - hb), and the nearest defender at contact and at landing (`attackland`).
 -- Usage: lune run tools/line_defence <dir-or-log> [more...]
 local roblox = require("@lune/roblox") :: any
 local fs = require("@lune/fs")
@@ -83,6 +87,16 @@ type Row = {
 	closest: number?,
 	active: boolean?,
 	tti: number?, -- digreach: the best defender's time margin (actual)
+	-- A-102 (nil on logs from before the probe fields)
+	wallN: number?, -- blockers in the wall at the net crossing (else at contact)
+	margin: number?, -- ball centre over the wall top at the net plane, minus the ball radius (+ = clears)
+	shadow: boolean?, -- the landing is inside the wall's Z shadow at the landing depth
+	graze: number?, -- d = hb * dc / (hc - hb) (math.huge when the contact is at / below the top)
+	cWallN: number?, -- the wall at contact
+	cSpan: number?,
+	cTop: number?,
+	nearLandDist: number?, -- the nearest defender's flat distance to the landing at the landing time
+	nearLandRole: string?, -- its read role at contact
 }
 local rows: { Row } = {}
 
@@ -95,7 +109,13 @@ for _, path in paths do
 		if ev == "rally" then
 			serving = e.serving
 			seq = {}
-		elseif (ev == "touch" and e.accepted) or ev == "attack" or ev == "read" or ev == "digreach" then
+		elseif
+			(ev == "touch" and e.accepted)
+			or ev == "attack"
+			or ev == "read"
+			or ev == "digreach"
+			or ev == "attackland"
+		then
 			table.insert(seq, e)
 		elseif ev == "point" and serving then
 			local touches: { any } = {}
@@ -145,7 +165,11 @@ for _, path in paths do
 					end
 				end
 				local after = false
+				local landEv = nil
 				for _, x in seq do
+					if x.ev == "attackland" and probe and x.hitter == atk.who and not landEv then
+						landEv = x
+					end
 					if x == atk then
 						after = true
 					elseif
@@ -198,6 +222,43 @@ for _, path in paths do
 							if dist < best then
 								best = dist
 								r.nearDist, r.nearRole = dist, d.role or d.task or "none"
+							end
+						end
+					end
+					-- A-102: the wall, the margin, the shadow, the graze depth.
+					local c = vec(probe.contact or atk.contact)
+					local w = probe.wallNet or probe.wall
+					if probe.wall then
+						r.cWallN = probe.wall.n
+						r.cSpan = probe.wall.zmax - probe.wall.zmin
+						r.cTop = probe.wall.top
+					end
+					r.wallN = if w then w.n else 0
+					if w then
+						if probe.netY then
+							r.margin = probe.netY - w.top - Config.Ball.Diameter / 2
+						end
+						local k = (land.X - c.X) / (0 - c.X)
+						local za = c.Z + (w.zmin - c.Z) * k
+						local zb = c.Z + (w.zmax - c.Z) * k
+						r.shadow = land.Z >= math.min(za, zb) and land.Z <= math.max(za, zb)
+						local hc, hb, dc = c.Y, w.top, math.abs(c.X)
+						r.graze = if hc > hb then hb * dc / (hc - hb) else math.huge
+					end
+					if landEv then
+						local bestL = math.huge
+						for _, d in landEv.defenders or {} do
+							local dist = (flat(d.pos) - land).Magnitude
+							if dist < bestL then
+								bestL = dist
+								r.nearLandDist = dist
+								local role = "none"
+								for _, m in probe.defMotion or {} do
+									if m.id == d.id then
+										role = m.role or m.task or "none"
+									end
+								end
+								r.nearLandRole = role
 							end
 						end
 					end
@@ -430,3 +491,152 @@ for _, k in zk do
 		)} |`
 	)
 end
+
+-- A-102: the deep seam on the hitter's own side.
+local SEAM_DEPTH, SEAM_Z0, SEAM_Z1 = 48, 12, 24
+local function pctl(xs: { number }, q: number): string
+	if #xs == 0 then
+		return "-"
+	end
+	table.sort(xs)
+	local v = xs[math.clamp(math.ceil(q * #xs), 1, #xs)]
+	return if v == math.huge then "inf" else string.format("%.2f", v)
+end
+print("")
+print(
+	`A-102 deep seam (depth >= {SEAM_DEPTH}, landing Z +{SEAM_Z0}..+{SEAM_Z1} on the hitter's side): the wall when the ball crosses the net plane (else at contact)`
+)
+local seam: { Row } = {}
+for _, r in rows do
+	if r.depth >= SEAM_DEPTH and r.sideZ >= SEAM_Z0 and r.sideZ < SEAM_Z1 then
+		table.insert(seam, r)
+	end
+end
+local probed = 0
+for _, r in seam do
+	probed += if r.wallN ~= nil then 1 else 0
+end
+print(`seam attacks {#seam}, with the A-102 probe fields {probed}`)
+print(
+	"| group | n | (kill + tool) % | dug % | margin p10 | p50 | p90 | clears % | in shadow % | depth > d % | d p50 | depth p50 | nearest @contact p50 | nearest @landing p50 | nearest role @landing (top 2) |"
+)
+print("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+local function seamRow(name: string, g: { Row })
+	local kills, dug, clears, mn, shadow, sn, beyond, bn = 0, 0, 0, 0, 0, 0, 0, 0
+	local m, gd, dp, nc, nl = {}, {}, {}, {}, {}
+	local roles: { [string]: number } = {}
+	for _, r in g do
+		kills += if isKill(r) then 1 else 0
+		dug += if r.outcome == "dug" then 1 else 0
+		if r.margin then
+			table.insert(m, r.margin)
+			mn += 1
+			clears += if r.margin > 0 then 1 else 0
+		end
+		if r.shadow ~= nil then
+			sn += 1
+			shadow += if r.shadow then 1 else 0
+		end
+		if r.graze then
+			bn += 1
+			beyond += if r.depth > r.graze then 1 else 0
+			table.insert(gd, r.graze)
+		end
+		table.insert(dp, r.depth)
+		if r.nearDist then
+			table.insert(nc, r.nearDist)
+		end
+		if r.nearLandDist then
+			table.insert(nl, r.nearLandDist)
+		end
+		if r.nearLandRole then
+			roles[r.nearLandRole] = (roles[r.nearLandRole] or 0) + 1
+		end
+	end
+	local rk = {}
+	for k in roles do
+		table.insert(rk, k)
+	end
+	table.sort(rk, function(a, b)
+		return roles[a] > roles[b] or (roles[a] == roles[b] and a < b)
+	end)
+	local top = {}
+	for i = 1, math.min(2, #rk) do
+		table.insert(top, `{rk[i]} {pct(roles[rk[i]], #g)}`)
+	end
+	print(
+		`| {name} | {#g} | {pct(kills, #g)} | {pct(dug, #g)} | {pctl(m, 0.1)} | {pctl(m, 0.5)} | {pctl(m, 0.9)} | {pct(
+			clears,
+			mn
+		)} | {pct(shadow, sn)} | {pct(beyond, bn)} | {pctl(gd, 0.5)} | {pctl(dp, 0.5)} | {pctl(nc, 0.5)} | {pctl(
+			nl,
+			0.5
+		)} | {table.concat(top, ", ")} |`
+	)
+end
+local function filter(pred: (Row) -> boolean): { Row }
+	local out = {}
+	for _, r in seam do
+		if pred(r) then
+			table.insert(out, r)
+		end
+	end
+	return out
+end
+seamRow("all", seam)
+seamRow(
+	"in shadow",
+	filter(function(r)
+		return r.shadow == true
+	end)
+)
+seamRow(
+	"outside shadow",
+	filter(function(r)
+		return r.shadow == false
+	end)
+)
+seamRow(
+	"no wall",
+	filter(function(r)
+		return r.wallN == 0
+	end)
+)
+seamRow(
+	"1-blocker wall",
+	filter(function(r)
+		return r.wallN == 1
+	end)
+)
+seamRow(
+	"2+-blocker wall",
+	filter(function(r)
+		return (r.wallN or 0) >= 2
+	end)
+)
+seamRow(
+	"in shadow, 1 blocker",
+	filter(function(r)
+		return r.shadow == true and r.wallN == 1
+	end)
+)
+seamRow(
+	"in shadow, 2+ blockers",
+	filter(function(r)
+		return r.shadow == true and (r.wallN or 0) >= 2
+	end)
+)
+local cs, ct, cn = {}, {}, {}
+for _, r in seam do
+	if r.cSpan then
+		table.insert(cs, r.cSpan)
+		table.insert(ct, r.cTop :: number)
+	end
+	table.insert(cn, r.cWallN or 0)
+end
+print(
+	`wall at the hitter's contact (seam): blockers p50 {pctl(cn, 0.5)}, Z span p50 {pctl(cs, 0.5)}, top Y p10 / p50 / p90 {pctl(
+		ct,
+		0.1
+	)} / {pctl(ct, 0.5)} / {pctl(ct, 0.9)}`
+)

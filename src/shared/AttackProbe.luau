@@ -9,6 +9,8 @@
 --              taken off: <= 0 = the box is touched), with the bodies moving
 --   nearest    the opponent whose box (active or not) comes closest: its take-off time relative to the hitter's,
 --              airborne / held / active at contact, the box centre at contact, the closest approach and when
+--   wall       A-102: the active block boxes near the net at contact (count, Z span, top Y; AttackProbe.wall)
+--   netT/netY/netZ  A-102: when and where the ball centre crosses the net plane (X = 0), and `wallNet` = the wall then
 
 local BotBrain = require("./BotBrain")
 local Config = require("./Config")
@@ -56,7 +58,15 @@ export type Report = {
 	closest: number?, -- nearest's closest approach (box treated as active)
 	closestAt: number?, -- seconds after contact
 	closestRootY: number?,
+	wall: Wall?, -- A-102: the active wall at contact (nil: no active box near the net)
+	netT: number?, -- A-102: seconds after contact the ball centre crosses X = 0 (nil: not within HORIZON)
+	netY: number?,
+	netZ: number?,
+	wallNet: Wall?, -- A-102: the active wall when the ball crosses the net plane
 }
+
+-- A-102: the union of the active block boxes near the net at one instant: how many, their Z span and the highest top.
+export type Wall = { n: number, zmin: number, zmax: number, top: number }
 
 -- The body at game time t: (root position, airborne, vertical speed).
 function AttackProbe.bodyAt(b: Blocker, t: number): (Vector3, boolean, number)
@@ -113,6 +123,75 @@ end
 local function rootOf(pos: Vector3, facing: Vector3): CFrame
 	local f = TouchMath.flatUnit(facing) or Vector3.xAxis
 	return CFrame.lookAt(pos, pos + f)
+end
+
+-- A-102: a shape's Z half-extent around its centre (a Sphere: the radius; a Box: the rotated half-size along Z).
+local function shapeHalfZ(shape: any): number
+	if shape.sphere then
+		return shape.radius
+	end
+	local cf, size = shape.cframe, shape.size
+	return math.abs(cf.RightVector.Z) * size.X / 2
+		+ math.abs(cf.UpVector.Z) * size.Y / 2
+		+ math.abs(cf.LookVector.Z) * size.Z / 2
+end
+
+-- A-102: the wall at game time t: every blocker within the net range whose block is active then (TouchMath.blockActive),
+-- its shape (TouchMath.hitShape, the probe's own no-lean box) folded into one Z span and the highest top. nil = none.
+function AttackProbe.wall(blockers: { Blocker }, t: number): Wall?
+	local w: Wall? = nil
+	for _, b in blockers do
+		local pos, airborne = AttackProbe.bodyAt(b, t)
+		if
+			math.abs(pos.X) <= Config.Block.MaxNetDistance + 2
+			and TouchMath.blockActive(b.held and airborne, airborne, pos)
+		then
+			local shape = TouchMath.hitShape("Block", rootOf(pos, b.facing), b.mult)
+			local hz = shapeHalfZ(shape)
+			local top = TouchMath.shapeTopY(shape)
+			local cz = shape.centre.Z
+			if w then
+				local cur = w :: Wall
+				cur.n += 1
+				cur.zmin = math.min(cur.zmin, cz - hz)
+				cur.zmax = math.max(cur.zmax, cz + hz)
+				cur.top = math.max(cur.top, top)
+			else
+				w = { n = 1, zmin = cz - hz, zmax = cz + hz, top = top }
+			end
+		end
+	end
+	return w
+end
+
+-- A-102: the first time in (tc, tc + HORIZON] the ball centre is on the other side of X = 0 from the contact, refined
+-- by bisection to 1e-5 s: (seconds after contact, the position there), or nil.
+function AttackProbe.netCross(traj: Trajectory.Trajectory, tc: number): (number?, Vector3?)
+	local x0 = Trajectory.positionAt(traj, tc).X
+	if x0 == 0 then
+		return 0, Trajectory.positionAt(traj, tc)
+	end
+	local s = math.sign(x0)
+	local step = 1 / 240
+	local prev = tc
+	local t = tc
+	while t < tc + AttackProbe.HORIZON do
+		t = math.min(t + step, tc + AttackProbe.HORIZON)
+		if math.sign(Trajectory.positionAt(traj, t).X) ~= s then
+			local lo, hi = prev, t
+			while hi - lo > 1e-5 do
+				local mid = (lo + hi) / 2
+				if math.sign(Trajectory.positionAt(traj, mid).X) ~= s then
+					hi = mid
+				else
+					lo = mid
+				end
+			end
+			return hi - tc, Trajectory.positionAt(traj, hi)
+		end
+		prev = t
+	end
+	return nil, nil
 end
 
 function AttackProbe.measure(
@@ -196,6 +275,12 @@ function AttackProbe.measure(
 		end
 	end
 	local report: Report = { seen = seen, real = real, jumpers = jumpers }
+	report.wall = AttackProbe.wall(blockers, tc)
+	local nt, np = AttackProbe.netCross(traj, tc)
+	if nt and np then
+		report.netT, report.netY, report.netZ = nt, np.Y, np.Z
+		report.wallNet = AttackProbe.wall(blockers, tc + nt)
+	end
 	local nearest: Blocker? = nil
 	for _, b in near do
 		local cur = best[b.id]
