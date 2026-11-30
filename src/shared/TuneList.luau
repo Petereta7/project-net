@@ -103,6 +103,7 @@ add("Dive", "Dive.PopTargetX", 0.5)
 add("Dive", "Dive.Duration", 0.05) -- T-038
 add("Dive", "Dive.Recovery", 0.05) -- T-038
 add("Dive", "Dive.LandBuffer", 0.01) -- T-038
+add("Dive", "Dive.PressCarry", 0.01) -- R-032
 add("Dive", "Dive.HitWindowAfter", 0.01) -- T-038
 
 -- T-111 (human 10:10 PM Nov 28): every hitbox's size and centre offset, for the hitbox editor (part 2) and

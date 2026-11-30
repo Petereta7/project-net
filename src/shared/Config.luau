@@ -274,6 +274,7 @@ local Config = {
 		Recovery = 0.8, -- GDD 3.8, seconds on floor
 		VaultWindow = 0.15, -- GDD 3.9, Sprint+Jump window after dive end, seconds
 		LandBuffer = 0.1, -- T-024, s: Q pressed this long before landing dives on touchdown
+		PressCarry = 0.1, -- R-032 TUNE, s: a Set / BackSet pressed this long before the recovery ends starts on the dive-end frame
 		-- T-024 dive hitbox: yaw-only box hugging the floor along the dive direction, see TouchMath.diveBox.
 		BoxForward = 1.5, -- T-024 TUNE, studs, box centre = root part + horizontal facing x this ...
 		BoxDown = 1.5, -- T-024 TUNE (spec BoxUp -1.5; Config numbers are non-negative), studs, ... - up x this

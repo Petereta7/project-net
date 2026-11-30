@@ -232,6 +232,8 @@ local function env(): InputLogic.Env
 		tossLandBuffer = Tune.get("Serve.TossLandBuffer"),
 		tossEchoTimeout = Tune.get("Serve.TossEchoTimeout"), -- R-127
 		diveSetOpen = DiveMath.divingSet(GameClock.now(), diveAt, diveFired), -- T-096 part 2
+		diveRemaining = DiveMath.remaining(GameClock.now(), diveAt), -- R-032
+		pressCarry = Tune.get("Dive.PressCarry"), -- R-032
 	}
 end
 

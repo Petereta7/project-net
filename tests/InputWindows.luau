@@ -424,15 +424,32 @@ Windows.cases = {
 			return { frames = e + D(20), inputs = { press(0, "Dive"), press(e + o, "SetForward") } }
 		end,
 		judge = function(o, r)
+			-- R-032: a press in the last Dive.PressCarry of the recovery starts the charge on the dive-end frame (it was
+			-- "design" = dropped at -3 ... -1 before)
 			local e = Sim.DIVE_FRAMES
-			if o < 0 then
-				return if #Sim.frames(r, "SetStart") == 0
-					then design(
-						"presses are locked in the dive's recovery (T-024; T-096 part 2: only its hit window sets)"
-					)
-					else fail("set charge in the dive's recovery")
+			return none(Sim.frames(r, "SetRelease"), "SetRelease")
+				or onceAt(Sim.frames(r, "SetStart"), math.max(e, e + o), "set charge")
+		end,
+	},
+	{
+		-- R-032: a tap (press + release a frame later) around the dive end is one set, never lost or doubled
+		id = "settap_x_diveend",
+		input = "SetForward tap",
+		transition = "dive end",
+		scenario = function(o)
+			local e = Sim.DIVE_FRAMES
+			return {
+				frames = e + D(20),
+				inputs = { press(0, "Dive"), press(e + o, "SetForward"), release(e + o + 1, "SetForward") },
+			}
+		end,
+		judge = function(o, r)
+			local e = Sim.DIVE_FRAMES
+			local v = onceAt(Sim.frames(r, "SetStart"), math.max(e, e + o), "set charge")
+			if v.status ~= "ok" then
+				return v
 			end
-			return onceAt(Sim.frames(r, "SetStart"), e + o, "set charge")
+			return onceAt(Sim.frames(r, "SetRelease"), math.max(e, e + o + 1), "set release")
 		end,
 	},
 	{
@@ -450,6 +467,16 @@ Windows.cases = {
 		judge = function(o, r)
 			local w = Sim.DIVE_WINDOW_FRAMES
 			local starts, releases = Sim.frames(r, "SetStart"), Sim.frames(r, "SetRelease")
+			local e = Sim.DIVE_FRAMES
+			if o > 0 and (e - (w + o)) * Sim.DT <= Sim.PRESS_CARRY + 1e-9 then
+				-- R-032: the sim's recovery is short, so at 30 fps w + 3 is already inside Dive.PressCarry of the end:
+				-- the tap carries to the dive-end frame (one set there), never a set in the recovery
+				local v = onceAt(starts, e, "carried set charge")
+				if v.status ~= "ok" then
+					return v
+				end
+				return onceAt(releases, e, "carried set release")
+			end
 			if o > 0 then
 				if #starts == 0 and #releases == 0 then
 					return design("presses are locked in the dive's recovery (T-024)")

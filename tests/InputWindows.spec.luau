@@ -9,9 +9,13 @@ local Windows = require("./InputWindows")
 local expect = require("./expect")
 
 -- T-079 class F: cells whose decision may differ from 60 fps because the window is defined in seconds and the frame
--- falls outside it at that rate ("<case id> <fps> <offset>" -> reason). Empty: at 30 and 144 fps every cell gives the
+-- falls outside it at that rate ("<case id> <fps> <offset>" -> reason). Otherwise at 30 and 144 fps every cell gives the
 -- 60 fps decision (−3 … +3 frames stay inside Spike.TakeoffGrace 0.15 s even at 30 fps, where 3 frames = 0.1 s).
-local SECONDS_CELLS: { [string]: string } = {}
+local SECONDS_CELLS: { [string]: string } = {
+	-- R-032: the sim's dive has 12 frames (0.2 s) between the hit window's end and the dive end; at 30 fps w + 3 is
+	-- 0.1 s before the end = inside Dive.PressCarry, so the press carries to the dive-end frame instead of staying locked
+	["set_x_divewindow 30 +3"] = "Dive.PressCarry 0.1 s = 3 frames at 30 fps",
+}
 
 return function(test)
 	for _, fps in Windows.RATES do

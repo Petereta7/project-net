@@ -47,6 +47,12 @@
 -- window is open and unused (`env.diveSetOpen`, DiveMath.divingSet), a charge started before the dive carries into it,
 -- and a running / armed set holds the dive's automatic pop back (`setHoldsDive`): the player chose to set. When the
 -- window closes (recovery) a running charge or armed set is cancelled ("SetCancel").
+--
+-- R-032: presses in the recovery stay locked (T-024), except a set pressed within Dive.PressCarry of the dive end
+-- (`env.diveRemaining`): it is remembered (`carrySet`, last press wins) and starts on the "DiveResume" frame ("SetStart"
+-- there, the charge counted from that frame). If its key was already released, "SetRelease" follows in the same frame
+-- (a tap = charge ~0). Before, a set pressed 1-3 frames before the dive end was silently lost while one a frame later
+-- charged.
 
 local Config = require("./Config")
 local TouchMath = require("./TouchMath")
@@ -68,6 +74,10 @@ export type Env = {
 	diveSetOpen: boolean?,
 	-- R-127: Serve.TossEchoTimeout (nil = the Config value)
 	tossEchoTimeout: number?,
+	-- R-032: seconds until our dive ends (DiveMath.remaining; 0 / nil when not diving)
+	diveRemaining: number?,
+	-- R-032: Dive.PressCarry (nil = the Config value)
+	pressCarry: number?,
 }
 
 -- T-096 part 2: a released set waiting for the ball to enter the set box (os.clock times).
@@ -105,6 +115,9 @@ export type State = {
 	-- Serve.TossEchoTimeout passes. The server's TakeBall (attribute) and SetTrajectory (remote) can reach us on different
 	-- frames (class K), so a press between the echo and the drawn toss must still arm the hit.
 	floaterSentAt: number?,
+	-- R-032: a set pressed within Dive.PressCarry of the dive end, started on the DiveResume frame; `released` = its key
+	-- went up before that.
+	carrySet: { back: boolean, released: boolean }?,
 }
 
 function InputLogic.new(): State
@@ -142,6 +155,14 @@ function InputLogic.reset(s: State)
 	s.armedSet = nil
 	s.tossSentAt = nil
 	s.floaterSentAt = nil
+	s.carrySet = nil
+end
+
+-- R-032: is a set press while diving (outside the hit window) close enough to the dive end to carry over it?
+function InputLogic.setPressCarries(env: Env): boolean
+	local remaining = env.diveRemaining or 0
+	local carry = env.pressCarry or Config.Dive.PressCarry
+	return remaining > 0 and remaining <= carry + 1e-9
 end
 
 -- R-127: the toss echo latch. NetServeHold only turns false when the server takes the ball (one round trip after the
@@ -320,7 +341,22 @@ end
 -- An action went down / up (InputController.Changed). Presses during a dive are ignored; releases still clear state.
 function InputLogic.onInput(s: State, action: string, isDown: boolean, env: Env): { string }
 	local setKey = action == "SetForward" or action == "SetBackward"
+	if setKey and s.carrySet then -- R-032: a carried set waits for the dive end
+		local back = action == "SetBackward"
+		if isDown and env.diving then
+			s.carrySet = { back = back, released = false } -- last press wins
+			return {}
+		elseif not isDown and s.carrySet.back == back then
+			s.carrySet.released = true
+			return {}
+		elseif isDown then
+			s.carrySet = nil -- a press after the dive end (before this frame's resume) is a normal set: it wins
+		end
+	end
 	if isDown and env.diving and not (setKey and env.diveSetOpen) then -- T-096 part 2: diving sets
+		if setKey and not s.setCharging and InputLogic.setPressCarries(env) then
+			s.carrySet = { back = action == "SetBackward", released = false }
+		end
 		return {}
 	end
 	refreshLatch(s, env)
@@ -418,6 +454,7 @@ function InputLogic.cancelCharges(s: State)
 	s.receiveCharging = false
 	s.setCharging = false
 	s.armedSet = nil
+	s.carrySet = nil -- R-032
 	s.lmbHeldFromGround = false
 	s.lmbConsumed = false
 end
@@ -457,6 +494,7 @@ function InputLogic.onDiveStart(s: State)
 	s.blockHeld = false
 	s.lmbHeldFromGround = false
 	s.wasDiving = true
+	s.carrySet = nil -- R-032
 end
 
 -- Every frame (ActionController.stepBuffers, before the armed buffers): landing bookkeeping, the landing cancel, the
@@ -474,6 +512,17 @@ function InputLogic.step(s: State, env: Env): { string }
 		s.blockHeld = env.bumpDown and not s.tossRmbHeld and not s.spikeCharging
 		s.lmbHeldFromGround, s.lmbConsumed = env.primaryDown, false
 		table.insert(fx, "DiveResume")
+		local carry = s.carrySet
+		if carry then -- R-032: the set pressed in the last Dive.PressCarry of the recovery
+			s.carrySet = nil
+			s.setCharging, s.setChargeStart, s.setBack = true, env.now, carry.back
+			s.armedSet = nil
+			table.insert(fx, "SetStart")
+			if carry.released then
+				s.setCharging = false
+				table.insert(fx, "SetRelease")
+			end
+		end
 	end
 	s.wasDiving = env.diving
 	if env.diving and not env.diveSetOpen and (s.setCharging or s.armedSet) then -- T-096 part 2

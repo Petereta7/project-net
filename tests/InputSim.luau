@@ -28,6 +28,7 @@ Sim.LAND_BUFFER = 0.1 -- Dive.LandBuffer
 Sim.TOSS_LAND_BUFFER = 0.12 -- Serve.TossLandBuffer (R-033)
 Sim.SERVE_BUFFER = 0.1 -- Serve.BufferTime (T-048)
 Sim.TOSS_ECHO_TIMEOUT = 0.5 -- Serve.TossEchoTimeout (R-127)
+Sim.PRESS_CARRY = 0.1 -- Dive.PressCarry (R-032)
 
 -- T-079 class F: the frame rate. Every world duration is fixed in seconds (written as 60 fps frames) and rounded to
 -- whole frames at `fps`; Sim.frames60(n) does the same for a scenario's durations. Offsets around a transition are
@@ -207,6 +208,10 @@ function Sim.run(scn: Scenario): Result
 				tossLandBuffer = Sim.TOSS_LAND_BUFFER,
 				tossEchoTimeout = Sim.TOSS_ECHO_TIMEOUT, -- R-127
 				diveSetOpen = diveSetOpenAt(wf), -- T-096 part 2
+				diveRemaining = if divingAt(wf)
+					then ((diveStart :: number) + Sim.DIVE_FRAMES - wf) * Sim.DT
+					else 0, -- R-032
+				pressCarry = Sim.PRESS_CARRY, -- R-032
 			}
 		end
 		-- ActionController.tryServe

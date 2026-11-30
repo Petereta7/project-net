@@ -52,6 +52,15 @@ function DiveMath.busy(t: number, diveAt: number?): boolean
 	return t >= diveAt and t < diveAt + Tune.get("Dive.Duration") + Tune.get("Dive.Recovery")
 end
 
+-- R-032: seconds until a dive that started at `diveAt` ends (its recovery), 0 when it isn't running at `t` (nil `diveAt`,
+-- before the start, or at / after the end; the same edges as `busy`).
+function DiveMath.remaining(t: number, diveAt: number?): number
+	if not DiveMath.busy(t, diveAt) then
+		return 0
+	end
+	return (diveAt :: number) + Tune.get("Dive.Duration") + Tune.get("Dive.Recovery") - t
+end
+
 -- Stamina a dive costs: Stamina.DiveCost, x the Zone stamina-cost reduction while the Zone is active.
 function DiveMath.cost(zoneActive: boolean): number
 	return Config.Stamina.DiveCost * (if zoneActive then Config.Zone.StaminaCostMultiplier else 1)
