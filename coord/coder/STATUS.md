@@ -11763,3 +11763,49 @@ Lane C item taken while A's lane was empty (R-101's Studio row done at f2e4020) 
   **Finding (minor, client, not fixed): the panel doesn't show the no-team line after the owner leaves team A.** It keeps the last team A payload, so it still shows "Where team A gets scored on · this match: 55 points" with that match's top 5. The controller shows the no-team line only when it has never had a payload, and the server's "or nothing" answer never tells it the team is gone. A player who never joined does see the no-team line. **Proposed fix (lane A, small, your call):** clear the payload when the owner has no team (Workspace `NetPracticeHumans` / the player's team attribute, or an explicit `{ none = true }` reply that `HeatMapView.sanitize` accepts), plus a row. The lag 0.1 run for T-099 stays owed.
 - **Checks:** no code change (coord only), so check_all wasn't needed.
 - **Next for A:** wait for the Architect's review of R-107 (re-trigger `probe,parity,leanblock`) and this row. Claim released.
+
+
+### T-117 part 1 — DONE @ b4239a6 (free camera while input-locked + harness look decoupled from the viewport; parked / autopilot = part 2, not started) (Coder A)
+- **What:** with the T-107 lock on, `CameraController` hands the viewport to a `ReplayCam` free camera that starts where the view was
+  (`ReplayCam.fromCFrame`, so no jump). WASD / Q / E fly it (`ReplayCam.keyMove`), holding RMB + mouse turns it, Shift = fast and the
+  wheel = speed. A replay or the hitbox editor (`SetExternal`) still takes over and hands back to the free camera while locked.
+  `CameraMath.cameraMode(external, locked, map)` picks the owner in this order: external > testFree > map > aim.
+- **Harness look:** every look the game reads for the character goes through `CameraMath.gameplayLook` / `gameplayAim`: `GetLook` gives
+  facing, and `GetAim` gives the Receive / Set / Serve / Spike / Feint aim. While locked they return the aim camera's yaw / pitch, which only
+  the harness sets (`CameraLook`, `SetFlatLook`, FaceRequest). They never read the viewport, the cursor ray or Roblox's camera
+  (`LockMouse` false). At the lock the harness yaw starts at the character's facing.
+  **RootReport look:** RootReportController sends the root CFrame only and reads no camera, so nothing to change there.
+- **Unlock (every exit goes through `SetInputLock(false)` or a new Play, since the lock is module state):** the free camera is dropped, the
+  view eases back to the aim camera over 0.25 s, the cursor rule comes back (the step sets it every frame), and the aim source goes back to the
+  look / cursor ray.
+- **Banner:** "TEST RUNNING — free camera: WASD / Q / E + mouse", plus a hint line under it ("hold right mouse to look · Shift = fast ·
+  wheel = speed · your input never reaches the game"). Box widened to 640 px after the capture showed the text spilling over.
+- **Rows (`tests/TestFreeCam.spec.luau`, 4):**
+  - (1) the mode table, all 8 cases;
+  - (2) lock on: 2 s of W + D + E + Shift fly the camera > 5 studs while look / aim = harness. The same keys as real input through InputSim
+    (Q = Dive, Shift = Sprint, Space, LMB, RMB) give **0 actions / sends, 0 dives**;
+  - (3) free-camera sweep: yaw −180…180 step 15 × pitch −80…80 step 10 × shift lock on / off × LockMouse on / off, with the cursor following
+    the viewport. Set v0, back set v0, spike v0, aim and flat facing give exactly **1 distinct output**, equal to the harness look's;
+  - (4) unlock / exit table: back to the aim camera, the replay closed while still locked → testFree, the map shows again after unlock,
+    the aim goes back to the look / cursor / Roblox camera, respawn keeps the free camera, and a NaN view still gives a finite camera.
+- **Mutations (rows inside the spec, both caught):** aim read from the viewport while locked → the sweep gives > 100 outputs. Facing read
+  from the viewport → > 10 outputs (facing is flat: one output per yaw step).
+- **ClockLint:** CameraController `os.clock(` allowance 5 → 6, for the cosmetic ease back from the free camera (same kind of use as the
+  replay's ease).
+- **Studio (one Play Solo, started and stopped by me; Rojo synced; input lock ON for the whole test part):**
+  - Lock on: the free camera took over at the exact view, (1.50, 4.95, −22.50), and the banner + hint showed.
+  - **Real keys (rule 8 exception, this row needs real key events; lock still on):**
+    - W + E for 1.5 s, then Q, Space, D for 0.8 s: the camera flew 66 studs (up to the height cap). The character stayed put (root moved
+      **0.000**), stayed in the `Running` state with no dive and no jump, and its aim was unchanged.
+    - Then Q + A, S, a real LMB click and a wheel notch: the camera came back down and across to (−4.2, 5.3, 14.1), looking at the court.
+  - **Capture `T117_freecam3`:** the court from 48 studs away, the character standing at its spot, the banner on top.
+  - **Harness look:** `CameraLook(90, −20)` turned the aim to (−0.94, −0.34, 0) and the facing to −X. The viewport moved **0.000**.
+  - **Real RMB drag:** did not turn the free camera. MCP's synthetic mouse gives no `GetMouseDelta` (the known limit in CameraController's
+    header). The mouse-look code is the same as the replay / hitbox editor's RMB look. **The human's own RMB look is untested here** (HUMAN.md line).
+  - **Unlock:** the camera was back 12.9 studs behind the root at the harness yaw, the cursor was `LockCenter` with the icon off, the
+    crosshair was on, the aim = the camera look, and the banner was gone.
+  - Console: only `Input lock ON / OFF`. 0 errors, 0 touches or actions.
+- **Checks:** `[check_all] PASS: all 5 checks (743 s); fingerprint dc84aeed5405`; test_all **PASS 1466 passed = the plain count**. The first run caught the ClockLint count; it was fixed and the full suite re-run. Wall time was high because the machine is shared with B / C.
+- **Not in this part (T-117 item 4, part 2):** the parked mode (the character taken off the team, 12 bots) and the `autopilot` BotDebug op
+  (the bot brain drives the human's character through InputInject at human timing), with the 20-rally Studio session. Next for A: part 2,
+  then R-111.

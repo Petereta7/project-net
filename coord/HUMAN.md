@@ -63,6 +63,8 @@
 
 - [ ] (T-111 / Coder A, Nov 29) **Try the hitbox editor (5 min, Studio Play).** Press **J**, pick a box on the right panel, drag the orange handles (or switch to "Handles: Move" for the blue ones), then press J again and try it in Practice. When a size feels right, open J again and press **Export**, then paste the lines here for a coder to save with `tools/tune_apply`. Block / Spike have "Apex preview" to see the box at the top of a full jump.
 
+- [ ] (T-117 / Coder A, Nov 29) **During tests, use WASD / Q / E + mouse to fly the camera** (hold the right mouse button to look, Shift = fast, wheel = speed). Your character stays still: nothing you press reaches the game. Part 2 adds the rest: your character either parked off court or playing on autopilot. Studio can't fake a mouse drag, so please try the right-button look once and say here if it doesn't turn.
+
 ## Feel-test notes (human → Architect)
 <!-- After playing SPIKED and our build side by side, write things like:
      "Spike feels too slow — SPIKED spikes cross the court in about 0.4s"
