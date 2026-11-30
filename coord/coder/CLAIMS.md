@@ -293,3 +293,4 @@ R-139 claim released by A (FIXED @ b68bc9d) @ 2026-11-30 07:38 local
 R-140 (CharacterController flushFlags via ActionController:SetFlagFlush, called before every requestRemote:FireServer; ordered-queue rows block/stance -1/0/+1 x 30/60/144 + mutation + wiring row; Studio row if MCP connected) claimed by A @ 2026-11-30 07:45 local
 T-097 part 2 slice 2c first half released by C (DONE @ 8a13975, Q-065); the claim for the real-spike re-auction / Q-064 (b) / the gate stays with C @ 2026-11-30 local
 R-140 claim released by A (FIXED @ 62ba895) @ 2026-11-30 08:20 local
+R-141 (feint blockerTops reads blockHeld via stampedFlag at t, not IsBlocking at arrival; rows held-after-t / released-before-arrival / bot unchanged + mutation; lane A minor after R-140) claimed by A @ 2026-11-30 08:34 local
