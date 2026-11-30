@@ -7,4 +7,4 @@
 >
 > Format: `T-### claimed by B @ YYYY-MM-DD HH:MM PST`. History: `coord/coder/archive/CLAIMS-to-2026-11-30.md` (grep only).
 
-T-096 part 3 slice 2c (A-108 (a) + A-109: Set.TempoHigh 1.3 -> 1.05; rows: quick < medium < high, the opposite pin reachable at high at power 1 (needs 50.1 of 51), the outside's 0-slide speed above MaxSpeed; flag-0 hashes unchanged; then the pin slide <= 8 in the next unit; no Studio) claimed by B @ 2026-11-30 13:58 local
+T-096 part 3 MaxSpeed 56 (human Q-066 (c): Set.MaxSpeed 51 -> 56; re-pin every row pinning the old set feel, re-measure TempoHigh 1.3 vs 1.05 and the pin need at 56, flag-0 + flag-1 phase standard vs 325026de, new default hash, HUMAN.md line; no Studio) claimed by B @ 2026-11-30 14:59 local

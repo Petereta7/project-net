@@ -385,31 +385,40 @@ For Studio parity: A's R-055 note says the Studio Bots6 run didn't use Stillpoin
   `owner_only`. Not run here (Studio not used by B).
 - **Next for B:** resume R-109 from the stash after T-118 is accepted (per the interrupt rule), or a T-118 follow-up if the review asks.
 
-### T-096 part 3 slice 2a — DONE @ 6baf6b5 (70bc588 / d366d17 before the rebases onto C's T-122 part 1 + A's R-035, then A's coord-only aa0194c; check_all re-run after it: PASS all 5 (221 s, fingerprint 0efe97035a3f, 1892 passed = the plain count)) (a bot's jump charge is released when its take-off is gone; fixes slice 1's flag-1 invariant) (Coder B)
-- **Scope:** the latent driver bug from slice 1's STATUS (seed 8538 phase 3, `Bot.SetByTempo 1`: "bot 1 charging a jump for 0.528 s").
-  Jump sets / no-locked-roles / tempo misreads come in slice 2b. Multi-blockers still wait for C's intent board. Q-066 is still open.
-- **Cause:** MatchSim's Stillpoint pick sets the defenders `passive` and clears their `task`, but leaves `chargeFrom` set. Nothing ever
-  cleared it, because only `takeOff` clears it. `BotDriver.replan` has the same hole: it gives a busy (charging) body a non-base task with
-  no `jumpAt`. The game's paths (`yieldToHuman`, debug `place`) already clear it by hand.
-- **Fix:** pure `BotDriver.chargeStale(chargeFrom, task, chargeTime)`, checked at the start of `stepGround`. The charge is stale when:
-  - there is no task (passive / cleared);
-  - the task has no `jumpAt`;
-  - the task's charge starts after the charge already held (a retimed / replaced take-off re-arms at its own start, so the charge used
-    is its own).
-  A stale charge is released without a jump, like a player letting go.
-- **Rows (`tests/BotDriver.spec`, +2):**
-  - The chargeStale table (10 rows).
-  - The driver row: a passive body with its task cleared is released on its next frame and never takes off. A non-jump task releases the
-    charge, and the body moves in the same frame. A retimed take-off re-arms at its new start and takes off once with charge 0.500.
-  - **Mutation:** with the `stepGround` call removed, the driver row is red.
-- **Repro:** `match_record … 1 8538 set 60 1 6 0 phase=0.0125 params={"Bot.SetByTempo":1}`. Before: 1 `invariant_fail`. After: 0.
-- **Phase standard** (`sim_sweep --matches 60 --seed0 8500 --length set --phases 4 --workers 14`, local):
-  - **Flag 0: 325026de / f047a336 / 654b1e99 / 1d4da65f**, bit-identical to the baseline.
-  - **Flag 1** (`--against` flag 0): 09c15517 / f4d0f9c4 / 5f1984a0 / **f65e225c**. The first three are identical to slice 1. Phase 3 changed
-    (was a6ca2c0c) only because seed 8538 now plays on past the old failure. **0 invariant failures.** Side-out +10.1 [8.7, 11.5],
-    kill −5.1, dig −1.5 (same as slice 1). The flag stays 0 until Q-066 is answered.
-- **Checks:** `lune run tools/check_all` → PASS all 5 (225 s, fingerprint 403ba7c14fe8, **1863 passed** = the plain count). rojo build ✓.
-- **Studio:** none (no behaviour change at the defaults).
-- Claim released.
+### T-096 part 3 slice 2c — DONE @ 6dc3c8f (29bc9b8 / 14c6419 before the rebases onto A's T-092 slice 1 + C's A-103 (b), then A's R-150 + R-151; check_all re-run after each: PASS all 5 (600 s, 01159ea0bdd2), then PASS all 5 (332 s, fingerprint 3ce497055456)) (A-108 (a): `Set.TempoHigh` 1.3 → 1.05; behind `Bot.SetByTempo`, flag 0 unchanged) (Coder B)
+- **Change:** `Config.Set.TempoHigh` = 1.05 (TuneList range unchanged: 0.5..3, step 0.02). quick 0.45 < medium 0.8 < high 1.05.
+  Only the bots (flag 1) and the tests read the tempos. A player's set never snaps to a tempo.
+- **Rows** (SetByTempo, new): from the setter target on both sides (contact y 6.5, hit y = `setHitY` 15.32):
+  - every tempo the opposite may use (`tempoOrder`, good pass and bad pass) is reachable at power 1 and passes the target within 0.05;
+  - at High the opposite needs **50.14 of MaxSpeed 51** (A-109's 50.1, confirmed), and the old 1.3 s can't reach it at all
+    (`setLaunchFor` → nil);
+  - the outside pin (31.5 studs) is reached by no tempo with no slide. That is the job of the next step, `Bot.PinSlideMax` 8.
+  - SetTempo's Config row: 1.05.
+- **Mutation:** TempoHigh back to 1.3 turns the new row red (1 failed).
+- **Phase standard** (`sim_sweep --matches 60 --seed0 8500 --length set --phases 4 --workers 14 --params .cache/tempo_on.json`
+  `--against .cache/sweeps/t096p3/off`, local):
+  - **Flag 1: 44aa5c77 / 0f8fa4a7 / 8682ed9a / 8fb87296** (before, R-147: 09c15517 / f4d0f9c4 / 5f1984a0 / f65e225c). Invariant failures 0
+    and rejected touches 0 in all 4 phases.
+  - vs flag 0: side-out 58.5 → 68.9 (+10.5 [9.2, 11.8]); first-ball +1.1 [−0.4, 2.7]; dig 39.5 → 37.8 (−1.7 [−2.5, −1.0]);
+    kill 54.5 → 49.3 (−5.1 [−6.1, −4.2]); pass quality unchanged.
+    Before (R-147), against the same flag-0 run: +10.1 / +0.8 / −1.5 / −5.1.
+  - **Tempo mix** (`tools/tempo_table`, 240 logs, 25,315 sets): High **8.0 %** (was 0), Medium 57.5 %, Quick 28.9 %, legacy fall-back
+    **5.6 %** (was 8.2 %). By option: opposite 18.7 % (was 13.6), **outside 1.8 %** (was 0; all High, from passes that leave the setter
+    closer to the left pin), pipe 27.0 %, middle 46.8 %.
+  - Flag 0 was not re-swept: with the flag off, nothing reads `Set.Tempo*`. The suite's default-hash rows pass, so it stays
+    325026de / f047a336 / 654b1e99 / 1d4da65f.
+  - Note: the first sweep run hit the 10-minute tool limit after phase 3's report; `--resume` (every seed already logged) produced the
+    `--against` summary. The hashes are the ones the workers wrote.
+- **Checks:** `lune run tools/check_all` → PASS all 5 (407 s, fingerprint fbfefbc82add, 1953 passed = the plain count). rojo build ✓.
+- **Studio:** none. BotService reads the same Tune value.
+- **Next (A-109 order):** pin slide ≤ 8 (`Bot.PinSlideMax`, 0.5-stud steps) → the capped "Max" fall-back → re-measure. Seen and not acted on
+  in this unit: the human's 1:25 PM rule (the setter calls the set before the touch) is part 3's binding addition. I'll take it after the
+  A-109 steps unless the order changes.
+- **⚠ Order changed while this unit ran (2:10 PM review, seen at the rebase):** the human's `Set.MaxSpeed` 51 → 56 goes first. Then
+  re-measure whether TempoHigh 1.05 and the pin slide are still needed, and don't pin rows to 51. This unit was already committed and green
+  at MaxSpeed 51, so I pushed it as-is. Its new SetByTempo row ("1.3 s can't reach the opposite", "the outside is reached by no tempo with
+  no slide", the 50.14 print) describes the 51 feel. **My next unit is MaxSpeed 56** (A-108 (c) / the HUMAN 2:05 PM note). In it I'll
+  re-pin that row to whatever 56 gives, re-fit the part 1b LongDistance row (~44), and re-measure TempoHigh 1.3 vs 1.05 at 56. I'll keep
+  1.05 only if the measurement still needs it. That unit also runs the flag-0 + flag-1 phase standard vs 325026de and adds the HUMAN.md line.
 
 ## Entries
