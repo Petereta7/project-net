@@ -3429,6 +3429,11 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   - With a human on the team: bots don't stack on the human.
 
 ### T-096 — Set charge + camera-pitch tempo (quick / medium / high), and bots that use it: tempo per play, jump sets, double blocks (human)
+- **HUMAN 2:05 PM PST Nov 30 (decision, Q-066 (c)): raise `Set.MaxSpeed` 51 → 56** so a player's full-charge set (and the bots' tempo sets)
+  reaches the far (outside) pin at hitting height. Lane B, next slice of part 3: change Config, re-fit / re-pin every row that pins the old set
+  feel (part 1b's "45° full charge lands at LongDistance 36.6" becomes ~44; say the new number), keep A-108 (a)/(b) only where still needed
+  (re-measure: the outside pin should now be reachable at a tempo, so the pin slide should rarely fire), then the phase standard vs 325026de
+  (flag 0 and flag 1). Report the new default hash. HUMAN.md line: "full sets now travel ~44 studs".
 - **HUMAN 1:25 PM PST Nov 30 (binding for part 3):** "the setter communicates with their team what sets they're going to do and the team adjusts."
   So the set call (option + tempo) is made **before the setter's touch** and shared with the setter's own team (BotTeam plan / intent board):
   the called hitter starts its approach timed to the called tempo and the rest of the team covers for that play (cover / base shifts) **before

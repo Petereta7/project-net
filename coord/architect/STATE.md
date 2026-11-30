@@ -10,6 +10,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 2:05 PM LIVE: human said yes to **Set.MaxSpeed 51 → 56** (Q-066 c) → binding note in T-096 part 3 for B. Check-ins back to every 5 min (human 2:01 PM) + an update every ~15 min while coders are active.
 - 1:26 PM LIVE: human: setters call the set (option + tempo) to their team before the touch and the team adjusts → binding note in T-096 part 3 (hitter approach + cover before the set; other team reads only the ball).
 - 1:20 PM PST Nov 30 scheduled run: reviewed fe45eb3..c59797f (A: T-119 f1f5b21 (already accepted in code 12:46), R-038 slice 1 2da9068 +
   slice 2 bdbab86; B: R-148 ef0ff85). CI green on 337c834. No local Lune (not re-downloaded); relied on CI + reading.
