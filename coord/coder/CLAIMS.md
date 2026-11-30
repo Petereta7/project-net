@@ -335,3 +335,4 @@ R-038 slice 3 (A-110 §1 last bullet + fix 3: server anchors the hitter at the r
 R-038 slice 3 claim released by A (IN CODE @ d5de691, e6fadb7 before the rebase; Studio Pass owed, MCP not connected) @ 2026-11-30 13:21 local
 R-038 slice 4 (remote drawDelay after the unfreeze: the hold stays until the drawn clock reaches the frozen instant, pure FreezePredict.holdShown + releaseRef, BallRenderer wiring, FreezeRemoteBall rows 30/60/144 x drawDelay 0..0.2 x arrival orders + mutation; offline, Studio MCP not connected) claimed by A @ 2026-11-30 13:41 local
 R-038 slice 4 claim released by A (IN CODE @ 1ac6d4d; Studio Pass owed, MCP not connected) @ 2026-11-30 13:41 local
+R-013 (SpawnLocation under the net: check against R-082's spawn by the antenna; close as superseded if met, else the smallest fix; old minor, lane A offline, Studio MCP not connected, A's other items are Studio-owed or wait on Q-069) claimed by A @ 2026-11-30 13:46 local
