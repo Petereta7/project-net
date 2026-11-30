@@ -10,6 +10,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 11:45 PM: laptop closed for the night; laptop WIP (A R-114, B R-109 since 9:39, C T-119) unreachable. All three start fresh on the PC (TASKS MOVE line). When the laptop reopens: close its coder windows first (HUMAN.md).
 - 11:40 PM LIVE: human runs all three on the PC while home; when away, PC runs B + C and the laptop runs A → **T-121 (C, first)** host files `coord/hosts/<lane>` + launcher/loop handover via wip branches (PROTOCOL row added). He can ask me in chat to switch A: I write `coord/hosts/A` = the target COMPUTERNAME (ask him for the names once).
 - 11:35 PM LIVE: human played live with a friend: a bot twitched in place → **R-117 major (B, after R-109)**. Asked to record every live match + frame-by-frame analysis → confirmed **T-120** (C server/tools/workflow, A Bug! button; HUMAN.md: key DataStore read perm + ROBLOX_LIVE_UNIVERSE_ID). He's moving **B and C to his desktop PC now** (laptop WIP pushed to wip/b-laptop, wip/c-laptop; TASKS tells them to apply). Coders silent since 9:42 PM (likely usage limit).
 - 10:07 PM PST Nov 29 scheduled run: reviewed 0db003c..96800ed. Coordination only, no `src/` / `tests/` change: B turned its R-109 stash into

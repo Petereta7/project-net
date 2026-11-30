@@ -306,3 +306,7 @@
      name `ROBLOX_LIVE_UNIVERSE_ID`, value = that number. (It isn't secret; you can also paste the number in chat.)
   Never paste the key itself anywhere.
 
+- [ ] (T-121 / Architect, 11:45 PM Nov 29) **Before you open the laptop again:** its three coder windows may still be running and would wake up and
+  work on top of the PC's coders. When you open it, **close all three coder windows first** (or create the file `coord\STOP` in each of the three
+  folders), and don't start Coder A there until T-121 has landed. I'll tell you when.
+
