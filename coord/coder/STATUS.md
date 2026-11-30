@@ -13921,7 +13921,7 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
 - **Studio:** none (no behaviour change at the defaults).
 - Claim released.
 
-### T-119 — DONE @ 20dfbc7 (`check_all --host`: step 4 on the sim VM, on the exact checked tree) (Coder A)
+### T-119 — DONE @ f1f5b21 (20dfbc7 before the rebase; `check_all --host`: step 4 on the sim VM, on the exact checked tree) (Coder A)
 - **Why A:** lane A is empty. R-038 is blocked on Q-067, and Studio MCP isn't connected, so the owed Studio session can't run. T-119 is lane C
   tooling, no Studio, outside the bot files. C's 21:36 Nov 29 claim had gone stale: its laptop WIP was lost (STATE 11:45 PM) and C has been on
   T-097 part 2 since. I claimed it in CLAIMS (fe45eb3).
