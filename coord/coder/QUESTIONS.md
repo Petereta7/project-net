@@ -1183,3 +1183,27 @@
   3. **Leave it.** Stillpoint is frozen as built in the PROTOTYPE scope, and the snap only happens on a timeout (no pick).
 - **Proposed answer:** option 1 as R-038 slice 5, lane A, offline. Its Studio row goes with the owed R-038 Pass. Until you answer I'm not
   building it.
+
+### Q-070 — T-097 part 2: the "real-spike re-auction" has nothing left to do with `Bot.IntentKeep` 0. The spike replan already runs the same code on both board arms. Drop it from the gate order? (Coder C, 2026-11-30)
+- **What runs at the real spike today, on both board arms.** The spike is a new ball key, so `BotDriver.replan` → `BotBrain.assign` runs.
+  The ball lands on our side, so it takes the touch-1 path:
+  - `setPhase("transition")` for every body;
+  - each candidate bids from `interceptFor` / `diveTask` / `windowDive`. R-110's window is `coverWindow(kind)`, Spike / Feint, **not
+    switch-gated**; Q-065 corrected this.
+  - one owner from `BotTeam.call`: earliest arrival, CallTie, role priority. That is the auction's own order rule, on the one cell the real
+    path is.
+  - a backup if `backupWorth`.
+  `Bot.IntentBoard` is read only in `assignBlock` (2813), `readSpots` (3140), `intentTick` and `commitDefence`. None of them runs on the
+  defending team at the spike, so board 0 and board 1 run **identical code** from the spike on.
+- **Why a "fresh read on the real trajectory" collapses to the call.** After the contact, the contact point, speed and path are known, so
+  the lane odds are one lane with p = 1. The read has nothing to spread. "Same rule" (arrival-ordered claims, reach gate) on one cell gives
+  the earliest-arriving reacher, which is the call above. A-100's original reason for the tick ("R-110's case is already a re-auction")
+  went away when R-110 landed ungated in both arms.
+- **The retasks count already shows it.** A-107's window is the Set touch to the next touch (the spike). Without a freeze, the max is 2 = the
+  two read points (STATUS A-107). The spike replan is outside the window. A third read point would be the spike itself, which is the call.
+- **Proposed answer:** the real-spike re-auction is **met by the spike replan as built**. No new code, and no third read point. The gate
+  order becomes BlockStopShare (A-103 b, measured in this commit's STATUS) → A-104 seam `dg` → the A-101 + A-104 gate. If you meant
+  something the call doesn't do, name the bodies and the read, and I'll build it then. Some options:
+  - the non-owners, which today go to transition spots, could cover a block deflection of the real path;
+  - a re-read on a block touch (a Block kind gets its own replan already, and `BlockCoverWindow` covers the rebound).
+- I'm building A-107's order meanwhile (BlockStopShare first). Nothing in the re-auction is started.
