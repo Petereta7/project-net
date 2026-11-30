@@ -12611,7 +12611,7 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   claim in slice 3.
 - **Next for C:** slice 2 = blocks as board claims in `assignBlock` + the metrics through a `w.intentAudit` hook + the 20-match before / after
   table and the phase standard vs 32f2b2e4. Then slice 3 (call / backup on the board, tip cover, `stacked` reason). Then T-119, and R-121 with C's minors.
-### T-117 part 2 slice 2 — IN PROGRESS @ aa37824 (Coder A)
+### T-117 part 2 slice 2 — IN PROGRESS @ 1c29522 (aa37824 before the rebase) (Coder A)
 - **Wiring (code done; Studio session owed):**
   - **Server (BotService).** `BotDebug "autopilot", userId, on?` (nil = read the state). The brain already plans the human's slot like a bot's
     (A-047; the task was never applied). With the autopilot on, `planAdapter.planned` sends team A's task for that player on a new
@@ -12653,7 +12653,7 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   - no back-set mirror -> the look row fails;
   - no LAND_TIMEOUT -> the airSince row fails;
   - a late pair not moved to now -> the switch row fails.
-- **Checks:** `[check_all] PASS: all 5 checks (228 s); fingerprint 7d6be85082b4` (stylua ✓, selene 0/0/0 ✓, analyze ✓ (the known
+- **Checks:** `[check_all] PASS: all 5 checks (228 s); fingerprint 7d6be85082b4`; after the rebase onto C's T-097 part 2 slice 1 + B's R-117: PASS all 5 checks (345 s), fingerprint 66f7a22f501a, test_all 1633 = the plain count (stylua ✓, selene 0/0/0 ✓, analyze ✓ (the known
   GetRankInGroupAsync notes), test_all PASS 1617 = the plain count, rojo build ✓). No sim file touched (BotBrain / BotDriver / MatchSim
   unchanged; the autopilot RNG is separate), so no sweep.
 - **Network Pass (rule 5):** the new remote is debug-only and server -> client. The client validates every payload (decode rows); the
