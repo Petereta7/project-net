@@ -9,3 +9,4 @@
 
 T-123 part 1 (per-lane STATUS / CLAIMS files + archive of STATUS / CLAIMS / RUN_RESULTS / answered Qs, coder-prompt reading diet, STATUS in the code commit, CommitGuard + CoordFiles rows; offline, Studio MCP not connected) claimed by A @ 2026-11-30 14:49 local
 R-038 slice 5 (A-112: freezeDrop flag on the timeout / left drop, client hold waits for the freeze's end path capped at PredictionTimeout, the drop drawn from its start with the R-072 catch-up; rows + mutation; offline, Studio MCP not connected) claimed by A @ 2026-11-30 15:15 local
+R-152 + T-092 slice 2 (DiveMath.diveRootY + the lowered player dive start + nits; MatchSim mapDefenders fills dive, the stop-gap special cases go, 20 pre-dive matches 0 map-vs-reality failures, hash reported; offline, Studio MCP not connected) claimed by A @ 2026-11-30 15:34 local
