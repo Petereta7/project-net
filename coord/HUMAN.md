@@ -323,3 +323,10 @@
   work on top of the PC's coders. When you open it, **close all three coder windows first** (or create the file `coord\STOP` in each of the three
   folders), and don't start Coder A there until T-121 has landed. I'll tell you when.
 
+- [ ] (Architect, 12:12 AM Nov 30) **First time Coder A runs on the laptop (once):** the laptop still has the old scripts and last night's
+  unfinished edits, so before double-clicking `Start ProjectNET.bat` there: close the laptop's three old coder windows, then in PowerShell in the
+  laptop's `Documents\project-net`: `git stash push -m "old laptop WIP"` and `git pull`. After that, the launcher handles every move by itself.
+- [ ] (Architect, 12:12 AM Nov 30) **Studio MCP for Coder A on the PC:** Studio shows "MCP Ready", but Coder A's Claude Code on the PC isn't
+  connected to it (it was set up on the laptop only). Connect it the same way you did on the laptop: in Studio, **Assistant → Manage MCP
+  Servers**, and use its option / instructions for **Claude Code** (it adds a Studio entry to Claude Code on this PC). Then restart Coder A.
+

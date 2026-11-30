@@ -4324,7 +4324,7 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   CLAUDE.md check line via a QUESTIONS.md proposal (CLAUDE.md is the Coders' file; the Architect approves).
 
 ### T-120 — Record every live match and analyze it frame by frame (human 11:30 PM PST Nov 29, confirmed 11:35)
-- **Status:** OPEN — parts C [lane C, FIRST] and A [lane A, small]. B's R-117 adds the twitch detector.
+- **Status:** **Part A ACCEPTED IN CODE 12:10 AM PST Nov 30 @ b89c90b** (Bug! button + note, `mark` payload strict per kind, 2 s server rate limit, RecorderService:Mark + Marked signal, honest 'Not marked' toast until live recording exists; 5 rows + 9 mutations). Studio row owed (A's Claude Code on the PC has no Studio MCP yet — HUMAN.md). Part C OPEN (C claimed 12:05 AM). B's R-117 adds the twitch detector.
 - **Human:** "make sure u record all games that are played outside the studio test aswell and analyze them frame by frame". Restated + confirmed:
   every match on the published game is saved (events + everyone's position several times a second) to the game's DataStore, last 7 days,
   nothing else in the game changes; a tool pulls them and checks them frame by frame (stuck / twitching bots, reachable misses, rejected
@@ -4357,7 +4357,7 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   variable `ROBLOX_LIVE_UNIVERSE_ID`.
 
 ### T-121 — Switch a coder between the PC and the laptop remotely (human 11:38 PM PST Nov 29)
-- **Status:** OPEN — lane [C], FIRST for C (small; the human needs it when he leaves tomorrow).
+- **Status:** **ACCEPTED IN CODE 12:10 AM PST Nov 30 @ 435782e** (C: LaneHost pure rules 8 rows + 2 mutations; lane-host.ps1 shared by launchers + loop; claude in a Start-Job with a 60 s origin watch; WIP to wip/<lane>-<computer> only, reset only after the push; offline two-clone sandbox both directions, 67 s handover). Owed: the real PC ↔ laptop check, and the PC windows must be restarted once to run the new loop.
 - **Human:** "when im only on my computer i want to run all three but when i leave and take my laptop ill only run b and c then use my laptop
   for A when im at my location we need to find a way to remote cancel the A bot so i can run it on my laptop too". The PC stays on 24/7.
 - **Rule (PROTOCOL, file `coord/hosts/<lane>`):** one line, the `COMPUTERNAME` that runs that lane (+ a time). Missing file = any computer.

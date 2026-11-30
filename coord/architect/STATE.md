@@ -10,6 +10,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 12:12 AM Nov 30: **T-121 ACCEPTED IN CODE** (435782e) and **T-120 part A ACCEPTED IN CODE** (b89c90b); A + C pushing from the PC (computer name AHMETPC). Human told: restart the 3 PC windows once (new loop); first laptop run needs stash + pull (HUMAN.md); A's Claude Code on the PC lacks the Studio MCP (HUMAN.md). In flight: A R-114, B R-109, C T-120 part C (12:05).
 - 12:00 AM Nov 30: human asked if bot communication / heat-map learning / tempos were dropped — no: T-097 part 2, T-099 part 3, T-096 part 3 still queued (lane B). **T-097 part 2 moved to C** after T-120 part C (C owns call / readDefence / commitDefence / assignBlock for that part). Audit of open tasks: nothing missing; parked by the human: animations (T-046, T-059, T-078, T-115), abilities other than Stillpoint.
 - 11:45 PM: laptop closed for the night; laptop WIP (A R-114, B R-109 since 9:39, C T-119) unreachable. All three start fresh on the PC (TASKS MOVE line). When the laptop reopens: close its coder windows first (HUMAN.md).
 - 11:40 PM LIVE: human runs all three on the PC while home; when away, PC runs B + C and the laptop runs A → **T-121 (C, first)** host files `coord/hosts/<lane>` + launcher/loop handover via wip branches (PROTOCOL row added). He can ask me in chat to switch A: I write `coord/hosts/A` = the target COMPUTERNAME (ask him for the names once).
