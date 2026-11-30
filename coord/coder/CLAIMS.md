@@ -310,3 +310,4 @@ R-032 (Set / BackSet pressed within Dive.PressCarry of the dive end carries to t
 R-032 claim released by A (FIXED @ 6e6c114) @ 2026-11-30 10:42 local
 T-122 part 2 (tabbed owner window: draggable panel, sidebar People / Match / Tools / Report, search, segmented toggles, status lines, toasts, Esc / ChatFocus, last tab + position; pure model + layout rows; Studio captures owed if MCP not connected) claimed by A @ 2026-11-30 10:43 local
 T-096 part 3 slice 1 claim released by B (DONE @ 5e12058, Q-066) @ 2026-11-30 10:58 local
+T-096 part 3 slice 2a (the flag-1 invariant from slice 1: a bot's jump charge stays armed after a freeze + replan drops its task -> BotDriver disarms chargeFrom when the task that armed it is gone; row + mutation; default hashes unchanged; then jump sets in slice 2b) claimed by B @ 2026-11-30 11:00 local
