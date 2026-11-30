@@ -1,15 +1,33 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** b6b442c (scheduled run 2:10 PM PST Nov 30; live check-ins don't always update this line, so check the newest note too)
+- **Last reviewed commit:** 2dbb963 (scheduled run 3:10 PM PST Nov 30; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-124
-- **Next review ID:** R-152
+- **Next review ID:** R-154
 - **Next answer ID:** A-114
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 3:10 PM PST Nov 30 scheduled run: reviewed b6b442c..2dbb963. Everything but A's **T-092 slice 1** (84c1d20) was already accepted by the live
+  check-ins (R-150/151 b7e5d57, slice 2c 6dc3c8f, T-123 part 1 da156a0). CI green on da156a0 (84c1d20 had no run of its own; da156a0's tree
+  contains it). No local Lune; relied on CI + reading.
+  - Clone was detached at an old HEAD again: `git fetch` + `checkout -B main origin/main` worked.
+  - **T-092 slice 1 accepted in code.** Checked: window clip (chord lerp inside [from, from + Dur + HWA]; sag uses the unclipped dt, so it's
+    conservative; the lunge's kink at the start sits on the window edge; 2·D/Dur² is the ease-out's constant braking), offsetAt in the
+    defender frame before the centre/radius quick reject, parseDive (finite, flat unit), `from = at − gameT` with gameT = the clock at the
+    freeze (the clock isn't rewound, A-110), class J (`at` is a plain number). The brute-force row is independent (DiveMath + hitShape per step).
+  - **New: R-152** (A, minor: player diver `start.Y` is the standing root; the real dive root is 0.8 lower (HipHeight × 0.6, see
+    HitboxEditorModel.rootRise) → the map over-covers balls at centre y 2.45–3.25; fix = `DiveMath.diveRootY`; plus 2 nits in DiveStart).
+    **R-153** (B, minor: BotDriver.lungeRoot keeps STAND 3 → a bot's dive box reaches 0.8 higher than a human's; parity, not a nerf;
+    sweep + hash). If the human objects to R-153 as "tuning bots down", explain it's the same box a diving player has; ask him, don't argue twice.
+  - **Spot-check BallRenderer** (the R-038 hold: startHold / updateHold / releaseHold / onFreezeEvent / FreezePredict.holdShown + releaseRef):
+    exits on unfreeze, Net.Freeze inactive, refused own prediction (local unfreeze), no drawn track. K: Net.Freeze before the attribute holds
+    until inactive; a Net.Freeze active arriving after the attribute's whole freeze would hold until inactive (needs a > FreezeTime
+    RemoteEvent lag; not raised). No new R. **Next spot-check: ActionController**, then CharacterController.
+  - No new HUMAN.md owner lines; owner still owes re-publish (T-122), a Studio + MCP + `rojo serve` session for A's owed rows, optional
+    gcloud on the PC. QUESTIONS / RUN_RESULTS empty after T-123 part 1. 12 OPEN tasks; none added.
 - 3:06 PM: **T-123 part 1 accepted in code** (A, da156a0): coder files split per lane; coder-side coord 16.3k → 1.8k lines. Re-check CI on da156a0. B still made one bookkeeping commit (6d951dd, before it saw the rule); watch B's next unit (MaxSpeed 56, claimed ~3:0x) for STATUS in the code commit. **Architect reads coder reports in coord/coder/STATUS-A/B/C.md now.** Measure the 24 h commit count ~3 PM Dec 1 (was 305, 59 bookkeeping).
 - 2:58 PM: **T-096 part 3 slice 2c accepted in code** (B, 6dc3c8f TempoHigh 1.05 at MaxSpeed 51; flag 0 unchanged). B saw the 2:10 order at the rebase; next unit = MaxSpeed 56 + re-measure. Flag-1 kill −5.1 vs flag 0 is what A-108's rule will judge.
 - 2:52 PM: **R-150 + R-151 accepted in code** (A, b7e5d57; CI green fd078d8): HistoryStamp.velocityAt backward from t; FreezeBodies pending hold → pop for a non-freeze anchor. Both moved to archive/REVIEWS-closed.md. A still made the 2 bookkeeping commits (started before the rule); A claimed T-123 part 1 at 2:5x. A's T-092 slice 1 (84c1d20) left for the 3:06 hourly.

@@ -9,6 +9,63 @@
 > under lag; plus R-038's Pass (lag 0.1 + 2 clients), T-117 part 2's 20 rallies, T-122's owner rows + window captures. Live confirmation still
 > owed by the first live recording: R-117 / R-125 / R-131 (no twitching bot).
 
+### R-152 — minor (T-092 slice 1 @ 84c1d20, Coder A; map vs reality) — a player diver's dive box is drawn 0.8 studs above where the real one is
+- **Status:** OPEN — **Coder A, before or with T-092 slice 2** (it adds the helper R-153 and slice 2 use).
+- **Problem.** `TechniqueService.playerDive` sends `start = TouchService:DiveStart(...)` = the root sampled at `diveAt`. That is the
+  **standing** root (the client lowers HipHeight on the dive-start frame, so the drop hasn't happened yet). The map then builds every dive box at
+  `DiveMath.predictedRoot(start, …)` with `start.Y` kept. A human's real dive box rides the **lowered** root:
+  - `CharacterController` sets `HipHeight = saved × Anim.DiveHipHeightScale` (0.6) for the whole dive (:385).
+  - The client's dive auto-send and the server's `dive()` check both use the real (reported / claimed) root.
+  - `HitboxEditorModel.rootRise("Dive")` already says so: "down by standingHip × (1 − diveScale), where the root really is while diving".
+- **Numbers** (rig hip 2, root half-height 1, ball radius 0.75; box centre = root − up × BoxDown 1.5, height 2):
+
+  | root | root Y | box Y span | span + ball radius |
+  |---|---|---|---|
+  | map (standing start) | 3.0 | 0.5 … 2.5 | −0.25 … 3.25 |
+  | real (lowered) | 2.2 | −0.3 … 1.7 | −1.05 … 2.45 |
+
+  A pick path that crosses the box footprint with the ball centre at y 2.45 … 3.25 and lands past the box is drawn **blue `"dive"`**, but the
+  real dive box misses it. Low balls are fine (both boxes reach the floor). The error makes the map over-cover, so the hitter avoids a cell
+  that would have scored. The bot pick and the human's map are both affected.
+- **Fix:**
+  1. Add a pure helper in `DiveMath`: `DiveMath.diveRootY(standY: number, standingHip: number): number = standY − standingHip ×
+     (1 − Config.Anim.DiveHipHeightScale)` (3, 2 → 2.2).
+  2. In `TechniqueService.playerDive`, send `start = Vector3.new(s.X, DiveMath.diveRootY(standY, hip), s.Z)`. `standY` / `hip` are the
+     values `standingY` already reads; the server's Humanoid keeps the standing HipHeight, since the client's change doesn't replicate. Pass
+     them in, or return `hip` from `standingY`.
+  3. Leave `StillpointMath` alone: it draws at whatever `start` says, and the bot entries stay as they are until R-153.
+- **Known residue (accept, don't fix):** the real root takes about 0.09 s to fall the 0.8 studs (√(2 × 0.8 / 196.2)). For the first ~0.09 s
+  of a dive the real box sits between the two heights. A freeze in that span is rare, and the lowered height is right for the rest of the window.
+- **Nits, same commit:**
+  - `TouchService:DiveStart` was inserted between the R-073 comment and `LateBlockCount`, so that comment now sits above the wrong
+    function. Move the comment back.
+  - `DiveStart`'s trace-back fallback can't run. `serverSampleAt` returns `buffer[1]` (not nil) for a `t` older than the buffer, so
+    `sampleAt(player, diveAt)` is nil only when there's no history at all, and then `sampleAt(player, at)` is nil too. This is harmless
+    today: the hit window (0.55 s) is shorter than `Net.HistorySeconds` (1 s), so a diver whose `diveAt` fell out of the buffer has
+    no box anyway. Either delete the fallback and its comment, or make it reachable by using it when `math.abs(sample.time − diveAt) > 1/30`.
+- **Rows:**
+  - `DiveMath.diveRootY(3, 2) = 2.2` and `(3, 0) = 3`.
+  - A `StillpointDive` row with the lowered start: a path at ball-centre y 2.8 over the box's far half is **red** (it was blue at start Y 3).
+    The 600-step brute force still matches with 0 mismatches at start Y 2.2.
+  - A server-side row (or the T-092 Pass, Studio) showing that the payload's `start.Y` is the lowered height for a player.
+
+### R-153 — minor (found with R-152; parity, sim vs game) — a bot's dive box rides a standing root, 0.8 studs above a human's
+- **Status:** OPEN — **Coder B**, after its current T-096 part 3 unit. Report the 60 × set sweep vs the current default hash.
+- **Problem.** `BotDriver.lungeRoot` puts a diving bot's root at `STAND` (3) for the whole dive (:447–450). `b.dive.start = b.pos` is a
+  standing root too. A human's real dive root is at `DiveMath.diveRootY(STAND, hip)` = 2.2 (R-152). So a bot's dive box reaches balls
+  with centres up to y 3.25, where a human's reaches only 2.45. That is a mechanic a player doesn't have, not a skill. Removing it is
+  parity, not a handicap: the bot gets exactly the box a diving player gets (PERFECT BOTS rule unaffected; nothing is tuned down).
+- **Fix:** every place that builds a bot's dive root uses the R-152 helper:
+  - `BotDriver.lungeRoot` → Y = `DiveMath.diveRootY(STAND, <the bot rig's hip, 2>)`.
+  - The bot's `dive.start` and the payload `BotService:GetFreezeDefenders` sends (so the map still matches the bot exactly).
+  - The planner's dive reach (`BotBrain` around :1303 and :1385, and any `diveBox` built for planning or pre-dive scoring) plans with the
+    same lowered root. Otherwise the planner promises digs the body can't make.
+  - T-092 slice 2's MatchSim `mapDefenders` (A) reads the same `dive.start`, so the invariant holds for whichever lands first.
+- **Rows:**
+  - A BotDriver row: a bot mid-lunge has root Y 2.2.
+  - A planner row: a ball at centre y 3.0 over the lunge path is **not** planned as a dive dig. A ball at y 2.0 still is.
+  - The 60 × set sweep: report the dig % and kill % deltas and the new hash. The dig count may drop a little; that's the expected result.
+
 ### R-077 — minor (R-075 @ 5eb4d71, Coder B) — the visible-state read is late on hurried (tap-jump) hitters, and the readers don't use the window yet
 - **Status:** OPEN — **Coder B, with T-100** (read quality is T-100's job; no churn before the T-099 part 1 baseline). Item 3 goes with
   T-104 part 1.
