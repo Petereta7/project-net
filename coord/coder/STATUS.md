@@ -12740,7 +12740,7 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
 - **Next (A):** the owed Studio session: T-117 part 2 autopilot + parked, the T-118 / T-120 rows, the R-121 / R-122 lag rows and this
   R-126 row, once Studio MCP is connected on this PC.
 
-### R-125 — FIXED @ c827bbd (StuckDetect sees a pinned root that only jitters; items 1–4, item 5 stays C's) (Coder A)
+### R-125 — FIXED @ 2b21585 (c827bbd before the rebase onto 93e0bef; StuckDetect sees a pinned root that only jitters; items 1–4, item 5 stays C's) (Coder A)
 - **Why A:** lane A's only item is the Studio-owed T-117 session and Studio MCP is not connected. R-125 was lane B's next item after R-110 (B is on
   R-110) and unclaimed, with no Studio, so A took it (PROTOCOL "Two Coders": the other lane's next B-compatible item).
 - **Rule (item 1)**, over a fully covered 1 s window with the goal > GOAL_FAR at every sample and net < NET_MAX:
