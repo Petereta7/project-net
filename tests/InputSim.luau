@@ -26,6 +26,8 @@ Sim.FREEZE_FRAMES = 120
 Sim.GRACE = 0.15 -- Spike.TakeoffGrace
 Sim.LAND_BUFFER = 0.1 -- Dive.LandBuffer
 Sim.TOSS_LAND_BUFFER = 0.12 -- Serve.TossLandBuffer (R-033)
+Sim.SERVE_BUFFER = 0.1 -- Serve.BufferTime (T-048)
+Sim.TOSS_ECHO_TIMEOUT = 0.5 -- Serve.TossEchoTimeout (R-127)
 
 -- T-079 class F: the frame rate. Every world duration is fixed in seconds (written as 60 fps frames) and rounded to
 -- whole frames at `fps`; Sim.frames60(n) does the same for a scenario's durations. Offsets around a transition are
@@ -78,6 +80,10 @@ export type Scenario = {
 	ownToss: Range?,
 	freeze: Range?, -- another player's freeze over these real frames (we are not the hitter)
 	techniqueAccept: ((airborne: boolean, spiked: boolean) -> boolean)?,
+	-- R-127: world frames where our drawn toss is at the punching hand (ActionController's serveFireFraction). The
+	-- armed floater hit (TryServe) is mirrored from ActionController.tryServe / stepServe: the drawn toss counts as in
+	-- the sphere from its first frame; an arm fires ("ServeFire") on a serveAt frame, else "ServeWhiff" / "ServeDrop".
+	serveAt: Range?,
 	-- R-084: is the dive affordable (predicted stamina >= cost) on this real frame? Default: always. A refused dive
 	-- (not affordable, or Recharge held) logs CC "DiveRefused".
 	diveAffordable: ((frame: number) -> boolean)?,
@@ -137,6 +143,10 @@ function Sim.run(scn: Scenario): Result
 	local diveQueuedUntil = 0
 	local sentRecharging = false
 
+	-- ActionController armed serve mirror (R-127)
+	type Armed = { expires: number, pressedAt: number, entered: boolean, awaiting: boolean }
+	local armed: Armed? = nil
+
 	local inputs = table.clone(scn.inputs)
 	for i, inp in inputs do
 		(inp :: any)._i = i
@@ -188,8 +198,58 @@ function Sim.run(scn: Scenario): Result
 				bumpDown = down.BumpStance == true,
 				grace = Sim.GRACE,
 				tossLandBuffer = Sim.TOSS_LAND_BUFFER,
+				tossEchoTimeout = Sim.TOSS_ECHO_TIMEOUT, -- R-127
 				diveSetOpen = diveSetOpenAt(wf), -- T-096 part 2
 			}
+		end
+		-- ActionController.tryServe
+		local function tryServe()
+			if not inRange(scn.ownToss, wf) then
+				armed = { expires = t + Sim.SERVE_BUFFER, pressedAt = t, entered = false, awaiting = true }
+				note(f, "AC", { "ServeArmed" })
+			elseif inRange(scn.serveAt, wf) then
+				armed = nil
+				note(f, "AC", { "ServeFire" })
+			else
+				armed = { expires = t + Sim.SERVE_BUFFER, pressedAt = t, entered = true, awaiting = false }
+				note(f, "AC", { "ServeArmed" })
+			end
+		end
+		-- ActionController.stepServe
+		local function stepServe()
+			local a = armed
+			if not a then
+				return
+			end
+			local live = inRange(scn.ownToss, wf)
+			local w = InputLogic.serveAwait(a.awaiting, live, t, a.pressedAt, Sim.TOSS_ECHO_TIMEOUT)
+			if w == "wait" then
+				return
+			elseif w == "whiff" then
+				armed = nil
+				note(f, "AC", { "ServeWhiff" })
+				return
+			elseif w == "drop" then
+				armed = nil
+				note(f, "AC", { "ServeDrop" })
+				return
+			elseif w == "drawn" then
+				a.awaiting = false
+				a.expires = math.max(a.pressedAt, t - Sim.DT) + Sim.SERVE_BUFFER
+			end
+			if not a.entered then
+				if t <= a.expires + 1e-9 then
+					a.entered = true
+				else
+					armed = nil
+					note(f, "AC", { "ServeWhiff" })
+					return
+				end
+			end
+			if inRange(scn.serveAt, wf) then
+				armed = nil
+				note(f, "AC", { "ServeFire" })
+			end
 		end
 		local function inside(): boolean
 			return InputLogic.insideOwnTakeoff(releasedAt, beenAir, airborneAt(wf), t, Sim.GRACE)
@@ -240,7 +300,11 @@ function Sim.run(scn: Scenario): Result
 				end
 				return
 			end
-			note(f, "AC", InputLogic.onInput(st, action, isDown, env()))
+			local fx = InputLogic.onInput(st, action, isDown, env())
+			note(f, "AC", fx)
+			if table.find(fx, "TryServe") then
+				tryServe()
+			end
 			if action == "Jump" then
 				if isDown then
 					if
@@ -337,6 +401,7 @@ function Sim.run(scn: Scenario): Result
 		if not frozen then
 			-- 2. ActionController render step
 			note(f, "AC", InputLogic.step(st, env()))
+			stepServe()
 
 			-- 3. CharacterController Heartbeat
 			local busy = false

@@ -525,15 +525,10 @@ Windows.cases = {
 		end,
 		judge = function(o, r)
 			local tosses = Sim.frames(r, "TossFloater")
-			if o < 0 then
-				if #tosses == 2 then
-					return {
-						status = "q",
-						note = "2nd press before the toss arrives re-sends the toss (Q-014)",
-					}
-				end
+			if #tosses ~= 1 then -- R-127: a 2nd press before the toss's echo never re-sends the toss
 				return fail("tosses " .. #tosses)
 			end
+			-- R-127 (A-042.2): before the echo the press arms the hit (TryServe) inside the latch, after it as before
 			return onceAt(Sim.frames(r, "TryServe"), T + o, "serve hit press")
 		end,
 	},

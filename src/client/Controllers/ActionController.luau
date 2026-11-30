@@ -156,7 +156,8 @@ local st = InputLogic.new()
 -- T-021 input buffer: a release / press waiting for the ball to enter the hitbox (os.clock times).
 type ArmedReceive = { expires: number, releasedAt: number, charge: number }
 type ArmedSpike = { expires: number, releasedAt: number, charge: number, feint: boolean }
-type ArmedServe = { expires: number, pressedAt: number, enteredAt: number? } -- A-045.1: enteredAt = sphere entry
+-- A-045.1: enteredAt = sphere entry. R-127: awaitingToss = pressed inside the toss echo latch, before our toss was drawn
+type ArmedServe = { expires: number, pressedAt: number, enteredAt: number?, awaitingToss: boolean? }
 local armedReceive: ArmedReceive? = nil
 local armedSpike: ArmedSpike? = nil
 local armedServe: ArmedServe? = nil -- T-048
@@ -225,6 +226,7 @@ local function env(): InputLogic.Env
 		bumpDown = InputController:IsDown("BumpStance"),
 		grace = Tune.get("Spike.TakeoffGrace"),
 		tossLandBuffer = Tune.get("Serve.TossLandBuffer"),
+		tossEchoTimeout = Tune.get("Serve.TossEchoTimeout"), -- R-127
 		diveSetOpen = DiveMath.divingSet(GameClock.now(), diveAt, diveFired), -- T-096 part 2
 	}
 end
@@ -538,6 +540,13 @@ local function tryServe()
 	if not root then
 		return
 	end
+	if not ownTossLive() then
+		-- R-127 (A-042.2): pressed inside our floater toss's echo latch: the toss isn't drawn yet, so arm and wait for it
+		-- (stepServe; Serve.BufferTime starts when it is drawn). The drawn ball now is the held one: never fire on it.
+		local now = GameClock.localNow()
+		armedServe = { expires = now + Tune.get("Serve.BufferTime"), pressedAt = now, awaitingToss = true }
+		return
+	end
 	local fire = serveFireFraction(root)
 	if fire then
 		armedServe = nil
@@ -561,9 +570,28 @@ local function stepServe(t: number, frameStart: number)
 		return
 	end
 	local _, root = getHumanoid()
-	if not root or not ownTossLive() then
+	if not root then
 		armedServe = nil
 		return
+	end
+	local await = InputLogic.serveAwait(
+		a.awaitingToss == true,
+		ownTossLive(),
+		t,
+		a.pressedAt,
+		Tune.get("Serve.TossEchoTimeout")
+	)
+	if await == "wait" then
+		return
+	elseif await == "whiff" then
+		serveWhiff(a, t)
+		return
+	elseif await == "drop" then
+		armedServe = nil
+		return
+	elseif await == "drawn" then -- R-127: the buffer runs from the frame our toss is drawn
+		a.awaitingToss = nil
+		a.expires = math.max(a.pressedAt, frameStart) + Tune.get("Serve.BufferTime")
 	end
 	if not a.enteredAt then
 		local entry = serveFraction(root)

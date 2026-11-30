@@ -48,6 +48,7 @@
 -- and a running / armed set holds the dive's automatic pop back (`setHoldsDive`): the player chose to set. When the
 -- window closes (recovery) a running charge or armed set is cancelled ("SetCancel").
 
+local Config = require("./Config")
 local TouchMath = require("./TouchMath")
 
 local InputLogic = {}
@@ -65,6 +66,8 @@ export type Env = {
 	tossLandBuffer: number, -- Serve.TossLandBuffer (R-033)
 	-- T-096 part 2: our dive's hit window is open and its touch unused (DiveMath.divingSet); nil = false
 	diveSetOpen: boolean?,
+	-- R-127: Serve.TossEchoTimeout (nil = the Config value)
+	tossEchoTimeout: number?,
 }
 
 -- T-096 part 2: a released set waiting for the ball to enter the set box (os.clock times).
@@ -95,6 +98,10 @@ export type State = {
 	setChargeStart: number,
 	setBack: boolean,
 	armedSet: ArmedSet?,
+	-- R-127: os.clock of the toss we sent and its kind, until the server's echo (NetServeHold false) is seen or
+	-- Serve.TossEchoTimeout passes. Inside that latch we no longer hold the ball, whatever the attribute says.
+	tossSentAt: number?,
+	tossSentKind: ("Floater" | "Jump")?,
 }
 
 function InputLogic.new(): State
@@ -130,6 +137,38 @@ function InputLogic.reset(s: State)
 	s.spikeTakeoffAt = nil
 	s.pendingToss = nil
 	s.armedSet = nil
+	s.tossSentAt = nil
+	s.tossSentKind = nil
+end
+
+-- R-127: the toss echo latch. NetServeHold only turns false when the server takes the ball (one round trip after the
+-- toss press); until then, or Serve.TossEchoTimeout (a toss the server refused silently gives the hold back), a toss
+-- we sent means we don't hold the ball.
+local function echoTimeout(env: Env): number
+	return env.tossEchoTimeout or Config.Serve.TossEchoTimeout
+end
+
+function InputLogic.tossLatched(s: State, env: Env): boolean
+	local at = s.tossSentAt
+	return at ~= nil and env.now - at < echoTimeout(env)
+end
+
+-- R-127: the effective hold: the attribute, unless a toss we sent is still waiting for its echo.
+function InputLogic.holdsServe(s: State, env: Env): boolean
+	return env.holdingServe and not InputLogic.tossLatched(s, env)
+end
+
+-- R-127: the latch clears once the echo is seen (the attribute false) or on the timeout.
+local function refreshLatch(s: State, env: Env)
+	if s.tossSentAt and (not env.holdingServe or not InputLogic.tossLatched(s, env)) then
+		s.tossSentAt = nil
+		s.tossSentKind = nil
+	end
+end
+
+local function sentToss(s: State, kind: "Floater" | "Jump", now: number)
+	s.tossSentAt = now
+	s.tossSentKind = kind
 end
 
 -- T-096 part 2: the running set charge at os.clock `now` (TouchMath.setCharge of the held time; 0 when none runs).
@@ -270,32 +309,36 @@ function InputLogic.onInput(s: State, action: string, isDown: boolean, env: Env)
 	if isDown and env.diving and not (setKey and env.diveSetOpen) then -- T-096 part 2: diving sets
 		return {}
 	end
+	refreshLatch(s, env)
+	local holds = InputLogic.holdsServe(s, env)
 	-- R-033 Fix 1: while holding the serve ball there is no live ball to spike or block, so a toss press in the air
 	-- is remembered and fires on the touchdown frame (`step`), within Serve.TossLandBuffer.
-	if
-		isDown
-		and env.airborne
-		and env.holdingServe
-		and (action == "PrimaryHit" or action == "BumpStance")
-	then
+	if isDown and env.airborne and holds and (action == "PrimaryHit" or action == "BumpStance") then
 		s.pendingToss = { kind = if action == "BumpStance" then "Jump" else "Floater", at = env.now }
 		if action == "PrimaryHit" then
 			s.lmbHeldFromGround = false
 		end
 		return {}
 	end
-	if action == "BumpStance" and isDown and not env.airborne and env.holdingServe then
+	if action == "BumpStance" and isDown and not env.airborne and holds then
 		s.tossRmbHeld = true
+		sentToss(s, "Jump", env.now)
 		return { "TossJump" }
 	end
 	if action == "BumpStance" and isDown and not env.airborne then
 		s.lmbConsumed = true -- T-052: a held LMB that entered the bump stance is a receive, not a spike
 	end
 	if action == "PrimaryHit" then
-		if isDown and not env.airborne and env.holdingServe then
+		if isDown and not env.airborne and holds then
 			s.lmbHeldFromGround = false
+			sentToss(s, "Floater", env.now)
 			return { "TossFloater" }
-		elseif isDown and not env.airborne and env.ownTossLive then
+		elseif
+			isDown
+			and not env.airborne
+			and (env.ownTossLive or (s.tossSentKind == "Floater" and InputLogic.tossLatched(s, env)))
+		then
+			-- R-127 (A-042.2): a second press inside the floater toss's echo latch arms the hit, never a second toss
 			s.lmbHeldFromGround = false
 			return { "TryServe" }
 		end
@@ -427,8 +470,9 @@ function InputLogic.step(s: State, env: Env): { string }
 		s.armedSet = nil
 		table.insert(fx, "SetCancel")
 	end
+	refreshLatch(s, env)
 	local pend = s.pendingToss
-	if pend and not env.holdingServe then -- R-033 Fix 1: the ball was taken away
+	if pend and not InputLogic.holdsServe(s, env) then -- R-033 Fix 1: the ball was taken away
 		s.pendingToss = nil
 	elseif pend and not env.airborne then
 		s.pendingToss = nil
@@ -436,8 +480,10 @@ function InputLogic.step(s: State, env: Env): { string }
 			if pend.kind == "Jump" then
 				-- as onInput's ground RMB toss; only while RMB is still down (a released RMB already cleared it)
 				s.tossRmbHeld = env.bumpDown
+				sentToss(s, "Jump", env.now)
 				table.insert(fx, "TossJump")
 			else
+				sentToss(s, "Floater", env.now)
 				table.insert(fx, "TossFloater")
 			end
 		end
@@ -522,6 +568,28 @@ function InputLogic.queuedDiveStep(
 		return "fire", 0
 	end
 	return "wait", queuedUntil
+end
+
+-- R-127: an armed floater hit (TryServe) when our toss isn't drawn this frame. `awaiting` = it was pressed inside the
+-- echo latch, before the toss was drawn. "live" = the toss is drawn and the arm was already counting (the normal
+-- buffer); "drawn" = the toss we waited for is drawn now: the Serve.BufferTime window starts here; "wait" = still
+-- waiting for the toss (at most Serve.TossEchoTimeout after the press); "whiff" = it never came; "drop" = no toss to
+-- hit (the old behaviour: the arm goes quietly).
+function InputLogic.serveAwait(
+	awaiting: boolean,
+	tossDrawn: boolean,
+	now: number,
+	pressedAt: number,
+	timeout: number?
+): "live" | "drawn" | "wait" | "whiff" | "drop"
+	if tossDrawn then
+		return if awaiting then "drawn" else "live"
+	elseif not awaiting then
+		return "drop"
+	elseif now - pressedAt < (timeout or Config.Serve.TossEchoTimeout) then
+		return "wait"
+	end
+	return "whiff"
 end
 
 return InputLogic

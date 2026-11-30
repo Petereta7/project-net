@@ -306,6 +306,7 @@ local Config = {
 		BufferTime = 0.1, -- T-048 TUNE, s: LMB pressed before the toss is in the hit sphere stays armed this long
 		FireAboveCentre = 0.25, -- A-045.1 TUNE, studs: an armed floater hit fires once the falling ball is in the sphere and at most this far above its centre (the hand's height)
 		TossFacingTrust = 60, -- R-043 TUNE, degrees: a toss request's root is trusted if its flat facing is within this of the server's rewound sample
+		TossEchoTimeout = 0.5, -- R-127, s: after a toss is sent the client treats the ball as gone until NetServeHold clears or this passes (a silently refused toss gives the hold back); >= 2 x Net.MaxRewind, = ServeService's toss rate limit
 		TossLandBuffer = 0.12, -- R-033 TUNE, s: a toss pressed this long before touchdown fires on the touchdown frame
 		TossGroundSlack = 0.5, -- R-033 TUNE, studs: a toss counts as grounded if a floor is within hip + half + this below the root
 		ShortDepth = 8.1, -- T-063 human: SPIKED court ≈ 12 × the character height, ×61/45 (was 6); T-048 TUNE, studs past the net with the camera pitched fully up or down
