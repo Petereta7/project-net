@@ -75,6 +75,15 @@ local Config = {
 		RetryMaxSeconds = 60, -- T-120, s: backoff cap
 		MaxWriteAttempts = 6, -- T-120, tries per chunk before it is dropped (logged)
 		IndexMaxEntries = 2000, -- T-120, matches kept in one day's index (the oldest drop out of the index past it)
+		-- R-123: a day cap on what all servers together write (stored = JSON-string bytes of the chunk texts, per UTC day).
+		-- Data store storage is per experience and shared with SettingsService (create.roblox.com "Error codes and
+		-- limits", updated 2026-11-24: "Total latest version storage limit = 500 MB + 1 MB x lifetime user count",
+		-- compressed size). KeepDays x MaxBytesPerDay = 112 MB <= 25 % of the 500 MB base (our count is uncompressed, so
+		-- it overestimates). Over the cap a match keeps its events and stops writing track lines; at
+		-- EventsStopFactor x the cap it stops writing chunks. A Bug! mark still gets MarkTrackSeconds of track each side.
+		MaxBytesPerDay = 16000000,
+		EventsStopFactor = 1.25, -- R-123, x MaxBytesPerDay: past it even the events stop (index writes go on)
+		MarkTrackSeconds = 10, -- R-123, s of track kept before and written after a Bug! mark, over the cap too
 	},
 
 	Ball = {

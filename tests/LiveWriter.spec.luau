@@ -7,6 +7,8 @@
 local Config = require("../src/shared/Config")
 local LiveRecording = require("../src/shared/LiveRecording")
 local LiveWriter = require("../src/shared/LiveWriter")
+local LiveCloud = require("./LiveCloud")
+local LiveReport = require("./LiveReport")
 local MatchLog = require("../src/shared/MatchLog")
 local expect = require("./expect")
 local fs = require("@lune/fs")
@@ -23,6 +25,7 @@ type Fake = {
 	failSet: number, -- the next N SetAsync calls fail
 	failUpdate: number,
 	failList: { [string]: boolean },
+	failKey: { [string]: number }, -- R-124: SetAsync of this key fails N more times
 	pageSize: number,
 	logs: { string },
 	calls: { string },
@@ -37,6 +40,7 @@ local function fake(): (Fake, LiveWriter.Deps)
 		failSet = 0,
 		failUpdate = 0,
 		failList = {},
+		failKey = {},
 		pageSize = 3,
 		logs = {},
 		calls = {},
@@ -55,6 +59,10 @@ local function fake(): (Fake, LiveWriter.Deps)
 			table.insert(f.calls, `set {key}`)
 			if f.failSet > 0 then
 				f.failSet -= 1
+				return false, "503"
+			end
+			if (f.failKey[key] or 0) > 0 then
+				f.failKey[key] -= 1
 				return false, "503"
 			end
 			f.data[key] = value
@@ -114,6 +122,9 @@ local function limits(overrides: { [string]: number }?): LiveWriter.Limits
 		RetryMaxSeconds = R.RetryMaxSeconds,
 		MaxWriteAttempts = R.MaxWriteAttempts,
 		IndexMaxEntries = R.IndexMaxEntries,
+		MaxBytesPerDay = R.MaxBytesPerDay,
+		EventsStopFactor = R.EventsStopFactor,
+		MarkTrackSeconds = R.MarkTrackSeconds,
 	}
 	for k, v in overrides or {} do
 		(l :: any)[k] = v
@@ -350,6 +361,7 @@ return function(test)
 		drain(w)
 		local e = indexEntry(f, "20261130", 1) :: LiveRecording.IndexEntry
 		expect.equal(e.chunks, 7, "the index counts every chunk made (the reader tolerates gaps)")
+		expect.equal(e.dropped, 3, "R-124: and says 3 of them were dropped")
 		expect.equal(f.data["20261130/" .. JOBPART .. "/1/3"], nil, "chunk 3 dropped")
 		expect.truthy(f.data["20261130/" .. JOBPART .. "/1/4"] ~= nil, "chunk 4 kept")
 	end)
@@ -391,7 +403,7 @@ return function(test)
 			LiveWriter.begin(w, header())
 			LiveWriter.line(w, event(1))
 			LiveWriter.line(w, MatchLog.encode({ ev = "mark", by = 42, frame = 9, t = 1 }))
-			LiveWriter.mark(w)
+			LiveWriter.mark(w, 1)
 			drain(w)
 			local text = stored(f, "20261130", 1)
 			expect.truthy(string.find(text, '"ev":"mark"', 1, true) ~= nil, "the mark line is stored at once")
@@ -411,7 +423,7 @@ return function(test)
 				"match 1 got its last line"
 			)
 			expect.equal(LiveWriter.current(w), 2, "match 2 runs")
-			LiveWriter.mark(LiveWriter.new(limits(), deps, JOB)) -- no match: nothing
+			LiveWriter.mark(LiveWriter.new(limits(), deps, JOB), 1) -- no match: nothing
 			expect.equal(LiveWriter.pending(w), 0, "nothing queued")
 		end
 	)
@@ -574,6 +586,327 @@ return function(test)
 			expect.truthy(
 				spawnAt ~= nil and pumpAt > spawnAt and pumpAt - spawnAt < 200,
 				"the pump runs in the writer task"
+			)
+		end
+	)
+	-- R-123 / R-124 ---------------------------------------------------------------------------------------------------
+
+	-- a deterministic synthetic match: 12 bots + the ball at 10 Hz, 70 % of the bots moving each sample (up to 16
+	-- studs/s, the sprint), the ball always moving; one `track` line per 100 samples. Returns the lines with their
+	-- spans (game s).
+	local function synthTrack(
+		fromT: number,
+		seconds: number,
+		seed0: number?
+	): { { text: string, t0: number, t1: number } }
+		local seed = seed0 or 12345
+		local function rnd(): number
+			seed = (seed * 1103515245 + 12345) % 2147483648
+			return seed / 2147483648
+		end
+		local ids, pos = {}, {}
+		for i = 1, 12 do
+			local id = tostring(-i)
+			table.insert(ids, id)
+			pos[id] = { x = (i % 6) * 6 - 15, y = 3, z = if i <= 6 then -15 else 15, yaw = 0 }
+		end
+		table.insert(ids, "ball")
+		pos.ball = { x = 0, y = 10, z = 0, yaw = 0 }
+		local out = {}
+		local tr = LiveRecording.newTrack(10)
+		local n = math.round(seconds * 10)
+		for k = 1, n do
+			local actors = {}
+			for _, id in ids do
+				local p = pos[id]
+				if id == "ball" or rnd() < 0.7 then
+					p.x += (rnd() * 2 - 1) * 1.6
+					p.z += (rnd() * 2 - 1) * 1.6
+					p.yaw += math.floor((rnd() * 2 - 1) * 30)
+					if id == "ball" then
+						p.y += (rnd() * 2 - 1) * 2
+					end
+				end
+				actors[id] = { x = p.x, y = p.y, z = p.z, yaw = p.yaw }
+			end
+			local t = fromT + (k - 1) / 10
+			LiveRecording.addSample(tr, math.round(t * 60), t, actors)
+			if LiveRecording.trackSamples(tr) >= 100 or k == n then
+				local ev = LiveRecording.trackEvent(tr) :: { [string]: any }
+				local t0, t1 = LiveRecording.trackSpan(tr)
+				ev.frame, ev.t = math.round(t * 60), t
+				table.insert(out, { text = MatchLog.encode(ev), t0 = t0, t1 = t1 })
+				tr = LiveRecording.newTrack(10)
+			end
+		end
+		return out
+	end
+
+	-- the stored track sample times of (day, match)
+	local function storedTimes(f: Fake, day: string, match: number): { number }
+		local times = {}
+		for _, line in MatchLog.split((stored(f, day, match))) do
+			local e = MatchLog.decode(line)
+			if e.ev == "track" then
+				for _, s in LiveRecording.decodeTrack(e) do
+					table.insert(times, s.t)
+				end
+			end
+		end
+		table.sort(times)
+		return times
+	end
+
+	local function countTrackLines(text: string): number
+		local _, n = string.gsub(text, '"ev":"track"', "")
+		return n
+	end
+
+	-- another server's entry already in the day index, holding `bytes`
+	local function prefill(f: Fake, day: string, bytes: number)
+		f.data[LiveRecording.indexKey(day)] = {
+			v = 1,
+			entries = {
+				{
+					job = "otherjob",
+					match = 1,
+					chunks = 9,
+					start = NOV30,
+					finish = NOV30 + 600,
+					players = 1,
+					marks = 0,
+					ended = true,
+					bytes = bytes,
+				},
+			},
+		}
+	end
+
+	test(
+		"R-123 (a): a synthetic 10-min match is 0.98 MB +- 20 %; the index's bytes = the stored (JSON-escaped) chunk sizes",
+		function()
+			local f, deps = fake()
+			local w = LiveWriter.new(limits(), deps, JOB)
+			LiveWriter.begin(w, header())
+			local raw = 0
+			for i, ln in synthTrack(0, 600) do
+				raw += #ln.text + 1
+				LiveWriter.track(w, ln.text, ln.t0, ln.t1)
+				LiveWriter.line(w, event(i)) -- events have quotes: escaping adds bytes
+				if i % 6 == 0 then
+					LiveWriter.flush(w, false) -- the 60 s flush
+					drain(w)
+				end
+			end
+			LiveWriter.stop(w)
+			drain(w)
+			expect.truthy(
+				raw >= 0.8 * 980000 and raw <= 1.2 * 980000,
+				`10 min of track = {raw} B (R-123 measured 0.98 MB)`
+			)
+			local storedSum, rawSum = 0, 0
+			for _, v in f.data do
+				if type(v) == "string" then
+					storedSum += LiveRecording.storedBytes(v)
+					rawSum += #v
+				end
+			end
+			local e = indexEntry(f, "20261130", 1) :: LiveRecording.IndexEntry
+			expect.equal(e.bytes, storedSum, "bytes = what the DataStore stores (JSON string)")
+			expect.truthy(storedSum > rawSum, "escaping counted (the mutation that counts #text fails here)")
+			expect.equal(LiveWriter.dayBytes(w, "20261130"), storedSum, "the day total the writer saw")
+			expect.equal(e.capped, false, "far under the cap")
+		end
+	)
+
+	test(
+		"R-123 (b): an index at MaxBytesPerDay - 1 KB → the next flush keeps events, no track, logs once, capped",
+		function()
+			local f, deps = fake()
+			local cap = Config.Recording.MaxBytesPerDay
+			prefill(f, "20261130", cap - 1000)
+			local w = LiveWriter.new(limits(), deps, JOB)
+			LiveWriter.begin(w, header())
+			drain(w) -- the begin index write learns the day total
+			expect.equal(LiveWriter.dayBytes(w, "20261130"), cap - 1000, "the day total from the transform")
+			local lines = synthTrack(0, 60)
+			for i, ln in lines do
+				LiveWriter.track(w, ln.text, ln.t0, ln.t1)
+				LiveWriter.line(w, event(i))
+			end
+			LiveWriter.flush(w, false)
+			drain(w)
+			local more = synthTrack(60, 60, 777)
+			for i, ln in more do
+				LiveWriter.track(w, ln.text, ln.t0, ln.t1)
+				LiveWriter.line(w, event(100 + i))
+			end
+			LiveWriter.flush(w, false)
+			drain(w)
+			local text = stored(f, "20261130", 1)
+			expect.equal(countTrackLines(text), 0, "no track line written over the cap")
+			for i = 1, #lines do
+				expect.truthy(string.find(text, event(i), 1, true) ~= nil, `event {i} kept`)
+			end
+			expect.truthy(string.find(text, event(101), 1, true) ~= nil, "later events kept")
+			expect.equal(countLogs(f, "[NET] recording: day cap reached ("), 1, "logged once")
+			local e = indexEntry(f, "20261130", 1) :: LiveRecording.IndexEntry
+			expect.equal(e.capped, true, "index entry capped")
+			expect.equal(e.stopped, false, "events alone are under 1.25 x the cap")
+			expect.equal(e.dropped, 0, "cap skips are not drops")
+		end
+	)
+
+	test(
+		"R-123: events alone at 1.25 x the cap stop the chunks; the mark event and the index still go",
+		function()
+			local f, deps = fake()
+			local cap = Config.Recording.MaxBytesPerDay
+			prefill(f, "20261130", math.ceil(cap * Config.Recording.EventsStopFactor))
+			local w = LiveWriter.new(limits(), deps, JOB)
+			LiveWriter.begin(w, header())
+			drain(w)
+			LiveWriter.line(w, event(1))
+			local markLine = MatchLog.encode({ ev = "mark", by = 42, frame = 9, t = 5 })
+			LiveWriter.line(w, markLine, true)
+			LiveWriter.mark(w, 5)
+			drain(w)
+			LiveWriter.line(w, event(2))
+			LiveWriter.stop(w)
+			drain(w)
+			local text = stored(f, "20261130", 1)
+			expect.equal(text, markLine .. "\n", "only the mark event")
+			local e = indexEntry(f, "20261130", 1) :: LiveRecording.IndexEntry
+			expect.equal(e.stopped, true, "stopped")
+			expect.equal(e.capped, true, "capped")
+			expect.equal(e.ended, true, "the index still says the match ended")
+			expect.equal(countLogs(f, "chunks off"), 1, "logged once")
+		end
+	)
+
+	test("R-123 (c): a Bug! mark over the cap gets +- MarkTrackSeconds of track, and no more", function()
+		local f, deps = fake()
+		prefill(f, "20261130", Config.Recording.MaxBytesPerDay)
+		local w = LiveWriter.new(limits(), deps, JOB)
+		LiveWriter.begin(w, header())
+		drain(w)
+		local lines = synthTrack(0, 120) -- 12 lines of 10 s
+		local MARK = 35.05
+		local S = Config.Recording.MarkTrackSeconds
+		for i = 1, 4 do -- 0 .. 40 s, flushed while capped: held, not written
+			LiveWriter.track(w, lines[i].text, lines[i].t0, lines[i].t1)
+		end
+		LiveWriter.flush(w, false)
+		drain(w)
+		expect.equal(countTrackLines(stored(f, "20261130", 1)), 0, "capped: no track yet")
+		LiveWriter.line(w, MatchLog.encode({ ev = "mark", by = 42, frame = 2103, t = MARK }), true)
+		LiveWriter.mark(w, MARK)
+		for i = 5, 12 do -- 40 .. 120 s
+			LiveWriter.track(w, lines[i].text, lines[i].t0, lines[i].t1)
+			LiveWriter.flush(w, false)
+		end
+		LiveWriter.stop(w)
+		drain(w)
+		local times = storedTimes(f, "20261130", 1)
+		local inWin = 0
+		for k = 0, 2 * S * 10 do
+			local t = MARK - S + k / 10
+			for _, x in times do
+				if math.abs(x - t) < 0.051 then
+					inWin += 1
+					break
+				end
+			end
+		end
+		expect.equal(inWin, 2 * S * 10 + 1, "every 0.1 s sample within +- 10 s of the mark is stored")
+		expect.truthy(times[1] >= MARK - S - 10, `nothing older than one line before (first {times[1]})`)
+		expect.truthy(times[#times] <= MARK + S + 10, `nothing past one line after (last {times[#times]})`)
+		expect.truthy(#times <= 400, `a mark costs <= 4 lines of track ({#times} samples)`)
+	end)
+
+	test(
+		"R-123 (d): the day total is per UTC day — a match on the next day starts at 0 and writes track",
+		function()
+			local f, deps = fake()
+			prefill(f, "20261130", Config.Recording.MaxBytesPerDay)
+			local w = LiveWriter.new(limits(), deps, JOB)
+			LiveWriter.begin(w, header())
+			drain(w)
+			for _, ln in synthTrack(0, 20) do
+				LiveWriter.track(w, ln.text, ln.t0, ln.t1)
+			end
+			LiveWriter.flush(w, false)
+			drain(w)
+			expect.equal(
+				(indexEntry(f, "20261130", 1) :: LiveRecording.IndexEntry).capped,
+				true,
+				"day 1 capped"
+			)
+			f.unix += 86400 -- 2026-12-01
+			LiveWriter.begin(w, header())
+			drain(w)
+			expect.equal(LiveWriter.dayBytes(w, "20261201"), 0, "the new day's total starts at 0")
+			for _, ln in synthTrack(0, 20) do
+				LiveWriter.track(w, ln.text, ln.t0, ln.t1)
+			end
+			LiveWriter.flush(w, false)
+			drain(w)
+			expect.equal(countTrackLines(stored(f, "20261201", 2)), 2, "track written on the new day")
+			local e = indexEntry(f, "20261201", 2) :: LiveRecording.IndexEntry
+			expect.equal(e.capped, false, "not capped")
+			expect.truthy(LiveWriter.dayBytes(w, "20261201") > 0, "the new day's total grows")
+		end
+	)
+
+	test(
+		"R-124: a chunk failing 6 times → index chunks 3, dropped 1; the fetch side decodes 1 and 3 with one gap",
+		function()
+			local f, deps = fake()
+			local w = LiveWriter.new(limits(), deps, JOB)
+			LiveWriter.begin(w, header())
+			f.failKey["20261130/" .. JOBPART .. "/1/2"] = 6
+			for i = 1, 3 do
+				LiveWriter.line(w, event(i))
+				LiveWriter.flush(w, false) -- one chunk each
+			end
+			LiveWriter.stop(w)
+			for _ = 1, 30 do
+				f.clock += 61
+				drain(w)
+			end
+			expect.equal(LiveWriter.pending(w), 0, "settled")
+			local e = indexEntry(f, "20261130", 1) :: LiveRecording.IndexEntry
+			expect.equal(e.chunks, 3, "chunks = the highest chunk number")
+			expect.equal(e.dropped, 1, "one chunk dropped")
+			-- the slice-3 fetch: list the match's keys, decode what exists, the gap is a missing chunk, not an error
+			local keys = {}
+			for k in f.data do
+				table.insert(keys, k)
+			end
+			local groups = LiveCloud.group(keys)
+			expect.equal(#groups, 1, "one match listed")
+			local g = groups[1]
+			expect.equal(table.concat(g.chunks, ","), "1,3", "chunks 1 and 3 listed")
+			local texts = {}
+			for _, c in g.chunks do
+				texts[c] = f.data[g.keys[c]]
+			end
+			local text = LiveCloud.assemble(g, texts) :: string
+			expect.equal(text, MatchLog.join({ header(), event(1), event(3) }), "chunks 1 + 3 decode")
+			expect.equal(table.concat(LiveCloud.missing(g, e.chunks), ","), "2", "one gap: chunk 2")
+			local report =
+				LiveReport.markdown({ LiveReport.analyse("m", text, { missing = { 2 }, entry = e }) })
+			local _, gaps = string.gsub(report, "chunks missing:%*%* 2 ", "")
+			expect.equal(gaps, 1, "the report prints the gap once")
+			expect.truthy(
+				string.find(report, "server dropped 1 chunk", 1, true) ~= nil,
+				"and the server's count"
+			)
+			local capped =
+				LiveReport.markdown({ LiveReport.analyse("m", text, { entry = { capped = true } }) })
+			expect.truthy(
+				string.find(capped, "day cap reached: track off", 1, true) ~= nil,
+				"a capped match says so"
 			)
 		end
 	)

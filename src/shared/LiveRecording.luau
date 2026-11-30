@@ -262,6 +262,15 @@ function LiveRecording.addSample(track: Track, frame: number, t: number, actors:
 	table.insert(track.rows, row)
 end
 
+-- R-123: the game time (s) of the track's first and last sample (0, 0 when empty).
+function LiveRecording.trackSpan(track: Track): (number, number)
+	local first = track.rows[1]
+	if first == nil then
+		return 0, 0
+	end
+	return first[2] / 1000, track.ms / 1000
+end
+
 -- The `track` event for the samples so far (nil when there are none); the caller emits it and starts a new track.
 function LiveRecording.trackEvent(track: Track): { [string]: any }?
 	if #track.rows == 0 then
@@ -391,6 +400,10 @@ export type IndexEntry = {
 	players: number, -- most humans seen at once
 	marks: number, -- Bug! marks so far
 	ended: boolean,
+	bytes: number?, -- R-123, stored (JSON-string) bytes of the chunks this match wrote
+	dropped: number?, -- R-124, chunks + lines lost (write give-ups, the pending cap, too-big lines); never cap skips
+	capped: boolean?, -- R-123, the day cap turned this match's track off
+	stopped: boolean?, -- R-123, EventsStopFactor x the cap: this match stopped writing chunks
 }
 
 export type Index = { v: number, entries: { IndexEntry } }
@@ -425,6 +438,10 @@ function LiveRecording.indexUpdate(old: any, entry: IndexEntry, maxEntries: numb
 			e.players = math.max(e.players or 0, entry.players)
 			e.marks = math.max(e.marks or 0, entry.marks)
 			e.ended = e.ended == true or entry.ended
+			e.bytes = math.max(tonumber(e.bytes) or 0, entry.bytes or 0)
+			e.dropped = math.max(tonumber(e.dropped) or 0, entry.dropped or 0)
+			e.capped = e.capped == true or entry.capped == true
+			e.stopped = e.stopped == true or entry.stopped == true
 			found = true
 			break
 		end
@@ -444,6 +461,15 @@ function LiveRecording.indexUpdate(old: any, entry: IndexEntry, maxEntries: numb
 		table.remove(entries, 1)
 	end
 	return { v = LiveRecording.VERSION, entries = entries }
+end
+
+-- R-123: the day total, the sum of `bytes` over an index's entries (entries without it count 0).
+function LiveRecording.dayBytes(index: Index): number
+	local n = 0
+	for _, e in index.entries do
+		n += tonumber(e.bytes) or 0
+	end
+	return n
 end
 
 -- The write queue ---------------------------------------------------------------------------------------------------

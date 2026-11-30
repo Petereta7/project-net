@@ -45,6 +45,9 @@ export type Match = {
 	summary: MatchRecord.Summary,
 	events: { { [string]: any } },
 	missing: { number }?, -- chunk numbers not fetched (live_fetch's meta)
+	capped: boolean, -- R-123: the day cap turned the track off (meta.entry.capped)
+	stopped: boolean, -- R-123: past EventsStopFactor x the cap, chunks stopped too
+	dropped: number, -- R-124: chunks / lines the server lost (meta.entry.dropped)
 }
 
 -- Live-ball spans from the events: each `rally` to the next `point` (a rally without a point runs to the log's end).
@@ -217,6 +220,7 @@ function LiveReport.analyse(name: string, text: string, meta: any): Match
 		end
 	end
 	local spans = LiveReport.spans(events)
+	local entry = if type(meta) == "table" and type(meta.entry) == "table" then meta.entry else {}
 	return {
 		name = name,
 		header = header,
@@ -231,6 +235,9 @@ function LiveReport.analyse(name: string, text: string, meta: any): Match
 		summary = MatchRecord.summarise({ events }),
 		events = events,
 		missing = if type(meta) == "table" and type(meta.missing) == "table" then meta.missing else nil,
+		capped = entry.capped == true,
+		stopped = entry.stopped == true,
+		dropped = tonumber(entry.dropped) or 0,
 	}
 end
 
@@ -362,6 +369,20 @@ function LiveReport.markdown(matches: { Match }, title: string?): string
 			end
 			table.insert(out, `**chunks missing:** {table.concat(ms, ", ")} (dropped or not written yet)`)
 		end
+		if m.dropped > 0 then
+			table.insert(
+				out,
+				`**server dropped {m.dropped} chunk(s) / line(s)** (write give-ups or the pending cap)`
+			)
+		end
+		if m.stopped then
+			table.insert(
+				out,
+				"**day cap x1.25: chunks stopped** (only Bug! marks and their track after that)"
+			)
+		elseif m.capped then
+			table.insert(out, "**day cap reached: track off** (events kept; track only around Bug! marks)")
+		end
 		table.insert(out, "")
 		table.insert(out, `### Twitch events ({#m.twitches})`)
 		for _, tw in m.twitches do
@@ -419,6 +440,9 @@ function LiveReport.json(matches: { Match }): { [string]: any }
 			samples = #m.samples,
 			rallies = #m.spans,
 			missing = m.missing,
+			capped = m.capped,
+			stopped = m.stopped,
+			dropped = m.dropped,
 			marks = marks,
 			twitches = m.twitches,
 			rejected = m.rejected,

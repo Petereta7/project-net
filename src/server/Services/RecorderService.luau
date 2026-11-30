@@ -129,7 +129,8 @@ local function emitTrack()
 	if ev then
 		ev.frame = frame
 		ev.t = GameClock.now()
-		LiveWriter.line(w, MatchLog.encode(ev))
+		local t0, t1 = LiveRecording.trackSpan(tr)
+		LiveWriter.track(w, MatchLog.encode(ev), t0, t1) -- R-123: the day cap keeps the span a mark asks for
 	end
 	track = LiveRecording.newTrack(R.TrackHz)
 end
@@ -193,7 +194,7 @@ function RecorderService:Emit(ev: string, fields: { [string]: any })
 	fields.t = GameClock.now()
 	tap(fields)
 	if w then
-		LiveWriter.line(w, MatchLog.encode(fields))
+		LiveWriter.line(w, MatchLog.encode(fields), ev == "mark") -- R-123: a mark is written even past the cap
 	end
 	if not active then
 		return
@@ -221,7 +222,7 @@ function RecorderService:Mark(by: number, note: string?): boolean
 	local w = live
 	if w and LiveWriter.active(w) then
 		emitTrack()
-		LiveWriter.mark(w) -- counted in the day index, and flushed now
+		LiveWriter.mark(w, fields.t) -- counted in the day index, flushed now (R-123: +- MarkTrackSeconds of track)
 	end
 	return true
 end
