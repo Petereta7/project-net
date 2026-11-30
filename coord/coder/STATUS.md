@@ -14303,3 +14303,50 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
 - **Checks:** `lune run tools/check_all` → PASS all 5 (263 s, fingerprint 133aa996f840, 1911 passed = the plain count); re-run on the rebased trees: PASS all 5 (282 s, d3117939a865), then after C's A-107 (BotDriver) PASS all 5 (298 s, fingerprint 512e970bb2a1, 1952 passed = the plain count). rojo build ✓.
 - **Studio:** none. BotService uses the same BotDriver, so the game gets the same behaviour. The rally-end / yield paths already clear
   `chargeFrom` explicitly.
+### T-097 part 2 A-103 (b) — BlockStopShare MEASURED @ f85de34 (tool + Q-070, no src change; the T-097 claim stays with C) (Coder C)
+- **Order:** the 12:15 order puts the real-spike re-auction first. I found it has nothing to build with `Bot.IntentKeep` 0, so I asked
+  **Q-070** (proposed: it is met by the spike replan as built). Then I took A-107's order: BlockStopShare first, measured before the discount.
+  - At the spike, `BotDriver.replan` → `assign` runs the touch-1 call (`interceptFor` / `diveTask` / ungated `windowDive`, `BotTeam.call`)
+    on both board arms, with no IntentBoard read.
+  - A read on the known path is one lane at p = 1, so "the same rule" there is the call.
+- **New `tools/block_share`** (recording only, reads MatchLog). Per accepted non-serve Spike:
+  - **claimed span:** the box Z span ± ball radius of each body whose task at contact is `block`, around its root at contact.
+  - **inside:** the real path's net-plane crossing `netZ` falls in a claimed span.
+  - **stopped:** the next accepted touch is the defending team's Block.
+  - share = stopped / inside. It also prints the under-top / over-top split and the same test against the active wall at the crossing (`wallNet`).
+  - A-103's confound table: kill % (kill + tool) with 1 vs 2+ blockers up at contact, by speed third.
+- **Logs:** the A-107 phase-standard runs (`--matches 60 --seed0 8500 --length set --phases 4`, all 4 phases). board 1 keep 0 + R-144 =
+  `.cache/a107/k0`; board 0 = `.cache/a107/b0`.
+  - These logs are 14bb3d7's tree. A HEAD (c900ec4) re-run of board 1 keep 0 reproduced phase 0's hash **65c07d02** exactly, so I stopped
+    it and used the existing logs.
+
+  | arm | spikes | path inside a claimed span | stopped | **share** | under the top: n / share | over the top: n / share | inside the active wall at crossing: n / share | stopped outside any claimed span |
+  |---|---|---|---|---|---|---|---|---|
+  | board 1 (keep 0) | 12560 | 6519 | 2719 | **41.7 %** (2719 / 6519) | 3998 / 55.2 % | 2521 / 20.3 % | 7749 / 36.4 % | 336 |
+  | board 0 | 14435 | 5128 | 1163 | **22.7 %** (1163 / 5128) | 3126 / 32.2 % | 2002 / 7.8 % | 5132 / 22.8 % | 552 |
+
+  - **Proposed `Bot.BlockStopShare` = 0.42.** That is board 1's measured share, the arm the discount acts on. It counts over-the-top balls
+    in the denominator, as A-104 says (no separate clear discount). After A-104's `dg` slice, the over-the-top part belongs to the seam rule,
+    so the share should be re-measured then.
+  - Q-064's 27 % (all attacks) under-valued the block on board 1, as A-103 expected.
+
+- **Confound (A-103):** kill % with 1 vs 2+ blockers up at contact, by speed third (v0 cut points 121.0 / 140.0, pooled):
+
+  | arm | all | slow | mid | fast |
+  |---|---|---|---|---|
+  | board 1: 1 → 2+ | 45.9 → 50.1 (+4.2) | 40.2 → 36.5 (−3.7) | 48.0 → 59.6 (+11.6) | 49.7 → 59.5 (+9.9) |
+  | board 0: 1 → 2+ | 37.7 → 46.3 (+8.6) | 25.5 → 31.8 (+6.3) | 43.6 → 55.8 (+12.2) | 41.0 → 59.3 (+18.3) |
+
+  - **The gap does not go away inside the speed buckets.** Mid and fast keep +10 to +18 points in both arms, so speed selection isn't the
+    cause. Only board 1's slow third flips (2+ blocks stop more there).
+  - Likely the second blocker's back-row hole, not the block itself. The discount goes in either way (A-103).
+- **Next (this claim):** the discount slice.
+  - `Bot.BlockStopShare` 0.42 (Config + TuneList with this measurement).
+  - `TeamIntent.pass` keeps a remaining mass per cell instead of a covered flag: a block claim takes `p × share`, a dig the rest.
+  - `blockBoard`'s join test uses the discounted gain.
+  - Rows as A-103: a lane under a block still draws a digger when its discounted mass is the largest open; share 1 = today's claims
+    (the mutation); board 0 hashes unchanged.
+  - Then A-104 `dg`, then the gate. Q-070 waits on the Architect.
+- **Checks:** `lune run tools/check_all` on f85de34: **PASS all 5** (324 s, fingerprint 86699833086c, **1951 passed** = the plain count).
+  No src change, so all hashes are unchanged.
+- **Studio:** none (no src change).
