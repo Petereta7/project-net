@@ -13096,3 +13096,45 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   wiring red; no DropAll from Spectator → wiring red.
 - **Checks:** stylua / selene clean; `lune run tools/check_all` → `PASS: all 5 checks (567 s)`; test_all `PASS 1737 passed = the plain count`; rojo ok.
 - **Studio:** a mid-dive Spectator row in Studio is owed (Studio MCP not connected). The T-117 part 2 session is still owed.
+### T-097 part 2 slice 2b — DONE @ 2445b29 (515a4ed → 4182a6a before the rebases onto A's R-134 claim and the Architect's 4b8ac00, coord only; the block is a claim on the team's intent board, behind `Bot.IntentBoard`; **A-101's flip gate FAILS → default stays 0** → Q-064; claim stays open for slices 2c–3) (Coder C)
+- **`BotBrain.blockBoard(w, team, mine, bp, lanes, paths, side, maxN)`**: one TeamIntent auction on the hitter's lanes. Front-row bots
+  that reach the net in time bid block options (area = the lanes the box meets, cost `Bot.MinBlockValue`); every bot bids dig options
+  (lanes whose receive point is within `BotTeam.reach()` of the lane's receive point, gated by the new `BotBrain.canDig` = the board's reach
+  gate: `reachW` by tR − 0.1 or a `diveStart` dive); humans are facts (cover by position, never given a block). Join or stay back = the
+  marginal lane mass vs the jump's cost. `MaxBlockers` cap: a bot past it re-bids without blocks. Mirror-safe option order.
+  `blockLanes` now also returns each lane's path. `assignBlock` uses the board in 6v6 with `IntentBoard` 1; 0 is unchanged.
+- **Rows** (new `tests/BlockBoard.spec`, 9): wiring (board 1 puts up exactly the board's blocks; 0 never calls it), one board (no lane
+  claimed twice, every block ≥ MinBlockValue at the margin), join / stay back by marginal share (raised MinBlockValue → the 2nd bot digs;
+  first blocker removed → another goes up), the cap, reach, mirror, human front-row, costs and gates (every dug lane passes canDig),
+  determinism. 4 mutations caught in the commit's run.
+- **Default arm hash (IntentBoard 0) is unchanged by this slice:** the 0 path never calls the board (wiring row).
+- **A-101 phase standard** (`sim_sweep --matches 60 --seed0 8500 --length set --phases 4`, local, 10 workers, `--params` IntentBoard 0 / 1,
+  on 4182a6a = 2445b29's tree, after R-110):
+  - **Board 0:** 325026de / f047a336 / 654b1e99 / 1d4da65f; 0 invariant failures, 0 rejected touches, every worker exit 0.
+  - **Board 1:** 183f58c2 / c88675d7 / 09d55247 / df423859; 0 rejected touches; **1 invariant failure: phase 0, seed 8520**,
+    `bot 106 root at (0.20, 9.63, 5.52) past the net margin (side 1)`. Bot 106 is the B hitter that just spiked at x 5.3 (Stillpoint pick):
+    R-131's class (B's fix in progress), not a blocker. Board 0 doesn't hit it at that seed.
+
+    | metric (phase MEAN) | board 0 | board 1 | diff, 95 % CI by seed |
+    |---|---|---|---|
+    | side-out % | 58.5 | 72.8 | +14.3 [13.0, 15.7] |
+    | first-ball side-out % | 47.7 | 65.5 | +17.8 [16.2, 19.3] |
+    | dig % | **39.5** | **28.3** | **−11.1 [−12.1, −10.2]** |
+    | kill % | 54.5 | 63.4 | +8.9 [8.0, 9.9] |
+    | pass quality | 0.838 | 0.838 | −0.000 [−0.002, 0.001] |
+    | coverage / overlap (intent_table) | 0.089 / 0.005 | 0.083 / 0.025 | |
+    | blockers at the commit 0 / 1 / 2 | 0.1 / 88.5 / 11.4 % | 0.2 / 49.3 / 50.4 % | |
+    | block touch % (per phase) | 12.6–13.8 | 21.6–23.2 | |
+    | reachable misses (% of attacks, per phase) | 3.2–3.6 | 1.8–2.2 | |
+    | kill with 1 / 2+ blockers up | 37–38 / 46–49 % | 45–48 / 52–56 % | |
+
+  - **Gate (A-101):** dig diff CI above 0 ✗ · reachable misses not up ✓ · 0 invariant failures ✗ (seed 8520, board 1 only) · pass quality ✓.
+    **Not flipped.** R-110 lifted board 0's digs 25.8 → 39.5 %, and its re-read only runs in the 0 arm.
+  - **Reading:** the board doubles the double blocks, block touches go up, and kills go up anyway. A second blocker kills *more* often
+    than one, in both arms. The board counts a shadowed lane as fully covered, but the box is touched on ~27 % of attacks, so the 2nd
+    blocker leaves a back-row hole. → **Q-064** (proposal: discount a block claim's lanes by the measured stop share; build A-100's
+    re-auction tick first).
+- **Checks:** `lune run tools/check_all` → PASS all 5 checks (354 s, fingerprint 466ba0e8c66e, **1686 passed**, 0 failed).
+- **Owed:** nothing in Studio (default off).
+- **Next for C:** slice 2c = A-100's `BotDriver.intentTick` + the re-auction on the real spike (behind the switch), then Q-064 (b) if
+  OK'd, then re-run the gate. R-133 (lane C major) is still waiting. If the Architect wants it first, the 3:10 / 4:20 order should say so.

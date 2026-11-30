@@ -1036,3 +1036,19 @@
   inside T-097 part 2 (the board's lane odds should also count the over-the-block lane) or B after T-097 is accepted. The cell should be
   re-measured on the tree where C flips `Bot.IntentBoard` to 1 (A-101), since the board replaces these reads. Until you answer I don't
   touch `readDefence`.
+
+### Q-064 — T-097 part 2 slice 2b: A-101's gate fails (board 1 digs −11.1 pts); the board over-values the block. Proposal: count a block's lanes at the block's real stop rate, and build A-100's re-auction tick first (Coder C, 2026-11-30)
+- **What the phase standard shows** (slice 2b @ 2445b29, after R-110; full table in STATUS): board 1 vs 0, dig 39.5 → 28.3 % (−11.1 [−12.1, −10.2]),
+  kill 54.5 → 63.4 %, reachable misses 3.2–3.6 % → 1.8–2.2 % of attacks. `Bot.IntentBoard` stays **0** (A-101's dig gate fails).
+- **Cause 1 (slice 2b's own): the block shadow is counted as if it stopped every ball in it.** With the board, attacks with 2+ blockers up at
+  contact go 331 → ~1500 per phase (blockers at the commit 1 / 2: 88.5 / 11.4 % → 49.3 / 50.4 %). Kill with 2+ blockers up is 51.7–55.7 %,
+  **higher** than with 1 (44.6–47.8 %); board 0 shows the same order (46–49 % vs 37–38 %). The block probe says the box is touched on ~27 % of
+  attacks. So the second blocker claims lanes "covered" that mostly aren't, and leaves a back-row hole the dig count pays for.
+- **Cause 2 (known gap): R-110's re-read only runs in the 0 arm** (A-100: with the board on, the re-auction on the real spike is C's tick,
+  which isn't built yet). R-110 moved board 0's digs 25.8 → 39.5 %; board 1 has no equivalent.
+- **Proposed answer:** (a) next slice (2c) = A-100's `BotDriver.intentTick` with the re-auction on a new trajectory (the real spike after
+  contact), still behind the switch; (b) a block claim's lane `p` counts as `p × Bot.BlockStopShare` (new TUNE, initial = the measured
+  share of shadowed attacks the block actually touches, ~0.27, re-measured from the block probe), and the rest of that lane's mass stays open
+  for a digger behind the block; the join test (`gain − MinBlockValue`) uses that discounted gain. Rows: a lane under a block still draws a
+  digger when its discounted mass is the largest open; a stop share of 1 gives today's claims (mutation). (c) Re-run A-101's gate after (a)
+  and (b). I'll start (a) now since A-100 already covers it; (b) waits for your OK because it adds a tunable.
