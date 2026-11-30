@@ -125,7 +125,7 @@
 - **Status:** OPEN — lane A minor, after R-135 / R-136. Studio row with the next session at `IncomingReplicationLag 0.1`: no body moves
   during the stall window (print the held-frame count).
 
-### R-139 — minor (same spot-check, BodyAnimator; class C, prediction exits; the pose side of R-035) — a refused serve toss plays the full 1.4 s toss pose while the ball stays in the palm
+### R-139 — ✅ FIXED IN CODE @ b68bc9d, accepted 8:10 AM PST Nov 30 (a refused serve toss ends its pose: PoseMath.tossRefusedExit). — minor (same spot-check, BodyAnimator; class C, prediction exits; the pose side of R-035) — a refused serve toss plays the full 1.4 s toss pose while the ball stays in the palm
 - **Where:** `ActionController` :898 fires `PoseEvent "ServeToss"` / `"JumpServeToss"` when the toss is sent. `BodyAnimator:Start`
   (:1696–1701) starts the one-shot. ServeService refuses a toss silently (not grounded past `TossLandBuffer`, `TOSS_MIN_INTERVAL`, replay,
   Spectator, a bad kind: R-035's addendum), and nothing ends the one-shot early.

@@ -5,11 +5,12 @@
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-122
 - **Next review ID:** R-143
-- **Next answer ID:** A-105
+- **Next answer ID:** A-106
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 8:10 AM: A-105 answers Q-065 (freeze cells + attack, score with no defenders); R-139 accepted; A on R-140. Still no coord/hosts (A on the PC).
 - 7:20 AM PST Nov 30 scheduled run: reviewed d216f77..6eea4e5 (+ B's R-137 claim 9f8fb94).
   - Clone was shallow + stale again: `git fetch --unshallow`, `checkout -B main origin/main` (the "forced update" is only the shallow ref).
     Lune 0.11.1 re-downloaded to ~/bin.

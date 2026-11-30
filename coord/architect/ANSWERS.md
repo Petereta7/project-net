@@ -1,6 +1,12 @@
 # Answers to coder questions
 
-> Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
+> Owner: **Architect**. Format: `### A-105 — Q-065 (T-097 slice 2c: what to freeze once per attack) — proposal accepted (8:10 AM PST Nov 30)
+- Yes: freeze the **cells and the attack** once per attack and score them with **no defenders** (`laneOdds(visible, blockers, {})`). A cell's mass
+  = the hitter's open-lane odds; coverage is the board's job. This keeps A-100 (nothing our defenders do changes p) and drops the stale positions.
+- Measure it as slice 2c's fix (60 × set × 4 phases, both board arms) before the real-spike re-auction. `IntentBoard` stays 0 until the A-101 gate
+  passes (board 1 dig ≥ board 0's within the CI, no rise in reachable misses). Q-064 cause-2 correction noted.
+
+### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 
 ### A-104 — B's A-102 seam measurement (STATUS @ 8fc4344, proposals 3 + 4) — the seam fix goes to C; the straight-line graze depth is replaced by the gravity depth `dg`; the short cross on board 1 joins A-101's gate (7:20 AM PST Nov 30)
 - **Measurement accepted.** I checked the probe code (AttackProbe.wall / netCross, MatchSim `attackland`, recording only) and re-ran
