@@ -136,6 +136,17 @@ function BallSim.dropAt(traj: Trajectory, t: number): Trajectory
 	return Trajectory.new(Trajectory.positionAt(traj, t), Vector3.zero, t, nil, traj.gravity, traj.drag)
 end
 
+-- R-122: the drop for a serve fault received at `t` on a toss that lands at `landTime`. A fault judged at a rewound time
+-- can arrive after the toss already reached the floor (the toss stays live for Net.LandingGrace): dropping it there
+-- would start the drop below the floor contact height and draw the ball buried. Returns nil when `t` >= `landTime`
+-- (or no landTime): the caller leaves the toss alone and its own landing finishes it.
+function BallSim.faultDrop(traj: Trajectory, landTime: number?, t: number): Trajectory?
+	if landTime == nil or t >= landTime then
+		return nil
+	end
+	return BallSim.dropAt(traj, t)
+end
+
 -- Gravity and drag for a touch kind (GDD 3.1b, Config.BallFeel): (Config.Ball.Gravity x GravityScale, Drag).
 -- Unknown kinds use BallFeel.Default.
 function BallSim.feelFor(kind: Types.TouchKind?): (number, number)

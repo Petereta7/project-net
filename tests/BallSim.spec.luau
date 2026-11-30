@@ -178,4 +178,42 @@ return function(test)
 			expect.near(tr, c[3], 1e-6, `transparency at height {c[1]}`)
 		end
 	end)
+
+	-- R-122: a serve fault received after the toss reached the floor (judged at the rewound time, up to Net.MaxRewind
+	-- earlier; the toss stays live through Net.LandingGrace) must not start a drop below the floor.
+	local function lowToss()
+		local g, k = BallSim.feelFor("Toss")
+		local traj = Trajectory.new(Vector3.new(-30, 5.5, 4), Vector3.new(0.4, 18, 0), T0, nil, g, k)
+		return traj, BallSim.plan(traj).landTime
+	end
+
+	test("R-122 faultDrop: at / past the toss's landTime the drop is skipped", function()
+		local traj, landTime = lowToss()
+		-- the bug this guards: dropAt past landTime starts under the floor contact height and never moves
+		local buried = BallSim.dropAt(traj, landTime + 0.06)
+		expect.truthy(buried.p0.Y < BallSim.floorContactY() - 0.1, "dropAt past landTime starts buried")
+		for _, dt in { 0, 1 / 240, 1 / 60, 0.06, 0.14, 0.25, 0.3 } do
+			expect.equal(BallSim.faultDrop(traj, landTime, landTime + dt), nil, `skipped at landTime + {dt}`)
+		end
+		expect.equal(BallSim.faultDrop(traj, nil, T0 + 0.1), nil, "no landTime: skipped")
+	end)
+
+	test("R-122 faultDrop: before landTime the drop starts at / above the floor and lands on it", function()
+		local traj, landTime = lowToss()
+		for _, dt in { 1 / 240, 1 / 60, 3 / 60, 0.14, 0.25, 0.5 } do
+			local t = landTime - dt
+			local drop = BallSim.faultDrop(traj, landTime, t)
+			expect.truthy(drop ~= nil, `dropped at landTime - {dt}`)
+			local d = drop :: Trajectory.Trajectory
+			expect.truthy(
+				d.p0.Y >= BallSim.floorContactY() - 1e-9,
+				`starts at / above the floor at landTime - {dt}`
+			)
+			expect.equal(d.v0, Vector3.zero, "straight down")
+			expect.equal(d.t0, t, "starts at the receipt time")
+			local plan = BallSim.plan(d)
+			expect.near(plan.landPos.Y, BallSim.floorContactY(), 0.05, `lands on the floor (landTime - {dt})`)
+			expect.truthy(plan.landTime >= t, "lands after it starts")
+		end
+	end)
 end

@@ -27,7 +27,7 @@
 --
 -- Faults: TouchService calls Fault(player, "foot_fault", x) on a serve hit from inside the court: log
 -- "[NET] Serve fault: foot_fault (x = ...)" and the toss drops straight down where it is (BallSim.dropAt, kind Toss,
--- no toucher, so nobody can touch it). A toss that lands untouched (no accepted serve hit) logs
+-- no toucher, so nobody can touch it); a fault received at / past the toss's landTime skips the drop (R-122, BallSim.faultDrop). A toss that lands untouched (no accepted serve hit) logs
 -- "[NET] Serve fault: missed_toss". Either way the ball lands and BallService.Landed fires (PracticeService resets
 -- after Practice.Interval).
 
@@ -165,9 +165,12 @@ function ServeService:Fault(player: Actor, reason: string, x: number)
 	if l and l.player == player then
 		l.faulted = true
 	end
-	local traj = BallService:GetLiveTrajectory()
-	if traj then
-		BallService:SetTrajectory(BallSim.dropAt(traj, now()), "Toss")
+	-- R-122: a fault received at / past the toss's landing (judged at the rewound time) leaves the toss alone; its own
+	-- landing finishes it (l.faulted already suppresses missed_toss).
+	local traj, landTime = BallService:GetLiveTrajectory()
+	local drop = if traj then BallSim.faultDrop(traj, landTime, now()) else nil
+	if drop then
+		BallService:SetTrajectory(drop, "Toss")
 	end
 end
 
