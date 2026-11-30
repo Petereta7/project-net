@@ -135,17 +135,23 @@ return function(test)
 		expect.equal(SettingsSchema.userOf(after, "F", "Dive"), nil, "F used once")
 	end)
 
-	test("rebind with a dev binding swaps too; no conflict -> no swap; same key -> nothing", function()
-		local after, other = SettingsSchema.rebind(SettingsSchema.defaultBindings(), "Jump", "P")
-		expect.equal(other, "TuneMenu")
-		expect.equal(after.TuneMenu[1], "Space")
-		local free, none = SettingsSchema.rebind(SettingsSchema.defaultBindings(), "Jump", "E")
-		expect.equal(none, nil)
-		expect.equal(free.Jump[1], "E")
-		local same, n2 = SettingsSchema.rebind(SettingsSchema.defaultBindings(), "Jump", "Space")
-		expect.equal(n2, nil)
-		expect.equal(same.Jump[1], "Space")
-	end)
+	test(
+		"rebind with Menu's key swaps too; T-118 P is free; no conflict -> no swap; same key -> nothing",
+		function()
+			local after, other = SettingsSchema.rebind(SettingsSchema.defaultBindings(), "Jump", "M")
+			expect.equal(other, "Menu")
+			expect.equal(after.Menu[1], "Space")
+			local p, noneP = SettingsSchema.rebind(SettingsSchema.defaultBindings(), "Jump", "P")
+			expect.equal(noneP, nil, "T-118: P (was tuning) is bound to nothing")
+			expect.equal(p.Jump[1], "P")
+			local free, none = SettingsSchema.rebind(SettingsSchema.defaultBindings(), "Jump", "E")
+			expect.equal(none, nil)
+			expect.equal(free.Jump[1], "E")
+			local same, n2 = SettingsSchema.rebind(SettingsSchema.defaultBindings(), "Jump", "Space")
+			expect.equal(n2, nil)
+			expect.equal(same.Jump[1], "Space")
+		end
+	)
 
 	test(
 		"mergeBindings fills missing actions with defaults; Controls rows are labelled and bindable",

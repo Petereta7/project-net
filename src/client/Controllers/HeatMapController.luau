@@ -3,7 +3,7 @@
 --
 -- * Net.HeatMap S -> C: our own team's map (HeatMapService sends it only to that team's players). Every payload goes
 --   through HeatMapView.sanitize first; a bad one is dropped with one warn.
--- * Action HeatMap (default G, rebindable in Settings -> Controls) cycles off -> this match -> session -> off. Opening
+-- * The owner menu's Tools > Heat map (HeatMapController:Cycle; T-118: no key) cycles off -> this match -> session -> off. Opening
 --   it sends a request (C -> S, empty table: the server picks the team) so a player who joined mid-match, or never got a
 --   push, sees the current map. With no team (Bots off, spectating, not joined) the panel says so.
 -- * Setting HeatMapBetweenRallies (Graphics tab, default off): a push after a point we conceded opens the panel in
@@ -25,9 +25,7 @@ local Workspace = game:GetService("Workspace")
 local Config = require(ReplicatedStorage.Shared.Config)
 local HeatMapView = require(ReplicatedStorage.Shared.HeatMapView)
 local Net = require(ReplicatedStorage.Shared.Net)
-local SettingsSchema = require(ReplicatedStorage.Shared.SettingsSchema)
 local ClientSettings = require(script.Parent.Parent.ClientSettings)
-local InputController = require(script.Parent.InputController)
 
 local HeatMapController = {}
 
@@ -64,9 +62,9 @@ local function make<T>(className: string, props: { [string]: any }, parent: Inst
 	return inst :: T
 end
 
+-- T-118: what to press for the next view (the owner menu's button; there is no key).
 local function keyName(): string
-	local names = ClientSettings.bindings().HeatMap
-	return if names and names[1] then SettingsSchema.displayName(names[1]) else "HeatMap key"
+	return "Owner menu > Heat map"
 end
 
 local function request()
@@ -299,6 +297,11 @@ local function onTrajectory(raw: unknown)
 	end
 end
 
+-- T-118: the owner menu's Tools > Heat map: the next view (off -> this match -> session -> off).
+function HeatMapController:Cycle(): HeatMapView.Mode
+	return cycle()
+end
+
 function HeatMapController:Init() end
 
 function HeatMapController:Start()
@@ -308,11 +311,6 @@ function HeatMapController:Start()
 	if camera then
 		camera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale)
 	end
-	InputController.Changed:Connect(function(action: string, isDown: boolean)
-		if action == "HeatMap" and isDown then
-			cycle()
-		end
-	end)
 	Net.HeatMap().OnClientEvent:Connect(onPayload)
 	Net.BallTrajectory().OnClientEvent:Connect(onTrajectory)
 	ClientSettings.Changed:Connect(function(key: string)

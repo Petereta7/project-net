@@ -5,7 +5,8 @@
 --   locally), so prediction (TouchMath / BallSim / DiveMath) and the hitbox visuals use the server's numbers.
 -- * The panel exists only if Tune.canEdit(RunService:IsStudio(), Config.Debug.AllowLiveTuning, isCreator) with
 --   isCreator = PlaceOwner.isCreator (R-011; may yield for group places, so Start decides in a task.spawn and only asks
---   when AllowLiveTuning is on outside Studio). The server checks the same rule on every request (the authority). Action TuneMenu (P) toggles it; P or Esc closes it.
+--   when AllowLiveTuning is on outside Studio). The server checks the same rule on every request (the authority). T-118: the owner menu's Tools > Tuning toggles it
+--   (TuneMenuController:Toggle; no key since T-118); Esc closes it.
 --   While open: InputController:SetMenuOpen(true) (mouse lock released through the FreeMouse path; touch / jump / dive
 --   input ignored; movement still works).
 -- * ScreenGui "NetTune", built once: collapsible group headers in TuneList.Groups order; per TuneList entry a row with
@@ -28,6 +29,7 @@ local Net = require(ReplicatedStorage.Shared.Net)
 local PlaceOwner = require(ReplicatedStorage.Shared.PlaceOwner)
 local Tune = require(ReplicatedStorage.Shared.Tune)
 local TuneList = require(ReplicatedStorage.Shared.TuneList)
+local ChatFocus = require(script.Parent.Parent.ChatFocus)
 local InputController = require(script.Parent.InputController)
 
 local TuneMenuController = {}
@@ -292,16 +294,25 @@ function TuneMenuController:IsOpen(): boolean
 	return open
 end
 
+-- T-118: the owner menu's Tools > Tuning. Returns false when this player can't tune (no panel was built).
+function TuneMenuController:Toggle(): boolean
+	if not gui then
+		return false
+	end
+	setOpen(not open)
+	return true
+end
+
 -- Builds the panel, the toggle input and the Studio debug bridge (only for players allowed to tune).
 local function buildPanel()
 	gui = build()
-	InputController.Changed:Connect(function(action, isDown)
-		if action == "TuneMenu" and isDown then
-			setOpen(not open)
-		end
-	end)
 	UserInputService.InputBegan:Connect(function(input: InputObject)
-		if input.KeyCode == Enum.KeyCode.Escape and open and not InputController:IsInputLocked() then
+		if
+			input.KeyCode == Enum.KeyCode.Escape
+			and open
+			and not InputController:IsInputLocked()
+			and not ChatFocus.typing()
+		then
 			setOpen(false)
 		end
 	end)

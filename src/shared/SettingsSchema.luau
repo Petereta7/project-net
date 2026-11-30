@@ -153,7 +153,8 @@ for _, action in Actions.List do
 	end
 end
 
--- Rows of the Controls tab, in order (dev bindings TuneMenu / Practice* are not listed).
+-- Rows of the Controls tab, in order. T-118: the owner tools (tuning, hitbox editor, heat map, replays, practice) have no
+-- key and no row; they open from the owner menu.
 SettingsSchema.ControlsRows = table.freeze({
 	"Sprint",
 	"Jump",
@@ -169,8 +170,6 @@ SettingsSchema.ControlsRows = table.freeze({
 	"Menu",
 	"FreeMouse",
 	"ShiftLock",
-	"Replay",
-	"HeatMap",
 } :: { Actions.Action })
 
 SettingsSchema.Default = table.freeze({

@@ -106,14 +106,23 @@ end
 
 -- T-117: who owns the viewport this frame. "external" = the replay / hitbox editor's free camera (CameraController:
 -- SetExternal; it wins even under the test input lock, and its own controller gates real input); "testFree" = the test
--- input lock's free camera for the watching human; "map" = the Stillpoint map view; "aim" = the normal aim camera.
-export type CameraMode = "external" | "testFree" | "map" | "aim"
+-- input lock's free camera for the watching human; T-118: "spectate" = the same free camera for a spectator (NetRole
+-- "Spectator"); "map" = the Stillpoint map view; "aim" = the normal aim camera. The lock wins over spectating (the harness
+-- owns the session), and a spectator never has a Stillpoint map (the server refuses its actions).
+export type CameraMode = "external" | "testFree" | "spectate" | "map" | "aim"
 
-function CameraMath.cameraMode(hasExternal: boolean, locked: boolean, mapShown: boolean): CameraMode
+function CameraMath.cameraMode(
+	hasExternal: boolean,
+	locked: boolean,
+	mapShown: boolean,
+	spectating: boolean?
+): CameraMode
 	if hasExternal then
 		return "external"
 	elseif locked then
 		return "testFree"
+	elseif spectating then
+		return "spectate"
 	elseif mapShown then
 		return "map"
 	end

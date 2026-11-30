@@ -42,6 +42,11 @@
 -- at the character's facing): CameraMath.gameplayLook / gameplayAim never read the viewport while locked. Unlock (any
 -- exit: the harness, an error path that unlocks, a new Play) drops the free camera, eases back to the aim camera and the
 -- normal cursor rule, and the aim source goes back to the camera / cursor.
+--
+-- T-118 spectator camera: while the local player's NetRole attribute is "Spectator" (server-set, OwnerMenuModel.role),
+-- the viewport is the same free camera (CameraMath.cameraMode "spectate"; the spectator's controls are off and its
+-- gameplay presses dropped, see SpectatorController). It starts where the view was; switching back to Player eases to
+-- the aim camera (the T-117 unlock path). Every fly key / look / wheel stops while typing (ChatFocus).
 
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
@@ -53,8 +58,10 @@ local Workspace = game:GetService("Workspace")
 local CameraMath = require(ReplicatedStorage.Shared.CameraMath)
 local Config = require(ReplicatedStorage.Shared.Config)
 local InputGate = require(ReplicatedStorage.Shared.InputGate)
+local OwnerMenuModel = require(ReplicatedStorage.Shared.OwnerMenuModel)
 local InputController = require(script.Parent.InputController)
 local ReplayCam = require(ReplicatedStorage.Shared.ReplayCam)
+local ChatFocus = require(script.Parent.Parent.ChatFocus)
 local ClientSettings = require(script.Parent.Parent.ClientSettings)
 local Toast = require(script.Parent.Parent.Toast)
 
@@ -108,7 +115,12 @@ local function shiftLockOn(): boolean
 end
 
 local function inputFree(): boolean
-	return UserInputService:GetFocusedTextBox() == nil and not GuiService.MenuIsOpen
+	return not ChatFocus.typing() and not GuiService.MenuIsOpen
+end
+
+-- T-118: the server's role for the local player.
+local function spectating(): boolean
+	return OwnerMenuModel.role(player:GetAttribute(OwnerMenuModel.ROLE_ATTRIBUTE)) == "Spectator"
 end
 
 local function wantsLock(): boolean
@@ -162,7 +174,7 @@ local function testFreeStep(camera: Camera, dt: number)
 		testCam = c
 	end
 	local cam = c :: ReplayCam.Cam
-	local keys = UserInputService:GetFocusedTextBox() == nil and not GuiService.MenuIsOpen
+	local keys = inputFree()
 	local looking = keys and UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2)
 	UserInputService.MouseBehavior = if looking
 		then Enum.MouseBehavior.LockCurrentPosition
@@ -199,7 +211,8 @@ local function step(dt: number)
 		camera.CameraType = Enum.CameraType.Scriptable
 	end
 
-	local mode = CameraMath.cameraMode(external ~= nil, InputController:IsInputLocked(), mapView ~= nil)
+	local mode =
+		CameraMath.cameraMode(external ~= nil, InputController:IsInputLocked(), mapView ~= nil, spectating())
 	local ext = external
 	if mode == "external" and ext then
 		lockActive = false
@@ -207,7 +220,7 @@ local function step(dt: number)
 		ext(camera, dt)
 		return
 	end
-	if mode == "testFree" then
+	if mode == "testFree" or mode == "spectate" then
 		lockActive = false
 		crosshair.Visible = false
 		testFreeStep(camera, dt)
@@ -417,9 +430,9 @@ function CameraController:Start()
 		local free = testCam
 		if
 			free
-			and InputController:IsInputLocked()
+			and (InputController:IsInputLocked() or spectating())
 			and input.UserInputType == Enum.UserInputType.MouseWheel
-			and UserInputService:GetFocusedTextBox() == nil
+			and not ChatFocus.typing()
 		then
 			ReplayCam.wheel(free, input.Position.Z)
 			return
@@ -456,6 +469,28 @@ function CameraController:Start()
 				yaw = CameraMath.yawFromLook(root.CFrame.LookVector)
 			end
 		else
+			testCam = nil
+			if camera and external == nil then
+				mapReturn = { from = camera.CFrame, to = camera.CFrame, start = os.clock(), tween = 0.25 }
+			end
+		end
+	end)
+
+	-- T-118: becoming a spectator starts the free camera from the current view; back to Player (not locked) drops it
+	-- and eases to the aim camera, like the unlock.
+	local wasSpectating = spectating()
+	player:GetAttributeChangedSignal(OwnerMenuModel.ROLE_ATTRIBUTE):Connect(function()
+		local now = spectating()
+		if now == wasSpectating then
+			return
+		end
+		wasSpectating = now
+		local camera = Workspace.CurrentCamera
+		if now then
+			if not InputController:IsInputLocked() then
+				testCam = if camera then ReplayCam.fromCFrame(camera.CFrame) else nil
+			end
+		elseif not InputController:IsInputLocked() then
 			testCam = nil
 			if camera and external == nil then
 				mapReturn = { from = camera.CFrame, to = camera.CFrame, start = os.clock(), tween = 0.25 }

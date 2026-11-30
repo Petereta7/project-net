@@ -21,11 +21,13 @@
 -- CaptureNext(callback) hands the next key / mouse-button press to the settings menu instead of the actions
 -- (callback(nil) on Esc or when cancelled); while it waits no action presses are processed.
 --
--- T-087 replay: SetMenuOpen(true, "Replay") also drops every press except Menu / FreeMouse / TuneMenu / Replay (and
--- releases what is held), because the replay player uses the gameplay keys for playback and the free camera.
--- T-111 part 2a: SetMenuOpen(true, "HitboxEditor") does the same (kept: Menu / FreeMouse / TuneMenu / HitboxEditor).
+-- T-087 replay: SetMenuOpen(true, "Replay") also drops every press except Menu / FreeMouse (and releases what is held),
+-- because the replay player uses the gameplay keys for playback and the free camera.
+-- T-111 part 2a: SetMenuOpen(true, "HitboxEditor") does the same. T-118: so does SetMenuOpen(true, "Spectator") (a
+-- spectator's WASD / Q / E fly the free camera; the server refuses a spectator's actions anyway).
+-- T-118 chat-safe: a press is dropped while the player is typing (ChatFocus.typing: a TextBox or the chat bar).
 --
--- T-067 Stillpoint freeze (GameClock.isFrozen): every press except Menu / FreeMouse / TuneMenu / ShiftLock is dropped;
+-- T-067 Stillpoint freeze (GameClock.isFrozen): every press except Menu / FreeMouse / ShiftLock is dropped;
 -- a release of something held from before the freeze is kept back and delivered at the unfreeze (GameClock.Changed).
 --
 -- Debug bridge (Studio only, A-012): ReplicatedStorage.NetDebugClient.InputInject is a client-local BindableEvent
@@ -62,6 +64,7 @@ local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local InputGate = require(ReplicatedStorage.Shared.InputGate)
 local SettingsSchema = require(ReplicatedStorage.Shared.SettingsSchema)
 local Signal = require(ReplicatedStorage.Shared.Signal)
+local ChatFocus = require(script.Parent.Parent.ChatFocus)
 local ClientSettings = require(script.Parent.Parent.ClientSettings)
 
 type Action = Actions.Action
@@ -74,12 +77,15 @@ local MENU_BLOCKED: { Action } = { "PrimaryHit", "BumpStance", "SetForward", "Se
 local menuOpen = false
 -- T-087: while the replay is open (SetMenuOpen(true, "Replay")) every gameplay action is ignored, not only MENU_BLOCKED:
 -- the replay owns Space / , / . / [ / ] / arrows / WASD / E / Q / Shift / Ctrl itself. These still work:
-local REPLAY_ALLOWED: { [string]: boolean } =
-	{ Menu = true, FreeMouse = true, TuneMenu = true, Replay = true }
+local REPLAY_ALLOWED: { [string]: boolean } = { Menu = true, FreeMouse = true }
 -- T-111 part 2a: the hitbox editor (SetMenuOpen(true, "HitboxEditor")) owns WASD / E / Q / Shift / RMB for its free
--- camera the same way, so every gameplay press is dropped there too, except these:
-local EDITOR_ALLOWED: { [string]: boolean } =
-	{ Menu = true, FreeMouse = true, TuneMenu = true, HitboxEditor = true }
+-- camera the same way, so every gameplay press is dropped there too, except these. T-118: a spectator
+-- (SetMenuOpen(true, "Spectator")) the same way.
+local EDITOR_ALLOWED: { [string]: boolean } = { Menu = true, FreeMouse = true }
+-- Menu owners that drop every gameplay press except their keep-set.
+local EXCLUSIVE_OWNERS: { string } = { "Replay", "HitboxEditor", "Spectator" }
+local KEEP_OF: { [string]: { [string]: boolean } } =
+	{ Replay = REPLAY_ALLOWED, HitboxEditor = EDITOR_ALLOWED, Spectator = EDITOR_ALLOWED }
 local menuOwners: { [string]: true } = {}
 local capture: ((Actions.Binding?) -> ())? = nil
 -- T-107: the test input lock and the owners that keep PlayerModule's controls disabled ("InputLock", "Replay").
@@ -102,8 +108,7 @@ local byInputType: { [Enum.UserInputType]: { Action } } = {}
 -- action -> set of inputs currently held for it
 local held: { [Action]: { [Actions.Binding]: true } } = {}
 -- T-067: actions that still work during a Stillpoint freeze (UI only); every other press is dropped while frozen.
-local FREEZE_ALLOWED: { [string]: boolean } =
-	{ Menu = true, FreeMouse = true, TuneMenu = true, ShiftLock = true, Replay = true, HeatMap = true }
+local FREEZE_ALLOWED: { [string]: boolean } = { Menu = true, FreeMouse = true, ShiftLock = true }
 local deferredRelease: { Action } = {}
 -- T-109 part 2: the strafe keys as lean sides, and the inputs holding each side (a KeyCode, or DEBUG_BINDING = injected).
 local SIDE_KEYS: { [Enum.KeyCode]: "A" | "D" } = {
@@ -136,11 +141,12 @@ local function setHeld(action: Action, binding: Actions.Binding, down: boolean)
 	if down and menuOpen and table.find(MENU_BLOCKED, action) then
 		return
 	end
-	if down and menuOwners.Replay and not REPLAY_ALLOWED[action] then
-		return
-	end
-	if down and menuOwners.HitboxEditor and not EDITOR_ALLOWED[action] then
-		return
+	if down then
+		for _, owner in EXCLUSIVE_OWNERS do
+			if menuOwners[owner] and not KEEP_OF[owner][action] then
+				return
+			end
+		end
 	end
 	local frozen = not FREEZE_ALLOWED[action] and GameClock.isFrozen()
 	if down and frozen then
@@ -365,10 +371,13 @@ function InputController:SetMenuOpen(open: boolean, owner: string?)
 	else
 		menuOwners[owner or "Menu"] = nil
 	end
-	local keep: { [string]: boolean }? = if menuOwners.Replay
-		then REPLAY_ALLOWED
-		elseif menuOwners.HitboxEditor then EDITOR_ALLOWED
-		else nil
+	local keep: { [string]: boolean }? = nil
+	for _, name in EXCLUSIVE_OWNERS do
+		if menuOwners[name] then
+			keep = KEEP_OF[name]
+			break
+		end
+	end
 	if keep then
 		-- T-087: release every held gameplay action (a sprint / charge held into the replay must not stay down);
 		-- T-111 part 2a: the same for the hitbox editor.
@@ -467,9 +476,9 @@ end
 
 function InputController:Start()
 	UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
-		local focused = UserInputService:GetFocusedTextBox() ~= nil
-		if not InputGate.passes(inputLocked, "real", true, gameProcessed, focused) then
-			return -- T-107: locked (or chat focused)
+		local typing = ChatFocus.typing() -- T-118: a TextBox or the TextChatService chat bar
+		if not InputGate.passes(inputLocked, "real", true, gameProcessed, typing) then
+			return -- T-107: locked (or typing)
 		end
 		local callback = capture
 		if callback then

@@ -19,19 +19,12 @@ export type Action =
 	| "Technique2"
 	| "Menu"
 	| "FreeMouse" -- T-028: hold to unlock the camera's mouse lock (Studio clicks, menus)
-	| "TuneMenu" -- T-031: toggle the live tuning menu (Studio / AllowLiveTuning only)
 	| "ShiftLock" -- T-039: press toggles ClientSettings ShiftLock (mouse-locked aim camera <-> free cursor)
-	| "Replay" -- T-087: open / close the replay menu
-	| "HeatMap" -- T-099: cycle the team heat-map panel: off -> this match -> session -> off
-	| "HitboxEditor" -- T-111 part 2: toggle the hitbox editor (Studio / AllowLiveTuning creator only; dev binding)
-	-- Dev bindings (T-013): practice ball machine modes. Only used while Config.Practice.Enabled.
-	| "PracticeReceive"
-	| "PracticeSet"
-	| "PracticeSpike"
-	| "PracticeBlock"
-	| "PracticeServe" -- T-048
-	| "PracticeOff"
-	| "PracticeDummies" -- T-068: toggle the Stillpoint practice dummies
+
+-- T-118 (GDD 2b): the owner tools have no key any more (they fired while typing in chat). Tuning (was P), the hitbox
+-- editor (J), the heat map (G), replays (H), the practice opponents (4) and the drills (5-9, 0) open only from the
+-- owner menu (OwnerMenuController), and the server refuses those requests from anyone but the owner (owner_only).
+-- A saved binding for one of the old actions is dropped by SettingsSchema (not bindable).
 
 export type Binding = Enum.KeyCode | Enum.UserInputType
 
@@ -53,8 +46,6 @@ Actions.Labels = table.freeze({
 	Menu = "Settings menu",
 	FreeMouse = "Free mouse",
 	ShiftLock = "Shift lock",
-	Replay = "Replays",
-	HeatMap = "Team heat map",
 } :: { [Action]: string })
 
 Actions.List = table.freeze({
@@ -72,18 +63,7 @@ Actions.List = table.freeze({
 	"Technique2",
 	"Menu",
 	"FreeMouse",
-	"TuneMenu",
 	"ShiftLock",
-	"PracticeReceive",
-	"PracticeSet",
-	"PracticeSpike",
-	"PracticeBlock",
-	"PracticeServe",
-	"PracticeOff",
-	"PracticeDummies",
-	"Replay",
-	"HeatMap",
-	"HitboxEditor",
 } :: { Action })
 
 -- Move uses four directional keys; every other action is a single button (possibly several bindings).
@@ -108,19 +88,7 @@ Actions.DefaultBindings = table.freeze({
 	Technique2 = { Enum.KeyCode.Two },
 	Menu = { Enum.KeyCode.M },
 	FreeMouse = { Enum.KeyCode.LeftAlt },
-	TuneMenu = { Enum.KeyCode.P },
 	ShiftLock = { Enum.KeyCode.LeftControl },
-	Replay = { Enum.KeyCode.H }, -- T-087
-	HeatMap = { Enum.KeyCode.G }, -- T-099 part 2
-	HitboxEditor = { Enum.KeyCode.J }, -- T-111 part 2 (the spec's H is Replay's key; Q-041)
-	-- Dev bindings (T-013, practice mode only).
-	PracticeReceive = { Enum.KeyCode.Six },
-	PracticeSet = { Enum.KeyCode.Seven },
-	PracticeSpike = { Enum.KeyCode.Eight },
-	PracticeBlock = { Enum.KeyCode.Nine },
-	PracticeServe = { Enum.KeyCode.Five }, -- T-048
-	PracticeOff = { Enum.KeyCode.Zero },
-	PracticeDummies = { Enum.KeyCode.Four }, -- T-068
 } :: { [Action]: { Binding } })
 
 return Actions

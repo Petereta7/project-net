@@ -1,0 +1,358 @@
+--!strict
+-- T-118 part A (GDD 2b): the owner menu model, the removed keys, the spectator camera mode and the chat-safe source lint.
+local fs = require("@lune/fs")
+local Actions = require("../src/shared/Actions")
+local CameraMath = require("../src/shared/CameraMath")
+local OwnerMenuModel = require("../src/shared/OwnerMenuModel")
+local PracticeMath = require("../src/shared/PracticeMath")
+local SettingsSchema = require("../src/shared/SettingsSchema")
+local expect = require("./expect")
+
+-- The actions T-118 removed (their keys fired while typing in chat; the owner menu opens them now).
+local REMOVED_ACTIONS = {
+	"TuneMenu",
+	"Replay",
+	"HeatMap",
+	"HitboxEditor",
+	"PracticeReceive",
+	"PracticeSet",
+	"PracticeSpike",
+	"PracticeBlock",
+	"PracticeServe",
+	"PracticeOff",
+	"PracticeDummies",
+}
+
+local function stripComments(src: string): string
+	src = string.gsub(src, "%-%-%[(=*)%[.-%]%1%]", "")
+	return (string.gsub(src, "%-%-[^\n]*", ""))
+end
+
+local function luauFiles(dir: string, out: { string }?): { string }
+	local list = out or {}
+	for _, entry in fs.readDir(dir) do
+		local path = dir .. "/" .. entry
+		if fs.isDir(path) then
+			luauFiles(path, list)
+		elseif string.sub(entry, -5) == ".luau" then
+			table.insert(list, path)
+		end
+	end
+	table.sort(list)
+	return list
+end
+
+-- The chat-safe lint over { path -> source }: returns the violations.
+--   (1) only ChatFocus.luau reads GetFocusedTextBox (one rule for "typing": a TextBox or the chat bar);
+--   (2) a file whose InputBegan handler reads a KeyCode requires ChatFocus;
+--   (3) no file listens for a removed action name.
+local function chatLint(sources: { [string]: string }): { string }
+	local bad: { string } = {}
+	local paths = {}
+	for path in sources do
+		table.insert(paths, path)
+	end
+	table.sort(paths)
+	for _, path in paths do
+		local src = stripComments(sources[path])
+		local isGate = string.find(path, "client/ChatFocus.luau", 1, true) ~= nil
+		if not isGate and string.find(src, "GetFocusedTextBox", 1, true) then
+			table.insert(bad, `{path}: reads GetFocusedTextBox (use ChatFocus.typing)`)
+		end
+		if
+			string.find(src, "InputBegan", 1, true)
+			and string.find(src, "KeyCode", 1, true)
+			and not string.find(src, "require(script.Parent.Parent.ChatFocus)", 1, true)
+			and not isGate
+		then
+			table.insert(bad, `{path}: a key listener without ChatFocus`)
+		end
+		for _, action in REMOVED_ACTIONS do
+			if
+				string.find(src, `action == "{action}"`, 1, true)
+				or string.find(src, `action ~= "{action}"`, 1, true)
+			then
+				table.insert(bad, `{path}: listens for the removed action {action}`)
+			end
+		end
+	end
+	return bad
+end
+
+local function clientSources(): { [string]: string }
+	local out: { [string]: string } = {}
+	for _, path in luauFiles("src/client") do
+		out[path] = fs.readFile(path)
+	end
+	return out
+end
+
+return function(test)
+	test("T-118 model: role / otherRole / isOwner read the server's attributes only", function()
+		expect.equal(OwnerMenuModel.role("Spectator"), "Spectator")
+		expect.equal(OwnerMenuModel.role("Player"), "Player")
+		for _, raw in { nil :: any, "spectator", 1, true, {} } do
+			expect.equal(OwnerMenuModel.role(raw), "Player", `default Player for {tostring(raw)}`)
+		end
+		expect.equal(OwnerMenuModel.otherRole("Player"), "Spectator")
+		expect.equal(OwnerMenuModel.otherRole("Spectator"), "Player")
+		expect.truthy(OwnerMenuModel.isOwner(42, 42), "owner")
+		expect.equal(OwnerMenuModel.isOwner(42, 43), false, "another user")
+		expect.equal(OwnerMenuModel.isOwner(42, nil), false, "no owner attribute yet = no button")
+		expect.equal(OwnerMenuModel.isOwner(42, "42"), false, "a string is not the attribute's type")
+		expect.equal(OwnerMenuModel.isOwner(-1, -1), true, "Studio test client Player1 (negative id)")
+		expect.equal(OwnerMenuModel.OWNER_ATTRIBUTE, "NetOwnerUserId", "contract")
+		expect.equal(OwnerMenuModel.ROLE_ATTRIBUTE, "NetRole", "contract")
+		expect.equal(OwnerMenuModel.COMMAND_REMOTE, "OwnerCommand", "contract")
+	end)
+
+	test(
+		"T-118 People: owner first, then by name; the switch shows the role and asks for the other",
+		function()
+			local rows = OwnerMenuModel.people({
+				{ userId = 3, name = "zed", role = nil },
+				{ userId = 2, name = "Amy", role = "Spectator" },
+				{ userId = 9, name = "Owner", role = "Player" },
+				{ userId = 1, name = "amy", role = "bogus" },
+			}, 9)
+			local order = {}
+			for _, r in rows do
+				table.insert(order, r.userId)
+			end
+			expect.equal(table.concat(order, ","), "9,1,2,3")
+			expect.truthy(rows[1].isOwner, "owner row flagged")
+			expect.equal(rows[3].label, "Spectator")
+			expect.equal(rows[3].next, "Player")
+			expect.equal(rows[2].role, "Player", "a bad attribute reads Player")
+			expect.equal(rows[2].next, "Spectator")
+			expect.equal(#OwnerMenuModel.people({}, nil), 0)
+		end
+	)
+
+	test("T-118 OwnerCommand payload: exactly the contract, malformed -> nothing sent", function()
+		local p = OwnerMenuModel.roleCommand(7, "Spectator") :: any
+		expect.equal(p.kind, "role")
+		expect.equal(p.userId, 7)
+		expect.equal(p.role, "Spectator")
+		local n = 0
+		for _ in p do
+			n += 1
+		end
+		expect.equal(n, 3, "three fields")
+		for _, case in
+			{
+				{ 7, "spectator" },
+				{ 7, nil },
+				{ "7", "Player" },
+				{ 7.5, "Player" },
+				{ 0 / 0, "Player" },
+				{ nil, "Player" },
+				{ 7, { "Player" } },
+			}
+		do
+			expect.equal(
+				OwnerMenuModel.roleCommand(case[1], case[2]),
+				nil,
+				`{tostring(case[1])} / {tostring(case[2])}`
+			)
+		end
+	end)
+
+	test(
+		"T-118 keys: P J G H 4 5-9 0 bound to nothing; the owner actions are gone from Actions and Controls",
+		function()
+			for _, name in OwnerMenuModel.REMOVED_KEYS do
+				local code = (Enum.KeyCode :: any)[name]
+				for action, list in Actions.DefaultBindings do
+					expect.equal(table.find(list, code), nil, `{name} still bound to {action}`)
+				end
+			end
+			for _, action in REMOVED_ACTIONS do
+				expect.equal(table.find(Actions.List, action :: any), nil, `{action} in Actions.List`)
+				expect.equal((Actions.DefaultBindings :: any)[action], nil, `{action} default binding`)
+				expect.equal(
+					table.find(SettingsSchema.ControlsRows, action :: any),
+					nil,
+					`{action} Controls row`
+				)
+				expect.equal(SettingsSchema.isBindable(action), false, `{action} bindable`)
+			end
+			expect.truthy(table.find(Actions.List, "Menu"), "everyone keeps the Settings menu")
+			expect.equal(Actions.DefaultBindings.Menu[1], Enum.KeyCode.M)
+			-- A saved binding from before T-118 is dropped, so P can't come back through the settings store.
+			local merged =
+				SettingsSchema.mergeBindings({ TuneMenu = { "P" }, Replay = { "H" }, Jump = { "E" } } :: any)
+			expect.equal((merged :: any).TuneMenu, nil, "saved TuneMenu dropped")
+			expect.equal((merged :: any).Replay, nil, "saved Replay dropped")
+			expect.equal(merged.Jump[1], "E", "a real action's saved binding kept")
+			local clean = SettingsSchema.sanitize(
+				{ Bindings = { HeatMap = { "G" }, Dive = { "Q" } } },
+				function()
+					return "{}"
+				end
+			) :: any
+			expect.equal(clean.Bindings.HeatMap, nil, "sanitize drops HeatMap")
+			expect.equal(clean.Bindings.Dive[1], "Q")
+		end
+	)
+
+	test("T-118 Bots and drills: the menu's choices are exactly the server's values", function()
+		expect.equal(#OwnerMenuModel.OPPONENTS, #PracticeMath.Opponents)
+		for i, c in OwnerMenuModel.OPPONENTS do
+			expect.equal(c.value, PracticeMath.Opponents[i], "same order as the server list")
+			expect.truthy(PracticeMath.isOpponents(c.value))
+		end
+		local seen = {}
+		for _, c in OwnerMenuModel.DRILLS do
+			expect.truthy(PracticeMath.isMode(c.value), c.value)
+			seen[c.value] = true
+		end
+		for _, m in { "Serve", "Receive", "Set", "Spike", "Block", "Off" } do
+			expect.truthy(seen[m], `drill {m}`)
+		end
+		expect.equal(#OwnerMenuModel.DRILLS, 6)
+		expect.equal(OwnerMenuModel.isChoice(OwnerMenuModel.TOOLS, "Replay"), true)
+		expect.equal(OwnerMenuModel.isChoice(OwnerMenuModel.TOOLS, "Nope"), false)
+		expect.equal(#OwnerMenuModel.TOOLS, 4)
+	end)
+
+	test("T-118 cameraMode: external > test lock > spectate > map > aim (all 16)", function()
+		for _, ext in { false, true } do
+			for _, locked in { false, true } do
+				for _, spec in { false, true } do
+					for _, map in { false, true } do
+						local want = if ext
+							then "external"
+							elseif locked then "testFree"
+							elseif spec then "spectate"
+							elseif map then "map"
+							else "aim"
+						expect.equal(
+							CameraMath.cameraMode(ext, locked, map, spec),
+							want,
+							`external {ext} locked {locked} spectating {spec} map {map}`
+						)
+					end
+				end
+			end
+		end
+		expect.equal(
+			CameraMath.cameraMode(false, false, false),
+			"aim",
+			"the 3-argument call is not spectating"
+		)
+		expect.equal(CameraMath.cameraMode(false, false, false, true), "spectate")
+		expect.equal(
+			CameraMath.cameraMode(false, false, false, false),
+			"aim",
+			"back to Player = the aim camera"
+		)
+	end)
+
+	test(
+		"T-118 chat-safe lint: one typing rule, every key listener asks it, no removed action is heard",
+		function()
+			local sources = clientSources()
+			local bad = chatLint(sources)
+			expect.equal(#bad, 0, table.concat(bad, "; "))
+			-- The lint sees the files it must (guards a path change that would make it pass on nothing).
+			for _, name in
+				{
+					"InputController",
+					"TuneMenuController",
+					"HitboxEditorController",
+					"ReplayController",
+					"CameraController",
+					"OwnerMenuController",
+				}
+			do
+				local src = sources[`src/client/Controllers/{name}.luau`]
+				expect.truthy(src, `{name} read`)
+				expect.truthy(string.find(src, "ChatFocus", 1, true), `{name} uses ChatFocus`)
+			end
+			local gate = sources["src/client/ChatFocus.luau"]
+			expect.truthy(gate and string.find(gate, "IsFocused", 1, true), "the chat bar's focus is read")
+			expect.truthy(string.find(gate, "GetFocusedTextBox", 1, true), "the TextBox focus is read")
+			local input = sources["src/client/Controllers/InputController.luau"]
+			expect.truthy(
+				string.find(
+					input,
+					'InputGate.passes(inputLocked, "real", true, gameProcessed, typing)',
+					1,
+					true
+				),
+				"the action gate takes typing"
+			)
+		end
+	)
+
+	test("T-118 chat-safe lint mutations: each one fails the lint", function()
+		local base = clientSources()
+		local function mutated(path: string, from: string, to: string): { [string]: string }
+			local copy = table.clone(base)
+			local src = copy[path]
+			expect.truthy(src and string.find(src, from, 1, true), `mutation target in {path}`)
+			local s, e = string.find(src, from, 1, true)
+			copy[path] = string.sub(src, 1, (s :: number) - 1) .. to .. string.sub(src, (e :: number) + 1)
+			return copy
+		end
+		local cases = {
+			{
+				"src/client/Controllers/TuneMenuController.luau",
+				"local ChatFocus = require(script.Parent.Parent.ChatFocus)",
+				"",
+			},
+			{
+				"src/client/Controllers/ReplayController.luau",
+				"if ChatFocus.typing() then",
+				"if UserInputService:GetFocusedTextBox() then",
+			},
+			{
+				"src/client/Controllers/HeatMapController.luau",
+				"function HeatMapController:Init() end",
+				'function HeatMapController:Init() end\nlocal function f(action) return action == "HeatMap" end',
+			},
+		}
+		for _, c in cases do
+			local bad = chatLint(mutated(c[1], c[2], c[3]))
+			expect.truthy(#bad > 0, `mutation in {c[1]} not caught`)
+		end
+	end)
+
+	test("T-118 wiring: owner-only button, spectator drops gameplay presses and the controls", function()
+		local menu = fs.readFile("src/client/Controllers/OwnerMenuController.luau")
+		expect.truthy(
+			string.find(
+				menu,
+				"OwnerMenuModel.isOwner(player.UserId, Workspace:GetAttribute(OwnerMenuModel.OWNER_ATTRIBUTE))",
+				1,
+				true
+			),
+			"the button follows the server's owner attribute"
+		)
+		expect.truthy(
+			string.find(menu, "value = value and isOwner()", 1, true),
+			"the panel never opens for a non-owner"
+		)
+		expect.truthy(
+			string.find(menu, "b.Visible = false", 1, true),
+			"hidden until the owner attribute says so"
+		)
+		local spec = fs.readFile("src/client/Controllers/SpectatorController.luau")
+		expect.truthy(string.find(spec, "InputController:SetMenuOpen(now, OWNER)", 1, true), "menu mode")
+		expect.truthy(string.find(spec, "InputController:BlockControls(OWNER, now)", 1, true), "controls off")
+		local input = fs.readFile("src/client/Controllers/InputController.luau")
+		expect.truthy(
+			string.find(
+				input,
+				'EXCLUSIVE_OWNERS: { string } = { "Replay", "HitboxEditor", "Spectator" }',
+				1,
+				true
+			),
+			"Spectator drops every gameplay press"
+		)
+		local practice = fs.readFile("src/client/Controllers/PracticeController.luau")
+		expect.equal(string.find(practice, "nextOpponents", 1, true), nil, "the menu sends an explicit mode")
+		expect.equal(string.find(practice, "InputController", 1, true), nil, "no key listener left")
+	end)
+end

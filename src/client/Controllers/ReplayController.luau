@@ -13,7 +13,7 @@
 -- the clock, the ball cache, the animation checkpoints and the timeline markers grow in place. Playing into the last
 -- downloaded frame holds there ("buffering") until more arrives; the timeline shows the downloaded part.
 --
--- States: closed → list (H, the `Replay` action) → loading (click a row; progress bar) → playing (the stage) → Esc /
+-- States: closed → list (the owner menu's Tools > Replay, ReplayController:Toggle; T-118) → loading (click a row; progress bar) → playing (the stage) → Esc /
 -- Backspace back to the list → Esc / Backspace / H closes. H closes from anywhere.
 --   * Open: ReplayState {open = true} (server: Player.NetInReplay → touches rejected `in_replay`, tosses ignored, the
 --     Bots serve held while everyone is in a replay), ReplayList; InputController menu mode "Replay" (every gameplay
@@ -63,6 +63,7 @@ local BallRenderer = require(script.Parent.BallRenderer)
 local BodyAnimator = require(script.Parent.BodyAnimator)
 local CameraController = require(script.Parent.CameraController)
 local ContactFeedback = require(script.Parent.ContactFeedback)
+local ChatFocus = require(script.Parent.Parent.ChatFocus)
 local InputController = require(script.Parent.InputController)
 local Toast = require(script.Parent.Parent.Toast)
 
@@ -806,8 +807,8 @@ local function onKey(input: InputObject)
 	if state == "closed" or input.UserInputType ~= Enum.UserInputType.Keyboard then
 		return
 	end
-	if UserInputService:GetFocusedTextBox() then
-		return
+	if ChatFocus.typing() then
+		return -- T-118: typing in chat (or a TextBox) never drives the replay
 	end
 	local key = input.KeyCode
 	if key == Enum.KeyCode.Escape or key == Enum.KeyCode.Backspace then
@@ -980,22 +981,21 @@ function ReplayController:GetState(): string
 	return state
 end
 
+-- T-118: the owner menu's Tools > Replay (the H key is gone): open the list, or close the replay.
+function ReplayController:Toggle()
+	if state == "closed" then
+		ReplayController:Open()
+	else
+		ReplayController:Close(nil)
+	end
+end
+
 function ReplayController:Init() end
 
 function ReplayController:Start()
 	buildGui()
 	Net.ReplayList().OnClientEvent:Connect(onList)
 	Net.ReplayFetch().OnClientEvent:Connect(onChunk)
-	InputController.Changed:Connect(function(action, isDown)
-		if action ~= "Replay" or not isDown then
-			return
-		end
-		if state == "closed" then
-			ReplayController:Open()
-		else
-			ReplayController:Close(nil)
-		end
-	end)
 	UserInputService.InputBegan:Connect(function(input: InputObject, _gameProcessed: boolean)
 		if InputController:IsInputLocked() then
 			return -- T-107: the harness drives the replay through ReplayDebug

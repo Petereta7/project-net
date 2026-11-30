@@ -292,17 +292,14 @@ return function(test)
 		expect.equal(select(1, HeatMapView.title(p, "off", "G")), "")
 	end)
 
-	test("T-099 view: HeatMap is bound to a free key and listed in Controls", function()
-		local key = Actions.DefaultBindings.HeatMap[1]
-		expect.equal(key, Enum.KeyCode.G)
+	test("T-099 view / T-118: the heat map has no key (owner menu only) and no Controls row", function()
 		for action, list in Actions.DefaultBindings do
-			if action ~= "HeatMap" then
-				expect.equal(table.find(list, key), nil, `G is also bound to {action}`)
-			end
+			expect.equal(table.find(list, Enum.KeyCode.G), nil, `G is bound to {action}`)
 		end
-		expect.truthy(table.find(SettingsSchema.ControlsRows, "HeatMap"), "Controls row")
-		expect.truthy(table.find(Actions.List, "HeatMap"), "Actions.List")
-		expect.equal(Actions.Labels.HeatMap, "Team heat map")
+		expect.equal((Actions.DefaultBindings :: any).HeatMap, nil, "no HeatMap binding")
+		expect.equal(table.find(SettingsSchema.ControlsRows, "HeatMap" :: any), nil, "no Controls row")
+		expect.equal(table.find(Actions.List, "HeatMap" :: any), nil, "not an action")
+		expect.equal((Actions.Labels :: any).HeatMap, nil, "no label")
 		expect.equal(
 			SettingsSchema.defaults().HeatMapBetweenRallies,
 			false,

@@ -3,12 +3,12 @@
 --
 -- * Access: exactly the live tune menu's rule, Tune.canEdit(IsStudio, Config.Debug.AllowLiveTuning, isCreator), decided
 --   once at Start; the server checks the same rule on every Net.TuneRequest (TuneService), so the editor is only a view.
--- * Enter / exit: the HitboxEditor action (J; the spec's H is Replay's key, Q-041; a tune-panel button comes in
---   part 2b). Exit with J / Esc, the character dying / being removed, or a replay opening.
+-- * Enter / exit: the owner menu's Tools > Hitbox editor (HitboxEditorController:Toggle; T-118: the J key is gone).
+--   Exit with the same button / Esc, the character dying / being removed, or a replay opening.
 --   HitboxEditorModel.decide is the table. Enter: the root is anchored where it stands (velocity zeroed; re-anchored
 --   every frame in case a Stillpoint freeze end un-anchors it), PlayerModule's controls are disabled
 --   (InputController:BlockControls "HitboxEditor") and menu mode "HitboxEditor" drops every gameplay press (keeps Menu /
---   FreeMouse / TuneMenu / HitboxEditor), the camera is handed to the free camera (CameraController:SetExternal) and the
+--   FreeMouse), the camera is handed to the free camera (CameraController:SetExternal) and the
 --   visualizer draws only the selected box (HitboxVisualizer:SetEditorFocus). Exit undoes each step: the root's own
 --   Anchored value comes back, the camera eases back to the live aim camera, controls and gameplay input return.
 -- * Free camera (shared/ReplayCam, the replay's): starts front-right of the character looking at its chest
@@ -67,6 +67,7 @@ local BodyAnimator = require(script.Parent.BodyAnimator)
 local CameraController = require(script.Parent.CameraController)
 local CharacterController = require(script.Parent.CharacterController)
 local HitboxVisualizer = require(script.Parent.HitboxVisualizer)
+local ChatFocus = require(script.Parent.Parent.ChatFocus)
 local InputController = require(script.Parent.InputController)
 local ReplayController = require(script.Parent.ReplayController)
 
@@ -625,7 +626,7 @@ local function cameraStep(camera: Camera, dt: number)
 		return
 	end
 	editorStep()
-	local realInput = not InputController:IsInputLocked() and UserInputService:GetFocusedTextBox() == nil
+	local realInput = not InputController:IsInputLocked() and not ChatFocus.typing()
 	local looking = realInput and UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2)
 	UserInputService.MouseBehavior = if looking
 		then Enum.MouseBehavior.LockCurrentPosition
@@ -868,17 +869,21 @@ function HitboxEditorController:IsOpen(): boolean
 	return open
 end
 
+-- T-118: the owner menu's Tools > Hitbox editor. Returns false when this player can't edit (Tune.canEdit).
+function HitboxEditorController:Toggle(): boolean
+	if not allowed then
+		return false
+	end
+	handle("toggle")
+	return true
+end
+
 function HitboxEditorController:Init() end
 
 function HitboxEditorController:Start()
 	Tune.Changed:Connect(refresh)
-	InputController.Changed:Connect(function(action, isDown)
-		if action == "HitboxEditor" and isDown then
-			handle("toggle")
-		end
-	end)
 	UserInputService.InputBegan:Connect(function(input: InputObject)
-		if input.KeyCode == Enum.KeyCode.Escape and open then
+		if input.KeyCode == Enum.KeyCode.Escape and open and not ChatFocus.typing() then
 			handle("escape")
 		end
 	end)
