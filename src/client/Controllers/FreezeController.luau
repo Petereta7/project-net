@@ -166,17 +166,30 @@ end
 
 -- R-038 slice 3: other players' roots, blended into their held place (FreezeBodies.step, once per frame each).
 local bodies = FreezeBodies.new()
+-- R-151: an active Net.Freeze arrived and its inactive one hasn't (the attribute can land a frame after it, or before)
+local freezeSignal = false
 
 local function blendBodies()
 	local at = GameClock.realNow()
 	local blendTime = Config.Techniques.Stillpoint.BodyBlendTime
+	local freezeSeen = GameClock.isFrozen() or freezeSignal
+	local pendingMax = Config.Net.MaxRewind
 	local seen: { [BasePart]: boolean } = {}
 	for _, p in Players:GetPlayers() do
 		local character = p.Character
 		local root = if p ~= player and character then character:FindFirstChild("HumanoidRootPart") else nil
 		if root and root:IsA("BasePart") then
 			seen[root] = true
-			local cf = FreezeBodies.step(bodies, root, root.CFrame, root.Anchored, at, blendTime)
+			local cf = FreezeBodies.step(
+				bodies,
+				root,
+				root.CFrame,
+				root.Anchored,
+				at,
+				blendTime,
+				freezeSeen,
+				pendingMax
+			)
 			if cf then
 				root.CFrame = cf -- local only: the server owns the anchored root until the unfreeze
 			end
@@ -246,6 +259,9 @@ function FreezeController:Start()
 		act(FreezePredict.onResult(predict, payload.result, clientTime), `rejected {payload.result}`)
 	end)
 	Net.Freeze().OnClientEvent:Connect(function(payload: Types.FreezePayload)
+		if type(payload) == "table" then
+			freezeSignal = payload.active == true -- R-151
+		end
 		if type(payload) == "table" and payload.active == true then
 			act(FreezePredict.onFreeze(predict, payload.hitterId == player.UserId), "freeze")
 		end

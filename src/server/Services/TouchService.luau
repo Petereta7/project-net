@@ -1381,8 +1381,8 @@ end
 -- root: CFrame? } (untrusted; same rules as a TouchRequest). Runs the spike checks without hitting: the toss rule,
 -- live ball, root_mismatch, not_airborne, out_of_range, plus own_touch (the live ball's last toucher is this player).
 -- Returns (true, nil, rewound time t, anchor, velocity) or (false, reason). No TouchRejected is sent.
--- R-038 slice 3: anchor / velocity = TechniqueMath.hitterAnchor of the root the check resolved at t and the history
--- root motion over Stillpoint.AnchorVelocityWindow around t (where the server holds the hitter).
+-- R-038 slice 3: anchor / velocity = TechniqueMath.hitterAnchor of the root the check resolved at t and (R-150) the
+-- reported root velocity over Stillpoint.AnchorVelocityWindow backward from t (where the server holds the hitter).
 function TouchService:CheckSpikeContact(
 	player: Actor,
 	payload: unknown
@@ -1422,16 +1422,8 @@ function TouchService:CheckSpikeContact(
 	if not contact then
 		return false, reason
 	end
-	local half = Config.Techniques.Stillpoint.AnchorVelocityWindow / 2
-	local before, after = sampleAt(player, t - half), sampleAt(player, t + half)
-	-- the span the two samples really cover (sampleAt returns the newest sample for a time past it)
-	local span = if before and after then after.time - before.time else 0
-	local anchor, velocity = TechniqueMath.hitterAnchor(
-		contact.root,
-		before and before.cframe.Position,
-		after and after.cframe.Position,
-		span
-	)
+	-- R-150: the velocity from the reports up to t (the one stamped just after the press hasn't arrived yet)
+	local anchor, velocity = TechniqueMath.hitterAnchor(contact.root, RootReportService:VelocityAt(player, t))
 	return true, nil, t, anchor, velocity
 end
 

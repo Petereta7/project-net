@@ -29,6 +29,7 @@ local RunService = game:GetService("RunService")
 local ServerStorage = game:GetService("ServerStorage")
 local Workspace = game:GetService("Workspace")
 
+local Config = require(ReplicatedStorage.Shared.Config)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local HistoryStamp = require(ReplicatedStorage.Shared.HistoryStamp)
 local Net = require(ReplicatedStorage.Shared.Net)
@@ -66,6 +67,16 @@ function RootReportService:Latest(actor: any, t: number): (Vector3?, Vector3?)
 		return nil, nil
 	end
 	return HistoryStamp.latest(state, t, limits())
+end
+
+-- R-150: the reported root velocity of `actor` at game time t (HistoryStamp.velocityAt, backward from t over
+-- Stillpoint.AnchorVelocityWindow), nil = none (a bot, no fresh pair, a fallback).
+function RootReportService:VelocityAt(actor: any, t: number): Vector3?
+	local state = states[actor]
+	if not state then
+		return nil
+	end
+	return HistoryStamp.velocityAt(state, t, limits(), Config.Techniques.Stillpoint.AnchorVelocityWindow)
 end
 
 -- R-073: the reported (airborne, blockHeld) flags of `actor` at game time t (HistoryStamp.flagsAt), nil = none.

@@ -68,26 +68,19 @@ local function finiteVec(v: Vector3?): boolean
 end
 
 -- R-038 slice 3 (A-110 §1, last bullet): where the server anchors the hitter. `resolved` = the root the spike check
--- resolved at the press time t (the trusted claimed root, or the history sample), `before` / `after` = the history
--- root positions around t, `window` seconds apart (the span the two samples really cover; <= 0 = no velocity).
--- Returns (anchor CFrame, velocity): nil anchor (not finite, or no resolved root) = anchor where the root is now;
--- nil velocity = keep the reading at the anchoring.
-function TechniqueMath.hitterAnchor(
-	resolved: CFrame?,
-	before: Vector3?,
-	after: Vector3?,
-	window: number
-): (CFrame?, Vector3?)
+-- resolved at the press time t (the trusted claimed root, or the history sample); `velocity` = the reported root
+-- velocity at t (R-150: HistoryStamp.velocityAt, backward from t; nil = none). Returns (anchor CFrame, velocity): nil
+-- anchor (not finite, or no resolved root) = anchor where the root is now; nil velocity (none, not finite, or no
+-- anchor) = keep the reading at the anchoring.
+function TechniqueMath.hitterAnchor(resolved: CFrame?, velocity: Vector3?): (CFrame?, Vector3?)
 	local anchor: CFrame? = nil
 	if resolved and finiteVec(resolved.Position) and finiteVec(resolved.LookVector) then
 		anchor = resolved
 	end
-	local velocity: Vector3? = nil
-	if anchor and window > 0 and finiteVec(before) and finiteVec(after) then
-		local v = ((after :: Vector3) - (before :: Vector3)) / window
-		velocity = if finiteVec(v) then v else nil
+	if anchor and finiteVec(velocity) then
+		return anchor, velocity
 	end
-	return anchor, velocity
+	return anchor, nil
 end
 
 -- Cooldown to apply after an activation: the practice cooldown while any practice mode is on.

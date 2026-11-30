@@ -394,6 +394,40 @@ function HistoryStamp.newestTime(state: State): number?
 	return if r then r.time else nil
 end
 
+-- R-150: the reported root velocity at time t, measured backward from t over reports that have really arrived: b = the
+-- newest report at or before t, a = the newest report at least `window` older than b; both within limits.fresh of t.
+-- Returns (b - a) / (b.time - a.time), or nil without such a pair (no reports, a gap past fresh). Reports after t are
+-- never read: online, the report stamped just after a press reaches the server after the press request, so a window
+-- centred on t would mix the newest report with a span that claims the later one (about half the speed).
+function HistoryStamp.velocityAt(state: State, t: number, limits: Limits, window: number): Vector3?
+	local reports = state.reports
+	local bi: number? = nil
+	for i = #reports, 1, -1 do
+		if reports[i].time <= t then
+			bi = i
+			break
+		end
+	end
+	if bi == nil then
+		return nil
+	end
+	local b = reports[bi]
+	if t - b.time > limits.fresh then
+		return nil
+	end
+	for i = bi - 1, 1, -1 do
+		local a = reports[i]
+		if t - a.time > limits.fresh then
+			return nil
+		end
+		local span = b.time - a.time
+		if span >= window - 1e-9 and span > 0 then
+			return (b.cframe.Position - a.cframe.Position) / span
+		end
+	end
+	return nil
+end
+
 -- The newest report carried to time t: (position, velocity), or nil when it is older than RootReportFresh. The
 -- velocity is the finite difference to the newest report at least VELOCITY_SPAN older (zero without one within
 -- RootReportFresh). For BotService's hitter commit (T-090 part 8 / A-054).
