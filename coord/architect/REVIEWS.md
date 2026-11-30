@@ -2,6 +2,21 @@
 
 > Owner: **Architect**. Coder: fix OPEN items (blocker → major → minor) and report `R-### FIXED @ <sha>` in `coord/coder/STATUS.md`.
 
+### R-111 — minor (engine run 46344588420, 7:08 PM PST Nov 29; test infra) — six tasks at once hit Roblox's 5-creates-per-minute limit; parity.1 gave up after 8 tries in 36 s
+- **Evidence:** `probe,parity,leanblock` = 6 tasks (probe, parity.1–4, leanblock) created in the same second. parity.1 got **HTTP 429** on
+  all 8 tries (03:03:18 → 03:03:54) and exited, so the merged parity verdict was "3 / 4 parts ok, no verdict from part 1". Luau Execution
+  allows **5 new tasks per minute per key owner**.
+- **What did pass (same run):** probe PASS, leanblock PASS, and **parity on parts 2–4 PASS: 15 live rallies vs 180 sim, every metric |z| ≤ 1.52**
+  (blockPerAttack 0.300 vs 0.149 z 1.45; reachableMissPerRally 0.467 vs 0.444; faults 0 vs 0). So the game ran and matched the sim on
+  Roblox's servers. Only the request rate failed.
+- **Fix (lane A):**
+  1. A 429 backs off until a create can succeed: honour `Retry-After` when it's sent, otherwise wait ≥ 61 s (one rate window) with jitter.
+     Give up only after ~4 minutes.
+  2. The workflow staggers creates: `max-parallel: 5` on the scenario matrix, or a per-task start delay `index × 13 s`.
+  3. Rows: the backoff plan for a run of 429s reaches past 60 s; with 6 tasks, the stagger never puts more than 5 creates in a 60 s window.
+     Pass: the Architect re-triggers `probe,parity,leanblock` and all 6 tasks report.
+- **Status:** OPEN.
+
 ### R-108 — major (from C's R-106 step 1 @ 927345a, 6:38 PM PST Nov 29; perfect bots) — the attacking team leaves its own block rebound unassigned (32 % of blocked attacks, was 15 %)
 - **Evidence (tools/read_error, 10 + 10 matches on ed3b5f37):** of 131 blocked attacks, **42** came back onto the attackers' own side reachable
   (≈ 0.25 s flight, audit slack p50 119 ms), and **no** reachable bot had a task. With the fixed grid it was 17 / 115. Candidate cause
@@ -50,7 +65,7 @@
   3. **Rows:** the split plan (N parts, seeds, durations ≤ budget), merging N logs = one log's metrics on hand data, and a registry row that
      every scenario's planned wall time is ≤ 240 s.
   4. **Pass:** the Architect re-triggers `probe,parity,leanblock`, and parity returns a verdict (PASS, or a FAIL with per-metric z).
-- **Status:** OPEN.
+- **Status:** CLOSED (7:08 PM PST Nov 29). Fixed by Coder A @ d3b75b7: parity runs as 4 × 60 s tasks with a 15 s progress trail, and the parts merge in the post job. A also found the real reason the first run could never have finished: a write to the deep-frozen Config (`Config.Bot.Seed`) is now a BotDebug `seed` op. Live run 46344588420: parts 2–4 ran and **parity PASSED** (15 live vs 180 sim rallies, all |z| ≤ 1.52). Part 1 was refused by Roblox's rate limit → R-111..
 
 ### R-106 — major (review of A-088 item 2 @ 5ee3065, 10:06 AM PST Nov 29; "perfect bots" + class F frame quantisation) — the defence's contact read only works when the hitter's contact sits on its 1/60 scan grid
 - **Evidence (B's own table):** with the attack grid randomised (the honest setting), **reachable balls the defence didn't even assign double:
