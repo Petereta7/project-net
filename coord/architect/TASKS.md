@@ -4320,7 +4320,7 @@ label), then 2-player match flow (M3). Human feel notes and SPIKED clip measurem
   and C land. The Architect re-runs the rows and the lint at review.
 
 ### T-119 — Run the slow pre-commit check on the cloud VM (`check_all --host`) (Architect 9:02 PM PST Nov 29, after the human asked about his cloud server)
-- **Status:** OPEN — lane [C], **right after T-118 part C** (before R-113). Not human-gated: tooling only, the same VM `sim_sweep --host` uses.
+- **Status:** **ACCEPTED IN CODE 12:46 PM PST Nov 30 @ f1f5b21** (A: exact guarded tree tar over a merge-base worktree, fingerprint before/after on the VM, shared VM lock, local fallback). Live run owed (needs gcloud + `.simhost` on the PC — HUMAN.md). A-111: `--host` goes into CLAUDE.md after the live run.
 - **Why:** check_all took 4.5–12 min per commit tonight (743 s for A), with three coders, Studio and a live Roblox session on one laptop. Step 4
   (`tools/test_all`, the whole Lune suite) is most of it, and the VM has many more cores. The VM sits idle unless a sweep runs.
 - **What:** `lune run tools/check_all --host` runs steps 1–3 and 5 locally, as now, and step 4 on the VM in .simhost: push the exact tree
