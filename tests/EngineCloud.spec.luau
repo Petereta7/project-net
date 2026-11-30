@@ -256,22 +256,170 @@ return function(test)
 		end
 	end)
 
-	test("retry: 429 / 5xx back off (Retry-After or 2^n capped at 60), other codes never retry", function()
-		expect.equal(EngineCloud.retryDelay(429, "7", 1, 6), 7)
-		expect.equal(EngineCloud.retryDelay(429, "0", 1, 6), 1)
-		expect.equal(EngineCloud.retryDelay(429, nil, 1, 6), 2)
-		expect.equal(EngineCloud.retryDelay(429, nil, 3, 6), 8)
-		expect.equal(EngineCloud.retryDelay(503, "junk", 2, 6), 4)
-		expect.equal(EngineCloud.retryDelay(429, "9999", 2, 6), 4, "absurd Retry-After ignored")
-		expect.equal(EngineCloud.retryDelay(429, "nan", 2, 6), 4)
-		expect.equal(EngineCloud.retryDelay(500, nil, 9, 99), 60, "capped")
-		expect.equal(EngineCloud.retryDelay(429, nil, 6, 6), nil, "attempts used up")
-		for _, s in { 400, 401, 403, 404, 409 } do
-			expect.equal(EngineCloud.retryDelay(s, "5", 1, 6), nil, tostring(s))
+	test(
+		"retry: 5xx back off (Retry-After or 2^n capped at 60), 429 = max(Retry-After, backoff), others never",
+		function()
+			expect.equal(EngineCloud.retryDelay(429, "7", 1, 6), 7)
+			expect.equal(EngineCloud.retryDelay(429, "0", 1, 6), 2, "429: the backoff is the floor")
+			expect.equal(
+				EngineCloud.retryDelay(429, "5", 4, 6),
+				16,
+				"429: a short Retry-After doesn't cut the backoff"
+			)
+			expect.equal(EngineCloud.retryDelay(503, "0", 1, 6), 1, "5xx path unchanged")
+			expect.equal(EngineCloud.retryDelay(503, "7", 4, 6), 7, "5xx: Retry-After as before")
+			expect.equal(EngineCloud.retryDelay(429, nil, 1, 6), 2)
+			expect.equal(EngineCloud.retryDelay(429, nil, 3, 6), 8)
+			expect.equal(EngineCloud.retryDelay(503, "junk", 2, 6), 4)
+			expect.equal(EngineCloud.retryDelay(429, "9999", 2, 6), 4, "absurd Retry-After ignored")
+			expect.equal(EngineCloud.retryDelay(429, "nan", 2, 6), 4)
+			expect.equal(EngineCloud.retryDelay(500, nil, 9, 99), 60, "capped")
+			expect.equal(EngineCloud.retryDelay(503, nil, 6, 6), nil, "5xx: attempts used up")
+			expect.equal(EngineCloud.retryDelay(429, nil, 6, 6, 100), 60, "429: the try count doesn't end it")
+			expect.equal(
+				EngineCloud.retryDelay(429, nil, 9, 8, EngineCloud.RATE_GIVE_UP_S),
+				nil,
+				"429: time used up"
+			)
+			expect.equal(
+				EngineCloud.retryDelay(429, nil, 1, 6, 0, 1),
+				2 + EngineCloud.RATE_JITTER_S,
+				"jitter on top"
+			)
+			expect.equal(
+				EngineCloud.retryDelay(429, nil, 1, 6, 0, 7),
+				2 + EngineCloud.RATE_JITTER_S,
+				"jitter clamped"
+			)
+			for _, s in { 400, 401, 403, 404, 409 } do
+				expect.equal(EngineCloud.retryDelay(s, "5", 1, 6), nil, tostring(s))
+			end
+			expect.equal(EngineCloud.pollDelay(1), 2)
+			expect.equal(EngineCloud.pollDelay(2), 3)
+			expect.equal(EngineCloud.pollDelay(30), 15)
 		end
-		expect.equal(EngineCloud.pollDelay(1), 2)
-		expect.equal(EngineCloud.pollDelay(2), 3)
-		expect.equal(EngineCloud.pollDelay(30), 15)
+	)
+
+	-- R-111: the 429 plan the way tools/engine_cloud's call() runs it, for a run of 429s that all say `retryAfter`.
+	local function plan429(retryAfter: string?, rd: typeof(EngineCloud.retryDelay)): { number }
+		local waits: { number } = {}
+		local waited = 0
+		for attempt = 1, 1000 do
+			local d = rd(429, retryAfter, attempt, 8, waited, 0)
+			if not d then
+				break
+			end
+			table.insert(waits, d)
+			waited += d
+		end
+		return waits
+	end
+	local function sumTo(w: { number }, n: number): number
+		local t = 0
+		for i = 1, math.min(n, #w) do
+			t += w[i]
+		end
+		return t
+	end
+
+	test(
+		"R-111: a run of 429s with Retry-After 5 waits past one 60 s window by try 5 and gives up after >= 240 s",
+		function()
+			for _, ra in { "5" :: string?, "1", "0", nil } do
+				local w = plan429(ra, EngineCloud.retryDelay)
+				local label = tostring(ra)
+				expect.truthy(sumTo(w, 5) > 61, `{label}: 5 waits {sumTo(w, 5)} s`)
+				local total = sumTo(w, #w)
+				expect.truthy(total >= EngineCloud.RATE_GIVE_UP_S, `{label}: gave up after {total} s`)
+				expect.truthy(
+					total < EngineCloud.RATE_GIVE_UP_S + 61,
+					`{label}: no more than one wait past the cap`
+				)
+				expect.truthy(#w + 1 > 8, `{label}: {#w + 1} tries, more than the old 8`)
+			end
+			-- run 46344588420: 7 waits x 5 s = 35 s, inside one window. The old rule (Retry-After alone, 8 tries) fails both.
+			local function old(status: number, ra: string?, attempt: number, maxAttempts: number): number?
+				if attempt >= maxAttempts then
+					return nil
+				end
+				local n = if ra then tonumber(ra) else nil
+				if n and n >= 0 and n <= 300 then
+					return math.max(n, 1)
+				end
+				return math.min(2 ^ attempt, 60)
+			end
+			local w = plan429("5", old :: any)
+			expect.truthy(
+				sumTo(w, 5) <= 61 and sumTo(w, #w) < EngineCloud.RATE_GIVE_UP_S,
+				"mutation: the old rule is caught"
+			)
+			-- mutation: give up on the try count again (8 tries) -> the time cap row fails.
+			local function capped(
+				status: number,
+				ra: string?,
+				attempt: number,
+				m: number,
+				waited: number?,
+				j: number?
+			): number?
+				if attempt >= m then
+					return nil
+				end
+				return EngineCloud.retryDelay(status, ra, attempt, m, waited, j)
+			end
+			local wc = plan429("5", capped :: any)
+			expect.truthy(sumTo(wc, #wc) < EngineCloud.RATE_GIVE_UP_S, "mutation: a try-count cap is caught")
+		end
+	)
+
+	test("R-111: the create stagger never puts more than 5 creates in a 60 s window", function()
+		local combos = { "probe", "parity", "probe,parity,leanblock", "parity,leanblock", "probe,leanblock" }
+		for _, text in combos do
+			local m = EngineCloud.matrixJson(text) :: string
+			local times: { number } = {}
+			local ids: { string } = {}
+			for id in string.gmatch(m, '"([^"]+)"') do
+				local i = EngineCloud.taskIndex(text, id)
+				expect.equal(i, #ids + 1, `{text}: {id} is matrix entry {#ids + 1}`)
+				table.insert(ids, id)
+				table.insert(times, EngineCloud.createAt(1000, i :: number))
+			end
+			expect.truthy(
+				EngineCloud.maxCreatesPerMinute(times) <= EngineCloud.CREATES_PER_MIN,
+				`{text}: {EngineCloud.maxCreatesPerMinute(times)} creates in one window`
+			)
+			expect.truthy(times[1] >= 1000 + 30, "the first create leaves time for the job's start-up")
+		end
+		-- any length up to the 10-task cap
+		for n = 1, EngineCloud.MAX_PARALLEL do
+			local times: { number } = {}
+			for i = 1, n do
+				table.insert(times, EngineCloud.createAt(0, i))
+			end
+			expect.truthy(EngineCloud.maxCreatesPerMinute(times) <= EngineCloud.CREATES_PER_MIN, `{n} tasks`)
+		end
+		expect.equal(
+			EngineCloud.maxCreatesPerMinute({ 0, 0, 0, 0, 0, 0 }),
+			6,
+			"the window count sees a burst"
+		)
+		expect.equal(EngineCloud.maxCreatesPerMinute({ 0, 12, 24, 36, 48, 59.9 }), 6, "a 12 s gap is caught")
+		expect.equal(EngineCloud.taskIndex("probe,parity", "nope"), nil)
+		expect.equal(EngineCloud.taskIndex("bogus", "probe"), nil)
+		-- the workflow hands the stamp + the scenario list to every task
+		local wf = fs.readFile(".github/workflows/engine-test.yml")
+		expect.truthy(
+			string.find(wf, "ENGINE_STAGGER_AT: ${{ needs.build.outputs.stagger_at }}", 1, true),
+			"stamp passed"
+		)
+		expect.truthy(string.find(wf, 'echo "at=$(date +%s)" >> "$GITHUB_OUTPUT"', 1, true), "stamp made")
+		expect.truthy(string.find(wf, "SCENARIOS: ${{ inputs.scenarios }}", 1, true), "scenario list in env")
+		local tool = fs.readFile("tools/engine_cloud.luau")
+		expect.truthy(
+			string.find(tool, "EngineCloud.createAt(stamp, index)", 1, true),
+			"the tool waits for its slot"
+		)
+		expect.truthy(string.find(tool, "MAX_ATTEMPTS,%s+waited,"), "the tool passes the time waited")
 	end)
 
 	test("verdict: a COMPLETE task's results[1] for this scenario, everything else refused", function()

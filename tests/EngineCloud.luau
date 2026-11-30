@@ -245,26 +245,90 @@ end
 
 EngineCloud.TERMINAL = { COMPLETE = true, FAILED = true, CANCELLED = true } :: { [string]: boolean }
 
--- How long to wait before try `attempt` (1-based) of a call that got `status`. Returns nil = don't retry.
--- 429 (rate limit / 10 incomplete tasks) and 5xx retry with Retry-After when it's a sane number of seconds, else
--- exponential 2, 4, 8 … capped at 60 s; at most `maxAttempts` tries. Other 4xx (401 / 403 / 404 / 409) never retry.
+-- R-111: Luau Execution allows 5 creates / min per key owner, and Roblox's 429 answer carries a short Retry-After (5 s
+-- in run 46344588420) that can't outlast the 60 s window. So a 429 waits max(Retry-After, backoff) and gives up on
+-- the total time waited, not on the try count.
+EngineCloud.RATE_GIVE_UP_S = 240 -- a 429 run gives up once this much has been waited in total
+EngineCloud.RATE_JITTER_S = 2 -- up to this much extra on each 429 wait, so parallel tasks don't retry in step
+EngineCloud.CREATES_PER_MIN = 5
+-- R-111: the workflow staggers creates. Task i (1-based, matrix order) creates at stamp + CREATE_LEAD_S + (i - 1) ×
+-- CREATE_GAP_S, where stamp = the build job's end; 6 × 13 = 78 > 60, so no 60 s window ever holds more than 5 creates.
+EngineCloud.CREATE_GAP_S = 13
+EngineCloud.CREATE_LEAD_S = 60 -- covers a matrix job's start-up (checkout + tool install) after the build job
+
+-- How long to wait before try `attempt + 1` of a call whose try `attempt` (1-based) got `status`. Returns nil = don't
+-- retry. 5xx: Retry-After when it's a sane number of seconds (0..300), else exponential 2, 4, 8 … capped at 60 s; at
+-- most `maxAttempts` tries. 429 (rate limit / 10 incomplete tasks): max(sane Retry-After, that backoff) + jitter01 ×
+-- RATE_JITTER_S, until `waitedS` (the sum of this call's earlier waits) reaches RATE_GIVE_UP_S; the try count doesn't
+-- end a 429 run. Other 4xx (401 / 403 / 404 / 409) never retry.
 function EngineCloud.retryDelay(
 	status: number,
 	retryAfter: string?,
 	attempt: number,
-	maxAttempts: number
+	maxAttempts: number,
+	waitedS: number?,
+	jitter01: number?
 ): number?
-	if attempt >= maxAttempts then
-		return nil
-	end
-	if status ~= 429 and not (status >= 500 and status <= 599) then
+	local is429 = status == 429
+	if not is429 and not (status >= 500 and status <= 599) then
 		return nil
 	end
 	local ra = if retryAfter then tonumber(retryAfter) else nil
-	if ra and ra == ra and ra >= 0 and ra <= 300 then
-		return math.max(ra, 1)
+	local sane = ra ~= nil and ra == ra and ra >= 0 and ra <= 300
+	local backoff = math.min(2 ^ attempt, 60)
+	if is429 then
+		if (waitedS or 0) >= EngineCloud.RATE_GIVE_UP_S then
+			return nil
+		end
+		local j = math.clamp(jitter01 or 0, 0, 1)
+		return math.max(if sane then ra :: number else 0, backoff) + j * EngineCloud.RATE_JITTER_S
 	end
-	return math.min(2 ^ attempt, 60)
+	if attempt >= maxAttempts then
+		return nil
+	end
+	if sane then
+		return math.max(ra :: number, 1)
+	end
+	return backoff
+end
+
+-- R-111: a task's 1-based position in the workflow matrix for `scenarios` (matrixJson's order), or nil.
+function EngineCloud.taskIndex(scenarios: string, id: string): number?
+	local list = EngineCloud.parseScenarios(scenarios)
+	if not list then
+		return nil
+	end
+	local i = 0
+	for _, s in list do
+		for _, t in EngineCloud.tasksOf(s, 0) do
+			i += 1
+			if t.id == id then
+				return i
+			end
+		end
+	end
+	return nil
+end
+
+-- R-111: when task `index` may send its create, for the build job's end `stamp` (unix s).
+function EngineCloud.createAt(stamp: number, index: number): number
+	return stamp + EngineCloud.CREATE_LEAD_S + (index - 1) * EngineCloud.CREATE_GAP_S
+end
+
+-- R-111: the most creates in any 60 s window [t, t + 60) for these create times (a window starting at each time
+-- is enough).
+function EngineCloud.maxCreatesPerMinute(times: { number }): number
+	local best = 0
+	for _, t0 in times do
+		local n = 0
+		for _, t in times do
+			if t >= t0 and t < t0 + 60 then
+				n += 1
+			end
+		end
+		best = math.max(best, n)
+	end
+	return best
 end
 
 -- The poll interval while a task is QUEUED / PROCESSING: 2 s, then ×1.5 up to 15 s (200 polls / min / key owner is

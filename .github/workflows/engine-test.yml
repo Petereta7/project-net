@@ -32,6 +32,7 @@ jobs:
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
       version: ${{ steps.upload.outputs.version }}
+      stagger_at: ${{ steps.stamp.outputs.at }}
     steps:
       - uses: actions/checkout@v4
       - name: Install Rokit + tools
@@ -54,12 +55,17 @@ jobs:
           ROBLOX_UNIVERSE_ID: ${{ vars.ROBLOX_UNIVERSE_ID }}
           ROBLOX_PLACE_ID: ${{ vars.ROBLOX_PLACE_ID }}
         run: lune run tools/engine_cloud upload engine.rbxlx
+      - id: stamp
+        # R-111: 5 creates / min per key owner. Each task waits for its slot: this stamp + 60 s + (index - 1) x 13 s
+        # (EngineCloud.createAt), so no 60 s window holds more than 5 creates.
+        name: Stamp the create schedule
+        run: echo "at=$(date +%s)" >> "$GITHUB_OUTPUT"
   scenario:
     # One Open Cloud task per matrix entry. A split scenario (R-107: parity) is several entries <name>.1 .. <name>.N,
     # each a short task (<= 120 s wall); the post job merges them.
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 15 # <= 177 s create slot + <= 240 s of 429 waits + a <= 300 s task
     strategy:
       fail-fast: false
       max-parallel: 10
@@ -79,6 +85,7 @@ jobs:
           ROBLOX_PLACE_ID: ${{ vars.ROBLOX_PLACE_ID }}
           VERSION: ${{ needs.build.outputs.version }}
           TASK: ${{ matrix.task }}
+          ENGINE_STAGGER_AT: ${{ needs.build.outputs.stagger_at }}
         run: lune run tools/engine_cloud run "$VERSION" "$TASK" "$SEED" out
       - name: Upload the task verdict + log
         if: always()

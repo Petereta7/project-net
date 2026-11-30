@@ -17,8 +17,8 @@ local serde = require("@lune/serde")
 local task = require("@lune/task")
 local EngineCloud = require("../tests/EngineCloud")
 
--- R-107: 8 tries (2 + 4 + 8 + 16 + 32 + 60 + 60 s of waits) so a 6th task created in the same minute gets past the
--- 5 creates / min / key owner limit (a split parity is 4 tasks; probe + parity + leanblock = 6).
+-- 5xx: at most 8 tries. A 429 retries on time instead (R-111: EngineCloud.retryDelay waits max(Retry-After, backoff)
+-- until RATE_GIVE_UP_S has been waited), and the workflow staggers the creates (EngineCloud.createAt).
 local MAX_ATTEMPTS = 8
 
 local function env(name: string): string
@@ -45,6 +45,7 @@ end
 -- One call with the retry rule (429 / 5xx). Returns (status, body).
 local function call(r: EngineCloud.Request): (number, string)
 	local attempt = 0
+	local waited = 0
 	while true do
 		attempt += 1
 		print(`engine_cloud: {EngineCloud.describe(r)} (try {attempt})`)
@@ -60,13 +61,26 @@ local function call(r: EngineCloud.Request): (number, string)
 			return status, body
 		end
 		local ra = if ok then ((res :: any).headers or {})["retry-after"] else nil
-		local delay = EngineCloud.retryDelay(if status == 0 then 503 else status, ra, attempt, MAX_ATTEMPTS)
+		local delay = EngineCloud.retryDelay(
+			if status == 0 then 503 else status,
+			ra,
+			attempt,
+			MAX_ATTEMPTS,
+			waited,
+			math.random()
+		)
 		print(`engine_cloud: HTTP {status}: {string.sub(body, 1, 400)}`)
 		if not delay then
 			return status, body
 		end
-		print(`engine_cloud: retrying in {delay} s`)
+		print(
+			`engine_cloud: retrying in {string.format("%.1f", delay)} s (Retry-After {tostring(ra)}, {string.format(
+				"%.0f",
+				waited
+			)} s waited)`
+		)
 		task.wait(delay)
+		waited += delay
 	end
 end
 
@@ -101,6 +115,16 @@ local function run(version: string, scenario: string, seedText: string, dir: str
 	local live = if t.seconds then string.format(", %d s live", t.seconds) else ""
 	print(`engine_cloud: task {t.id} = {t.scenario}, seed {t.seed}{live}`)
 	fs.writeDir(dir)
+	-- R-111: wait for this task's create slot (the workflow passes the build job's end as ENGINE_STAGGER_AT).
+	local stamp = tonumber(process.env.ENGINE_STAGGER_AT or "")
+	local index = EngineCloud.taskIndex(process.env.SCENARIOS or "", t.id)
+	if stamp and index then
+		local wait = EngineCloud.createAt(stamp, index) - os.time()
+		print(`engine_cloud: create slot {index}: waiting {string.format("%.0f", math.max(wait, 0))} s`)
+		if wait > 0 then
+			task.wait(wait)
+		end
+	end
 	local t0 = os.time()
 	local status, body =
 		call(EngineCloud.createTaskRequest(universe, place, version, key, scenario, seed, encode))
