@@ -54,7 +54,7 @@
 - **Status:** OPEN — lane A minor, with R-035 (same toss path). An own-block BlockPress dedupe judged on receipt time (:1274–1281) was also
   raised by the spot-check; I couldn't pin the order of the spike broadcast vs the local press, so it is **not** a finding yet (STATE note).
 
-### R-135 — major (rotating spot-check: InputController, scheduled run 5:10 AM PST Nov 30; class K state gap / C, the T-118 "no key fires while typing" rule) — a mouse click on a GUI (the gear, the Owner button, the chat bar, the Roblox menu) reaches the actions as a real PrimaryHit
+### R-135 — ✅ FIXED IN CODE @ 8cee905, accepted 7:05 AM PST Nov 30 (InputGate drops a pointer press a GUI took + any press under the Esc menu; keys unchanged). — major (rotating spot-check: InputController, scheduled run 5:10 AM PST Nov 30; class K state gap / C, the T-118 "no key fires while typing" rule) — a mouse click on a GUI (the gear, the Owner button, the chat bar, the Roblox menu) reaches the actions as a real PrimaryHit
 - **Where:** `InputController.luau:497-501` gates a press with `InputGate.passes(inputLocked, "real", true, gameProcessed, typing)`, and
   `InputGate.luau:23-37` ignores `gameProcessed` on purpose. Nothing else stops a mouse press that landed on a GUI. `GuiService.MenuIsOpen`
   (the Roblox Esc menu) isn't read either. `CameraController.luau:117-119` `inputFree()` already treats it as "not free", so the two
@@ -106,7 +106,7 @@
     rectangle, and I'll answer which.
 - **Status:** OPEN — lane C item. **A takes it after R-134** (A is doing C's minors, and the Studio row is A's). C keeps R-133.
 
-### R-136 — minor (from A's R-113 STATUS note, "say if you want an R"; class D exit paths / K) — a player who rejoins the same server while the old settings write is in flight or retrying loads the older copy, and the next save overwrites the newer one
+### R-136 — ✅ FIXED IN CODE @ 238d81e, accepted 7:05 AM PST Nov 30 (SettingsWriter.find returns a left slot with a write in flight; rejoin clears it). — minor (from A's R-113 STATUS note, "say if you want an R"; class D exit paths / K) — a player who rejoins the same server while the old settings write is in flight or retrying loads the older copy, and the next save overwrites the newer one
 - **Where:** `SettingsService.onPlayerAdded` (:190-215) always runs `load()` (GetAsync), and `writer.slot()` makes a new slot. The left slot
   stays in the writer while it writes or retries (`SettingsWriter` :56-60 `settle`, and up to `LeftWriteRetries` × WriteInterval).
 - **Sequence:** the player saves B. They leave during a slow write of A, so the leave → end-of-write loop writes B. They rejoin the same

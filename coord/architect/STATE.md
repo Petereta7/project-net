@@ -10,6 +10,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 7:05 AM: R-135 + R-136 accepted (A); A on R-138. Still no coord/hosts commits — A still runs on the PC.
 - 6:34 AM: hourly run closed **R-131** (human told); R-133 accepted (C). C → T-097 part 2 slice 2c (A-101 gate failed for 2b; default IntentBoard stays 0); B → A-102. Still no coord/hosts commits.
 - 6:15 AM PST Nov 30 scheduled run: reviewed 4b8ac00..d216f77.
   - Sandbox clone was shallow again (local main = stale bbc7828, "forced update" in fetch is only the shallow ref): `git fetch --unshallow`
