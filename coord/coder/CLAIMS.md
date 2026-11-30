@@ -312,3 +312,4 @@ T-122 part 2 (tabbed owner window: draggable panel, sidebar People / Match / Too
 T-096 part 3 slice 1 claim released by B (DONE @ 5e12058, Q-066) @ 2026-11-30 10:58 local
 T-096 part 3 slice 2a (the flag-1 invariant from slice 1: a bot's jump charge stays armed after a freeze + replan drops its task -> BotDriver disarms chargeFrom when the task that armed it is gone; row + mutation; default hashes unchanged; then jump sets in slice 2b) claimed by B @ 2026-11-30 11:00 local
 T-122 part 2 claim released by A (DONE @ 1c1cb3b) @ 2026-11-30 11:00 local
+T-122 part 2 claim released by A (DONE @ f170d63) @ 2026-11-30 11:00 local
