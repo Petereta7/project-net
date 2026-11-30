@@ -13518,7 +13518,7 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   rojo) ✅.
 - Claim released.
 
-### R-143 + R-146 — FIXED @ 1bece5b (Coder A)
+### R-143 + R-146 — FIXED @ 0757367 (1bece5b before the rebase onto the Architect's 9a3d9ef, coord-only) (Coder A)
 - **Took them:** lane A minors, both in BallRenderer (R-146 says do them together). Studio MCP is not connected in this run, so both Studio
   rows are **owed (lane A)**: R-143's bot-serve capture during ServeDelay, and R-146's optional spike-into-the-net at IncomingReplicationLag 0.1.
 - **R-143 fix:** new pure `src/shared/HeldBalls.luau`: `HeldBalls.holders(characters, rootOf, isHolding)` returns the characters that have

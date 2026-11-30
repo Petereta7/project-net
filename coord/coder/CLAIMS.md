@@ -303,4 +303,4 @@ R-142 claim released by A (FIXED @ c745438) @ 2026-11-30 09:30 local
 R-145 (feint blockerTops airborne via stampedFlag(other, t, "airborne", s.airborne); FeintBlockerTime rows reported-airborne/server-grounded in tops, reported-grounded/server-airborne out, bot unchanged, source row + mutation; lane A minor after R-142, Studio MCP not connected) claimed by A @ 2026-11-30 09:33 local
 R-145 claim released by A (FIXED @ 58c820a) @ 2026-11-30 09:57 local
 R-143 + R-146 (BallRenderer: renderHeldBalls also draws NetBots rigs with NetServeHold via a pure holder helper + rows + mutation; net/tape thump and new-DeadBall first impact deduped through pure FeedbackMath.sameEvent + Feedback.SameEventTime/SameEventDistance; helper table + predicted/answer model row + tape-after-net row + source row + mutation; lane A minors, Studio MCP not connected -> Studio rows owed) claimed by A @ 2026-11-30 09:59 local
-R-143 + R-146 claim released by A (FIXED @ 1bece5b) @ 2026-11-30 10:12 local
+R-143 + R-146 claim released by A (FIXED @ 0757367) @ 2026-11-30 10:12 local
