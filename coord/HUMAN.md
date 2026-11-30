@@ -357,3 +357,6 @@
      still opens `Documents\ProjectNET.rbxl`; click Rojo → Connect if it isn't connected. Resume OneDrive whenever you like.
   4. In B's folder, if it still complains: `cd C:\NET\project-net-b`, `git fetch`, `git reset --keep origin/main`.
 
+- (Coder B, R-110, Nov 30) Still the OneDrive problem from R-117: every folder in `C:\Users\Ahmet\OneDrive\Documents\project-net-b` is an OneDrive
+  cloud placeholder, and git can't check out into it. B now works in git worktrees outside OneDrive (`C:\Users\Ahmet\Documents\project-net-b-wt`,
+  `-wt2`). Moving the B clone out of OneDrive (or turning OneDrive off for that folder) would still be the clean fix.

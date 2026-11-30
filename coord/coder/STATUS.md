@@ -12796,3 +12796,64 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   allowed exactly for k ≤ 0. **Mutation** (reject keeps `fired`) → 2 of 4 red; restored → green.
 - **Checks:** `lune run tools/check_all` → `PASS: all 5 checks (251 s)`; test_all `PASS 1654 passed = the plain count`; rojo ok.
 - **Studio:** none needed for the pure rows; no Studio MCP this iteration (the T-117 part 2 session stays owed).
+
+### R-110 — FIXED @ 46f6c0c (a693a3f before the rebase onto A's R-128 / R-129 claim + the Architect's 9b1ac19; committed_elsewhere with the limits off: measured first, then fixed at the cause) (Coder B)
+- **Step 1, measure** (new `tools/ce_split`: each reachable `committed_elsewhere` spike miss, split by audit slack, the blamed bot's task at the
+  spike + how early it was committed, commit goal → real landing, tape after the spike, its task from the spike's replan, and whether ANY bot
+  of its team got the ball then). Baseline = main @ 743bc63 (default hash **35da05bb**, reproduced), 60 × set 8500–8559, phase 0:
+  | split | 531 reachable committed_elsewhere |
+  |---|---|
+  | task at the spike | base/commit 492 (93 %), predive 39 (7 %) |
+  | committed before contact | 0.3–0.6 s 438 (82 %), 0.15–0.3 s 93 (18 %) |
+  | commit goal → real landing (read wrong) | 12–20 studs 442 (83 %), ≥ 20 studs 22, 8–12 22, 4–8 45 |
+  | ball changed (tape after the spike) | 0 (block touches can't be in this set: a miss after a block is kind Block) |
+  | **team owner from the spike's replan** | **no owner 528 (99 %)**, owner 3 |
+  | audit slack | < 20 ms 404 (76 %), 20–50 ms 38, 50–100 ms 41, 100–200 ms 48 |
+- **Cause: not "a commitment that never re-reads".** At the spike, the replan does re-read the real path (no delay with the limits off) and drops
+  the commit. But **no bot gets the ball**. The planner's only dive (`diveTask`: 70 % of the lunge at the descent through 1.6) has to start
+  before `now` on a fast spike, and no receive makes it. So the audit (a simpler reach model) blames the bot that held a wrong commit. Most cases
+  are the sharp cross from the pin (v0 ≈ (74, −54, ±106)) that lands near the middle of the court, with pre-dives / commits at the read's other cells.
+  This is the same hole R-108 closed for block rebounds.
+- **Fix:** `BotBrain.coverWindow(kind)`: an attack ball (Spike / Feint) also tries R-108's `windowDive` (the shortest lunge that meets the ball
+  anywhere in its low window) when a bot has no receive and no diveTask dive. It's behind the TUNE switch **`Bot.AttackCoverWindow` 1** (Config +
+  TuneList Bots 0..1); 0 = the old hash. Block keeps its own `Bot.BlockCoverWindow`. No added delay or noise (perfect bots). BotService uses the
+  same `assign`, so it applies live too.
+- **Rows** (`tests/SpikeCover.spec`, 4):
+  - Six log cases (seeds 8500–8502, audit slack 0.010–0.112 s, commit and pre-dive; the defence where it stood at the spike frame, via
+    `match_replay --stop`): each is played by a **dive of a defender that had committed elsewhere** (the real shot differed from the read, and it re-commits).
+  - Switch 0 → every case goes unowned (not_assigned in a drill), as in the logs.
+  - `windowDive` stubbed → unowned.
+  - `coverWindow` per kind × both switches.
+  - **Mutations:** the stub row above, plus the real code put back to `w.kind == "Block"` in `assign` → row 1 fails. Restored.
+  - I dropped a 7th case (the deep spike 8502 f15656) because its landing sits on the drill's out-of-play parking spot. The `pinCrossCell` drills
+    don't exercise this case at all (identical on / off), so they aren't a row.
+- **Existing rows pinned to the old switch** (each builds a "nobody can own this spike" scene; the usual one-override-per-change pattern):
+  - StickyIntercept's wrapper (next to its ReceiveIntercept 0).
+  - TapeRead's "unplayed tape ball is audited" row.
+  - MatchLog.spec's R-070 regression row.
+- **Phase standard** (`sim_sweep --matches 60 --seed0 8500 --length set --phases 4 --against` the 743bc63 baseline, local, 10 workers):
+  - New default hashes: **325026de** / f047a336 / 654b1e99 / 1d4da65f.
+  - 0 invariant failures, 0 rejected touches.
+
+  | metric (phase mean) | before (35da05bb) | **after** | diff, 95 % CI by seed |
+  |---|---|---|---|
+  | side-out % | 72.5 | **58.5** | −14.0 [−15.2, −12.8] * |
+  | first-ball side-out % | 67.7 | 47.7 | −20.0 [−21.4, −18.6] * |
+  | dig (of attacks) % | 25.8 | **39.5** | +13.7 [+12.8, +14.6] * |
+  | kill (of attacks) % | 67.7 | 54.5 | −13.2 [−14.2, −12.2] * |
+  | pass quality | 0.837 | 0.838 | +0.001 (CI includes 0) |
+
+  - Phase 0 reachable misses: **668 → 159** (16.1 → 3.2 % of attacks). committed_elsewhere **531 → 58**, not_assigned 111 → 68, wrong_press 26 → 33.
+  - The 58 left: 60 % are a pre-dive the spike's replan replaced, committed 0.15–0.3 s before contact (the next thing to look at, if wanted).
+- **Design note for the Architect (balance):** this is the biggest balance move in a while. Side-out drops 14 pts because the defence now digs balls
+  it could always reach. It follows the PERFECT BOTS rule (we fixed the defence; we didn't weaken it). If the human wants rallies to stay
+  attacker-favoured, that's a hitter-side question (aim / speed), not this switch.
+- **Checks:** `[check_all] PASS: all 5 checks (269 s); fingerprint 0f25b43c60de`, test_all 1632 = the plain count. After the rebase (A's R-128 +
+  the Architect's R-125 code came in): `[check_all] PASS: all 5 checks (274 s); fingerprint 65ae5a43aafa`, **test_all PASS 1658 = the plain
+  count**, stylua / selene 0/0/0 / analyze / rojo ok.
+- **Studio:** owed (lane A), light; fold it into the next Bots6 session. Watch the sharp cross from the pin: a defender who pre-dived or committed to
+  the other cell should now dive for it, with 0 new rejections.
+- **Clone note:** this OneDrive clone still can't check out (every folder is an OneDrive cloud placeholder, reparse tag 0x9000201a). I worked in git
+  worktrees outside OneDrive (`C:\Users\Ahmet\Documents\project-net-b-wt` / `-wt2`, same repo, detached HEAD, pushed with `git push origin HEAD:main`).
+  No history was rewritten.
+- Claim released. **Next for B:** A-085 step 2 (per the 10:12 AM lane B order), unless the Architect reorders after this balance change.
