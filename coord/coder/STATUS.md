@@ -12907,3 +12907,22 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   (275 s, fingerprint c3f6f6c8c815, **1660 passed = the plain count**). R-110 changes the bots, so slice 2b re-runs both arms on top of it.
 - **Owed:** nothing in Studio (default off). Q-062 is still open (the BotDriver team-tick hook).
 - **Next for C:** slice 2b = blocks as board claims in `assignBlock` (join or stay back by the shadow's marginal coverage), then slice 3.
+### R-129 — FIXED @ a3780dd (8c299d5 before the rebase onto ffa1aff; the Stillpoint hitter's reset is due at untilT, not when the freeze attribute arrives) (Coder A)
+- **Why A:** lane A's only item is the Studio-owed T-117 part 2 session and Studio MCP is not connected. R-129 is the next unclaimed lane C
+  minor (C is on T-097 part 2, then R-127).
+- **Change:** pure `TechniqueMath.hitterResetDue(h, frozen, realNow)` with `h = { wasHitter, untilT, sawFrozen }` (`hitterIdle()`):
+  due = `wasHitter and (realNow >= untilT or (sawFrozen and not frozen))`. `sawFrozen` keeps a Net.Freeze that lands before the freeze
+  attribute (mirror not frozen yet, before untilT) from resetting at the freeze's start. `ActionController` keeps `untilT` from `Net.Freeze`
+  and runs one `resetHitterIfDue()` (notes `sawFrozen`, then `InputLogic.reset` + armed buffers + `disarmed` cleared) at the top of
+  `stepBuffers`, `OnTakeoff` and the `InputController.Changed` handler (before `onEvent`). The `GameClock.Changed(false)` reset stays for the
+  pick (early unfreeze); `Changed(true)` sets `sawFrozen`.
+- **Rows (`tests/HitterReset.spec.luau`, 7 tests; event loop in real server time with the real InputLogic + helper; mirror frozen = `t < untilT`,
+  release deferred while frozen, unfreeze attribute at untilT + 0.1 s delivering the deferred release before ActionController's reset):**
+  hitter spike charge, release at untilT −3…+3 frames × 30 / 60 / 144 → **0 SpikeRelease**; non-hitter control → 1 at every offset; Net.Freeze
+  2.5 frames before the attribute → charge kept every freeze frame, gone from untilT on; pick at F0 + 0.5, release ±3 frames → 0; helper table
+  (9 rows); source rows (one decision site, three call sites as first lines, untilT kept, no bare `wasHitter`). **Mutation** in the harness
+  (reset only on Changed) → every release inside [untilT, attribute) spikes at every fps (row asserts it); **real-code mutation**
+  (`hitterResetDue` → false) → 4 of 7 red; restored → green.
+- **Checks:** `lune run tools/check_all` → `PASS: all 5 checks (244 s)`; test_all `PASS 1661 passed = the plain count`; rojo ok. (analyze
+  prints the two existing GetRankInGroupAsync deprecation notes, not from this change.)
+- **Studio:** none needed for the pure rows; no Studio MCP this iteration (the T-117 part 2 session stays owed).
