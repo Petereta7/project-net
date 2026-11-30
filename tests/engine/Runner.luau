@@ -7,8 +7,11 @@
 
 local Runner = {}
 
+-- name -> module (the same names as tests/EngineCloud.SCENARIOS; tests/EngineCloud.spec checks both lists agree)
 local SCENARIOS: { [string]: string } = {
 	probe = "Probe",
+	parity = "Parity", -- T-114 part 2 (a)
+	leanblock = "LeanBlock", -- T-114 part 2 (b)
 }
 
 function Runner.run(name: string, args: { [string]: any }?): { [string]: any }

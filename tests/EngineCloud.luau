@@ -36,6 +36,7 @@ export type Scenario = {
 	name: string,
 	timeoutS: number, -- the task's own deadline (≤ MAX_TASK_S)
 	about: string,
+	post: string?, -- T-114 part 2: a Lune check run on the verdict after the task (tools/engine_post), nil = none
 }
 
 -- The scenario registry: the names tests/engine/Runner knows, in run order. A scenario that isn't here can't be
@@ -45,6 +46,17 @@ EngineCloud.SCENARIOS = {
 		name = "probe",
 		timeoutS = 120,
 		about = "spec 0: IsServer, Heartbeat + game time over 10 s, physics, Players, the game's services start",
+	},
+	{
+		name = "parity",
+		timeoutS = 290,
+		about = "(a) Bots6 bots-only, 230 s live, the server's MatchLog vs MatchSim on the same seed (tools/engine_post)",
+		post = "parity",
+	},
+	{
+		name = "leanblock",
+		timeoutS = 240,
+		about = "(b) R-087 server-resolved leaned bot block at injected lag 0 / 0.1 / 0.2, controls (tests/engine/LeanPlan)",
 	},
 } :: { Scenario }
 

@@ -19,14 +19,17 @@
 -- The callback never yields. Workflow: the human pastes that block into coord/HUMAN.md with "apply tuning"; the
 -- Architect turns it into a tuning task. The Coder never copies overrides into Config on its own.
 --
--- Debug bridge (Studio only, see BallService for why): ServerStorage.NetDebug.TuneDebug is a BindableFunction
--- (path: string) -> number: the server's live Tune.get(path) (MCP execute_luau runs in another VM with its own Tune).
+-- Debug bridge (Studio, and engine-test tasks: DebugGate; see BallService for why): ServerStorage.NetDebug.TuneDebug is
+-- a BindableFunction (path: string, value?: number, reset?: true) -> number: the server's live Tune.get(path) (MCP
+-- execute_luau runs in another VM with its own Tune). T-114 part 2: with `value` it first sets the override (Tune.set,
+-- clamped to the TuneList range; the engine scenarios inject Bot.VirtualLatency this way); with reset = true it clears it.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local ServerStorage = game:GetService("ServerStorage")
 
+local DebugGate = require(script.Parent.Parent.DebugGate)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Net = require(ReplicatedStorage.Shared.Net)
 local PlaceOwner = require(ReplicatedStorage.Shared.PlaceOwner)
@@ -135,14 +138,20 @@ function TuneService:Start()
 		end
 	end)
 
-	if RunService:IsStudio() then
+	if DebugGate.on() then -- Studio, or an engine-test task (T-114 part 2)
 		local folder = ServerStorage:FindFirstChild("NetDebug") or Instance.new("Folder")
 		folder.Name = "NetDebug"
 		folder.Parent = ServerStorage
 		local debug = Instance.new("BindableFunction")
 		debug.Name = "TuneDebug"
-		debug.OnInvoke = function(path: unknown): number
-			assert(Tune.isListed(path), "TuneDebug(path: TuneList path)")
+		debug.OnInvoke = function(path: unknown, value: unknown, reset: unknown): number
+			assert(Tune.isListed(path), "TuneDebug(path: TuneList path, value?: number | reset = true)")
+			if reset == true then
+				Tune.reset(path :: string)
+			elseif value ~= nil then
+				local ok = Tune.set(path, value) -- clamped to the TuneList range, as a creator's TuneRequest
+				assert(ok, `TuneDebug: {tostring(path)} = {tostring(value)} refused`)
+			end
 			return Tune.get(path :: string)
 		end
 		debug.Parent = folder

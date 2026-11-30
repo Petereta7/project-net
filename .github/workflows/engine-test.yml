@@ -57,7 +57,7 @@ jobs:
   scenario:
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25 # T-114 part 2: a 290 s task + the parity post-check (3 x 60 sim rallies)
     strategy:
       fail-fast: false
       max-parallel: 10
@@ -78,6 +78,12 @@ jobs:
           VERSION: ${{ needs.build.outputs.version }}
           SCENARIO: ${{ matrix.scenario }}
         run: lune run tools/engine_cloud run "$VERSION" "$SCENARIO" "$SEED" out
+      - name: Post-check ${{ matrix.scenario }} (Lune, no key)
+        # T-114 part 2: scenarios with a Lune-side check (EngineCloud.SCENARIOS post, e.g. parity vs MatchSim) rewrite
+        # their verdict here; the others pass through unchanged.
+        env:
+          SCENARIO: ${{ matrix.scenario }}
+        run: lune run tools/engine_post "$SCENARIO" "$SEED" out
       - name: Upload the verdict + log
         if: always()
         uses: actions/upload-artifact@v4

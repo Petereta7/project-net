@@ -65,11 +65,12 @@
 -- Debug bridge (Studio only): ServerStorage.NetDebug.BotDebug (BindableFunction (op, a?, b?, c?) -> any):
 --   "mode", name [, userId [, spectate]]  set the opponents (as key 4 for that player; default the first player);
 --                                spectate = true (T-083 Pass): N bots on team A too, the player plays no slot
---   "list"                       { { id, name, pos, airborne, task, defence, goal, team } }
---   "place", id, Vector3         put a bot there (X / Z; standing), clears its task
+--   "list"                       { { id, name, pos, airborne, task, defence, goal, team, facing, lean } }
+--   "place", id, Vector3, facing? put a bot there (X / Z; standing), clears its task; facing (T-114 part 2) optional
 --   "velocity", id, Vector3, s   walk with that flat velocity for s seconds (no task)
 --   "jump", id, t, { charge, block, running }   take off at game time t (block = hold the block in the air)
 --   "passive", id, bool          a passive bot ignores the brain (stands / follows debug commands only)
+--   "glide", id, side            T-114 part 2: an airborne blocker glides + leans to side -1 / 0 / 1 (BotDriver.steerAir)
 --   "rally", "A" | "B"           start a rally now with that team serving
 --   "stats"                      counters (touches by kind, rejections by reason, rallies, score)
 --   "difficulty", x | nil        T-083: the opponents' level (nil = Tune Bot.PracticeDifficulty); teammates stay at 1
@@ -119,6 +120,7 @@ local Trajectory = require(ReplicatedStorage.Shared.Trajectory)
 local Tune = require(ReplicatedStorage.Shared.Tune)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Actors = require(script.Parent.Parent.Actor)
+local DebugGate = require(script.Parent.Parent.DebugGate)
 local BallService = require(script.Parent.BallService)
 local DummyService = require(script.Parent.DummyService)
 local PlayerStateService = require(script.Parent.PlayerStateService)
@@ -2308,6 +2310,8 @@ local function debugBridge()
 					defence = if x.task then x.task.defence else nil, -- T-090 Studio look: read role
 					goal = if x.task then x.task.goal else nil,
 					team = x.team,
+					facing = x.facing, -- T-114 part 2 (engine scenario b): reported with the lean
+					lean = x.bot.blockLean,
 				})
 			end
 			return out
@@ -2387,6 +2391,9 @@ local function debugBridge()
 		local body = byId(a)
 		assert(body, `BotDebug {op}: no bot {a}`)
 		if op == "place" then
+			if typeof(c) == "Vector3" then -- T-114 part 2: an optional facing (flattened), e.g. square to the net
+				body.facing = TouchMath.flatUnit(c) or body.facing
+			end
 			body.pos = Vector3.new((b :: Vector3).X, STAND, (b :: Vector3).Z)
 			body.task, body.air, body.dive, body.press, body.chargeFrom = nil, nil, nil, nil, nil
 			body.root.CFrame = rootCF(body.pos, body.facing)
@@ -2416,6 +2423,18 @@ local function debugBridge()
 			assert(b == nil or typeof(b) == "Vector3", "BotDebug aimat: id, Vector3 | nil")
 			body.debugAimAt = b
 			return true
+		elseif op == "glide" then
+			-- T-114 part 2 (engine scenario b): an airborne block arc glides + leans to side b (-1 / 0 / 1) from now, by the
+			-- brain's own BotDriver.steerAir (the lean at once, the move one Bot.AirInputDelay later). Returns false when
+			-- the body isn't on a block arc or already holds that side.
+			assert(b == -1 or b == 0 or b == 1, "BotDebug glide: id, side -1 | 0 | 1")
+			local air = body.air
+			if not air or not air.block then
+				return false
+			end
+			local changed = BotDriver.steerAir(air, now(), b, body.facing)
+			syncLean(body, now())
+			return changed
 		elseif op == "passive" then
 			body.passive = b == true
 			if body.passive then
@@ -2455,9 +2474,9 @@ function BotService:Start()
 		-- depend on Heartbeat connection order).
 		ReplayService:Sample()
 	end)
-	-- T-114: also in an engine-test task on the private test place (the task script sets NetEngineTest before it
-	-- starts the services; a client can't set a server Workspace attribute, and the real game never sets it).
-	if RunService:IsStudio() or Workspace:GetAttribute("NetEngineTest") == true then
+	-- T-114: also in an engine-test task on the private test place (DebugGate: the task script sets NetEngineTest
+	-- before it starts the services; a client can't set a server Workspace attribute, and the real game never sets it).
+	if DebugGate.on() then
 		debugBridge()
 	end
 end

@@ -12,10 +12,10 @@
 -- itself doesn't use Roblox physics.
 
 local Players = game:GetService("Players")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local ServerScriptService = game:GetService("ServerScriptService")
 local ServerStorage = game:GetService("ServerStorage")
+
+local Boot = require(script.Parent:WaitForChild("Boot"))
 
 local function say(k: string, v: any)
 	print(`[ENGINE] probe {k} = {tostring(v)}`)
@@ -30,31 +30,9 @@ local function step(data: { [string]: any }, name: string, fn: () -> any)
 end
 
 local function bootstrap(): { [string]: any }
-	local server = ServerScriptService:WaitForChild("Server", 5)
-	assert(server, "ServerScriptService.Server is missing")
-	local Net = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Net")) :: any
-	Net.createRemotes()
-	local folder = server:WaitForChild("Services")
-	local children = folder:GetChildren()
-	table.sort(children, function(a: Instance, b: Instance): boolean
-		return a.Name < b.Name
-	end)
-	local mods: { any } = {}
-	local names: { string } = {}
-	for _, c in children do
-		if c:IsA("ModuleScript") then
-			table.insert(mods, require(c) :: any)
-			table.insert(names, c.Name)
-		end
-	end
-	for _, m in mods do
-		m:Init()
-	end
-	for _, m in mods do
-		m:Start()
-	end
-	say("services", #mods)
-	return { count = #mods, names = names }
+	local info = Boot.services()
+	say("services", info.count)
+	return { count = info.count, names = info.names, booted = info.booted }
 end
 
 return function(_args: { [string]: any }): { [string]: any }

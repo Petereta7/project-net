@@ -12,12 +12,12 @@
 --   point    {team, reason, serving, score, sets}         BotService.onLanded
 --   rotation {team, server}                               BotService.onLanded (side-out)
 -- Every event gets `frame` (server Heartbeat count since the header) and `t` (GameClock game time).
--- No DataStore, no network traffic; Studio only and only with Config.Debug.RecordMatches.
+-- No DataStore, no network traffic; Studio (or an engine-test task, DebugGate) and only with Config.Debug.RecordMatches.
 -- T-099 part 2: taps (RecorderService:Tap) get every header and event in every place, recording or not (HeatMapService
 -- builds the team heat maps from them). Wants() = someone takes events: the emitters' "only while recording" guards
 -- for events a tap needs (BotService's accepted touch) ask it instead of IsRecording.
 --
--- Debug bridge (Studio only): ServerStorage.NetDebug.RecorderDump (BindableFunction (op?) -> any):
+-- Debug bridge (Studio, and engine-test tasks: DebugGate): ServerStorage.NetDebug.RecorderDump (BindableFunction (op?) -> any):
 --   ()  / "dump"   -> the whole log as text (MatchLog.join: one JSON line per event, header first)
 --   "count"        -> number of lines held
 --   "clear"        -> drops every line (the next Bots-mode start writes a new header)
@@ -27,6 +27,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local ServerStorage = game:GetService("ServerStorage")
 
+local DebugGate = require(script.Parent.Parent.DebugGate)
 local Config = require(ReplicatedStorage.Shared.Config)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local MatchLog = require(ReplicatedStorage.Shared.MatchLog)
@@ -43,7 +44,7 @@ local teamResolver: ((userId: number?) -> string?)? = nil
 local taps: { (fields: { [string]: any }) -> () } = {}
 
 local function enabled(): boolean
-	return Config.Debug.RecordMatches == true and RunService:IsStudio()
+	return Config.Debug.RecordMatches == true and DebugGate.on() -- T-114 part 2: engine-test tasks record too
 end
 
 function RecorderService:IsRecording(): boolean
@@ -139,7 +140,7 @@ function RecorderService:Start()
 			frame += 1
 		end
 	end)
-	if RunService:IsStudio() then
+	if DebugGate.on() then -- Studio, or an engine-test task (T-114 part 2)
 		local debugFolder = ServerStorage:FindFirstChild("NetDebug") or Instance.new("Folder")
 		debugFolder.Name = "NetDebug"
 		debugFolder.Parent = ServerStorage

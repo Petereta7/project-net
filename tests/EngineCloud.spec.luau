@@ -153,6 +153,41 @@ return function(test)
 		for name in names do
 			expect.truthy(string.find(runner, `{name} = "`, 1, true), `Runner knows {name}`)
 		end
+		-- T-114 part 2: the Runner's modules exist in tests/engine, and both lists hold the same names
+		local runnerNames = 0
+		for name, mod in string.gmatch(runner, '\n%s+([%w_]+) = "([%w_]+)"') do
+			runnerNames += 1
+			expect.truthy(names[name], `Runner's {name} is in EngineCloud.SCENARIOS`)
+			expect.truthy(fs.isFile(`tests/engine/{mod}.luau`), `tests/engine/{mod}.luau`)
+		end
+		expect.equal(runnerNames, #EngineCloud.SCENARIOS)
+		-- a post-check is one tools/engine_post knows; the workflow runs it after every task
+		local post = fs.readFile("tools/engine_post.luau")
+		for _, sc in EngineCloud.SCENARIOS do
+			if sc.post then
+				expect.truthy(
+					string.find(post, `s.post ~= "{sc.post}"`, 1, true),
+					`engine_post knows {sc.post}`
+				)
+			end
+		end
+		expect.truthy(
+			string.find(
+				fs.readFile(".github/workflows/engine-test.yml"),
+				'lune run tools/engine_post "$SCENARIO" "$SEED" out',
+				1,
+				true
+			),
+			"the workflow runs the post-check"
+		)
+		expect.equal(
+			EngineCloud.scenario("parity") and (EngineCloud.scenario("parity") :: any).post,
+			"parity"
+		)
+		expect.equal(
+			EngineCloud.scenario("leanblock") and (EngineCloud.scenario("leanblock") :: any).post,
+			nil
+		)
 		local l = EngineCloud.parseScenarios(" probe ")
 		expect.equal(l and #l, 1)
 		expect.equal(select(2, EngineCloud.parseScenarios("probe,nope")), "unknown scenario 'nope'")
@@ -212,7 +247,12 @@ return function(test)
 			expect.truthy(string.find(d, "x-api-key", 1, true), "header name shown")
 		end
 		-- the tools: no print / output line interpolates the key; the key is read in one place
-		for _, f in { "tools/engine_cloud.luau", "tools/engine_test.luau" } do
+		-- (T-114 part 2: engine_post never reads the key at all; its workflow step has no key in env)
+		expect.truthy(
+			string.find(fs.readFile("tools/engine_post.luau"), "ROBLOX_API_KEY", 1, true) == nil,
+			"engine_post: no key"
+		)
+		for _, f in { "tools/engine_cloud.luau", "tools/engine_test.luau", "tools/engine_post.luau" } do
 			for line in string.gmatch(fs.readFile(f), "[^\n]+") do
 				if string.find(line, "print(", 1, true) or string.find(line, "output(", 1, true) then
 					local l = string.lower(line)

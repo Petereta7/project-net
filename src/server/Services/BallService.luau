@@ -21,7 +21,7 @@
 -- the floor until something calls BallService:Clear() or sets a new trajectory.
 -- Payload nil on Net.BallTrajectory = no ball (clients hide it).
 --
--- Debug bridge (Studio only): Studio MCP `execute_luau` runs in its own Luau VM, where `require` returns a fresh,
+-- Debug bridge (Studio, and engine-test tasks: DebugGate): Studio MCP `execute_luau` runs in its own Luau VM, where `require` returns a fresh,
 -- un-Init'ed copy of this module. So in Studio, Start() also creates ServerStorage.NetDebug.BallDebugLaunch
 -- (BindableFunction: (p0, v0, curves?, kind?) -> ()) that forwards to the live BallService:DebugLaunch. Instances are
 -- shared across VMs. Usage: game.ServerStorage.NetDebug.BallDebugLaunch:Invoke(Vector3.new(...), Vector3.new(...))
@@ -31,6 +31,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local ServerStorage = game:GetService("ServerStorage")
 
+local DebugGate = require(script.Parent.Parent.DebugGate)
 local BallSim = require(ReplicatedStorage.Shared.BallSim)
 local Config = require(ReplicatedStorage.Shared.Config)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
@@ -438,7 +439,7 @@ function BallService:Start()
 	end)
 	RunService.Heartbeat:Connect(step)
 
-	if RunService:IsStudio() then
+	if DebugGate.on() then -- Studio, or an engine-test task (T-114 part 2)
 		local folder = ServerStorage:FindFirstChild("NetDebug") or Instance.new("Folder")
 		folder.Name = "NetDebug"
 		folder.Parent = ServerStorage
