@@ -5,7 +5,13 @@
 --
 --   lune run tools/lane_host check <lane> <computer>         MOVE <other> | STAY   (reads origin/main:coord/hosts/<lane>;
 --                                                             run `git fetch` first)
---   lune run tools/lane_host local <lane> <computer>         SAME | ANY | OTHER <name>   (the local coord/hosts/<lane>)
+--   lune run tools/lane_host origin-host <lane> <computer>   SAME | ANY | OTHER <name>   (origin/main:coord/hosts/<lane>,
+--                                                             never the working tree: R-118; run `git fetch` first)
+--   lune run tools/lane_host preflight                       OK | PUSH_WIP_FIRST <branch> <ahead> | STOP <reason>   (R-118:
+--                                                             may a one-line commit go to main? run `git fetch` first)
+--   lune run tools/lane_host verify-line <path>              VERIFIED | NOT <reason>   (R-118: after push + fetch, nothing
+--                                                             unpushed and origin/main:<path> holds $NET_LANE_LINE)
+--   lune run tools/lane_host secret-paths                    one staged path per line that looks like a secret (R-119)
 --   lune run tools/lane_host branch <lane> <computer> <stamp>  a free wip/<lane>-<computer>[...] name
 --   lune run tools/lane_host move-line <lane> <other> <branch|-> <time>   the CLAIMS.md line for the leaving loop
 --   lune run tools/lane_host moved-count <lane> <computer>   how many "Coder <lane> moved to <computer>" lines
@@ -51,9 +57,9 @@ if cmd == "check" then
 	local text = git({ "show", `origin/main:coord/hosts/{string.upper(args[2])}` }) -- nil when the file is missing
 	local d = LaneHost.decide(text, args[3])
 	print(if d.move then `MOVE {d.other}` else "STAY")
-elseif cmd == "local" then
+elseif cmd == "origin-host" then
 	need(3)
-	local host = LaneHost.parseHost(readFile(`coord/hosts/{string.upper(args[2])}`))
+	local host = LaneHost.parseHost(git({ "show", `origin/main:coord/hosts/{string.upper(args[2])}` }))
 	local me = LaneHost.normalizeComputer(args[3])
 	if host == nil then
 		print("ANY")
@@ -61,6 +67,58 @@ elseif cmd == "local" then
 		print("SAME")
 	else
 		print(`OTHER {host}`)
+	end
+elseif cmd == "preflight" then
+	local branch = git({ "rev-parse", "--abbrev-ref", "HEAD" })
+	branch = if branch then (string.gsub(branch, "%s+$", "")) else nil
+	local gitDir = git({ "rev-parse", "--git-dir" })
+	if gitDir then
+		local d = (string.gsub(gitDir, "%s+$", ""))
+		for _, mid in { "rebase-merge", "rebase-apply", "MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD" } do
+			local p = `{d}/{mid}`
+			if fs.isDir(p) or fs.isFile(p) then
+				branch = "" -- half done: stop
+			end
+		end
+	end
+	local aheadText = git({ "rev-list", "--count", "origin/main..HEAD" })
+	local ahead = if aheadText then tonumber((string.gsub(aheadText, "%s+$", ""))) else nil
+	local status = git({ "status", "--porcelain" })
+	local p = LaneHost.preflight(branch, ahead, status ~= nil and string.match(status, "%S") ~= nil)
+	if p == "ok" then
+		print("OK")
+	elseif p == "push_wip_first" then
+		print(`PUSH_WIP_FIRST {branch} {ahead}`)
+	else
+		local why = if branch == nil or ahead == nil
+			then "git failed (no branch / origin/main)"
+			elseif branch == "" then "a rebase / merge is half done"
+			elseif branch == "HEAD" then "detached HEAD"
+			elseif
+				ahead > 0 or string.sub(branch, 1, 4) == "wip/"
+			then `{branch} has uncommitted changes and unpushed work`
+			else `on branch {branch}, not main`
+		print(`STOP {why}`)
+	end
+elseif cmd == "verify-line" then
+	need(2)
+	local line = process.env.NET_LANE_LINE or ""
+	local aheadText = git({ "rev-list", "--count", "origin/main..HEAD" })
+	local ahead = if aheadText then tonumber((string.gsub(aheadText, "%s+$", ""))) else nil
+	local onOrigin = LaneHost.hasLine(git({ "show", `origin/main:{args[2]}` }), line)
+	if LaneHost.pushVerified(ahead, onOrigin) then
+		print("VERIFIED")
+	else
+		print(`NOT ahead={ahead or "?"} line-on-origin={onOrigin}`)
+	end
+elseif cmd == "secret-paths" then
+	local out = git({ "-c", "core.quotepath=off", "diff", "--cached", "--name-only", "-z" }) or ""
+	local paths = {}
+	for path in string.gmatch(out, "[^%z]+") do
+		table.insert(paths, path)
+	end
+	for _, hit in LaneHost.secretPaths(paths) do
+		print(hit)
 	end
 elseif cmd == "branch" then
 	need(4)

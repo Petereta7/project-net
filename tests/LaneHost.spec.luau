@@ -170,4 +170,102 @@ return function(test)
 			"other lane's branches"
 		)
 	end)
+
+	test(
+		"R-118 preflight: write to main only from a clean-history main; a stranded wip branch is pushed first",
+		function()
+			local rows: { { any } } = {
+				{ "main", 0, false, "ok", "main, nothing unpushed, clean" },
+				{
+					"main",
+					0,
+					true,
+					"ok",
+					"main + a resumed WIP in the working tree (the one-line commit names its own path)",
+				},
+				{ "main", 2, false, "push_wip_first", "main with unpushed commits" },
+				{ "main", 1, true, "stop", "unpushed commits + uncommitted files" },
+				{ "wip/C-AHMETPC", 1, false, "push_wip_first", "the failed hand-over's branch" },
+				{
+					"wip/C-AHMETPC-20261130-0810",
+					0,
+					false,
+					"push_wip_first",
+					"a wip branch even when not ahead",
+				},
+				{ "wip/C-AHMETPC", 1, true, "stop", "wip branch with uncommitted files" },
+				{ "HEAD", 0, false, "stop", "detached" },
+				{ "", 0, false, "stop", "mid-rebase" },
+				{ "feature/x", 0, false, "stop", "some other branch" },
+				{ nil, 0, false, "stop", "git failed (no branch)" },
+				{ "main", nil, false, "stop", "git failed (no ahead count)" },
+			}
+			for _, r in rows do
+				expect.equal(LaneHost.preflight(r[1], r[2], r[3]), r[4], r[5])
+			end
+		end
+	)
+
+	test("R-118 pushVerified: 0 unpushed AND the line on origin/main, nothing else", function()
+		expect.equal(LaneHost.pushVerified(0, true), true, "landed")
+		expect.equal(
+			LaneHost.pushVerified(0, false),
+			false,
+			"'Everything up-to-date' from a half-done rebase"
+		)
+		expect.equal(LaneHost.pushVerified(1, true), false, "still ahead")
+		expect.equal(LaneHost.pushVerified(1, false), false, "rejected")
+		expect.equal(LaneHost.pushVerified(nil, true), false, "git failed")
+		local claims = "x claimed by C @ t\r\nCoder C moved to PC (no open claim; no WIP) @ t2\r\n"
+		expect.equal(
+			LaneHost.hasLine(claims, "Coder C moved to PC (no open claim; no WIP) @ t2"),
+			true,
+			"CRLF"
+		)
+		expect.equal(LaneHost.hasLine(claims, "Coder C moved to PC"), false, "a prefix is not the line")
+		expect.equal(
+			LaneHost.hasLine("AHMETPC @ t\n", "AHMETPC @ t\n"),
+			true,
+			"host file, line with its newline"
+		)
+		expect.equal(LaneHost.hasLine(nil, "x"), false, "file missing on origin")
+		expect.equal(LaneHost.hasLine("x\n", ""), false, "empty line never matches")
+	end)
+
+	test("R-119 secretPaths: the .gitignore secret patterns, case-insensitive, any directory", function()
+		local hits = {
+			".env",
+			"config/.ENV.local",
+			"tools/roblox.ROBLOSECURITY.txt",
+			"keys/server.pem",
+			"secrets/roblox.txt",
+		}
+		local misses = {
+			"src/shared/KeyRules.luau",
+			".envrc",
+			"docs/environment.md",
+			"tests/Keyboard.spec.luau",
+			"coord/coder/CLAIMS.md",
+		}
+		local all = {}
+		for i = 1, 5 do
+			table.insert(all, misses[i])
+			table.insert(all, hits[i])
+		end
+		local got = LaneHost.secretPaths(all)
+		expect.equal(#got, 5, table.concat(got, ", "))
+		for i, h in hits do
+			expect.equal(got[i], h, "hit " .. h)
+		end
+		for _, m in misses do
+			expect.equal(LaneHost.isSecretPath(m), false, "miss " .. m)
+		end
+		expect.equal(LaneHost.isSecretPath("C:\\x\\ROBLOX_API_KEY.txt"), true, "*api*key*, backslashes")
+		expect.equal(LaneHost.isSecretPath("tools/deploy.key"), true, "*.key")
+		expect.equal(
+			LaneHost.isSecretPath("secrets"),
+			false,
+			"a file named secrets is not the secrets/ directory"
+		)
+	end)
 end

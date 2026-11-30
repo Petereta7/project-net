@@ -16,6 +16,10 @@ git pull --rebase --autostash
 #     apply its WIP branch if this clone is clean.
 . (Join-Path $PSScriptRoot "lane-host.ps1")
 $prevHost = Set-LaneHost "A"
+if ($script:LaneStop) {   # R-118: never start the loop when the lane move did not safely reach origin/main
+    Write-Host "Launcher stopped (see the red line above). Nothing was started." -ForegroundColor Red
+    exit 1
+}
 Wait-LaneHandover "A" $prevHost
 Import-LaneWip "A"
 

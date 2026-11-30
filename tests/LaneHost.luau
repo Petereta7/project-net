@@ -184,4 +184,101 @@ function LaneHost.pickApply(
 	return { apply = candidate, reason = `apply {stripRemote(candidate.name)}` }
 end
 
+-- R-118: may the launcher / the leaving loop write a one-line commit to main? `branch` is
+-- `git rev-parse --abbrev-ref HEAD` ("HEAD" = detached; the IO side passes "" while a rebase / merge / cherry-pick
+-- is half done), `ahead` = `git rev-list --count origin/main..HEAD` after a fetch, `dirty` = uncommitted changes.
+--   ok             main, nothing unpushed. Uncommitted files are fine (a resumed WIP in the launcher's clone): the
+--                  one-line commit names only its own path and a failed try is undone with `reset --keep`.
+--   push_wip_first a clean wip/* branch (a hand-over whose push failed), or main with unpushed commits: push that
+--                  work to a wip branch first, then go back to main = origin/main.
+--   stop           anything else (detached, mid-rebase, another branch, unpushed commits + uncommitted files):
+--                  write nothing to main; the human looks.
+export type Preflight = "ok" | "push_wip_first" | "stop"
+
+function LaneHost.preflight(branch: string?, ahead: number?, dirty: boolean): Preflight
+	if
+		type(branch) ~= "string"
+		or branch == ""
+		or branch == "HEAD"
+		or type(ahead) ~= "number"
+		or ahead < 0
+	then
+		return "stop"
+	end
+	if branch == "main" then
+		if ahead == 0 then
+			return "ok"
+		end
+		return if dirty then "stop" else "push_wip_first"
+	end
+	if string.sub(branch, 1, 4) == "wip/" then
+		return if dirty then "stop" else "push_wip_first"
+	end
+	return "stop"
+end
+
+-- R-118: a generated one-line push counts only when, after a fresh fetch, nothing is left unpushed and origin/main's
+-- file holds the line (`git push` answers "Everything up-to-date" with exit 0 from a half-done rebase).
+function LaneHost.pushVerified(aheadAfter: number?, lineOnOrigin: boolean): boolean
+	return aheadAfter == 0 and lineOnOrigin == true
+end
+
+-- Does origin's text hold `line` as a whole line (CRLF or LF)?
+function LaneHost.hasLine(text: string?, line: string): boolean
+	if type(text) ~= "string" then
+		return false
+	end
+	local want = trim(line)
+	if want == "" then
+		return false
+	end
+	for l in string.gmatch(text, "[^\r\n]+") do
+		if trim(l) == want then
+			return true
+		end
+	end
+	return false
+end
+
+-- R-119: paths that look like secrets (the .gitignore patterns, case-insensitive, matched like git does for a
+-- pattern without a slash: against any one path component; `secrets/` = any directory of that name).
+local SECRET_NAME_PATTERNS = {
+	"^%.env$", -- .env
+	"^%.env%..+$", -- .env.*
+	"roblosecurity", -- *.ROBLOSECURITY*
+	"%.pem$", -- *.pem
+	"%.key$", -- *.key
+	"api.*key", -- *api*key*
+}
+
+function LaneHost.isSecretPath(path: string): boolean
+	local p = string.lower((string.gsub(trim(path), "\\", "/")))
+	local parts = {}
+	for part in string.gmatch(p, "[^/]+") do
+		table.insert(parts, part)
+	end
+	for i, part in parts do
+		if part == "secrets" and i < #parts then
+			return true
+		end
+		for _, pat in SECRET_NAME_PATTERNS do
+			if string.find(part, pat) then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+-- The staged paths Move-LaneAway must not push (it unstages each and prints "not moved (looks like a secret)").
+function LaneHost.secretPaths(paths: { string }): { string }
+	local hits = {}
+	for _, path in paths do
+		if trim(path) ~= "" and LaneHost.isSecretPath(path) then
+			table.insert(hits, trim(path))
+		end
+	end
+	return hits
+end
+
 return LaneHost

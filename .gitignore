@@ -14,3 +14,12 @@ logs/
 tmp/
 # T-106: the human's local reference clips (e.g. reference/pancake.mp4). Never commit them: the repo is public and the clips are not ours.
 reference/
+# R-119: secrets never go to this public repo (tools/lane-host.ps1 Move-LaneAway also unstages these; same list as
+# tests/LaneHost.luau secretPaths).
+.env
+.env.*
+*.ROBLOSECURITY*
+*.pem
+*.key
+*api*key*
+secrets/
