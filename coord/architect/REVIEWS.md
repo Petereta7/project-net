@@ -2,7 +2,104 @@
 
 > Owner: **Architect**. Coder: fix OPEN items (blocker → major → minor) and report `R-### FIXED @ <sha>` in `coord/coder/STATUS.md`.
 
-### R-127 — major (rotating spot-check: ActionController, scheduled run 3:10 AM PST Nov 30; class B mirrored state / L re-entrancy / input timing; A-042.2 never built) — a press within one round trip of the serve toss sends a second toss and kills a held LMB on a jump serve
+### R-131 — major (scheduled run 4:20 AM PST Nov 30; from C's slice 2a STATUS "seed 8510 fails an invariant", reproduced here) — a standing attack taken off at run speed keeps the move input held all flight and carries the hitter into the net
+- **Evidence (Lune 0.11.1 here, the real code):** `lune run tools/match_record <dir> 1 8510 set 60 1 6 0 phase=0.004167` (= sim_sweep
+  `--phases 4`, phase 1) on **b6ce7c1** (main just before R-110) → `INVARIANT: bot 102 root at (0.10, 11.92, 30.60) past the net margin
+  (side 1)`, rally 21, frame 8088. A probe in `BotDriver.takeOff` at that take-off prints: `g 163.559, pos (8.39, 3, 24.89), b.vel
+  (-18.80, 0, 12.93)` (22.8 studs/s), `running = false`, `spike = true`, `release = nil`, task `attack`, `task.airRelease = nil`. The
+  snaps show the root at (5.74, 8.71, 26.72) at frame 8070 and (0.10, 11.92, 30.60) at 8088: ~19 studs/s toward the net, 0.3 s after the
+  contact, still not slowing. On HEAD the same seed / phase passes (R-110 changed the rallies), but nothing in the code stops it.
+- **Cause:**
+  - `BotBrain.planAttack` (~:508–571) plans a **standing** attack (`running = false`, so `airRelease = nil`, and its net check uses
+    `landing = takeoff`). The body is driven to the take-off point "due at goalAt", so it can arrive at full speed on the take-off frame.
+  - `BotDriver.takeOff` (:338–351) then makes it a running jump by speed (`JumpMath.isRunning`), with `hvel = b.vel`, and
+    `hold = nil` because `release` is nil. `JumpMath.carry` with `hold = nil` keeps hvel for the whole flight (≈ 1 s × 22.8 studs/s).
+  - `stepAir` (:364) has no net pin, by design: the planner's NET_CLEAR check is the guard. That check didn't know about this carry.
+  - BotService uses the same arc (`BotDriver.airCarry`), so in a live game the bot flies into the net: a net-touch fault under
+    `Rules.NetTouchFault = true` (GDD 3.13). In sweeps it kills the worker (exit 1), so that seed's data is lost.
+- **Fix (lane B, small):**
+  1. `BotDriver.takeOff`: any jump that is running (by plan or by speed) **and is not the jump serve** lets go of the move input at
+     take-off. `release = release or (if run and task kind ~= "jumpserve" then 0 else nil)`; pass the kind in, or a `serveJump` flag.
+     Then `hold = AirInputDelay`, `accel = AirAccel`, so the carry is at most `JumpMath.carryTotal(v, 1/60, 144)`: 2.19 studs at
+     22.8 studs/s, 2.48 at SprintSpeed 24.4. The block glide's `steer` path is unchanged.
+  2. `planAttack`'s standing branch must not plan a take-off it reaches at speed next to the net. Pick one and say which in STATUS:
+     (a) the net check adds the worst carry: `landing = takeoff + dirIn × carryTotal(SprintSpeed, AirInputDelay, AirAccel)`, where
+     `dirIn` = unit(flat(takeoff) − flat(b.pos)) (0 when already there); or (b) the driver brakes a standing plan, so the body is
+     stopped at the take-off by `chargeFrom`. Measure what (a) costs in attacks near the net before choosing it.
+  3. Keep `stepAir` unpinned, so the invariant still catches a planner error.
+- **Rows:**
+  - A pure takeOff row: `b.vel = (-18.8, 0, 12.93)`, running false, attack → `air.hold = 1/60`, and the whole-flight carry
+    ≤ 2.19 + 1e-6. A jumpserve with the same speed → `hold = nil` (unchanged).
+  - A planAttack row: a standing plan whose approach arrives at sprint speed → `landing.X × side ≥ NET_CLEAR`.
+  - The seed-8510 phase-1 repro **on b6ce7c1's world**: either build it as a MatchSim row from the logged state, or re-run that seed and
+    phase on the fixed code and show 0 invariants.
+  - Phase standard (`--matches 60 --seed0 8500 --length set --phases 4`): 0 invariant failures in both IntentBoard arms. Report the new
+    default hash.
+- **Status:** OPEN — **B, after the A-096 re-measure unit it is in.**
+
+### R-132 — minor (R-127 follow-up, class K replication order) — a floater press between the echo and the drawn toss is neither a toss nor a hit
+- **Problem:**
+  - `InputLogic.refreshLatch` clears `tossSentAt` **and `tossSentKind`** as soon as `env.holdingServe` is false (the echo).
+  - The R-127 TryServe branch needs `env.ownTossLive or (tossSentKind == "Floater" and tossLatched)`.
+  - The server does `TakeBall` (attribute) and then `SetTrajectory` (RemoteEvent). The attribute and the remote can reach the client on
+    different frames (RUN.md class K: never rely on order across channels), and BallRenderer only draws the toss once its trajectory
+    arrives.
+  - Result: a ground LMB in frames where the attribute is already false but the toss isn't drawn falls through to the normal ground
+    path (`lmbHeldFromGround = true`). The press is lost as a serve hit and, if held, charges a spike at the next take-off.
+  - ServeTossLatch's world sets `hold.to = toss.from` (the same frame), so it never makes that gap.
+- **Fix (lane C):**
+  - Clear `tossSentKind` only on `env.ownTossLive` (the toss is drawn), on `TossEchoTimeout`, or on `reset`. `tossSentAt` can keep
+    clearing on the echo for the hold.
+  - Equivalently: the TryServe branch reads a separate `floaterPending` that survives the echo until the toss is drawn or the timeout.
+  - `stepServe`'s `awaitingToss` path already waits correctly. Only `onInput` needs the change.
+- **Rows (ServeTossLatch, 30 / 60 / 144):**
+  - The echo arrives 1, 2, 3 frames and 0.2 s **before** the toss is drawn. A press in that gap → `TryServe`, 0 `TossFloater`, and it
+    fires when the toss reaches the hand.
+  - The reverse order (toss drawn first) is unchanged.
+  - Mutation: clear the kind on the echo → the gap rows go red.
+- **Status:** OPEN — C's minors.
+
+### R-133 — major (rotating spot-check: CharacterController, scheduled run 4:20 AM PST Nov 30; class D exit paths, the R-115 forced-release rule) — a forced Jump release launches a real charged jump
+- **Problem:** `CharacterController.luau:719–739`. The `InputController.Changed` handler takes `(action, isDown)` and ignores the
+  third argument. On a Jump release it always runs `jumpPending = false; releaseJump()`. If `charging` is set, `releaseJump`
+  (:192–230) sends the charge, predicts the stamina spend, sets the jump height and launches. InputController fires forced releases
+  (R-115 header :33–37) on:
+  - the menu opening (MENU_BLOCKED);
+  - SpectatorController's `SetMenuOpen(true, "Spectator")`;
+  - a window focus loss / the input lock (`releaseAll`);
+  - `SetBindings`.
+  So a player charging a jump who alt-tabs, opens the menu, or is moved to Spectator by the owner jumps at the current charge and pays
+  the stamina. A spectator jumps beside the court, and T-107's lock turning on mid-charge jumps the human's character. ActionController
+  already cancels on "forced" (R-115). This handler was missed.
+- **Fix (lane C):** `InputController.Changed:Connect(function(action, isDown, tag)`. When `action == "Jump"`, `not isDown` and
+  `tag == "forced"`, set `charging = false` and `jumpPending = false`, and don't call `releaseJump`. A real release held back by a
+  freeze still jumps at the unfreeze (it isn't forced). Put the decision in a pure helper (`InputLogic.jumpRelease(isForced, charging)`
+  → `"jump" | "cancel" | "none"`) so it can be table-tested.
+- **Rows:**
+  - Forced Jump release while charging, for each source (menu, Spectator, focus loss, lock, SetBindings) → no take-off, no jumpCharge
+    sent, no stamina predicted. A real release → a jump. A forced release during a freeze, delivered at the unfreeze → no jump.
+  - 30 / 60 / 144 fps, with the forced release −3…+3 frames around the charge start.
+  - Mutation: ignore the tag → the forced rows jump.
+- **Status:** OPEN — **C: after the T-097 part 2 slice it is in, before R-132.**
+
+### R-134 — minor (CharacterController spot-check, same run; class B mirrored stamina / D) — sprint lock set with Shift up; jump cap and sprint gate read the stale payload; a refused dive keeps its regen delay; Spectator mid-dive keeps the lunge
+1. **Sprint lock while Shift is up** (:657–659 set, :741–742 the only clear): any payload with `stamina <= 0 and not sprinting` sets
+   `sprintLocked`, including a 0 reached by a dive or jump with Shift up. The next Shift press then does nothing (:547) until it's
+   released and pressed again. **Fix:** set the lock only if `InputController:IsDown("Sprint")` (or `sentSprinting`) at that payload.
+   **Row:** dive to 0 with Shift up, regen, Shift down → sprints. Shift held to 0 → locked until it's released and pressed again.
+2. **Stale stamina** (:176 `affordableJumpCharge(serverStamina / mult)`, :548 `serverStamina > 0`): both read the last payload (up to
+   one send tick plus a one-way trip old). R-040's `predictStamina()` already exists for the dive. Use it for the jump cap and the
+   sprint gate too, so a low-stamina running jump isn't launched higher than the server pays for. **Row:** a payload of 10, sprinting
+   0.3 s, then a jump → the cap uses the predicted value.
+3. **Refused dive** (:388–389 set `predictedStamina` and `lastSpendAt = diveAt`; `onActionRejected` :422–434 restores neither): the
+   payload re-sync resets the stamina but not `lastSpendAt`, so the client predicts no regen for RegenDelay while the server regens.
+   **Fix:** on a matched refusal, put `lastSpendAt` back to its value before the dive (keep it in `diveClaimed`).
+4. **Spectator mid-dive:** SpectatorController calls `ActionController:DropAll()` only. CharacterController's `diveStartClock` and the
+   LinearVelocity keep pushing the parked body for up to Dive.Duration. **Fix:** a `CharacterController:DropAll()` (endLunge +
+   endDive + charge cancel) called from the same place and from the practice-mode change. **Row** in the R-115 exit table.
+- **Status:** OPEN — C's minors (after R-132).
+
+### R-127 — ✅ FIXED IN CODE @ f05b154, accepted 4:20 AM PST Nov 30 (C: InputLogic toss echo latch `tossSentAt` / `holdsServe`, Serve.TossEchoTimeout 0.5, floater 2nd press arms TryServe with `awaitingToss`, jump-toss ground LMB stays held; ServeTossLatch 7 / InputWindows 103 re-run here; mutation `holdsServe = attribute` re-run here → 5 of 7 red). Follow-up gap → R-132. — major (rotating spot-check: ActionController, scheduled run 3:10 AM PST Nov 30; class B mirrored state / L re-entrancy / input timing; A-042.2 never built) — a press within one round trip of the serve toss sends a second toss and kills a held LMB on a jump serve
 - **Problem:** `ActionController.luau:196-199` `holdingServe()` reads the character attribute `NetServeHold`, which turns false only when the
   server's `ServeService.onToss` runs `TakeBall` — one round trip after the toss press. `InputLogic.onInput:295-297` checks `env.holdingServe`
   before `env.ownTossLive`. So any ground LMB press inside that round trip emits `TossFloater` again: a second `ServeToss` goes out, the
@@ -29,7 +126,7 @@
   refusal) → the latch lets a new toss out at +0.5 s, not before. Mutation: read `env.holdingServe` directly → (a) and (b) fail.
 - **Also (the R-035 addendum, still owed):** ServeService answers a refused toss with a reason so the client can log it. Do it with R-035,
   not here.
-- **Status:** OPEN.
+- **Status:** CLOSED (4:20 AM PST Nov 30).
 
 ### R-128 — ✅ FIXED IN CODE @ 1a721aa, accepted 3:43 AM PST Nov 30 (a rejected diving set gives the dive's pop back; DiveMath.afterSetAnswer table + frame rows, mutation). — minor (ActionController spot-check, scheduled run 3:10 AM PST Nov 30; class C restore on reject) — a rejected diving set kills the dive's own pop for the rest of the dive
 - **Problem:** `fireSet` (`ActionController.luau:456-459`) sets `diveFired = true` as soon as a diving set is sent. `onRejected` (`:1137-1142`)
@@ -55,7 +152,7 @@
   (30 / 60 / 144). Mutation: reset only on Changed → red.
 - **Status:** OPEN.
 
-### R-130 — minor (ActionController spot-check, scheduled run 3:10 AM PST Nov 30; class F frame rate / A time base) — a release fires on a ball that left the box before the release, with a late window one frame long
+### R-130 — ✅ FIXED IN CODE @ 0f3ace8, accepted 4:20 AM PST Nov 30 (A: TouchMath.immediateFire = toT only when inside at R(N), clamped to the drawn start; all four immediate paths + tryServe's point test; ImmediateFire 41 re-run here). — minor (ActionController spot-check, scheduled run 3:10 AM PST Nov 30; class F frame rate / A time base) — a release fires on a ball that left the box before the release, with a late window one frame long
 - **Problem:** InputController's releases come from `UserInputService.InputEnded`, which runs before this frame's RenderStepped. At that moment
   `BallRenderer:GetBallPosition()` is the last drawn frame R(N), and `GetRelativeMoveStart` is R(N−1). The immediate paths (`releaseReceive:797`,
   `releaseSet:820`, `releaseSpike:777`, `tryServe:537`) sweep R(N−1) → R(N), which lies wholly **before** the release. A ball that was inside
@@ -69,7 +166,7 @@
 - **Rows (InputSim, 30 / 60 / 144):** a ball leaving the receive / set / spike box 1 frame and 20 ms before the release → whiff at every fps.
   A ball inside at the release → fires at the same game time at every fps. A ball crossing the box between the release and the next frame →
   the armed path fires. Mutation: the old previous-frame sweep → the 30 fps row fires.
-- **Status:** OPEN.
+- **Status:** CLOSED (4:20 AM PST Nov 30).
 
 ### R-125 — ✅ FIXED IN CODE @ 2b21585, accepted 3:25 AM PST Nov 30 (A: a pinned jittering root with a far, stable goal is a failure whatever the path sum; goal-flap = twitch; turnarounds only when the goal moved; 4 amplitudes × 10/30/60 Hz rows, 2 mutations). — major (R-117 review, scheduled run 2:20 AM PST Nov 30; class F sample rate / the live symptom) — StuckDetect can't see a bot pinned in place with a small jitter, which is the human's "twitched in place and wouldn't move"
 - **Evidence (measured here, Lune, the real `src/shared/StuckDetect.luau`):** an actor whose goal stays 10 studs away and whose root only jitters

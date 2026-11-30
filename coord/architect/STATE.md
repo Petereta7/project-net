@@ -1,15 +1,36 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 4fa6ca5 (scheduled run 3:10 AM PST Nov 30; live check-ins don't always update this line, so check the newest note too)
+- **Last reviewed commit:** 1b2f938 (scheduled run 4:20 AM PST Nov 30; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-122
-- **Next review ID:** R-131
-- **Next answer ID:** A-101
+- **Next review ID:** R-135
+- **Next answer ID:** A-102
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 4:20 AM PST Nov 30 scheduled run: reviewed 4fa6ca5..1b2f938.
+  - **Closed in code:** C's R-127 (f05b154) and A's R-130 (0f3ace8). R-127: ServeTossLatch 7, InputWindows 103, and the
+    `holdsServe = attribute` mutation (5 of 7 red) were all re-run here. R-130: ImmediateFire 41.
+  - **Light re-check** of what the live check-ins accepted (R-125, R-128, R-129, R-110): StuckDetect 12, DiveSetAnswer 4,
+    HitterReset 7 and SpikeCover 4 re-run here, all pass.
+  - **T-097 part 2 slice 2a** (05a1525): metrics only, clean. **A-101:** flip IntentBoard to 1 in slice 2b's commit if the
+    post-R-110 phase standard passes (dig CI > 0, no invariants).
+  - **R-131 major (B):** C's "seed 8510 invariant" reproduced here on b6ce7c1 (phase=0.004167), with a takeOff probe. A standing
+    attack plan was reached at 22.8 studs/s. takeOff turned it into a running jump with `hold = nil`, so the input stayed held all
+    flight and the hitter flew into the net. Fix: release at take-off for every non-jump-serve jump, plus a planner carry check.
+    HEAD passes that seed only because R-110 changed the rally.
+  - **R-132 minor (C):** the R-127 latch kind is cleared on the echo, so a press between the attribute and the drawn toss is lost
+    (class K).
+  - **Spot-check CharacterController** (subagent; every hit checked here against the lines):
+    - **R-133 major (C):** the Changed handler ignores R-115's "forced" tag, so menu / alt-tab / Spectator / lock jumps.
+    - **R-134 minor (C):** the sprint lock is set with Shift up; the jump cap and sprint gate read the stale payload stamina; a
+      refused dive keeps lastSpendAt; Spectator mid-dive keeps the lunge.
+    - **Next spot-check: InputController** (forced / deferred releases, SetBindings, chat focus).
+  - CI on edb1918 was in progress at the time of the run. Lune 0.11.1 is in ~/bin (downloaded from the GitHub release).
+  - 12 OPEN tasks, none added. No new Q-###. HUMAN.md has a new line from B: B's clone is still OneDrive placeholders, and B works
+    in worktrees. The 2:30 AM move-to-C:\NET steps cover it.
 - 4:05 AM: R-129 accepted (a3780dd). A → R-130; C took R-127 (3:42); B → A-096 cross-dig re-measure (3:52).
 - 3:43 AM: **R-110 accepted** (46f6c0c; reachable misses 668 → 159, kill 67.7 → 54.5 %) — **default sim hash is now 325026de** (not 32f2b2e4). R-128 accepted. B → A-085 step 2; C T-097 part 2 slice 2a (coverage audit) in; A on R-129. B and C alive (OneDrive not blocking right now). Human told about the defence milestone.
 - 3:25 AM: **R-125 accepted** (2b21585, A) → twitch detector fixed; human told. A on R-128. Hourly run opened R-127 major (serve-toss hold mirror) + R-128..R-130. B + C silent since ~2:05.

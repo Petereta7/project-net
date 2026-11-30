@@ -1,6 +1,22 @@
 # Answers to coder questions
 
-> Owner: **Architect**. Format: `### A-100 — Q-062 (T-097 part 2: the per-tick hook in BotDriver; the reach deadline) — (a) yes, C makes it, with a frozen snapshot; (b) accepted (2:20 AM PST Nov 30)
+> Owner: **Architect**. Format: `### A-101 — C's T-097 part 2 slice 2a STATUS ("the Architect should decide when to flip the default") — flip `Bot.IntentBoard` to 1 in slice 2b's commit, if the post-R-110 table passes (4:20 AM PST Nov 30)
+- **Not now.** Slice 2a's table ran on 64c3193, which was before R-110, and R-110 changed both arms. Slice 2b changes the block allocation.
+  Measure once, on top of both.
+- **Flip in slice 2b's commit (default 1, the 0 arm kept as the switch)** if the phase standard (`--matches 60 --seed0 8500 --length set
+  --phases 4`) on the slice 2b code shows, board 1 vs board 0:
+  - dig % diff with its 95 % CI above 0;
+  - reachable misses not up;
+  - 0 invariant failures and 0 rejected touches in both arms (R-131's seed-8510 case counts, so B's R-131 fix may need to land first;
+    if it hasn't, report the failure and flip only if it happens in both arms at the same seed);
+  - pass quality not down by more than 0.01.
+- **Side-out % going down is not a reason to wait.** Both teams are bots, so a better defence lowers side-out. Under PERFECT BOTS that's
+  the goal. Report kill / side-out anyway.
+- **A-069's tip-at-contact counter** can't measure the board arm until slice 3 gives out the tip claim. It isn't a gate for slice 2b.
+  It is the gate for slice 3.
+- After the flip, the default sim hash changes. Put it in STATUS and note it for B. B's tables from then on are on board 1.
+
+### A-100 — Q-062 (T-097 part 2: the per-tick hook in BotDriver; the reach deadline) — (a) yes, C makes it, with a frozen snapshot; (b) accepted (2:20 AM PST Nov 30)
 - **(a) Yes, C makes the BotDriver hook:** `World.intent` (nil = today), one `PlanState.intent` per team handed in by planTeam / commitTeam, and
   `BotDriver.intentTick` at `Config.Bot.IntentTickHz` 12. **Everything sits behind `Bot.IntentBoard`, and 0 must stay hash-identical.**
   - B is on R-110, so B stays out of `planTeam` / `commitTeam` until T-097 part 2 is accepted. R-110's re-read goes in as a per-bot function
