@@ -57,6 +57,26 @@ local Config = {
 		FreeCamDegreesPerPixel = 0.25, -- mouse look rate
 	},
 
+	-- T-120 part C: live match recording (every match on the published game) to DataStore NetMatchRecordings v1,
+	-- read back by tools/live_fetch + tools/live_report. Tooling, not gameplay: not in TuneList.
+	Recording = {
+		Live = true, -- T-120, RecorderService records in live servers too (Studio keeps the NetDebug dump unchanged)
+		TrackHz = 10, -- T-120, position-track samples per second (every player + bot root, facing, state, the ball)
+		TrackBlockSamples = 100, -- T-120, samples per `track` line (one line stays far under ChunkBytes)
+		FlushSeconds = 60, -- T-120, s of real time between chunk writes (plus match end and BindToClose)
+		ChunkBytes = 1000000, -- T-120, bytes of MatchLog text per DataStore chunk at most
+		ValueLimitBytes = 4194304, -- T-120, the DataStore value limit (4 MB)
+		ValueMargin = 2, -- T-120, x: a stored (JSON-encoded) chunk stays under ValueLimitBytes / ValueMargin
+		KeepDays = 7, -- T-120, days of recordings kept; the server-start sweep removes older day keys
+		SweepLookbackDays = 30, -- T-120, days before the kept window the sweep looks at (one sweep per server start)
+		CloseBudgetSeconds = 25, -- T-120, s BindToClose may spend flushing (Roblox allows 30)
+		MaxPendingChunks = 32, -- T-120, chunks queued for writing at most; the oldest is dropped (logged) past it
+		RetryMinSeconds = 1, -- T-120, s: first backoff after a failed write (doubles per try)
+		RetryMaxSeconds = 60, -- T-120, s: backoff cap
+		MaxWriteAttempts = 6, -- T-120, tries per chunk before it is dropped (logged)
+		IndexMaxEntries = 2000, -- T-120, matches kept in one day's index (the oldest drop out of the index past it)
+	},
+
 	Ball = {
 		Gravity = 80, -- GDD 3.1, studs/s^2 pulling along -Y
 		NetDamping = 0.3, -- T-006 TUNE, X velocity is reflected and multiplied by this on a net hit
