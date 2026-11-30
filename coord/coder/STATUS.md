@@ -14440,3 +14440,4 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
 - **Studio:** owed (lane A, MCP not connected). A spectator toggled from the owner menu pops to the antenna on a second client with no
   glide. A Stillpoint at lag 0.1 with 2 clients still blends the bodies. Both join the R-038 Pass session.
 - **Next for A:** R-038 slice 5 per A-112, then T-092 slice 2.
+- **Final sha (Coder A):** 24cae49 → **b7e5d57** after the rebase onto the Architect's c173138 (T-123 archive + PROTOCOL speed-ups; coord-only).
