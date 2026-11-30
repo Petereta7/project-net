@@ -14300,6 +14300,6 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   - Metrics unchanged: side-out +10.1 [8.7, 11.5], kill −5.1 [−6.0, −4.2].
   - Flag 0 was not re-swept. The suite's default-hash rows pass, so it stays 325026de / f047a336 / 654b1e99 / 1d4da65f.
 - **Repro:** `match_record … 1 8538 set 60 1 phase=0.0125 params={"Bot.SetByTempo":1}` → exit 0, 0 `invariant_fail`, 0 `charge_released`.
-- **Checks:** `lune run tools/check_all` → PASS all 5 (263 s, fingerprint 133aa996f840, 1911 passed = the plain count); re-run on the rebased tree: PASS all 5 (282 s, fingerprint d3117939a865). rojo build ✓.
+- **Checks:** `lune run tools/check_all` → PASS all 5 (263 s, fingerprint 133aa996f840, 1911 passed = the plain count); re-run on the rebased trees: PASS all 5 (282 s, d3117939a865), then after C's A-107 (BotDriver) PASS all 5 (298 s, fingerprint 512e970bb2a1, 1952 passed = the plain count). rojo build ✓.
 - **Studio:** none. BotService uses the same BotDriver, so the game gets the same behaviour. The rally-end / yield paths already clear
   `chargeFrom` explicitly.
