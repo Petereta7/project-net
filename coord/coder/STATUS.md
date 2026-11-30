@@ -11476,3 +11476,76 @@ Lane C item taken while A's lane was empty (R-101's Studio row done at f2e4020) 
   order names as C's item. 20 matches in total, VM up ~2 min.)
 - **Checks:** stylua ✅ · selene 0 errors / 0 warnings ✅ · `lune run tests/run` 132 specs, 1444 passed, 0 failed (1554 s; the first run was killed by my shell's timeout, re-run in full) ✅ · rojo build ✅. No Studio rows (no `src/` change).
 - **Next for C:** Q-057's answer (T-108 part 6 pilot). Until then, the next lane C item the Architect names.
+
+### T-116 — DONE @ 1f622fb (perfect bots: limits off by default, kept on file; HumanLimits 1 = c9894cf1 bit for bit; new default hash **ed3b5f37**) (Coder A)
+- **Lane:** lane B item, claimed 777bc03 (A's lane was empty; A-094 confirms A does T-116 and B goes to R-106).
+- **Switch + file (Config.Bot):** `HumanLimits = 0` (TUNE, TuneList Bots, 0 / 1, step 1). `HumanLimitValues = { Reaction 0.12, VirtualLatency 0.06,
+  ServeAimErrorMin 0.5, GlideNoise 0.5, PracticeDifficulty 0.6 }`. The live TUNEs now default to the perfect values: new `Bot.Reaction 0`
+  (TUNE 0..0.3), `VirtualLatency 0`, `ServeAimErrorMin 0`, `GlideNoise 0`, `PracticeDifficulty 1` (rule 3 as revised at 10:14 AM).
+- **One reader:** new `src/shared/BotLimits.luau`. `get(name)` returns `HumanLimitValues[name]` with the switch on, else the live `Bot.<name>`
+  TUNE. So with the limits off the engine scenarios can still inject `Bot.VirtualLatency` (LeanBlock's lag rows); with the switch on a
+  limit's live TUNE is ignored. `reaction()` = get("Reaction"). Readers: BotBrain (the old `REACTION` constant is gone: 12 sites call
+  `BotLimits.reaction()`, plus `reaimDelay` and the R-065 owner window read the latency), BotService (`send` / `sendReal` latency queue,
+  `levelOf` + the session difficulty), BotServe `errorDeg`, BotDriver `glideNoise`, MatchSim's spike-path latency + R-065 window.
+  Bots still go through the same server touch validation. With latency 0, `BotLatency.queue` returns the decision time itself.
+- **Choice to check:** `StillpointMath.READ_DELAY` stays **0.12**. It isn't a bot's own reaction: it models how fast the *map's defenders* react,
+  and those can be humans. Its row now pins it to the on-file Reaction. Say so if you want it to follow the switch (it would move the
+  hash again).
+- **Stale text in the task:** the Rows / Report lines still say "practice opponents 0.6 even with the limits off". I built rule 3 as revised
+  (1.0 off, 0.6 on), which matches STATE's 10:14 note.
+- **BotParams:** `Bot.HumanLimits`, `Bot.Reaction`, `Bot.ServeAimErrorMin` and `Bot.GlideNoise` are excluded, like VirtualLatency /
+  PracticeDifficulty. They're limits, not brain skill. **Coder C:** that's 2 fewer tunables in `BotParams.list()`, and `GlideNoise` /
+  `ServeAimErrorMin` defaults changed; the pilot run file / its hash may need a re-read.
+- **Rows (new tests/BotLimits.spec, 12):** off by default + file values + perfect live defaults; HumanLimits 1 reads the file whatever the live
+  TUNE says (and off, the live TUNE moves it); TuneList entries + BotParams never tunes a limit / the switch; reaction 0 (a bot reaches a
+  goal at now + travel, not before; 0.12 on; difficulty still adds ExtraReaction; `reaimDelay(1)` 0 vs 0.18); latency 0 = queued at the
+  decision time and drained that frame (0.06 on); serve yaw / pitch error < 1e-4° at difficulty 1 off, ≤ 0.5° on, difficulty 0.5 still
+  adds; glide noise exactly 0 at difficulty 1 off, ±0.5 on; practice 1 off / 0.6 on + BotService reads it only through BotLimits; source
+  lint (no `Tune.get` / `Config.Bot.` / `HumanLimitValues.` of a limit and no `REACTION` anywhere in src + MatchSim); **reader-site counts**
+  per file; **player side untouched** (every `Net.*` number plus the Receive / Set / Spike / Serve buffers, TossLandBuffer, Dive LandBuffer /
+  VaultWindow / HitWindowAfter pinned to their pre-T-116 values; a new Net number must be added to the list); VisibleStateGuard with the
+  limits on. The default-arm guard row (MatchSim.spec) passes too, so both scenes pass in both states.
+  Also: BlockReaim row "limits off, the re-read reaches the goal on the read's own frame".
+- **Mutation (scratch worktree in .cache, removed):** glide read from the on-file constant → glide row + lint fail; `BotBrain.reaction` with a
+  literal 0.12 → reaction row fails; practice straight from `Tune.get` → practice + lint rows fail; a literal 0.06 in BotService `send` or in
+  MatchSim → **passed at first**, so I added the reader-site row, which now fails on both.
+- **Existing rows updated (behaviour, not weakened):**
+  - Value rows now say what they mean: BotLatency (the 0.06 contest rows read the on-file value; the default is 0), BotStillpoint (the pick
+    still arrives inside the freeze at the slower of the two latencies), BotServe bit 8 (0 aim error at level 1 off: moved = 0), BotServe
+    line risk (0 outs at max off, > 0 on), MissAudit (the audit takes the delay as input; the hand tasks are timed for 0.12).
+  - Delay-mechanics rows (BlockReaim × 2, BlockGlide 1) run at Reaction 0.12 + VirtualLatency 0.06 via the live TUNEs.
+  - Scenario rows whose hand-built or seeded situation came from the old timing are pinned to `HumanLimits 1`, the way earlier rows pin
+    their switches. RunAttack × 2, StickyIntercept × 3 (incl. seed 8512 frame 2435), TapeRead × 2, TeamDefence R-074 × 2,
+    VisibleStateGuard Q-054, MatchLog (the cached 8401 match + the R-070 regression), AimCommit sim, MatchSim R-053 ("latency on": with
+    latency 0 there are no server-resolved blocks), Drills library row (tip had 2 / 4 valid drills off; **C:** the drill library at the
+    defaults now voids more tips).
+- **Hashes (60 × set, seeds 8500–8559):** `HumanLimits 1` = **c9894cf1** (= today's default exactly; side-out 63.3 %, 0 invariant fails,
+  0 rejected). **Default (limits off) = ed3b5f37**: side-out 73.9 %, 0 invariant fails, 0 rejected touches, pass 0.839.
+- **Phase standard (30 × set × 4 phases, off `--against` on, seed-clustered 95 % CI):**
+
+  | metric | on (HumanLimits 1) | off (default) | diff [95 % CI] |
+  |---|---|---|---|
+  | side-out | 63.2 % | 73.1 % | **+9.9 [7.9, 11.9]** |
+  | first-ball side-out | 58.8 % | 69.5 % | +10.7 [8.8, 12.5] |
+  | dig (of attacks) | 28.6 % | 19.7 % | **−8.9 [−10.0, −7.8]** |
+  | kill (of attacks) | 66.7 % | 70.2 % | +3.6 [2.4, 4.7] |
+  | pass quality | 0.850 | 0.837 | −0.013 [−0.015, −0.010] |
+  | phase spread (side-out) | 2.8 | 3.1 | |
+
+  Block touch 10.1 → 18.4 %, stuff-blocked 4.9 → 6.4 %.
+- **Reachable misses: up, and only partly real (60 × set):** reachable 171 → **835** (4.4 → 22.1 % of attacks); dug-when-reachable 80.9 →
+  50.1 %. Part of this is accounting. The miss audit judges reach with each bot's own delay (now 0), so more balls count as reachable:
+  unreachable 1921 → 732, and fewer balls come down untouched overall (2092 → 1567). The real part is the reason mix: **committed_elsewhere
+  499 (60 %)** (was 13), not_assigned 309, by sending touch Spike 596 / Block 239. My reading: with no reaction the defence's commitments
+  (block jumps / pre-dives) are made earlier and are kept while the ball goes elsewhere. That's R-106's area (the defence read; B is on it).
+  So I didn't change the defence in T-116. **Proposal:** B's R-106 measures on ed3b5f37 and adds a committed_elsewhere split (task kind ×
+  how early it was committed). If you'd rather T-116 land with the old dig rate, tell me and I'll look at the commit timing first.
+- **Studio (input lock not needed, the human's character parked at (0, 3, −40), never driven):** Play Solo, Rojo synced (Studio has
+  `BotLimits` and `HumanLimits = 0`). **Bots6 spectate, 22 rallies (12–10):** 110 touches, **0 `accepted:false`, 0 `rejected` log lines, 0
+  faults**, 0 script errors, 1 warning (Studio's own). BotDebug stats: missReachable 4, missUnreachable 6, 12 Stillpoint picks all accepted,
+  18 block glides, Block 2 / Dive 4 / Spike 30 touches. Play stopped.
+  **Still owed (lane A, next session):** the practice session with the human's character driven by InputInject at human timing, input lock
+  ON (opponents at 1.0 with the limits off, 0.6 with `HumanLimits 1`; serves are returned and the player can score).
+- **Checks:** `[check_all] PASS: all 5 checks (629 s); fingerprint 9afb00518d84`; test_all **PASS 1457 passed = the plain count**; stylua /
+  selene 0 / 0 / 0 / analyze / rojo ok. Run on the tree rebased onto 6048670 (only coord files came in).
+- **Next for A:** R-107 (engine parity timed out on Roblox), per A-094. Claim released.
