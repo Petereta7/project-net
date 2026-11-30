@@ -13971,3 +13971,54 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
 - **Checks:** stylua ✅, selene 0/0 ✅, analyze ✅, test_all PASS 1902 = plain count ✅, rojo build ✅ (`check_all --host`, fallback, 389 s).
   Studio: none (tooling only).
 - Claim released. **Next for A:** R-038 as soon as Q-067 is answered; the owed Studio session when MCP is connected.
+
+### R-038 — slice 1 (server, A-110 §1 + §4) IN CODE @ 2da9068 (Coder A)
+- **Why A / why a slice:** R-038 is lane A's first open major, unblocked by A-110. Slice 1 is the server half, which is fully testable offline.
+  Slice 2 is the client half (A-110 §2 + §3: the hitter's predicted freeze, drawing contactPos while frozen, the blend on other clients, the
+  hand-off row, the exit table at 30 / 60 / 144). Studio MCP isn't connected, so the Pass is owed.
+- **Server (`TechniqueService`):** onRequest keeps the `t` that CheckSpikeContact already returned (the clamped clientTime; for bots, the
+  request time). startFreeze(player, pressT):
+  - `TechniqueMath.freezeShift(t, gR, realNow, FreezeTime, MaxRewind)` returns (d, untilReal):
+    - d = gR − t, clamped to [0, MaxRewind] (NaN counts as 0).
+    - untilReal = realNow − d + FreezeTime, so the freeze ends FreezeTime after the press.
+  - `GameClock.freeze(untilReal, d)`.
+  - contactPos = `positionAt(live, t)`.
+  - `BallService:Retime(gameT − t)` re-issues the live path shifted by d, then Net.Freeze fires.
+  - The pick, the drop and the R-039 sameBall check all read the shifted path (`state.traj`). Their numbers are unchanged:
+    positionAt(shifted, gameT) = contactPos.
+  - The cooldown counts from gR, as before. The log line adds `(press x.xxx s before)`.
+- **`BallService:Retime(d)`:**
+  - Builds the path with `TechniqueMath.shiftTrajectory` (t0 + d; same p0 / v0 / curves / gravity / drag) and plans it again.
+  - Keeps kind, toucher, serve and spikeLostBy. touchTime and issuedAt move by d.
+  - Sends no requestTime, so clients take it like a bounce: no contact sound, no touch pose. Clears serverResolved / spike, so there is no
+    second block reveal.
+  - Doesn't fire Changed, so no touch is counted (Rules, the recorder and BotService see nothing new).
+- **§4 / class L:**
+  - A freeze in `FreezeClock` now records `lead = d`. `insideFreeze(g)` is true for g in [instant − lead, instant]. So a request read
+    between the press and the freeze answers `frozen` (TouchService preReason, every kind) instead of being judged against the shifted path.
+  - Class L (a touch in [t, R] accepted before the technique request) was already `stale`: `touchWindowReason(t, t', …)` with t' ≥ t.
+    Pinned with a row.
+- **Net.Freeze** adds `pressT` and `shift` (Types.FreezePayload). Clients don't read them yet (slice 2).
+- **Rows (`tests/FreezeShift.spec`, 5):**
+  - freezeShift table: d 0 / 0.1 / 0.25 / past MaxRewind / negative / NaN.
+  - Press-anchored end on a real FreezeClock: frozen 1 ms before press + FreezeTime, over at it.
+  - Shifted set ball (drag + curve) at d 0.05 / 0.1 / 0.25: at contactPos at gR (≤ 1e-6), same velocity, landing + d, same landing point.
+    The unshifted path has moved more than 2·d studs. d 0 returns the same table.
+  - FreezeClock lead rows: the press, mid-window and the instant are inside; 10 ms before the press and after the instant are outside; an
+    old freeze without a lead is unchanged; a negative lead counts as 0.
+  - Class L stale row.
+- **Mutations (all restored, 5/5 again):**
+  - Shift removed (t0 unchanged) → the contactPos row fails.
+  - `untilReal = realNow + FreezeTime` → both freezeShift rows fail.
+  - insideFreeze without the lead → the lead row fails.
+- **Not in this slice / notes:**
+  - **Hitter anchored at the root resolved at t** (A-110 §1, last bullet): left for slice 2. Moving the server root back while the client
+    doesn't predict yet would add a d × speed snap on the hitter's own screen. Slice 2 lands it together with the client's predicted anchor.
+  - **MatchSim parity (lane B's file, not touched):** `tests/MatchSim` beginFreeze still freezes at delivery (`untilT = real + FreezeTime`,
+    contact at sim.game). In the game, a bot hitter's freeze now ends Bot.VirtualLatency earlier, with the ball held where it was at the bot's
+    request time. Default sweep hashes are unaffected (nothing in the sim changed). B could mirror freezeShift there when convenient. Not a
+    question: the game side follows A-110.
+- **Checks:** `lune run tools/check_all`: PASS all 5 (stylua ✅, selene 0/0 ✅, analyze ✅, test_all 1907 passed = the plain count ✅,
+  rojo ✅; 400 s, fingerprint 4f82ccd2cf0a). Studio: skipped (Studio MCP not connected). R-038's Pass at lag 0.1 + the 2-client look are owed
+  after slice 2.
+- Claim released. **Next for A:** R-038 slice 2 (client prediction + drawing contactPos while frozen + hand-off / exit rows).

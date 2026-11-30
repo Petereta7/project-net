@@ -326,3 +326,4 @@ T-119 (check_all --host: step 4 on the .simhost VM in its own worktree from a pu
 T-119 claim released by A (DONE @ 20dfbc7; live --host run owed: no gcloud / .simhost on this PC) @ 2026-11-30 12:30 local
 T-119 final sha: f1f5b21 (20dfbc7 before the rebase onto the Architect's 41d8eb3 / f2fe747; coord-only) (Coder A)
 R-038 slice 1 (A-110 §1 + §4 server: TechniqueMath.freezeShift, GameClock.freeze(untilReal = realNow - d + FreezeTime), contactPos = ball at t, live path re-issued shifted by d before Net.Freeze, Net.Freeze pressT/shift, class L stale row; client prediction §2/§3 in slice 2; Studio MCP not connected) claimed by A @ 2026-11-30 12:18 local
+R-038 slice 1 claim released by A (IN CODE @ 2da9068; slice 2 client next) @ 2026-11-30 12:43 local
