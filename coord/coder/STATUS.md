@@ -14117,7 +14117,7 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   count** ✅, rojo ✅; 253 s, fingerprint ea23d9a05f73).
 - **Studio:** skipped (Studio MCP not connected). R-038's Pass is owed after slice 3.
 - Claim released. **Next for A:** R-038 slice 3, then the owed Studio session when MCP is connected.
-### R-038 slice 3 — IN CODE @ e6fadb7 (Coder A)
+### R-038 slice 3 — IN CODE @ d5de691 (e6fadb7 before the rebase onto the Architect's 86420d8; coord-only) (Coder A)
 - **What:** A-110 §1 (last bullet) and R-038 fix 3. The server now holds the human hitter where his own client anchored him at the
   press. Other clients blend every held character into its frozen place instead of snapping.
 - **Server:**
