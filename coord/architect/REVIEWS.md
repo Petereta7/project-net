@@ -152,7 +152,7 @@
   - Mutation: ignore the tag → the forced rows jump.
 - **Status:** OPEN — **C: after the T-097 part 2 slice it is in, before R-132.**
 
-### R-134 — minor (CharacterController spot-check, same run; class B mirrored stamina / D) — sprint lock set with Shift up; jump cap and sprint gate read the stale payload; a refused dive keeps its regen delay; Spectator mid-dive keeps the lunge
+### R-134 — ✅ FIXED IN CODE @ f860b90, accepted 6:02 AM PST Nov 30 (stamina mirror: sprint lock only with Shift held at the reading, pure Stamina.sprintLocks). — minor (CharacterController spot-check, same run; class B mirrored stamina / D) — sprint lock set with Shift up; jump cap and sprint gate read the stale payload; a refused dive keeps its regen delay; Spectator mid-dive keeps the lunge
 1. **Sprint lock while Shift is up** (:657–659 set, :741–742 the only clear): any payload with `stamina <= 0 and not sprinting` sets
    `sprintLocked`, including a 0 reached by a dive or jump with Shift up. The next Shift press then does nothing (:547) until it's
    released and pressed again. **Fix:** set the lock only if `InputController:IsDown("Sprint")` (or `sentSprinting`) at that payload.
