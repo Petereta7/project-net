@@ -321,3 +321,4 @@ R-035 (local serve toss predicted: shared TouchMath.buildToss server + client, a
 R-035 claim released by A (FIXED @ 4c7b23d) @ 2026-11-30 11:44 local
 T-122 part 1 claim released by C (DONE @ de0ea00) @ 2026-11-30 11:45 local
 T-096 part 3 slice 2a claim released by B (DONE @ 6baf6b5; 70bc588 / d366d17 before the rebases) @ 2026-11-30 11:50 local
+R-148 (T-096 part 3 slice 2b: BotBrain.tempoLaunch plans at the setter's real touch power via TouchMath.predictTouchPower(stamina, SetCost, zone); rows: exhausted setter round trip at 0.7, reachable-at-1-not-0.7 -> nil, MatchSim flag 1 sets pass setTarget at real power; mutation; no Studio) claimed by B @ 2026-11-30 11:55 local
