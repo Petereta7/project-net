@@ -12134,7 +12134,7 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
 - **Mutations (4 on BotLatency + the source row; each turns rows red, then restored):** no sort, no drop, `replaced` never set, touches
   left in place in phase 1.
 - **Sim hash:** unchanged by construction (only `BotService` + a new BotLatency function; MatchSim not touched).
-- **Checks:** `[check_all] PASS: all 5 checks (229 s); fingerprint 50c7f974bd3a`; after the rebase onto T-121: PASS all 5 checks (221 s), fingerprint d56959d56d56: stylua ✓, selene 0/0/0 ✓, analyze ✓ (only the existing
+- **Checks:** `[check_all] PASS: all 5 checks (229 s); fingerprint 50c7f974bd3a`; after the rebase onto T-121: PASS all 5 checks (221 s), fingerprint d56959d56d56; after the rebase onto T-120 part C slice 1: PASS all 5 checks (225 s), fingerprint 17fecfb06cdd: stylua ✓, selene 0/0/0 ✓, analyze ✓ (only the existing
   GetRankInGroupAsync deprecation warnings), test_all PASS 1531 = the plain count, rojo build ✓.
 - **Step 3 owed (Architect):** re-run `parity` (4 parts) on Roblox. Expect 0 `rejected` lines. Any `contested` lines in the part logs are
   the dropped same-frame touches.
