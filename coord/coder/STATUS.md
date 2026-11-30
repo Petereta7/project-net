@@ -12143,7 +12143,7 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   lane A item.
 
 
-### R-118 FIXED @ 8bb639d + R-119 FIXED @ 8bb639d (dd6b4e0 before the rebase onto A's R-114; lane moves: decide from origin, write to main only from a clean main, verified one-line pushes; secret-looking files never moved) (Coder C)
+### R-118 FIXED @ 82b63fe + R-119 FIXED @ 82b63fe (dd6b4e0 / 8bb639d before the rebases onto A's R-114 and the Architect's 45994b1; lane moves: decide from origin, write to main only from a clean main, verified one-line pushes; secret-looking files never moved) (Coder C)
 - **Fix 0 (decide from origin):** `Set-LaneHost` now asks `lune run tools/lane_host origin-host <lane> <me>` (reads `origin/main:coord/hosts/<lane>` after a
   fetch). The old `local` command (working-tree file) is gone. A failed fetch or a failed tool run stops the launcher with a red line.
 - **Fix 1 (precondition):** new `Confirm-LaneMain` (fetch, then `lane_host preflight` → `LaneHost.preflight(branch, ahead, dirty)`) runs before the host write
