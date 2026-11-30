@@ -42,7 +42,7 @@
   with rows: rejected → pop allowed again inside the window; accepted → still fired; a rejection for an older clientTime → no change.
 - **Status:** OPEN.
 
-### R-129 — minor (ActionController spot-check, scheduled run 3:10 AM PST Nov 30; class B / D, freeze timeout edge) — the Stillpoint hitter's reset waits for the attribute, but its input is live again at untilT
+### R-129 — ✅ FIXED IN CODE @ a3780dd, accepted 4:05 AM PST Nov 30 (Stillpoint hitter reset due at untilT, pure TechniqueMath.hitterResetDue). — minor (ActionController spot-check, scheduled run 3:10 AM PST Nov 30; class B / D, freeze timeout edge) — the Stillpoint hitter's reset waits for the attribute, but its input is live again at untilT
 - **Problem:** `ActionController.luau:1199-1213` forgets the hitter's spike charge and buffers on `GameClock.Changed(false)`. On the client
   that fires only when the freeze attribute arrives (`GameClock.onAttribute`). But `GameClock.isFrozen()` is per-use (`t < mirrorUntil`), so on
   a **timeout** unfreeze InputController stops deferring at `untilT`, a one-way latency plus a server frame before the attribute. An LMB

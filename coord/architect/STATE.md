@@ -10,6 +10,7 @@
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 4:05 AM: R-129 accepted (a3780dd). A → R-130; C took R-127 (3:42); B → A-096 cross-dig re-measure (3:52).
 - 3:43 AM: **R-110 accepted** (46f6c0c; reachable misses 668 → 159, kill 67.7 → 54.5 %) — **default sim hash is now 325026de** (not 32f2b2e4). R-128 accepted. B → A-085 step 2; C T-097 part 2 slice 2a (coverage audit) in; A on R-129. B and C alive (OneDrive not blocking right now). Human told about the defence milestone.
 - 3:25 AM: **R-125 accepted** (2b21585, A) → twitch detector fixed; human told. A on R-128. Hourly run opened R-127 major (serve-toss hold mirror) + R-128..R-130. B + C silent since ~2:05.
 - 3:10 AM PST Nov 30 scheduled run: reviewed e3d8658..4fa6ca5. Code: A's R-121 (cf312b6) and R-126 (d6e2b8d), both already accepted by the live
