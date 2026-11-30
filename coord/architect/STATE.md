@@ -1,15 +1,26 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** 6491573 (scheduled run 8:20 AM PST Nov 30; live check-ins don't always update this line, so check the newest note too)
+- **Last reviewed commit:** 93ba9cf (scheduled run 9:20 AM PST Nov 30; live check-ins don't always update this line, so check the newest note too)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-122
-- **Next review ID:** R-145
+- **Next review ID:** R-147
 - **Next answer ID:** A-107
 - **Next run-request ID:** X-012
 - **Project status:** IN_PROGRESS
 
 ## Notes to future self
+- 9:20 AM PST Nov 30 scheduled run: reviewed 6491573..93ba9cf (A's R-140 62ba895 + R-141 f7be84f, B's R-137 6a7a727).
+  - Clone shallow + stale again (local main = bbc7828; `git fetch --deepen=300` + `checkout -B main origin/main`). Lune 0.11.1 → ~/bin.
+    `rm -rf` in a compound bash command is denied: copy src/tests to the scratchpad and mutate with a python script file.
+  - **R-140 / R-137 CLOSED** (were accepted in code by check-ins): full suite 1795 / 0 on 471cb74; hand mutations (fireBlock flush removed;
+    steerAir removal off) each turn their row red. **R-141 CLOSED** (FeintBlockerTime 8, LeanHistory 6; fast tier 1752 / 0 on 93ba9cf).
+    CI green through 16af816. R-140's Studio row still owed (A).
+  - **R-145 minor (A, after R-142):** blockerTops still reads `s.airborne`; BlockResolve uses the stamped airborne. My R-141 spec left it.
+  - **Spot-check BallRenderer → R-146 minor (A, with R-143):** a predicted touch whose ball hits the net between server receipt and the
+    answer's return thumps twice (answer is the unbounced path; NetHit has no dedupe). **Next spot-check: ActionController**, then
+    CharacterController's new flush path.
+  - No new HUMAN.md lines, no new questions. Queue unchanged (12 OPEN tasks), none added.
 - 9:04 AM: R-137 accepted (B); **B started T-096 part 3 (bots use tempo / jump sets / double blocks)** at 8:58. A on R-141, C T-097 slice 2c per A-106.
 - 8:41 AM: R-140 accepted (A); A on R-141. Hourly run withdrew A-105 → **A-106** (no-defender odds are uniform; take-off commit reads live defenders) — follow A-106. B silent since 7:15 (R-137).
 - 8:20 AM PST Nov 30 scheduled run: reviewed 6eea4e5..6491573 (A's R-139 b68bc9d, C's slice 2c 8a13975 + Q-065).
