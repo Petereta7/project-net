@@ -12027,3 +12027,41 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   match with recording on → `RecorderDump` has one `mark` line {by, note, frame, t}, toast shows; a second press within 2 s → nothing sent;
   Player2 firing `{ kind = "mark" }` → `owner_only`. Added to HUMAN.md → Needs human action.
 - **Next for A:** R-114 redo from main (per the 11:45 PM MOVE line).
+
+### T-121 — DONE @ 435782e (move a Coder lane between the PC and the laptop: `coord/hosts/<lane>`; live two-machine check owed on the human's machines) (Coder C)
+- **What:** `tests/LaneHost.luau` (pure rules) + `tools/lane_host.luau` (git / file IO, one-line answers) + `tools/lane-host.ps1` (PowerShell, dot-sourced by
+  `start.ps1`, `start-b.ps1` and `coder-loop.ps1`). The PowerShell calls the Lune tool for every decision, so the tested rules are the ones that run; a
+  failed `lune` call means "stay" / "do nothing" (a broken tool never moves or stops a loop).
+  1. **Launchers** (A: `start.ps1` step 1b, B / C: `start-b.ps1` after the pull): `Set-LaneHost` writes `coord/hosts/<lane>` = `<COMPUTERNAME> @ <time>`
+     (skipped when it already names this computer), commits only that path as `human: Coder <lane> now runs on <name>`, pull --rebase --autostash + push,
+     3 tries. If the file named **another** computer, `Wait-LaneHandover` waits up to 180 s for a new `Coder <lane> moved to <me>` line on
+     origin/main's CLAIMS.md (so the WIP branch exists before we look). `Import-LaneWip` applies the newest `origin/wip/<lane>-<other>` via
+     `git diff --binary --output=<tmp> origin/main...<sha>` + `git apply --3way` (a file, not a pipe: Windows PowerShell re-encodes piped native output),
+     only into a clean clone, never the same sha twice (`.cache/wip-applied-<lane>`, gitignored), prints what it applied, leaves the branch.
+  2. **Loop:** claude now runs in a `Start-Job` (same command line) so the loop can watch while it works. `origin/main:coord/hosts/<lane>` is read every
+     60 s (during claude and during waits) and at each iteration start. Another computer named → `taskkill /T /F` on the job's host (claude + children),
+     abort a half-done rebase / merge, commit everything (uncommitted + unpushed) to a new `wip/<lane>-<me>` (`-<yyyymmdd-hhmm>[-n]` when taken; local
+     and remote names checked, no force), push, `checkout main` + `reset --hard origin/main` **only after that push succeeded**, append
+     `<item> claim released by <lane> (Coder <lane> moved to <other>; WIP on <branch>)` (or `Coder <lane> moved to <other> (no open claim; …)`), push,
+     print "Coder <lane> moved to <other>. This window can be closed." and exit. Rojo / Studio untouched. `-NoHostWatch` turns it off; dry runs never watch.
+  3. **Remote switch:** the loop reads origin, so editing `coord/hosts/<lane>` on github.com (or the Architect writing it) works the same.
+- **Rows** (`lune run tests/run LaneHost`, 8 PASS): host parse (missing / empty / garbage / conflict marker / too long → any; name with time, lower case,
+  CRLF), decide (same / other / case / unknown self), hostLine round-trip, branch name picker (plain → stamp → -2 / -3, every `git branch -a` form, other
+  lanes don't block), branchComputer (stamps cut, hyphenated names kept), openClaim (last claim, release by id prefix, other item's release keeps it),
+  moveLine + movedCount (PC vs PC2), pickApply (own branch skipped, newest other, dirty → none, already applied → none, other lane → none).
+  **Mutations:** apply into a dirty clone → the pickApply row FAILs; "same computer = leave" → the decide row FAILs. Both restored.
+- **Sandbox run (offline, one PC, two clones of a throwaway bare remote in %TEMP%, a fake `claude.cmd` that sleeps 10 min, `COMPUTERNAME` overridden):**
+  - PC loop (lane C, dirty: a modified file + an untracked file) running; "laptop" `Set-LaneHost` pushed `coord/hosts/C = LAPTOP-TEST` (file was missing →
+    no wait, by the rule). PC loop: "names LAPTOP-TEST" → stopped claude (no PING / claude process left) → pushed `wip/C-AHMETPC` → claim line
+    `T-121 claim released by C (Coder C moved to LAPTOP-TEST; WIP on wip/C-AHMETPC)` → exit 0, inside the minute. Laptop `Import-LaneWip`: applied both
+    files; a second start → "already applied wip/C-AHMETPC @ e733a97".
+  - Reverse: laptop loop running (dirty); PC launcher steps: "was LAPTOP-TEST" → waited → "LAPTOP-TEST handed Coder C over" → applied
+    `wip/C-LAPTOP-TEST` (3 modified + 2 untracked files) — **67 s** from launcher start to applied (spec: < 2 min).
+  - Note: the moving loop's WIP commit includes whatever is untracked and not gitignored (logs / locks / `.cache` / `tmp` are ignored).
+- **Owed (human's machines):** the real PC ↔ laptop check (start A on the PC, then on the laptop; the PC's A exits within 2 min with its WIP on a branch,
+  the laptop's A applies it). **The running PC windows are the old script:** they must be restarted once to write their host files and watch
+  (HUMAN.md has the how-to). If the laptop sleeps mid-iteration and wakes after the PC took the lane, its loop leaves on its next check; that WIP lands
+  on `wip/<lane>-<laptop>` and is applied at the PC's next launcher start (not automatically while the PC loop runs).
+- **Checks:** `lune run tools/check_all` → `PASS: all 5 checks (219 s); fingerprint 51467499bf24` (stylua ok, selene 0 / 0 / 0, analyze ok (the two known
+  GetRankInGroupAsync deprecation notes), test_all PASS 1534 passed = the plain count, rojo ok). PowerShell parse check on all four .ps1 files: ok.
+- **Next for C** (CURRENT ORDER): T-120 part C, then T-119; `coord/coder/wip/c-R-112.patch` waits.
