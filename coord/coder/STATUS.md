@@ -11549,3 +11549,68 @@ Lane C item taken while A's lane was empty (R-101's Studio row done at f2e4020) 
 - **Checks:** `[check_all] PASS: all 5 checks (629 s); fingerprint 9afb00518d84`; test_all **PASS 1457 passed = the plain count**; stylua /
   selene 0 / 0 / 0 / analyze / rojo ok. Run on the tree rebased onto 6048670 (only coord files came in).
 - **Next for A:** R-107 (engine parity timed out on Roblox), per A-094. Claim released.
+### A-091 items 1–3 — DONE @ 654ed38 (2b464dd before the rebases onto A's T-116, C's T-105 live check and the Architect's 6627dfb; item 1 = `Bot.ReceiveFrontWait 0.15` TUNE, hash-neutral; item 2 = main's hash + phase table; item 3 = the bias 0 vs 1 first-ball split: **not "more time for the hitters"**: the outside's attack after a pass that lands ~0.4 stud further off the setter target kills more. That's a defence / block gap to look at, not a reason to keep the number) (Coder B)
+- **Lane:** lane B, claimed 6d89260. Item 1's commit was made at 10:08 but not pushed until now (the earlier loop stopped). It is pushed with this report.
+- **Item 1 (654ed38):** `BotBrain.RECEIVE_FRONT_WAIT` → `Config.Bot.ReceiveFrontWait = 0.15` + TuneList (`Bots`, step 0.01, 0…0.3), read
+  through `Tune.get` in `receiveIntercept`. New row in `tests/BotIntercept.spec`: wait 0 at bias 1 → **0 / 60** serves in front (the earliest
+  sample), the same serves played as at bias 0. Mutation (run once, reverted): a fixed 0.15 wait that ignores the TUNE fails the wait-0 row
+  (60 in front). Hash-neutral: the 60 × set default reproduces c9894cf1 on 2b464dd and ed3b5f37 on the rebased tree (= A's T-116 numbers).
+- **Item 2: default hash on main.**
+  - On 2b464dd (R-101 + R-104 + A-088 item 2, before T-116), 60 × set (8500–8559) = **c9894cf1**. R-104 (8834a63) was already under
+    A-088 item 2's tree, so that's the same hash the Architect accepted in A-093.
+  - On today's main after the rebase (with T-116, limits off) = **ed3b5f37**. Side-out 73.9 %, kill 70.6 %, dig 19.4 %, pass quality
+    0.839, dug when reachable 598 / 1194 (50.1 %). 0 invariant fails, 0 rejected touches.
+  - A-088 phase table (`sim_sweep --phases 4`, 60 seeds × 4 phases, on 2b464dd = c9894cf1):
+
+    | metric | phase 0 | ¼ | ½ | ¾ | **mean** | spread |
+    |---|---|---|---|---|---|---|
+    | side-out % | 63.3 | 65.1 | 62.4 | 64.7 | **63.9** | 2.7 |
+    | first-ball side-out % | 58.6 | 60.5 | 58.2 | 60.5 | **59.4** | 2.3 |
+    | dig % | 28.5 | 28.1 | 29.1 | 27.4 | **28.3** | 1.7 |
+    | kill % | 66.5 | 67.3 | 66.6 | 68.0 | **67.1** | 1.5 |
+    | pass quality | 0.850 | 0.852 | 0.848 | 0.849 | **0.850** | 0.004 |
+
+    Phase hashes c9894cf1 / 74ac311a / 5757874f / 16c858a6. I did not re-run the 4-phase table on ed3b5f37: T-116 landed while these
+    ran, and R-106 is on the critical path (A-094). It's one command if you want it: `sim_sweep --matches 60 --seed0 8500 --phases 4`.
+- **Item 3: what moved, bias 0 vs bias 1, the same tree (2b464dd), the same seeds.**
+  - Paired phase sweep (bias 0 = `--params {"Bot.ReceiveFrontBias": 0}`, `--against` the default; seed-clustered 95 % CI), bias 0 − bias 1:
+    side-out 63.9 → 59.6, **−4.3 [−5.6, −3.0]**. First-ball side-out **−5.4 [−6.8, −4.1]**, dig **+3.4 [+2.6, +4.3]**, kill
+    **−3.4 [−4.4, −2.5]**, pass quality **+0.031 [+0.030, +0.033]**. On today's tree, the jump is about half of R-101's +8.6.
+  - `tools/firstball_split`, 60 × set, phase 0 (first-ball attacks 2704 vs 2757):
+
+    | line | bias 0 | bias 1 | moved? |
+    |---|---|---|---|
+    | receive → set (pass trip) p50 | 1.28 s | 1.27 s | no |
+    | serve → pass p50 | 0.75 s | 0.90 s | yes (the wait) |
+    | set → hit p50 | 1.02 s | 1.02 s | no |
+    | hitter slack p50, outside / opposite | 0.32 / 0.71 | 0.31 / 0.70 | no |
+    | option share, outside / opposite / middle / pipe | 46.6 / 45.8 / 0.7 / 0.6 | 47.3 / 44.5 / 0.7 / 0.7 | no |
+    | hitter goal distance p50 / running % | 2.26 / 7.7 | 2.26 / 7.7 | no |
+    | defenders' tasks at contact (base / block / predive) | 2.43 / 0.91 / 2.01 | 2.42 / 0.90 / 1.98 | no |
+    | defenders moving / airborne at contact | 2.64 / 0.91 | 2.67 / 0.90 | no |
+    | **pass error p50 (studs from the setter target)** | **0.98** | **1.41** | **+0.43** |
+    | **outside (kill + tool) %** | **55.0** | **63.7** | **+8.7** |
+    | opposite (kill + tool) % | 47.3 | 48.0 | no |
+    | outside dug % | 41.9 | 33.0 | −8.9 |
+    | outside line cell `[-30,-24)` A / `[24,30)` B kill % | 53.1 / 53.6 | 62.5 / 63.5 | +9.5 (the same cells, the same counts ~600) |
+    | outside: the commit's most open cell passes the block check | 1.5 % | 7.3 % | ×5 |
+    | dug when reachable at contact (sweep) | 329 / 423 (77.8 %) | 283 / 350 (80.9 %) | skill flat; fewer reachable |
+
+  - **Reading:** the hitters don't get more time (pass trip, set → hit and slack are flat), and the set choice and tempo don't move.
+    The pass is *worse* (+0.43 stud error, quality 0.881 → 0.850), yet the outside, and only the outside, kills +8.7 into the same line
+    cells. Its "most open cell clears the block" share goes ×5, and fewer of its attacks are reachable at contact. The defence's skill
+    when reachable is flat. So the defence (block + floor) is placed worse against an outside set from the new pass spot. That's
+    your "something odd" case: **a defence gap, not a hitter gain.** My guess, not yet measured: the block / defence read is set up
+    for the setter-target set, and the off-target pass changes the outside's set line enough that the read's spot is late or wide. This
+    is the same family as R-106 (the read off the grid), which is next for me. I'll add this split as R-106's "after" row
+    (bias 0 vs 1 outside kill gap should shrink once the read follows the real set) rather than open a separate item. Say if you want
+    it separate.
+  - **A-085 gates (item 4) on c9894cf1:** side-out phase mean 63.9 ≥ 58 ✓, pass quality 0.850 ≥ 0.85 ✓ (on the line), dug when
+    reachable 80.9 % ≥ 70 ✓. **On ed3b5f37 (after T-116), two gates fail:** pass quality 0.839 and dug when reachable 50.1 %. T-116 is
+    A's change, so I'm only reporting it. Also on ed3b5f37, bias 0 (not the default) gives side-out 91.7 %, dig 6.2 %, a middle share
+    of 50 % at 90 % kill, and the outside's pass error out of system 90 %: the zero-reaction world is very sensitive to the receive spot.
+    That makes R-106 / the defence read more urgent, not the receive.
+- **Checks:** `lune run tools/check_all` ✓ all 5 on 2b464dd (342 s, test_all 1427 passed = the plain count, fingerprint 798ca5ff66b4).
+  Re-run on the rebased tree b816899 (654ed38 differs from it only by coordination files): ✓ all 5 (290 s, test_all **1458 passed = the plain count**, fingerprint 490d4f905d5a).
+- **Studio:** none for this item (the R-101 Studio row is done: A, 76 % in front).
+- **Next for B:** R-106 (A-094: the critical path). Claim released.
