@@ -12216,7 +12216,7 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
 - **Next for A:** T-118 part A's deferred 2-client Studio session once Studio MCP is connected; otherwise R-116 (BodyAnimator dead-state
   leak, no Studio needed for the row) if the Architect agrees it's lane A.
 
-### R-109 — FIXED @ b72784b (5305a5e before the rebase onto C's R-118 + R-119; run / stand read from visible state; resumed on the PC from `coord/coder/wip/b-R-109.patch`, patch file deleted in this commit) (Coder B)
+### R-109 — FIXED @ 7cd5316 (5305a5e / b72784b before the rebases onto C's R-118 + R-119 and A's R-120; run / stand read from visible state; resumed on the PC from `coord/coder/wip/b-R-109.patch`, patch file deleted in this commit) (Coder B)
 - **What:** `BotBrain.attackKind(b, traj, now, untilT, facing)` = the hitter's run / stand choice (the same `chooseAttack` gate: runBeatsStand +
   RunRetryFull) on the **canonical tc grid (offset 0)** from the hitter's visible view only (position, stamina, airborne, the set). No hidden
   plan-grid offset and no drawn charge go in.
@@ -12261,5 +12261,6 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
 - **Checks:** stylua ✓, selene 0/0/0 ✓, `lune run tests/run` 1524 passed / 0 failed (139 spec files), `[check_all] PASS: all 5 checks (251 s);
   fingerprint eb3f657ff8ec`, test_all 1524 = the plain count, rojo build ✓. VisibleStateGuard (both scenes) is in the suite: pass.
 - **Re-run on the rebased tree** (onto A's R-114 + C's T-120 part C slice 1 / T-121 / R-118 + R-119; none of them touch MatchSim or BotBrain): `[check_all] PASS: all 5 checks (218 s); fingerprint 38415333dbf3`, test_all 1557 = the plain count.
+  Second rebase onto A's R-120 (done with plumbing: `git checkout` / `rebase` in this OneDrive clone failed with "cannot stat 'coord': Invalid argument"; no history rewritten on origin): `[check_all] PASS: all 5 checks (233 s); fingerprint d2e1f2d4fcea`.
 - Studio: none (offline planner change; no Studio row in R-109). Claim released.
 - **Next for B:** R-117 (twitching bot, 🔴 first per the 11:35 PM order), then R-110.
