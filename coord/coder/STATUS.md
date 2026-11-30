@@ -13463,7 +13463,7 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   test_all 1801 passed / 0 failed = plain count, rojo) ✅.
 - Claim released.
 
-### R-142 — FIXED @ 0cb0695 (Coder A)
+### R-142 — FIXED @ c745438 (0cb0695 before the rebase onto the Architect's coord-only 0870b49) (Coder A)
 - **Took it:** lane A minor, next after R-141. Studio MCP is not connected in this run (R-142 asks for no Studio row).
 - **Pure helper:** `TouchMath.stillpointOwnReason(liveKind, liveToucher, userId, oneVsOne) -> string?`: `"own_touch"` on a live
   JumpToss; `"own_touch"` when the live toucher is this player, the live kind is not Block, and not 1v1; nil otherwise.

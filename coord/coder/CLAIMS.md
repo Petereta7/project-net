@@ -299,4 +299,4 @@ T-096 part 3 slice 1 (bots set by tempo: BotTeam tempo order per option/pass, To
 R-141 claim released by A (FIXED @ c483f9f) @ 2026-11-30 08:58 local
 R-141 final sha: f7be84f (c483f9f / 18dc62c before rebases; coord-only) (Coder A)
 R-142 (Stillpoint own_touch: pure TouchMath.stillpointOwnReason(liveKind, liveToucher, userId, oneVsOne), TouchService:SetOneVsOne set by BotService to teamSize == 1, CheckSpikeContact calls it; helper table + wiring row + mutations; lane A minor after R-141, Studio MCP not connected) claimed by A @ 2026-11-30 09:09 local
-R-142 claim released by A (FIXED @ 0cb0695) @ 2026-11-30 09:30 local
+R-142 claim released by A (FIXED @ c745438) @ 2026-11-30 09:30 local
