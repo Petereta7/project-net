@@ -12781,3 +12781,18 @@ Taken while T-118 part A's Studio session waits on B + C (neither part had pushe
   count, rojo build ✓.
 - **Studio:** none needed. Still owed (lane A, Studio MCP not connected): the T-117 session (Bots6 + autopilot 20 rallies, one parked, free-camera
   capture) and the R-117 Studio look.
+
+### R-128 — FIXED @ d034663 (a rejected diving set gives the dive's pop back) (Coder A)
+- **Why A:** lane A's only item is the Studio-owed T-117 part 2 session and Studio MCP is not connected. R-128 is a lane C minor; C is on
+  T-097 part 2, then R-127 (left to C as the 3:10 AM order says), so A took the first unclaimed C minor.
+- **Change:** `ActionController` keeps `diveSetClientTime` when `fireSet` marks a diving set (`diveFired = true`). Pure
+  `DiveMath.afterSetAnswer({fired, setClientTime}, {accepted, kind, clientTime})`: a `TouchRejected` of kind `Set` with that clientTime →
+  `fired = false`, pending cleared (stepDive's pop and a second diving set work again, still only inside the hit window); our own
+  `BallTrajectory` with `requestTime` = that clientTime (the accept) → stays fired, pending cleared; another clientTime / kind / malformed →
+  no change. `diveSetClientTime` is cleared in `StartDive`, `CancelDive` and `DropAll`.
+- **Rows (`tests/DiveSetAnswer.spec.luau`, 4 tests):** rejected (stale / root_mismatch / out_of_range) → pop + second diving set allowed;
+  accepted → stays fired, a late reject after the accept changes nothing; 5 unrelated answers (older set reject / accept, other kind, malformed /
+  nil clientTime) + nothing pending (fired true / false) → no change; reject landing at the window end −3…+3 frames × 30 / 60 / 144 Hz → pop
+  allowed exactly for k ≤ 0. **Mutation** (reject keeps `fired`) → 2 of 4 red; restored → green.
+- **Checks:** `lune run tools/check_all` → `PASS: all 5 checks (251 s)`; test_all `PASS 1654 passed = the plain count`; rojo ok.
+- **Studio:** none needed for the pure rows; no Studio MCP this iteration (the T-117 part 2 session stays owed).
