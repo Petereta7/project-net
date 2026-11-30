@@ -6,24 +6,22 @@
 --                                             player and remote, so a spamming client can't flood the log).
 --   Workspace attribute NetOwnerUserId        number, 0 = nobody. Set at boot and whenever the owner changes.
 --
--- Who: in Studio the first player to join (Play Solo = you; several test clients = Player1); when they leave, the next
--- earliest. Live: the place creator; a group game: the player whose rank in the group is 255 (read once per player in a
--- task.spawn at join: GetRankInGroupAsync yields; until it returns the player is not the owner). An unpublished place
--- (CreatorId 0) outside Studio has no owner.
+-- Who (T-122 part 1): always Config.Owner.UserId (Peter3ta), in Studio and live, and only while that player is in the
+-- server (else 0). No first-player, place-creator or group-rank rule (shared/OwnerGate).
 --
 -- Every server handler of an owner remote (PracticeCommand, PracticeDummies, TuneRequest, HeatMap, ReplayList,
 -- ReplayFetch, OwnerCommand) starts with `if not OwnerService:IsOwner(player) then OwnerService:Reject(…) return end`;
 -- tests/OwnerLint.spec fails a handler that skips it.
 --
--- Debug bridge (DebugGate: Studio, engine-test tasks): ServerStorage.NetDebug.SetOwner, a BindableFunction
--- (userId: number?) -> number. A userId overrides the owner (even outside Studio under DebugGate); nil / 0 clears the
--- override (back to the first player). Returns the new NetOwnerUserId.
+-- Debug bridge (DebugGate only: Studio, engine-test tasks; never a live server): ServerStorage.NetDebug.SetOwner, a
+-- BindableFunction (userId: number?) -> number. A userId is a stand-in owner for multi-client Studio harnesses (Player1
+-- / Player2 aren't Peter3ta); nil / 0 clears it (back to Config.Owner.UserId). Returns the new NetOwnerUserId.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
 local ServerStorage = game:GetService("ServerStorage")
 
+local Config = require(ReplicatedStorage.Shared.Config)
 local DebugGate = require(script.Parent.Parent.DebugGate)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local OwnerGate = require(ReplicatedStorage.Shared.OwnerGate)
@@ -36,26 +34,12 @@ local OwnerService = {}
 -- Fires (newOwnerUserId: number) whenever NetOwnerUserId changes.
 OwnerService.Changed = Signal.new() :: Signal.Signal<number>
 
-local joinOrder: { number } = {} -- Studio: user ids in join order
-local groupRanks: { [Player]: number } = {}
+local present: { number } = {} -- user ids in the server
 local override: number? = nil
 local lastLog: { [Player]: { [string]: number } } = {}
-local creatorType: OwnerGate.CreatorType = "User"
-local creatorId = 0
-local groupOwnerUserId = 0 -- a group game: the rank-255 player seen in this server (0 until one joins)
-
-local function studioLike(): boolean
-	return RunService:IsStudio() or override ~= nil
-end
 
 local function ownerUserId(): number
-	if studioLike() then
-		return OwnerGate.studioOwner(joinOrder, override) or 0
-	end
-	if creatorId == 0 then
-		return 0
-	end
-	return if creatorType == "Group" then groupOwnerUserId else creatorId
+	return OwnerGate.ownerOf(present, Config.Owner.UserId, override)
 end
 
 local function publish()
@@ -68,14 +52,7 @@ local function publish()
 end
 
 function OwnerService:IsOwner(player: Player): boolean
-	return OwnerGate.isOwner(
-		player.UserId,
-		creatorType,
-		creatorId,
-		groupRanks[player],
-		studioLike(),
-		OwnerGate.studioOwner(joinOrder, override)
-	)
+	return OwnerGate.isOwner(player.UserId, Config.Owner.UserId, override)
 end
 
 function OwnerService:Reject(player: Player, remote: string)
@@ -99,37 +76,22 @@ function OwnerService:OwnerUserId(): number
 end
 
 local function onAdded(player: Player)
-	if not table.find(joinOrder, player.UserId) then
-		table.insert(joinOrder, player.UserId)
-	end
-	if creatorType == "Group" and creatorId ~= 0 and not RunService:IsStudio() then
-		task.spawn(function()
-			local ok, rank = pcall(player.GetRankInGroupAsync, player, creatorId)
-			if ok and type(rank) == "number" and player.Parent == Players then
-				groupRanks[player] = rank
-				if rank == OwnerGate.GROUP_OWNER_RANK then
-					groupOwnerUserId = player.UserId
-				end
-				publish()
-			end
-		end)
+	if not table.find(present, player.UserId) then
+		table.insert(present, player.UserId)
 	end
 	publish()
 end
 
 local function onRemoving(player: Player)
-	local i = table.find(joinOrder, player.UserId)
+	local i = table.find(present, player.UserId)
 	if i then
-		table.remove(joinOrder, i)
+		table.remove(present, i)
 	end
-	groupRanks[player] = nil
 	lastLog[player] = nil
 	publish()
 end
 
 function OwnerService:Init()
-	creatorType = OwnerGate.creatorTypeOf(game.CreatorType == Enum.CreatorType.Group)
-	creatorId = game.CreatorId
 	publish()
 end
 

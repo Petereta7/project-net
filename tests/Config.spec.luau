@@ -60,6 +60,10 @@ return function(test)
 				expect.equal(type(value), "string", path)
 				return
 			end
+			if path == "Owner.Username" then -- T-122 part 1: the owner's display handle (the rule reads Owner.UserId)
+				expect.equal(type(value), "string", path)
+				return
+			end
 			expect.equal(type(value), "number", path)
 			expect.truthy(value == value, `{path} is NaN`)
 			expect.truthy(math.abs(value) ~= math.huge, `{path} is infinite`)

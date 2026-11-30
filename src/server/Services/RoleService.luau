@@ -19,7 +19,7 @@
 --     mark (that spacing, or the CommandInterval drop) is answered { kind = "marked", recorded = false, reason = "rate_limited" }.
 --   Exits: respawn (CharacterAdded) re-parks a parked player's new character; leaving forgets it.
 --
--- Owner: OwnerService:IsOwner (T-118 part C; Studio: the earliest player / the SetOwner override, live: the creator).
+-- Owner: OwnerService:IsOwner (T-118 part C, T-122 part 1: Config.Owner.UserId (Peter3ta), or the DebugGate-only SetOwner stand-in).
 -- A refusal logs through OwnerService:Reject (`[NET] owner_only OwnerCommand from <name>`, at most 1 / s per sender).
 --
 -- Debug bridge (DebugGate): ServerStorage.NetDebug.RoleDebug (BindableFunction (op, a?, b?) -> any):

@@ -24,8 +24,8 @@
 --                             planner / driver calls in one frame). It doesn't touch the live overrides or fire Changed;
 --                             snapshot / export never see it.
 --   Tune.canEdit(isStudio, allowFlag, isCreator, isOwner?) = isStudio or (allowFlag and isCreator), and, when isOwner is
---                             given (the server's TuneRequest check, T-118), also isOwner (OwnerService:IsOwner: in
---                             Studio the first player / the SetOwner override; live, the creator). isCreator comes from
+--                             given (the server's TuneRequest check, T-118), also isOwner (OwnerService:IsOwner, T-122:
+--                             Config.Owner.UserId, or the DebugGate-only SetOwner stand-in). isCreator comes from
 --                             shared/PlaceOwner (R-011: user- or group-owned place); pure so it can be tested. Clients
 --                             still pass three arguments (their panel's visibility; the server is the gate).
 --

@@ -1,55 +1,46 @@
 --!strict
--- OwnerGate (T-118 part C, GDD §2b): who is the owner? Pure, so tests/OwnerGate.spec runs the same rule OwnerService does.
+-- OwnerGate (T-118 part C, T-122 part 1, GDD §2b): who is the owner? Pure, so tests/OwnerGate.spec runs the same rule
+-- OwnerService does.
 --
---   OwnerGate.isOwner(userId, creatorType, creatorId, groupRank, isStudio, studioOwnerUserId) -> boolean
---     isStudio            true in Studio, or when a NetDebug SetOwner override is set (OwnerService passes
---                         RunService:IsStudio() or override ~= nil; the override exists only under DebugGate).
---                         Then the owner is exactly studioOwnerUserId (the first player in the server, the next earliest
---                         when they leave, or the override); nil = nobody.
---     otherwise           creatorId 0 (an unpublished place) = nobody. A user game: userId == creatorId. A group game:
---                         the player's rank in group creatorId is 255 (the group owner); groupRank nil (not read yet,
---                         or the read failed) = not the owner.
+-- The owner is always one Roblox account, Config.Owner.UserId (Peter3ta), in Studio and in the live game. Nobody else
+-- is ever the owner: no first-player, place-creator or group-rank fallback. If that account isn't in the server there
+-- is no owner (NetOwnerUserId 0).
+--
+--   OwnerGate.ownerOf(present, ownerUserId, override) -> number
+--     The owner's user id now, 0 = nobody. `override` (a DebugGate-only SetOwner stand-in for multi-client Studio
+--     harnesses; nil / 0 = none) wins as given. Otherwise ownerUserId if that id is in `present` (the user ids in the
+--     server), else 0.
+--   OwnerGate.isOwner(userId, ownerUserId, override) -> boolean
+--     userId == the override when one is set, else userId == ownerUserId. 0 is never an owner. Presence doesn't
+--     matter here: the server asks only about players that are in it.
 -- The server decides; a client only reads Workspace NetOwnerUserId (shown by OwnerService).
 
 local OwnerGate = {}
 
-export type CreatorType = "User" | "Group"
-
-OwnerGate.GROUP_OWNER_RANK = 255
 OwnerGate.ATTRIBUTE = "NetOwnerUserId" -- Workspace, number; 0 = nobody
 OwnerGate.ROLE_ATTRIBUTE = "NetRole" -- Player, "Player" | "Spectator" (set by B's OwnerCommand handler)
 
-function OwnerGate.isOwner(
-	userId: number,
-	creatorType: CreatorType,
-	creatorId: number,
-	groupRank: number?,
-	isStudio: boolean,
-	studioOwnerUserId: number?
-): boolean
-	if isStudio then
-		return studioOwnerUserId ~= nil and studioOwnerUserId ~= 0 and userId == studioOwnerUserId
-	end
-	if creatorId == 0 then
-		return false
-	end
-	if creatorType == "Group" then
-		return groupRank == OwnerGate.GROUP_OWNER_RANK
-	end
-	return userId == creatorId
-end
-
--- The Studio owner: the override if set, else the earliest player still in the server (joinOrder is in join order).
-function OwnerGate.studioOwner(joinOrder: { number }, override: number?): number?
+local function activeOverride(override: number?): number?
 	if override ~= nil and override ~= 0 then
 		return override
 	end
-	return joinOrder[1]
+	return nil
 end
 
--- Enum.CreatorType -> the pure CreatorType ("Group" only for Enum.CreatorType.Group).
-function OwnerGate.creatorTypeOf(isGroup: boolean): CreatorType
-	return if isGroup then "Group" else "User"
+function OwnerGate.isOwner(userId: number, ownerUserId: number, override: number?): boolean
+	local id = activeOverride(override) or ownerUserId
+	return id ~= 0 and userId == id
+end
+
+function OwnerGate.ownerOf(present: { number }, ownerUserId: number, override: number?): number
+	local stand = activeOverride(override)
+	if stand ~= nil then
+		return stand
+	end
+	if ownerUserId ~= 0 and table.find(present, ownerUserId) ~= nil then
+		return ownerUserId
+	end
+	return 0
 end
 
 table.freeze(OwnerGate)

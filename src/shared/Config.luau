@@ -397,6 +397,14 @@ local Config = {
 		MatchEndDuration = 10, -- ARCHITECTURE 4, seconds
 	},
 
+	-- T-122 part 1 (GDD 2b): the owner is always this Roblox account, by its fixed UserId (usernames can change, ids
+	-- can't), in Studio and live. No creator / group-rank / first-player fallback. Identity, not gameplay: not in TuneList.
+	-- UserId resolved 2026-11-30 from users.roblox.com/v1/usernames/users ("Peter3ta" -> 4668090481). Not a secret.
+	Owner = {
+		Username = "Peter3ta",
+		UserId = 4668090481,
+	},
+
 	-- T-118 (GDD 2b): players / spectators. A spectator is parked beside the court at the R-082 off-court spawn spot
 	-- (Court.SpawnOffCourt), the k-th one ParkSpacing further along X (alternating sides of the spot), so two never
 	-- stand inside each other. UX, not gameplay.
